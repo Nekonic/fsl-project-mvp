@@ -1019,9 +1019,15 @@ def held_checkout(host) -> tuple[str, bytes]:
     return commit.strip(), settings.encode()
 
 
-def put_back(host, commit: str, settings: bytes) -> None:
+def held_turnstile(host) -> bytes:
+    names = "|".join(TURNSTILE_NAMES.values())
+    return host.ssh(f"grep -E '^({names})=' {CHECKOUT}/openstack.env || true").stdout
+
+
+def put_back(host, commit: str, settings: bytes, turnstile: bytes) -> None:
     host.ssh(f"git -C {CHECKOUT} checkout -q --detach {commit}")
     host.ssh(lines_rewrite(f"{CHECKOUT}/.env", REFRESHED_SETTINGS), settings)
+    host.ssh(lines_rewrite(f"{CHECKOUT}/openstack.env", tuple(TURNSTILE_NAMES.values())), turnstile)
     sync_venv(host, check=False)
 
 
@@ -1050,6 +1056,7 @@ def refresh(cloud, address: str, clock=time.monotonic) -> float:
         if not turnstile:
             turnstile_off_said()
         held_commit, held_settings = held_checkout(host)
+        held_keys = held_turnstile(host)
         refused = refused_pull(host.ssh(images_pull_command(commit), check=False), "docker pull")
         if refused:
             raise Refused(f"{refused}; the platform was left as it was")
@@ -1066,9 +1073,9 @@ def refresh(cloud, address: str, clock=time.monotonic) -> float:
             if refused:
                 raise refused
         except Refused as failed:
-            put_back(host, held_commit, held_settings)
-            raise Refused(f"{failed}; {CHECKOUT} and its .env were put back at {held_commit}, which the "
-                          f"containers still run") from failed
+            put_back(host, held_commit, held_settings, held_keys)
+            raise Refused(f"{failed}; {CHECKOUT}, its .env and the Turnstile lines of openstack.env were put back "
+                          f"at {held_commit}, which the containers still run") from failed
         host.ssh(refresh_command())
     wait_for_api(address)
     return clock() - started

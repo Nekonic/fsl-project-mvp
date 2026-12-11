@@ -1400,6 +1400,7 @@ def test_a_standing_stack_whose_address_cannot_be_read_is_never_deleted(monkeypa
 
 HELD = "3" * 40
 HELD_SETTINGS = f"CR_IMAGE_TAG={HELD}\nCR_PUBLIC_URL=\nCR_TRUSTED_PROXIES=192.0.2.10/32\nCR_BOT_RUNS_MAX=5\n"
+HELD_TURNSTILE = "CR_TURNSTILE_SITE_KEY=held-site\nCR_TURNSTILE_SECRET=held-secret\n"
 
 
 class StandingPlatform(NewPlatform):
@@ -1418,6 +1419,8 @@ class StandingPlatform(NewPlatform):
         super().ssh(command, stdin, check)
         if "rev-parse HEAD" in command:
             return subprocess.CompletedProcess([], 0, f"{HELD}\n{HELD_SETTINGS}".encode())
+        if command.startswith("grep -E '^(CR_TURNSTILE") and "/opt/cr/openstack.env" in command:
+            return subprocess.CompletedProcess([], 0, HELD_TURNSTILE.encode())
         if self.failing and self.failing in command:
             if check:
                 raise self.refused("platform-rebuild: ssh exited 1: toomanyrequests")
@@ -1482,6 +1485,25 @@ def test_a_refresh_whose_compose_pull_fails_puts_the_checkout_and_its_settings_b
     rewrites = [command for command in host.ran if "/opt/cr/.env.kept" in command]
     assert host.fed[rewrites[-1]] == HELD_SETTINGS.encode()
     assert not [command for command in host.ran if "--force-recreate" in command] and waited == []
+
+
+def test_a_refresh_whose_compose_pull_fails_puts_the_turnstile_lines_back(monkeypatch, tmp_path):
+    module = rebuild()
+    module.TURNSTILE = tmp_path / "turnstile.txt"
+    module.TURNSTILE.write_text("site=new-site\nsecret=new-secret\n")
+    host, fed = StandingPlatform(failing="pull --quiet", refused=module.Refused), []
+    ssh = host.ssh
+    host.ssh = lambda command, stdin=None, check=True: (
+        fed.append(stdin) if "openstack.env.kept" in command else None, ssh(command, stdin, check))[1]
+    refresh, _ = refreshing(monkeypatch, module, host)
+
+    with pytest.raises(module.Refused, match="put back"):
+        refresh()
+
+    assert fed == [
+        b"CR_TURNSTILE_SITE_KEY=new-site\nCR_TURNSTILE_SECRET=new-secret\n", HELD_TURNSTILE.encode()], (
+        "the containers still run the old settings, and the new keys left in openstack.env would take effect at "
+        "the next restart under the old commit")
 
 
 def test_a_refresh_whose_images_cannot_be_pulled_changes_nothing_on_the_vm(monkeypatch):

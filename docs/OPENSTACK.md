@@ -1531,9 +1531,9 @@ way a sideload does), rewrites `CR_IMAGE_TAG`, `CR_PUBLIC_URL`,
 commit and `cloud.yaml`, and `CR_TURNSTILE_SITE_KEY` and `CR_TURNSTILE_SECRET`
 in `/opt/cr/openstack.env` from `~/.cache/fsl-work/turnstile.txt` (§5.7;
 it refuses when the platform holds both keys and that file does not give both), runs
-`docker compose pull` (when a pull fails, it puts `/opt/cr` and those `.env`
-lines back where they were and stops, and the containers run on as they
-were), recreates `platform`, `refill`, `bots` and `collector`,
+`docker compose pull` (when a pull fails, it puts `/opt/cr`, those `.env`
+lines and the two Turnstile lines back where they were and stops, and the
+containers run on as they were), recreates `platform`, `refill`, `bots` and `collector`,
 runs `docker compose up -d` for the rest, waits for `/api/auth/csrf/` and
 prints the elapsed time. It keeps the store, the volumes and every file's
 owner, and leaves the slot stacks alone. It refuses while the stack is busy or
