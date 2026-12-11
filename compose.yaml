@@ -124,7 +124,8 @@ services:
       elasticsearch: {condition: service_healthy}
       postgres: {condition: service_healthy}
     networks:
-      mgmt: {}
+      mgmt:
+        gw_priority: 1
       store: {}
       bots: {}
     ports:

@@ -1,4 +1,5 @@
 from pathlib import Path
+import ipaddress
 import re
 
 import yaml
@@ -213,3 +214,18 @@ def test_a_bot_reaches_the_platform_and_no_log_store_kibana_or_collector():
         f"reached them read every slot's logs past the platform's Kibana gate")
     assert bots & set(networks_of(services["platform"])), "a bot run calls http://platform:8000 and its jump host"
     assert not any((composed.networks()[name] or {}).get("internal") for name in bots), "a bot run calls the Claude API"
+
+
+def test_the_platform_s_default_gateway_is_the_mgmt_gateway_its_limits_spare():
+    joined = composed.services()["platform"]["networks"]
+    outside = {name: (joined[name] or {}).get("gw_priority", 0) for name in joined
+               if not (composed.networks()[name] or {}).get("internal")}
+    first = max(outside.values())
+    mgmt = ipaddress.ip_network(composed.networks()["mgmt"]["ipam"]["config"][0]["subnet"])
+    gateway = str(next(mgmt.hosts()))
+    spared = (composed.ROOT / "platform/nginx.conf").read_text(), (composed.ROOT / "platform/users/blocks.py").read_text()
+
+    assert [name for name, priority in outside.items() if priority == first] == ["mgmt"], (
+        f"gw_priority {outside}: with mgmt and bots at one priority Docker 29.1.3 gave the default route and the "
+        f"published ports to bots, so the host's requests came from the bots gateway and not from {gateway}")
+    assert f"        {gateway} 1;" in spared[0] and f'"{gateway}/32"' in spared[1]

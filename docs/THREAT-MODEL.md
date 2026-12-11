@@ -207,7 +207,11 @@ creates nothing), and stops taking them while 50 wait for approval. Their limits
   new cookie each time is held by the per-address limits only.
 - Requests from the platform host itself (loopback, the Docker gateway
   `172.31.0.1`, the IP literals in `DJANGO_ALLOWED_HOSTS`) are not limited by
-  nginx, so `bin/verify` on the VM is not throttled. Through the floating IP
+  nginx, so `bin/verify` on the VM is not throttled. `172.31.0.1` is the
+  gateway of `mgmt`; the platform also joins `bots`, and with both at the
+  same priority Docker 29.1.3 gave the default route and the published ports
+  to `bots`, so host requests came from the `bots` gateway. The platform's
+  `mgmt` attachment carries `gw_priority: 1` (`platform/tests/test_compose.py`). Through the floating IP
   the VM reaches itself with that address as the source; anything else that
   reached the platform from it would be spared too.
 - Parallel allocation opens get different slots because the slot is chosen
