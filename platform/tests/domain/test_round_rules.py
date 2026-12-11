@@ -14,6 +14,7 @@ from domain.round_rules import (
     may_start_scored,
     bot_sides,
     mistakes_counted,
+    mistakes_left,
     one_player_holds_both_seats,
     plays_a_problem,
 )
@@ -49,6 +50,10 @@ def test_a_third_mistake_made_before_the_time_limit_ends_the_round_as_defender_f
     assert ended(state(**read_late, third_mistake_at=T0 + timedelta(seconds=60))) == "time_limit"
     assert ended(state(**read_late, third_mistake_at=None)) == "time_limit"
     assert ended(state(**{**read_late, "defender_counted": False}, third_mistake_at=T0)) == "time_limit"
+
+
+def test_mistakes_left_counts_down_and_stops_at_zero():
+    assert [mistakes_left(count) for count in range(5)] == [3, 2, 1, 0, 0]
 
 
 def test_losing_every_objective_ends_the_round():
