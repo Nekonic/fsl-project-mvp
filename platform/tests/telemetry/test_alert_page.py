@@ -84,3 +84,19 @@ def test_an_unmarked_request_modsecurity_refused_is_one_blocked_alert_whatever_f
              "access first": [[logged], [refused]]}[order]
 
     assert ingested(found, *reads) == [("w1:0", True)]
+
+
+@pytest.mark.parametrize(("refused", "logged"), [
+    (modsecurity_refusal("w1", 0, "/register/", marker="m1"),
+     access_refusal("a1", 1, "POST /register/ HTTP/1.1", marker="m2")),
+    (modsecurity_refusal("w1", 0, "/register/"), access_refusal("a1", 1, "POST /register/ HTTP/1.1", ip="5.188.10.11")),
+    (modsecurity_refusal("w1", 0, "/register/"), access_refusal("a1", 3, "POST /register/ HTTP/1.1")),
+    (modsecurity_refusal("w1", 0, "/register/"), access_refusal("a1", 1, "GET /search/ HTTP/1.1")),
+], ids=["other marker", "other origin", "three seconds apart", "other path"])
+@pytest.mark.parametrize("order", ["together", "modsecurity first", "access first"])
+def test_a_modsecurity_refusal_and_an_nginx_refusal_of_different_requests_both_stay(refused, logged, order):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=5))
+    reads = {"together": [[refused, logged]], "modsecurity first": [[refused], [logged]],
+             "access first": [[logged], [refused]]}[order]
+
+    assert ingested(found, *reads) == [("a1", True), ("w1:0", True)]
