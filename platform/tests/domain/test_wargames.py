@@ -206,8 +206,9 @@ def test_attack_requests_send_a_request_or_run_a_tool_and_aim_at_known_objective
         ("attack_requests[2].objectives[0]", "invalid_choice")]
     assert codes(changed(lambda doc: doc["attack_requests"][0].update(name="normal-search"))) == [
         ("attack_requests[0].name", "duplicate_key")]
-    assert codes(changed(lambda doc: doc["attack_requests"][0].update(expect=""))) == [
-        ("attack_requests[0].expect", "required")]
+    for blank in ("", " ", "\t", " \n "):
+        assert codes(changed(lambda doc: doc["attack_requests"][0].update(expect=blank))) == [
+            ("attack_requests[0].expect", "required")]
 
 
 def test_an_attack_request_s_expect_and_tool_fit_what_an_action_keeps():

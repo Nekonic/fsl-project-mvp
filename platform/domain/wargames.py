@@ -249,8 +249,9 @@ def tried_errors(kind: object, entry: object, doc: Mapping) -> list[FieldError]:
 
 
 def attack_errors(entry: Mapping, here: str, objectives: set[str]) -> list[FieldError]:
-    errors = text_errors(entry, "expect", f"{here}.", longest=EXPECT_MAX) if entry.get("expect") != "" else [
-        FieldError(f"{here}.expect", "required")]
+    expect = entry.get("expect")
+    errors = [FieldError(f"{here}.expect", "required")] if isinstance(expect, str) and not expect.strip() else (
+        text_errors(entry, "expect", f"{here}.", longest=EXPECT_MAX))
     runs_tool = "tool" in entry
     if runs_tool == ("request" in entry):
         errors.append(FieldError(here, "invalid", (("needs", ("request", "tool")),)))
