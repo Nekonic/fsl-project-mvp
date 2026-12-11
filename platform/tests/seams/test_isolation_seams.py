@@ -89,6 +89,22 @@ EXCEPTIONS = {
     "test/test_waf_geolocation.py": {ELASTICSEARCH},
 }
 OUTSIDE_THE_SCAN = {"deploy/range/topology.yaml", "deploy/roles/infra/edge.nft"}
+SEAM_WORDS = {
+    ELASTICSEARCH: r"Elasticsearch",
+    SURICATA: r"Suricata|suricatasc|rule file",
+    CAPTURE: r"packet capture|tcpdump",
+    CRS: r"\bCRS\b|ModSecurity|nginx reload",
+    KIBANA: r"Kibana",
+    INDEX_PATTERNS: r"index pattern",
+    BOX: r"attacker box|set-origin|set-peer",
+    CUSTOMERS: r"customers' box|cr-customers",
+    NODE_NAMES: r"node names?|\bcr-(?:kali|waf|infra|target)\b",
+    JUMP: r"authorized_keys|jump",
+    EDGE: r"nftables|`pool` and `spent`",
+    OPENSTACK: r"OpenStack|Neutron|Heat",
+    GROUND_TRUTH: r"ground truth",
+    VPN: r"WireGuard",
+}
 NOT_WRITTEN_YET: set[str] = set()
 
 CLAUDE_MD = REPO / "CLAUDE.md"
@@ -171,6 +187,28 @@ def test_every_folder_the_scan_skips_is_there():
 
 def test_the_exception_list_is_the_one_claude_md_gives():
     assert named_in_claude_md() == set(EXCEPTIONS) | OUTSIDE_THE_SCAN
+
+
+def clauses_naming(paragraph: str) -> dict[str, str]:
+    named: dict[str, str] = {}
+    for clause in paragraph.split(";"):
+        for found in NAMED_FILE.findall(clause):
+            named[repo_path(found)] = named.get(repo_path(found), "") + clause
+    return named
+
+
+def test_every_seam_has_the_words_claude_md_names_it_by():
+    assert set(SEAM_WORDS) == set(SEAMS)
+
+
+def test_claude_md_names_every_seam_each_exception_is_allowed_to_know():
+    paragraph = EXCEPTION_PARAGRAPH.search(CLAUDE_MD.read_text())
+    assert paragraph, "CLAUDE.md has no 'Known exceptions in code today' paragraph to hold the list against"
+    said = clauses_naming(paragraph.group(0))
+    unsaid = {name: sorted(seam for seam in seams if not re.search(SEAM_WORDS[seam], said.get(name, "")))
+              for name, seams in EXCEPTIONS.items()}
+
+    assert {name: seams for name, seams in unsaid.items() if seams} == {}
 
 
 def test_the_suricata_pattern_finds_a_config_test_in_a_shell_string_as_well_as_in_an_argv_list():

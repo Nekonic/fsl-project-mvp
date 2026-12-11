@@ -71,7 +71,7 @@ refuses a message naming `Claude-Session:`, `Co-Authored-By` or a claude.ai/code
 link (CI checks the pushed commits the same way); a delegation is denied unless
 its brief names `~/.cache/fsl-work/facts.txt` written by `bin/facts` in the
 last 30 minutes; a stop is blocked while a `끝남` row of
-`~/.cache/fsl-work/user-orders.md` whose `검사` is marked `fast` fails it
+`~/.cache/fsl-work/user-orders.md` has no `검사` or one marked `fast` that fails
 (`bin/orders-check --fast`; the release runs every row); a
 `Replaces:` line in `docs/DECISIONS.md` fails the unit tests while the old form
 is still written. Since 2026-11-30 a version goes to `main` only through the
@@ -295,7 +295,8 @@ debrief say so. An AI defender is never counted.
   files over the WAF terminal; the acceptance
   checks of Elasticsearch's own set-up, `test/test_event_time.py`,
   `test/test_geoip_durable.py`, `test/test_origin_placement.py` and
-  `test/test_waf_geolocation.py`, read Elasticsearch directly; the
+  `test/test_waf_geolocation.py`, read Elasticsearch directly, and
+  `test/test_event_time.py` searches the log index pattern; the
   acceptance check of the objectives, `test/shared_rounds.py`, reads the
   target's ground truth to hold the score against it; in the common range
   `deploy/range/topology.yaml` the sensor device
@@ -327,7 +328,9 @@ debrief say so. An AI defender is never counted.
   `front/` through the types generated from it. A bot
   player reaches exactly what a human player reaches, under the same permission
   class — this is what lets an agent take the human's place. `front/`,
-  `bots/`, `test/` and `bin/` never import `platform/`.
+  `bots/`, `test/` and `bin/` never import `platform/`, except that
+  `bin/platform-rebuild` loads `platform/sandbox/cloud_config.py` by its path
+  (`PLATFORM_LOADS_ALLOWED` in `platform/tests/seams/test_imports.py`).
 
 ## Verifying
 

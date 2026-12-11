@@ -574,6 +574,14 @@ def test_rule_12_the_one_platform_file_bin_loads_by_path_is_still_loaded_there()
             if loaded not in (REPO / script).read_text() or not (REPO / loaded).is_file()] == []
 
 
+def test_rule_12_claude_md_names_the_platform_file_bin_loads_by_path():
+    rule = next(part for part in re.split(r"\n- |\n## ", (REPO / "CLAUDE.md").read_text())
+                if "never import `platform/`" in part)
+
+    assert [(script, loaded) for script, loaded in PLATFORM_LOADS_ALLOWED
+            if f"`{script}`" not in rule or f"`{loaded}`" not in rule] == []
+
+
 def test_rule_12_scans_the_scripts_and_the_test_helpers():
     scanned = set(client_modules())
 
