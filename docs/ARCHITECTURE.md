@@ -352,7 +352,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                Kibana  Terminal(Kali, 방어 쪽은 WAF와 IDS 전환)  Site  Map(+map-symbols/)
                LimitWarning(limit_req 경고 띠)  Origins(출발지 IP, 고를 IP 목록)  Loot  AttackCases(스태프만)  Score(결과 페이지가 씀)
                Missions(레드팀 메모의 단계와 목표, AttackState.missions)
-               Brief(useRoundBrief: 메모에 보일 라운드 문제나 워게임 설명, 대기실의 ProblemText)  Mistakes(사람 방어자의 남은 실수 기회 줄)
+               Brief(useRoundBrief: 메모에 보일 라운드 문제나 워게임 설명, 대기실의 ProblemText)  Mistakes(사람 방어자의 실수 줄을 만드는 addressList, mistakeText, mistakeLines. 결과 화면의 Score가 씀)
                registry.ts  패널 id → 컴포넌트 표
                staff/  ProblemList  ProblemEditor(직접 해보기 포함)  ProblemImport(문제 JSON 가져오기)  PostureList  PostureEditor
                        MissionsEditor(문제의 미션 단계는 학습자 자리에 공격이 있을 때만, 워게임의 샌드박스 미션 단계)
@@ -360,13 +360,13 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                        WargameRequests(정상 요청, 공격 요청, 보내 보기 응답)  wargameRange.ts(작성용 range와 점검 읽기)
                        wargameDocument.ts(워게임 문서 타입, 요청을 HTTP 원문으로 읽고 쓰기, 목표에서 판정 파일 계산)
                        document.ts(문제와 posture 문서의 타입, 빈 라운드 설정, 분과 초, 학습자 자리에 맞춘 봇 단계 이름, 워게임별 묶기)
-  src/pages/   얇은 배치: 어떤 패널을 어디에 둘지. Login  Signup  Home  RoundLobby(대전 방식, 봇 쪽 난이도)
+  src/pages/   얇은 배치: 어떤 패널을 어디에 둘지. Login  Signup  Home  RoundLobby(대전 방식, 봇 단계)
                RoundAttack(샌드박스 라운드면 두 경로 모두 SandboxConsole)  RoundDefence  Result(복기 링크)  Debrief(복기: 봇, 의도, 타임라인, 점수)
                Records(내 기록 목록과 기록 한 건)  Access(VPN 프로필, 워게임별 공격 대상 주소, kali SSH 설정)
                Password(비밀번호 바꾸기. 바꿔야 하는 계정은 바꾸기 전까지 대부분의 API가 `password_change_required`로 거부됨)
                staff/(Wargames  Problems  Postures  Users  Range)
                roundText.ts(라운드 이름, 끝난 이유 문구)  rangeAsk.ts(range 페이지에서 고른 문제와 대전 방식을 기억)
-  src/console/ Console.tsx(layouts.ts의 선언대로 레일과 본문을 그림. 레일 항목마다 편이 있으면 블루팀·레드팀 묶음으로 그림. 오른쪽 열 없음)  Memo.tsx(본문 왼쪽 아래 둥근 버튼과 문제 메모: 제목과 요약, 누르면 본문, 레드팀이면 미션과 닫혔을 때 달성 수. 열린 칸의 편을 따름. 상태는 편마다 localStorage)  RoundHeader.tsx
+  src/console/ Console.tsx(layouts.ts의 선언대로 레일과 본문을 그림. 레일 항목마다 편이 있으면 블루팀·레드팀 묶음으로 그림. 오른쪽 열 없음)  Memo.tsx(본문 왼쪽 아래 둥근 버튼과 문제 메모: 제목과 요약, 누르면 본문, 레드팀이면 미션과 닫혔을 때 달성 수. 열린 칸의 편을 따름. 상태는 편마다 localStorage)  RoundHeader.tsx(라운드 머리줄. 사람 방어자의 남은 실수 기회 줄은 useMistakesFact)
                roundOver.ts(라운드가 끝났는지와 끝난 이유를 한곳에서 판단)
   src/shell/   AppPage.tsx(상단 메뉴와 페이지 틀)  AuthCard.tsx(로그인과 가입 카드)
   src/api/     client.ts(CSRF 갱신, 90초 제한, slot 대기, 오류 형태)  follow.ts(이벤트 커서 하나, 할당 heartbeat)
@@ -457,8 +457,10 @@ sequenceDiagram
     R->>S: corp 변경 관찰, 목표 정리
     R->>R: 고객 기록과 정상 케이스, 종료 조건
   end
-  R->>R: end_round: 고객 중지, 알림 지연만큼 기다린 뒤 알림 수집, 이벤트, 터미널 권한 회수
+  R->>R: close_round: 공격자 끊기(edge의 origin 비움, 도구 실행 중지), ended로 바꿈
+  R->>R: end_reads: 고객 중지, 마지막 읽기(다른 읽기가 쥔 잠금만 기다림), 터미널 권한 회수
   O->>R: GET /api/rounds/<r>/score/
+  R->>S: judge_late: 종료 뒤 CR_JUDGE_AFTER_SECONDS가 지나 처음 오는 읽기가 늦게 온 알림을 수집하고 목표를 정함
 ```
 
 - 시작 조건: 비어 있는 사람 플레이어가 없어야 하고(`players_open`), slot이 준비돼 있어야 하며, 채점 라운드는 목표를
@@ -470,7 +472,8 @@ sequenceDiagram
   잃은 것이라 점수와 복기에 따로 표시함. loot 제출로 마지막 목표를 잃으면
   그 요청이 다음 읽기를 기다리지 않고 바로 `all_objectives_lost`로 끝냄(`lifecycle.end_if_all_objectives_lost`,
   기권처럼 `close_round`). 그 사이 센 실수로 `defender_failed`가 되지 않음.
-- 할당은 `CR_ALLOCATION_IDLE_MINUTES`(기본 30분) 동안 하트비트가 없으면 만료됨. 운영자와 플레이어가 하트비트를
+- 할당은 range가 준비된 뒤에는 `CR_ALLOCATION_IDLE_MINUTES`(기본 30분), range를 만드는 동안에는
+  `CR_BUILDING_IDLE_MINUTES`(기본 5분) 동안 하트비트가 없으면 만료됨. 운영자와 플레이어가 하트비트를
   보냄.
 - 라운드 읽기는 두 곳에서 부름. `refill` 서비스가 돌 때마다 `training/round/reading.read_every_round`가 진행 중이거나
   판정 전인 라운드를 모두 읽고 만료된 할당을 닫으므로, 아무도 부르지 않는 라운드도 제한 시간에 끝남. 그리고 라운드나 할당에 대한 API view는 모두 `CatchingUpView`
