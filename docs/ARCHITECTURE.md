@@ -663,7 +663,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   테스트가 돌고 있으면 판정을 다음 읽기로 미룸. 라운드가 도는 동안 `defence_state`의 `mistakes.made`는 비어 있고 남은
   기회만 나감. 막힌 요청의 시각은 access log의 `msec`으로 버전에 맞춤.
 - 플랫폼이 직접 불러오는 것(posture, 되돌리기, 점검의 DetectionOnly)만 `crs.apply`가 reload하는 동안 그
-  해시(`crs.loaded_sha`, 방어 파일 여섯 개를 정해진 순서로 `sha256  경로` 줄로 늘어놓은 것의 sha256)를
+  해시(`crs.loaded_sha`, 방어 파일 다섯 개를 정해진 순서로 `sha256  경로` 줄로 늘어놓은 것의 sha256)를
   `/var/lib/cr-reloaded/waf.passed`에 넣었다 뺌. posture를 적용할 때 목록을 비움(`ruletest.forget_passed`).
 - IDS reload는 테스트, 재생, 경고 없이 불러오고 터미널에는 suricatasc의 답만 나옴. IDS 변경은 실수에 들어가지 않음.
   방어자는 `sudo tcpdump`로 자기 홈에 pcap을 남기고 `sudo suricata -r <pcap>`으로 지금 룰에 돌려 볼 수 있음
@@ -1021,7 +1021,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - `deploy/roles/waf/probe.conf`, `probe-upstream.py`: CRS 임시 인스턴스의 설정 틀과 loopback 스텁.
   `/usr/local/share/cr/`에 설치되고 임시 prefix는 `/var/lib/cr-crstest` 아래임.
 - `deploy/roles/waf/analyst.sh`: 방어 쪽 계정 `analyst`. nginx와 CRS 설정과 로그(`adm` 그룹)를 읽고, 방어 파일
-  여섯 개(analyst:analyst 0664)만 쓸 수 있으며(그 디렉터리 셋은 root:analyst 1775라 `sed -i`도 됨. sticky 비트라
+  다섯 개(analyst:analyst 0664)만 쓸 수 있으며(그 디렉터리 셋은 root:analyst 1775라 `sed -i`도 됨. sticky 비트라
   root 소유 CRS 파일은 지우거나 바꿀 수 없고, CRS 룰은 굽기 때 이름으로 불러와(`install.sh`의
   `rules_included_by_name`) 새로 만든 `.conf`는 어디서도 불러오지 않음), `sudo nginx -t`, `nginx -T`, `nginx -s reload`, `systemctl reload nginx`만
   root로 돌림. `nginx`는 sudo의 `secure_path`에서 먼저 찾는 래퍼 `/usr/local/sbin/nginx`이고(`deploy/roles/waf/nginx`),
@@ -1061,7 +1061,7 @@ flowchart TB
     pnet --- pvm
     subgraph pvm["VM cr-platform"]
       platform["platform: API, 채점, ssh 점프"]
-      refill["refill: 반납된 slot stack 재생성"]
+      refill["refill: 반납된 slot stack 지우기, pool이 모자라면 다시 만들기"]
       elk["Elasticsearch, Kibana"]
       collector["collector"]
     end
@@ -1075,7 +1075,7 @@ flowchart TB
       waf --- outer["web-outer 10.30.128.0/24"]
       outer --- ids["VM infra: Suricata 인라인 브리지 br0"]
       ids --- inner["web-inner 10.30.128.0/24"]
-      inner --- target["VM target<br/>board .59 또는 corp .60"]
+      inner --- target["VM target .59"]
       target --- db["DB 컨테이너<br/>Docker 내부망"]
       waf --- smgmt["mgmt 172.29.0.0/24"]
       smgmt --- logsrv["VM infra: log-server .10"]
@@ -1100,7 +1100,8 @@ flowchart TB
 - stack마다 LAN 다섯 개(internet, dmz, web-outer, web-inner, mgmt)를 따로 만들고 Neutron 라우터는 두지 않음.
   그래서 모든 stack이 같은 주소를 씀.
 - 격리는 Neutron 보안 그룹과 port security가 맡음. Kali나 WAF의 root로도 바꿀 수 없음.
-- VM은 `deploy/roles/<역할>/install.sh`로 미리 구운 Glance 이미지로 부팅하고, 부팅할 때 인터넷에 나가지 않음.
+- kali, waf, infra는 `deploy/roles/<역할>/install.sh`로 미리 구운 역할 이미지로, target은 워게임 문서의 `image`로
+  부팅하고, 부팅할 때 인터넷에 나가지 않음.
 
 #### 연결
 
@@ -1113,7 +1114,7 @@ flowchart TB
 | 플랫폼 → range VM | `cr-mgmt`의 제어 포트로 ssh. 관리 계정 `ubuntu`(비밀번호 없는 sudo). 판정 파일은 target VM에서 root로 돌림 |
 | WAF → log-server | stack의 `mgmt`로 syslog 514/tcp |
 | Kali → log-server | `internet`으로 121.134.88.42의 syslog 514/tcp. Kali 자기 주소에서 온 로그만 받음. 학습자 명령의 auditd 기록과 30초마다 생존 신호 |
-| log-server → collector | `cr-mgmt`로 syslog 5140/udp(센서 알림, WAF audit log, nginx 접근 로그, Kali 명령 기록). 명령 기록은 `commands-<slot>` 인덱스로 가서 방어 쪽 Kibana(`logs-<slot>-*`)에 보이지 않음 |
+| log-server → collector | `cr-mgmt`로 syslog 5140/udp(센서 알림, WAF audit log, nginx 접근 로그와 오류 로그, Kali 명령 기록). 명령 기록은 `commands-<slot>` 인덱스로 가서 방어 쪽 Kibana(`logs-<slot>-*`)에 보이지 않음 |
 
 #### 플랫폼 VM의 서비스(`compose.yaml`)
 
@@ -1211,7 +1212,9 @@ sudo docker compose start platform refill
 2. 스태프 계정으로 `POST /api/staff/wargames/import/`(`staff_wargame_import`)나 `POST /api/staff/wargames/`에 그
    문서를 보냄. 다음 번호를 받고 `unchecked` 버전으로 저장되어 아직 어디에도 나오지 않음. 스태프 화면
    워게임 관리(`/staff/wargames/`)는 같은 문서를 칸마다 쓰고 5, 6의 보내 보기와 점검도 그 화면에서 함(가이드 7, 8).
-3. `ids_rules`에는 공격 요청마다 signature 하나를 쓰고 `msg`에 그 요청의 `expect`를 넣음.
+3. 점검은 공격 요청마다 그 요청의 `expect`를 담은 IDS나 WAF 알림이 있으면 통과함(`training/defence/rules.check_alerts`).
+   새 워게임은 IDS 룰 없이 시작하므로, WAF 알림에 `expect`가 없는 요청은 `ids_rules`에 signature를 쓰고 `msg`에 그
+   요청의 `expect`를 넣음.
 4. 미리 띄워 둘 range가 있으면 `cloud.yaml`의 `compute.pool`에 수를 적음. 역할 이미지(kali, waf, infra)와 DNS는
    바꾸지 않음.
 5. 점검 전에 요청을 하나씩 보내 볼 수 있음: `POST /api/staff/wargames/w<번호>/range/`(`staff_wargame_range`)가 최신

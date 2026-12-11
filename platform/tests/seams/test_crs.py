@@ -1,4 +1,5 @@
 import pathlib
+import re
 import subprocess
 import time
 
@@ -581,3 +582,13 @@ def test_the_rule_engine_is_the_last_secruleengine_crs_loads():
     assert crs.rule_engine({SETUP: "SecRuleEngine On\nSecRuleEngine DetectionOnly\n"}) == "DetectionOnly"
     assert crs.rule_engine({SETUP: "SecRuleEngine DetectionOnly\n", AFTER: "SecRuleEngine On\n"}) == "On"
     assert crs.detection_only({SETUP: "SecRuleEngine DetectionOnly\n"}, WAF) == {SETUP: "SecRuleEngine DetectionOnly\n"}
+
+
+ARCHITECTURE = pathlib.Path(__file__).resolve().parents[3] / "docs/ARCHITECTURE.md"
+COUNT_WORDS = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8}
+
+
+def test_architecture_counts_the_waf_files_as_the_waf_config_lists_them():
+    said = re.findall(r"(?:방어|WAF) 파일 (\S+) 개", " ".join(ARCHITECTURE.read_text(encoding="utf-8").split()))
+
+    assert said and {word: COUNT_WORDS.get(word) for word in said} == {word: len(WAF.files) for word in said}
