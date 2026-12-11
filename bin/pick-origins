@@ -64,6 +64,11 @@ def allocate(shares: list[float], total: int) -> list[int]:
     whole = sum(shares)
     quotas = [total * share / whole for share in shares]
     given = [max(1, math.floor(quota)) for quota in quotas]
+    if sum(given) > total:
+        raise SystemExit(
+            f"pick-origins: the whole parts of {len(shares)} shares, at least one address each, come to "
+            f"{sum(given)} addresses, more than the {total} to share; raise ADDRESSES or drop the smallest countries"
+        )
     order = sorted(
         (i for i, quota in enumerate(quotas) if quota >= 1),
         key=lambda i: (quotas[i] - math.floor(quotas[i]), quotas[i]),
