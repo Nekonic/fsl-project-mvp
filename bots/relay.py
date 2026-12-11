@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import requests
 
@@ -154,7 +154,7 @@ class Relay:
                 if not relay.signed(self.headers.get("Authorization")):
                     self.refuse(Refusal(401, NOT_SIGNED_IN))
                     return
-                refusal = relay.decide(self.command, urlsplit(self.path).path, body)
+                refusal = relay.decide(self.command, unquote(urlsplit(self.path).path), body)
                 if refusal is not None:
                     self.refuse(refusal)
                     return

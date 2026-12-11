@@ -1,12 +1,14 @@
+import http.client
 import io
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import pytest
 
 from bots import cli
+from bots.relay import Relay
 
 ROUND = 7
 PLAYER_TOKEN = "player-token-placeholder"
@@ -26,11 +28,11 @@ class Listener:
             def answer(self):
                 length = int(self.headers.get("Content-Length") or 0)
                 raw = self.rfile.read(length) if length else b""
-                listener.seen.append({"method": self.command, "raw_path": self.path,
-                                      "path": urlsplit(self.path).path,
+                routed = unquote(urlsplit(self.path).path)
+                listener.seen.append({"method": self.command, "raw_path": self.path, "path": routed,
                                       "authorization": self.headers.get("Authorization"),
                                       "body": json.loads(raw) if raw else None})
-                status, body = listener.answers.get((self.command, urlsplit(self.path).path), (200, {}))
+                status, body = listener.answers.get((self.command, routed), (200, {}))
                 content = json.dumps(body).encode()
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
@@ -104,3 +106,51 @@ def test_with_no_platform_in_the_environment_the_cli_still_goes_where_base_url_s
     assert code == 0 and json.loads(printed)["body"] == {"phase": "running"}
     assert [(seen["path"], seen["authorization"]) for seen in platform.seen] == [
         (f"/api/rounds/{ROUND}/attack/state/", f"Bearer {PLAYER_TOKEN}")]
+
+
+def step_play(operations=("attack_state", "attack_fire_case")):
+    return {"pace": {"per_window": 10, "window_s": 300, "min_gap_s": 0},
+            "allowance": {"operations": list(operations), "cases": ["*"]}}
+
+
+def sent_as_written(url, path, key=RUN_KEY):
+    connection = http.client.HTTPConnection(urlsplit(url).netloc, timeout=10)
+    try:
+        connection.request("GET", path, headers={"Authorization": f"Bearer {key}"})
+        answer = connection.getresponse()
+        return answer.status, json.loads(answer.read() or b"null")
+    finally:
+        connection.close()
+
+
+@pytest.fixture
+def relay(platform):
+    refused = []
+    running = Relay(platform.url, PLAYER_TOKEN, RUN_KEY, step_play(), report=refused.append)
+    url = running.start()
+    yield url, refused
+    running.stop()
+
+
+@pytest.mark.parametrize("path", [f"/api/rounds/{ROUND}/attack/terminal/", f"/api/rounds/{ROUND}/attack%2Fterminal/",
+                                  f"/api/rounds/{ROUND}/attack%2fterminal/", f"/api/rounds/{ROUND}/%61ttack/terminal/"])
+def test_the_relay_refuses_an_operation_the_step_withholds_however_its_path_is_encoded(platform, relay, path):
+    url, refused = relay
+
+    status, body = sent_as_written(url, path)
+
+    assert status == 403 and body["errors"][0]["code"] == "not_at_this_step", (
+        "waitress decodes %2F before Django routes the path, so an encoded attack/terminal reached the platform as "
+        "the terminal grant the step withholds")
+    assert platform.seen == [] and len(refused) == 1
+
+
+def test_the_relay_forwards_an_allowed_call_with_its_path_as_the_child_wrote_it(platform, relay):
+    url, _ = relay
+    platform.on("GET", f"/api/rounds/{ROUND}/attack/state/", {"phase": "running"})
+
+    status, body = sent_as_written(url, f"/api/rounds/{ROUND}/attack%2Fstate/?after=3")
+
+    assert (status, body) == (200, {"phase": "running"})
+    assert [(seen["raw_path"], seen["authorization"]) for seen in platform.seen] == [
+        (f"/api/rounds/{ROUND}/attack%2Fstate/?after=3", f"Bearer {PLAYER_TOKEN}")]

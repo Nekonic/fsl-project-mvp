@@ -132,7 +132,8 @@ around the relay reaches the platform with the run key and is refused. The relay
 A call past the step's pace is held until its turn when that is at most 60 s away (`HOLD_MAX_S`, under Claude Code's
 120 s command limit) and then sent, so a bot acts at its step's rate without waiting on its own; a call whose turn is
 further off answers `429` with the code `pace_limited` and `params.retry_after_s`. An operation or a declared case the
-step does not give answers `403` with the code `not_at_this_step`. Neither refusal reaches the platform. An
+step does not give answers `403` with the code `not_at_this_step`; the relay names the operation from the path decoded
+once, as waitress hands it to Django, so `attack%2Fterminal/` is the terminal grant. Neither refusal reaches the platform. An
 action is every call that is not a `GET`, and the three terminal grants; forfeit and the allocation heartbeat are never held back.
 `bots.cli tools` hides the operations the step does not give (`CR_BOT_OPERATIONS`).
 
