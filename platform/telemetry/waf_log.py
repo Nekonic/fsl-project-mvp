@@ -133,10 +133,22 @@ def spent_by_defence(found: Round) -> dict[str, str]:
     return dict(Origin.objects.filter(round=found, spent_by__in=(DENY, LIMIT_REQ)).values_list("ip", "spent_by"))
 
 
+def cursor_since(after: str, start: datetime) -> str:
+    asked = decoded(after).get("at") if after else None
+    if not asked:
+        return start.isoformat()
+    try:
+        moment = datetime.fromisoformat(str(asked))
+    except ValueError as broken:
+        raise errors.Invalid(code="invalid", path="after") from broken
+    moment = moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+    return str(asked) if moment >= start else start.isoformat()
+
+
 def traffic(found: Round, after: str = "") -> dict:
     cfg = configured().elastic
     start = found.started or found.allocation.opened
-    since = str(decoded(after).get("at") or start.isoformat()) if after else start.isoformat()
+    since = cursor_since(after, start)
     index, now = cfg.index_of(found.allocation.slot or 0), read_now()
     spent = spent_by_defence(found)
     by_origin: dict[str, dict] = {}

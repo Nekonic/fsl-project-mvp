@@ -9,8 +9,10 @@ from django.utils import timezone
 from sandbox import crs
 from telemetry import alerts as alert_feed
 from telemetry import elastic
+from telemetry import waf_log
 from telemetry.models import Detection, Event
 from tests import rounds
+from tests.shape import refused
 from tests.training.defence.conftest import BASELINE, SEARCH_RULE
 from training.defence import rules as service
 from training.models import Origin, Round
@@ -193,6 +195,22 @@ def test_the_traffic_cursor_stays_one_timestamp_however_many_requests_share_a_se
     assert [(row["ip"], row["requests"]) for row in first["by_origin"]] == [(ATTACKER, 400)]
     assert second.status_code == 200 and second.json()["by_origin"] == []
     assert len(first["next"]) < 100
+
+
+def test_a_traffic_cursor_from_before_the_round_started_reads_from_the_start(as_defender, board_round, cyber_range,
+                                                                            es, at, monkeypatch):
+    monkeypatch.setattr("telemetry.waf_log.read_now", lambda: at + timedelta(minutes=1))
+    es.add("before", access(stamp(at, -600), 200, ip=CUSTOMER)).add("during", access(stamp(at), 200))
+
+    forged = as_defender.get(url(board_round, "traffic/"), {"after": waf_log.encoded({"at": stamp(at, -3600)})})
+
+    assert [(row["ip"], row["requests"]) for row in forged.json()["by_origin"]] == [(ATTACKER, 1)]
+
+
+@pytest.mark.parametrize("moment", ["soon", 5])
+def test_a_traffic_cursor_whose_time_does_not_parse_is_refused(as_defender, board_round, cyber_range, es, moment):
+    refused(as_defender.get(url(board_round, "traffic/"), {"after": waf_log.encoded({"at": moment})}), 400, "invalid",
+            path="after")
 
 
 def test_traffic_counts_every_page_of_the_log_and_names_an_origin_the_defence_spent(as_defender, board_round,
