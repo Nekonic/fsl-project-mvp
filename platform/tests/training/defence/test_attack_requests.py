@@ -20,9 +20,9 @@ def test_the_replay_list_carries_origin_requests_once_per_identical_line_without
     replayed = service.attack_requests(board_round)
 
     assert replayed == [
-        {"marker": "log:a1", "markers": ["log:a1", "log:a2"], "sources": [ORIGIN, ORIGIN], "method": "GET", "host": "w1.range.fsl.aps.or.kr",
+        {"marker": "log:a1", "markers": ["log:a1", "log:a2"], "method": "GET", "host": "w1.range.fsl.aps.or.kr",
          "path": "/search/?q=%27+or+1%3D1--", "headers": {}, "body": None, "response": None, "body_missing": False},
-        {"marker": "log:a3", "markers": ["log:a3"], "sources": [ORIGIN], "method": "POST", "host": "w1.range.fsl.aps.or.kr",
+        {"marker": "log:a3", "markers": ["log:a3"], "method": "POST", "host": "w1.range.fsl.aps.or.kr",
          "path": "/accounts/login/", "headers": {}, "body": None, "response": None, "body_missing": True}]
 
 

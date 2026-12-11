@@ -216,10 +216,9 @@ def attack_requests(found: Round) -> list[dict]:
     made = []
     for action in sent:
         if action.kind == ACTION_CASE and action.case_id in recorded:
-            made.append({**ruletest.probe_request(recorded[action.case_id]), "marker": action.marker,
-                         "sources": [action.source_ip]})
+            made.append({**ruletest.probe_request(recorded[action.case_id]), "marker": action.marker})
         elif action.kind != ACTION_CASE and "method" in action.meta and "path" in action.meta:
-            made.append({**ruletest.sent_request(action.marker, action.meta), "sources": [action.source_ip]})
+            made.append(ruletest.sent_request(action.marker, action.meta))
     return made + origin_lines(found)
 
 
@@ -230,12 +229,10 @@ def origin_lines(found: Round) -> list[dict]:
         line = (request.method, host, request.path)
         if line in lines:
             lines[line]["markers"].append(request.marker)
-            lines[line]["sources"].append(request.ip)
             continue
         sent = ruletest.sent_request(request.marker, {"method": request.method, "host": host,
                                                       "path": request.path})
-        lines[line] = {**sent, "markers": [request.marker], "sources": [request.ip],
-                       "body_missing": request.method in BODY_METHODS}
+        lines[line] = {**sent, "markers": [request.marker], "body_missing": request.method in BODY_METHODS}
     return list(lines.values())
 
 
