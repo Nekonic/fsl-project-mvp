@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 
@@ -32,7 +33,8 @@ def opened(found_problem, *, opened_by=None, phase: str = "running", started: da
     now = datetime.now(timezone.utc)
     snapshot = snapshot_of(found_problem)
     allocation = Allocation.objects.create(wargame_id=found_problem.wargame_id, purpose="round", slot=1,
-                                 opened_by=opened_by, expires_at=now + timedelta(hours=1))
+                                 opened_by=opened_by, expires_at=now + timedelta(hours=1),
+                                 browse_marker=uuid.uuid4().hex)
     return Round.objects.create(allocation=allocation, problem=found_problem,
                                 matchup=snapshot["round"]["matchups"][0], phase=phase, snapshot=snapshot,
                                 started=started or now, ended=ended)

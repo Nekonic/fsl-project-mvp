@@ -223,6 +223,19 @@ def test_the_defender_s_own_site_pane_request_refused_counts_nothing(board_round
     assert not Mistake.objects.filter(round=board_round).exists(), "the site pane is the defender, not a customer"
 
 
+def test_a_customer_refused_while_the_site_pane_has_its_marker_still_counts(board_round, defender, cyber_range, es):
+    assert board_round.allocation.browse_marker, "allocation.py opens every allocation with a site-pane marker"
+    service.record_live_waf(board_round, service.SETUP)
+    head = reloaded(board_round, cyber_range, HTTP, f"deny {CUSTOMER};\n")
+    found = back_in_time(board_round, service.versions(board_round, "waf")[0], head)
+    logged(es, "s1", CUSTOMER, 5, marker=found.allocation.browse_marker)
+    logged(es, "c1", OTHER_CUSTOMER, 5, marker="a" * 32)
+    logged(es, "c2", CUSTOMER, 4.5)
+
+    assert service.count_mistakes(found) == [{"version": head.version, "addresses": [CUSTOMER, OTHER_CUSTOMER],
+                                              "left": 2}]
+
+
 def test_a_crawler_s_refused_request_counts_nothing(board_round, defender, cyber_range, es):
     Round.objects.filter(pk=board_round.pk).update(traffic={"crawler_addresses": [OTHER_CUSTOMER]})
     service.record_live_waf(board_round, service.SETUP)
