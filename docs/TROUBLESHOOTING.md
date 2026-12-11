@@ -17,6 +17,10 @@ carried over: the pristine copy of the targets' volumes (under
 `/opt/wargames/pristine/` in the target role image until 2026-12-09; since then
 each wargame's own target image keeps its data, `docs/WARGAME-GUIDE.md`), the
 one-second healthchecks and `--innodb-rollback-segments=1`.
+Until 2026-12-11 the sensor read the leg between the WAF and the target, so
+a request the WAF refused never reached it in the cases before then; since
+then it reads the plain leg between the edge and the WAF (`docs/DECISIONS.md`
+2026-12-11).
 
 "Range N" below is the session's range with stack number N, the number the
 Kibana space `soc-logs-N` and the index `logs-N-*` carry (see the glossary in

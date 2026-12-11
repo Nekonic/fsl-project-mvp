@@ -1001,8 +1001,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   시작)로 `sandbox/targets.py`가 통과한 버전이 있는 워게임마다 공용 range `deploy/range/topology.yaml`을 계획함. `cr-waf`의 upstream은 `site` 장치 주소 10.30.128.59와 그 포트이고, target VM은 그 이미지로
   뜸(stack 인자 `image_target`). 포트가 443이나 8443이면 WAF는 target에 HTTPS로 붙고 인증서를 확인하지 않으며,
   다른 포트는 HTTP로 붙음(`/etc/slot.env`의 `SITE_SCHEME`, WAF `slot-boot`가 쓰는 `/etc/nginx/slot/proxy.conf`).
-  IDS 센서(`cr-ids`)는 WAF와 target 사이 구간에 있으므로 443, 8443 워게임에서는 TLS만 보고 `alert http` 룰이
-  하나도 맞지 않음. 그런 워게임의 탐지는 WAF 알림으로만 O가 됨(DECISIONS 2026-12-09).
+  센서가 보는 edge와 WAF 사이는 target 포트와 상관없이 평문임(DECISIONS 2026-12-11).
   target의 cloud-init은 `/etc/slot.env`(`WARGAME`, `SITE_ADDRESS`, `SITE_PORT`, `SITE_NAME`)를 쓰고
   그 주소와 포트가 2초 연달아 TCP 연결을 받으면(최대 600초 기다림) `/var/lib/cr/ready`를 만듦. 그러지 못하면 `failed`. 이 검사는 cloud-init의 마지막 단계에서 돌고, 예제 이미지는 서비스를 `Before=cloud-final.service`인 시작 유닛(`docker compose up -d --wait`)으로 띄우므로 DB가 healthy가 된 뒤 웹 서비스까지 뜬 다음에 봄(`docs/WARGAME-GUIDE.md` 2.3). slot을 만들기 전에
   이미지가 Glance에 active로 있는지, `min_disk`가 target flavor의 디스크보다 크지 않은지 확인하고 아니면 막힘
@@ -1059,7 +1058,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   저장소로 인증서를 검증함.
 - `deploy/roles/infra/edge.conf`, `edge-certificate`: edge의 nginx. 라우터의 internet 주소 443에서 TLS를 끝내고
   WAF의 dmz 주소 80으로 평문 HTTP를 넘김(`X-Forwarded-For`에 클라이언트를 덧붙이고 `X-Forwarded-Proto: https`).
-  80은 https로 301. 자기가 거부한 요청(400)만 WAF 접근 로그 형식으로 `/var/log/nginx/edge-access.json`에 남김.
+  80은 https로 301. WAF에 넘기지 않고 스스로 답한 요청(잘못된 요청 줄의 400, 긴 URI의 414, 80의 301)만 WAF 접근
+  로그 형식으로 `/var/log/nginx/edge-access.json`에 남김.
   인증서와 키는 `/etc/nginx/edge-tls`(root 0700, 키 0600)에 있고, 부팅 때는 7일짜리 자체 서명 임시 인증서를 씀.
   `edge-certificate`가 표준 입력으로 체인과 키를 받아 키가 맞는지, `nginx -t`가 통과하는지 확인한 뒤 바꾸고
   지문을 출력함(DECISIONS 2026-12-11).

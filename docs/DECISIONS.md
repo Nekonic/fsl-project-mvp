@@ -107,7 +107,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Python environments are made with uv from `pyproject.toml` and `uv.lock`. (2026-11-15)
 - Wargames are numbered `w1` to `w50`, a new one taking the lowest free number; deleting one that no problem, round record or round allocation ever named removes its row and gives the number back, and one that was used keeps its row and number (2026-12-10); one that only staff accounts and bots played is removed whole, rounds and records included, by `manage.py remove_scratch_wargame <id>`, which gives its number back too (2026-12-10), each a recipe over a reusable app; a range's site is `w<n>.range.fsl.aps.or.kr` under one DNS-only wildcard at the edge's internet address, served over HTTPS by the edge and then by the WAF's one default server, defended in `server.conf`. (2026-12-07, 2026-12-11)
 - The target boots the wargame's own image (`image` in its document); the WAF proxies to it over HTTPS without verifying its certificate when the wargame's port is 443 or 8443, over plain HTTP otherwise. (2026-12-09)
-- Every client reaches a range's sites only over HTTPS at the edge: nginx on cr-infra ends TLS on the router's internet address (port 80 answers a redirect) and passes plain HTTP to the WAF's DMZ address with the client appended to `X-Forwarded-For`; the Suricata sensor reads that plain leg on the router's `dmz` NIC, so it sees every request the edge passed, the ones the WAF then refuses included; the edge logs only the requests it refused itself, in the WAF's access format. (2026-12-11)
+- Every client reaches a range's sites only over HTTPS at the edge: nginx on cr-infra ends TLS on the router's internet address (port 80 answers a redirect) and passes plain HTTP to the WAF's DMZ address with the client appended to `X-Forwarded-For`; the Suricata sensor reads that plain leg on the router's `dmz` NIC, so it sees every request the edge passed, the ones the WAF then refuses included; the edge logs every request it answered without the WAF (a 400, a 414, the 301 on port 80), in the WAF's access format. (2026-12-11)
 - `X-Forwarded-For` names the client only when the edge's DMZ address sent the request: the WAF's `set_real_ip_from` names that one address with no recursive search, and the ingest pipeline and `telemetry/elastic.py` credit an alert to `xff` only from it. (2026-12-11)
 - The range sites' certificate is a Let's Encrypt wildcard the platform VM takes with certbot by DNS-01 through Cloudflare (`cr-range-certificate`, staging in every test) and renews with `cr-certbot.timer`; the refill hands it to every ready range's edge when it changes and a slot build hands it at configuration; the edge keeps the key root-only, and `bin/backup` keeps `/etc/letsencrypt` beside the store so a rebuild takes no new one. (2026-12-11)
 - A wargame is a store row with numbered versions, each one JSON document; problems, learners and the range use its latest passed version, a round its snapshot. Staff create, update from a base revision, delete one no problem or open range holds, export and import through the staff API; the examples w1 and w2 are export documents in the repo (`wargames/w<n>/wargame.json`) that `bin/cloud up` imports into a store that holds no wargame version, live or deleted (deleting a wargame never used leaves no row). (2026-12-10)
@@ -16194,11 +16194,19 @@ the guide.
   Measured locally with nginx 1.24 (edge, WAF and target as three containers): a client sending
   `X-Forwarded-For: 8.8.8.8` reached the target as `8.8.8.8, <client>` and the WAF logged `<client>`; plain HTTP on
   port 80 answered 301 to the same https URL.
-- What the edge refuses. nginx refuses some requests while parsing the request line (`/a/../../../etc` answered 400
-  locally); at the edge they never reach the WAF. The edge logs only those (`$upstream_addr` empty and status 400)
-  to `/var/log/nginx/edge-access.json` in the WAF's access format, relayed as `edge-<slot> nginx-access` with its
-  error log as `edge-<slot> nginx-error`, so they reach Elasticsearch as WAF-side evidence as the WAF's own 400s did
-  (2026-11-16). The redirects on port 80 are not logged.
+- What the edge answers itself. nginx answers some requests while reading them, before it proxies anything:
+  locally with nginx 1.24, `/a/../../../etc` answered 400 and a 9,000-character query 414 (`large_client_header_buffers`,
+  4 8k by default); port 80 answers every request with the 301. None of them reaches the WAF or the sensor's leg, so
+  the edge logs every request it answered without the WAF (`$upstream_addr` empty) to `/var/log/nginx/edge-access.json`
+  in the WAF's access format, relayed as `edge-<slot> nginx-access` with its error log as `edge-<slot> nginx-error`;
+  they reach Elasticsearch as WAF-side evidence, and an attacker origin's are free actions, as the WAF's own answers
+  were (2026-11-16). A 400 is `refused`, as the WAF's own 400 was; a 414 or a 301 is a plain access record, as the WAF
+  logged its own 414. A request the edge passed is the WAF's record; one it could not pass because the WAF was down
+  is logged by neither, as when the WAF itself was down before. The edge keeps nginx's default buffers, the ones the
+  WAF starts with, so it refuses what the WAF's start would, and a defender who raises `large_client_header_buffers`
+  on the WAF no longer lets a longer URI through. Larger buffers at the edge, letting the WAF decide, were rejected:
+  nginx fails a too-long request line before the realip module runs, so the WAF would log the edge's address, not
+  the client's (measured locally: a 200 logged the `X-Forwarded-For` address, a 414 the connection's).
 - The certificate. Asked, the user: "서트봇이 알아서 renew해주잖아 그냥 공인인증서 해". A wildcard needs DNS-01 (Let's
   Encrypt's challenge types page on HTTP-01: "This challenge cannot be used to issue wildcard certificates."),
   so the platform VM, which reaches the Internet, takes `*.<site domain>` with certbot's Cloudflare plugin
@@ -16230,9 +16238,22 @@ the guide.
   header script still shows `xff` as it is; it decides no source.
 - Bakes: the infra role (nginx, the edge files, the altname, no `bridge-utils`), the WAF role (`sites.conf`,
   `slot-boot`, the placeholder in `install.sh`) and w2's target image.
+- The branch's review: four defects and one latent. The held keep-alive connection in `test/test_origin_spend.py`
+  still spoke plain HTTP to port 80, where every answer is now the 301, so the spend test would have found no answer
+  before the spend; it holds HTTPS on 443 against the system store, and `http.client.HTTPConnection` in `test/` is a
+  replaced form. The store kept w1's `http://{site}` headers and w2's old image, since `bin/cloud up` imports the
+  examples only into a store that held none; the deploy saves both again through the staff API and checks them
+  (`docs/state/now.md`). The edge logged only its 400s, so a 414 left no record anywhere; it logs every request it
+  answered itself (above). `docs/ARCHITECTURE.md` and `docs/WARGAME-GUIDE.md` still said the IDS sees only TLS on a
+  443 or 8443 wargame; rewritten, and that wording is a replaced form. The edge's DMZ address is written in
+  `deploy/range/topology.yaml`, `telemetry/elastic.py` and the ingest pipeline; left so, since
+  `tests/test_access_log.py` and `tests/test_roles.py` fail when the three differ (measured by moving the address in
+  `topology.yaml`).
 
 Replaces: `web-outer|web-inner|\bbr0\b|legs_bridged|bridge-utils` except `docs/state/`, `docs/STATE.md`, `docs/TROUBLESHOOTING.md`
 Replaces: `http://(?:w\d+\.range|\{site\})` except `platform/tests/test_wargame_versions_migration.py`, `docs/state/`, `docs/STATE.md`
+Replaces: `http\.client\.HTTPConnection\b` in `test/`
+Replaces: `TLS만 보|IDS가 내용을 못 보|8443 워게임에서 IDS 알림|sees only TLS` except `docs/state/`, `docs/STATE.md`, `docs/TROUBLESHOOTING.md`
 
 ## 2026-12-12 — A question to the user cites the code the session read itself
 

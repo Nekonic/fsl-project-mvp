@@ -157,8 +157,12 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 - w2 target 자체 `check` 수정(user-orders #195)은 w2 이미지를 다시 구워야 반영됨. 지금은 굽지 않고, user-orders #196(HTTPS IDS L5) 배포 때 w1, w2 이미지와 역할 이미지를 함께 다시 구움.
 - user-orders #196(사이트 HTTPS, IDS는 edge와 WAF 사이, DECISIONS 2026-12-11)은 브랜치 `r196`에 있고 아직 배포하지
   않음. 배포하려면 infra, waf 역할 이미지와 w2 target 이미지를 다시 굽고, 플랫폼 VM에 Cloudflare 토큰을 넘기고 사이트
-  인증서를 받아야 함(`docs/OPENSTACK.md` §5.8). 이 배포 전 라운드는 IDS가 WAF 뒤에 있을 때 채점됐으므로 WAF가 막은
-  공격에는 IDS 알림이 없음. 그 라운드 기록은 구글 드라이브 폴더 "fsl-project-mvp 라운드 기록 백업 2026-12-11"에 있음.
+  인증서를 받아야 함(`docs/OPENSTACK.md` §5.8). `bin/cloud up`은 워게임이 하나도 없는 저장소에만 예제를 가져오므로
+  저장소의 w1(버전 1, `http://{site}` 헤더 16개)과 w2(옛 이미지)는 배포로 바뀌지 않음. 배포 뒤 w1은
+  `wargames/w1/wargame.json`의 문서를 `staff_wargame_update`로 새 버전으로 저장하고, w2는 새로 구운 이미지의 id를
+  `wargames/w2/wargame.json`에, 이름을 `docs/ARCHITECTURE.md`에 적은 뒤 같은 방법으로 저장함. 둘 다
+  `staff_wargame_check`로 점검해 통과를 확인함. 점검이 probes를 dmz 구간에서 다시 녹음함. 이 배포 전 라운드는 IDS가
+  WAF 뒤에 있을 때 채점됐으므로 WAF가 막은 공격에는 IDS 알림이 없음. 그 라운드 기록은 구글 드라이브 폴더 "fsl-project-mvp 라운드 기록 백업 2026-12-11"에 있음.
 
 ## main에 올리는 절차
 
