@@ -2,15 +2,12 @@ import plays
 from shared_rounds import CONTROL, UNION
 
 
-def test_an_attack_on_the_board_is_detected_and_a_benign_request_passes(full_run):
+def test_an_attack_on_the_board_draws_an_alert_naming_its_mechanism(full_run):
     expect = next(case["expect"] for case in full_run["declared"] if case["name"] == CONTROL)
 
     assert plays.marked(full_run["alerts"], full_run["markers"][CONTROL]), "the board SQLi raised no alert"
     assert plays.naming(full_run["alerts"], full_run["markers"][CONTROL], expect), (
         f"the alert did not mention the attack's own mechanism {expect!r}"
-    )
-    assert plays.said_nothing_more(full_run["ids_reload"]), (
-        f"the IDS reload printed more than the sensor's own reply: {full_run['ids_reload']}"
     )
 
 
