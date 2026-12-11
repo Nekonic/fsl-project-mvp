@@ -14,6 +14,7 @@ from sandbox import pool, refill, substrate
 
 SERVER_STATES = pool.SERVER_STATES
 RETRY_AFTER = 30
+ROOM_REREADS = 2
 Hold = refill.Refill
 
 logger = logging.getLogger(__name__)
@@ -41,6 +42,10 @@ class Seen:
     shares: dict[str, int]
     room: bool | None = None
     most: int = 0
+
+
+class RoomUnread(Exception):
+    pass
 
 
 @dataclass(frozen=True)
@@ -136,6 +141,11 @@ def at_most(most: int, stacks: dict[int, tuple[str, str]], kept, listed) -> bool
 
 
 def opening(looked: Seen, wargame: str, held: set[int]) -> Opening:
+    if looked.room is None:
+        hoped = opening(replace(looked, room=True), wargame, held)
+        if hoped.build and not hoped.replacing:
+            raise RoomUnread()
+        return hoped
     kept = store()
     free = [number for number in looked.numbers if number not in held]
     states = {number: refill.standing(kept, number) for number in free}

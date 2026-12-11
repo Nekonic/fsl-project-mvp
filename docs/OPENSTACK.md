@@ -2477,7 +2477,12 @@ takes, in this order:
    step 3.
 
 When none is left it answers `503 range_quota_full` at once; `range_unavailable`
-stays for a short failure (the cloud not answering). The `refill` service
+stays for a short failure (the cloud not answering). Heat and Nova are read
+before the lock, and Nova's limits only when the likely choice is a new stack;
+when the choice under the lock needs a new stack that read did not expect
+(another press took the ready one meanwhile), the press leaves the lock and
+reads the cloud again, at most twice more, then answers `range_unavailable`.
+The `refill` service
 carries the build on (stack ready, sensor seeded) and the allocation
 turns `ready`; the range page shows 준비 중 with the time since the press and
 reads the allocation every 2 s. A build measured alone takes 2 min 22 s to

@@ -553,6 +553,46 @@ def test_a_press_on_a_number_whose_build_failed_deletes_the_stack_left_there_and
     assert allocations.ready(held) and cloud.in_slot(1).stood == "w1"
 
 
+def test_a_press_that_loses_the_ready_range_to_another_press_builds_on_the_free_number(
+        as_learner, cloud, make_user, monkeypatch):
+    cloud.shares = {"w1": 1}
+    cloud.in_slot(2).stood = None
+    seeing = sandbox.seen
+    landed = []
+
+    def another_press_meanwhile(*given):
+        looked = seeing(*given)
+        if not landed:
+            landed.append(None)
+            landed[0] = allocations.open_allocation(make_user("first"), "w1")
+        return looked
+
+    monkeypatch.setattr(sandbox, "seen", another_press_meanwhile)
+    answer = as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json")
+
+    assert landed[0].slot == 1 and cloud.has_room()
+    assert answer.status_code == 201, answer.content
+    assert answer.json()["slot"] == 2 and cloud.in_slot(2).ensured == ["w1"]
+
+
+def test_a_press_that_keeps_losing_its_choice_reads_the_cloud_again_at_most_twice_and_asks_to_retry(
+        as_learner, cloud, make_user, monkeypatch):
+    cloud.shares = {"w1": 1}
+    cloud.in_slot(2).stood = None
+    allocations.open_allocation(make_user("first"), "w1")
+    reads = []
+
+    def read_before_the_first_press_took_slot_1(whole, wargame, held):
+        reads.append(sorted(held))
+        return sandbox.Seen(numbers=(1, 2), stacks={1: ("w1", "READY")}, shares={"w1": 1}, most=2)
+
+    monkeypatch.setattr(sandbox, "seen", read_before_the_first_press_took_slot_1)
+
+    refused(as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json"), 503, "range_unavailable")
+    assert len(reads) == 1 + sandbox.ROOM_REREADS and cloud.in_slot(2).ensured == []
+    assert Allocation.objects.count() == 1
+
+
 def test_a_press_reads_the_cloud_before_it_takes_the_press_lock(on_demand, make_user, monkeypatch):
     seen = []
     reading_stacks, reading_room = type(on_demand).standing_stacks, type(on_demand).has_room
