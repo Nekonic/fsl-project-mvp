@@ -123,8 +123,10 @@ class FakeElastic:
     def post(self, url: str, json=None, timeout: float = 0.0) -> FakeResponse:
         self.posted.append((url, json))
         query = (json or {}).get("query") or {}
+        hidden = {doc_id for clause in (query.get("bool") or {}).get("must_not") or ()
+                  for doc_id in (clause.get("ids") or {}).get("values") or ()}
         hits = [hit for hit in sorted(self.documents, key=lambda hit: hit["sort"][0] or "")
-                if _matches(hit, query)]
+                if hit["_id"] not in hidden and _matches(hit, query)]
         return FakeResponse(body={"hits": {"hits": hits[:int((json or {}).get("size") or 10)]}})
 
     def put_pipeline(self, url: str, data: bytes = b"", timeout: float = 0.0, headers=None) -> FakeResponse:
@@ -148,9 +150,6 @@ def _matches(hit: dict, query: dict) -> bool:
                 return False
             if "lt" in bounds and _compared(value, bounds["lt"]) >= 0:
                 return False
-    for clause in clauses.get("must_not") or ():
-        if "ids" in clause and hit["_id"] in clause["ids"]["values"]:
-            return False
     return True
 
 

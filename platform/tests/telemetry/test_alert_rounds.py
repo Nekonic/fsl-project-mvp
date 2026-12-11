@@ -81,3 +81,46 @@ def test_rounds_started_close_together_on_one_range_share_no_alert_and_lose_none
         alerts.ingest_alerts(first)
 
     assert (stored(first), stored(second)) == (["tail-of-first"], ["start-of-second"])
+
+
+def access(at):
+    stamp = at.isoformat()
+    return {"@timestamp": stamp, "time": stamp, "event": {"module": "nginx_access"}, "client_ip": ATTACKER,
+            "status": 200, "request": "GET / HTTP/1.1", "upstream_time": "0.001"}
+
+
+@pytest.mark.parametrize("backlog", [9_000, 10_001])
+def test_an_alert_behind_a_backlog_at_the_round_end_is_stored_by_the_reads_after_the_end(settings, monkeypatch,
+                                                                                         backlog):
+    from training.round import lifecycle
+
+    settings.JUDGE_AFTER_SECONDS = 0
+    now = datetime.now(timezone.utc)
+    found = ended_round(now, timedelta(minutes=50), timedelta(minutes=10))
+    Round.objects.filter(pk=found.pk).update(ending_since=now - timedelta(minutes=10))
+    found.refresh_from_db()
+    flood = now - timedelta(minutes=12)
+    es = FakeElastic()
+    for n in range(backlog):
+        es.add(f"req-{n}", access(flood + timedelta(milliseconds=n)))
+    es.add("sqli", suricata(flood + timedelta(seconds=20), "m1"))
+    monkeypatch.setattr(lifecycle.customers, "stop", lambda one: None)
+    with patch("telemetry.elastic.requests.post", es.post):
+        assert lifecycle.end_reads(found)
+        found.refresh_from_db()
+        assert lifecycle.judge_late(found)
+
+    assert stored(found) == ["sqli"]
+
+
+def test_an_ended_round_stops_reading_once_its_reads_pass_its_end():
+    now = datetime.now(timezone.utc)
+    found = ended_round(now, timedelta(minutes=50), timedelta(minutes=40))
+    es = FakeElastic().add("in-round", suricata(now - timedelta(minutes=45), "a1"))
+    after = now - timedelta(minutes=30)
+    for n in range(3_500):
+        es.add(f"later-{n}", access(after + timedelta(milliseconds=n)))
+    with patch("telemetry.elastic.requests.post", es.post):
+        alerts.ingest_alerts(found)
+
+    assert (stored(found), len(es.posted)) == (["in-round"], 1)

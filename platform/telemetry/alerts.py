@@ -175,7 +175,9 @@ def ingest(found, config: ElasticConfig) -> list[Detection]:
     index = config.index_of(found.allocation.slot or 0)
     joins = dict(held.cursor.get("joins") or {})
     made: list[Detection] = []
-    for _ in range(MOST_PAGES):
+    pages = 0
+    while True:
+        pages += 1
         documents, moved = elastic.fetch_after(config.url, index, held.cursor)
         page = elastic.transaction_joins(documents)
         joins = elastic.joined_with(joins, page)
@@ -184,9 +186,16 @@ def ingest(found, config: ElasticConfig) -> list[Detection]:
         joined_later(found, page)
         held.cursor = {**moved, "joins": dict(list(joins.items())[-MOST_JOINS:])}
         held.save(update_fields=["cursor"])
-        if len(documents) < elastic.PAGE:
+        if len(documents) < elastic.PAGE or read_enough(found, pages, moved, upper):
             break
     return made
+
+
+def read_enough(found: Round, pages: int, moved: Mapping[str, Any], upper: datetime | None) -> bool:
+    if found.ended is None or upper is None:
+        return pages >= MOST_PAGES
+    read_to = elastic.cursor_time(moved)
+    return read_to is not None and read_to >= upper
 
 
 def joined_later(found, joins: Mapping[str, Mapping[str, Any]]) -> None:

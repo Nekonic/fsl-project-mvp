@@ -335,6 +335,10 @@ def fetch_after(url: str, index: str, cursor: dict | None = None, size: int = PA
     return _documents(hits), {"at": latest, "seen": _kept_seen(seen, latest)}
 
 
+def cursor_time(cursor: Mapping[str, Any]) -> datetime | None:
+    return _stamp(cursor.get("at"))
+
+
 def _rest_of_moment(url: str, index: str, at: Any, filters: list[dict], size: int,
                     hits: list[dict]) -> list[dict]:
     while True:
