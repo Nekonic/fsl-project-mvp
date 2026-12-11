@@ -273,11 +273,6 @@ def offered(side: str, schema: dict | None = None) -> list[str]:
     return names_for(side, schema) + shells(side, schema)
 
 
-def operations(side: str, schema: dict | None = None) -> dict[str, Operation]:
-    schema = schema if schema is not None else contract()
-    return {name: build(name, schema)[0] for name in names_for(side, schema)}
-
-
 def specs(side: str, schema: dict | None = None) -> list[dict]:
     schema = schema if schema is not None else contract()
     built = [build(name, schema)[1] for name in names_for(side, schema)]

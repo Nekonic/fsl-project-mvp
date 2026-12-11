@@ -187,7 +187,9 @@ class Recording:
 
 @pytest.mark.parametrize("side", tools.SIDES)
 def test_every_api_tool_is_sent_to_its_route_from_the_schema_alone(side):
-    for name, operation in tools.operations(side).items():
+    schema = tools.contract()
+    for name in [spec["name"] for spec in tools.specs(side, schema) if spec["name"] not in tools.shells(side, schema)]:
+        operation = tools.build(name, schema)[0]
         session = Recording()
         named = {key: 5 for key in operation.path_parameters}
         if operation.in_round:
@@ -864,6 +866,15 @@ def test_the_bots_filter_a_note_exactly_as_the_debrief_that_shows_it_does():
             assert watch.without_row_facts(text, row) == debrief.without_row_facts(text, row), (text, row)
     for value in NESTED:
         assert watch.strings_in(value) == debrief.strings_in(value), value
+
+
+def test_the_readme_gives_the_intent_line_length_the_debrief_and_the_bots_hold():
+    from training.round import debrief
+
+    readme = (REPO / "bots" / "README.md").read_text()
+
+    assert watch.INTENT_TEXT_MAX == debrief.INTENT_TEXT_MAX
+    assert f"is longer than {debrief.INTENT_TEXT_MAX} characters" in " ".join(readme.split())
 
 
 def test_a_closing_that_opens_with_english_working_notes_keeps_only_the_korean_note():

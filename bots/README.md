@@ -208,7 +208,7 @@ answer, it asks once more for the intent note in Korean before closing its input
 sent empty. Before `bot_run_finish` the launcher reads the debrief again and sends as `intents` only the lines that
 name one of the row ids it handed the bot, the first line per row (at most 40); the raw closing is kept in the store
 and for `writing`. The debrief shows each line beside its row (`timeline[].intents`, `{side, text}`, one per side),
-and drops a line that is not Korean, is longer than 160 characters, names a Latin word no row shows, holds
+and drops a line that is not Korean, is longer than 80 characters, names a Latin word no row shows, holds
 any digit, a counted word (세 번째, 세 계정, 전체) or a result word (확보, 탈취, 덤프함, 잡음, 막힘), sits on a row that
 is not one of that bot's own actions, says on an apply or refusal row that the step was started (시작함), or is the bot's working talk; it never shows the closing as text, and a bot text
 note made of such lines is not shown as a note. A bot that writes no closing
