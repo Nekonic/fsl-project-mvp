@@ -189,8 +189,7 @@ def _normalize_modsecurity(doc_id: str, doc: dict[str, Any]) -> list[dict[str, A
                 "src_ip": src_ip,
                 "marker": marker,
                 "blocked": refused,
-                "raw": dict(message, src_geo=doc.get("src_geo") or {}, request=request,
-                            host_ip=transaction.get("host_ip"), host_port=transaction.get("host_port")),
+                "raw": dict(message, request=request),
             }
         )
     return detections

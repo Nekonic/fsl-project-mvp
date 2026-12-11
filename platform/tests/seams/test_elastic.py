@@ -229,16 +229,15 @@ def test_marker_does_not_leak_to_a_transaction_without_one():
     assert by_id["a0"] == marked
     assert by_id["a1"] is None
 
-def test_a_waf_detection_keeps_where_its_source_is():
-    doc = modsec_doc([{"message": "SQL Injection Attack Detected", "details": {}}])
+def test_a_waf_detection_keeps_its_message_and_request_and_nothing_else_of_the_audit_record():
+    doc = modsec_doc([{"message": "SQL Injection Attack Detected", "details": {"ruleId": "942100"}}])
     doc["src_geo"] = {"country_name": "Brazil", "location": {"lat": -23.5, "lon": -46.6}}
+    doc["transaction"].update(host_ip="10.20.0.10", host_port=80)
 
     [det] = normalize("es1", doc)
 
-    assert det["raw"]["src_geo"]["country_name"] == "Brazil", (
-        "the map places an address by the detections it has, and an address "
-        "the WAF alone caught was never placed anywhere"
-    )
+    assert det["raw"] == {"message": "SQL Injection Attack Detected", "details": {"ruleId": "942100"},
+                          "request": {"headers": {"X-Request-ID": MARKER}}}
 
 
 def test_a_search_that_lost_a_shard_is_refused_rather_than_read_as_complete():
