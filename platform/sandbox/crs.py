@@ -32,8 +32,9 @@ READ_FILES = 'for f in "$@"; do dd if="$f" iflag=nofollow,nonblock status=none 2
 WRITE_FILE = ('t=$(mktemp "$1.XXXXXX") || exit 1; '
               'if cat > "$t" && chmod 0644 "$t" && mv -f "$t" "$1"; then exit 0; fi; rm -f "$t"; exit 1')
 READ_STOCK = 'base64 -w0 "$1"'
+READ_UP_TO = 4 * MOST_BYTES + 1
 READ_SNAPSHOT = ('d=$1; shift; exec 9>>"$d.lock"; flock -s 9; cat "$d/at" || exit 1; '
-                 'for f in "$@"; do base64 -w0 "$d$f" || exit 1; echo; done')
+                 f'for f in "$@"; do [ -f "$d$f" ] || exit 1; head -c {READ_UP_TO} "$d$f" | base64 -w0; echo; done')
 CRS_SETUP = "crs-setup.conf"
 STOCK_COPY = ".example"
 DETECTION_ONLY = "SecRuleEngine DetectionOnly"

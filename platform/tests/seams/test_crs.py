@@ -243,6 +243,42 @@ def test_a_write_that_fails_part_way_puts_back_the_files_already_written(tmp_pat
         "crs-setup.conf was written before server.conf failed and must not stay changed with no reload")
 
 
+def snapshotted(tmp_path: pathlib.Path, waf: config.WafConfig, files: dict[str, bytes]) -> config.WafConfig:
+    snapshot = tmp_path / "reloaded" / "waf"
+    for path in waf.files:
+        laid = pathlib.Path(f"{snapshot}{path}")
+        laid.parent.mkdir(parents=True, exist_ok=True)
+        laid.write_bytes(files.get(path, b""))
+    (snapshot / "at").write_text("1800000000.5\n")
+    return config.WafConfig(**{**waf.__dict__, "snapshot": str(snapshot)})
+
+
+def test_a_snapshot_file_past_the_limit_is_read_only_as_far_as_its_refusal_needs(tmp_path):
+    waf = laid_out(tmp_path)
+    setup = waf.files[0]
+    waf = snapshotted(tmp_path, waf, {setup: b"#" * (30 * 1024 * 1024)})
+
+    snapshot = crs.reloaded(local, waf)
+
+    assert crs.MOST_BYTES < len(snapshot.files[setup]) <= 4 * crs.MOST_BYTES + 1
+    assert [one["message"] for one in crs.refusals(snapshot.files, waf)] == [
+        f"a file is a text of at most {crs.MOST_BYTES} characters"]
+
+
+def test_a_snapshot_file_of_the_most_characters_in_four_byte_characters_is_read_whole(tmp_path):
+    waf = laid_out(tmp_path)
+    setup = waf.files[0]
+    whole = "\U0001F600" * crs.MOST_BYTES
+    waf = snapshotted(tmp_path, waf, {setup: whole.encode()})
+
+    snapshot = crs.reloaded(local, waf)
+
+    assert snapshot.at == 1800000000.5 and snapshot.files[setup] == whole
+    assert crs.refusals(snapshot.files, waf) == []
+    pathlib.Path(f"{waf.snapshot}{waf.files[1]}").unlink()
+    assert crs.reloaded(local, waf) is None, "a snapshot missing a file is no snapshot"
+
+
 def test_on_openstack_the_files_are_written_where_the_waf_vm_reads_them_and_its_nginx_reloads():
     layout = config.build({}).waf
     gateway = Gateway()
