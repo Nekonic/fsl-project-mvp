@@ -416,6 +416,8 @@ def save_posture(given: object, posture_id: int | None = None) -> Posture:
     if found:
         raise errors.Invalid(errors=tuple(found))
     kept = Posture() if posture_id is None else posture(posture_id)
+    if posture_id is not None and kept.wargame_id != given["wargame"]:
+        raise errors.Invalid(errors=(errors.FieldError(path="wargame", code="invalid"),))
     kept.wargame_id, kept.name = given["wargame"], given["name"]
     kept.suricata_rules, kept.waf_files = given.get("suricata_rules", ""), dict(given.get("waf_files") or {})
     kept.save()

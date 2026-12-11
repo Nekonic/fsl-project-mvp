@@ -3,6 +3,7 @@ import pytest
 from domain.problems import POSTURE_NAME_MAX
 from testing import factories
 from tests.shape import refused
+from training.models import Posture, Problem
 
 
 @pytest.fixture
@@ -53,6 +54,19 @@ def test_a_posture_name_longer_than_a_posture_keeps_is_refused_on_its_own_and_in
             "max_length", "name")
     refused(as_staff.post("/api/staff/problems/", inside, format="json"), 400, "max_length", "start_posture.name")
     assert as_staff.post("/api/staff/postures/", factories.posture(name=longest), format="json").status_code == 201
+
+
+def test_a_stored_posture_stays_with_its_wargame_and_the_problem_starting_from_it(source, as_staff):
+    saved = as_staff.post("/api/staff/problems/", factories.round_problem(), format="json").json()
+    problem = Problem.objects.get(pk=saved["problem"]["id"])
+    start = problem.start_posture
+
+    refused(as_staff.put(f"/api/staff/postures/{start.pk}/", factories.posture(wargame="w2", name=start.name),
+                         format="json"), 400, "invalid", "wargame")
+
+    assert Posture.objects.get(pk=start.pk).wargame_id == "w1"
+    assert Problem.objects.get(pk=problem.pk).start_posture_id == start.pk
+    assert as_staff.delete("/api/staff/wargames/w2/").status_code == 204
 
 
 def test_two_postures_of_one_wargame_cannot_share_a_name(made, as_staff):
