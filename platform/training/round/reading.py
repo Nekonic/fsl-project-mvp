@@ -1,5 +1,6 @@
 import threading
 import time
+from datetime import timedelta
 
 from django.conf import settings
 from django.db import connection
@@ -18,6 +19,7 @@ _spending: set[int] = set()
 _spent: dict[int, threading.Event] = {}
 _spend_read_at: dict[int, float] = {}
 _judge_timed: set[int] = set()
+START_ABANDONED = timedelta(minutes=15)
 
 
 def catch_up(request, waits_for_spend: bool = True) -> None:
@@ -33,7 +35,22 @@ def catch_up(request, waits_for_spend: bool = True) -> None:
     read_now(found, held)
 
 
+def give_back_abandoned_starts() -> list[int]:
+    now, given_back = timezone.now(), []
+    for found in Round.objects.filter(phase=lifecycle.STARTING):
+        since = lifecycle.starting_since(found)
+        if since is None or now - since < START_ABANDONED:
+            continue
+        if Round.objects.filter(pk=found.pk, phase=lifecycle.STARTING).update(
+                phase=lifecycle.CREATED, started=None, ends_at=None):
+            lifecycle.logger.warning("round %s was still starting %s after its press; it is back to created",
+                                     found.pk, now - since)
+            given_back.append(found.pk)
+    return given_back
+
+
 def read_every_round() -> None:
+    give_back_abandoned_starts()
     owed = Round.objects.select_related("allocation").filter(
         Q(phase=lifecycle.RUNNING) | Q(phase=lifecycle.ENDED, judged_at=None))
     for found in owed:
