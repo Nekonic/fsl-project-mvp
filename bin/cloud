@@ -80,7 +80,8 @@ def arguments(argv: list[str]) -> argparse.Namespace:
                         help="up: move the standing platform VM's checkout to the ref, pull its images and "
                              "recreate the platform's containers in place, keeping the store, the volumes and "
                              "every file's owner; the slot stacks are left as they are. For the review loop; a "
-                             "changed role image, flavor or stack template needs --replace")
+                             "changed role image or range flavor needs a plain up, a changed "
+                             "deploy/openstack/platform.yaml or platform flavor --replace")
     parser.add_argument("--reset-password", action="store_true",
                         help="init: give the project user a new random password when no working "
                              "clouds.yaml entry holds its current one")

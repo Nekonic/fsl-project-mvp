@@ -219,7 +219,7 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 | 증상 | 확인할 곳 | 조치 |
 |---|---|---|
 | stack이 `SETUP_FAILED` | 그 VM의 `/var/lib/cr/failed`와 `/var/log/cloud-init-output.log`. target은 사이트 포트가 600초 안에 2초 연속 답하지 않으면 그 주소와 포트가 남음 | |
-| stack이 `NOT_STANDING`, `no active image ... in Glance` | `compute.images`의 이름과 Glance의 이미지 | 이미지를 굽거나 있는 이름을 `compute.images.<역할>`에 적고 `uv run bin/cloud up --replace` |
+| stack이 `NOT_STANDING`, `no active image ... in Glance` | `compute.images`의 이름과 Glance의 이미지 | 이미지를 굽거나 있는 이름을 `compute.images.<역할>`에 적고 `uv run bin/cloud up` |
 | stack이 `CREATE_FAILED` | `GET /api/staff/range/pool/`의 `failures`(Heat의 `stack_status_reason`) | |
 | 플랫폼이 응답하지 않음 | `ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS`로 들어가 `systemctl status cr-platform`, `sudo docker logs cr-platform` | |
 | `docker ps`에 `cr-platform`이 없음 | `sudo cloud-init status --long`. VM이 인터넷에 나가지 못하면 이렇게 됨([인터넷 연결](docs/OPENSTACK.md#26-internet-egress)) | `uv run bin/cloud up --replace` |
@@ -232,8 +232,8 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 
 | 명령 | 하는 일 |
 |---|---|
-| `uv run bin/cloud up` | 없는 것만 만들고 미리 띄울 stack을 맞춤 |
-| `uv run bin/cloud up --refresh --ref <ref>` | 플랫폼 VM을 그대로 두고 checkout을 ref로 옮겨 이미지를 받고 컨테이너만 다시 만듦. DB, 볼륨, range는 그대로. 역할 이미지, flavor, stack 템플릿이 바뀌었을 때는 쓸 수 없음 |
+| `uv run bin/cloud up` | 없는 것만 만들고 미리 띄울 stack을 맞춤. 플랫폼 VM이 이미 있으면 `cloud.yaml`의 역할 이미지, range flavor, `compute.pool`, `compute.max_ranges`를 플랫폼 설정에 옮기고 `platform`과 `refill`을 다시 만듦 |
+| `uv run bin/cloud up --refresh --ref <ref>` | 플랫폼 VM을 그대로 두고 checkout을 ref로 옮겨 이미지를 받고 컨테이너만 다시 만듦. DB, 볼륨, range는 그대로. 역할 이미지나 range flavor가 바뀌면 `uv run bin/cloud up`, 플랫폼 stack 템플릿이나 플랫폼 flavor가 바뀌면 `--replace`를 씀 |
 | `uv run bin/cloud up --replace` | 플랫폼 VM을 새로 만들고 range stack까지 맞춤. DB는 백업 후 복원 |
 | `uv run bin/cloud down` | DB 백업 후 range stack, `cr-mgmt`, 플랫폼 VM 삭제 |
 | `uv run bin/platform-rebuild` | 플랫폼 VM만 교체. range는 맞추지 않음 |

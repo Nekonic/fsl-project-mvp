@@ -392,10 +392,15 @@ runs after every small fix took whole days (the user, 2026-11-27: "제일 느린
   `uv run bin/cloud up --refresh --ref <ref>` moves its checkout to the ref,
   pulls the ref's images and recreates the platform's containers, keeping the
   store, the volumes and every file's owner. The deploy that goes to gate 2,
-  and any change of a role image, a flavor or the stack template, rebuilds the
-  VM: `bin/cloud up --replace` (`bin/platform-rebuild`, then the pool
-  converges; a slot stack rendered from the same template, images and flavors
-  stands through) (2026-12-02, the user's ruling);
+  and any change of the platform's stack template
+  (`deploy/openstack/platform.yaml`) or its flavor
+  (`compute.flavors.platform`), rebuilds the VM: `bin/cloud up --replace`
+  (`bin/platform-rebuild`, then the pool converges; a slot stack rendered from
+  the same template, images and flavors stands through) (2026-12-02, the
+  user's ruling); a changed role image, range flavor, `compute.pool` or
+  `compute.max_ranges` reaches a standing VM by a plain `uv run bin/cloud up`,
+  which writes them into `/opt/cr/openstack.env` and recreates `platform` and
+  `refill` (2026-12-08);
   the whole cloud side comes up with `uv run bin/cloud init` (admin, once)
   and `uv run bin/cloud up` from `deploy/openstack/cloud.yaml`, the one file
   of cloud-specific values (no secrets; init writes it from
