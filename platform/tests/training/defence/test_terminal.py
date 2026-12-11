@@ -2,7 +2,9 @@ import pytest
 
 from cr import config as service
 from sandbox import jump
+from sandbox.runner import RangeUnavailable
 from testing.fakerange import SENSOR_MANAGEMENT, WAF_MANAGEMENT
+from training.defence import terminal
 from training.round import lifecycle as match
 
 BASE = "/api/rounds/{round}/defence/waf/terminal/"
@@ -131,3 +133,43 @@ def test_the_round_end_takes_back_the_ids_grant_and_ends_analyst_on_the_sensor_s
     sent = cyber_range.nodes["sensor"].sent
     assert [one for one in sent if "pkill -KILL -u analyst" in one.text]
     assert not [one for one in cyber_range.gateway.sent if "pkill" in one.text], "the WAF terminal was never opened"
+
+
+def waf_drop_fails(monkeypatch, cyber_range) -> None:
+    dropped = jump.drop_key
+
+    def drop_key(box, name, account):
+        if box is cyber_range.gateway:
+            raise RangeUnavailable("cr-waf never reported the command finishing")
+        dropped(box, name, account)
+
+    monkeypatch.setattr(jump, "drop_key", drop_key)
+
+
+def test_a_waf_that_cannot_drop_the_key_still_leaves_the_ids_grant_revoked_and_analyst_ended_on_the_sensor(
+        as_defender, board_round, defender, cyber_range, monkeypatch):
+    as_defender.get(BASE.format(round=board_round.pk))
+    as_defender.get(IDS.format(round=board_round.pk))
+    waf_drop_fails(monkeypatch, cyber_range)
+
+    match.end_round(board_round, "ended_by_operator")
+
+    jumps = service.configured().jump
+    assert (jump.granted(defender.pk, jumps), jump.granted(defender.pk, jumps, "ids")) == (None, None)
+    sensor = cyber_range.nodes["sensor"].sent
+    dropped = [one for one in sensor if "authorized_keys" in one.text and "cat >>" not in one.text]
+    [ended] = [one for one in sensor if "pkill -KILL -u analyst" in one.text]
+    assert dropped and sensor.index(ended) > sensor.index(dropped[-1])
+    assert [one for one in cyber_range.gateway.sent if "pkill -KILL -u analyst" in one.text]
+
+
+def test_a_failed_close_on_either_box_is_still_reported_after_both_were_tried(
+        as_defender, board_round, defender, cyber_range, monkeypatch):
+    as_defender.get(BASE.format(round=board_round.pk))
+    as_defender.get(IDS.format(round=board_round.pk))
+    waf_drop_fails(monkeypatch, cyber_range)
+
+    with pytest.raises(RangeUnavailable, match="cr-waf never reported"):
+        terminal.revoke_terminal(board_round)
+
+    assert [one for one in cyber_range.nodes["sensor"].sent if "pkill -KILL -u analyst" in one.text]
