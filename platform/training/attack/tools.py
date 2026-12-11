@@ -10,9 +10,6 @@ from cr.errors import NotFound, Unavailable
 MARKER_HEADER = "X-Request-ID"
 STATUS = re.compile(r"http_code=(\d{3})")
 SENT_BYTES = re.compile(r"\bsent=(\d+)")
-TOOK = re.compile(r"\bseconds=(\d+(?:\.\d+)?)")
-FORBIDDEN = re.compile(r"403 \(Forbidden\) - (\d+) times")
-TABLE_ROW = re.compile(r"^\|(.+)\|\s*$")
 
 FREE_TOOLS = ("curl", "dirb", "ffuf", "gobuster", "hydra", "nikto", "nmap", "sqlmap", "whatweb")
 MOST_ARGS = 64
@@ -50,9 +47,6 @@ def unavailable(case_name: str, detail: str) -> ToolUnavailable:
 
 def is_tool_case(case: dict[str, Any]) -> bool:
     return bool(case.get("tool"))
-
-def dumps(case: dict[str, Any]) -> bool:
-    return "--dump" in (case.get("args") or [])
 
 def fetch_argv(url: str, timeout: float, headers: dict | None = None) -> list[str]:
     argv = ["curl", "-sS", "-i", "--globoff", "--max-time", str(int(timeout))]
@@ -169,27 +163,6 @@ def status(output: str) -> int:
 def went_out(output: str) -> bool:
     found = SENT_BYTES.findall(output if isinstance(output, str) else "")
     return bool(found) and int(found[-1]) > 0
-
-def seconds(output: str) -> float | None:
-    found = TOOK.findall(output if isinstance(output, str) else "")
-    return float(found[-1]) if found else None
-
-def forbidden(output: str) -> int:
-    return sum(int(times) for times in FORBIDDEN.findall(output or ""))
-
-def dumped(output: str) -> list[tuple[str, str]]:
-    rows = [
-        [cell.strip() for cell in found[1].split("|")]
-        for found in map(TABLE_ROW.match, (output or "").splitlines()) if found
-    ]
-    header = next((row for row in rows if "username" in row and "password" in row), None)
-    if header is None:
-        return []
-    name, digest = header.index("username"), header.index("password")
-    return [
-        (row[name], row[digest]) for row in rows
-        if row != header and len(row) == len(header)
-    ]
 
 SENT_STATUS = "cr.status="
 REQUEST_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
