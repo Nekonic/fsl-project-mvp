@@ -339,7 +339,7 @@ fi
 section "result"
 if [ "$FAILED" = 0 ] && [ "$CHANGED" = 1 ]; then
   printf '\033[32mthe tests the change reaches are green\033[0m — bin/verify --fast before a commit that touches shared code\n'
-  if git diff --quiet HEAD 2>/dev/null && git diff --cached --quiet 2>/dev/null; then
+  if status="$(git status --porcelain 2>/dev/null)" && [ -z "$status" ]; then
     verified="${CR_VERIFIED_TREES:-$HOME/.cache/fsl-work/verified-trees.txt}"
     mkdir -p "$(dirname "$verified")" && git rev-parse 'HEAD^{tree}' >> "$verified"
   fi

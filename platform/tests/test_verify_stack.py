@@ -180,3 +180,20 @@ def test_a_committed_schema_the_code_no_longer_exports_fails_the_run(tmp_path, c
         "committed schema passed CI, the pre-push check and the release's fast check\n" + stale.stdout)
     assert (changed_checkout / "openapi/schema.yaml").read_text() == EXPORTED_SCHEMA, (
         "a local run still leaves the fresh export in the working tree to commit")
+
+
+def recorded(tmp_path):
+    record = tmp_path / "verified-trees.txt"
+    return record.read_text().splitlines() if record.exists() else []
+
+
+def test_a_run_with_an_untracked_file_records_no_tree(tmp_path, changed_checkout):
+    clean = verify_changed(tmp_path, changed_checkout)
+    assert clean.returncode == 0 and len(recorded(tmp_path)) == 1, clean.stdout + clean.stderr
+
+    (changed_checkout / "platform/tests/test_extra.py").write_text("def test_extra():\n    pass\n")
+    untracked = verify_changed(tmp_path, changed_checkout)
+
+    assert untracked.returncode == 0, untracked.stdout + untracked.stderr
+    assert len(recorded(tmp_path)) == 1, (
+        "an untracked file took part in the run but is not in HEAD's tree, so that tree was not what passed")
