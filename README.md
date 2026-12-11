@@ -61,7 +61,7 @@ VM 네 대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니�
 | VM | 역할 |
 |---|---|
 | kali | 공격 박스. 공격 출발지 IP를 가짐 |
-| infra | 라우터, Suricata 센서, 로그 중계, 정상 고객 트래픽 |
+| infra | 라우터, 사이트 HTTPS를 받는 nginx, Suricata 센서, 로그 중계, 정상 고객 트래픽 |
 | waf | nginx, ModSecurity, CRS |
 | target | 워게임의 앱(board 또는 corp) |
 
@@ -88,6 +88,8 @@ VM 네 대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니�
     stack이 뜨지 않습니다.
 - 공개 DNS의 와일드카드 A 레코드 `*.range.fsl.aps.or.kr` → edge의 인터넷 주소(121.134.88.42), 프록시 없이(DNS only).
   다른 도메인을 쓰면 플랫폼 환경 변수 `CR_SITE_DOMAIN`에 적습니다.
+- 그 zone의 DNS를 고칠 수 있는 Cloudflare API 토큰(`~/.cache/fsl-work/cloudflare-dns-token`). 플랫폼 VM이 이 토큰으로
+  사이트용 Let's Encrypt 와일드카드 인증서를 받고 갱신합니다([사이트 인증서](docs/OPENSTACK.md#58-the-range-sites-certificate)).
 
 | VM | flavor 키 | 조건 |
 |---|---|---|
@@ -280,7 +282,7 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
   `0.0.0.0/0`입니다. 80과 443은 플랫폼이 직접 TLS를 받을 때만 쓰고, 컨테이너는 기본으로 이 둘을 열지 않습니다
   ([HTTPS](docs/OPENSTACK.md#57-the-public-address-over-https)).
 - 사이트 이름 `w<번호>.range.fsl.aps.or.kr`은 공개 DNS의 와일드카드 레코드 하나로 edge의 인터넷 주소를 가리키지만,
-  그 주소에는 range 안과 WireGuard 터널로만 닿습니다. 공격 플레이어가 사이트 창에서 보낸 요청은 공격 API와 같은 길로 나갑니다. 방어 플레이어의 요청은 infra
+  그 주소에는 range 안과 WireGuard 터널로만 닿습니다. 사이트는 `https://`로만 받고 80은 https로 넘깁니다. 공격 플레이어가 사이트 창에서 보낸 요청은 공격 API와 같은 길로 나갑니다. 방어 플레이어의 요청은 infra
   VM에서 고객 주소로 나가고, 공격 행동으로 세지 않습니다.
 - 사이트 창이 붙이는 보안 헤더는 [ARCHITECTURE.md](docs/ARCHITECTURE.md) "보안"에 있습니다.
 - API 계약은 `openapi/schema.yaml`입니다. 공격 쪽과 방어 쪽 스키마는 `/api/schema/attack/`, `/api/schema/defence/`에
@@ -298,13 +300,17 @@ DB는 플랫폼 VM의 `cr-postgres` 컨테이너(PostgreSQL 18.4, 볼륨 `cr_sto
 ```bash
 CR_STORE_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker exec -i cr-postgres bash -s" \
 CR_PROBES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker compose -f /opt/cr/compose.yaml run --rm --no-deps -T --user cr --entrypoint bash platform -s" \
+CR_CERTIFICATES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo bash -s" \
   bin/backup --keep 2
 ```
 
 - 플랫폼이 도는 동안 `pg_dump` custom format으로 받아 `backups/store-<UTC+9 시각>.pgdump`에 저장합니다.
 - 이어서 `/data/probes`를 tar로 받아 `backups/probes-<같은 시각>.tar`에 저장합니다. `platform` 서비스의 새 컨테이너로
-  볼륨을 읽으므로 `platform`과 `refill`이 멈춰 있어도 됩니다. 이 tar를 받지 못하면 방금 받은 `store-<시각>.pgdump`도
-  지우고 실패로 끝나므로, probes 없는 store가 가장 새 백업으로 남지 않습니다.
+  볼륨을 읽으므로 `platform`과 `refill`이 멈춰 있어도 됩니다.
+- `CR_CERTIFICATES_EXEC`가 있으면 플랫폼 VM의 `/etc/letsencrypt`를 tar로 받아 `backups/certificates-<같은 시각>.tar`(0600)에
+  저장합니다. 계정 키와 인증서 키가 들어 있습니다. 인증서가 없는 VM이면 만들지 않습니다.
+- 두 tar 가운데 하나라도 받지 못하면 방금 받은 `store-<시각>.pgdump`와 `probes-<시각>.tar`도 지우고 실패로 끝나므로,
+  probes나 인증서가 빠진 store가 가장 새 백업으로 남지 않습니다.
 - 컨테이너 안에서 `pg_restore --list`로 읽히는지 확인한 뒤에만 이 이름을 붙입니다.
 - 첫 계정 하나와 워게임, 워게임 버전 말고 아무 행도 없는 DB는 백업하지 않고, 이전 백업도 지우지 않습니다.
 - `--keep`(기본 1)보다 많은 이전 백업은 지웁니다. 예전 SQLite 백업(`db-<시각>.sqlite3`)과 예전 UTC 이름
@@ -314,11 +320,13 @@ CR_PROBES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker compose -f /
 
 DB 내용 전체를 한 트랜잭션으로 바꾸고, 같은 시각의 `probes-<시각>.tar`가 옆에 있으면 `/data/probes`도 그것으로 바꿉니다.
 옆에 없으면 그 파일 이름과 `/data/probes`를 그대로 두었다는 줄을 출력합니다. `bin/cloud up --replace`의 복원도 같은 줄을 출력합니다.
+`certificates-<시각>.tar`가 옆에 있고 `CR_CERTIFICATES_EXEC`가 있으면 `/etc/letsencrypt`도 바꾸고 인증서마다 deploy hook을 다시 돌립니다.
 
 ```bash
 ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS 'cd /opt/cr && sudo docker compose stop platform refill'
 CR_STORE_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker exec -i cr-postgres bash -s" \
 CR_PROBES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker compose -f /opt/cr/compose.yaml run --rm --no-deps -T --user cr --entrypoint bash platform -s" \
+CR_CERTIFICATES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo bash -s" \
   bin/backup --restore backups/store-20261126T110000+0900.pgdump
 ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS 'cd /opt/cr && sudo docker compose start platform refill'
 ```

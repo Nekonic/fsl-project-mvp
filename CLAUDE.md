@@ -191,14 +191,18 @@ that sent its attack are its own (review r21 A1), and an action that is another
 objective's declared case (an attack request of the wargame's document whose
 `objectives` names that other objective and not this one) is never this
 objective's (review r19 A1). Detection is O when any of those
-actions drew an alert that survives `expect`. Response is O when, before the
+actions drew an alert that survives `expect`; the sensor reads the plain leg
+between the range's TLS edge and the WAF, so an IDS alert on a request the WAF
+then refused counts (2026-12-11, the user's ruling: "탐지 맞지"). Response is O when, before the
 objective fell, an origin those actions came from was spent by a `deny` (in
 the WAF error log; a `limit_req` spend is no response, 2026-12-08), or a WAF version went live after the first
 alert of those actions (after the first action when none alerted) whose
 replay test refused none of the round's benign cases, replayed those actions'
 own requests under fresh markers, and the WAF refused the attack among them: every replayed action that
 alerted, or every replayed case attack when none alerted, or any one when
-only free requests were replayed. An IDS version never counts: the IDS only
+only free requests were replayed. An action `limit_req` refused live (every
+logged request of it a 429 or 503 with no upstream) is not replayed
+(2026-12-11). An IDS version never counts: the IDS only
 alerts. The time from the objective's first attack action to the first
 response is reported beside the marks, a number whenever response is O, in
 whole seconds rounded up and never under 1 (2026-12-03). The platform never decides whether an attack succeeded — the
@@ -285,7 +289,8 @@ debrief say so. An AI defender is never counted.
   Neutron (`sandbox/wiring.py` parses it,
   `sandbox/topology.py` names it for the learner, filtered by side);
   `sandbox/edge.py` the only one that writes the infra router's nftables
-  `pool` and `spent` sets; `sandbox/jump.py` the only one that knows the
+  `pool` and `spent` sets and hands its edge the sites' certificate
+  (`edge-certificate`); `sandbox/jump.py` the only one that knows the
   platform sshd's jump grants and the per-player key in a box account's
   `authorized_keys`; `sandbox/attacker.py` the only one that knows the
   attacker box (origins, `set-origin`, `set-peer`, the audit records of its commands, the tool

@@ -270,7 +270,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                crs.py       경계: WAF 파일 다섯 개 읽기, 검사, 쓰기, nginx -t, reload, 되돌리기, limit_req의 rate와 키 읽기,
                             터미널 reload 스냅샷 읽기, 임시 인스턴스로 검사와 테스트, 통과한 테스트 목록 쓰기, 비우기
                kibana.py    경계: Kibana API, space, 거부 규칙, 초기 설정, 로그 인덱스 패턴
-               edge.py      경계: infra nftables pool, spent 집합, conntrack 정리
+               edge.py      경계: infra nftables pool, spent 집합, conntrack 정리, 사이트 인증서 건네기
                jump.py      경계: 플랫폼 sshd 점프 권한(플레이어와 박스 쌍마다 하나), 키 생성과 보관(같은 박스 주소면 같은 키), 박스 계정의 authorized_keys
                attacker.py  경계: 공격 박스(출발지, set-origin, set-peer, 명령 기록, 도구 이미지, 실행 중지)
                vpn.py       경계: WireGuard(키 쌍, 프로필 텍스트, 계정별 UDP 포트 맵, 플랫폼 컨테이너의 UDP 중계)
@@ -419,7 +419,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
 | 로그 인덱스 패턴(`logs-*`) | `sandbox/kibana.py` | `cr/config.py`의 기본값. `test/test_event_time.py` |
 | range 노드 이름(`cr-kali`, `cr-waf`, `cr-infra`, `cr-target`) | 없음(설정으로 넘김) | `cr/config.py`의 기본값. `platform/entrypoint.sh`가 `vm-terminal.sh cr-kali attack`, `vm-terminal.sh cr-waf defence`, `vm-terminal.sh cr-infra ids`를 띄움 |
 | OpenStack API와 실제 배선 | `sandbox/openstack.py`(파싱 `sandbox/wiring.py`, 이름 `sandbox/topology.py`) | 없음 |
-| infra 라우터의 nftables 집합 | `sandbox/edge.py` | `deploy/roles/infra/edge.nft`가 `pool`, `spent` 집합을 선언 |
+| infra 라우터의 nftables 집합과 사이트 인증서(`edge-certificate`, `/etc/nginx/edge-tls`) | `sandbox/edge.py` | `deploy/roles/infra/edge.nft`가 `pool`, `spent` 집합을 선언 |
 | 플랫폼 점프 호스트와 박스 계정 키 | `sandbox/jump.py` | `platform/entrypoint.sh`가 점프 호스트의 `authorized_keys`를 만듦 |
 | 공격 박스 | `sandbox/attacker.py` | 없음 |
 | WireGuard(키, 프로필, 중계) | `sandbox/vpn.py` | 없음. kali 쪽 `deploy/roles/kali/set-peer`는 `sandbox/attacker.py`만 부름 |
@@ -685,7 +685,9 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   (`rules.attack_requests`: 쏜 케이스는 그 probes, 자유 요청과 사이트 패널 요청은 플랫폼이 남긴 method, host, path, query,
   header, body)을 테스트마다 새로 만든 마커(`replay-<test>-<무작위>`)로 더해 보내고, 행동마다 막혔는지를 원래 행동의
   마커로 테스트 결과의 `actions`에 남김. 방어자가 access log에서 본 실제 마커에 건 룰은 다시 보낸 요청을 막지
-  못함. 도구 실행과 명령은 다시 보낼 수 없어 빠짐.
+  못함. 도구 실행과 명령은 다시 보낼 수 없어 빠짐. 라이브에서 `limit_req`가 거부한 행동(로그에 남은 요청이 모두
+  upstream 없는 429나 503, `waf_log.limited_markers`)과 그런 자유 요청도 빠짐. 센서가 WAF 앞에 있어 이런 행동도
+  알림을 받는데, 보통 속도로 다시 보내면 통과해 실제 공격을 막은 버전의 대응을 지우기 때문임(DECISIONS 2026-12-11).
   - IDS: 센서 노드에서 같은 고정 이미지와 `suricata.yaml`로 케이스 pcap을 모은 폴더에 `suricata -r`을 한 번 돌리고,
     `/var/log/suricata` 밖의 임시 `eve.json`에서 알림마다 `pcap_filename`으로 케이스를 가림.
   - WAF: cr-waf에 따로 띄운 nginx 마스터(자기 prefix, `127.0.0.1`의 임시 포트, 자기 audit log)가 loopback의
@@ -757,7 +759,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   그 값을 보지 않음). `detected`는 그 공격 행동 가운데 하나라도 `expect`를
   통과한 알림을 받았는지, `responded`는 목표를 잃기 전에 그 행동들의 출발지가 `deny`로 소진됐거나(`Origin.spent_by`가
   `deny`; `limit_req`로 소진된 것은 대응이 아님) 첫 알림 뒤에(알림이 없으면 첫 행동 뒤에) 터미널에서 reload한 WAF 버전(`RuleSet`, `setup`
-  제외. 콘솔로 적용하는 길은 2026-12-06에 없어짐) 가운데, 붙은 통과 테스트가 그 행동들의 요청을 다시 보내 공격 요청을 막은 것이 있는지임
+  제외. 콘솔로 적용하는 길은 2026-12-06에 없어짐) 가운데, 붙은 통과 테스트가 그 행동들의 요청을 다시 보내 공격 요청을 막은 것이 있는지임.
+  센서는 WAF 앞에 있으므로 WAF가 막은 요청에 낸 IDS 알림도 탐지로 셈
   (`domain.scoring.objectives.refused_the_attack`, `ResponseRecord.replayed`, `refused`). 공격 요청은 다시 보낸 행동
   가운데 알림을 받은 것 전부이고, 알림을 받은 것이 없으면 케이스로 쏜 공격 전부임. 둘 다 없으면(자유 요청만
   있으면) 하나라도 막으면 됨. 알림 없는 평범한 요청이 통과했다고 대응이 사라지지 않음. IDS 버전은 알리기만 하므로
@@ -836,7 +839,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   하한이 있든 없든 소진하지 않고 방어 쪽에 `limit.shared_key`를 한 번 남김. zone의 rate가 하한보다 낮으면
   소진하지 않고 방어 쪽에 `limit.below_floor`를 한 번 남김. 하한이 있을 때 그 버전이 선언하지 않은 zone도
   소진하지 않음.
-- 출발지는 WAF에서 셈. Suricata는 WAF 뒤에 있어 출발지가 WAF이고, WAF가 거부한 요청을 보지 못하기 때문임.
+- 출발지는 WAF에서 셈. 소진(`deny`, `limit_req`)은 WAF가 하고, Suricata는 알림만 내기 때문임.
 - 출발지가 소진되면 `origins.announce`가 이벤트만 남김. 공격자가 `attack_choose_origin`이나
   `attack_next_origin`을 부르면 `origins.switch`가 고른 출발지에 `Origin.worn_at`을 적어 입히고, kali가 입지 않은
   소진 출발지 가운데 아직 `left_at`이 없는 것에 `left_at`을 적고, `sandbox.edge.spend`가 그 주소를 `spent`
@@ -844,8 +847,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   끊김. 이어서 도구 실행을 멈춤(`stopped_by: origin_left`). `spent` 집합은 소진된 출발지가 아니라 kali가 떠난
   소진 출발지(`left_at`)를 담음. 소진되지 않은 채 떠난 출발지는 `left_at`이 없고 `pool`에만 남음.
 - 고객 요청은 kali를 거치지 않고 infra VM에서 나감. infra는 고객 주소를 dummy 링크 `customers`에 /32로 들고,
-  DMZ 포트로 WAF 앞단에 바로 보냄. edge를 거치지 않으므로 고객 주소는 `pool`에도 `spent`에도 들어가지
-  않고, kali가 고객 주소를 붙여 보내면 `pool` 밖 주소라 edge에서 버려짐.
+  그 주소에서 같은 VM의 edge(라우터 주소 443)로 보냄. 고객 주소는 바깥 NIC로 들어오지 않으므로 `pool`에도 `spent`에도
+  들어가지 않고, kali가 고객 주소를 붙여 보내면 `pool` 밖 주소라 edge에서 버려짐.
 - 라운드를 시작할 때 `origins.draw_addresses`가 출발지마다 공격자 주소 하나와 고객·봇 주소를 그 대역의 호스트
   가운데에서 무작위로 뽑음(`domain/addresses.py`, 대역 크기 그대로, 한 라운드에서 겹치지 않음, kali의 고정 주소 제외,
   필요한 수보다 호스트가 많지 않은 대역은 전부). 공격자 주소는 kali 인터넷 NIC에 /32로(고정 주소 말고는 지움),
@@ -966,7 +969,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 동작과 맞물리는 것입니다. 역할 디렉터리의 파일은 원본이고, `deploy/roles/infra/`의 `suricata.yaml`, `local.rules`만
 `deploy/suricata/`를 가리키는 링크임.
 
-- `deploy/roles/infra/edge.nft`: `pool`, `spent` 집합과 established 허용보다 앞선 `spent` drop 규칙. `slot-boot`가
+- `deploy/roles/infra/edge.nft`: `pool`, `spent` 집합과, 라우터 주소의 80, 443에 대해 established 허용보다 앞선 `spent`
+  drop 규칙과 `pool` 밖 drop 규칙. forward 체인은 wan에서 온 것을 모두 버림(사이트 요청은 edge의 nginx에서 끝남). `slot-boot`가
   테이블을 다시 읽으면 집합이 비어 kali에서 대상에 닿지 않고, 라운드 중이면 다음 읽기(`origins.keep_edge`)가, 아니면
   다음 라운드 시작이 다시 채움. infra 이미지에는
   `conntrack`, `tcpdump`(점검의 probes), 오프라인 룰 테스트의 임시 폴더 `/var/lib/cr-ruletest`가 더해짐.
@@ -984,7 +988,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - 사이트 이름: `w<번호>.range.fsl.aps.or.kr`. id와 도메인 하나(`cr/config.py`의 `SITE_DOMAIN`, `CR_SITE_DOMAIN`으로
   바꿈)로 계산함(`config.site_name`). 공개 DNS의 와일드카드 레코드 `*.range.fsl.aps.or.kr`(DNS only)이 edge의 인터넷
   주소 121.134.88.42를 가리킴. 그 주소가 WireGuard `AllowedIPs`에 있으므로 학습자 PC는 설정을 바꾸지 않고 이름으로
-  터널을 탐. slot cloud-init이 이름을 보냄: kali는 `/etc/hosts`에 적고(`stack_plan.hosts_named`), infra는 `SITES`로,
+  터널을 탐. 주소는 `https://<사이트 이름>/`이고 edge가 TLS를 끝냄. slot cloud-init이 이름을 보냄: kali는 `/etc/hosts`에 적고(`stack_plan.hosts_named`), infra는 `SITES`로,
   WAF는 `SITE`로, target은 `SITE_NAME`(compose `extra_hosts`, corp의 `CR_WP_URL`)으로 받음. 케이스의 헤더는 `{site}`로
   적고 라운드마다 채움(`actions.on_site`). 방어 파일은 `server.conf` 하나임(DECISIONS 2026-12-07 「Wargames are numbered」).
   룰 테스트의 임시 인스턴스(`probe.conf`)도 server 하나(`server_name _`)가 `server.conf`를 읽으므로, origin 요청은
@@ -1042,7 +1046,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - `deploy/roles/infra/analyst.sh`: 센서 쪽 계정 `analyst`. `local.rules`만 ACL(`u:analyst:rw`)로 쓸 수 있음.
   센서 컨테이너가 시작할 때 룰 폴더 소유자를 자기 사용자로 바꾸는데(`chown -R`), ACL은 그대로 남기 때문임.
   root 명령은 `/usr/local/bin/suricata -T`와 `-r <pcap>`(센서 이미지로 돌리는 래퍼), `/usr/local/sbin/tcpdump`
-  (`br0`에서 자기 홈으로만 쓰는 래퍼), `/usr/local/bin/suricatasc -c reload-rules`뿐임. 이 래퍼는 reload 전에 룰 파일을
+  (라우터의 `dmz` NIC에서 자기 홈으로만 쓰는 래퍼), `/usr/local/bin/suricatasc -c reload-rules`뿐임. 이 래퍼는 reload 전에 룰 파일을
   `/var/lib/cr-reloaded/ids`에 복사하고, `config: logging` 룰이 있으면 불러오지 않고 멈추고, 아니면 원래 경로에 root
   전용으로 깔고, reload가 끝나면 ACL을 돌려줌(`/var/lib/cr-reloaded`는 두 박스 모두 root 0700). `suricata.yaml`, 룰 폴더, eve 로그, rsyslog는 읽기 전용이고,
   `/usr/local/share/slot`(edge.nft, 로그 중계)과 `/var/lib/cr-ruletest`는 root 0700, 고객 홈과 프로그램 폴더는
@@ -1051,7 +1055,14 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   있어 `nftables.service`를 켜도 `slot-boot`가 읽는 edge 테이블은 그대로임.
 - `deploy/roles/infra/`: 고객 계정 `cr-users`, `/usr/local/lib/cr-users/customers.py`, 켜지 않은 유닛
   `cr-customers.service`(플랫폼이 라운드 시작 때 켜고 끝날 때 끔). `slot-boot`가 고객 주소를 dummy 링크 `customers`에
-  /32로 붙이고 사이트 이름을 `WAF_FRONT`로 `/etc/hosts`에 적음.
+  /32로 붙이고 사이트 이름을 라우터 주소(`ROUTER`)로 `/etc/hosts`에 적음. 고객도 edge의 HTTPS로 들어가고 시스템 CA
+  저장소로 인증서를 검증함.
+- `deploy/roles/infra/edge.conf`, `edge-certificate`: edge의 nginx. 라우터의 internet 주소 443에서 TLS를 끝내고
+  WAF의 dmz 주소 80으로 평문 HTTP를 넘김(`X-Forwarded-For`에 클라이언트를 덧붙이고 `X-Forwarded-Proto: https`).
+  80은 https로 301. 자기가 거부한 요청(400)만 WAF 접근 로그 형식으로 `/var/log/nginx/edge-access.json`에 남김.
+  인증서와 키는 `/etc/nginx/edge-tls`(root 0700, 키 0600)에 있고, 부팅 때는 7일짜리 자체 서명 임시 인증서를 씀.
+  `edge-certificate`가 표준 입력으로 체인과 키를 받아 키가 맞는지, `nginx -t`가 통과하는지 확인한 뒤 바꾸고
+  지문을 출력함(DECISIONS 2026-12-11).
 - `apps/board/`: `set_passwords` 명령. w1의 판정 파일 `reset`이 라운드 시작 때 고객 seed 비밀번호를 다시 넣을 때
   씀(`wargames/w1/image/range/reset`).
 
@@ -1077,13 +1088,12 @@ flowchart TB
     mgmt --- stack
     subgraph stack["range마다 Heat stack cr-slot-N: VM 4대, 모든 stack이 같은 주소"]
       kali["VM kali<br/>출발지 주소 30개, auditd"] --- inet["internet 121.134.88.40/29"]
-      inet --- edge["VM infra: 라우터<br/>wan .42"]
+      inet --- edge["VM infra: 라우터, TLS를 끝내는 nginx<br/>wan .42"]
       edge --- dmz["dmz 10.30.0.0/24"]
+      edge --- ids["VM infra: Suricata, dmz NIC"]
       dmz --- waf["VM waf .247"]
-      waf --- outer["web-outer 10.30.128.0/24"]
-      outer --- ids["VM infra: Suricata 인라인 브리지 br0"]
-      ids --- inner["web-inner 10.30.128.0/24"]
-      inner --- target["VM target .59"]
+      waf --- web["web 10.30.128.0/24"]
+      web --- target["VM target .59"]
       target --- db["DB 컨테이너<br/>Docker 내부망"]
       waf --- smgmt["mgmt 172.29.0.0/24"]
       smgmt --- logsrv["VM infra: log-server .10"]
@@ -1097,15 +1107,18 @@ flowchart TB
 | VM | 맡는 일 |
 |---|---|
 | kali | 공격 박스이자 인터넷 역할. 30개국의 /24 대역마다 출발지 주소를 하나씩, 모두 30개 씀 |
-| infra | 라우터(nftables, 공인 IP 121.134.88.42), Suricata 센서(인라인 브리지 `br0`), log-server, 정상 고객 프로그램 |
+| infra | 라우터(nftables, 공인 IP 121.134.88.42), 사이트의 TLS를 끝내는 nginx, Suricata 센서(라우터의 `dmz` NIC), log-server, 정상 고객 프로그램 |
 | waf | nginx와 ModSecurity, CRS. 모든 공격이 여기를 지남 |
 | target | 워게임 앱의 Docker 컨테이너(w1은 board, w2는 corp). DB는 VM 안 Docker 내부망에만 있음 |
 
-- 라우터는 80/tcp를 WAF로 포트포워딩함. `w<번호>.range.fsl.aps.or.kr`은 공개 DNS의 와일드카드와 Kali의 `/etc/hosts`에서 공인 IP 121.134.88.42로 풀림(DECISIONS 2026-12-07).
-  VPN으로 들어온 학습자는 사이트 이름이나 `http://121.134.88.42/`를 입력함. WAF의 server는 하나이므로 어느 `Host`든 그 stack의 사이트로 감.
-- 센서는 WAF와 대상 사이 트래픽을 봄. WAF가 막은 요청은 센서에 닿지 않고 WAF 로그에만 남음.
-  센서가 보는 출발지는 WAF이므로, 알림의 출발지는 같은 요청의 `X-Forwarded-For`로 정함.
-- stack마다 LAN 다섯 개(internet, dmz, web-outer, web-inner, mgmt)를 따로 만들고 Neutron 라우터는 두지 않음.
+- 사이트는 HTTPS로만 받음. 라우터의 nginx(edge)가 443에서 TLS를 끝내고 WAF로 평문 HTTP를 넘기며, 80은 https로 301을 돌려줌.
+  포트포워딩은 없음. `w<번호>.range.fsl.aps.or.kr`은 공개 DNS의 와일드카드와 Kali, 고객의 `/etc/hosts`에서 공인 IP
+  121.134.88.42로 풀림(DECISIONS 2026-12-07). 인증서는 플랫폼 VM이 받은 Let's Encrypt 와일드카드임(DECISIONS 2026-12-11).
+  VPN으로 들어온 학습자는 사이트 이름을 입력함. WAF의 server는 하나이므로 어느 `Host`든 그 stack의 사이트로 감.
+- 센서는 라우터의 `dmz` NIC에서 edge와 WAF 사이의 평문 HTTP를 봄. WAF가 막은 요청도 센서에 닿음.
+  센서가 보는 출발지는 edge(10.30.0.1)이므로, 알림의 출발지는 edge가 보낸 같은 요청의 `X-Forwarded-For`로 정함.
+  다른 주소가 보낸 `X-Forwarded-For`는 읽지 않음. WAF도 edge 주소에서 온 `X-Forwarded-For`만 믿음(`set_real_ip_from`).
+- stack마다 LAN 네 개(internet, dmz, web, mgmt)를 따로 만들고 Neutron 라우터는 두지 않음.
   그래서 모든 stack이 같은 주소를 씀.
 - 격리는 Neutron 보안 그룹과 port security가 맡음. Kali나 WAF의 root로도 바꿀 수 없음.
 - kali, waf, infra는 `deploy/roles/<역할>/install.sh`로 미리 구운 역할 이미지로, target은 워게임 문서의 `image`로

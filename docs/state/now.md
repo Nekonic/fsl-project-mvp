@@ -155,6 +155,10 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 워게임 번호와 사이트 이름 하나(user-orders #166)는 이미지까지 들어감. 남은 일:
 - 옛 사이트 이름을 쓰는 문제 16, 17, 19, 20, 41, 43을 스태프 API로 고침.
 - w2 target 자체 `check` 수정(user-orders #195)은 w2 이미지를 다시 구워야 반영됨. 지금은 굽지 않고, user-orders #196(HTTPS IDS L5) 배포 때 w1, w2 이미지와 역할 이미지를 함께 다시 구움.
+- user-orders #196(사이트 HTTPS, IDS는 edge와 WAF 사이, DECISIONS 2026-12-11)은 브랜치 `r196`에 있고 아직 배포하지
+  않음. 배포하려면 infra, waf 역할 이미지와 w2 target 이미지를 다시 굽고, 플랫폼 VM에 Cloudflare 토큰을 넘기고 사이트
+  인증서를 받아야 함(`docs/OPENSTACK.md` §5.8). 이 배포 전 라운드는 IDS가 WAF 뒤에 있을 때 채점됐으므로 WAF가 막은
+  공격에는 IDS 알림이 없음. 그 라운드 기록은 구글 드라이브 폴더 "fsl-project-mvp 라운드 기록 백업 2026-12-11"에 있음.
 
 ## main에 올리는 절차
 

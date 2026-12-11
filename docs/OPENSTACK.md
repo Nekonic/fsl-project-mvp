@@ -16,8 +16,8 @@ Words used in this file:
   for one or more rounds, or to the probe recorder; see the
   glossary in `docs/ARCHITECTURE.md`.
 - **Range stack**: the Heat stack `cr-slot-<n>` one allocation uses: four VMs,
-  `kali`, `waf`, `infra` and `target`, on five Neutron networks of the stack's
-  own (`internet`, `dmz`, `web-outer`, `web-inner`, `mgmt`), with no router.
+  `kali`, `waf`, `infra` and `target`, on four Neutron networks of the stack's
+  own (`internet`, `dmz`, `web`, `mgmt`), with no router.
   An allocation is given a ready stack of its wargame, or a stack built for it
   when none stands; when it closes or expires, the stack is deleted (and built
   again only for a `compute.pool` count). The number `<n>` (N) is the stack
@@ -29,9 +29,10 @@ Words used in this file:
 - **Role image**: a Glance image a range VM boots from, baked once from
   `deploy/roles/<role>/` (`cr-<role>-bake1` by default).
 - **Range VM**: one of a range stack's four VMs.
-- **Infra**: the range VM no learner gets a shell on: the edge router between
-  `internet` and `dmz` (nftables), the inline IDS (Suricata on a Linux bridge
-  between `web-outer` and `web-inner`) and the log server.
+- **Infra**: the range VM no learner gets a shell on as root: the edge router
+  between `internet` and `dmz` (nftables), the edge's nginx that ends the sites'
+  TLS and passes plain HTTP to the WAF, the IDS (Suricata on the router's `dmz`
+  NIC, reading that plain leg) and the log server.
 - **Fabric**: the management network `cr-mgmt`, the security groups and the
   keypair the platform creates before the stacks (`POST /api/staff/range/fabric/`).
   Every range VM has one control port on `cr-mgmt`.
@@ -475,8 +476,8 @@ groups for any number of stacks (below). A shortfall names the remedy: an admin 
 - The platform VM is 2 vCPU, 8 GB RAM and 60 GB disk (`m1.large`).
 - Each range stack is four VMs, `kali`, `waf`, `infra` and `target`, on their
   role flavors (`dba.small` unless `cloud.yaml` names another, §3.3).
-- Each stack also has five networks, six subnets (the `internet` LAN holds
-  two) and 14 ports of its own (§6). Its LAN ports use the three groups
+- Each stack also has four networks, five subnets (the `internet` LAN holds
+  two) and 12 ports of its own (§6). Its LAN ports use the three groups
   `cr-lan-<digest>` that every stack shares (§3.5).
 
 Nova has no per-project disk quota. The flavor disk of every VM is space that
@@ -602,7 +603,7 @@ containers measured with `docker stats` the same day:
 | `cr-mgmt` | fabric | on every range VM's control port; all IPv4 in, only from members of `cr-reach` (the platform's `cr-mgmt` port); out only to members of `cr-reach` and to udp 67 (DHCP) |
 | `cr-senders` | fabric | also on each stack's infra control port, the only sender the collector takes; no rule in; out only to members of `cr-reach` and to udp 67 |
 | `cr-egress` | fabric | no rule in; the fabric creates it and no port uses it |
-| `cr-lan-<digest>` | the platform, before it creates a range stack | one per distinct LAN rule set, shared by every stack; `<digest>` is the first 12 hex of the rules' SHA-256. Three for board and corp alike: all IPv4 in (`internet`, `dmz`), all in from 10.30.128.0/24 (`web-outer`, `web-inner`), tcp 514 from 172.29.0.0/24 (`mgmt`) (§6) |
+| `cr-lan-<digest>` | the platform, before it creates a range stack | one per distinct LAN rule set, shared by every stack; `<digest>` is the first 12 hex of the rules' SHA-256. Three for board and corp alike: all IPv4 in (`internet`, `dmz`), all in from 10.30.128.0/24 (`web`), tcp 514 from 172.29.0.0/24 (`mgmt`) (§6) |
 
 Neutron gives a new group an allow-all egress rule for IPv4 and IPv6. For
 `cr-mgmt` and `cr-senders` (`fabric.CONFINED_GROUPS`) `POST fabric/` deletes
@@ -750,7 +751,7 @@ the directory with the links resolved.
 |---|---|---|
 | `kali` | the Kali base | `kali-linux-headless` and the tools of the Kali container before (nmap, sqlmap, nikto, whatweb, ffuf, gobuster, hydra, dirb, mitmproxy and others), auditd recording the `kali` account's `execve` (rules `/etc/audit/rules.d/60-commands.rules`, `pam_loginuid` in `/etc/pam.d/sudo-i` for `sudo -i -u kali`) with its syslog plugin and rsyslog shipping them to 121.134.88.42:514/tcp, `command-heartbeat.timer` every 30 s (since `cr-kali-bake7`; earlier images kept a bash hook's `/var/log/commands.log`), the `command-mark` program the `kali` and `root` bash shells run at each prompt and before each typed line, audited under the key `mark`, and `bash` as root's shell (since `cr-kali-bake8`), `set-origin` (which leaves that port out of the origin SNAT), `slot-boot`, `set-peer` with `wireguard-tools` and `net.ipv4.ip_forward = 1` (the learner's tunnel; images baked before 2026-11-25 lack it), and a key-only `kali` user with bash and passwordless sudo; `board.com` and `corp.com` resolve to 121.134.88.42 in images before `cr-kali-bake11`; the slot's cloud-init writes the range's one site name `w<n>.range.fsl.aps.or.kr` to `/etc/hosts` at every boot (DECISIONS 2026-12-07 「Wargames are numbered」); sslh's systemd generator masked and `cloud-init.target` wanted by `multi-user.target`, so cloud-init runs on every boot (`docs/TROUBLESHOOTING.md` "A Kali VM booted without cloud-init"); `/etc/kali-motd/disable-all`, so the terminal's login shell inside a login shell does not print Kali's cloud banner twice (since `cr-kali-bake6`); images up to `cr-kali-bake11` also run a mitmproxy service that every login shell's `http_proxy` points at and that never adds a marker (DECISIONS 2026-12-11) |
 | `waf` | `compute.base_image` | nginx 1.24 from Ubuntu, ModSecurity 3.0.16 and its nginx connector built from release tarballs checked by SHA-256, CRS 4.25.1, the repo's `modsecurity.conf` and `sites.conf` (installed as `/etc/nginx/conf.d/sites.conf`; images baked before 2026-11-28 carry it as `conf.d/board.com.conf`; the JSON access log of every request, whose `refused` is a 400 or 403 the site did not answer itself and which carries `request_time` and `upstream_time`, both since `cr-waf-bake8`), rsyslog, nftables, python3, the scratch CRS test's `probe.conf` and `probe-upstream.py` in `/usr/local/share/cr/` with its scratch folder `/var/lib/cr-crstest`, the `analyst` account (`analyst.sh`), the `nginx` reload wrapper in `/usr/local/sbin` and its `nginx.service` drop-in, `slot-boot`, which writes `/etc/nginx/slot/upstream.conf`, `server_name.conf` and `proxy.conf` from the slot's `SITE_UPSTREAM`, `SITE` and `SITE_SCHEME` for the one `default_server` (`proxy.conf` passes to the site over HTTPS without verifying its certificate when the wargame's port is 443 or 8443, over HTTP otherwise, since `cr-waf-bake15`; earlier images proxy over HTTP and pass `/internal/` to the site's 404 page), and the one defence file `/etc/nginx/defence/server.conf` beside `http.conf` (since `cr-waf-bake12`; earlier images hold a server per wargame with `board.listen`, `corp.listen` and a defence file per site, and the slot env since 2026-12-07 no longer sends what their `slot-boot` reads) |
-| `infra` | `compute.base_image` | nftables, conntrack, tcpdump, bridge-utils, ethtool, rsyslog, Docker with `bridge: none` and no iptables, the pinned `jasonish/suricata` image (`suricata -T` run on the repo's config and rules), the `suricatasc` wrapper (`docker exec -i sensor suricatasc`; `-c reload-rules` first copies the rule file to `/var/lib/cr-reloaded/ids`, refuses a copy with `config: logging`, loads that copy and prints only suricatasc's reply; images before 2026-12-06 also printed the platform's warning of normal requests the rules alert on), the `tcpdump` wrapper in `/usr/local/sbin` (`br0` only, the capture written as `analyst` under its home), `edge.nft` with the `pool` and `spent` sets and, since `cr-infra-bake6`, an input accept of 514/tcp on the router's address from Kali's own address only, `log-relay.conf` relaying Kali's audit records (`audisp-syslog`, taken on that address) to the collector as `kali-<slot> kali-audit`, the offline rule test's scratch folder `/var/lib/cr-ruletest`, `sensor.service`, `slot-boot`, the `analyst` account (`analyst.sh`) with the `suricata` wrapper (`docker exec sensor suricata -T`); `suricata` itself is only in the `sensor` container |
+| `infra` | `compute.base_image` | nftables, conntrack, tcpdump, ethtool, rsyslog, nginx (the sites' TLS front, `edge.conf`, a restart-on-failure drop-in, the default site removed) with `/usr/local/sbin/edge-certificate`, Docker with `bridge: none` and no iptables, the pinned `jasonish/suricata` image (`suricata -T` run on the repo's config and rules), the `suricatasc` wrapper (`docker exec -i sensor suricatasc`; `-c reload-rules` first copies the rule file to `/var/lib/cr-reloaded/ids`, refuses a copy with `config: logging`, loads that copy and prints only suricatasc's reply; images before 2026-12-06 also printed the platform's warning of normal requests the rules alert on), the `tcpdump` wrapper in `/usr/local/sbin` (`dmz` only, the capture written as `analyst` under its home), `edge.nft` with the `pool` and `spent` sets and, since `cr-infra-bake6`, an input accept of 514/tcp on the router's address from Kali's own address only, `log-relay.conf` relaying Kali's audit records (`audisp-syslog`, taken on that address) to the collector as `kali-<slot> kali-audit`, the offline rule test's scratch folder `/var/lib/cr-ruletest`, `sensor.service`, `slot-boot`, the `analyst` account (`analyst.sh`) with the `suricata` wrapper (`docker exec sensor suricata -T`); `suricata` itself is only in the `sensor` container |
 
 The Ubuntu roles point apt at the Kakao mirror, purge `snapd` and
 `modemmanager`, and retry `apt-get` up to ten times (§2.6).
@@ -1938,6 +1939,18 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
   the probes were archived on 2026-12-10, or a file named by hand) it says so
   and leaves `/data/probes` as it was, and so does a replace's restore. `--keep` removes a probes archive
   together with its store.
+- When `CR_CERTIFICATES_EXEC` names a way into the platform VM as root
+  (`ssh ... ubuntu@ADDRESS sudo bash -s`), it also archives the VM's
+  `/etc/letsencrypt` (the ACME account, the renewal settings and every
+  certificate with its key) as `backups/certificates-<the same stamp>.tar`,
+  0600; none when the VM holds no `/etc/letsencrypt`. When that archive is
+  not taken, the store and probes archives just kept are removed too and the
+  backup fails, so the newest backup is never a store whose certificates were
+  lost. `--restore` puts it back
+  whole and runs the deploy hook `cr-tls-install` for every lineage, so the
+  range sites' certificate (§5.8) reaches the data volume again; without the
+  variable it leaves the archive and says so. `--keep` removes it with its
+  store.
 - `bin/backup --sqlite` backs up a platform from before 2026-11-25 the old way:
   a compacted copy made with SQLite's `VACUUM INTO` inside `cr-platform`
   (`CR_PLATFORM_EXEC`), kept as `backups/db-<UTC+9 time>.sqlite3` after
@@ -1946,7 +1959,9 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
   `cloud.yaml` as `--keep`, and both commands over ssh to the old VM.
 - The new VM holds one copy in `/opt/cr/backups`, the one it was restored from,
   and the probes archive beside it, which the replace restores after the store
-  while `platform` and `refill` are stopped.
+  while `platform` and `refill` are stopped, and the certificates archive,
+  which it restores once the containers run again, after it wrote the
+  Cloudflare token (§5.8).
 
 The store stays small. Every pass of the `refill` service's loop
 (`manage.py refill_slots`, through `read_every_round`) deletes allocations
@@ -2290,6 +2305,78 @@ platform's own nginx can end TLS; it stays off until a certificate is in
 A rebuild (`up --replace`) makes a new VM with a new data volume and no
 `/etc/letsencrypt`: take the certificate again with step 3.
 
+### 5.8 The range sites' certificate
+
+Every range's sites answer only over HTTPS, at the edge's nginx on cr-infra
+(DECISIONS 2026-12-11). Their certificate is one Let's Encrypt wildcard,
+`*.<site domain>` (`*.range.fsl.aps.or.kr` here), taken and renewed by the
+platform VM, which reaches the Internet; the ranges never do.
+
+```
+platform VM: certbot (DNS-01, Cloudflare) -> /etc/letsencrypt/live/range-sites
+  -> deploy hook cr-tls-install -> cr_platformdata volume, range-tls/{fullchain,privkey}.pem
+  -> refill: at a slot build, and to every ready range after a renewal
+  -> cr-infra: /usr/local/sbin/edge-certificate (stdin) -> /etc/nginx/edge-tls -> nginx reload
+```
+
+1. Make a Cloudflare API token with `Zone:DNS:Edit` on the zone that holds
+   the site domain, and write it alone into
+   `~/.cache/fsl-work/cloudflare-dns-token` on the machine that runs
+   `bin/cloud`. It is never committed or printed.
+2. Run `uv run bin/cloud up --replace` (a VM from the current template has
+   `python3-certbot-dns-cloudflare` and `/usr/local/sbin/cr-range-certificate`)
+   or `--refresh`; both write the token to `/root/.secrets/cloudflare.ini`
+   (0600) on the platform VM, on stdin. Without the file they print
+   `no Cloudflare DNS token in ...` and leave the VM's copy as it is.
+3. Check the path with the staging server first, on the platform VM:
+
+   ```sh
+   sudo /usr/local/sbin/cr-range-certificate range.fsl.aps.or.kr --dry-run
+   ```
+
+   `--dry-run` takes a staging certificate and saves nothing. Every test uses
+   staging (`--dry-run` or `--staging`); a staging certificate saved under
+   `range-sites` must be replaced by a real one (step 4 with
+   `--force-renewal`) before rounds are played, since Kali's curl and the
+   customers' program check the certificate against the system store.
+4. Take the real certificate only when it ships:
+
+   ```sh
+   sudo /usr/local/sbin/cr-range-certificate range.fsl.aps.or.kr
+   sudo ls -l "$(sudo docker volume inspect -f '{{.Mountpoint}}' cr_platformdata)/range-tls"
+   ```
+
+   The deploy hook writes `fullchain.pem` (0644) and `privkey.pem` (0600),
+   both owned by uid 10001, the platform's user.
+5. Within one refill pass (5 s) every ready range takes it; a range being
+   built takes it at its configuration step. On the range's infra, as
+   `ubuntu`, and then on its Kali:
+
+   ```sh
+   sudo /usr/local/sbin/edge-certificate --fingerprint
+   echo | openssl s_client -connect 121.134.88.42:443 -servername w1.range.fsl.aps.or.kr 2>/dev/null \
+     | openssl x509 -noout -issuer -enddate
+   ```
+
+   The first prints the SHA-256 fingerprint the platform's build step names;
+   the second names Let's Encrypt and the expiry.
+
+`cr-certbot.timer` runs `certbot renew` at 00:00 and 12:00; a renewal runs
+the same deploy hook, and the refill hands the new certificate to every
+ready range whose edge serves another fingerprint. `bin/cloud up --replace`
+backs up `/etc/letsencrypt` beside the store (`certificates-<stamp>.tar`,
+0600) and restores it on the new VM, so a rebuild takes no new certificate
+(Let's Encrypt: "Up to 5 certificates can be issued per exact same set of
+identifiers every 7 days."). A hand backup names the way in with
+`CR_CERTIFICATES_EXEC="ssh ... ubuntu@ADDRESS sudo bash -s"` (README).
+
+| What you see | Why | What to do |
+|---|---|---|
+| `cr-range-certificate` fails with `Unable to determine zone` or an auth error | the token cannot edit the zone's DNS | make the token with `Zone:DNS:Edit` on that zone, write the file, `bin/cloud up --refresh` |
+| a range's build lists `serves its boot placeholder` | the platform holds no certificate in `/data/range-tls` | step 4 |
+| `curl: (60) SSL certificate problem` from Kali | the edge serves the placeholder or a staging certificate | step 4 (`--force-renewal` over a staging one) |
+| the refill logs `did not take the site certificate` | `edge-certificate` refused the pair or `nginx -t` failed | read its message on the range; the edge kept the pair it served |
+
 ## 6. The range (substrate openstack)
 
 Everything goes through the platform's staff range API, as `fsl-range`; a
@@ -2402,9 +2489,8 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
 | LAN (`cr-slot-<n>-<lan>`) | Subnet | Members |
 |---|---|---|
 | `internet` | 121.134.88.40/29 and the default origin's /24 (5.188.10.0/24) | Kali (5.188.10.10, the pair `0.0.0.0/0`); the infra's `wan` 121.134.88.42 |
-| `dmz` | 10.30.0.0/24 | the infra's `lan` .1 (the pair `0.0.0.0/0`, since it routes); the WAF's front .247 |
-| `web-outer` | 10.30.128.0/24 | the WAF's back .247; the infra's IDS leg A .251, port security off |
-| `web-inner` | 10.30.128.0/24 | the target's site .59; the infra's IDS leg B .252, port security off |
+| `dmz` | 10.30.0.0/24 | the infra's `lan` .1 (tagged `cr.sensor=cr-ids`, the NIC the sensor reads; the pair `0.0.0.0/0`, so the LAN shares the internet's group, below); the WAF's front .247 |
+| `web` | 10.30.128.0/24 | the WAF's back .247; the target's site .59 |
 | `mgmt` | 172.29.0.0/24 | the infra's log server .10; the WAF's mgmt .12 |
 
 | VM (`cr-slot-<n>-<node>`) | Image | Learner |
@@ -2415,10 +2501,8 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
 | `target` | the wargame's own image, `image` in its stored document (**(this cloud)** `w1-board-v3`, `w2-corp-v2`), baked by `docs/WARGAME-GUIDE.md` | none |
 
 - The subnets have DHCP off and no gateway, and no Neutron router stands on any
-  of the stack's LANs. Every port has a fixed IP; the VMs boot with a config drive, whose
-  `network_data.json` cloud-init configures the NICs from. Nova refuses a port
-  without a fixed IP, so the IDS legs hold the dummy addresses .251 and .252,
-  which the infra's boot flushes.
+  of the stack's LANs. Every port has a fixed IP and keeps port security; the VMs boot with a config drive, whose
+  `network_data.json` cloud-init configures the NICs from.
 - Each node also has a control port on the fabric's `cr-mgmt`, in the group
   `cr-mgmt`; the infra's is also in `cr-senders`, the only group the collector
   takes udp 5140 from (§3.5). Both groups send only to the platform's
@@ -2431,7 +2515,9 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
   equal rules share a group. The adapter (`lan_groups` and `_lan_group_ids` in
   `platform/sandbox/openstack.py`) makes each group `cr-lan-<digest>` once, under
   a lock, before it creates a stack, and hands their ids to the stack; board
-  and corp take the same three (§3.5). The rules name CIDRs, not groups, and
+  and corp take the same three (§3.5). Since 2026-12-11 the edge sends into the dmz only from its own address,
+  but its dmz port keeps the pair: without it the dmz LAN's group would differ from the internet's, and a fourth
+  `cr-lan-` group would fill the quota of 10 groups exactly. The rules name CIDRs, not groups, and
   each stack's LANs are networks of its own, so a shared group opens nothing
   between stacks. Neutron enforces these outside the guest, so root in Kali or
   the WAF cannot change them. The pair `0.0.0.0/0` lets Kali send from any origin address; port
@@ -2442,31 +2528,37 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
   origin /24s, the default origin's first) and a default route onlink via
   121.134.88.42. Kali resolves only `board.com` and `corp.com`, both to that
   address.
-- The infra is the edge router, the IDS and the log server. Its `slot-boot`
-  bridges the two IDS legs into `br0`, flushes their addresses and switches
-  TSO, GSO, GRO and LRO off on them; sets a default route onlink via Kali's
-  default-origin address; and loads `edge.nft`: tcp 80 to 121.134.88.42 is
-  DNATed to the WAF's front without SNAT, from `wan` an address in the set
-  `spent` is dropped first, then every address outside `pool`, then only replies
-  (`ct state established,related`) and DNATed connections (`ct status dnat`)
-  are forwarded, ICMP is answered on `wan`, and from `mgmt` only tcp 514 is
-  taken. Ping and traceroute from Kali to 121.134.88.42 answer.
-- The sensor is inline: Suricata (`sensor.service`, the pinned image on the
-  host network) captures on `br0` with `af-packet`, so it sees the WAF to the
-  web servers, with `X-Forwarded-For`. A request the WAF blocks never reaches
-  it; the WAF's own logs record it. The config is
+- The infra is the edge router, the sites' TLS front, the IDS and the log server. Its `slot-boot`
+  gives the NIC holding the slot's `SENSED` address (the `dmz` port tagged `cr.sensor`) the altname `dmz`
+  (`ip link property add dev <nic> altname dmz`) and switches TSO, GSO, GRO and LRO off on it; sets a default
+  route onlink via Kali's default-origin address; writes the edge's nginx site (`edge.conf`, the router's address
+  and the WAF's front filled in) and, while no certificate is there, a 7-day self-signed placeholder into
+  `/etc/nginx/edge-tls` (root 0700); and loads `edge.nft`: to 121.134.88.42 on tcp 80 and 443, from `wan` an
+  address in the set `spent` is dropped first, then every address outside `pool`, then replies
+  (`ct state established,related`) and new connections are taken by the edge's nginx; nothing from `wan` is
+  forwarded; ICMP is answered on `wan`, and from `mgmt` only tcp 514 is taken. Ping and traceroute from Kali to
+  121.134.88.42 answer.
+- The edge's nginx ends TLS on 121.134.88.42:443 with the range sites' certificate (§5.8) and passes plain HTTP
+  to the WAF's front :80, appending the client to `X-Forwarded-For` and setting `X-Forwarded-Proto: https`; port
+  80 answers 301 to the same https URL. It logs only the requests it refuses itself (400), in the WAF's access
+  format, to `/var/log/nginx/edge-access.json`, relayed as `edge-<n> nginx-access`. A drop-in restarts it on
+  failure, and the infra reports ready only once `curl -fsk https://127.0.0.1:8443/healthz` answers.
+- The sensor reads the router's `dmz` NIC: Suricata (`sensor.service`, the pinned image on the
+  host network) captures on `dmz` with `af-packet`, so it sees the edge to the WAF in plain HTTP,
+  with `X-Forwarded-For`, the requests the WAF then blocks included. The config is
   `deploy/suricata/suricata.yaml`; EVE has `xff` on (`mode: extra-data`,
-  `deployment: reverse`), so ingest credits each alert to the client's address
-  (`docs/ARCHITECTURE.md`, the alert path). The rule file is
+  `deployment: reverse`), so ingest credits each alert to the client's address when the edge's 10.30.0.1 sent
+  the request (`docs/ARCHITECTURE.md`, the alert path). The rule file is
   `/var/lib/suricata/rules/local.rules`, reloaded with `suricatasc -c
   reload-rules` (the device `cr-ids` in the topology). `cr-ids` names
   `container: sensor`, so rule validation (`suricata -T`), reading and writing
   the rule file and the reload all run through `docker exec sensor` on the
   infra; the host has only the `suricatasc` wrapper.
-- The WAF's `slot-boot` routes it through the infra's `lan`, writes `board`
-  and `corp-wp` into `/etc/hosts` with the target's addresses, makes the
+- The WAF's `slot-boot` routes it through the infra's `lan`, writes the target's address, makes the
   slot's own wargame (`WARGAMES` in `/etc/slot.env`) nginx's default server,
-  so a request whose `Host` is the router's public IP reaches that site, and ships
+  so a request whose `Host` is the router's public IP reaches that site, writes
+  `/etc/nginx/slot/edge.conf` (`set_real_ip_from` the infra's `lan` address, `real_ip_header X-Forwarded-For`, and
+  the `X-Forwarded-For` and `X-Forwarded-Proto` it passes on), and ships
   ModSecurity's audit log and nginx's JSON access log of every request
   (`/var/log/modsecurity/audit/audit.log`, `/var/log/nginx/access.json`) with
   rsyslog's `imfile` over tcp 514 to the infra's log server on `mgmt`. The
@@ -2477,7 +2569,7 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
   collector, udp 5140 over `cr-mgmt`, under the sender names `waf-<n>` and
   `infra-<n>`; the collector writes stack N's lines to `logs-N-*`.
 - The target VM boots the wargame's own image and serves its site on its
-  `web-inner` address and the wargame's `port` (`SITE_ADDRESS`, `SITE_PORT` in
+  `web` address and the wargame's `port` (`SITE_ADDRESS`, `SITE_PORT` in
   `/etc/slot.env`). The platform judges it only through the image's judge
   files `/opt/range/reset` and `/opt/range/check`, run as root over ssh.
 - Every node takes its time from the platform's `cr-mgmt` address through a
@@ -2797,11 +2889,11 @@ We did not check whether that OPNsense edge survived an OPNsense update.
   network with no router, so they never meet the Docker networks `compose.yaml`
   declares on the platform VM or any other stack. The platform reaches Kali only
   over Kali's control port on `cr-mgmt`, with ssh.
-- The edge router holds no address on `web-outer` or `web-inner`: its two IDS
-  legs are bridged and flushed (§6), so Kali reaches neither target past the
-  WAF, by address or by name, as `test/test_range_isolation.py` asserts. By
-  name Kali reaches only `board.com` and `corp.com`, the router's public IP,
-  whose port 80 goes to the WAF.
+- The edge router holds no address on `web` and forwards nothing from `wan`
+  (§6), so Kali reaches no target past the edge's nginx and the WAF, by address
+  or by name, as `test/test_range_isolation.py` asserts. By name Kali reaches
+  only the site names, the router's public IP, whose 443 the edge's nginx
+  answers.
 - Fixed 2026-10-12 on the VM range of that time, after we measured it first.
   Kali had a `mgmt` port, and while every range port sat in one group an nmap
   from Kali found these open ports on `mgmt`:

@@ -14,8 +14,8 @@ in the same commit. Below it the entries are append-only, newest last.
 - The primary score is the objectives the red team took; the target's own judge files decide a loss (taken loot that exactly matches the values `/opt/range/reset` printed at round start, or an objective `/opt/range/check` prints), never the platform's belief about an attack. (2026-11-19, 2026-12-09)
 - 판정 is whether the DB was taken, decided by the target's data alone; 대응 is whether the defence blocked it before the data left. A looted objective falls at the end of the earliest attack request or tool run whose answer the platform kept and that held the submitted values (`timed_by: answer`; a run ends with its last request the WAF let through, and one still going at the submission with no such request read ends at the submission, `submission`), else at the end of the action `attribute()` credits among those the WAF did not refuse with a 403, 429 or 503 (`action`), else at the submission (`submission`); the submission times it from the store, the judge again with the WAF log's requests; the submission time is kept apart (`submitted_at`), and every "before it fell" (deny spends, WAF versions, the objective's attack actions) reads the fall. (2026-12-11)
 - The score is which objectives the red team took, in the order the wargame's document writes them (`objectives`, 2026-12-10), with no difficulty and no sum (2026-12-08); each lost objective carries detection O/X and response O/X, shown on the result and the debrief with the time from the objective's first attack action to the first response (a number whenever response is O, in whole seconds rounded up and never under 1, so a response already in place reads 1), never in the score. (2026-12-03)
-- An objective's attack actions are every action before it fell from each attacker origin that sent an attack before it fell (a declared attack case, or an action whose alert survives `expect`), or from every attacker origin that sent anything when none did; a corp loss that overlaps an action keeps that action's span and every earlier send of its own declared case, refused or not. Detection O: any of them drew an alert that survives `expect`. (2026-12-03)
-- Response O: before the objective fell, an origin those actions came from was spent by a `deny` in the WAF error log (a `limit_req` spend still spends the origin but is no response), or a WAF version went live after their first alert (after their first action when none alerted) whose replay test (run by the platform after the version went live, shown to no player) refused none of the benign cases and replayed their own logged requests under fresh markers and the WAF refused the attack among them: every replayed action that alerted, or every replayed case attack when none alerted, or any one when only free requests were replayed; an IDS version never counts. (2026-11-23, 2026-12-06, 2026-12-08)
+- An objective's attack actions are every action before it fell from each attacker origin that sent an attack before it fell (a declared attack case, or an action whose alert survives `expect`), or from every attacker origin that sent anything when none did; a corp loss that overlaps an action keeps that action's span and every earlier send of its own declared case, refused or not. Detection O: any of them drew an alert that survives `expect`, an IDS alert on a request the WAF then refused included (the sensor reads the leg in front of the WAF). (2026-12-03, 2026-12-11)
+- Response O: before the objective fell, an origin those actions came from was spent by a `deny` in the WAF error log (a `limit_req` spend still spends the origin but is no response), or a WAF version went live after their first alert (after their first action when none alerted) whose replay test (run by the platform after the version went live, shown to no player) refused none of the benign cases and replayed their own logged requests under fresh markers and the WAF refused the attack among them: every replayed action that alerted, or every replayed case attack when none alerted, or any one when only free requests were replayed; an action `limit_req` refused live (every logged request of it a 429 or 503 with no upstream) is not replayed; an IDS version never counts. (2026-11-23, 2026-12-06, 2026-12-08, 2026-12-11)
 - A refusal is one the WAF made: a 400 or 403 the site answered itself refuses nothing, in the rule test, the replay and the live table. (2026-11-30)
 - A version counts from when it went live: the earlier of the reload it recorded and the moment it was stored. (2026-11-29)
 - A corp objective falls at its transaction's commit time, to the microsecond. (2026-11-29)
@@ -105,8 +105,11 @@ in the same commit. Below it the entries are append-only, newest last.
 - The hosts install from mirror.kakao.com. (2026-11-17)
 - The platform VM installs its security updates only in a nightly window, 05:00 UTC+9, never at a random hour of the day, and never reboots itself for them. (2026-12-10)
 - Python environments are made with uv from `pyproject.toml` and `uv.lock`. (2026-11-15)
-- Wargames are numbered `w1` to `w50`, a new one taking the lowest free number; deleting one that no problem, round record or round allocation ever named removes its row and gives the number back, and one that was used keeps its row and number (2026-12-10); one that only staff accounts and bots played is removed whole, rounds and records included, by `manage.py remove_scratch_wargame <id>`, which gives its number back too (2026-12-10), each a recipe over a reusable app; a range's site is `w<n>.range.fsl.aps.or.kr` under one DNS-only wildcard at the edge's internet address, served by the WAF's one default server and defended in `server.conf`. (2026-12-07)
+- Wargames are numbered `w1` to `w50`, a new one taking the lowest free number; deleting one that no problem, round record or round allocation ever named removes its row and gives the number back, and one that was used keeps its row and number (2026-12-10); one that only staff accounts and bots played is removed whole, rounds and records included, by `manage.py remove_scratch_wargame <id>`, which gives its number back too (2026-12-10), each a recipe over a reusable app; a range's site is `w<n>.range.fsl.aps.or.kr` under one DNS-only wildcard at the edge's internet address, served over HTTPS by the edge and then by the WAF's one default server, defended in `server.conf`. (2026-12-07, 2026-12-11)
 - The target boots the wargame's own image (`image` in its document); the WAF proxies to it over HTTPS without verifying its certificate when the wargame's port is 443 or 8443, over plain HTTP otherwise. (2026-12-09)
+- Every client reaches a range's sites only over HTTPS at the edge: nginx on cr-infra ends TLS on the router's internet address (port 80 answers a redirect) and passes plain HTTP to the WAF's DMZ address with the client appended to `X-Forwarded-For`; the Suricata sensor reads that plain leg on the router's `dmz` NIC, so it sees every request the edge passed, the ones the WAF then refuses included; the edge logs only the requests it refused itself, in the WAF's access format. (2026-12-11)
+- `X-Forwarded-For` names the client only when the edge's DMZ address sent the request: the WAF's `set_real_ip_from` names that one address with no recursive search, and the ingest pipeline and `telemetry/elastic.py` credit an alert to `xff` only from it. (2026-12-11)
+- The range sites' certificate is a Let's Encrypt wildcard the platform VM takes with certbot by DNS-01 through Cloudflare (`cr-range-certificate`, staging in every test) and renews with `cr-certbot.timer`; the refill hands it to every ready range's edge when it changes and a slot build hands it at configuration; the edge keeps the key root-only, and `bin/backup` keeps `/etc/letsencrypt` beside the store so a rebuild takes no new one. (2026-12-11)
 - A wargame is a store row with numbered versions, each one JSON document; problems, learners and the range use its latest passed version, a round its snapshot. Staff create, update from a base revision, delete one no problem or open range holds, export and import through the staff API; the examples w1 and w2 are export documents in the repo (`wargames/w<n>/wargame.json`) that `bin/cloud up` imports into a store that holds no wargame version, live or deleted (deleting a wargame never used leaves no row). (2026-12-10)
 - A wargame version passes only its own check: a check builds a range of its own from the version (its stack `cr-slot-<n>` tagged `cr.wargame=w<n>.check<v>`, serving the wargame's site name), records one line per criterion and the probes into `/data/probes/<id>/v<n>/`, and the version passes only when every line passes; a created, changed or imported version is `unchecked`, and a problem or a press on a wargame with no passed version answers `wargame_not_checked`. A round replays the probes of its own version. (2026-12-10)
 - Staff try a wargame's requests one at a time on a writing range: one per wargame, built from its latest version passed or not (its stack tagged like a check's), kept alive by an open, a try and a read while it builds, one try at a time (another meanwhile answers `409 try_running`), closed by staff or after 15 minutes with none of these, and never left standing; a benign try goes out from the customers' box, an attack try from kali, both through the WAF in DetectionOnly, and the answer carries the alerts the request's marker raised, one line per engine, rule and signature with how many, and, for an attack, the objectives the target's own judge then reports lost. A benign request may name its expected status and text; the check passes it on those, or below 400 when it names none. (2026-12-10)
@@ -16148,6 +16151,88 @@ tool requests; a `deny` between 00:35:50 and 00:36:47 would have given 대응 O 
   name (a tool that sets no marker) still ends at its exit; a value the tool printed in another encoding (hex,
   base64) is not seen and the fall falls back to the credited action. The P11 question stays open for a WAF version
   that went live before the data left and refused a tool run live: its replay still leaves tool requests out.
+
+## 2026-12-11 — The sites are HTTPS at the edge; the sensor reads the plain leg in front of the WAF
+
+The user (user-orders #196): "L5로 하고, 이거 다 교체해야하는건 알지? 어 잘 교체하고". L5 is TLS ended once at the
+range's edge, the way a load balancer in front of an IDS ends it (the "ELB sandwich"): kali, the AI attacker, a
+learner's PC through the tunnel and the customers reach `https://w<n>.range.fsl.aps.or.kr`; nginx on cr-infra
+(`deploy/roles/infra/edge.conf`) ends TLS on the router's internet address and passes plain HTTP to the WAF's DMZ
+address; the WAF proxies to the target as before. Replaced whole, as the user asked: the sensor's bridge `br0`, the
+`web-outer` and `web-inner` legs and their port-security exception (the WAF and the target now share one `web` LAN),
+the DNAT of port 80 to the WAF, and every `http://` site address in the code, the wargame documents, the tests and
+the guide.
+
+- Where the sensor reads. Suricata takes `af-packet` on the router's DMZ NIC, given the altname `dmz` at slot boot
+  (`ip link property add dev <nic> altname dmz`, offloads off; the kernel resolves an altname wherever it takes a
+  link name, so the sensor unit and the analyst's `tcpdump` wrapper read `dmz` on every VM whatever its NIC is
+  called; not measured on a range VM yet). It is the edge-to-WAF leg in plain HTTP: every request the edge passed,
+  the ones the WAF refuses included. This replaces the 2026-11-16 entry "The IDS stands behind the WAF" (one sensor on
+  the web leg, bridged between `web-outer` and `web-inner` since 2026-12-02) and the 2026-12-09 paragraph that a
+  wargame the IDS should detect must serve plain HTTP: the sensor reads plain HTTP whatever the target's port, since
+  the WAF-to-target leg is no longer read. The 2026-11-16 worry, every passed request logged twice, came from two
+  legs; there is one.
+- Detection. Asked whether an IDS alert on an attack the WAF then refused counts toward detection O, the user: "탐지
+  맞지". It counts. Rounds scored before this deploy had the sensor behind the WAF, so a refused attack drew no IDS
+  alert there; their results stand as scored (the round records are backed up in the Drive folder "fsl-project-mvp
+  라운드 기록 백업 2026-12-11").
+- `limit_req` and the replay. With the sensor in front of the WAF, an action `limit_req` refused live now alerts, so
+  it would join "every replayed action that alerted", and the replay, sent at an ordinary rate, would pass it and
+  take response O away from a version that refused the real attack. Asked, the user chose "다시 보내는 대상에서 뺌":
+  an action whose every logged request was a 429 or 503 with no upstream (`OriginRequest.limited`,
+  `waf_log.limited_markers`), and a free request so refused, is left out of a WAF version's replay
+  (`training/defence/rules.py`). A `limit_req` spend still earns no response (2026-12-08).
+- The client's address. nginx documents `$proxy_add_x_forwarded_for` as "the 'X-Forwarded-For' client request
+  header field with the $remote_addr variable appended to it, separated by a comma", and `set_real_ip_from` as
+  "Defines trusted addresses that are known to send correct replacement addresses"; with `real_ip_recursive` off "the
+  original client address that matches one of the trusted addresses is replaced by the last address sent in the
+  request header field" (ngx_http_proxy_module, ngx_http_realip_module). The edge appends; the WAF trusts only the
+  edge's DMZ address (`GATEWAY`, written to `/etc/nginx/slot/edge.conf` at slot boot), takes the last entry as
+  `$remote_addr`, and passes `X-Forwarded-For` and `X-Forwarded-Proto` on as the edge sent them (from any other
+  sender, its own). The ingest pipeline and the transaction join in `telemetry/elastic.py` (`PROXY_ADDRESSES`) read
+  Suricata's `xff` only when the edge's address sent the request, so a header a client forges never moves its alerts.
+  Measured locally with nginx 1.24 (edge, WAF and target as three containers): a client sending
+  `X-Forwarded-For: 8.8.8.8` reached the target as `8.8.8.8, <client>` and the WAF logged `<client>`; plain HTTP on
+  port 80 answered 301 to the same https URL.
+- What the edge refuses. nginx refuses some requests while parsing the request line (`/a/../../../etc` answered 400
+  locally); at the edge they never reach the WAF. The edge logs only those (`$upstream_addr` empty and status 400)
+  to `/var/log/nginx/edge-access.json` in the WAF's access format, relayed as `edge-<slot> nginx-access` with its
+  error log as `edge-<slot> nginx-error`, so they reach Elasticsearch as WAF-side evidence as the WAF's own 400s did
+  (2026-11-16). The redirects on port 80 are not logged.
+- The certificate. Asked, the user: "서트봇이 알아서 renew해주잖아 그냥 공인인증서 해". A wildcard needs DNS-01 (Let's
+  Encrypt's challenge types page on HTTP-01: "This challenge cannot be used to issue wildcard certificates."),
+  so the platform VM, which reaches the Internet, takes `*.<site domain>` with certbot's Cloudflare plugin
+  (`/usr/local/sbin/cr-range-certificate <domain> --staging` in every test, without `--staging` only when it
+  ships), the lineage `range-sites`; `cr-certbot.timer` renews it at 00:00 and 12:00 and the deploy hook installs it
+  into the data volume's `range-tls/` (key 0600, the platform's uid). The Cloudflare token is
+  `~/.cache/fsl-work/cloudflare-dns-token`, written to `/root/.secrets/cloudflare.ini` (0600) by the hand-over and
+  every refresh, on stdin, never in a command line. A slot build hands the held certificate to the edge at
+  configuration, and the refill hands a renewed one to every ready range whose edge serves another fingerprint
+  (`sandbox/edge.certified`); the edge's `/usr/local/sbin/edge-certificate` takes the chain and key on stdin, refuses
+  a key of another certificate, keeps them in `/etc/nginx/edge-tls` (root, 0700 and 0600), keeps the old pair when
+  `nginx -t` refuses the new, and answers the fingerprint. The IDS seat's `analyst` account reaches no tool that
+  reads the key. Until a certificate is held the edge serves a 7-day self-signed placeholder made at boot, and the
+  build says so. `bin/backup` keeps `/etc/letsencrypt` beside the store as `certificates-<stamp>.tar` (0600) when
+  `CR_CERTIFICATES_EXEC` names the way into the VM, and `bin/cloud up --replace` sets it and restores the archive on
+  the new VM, so a rebuild takes no new certificate; issuing again would also fit Let's Encrypt's "Up to 5
+  certificates can be issued per exact same set of identifiers every 7 days.", but the backup keeps the account and
+  the renewal settings too.
+- Verification. Kali's curl and the customers' program verify the certificate against the system store (no `-k`),
+  as a real client does; with the staging certificate or the placeholder both fail, so a range whose sites are
+  played needs the real certificate.
+- Readiness. cr-infra reports ready only after `nginx.service` started and `curl -fsk
+  https://127.0.0.1:8443/healthz` answers (a loopback server of the edge), and a drop-in restarts nginx on failure.
+- Smaller choices: HTTP/1.1 only at the edge, no upstream keepalive (one connection a request, so the WAF and the
+  sensor see each request on its own flow), `client_max_body_size 0` at the edge (the WAF's own limits decide).
+  w1's Django 3.2 checks no `Origin` and applies its strict `Referer` check only when `is_secure()`, so it keeps
+  working behind https with no `SECURE_PROXY_SSL_HEADER` and its image is unchanged; w2's WordPress takes its scheme
+  from `X-Forwarded-Proto` (`$_SERVER['HTTPS']`), so `WP_HOME` is https and its image is baked again. The Kibana
+  header script still shows `xff` as it is; it decides no source.
+- Bakes: the infra role (nginx, the edge files, the altname, no `bridge-utils`), the WAF role (`sites.conf`,
+  `slot-boot`, the placeholder in `install.sh`) and w2's target image.
+
+Replaces: `web-outer|web-inner|\bbr0\b|legs_bridged|bridge-utils` except `docs/state/`, `docs/STATE.md`, `docs/TROUBLESHOOTING.md`
+Replaces: `http://(?:w\d+\.range|\{site\})` except `platform/tests/test_wargame_versions_migration.py`, `docs/state/`, `docs/STATE.md`
 
 ## 2026-12-12 — A question to the user cites the code the session read itself
 

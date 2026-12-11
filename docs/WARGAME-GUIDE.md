@@ -31,7 +31,7 @@ HTTPS 443으로 올리는 예제(나 예제)로 따로 적었습니다. 두 예�
 |---|---|
 | 인터넷 | 없음. 부팅 때 받아 오는 것이 있으면 서비스가 뜨지 않음 |
 | 서비스 주소 | 10.30.128.59. WAF가 이 주소와 워게임 포트로 요청을 넘김 |
-| 포트 | 80, 443, 3000, 5000, 8000, 8080, 8443 중 하나. 기본 80. 443, 8443이면 WAF가 HTTPS로 붙고 인증서는 확인하지 않음. 이때 IDS는 WAF와 target 사이의 TLS만 보므로 IDS 알림이 나지 않음. IDS로 탐지하는 워게임은 HTTP 포트로 만듦 |
+| 포트 | 80, 443, 3000, 5000, 8000, 8080, 8443 중 하나. 기본 80. 443, 8443이면 WAF가 HTTPS로 붙고 인증서는 확인하지 않음. IDS는 edge와 WAF 사이의 평문 HTTP를 보므로 포트와 상관없이 알림을 냄 |
 | 준비 완료 | cloud-init의 마지막 단계(`cloud-final.service`)에서 플랫폼이 그 주소와 포트를 봄. 부팅 뒤 600초 안에 2초 연달아 TCP 연결을 받으면 준비 완료. 서비스를 띄우는 유닛을 `Before=cloud-final.service`로 두면 그 유닛이 끝난 뒤에 봄 |
 | `/etc/slot.env` | cloud-init이 씀. `WARGAME`, `SITE_ADDRESS`, `SITE_PORT`, `SITE_NAME`(사이트 이름 `w<번호>.<사이트 도메인>`) |
 | 관리 접속 | 플랫폼이 관리망으로 ssh 접속. 계정과 키는 cloud-init이 만듦 |
@@ -771,9 +771,9 @@ openstack image show "$NAME" -c id -f value
 | 사이트 주소 | 입력칸 없음. 번호로 정해짐. 저장 전에는 받을 번호로 보임 | `w1.range.fsl.aps.or.kr` | `w2.range.fsl.aps.or.kr` | `w3.range.fsl.aps.or.kr` |
 | 시작 IDS 룰 | 라운드가 시작할 때 IDS 센서가 가진 Suricata 룰. 한 줄에 룰 하나. 새 워게임은 비어 있음 | SQL 인젝션, XSS, 경로 트래버설 룰 넷 | WordPress 공격 룰 | 비움 |
 
-포트가 443이나 8443이면 WAF가 target에 HTTPS로 붙습니다. IDS 센서는 WAF와 target 사이에 있으므로 이때는 암호화된
-통신만 보고, HTTP 내용을 보는 IDS 룰은 울리지 않습니다. 그래서 나 예제는 시작 IDS 룰을 비우고 WAF 알림으로
-탐지합니다. IDS로 탐지하게 하려면 HTTP 포트(80, 3000, 5000, 8000, 8080)로 만듭니다.
+포트가 443이나 8443이면 WAF가 target에 HTTPS로 붙습니다. 학습자와 고객은 어느 워게임이든 `https://<사이트 주소>`로
+들어오고, range의 edge가 TLS를 풀어 WAF에 평문 HTTP로 넘깁니다. IDS 센서는 이 edge와 WAF 사이를 보므로 target의
+포트와 상관없이 HTTP 내용을 보는 IDS 룰이 울리고, WAF가 막은 요청에도 알림을 냅니다.
 
 시작 IDS 룰은 저장할 때 줄마다 `alert` 같은 룰 동작이나 `#`으로 시작하는지 봅니다. 그렇지 않은 줄이 있으면
 "저장하지 못했습니다" 아래에 그 줄 번호가 나옵니다.
@@ -845,8 +845,8 @@ jiwoo 계정 로그인. 앞 페이지는 `/accounts/login/`, 앞 페이지에서
 ```http
 POST /accounts/login/
 Cookie: csrftoken={cookie}
-Origin: http://{site}
-Referer: http://{site}/accounts/login/
+Origin: https://{site}
+Referer: https://{site}/accounts/login/
 
 csrfmiddlewaretoken={token}&username=jiwoo&password=jiwoo1234
 ```
@@ -863,7 +863,7 @@ Django는 비밀번호가 틀려도 로그인 화면을 200으로 다시 보여 
 
 - HTTP 요청은 정상 요청과 같은 형식으로 적습니다.
 - 도구는 kali에서 돌릴 명령 한 줄입니다. 쓸 수 있는 프로그램은 `curl`, `dirb`, `ffuf`, `gobuster`, `hydra`,
-  `nikto`, `nmap`, `sqlmap`, `whatweb`이고, `{target}`은 사이트 주소(`http://w1.range.fsl.aps.or.kr`),
+  `nikto`, `nmap`, `sqlmap`, `whatweb`이고, `{target}`은 사이트 주소(`https://w1.range.fsl.aps.or.kr`),
   `{target_host}`는 사이트 이름이 됩니다.
 
 그 밖의 칸은 둘입니다.

@@ -17,7 +17,7 @@ and where they stop.
 | **Attacker's position** | Outside the network. The attacker sends from the round's Internet origins, drawn from those the range declares (`platform/sandbox/declaration.yaml`); each origin is its own /24 with a declared country, and GeoIP gives the same country. At the start the attacker has no account on the target, no code running on it and no access to the internal network. |
 | **Command and control** | None. Attack cases are fired from the attacker box (the round's kali VM, `training/attack/cases.py`); a human attacker works from the same box, through the web terminal, the site pane, or their own PC over the account's WireGuard profile or ssh through the platform's jump host, and that traffic leaves kali under its current origin. Nothing left on the target calls back. |
 | **What the attacker is after** | On `w1` (the board), the password hashes in `auth_user`. The attacker steals them and submits them as loot. The platform counts them only if they exactly match the snapshot of `auth_user` taken from the target when the round started (`loot_verified`, `scoring/loot.py`). On `w2` (corp), three changes to the WordPress database, listed in the `objectives` of w2's document (`wargames/w2/wargame.json`): a new administrator account, self-registration turned on, and content written without permission. The platform finds these in `corp-db`'s own binary log of changes since the round started (`effect_observed`, `scoring/effect.py`). |
-| **What the defence has** | Suricata inline between the WAF and the web servers, on a bridge of the slot's infra VM, and ModSecurity with the Core Rule Set (CRS) in front of the application. A request the WAF blocks never reaches Suricata; the WAF's own logs record it: ModSecurity's audit log and nginx's JSON access log of every request (`deploy/roles/waf/sites.conf`). Suricata sees every request coming from the WAF and credits each alert to the client address its `X-Forwarded-For` names. Every round's ModSecurity starts in `DetectionOnly` unless the problem's posture sets the mode: CRS logs and alerts but refuses nothing until the defender sets `SecRuleEngine On` in `crs-setup.conf` and reloads; nginx `deny` and `limit_req` refuse in either mode (`platform/sandbox/crs.py`, DECISIONS 2026-12-06). Both send their alerts to the slot's Elasticsearch index. The defender changes rules only in two shells (the defence API reads the versions, the terminal grants and Kibana; it changes no rule, 2026-12-06): the `analyst` account on the WAF VM, whose sudo allows only `nginx -t`, `-T`, `-s reload` and `systemctl reload nginx`, and the `analyst` account on the infra VM, whose sudo allows only `suricata -T`, `suricata -r` on its own capture, `tcpdump` on the sensor's bridge into its home and `suricatasc -c reload-rules`. The defender edits the CRS setup and exclusion files, the nginx files under `/etc/nginx/defence/` (`deny`, `limit_req`) and the sensor's rule file. A WAF reload goes live as nginx reloads it, refused only for a `limit_req` below the wargame's floor, and says nothing of the normal requests it refuses; the platform replays each version in the background for the response mark and counts a human defender's mistake when a real customer's request is refused (2026-12-06). An IDS reload goes live with no test and no warning. The defender also reads Kibana (the slot's space), the alert list and the learner map. The defender has nothing else. |
+| **What the defence has** | Suricata on the slot's infra VM, reading the plain HTTP between the edge, which ends the sites' TLS, and the WAF, and ModSecurity with the Core Rule Set (CRS) in front of the application. Suricata sees every request the edge passed, the ones the WAF then blocks included, and credits each alert to the client address the edge appended to `X-Forwarded-For` (a header from any other sender is not read). The WAF's own logs record what it does: ModSecurity's audit log and nginx's JSON access log of every request (`deploy/roles/waf/sites.conf`); the edge logs only the requests it refused itself. Every round's ModSecurity starts in `DetectionOnly` unless the problem's posture sets the mode: CRS logs and alerts but refuses nothing until the defender sets `SecRuleEngine On` in `crs-setup.conf` and reloads; nginx `deny` and `limit_req` refuse in either mode (`platform/sandbox/crs.py`, DECISIONS 2026-12-06). Both send their alerts to the slot's Elasticsearch index. The defender changes rules only in two shells (the defence API reads the versions, the terminal grants and Kibana; it changes no rule, 2026-12-06): the `analyst` account on the WAF VM, whose sudo allows only `nginx -t`, `-T`, `-s reload` and `systemctl reload nginx`, and the `analyst` account on the infra VM, whose sudo allows only `suricata -T`, `suricata -r` on its own capture, `tcpdump` on the router's `dmz` NIC into its home and `suricatasc -c reload-rules`. The defender edits the CRS setup and exclusion files, the nginx files under `/etc/nginx/defence/` (`deny`, `limit_req`) and the sensor's rule file. A WAF reload goes live as nginx reloads it, refused only for a `limit_req` below the wargame's floor, and says nothing of the normal requests it refuses; the platform replays each version in the background for the response mark and counts a human defender's mistake when a real customer's request is refused (2026-12-06). An IDS reload goes live with no test and no warning. The defender also reads Kibana (the slot's space), the alert list and the learner map. The defender has nothing else. |
 
 ## The stages it reaches
 
@@ -272,8 +272,8 @@ origin, so a script that ran there would run as the console. None runs:
 
 **Each allocation's range is one Heat stack of four VMs.** `sandbox/openstack.py`
 renders it (`sandbox/stack_plan.py`) from the common `deploy/range/topology.yaml`:
-kali, waf, infra and target, on five Neutron networks of the stack's own
-(`internet`, `dmz`, `web-outer`, `web-inner`, `mgmt`). The attack seat holds
+kali, waf, infra and target, on four Neutron networks of the stack's own
+(`internet`, `dmz`, `web`, `mgmt`). The attack seat holds
 a root shell on kali (`kali` with passwordless sudo, through the web
 terminal or ssh through the platform's jump host). The defence seat holds
 the `analyst` account on the WAF and on the infra VM, not root. No learner
@@ -287,12 +287,11 @@ guest, so root on kali cannot change it:
   - Kali's `internet` port carries the allowed address pair `0.0.0.0/0`, so
     it can send from the origin addresses `slot-boot` adds; port security
     still binds its MAC.
-  - The infra's `dmz` port carries the same pair, because the edge forwards
-    packets from kali's origin addresses to the WAF.
-  - The infra's two IDS legs on `web-outer` and `web-inner` have port
-    security off, so the Linux bridge between them can forward the WAF's and
-    the target's frames. `analyst` on the infra cannot change the bridge or
-    the edge.
+  - The infra's `dmz` port carries the same pair, so the dmz LAN shares the
+    internet's group and the pool stays within the project's group quota. The
+    edge forwards nothing from `wan` since 2026-12-11: its nginx ends every
+    site request and sends to the WAF from 10.30.0.1. `analyst` on the infra
+    cannot change the edge, its nginx or its certificate key.
 - Each LAN's ports are in a security group that admits the LAN's own CIDRs,
   or `0.0.0.0/0` where a port on it carries an address pair (`internet`,
   `dmz`). The stack's `mgmt` admits only tcp 514, the WAF's logs to the log
@@ -335,10 +334,10 @@ What is tested:
 
 - `platform/tests/seams/test_openstack_template.py` fails `bin/verify` when
   the rendered stack breaks a rule above: a router or a floating IP in a
-  stack, port security off on any port but the two IDS legs, kali on a
+  stack, port security off on any port, kali on a
   network other than `internet` and `cr-mgmt`, the WAF or the target with a
-  way out but through the router, the web leg reaching the targets other than
-  across the IDS bridge, the stack's `mgmt` admitting more than the WAF's
+  way out but through the router, anything but the WAF and the target on the
+  web LAN, the stack's `mgmt` admitting more than the WAF's
   logs, a control port off `cr-mgmt` or a range VM other than the infra in
   `cr-senders`. `platform/tests/seams/test_openstack_networks.py` checks that
   the fabric confines the egress of `cr-mgmt` and `cr-senders`.
@@ -385,5 +384,5 @@ same seat.
   recording, and the gap shows in the debrief as `commands.stopped`.
 - A request in the WAF access log from one of the round's attacker origins
   that no marker names is reported as a free action, never scored as a case.
-- Traffic that does not pass the WAF, such as an `nmap` scan of it, never
-  reaches Suricata behind the WAF.
+- Traffic that does not cross the edge into the dmz, such as an `nmap` scan
+  of the router's address, never reaches Suricata on the router's `dmz` NIC.
