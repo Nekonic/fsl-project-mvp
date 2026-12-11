@@ -183,7 +183,7 @@ def test_a_renewed_site_certificate_reaches_every_ready_range_once_and_a_range_s
     monkeypatch.setenv("CR_RANGE_TLS_DIR", str(tmp_path))
     service._handed_out.clear()
     first = issued("first")
-    refill.claim(service.store(), lambda: 0.0, 2, "w2")
+    service.store().put(refill.building(lambda: 0.0, 2, "w2"))
 
     assert service.hand_out_certificate() == [1]
     assert service.hand_out_certificate() == []

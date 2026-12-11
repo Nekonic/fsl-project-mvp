@@ -1416,8 +1416,9 @@ Where each value goes:
 
 The server's cloud-init does these steps:
 
-1. Installs Docker, git, nodejs, chrony and certbot (§5.7) from the Kakao
-   mirror, up to ten tries (§2.6).
+1. Installs Docker, git, nodejs, chrony, certbot (§5.7) and its Cloudflare
+   DNS plugin `python3-certbot-dns-cloudflare` (§5.8) from the Kakao mirror,
+   up to ten tries (§2.6).
 2. Sets Docker's MTU to the network's MTU.
 3. Adds 4 GB of swap.
 4. Clones `repository` at `ref` into `/opt/cr`.

@@ -36,7 +36,7 @@ def test_the_platform_process_lets_go_of_a_round_s_list_once_another_process_del
     Allocation.objects.filter(pk=gone.allocation_id).delete()
     listed = [one["url"] for one in site.requests_of(standing, [])]
 
-    assert listed == [f"http://{HOST}/standing"]
+    assert listed == [f"https://{HOST}/standing"]
     assert [key[0] for key in site.kept] == [standing.pk]
     assert [key[0] for key in site.jars] == [standing.pk]
 
@@ -49,4 +49,4 @@ def test_a_request_after_a_platform_restart_is_listed_after_the_newest_one_the_p
     importlib.reload(site)
     browsed(found, "/after")
 
-    assert [one["url"] for one in site.requests_of(found, [], after=newest)] == [f"http://{HOST}/after"]
+    assert [one["url"] for one in site.requests_of(found, [], after=newest)] == [f"https://{HOST}/after"]
