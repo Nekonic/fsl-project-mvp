@@ -163,6 +163,7 @@ describe("wargame editor", () => {
     expect((put.body as { document: { judge_files: string[] } }).document.judge_files).toEqual(["reset"]);
     expect(page.container.textContent).toContain(t("staff.stale_now", { revision: "5" }));
     expect(buttonsNamed(page.container, t("common.reload"))).toHaveLength(1);
+    expect(page.container.querySelector(".error-list")).toBeNull();
   });
 
   it("opens the writing range on the first 보내 보기, sends the row without its name or aimed objectives, and lists the alerts grouped", async () => {
@@ -214,6 +215,19 @@ describe("wargame editor", () => {
     await new Promise((done) => setTimeout(done, 300));
     expect((labelled(page.container, t("staff.wargame.name")) as HTMLInputElement).value).toBe("Board 2");
     expect(buttonsNamed(page.container, t("staff.save"))[0]!.disabled).toBe(false);
+  }, 15000);
+
+  it("tells the list once when a running check ends", async () => {
+    let reads = 0;
+    serve((method, url) => {
+      if (url !== "/api/staff/wargames/w1/check/" || method !== "GET") return undefined;
+      reads += 1;
+      return json(reads < 2 ? { ...CHECK, state: "running", check_state: "unchecked", lines: [] } : CHECK);
+    });
+    const changed = vi.fn();
+    const page = render(<WargameEditor wargameId="w1" onSaved={() => undefined} onChanged={changed} onDeleted={() => undefined} />);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_state.failed")), { timeout: 8000 });
+    expect(changed).toHaveBeenCalledTimes(1);
   }, 15000);
 
   it("drops a failed read of a running check once a later read answers", async () => {

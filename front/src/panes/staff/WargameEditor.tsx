@@ -26,7 +26,7 @@ export interface WargameEditorProps {
   onDeleted: () => void;
 }
 
-const HELD_APART = ["stale_revision", "in_use"];
+const HELD_APART = ["stale_revision"];
 const DERIVED = "document.judge_files";
 
 function shownOnScreen(error: ShownError): boolean {
