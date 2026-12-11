@@ -3,6 +3,7 @@ import json
 import re
 import shlex
 import subprocess
+from itertools import takewhile
 from pathlib import Path
 
 import pytest
@@ -172,6 +173,15 @@ def test_kali_audits_the_learner_s_execs_and_keeps_no_command_log_of_its_own():
     assert "/var/log/commands.log" not in script.replace("rm -f /usr/local/lib/shell-hook.sh /var/log/commands.log", "")
     assert "OnUnitActiveSec=30s" in text("kali/command-heartbeat.timer")
     assert "ExecStart=/usr/local/libexec/command-heartbeat" in text("kali/command-heartbeat.service")
+
+
+def test_architecture_names_every_audit_key_kali_ships():
+    lines = (ROOT / "docs/ARCHITECTURE.md").read_text(encoding="utf-8").splitlines()
+    start = next(at for at, line in enumerate(lines) if line.startswith("- auditd가 남기는 키는"))
+    bullet = " ".join([lines[start], *takewhile(lambda line: line.startswith("  "), lines[start + 1:])])
+    keys = set(re.findall(r"-k (\w+)$", text("kali/command-audit.rules"), re.M))
+
+    assert keys - set(re.findall(r"`(\w+)`", bullet)) == set()
 
 
 def test_every_kali_shell_marks_its_prompt_and_the_start_of_each_typed_line_and_root_s_shell_is_bash_too():

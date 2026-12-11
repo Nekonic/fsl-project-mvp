@@ -514,7 +514,7 @@ sequenceDiagram
 | `accounts` | `/api/vpn/profile/` (POST 발급, GET 조회, DELETE 폐기) | 자기 계정의 VPN 프로필. 개인 키는 발급 응답에 한 번만 |
 | `staff` | `/api/vpn/profiles/`, `/api/staff/users/<username>/vpn/` (DELETE) | 모든 계정의 프로필, 다른 계정 프로필 폐기 |
 | `staff` | `/api/staff/range/{,fabric/,leftovers/,pool/}`, `/api/staff/wargames/<id>/check/` | pool 운영(`training/round`), 워게임 점검(`training/content`) |
-| `match` | `/api/allocations/`(내가 라운드 없이 잡고 있는 할당 목록, 열기), `/api/allocations/free/`(지금 누르면 열리는지), `/api/allocations/<a>/`(읽기), `/api/allocations/<a>/{heartbeat,close,rounds}/`, `/api/rounds/`, `/api/rounds/<r>/{players/<side>/join,start,discard,end,score,topology,site/requests,terminal-auth/{attack,defence,ids},attack/forfeit,defence/forfeit}/` | 할당, 라운드(`discard`는 시작 전 라운드 지우기), 점수, 구성도, 사이트 패널, 터미널 인증(`training/round`). 학습자는 라운드 없는 할당을 하나만 잡음: 같은 워게임을 다시 열면 `200`과 그 할당, 다른 워게임은 `409 range_held`. 스태프는 제한 없음 |
+| `match` | `/api/allocations/`(내가 잡고 있는 열린 할당 목록, 열기), `/api/allocations/free/`(지금 누르면 열리는지), `/api/allocations/<a>/`(읽기), `/api/allocations/<a>/{heartbeat,close,rounds}/`, `/api/rounds/`, `/api/rounds/<r>/{players/<side>/join,start,discard,end,score,topology,site/requests,terminal-auth/{attack,defence,ids},attack/forfeit,defence/forfeit}/` | 할당, 라운드(`discard`는 시작 전 라운드 지우기), 점수, 구성도, 사이트 패널, 터미널 인증(`training/round`). 학습자는 라운드가 있든 없든 열린 할당을 하나만 잡음: 같은 워게임을 다시 열면 `200`과 그 할당, 다른 워게임은 `409 range_held`. 스태프는 제한 없음 |
 | `match` | `/api/rounds/<r>/events/?after=&kinds=` | 커서 피드(`telemetry/views.py`). 종류마다 보는 쪽이 정해짐. `kinds`를 주면 그 종류만 돌려주고 커서는 건너뛴 이벤트 뒤로 옮김 |
 | `attack` | `/api/rounds/<r>/attack/{state,cases,requests,tools,tools/<run>,loot,origins/next,origins/choose,terminal}/` | 공격 API. 성공 응답에 `remaining`, 모든 응답에 `X-Origin`, `X-Origins-Left` |
 | `defence` | `/api/rounds/<r>/defence/{state,alerts,traffic,ids/rules/versions,ids/rules/versions/<n>,ids/terminal,waf/versions,waf/versions/<n>,waf/terminal,kibana}/` | 방어 API. 룰을 읽고 검사하고 테스트하고 쓰는 경로는 없음(룰은 터미널에서 바꿈). `alerts`, `traffic`은 `telemetry/views.py`, 나머지는 `training/defence`. `alerts`는 `after`면 오래된 것부터 커서 뒤를, `before`(0이면 맨 앞)면 최신부터 그 id 앞을 돌려주고, 둘 다 필터에 맞는 전체 수 `total`과 남은 것이 있는지 `more`를 붙임 |
@@ -561,34 +561,40 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 2. rsyslog가 기록을 곧바로 infra의 log-server(라우터 주소 514/tcp)로 보냄. collector를 거쳐
    `commands-<slot>` 인덱스에 쌓임.
 3. `telemetry/command_log.py`가 그 인덱스를 읽음. kali에 남은 파일은 읽지 않음.
-4. `sandbox/attacker.py`가 fork와 `execve` 기록으로 프로세스 계보를 이음. 학습자 세션에서 성공한
-   `execve`를 프로그램마다 한 줄로 셈.
+4. `sandbox/attacker.py`가 fork와 `execve` 기록으로 프로세스 계보를 이음. 학습자가 입력한 한 줄이 한
+   행(`command.run`)이고, 그 줄에서 성공한 `execve`를 아래처럼 ` | `와 `; `로 이음. 셸이 표시에 입력한 줄을 남겼으면
+   그 줄을 행의 글로 씀. 그 셸의 다음 표시 전에 읽힌 줄은 첫 파이프라인과 나머지 프로그램이 따로 행이 되고, 복기가
+   같은 줄의 행을 한 줄로 묶음(`debrief.command_lines`). 입력한 줄에 묶이지 않는 프로그램(표시를 남기지 않는 셸에서
+   실행한 것 등)은 프로그램마다 한 행임.
 
 입력한 줄의 경계는 셸이 남기는 표시로 압니다.
 
 - kali와 root의 bash는 프롬프트를 그릴 때(`PROMPT_COMMAND`)와 입력한 줄을 실행하기 직전(`PS0`)에
-  `command-mark idle|typed <셸 pid>`를 실행함.
+  `command-mark idle|typed <셸 pid>`를 실행함. `typed`는 입력한 줄(`fc -ln -0`)도 넘김.
 - 두 변수와 `command_idle` 함수는 readonly라 학습자가 지우거나 바꿀 수 없음.
-- auditd가 남기는 키는 셋임. 이 표시 실행은 `mark`, 학습자 프로세스의 fork(`clone`)는 `forks`, 셸이
-  작업마다 프로세스 그룹을 정하는 `setpgid`는 `groups`임.
+- auditd가 남기는 키는 다섯임. 학습자 계정의 `execve`는 `commands`, 이 표시 실행은 `mark`, 학습자 프로세스의
+  fork(`clone`)는 `forks`, 셸이 작업마다 프로세스 그룹을 정하는 `setpgid`는 `groups`, 30초마다 도는
+  `command-heartbeat` 실행은 `heartbeat`임.
 - 한 줄에 입력한 명령을 이어 보일 때, 같은 프로세스 그룹(셸의 작업 하나)의 프로그램은 ` | `로, 다른 작업은
   `; `로 이음.
 - `groups` 기록이 없는 옛 기록에서는 뒤 프로그램의 fork가 앞 프로그램의 실행보다 먼저면 파이프로 봄.
 
-기록에서 빼는 경우는 다섯 가지입니다.
+기록에서 빼는 경우는 일곱 가지입니다(`sandbox/attacker.py`).
 
 1. 표시를 남기는 셸의 시작 과정(그 셸의 첫 표시 전)에 셸 자신이 실행한 `bash`, `env`와, Kali 로그인
    스크립트가 늘 실행하는 프로그램(`id -u`, `locale`, `tput setaf 1`, `dircolors -b` 등 `LOGIN_START`)
 2. 앞 프로그램이 인자로 받은 명령을 그대로 실행한 것(`sudo nmap -sV` 안의 `nmap -sV`)
-3. `/usr/`, `/bin/` 같은 시스템 경로의 셸 스크립트가 띄운 프로그램(`nmap` 래퍼가 부르는 `id -u`)
-4. PAM이 부르는 `unix_chkpwd`
-5. systemd 사용자 관리자(`systemd --user`)의 세션
+3. 셸이 아닌 프로그램이 제자리에서(exec) 바꿔 실행한 프로그램(`env X=1 curl …`의 `curl`. 앞 행에 그 명령줄이 있음)
+4. 셸이 아닌 프로그램이 띄운 프로그램(`python3 x.py`가 띄운 `curl`, `sqlmap`이 띄운 `stty`)
+5. `/usr/`, `/bin/` 같은 시스템 경로의 셸 스크립트가 띄운 프로그램(`nmap` 래퍼가 부르는 `id -u`)
+6. PAM이 부르는 `unix_chkpwd`와, 없는 명령을 쳤을 때 bash가 부르는 `command-not-found`
+7. systemd 사용자 관리자(`systemd --user`)의 세션
 
-그 밖에는 모두 기록됩니다. 하위 셸 `( … )`, `bash -c '…'`, 학습자가 쓴 스크립트, ssh 명령줄로 넘긴 명령,
+그 밖에는 모두 기록됩니다. 하위 셸 `( … )`, `bash -c '…'`, 학습자가 쓴 셸 스크립트, ssh 명령줄로 넘긴 명령,
 표시를 남기지 않는 셸(`zsh`, `bash --norc`, `exec sh`)에서 실행한 프로그램도 들어갑니다.
 
 - 한 번도 표시를 남기지 않은 세션(ssh 명령줄 실행 같은 비대화형 세션)과, 표시를 남기지 않는 대화형 셸이
-  시작된 시각은 복기 화면에 `commands.unmarked`(세션, 시각)로 나옴.
+  시작된 시각은 공격 쪽 이벤트 `commands.unmarked`(세션, 시각)로 남음. 복기에는 나오지 않음.
 - 학습자가 시작 파일(`~/.bashrc`)을 고쳐도, 첫 표시 전에 빠지는 것은 `LOGIN_START`와 똑같은 프로그램뿐임.
 - `sudo -i`나 `sudo su` 뒤의 root 셸도 auid가 학습자 그대로라 같은 방식으로 기록됨.
 - 남은 구멍은 sudo로 얻는 root 권한임. root는 auditd 규칙이나 `command-mark` 자체를 바꿀 수 있음.
@@ -1134,7 +1140,7 @@ flowchart TB
    지우는 중도 아닌 가장 낮은 번호에 그 요청 안에서 stack을 만들기 시작하고, 할당은 `ready: false`로 열림.
    번호가 없거나, 서 있는 stack(만드는 중, 지우는 중, 그 수보다 높은 번호에 남은 것 포함)이 이미 그 수이거나,
    Nova limits에 VM 네 대 자리가 없으면 바로 `503 range_quota_full`. pool을 채울 때도 같은 수를 넘겨 만들지 않음.
-   - 학습자는 라운드 없는 할당을 하나만 잡음. 같은 워게임을 다시 열면 `200`과 잡고 있는 할당을, 다른 워게임은 `409 range_held`를 받음. 스태프는 제한이 없음.
+   - 학습자는 라운드가 있든 없든 열린 할당을 하나만 잡음(DECISIONS 2026-12-03). 같은 워게임을 다시 열면 `200`과 잡고 있는 할당을, 다른 워게임은 반납할 때까지 `409 range_held`를 받음. 스태프는 제한이 없음.
 3. 할당 하나에서 라운드를 여러 번 열 수 있음.
    - corp는 목표를 하나라도 잃은 할당에서 새 라운드를 시작하지 않음(`409 objective_fallen`). board는 라운드마다 비밀번호를 새로 정하므로 이 제한이 없음.
 4. 할당을 닫거나 하트비트 없이 만료되면(준비 전에는 5분, 준비 뒤에는 30분) 그 stack을 뒤에서 지움. 다시 만드는 것은
