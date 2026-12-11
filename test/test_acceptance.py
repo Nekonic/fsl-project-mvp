@@ -12,12 +12,11 @@ def test_ground_truth_contains_both_labels(full_run):
 
 
 def test_criterion_3_attack_cases_draw_alerts_that_name_their_mechanism(full_run):
-    expecting = {case["name"]: case["expect"] for case in full_run["declared"]
-                 if case.get("malicious") and case.get("expect") and case["name"] in full_run["markers"]}
-    named = [name for name, expect in expecting.items()
-             if plays.naming(full_run["alerts"], full_run["markers"][name], expect)]
+    fired = plays.expecting(full_run["declared"], full_run["markers"])
+    silent = plays.silent_cases(full_run["alerts"], full_run["markers"], full_run["declared"])
 
-    assert named, f"no attack case drew an alert that names its mechanism: {sorted(expecting)}"
+    assert fired and not silent, (
+        f"of the fired attack cases {sorted(fired)}, these drew no alert naming their mechanism: {silent}")
 
 
 def test_criterion_3_benign_traffic_draws_no_alert_from_the_round_s_own_rules(full_run):

@@ -640,6 +640,16 @@ def naming(listed: list[dict], marker: str, expect: str) -> list[dict]:
     return [alert for alert in marked(listed, marker) if expect.lower() in alert["signature"].lower()]
 
 
+def expecting(declared: list[dict], markers: dict[str, str]) -> dict[str, str]:
+    return {case["name"]: case["expect"] for case in declared
+            if case.get("malicious") and case.get("expect") and case["name"] in markers}
+
+
+def silent_cases(listed: list[dict], markers: dict[str, str], declared: list[dict]) -> list[str]:
+    return sorted(name for name, expect in expecting(declared, markers).items()
+                  if not naming(listed, markers[name], expect))
+
+
 def events(played: Played, kinds: set[str] | None = None) -> list[dict]:
     found, after = [], 0
     for _ in range(ALERT_PAGES):

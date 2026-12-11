@@ -8,6 +8,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 TEST = ROOT / "test"
 PLAYS = TEST / "plays.py"
+CONFTEST = TEST / "conftest.py"
+SHARED_ROUNDS = TEST / "shared_rounds.py"
+CRITERIA = TEST / "test_acceptance.py"
 
 
 def executed(spec, monkeypatch):
@@ -23,7 +26,10 @@ def driver(monkeypatch):
     monkeypatch.syspath_prepend(str(ROOT))
     monkeypatch.syspath_prepend(str(TEST))
     plays = executed(importlib.util.spec_from_file_location("plays", PLAYS), monkeypatch)
-    yield SimpleNamespace(plays=plays)
+    executed(importlib.util.spec_from_file_location("conftest", CONFTEST), monkeypatch)
+    shared_rounds = executed(importlib.util.spec_from_file_location("shared_rounds", SHARED_ROUNDS), monkeypatch)
+    criteria = executed(importlib.util.spec_from_file_location("test_acceptance", CRITERIA), monkeypatch)
+    yield SimpleNamespace(plays=plays, shared_rounds=shared_rounds, criteria=criteria)
     for name in set(sys.modules) - before:
         if str(getattr(sys.modules[name], "__file__", "") or "").startswith(str(TEST)):
             sys.modules.pop(name, None)
@@ -106,3 +112,52 @@ def test_score_when_ready_returns_at_the_first_read_whose_score_meets_its_condit
     assert (scored["reads"], desk.reads) == (3, 3), (
         f"the condition held at the third read and the helper went on reading a running round's pending score: "
         f"returned read {scored['reads']} after {desk.reads} reads")
+
+
+def fired_w1(driver) -> dict:
+    markers = {name: f"marker-{name}" for name in driver.shared_rounds.red_team_cases()}
+    return {"markers": markers, "declared": driver.plays.declared_cases("w1")}
+
+
+def alert(marker: str, signature: str, engine: str = "waf") -> dict:
+    return {"request_id": marker, "engine": engine, "signature": signature, "src_ip": "198.51.100.7", "rule": "1"}
+
+
+def naming_every_case(full_run: dict) -> list[dict]:
+    expects = {case["name"]: case["expect"] for case in full_run["declared"] if case.get("expect")}
+    return [alert(marker, f"{expects[name]} attack detected", engine)
+            for name, marker in full_run["markers"].items() for engine in ("ids", "waf")]
+
+
+def test_criterion_3_fails_naming_each_fired_attack_case_whose_alerts_do_not_name_its_mechanism(driver):
+    full_run = fired_w1(driver)
+    control = driver.shared_rounds.CONTROL
+    full_run["alerts"] = [alert(full_run["markers"][control], "SQL Injection Attack Detected via libinjection")]
+    silent = sorted(set(full_run["markers"]) - {control})
+
+    with pytest.raises(AssertionError) as refused:
+        driver.criteria.test_criterion_3_attack_cases_draw_alerts_that_name_their_mechanism(full_run)
+
+    assert all(name in str(refused.value) for name in silent), str(refused.value)
+
+
+def test_criterion_3_holds_when_every_fired_attack_case_draws_an_alert_naming_its_mechanism(driver):
+    full_run = fired_w1(driver)
+    full_run["alerts"] = naming_every_case(full_run)
+
+    driver.criteria.test_criterion_3_attack_cases_draw_alerts_that_name_their_mechanism(full_run)
+
+
+def test_full_run_waits_until_every_fired_attack_case_names_its_mechanism_and_sqlmap_drew_more_than_one(driver):
+    full_run = fired_w1(driver)
+    ready = driver.shared_rounds.full_run_ready
+    every = naming_every_case(full_run)
+    traversal = full_run["markers"][driver.shared_rounds.LAST_ATTACK]
+    sqlmap = full_run["markers"][driver.shared_rounds.SQLMAP]
+    without_traversal_naming = [one if one["request_id"] != traversal else {**one, "signature": "Restricted File Access"}
+                                for one in every]
+    one_sqlmap_alert = [one for one in every if one["request_id"] != sqlmap] + [alert(sqlmap, "SQL Injection")]
+
+    assert not ready(without_traversal_naming, full_run["markers"])
+    assert not ready(one_sqlmap_alert, full_run["markers"])
+    assert ready(every, full_run["markers"])

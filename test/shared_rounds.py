@@ -61,6 +61,7 @@ DEFACED = {
 }
 POST_FIELDS = ("post_title", "post_content", "post_excerpt", "post_status")
 EFFECT_WAIT = 180.0
+EVERY_CASE_WAIT = 2 * plays.SCORE_WAIT
 
 
 def red_team_cases() -> list[str]:
@@ -110,21 +111,23 @@ def typed(command: str, allocation: int):
     return run(ATTACKER, ["bash", "-c", shell], timeout=120, allocation=allocation)
 
 
+def full_run_ready(listed: list[dict], markers: dict[str, str]) -> bool:
+    return ("waf" in {alert["engine"] for alert in listed}
+            and bool(plays.marked(listed, markers[CONTROL]))
+            and bool(plays.marked(listed, markers[LAST_ATTACK]))
+            and "ids" in plays.engines(listed, markers[UNION])
+            and len(plays.marked(listed, markers[SQLMAP])) > 1
+            and not plays.silent_cases(listed, markers, plays.declared_cases("w1")))
+
+
 @pytest.fixture(scope="session")
 def full_run(stack_is_up):
     STANDING.release()
     with plays.Round("w1") as played:
         markers = {name: plays.fired(played, name)["marker"] for name in red_team_cases()}
         benign = benign_names()
-
-        def ready(listed):
-            return ("waf" in {alert["engine"] for alert in listed}
-                    and bool(plays.marked(listed, markers[CONTROL]))
-                    and bool(plays.marked(listed, markers[LAST_ATTACK]))
-                    and "ids" in plays.engines(listed, markers[UNION]))
-
-        plays.alerts_until(played, ready)
-        scored = plays.score(played).body
+        plays.alerts_until(played, lambda listed: full_run_ready(listed, markers), timeout=EVERY_CASE_WAIT)
+        scored = plays.live_score(played).body
         reloaded = plays.ids_reloaded(played, plays.ids_rules(played))
         assert reloaded.get("ok"), reloaded
         return {
