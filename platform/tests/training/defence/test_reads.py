@@ -109,6 +109,18 @@ def test_an_alert_carrying_a_nul_character_is_stored_without_it_and_the_cursor_m
     assert "\x00" not in str(rows[0].raw)
 
 
+@pytest.mark.parametrize("make", [suricata, modsecurity])
+def test_an_alert_whose_request_id_is_too_long_for_a_marker_is_stored_unmarked_and_later_alerts_still_are(
+        board_round, cyber_range, es, at, make):
+    es.add("long", make(stamp(at), marker="x" * 300))
+    alert_feed.ingest_alerts(board_round)
+    es.add("later", make(stamp(at, 1), marker="m9"))
+    alert_feed.ingest_alerts(board_round)
+
+    rows = Detection.objects.filter(round=board_round).order_by("id")
+    assert [(row.detection_id.partition(":")[0], row.marker) for row in rows] == [("long", None), ("later", "m9")]
+
+
 @pytest.mark.parametrize("first", ["alert", "http"])
 def test_an_alert_and_its_transaction_s_http_record_read_apart_still_join_marker_and_client(board_round, cyber_range,
                                                                                           es, at, first):

@@ -313,3 +313,28 @@ def test_a_refusing_status_in_the_audit_log_is_blocked_only_when_modsecurity_enf
     [det] = normalize("es11", doc)
 
     assert det["blocked"] is blocked
+
+
+def with_marker(source, marker):
+    if source == "suricata":
+        return suricata_alert(http={"request_headers": [{"name": "X-Request-ID", "value": marker}]})
+    if source == "modsecurity":
+        doc = modsec_doc([{"message": "SQLi"}])
+        doc["transaction"]["request"]["headers"] = {"X-Request-ID": marker}
+        return doc
+    return dict(ACCESS, request_id=marker)
+
+
+@pytest.mark.parametrize("source", ["suricata", "modsecurity", "nginx_access"])
+@pytest.mark.parametrize("marker", ["x" * 129, "a b", "<script>", "mé"])
+def test_a_request_id_nginx_would_not_log_is_no_marker(source, marker):
+    [det] = normalize("es12", with_marker(source, marker))
+
+    assert det["marker"] is None
+
+
+@pytest.mark.parametrize("source", ["suricata", "modsecurity", "nginx_access"])
+def test_a_request_id_nginx_logs_is_kept_as_the_marker(source):
+    [det] = normalize("es13", with_marker(source, "log:Ab-9_x." + "z" * 117))
+
+    assert det["marker"] == "log:Ab-9_x." + "z" * 117

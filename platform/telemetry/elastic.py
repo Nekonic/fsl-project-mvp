@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
@@ -13,6 +14,7 @@ from cr.errors import Unavailable
 
 MARKER_HEADER = "X-Request-ID"
 _MARKER_KEY = MARKER_HEADER.lower()
+LOGGED_MARKER = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 
 FETCH_TIMEOUT = 10.0
 
@@ -124,7 +126,7 @@ def access_record(doc_id: str, doc: dict[str, Any]) -> dict[str, Any]:
         "source_ip": doc.get("client_ip") or doc.get("remote_addr"),
         "status": status,
         "refused": doc["refused"] is True if isinstance(doc.get("refused"), bool) else status in REFUSED_STATUSES,
-        "marker": doc.get("request_id") or None,
+        "marker": logged_marker(doc.get("request_id")),
         "request": doc.get("request", ""),
         "host": doc.get("vhost") or None,
         "took": _as_seconds(doc.get("request_time")),
@@ -194,15 +196,19 @@ def _normalize_modsecurity(doc_id: str, doc: dict[str, Any]) -> list[dict[str, A
     return detections
 
 
+def logged_marker(value: Any) -> str | None:
+    return value if isinstance(value, str) and LOGGED_MARKER.fullmatch(value) else None
+
+
 def suricata_marker(http: dict[str, Any]) -> str | None:
     for header in http.get("request_headers") or []:
         if str(header.get("name", "")).lower() == _MARKER_KEY:
-            return header.get("value")
+            return logged_marker(header.get("value"))
     return None
 
 def _header_lookup(headers: dict[str, Any]) -> str | None:
     return next(
-        (v for k, v in headers.items() if str(k).lower() == _MARKER_KEY and v), None
+        (logged_marker(v) for k, v in headers.items() if str(k).lower() == _MARKER_KEY and v), None
     )
 
 def _parse_time(value: Any) -> datetime | None:

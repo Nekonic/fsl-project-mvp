@@ -945,6 +945,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `conntrack`, `tcpdump`(점검의 probes), 오프라인 룰 테스트의 임시 폴더 `/var/lib/cr-ruletest`가 더해짐.
 - `deploy/roles/waf/sites.conf`: `$refused` 맵(400, 403) 하나와 모든 요청의 JSON 접근 로그
   `/var/log/nginx/access.json`(`client_ip`, `status`, `refused`, `request_id` 등). `request_id`는 마커 모양(`^[A-Za-z0-9._:-]{1,128}$`)일 때만 남기고 아니면 비움. 헤더를 부풀리거나 여러 번 넣어 줄이 64 KiB를 넘기면 `client_ip`가 사라지기 때문임.
+  `telemetry/elastic.py`도 Suricata와 ModSecurity 기록의 `X-Request-ID`를 같은 모양일 때만 마커로 읽음. 128자를 넘는 값은
+  경보의 `marker` 칸(128자)에 들어가지 않아 그 할당의 경보 저장이 그 뒤로 모두 실패했기 때문임.
   같은 파일이 오류 로그 `error_log /var/log/nginx/error.log warn;`을 정함.
   server 블록은 `listen 80 default_server` 하나뿐임(range 하나에 워게임 하나). 403을 `location @refused`로 넘겨,
   CRS가 막은 요청도 방어 파일 `server.conf`의 `deny`를 거치게 함(위 "출발지 IP 소진"). `server_name`과 upstream은
