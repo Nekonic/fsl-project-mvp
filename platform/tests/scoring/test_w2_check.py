@@ -35,6 +35,16 @@ def test_an_option_the_baseline_already_holds_is_no_change(check):
     assert "option_flip" not in credited(check, "corp-option-flip.binlog", baseline)
 
 
+@pytest.mark.parametrize("registration, objectives", [
+    ("0", {"option_flip"}), ("", {"option_flip"}), (None, {"option_flip"}), ("1", set()), ("2", set())])
+def test_users_can_register_2_opens_registration_as_1_does(check, registration, objectives):
+    options = {} if registration is None else {"users_can_register": registration}
+    changes = parsed(check, "corp-register-flip-2.binlog")
+
+    assert [change.columns[3] for change in changes] == ["2"]
+    assert credited(check, "corp-register-flip-2.binlog", {"admins": [1], "options": options, "posts": [1]}) == objectives
+
+
 def test_changes_before_the_since_mark_are_dropped(check):
     changes = parsed(check, "corp-option-flip.binlog")
     latest = max(change.at for change in changes)

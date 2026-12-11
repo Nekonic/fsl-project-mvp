@@ -168,13 +168,17 @@ def admin_granted(change: Change):
         return None
 
 
+def opened(name: str | None, value: str | None) -> bool:
+    if name == "users_can_register":
+        return value not in (None, "", "0")
+    return name == "default_role" and value == "administrator"
+
+
 def option_flipped(change: Change) -> bool:
     named = COLUMNS["wp_options"]
     if change.table != "wp_options":
         return False
-    name = change.columns.get(named["option_name"])
-    value = change.columns.get(named["option_value"])
-    return (name == "users_can_register" and value == "1") or (name == "default_role" and value == "administrator")
+    return opened(change.columns.get(named["option_name"]), change.columns.get(named["option_value"]))
 
 
 def content_written(change: Change, baseline_posts: set) -> bool:
@@ -211,7 +215,7 @@ def credited(baseline: dict, changes: list[Change]) -> list[Lost]:
             named = COLUMNS["wp_options"]
             name = change.columns.get(named["option_name"])
             value = change.columns.get(named["option_value"])
-            if options.get(name) != value:
+            if not opened(name, options.get(name)):
                 found.append(Lost(OPTION_FLIP, change.at, f"wp_options: {name} became {value}"))
                 continue
         if content_written(change, posts):

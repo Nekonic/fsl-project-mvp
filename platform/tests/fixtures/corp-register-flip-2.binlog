@@ -1,0 +1,57 @@
+# The proper term is pseudo_replica_mode, but we use this compatibility alias
+# to make the statement usable on server versions 8.0.24 and older.
+/*!50530 SET @@SESSION.PSEUDO_SLAVE_MODE=1*/;
+/*!50003 SET @OLD_COMPLETION_TYPE=@@COMPLETION_TYPE,COMPLETION_TYPE=0*/;
+DELIMITER /*!*/;
+# at 4
+#261211  7:58:04 server id 1  end_log_pos 127 CRC32 0x5baf8c56 	Start: binlog v 4, server v 8.4.11 created 261211  7:58:04 at startup
+# Warning: this binlog is either in use or was not closed properly.
+ROLLBACK/*!*/;
+# [fixture trimmed to wp option update users_can_register 2]
+# at 696252
+#261211  7:59:24 server id 1  end_log_pos 696331 CRC32 0xbeb5aabb 	Anonymous_GTID	last_committed=289	sequence_number=336	rbr_only=yes	original_committed_timestamp=1796975964638859	immediate_commit_timestamp=1796975964638859	transaction_length=381
+/*!50718 SET TRANSACTION ISOLATION LEVEL READ COMMITTED*//*!*/;
+# original_commit_timestamp=1796975964638859 (2026-12-11 07:59:24.638859 UTC)
+# immediate_commit_timestamp=1796975964638859 (2026-12-11 07:59:24.638859 UTC)
+/*!80001 SET @@session.original_commit_timestamp=1796975964638859*//*!*/;
+/*!80014 SET @@session.original_server_version=80411*//*!*/;
+/*!80014 SET @@session.immediate_server_version=80411*//*!*/;
+SET @@SESSION.GTID_NEXT= 'ANONYMOUS'/*!*/;
+# at 696331
+#261211  7:59:24 server id 1  end_log_pos 696420 CRC32 0x63085613 	Query	thread_id=76	exec_time=0	error_code=0
+SET TIMESTAMP=1796975964/*!*/;
+SET @@session.pseudo_thread_id=76/*!*/;
+SET @@session.foreign_key_checks=1, @@session.sql_auto_is_null=0, @@session.unique_checks=1, @@session.autocommit=1/*!*/;
+SET @@session.sql_mode=1149239296/*!*/;
+SET @@session.auto_increment_increment=1, @@session.auto_increment_offset=1/*!*/;
+/*!\C utf8mb4 *//*!*/;
+SET @@session.character_set_client=246,@@session.collation_connection=246,@@session.collation_server=255/*!*/;
+SET @@session.lc_time_names=0/*!*/;
+SET @@session.collation_database=DEFAULT/*!*/;
+/*!80011 SET @@session.default_collation_for_utf8mb4=255*//*!*/;
+BEGIN
+/*!*/;
+# at 696420
+#261211  7:59:24 server id 1  end_log_pos 696492 CRC32 0x2ea92555 	Table_map: `wordpress`.`wp_options` mapped to number 203
+# has_generated_invisible_primary_key=0
+# at 696492
+#261211  7:59:24 server id 1  end_log_pos 696602 CRC32 0x16ba2323 	Update_rows: table id 203 flags: STMT_END_F
+### UPDATE `wordpress`.`wp_options`
+### WHERE
+###   @1=6
+###   @2='users_can_register'
+###   @3='0'
+###   @4='on'
+### SET
+###   @1=6
+###   @2='users_can_register'
+###   @3='2'
+###   @4='on'
+# at 696602
+#261211  7:59:24 server id 1  end_log_pos 696633 CRC32 0xa30a3c33 	Xid = 2684
+COMMIT/*!*/;
+SET @@SESSION.GTID_NEXT= 'AUTOMATIC' /* added by mysqlbinlog */ /*!*/;
+DELIMITER ;
+# End of log file
+/*!50003 SET COMPLETION_TYPE=@OLD_COMPLETION_TYPE*/;
+/*!50530 SET @@SESSION.PSEUDO_SLAVE_MODE=0*/;
