@@ -19,6 +19,7 @@ JUDGE_PARAMETERS = {VALUES_ANY: "min_matched", VALUES_ACCOUNT: "account", VALUES
 OBJECTIVE_KEYS = ("key", "name", "judge", *JUDGE_PARAMETERS.values())
 METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
 HTTP_KEYS = ("method", "path", "params", "data", "json", "headers", "prefetch")
+PREFETCH_KEYS = ("from", "pattern")
 SHARED_REQUEST_KEYS = ("name", "title", "correlation", "request", "timeout")
 BENIGN_KEYS = (*SHARED_REQUEST_KEYS, "expected_status", "expected_text")
 ATTACK_KEYS = (*SHARED_REQUEST_KEYS, "expect", "tool", "args", "objectives")
@@ -278,15 +279,33 @@ def http_errors(given: object, at: str) -> list[FieldError]:
     errors = unknown(given, HTTP_KEYS, f"{at}.")
     if given.get("method", "GET") not in METHODS:
         errors.append(FieldError(f"{at}.method", "invalid_choice", (("choices", METHODS),)))
-    path = given.get("path")
-    if path is None:
-        errors.append(FieldError(f"{at}.path", "required"))
-    elif not isinstance(path, str) or not path.startswith("/") or any(ord(char) <= 0x20 for char in path):
-        errors.append(FieldError(f"{at}.path", "invalid"))
+    errors += path_errors(given.get("path"), f"{at}.path")
     for name in ("params", "data", "headers", "prefetch"):
         if name in given and not isinstance(given[name], Mapping):
             errors.append(FieldError(f"{at}.{name}", "not_an_object"))
+    if isinstance(given.get("prefetch"), Mapping):
+        errors += prefetch_errors(given["prefetch"], f"{at}.prefetch")
     return errors
+
+
+def path_errors(path: object, at: str) -> list[FieldError]:
+    if path is None:
+        return [FieldError(at, "required")]
+    if not isinstance(path, str) or not path.startswith("/") or any(ord(char) <= 0x20 for char in path):
+        return [FieldError(at, "invalid")]
+    return []
+
+
+def prefetch_errors(given: Mapping, at: str) -> list[FieldError]:
+    errors = unknown(given, PREFETCH_KEYS, f"{at}.") + path_errors(given.get("from"), f"{at}.from")
+    pattern = given.get("pattern")
+    if pattern is None:
+        return errors + [FieldError(f"{at}.pattern", "required")]
+    try:
+        taken = re.compile(pattern).groups if isinstance(pattern, str) else 0
+    except re.error:
+        taken = 0
+    return errors + ([] if taken else [FieldError(f"{at}.pattern", "invalid")])
 
 
 def round_cases(doc: Mapping) -> list[dict]:

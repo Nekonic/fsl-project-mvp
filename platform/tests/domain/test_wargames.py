@@ -129,6 +129,26 @@ def test_benign_requests_are_http_requests_with_unique_names():
         ("benign_requests[1].name", "duplicate_key")]
 
 
+def test_a_prefetch_names_the_page_it_reads_and_a_pattern_with_a_group_to_take():
+    def prefetching(spec):
+        return codes(changed(lambda doc: doc["benign_requests"][0]["request"].update(prefetch=spec)))
+
+    at = "benign_requests[0].request.prefetch"
+    good = {"from": "/accounts/login/", "pattern": 'value="([a-f0-9]+)"'}
+    assert prefetching(good) == []
+    assert prefetching({**good, "pattern": "csrftoken=(?P<cookie>[A-Za-z0-9]+)"}) == []
+    assert prefetching({"from": "/accounts/login/"}) == [(f"{at}.pattern", "required")]
+    assert prefetching({"pattern": good["pattern"]}) == [(f"{at}.from", "required")]
+    assert prefetching({**good, "from": "accounts/login/"}) == [(f"{at}.from", "invalid")]
+    assert prefetching({**good, "from": "/a b"}) == [(f"{at}.from", "invalid")]
+    assert prefetching({**good, "from": 5}) == [(f"{at}.from", "invalid")]
+    assert prefetching({**good, "pattern": "csrftoken=[A-Za-z0-9]+"}) == [(f"{at}.pattern", "invalid")]
+    assert prefetching({**good, "pattern": "(unclosed"}) == [(f"{at}.pattern", "invalid")]
+    assert prefetching({**good, "pattern": 5}) == [(f"{at}.pattern", "invalid")]
+    assert prefetching({**good, "into": "token"}) == [(f"{at}.into", "unknown_field")]
+    assert prefetching("/accounts/login/") == [(at, "not_an_object")]
+
+
 def test_a_benign_request_may_name_the_status_and_text_its_answer_holds():
     def expecting(**given):
         return changed(lambda doc: doc["benign_requests"][0].update(given))
