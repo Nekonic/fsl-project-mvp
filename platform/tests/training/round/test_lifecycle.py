@@ -1,5 +1,6 @@
 import dataclasses
 import ipaddress
+import json
 import threading
 from datetime import datetime, timedelta
 
@@ -13,6 +14,7 @@ from sandbox import service as sandbox
 from sandbox.runner import RangeUnavailable
 from telemetry import events as log
 from testing import factories, fakerange
+from testing.fakes import JUDGE_CHECK, check_runner
 from tests.shape import refused
 from tests.training.round.conftest import driven, published, pvp, url
 from training.content import problems as content
@@ -962,6 +964,35 @@ def test_the_refill_service_ends_a_round_at_its_limit_when_no_request_reads_it(s
     found.refresh_from_db()
 
     assert (found.phase, found.end_reason) == ("ended", "time_limit")
+
+
+def test_a_target_change_after_the_read_s_look_and_before_the_third_mistake_stays_the_attacker_s_loss(
+        cloud, learner, other, settings, monkeypatch):
+    from scoring.models import ObjectiveLoss
+    from training.models import Mistake
+
+    settings.READ_IN_BACKGROUND, settings.READ_EVERY_SECONDS = False, 0
+    held = allocations.open_allocation(learner, "w2")
+    target = cloud.in_slot(held.slot).target = check_runner()
+    found = pvp(held, other, learner)
+    service.start_round(found)
+
+    def three_mistakes_while_the_target_changes(one):
+        target.answer(JUDGE_CHECK, json.dumps({"lost": [
+            {"objective": "rogue_admin", "at": timezone.now().isoformat(), "evidence": "user 2 became administrator"}]}))
+        for version in range(Mistake.objects.filter(round=one).count() + 1, 4):
+            Mistake.objects.create(round=one, side="defence", kind="customer_refused", engine="waf", version=version,
+                                   sha="", addresses=[], at=timezone.now())
+        return []
+
+    monkeypatch.setattr(service.defence, "count_mistakes", three_mistakes_while_the_target_changes)
+    service.catch_up(Round.objects.select_related("allocation").get(pk=found.pk))
+    found.refresh_from_db()
+
+    assert (found.phase, found.end_reason, found.ending_since) == ("ended", "defender_failed", None)
+    assert {one.key: one.penalty for one in ObjectiveLoss.objects.filter(round=found)} == {
+        "corp-rogue-admin": False, "corp-self-registration": True, "corp-content-overwrite": True}, (
+        "DECISIONS 2026-12-02: a defender failure's penalty losses are written after the target's ground truth is read")
 
 
 def test_a_staff_edit_mid_round_changes_nothing_in_the_running_round(allocation, problem, learner, other):

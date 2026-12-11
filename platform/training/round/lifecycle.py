@@ -727,11 +727,11 @@ def catch_up(found: Round, at: datetime | None = None) -> str | None:
         if found.phase != RUNNING:
             return None
         reason = round_rules.ended(state_of(found, at or timezone.now()))
-        if reason is not None:
-            finish(found, reason)
-        return reason
     finally:
         release_reading(found, claimed_at)
+    if reason is not None:
+        end_round(found, reason)
+    return reason
 
 
 def actions(found: Round):
