@@ -4,8 +4,6 @@ import hashlib
 import ipaddress
 import json
 import shlex
-import shutil
-import socket
 import subprocess
 import tempfile
 import threading
@@ -474,11 +472,6 @@ def _subnet_body(subnet: "fabric.Subnet", network_id: str) -> dict:
     return body
 
 
-def _tidied(piped: subprocess.Popen, scratch: Path) -> None:
-    piped.wait()
-    shutil.rmtree(scratch, ignore_errors=True)
-
-
 def _detached(port: dict) -> bool:
     return not port.get("device_id") and not port.get("device_owner")
 
@@ -913,25 +906,6 @@ class OpenStack:
             return self.runner(ATTACKER_ROLE)(argv, timeout=timeout)
 
         return launch
-
-    def opened(self, role: str, argv: list[str]) -> socket.socket:
-        node, container = self._placed(role)
-        address = self._address(node)
-        scratch = Path(tempfile.mkdtemp())
-        config = self._config(scratch / "ssh_config", address)
-        command = self._ssh(address, True, scratch / "ssh.log", config)
-        ours, theirs = socket.socketpair()
-        try:
-            piped = subprocess.Popen(command + [shlex.join(self._sent(argv, container, True))], stdin=theirs,
-                                     stdout=theirs, stderr=subprocess.DEVNULL)
-        except OSError as exc:
-            ours.close()
-            shutil.rmtree(scratch, ignore_errors=True)
-            raise RangeUnavailable(f"could not reach {node}: {exc}") from exc
-        finally:
-            theirs.close()
-        threading.Thread(target=_tidied, args=(piped, scratch), daemon=True).start()
-        return ours
 
     def plan_fabric(self) -> fabric.Plan:
         standing_networks, subnets, keypairs, groups = self._fabric_standing()
