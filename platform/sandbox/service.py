@@ -184,7 +184,7 @@ def build(chosen: Opening, wargame: str) -> None:
         if isinstance(failed, errors.DomainError):
             raise
         raise unavailable() from failed
-    refill.started(kept, clock, number, wait=configured().refill.wait, replaced=replaced)
+    refill.started(kept, clock, number, replaced=replaced)
 
 
 def unavailable() -> errors.Unavailable:
@@ -196,7 +196,7 @@ def quota_full() -> errors.Unavailable:
 
 
 def build_wait() -> float:
-    return configured().refill.wait
+    return refill.WAIT
 
 
 class Choosing:
@@ -267,7 +267,7 @@ def return_slot(hold: Hold | None, wargame: str, held: set[int] = frozenset(),
         if not isinstance(failed, errors.DomainError):
             raise
         return True
-    refill.swap(kept, returning, refill.building(clock, number, wargame, configured().refill.wait, replaced)
+    refill.swap(kept, returning, refill.building(clock, number, wargame, replaced=replaced)
                 if rebuilding else refill.removing(clock, number))
     return True
 
@@ -382,7 +382,7 @@ def take_over_closes(held: set[int], unheld: Callable[[int, Callable[[], bool]],
 def fill_pool(held: set[int], unheld: Callable[[int, Callable[[], bool]], bool] = write_now) -> None:
     whole, kept = cloud_range(), store()
     take_over_closes(held, unheld)
-    wait, wanted = configured().refill.wait, shares(whole)
+    wanted = shares(whole)
     stacks = standing_stacks(whole)
     free = [number for number in numbers(whole, stacks) if number not in held]
     states = {number: refill.standing(kept, number) for number in free}
@@ -391,7 +391,7 @@ def fill_pool(held: set[int], unheld: Callable[[int, Callable[[], bool]], bool] 
         return unheld(number, lambda: refill.swap(kept, states[number], fresh))
 
     def built(number: int, wargame: str) -> bool:
-        return swapped(number, refill.building(clock, number, wargame, wait))
+        return swapped(number, refill.building(clock, number, wargame))
 
     def removed(number: int) -> bool:
         return swapped(number, refill.removing(clock, number))

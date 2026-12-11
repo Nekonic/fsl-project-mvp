@@ -133,7 +133,6 @@ services:
       - "${CR_PUBLISH:-127.0.0.1}:51820-51919:51820-51919/udp"
     environment: &platform-environment
       ELASTIC_URL: "http://elasticsearch:9200"
-      ELASTIC_INDEX: "logs-*"
       KIBANA_URL: "http://kibana:5601/kibana"
       CR_DB_HOST: "postgres"
       CR_REFILL_DIR: "/data/refill"

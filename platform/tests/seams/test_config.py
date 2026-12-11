@@ -45,7 +45,6 @@ def test_a_check_s_range_is_its_own_but_serves_the_wargame_s_own_site_name():
 
     assert held not in ("w3",) and config.site_wargame(held) == "w3" and config.site_wargame("w3") == "w3"
     assert config.site_name(held, "range.example.org") == "w3.range.example.org"
-    assert config.checked_version(held) == 2 and config.checked_version("w3") is None
 
 
 def test_the_config_is_read_once_and_again_only_when_the_common_range_or_the_environment_changes(
@@ -67,10 +66,6 @@ def test_the_config_is_read_once_and_again_only_when_the_common_range_or_the_env
 
     assert first is second and third is not second and len(built) == 3
     assert fourth.elastic.url == "http://es.changed:9200"
-
-
-def test_an_empty_slot_index_falls_back_to_the_shared_index():
-    assert config.ElasticConfig(slot_index="").index_of(2) == "logs-*"
 
 
 def test_a_password_never_shows_in_a_repr():

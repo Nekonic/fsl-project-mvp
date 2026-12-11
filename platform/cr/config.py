@@ -68,11 +68,6 @@ def site_wargame(range_wargame: str) -> str:
     return found["wargame"] if found else range_wargame
 
 
-def checked_version(range_wargame: str) -> int | None:
-    found = CHECK_RANGE.fullmatch(range_wargame)
-    return int(found["number"]) if found else None
-
-
 def site_name(wargame: str, domain: str = "") -> str:
     return f"{site_wargame(wargame)}.{domain or site_domain()}"
 
@@ -88,14 +83,13 @@ def in_number_order(wargames) -> list[str]:
 @dataclass(frozen=True)
 class ElasticConfig:
     url: str = "http://elasticsearch:9200"
-    index: str = "logs-*"
     slot_index: str = "logs-{slot}-*"
     command_index: str = "commands-{slot}"
     pipeline_file: str = str(SOURCE / "deploy/elastic/ingest-pipeline.json")
     pipeline: str = "geoip"
 
     def index_of(self, slot: int) -> str:
-        return self.slot_index.format(slot=slot) if self.slot_index else self.index
+        return self.slot_index.format(slot=slot)
 
     def commands_of(self, slot: int) -> str:
         return self.command_index.format(slot=slot)
@@ -207,7 +201,6 @@ class OpenStackConfig:
 @dataclass(frozen=True)
 class RefillConfig:
     directory: str = str(SOURCE / "platform/refill")
-    wait: float = 1800.0
 
 
 @dataclass(frozen=True)
@@ -309,7 +302,6 @@ def build(environ: Mapping[str, str] = os.environ, source: Path | str | None = N
         range=RangeConfig(substrate=SUBSTRATE, source=str(root),
                           declaration=str(declaration), openstack=openstack),
         elastic=ElasticConfig(url=environ.get("ELASTIC_URL") or ElasticConfig.url,
-                              index=environ.get("ELASTIC_INDEX") or ElasticConfig.index,
                               pipeline_file=str(root / "deploy/elastic/ingest-pipeline.json")),
         sensors=sensors(found, watches),
         waf=waf(found),
