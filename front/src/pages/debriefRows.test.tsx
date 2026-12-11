@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { actionFacts, Debrief, DebriefReport, factLines, freeActionLines, LISTED_REQUESTS_AT_MOST, lootRefusedText, lossOrBlock, matchedRuleLines, rowParts, underTheirRows } from "./Debrief";
+import { actionFacts, Debrief, DebriefReport, factLines, freeActionLines, lootRefusedText, lossOrBlock, matchedRuleLines, rowParts, underTheirRows } from "./Debrief";
 import { t, tFor } from "../strings";
 import { forgetServerClock } from "../api/serverClock";
 import { ScoreReport } from "../panes/Score";
@@ -37,14 +37,19 @@ describe("debrief rows", () => {
     expect(css).toMatch(/\.table-compact td \{[^}]*vertical-align: top;/);
   });
 
-  it("counts the requests not listed under each command, not under the origin", () => {
-    const row = { lane: "attack", kind: "free_actions", at: null, count: 1305, actions: [
-      { command: "sqlmap -u http://w1.range.fsl.aps.or.kr/search/?q=1 --dump", requests: [{ method: "GET", path: "/search/", query: "q=1", status: 200 }], rest: 1299 },
-      { command: "curl -s http://w1.range.fsl.aps.or.kr/", requests: [{ method: "GET", path: "/", status: 200 }], request_count: 5 },
+  it("folds a command's consecutive requests under one head and counts the row's rest once, after the last line", () => {
+    const sqlmap = "sqlmap -u http://w1.range.fsl.aps.or.kr/search/?q=1 --dump";
+    const row = { lane: "attack", kind: "free_actions", at: null, count: 1305, rest: 1301, actions: [
+      { at: "2026-01-01T00:00:00Z", command: sqlmap, method: "GET", path: "/search/?q=1", status: 200 },
+      { at: "2026-01-01T00:00:01Z", command: sqlmap, method: "GET", path: "/search/?q=1%27", status: 500 },
+      { at: "2026-01-01T00:00:02Z", command: "curl -s http://w1.range.fsl.aps.or.kr/", method: "GET", path: "/", status: 200 },
+      { at: "2026-01-01T00:00:03Z", method: "GET", path: "/robots.txt", status: 404 },
     ] };
     expect(freeActionLines(row).map((line) => [line.text, Boolean(line.nested)])).toEqual([
-      ["sqlmap -u http://w1.range.fsl.aps.or.kr/search/?q=1 --dump", false], ["GET /search/?q=1 200", true], [t("debrief.more_actions", { count: "1,299" }), true],
-      ["curl -s http://w1.range.fsl.aps.or.kr/", false], ["GET / 200", true], [t("debrief.more_actions", { count: "4" }), true],
+      [sqlmap, false], ["GET /search/?q=1 200", true], ["GET /search/?q=1%27 500", true],
+      ["curl -s http://w1.range.fsl.aps.or.kr/", false], ["GET / 200", true],
+      ["GET /robots.txt 404", false],
+      [t("debrief.more_actions", { count: "1,301" }), false],
     ]);
   });
 
@@ -101,9 +106,19 @@ describe("debrief rows", () => {
     ]);
   });
 
-  it("folds a command's own requests under it", () => {
-    const row = { lane: "attack", kind: "free_actions", at: null, count: 1, actions: [{ command: "curl -s http://w1.range.fsl.aps.or.kr/search/?q=1", requests: [{ method: "GET", path: "/search/?q=1", status: 200 }] }] };
-    expect(freeActionLines(row).map((line) => [line.text, Boolean(line.nested)])).toEqual([["curl -s http://w1.range.fsl.aps.or.kr/search/?q=1", false], ["GET /search/?q=1 200", true]]);
+  it("names a command or tool again when another line came between two of its requests", () => {
+    const row = { lane: "attack", kind: "free_actions", at: null, count: 4, rest: 0, actions: [
+      { at: "2026-01-01T00:00:00Z", command: "curl -s http://w1.range.fsl.aps.or.kr/a", method: "GET", path: "/a", status: 200 },
+      { at: "2026-01-01T00:00:01Z", method: "GET", path: "/b", status: 200 },
+      { at: "2026-01-01T00:00:02Z", command: "curl -s http://w1.range.fsl.aps.or.kr/a", method: "GET", path: "/a", status: 304 },
+      { at: "2026-01-01T00:00:03Z", tool: "nikto", method: "GET", path: "/admin/", status: 404 },
+    ] };
+    expect(freeActionLines(row).map((line) => [line.text, Boolean(line.nested)])).toEqual([
+      ["curl -s http://w1.range.fsl.aps.or.kr/a", false], ["GET /a 200", true],
+      ["GET /b 200", false],
+      ["curl -s http://w1.range.fsl.aps.or.kr/a", false], ["GET /a 304", true],
+      ["nikto", false], ["GET /admin/ 404", true],
+    ]);
   });
 });
 
@@ -187,17 +202,14 @@ describe("rows placed under the row they name, and old forfeits", () => {
 });
 
 describe("debrief request lines", () => {
-  it("lists at most the first 20 requests of a row and counts the rest in one line", () => {
-    const requests = (from: number) => Array.from({ length: 10 }, (_, index) => ({ method: "GET", path: `/p${from + index}`, status: 200 }));
-    const row = { lane: "attack", kind: "free_actions", at: null, count: 30, actions: [
-      { command: "curl one", requests: requests(0) }, { command: "curl two", requests: requests(10) }, { command: "curl three", requests: requests(20) },
-    ] };
+  it("lists the twenty requests the platform sends under their commands and counts the rest in one line", () => {
+    const action = (index: number) => ({ at: "2026-01-01T00:00:00Z", command: index < 10 ? "curl one" : "curl two", method: "GET", path: `/p${index}`, status: 200 });
+    const row = { lane: "attack", kind: "free_actions", at: null, count: 30, rest: 10, actions: Array.from({ length: 20 }, (_, index) => action(index)) };
     const lines = freeActionLines(row);
-    const requestLines = lines.filter((line) => line.text.startsWith("GET "));
-    expect(requestLines).toHaveLength(LISTED_REQUESTS_AT_MOST);
-    expect(requestLines.at(-1)?.text).toBe("GET /p19 200");
-    expect(lines.map((line) => line.text)).not.toContain("curl three");
+    expect(lines.filter((line) => line.text.startsWith("GET ")).map((line) => line.text)).toEqual(Array.from({ length: 20 }, (_, index) => `GET /p${index} 200`));
+    expect(lines.filter((line) => line.commandHead).map((line) => line.text)).toEqual(["curl one", "curl two"]);
     expect(lines.at(-1)?.text).toBe(t("debrief.more_actions", { count: "10" }));
+    expect(lines.filter((line) => line.more)).toHaveLength(1);
   });
 
   it("keeps a long request on one cut line and a long typed command to a few lines, so one row never grows the page", () => {

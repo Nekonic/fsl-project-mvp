@@ -363,8 +363,6 @@ export interface FreeActionLine {
   commandHead?: boolean;
 }
 
-export const LISTED_REQUESTS_AT_MOST = 20;
-
 function requestText(named: Record<string, unknown>): string {
   const path = typeof named.path === "string" ? named.path : "";
   const query = typeof named.query === "string" && named.query && !path.includes("?") ? `?${named.query.replace(/^\?/, "")}` : "";
@@ -376,37 +374,16 @@ function wholeNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
 }
 
-function listedRequests(named: Record<string, unknown>): number {
-  return Array.isArray(named.requests) ? Math.max(1, named.requests.length) : 1;
-}
-
-function restOf(named: Record<string, unknown>): number {
-  const rest = wholeNumber(named.rest) ?? wholeNumber(named.more);
-  if (rest !== null) return rest;
-  const total = wholeNumber(named.request_count) ?? wholeNumber(named.requests_total) ?? (Array.isArray(named.requests) ? wholeNumber(named.count) : null);
-  return total === null ? 0 : Math.max(0, total - listedRequests(named));
-}
-
 function actionLines(one: unknown, key: string): FreeActionLine[] {
-  if (typeof one === "string") return one.trim() ? [{ key, text: one.trim() }] : [];
   if (!one || typeof one !== "object") return [];
   const named = one as Record<string, unknown>;
   const command = typeof named.command === "string" && named.command ? named.command : "";
   const request = requestText(named);
   const tool = typeof named.tool === "string" && named.tool ? named.tool : "";
-  const nested = Array.isArray(named.requests) ? named.requests.flatMap((inner, index) => actionLines(inner, `${key}.${index}`)) : [];
-  const rest = restOf(named);
-  const under = [...(request ? [{ key: `${key}.request`, text: request }] : []), ...nested,
-    ...(rest > 0 ? [{ key: `${key}.more`, text: t("debrief.more_actions", { count: count(rest) }), more: true }] : [])];
+  const under = request ? [{ key: `${key}.request`, text: request }] : [];
   const head = command || tool;
   if (!head) return under;
   return [{ key, text: head, command: head }, ...under.map((line) => ({ ...line, nested: true }))];
-}
-
-function requestCount(one: unknown): number {
-  if (!one || typeof one !== "object") return 1;
-  const named = one as Record<string, unknown>;
-  return listedRequests(named) + restOf(named);
 }
 
 export function freeActionLines(row: TimelineRow): FreeActionLine[] {
@@ -425,27 +402,10 @@ export function freeActionLines(row: TimelineRow): FreeActionLine[] {
       }
     }
   });
-  const listed = row.actions.reduce((sum: number, one: unknown) => sum + requestCount(one), 0);
+  const listed = row.actions.length;
   const rest = wholeNumber(row.rest);
   const total = rest !== null ? listed + rest : typeof row.count === "number" ? row.count : listed;
-  if (lines.filter(isRequestLine).length > LISTED_REQUESTS_AT_MOST) return capRequestLines(lines, total);
   return total > listed ? [...lines, { key: "more", text: t("debrief.more_actions", { count: count(total - listed) }), more: true }] : lines;
-}
-
-function isRequestLine(line: FreeActionLine): boolean {
-  return !line.more && !line.commandHead;
-}
-
-function capRequestLines(lines: FreeActionLine[], total: number): FreeActionLine[] {
-  const kept: FreeActionLine[] = [];
-  let shown = 0;
-  for (const line of lines) {
-    if (line.more) continue;
-    if (shown >= LISTED_REQUESTS_AT_MOST) break;
-    if (isRequestLine(line)) shown += 1;
-    kept.push(line);
-  }
-  return [...kept, { key: "more", text: t("debrief.more_actions", { count: count(Math.max(0, total - shown)) }), more: true }];
 }
 
 export function respondedText(objective: ObjectiveMark): string {

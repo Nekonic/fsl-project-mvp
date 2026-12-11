@@ -914,8 +914,11 @@ describe("debrief row facts", () => {
   });
 
   it("lists what a bot's free actions were", () => {
-    const free = { lane: "attack", kind: "free_actions", at: null, origin: "5.188.10.10", count: 2, actions: [{ method: "GET", path: "/search/?q=1" }, "curl -s http://w1.range.fsl.aps.or.kr/"] };
-    expect(freeActionLines(free).map((line) => line.text)).toEqual(["GET /search/?q=1", "curl -s http://w1.range.fsl.aps.or.kr/"]);
+    const free = { lane: "attack", kind: "free_actions", at: null, origin: "5.188.10.10", count: 2, rest: 0, actions: [
+      { at: "2026-01-01T00:00:00Z", method: "GET", path: "/search/?q=1", status: 200 },
+      { at: "2026-01-01T00:00:01Z", command: "curl -s http://w1.range.fsl.aps.or.kr/", method: "GET", path: "/", status: 200 },
+    ] };
+    expect(freeActionLines(free).map((line) => line.text)).toEqual(["GET /search/?q=1 200", "curl -s http://w1.range.fsl.aps.or.kr/", "GET / 200"]);
   });
 
   it("says a refused loot of blank hashes was blank", () => {
