@@ -6,51 +6,6 @@ from dataclasses import dataclass
 from sandbox.stack_plan import SITE_ROLE
 
 
-def shape(described, declared=None) -> dict:
-    sensor_host = (declared.roles.get("sensor", "") if declared else "")
-    sides: dict[str, set[bool]] = {}
-    for segment in described.segments:
-        for node in segment.nodes:
-            sides.setdefault(node.name, set()).add(segment.outside)
-
-    watching = {sensor.watches: sensor.name for sensor in described.sensors}
-
-    segments = []
-    for segment in described.segments:
-        nodes = sorted(
-            (
-                {
-                    "name": node.name,
-                    "address": node.address,
-                    "crosses": sides.get(node.name) == {True, False},
-                    "sensor": watching.get(node.name, ""),
-                    "watches": node.name == sensor_host,
-                }
-                for node in segment.nodes
-            ),
-            key=lambda node: node["name"],
-        )
-        segments.append({
-            "id": segment.id,
-            "name": segment.name or segment.id,
-            "network": segment.network,
-            "subnet": segment.subnet,
-            "gateway": segment.gateway,
-            "outside": segment.outside,
-            "label": segment.origin,
-            "nodes": nodes,
-            "sensor": next((node["sensor"] for node in nodes if node["sensor"]), ""),
-        })
-
-    return {
-        "segments": sorted(segments, key=lambda s: (not s["outside"], s["id"])),
-        "sensors": sorted(
-            ({"name": s.name, "watches": s.watches} for s in described.sensors),
-            key=lambda sensor: sensor["name"],
-        ),
-    }
-
-TRANSIT = ("edge", "waf", "wargames")
 DATABASE_SUFFIX = "-db"
 BACKEND_SUFFIX = "-backend"
 LOG_STORE = "cr-elasticsearch"
@@ -62,7 +17,6 @@ INTERNET = "internet"
 SERVICE = "dmz"
 SWITCH = "switch:{zone}"
 SENSOR = "sensor:{service}"
-INLINE_SENSOR = "ids"
 CAPTIONS = ("internet", "dmz", "web", "database", "mgmt")
 
 @dataclass(frozen=True)
@@ -125,13 +79,6 @@ def learner(declared, wargame: str, app: str, site: str) -> Learner:
                    switches=switches, hidden=frozenset(), prefers=prefers,
                    zones={"internet": INTERNET, "service": SERVICE, "database": backend}, kinds=kinds)
 
-def route(learner, site: str, start: str = ATTACKER, wiring=None) -> list[str]:
-    passed = [learner.roles[role] for role in TRANSIT if role in learner.roles]
-    gateway = learner.roles.get("waf")
-    if wiring is not None and gateway in passed and _sensed(learner, wiring)[1]:
-        passed.insert(passed.index(gateway) + 1, INLINE_SENSOR)
-    return list(dict.fromkeys([start, *passed, site]))
-
 def link_heads(learner, found) -> dict[tuple[str, str], object]:
     held: dict[tuple[str, str], list] = {}
     for one in found:
@@ -164,37 +111,8 @@ def ordered(learner, found) -> list[str]:
     named = captions(learner, found)
     return sorted(named, key=lambda zone: (CAPTIONS.index(named[zone]), zone))
 
-def switch_of(learner, found, host: str, zone: str | None = None) -> str:
-    on = {held for name, held in link_heads(learner, found) if name == host}
-    asked = learner.zones.get(zone or "", zone or "")
-    if asked in on:
-        return asked
-    return next((held for held in ordered(learner, found) if held in on), "")
-
-def address(learner, found, host: str, zone: str | None = None) -> list[str]:
-    one = link_heads(learner, found).get((host, switch_of(learner, found, host, zone)))
-    return [one.address, one.address.partition("/")[0]] if one else []
-
-def subnet(learner, found, host: str, zone: str | None = None) -> list[str]:
-    one = link_heads(learner, found).get((host, switch_of(learner, found, host, zone)))
-    return [str(ipaddress.ip_interface(one.address).network)] if one else []
-
 def extra_addresses(found, one) -> int:
     return sum(1 for other in found if other.host == one.host and other.name == one.name) - 1
-
-
-def addresses(learner, found) -> list[dict]:
-    named = captions(learner, found)
-    order = {zone: at for at, zone in enumerate(ordered(learner, found))}
-    listed = [(host, learner.kinds.get(host, "host"), zone, one)
-              for (host, zone), one in link_heads(learner, found).items()
-              if host not in learner.hidden]
-    listed += [(one.host, "sensor", one.segment, one) for one in found if one.sensor and one.segment in named]
-    return [{"host": host, "kind": kind, "zone": named[zone], "address": one.address.partition("/")[0],
-             "network": "" if named[zone] == "internet" else str(ipaddress.ip_interface(one.address).network),
-             "more": extra_addresses(found, one),
-             **({"owner": zone.removesuffix(BACKEND_SUFFIX)} if named[zone] == "database" else {})}
-            for host, kind, zone, one in sorted(listed, key=lambda row: (order.get(row[2], len(order)), row[0]))]
 
 def _ip(one):
     return ipaddress.ip_interface(one.address).ip

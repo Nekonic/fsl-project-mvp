@@ -90,13 +90,6 @@ def test_the_ids_is_read_with_its_two_legs_and_none_of_their_dummy_addresses():
     assert "10.30.128.251" not in repr(topology.graph(learner(), wires))
 
 
-def test_the_route_question_passes_the_ids_the_map_draws_between_the_waf_and_the_web_segment():
-    drawn = learner()
-
-    assert topology.route(drawn, "w1.range.fsl.aps.or.kr", wiring=wired()) == ["kali", "router", "waf", "ids", "w1.range.fsl.aps.or.kr"], (
-        "walk: the map drew the IDS on the line from the WAF to w1.range.fsl.aps.or.kr and the path question left it out")
-
-
 def test_a_slot_s_wiring_is_read_from_neutron_over_http(monkeypatch):
     cloud = fakecloud.Cloud()
     fakecloud.serving(cloud)
@@ -195,15 +188,6 @@ def test_customer_addresses_are_not_drawn_as_a_device_or_a_label():
 
     assert customers and "customers" not in drawn
     assert not [address for address in customers if f"'{address}'" in drawn or f"'{address}/" in drawn]
-
-
-def test_the_address_table_lists_every_address_the_map_draws():
-    rows = topology.addresses(learner(), read_slot())
-    drawn = drawn_map()
-    labels = {(node["text"], node.get("more", 0)) for node in drawn["nodes"] if node["kind"] == "address"}
-
-    assert labels <= {(row["address"], row["more"]) for row in rows}
-    assert "customers" not in {row["host"] for row in rows}
 
 
 def test_the_map_draws_nothing_outside_the_slot():
