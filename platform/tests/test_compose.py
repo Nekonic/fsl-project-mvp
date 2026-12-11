@@ -201,3 +201,15 @@ def test_the_services_that_start_ssh_masters_reap_them():
     services = composed.services()
 
     assert services["platform"].get("init") is True and services["refill"].get("init") is True
+
+
+def test_a_bot_reaches_the_platform_and_no_log_store_kibana_or_collector():
+    services = composed.services()
+    bots = set(networks_of(services["bots"]))
+
+    shared = {name: sorted(bots & set(networks_of(services[name]))) for name in ("elasticsearch", "kibana", "collector")}
+    assert not any(shared.values()), (
+        f"the bots service shares {shared}: Elasticsearch and Kibana run without security, so a bot child that "
+        f"reached them read every slot's logs past the platform's Kibana gate")
+    assert bots & set(networks_of(services["platform"])), "a bot run calls http://platform:8000 and its jump host"
+    assert not any((composed.networks()[name] or {}).get("internal") for name in bots), "a bot run calls the Claude API"

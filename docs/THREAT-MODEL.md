@@ -82,8 +82,12 @@ accounts. One person cannot hold both seats of a pvp round
 (`already_playing`).
 
 **Kibana shows a defender their round's logs only.** Elasticsearch and
-Kibana run without security and listen only on the platform VM's loopback,
-and Kibana's own documentation says spaces are no boundary without it:
+Kibana run without security. They publish their ports only on the platform
+VM's loopback, and inside Docker they answer every container on the compose
+network `mgmt` (the platform, the refill job and the collector); the `bots`
+service stands on its own network `bots`, shared only with the platform, so a
+bot run reaches them only through the platform (`platform/tests/test_compose.py`).
+Kibana's own documentation says spaces are no boundary without security:
 "Controlling feature visibility is not a security feature" (Kibana 8.15,
 Spaces). Each slot has a space (`soc-logs-N`) whose data view is
 `logs-N-*`; N is the slot number (see the glossary in

@@ -7,6 +7,7 @@ networks:
         - subnet: 172.31.0.0/24
   store:
     internal: true
+  bots:
 
 volumes:
   esdata:
@@ -125,6 +126,7 @@ services:
     networks:
       mgmt: {}
       store: {}
+      bots: {}
     ports:
       - "${CR_PUBLISH:-127.0.0.1}:8000:8000"
       - "${CR_PUBLISH:-127.0.0.1}:2222:2222"
@@ -182,7 +184,7 @@ services:
     depends_on:
       platform: {condition: service_started}
     networks:
-      mgmt: {}
+      bots: {}
     environment:
       CR_PLATFORM_URL: "http://platform:8000"
       CR_BOT_RUNS_MAX: "${CR_BOT_RUNS_MAX:-2}"
