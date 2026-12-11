@@ -985,7 +985,8 @@ def resume(cloud, environment: dict[str, str], address: str, sideload_pairs: lis
             if holding:
                 start_platform(host)
             keep_range_key(range_key, host if holding else None, first=not holding)
-            hand_over(host, cloud.signed_in.password, range_key, None if holding else store_to_restore(None))
+            empty = not holding or (holding == POSTGRES and back_up(host, cloud.backups_keep, POSTGRES) is None)
+            hand_over(host, cloud.signed_in.password, range_key, store_to_restore(None) if empty else None)
         carry_range_settings(host, cloud)
     wait_for_api(address)
 

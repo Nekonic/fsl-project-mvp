@@ -1735,7 +1735,12 @@ these cases the command restores the newest backup by its stamp, a
 `backups/store-<UTC+9 time>.pgdump` or an older `backups/db-<UTC+9 time>.sqlite3`
 that holds rows, and names it. If there is none, the platform starts empty and says
 so. The hand-over that `up` redoes (§5.2) does the same when the VM holds no
-store. Move a backup you do not want restored out of `backups/` first: on
+store, and when its PostgreSQL store holds no rows: a new VM's first boot
+starts the platform, which makes an empty store, so a replace whose hand-over
+was cut short leaves one there. `up` runs `bin/backup` on that store first:
+a store that holds rows is backed up and stays, and an empty one, of which
+`bin/backup` keeps nothing, is replaced by the newest backup that holds rows.
+Move a backup you do not want restored out of `backups/` first: on
 2026-11-23 the old VM held no store and the command chose the old tree's
 store, taken by hand just before, which the new platform's schema does not
 read.

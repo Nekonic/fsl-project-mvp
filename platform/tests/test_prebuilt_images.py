@@ -1038,7 +1038,7 @@ def test_the_newest_backup_that_holds_rows_is_the_one_restored(monkeypatch, tmp_
 
 
 class Resumed:
-    def __init__(self, module, monkeypatch, tmp_path, answers=False, done=False, holds=False):
+    def __init__(self, module, monkeypatch, tmp_path, answers=False, done=False, holds=False, kept=None):
         self.module, self.calls = module, []
         self.backups = tmp_path / "backups"
         monkeypatch.setattr(module, "BACKUPS", self.backups)
@@ -1055,6 +1055,8 @@ class Resumed:
                             lambda host, password, key, store, sideload=None: self.calls.append(("hand_over", store)))
         monkeypatch.setattr(module, "wait_for_api", lambda address: self.calls.append("api"))
         monkeypatch.setattr(module, "carry_range_settings", lambda host, cloud: self.calls.append("range"))
+        monkeypatch.setattr(module, "back_up",
+                            lambda host, keep=1, kind=module.POSTGRES: self.calls.append(("back_up", kind)) or kept)
 
     def resume(self, sideload=()):
         self.module.resume(self.cloud, self.environment, "203.0.113.7", list(sideload))
@@ -1066,9 +1068,14 @@ def test_a_platform_that_answers_and_took_its_hand_over_is_left_alone(monkeypatc
 
 
 def test_a_platform_that_answers_without_its_password_line_gets_the_hand_over_again(monkeypatch, tmp_path):
-    calls = Resumed(rebuild(), monkeypatch, tmp_path, answers=True, done=False, holds=True).resume()
+    module = rebuild()
+    kept = tmp_path / "backups/store-20261210T174543+0900.pgdump"
+    kept.parent.mkdir()
+    kept.write_bytes(b"PGDMP the store this VM holds")
+    calls = Resumed(module, monkeypatch, tmp_path, answers=True, done=False, holds=module.POSTGRES, kept=kept).resume()
 
-    assert calls == ["ssh", "start", ("key", True, False), ("hand_over", None), "range", "api"], (
+    assert calls == ["ssh", "start", ("key", True, False), ("back_up", "postgres"), ("hand_over", None), "range",
+                     "api"], (
         "a container started before the password line went away still answers; the range build "
         "then fails, so the answer alone does not mean the hand-over was taken")
 
@@ -1085,11 +1092,42 @@ def test_a_platform_that_took_its_hand_over_and_is_still_booting_is_waited_for(m
 
 
 def test_a_hand_over_redone_on_a_vm_that_holds_a_store_takes_the_key_from_it(monkeypatch, tmp_path):
-    calls = Resumed(rebuild(), monkeypatch, tmp_path, done=False, holds=True).resume()
+    module = rebuild()
+    kept = tmp_path / "backups/store-20261210T174543+0900.pgdump"
+    kept.parent.mkdir()
+    kept.write_bytes(b"PGDMP the store this VM holds")
+    calls = Resumed(module, monkeypatch, tmp_path, done=False, holds=module.POSTGRES, kept=kept).resume()
 
-    assert calls == ["ssh", "start", ("key", True, False), ("hand_over", None), "range", "api"], (
-        "the store's container may be stopped; the key is taken from it with docker exec"
+    assert calls == ["ssh", "start", ("key", True, False), ("back_up", "postgres"), ("hand_over", None), "range",
+                     "api"], (
+        "the store's container may be stopped; the key is taken from it with docker exec, and a store that "
+        "holds rows stays where it is"
     )
+
+
+def test_a_hand_over_redone_on_a_vm_that_holds_a_sqlite_store_keeps_it_without_a_backup(monkeypatch, tmp_path):
+    module = rebuild()
+    calls = Resumed(module, monkeypatch, tmp_path, done=False, holds=module.SQLITE).resume()
+
+    assert calls == ["ssh", "start", ("key", True, False), ("hand_over", None), "range", "api"]
+
+
+def test_a_hand_over_redone_on_a_vm_whose_postgresql_store_holds_no_rows_restores_the_newest_backup(
+        monkeypatch, tmp_path, capsys):
+    module = rebuild()
+    holds = module.holds_store(Probed(0, b"4f1c2d9e8a7b\npostgres\n"))
+    resumed = Resumed(module, monkeypatch, tmp_path, done=False, holds=holds, kept=None)
+    resumed.backups.mkdir()
+    newest = resumed.backups / "store-20261210T174543+0900.pgdump"
+    newest.write_bytes(b"PGDMP a store with rounds")
+
+    calls = resumed.resume()
+
+    assert calls == ["ssh", "start", ("key", True, False), ("back_up", "postgres"), ("hand_over", newest), "range",
+                     "api"], (
+        "a new VM's first boot ran compose up, so its PostgreSQL store exists and holds only what migrations make; "
+        "the hand-over cut short left it there, and the backup taken before the replace is the only copy")
+    assert f"restoring {newest}" in capsys.readouterr().out
 
 
 def test_a_hand_over_redone_on_a_vm_that_holds_no_store_restores_the_newest_backup(monkeypatch, tmp_path, capsys):
