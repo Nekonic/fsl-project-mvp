@@ -22,6 +22,9 @@ TEST_FILE = "test_*.py"
 DOCS_PREFIXES = ("docs/", ".claude/")
 DOCS_SUFFIXES = (".md",)
 EVERY_FILE_READERS = ("platform/tests/seams/test_replaced_forms.py",)
+PATTERN_READERS = {
+    "platform/tests/test_migrations_complete.py": ("platform/*/models.py", "platform/*/migrations/*.py"),
+}
 
 WHOLE_UNIT_SUITE = (
     "platform/pytest.ini",
@@ -383,6 +386,11 @@ def build_graph(root: Path, paths: list[str], gone: list[str] = ()) -> Graph:
                 graph.link(path, target, "names")
         if is_acceptance_test(path):
             graph.link(path, ACCEPTANCE_CONFTEST, "is collected with")
+    for reader, patterns in PATTERN_READERS.items():
+        if reader in paths:
+            for path in everything:
+                if any(fnmatch.fnmatch(path, pattern) for pattern in patterns):
+                    graph.link(reader, path, "imports")
     return graph
 
 

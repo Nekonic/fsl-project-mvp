@@ -337,3 +337,23 @@ def test_a_script_loaded_at_run_time_is_followed_like_an_import(repo):
         "the test loads bin/cloud, which loads bin/platform-rebuild when it runs")
     assert "test_cloud_command.py" in selected(configured), (
         "bin/platform-rebuild loads platform/sandbox/cloud_config.py when it runs")
+
+
+def test_a_model_or_migration_change_selects_the_migrations_check(repo):
+    root = repo({
+        **SMALL,
+        "platform/training/__init__.py": "",
+        "platform/training/models.py": "from django.db import models\n\n\nclass Wargame(models.Model):\n    pass\n",
+        "platform/training/migrations/__init__.py": "",
+        "platform/training/migrations/0001_initial.py": "from django.db import migrations\n",
+        "platform/tests/test_migrations_complete.py": (
+            "from django.core.management import call_command\n\n\n"
+            "def test_complete():\n    call_command('makemigrations', check=True, dry_run=True)\n"
+        ),
+    })
+
+    for changed in ("platform/training/models.py", "platform/training/migrations/0001_initial.py"):
+        chosen = selector.select(root, {changed: "M"})
+        assert "test_migrations_complete.py" in selected(chosen), (
+            f"makemigrations --check reads {changed} through Django's app registry, which no import shows")
+    assert "test_migrations_complete.py" not in selected(selector.select(root, {"platform/scoreboard.py": "M"}))
