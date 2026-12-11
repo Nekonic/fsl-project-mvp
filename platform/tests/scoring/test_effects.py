@@ -1,12 +1,14 @@
-from datetime import timedelta
+import json
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from scoring import baseline as baselines
-from scoring import losses
+from scoring import effect, losses
 from scoring.models import ObjectiveLoss
 from telemetry import events as log
 from telemetry.events import Viewer
+from testing.fakes import FakeRunner
 from tests import rounds
 from tests.scoring.targets import ROGUE_ADMIN_AT, rogue_admin_lost
 
@@ -73,3 +75,22 @@ def test_a_board_round_has_no_check_to_run(board_target):
 
     assert losses.observe_effects(found, board_target, []) == ()
     assert board_target.reached == []
+
+
+def check_printing(*lost):
+    return FakeRunner().answer("stat -c", "root 700").answer("timeout 120 /opt/range/check",
+                                                              json.dumps({"lost": list(lost)}))
+
+
+def test_an_objective_the_check_prints_more_than_once_falls_at_the_earliest_time_it_printed():
+    printed = [{"objective": "rogue_admin", "at": f"2026-10-04T09:{minute}:00+00:00", "evidence": f"seen at {minute}"}
+               for minute in ("45", "42", "47")]
+
+    [one] = effect.lost(check_printing(*printed), {"rogue_admin"})
+
+    assert (one.at, one.evidence) == (datetime(2026, 10, 4, 9, 42, tzinfo=timezone.utc), "seen at 42")
+
+
+def test_a_check_that_prints_a_loss_that_is_no_object_leaves_the_target_s_state_unavailable():
+    with pytest.raises(effect.StateUnavailable):
+        effect.lost(check_printing("rogue_admin"), {"rogue_admin"})

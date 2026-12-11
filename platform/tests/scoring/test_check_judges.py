@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from scoring import baseline
+from scoring import baseline, loot
 from scoring.loot import GroundTruthUnavailable
 from testing.fakes import FakeRunner
 
@@ -36,6 +36,14 @@ def test_a_check_output_off_the_contract_is_no_loss_but_unavailable():
 
     with pytest.raises(GroundTruthUnavailable):
         baseline.lost_now(CHECKED, reach(runner))
+
+
+def test_a_reset_output_with_one_empty_value_among_good_ones_is_no_ground_truth():
+    runner = FakeRunner().answer("stat -c", "root 700").answer("timeout 120 /opt/range/reset", json.dumps(
+        {"values": {**VALUES, "jiwoo": ""}}))
+
+    with pytest.raises(GroundTruthUnavailable):
+        loot.reset_values(runner)
 
 
 @pytest.mark.parametrize("rule, text, taken", [
