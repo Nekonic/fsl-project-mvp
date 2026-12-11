@@ -1911,8 +1911,13 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
   --rm --no-deps -T --user cr --entrypoint bash platform -s`). A new container
   of the `platform` service reaches the `platformdata` volume, so the backup
   works while `platform` and `refill` are stopped, as a replace stops them.
-  `--restore` puts the archive beside the store back into `/data/probes` after
-  the store; `--keep` removes a probes archive together with its store.
+  When that archive is not taken, the store archive just kept is removed too
+  and the backup fails, so the newest backup is never a store whose probes
+  were lost. `--restore` puts the archive beside the store back into
+  `/data/probes` after the store; with none beside it (a backup taken before
+  the probes were archived on 2026-12-10, or a file named by hand) it says so
+  and leaves `/data/probes` as it was, and so does a replace's restore. `--keep` removes a probes archive
+  together with its store.
 - `bin/backup --sqlite` backs up a platform from before 2026-11-25 the old way:
   a compacted copy made with SQLite's `VACUUM INTO` inside `cr-platform`
   (`CR_PLATFORM_EXEC`), kept as `backups/db-<UTC+9 time>.sqlite3` after

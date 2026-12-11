@@ -298,7 +298,8 @@ CR_PROBES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker compose -f /
 
 - 플랫폼이 도는 동안 `pg_dump` custom format으로 받아 `backups/store-<UTC+9 시각>.pgdump`에 저장합니다.
 - 이어서 `/data/probes`를 tar로 받아 `backups/probes-<같은 시각>.tar`에 저장합니다. `platform` 서비스의 새 컨테이너로
-  볼륨을 읽으므로 `platform`과 `refill`이 멈춰 있어도 됩니다.
+  볼륨을 읽으므로 `platform`과 `refill`이 멈춰 있어도 됩니다. 이 tar를 받지 못하면 방금 받은 `store-<시각>.pgdump`도
+  지우고 실패로 끝나므로, probes 없는 store가 가장 새 백업으로 남지 않습니다.
 - 컨테이너 안에서 `pg_restore --list`로 읽히는지 확인한 뒤에만 이 이름을 붙입니다.
 - 첫 계정 하나 말고 아무 행도 없는 DB는 백업하지 않고, 이전 백업도 지우지 않습니다.
 - `--keep`(기본 1)보다 많은 이전 백업은 지웁니다. 예전 SQLite 백업(`db-<시각>.sqlite3`)과 예전 UTC 이름
@@ -307,6 +308,7 @@ CR_PROBES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker compose -f /
 ### 복원
 
 DB 내용 전체를 한 트랜잭션으로 바꾸고, 같은 시각의 `probes-<시각>.tar`가 옆에 있으면 `/data/probes`도 그것으로 바꿉니다.
+옆에 없으면 그 파일 이름과 `/data/probes`를 그대로 두었다는 줄을 출력합니다. `bin/cloud up --replace`의 복원도 같은 줄을 출력합니다.
 
 ```bash
 ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS 'cd /opt/cr && sudo docker compose stop platform refill'

@@ -578,6 +578,23 @@ def test_a_postgresql_archive_is_restored_by_bin_backup_s_own_restore_program(tm
 
 
 
+def test_a_postgresql_store_with_no_probes_archive_beside_it_is_named_in_the_hand_over(tmp_path, capsys):
+    module = rebuild()
+    store = tmp_path / "store-20261201T000000+0900.pgdump"
+    store.write_bytes(b"PGDMP")
+    key = tmp_path / "range-key"
+    key.write_bytes(b"-----BEGIN OPENSSH PRIVATE KEY-----\n")
+    platform = NewPlatform()
+
+    module.hand_over(platform, "secret", key, store)
+
+    assert not [command for command in platform.ran if "probes.restoring" in command]
+    printed = capsys.readouterr().out
+    assert f"no probes-20261201T000000+0900.tar beside {store}, so /data/probes was left as it was" in printed, (
+        f"the new VM got the store without the recordings its checked wargame versions need, and nothing said so:\n"
+        f"{printed}")
+
+
 def test_a_postgresql_backup_takes_the_probes_from_the_old_vm_over_ssh(monkeypatch, tmp_path):
     module = rebuild()
     old = module.Host("ubuntu", "203.0.113.7", tmp_path / "known_hosts", tmp_path / "id")

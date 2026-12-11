@@ -505,3 +505,55 @@ def test_the_probes_are_reached_through_a_new_container_of_the_platform_service_
     assert command[4:] == ["run", "--rm", "--no-deps", "-T", "--user", "cr", "--entrypoint", "bash", "platform", "-s"], (
         "a replace stops platform and refill before the backup, and a restore runs while they are stopped, so "
         "docker exec into cr-platform has no container to reach")
+
+
+def store_answering(monkeypatch, tmp_path):
+    answer = tmp_path / "store-answer.sh"
+    answer.write_text("cat > /dev/null; printf 'PGDMP archive'; printf 'rows auth_user 3\\nrows training_round 2\\n' >&2\n")
+    monkeypatch.setenv("CR_STORE_EXEC", shlex.join(["sh", str(answer)]))
+
+
+def test_a_backup_whose_probes_archive_fails_keeps_no_store_archive_and_removes_no_older_pair(
+        backup, monkeypatch, tmp_path):
+    store_answering(monkeypatch, tmp_path)
+    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(["sh", "-c", "cat > /dev/null; echo 'permission denied' >&2; exit 1"]))
+    backups = backup.module.BACKUPS
+    backups.mkdir()
+    older = ["probes-20261201T000000+0900.tar", "store-20261201T000000+0900.pgdump"]
+    for name in older:
+        (backups / name).write_bytes(b"PGDMP")
+
+    with pytest.raises(SystemExit, match="permission denied"):
+        backup("--keep", "1")
+
+    assert backup.kept() == older, (
+        f"the failed backup left {backup.kept()}; a later replace restores the newest store archive and no "
+        "probes beside it, silently")
+
+
+def test_a_restore_of_a_store_archive_with_no_probes_archive_beside_it_says_the_probes_were_left_alone(
+        backup, monkeypatch, tmp_path):
+    store_answering(monkeypatch, tmp_path)
+    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(["sh", "-c", "cat > /dev/null; exit 1"]))
+    backups = backup.module.BACKUPS
+    backups.mkdir()
+    archive = backups / "store-20261201T000000+0900.pgdump"
+    archive.write_bytes(b"PGDMP")
+
+    printed = backup("--restore", str(archive))
+
+    assert f"no probes-20261201T000000+0900.tar beside {archive}, so /data/probes was left as it was" in printed, (
+        f"the store came back without the recordings its checked wargame versions need, and nothing said so:\n{printed}")
+
+
+def test_a_restore_of_an_archive_named_by_hand_restores_the_store_and_says_no_probes_archive_goes_with_it(
+        backup, monkeypatch, tmp_path):
+    store_answering(monkeypatch, tmp_path)
+    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(["sh", "-c", "cat > /dev/null; exit 1"]))
+    archive = tmp_path / "before-upgrade.pgdump"
+    archive.write_bytes(b"PGDMP")
+
+    printed = backup("--restore", str(archive))
+
+    assert f"restored {archive}" in printed
+    assert f"no probes archive goes with {archive}: its name holds no store-<stamp>.pgdump stamp" in printed

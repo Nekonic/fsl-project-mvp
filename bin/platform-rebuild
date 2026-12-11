@@ -865,6 +865,8 @@ def hand_over(new: Host, password: str, range_key: Path, store: Path | None,
         if probes is not None:
             new.copy(probes, f"{CHECKOUT}/backups/{probes.name}")
             print_what_the_restore_said(new.ssh(restore_probes_command(probes)))
+        elif backup_module().STAMPED.fullmatch(store.name):
+            print(backup_module().no_probes_said(store), flush=True)
     turnstile = turnstile_settings()
     if not turnstile:
         turnstile_off_said()

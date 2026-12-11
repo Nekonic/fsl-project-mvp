@@ -282,7 +282,16 @@ def keep(legacy=False):
 
 
 def probes_beside(archive):
-    return archive.with_name(f"probes-{STAMPED.fullmatch(archive.name).group(1)}.tar")
+    named = STAMPED.fullmatch(archive.name)
+    return archive.with_name(f"probes-{named.group(1)}.tar") if named else None
+
+
+def no_probes_said(archive):
+    beside = probes_beside(archive)
+    if beside is None:
+        return (f"no probes archive goes with {archive}: its name holds no store-<stamp>.pgdump stamp, "
+                "so /data/probes was left as it was")
+    return f"no {beside.name} beside {archive}, so /data/probes was left as it was"
 
 
 def take_probes(kept):
@@ -301,7 +310,7 @@ def take_probes(kept):
 
 def put_probes(archive):
     beside = probes_beside(archive)
-    if not beside.is_file():
+    if beside is None or not beside.is_file():
         return None
     chosen, command = way_in("CR_PROBES_EXEC", PROBES_EXEC)
     running = started(command, "CR_PROBES_EXEC", PROBES_EXEC)
@@ -373,8 +382,7 @@ def main():
         print(f"restored {args.restore}")
         printed_rows(rows)
         probes = put_probes(args.restore)
-        if probes is not None:
-            print(f"restored {probes} into /data/probes")
+        print(no_probes_said(args.restore) if probes is None else f"restored {probes} into /data/probes")
         return
 
     kept, size, rows = keep(args.sqlite)
@@ -383,7 +391,11 @@ def main():
               "so no older backup was removed")
         printed_rows(rows)
         return
-    probes = None if args.sqlite else take_probes(kept)
+    try:
+        probes = None if args.sqlite else take_probes(kept)
+    except BaseException:
+        kept.unlink(missing_ok=True)
+        raise
     gone = thin(kept, args.keep)
     print(kept)
     print(f"  {size} bytes, " + ("integrity_check ok" if args.sqlite else "pg_restore --list ok"))
