@@ -59,8 +59,6 @@ REPLAYED = re.compile(r"^cr\.probe (\d+) (\d{3}) ?(\S*)$", re.M)
 UPSTREAM_HEADER = "X-Upstream-Status"
 UPSTREAM_STATUS_LINE = f"add_header {UPSTREAM_HEADER} $upstream_status always;"
 REFUSED_STATUSES = (400, 403)
-DENIED_STATUS = 403
-FORBIDDEN_BY_RULE = re.compile(r'access forbidden by rule, .*?request: "(\S+) (\S+) HTTP/[0-9.]+"')
 
 
 def workers_of(pid: str) -> str:
@@ -777,19 +775,6 @@ def replayed_answers(output: str, probes: Sequence[dict]) -> dict[str, dict]:
     return found
 
 
-def denied_probes(error_log: str, probes: Sequence[dict], answers: Mapping[str, dict]) -> frozenset[str]:
-    forbidden = [(found[1], found[2]) for found in FORBIDDEN_BY_RULE.finditer(error_log)]
-    denied, at = set(), 0
-    for probe in probes:
-        answer = answers.get(probe["marker"], {})
-        asked = (str(probe.get("method") or "GET"), probe.get("path") or "/")
-        if (at < len(forbidden) and answer.get("refused") and answer.get("status") == DENIED_STATUS
-                and forbidden[at] == asked):
-            denied.add(probe["marker"])
-            at += 1
-    return frozenset(denied)
-
-
 def upstream_ready(port: int) -> str:
     return (f"tries=0; until curl -s -o /dev/null http://{LOOPBACK}:{port}/; do "
             f"tries=$((tries+1)); [ $tries -lt {READY_POLLS} ] || exit 1; sleep 0.1; done")
@@ -838,9 +823,7 @@ def scratch_test(files, gateway, config: WafConfig, test_id: int, probes: Sequen
                            timeout=SCRATCH_TIMEOUT + PROBE_TIMEOUT * len(probes)) if probes else None
         answers = replayed_answers(replayed.output if replayed else "", probes)
         alerts = audit_alerts(gateway(["sh", "-c", f"cat {scratch.audit} 2>/dev/null; true"]).output)
-        denied = denied_probes(gateway(["sh", "-c", f"cat {scratch.prefix}/logs/error.log 2>/dev/null; true"]).output,
-                               probes, answers)
-        return {marker: {**answer, "denied": marker in denied, "alerts": alerts.get(marker, [])}
+        return {marker: {**answer, "alerts": alerts.get(marker, [])}
                 for marker, answer in answers.items()}
     finally:
         gateway(["sh", "-c", (f"nginx -p {scratch.prefix} -c {scratch.conf} -s stop 2>/dev/null; "

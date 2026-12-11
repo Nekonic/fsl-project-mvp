@@ -282,17 +282,3 @@ def test_the_scratch_instance_names_the_upstream_s_status_on_every_answer_its_ow
     assert filled.count(crs.UPSTREAM_STATUS_LINE) == 1
     assert http_block.index("modsecurity on;") < http_block.index(crs.UPSTREAM_STATUS_LINE) < http_block.index("server {")
     assert crs.UPSTREAM_STATUS_LINE.endswith(" always;"), "nginx adds a header to a 403 it makes only with always"
-
-
-def test_a_403_is_a_deny_only_when_nginx_logged_that_request_as_forbidden_by_rule_in_turn():
-    probes = [{"marker": "m1", "method": "GET", "path": "/?id=1"}, {"marker": "m2", "method": "GET", "path": "/"},
-              {"marker": "m3", "method": "POST", "path": "/"}, {"marker": "m4", "method": "GET", "path": "/"}]
-    answers = {"m1": {"status": 403, "refused": True}, "m2": {"status": 403, "refused": True},
-               "m3": {"status": 200, "refused": False}, "m4": {"status": 403, "refused": True}}
-    error_log = ('2026/12/05 01:00:00 [error] 7#7: *1 ModSecurity: Access denied with code 403 (phase 2), '
-                 'request: "GET /?id=1 HTTP/1.1"\n'
-                 '2026/12/05 01:00:01 [error] 7#7: *1 access forbidden by rule, client: 127.0.0.1, server: w1.range.fsl.aps.or.kr, '
-                 'request: "GET / HTTP/1.1", host: "w1.range.fsl.aps.or.kr"\n')
-
-    assert crs.denied_probes(error_log, probes, answers) == frozenset({"m2"}), (
-        "review r55 N6: a refusal by nginx deny was counted as the rules' refusal")
