@@ -47,7 +47,7 @@ CONTENT_STATUSES = frozenset({"publish", "draft", "pending", "private", "future"
 
 BINLOG = (
     "TZ=UTC mysqlbinlog --base64-output=DECODE-ROWS --verbose --start-datetime='{start}' "
-    "/var/lib/mysql/binlog.* 2>/dev/null"
+    "/var/lib/mysql/binlog.[0-9]*"
 )
 BINLOG_LEAD = timedelta(minutes=1)
 
@@ -72,10 +72,10 @@ class Lost:
     evidence: str
 
 
-def inside(argv: list[str], exit_ignored: bool = False) -> str:
+def inside(argv: list[str]) -> str:
     done = subprocess.run(["docker", "exec", DATABASE, *argv], capture_output=True, text=True,
                           timeout=STEP_SECONDS)
-    if done.returncode != 0 and not (exit_ignored and done.stdout):
+    if done.returncode != 0:
         raise Unreadable(f"{DATABASE} {argv[0]} exited {done.returncode}: {done.stdout[-300:]}{done.stderr[-300:]}")
     return done.stdout
 
@@ -246,7 +246,7 @@ def baseline_kept(run, state: Path, now: datetime) -> dict:
 def lost(run, state: Path, now: datetime) -> list[Lost]:
     baseline = baseline_kept(run, state, now)
     since = datetime.fromisoformat(baseline["since"])
-    changes = parse_binlog(run(["sh", "-c", binlog_command(since)], exit_ignored=True), since)
+    changes = parse_binlog(run(["sh", "-c", binlog_command(since)]), since)
     return first_each(credited(baseline, changes))
 
 

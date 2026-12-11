@@ -117,7 +117,7 @@ def test_a_comment_wordpress_approved_on_a_baseline_post_is_no_content_write(che
 def answering(answers):
     calls = []
 
-    def run(argv, exit_ignored=False):
+    def run(argv):
         calls.append(argv)
         return next((output for needle, output in answers.items() if needle in argv[-1]), "")
 
@@ -151,7 +151,7 @@ def test_the_snapshot_fails_loud_on_any_other_stray_line(check, needle):
 
 
 def test_a_database_that_cannot_be_read_leaves_no_snapshot(check):
-    def refused(argv, exit_ignored=False):
+    def refused(argv):
         raise check.Unreadable("corp-db mysql exited 1: ERROR 2002 (HY000): Can't connect")
 
     with pytest.raises(check.Unreadable):

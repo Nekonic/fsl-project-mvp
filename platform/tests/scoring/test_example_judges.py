@@ -65,13 +65,13 @@ def test_the_w2_check_drops_what_was_written_before_its_baseline(check):
 def test_the_w2_check_reads_the_binary_log_in_utc_from_a_minute_before_its_baseline(check):
     assert check.binlog_command(ROGUE_ADMIN_AT) == (
         "TZ=UTC mysqlbinlog --base64-output=DECODE-ROWS --verbose --start-datetime='2026-10-04 09:41:19' "
-        "/var/lib/mysql/binlog.* 2>/dev/null")
+        "/var/lib/mysql/binlog.[0-9]*")
 
 
 def corp_db(binlog: str):
     sent = []
 
-    def run(argv, exit_ignored=False):
+    def run(argv):
         sent.append(argv)
         said = " ".join(argv)
         if "mysqlbinlog" in said:
@@ -99,21 +99,22 @@ def test_the_w2_check_keeps_its_first_baseline_and_prints_each_objective_once_at
 
 
 BINLOG_DOCKER = """#!/bin/sh
-printf '# End of log file\\n'
+printf '/*!50530 SET @@SESSION.PSEUDO_SLAVE_MODE=1*/;\\nDELIMITER /*!*/;\\n'
+echo "mysqlbinlog: File '/var/lib/mysql/binlog.[0-9]*' not found (OS errno 2 - No such file or directory)" >&2
 exit 1
 """
 
 
-def test_the_w2_check_reads_the_binary_log_that_mysqlbinlog_printed_before_it_stopped_at_binlog_index(
-        check, tmp_path, monkeypatch):
+def test_the_w2_check_fails_when_mysqlbinlog_prints_its_header_and_exits_1(check, tmp_path, monkeypatch):
     docker = tmp_path / "docker"
     docker.write_text(BINLOG_DOCKER)
     docker.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    state = tmp_path / "corp-baseline.json"
+    state.write_text(json.dumps({"since": ROGUE_ADMIN_AT.isoformat(), "admins": [1], "options": {}, "posts": [1]}))
 
-    assert check.inside(["sh", "-c", "mysqlbinlog"], exit_ignored=True) == "# End of log file\n"
-    with pytest.raises(check.Unreadable):
-        check.inside(["sh", "-c", "mysqlbinlog"])
+    with pytest.raises(check.Unreadable, match="(?s)exited 1: .*not found"):
+        check.lost(check.inside, state, ROGUE_ADMIN_AT)
 
 
 DOCKER = """#!{python}
