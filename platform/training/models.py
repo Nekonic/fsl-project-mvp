@@ -354,6 +354,7 @@ class RuleSet(models.Model):
     same_as_tested = models.BooleanField(default=False)
     sensors = models.JSONField(default=list)
     reloaded = models.FloatField(null=True, blank=True)
+    reload_seen = models.FloatField(null=True, blank=True)
 
     @property
     def took_effect(self) -> datetime:

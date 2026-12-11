@@ -334,7 +334,7 @@ def recorded(found: Round, engine: str, head: RuleSet | None, files: Mapping[str
                                   files=dict(files), sha=sha, source=source, applied_at=timezone.now(),
                                   tested=tested,
                                   same_as_tested=tested is not None and tested.sha == sha, sensors=list(sensors),
-                                  reloaded=reloaded)
+                                  reloaded=reloaded, reload_seen=reloaded)
     log.append(found.pk, "rule.applied", {"engine": engine, "version": made.version, "source": source,
                                           "live_at": made.took_effect.isoformat()}, player_side=DEFENCE)
     return made
@@ -392,9 +392,9 @@ def record_live_waf(found: Round, source: str, live: Mapping[str, str] | None = 
 
 
 def consumed(rule_set: RuleSet, reloaded: float | None) -> None:
-    if reloaded is not None and rule_set.reloaded != reloaded:
-        rule_set.reloaded = reloaded
-        rule_set.save(update_fields=["reloaded"])
+    if reloaded is not None and rule_set.reload_seen != reloaded:
+        rule_set.reload_seen = reloaded
+        rule_set.save(update_fields=["reload_seen"])
 
 
 def record_live_ids(found: Round, source: str, live: str | None = None,
@@ -545,7 +545,7 @@ def record_ids_terminal_reload(found: Round) -> bool:
         return False
     try:
         snapshot = suricata.reloaded(*sensor_node(found))
-        if snapshot is None or snapshot.at == head.reloaded:
+        if snapshot is None or snapshot.at == head.reload_seen:
             return False
         measured = suricata.refusals(snapshot.text)
         if measured:
@@ -565,7 +565,7 @@ def record_waf_terminal_reload(found: Round) -> bool:
     gateway, waf = gateway_of(found)
     try:
         snapshot = crs.reloaded(gateway, waf)
-        if snapshot is None or snapshot.at == head.reloaded:
+        if snapshot is None or snapshot.at == head.reload_seen:
             return False
         measured = crs.refusals(snapshot.files, waf)
         if measured:

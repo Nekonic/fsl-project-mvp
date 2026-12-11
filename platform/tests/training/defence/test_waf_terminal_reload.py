@@ -1,3 +1,7 @@
+from datetime import timedelta
+
+from django.utils import timezone
+
 from sandbox.runner import Ran
 from telemetry.models import Event
 from training.defence import rules as service
@@ -35,11 +39,32 @@ def test_a_terminal_reload_that_turns_off_the_platform_s_measurement_is_put_back
     cyber_range.gateway.edited(HTTP, "set_real_ip_from 127.0.0.1;\nreal_ip_header X-Forwarded-For;\n", reloaded=True)
 
     assert service.record_terminal_reload(board_round) is False
+    assert service.record_terminal_reload(board_round) is False
     assert cyber_range.gateway.files[HTTP] == head
     assert [one.version for one in service.versions(board_round, "waf")] == [1]
     refused = Event.objects.filter(round_id=board_round.pk, kind="rule.refused").get()
     assert (refused.body["engine"], refused.body["version"], refused.player_side) == ("waf", 1, "defence")
     assert "set_real_ip_from" in refused.body["message"]
+
+
+def test_a_later_reload_of_the_same_files_or_a_refused_one_keeps_the_time_the_version_went_live(board_round,
+                                                                                                cyber_range):
+    service.record_live_waf(board_round, service.SETUP)
+    gateway = cyber_range.gateway
+    gateway.snapshot_at = (timezone.now() - timedelta(seconds=61)).timestamp()
+    gateway.edited(HTTP, "deny 203.0.113.9;\n", reloaded=True)
+    assert service.record_terminal_reload(board_round) is True
+    went_live = service.versions(board_round, "waf")[-1].took_effect
+    assert abs(went_live.timestamp() - gateway.snapshot_at) < 0.001
+
+    gateway.snapshot_at = timezone.now().timestamp()
+    gateway.edited(HTTP, "deny 203.0.113.9;\n", reloaded=True)
+    assert service.record_terminal_reload(board_round) is False
+    gateway.edited(HTTP, "set_real_ip_from 127.0.0.1;\nreal_ip_header X-Forwarded-For;\n", reloaded=True)
+    assert service.record_terminal_reload(board_round) is False
+
+    assert [(one.version, one.took_effect) for one in service.versions(board_round, "waf")][-1] == (2, went_live)
+    assert service.record_terminal_reload(board_round) is False, "a reload already read is not read again"
 
 
 def test_files_edited_but_not_reloaded_are_not_running_and_are_not_recorded(as_defender, board_round, cyber_range):

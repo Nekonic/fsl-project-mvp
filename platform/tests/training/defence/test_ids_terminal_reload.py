@@ -51,12 +51,12 @@ def test_a_terminal_reload_whose_rule_turns_off_the_sensor_s_logging_is_put_back
     sensor.edited(BASELINE + QUIET, reloaded=True)
 
     assert service.record_terminal_reload(board_round) is False
+    assert service.record_terminal_reload(board_round) is False
     assert sensor.rules == sensor.loaded == BASELINE
     assert [one.version for one in service.versions(board_round, "ids")] == [1]
     refused = Event.objects.filter(round_id=board_round.pk, kind="rule.refused").get()
     assert (refused.body["engine"], refused.body["version"], refused.player_side) == ("ids", 1, "defence")
     assert "config: logging" in refused.body["message"]
-    assert service.record_terminal_reload(board_round) is False, "a refused reload is put back once"
 
 
 def test_rules_reloaded_in_the_ids_terminal_and_edited_before_the_read_record_what_was_reloaded_and_keep_the_edit(
