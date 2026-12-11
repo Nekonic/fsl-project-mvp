@@ -34,7 +34,7 @@ OWASP CRS) 설정과 Suricata 룰을 고쳐 공격을 막습니다.
 라운드 기록까지 통째로 지우고 번호를 돌려줍니다. 관리자 메뉴 "워게임 관리"(`/staff/wargames`)나 관리자 API로 만들고
 고치며, 고칠 때마다 버전이 하나 늘어납니다. 자기 서비스로 워게임을 만들어 학습자가 풀게 하기까지는
 [docs/WARGAME-GUIDE.md](docs/WARGAME-GUIDE.md)를 처음부터 따라 합니다. w1과 w2는 예제로, 내보낸 문서(`wargames/w1/wargame.json`, `wargames/w2/wargame.json`)를
-`uv run bin/cloud up`이 워게임을 한 번도 담은 적 없는 저장소에 가져옵니다. `wargames/w<번호>/`에는 예제의 target 이미지를
+`uv run bin/cloud up`이 워게임 버전이 하나도 없는 저장소에 가져옵니다. `wargames/w<번호>/`에는 예제의 target 이미지를
 굽는 compose 파일과 이미지 소스가 남아 있고, 앱은 `apps/<앱>/`에 따로 두어 앱 버전이나 취약한 설정을 compose build
 args로 넘깁니다.
 

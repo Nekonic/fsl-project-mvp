@@ -128,7 +128,8 @@ placeholders (`platform/testing/factories.py`). Wargame text follows the same
 rule: a wargame and its versions are database rows written through the staff
 API, and the two examples reach a store as export documents in the repo
 (`wargames/w1/wargame.json`, `wargames/w2/wargame.json`), imported by
-`bin/cloud up` into a store that never held a wargame and checked there; every
+`bin/cloud up` into a store that holds no wargame version, live or deleted,
+and checked there; every
 database test imports the same two documents and marks them passed
 (`example_wargames` in `platform/tests/conftest.py`), so those tests read
 their Korean names and no fixture writes its own.
