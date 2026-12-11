@@ -11,6 +11,7 @@ PLAYS = TEST / "plays.py"
 CONFTEST = TEST / "conftest.py"
 SHARED_ROUNDS = TEST / "shared_rounds.py"
 CRITERIA = TEST / "test_acceptance.py"
+RULE_CHANGES = TEST / "test_rule_changes.py"
 
 
 def executed(spec, monkeypatch):
@@ -29,7 +30,8 @@ def driver(monkeypatch):
     executed(importlib.util.spec_from_file_location("conftest", CONFTEST), monkeypatch)
     shared_rounds = executed(importlib.util.spec_from_file_location("shared_rounds", SHARED_ROUNDS), monkeypatch)
     criteria = executed(importlib.util.spec_from_file_location("test_acceptance", CRITERIA), monkeypatch)
-    yield SimpleNamespace(plays=plays, shared_rounds=shared_rounds, criteria=criteria)
+    rule_changes = executed(importlib.util.spec_from_file_location("test_rule_changes", RULE_CHANGES), monkeypatch)
+    yield SimpleNamespace(plays=plays, shared_rounds=shared_rounds, criteria=criteria, rule_changes=rule_changes)
     for name in set(sys.modules) - before:
         if str(getattr(sys.modules[name], "__file__", "") or "").startswith(str(TEST)):
             sys.modules.pop(name, None)
@@ -161,3 +163,24 @@ def test_full_run_waits_until_every_fired_attack_case_names_its_mechanism_and_sq
     assert not ready(without_traversal_naming, full_run["markers"])
     assert not ready(one_sqlmap_alert, full_run["markers"])
     assert ready(every, full_run["markers"])
+
+
+def noisy_round(driver, signature: str) -> dict:
+    rules = driver.shared_rounds.NOISY_RULE
+    return {"noisy_rules": (rules, rules), "noisy_reload": {"ok": True, "stdout": "", "stderr": ""},
+            "noisy_markers": {driver.shared_rounds.CONTROL: "marker-1", driver.shared_rounds.UNION: "marker-2"},
+            "noisy_alerts": [{"request_id": "benign-7", "signature": signature, "src_ip": "10.0.0.5"}]}
+
+
+def test_criterion_4_fails_when_the_benign_search_drew_an_alert_but_not_from_the_noisy_rule(driver):
+    seen = noisy_round(driver, driver.shared_rounds.PORTED_MESSAGE)
+
+    with pytest.raises(AssertionError):
+        driver.rule_changes.test_criterion_4_a_rule_that_alerts_on_a_benign_case_shows_in_the_alerts_not_at_reload(
+            seen)
+
+
+def test_criterion_4_holds_when_the_noisy_rule_alerted_on_the_benign_search(driver):
+    seen = noisy_round(driver, driver.shared_rounds.NOISY_MESSAGE)
+
+    driver.rule_changes.test_criterion_4_a_rule_that_alerts_on_a_benign_case_shows_in_the_alerts_not_at_reload(seen)
