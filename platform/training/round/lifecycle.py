@@ -470,11 +470,15 @@ def revoke_access(found: Round) -> None:
     guarded(found, "closing the defence side", defence.close)
 
 
-def mark_ending(found: Round) -> None:
+def not_being_ended(at: datetime) -> Q:
+    return Q(ending_since=None) | Q(ending_since__lt=at - END_ABANDONED)
+
+
+def mark_ending(found: Round) -> bool:
     at = timezone.now()
-    Round.objects.filter(Q(ending_since=None) | Q(ending_since__lt=at - END_ABANDONED), pk=found.pk,
-                         phase=RUNNING).update(ending_since=at)
+    marked = bool(Round.objects.filter(not_being_ended(at), pk=found.pk, phase=RUNNING).update(ending_since=at))
     found.refresh_from_db(fields=["ending_since"])
+    return marked
 
 
 def is_ending(found: Round) -> bool:
@@ -690,7 +694,8 @@ def not_being_read(at: datetime) -> Q:
 def claim_reading(found: Round, at: datetime) -> bool:
     free = not_being_read(at)
     due = Q(read_at__lte=at - read_every()) | Q(read_at=None, started__lte=at - read_every()) | Q(ends_at__lte=at)
-    return bool(Round.objects.filter(free, due, pk=found.pk, phase=RUNNING).update(reading_since=at))
+    return bool(Round.objects.filter(free, due, not_being_ended(at), pk=found.pk, phase=RUNNING)
+                .update(reading_since=at))
 
 
 def still_running(found: Round) -> bool:
@@ -739,6 +744,8 @@ def catch_up(found: Round, at: datetime | None = None) -> str | None:
         if found.phase != RUNNING:
             return None
         reason = round_rules.ended(state_of(found, at or timezone.now()))
+        if reason is not None and not mark_ending(found):
+            return None
     finally:
         release_reading(found, claimed_at)
     if reason is not None:

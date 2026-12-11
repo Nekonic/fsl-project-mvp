@@ -1073,6 +1073,44 @@ def test_the_refill_service_ends_a_round_at_its_limit_when_no_request_reads_it(s
     assert (found.phase, found.end_reason) == ("ended", "time_limit")
 
 
+@pytest.mark.parametrize("step", ["release_reading", "cut_attacker"])
+def test_a_second_reader_of_a_round_past_its_limit_leaves_the_ending_to_the_first(settings, monkeypatch, allocation,
+                                                                                  problem, learner, step):
+    settings.READ_IN_BACKGROUND, settings.READ_EVERY_SECONDS = False, 0
+    found = driven(allocation, problem, learner)
+    service.start_round(found)
+    Round.objects.filter(pk=found.pk).update(started=timezone.now() - timedelta(seconds=901),
+                                             ends_at=timezone.now() - timedelta(seconds=1))
+    cut, passes, seconds = [], [], []
+    read_logs, cut_off = service.read_logs, service.cut_attacker
+
+    def counting_passes(one, *args, **kwargs):
+        passes.append(one.pk)
+        return read_logs(one, *args, **kwargs)
+
+    def counting_cuts(one):
+        cut.append(one.pk)
+        cut_off(one)
+
+    monkeypatch.setattr(service, "read_logs", counting_passes)
+    monkeypatch.setattr(service, "cut_attacker", counting_cuts)
+    stepped_in = getattr(service, step)
+
+    def another_reader_after(one, *args):
+        stepped_in(one, *args)
+        if not seconds:
+            seconds.append("reading")
+            seconds[0] = service.catch_up(Round.objects.select_related("allocation").get(pk=one.pk))
+
+    monkeypatch.setattr(service, step, another_reader_after)
+    first = service.catch_up(Round.objects.select_related("allocation").get(pk=found.pk))
+    found.refresh_from_db()
+
+    assert (first, seconds, found.phase, found.end_reason) == ("time_limit", [None], "ended", "time_limit")
+    assert (kinds(found).count("round.ending"), len(cut), len(passes)) == (1, 1, 2), (
+        "the second reader ended the round again: a second round.ending, a second cut-off and a read pass inside it")
+
+
 def test_a_target_change_after_the_read_s_look_and_before_the_third_mistake_stays_the_attacker_s_loss(
         cloud, learner, other, settings, monkeypatch):
     from scoring.models import ObjectiveLoss
