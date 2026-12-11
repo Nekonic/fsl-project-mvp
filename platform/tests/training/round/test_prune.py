@@ -88,7 +88,8 @@ def test_dropping_a_started_round_with_no_record_keeps_one_marked_incomplete(all
 
 ROOT = Path(__file__).resolve().parents[4]
 PRUNED_BY = {"training/round/reading.py": "read_every_round", "training/management/commands/prune.py": "manage.py prune"}
-RETENTION_LINES = {"docs/OPENSTACK.md": ("The store stays small.", "\n\n")}
+RETENTION_LINES = {"docs/OPENSTACK.md": ("The store stays small.", "\n\n"),
+                   "docs/THREAT-MODEL.md": ("**A closed allocation's rounds last an hour", "- The alerts stay")}
 
 
 def callers_of_retention() -> set[str]:

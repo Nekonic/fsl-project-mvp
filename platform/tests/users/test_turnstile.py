@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 import requests
 from django.contrib.auth import get_user_model
@@ -234,3 +236,13 @@ def test_the_platform_host_signs_in_a_challenged_username_with_no_token(browser,
 
     assert sign_in(browser, "operator", PASSWORD, "127.0.0.1").status_code == 200
     assert asked == []
+
+
+def test_the_threat_model_says_sign_up_stays_internal_unless_turnstile_or_named_networks_open_it():
+    text = " ".join((Path(__file__).resolve().parents[3] / "docs/THREAT-MODEL.md").read_text(encoding="utf-8").split())
+    start = text.index("**The platform API authenticates the caller and checks the seat.**")
+    said = text[start:text.index("**", text.index("**", start + 2) + 2)]
+
+    assert sign_up_from({}) == SIGN_UP_FROM and sign_up_from(KEYS) == SIGN_UP_FROM_ANYWHERE
+    assert "Anyone who reaches" not in said, said
+    assert "`CR_SIGNUP_FROM`" in said and "Turnstile" in said and "sign_up_internal_only" in said, said

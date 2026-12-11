@@ -71,9 +71,13 @@ token (`Authorization: Bearer`, shown once when the round is created and
 stored only as a hash). The terminals, `/kibana/` and `/site/` ask the
 platform through nginx's `auth_request`. The first start makes `admin` with
 the password `123456`, and nothing makes anyone change it, so the password
-stops nobody who knows the default. Anyone who reaches port 8000 can sign
-up, but a sign-up makes an inactive account that cannot sign in until staff
-approve it (`staff_user_approve`). A signed-in user reaches an allocation
+stops nobody who knows the default. Sign-up is refused with
+`sign_up_internal_only` outside the networks `CR_SIGNUP_FROM` names; left
+unset, those are the private ranges and loopback (`SIGN_UP_FROM` in
+`cr/config.py`), or every address once both Turnstile keys are set. With
+both keys set, a sign-up must also pass the Turnstile challenge, unless a
+staff session sends it. A sign-up makes an inactive account that cannot
+sign in until staff approve it (`staff_user_approve`). A signed-in user reaches an allocation
 they opened or a round in which they hold a seat (`training/round/auth.py`):
 the attack API answers only the attack seat, the defence API only the defence
 seat, and any other caller gets 403. Staff operate every allocation and are
@@ -355,8 +359,9 @@ same seat.
 
 - The platform deletes an allocation closed more than
   `CR_RETAIN_CLOSED_MINUTES` ago (default 60), with its rounds and their
-  events (`training/round/retention.py`). It does this when an allocation
-  opens and in `manage.py prune`.
+  events (`training/round/retention.py`). The `refill` service's loop does
+  this on every pass (`read_every_round`), and `manage.py prune` does it by
+  hand.
 - Before it deletes them, each round that started is kept as a record
   (`training/round/records.py`) for 90 days (`RETAIN_RECORDS_DAYS`):
   with its score and players, readable through `records_list` and
