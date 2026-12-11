@@ -7,12 +7,15 @@ from urllib.parse import unquote, urlsplit
 
 import pytest
 
-from bots import cli
+from bots import cli, launcher
 from bots.relay import Relay
 
 ROUND = 7
 PLAYER_TOKEN = "player-token-placeholder"
 RUN_KEY = "run-key-placeholder"
+LAUNCHER_KEY = "launcher-key-placeholder"
+CREDENTIAL = "credential-placeholder"
+CHILD_MARK = "after=4242"
 
 
 class Listener:
@@ -33,6 +36,7 @@ class Listener:
                                       "authorization": self.headers.get("Authorization"),
                                       "body": json.loads(raw) if raw else None})
                 status, body = listener.answers.get((self.command, routed), (200, {}))
+                body = body() if callable(body) else body
                 content = json.dumps(body).encode()
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
@@ -154,3 +158,87 @@ def test_the_relay_forwards_an_allowed_call_with_its_path_as_the_child_wrote_it(
     assert (status, body) == (200, {"phase": "running"})
     assert [(seen["raw_path"], seen["authorization"]) for seen in platform.seen] == [
         (f"/api/rounds/{ROUND}/attack%2Fstate/?after=3", f"Bearer {PLAYER_TOKEN}")]
+
+
+def claimed_run():
+    return {"run": 4, "round": ROUND, "side": "attack", "step": "1", "token": PLAYER_TOKEN, "model": "claude-haiku-5-5",
+            "budget_usd": 2.0, "max_turns": 200, "pace": {"per_window": 10, "window_s": 300, "min_gap_s": 0},
+            "allowance": {"operations": ["attack_state"], "cases": ["*"]}, "prompt": {"side": "attacker"}}
+
+
+def launcher_settings(platform_url="http://platform:8000"):
+    return launcher.Settings(platform_url, LAUNCHER_KEY, CREDENTIAL, 1, 5.0, 60.0, (None,))
+
+
+def test_the_child_is_given_the_run_key_and_never_the_player_token_or_the_launcher_key():
+    claimed = claimed_run()
+
+    environment = launcher.child_environment(launcher_settings(), "http://127.0.0.1:1", RUN_KEY, claimed, None)
+
+    assert environment[cli.TOKEN_VARIABLE] == RUN_KEY and environment[cli.PLATFORM_VARIABLE] == "http://127.0.0.1:1"
+    for secret in (PLAYER_TOKEN, LAUNCHER_KEY):
+        assert not any(secret in value for value in environment.values()), secret
+    for user in (None, "bot3"):
+        command = launcher.child_command(claimed, 1234, user)
+        for secret in (PLAYER_TOKEN, LAUNCHER_KEY, CREDENTIAL, RUN_KEY):
+            assert not any(secret in word for word in command), (user, secret)
+
+
+ENVIRONMENT_DUMPING_CLAUDE = """#!/usr/bin/env python3
+import json
+import os
+import sys
+import urllib.request
+
+first = True
+for line in sys.stdin:
+    said = json.loads(line)["message"]["content"]
+    if first:
+        first = False
+        with open(DUMP_PATH, "w") as dump:
+            json.dump(dict(os.environ), dump)
+        asked = urllib.request.Request(
+            os.environ["CR_PLATFORM_URL"] + "/api/rounds/" + os.environ["CR_ROUND"] + "/events/?" + CHILD_MARK,
+            headers={"Authorization": "Bearer " + os.environ["CR_PLAYER_TOKEN"]})
+        urllib.request.urlopen(asked, timeout=10).read()
+        told = ("holding " + os.environ["CLAUDE_CODE_OAUTH_TOKEN"] + " and " + LAUNCHER_KEY + " and "
+                + os.environ["CR_PLAYER_TOKEN"])
+        print(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": told}]}}), flush=True)
+    answer = CLOSING if "The round has ended" in said else "진행 중입니다."
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "num_turns": 1,
+                      "total_cost_usd": 0.01, "result": answer}), flush=True)
+"""
+
+
+def test_a_played_run_keeps_the_player_token_in_the_relay_and_masks_every_key_in_the_notes(platform, tmp_path,
+                                                                                            monkeypatch):
+    fake, dump = tmp_path / "claude", tmp_path / "environment.json"
+    fake.write_text(ENVIRONMENT_DUMPING_CLAUDE.replace("DUMP_PATH", repr(str(dump)))
+                    .replace("CHILD_MARK", repr(CHILD_MARK)).replace("LAUNCHER_KEY", repr(LAUNCHER_KEY))
+                    .replace("CLOSING", repr("검색 파라미터로 계정 테이블을 노렸습니다.")))
+    fake.chmod(0o755)
+    monkeypatch.setattr(launcher, "CLAUDE", str(fake))
+    platform.on("GET", f"/api/rounds/{ROUND}/attack/state/",
+                lambda: {"phase": "ended", "end_reason": "time"} if dump.exists() else {"phase": "running"})
+    platform.on("GET", f"/api/rounds/{ROUND}/events/", {"events": [], "next": 0})
+
+    played = threading.Thread(target=launcher.played,
+                              args=(launcher_settings(platform.url), {**claimed_run(), "watch_s": 0.2}, None))
+    played.start()
+    played.join(30)
+
+    assert not played.is_alive()
+    given = json.loads(dump.read_text())
+    run_key = given[cli.TOKEN_VARIABLE]
+    assert run_key and run_key != PLAYER_TOKEN
+    for secret in (PLAYER_TOKEN, LAUNCHER_KEY):
+        assert not any(secret in value for value in given.values()), secret
+    forwarded = [seen for seen in platform.seen if seen["raw_path"].endswith(CHILD_MARK)]
+    assert [seen["authorization"] for seen in forwarded] == [f"Bearer {PLAYER_TOKEN}"]
+    assert not any(run_key in (seen["authorization"] or "") for seen in platform.seen)
+    notes = [note["text"] for seen in platform.seen if seen["path"] == "/api/bot-runs/4/notes/"
+             for note in seen["body"]["notes"]]
+    held = [text for text in notes if text.startswith("holding ")]
+    assert held == [f"holding {launcher.HIDDEN} and {launcher.HIDDEN} and {launcher.HIDDEN}"], notes
+    for secret in (CREDENTIAL, LAUNCHER_KEY, run_key, PLAYER_TOKEN):
+        assert not any(secret in text for text in notes), secret
