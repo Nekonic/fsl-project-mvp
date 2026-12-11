@@ -855,7 +855,9 @@ def event_rows(found: Round, marked: Mapping[str, Sequence[waf_log.OriginRequest
         if event["kind"] == "rule.applied" and event["body"].get("engine") == ENGINE_WAF:
             named = {**named, **({"denies": denies[event["body"]["version"]]}
                                  if event["body"].get("version") in denies else {})}
-        rows.append({"lane": lane, "kind": event["kind"], "at": when(at), **named, **event["body"]})
+        body = {**event["body"], "reason": found.end_reason} if event["kind"] == ROUND_END and found.end_reason \
+            else event["body"]
+        rows.append({"lane": lane, "kind": event["kind"], "at": when(at), **named, **body})
     return rows
 
 

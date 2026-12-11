@@ -518,6 +518,13 @@ def penalise_if_failed(found: Round) -> None:
         losses.penalise_kept(found, found.ended or timezone.now())
 
 
+def fail_if_failed_first(found: Round) -> None:
+    reason = round_rules.final_reason(found.end_reason, state_of(found, found.ended or timezone.now()))
+    if reason != found.end_reason:
+        Round.objects.filter(pk=found.pk, end_reason=found.end_reason).update(end_reason=reason)
+        found.refresh_from_db()
+
+
 def reads_owed() -> Q:
     return Q(phase=ENDED, judged_at=None, ending_since__isnull=False)
 
@@ -535,6 +542,7 @@ def end_reads(found: Round, wait: bool = False) -> bool:
         timed(found, "stopping the customers", customers.stop)
         read_logs(found, tuple((what, lambda one, what=what, step=step: timed(one, what, step))
                                for what, step in FINAL_READS), going_on=lambda _: True)
+        guarded(found, "ending as a defender failure a round whose third mistake came first", fail_if_failed_first)
         guarded(found, "penalising the objectives kept", penalise_if_failed)
     finally:
         Round.objects.filter(pk=found.pk, reading_since=at).update(reading_since=None, ending_since=None,

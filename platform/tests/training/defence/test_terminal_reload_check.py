@@ -297,6 +297,38 @@ def test_a_third_mistake_made_before_the_time_limit_but_read_after_it_ends_the_r
     assert ObjectiveLoss.objects.get(round=board_round).penalty is True
 
 
+def test_a_third_mistake_before_the_time_limit_counted_only_by_the_final_reads_ends_the_round_as_defender_failed(
+        board_round, defender, cyber_range, es, monkeypatch):
+    from telemetry import waf_log
+    from training.round import debrief
+
+    service.record_live_waf(board_round, service.SETUP)
+    versions = [reloaded(board_round, cyber_range, HTTP, f"deny {CUSTOMER};\n# {n}\n") for n in range(3)]
+    found = back_in_time(board_round, *versions)
+    found.snapshot["round"]["time_limit_s"] = 10 * 60 - 5
+    Round.objects.filter(pk=found.pk).update(snapshot=found.snapshot,
+                                             ends_at=found.started + timedelta(seconds=10 * 60 - 5))
+    for n, minutes in enumerate((7, 5, 8 / 60)):
+        logged(es, f"c{n}", CUSTOMER, minutes)
+    cut_off, later = lifecycle.cut_attacker, timezone.now() + timedelta(seconds=20)
+
+    def final_reads_past_the_settle_window(one):
+        monkeypatch.setattr(waf_log, "read_now", lambda: later)
+        cut_off(one)
+
+    monkeypatch.setattr(lifecycle, "cut_attacker", final_reads_past_the_settle_window)
+    lifecycle.catch_up(Round.objects.get(pk=found.pk))
+
+    ended = Round.objects.get(pk=board_round.pk)
+    third = Mistake.objects.filter(round=board_round).order_by("at")[2].at
+    [shown_end] = [row for row in debrief.event_rows(ended) if row["kind"] == "round.ended"]
+    assert third < ended.ends_at
+    assert (ended.end_reason, ended.ended, shown_end["reason"]) == ("defender_failed", ended.ends_at, "defender_failed"), (
+        f"end_reason={ended.end_reason}, timeline={shown_end['reason']}; third mistake at {third}, "
+        f"time limit at {ended.ends_at}")
+    assert ObjectiveLoss.objects.get(round=board_round).penalty is True
+
+
 def test_an_ids_reload_is_recorded_with_no_test_and_nothing_answered(board_round, defender, cyber_range):
     service.record_live_ids(board_round, service.SETUP)
     cyber_range.runner("sensor").edited(SEARCH_RULE, reloaded=True)

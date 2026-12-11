@@ -11,6 +11,7 @@ from domain.round_rules import (
     RoundState,
     Side,
     ended,
+    final_reason,
     may_end,
     may_start_scored,
     mistakes_counted,
@@ -54,6 +55,17 @@ def test_a_third_mistake_made_before_the_time_limit_ends_the_round_as_defender_f
 
 def test_mistakes_left_counts_down_and_stops_at_zero():
     assert [mistakes_left(count) for count in range(5)] == [3, 2, 1, 0, 0]
+
+
+def test_a_time_limit_end_whose_final_reads_count_a_third_mistake_before_the_limit_is_a_defender_failure():
+    over = dict(phase=Phase.ENDED, now=T0 + timedelta(seconds=60), time_limit_s=60, defender_mistakes=3,
+                defender_counted=True)
+
+    assert final_reason("time_limit", state(**over, third_mistake_at=T0 + timedelta(seconds=59))) == "defender_failed"
+    assert final_reason("time_limit", state(**over, third_mistake_at=T0 + timedelta(seconds=60))) == "time_limit"
+    assert final_reason("time_limit", state(**{**over, "defender_mistakes": 2}, third_mistake_at=T0)) == "time_limit"
+    assert final_reason("time_limit", state(**{**over, "defender_counted": False}, third_mistake_at=T0)) == "time_limit"
+    assert final_reason("ended_by_operator", state(**over, third_mistake_at=T0)) == "ended_by_operator"
 
 
 def test_losing_every_objective_ends_the_round():

@@ -113,6 +113,13 @@ def ended(state: RoundState) -> str | None:
     return None
 
 
+def final_reason(reason: str, state: RoundState) -> str:
+    limit_at = time_limit_at(state)
+    if reason == TIME_LIMIT and limit_at is not None and failed_before(state, limit_at):
+        return DEFENDER_FAILED
+    return reason
+
+
 MISTAKES_ALLOWED = 3
 CUSTOMER_REFUSED = "customer_refused"
 
