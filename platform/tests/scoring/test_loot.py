@@ -1,9 +1,11 @@
+import base64
+import hashlib
 import secrets
 import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from django.contrib.auth.hashers import make_password
+from django.contrib.auth.hashers import get_hasher, make_password
 
 from cr import errors
 from scoring import baseline as baselines
@@ -274,11 +276,17 @@ def test_a_table_with_a_header_never_reads_the_header_as_a_row(board_target):
     assert losses.submit_loot(found, table, at=AT).lost
 
 
+def stored_like_django(password: str) -> str:
+    hasher = get_hasher("pbkdf2_sha256")
+    digest = base64.b64encode(hashlib.sha256(password.encode()).digest()).decode()
+    return f"{hasher.algorithm}${hasher.iterations}${'s' * 22}${digest}"
+
+
 def sqlmap_auth_user_dump(accounts: int) -> str:
     columns = ["id", "date_joined", "email", "first_name", "is_active", "is_staff", "is_superuser", "last_login",
                "last_name", "password", "username"]
     rows = [[str(at), "2026-11-20 09:00:00.000000", f"user{at}@example.com", "", "1", "0", "0", "<blank>", "",
-             make_password(f"pw{at}", salt="s" * 22, hasher="pbkdf2_sha256"), f"user{at}"] for at in range(accounts)]
+             stored_like_django(f"pw{at}"), f"user{at}"] for at in range(accounts)]
     widths = [max(len(row[at]) for row in [columns, *rows]) for at in range(len(columns))]
     rule = "+" + "+".join("-" * (width + 2) for width in widths) + "+"
 
