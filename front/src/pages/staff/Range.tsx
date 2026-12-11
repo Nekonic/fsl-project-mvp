@@ -13,7 +13,7 @@ type SlotStanding = Schemas["SlotStanding"];
 type Server = Schemas["Server"];
 type Fabric = Schemas["Fabric"];
 
-const SLOT_READ_EVERY_MS = 5_000;
+export const SLOT_READ_EVERY_MS = 5_000;
 const HOSTS = ["kali", "waf", "infra", "target"];
 
 type SlotState = "allocated" | "idle" | "running" | "failed";

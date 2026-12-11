@@ -4,7 +4,7 @@ import { SessionContext } from "../../api/hooks";
 import { t } from "../../strings";
 import { Postures } from "./Postures";
 import { Problems } from "./Problems";
-import { Range } from "./Range";
+import { Range, SLOT_READ_EVERY_MS } from "./Range";
 import { RESET_COLUMN_WIDTH, standingOf, Users } from "./Users";
 import { Wargames } from "./Wargames";
 
@@ -299,6 +299,72 @@ describe("Range", () => {
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("allocation.name", { allocation: 895 })));
     const link = [...page.container.querySelectorAll("a")].find((one) => one.textContent === t("allocation.name", { allocation: 895 }));
     expect(link?.getAttribute("href")).toBe("/allocations/895");
+  });
+
+  it.each([
+    ["empty", "/api/staff/range/pool/"],
+    ["leftovers", "/api/staff/range/leftovers/"],
+    ["fabric_remove", "/api/staff/range/fabric/"],
+  ] as const)("asks before %s and sends its DELETE only when the operator says yes", async (operation, path) => {
+    const deletes: string[] = [];
+    document.cookie = "cr_csrf=token";
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "DELETE") {
+        deletes.push(url);
+        return url === "/api/staff/range/fabric/" ? new Response(null, { status: 204 }) : json({ slots: [] });
+      }
+      if (url === "/api/staff/range/") return json({ slots: [] });
+      if (url === "/api/staff/range/pool/") return json({ slots: [] });
+      if (url === "/api/staff/range/fabric/") return json({ clean: true, present: [], created: [] });
+      if (url === "/api/staff/wargames/") return json([]);
+      return new Promise<Response>(() => undefined);
+    }));
+    const answers = [false, true];
+    const asked = vi.fn(() => answers.shift()!);
+    vi.stubGlobal("confirm", asked);
+    const page = render(<Range params={{}} />);
+    const button = () => [...page.container.querySelectorAll("button")].find((one) => one.textContent === t(`range.op.${operation}`)) as HTMLButtonElement;
+    await vi.waitFor(() => expect(button()).toBeTruthy());
+    fireEvent.click(button());
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(deletes).toEqual([]);
+    fireEvent.click(button());
+    await vi.waitFor(() => expect(deletes).toEqual([path]));
+    expect(asked).toHaveBeenCalledTimes(2);
+    expect(asked).toHaveBeenLastCalledWith(t(`range.confirm.${operation}`));
+  });
+
+  it("reads the slots again while a refill runs and stops once every slot is idle", async () => {
+    const slots = [{ slot: 1, wargame: "w1", allocation: null, refill: { state: "running", reason: "" } }];
+    const rangeReads: number[] = [];
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/staff/range/") {
+        rangeReads.push(Date.now());
+        return json({ slots });
+      }
+      if (url === "/api/staff/range/pool/") return json({ slots: [] });
+      if (url === "/api/staff/wargames/") return json([]);
+      return new Promise<Response>(() => undefined);
+    }));
+    try {
+      render(<Range params={{}} />);
+      await vi.advanceTimersByTimeAsync(SLOT_READ_EVERY_MS / 2);
+      expect(rangeReads).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(SLOT_READ_EVERY_MS);
+      expect(rangeReads).toHaveLength(2);
+      slots[0]!.refill.state = "idle";
+      await vi.advanceTimersByTimeAsync(SLOT_READ_EVERY_MS);
+      expect(rangeReads).toHaveLength(3);
+      await vi.advanceTimersByTimeAsync(SLOT_READ_EVERY_MS * 4);
+      expect(rangeReads).toHaveLength(3);
+      expect(rangeReads[2]! - rangeReads[1]!).toBe(SLOT_READ_EVERY_MS);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
