@@ -46,9 +46,6 @@ class Wiring:
     def network(self, key: str) -> Network | None:
         return next((network for network in self.networks if network.key == key), None)
 
-    def bridged(self, bridge: str) -> Network | None:
-        return next((network for network in self.networks if network.bridge == bridge), None)
-
     def legs(self, container: Container) -> dict[str, str]:
         by_mac = {mac: network for network, mac in container.attached if mac}
         found = {name: by_mac[mac] for name, mac in container.links if mac in by_mac and self.network(by_mac[mac])}

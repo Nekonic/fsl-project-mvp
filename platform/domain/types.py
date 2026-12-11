@@ -8,7 +8,6 @@ CORRELATION_WINDOW = "window"
 CORRELATION_STRATEGIES = (CORRELATION_MARKER, CORRELATION_WINDOW)
 
 ACTION_CASE = "case"
-ACTION_TOOL = "tool"
 ACTION_ORIGIN_REQUEST = "origin_request"
 ACTION_KINDS = ("request", "tool", "command", "case", "site")
 
@@ -125,12 +124,6 @@ class ResponseRecord:
     version: int | None = None
     by: str | None = None
     denies: frozenset[str] = frozenset()
-
-
-@dataclass(frozen=True)
-class CommandRecord:
-    at: datetime
-    line: str
 
 
 @dataclass(frozen=True)

@@ -56,7 +56,6 @@ def test_commands_shipped_in_the_round_become_command_events_once_at_the_time_th
     assert [(body["command"], body["session"]) for body in run] == [("curl http://w1.range.fsl.aps.or.kr/", "4"),
                                                                     ("sqlmap -u x", "4")]
     assert run[0]["ran_at"] == (start + timedelta(seconds=2)).isoformat()
-    assert [command.line for command in service.commands(found)] == [body["command"] for body in run]
     assert [event for event in log.after(found.pk, 0, Viewer(staff=True)).events
             if event["kind"] == "commands.stopped"] == []
 

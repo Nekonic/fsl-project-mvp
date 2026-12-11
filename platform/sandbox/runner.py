@@ -68,12 +68,6 @@ class Runner(Protocol):
     ) -> Ran:
         ...
 
-class Launcher(Protocol):
-    def __call__(
-        self, image: str, argv: list[str], timeout: float = 600.0
-    ) -> Ran:
-        ...
-
 def reporting(argv: list[str]) -> list[str]:
     return ["sh", "-c", f'"$@"; {EXIT_REPORT}', "sh", *argv]
 

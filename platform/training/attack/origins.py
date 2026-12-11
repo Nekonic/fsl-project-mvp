@@ -20,7 +20,6 @@ from telemetry import events as log
 from telemetry.models import AccessCursor
 from training.models import Origin, Round, RuleSet
 
-ATTACKER = box.ATTACKER_ROLE
 PROXY = "proxy"
 ERROR_PAGES = 10
 GIVEN_UP = "player"

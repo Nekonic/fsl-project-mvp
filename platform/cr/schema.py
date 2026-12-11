@@ -5,7 +5,6 @@ from cr import errors
 ERROR_CODE = "ErrorCodeEnum"
 FIELD_ERROR = "FieldError"
 ERRORS = "Errors"
-SIDES = ("attack", "defence")
 REFUSED = {"description": "refused",
            "content": {"application/json": {"schema": {"$ref": f"#/components/schemas/{ERRORS}"}}}}
 

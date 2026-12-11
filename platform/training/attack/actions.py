@@ -25,7 +25,6 @@ from domain.types import (
     CORRELATION_MARKER,
     CORRELATION_WINDOW,
     ActionRecord,
-    CommandRecord,
     SentRequest,
 )
 from sandbox import jump
@@ -741,14 +740,6 @@ def shipped_until(found: Round) -> datetime | None:
 
 def received(found: Round) -> box.Shipped:
     return box.shipped(command_log.records(found.allocation.slot or 0, found.started, timezone.now()))
-
-
-def commands(found: Round) -> tuple[CommandRecord, ...]:
-    until = shipped_until(found)
-    if until is None or until <= found.started:
-        return ()
-    return tuple(CommandRecord(at=command.at, line=command.text)
-                 for command in box.within(received(found).commands, found.started, until))
 
 
 def read_commands(found: Round) -> int:
