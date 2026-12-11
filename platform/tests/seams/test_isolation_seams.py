@@ -8,8 +8,9 @@ from sandbox import declaration
 REPO = Path(__file__).resolve().parents[3]
 SCANNED_ROOTS = ("platform", "front/src", "bots", "test", "bin")
 SCANNED_SUFFIXES = {".py", ".sh", ".conf", ".yaml", ".html", ".ts", ".tsx", ".js", ".md", ".json", ""}
+SKIPPED_FOLDERS = ("platform/tests", "platform/testing")
 NOT_SCANNED = re.compile(
-    r"^platform/(?:tests|testing|jump)/|^front/src/api/schema\.d\.ts$"
+    "".join(f"^{re.escape(folder)}/|" for folder in SKIPPED_FOLDERS) + r"^front/src/api/schema\.d\.ts$"
     r"|(?:^|/)(?:\.[^/]+|__pycache__|node_modules)/|\.sqlite3$")
 
 ELASTICSEARCH = "Elasticsearch"
@@ -162,6 +163,10 @@ def test_every_listed_exception_exists_or_is_named_as_not_written_yet():
     assert (REPO / "deploy/roles/infra/edge.nft").is_file()
     assert (REPO / "deploy/range/topology.yaml").is_file()
     assert not list(REPO.glob("wargames/*/topology.yaml"))
+
+
+def test_every_folder_the_scan_skips_is_there():
+    assert [folder for folder in SKIPPED_FOLDERS if not (REPO / folder).is_dir()] == []
 
 
 def test_the_exception_list_is_the_one_claude_md_gives():
