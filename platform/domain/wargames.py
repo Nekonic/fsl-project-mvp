@@ -30,9 +30,12 @@ BENIGN, ATTACK = "benign", "attack"
 TRIED_KINDS = (BENIGN, ATTACK)
 TRIED_NAME = "tried"
 RULE_ACTIONS = ("alert", "pass", "drop", "reject", "rejectsrc", "rejectdst", "rejectboth")
+EXPECT_MAX = 200
+TOOL_MAX = 32
 
 
-def text_errors(given: Mapping, name: str, at: str, required: bool = False) -> list[FieldError]:
+def text_errors(given: Mapping, name: str, at: str, required: bool = False,
+                longest: int | None = None) -> list[FieldError]:
     value = given.get(name)
     if value is None and not required:
         return []
@@ -40,6 +43,8 @@ def text_errors(given: Mapping, name: str, at: str, required: bool = False) -> l
         return [FieldError(f"{at}{name}", "required" if required and value is None else "not_a_text")]
     if required and not value.strip():
         return [FieldError(f"{at}{name}", "required")]
+    if longest is not None and len(value) > longest:
+        return [FieldError(f"{at}{name}", "max_length", (("max", longest),))]
     return []
 
 
@@ -241,13 +246,13 @@ def tried_errors(kind: object, entry: object, doc: Mapping) -> list[FieldError]:
 
 
 def attack_errors(entry: Mapping, here: str, objectives: set[str]) -> list[FieldError]:
-    errors = text_errors(entry, "expect", f"{here}.") if entry.get("expect") != "" else [
+    errors = text_errors(entry, "expect", f"{here}.", longest=EXPECT_MAX) if entry.get("expect") != "" else [
         FieldError(f"{here}.expect", "required")]
     runs_tool = "tool" in entry
     if runs_tool == ("request" in entry):
         errors.append(FieldError(here, "invalid", (("needs", ("request", "tool")),)))
     elif runs_tool:
-        errors += text_errors(entry, "tool", f"{here}.", required=True)
+        errors += text_errors(entry, "tool", f"{here}.", required=True, longest=TOOL_MAX)
         args = entry.get("args", [])
         if not isinstance(args, list) or not all(isinstance(one, str) for one in args):
             errors.append(FieldError(f"{here}.args", "not_a_list"))

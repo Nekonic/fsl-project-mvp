@@ -2,6 +2,8 @@ import copy
 
 from domain.wargames import (
     DOCUMENT_KEYS,
+    EXPECT_MAX,
+    TOOL_MAX,
     aimed_at,
     benign_answered,
     benign_names,
@@ -184,6 +186,18 @@ def test_attack_requests_send_a_request_or_run_a_tool_and_aim_at_known_objective
         ("attack_requests[0].name", "duplicate_key")]
     assert codes(changed(lambda doc: doc["attack_requests"][0].update(expect=""))) == [
         ("attack_requests[0].expect", "required")]
+
+
+def test_an_attack_request_s_expect_and_tool_fit_what_an_action_keeps():
+    def attack(index, **given):
+        return [(error.path, error.code, error.params) for error in document_errors(
+            changed(lambda doc: doc["attack_requests"][index].update(given)), PORTS)]
+
+    assert attack(0, expect="S" * EXPECT_MAX) == []
+    assert attack(0, expect="S" * (EXPECT_MAX + 1)) == [
+        ("attack_requests[0].expect", "max_length", (("max", EXPECT_MAX),))]
+    assert attack(1, tool="t" * TOOL_MAX) == []
+    assert attack(1, tool="t" * (TOOL_MAX + 1)) == [("attack_requests[1].tool", "max_length", (("max", TOOL_MAX),))]
 
 
 def test_starting_ids_rules_may_be_empty_and_otherwise_are_rules():
