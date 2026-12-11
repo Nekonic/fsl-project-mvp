@@ -14,6 +14,7 @@ CRITERIA = TEST / "test_acceptance.py"
 RULE_CHANGES = TEST / "test_rule_changes.py"
 RULE_TEST_ISOLATION = TEST / "test_rule_test_isolation.py"
 ORIGIN_SPEND = TEST / "test_origin_spend.py"
+ORIGIN_PLACEMENT = TEST / "test_origin_placement.py"
 
 
 def executed(spec, monkeypatch):
@@ -299,3 +300,18 @@ def test_origin_spend_denies_the_first_origin_in_the_waf_files_through_the_defen
     assert first["ip"] == ip
     assert ran == [], f"the deny was written and nginx reloaded as root, outside the defence terminal: {ran}"
     assert tuned == [{plays.SITE_CONF: f"set $site 1;\ndeny {ip};\n"}], tuned
+
+
+def test_origin_placement_fails_naming_the_pipeline_kibana_reads_when_an_origin_lands_in_another_country(
+        monkeypatch, driver):
+    placement = loaded(monkeypatch, ORIGIN_PLACEMENT)
+    origins = placement.declared_origins()
+    placed = [{"doc": {"_source": {"src_geo": {"country_iso_code": "ZZ" if origin is origins[0] else origin["country"],
+                                                "location": {"lat": 1.0, "lon": 2.0}}}}}
+              for origin in origins for _ in range(2)]
+    monkeypatch.setattr(placement.requests, "post",
+                        lambda *given, **named: SimpleNamespace(json=lambda: {"docs": placed}))
+
+    with pytest.raises(AssertionError, match=f"GeoIP pipeline Kibana reads.*'{origins[0]['id']}'") as failed:
+        placement.test_every_origin_is_placed_in_its_country_by_the_geoip_pipeline_kibana_reads(None)
+    assert "score" not in str(failed.value), failed.value

@@ -15,7 +15,7 @@ def declared_origins():
         for origin in segment.get("origins") or []
     ]
 
-def test_every_origin_is_placed_in_its_country_by_the_pipeline_scoring_reads(stack_is_up):
+def test_every_origin_is_placed_in_its_country_by_the_geoip_pipeline_kibana_reads(stack_is_up):
     origins = declared_origins()
     sources = [
         {"_source": {"src_ip": str(address)}}
@@ -39,10 +39,10 @@ def test_every_origin_is_placed_in_its_country_by_the_pipeline_scoring_reads(sta
     }
 
     assert origins and not misplaced, (
-        f"the map and the score place these origins somewhere other than the "
+        f"the GeoIP pipeline Kibana reads places these origins somewhere other than the "
         f"country they are declared in: {misplaced}"
     )
     assert not unlocated, (
-        f"GeoIP gave no location for {unlocated}, so the map cannot draw them; "
+        f"GeoIP gave no location for {unlocated}, so Kibana shows none for them; "
         f"run bin/fetch-geoip to populate deploy/elastic/ingest-geoip"
     )
