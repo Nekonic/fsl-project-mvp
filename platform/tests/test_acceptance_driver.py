@@ -1,4 +1,5 @@
 import importlib.util
+import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,6 +16,8 @@ RULE_CHANGES = TEST / "test_rule_changes.py"
 RULE_TEST_ISOLATION = TEST / "test_rule_test_isolation.py"
 ORIGIN_SPEND = TEST / "test_origin_spend.py"
 ORIGIN_PLACEMENT = TEST / "test_origin_placement.py"
+README = TEST / "README.md"
+NAMED_IN_PLAYS = re.compile(r"\bplays\.(?!py\b)([A-Za-z_]\w*)")
 
 
 def executed(spec, monkeypatch):
@@ -315,3 +318,9 @@ def test_origin_placement_fails_naming_the_pipeline_kibana_reads_when_an_origin_
     with pytest.raises(AssertionError, match=f"GeoIP pipeline Kibana reads.*'{origins[0]['id']}'") as failed:
         placement.test_every_origin_is_placed_in_its_country_by_the_geoip_pipeline_kibana_reads(None)
     assert "score" not in str(failed.value), failed.value
+
+
+def test_every_plays_name_the_test_readme_gives_exists_in_plays(driver):
+    named = set(NAMED_IN_PLAYS.findall(README.read_text(encoding="utf-8")))
+
+    assert named and sorted(name for name in named if not hasattr(driver.plays, name)) == []

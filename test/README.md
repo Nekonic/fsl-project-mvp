@@ -46,12 +46,14 @@ acceptance check reads as "passed".
    requests through `POST requests/` and runs tools through `POST tools/`.
    Every answer carries the action's marker, and `plays.marked` ties the alerts
    in `GET defence/alerts/` to it by `request_id`.
-4. The platform fires the benign cases itself, once a minute, so benign
-   traffic comes from the customers, never from the attack player. A reload in
-   the terminal is the rule test: a WAF reload that can refuse waits while the
-   platform replays every benign case and is refused when one is refused
-   (`plays.WAF_BENIGN_REFUSED`); an IDS reload goes live and warns when one
-   alerted (`plays.benign_alerted`).
+4. The customers fire the benign cases, once a minute, so benign traffic
+   comes from the customers' program, never from the attack player. A WAF
+   reload in the terminal goes live and prints only nginx's own output
+   (`plays.nginx_said_only`); the platform replays the round's benign cases
+   and the attacker's requests against that version in the background, and
+   the replay decides only whether the version earns a response. The one
+   refusal is a `limit_req` below the wargame's floor, refused before it goes
+   live. An IDS reload goes live with no test (`plays.said_nothing_more`).
 5. The score is read as the operator (`GET /api/rounds/<id>/score/`): the lost
    objectives with their detection and response marks, and the free actions by
    origin. A running round's score stays `pending` until the judge, so
@@ -63,7 +65,8 @@ acceptance check reads as "passed".
    `plays.naming` for the case's `expect`, `plays.silent_cases` for the fired
    cases whose alerts do not name it).
 6. `plays.close` ends the round and closes the allocation, which deletes the slot's
-   stack and builds it again. It stops the allocation's heartbeat whatever the
+   stack; the platform builds a new one only for a wargame short of its
+   `compute.pool` count (0 by default). It stops the allocation's heartbeat whatever the
    answer; `plays.Round` fails naming the allocation when the close is refused,
    and the run's last teardown fails once naming every allocation that would not
    close (`plays.unclosed`).
@@ -88,8 +91,9 @@ version.
 
 ## Shared rounds
 
-Opening an allocation is the slow part of the suite: a close replaces its slot's
-stack, and the next allocation waits for an idle slot of its wargame. Tests whose
+Opening an allocation is the slow part of the suite: a close deletes its slot's
+stack, and the next allocation of a wargame with no ready range waits while the
+platform builds one. Tests whose
 claims hold on the same traffic therefore share one round. `shared_rounds.py`
 holds these as session-scoped fixtures; each one plays its round, does every
 write the tests need and every live read, closes the allocation, and gives the tests
@@ -101,7 +105,7 @@ pass in any order.
 | `full_run` (every malicious case, one sqlmap run; it waits until every fired case's alerts name its `expect`) | `test_acceptance`, `test_board`, `test_objectives`, `test_topology` |
 | `board_round` | loot (one digest changed, the round's own, then the previous round's in the next), objectives and the score kept from a player while the round runs; a tested WAF rule refusing the SQLi goes live before the loot, so its losses are answered (`test_score_reveal`) |
 | `origins_round` | origins (the next origin's traffic arrives from it) and the tool case |
-| `rules_round` | three rounds on one allocation: the invalid and the buffer-less rule; the noisy and the ported rule, where benign alerts show where benign traffic comes from and the reload of the noisy rule warns; the catch-all rule of `test_indiscriminate_defence` with the WAF's rule engine off, then an IDS reload of it that warns about the normal requests |
+| `rules_round` | three rounds, each on its own allocation: the invalid and the buffer-less rule; the noisy and the ported rule, where benign alerts show where benign traffic comes from and the reload of the noisy rule prints nothing more; the catch-all rule of `test_indiscriminate_defence` with the WAF's rule engine off, then an IDS reload of it that prints nothing about the normal requests |
 | `terminal_round` | the attacker box, the command feed and the front door |
 | `terminal_windows` | `test_window_correlation` (a free tool attributed by source and time) |
 | `rogue_admin_round`, `option_flip_round` | `test_corp_authz`, two corp allocations side by side; `rogue_admin_round` also serves `test_score_reveal` (the objective score, a detected but unanswered loss) |
