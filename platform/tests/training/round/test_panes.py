@@ -139,15 +139,18 @@ def test_staff_read_the_range_s_slots(as_staff, cloud, allocation):
 def test_each_player_reads_the_learner_map_for_its_own_side(browser, running, other, learner, monkeypatch):
     from sandbox import topology
 
-    drawn = {"zones": [], "nodes": [{"id": "ids", "kind": "sensor"}, {"id": "web", "kind": "server"}],
-             "edges": [{"id": "e", "source": "web", "target": "ids"}]}
+    drawn = {"zones": [], "nodes": [{"id": "ids", "kind": "sensor"}, {"id": "web", "kind": "server"},
+                                    {"id": "switch:dmz", "kind": "switch"}],
+             "edges": [{"id": "e", "source": "web", "target": "ids"},
+                       {"id": "f", "source": "web", "target": "switch:dmz"}]}
     monkeypatch.setattr(topology, "graph", lambda learner, wiring, attacker=None: drawn)
     browser.force_authenticate(other)
     attack_map = browser.get(url(running, "topology/")).json()
     browser.force_authenticate(learner)
     defence_map = browser.get(url(running, "topology/")).json()
 
-    assert attack_map == topology.for_side(drawn, "attack")
+    assert ([node["id"] for node in attack_map["nodes"]], [edge["id"] for edge in attack_map["edges"]]) == (
+        ["web", "switch:dmz"], ["f"])
     assert defence_map == drawn
 
 

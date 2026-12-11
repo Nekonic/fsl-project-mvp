@@ -305,6 +305,10 @@ def test_the_attack_side_sees_no_sensor_no_log_server_and_no_line_or_label_to_th
     assert not [edge for edge in shown["edges"] if {"sensor:cr-ids", "log-server"} & {edge["source"], edge["target"]}]
     assert not [node for node in shown["nodes"] if "sensor:cr-ids" in node["id"] or ":log-server:" in node["id"] + ":"]
     assert {"kali", "router", "waf", "w1.range.fsl.aps.or.kr"} <= ids
+    kept = [(edge["source"], edge["target"]) for edge in shown["edges"]]
+    assert kept == [(edge["source"], edge["target"]) for edge in drawn["edges"]
+                    if {edge["source"], edge["target"]} <= ids]
+    assert {("kali", "switch:internet"), ("waf", "switch:dmz")} <= set(kept)
 
 
 def test_a_side_that_is_not_a_side_is_refused():

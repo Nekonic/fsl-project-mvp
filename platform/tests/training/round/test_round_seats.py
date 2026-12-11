@@ -179,14 +179,19 @@ def test_the_map_follows_the_seat_and_the_operator_default_only_applies_with_no_
 def test_an_opener_in_the_attack_seat_reads_the_attack_map(as_learner, allocation, other, monkeypatch):
     from sandbox import topology
 
-    drawn = {"zones": [], "nodes": [{"id": "ids", "kind": "sensor"}, {"id": "web", "kind": "server"}],
-             "edges": [{"id": "e", "source": "web", "target": "ids"}]}
+    drawn = {"zones": [], "nodes": [{"id": "ids", "kind": "sensor"}, {"id": "web", "kind": "server"},
+                                    {"id": "switch:dmz", "kind": "switch"}],
+             "edges": [{"id": "e", "source": "web", "target": "ids"},
+                       {"id": "f", "source": "web", "target": "switch:dmz"}]}
     monkeypatch.setattr(topology, "graph", lambda learner, wiring, attacker=None: drawn)
     made = as_learner.post(f"/api/allocations/{allocation.pk}/rounds/", {
         "matchup": "pvp", "players": {"attack": {"open": True}, "defence": {"username": other.username}}}, format="json")
     found = Round.objects.get(pk=made.json()["round"])
 
-    assert as_learner.get(url(found, "topology/")).json() == topology.for_side(drawn, "attack")
+    shown = as_learner.get(url(found, "topology/")).json()
+
+    assert ([node["id"] for node in shown["nodes"]], [edge["id"] for edge in shown["edges"]]) == (
+        ["web", "switch:dmz"], ["f"])
 
 
 def test_a_player_whose_round_ended_no_longer_keeps_the_allocation_alive(browser, allocation, learner, other):
