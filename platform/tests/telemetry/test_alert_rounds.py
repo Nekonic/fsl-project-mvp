@@ -1,0 +1,83 @@
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
+
+import pytest
+
+from telemetry import alerts
+from telemetry.models import Detection
+from testing.fakes import FakeElastic
+from tests import rounds
+from training.models import Allocation, Round
+
+pytestmark = pytest.mark.django_db
+
+ATTACKER = "198.51.100.9"
+
+
+def suricata(at, marker):
+    stamp = at.isoformat()
+    return {"@timestamp": stamp, "event": {"module": "suricata"}, "event_type": "alert", "timestamp": stamp,
+            "src_ip": ATTACKER, "alert": {"signature_id": 1001, "signature": "SQL injection in search"},
+            "http": {"url": "/search/?q=x", "request_headers": [{"name": "X-Request-ID", "value": marker}]}}
+
+
+def ended_round(now, started_ago, ended_ago):
+    found = rounds.opened(rounds.problem(), phase="ended", started=now - started_ago, ended=now - ended_ago)
+    Allocation.objects.filter(pk=found.allocation_id).update(opened=now - timedelta(hours=1))
+    found.allocation.refresh_from_db()
+    return found
+
+
+def next_round(first, started):
+    return Round.objects.create(allocation=first.allocation, problem=first.problem, matchup=first.matchup,
+                                phase="running", snapshot=first.snapshot, started=started)
+
+
+def stored(found):
+    return sorted(Detection.objects.filter(round=found).values_list("detection_id", flat=True))
+
+
+def test_the_round_judged_late_does_not_take_the_alerts_of_the_next_round_on_the_same_range(settings):
+    from training.round import lifecycle
+
+    settings.JUDGE_AFTER_SECONDS = 0
+    now = datetime.now(timezone.utc)
+    first = ended_round(now, timedelta(minutes=50), timedelta(minutes=40))
+    second = next_round(first, now - timedelta(minutes=30))
+    es = FakeElastic().add("in-first", suricata(now - timedelta(minutes=45), "a1"))
+    with patch("telemetry.elastic.requests.post", es.post):
+        alerts.ingest_alerts(first)
+        es.add("in-second", suricata(now - timedelta(minutes=20), "b1"))
+        assert lifecycle.judge_late(first)
+        alerts.ingest_alerts(second)
+
+    assert (stored(first), stored(second)) == (["in-first"], ["in-second"])
+
+
+def test_an_alert_of_a_round_read_after_its_end_read_is_not_stored_into_the_next_round():
+    now = datetime.now(timezone.utc)
+    first = ended_round(now, timedelta(minutes=50), timedelta(minutes=40))
+    es = FakeElastic().add("early", suricata(now - timedelta(minutes=45), "a1"))
+    with patch("telemetry.elastic.requests.post", es.post):
+        alerts.ingest_alerts(first)
+        second = next_round(first, now - timedelta(minutes=30))
+        es.add("late-of-first", suricata(now - timedelta(minutes=40, seconds=5), "a2"))
+        alerts.ingest_alerts(second)
+        alerts.ingest_alerts(first)
+
+    assert (stored(first), stored(second)) == (["early", "late-of-first"], [])
+
+
+def test_rounds_started_close_together_on_one_range_share_no_alert_and_lose_none():
+    now = datetime.now(timezone.utc)
+    first = ended_round(now, timedelta(minutes=50), timedelta(minutes=40))
+    second = next_round(first, now - timedelta(minutes=40) + timedelta(seconds=20))
+    es = FakeElastic()
+    es.add("tail-of-first", suricata(now - timedelta(minutes=40) + timedelta(seconds=10), "a1"))
+    es.add("start-of-second", suricata(second.started + timedelta(seconds=5), "b1"))
+    es.add("before-first", suricata(first.started - timedelta(minutes=5), "z1"))
+    with patch("telemetry.elastic.requests.post", es.post):
+        alerts.ingest_alerts(second)
+        alerts.ingest_alerts(first)
+
+    assert (stored(first), stored(second)) == (["tail-of-first"], ["start-of-second"])

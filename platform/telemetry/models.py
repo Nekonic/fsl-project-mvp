@@ -45,7 +45,7 @@ class Detection(models.Model):
 
 
 class AlertCursor(models.Model):
-    allocation = models.OneToOneField(Allocation, on_delete=models.CASCADE, related_name="alert_cursor")
+    round = models.OneToOneField(Round, on_delete=models.CASCADE, related_name="alert_cursor")
     cursor = models.JSONField(default=dict)
 
 

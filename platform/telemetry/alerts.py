@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from django.db import models
@@ -22,6 +22,7 @@ ALERTS_PAGE = 200
 DEFENCE = "defence"
 NUL = "\x00"
 SAME_REQUEST_WITHIN = timedelta(seconds=2)
+LATE = timedelta(seconds=elastic.LATE_SECONDS)
 MODSECURITY_KEY = "details"
 
 
@@ -139,14 +140,38 @@ def forget(round_ids: list[int]) -> int:
     return deleted
 
 
-def cursor_of(found) -> AlertCursor:
-    held, _ = AlertCursor.objects.get_or_create(allocation=found.allocation,
-                                                defaults={"cursor": {"at": found.allocation.opened.isoformat()}})
+def window(found: Round) -> tuple[datetime, datetime | None] | None:
+    if found.started is None:
+        return None
+    others = Round.objects.filter(allocation_id=found.allocation_id).exclude(pk=found.pk).exclude(started=None)
+    before = (others.filter(started__lt=found.started).exclude(ended=None).order_by("-started")
+              .values_list("ended", flat=True).first())
+    after = others.filter(started__gt=found.started).order_by("started").values_list("started", flat=True).first()
+    lower = found.started - LATE if before is None else max(found.started - LATE, min(before + LATE, found.started))
+    upper = found.ended + LATE if found.ended else None
+    if after is not None:
+        upper = min(upper, after) if upper else after
+    return lower, upper
+
+
+def within(at: datetime | None, lower: datetime, upper: datetime | None) -> bool:
+    if at is None:
+        return True
+    at = at if at.tzinfo else at.replace(tzinfo=UTC)
+    return lower <= at and (upper is None or at < upper)
+
+
+def cursor_of(found: Round, lower: datetime) -> AlertCursor:
+    held, _ = AlertCursor.objects.get_or_create(round=found, defaults={"cursor": {"at": lower.isoformat()}})
     return held
 
 
 def ingest(found, config: ElasticConfig) -> list[Detection]:
-    held = cursor_of(found)
+    bounds = window(found)
+    if bounds is None:
+        return []
+    lower, upper = bounds
+    held = cursor_of(found, lower)
     index = config.index_of(found.allocation.slot or 0)
     joins = dict(held.cursor.get("joins") or {})
     made: list[Detection] = []
@@ -154,7 +179,8 @@ def ingest(found, config: ElasticConfig) -> list[Detection]:
         documents, moved = elastic.fetch_after(config.url, index, held.cursor)
         page = elastic.transaction_joins(documents)
         joins = elastic.joined_with(joins, page)
-        made += stored_all(found, elastic.normalize_all(documents, joins))
+        made += stored_all(found, [one for one in elastic.normalize_all(documents, joins)
+                                  if within(one.get("timestamp"), lower, upper)])
         joined_later(found, page)
         held.cursor = {**moved, "joins": dict(list(joins.items())[-MOST_JOINS:])}
         held.save(update_fields=["cursor"])
