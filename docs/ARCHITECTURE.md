@@ -172,7 +172,7 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 | `users/` | `users` | 계정, 로그인, 가입, 승인, 비밀번호 변경, 차단, VPN 프로필, 플레이어 토큰 | `SignInBlock`, `SignInCount`, `VpnProfile`, `DisabledAccount`, `PasswordChangeRequired` |
 | `sandbox/` | `sandbox`(모델 없음) | range: pool, Heat stack, edge, 점프 접속, 바깥 장치를 아는 파일 전부 | 없음 |
 | `telemetry/` | `telemetry` | Elasticsearch, 이벤트, 알림, WAF 접근 로그와 오류 로그 | `Event`, `Detection`, `AlertCursor`, `AccessCursor`, `KeptRequests` |
-| `training/` | `training` | 문제, 할당, 라운드, 고객 트래픽, 공격 API, 방어 API, 레슨 자리 | `Wargame`, `Posture`, `Problem`, `RoundSetup`, `Allocation`, `Round`, `Player`, `BotRun`, `BotNote`, `RoundRecord`, `CustomerRequest`, `Action`, `ToolRun`, `Origin`, `RuleTest`, `RuleSet`, `Mistake` |
+| `training/` | `training` | 워게임, 문제, 할당, 라운드, 고객 트래픽, 공격 API, 방어 API | `Wargame`, `WargameVersion`, `Posture`, `Problem`, `RoundSetup`, `Allocation`, `Round`, `Player`, `BotRun`, `BotNote`, `RoundRecord`, `CustomerRequest`, `Action`, `ToolRun`, `Origin`, `RuleTest`, `RuleSet`, `Mistake` |
 | `scoring/` | `scoring` | 대상의 정답 데이터, baseline, 목표, 점수 | `ObjectiveLoss` |
 
 공통 모듈: `cr/`(설정, 오류, URL, 스키마), `domain/`(Django 없는 규칙 함수), `testing/`(가짜 클라우드, 가짜
@@ -193,7 +193,7 @@ range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`,
 | L3 훈련 기록 | `training/models.py`, `training/round/player_tokens.py` |
 | L4 | `telemetry/*` |
 | L5 | `scoring/*` |
-| L6 | `training/round/auth.py`, `training/content/catalog.py`, `training/content/problems.py`, `training/content/bot_catalog.py` |
+| L6 | `training/round/auth.py`, `training/content/catalog.py`, `training/content/problems.py`, `training/content/bot_catalog.py`, `training/content/wargames.py` |
 | L7 양쪽 | `training/attack/actions.py`, `training/attack/origins.py`, `training/attack/missions.py`, `training/defence/*` |
 | L8 조정 | `training/round/lifecycle.py`, `training/round/allocation.py`, `training/round/site.py`, `training/round/retention.py`, `training/traffic/customers.py`, `training/content/checks.py`, `training/content/trials.py`, `training/content/scratch.py`, `training/round/bot_runs.py`, `training/round/records.py`, `training/round/debrief.py`, `training/round/reading.py` |
 | HTTP | `views*.py`, `serializers.py`, `urls.py`, `cr/urls.py`, `cr/handler.py`, `cr/schema.py`, `cr/settings.py`, `cr/strings.py`, `cr/wsgi.py`, `cr/slow_requests.py`, `cr/secure_cookies.py`, `cr/passwords.py`, `terminal_shell.py`, `manage.py`, `management/commands/*`, `apps.py`, 마이그레이션 |
@@ -210,12 +210,14 @@ range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`,
 5. `scoring/`은 `training/models.py` 말고 `training/`을 import하지 않음. 행동과 탐지는 호출하는 쪽이
    `domain.types` 레코드로 넘김.
 7. 양쪽 서비스를 함께 import하는 것은 L8 조정 모듈뿐임.
-8. `telemetry/`는 `training/models.py` 말고 다른 단위를 import하지 않음. `users/`는 다른 단위를 import하지
-   않음.
+8. HTTP 계층을 빼면 `telemetry/`는 `training/models.py` 말고, `users/`는 `sandbox/` 말고 다른 단위를
+   import하지 않음. 두 단위의 view(`telemetry/views.py`, `users/views.py`)는 규칙 10대로 `training/round/auth.py`를 씀.
 9. 단위나 `training/`의 부분 경계를 넘을 때는 그쪽의 공개 모듈(테스트의 `SURFACES`)이나 낮은 계층의 모델만
    import함.
-10. view와 serializer는 자기 부분, DRF, `cr.errors`, `training/round/auth.py`, `training/round/views_catch_up.py`,
-    `users/permissions.py`만 import함. 스태프 range view만 `sandbox/service.py`를 씀.
+10. view와 serializer는 자기 부분, DRF, 모델 파일 `training/models.py`, `telemetry/models.py`, 그리고 테스트의
+    `SHARED_TO_VIEWS`인 `cr/errors.py`, `training/round/auth.py`, `training/round/views_catch_up.py`,
+    `users/permissions.py`만 import함. 스태프 range view(`training/round/views.py`)만 `sandbox/service.py`를, Kibana
+    게이트 view(`training/defence/views_kibana.py`)만 테스트의 `SERVER_LINES`인 `cr/strings.py`를 씀.
 11. `objective.lost` 이벤트는 `scoring/`에서만 남김(종류 선언은 `telemetry/events.py`).
 12. `bots/`, `test/`, `bin/`, `front/`는 `platform/`을 import하지 않음. `/api/`의 클라이언트임.
 15. 모델 FK와 마이그레이션 의존성은 같은 앱이나 아래로만 향함: `auth` < `users` < `training` < `telemetry` <
@@ -284,7 +286,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                waf_log.py   WAF 접근 로그(트래픽), 오류 로그의 deny, limit_req 줄
                command_log.py  kali에서 보내 온 명령 기록(auditd)을 commands-<slot> 인덱스에서 읽음
                views.py     이벤트 피드, 방어 쪽 알림 API와 트래픽 API(봇, 스태프, 테스트용, 콘솔은 트래픽의 차단된 IP만 읽음)   management/commands/  register_pipeline
-  training/    Django 앱 하나. models.py에 Wargame부터 RuleTest까지 모든 훈련 기록
+  training/    Django 앱 하나. models.py에 Wargame부터 Mistake까지 모든 훈련 기록
     content/   wargames.py(워게임과 버전 저장, revision, 내보내기, 가져오기, 지우기, 통과한 버전 고르기)
                catalog.py(워게임 문서에서 목표, 케이스, 판정을 만들고 공용 고객 파일 읽기, limit_floor_rpm)  problems.py(중첩 문서, revision,
                내보내기, 가져오기, posture)  checks.py(점검: 자기 range를 띄워 기준마다 줄을 남기고 probes를 남김)

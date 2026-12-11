@@ -600,3 +600,45 @@ def test_the_checker_sees_an_import_a_path_insert_and_a_file_load_of_the_platfor
     assert not [name for name in reached if name.startswith("range")], "test/ has its own range.py"
     assert any(name.startswith("sys.path") for name in reached)
     assert "loads platform/sandbox/openstack.py" in reached
+
+
+ARCHITECTURE = REPO / "docs/ARCHITECTURE.md"
+QUOTED = re.compile(r"`([^`]+)`")
+MODEL_CLASS = re.compile(r"^class (\w+)\(models\.Model\):", re.MULTILINE)
+
+
+def architecture_row(head: str) -> str:
+    return next(line for line in ARCHITECTURE.read_text(encoding="utf-8").splitlines() if line.startswith(head))
+
+
+def architecture_rule(number: int) -> str:
+    text = ARCHITECTURE.read_text(encoding="utf-8")
+    return re.search(rf"^{number}\. .*?(?=^\d+\. |^$)", text, re.MULTILINE | re.DOTALL).group(0)
+
+
+@pytest.mark.parametrize("app", APPS)
+def test_architecture_s_unit_table_names_every_model_of_the_unit(app):
+    named = set(QUOTED.findall(architecture_row(f"| `{app}/` |")))
+    made = MODEL_CLASS.findall((PLATFORM / app / "models.py").read_text())
+
+    assert [model for model in made if model not in named] == []
+
+
+def placed_by_name(layer: int) -> list[str]:
+    return [pattern for placed_layer, patterns in LAYERS if placed_layer == layer for pattern in patterns
+            if "*" not in pattern and not pattern.endswith("__init__.py")]
+
+
+@pytest.mark.parametrize("layer", sorted({layer for layer, _ in LAYERS if layer != HTTP_LAYER and placed_by_name(layer)}))
+def test_architecture_s_layer_table_names_every_module_the_layer_places_by_name(layer):
+    named = set(QUOTED.findall(architecture_row(f"| L{layer} ")))
+
+    assert [pattern for pattern in placed_by_name(layer) if pattern not in named] == []
+
+
+def test_architecture_s_rule_10_names_every_file_a_view_may_import_outside_its_part():
+    named = set(QUOTED.findall(architecture_rule(10)))
+    allowed = (SHARED_TO_VIEWS | {"training/models.py", "telemetry/models.py"}
+               | set().union(*SERVER_LINES.values()) | set().union(*STAFF_RANGE_VIEWS.values()))
+
+    assert sorted(allowed - named) == []
