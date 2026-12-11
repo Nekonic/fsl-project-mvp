@@ -1,8 +1,12 @@
 import copy
 
+import pytest
+
 from domain.wargames import (
     DOCUMENT_KEYS,
     EXPECT_MAX,
+    STATUS_HIGHEST,
+    STATUS_LOWEST,
     TOOL_MAX,
     WARGAME_LEAD_MAX,
     WARGAME_NAME_MAX,
@@ -279,3 +283,97 @@ def test_a_round_fires_attack_requests_as_malicious_cases_and_benign_requests_as
 def test_an_objective_holds_the_attack_requests_aimed_at_it():
     assert aimed_at(DOCUMENT) == {"some": ("sqlmap-dump",), "admin": ("sqlmap-dump",), "all": ("sqlmap-dump",),
                                   "rogue": ("rogue",)}
+
+
+def objective(index, **given):
+    return lambda doc: doc["objectives"][index].update(given)
+
+
+def attack(index, **given):
+    return lambda doc: doc["attack_requests"][index].update(given)
+
+
+def sent(**given):
+    return lambda doc: doc["benign_requests"][0]["request"].update(given)
+
+
+def popped(where, name):
+    return lambda doc: where(doc).pop(name)
+
+
+@pytest.mark.parametrize("edit, refused", [
+    (objective(2, coverage="abc"), [("objectives[2].coverage", "invalid")]),
+    (objective(2, coverage=True), [("objectives[2].coverage", "invalid")]),
+    (objective(2, coverage=0), [("objectives[2].coverage", "min_value")]),
+    (objective(2, coverage=-1), [("objectives[2].coverage", "min_value")]),
+    (objective(0, min_matched=True), [("objectives[0].min_matched", "min_value")]),
+    (objective(0, min_matched=1.5), [("objectives[0].min_matched", "min_value")]),
+    (objective(0, key=5), [("objectives[0].key", "not_a_key"), ("attack_requests[1].objectives[0]", "invalid_choice")]),
+    (lambda doc: doc["objectives"].append("loot"), [("objectives[4]", "not_an_object")]),
+    (lambda doc: doc.update(objectives="loot", attack_requests=[]), [("objectives", "not_a_list")]),
+    (lambda doc: doc.update(judge_files="reset"), [("judge_files", "required")]),
+    (lambda doc: doc.update(judge_files=["verify", "verify"]), [
+        ("judge_files[0]", "invalid_choice"), ("judge_files[1]", "invalid_choice")]),
+    (lambda doc: doc.update(port=80.0), [("port", "invalid_choice")]),
+    (attack(2, timeout=True), [("attack_requests[2].timeout", "min_value")]),
+    (attack(2, timeout=0), [("attack_requests[2].timeout", "min_value")]),
+    (attack(2, timeout=-1), [("attack_requests[2].timeout", "min_value")]),
+    (attack(2, timeout="60"), [("attack_requests[2].timeout", "min_value")]),
+    (attack(0, name=5), [("attack_requests[0].name", "not_a_key")]),
+    (attack(0, name="Search Injection"), [("attack_requests[0].name", "not_a_key")]),
+    (attack(1, args=["a", 1]), [("attack_requests[1].args", "not_a_list")]),
+    (attack(1, tool=""), [("attack_requests[1].tool", "required")]),
+    (attack(1, objectives="some"), [("attack_requests[1].objectives", "not_a_list")]),
+    (sent(path="/search/ x"), [("benign_requests[0].request.path", "invalid")]),
+    (sent(path="/search/\tx"), [("benign_requests[0].request.path", "invalid")]),
+    (sent(path="/search/\x01"), [("benign_requests[0].request.path", "invalid")]),
+    (lambda doc: doc["benign_requests"][0].update(title=3), [("benign_requests[0].title", "not_a_text")]),
+])
+def test_a_wrong_value_is_refused_at_its_own_path_with_its_own_code(edit, refused):
+    assert codes(changed(edit)) == refused
+
+
+@pytest.mark.parametrize("edit", [
+    objective(2, coverage=0.5),
+    popped(lambda doc: doc["objectives"][2], "coverage"),
+    popped(lambda doc: doc["objectives"][0], "min_matched"),
+    attack(2, timeout=0.5),
+    sent(path="/search/?q=it's!~"),
+    lambda doc: doc["benign_requests"][0].update(expected_status=STATUS_LOWEST),
+    lambda doc: doc["benign_requests"][0].update(expected_status=STATUS_HIGHEST),
+    lambda doc: doc["benign_requests"][0].update(title=""),
+    popped(lambda doc: doc["attack_requests"][0], "objectives"),
+])
+def test_a_value_inside_what_the_document_allows_is_accepted(edit):
+    assert codes(changed(edit)) == []
+
+
+def test_a_wrong_text_is_named_as_not_a_text_even_where_it_is_required():
+    assert [(error.path, error.code) for error in wargame_errors({"name": 3, "lead": ""})] == [
+        ("wargame.name", "not_a_text")]
+
+
+def test_a_port_must_be_a_whole_number_not_a_boolean_that_equals_one():
+    assert codes(changed(lambda doc: doc.update(port=True)), ports=(1, 80)) == [("port", "invalid_choice")]
+
+
+def test_refusals_name_the_bounds_and_choices_they_hold_to():
+    def shown(edit):
+        return [(error.path, error.code, error.params) for error in document_errors(changed(edit), PORTS)]
+
+    assert shown(objective(0, min_matched=0)) == [("objectives[0].min_matched", "min_value", (("min", 1),))]
+    assert shown(objective(2, coverage=1.5)) == [("objectives[2].coverage", "max_value", (("max", 1),))]
+    assert shown(lambda doc: doc.update(judge_files=["reset"])) == [
+        ("objectives[3].judge", "invalid_choice", (("choices", ("values_any", "values_account", "values_all")),))]
+    assert shown(lambda doc: doc.update(ids_rules="alert tcp any any -> any any (sid:1;)\nblock all\n")) == [
+        ("ids_rules", "invalid", (("line", 2),))]
+
+
+def test_a_document_without_requests_or_aims_fires_and_aims_nothing():
+    bare = {key: value for key, value in DOCUMENT.items() if key not in ("attack_requests", "benign_requests")}
+    unaimed = changed(popped(lambda doc: doc["attack_requests"][1], "objectives"))
+
+    assert codes(bare) == []
+    assert round_cases(bare) == [] and benign_names(bare) == ()
+    assert aimed_at(bare) == {"some": (), "admin": (), "all": (), "rogue": ()}
+    assert aimed_at(unaimed) == {"some": (), "admin": (), "all": (), "rogue": ("rogue",)}
