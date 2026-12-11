@@ -127,9 +127,9 @@ def test_an_alert_whose_request_id_is_too_long_for_a_marker_is_stored_unmarked_a
 def test_an_alert_and_its_transaction_s_http_record_read_apart_still_join_marker_and_client(board_round, cyber_range,
                                                                                           es, at, first):
     alert_at, record_at = (stamp(at), stamp(at, 1)) if first == "alert" else (stamp(at, 1), stamp(at))
-    alert = {**suricata(alert_at, ip="10.30.0.247"), "flow_id": 7, "tx_id": 0, "http": {"url": "/search/?q=x"}}
+    alert = {**suricata(alert_at, ip="10.30.0.1"), "flow_id": 7, "tx_id": 0, "http": {"url": "/search/?q=x"}}
     record = {"@timestamp": record_at, "event": {"module": "suricata"}, "event_type": "http", "flow_id": 7,
-              "tx_id": 0, "src_ip": "10.30.0.247", "xff": ATTACKER,
+              "tx_id": 0, "src_ip": "10.30.0.1", "xff": ATTACKER,
               "http": {"request_headers": [{"name": "X-Request-ID", "value": "m7"}]}}
     reads = {"alert": ("s7", alert), "http": ("h7", record)}
 

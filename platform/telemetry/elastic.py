@@ -22,6 +22,7 @@ ACCESS_MODULE = "nginx_access"
 ERROR_MODULE = "nginx_error"
 AUDIT_MODULE = "kali_audit"
 REFUSED_STATUSES = (400, 403)
+PROXY_ADDRESSES = ("10.30.0.1",)
 SECRULES_ENFORCING = "Enabled"
 PAGE = 1000
 LATE_SECONDS = 30.0
@@ -81,7 +82,7 @@ def transaction_joins(documents: Sequence[tuple[str, dict[str, Any]]]) -> dict[s
         key = _transaction_key(doc)
         if key is None:
             continue
-        marker, forwarded = suricata_marker(doc.get("http") or {}), doc.get("xff")
+        marker, forwarded = suricata_marker(doc.get("http") or {}), forwarded_by_the_proxy(doc)
         if not marker and not forwarded:
             continue
         held = joins.setdefault(key, {"flow_id": doc["flow_id"], "tx_id": doc.get("tx_id")})
@@ -90,6 +91,11 @@ def transaction_joins(documents: Sequence[tuple[str, dict[str, Any]]]) -> dict[s
         if forwarded:
             held["xff"] = forwarded
     return joins
+
+
+def forwarded_by_the_proxy(doc: dict[str, Any]) -> str | None:
+    sent_by = doc.get("proxy_ip") or doc.get("src_ip")
+    return doc.get("xff") if sent_by in PROXY_ADDRESSES else None
 
 
 def joined_with(earlier: Mapping[str, Mapping[str, Any]],

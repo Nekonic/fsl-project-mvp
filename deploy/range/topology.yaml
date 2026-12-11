@@ -4,8 +4,7 @@
 lans:
   internet: [121.134.88.40/29]
   dmz: [10.30.0.0/24]
-  web-outer: [10.30.128.0/24]
-  web-inner: [10.30.128.0/24]
+  web: [10.30.128.0/24]
   mgmt: [172.29.0.0/24]
 
 nodes:
@@ -18,20 +17,18 @@ nodes:
     answers: suricatasc -c uptime
     ports:
       - {lan: internet, device: cr-edge, address: 121.134.88.42}
-      - {lan: dmz, device: cr-edge, address: 10.30.0.1, forwards: true}
-      - {lan: web-outer, device: cr-ids, address: 10.30.128.251, ids: true}
-      - {lan: web-inner, device: cr-ids, address: 10.30.128.252, ids: true}
+      - {lan: dmz, device: cr-edge, address: 10.30.0.1, forwards: true, sensor: cr-ids}
       - {lan: mgmt, device: log-server, address: 172.29.0.10}
   cr-waf:
     role: waf
     ports:
       - {lan: dmz, device: cr-waf, address: 10.30.0.247}
-      - {lan: web-outer, device: cr-waf, address: 10.30.128.247}
+      - {lan: web, device: cr-waf, address: 10.30.128.247}
       - {lan: mgmt, device: cr-waf, address: 172.29.0.12}
   cr-target:
     role: target
     ports:
-      - {lan: web-inner, device: site, address: 10.30.128.59}
+      - {lan: web, device: site, address: 10.30.128.59}
 
 devices:
   cr-kali: {node: cr-kali, roles: [attacker, proxy]}

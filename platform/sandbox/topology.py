@@ -128,54 +128,44 @@ def _link(source: str, zone: str, address: str, more: int = 0) -> dict:
     return {"source": source, "target": SWITCH.format(zone=zone), "kind": "link", "address": address,
             **({"more": more} if more else {})}
 
-def _sensed(learner, wiring) -> tuple[dict[str, list[str]], dict[str, str]]:
-    gateway = learner.roles.get("waf", "")
-    sensors, wires = {}, {}
+def _sensed(wiring) -> dict[str, list[str]]:
+    sensors = {}
     for container in wiring.containers:
         if not container.sniffs:
             continue
         legs = wiring.legs(container)
-        sensor = SENSOR.format(service=container.service)
-        sensors[sensor] = [legs[name] for name in container.sniffs if legs.get(name)]
-        for network in sensors[sensor]:
-            if any(gateway in learner.hosts.get(other.host, ()) and network in wiring.legs(other).values()
-                   for other in wiring.containers if other is not container):
-                wires[network] = sensor
-    return sensors, wires
+        sensors[SENSOR.format(service=container.service)] = [legs[name] for name in container.sniffs if legs.get(name)]
+    return sensors
 
 def graph(learner, wiring, attacker: tuple[str, int] | None = None) -> dict:
     found = wiring.interfaces()
     heads = link_heads(learner, found)
     captioned = captions(learner, found)
-    sensors, wires = _sensed(learner, wiring)
-    zones = [zone for zone in ordered(learner, found) if wiring.network(zone) and zone not in wires]
+    zones = [zone for zone in ordered(learner, found) if wiring.network(zone)]
     nodes = [{"id": SWITCH.format(zone=zone), "kind": "switch", "zone": zone} for zone in zones]
     edges = []
-    for sensor, networks in sorted(sensors.items()):
+    for sensor, networks in sorted(_sensed(wiring).items()):
         kept = [network for network in networks if network in zones]
-        if kept and any(network in wires for network in networks):
+        if kept:
             nodes.append({"id": sensor, "kind": "sensor", "zone": kept[0]})
             edges += [{"source": sensor, "target": SWITCH.format(zone=zone), "kind": "link"} for zone in kept]
-    drawn = {node["id"] for node in nodes}
     for container in sorted(wiring.containers, key=lambda one: one.service):
         named = list(learner.hosts.get(container.host, ()))
         if container.sniffs or not named:
             continue
         name, legs = named[0], wiring.legs(container)
         on = [zone for zone in zones if zone in legs.values()]
-        through = [network for network in dict.fromkeys(legs.values()) if wires.get(network) in drawn]
-        if not on and not through:
+        if not on:
             continue
-        held = {zone: heads.get((name, zone)) for zone in on + through}
         nodes.append({"id": name, "kind": learner.kinds.get(name, "host"), "name": name, "zones": on})
-        for zone, head in held.items():
+        for zone in on:
+            head = heads.get((name, zone))
             if name == ATTACKER and attacker is not None:
-                edge = _link(name, zone, *attacker)
+                edges.append(_link(name, zone, *attacker))
             elif head:
-                edge = _link(name, zone, head.address.partition("/")[0], extra_addresses(found, head))
+                edges.append(_link(name, zone, head.address.partition("/")[0], extra_addresses(found, head)))
             else:
-                edge = _link(name, zone, "")
-            edges.append({**edge, "target": wires[zone]} if zone in through else edge)
+                edges.append(_link(name, zone, ""))
     drawn_zones = [{"id": zone, "caption": captioned[zone],
                     "subnet": "" if captioned[zone] == "internet" else next(iter(wiring.network(zone).subnets), ""),
                     **({"owner": zone.removesuffix(BACKEND_SUFFIX)} if captioned[zone] == "database" else {})}
@@ -284,31 +274,29 @@ def laid_out(zones, nodes, edges) -> list[dict]:
         right = node["x"] + _beside(after) + CLEAR
     if not routers:
         right += BOX_GAP
+    sensors = [node for node in nodes if node["kind"] == "sensor"]
     if dmz:
         switch[dmz].update(x=right + PAD + ICON_HALF, y=0)
         x = switch[dmz]["x"]
         for node in held[dmz]:
+            if node["kind"] == "sensor":
+                continue
             x += toward(node, dmz)
             node.update(x=x, y=0)
         right = x
     titles = {zone["id"]: 2 * (_caption_width(zone) // 2 + CAPTION_CLEAR) for zone in zones}
     servers = [node for node in held.get(web, ()) if node["kind"] != "sensor"] if web else []
-    inline = [node for node in held.get(web, ()) if node["kind"] == "sensor"] if web else []
-    sensors = [node for node in nodes if node["kind"] == "sensor" and node not in inline]
-    below = SENSOR_DROP if inline else 0
+    below = SENSOR_DROP if dmz and any(homes[node["id"]] == dmz for node in sensors) else 0
     others = [node for node in held.get(band, ()) if node["kind"] != "sensor"] if band else []
     single = len(servers) <= 1
     western = -(ICON_HALF + PAD) if inet else 0
     if band:
-        tapping = max([SPAN] + [toward(node, band) for node in sensors]) if sensors else 0
-        reaching = tapping + max(sum(toward(node, band) for node in others) + ICON_HALF + PAD, titles[band])
+        reaching = max(sum(toward(node, band) for node in others) + ICON_HALF + PAD, titles[band])
         hub = western + reaching
     else:
         hub = western + ICON_HALF + PAD
     lowest = ROW + below + max(len(servers) - 1, 0) * TIER + SENSOR_DROP
     if web:
-        for node in inline:
-            node.update(x=hub, y=ROW)
         switch[web].update(x=hub, y=ROW + below)
         out = max([SPAN] + [toward(node, web) for node in servers]) + (0 if single else BOX_GAP)
         for k, node in enumerate(servers):
@@ -336,13 +324,15 @@ def laid_out(zones, nodes, edges) -> list[dict]:
         east = max([east, x] + [node["x"] for node in held[zone]])
     if band:
         mgmt_row = ROW + max(len(servers) - 1, 0) * TIER + SENSOR_DROP
-        for k, node in enumerate(sensors):
-            node.update(x=hub + SPAN * k, y=mgmt_row)
-        switch[band].update(x=hub - tapping if sensors else hub - SPAN, y=mgmt_row)
+        switch[band].update(x=hub - SPAN, y=mgmt_row)
         x = switch[band]["x"]
         for node in others:
             x -= toward(node, band)
             node.update(x=x, y=mgmt_row)
+    for node in sensors:
+        tapped = switch.get(homes[node["id"]])
+        if tapped is not None and "x" in tapped:
+            node.update(x=tapped["x"], y=tapped["y"] + SENSOR_DROP)
     for node in nodes:
         node.setdefault("x", east)
         node.setdefault("y", lowest)
@@ -372,7 +362,7 @@ def _routed(edges, where, switch, web, homes) -> None:
         if edge["kind"] != "link" or edge.get("route"):
             continue
         if web and edge["target"] == SWITCH.format(zone=web) and homes[edge["source"]] == web \
-                and source["y"] > target["y"] and source["kind"] != "sensor":
+                and source["y"] > target["y"]:
             middle = target["x"] + ICON_HALF + CAPTION_CLEAR
             edge["route"] = [[middle, source["y"]], [middle, target["y"]]]
             edge["end"] = [ICON_HALF, 0]

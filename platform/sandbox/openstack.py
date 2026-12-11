@@ -203,12 +203,10 @@ def template(plan: stack_plan.Plan, availability_zone: str = "") -> dict:
             properties = {
                 "name": f"{prefix}-{node.name}-{port.lan}", "network": {"get_resource": f"net_{port.lan}"},
                 "fixed_ips": [{"subnet": {"get_resource": _subnet_of(plan, port)}, "ip_address": port.address}],
-                "tags": _tags(plan, node=node.name, device=port.device, lan=port.lan),
+                "tags": _tags(plan, node=node.name, device=port.device, lan=port.lan,
+                              **({"sensor": port.sensor} if port.sensor else {})),
+                "security_groups": [{"get_param": f"group_{port.lan}"}],
             }
-            if port.secured:
-                properties["security_groups"] = [{"get_param": f"group_{port.lan}"}]
-            else:
-                properties["port_security_enabled"] = False
             if port.pairs:
                 properties["allowed_address_pairs"] = [{"ip_address": pair} for pair in port.pairs]
             resources[_port_name(port)] = {"type": "OS::Neutron::Port", "properties": properties}

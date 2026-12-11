@@ -13,6 +13,7 @@ import yaml
 
 from tests import examples
 
+from cr.config import SensorConfig
 from sandbox import declaration
 from sandbox import fabric
 from sandbox import stack_plan
@@ -383,7 +384,7 @@ def test_the_infra_sensor_reads_its_rules_where_the_platform_writes_them_and_rel
     assert "install -m 0755 suricatasc /usr/local/bin/suricatasc" in text("infra/install.sh")
     assert "docker exec -i sensor suricatasc" in text("infra/suricatasc")
     assert f"-v {rules}:{rules}" in unit and "--name sensor" in unit
-    assert "--network host" in unit and "--af-packet=br0" in unit
+    assert "--network host" in unit and f"--af-packet={SensorConfig.interface}" in unit
 
 
 def test_the_infra_ships_the_eve_log_suricata_writes():
@@ -429,13 +430,17 @@ def test_the_infra_edge_forwards_the_web_port_to_the_waf_only_and_answers_ping_a
     assert "net.ipv4.ip_forward = 1" in text("infra/install.sh")
 
 
-def test_the_infra_bridges_the_two_ids_legs_with_no_address_on_them():
+def test_the_infra_names_the_nic_the_sensor_reads_by_the_address_the_slot_hands_it():
     boot = text("infra/slot-boot")
+    named = assigned("infra/slot-boot")["SENSED_NAME"]
 
-    assert "Bridge=%s" in boot and "Kind=bridge" in boot
-    assert 'ip addr flush dev "$leg"' in boot
-    assert "tso off gso off gro off lro off" in boot, "the sensor sees the frames as they cross the wire"
-    assert assigned("infra/slot-boot")["BRIDGE"] == "br0"
+    assert named == SensorConfig.interface == assigned("infra/tcpdump")["INTERFACE"]
+    assert 'sensed_named "$(held_by "$SENSED")"' in boot
+    assert 'ip link property add dev "$1" altname "$SENSED_NAME"' in boot, (
+        "the router's NIC keeps its own name and address; the sensor and the analyst's tcpdump read it as dmz")
+    assert 'offloads_off "$1"' in boot and "tso off gso off gro off lro off" in boot, (
+        "the sensor sees the frames as they cross the wire")
+    assert "bridge" not in boot.lower() and "flush" not in boot
 
 
 def test_the_infra_runs_the_customers_program_as_its_own_account_from_the_plan_the_platform_writes():

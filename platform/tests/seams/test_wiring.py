@@ -11,7 +11,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 PARAMETERS = {"key_name": "cr-platform", "control_network": "net-mgmt", "control_group": "g-cr-mgmt",
               "senders_group": "g-cr-senders",
               **{f"{kind}_{role}": f"{kind}-{role}" for kind in ("image", "flavor") for role in stack_plan.ROLES},
-              **{f"group_{lan}": f"g-lan-{lan}" for lan in ("internet", "dmz", "web-outer", "web-inner", "mgmt")}}
+              **{f"group_{lan}": f"g-lan-{lan}" for lan in ("internet", "dmz", "web", "mgmt")}}
 
 
 def neutron(wargame="w1", slot=1):
@@ -75,19 +75,27 @@ def test_neutron_s_ports_give_every_device_its_lans_and_addresses_and_leave_out_
 
     assert {("cr-kali", "internet", "5.188.10.10/24", "internet"), ("cr-kali", "internet", "73.0.0.10/24", "internet"),
             ("cr-edge", "internet", "121.134.88.42/29", "internet"), ("cr-edge", "dmz", "10.30.0.1/24", "dmz"),
-            ("cr-waf", "dmz", "10.30.0.247/24", "dmz"), ("cr-waf", "web-outer", "10.30.128.247/24", "web-outer"),
-            ("cr-waf", "mgmt", "172.29.0.12/24", "mgmt"), ("site", "web-inner", "10.30.128.59/24", "web-inner"),
+            ("cr-waf", "dmz", "10.30.0.247/24", "dmz"), ("cr-waf", "web", "10.30.128.247/24", "web"),
+            ("cr-waf", "mgmt", "172.29.0.12/24", "mgmt"), ("site", "web", "10.30.128.59/24", "web"),
             ("log-server", "mgmt", "172.29.0.10/24", "mgmt")} <= found
     assert not [one for one in found if one[2].startswith("10.31.")], "the platform's control network is not drawn"
 
 
-def test_the_ids_is_read_with_its_two_legs_and_none_of_their_dummy_addresses():
+def test_the_ids_is_read_from_the_router_s_dmz_port_it_reads_and_holds_no_address_of_its_own():
     wires = wired()
     [ids] = [one for one in wires.containers if one.sniffs]
+    [edge] = [one for one in wires.containers if one.service == "cr-edge"]
 
-    assert ids.service == "cr-ids" and set(wires.legs(ids).values()) == {"web-outer", "web-inner"}
-    assert ids.addresses == (), "the legs' fixed IPs are flushed at boot and stand on no interface"
-    assert "10.30.128.251" not in repr(topology.graph(learner(), wires))
+    assert ids.service == "cr-ids" and wires.legs(ids) == {"dmz": "dmz"}
+    assert ids.addresses == (), "the sensor reads the router's NIC and answers on no address"
+    assert ("dmz", "10.30.0.1/24") in edge.addresses, "the router keeps the address on the NIC the sensor reads"
+    assert dict(ids.attached)["dmz"] == dict(edge.attached)["dmz"], "one NIC: the router's dmz port"
+
+
+def test_no_port_of_the_slot_has_its_port_security_turned_off():
+    _, _, ports = neutron()
+
+    assert ports and all(port.get("port_security_enabled") is not False for port in ports)
 
 
 def test_a_slot_s_wiring_is_read_from_neutron_over_http(monkeypatch):
@@ -105,33 +113,32 @@ def test_a_slot_s_wiring_is_read_from_neutron_over_http(monkeypatch):
     openstack.forget()
 
 
-def test_the_ids_stands_inline_between_the_waf_and_the_web_servers_switch():
+def test_the_ids_hangs_off_the_dmz_switch_and_the_waf_reaches_the_web_servers_switch_itself():
     drawn = drawn_map()
     shown = links(drawn)
 
     assert [(zone["id"], zone["caption"]) for zone in drawn["zones"]] == [
-        ("internet", "internet"), ("dmz", "dmz"), ("web-inner", "web"), ("mgmt", "mgmt")], (
-        "the WAF's back leg meets only the IDS, so it is a cable, not a switch")
-    assert shown[("waf", "sensor:cr-ids")] == "10.30.128.247"
-    assert shown[("sensor:cr-ids", "switch:web-inner")] == ""
-    assert ("waf", "switch:web-inner") not in shown and ("w1.range.fsl.aps.or.kr", "switch:web-inner") in shown
+        ("internet", "internet"), ("dmz", "dmz"), ("web", "web"), ("mgmt", "mgmt")]
+    assert shown[("sensor:cr-ids", "switch:dmz")] == "", "the sensor reads a NIC and answers on no address"
+    assert shown[("waf", "switch:web")] == "10.30.128.247" and ("w1.range.fsl.aps.or.kr", "switch:web") in shown
+    assert not [pair for pair in shown if "sensor:cr-ids" in pair and pair != ("sensor:cr-ids", "switch:dmz")]
     assert {edge["kind"] for edge in drawn["edges"]} == {"link"}, "no mirror, no dashed line"
     placed = nodes_of(drawn)
-    assert placed["sensor:cr-ids"]["x"] == placed["switch:web-inner"]["x"]
-    assert placed["waf"]["y"] < placed["sensor:cr-ids"]["y"] < placed["switch:web-inner"]["y"]
+    assert placed["sensor:cr-ids"]["x"] == placed["switch:dmz"]["x"]
+    assert placed["switch:dmz"]["y"] < placed["sensor:cr-ids"]["y"] < placed["switch:web"]["y"]
 
 
 def test_each_network_is_one_switch_and_each_interface_on_it_is_one_link_to_it():
     assert sorted(links(drawn_map())) == sorted([
         ("kali", "switch:internet"), ("router", "switch:internet"), ("router", "switch:dmz"),
-        ("waf", "switch:dmz"), ("waf", "sensor:cr-ids"), ("waf", "switch:mgmt"), ("sensor:cr-ids", "switch:web-inner"),
-        ("w1.range.fsl.aps.or.kr", "switch:web-inner"), ("log-server", "switch:mgmt")])
+        ("waf", "switch:dmz"), ("waf", "switch:web"), ("waf", "switch:mgmt"), ("sensor:cr-ids", "switch:dmz"),
+        ("w1.range.fsl.aps.or.kr", "switch:web"), ("log-server", "switch:mgmt")])
 
 
 def test_a_corp_slot_draws_corp_and_no_board():
     drawn = drawn_map("w2", slot=2)
 
-    assert links(drawn)[("w2.range.fsl.aps.or.kr", "switch:web-inner")] == "10.30.128.59"
+    assert links(drawn)[("w2.range.fsl.aps.or.kr", "switch:web")] == "10.30.128.59"
     assert not {"w1.range.fsl.aps.or.kr", "w1-db"} & {node["id"] for node in drawn["nodes"]}
 
 
@@ -204,13 +211,13 @@ def test_a_device_whose_ports_are_gone_is_not_drawn():
     assert ("waf", "switch:mgmt") not in links(drawn)
 
 
-def test_the_waf_stands_in_the_dmz_the_ids_and_servers_in_the_web_box_and_the_router_between_boxes():
+def test_the_waf_and_the_ids_stand_in_the_dmz_the_servers_in_the_web_box_and_the_router_between_boxes():
     drawn = drawn_map()
     placed = nodes_of(drawn)
     boxes = {zone["id"]: zone["box"] for zone in drawn["zones"]}
 
-    assert inside(placed["waf"], boxes["dmz"]) and inside(placed["w1.range.fsl.aps.or.kr"], boxes["web-inner"])
-    assert inside(placed["sensor:cr-ids"], boxes["web-inner"]) and inside(placed["log-server"], boxes["mgmt"])
+    assert inside(placed["waf"], boxes["dmz"]) and inside(placed["w1.range.fsl.aps.or.kr"], boxes["web"])
+    assert inside(placed["sensor:cr-ids"], boxes["dmz"]) and inside(placed["log-server"], boxes["mgmt"])
     assert not any(inside(placed["router"], box) for box in boxes.values())
 
 

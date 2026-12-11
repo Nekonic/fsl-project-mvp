@@ -264,7 +264,7 @@ def test_a_capture_runs_tcpdump_on_the_sensor_interface_in_the_background_and_st
     suricata.stop_capture(node, held)
 
     assert held == suricata.Capture(pid=4242, path="/var/lib/cr-probes/board/board-sqli-union.pcap")
-    assert "timeout 30 tcpdump --immediate-mode -i br0 -Z root -U -s 0 -w /var/lib/cr-probes/board/board-sqli-union.pcap" in node.sent[0].text
+    assert "timeout 30 tcpdump --immediate-mode -i dmz -Z root -U -s 0 -w /var/lib/cr-probes/board/board-sqli-union.pcap" in node.sent[0].text
     assert "kill -INT 4242" in node.sent[1].text
 
 
@@ -280,5 +280,5 @@ def test_a_capture_answers_only_once_tcpdump_says_it_is_listening():
 
 def test_a_capture_that_did_not_start_says_so():
     with pytest.raises(suricata.RulesUnreadable):
-        suricata.capture(FakeRunner().answer("tcpdump", "tcpdump: br0: No such device", 1), SENSOR,
+        suricata.capture(FakeRunner().answer("tcpdump", "tcpdump: dmz: No such device", 1), SENSOR,
                          "/var/lib/cr-probes/x.pcap", 5)

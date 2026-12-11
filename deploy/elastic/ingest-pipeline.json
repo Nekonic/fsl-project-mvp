@@ -1,5 +1,5 @@
 {
-  "description": "Set the event time, drop the routing field, and attach geo information to the source IP.",
+  "description": "Set the event time, drop the routing field, take the client from X-Forwarded-For only when the range's edge proxy sent the request, and attach geo information to the source IP.",
   "processors": [
     {
       "remove": {
@@ -35,28 +35,28 @@
       "set": {
         "field": "proxy_ip",
         "copy_from": "src_ip",
-        "if": "ctx.event?.module == 'suricata' && ctx.alert?.xff != null"
+        "if": "ctx.event?.module == 'suricata' && ctx.src_ip == '10.30.0.1' && ctx.alert?.xff != null"
       }
     },
     {
       "set": {
         "field": "src_ip",
         "copy_from": "alert.xff",
-        "if": "ctx.event?.module == 'suricata' && ctx.alert?.xff != null"
+        "if": "ctx.event?.module == 'suricata' && ctx.src_ip == '10.30.0.1' && ctx.alert?.xff != null"
       }
     },
     {
       "set": {
         "field": "proxy_ip",
         "copy_from": "src_ip",
-        "if": "ctx.event?.module == 'suricata' && ctx.alert?.xff == null && ctx.xff != null"
+        "if": "ctx.event?.module == 'suricata' && ctx.src_ip == '10.30.0.1' && ctx.alert?.xff == null && ctx.xff != null"
       }
     },
     {
       "set": {
         "field": "src_ip",
         "copy_from": "xff",
-        "if": "ctx.event?.module == 'suricata' && ctx.alert?.xff == null && ctx.xff != null"
+        "if": "ctx.event?.module == 'suricata' && ctx.src_ip == '10.30.0.1' && ctx.alert?.xff == null && ctx.xff != null"
       }
     },
     {

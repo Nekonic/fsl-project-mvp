@@ -1,13 +1,17 @@
 from sandbox import declaration
 
 
-def test_the_one_sensor_stands_inline_behind_the_waf_on_the_slot_s_infra_node():
+def test_the_one_sensor_reads_the_router_s_nic_on_the_lan_it_shares_with_the_waf_s_front():
     for definition in declaration.read().definitions.values():
         sensor = definition.filling("sensor")
-        legs = [port for port in definition.ports if port.device == sensor.name]
+        [read] = [port for port in definition.ports if port.sensor]
+        waf = definition.filling("waf")
 
-        assert sensor.node == "cr-infra" and {port.lan for port in legs} == {"web-outer", "web-inner"}
-        assert all(port.ids for port in legs), "the sensor's legs carry no address, so nothing reaches it on them"
+        assert read.sensor == sensor.name and read.node == sensor.node == "cr-infra"
+        assert read.device == definition.filling("edge").name and read.lan == "dmz", (
+            "the sensor reads the router's dmz NIC, so every request to the WAF passes it before the WAF decides")
+        assert any(port.device == waf.name and port.lan == read.lan for port in definition.ports)
+        assert not [port for port in definition.ports if port.device == sensor.name], "the sensor holds no port"
 
 
 def test_the_sensor_starts_on_the_rules_each_wargame_names():

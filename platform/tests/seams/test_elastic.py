@@ -32,18 +32,43 @@ def test_suricata_alert_becomes_one_detection():
     assert det["detection_id"] == "es1"
     assert det["raw"] == suricata_alert()
 
-def test_an_alert_behind_the_waf_is_attributed_to_the_client_its_transaction_names_in_x_forwarded_for():
+def test_an_alert_on_a_request_the_edge_proxy_sent_is_attributed_to_the_client_its_transaction_names():
     from telemetry.elastic import normalize_all
 
-    alert = suricata_alert(src_ip="10.30.129.247", flow_id=7, tx_id=0)
+    alert = suricata_alert(src_ip="10.30.0.1", flow_id=7, tx_id=0)
     request = {"event": {"module": "suricata"}, "event_type": "http", "flow_id": 7, "tx_id": 0,
-               "src_ip": "10.30.129.247", "xff": "5.188.10.10"}
+               "src_ip": "10.30.0.1", "xff": "5.188.10.10"}
 
     [det] = normalize_all([("es1", alert), ("es2", request)])
 
     assert det["src_ip"] == "5.188.10.10", (
         "Suricata raises a URI alert before it has read the headers, so only the transaction's http record "
         "carries the X-Forwarded-For address")
+
+
+@pytest.mark.parametrize("pipelined", [True, False])
+def test_an_x_forwarded_for_a_client_wrote_itself_never_moves_the_alert_s_source(pipelined):
+    from telemetry.elastic import normalize_all
+
+    alert = suricata_alert(src_ip="5.188.10.10", flow_id=8, tx_id=0)
+    request = {"event": {"module": "suricata"}, "event_type": "http", "flow_id": 8, "tx_id": 0,
+               "src_ip": "5.188.10.10", "xff": "8.8.8.8", **({"proxy_ip": None} if pipelined else {})}
+
+    [det] = normalize_all([("es1", alert), ("es2", request)])
+
+    assert det["src_ip"] == "5.188.10.10", "only the edge proxy's X-Forwarded-For names the client"
+
+
+def test_a_record_the_pipeline_already_moved_to_the_client_still_joins_its_alert():
+    from telemetry.elastic import normalize_all
+
+    alert = suricata_alert(src_ip="10.30.0.1", flow_id=9, tx_id=0)
+    request = {"event": {"module": "suricata"}, "event_type": "http", "flow_id": 9, "tx_id": 0,
+               "src_ip": "5.188.10.10", "proxy_ip": "10.30.0.1", "xff": "5.188.10.10"}
+
+    [det] = normalize_all([("es1", alert), ("es2", request)])
+
+    assert det["src_ip"] == "5.188.10.10"
 
 def test_suricata_non_alert_events_are_dropped():
     assert normalize("es1", suricata_alert(event_type="http")) == []

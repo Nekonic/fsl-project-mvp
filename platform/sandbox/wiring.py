@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 LAN_TAG = "cr.lan="
 DEVICE_TAG = "cr.device="
+SENSOR_TAG = "cr.sensor="
 CONTROL = "control"
 
 
@@ -84,9 +85,11 @@ def from_neutron(networks: list[dict], subnets: list[dict], ports: list[dict],
         entry = held.setdefault(device, {"addresses": [], "attached": [], "sniffs": []})
         mac = str(port.get("mac_address") or "").lower()
         entry["attached"].append((lan, mac))
-        if port.get("port_security_enabled") is False:
-            entry["sniffs"].append(lan)
-            continue
+        sensor = _tagged(port, SENSOR_TAG)
+        if sensor:
+            reading = held.setdefault(sensor, {"addresses": [], "attached": [], "sniffs": []})
+            reading["attached"].append((lan, mac))
+            reading["sniffs"].append(lan)
         for fixed in port.get("fixed_ips") or ():
             cidr = cidrs.get(fixed.get("subnet_id"))
             if cidr:

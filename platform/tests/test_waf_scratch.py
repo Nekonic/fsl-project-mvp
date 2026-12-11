@@ -185,7 +185,7 @@ def test_the_infra_runs_the_offline_replay_with_the_live_sensor_s_image_and_sett
     assert 'install -d -m 0700 "$RULE_TEST_DIR"' in script
     assert expanded(INFRA / "install.sh", "$EVE_DIR") == sensor.live_logs
     assert suricata.scratch_of(sensor, "test-1").startswith(sensor.scratch + "/")
-    assert live["node"] == "cr-infra" and sensor.interface == "br0"
+    assert live["node"] == "cr-infra" and sensor.interface == "dmz"
     assert {"tcpdump", "docker.io"} <= set(re.search(r"^installed (.+)", script, re.M)[1].split()), (
         "rules.suricata.capture records the probe pcaps on the IDS bridge with tcpdump")
 

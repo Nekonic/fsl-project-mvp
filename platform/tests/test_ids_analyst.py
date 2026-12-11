@@ -91,10 +91,10 @@ def capture(tmp_path: Path, *argv: str) -> subprocess.CompletedProcess:
     return subprocess.run(["sh", "-c", script, "tcpdump", *argv], capture_output=True, text=True, cwd=tmp_path)
 
 
-@pytest.mark.parametrize("argv", [("-i", "eth0"), ("-i", "br0", "-z", "/bin/sh", "-w", "x.pcap"),
-                                  ("-i", "br0", "-w", "/tmp/x.pcap"), ("-i", "br0", "-c", "1x"),
-                                  ("-i", "br0", "-w", "x.pcap", "port", "80", "-Z", "root"),
-                                  ("-i", "br0", "-r", "x.pcap")])
+@pytest.mark.parametrize("argv", [("-i", "eth0"), ("-i", "dmz", "-z", "/bin/sh", "-w", "x.pcap"),
+                                  ("-i", "dmz", "-w", "/tmp/x.pcap"), ("-i", "dmz", "-c", "1x"),
+                                  ("-i", "dmz", "-w", "x.pcap", "port", "80", "-Z", "root"),
+                                  ("-i", "dmz", "-r", "x.pcap")])
 def test_a_capture_refuses_another_interface_a_file_outside_the_home_and_any_other_option(tmp_path, argv):
     ran = capture(tmp_path, *argv)
 
@@ -102,12 +102,12 @@ def test_a_capture_refuses_another_interface_a_file_outside_the_home_and_any_oth
 
 
 def test_a_capture_writes_the_sensor_s_interface_to_a_file_in_the_home_and_a_bare_one_prints(tmp_path):
-    written = capture(tmp_path, "-i", "br0", "-c", "10", "-w", "cap.pcap", "tcp", "port", "80")
-    shown = capture(tmp_path, "-i", "br0", "-nn", "port", "80")
+    written = capture(tmp_path, "-i", "dmz", "-c", "10", "-w", "cap.pcap", "tcp", "port", "80")
+    shown = capture(tmp_path, "-i", "dmz", "-nn", "port", "80")
 
     assert written.returncode == 0 and (tmp_path / "cap.pcap").read_text() == (
-        "-i br0 -U -s 0 -c 10 -w - -- tcp port 80\n")
-    assert shown.returncode == 0 and shown.stdout == "-i br0 -nn -- port 80\n"
+        "-i dmz -U -s 0 -c 10 -w - -- tcp port 80\n")
+    assert shown.returncode == 0 and shown.stdout == "-i dmz -nn -- port 80\n"
 
 
 @pytest.mark.parametrize("wargame", WARGAMES)

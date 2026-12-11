@@ -39,7 +39,7 @@ def test_every_wargame_plans_four_nodes_on_its_own_lans():
     for wargame in DECLARED.definitions:
         plan = planned(wargame)
         assert {node.role for node in plan.nodes} == set(stack_plan.ROLES)
-        assert [lan.name for lan in plan.lans] == ["internet", "dmz", "web-outer", "web-inner", "mgmt"]
+        assert [lan.name for lan in plan.lans] == ["internet", "dmz", "web", "mgmt"]
         assert plan.logged == "mgmt"
 
 
@@ -79,15 +79,12 @@ def test_the_infra_holds_every_customer_address_and_none_is_kali_s_or_on_the_def
     assert "73.0.0.11" in customers and "73.0.0.10" not in customers
 
 
-def test_the_ids_legs_have_port_security_off_and_dummy_addresses_in_the_web_lan():
+def test_the_sensor_reads_the_router_s_dmz_nic_and_the_infra_finds_it_by_its_address():
     plan = planned()
-    legs = [one for one in plan.ports if one.ids]
+    [read] = [one for one in plan.ports if one.sensor]
 
-    assert {(one.node, one.lan) for one in legs} == {("cr-infra", "web-outer"), ("cr-infra", "web-inner")}
-    assert [one for one in plan.ports if not one.secured] == legs, "port security is off on the two legs only"
-    assert all(ipaddress.ip_address(one.address) in ipaddress.ip_network("10.30.128.0/24") for one in legs), (
-        "Nova boots no port without a fixed IP")
-    assert slot_env(plan.node("cr-infra"))["IDS_LEGS"].split() == [one.address for one in legs]
+    assert (read.node, read.device, read.lan, read.sensor) == ("cr-infra", "cr-edge", "dmz", "cr-ids")
+    assert slot_env(plan.node("cr-infra"))["SENSED"] == read.address == "10.30.0.1"
 
 
 def test_the_infra_is_told_its_slot_the_waf_s_front_its_upstream_and_where_logs_go():
@@ -95,7 +92,7 @@ def test_the_infra_is_told_its_slot_the_waf_s_front_its_upstream_and_where_logs_
 
     customers = env.pop("CUSTOMERS")
     assert env == {"SLOT": "2", "WAF_FRONT": "10.30.0.247", "UPSTREAM": "5.188.10.10",
-                   "IDS_LEGS": "10.30.128.251 10.30.128.252", "LOG_SERVER": "172.29.0.10", "COLLECTOR": COLLECTOR,
+                   "SENSED": "10.30.0.1", "LOG_SERVER": "172.29.0.10", "COLLECTOR": COLLECTOR,
                    "SITES": "w1.range.fsl.aps.or.kr"}
     assert customers
     assert planned().node("cr-infra").ports[0].address == "121.134.88.42", "the role finds the wan by this address"
@@ -119,7 +116,7 @@ def test_the_target_runs_its_own_wargame_on_its_web_address(wargame):
 
     assert env["WARGAME"] == wargame and env["SITE_PORT"] == "80"
     [port] = plan.node("cr-target").ports
-    assert port.lan == "web-inner" and port.address == env["SITE_ADDRESS"]
+    assert port.lan == "web" and port.address == env["SITE_ADDRESS"]
     assert env["SITE_NAME"] == f"{wargame}.range.fsl.aps.or.kr"
 
 
@@ -242,6 +239,25 @@ def test_the_infra_is_ready_only_once_suricata_answers_on_its_command_socket():
     assert ("systemctl start slot-boot.service sensor.service && for _ in $(seq 300); do suricatasc -c uptime "
             ">/dev/null 2>&1 && break; sleep 1; done && suricatasc -c uptime; then") in script, (
         "configure loads the baseline rules through that socket right after the slot is ready")
+
+
+def test_a_sensed_port_must_be_a_nic_of_the_sensor_s_own_node_and_only_one_is_read():
+    def elsewhere(topology):
+        topology["nodes"]["cr-waf"]["ports"][0]["sensor"] = "cr-ids"
+        topology["nodes"]["cr-infra"]["ports"][1].pop("sensor")
+
+    def twice(topology):
+        topology["nodes"]["cr-infra"]["ports"][2]["sensor"] = "cr-ids"
+
+    def no_sensor(topology):
+        topology["nodes"]["cr-infra"]["ports"][1]["sensor"] = "cr-edge"
+
+    with pytest.raises(ValueError, match="its own node"):
+        refused_template(elsewhere)
+    with pytest.raises(ValueError, match="one NIC"):
+        refused_template(twice)
+    with pytest.raises(ValueError, match="role 'sensor'"):
+        refused_template(no_sensor)
 
 
 def test_a_definition_that_puts_a_port_outside_its_lan_or_without_an_address_is_refused():

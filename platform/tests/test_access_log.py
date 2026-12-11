@@ -166,7 +166,7 @@ def test_the_kibana_alert_search_shows_refused_access_records_only():
     assert re.search(r"event\.module : \W*nginx\W", saved) is None
 
 
-def test_the_ingest_pipeline_puts_the_client_behind_the_waf_in_src_ip_and_keeps_the_waf_in_proxy_ip():
+def test_the_ingest_pipeline_puts_the_client_the_edge_proxy_names_in_src_ip_and_keeps_the_proxy_in_proxy_ip():
     processors = json.loads(PIPELINE.read_text())["processors"]
     sets = [step["set"] for step in processors if "set" in step]
     located = next(index for index, step in enumerate(processors)
@@ -177,9 +177,21 @@ def test_the_ingest_pipeline_puts_the_client_behind_the_waf_in_src_ip_and_keeps_
     assert {(one["field"], one["copy_from"]) for one in sets if "copy_from" in one} == {
         ("proxy_ip", "src_ip"), ("src_ip", "alert.xff"), ("src_ip", "xff")}
     assert all("suricata" in one["if"] for one in sets if "copy_from" in one)
-    assert moved and max(moved) < located, "the client is located, not the WAF's internal address"
+    assert moved and max(moved) < located, "the client is located, not the proxy's internal address"
     copies = [step["set"] for step in processors if "set" in step and "copy_from" in step["set"]]
-    assert [one["field"] for one in copies[:2]] == ["proxy_ip", "src_ip"], "the WAF address is kept before it is replaced"
+    assert [one["field"] for one in copies[:2]] == ["proxy_ip", "src_ip"], "the proxy address is kept before it is replaced"
+
+
+def test_x_forwarded_for_names_the_client_only_when_the_range_s_edge_proxy_sent_the_request():
+    processors = json.loads(PIPELINE.read_text())["processors"]
+    trusted = [step["set"]["if"] for step in processors if "set" in step and "copy_from" in step["set"]]
+    topology = yaml.safe_load((ROOT / "deploy/range/topology.yaml").read_text())
+    [sensed] = [port["address"] for node in topology["nodes"].values() for port in node.get("ports") or ()
+                if port.get("sensor")]
+
+    assert elastic.PROXY_ADDRESSES == (sensed,), "the edge proxy stands on the NIC the sensor reads"
+    assert trusted and all(f"ctx.src_ip == '{sensed}'" in condition for condition in trusted), (
+        "on the leg the sensor reads, a client's own X-Forwarded-For would move its alerts to a forged address")
 
 
 def test_every_waf_log_document_carries_an_event_type_so_event_type_alert_finds_the_waf_s_alerts():

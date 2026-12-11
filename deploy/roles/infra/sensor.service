@@ -1,5 +1,5 @@
 [Unit]
-Description=Suricata on the IDS bridge
+Description=Suricata on the router's dmz NIC
 Requires=docker.service slot-boot.service
 After=docker.service slot-boot.service
 ConditionPathExists=/etc/slot.env
@@ -13,7 +13,7 @@ ExecStart=/usr/bin/docker run --rm --name sensor --pull never --network host \
   -v /var/lib/suricata/rules:/var/lib/suricata/rules \
   -v /var/log/suricata:/var/log/suricata \
   jasonish/suricata@sha256:7ca2546f7f2735f621b981b6a5ec84fb962984636f7629a1a2fa6a324d4b6840 \
-  -c /etc/suricata/suricata.yaml --af-packet=br0
+  -c /etc/suricata/suricata.yaml --af-packet=dmz
 ExecStop=/usr/bin/docker stop sensor
 Restart=on-failure
 RestartSec=5

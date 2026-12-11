@@ -3,7 +3,7 @@ set -eu
 
 TCPDUMP=/usr/bin/tcpdump
 ANALYST=analyst
-INTERFACE=br0
+INTERFACE=dmz
 HOME_DIR=/home/analyst
 
 [ "$(id -u)" = 0 ] && [ "${SUDO_USER:-}" = "$ANALYST" ] || exec "$TCPDUMP" "$@"

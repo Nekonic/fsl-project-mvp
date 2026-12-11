@@ -44,15 +44,11 @@ class Port:
     device: str
     lan: str
     address: str = ""
-    ids: bool = False
+    sensor: str = ""
     origins: bool = False
     forwards: bool = False
     pairs: tuple[str, ...] = ()
     extra: tuple[str, ...] = ()
-
-    @property
-    def secured(self) -> bool:
-        return not self.ids
 
 
 @dataclass(frozen=True)
@@ -124,9 +120,7 @@ class Definition:
         for device in self.devices.values():
             if device.node not in self.nodes:
                 raise ValueError(f"{self.wargame}: {device.name} runs on {device.node!r}, which is no node")
-        legs = [port for port in self.ports if port.ids]
-        if legs and (len(legs) != 2 or len({port.node for port in legs}) != 1):
-            raise ValueError(f"{self.wargame}: an inline IDS is two legs on one node")
+        self.check_sensed()
         roles = [role for device in self.devices.values() for role in device.roles]
         twice = sorted({role for role in roles if roles.count(role) > 1})
         if twice:
@@ -136,6 +130,21 @@ class Definition:
             raise ValueError(f"{self.wargame}: a wargame with its own target image needs a device in the role "
                              f"{SITE_ROLE!r} for the WAF to reach")
 
+
+    def check_sensed(self) -> None:
+        sensed = [port for port in self.ports if port.sensor]
+        if len(sensed) > 1:
+            raise ValueError(f"{self.wargame}: the sensor reads one NIC, and {len(sensed)} ports name a sensor")
+        for port in sensed:
+            sensor = self.devices.get(port.sensor)
+            if sensor is None or "sensor" not in sensor.roles:
+                raise ValueError(f"{self.wargame}: {port.node}'s port on {port.lan} names {port.sensor!r}, "
+                                 f"which is no device in the role 'sensor'")
+            if sensor.node != port.node:
+                raise ValueError(f"{self.wargame}: {port.sensor} runs on {sensor.node} and reads a NIC of "
+                                 f"{port.node}; a sensor reads a NIC of its own node")
+            if not port.address:
+                raise ValueError(f"{self.wargame}: the NIC {port.sensor} reads has no fixed IP to be found by")
 
     def check_upstream(self) -> None:
         waf = [device for device in self.devices.values() if "waf" in device.roles]
@@ -183,7 +192,8 @@ class Plan:
 
 def _port(node: str, entry: dict) -> Port:
     return Port(node=node, device=entry["device"], lan=entry["lan"], address=str(entry.get("address") or ""),
-                ids=bool(entry.get("ids")), origins=bool(entry.get("origins")), forwards=bool(entry.get("forwards")))
+                sensor=str(entry.get("sensor") or ""), origins=bool(entry.get("origins")),
+                forwards=bool(entry.get("forwards")))
 
 
 def _device(name: str, entry: dict) -> Device:
@@ -300,7 +310,7 @@ def environment(definition: Definition, ports: tuple[Port, ...], role: str, slot
         edge = definition.filling("edge")
         [front] = [wired.facing("edge", definition.devices[device].roles[0]) for device in edge.forwards.values()]
         return {"SLOT": str(slot), "WAF_FRONT": front, "UPSTREAM": upstream,
-                "IDS_LEGS": " ".join(port.address for port in ports if port.ids),
+                "SENSED": next((port.address for port in ports if port.sensor), ""),
                 "LOG_SERVER": wired.of("log-server")[0].address, "COLLECTOR": collector,
                 "SITES": site, "CUSTOMERS": " ".join(customers)}
     return {"WARGAME": definition.wargame, "SITE_ADDRESS": definition.site_address,

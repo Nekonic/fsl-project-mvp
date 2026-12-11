@@ -105,7 +105,7 @@ class SensorConfig:
     settings_file: str = "/etc/suricata/suricata.yaml"
     live_logs: str = "/var/log/suricata"
     scratch: str = "/var/lib/cr-ruletest"
-    interface: str = "br0"
+    interface: str = "dmz"
     snapshot: str = f"{RELOAD_SNAPSHOTS}/ids"
 
 

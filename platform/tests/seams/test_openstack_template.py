@@ -45,21 +45,24 @@ def test_a_slot_is_one_net_per_lan_and_nothing_routes_or_floats(stack):
     assert kinds == {"OS::Neutron::Net", "OS::Neutron::Subnet", "OS::Neutron::Port", "OS::Nova::Server"}, (
         "no Neutron router, router interface or floating IP: the slot's fake internet has no way out")
     assert sorted(net["name"] for net in of_type(stack, "OS::Neutron::Net").values()) == sorted(
-        f"cr-slot-3-{lan}" for lan in ("internet", "dmz", "web-outer", "web-inner", "mgmt"))
+        f"cr-slot-3-{lan}" for lan in ("internet", "dmz", "web", "mgmt"))
     for subnet in of_type(stack, "OS::Neutron::Subnet").values():
         assert subnet["enable_dhcp"] is False and subnet["gateway_ip"] is None, (
             "fixed IPs come from the config drive's network_data.json, and no subnet offers a gateway")
 
 
-def test_port_security_is_off_only_on_the_two_ids_legs(stack):
-    unsecured = {name for name, port in of_type(stack, "OS::Neutron::Port").items()
-                 if port.get("port_security_enabled") is False}
-
-    assert unsecured == {"port_cr-infra_web-outer", "port_cr-infra_web-inner"}
+def test_every_port_keeps_port_security_and_its_lan_s_group(stack):
     for name, port in of_type(stack, "OS::Neutron::Port").items():
-        assert ("security_groups" in port) != (name in unsecured)
-        if name not in unsecured and lan_of(port) != "control":
+        assert "port_security_enabled" not in port, name
+        if lan_of(port) != "control":
             assert port["security_groups"] == [{"get_param": f"group_{lan_of(port)}"}]
+
+
+def test_only_the_router_s_dmz_port_is_tagged_as_the_one_the_sensor_reads(stack):
+    tagged = {name: [tag for tag in port["tags"] if tag.startswith("cr.sensor=")]
+              for name, port in of_type(stack, "OS::Neutron::Port").items()}
+
+    assert {name: tags for name, tags in tagged.items() if tags} == {"port_cr-infra_dmz": ["cr.sensor=cr-ids"]}
 
 
 def test_kali_stands_only_on_the_internet_and_the_platform_s_control_network(stack):
@@ -75,21 +78,20 @@ def test_kali_stands_only_on_the_internet_and_the_platform_s_control_network(sta
 
 
 def test_the_waf_and_the_target_have_no_way_to_the_internet_but_through_the_router(stack):
-    assert sorted(lan_of(port) for port in ports_of(stack, "cr-waf").values()) == ["control", "dmz", "mgmt",
-                                                                                    "web-outer"]
-    assert sorted(lan_of(port) for port in ports_of(stack, "cr-target").values()) == ["control", "web-inner"]
+    assert sorted(lan_of(port) for port in ports_of(stack, "cr-waf").values()) == ["control", "dmz", "mgmt", "web"]
+    assert sorted(lan_of(port) for port in ports_of(stack, "cr-target").values()) == ["control", "web"]
     nets = {lan_of(port) for node in ("cr-waf", "cr-target") for port in ports_of(stack, node).values()}
     assert "internet" not in nets
 
 
-def test_the_web_leg_reaches_the_targets_only_across_the_ids_bridge(stack):
-    outer = {node for node in ("cr-waf", "cr-target", "cr-infra", "cr-kali")
-             if any(lan_of(port) == "web-outer" for port in ports_of(stack, node).values())}
-    inner = {node for node in ("cr-waf", "cr-target", "cr-infra", "cr-kali")
-             if any(lan_of(port) == "web-inner" for port in ports_of(stack, node).values())}
+def test_the_waf_reaches_the_target_on_the_web_lan_and_nothing_else_stands_on_it(stack):
+    web = {node for node in ("cr-waf", "cr-target", "cr-infra", "cr-kali")
+           if any(lan_of(port) == "web" for port in ports_of(stack, node).values())}
+    dmz = {node for node in ("cr-waf", "cr-target", "cr-infra", "cr-kali")
+           if any(lan_of(port) == "dmz" for port in ports_of(stack, node).values())}
 
-    assert outer == {"cr-waf", "cr-infra"} and inner == {"cr-target", "cr-infra"}, (
-        "the WAF and the targets share no network, so every packet between them crosses the IDS")
+    assert web == {"cr-waf", "cr-target"}, "the WAF proxies to the target directly; no sensor stands between them"
+    assert dmz == {"cr-waf", "cr-infra"}, "every request reaches the WAF across the router's dmz NIC the sensor reads"
 
 
 @pytest.mark.parametrize("wargame", ["w1", "w2"])
@@ -98,7 +100,7 @@ def test_the_slot_s_mgmt_lan_admits_only_the_waf_s_logs_to_the_log_server(wargam
 
     assert groups["mgmt"][1] == [{"direction": "ingress", "protocol": "tcp", "port_range_min": 514,
                                   "port_range_max": 514, "remote_ip_prefix": "172.29.0.0/24"}]
-    assert groups["web-outer"][1] == [{"direction": "ingress", "remote_ip_prefix": "10.30.128.0/24"}]
+    assert groups["web"][1] == [{"direction": "ingress", "remote_ip_prefix": "10.30.128.0/24"}]
 
 
 def test_every_slot_shares_one_security_group_per_rule_set_so_the_pool_fits_the_group_quota():
@@ -106,7 +108,7 @@ def test_every_slot_shares_one_security_group_per_rule_set_so_the_pool_fits_the_
              for wargame in ("w1", "w2") for slot in (1, 4)}
 
     names = {name for groups in named.values() for name, _ in groups.values()}
-    assert len(names) == 3, "everywhere (internet, dmz), the web subnet (both legs), the logs on mgmt"
+    assert len(names) == 3, "everywhere (internet, dmz), the web subnet, the logs on mgmt"
     assert all(name.startswith("cr-lan-") for name in names)
     assert named[("w1", 1)] == named[("w1", 4)] == named[("w2", 1)]
 
