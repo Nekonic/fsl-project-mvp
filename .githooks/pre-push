@@ -20,8 +20,8 @@ check_dev_push() {
   if ! git -C "$scratch/tree" -c user.name=pre-push -c user.email=pre-push@localhost merge -q --no-edit "$pushed" >/dev/null 2>&1; then
     echo "pre-push: $remote/dev and the pushed commit do not merge cleanly"
     code=1
-  elif grep -qxF "$(git -C "$scratch/tree" rev-parse 'HEAD^{tree}')" "${CR_VERIFIED_TREES:-$HOME/.cache/fsl-work/verified-trees.txt}" 2>/dev/null; then
-    echo "pre-push: this exact tree already passed bin/verify --changed; not run again"
+  elif grep -qxF "$base $(git -C "$scratch/tree" rev-parse 'HEAD^{tree}')" "${CR_VERIFIED_TREES:-$HOME/.cache/fsl-work/verified-trees.txt}" 2>/dev/null; then
+    echo "pre-push: this exact tree already passed bin/verify --changed against $remote/dev; not run again"
     code=0
   else
     echo "pre-push: bin/verify --changed on the merge of $remote/dev and the pushed commit"

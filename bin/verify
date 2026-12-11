@@ -97,6 +97,7 @@ fi
 
 if [ "$CHANGED" = 1 ]; then
   section "selection"
+  [ -z "$BASE" ] && RECORD_BASE="$(git merge-base HEAD origin/dev 2>/dev/null)"
   PLAN="$(mktemp)"
   if ! "$PY" bin/select-tests ${BASE:+"$BASE"} --plan "$PLAN"; then
     fail "bin/select-tests crashed - run bin/verify --fast instead"
@@ -339,9 +340,9 @@ fi
 section "result"
 if [ "$FAILED" = 0 ] && [ "$CHANGED" = 1 ]; then
   printf '\033[32mthe tests the change reaches are green\033[0m — bin/verify --fast before a commit that touches shared code\n'
-  if status="$(git status --porcelain 2>/dev/null)" && [ -z "$status" ]; then
+  if [ -n "${RECORD_BASE:-}" ] && status="$(git status --porcelain 2>/dev/null)" && [ -z "$status" ]; then
     verified="${CR_VERIFIED_TREES:-$HOME/.cache/fsl-work/verified-trees.txt}"
-    mkdir -p "$(dirname "$verified")" && git rev-parse 'HEAD^{tree}' >> "$verified"
+    mkdir -p "$(dirname "$verified")" && echo "$RECORD_BASE $(git rev-parse 'HEAD^{tree}')" >> "$verified"
   fi
 elif [ "$FAILED" = 0 ]; then
   printf '\033[32mall green\033[0m — safe to commit\n'

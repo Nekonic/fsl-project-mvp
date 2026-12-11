@@ -197,3 +197,19 @@ def test_a_run_with_an_untracked_file_records_no_tree(tmp_path, changed_checkout
     assert untracked.returncode == 0, untracked.stdout + untracked.stderr
     assert len(recorded(tmp_path)) == 1, (
         "an untracked file took part in the run but is not in HEAD's tree, so that tree was not what passed")
+
+
+def test_a_tree_is_recorded_with_the_base_its_change_was_read_from_and_only_from_origin_dev(tmp_path, changed_checkout):
+    base = git_in(changed_checkout, "rev-parse", "origin/dev")
+    (changed_checkout / "platform/tests/test_x.py").write_text("def test_x():\n    pass\n")
+    git_in(changed_checkout, "commit", "-qam", "a change")
+    tree = git_in(changed_checkout, "rev-parse", "HEAD^{tree}")
+
+    nothing_changed = verify_changed(tmp_path, changed_checkout, "HEAD")
+    assert nothing_changed.returncode == 0, nothing_changed.stdout + nothing_changed.stderr
+    assert recorded(tmp_path) == [], (
+        "bin/verify --changed HEAD reads no change and runs no test, yet it whitelisted the tree for pre-push")
+
+    since_origin_dev = verify_changed(tmp_path, changed_checkout)
+    assert since_origin_dev.returncode == 0, since_origin_dev.stdout + since_origin_dev.stderr
+    assert recorded(tmp_path) == [f"{base} {tree}"]

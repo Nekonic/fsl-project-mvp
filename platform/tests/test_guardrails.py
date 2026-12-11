@@ -392,6 +392,46 @@ def test_main_takes_only_a_released_tag_and_dev_and_main_only_fast_forwards(tmp_
     assert pushed_to(tmp_path, f"(delete) {zero} refs/heads/work {second}").returncode == 0
 
 
+def test_pre_push_skips_bin_verify_only_for_a_tree_recorded_against_the_fetched_origin_dev(tmp_path):
+    origin, work = tmp_path / "origin.git", tmp_path / "work"
+    subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
+    work.mkdir()
+
+    def git(*arguments):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", *arguments], cwd=work,
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    ran = tmp_path / "verify-ran"
+    git("init", "-q")
+    (work / ".githooks").mkdir()
+    (work / ".githooks/pre-push").write_bytes((ROOT / ".githooks/pre-push").read_bytes())
+    (work / "bin").mkdir()
+    (work / "bin/verify").write_text(f'#!/bin/sh\ntouch "{ran}"\n')
+    for path in (".githooks/pre-push", "bin/verify"):
+        (work / path).chmod(0o755)
+    git("add", "-A")
+    git("commit", "-qm", "one")
+    git("remote", "add", "origin", str(origin))
+    git("push", "-q", "origin", "HEAD:refs/heads/dev")
+    base = git("rev-parse", "HEAD")
+    git("commit", "-qm", "two", "--allow-empty")
+    pushed, tree = git("rev-parse", "HEAD"), git("rev-parse", "HEAD^{tree}")
+    record = tmp_path / "verified-trees.txt"
+
+    def pushes(recorded):
+        record.write_text(recorded + "\n")
+        ran.unlink(missing_ok=True)
+        done = subprocess.run([str(work / ".githooks/pre-push"), "origin", str(origin)], cwd=work, text=True,
+                              input=f"refs/heads/dev {pushed} refs/heads/dev {base}\n", capture_output=True,
+                              timeout=60, env={**os.environ, "CR_VERIFIED_TREES": str(record)})
+        assert done.returncode == 0, done.stdout + done.stderr
+        return ran.exists()
+
+    assert pushes(f"{'1' * 40} {tree}"), "a tree verified against another base is not this push's change"
+    assert pushes(tree), "a record without its base says nothing of the change it ran"
+    assert not pushes(f"{base} {tree}")
+
+
 def test_a_commit_message_with_an_attribution_line_is_refused(tmp_path):
     def refused(message):
         (tmp_path / "message").write_text(message)
