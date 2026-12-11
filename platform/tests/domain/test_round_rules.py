@@ -42,6 +42,15 @@ def test_a_human_defender_s_third_mistake_ends_the_round_and_a_bot_s_never_does(
     assert ended(state(defender_mistakes=5, defender_counted=False)) is None
 
 
+def test_a_third_mistake_made_before_the_time_limit_ends_the_round_as_defender_failed_though_read_after_it():
+    read_late = dict(now=T0 + timedelta(seconds=120), time_limit_s=60, defender_mistakes=3, defender_counted=True)
+
+    assert ended(state(**read_late, third_mistake_at=T0 + timedelta(seconds=59))) == "defender_failed"
+    assert ended(state(**read_late, third_mistake_at=T0 + timedelta(seconds=60))) == "time_limit"
+    assert ended(state(**read_late, third_mistake_at=None)) == "time_limit"
+    assert ended(state(**{**read_late, "defender_counted": False}, third_mistake_at=T0)) == "time_limit"
+
+
 def test_losing_every_objective_ends_the_round():
     assert ended(state(objectives_lost=2)) == "all_objectives_lost"
     assert ended(state(objectives_total=0, objectives_lost=0)) is None

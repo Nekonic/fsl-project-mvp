@@ -277,6 +277,26 @@ def test_the_third_customer_mistake_ends_the_round_as_defender_failed(as_defende
     assert [(one["kinds"], one["addresses"]) for one in shown["mistakes"]] == [(["customer_refused"], [CUSTOMER])] * 3
 
 
+def test_a_third_mistake_made_before_the_time_limit_but_read_after_it_ends_the_round_as_defender_failed(
+        board_round, defender, cyber_range, es):
+    service.record_live_waf(board_round, service.SETUP)
+    versions = [reloaded(board_round, cyber_range, HTTP, f"deny {CUSTOMER};\n# {n}\n") for n in range(3)]
+    found = back_in_time(board_round, *versions)
+    found.snapshot["round"]["time_limit_s"] = 9 * 60
+    Round.objects.filter(pk=found.pk).update(snapshot=found.snapshot, ends_at=found.started + timedelta(minutes=9))
+    for n, minutes in enumerate((7, 5, 3)):
+        logged(es, f"c{n}", CUSTOMER, minutes)
+
+    lifecycle.catch_up(Round.objects.get(pk=found.pk))
+
+    ended = Round.objects.get(pk=board_round.pk)
+    third = Mistake.objects.filter(round=board_round).order_by("at")[2].at
+    assert third < ended.ends_at
+    assert (ended.end_reason, ended.ended) == ("defender_failed", ended.ends_at), (
+        f"end_reason={ended.end_reason}; third mistake at {third}, time limit at {ended.ends_at}")
+    assert ObjectiveLoss.objects.get(round=board_round).penalty is True
+
+
 def test_an_ids_reload_is_recorded_with_no_test_and_nothing_answered(board_round, defender, cyber_range):
     service.record_live_ids(board_round, service.SETUP)
     cyber_range.runner("sensor").edited(SEARCH_RULE, reloaded=True)

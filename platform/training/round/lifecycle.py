@@ -657,7 +657,13 @@ def state_of(found: Round, at: datetime) -> RoundState:
         origins_total=left.total, origins_left=left.left,
         benign_passes=customers.passes(found), benign_listed=bool(customers.benign_cases(found)),
         defender_mistakes=Mistake.objects.filter(round=found, side="defence").count(),
-        defender_counted=bool(found.matchup) and round_rules.mistakes_counted(found.matchup))
+        defender_counted=bool(found.matchup) and round_rules.mistakes_counted(found.matchup),
+        third_mistake_at=third_mistake_at(found))
+
+
+def third_mistake_at(found: Round) -> datetime | None:
+    made = Mistake.objects.filter(round=found, side="defence").order_by("at", "id").values_list("at", flat=True)
+    return next(iter(made[round_rules.MISTAKES_ALLOWED - 1:round_rules.MISTAKES_ALLOWED]), None)
 
 
 def end_if_all_objectives_lost(found: Round) -> Round:

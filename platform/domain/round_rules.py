@@ -78,6 +78,7 @@ class RoundState:
     benign_listed: bool = True
     defender_mistakes: int = 0
     defender_counted: bool = False
+    third_mistake_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -90,15 +91,23 @@ def may_end(state: RoundState) -> bool:
     return not state.benign_listed or state.benign_passes >= 1
 
 
+def time_limit_at(state: RoundState) -> datetime | None:
+    if state.time_limit_s is None or state.started_at is None:
+        return None
+    return state.started_at + timedelta(seconds=state.time_limit_s)
+
+
+def failed_before(state: RoundState, limit_at: datetime) -> bool:
+    return (defender_failed(state.defender_mistakes, state.defender_counted)
+            and state.third_mistake_at is not None and state.third_mistake_at < limit_at)
+
+
 def ended(state: RoundState) -> str | None:
     if state.phase != Phase.RUNNING:
         return None
-    if (
-        state.time_limit_s is not None
-        and state.started_at is not None
-        and state.now >= state.started_at + timedelta(seconds=state.time_limit_s)
-    ):
-        return TIME_LIMIT
+    limit_at = time_limit_at(state)
+    if limit_at is not None and state.now >= limit_at:
+        return DEFENDER_FAILED if failed_before(state, limit_at) else TIME_LIMIT
     if defender_failed(state.defender_mistakes, state.defender_counted):
         return DEFENDER_FAILED
     if state.objectives_total and state.objectives_lost >= state.objectives_total:
