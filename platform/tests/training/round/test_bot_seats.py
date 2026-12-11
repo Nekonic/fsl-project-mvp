@@ -1,3 +1,6 @@
+from pathlib import Path
+
+from domain.round_rules import BOT, PLAYERS, Side
 from testing import factories
 from tests.shape import refused
 from tests.training.round.conftest import bot_round, published, url
@@ -5,6 +8,8 @@ from training.content import problems as content
 from training.models import BotNote, BotRun, Player, Round, RoundRecord
 from training.round import lifecycle as service
 from training.round import records
+
+ROOT = Path(__file__).resolve().parents[4]
 
 
 def test_round_create_seats_the_attack_bot_at_the_asked_step(as_learner, allocation, bot_problem, learner):
@@ -66,3 +71,16 @@ def test_the_bot_s_own_output_rows_are_for_staff_only_and_a_learner_reads_the_de
     assert [row for row in learner_sees + learner_record if row["kind"] == "bot_note"] == [], (
         "review r27 A2: the learner's debrief showed about 45 봇 출력 rows")
     assert [row["kind"] for row in staff_sees + staff_record].count("bot_note") == 2
+
+
+BOT_SEAT_SAID = {Side.ATTACK: "공격 봇", Side.DEFENCE: "방어 봇"}
+
+
+def test_the_readme_has_a_step_picked_for_every_seat_a_bot_takes():
+    seats = {side for players in PLAYERS.values() for side, kind in players.items() if kind == BOT}
+    said = [line for line in (ROOT / "README.md").read_text(encoding="utf-8").splitlines() if "봇 단계" in line]
+
+    assert set(BOT_SEAT_SAID) == seats and said
+    assert [line for line in said if any(word in line for word in BOT_SEAT_SAID.values())
+            and not all(word in line for word in BOT_SEAT_SAID.values())] == []
+

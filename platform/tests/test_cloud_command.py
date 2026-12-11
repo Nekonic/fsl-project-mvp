@@ -1,6 +1,9 @@
+import ast
 import importlib.util
+import inspect
 import io
 import itertools
+import re
 import signal
 import subprocess
 from importlib.machinery import SourceFileLoader
@@ -686,3 +689,36 @@ def test_up_checks_again_an_example_an_earlier_run_left_with_no_passed_version()
     assert checked(platform, []) == {"w1": "passed", "w2": "passed"}, (
         "an interrupted or failed check of an example left it out of the lobby, and no screen starts a check; "
         "a staff wargame of its own and a draft over a passed version are the staff's to check")
+
+
+README = ROOT / "README.md"
+UP_STEP_WORDS = {"import_examples": "예제 워게임", "prepare": "남긴 자원", "check_examples": "점검",
+                 "fill": "`compute.pool`"}
+
+
+def readme_section(heading: str) -> str:
+    text = README.read_text(encoding="utf-8")
+    start = text.index(f"\n### {heading}\n") + 1
+    return text[start:text.index("\n### ", start)]
+
+
+def test_the_readme_lists_the_up_steps_in_the_order_up_takes_them():
+    calls = [node for node in ast.walk(ast.parse(inspect.getsource(command().up)))
+             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)]
+    called = [node.func.id for node in sorted(calls, key=lambda node: (node.lineno, node.col_offset))]
+    steps = [" ".join(step.split()) for step in re.findall(r"^\d+\. (.+(?:\n(?!\d+\. )\S.*)*)", readme_section("up"), re.M)]
+    taken = [next((number for number, step in enumerate(steps) if word in step), None) for word in UP_STEP_WORDS.values()]
+
+    assert [name for name in called if name[0].islower()] == list(UP_STEP_WORDS)
+    assert None not in taken and taken == sorted(taken), (taken, steps)
+    assert "`compute.pool`이 0" in steps[taken[-1]], steps[taken[-1]]
+
+
+def test_the_readme_says_init_takes_the_shell_s_os_variables_before_the_kolla_admin_entry():
+    module = command()
+    source = inspect.getsource(module.admin_connection)
+    variable = re.search(r'environ\.get\("(OS_\w+)"\)', source)[1]
+    said = " ".join(readme_section("init").split())
+
+    assert source.index(variable) < source.index("KOLLA_CLOUDS.is_file()")
+    assert f"`{variable}`" in said and said.index(f"`{variable}`") < said.index(f"`{module.KOLLA_ADMIN}`"), said

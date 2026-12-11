@@ -1697,3 +1697,13 @@ def test_the_example_cloud_settings_name_every_port_the_platform_opens_to_the_al
 
     assert tcp and udp
     assert [port for port in (*tcp, *udp) if not re.search(rf"\b{port}\b", comment)] == [], comment
+
+
+@pytest.mark.parametrize("document", ["README.md", "docs/ARCHITECTURE.md"])
+def test_a_document_giving_the_range_build_time_gives_the_measured_span_and_cites_openstack_6_1(document):
+    measured = re.search(r"A build measured alone takes (\d+) min (\d+) s to (\d+) min (\d+) s", openstack_section("6.1"))
+    [line] = [line for line in (ROOT / document).read_text(encoding="utf-8").splitlines()
+              if "혼자" in line and re.search(r"\d+분 \d+초", line)]
+
+    assert "{}분 {}초~{}분 {}초".format(*measured.groups()) in line and re.search(r"`docs/OPENSTACK\.md` §?6\.1\b", line), line
+

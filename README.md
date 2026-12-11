@@ -55,7 +55,7 @@ args로 넘깁니다.
 ## 구성
 
 플랫폼 VM 한 대에서 콘솔과 API, Elasticsearch, Kibana가 돌아갑니다. 라운드는 range 하나에서 진행합니다. range는
-VM 네 대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니다(혼자일 때 2분 22초, 12-09 측정). 미리 띄워 둘 수는 워게임마다
+VM 네 대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니다(혼자 만들 때 2분 22초~2분 39초, `docs/OPENSTACK.md` §6.1). 미리 띄워 둘 수는 워게임마다
 `compute.pool`로 정하고 기본은 0입니다(`docs/OPENSTACK.md` §6.4).
 
 | VM | 역할 |
@@ -122,7 +122,8 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
 
 ### init
 
-관리자 인증 정보는 `/etc/kolla/clouds.yaml`의 `kolla-admin` 항목에서 읽습니다. 다시 실행하면 없는 것만 만듭니다.
+관리자 인증 정보는 셸에 `OS_AUTH_URL`이 있으면 셸의 `OS_*` 변수에서, 없으면 `/etc/kolla/clouds.yaml`의 `kolla-admin`
+항목에서 읽습니다. 다시 실행하면 없는 것만 만듭니다.
 실패했을 때의 메시지와 조치는 아래 "문제 해결"에 있습니다.
 
 | 항목 | 동작 |
@@ -142,9 +143,13 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
 
 1. `cloud.yaml`의 `cloud`가 가리키는 `clouds.yaml` 항목으로 로그인합니다.
 2. `keys.key_name` Nova 키페어가 없으면 `keys.key_file`의 공개키로 등록합니다.
-3. 플랫폼 stack, 공용 네트워크 `cr-mgmt`, 보안 그룹을 만듭니다.
-4. 이전 range가 남긴 자원을 지웁니다.
-5. range stack을 만들고 부팅을 기다린 뒤 IDS 기본 룰을 올립니다.
+3. 플랫폼 stack을 만듭니다.
+4. 워게임 버전이 하나도 없는 저장소면 예제 워게임 w1, w2를 가져옵니다.
+5. 공용 네트워크 `cr-mgmt`와 보안 그룹을 만들고 이전 range가 남긴 자원을 지웁니다.
+6. 가져온 예제, 통과한 버전이 없는 예제, 가져오기만 하고 점검하지 않은 워게임 버전을 점검합니다. 하나라도 통과하지
+   못하면 점검 줄을 출력하고 멈춥니다.
+7. 워게임마다 `compute.pool`만큼 range stack을 만들고 부팅과 IDS 기본 룰 적용을 기다립니다. `compute.pool`이 0(기본)이면
+   stack을 만들지 않습니다.
 
 실패하면 원인을 출력하고 멈춥니다. 원인을 고친 뒤 같은 명령을 다시 실행하면 멈춘 곳부터 이어 갑니다.
 플랫폼 VM과 역할 이미지는 apt 패키지를 카카오 미러(`mirror.kakao.com`)에서 받습니다.
@@ -173,7 +178,7 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
    만듭니다. 순서는 [docs/WARGAME-GUIDE.md](docs/WARGAME-GUIDE.md)에 있습니다.
 4. 메인 화면의 "문제"에서 워게임이나 문제를 고르고 "range 열기"를 누르면 range 하나를 받습니다. 준비된 range가
    없으면 그때 만들고, range 화면에 "준비 중"과 누른 뒤 지난 시간이 보입니다.
-5. 대전 방식과 플레이어를 정해 라운드를 만들고 시작합니다. 공격 봇과 붙을 때는 봇 단계도 고릅니다.
+5. 대전 방식과 플레이어를 정해 라운드를 만들고 시작합니다. 봇과 붙을 때는 봇 단계도 고릅니다.
 6. 방어 콘솔의 왼쪽 메뉴에는 Kibana, 구성도, 터미널이 있습니다. WAF 파일은 WAF 터미널에서 고친 뒤
    `sudo nginx -t`와 `sudo nginx -s reload`로 반영하고, IDS 룰은 IDS 터미널에서 고친 뒤 `sudo suricata -T`와
    `sudo suricatasc -c reload-rules`로 반영합니다.
@@ -301,7 +306,7 @@ CR_PROBES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker compose -f /
   볼륨을 읽으므로 `platform`과 `refill`이 멈춰 있어도 됩니다. 이 tar를 받지 못하면 방금 받은 `store-<시각>.pgdump`도
   지우고 실패로 끝나므로, probes 없는 store가 가장 새 백업으로 남지 않습니다.
 - 컨테이너 안에서 `pg_restore --list`로 읽히는지 확인한 뒤에만 이 이름을 붙입니다.
-- 첫 계정 하나 말고 아무 행도 없는 DB는 백업하지 않고, 이전 백업도 지우지 않습니다.
+- 첫 계정 하나와 워게임, 워게임 버전 말고 아무 행도 없는 DB는 백업하지 않고, 이전 백업도 지우지 않습니다.
 - `--keep`(기본 1)보다 많은 이전 백업은 지웁니다. 예전 SQLite 백업(`db-<시각>.sqlite3`)과 예전 UTC 이름
   (`...Z.pgdump`)도 시각 순서로 함께 셉니다. 손으로 이름 붙인 파일은 지우지 않습니다.
 

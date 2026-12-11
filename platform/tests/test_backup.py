@@ -566,3 +566,16 @@ def test_a_restore_of_an_archive_named_by_hand_restores_the_store_and_says_no_pr
 
     assert f"restored {archive}" in printed
     assert f"no probes archive goes with {archive}: its name holds no store-<stamp>.pgdump stamp" in printed
+
+
+SET_UP_BY_THE_DEPLOY_SAID = {"auth_user": "첫 계정 하나", "training_wargame": "워게임(?! 버전)",
+                             "training_wargameversion": "워게임 버전"}
+
+
+def test_the_readme_names_every_table_the_deploy_alone_fills_where_it_says_which_store_is_not_backed_up():
+    module = load_backup()
+    [said] = [line for line in (ROOT / "README.md").read_text(encoding="utf-8").splitlines() if "백업하지 않고" in line]
+
+    assert set(SET_UP_BY_THE_DEPLOY_SAID) == set(module.SET_UP_BY_THE_DEPLOY) and module.FIRST_ACCOUNTS == 1
+    assert [table for table, words in SET_UP_BY_THE_DEPLOY_SAID.items() if not re.search(words, said)] == [], said
+
