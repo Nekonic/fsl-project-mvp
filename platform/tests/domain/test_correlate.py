@@ -84,6 +84,24 @@ def test_a_window_case_takes_an_alert_whose_marker_names_a_request_sent_from_ano
     assert [match.detection_ids for match in result.matches] == [("copied",), ()]
 
 
+def test_a_window_case_keeps_an_alert_whose_marker_no_request_sent():
+    result = correlate(
+        [case(correlation="window", source_ip="10.0.0.1"), case("fired", source_ip="10.0.0.1")],
+        [det("stray", marker="never-sent", src_ip="10.0.0.1", at=3)],
+    )
+
+    assert [match.detection_ids for match in result.matches] == [("stray",), ()]
+
+
+def test_a_window_case_with_no_path_takes_an_alert_on_any_request_target_of_its_origin():
+    alert = DetectionRecord(detection_id="d1", timestamp=T0 + timedelta(seconds=3), src_ip="10.0.0.1", marker=None,
+                            uri="/x")
+
+    result = correlate([case(correlation="window", source_ip="10.0.0.1")], [alert])
+
+    assert result.matches[0].detection_ids == ("d1",)
+
+
 def test_an_origin_request_takes_only_the_alerts_on_its_own_request_target():
     def tunnelled(action_id, path):
         return ActionRecord(action_id=action_id, kind="origin_request", marker=f"log:{action_id}", correlation="window",
