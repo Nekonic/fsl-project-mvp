@@ -1,5 +1,3 @@
-import json
-
 import pytest
 
 import plays
@@ -9,16 +7,8 @@ CANDIDATE = (
     'alert http any any -> any any (msg:"candidate catch-all"; '
     'flow:established,to_server; http.uri; content:"/"; sid:9009981; rev:1;)\n'
 )
-MANIFEST = plays.WARGAMES / "w1" / "probes" / "manifest.json"
+REPLAYED_MARKERS = ("check-", "replay-")
 SETUP = plays.Setup(wargame="w1", title="Acceptance rule test isolation board")
-
-
-def probe_markers() -> set[str]:
-    if not MANIFEST.is_file():
-        return set()
-    cases = json.loads(MANIFEST.read_text()).get("cases") or {}
-    return {str(entry.get("marker") or case) if isinstance(entry, dict) else case
-            for case, entry in cases.items() if entry is not None}
 
 
 def ground_truth(played: plays.Played) -> list[tuple[str, str]]:
@@ -66,8 +56,9 @@ def test_a_rule_test_adds_no_detection_to_the_round(tested_round):
         "a live case fired after the reloads drew no alert, so the round's ingest proves nothing about the probes")
     seen = {alert["id"] for alert in tested_round["before_alerts"]}
     new = [alert for alert in tested_round["after_alerts"] if alert["id"] not in seen]
-    from_probes = [alert for alert in new if alert["request_id"] in probe_markers() or alert["src_ip"] == "127.0.0.1"]
+    from_probes = [alert for alert in new
+                   if (alert["request_id"] or "").startswith(REPLAYED_MARKERS) or alert["src_ip"] == "127.0.0.1"]
 
     assert from_probes == [], (
-        f"the reload checks' probes reached the round's alerts: {from_probes[:5]}; the IDS check must read its own "
-        f"scratch eve.json and the WAF check its own audit log")
+        f"the WAF reload's replayed requests reached the round's alerts: {from_probes[:5]}; the replay must read "
+        f"its own scratch audit log")

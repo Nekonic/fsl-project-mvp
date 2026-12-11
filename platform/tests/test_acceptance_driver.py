@@ -12,6 +12,7 @@ CONFTEST = TEST / "conftest.py"
 SHARED_ROUNDS = TEST / "shared_rounds.py"
 CRITERIA = TEST / "test_acceptance.py"
 RULE_CHANGES = TEST / "test_rule_changes.py"
+RULE_TEST_ISOLATION = TEST / "test_rule_test_isolation.py"
 
 
 def executed(spec, monkeypatch):
@@ -253,3 +254,28 @@ def test_the_run_s_last_close_names_every_allocation_that_would_not_close(monkey
 
     assert list(left) == [5] and "server_error" in left[5], left
     assert [played.closed for played in opened] == [True, False, True]
+
+
+def loaded(monkeypatch, path: Path):
+    return executed(importlib.util.spec_from_file_location(path.stem, path), monkeypatch)
+
+
+def isolation_round(*new_alerts) -> dict:
+    live = {"id": 1, "request_id": "0f3c9a", "src_ip": "10.20.0.7", "signature": "SQL Injection"}
+    return {"before_alerts": [], "after_alerts": [live, *new_alerts], "live": "0f3c9a"}
+
+
+@pytest.mark.parametrize("request_id", ["replay-41-0123456789abcdef", "check-0123456789ab"])
+def test_rule_test_isolation_fails_when_a_reload_check_s_replayed_request_reaches_the_round_s_alerts(
+        monkeypatch, driver, request_id):
+    isolation = loaded(monkeypatch, RULE_TEST_ISOLATION)
+    leaked = {"id": 2, "request_id": request_id, "src_ip": "10.20.0.3", "signature": "SQL Injection"}
+
+    with pytest.raises(AssertionError, match="reached the round's alerts"):
+        isolation.test_a_rule_test_adds_no_detection_to_the_round(isolation_round(leaked))
+
+
+def test_rule_test_isolation_holds_when_only_the_live_case_alerted(monkeypatch, driver):
+    isolation = loaded(monkeypatch, RULE_TEST_ISOLATION)
+
+    isolation.test_a_rule_test_adds_no_detection_to_the_round(isolation_round())
