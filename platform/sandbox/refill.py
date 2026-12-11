@@ -119,16 +119,6 @@ def owed(store: Store, clock: Clock = time.time) -> list[Refill]:
             and not (refill.state == STARTING and refill.deadline > clock())]
 
 
-def claim(store: Store, clock: Clock, slot: int, wargame: str = "", replaced: tuple[str, ...] = (),
-          wait: float = WAIT) -> bool:
-    with _guarded(store):
-        if standing(store, slot).state in OWED:
-            return False
-        store.put(Refill(slot=slot, state=BUILDING, wargame=wargame, replaced=tuple(replaced),
-                         deadline=clock() + wait))
-        return True
-
-
 @dataclass(frozen=True)
 class Started:
     before: Refill
@@ -210,11 +200,6 @@ def retried(refill: Refill, clock: Clock, reason: str) -> Refill:
 def release(store: Store, slot: int) -> None:
     with _guarded(store):
         store.put(Refill(slot=slot))
-
-
-def failed(store: Store, slot: int, reason: str) -> None:
-    with _guarded(store):
-        store.put(replace(standing(store, slot), state=FAILED, reason=reason))
 
 
 def advance(store: Store, clock: Clock, adapter) -> Refill:

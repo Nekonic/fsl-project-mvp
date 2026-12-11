@@ -46,10 +46,16 @@ def store(request, tmp_path):
     return MemoryStore() if request.param == "memory" else refill.FileStore(tmp_path / "refill")
 
 
-def test_a_claimed_slot_refills_one_advance_at_a_time_until_its_new_stack_is_set_up(store):
+def build_started(store, clock, slot: int = 1, wargame: str = "", replaced: tuple[str, ...] = (),
+                  wait: float = refill.WAIT) -> None:
+    assert refill.start(store, clock, slot, wargame, replaced)
+    refill.started(store, clock, slot, wait=wait)
+
+
+def test_a_slot_being_built_refills_one_advance_at_a_time_until_its_new_stack_is_set_up(store):
     clock, slot = Clock(), Slot(plans=[OLD, BUILDING, ACTIVE])
 
-    assert refill.claim(store, clock, 1, "w1", replaced=("old",))
+    build_started(store, clock, 1, "w1", replaced=("old",))
     assert refill.advance(store, clock, slot).state == refill.BUILDING
     assert refill.advance(store, clock, slot).state == refill.BUILDING
     done = refill.advance(store, clock, slot)
@@ -59,17 +65,21 @@ def test_a_claimed_slot_refills_one_advance_at_a_time_until_its_new_stack_is_set
     assert refill.owed(store) == []
 
 
-def test_a_slot_already_refilling_cannot_be_claimed_twice(store):
+@pytest.mark.parametrize("state", [refill.STARTING, refill.BUILDING, refill.CONFIGURING, refill.DELETING,
+                                   refill.REFILLING])
+def test_a_build_does_not_start_on_a_slot_whose_refill_is_under_way(store, state):
     clock = Clock()
+    store.put(refill.Refill(slot=1, state=state, wargame="w1", replaced=("old",), deadline=clock.now + 60,
+                            reason="", hold="h1" if state == refill.REFILLING else ""))
+    before = refill.standing(store, 1)
 
-    assert refill.claim(store, clock, 1)
-    assert not refill.claim(store, clock, 1)
-    assert [one.slot for one in refill.owed(store)] == [1]
+    assert refill.start(store, clock, 1, "w2") is None
+    assert refill.standing(store, 1) == before
 
 
 def test_an_unreachable_cloud_is_waited_for_until_the_deadline(store):
     clock, slot = Clock(), Slot(plans=[RangeUnavailable("keystone down")])
-    refill.claim(store, clock, 1, wait=60)
+    build_started(store, clock, wait=60)
 
     assert refill.advance(store, clock, slot).state == refill.BUILDING
     clock.now += 61
@@ -80,7 +90,7 @@ def test_an_unreachable_cloud_is_waited_for_until_the_deadline(store):
 
 def test_configure_is_retried_while_the_slot_is_unreachable_then_succeeds(store):
     clock, slot = Clock(), Slot(plans=[ACTIVE], configure=[RangeUnavailable("ssh refused")])
-    refill.claim(store, clock, 1)
+    build_started(store, clock)
 
     assert refill.advance(store, clock, slot).state == refill.CONFIGURING
     assert refill.advance(store, clock, slot).state == refill.IDLE
@@ -94,7 +104,7 @@ def test_configure_is_retried_while_the_slot_is_unreachable_then_succeeds(store)
 ])
 def test_a_slot_that_cannot_be_refilled_fails_with_the_reason(store, plan, configure, said):
     clock = Clock()
-    refill.claim(store, clock, 1)
+    build_started(store, clock)
 
     failed = refill.advance(store, clock, Slot(plans=[plan], configure=configure))
 
@@ -111,7 +121,7 @@ def test_an_idle_slot_advances_to_nothing(store):
 
 def test_the_file_store_survives_a_restart(tmp_path):
     clock = Clock()
-    refill.claim(refill.FileStore(tmp_path), clock, 3, "w2", replaced=("a", "b"))
+    build_started(refill.FileStore(tmp_path), clock, 3, "w2", replaced=("a", "b"))
 
     again = refill.FileStore(tmp_path)
 
@@ -128,7 +138,7 @@ def test_a_slot_emptied_while_its_refill_step_runs_stays_empty(store):
             refill.release(store, 1)
             return super().ensure_slot(wargame)
 
-    refill.claim(store, clock, 1, "w1", replaced=("old",))
+    build_started(store, clock, 1, "w1", replaced=("old",))
 
     assert refill.advance(store, clock, EmptiedMeanwhile(plans=[BUILDING])).state == refill.IDLE
     assert refill.owed(store) == []
@@ -160,7 +170,6 @@ def test_a_slot_held_for_its_reset_is_not_ready_not_rebuilt_and_shown_running(st
 
     assert refill.standing(store, 1).state == refill.REFILLING and refill.owed(store) == []
     assert refill.standing(store, 1).shown()["state"] == "running"
-    assert refill.claim(store, Clock(), 1, "w1", replaced=("old",))
 
 
 class Deleting:
@@ -222,7 +231,7 @@ def test_the_wait_between_delete_retries_stops_growing_at_its_ceiling():
 
 def test_a_start_whose_allocation_was_not_saved_is_undone_to_what_stood_before(store):
     clock = Clock()
-    refill.failed(store, 1, "slot 1 was not set up in time")
+    store.put(refill.Refill(slot=1, state=refill.FAILED, wargame="w1", reason="slot 1 was not set up in time"))
     before = refill.standing(store, 1)
 
     begun = refill.start(store, clock, 1, "w1")

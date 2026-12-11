@@ -16,7 +16,7 @@ from telemetry import events as log
 from testing import factories, fakerange
 from testing.fakes import JUDGE_CHECK, check_runner
 from tests.shape import refused
-from tests.training.round.conftest import driven, published, pvp, url
+from tests.training.round.conftest import build_failed, driven, published, pvp, url
 from training.content import problems as content
 from training.defence import rules
 from training.attack import origins
@@ -295,7 +295,7 @@ def test_a_press_while_the_pool_is_filled_keeps_the_build_it_started_on_a_failed
         on_demand, make_user, monkeypatch):
     on_demand.slots = 1
     on_demand.room = False
-    refill.failed(sandbox.store(), 1, "slot 1's stack was not created and set up in time")
+    build_failed(1, "slot 1's stack was not created and set up in time")
     reading_plans = type(on_demand).plan_slots
     pressed = []
 
@@ -444,7 +444,7 @@ def test_a_press_in_another_process_while_a_range_is_left_never_reads_ready_with
 def test_a_range_that_did_not_build_closes_its_allocation_with_the_reason_and_deletes_its_stack(
         as_learner, on_demand, learner):
     opened = as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json").json()
-    refill.failed(sandbox.store(), 1, "slot 1's stack was not created and set up in time")
+    build_failed(1, "slot 1's stack was not created and set up in time")
 
     read = as_learner.get(f"/api/allocations/{opened['allocation']}/").json()
 
@@ -454,7 +454,7 @@ def test_a_range_that_did_not_build_closes_its_allocation_with_the_reason_and_de
 
 def test_the_refill_service_closes_an_allocation_whose_range_did_not_build(on_demand, make_user):
     held = allocations.open_allocation(make_user("first"), "w1")
-    refill.failed(sandbox.store(), 1, "slot 1's stack was not created and set up in time")
+    build_failed(1, "slot 1's stack was not created and set up in time")
 
     assert allocations.close_failed_builds() == [held.pk]
     assert Allocation.objects.get(pk=held.pk).closed_reason == "range_build_failed"
@@ -531,7 +531,7 @@ def test_a_return_whose_delete_call_failed_leaves_the_delete_owed_to_the_refill_
 def test_a_press_on_a_number_whose_build_failed_deletes_the_stack_left_there_and_builds_a_fresh_one(
         cloud, make_user):
     cloud.shares = {}
-    refill.failed(sandbox.store(), 1, "slot 1 was not set up in time: ssh refused")
+    build_failed(1, "slot 1 was not set up in time: ssh refused")
     assert cloud.in_slot(1).stood == "w1"
 
     held = allocations.open_allocation(make_user("second"), "w1")

@@ -54,7 +54,7 @@ def test_filling_the_pool_leaves_a_free_slot_whose_stack_stands_ready_as_it_is(a
 
 
 def test_filling_the_pool_reads_only_the_free_slots_that_stand_idle_from_the_cloud(as_staff, cloud, allocation):
-    refill.claim(service.store(), service.clock, 2, "w2")
+    service.store().put(refill.building(service.clock, 2, "w2"))
 
     as_staff.post("/api/staff/range/pool/")
 
@@ -77,7 +77,7 @@ def test_filling_the_pool_deletes_the_free_ready_ranges_above_each_wargame_s_cou
 def test_filling_a_pool_of_none_keeps_a_range_an_allocation_holds_and_one_being_built(as_staff, cloud, allocation):
     cloud.slots = 3
     cloud.shares = {}
-    refill.claim(service.store(), service.clock, 3, "w1")
+    service.store().put(refill.building(service.clock, 3, "w1"))
 
     as_staff.post("/api/staff/range/pool/")
 

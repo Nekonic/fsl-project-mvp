@@ -1,5 +1,9 @@
+import dataclasses
+
 import pytest
 
+from sandbox import refill
+from sandbox import service as sandbox
 from testing import factories, fakerange
 from testing.fakes import FakeElastic
 from training.content import problems as content
@@ -41,6 +45,11 @@ def as_operator(as_learner):
 @pytest.fixture
 def other(make_user):
     return make_user("opponent")
+
+
+def build_failed(number: int, reason: str) -> None:
+    kept = sandbox.store()
+    kept.put(dataclasses.replace(refill.standing(kept, number), state=refill.FAILED, reason=reason))
 
 
 def url(found, rest: str = "") -> str:

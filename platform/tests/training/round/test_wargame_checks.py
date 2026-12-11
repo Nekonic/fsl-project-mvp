@@ -9,7 +9,6 @@ from types import SimpleNamespace
 import pytest
 from django.utils import timezone
 
-from sandbox import refill
 from sandbox import service as sandbox
 from sandbox import targets
 from sandbox.management.commands import refill_slots
@@ -20,6 +19,7 @@ from testing.fakerange import OK_PAGE
 from testing.fakes import BOARD_TRUTH
 from tests import examples
 from tests.shape import refused
+from tests.training.round.conftest import build_failed
 from training.content import checks
 from training.content import wargames as stored
 from training.models import Allocation, Wargame, WargameVersion
@@ -370,7 +370,7 @@ def test_a_check_still_beating_is_left_running(as_staff, cloud, monkeypatch):
 def test_a_check_whose_range_did_not_build_fails_with_the_build_s_reason_and_closes_its_allocation(
         as_staff, checking, monkeypatch):
     drafted("w1")
-    monkeypatch.setattr(checks, "pause", lambda seconds: refill.failed(sandbox.store(), 1, "no active image in Glance"))
+    monkeypatch.setattr(checks, "pause", lambda seconds: build_failed(1, "no active image in Glance"))
 
     allocation_id = as_staff.post("/api/staff/wargames/w1/check/").json()["allocation"]
     progress = as_staff.get("/api/staff/wargames/w1/check/").json()
@@ -384,7 +384,7 @@ def test_a_check_whose_build_failed_in_the_refill_pass_keeps_the_build_s_reason(
     drafted("w1")
 
     def refill_pass(seconds):
-        refill.failed(sandbox.store(), 1, "no active image in Glance")
+        build_failed(1, "no active image in Glance")
         refill_slots.chores()
 
     monkeypatch.setattr(checks, "pause", refill_pass)
@@ -400,7 +400,7 @@ def test_a_check_whose_build_failed_in_the_refill_pass_keeps_the_build_s_reason(
 def test_a_progress_read_while_the_failed_range_is_returned_keeps_the_build_s_reason(
         as_staff, checking, monkeypatch):
     drafted("w1")
-    monkeypatch.setattr(checks, "pause", lambda seconds: refill.failed(sandbox.store(), 1, "no active image in Glance"))
+    monkeypatch.setattr(checks, "pause", lambda seconds: build_failed(1, "no active image in Glance"))
     slot = checking.in_slot(1)
     deleting = type(slot).reset_slot
 
