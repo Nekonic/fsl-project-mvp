@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from cr.config import ElasticConfig, configured
 from domain.types import ENGINE_IDS, ENGINE_WAF, DetectionRecord
-from telemetry import elastic
+from telemetry import elastic, waf_log
 from telemetry import events as log
 from telemetry.models import AlertCursor, Detection
 from training.models import Round
@@ -41,8 +41,8 @@ def uri_of(detection: Mapping[str, Any]) -> str:
         return str((raw.get("http") or {}).get("url") or "")
     if detection["source"] == "modsecurity":
         return str((raw.get("request") or {}).get("uri") or "")
-    request = str(raw.get("request") or "").split(" ")
-    return request[1] if len(request) > 1 else ""
+    line = waf_log.request_line(str(raw.get("request") or ""))
+    return line[1] if line else ""
 
 
 def blocked(detection: Mapping[str, Any]) -> bool:

@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from urllib.parse import urlsplit
 
 from cr import errors
 from cr.config import configured
@@ -162,9 +163,17 @@ def traffic(found: Round, after: str = "") -> dict:
 
 def request_line(request: str) -> tuple[str, str] | None:
     parts = request.split(" ")
-    if len(parts) < 2 or not parts[0] or not parts[1].startswith("/"):
+    if len(parts) < 2 or not parts[0] or not parts[1]:
         return None
-    return parts[0], parts[1]
+    if parts[1].startswith("/"):
+        return parts[0], parts[1]
+    try:
+        target = urlsplit(parts[1])
+    except ValueError:
+        return parts[0], parts[1]
+    if not target.scheme or not target.netloc:
+        return parts[0], parts[1]
+    return parts[0], (target.path or "/") + (f"?{target.query}" if target.query else "")
 
 
 def logged_rows(found: Round):

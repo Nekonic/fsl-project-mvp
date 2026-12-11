@@ -3,12 +3,14 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from telemetry import alerts as alert_feed
+from telemetry import elastic
 from telemetry.models import Detection
 from tests import rounds
 
 pytestmark = pytest.mark.django_db
 
 AT = datetime(2026, 11, 20, 9, 0, tzinfo=timezone.utc)
+ATTACKER = "5.188.10.10"
 
 
 def stored(found, count: int, engine: str = "waf") -> list[int]:
@@ -47,3 +49,38 @@ def test_the_cursor_after_an_id_still_reads_forward_for_the_bots():
     page = alert_feed.alert_page(found, after=ids[0])
 
     assert [row.pk for row in page.alerts] == ids[1:] and page.next == ids[-1] and not page.more
+
+
+def modsecurity_refusal(doc_id, seconds, uri, marker=None, ip=ATTACKER):
+    at = (AT + timedelta(seconds=seconds)).isoformat()
+    return doc_id, {"@timestamp": at, "event": {"module": "modsecurity"},
+                    "transaction": {"time_stamp": at, "client_ip": ip, "response": {"http_code": 403},
+                                    "producer": {"secrules_engine": "Enabled"},
+                                    "request": {"uri": uri, "headers": {"X-Request-ID": marker} if marker else {}},
+                                    "messages": [{"message": "SQL Injection Attack",
+                                                  "details": {"ruleId": "942100"}}]}}
+
+
+def access_refusal(doc_id, seconds, line, marker=None, ip=ATTACKER):
+    at = (AT + timedelta(seconds=seconds)).isoformat()
+    return doc_id, {"@timestamp": at, "time": at, "event": {"module": "nginx_access"}, "client_ip": ip,
+                    "status": 403, "request": line, **({"request_id": marker} if marker else {})}
+
+
+def ingested(found, *reads):
+    for documents in reads:
+        alert_feed.stored_all(found, elastic.normalize_all(list(documents)))
+    return sorted((row.detection_id, row.blocked) for row in Detection.objects.filter(round=found))
+
+
+@pytest.mark.parametrize("line", ["POST /register/ HTTP/1.1",
+                                  "POST http://w2.range.fsl.aps.or.kr/register/ HTTP/1.1"])
+@pytest.mark.parametrize("order", ["together", "modsecurity first", "access first"])
+def test_an_unmarked_request_modsecurity_refused_is_one_blocked_alert_whatever_form_its_target_takes(line, order):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=5))
+    refused = modsecurity_refusal("w1", 0, "/register/")
+    logged = access_refusal("a1", 1, line)
+    reads = {"together": [[refused, logged]], "modsecurity first": [[refused], [logged]],
+             "access first": [[logged], [refused]]}[order]
+
+    assert ingested(found, *reads) == [("w1:0", True)]

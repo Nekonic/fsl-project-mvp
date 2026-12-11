@@ -92,3 +92,23 @@ def test_an_origin_request_keeps_how_long_nginx_took_so_it_starts_when_the_reque
     assert (request.at, request.took, request.started) == (
         START + timedelta(seconds=10), 5.004, START + timedelta(seconds=10) - timedelta(seconds=5.004))
     assert waf_log.from_kept(waf_log.kept(request)) == request
+
+
+@pytest.mark.parametrize(("line", "method", "path"), [
+    ("POST /register/ HTTP/1.1", "POST", "/register/"),
+    ("POST http://w2.range.fsl.aps.or.kr/register/ HTTP/1.1", "POST", "/register/"),
+    ("GET HTTP://w1.range.fsl.aps.or.kr/search/?q=x HTTP/1.1", "GET", "/search/?q=x"),
+    ("GET http://w1.range.fsl.aps.or.kr HTTP/1.1", "GET", "/"),
+    ("OPTIONS * HTTP/1.1", "OPTIONS", "*"),
+    ("GET http://[::1 HTTP/1.1", "GET", "http://[::1"),
+])
+def test_a_request_from_an_origin_is_a_free_action_whatever_form_its_target_takes(line, method, path):
+    found = rounds.opened(rounds.problem(), started=START, ended=START + timedelta(minutes=10))
+    Origin.objects.create(round=found, origin_id="o1", ip=CURRENT, label="current")
+    es = FakeElastic()
+    es.add("sent", logged(10, CURRENT, request=line))
+
+    with patch("telemetry.elastic.requests.post", es.post):
+        found_requests = waf_log.origin_requests(found)
+
+    assert [(one.method, one.path) for one in found_requests] == [(method, path)]
