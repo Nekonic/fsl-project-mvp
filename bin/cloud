@@ -648,6 +648,7 @@ def before_a_replace() -> None:
 
 
 def main(argv: list[str]) -> int:
+    rebuild.stop_on_signals()
     args = arguments(argv)
     if args.action == "init":
         init(args)

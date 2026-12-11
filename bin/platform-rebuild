@@ -10,6 +10,7 @@ import re
 import os
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -362,8 +363,11 @@ def standing_name(stack: str, run=run) -> str:
     if len(standing) > 1:
         raise Refused(
             f"{Path(sys.argv[0]).name}: both {standing[0]} and {standing[1]} stand, so a replace before this one "
-            f"did not finish; the one whose server holds the floating IP serves. Delete the other with "
-            f"openstack stack delete and run again (docs/OPENSTACK.md §5.3)"
+            f"did not finish. Keep the newer stack (openstack stack list shows when each was made) only if its VM "
+            f"took its hand-over (sudo test -s {password_file()} exits 0 there): set the floating IP on its port "
+            f"and delete the older stack with openstack stack delete. Otherwise the older VM holds the store: "
+            f"point the floating IP back at its port, give it its {MANAGEMENT_PORT} port back, start its "
+            f"platform and refill, then delete the newer stack. Run again after either (docs/OPENSTACK.md §5.3)"
         )
     return standing[0] if standing else stack
 
@@ -1088,7 +1092,23 @@ def rebuild(cloud, environment: dict[str, str], sideload_pairs: list[str] = ()) 
     return address
 
 
+def stop_on_signals() -> None:
+    def stopped(number, frame):
+        for stream in (1, 2):
+            try:
+                os.write(stream, b"")
+            except OSError:
+                nowhere = os.open(os.devnull, os.O_WRONLY)
+                os.dup2(nowhere, stream)
+                os.close(nowhere)
+        raise Refused(f"{Path(sys.argv[0]).name}: stopped by {signal.Signals(number).name}")
+
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, stopped)
+
+
 def main(argv: list[str]) -> int:
+    stop_on_signals()
     args = arguments(argv)
     cloud, environment = load(args)
     address = rebuild(cloud, environment, args.sideload)

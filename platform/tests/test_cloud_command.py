@@ -1,6 +1,7 @@
 import importlib.util
 import io
 import itertools
+import signal
 import subprocess
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
@@ -9,6 +10,14 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 COMMAND = ROOT / "bin/cloud"
+
+
+@pytest.fixture(autouse=True)
+def signal_handlers_kept():
+    kept = {number: signal.getsignal(number) for number in (signal.SIGTERM, signal.SIGHUP)}
+    yield
+    for number, handler in kept.items():
+        signal.signal(number, handler)
 
 
 def command():

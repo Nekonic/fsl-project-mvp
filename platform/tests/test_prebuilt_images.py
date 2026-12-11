@@ -1,11 +1,17 @@
+import fcntl
 import importlib.util
 import json
+import os
 import re
 import shlex
+import signal
 import sqlite3
 import stat
 import subprocess
+import sys
 import tarfile
+import termios
+import time
 from argparse import Namespace
 from contextlib import closing
 from importlib.machinery import SourceFileLoader
@@ -1289,6 +1295,80 @@ def test_a_replaced_vm_whose_store_is_empty_hands_on_the_older_backup_that_holds
     calls = replacing.run()
 
     assert calls[-1] == ("hand_over", older)
+
+
+STOPPED_REPLACE = """
+import os, sys, time
+from pathlib import Path
+import pytest
+from tests.test_cloud_command import command
+from tests.test_prebuilt_images import Replacing, rebuild
+
+entry, marker, scratch = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
+cloud = command() if entry == "cloud" else None
+module = cloud.rebuild if cloud else rebuild()
+patch = pytest.MonkeyPatch()
+replacing = Replacing(module, patch, scratch, holds=True)
+
+
+def noted(line):
+    with marker.open("a") as written:
+        written.write(line + "\\n")
+
+
+def hand_over(*args, **kwargs):
+    noted("handing over")
+    for _ in range(1200):
+        time.sleep(0.05)
+
+
+patch.setattr(module, "hand_over", hand_over)
+patch.setattr(module, "load", lambda args: (replacing.cloud, replacing.environment))
+patch.setattr(module, "delete_stack", lambda stack, run=None: noted(f"deleted {stack}"))
+if cloud:
+    patch.setattr(module, "working_address", lambda stack: "203.0.113.7")
+    patch.setattr(cloud, "before_a_replace", lambda: None)
+    sys.exit(cloud.main(["up", "--replace"]))
+sys.exit(module.main([]))
+"""
+
+
+def controlling_terminal():
+    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
+
+@pytest.mark.parametrize("entry", ["platform-rebuild", "cloud"])
+@pytest.mark.parametrize("stopped_by", ["SIGTERM", "hangup"])
+def test_a_replace_stopped_by_sigterm_or_a_hung_up_terminal_still_gives_the_old_platform_its_place_back(
+        tmp_path, entry, stopped_by):
+    marker = tmp_path / "marker"
+    marker.touch()
+    master, terminal = os.openpty()
+    child = subprocess.Popen([sys.executable, "-c", STOPPED_REPLACE, entry, str(marker), str(tmp_path)],
+                             cwd=ROOT / "platform", stdin=terminal, stdout=terminal, stderr=terminal,
+                             start_new_session=True, preexec_fn=controlling_terminal)
+    os.close(terminal)
+    try:
+        deadline = time.monotonic() + 60
+        while "handing over" not in marker.read_text() and child.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert "handing over" in marker.read_text(), "the replace never reached the hand-over"
+        if stopped_by == "SIGTERM":
+            child.send_signal(signal.SIGTERM)
+        else:
+            os.close(master)
+            master = None
+        child.wait(timeout=60)
+    finally:
+        if child.poll() is None:
+            child.kill()
+        if master is not None:
+            os.close(master)
+
+    assert marker.read_text().splitlines() == ["handing over", "deleted cr-platform-b"], (
+        f"a replace stopped during the hand-over (exit {child.returncode}) must give the old VM its address, "
+        f"port and writers back and delete the half-made stack, or the next run finds both stacks standing")
+    assert child.returncode == 1
 
 
 def test_a_standing_stack_whose_address_cannot_be_read_is_never_deleted(monkeypatch, tmp_path):

@@ -1671,16 +1671,25 @@ This command replaces the platform VM without losing data. It does these steps:
    it makes the new stack beside the old one, under the other of two names:
    `platform.stack` and `platform.stack` with `-b` added (`cr-platform`,
    `cr-platform-b`). `up`, `down` and the replace each find the one that
-   stands, and refuse when both stand (a replace before did not finish; delete
-   the one whose server does not hold the floating IP). The template neither
-   owns nor associates the reserved floating IP. If `stack create` fails, for
+   stands, and refuse when both stand: a replace before did not finish. Keep
+   the newer stack (`openstack stack list` shows when each was made) only if
+   its VM took its hand-over (`sudo test -s /opt/cr/openstack-password` exits
+   0 there): set the floating IP on its port and delete the older stack.
+   Otherwise the older VM holds the store, whichever port the floating IP is
+   on: point the floating IP back at the older VM's port, give it its
+   `cr-platform.mgmt` port back, start its `platform` and `refill`, then
+   delete the newer stack (the commands are in `docs/TROUBLESHOOTING.md`, "A
+   replace's give-back got a 504 from Nova", Recovery by hand). The template
+   neither owns nor associates the reserved floating IP. If `stack create` fails, for
    example with `No valid host was found`, the command deletes the new stack,
    starts the old VM's two services again and stops; the old platform serves
    as before.
 5. It detaches the old VM's `cr-platform.mgmt` port and moves the reserved
    floating IP to the new stack's port (`openstack floating ip unset --port`,
-   then `set --port`). If a later step fails, the command first prints that
-   failure (its type and message), then gives the old VM its place back and
+   then `set --port`). If a later step fails, or the command is stopped by
+   `SIGTERM`, `SIGHUP` (a terminal that hung up; what it prints after that
+   goes to `/dev/null`) or Ctrl-C, the command first prints that failure (its
+   type and message), then gives the old VM its place back and
    does every step even when one before it fails: it moves the floating IP
    back; it attaches the port to the old VM again, up to three tries 30 s
    apart, and after a failed try (Nova's `os-interface` call can end in a
@@ -1692,7 +1701,8 @@ This command replaces the platform VM without losing data. It does these steps:
    the new stack. If any of these steps failed, the command stops with one
    error that names the first failure and each failed step with the command
    to run by hand (`docs/TROUBLESHOOTING.md`, "A replace's give-back got a
-   504 from Nova").
+   504 from Nova"). A `SIGKILL`, or the host it runs on going down, gives
+   nothing back, and the next run refuses because both stacks stand (step 4).
 6. It waits for the new VM's cloud-init and refuses when `cr-platform.service`
    is not active, naming `cloud-init status --long` and
    `journalctl -u cr-platform`; nothing is stored on that VM yet, the old VM gets its address back (step 5), and

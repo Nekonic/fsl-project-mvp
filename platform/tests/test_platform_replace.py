@@ -61,6 +61,18 @@ def test_the_new_platform_stack_is_made_under_the_name_the_standing_one_does_not
         rebuild.standing_name("cr-platform", Cloud(standing=("cr-platform", "cr-platform-b")))
 
 
+def test_with_both_stacks_standing_the_new_one_is_kept_only_when_its_vm_took_its_hand_over():
+    rebuild = rebuild_module()
+
+    with pytest.raises(SystemExit) as refused:
+        rebuild.standing_name("cr-platform", Cloud(standing=("cr-platform", "cr-platform-b")))
+
+    said = str(refused.value)
+    assert "sudo test -s /opt/cr/openstack-password" in said and "point the floating IP back" in said, (
+        "a replace stopped after the floating IP moved leaves it on the new VM, whose store is empty until its "
+        f"hand-over; the old VM holds the only live store, so the advice may not be to delete it: {said}")
+
+
 def test_a_new_stack_that_fails_is_deleted_and_the_standing_one_is_never_touched():
     rebuild = rebuild_module()
     cloud = Cloud(created=1)
