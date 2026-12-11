@@ -973,17 +973,15 @@ def carry_range_settings(host, cloud) -> bool:
 
 
 def resume(cloud, environment: dict[str, str], address: str, sideload_pairs: list[str] = ()) -> None:
+    if sideload_pairs:
+        raise Refused(f"cloud: a platform VM stands at {address}, and --sideload applies only to a new VM; "
+                      f"run up --replace --sideload")
     range_key = Path(cloud.range_key).expanduser()
     identity = Path(cloud.key_file).expanduser()
     with tempfile.TemporaryDirectory() as scratch:
         host = Host("ubuntu", address, Path(scratch) / "known_hosts", identity)
         host.wait()
         if not hand_over_done(host):
-            if sideload_pairs:
-                raise Refused(
-                    f"cloud: the platform VM at {address} never took its hand-over, and --sideload "
-                    f"applies only to a new VM; run up --replace --sideload"
-                )
             print(f"the platform VM at {address} never took its hand-over; doing it now")
             holding = holds_store(host)
             if holding:

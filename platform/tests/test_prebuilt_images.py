@@ -1144,13 +1144,14 @@ def test_a_hand_over_redone_on_a_vm_that_holds_no_store_restores_the_newest_back
     assert f"restoring {newest}" in capsys.readouterr().out
 
 
-def test_a_sideload_is_not_silently_dropped_when_the_hand_over_is_redone(monkeypatch, tmp_path):
+@pytest.mark.parametrize("done", [False, True], ids=["hand-over-redone", "hand-over-taken"])
+def test_a_sideload_on_a_standing_vm_is_refused_before_anything_is_asked_of_it(monkeypatch, tmp_path, done):
     module = rebuild()
-    resumed = Resumed(module, monkeypatch, tmp_path, done=False)
+    resumed = Resumed(module, monkeypatch, tmp_path, answers=True, done=done)
 
     with pytest.raises(module.Refused, match="up --replace --sideload"):
         resumed.resume(["platform=x.tar"])
-    assert "api" not in resumed.calls and ("hand_over", None) not in resumed.calls
+    assert resumed.calls == [], "a sideload applies only to a new VM; up without --replace would report success"
 
 
 class PlatformShell:

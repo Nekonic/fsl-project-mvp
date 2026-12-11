@@ -1548,8 +1548,9 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
    empty. In that case `up` does the hand-over first. If the
    `cr-platform` container is stopped, `up` starts it first, because the key is
    written into that container. The redone hand-over keeps every other line of
-   `openstack.env`, `CR_SIDELOADED` included. `up` refuses a `--sideload` here,
-   because it applies only to a new VM. Then, hand-over redone or not, it
+   `openstack.env`, `CR_SIDELOADED` included. `up` without `--replace`
+   refuses a `--sideload` on any standing VM before it asks the VM anything,
+   because a sideload applies only to a new VM. Then, hand-over redone or not, it
    reads the range lines of `/opt/cr/openstack.env`,
    `CR_OPENSTACK_POOL`, `CR_OPENSTACK_MAX_RANGES`, `CR_OPENSTACK_IMAGES` and
    `CR_OPENSTACK_FLAVORS`, and compares them with `compute.pool`,
