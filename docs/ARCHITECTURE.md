@@ -655,7 +655,9 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   (WAF 임시 설정의 `nginx -t`) 라운드의 정상 케이스를 빠짐없이 시험해 하나도 막지 않아야 통과임(`passed`, 걸린
   케이스는 `failed_benign`, probes가 없는 정상 케이스는 `untested_benign`). 정상 요청이 없는 라운드는 막으면 안 되는 요청이 없으므로 받아들여지기만
   하면 통과임. 결과(`RuleTest.result`)는 저장만 하고
-  이벤트로도 API로도 내보내지 않음. 버전의 `tested`와 `same_as_tested`(저장만 함, 버전 목록 API에 없음), 대응 O의 근거(`rules.applied`)가 이것을 씀.
+  이벤트로는 내보내지 않음. API로 나가는 것은 점수의 잃은 목표마다 `missed`(복기는 그중 하나를 `blocked_after`로)가
+  대응으로 세지 않은 WAF 버전마다 싣는, 재생에서 다시 보낸 공격 수와 막은 수(`attacks`, `attacks_refused`)뿐이고 화면은
+  이 수를 보이지 않음. 버전의 `tested`와 `same_as_tested`(저장만 함, 버전 목록 API에 없음), 대응 O의 근거(`rules.applied`)가 이것을 씀.
   예전 테스트는 그 뒤에 온 공격을 재생하지 않았으므로 버전마다 새로 돌림.
   최종 판정(`lifecycle.judge_late`)은 아직 테스트가 없는 터미널 버전을 먼저 돌리고(`rules.versions_replayed`), 다른
   테스트가 돌고 있으면 판정을 다음 읽기로 미룸. 라운드가 도는 동안 `defence_state`의 `mistakes.made`는 비어 있고 남은
@@ -714,15 +716,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 ## 점수
 
 점수를 내는 함수는 `training.round.lifecycle.score(round)` 하나뿐이고, 이 함수가 양쪽 기록을 모아 `scoring.score.score(...)`를 부릅니다.
-`scoring/`에는 view가 없고, 점수 API는 `training/round/views.py`에 있습니다.
-
-```
-{pending,
- objectives:{lost:[{key, name, detected, responded, response_seconds, attributed_marker, penalty, window_actions, window_origins,
-                    fell_at, submitted_at, timed_by}],
-             kept:[{key, name}]},
- free_actions:{by_origin:[{ip, actions, alerts, refused, requests, alerted_requests, rule_refused, denied, limited}]}}
-```
+`scoring/`에는 view가 없고, 점수 API는 `training/round/views.py`에 있습니다. 응답 형태는 `openapi/schema.yaml`의
+`Score`(`round_score`)이고, 아래는 그 칸의 뜻입니다.
 
 - `penalty: true`인 잃은 목표는 게임 규칙으로 잃은 것임. 방어 실패(`defender_failed`)로
   끝난 라운드에서 남은 목표를 모두 대응 없이 잃은 것으로 세며(`scoring.losses.penalise_kept`), 귀속(`attributed_marker`)이
@@ -753,8 +748,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   겹친 행동이 없는 corp 손실은 `earliest`, `latest`를 비워 둠(2026-12-03 전에 저장한 행은 2분 구간이 남아 있어 corp는 그 구간을 쓰고, board는
   그 값을 보지 않음). `detected`는 그 공격 행동 가운데 하나라도 `expect`를
   통과한 알림을 받았는지, `responded`는 목표를 잃기 전에 그 행동들의 출발지가 `deny`로 소진됐거나(`Origin.spent_by`가
-  `deny`; `limit_req`로 소진된 것은 대응이 아님) 첫 알림 뒤에(알림이 없으면 첫 행동 뒤에) 콘솔이나 터미널로 적용된 WAF 버전(`RuleSet`, `setup`
-  제외) 가운데, 붙은 통과 테스트가 그 행동들의 요청을 다시 보내 공격 요청을 막은 것이 있는지임
+  `deny`; `limit_req`로 소진된 것은 대응이 아님) 첫 알림 뒤에(알림이 없으면 첫 행동 뒤에) 터미널에서 reload한 WAF 버전(`RuleSet`, `setup`
+  제외. 콘솔로 적용하는 길은 2026-12-06에 없어짐) 가운데, 붙은 통과 테스트가 그 행동들의 요청을 다시 보내 공격 요청을 막은 것이 있는지임
   (`domain.scoring.objectives.refused_the_attack`, `ResponseRecord.replayed`, `refused`). 공격 요청은 다시 보낸 행동
   가운데 알림을 받은 것 전부이고, 알림을 받은 것이 없으면 케이스로 쏜 공격 전부임. 둘 다 없으면(자유 요청만
   있으면) 하나라도 막으면 됨. 알림 없는 평범한 요청이 통과했다고 대응이 사라지지 않음. IDS 버전은 알리기만 하므로
@@ -775,7 +770,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `elastic.access_record`의 `host`는 nginx `vhost`). SOCKS나 VPN 터널로 보낸 요청과 kali 셸의 `curl`이 여기에 들어감.
   `training/attack/actions.actions`가 한 줄마다 `origin_request` 행동(마커 `log:<문서 id>`, 시각 상관)을 덧붙이고,
   선언된 케이스가 아니므로 `free_actions`로만 셈. 그 출발지가 목표의 공격 출발지면(위) 목표의 공격 행동에 들어가고,
-  그 출발지를 목표를 잃기 전에 소진하면 대응 O임. 점수는 판정 때 접근
+  그 출발지를 목표를 잃기 전에 `deny`로 소진하면 대응 O임(`limit_req` 소진은 대응이 아님). 점수는 판정 때 접근
   로그를 읽으므로 로그가 늦게 들어와도 됨. loot 제출과 corp 변경 관찰은 DB의 행동만 보고, 판정이 loot 손실의
   시각을 접근 로그의 요청까지 넣어 다시 정함(위).
   WAF 룰 테스트(`training/defence/rules.attack_requests`)는 이 요청을 자유 요청으로 함께 다시 보냄. 같은
