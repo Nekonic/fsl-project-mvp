@@ -208,3 +208,11 @@ def test_an_access_line_carries_its_log_time_to_the_millisecond_so_requests_of_o
     assert record["at"].isoformat() == "2026-11-20T10:00:01+09:00"
     assert record["logged"].isoformat(timespec="milliseconds") == "2026-11-20T01:00:01.237+00:00", (
         "review r43 R3: $time_iso8601 is to the second, so two requests of one second came out in either order")
+
+
+def test_the_geoip_readme_names_every_field_the_pipeline_looks_up():
+    looked_up = [processor["geoip"]["field"] for processor in json.loads(PIPELINE.read_text())["processors"]
+                 if "geoip" in processor]
+    said = (ROOT / "deploy/elastic/ingest-geoip/README.md").read_text(encoding="utf-8")
+
+    assert looked_up and [field for field in looked_up if f"`{field}`" not in said] == []

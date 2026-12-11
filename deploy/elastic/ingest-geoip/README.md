@@ -16,8 +16,10 @@ It fetches `GeoLite2-City.mmdb` from `geoip.elastic.co` (the same source the
 managed downloader uses), checks its MD5, writes it to a hidden `.part` file
 and renames it to `GeoLite2-City.mmdb`, and records the release's MD5 in
 `GeoLite2-City.tgz.md5`; a run that finds the same MD5 in the manifest
-downloads nothing. The `geoip` pipeline uses the City database for both the
-source IP and ModSecurity's client IP.
+downloads nothing. The `geoip` pipeline looks up the City database three
+times, each into `src_geo`: Suricata's `src_ip`, ModSecurity's
+`transaction.client_ip`, and the nginx access log's `client_ip`
+(`deploy/elastic/ingest-pipeline.json`).
 
 ## Refresh
 

@@ -1683,3 +1683,17 @@ def test_openstack_never_sends_what_a_plain_up_carries_to_a_replace(section):
     assert set(CARRIED_WORDS) == set(rebuild().RANGE_SETTINGS.values())
     assert [(sentence, setting) for sentence in replacing for setting, words in CARRIED_WORDS.items()
             if re.search(words, sentence)] == []
+
+
+def test_the_example_cloud_settings_name_every_port_the_platform_opens_to_the_allowed_networks():
+    template, _ = platform_vm_config()
+    [group] = [resource for resource in template["resources"].values() if resource["type"] == "OS::Neutron::SecurityGroup"]
+    rules = [entry["repeat"] for entry in group["properties"]["rules"]["list_concat"] if "repeat" in entry]
+    tcp = [port for rule in rules for port in rule["for_each"].get("<%port%>", [])]
+    udp = [f"{rule['template']['port_range_min']}-{rule['template']['port_range_max']}" for rule in rules
+           if rule["template"]["protocol"] == "udp"]
+    [comment] = [line.split("#", 1)[1] for line in (ROOT / "deploy/openstack/cloud.example.yaml").read_text().splitlines()
+                 if line.strip().startswith("allowed:")]
+
+    assert tcp and udp
+    assert [port for port in (*tcp, *udp) if not re.search(rf"\b{port}\b", comment)] == [], comment
