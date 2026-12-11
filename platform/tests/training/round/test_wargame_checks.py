@@ -12,6 +12,7 @@ from django.utils import timezone
 from sandbox import refill
 from sandbox import service as sandbox
 from sandbox import targets
+from sandbox.management.commands import refill_slots
 from sandbox.runner import Ran
 from telemetry.elastic import ElasticUnavailable
 from testing import factories
@@ -377,6 +378,55 @@ def test_a_check_whose_range_did_not_build_fails_with_the_build_s_reason_and_clo
     assert codes(progress) == [("range_ready", "", False)] and "no active image in Glance" in progress["lines"][0][
         "detail"]
     assert Allocation.objects.get(pk=allocation_id).closed_reason == "range_build_failed"
+
+
+def test_a_check_whose_build_failed_in_the_refill_pass_keeps_the_build_s_reason(as_staff, checking, monkeypatch):
+    drafted("w1")
+
+    def refill_pass(seconds):
+        refill.failed(sandbox.store(), 1, "no active image in Glance")
+        refill_slots.chores()
+
+    monkeypatch.setattr(checks, "pause", refill_pass)
+
+    allocation_id = as_staff.post("/api/staff/wargames/w1/check/").json()["allocation"]
+    progress = as_staff.get("/api/staff/wargames/w1/check/").json()
+
+    assert Allocation.objects.get(pk=allocation_id).closed_reason == "range_build_failed"
+    assert codes(progress) == [("range_ready", "", False)], progress["lines"]
+    assert "no active image in Glance" in progress["lines"][0]["detail"]
+
+
+def test_a_progress_read_while_the_failed_range_is_returned_keeps_the_build_s_reason(
+        as_staff, checking, monkeypatch):
+    drafted("w1")
+    monkeypatch.setattr(checks, "pause", lambda seconds: refill.failed(sandbox.store(), 1, "no active image in Glance"))
+    slot = checking.in_slot(1)
+    deleting = type(slot).reset_slot
+
+    def polled_while_deleting(self):
+        checks.progress("w1")
+        return deleting(self)
+
+    monkeypatch.setattr(type(slot), "reset_slot", polled_while_deleting)
+
+    as_staff.post("/api/staff/wargames/w1/check/")
+    progress = as_staff.get("/api/staff/wargames/w1/check/").json()
+
+    assert codes(progress) == [("range_ready", "", False)], progress["lines"]
+    assert "no active image in Glance" in progress["lines"][0]["detail"]
+
+
+def test_a_check_whose_allocation_closed_without_it_ends_once_the_grace_has_passed(as_staff, cloud, monkeypatch):
+    cloud.shares = {}
+    monkeypatch.setattr(checks, "threaded", lambda work: None)
+    allocation_id = as_staff.post("/api/staff/wargames/w1/check/").json()["allocation"]
+    checks.allocations.close_allocation(Allocation.objects.get(pk=allocation_id), "allocation_expired")
+
+    assert checks.settle() == []
+    assert checks.settle(timezone.now() + checks.BEAT_GRACE + timedelta(seconds=1)) != []
+    progress = as_staff.get("/api/staff/wargames/w1/check/").json()
+    assert progress["state"] == "failed" and codes(progress) == [("check_interrupted", "", False)]
 
 
 def test_a_learner_may_not_start_or_read_a_check(as_learner):

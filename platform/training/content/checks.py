@@ -204,6 +204,8 @@ def settle(at: datetime | None = None) -> list[int]:
     for version in WargameVersion.objects.filter(check_result__state=RUNNING):
         result = result_of(version)
         held = Allocation.objects.filter(pk=result.get("allocation")).first()
+        if held is not None and held.closed is not None and now - held.closed < BEAT_GRACE:
+            continue
         if held is not None and held.closed is None:
             if held.pk in allocations.kept_open or held.expires_at >= now:
                 continue

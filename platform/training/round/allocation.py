@@ -226,7 +226,8 @@ def close_if_failed(held: Allocation) -> bool:
 
 
 def close_failed_builds() -> list[int]:
-    return [held.pk for held in Allocation.objects.filter(closed=None).exclude(slot=None) if close_if_failed(held)]
+    return [held.pk for held in Allocation.objects.filter(closed=None).exclude(slot=None).exclude(
+        purpose=CHECK, expires_at__gte=timezone.now()) if close_if_failed(held)]
 
 
 def close_if_expired(held: Allocation) -> bool:

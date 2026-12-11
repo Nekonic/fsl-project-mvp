@@ -1099,7 +1099,7 @@ flowchart TB
 | 서비스(컨테이너) | 하는 일 |
 |---|---|
 | `platform`(`cr-platform`) | 콘솔, API, 채점, SSH 점프, WireGuard 중계 |
-| `refill`(`cr-refill`) | 누를 때 시작한 stack을 마저 만들고, 반납된 stack을 지우고(`compute.pool` 수가 모자라면 다시 만듦), 만들지 못한 할당을 닫고, 진행 중이거나 판정 전인 라운드를 읽음(`manage.py refill_slots`) |
+| `refill`(`cr-refill`) | 누를 때 시작한 stack을 마저 만들고, 반납된 stack을 지우고(`compute.pool` 수가 모자라면 다시 만듦), 만들지 못한 할당을 닫고(점검이 아직 붙잡고 있는 점검 할당은 그 점검이 실패 이유를 남기고 닫음), 진행 중이거나 판정 전인 라운드를 읽음(`manage.py refill_slots`) |
 | `bots`(`cr-bots`) | 대기 중인 봇 실행을 REST API로 가져가 실행마다 Claude Code를 하나 띄움 |
 | `postgres`(`cr-postgres`) | DB |
 | `elasticsearch`, `kibana`, `collector` | 로그 저장, 방어 쪽 Kibana, syslog 수집 |
