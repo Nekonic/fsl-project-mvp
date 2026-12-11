@@ -219,6 +219,7 @@ export function useWargameCheck(wargameId: string | null, onFinished: () => void
       if (lastState.current === "running" && said.state !== "running") finished.current();
       lastState.current = said.state;
       setCheck(said);
+      setError(undefined);
     } catch (failed) {
       if (alive.current && !(failed instanceof ApiError && failed.status === 404)) setError(failedAs(failed));
     }

@@ -216,6 +216,20 @@ describe("wargame editor", () => {
     expect(buttonsNamed(page.container, t("staff.save"))[0]!.disabled).toBe(false);
   }, 15000);
 
+  it("drops a failed read of a running check once a later read answers", async () => {
+    let reads = 0;
+    serve((method, url) => {
+      if (url !== "/api/staff/wargames/w1/check/" || method !== "GET") return undefined;
+      reads += 1;
+      if (reads === 2) throw new TypeError("network down");
+      return json(reads < 2 ? { ...CHECK, state: "running", check_state: "unchecked", lines: [] } : { ...CHECK, state: "finished", check_state: "passed" });
+    });
+    const page = editor();
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("error.network")), { timeout: 8000 });
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_state.passed")), { timeout: 8000 });
+    expect(page.container.textContent).not.toContain(t("error.network"));
+  }, 20000);
+
   it("sends nothing once the editor is left while the range builds", async () => {
     let built = false;
     let opened = false;
