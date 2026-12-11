@@ -32,7 +32,8 @@ COLUMNS = {
     "wp_users": {"ID": 1, "user_login": 2},
     "wp_usermeta": {"user_id": 2, "meta_key": 3, "meta_value": 4},
     "wp_options": {"option_name": 2, "option_value": 3},
-    "wp_posts": {"ID": 1, "post_author": 2, "post_content": 5, "post_title": 6, "post_status": 8},
+    "wp_posts": {"ID": 1, "post_author": 2, "post_content": 5, "post_title": 6, "post_status": 8,
+                 "comment_count": 23},
 }
 
 TIMESTAMP = re.compile(r"^SET TIMESTAMP=(\d+(?:\.\d+)?)")
@@ -61,6 +62,7 @@ class Change:
     kind: str
     at: datetime
     columns: dict
+    before: dict
 
 
 @dataclass(frozen=True)
@@ -111,10 +113,11 @@ def parse_binlog(text: str, since: datetime | None = None) -> list[Change]:
     clock = committed = at = None
     table = kind = section = None
     columns: dict[int, str] = {}
+    before: dict[int, str] = {}
 
     def flush():
         if table and kind and at is not None and columns:
-            changes.append(Change(table=table, kind=kind, at=at, columns=dict(columns)))
+            changes.append(Change(table=table, kind=kind, at=at, columns=dict(columns), before=dict(before)))
 
     for line in text.splitlines():
         commit = COMMITTED.search(line)
@@ -134,6 +137,7 @@ def parse_binlog(text: str, since: datetime | None = None) -> list[Change]:
             at = committed or clock
             section = None
             columns = {}
+            before = {}
             continue
         part = SECTION.match(line)
         if part and table:
@@ -142,6 +146,8 @@ def parse_binlog(text: str, since: datetime | None = None) -> list[Change]:
         cell = COLUMN.match(line)
         if cell and table and section == KEPT_SECTION[kind]:
             columns[int(cell.group(1))] = value_of(cell.group(2))
+        elif cell and table and kind == "update" and section == "WHERE":
+            before[int(cell.group(1))] = value_of(cell.group(2))
     flush()
     if since is not None:
         changes = [change for change in changes if change.at >= since]
@@ -183,7 +189,12 @@ def content_written(change: Change, baseline_posts: set) -> bool:
         return False
     if change.kind == "insert":
         return True
-    return post_id in baseline_posts
+    if post_id not in baseline_posts:
+        return False
+    if change.kind != "update":
+        return True
+    return any(change.before.get(number) != value for number, value in change.columns.items()
+               if number != named["comment_count"])
 
 
 def credited(baseline: dict, changes: list[Change]) -> list[Lost]:

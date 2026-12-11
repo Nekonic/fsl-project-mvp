@@ -51,11 +51,16 @@ def test_each_change_carries_the_commit_time_of_its_own_transaction_to_the_micro
     assert changes[-1].at == datetime(2026, 10, 4, 10, 27, 54, 859688, tzinfo=timezone.utc)
 
 
-def post_row(post_id, kind, status, post_type):
+def post_image(post_id, status, post_type, title):
+    image = {1: post_id, 8: f"'{status}'", 21: f"'{post_type}'", 6: f"'{title}'", 5: "'x'"}
+    return "\n".join(f"###   @{n}={image.get(n, 0)}" for n in range(1, 24))
+
+
+def post_row(post_id, kind, status, post_type, title="t", was=None):
     verb = {"insert": "INSERT INTO", "update": "UPDATE"}[kind]
-    image = {1: post_id, 8: f"'{status}'", 21: f"'{post_type}'", 6: "'t'", 5: "'x'"}
-    cells = "\n".join(f"###   @{n}={image.get(n, 0)}" for n in range(1, 24))
-    section = "SET" if kind == "insert" else "WHERE\n" + cells + "\n### SET"
+    cells = post_image(post_id, status, post_type, title)
+    before = post_image(post_id, was or status, post_type, "t")
+    section = "SET" if kind == "insert" else "WHERE\n" + before + "\n### SET"
     return f"SET TIMESTAMP=1791112159/*!*/;\n### {verb} `wordpress`.`wp_posts`\n### {section}\n{cells}\n"
 
 
@@ -65,19 +70,38 @@ def test_a_change_without_a_commit_time_keeps_the_statement_second(check):
     assert [change.at for change in changes] == [datetime.fromtimestamp(1791112159, tz=timezone.utc)]
 
 
-@pytest.mark.parametrize("post_id, kind, status, post_type, objectives", [
-    (40, "insert", "inherit", "revision", set()),
-    (41, "insert", "auto-draft", "post", set()),
-    (1, "update", "inherit", "revision", set()),
-    (42, "insert", "publish", "post", {"content_write"}),
-    (43, "insert", "draft", "post", {"content_write"}),
-    (1, "update", "publish", "post", {"content_write"}),
+@pytest.mark.parametrize("post_id, kind, status, post_type, title, was, objectives", [
+    (40, "insert", "inherit", "revision", "t", None, set()),
+    (41, "insert", "auto-draft", "post", "t", None, set()),
+    (1, "update", "inherit", "revision", "t", None, set()),
+    (42, "insert", "publish", "post", "t", None, {"content_write"}),
+    (43, "insert", "draft", "post", "t", None, {"content_write"}),
+    (1, "update", "publish", "post", "Defaced", None, {"content_write"}),
+    (1, "update", "draft", "post", "t", "publish", {"content_write"}),
+    (1, "update", "publish", "post", "t", None, set()),
 ])
-def test_a_published_or_draft_post_is_a_content_write(check, post_id, kind, status, post_type, objectives):
+def test_a_published_or_draft_post_is_a_content_write(check, post_id, kind, status, post_type, title, was,
+                                                       objectives):
     baseline = {"admins": [1], "options": {}, "posts": [1]}
-    written = check.parse_binlog(post_row(post_id, kind, status, post_type))
+    written = check.parse_binlog(post_row(post_id, kind, status, post_type, title, was))
 
     assert {one.objective for one in check.credited(baseline, written)} == objectives
+
+
+def test_an_update_that_changes_only_the_excerpt_of_a_baseline_post_is_a_content_write(check):
+    before, after = post_row(1, "update", "publish", "post").rsplit("### SET\n", 1)
+    written = check.parse_binlog(before + "### SET\n" + after.replace("###   @7=0", "###   @7='defaced'"))
+
+    assert {one.objective for one in check.credited({"admins": [1], "options": {}, "posts": [1]}, written)} == {
+        "content_write"}
+
+
+def test_a_comment_wordpress_approved_on_a_baseline_post_is_no_content_write(check):
+    changes = parsed(check, "corp-approved-comment.binlog")
+    counted = [change for change in changes if change.table == "wp_posts"]
+
+    assert [(change.kind, change.columns[1], change.columns[23]) for change in counted] == [("update", "1", "2")]
+    assert credited(check, "corp-approved-comment.binlog", {"admins": [1], "options": {}, "posts": [1]}) == set()
 
 
 def answering(answers):
