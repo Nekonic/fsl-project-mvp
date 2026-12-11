@@ -86,3 +86,21 @@ def test_a_case_several_objectives_name_stays_in_each_one_s_attack_actions_and_o
         ("board-auth-user-full", 1, "m-sqlmap", True)], (
         "review r19 A1: an action is never this objective's when another objective names its case and this one "
         "does not; w1 names its four sqlmap cases under all three loot objectives")
+
+
+CUSTOMER = "10.20.0.31"
+
+
+def test_a_benign_request_overlapping_a_change_is_not_one_of_its_attack_actions():
+    overwrite = action("m-overwrite", 44.6, case_id="corp-content-write", malicious=True, lasted=0.6)
+    customer = action("m-customer", 44.95, case_id="corp-normal-read-post", malicious=False, alerted=True,
+                      source_ip=CUSTOMER, lasted=0.1)
+    change = ObjectiveRecord("corp-content-overwrite", "corp-content-overwrite", achieved_at=at(45),
+                             cases=("corp-content-write",))
+
+    [lost] = breaches([change], [overwrite, customer])
+
+    assert (lost.window_actions, lost.window_origins, lost.attributed_marker, lost.detected) == (
+        1, (ATTACKER,), "m-overwrite", False), (
+        "CLAUDE.md: an objective's attack actions come from the round's attacker origins; a customer's benign "
+        "request and its alert are never one of them, even when it lands on the change")
