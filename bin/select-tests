@@ -40,6 +40,7 @@ ACCEPTANCE_CONFTEST = "test/conftest.py"
 URLCONF = "platform/cr/urls.py"
 DJANGO_CLIENT = {"client", "Client"}
 GLOB_CALLS = {"glob", "rglob", "iglob"}
+FILE_LOADERS = {"SourceFileLoader", "spec_from_file_location"}
 RUNS = {"imports", "loads", "calls the API", "is collected with"}
 NOT_A_MODULE = {"py", "yaml", "yml", "html", "json", "txt", "sh", "conf", "md", "css", "js", "com", "org", "net", "io"}
 
@@ -247,6 +248,13 @@ def folder_of(expression: ast.expr, known: dict[str, list[str]]) -> list[str]:
     return []
 
 
+def loaded_path(call: ast.Call, known: dict[str, list[str]]) -> str:
+    argument = call.args[1]
+    if isinstance(argument, ast.Call) and getattr(argument.func, "id", "") == "str" and len(argument.args) == 1:
+        argument = argument.args[0]
+    return "/".join(folder_of(argument, known))
+
+
 def module_folders(tree: ast.Module) -> dict[str, list[str]]:
     known: dict[str, list[str]] = {}
     for statement in tree.body:
@@ -328,6 +336,10 @@ def python_links(graph: Graph, path: str, text: str, index, paths: list[str], ta
                 folder = folder_of(node.func.value, known) if isinstance(node.func, ast.Attribute) else []
                 for target in globbed_by(node.args[0].value, paths, "/".join(folder)):
                     graph.link(path, target, "globs")
+            if called in FILE_LOADERS and len(node.args) >= 2:
+                loaded = loaded_path(node, known)
+                if loaded in paths:
+                    graph.link(path, loaded, "imports")
         elif isinstance(node, ast.Assign) and any(
             isinstance(target, ast.Name) and target.id == "pytest_plugins" for target in node.targets
         ) and isinstance(node.value, (ast.List, ast.Tuple)):

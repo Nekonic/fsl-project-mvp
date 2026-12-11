@@ -306,3 +306,34 @@ def test_a_docs_change_selects_a_test_that_names_that_document(repo):
 
     assert "platform/tests/test_state_doc.py" in chosen.unit
     assert "platform/tests/test_topology.py" not in chosen.unit
+
+
+def test_a_script_loaded_at_run_time_is_followed_like_an_import(repo):
+    root = repo({
+        **SMALL,
+        "bin/cloud": (
+            "#!/usr/bin/env python3\nfrom importlib.machinery import SourceFileLoader\nfrom pathlib import Path\n\n"
+            "ROOT = Path(__file__).resolve().parent.parent\nREBUILD = ROOT / \"bin/platform-rebuild\"\n\n\n"
+            "def rebuild():\n    return SourceFileLoader(\"platform_rebuild\", str(REBUILD)).load_module()\n"
+        ),
+        "bin/platform-rebuild": (
+            "#!/usr/bin/env python3\nimport importlib.util\nfrom pathlib import Path\n\n"
+            "ROOT = Path(__file__).resolve().parent.parent\nLOADER = ROOT / \"platform/sandbox/cloud_config.py\"\n\n\n"
+            "def config():\n    return importlib.util.spec_from_file_location(\"cr_cloud\", LOADER)\n"
+        ),
+        "platform/sandbox/__init__.py": "",
+        "platform/sandbox/cloud_config.py": "def load():\n    return {}\n",
+        "platform/tests/test_cloud_command.py": (
+            "from importlib.machinery import SourceFileLoader\nfrom pathlib import Path\n\n"
+            "ROOT = Path(__file__).resolve().parents[2]\nCOMMAND = ROOT / \"bin/cloud\"\n\n\n"
+            "def test_cloud():\n    assert SourceFileLoader(\"cr_cloud_command\", str(COMMAND))\n"
+        ),
+    })
+
+    rebuilt = selector.select(root, {"bin/platform-rebuild": "M"})
+    configured = selector.select(root, {"platform/sandbox/cloud_config.py": "M"})
+
+    assert "test_cloud_command.py" in selected(rebuilt), (
+        "the test loads bin/cloud, which loads bin/platform-rebuild when it runs")
+    assert "test_cloud_command.py" in selected(configured), (
+        "bin/platform-rebuild loads platform/sandbox/cloud_config.py when it runs")
