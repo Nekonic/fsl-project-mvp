@@ -101,3 +101,61 @@ describe("useResource refreshOn", () => {
     expect(first.getAllByText("read").length + second.getAllByText("read").length).toBeGreaterThanOrEqual(2);
   });
 });
+
+interface Seen {
+  data: unknown;
+  error: string | undefined;
+  reload: () => void;
+}
+
+function stateOf(round: number, seen: Seen[]) {
+  function StateRead() {
+    const state = useResource("/api/rounds/{round_id}/defence/state/", { params: { round_id: round } });
+    seen.push({ data: state.data, error: state.error?.code, reload: state.reload });
+    return null;
+  }
+  return <StateRead />;
+}
+
+function failing(status: number, code: string): Response {
+  return new Response(JSON.stringify({ errors: [{ path: "", code }] }), { status, headers: { "Content-Type": "application/json" } });
+}
+
+async function passTurns(): Promise<void> {
+  await settle();
+  await vi.advanceTimersByTimeAsync(10);
+  await settle();
+}
+
+describe("useResource after a failed read", () => {
+  it("drops the failed read's error once a reload answers", async () => {
+    const answers = [failing(503, "server_error"), json({ matchup: "pvp" })];
+    vi.stubGlobal("fetch", vi.fn(async () => answers.shift()!));
+    const seen: Seen[] = [];
+    render(stateOf(81, seen));
+    await passTurns();
+    expect(seen.at(-1)!.error).toBe("server_error");
+    seen.at(-1)!.reload();
+    await passTurns();
+    expect(seen.at(-1)!.data).toEqual({ matchup: "pvp" });
+    expect(seen.at(-1)!.error).toBeUndefined();
+  });
+
+  it.each([
+    [403, "not_a_player", false],
+    [404, "unknown_round", false],
+    [429, "too_many", true],
+    [503, "unavailable", true],
+  ])("after a %i (%s) the data read before is kept: %s", async (status, code, kept) => {
+    const answers = [json({ matchup: "pvp" }), failing(status, code)];
+    vi.stubGlobal("fetch", vi.fn(async () => answers.shift()!));
+    const seen: Seen[] = [];
+    render(stateOf(82 + status, seen));
+    await passTurns();
+    expect(seen.at(-1)!.data).toEqual({ matchup: "pvp" });
+    seen.at(-1)!.reload();
+    await passTurns();
+    expect(seen.at(-1)!.error).toBe(code);
+    expect(seen.at(-1)!.data).toEqual(kept ? { matchup: "pvp" } : undefined);
+  });
+});

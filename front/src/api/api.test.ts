@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, call, REQUEST_TIMEOUT_MS, waitUntil } from "./client";
-import { follow, FOLLOW_AFTER_END_EVERY_MS, FOLLOW_AT_MOST_EVERY_MS, FOLLOW_EVERY_MS, followNow, holdAllocation, HEARTBEAT_EVERY_MS } from "./follow";
+import { follow, FOLLOW_AFTER_END_EVERY_MS, FOLLOW_AT_MOST_EVERY_MS, FOLLOW_BACKOFF_LIMIT_MS, FOLLOW_EVERY_MS, followNow, holdAllocation, HEARTBEAT_EVERY_MS } from "./follow";
 
 interface Answered {
   url: string;
@@ -189,6 +189,34 @@ describe("follow after the round ends", () => {
     await vi.advanceTimersByTimeAsync(FOLLOW_AFTER_END_EVERY_MS * 3);
     expect(kinds).toEqual(["round.ended", "objective.lost", "round.judged"]);
     expect(asked.length).toBe(readsWhenJudged);
+    stop();
+  });
+});
+
+describe("follow when the events read fails", () => {
+  it("waits twice as long after each failed read in a row, up to the limit", async () => {
+    const at: number[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/events/")) at.push(Date.now());
+      return json(503, { errors: [{ path: "", code: "unavailable" }] });
+    }));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const stop = follow(933, () => undefined, false, ["rule.applied"]);
+    await vi.advanceTimersByTimeAsync(0);
+    for (const wait of [6_000, 12_000, 24_000, FOLLOW_BACKOFF_LIMIT_MS, FOLLOW_BACKOFF_LIMIT_MS]) await vi.advanceTimersByTimeAsync(wait);
+    stop();
+    const gaps = at.slice(1).map((one, index) => one - at[index]!);
+    expect(gaps).toEqual([6_000, 12_000, 24_000, FOLLOW_BACKOFF_LIMIT_MS, FOLLOW_BACKOFF_LIMIT_MS]);
+  });
+
+  it("stops reading once the platform says the viewer is not signed in", async () => {
+    const asked = answering(() => json(403, { errors: [{ path: "", code: "not_signed_in" }] }));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const stop = follow(934, () => undefined, false, ["rule.applied"]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked.filter((one) => one.url.includes("/events/")).length).toBe(1);
+    await vi.advanceTimersByTimeAsync(FOLLOW_BACKOFF_LIMIT_MS * 4);
+    expect(asked.filter((one) => one.url.includes("/events/")).length).toBe(1);
     stop();
   });
 });
