@@ -151,6 +151,14 @@ class Round(models.Model):
     def counts_play(self) -> bool:
         return self.phase == Phase.RUNNING.value or (self.phase == Phase.ENDED.value and self.ending_since is not None)
 
+    @property
+    def own_logs_from(self) -> datetime:
+        if self.started:
+            return self.started
+        earlier = (Round.objects.filter(allocation_id=self.allocation_id, ended__isnull=False).exclude(pk=self.pk)
+                   .aggregate(latest=models.Max("ended"))["latest"])
+        return max(self.allocation.opened, earlier) if earlier else self.allocation.opened
+
 
 class Player(models.Model):
     round = models.ForeignKey(Round, on_delete=models.CASCADE, related_name="players")

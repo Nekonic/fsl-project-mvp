@@ -131,8 +131,9 @@ forwards a call only when:
   which would list values the query does not match.
 
 Before it forwards a defender's search, the gate puts the query inside a
-filter on `@timestamp` from the round's start (the allocation's opening
-before the round starts); value suggestions get the same filter and are made
+filter on `@timestamp` from the round's start (before the round starts, the
+allocation's opening or the end of its latest earlier round, whichever is
+later; the traffic view starts at the same time); value suggestions get the same filter and are made
 by the `terms_agg` method. Staff searches are not rewritten.
 
 Request batching is off in the slot spaces (`bfetch:disable`), so each

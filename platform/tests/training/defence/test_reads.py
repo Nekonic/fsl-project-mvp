@@ -207,6 +207,20 @@ def test_a_traffic_cursor_from_before_the_round_started_reads_from_the_start(as_
     assert [(row["ip"], row["requests"]) for row in forged.json()["by_origin"]] == [(ATTACKER, 1)]
 
 
+def test_before_its_round_starts_the_traffic_view_counts_no_request_of_the_allocation_s_earlier_round(
+        as_defender, board_round, cyber_range, es, at, monkeypatch, learner):
+    monkeypatch.setattr("telemetry.waf_log.read_now", lambda: at + timedelta(minutes=1))
+    Round.objects.filter(pk=board_round.pk).update(phase="ended", ended=at + timedelta(seconds=10))
+    joined = Round.objects.create(allocation=board_round.allocation, problem=board_round.problem,
+                                  matchup=board_round.matchup, snapshot=board_round.snapshot)
+    rounds.playing(joined, "defence", user=learner)
+    es.add("earlier", access(stamp(at), 200)).add("between", access(stamp(at, 20), 200, ip=CUSTOMER))
+
+    shown = as_defender.get(url(joined, "traffic/")).json()
+
+    assert [(row["ip"], row["requests"]) for row in shown["by_origin"]] == [(CUSTOMER, 1)]
+
+
 @pytest.mark.parametrize("moment", ["soon", 5])
 def test_a_traffic_cursor_whose_time_does_not_parse_is_refused(as_defender, board_round, cyber_range, es, moment):
     refused(as_defender.get(url(board_round, "traffic/"), {"after": waf_log.encoded({"at": moment})}), 400, "invalid",

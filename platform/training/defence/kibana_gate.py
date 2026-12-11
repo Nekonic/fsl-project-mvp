@@ -70,7 +70,7 @@ def space_since(user, space: str | None) -> str | None:
     cfg = configured()
     held = (Player.objects.filter(user_id=user.pk, side=DEFENCE).exclude(round__phase=Phase.ENDED.value)
             .select_related("round__allocation"))
-    started = [player.round.started or player.round.allocation.opened for player in held
+    started = [player.round.own_logs_from for player in held
                if kibana.session_view_id(index_of(player.round, cfg)) == space]
     return min(started).isoformat() if started else None
 

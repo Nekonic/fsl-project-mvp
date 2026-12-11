@@ -147,7 +147,7 @@ def cursor_since(after: str, start: datetime) -> str:
 
 def traffic(found: Round, after: str = "") -> dict:
     cfg = configured().elastic
-    start = found.started or found.allocation.opened
+    start = found.own_logs_from
     since = cursor_since(after, start)
     index, now = cfg.index_of(found.allocation.slot or 0), read_now()
     spent = spent_by_defence(found)

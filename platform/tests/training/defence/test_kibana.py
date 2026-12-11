@@ -1,10 +1,12 @@
 import json
+from datetime import timedelta
 
 import pytest
 
 from cr import strings
 from sandbox import kibana
 from tests import rounds
+from training.models import Allocation, Round
 
 GATE = "/kibana-gate/"
 OWN_SPACE = "soc-logs-1"
@@ -48,6 +50,21 @@ def test_the_gate_shows_a_learner_only_the_logs_from_their_round_s_start_not_an_
     gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/search/ese", body=SEARCH)
 
     assert forwarded.since == [board_round.started.isoformat()]
+
+
+def test_before_its_round_starts_a_learner_sees_no_log_of_the_allocation_s_earlier_round(as_defender, forwarded,
+                                                                                         board_round):
+    opened = board_round.started - timedelta(minutes=30)
+    Allocation.objects.filter(pk=board_round.allocation_id).update(opened=opened)
+    ended = board_round.started + timedelta(minutes=20)
+    Round.objects.filter(pk=board_round.pk).update(phase="ended", ended=ended)
+    joined = Round.objects.create(allocation=board_round.allocation, problem=board_round.problem,
+                                  matchup=board_round.matchup, snapshot=board_round.snapshot)
+    rounds.playing(joined, "defence", user=board_round.allocation.opened_by)
+
+    gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/search/ese", body=SEARCH)
+
+    assert forwarded.since == [ended.isoformat()]
 
 
 def test_a_search_is_held_to_logs_from_the_given_time_and_keeps_its_own_query():
