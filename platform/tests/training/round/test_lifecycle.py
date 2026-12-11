@@ -252,6 +252,20 @@ def test_leaving_a_range_while_it_builds_deletes_its_stack(on_demand, make_user)
     assert refill.standing(sandbox.store(), 1).state == refill.IDLE
 
 
+def test_a_stale_second_close_of_a_left_range_leaves_the_next_press_s_build_on_that_number(on_demand, make_user):
+    first = allocations.open_allocation(make_user("first"), "w1")
+    stale = Allocation.objects.get(pk=first.pk)
+    allocations.close_allocation(first)
+    sandbox.advance_refills()
+    second = allocations.open_allocation(make_user("second"), "w1")
+    assert second.slot == first.slot and refill.standing(sandbox.store(), first.slot).state == refill.BUILDING
+
+    allocations.close_allocation(stale)
+
+    building = refill.standing(sandbox.store(), first.slot)
+    assert building.state == refill.BUILDING and building.state in refill.OWED and building.wargame == "w1"
+
+
 def test_a_press_while_a_building_range_is_left_does_not_take_the_number_whose_stack_is_being_deleted(
         on_demand, make_user, monkeypatch):
     first = allocations.open_allocation(make_user("first"), "w1")
@@ -663,6 +677,15 @@ def test_a_heartbeat_pushes_the_expiry_and_a_closed_allocation_takes_none(as_ope
     refused(as_operator.post(f"/api/allocations/{allocation.pk}/heartbeat/"), 409, "allocation_closed")
 
 
+def test_a_heartbeat_never_moves_an_expiry_earlier(as_operator, allocation):
+    later = timezone.now() + timedelta(hours=2)
+    Allocation.objects.filter(pk=allocation.pk).update(expires_at=later)
+
+    as_operator.post(f"/api/allocations/{allocation.pk}/heartbeat/")
+
+    assert Allocation.objects.get(pk=allocation.pk).expires_at == later
+
+
 def test_a_player_heartbeats_the_allocation_but_cannot_close_it_or_end_the_round(browser, allocation, learner, other):
     found = pvp(allocation, other, learner)
     browser.force_authenticate(other)
@@ -844,6 +867,18 @@ def test_joining_an_open_player_takes_it_once(browser, allocation, learner, othe
     refused(late, 409, "player_taken")
     refused(crossed, 409, "already_playing")
     assert kinds(found).count("player.joined") == 2
+
+
+def test_a_round_whose_allocation_was_closed_under_it_does_not_start(allocation, learner, other):
+    found = pvp(allocation, other, learner)
+    Allocation.objects.filter(pk=allocation.pk).update(closed=timezone.now())
+    assert sandbox.slot_ready(allocation.slot)
+
+    with pytest.raises(errors.Conflict) as raised:
+        service.start_round(service.round_of(found.pk))
+
+    assert raised.value.code == "allocation_closed"
+    assert Round.objects.get(pk=found.pk).phase == "created"
 
 
 def test_a_round_with_an_open_player_does_not_start(as_operator, allocation, learner):
