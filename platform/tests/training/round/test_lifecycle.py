@@ -808,6 +808,27 @@ def test_a_second_open_round_on_one_allocation_is_refused(allocation, learner, o
     assert raised.value.code == "round_open"
 
 
+@pytest.mark.parametrize("meanwhile, code", [
+    (lambda allocation, staff: service.create_round(allocation, None, "sandbox", {}, by=staff), "round_open"),
+    (lambda allocation, staff: allocations.close_allocation(allocation), "allocation_closed"),
+], ids=["another_create", "a_close"])
+def test_a_round_create_that_lands_while_another_creates_or_closes_on_its_allocation_is_refused(
+        allocation, staff, monkeypatch, meanwhile, code):
+    refuse_fallen = service.refuse_fallen
+
+    def landed_meanwhile(held):
+        refuse_fallen(held)
+        monkeypatch.setattr(service, "refuse_fallen", refuse_fallen)
+        meanwhile(allocation, staff)
+
+    monkeypatch.setattr(service, "refuse_fallen", landed_meanwhile)
+    with pytest.raises(errors.Conflict) as raised:
+        service.create_round(allocation, None, "sandbox", {}, by=staff)
+
+    assert raised.value.code == code
+    assert Round.objects.filter(allocation=allocation).exclude(phase="ended").count() == (code == "round_open")
+
+
 def test_joining_an_open_player_takes_it_once(browser, allocation, learner, other, make_user):
     found = service.create_round(allocation, None, "pvp", {"attack": {"open": True},
                                                             "defence": {"username": learner.username}}).round

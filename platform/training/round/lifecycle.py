@@ -199,6 +199,13 @@ def seated(players: dict[str, dict], matchup: str, by=None) -> dict[str, dict]:
     return seated_creator(players, matchup, users_of(players), by)
 
 
+def refuse_closed_or_open(held: Allocation) -> None:
+    if held.closed is not None:
+        raise errors.Conflict(code="allocation_closed")
+    if Round.objects.filter(allocation=held).exclude(phase=ENDED).exists():
+        raise errors.Conflict(code="round_open")
+
+
 def create_round(held: Allocation, problem_id: int | None, matchup: str, players: dict[str, dict], by=None) -> Created:
     if held.closed is not None:
         raise errors.Conflict(code="allocation_closed")
@@ -207,12 +214,12 @@ def create_round(held: Allocation, problem_id: int | None, matchup: str, players
     setup = frozen.get("round") or {}
     if matchup not in (setup.get("matchups") or []):
         raise errors.Invalid(code="matchup_not_allowed", path="matchup")
-    if Round.objects.filter(allocation=held).exclude(phase=ENDED).exists():
-        raise errors.Conflict(code="round_open")
+    refuse_closed_or_open(held)
     refuse_fallen(held)
     players = seated(players, matchup, by)
     tokens: dict[str, str] = {}
     with transaction.atomic():
+        refuse_closed_or_open(Allocation.objects.select_for_update().get(pk=held.pk))
         found = Round.objects.create(allocation=held, problem=problem, matchup=matchup, snapshot=frozen)
         made = [player_of(found, side.value, client, dict(players.get(side.value) or {}), setup, by)
                 for side, client in round_rules.PLAYERS[Matchup(matchup)].items()]
