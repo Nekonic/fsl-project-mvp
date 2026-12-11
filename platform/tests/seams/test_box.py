@@ -11,7 +11,7 @@ from cr.config import BoxConfig
 from cr.errors import NotFound
 from sandbox import attacker as box
 from sandbox.runner import Node, Ran, Segment, Shape
-from testing.fakes import FakeLauncher, FakeRunner
+from testing.fakes import FakeLauncher, FakeRunner, ip_stubbed
 
 DEPLOY = pathlib.Path(__file__).resolve().parents[3] / "deploy"
 FIXTURES = pathlib.Path(__file__).resolve().parents[1] / "fixtures"
@@ -89,6 +89,29 @@ def test_holding_the_round_s_origins_keeps_only_the_fixed_address_beside_them():
     assert script.index('leaving=$INTERNET_ADDRESS') < script.index("ip route replace") < script.index("ip addr del")
     with pytest.raises(box.AttackerUnavailable):
         box.hold_origins(FakeRunner().answer("ip addr", "no", 1), ["5.188.10.77"])
+
+
+KALI_NIC = "2: ens3    inet {address} brd 5.188.10.255 scope global ens3"
+
+
+def kali_stubbed(tmp_path, failing=(), held=("5.188.10.10/24",)):
+    slot_env = tmp_path / "slot.env"
+    slot_env.write_text("INTERNET_ADDRESS=5.188.10.10\n")
+    return ip_stubbed(tmp_path, failing=failing, listed=[KALI_NIC.format(address=one) for one in held],
+                      slot_env=slot_env)
+
+
+def test_holding_the_round_s_origins_fails_when_any_origin_could_not_be_added(tmp_path):
+    kali = kali_stubbed(tmp_path, failing=["addr replace 103.152.220.201/32 dev ens3"])
+
+    with pytest.raises(box.AttackerUnavailable, match="Cannot assign requested address"):
+        box.hold_origins(kali, ["103.152.220.201", "5.188.10.77"])
+
+
+def test_an_old_origin_that_is_already_gone_does_not_fail_the_hold(tmp_path):
+    kali = kali_stubbed(tmp_path, failing=["addr del 9.9.9.9/32 dev ens3"], held=("5.188.10.10/24", "9.9.9.9/32"))
+
+    box.hold_origins(kali, ["103.152.220.201", "5.188.10.77"])
 
 
 def test_the_launch_runs_on_the_tool_image_the_config_names():

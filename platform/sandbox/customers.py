@@ -73,7 +73,7 @@ def records(box, offset: int, limit: int) -> str:
 def hold(box, addresses: Iterable[str]) -> None:
     held = " ".join(shlex.quote(f"{address}/32") for address in addresses)
     _ran(box, (
-        f"ip link show {INTERFACE} >/dev/null 2>&1 || ip link add {INTERFACE} type dummy; "
-        f"ip link set {INTERFACE} up; ip addr flush dev {INTERFACE}; "
-        f"for one in {held}; do ip addr replace \"$one\" dev {INTERFACE}; done"
+        f"ip link show {INTERFACE} >/dev/null 2>&1 || ip link add {INTERFACE} type dummy || exit 1; "
+        f"ip link set {INTERFACE} up || exit 1; ip addr flush dev {INTERFACE}; "
+        f"for one in {held}; do ip addr replace \"$one\" dev {INTERFACE} || exit 1; done"
     ), "hold the round's customer addresses")

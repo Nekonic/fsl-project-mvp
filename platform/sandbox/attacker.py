@@ -681,7 +681,7 @@ def hold_origins(box, addresses: Iterable[str]) -> None:
         "leaving=$INTERNET_ADDRESS; " + LEAVE_FROM +
         "for one in $(ip -o -4 addr show dev \"$dev\" | awk '{ print $4 }'); do "
         "[ \"${one%/*}\" = \"$INTERNET_ADDRESS\" ] || ip addr del \"$one\" dev \"$dev\"; done; "
-        f"for one in {held}; do ip addr replace \"$one\" dev \"$dev\"; done"
+        f"for one in {held}; do ip addr replace \"$one\" dev \"$dev\" || exit 1; done"
     )
     ran = box(["sudo", "sh", "-c", script])
     if not ran.ok:

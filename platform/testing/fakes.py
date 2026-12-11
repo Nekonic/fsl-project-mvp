@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import re
+import subprocess
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 
 from cr.config import WAF_FILES
 from sandbox import crs, suricata
@@ -390,6 +393,33 @@ class Gateway(Recorded):
         if "/proc/[0-9]*" in text:
             return Ran(0, str(self.workers))
         return OK
+
+
+IP_STUB = ('#!/bin/sh\n'
+           'if printf "%s\\n" "$FAILING" | grep -qxF -- "$*"; then\n'
+           '  echo "RTNETLINK answers: Cannot assign requested address" >&2\n'
+           '  exit 2\n'
+           'fi\n'
+           'case "$*" in "-o -4 addr show"|"-o -4 addr show dev "*) printf "%s\\n" "$LISTED" ;; esac\n')
+
+
+def ip_stubbed(folder: Path, failing: Sequence[str] = (), listed: Sequence[str] = (),
+               slot_env: Path | None = None) -> Callable[..., Ran]:
+    stubs = folder / "stubs"
+    stubs.mkdir()
+    for name, text in (("ip", IP_STUB), ("sysctl", "#!/bin/sh\n")):
+        (stubs / name).write_text(text)
+        (stubs / name).chmod(0o755)
+    env = {**os.environ, "PATH": f"{stubs}:{os.environ['PATH']}", "FAILING": "\n".join(failing),
+           "LISTED": "\n".join(listed)}
+
+    def run(argv: list[str], stdin: str | None = None, timeout: float = 60.0) -> Ran:
+        script = argv[-1].replace("/etc/slot.env", str(slot_env)) if slot_env else argv[-1]
+        done = subprocess.run(["sh", "-c", script], input=stdin, capture_output=True, text=True, timeout=timeout,
+                              env=env)
+        return Ran(done.returncode, done.stdout + done.stderr)
+
+    return run
 
 
 BOARD_TRUTH = {"admin": "pbkdf2_sha256$placeholder-admin", "jiwoo": "pbkdf2_sha256$placeholder-jiwoo"}

@@ -3,7 +3,7 @@ import pytest
 from cr.config import BoxConfig
 from sandbox import customers
 from sandbox.runner import Node, Segment, Shape
-from testing.fakes import FakeRunner
+from testing.fakes import FakeRunner, ip_stubbed
 
 KALI = "cr-kali"
 CUSTOMERS = "cr-customers"
@@ -34,6 +34,22 @@ def test_holding_the_round_s_addresses_empties_the_customers_link_first():
     script = sent.argv[3]
     assert script.index("ip addr flush dev customers") < script.index("103.152.220.77/32")
     assert "66.249.64.3/32" in script
+
+
+@pytest.mark.parametrize("failing", [
+    ["addr replace 103.152.220.77/32 dev customers"],
+    ["link show customers", "link add customers type dummy"],
+    ["link set customers up"],
+])
+def test_holding_fails_when_the_link_or_any_address_could_not_be_set(tmp_path, failing):
+    box = ip_stubbed(tmp_path, failing=failing)
+
+    with pytest.raises(customers.CustomersUnavailable, match="Cannot assign requested address"):
+        customers.hold(box, ["103.152.220.77", "66.249.64.3"])
+
+
+def test_holding_with_every_address_added_returns(tmp_path):
+    customers.hold(ip_stubbed(tmp_path), ["103.152.220.77", "66.249.64.3"])
 
 
 def test_a_customer_command_runs_as_the_customers_account():
