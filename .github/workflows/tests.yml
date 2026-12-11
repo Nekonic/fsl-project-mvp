@@ -32,6 +32,8 @@ jobs:
         with:
           node-version: 24
       - run: uv sync --frozen
+      - name: the pinned Suricata image, so the offline replay test runs
+        run: docker pull "$(cd platform && ../.venv/bin/python -c 'from cr import config; print(config.SURICATA_IMAGE)')"
       - name: schema, unit, contract and front tests
         env:
           CR_FINAL_CHECK: "1"

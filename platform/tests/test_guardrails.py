@@ -7,6 +7,8 @@ import time
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -450,6 +452,16 @@ def test_ci_runs_the_commit_message_check_over_the_pushed_commits():
     workflow = (ROOT / ".github/workflows/tests.yml").read_text()
 
     assert ".githooks/commit-msg" in workflow and "github.event.before" in workflow
+
+
+def test_ci_pulls_the_pinned_suricata_image_before_the_fast_check():
+    steps = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text())["jobs"]["unit"]["steps"]
+    runs = [step.get("run", "") for step in steps]
+    pulls = [at for at, run in enumerate(runs) if "docker pull" in run and "config.SURICATA_IMAGE" in run]
+    checks = [at for at, run in enumerate(runs) if "bin/verify --fast" in run]
+
+    assert pulls and checks and pulls[0] < checks[0], (
+        "without the pinned image tests/seams/test_suricata_replay.py skips itself, so CI never ran it")
 
 
 def test_a_cited_file_must_have_been_opened_in_the_same_turn():
