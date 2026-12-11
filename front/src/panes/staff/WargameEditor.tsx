@@ -260,7 +260,7 @@ function ObjectivesEditor({ objectives, errors, onObjectives }: { objectives: Ob
                   bad={Boolean(textUnder(errors, `${at}.name`))} onValue={(name) => set(index, { ...objective, name })} />
                 <Select value={objective.judge} options={JUDGE_OPTIONS} label={t("staff.wargame.judge")}
                   onValue={(judge) => set(index, judgedAs(objective, judge as Judge))} />
-                <ParameterInput objective={objective} value={value} bad={Boolean(textUnder(errors, `${at}.${parameter}`))}
+                <ParameterInput key={parameter} objective={objective} value={value} bad={Boolean(textUnder(errors, `${at}.${parameter}`))}
                   onObjective={(changed) => set(index, changed)} />
                 <Button small onClick={() => onObjectives(objectives.filter((_, which) => which !== index))}>{t("staff.remove")}</Button>
               </div>
@@ -284,17 +284,28 @@ const PARAMETER_LABEL = {
   check: "staff.wargame.check_name",
 } as const;
 
+function numberOf(text: string): number | undefined {
+  const number = Number(text);
+  return text.trim() && !Number.isNaN(number) ? number : undefined;
+}
+
 function ParameterInput({ objective, value, bad, onObjective }: { objective: Objective; value: unknown; bad: boolean; onObjective: (objective: Objective) => void }) {
   const parameter = JUDGE_PARAMETER[objective.judge];
   const label = t(PARAMETER_LABEL[parameter]);
   const numeric = parameter === "min_matched" || parameter === "coverage";
+  const stored = value === undefined ? "" : String(value);
+  const [typed, setTyped] = useState(stored);
+  useEffect(() => {
+    if (numberOf(typed) !== value) setTyped(stored);
+  }, [value]);
   return (
-    <Input mono={!numeric} inputMode={numeric ? "decimal" : undefined} value={value === undefined ? "" : String(value)} aria-label={label} placeholder={label} bad={bad}
-      onValue={(typed) => {
+    <Input mono={!numeric} inputMode={numeric ? "decimal" : undefined} value={numeric ? typed : stored} aria-label={label} placeholder={label} bad={bad}
+      onValue={(text) => {
         const { [parameter]: _old, ...rest } = objective;
-        if (!numeric) return onObjective({ ...rest, [parameter]: typed } as Objective);
-        const number = Number(typed);
-        onObjective(typed.trim() && !Number.isNaN(number) ? ({ ...rest, [parameter]: number } as Objective) : (rest as Objective));
+        if (!numeric) return onObjective({ ...rest, [parameter]: text } as Objective);
+        setTyped(text);
+        const number = numberOf(text);
+        onObjective(number === undefined ? (rest as Objective) : ({ ...rest, [parameter]: number } as Objective));
       }} />
   );
 }

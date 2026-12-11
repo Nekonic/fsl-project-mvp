@@ -416,6 +416,36 @@ describe("wargame editor", () => {
     expect(page.container.querySelectorAll(".error-list li")).toHaveLength(1);
   });
 
+  it("takes 0.5 typed into the coverage box one key at a time and saves it", async () => {
+    const sent = serve();
+    const page = editor();
+    const label = t("staff.wargame.coverage");
+    const box = () => page.container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+    await vi.waitFor(() => expect(box()).not.toBeNull());
+    fireEvent.input(box(), { target: { value: "" } });
+    const shown: string[] = [];
+    for (const key of ["0", ".", "5"]) {
+      fireEvent.input(box(), { target: { value: box().value + key } });
+      shown.push(box().value);
+    }
+    expect(shown).toEqual(["0", "0.", "0.5"]);
+    fireEvent.click(buttonsNamed(page.container, t("staff.save"))[0]!);
+    await vi.waitFor(() => expect(sent.some((one) => one.method === "PUT")).toBe(true));
+    const objectives = (sent.find((one) => one.method === "PUT")!.body as { document: { objectives: Array<{ judge: string; coverage?: number }> } }).document.objectives;
+    expect(objectives.find((one) => one.judge === "values_all")!.coverage).toBe(0.5);
+  });
+
+  it("empties the number box when the judge changes, even after text that is no number", async () => {
+    serve();
+    const page = editor();
+    const coverage = () => page.container.querySelector<HTMLInputElement>(`input[aria-label="${t("staff.wargame.coverage")}"]`)!;
+    await vi.waitFor(() => expect(coverage()).not.toBeNull());
+    const line = coverage().closest(".line-grid")!;
+    fireEvent.input(coverage(), { target: { value: "x" } });
+    fireEvent.change(line.querySelector("select")!, { target: { value: "values_any" } });
+    expect(line.querySelector<HTMLInputElement>(`input[aria-label="${t("staff.wargame.min_matched")}"]`)!.value).toBe("");
+  });
+
   it("shows a new row by its request line until it has a title, never by its key", async () => {
     serve();
     const page = editor();
