@@ -77,6 +77,17 @@ def test_a_build_does_not_start_on_a_slot_whose_refill_is_under_way(store, state
     assert refill.standing(store, 1) == before
 
 
+def test_the_refill_worker_leaves_a_slot_a_press_is_starting_until_the_start_hold_runs_out(store):
+    clock = Clock()
+    assert refill.start(store, clock, 1, "w1")
+
+    assert refill.owed(store, clock) == []
+    clock.now += refill.START_HOLD - 1
+    assert refill.owed(store, clock) == []
+    clock.now += 2
+    assert [(one.slot, one.state) for one in refill.owed(store, clock)] == [(1, refill.STARTING)]
+
+
 def test_an_unreachable_cloud_is_waited_for_until_the_deadline(store):
     clock, slot = Clock(), Slot(plans=[RangeUnavailable("keystone down")])
     build_started(store, clock, wait=60)
