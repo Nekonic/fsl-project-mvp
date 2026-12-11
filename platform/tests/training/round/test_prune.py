@@ -5,7 +5,11 @@ import pytest
 from django.core.management import call_command
 from django.utils import timezone
 
-from training.models import Allocation
+from tests.training.round.conftest import pvp
+from training.models import Allocation, Round, RoundRecord
+from training.round.allocation import close_allocation
+from training.round import lifecycle as service
+from training.round import retention
 
 
 @pytest.fixture
@@ -47,3 +51,33 @@ def test_without_a_list_only_allocations_closed_past_the_retention_go(allocation
 
     assert allocations["unlisted_closed"] not in set(Allocation.objects.values_list("pk", flat=True))
     assert allocations["listed_open"] in set(Allocation.objects.values_list("pk", flat=True))
+
+
+def ended_and_closed(allocation, attacker, defender) -> Round:
+    found = service.start_round(pvp(allocation, attacker, defender))
+    service.end_round(found, "ended_by_operator")
+    close_allocation(allocation)
+    return Round.objects.get(pk=found.pk)
+
+
+def test_an_allocation_closed_inside_the_retention_stays_and_its_score_still_reads(
+        as_learner, allocation, learner, other, settings):
+    found = ended_and_closed(allocation, other, learner)
+    Allocation.objects.filter(pk=allocation.pk).update(
+        closed=timezone.now() - timedelta(minutes=settings.RETAIN_CLOSED_MINUTES - 1))
+
+    assert retention.prune() == []
+
+    assert Allocation.objects.filter(pk=allocation.pk).exists() and Round.objects.filter(pk=found.pk).exists()
+    assert as_learner.get(f"/api/rounds/{found.pk}/score/").status_code == 200
+
+
+def test_dropping_a_started_round_with_no_record_keeps_one_marked_incomplete(allocation, learner, other):
+    found = ended_and_closed(allocation, other, learner)
+    assert found.judged_at is None and not RoundRecord.objects.filter(round_number=found.pk).exists()
+
+    assert retention.drop([allocation.pk]) == [allocation.pk]
+
+    assert not Round.objects.filter(pk=found.pk).exists()
+    kept = RoundRecord.objects.get(round_number=found.pk)
+    assert kept.incomplete and kept.defence_user == learner and kept.attack_user == other
