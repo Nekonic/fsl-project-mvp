@@ -188,8 +188,9 @@ alerts. The time from the objective's first attack action to the first
 response is reported beside the marks, a number whenever response is O, in
 whole seconds rounded up and never under 1 (2026-12-03). The platform never decides whether an attack succeeded — the
 target's own stored data does. The final judge runs on the first read once
-`CR_JUDGE_AFTER_SECONDS` has passed since the end; until then the score is
-`pending`.
+`CR_JUDGE_AFTER_SECONDS` has passed since the end and the replay of every WAF
+version reloaded in the terminal has run (it replays one not yet replayed and
+waits while another replay runs); until then the score is `pending`.
 
 An alert survives `expect` when the case names a substring its signature should
 match and the alert mentions it; an alert whose signature also fires on benign

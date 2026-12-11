@@ -480,9 +480,9 @@ sequenceDiagram
   것은 없음. 터미널 회수와 VPN 분리, 정상 트래픽 중지, 마지막 읽기(`lifecycle.end_reads`, 정상 트래픽을 새로
   보내지 않음, 방어 실패면 그 뒤 남은 목표의 penalty 기록)는 `ending_since`가 남아 있는 동안 밀린 작업으로 남음. 기권이면
   다음 읽기가, 운영자 종료와 할당 만료면 그 요청이, 읽기가 끝낸 라운드면 그 읽기가 바로 이어서 처리함. 마지막 읽기는 origin 소진과
-  터미널 reload 기록을 `ended` 뒤에도 진행 중처럼 셈(`Round.counts_play`). 판정은 이 밀린 작업이 끝날 때까지 기다리고,
-  종료 시각에서 `CR_JUDGE_AFTER_SECONDS`가 지난 뒤 그 라운드를 처음 읽는 요청(`lifecycle.judge_late`)이 라운드를 잡고
-  알림을 한 번 더 수집해 목표를 정한 뒤 `Round.judged_at`을 적고 `round.judged`를 남김. 그래서 종료
+  터미널 reload 기록을 `ended` 뒤에도 진행 중처럼 셈(`Round.counts_play`). 판정은 이 밀린 작업이 끝날 때까지 기다림.
+  종료 시각에서 `CR_JUDGE_AFTER_SECONDS`가 지난 뒤 그 라운드를 처음 읽는 요청(`lifecycle.judge_late`)이 판정함. 이 요청은
+  터미널에서 reload한 WAF 버전 중 replay하지 않은 것을 먼저 replay하고, 다른 replay가 도는 중이면 판정을 다음 읽기로 미룸. 그다음 라운드를 잡고 알림을 한 번 더 수집해 목표를 정한 뒤 `Round.judged_at`을 적고 `round.judged`를 남김. 그래서 종료
   직전에 찍혔지만 늦게 도착한 알림도 점수에 들어가고, 그때까지 점수는 `pending: true`임. 시작 전에 끝난 라운드는
   바로 `judged_at`을 적음. 다른 요청이 읽는 중이면
   그 읽기가 끝나거나 버려질 때까지 기다렸다가 읽음. 요청은 할당 만료를 보기 전에
