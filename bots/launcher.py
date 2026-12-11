@@ -763,6 +763,8 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
                     restart = True
                     conversation.close()
                     continue
+                if event.get("type") == "result" and transcript.poisoned:
+                    conversation.close()
                 if event.get("type") == "result" and transcript.denial_to_answer() and not watch.closed:
                     closing.say(REFUSED_CALL)
                 followed(event, transcript, claimed, watch)
@@ -771,8 +773,6 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
                 else:
                     closing.answered(event, spent=transcript.spent(int(claimed["max_turns"]),
                                                                    float(claimed["budget_usd"])) is not None)
-                if event.get("type") == "result" and transcript.poisoned:
-                    conversation.close()
             conversation.close()
             returncode = child.wait()
             if not restart or timed_out.is_set() or transcript.ended_by:

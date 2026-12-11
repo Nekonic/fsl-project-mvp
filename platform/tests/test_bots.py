@@ -3,6 +3,7 @@ import subprocess
 import json
 import re
 import threading
+import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -1741,8 +1742,16 @@ for line in sys.stdin:
 """
 
 
+@pytest.mark.parametrize("answered_late_s", [0.0, 0.5])
 def test_a_bot_refused_in_every_session_is_restarted_at_most_three_times_and_then_left_quiet(
-        platform, tmp_path, monkeypatch):
+        platform, tmp_path, monkeypatch, answered_late_s):
+    answered = launcher.Closing.answered
+
+    def answered_late(self, event, spent=False):
+        time.sleep(answered_late_s)
+        answered(self, event, spent)
+
+    monkeypatch.setattr(launcher.Closing, "answered", answered_late)
     fake, heard = tmp_path / "claude", tmp_path / "heard"
     fake.write_text(ALWAYS_REFUSING.replace("STOP_TEXT", repr(json.dumps(list(CONTINUED_STOP))))
                     .replace("HEARD_PATH", repr(str(heard))))
