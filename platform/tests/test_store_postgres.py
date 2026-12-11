@@ -242,3 +242,52 @@ def test_the_migrations_drop_a_running_bot_vs_bot_round_with_its_rows_on_postgre
     assert psql(name, "SELECT count(*) FROM training_round", database) == "0"
     assert psql(name, "SELECT count(*) FROM telemetry_detection", database) == "0"
     assert psql(name, "SELECT to_regclass('training_botbaseline') IS NULL", database) == "t"
+
+
+REFILL_PASSES_ACROSS_A_DROPPED_CONNECTION = """
+import json
+import logging
+import subprocess
+import sys
+
+import django
+django.setup()
+from django.core.management import call_command
+from sandbox import service
+from sandbox.management.commands import refill_slots
+
+call_command("migrate", verbosity=0)
+failed = []
+
+
+class Kept(logging.Handler):
+    def emit(self, record):
+        if record.exc_info:
+            failed.append([record.name, type(record.exc_info[1]).__name__])
+
+
+logging.getLogger().addHandler(Kept())
+service.advance_refills = lambda: None
+service.keep_refilling(0.0, rounds=1, also=refill_slots.chores)
+dropped = subprocess.run(sys.argv[1:], capture_output=True, text=True, check=True).stdout.strip()
+service.keep_refilling(0.0, rounds=3, also=refill_slots.chores)
+print(json.dumps({"dropped": dropped, "failed": failed}))
+"""
+
+
+def test_the_refill_pass_reconnects_after_postgresql_drops_its_connection(store, tmp_path):
+    name, port = store
+    database = fresh_database(name)
+    environ = {key: value for key, value in os.environ.items() if not key.startswith("CR_DB_")}
+    pg = {**environ, "CR_DB_HOST": "127.0.0.1", "CR_DB_PORT": port, "CR_DB_NAME": database,
+          "CR_DB_PASSWORD": PASSWORD, "DJANGO_SETTINGS_MODULE": "cr.settings", "CR_REFILL_DIR": str(tmp_path)}
+    drop = ["docker", "exec", name, "psql", "-X", "-q", "-At", "-U", "cr", "-d", "cr", "-c",
+            f"SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = '{database}'"]
+
+    done = subprocess.run([sys.executable, "-c", REFILL_PASSES_ACROSS_A_DROPPED_CONNECTION, *drop], cwd=PLATFORM,
+                          env=pg, capture_output=True, text=True)
+
+    assert done.returncode == 0, done.stderr[-2000:]
+    found = json.loads(done.stdout.strip().splitlines()[-1])
+    assert found["dropped"] == "1"
+    assert found["failed"] == []

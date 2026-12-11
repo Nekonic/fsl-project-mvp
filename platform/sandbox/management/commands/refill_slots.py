@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.core.management.base import BaseCommand
+from django.db import close_old_connections
 
 from sandbox import service
 from training.content import checks
@@ -7,6 +8,7 @@ from training.round import allocation, reading
 
 
 def chores() -> None:
+    close_old_connections()
     allocation.take_over_closes()
     allocation.close_failed_builds()
     checks.settle()
