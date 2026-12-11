@@ -32,6 +32,25 @@ def test_the_tool_cell_names_the_program_that_sent_the_traffic_inside_loops_and_
         "review r39 2.5: round 1028's debrief named the tool 'do' for a curl inside a bash -c loop")
 
 
+@pytest.mark.parametrize(("typed", "tool"), [
+    ("sudo -u root sqlmap -u 'http://w1.range.fsl.aps.or.kr/?sort=id' --batch", "sqlmap"),
+    ("sudo --user root curl http://w1.range.fsl.aps.or.kr/", "curl"),
+    ("timeout -s KILL 10 curl http://w1.range.fsl.aps.or.kr/", "curl"),
+    ("nice -n 5 nmap w1.range.fsl.aps.or.kr", "nmap"),
+])
+def test_the_tool_cell_skips_the_value_a_wrapper_option_takes(typed, tool):
+    assert debrief.tool_of(typed, BOARD) == tool
+    assert debrief.program_of(typed) == tool
+
+
+@pytest.mark.parametrize(("typed", "program"), [
+    ("for i in 1 2 3; do echo $i; done", "echo"),
+    ("sudo -u root id", "id"),
+])
+def test_a_command_s_program_is_not_a_shell_keyword_or_an_option_value(typed, program):
+    assert debrief.program_of(typed) == program
+
+
 def test_the_debrief_shows_no_row_for_a_shell_that_does_not_mark_its_prompt():
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     log.append(found.pk, "commands.unmarked", {"since": AT.isoformat(), "session": "s1"}, player_side="attack")

@@ -17,6 +17,7 @@ from django.utils import timezone
 
 from cr import errors
 from cr.config import configured
+from domain import missions
 from domain.scoring.correlate import DetectionIndex
 from domain.scoring.metrics import access_refusal, alerted_requests, request_cells, request_of, sent_to, waf_entry
 from domain.scoring.objectives import ORIGIN_SPENT_AFTER_LOSS, VERSION_AFTER_LOSS
@@ -99,10 +100,10 @@ TYPED_TOGETHER = timedelta(seconds=1)
 SEPARATORS = frozenset("|;&\n")
 DOUBLED_SEPARATORS = frozenset({"||", "&&", ";;"})
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-WRAPPERS = frozenset({"sudo", "env", "time", "nohup", "timeout", "proxychains", "proxychains4", "torsocks", "exec",
-                      "xargs", "watch", "bash", "sh", "dash", "zsh"})
+WRAPPERS = frozenset({"sudo", "env", "time", "nohup", "timeout", "nice", "stdbuf", "proxychains", "proxychains4",
+                      "torsocks", "exec", "xargs", "watch", "bash", "sh", "dash", "zsh"})
 SHELLS = frozenset({"bash", "sh", "dash", "zsh"})
-SHELL_KEYWORDS = frozenset({"do", "then", "else", "elif", "if", "while", "until", "!", "{", "("})
+SHELL_KEYWORDS = missions.SHELL_KEYWORDS | {"("}
 OPENING_QUOTES = "'\"({`$"
 ESCAPED_QUOTE = "'\"'\"'"
 SINGLE_QUOTED_WITH_QUOTES = re.compile("'([^']*(?:" + re.escape(ESCAPED_QUOTE) + "[^']*)+)'")
@@ -221,10 +222,17 @@ def command_words(command: str) -> list[str]:
 
 def program_words(command: str) -> list[str]:
     words = command_words(command)
+    wrapper = ""
     while words and (PurePosixPath(words[0]).name in WRAPPERS or words[0] in SHELL_KEYWORDS
-                     or words[0].startswith("-") or words[0].isdigit()):
+                     or words[0].startswith("-") or words[0].isdigit() or words[0] in missions.KEYWORDS_BEFORE_WORDS):
+        if words[0] in missions.KEYWORDS_BEFORE_WORDS:
+            return []
         if PurePosixPath(words[0]).name in SHELLS and "-c" in words[1:-1]:
             return ["-c", words[words.index("-c", 1) + 1]]
+        if words[0] in missions.OPTION_VALUES.get(wrapper, ()):
+            words = words[2:]
+            continue
+        wrapper = PurePosixPath(words[0]).name if PurePosixPath(words[0]).name in WRAPPERS else wrapper
         words = words[1:]
     return words
 

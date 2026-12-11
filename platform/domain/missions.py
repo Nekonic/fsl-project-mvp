@@ -18,6 +18,26 @@ PROGRAM = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,63}")
 SEPARATORS = frozenset({";", "&&", "||", "|", "&", "(", ")"})
 PREFIXES = frozenset({"sudo", "time", "nohup", "env", "exec", "command", "timeout", "nice", "stdbuf",
                       "proxychains", "proxychains4", "torsocks"})
+OPTION_VALUES = {
+    "sudo": frozenset({"-C", "-D", "-g", "-p", "-R", "-r", "-t", "-T", "-U", "-u", "--close-from", "--chdir",
+                       "--group", "--prompt", "--chroot", "--role", "--type", "--command-timeout", "--other-user",
+                       "--user"}),
+    "timeout": frozenset({"-k", "-s", "--kill-after", "--signal"}),
+    "nice": frozenset({"-n", "--adjustment"}),
+    "env": frozenset({"-u", "-C", "--unset", "--chdir"}),
+    "stdbuf": frozenset({"-i", "-o", "-e", "--input", "--output", "--error"}),
+    "time": frozenset({"-f", "-o", "--format", "--output"}),
+    "exec": frozenset({"-a"}),
+    "proxychains": frozenset({"-f"}),
+    "proxychains4": frozenset({"-f"}),
+    "torsocks": frozenset({"-u", "-p", "-a", "-P"}),
+    "xargs": frozenset({"-a", "-d", "-E", "-I", "-L", "-n", "-P", "-s", "--arg-file", "--delimiter", "--max-lines",
+                        "--max-args", "--max-procs", "--max-chars", "--process-slot-var"}),
+    "watch": frozenset({"-n", "-q", "--interval", "--equexit"}),
+}
+SHELL_KEYWORDS = frozenset({"!", "{", "}", "if", "then", "elif", "else", "fi", "while", "until", "do", "done",
+                            "esac"})
+KEYWORDS_BEFORE_WORDS = frozenset({"for", "select", "case", "function", "[["})
 DURATION = re.compile(r"[0-9.]+[smhd]?")
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
 STEPS_SHOWN_IN = frozenset({Matchup.SANDBOX})
@@ -140,24 +160,31 @@ def words_of(line: str) -> list[str]:
 
 def programs_in(line: str) -> frozenset[str]:
     found: set[str] = set()
-    leading, wrapped, after_option = True, False, False
+    leading, wrapper, value_next = True, "", False
     for word in words_of(line):
         if word in SEPARATORS:
-            leading, wrapped, after_option = True, False, False
+            leading, wrapper, value_next = True, "", False
             continue
         if not leading:
             continue
+        if value_next:
+            value_next = False
+            continue
+        if word in KEYWORDS_BEFORE_WORDS:
+            leading = False
+            continue
+        if word in SHELL_KEYWORDS or ASSIGNMENT.fullmatch(word):
+            continue
         if word.startswith("-"):
-            after_option = wrapped
+            value_next = word in OPTION_VALUES.get(wrapper, ())
             continue
-        if ASSIGNMENT.fullmatch(word) or word in PREFIXES:
-            wrapped = wrapped or word in PREFIXES
+        if word in PREFIXES:
+            wrapper = word
             continue
-        if wrapped and DURATION.fullmatch(word):
+        if wrapper and DURATION.fullmatch(word):
             continue
         found.add(PurePosixPath(word).name)
-        leading = after_option
-        after_option = False
+        leading = False
     return frozenset(found)
 
 
