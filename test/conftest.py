@@ -105,8 +105,8 @@ def close_opened_since(count: int) -> None:
 def the_run_leaves_no_allocation_open(stack_is_up):
     yield
     STANDING.release()
-    for played in plays.OPENED:
-        plays.close(played)
+    left = plays.unclosed(plays.OPENED)
+    assert not left, f"allocations that would not close at the end of the run: {left}"
 
 
 @pytest.fixture(scope="module", autouse=True)

@@ -333,15 +333,31 @@ def end(played: Played) -> Answer:
     return ask("round_end", operator(), round_id=played.round)
 
 
+def shut(answer: Answer) -> bool:
+    return answer.ok or "allocation_closed" in answer.codes
+
+
 def close(played: Played) -> Answer:
     if played.closed:
         return Answer(200, {"closed": None})
+    played.stopped.set()
     end(played)
     closed = ask("allocation_close", operator(), allocation_id=played.allocation)
-    if closed.ok or "allocation_closed" in closed.codes:
-        played.closed = True
-        played.stopped.set()
+    played.closed = shut(closed)
     return closed
+
+
+def unclosed(opened: list[Played]) -> dict[int, str]:
+    left = {}
+    for played in opened:
+        try:
+            closed = close(played)
+        except requests.RequestException as failed:
+            left[played.allocation] = str(failed)
+            continue
+        if not shut(closed):
+            left[played.allocation] = f"{closed.status} {closed.text}"
+    return left
 
 
 class Round:
@@ -357,8 +373,10 @@ class Round:
         self.played = play(self.wargame, self.setup, self.matchup, self.humans)
         return self.played
 
-    def __exit__(self, *raised) -> None:
-        close(self.played)
+    def __exit__(self, kind, value, trace) -> None:
+        closed = close(self.played)
+        if kind is None:
+            assert shut(closed), f"allocation {self.played.allocation} would not close: {closed.status} {closed.text}"
 
 
 def fire(played: Played, case: str) -> Answer:

@@ -184,3 +184,72 @@ def test_criterion_4_holds_when_the_noisy_rule_alerted_on_the_benign_search(driv
     seen = noisy_round(driver, driver.shared_rounds.NOISY_MESSAGE)
 
     driver.rule_changes.test_criterion_4_a_rule_that_alerts_on_a_benign_case_shows_in_the_alerts_not_at_reload(seen)
+
+
+class CloseDesk:
+    def __init__(self, plays, refused=None):
+        self.answer, self.refused = plays.Answer, dict(refused or {})
+
+    def ask(self, operation, client, body=None, **named):
+        if operation == "allocation_close" and named["allocation_id"] in self.refused:
+            status, code = self.refused[named["allocation_id"]]
+            return self.answer(status, {"errors": [{"code": code}]})
+        return self.answer(200, {})
+
+
+def held(monkeypatch, plays, refused=None, allocations=(9,)):
+    monkeypatch.setattr(plays, "ask", CloseDesk(plays, refused).ask)
+    monkeypatch.setattr(plays, "operator", lambda: "operator")
+    return [plays.Played(allocation=allocation, round=3, wargame="w1", attack=None) for allocation in allocations]
+
+
+def round_holding(plays, played):
+    holding = plays.Round("w1")
+    holding.played = played
+    return holding
+
+
+def test_a_close_the_platform_refused_still_stops_the_heartbeat_and_leaves_the_allocation_marked_open(
+        monkeypatch, driver):
+    plays = driver.plays
+    [played] = held(monkeypatch, plays, {9: (500, "server_error")})
+
+    closed = plays.close(played)
+
+    assert closed.status == 500 and not played.closed, closed
+    assert played.stopped.is_set(), "the heartbeat went on keeping alive an allocation the driver had given up on"
+
+
+def test_a_round_whose_allocation_would_not_close_fails_naming_the_allocation_and_the_answer(monkeypatch, driver):
+    plays = driver.plays
+    [played] = held(monkeypatch, plays, {9: (500, "server_error")})
+
+    with pytest.raises(AssertionError, match=r"allocation 9\b.*500.*server_error"):
+        round_holding(plays, played).__exit__(None, None, None)
+
+
+def test_a_round_already_failing_keeps_its_own_error_when_its_allocation_would_not_close(monkeypatch, driver):
+    plays = driver.plays
+    [played] = held(monkeypatch, plays, {9: (500, "server_error")})
+
+    assert not round_holding(plays, played).__exit__(RuntimeError, RuntimeError("the round failed"), None)
+    assert played.stopped.is_set()
+
+
+def test_a_round_whose_allocation_was_already_closed_by_the_platform_closes_quietly(monkeypatch, driver):
+    plays = driver.plays
+    [played] = held(monkeypatch, plays, {9: (409, "allocation_closed")})
+
+    round_holding(plays, played).__exit__(None, None, None)
+
+    assert played.closed and played.stopped.is_set()
+
+
+def test_the_run_s_last_close_names_every_allocation_that_would_not_close(monkeypatch, driver):
+    plays = driver.plays
+    opened = held(monkeypatch, plays, {5: (500, "server_error"), 6: (409, "allocation_closed")}, allocations=(4, 5, 6))
+
+    left = plays.unclosed(opened)
+
+    assert list(left) == [5] and "server_error" in left[5], left
+    assert [played.closed for played in opened] == [True, False, True]
