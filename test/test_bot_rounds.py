@@ -41,7 +41,7 @@ def defence_bot_turn(played: plays.Played, marker: str) -> dict:
 
 
 def finished(played: plays.Played, bot) -> dict:
-    running = plays.score(played, client=bot)
+    running = plays.live_score(played, client=bot)
     plays.end(played)
     return {"running": running, "shown": plays.round_shown(played, client=bot),
             "score": plays.score(played, client=bot), "operator_score": plays.score(played)}

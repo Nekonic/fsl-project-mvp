@@ -66,6 +66,7 @@ ROOM_WAIT = 3600
 BUILD_WAIT = 1800
 POLL = 2
 SCORE_WAIT = 150.0
+JUDGE_WAIT = 300.0
 TOOL_WAIT = 900.0
 ALERT_PAGES = 200
 HEARTBEAT_EVERY = 60.0
@@ -600,13 +601,20 @@ def in_shell(played: Played, terminal: str, command: str, seconds: int | None = 
                          grant)
 
 
-def score(played: Played, correlation: str | None = None, client=None) -> Answer:
+def live_score(played: Played, correlation: str | None = None, client=None) -> Answer:
     named = {"correlation": correlation} if correlation else {}
-    deadline = time.monotonic() + SCORE_WAIT
+    return ask("round_score", client or operator(), round_id=played.round, **named)
+
+
+def score(played: Played, correlation: str | None = None, client=None) -> Answer:
+    deadline = time.monotonic() + JUDGE_WAIT
     while True:
-        answer = ask("round_score", client or operator(), round_id=played.round, **named)
-        if not answer.ok or not (answer.body or {}).get("pending") or time.monotonic() >= deadline:
+        answer = live_score(played, correlation, client)
+        if not answer.ok or not (answer.body or {}).get("pending"):
             return answer
+        assert time.monotonic() < deadline, (
+            f"round {played.round}'s score was still pending {JUDGE_WAIT:.0f}s after it was first read once the round "
+            f"ended, so the judge never ran: {answer.text}")
         time.sleep(POLL)
 
 
@@ -614,7 +622,7 @@ def score_when_ready(played: Played, until: Callable[[dict], bool], timeout: flo
                      correlation: str | None = None) -> dict:
     deadline, last = time.monotonic() + timeout, {}
     while time.monotonic() < deadline:
-        answer = score(played, correlation)
+        answer = live_score(played, correlation)
         if answer.ok:
             last = answer.body
             if until(last):

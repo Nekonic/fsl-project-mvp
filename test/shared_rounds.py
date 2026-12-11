@@ -152,7 +152,7 @@ def board_round(stack_is_up):
     with plays.Round("w1") as played:
         seen = {"round": played.round}
         seen["objectives_at_start"] = plays.attack_seen(played)["objectives"]
-        seen["score_while_running"] = plays.score(played, client=played.attack)
+        seen["score_while_running"] = plays.live_score(played, client=played.attack)
         seen["marker"] = plays.fired(played, CONTROL)["marker"]
         seen["control_alerts"] = plays.marked(
             plays.alerts_until(played, lambda listed: bool(plays.marked(listed, seen["marker"]))), seen["marker"])
