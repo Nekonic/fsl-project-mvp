@@ -2,6 +2,7 @@ import io
 import subprocess
 import json
 import re
+import sys
 import threading
 import time
 from datetime import datetime, timezone
@@ -1379,6 +1380,162 @@ def test_a_session_left_refused_by_a_safeguard_stop_is_replaced_by_a_fresh_one_t
                                       {"row": "e5f6a7b8", "text": "데이터베이스 종류를 알아내려고 오류를 일으킴"}]
     assert finished[0]["refusals"] == 1 and finished[0]["exit"] == "success"
     assert not any(note["kind"] == "text" and "API Error" in note["text"] for note in notes)
+
+
+class Served(Exception):
+    pass
+
+
+def test_the_launcher_says_restarted_until_a_claim_answers_and_plays_at_most_runs_max_runs_at_once(monkeypatch):
+    sent, users, playing, most, lock = [], [], [0], [0], threading.Lock()
+    answers = [requests.RequestException("platform down"), None,
+               *({"run": number, "round": ROUND, "side": "attack", "step": "1"} for number in (1, 2, 3))]
+    release = threading.Timer(0.3, lambda: None)
+
+    def claim(session, restarted):
+        sent.append(restarted)
+        if not answers:
+            raise Served()
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def played(settings, claimed, user):
+        with lock:
+            playing[0] += 1
+            most[0] = max(most[0], playing[0])
+            users.append(user)
+        release.join()
+        with lock:
+            playing[0] -= 1
+
+    monkeypatch.setattr(launcher, "claim", claim)
+    monkeypatch.setattr(launcher, "played", played)
+    settings = launcher.Settings("http://127.0.0.1:1", "launcher-key", "credential", 2, 0.01, 60.0,
+                                 ("bot0", "bot1", "bot2"))
+    release.start()
+
+    with pytest.raises(Served):
+        launcher.serve(settings)
+
+    assert sent == [True, True, False, False, False, False]
+    assert most[0] == 2 and sorted(users[:2]) == ["bot0", "bot1"] and len(users) == 3
+
+
+def test_a_claim_sends_restarted_and_the_launcher_profile_and_reads_no_content_as_no_run(platform):
+    platform.on("POST", "/api/bot-runs/claim/", status=204)
+    session = launcher.launcher_session(watch_settings(platform))
+
+    assert launcher.claim(session, True) is None
+    platform.on("POST", "/api/bot-runs/claim/", status=503, body={"errors": [{"code": "unavailable"}]})
+    with pytest.raises(requests.RequestException):
+        launcher.claim(session, False)
+    assert [seen["body"]["restarted"] for seen in platform.seen] == [True, False]
+    assert set(platform.seen[0]["body"]["launcher"]) == {"prompts", "claude_code"}
+
+
+class Stopping:
+    def __init__(self, exits):
+        self.exits = exits
+        self.calls = []
+
+    def terminate(self):
+        self.calls.append("terminate")
+
+    def wait(self, timeout=None):
+        self.calls.append(f"wait {timeout:g}")
+        if not self.exits:
+            raise subprocess.TimeoutExpired("claude", timeout)
+        return 0
+
+    def kill(self):
+        self.calls.append("kill")
+
+
+@pytest.mark.parametrize("exits, user, swept", [
+    (True, "bot3", None),
+    (False, "bot3", ["sudo", "-u", "bot3", "--", sys.executable, "-c", "import os, signal; os.kill(-1, signal.SIGKILL)"]),
+    (False, None, None)])
+def test_a_stopped_bot_gets_sigterm_and_only_after_the_stop_grace_a_sigkill_to_every_process_of_its_user(
+        monkeypatch, exits, user, swept):
+    child, ran = Stopping(exits), []
+    monkeypatch.setattr(launcher.subprocess, "run", lambda argv, **named: ran.append(argv))
+
+    launcher.stopped(child, user)
+
+    assert child.calls == (["terminate", "wait 15"] if exits else ["terminate", "wait 15", "kill"])
+    assert ran == ([swept] if swept else [])
+
+
+STOPPED_AND_HANGING = """#!/usr/bin/env python3
+import json
+import sys
+import time
+
+with open(STARTS_PATH, "a") as starts:
+    starts.write("started\\n")
+if open(STARTS_PATH).read().count("started") > 1:
+    sys.exit(0)
+sys.stdin.readline()
+for event in json.loads(STOP_TEXT):
+    print(json.dumps(event), flush=True)
+time.sleep(60)
+"""
+
+
+def stopped_and_hanging(platform, tmp_path, monkeypatch, phase):
+    fake, starts = tmp_path / "claude", tmp_path / "starts"
+    fake.write_text(STOPPED_AND_HANGING.replace("STARTS_PATH", repr(str(starts)))
+                    .replace("STOP_TEXT", repr(json.dumps(list(SAFEGUARD_STOP)))))
+    fake.chmod(0o755)
+    monkeypatch.setattr(launcher, "CLAUDE", str(fake))
+    platform.on("GET", f"/api/rounds/{ROUND}/attack/state/", body={"phase": phase, "end_reason": "time"})
+    platform.on("GET", f"/api/rounds/{ROUND}/debrief/", body={"timeline": FINISH_ROWS})
+    platform.on("POST", "/api/bot-runs/4/notes/", body={})
+    platform.on("POST", "/api/bot-runs/4/finish/", body={})
+    return starts
+
+
+def finished_run(platform, settings):
+    played = threading.Thread(target=launcher.played, args=(settings, {**claimed_run("attack"), "watch_s": 0.2}, None))
+    played.start()
+    played.join(30)
+    assert not played.is_alive()
+    finished = [seen["body"] for seen in platform.seen if seen["path"] == "/api/bot-runs/4/finish/"]
+    assert len(finished) == 1
+    return finished[0]
+
+
+def test_a_run_past_its_time_is_stopped_as_timed_out_and_no_fresh_session_starts_after_it(
+        platform, tmp_path, monkeypatch):
+    starts = stopped_and_hanging(platform, tmp_path, monkeypatch, "running")
+    settings = launcher.Settings(platform.url, "launcher-key", "credential", 1, 5.0, 0.5, (None,))
+
+    finished = finished_run(platform, settings)
+
+    assert finished["exit"] == "timed_out" and starts.read_text().count("started") == 1
+
+
+def test_a_run_with_no_closing_in_its_grace_is_stopped_as_round_ended_and_no_fresh_session_starts_after_it(
+        platform, tmp_path, monkeypatch):
+    starts = stopped_and_hanging(platform, tmp_path, monkeypatch, "ended")
+    monkeypatch.setattr(launcher, "closing_grace", lambda interval: 0.3)
+    counted_from = []
+    stopped_after_grace = launcher.stopped_after_grace
+
+    def recorded(closing, stop, halt, grace_s, **named):
+        since = named.pop("since", lambda: None)
+        stopped_after_grace(closing, stop, halt, grace_s, since=lambda: counted_from.append(since()) or since(),
+                            **named)
+
+    monkeypatch.setattr(launcher, "stopped_after_grace", recorded)
+    settings = launcher.Settings(platform.url, "launcher-key", "credential", 1, 5.0, 30.0, (None,))
+
+    finished = finished_run(platform, settings)
+
+    assert finished["exit"] == "round_ended" and starts.read_text().count("started") == 1
+    assert len(counted_from) == 1 and isinstance(counted_from[0], float)
 
 
 def test_notes_are_masked_of_the_player_token_the_run_key_and_any_anthropic_key():
