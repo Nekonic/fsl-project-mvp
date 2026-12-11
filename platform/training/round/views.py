@@ -412,7 +412,7 @@ class StaffPool(MatchView):
 
     @extend_schema(tags=STAFF_TAGS, responses=serializers.RemovedList, operation_id="staff_pool_empty")
     def delete(self, request):
-        return shown_removed(sandbox.empty_pool())
+        return shown_removed(allocations.empty_pool(request.user))
 
 
 class Passthrough(renderers.BaseRenderer):

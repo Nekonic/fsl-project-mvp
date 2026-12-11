@@ -2559,9 +2559,11 @@ finished at 151 s).
 
 ### 6.2 Teardown order
 
-Delete the range stacks, then the fabric. `DELETE $P/pool/` drops every owed
-refill and deletes every slot stack; the staff API deletes no single slot (a
-allocation's close replaces its own). Heat deletes a stack's servers,
+Delete the range stacks, then the fabric. `DELETE $P/pool/` first closes every
+open allocation that holds a slot as `ended_by_operator`, its rounds ended and
+read before its stack goes as at any close and no stack built again for the
+pool, then drops every owed refill and deletes every slot stack; the staff API
+deletes no single slot (an allocation's close replaces its own). Heat deletes a stack's servers,
 ports and networks itself; the `cr-lan-` groups are not the stack's and stay
 for the next stack. Each range VM's control port stands on
 `cr-mgmt`, so `DELETE $P/fabric/` refuses while any server other than the

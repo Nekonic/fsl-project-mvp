@@ -273,7 +273,7 @@ def write_now(number: int, write: Callable[[], bool]) -> bool:
 
 
 def return_slot(hold: Hold | None, wargame: str, held: set[int] = frozenset(),
-                unheld: Callable[[int, Callable[[], bool]], bool] = write_now) -> bool:
+                unheld: Callable[[int, Callable[[], bool]], bool] = write_now, rebuild: bool = True) -> bool:
     if hold is None:
         return False
     kept, number = store(), hold.slot
@@ -283,7 +283,7 @@ def return_slot(hold: Hold | None, wargame: str, held: set[int] = frozenset(),
     whole = substrate.whole_range()
     try:
         replaced = tuple(ident for _, ident in substrate.slot_range(number).reset_slot())
-        rebuilding = short_of_share(whole, kept, wargame, number, set(held))
+        rebuilding = rebuild and short_of_share(whole, kept, wargame, number, set(held))
     except Exception as failed:
         refill.swap(kept, returning, refill.removing(clock, number, str(failed) or type(failed).__name__))
         if not isinstance(failed, errors.DomainError):

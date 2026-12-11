@@ -183,7 +183,7 @@ def keeping_open(held: Allocation):
 
 
 def close_allocation(held: Allocation, reason: str = "ended_by_operator", by=None, behind: bool = False,
-                     closed_reason: str = "") -> Allocation:
+                     closed_reason: str = "", rebuild: bool = True) -> Allocation:
     for found in Round.objects.filter(allocation=held).exclude(phase=ENDED):
         lifecycle.close_round(found, reason, by)
     with choosing:
@@ -192,27 +192,28 @@ def close_allocation(held: Allocation, reason: str = "ended_by_operator", by=Non
             closed=timezone.now(), closed_reason=closed_reason or reason))
     held.refresh_from_db()
     if behind and settings.READ_IN_BACKGROUND:
-        threading.Thread(target=finish_closing_behind, args=(held.pk, closed, holding), daemon=True).start()
+        threading.Thread(target=finish_closing_behind, args=(held.pk, closed, holding, rebuild), daemon=True).start()
     else:
-        finish_closing(held, closed, holding)
+        finish_closing(held, closed, holding, rebuild)
     return held
 
 
-def finish_closing(held: Allocation, closed: bool, holding: sandbox.Hold | None) -> None:
+def finish_closing(held: Allocation, closed: bool, holding: sandbox.Hold | None, rebuild: bool = True) -> None:
     try:
         for found in Round.objects.filter(lifecycle.reads_owed(), allocation=held):
             lifecycle.timed(found, "reading the round before its range is returned",
                             lambda one: lifecycle.end_reads(one, wait=True))
     finally:
         if closed:
-            sandbox.return_slot(holding, held.range_wargame, held_slots(), written_unless_held)
+            sandbox.return_slot(holding, held.range_wargame, held_slots(), written_unless_held, rebuild)
         elif holding is not None:
             sandbox.let_go_of_refill(holding)
 
 
-def finish_closing_behind(allocation_id: int, closed: bool, holding: sandbox.Hold | None) -> None:
+def finish_closing_behind(allocation_id: int, closed: bool, holding: sandbox.Hold | None,
+                          rebuild: bool = True) -> None:
     try:
-        finish_closing(Allocation.objects.get(pk=allocation_id), closed, holding)
+        finish_closing(Allocation.objects.get(pk=allocation_id), closed, holding, rebuild)
     except Exception:
         logger.exception("allocation %s: finishing the return failed", allocation_id)
     finally:
@@ -267,3 +268,9 @@ def take_over_closes() -> list[int]:
 def fill_pool() -> list[sandbox.SlotLine]:
     sandbox.fill_pool(held_slots(), written_unless_held)
     return slots()
+
+
+def empty_pool(by=None) -> list[sandbox.Removed]:
+    for held in Allocation.objects.filter(closed=None).exclude(slot=None).order_by("pk"):
+        close_allocation(held, by=by, rebuild=False)
+    return sandbox.empty_pool()

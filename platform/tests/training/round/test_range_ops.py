@@ -1,6 +1,9 @@
 from sandbox import refill, service
 from testing import fakerange
 from tests.shape import refused
+from tests.training.round.conftest import pvp
+from training.models import Allocation, Round
+from training.round import allocation as allocations
 
 
 def refill_state(number: int) -> str:
@@ -124,6 +127,33 @@ def test_emptying_the_pool_drops_owed_refills_and_deletes_every_slot_s_stack(as_
 
     assert gone == [{"kind": "stack", "id": "stack-1"}, {"kind": "stack", "id": "stack-2"}]
     assert service.advance_refills() == []
+
+
+def test_emptying_the_pool_closes_every_open_allocation_before_it_deletes_the_stacks_and_rebuilds_none(
+        as_staff, cloud, allocation, learner, other, staff, monkeypatch, settings):
+    settings.READ_IN_BACKGROUND = True
+    cloud.shares = {"w1": 1}
+    found = pvp(allocation, other, learner)
+    assert allocations.ready(allocation)
+    emptying = service.empty_pool
+    before_the_teardown = []
+
+    def looked_before_the_teardown():
+        held = Allocation.objects.get(pk=allocation.pk)
+        before_the_teardown.append((held.closed is not None, refill_state(held.slot)))
+        return emptying()
+
+    monkeypatch.setattr(service, "empty_pool", looked_before_the_teardown)
+
+    as_staff.delete("/api/staff/range/pool/")
+    allocation.refresh_from_db()
+
+    assert before_the_teardown == [(True, refill.DELETING)], (
+        "the stacks were deleted under open allocations, or their closes owed a rebuild the teardown then raced")
+    assert allocation.closed_reason == "ended_by_operator" and not allocations.ready(allocation)
+    ended = Round.objects.get(pk=found.pk)
+    assert (ended.phase, ended.end_reason, ended.ended_by) == ("ended", "ended_by_operator", staff.username)
+    assert cloud.in_slot(allocation.slot).stood is None and service.advance_refills() == []
 
 
 def test_a_range_not_built_through_openstack_refuses_the_cloud_operations(as_staff, cloud, monkeypatch):

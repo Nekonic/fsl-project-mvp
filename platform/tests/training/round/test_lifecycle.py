@@ -368,8 +368,8 @@ def test_a_slow_closer_that_finishes_after_its_close_was_taken_over_leaves_the_n
     sandbox.advance_refills()
     assert second.slot == 1 and allocations.ready(second) and on_demand.in_slot(1).resets == 1
 
-    [(held, closed, holding)] = stalled
-    allocations.finish_closing(held, closed, holding)
+    [(held, closed, holding, rebuild)] = stalled
+    allocations.finish_closing(held, closed, holding, rebuild)
 
     assert on_demand.in_slot(1).resets == 1 and on_demand.in_slot(1).stood == "w1", (
         "r190: a closer whose last reads ran past its hold returned slot 1 again and deleted the next press's stack")
@@ -711,8 +711,9 @@ def test_returning_a_range_answers_before_the_round_s_last_read_and_resets_the_s
         "review r49 B3: the return waited for the ended round's last read before it answered")
     assert found.phase == "ended" and read == [] and cloud.in_slot(1).resets == 0
     assert refill.held_while_closing(sandbox.store(), 1)
-    [(allocation_id, closed, holding)] = [args for target, args in behind if target is allocations.finish_closing_behind]
-    allocations.finish_closing(Allocation.objects.get(pk=allocation_id), closed, holding)
+    [(allocation_id, closed, holding, rebuild)] = [
+        args for target, args in behind if target is allocations.finish_closing_behind]
+    allocations.finish_closing(Allocation.objects.get(pk=allocation_id), closed, holding, rebuild)
     assert read == [0] and cloud.in_slot(1).resets == 1
     assert refill.standing(sandbox.store(), 1).state == refill.BUILDING
 
