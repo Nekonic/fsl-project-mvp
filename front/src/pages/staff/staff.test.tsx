@@ -6,6 +6,7 @@ import { Postures } from "./Postures";
 import { Problems } from "./Problems";
 import { Range } from "./Range";
 import { RESET_COLUMN_WIDTH, standingOf, Users } from "./Users";
+import { Wargames } from "./Wargames";
 
 function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -178,6 +179,24 @@ describe("Problems", () => {
     watch.disconnect();
     expect(page.container.textContent).toContain("w1 Board");
     expect(seen.some((text) => /\bw1\b|board/.test(text.replaceAll("w1 Board", "")))).toBe(false);
+  });
+});
+
+describe("Wargames", () => {
+  it("names a refused import's field in Korean before its line, never by the document's path", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST" && String(input).startsWith("/api/staff/wargames/import/")) {
+        return new Response(JSON.stringify({ errors: [{ path: "document.objectives[0].key", code: "not_a_key" }] }), { status: 400, headers: { "Content-Type": "application/json" } });
+      }
+      return json([]);
+    }));
+    const page = render(<Wargames params={{}} />);
+    const pick = page.container.querySelector<HTMLInputElement>("input[type=file]")!;
+    Object.defineProperty(pick, "files", { value: [new File([JSON.stringify({ wargame: {}, document: {} })], "w.json", { type: "application/json" })] });
+    fireEvent.change(pick);
+    await vi.waitFor(() => expect(page.container.querySelector(".error-list")).not.toBeNull());
+    expect(page.container.querySelector(".error-list")!.textContent)
+      .toBe(`${t("staff.field.nth", { field: t("staff.wargame.objectives"), n: 1 })} ${t("error.not_a_key")}`);
   });
 });
 

@@ -8,6 +8,7 @@ import { Button, ErrorList, Notice, PageBody, Section, Split, Stack } from "../.
 import { ImportButton } from "../../panes/staff/ProblemImport";
 import { WargameEditor } from "../../panes/staff/WargameEditor";
 import { useWargameImport, WargameList } from "../../panes/staff/WargameList";
+import { wargameFieldName } from "../../panes/staff/wargameDocument";
 
 const NEW_WARGAME = "new";
 
@@ -30,7 +31,7 @@ export function Wargames({ params }: PageProps) {
             </>} />
           {imported.errors.length > 0 && (
             <Notice tone="danger" title={t("staff.import_errors_title")}>
-              <ErrorList items={imported.errors.map((error) => ({ path: error.path, text: errorLine(error) }))} />
+              <ErrorList items={imported.errors.map((error) => ({ path: wargameFieldName(error.path), text: errorLine(error) }))} />
             </Notice>
           )}
           <Split list={<WargameList current={opened ?? null} version={changes} />}>
