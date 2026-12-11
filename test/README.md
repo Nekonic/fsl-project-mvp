@@ -54,11 +54,19 @@ acceptance check reads as "passed".
    alerted (`plays.benign_alerted`).
 5. The score is read as the operator (`GET /api/rounds/<id>/score/`): the lost
    objectives with their detection and response marks, and the free actions by
-   origin. There is no per-case TP, FP, FN, TN; a test that needs to know
+   origin. A running round's score stays `pending` until the judge, so
+   `plays.live_score` reads it once and `plays.score_when_ready` reads it once a
+   turn until its condition holds; `plays.score` reads an ended round's score
+   until the judge has run and fails naming the round when it is still pending
+   after `plays.JUDGE_WAIT`. There is no per-case TP, FP, FN, TN; a test that needs to know
    whether a case was detected reads the alerts by marker (`plays.marked`,
-   `plays.naming` for the case's `expect`).
+   `plays.naming` for the case's `expect`, `plays.silent_cases` for the fired
+   cases whose alerts do not name it).
 6. `plays.close` ends the round and closes the allocation, which deletes the slot's
-   stack and builds it again.
+   stack and builds it again. It stops the allocation's heartbeat whatever the
+   answer; `plays.Round` fails naming the allocation when the close is refused,
+   and the run's last teardown fails once naming every allocation that would not
+   close (`plays.unclosed`).
 
 A test that needs another problem passes a `plays.Setup` (its own title,
 posture and learner seat `side`) to `plays.play` or
@@ -90,7 +98,7 @@ pass in any order.
 
 | Fixture | Tests it serves |
 |---|---|
-| `full_run` (every malicious case, one sqlmap run) | `test_acceptance`, `test_board`, `test_objectives`, `test_topology` |
+| `full_run` (every malicious case, one sqlmap run; it waits until every fired case's alerts name its `expect`) | `test_acceptance`, `test_board`, `test_objectives`, `test_topology` |
 | `board_round` | loot (one digest changed, the round's own, then the previous round's in the next), objectives and the score kept from a player while the round runs; a tested WAF rule refusing the SQLi goes live before the loot, so its losses are answered (`test_score_reveal`) |
 | `origins_round` | origins (the next origin's traffic arrives from it) and the tool case |
 | `rules_round` | three rounds on one allocation: the invalid and the buffer-less rule; the noisy and the ported rule, where benign alerts show where benign traffic comes from and the reload of the noisy rule warns; the catch-all rule of `test_indiscriminate_defence` with the WAF's rule engine off, then an IDS reload of it that warns about the normal requests |
