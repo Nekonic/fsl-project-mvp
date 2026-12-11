@@ -144,8 +144,7 @@ def heartbeat(held: Allocation) -> Allocation:
 
 
 def wait_until_ready(held: Allocation, pause: Callable[[float], None], every: float = 5.0,
-                     clock: Callable[[], float] = time.monotonic,
-                     beat: Callable[[Allocation], object] = heartbeat) -> None:
+                     clock: Callable[[], float] = time.monotonic) -> None:
     deadline = clock() + sandbox.build_wait()
     while True:
         held.refresh_from_db()
@@ -155,7 +154,6 @@ def wait_until_ready(held: Allocation, pause: Callable[[float], None], every: fl
                                      message=f"the range did not build: {failure or held.closed_reason}")
         if held.closed is not None:
             raise errors.Conflict(code="allocation_closed")
-        beat(held)
         if ready(held):
             return
         if clock() >= deadline:

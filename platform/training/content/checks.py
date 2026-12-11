@@ -280,7 +280,7 @@ def recorded(held: Allocation, declared: catalog.Wargame, version: WargameVersio
 
 def range_ready(held: Allocation, lines: Lines):
     try:
-        allocations.wait_until_ready(held, pause, beat=lambda one: None)
+        allocations.wait_until_ready(held, pause)
         reach = reacher(held)
         ran = reach(SITE_ROLE)(["true"], timeout=60)
         if not ran.ok:
