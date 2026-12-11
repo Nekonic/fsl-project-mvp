@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from domain.scoring.objectives import Attempt, breaches
+from domain.scoring.objectives import Attempt, Missed, breaches
 from domain.types import RESPONSE_ORIGIN, RESPONSE_VERSION, ObjectiveRecord, ResponseRecord
 
 T0 = datetime(2026, 12, 11, 9, 0, 0, tzinfo=timezone.utc)
@@ -104,3 +104,28 @@ def test_a_benign_request_overlapping_a_change_is_not_one_of_its_attack_actions(
         1, (ATTACKER,), "m-overwrite", False), (
         "CLAUDE.md: an objective's attack actions come from the round's attacker origins; a customer's benign "
         "request and its alert are never one of them, even when it lands on the change")
+
+
+def test_with_no_alert_a_version_whose_test_replayed_only_a_free_request_says_the_case_attack_was_not_replayed():
+    case = action("m-case", 0, case_id="board-sqli-orderby-sqlmap", malicious=True)
+    browse = action("m-free", 5)
+
+    [lost] = breaches([loot()], [case, browse], [version(10, 2, {"m-free"})])
+
+    assert lost.missed == (Missed("version_not_replayed", at(10), version=2, attacks=0, attacks_refused=0),), (
+        "with no alert the attack is the case attack, which version 2's test never replayed")
+
+
+def test_a_spend_after_the_loss_names_the_live_version_whose_deny_refused_the_origin_not_an_earlier_one_dropped():
+    sqli = action("m-sqli", 0, case_id="sqli", malicious=True, alerted=True)
+    responses = [version(5, 2, {"m-sqli"}, denies={ATTACKER}), version(10, 3, {"m-sqli"}),
+                 version(20, 4, {"m-sqli"}, denies={ATTACKER}), deny(40)]
+
+    [lost] = breaches([loot()], [sqli], responses)
+
+    assert lost.missed == (Missed("version_deny_not_met", at(5), version=2, attacks=1, attacks_refused=0),
+                           Missed("version_did_not_refuse", at(10), version=3, attacks=1, attacks_refused=0),
+                           Missed("origin_spent_after_loss", at(40), ip=ATTACKER, version=4, by="deny",
+                                  version_at=at(20))), (
+        "review r24 A4: a spent origin's line carries its deny's version and the time it went live; version 3 "
+        "dropped version 2's deny, so the deny that refused the origin at 40 s is version 4's")
