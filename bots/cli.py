@@ -72,7 +72,10 @@ def arguments_text(arguments: argparse.Namespace) -> str:
 
 def player_from(arguments: argparse.Namespace, side: str, environment: dict) -> calls.Player:
     token = environment.get(TOKEN_VARIABLE, "")
-    base_url = arguments.base_url or environment.get(PLATFORM_VARIABLE, "")
+    named = environment.get(PLATFORM_VARIABLE, "")
+    if named and arguments.base_url:
+        raise Unusable(f"--base-url is refused while {PLATFORM_VARIABLE} names the platform")
+    base_url = arguments.base_url or named
     round_id = arguments.round if arguments.round is not None else environment.get(ROUND_VARIABLE)
     missing = [name for name, value in ((TOKEN_VARIABLE, token), (f"--base-url or {PLATFORM_VARIABLE}", base_url),
                                          (f"--round or {ROUND_VARIABLE}", round_id)) if not value]

@@ -31,8 +31,9 @@ token. A learner's lobby makes only `{bot: {step}}` seats, choosing the step fro
 `events/`, `topology/` and, after the end, `score/`. After `round.ended` it stays valid read-only for 15
 minutes, so the bot can read the end and the score.
 
-The CLI reads the token from `CR_PLAYER_TOKEN`, the platform from `CR_PLATFORM_URL` (or `--base-url`) and the
-round from `CR_ROUND` (or `--round`).
+The CLI reads the token from `CR_PLAYER_TOKEN`, the platform from `CR_PLATFORM_URL` (or `--base-url` when that is
+unset; while it is set `--base-url` is refused, so a bot child stays on its relay) and the round from `CR_ROUND` (or
+`--round`).
 
 ```
 python -m bots.cli tools --side attack
