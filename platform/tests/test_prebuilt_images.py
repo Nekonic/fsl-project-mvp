@@ -1621,3 +1621,50 @@ def test_a_refresh_rewrites_the_turnstile_lines_of_the_platform_settings(monkeyp
     assert "-e '^CR_TURNSTILE_SITE_KEY=' -e '^CR_TURNSTILE_SECRET='" in rewrite and not rewrite.startswith("sudo")
     assert host.fed[rewrite] == b"CR_TURNSTILE_SITE_KEY=site-placeholder\nCR_TURNSTILE_SECRET=secret-placeholder\n"
     assert host.ran.index(rewrite) < len(host.ran) - 1
+
+
+OPENSTACK = ROOT / "docs/OPENSTACK.md"
+
+
+def openstack_section(number: str) -> str:
+    text = OPENSTACK.read_text(encoding="utf-8")
+    start = text.index(f"\n### {number} ") + 1
+    following = re.search(r"\n#{2,4} ", text[start:])
+    return " ".join(text[start:start + following.start()].split())
+
+
+def numbered_step(section: str, step: int) -> str:
+    return re.search(rf" {step}\. (.*?)(?: {step + 1}\. |$)", section)[1]
+
+
+def test_openstack_names_the_images_the_rebuild_asks_ghcr_for():
+    step = numbered_step(openstack_section("5.3"), 1)
+    clause = re.search(r"refuses unless (.*?) (?:is|are) public on GHCR", step)[1]
+    published = {entry["name"] for entry in matrix()}
+
+    assert set(re.findall(r"`([^`]+)`", clause)) & published == set(rebuild().IMAGES), clause
+
+
+def test_openstack_names_every_package_the_platform_vm_installs():
+    _, config = platform_vm_config()
+    [installing] = [" ".join(map(str, command)) for command in config["runcmd"] if "apt-get install" in str(command)]
+    packages = re.search(r"apt-get install -y -q ([^&]+?) &&", installing)[1].split()
+    said = numbered_step(openstack_section("5.1"), 1).lower()
+
+    assert [package for package in packages if package.split(".")[0].split("-")[0] not in said] == []
+
+
+def test_openstack_names_only_resources_the_platform_template_makes():
+    template, _ = platform_vm_config()
+    made = {resource["type"] for resource in template["resources"].values()}
+
+    assert set(re.findall(r"`(OS::[\w:]+)`", openstack_section("5.1"))) - made == set()
+
+
+def test_openstack_names_every_setting_and_service_a_refresh_rewrites():
+    module = rebuild()
+    said = re.search(r"`up --refresh` is the deploy of the review loop.*?prints the elapsed time",
+                     openstack_section("5.2"))[0]
+    rewritten = (*module.REFRESHED_SETTINGS, *module.TURNSTILE_NAMES.values(), *module.REFRESHED_SERVICES.split())
+
+    assert [name for name in rewritten if f"`{name}`" not in said] == []

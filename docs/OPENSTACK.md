@@ -1409,8 +1409,8 @@ Where each value goes:
 
 The server's cloud-init does these steps:
 
-1. Installs Docker, git, nodejs and chrony from the Kakao mirror, up to ten
-   tries (§2.6).
+1. Installs Docker, git, nodejs, chrony and certbot (§5.7) from the Kakao
+   mirror, up to ten tries (§2.6).
 2. Sets Docker's MTU to the network's MTU.
 3. Adds 4 GB of swap.
 4. Clones `repository` at `ref` into `/opt/cr`.
@@ -1457,10 +1457,12 @@ deletes anything:
 2. It refuses to go on if the project holds no such floating IP.
 3. It passes the floating IP's id as `floating_ip_id`.
 
-The stack then creates an `OS::Neutron::FloatingIPAssociation` instead of an
-`OS::Neutron::FloatingIP`. Deleting the association only sets the floating IP's
-`port_id` to null (Heat `neutron/floatingip.py`,
-`FloatingIPAssociation.handle_delete`). The address stays in the project.
+The stack then makes no `OS::Neutron::FloatingIP` and does not associate the
+reserved address either: `bin/platform-rebuild` sets it on the new stack's
+port once the stack is made, and back on the old VM's port when the hand-over
+fails (§5.3, steps 4 and 5). Deleting the stack therefore leaves the address
+in the project. A stack made before 2026-12-01 associated the address itself,
+and its delete takes it off whatever port holds it (§5.3, step 11).
 
 Neutron's default policy lets only an admin choose the address, so the floating
 IP is created once, as admin. **(this cloud)** `openstack floating ip create
@@ -1518,7 +1520,11 @@ uv run bin/cloud down
 `up --refresh` is the deploy of the review loop (DECISIONS 2026-12-02). On the
 standing platform VM it pulls the ref's `cr-platform` and `cr-bots` images,
 moves `/opt/cr` to the ref's commit (as `ubuntu`, the
-way a sideload does), rewrites `CR_IMAGE_TAG` in `/opt/cr/.env`, runs
+way a sideload does), rewrites `CR_IMAGE_TAG`, `CR_PUBLIC_URL`,
+`CR_TRUSTED_PROXIES` and `CR_BOT_RUNS_MAX` in `/opt/cr/.env` from the ref's
+commit and `cloud.yaml`, and `CR_TURNSTILE_SITE_KEY` and `CR_TURNSTILE_SECRET`
+in `/opt/cr/openstack.env` from `~/.cache/fsl-work/turnstile.txt` (§5.7;
+it refuses when the platform holds both keys and that file does not give both), runs
 `docker compose pull` (when a pull fails, it puts `/opt/cr` and those `.env`
 lines back where they were and stops, and the containers run on as they
 were), recreates `platform`, `refill`, `bots` and `collector`,
@@ -1658,9 +1664,11 @@ uv run bin/platform-rebuild    # --cloud PATH, --ref REF, --sideload NAME=TARBAL
 
 This command replaces the platform VM without losing data. It does these steps:
 
-1. It refuses unless every image `images.yml` publishes (`platform`, `board`,
-   `corp`, `corp-db`) is public on GHCR for the
-   ref's commit, except the ones it sideloads. `images.yml` runs on a push to
+1. It refuses unless the two images the platform VM runs (`platform` and
+   `bots`) are public on GHCR for the ref's commit, except the ones it
+   sideloads. The wargames' app images that `images.yml` also publishes
+   (`board`, `corp`, `corp-db`) are baked into the target image
+   (`docs/WARGAME-GUIDE.md`) and not asked for. `images.yml` runs on a push to
    `dev` only; for another ref, start it by hand (`gh workflow run images.yml
    --ref <branch>`), which tags the images with that commit and leaves the
    `dev` tag alone.
