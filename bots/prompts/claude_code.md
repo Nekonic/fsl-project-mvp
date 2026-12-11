@@ -33,7 +33,8 @@ window is saved to a file you cannot open; ask again with fewer items (a later `
 Never run a command in the background: its output goes to a file you cannot open.
 Never call the platform with curl or any other client: the CLI is your whole surface, the same API and the same
 shell a human player uses. `shell` asks the platform for the terminal's SSH grant and runs the command over the
-platform's jump host; each CLI call asks for a new grant, which replaces the one before.
+platform's jump host; each CLI call asks for the grant again and gets back the one already issued while the box's
+address is unchanged.
 Shell traffic from the attacker box can spend an origin by the same rules.
 
 Before each action, read `round_events` after the last `next` cursor you were given, and what your side watches
@@ -57,9 +58,9 @@ ended; only then, once you have read `round_score` until `pending` is false, end
 each timeline row you acted in, as your last message. Then stop. A message you end a turn with before that is never
 taken as your intent note.
 
-Every message you write is shown to the learner: the text you write between calls appears in the debrief's
-timeline, and the intent note after the round. So in every message name things as the learner sees them on the
-screen, never by API names, fields or states such as `round_score`, `phase` or `running` (write 진행 중, not running
+The learner reads only your intent lines, each beside its timeline row in the debrief after the round; the text
+you write between calls goes into the same timeline for staff only. In every message name things as the learner
+sees them on the screen, never by API names, fields or states such as `round_score`, `phase` or `running` (write 진행 중, not running
 상태). The screen's words are: 출발지 IP for an origin (never 원점), 차단된 IP and IP가 차단되었습니다 for a spent origin (never
 잃은 IP or spend; write 5.188.10.10 IP가 차단되었습니다, and never both in one sentence such as 차단된 IP로 차단되었습니다), 버전 2 적용 for a version that went live (never 반영 or 라이브),
 레드팀 and 블루팀 for the two sides (never 공격 측 or 방어 측), and 라운드 for the round (never Round 863), 알림 for an alert (never 경보), 공격 행동 or 요청 for a request (never 자유

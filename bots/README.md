@@ -63,8 +63,8 @@ the command outlasts `timeout` (default 120 seconds). Each command is a new logi
 not carry over.
 
 The grant is kept for the run (`run`), and dropped when ssh itself fails (exit 255) so the next command asks
-for a new one. `call` and the one-line form are one process each, so each of them asks for a new grant, which
-replaces the one before. The bot needs `ssh` on its path and a route to the jump host; without `ssh`
+for a new one. `call` and the one-line form are one process each, so each of them asks for the grant again and
+gets back the one already issued while the box's address is unchanged. The bot needs `ssh` on its path and a route to the jump host; without `ssh`
 the answer is local, with the code `ssh_unavailable`.
 
 On the WAF, `analyst` can write the WAF files and run `sudo nginx -t`, `sudo nginx -T` and
@@ -199,7 +199,7 @@ turns and budget left, at most three times a run, whose opening is the engagemen
 After the third restart a session that is stopped again is closed and gets no more messages, so the round runs to
 its end with no word from that bot.
 The model Claude Code started on, each result line and a failed child's error text go to the
-launcher's log only, never to the notes the learner reads. A child whose result says `is_error` (a revoked OAuth
+launcher's log only, never to the run's notes. A child whose result says `is_error` (a revoked OAuth
 token, say) finishes as exit `error`, no closing text, and the platform marks the run `failed`. The closing must be
 Korean prose, judged per paragraph: a paragraph with fewer than one Hangul syllable per three Latin letters (code
 spans and URLs left out) is dropped, and so is a sentence of the bot's own working talk (budget, turns, cost,

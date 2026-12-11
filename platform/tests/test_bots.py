@@ -401,6 +401,26 @@ def test_the_bot_note_is_one_line_per_row_it_names_by_id_and_leaves_out_what_the
         watch.INTENT_LINES)
 
 
+def test_the_claude_code_prompt_says_the_learner_reads_only_the_intent_lines_and_a_cli_call_gets_the_grant_already_issued(
+        tmp_path):
+    from cr.config import JumpConfig
+    from sandbox import jump
+    from training.round import debrief
+
+    config = JumpConfig(directory=str(tmp_path / "jump"), port=2222, host="range.example")
+    timeline = [{"kind": "bot_note", "text": "note"}, {"kind": "request", "intents": [{"side": "attack", "text": "x"}]}]
+    prompt = " ".join(play.system_prompt("attack", driving_the_cli=True).split())
+    readme = " ".join((REPO / "bots" / "README.md").read_text(encoding="utf-8").split())
+
+    assert jump.issue(7, "10.20.0.5", config) == jump.issue(7, "10.20.0.5", config)
+    assert [row["kind"] for row in debrief.seen_by({"timeline": timeline}, staff=False)["timeline"]] == ["request"]
+    assert "The learner reads only your intent lines" in prompt and "for staff only" in prompt
+    assert "Every message you write is shown to the learner" not in prompt and "notes the learner reads" not in readme
+    assert [name for name, text in {"prompt": prompt, "README": readme}.items()
+            if "replaces the one before" in text or "the one already issued while the box's address is unchanged" not in text
+            ] == []
+
+
 def test_the_claude_code_prompt_adds_the_cli_and_the_loop_prompt_leaves_it_out():
     assert "python -m bots.cli" in play.system_prompt("defence", driving_the_cli=True)
     assert "python -m bots.cli" not in play.system_prompt("defence")
@@ -1633,7 +1653,7 @@ def test_the_defender_prompt_says_request_counts_name_no_attacker_and_every_mess
     prompt = play.system_prompt("defence", driving_the_cli=True)
 
     assert "## Whose traffic it is" in prompt and "none of them says whose an address is" in prompt
-    assert "Every message you write is shown to the learner" in prompt
+    assert "The learner reads only your intent lines" in prompt
     assert "a test is run when you read its answer" in prompt
 
 
