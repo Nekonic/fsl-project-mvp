@@ -383,11 +383,12 @@ class Mistake(models.Model):
     side = models.CharField(max_length=8, choices=PLAYER_SIDES)
     kind = models.CharField(max_length=16, choices=MISTAKE_KINDS)
     engine = models.CharField(max_length=8, choices=ENGINE_CHOICES)
+    version = models.PositiveIntegerField()
     sha = models.CharField(max_length=64)
     addresses = models.JSONField(default=list)
     at = models.DateTimeField()
 
     class Meta:
         ordering = ["round_id", "at", "id"]
-        constraints = [models.UniqueConstraint(fields=["round", "side", "engine", "sha"],
-                                               name="one_mistake_per_change")]
+        constraints = [models.UniqueConstraint(fields=["round", "side", "engine", "version"],
+                                               name="one_mistake_per_version")]

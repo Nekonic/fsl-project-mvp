@@ -84,7 +84,7 @@ def counted(found: Round, version: RuleSet, seen: Sequence[waf_log.CustomerRefus
     try:
         with transaction.atomic():
             Mistake.objects.create(round=found, side=DEFENCE, kind=CUSTOMER_REFUSED, engine=ENGINE_WAF,
-                                   sha=version.sha, addresses=addresses,
+                                   version=version.version, sha=version.sha, addresses=addresses,
                                    at=min(one.at for one in seen))
     except IntegrityError:
         return None

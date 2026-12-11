@@ -138,6 +138,27 @@ def test_a_real_customer_refused_under_a_version_counts_one_mistake_once(board_r
     assert (event.body["left"], event.body["version"]) == (2, head.version), "the header's 남은 기회 follows it"
 
 
+def test_a_version_that_goes_back_to_earlier_files_counts_its_own_customer_refusal(board_round, defender,
+                                                                                   cyber_range, es):
+    service.record_live_waf(board_round, service.SETUP)
+    first = reloaded(board_round, cyber_range, HTTP, f"deny {CUSTOMER};\n")
+    middle = reloaded(board_round, cyber_range, HTTP, "allow all;\n")
+    back = reloaded(board_round, cyber_range, HTTP, f"deny {CUSTOMER};\n")
+    assert (first.version, middle.version, back.version, first.sha) == (2, 3, 4, back.sha)
+    now = timezone.now()
+    Round.objects.filter(pk=board_round.pk).update(started=now - timedelta(minutes=10))
+    for minutes, version in zip((9, 8, 6, 4), service.versions(board_round, "waf")):
+        RuleSet.objects.filter(pk=version.pk).update(applied_at=now - timedelta(minutes=minutes), reloaded=None)
+    found = Round.objects.get(pk=board_round.pk)
+    logged(es, "c1", CUSTOMER, 7)
+    logged(es, "c2", CUSTOMER, 3)
+
+    shown = service.count_mistakes(found)
+
+    assert [one["version"] for one in shown] == [first.version, back.version], "CLAUDE.md: one per version"
+    assert [made.version for made in Mistake.objects.filter(round=board_round)] == [first.version, back.version]
+
+
 def test_a_customer_refused_under_the_round_s_starting_version_or_by_the_site_counts_nothing(board_round, defender,
                                                                                             cyber_range, es):
     service.record_live_waf(board_round, service.SETUP)
