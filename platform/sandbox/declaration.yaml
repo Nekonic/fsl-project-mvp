@@ -1,10 +1,5 @@
 default_origin: ru
 
-defended_site:
-  label: 서울
-  lat: 37.5665
-  lon: 126.9780
-
 segments:
   - id: internet
     name: Internet

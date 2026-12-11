@@ -15,12 +15,6 @@ SOURCE = Path(__file__).resolve().parents[2]
 KEPT_DECLARATIONS = 16
 
 @dataclass(frozen=True)
-class Site:
-    label: str
-    lat: float
-    lon: float
-
-@dataclass(frozen=True)
 class Origin:
     id: str
     label: str
@@ -51,16 +45,9 @@ class Declaration:
     watches: dict[str, str] = field(default_factory=dict)
     hosts: dict[str, Host] = field(default_factory=dict)
     default_origin: str = ""
-    defended_site: Site | None = None
     definitions: dict[str, stack_plan.Definition] = field(default_factory=dict)
 
     def check(self) -> None:
-        site = self.defended_site
-        if site and not (-90 <= site.lat <= 90 and -180 <= site.lon <= 180):
-            raise ValueError(
-                f"defended_site {site.label!r} is at lat {site.lat}, lon "
-                f"{site.lon}, which is not on the globe"
-            )
         for sensing, sensed in self.watches.items():
             missing = [r for r in (sensing, sensed) if r not in self.roles]
             if missing:
@@ -107,11 +94,6 @@ class Declaration:
             f"not name, so the console would draw it with no name and no "
             f"origin. Declared: {sorted(s.id for s in self.segments)}"
         )
-
-def _site(entry) -> Site | None:
-    if not entry:
-        return None
-    return Site(label=entry["label"], lat=float(entry["lat"]), lon=float(entry["lon"]))
 
 def _origins(entry) -> tuple[Origin, ...]:
     return tuple(
@@ -199,7 +181,6 @@ def parsed(path: Path, source: Path, held_targets=None) -> Declaration:
         watches=watches,
         hosts=hosts,
         default_origin=document.get("default_origin") or "",
-        defended_site=_site(document.get("defended_site")),
         definitions=definitions,
     )
     found.check()

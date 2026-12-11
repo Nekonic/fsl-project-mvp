@@ -73,7 +73,7 @@ def test_a_crawler_operator_s_origin_lies_in_its_published_range_and_is_no_attac
         assert len(held) == origin.addresses >= 1
         assert all(ipaddress.ip_address(address) in ipaddress.ip_network(published[operator]) for address in held)
         assert not origin.attacker
-    assert declared.default_origin not in operators.values()
+    assert declared.default_origin not in {origin.id for origin in operators.values()}
     with pytest.raises(ValueError, match="google"):
         declaration.Declaration(segments=declared.segments, default_origin="google").check()
 
