@@ -146,7 +146,6 @@ WAF reload의 유일한 거부인 `limit_req` 하한과 실수(실제 고객 요
 | 스태프 API | 용도 |
 |---|---|
 | `GET\|POST /api/staff/problems/`, `GET\|PUT\|DELETE /api/staff/problems/<id>/` | 문제, 라운드 설정, 시작 posture를 한 문서로 저장. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision` |
-| `POST /api/staff/problems/validate/` | 저장하지 않고 검증. 오류는 필드 경로(`round.bot_steps[0]`)로 옴 |
 | `GET\|POST /api/staff/postures/`, `GET\|PUT /api/staff/postures/<id>/` | 시작 방어 설정(Suricata 룰, WAF 파일 텍스트) |
 | `GET\|POST /api/staff/wargames/`, `GET\|PUT\|DELETE /api/staff/wargames/<id>/` | 워게임 목록(`include_deleted=true`면 지운 것도, `deleted`에 지운 시각, 사이트 주소 `site`), 만들기, 읽기, 고치기, 지우기. 만들거나 문서를 바꾸면 버전이 하나 늘고 그 버전은 `unchecked`. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`. 문제나 열린 할당(점검 중인 것 포함)이 쓰는 워게임은 `409 in_use`로 지우지 않음. 라운드 기록도 라운드용 할당도 없던 워게임은 버전, 닫힌 점검 할당, posture, `/data/probes/<id>/`와 함께 행을 지워 번호를 돌려주고, 쓰인 적 있는 워게임은 `deleted`에 시각만 찍음 |
 | `GET /api/staff/wargames/<id>/export/`, `POST /api/staff/wargames/import/` | 워게임 내보내기와 가져오기. 가져온 문서는 다음 번호를 받고 `unchecked` 버전으로 저장됨. `?into=<id>`는 버전이 없는 워게임에 첫 버전을 넣음 |

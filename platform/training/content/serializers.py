@@ -60,11 +60,6 @@ class RevisedDocument(Document):
     base_revision = serializers.IntegerField()
 
 
-class Validation(serializers.Serializer):
-    ok = serializers.BooleanField()
-    errors = serializers.ListField(child=serializers.DictField())
-
-
 class StaffProblem(serializers.Serializer):
     id = serializers.IntegerField()
     wargame = serializers.CharField(source="wargame_id")

@@ -176,9 +176,8 @@ def test_a_failing_criterion_fails_the_version_and_the_wargame_stays_out_of_prob
     assert progress["state"] == "failed" and progress["check_state"] == "failed"
     assert ("judge_file", "check", False) in codes(progress)
     assert next(one for one in progress["lines"] if one["code"] == "judge_file")["detail"] == "app 755"
-    found = as_staff.post("/api/staff/problems/validate/", factories.round_problem({"wargame": made["id"]}),
-                          format="json").json()
-    assert ("problem.wargame", "wargame_not_checked") in {(error["path"], error["code"]) for error in found["errors"]}
+    refused(as_staff.post("/api/staff/problems/", factories.round_problem({"wargame": made["id"]}), format="json"), 400,
+            "wargame_not_checked", "problem.wargame")
 
 
 def test_an_attack_whose_chosen_alert_was_not_raised_fails_its_line(as_staff, checking, monkeypatch):

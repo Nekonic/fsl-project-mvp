@@ -58,9 +58,8 @@ def test_a_wargame_no_version_of_which_passed_is_neither_listed_for_learners_nor
     created(as_staff)
 
     assert [one["id"] for one in reader.get("/api/wargames/").json()] == ["w1", "w2"]
-    found = as_staff.post("/api/staff/problems/validate/", factories.round_problem({"wargame": "w3"}),
-                          format="json").json()
-    assert ("problem.wargame", "wargame_not_checked") in {(error["path"], error["code"]) for error in found["errors"]}
+    refused(as_staff.post("/api/staff/problems/", factories.round_problem({"wargame": "w3"}), format="json"), 400,
+            "wargame_not_checked", "problem.wargame")
 
 
 def test_a_document_the_checks_refuse_is_not_stored(source, as_staff):

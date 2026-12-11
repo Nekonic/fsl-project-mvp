@@ -86,17 +86,6 @@ def test_a_published_problem_names_exactly_one_bot_step(source, as_staff):
                           format="json"), 400, "one_bot_step", "round.bot_steps")
 
 
-def test_validate_reports_errors_by_path_without_saving(source, as_staff):
-    found = as_staff.post("/api/staff/problems/validate/",
-                          broken(lambda doc: doc["problem"].update(wargame="bank")), format="json").json()
-    clean = as_staff.post("/api/staff/problems/validate/", factories.round_problem(), format="json").json()
-
-    assert found == {"ok": False, "errors": [{"path": "problem.wargame", "code": "unknown_wargame",
-                                              "params": {"choices": ["w1", "w2"]}}]}
-    assert clean == {"ok": True, "errors": []}
-    assert Problem.objects.count() == 0
-
-
 def test_a_put_on_the_current_revision_replaces_the_document_and_moves_the_revision(saved, as_staff):
     document = factories.round_problem({"title": "Placeholder round, edited"})
 
@@ -290,17 +279,16 @@ def test_a_learner_is_refused_every_staff_problem_route(saved, as_learner):
     refused(as_learner.get("/api/staff/problems/"), 403, "not_staff")
     refused(as_learner.post("/api/staff/problems/", factories.round_problem(), format="json"), 403, "not_staff")
     refused(as_learner.get(f"/api/staff/problems/{problem_id}/export/"), 403, "not_staff")
-    refused(as_learner.post("/api/staff/problems/validate/", factories.round_problem(), format="json"), 403, "not_staff")
 
 
-def test_the_check_of_an_empty_draft_names_what_publishing_it_still_needs_while_saving_the_draft_succeeds(
-        source, as_staff):
+def test_publishing_an_empty_draft_names_what_it_still_needs_while_saving_the_draft_succeeds(source, as_staff):
     draft = factories.round_problem({"summary": "", "body": ""}, bot_steps=[])
 
-    found = as_staff.post("/api/staff/problems/validate/", draft, format="json").json()
+    found = as_staff.post("/api/staff/problems/", factories.round_problem(
+        {"summary": "", "body": "", "published": True}, bot_steps=[]), format="json")
 
-    assert found["ok"] is False
-    assert {(error["path"], error["code"]) for error in found["errors"]} == {
+    assert found.status_code == 400
+    assert {(error["path"], error["code"]) for error in found.json()["errors"]} == {
         ("problem.summary", "required"), ("problem.body", "required"), ("round.bot_steps", "required")}
     assert as_staff.post("/api/staff/problems/", draft, format="json").status_code == 201
 

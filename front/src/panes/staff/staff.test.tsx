@@ -17,10 +17,9 @@ const STORED = {
   start_posture: null,
 };
 
-function editorServer(validated: Array<Record<string, unknown>> = []) {
+function editorServer() {
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
-    if (url.startsWith("/api/staff/problems/validate/")) return json({ ok: validated.length === 0, errors: validated });
     if (url.startsWith("/api/staff/problems/12/")) return json(STORED);
     if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", name: "Board" }]);
     if (url.startsWith("/api/bot-steps/")) return json([{ id: "1" }, { id: "2" }, { id: "3" }]);

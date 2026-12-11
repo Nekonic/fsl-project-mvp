@@ -15,7 +15,6 @@ content_urls = [
     path("problems/", content.Problems.as_view()),
     path("problems/<int:problem_id>/", content.OneProblem.as_view()),
     path("staff/problems/", content.StaffProblems.as_view()),
-    path("staff/problems/validate/", content.Validate.as_view()),
     path("staff/problems/import/", content.Import.as_view()),
     path("staff/problems/<int:problem_id>/", content.StaffProblem.as_view()),
     path("staff/problems/<int:problem_id>/export/", content.Export.as_view()),

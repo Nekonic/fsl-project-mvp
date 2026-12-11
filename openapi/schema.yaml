@@ -2117,32 +2117,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errors'
-  /api/staff/problems/validate/:
-    post:
-      operationId: staff_problem_validate
-      tags:
-      - staff
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/DocumentRequest'
-        required: true
-      security:
-      - cr_session: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Validation'
-          description: ''
-        default:
-          description: refused
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Errors'
   /api/staff/range/:
     get:
       operationId: staff_range
@@ -6045,19 +6019,6 @@ components:
       required:
       - entry
       - kind
-    Validation:
-      type: object
-      properties:
-        ok:
-          type: boolean
-        errors:
-          type: array
-          items:
-            type: object
-            additionalProperties: {}
-      required:
-      - errors
-      - ok
     VerdictEnum:
       enum:
       - matched

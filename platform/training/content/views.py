@@ -86,16 +86,6 @@ class Import(APIView):
         return Response(stored(problem), status=status.HTTP_201_CREATED)
 
 
-class Validate(APIView):
-    permission_classes = [permissions.IsStaff]
-
-    @extend_schema(tags=STAFF, request=serializers.Document, responses=serializers.Validation,
-                   operation_id="staff_problem_validate")
-    def post(self, request):
-        found = service.publishing_errors(request.data)
-        return Response(serializers.Validation({"ok": not found, "errors": [error.shown() for error in found]}).data)
-
-
 class Postures(APIView):
     permission_classes = [permissions.IsStaff]
 

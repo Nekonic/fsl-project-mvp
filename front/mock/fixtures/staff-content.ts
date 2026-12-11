@@ -1,5 +1,5 @@
 import type { components } from "../../src/api/schema";
-import { refuse, reply, type FieldError } from "../fixture";
+import { refuse, reply } from "../fixture";
 
 type Stored = components["schemas"]["StoredDocument"];
 type Posture = components["schemas"]["Posture"];
@@ -46,13 +46,6 @@ function found(id: string | undefined): Stored {
   return documents.get(Number(id)) ?? (documents.get(7) as Stored);
 }
 
-function validation(body: DocumentBody | undefined): FieldError[] {
-  const errors: FieldError[] = [];
-  if (!body?.problem.title.trim()) errors.push({ path: "problem.title", code: "required" });
-  if (body?.problem.side === "defence" && body.round?.missions?.length) errors.push({ path: "round.missions", code: "missions_need_attack_seat" });
-  return errors;
-}
-
 function stored(id: number, body: DocumentBody, revision: number): Stored {
   const doc: Stored = {
     problem: { ...body.problem, summary: body.problem.summary ?? "", body: body.problem.body ?? "", published: body.problem.published ?? false, id, revision, author: "staff-one", updated: new Date().toISOString() },
@@ -81,10 +74,6 @@ export const fixtures = [
     return { problem: fields, round, start_posture };
   }),
   reply("post", "/api/staff/problems/import/", (asked) => stored(nextProblem++, asked.body as DocumentBody, 1), { status: 201 }),
-  reply("post", "/api/staff/problems/validate/", (asked) => {
-    const errors = validation(asked.body);
-    return { ok: errors.length === 0, errors };
-  }),
   reply("get", "/api/staff/postures/", () => postures),
   reply("get", "/api/staff/postures/", [{ id: 9, wargame: "w1", name: "posture for Acceptance board", suricata_rules: "", waf_files: {} }], { variant: "postures-left-by-tests" }),
   reply("get", "/api/staff/postures/{posture_id}/", (asked) => postures.find((posture) => posture.id === Number(asked.params.posture_id)) ?? (postures[0] as Posture)),
