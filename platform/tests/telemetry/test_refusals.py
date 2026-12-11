@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 
-from telemetry import waf_log
+import pytest
+
+from telemetry import elastic, waf_log
 
 AT = datetime(2026, 11, 21, 1, 0, tzinfo=timezone.utc)
 TAIL = 'server: w1.range.fsl.aps.or.kr, request: "GET / HTTP/1.1", host: "w1.range.fsl.aps.or.kr"'
@@ -30,3 +32,15 @@ def test_a_crs_refusal_a_delayed_request_and_a_dry_run_are_no_refusal():
     ]
 
     assert [waf_log.refusal_in(line, AT) for line in lines] == [None, None, None]
+
+
+@pytest.mark.parametrize("status, upstream_time, refused", [
+    (429, "-", True), (503, "-", True), (429, "0.004", False), (503, "0.004", False),
+    (400, "-", False), (404, "-", False), (200, "-", False), (200, "0.004", False),
+])
+def test_a_customer_request_counts_as_refused_by_the_waf_only_when_nginx_limited_it_before_the_app(
+        status, upstream_time, refused):
+    logged = elastic.access_record("a1", {"client_ip": "203.0.113.50", "status": status, "upstream_time": upstream_time,
+                                          "request": "GET / HTTP/1.1"})
+
+    assert waf_log.refused_by_the_waf(logged) is refused
