@@ -104,7 +104,8 @@ instead (`limit.shared_key`).
 
 Every successful attack answer carries `remaining: {origin: {id, label, ip}, left, total, spent, origin_spent}`,
 and every attack answer, errors included, the headers `X-Origin` and `X-Origins-Left`. A spent origin stays
-worn: the box keeps the address and nginx answers it with its own 403 or 429, and `origin_spent` is true. Only
+worn: the box keeps the address and nginx answers it with the 403 of a `deny` or the 503 of a `limit_req` (another
+status only when the defender sets `limit_req_status`), and `origin_spent` is true. Only
 the player moves: `attack_choose_origin` (`{"ip": ...}`) wears the unspent origin named, `attack_next_origin`
 the next unspent one after the worn one, and either stops the tool runs. A spent origin left behind is dropped
 at the infra edge, open connections included; an unspent one left behind stays unspent and choosable. The bot

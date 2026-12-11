@@ -783,7 +783,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - `limit_req` 하한은 `platform/training/traffic/customers.yaml`에서 가장 바쁜 정상 고객 출발지의 분당 요청 수의 두 배임
   (`limit_floor_rpm`). 정상 요청이 있는 워게임은 모두 같은 하한(90 r/m, burst 4)이고, 없는 워게임은 하한이 없음.
   하한에 걸리면 방어 쪽에 `limit.below_floor`, 주소 없는 키는 `limit.shared_key` 이벤트가 감.
-- 소진돼도 kali는 그 주소를 그대로 씀. 그 주소의 요청은 nginx까지 가서 nginx의 403이나 429를 받음.
+- 소진돼도 kali는 그 주소를 그대로 씀. 그 주소의 요청은 nginx까지 가서 `deny`면 403을, `limit_req`면 `limit_req_status`로
+  정한 코드를 받음. 따로 정하지 않으면 nginx 기본값인 503임.
   공격 상태의 `remaining.origin_spent`가 참이 되고 콘솔은 현재 IP에 "차단됨"을 붙임.
 - 출발지는 공격자만 옮김. `attack_choose_origin`(콘솔의 IP 목록 클릭)은 고른 미소진 출발지를,
   `attack_next_origin`은 지금 것 다음의 미소진 출발지를 입히고, 돌던 도구를 멈춤. 소진되지 않은 채 떠난 출발지는
