@@ -3,6 +3,7 @@ from __future__ import annotations
 import itertools
 import re
 import threading
+import time
 from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -30,7 +31,7 @@ PAGE_LOADS = frozenset({"document", "iframe", "frame"})
 
 kept: dict[tuple[int, str], deque] = {}
 jars: dict[tuple[int, str, str], dict[str, str]] = {}
-numbers = itertools.count(1)
+numbers = itertools.count(time.time_ns() // 1000)
 guard = threading.Lock()
 
 
@@ -129,10 +130,19 @@ def browse(found: Round, playing: Sequence[Player], method: str, host: str, path
 
 
 def requests_of(found: Round, playing: Sequence[Player], after: int = 0) -> list[dict]:
+    let_go_of_gone_rounds()
     with guard:
         held = list(kept.get((found.pk, pane_of(found, playing)), ()))
     folded = page_load_parts([(str(one["id"]), one["source"], one["sent_at"], one["path"]) for one in held])
     return [record for record in held if record["id"] > after and str(record["id"]) not in folded]
+
+
+def let_go_of_gone_rounds() -> None:
+    with guard:
+        held = {key[0] for key in kept} | {key[0] for key in jars}
+    standing = set(Round.objects.filter(pk__in=held).values_list("pk", flat=True))
+    for round_id in held - standing:
+        forget(round_id)
 
 
 def forget(round_id: int) -> None:
