@@ -5,8 +5,9 @@ import yaml
 
 from cr.config import OpenStackConfig
 from sandbox import fabric
-from sandbox import openstack, pool, stack_plan, targets
+from sandbox import openstack, pool, service, stack_plan, targets
 from testing import fakecloud
+from tests.conftest import example_targets
 
 BASELINE = targets.declared()["w1"].ids_rules
 
@@ -383,3 +384,32 @@ def test_the_pool_keeps_no_range_of_a_wargame_with_no_passed_version(cloud):
     assert kept.shares == {"w2": 1}, (
         "an imported example is unchecked until its check passes; a pool build of it fails as naming no target image "
         "and stops up before any check")
+
+
+def a_newer_w1_version_passed(cloud, monkeypatch, tmp_path, slots: int, **build) -> openstack.OpenStack:
+    monkeypatch.setenv("CR_REFILL_DIR", str(tmp_path / "refill"))
+    fakecloud.adapter(cloud, slots=slots).in_slot(1, "w1").ensure_slot()
+    cloud.images.append({"id": "img-w1-v2", "name": "w1-target-v2", "status": "active"})
+    targets.provide(lambda: {**example_targets(), "w1": {**example_targets()["w1"], "image": "img-w1-v2"}})
+    newer = fakecloud.adapter(cloud, slots=slots, **build)
+    assert newer.in_slot(1).plan_slot().stale == ("cr-slot-1",)
+    assert newer.standing_stacks() == {1: ("w1", pool.READY)}
+    return newer
+
+
+def test_a_ready_stack_built_before_a_newer_version_passed_is_replaced_for_a_press_not_handed_to_it(
+        cloud, monkeypatch, tmp_path):
+    newer = a_newer_w1_version_passed(cloud, monkeypatch, tmp_path, slots=1)
+
+    chosen = service.opening(service.seen(newer, "w1", set()), "w1", set())
+
+    assert chosen == service.Opening(slot=1, build=True, replacing=True), (
+        "the press got the stack that still runs the target image of the version before")
+
+
+def test_a_ready_stack_built_before_a_newer_version_passed_does_not_count_toward_its_wargame_s_pool(
+        cloud, monkeypatch, tmp_path):
+    newer = a_newer_w1_version_passed(cloud, monkeypatch, tmp_path, slots=2, pool=(("w1", 1),))
+    assert newer.shares == {"w1": 1}
+
+    assert service.short_of_share(newer, service.store(), "w1", 2, set())

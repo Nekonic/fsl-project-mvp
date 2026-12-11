@@ -2464,15 +2464,19 @@ user-orders #190, `docs/DECISIONS.md` 2026-12-09). Under one lock the platform
 takes, in this order:
 
 1. a free stack of that wargame that stands ready (a `compute.pool` count, or
-   one left over);
+   one left over) and is not stale: a stack whose digest no longer matches the
+   plan, because a newer version of the wargame passed or a template, image or
+   flavor changed, is never handed to a press and counts toward no
+   `compute.pool` count;
 2. a free number already being rebuilt for that wargame: the allocation opens
    with `ready: false`;
 3. the lowest number with no stack (none being deleted), no allocation and no
    refill running, when Nova's limits (`GET /limits`) still hold the four VMs,
    their cores and their RAM: the request itself asks Heat for the stack and
    the allocation opens with `ready: false`;
-4. a number whose last build failed, or a free stack of a wargame with no
-   `compute.pool` count: it is deleted and built for the pressed wargame. A
+4. a number whose last build failed, a free stack of a wargame with no
+   `compute.pool` count, or a free stale stack of the pressed wargame: it is
+   deleted and built for the pressed wargame. A
    failed number whose build left no stack needs room in Nova's limits like
    step 3.
 

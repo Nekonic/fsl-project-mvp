@@ -42,6 +42,7 @@ class Seen:
     shares: dict[str, int]
     room: bool | None = None
     most: int = 0
+    stale: frozenset[int] = frozenset()
 
 
 class RoomUnread(Exception):
@@ -121,9 +122,19 @@ def has_room(whole) -> bool:
     return whole.has_room() if hasattr(whole, "has_room") else True
 
 
+def stale_stacks(whole, wargame: str, stacks: dict[int, tuple[str, str]], held: set[int]) -> frozenset[int]:
+    kept = store()
+    ready = [number for number, stack in sorted(stacks.items()) if number not in held
+             and stack == (wargame, pool.READY) and refill.standing(kept, number).state == refill.IDLE]
+    if not ready or not hasattr(whole, "plan_slots"):
+        return frozenset()
+    return frozenset(number for number, plan in zip(ready, whole.plan_slots(ready)) if plan.stale)
+
+
 def seen(whole, wargame: str, held: set[int]) -> Seen:
     stacks = standing_stacks(whole)
-    looked = Seen(numbers=tuple(numbers(whole, stacks)), stacks=stacks, shares=shares(whole), most=most_ranges(whole))
+    looked = Seen(numbers=tuple(numbers(whole, stacks)), stacks=stacks, shares=shares(whole), most=most_ranges(whole),
+                  stale=stale_stacks(whole, wargame, stacks, held))
     try:
         likely = opening(replace(looked, room=True), wargame, held)
     except errors.Unavailable:
@@ -152,7 +163,7 @@ def opening(looked: Seen, wargame: str, held: set[int]) -> Opening:
     stacks = looked.stacks
     full = at_most(looked.most, stacks, kept, looked.numbers)
     idle = [number for number in free if states[number].state == refill.IDLE]
-    ready = [number for number in idle if stacks.get(number) == (wargame, pool.READY)]
+    ready = [number for number in idle if stacks.get(number) == (wargame, pool.READY) and number not in looked.stale]
     if ready:
         return Opening(ready[0], build=False)
     coming = [number for number in free if states[number].running and states[number].wargame == wargame]
@@ -163,8 +174,8 @@ def opening(looked: Seen, wargame: str, held: set[int]) -> Opening:
         return Opening(empty[0], build=True)
     spare = [number for number in free if (states[number].state == refill.FAILED and (
         number in stacks or (looked.room and not full))) or (
-        states[number].state == refill.IDLE and number in stacks and stacks[number][0] != wargame
-        and not looked.shares.get(stacks[number][0]))]
+        states[number].state == refill.IDLE and number in stacks and (number in looked.stale or (
+            stacks[number][0] != wargame and not looked.shares.get(stacks[number][0]))))]
     if spare:
         return Opening(spare[0], build=True, replacing=spare[0] in stacks)
     raise quota_full()
@@ -245,13 +256,14 @@ def short_of_share(whole, kept, wargame: str, slot: int, held: set[int]) -> bool
     if not wanted:
         return False
     stacks = standing_stacks(whole)
+    stale = stale_stacks(whole, wargame, stacks, set(held) | {slot})
     have = 0
     for number in numbers(whole, stacks):
         if number == slot or number in held:
             continue
         state = refill.standing(kept, number)
         if (state.running and state.wargame == wargame) or (
-                state.state == refill.IDLE and stacks.get(number) == (wargame, pool.READY)):
+                state.state == refill.IDLE and stacks.get(number) == (wargame, pool.READY) and number not in stale):
             have += 1
     return have < wanted
 

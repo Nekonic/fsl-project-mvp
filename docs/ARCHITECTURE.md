@@ -1116,7 +1116,9 @@ flowchart TB
 
 1. 동시에 서는 stack은 `compute.max_ranges`개까지(0이면 Nova limits에서 플랫폼과 다른 서버를 뺀 instance 수 ÷ 4).
    누르기 전에 띄워 둘 수는 `compute.pool`(워게임별, 기본 0). 점검을 통과한 버전이 없는 워게임은 띄워 두지 않음.
-2. 학습자가 range를 열면(`POST /api/allocations/`) 그 워게임의 준비된 stack을 받음. 없으면 stack도 할당도 없고
+2. 학습자가 range를 열면(`POST /api/allocations/`) 그 워게임의 준비된 stack을 받음. 워게임의 새 버전이 통과했거나
+   템플릿, 이미지, flavor가 바뀌어 지금 계획과 digest가 다른 stack(stale)은 주지 않고 지운 뒤 다시 만들며,
+   `compute.pool` 수에도 세지 않음. 준비된 stack이 없으면 stack도 할당도 없고
    지우는 중도 아닌 가장 낮은 번호에 그 요청 안에서 stack을 만들기 시작하고, 할당은 `ready: false`로 열림.
    번호가 없거나, 서 있는 stack(만드는 중, 지우는 중, 그 수보다 높은 번호에 남은 것 포함)이 이미 그 수이거나,
    Nova limits에 VM 네 대 자리가 없으면 바로 `503 range_quota_full`. pool을 채울 때도 같은 수를 넘겨 만들지 않음.

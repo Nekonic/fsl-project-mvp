@@ -55,6 +55,7 @@ def test_filling_the_pool_leaves_a_free_slot_whose_stack_stands_ready_as_it_is(a
 
 def test_filling_the_pool_reads_only_the_free_slots_that_stand_idle_from_the_cloud(as_staff, cloud, allocation):
     service.store().put(refill.building(service.clock, 2, "w2"))
+    cloud.planned.clear()
 
     as_staff.post("/api/staff/range/pool/")
 
