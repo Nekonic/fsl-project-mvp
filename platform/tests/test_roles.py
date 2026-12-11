@@ -570,16 +570,54 @@ def test_the_edge_ends_tls_on_the_router_s_address_and_hands_plain_http_to_the_w
         "infra/slot-boot")
 
 
-def test_the_edge_logs_only_the_requests_it_refused_itself_in_the_waf_s_access_format():
+NGINX_MAP = re.compile(r'^map (?P<source>"[^"]*"|\S+) \$(?P<name>\w+) \{\n(?P<body>.*?)^\}', re.M | re.S)
+NGINX_VARIABLE = re.compile(r"\$(\w+)")
+EDGE_FRONT = "@router@:443 ssl default_server"
+EDGE_REDIRECT = "@router@:80 default_server"
+
+
+def nginx_maps(rendered: str) -> dict[str, tuple[str, list[tuple[str, ...]]]]:
+    return {found["name"]: (found["source"].strip('"'),
+                            [tuple(shlex.split(line.strip().rstrip(";"))) for line in found["body"].splitlines()
+                             if line.strip()])
+            for found in NGINX_MAP.finditer(rendered)}
+
+
+def nginx_value(maps: dict, name: str, request: dict[str, str]) -> str:
+    if name not in maps:
+        return request.get(name, "")
+    source, entries = maps[name]
+    key = NGINX_VARIABLE.sub(lambda variable: nginx_value(maps, variable[1], request), source)
+    exact = {match: value for match, value in entries if not match.startswith("~")}
+    if key in exact and key != "default":
+        return exact[key]
+    return next((value for match, value in entries if match.startswith("~") and re.search(match[1:], key)),
+                exact.get("default", ""))
+
+
+def edge_logged(listen: str, upstream: str, status: int) -> tuple[bool, str]:
+    rendered = text("infra/edge.conf")
+    [condition] = re.findall(r"access_log /var/log/nginx/edge-access\.json edge if=\$(\w+);",
+                             edge_server(rendered, listen))
+    maps, request = nginx_maps(rendered), {"upstream_addr": upstream, "status": str(status)}
+    return nginx_value(maps, condition, request) not in ("", "0"), nginx_value(maps, "edge_refused", request)
+
+
+def test_the_edge_logs_every_request_it_answered_without_the_waf_in_the_waf_s_access_format():
     rendered = text("infra/edge.conf")
     edge_fields = re.findall(r'"(\w+)":', re.search(r"log_format edge escape=json '([^']+)';", rendered)[1])
     waf_fields = re.findall(r'"(\w+)":', re.search(r"log_format access escape=json '([^']+)';",
                                                     text("waf/sites.conf"))[1])
+    waf = "10.30.0.247:80"
 
-    assert edge_fields == waf_fields, "the platform reads the edge's refusals as WAF access records"
-    assert '":400" true;' in rendered and "map \"$upstream_addr:$status\" $edge_refused" in rendered, (
-        "a 400 the WAF or the app answered has an upstream and is the WAF's own record; the edge logs only its own")
-    assert rendered.count("access_log /var/log/nginx/edge-access.json edge if=$edge_logged;") == 2
+    assert edge_fields == waf_fields, "the platform reads the edge's own answers as WAF access records"
+    assert edge_logged(EDGE_FRONT, "", 400) == (True, "true"), "a malformed request the edge refused, as the WAF's 400"
+    assert edge_logged(EDGE_FRONT, "", 414) == (True, "false"), (
+        "a URI past the edge's buffers never reaches the WAF; the WAF logged its own 414 as a plain access record")
+    assert edge_logged(EDGE_FRONT, "", 494)[0] and edge_logged(EDGE_FRONT, "", 499)[0]
+    assert edge_logged(EDGE_REDIRECT, "", 301) == (True, "false"), "a plain HTTP request is a request the origin sent"
+    assert [edge_logged(EDGE_FRONT, waf, status)[0] for status in (200, 400, 403, 414)] == [False] * 4, (
+        "a request the edge passed is the WAF's own record")
     assert assigned("infra/install.sh")["EDGE_ACCESS_LOG"] == "/var/log/nginx/edge-access.json"
     relay = filled("infra/log-relay.conf", slot=3, collector="10.31.0.2")
     assert 'File="/var/log/nginx/edge-access.json" Tag="nginx-access"' in relay

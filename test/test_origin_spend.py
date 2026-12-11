@@ -26,9 +26,9 @@ ZONE_SITE = "limit_req zone={zone} burst={burst};\n"
 FAST_BURST = 8
 FLOOR_REFUSED = "limit_req 하한보다 낮음"
 KEEP_ALIVE = """
-import http.client, sys, time
+import http.client, ssl, sys, time
 log = open(sys.argv[1], "a", buffering=1)
-connection = http.client.HTTPConnection(sys.argv[4], 80, timeout=5)
+connection = http.client.HTTPSConnection(sys.argv[4], 443, timeout=5, context=ssl.create_default_context())
 deadline = time.time() + float(sys.argv[2])
 while time.time() < deadline:
     try:
