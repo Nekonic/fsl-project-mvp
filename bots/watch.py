@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -341,12 +342,15 @@ def feed_text(feed: Feed, seen: Seen) -> str:
 
 class Watch:
     def __init__(self, read: Read, say: Callable[[str], None], close: Callable[[], None], phase: str | None,
-                 end: Callable[[str], None] | None = None, gone: Callable[[], None] | None = None):
+                 end: Callable[[str], None] | None = None, gone: Callable[[], None] | None = None,
+                 clock: Callable[[], float] = time.monotonic):
         self.read = read
         self.say = say
         self.end = end or say
         self.close = close
         self.gone = gone or close
+        self.clock = clock
+        self.ended_at: float | None = None
         self.seen = Seen(phase=phase)
         self.idle = False
         self.closed = False
@@ -411,6 +415,8 @@ class Watch:
         if "phase" not in state:
             return
         if state.get("phase") == ENDED:
+            if self.ended_at is None:
+                self.ended_at = self.clock()
             ready, rows = self.timeline.rows(self.read, "defence")
             if not ready:
                 return
@@ -428,12 +434,14 @@ class Watch:
 class EndWatch:
     def __init__(self, read: Read, say: Callable[[str], None], close: Callable[[], None], phase: str | None,
                  operation: str = "attack_state", end: Callable[[str], None] | None = None,
-                 gone: Callable[[], None] | None = None):
+                 gone: Callable[[], None] | None = None, clock: Callable[[], float] = time.monotonic):
         self.read = read
         self.say = say
         self.end = end or say
         self.close = close
         self.gone = gone or close
+        self.clock = clock
+        self.ended_at: float | None = None
         self.operation = operation
         self.side = operation.removesuffix("_state")
         self.phase = phase
@@ -466,6 +474,8 @@ class EndWatch:
             return
         self.phase = state.get("phase", self.phase)
         if self.phase == ENDED:
+            if self.ended_at is None:
+                self.ended_at = self.clock()
             ready, rows = self.timeline.rows(self.read, self.side)
             if not ready:
                 return

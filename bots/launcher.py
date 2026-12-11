@@ -38,7 +38,8 @@ CREDENTIAL_VARIABLE = "CLAUDE_CODE_OAUTH_TOKEN"
 CLAUDE = "claude"
 CLAUDE_CODE_VERSION_VARIABLE = "CR_CLAUDE_CODE_VERSION"
 STOP_GRACE_SECONDS = 15.0
-CLOSING_GRACE_SECONDS = 600.0
+CLOSING_WAIT_SECONDS = 660.0
+FINISH_SECONDS = 15.0
 FOLDED_QUIET_SECONDS = 20.0
 CLOSING_POLL_SECONDS = 1.0
 SEAT_GONE = (401,)
@@ -588,6 +589,10 @@ class Closing:
                 self.end_message = 1
             self.speak(text_for(self.wanted))
 
+    def gone(self) -> None:
+        self.close()
+        self.wanted_event.set()
+
     def heard(self) -> None:
         with self.lock:
             self.idle_since = None
@@ -655,12 +660,19 @@ class Closing:
             self.close()
 
 
+def closing_grace(interval: float) -> float:
+    return CLOSING_WAIT_SECONDS - interval - STOP_GRACE_SECONDS - FINISH_SECONDS
+
+
 def stopped_after_grace(closing: Closing, stop: threading.Event, halt: Callable[[], None], grace_s: float,
-                        poll_s: float = CLOSING_POLL_SECONDS, quiet_s: float = FOLDED_QUIET_SECONDS) -> None:
+                        poll_s: float = CLOSING_POLL_SECONDS, quiet_s: float = FOLDED_QUIET_SECONDS,
+                        since: Callable[[], float | None] = lambda: None,
+                        clock: Callable[[], float] = time.monotonic) -> None:
     closing.wanted_event.wait()
-    deadline = time.monotonic() + grace_s
-    while not stop.wait(min(poll_s, max(0.0, deadline - time.monotonic()))):
-        if time.monotonic() >= deadline:
+    began = since()
+    deadline = (clock() if began is None else began) + grace_s
+    while not stop.wait(min(poll_s, max(0.0, deadline - clock()))):
+        if clock() >= deadline:
             halt()
             return
         closing.folded(quiet_s)
@@ -694,7 +706,7 @@ def restartable(transcript: Transcript, claimed: Mapping, restarts: int) -> bool
 def watch_of(claimed: Mapping, reader: CheckReader, closing: Closing, phase: str | None) -> Watch | EndWatch:
     watcher = Watch if claimed["side"] in WATCHED_SIDES else EndWatch
     watch = watcher(reader, closing.say, lambda: closing.want(announced=watch.announced), phase, end=closing.say_end,
-                    gone=closing.close)
+                    gone=closing.gone)
     return watch
 
 
@@ -739,8 +751,10 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
                 timed_out.set()
                 stopped(current[0], user)
 
+        grace = closing_grace(interval_of(claimed))
+
         def halted():
-            log(f"run {run}: no closing {CLOSING_GRACE_SECONDS:g} s after the run was over; stopping the bot")
+            log(f"run {run}: no closing {grace:g} s after the watch saw the run was over; stopping the bot")
             transcript.ended_by = transcript.ended_by or ROUND_ENDED
             stopped(current[0], user)
 
@@ -757,8 +771,8 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
         closing.say(opening_text(claimed, state))
         threading.Thread(target=flushing, daemon=True).start()
         threading.Thread(target=overdue, daemon=True).start()
-        threading.Thread(target=stopped_after_grace, args=(closing, stop, halted, CLOSING_GRACE_SECONDS),
-                         daemon=True).start()
+        threading.Thread(target=stopped_after_grace, args=(closing, stop, halted, grace),
+                         kwargs={"since": lambda: watch.ended_at}, daemon=True).start()
         threading.Thread(target=watching, daemon=True).start()
         restarts = 0
         while True:

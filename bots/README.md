@@ -213,7 +213,11 @@ and drops a line that is not Korean, is longer than 80 characters, names a Latin
 any digit, a counted word (세 번째, 세 계정, 전체) or a result word (확보, 탈취, 덤프함, 잡음, 막힘), sits on a row that
 is not one of that bot's own actions, says on an apply or refusal row that the step was started (시작함), or is the bot's working talk; it never shows the closing as text, and a bot text
 note made of such lines is not shown as a note. A bot that writes no closing
-within 600 s of its run being over is stopped as at `CR_BOT_RUN_SECONDS` below, its exit the round's end. The bot's own
+in time is stopped as at `CR_BOT_RUN_SECONDS` below, its exit the round's end: the launcher counts from the watch check
+that first read the round ended (before any retry of the debrief read), or from the 401 or the spent turns that ended
+the run, and stops the bot 660 s (`CLOSING_WAIT`) less the watch interval, the 15 s a stop may take and 15 s for the
+finish after that, so the finish lands within `CLOSING_WAIT` of the round's end (555 s for a 75 s watch, 600 s for the
+attack's 30 s). The bot's own
 notes (text, calls, refusals) are shown to staff only; a learner's debrief and record carry none of them. The debrief applies the same paragraph test
 to each bot text note, removes a lowercase English gloss in parentheses after a Korean word and
 writes the known Hangul spellings of English terms (디브리핑, 워드프레스, ...) in English. A run still going when its

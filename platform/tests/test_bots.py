@@ -1177,6 +1177,44 @@ def test_a_bot_that_writes_no_closing_after_its_run_is_over_is_stopped_once_the_
     assert halted == [1] and not waiting.is_alive()
 
 
+@pytest.mark.parametrize("watcher, interval", [(watch.EndWatch, 30.0), (watch.Watch, 75.0), (watch.Watch, 10.0)])
+def test_a_silent_bot_is_stopped_by_a_grace_counted_from_the_check_that_first_saw_the_end_so_its_finish_lands_in_time(
+        watcher, interval):
+    from training.round import bot_runs
+
+    now = [1000.0]
+    gate = launcher.Closing(say=[].append, close=lambda: None)
+    gate.say("opening")
+
+    def read(operation, params):
+        if operation == "round_debrief":
+            raise watch.Unread(operation)
+        return {"phase": "ended", "end_reason": "time"}
+
+    watching = watcher(read, gate.say, gate.want, "running", end=gate.say_end, clock=lambda: now[0])
+    watching.tick()
+    assert not gate.wanted and watching.ended_at == 1000.0
+    for _ in range(watch.TIMELINE_TRIES):
+        now[0] += interval
+        watching.tick()
+    assert gate.wanted and watching.ended_at == 1000.0
+    grace, halted, stop = launcher.closing_grace(interval), [], threading.Event()
+    waiting = threading.Thread(target=launcher.stopped_after_grace, args=(gate, stop, lambda: halted.append(now[0]), grace),
+                               kwargs={"poll_s": 0.01, "since": lambda: watching.ended_at, "clock": lambda: now[0]},
+                               daemon=True)
+    waiting.start()
+    now[0] = 1000.0 + grace - 1
+    time.sleep(0.1)
+    assert halted == []
+    now[0] = 1000.0 + grace
+    waiting.join(2)
+    stop.set()
+
+    assert halted == [1000.0 + grace] and not waiting.is_alive()
+    assert launcher.CLOSING_WAIT_SECONDS == bot_runs.CLOSING_WAIT.total_seconds()
+    assert interval + grace + launcher.STOP_GRACE_SECONDS + launcher.FINISH_SECONDS <= launcher.CLOSING_WAIT_SECONDS
+
+
 def test_a_bot_that_closed_in_time_is_not_stopped_by_the_grace():
     gate, said, closed = closing_gate()
     stop, halted = threading.Event(), []
@@ -1524,6 +1562,7 @@ def test_a_watch_whose_token_is_revoked_stops_and_closes_the_bot_s_input_with_no
 
     assert watching.closed and typed.closed and closing.note == ""
     assert [line["message"]["content"] for line in typed.lines] == ["opening"]
+    assert closing.wanted_event.is_set() and not closing.wanted
 
 
 def test_a_defence_run_ends_when_the_step_s_turns_are_spent_across_feeds():
