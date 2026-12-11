@@ -110,15 +110,17 @@ fi
 
 if [ "$CHANGED" = 0 ] || [ "$unit_kind" != none ] || [ "$acceptance_kind" != none ]; then
   section "schema"
-  if (cd platform && "$PY" -W ignore manage.py spectacular --file "$ROOT/openapi/schema.yaml" --validate --fail-on-warn); then
-    ok "openapi/schema.yaml exported"
-    if ! git diff --quiet -- openapi/schema.yaml 2>/dev/null; then
-      echo "     openapi/schema.yaml changed: commit it with the change that moved it"
-    fi
-  else
+  EXPORTED="$(mktemp)"
+  if ! (cd platform && "$PY" -W ignore manage.py spectacular --file "$EXPORTED" --validate --fail-on-warn); then
     fail "manage.py spectacular could not export openapi/schema.yaml"
     exit 1
+  elif cmp -s "$EXPORTED" openapi/schema.yaml; then
+    ok "openapi/schema.yaml is what the code exports"
+  else
+    cp "$EXPORTED" openapi/schema.yaml
+    fail "openapi/schema.yaml was stale: the exported schema is now written, commit it"
   fi
+  rm -f "$EXPORTED"
 fi
 
 for layer in domain seams users telemetry scoring training contract; do

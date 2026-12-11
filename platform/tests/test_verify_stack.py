@@ -121,3 +121,62 @@ def test_the_long_runs_refuse_to_start_unless_it_is_the_final_check(tmp_path, ch
 
     assert done.returncode == 2 and "CR_FINAL_CHECK=1" in done.stdout, done.stdout + done.stderr
     assert not calls.exists()
+
+
+EXPORTED_SCHEMA = "openapi: 3.0.3\ninfo:\n  title: exported\n"
+CHANGED_PYTHON = f"""while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --plan) printf 'unit some\\nunit-file tests/test_x.py\\nacceptance none\\nfront no\\n' > "$2" ;;
+    --file) printf '{EXPORTED_SCHEMA.replace(chr(10), chr(92) + 'n')}' > "$2" ;;
+    -m) echo "1 passed" ;;
+  esac
+  shift
+done
+exit 0
+"""
+
+
+def git_in(root, *argv):
+    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", *argv], cwd=root,
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+@pytest.fixture
+def changed_checkout(tmp_path):
+    root = (tmp_path / "checkout").resolve()
+    for path, text in {"openapi/schema.yaml": EXPORTED_SCHEMA, "platform/tests/test_x.py": "",
+                       ".gitignore": ".venv\n"}.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(text)
+    (root / "bin").mkdir()
+    shutil.copy(ROOT / "bin/verify", root / "bin/verify")
+    executable(root / ".venv/bin/python", CHANGED_PYTHON)
+    (root / "front/node_modules").mkdir(parents=True)
+    git_in(root, "init", "-q")
+    git_in(root, "add", "-A")
+    git_in(root, "commit", "-qm", "start")
+    git_in(root, "update-ref", "refs/remotes/origin/dev", "HEAD")
+    for tool in ("npm", "npx"):
+        executable(tmp_path / "tools" / tool, "exit 0\n")
+    return root
+
+
+def verify_changed(tmp_path, root, *argv):
+    return subprocess.run([str(root / "bin/verify"), "--changed", *argv], capture_output=True, text=True, timeout=60,
+                          cwd=root, env={**os.environ, "PATH": f"{tmp_path / 'tools'}:/usr/bin:/bin",
+                                         "CR_VERIFIED_TREES": str(tmp_path / "verified-trees.txt")})
+
+
+def test_a_committed_schema_the_code_no_longer_exports_fails_the_run(tmp_path, changed_checkout):
+    fresh = verify_changed(tmp_path, changed_checkout)
+    assert fresh.returncode == 0, fresh.stdout + fresh.stderr
+
+    (changed_checkout / "openapi/schema.yaml").write_text(EXPORTED_SCHEMA.replace("exported", "stale"))
+    git_in(changed_checkout, "commit", "-qam", "a stale schema")
+    stale = verify_changed(tmp_path, changed_checkout)
+
+    assert stale.returncode == 1 and "openapi/schema.yaml was stale" in stale.stdout, (
+        "the export used to be written over the committed file before the schema test read it, so a stale "
+        "committed schema passed CI, the pre-push check and the release's fast check\n" + stale.stdout)
+    assert (changed_checkout / "openapi/schema.yaml").read_text() == EXPORTED_SCHEMA, (
+        "a local run still leaves the fresh export in the working tree to commit")

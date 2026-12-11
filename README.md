@@ -336,8 +336,8 @@ git config core.hooksPath .githooks
 git hook과 CI가 막는 것, `CR_FINAL_CHECK` 규칙, `main`에 올리기 전의 최종 검사는 [CLAUDE.md](CLAUDE.md)의
 "How work runs here"와 "Verifying"에 있습니다.
 
-- `bin/verify`는 먼저 `openapi/schema.yaml`을 다시 내보냅니다(`manage.py spectacular`). 스키마가 바뀌면 그 변경과
-  함께 커밋합니다.
+- `bin/verify`는 먼저 `openapi/schema.yaml`을 다시 내보내(`manage.py spectacular`) 저장된 파일과 비교합니다. 다르면
+  내보낸 스키마를 파일에 써 두고 실패로 끝나므로, 그 파일을 바뀐 코드와 함께 커밋하고 다시 돌립니다.
 - `front/`, `strings/`, `openapi/` 아래가 바뀌면 `bin/verify`가 `front/`를 타입 검사하고 빌드한 뒤 vitest를 돌립니다.
   node가 없으면 건너뜁니다.
 - `--fast`는 `platform/tests/` 아래를 `domain`(Django 없이), `seams`, 단위별(`users`, `telemetry`, `scoring`,
