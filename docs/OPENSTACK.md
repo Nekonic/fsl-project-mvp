@@ -642,7 +642,9 @@ defence player a key for the WAF's `analyst` (§3.7), who may write only the def
 `GET /api/rounds/<round>/defence/ids/terminal/` a second key for the infra's `analyst` (§3.10), who may write
 only the sensor's rule file; each answer
 carries the private key once, with the jump's host and port, and puts the
-public key into the box account's and the jump's `authorized_keys`. The
+public key into the box account's and the jump's `authorized_keys`; the box
+account's file is edited as that account, not as root, so a link it planted
+in its home reaches only what it could already write. The
 round's end revokes both. Each box's control port takes tcp 22 only from the
 platform's group, so no floating IP is needed per box. A platform stack made
 before the jump lacks the 2222 rule; a stack update adds it.

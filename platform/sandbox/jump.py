@@ -175,7 +175,7 @@ def account_keys(account: str) -> str:
     who = shlex.quote(account)
     return (
         f"home=\"$(getent passwd {who} | cut -d: -f6)\"; [ -n \"$home\" ]; "
-        f"install -d -m 0700 -o {who} -g {who} \"$home/.ssh\"; "
+        "mkdir -p \"$home/.ssh\"; "
         "keys=\"$home/.ssh/authorized_keys\"; touch \"$keys\"; "
     )
 
@@ -186,25 +186,32 @@ def without(name: str) -> str:
     return f"grep -v -e ' {name}$' \"$keys\" > \"$keys.new\" || true; "
 
 
-def keys_kept(account: str) -> str:
-    return f"chown {shlex.quote(account)}: \"$keys.new\"; chmod 0600 \"$keys.new\"; mv \"$keys.new\" \"$keys\""
+KEYS_KEPT = "chmod 0600 \"$keys.new\"; mv \"$keys.new\" \"$keys\""
 
 
-def as_root(box: Runner, script: str, what: str, stdin: str | None = None) -> None:
-    ran = box(["sudo", "sh", "-c", script], stdin=stdin, timeout=60.0)
+def ran_as(box: Runner, argv: list[str], what: str, stdin: str | None = None) -> None:
+    ran = box(argv, stdin=stdin, timeout=60.0)
     if not ran.ok:
         raise RangeUnavailable(f"the box could not {what}: {ran.output.strip()[-300:]}")
 
 
+def as_root(box: Runner, script: str, what: str, stdin: str | None = None) -> None:
+    ran_as(box, ["sudo", "sh", "-c", script], what, stdin)
+
+
+def as_account(box: Runner, account: str, script: str, what: str, stdin: str | None = None) -> None:
+    ran_as(box, ["sudo", "-u", account, "sh", "-c", script], what, stdin)
+
+
 def authorize_key(box: Runner, public_key: str, name: str, account: str) -> None:
-    as_root(box, "set -e; umask 077; " + account_keys(account) + without(name)
-            + "cat >> \"$keys.new\"; " + keys_kept(account),
-            f"take the key {name} for {account}", stdin=f"{public_key} {name}\n")
+    as_account(box, account, "set -e; umask 077; " + account_keys(account) + without(name)
+               + "cat >> \"$keys.new\"; " + KEYS_KEPT,
+               f"take the key {name} for {account}", stdin=f"{public_key} {name}\n")
 
 
 def drop_key(box: Runner, name: str, account: str) -> None:
-    as_root(box, "set -e; umask 077; " + account_keys(account) + without(name) + keys_kept(account),
-            f"drop the key {name} for {account}")
+    as_account(box, account, "set -e; umask 077; " + account_keys(account) + without(name) + KEYS_KEPT,
+               f"drop the key {name} for {account}")
 
 
 def account_ended(account: str) -> str:

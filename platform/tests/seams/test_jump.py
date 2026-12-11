@@ -221,3 +221,92 @@ def test_a_box_without_the_account_has_nothing_to_end(waf_box):
 
 def test_an_account_name_reaches_the_box_quoted():
     assert "'a b'" in jump.account_ended("a b")
+
+
+SECRET = "root:$6$hash:20000:0:99999:7:::\n"
+
+
+@pytest.fixture
+def keys_box(tmp_path):
+    home, held = tmp_path / "home" / "analyst", tmp_path / "root-only"
+    tools, account_tools = tmp_path / "keys-bin", tmp_path / "account-bin"
+    for folder in (home, held, tools, account_tools):
+        folder.mkdir(parents=True)
+    (held / "shadow").write_text(SECRET)
+    stubs = {
+        tools / "getent": f'[ "$1 $2" = "passwd analyst" ] && echo "analyst:x:1001:1001::{home}:/bin/bash"',
+        tools / "install": 'for arg; do shift; case "$skip$arg" in -o|-g) skip=1;; 1*) skip=;; *) set -- "$@" "$arg";; esac; '
+                           'done\nexec /usr/bin/install "$@"',
+        tools / "chown": "exit 0",
+        account_tools / "chmod": f'for arg; do case "$(realpath -m -- "$arg")" in {held}|{held}/*) '
+                                 'echo "chmod: $arg: Operation not permitted" >&2; exit 1;; esac; done\n'
+                                 'exec /usr/bin/chmod "$@"',
+    }
+    for tool, body in stubs.items():
+        tool.write_text(f"#!/bin/sh\n{body}\n")
+        tool.chmod(0o755)
+
+    def box(argv, stdin=None, timeout=60.0):
+        as_root = argv[:3] != ["sudo", "-u", "analyst"]
+        command = argv[1:] if as_root else argv[3:]
+        assert argv[0] == "sudo" and command[:2] == ["sh", "-c"], argv
+        held.chmod(0o755 if as_root else 0o555)
+        (held / "shadow").chmod(0o600 if as_root else 0o000)
+        done = subprocess.run(command, input=stdin, capture_output=True, text=True, timeout=timeout,
+                              env={"PATH": f"{tools}:/usr/bin:/bin" if as_root else f"{account_tools}:{tools}:/usr/bin:/bin"})
+        modes = (oct(held.stat().st_mode & 0o777), oct((held / "shadow").stat().st_mode & 0o777))
+        assert modes == (("0o755", "0o600") if as_root else ("0o555", "0o0")), f"a link led the script to {modes}"
+        held.chmod(0o755)
+        (held / "shadow").chmod(0o600)
+        return Ran(exit_code=done.returncode, output=done.stdout + done.stderr)
+
+    return box, home, held
+
+
+@pytest.mark.parametrize("linked", [".ssh/authorized_keys.new", ".ssh/authorized_keys", ".ssh"])
+@pytest.mark.parametrize("change", ["authorize", "drop"])
+def test_a_link_the_account_plants_in_its_home_leads_the_key_edit_to_nothing_the_account_could_not_touch(
+        keys_box, linked, change):
+    box, home, held = keys_box
+    (home / ".ssh").mkdir(mode=0o700, exist_ok=linked != ".ssh")
+    if linked == ".ssh":
+        (home / ".ssh").rmdir()
+    (home / linked).symlink_to(held if linked == ".ssh" else held / "shadow")
+
+    try:
+        if change == "authorize":
+            jump.authorize_key(box, PUBLIC, "cr-session-4", "analyst")
+        else:
+            jump.drop_key(box, "cr-session-4", "analyst")
+    except RangeUnavailable:
+        pass
+
+    assert sorted(path.name for path in held.iterdir()) == ["shadow"]
+    assert (held / "shadow").read_text() == SECRET
+    leaked = [path for path in home.rglob("*") if path.is_file() and not path.is_symlink()
+              and SECRET.strip() in path.read_text()]
+    assert leaked == []
+
+
+def test_the_account_takes_and_drops_its_key_with_no_more_than_its_own_rights(keys_box):
+    box, home, _ = keys_box
+    (home / ".ssh").mkdir(mode=0o700)
+    (home / ".ssh" / "authorized_keys").write_text(f"{PUBLIC} cr-session-9\n")
+
+    jump.authorize_key(box, PUBLIC, "cr-session-4", "analyst")
+
+    keys = home / ".ssh" / "authorized_keys"
+    assert keys.read_text() == f"{PUBLIC} cr-session-9\n{PUBLIC} cr-session-4\n"
+    assert oct(keys.stat().st_mode & 0o777) == "0o600"
+    jump.drop_key(box, "cr-session-4", "analyst")
+    assert keys.read_text() == f"{PUBLIC} cr-session-9\n"
+    assert not (home / ".ssh" / "authorized_keys.new").exists()
+
+
+def test_a_first_key_makes_the_account_s_ssh_folder_closed_to_everyone_else(keys_box):
+    box, home, _ = keys_box
+
+    jump.authorize_key(box, PUBLIC, "cr-session-4", "analyst")
+
+    assert oct((home / ".ssh").stat().st_mode & 0o777) == "0o700"
+    assert (home / ".ssh" / "authorized_keys").read_text() == f"{PUBLIC} cr-session-4\n"
