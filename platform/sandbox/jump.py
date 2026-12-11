@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import base64
-import hashlib
 import ipaddress
 import os
 import re
@@ -43,11 +41,6 @@ class Grant:
     @property
     def line(self) -> str:
         return authorized_keys_line(self.public_key, self.address, self.player_id, self.box)
-
-    @property
-    def fingerprint(self) -> str:
-        blob = base64.b64decode(self.public_key.split()[1])
-        return "SHA256:" + base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
 
 
 @dataclass(frozen=True)
