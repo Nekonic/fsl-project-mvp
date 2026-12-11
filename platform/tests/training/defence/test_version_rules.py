@@ -2,8 +2,9 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from tests.training.defence.test_terminal_reload_check import (CUSTOMER, HTTP, OTHER_CUSTOMER, SERVER, back_in_time,
-                                                              logged, reloaded)
+from sandbox import crs
+from tests.training.defence.test_terminal_reload_check import (CUSTOMER, HTTP, OTHER_CUSTOMER, SERVER, SETUP,
+                                                              back_in_time, logged, reloaded)
 from training.defence import rules as service
 from training.models import Mistake, Round
 
@@ -34,3 +35,16 @@ def test_a_customer_answered_429_by_limit_req_under_a_defender_s_version_counts_
         "CLAUDE.md: a 429 or 503 from limit_req is a customer refused")
     [made] = Mistake.objects.filter(round=board_round)
     assert (made.kind, made.version) == ("customer_refused", head.version)
+
+
+def test_a_staff_posture_that_sets_secruleengine_on_keeps_it_on(board_round, cyber_range):
+    turned_on = cyber_range.gateway.stock_setup + "SecRuleEngine On\n"
+    board_round.snapshot["round"]["posture"] = {"name": "start", "suricata_rules": "", "waf_files": {SETUP: turned_on}}
+    board_round.save()
+
+    service.apply_posture(board_round)
+
+    [first] = service.versions(board_round, "waf")
+    assert (first.source, first.files[SETUP]) == ("setup", turned_on)
+    assert crs.rule_engine(cyber_range.gateway.files) == "On", (
+        "CLAUDE.md: every round's WAF starts in DetectionOnly, unless the staff posture sets SecRuleEngine itself")
