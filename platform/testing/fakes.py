@@ -6,6 +6,7 @@ import re
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 
 from cr.config import WAF_FILES
 from sandbox import crs, suricata
@@ -140,14 +141,33 @@ def _matches(hit: dict, query: dict) -> bool:
                 return False
         if "range" in clause:
             [(name, bounds)] = clause["range"].items()
-            if "gte" in bounds and str(_field(hit["_source"], name) or "") < str(bounds["gte"]):
+            value = _field(hit["_source"], name)
+            if "gte" in bounds and _compared(value, bounds["gte"]) < 0:
                 return False
-            if "lt" in bounds and str(_field(hit["_source"], name) or "") >= str(bounds["lt"]):
+            if "lte" in bounds and _compared(value, bounds["lte"]) > 0:
+                return False
+            if "lt" in bounds and _compared(value, bounds["lt"]) >= 0:
                 return False
     for clause in clauses.get("must_not") or ():
         if "ids" in clause and hit["_id"] in clause["ids"]["values"]:
             return False
     return True
+
+
+def _millisecond(value) -> datetime | None:
+    try:
+        moment = datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+    moment = moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+    return moment.replace(microsecond=moment.microsecond // 1000 * 1000)
+
+
+def _compared(value, bound) -> int:
+    moment, limit = _millisecond(value), _millisecond(bound)
+    if moment is None or limit is None:
+        moment, limit = str(value or ""), str(bound)
+    return (moment > limit) - (moment < limit)
 
 
 def _field(source: dict, dotted: str):

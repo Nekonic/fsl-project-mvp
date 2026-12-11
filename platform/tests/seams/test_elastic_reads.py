@@ -117,6 +117,39 @@ def test_settled_access_events_hand_each_request_once_under_a_cursor_of_one_time
     assert none == [] and kept == since and len(since) < 40
 
 
+@pytest.mark.parametrize("busy", [10, 1000, 2500])
+def test_a_millisecond_busier_than_a_page_is_handed_once_and_the_reader_moves_past_it(busy):
+    es = FakeElastic()
+    for n in range(busy):
+        es.add(f"b{n}", access("2026-11-27T05:00:00.000Z"))
+    es.add("next", access("2026-11-27T05:00:01.000Z", status=403))
+    later = datetime(2026, 11, 27, 5, 1, 30, tzinfo=timezone.utc)
+    handed, since = [], "2026-11-27T04:59:00Z"
+
+    with patch("telemetry.elastic.requests.post", es.post):
+        for _ in range(busy + 2):
+            events, moved = elastic.settled_access_events(URL, "logs-1-*", since, now=later)
+            handed += [one["id"] for one in events]
+            if not events or moved == since:
+                break
+            since = moved
+
+    assert sorted(handed) == sorted([f"b{n}" for n in range(busy)] + ["next"])
+
+
+@pytest.mark.parametrize("stamped", ["2026-12-10T21:39:07.000Z", "2026-12-10T21:39:07+00:00"])
+def test_a_date_bound_finer_than_a_millisecond_reads_as_its_millisecond_as_elasticsearch_does(stamped):
+    es = FakeElastic().add("a", access(stamped))
+
+    with patch("telemetry.elastic.requests.post", es.post):
+        documents, _ = elastic.settled_after(URL, "logs-1-*", "2026-12-10T21:39:07.000001Z",
+                                             datetime(2026, 12, 10, 21, 40, tzinfo=timezone.utc))
+        before, _ = elastic.settled_after(URL, "logs-1-*", "2026-12-10T21:39:00Z",
+                                          datetime(2026, 12, 10, 21, 39, 7, 999, tzinfo=timezone.utc))
+
+    assert ([doc_id for doc_id, _ in documents], before) == (["a"], [])
+
+
 def test_the_ingest_pipeline_is_put_from_its_file_and_retried_until_elasticsearch_answers(tmp_path):
     pipeline = tmp_path / "ingest-pipeline.json"
     pipeline.write_text(json.dumps({"processors": []}))

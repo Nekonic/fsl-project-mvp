@@ -336,22 +336,31 @@ def fetch_after(url: str, index: str, cursor: dict | None = None, size: int = PA
     return _documents(hits), {"at": latest, "seen": _kept_seen(seen, latest)}
 
 
+def _rest_of_moment(url: str, index: str, at: Any, filters: list[dict], size: int,
+                    hits: list[dict]) -> list[dict]:
+    while True:
+        page = _search(url, index, [_range("@timestamp", {"gte": at, "lte": at}), *filters], size,
+                       [{"ids": {"values": [hit["_id"] for hit in hits]}}])
+        hits = hits + page
+        if len(page) < size:
+            return hits
+
+
 def settled_after(url: str, index: str, since: str, until: datetime, size: int = PAGE,
                   module: str | None = None) -> tuple[list[tuple[str, dict[str, Any]]], str]:
-    filters: list[dict] = [_range("@timestamp", {"gte": since, "lt": _iso(until)})]
-    if module:
-        filters.append({"term": {"event.module": module}})
+    of_module = [{"term": {"event.module": module}}] if module else []
     try:
-        hits = _search(url, index, filters, size)
+        hits = _search(url, index, [_range("@timestamp", {"gte": since, "lt": _iso(until)}), *of_module], size)
+        if len(hits) < size:
+            return _documents(hits), _later(since, _iso(until))
+        last = _sorted_at(hits[-1])
+        whole = [hit for hit in hits if _sorted_at(hit) != last]
+        if whole:
+            return _documents(whole), str(last)
+        hits = _rest_of_moment(url, index, last, of_module, size, hits)
     except ShardsNotStarted:
         return [], since
-    if len(hits) < size:
-        return _documents(hits), _later(since, _iso(until))
-    last = _sorted_at(hits[-1])
-    whole = [hit for hit in hits if _sorted_at(hit) != last]
-    if whole:
-        return _documents(whole), str(last)
-    return _documents(hits), _iso((_stamp(last) or until) + timedelta(microseconds=1))
+    return _documents(hits), _iso((_stamp(last) or until) + timedelta(milliseconds=1))
 
 
 def access_events(url: str, index: str, cursor: dict | None = None,
