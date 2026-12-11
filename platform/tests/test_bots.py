@@ -1622,6 +1622,67 @@ def test_text_written_after_a_permission_denial_is_kept_from_the_learner_and_the
 BRIEF_COMMAND = re.compile(r"`((?:python|sleep) [^`]*)`")
 
 
+def test_a_send_again_message_after_the_end_is_not_sent_and_the_answer_to_the_end_stays_the_intent_note():
+    said, closed = [], []
+    gate = launcher.Closing(say=said.append, close=lambda: closed.append(True))
+    note = "3f9a2c1e: 관리자 계정 해시를 노리고 검색창에 요청을 보냄"
+
+    gate.say("opening")
+    gate.say_end("The round has ended")
+    gate.say_unless_ended(launcher.REFUSED_CALL)
+    gate.answered(result_of("검색창에 요청을 보내는 중입니다."))
+    gate.answered(result_of(note))
+    gate.answered(result_of("call.json으로 다시 보냈습니다."))
+
+    assert said == ["opening", "The round has ended"]
+    assert gate.note == note and closed == [True]
+
+
+DENIED_THEN_ANSWERED = """#!/usr/bin/env python3
+import json
+import sys
+
+for line in sys.stdin:
+    text = json.loads(line)["message"]["content"]
+    with open(HEARD_PATH, "a") as heard:
+        heard.write(text[:40].replace("\\n", " ") + "\\n")
+    if text.startswith("That command was refused"):
+        open(RESENT_PATH, "w").close()
+        answer = "call.json으로 다시 보냈습니다."
+    else:
+        print(json.dumps({"type": "system", "subtype": "permission_denied", "message": "denied"}), flush=True)
+        answer = NOTE_TEXT if "The round has ended" in text else "검색창에 요청을 보내는 중입니다."
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "num_turns": 1,
+                      "total_cost_usd": 0.01, "result": answer}), flush=True)
+"""
+
+
+def test_a_refused_command_is_answered_with_send_again_while_the_round_runs_and_never_after_the_end(
+        platform, tmp_path, monkeypatch):
+    fake, heard, resent = tmp_path / "claude", tmp_path / "heard", tmp_path / "resent"
+    note = INTENT_CLOSING.partition("\n\n")[2]
+    fake.write_text(DENIED_THEN_ANSWERED.replace("HEARD_PATH", repr(str(heard))).replace("RESENT_PATH", repr(str(resent)))
+                    .replace("NOTE_TEXT", repr(note)))
+    fake.chmod(0o755)
+    monkeypatch.setattr(launcher, "CLAUDE", str(fake))
+    platform.on("GET", f"/api/rounds/{ROUND}/attack/state/",
+                body=lambda: {"phase": "ended", "end_reason": "time"} if resent.exists() else {"phase": "running"})
+    platform.on("GET", f"/api/rounds/{ROUND}/debrief/", body={"timeline": FINISH_ROWS})
+    platform.on("POST", "/api/bot-runs/4/notes/", body={})
+    platform.on("POST", "/api/bot-runs/4/finish/", body={})
+    settings = launcher.Settings(platform.url, "launcher-key", "credential", 1, 5.0, 20.0, (None,))
+
+    played = threading.Thread(target=launcher.played, args=(settings, {**claimed_run("attack"), "watch_s": 0.2}, None))
+    played.start()
+    played.join(30)
+
+    assert not played.is_alive()
+    told = [line[:24] for line in heard.read_text().splitlines()]
+    assert told == ["Round 7: you hold the at", "That command was refused", "The round has ended (end"]
+    finished = [seen["body"] for seen in platform.seen if seen["path"] == "/api/bot-runs/4/finish/"]
+    assert finished and finished[0]["closing"] == note and finished[0]["exit"] == "success"
+
+
 def test_every_command_the_brief_tells_the_bot_to_run_is_one_the_child_is_allowed():
     brief = (REPO / "bots/prompts/claude_code.md").read_text()
     allowed = [rule[len("Bash("):-len(" *)")] for rule in launcher.ALLOWED if rule.startswith("Bash(")]

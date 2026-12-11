@@ -557,6 +557,13 @@ class Closing:
         self.wanted_event.set()
         self.settle()
 
+    def say_unless_ended(self, text: str) -> None:
+        with self.lock:
+            if self.wanted or self.done:
+                return
+            self.said += 1
+            self.speak(text)
+
     def say_end(self, text: str) -> None:
         with self.lock:
             if self.done:
@@ -566,7 +573,7 @@ class Closing:
                 self.wanted = True
                 self.end_message = self.said
                 self.results_before_end = self.results
-        self.speak(text)
+            self.speak(text)
         self.wanted_event.set()
         self.settle()
 
@@ -765,8 +772,8 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
                     continue
                 if event.get("type") == "result" and transcript.poisoned:
                     conversation.close()
-                if event.get("type") == "result" and transcript.denial_to_answer() and not watch.closed:
-                    closing.say(REFUSED_CALL)
+                if event.get("type") == "result" and transcript.denial_to_answer():
+                    closing.say_unless_ended(REFUSED_CALL)
                 followed(event, transcript, claimed, watch)
                 if event.get("type") != "result":
                     closing.heard()
