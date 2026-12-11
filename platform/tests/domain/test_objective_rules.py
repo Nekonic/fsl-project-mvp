@@ -38,3 +38,21 @@ def test_a_defender_failed_penalty_loss_is_neither_detected_nor_answered_whateve
         "penalty; it is the platform's rule, not the attacker's achievement")
     assert (lost.window_actions, lost.window_origins, lost.attributed_marker, lost.detection_ids,
             lost.missed, lost.first_action_at) == (0, (), None, (), (), None)
+
+
+def loot(key="board-auth-user-partial", fell=30, cases=()):
+    return ObjectiveRecord(key, key, achieved_at=at(fell), by_loot=True, cases=cases)
+
+
+def test_a_waf_version_whose_replay_held_only_free_requests_answers_the_loss_when_it_refused_any_one_of_them():
+    requests = [action("m-free-1", 0), action("m-free-2", 5)]
+
+    refusing_one = version(10, 2, {"m-free-1", "m-free-2"}, {"m-free-2"})
+
+    [refused_one] = breaches([loot()], requests, [refusing_one])
+    [refused_none] = breaches([loot()], requests, [version(10, 2, {"m-free-1", "m-free-2"})])
+
+    assert (refused_one.responded, refused_one.response_seconds, refused_one.response) == (True, 10, refusing_one), (
+        "CLAUDE.md: the WAF refused the attack among the replayed requests: any one when only free requests "
+        "were replayed")
+    assert refused_none.responded is False
