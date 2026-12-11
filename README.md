@@ -318,7 +318,8 @@ CR_PROBES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker compose -f /
 ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS 'cd /opt/cr && sudo docker compose start platform refill'
 ```
 
-`platform`과 `refill`을 먼저 멈춰야 합니다. 연결이 남아 있으면 복원이 그 잠금을 기다립니다.
+`platform`과 `refill`을 먼저 멈춰야 합니다. 남은 연결이 잠금을 쥐고 있으면 복원은 그 잠금을 300초까지 기다리고,
+그래도 풀리지 않으면 DB를 그대로 두고 실패합니다.
 
 ## 개발
 

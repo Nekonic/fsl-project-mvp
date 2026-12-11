@@ -1904,7 +1904,11 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
 - `bin/backup --restore ARCHIVE` sends the same way in a program followed by the
   archive; inside the container `pg_restore` turns it into SQL, and `psql
   --single-transaction` drops the `public` schema and loads it, so a broken
-  archive leaves the store as it was. Stop `platform` and `refill` first.
+  archive leaves the store as it was. Stop `platform` and `refill` first: a
+  lock a connection still holds is waited for 300 s (`lock_timeout`, half the
+  600 s `bin/backup` waits for an answer), and past that the restore fails and
+  leaves the store as it was, instead of replacing it after `bin/backup` has
+  already reported the restore failed.
 - After a kept store archive it archives `/data/probes`, the probes each wargame
   version's check recorded, as `backups/probes-<the same stamp>.tar`
   (`CR_PROBES_EXEC`, default `docker compose -f <checkout>/compose.yaml run

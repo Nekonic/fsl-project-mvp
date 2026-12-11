@@ -87,7 +87,7 @@ given=$(mktemp -d)
 trap 'rm -rf "$given"' EXIT
 cat > "$given/store"
 pg_restore --no-owner --no-privileges -f "$given/store.sql" "$given/store"
-psql {IN_STORE} --single-transaction -c 'DROP SCHEMA public CASCADE' -c 'CREATE SCHEMA public' -f "$given/store.sql"
+psql {IN_STORE} --single-transaction -c "SET lock_timeout = '{TIMEOUT // 2}s'" -c 'DROP SCHEMA public CASCADE' -c 'CREATE SCHEMA public' -f "$given/store.sql"
 psql {IN_STORE} -At -F ' ' -c {shlex.quote(COUNTED)} | sed 's/^/{ROWS_SAID}/' >&2
 }}
 """

@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import os
+import re
 import shlex
 import shutil
 import sqlite3
@@ -138,6 +139,37 @@ def test_a_restore_that_fails_leaves_the_store_as_it_was(store, monkeypatch, tmp
         backed_up(monkeypatch, tmp_path, "--restore", str(broken))
 
     assert psql(name, "SELECT id FROM auth_user", database) == "7"
+
+
+def test_a_restore_blocked_by_a_lock_gives_up_inside_the_store_before_bin_backup_reports_it_failed(
+        store, monkeypatch, tmp_path):
+    name, _ = store
+    database = fresh_database(name)
+    psql(name, "CREATE TABLE auth_user (id int PRIMARY KEY, username text); "
+               "INSERT INTO auth_user VALUES (1, 'staff'), (2, 'learner')", database)
+    backup = load_backup()
+    monkeypatch.setattr(backup, "BACKUPS", tmp_path / "backups")
+    monkeypatch.setenv("CR_STORE_EXEC", way_in(name, database))
+    kept, _, _ = backup.keep()
+    psql(name, "INSERT INTO auth_user VALUES (3, 'after')", database)
+    holder = subprocess.Popen(["docker", "exec", name, "psql", "-X", "-q", "-U", "cr", "-d", database, "-c",
+                               "BEGIN; LOCK TABLE auth_user IN ACCESS SHARE MODE; SELECT pg_sleep(12); COMMIT"],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(2)
+    monkeypatch.setattr(backup, "TIMEOUT", 4)
+    monkeypatch.setattr(backup, "RESTORE", re.sub(r"lock_timeout = '\d+s'", "lock_timeout = '1s'", backup.RESTORE))
+
+    with pytest.raises(SystemExit, match="was not restored(.|\n)*lock timeout"):
+        backup.restore(kept)
+    waiting = psql(name, f"SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
+                         f"AND datname = '{database}'")
+    holder.wait(timeout=60)
+    time.sleep(3)
+
+    assert (waiting, psql(name, "SELECT string_agg(username, ',' ORDER BY id) FROM auth_user", database)) == (
+        "0", "staff,learner,after"), (
+        "bin/backup said the restore failed while psql inside cr-postgres still waited on the lock and replaced "
+        "the store once the lock was released")
 
 
 def platform_store(path, environ):

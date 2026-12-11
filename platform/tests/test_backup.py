@@ -417,6 +417,15 @@ def test_a_backup_counts_the_wargames_and_every_version_they_hold():
         "cannot show they were kept")
 
 
+def test_a_restore_waits_on_a_lock_inside_the_store_for_less_time_than_bin_backup_waits_for_its_answer():
+    module = load_backup()
+    waits = re.findall(r"SET lock_timeout = '(\d+)s'", module.RESTORE)
+
+    assert len(waits) == 1 and 0 < int(waits[0]) < module.TIMEOUT, (
+        f"bin/backup gives up after {module.TIMEOUT}s of silence and kills only its own docker exec; a restore "
+        f"still waiting on a lock inside cr-postgres then replaces the store after the report said it failed")
+
+
 def probes_tar(path):
     import tarfile
 
