@@ -32,6 +32,7 @@ USERS_VARIABLE = "CR_BOT_USERS"
 DEFAULT_KEY_FILE = "/run/secrets/bots_launcher_key"
 DEFAULT_CREDENTIAL_FILE = "/run/secrets/claude_oauth_token"
 DEFAULT_USERS = tuple(f"bot{number}" for number in range(8))
+DEFAULT_RUNS = 2
 CREDENTIAL_VARIABLE = "CLAUDE_CODE_OAUTH_TOKEN"
 
 CLAUDE = "claude"
@@ -134,8 +135,14 @@ class Settings:
 
     @classmethod
     def of(cls, environment: Mapping[str, str]) -> Settings:
-        asked = int(environment.get(RUNS_MAX_VARIABLE) or 2)
+        asked = int(environment.get(RUNS_MAX_VARIABLE) or DEFAULT_RUNS)
         named = tuple(name for name in environment.get(USERS_VARIABLE, ",".join(DEFAULT_USERS)).split(",") if name)
+        if asked < 1:
+            log(f"{RUNS_MAX_VARIABLE} {asked} is below 1; playing the default {DEFAULT_RUNS} runs at once")
+            asked = DEFAULT_RUNS
+        elif named and asked > len(named):
+            log(f"{RUNS_MAX_VARIABLE} {asked} asks for more runs than the {len(named)} bot users "
+                f"({named[0]} to {named[-1]}); playing {len(named)} at once")
         users = named[:asked] if named else (None,) * asked
         return cls(platform_url=environment.get(PLATFORM_VARIABLE, "http://platform:8000").rstrip("/"),
                    launcher_key=read_secret(environment.get(KEY_FILE_VARIABLE, DEFAULT_KEY_FILE)),

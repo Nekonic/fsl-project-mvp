@@ -766,6 +766,20 @@ def test_launcher_command_runs_claude_code_on_bash_and_json_files_in_an_empty_di
     assert "checks the round" not in launcher.system_text(attack)
 
 
+@pytest.mark.parametrize("asked, users, said", [
+    ("3", ("bot0", "bot1", "bot2"), None),
+    ("10", launcher.DEFAULT_USERS, "CR_BOT_RUNS_MAX 10 asks for more runs than the 8 bot users"),
+    ("0", ("bot0", "bot1"), "CR_BOT_RUNS_MAX 0 is below 1"),
+    ("-1", ("bot0", "bot1"), "CR_BOT_RUNS_MAX -1 is below 1")])
+def test_the_runs_at_once_are_one_bot_user_each_and_a_count_the_users_cannot_meet_is_logged(asked, users, said, capsys):
+    settings = launcher.Settings.of({launcher.RUNS_MAX_VARIABLE: asked, launcher.KEY_FILE_VARIABLE: "/nonexistent",
+                                     launcher.CREDENTIAL_FILE_VARIABLE: "/nonexistent"})
+
+    logged = capsys.readouterr().err
+    assert settings.users == users and settings.runs_max == len(users)
+    assert (said in logged and len(logged.splitlines()) == 1) if said else logged == ""
+
+
 def test_the_attack_opening_is_the_engagement_brief_and_the_defence_opening_keeps_the_range_context():
     attack = launcher.opening_text(claimed_run("attack"), {"phase": "running"})
     defence = launcher.opening_text(claimed_run("defence"), {"phase": "running"})

@@ -220,7 +220,7 @@ round ends takes the round's end reason as its exit (`forfeit_attack`, `time_lim
 `CLOSING_WAIT`) its debrief line has `writing: true`, the debrief says the bot is still writing, and the debrief and
 record pages read again every 10 s until the closing lands (round 901 opened with no closing for 90 s). A run that outlasts `CR_BOT_RUN_SECONDS` (two hours) is stopped as `timed_out`: SIGTERM, which
 `sudo` passes on, then after 15 s SIGKILL to every process of the run's `botN` uid; a launcher that
-restarts marks the runs it held `launcher_restarted`. `CR_BOT_RUNS_MAX` runs at once: 2 in `compose.yaml`, and on the cloud `platform.bot_runs` of `cloud.yaml` (5), which a rebuild and `up --refresh` write into `/opt/cr/.env`.
+restarts marks the runs it held `launcher_restarted`. `CR_BOT_RUNS_MAX` runs at once: 2 in `compose.yaml`, and on the cloud `platform.bot_runs` of `cloud.yaml` (5), which a rebuild and `up --refresh` write into `/opt/cr/.env`. Each run at once plays as one of the image's eight bot users (`bot0` to `bot7`), so 8 is the most: `cloud.yaml` refuses more, and the launcher logs a value above its users (it plays as many as it has) or below 1 (it plays the default 2).
 
 Every approved account may open a round with a launched bot, while the bots run on one person's Claude Code login.
 

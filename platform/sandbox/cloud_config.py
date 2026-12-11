@@ -22,6 +22,7 @@ SLOT_FLAVOR = "dba.small"
 SLOT_IMAGE = "cr-{role}-bake1"
 POOL: dict[str, int] = {}
 BOT_RUNS = 2
+BOT_RUNS_MAX = 8
 RETIRED = {"network": ("estate", "mtu"), "compute": ("slots", "target_tag"), "flavors": ("range",),
            "images": ("target",)}
 DOCKER_DEFAULT_POOLS = ("172.17.0.0/16", "172.18.0.0/16", "172.19.0.0/16", "172.20.0.0/14",
@@ -387,6 +388,9 @@ def _max_ranges(value) -> str | None:
 def _bot_runs(value) -> str | None:
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         return "must be a whole number of bot runs played at once, 1 or more"
+    if value > BOT_RUNS_MAX:
+        return (f"must be at most {BOT_RUNS_MAX}: the bots image has eight bot users (bot0 to bot7), "
+                f"and each run at once plays as one of them")
     return None
 
 

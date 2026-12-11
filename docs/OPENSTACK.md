@@ -1493,7 +1493,8 @@ stays with its runs queued. `bin/platform-rebuild` does not carry this file
 over: a rebuilt VM starts with it empty again. The token is the user's own login; every approved account may open a round
 with a launched bot (DECISIONS 2026-12-03). How many bot runs play at once
 (a bot round takes one run) is `platform.bot_runs` in `cloud.yaml` (5 in
-`cloud.example.yaml`, 2 when left out): a rebuild and `up --refresh` write it
+`cloud.example.yaml`, 2 when left out, at most 8, the bot users of the bots
+image): a rebuild and `up --refresh` write it
 into `/opt/cr/.env` as `CR_BOT_RUNS_MAX` (DECISIONS 2026-12-06). **(this
 cloud)** `bot_runs: 5`, the token from the user's Claude Code login on cr-dev.
 

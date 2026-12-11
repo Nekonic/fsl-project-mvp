@@ -242,6 +242,8 @@ def test_the_bot_runs_at_once_are_five_in_the_example_two_when_left_out_and_reac
     assert given.heat_parameters()["bot_runs"] == "3"
     for wrong in (0, "5", True):
         assert "platform.bot_runs" in refusal(changed(platform__bot_runs=wrong))
+    assert cloud.parse(changed(platform__bot_runs=8)).bot_runs == 8
+    assert "eight bot users" in refusal(changed(platform__bot_runs=9))
 
 
 def test_the_trusted_proxies_are_optional_and_reach_the_stack_as_networks(tmp_path):
