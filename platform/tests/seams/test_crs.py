@@ -1,3 +1,5 @@
+import pathlib
+import subprocess
 import time
 
 import pytest
@@ -210,6 +212,35 @@ def test_a_reload_that_starts_no_new_worker_is_rolled_back_and_refused(monkeypat
     after_writes = [one.argv for one in stuck.sent if one.argv[:3] != ["sh", "-c", crs.REVOKE]]
     assert after_writes[-1] == RELOAD, "the previous files are reloaded"
     assert stuck.passed == [], "the platform's own reload leaves no hash a terminal reload could use"
+
+
+def local(argv, stdin=None, timeout=60.0) -> Ran:
+    done = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=timeout)
+    return Ran(done.returncode, done.stdout + done.stderr)
+
+
+def laid_out(tmp_path: pathlib.Path) -> config.WafConfig:
+    tree, sites = tmp_path / "modsecurity", tmp_path / "defence"
+    (tree / "crs" / "rules").mkdir(parents=True)
+    sites.mkdir()
+    return config.WafConfig(
+        files=(str(tree / "crs" / "crs-setup.conf"), str(tree / "crs" / "rules" / "REQUEST-900.conf"),
+               str(tree / "crs" / "rules" / "RESPONSE-999.conf"), str(sites / "http.conf"),
+               str(sites / "missing" / "server.conf")),
+        tree=str(tree), sites=str(sites), reload="true", pid=str(tmp_path / "nginx.pid"),
+        passed=str(tmp_path / "waf.passed"))
+
+
+def test_a_write_that_fails_part_way_puts_back_the_files_already_written(tmp_path):
+    waf = laid_out(tmp_path)
+    setup, server = waf.files[0], waf.files[-1]
+    pathlib.Path(setup).write_text("SecRuleEngine DetectionOnly\n")
+
+    with pytest.raises(crs.WafRefused, match="could not write .*server.conf"):
+        crs.apply({setup: "SecRuleEngine On\n", server: "deny 203.0.113.9;\n"}, local, waf)
+
+    assert pathlib.Path(setup).read_text() == "SecRuleEngine DetectionOnly\n", (
+        "crs-setup.conf was written before server.conf failed and must not stay changed with no reload")
 
 
 def test_on_openstack_the_files_are_written_where_the_waf_vm_reads_them_and_its_nginx_reloads():

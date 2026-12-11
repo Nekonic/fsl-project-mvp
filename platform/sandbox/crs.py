@@ -585,7 +585,7 @@ def apply(files, gateway, config: WafConfig = WafConfig()) -> dict[str, str]:
 def _reloaded_with(merged: dict[str, str], previous: dict[str, str], gateway, config: WafConfig) -> dict[str, str]:
     changed = {path: text for path, text in merged.items() if previous.get(path) != text}
     old = _workers(gateway, config)
-    _write(gateway, changed)
+    _write(gateway, changed, previous)
     ran = gateway(["sh", "-c", config.reload])
     if not ran.ok:
         _write(gateway, {path: previous[path] for path in changed})
@@ -616,12 +616,16 @@ def _workers(gateway, config: WafConfig) -> set[str]:
     return set(gateway(["sh", "-c", workers_of(config.pid)]).output.split())
 
 
-def _write(gateway, files: Mapping[str, str]) -> None:
+def _write(gateway, files: Mapping[str, str], previous: Mapping[str, str] | None = None) -> None:
+    written = []
     for path, text in files.items():
         ran = gateway(["sh", "-c", WRITE_FILE, "sh", path], stdin=text)
         if not ran.ok:
+            for back in written if previous is not None else ():
+                gateway(["sh", "-c", WRITE_FILE, "sh", back], stdin=previous[back])
             raise refused(f"could not write {path}: {ran.output.strip()}",
                           [problem(path, None, f"could not write {path}: {ran.output.strip()[-300:]}")])
+        written.append(path)
 
 
 @dataclass(frozen=True)
