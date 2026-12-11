@@ -43,6 +43,7 @@ CATCH_ALL_ATTACKS = ("board-sqli-search", "board-xss-script-tag-in-search", "boa
 
 SHELL_ATTACK = "/search/?q=%27%20OR%201%3D1--%20{token}"
 WINDOW_GAP_SECONDS = 6
+REFUSED_AFTER_THE_ANSWER_S = 1.0
 
 CORP_WARGAME = "w2"
 CORP_DB = "corp-db"
@@ -161,6 +162,7 @@ def board_round(stack_is_up):
         seen["response"] = plays.tune_waf(played, plays.appended(played, plays.CRS_EXCLUSIONS, plays.BOT_SEARCH_RULE,
                                                                    plays.RULE_ENGINE_ON))
         seen["answered"] = plays.send(played, "GET", "/")
+        time.sleep(REFUSED_AFTER_THE_ANSWER_S)
         seen["refused_after"] = plays.fired(played, CONTROL)
         truth = auth_users_of(played.allocation)
         seen["truth"] = truth

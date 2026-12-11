@@ -6,6 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from domain.scoring.objectives import CLOCK_SKEW
+
 ROOT = Path(__file__).resolve().parents[2]
 TEST = ROOT / "test"
 PLAYS = TEST / "plays.py"
@@ -318,6 +320,56 @@ def test_origin_placement_fails_naming_the_pipeline_kibana_reads_when_an_origin_
     with pytest.raises(AssertionError, match=f"GeoIP pipeline Kibana reads.*'{origins[0]['id']}'") as failed:
         placement.test_every_origin_is_placed_in_its_country_by_the_geoip_pipeline_kibana_reads(None)
     assert "score" not in str(failed.value), failed.value
+
+
+class Held:
+    def __init__(self, played):
+        self.played = played
+
+    def __enter__(self):
+        return self.played
+
+    def __exit__(self, kind, value, trace):
+        return False
+
+
+def test_the_board_round_fires_the_refused_case_later_than_the_platform_s_clock_allowance_after_the_answered_request(
+        monkeypatch, driver):
+    plays, shared = driver.plays, driver.shared_rounds
+    clock, sent = Clock(), []
+    played = plays.Played(allocation=1, round=7, wargame="w1", attack="attack")
+
+    def fired(round_played, case, wait=plays.TOOL_WAIT):
+        sent.append(("case", case, clock.now))
+        return {"marker": f"case-{len(sent)}", "status": 403}
+
+    def send(round_played, method, path, **given):
+        sent.append(("request", path, clock.now))
+        return plays.Answer(200, {"marker": "answered", "status": 200})
+
+    monkeypatch.setattr(shared, "time", clock)
+    monkeypatch.setattr(plays, "time", clock)
+    for name, fake in {"Round": lambda *given, **named: Held(played), "fired": fired, "send": send,
+                       "attack_seen": lambda *given, **named: {"objectives": []},
+                       "live_score": lambda *given, **named: plays.Answer(200, {}),
+                       "alerts_until": lambda *given, **named: [], "marked": lambda listed, marker: [],
+                       "appended": lambda *given, **named: {}, "tune_waf": lambda *given, **named: None,
+                       "loot": lambda *given, **named: plays.Answer(200, {}),
+                       "end": lambda *given, **named: plays.Answer(200, {}),
+                       "score": lambda *given, **named: plays.Answer(200, {}),
+                       "score_when_ready": lambda *given, **named: {}}.items():
+        monkeypatch.setattr(plays, name, fake)
+    monkeypatch.setattr(shared, "auth_users_of", lambda allocation: {"admin": "pbkdf2_sha256$1$salt$digest"})
+
+    shared.board_round.__wrapped__(None)
+
+    answered = next(index for index, one in enumerate(sent) if one[0] == "request")
+    refused = next(one for one in sent[answered + 1:] if one[0] == "case")
+    assert refused[1] == shared.CONTROL, sent
+    assert refused[2] - sent[answered][2] > CLOCK_SKEW.total_seconds(), (
+        f"the refused case went out {refused[2] - sent[answered][2]:.3f}s after the answered request; the platform "
+        f"counts an action started within {CLOCK_SKEW.total_seconds():.1f}s after a loss as before it, so the refused "
+        f"case would be the breach's attributed action whenever the two land that close: {sent}")
 
 
 def test_every_plays_name_the_test_readme_gives_exists_in_plays(driver):

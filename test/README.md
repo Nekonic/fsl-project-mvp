@@ -106,7 +106,7 @@ pass in any order.
 | Fixture | Tests it serves |
 |---|---|
 | `full_run` (every malicious case, one sqlmap run; it waits until every fired case's alerts name its `expect`) | `test_acceptance`, `test_board`, `test_objectives`, `test_topology` |
-| `board_round` | loot (one digest changed, the round's own, then the previous round's in the next), objectives and the score kept from a player while the round runs; a tested WAF rule refusing the SQLi goes live before the loot, so its losses are answered (`test_score_reveal`) |
+| `board_round` | loot (one digest changed, the round's own, then the previous round's in the next), objectives and the score kept from a player while the round runs; a tested WAF rule refusing the SQLi goes live before the loot, so its losses are answered (`test_score_reveal`); after it a request the WAF answers and, a second later, the SQLi case it refuses, so each breach is credited to the answered request: the platform counts an action started within 100 ms after a loss as before it (`CLOCK_SKEW`), and the second keeps the refused case out of that allowance |
 | `origins_round` | origins (the next origin's traffic arrives from it) and the tool case |
 | `rules_round` | three rounds, each on its own allocation: the invalid and the buffer-less rule; the noisy and the ported rule, where benign alerts show where benign traffic comes from and the reload of the noisy rule prints nothing more; the catch-all rule of `test_indiscriminate_defence` with the WAF's rule engine off, then an IDS reload of it that prints nothing about the normal requests |
 | `terminal_round` | the attacker box, the command feed and the front door |
