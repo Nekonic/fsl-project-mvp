@@ -363,6 +363,51 @@ def test_a_run_still_going_is_not_done_and_an_unknown_run_is_not_found():
     assert missing.value.code == "unknown_run"
 
 
+def _bytes_box(argv, stdin=None, timeout=60.0):
+    done = subprocess.run(["dash", "-c", argv[-1]], input=stdin, capture_output=True, timeout=timeout)
+    return Ran(exit_code=done.returncode, output=done.stdout.decode(errors="replace") + done.stderr.decode(),
+               stdout=done.stdout)
+
+
+WRITTEN = b"head \xff\xfe binary " + "게시판".encode() + b" tail-of-output\n" + "판".encode()[:2]
+
+
+def run_folder(tmp_path, monkeypatch, output: bytes, exit_code: str | None):
+    monkeypatch.setattr(box, "RUNS", str(tmp_path))
+    (tmp_path / "12").mkdir()
+    (tmp_path / "12" / "output").write_bytes(output)
+    if exit_code is not None:
+        (tmp_path / "12" / "exit").write_text(f"{exit_code}\n")
+    return tmp_path / "12" / "output"
+
+
+@pytest.mark.parametrize("limit", [8, 10, box.OUTPUT_LIMIT])
+def test_a_finished_run_s_output_read_page_by_page_is_the_file_and_ends_at_its_size(tmp_path, monkeypatch, limit):
+    run_folder(tmp_path, monkeypatch, WRITTEN, "0")
+
+    stitched, offset = "", 0
+    for _ in range(len(WRITTEN) + 1):
+        page = box.run_output(_bytes_box, 12, offset=offset, limit=limit)
+        stitched, offset = stitched + page.output, page.offset
+        if offset >= len(WRITTEN):
+            break
+
+    assert offset == len(WRITTEN)
+    assert stitched == WRITTEN.decode("utf-8", errors="replace")
+
+
+def test_a_character_a_running_tool_has_written_half_of_waits_for_its_other_half(tmp_path, monkeypatch):
+    output = run_folder(tmp_path, monkeypatch, "게시".encode() + "판".encode()[:2], None)
+
+    first = box.run_output(_bytes_box, 12)
+    with output.open("ab") as more:
+        more.write("판".encode()[2:] + b"\n")
+    second = box.run_output(_bytes_box, 12, offset=first.offset)
+
+    assert (first.output, first.offset, first.done) == ("게시", 6, False)
+    assert (second.output, second.offset) == ("판\n", 10)
+
+
 def _dash_box(argv, stdin=None, timeout=60.0):
     script = argv[-1]
     done = subprocess.run(["dash", "-c", script], input=stdin, capture_output=True, text=True, timeout=timeout)

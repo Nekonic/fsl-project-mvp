@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import codecs
 import re
 import shlex
 from bisect import bisect_left, bisect_right
@@ -604,13 +605,15 @@ def run_output(box, run_id: int, offset: int = 0, limit: int = OUTPUT_LIMIT) -> 
         f"[ -d {folder} ] || {{ echo cr.run=missing; exit 0; }}; "
         f"cat {folder}/exit 2>/dev/null | sed 's/^/cr.exit=/'; printf 'cr.output=\\n'; "
         f"tail -c +{int(offset) + 1} {folder}/output 2>/dev/null | head -c {int(limit)}"
-    ), f"hand over run {run_id}").output
-    if said.startswith("cr.run=missing"):
+    ), f"hand over run {run_id}").content
+    if said.startswith(b"cr.run=missing"):
         raise NotFound(f"no run {run_id} on the box", code="unknown_run")
-    head, _, output = said.partition("cr.output=\n")
-    exit_line = next((line for line in head.splitlines() if line.startswith("cr.exit=")), "")
+    head, _, tail = said.partition(b"cr.output=\n")
+    exit_line = next((line for line in head.decode(errors="replace").splitlines() if line.startswith("cr.exit=")), "")
     code = exit_line.removeprefix("cr.exit=").strip()
-    return RunOutput(output=output, offset=int(offset) + len(output.encode()), done=bool(exit_line),
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    output = decoder.decode(tail, final=bool(exit_line) and len(tail) < int(limit))
+    return RunOutput(output=output, offset=int(offset) + len(tail) - len(decoder.getstate()[0]), done=bool(exit_line),
                      exit_code=int(code) if code.lstrip("-").isdigit() else None)
 
 
