@@ -166,3 +166,32 @@ def test_a_learner_reaches_none_of_the_range_operations(as_learner, cloud):
     for answer in (as_learner.post("/api/staff/range/fabric/"), as_learner.delete("/api/staff/range/pool/"),
                    as_learner.delete("/api/staff/range/leftovers/")):
         refused(answer, 403, "not_staff")
+
+
+def test_a_renewed_site_certificate_reaches_every_ready_range_once_and_a_range_still_building_once_it_is_ready(
+        cloud, monkeypatch, tmp_path):
+    import subprocess
+
+    from sandbox import edge
+
+    def issued(name):
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", f"/CN={name}",
+                        "-keyout", str(tmp_path / edge.KEY), "-out", str(tmp_path / edge.CHAIN)],
+                       capture_output=True, check=True, timeout=60)
+        return edge.held_certificate(str(tmp_path)).fingerprint
+
+    monkeypatch.setenv("CR_RANGE_TLS_DIR", str(tmp_path))
+    service._handed_out.clear()
+    first = issued("first")
+    refill.claim(service.store(), lambda: 0.0, 2, "w2")
+
+    assert service.hand_out_certificate() == [1]
+    assert service.hand_out_certificate() == []
+    assert len(cloud.in_slot(1).edge.matching("--fingerprint")) == 1, "a range that holds it is not asked again"
+    refill.release(service.store(), 2)
+    assert service.hand_out_certificate() == [2]
+    renewed = issued("renewed")
+
+    assert service.hand_out_certificate() == [1, 2]
+    assert (cloud.in_slot(1).edge.served, cloud.in_slot(2).edge.served) == (renewed, renewed) != (first, first)
+    service._handed_out.clear()

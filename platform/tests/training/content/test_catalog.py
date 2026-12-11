@@ -30,7 +30,7 @@ def test_the_store_holds_the_example_wargames_by_number(db):
     assert (board.id, board.judge_files, board.version) == ("w1", ("reset",), 1)
     assert (corp.id, corp.judge_files) == ("w2", ("check",))
     assert board.hosts == ("w1.range.fsl.aps.or.kr",) and corp.hosts == ("w2.range.fsl.aps.or.kr",)
-    assert (board.public_url, corp.public_url) == ("http://w1.range.fsl.aps.or.kr", "http://w2.range.fsl.aps.or.kr")
+    assert (board.public_url, corp.public_url) == ("https://w1.range.fsl.aps.or.kr", "https://w2.range.fsl.aps.or.kr")
     assert board.name == example("w1")["wargame"]["name"] and board.lead == example("w1")["wargame"]["lead"]
     assert {"board-auth-user-partial", "board-auth-user-admin", "board-auth-user-full"} == {
         objective.key for objective in board.objectives}

@@ -395,7 +395,6 @@ td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; al
 .site-bar { flex-wrap: nowrap; gap: 4px; padding: 0 8px; }
 .site-address { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; height: 28px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--panel); }
 .site-address .input { height: 100%; border: 0; font-size: var(--text-md); }
-.site-address-warning { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 100%; padding: 0 8px 0 10px; border-right: 1px solid var(--border); color: var(--danger-text); font-size: var(--text-md); }
 .side-list .cell-cut { max-width: 180px; }
 .pane-column { width: 100%; max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
 

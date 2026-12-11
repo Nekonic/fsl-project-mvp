@@ -30,6 +30,8 @@ LOADER = ROOT / "platform/sandbox/cloud_config.py"
 BACKUP = ROOT / "bin/backup"
 BACKUPS = ROOT / "backups"
 TURNSTILE = Path(os.environ.get("CR_WORK_DIR") or Path.home() / ".cache/fsl-work") / "turnstile.txt"
+CLOUDFLARE_TOKEN = Path(os.environ.get("CR_WORK_DIR") or Path.home() / ".cache/fsl-work") / "cloudflare-dns-token"
+CLOUDFLARE_INI = "/root/.secrets/cloudflare.ini"
 TURNSTILE_NAMES = {"site": "CR_TURNSTILE_SITE_KEY", "secret": "CR_TURNSTILE_SECRET"}
 PLATFORM_KEY = "/data/ssh/id_ed25519"
 PLATFORM_UID = 10001
@@ -70,6 +72,7 @@ STORE_EXEC = "sudo docker exec -i cr-postgres bash -s"
 PLATFORM_EXEC = "sudo docker exec -i cr-platform python -"
 PROBES_EXEC = (f"sudo docker compose -f {CHECKOUT}/compose.yaml run --rm --no-deps -T --user cr "
                "--entrypoint bash platform -s")
+CERTIFICATES_EXEC = "sudo bash -s"
 REGISTRY = "ghcr.io"
 OWNER = "nekonic"
 BUILDER = "cr-build-"
@@ -505,7 +508,8 @@ def back_up(old: Host, keep: int = 1, kind: str = POSTGRES) -> Path | None:
         asked = ["--sqlite"]
     else:
         environ = {**os.environ, "CR_STORE_EXEC": shlex.join(["ssh", *old.options, old.target, STORE_EXEC]),
-                   "CR_PROBES_EXEC": shlex.join(["ssh", *old.options, old.target, PROBES_EXEC])}
+                   "CR_PROBES_EXEC": shlex.join(["ssh", *old.options, old.target, PROBES_EXEC]),
+                   "CR_CERTIFICATES_EXEC": shlex.join(["ssh", *old.options, old.target, CERTIFICATES_EXEC])}
         asked = []
     done = subprocess.run([str(ROOT / "bin/backup"), "--keep", str(keep), *asked],
                           env=environ, capture_output=True, text=True)
@@ -775,6 +779,28 @@ def password_file() -> str:
     return f"{CHECKOUT}/openstack-password"
 
 
+def cloudflare_settings(kept: Path | None = None) -> bytes:
+    kept = kept or CLOUDFLARE_TOKEN
+    token = kept.read_text().strip() if kept.is_file() else ""
+    return f"dns_cloudflare_api_token = {token}\n".encode() if token else b""
+
+
+def cloudflare_write() -> str:
+    return "sudo sh -c " + shlex.quote(
+        f"umask 077 && mkdir -p {Path(CLOUDFLARE_INI).parent} && cat > {CLOUDFLARE_INI}.new "
+        f"&& mv {CLOUDFLARE_INI}.new {CLOUDFLARE_INI}"
+    )
+
+
+def cloudflare_handed(host) -> None:
+    settings = cloudflare_settings()
+    if not settings:
+        print(f"no Cloudflare DNS token in {CLOUDFLARE_TOKEN}, so certbot on this platform cannot take or renew "
+              f"the range sites' certificate", flush=True)
+        return
+    host.ssh(cloudflare_write(), settings)
+
+
 def password_write() -> str:
     kept = password_file()
     return "sudo sh -c " + shlex.quote(
@@ -873,6 +899,11 @@ def hand_over(new: Host, password: str, range_key: Path, store: Path | None,
     new.ssh(settings_rewrite(sideload), (platform_settings(sideload) + turnstile).encode())
     new.ssh(password_write(), password.encode())
     new.ssh(f"cd {CHECKOUT} && {compose} up -d --force-recreate" + ("" if sideload else f" {STORE_SERVICES}"))
+    cloudflare_handed(new)
+    certificates = certificates_beside(store) if store is not None else None
+    if certificates is not None:
+        new.copy(certificates, f"{CHECKOUT}/backups/{certificates.name}")
+        print_what_the_restore_said(new.ssh(restore_certificates_command(certificates)))
 
 
 def print_what_the_restore_said(restored: subprocess.CompletedProcess) -> None:
@@ -898,6 +929,20 @@ def probes_beside(store: Path) -> Path | None:
         return None
     probes = backup.probes_beside(store)
     return probes if probes.is_file() else None
+
+
+def certificates_beside(store: Path) -> Path | None:
+    backup = backup_module()
+    if not backup.STAMPED.fullmatch(store.name):
+        return None
+    certificates = backup.certificates_beside(store)
+    return certificates if certificates.is_file() else None
+
+
+def restore_certificates_command(certificates: Path) -> str:
+    program = backup_module().PUT_CERTIFICATES.decode()
+    kept = shlex.quote(f"{CHECKOUT}/backups/{certificates.name}")
+    return f"{{ printf '%s' {shlex.quote(program)}; cat {kept}; }} | {CERTIFICATES_EXEC}"
 
 
 def restore_probes_command(probes: Path) -> str:
@@ -1068,6 +1113,7 @@ def refresh(cloud, address: str, clock=time.monotonic) -> float:
                      f"CR_BOT_RUNS_MAX={cloud.bot_runs}\n".encode())
             host.ssh(lines_rewrite(f"{CHECKOUT}/openstack.env", tuple(TURNSTILE_NAMES.values())),
                      turnstile.encode())
+            cloudflare_handed(host)
             sync_venv(host, check=False)
             refused = refused_pull(host.ssh(pull_command(), check=False), "docker compose pull")
             if refused:

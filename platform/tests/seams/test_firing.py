@@ -57,7 +57,7 @@ def test_fire_refuses_to_send_a_case_whose_path_was_altered(monkeypatch):
     launch, launched = _launcher()
 
     class Prepared:
-        url = "http://w1.range.fsl.aps.or.kr/y"
+        url = "https://w1.range.fsl.aps.or.kr/y"
         method = "GET"
         headers: dict = {}
         body = None
@@ -135,10 +135,10 @@ def test_the_comment_cases_post_the_form_with_the_cookie_and_the_token_the_form_
     cases = {case["name"]: case for case in examples.cases("w1")}
     for name in ("board-xss-img-onerror-in-comment", "board-normal-comment"):
         launch, launched = _launcher(output=page)
-        harness.fire(dict(cases[name], case_id="c"), launch, "http://w1.range.fsl.aps.or.kr")
+        harness.fire(dict(cases[name], case_id="c"), launch, "https://w1.range.fsl.aps.or.kr")
 
         fetched, posted = launched
-        form_page = "http://w1.range.fsl.aps.or.kr" + cases[name]["request"]["prefetch"]["from"]
+        form_page = "https://w1.range.fsl.aps.or.kr" + cases[name]["request"]["prefetch"]["from"]
         assert "-i" in fetched and fetched[-1] == form_page, "the form page's Set-Cookie is read"
         assert not [part for part in fetched if "{" in part], "no placeholder goes out on the form page's GET"
         assert "Cookie: csrftoken=Cookie64" in posted
@@ -253,11 +253,11 @@ def test_the_sign_in_cases_post_the_login_form_with_the_cookie_the_token_and_the
     cases = {case["name"]: case for case in examples.cases("w1")}
     for name, account in (("board-normal-login-jiwoo", "jiwoo"), ("board-normal-login-minseo", "minseo")):
         launch, launched = _launcher(output=page)
-        harness.fire(dict(cases[name], case_id="c"), launch, "http://w1.range.fsl.aps.or.kr")
+        harness.fire(dict(cases[name], case_id="c"), launch, "https://w1.range.fsl.aps.or.kr")
 
         fetched, posted = launched
-        assert fetched[-1] == "http://w1.range.fsl.aps.or.kr/accounts/login/"
-        assert posted[-1] == "http://w1.range.fsl.aps.or.kr/accounts/login/" and "POST" in posted
+        assert fetched[-1] == "https://w1.range.fsl.aps.or.kr/accounts/login/"
+        assert posted[-1] == "https://w1.range.fsl.aps.or.kr/accounts/login/" and "POST" in posted
         assert "Cookie: csrftoken=Cookie64" in posted
         body = posted[posted.index("--data-binary") + 1]
         assert body == f"csrfmiddlewaretoken=Masked64&username={account}&password={account}1234"

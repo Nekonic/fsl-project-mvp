@@ -1,7 +1,8 @@
 [Unit]
-Description=The slot's edge router, IDS bridge and log server
+Description=The slot's edge router and TLS front, the sensor's NIC and the log server
 Wants=network-online.target
 After=network-online.target cloud-init.service
+Before=nginx.service
 ConditionPathExists=/etc/slot.env
 
 [Service]

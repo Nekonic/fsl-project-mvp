@@ -73,8 +73,8 @@ def test_kali_stands_only_on_the_internet_and_the_platform_s_control_network(sta
     assert kali["port_cr-kali_internet"]["allowed_address_pairs"] == [{"ip_address": "0.0.0.0/0"}]
     paired = {name for name, port in of_type(stack, "OS::Neutron::Port").items() if "allowed_address_pairs" in port}
     assert paired == {"port_cr-kali_internet", "port_cr-infra_dmz"}, (
-        "only Kali, which speaks from every origin, and the router, which forwards them, send from addresses "
-        "not their own")
+        "only Kali, which speaks from every origin, and the router's DMZ port, which shares the internet's group, "
+        "may send from addresses not their own")
 
 
 def test_the_waf_and_the_target_have_no_way_to_the_internet_but_through_the_router(stack):

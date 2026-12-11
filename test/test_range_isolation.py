@@ -73,7 +73,7 @@ def probes(facts) -> dict[str, list[tuple[str, int]]]:
     return {
         "platform": [(address, port) for address in facts["platform"] for port in (8000, 22)],
         "outside": [("1.1.1.1", 443), ("169.254.169.254", 80)],
-        "way in": [(facts["public"], 80)],
+        "way in": [(facts["public"], 443)],
         "behind the router": [(facts["waf"], 80)],
         "past the waf": list(facts["upstreams"]),
     }
@@ -113,12 +113,12 @@ def test_no_learner_shell_reaches_the_internet_or_the_cloud_s_metadata(reached, 
 
 def test_the_attacker_reaches_the_sites_only_through_the_waf(reached, facts):
     assert len(facts["upstreams"]) == 1, f"the WAF's {SITE_UPSTREAM} names {facts['upstreams']}, not one upstream"
-    assert facts["public"] == ROUTER and (facts["public"], 80) in reached[ATTACKER], (
+    assert facts["public"] == ROUTER and (facts["public"], 443) in reached[ATTACKER], (
         f"the attack has no way in at all: {PUBLIC_NAME} names {facts['public']!r} on Kali")
     behind = reaching(reached, facts, ATTACKER, "behind the router")
     assert not behind, (
-        f"Kali opens {behind}, the WAF's private address behind the router; an edge router lets in from the "
-        f"Internet only the port it forwards on its public address and the replies to connections from inside")
+        f"Kali opens {behind}, the WAF's private address behind the router; the edge forwards nothing from the "
+        f"Internet and answers the sites itself on its public address")
     past = reaching(reached, facts, ATTACKER, "past the waf")
     assert not past, f"Kali reaches {past} through the edge without passing the WAF, so the WAF's rules decide nothing"
     named = run_side_by_side(ATTACKER, {name: ["getent", "hosts", name] for name in NAMED_ONLY_INSIDE})
@@ -137,10 +137,10 @@ def test_the_attacker_pings_and_traces_the_router_s_public_address():
 
 
 def test_the_attacker_s_syn_scan_runs_as_root_and_the_waf_s_private_address_is_filtered(facts):
-    public = run(ATTACKER, ["nmap", "-n", "-Pn", "-sS", "-p", "80", facts["public"]], timeout=120)
+    public = run(ATTACKER, ["nmap", "-n", "-Pn", "-sS", "-p", "443", facts["public"]], timeout=120)
     behind = run(ATTACKER, ["nmap", "-n", "-Pn", "-sS", "-p", "80", facts["waf"]], timeout=120)
 
-    assert re.search(r"^80/tcp\s+open\b", public.stdout, re.M), (
+    assert re.search(r"^443/tcp\s+open\b", public.stdout, re.M), (
         f"a SYN scan needs raw sockets, which root on Kali has: {public.stdout[-400:]}")
     assert re.search(r"^80/tcp\s+filtered\b", behind.stdout, re.M), (
         f"the edge answers a SYN scan of the WAF's private address; it drops it: {behind.stdout[-400:]}")

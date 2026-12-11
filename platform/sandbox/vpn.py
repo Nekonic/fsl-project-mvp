@@ -116,7 +116,7 @@ def target_addresses(source: Path) -> tuple[str, ...]:
 
 
 def target_urls(source: Path, domain: str) -> tuple[tuple[str, str], ...]:
-    return tuple((wargame, f"http://{site_name(wargame, domain)}/" if domain else f"http://{address}/")
+    return tuple((wargame, f"https://{site_name(wargame, domain)}/" if domain else f"https://{address}/")
                  for wargame, addresses in wargame_targets(source).items()
                  for address in (addresses[:1] if domain else addresses))
 

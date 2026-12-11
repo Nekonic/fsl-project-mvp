@@ -13,10 +13,11 @@ def chores() -> None:
     allocation.close_failed_builds()
     checks.settle()
     reading.read_every_round()
+    service.hand_out_certificate()
 
 
 class Command(BaseCommand):
-    help = "Advance the slot refills, close allocations whose range did not build, fail checks that stopped and read the rounds no request reads, in a loop."
+    help = "Advance the slot refills, close allocations whose range did not build, fail checks that stopped, read the rounds no request reads and hand a renewed site certificate to every ready range, in a loop."
 
     def add_arguments(self, parser):
         parser.add_argument("--every", type=float, default=settings.REFILL_EVERY_SECONDS)

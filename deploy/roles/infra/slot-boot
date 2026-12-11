@@ -4,6 +4,8 @@ set -eu
 ROUTER=121.134.88.42
 SENSED_NAME=dmz
 SHARE=/usr/local/share/slot
+TLS_DIR=/etc/nginx/edge-tls
+EDGE_CONF=/etc/nginx/conf.d/edge.conf
 . /etc/slot.env
 
 nic_holding() {
@@ -46,14 +48,24 @@ customers_addressed() {
 sites_named() {
   for site in $SITES; do
     sed -i "/[[:space:]]$site\$/d" /etc/hosts
-    printf '%s %s\n' "$WAF_FRONT" "$site" >> /etc/hosts
+    printf '%s %s\n' "$ROUTER" "$site" >> /etc/hosts
   done
+}
+
+edge_served() {
+  install -d -m 0700 -o root -g root "$TLS_DIR"
+  if [ ! -s "$TLS_DIR/fullchain.pem" ] || [ ! -s "$TLS_DIR/privkey.pem" ]; then
+    (umask 077 && openssl req -x509 -newkey rsa:2048 -nodes -days 7 -subj "/CN=edge placeholder" \
+      -keyout "$TLS_DIR/privkey.pem" -out "$TLS_DIR/fullchain.pem" >/dev/null 2>&1)
+  fi
+  sed -e "s/@router@/$ROUTER/g" -e "s/@waf@/$WAF_FRONT/g" "$SHARE/edge.conf" > "$EDGE_CONF"
 }
 
 ip route replace default via "$UPSTREAM" dev "$wan" onlink
 customers_addressed
 sites_named
-sed -e "s/@wan@/$wan/g" -e "s/@mgmt@/$mgmt/g" -e "s/@router@/$ROUTER/g" -e "s/@waf@/$WAF_FRONT/g" -e "s/@kali@/$UPSTREAM/g" \
+edge_served
+sed -e "s/@wan@/$wan/g" -e "s/@mgmt@/$mgmt/g" -e "s/@router@/$ROUTER/g" -e "s/@kali@/$UPSTREAM/g" \
   "$SHARE/edge.nft" | nft -f -
 
 sed -e "s/@slot@/$SLOT/g" -e "s/@log_server@/$LOG_SERVER/g" -e "s/@collector@/$COLLECTOR/g" -e "s/@router@/$ROUTER/g" "$SHARE/log-relay.conf" \

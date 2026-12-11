@@ -19,7 +19,7 @@ def answered(as_attacker, attacker):
 
     def answer(method, rest, body):
         if "{run}" in rest:
-            run = as_attacker.post(url(attacker.round, "tools/"), {"tool": "curl", "args": ["-s", "http://w1.range.fsl.aps.or.kr/"]},
+            run = as_attacker.post(url(attacker.round, "tools/"), {"tool": "curl", "args": ["-s", "https://w1.range.fsl.aps.or.kr/"]},
                                    format="json").json()["run"]
             rest = rest.format(run=run)
         return getattr(as_attacker, method)(url(attacker.round, rest), body, format="json")

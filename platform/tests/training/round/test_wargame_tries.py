@@ -77,7 +77,7 @@ def test_a_staff_writing_range_is_built_from_the_wargame_s_latest_version_and_an
 
     assert made.status_code == 201, made.content
     assert made.json()["state"] in ("building", "ready") and made.json()["version"] == 1
-    assert shown["site"] == "http://w1.range.fsl.aps.or.kr" and shown["closed"] is None
+    assert shown["site"] == "https://w1.range.fsl.aps.or.kr" and shown["closed"] is None
     held = Allocation.objects.get(pk=shown["allocation"])
     assert held.purpose == "try" and held.checked_version == 1
     assert "w1.check1" in [wargame for one in trying.held.values() for wargame in one.ensured]

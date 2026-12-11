@@ -23,7 +23,7 @@ BOX = "the attacker box"
 CUSTOMERS = "the customers' box"
 NODE_NAMES = "the range's node names"
 JUMP = "the platform jump host and the box accounts' keys"
-EDGE = "the infra router's nftables sets"
+EDGE = "the infra router's nftables sets and its site certificate"
 OPENSTACK = "the OpenStack API"
 GROUND_TRUTH = "the target's ground truth"
 VPN = "WireGuard"
@@ -63,7 +63,7 @@ SEAMS = {
         r"\bauthorized_keys\b|cr-session-"),
     EDGE: (
         {"platform/sandbox/edge.py"},
-        r'\["nft"|\bnft (?:add|delete|flush|list|-f|-j)\b|\bconntrack\b'),
+        r'\["nft"|\bnft (?:add|delete|flush|list|-f|-j)\b|\bconntrack\b|\bedge-certificate\b|/etc/nginx/edge-tls\b'),
     OPENSTACK: (
         {"platform/sandbox/openstack.py"},
         r"/v2\.0/|/servers/detail|/v3/auth/tokens|os-keypairs|\{heat\}/stacks"),

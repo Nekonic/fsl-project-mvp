@@ -98,7 +98,7 @@ def test_the_slots_share_three_lan_security_groups_and_the_fabric_teardown_remov
         one.ensure_slot()
 
     lan_groups = {group["id"]: group for group in cloud.groups if group["name"].startswith(fabric.LAN_GROUP_PREFIX)}
-    assert len(lan_groups) == 3, "a pool of any size adds three groups, not five per slot"
+    assert len(lan_groups) == 3, "a pool of any size adds three groups, not four per slot"
     used = {group for port in cloud.ports for group in port.get("security_groups") or ()}
     assert set(lan_groups) <= used
     steps = fabric.teardown(adapter.declared, [], [], [], cloud.groups)
@@ -144,11 +144,11 @@ def test_commands_reach_each_role_on_its_own_node(cloud):
     slot = fakecloud.adapter(cloud, slots=2).in_slot(2, "w2")
     slot.ensure_slot()
 
-    slot.runner("attacker")(["curl", "http://w2.range.fsl.aps.or.kr/"])
+    slot.runner("attacker")(["curl", "https://w2.range.fsl.aps.or.kr/"])
     slot.runner("waf")(["nginx", "-t"])
     kali, waf = (cloud.control_address(2, node) for node in ("cr-kali", "cr-waf"))
 
-    assert cloud.runner.sent_to(kali)[-1].startswith("sudo sh -c ") and "curl http://w2.range.fsl.aps.or.kr/" in cloud.runner.sent_to(kali)[-1]
+    assert cloud.runner.sent_to(kali)[-1].startswith("sudo sh -c ") and "curl https://w2.range.fsl.aps.or.kr/" in cloud.runner.sent_to(kali)[-1]
     assert cloud.runner.sent_to(waf)[-1].endswith("sh nginx -t")
     assert slot.address("attacker") == kali
     assert slot.terminal("cr-waf")[0] == waf and slot.terminal("cr-waf")[2] == "cr-waf"
@@ -413,3 +413,41 @@ def test_a_ready_stack_built_before_a_newer_version_passed_does_not_count_toward
     assert newer.shares == {"w1": 1}
 
     assert service.short_of_share(newer, service.store(), "w1", 2, set())
+
+
+def test_configuring_a_slot_hands_its_edge_the_site_certificate_the_platform_holds(cloud, tmp_path):
+    import subprocess
+
+    from sandbox import edge
+
+    held_dir = tmp_path / "range-tls"
+    held_dir.mkdir()
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj",
+                    "/CN=*.range.fsl.aps.or.kr", "-keyout", str(held_dir / edge.KEY),
+                    "-out", str(held_dir / edge.CHAIN)], capture_output=True, check=True, timeout=60)
+    held = edge.held_certificate(str(held_dir))
+    cloud.runner.answer(edge.CERTIFICATE_TOOL, f"{held.fingerprint}\n")
+    cloud.runner.answer(f"{edge.CERTIFICATE_TOOL} --fingerprint", "placeholder\n")
+    slot = fakecloud.adapter(cloud, slots=1, range_tls=str(held_dir)).in_slot(1, "w1")
+    slot.ensure_slot()
+
+    done = slot.configure_slot()
+    router = cloud.control_address(1, "cr-infra")
+    sent = [command for command in cloud.runner.sent_to(router) if edge.CERTIFICATE_TOOL in command]
+
+    assert [command.endswith(f"{edge.CERTIFICATE_TOOL} --fingerprint") for command in sent] == [True, False]
+    assert held.key not in " ".join(sent), "the key goes on stdin, not into a command line"
+    assert any(f"serves the site certificate {held.fingerprint}" in said for _, lines in done for said in lines)
+
+
+def test_a_slot_configured_with_no_held_certificate_keeps_the_edge_s_placeholder(cloud):
+    from sandbox import edge
+
+    slot = fakecloud.adapter(cloud, slots=1).in_slot(1, "w1")
+    slot.ensure_slot()
+
+    done = slot.configure_slot()
+
+    assert not [command for _, command in cloud.runner.ran if edge.CERTIFICATE_TOOL in command]
+    assert any("serves its boot placeholder" in said for _, lines in done for said in lines), (
+        "a range whose sites answer with the placeholder says so where the build's steps are read")

@@ -74,7 +74,7 @@ def ingested(found, *reads):
 
 
 @pytest.mark.parametrize("line", ["POST /register/ HTTP/1.1",
-                                  "POST http://w2.range.fsl.aps.or.kr/register/ HTTP/1.1"])
+                                  "POST https://w2.range.fsl.aps.or.kr/register/ HTTP/1.1"])
 @pytest.mark.parametrize("order", ["together", "modsecurity first", "access first"])
 def test_an_unmarked_request_modsecurity_refused_is_one_blocked_alert_whatever_form_its_target_takes(line, order):
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=5))

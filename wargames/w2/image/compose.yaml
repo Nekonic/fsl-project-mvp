@@ -17,9 +17,10 @@ services:
       WORDPRESS_DB_NAME: "wordpress"
       WORDPRESS_DB_USER: "wordpress"
       WORDPRESS_DB_PASSWORD: "wordpress"
-      CR_WP_URL: "http://${SITE_NAME:-localhost}"
+      CR_WP_URL: "https://${SITE_NAME:-localhost}"
       WORDPRESS_CONFIG_EXTRA: |
-        define('WP_HOME', isset($$_SERVER['HTTP_HOST']) ? 'http://' . $$_SERVER['HTTP_HOST'] : getenv('CR_WP_URL'));
+        if (($$_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') { $$_SERVER['HTTPS'] = 'on'; }
+        define('WP_HOME', isset($$_SERVER['HTTP_HOST']) ? ((($$_SERVER['HTTPS'] ?? '') === 'on' ? 'https://' : 'http://') . $$_SERVER['HTTP_HOST']) : getenv('CR_WP_URL'));
         define('WP_SITEURL', WP_HOME);
     cap_drop: [ALL]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID, NET_BIND_SERVICE]

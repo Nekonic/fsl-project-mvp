@@ -1,0 +1,43 @@
+#!/bin/sh
+set -eu
+
+TLS_DIR=/etc/nginx/edge-tls
+CHAIN=fullchain.pem
+KEY=privkey.pem
+
+fingerprint() {
+  openssl x509 -in "$1" -noout -fingerprint -sha256 | sed 's/^.*=//'
+}
+
+if [ "${1:-}" = --fingerprint ]; then
+  [ -s "$TLS_DIR/$CHAIN" ] && fingerprint "$TLS_DIR/$CHAIN"
+  exit 0
+fi
+[ "$#" = 0 ] || { echo "usage: edge-certificate [--fingerprint] < fullchain-and-key.pem" >&2; exit 2; }
+
+umask 077
+install -d -m 0700 -o root -g root "$TLS_DIR"
+incoming=$(mktemp -d "$TLS_DIR/.incoming.XXXXXX")
+trap 'rm -rf "$incoming"' EXIT
+awk -v chain="$incoming/$CHAIN" -v key="$incoming/$KEY" '
+  /^-----BEGIN [A-Z ]*PRIVATE KEY-----$/ { held = 1 }
+  { print > (held ? key : chain) }
+  /^-----END [A-Z ]*PRIVATE KEY-----$/ { held = 0 }
+'
+[ -s "$incoming/$CHAIN" ] && [ -s "$incoming/$KEY" ] \
+  || { echo "the bundle holds no certificate chain and key" >&2; exit 1; }
+[ "$(openssl x509 -in "$incoming/$CHAIN" -noout -pubkey)" = "$(openssl pkey -in "$incoming/$KEY" -pubout)" ] \
+  || { echo "the key does not belong to the certificate" >&2; exit 1; }
+for file in "$CHAIN" "$KEY"; do
+  [ -f "$TLS_DIR/$file" ] && cp -p "$TLS_DIR/$file" "$incoming/$file.held"
+  mv "$incoming/$file" "$TLS_DIR/$file"
+done
+if ! nginx -t -q 2>"$incoming/refused"; then
+  for file in "$CHAIN" "$KEY"; do
+    [ -f "$incoming/$file.held" ] && mv "$incoming/$file.held" "$TLS_DIR/$file"
+  done
+  cat "$incoming/refused" >&2
+  exit 1
+fi
+systemctl reload-or-restart nginx.service
+fingerprint "$TLS_DIR/$CHAIN"

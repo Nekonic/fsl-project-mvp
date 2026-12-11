@@ -6,6 +6,7 @@ import shlex
 import sqlite3
 import subprocess
 import sys
+import tarfile
 import threading
 from contextlib import closing
 from importlib.machinery import SourceFileLoader
@@ -43,6 +44,7 @@ def backup(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("CR_PLATFORM_EXEC", raising=False)
     monkeypatch.delenv("CR_STORE_EXEC", raising=False)
     monkeypatch.delenv("CR_PROBES_EXEC", raising=False)
+    monkeypatch.delenv("CR_CERTIFICATES_EXEC", raising=False)
 
     def invoke(*asked):
         monkeypatch.setattr(sys, "argv", ["backup", *(asked or ("--sqlite",))])
@@ -579,3 +581,113 @@ def test_the_readme_names_every_table_the_deploy_alone_fills_where_it_says_which
     assert set(SET_UP_BY_THE_DEPLOY_SAID) == set(module.SET_UP_BY_THE_DEPLOY) and module.FIRST_ACCOUNTS == 1
     assert [table for table, words in SET_UP_BY_THE_DEPLOY_SAID.items() if not re.search(words, said)] == [], said
 
+
+def letsencrypt_tar(path, lineages=("range-sites",)):
+    root = path.parent / "made" / "letsencrypt"
+    for lineage in lineages:
+        (root / "live" / lineage).mkdir(parents=True, exist_ok=True)
+        (root / "live" / lineage / "fullchain.pem").write_text(f"chain of {lineage}")
+        (root / "renewal").mkdir(exist_ok=True)
+        (root / "renewal" / f"{lineage}.conf").write_text("authenticator = dns-cloudflare\n")
+    (root / "live" / "README").write_text("readme")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(path, "w") as archive:
+        archive.add(root, arcname="letsencrypt")
+    return path
+
+
+def test_a_backup_keeps_the_platform_vm_s_letsencrypt_beside_the_store_readable_by_its_owner_alone(
+        backup, monkeypatch, tmp_path):
+    answer = letsencrypt_tar(tmp_path / "answer.tar")
+    monkeypatch.setenv("CR_CERTIFICATES_EXEC", shlex.join(["sh", "-c", f"cat > /dev/null; cat {answer}"]))
+    backups = backup.module.BACKUPS
+    backups.mkdir()
+    kept = backups / "store-20261211T090000+0900.pgdump"
+    kept.write_bytes(b"PGDMP")
+
+    beside, size = backup.module.take_certificates(kept)
+
+    assert beside.name == "certificates-20261211T090000+0900.tar" and size == answer.stat().st_size
+    assert beside.read_bytes() == answer.read_bytes()
+    assert beside.stat().st_mode & 0o077 == 0, "the archive holds the account key and every certificate key"
+
+
+def test_a_vm_with_no_letsencrypt_or_no_way_into_it_keeps_no_certificates_archive(backup, monkeypatch, tmp_path):
+    backups = backup.module.BACKUPS
+    backups.mkdir()
+    kept = backups / "store-20261211T090000+0900.pgdump"
+    kept.write_bytes(b"PGDMP")
+    etc = tmp_path / "etc"
+    etc.mkdir()
+    program = backup.module.TAKE_CERTIFICATES.replace(b"/etc", str(etc).encode())
+
+    assert backup.module.take_certificates(kept) is None
+    monkeypatch.setenv("CR_CERTIFICATES_EXEC", shlex.join(["sh", "-c", f"cat > /dev/null; printf %s {shlex.quote(program.decode())} | bash -s"]))
+    assert backup.module.take_certificates(kept) is None
+    assert backup.kept() == [kept.name]
+
+
+def test_thinning_removes_the_certificates_of_every_store_backup_it_removes(backup):
+    backups = backup.module.BACKUPS
+    backups.mkdir()
+    for stamp in ("20261209T000000+0900", "20261210T000000+0900"):
+        (backups / f"store-{stamp}.pgdump").write_bytes(b"PGDMP")
+        (backups / f"certificates-{stamp}.tar").write_bytes(b"tar")
+
+    backup.module.thin(backups / "store-20261210T000000+0900.pgdump", 1)
+
+    assert backup.kept() == ["certificates-20261210T000000+0900.tar", "store-20261210T000000+0900.pgdump"]
+
+
+def test_the_certificates_program_replaces_letsencrypt_whole_and_installs_every_lineage_again(backup, tmp_path):
+    etc = tmp_path / "etc"
+    (etc / "letsencrypt" / "live" / "stale").mkdir(parents=True)
+    hook = tmp_path / "cr-tls-install"
+    installed = tmp_path / "installed"
+    hook.write_text(f'#!/bin/sh\necho "$RENEWED_LINEAGE" >> {installed}\n')
+    hook.chmod(0o755)
+    archive = letsencrypt_tar(tmp_path / "given" / "certificates.tar", ("range-sites", "cr.example.org"))
+    program = (backup.module.PUT_CERTIFICATES.replace(b"/usr/local/sbin/cr-tls-install", str(hook).encode())
+               .replace(b"/etc", str(etc).encode()))
+
+    done = subprocess.run(["bash", "-s"], input=program + archive.read_bytes(), capture_output=True, timeout=30)
+
+    assert done.returncode == 0, done.stderr.decode()
+    assert (etc / "letsencrypt" / "live" / "range-sites" / "fullchain.pem").read_text() == "chain of range-sites"
+    assert not (etc / "letsencrypt" / "live" / "stale").exists() and not (etc / "letsencrypt.restoring").exists()
+    assert sorted(installed.read_text().split()) == sorted(
+        str(etc / "letsencrypt" / "live" / lineage) for lineage in ("cr.example.org", "range-sites"))
+
+
+def test_a_restore_leaves_the_certificates_where_they_are_when_no_way_into_the_vm_is_named(backup, capsys):
+    backups = backup.module.BACKUPS
+    backups.mkdir()
+    archive = backups / "store-20261211T090000+0900.pgdump"
+    (backups / "certificates-20261211T090000+0900.tar").write_bytes(b"tar")
+
+    assert backup.module.put_certificates(archive) is None
+    assert "CR_CERTIFICATES_EXEC names no way into the platform VM" in capsys.readouterr().out
+
+
+
+def test_a_backup_whose_certificates_archive_fails_keeps_no_store_or_probes_archive_and_removes_no_older_set(
+        backup, monkeypatch, tmp_path):
+    store_answering(monkeypatch, tmp_path)
+    probes = tmp_path / "probes-answer.tar"
+    with tarfile.open(probes, "w") as archive:
+        archive.add(tmp_path / "store-answer.sh", arcname="probes/w1.json")
+    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(["sh", "-c", f"cat > /dev/null; cat {probes}"]))
+    monkeypatch.setenv("CR_CERTIFICATES_EXEC", shlex.join(["sh", "-c", "cat > /dev/null; echo 'sudo: a password is required' >&2; exit 1"]))
+    backups = backup.module.BACKUPS
+    backups.mkdir()
+    older = ["certificates-20261201T000000+0900.tar", "probes-20261201T000000+0900.tar",
+             "store-20261201T000000+0900.pgdump"]
+    for name in older:
+        (backups / name).write_bytes(b"PGDMP")
+
+    with pytest.raises(SystemExit, match="a password is required"):
+        backup("--keep", "1")
+
+    assert backup.kept() == older, (
+        f"the failed backup left {backup.kept()}; a later replace restores the newest store archive with no "
+        "certificate beside it and asks Let's Encrypt for a new one")

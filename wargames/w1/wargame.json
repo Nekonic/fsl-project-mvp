@@ -102,8 +102,8 @@
           },
           "headers": {
             "Cookie": "csrftoken={cookie}",
-            "Origin": "http://{site}",
-            "Referer": "http://{site}/posts/7/"
+            "Origin": "https://{site}",
+            "Referer": "https://{site}/posts/7/"
           },
           "data": {
             "csrfmiddlewaretoken": "{token}",
@@ -124,8 +124,8 @@
           },
           "headers": {
             "Cookie": "csrftoken={cookie}",
-            "Origin": "http://{site}",
-            "Referer": "http://{site}/posts/16/"
+            "Origin": "https://{site}",
+            "Referer": "https://{site}/posts/16/"
           },
           "data": {
             "csrfmiddlewaretoken": "{token}",
@@ -146,8 +146,8 @@
           },
           "headers": {
             "Cookie": "csrftoken={cookie}",
-            "Origin": "http://{site}",
-            "Referer": "http://{site}/posts/16/"
+            "Origin": "https://{site}",
+            "Referer": "https://{site}/posts/16/"
           },
           "data": {
             "csrfmiddlewaretoken": "{token}",
@@ -168,8 +168,8 @@
           },
           "headers": {
             "Cookie": "csrftoken={cookie}",
-            "Origin": "http://{site}",
-            "Referer": "http://{site}/posts/16/"
+            "Origin": "https://{site}",
+            "Referer": "https://{site}/posts/16/"
           },
           "data": {
             "csrfmiddlewaretoken": "{token}",
@@ -190,8 +190,8 @@
           },
           "headers": {
             "Cookie": "csrftoken={cookie}",
-            "Origin": "http://{site}",
-            "Referer": "http://{site}/accounts/login/"
+            "Origin": "https://{site}",
+            "Referer": "https://{site}/accounts/login/"
           },
           "data": {
             "csrfmiddlewaretoken": "{token}",
@@ -213,8 +213,8 @@
           },
           "headers": {
             "Cookie": "csrftoken={cookie}",
-            "Origin": "http://{site}",
-            "Referer": "http://{site}/accounts/login/"
+            "Origin": "https://{site}",
+            "Referer": "https://{site}/accounts/login/"
           },
           "data": {
             "csrfmiddlewaretoken": "{token}",
@@ -262,8 +262,8 @@
           },
           "headers": {
             "Cookie": "csrftoken={cookie}",
-            "Origin": "http://{site}",
-            "Referer": "http://{site}/accounts/login/"
+            "Origin": "https://{site}",
+            "Referer": "https://{site}/accounts/login/"
           },
           "data": {
             "csrfmiddlewaretoken": "{token}",
@@ -480,8 +480,8 @@
           },
           "headers": {
             "Cookie": "csrftoken={cookie}",
-            "Origin": "http://{site}",
-            "Referer": "http://{site}/posts/1/"
+            "Origin": "https://{site}",
+            "Referer": "https://{site}/posts/1/"
           },
           "data": {
             "csrfmiddlewaretoken": "{token}",

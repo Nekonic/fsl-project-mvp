@@ -27,13 +27,13 @@ function json(body: unknown, status = 200): Response {
 
 describe("the site pane's addresses", () => {
   it("shows the site address decoded, the way a browser shows it", () => {
-    expect(readableAddress("http://w1.range.fsl.aps.or.kr/search/?q=1%27%20OR%20%271%27=%271")).toBe("http://w1.range.fsl.aps.or.kr/search/?q=1' OR '1'='1");
-    expect(readableAddress("http://w1.range.fsl.aps.or.kr/?q=%E0%A4%A")).toBe("http://w1.range.fsl.aps.or.kr/?q=%E0%A4%A");
+    expect(readableAddress("https://w1.range.fsl.aps.or.kr/search/?q=1%27%20OR%20%271%27=%271")).toBe("https://w1.range.fsl.aps.or.kr/search/?q=1' OR '1'='1");
+    expect(readableAddress("https://w1.range.fsl.aps.or.kr/?q=%E0%A4%A")).toBe("https://w1.range.fsl.aps.or.kr/?q=%E0%A4%A");
   });
 
   it("shows a decoded request path as it arrives, without encoding it again", () => {
-    expect(requestPath("http://w1.range.fsl.aps.or.kr/search/?q=모니터 받침대")).toBe("/search/?q=모니터 받침대");
-    expect(requestPath("http://w1.range.fsl.aps.or.kr")).toBe("/");
+    expect(requestPath("https://w1.range.fsl.aps.or.kr/search/?q=모니터 받침대")).toBe("/search/?q=모니터 받침대");
+    expect(requestPath("https://w1.range.fsl.aps.or.kr")).toBe("/");
   });
 });
 

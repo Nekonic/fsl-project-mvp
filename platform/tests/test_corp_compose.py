@@ -79,5 +79,15 @@ def test_every_wargame_database_keeps_one_rollback_segment_from_its_first_start(
 def test_corp_links_and_redirects_to_the_host_it_was_asked_by_so_the_bare_address_stays_on_it():
     extra = _corp()["corp-wp"]["environment"]["WORDPRESS_CONFIG_EXTRA"]
 
-    assert "define('WP_HOME', isset($$_SERVER['HTTP_HOST']) ? 'http://' . $$_SERVER['HTTP_HOST']" in extra
+    assert "define('WP_HOME', isset($$_SERVER['HTTP_HOST']) ? ((" in extra and ". $$_SERVER['HTTP_HOST'])" in extra
     assert "define('WP_SITEURL', WP_HOME);" in extra
+
+
+def test_corp_links_over_https_when_the_waf_says_the_edge_took_the_request_over_tls():
+    environment = _corp()["corp-wp"]["environment"]
+    extra = environment["WORDPRESS_CONFIG_EXTRA"]
+
+    assert "if (($$_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') { $$_SERVER['HTTPS'] = 'on'; }" in extra
+    assert extra.index("HTTP_X_FORWARDED_PROTO") < extra.index("define('WP_HOME'")
+    assert "(($$_SERVER['HTTPS'] ?? '') === 'on' ? 'https://' : 'http://')" in extra
+    assert environment["CR_WP_URL"].startswith("https://")

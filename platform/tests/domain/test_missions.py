@@ -72,7 +72,7 @@ def test_a_command_line_names_its_programs_after_prefixes_and_pipes():
 
 
 @pytest.mark.parametrize(("line", "programs"), [
-    ("sudo -u root sqlmap -u http://w1.range.fsl.aps.or.kr/ --batch", {"sqlmap"}),
+    ("sudo -u root sqlmap -u https://w1.range.fsl.aps.or.kr/ --batch", {"sqlmap"}),
     ("sudo -u whatweb id", {"id"}),
     ("sudo --user root nmap board", {"nmap"}),
     ("timeout -s KILL 10 curl x", {"curl"}),

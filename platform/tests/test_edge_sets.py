@@ -19,7 +19,7 @@ def declared_sets() -> dict[str, str]:
 
 
 def chain(name: str) -> list[str]:
-    body = ruleset().split(f"chain {name} {{", 1)[1].split("}", 1)[0]
+    body = ruleset().split(f"chain {name} {{", 1)[1].split("\n  }", 1)[0]
     return [line.strip() for line in body.splitlines() if line.strip()]
 
 
@@ -36,22 +36,25 @@ def test_the_table_and_its_two_sets_are_the_ones_the_edge_seam_fills():
         assert (family, table) == (config.family, config.table) and name in declared_sets()
 
 
-def test_a_spent_origin_is_dropped_before_its_open_connections_are_let_through():
-    forward = chain("forward")
-    spent = forward.index('iifname "@wan@" ip saddr @spent drop')
+WEB = 'iifname "@wan@" ip daddr @router@ tcp dport { 80, 443 }'
 
-    assert spent < forward.index('iifname "@wan@" ct state established,related accept'), (
+
+def test_a_spent_origin_is_dropped_before_its_open_connections_are_let_through():
+    entered = chain("input")
+    spent = entered.index(f"{WEB} ip saddr @spent drop")
+
+    assert spent < entered.index('iifname "@wan@" ct state established,related accept'), (
         "an open keep-alive or sqlmap connection of a spent origin has to stop too")
-    assert spent < forward.index('iifname "@wan@" ct status dnat accept')
+    assert spent < entered.index(f"{WEB} accept")
 
 
 def test_an_address_outside_the_pool_is_dropped_before_its_open_connections_are_let_through():
-    forward = chain("forward")
-    outside = forward.index('iifname "@wan@" ip saddr != @pool drop')
+    entered = chain("input")
+    outside = entered.index(f"{WEB} ip saddr != @pool drop")
 
-    assert outside < forward.index('iifname "@wan@" ct state established,related accept'), (
-        "an unused origin-subnet address that no error-log line can spend must not reach the target")
-    assert outside < forward.index('iifname "@wan@" ct status dnat accept')
+    assert outside < entered.index('iifname "@wan@" ct state established,related accept'), (
+        "an unused origin-subnet address that no error-log line can spend must not reach the sites")
+    assert outside < entered.index(f"{WEB} accept")
 
 
 def test_slot_boot_stays_the_only_loader_and_a_reload_starts_with_empty_sets_the_round_start_fills():

@@ -916,9 +916,9 @@ describe("debrief row facts", () => {
   it("lists what a bot's free actions were", () => {
     const free = { lane: "attack", kind: "free_actions", at: null, origin: "5.188.10.10", count: 2, rest: 0, actions: [
       { at: "2026-01-01T00:00:00Z", method: "GET", path: "/search/?q=1", status: 200 },
-      { at: "2026-01-01T00:00:01Z", command: "curl -s http://w1.range.fsl.aps.or.kr/", method: "GET", path: "/", status: 200 },
+      { at: "2026-01-01T00:00:01Z", command: "curl -s https://w1.range.fsl.aps.or.kr/", method: "GET", path: "/", status: 200 },
     ] };
-    expect(freeActionLines(free).map((line) => line.text)).toEqual(["GET /search/?q=1 200", "curl -s http://w1.range.fsl.aps.or.kr/", "GET / 200"]);
+    expect(freeActionLines(free).map((line) => line.text)).toEqual(["GET /search/?q=1 200", "curl -s https://w1.range.fsl.aps.or.kr/", "GET / 200"]);
   });
 
   it("says a refused loot of blank hashes was blank", () => {
@@ -1014,7 +1014,7 @@ describe("debrief alert lines", () => {
   });
 
   it("names a request line's refusals by the rules apart from deny, in the rule test's words", () => {
-    const row = { lane: "attack", kind: "command.run", at: null, command: "curl http://w1.range.fsl.aps.or.kr/", tool: "curl", origin: "5.188.10.10", count: 3, actions: [], alerted_requests: 2, blocked: 1, denied: 2, limited: 0 };
+    const row = { lane: "attack", kind: "command.run", at: null, command: "curl https://w1.range.fsl.aps.or.kr/", tool: "curl", origin: "5.188.10.10", count: 3, actions: [], alerted_requests: 2, blocked: 1, denied: 2, limited: 0 };
     expect(actionFacts(row as never)).toEqual([[t("debrief.fact.tool"), "curl"], [t("col.origin_ip"), "5.188.10.10"], [t("requests.label"), "3건"], [t("col.alerted_requests"), "2건"], [t("requests.rule_refused"), "1건"], [t("requests.denied"), "2건"]]);
   });
 
@@ -1025,7 +1025,7 @@ describe("debrief alert lines", () => {
   });
 
   it("caps a long unrolled command line and says how many commands it left out", () => {
-    const row = { lane: "attack", kind: "command.run", at: null, command: "clear; sqlmap -u http://w1.range.fsl.aps.or.kr/; seq 150", command_rest: 307, count: 525, actions: [] };
+    const row = { lane: "attack", kind: "command.run", at: null, command: "clear; sqlmap -u https://w1.range.fsl.aps.or.kr/; seq 150", command_rest: 307, count: 525, actions: [] };
     expect(rowParts(row as never).sub).toEqual(["외 명령 307개"]);
     expect(rowParts({ ...row, command_rest: undefined } as never).sub).toEqual([]);
   });
@@ -1098,7 +1098,7 @@ describe("attack console of a wargame that takes no loot", () => {
       const url = String(input);
       if (url === "/api/rounds/82/attack/state/") {
         return json({ round: 82, matchup: "pvp", phase: "running", started: null, ends_at: null, end_reason: "",
-          brief: { title: "Corp", summary: "", body: "" }, target: { public_url: "http://w2.range.fsl.aps.or.kr/", hosts: ["w2.range.fsl.aps.or.kr"] },
+          brief: { title: "Corp", summary: "", body: "" }, target: { public_url: "https://w2.range.fsl.aps.or.kr/", hosts: ["w2.range.fsl.aps.or.kr"] },
           objectives: [], origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: false });
       }
       if (url.startsWith("/api/rounds/82/events/")) return json({ events: [], next: 0 });
@@ -1117,7 +1117,7 @@ describe("attack console's case list", () => {
       const url = String(input);
       if (url === "/api/rounds/84/attack/state/") {
         return json({ round: 84, matchup: "pvp", phase: "running", started: null, ends_at: null, end_reason: "",
-          brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
+          brief: { title: "Board", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
           objectives: [], origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: true });
       }
       if (url === "/api/rounds/84/attack/cases/") return json([]);
@@ -1140,7 +1140,7 @@ describe("attack console before the round starts", () => {
       const url = String(input);
       if (url === "/api/rounds/83/attack/state/") {
         return json({ round: 83, matchup: "pvp", phase: "waiting", started: null, ends_at: null, end_reason: "",
-          brief: { title: "Corp", summary: "", body: "" }, target: { public_url: "http://w2.range.fsl.aps.or.kr/", hosts: ["w2.range.fsl.aps.or.kr"] },
+          brief: { title: "Corp", summary: "", body: "" }, target: { public_url: "https://w2.range.fsl.aps.or.kr/", hosts: ["w2.range.fsl.aps.or.kr"] },
           objectives: [], origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: false });
       }
       if (url.startsWith("/api/rounds/83/events/")) return json({ events: [], next: 0 });
@@ -1303,11 +1303,11 @@ describe("access page VPN profile", () => {
 
   it("names the attached range's site by its wargame number and name", async () => {
     const row = { public_key: "pub", server_public_key: "srv", address: "10.200.0.2", port: 51820, endpoint: "range:51820",
-      targets: [{ wargame: "w1", url: "http://w1.range.fsl.aps.or.kr/" }], created: "2026-01-01T00:00:00Z", attached_round: 12 };
+      targets: [{ wargame: "w1", url: "https://w1.range.fsl.aps.or.kr/" }], created: "2026-01-01T00:00:00Z", attached_round: 12 };
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => (String(input) === "/api/vpn/profile/" ? json(row) : json([]))));
     rememberWargames([{ id: "w1", name: "Board" }]);
     render(<Access params={{}} />);
-    expect(await screen.findByText("http://w1.range.fsl.aps.or.kr/")).toBeTruthy();
+    expect(await screen.findByText("https://w1.range.fsl.aps.or.kr/")).toBeTruthy();
     expect(screen.getByText("w1 Board")).toBeTruthy();
   });
 });

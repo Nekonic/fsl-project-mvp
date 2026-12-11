@@ -7,6 +7,8 @@ EVE_DIR=/var/log/suricata
 RULES_DIR=/var/lib/suricata/rules
 RULE_TEST_DIR=/var/lib/cr-ruletest
 SHARE=/usr/local/share/slot
+EDGE_ACCESS_LOG=/var/log/nginx/edge-access.json
+EDGE_ERROR_LOG=/var/log/nginx/edge-error.log
 CUSTOMERS_ACCOUNT=cr-users
 CUSTOMERS_HOME=/var/lib/cr-users
 CUSTOMERS_PROGRAM_DIR=/usr/local/lib/cr-users
@@ -42,8 +44,19 @@ rsyslog_may_read_the_eve_log() {
   grep -qxF 'global(maxMessageSize="64k")' /etc/rsyslog.conf || sed -i '1i global(maxMessageSize="64k")' /etc/rsyslog.conf
   [ -f /etc/apparmor.d/usr.sbin.rsyslogd ] || return 0
   install -d /etc/apparmor.d/local
-  printf '%s/eve.json r,\n' "$EVE_DIR" > /etc/apparmor.d/local/usr.sbin.rsyslogd
+  printf '%s/eve.json r,\n%s r,\n%s r,\n' "$EVE_DIR" "$EDGE_ACCESS_LOG" "$EDGE_ERROR_LOG" > /etc/apparmor.d/local/usr.sbin.rsyslogd
   systemctl reload apparmor
+}
+
+edge_installed() {
+  rm -f /etc/nginx/sites-enabled/default
+  install -d -m 0755 /etc/systemd/system/nginx.service.d
+  printf '[Service]\nRestart=on-failure\nRestartSec=2\n' \
+    > /etc/systemd/system/nginx.service.d/edge.conf
+  install -m 0644 edge.conf "$SHARE/edge.conf"
+  install -m 0755 edge-certificate /usr/local/sbin/edge-certificate
+  install -d -m 0700 -o root -g root /etc/nginx/edge-tls
+  nginx -t
 }
 
 customers_installed() {
@@ -62,7 +75,7 @@ sealed_for_snapshot() {
 }
 
 ubuntu_trimmed
-installed nftables conntrack tcpdump iproute2 bridge-utils ethtool rsyslog docker.io python3 curl acl
+installed nftables conntrack tcpdump iproute2 ethtool rsyslog docker.io python3 curl acl nginx openssl ca-certificates
 
 printf 'net.ipv4.ip_forward = 1\nnet.ipv4.conf.all.rp_filter = 0\nnet.ipv4.conf.default.rp_filter = 0\n' > /etc/sysctl.d/60-edge.conf
 sysctl --system >/dev/null
@@ -89,11 +102,12 @@ install -m 0755 tcpdump /usr/local/sbin/tcpdump
 install -m 0644 edge.nft log-relay.conf "$SHARE/"
 install -m 0755 slot-boot /usr/local/sbin/slot-boot
 install -m 0644 slot-boot.service sensor.service /etc/systemd/system/
+edge_installed
 rsyslog_may_read_the_eve_log
 customers_installed
 ./analyst.sh
 
 systemctl daemon-reload
-systemctl enable rsyslog.service slot-boot.service sensor.service
+systemctl enable rsyslog.service slot-boot.service sensor.service nginx.service
 
 sealed_for_snapshot

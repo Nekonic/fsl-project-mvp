@@ -1,6 +1,7 @@
 import importlib.util
 import ipaddress
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -21,7 +22,8 @@ from sandbox import stack_plan
 ROOT = Path(__file__).resolve().parents[2]
 ROLES = ROOT / "deploy/roles"
 SCRIPTS = ("kali/install.sh", "kali/slot-boot", "waf/install.sh", "waf/slot-boot", "waf/analyst.sh", "infra/install.sh",
-           "infra/slot-boot", "infra/suricatasc", "infra/suricata", "infra/tcpdump", "infra/analyst.sh")
+           "infra/slot-boot", "infra/suricatasc", "infra/suricata", "infra/tcpdump", "infra/analyst.sh",
+           "infra/edge-certificate")
 FILEBEAT = ROOT / "deploy/filebeat/filebeat.yml"
 DECLARED = declaration.read()
 WARGAMES = sorted(DECLARED.definitions)
@@ -122,7 +124,8 @@ def test_every_unit_a_node_waits_on_before_it_reports_ready_is_one_its_image_ins
 
     for unit in stack_plan.BOOTS[role]:
         if unit == "nginx.service":
-            assert "nginx.service" in text("waf/slot-boot.service") and "systemctl enable nginx" in script
+            assert "Before=nginx.service" in text(f"{role}/slot-boot.service")
+            assert re.search(r"systemctl enable [^\n]*\bnginx\.service\b", script) or "systemctl enable nginx" in script
             continue
         assert (ROLES / role / unit).is_file(), f"{role} reports ready after {unit}, which it does not carry"
         assert f"systemctl enable {unit}" in script or re.search(rf"systemctl enable [^\n]*\b{unit}\b", script), (
@@ -223,9 +226,8 @@ def test_kali_ships_the_audit_records_to_the_router_at_once_and_the_infra_relays
     shipper = filled("kali/command-shipper.conf", router=router_address())
     relay = filled("infra/log-relay.conf", slot=7, log_server="10.40.0.10", collector="10.31.0.2",
                    router=router_address())
-    edge = filled("infra/edge.nft", wan="wan", mgmt="mgmt", router=router_address(), waf="10.30.0.247",
-                  kali="5.188.10.10")
-    entered = edge.split("chain input", 1)[1].split("}", 1)[0]
+    edge = filled("infra/edge.nft", wan="wan", mgmt="mgmt", router=router_address(), kali="5.188.10.10")
+    entered = edge.split("chain input", 1)[1].split("\n  }", 1)[0]
     filebeat = yaml.safe_load(FILEBEAT.read_text())
 
     assert 'programname == "audisp-syslog"' in shipper
@@ -404,26 +406,28 @@ def test_every_line_the_infra_relays_names_a_sender_filebeat_takes_the_slot_from
     senders = re.findall(r"%TIMESTAMP:::date-rfc3339% (\S+) (\S+) ", relay)
 
     assert {tag for _, tag in senders} == {"modsecurity", "nginx-access", "nginx-error", "suricata", "kali-audit"}
+    assert {sender.rsplit("-", 1)[0] for sender, _ in senders} == {"waf", "edge", "infra", "kali"}
     assert all(filebeat_slot(sender) == str(slot) for sender, _ in senders)
-    assert relay.count(f'Target="10.31.0.2" Port="{fabric.COLLECTOR_PORT}" Protocol="udp"') == 5
+    assert relay.count(f'Target="10.31.0.2" Port="{fabric.COLLECTOR_PORT}" Protocol="udp"') == 7
 
 
 @pytest.mark.parametrize("wargame", sorted(WARGAMES))
-def test_the_infra_edge_forwards_the_web_port_to_the_waf_only_and_answers_ping_and_traceroute(wargame):
+def test_the_infra_edge_takes_the_web_ports_itself_from_the_round_s_unspent_origins_and_forwards_nothing(wargame):
     env = next(node.env for node in planned(wargame).nodes if node.role == "infra")
-    [(port, forwarded)] = device("cr-edge", wargame).forwards.items()
-    edge = filled("infra/edge.nft", wan="wan", mgmt="mgmt", router=router_address(), waf=env["WAF_FRONT"])
-    nat = edge.split("chain prerouting", 1)[1].split("}", 1)[0]
+    [(_, upstream)] = device("cr-edge", wargame).forwards.items()
+    edge = filled("infra/edge.nft", wan="wan", mgmt="mgmt", router=router_address(), kali="5.188.10.10")
     forward = edge.split("chain forward", 1)[1].split("}", 1)[0]
-    entered = edge.split("chain input", 1)[1].split("}", 1)[0]
+    entered = edge.split("chain input", 1)[1].split("\n  }", 1)[0]
+    web = f'iifname "wan" ip daddr {router_address()} tcp dport {{ 80, 443 }}'
+    lines = [line.strip() for line in entered.splitlines() if "iifname" in line]
 
-    assert forwarded == "cr-waf" and env["WAF_FRONT"] == "10.30.0.247"
-    assert [line.strip() for line in nat.splitlines() if "iifname" in line] == [
-        f'iifname "wan" ip daddr {router_address()} tcp dport {port} dnat to 10.30.0.247']
-    assert [line.strip() for line in forward.splitlines() if "iifname" in line] == [
-        'iifname "wan" ip saddr @spent drop', 'iifname "wan" ip saddr != @pool drop',
-        'iifname "wan" ct state established,related accept', 'iifname "wan" ct status dnat accept',
-        'iifname "wan" drop'], "nothing from the internet reaches the slot but the DNAT'd web port and replies"
+    assert upstream == "cr-waf" and env["WAF_FRONT"] == "10.30.0.247"
+    assert "prerouting" not in edge and "dnat" not in edge, "the edge proxies the sites; it translates no address"
+    assert [line.strip() for line in forward.splitlines() if "iifname" in line] == ['iifname "wan" drop'], (
+        "nothing from the internet crosses the router; every request ends at the edge's TLS front")
+    assert lines[:4] == [f"{web} ip saddr @spent drop", f"{web} ip saddr != @pool drop",
+                         'iifname "wan" ct state established,related accept', f"{web} accept"], (
+        "an origin the round left is cut even on an open connection, and only the round's origins reach the sites")
     assert 'iifname "wan" meta l4proto icmp accept' in entered
     assert 'iifname "wan" meta l4proto udp reject' in entered, "traceroute's last probe is answered port unreachable"
     assert entered.index('meta l4proto udp reject') < entered.index('iifname "wan" drop')
@@ -460,7 +464,7 @@ def test_the_infra_runs_the_customers_program_as_its_own_account_from_the_plan_t
 
 
 GUIDE = ROOT / "docs/WARGAME-GUIDE.md"
-CUSTOMER = {"id": "u01", "origin": "kr", "bind": "198.51.100.7", "target": "http://10.0.0.1"}
+CUSTOMER = {"id": "u01", "origin": "kr", "bind": "198.51.100.7", "target": "https://w2.range.fsl.aps.or.kr"}
 
 
 def customers_program():
@@ -489,7 +493,7 @@ def test_the_guide_says_a_customer_gets_the_before_page_and_the_redirect_from_it
     def exchange(user, method, path, headers, body, timeout):
         answer = program.Answer(source=user["bind"])
         answer.status = 302 if method == "POST" else 200
-        answer.head = "Location: http://w2.range.fsl.aps.or.kr/user/sujin.han/" if method == "POST" else ""
+        answer.head = "Location: https://w2.range.fsl.aps.or.kr/user/sujin.han/" if method == "POST" else ""
         answer.page = b'name="_wpnonce" value="abc123"'
         sent.append((method, path, answer.source))
         return answer
@@ -505,14 +509,15 @@ def test_the_guide_says_a_customer_gets_the_before_page_and_the_redirect_from_it
     assert "앞 페이지" in said and "리다이렉트" in said and "실수" in said, said
 
 
-def test_the_infra_holds_the_customer_addresses_on_a_dummy_link_and_reaches_the_sites_at_the_waf_front():
+def test_the_infra_holds_the_customer_addresses_on_a_dummy_link_and_reaches_the_sites_at_the_edge_s_tls_front():
     boot = text("infra/slot-boot")
     env = next(node.env for node in planned().nodes if node.role == "infra")
 
     assert "ip link add customers type dummy" in boot
     assert 'ip addr replace "$address/32" dev customers' in boot, (
         "a /24 on the dummy link would route the attackers' replies into it")
-    assert "printf '%s %s\\n' \"$WAF_FRONT\" \"$site\" >> /etc/hosts" in boot
+    assert "printf '%s %s\\n' \"$ROUTER\" \"$site\" >> /etc/hosts" in boot, (
+        "the customers reach the sites over https at the edge like everyone else, so the sensor sees them too")
     assert env["SITES"].split() == [f"{definition().wargame}.range.fsl.aps.or.kr"]
     assert not set(env["CUSTOMERS"].split()) & {row for origin in DECLARED.origins if origin.attacker
                                                   for row in stack_plan.origin_addresses(origin.subnet, 1)}
@@ -539,3 +544,145 @@ def test_docker_on_the_infra_leaves_the_edge_s_forwarding_alone():
     daemon = json.loads(text("infra/daemon.json"))
 
     assert daemon["iptables"] is False and daemon["bridge"] == "none"
+
+
+def edge_server(rendered: str, listen: str) -> str:
+    return next(block for block in rendered.split("\nserver {")[1:] if f"listen {listen}" in block)
+
+
+def test_the_edge_ends_tls_on_the_router_s_address_and_hands_plain_http_to_the_waf_with_the_client_appended():
+    env = next(node.env for node in planned().nodes if node.role == "infra")
+    rendered = filled("infra/edge.conf", router=router_address(), waf=env["WAF_FRONT"])
+    served = edge_server(rendered, f"{router_address()}:443 ssl default_server")
+
+    assert "ssl_certificate /etc/nginx/edge-tls/fullchain.pem;" in served
+    assert "ssl_certificate_key /etc/nginx/edge-tls/privkey.pem;" in served
+    assert f"proxy_pass http://{env['WAF_FRONT']}:80;" in served, "the sensor reads this plain leg on the dmz NIC"
+    assert "proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;" in served, (
+        "the edge appends the address it took the connection from; the WAF and the sensor read only that last entry")
+    assert "proxy_set_header X-Forwarded-Proto $scheme;" in served and "proxy_set_header Host $host;" in served
+    assert "client_max_body_size 0;" in served, "the WAF's own limits decide what a body may be"
+    assert "keepalive" not in rendered and "proxy_set_header Connection $edge_connection;" in served, (
+        "one connection to the WAF per request, so the WAF and the sensor see each request on its own flow")
+    assert "return 301 https://$host$request_uri;" in edge_server(rendered, f"{router_address()}:80 default_server")
+    assert assigned("infra/slot-boot")["ROUTER"] == router_address()
+    assert 'sed -e "s/@router@/$ROUTER/g" -e "s/@waf@/$WAF_FRONT/g" "$SHARE/edge.conf" > "$EDGE_CONF"' in text(
+        "infra/slot-boot")
+
+
+def test_the_edge_logs_only_the_requests_it_refused_itself_in_the_waf_s_access_format():
+    rendered = text("infra/edge.conf")
+    edge_fields = re.findall(r'"(\w+)":', re.search(r"log_format edge escape=json '([^']+)';", rendered)[1])
+    waf_fields = re.findall(r'"(\w+)":', re.search(r"log_format access escape=json '([^']+)';",
+                                                    text("waf/sites.conf"))[1])
+
+    assert edge_fields == waf_fields, "the platform reads the edge's refusals as WAF access records"
+    assert '":400" true;' in rendered and "map \"$upstream_addr:$status\" $edge_refused" in rendered, (
+        "a 400 the WAF or the app answered has an upstream and is the WAF's own record; the edge logs only its own")
+    assert rendered.count("access_log /var/log/nginx/edge-access.json edge if=$edge_logged;") == 2
+    assert assigned("infra/install.sh")["EDGE_ACCESS_LOG"] == "/var/log/nginx/edge-access.json"
+    relay = filled("infra/log-relay.conf", slot=3, collector="10.31.0.2")
+    assert 'File="/var/log/nginx/edge-access.json" Tag="nginx-access"' in relay
+    assert "edge-3 nginx-access" in relay and "edge-3 nginx-error" in relay and filebeat_slot("edge-3") == "3"
+
+
+def test_the_edge_starts_after_slot_boot_restarts_on_failure_and_the_infra_is_ready_only_once_it_serves_tls():
+    install = text("infra/install.sh")
+    answers = next(node["answers"] for name, node in yaml.safe_load(
+        (ROOT / "deploy/range/topology.yaml").read_text())["nodes"].items() if name == "cr-infra")
+    loopback = edge_server(text("infra/edge.conf"), "127.0.0.1:8443 ssl")
+
+    assert "Before=nginx.service" in text("infra/slot-boot.service")
+    assert "Restart=on-failure" in install and "rm -f /etc/nginx/sites-enabled/default" in install
+    assert "https://127.0.0.1:8443/healthz" in answers and 'return 200 "OK";' in loopback
+    assert "nginx.service" in stack_plan.BOOTS["infra"]
+    assert "edge_served" in text("infra/slot-boot").split("customers_addressed\n", 2)[-1]
+
+
+def test_the_edge_boots_on_a_placeholder_root_alone_reads_until_the_platform_hands_the_site_certificate():
+    boot = text("infra/slot-boot")
+
+    assert assigned("infra/slot-boot")["TLS_DIR"] == "/etc/nginx/edge-tls"
+    assert 'install -d -m 0700 -o root -g root "$TLS_DIR"' in boot
+    assert "(umask 077 && openssl req -x509" in boot
+    assert "install -d -m 0700 -o root -g root /etc/nginx/edge-tls" in text("infra/install.sh")
+    sudoers = text("infra/analyst.sh")
+    assert "edge-certificate" not in sudoers and "nginx" not in sudoers and "/etc/nginx" not in sudoers, (
+        "the IDS seat's account reaches no tool that reads the key")
+
+
+@pytest.fixture
+def edge_tool(tmp_path):
+    bin_dir, tls = tmp_path / "bin", tmp_path / "tls"
+    bin_dir.mkdir()
+    for name, body in (("nginx", 'exit "${NGINX_EXIT:-0}"'), ("systemctl", 'echo "$@" >> "$CALLS"'),
+                       ("install", 'while [ "$#" -gt 1 ]; do case "$1" in -o|-g|-m) shift 2 ;; -d) shift ;; '
+                                   '*) break ;; esac; done; mkdir -p "$@"')):
+        (bin_dir / name).write_text(f"#!/bin/sh\n{body}\n")
+        (bin_dir / name).chmod(0o755)
+    script = tmp_path / "edge-certificate"
+    script.write_text(text("infra/edge-certificate").replace("TLS_DIR=/etc/nginx/edge-tls", f"TLS_DIR={tls}"))
+    script.chmod(0o755)
+
+    def run(*argv, stdin="", nginx_exit=0):
+        env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "CALLS": str(tmp_path / "calls"),
+               "NGINX_EXIT": str(nginx_exit)}
+        return subprocess.run([str(script), *argv], input=stdin, capture_output=True, text=True, env=env, timeout=30)
+
+    run.tls = tls
+    run.calls = tmp_path / "calls"
+    return run
+
+
+def made_certificate(folder: Path, name: str) -> tuple[str, str]:
+    folder.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", f"/CN={name}",
+                    "-keyout", str(folder / "privkey.pem"), "-out", str(folder / "fullchain.pem")],
+                   capture_output=True, check=True, timeout=60)
+    return (folder / "fullchain.pem").read_text(), (folder / "privkey.pem").read_text()
+
+
+def test_the_edge_takes_a_chain_and_its_key_from_stdin_keeps_them_root_only_and_answers_the_fingerprint(edge_tool,
+                                                                                                    tmp_path):
+    from sandbox import edge
+
+    chain, key = made_certificate(tmp_path / "given", "w1.range.fsl.aps.or.kr")
+
+    took = edge_tool(stdin=chain + key)
+
+    assert took.returncode == 0, took.stderr
+    assert took.stdout.strip() == edge.fingerprint(chain)
+    assert (edge_tool.tls / "privkey.pem").read_text() == key and (edge_tool.tls / "fullchain.pem").read_text() == chain
+    assert (edge_tool.tls / "privkey.pem").stat().st_mode & 0o077 == 0
+    assert edge_tool.calls.read_text().split() == ["reload-or-restart", "nginx.service"]
+    assert edge_tool("--fingerprint").stdout.strip() == edge.fingerprint(chain)
+    assert not [path for path in edge_tool.tls.iterdir() if path.name.startswith(".incoming")]
+
+
+def test_the_edge_refuses_a_key_of_another_certificate_and_keeps_what_it_served(edge_tool, tmp_path):
+    held_chain, held_key = made_certificate(tmp_path / "held", "held")
+    edge_tool(stdin=held_chain + held_key)
+    other_chain, _ = made_certificate(tmp_path / "other", "other")
+
+    refused = edge_tool(stdin=other_chain + held_key)
+    broken = edge_tool(stdin=other_chain + made_certificate(tmp_path / "third", "third")[1], nginx_exit=1)
+
+    assert refused.returncode == 1 and "does not belong" in refused.stderr
+    assert broken.returncode == 1
+    assert (edge_tool.tls / "fullchain.pem").read_text() == held_chain, "a configuration nginx refuses is put back"
+
+
+
+def test_the_waf_takes_the_client_from_the_edge_s_x_forwarded_for_and_from_no_other_sender():
+    from telemetry import elastic
+
+    sites, boot, placeholder = text("waf/sites.conf"), text("waf/slot-boot"), text("waf/install.sh")
+    env = next(node.env for node in planned().nodes if node.role == "waf")
+
+    assert sites.index("include /etc/nginx/slot/edge.conf;") < sites.index("include /etc/nginx/defence/http.conf;")
+    assert "set_real_ip_from %s;\\nreal_ip_header X-Forwarded-For;" in boot and '"$GATEWAY" "$GATEWAY" "$GATEWAY"' in boot
+    assert "real_ip_recursive" not in boot, "only the last address, the one the edge appended, names the client"
+    assert (env["GATEWAY"],) == elastic.PROXY_ADDRESSES, "the WAF and the alerts trust the same one proxy"
+    assert "proxy_set_header X-Forwarded-For $forwarded_for;" in sites
+    assert "proxy_set_header X-Forwarded-Proto $forwarded_proto;" in sites
+    assert "$forwarded_proto" in placeholder and "$forwarded_for" in placeholder, "nginx -t passes in the bake"

@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from cr.config import WAF_FILES
-from sandbox import crs, suricata
+from sandbox import crs, edge, suricata
 from sandbox.refill import Refill
 from sandbox.crs import READ_FILES, WRITE_FILE
 from sandbox.runner import Ran, RangeUnavailable, decoded
@@ -65,9 +65,15 @@ EDGE_ADD = re.compile(r"^add element \S+ \S+ (\S+) \{ (.*) \}$")
 @dataclass
 class FakeEdge(FakeRunner):
     sets: dict[str, set[str]] = field(default_factory=dict)
+    served: str = "placeholder"
 
     def __call__(self, argv: list[str], stdin: str | None = None, timeout: float = 60.0) -> Ran:
         said = super().__call__(argv, stdin, timeout)
+        if argv == [edge.CERTIFICATE_TOOL, "--fingerprint"] and not said.output:
+            return Ran(exit_code=0, output=f"{self.served}\n")
+        if argv == [edge.CERTIFICATE_TOOL] and not said.output:
+            self.served = edge.fingerprint(stdin or "")
+            return Ran(exit_code=0, output=f"{self.served}\n")
         if argv[:2] == ["nft", "-f"]:
             for line in (stdin or "").splitlines():
                 self.applied(line)

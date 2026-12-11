@@ -22,8 +22,8 @@ describe("wargame document", () => {
   });
 
   it("reads a typed request line, headers and a form body into the request a try sends", () => {
-    expect(requestOf("post /accounts/login/?next=/\nOrigin: http://{site}\n\nusername=' OR 1=1--&password=x")).toEqual({
-      method: "POST", path: "/accounts/login/", params: { next: "/" }, headers: { Origin: "http://{site}" }, data: { username: "' OR 1=1--", password: "x" },
+    expect(requestOf("post /accounts/login/?next=/\nOrigin: https://{site}\n\nusername=' OR 1=1--&password=x")).toEqual({
+      method: "POST", path: "/accounts/login/", params: { next: "/" }, headers: { Origin: "https://{site}" }, data: { username: "' OR 1=1--", password: "x" },
     });
     expect(requestOf("GET /search/?q=it's 가방")).toEqual({ method: "GET", path: "/search/", params: { q: "it's 가방" } });
     expect(requestOf("POST /api/\n\n{\"a\": 1}").json).toEqual({ a: 1 });
@@ -46,7 +46,7 @@ describe("wargame document", () => {
     const tools = ENTRIES.filter((entry) => entry.tool);
     expect(tools.length).toBeGreaterThan(3);
     for (const entry of tools) expect(commandOf(commandText(entry.tool, entry.args))).toEqual({ tool: entry.tool, args: entry.args ?? [] });
-    expect(commandOf(`sqlmap --url "http://{site}/?sort=title" -p sort --dump`)).toEqual({ tool: "sqlmap", args: ["--url", "http://{site}/?sort=title", "-p", "sort", "--dump"] });
+    expect(commandOf(`sqlmap --url "https://{site}/?sort=title" -p sort --dump`)).toEqual({ tool: "sqlmap", args: ["--url", "https://{site}/?sort=title", "-p", "sort", "--dump"] });
     expect(commandOf(commandText("curl", ["-H", "X: it's"]))).toEqual({ tool: "curl", args: ["-H", "X: it's"] });
   });
 

@@ -42,7 +42,7 @@ function memoTitle(): string | undefined {
 
 const pvpState = (round: number) => ({
   round, matchup: "pvp", phase: "running", started: null, ends_at: null, end_reason: "",
-  brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
+  brief: { title: "Board", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
   objectives: [{ key: "a", name: "Objective A", state: "kept", seen: null }], origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: false,
 });
 
@@ -55,7 +55,7 @@ const roundDetail = (round: number, more: Record<string, unknown> = {}) => ({
 
 const sideState = (round: number, more: Record<string, unknown> = {}) => ({
   round, matchup: "pvp", phase: "running", started: null, ends_at: null, end_reason: "",
-  brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
+  brief: { title: "Board", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
   objectives: [{ key: "a", name: "Objective A", state: "lost", seen: true }, { key: "b", name: "Objective B", state: "kept", seen: null }],
   origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: false, ...more,
 });
@@ -99,7 +99,7 @@ function sideStateOf(round: number, state: ConsoleState) {
   const phase = state === "waiting" ? "starting" : state === "ended" ? "ended" : "running";
   return {
     round, matchup: "pvp", phase, started: null, ends_at: null, end_reason: "",
-    brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
+    brief: { title: "Board", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
     objectives: [{ key: "a", name: "Objective A", state: "kept", seen: null }],
     origins: [], remaining: { origin: "5.188.10.10", left: 3, total: 5, spent: [] }, takes_loot: true,
     ids: { version: 1 }, waf: { version: 1 }, alerts_total: 0,

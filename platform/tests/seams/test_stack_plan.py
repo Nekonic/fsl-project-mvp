@@ -97,7 +97,8 @@ def test_the_infra_is_told_its_slot_the_waf_s_front_its_upstream_and_where_logs_
     assert customers
     assert planned().node("cr-infra").ports[0].address == "121.134.88.42", "the role finds the wan by this address"
     assert next(one for one in planned().ports if one.device == "cr-edge" and one.lan == "dmz").pairs == (
-        "0.0.0.0/0",), "the router sends the origins' packets out of its DMZ port, which port security would drop"
+        "0.0.0.0/0",), ("the edge sends from its own address, but without the pair the dmz LAN's group differs from "
+                        "the internet's and the four cr-lan groups fill the project's quota of 10 exactly")
 
 
 @pytest.mark.parametrize("wargame", ["w1", "w2"])
@@ -154,7 +155,7 @@ def test_every_node_takes_the_platform_s_ssh_as_one_sudo_user_and_keeps_its_imag
 
 @pytest.mark.parametrize("role, units", [
     ("kali", "slot-boot.service"), ("waf", "slot-boot.service nginx.service"),
-    ("infra", "slot-boot.service sensor.service"),
+    ("infra", "slot-boot.service sensor.service nginx.service"),
 ])
 def test_each_node_marks_itself_ready_or_failed_once_its_role_s_boot_has_run(role, units):
     [node] = [one for one in planned().nodes if one.role == role]
@@ -233,12 +234,15 @@ def test_a_waf_upstream_that_is_no_address_and_port_inside_the_topology_is_refus
         refused_template(lambda topology: topology["devices"]["cr-waf"].update(upstream=upstream))
 
 
-def test_the_infra_is_ready_only_once_suricata_answers_on_its_command_socket():
+def test_the_infra_is_ready_only_once_suricata_answers_on_its_command_socket_and_the_edge_serves_tls():
     [_, [_, _, script]] = yaml.safe_load(planned().node("cr-infra").user_data)["runcmd"]
+    edge = "curl -fsk -o /dev/null --max-time 2 https://127.0.0.1:8443/healthz"
 
-    assert ("systemctl start slot-boot.service sensor.service && for _ in $(seq 300); do suricatasc -c uptime "
-            ">/dev/null 2>&1 && break; sleep 1; done && suricatasc -c uptime; then") in script, (
-        "configure loads the baseline rules through that socket right after the slot is ready")
+    assert (f"systemctl start slot-boot.service sensor.service nginx.service && for _ in $(seq 300); do "
+            f"suricatasc -c uptime && {edge} >/dev/null 2>&1 && break; sleep 1; done && suricatasc -c uptime && "
+            f"{edge}; then") in script, (
+        "configure loads the baseline rules through that socket and hands the edge its certificate right after "
+        "the slot is ready; every site address of the range is the edge's https")
 
 
 def test_a_sensed_port_must_be_a_nic_of_the_sensor_s_own_node_and_only_one_is_read():

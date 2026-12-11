@@ -63,6 +63,7 @@ def rebuild():
     )
     loader.exec_module(module)
     module.TURNSTILE = ROOT / "no-turnstile-keys-in-tests.txt"
+    module.CLOUDFLARE_TOKEN = ROOT / "no-cloudflare-token-in-tests.txt"
     return module
 
 
@@ -1728,4 +1729,56 @@ def test_a_document_giving_the_range_build_time_gives_the_measured_span_and_cite
               if "혼자" in line and re.search(r"\d+분 \d+초", line)]
 
     assert "{}분 {}초~{}분 {}초".format(*measured.groups()) in line and re.search(r"`docs/OPENSTACK\.md` §?6\.1\b", line), line
+
+
+def test_the_cloudflare_dns_token_reaches_certbot_s_credentials_file_on_stdin_root_only_on_hand_over_and_refresh(
+        monkeypatch, tmp_path):
+    token = tmp_path / "cloudflare-dns-token"
+    token.write_text(" dns-token-placeholder \n")
+    module = rebuild()
+    module.CLOUDFLARE_TOKEN = token
+    host = StandingPlatform()
+    refresh, _ = refreshing(monkeypatch, module, host)
+
+    refresh()
+    [written] = [command for command in host.ran if module.CLOUDFLARE_INI in command]
+    secrets = tmp_path / "secrets"
+    local = written.replace("sudo sh -c ", "sh -c ", 1).replace(str(Path(module.CLOUDFLARE_INI).parent), str(secrets))
+    subprocess.run(["/bin/sh", "-c", local], input=host.fed[written], check=True)
+
+    assert "dns-token-placeholder" not in " ".join(host.ran), "the token travels on stdin, never in a command line"
+    assert (secrets / "cloudflare.ini").read_text() == "dns_cloudflare_api_token = dns-token-placeholder\n"
+    assert stat.S_IMODE((secrets / "cloudflare.ini").stat().st_mode) == 0o600
+    assert stat.S_IMODE(secrets.stat().st_mode) == 0o700
+    assert host.ran.index(written) < host.ran.index(module.refresh_command())
+
+
+def test_a_platform_with_no_cloudflare_dns_token_says_certbot_cannot_take_the_range_certificate(monkeypatch, tmp_path,
+                                                                                                capsys):
+    module = rebuild()
+    host = StandingPlatform()
+    refresh, _ = refreshing(monkeypatch, module, host)
+
+    refresh()
+
+    assert "certbot on this platform cannot take or renew the range sites' certificate" in capsys.readouterr().out
+    assert not [command for command in host.ran if module.CLOUDFLARE_INI in command]
+
+
+def test_a_replace_carries_the_certificates_backed_up_beside_the_store_into_the_new_vm_s_letsencrypt(tmp_path,
+                                                                                                    monkeypatch):
+    module = rebuild()
+    backups = tmp_path / "backups"
+    backups.mkdir()
+    store = backups / "store-20261211T090000+0900.pgdump"
+    store.write_bytes(b"PGDMP")
+    certificates = backups / "certificates-20261211T090000+0900.tar"
+    certificates.write_bytes(b"tar")
+
+    assert module.certificates_beside(store) == certificates
+    command = module.restore_certificates_command(certificates)
+    assert command.endswith(f"| {module.CERTIFICATES_EXEC}")
+    assert f"{module.CHECKOUT}/backups/{certificates.name}" in command
+    certificates.unlink()
+    assert module.certificates_beside(store) is None
 

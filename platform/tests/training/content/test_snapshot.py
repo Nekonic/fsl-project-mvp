@@ -16,7 +16,7 @@ def test_a_snapshot_freezes_the_problem_with_its_revision_posture_and_benign_cas
     frozen = service.snapshot(service.problem(problem_id))
 
     assert frozen["problem"]["revision"] == 1
-    assert frozen["wargame"]["public_url"] == "http://w1.range.fsl.aps.or.kr"
+    assert frozen["wargame"]["public_url"] == "https://w1.range.fsl.aps.or.kr"
     assert frozen["round"]["posture"] == {"name": "placeholder start", "suricata_rules": "",
                                           "waf_files": factories.WAF_FILES}
     assert (frozen["round"]["limit_floor_rpm"], frozen["round"]["limit_floor_burst"]) == (90, 4)
@@ -28,7 +28,7 @@ def test_a_snapshot_freezes_the_problem_with_its_revision_posture_and_benign_cas
     assert [tier["key"] for tier in frozen["objectives"]] == [tier.key for tier in service.read_wargame("w1").objectives]
     assert {key: value for key, value in frozen["wargame"].items() if key != "name"} == {
         "id": "w1", "version": 1, "image": service.read_wargame("w1").target_image, "port": 80,
-        "public_url": "http://w1.range.fsl.aps.or.kr", "hosts": ["w1.range.fsl.aps.or.kr"], "judge_files": ["reset"]}
+        "public_url": "https://w1.range.fsl.aps.or.kr", "hosts": ["w1.range.fsl.aps.or.kr"], "judge_files": ["reset"]}
     assert [case["name"] for case in frozen["cases"]] == [case.name for case in service.read_wargame("w1").cases]
     assert json.loads(json.dumps(frozen)) == frozen
 

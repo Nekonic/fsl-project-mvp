@@ -129,6 +129,22 @@ def test_the_platform_vm_renews_its_certificate_twice_a_day_and_reloads_nginx_af
     assert "chown" not in template.split("/usr/local/sbin/cr-tls-install", 1)[1].split("- path:", 1)[0]
 
 
+def test_the_platform_vm_takes_the_range_sites_wildcard_by_dns_and_keeps_it_where_the_refill_hands_it_out():
+    template = (ROOT / "deploy/openstack/platform.yaml").read_text()
+    issue = template.split("/usr/local/sbin/cr-range-certificate", 1)[1].split("- path:", 1)[0]
+    install = template.split("/usr/local/sbin/cr-tls-install", 1)[1].split("- path:", 1)[0]
+    refill = next(service for name, service in composed.services().items() if name == "refill")
+
+    assert "python3-certbot-dns-cloudflare" in template
+    assert "--dns-cloudflare --dns-cloudflare-credentials /root/.secrets/cloudflare.ini" in issue
+    assert '--cert-name range-sites -d "*.$domain"' in issue and "--deploy-hook /usr/local/sbin/cr-tls-install" in issue
+    assert '[ "$(basename "$RENEWED_LINEAGE")" = range-sites ]' in install
+    assert 'install -m 0600 -o 10001 "$RENEWED_LINEAGE/privkey.pem"' in install and "chown" not in install
+    from cr.config import RANGE_TLS
+    assert '"$data/range-tls"' in install and RANGE_TLS == "/data/range-tls"
+    assert "platformdata:/data" in refill["volumes"], "the refill hands the renewed certificate out"
+
+
 def tls_lines(tmp_path, *files):
     for name in files:
         (tmp_path / name).write_text("placeholder")

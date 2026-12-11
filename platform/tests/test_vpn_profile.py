@@ -39,5 +39,5 @@ def test_the_relay_keeps_answering_the_learners_pc_while_it_is_heard_from_and_mo
 
 def test_each_wargame_s_target_is_its_site_name_which_the_public_wildcard_points_into_the_tunnel():
     assert vpn.target_urls(ROOT, "range.fsl.aps.or.kr") == (
-        ("w1", "http://w1.range.fsl.aps.or.kr/"), ("w2", "http://w2.range.fsl.aps.or.kr/"))
-    assert vpn.target_urls(ROOT, "") == (("w1", "http://121.134.88.42/"), ("w2", "http://121.134.88.42/"))
+        ("w1", "https://w1.range.fsl.aps.or.kr/"), ("w2", "https://w2.range.fsl.aps.or.kr/"))
+    assert vpn.target_urls(ROOT, "") == (("w1", "https://121.134.88.42/"), ("w2", "https://121.134.88.42/"))

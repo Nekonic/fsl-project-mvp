@@ -18,7 +18,7 @@ import requests
 
 from cr.config import SITE_DOMAIN, OpenStackConfig, SensorConfig, site_name
 from sandbox import fabric
-from sandbox import pool, stack_plan, suricata, wiring
+from sandbox import edge, pool, stack_plan, suricata, wiring
 from sandbox.declaration import Declaration, Host
 from sandbox.runner import Drifted, Node, Ran, RangeUnavailable, Segment, Sensor, Shape, execute, reported, reporting
 
@@ -91,6 +91,7 @@ ATTACKER_ROLE = "attacker"
 CUSTOMERS_ROLE = "customers"
 SCORER_ROLE = "scorer"
 SENSOR_ROLES = ("sensor",)
+EDGE_ROLE = "edge"
 GONE_WAIT = 300
 GONE_POLL = 3
 ELEVATED = ("sudo",)
@@ -276,7 +277,7 @@ def connect(config: OpenStackConfig, declared: Declaration) -> "OpenStack":
             source=config.source, flavor=config.flavor, availability_zone=config.availability_zone,
             inside=pairs(config.subnets), platform=config.platform, slots=_max_ranges(config.max_ranges),
             pool=_counts(config.pool), images=pairs(config.images), flavors=pairs(config.flavors),
-            site_domain=config.site_domain,
+            site_domain=config.site_domain, range_tls=config.range_tls,
         )
     except ValueError as error:
         raise RangeUnavailable(
@@ -559,6 +560,7 @@ class Build:
     images: dict = field(default_factory=dict)
     flavors: dict = field(default_factory=dict)
     site_domain: str = SITE_DOMAIN
+    range_tls: str = ""
 
     def image(self, role: str) -> str:
         return self.images.get(role) or IMAGE.format(role=role)
@@ -698,10 +700,10 @@ class OpenStack:
         servers = [server for server in self._all(SERVERS, "servers") if self._mine(server)]
         self._generations = _generations(servers)
         definition = self._definition(self.wargame)
-        edge = definition.filling("edge").name
+        way_in = definition.filling(EDGE_ROLE).name
         kali = stack_plan.addressed(definition.ports, self.declared.origins, self.declared.default_origin)
         internet = next(port.lan for port in kali if port.origins)
-        router = next(port.address for port in kali if port.device == edge and port.lan == internet)
+        router = next(port.address for port in kali if port.device == way_in and port.lan == internet)
         attacker = self.declared.roles.get(ATTACKER_ROLE, "")
         customers = self.declared.roles.get(CUSTOMERS_ROLE, "")
         customer_addresses = stack_plan.customer_addresses(self.declared.origins, self.declared.default_origin)
@@ -1287,6 +1289,19 @@ class OpenStack:
             except suricata.RuleApplyError as exc:
                 raise Drifted(f"slot {self.slot}'s {role} did not load the baseline rules: {exc}")
             done.append((self.declared.host(role), (f"loaded {entry.rules}",)))
+        if EDGE_ROLE not in self.declared.roles:
+            return done
+        held = edge.held_certificate(self.build.range_tls) if self.build.range_tls else None
+        if held is None:
+            done.append((self.declared.host(EDGE_ROLE), (f"serves its boot placeholder: the platform holds no site "
+                                                         f"certificate in {self.build.range_tls or 'no folder'}",)))
+            return done
+        try:
+            handed = edge.certified(self.runner(EDGE_ROLE), held)
+        except RangeUnavailable as exc:
+            raise Drifted(f"slot {self.slot}'s edge did not take the site certificate: {exc}")
+        done.append((self.declared.host(EDGE_ROLE), (f"serves the site certificate {held.fingerprint}"
+                                                     + ("" if handed else ", already held"),)))
         return done
 
     def baseline_rules(self, role: str) -> str:

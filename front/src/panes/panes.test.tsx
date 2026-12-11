@@ -128,14 +128,14 @@ describe("problem memo", () => {
       const url = String(input);
       const body = url.includes("/events/") ? { events: [], next: 0 } : {
         round: 8, phase: "running", matchup: "def_vs_bot", objectives: [], takes_loot: true, origins: [], remaining: { left: 1, total: 2, origin: { ip: "5.188.10.10", label: "RU" } },
-        brief: { title: "Problem", summary: "", body: "" }, target: { public_url: "http://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] }, players: [],
+        brief: { title: "Problem", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] }, players: [],
       };
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     }));
     render(<><RoundHeader round={8} side="attack" /><Origins round={8} side="attack" /><Memo round={8} side="attack" /></>);
     expect(await screen.findByText(t("origins.current"))).toBeTruthy();
-    await waitFor(() => expect(screen.getAllByText("http://w1.range.fsl.aps.or.kr/").length).toBe(1));
-    expect(screen.getByText("http://w1.range.fsl.aps.or.kr/").closest(".roundbar")).toBeNull();
+    await waitFor(() => expect(screen.getAllByText("https://w1.range.fsl.aps.or.kr/").length).toBe(1));
+    expect(screen.getByText("https://w1.range.fsl.aps.or.kr/").closest(".roundbar")).toBeNull();
   });
 });
 

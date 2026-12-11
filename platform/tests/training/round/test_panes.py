@@ -71,7 +71,7 @@ def test_the_defence_player_browses_with_the_allocation_s_marker_from_a_customer
     drawn = [one for placed in running.traffic["addresses"]["customers"].values() for one in placed]
     assert sent and any(f"--interface {address}" in sent[-1].text for address in drawn)
     listed = browser.get(url(running, "site/requests/")).json()
-    assert [(one["method"], one["url"], one["status"]) for one in listed] == [("GET", "http://w1.range.fsl.aps.or.kr/", 200)]
+    assert [(one["method"], one["url"], one["status"]) for one in listed] == [("GET", "https://w1.range.fsl.aps.or.kr/", 200)]
     assert browser.get(url(running, f"site/requests/?after={listed[-1]['id']}")).json() == []
 
 
@@ -85,7 +85,7 @@ def test_one_player_never_sees_the_other_player_s_site_requests_or_cookies(brows
     defence_listed = browser.get(url(running, "site/requests/")).json()
     browser.get(site(running))
 
-    assert [one["url"] for one in attack_listed] == ["http://w1.range.fsl.aps.or.kr/posts/1/?q=모의 해킹"], (
+    assert [one["url"] for one in attack_listed] == ["https://w1.range.fsl.aps.or.kr/posts/1/?q=모의 해킹"], (
         "review r35 A3: the site pane's request list showed the path percent-encoded")
     assert defence_listed == []
     assert "sessionid=attacker" not in customers.matching(running.allocation.browse_marker)[-1].text
@@ -181,7 +181,7 @@ def test_the_site_pane_lists_a_page_s_own_stylesheet_as_part_of_the_page_as_the_
 
     listed = browser.get(url(running, "site/requests/")).json()
 
-    assert [one["url"] for one in listed] == ["http://w1.range.fsl.aps.or.kr/", "http://w1.range.fsl.aps.or.kr/search/?q=hello"], (
+    assert [one["url"] for one in listed] == ["https://w1.range.fsl.aps.or.kr/", "https://w1.range.fsl.aps.or.kr/search/?q=hello"], (
         "review r41 B2: the site pane listed 3 requests with bootstrap.css while the debrief said 2")
     assert len(Action.objects.filter(round=running, kind="site")) == 3
 

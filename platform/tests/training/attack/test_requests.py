@@ -26,7 +26,7 @@ def test_a_request_goes_out_from_the_box_with_the_action_s_own_marker_and_the_ch
     assert f"X-Request-ID: {action.marker}" in sent.argv and "X-Request-ID: forged" not in sent.argv
     assert "Host: w1.range.fsl.aps.or.kr" in sent.argv and "Host: evil.test" not in sent.argv
     assert "Accept: text/html" in sent.argv
-    assert sent.argv[-1] == "http://w1.range.fsl.aps.or.kr/search/?q=it%27s"
+    assert sent.argv[-1] == "https://w1.range.fsl.aps.or.kr/search/?q=it%27s"
     assert sent.stdin == "a=1"
     assert (body["status"], body["body"], body["truncated"]) == (200, "<p>hello</p>", False)
     assert body["marker"] == action.marker
@@ -100,11 +100,11 @@ def test_the_sent_action_is_a_free_action_record_with_no_verdict(as_attacker, at
 
 
 def test_a_case_names_the_round_s_site_in_its_headers_through_the_site_placeholder():
-    case = {"name": "c", "request": {"path": "/", "headers": {"Origin": "http://{site}", "Referer": "http://{site}/posts/16/"}}}
+    case = {"name": "c", "request": {"path": "/", "headers": {"Origin": "https://{site}", "Referer": "https://{site}/posts/16/"}}}
 
     sent = service.on_site(case, "board.range.example.org")
 
-    assert sent["request"]["headers"] == {"Origin": "http://board.range.example.org",
-                                          "Referer": "http://board.range.example.org/posts/16/",
+    assert sent["request"]["headers"] == {"Origin": "https://board.range.example.org",
+                                          "Referer": "https://board.range.example.org/posts/16/",
                                           "Host": "board.range.example.org"}
-    assert case["request"]["headers"]["Origin"] == "http://{site}", "the declared case is left as declared"
+    assert case["request"]["headers"]["Origin"] == "https://{site}", "the declared case is left as declared"

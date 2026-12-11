@@ -78,7 +78,7 @@ class Wargame:
 
     @property
     def public_url(self) -> str:
-        return f"http://{self.host}"
+        return f"https://{self.host}"
 
     @property
     def hosts(self) -> tuple[str, ...]:

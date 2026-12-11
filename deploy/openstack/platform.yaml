@@ -258,10 +258,29 @@ resources:
                   #!/bin/sh
                   set -e
                   data="$(docker volume inspect -f '{{.Mountpoint}}' cr_platformdata)"
+                  if [ "$(basename "$RENEWED_LINEAGE")" = range-sites ]; then
+                    install -d -m 0700 -o 10001 "$data/range-tls"
+                    install -m 0644 -o 10001 "$RENEWED_LINEAGE/fullchain.pem" "$data/range-tls/.fullchain.pem"
+                    install -m 0600 -o 10001 "$RENEWED_LINEAGE/privkey.pem" "$data/range-tls/.privkey.pem"
+                    mv "$data/range-tls/.privkey.pem" "$data/range-tls/privkey.pem"
+                    mv "$data/range-tls/.fullchain.pem" "$data/range-tls/fullchain.pem"
+                    exit 0
+                  fi
                   install -d -m 0755 "$data/tls"
                   install -m 0644 "$RENEWED_LINEAGE/fullchain.pem" "$data/tls/fullchain.pem"
                   install -m 0600 "$RENEWED_LINEAGE/privkey.pem" "$data/tls/privkey.pem"
                   docker exec cr-platform sh -c 'sh /app/nginx-tls.sh > /tmp/nginx-tls.conf && nginx -c /app/nginx.conf -s reload'
+              - path: /usr/local/sbin/cr-range-certificate
+                permissions: "0755"
+                content: |
+                  #!/bin/sh
+                  set -eu
+                  domain="${1:?usage: cr-range-certificate <site domain> [--staging | --dry-run]}"
+                  shift
+                  exec certbot certonly --non-interactive --agree-tos --register-unsafely-without-email \
+                    --dns-cloudflare --dns-cloudflare-credentials /root/.secrets/cloudflare.ini \
+                    --dns-cloudflare-propagation-seconds 30 --cert-name range-sites -d "*.$domain" \
+                    --deploy-hook /usr/local/sbin/cr-tls-install "$@"
               - path: /etc/systemd/system/cr-certbot.service
                 content: |
                   [Unit]
@@ -302,7 +321,7 @@ resources:
                 content: |
                   Unattended-Upgrade::Automatic-Reboot "false";
             runcmd:
-              - [sh, -c, "for attempt in 1 2 3 4 5 6 7 8 9 10; do apt-get update -q; DEBIAN_FRONTEND=noninteractive apt-get install -y -q docker.io docker-compose-v2 git nodejs chrony certbot && exit 0; sleep 15; done; exit 1"]
+              - [sh, -c, "for attempt in 1 2 3 4 5 6 7 8 9 10; do apt-get update -q; DEBIAN_FRONTEND=noninteractive apt-get install -y -q docker.io docker-compose-v2 git nodejs chrony certbot python3-certbot-dns-cloudflare && exit 0; sleep 15; done; exit 1"]
               - [sysctl, --system]
               - [systemctl, try-reload-or-restart, ssh.service]
               - [git, clone, --branch, "%ref%", "%repository%", /opt/cr]

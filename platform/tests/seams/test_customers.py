@@ -53,8 +53,8 @@ def test_holding_with_every_address_added_returns(tmp_path):
 
 
 def test_a_customer_command_runs_as_the_customers_account():
-    assert customers.as_customer(["curl", "-s", "http://w1.range.fsl.aps.or.kr/"]) == [
-        "sudo", "setpriv", "--reuid=cr-users", "--regid=cr-users", "--init-groups", "curl", "-s", "http://w1.range.fsl.aps.or.kr/"]
+    assert customers.as_customer(["curl", "-s", "https://w1.range.fsl.aps.or.kr/"]) == [
+        "sudo", "setpriv", "--reuid=cr-users", "--regid=cr-users", "--init-groups", "curl", "-s", "https://w1.range.fsl.aps.or.kr/"]
 
 
 def test_starting_writes_the_plan_empties_the_records_and_starts_the_unit():

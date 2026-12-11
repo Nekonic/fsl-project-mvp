@@ -178,7 +178,7 @@ def test_customers_keep_reaching_the_target_after_the_spend(spent_round):
 
 def burst(played: plays.Played) -> None:
     sent = run(ATTACKER, ["sh", "-c", f"for i in $(seq {BURST}); do curl -s -o /dev/null --max-time 10 "
-                                      f"http://{plays.site_name('w1')}/ & done; wait"], timeout=120, allocation=played.allocation)
+                                      f"https://{plays.site_name('w1')}/ & done; wait"], timeout=120, allocation=played.allocation)
     assert sent.ok, f"the attacker box could not send its burst: {sent.stderr}"
 
 

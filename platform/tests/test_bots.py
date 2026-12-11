@@ -886,7 +886,7 @@ def test_a_korean_closing_ends_the_run_with_no_second_ask():
 
 
 NOTE_SAMPLES = ("", "공격 IP를 deny로 막았습니다.", "Budget is nearly exhausted. 예산이 거의 남지 않았습니다. 남은 턴 3번.",
-                "`curl http://w1.range.fsl.aps.or.kr/?id=1` 로 SQL injection을 확인했습니다.", "WAF 2 버전에서 1.2.3.45와 1.2.3.4를 막음",
+                "`curl https://w1.range.fsl.aps.or.kr/?id=1` 로 SQL injection을 확인했습니다.", "WAF 2 버전에서 1.2.3.45와 1.2.3.4를 막음",
                 "IDS 3 rule set reloaded via permission mode", "버전 2.1 은 그대로", "pending 상태가 이어졌습니다! 다음 단계.")
 NOTE_ROWS = ({"kind": "rule.applied", "version": 2, "denies": ["1.2.3.4", "1.2.3.45", ""]},
              {"kind": "rule.refused", "version": 3}, {"kind": "case", "version": 2, "denies": ["1.2.3.4"]}, {})
@@ -1065,7 +1065,7 @@ def test_the_end_hands_the_defence_bot_the_method_path_and_query_each_attacker_o
     seen = RoundSeen(phase="ended")
     original = seen.read
     sent = {"id": "d0c00006", "lane": "attack", "kind": "command.run", "at": "2026-12-03T04:53:00+00:00",
-            "command": "sqlmap -u 'http://w1.range.fsl.aps.or.kr/?sort=id*'", "origin": "5.188.10.10", "count": 2,
+            "command": "sqlmap -u 'https://w1.range.fsl.aps.or.kr/?sort=id*'", "origin": "5.188.10.10", "count": 2,
             "actions": [{"at": "2026-12-03T04:53:01+00:00", "method": "GET", "path": "/?sort=posts_post.id",
                          "status": 200},
                         {"at": "2026-12-03T04:53:02+00:00", "method": "GET",

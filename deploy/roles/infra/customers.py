@@ -4,6 +4,7 @@ import json
 import os
 import re
 import signal
+import ssl
 import sys
 import threading
 import time
@@ -21,6 +22,7 @@ WORKERS_MAX = 64
 LOOK_EVERY = 1.0
 ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
 PERSON = "person"
+TRUSTED = ssl.create_default_context()
 
 
 class Pace:
@@ -210,7 +212,7 @@ class Customers:
         if flow["user"] in self.pages and browsing:
             headers["Referer"] = self.pages[flow["user"]]
         if browsing and any(name.lower() == "content-type" for name in given):
-            headers["Origin"] = f"http://{plan['host']}"
+            headers["Origin"] = f"https://{plan['host']}"
         for name, value in given.items():
             for held in [held for held in headers if held.lower() == name.lower()]:
                 del headers[held]
@@ -220,9 +222,9 @@ class Customers:
     def exchange(self, user, method, path, headers, body, timeout):
         target = urlsplit(user["target"])
         bind = user.get("bind") or ""
-        connection = http.client.HTTPConnection(
-            target.hostname, target.port or 80, timeout=timeout or TIMEOUT,
-            source_address=(bind, 0) if bind else None,
+        connection = http.client.HTTPSConnection(
+            target.hostname, target.port or 443, timeout=timeout or TIMEOUT,
+            source_address=(bind, 0) if bind else None, context=TRUSTED,
         )
         answer = Answer(source=bind)
         try:
@@ -251,7 +253,7 @@ class Customers:
             name, _, value = cookie.split(";", 1)[0].partition("=")
             jar[name.strip()] = value.strip()
         if answer.status:
-            self.pages[flow["user"]] = f"http://{plan['host']}{path}"
+            self.pages[flow["user"]] = f"https://{plan['host']}{path}"
         self.record({
             "marker": marker,
             "action": flow["action"],

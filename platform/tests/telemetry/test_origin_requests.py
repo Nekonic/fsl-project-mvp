@@ -17,7 +17,8 @@ CURRENT, SPENT, CUSTOMER = "5.188.10.10", "5.188.10.11", "203.0.113.50"
 def logged(seconds, ip, marker=None, request="GET /search/?q=x HTTP/1.1"):
     at = (START + timedelta(seconds=seconds)).isoformat()
     return {"@timestamp": at, "time": at, "event": {"module": "nginx_access"}, "client_ip": ip, "status": 200,
-            "vhost": "w1.range.fsl.aps.or.kr", "request": request, **({"request_id": marker} if marker else {})}
+            "vhost": "w1.range.fsl.aps.or.kr", "request": request, "upstream_time": "0.005",
+            **({"request_id": marker} if marker else {})}
 
 
 def test_rows_from_the_round_s_attacker_origins_become_origin_requests_and_nothing_else_does():
@@ -96,9 +97,9 @@ def test_an_origin_request_keeps_how_long_nginx_took_so_it_starts_when_the_reque
 
 @pytest.mark.parametrize(("line", "method", "path"), [
     ("POST /register/ HTTP/1.1", "POST", "/register/"),
-    ("POST http://w2.range.fsl.aps.or.kr/register/ HTTP/1.1", "POST", "/register/"),
+    ("POST https://w2.range.fsl.aps.or.kr/register/ HTTP/1.1", "POST", "/register/"),
     ("GET HTTP://w1.range.fsl.aps.or.kr/search/?q=x HTTP/1.1", "GET", "/search/?q=x"),
-    ("GET http://w1.range.fsl.aps.or.kr HTTP/1.1", "GET", "/"),
+    ("GET https://w1.range.fsl.aps.or.kr HTTP/1.1", "GET", "/"),
     ("OPTIONS * HTTP/1.1", "OPTIONS", "*"),
     ("GET http://[::1 HTTP/1.1", "GET", "http://[::1"),
 ])
@@ -112,3 +113,12 @@ def test_a_request_from_an_origin_is_a_free_action_whatever_form_its_target_take
         found_requests = waf_log.origin_requests(found)
 
     assert [(one.method, one.path) for one in found_requests] == [(method, path)]
+
+
+def test_a_kept_request_keeps_whether_nginx_answered_it_itself_and_an_older_row_counts_as_answered_upstream():
+    limited = waf_log.OriginRequest(id="a1", at=START, ip=CURRENT, method="GET", host=None, path="/", status=429,
+                                    upstream=False)
+
+    assert waf_log.from_kept(waf_log.kept(limited)).limited
+    older = {key: value for key, value in waf_log.kept(limited).items() if key != "upstream"}
+    assert not waf_log.from_kept(older).limited, "a row kept before the flag existed is never left out of a replay"

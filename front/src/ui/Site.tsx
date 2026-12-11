@@ -12,13 +12,8 @@ export function SiteBar({ children }: { children: ComponentChildren }) {
   return <div class="pane-bar site-bar">{children}</div>;
 }
 
-export function SiteAddress({ warning, children }: { warning?: ComponentChildren; children: ComponentChildren }) {
-  return (
-    <label class="site-address">
-      {warning && <span class="site-address-warning">{warning}</span>}
-      {children}
-    </label>
-  );
+export function SiteAddress({ children }: { children: ComponentChildren }) {
+  return <label class="site-address">{children}</label>;
 }
 
 export interface SiteFrameProps {

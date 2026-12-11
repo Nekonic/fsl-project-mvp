@@ -89,12 +89,12 @@ def test_core_does_not_start_anything_itself():
     )
 
 def test_a_free_tool_is_one_the_box_offers_and_a_marker_rides_on_curl_and_sqlmap():
-    assert free_argv("curl", ["-s", "http://w1.range.fsl.aps.or.kr/"], "action-3") == [
-        "curl", "-H", "X-Request-ID: action-3", "-s", "http://w1.range.fsl.aps.or.kr/"]
+    assert free_argv("curl", ["-s", "https://w1.range.fsl.aps.or.kr/"], "action-3") == [
+        "curl", "-H", "X-Request-ID: action-3", "-s", "https://w1.range.fsl.aps.or.kr/"]
     assert free_argv("nmap", ["-p", "80", "w1.range.fsl.aps.or.kr"], "action-4") == ["nmap", "-p", "80", "w1.range.fsl.aps.or.kr"]
     assert "sqlmap" in FREE_TOOLS
     with pytest.raises(UnknownTool) as unknown:
         free_argv("bash", ["-c", "id"])
     assert unknown.value.code == "unknown_tool" and unknown.value.status == 404
     with pytest.raises(ValueError):
-        free_argv("curl", "http://w1.range.fsl.aps.or.kr/")
+        free_argv("curl", "https://w1.range.fsl.aps.or.kr/")

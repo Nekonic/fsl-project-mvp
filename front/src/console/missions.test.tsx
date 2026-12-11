@@ -45,7 +45,7 @@ const detail = (round: number, matchup: string) => ({
 
 const attackState = (round: number, matchup: string) => ({
   round, matchup, phase: "running", started: null, ends_at: null, end_reason: "",
-  brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
+  brief: { title: "Board", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
   objectives: [], origins: [], remaining: { origin: null, left: 3, total: 3, spent: [] }, takes_loot: true,
   missions: matchup === "sandbox" ? [...STEPS, ...OBJECTIVES] : OBJECTIVES,
 });

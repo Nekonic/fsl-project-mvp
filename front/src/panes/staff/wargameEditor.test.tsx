@@ -36,7 +36,7 @@ const CHECK = {
   ],
 };
 
-const RANGE = { wargame: "w1", version: 1, allocation: 1488, outdated: false, site: "http://w1.range.example.org", opened: SAVED, expires_at: "2099-01-01T00:00:00Z", closed: null, closed_reason: "" };
+const RANGE = { wargame: "w1", version: 1, allocation: 1488, outdated: false, site: "https://w1.range.example.org", opened: SAVED, expires_at: "2099-01-01T00:00:00Z", closed: null, closed_reason: "" };
 const CLOSED = { ...RANGE, state: "closed", closed: SAVED, closed_reason: "ended_by_operator" };
 
 const ANSWER = {

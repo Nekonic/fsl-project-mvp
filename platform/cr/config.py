@@ -130,6 +130,9 @@ class WafConfig:
     answered: str = f"{RELOAD_SNAPSHOTS}/waf.result"
 
 
+RANGE_TLS = "/data/range-tls"
+
+
 @dataclass(frozen=True)
 class EdgeConfig:
     role: str = "edge"
@@ -137,6 +140,7 @@ class EdgeConfig:
     table: str = "edge"
     pool: str = "pool"
     spent: str = "spent"
+    certificates: str = RANGE_TLS
 
 
 @dataclass(frozen=True)
@@ -196,6 +200,7 @@ class OpenStackConfig:
     images: str = ""
     flavors: str = ""
     site_domain: str = SITE_DOMAIN
+    range_tls: str = RANGE_TLS
 
 
 @dataclass(frozen=True)
@@ -296,7 +301,9 @@ def build(environ: Mapping[str, str] = os.environ, source: Path | str | None = N
     customers, _ = filling(found, "customers")
     way_in = filling(found, "edge")[0] or filling(found, "waf")[0]
     password = kept_secret(environ.get("CR_OPENSTACK_PASSWORD_FILE") or "/run/secrets/openstack_password")
+    range_tls = environ.get("CR_RANGE_TLS_DIR") or RANGE_TLS
     openstack = OpenStackConfig(source=str(root), password=password, site_domain=site_domain(environ),
+                                range_tls=range_tls,
                                 **{name: environ.get(variable, "") for name, variable in OPENSTACK_VARIABLES.items()})
     return Config(
         range=RangeConfig(substrate=SUBSTRATE, source=str(root),
@@ -305,6 +312,7 @@ def build(environ: Mapping[str, str] = os.environ, source: Path | str | None = N
                               pipeline_file=str(root / "deploy/elastic/ingest-pipeline.json")),
         sensors=sensors(found, watches),
         waf=waf(found),
+        edge=EdgeConfig(certificates=range_tls),
         box=BoxConfig(attacker=attacker or BoxConfig.attacker, proxy=proxy or attacker or BoxConfig.proxy,
                       customers=customers or BoxConfig.customers, way_in=way_in or BoxConfig.way_in,
                       default_origin=str((declared or {}).get("default_origin") or ""),

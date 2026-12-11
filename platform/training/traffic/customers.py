@@ -328,7 +328,7 @@ def start(found: Round) -> bool:
     declared = content.customer_traffic()
     available = attack_origins.customer_origins(found)
     hosts = list(found.snapshot["wargame"]["hosts"])
-    target = f"http://{hosts[0]}"
+    target = f"https://{hosts[0]}"
     bots, crawler_addresses = bots_placed(declared, available, target)
     users = personas(declared, available, target, random.Random(str(found.pk)), crawler_addresses) + bots
     attack.start_customers(found, plan(declared, visits, users, hosts[0], str(found.pk), rate=rate_of(declared),

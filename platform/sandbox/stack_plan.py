@@ -22,7 +22,7 @@ FAILED = f"{STATE}/failed"
 SHIPPED_PORT = 514
 USER_DATA_LIMIT = 65535
 BOOTS = {"kali": ("slot-boot.service",), "waf": ("slot-boot.service", "nginx.service"),
-         "infra": ("slot-boot.service", "sensor.service")}
+         "infra": ("slot-boot.service", "sensor.service", "nginx.service")}
 ANSWER_WAIT = 300
 SITE_WAIT = 600
 SITE_STEADY = 2

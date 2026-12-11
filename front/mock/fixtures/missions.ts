@@ -37,7 +37,7 @@ const brief = (matchup: string) => matchup === "sandbox"
 
 const attackState = (id: number, matchup: string) => ({
   round: id, matchup, phase: "running", started: minutesFromNow(-8), ends_at: minutesFromNow(12.6), end_reason: "", brief: brief(matchup),
-  target: { public_url: "http://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
+  target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
   objectives: objectiveRows,
   origins: [{ id: "ru-1", label: "RU", ip: "5.188.10.35", spent_at: null, spent_by: "" }],
   remaining: { origin: { id: "ru-1", label: "RU", ip: "5.188.10.35" }, left: 30, total: 30, spent: [], origin_spent: false },

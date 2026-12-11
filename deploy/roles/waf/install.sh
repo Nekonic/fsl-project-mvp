@@ -87,6 +87,7 @@ slot_placeholders() {
   install -d -m 0755 "$SLOT_NGINX"
   printf 'upstream site {\n    server 127.0.0.1:9;\n}\n' > "$SLOT_NGINX/upstream.conf"
   printf 'server_name _;\n' > "$SLOT_NGINX/server_name.conf"
+  printf 'map $scheme $forwarded_proto {\n    default $scheme;\n}\nmap $scheme $forwarded_for {\n    default $proxy_add_x_forwarded_for;\n}\n' > "$SLOT_NGINX/edge.conf"
   printf 'proxy_pass http://site;\n' > "$SLOT_NGINX/proxy.conf"
 }
 

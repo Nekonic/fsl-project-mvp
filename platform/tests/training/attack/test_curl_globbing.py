@@ -22,7 +22,7 @@ def every_curl_argv(url):
 
 @pytest.mark.parametrize("path", GLOBBED_PATHS)
 def test_every_curl_the_platform_builds_turns_url_globbing_off_and_keeps_the_path_as_written(path):
-    url = f"http://w1.range.fsl.aps.or.kr{path}"
+    url = f"https://w1.range.fsl.aps.or.kr{path}"
     for name, argv in every_curl_argv(url).items():
         assert "--globoff" in argv, name
         assert argv[-1] == url, name

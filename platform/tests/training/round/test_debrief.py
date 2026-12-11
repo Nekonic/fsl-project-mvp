@@ -913,7 +913,7 @@ def command_rows(timeline):
 def test_a_shell_command_and_the_request_it_sent_are_one_row(monkeypatch):
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     rounds.playing(found, "attack", bot_name="b")
-    curl = "curl -s 'http://w1.range.fsl.aps.or.kr/search/?q=1%27' | head -c 300"
+    curl = "curl -s 'https://w1.range.fsl.aps.or.kr/search/?q=1%27' | head -c 300"
     ran(found, curl, AT)
     ran(found, "ls -la", AT + timedelta(seconds=40))
     sent = logged("a1", AT - timedelta(milliseconds=400), "/search/?q=1%27", 500)
@@ -933,8 +933,8 @@ def test_a_chained_shell_line_is_one_row_named_by_the_tool_that_sent_its_request
         monkeypatch):
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     rounds.playing(found, "attack", bot_name="b")
-    ran(found, "curl -s http://w1.range.fsl.aps.or.kr/ | head -40", AT, session="9")
-    sqlmap = ("sqlmap -u 'http://w1.range.fsl.aps.or.kr/?sort=posts_post.id*' --technique=BT -D board -T auth_user --dump "
+    ran(found, "curl -s https://w1.range.fsl.aps.or.kr/ | head -40", AT, session="9")
+    sqlmap = ("sqlmap -u 'https://w1.range.fsl.aps.or.kr/?sort=posts_post.id*' --technique=BT -D board -T auth_user --dump "
               "--batch")
     started = AT + timedelta(minutes=2)
     ran(found, "clear", started, session="9")
@@ -947,7 +947,7 @@ def test_a_chained_shell_line_is_one_row_named_by_the_tool_that_sent_its_request
 
     rows = command_rows(timeline)
     assert [(row["command"], row["tool"], row["count"], len(row["actions"]), row["rest"]) for row in rows] == [
-        ("curl -s http://w1.range.fsl.aps.or.kr/ | head -40", "curl", 25, 20, 5), (sqlmap, "sqlmap", 30, 20, 10)], (
+        ("curl -s https://w1.range.fsl.aps.or.kr/ | head -40", "curl", 25, 20, 5), (sqlmap, "sqlmap", 30, 20, 10)], (
         "review r33 A1: round 1003's line 'clear; sqlmap … --dump | tail -30' showed rows clear and tail -30, "
         "the sqlmap row missing and its requests in 외 2,240건 of the origin group")
     assert rows[1]["actions"][0]["path"] == "/?sort=posts_post.id0"
@@ -957,8 +957,8 @@ def test_a_chained_shell_line_is_one_row_named_by_the_tool_that_sent_its_request
 def test_a_typed_line_whose_commands_came_apart_is_one_row_showing_the_line_as_typed(monkeypatch):
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     rounds.playing(found, "attack", bot_name="b")
-    typed = "clear; sqlmap -u 'http://w1.range.fsl.aps.or.kr/?sort=id*' --dump --batch | tail -30"
-    for offset, part in ((0, "clear"), (5, "tail -30"), (5, "sqlmap -u 'http://w1.range.fsl.aps.or.kr/?sort=id*' --dump --batch")):
+    typed = "clear; sqlmap -u 'https://w1.range.fsl.aps.or.kr/?sort=id*' --dump --batch | tail -30"
+    for offset, part in ((0, "clear"), (5, "tail -30"), (5, "sqlmap -u 'https://w1.range.fsl.aps.or.kr/?sort=id*' --dump --batch")):
         ran(found, part, AT + timedelta(seconds=offset), session="9", typed=typed, line="0:812")
     ran(found, "clear", AT + timedelta(seconds=5, milliseconds=300), session="9")
 
@@ -972,11 +972,11 @@ def test_a_line_whose_commands_came_apart_without_its_typed_text_shows_the_whole
         monkeypatch):
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     rounds.playing(found, "attack", bot_name="b")
-    first = "clear; sqlmap -u 'http://w1.range.fsl.aps.or.kr/?sort=id' -p sort --batch --dump | tail -30"
-    second = "clear; sqlmap -u 'http://w1.range.fsl.aps.or.kr/?sort=posts_post.id*' --dump --batch | tail -30"
+    first = "clear; sqlmap -u 'https://w1.range.fsl.aps.or.kr/?sort=id' -p sort --batch --dump | tail -30"
+    second = "clear; sqlmap -u 'https://w1.range.fsl.aps.or.kr/?sort=posts_post.id*' --dump --batch | tail -30"
     ran(found, first, AT, session="9", typed="", line="0:681", whole=first)
     later = AT + timedelta(minutes=1)
-    for offset, part in ((0, "clear"), (12, "tail -30"), (16, "sqlmap -u 'http://w1.range.fsl.aps.or.kr/?sort=posts_post.id*' "
+    for offset, part in ((0, "clear"), (12, "tail -30"), (16, "sqlmap -u 'https://w1.range.fsl.aps.or.kr/?sort=posts_post.id*' "
                                                                 "--dump --batch")):
         ran(found, part, later + timedelta(milliseconds=offset), session="9", typed="", line="0:700", whole=second)
 
@@ -991,10 +991,10 @@ def test_a_line_whose_commands_came_apart_without_its_typed_text_shows_the_whole
 def test_a_command_string_s_loop_is_one_row_with_every_request_its_programs_sent(monkeypatch):
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     rounds.playing(found, "attack", bot_name="b")
-    looped = "bash -c 'for i in 1 2; do curl -s -o /dev/null -w \"%{http_code}\\n\" \"http://w1.range.fsl.aps.or.kr/?q=$i\"; done'"
+    looped = "bash -c 'for i in 1 2; do curl -s -o /dev/null -w \"%{http_code}\\n\" \"https://w1.range.fsl.aps.or.kr/?q=$i\"; done'"
     ran(found, looped, AT, session="9", typed="", line="0:748", whole=looped)
     for offset, number in ((8, 1), (108, 2)):
-        ran(found, f"curl -s -o /dev/null -w '%{{http_code}}\\n' 'http://w1.range.fsl.aps.or.kr/?q={number}'",
+        ran(found, f"curl -s -o /dev/null -w '%{{http_code}}\\n' 'https://w1.range.fsl.aps.or.kr/?q={number}'",
             AT + timedelta(milliseconds=offset), session="9", typed="", line="0:748", whole=looped)
 
     timeline = composed_with(monkeypatch, found, (logged("q1", AT - timedelta(milliseconds=800), "/?q=1"),
@@ -1008,9 +1008,9 @@ def test_a_command_string_s_loop_is_one_row_with_every_request_its_programs_sent
 def test_each_curl_is_its_own_row_with_its_own_requests_and_the_alerts_on_them(monkeypatch):
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     rounds.playing(found, "attack", bot_name="b")
-    curls = ("curl -s -o /dev/null -w '%{http_code}\\n' 'http://w1.range.fsl.aps.or.kr/search/?q=1%27%20OR%20%271%27=%271'",
-             "curl -s -o /dev/null -w '%{http_code}\\n' 'http://w1.range.fsl.aps.or.kr/?sort=id'",
-             "curl -s -o /dev/null -w '%{http_code}\\n' http://w1.range.fsl.aps.or.kr/ 'http://w1.range.fsl.aps.or.kr/?page=2'")
+    curls = ("curl -s -o /dev/null -w '%{http_code}\\n' 'https://w1.range.fsl.aps.or.kr/search/?q=1%27%20OR%20%271%27=%271'",
+             "curl -s -o /dev/null -w '%{http_code}\\n' 'https://w1.range.fsl.aps.or.kr/?sort=id'",
+             "curl -s -o /dev/null -w '%{http_code}\\n' https://w1.range.fsl.aps.or.kr/ 'https://w1.range.fsl.aps.or.kr/?page=2'")
     for offset, curl in zip((0, 7, 19), curls):
         ran(found, curl, AT + timedelta(seconds=offset))
     sent = (logged("a1", AT + timedelta(milliseconds=50), "/search/?q=1%27%20OR%20%271%27=%271", 200),
@@ -1035,7 +1035,7 @@ def test_a_request_both_engines_alerted_on_counts_once_and_no_row_has_more_alert
         monkeypatch):
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     rounds.playing(found, "attack", bot_name="b")
-    ran(found, "curl -s 'http://w1.range.fsl.aps.or.kr/search/?q=1%27%20OR%20%271%27=%271' 'http://w1.range.fsl.aps.or.kr/?page=2'", AT)
+    ran(found, "curl -s 'https://w1.range.fsl.aps.or.kr/search/?q=1%27%20OR%20%271%27=%271' 'https://w1.range.fsl.aps.or.kr/?page=2'", AT)
     attack = "/search/?q=1%27%20OR%20%271%27=%271"
     sent = (logged("a1", AT + timedelta(milliseconds=50), attack, 200),
             logged("a2", AT + timedelta(milliseconds=90), "/?page=2"))
@@ -1059,7 +1059,7 @@ def test_an_ids_alert_raised_minutes_after_its_request_sits_under_the_command_th
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     rounds.playing(found, "attack", bot_name="b")
     attack = "/?sort=posts_post.id%29%20AND%202629%3D1"
-    ran(found, f"sqlmap -u 'http://w1.range.fsl.aps.or.kr{attack}'", AT)
+    ran(found, f"sqlmap -u 'https://w1.range.fsl.aps.or.kr{attack}'", AT)
     monkeypatch.setattr(debrief.lifecycle.attack, "origin_records",
                         lambda round_: (logged("a1", AT + timedelta(milliseconds=50), attack),))
     monkeypatch.setattr(alert_feed, "detections", lambda round_: [
@@ -1187,8 +1187,8 @@ def waf_alert(doc_id, at, rule, signature, uri):
 def test_the_waf_alerts_of_two_curls_are_two_rows_each_at_its_own_curl_s_requests_with_its_own_rules(monkeypatch):
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     rounds.playing(found, "attack", bot_name="b")
-    ran(found, "curl -s 'http://w1.range.fsl.aps.or.kr/search/?q=1%27'", AT)
-    ran(found, "curl -s 'http://w1.range.fsl.aps.or.kr/?file=../../etc/passwd'", AT + timedelta(seconds=7))
+    ran(found, "curl -s 'https://w1.range.fsl.aps.or.kr/search/?q=1%27'", AT)
+    ran(found, "curl -s 'https://w1.range.fsl.aps.or.kr/?file=../../etc/passwd'", AT + timedelta(seconds=7))
     sqli, traversal = "/search/?q=1%27", "/?file=../../etc/passwd"
     sent = (logged("a1", AT + timedelta(milliseconds=50), sqli), logged("a2", AT + timedelta(seconds=7, milliseconds=50),
                                                                          traversal))
@@ -1233,14 +1233,14 @@ def test_a_line_recorded_without_its_typed_text_shows_a_quote_inside_an_argument
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     rounds.playing(found, "attack", bot_name="b")
     escaped = ("curl -s -o /dev/null -w '%{http_code}\\n' "
-               "'http://w1.range.fsl.aps.or.kr/search/?q=1'\"'\"'%20OR%20'\"'\"'1'\"'\"'='\"'\"'1' | head -1")
+               "'https://w1.range.fsl.aps.or.kr/search/?q=1'\"'\"'%20OR%20'\"'\"'1'\"'\"'='\"'\"'1' | head -1")
     ran(found, escaped, AT, typed="", line="0:856")
     ran(found, "echo 'it'\"'\"'s $HOME'", AT + timedelta(seconds=20), typed="", line="0:860")
 
     rows = command_rows(composed_with(monkeypatch, found)["timeline"])
 
     assert [row["command"] for row in rows] == [
-        "curl -s -o /dev/null -w '%{http_code}\\n' \"http://w1.range.fsl.aps.or.kr/search/?q=1'%20OR%20'1'='1\" | head -1",
+        "curl -s -o /dev/null -w '%{http_code}\\n' \"https://w1.range.fsl.aps.or.kr/search/?q=1'%20OR%20'1'='1\" | head -1",
         "echo 'it'\"'\"'s $HOME'"], "review r34 A2: round 1010's curl line showed '\"'\"' for each quote"
 
 
@@ -1274,7 +1274,7 @@ def logged_at_ms(doc_id, second, logged, path, took=0.01, ip=ORIGIN):
 def test_requests_logged_in_the_same_second_keep_the_order_they_were_logged_in_not_their_durations(monkeypatch):
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     rounds.playing(found, "attack", bot_name="b")
-    line = "for i in 1 2; do curl -s 'http://w1.range.fsl.aps.or.kr/?q='$i; done"
+    line = "for i in 1 2; do curl -s 'https://w1.range.fsl.aps.or.kr/?q='$i; done"
     ran(found, line, AT)
     second = AT + timedelta(seconds=1)
     first = logged_at_ms("q1", second, second + timedelta(milliseconds=200), "/?q=1", took=0.039)
@@ -1304,10 +1304,10 @@ def test_a_line_that_names_no_target_still_owns_the_requests_that_begin_as_it_ru
 def test_a_tool_s_first_request_after_a_slow_start_and_its_requests_after_a_stall_stay_on_its_line(monkeypatch):
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     rounds.playing(found, "attack", bot_name="b")
-    line = "sqlmap -u 'http://w1.range.fsl.aps.or.kr/?sort=id' --batch; curl -s http://w1.range.fsl.aps.or.kr/"
-    ran(found, "sqlmap -u 'http://w1.range.fsl.aps.or.kr/?sort=id' --batch", AT, line="0:846", whole=line)
-    ran(found, "curl -s http://w1.range.fsl.aps.or.kr/", AT + timedelta(minutes=3), line="0:846", whole=line)
-    ran(found, "curl -s http://w1.range.fsl.aps.or.kr/", AT + timedelta(minutes=5, seconds=20), line="0:846", whole=line)
+    line = "sqlmap -u 'https://w1.range.fsl.aps.or.kr/?sort=id' --batch; curl -s https://w1.range.fsl.aps.or.kr/"
+    ran(found, "sqlmap -u 'https://w1.range.fsl.aps.or.kr/?sort=id' --batch", AT, line="0:846", whole=line)
+    ran(found, "curl -s https://w1.range.fsl.aps.or.kr/", AT + timedelta(minutes=3), line="0:846", whole=line)
+    ran(found, "curl -s https://w1.range.fsl.aps.or.kr/", AT + timedelta(minutes=5, seconds=20), line="0:846", whole=line)
     slow = logged("s1", AT + timedelta(seconds=12), "/?sort=id")
     stalled = origin_record(OriginRequest(id="c1", at=AT + timedelta(minutes=5, seconds=16), ip="1.128.0.10",
                                           method="GET", host="w1.range.fsl.aps.or.kr", path="/", status=200, took=136.0))
@@ -1323,7 +1323,7 @@ def test_a_tool_s_first_request_after_a_slow_start_and_its_requests_after_a_stal
 def test_a_long_unrolled_line_without_its_typed_text_shows_its_first_commands_and_how_many_it_left_out(monkeypatch):
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     rounds.playing(found, "attack", bot_name="b")
-    parts = ["clear"] + ["date +%T", "curl -s http://w1.range.fsl.aps.or.kr/"] * 10
+    parts = ["clear"] + ["date +%T", "curl -s https://w1.range.fsl.aps.or.kr/"] * 10
     whole = "; ".join(parts)
     for n, part in enumerate(parts):
         ran(found, part, AT + timedelta(milliseconds=n), line="0:846", whole=whole)
@@ -1353,7 +1353,7 @@ def test_a_line_that_spans_an_ip_switch_names_every_origin_its_requests_left_fro
 def test_a_long_line_shows_its_first_commands_and_counts_the_commands_it_left_out_in_one_rule(monkeypatch):
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     rounds.playing(found, "attack", bot_name="b")
-    curls = [f"curl -s -o /dev/null -w '{n} %{{http_code}}\\n' 'http://w1.range.fsl.aps.or.kr/?q={n}'" for n in range(1, 31)]
+    curls = [f"curl -s -o /dev/null -w '{n} %{{http_code}}\\n' 'https://w1.range.fsl.aps.or.kr/?q={n}'" for n in range(1, 31)]
     whole = "; ".join(["seq 1 30", *curls])
     ran(found, whole, AT, line="0:900", whole=whole)
 
@@ -1366,7 +1366,7 @@ def test_a_long_line_shows_its_first_commands_and_counts_the_commands_it_left_ou
 
 
 def test_a_semicolon_inside_a_quoted_program_neither_splits_the_line_nor_names_its_tool():
-    typed = ("python3 -c 'import urllib.request as u;[print(u.urlopen('\"'\"'http://w1.range.fsl.aps.or.kr/?sort=title&p=%d'"
+    typed = ("python3 -c 'import urllib.request as u;[print(u.urlopen('\"'\"'https://w1.range.fsl.aps.or.kr/?sort=title&p=%d'"
              "\"'\"'%i).status) for i in range(3)]'")
 
     assert debrief.tool_of(typed, ("w1.range.fsl.aps.or.kr",)) == "python3"

@@ -77,6 +77,7 @@ def way_in(name, database):
 def backed_up(monkeypatch, tmp_path, *asked):
     module = load_backup()
     monkeypatch.setattr(module, "BACKUPS", tmp_path / "backups")
+    monkeypatch.delenv("CR_CERTIFICATES_EXEC", raising=False)
     monkeypatch.setattr(sys, "argv", ["backup", *asked])
     module.main()
     return module

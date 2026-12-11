@@ -97,7 +97,7 @@ def state(held: Allocation) -> dict[str, Any]:
     phase = CLOSED if held.closed is not None else READY if allocations.ready(held) else BUILDING
     return {"wargame": held.wargame_id, "version": held.checked_version, "allocation": held.pk, "state": phase,
             "outdated": phase != CLOSED and outdated(*versions(held)),
-            "site": f"http://{site_name(held.wargame_id)}", "opened": held.opened, "expires_at": held.expires_at,
+            "site": f"https://{site_name(held.wargame_id)}", "opened": held.opened, "expires_at": held.expires_at,
             "closed": held.closed, "closed_reason": held.closed_reason}
 
 

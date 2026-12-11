@@ -209,8 +209,11 @@ def attack_requests(found: Round) -> list[dict]:
     fired = sorted({action.case_id for action in sent if action.kind == ACTION_CASE and action.case_id})
     recorded = {one.case: one for one in (recordings(found, fired) if fired else ())
                 if one.malicious and one.recorded_for(ENGINE_WAF) and not one.tool_case}
+    limited = waf_log.limited_markers(found)
     made = []
     for action in sent:
+        if action.marker in limited:
+            continue
         if action.kind == ACTION_CASE and action.case_id in recorded:
             made.append({**ruletest.probe_request(recorded[action.case_id]), "marker": action.marker})
         elif action.kind != ACTION_CASE and "method" in action.meta and "path" in action.meta:
@@ -222,6 +225,8 @@ def origin_lines(found: Round) -> list[dict]:
     lines: dict[tuple[str, str | None, str], dict] = {}
     host = list(found.snapshot["wargame"]["hosts"])[0]
     for request in waf_log.origin_requests(found):
+        if request.limited:
+            continue
         line = (request.method, host, request.path)
         if line in lines:
             lines[line]["markers"].append(request.marker)

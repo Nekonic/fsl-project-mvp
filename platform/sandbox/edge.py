@@ -1,13 +1,28 @@
 from __future__ import annotations
 
+import hashlib
 import ipaddress
 import json
+import ssl
 from collections.abc import Iterable
+from dataclasses import dataclass
+from pathlib import Path
 
 from cr.config import EdgeConfig
 from sandbox.runner import RangeUnavailable
 
 NO_ENTRIES = 1
+CERTIFICATE_TOOL = "/usr/local/sbin/edge-certificate"
+CHAIN = "fullchain.pem"
+KEY = "privkey.pem"
+PEM_END = "-----END CERTIFICATE-----"
+
+
+@dataclass(frozen=True)
+class Certificate:
+    chain: str
+    key: str
+    fingerprint: str
 
 
 def _addresses(given: Iterable[str]) -> list[str]:
@@ -68,3 +83,40 @@ def listed(router, set_name: str, config: EdgeConfig = EdgeConfig()) -> set[str]
         for element in (entry.get("set") or {}).get("elem") or ():
             found.add(element if isinstance(element, str) else str((element.get("elem") or {}).get("val", "")))
     return {one for one in found if one}
+
+
+def fingerprint(chain: str) -> str:
+    first = chain[:chain.index(PEM_END) + len(PEM_END)]
+    digest = hashlib.sha256(ssl.PEM_cert_to_DER_cert(first)).hexdigest().upper()
+    return ":".join(digest[at:at + 2] for at in range(0, len(digest), 2))
+
+
+def held_certificate(directory: str) -> Certificate | None:
+    try:
+        chain = (Path(directory) / CHAIN).read_text()
+        key = (Path(directory) / KEY).read_text()
+        return Certificate(chain=chain, key=key, fingerprint=fingerprint(chain))
+    except (OSError, ValueError):
+        return None
+
+
+def _last_line(output: str) -> str:
+    return next((line.strip() for line in reversed(output.splitlines()) if line.strip()), "")
+
+
+def served_fingerprint(router) -> str:
+    return _last_line(_ran(router, [CERTIFICATE_TOOL, "--fingerprint"], "read its certificate").output)
+
+
+def hand_certificate(router, held: Certificate) -> None:
+    bundle = held.chain.rstrip("\n") + "\n" + held.key.rstrip("\n") + "\n"
+    took = _last_line(_ran(router, [CERTIFICATE_TOOL], "take the site certificate", stdin=bundle).output)
+    if took != held.fingerprint:
+        raise RangeUnavailable(f"the edge router serves {took[-120:]!r} after taking {held.fingerprint}")
+
+
+def certified(router, held: Certificate) -> bool:
+    if served_fingerprint(router) == held.fingerprint:
+        return False
+    hand_certificate(router, held)
+    return True

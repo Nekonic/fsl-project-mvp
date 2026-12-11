@@ -7,7 +7,7 @@ const objectives = [
 ];
 
 const brief = { title: "Board wargame", summary: "Placeholder summary", body: "Placeholder body" };
-const target = { public_url: "http://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] };
+const target = { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] };
 
 export function objectiveLines(listed: Array<{ key: string; name: string; state: string; penalty: boolean }>) {
   return listed.map((objective) => ({ key: objective.key, name: objective.name, group: "objective" as const, done: objective.state === "lost" && !objective.penalty }));

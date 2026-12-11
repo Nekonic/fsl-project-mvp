@@ -12,7 +12,7 @@ from training.traffic import customers
 REPO = Path(__file__).resolve().parents[3]
 ROLES = REPO / "deploy" / "roles"
 HOST = "w1.range.fsl.aps.or.kr"
-TARGET = f"http://{HOST}"
+TARGET = f"https://{HOST}"
 ORIGINS = [{"id": "us", "addresses": ["73.0.0.11", "73.0.0.12", "73.0.0.13", "73.0.0.14", "73.0.0.15"]},
            {"id": "kr", "addresses": ["175.192.0.11", "175.192.0.12"]},
            {"id": "jp", "addresses": ["106.128.0.11", "106.128.0.12"]},
@@ -166,7 +166,7 @@ def test_a_benign_request_with_a_prefetch_fetches_its_page_first_and_fills_the_r
                         "pattern": load_pattern("board.yaml", "board-normal-comment")}
     assert (sent["step"], sent["method"], sent["path"]) == ("request", "POST", "/posts/7/comments/")
     assert sent["form"]["csrfmiddlewaretoken"] == "{token}" and sent["headers"]["Cookie"] == "csrftoken={cookie}"
-    assert sent["headers"]["Origin"] == f"http://{HOST}" and "Host" not in sent["headers"]
+    assert sent["headers"]["Origin"] == f"https://{HOST}" and "Host" not in sent["headers"]
 
 
 def test_a_benign_request_keeps_its_query_parameters_and_its_own_timeout():

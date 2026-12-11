@@ -35,13 +35,13 @@ function framedRest(round: number, host: string, framePath: string): string {
 }
 
 function shownAddress(round: number, host: string, framePath: string): string {
-  return readableAddress(`http://${host}${framedRest(round, host, framePath)}`);
+  return readableAddress(`https://${host}${framedRest(round, host, framePath)}`);
 }
 
 function pathFromAddress(host: string, typed: string): string {
   const text = typed.trim();
   try {
-    const parsed = new URL(text.includes("://") ? text : `http://${host}${text.startsWith("/") ? "" : "/"}${text}`);
+    const parsed = new URL(text.includes("://") ? text : `https://${host}${text.startsWith("/") ? "" : "/"}${text}`);
     return `${parsed.pathname}${parsed.search}`;
   } catch {
     return "/";
@@ -124,7 +124,7 @@ function AddressBar({ host, hosts, address, onHost, onGo, onReload }: AddressBar
     <SiteBar>
       <Button small label={t("site.reload")} onClick={onReload}>↻</Button>
       {hosts.length > 1 && <Select value={host} options={hosts.map((one) => ({ value: one, label: one }))} onValue={onHost} label={t("site.host")} />}
-      <SiteAddress warning={address.startsWith("http://") ? t("site.not_secure") : undefined}>
+      <SiteAddress>
         <Input mono value={typed} onValue={setTyped} aria-label={t("site.address")} spellcheck={false}
           onKeyDown={(event) => { if (event.key === "Enter") onGo(pathFromAddress(host, typed)); }} />
       </SiteAddress>
@@ -158,7 +158,7 @@ export function Site({ round, side }: PaneProps) {
   const opening = !error && loadedAt !== loads;
   const openingFor = useSecondsWhile(opening);
   const waiting = opening ? t("site.opening_for", { seconds: openingFor }) : undefined;
-  const address = host ? (shownPath ? shownAddress(round, host, shownPath) : readableAddress(`http://${host}${path}`)) : "";
+  const address = host ? (shownPath ? shownAddress(round, host, shownPath) : readableAddress(`https://${host}${path}`)) : "";
   const reload = () => go(host && shownPath ? framedRest(round, host, shownPath) : path);
 
   return (

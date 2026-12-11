@@ -279,7 +279,7 @@ def remaining(found: Round) -> origins.Remaining:
 
 
 def site_url(found: Round) -> str:
-    return f"http://{host_of(found, None)}"
+    return f"https://{host_of(found, None)}"
 
 
 def target_url(found: Round, path: str, query: Mapping[str, str] | None = None) -> str:
@@ -841,7 +841,7 @@ def fire_probe(allocation: Allocation, wargame: Mapping[str, Any], case: Mapping
     started = timezone.now()
     if tools.is_tool_case(dict(case)):
         launch = box.launch_with(reached.launcher(offered["id"]), settings.box)
-        ran = firing.fire(dict(case), launch, f"http://{list(wargame['hosts'])[0]}", runs=box.SQLMAP_RUNS,
+        ran = firing.fire(dict(case), launch, f"https://{list(wargame['hosts'])[0]}", runs=box.SQLMAP_RUNS,
                           marker=marker)
         return Probed(case=case["name"], marker=marker, request=None, status=0, body="", output=ran.output,
                       source_ip=offered["source_ip"], started=started, ended=timezone.now())
@@ -870,9 +870,9 @@ def fire_benign_probe(allocation: Allocation, wargame: Mapping[str, Any], case: 
 
 def probed_over(runner, launch, case: Mapping[str, Any], host: str, marker: str, source_ip: str,
                 as_customer: bool = False) -> Probed:
-    hosted = tools.apply_prefetch(on_site(dict(case), host), f"http://{host}", launch,
+    hosted = tools.apply_prefetch(on_site(dict(case), host), f"https://{host}", launch,
                                   firing.request_timeout(case), marker=marker)
-    prepared = firing.build_request(hosted, f"http://{host}", marker=marker)
+    prepared = firing.build_request(hosted, f"https://{host}", marker=marker)
     request = probe_request(prepared, host)
     answer, started, ended = sent_over(runner, prepared.method, prepared.url,
                                        {**request["headers"], "Host": host, tools.MARKER_HEADER: marker},
