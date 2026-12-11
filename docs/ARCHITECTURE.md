@@ -31,10 +31,12 @@
 ### 한 라운드의 흐름
 
 1. 운영자가 워게임을 눌러 할당을 열고(`POST /api/allocations/`) range 하나를 받음. 준비된 range가 없으면 그때
-   만들기 시작하고 할당은 `ready: false`로 열림(혼자일 때 2분 22초, `docs/DECISIONS.md` 2026-12-09).
+   만들기 시작하고 할당은 `ready: false`로 열림(혼자 만들 때 잰 시간 2분 22초~2분 39초, `docs/OPENSTACK.md` 6.1).
 2. 운영자가 그 할당 위에 라운드를 만듦. 매치업과 플레이어를 정하고, 봇 매치업이면 문제를 고름.
 3. 운영자가 라운드를 시작함. 플랫폼이 문제(`pvp`는 워게임)를 고정하고 posture를 적용함. WAF는
-   posture가 정하지 않으면 `DetectionOnly`로 시작함. board 비밀번호를 새로 정하고 baseline을 읽음.
+   posture가 정하지 않으면 `DetectionOnly`로 시작함. 워게임의 판정 파일로 baseline을 읽음. reset이 있으면 reset이
+   지킬 값(w1은 회원 비밀번호)을 새로 정해 찍고, check가 있으면 시작 때 이미 바뀌어 있던 목표를 적어 그 라운드에서
+   세지 않음. 플랫폼은 비밀값을 만들지 않음.
    출발지 주소를 채우고, Kibana space와 정상 고객 트래픽을 시작함.
 4. 라운드가 도는 동안 공격자는 kali에서 대상을 공격함. 방어자는 WAF 파일과 IDS 룰을 고침. 바꾼
    WAF 파일과 IDS 룰은 reload하면 바로 반영됨. 거부되는 것은 하한보다 낮은 `limit_req`, 그리고 로그 설정을 바꾸거나
@@ -42,8 +44,9 @@
    정상 요청에 대해 아무것도 알려 주지 않음. 실제 고객 요청이 WAF에 막히면 실수로 셈.
 5. 플랫폼은 API 요청이 올 때와 `refill` 서비스가 돌 때 라운드를 읽음. 알림을 모으고, 막힌 출발지를
    소진하고, 잃은 목표를 적음.
-6. 제한 시간, 목표 전부 잃음, 운영자 종료, 기권 같은 이유로 라운드가 끝남. 플랫폼은 공격자를 끊고
-   고객 트래픽을 멈춘 뒤 마지막으로 한 번 더 읽음.
+6. 제한 시간, 방어 실패(사람 방어자의 실수 3회), 목표 전부 잃음, origin 소진, 운영자 종료, 기권, 할당 만료로
+   라운드가 끝남. 어느 이유든 플랫폼은 공격자를 끊고 `ended`로 바꾼 뒤(`close_round`) 고객 트래픽을 멈추고
+   마지막으로 한 번 더 읽음(`end_reads`).
 7. 종료 뒤 `CR_JUDGE_AFTER_SECONDS`(기본 30초)가 지나면 처음 오는 읽기가 판정함. 그 전까지 점수는
    `pending`임.
 8. 할당이 닫히거나 만료되면 그 range의 stack을 뒤에서 지움. 워게임이 `compute.pool` 수보다 모자랄 때만 다시 만듦.
@@ -57,7 +60,7 @@
 | range | 할당 하나에 주는 VM 묶음. `pvp`면 두 플레이어가 함께 씀. VM 네 개(kali, waf, infra, target)와 LAN 다섯 개로 된 Heat stack `cr-slot-N` 하나 |
 | slot | `cr-slot-N`의 N. range를 다시 만들어도 다시 쓰는 번호. Kibana space `soc-logs-N`, 로그 인덱스 `logs-N-*`도 이 번호를 씀 |
 | pool | 누르기 전에 워게임별로 띄워 두는 range(`compute.pool`, 기본 0개). 있으면 할당을 열 때 여기서 먼저 줌 |
-| 할당(`Allocation`) | range 하나를 운영자에게 준 것. KYPO의 sandbox allocation에서 온 이름. 용도는 `round`, `probe`. 닫히거나 만료되면 stack을 지움 |
+| 할당(`Allocation`) | range 하나를 운영자에게 준 것. KYPO의 sandbox allocation에서 온 이름. 용도는 `round`(라운드), `check`(워게임 버전 점검), `try`(보내 보기의 작성용 range). 닫히거나 만료되면 stack을 지움 |
 | 운영자 | 할당을 연 사람(`Allocation.opened_by`)이나 스태프 |
 | 워게임 | target 이미지 하나 위에 목표, 정상 요청, 공격 요청, 센서 시작 룰을 얹은 번호 붙은 구성. id는 `w1`~`w50`(지금 `w1` 게시판, `w2` 기업 사이트)이고 새 워게임은 비어 있는 가장 작은 번호를 받음. 문제나 라운드에 한 번도 쓰이지 않은 워게임은 지우면 행이 없어져 번호가 다시 비고, 쓰인 적 있는 워게임은 지워도 행이 남아 번호를 다시 쓰지 않음. DB의 `Wargame`(이름, 한 줄 소개, 설명, `revision`)과 그 버전 `WargameVersion`(문서 하나, 점검 상태)이 정의함. 문제와 학습자 목록은 통과한(`passed`) 마지막 버전을 씀 |
 | 워게임 문서 | 한 버전의 JSON 문서. `image`, `port`, `judge_files`, `ids_rules`, `objectives`, `benign_requests`, `attack_requests`, `missions`. 검사는 `domain/wargames.py`. 내보내기 형식은 `{"wargame": {이름, 한 줄 소개, 설명}, "document": {…}}`이고 예제가 `wargames/w1/wargame.json`, `wargames/w2/wargame.json` |
