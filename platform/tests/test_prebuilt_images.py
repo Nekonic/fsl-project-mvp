@@ -1628,7 +1628,7 @@ OPENSTACK = ROOT / "docs/OPENSTACK.md"
 
 def openstack_section(number: str) -> str:
     text = OPENSTACK.read_text(encoding="utf-8")
-    start = text.index(f"\n### {number} ") + 1
+    start = re.search(rf"\n#{{2,3}} {re.escape(number)} ", text).start() + 1
     following = re.search(r"\n#{2,4} ", text[start:])
     return " ".join(text[start:start + following.start()].split())
 
@@ -1668,3 +1668,18 @@ def test_openstack_names_every_setting_and_service_a_refresh_rewrites():
     rewritten = (*module.REFRESHED_SETTINGS, *module.TURNSTILE_NAMES.values(), *module.REFRESHED_SERVICES.split())
 
     assert [name for name in rewritten if f"`{name}`" not in said] == []
+
+
+CARRIED_WORDS = {"pool": r"`compute\.pool`", "max_ranges": r"`compute\.max_ranges`",
+                 "images": r"role image|`compute\.images`", "flavors": r"(?<!platform )(?<!compute\.)\bflavors?\b"}
+
+
+@pytest.mark.parametrize("section", ["5.2", "7."])
+def test_openstack_never_sends_what_a_plain_up_carries_to_a_replace(section):
+    said = openstack_section(section)
+    replacing = [sentence for sentence in re.split(r"(?<=\.) (?=[A-Z`])|; ", said)
+                 if re.search(r"(?:need|needs|finds every stack stale)\b.*`--replace`|`bin/cloud up --replace` finds", sentence)]
+
+    assert set(CARRIED_WORDS) == set(rebuild().RANGE_SETTINGS.values())
+    assert [(sentence, setting) for sentence in replacing for setting, words in CARRIED_WORDS.items()
+            if re.search(words, sentence)] == []

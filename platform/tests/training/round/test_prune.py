@@ -1,7 +1,10 @@
+import re
 from datetime import timedelta
 from io import StringIO
+from pathlib import Path
 
 import pytest
+from django.conf import settings
 from django.core.management import call_command
 from django.utils import timezone
 
@@ -81,3 +84,27 @@ def test_dropping_a_started_round_with_no_record_keeps_one_marked_incomplete(all
     assert not Round.objects.filter(pk=found.pk).exists()
     kept = RoundRecord.objects.get(round_number=found.pk)
     assert kept.incomplete and kept.defence_user == learner and kept.attack_user == other
+
+
+ROOT = Path(__file__).resolve().parents[4]
+PRUNED_BY = {"training/round/reading.py": "read_every_round", "training/management/commands/prune.py": "manage.py prune"}
+RETENTION_LINES = {"docs/OPENSTACK.md": ("The store stays small.", "\n\n")}
+
+
+def callers_of_retention() -> set[str]:
+    platform = ROOT / "platform"
+    return {str(path.relative_to(platform)) for path in platform.rglob("*.py")
+            if "tests" not in path.relative_to(platform).parts
+            and re.search(r"retention\.(?:prune|drop)\(", path.read_text(encoding="utf-8"))}
+
+
+@pytest.mark.parametrize("document", sorted(RETENTION_LINES))
+def test_the_documents_say_who_prunes_closed_allocations_and_how_long_records_stay(document):
+    start, end = RETENTION_LINES[document]
+    text = (ROOT / document).read_text(encoding="utf-8")
+    begun = text.index(start)
+    said = " ".join(text[begun:text.index(end, begun)].split())
+
+    assert callers_of_retention() == set(PRUNED_BY)
+    assert [name for name in PRUNED_BY.values() if f"`{name}`" not in said] == [], said
+    assert f"{settings.RETAIN_RECORDS_DAYS} days" in said and "new allocation" not in said and "allocation opens" not in said

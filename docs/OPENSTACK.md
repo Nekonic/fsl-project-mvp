@@ -1323,7 +1323,7 @@ since the site, not the WAF, refuses them.
 | `infra` | `customers.py` only: no board code (the CSRF token search, Django's refusal pages); a step with a `pattern` is a prefetch whose answer (headers and page) is matched, `{nonce}` taking the first group and each named group its name; a request step carries `params`, `form`, `json` or `body`, the case's headers (which win over the browser's) and its `timeout`; a redirect is followed with a GET; a record no longer carries `refused_by` |
 
 One infra bake from a tree with this change, named in
-`compute.images.infra`, then `bin/cloud up --replace`. Checks on one slot,
+`compute.images.infra`, then `bin/cloud up` (§5.2, steps 4 and 7). Checks on one slot,
 one w1 round and one w2 round: `sudo tail /var/lib/cr-users/records.jsonl` on
 the infra shows each benign case's name as `action`, a `prefetch` step before
 each comment or registration, and 2xx or 3xx statuses for the requests that
@@ -1538,9 +1538,11 @@ runs `docker compose up -d` for the rest, waits for `/api/auth/csrf/` and
 prints the elapsed time. It keeps the store, the volumes and every file's
 owner, and leaves the slot stacks alone. It refuses while the stack is busy or
 a replace's two stacks stand, while an image of the ref's commit is not on
-GHCR, and on a VM that never took its hand-over. A changed role image, flavor
-or `deploy/openstack/platform.yaml`, and the deploy that goes to gate 2, need
-`--replace`.
+GHCR, and on a VM that never took its hand-over. A changed role image, range
+flavor, `compute.pool` or `compute.max_ranges` goes by a plain `up` (steps 4
+and 7 below); a changed `deploy/openstack/platform.yaml` or platform flavor
+(`compute.flavors.platform`), and the deploy that goes to gate 2, need
+`--replace` (DECISIONS 2026-12-08).
 
 Every line `bin/cloud` prints, its own and `bin/platform-rebuild`'s, starts
 with the time in UTC+9 (`HH:MM:SS`), whatever the host's zone, so a run's log shows how long each step took.
@@ -1946,14 +1948,18 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
   and the probes archive beside it, which the replace restores after the store
   while `platform` and `refill` are stopped.
 
-The store stays small. Each request for a new allocation first deletes
-allocations that were closed more than `CR_RETAIN_CLOSED_MINUTES` ago, with
-their rounds, records and events, one per transaction
-(`platform/training/round/retention.py`;
-`manage.py prune` does it by hand). The default is 60
+The store stays small. Every pass of the `refill` service's loop
+(`manage.py refill_slots`, through `read_every_round`) deletes allocations
+that were closed more than `CR_RETAIN_CLOSED_MINUTES` ago, with their rounds,
+events and alerts, one per transaction, after it keeps a `RoundRecord` (the
+score and the debrief) of each round that started, and deletes the records
+kept more than 90 days ago (`RETAIN_RECORDS_DAYS`;
+`platform/training/round/retention.py` and `records.py`); `manage.py prune`
+deletes the closed allocations by hand the same way. The default is 60
 (`platform/cr/settings.py`, set in `compose.yaml`, overridden in
 `/opt/cr/.env`). It never touches open allocations. A backup therefore carries
-about an hour of closed allocations plus the open ones.
+about an hour of closed allocations plus the open ones, and the round records
+of the last 90 days.
 The store is copied back with `scp` and put in place while `platform` and `refill` are
 stopped.
 
@@ -2152,7 +2158,7 @@ deleted and the pool's four stacks stand.
 Every `/api/` endpoint but the sign-in routes needs a signed-in session
 (Django's session cookie, `cr_session`) or, for a bot player, its player token
 (`Authorization: Bearer`). The first migration of a store
-(`accounts.0002_first_account`) makes the staff account `admin` with the
+(`users/0002_first_account`) makes the staff account `admin` with the
 password `123456` when none exists; nothing asks for it to be changed. To
 change it:
 
@@ -2724,7 +2730,7 @@ bake (§3.6, `docs/WARGAME-GUIDE.md`). Range VMs boot from the Glance images `co
 stack's digest covers those names and the flavors, not the images' content:
 bake under a new name (`cr-<role>-bake2`), name it in `compute.images` (a
 target image by its id in the `image` of a new version of the wargame), and with the new names
-`bin/cloud up --replace` finds every stack stale; each stack no allocation holds
+a plain `bin/cloud up` (§5.2, steps 4 and 7) finds every stack stale; each stack no allocation holds
 is deleted and its refill builds it again. A change that alters the rendered template does the same
 without a bake: `deploy/range/topology.yaml`, the declaration's origins, the
 user data `sandbox/stack_plan.py` writes, or the template `sandbox/openstack.py`
