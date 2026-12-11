@@ -2,7 +2,7 @@ import random
 from datetime import datetime, timedelta, timezone
 
 from domain.scoring.correlate import correlate
-from domain.scoring.metrics import folded_into_page_loads, free_actions, per_case
+from domain.scoring.metrics import folded_into_page_loads, free_actions, per_case, request_cells
 from domain.types import ActionRecord, CaseMatch, CaseRecord, CorrelationResult, DetectionRecord, SentRequest
 
 T0 = datetime(2026, 9, 18, 12, 0, 0, tzinfo=timezone.utc)
@@ -149,6 +149,24 @@ def test_each_origin_counts_the_requests_that_drew_an_alert_apart_from_the_rule_
 
     assert (row.all_alerts, row.alerted_requests) == (4, 2), (
         "review r51 T3: the result read 알림 23,318 beside 3,054 requests; it counted rule matches, not requests")
+
+
+def test_a_row_counts_a_request_refused_by_the_rules_by_deny_and_by_limit_req_each_in_its_own_cell():
+    def logged(detection_id, rule, signature, blocked):
+        return DetectionRecord(detection_id=detection_id, timestamp=T0 + timedelta(seconds=1), src_ip="10.0.0.7",
+                               marker="run", engine="waf", rule=rule, signature=signature, blocked=blocked)
+    seen = [logged("crs", "949110", "Inbound Anomaly Score Exceeded", True),
+            logged("crs-403", "403", "403 GET /?id=1 HTTP/1.1", True),
+            logged("deny-403", "403", "403 GET / HTTP/1.1", True),
+            logged("limit-503", "503", "503 GET / HTTP/1.1", True),
+            logged("only-logged", "942100", "SQL Injection Attack", False),
+            logged("another-row", "403", "403 GET / HTTP/1.1", True)]
+    owners = {"crs": "by-rules", "crs-403": "by-rules", "deny-403": "by-deny", "limit-503": "by-limit",
+              "only-logged": "detection-only", "another-row": "elsewhere"}
+
+    cells = request_cells(["by-rules", "by-deny", "by-limit", "detection-only", "unanswered"], owners, seen)
+
+    assert cells.shown() == {"count": 5, "alerted_requests": 2, "blocked": 1, "denied": 1, "limited": 1}
 
 
 def alerts_on_requests(seed):
