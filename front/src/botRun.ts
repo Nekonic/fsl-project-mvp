@@ -18,5 +18,5 @@ export function botRunText(line: BotRunLine, roundPhase?: string): string {
 }
 
 export function botExitText(exit: string): string {
-  return hasString(`bot_exit.${exit}`) ? tFor("bot_exit", exit) : tFor("end_reason", exit);
+  return hasString(`bot_exit.${exit}`) ? tFor("bot_exit", exit) : tFor("end_reason", exit, undefined, "bot_exit.crashed");
 }

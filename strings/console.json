@@ -497,7 +497,7 @@
   "bot_exit.success": "정상 종료",
   "bot_exit.error_max_turns": "턴 한도 도달",
   "bot_exit.error_max_budget_usd": "예산 한도 도달",
-  "bot_exit.error_during_execution": "실행 중 오류",
+  "bot_exit.error": "실행 중 오류",
   "bot_exit.launcher_restarted": "실행기 재시작으로 중단",
   "bot_exit.crashed": "비정상 종료",
   "bot_exit.round_ended": "라운드가 먼저 끝남",
