@@ -1,8 +1,10 @@
+import importlib.util
 import ipaddress
 import json
 import re
 import shlex
 import subprocess
+import threading
 from itertools import takewhile
 from pathlib import Path
 
@@ -450,6 +452,52 @@ def test_the_infra_runs_the_customers_program_as_its_own_account_from_the_plan_t
     assert f"install -m 0644 {customers.SERVICE} /etc/systemd/system/" in text("infra/install.sh")
     assert f"systemctl enable {customers.SERVICE}" not in text("infra/install.sh"), (
         "the customers start with a round, not with the box")
+
+
+GUIDE = ROOT / "docs/WARGAME-GUIDE.md"
+CUSTOMER = {"id": "u01", "origin": "kr", "bind": "198.51.100.7", "target": "http://10.0.0.1"}
+
+
+def customers_program():
+    spec = importlib.util.spec_from_file_location("infra_customers", ROLES / "infra/customers.py")
+    program = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(program)
+    return program
+
+
+def benign_section_opening() -> str:
+    text = GUIDE.read_text(encoding="utf-8")
+    start = text.index("### 7.3 ")
+    return " ".join(text[start:text.index("\n\n", text.index("\n\n", start) + 2)].split())
+
+
+def test_the_guide_says_a_customer_gets_the_before_page_and_the_redirect_from_its_address_and_a_refusal_is_a_mistake():
+    from training.traffic import customers as traffic
+
+    program = customers_program()
+    held = program.Customers.__new__(program.Customers)
+    held.stopping, held.pace, held.jars, held.pages = threading.Event(), program.Pace(1e9), {}, {}
+    held.headers = lambda plan, flow, marker, given: {}
+    held.record = lambda record: None
+    sent = []
+
+    def exchange(user, method, path, headers, body, timeout):
+        answer = program.Answer(source=user["bind"])
+        answer.status = 302 if method == "POST" else 200
+        answer.head = "Location: http://w2.range.fsl.aps.or.kr/user/sujin.han/" if method == "POST" else ""
+        answer.page = b'name="_wpnonce" value="abc123"'
+        sent.append((method, path, answer.source))
+        return answer
+
+    held.exchange = exchange
+    held.perform({"host": "w2.range.fsl.aps.or.kr", "users": [CUSTOMER]}, {"user": 0, "action": "registration", "steps": [
+        {"step": traffic.PREFETCH, "method": "GET", "path": "/register/", "pattern": 'name="_wpnonce" value="([a-f0-9]+)"'},
+        {"step": traffic.REQUEST, "method": "POST", "path": "/register/", "form": {"_wpnonce": "{nonce}"}}]})
+    said = benign_section_opening()
+
+    assert sent == [("GET", "/register/", CUSTOMER["bind"]), ("POST", "/register/", CUSTOMER["bind"]),
+                    ("GET", "/user/sujin.han/", CUSTOMER["bind"])]
+    assert "앞 페이지" in said and "리다이렉트" in said and "실수" in said, said
 
 
 def test_the_infra_holds_the_customer_addresses_on_a_dummy_link_and_reaches_the_sites_at_the_waf_front():
