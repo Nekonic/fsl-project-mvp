@@ -152,7 +152,7 @@ def opening(looked: Seen, wargame: str, held: set[int]) -> Opening:
     if empty and looked.room and not full:
         return Opening(empty[0], build=True)
     spare = [number for number in free if (states[number].state == refill.FAILED and (
-        number in stacks or not full)) or (
+        number in stacks or (looked.room and not full))) or (
         states[number].state == refill.IDLE and number in stacks and stacks[number][0] != wargame
         and not looked.shares.get(stacks[number][0]))]
     if spare:

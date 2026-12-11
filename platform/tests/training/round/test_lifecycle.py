@@ -176,6 +176,16 @@ def test_with_no_room_in_the_quota_a_press_is_refused_at_once_and_opens_nothing(
     assert not Allocation.objects.exists() and on_demand.in_slot(1).ensured == []
 
 
+def test_with_no_room_in_the_quota_a_press_is_refused_at_once_on_a_number_whose_failed_build_left_no_stack(
+        as_learner, on_demand):
+    build_failed(1, "slot 1's stack was not created and set up in time")
+    on_demand.room = False
+    assert on_demand.standing_stacks() == {}
+
+    refused(as_learner.post("/api/allocations/", {"wargame": "w2"}, format="json"), 503, "range_quota_full")
+    assert not Allocation.objects.exists() and on_demand.in_slot(1).ensured == []
+
+
 def test_a_press_beyond_max_ranges_answers_range_quota_full_while_nova_s_limits_still_have_room(
         as_learner, on_demand, make_user):
     on_demand.slots, on_demand.room = 4, True
@@ -294,7 +304,7 @@ def test_a_press_while_a_building_range_is_left_does_not_take_the_number_whose_s
 def test_a_press_while_the_pool_is_filled_keeps_the_build_it_started_on_a_failed_number(
         on_demand, make_user, monkeypatch):
     on_demand.slots = 1
-    on_demand.room = False
+    on_demand.room = True
     build_failed(1, "slot 1's stack was not created and set up in time")
     reading_plans = type(on_demand).plan_slots
     pressed = []

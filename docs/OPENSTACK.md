@@ -2472,7 +2472,9 @@ takes, in this order:
    their cores and their RAM: the request itself asks Heat for the stack and
    the allocation opens with `ready: false`;
 4. a number whose last build failed, or a free stack of a wargame with no
-   `compute.pool` count: it is deleted and built for the pressed wargame.
+   `compute.pool` count: it is deleted and built for the pressed wargame. A
+   failed number whose build left no stack needs room in Nova's limits like
+   step 3.
 
 When none is left it answers `503 range_quota_full` at once; `range_unavailable`
 stays for a short failure (the cloud not answering). The `refill` service
