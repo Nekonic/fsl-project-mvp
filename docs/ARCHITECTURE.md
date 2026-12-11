@@ -240,7 +240,7 @@ bin/
   platform-rebuild            플랫폼 VM 재구축. 준비 확인만 urllib로 /api/auth/csrf/를 직접 찌름(bots/rest.py 안 거침)
   backup  prune               DB 백업(pg_dump custom format), 복원(--restore), 닫힌 할당 정리
   fetch-geoip                 Elasticsearch ingest-geoip DB(GeoLite2-City)를 deploy/elastic/ingest-geoip/에 받음
-  pick-origins                platform/sandbox/declaration.yaml의 internet origins 블록(ranking, origins)을 Cloudflare Radar 비율로 다시 만들어 출력. 비율을 새로 받을 때만 돌리고 출력은 손으로 붙여 넣음
+  pick-origins                platform/sandbox/declaration.yaml의 internet origins 블록 중 ranking 줄과 나라별 출발지 줄을 Cloudflare Radar 비율로 다시 만들어 출력. 크롤러와 스캐너 운영사 줄(`operator`가 있는 줄)은 만들지 않으므로 붙여 넣을 때 그대로 둠. 비율을 새로 받을 때만 돌리고 출력은 손으로 붙여 넣음
 platform/                     패키지 아님. manage.py와 pytest의 작업 디렉터리
   cr/          settings.py(CR_DB_HOST가 있으면 PostgreSQL, 없으면 SQLite)  logtime.py(로그 시각 UTC+9)  slow_requests.py(3초 넘은 요청을 로그에 남김)  passwords.py(비밀번호 해시, OWASP 최소 설정 Argon2id; 예전 PBKDF2 해시는 다음 로그인 때 바꿈)  urls.py  wsgi.py  schema.py(쪽별 스키마)
                secure_cookies.py(HTTPS 요청의 응답 쿠키에 secure를 붙임)
@@ -265,7 +265,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                suricata.py  경계: 룰 파일, -T 검사, 오프라인 -r 실행, 적용, 기본 룰 적재, 패킷 캡처,
                             터미널 reload 스냅샷 읽기, 로그를 끄는 룰(config: logging) 찾기,
                             통과한 테스트 목록 쓰기, 비우기
-               crs.py       경계: WAF 파일 여섯 개 읽기, 검사, 쓰기, nginx -t, reload, 되돌리기, limit_req의 rate와 키 읽기,
+               crs.py       경계: WAF 파일 다섯 개 읽기, 검사, 쓰기, nginx -t, reload, 되돌리기, limit_req의 rate와 키 읽기,
                             터미널 reload 스냅샷 읽기, 임시 인스턴스로 검사와 테스트, 통과한 테스트 목록 쓰기, 비우기
                kibana.py    경계: Kibana API, space, 거부 규칙, 초기 설정, 로그 인덱스 패턴
                edge.py      경계: infra nftables pool, spent 집합, conntrack 정리
@@ -294,13 +294,16 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                scratch.py(스태프 계정과 봇만 플레이한 워게임을 라운드와 기록까지 통째로 지움. manage.py remove_scratch_wargame)
                스태프 문제와 워게임 API, 학습자 읽기 API
                bot_catalog.py(steps.yaml 난이도 3단계 읽기)
-    round/     allocation.py  할당 열기, 하트비트, 닫기, 만료(열 때 만료된 할당 닫기와 오래된 할당 정리)
+    round/     allocation.py  할당 열기, 하트비트, 닫기, 만료(열 때 만료된 할당 닫기)
                lifecycle.py   라운드 만들기, 참가, 시작, catch_up(READS), 종료, 기권, 점수
                auth.py        PlayerTokenAuthentication, IsPlayer(side), InRound, IsOperator, OnAllocation
                player_tokens.py  플레이어 토큰 해시, 발급, 회수
                views_catch_up.py  CatchingUpView: 요청마다 reading.catch_up을 부름
                reading.py     할당 만료 확인과 catch_up(CR_READ_IN_BACKGROUND면 별도 스레드, 라운드마다 하나; 출발지 소진은 따로, 라운드마다 1초에 한 번까지)
-               site.py(사이트 패널 프록시)  retention.py  views.py(라운드, 할당, 스태프 range API)
+               site.py(사이트 패널 프록시)  views.py(라운드, 할당, 스태프 range API)
+               retention.py   닫힌 지 CR_RETAIN_CLOSED_MINUTES(기본 60분)가 지난 할당을 라운드, 이벤트, 알림과 함께 지움.
+                              지우기 전에 시작한 라운드마다 RoundRecord를 남김. refill 서비스의 읽기(reading.read_every_round의
+                              prune, 90일 지난 RoundRecord도 지움)와 manage.py prune(drop)이 부름
                bot_runs.py    봇 실행: 시작 때 자리마다 BotRun, 실행기의 수령(토큰 발급), 메모, 종료
                records.py     라운드 기록(점수와 복기 고정, 90일 보관)
                debrief.py     끝난 라운드의 복기: 봇 의도, 두 갈래 타임라인
@@ -406,7 +409,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
 
 | 대상 | 주인 파일 | 코드에 남은 예외 |
 |---|---|---|
-| Elasticsearch(검색, 삭제, bulk, ingest 파이프라인) | `telemetry/elastic.py` | Elasticsearch 설정 자체를 보는 acceptance 검사 `test/test_event_time.py`, `test/test_geoip_durable.py`, `test/test_origin_placement.py`, `test/test_waf_geolocation.py` |
+| Elasticsearch(검색, ingest 파이프라인 등록) | `telemetry/elastic.py` | Elasticsearch 설정 자체를 보는 acceptance 검사 `test/test_event_time.py`, `test/test_geoip_durable.py`, `test/test_origin_placement.py`, `test/test_waf_geolocation.py` |
 | 패킷 캡처(`tcpdump`) | `sandbox/suricata.py` | 없음 |
 | Suricata 프로세스(`-T`, `suricatasc`, reload, af-packet) | `sandbox/suricata.py` | 공용 range `deploy/range/topology.yaml`의 센서 장치 `cr-ids`가 룰 파일과 reload 명령을 적음 |
 | CRS/ModSecurity 설정과 nginx reload | `sandbox/crs.py` | `cr/config.py`의 기본값(WAF 파일 경로, reload 명령). 공용 range `deploy/range/topology.yaml`의 WAF 장치 `cr-waf`가 `files:`(방어 쪽이 고치는 WAF 파일)와 reload를 적음. acceptance 드라이버 `test/plays.py`가 WAF 터미널로 WAF 파일에 CRS 룰 텍스트를 씀 |
