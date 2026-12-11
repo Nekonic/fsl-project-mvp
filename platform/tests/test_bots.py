@@ -352,6 +352,17 @@ def test_the_attacker_prompt_tells_how_an_origin_is_spent_and_how_to_switch_orig
         assert named in prompt, named
 
 
+@pytest.mark.parametrize("side", ["attack", "defence"])
+def test_the_bot_prompt_counts_only_a_deny_spend_as_a_response_and_says_a_limit_req_spend_is_none(side):
+    prompt = " ".join(play.system_prompt(side).split())
+    defined = [sentence for sentence in re.split(r"(?<=\.) (?=[A-Z0-9*`])", prompt)
+               if re.search(r"\b[Rr]esponse\b\** is\b", sentence) and "spen" in sentence]
+
+    assert defined, "each side's prompt defines a response by an origin spend"
+    assert [sentence for sentence in defined if "`deny`" not in sentence
+            or "a `limit_req` spends the origin but is no response" not in sentence] == []
+
+
 def test_the_bot_prompt_says_a_penalty_loss_is_not_the_attacker_s_achievement_and_the_note_grades_no_score():
     prompt = play.system_prompt("attack", driving_the_cli=True)
 
