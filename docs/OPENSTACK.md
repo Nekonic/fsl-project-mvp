@@ -1560,7 +1560,11 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
    start, and prints the lines it changed. Every other line of the file,
    the identity, `compute.availability_zone` and the subnets among them,
    stays what the VM's first boot wrote; a change there takes
-   `up --replace`. `up --refresh` writes none of the four.
+   `up --replace`. `up --refresh` writes none of the four. Then it imports
+   the example wargames (`wargames/w<n>/wargame.json`) into a store that
+   never held a wargame; when one import fails, it deletes again what this
+   run imported, so the next `up` imports every example rather than finding
+   a store that holds one and importing none.
 5. It sends `POST fabric/`. It stops on drift (a resource that exists but
    differs from what the platform would create).
 6. It sends `DELETE leftovers/`, which removes what the ranges before this one

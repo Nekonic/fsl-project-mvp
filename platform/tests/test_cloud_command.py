@@ -544,13 +544,63 @@ def test_an_example_stored_under_another_number_stops_up():
         command().import_examples(Numbered([{"id": "w1", "version": None}]))
 
 
+class CutShort:
+    def __init__(self, failing=None, stored_anyway=False, deletes=True):
+        self.stored, self.calls = {}, []
+        self.failing, self.stored_anyway, self.deletes = failing, stored_anyway, deletes
+
+    def operation(self, operation_id, body=None, **named):
+        self.calls.append((operation_id, named))
+        if operation_id == "staff_wargames":
+            return 200, [{"id": wargame, "version": {"number": 1, "check_result": {"passed_by": "import"}}}
+                         for wargame in self.stored]
+        if operation_id == "staff_wargame_delete":
+            if not self.deletes:
+                return 0, {"errors": [{"code": "unreachable", "detail": "connection refused"}]}
+            return (204, {}) if self.stored.pop(named["wargame_id"], None) else (404, {"errors": [{"code": "not_found"}]})
+        made = named.get("into") or f"w{len(self.stored) + 1}"
+        if len([one for one in self.calls if one[0] == "staff_wargame_import"]) == self.failing:
+            if self.stored_anyway:
+                self.stored[made] = document_of(body)
+            return 0, {"errors": [{"code": "unreachable", "detail": "connection reset"}]}
+        self.stored[made] = document_of(body)
+        return 201, {"id": made}
+
+
+def document_of(body):
+    return body["wargame"]["name"]
+
+
+@pytest.mark.parametrize("stored_anyway", [False, True], ids=["refused", "stored-but-the-answer-was-lost"])
+def test_an_example_import_cut_short_is_taken_back_so_the_next_up_imports_every_example(stored_anyway):
+    store = CutShort(failing=2, stored_anyway=stored_anyway)
+
+    with pytest.raises(SystemExit, match="importing w2 answered 0") as refused:
+        command().import_examples(store)
+
+    assert store.stored == {}, (
+        f"the up that imported w1 and was cut off before w2 left {sorted(store.stored)}; every later up sees a "
+        f"store that held a wargame and never imports the rest")
+    assert "deleted again" in str(refused.value)
+    store.failing = None
+    assert command().import_examples(store) == ["w1", "w2"]
+
+
+def test_an_example_import_cut_short_names_what_it_could_not_take_back():
+    store = CutShort(failing=2, deletes=False)
+
+    with pytest.raises(SystemExit, match=r"w1 \(0: unreachable connection refused\) could not be deleted"):
+        command().import_examples(store)
+
+
 def test_up_calls_only_wargame_operations_the_schema_has():
     from bots import tools
 
     entries = tools.operation_entries(tools.contract())
 
-    assert {"staff_wargames", "staff_wargame_import", "staff_wargame_check", "staff_wargame_check_progress"} <= set(
-        entries)
+    assert {"staff_wargames", "staff_wargame_import", "staff_wargame_delete", "staff_wargame_check",
+            "staff_wargame_check_progress"} <= set(entries)
+    assert ("wargame_id", "path") in {(one["name"], one["in"]) for one in entries["staff_wargame_delete"][2]["parameters"]}
     assert ("include_deleted", "query") in {(one["name"], one["in"]) for one in entries["staff_wargames"][2]["parameters"]}
     assert ("into", "query") in {(one["name"], one["in"]) for one in entries["staff_wargame_import"][2]["parameters"]}
 

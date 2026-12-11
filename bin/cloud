@@ -203,17 +203,39 @@ def import_examples(platform, root: Path = ROOT) -> list[str]:
     if any(one.get("version") or one.get("deleted") for one in listed):
         return []
     held = {one["id"] for one in listed}
-    imported = []
+    imported, made = [], []
     for wargame, document in example_wargames(root):
-        status, body = platform.operation("staff_wargame_import", document, into=wargame if wargame in held else None)
+        into = wargame if wargame in held else None
+        status, body = platform.operation("staff_wargame_import", document, into=into)
+        if status == 201 and into is None:
+            made.append(body.get("id"))
         if status != 201:
-            raise Refused(f"cloud: importing {wargame} answered {status}: {said(body)}")
+            raise Refused(f"cloud: importing {wargame} answered {status}: {said(body)}"
+                          f"{taken_back(platform, held, made)}")
         if body.get("id") != wargame:
-            raise Refused(f"cloud: wargames/{wargame}/wargame.json was stored as {body.get('id')}, not {wargame}")
+            raise Refused(f"cloud: wargames/{wargame}/wargame.json was stored as {body.get('id')}, not {wargame}"
+                          f"{taken_back(platform, held, made)}")
         imported.append(wargame)
     if imported:
         print("imported the example wargames into a store that held none: " + ", ".join(imported), flush=True)
     return imported
+
+
+def taken_back(platform, held: set[str], made: list[str]) -> str:
+    status, listed = platform.operation("staff_wargames", include_deleted=True)
+    stored = [one["id"] for one in listed if one["id"] not in held] if status == 200 else []
+    taken = list(dict.fromkeys([*made, *stored]))
+    if not taken:
+        return ""
+    left = []
+    for wargame in taken:
+        status, body = platform.operation("staff_wargame_delete", wargame_id=wargame)
+        if status != 204:
+            left.append(f"{wargame} ({status}: {said(body)})")
+    if left:
+        return (f"; {', '.join(left)} could not be deleted again: delete it with DELETE /api/staff/wargames/<id>/ "
+                f"before the next up, which imports nothing into a store that holds a wargame")
+    return f"; {', '.join(taken)}, imported by this run, deleted again, so the next up imports every example"
 
 
 def owed_checks(platform, imported: list[str], root: Path = ROOT) -> list[str]:
