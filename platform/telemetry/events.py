@@ -149,9 +149,13 @@ def shown(event: Event, viewer: Viewer) -> dict:
             "body": shown_body(event.kind, event.body, viewer)}
 
 
-def newest(round_id: int, cursor: int) -> Page:
-    found = Event.objects.filter(round_id=round_id, id__gt=cursor).order_by("-id").values_list("id", flat=True).first()
-    return Page(events=[], next=found or cursor)
+def newest_seen(round_id: int, cursor: int, viewer: Viewer) -> int | None:
+    return (Event.objects.filter(round_id=round_id, id__gt=cursor, kind__in=visible_kinds(viewer)).order_by("-id")
+            .values_list("id", flat=True).first())
+
+
+def newest(round_id: int, cursor: int, viewer: Viewer) -> Page:
+    return Page(events=[], next=newest_seen(round_id, cursor, viewer) or cursor)
 
 
 def after(round_id: int, cursor: int, viewer: Viewer, limit: int = PAGE, kinds: frozenset[str] | None = None) -> Page:
@@ -161,14 +165,14 @@ def after(round_id: int, cursor: int, viewer: Viewer, limit: int = PAGE, kinds: 
         held = found[:limit]
         return Page(events=[shown(event, viewer) for event in held], next=held[-1].id if held else cursor,
                     more=len(found) > limit)
-    newest = Event.objects.filter(round_id=round_id, id__gt=cursor).order_by("-id").values_list("id", flat=True).first()
-    if newest is None:
+    last_seen = newest_seen(round_id, cursor, viewer)
+    if last_seen is None:
         return Page(events=[], next=cursor)
-    found = list(Event.objects.filter(round_id=round_id, id__gt=cursor, id__lte=newest, kind__in=wanted)
+    found = list(Event.objects.filter(round_id=round_id, id__gt=cursor, id__lte=last_seen, kind__in=wanted)
                  .order_by("id")[:limit + 1])
     held = found[:limit]
     more = len(found) > limit
-    return Page(events=[shown(event, viewer) for event in held], next=held[-1].id if more else newest, more=more)
+    return Page(events=[shown(event, viewer) for event in held], next=held[-1].id if more else last_seen, more=more)
 
 
 def every(round_id: int, viewer: Viewer, kinds: frozenset[str]) -> list[dict]:

@@ -93,3 +93,19 @@ def test_a_shared_read_shows_either_player_only_its_declared_keys_and_never_the_
 
     assert (set(body) if isinstance(body, dict) else set()) <= SHARED[path]
     assert [key for key in HELD_BACK if f'"{key}"' in answer.content.decode()] == []
+
+
+@pytest.mark.parametrize("query", ["", "tail=true", "kinds=action.sent"])
+@pytest.mark.parametrize("hidden", [("alert.seen", {"alert": 1, "engine": "waf", "signature": "sqli"}),
+                                    ("rule.applied", {"engine": "waf", "version": 2, "source": "terminal"}),
+                                    ("defence.mistake", {"mistake": "blocked", "engine": "waf", "count": 1,
+                                                         "left": 2})])
+def test_the_attacker_s_events_cursor_never_moves_past_its_own_last_event(browser, running, players, query,
+                                                                          hidden):
+    sent = log.append(running.pk, "action.sent", {"action": 1, "kind": "case", "status": 200})
+    log.append(running.pk, *hidden, player_side="defence")
+    browser.force_authenticate(players["attack"])
+
+    page = browser.get(f"/api/rounds/{running.pk}/events/?{query}").json()
+
+    assert page["next"] == sent.pk
