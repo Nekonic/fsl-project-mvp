@@ -309,7 +309,6 @@ def test_every_case_line_the_console_shows_carries_the_case_s_korean_title(monke
     Action.objects.create(round=found, player=rounds.playing(found, "attack", bot_name="b"), kind="case",
                           case_id="board-sqli-search", malicious=True, marker="m-1", correlation="marker",
                           source_ip="198.51.100.7", started=AT, ended=AT)
-    monkeypatch.setattr(debrief.lifecycle, "logged_actions", lambda round_: fired)
     monkeypatch.setattr(debrief.lifecycle, "actions", lambda round_: fired)
     monkeypatch.setattr(debrief.lifecycle.attack, "running", lambda round_: set())
     monkeypatch.setattr(debrief.lifecycle.attack, "origin_records", lambda round_: ())

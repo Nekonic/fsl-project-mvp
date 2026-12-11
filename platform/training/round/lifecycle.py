@@ -45,7 +45,6 @@ from training.traffic import customers
 from training.round import player_tokens
 from users import vpn as tunnels
 
-SIDES = ("attack", "defence")
 ENDED = Phase.ENDED.value
 RUNNING = Phase.RUNNING.value
 CREATED = Phase.CREATED.value
@@ -749,10 +748,6 @@ def catch_up(found: Round, at: datetime | None = None) -> str | None:
 
 def actions(found: Round):
     return attack.actions(found) + customers.benign_records(found)
-
-
-def logged_actions(found: Round):
-    return attack.logged_actions(found) + customers.benign_records(found)
 
 
 def score(found: Round, correlation: str | None = None) -> referee.RoundScore:

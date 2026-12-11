@@ -4,6 +4,7 @@ import pytest
 
 from domain.round_rules import (
     ALLOWED_MATCHUPS,
+    PLAYERS,
     AllocationState,
     Matchup,
     Phase,
@@ -12,7 +13,6 @@ from domain.round_rules import (
     ended,
     may_end,
     may_start_scored,
-    bot_sides,
     mistakes_counted,
     mistakes_left,
     one_player_holds_both_seats,
@@ -94,7 +94,7 @@ def test_a_fallen_objective_refuses_a_scored_round_only_when_its_secret_does_not
 
 
 def test_a_sandbox_round_is_a_1_1_round_one_player_holds_both_seats_of():
-    assert bot_sides("sandbox") == bot_sides("pvp") == ()
+    assert set(PLAYERS[Matchup.SANDBOX].values()) == set(PLAYERS[Matchup.PVP].values()) == {"human"}
     assert plays_a_problem("sandbox") is plays_a_problem("pvp") is False
     assert mistakes_counted("sandbox") is mistakes_counted("pvp") is True
     assert one_player_holds_both_seats("sandbox") is True

@@ -52,10 +52,6 @@ MANUAL_REASONS = ("ended_by_operator", "forfeit_attack", "forfeit_defence", "all
 END_REASONS = AUTOMATIC_REASONS + MANUAL_REASONS
 
 
-def bot_sides(matchup: str) -> tuple[str, ...]:
-    return tuple(side.value for side, client in PLAYERS[Matchup(matchup)].items() if client == BOT)
-
-
 def plays_a_problem(matchup: str) -> bool:
     return Matchup(matchup) not in WARGAME_MATCHUPS
 
