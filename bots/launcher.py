@@ -691,6 +691,13 @@ def restartable(transcript: Transcript, claimed: Mapping, restarts: int) -> bool
             and transcript.spent(int(claimed["max_turns"]), float(claimed["budget_usd"])) is None)
 
 
+def watch_of(claimed: Mapping, reader: CheckReader, closing: Closing, phase: str | None) -> Watch | EndWatch:
+    watcher = Watch if claimed["side"] in WATCHED_SIDES else EndWatch
+    watch = watcher(reader, closing.say, lambda: closing.want(announced=watch.announced), phase, end=closing.say_end,
+                    gone=closing.close)
+    return watch
+
+
 def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
     run = claimed["run"]
     run_key = secrets.token_urlsafe(32)
@@ -712,9 +719,7 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
         conversation = Conversation(None)
         closing = Closing(conversation.say, conversation.close, check=rewrite_asked(settings, claimed))
         reader = CheckReader(settings, claimed)
-        watcher = Watch if claimed["side"] in WATCHED_SIDES else EndWatch
-        watch = watcher(reader, closing.say, lambda: closing.want(announced=watch.announced), state.get("phase"),
-                        end=closing.say_end)
+        watch = watch_of(claimed, reader, closing, state.get("phase"))
 
         def started() -> subprocess.Popen:
             child = subprocess.Popen(child_command(transcript.left_of(claimed), len(system.encode()), user),

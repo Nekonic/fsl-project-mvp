@@ -202,8 +202,9 @@ token, say) finishes as exit `error`, no closing text, and the platform marks th
 Korean prose, judged per paragraph: a paragraph with fewer than one Hangul syllable per three Latin letters (code
 spans and URLs left out) is dropped, and so is a sentence of the bot's own working talk (budget, turns, cost,
 `pending`). Only an answer to the launcher's end message (or to its ask that follows) is the closing: a status or
-progress note the bot ended a turn with before that never is. When the run is over with no such answer (turns or
-budget spent, the token revoked), the launcher asks once for the intent note; when nothing Korean is left of the
+progress note the bot ended a turn with before that never is. When the run is over with no such answer, the launcher
+asks once for the intent note (a run whose turns or budget are spent, or whose token answers 401, gets no ask: its
+input is closed); when nothing Korean is left of the
 answer, it asks once more for the intent note in Korean before closing its input, and a closing still not Korean is
 sent empty. Before `bot_run_finish` the launcher reads the debrief again and sends as `intents` only the lines that
 name one of the row ids it handed the bot, the first line per row (at most 40); the raw closing is kept in the store

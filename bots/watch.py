@@ -341,11 +341,12 @@ def feed_text(feed: Feed, seen: Seen) -> str:
 
 class Watch:
     def __init__(self, read: Read, say: Callable[[str], None], close: Callable[[], None], phase: str | None,
-                 end: Callable[[str], None] | None = None):
+                 end: Callable[[str], None] | None = None, gone: Callable[[], None] | None = None):
         self.read = read
         self.say = say
         self.end = end or say
         self.close = close
+        self.gone = gone or close
         self.seen = Seen(phase=phase)
         self.idle = False
         self.closed = False
@@ -357,12 +358,12 @@ class Watch:
         with self.lock:
             self.idle = True
 
-    def stop(self) -> None:
+    def stop(self, seat_gone: bool = False) -> None:
         with self.lock:
             if self.closed:
                 return
             self.closed = True
-        self.close()
+        (self.gone if seat_gone else self.close)()
 
     def gathered(self, state: Mapping) -> Feed:
         seen = self.seen
@@ -405,7 +406,7 @@ class Watch:
         try:
             state = self.read("defence_state", {})
         except SeatGone:
-            self.stop()
+            self.stop(seat_gone=True)
             return
         if "phase" not in state:
             return
@@ -426,11 +427,13 @@ class Watch:
 
 class EndWatch:
     def __init__(self, read: Read, say: Callable[[str], None], close: Callable[[], None], phase: str | None,
-                 operation: str = "attack_state", end: Callable[[str], None] | None = None):
+                 operation: str = "attack_state", end: Callable[[str], None] | None = None,
+                 gone: Callable[[], None] | None = None):
         self.read = read
         self.say = say
         self.end = end or say
         self.close = close
+        self.gone = gone or close
         self.operation = operation
         self.side = operation.removesuffix("_state")
         self.phase = phase
@@ -444,12 +447,12 @@ class EndWatch:
         with self.lock:
             self.idle = True
 
-    def stop(self) -> None:
+    def stop(self, seat_gone: bool = False) -> None:
         with self.lock:
             if self.closed:
                 return
             self.closed = True
-        self.close()
+        (self.gone if seat_gone else self.close)()
 
     def tick(self) -> None:
         if self.closed:
@@ -457,7 +460,7 @@ class EndWatch:
         try:
             state = self.read(self.operation, {})
         except SeatGone:
-            self.stop()
+            self.stop(seat_gone=True)
             return
         except Unread:
             return

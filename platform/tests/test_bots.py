@@ -1507,15 +1507,23 @@ def test_a_defence_run_ends_and_closes_its_input_when_the_round_ends_while_a_fee
     assert seen.closed == 1 and watching.closed
 
 
-def test_a_defence_watch_whose_token_is_revoked_stops_and_closes_its_input(platform):
-    platform.on("GET", f"/api/rounds/{ROUND}/defence/state/", status=401, body={"errors": [{"code": "not_signed_in"}]})
-    reader = launcher.CheckReader(watch_settings(platform), claimed_run("defence"))
-    closed = []
-    watching = watch.Watch(reader, lambda text: None, lambda: closed.append(True), "running")
+@pytest.mark.parametrize("side", ["attack", "defence"])
+def test_a_watch_whose_token_is_revoked_stops_and_closes_the_bot_s_input_with_no_ask_for_a_note(platform, side):
+    platform.on("GET", f"/api/rounds/{ROUND}/{side}/state/", status=401, body={"errors": [{"code": "not_signed_in"}]})
+    claimed = claimed_run(side)
+    reader = launcher.CheckReader(watch_settings(platform), claimed)
+    typed = Typed()
+    conversation = launcher.Conversation(typed)
+    closing = launcher.Closing(conversation.say, conversation.close)
+    watching = launcher.watch_of(claimed, reader, closing, "running")
+    closing.say("opening")
+    closing.answered(result_of("검색창에 요청을 보내는 중입니다."))
 
     launcher.checked(watching, reader, 8.0)
+    closing.answered(result_of("요청이 401로 거부되었습니다."))
 
-    assert watching.closed and closed == [True]
+    assert watching.closed and typed.closed and closing.note == ""
+    assert [line["message"]["content"] for line in typed.lines] == ["opening"]
 
 
 def test_a_defence_run_ends_when_the_step_s_turns_are_spent_across_feeds():
