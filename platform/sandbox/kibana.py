@@ -12,9 +12,7 @@ from cr.config import KibanaConfig, build
 BASE_PATH = "/kibana"
 DATA_VIEW = "logs"
 ALERT_SEARCH = "alerts"
-ALERTS_QUERY = 'event_type : "alert" or (event.module : "nginx_access" and refused : true)'
 SESSION_COLUMNS = ("rule_id", "rule", "source_ip", "event_type", "url", "status")
-ALERT_COLUMNS = ("rule_id", "rule", "source_ip", "event_type", "url", "destination", "status")
 SESSION_SEARCH = "events"
 SESSION_SEARCH_TITLE = "Events"
 SETTINGS = {

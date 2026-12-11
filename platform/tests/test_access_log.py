@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 VHOSTS = ROOT / "deploy/roles/waf/sites.conf"
 FILEBEAT = ROOT / "deploy/filebeat/filebeat.yml"
 PIPELINE = ROOT / "deploy/elastic/ingest-pipeline.json"
+OBJECTS = ROOT / "deploy/kibana/objects.ndjson"
 
 
 def log_format() -> str:
@@ -147,14 +148,20 @@ def test_the_ingest_pipeline_dates_and_geolocates_an_access_record():
     assert located and located[0]["target_field"] == "src_geo" and located[0]["ignore_missing"] is True
 
 
+def alert_query():
+    (search,) = [one for one in map(json.loads, OBJECTS.read_text().splitlines())
+                 if one["type"] == "search" and one["id"] == kibana.ALERT_SEARCH]
+    return json.loads(search["attributes"]["kibanaSavedObjectMeta"]["searchSourceJSON"])["query"]["query"]
+
+
 def test_the_kibana_alert_search_shows_refused_access_records_only():
-    assert '(event.module : "nginx_access" and refused : true)' in kibana.ALERTS_QUERY
-    saved = (ROOT / "deploy/kibana/objects.ndjson").read_text()
+    assert '(event.module : "nginx_access" and refused : true)' in alert_query()
+    saved = OBJECTS.read_text()
     sources = [json.loads(line)["attributes"].get("kibanaSavedObjectMeta", {}).get("searchSourceJSON", "{}")
                for line in saved.splitlines()]
     queries = [json.loads(source)["query"]["query"] for source in sources if "nginx_access" in source]
 
-    assert queries and all(query == kibana.ALERTS_QUERY for query in queries)
+    assert queries and all(query == alert_query() for query in queries)
     assert saved.count("nginx_access") == len(queries), "nginx_access is named only in the saved objects' query"
     assert re.search(r"event\.module : \W*nginx\W", saved) is None
 
@@ -192,7 +199,7 @@ def test_a_modsecurity_record_with_no_rule_message_is_not_an_alert_in_kibana():
     assert "messages" in typed["alert"] and "isEmpty" in typed["alert"], (
         "review r22 A7: a 500 answer logged with no rule matched showed as an alert with rule -")
     assert "http" in typed
-    assert "modsecurity" not in kibana.ALERTS_QUERY
+    assert "modsecurity" not in alert_query()
 
 
 def test_an_access_line_carries_its_log_time_to_the_millisecond_so_requests_of_one_second_keep_their_order():

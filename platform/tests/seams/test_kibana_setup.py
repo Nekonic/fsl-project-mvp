@@ -8,6 +8,8 @@ from sandbox import kibana
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 OBJECTS = ROOT / "deploy/kibana/objects.ndjson"
 CONFIG = KibanaConfig(url="http://kibana:5601/kibana", objects=str(ROOT / "deploy/kibana/objects.ndjson"))
+ALERTS_QUERY = 'event_type : "alert" or (event.module : "nginx_access" and refused : true)'
+ALERT_COLUMNS = ("rule_id", "rule", "source_ip", "event_type", "url", "destination", "status")
 
 
 def saved_objects():
@@ -52,7 +54,7 @@ def test_no_saved_object_id_names_the_platform():
     )
 
 
-def test_the_alert_search_matches_what_the_console_links_to():
+def test_the_alert_search_shows_alerts_and_refused_requests_with_both_engines_columns_folded():
     (search,) = [item for item in saved_objects() if item["type"] == "search"]
     source = json.loads(search["attributes"]["kibanaSavedObjectMeta"]["searchSourceJSON"])
     runtime = json.loads(next(
@@ -60,10 +62,8 @@ def test_the_alert_search_matches_what_the_console_links_to():
     )["attributes"]["runtimeFieldMap"])
 
     assert search["id"] == kibana.ALERT_SEARCH
-    assert tuple(search["attributes"]["columns"]) == kibana.ALERT_COLUMNS, (
-        "the console's link replaces the columns, so the two must agree"
-    )
-    assert source["query"]["query"] == kibana.ALERTS_QUERY
+    assert tuple(search["attributes"]["columns"]) == ALERT_COLUMNS
+    assert source["query"]["query"] == ALERTS_QUERY
     assert {"rule", "rule_id", "source_ip", "destination", "url", "status"} <= set(runtime), (
         "Suricata and ModSecurity name the same thing differently; the data "
         "view folds each pair into one column"
