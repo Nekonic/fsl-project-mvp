@@ -430,6 +430,28 @@ def test_a_modsecurity_deny_of_an_address_counts_only_while_the_engine_refuses()
                                 customers) == ["73.0.0.11"], "nginx refuses in either mode"
 
 
+IP_DENY = 'SecRule REMOTE_ADDR "@ipMatch {listed}" "id:1001,phase:1,{action}"\n'
+
+
+@pytest.mark.parametrize("files, denied", [
+    ({HTTP: "deny unix:;\n"}, []),
+    ({HTTP: "deny 73.0.0.300;\n"}, []),
+    ({SETUP: "SecRuleEngine On\n", EXCLUSIONS: IP_DENY.format(listed="73.0.0.12", action="pass,log")}, []),
+    ({SETUP: "SecRuleEngine On\n", EXCLUSIONS: "# " + IP_DENY.format(listed="73.0.0.12", action="deny")}, []),
+    ({SETUP: "SecRuleEngine DetectionOnly\n",
+      EXCLUSIONS: '# SecAction "id:1000,phase:1,pass,ctl:ruleEngine=On"\n' + IP_DENY.format(listed="73.0.0.12",
+                                                                                            action="deny")}, []),
+    ({SETUP: "SecRuleEngine On\n", EXCLUSIONS: "# was here \\\n" + IP_DENY.format(listed="73.0.0.12", action="deny")},
+     ["73.0.0.12"]),
+    ({SETUP: "SecRuleEngine On\n", EXCLUSIONS: IP_DENY.format(listed="198.51.100.7,73.0.0.12", action="deny")},
+     ["73.0.0.12"]),
+    ({SETUP: "SecRuleEngine On\n", EXCLUSIONS: IP_DENY.format(listed="73.0.0.11", action="deny").replace("@", "!@")},
+     ["73.0.0.12"]),
+])
+def test_a_deny_counts_against_an_address_only_when_it_names_the_address_and_refuses(files, denied):
+    assert crs.denied_addresses(files, ["73.0.0.11", "73.0.0.12"], WAF) == denied
+
+
 def test_a_limit_req_is_below_the_floor_by_its_zone_s_rate_or_its_burst():
     zone = "limit_req_zone $binary_remote_addr zone=perip:10m rate={rate};\n"
 
