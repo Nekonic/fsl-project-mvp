@@ -271,3 +271,32 @@ def test_the_bot_texts_say_a_reload_shows_nothing_but_the_floor(text):
     assert "below the round's floor" in said
     for gone in ("checked unless", "warns which", "a normal customer's address is denied", "four minutes"):
         assert gone not in said, gone
+
+
+COUNT_WORDS = {"four": 4, "five": 5, "six": 6, "seven": 7}
+
+
+def openstack_analyst_account() -> str:
+    text = (ROOT / "docs/OPENSTACK.md").read_text(encoding="utf-8")
+    start = text.index("**The `analyst` account** (`deploy/roles/waf/analyst.sh`)")
+    return " ".join(text[start:text.index("**After the bakes**", start)].split())
+
+
+def test_openstack_s_analyst_account_writes_the_files_the_wrapper_copies():
+    said = openstack_analyst_account()
+    counted = re.findall(r"(\w+) (?:defence )?files", said)
+    span = re.search(r"write the \w+ defence files(.*?)in place or with", said)[1]
+    named = set(re.findall(r"[\w-]+\.conf|REQUEST-\d+|RESPONSE-\d+", span))
+    copied = assignments(NGINX, "DEFENCE_FILES")
+
+    assert all(Path(path).name in copied for path in WafConfig().files)
+    assert {word: COUNT_WORDS[word] for word in counted if word in COUNT_WORDS} == {
+        word: len(WafConfig().files) for word in counted if word in COUNT_WORDS}
+    assert named == {re.sub(r"-EXCLUSION.*", "", Path(path).name) for path in WafConfig().files}, span
+
+
+def test_openstack_s_analyst_account_says_a_reload_asks_the_platform_only_for_the_limit_req_floor():
+    said = openstack_analyst_account()
+
+    assert 'if ! listed "$sha" && limited "$staged"; then' in NGINX.read_text()
+    assert "rule test" not in said and "`limit_req` floor" in said

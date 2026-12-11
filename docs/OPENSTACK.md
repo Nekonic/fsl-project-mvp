@@ -1085,7 +1085,7 @@ at each.
 | Role | New name | What changed in `deploy/roles/<role>/` |
 |---|---|---|
 | `infra` | `cr-infra-bake2` | `edge.nft` declares the sets `pool` and `spent` (`type ipv4_addr`) and drops `ip saddr @spent` and then `ip saddr != @pool` from `wan` before the established accept, so an open keep-alive or sqlmap connection of a spent origin stops too and an address the platform never put in `pool` reaches nothing; `sandbox/edge.py` adds the addresses after each `slot-boot` load and flushes a spent origin's conntrack entries (package `conntrack`). `tcpdump` for `sandbox.suricata.capture` (probe recording), `/var/lib/cr-ruletest` (0700) for `sandbox.suricata.offline_test`, which runs the same pinned image and `/etc/suricata/suricata.yaml` with `-r` and reads the scratch `eve.json`, never `/var/log/suricata`. `log-relay.conf` relays the WAF's `nginx-access` lines instead of `nginx`, and its `nginx-error` lines (the error log origin loss is read from) |
-| `waf` | `cr-waf-bake3` (**(this cloud)**; `cr-waf-bake2` is taken) | `sites.conf` (then named `board.com.conf`) writes every request to `/var/log/nginx/access.json` as JSON (`time`, `client_ip`, `vhost`, `request`, `status`, `refused` from the one `$refused` map of 400 and 403, `request_id` from `X-Request-ID` when it has a marker's shape and empty otherwise, so a padded or repeated header cannot push the line past the shipper's 64 KiB), and `log-shipper.conf` ships it under Tag `nginx-access` in place of `refused.log`. `board.com.conf` also writes `error_log /var/log/nginx/error.log warn;`, which `log-shipper.conf` ships under Tag `nginx-error`, and includes the defence files `/etc/nginx/defence/http.conf` (at `http` level), `board.com.conf` and `corp.com.conf` (in each `server`). `install.sh` creates those three, `crs-setup.conf` (from the example), REQUEST-900 and RESPONSE-999 when absent. `probe.conf` and `probe-upstream.py` for `sandbox.crs.scratch_check` and `scratch_test`. `analyst.sh` creates the defence player's account and makes those six defence files analyst:analyst 0664 in root:analyst 1775 directories (2026-12-06; before, root:analyst 0664 files in root directories, where `sed -i` failed) |
+| `waf` | `cr-waf-bake3` (**(this cloud)**; `cr-waf-bake2` is taken) | `sites.conf` (then named `board.com.conf`) writes every request to `/var/log/nginx/access.json` as JSON (`time`, `client_ip`, `vhost`, `request`, `status`, `refused` from the one `$refused` map of 400 and 403, `request_id` from `X-Request-ID` when it has a marker's shape and empty otherwise, so a padded or repeated header cannot push the line past the shipper's 64 KiB), and `log-shipper.conf` ships it under Tag `nginx-access` in place of `refused.log`. `board.com.conf` also writes `error_log /var/log/nginx/error.log warn;`, which `log-shipper.conf` ships under Tag `nginx-error`, and includes the defence files `/etc/nginx/defence/http.conf` (at `http` level), `board.com.conf` and `corp.com.conf` (in each `server`). `install.sh` creates those three, `crs-setup.conf` (from the example), REQUEST-900 and RESPONSE-999 when absent. `probe.conf` and `probe-upstream.py` for `sandbox.crs.scratch_check` and `scratch_test`. `analyst.sh` creates the defence player's account and makes those six defence files analyst:analyst 0664 in root:analyst 1775 directories (2026-12-06; before, root:analyst 0664 files in root directories, where `sed -i` failed; since `cr-waf-bake12` the defence files are five, `server.conf` in place of the two site files) |
 
 `pool` holds a round's attack origins (filled when
 the round starts) or, for a probe allocation, the origin it wears (admitted before
@@ -1106,10 +1106,10 @@ disables its linger, ends its logind sessions and kills its processes):
 - can: log in by the per-player key `sandbox/jump.py` writes into its
   `authorized_keys` (bash, password field `*`); read `/etc/nginx` (the vhosts,
   `modsecurity.conf`, the CRS tree) and, through group `adm`,
-  `/var/log/nginx` and `/var/log/modsecurity`; write the six defence files
+  `/var/log/nginx` and `/var/log/modsecurity`; write the five defence files
   (analyst:analyst 0664): `crs-setup.conf`, REQUEST-900 and RESPONSE-999 under
-  `/etc/nginx/modsecurity/crs`, and `/etc/nginx/defence/http.conf`,
-  `board.conf` and `corp.conf`, in place or with `sed -i`, since their
+  `/etc/nginx/modsecurity/crs`, and `/etc/nginx/defence/http.conf` and
+  `server.conf`, in place or with `sed -i`, since their
   three directories are root:analyst 1775 (the sticky bit keeps the root-owned
   CRS files there out of reach, and the CRS rules load by name, so a new
   `.conf` beside the exclusion files loads nowhere); run `sudo nginx -t`, `sudo nginx -T`,
@@ -1124,15 +1124,16 @@ disables its linger, ends its logind sessions and kills its processes):
   removes any such group write bit), so the measurement config
   (`log_format`, `access_log`, the shipper) stays the platform's; read
   `/var/lib/cr-crstest` (0700); write `/var/lib/cr-reloaded` (root 0700),
-  where the wrapper's `-s reload`, `-t` and `-T` copy the six files without
+  where the wrapper's `-s reload`, `-t` and `-T` copy the five files without
   following a link (a link is refused), install the copies over the live
   paths as root-only files, refuse them when they set the platform's logging
-  or include a file; on `-s reload`, unless the files cannot refuse a request
-  (the CRS engine only detects and the nginx files are the round's starting
-  ones or hold only `allow`, `limit_req_zone`, `limit_conn_zone` and
-  `add_header`) or their hash is the platform's own reload in
-  `/var/lib/cr-reloaded/waf.passed`, the platform's rule test asked through
-  `waf.request` and answered in `waf.result` must pass them, at every reload;
+  or include a file; on `-s reload`, when `http.conf` or `server.conf` holds
+  a `limit_req` or `limit_req_zone` and their hash is not on the platform's
+  own list in `/var/lib/cr-reloaded/waf.passed`, it asks the platform through
+  `waf.request`, answered in `waf.result`, only whether every `limit_req`
+  keeps the wargame's floor, and refuses the reload naming that floor when
+  one is below it (DECISIONS 2026-12-06: the `limit_req` floor is the one
+  refusal for what the files would block);
   it runs `nginx -t`, reloads, waits for a new worker, writes the reload time
   (`at`) and then gives the files back to `analyst:analyst 0664` (a save
   during the reload is refused); forward ports or sockets over its ssh login
@@ -1141,16 +1142,21 @@ disables its linger, ends its logind sessions and kills its processes):
   `analyst` on `oif "lo"` and drops every other packet it sends
   (`meta skuid analyst drop`).
 
-The defence posture changes through those files, from the terminal or the
-defence API, and only to files a rule test of the round passed with no benign
-case refused; a reload done in the terminal is recorded the next time the
+The defence posture changes through those files from the terminal only, and
+a reload goes live without waiting for a test of the benign cases: the
+platform replays them against it in the background after it is live
+(DECISIONS 2026-12-06); a reload done in the terminal is recorded the next time the
 round's reads run, from that snapshot rather than the live files, so an edit
 made after the reload is neither recorded nor undone.
 
 **After the bakes**, name `compute.images.infra: cr-infra-bake2` and
 `compute.images.waf: cr-waf-bake3` in `cloud.yaml` and run `bin/cloud up
 --replace` (§7): every stack no allocation holds is stale and is rebuilt. Then,
-on one slot, the spec's checks for this step:
+on one slot, the spec's checks for this step, as they ran on 2026-11-23, when
+the site files were `board.conf` and `corp.conf` and a reload needed a passed
+rule test (`POST defence/waf/test/` and `POST defence/ids/rules/test/` are
+gone since 2026-12-06; since `cr-waf-bake12` the one site file is
+`server.conf`):
 
 ```bash
 sudo nft list set ip edge spent                    # on the infra: the set exists, empty until an origin is spent
