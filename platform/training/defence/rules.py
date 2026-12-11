@@ -88,10 +88,6 @@ def mistakes_made(found: Round) -> list[dict]:
     return mistakes.summary(found)["made"]
 
 
-def case_titles(found: Round) -> dict[str, str]:
-    return content.case_titles(found.snapshot)
-
-
 _customers_of: dict[tuple[int, str], tuple[str, ...]] = {}
 
 
