@@ -1381,17 +1381,30 @@ def test_a_standing_stack_whose_address_cannot_be_read_is_never_deleted(monkeypa
     assert replacing.calls == []
 
 
+HELD = "3" * 40
+HELD_SETTINGS = f"CR_IMAGE_TAG={HELD}\nCR_PUBLIC_URL=\nCR_TRUSTED_PROXIES=192.0.2.10/32\nCR_BOT_RUNS_MAX=5\n"
+
+
 class StandingPlatform(NewPlatform):
-    def __init__(self, handed_over=True, turnstile_kept=False):
+    target = "ubuntu@203.0.113.7"
+
+    def __init__(self, handed_over=True, turnstile_kept=False, failing=None, refused=SystemExit):
         super().__init__()
         self.handed_over = handed_over
         self.turnstile_kept = turnstile_kept
+        self.failing, self.refused = failing, refused
 
     def wait(self):
         self.ran.append("wait")
 
     def ssh(self, command, stdin=None, check=True):
         super().ssh(command, stdin, check)
+        if "rev-parse HEAD" in command:
+            return subprocess.CompletedProcess([], 0, f"{HELD}\n{HELD_SETTINGS}".encode())
+        if self.failing and self.failing in command:
+            if check:
+                raise self.refused("platform-rebuild: ssh exited 1: toomanyrequests")
+            return subprocess.CompletedProcess([], 1, b"", b"toomanyrequests")
         handed = "openstack-password" not in command or self.handed_over
         kept = "grep -q '^CR_TURNSTILE" not in command or self.turnstile_kept
         return subprocess.CompletedProcess([], 0 if handed and kept else 1, b"")
@@ -1424,13 +1437,65 @@ def test_a_refresh_moves_the_checkout_to_the_ref_pulls_and_recreates_the_platfor
     assert "-e '^CR_IMAGE_TAG='" in tag and "-e '^CR_TRUSTED_PROXIES='" in tag and "-e '^CR_BOT_RUNS_MAX='" in tag and not tag.startswith("sudo")
     assert host.fed[tag] == f"CR_IMAGE_TAG={HEAD}\nCR_PUBLIC_URL=\nCR_TRUSTED_PROXIES=192.0.2.10/32\nCR_BOT_RUNS_MAX=5\n".encode()
     assert ran[-1] == module.refresh_command()
-    assert ran.index(tag) > checkout and "pull --quiet" in ran[-1]
+    [pulled] = [i for i, command in enumerate(ran) if "docker pull" in command]
+    assert pulled < checkout and f"ghcr.io/nekonic/cr-platform:{HEAD}" in ran[pulled] and \
+        f"ghcr.io/nekonic/cr-bots:{HEAD}" in ran[pulled], "the ref's own images are pulled before the checkout moves"
+    assert checkout < ran.index(tag) < ran.index(module.pull_command()) < len(ran) - 1
+    assert "pull" not in ran[-1]
     assert "up -d --force-recreate --no-deps platform refill bots collector" in ran[-1], (
         "the platform's code and filebeat.yml are bind-mounted, so those services start again on the new checkout"
     )
     assert not [command for command in ran if re.search(r"chown|chmod|install -m|volume rm", command)]
     assert not re.search(r"\bdown\b|\s-v\b|--volumes|\brm\b", ran[-1])
     assert waited == ["203.0.113.7"] and elapsed == 42.0
+
+
+def test_a_refresh_whose_compose_pull_fails_puts_the_checkout_and_its_settings_back(monkeypatch):
+    module = rebuild()
+    host = StandingPlatform(failing="pull --quiet", refused=module.Refused)
+    refresh, waited = refreshing(monkeypatch, module, host)
+
+    with pytest.raises(module.Refused, match="put back"):
+        refresh()
+
+    checkouts = [command for command in host.ran if "checkout -q --detach" in command]
+    assert checkouts and HELD in checkouts[-1], (
+        f"the pull failed, the containers run the old images, yet /opt/cr (bind-mounted as /app) would name "
+        f"{HEAD[:12]}, and bin/facts reads that checkout as deployed: {checkouts}")
+    rewrites = [command for command in host.ran if "/opt/cr/.env.kept" in command]
+    assert host.fed[rewrites[-1]] == HELD_SETTINGS.encode()
+    assert not [command for command in host.ran if "--force-recreate" in command] and waited == []
+
+
+def test_a_refresh_whose_images_cannot_be_pulled_changes_nothing_on_the_vm(monkeypatch):
+    module = rebuild()
+    host = StandingPlatform(failing="docker pull", refused=module.Refused)
+    refresh, waited = refreshing(monkeypatch, module, host)
+
+    with pytest.raises(module.Refused, match="left as it was"):
+        refresh()
+
+    assert not [command for command in host.ran if "checkout" in command or ".kept" in command or
+                "compose" in command], host.ran
+    assert waited == []
+
+
+def test_a_refresh_that_cannot_read_the_commit_the_vm_holds_changes_nothing(monkeypatch):
+    module = rebuild()
+
+    class Unreadable(StandingPlatform):
+        def ssh(self, command, stdin=None, check=True):
+            if "rev-parse HEAD" in command:
+                self.ran.append(command)
+                return subprocess.CompletedProcess([], 0, b"fatal: not a git repository\n")
+            return super().ssh(command, stdin, check)
+
+    host = Unreadable()
+    refresh, waited = refreshing(monkeypatch, module, host)
+
+    with pytest.raises(module.Refused, match="cannot read the commit /opt/cr holds"):
+        refresh()
+    assert not [command for command in host.ran if "pull" in command or "checkout" in command] and waited == []
 
 
 def test_a_refresh_refuses_before_touching_the_vm_while_an_image_of_the_ref_is_not_built():

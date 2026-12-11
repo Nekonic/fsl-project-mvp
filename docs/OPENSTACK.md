@@ -1516,9 +1516,12 @@ uv run bin/cloud down
 ```
 
 `up --refresh` is the deploy of the review loop (DECISIONS 2026-12-02). On the
-standing platform VM it moves `/opt/cr` to the ref's commit (as `ubuntu`, the
+standing platform VM it pulls the ref's `cr-platform` and `cr-bots` images,
+moves `/opt/cr` to the ref's commit (as `ubuntu`, the
 way a sideload does), rewrites `CR_IMAGE_TAG` in `/opt/cr/.env`, runs
-`docker compose pull`, recreates `platform`, `refill`, `bots` and `collector`,
+`docker compose pull` (when a pull fails, it puts `/opt/cr` and those `.env`
+lines back where they were and stops, and the containers run on as they
+were), recreates `platform`, `refill`, `bots` and `collector`,
 runs `docker compose up -d` for the rest, waits for `/api/auth/csrf/` and
 prints the elapsed time. It keeps the store, the volumes and every file's
 owner, and leaves the slot stacks alone. It refuses while the stack is busy or

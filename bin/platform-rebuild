@@ -36,6 +36,7 @@ PLATFORM_UID = 10001
 CHECKOUT = "/opt/cr"
 STORE_SERVICES = "platform refill"
 REFRESHED_SERVICES = "platform refill bots collector"
+REFRESHED_SETTINGS = ("CR_IMAGE_TAG", "CR_PUBLIC_URL", "CR_TRUSTED_PROXIES", "CR_BOT_RUNS_MAX")
 SECOND_STACK = "-b"
 MANAGEMENT_PORT = "cr-platform.mgmt"
 CARRIED_FILES = (
@@ -993,10 +994,40 @@ def resume(cloud, environment: dict[str, str], address: str, sideload_pairs: lis
     wait_for_api(address)
 
 
+def images_pull_command(commit: str) -> str:
+    return " && ".join(f"sudo docker pull -q {REGISTRY}/{OWNER}/cr-{name}:{commit} >/dev/null" for name in IMAGES)
+
+
+def pull_command() -> str:
+    return f"cd {CHECKOUT} && sudo docker compose -f {CHECKOUT}/compose.yaml pull --quiet"
+
+
 def refresh_command() -> str:
     compose = f"sudo docker compose -f {CHECKOUT}/compose.yaml"
-    return (f"cd {CHECKOUT} && {compose} pull --quiet "
-            f"&& {compose} up -d --force-recreate --no-deps {REFRESHED_SERVICES} && {compose} up -d")
+    return f"cd {CHECKOUT} && {compose} up -d --force-recreate --no-deps {REFRESHED_SERVICES} && {compose} up -d"
+
+
+def held_checkout(host) -> tuple[str, bytes]:
+    names = "|".join(REFRESHED_SETTINGS)
+    asked = host.ssh(f"git -C {CHECKOUT} rev-parse HEAD && {{ grep -E '^({names})=' {CHECKOUT}/.env || true; }}")
+    commit, _, settings = asked.stdout.decode(errors="replace").partition("\n")
+    if not re.fullmatch(r"[0-9a-f]{40}", commit.strip()):
+        raise Refused(f"cloud: cannot read the commit {CHECKOUT} holds on {host.target}, so the platform was left "
+                      f"as it was")
+    return commit.strip(), settings.encode()
+
+
+def put_back(host, commit: str, settings: bytes) -> None:
+    host.ssh(f"git -C {CHECKOUT} checkout -q --detach {commit}")
+    host.ssh(lines_rewrite(f"{CHECKOUT}/.env", REFRESHED_SETTINGS), settings)
+    sync_venv(host, check=False)
+
+
+def refused_pull(pulled: subprocess.CompletedProcess, what: str) -> Refused | None:
+    if pulled.returncode == 0:
+        return None
+    said = pulled.stderr.decode(errors="replace").strip()
+    return Refused(f"cloud: {what} exited {pulled.returncode}: {said[-300:] or 'nothing'}")
 
 
 def refresh(cloud, address: str, clock=time.monotonic) -> float:
@@ -1016,14 +1047,26 @@ def refresh(cloud, address: str, clock=time.monotonic) -> float:
                           f"was left as it was; write both lines there and run the refresh again")
         if not turnstile:
             turnstile_off_said()
-        host.ssh(checkout_command(f"origin {shlex.quote(cloud.ref)}", commit))
-        host.ssh(lines_rewrite(f"{CHECKOUT}/.env", ("CR_IMAGE_TAG", "CR_PUBLIC_URL", "CR_TRUSTED_PROXIES",
-                                                 "CR_BOT_RUNS_MAX")),
-                 f"CR_IMAGE_TAG={commit}\nCR_PUBLIC_URL={cloud.public_url}\n"
-                 f"CR_TRUSTED_PROXIES={','.join(cloud.trusted_proxies)}\nCR_BOT_RUNS_MAX={cloud.bot_runs}\n".encode())
-        host.ssh(lines_rewrite(f"{CHECKOUT}/openstack.env", tuple(TURNSTILE_NAMES.values())),
-                 turnstile.encode())
-        sync_venv(host, check=False)
+        held_commit, held_settings = held_checkout(host)
+        refused = refused_pull(host.ssh(images_pull_command(commit), check=False), "docker pull")
+        if refused:
+            raise Refused(f"{refused}; the platform was left as it was")
+        try:
+            host.ssh(checkout_command(f"origin {shlex.quote(cloud.ref)}", commit))
+            host.ssh(lines_rewrite(f"{CHECKOUT}/.env", REFRESHED_SETTINGS),
+                     f"CR_IMAGE_TAG={commit}\nCR_PUBLIC_URL={cloud.public_url}\n"
+                     f"CR_TRUSTED_PROXIES={','.join(cloud.trusted_proxies)}\n"
+                     f"CR_BOT_RUNS_MAX={cloud.bot_runs}\n".encode())
+            host.ssh(lines_rewrite(f"{CHECKOUT}/openstack.env", tuple(TURNSTILE_NAMES.values())),
+                     turnstile.encode())
+            sync_venv(host, check=False)
+            refused = refused_pull(host.ssh(pull_command(), check=False), "docker compose pull")
+            if refused:
+                raise refused
+        except Refused as failed:
+            put_back(host, held_commit, held_settings)
+            raise Refused(f"{failed}; {CHECKOUT} and its .env were put back at {held_commit}, which the "
+                          f"containers still run") from failed
         host.ssh(refresh_command())
     wait_for_api(address)
     return clock() - started
