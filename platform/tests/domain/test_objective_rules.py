@@ -56,3 +56,16 @@ def test_a_waf_version_whose_replay_held_only_free_requests_answers_the_loss_whe
         "CLAUDE.md: the WAF refused the attack among the replayed requests: any one when only free requests "
         "were replayed")
     assert refused_none.responded is False
+
+
+def test_with_no_alert_a_waf_version_answers_when_it_refused_every_replayed_case_attack_though_a_free_request_passed():
+    case = action("m-case", 0, case_id="board-sqli-orderby-sqlmap", malicious=True)
+    browse = action("m-free", 5)
+    refusing_the_case = version(10, 2, {"m-case", "m-free"}, {"m-case"})
+
+    [answered] = breaches([loot()], [case, browse], [refusing_the_case])
+    [let_through] = breaches([loot()], [case, browse], [version(10, 2, {"m-case", "m-free"}, {"m-free"})])
+
+    assert (answered.detected, answered.responded, answered.response) == (False, True, refusing_the_case), (
+        "CLAUDE.md: when none alerted, the WAF refused the attack when it refused every replayed case attack")
+    assert let_through.responded is False
