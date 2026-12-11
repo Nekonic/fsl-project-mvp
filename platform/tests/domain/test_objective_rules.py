@@ -69,3 +69,20 @@ def test_with_no_alert_a_waf_version_answers_when_it_refused_every_replayed_case
     assert (answered.detected, answered.responded, answered.response) == (False, True, refusing_the_case), (
         "CLAUDE.md: when none alerted, the WAF refused the attack when it refused every replayed case attack")
     assert let_through.responded is False
+
+
+def test_a_case_several_objectives_name_stays_in_each_one_s_attack_actions_and_one_only_another_names_does_not():
+    sqlmap_case = ("board-sqli-orderby-sqlmap",)
+    objectives = [loot("board-auth-user-partial", cases=sqlmap_case), loot("board-auth-user-admin", cases=sqlmap_case),
+                  loot("board-auth-user-full", cases=sqlmap_case),
+                  ObjectiveRecord("board-xss-session", "board-xss-session", cases=("board-xss-script-tag-in-search",))]
+    sqlmap = action("m-sqlmap", 0, case_id="board-sqli-orderby-sqlmap", malicious=True, alerted=True)
+    xss = action("m-xss", 5, case_id="board-xss-script-tag-in-search", malicious=True)
+
+    lost = breaches(objectives, [sqlmap, xss])
+
+    assert [(one.key, one.window_actions, one.attributed_marker, one.detected) for one in lost] == [
+        ("board-auth-user-partial", 1, "m-sqlmap", True), ("board-auth-user-admin", 1, "m-sqlmap", True),
+        ("board-auth-user-full", 1, "m-sqlmap", True)], (
+        "review r19 A1: an action is never this objective's when another objective names its case and this one "
+        "does not; w1 names its four sqlmap cases under all three loot objectives")
