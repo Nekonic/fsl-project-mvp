@@ -8,6 +8,10 @@ import { errorLine, errorText, hasString, REFERENCE, t } from "./strings";
 const SRC = join(process.cwd(), "src");
 const REPO = join(SRC, "..", "..");
 const ABBREVIATION = /\b(TP|FP|FN|TN)\b/;
+const FRONT_ONLY_ERRORS = [
+  "not_a_problem_file", "not_a_problem_document", "not_a_wargame_file", "not_a_wargame_document", "range_build_failed",
+  "timeout", "network", "unknown", "choices", "at_line",
+];
 const UNREAD_UNTIL_DECIDED = [
   "missed.origin_spent_after_loss", "missed.other_origin_spent", "missed.version_before_alert", "missed.version_after_loss", "missed.version_not_replayed",
   "responded_by.origin_spent", "responded_by.waf_version",
@@ -78,6 +82,13 @@ describe("console strings", () => {
     const codes = errorCodesInSchema();
     expect(codes.length).toBeGreaterThan(50);
     expect(codes.filter((code) => !hasString(`error.${code}`))).toEqual([]);
+  });
+
+  it("keeps no error string for a code neither the schema nor the front end gives", () => {
+    const codes = new Set([...errorCodesInSchema(), ...FRONT_ONLY_ERRORS]);
+    expect(Object.keys(table).filter((key) => key.startsWith("error.") && !codes.has(key.slice("error.".length)))).toEqual([]);
+    const code = sources.map(({ text }) => text).join("\n");
+    expect(FRONT_ONLY_ERRORS.filter((error) => !code.includes(`"${error}"`) && !code.includes(`"error.${error}"`))).toEqual([]);
   });
 
   it("keeps no verdict label and no TP, FP, FN or TN abbreviation", () => {
