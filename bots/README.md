@@ -69,7 +69,8 @@ the answer is local, with the code `ssh_unavailable`.
 
 On the WAF, `analyst` can write the WAF files and run `sudo nginx -t`, `sudo nginx -T` and
 `sudo systemctl reload nginx`. A reload goes live as nginx reloads it and prints only nginx's own output; the one
-refusal is a `limit_req` below the round's floor. It is recorded as the next WAF version on the next API request,
+refusal for what the files would block is a `limit_req` below the round's floor, and a file that changes the
+platform's logging, includes another file or is not a regular file is refused too. It is recorded as the next WAF version on the next API request,
 like a human's reload in the terminal. The platform then replays the round's benign cases and the attacker's requests
 against that version in the background, for the response mark, and shows nothing of it. A human defender's mistake is
 a real customer's request the WAF refused while a version of theirs was live; an AI defender is never counted.

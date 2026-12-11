@@ -37,7 +37,8 @@
    posture가 정하지 않으면 `DetectionOnly`로 시작함. board 비밀번호를 새로 정하고 baseline을 읽음.
    출발지 주소를 채우고, Kibana space와 정상 고객 트래픽을 시작함.
 4. 라운드가 도는 동안 공격자는 kali에서 대상을 공격함. 방어자는 WAF 파일과 IDS 룰을 고침. 바꾼
-   WAF 파일은 reload하면 바로 반영되고(`limit_req`가 하한보다 낮을 때만 거부), IDS 룰도 바로 반영됨. 어느 쪽도
+   WAF 파일과 IDS 룰은 reload하면 바로 반영됨. 거부되는 것은 하한보다 낮은 `limit_req`, 그리고 로그 설정을 바꾸거나
+   다른 파일을 include하는 WAF 파일과 `config: logging` 룰처럼 플랫폼 기록을 가리는 변경뿐임. 어느 쪽도
    정상 요청에 대해 아무것도 알려 주지 않음. 실제 고객 요청이 WAF에 막히면 실수로 셈.
 5. 플랫폼은 API 요청이 올 때와 `refill` 서비스가 돌 때 라운드를 읽음. 알림을 모으고, 막힌 출발지를
    소진하고, 잃은 목표를 적음.
@@ -110,7 +111,7 @@
 
 ### reload 검사
 
-WAF reload의 유일한 거부인 `limit_req` 하한과 실수(실제 고객 요청이 WAF에 막힘)를 세는 규칙은
+WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록 변경, 실수(실제 고객 요청이 WAF에 막힘)를 세는 규칙은
 [DECISIONS.md](DECISIONS.md) "Current rules"의 Defence에 있음. 어느 reload도 정상 요청에 대해 아무것도 찍지 않음.
 
 - reload 래퍼는 로그 설정을 건드린 파일을 reload 전에 거부함. reload가 도는 동안은 그 파일을 저장할 수 없음.

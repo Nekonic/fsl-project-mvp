@@ -208,9 +208,17 @@ recording) earns no response. The reload itself is plain nginx: it goes live
 and the terminal prints only nginx's own output, no list of requests and no
 mistake count; the defender learns what it refused from the logs, as in real
 operation (2026-12-06, the user's ruling: "실전에서 뭐뭐떄문에 안됐다는건 나중에
-전화오고 로그로 그때 아는거지"). The one refusal is a `limit_req` below the
-wargame's floor, refused before it goes live, naming the floor, counting
-nothing. An IDS reload goes live with no test, no replay and no warning. The
+전화오고 로그로 그때 아는거지"). The one refusal for what the files would
+block is a `limit_req` below the wargame's floor, refused before it goes live,
+naming the floor, counting nothing. Apart from it the reload wrappers refuse,
+counting nothing, a change that would blind the platform's own records: on the
+WAF a defence file that sets what nginx or ModSecurity logs or the client
+address they log (`access_log`, `log_format`, `error_log`, `set_real_ip_from`,
+`SecAuditLog`, `ctl:audit` and the like), includes another file, or is not a
+regular file; on the sensor a rule with `config: logging`. A reloaded version
+that holds such a change anyway is put back to the previous one and logged as
+`rule.refused` (2026-11-22). Otherwise an IDS reload goes live with no test, no
+replay and no warning. The
 console has no rule pane and the API no rule test call; the terminal and
 Kibana are where the defender works (2026-12-06).
 

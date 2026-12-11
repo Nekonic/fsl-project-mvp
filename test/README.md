@@ -52,8 +52,11 @@ acceptance check reads as "passed".
    (`plays.nginx_said_only`); the platform replays the round's benign cases
    and the attacker's requests against that version in the background, and
    the replay decides only whether the version earns a response. The one
-   refusal is a `limit_req` below the wargame's floor, refused before it goes
-   live. An IDS reload goes live with no test (`plays.said_nothing_more`).
+   refusal for what the files would block is a `limit_req` below the
+   wargame's floor, refused before it goes live; apart from it the wrappers
+   refuse a change that would blind the platform's records (`CLAUDE.md`, "How
+   the score works"). An IDS reload goes live with no test
+   (`plays.said_nothing_more`).
 5. The score is read as the operator (`GET /api/rounds/<id>/score/`): the lost
    objectives with their detection and response marks, and the free actions by
    origin. A running round's score stays `pending` until the judge, so

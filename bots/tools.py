@@ -78,9 +78,10 @@ DESCRIPTIONS = {
     "defence_ids_version": "Read one recorded Suricata rule version with its text.",
     "defence_waf_terminal": "Get a short-lived shell on the WAF as analyst: a web terminal URL and an SSH jump grant. "
                             "The WAF files are writable there, with sudo nginx -t and an nginx reload. A reload goes "
-                            "live as nginx reloads it and prints only nginx's own output; it is refused only when a "
-                            "limit_req is below the round's floor. A reload is recorded as the next WAF version on the "
-                            "next request.",
+                            "live as nginx reloads it and prints only nginx's own output; it is refused when a "
+                            "limit_req is below the round's floor, or when a file changes the platform's logging, "
+                            "includes another file or is not a regular file. A reload is recorded as the next WAF "
+                            "version on the next request.",
     "defence_ids_terminal": "Get a short-lived shell on the Suricata sensor's host as analyst: a web terminal URL and "
                             "an SSH jump grant. The rule file is writable there, with the rule check and the rule "
                             "reload under sudo, sudo packet capture on the sensor's capture interface into your home and "
@@ -103,7 +104,8 @@ SHELL_DESCRIPTIONS = {
                         "terminal uses (defence_waf_terminal). Each call is a new login, so cd and variables do not carry "
                         "over. The WAF files are writable there, with sudo nginx -t, sudo nginx -T and sudo systemctl "
                         "reload nginx. A reload goes live as nginx reloads it and prints only nginx's own output; it "
-                        "is refused only when a limit_req is below the round's floor. A reload is recorded as the next "
+                        "is refused when a limit_req is below the round's floor, or when a file changes the platform's "
+                        "logging, includes another file or is not a regular file. A reload is recorded as the next "
                         "WAF version on the next request.",
     ("defence", IDS_SHELL): "Run one shell command on the Suricata sensor's host as analyst, over the same SSH grant "
                             "a human defender's IDS terminal uses (defence_ids_terminal). Each call is a new login. "
