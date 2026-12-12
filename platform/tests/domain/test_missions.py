@@ -88,6 +88,25 @@ def test_a_wrapper_option_s_value_and_a_shell_keyword_are_not_programs(line, pro
     assert programs_in(line) == programs
 
 
+@pytest.mark.parametrize(("line", "programs"), [
+    ("cat urls.txt | xargs -I{} sqlmap -u {} --batch", {"cat", "sqlmap"}),
+    ("xargs -n 1 -P 4 nmap -sV < hosts", {"nmap"}),
+    ("watch -n 30 nmap -sV 10.0.0.1", {"nmap"}),
+    ("watch 'nmap -sV 10.0.0.1'", {"nmap"}),
+    ('bash -c "sqlmap -u x --batch"', {"bash", "sqlmap"}),
+    ("sh -c 'sudo nmap board; curl x'", {"sh", "nmap", "curl"}),
+    ("/bin/bash -lc 'nmap board'", {"bash", "nmap"}),
+    ("bash script.sh", {"bash"}),
+])
+def test_a_program_xargs_watch_or_a_shell_s_command_string_runs_is_named(line, programs):
+    assert programs_in(line) == programs
+
+
+def test_sqlmap_through_xargs_and_nmap_through_watch_do_their_steps():
+    commands = ("cat urls.txt | xargs -I{} sqlmap -u {} --batch", "watch -n 30 nmap -sV 10.0.0.1")
+    assert steps_done((SCAN, SQLMAP), Trail(commands=commands)) == {"scan", "sqlmap"}
+
+
 def test_a_program_inside_a_loop_does_the_command_step():
     assert steps_done((SCAN,), Trail(commands=("while true; do nmap -sV board; done",))) == {"scan"}
     assert steps_done((SCAN, SQLMAP), Trail(commands=("sudo -u sqlmap nmap board",))) == {"scan"}

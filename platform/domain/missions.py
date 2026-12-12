@@ -17,7 +17,9 @@ KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 PROGRAM = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,63}")
 SEPARATORS = frozenset({";", "&&", "||", "|", "&", "(", ")"})
 PREFIXES = frozenset({"sudo", "time", "nohup", "env", "exec", "command", "timeout", "nice", "stdbuf",
-                      "proxychains", "proxychains4", "torsocks"})
+                      "proxychains", "proxychains4", "torsocks", "xargs", "watch"})
+SHELLS = frozenset({"bash", "sh", "dash", "zsh"})
+COMMAND_STRING_OPTION = re.compile(r"-[A-Za-z]*c[A-Za-z]*")
 OPTION_VALUES = {
     "sudo": frozenset({"-C", "-D", "-g", "-p", "-R", "-r", "-t", "-T", "-U", "-u", "--close-from", "--chdir",
                        "--group", "--prompt", "--chroot", "--role", "--type", "--command-timeout", "--other-user",
@@ -158,10 +160,20 @@ def words_of(line: str) -> list[str]:
         return line.split()
 
 
+def command_string(after_shell: list[str]) -> str:
+    for at, word in enumerate(after_shell[:-1]):
+        if word in SEPARATORS:
+            return ""
+        if COMMAND_STRING_OPTION.fullmatch(word):
+            return after_shell[at + 1]
+    return ""
+
+
 def programs_in(line: str) -> frozenset[str]:
     found: set[str] = set()
+    words = words_of(line)
     leading, wrapper, value_next = True, "", False
-    for word in words_of(line):
+    for at, word in enumerate(words):
         if word in SEPARATORS:
             leading, wrapper, value_next = True, "", False
             continue
@@ -183,8 +195,14 @@ def programs_in(line: str) -> frozenset[str]:
             continue
         if wrapper and DURATION.fullmatch(word):
             continue
-        found.add(PurePosixPath(word).name)
         leading = False
+        if wrapper == "watch" and any(part.isspace() for part in word):
+            found |= programs_in(word)
+            continue
+        program = PurePosixPath(word).name
+        found.add(program)
+        if program in SHELLS:
+            found |= programs_in(command_string(words[at + 1:]))
     return frozenset(found)
 
 
