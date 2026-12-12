@@ -16169,6 +16169,7 @@ refuses a question unless `~/.cache/fsl-work/questions.md`, written in the last
 | `동작:` | the code or document that decides the behaviour | a `file:line` followed by a backtick quote found within three lines of that line, in a file this session's own tool calls named (an agent's citation does not count) |
 | `일어나는 길:` | who does what for the case to happen, and that it can | the same citation check |
 | `시나리오:` | who does what on which screen or command, what the platform records, what the result shows, told from the code | three numbered steps or more and two citations or more, each checked like the others |
+| `동기:` | who in a real round does it (learner, AI attacker, defender, customer), why, what they gain, by accident or only on purpose | says 실수로 or 일부러; on purpose only with no 실수로 needs the 2026-12-08 known-gap rule named under `규칙:` |
 | `규칙:` | the rules checked (CLAUDE.md "Do not ask", the current rules here) and why none decides it | names CLAUDE.md or DECISIONS |
 
 What the user reads (the question, the option labels and descriptions) carries
@@ -16176,6 +16177,6 @@ no code names (snake_case, camelCase, file paths, backticks) and none of the
 words in `asked-words.txt`; the question itself tells the scenario in
 numbered steps, because the user may see only the question window, and is at
 most 450 characters. The user added, after the first version of this hook:
-"차라리 시나리오를 정확하게 해놔", and when the session then started a live round to reproduce it: "재현하지 말고 말로 하라고". The scenario is told from the code it cites, not run. Tests: `platform/tests/test_guardrails.py`
+"차라리 시나리오를 정확하게 해놔", and when the session then started a live round to reproduce it: "재현하지 말고 말로 하라고". The scenario is told from the code it cites, not run. The owner then asked for the story as it happens in a round, not as the code path: "코드를 보지말고 … 시나리오로 풀어서 설명해보라고". Told that way, the copied marker needs a learner who opens the browser's developer tools, knows the platform groups requests by that header and pastes it on purpose, to gain only an X in the debrief of a game with no score; the 2026-12-08 rule (a defect a normal learner cannot reach by accident that only blurs their own range's records stays a known gap) decides it, and it should never have been asked. Hence the `동기:` line. Tests: `platform/tests/test_guardrails.py`
 (`test_a_question_*`, `test_code_names_and_long_questions_*`).
 

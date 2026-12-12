@@ -935,8 +935,17 @@ GOOD_RECORD = """## 세 번째 실수
   1. 방어자가 버전 2, 3, 4에서 고객 요청을 막음 core/rules.py:2 `return MISTAKES_ALLOWED`
   2. 마지막 출발지를 deny로 막음 core/abuse.py:2 `return players`
   3. 결과에 출발지 소진으로 나옴
+- 동기: 방어자가 룰을 고치다가 실수로 고객을 막음
 - 규칙: CLAUDE.md "The third mistake ends the round" 는 어느 사건이 먼저인지 정하지 않음
 """
+
+
+def test_a_question_whose_record_gives_no_motive_or_skips_the_known_gap_rule_is_denied(tmp_path):
+    assert "'동기:'" in asked_in(tmp_path, GOOD_RECORD.replace("실수로 ", ""), PLAIN_QUESTION)
+    purpose = GOOD_RECORD.replace("실수로 고객을 막음", "일부러 고객을 막음")
+    assert "12-08" in asked_in(tmp_path, purpose, PLAIN_QUESTION)
+    assert asked_in(tmp_path, purpose.replace("정하지 않음", "정하지 않고 12-08 규칙은 자기 range 기록만이 아님"),
+                    PLAIN_QUESTION) == ""
 
 
 def test_a_question_with_no_record_of_the_mechanism_is_denied(tmp_path):
