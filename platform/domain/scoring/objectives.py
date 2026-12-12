@@ -96,7 +96,7 @@ def attempts(cases: Sequence[CaseRecord], result: CorrelationResult,
             detected=detected,
             detection_ids=surviving,
             source_ip=case.source_ip,
-            first_alert_at=min((alerts[one].timestamp for one in alerting), default=None) if detected else None,
+            first_alert_at=min((alerts[one].timestamp for one in alerting), default=None),
             refused=case.refused,
         ))
     return tuple(made)

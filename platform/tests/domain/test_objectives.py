@@ -625,3 +625,35 @@ def test_a_waf_access_log_refusal_does_not_open_the_response_clock():
     found = scored(cases, alerts, [refusing(20, "a-first", "a-dump")], taken=60)
 
     assert found.responded is False
+
+
+SCANNER = "Found User-Agent associated with security scanner"
+
+
+def test_the_response_clock_opens_at_the_first_alert_of_the_actions_even_one_that_does_not_survive_expect():
+    cases = [sqli("m-tampered", 0, expect="SQL"), sqli("m-next", 40, expect="SQL")]
+    alerts = [DetectionRecord("scanner", at(0.5), None, "m-tampered", "waf", "913100", SCANNER),
+              DetectionRecord("sqli", at(40.5), None, "m-next", "waf", "942100", "SQL Injection Attack Detected")]
+
+    found = scored(cases, alerts, [refusing(20, "m-tampered", "m-next")], taken=60)
+
+    assert (found.responded, found.response_seconds) == (True, 20), (
+        "user-orders #203 c7: the defender saw 913100 at 0.5 s and set version 2 at 20 s; the debrief said it came "
+        "before any alert because only the SQL alert at 40.5 s opened the clock")
+
+
+@pytest.mark.parametrize("second, version_at, responded", [
+    (("920320", "Missing User Agent Header"), 3, False),
+    (("920320", "Missing User Agent Header"), 20, True),
+    (("942100", "SQL Injection Attack Detected"), 20, True),
+])
+def test_a_waf_version_between_two_alerts_of_one_action_counts_from_the_earlier(second, version_at, responded):
+    cases = [CaseRecord("sqli", "sqli", True, "marker", "m-run", ORIGIN_A, at(0), at(60), expect="SQL")]
+    alerts = [DetectionRecord("first", at(5), ORIGIN_A, "m-run", "waf", "913100", SCANNER),
+              DetectionRecord("second", at(40), ORIGIN_A, "m-run", "waf", *second)]
+
+    found = scored(cases, alerts, [refusing(version_at, "m-run")], taken=90)
+
+    assert found.responded is responded, (
+        "user-orders #203 r4: the clock opens at the earliest alert of the action, whether or not it survives "
+        "expect; the first action's start only when no alert came at all")
