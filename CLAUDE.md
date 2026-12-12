@@ -93,14 +93,18 @@ agent report whose unchecked items carry no command it ran and no reason (check
 14). Since 2026-12-12 `.claude/hooks/before-question.py` refuses an
 AskUserQuestion unless `~/.cache/fsl-work/questions.md`, written in the last
 30 minutes, holds a section per question header: the mechanism and how the
-case can happen, each with a file:line and a quote of that line from a file
-this session opened itself, a numbered scenario of three steps or more
-told from the code it cites (read, not run), who in a real round does it
-and why (a learner by accident in play, a learner on purpose for some gain in
-play, or only someone out to break the system, which is not a learner's
-problem and is not asked), and the CLAUDE.md or DECISIONS rules checked;
-the question itself carries the scenario in numbered steps, no code names,
-and no more than 450 characters. Each hook was added
+case can happen, each a file:line and a quote that this session's own Read,
+Grep or Bash output showed (or a `코드 없음:` line saying why no code decides
+it yet), a numbered scenario of three steps or more told from the code it
+cites (read, not run), a motive tagged `[실수]` (a learner by accident in
+play), `[일부러]` with what a learner gains in play, or `[설계]` for a
+no-code choice (`[시스템 파괴]`, only someone out to break the system, or a
+gain that is only a debrief mark refuses: not a learner's problem, not
+asked), and the nearest rule quoted from CLAUDE.md, DECISIONS or
+user-orders; the question itself tells the record's steps word for word, no
+code names, at most three questions a call with the recommended option
+first, and no more than 450 characters; the hook checks this form, not
+whether a claim is true. Each hook was added
 because a written rule had not stopped a mistake, and each refuses one narrow
 thing; its message says why. When its words seem to ask for more (stop all
 work, ask, wait), do what the user evidently wants: on 2026-12-03 an Esc

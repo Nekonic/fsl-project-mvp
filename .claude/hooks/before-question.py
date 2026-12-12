@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 
+import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
 import time
+from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
 WORK = Path(os.environ.get("CR_WORK_DIR") or Path.home() / ".cache/fsl-work")
@@ -12,36 +15,63 @@ RECORD = "questions.md"
 OLDEST_SECONDS = 30 * 60
 TAIL_BYTES = 4_000_000
 LONGEST_QUESTION = 450
+MOST_QUESTIONS = 3
 FEWEST_STEPS = 2
 FEWEST_RECORD_STEPS = 3
-NEAR_LINES = 3
-LABELS = {"동작": "동작:", "길": "일어나는 길:", "시나리오": "시나리오:", "동기": "동기:", "규칙": "규칙:"}
-BY_ACCIDENT = re.compile(r"실수로")
-ON_PURPOSE = re.compile(r"일부러")
-BREAKING = re.compile(r"망가뜨|파괴")
-STEP = re.compile(r"(?:^|\s)\d{1,2}[.)]\s")
 FEWEST_STEP_CITATIONS = 2
+NEAR_LINES = 3
+LABELS = {"동작": "동작:", "길": "일어나는 길:", "코드 없음": "코드 없음:", "시나리오": "시나리오:", "동기": "동기:",
+          "규칙": "규칙:"}
+READING_TOOLS = {"Read", "Grep", "Bash"}
+RULE_FILES = {"CLAUDE.md", "DECISIONS.md", "user-orders.md"}
+PRACTITIONER_WORDS = {"limit_req", "access_log", "error_log", "vCPU", "CLAUDE.md"}
+KINDS = ("실수", "일부러", "시스템 파괴", "설계")
+KIND = re.compile(r"\[([^\]]+)\]")
+BREAKER = re.compile(r"(?:망가뜨리|파괴하|파괘하|부수|악용하)려는\s*(?:사람|사용자|이)"
+                     r"|(?:시스템|플랫폼)[을를]?\s*(?:망가뜨리|파괴하|파괘하|부수|악용하)려")
+GAIN = re.compile(r"얻는 것:\s*(.*)")
+NO_GAIN = re.compile(r"^(?:없|아무|딱히|별로)|얻(?:는|을)\s*(?:것|게)[이은도]?\s*없")
+MARK_ONLY = re.compile(r"(?:탐지|대응)\s*[·,/와과]?\s*(?:대응\s*)?[OX]|(?:탐지|대응|판정)\s*(?:표시|결과)|점수|복기")
+PLATFORM_INSIDE = re.compile(r"^(?:플랫폼|판정|코드|함수)[이가은는]\s")
+STEP = re.compile(r"(?:^|\s)\d{1,2}[.)]\s")
 CITED_QUOTE = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)*[\w-]+\.[A-Za-z]{1,5}):(\d+)\s*`([^`\n]+)`")
-RULE_SOURCE = re.compile(r"CLAUDE\.md|DECISIONS")
+ASCII_NAME_EDGE_BEFORE = r"(?<![A-Za-z0-9_-])"
+ASCII_NAME_EDGE_AFTER = r"(?![A-Za-z0-9_])"
 CODE_LIKE = re.compile(
-    r"`|\b[a-z][a-z0-9]*_[a-z0-9_]+\b|\b[a-z]+[A-Z][A-Za-z]+\b|(?:[\w-]+/)+[\w-]+\.[A-Za-z]{1,5}|\b[\w-]+\.(?:py|ts|tsx|sh|yaml|json|md)\b")
+    r"`"
+    rf"|{ASCII_NAME_EDGE_BEFORE}[a-z][a-z0-9]*_[a-z0-9_]+{ASCII_NAME_EDGE_AFTER}"
+    rf"|{ASCII_NAME_EDGE_BEFORE}[a-z]+[A-Z][A-Za-z]+{ASCII_NAME_EDGE_AFTER}"
+    r"|(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_-]+\.[A-Za-z]{1,5}"
+    rf"|{ASCII_NAME_EDGE_BEFORE}[A-Za-z0-9_-]+\.(?:py|ts|tsx|sh|yaml|json|md){ASCII_NAME_EDGE_AFTER}"
+    rf"|{ASCII_NAME_EDGE_BEFORE}[A-Z][A-Za-z]*(?:-[A-Z][A-Za-z]*)+(?![A-Za-z0-9_-])")
 WHY = (
     "2026-12-12에 점검 에이전트가 적은 질문을 직접 확인하지 않고 옮겼다가 사용자가 세 번 되물었습니다: "
-    "\"이게 가능한지부터 근거를 가져와\", \"일목요연하게 다시\", \"너 메커니즘 다시보고와\", \"차라리 시나리오를 정확하게 해놔\", \"재현하지 말고 말로 하라고\", \"코드를 보지말고 … 시나리오로 풀어서 설명해보라고\", \"그건 이 시스템 파괘하려는 사람만 하는 거잖아 구분하라고\". 실수를 버전 단위가 아니라 "
+    "\"이게 가능한지부터 근거를 가져와\", \"일목요연하게 다시\", \"너 메커니즘 다시보고와\", \"차라리 시나리오를 정확하게 해놔\", "
+    "\"재현하지 말고 말로 하라고\", \"코드를 보지말고 … 시나리오로 풀어서 설명해보라고\", "
+    "\"그건 이 시스템 파괘하려는 사람만 하는 거잖아 구분하라고\". 실수를 버전 단위가 아니라 "
     "요청 단위로 잘못 적었고, 기록된 규칙으로 정할 수 있는 것을 물었습니다. 사용자: \"하네스좀 업그레이드 … 앞으로 이런일 안나오게\" "
     "(DECISIONS 2026-12-12)."
 )
 NO_RECORD = (
     "질문 기록 {record}이(가) 없거나 30분보다 오래됐습니다. 묻기 전에 질문마다 이 파일에 '## <header>' 절을 쓰세요. "
-    "절에는 세 줄이 있어야 합니다: '동작:' 그 동작을 정하는 코드나 문서를 직접 열어 본 파일:줄 `그 줄의 글` 인용, "
-    "'일어나는 길:' 누가 무엇을 해서 그 상황이 생기는지와 그것이 가능하다는 파일:줄 `인용`, "
-    "'시나리오:' 누가 어느 화면이나 명령에서 무엇을 하고 플랫폼이 무엇을 기록해 결과에 무엇이 나오는지 번호 단계 셋 이상, "
-    "단계마다 그 단계를 정하는 코드의 파일:줄 `인용`(둘 이상; 라운드를 돌려 재현하지 않고 코드를 읽어 말로 씀), "
-    "'동기:' 실제 라운드에서 누가(학습자, AI 공격 봇, 방어자, 고객) 왜 그렇게 하는지, 셋 중 하나로: 플레이 중 실수로, "
-    "플레이하며 일부러(얻는 것과 함께), 시스템을 망가뜨리려는 사람만; 셋째는 학습자 문제가 아니므로 묻지 않고 기록만 함, "
-    "'규칙:' CLAUDE.md의 'Do not ask' 목록과 DECISIONS 맨 위 규칙 가운데 이것을 정하는 규칙이 없는 이유. "
-    "질문 글에도 그 시나리오를 번호 단계로 씁니다(사용자는 질문 창만 볼 수 있음). "
-    "규칙으로 정해지면 묻지 말고 정해서 보고합니다. " + WHY
+    "인용은 모두 파일:줄 `그 줄의 글`이고, 이 세션이 Read, Grep, Bash로 직접 읽어 결과에 나온 줄이어야 합니다"
+    "(에이전트 보고와 질문 기록을 쓰거나 읽는 호출은 안 셈). 절의 줄: "
+    "'동작:' 그 동작을 정하는 코드나 문서의 인용, "
+    "'일어나는 길:' 누가 무엇을 해서 그 상황이 생기는지와 그것이 가능하다는 인용, "
+    "정할 코드가 아직 없으면 이 두 줄 대신 '코드 없음:' 왜 코드가 정하지 않는지, "
+    "'시나리오:' 누가 어느 화면이나 명령에서 무엇을 하고 결과에 무엇이 나오는지 번호 단계 셋 이상, 단계 끝에 그 단계를 정하는 "
+    "인용(코드가 있으면 둘 이상; 라운드를 돌려 재현하지 않고 코드를 읽어 말로 씀), "
+    "'동기:' 맨 앞에 [실수], [일부러], [시스템 파괴] 가운데 하나(정할 코드가 없는 설계 질문은 [설계])와 실제 라운드에서 "
+    "누가(학습자, AI 공격 봇, 방어자, 고객) 왜 그렇게 하는지; [일부러]는 '얻는 것:'에 학습자가 플레이에서 얻는 것을 씀"
+    "(탐지·대응 표시는 점수 없는 복기의 피드백이라 얻는 것이 아님); [시스템 파괴]는 묻지 않음, "
+    "'규칙:' 이것에 가장 가까운 규칙을 CLAUDE.md, docs/DECISIONS.md, user-orders.md에서 찾아 인용하고 왜 이 경우를 정하지 "
+    "않는지. 질문 글에는 기록의 시나리오 단계를 인용을 뺀 글 그대로 번호를 붙여 씀(사용자는 질문 창만 볼 수 있음). "
+    "규칙으로 정해지면 묻지 말고 정해서 보고합니다. 어느 동기인지 헷갈리면: 학습자가 플레이에서 얻는 것을 한 줄로 못 쓰면 "
+    "[시스템 파괴]로 보고 묻지 않습니다. " + WHY
+)
+BREAKER_NOT_ASKED = (
+    "시스템을 망가뜨리려는 사람만 하는 일은 학습자 문제가 아님: 묻지 않음. 그 사람의 라운드만 흐리면 DECISIONS에 시스템 "
+    "악용으로 기록하고, 다른 회원의 라운드, 플랫폼, 저장소, 서버를 해치면 보안 결함으로 묻지 않고 고침(DECISIONS 2026-12-12)"
 )
 
 
@@ -71,61 +101,113 @@ def labelled(section: str) -> dict[str, str]:
     return found
 
 
-def quote_holds(root: Path, name: str, line: int, quote: str) -> bool:
-    path = root / name
-    if not path.is_file():
-        return False
+def collapsed(text: str) -> str:
+    return " ".join(text.split())
+
+
+def located(root: Path, name: str) -> Path | None:
+    for base in (root, WORK):
+        if (base / name).is_file():
+            return base / name
+    return None
+
+
+def quote_holds(path: Path, line: int, quote: str) -> bool:
     try:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return False
     if line < 1 or line > len(lines):
         return False
-    near = "\n".join(lines[max(0, line - 1 - NEAR_LINES):line + NEAR_LINES])
-    return " ".join(quote.split()) in " ".join(near.split())
+    return collapsed(quote) in collapsed("\n".join(lines[max(0, line - 1 - NEAR_LINES):line + NEAR_LINES]))
 
 
-def session_tool_inputs(transcript: str) -> str | None:
+def result_text(content) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(str(part.get("text") or "") for part in content if isinstance(part, dict))
+    return ""
+
+
+def session_reads(transcript: str) -> list[tuple[str, str]] | None:
     path = Path(transcript or "")
     if not path.is_file():
         return None
     with path.open("rb") as handle:
         handle.seek(max(0, path.stat().st_size - TAIL_BYTES))
         lines = handle.read().decode("utf-8", errors="replace").splitlines()
-    inputs = []
+    calls: dict[str, str] = {}
+    reads = []
     for line in lines:
         try:
             entry = json.loads(line)
         except ValueError:
             continue
-        if entry.get("type") != "assistant":
-            continue
         content = (entry.get("message") or {}).get("content")
-        inputs += [json.dumps(block.get("input", {}), ensure_ascii=False)
-                   for block in content or [] if isinstance(block, dict) and block.get("type") == "tool_use"]
-    return "\n".join(inputs)
+        if not isinstance(content, list):
+            continue
+        for block in content:
+            if not isinstance(block, dict):
+                continue
+            if entry.get("type") == "assistant" and block.get("type") == "tool_use":
+                given = json.dumps(block.get("input", {}), ensure_ascii=False)
+                if block.get("name") in READING_TOOLS and RECORD not in given:
+                    calls[str(block.get("id"))] = given
+            elif entry.get("type") == "user" and block.get("type") == "tool_result":
+                given = calls.get(str(block.get("tool_use_id")))
+                if given is not None:
+                    reads.append((given, collapsed(result_text(block.get("content")))))
+    return reads
 
 
-def citation_problems(text: str, root: Path, opened: str | None) -> list[str]:
+def read_by_session(name: str, quote: str, reads: list[tuple[str, str]]) -> bool:
+    named = re.compile(rf"(?<![\w.-]){re.escape(Path(name).name)}(?!\w)")
+    wanted = collapsed(quote)
+    return any(wanted in shown and (named.search(given) or named.search(shown)) for given, shown in reads)
+
+
+def citation_problems(text: str, root: Path, reads: list[tuple[str, str]] | None) -> list[str]:
     problems = []
     cited = list(CITED_QUOTE.finditer(text))
     if not cited:
         return ["파일:줄 `인용`이 없음"]
     for match in cited:
         name, line, quote = match.group(1), int(match.group(2)), match.group(3)
-        if not quote_holds(root, name, line, quote):
+        path = located(root, name)
+        if path is None:
+            problems.append(f"{name}:{line} 파일이 없음")
+        elif not quote_holds(path, line, quote):
             problems.append(f"{name}:{line}의 앞뒤 {NEAR_LINES}줄에 `{quote[:40]}`이(가) 없음")
-        elif opened is not None and Path(name).name not in opened:
-            problems.append(f"{name}을(를) 이 세션에서 직접 열어 보지 않음(에이전트가 적어 온 인용은 안 됨)")
+        elif reads is not None and not read_by_session(name, quote, reads):
+            problems.append(f"{name}:{line}의 `{quote[:40]}`을(를) 이 세션이 직접 읽은 Read, Grep, Bash 결과에서 찾지 못함"
+                            "(에이전트 보고, 질문 기록을 쓰거나 읽는 호출은 안 셈)")
     return problems
 
 
+def steps_in(text: str) -> list[str]:
+    marks = list(STEP.finditer(text))
+    found = []
+    for at, mark in enumerate(marks):
+        end = marks[at + 1].start() if at + 1 < len(marks) else len(text)
+        found.append(text[mark.end():end].split("\n")[0])
+    return found
+
+
+def record_step_texts(story: str) -> list[str]:
+    return [collapsed(CITED_QUOTE.sub("", step)).rstrip(" .,;:·") for step in steps_in("\n" + story)]
+
+
 def shown_text(question: dict) -> list[str]:
-    texts = [str(question.get("question") or "")]
+    texts = [str(question.get("header") or ""), str(question.get("question") or "")]
     for option in question.get("options") or []:
         if isinstance(option, dict):
             texts += [str(option.get("label") or ""), str(option.get("description") or "")]
     return texts
+
+
+def code_name(text: str) -> str:
+    return next((match.group(0) for match in CODE_LIKE.finditer(text) if match.group(0) not in PRACTITIONER_WORDS), "")
 
 
 def asked_words() -> list[str]:
@@ -135,49 +217,102 @@ def asked_words() -> list[str]:
         return []
 
 
-def question_problems(question: dict, sections: dict[str, str], root: Path, opened: str | None,
+def meaning_given():
+    loader = SourceFileLoader("cr_reply_check_rules", str(Path(__file__).with_name("reply-check.py")))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module.explained
+
+
+def motive_problems(motive: str, without_code: bool) -> list[str]:
+    tagged = KIND.match(motive.strip())
+    kind = tagged.group(1).strip() if tagged else ""
+    if BREAKER.search(motive) or kind == "시스템 파괴":
+        return [BREAKER_NOT_ASKED]
+    if kind not in KINDS:
+        return ["'동기:' 줄이 [실수], [일부러], [시스템 파괴] 가운데 하나로 시작하지 않음: 실제 라운드에서 누가 왜 하는지 셋 중 "
+                "하나를 골라 맨 앞에 씀"]
+    if kind == "설계" and not without_code:
+        return ["'동기:'의 [설계]는 '코드 없음:' 절에서만 씀: 코드가 정하는 동작이면 누가 실수로 하는지, 일부러 무엇을 얻으려 "
+                "하는지 씀"]
+    if kind == "일부러":
+        gain = GAIN.search(motive)
+        given = gain.group(1).strip() if gain else ""
+        if not given or NO_GAIN.search(given) or NO_GAIN.search(motive) or MARK_ONLY.search(given):
+            return ["[일부러]인데 '얻는 것:'에 학습자가 플레이에서 얻는 것이 없음: 없거나 탐지·대응 표시뿐이면 시스템을 "
+                    "망가뜨리려는 사람의 일이라 묻지 않음(점수 없는 게임의 복기 표시는 얻는 것이 아님, 2026-12-07)"]
+    return []
+
+
+def question_problems(question: dict, sections: dict[str, str], root: Path, reads: list[tuple[str, str]] | None,
                       words: list[str]) -> list[str]:
     header = str(question.get("header") or "").strip()
     problems = []
     asked = str(question.get("question") or "")
     if len(asked) > LONGEST_QUESTION:
         problems.append(f"질문이 {len(asked)}자: {LONGEST_QUESTION}자 안에서 시나리오 단계와 정할 것만 씀")
-    if len(STEP.findall(asked)) < FEWEST_STEPS:
+    asked_steps = [collapsed(step) for step in steps_in(asked)]
+    if len(asked_steps) < FEWEST_STEPS:
         problems.append(f"질문 글에 시나리오 번호 단계가 {FEWEST_STEPS}개보다 적음: 누가 무엇을 하면 결과에 무엇이 나오는지 1. 2. 로 씀")
+    options = [option for option in question.get("options") or [] if isinstance(option, dict)]
+    if options and not question.get("multiSelect") and "추천" not in str(options[0].get("label") or ""):
+        problems.append("첫 선택지 이름에 '(추천)'이 없음: 추천안을 맨 앞에 두고 근거는 질문 기록에 둠")
+    explained = meaning_given()
     for text in shown_text(question):
-        code = CODE_LIKE.search(text)
+        code = code_name(text)
         if code:
-            problems.append(f"사용자가 보는 글에 코드 이름 '{code.group(0)}': 뜻으로 풀어 씀")
-        used = [word for word in words if word in text]
+            problems.append(f"사용자가 보는 글에 코드 이름 '{code}': 뜻으로 풀어 씀")
+        used = [word for word in words if word in text and not explained(word, text)]
         if used:
-            problems.append(f"사용자가 뜻을 물었던 말 {', '.join(used)}: 뜻으로 바꿔 씀")
+            problems.append(f"사용자가 뜻을 물었던 말 {', '.join(used)}: 뜻으로 바꾸거나 바로 뒤 괄호에 뜻을 씀")
     section = sections.get(header)
     if section is None:
         return problems + [f"질문 기록에 '## {header}' 절이 없음"]
-    parts = labelled(section)
-    for key in ("동작", "길"):
-        if not parts.get(key, "").strip():
-            problems.append(f"'{LABELS[key]}' 줄이 없음")
-        else:
-            problems += [f"{LABELS[key]} {problem}" for problem in citation_problems(parts[key], root, opened)]
-    if len(STEP.findall("\n" + parts.get("시나리오", ""))) < FEWEST_RECORD_STEPS:
+    record = section.replace(f"{root}/", "").replace(f"{WORK}/", "").replace("~/.cache/fsl-work/", "")
+    parts = labelled(record)
+    without_code = bool(parts.get("코드 없음", "").strip())
+    if not without_code:
+        for key in ("동작", "길"):
+            if not parts.get(key, "").strip():
+                problems.append(f"'{LABELS[key]}' 줄이 없음(정할 코드가 아직 없으면 '코드 없음:'에 이유를 씀)")
+            else:
+                problems += [f"{LABELS[key]} {problem}" for problem in citation_problems(parts[key], root, reads)]
+    story = parts.get("시나리오", "")
+    record_steps = record_step_texts(story)
+    if len(record_steps) < FEWEST_RECORD_STEPS:
         problems.append(f"'시나리오:'에 번호 단계가 {FEWEST_RECORD_STEPS}개보다 적음")
-    steps_cited = CITED_QUOTE.findall(parts.get("시나리오", ""))
-    if len(steps_cited) < FEWEST_STEP_CITATIONS:
+    story_cited = CITED_QUOTE.findall(story)
+    if not without_code and len(story_cited) < FEWEST_STEP_CITATIONS:
         problems.append(f"'시나리오:'에 코드 인용이 {FEWEST_STEP_CITATIONS}개보다 적음: 단계마다 파일:줄 `인용`")
-    elif "시나리오" in parts:
-        problems += [f"시나리오: {problem}" for problem in citation_problems(parts["시나리오"], root, opened)]
-    motive = parts.get("동기", "")
-    if BREAKING.search(motive) and not (BY_ACCIDENT.search(motive) or ON_PURPOSE.search(motive)):
-        problems.append("시스템을 망가뜨리려는 사람만 하는 일은 학습자 문제가 아님: 묻지 말고 DECISIONS 2026-12-12의 구분대로 기록만 함")
-    elif not (BY_ACCIDENT.search(motive) or ON_PURPOSE.search(motive)):
-        problems.append("'동기:' 줄이 실제 라운드에서 누가 왜 하는지(플레이 중 실수로, 플레이하며 일부러, 시스템을 망가뜨리려는 사람만)를 적지 않음")
-    elif ON_PURPOSE.search(motive) and not BY_ACCIDENT.search(motive) and not re.search(r"얻|이득", motive):
-        problems.append("플레이하며 일부러 하는 일인데 '동기:'에 학습자가 그걸로 얻는 것이 없음: 얻는 게 없으면 시스템을 망가뜨리려는 사람의 일임")
+    elif story_cited:
+        problems += [f"시나리오: {problem}" for problem in citation_problems(story, root, reads)]
+    for number, step in enumerate(asked_steps, 1):
+        if not any(step == told or (len(told) > 1 and step.startswith(told)) for told in record_steps):
+            problems.append(f"질문의 단계 {number} '{step[:30]}'이(가) 기록의 '시나리오:' 단계에 없음: 인용 옆에 쓴 단계 글을 그대로 씀")
+        elif PLATFORM_INSIDE.match(step):
+            problems.append(f"질문의 단계 {number}가 플랫폼 안 동작으로 씀: 사람이 하는 일과 화면이나 결과에 보이는 것으로 씀")
+    problems += motive_problems(parts.get("동기", ""), without_code)
     rules = parts.get("규칙", "")
-    if not RULE_SOURCE.search(rules):
-        problems.append("'규칙:' 줄이 CLAUDE.md나 DECISIONS의 어느 규칙을 봤는지 적지 않음")
+    rule_cited = [match for match in CITED_QUOTE.finditer(rules) if Path(match.group(1)).name in RULE_FILES]
+    if not rule_cited:
+        problems.append("'규칙:' 줄이 이것에 가장 가까운 규칙을 CLAUDE.md, docs/DECISIONS.md, user-orders.md의 파일:줄 `인용`으로 "
+                        "적지 않음: 그 규칙을 직접 찾아 읽고 왜 이 경우를 정하지 않는지 씀")
+    else:
+        problems += [f"규칙: {problem}" for problem in citation_problems(rules, root, reads)]
     return problems
+
+
+def project_root(payload: dict) -> Path:
+    named = os.environ.get("CLAUDE_PROJECT_DIR")
+    if named:
+        return Path(named)
+    cwd = str(payload.get("cwd") or ".")
+    try:
+        top = subprocess.run(["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True,
+                             timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return Path(cwd)
+    return Path(top.stdout.strip()) if top.returncode == 0 and top.stdout.strip() else Path(cwd)
 
 
 def verdict(payload: dict, now: float | None = None) -> str:
@@ -185,18 +320,21 @@ def verdict(payload: dict, now: float | None = None) -> str:
     if not questions:
         return ""
     record = WORK / RECORD
+    if len(questions) > MOST_QUESTIONS:
+        return (f"질문이 {len(questions)}개: 한 번에 {MOST_QUESTIONS}개까지 묻습니다(CLAUDE.md, 2026-12-06). 정할 것이 더 있으면 "
+                "규칙으로 정할 수 있는 것부터 정해서 보고합니다. " + WHY)
     now = time.time() if now is None else now
     if not record.is_file() or now - record.stat().st_mtime > OLDEST_SECONDS:
         return NO_RECORD.format(record=record)
     sections = record_sections(record.read_text(encoding="utf-8", errors="replace"))
-    root = Path(payload.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or ".")
-    opened = session_tool_inputs(payload.get("transcript_path") or "")
+    root = project_root(payload)
+    reads = session_reads(payload.get("transcript_path") or "")
     words = asked_words()
     found = []
     for question in questions:
         if not isinstance(question, dict):
             continue
-        problems = question_problems(question, sections, root, opened, words)
+        problems = question_problems(question, sections, root, reads, words)
         if problems:
             found.append(f"[{question.get('header')}] " + "; ".join(problems))
     if not found:

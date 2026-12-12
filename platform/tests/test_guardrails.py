@@ -902,95 +902,224 @@ def test_a_table_headed_with_a_done_thing_label_is_sent_back():
         assert reply.verdict(fine, []) == ""
 
 
-def ask_payload(tmp_path, question, transcript=None):
-    return json.dumps({"tool_name": "AskUserQuestion", "cwd": str(tmp_path / "repo"),
-                       "transcript_path": str(transcript or ""), "tool_input": {"questions": [question]}},
-                      ensure_ascii=False)
+def ask_payload(cwd, questions, transcript):
+    return json.dumps({"tool_name": "AskUserQuestion", "cwd": str(cwd), "transcript_path": str(transcript),
+                       "tool_input": {"questions": questions}}, ensure_ascii=False)
 
 
-def asked_in(tmp_path, record, question, opened=("rules.py", "abuse.py")):
+def session_transcript(path, reads, record, reported):
+    entries = []
+
+    def call(number, name, given, result):
+        entries.append({"type": "assistant", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": f"call{number}", "name": name, "input": given}]}})
+        entries.append({"type": "user", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": f"call{number}", "content": [{"type": "text", "text": result}]}]}})
+
+    for number, read in enumerate(reads):
+        lines = read.read_text(encoding="utf-8").splitlines()
+        call(number, "Read", {"file_path": str(read)},
+             "".join(f"{at:>6}\t{line}\n" for at, line in enumerate(lines, 1)))
+    if reported:
+        call(90, "Agent", {"prompt": "read core/ and report the lines that decide it"}, reported)
+    if record is not None:
+        call(98, "Bash", {"command": f"cat > ~/.cache/fsl-work/questions.md <<'EOF'\n{record}EOF"}, "")
+        call(99, "Bash", {"command": "cat ~/.cache/fsl-work/questions.md"}, record)
+    path.write_text("".join(json.dumps(entry, ensure_ascii=False) + "\n" for entry in entries), encoding="utf-8")
+
+
+REPO_FILES = {
+    "core/rules.py": "def ended(state):\n    return MISTAKES_ALLOWED\n" + "\n" * 12 + "FAR_AWAY = 1\n",
+    "core/abuse.py": "def seated(players):\n    return players\n",
+    "CLAUDE.md": "# rules\n\nEvery UI action is a REST API first.\n",
+}
+ORDERS_FILE = "| # | 지시 |\n|---|---|\n| 197 | 워게임 2는 동아리 웹사이트로 바꿈; 그때까지 w2에 손대기 없음 |\n"
+READ = ("core/rules.py", "core/abuse.py", "CLAUDE.md")
+
+
+def asked_in(tmp_path, record, questions, read=READ, reported="", cwd="", words=(), project=None, age=0):
     work = tmp_path / "work"
     work.mkdir(exist_ok=True)
     repo = tmp_path / "repo"
-    (repo / "core").mkdir(parents=True, exist_ok=True)
-    (repo / "core/rules.py").write_text("def ended(state):\n    return MISTAKES_ALLOWED\n", encoding="utf-8")
-    (repo / "core/abuse.py").write_text("def seated(players):\n    return players\n", encoding="utf-8")
+    for name, text in REPO_FILES.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(text, encoding="utf-8")
+    (repo / "platform").mkdir(exist_ok=True)
+    (work / "user-orders.md").write_text(ORDERS_FILE, encoding="utf-8")
+    (work / "asked-words.txt").write_text("".join(f"{word}\n" for word in words), encoding="utf-8")
     if record is not None:
-        (work / "questions.md").write_text(record, encoding="utf-8")
+        written = work / "questions.md"
+        written.write_text(record.replace("<repo>", str(repo)), encoding="utf-8")
+        os.utime(written, (time.time() - age, time.time() - age))
     transcript = tmp_path / "transcript.jsonl"
-    transcript.write_text(json.dumps({"type": "assistant", "message": {"role": "assistant", "content": [
-        {"type": "tool_use", "name": "Bash", "input": {"command": f"cat {' '.join(opened)}"}}]}}) + "\n",
-        encoding="utf-8")
-    done = hook(".claude/hooks/before-question.py", ask_payload(tmp_path, question, transcript), CR_WORK_DIR=str(work))
+    session_transcript(transcript, [work / name if name == "user-orders.md" else repo / name for name in read],
+                       record, reported)
+    asked = questions if isinstance(questions, list) else [questions]
+    done = hook(".claude/hooks/before-question.py", ask_payload(repo / cwd, asked, transcript), CR_WORK_DIR=str(work),
+                CLAUDE_PROJECT_DIR=str(repo) if project is None else project)
     return json.loads(done.stdout)["hookSpecificOutput"]["permissionDecisionReason"] if done.stdout.strip() else ""
 
 
-PLAIN_QUESTION = {"header": "세 번째 실수", "question": "1. 방어자가 세 버전에서 고객을 막음 2. 마지막 출발지를 막음 3. 출발지 소진으로 끝남. 방어 실패로 바꿀까요?",
-                  "options": [{"label": "바꿈 (추천)", "description": "남은 목표가 penalty 손실이 됨"},
-                              {"label": "시간 종료만", "description": "지금처럼 끝난 이유가 바뀌지 않음"}]}
-GOOD_RECORD = """## 세 번째 실수
-- 동작: core/rules.py:2 `return MISTAKES_ALLOWED`
-- 일어나는 길: 방어자가 세 버전에서 고객을 막고 마지막 출발지를 막음 core/abuse.py:1 `def seated(players):`
+PLAIN_QUESTION = {
+    "header": "고객 재시도",
+    "question": "1. 방어자가 룰을 고쳐 고객의 글쓰기를 막음 2. 고객이 같은 글을 다시 보내지 않음 3. 결과에 실수 1로 나옴. "
+                "고객이 다시 보내게 할까요?",
+    "options": [{"label": "다시 보냄 (추천)", "description": "막힌 글이 실제 고객처럼 다시 옴"},
+                {"label": "지금처럼", "description": "막힌 글은 한 번만 셈"}]}
+GOOD_RECORD = """## 고객 재시도
+- 동작: 고객은 막힌 요청을 다시 보내지 않음 core/rules.py:2 `return MISTAKES_ALLOWED`
+- 일어나는 길: 방어자가 룰을 고치다 고객 요청을 막음 core/abuse.py:1 `def seated(players):`
 - 시나리오:
-  1. 방어자가 버전 2, 3, 4에서 고객 요청을 막음 core/rules.py:2 `return MISTAKES_ALLOWED`
-  2. 마지막 출발지를 deny로 막음 core/abuse.py:2 `return players`
-  3. 결과에 출발지 소진으로 나옴
-- 동기: 방어자가 룰을 고치다가 실수로 고객을 막음
-- 규칙: CLAUDE.md "The third mistake ends the round" 는 어느 사건이 먼저인지 정하지 않음
+  1. 방어자가 룰을 고쳐 고객의 글쓰기를 막음 core/rules.py:2 `return MISTAKES_ALLOWED`
+  2. 고객이 같은 글을 다시 보내지 않음 core/abuse.py:2 `return players`
+  3. 결과에 실수 1로 나옴
+  덧붙임: 단계에 들지 않는 줄
+- 동기: [실수] 방어자가 룰을 고치다가 실수로 고객을 막음
+- 규칙: 가장 가까운 규칙 CLAUDE.md:3 `Every UI action is a REST API first.` 은 고객이 다시 보내는지를 정하지 않음
 """
-
-
-def test_a_question_whose_record_gives_no_motive_or_names_only_someone_breaking_the_system_is_denied(tmp_path):
-    assert "'동기:'" in asked_in(tmp_path, GOOD_RECORD.replace("실수로 ", ""), PLAIN_QUESTION)
-    breaking = GOOD_RECORD.replace("방어자가 룰을 고치다가 실수로 고객을 막음", "시스템을 망가뜨리려는 사람만 함")
-    assert "학습자 문제가 아님" in asked_in(tmp_path, breaking, PLAIN_QUESTION)
-    purpose = GOOD_RECORD.replace("실수로 고객을 막음", "일부러 고객을 막음")
-    assert "얻는 것이 없음" in asked_in(tmp_path, purpose, PLAIN_QUESTION)
-    assert asked_in(tmp_path, purpose.replace("고객을 막음", "고객을 막아 상대 기록을 얻음"), PLAIN_QUESTION) == ""
-
-
-def test_a_question_with_no_record_of_the_mechanism_is_denied(tmp_path):
-    said = asked_in(tmp_path, None, PLAIN_QUESTION)
-    assert "questions.md" in said and "다시보고와" in said
+NO_CODE_QUESTION = {
+    "header": "인증서",
+    "question": "1. 학습자가 브라우저로 사이트 주소에 접속함 2. 브라우저가 경고 없이 인증서를 믿음 3. 인증서가 저절로 갱신됨. "
+                "공인 인증서로 할까요?",
+    "options": [{"label": "공인 인증서 (추천)", "description": "저절로 갱신됨"},
+                {"label": "자체 서명", "description": "브라우저 경고가 뜸"}]}
+NO_CODE_RECORD = """## 인증서
+- 코드 없음: 아직 없는 경계 TLS의 인증서를 고르는 질문
+- 시나리오:
+  1. 학습자가 브라우저로 사이트 주소에 접속함
+  2. 브라우저가 경고 없이 인증서를 믿음
+  3. 인증서가 저절로 갱신됨
+- 동기: [설계] 누가 하는 행동이 아니라 설치 방식을 고름
+- 규칙: 가장 가까운 규칙 CLAUDE.md:3 `Every UI action is a REST API first.` 은 인증서를 정하지 않음
+"""
+NEAREST_RULE = "가장 가까운 규칙 CLAUDE.md:3 `Every UI action is a REST API first.` 은"
 
 
 def test_a_question_whose_record_cites_the_code_it_read_goes_out(tmp_path):
     assert asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION) == ""
 
 
-def test_a_quote_that_is_not_on_the_cited_line_is_denied(tmp_path):
-    said = asked_in(tmp_path, GOOD_RECORD.replace("`return MISTAKES_ALLOWED`", "`return 3 refused requests`"),
-                    PLAIN_QUESTION)
-    assert "core/rules.py:2" in said
+def test_a_question_asked_from_a_subfolder_or_citing_absolute_paths_goes_out(tmp_path):
+    assert asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION, cwd="platform") == ""
+    assert asked_in(tmp_path, GOOD_RECORD.replace(" core/", " <repo>/core/"), PLAIN_QUESTION, cwd="platform") == ""
+    subprocess.run(["git", "init", "-q", str(tmp_path / "repo")], check=True)
+    assert asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION, cwd="platform", project="") == ""
 
 
-def test_a_citation_of_a_file_the_session_never_opened_is_denied(tmp_path):
-    said = asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION, opened=("abuse.py",))
-    assert "직접 열어 보지 않음" in said
+def test_a_question_citing_a_line_the_session_never_read_itself_is_denied(tmp_path):
+    reported = "core/abuse.py:1 `def seated(players):`\ncore/abuse.py:2 `return players`"
+    said = asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION, read=("core/rules.py", "CLAUDE.md"), reported=reported)
+    assert "core/abuse.py:1" in said and "직접 읽은" in said
 
 
-def test_a_record_with_no_rule_checked_is_denied(tmp_path):
-    said = asked_in(tmp_path, GOOD_RECORD.replace("CLAUDE.md", "the rules"), PLAIN_QUESTION)
-    assert "규칙:" in said
+def test_a_question_whose_motive_is_untagged_breaks_the_system_or_gains_nothing_is_denied(tmp_path):
+    def motive(line):
+        return asked_in(tmp_path, GOOD_RECORD.replace("[실수] 방어자가 룰을 고치다가 실수로 고객을 막음", line), PLAIN_QUESTION)
+
+    assert "'동기:'" in motive("방어자가 룰을 고치다가 실수로 고객을 막음")
+    for breaking in ("[시스템 파괴] 이름표를 베껴 붙임",
+                     "[실수] 실수로 할 일은 없고, 시스템을 망가뜨리려는 사람만 함",
+                     "[일부러] 망가뜨리려는 사람만 함, 얻는 것: 다른 공격으로 셈"):
+        assert "학습자 문제가 아님" in motive(breaking), breaking
+    for gainless in ("[일부러] 학습자가 일부러 이름표를 베껴 붙임",
+                     "[일부러] 할 수는 있지만 얻는 것: 없음",
+                     "[일부러] 이름표를 베껴 붙임, 얻는 것: 그 목표의 탐지·대응 X"):
+        assert "얻는 것" in motive(gainless), gainless
+    assert motive("[일부러] 공격자가 막힌 출발지 대신 새 출발지로 바꿈, 얻는 것: 막힌 뒤에도 공격을 이어 감") == ""
+    assert "[설계]" in motive("[설계] 고객 프로그램을 고름")
+
+
+def test_a_question_whose_steps_are_not_the_record_story_or_tell_the_platform_inside_is_denied(tmp_path):
+    drifted = {**PLAIN_QUESTION, "question": "1. 방어자가 고객 요청을 세 번 막음 2. 라운드가 방어 실패로 끝남. 바꿀까요?"}
+    assert "기록의 '시나리오:'" in asked_in(tmp_path, GOOD_RECORD, drifted)
+    listed = {**PLAIN_QUESTION, "question": "어느 쪽으로 할까요? 1) 다시 보냄 2) 지금처럼"}
+    assert "기록의 '시나리오:'" in asked_in(tmp_path, GOOD_RECORD, listed)
+    inside = "2. 플랫폼이 그 요청을 실수 1로 셈"
+    told = {**PLAIN_QUESTION, "question": PLAIN_QUESTION["question"].replace("2. 고객이 같은 글을 다시 보내지 않음", inside)}
+    assert "플랫폼 안" in asked_in(tmp_path, GOOD_RECORD.replace("2. 고객이 같은 글을 다시 보내지 않음", inside), told)
+
+
+def test_a_question_whose_rule_line_quotes_no_rule_is_denied(tmp_path):
+    named = GOOD_RECORD.replace(NEAREST_RULE, "CLAUDE.md 'Do not ask' 목록에 없어서")
+    assert "'규칙:'" in asked_in(tmp_path, named, PLAIN_QUESTION)
+    elsewhere = GOOD_RECORD.replace("CLAUDE.md:3 `Every UI action is a REST API first.`", "core/abuse.py:2 `return players`")
+    assert "'규칙:'" in asked_in(tmp_path, elsewhere, PLAIN_QUESTION)
+    misquoted = GOOD_RECORD.replace("REST API first.`", "GraphQL API first.`")
+    assert "규칙: CLAUDE.md:3의 앞뒤" in asked_in(tmp_path, misquoted, PLAIN_QUESTION)
+    assert "규칙: CLAUDE.md:3의 `Every UI" in asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION, read=READ[:2])
+    ordered = GOOD_RECORD.replace("CLAUDE.md:3 `Every UI action is a REST API first.`",
+                                  "user-orders.md:3 `그때까지 w2에 손대기 없음`")
+    assert asked_in(tmp_path, ordered, PLAIN_QUESTION, read=("core/rules.py", "core/abuse.py", "user-orders.md")) == ""
+
+
+def test_a_question_with_a_code_name_glued_to_a_particle_or_in_its_header_or_options_is_denied(tmp_path):
+    for coded, name in (("origins_spent로 끝난 라운드", "origins_spent"), ("X-Request-ID를 베낌", "X-Request-ID"),
+                        ("postId가 바뀜", "postId"), ("rules.py가 읽음", "rules.py"), ("docs/STATE.md에 씀", "docs/STATE.md"),
+                        ("`deny` 줄", "`")):
+        question = {**PLAIN_QUESTION, "question": PLAIN_QUESTION["question"] + " " + coded}
+        assert f"코드 이름 '{name}'" in asked_in(tmp_path, GOOD_RECORD, question), coded
+    headed = {**PLAIN_QUESTION, "header": "first_alert_at"}
+    assert "코드 이름 'first_alert_at'" in asked_in(tmp_path, GOOD_RECORD.replace("고객 재시도", "first_alert_at"), headed)
+    labelled = {**PLAIN_QUESTION, "options": [{"label": "fell_at 고침 (추천)", "description": "x"},
+                                              PLAIN_QUESTION["options"][1]]}
+    assert "코드 이름 'fell_at'" in asked_in(tmp_path, GOOD_RECORD, labelled)
+    practitioner = {**PLAIN_QUESTION, "question": PLAIN_QUESTION["question"] + " limit_req와 access_log는 그대로"}
+    assert asked_in(tmp_path, GOOD_RECORD, practitioner) == ""
+
+
+def test_a_question_word_given_with_its_meaning_passes_and_a_bare_one_is_denied(tmp_path):
+    meant = {**PLAIN_QUESTION, "question": PLAIN_QUESTION["question"] + " 대본(대응 확인 때 다시 보내는 요청)도 같음"}
+    bare = {**PLAIN_QUESTION, "question": PLAIN_QUESTION["question"] + " 대본도 같음"}
+    assert asked_in(tmp_path, GOOD_RECORD, meant, words=("대본",)) == ""
+    assert "뜻을 물었던 말 대본" in asked_in(tmp_path, GOOD_RECORD, bare, words=("대본",))
+
+
+def test_a_question_with_no_code_behind_it_says_why_and_still_tells_the_story_and_the_rule(tmp_path):
+    assert asked_in(tmp_path, NO_CODE_RECORD, NO_CODE_QUESTION) == ""
+    storyless = NO_CODE_RECORD.split("- 시나리오:")[0] + "- 동기:" + NO_CODE_RECORD.split("- 동기:")[1]
+    assert "'시나리오:'에 번호 단계가 3개보다 적음" in asked_in(tmp_path, storyless, NO_CODE_QUESTION)
+    assert "'규칙:'" in asked_in(tmp_path, NO_CODE_RECORD.replace(NEAREST_RULE, "규칙 없음,"), NO_CODE_QUESTION)
+    reasonless = NO_CODE_RECORD.replace("- 코드 없음: 아직 없는 경계 TLS의 인증서를 고르는 질문\n", "")
+    assert "'동작:'" in asked_in(tmp_path, reasonless, NO_CODE_QUESTION)
+
+
+def test_a_question_with_no_record_of_the_mechanism_is_denied(tmp_path):
+    said = asked_in(tmp_path, None, PLAIN_QUESTION)
+    assert "questions.md" in said and "다시보고와" in said
+    assert "30분보다 오래됐습니다" in asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION, age=31 * 60)
 
 
 def test_a_question_without_its_section_is_denied(tmp_path):
-    said = asked_in(tmp_path, GOOD_RECORD.replace("## 세 번째 실수", "## 다른 것"), PLAIN_QUESTION)
-    assert "'## 세 번째 실수' 절이 없음" in said
+    said = asked_in(tmp_path, GOOD_RECORD.replace("## 고객 재시도", "## 다른 것"), PLAIN_QUESTION)
+    assert "'## 고객 재시도' 절이 없음" in said
 
 
-def test_code_names_and_long_questions_are_denied_in_what_the_user_reads(tmp_path):
-    coded = {**PLAIN_QUESTION, "question": "origins_spent 라운드도 바꿀까요?"}
-    assert "origins_spent" in asked_in(tmp_path, GOOD_RECORD, coded)
-    long = {**PLAIN_QUESTION, "question": "1. 가 2. 나 " + "가" * 450}
-    assert "자: 450자 안에서" in asked_in(tmp_path, GOOD_RECORD, long)
+def test_a_question_whose_quote_is_not_near_the_cited_line_or_whose_file_is_gone_is_denied_on_each_line(tmp_path):
+    action = "음 core/rules.py:2 `return MISTAKES_ALLOWED`\n- 일어나는"
+    assert "동작: core/rules.py:2" in asked_in(tmp_path, GOOD_RECORD.replace(action, action.replace(
+        "return MISTAKES_ALLOWED", "return 3 refused requests")), PLAIN_QUESTION)
+    assert "동작: core/rules.py:2" in asked_in(tmp_path, GOOD_RECORD.replace(action, action.replace(
+        "return MISTAKES_ALLOWED", "FAR_AWAY = 1")), PLAIN_QUESTION)
+    gone = GOOD_RECORD.replace("core/abuse.py:1 `def seated(players):`", "core/gone.py:1 `def seated(players):`")
+    assert "일어나는 길: core/gone.py:1" in asked_in(tmp_path, gone, PLAIN_QUESTION)
 
 
-def test_a_question_with_no_numbered_steps_or_no_code_under_them_is_denied(tmp_path):
-    bare = {**PLAIN_QUESTION, "question": "출발지 소진 라운드도 방어 실패로 바꿀까요?"}
+def test_a_question_with_too_few_steps_too_long_or_no_code_under_its_story_is_denied(tmp_path):
+    bare = {**PLAIN_QUESTION, "question": "고객이 다시 보내게 할까요?"}
     assert "번호 단계가 2개보다 적음" in asked_in(tmp_path, GOOD_RECORD, bare)
+    one = {**PLAIN_QUESTION, "question": "1. 방어자가 룰을 고쳐 고객의 글쓰기를 막음. 고객이 다시 보내게 할까요?"}
+    assert "번호 단계가 2개보다 적음" in asked_in(tmp_path, GOOD_RECORD, one)
+    long = {**PLAIN_QUESTION, "question": PLAIN_QUESTION["question"] + "가" * 450}
+    assert "자: 450자 안에서" in asked_in(tmp_path, GOOD_RECORD, long)
     uncited = GOOD_RECORD.replace(" core/abuse.py:2 `return players`", "")
     assert "코드 인용이 2개보다 적음" in asked_in(tmp_path, uncited, PLAIN_QUESTION)
     wrong = GOOD_RECORD.replace("core/abuse.py:2 `return players`", "core/abuse.py:2 `return everyone`")
     assert "시나리오: core/abuse.py:2" in asked_in(tmp_path, wrong, PLAIN_QUESTION)
     assert "'시나리오:'" in asked_in(tmp_path, GOOD_RECORD.replace("  3. 결과에", "  결과에"), PLAIN_QUESTION)
+
+
+def test_a_question_call_holds_three_questions_at_most_each_with_its_recommendation_first(tmp_path):
+    assert "3개까지" in asked_in(tmp_path, GOOD_RECORD, [PLAIN_QUESTION] * 4)
+    unranked = {**PLAIN_QUESTION, "options": list(reversed(PLAIN_QUESTION["options"]))}
+    assert "첫 선택지" in asked_in(tmp_path, GOOD_RECORD, unranked)
+    assert asked_in(tmp_path, GOOD_RECORD, {**unranked, "multiSelect": True}) == ""

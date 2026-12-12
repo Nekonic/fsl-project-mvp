@@ -161,7 +161,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - A `v*` tag is refused while an order row is `진행` or `남음` without `미룸: 사용자 MM-DD "<quote>"`; `dev` and `main` are never deleted. (2026-12-06)
 - Defined terms (seam, posture) stay in code and documents; a reply to the user says their meaning instead. (2026-12-06)
 - A decision that is the user's goes to the chat as a choice (AskUserQuestion): at most three questions, options with the recommended one first and its basis; work that does not wait on the answer keeps running. (2026-12-06)
-- A question goes to the user only after the session read the mechanism itself: `questions.md` cites the code line by line, shows the case can happen, names the rules that do not decide it, and writes the case as a numbered scenario told from that code (not run), and the question tells that scenario in plain numbered steps. (2026-12-12)
+- A question goes to the user only after the session read the mechanism itself: `questions.md` cites the lines the session's own reads showed (or says why no code decides it yet), shows the case can happen, quotes the nearest rule and why it does not decide, writes the case as a numbered scenario told from that code (not run), and tags who does it: a learner by accident in play, a learner on purpose for a named gain in play, or only someone out to break the system (never asked); the question tells the record's steps word for word. (2026-12-12)
 - What only someone out to break the system would do (no learner gains anything by it in play) is not a learner's defect: it is not asked and not listed as a known gap of the training. When it blurs only that person's own round it is recorded as system abuse; when it harms another member's round, the platform, its store or its servers it is fixed as a security defect without asking. (2026-12-12)
 - The test count is reported, not gated. (2026-10-16)
 - Open work is in the order list, the current state in `docs/state/now.md`, the rules in force here. (2026-12-01)
@@ -16164,23 +16164,67 @@ The written rules already asked for a basis per recommendation (`reply-check.py`
 and three questions at most; none made the session read the mechanism before
 asking. `.claude/hooks/before-question.py` (PreToolUse on AskUserQuestion) now
 refuses a question unless `~/.cache/fsl-work/questions.md`, written in the last
-30 minutes, has a `## <header>` section for it with three lines:
+30 minutes, has a `## <header>` section for it with these lines:
 
 | Line | What it must hold | How the hook checks |
 |---|---|---|
-| `동작:` | the code or document that decides the behaviour | a `file:line` followed by a backtick quote found within three lines of that line, in a file this session's own tool calls named (an agent's citation does not count) |
+| `동작:` | the code or document that decides the behaviour | a `file:line` and a backtick quote found within three lines of that line, the quote shown in the result of a Read, Grep or Bash call this session made on that file (an agent's report, and a call that writes or reads `questions.md`, do not count) |
 | `일어나는 길:` | who does what for the case to happen, and that it can | the same citation check |
-| `시나리오:` | who does what on which screen or command, what the platform records, what the result shows, told from the code | three numbered steps or more and two citations or more, each checked like the others |
-| `동기:` | who in a real round does it (learner, AI attacker, defender, customer) and why: by accident in play, on purpose in play for some gain, or only someone out to break the system | says 실수로 or 일부러; 일부러 alone also names the gain; a line naming only someone breaking the system refuses the question, since that is not a learner's problem |
-| `규칙:` | the rules checked (CLAUDE.md "Do not ask", the current rules here) and why none decides it | names CLAUDE.md or DECISIONS |
+| `코드 없음:` | instead of the two lines above, why no code decides it yet (a plan, a setup or product choice) | present and not empty |
+| `시나리오:` | who does what on which screen or command and what the result shows, told from the code | three numbered steps or more; two citations or more unless the section has `코드 없음:`; every citation checked like the others |
+| `동기:` | first a kind: `[실수]` (a learner, in play, by accident), `[일부러]` with `얻는 것:` (a learner, in play, on purpose for that gain), `[시스템 파괴]` (only someone out to break the system), or `[설계]` in a `코드 없음:` section; then who in a real round does it and why | refuses `[시스템 파괴]` and a line naming someone out to break the system (`망가뜨리려는 사람`, `시스템을 파괴하려` and the like) whatever kind it starts with; refuses `[일부러]` whose gain is missing, negated (`없음`) or only a debrief mark (탐지·대응 O/X, 판정, 점수, 복기), since a game with no score gives nothing for a mark |
+| `규칙:` | the nearest rule, quoted from CLAUDE.md, `docs/DECISIONS.md` or `user-orders.md`, and why it does not decide the case | one citation or more in those files, each checked like the others |
 
-What the user reads (the question, the option labels and descriptions) carries
-no code names (snake_case, camelCase, file paths, backticks) and none of the
-words in `asked-words.txt`; the question itself tells the scenario in
-numbered steps, because the user may see only the question window, and is at
+What the user reads (the header, the question, the option labels and
+descriptions) carries no code names (snake_case, camelCase, file paths and
+names, HTTP header names such as `X-Request-ID`, backticks; a name glued to a
+Korean particle, `origins_spent로`, counts; `limit_req`, `access_log`,
+`error_log`, `vCPU` and `CLAUDE.md` are practitioners' words and pass) and no
+word of `asked-words.txt` unless its meaning follows it in the form
+`reply-check.py` accepts (`대본(…)`). The question tells the scenario in
+numbered steps, because the user may see only the question window: each step
+is the text of a record step with its citations taken out, and no step starts
+with the platform or the code (`플랫폼이`, `판정이`, `코드가`, `함수가`). A call
+holds three questions at most, a question that is not multiSelect puts its
+recommended option first with `(추천)` in the label, and a question is at
 most 450 characters. The user added, after the first version of this hook:
-"차라리 시나리오를 정확하게 해놔", and when the session then started a live round to reproduce it: "재현하지 말고 말로 하라고". The scenario is told from the code it cites, not run. The owner then asked for the story as it happens in a round, not as the code path: "코드를 보지말고 … 시나리오로 풀어서 설명해보라고". Told that way, the copied marker needs a learner who opens the browser's developer tools, knows the platform groups requests by that header and pastes it on purpose, to gain only an X in the debrief of a game with no score; it should never have been asked. The session first filed it under the 2026-12-08 known-gap rule; the owner: "알려진 결함도 아니야 … 그거를 학습자 입장에서 왜해 … 그건 이 시스템 파괘하려는 사람만 하는 거잖아 구분하라고". So three kinds are kept apart: what a learner does by accident in play, what a learner does on purpose in play for some gain, and what only someone out to break the system does. The third is not a learner's defect: it is not asked and not listed as a known gap of the training. Asked how this is handled ("내가 말한 구분하라고 한거는 어떻게 처리할꺼냐?"), the session split the third by reach: what blurs only that person's own round is recorded as system abuse here; what harms another member's round, the platform, its store or its servers (a rule file of tens of megabytes filling the store, for one) is fixed as a security defect without asking. The split applies to questions (the `동기:` line), to audit and review findings (user-orders #203), and to the rules in force. The copied marker is of the third kind. Hence the `동기:` line. Tests: `platform/tests/test_guardrails.py`
-(`test_a_question_*`, `test_code_names_and_long_questions_*`).
+"차라리 시나리오를 정확하게 해놔", and when the session then started a live round to reproduce it: "재현하지 말고 말로 하라고". The scenario is told from the code it cites, not run. The owner then asked for the story as it happens in a round, not as the code path: "코드를 보지말고 … 시나리오로 풀어서 설명해보라고". Told that way, the copied marker needs a learner who opens the browser's developer tools, knows the platform groups requests by that header and pastes it on purpose, to gain only an X in the debrief of a game with no score; it should never have been asked. The session first filed it under the 2026-12-08 known-gap rule; the owner: "알려진 결함도 아니야 … 그거를 학습자 입장에서 왜해 … 그건 이 시스템 파괘하려는 사람만 하는 거잖아 구분하라고". So three kinds are kept apart: what a learner does by accident in play, what a learner does on purpose in play for some gain, and what only someone out to break the system does. The third is not a learner's defect: it is not asked and not listed as a known gap of the training. Asked how this is handled ("내가 말한 구분하라고 한거는 어떻게 처리할꺼냐?"), the session split the third by reach: what blurs only that person's own round is recorded as system abuse here; what harms another member's round, the platform, its store or its servers (a rule file of tens of megabytes filling the store, for one) is fixed as a security defect without asking. The split applies to questions (the `동기:` line), to audit and review findings (user-orders #203), and to the rules in force. The copied marker is of the third kind. Hence the `동기:` line.
+
+Citations resolve against `CLAUDE_PROJECT_DIR` (else the git top of the
+session's folder), so a session working in `platform/` is not refused, and an
+absolute path is cut to the repository's. The hook checks the form, not
+whether a claim is true: it holds that what the user reads is the text written
+beside quoted lines the session read, and that the nearest rule was read; a
+wrong claim beside a real quote (the per-request mistake count) still passes,
+and catching it is the session's own reading.
+
+The owner then asked whether the safeguards really hold: "재발 방지나 테스트가
+진짜 맞는지 다중 에이젼트로 점검 하고 내가 말한 구분하라고 한거는 어떻게
+처리할꺼냐?". Three review agents replayed today's questions against the
+hook. What they found, each now with a test that failed first:
+
+- The read check passed whatever was cited: the call that writes `questions.md` names every cited file, and the check only looked for file names in tool inputs. It now looks for the quoted text in what the session's own Read, Grep or Bash returned, and skips any call naming `questions.md`; replayed on the session's transcript up to the 07:41 question, all nine citations of that record were found in the session's own reads.
+- The three kinds were a keyword search, so `실수로 할 일은 없고, 시스템을 망가뜨리려는 사람만 함`, `일부러 할 수는 있지만 얻는 것이 없음` and `일부러 … 탐지·대응 X를 얻음` went out; the kind is now a tag, a breaker phrase refuses whatever the tag, and a gain must be something won in play.
+- The question's steps were not tied to the record (`1. 가 2. 나` passed), so a question could drift from what was read; the rule line passed on the word `CLAUDE.md`, so a question a recorded rule decides went out (the seat question, user-orders #199).
+- Code names glued to a particle (`origins_spent로`, `postId가`) and in the header passed; a session working in `platform/` was refused with a message saying the quote was missing; an asked word with its meaning inline was refused although `reply-check.py` accepts it; four questions in one call passed.
+- Questions with no code behind them could pass only with a made-up record: most of the 112 questions in this session's transcript since 2026-11-24 were plan, product or wording choices (a reviewer's count: about 90). They now take `코드 없음:` and `[설계]`, still with the numbered story and the nearest rule quoted.
+- The tests' transcript left out the record's own write, so the read check's test passed while the check never fired in real use; fifteen changes to the hook (freshness, the 동작 and 길 lines, quote distance, a missing file, four code-name forms, asked words, a one-step question) failed no test. Each check is now pinned: twenty-seven changes to the hook each fail a test.
+
+Not changed: a one-character quote still holds (a hasty session quotes the
+line it read, and the quote must appear in its own read); the hook lets a
+question out when it fails to run or finds no transcript, as the other hooks
+do; the select-tests guard finds tests that list files only by
+`"git", "ls-files"`, and no test uses `git -C` or `os.walk` today.
+
+`bin/select-tests` named the tests that read every tracked file
+(`test_old_tree_gone.py`, `test_replaced_forms.py`) only for a docs change, so
+the change that failed dev CI, a test name in `platform/tests/test_guardrails.py`,
+still did not select them; any change now does, and a file no test reaches
+still runs the whole unit suite.
+
+Tests: `platform/tests/test_guardrails.py` (`test_a_question_*`),
+`platform/tests/test_select_tests.py`
+(`test_a_code_change_selects_the_test_that_reads_every_tracked_file_and_an_unreached_file_still_runs_all`).
 
 ## 2026-12-12 — A learner seats only themselves against a bot; a third mistake before the last origin's spend ends the round as defender_failed
 

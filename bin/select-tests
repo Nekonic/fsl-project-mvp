@@ -457,6 +457,9 @@ def select(root: Path, changed: dict[str, str]) -> Selection:
         chosen.per_file[path] = (len(units), len(accepts))
         for test in units:
             chosen.unit.setdefault(test, []).append(explain(reaches[test][path], graph))
+        for test in chosen.unit_suite:
+            if test in EVERY_FILE_READERS and test not in units:
+                chosen.unit.setdefault(test, []).append("reads every tracked file")
         for test in accepts:
             chosen.acceptance.setdefault(test, []).append(explain(reaches[test][path], graph))
         if path in WHOLE_UNIT_SUITE:

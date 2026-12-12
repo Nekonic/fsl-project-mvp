@@ -298,6 +298,18 @@ def test_a_docs_change_selects_the_test_that_reads_every_tracked_file(repo):
     assert "unit-file tests/seams/test_replaced_forms.py" in selector.plan_lines(chosen)
 
 
+def test_a_code_change_selects_the_test_that_reads_every_tracked_file_and_an_unreached_file_still_runs_all(repo):
+    root = repo({**SMALL, "platform/tests/test_old_tree_gone.py": "def test_tree():\n    assert True\n",
+                 "platform/orphan.py": "VALUE = 1\n"})
+
+    reached = selector.select(root, {"platform/topology.py": "M"})
+    unreached = selector.select(root, {"platform/orphan.py": "M"})
+
+    assert "platform/tests/test_old_tree_gone.py" in reached.unit
+    assert "platform/tests/test_topology.py" in reached.unit and not reached.unmapped
+    assert unreached.unmapped == ["platform/orphan.py"] and unreached.unit_kind == "full"
+
+
 def test_a_docs_change_selects_a_test_that_names_that_document(repo):
     root = repo({**SMALL, "platform/tests/test_state_doc.py": (
         "STATE = 'docs/STATE.md'\n\ndef test_state_named():\n    assert STATE\n")})
