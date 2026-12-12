@@ -465,12 +465,14 @@ sudo docker exec -e MYSQL_PWD=board board-db mysql -N -uboard board -e 'SELECT u
 sudo docker exec corp-wp wp user list --allow-root --fields=user_login,roles
 sudo docker exec corp-wp wp option get users_can_register --allow-root
 sudo docker exec corp-wp wp option get permalink_structure --allow-root
-curl -s http://127.0.0.1/register/ | grep -c '_wpnonce'
+sudo docker exec corp-wp wp option get um_core_forms --format=json --allow-root
 ```
 
-`admin administrator`, `0`, `/%year%/%monthnum%/%day%/%postname%/`, 0보다 큰 수가 나오면 됩니다. 마지막 둘은
-`/register/`가 회원가입 폼을 보여 주는지 봅니다. 고유주소 설정이 비어 있으면 `/register/`가 메인 페이지를 보여 주고,
-회원가입 정상 요청과 부팅 유닛(4.2)이 폼의 nonce를 찾지 못합니다.
+`admin administrator`, `0`, `/%year%/%monthnum%/%day%/%postname%/`, `{"register":5,"login":6,"profile":7}`이
+나오면 됩니다. 마지막 둘은 워게임 2의 회원가입 요청이 맞는지 봅니다. 그 요청은 `/register/`에서 폼의 nonce를 읽고
+`form_id=5`로 보냅니다. 고유주소 설정이 비어 있으면 `/register/`가 메인 페이지를 보여 주고, 회원가입 폼 번호가
+5가 아니면 요청이 `?err=invalid_nonce`로 돌아갑니다. 둘 다 WordPress가 설치 때 자기 사이트에 보내는 확인 요청이
+컨테이너의 80번에 닿아야 그렇게 됩니다(`apps/corp/entrypoint.sh`는 그래서 `http://` 주소로 설치함).
 
 확인, 나 예제:
 

@@ -17,11 +17,11 @@ done
 if wp core is-installed --allow-root >/dev/null 2>&1; then
   wp user update admin --user_pass=corp-admin-pass --skip-email --allow-root
 else
-  wp core install --allow-root \
-    --url="${CR_WP_URL}" --title="Northwind Community" \
+  INSTALL_URL="http://${CR_WP_URL#*://}"
+  CR_WP_URL="$INSTALL_URL" wp core install --allow-root \
+    --url="$INSTALL_URL" --title="Northwind Community" \
     --admin_user=admin --admin_password=corp-admin-pass \
     --admin_email=admin@corp.fsl.aps.or.kr --skip-email
-  wp rewrite structure '/%year%/%monthnum%/%day%/%postname%/' --allow-root
   wp --allow-root --user=admin plugin activate ultimate-member
   wp --allow-root --user=admin plugin activate wp-gdpr-compliance
   wp --allow-root --user=admin plugin activate easy-post-submission

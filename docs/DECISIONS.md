@@ -16595,3 +16595,32 @@ Change: `apps/corp/entrypoint.sh` sets `/%year%/%monthnum%/%day%/%postname%/`, t
 set, right after `wp core install`, so the links no longer depend on a request the container makes to itself.
 `test_corp_sets_the_dated_permalinks_itself_since_wordpress_s_install_check_finds_no_https_in_the_container` failed
 first. `docs/WARGAME-GUIDE.md` step 3 checks the structure and the form's nonce on `/register/`.
+
+## 2026-12-12 — The corp site installs over http so its form numbers stay those w2 names (replaces the entry above)
+
+The entry above set the dated permalinks in `apps/corp/entrypoint.sh`. The w2 check of version 2 on a range built
+from that image (`w2-corp-v3`, allocation 1714) then failed: `objective_lost corp-rogue-admin: check did not print it
+lost`, every other line ok. Every registration of that check had come back as
+`Location: /register/?err=invalid_nonce` (the probes' pcaps; the check's `benign_answered` takes any 302, and the
+version 1 probes hold `Location: http://w2.range.fsl.aps.or.kr/user/sujin.han/`).
+
+Cause: the w2 document's registration requests post `form_id=5` and `user_login-5` and the rest. The register
+form was 5 only because WordPress's install-time loopback request rendered a page first, which made the
+navigation post number 4; Ultimate Member's default forms then took 5, 6 and 7. With the loopback refused and the
+links set by hand, no page was rendered before the forms: register became 4 (`um_core_forms`
+`{"register":4,"login":5,"profile":6}` in a local run of the image), so `form_id=5` named the login form and its
+nonce check refused the request.
+
+Change: the entrypoint installs with `http://<site>` (`CR_WP_URL` overridden for `wp core install` alone), so the
+loopback reaches the container's Apache on 80 as it did for `w2-corp-v2`; the hand-set structure is gone. Run
+locally from that entrypoint: navigation post 4, `{"register":5,"login":6,"profile":7}`, the dated links, a
+registration with `form_id=5` and an `X-Forwarded-Proto: https` header answered
+`Location: https://w2.range.fsl.aps.or.kr/user/local.test/`, and the rogue-admin request made `northwind_intern` an
+administrator. `CR_WP_URL` stays `https://<site>` for every other command, and the per-request `WP_HOME` already
+picks the scheme. `test_corp_installs_over_http_so_wordpress_s_own_check_reaches_port_80_and_the_register_form_stays_5`
+failed first; it also holds that every registration request of the w2 document posts form 5.
+`docs/WARGAME-GUIDE.md` step 3 checks `um_core_forms`.
+
+Seen and left as they are (user-orders #197 keeps w2 as it is until the club site replaces it): `corp-warm-up`
+counts any 302 as a registration, so on the builder it printed `answered a registration with 302 in 0.1 s` for the
+refused one, and the check's `benign_answered` passes on the status alone.

@@ -1,3 +1,4 @@
+import json
 import pathlib
 
 import yaml
@@ -58,15 +59,20 @@ def test_corp_is_healthy_only_after_its_forms_and_pages_exist():
     assert not _corp()["corp-wp"].get("volumes")
 
 
-def test_corp_sets_the_dated_permalinks_itself_since_wordpress_s_install_check_finds_no_https_in_the_container():
-    entrypoint = (ROOT / "apps/corp/entrypoint.sh").read_text().splitlines()
-    installed = next(i for i, line in enumerate(entrypoint) if "wp core install" in line)
-    pages = next(i for i, line in enumerate(entrypoint) if "install_default_pages" in line)
-    structured = [i for i, line in enumerate(entrypoint)
-                  if "wp rewrite structure '/%year%/%monthnum%/%day%/%postname%/'" in line]
+def test_corp_installs_over_http_so_wordpress_s_own_check_reaches_port_80_and_the_register_form_stays_5():
+    entrypoint = (ROOT / "apps/corp/entrypoint.sh").read_text()
+    image = yaml.safe_load((ROOT / "wargames/w2/image/compose.yaml").read_text())["services"]["corp-wp"]
+    document = json.loads((ROOT / "wargames/w2/wargame.json").read_text(encoding="utf-8"))["document"]
+    registrations = [case["request"]["data"] for case in document["benign_requests"] + document["attack_requests"]
+                     if case["request"].get("path") == "/register/" and case["request"].get("method") == "POST"]
 
-    assert _corp()["corp-wp"]["environment"]["CR_WP_URL"].startswith("https://")
-    assert len(structured) == 1 and installed < structured[0] < pages
+    assert image["environment"]["CR_WP_URL"].startswith("https://")
+    assert "${SITE_NAME:-localhost}:127.0.0.1" in image["extra_hosts"]
+    assert 'INSTALL_URL="http://${CR_WP_URL#*://}"' in entrypoint
+    assert 'CR_WP_URL="$INSTALL_URL" wp core install --allow-root' in entrypoint
+    assert '--url="$INSTALL_URL"' in entrypoint
+    assert "wp rewrite structure" not in entrypoint
+    assert registrations and all(data["form_id"] == "5" for data in registrations)
 
 
 def test_a_corp_restored_from_its_pristine_copy_gets_fresh_secret_keys_and_admin_hash():
