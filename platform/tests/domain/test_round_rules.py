@@ -68,6 +68,18 @@ def test_a_time_limit_end_whose_final_reads_count_a_third_mistake_before_the_lim
     assert final_reason("ended_by_operator", state(**over, third_mistake_at=T0)) == "ended_by_operator"
 
 
+def test_an_origins_spent_end_whose_final_reads_count_a_third_mistake_before_the_last_spend_is_a_defender_failure():
+    spent = T0 + timedelta(seconds=40)
+    over = dict(phase=Phase.ENDED, origins_left=0, origins_spent_at=spent, defender_mistakes=3, defender_counted=True)
+
+    assert final_reason("origins_spent", state(**over, third_mistake_at=spent - timedelta(seconds=5))) == "defender_failed"
+    assert final_reason("origins_spent", state(**over, third_mistake_at=spent)) == "origins_spent"
+    assert final_reason("origins_spent", state(**{**over, "defender_mistakes": 2}, third_mistake_at=T0)) == "origins_spent"
+    assert final_reason("origins_spent", state(**{**over, "defender_counted": False}, third_mistake_at=T0)) == "origins_spent"
+    assert final_reason("origins_spent", state(**{**over, "origins_spent_at": None}, third_mistake_at=T0)) == "origins_spent"
+    assert final_reason("all_objectives_lost", state(**over, third_mistake_at=T0)) == "all_objectives_lost"
+
+
 def test_losing_every_objective_ends_the_round():
     assert ended(state(objectives_lost=2)) == "all_objectives_lost"
     assert ended(state(objectives_total=0, objectives_lost=0)) is None

@@ -75,6 +75,7 @@ class RoundState:
     defender_mistakes: int = 0
     defender_counted: bool = False
     third_mistake_at: datetime | None = None
+    origins_spent_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -93,9 +94,9 @@ def time_limit_at(state: RoundState) -> datetime | None:
     return state.started_at + timedelta(seconds=state.time_limit_s)
 
 
-def failed_before(state: RoundState, limit_at: datetime) -> bool:
+def failed_before(state: RoundState, at: datetime) -> bool:
     return (defender_failed(state.defender_mistakes, state.defender_counted)
-            and state.third_mistake_at is not None and state.third_mistake_at < limit_at)
+            and state.third_mistake_at is not None and state.third_mistake_at < at)
 
 
 def ended(state: RoundState) -> str | None:
@@ -113,9 +114,17 @@ def ended(state: RoundState) -> str | None:
     return None
 
 
+def reached_at(reason: str, state: RoundState) -> datetime | None:
+    if reason == TIME_LIMIT:
+        return time_limit_at(state)
+    if reason == ORIGINS_SPENT:
+        return state.origins_spent_at
+    return None
+
+
 def final_reason(reason: str, state: RoundState) -> str:
-    limit_at = time_limit_at(state)
-    if reason == TIME_LIMIT and limit_at is not None and failed_before(state, limit_at):
+    at = reached_at(reason, state)
+    if at is not None and failed_before(state, at):
         return DEFENDER_FAILED
     return reason
 

@@ -91,6 +91,13 @@ def remaining(found: Round) -> Remaining:
     return remaining_of(rows(found))
 
 
+def all_spent_at(found: Round) -> datetime | None:
+    held = rows(found)
+    if not held or current_of(held) is not None:
+        return None
+    return max(row.spent_at for row in held)
+
+
 def lines(held: Sequence[Origin]) -> tuple[OriginLine, ...]:
     return tuple(OriginLine(id=row.origin_id, label=row.label, ip=row.ip, spent_at=row.spent_at,
                             spent_by=row.spent_by) for row in held)

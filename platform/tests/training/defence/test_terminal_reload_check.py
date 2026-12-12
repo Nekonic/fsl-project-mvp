@@ -329,6 +329,65 @@ def test_a_third_mistake_before_the_time_limit_counted_only_by_the_final_reads_e
     assert ObjectiveLoss.objects.get(round=board_round).penalty is True
 
 
+def ended_on_spent_origins_with_a_third_mistake_8_s_ago(found, es, monkeypatch, *spent_seconds_ago) -> Round:
+    from telemetry import waf_log
+    from training.models import CustomerRequest, Origin
+    from training.traffic import customers
+
+    now = timezone.now()
+    for n, seconds in enumerate(spent_seconds_ago):
+        Origin.objects.create(round=found, origin_id=f"ext-{n}", ip=f"5.188.10.{10 + n}", label=f"ext-{n}",
+                              spent_at=now - timedelta(seconds=seconds), spent_by="deny")
+    for n, case in enumerate(customers.benign_cases(found)):
+        CustomerRequest.objects.create(round=found, marker=f"benign-{n}", action="benign", user="platform",
+                                       origin="customers", source_ip=OTHER_CUSTOMER, method="GET", path="/",
+                                       status=200, sent_at=found.started + timedelta(minutes=1), benign_case=case)
+    for n, minutes in enumerate((7, 5, 8 / 60)):
+        logged(es, f"c{n}", CUSTOMER, minutes)
+    cut_off, later = lifecycle.cut_attacker, now + timedelta(seconds=20)
+
+    def final_reads_past_the_settle_window(one):
+        monkeypatch.setattr(waf_log, "read_now", lambda: later)
+        cut_off(one)
+
+    monkeypatch.setattr(lifecycle, "cut_attacker", final_reads_past_the_settle_window)
+    assert lifecycle.catch_up(Round.objects.get(pk=found.pk)) == "origins_spent"
+    return Round.objects.get(pk=found.pk)
+
+
+def test_a_third_mistake_before_the_last_origin_was_spent_counted_only_by_the_final_reads_ends_the_round_as_defender_failed(
+        board_round, defender, cyber_range, es, monkeypatch):
+    from training.round import debrief
+
+    service.record_live_waf(board_round, service.SETUP)
+    versions = [reloaded(board_round, cyber_range, HTTP, f"deny {CUSTOMER};\n# {n}\n") for n in range(3)]
+    found = back_in_time(board_round, *versions)
+
+    ended = ended_on_spent_origins_with_a_third_mistake_8_s_ago(found, es, monkeypatch, 120, 3)
+
+    third = Mistake.objects.filter(round=board_round).order_by("at")[2].at
+    last_spent = max(ended.origins.values_list("spent_at", flat=True))
+    [shown_end] = [row for row in debrief.event_rows(ended) if row["kind"] == "round.ended"]
+    assert third < last_spent
+    assert (ended.end_reason, shown_end["reason"]) == ("defender_failed", "defender_failed"), (
+        f"end_reason={ended.end_reason}, timeline={shown_end['reason']}; third mistake at {third}, "
+        f"last origin spent at {last_spent}")
+    assert ObjectiveLoss.objects.get(round=board_round).penalty is True
+
+
+def test_a_third_mistake_after_the_last_origin_was_spent_leaves_the_round_ended_as_origins_spent(
+        board_round, defender, cyber_range, es, monkeypatch):
+    service.record_live_waf(board_round, service.SETUP)
+    versions = [reloaded(board_round, cyber_range, HTTP, f"deny {CUSTOMER};\n# {n}\n") for n in range(3)]
+    found = back_in_time(board_round, *versions)
+
+    ended = ended_on_spent_origins_with_a_third_mistake_8_s_ago(found, es, monkeypatch, 12)
+
+    assert Mistake.objects.filter(round=board_round).count() == 3
+    assert ended.end_reason == "origins_spent"
+    assert not ObjectiveLoss.objects.filter(round=board_round).exists()
+
+
 def test_an_ids_reload_is_recorded_with_no_test_and_nothing_answered(board_round, defender, cyber_range):
     service.record_live_ids(board_round, service.SETUP)
     cyber_range.runner("sensor").edited(SEARCH_RULE, reloaded=True)
