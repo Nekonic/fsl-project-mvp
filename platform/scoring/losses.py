@@ -206,7 +206,8 @@ def lose_in_window(found: Round, tier: Mapping[str, Any], at: datetime, actions:
 def in_the_round(found: Round, at: datetime, now: datetime) -> datetime | None:
     if found.ends_at and at > found.ends_at + CLOCK_SKEW:
         return None
-    last = min(found.ends_at, now) if found.ends_at else now
+    end = found.ended or found.ends_at
+    last = min(end, now) if end else now
     return max(found.started, min(at, last))
 
 
