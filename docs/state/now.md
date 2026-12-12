@@ -163,6 +163,8 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
   `wargames/w2/wargame.json`에, 이름을 `docs/ARCHITECTURE.md`에 적은 뒤 같은 방법으로 저장함. 둘 다
   `staff_wargame_check`로 점검해 통과를 확인함. 점검이 probes를 dmz 구간에서 다시 녹음함. 이 배포 전 라운드는 IDS가
   WAF 뒤에 있을 때 채점됐으므로 WAF가 막은 공격에는 IDS 알림이 없음. 그 라운드 기록은 구글 드라이브 폴더 "fsl-project-mvp 라운드 기록 백업 2026-12-11"에 있음.
+  `r196`에는 user-orders #203의 점수 수정 c6, c7, r1, r2, r3, r4(DECISIONS 2026-12-12 "The re-sorted audit's scoring
+  items")도 들어 있어 함께 나감. 라이브 확인이 따로 필요하지 않고, 이미 기록된 라운드는 기록에 남은 점수를 그대로 보임.
 
 ## main에 올리는 절차
 

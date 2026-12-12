@@ -750,15 +750,21 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   로그의 출발지 요청과 행동마다의 요청까지 넣어 다시 정함(`scoring.score.timed_again`, `lifecycle.settle`이 아직 도는
   실행을 넘김): 보관한 응답은 그 행동의 WAF가 막지 않은 마지막 요청에서 끝나고(`domain.scoring.fall.capped`), 고른 행동도
   다시 고름. corp 목표(`timed_by: check`)는 아래의 트랜잭션 시각임. 그 시각은 트랜잭션의 `original_commit_timestamp`(마이크로초)이고,
-  초 단위인 `SET TIMESTAMP`는 그 값이 없을 때만 씀. 그 시각에 겹친 공격 행동이 없으면 `attributed_marker`는 비어 있고,
+  초 단위인 `SET TIMESTAMP`는 그 값이 없을 때만 씀. 끝을 누른 뒤 공격자를 끊기 전에 commit된 변경은 라운드 끝 시각(`ended`)으로
+  저장하고, 시간 제한보다 100 ms 넘게 늦은 변경은 버림(`scoring.losses.in_the_round`). 그 시각에 겹친 공격 행동이 없으면 `attributed_marker`는 비어 있고,
   정상 케이스는 `attributed_marker`가 되지 않음. 목표의 공격 행동(`domain.scoring.objectives.attack_actions`)은
   목표를 잃기 전에 공격을 보낸 출발지 모두의, 목표를 잃기 전 행동임(`by_origin`). loot 손실에서 잃기 전 행동은 데이터가 나간 시각(`achieved_at`)이나 그 전에 시작한 행동과, 그 시각을 정한 행동(`timed_marker`: 값이 담긴 응답을 받은 행동이나 `attribute()`가 고른 행동)이고 시계 오차 허용을 두지 않음. 그 행동은 시작이 플랫폼 시계, 끝이 WAF 로그 시계라 몇 ms 뒤에 시작한 것으로 찍힐 수 있어 따로 넣음. 시계 오차 허용 100 ms(`CLOCK_SKEW`)는 대상 시계와 플랫폼 시계를 견주는 corp 변경 시각과 deny를 넣은 WAF 버전에만 씀. loot 손실의 `attributed_marker`는 그 행동 가운데 WAF가 막지 않은 마지막 행동임: 접근 로그에 있는 요청이 모두 403, 429, 503이거나 접근 로그에 요청이 없고 행동의 상태가 그 셋 가운데 하나인 행동(`ActionRecord.refused`)은 공격 행동으로 탐지와 대응에는 들어가도 `attributed_marker`가 되지 않음. 공격을 보낸 출발지는 선언된 공격
   케이스나 `expect`를 통과한 알림을 받은 행동이 있는 출발지이고, 하나도 없으면 그 전에 행동이 있는 공격자 출발지
-  모두임. corp 손실에 그 시각에 겹친 행동이 있으면 저장된 `earliest`, `latest` 구간의 행동만 봄. board 손실과
+  모두임. corp 손실에 그 시각에 겹친 행동이 있으면 저장된 `earliest`, `latest` 구간의 행동만 보고, 그 가운데 변경 시각
+  (100 ms 허용) 뒤에 시작한 행동은 뺌. board 손실과
   겹친 행동이 없는 corp 손실은 `earliest`, `latest`를 비워 둠(2026-12-03 전에 저장한 행은 2분 구간이 남아 있어 corp는 그 구간을 쓰고, board는
   그 값을 보지 않음). `detected`는 그 공격 행동 가운데 하나라도 `expect`를
-  통과한 알림을 받았는지, `responded`는 목표를 잃기 전에 그 행동들의 출발지가 `deny`로 소진됐거나(`Origin.spent_by`가
-  `deny`; `limit_req`로 소진된 것은 대응이 아님) 첫 알림 뒤에(알림이 없으면 첫 행동 뒤에) 터미널에서 reload한 WAF 버전(`RuleSet`, `setup`
+  통과한 알림을 받았는지임. 알림이 `expect`를 통과하려면 그 signature가 정상 요청에 뜬 적이 없고, 행동에 `expect`가
+  있으면 그 글을 담아야 함(`domain.scoring.corroborate.survives`). 그래서 `expect`가 없는 행동(자유 행동 포함)은 정상
+  요청에 뜨지 않은 signature의 알림으로만 탐지됨. WAF 접근 로그의 거절 줄(403, 429, 503, `metrics.access_refusal`)은
+  알림이 아니어서 탐지에도 첫 알림에도 들어가지 않고, 알림 목록과 Kibana에는 남음. `responded`는 목표를 잃기 전에 그 행동들의 출발지가 `deny`로 소진됐거나(`Origin.spent_by`가
+  `deny`; `limit_req`로 소진된 것은 대응이 아님) 첫 알림 뒤에(`expect` 통과 여부와 상관없이 그 행동들의 가장 이른 알림,
+  알림이 하나도 없으면 첫 행동 뒤에) 터미널에서 reload한 WAF 버전(`RuleSet`, `setup`
   제외. 콘솔로 적용하는 길은 2026-12-06에 없어짐) 가운데, 붙은 통과 테스트가 그 행동들의 요청을 다시 보내 공격 요청을 막은 것이 있는지임.
   센서는 WAF 앞에 있으므로 WAF가 막은 요청에 낸 IDS 알림도 탐지로 셈
   (`domain.scoring.objectives.refused_the_attack`, `ResponseRecord.replayed`, `refused`). 공격 요청은 다시 보낸 행동

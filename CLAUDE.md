@@ -185,7 +185,8 @@ are every action, before it fell, from each attacker origin that sent an
 attack before it fell: a declared attack case, or an action whose alert
 survives `expect`; when no origin did, every attacker origin that sent
 anything before it fell (2026-12-03). A corp objective whose change overlaps
-an action keeps that action's span instead, together with every send of the
+an action keeps that action's span instead, less the actions that started
+after the change (2026-12-12), together with every send of the
 objective's own declared case before it fell, refused or not, so the origins
 that sent its attack are its own (review r21 A1), and an action that is another
 objective's declared case (an attack request of the wargame's document whose
@@ -196,7 +197,8 @@ between the range's TLS edge and the WAF, so an IDS alert on a request the WAF
 then refused counts (2026-12-11, the user's ruling: "탐지 맞지"). Response is O when, before the
 objective fell, an origin those actions came from was spent by a `deny` (in
 the WAF error log; a `limit_req` spend is no response, 2026-12-08), or a WAF version went live after the first
-alert of those actions (after the first action when none alerted) whose
+alert of those actions, whether or not it survives `expect` (after the first
+action when none drew an alert, 2026-12-12), whose
 replay test refused none of the round's benign cases, replayed those actions'
 own requests under fresh markers, and the WAF refused the attack among them: every replayed action that
 alerted, or every replayed case attack when none alerted, or any one when
@@ -211,9 +213,13 @@ target's own stored data does. The final judge runs on the first read once
 version reloaded in the terminal has run (it replays one not yet replayed and
 waits while another replay runs); until then the score is `pending`.
 
-An alert survives `expect` when the case names a substring its signature should
-match and the alert mentions it; an alert whose signature also fires on benign
-traffic does not survive it. A free action (a request, tool run, command or
+An alert survives `expect` when its signature does not also fire on benign
+traffic and, where the case names a substring its signature should match,
+mentions it; so an action with no `expect`, a free action among them, is
+detected only by an alert whose signature no benign request drew. A WAF
+access-log line of a refused request (a 403, 429 or 503) is no alert: it stays
+in the alert list and Kibana but counts neither for detection nor as the first
+alert (2026-12-12). A free action (a request, tool run, command or
 site-pane request with no declared case, or a request in the WAF access log
 from one of the round's attacker origins, current or spent, that no marker of
 an action sent from that same origin names) is attributed to objectives by its origin like a case, and
