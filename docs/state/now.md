@@ -163,8 +163,22 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
   `wargames/w2/wargame.json`에, 이름을 `docs/ARCHITECTURE.md`에 적은 뒤 같은 방법으로 저장함. 둘 다
   `staff_wargame_check`로 점검해 통과를 확인함. 점검이 probes를 dmz 구간에서 다시 녹음함. 이 배포 전 라운드는 IDS가
   WAF 뒤에 있을 때 채점됐으므로 WAF가 막은 공격에는 IDS 알림이 없음. 그 라운드 기록은 구글 드라이브 폴더 "fsl-project-mvp 라운드 기록 백업 2026-12-11"에 있음.
-  `r196`에는 user-orders #203의 점수 수정 c6, c7, r1, r2, r3, r4(DECISIONS 2026-12-12 "The re-sorted audit's scoring
-  items")도 들어 있어 함께 나감. 라이브 확인이 따로 필요하지 않고, 이미 기록된 라운드는 기록에 남은 점수를 그대로 보임.
+  `r196`에는 user-orders #203의 수정(DECISIONS 2026-12-12 "The re-sorted audit's items")도 들어 있어 함께 나감. 점수
+  수정 c6, c7, r1, r2, r3, r4는 라이브 확인이 따로 필요하지 않고, 이미 기록된 라운드는 기록에 남은 점수를 그대로 보임.
+  나머지 항목 때문에 `r196` 배포에 더하는 단계:
+  - 배포 전: 저장소의 워게임 버전에 이름에 `.`이나 `_`가 든 요청이 있는지 `staff_wargame_export`로 봄(h2). 있으면 그
+    워게임은 이름을 고치기 전까지 새 버전을 저장하지 못함. 마이그레이션 `0034_posture_revision`이 모든 방어 설정에
+    revision 1을 붙임(s1).
+  - waf 역할 이미지를 다시 구울 때 `deploy/roles/waf/nginx`의 `too_large` 줄(`적용하지 않음. 200000자보다 긴 방어 파일이
+    있음.`)이 함께 들어감(c10). IDS 룰 파일 상한(2000000바이트)은 플랫폼 쪽이라 굽지 않아도 됨.
+  - w1 점검(`staff_wargame_check`)이 probes를 다시 녹음할 때 공격 요청의 경로가 적힌 그대로 나감(l2). 점검 뒤
+    `board-path-traversal-static` probe의 요청 줄이 `/static/admin/%2e%2e%2f%2e%2e%2fetc/passwd`인지 확인함.
+  - acceptance `test/test_origin_spend.py`를 라이브로 돌려 새 단언(deny 뒤 출발지를 바꿀 때까지 열어 둔 연결이 403을
+    받음)이 통과하는지 봄(f7).
+  - h1: 라이브 range에서 긴 16진 SQL 인젝션 값 하나가 만드는 가장 큰 ModSecurity 감사 기록의 크기를 잼. 64KB를 넘으면
+    `platform/tests/test_kibana_setup.py`의 64k 단언을 먼저 바꿔 실패하게 하고, waf와 infra의 rsyslog
+    `maxMessageSize`를 잰 크기보다 크게, infra에서 수집기로 가는 구간을 UDP에서 TCP로, filebeat 입력 상한을 그에 맞게
+    고친 뒤 waf와 infra를 `r196`과 함께 굽음.
 
 ## main에 올리는 절차
 

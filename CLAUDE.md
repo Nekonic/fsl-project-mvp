@@ -179,8 +179,9 @@ when its data left: the end of the attack request or tool run whose kept answer
 held the submitted values, a run ending with its last request the WAF let
 through (else the end of the last attack before the submission that the WAF did
 not refuse with a 403, 429 or 503, else the submission, which is kept apart),
-and "before it fell" below means before that moment. Objectives are listed in the order
-the wargame's document writes them (`objectives`). An objective's attack actions
+and "before it fell" below means before that moment. The result lists the lost
+objectives first and then the kept ones, each in the order the wargame's
+document writes them (`objectives`). An objective's attack actions
 are every action, before it fell, from each attacker origin that sent an
 attack before it fell: a declared attack case, or an action whose alert
 survives `expect`; when no origin did, every attacker origin that sent
@@ -204,7 +205,9 @@ own requests under fresh markers, and the WAF refused the attack among them: eve
 alerted, or every replayed case attack when none alerted, or any one when
 only free requests were replayed. An action `limit_req` refused live (every
 logged request of it a 429 or 503 with no upstream) is not replayed
-(2026-12-11). An IDS version never counts: the IDS only
+(2026-12-11); a tool run or a declared tool case is not replayed either
+(2026-11-22), and a free POST, PUT or PATCH from the WAF access log is
+replayed without its body and left out of the judgement (2026-11-25). An IDS version never counts: the IDS only
 alerts. The time from the objective's first attack action to the first
 response is reported beside the marks, a number whenever response is O, in
 whole seconds rounded up and never under 1 (2026-12-03). The platform never decides whether an attack succeeded — the
@@ -420,11 +423,16 @@ runs after every small fix took whole days (the user, 2026-11-27: "제일 느린
   While reviewing, a deploy refreshes the platform VM in place:
   `uv run bin/cloud up --refresh --ref <ref>` moves its checkout to the ref,
   pulls the ref's images and recreates the platform's containers, keeping the
-  store, the volumes and every file's owner. The deploy that goes to gate 2,
-  and any change of a role image, a flavor or the stack template, rebuilds the
-  VM: `bin/cloud up --replace` (`bin/platform-rebuild`, then the pool
-  converges; a slot stack rendered from the same template, images and flavors
-  stands through) (2026-12-02, the user's ruling);
+  store, the volumes and every file's owner. A changed role image, range
+  flavor, `compute.pool` or `compute.max_ranges` goes by a plain
+  `uv run bin/cloud up`, which writes them to the platform VM's
+  `/opt/cr/openstack.env` and recreates `platform` and `refill`, and an idle
+  slot stack built from other images or flavors is built again. The deploy
+  that goes to gate 2, and a change of `deploy/openstack/platform.yaml` or the
+  platform flavor, rebuilds the VM: `bin/cloud up --replace`
+  (`bin/platform-rebuild`, then the pool converges; a slot stack rendered from
+  the same template, images and flavors stands through) (2026-12-02, the
+  user's ruling; 2026-12-08);
   the whole cloud side comes up with `uv run bin/cloud init` (admin, once)
   and `uv run bin/cloud up` from `deploy/openstack/cloud.yaml`, the one file
   of cloud-specific values (no secrets; init writes it from
