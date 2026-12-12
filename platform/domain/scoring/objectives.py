@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from domain.scoring.corroborate import corroborated, indiscriminate_signatures
+from domain.scoring.corroborate import indiscriminate_signatures, survives
 from domain.types import (
     RESPONSE_ORIGIN,
     RESPONSE_VERSION,
@@ -84,10 +84,9 @@ def attempts(cases: Sequence[CaseRecord], result: CorrelationResult,
     noise = indiscriminate_signatures(result, signatures)
     made = []
     for case, match in zip(cases, result.matches, strict=True):
-        shown = [signatures[one] for one in match.detection_ids if one in signatures]
-        detected = match.detected and corroborated(case.expect, shown, noise) is not False
         surviving = tuple(one for one in match.detection_ids
-                          if one in signatures and corroborated(case.expect, [signatures[one]], noise) is not False)
+                          if one in signatures and survives(case.expect, signatures[one], noise))
+        detected = bool(surviving)
         made.append(Attempt(
             case_id=case.case_id,
             marker=case.marker,
@@ -95,7 +94,7 @@ def attempts(cases: Sequence[CaseRecord], result: CorrelationResult,
             ended_at=case.ended_at,
             malicious=case.malicious,
             detected=detected,
-            detection_ids=surviving if detected else (),
+            detection_ids=surviving,
             source_ip=case.source_ip,
             first_alert_at=min((stamps[one] for one in match.detection_ids if one in stamps), default=None)
             if detected else None,

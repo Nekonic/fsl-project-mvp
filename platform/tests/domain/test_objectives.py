@@ -580,3 +580,21 @@ def test_round_1053_a_deny_no_request_met_before_the_loot_is_no_response_and_say
 def test_round_1053_with_a_403_one_second_after_the_deny_would_have_been_a_response():
     for lost in round_1053(spent_after_deny="13:36:28.9"):
         assert (lost.responded, lost.response_seconds) == (True, 402)
+
+
+CUSTOMER = "10.20.0.31"
+BROAD_RULE = "SQL Injection - sort parameter"
+
+
+def test_a_free_action_counts_toward_detection_only_through_alerts_that_do_not_also_fire_on_a_customer():
+    cases = [free("m-sqlmap", 0, ORIGIN_A), sqli("m-customer", 5, source_ip=CUSTOMER, malicious=False)]
+    broad = [DetectionRecord("d-broad", at(1), ORIGIN_A, "m-sqlmap", "ids", "9000010", BROAD_RULE),
+             DetectionRecord("d-customer", at(6), CUSTOMER, "m-customer", "ids", "9000010", BROAD_RULE)]
+    crs = DetectionRecord("d-crs", at(1.5), ORIGIN_A, "m-sqlmap", "waf", "942100", "SQL Injection Attack Detected")
+
+    only_broad = scored(cases, broad)
+    with_crs = scored(cases, broad + [crs])
+
+    assert (only_broad.detected, only_broad.detection_ids) == (False, ()), (
+        "user-orders #203 c6: the learner's rule also fired on the customers' sort request, so it detects nothing")
+    assert (with_crs.detected, with_crs.detection_ids) == (True, ("d-crs",))

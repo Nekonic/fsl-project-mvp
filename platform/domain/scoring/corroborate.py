@@ -14,6 +14,10 @@ def corroborated(expect: str | None, signatures: Iterable[str], indiscriminate: 
     return any(needle in signature.lower() for signature in seen if signature not in noise)
 
 
+def survives(expect: str | None, signature: str, indiscriminate: frozenset[str] = frozenset()) -> bool:
+    return signature not in indiscriminate and (not expect or expect.lower() in signature.lower())
+
+
 def indiscriminate_signatures(result: CorrelationResult, signatures: Mapping[str, str]) -> frozenset[str]:
     return frozenset(
         signatures[detection_id]
