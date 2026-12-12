@@ -1266,6 +1266,28 @@ def test_closing_the_range_while_the_platform_ends_its_round_waits_for_that_end(
     assert kinds(found).count("round.ending") == 0
 
 
+@pytest.mark.parametrize("closed_by", ["the learner", "expiry"])
+def test_closing_the_range_of_a_round_whose_end_was_left_a_minute_ago_closes_it_without_waiting(
+        monkeypatch, browser, allocation, learner, other, closed_by):
+    found = pvp(allocation, other, learner)
+    service.start_round(found)
+    Round.objects.filter(pk=found.pk).update(ending_since=timezone.now() - timedelta(minutes=1))
+
+    def waited():
+        raise AssertionError("review of r203 f1: closing the range waited up to 5 minutes for an end its process left")
+
+    monkeypatch.setattr(service, "wait_for_reader", waited)
+    if closed_by == "expiry":
+        Allocation.objects.filter(pk=allocation.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
+        allocations.expire()
+    else:
+        browser.force_authenticate(learner)
+        answer = browser.post(f"/api/allocations/{allocation.pk}/close/")
+        assert answer.status_code == 200, answer.content
+
+    assert Round.objects.get(pk=found.pk).phase == "ended"
+
+
 def test_a_round_ended_by_hand_names_the_account_and_whether_it_opened_the_range_or_is_staff(
         browser, allocation, learner, other, staff):
     from training.models import RoundRecord

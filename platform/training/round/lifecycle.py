@@ -52,6 +52,7 @@ STARTING = Phase.STARTING.value
 
 READ_ABANDONED = timedelta(minutes=5)
 END_ABANDONED = timedelta(minutes=5)
+END_AWAITED = timedelta(seconds=30)
 READER_POLL_SECONDS = 0.5
 
 logger = logging.getLogger(__name__)
@@ -477,7 +478,13 @@ def close_once_ended(found: Round, reason: str, by=None) -> Round:
         found.refresh_from_db()
         if found.phase == ENDED:
             return found
+        if end_left(found):
+            return close_round(found, reason, by, marked=True)
         wait_for_reader()
+
+
+def end_left(found: Round) -> bool:
+    return found.ending_since is not None and found.ending_since < timezone.now() - END_AWAITED
 
 
 def ended_by(found: Round, by) -> dict[str, str]:
