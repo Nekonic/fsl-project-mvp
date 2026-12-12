@@ -126,6 +126,9 @@ shown() {
       told limit | while read -r zone rate burst; do printf '  zone=%s rate=%sr/m burst=%s\n' "$zone" "$rate" "$burst" >&2; done ;;
     changed)
       echo "적용하지 않음. limit_req 하한 확인 중에 파일이 바뀜." >&2 ;;
+    too_large)
+      echo "적용하지 않음. $(told most)자보다 긴 방어 파일이 있음." >&2
+      told file | while read -r path; do printf '  %s\n' "$path" >&2; done ;;
     *)
       echo "적용하지 않음. limit_req 하한 확인 응답을 읽지 못함." >&2 ;;
   esac

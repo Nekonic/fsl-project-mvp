@@ -93,6 +93,17 @@ def test_a_limit_req_below_the_wargame_s_floor_is_refused_naming_the_floor_and_c
     assert not Mistake.objects.filter(round=board_round).exists()
 
 
+def test_a_reload_asked_for_with_a_defence_file_over_the_cap_is_answered_too_large_naming_the_file(
+        board_round, defender, cyber_range):
+    service.record_live_waf(board_round, service.SETUP)
+    asked(cyber_range, **{HTTP: "limit_req_zone $binary_remote_addr zone=perip:10m rate=90r/m;\n" + "#" * 200_000,
+                          SERVER: "limit_req zone=perip burst=4 nodelay;\n"})
+
+    service.record_terminal_reload(board_round)
+
+    assert answer(cyber_range) == ["too_large", "most 200000", f"file {HTTP}"]
+
+
 def test_a_terminal_version_is_replayed_behind_and_carries_its_test_for_the_response_mark(board_round, defender,
                                                                                          cyber_range):
     service.record_live_waf(board_round, service.SETUP)

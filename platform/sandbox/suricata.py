@@ -27,7 +27,9 @@ PCAP_NAME = re.compile(r"[A-Za-z0-9_-]+\.pcap")
 EVE_NAMES_PCAP = "outputs.0.eve-log.pcap-file=true"
 ALERT_LINE = '"event_type":"alert"'
 LOGGING_OFF = re.compile(r"[(;]\s*config\s*:\s*logging\b", re.IGNORECASE)
-READ_SNAPSHOT = 'exec 9>>"$1.lock"; flock -s 9; cat "$1/at" && cat "$1$2"'
+MOST_BYTES = 2_000_000
+READ_SNAPSHOT = ('exec 9>>"$1.lock"; flock -s 9; cat "$1/at" || exit 1; s=$(wc -c < "$1$2") || exit 1; echo "$s"; '
+                 '[ "$s" -gt "$3" ] || cat "$1$2"')
 
 
 class RuleApplyError(EngineRefused):
@@ -55,6 +57,7 @@ class RuleError:
 class Reloaded:
     text: str
     at: float
+    size: int = 0
 
 
 @dataclass(frozen=True)
@@ -121,11 +124,18 @@ def loaded_sha(text: str) -> str:
 
 
 def reloaded(node, config: SensorConfig) -> Reloaded | None:
-    ran = node(["sh", "-c", READ_SNAPSHOT, "sh", config.snapshot, config.rules])
-    at, _, text = ran.output.partition("\n")
-    if not ran.ok or not re.fullmatch(r"\d+(\.\d+)?", at.strip()):
+    ran = node(["sh", "-c", READ_SNAPSHOT, "sh", config.snapshot, config.rules, str(MOST_BYTES)])
+    at, _, rest = ran.output.partition("\n")
+    size, _, text = rest.partition("\n")
+    if not ran.ok or not re.fullmatch(r"\d+(\.\d+)?", at.strip()) or not size.strip().isdigit():
         return None
-    return Reloaded(text=text, at=float(at))
+    return Reloaded(text=text if int(size) <= MOST_BYTES else "", at=float(at), size=int(size))
+
+
+def snapshot_refusals(snapshot: Reloaded) -> list[RuleError]:
+    if snapshot.size > MOST_BYTES:
+        return [RuleError(line=None, message=f"a rule file is at most {MOST_BYTES} bytes, this one is {snapshot.size}")]
+    return refusals(snapshot.text)
 
 
 def refusal(errors: list[RuleError], sensor_name: str) -> RuleSyntax:

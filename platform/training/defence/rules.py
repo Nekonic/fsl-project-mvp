@@ -507,7 +507,8 @@ def answer_waf_reload(found: Round) -> None:
     if sha is None:
         return
     live = crs.read(gateway, waf)
-    answered = (["changed"] if crs.loaded_sha(live, waf) != sha else []) or floor_refusal(found, live) or ["pass"]
+    answered = (crs.too_large(live, waf) or (["changed"] if crs.loaded_sha(live, waf) != sha else [])
+                or floor_refusal(found, live) or ["pass"])
     if crs.claimed(gateway, waf, sha):
         crs.answer(gateway, waf, sha, answered)
 
@@ -545,7 +546,7 @@ def record_ids_terminal_reload(found: Round) -> bool:
         snapshot = suricata.reloaded(*sensor_node(found))
         if snapshot is None or snapshot.at == head.reload_seen:
             return False
-        measured = suricata.refusals(snapshot.text)
+        measured = suricata.snapshot_refusals(snapshot)
         if measured:
             runner, sensor = first_sensor(found)
             suricata.seed(head.files.get(IDS_FILE, ""), runner, sensor)

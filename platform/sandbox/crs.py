@@ -28,11 +28,12 @@ REVOKE = ('[ -f "$1" ] || exit 0; umask 077; { grep -vxF "$2" "$1" || [ $? -eq 1
           '&& mv "$1.new" "$1"')
 SETTLE_POLLS = 50
 MOST_BYTES = 200000
-READ_FILES = 'for f in "$@"; do dd if="$f" iflag=nofollow,nonblock status=none 2>/dev/null | base64 -w0; echo; done'
+READ_UP_TO = 4 * MOST_BYTES + 1
+READ_FILES = ('for f in "$@"; do dd if="$f" iflag=nofollow,nonblock status=none 2>/dev/null '
+              f'| head -c {READ_UP_TO} | base64 -w0; echo; done')
 WRITE_FILE = ('t=$(mktemp "$1.XXXXXX") || exit 1; '
               'if cat > "$t" && chmod 0644 "$t" && mv -f "$t" "$1"; then exit 0; fi; rm -f "$t"; exit 1')
 READ_STOCK = 'base64 -w0 "$1"'
-READ_UP_TO = 4 * MOST_BYTES + 1
 READ_SNAPSHOT = ('d=$1; shift; exec 9>>"$d.lock"; flock -s 9; cat "$d/at" || exit 1; '
                  f'for f in "$@"; do [ -f "$d$f" ] || exit 1; head -c {READ_UP_TO} "$d$f" | base64 -w0; echo; done')
 CRS_SETUP = "crs-setup.conf"
@@ -160,6 +161,11 @@ def read(gateway, config: WafConfig = WafConfig()) -> dict[str, str]:
     if not ran.ok:
         raise WafUnreadable(f"could not read the WAF files: {ran.output.strip()[-300:]}")
     return _decoded(ran.output.split("\n"), config)
+
+
+def too_large(files: Mapping[str, str], config: WafConfig = WafConfig()) -> list[str]:
+    over = [path for path in config.files if len(files.get(path, "")) > MOST_BYTES]
+    return ["too_large", f"most {MOST_BYTES}", *(f"file {path}" for path in over)] if over else []
 
 
 def _decoded(lines: Sequence[str], config: WafConfig) -> dict[str, str]:

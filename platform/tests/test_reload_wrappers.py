@@ -222,6 +222,18 @@ def test_a_limit_req_below_the_floor_is_refused_naming_the_floor(tmp_path):
     assert "실수" not in err
 
 
+def test_a_defence_file_over_the_cap_is_refused_naming_the_cap_and_the_file(tmp_path):
+    config = at(tmp_path)
+    reload = waiting(tmp_path)
+
+    assert asked(config) == SHA and crs.claimed(local, config, SHA)
+    crs.answer(local, config, SHA, ["too_large", "most 200000", f"file {HTTP}"])
+    _, err = reload.communicate(timeout=10)
+
+    assert reload.returncode == 1
+    assert err.splitlines() == ["적용하지 않음. 200000자보다 긴 방어 파일이 있음.", f"  {HTTP}"]
+
+
 def test_a_platform_that_does_not_answer_in_time_refuses_the_reload(tmp_path):
     config = at(tmp_path)
     reload = waiting(tmp_path, wait=1, grace=1)

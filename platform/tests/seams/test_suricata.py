@@ -282,3 +282,39 @@ def test_a_capture_that_did_not_start_says_so():
     with pytest.raises(suricata.RulesUnreadable):
         suricata.capture(FakeRunner().answer("tcpdump", "tcpdump: dmz: No such device", 1), SENSOR,
                          "/var/lib/cr-probes/x.pcap", 5)
+
+
+def local(argv, stdin=None, timeout=60.0) -> Ran:
+    import subprocess
+
+    done = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=timeout)
+    return Ran(done.returncode, done.stdout + done.stderr)
+
+
+def snapshot_of(tmp_path: pathlib.Path, text: bytes) -> config.SensorConfig:
+    snapshot = tmp_path / "reloaded" / "ids"
+    laid = pathlib.Path(f"{snapshot}{SENSOR.rules}")
+    laid.parent.mkdir(parents=True, exist_ok=True)
+    laid.write_bytes(text)
+    (snapshot / "at").write_text("1800000000.5\n")
+    return config.SensorConfig(**{**SENSOR.__dict__, "snapshot": str(snapshot)})
+
+
+def test_a_reloaded_rule_file_over_two_million_bytes_is_measured_and_never_read(tmp_path):
+    sensor = snapshot_of(tmp_path, b"#" * 2_000_000 + b"\n")
+
+    snapshot = suricata.reloaded(local, sensor)
+
+    assert (snapshot.at, snapshot.size, snapshot.text) == (1800000000.5, 2_000_001, "")
+    assert [one.message for one in suricata.snapshot_refusals(snapshot)] == [
+        "a rule file is at most 2000000 bytes, this one is 2000001"]
+
+
+def test_a_reloaded_rule_file_of_two_million_bytes_is_read_whole(tmp_path):
+    whole = BEFORE * (2_000_000 // len(BEFORE)) + "#" * (2_000_000 % len(BEFORE))
+    sensor = snapshot_of(tmp_path, whole.encode())
+
+    snapshot = suricata.reloaded(local, sensor)
+
+    assert (snapshot.size, snapshot.text) == (2_000_000, whole)
+    assert suricata.snapshot_refusals(snapshot) == []

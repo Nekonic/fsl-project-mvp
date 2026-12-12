@@ -266,6 +266,17 @@ def test_a_snapshot_file_past_the_limit_is_read_only_as_far_as_its_refusal_needs
         f"a file is a text of at most {crs.MOST_BYTES} characters"]
 
 
+def test_reading_the_live_files_stops_where_a_file_s_refusal_needs(tmp_path):
+    waf = laid_out(tmp_path)
+    setup = waf.files[0]
+    pathlib.Path(setup).write_bytes(b"#" * (30 * 1024 * 1024))
+
+    live = crs.read(local, waf)
+
+    assert crs.MOST_BYTES < len(live[setup]) <= 4 * crs.MOST_BYTES + 1
+    assert crs.too_large(live, waf) == ["too_large", f"most {crs.MOST_BYTES}", f"file {setup}"]
+
+
 def test_a_snapshot_file_of_the_most_characters_in_four_byte_characters_is_read_whole(tmp_path):
     waf = laid_out(tmp_path)
     setup = waf.files[0]

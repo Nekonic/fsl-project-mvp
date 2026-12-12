@@ -280,7 +280,9 @@ class SensorNode(Recorded):
         if argv[:3] == ["sh", "-c", suricata.READ_SNAPSHOT]:
             if self.sensor is None or self.sensor.snapshot is None:
                 return Ran(1, "cat: /var/lib/cr-reloaded/ids/at: No such file or directory")
-            return Ran(0, f"{self.sensor.snapshot_at:.9f}\n{self.sensor.snapshot}")
+            size = len(self.sensor.snapshot.encode())
+            shown = self.sensor.snapshot if size <= int(argv[6]) else ""
+            return Ran(0, f"{self.sensor.snapshot_at:.9f}\n{size}\n{shown}")
         if "candidate.rules" in one.text and stdin is not None:
             self.candidate = stdin
             return OK

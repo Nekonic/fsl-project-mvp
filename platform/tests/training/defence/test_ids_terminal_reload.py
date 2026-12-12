@@ -85,3 +85,17 @@ def test_a_rule_continued_over_lines_with_a_backslash_is_one_rule_and_a_comment_
     found = suricata.refusals("# a comment \\\n" + SEARCH_RULE + continued + "#" + continued)
 
     assert [one.line for one in found] == [3]
+
+
+def test_a_terminal_reload_of_a_rule_file_over_the_cap_is_put_back_and_never_stored(board_round, cyber_range):
+    service.record_live_ids(board_round, service.SETUP)
+    sensor = cyber_range.sensors["sensor"]
+
+    sensor.edited(BASELINE + "#" * 2_000_000 + "\n", reloaded=True)
+
+    assert service.record_terminal_reload(board_round) is False
+    assert sensor.rules == sensor.loaded == BASELINE
+    assert [one.version for one in service.versions(board_round, "ids")] == [1]
+    refused = Event.objects.filter(round_id=board_round.pk, kind="rule.refused").get()
+    assert (refused.body["engine"], refused.body["version"]) == ("ids", 1)
+    assert "at most 2000000 bytes" in refused.body["message"]
