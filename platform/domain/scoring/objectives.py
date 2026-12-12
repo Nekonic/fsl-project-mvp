@@ -147,7 +147,7 @@ def attack_actions(objective: ObjectiveRecord, candidates: Sequence[Attempt]) ->
     if objective.by_loot:
         return by_origin(objective.achieved_at, candidates, NO_SLACK, objective.timed_marker)
     if objective.earliest is not None and objective.latest is not None:
-        span = in_window(candidates, objective.earliest, objective.latest)
+        span = before_loss(objective.achieved_at, in_window(candidates, objective.earliest, objective.latest))
     else:
         span = overlapping(objective.achieved_at, candidates)
         if not span:

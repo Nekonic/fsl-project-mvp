@@ -657,3 +657,16 @@ def test_a_waf_version_between_two_alerts_of_one_action_counts_from_the_earlier(
     assert found.responded is responded, (
         "user-orders #203 r4: the clock opens at the earliest alert of the action, whether or not it survives "
         "expect; the first action's start only when no alert came at all")
+
+
+def test_a_check_loss_s_stored_window_holds_no_action_that_started_after_the_change():
+    run = corp_attempt("tool-run", 50, 250, "198.51.100.4")
+    overwrite = corp_attempt("overwrite", 100, 1, "198.51.100.3")
+    late = corp_attempt("late", 200, 1, "198.51.100.5", detected=True)
+    changed = corp("corp-content-overwrite", 100.5, (), at(49.9), at(300.1))
+
+    [lost] = breaches([changed], [run, overwrite, late])
+
+    assert (lost.detected, lost.window_origins, lost.window_actions) == (
+        False, ("198.51.100.3", "198.51.100.4"), 2), (
+        "user-orders #203 r2: the alert of a request sent from E 100 s after the change made the loss detected")
