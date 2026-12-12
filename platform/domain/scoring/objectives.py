@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from domain.scoring.corroborate import indiscriminate_signatures, survives
-from domain.scoring.metrics import access_refusal
+from domain.scoring.metrics import denied_line
 from domain.types import (
     RESPONSE_ORIGIN,
     RESPONSE_VERSION,
@@ -80,7 +80,7 @@ class Breach:
 
 def attempts(cases: Sequence[CaseRecord], result: CorrelationResult,
              detections: Sequence[DetectionRecord]) -> tuple[Attempt, ...]:
-    alerts = {detection.detection_id: detection for detection in detections if not access_refusal(detection)}
+    alerts = {detection.detection_id: detection for detection in detections if not denied_line(detection)}
     noise = indiscriminate_signatures(result, {key: alert.signature for key, alert in alerts.items()})
     made = []
     for case, match in zip(cases, result.matches, strict=True):

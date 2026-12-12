@@ -619,7 +619,7 @@ def test_a_waf_access_log_refusal_is_no_alert_so_a_denied_origin_that_sent_no_at
 
 def test_a_waf_access_log_refusal_does_not_open_the_response_clock():
     cases = [free("a-first", 0, ORIGIN_A), free("a-dump", 40, ORIGIN_A)]
-    alerts = [refused_line("limited", 5, ORIGIN_A, "a-first", status="503"),
+    alerts = [refused_line("denied", 5, ORIGIN_A, "a-first"),
               DetectionRecord("sqli", at(40.5), ORIGIN_A, "a-dump", "ids", "9000001", "SQLi attempt - URI")]
 
     found = scored(cases, alerts, [refusing(20, "a-first", "a-dump")], taken=60)
@@ -670,3 +670,14 @@ def test_a_check_loss_s_stored_window_holds_no_action_that_started_after_the_cha
     assert (lost.detected, lost.window_origins, lost.window_actions) == (
         False, ("198.51.100.3", "198.51.100.4"), 2), (
         "user-orders #203 r2: the alert of a request sent from E 100 s after the change made the loss detected")
+
+
+def test_nginx_s_own_400_for_a_request_it_could_not_parse_stays_an_alert_of_the_action():
+    cases = [free("a-traversal", 0, ORIGIN_A), free("a-dump", 20, ORIGIN_A)]
+    alerts = [refused_line("edge400", 0.5, ORIGIN_A, "a-traversal", status="400")]
+
+    found = scored(cases, alerts, taken=60)
+
+    assert (found.detected, found.detection_ids) == (True, ("edge400",)), (
+        "2026-11-16: nginx's own 400 is WAF evidence; review r203 r1 dropped it with the deny's 403")
+

@@ -94,6 +94,10 @@ def access_refusal(detection: DetectionRecord) -> bool:
             and detection.signature.startswith(f"{detection.rule} "))
 
 
+def denied_line(detection: DetectionRecord) -> bool:
+    return access_refusal(detection) and detection.rule == DENIED_STATUS
+
+
 def request_of(detection: DetectionRecord) -> tuple:
     return detection.src_ip, detection.marker, detection.timestamp, detection.uri
 
@@ -293,7 +297,7 @@ def free_actions(
     refusals = {d.detection_id: request_of(d) for d in detections if d.blocked}
     by_id = {d.detection_id: d for d in detections}
     refusing_access = {d.detection_id for d in detections if access_refusal(d)}
-    denying = {d.detection_id for d in detections if access_refusal(d) and d.rule == DENIED_STATUS}
+    denying = {d.detection_id for d in detections if denied_line(d)}
     actions: dict[str, int] = {}
     alerts: dict[str, set[str]] = {}
     runs: dict[str, int] = {}
