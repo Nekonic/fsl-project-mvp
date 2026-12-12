@@ -47,11 +47,28 @@ def test_an_attack_long_before_the_loss_still_belongs_to_it_and_one_after_it_doe
     assert attribute(T0 - timedelta(seconds=1), [attempt(0)]) is None
 
 
-def test_a_deed_stamped_just_before_its_own_attack_still_belongs_to_it():
+def test_an_attack_started_after_the_submission_is_never_credited_with_the_loot():
     credited = attribute(T0 + timedelta(seconds=0.33) - timedelta(milliseconds=25),
-                         [attempt(0, "before"), attempt(0.33, "took-it")])
+                         [attempt(0, "before"), attempt(0.33, "after")])
 
-    assert credited.case_id == "took-it"
+    assert credited.case_id == "before"
+
+
+def test_a_change_the_target_stamped_just_before_its_own_attack_still_belongs_to_it():
+    changed = ObjectiveRecord("rogue-admin", "rogue-admin", achieved_at=at(0.33) - timedelta(milliseconds=25))
+
+    [breach] = breaches([changed], [attempt(0, "before", lasted=0.2), attempt(0.33, "took-it")])
+
+    assert breach.attributed_marker == "took-it"
+
+
+def test_the_action_whose_answer_took_the_loot_is_before_the_fall_though_its_own_clock_stamps_it_after():
+    cases = [CaseRecord("free", "request", None, "marker", "took-it", "198.51.100.7", at(30.004), at(30.006))]
+    looted = ObjectiveRecord("db", "db", achieved_at=at(30), by_loot=True, timed_marker="took-it")
+
+    [breach] = breaches([looted], attempts(cases, correlate(cases, []), []))
+
+    assert (breach.attributed_marker, breach.window_actions) == ("took-it", 1)
 
 
 def test_a_breach_late_in_a_long_window_belongs_to_that_window():

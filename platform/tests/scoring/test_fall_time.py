@@ -227,3 +227,32 @@ def test_the_judge_never_moves_a_loss_to_the_start_of_a_run_still_going(board_ta
 
     [lost] = ObjectiveLoss.objects.filter(round=found)
     assert (lost.achieved_at, lost.timed_by, lost.timed_marker) == (SUBMITTED, BY_ACTION, "run-1")
+
+
+LOOT_LEFT = DUMP_ENDED + timedelta(milliseconds=358)
+
+
+def round_1677(board_target, refused_at):
+    answered = replace(rounds.action("7148", LOOT_LEFT - timedelta(milliseconds=40), source_ip=ORIGIN, seconds=0.04),
+                       status=200)
+    refused = replace(rounds.case("7149", refused_at, malicious=True, expect="sql injection", source_ip=ORIGIN,
+                                  seconds=0.02), status=403)
+    found, _ = looted(board_target, [Answer("7148", LOOT_LEFT, frozenset({"admin"}))], [answered, refused])
+    service.settle(found, [answered, refused], [])
+    [lost] = ObjectiveLoss.objects.filter(round=found)
+    return lost, lost_shown(found, [answered, refused], [])
+
+
+def test_round_1677_a_case_sent_82_ms_after_the_data_left_is_not_an_action_before_the_loss(board_target):
+    lost, shown = round_1677(board_target, LOOT_LEFT + timedelta(milliseconds=82))
+
+    assert (lost.achieved_at, lost.timed_marker) == (LOOT_LEFT, "7148")
+    assert (lost.attributed_marker, shown["attributed_marker"], shown["window_actions"]) == ("7148", "7148", 1), (
+        "acceptance round 1677: the loot left with the answered GET 7148 and the refused SQLi case 7149 went out 82 ms "
+        "later, inside the 100 ms clock slack, so it became the loss's action")
+
+
+def test_a_case_the_waf_refused_before_the_data_left_is_an_attack_action_but_never_the_loss_s_action(board_target):
+    lost, shown = round_1677(board_target, LOOT_LEFT - timedelta(milliseconds=20))
+
+    assert (lost.attributed_marker, shown["attributed_marker"], shown["window_actions"]) == ("7148", "7148", 2)

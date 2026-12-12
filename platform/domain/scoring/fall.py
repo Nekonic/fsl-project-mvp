@@ -7,14 +7,13 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from domain.scoring.objectives import Attempt
-from domain.types import ActionRecord
+from domain.types import REFUSED_STATUSES, ActionRecord
 
 BY_ANSWER = "answer"
 BY_ACTION = "action"
 BY_SUBMISSION = "submission"
 BY_CHECK = "check"
 TIMED_BY = (BY_ANSWER, BY_ACTION, BY_SUBMISSION, BY_CHECK)
-REFUSED_STATUSES = frozenset({403, 429, 503})
 
 
 @dataclass(frozen=True)

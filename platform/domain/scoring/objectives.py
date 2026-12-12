@@ -30,6 +30,7 @@ VERSION_AFTER_LOSS = "version_after_loss"
 MISSED_REASONS = (NO_ACTIONS, ORIGIN_SPENT_AFTER_LOSS, OTHER_ORIGIN_SPENT, VERSION_BEFORE_ALERT, VERSION_BEFORE_ATTACK,
                   VERSION_DID_NOT_REFUSE, VERSION_DENY_NOT_MET, VERSION_NOT_REPLAYED, VERSION_AFTER_LOSS)
 CLOCK_SKEW = timedelta(milliseconds=100)
+NO_SLACK = timedelta(0)
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,7 @@ class Attempt:
     detection_ids: tuple[str, ...]
     source_ip: str | None = None
     first_alert_at: datetime | None = None
+    refused: bool = False
 
 
 @dataclass(frozen=True)
@@ -97,6 +99,7 @@ def attempts(cases: Sequence[CaseRecord], result: CorrelationResult,
             source_ip=case.source_ip,
             first_alert_at=min((stamps[one] for one in match.detection_ids if one in stamps), default=None)
             if detected else None,
+            refused=case.refused,
         ))
     return tuple(made)
 
@@ -108,9 +111,10 @@ def in_window(candidates: Sequence[Attempt], earliest: datetime, latest: datetim
         key=lambda attempt: attempt.started_at))
 
 
-def before_loss(achieved_at: datetime, candidates: Sequence[Attempt]) -> tuple[Attempt, ...]:
-    return tuple(attempt for attempt in candidates
-                 if attempt.malicious is not False and attempt.started_at <= achieved_at + CLOCK_SKEW)
+def before_loss(achieved_at: datetime, candidates: Sequence[Attempt], slack: timedelta = CLOCK_SKEW,
+                taken_by: str | None = None) -> tuple[Attempt, ...]:
+    return tuple(attempt for attempt in candidates if attempt.malicious is not False and (
+        attempt.started_at <= achieved_at + slack or (taken_by is not None and attempt.marker == taken_by)))
 
 
 def attacking_origins(before: Sequence[Attempt]) -> set[str | None]:
@@ -118,8 +122,9 @@ def attacking_origins(before: Sequence[Attempt]) -> set[str | None]:
     return attacked or {attempt.source_ip for attempt in before}
 
 
-def by_origin(achieved_at: datetime, candidates: Sequence[Attempt]) -> tuple[Attempt, ...]:
-    before = before_loss(achieved_at, candidates)
+def by_origin(achieved_at: datetime, candidates: Sequence[Attempt], slack: timedelta = CLOCK_SKEW,
+              taken_by: str | None = None) -> tuple[Attempt, ...]:
+    before = before_loss(achieved_at, candidates, slack, taken_by)
     origins = attacking_origins(before)
     return tuple(sorted((attempt for attempt in before if attempt.source_ip in origins),
                         key=lambda attempt: attempt.started_at))
@@ -142,7 +147,7 @@ def same_attack_before(objective: ObjectiveRecord, candidates: Sequence[Attempt]
 
 def attack_actions(objective: ObjectiveRecord, candidates: Sequence[Attempt]) -> tuple[Attempt, ...]:
     if objective.by_loot:
-        return by_origin(objective.achieved_at, candidates)
+        return by_origin(objective.achieved_at, candidates, NO_SLACK, objective.timed_marker)
     if objective.earliest is not None and objective.latest is not None:
         span = in_window(candidates, objective.earliest, objective.latest)
     else:
@@ -159,8 +164,14 @@ def attribute(
     earliest: datetime | None = None,
     latest: datetime | None = None,
 ) -> Attempt | None:
-    inside = in_window(candidates, earliest, latest) if earliest and latest else by_origin(achieved_at, candidates)
+    inside = (in_window(candidates, earliest, latest) if earliest and latest
+              else by_origin(achieved_at, candidates, NO_SLACK))
     return inside[-1] if inside else None
+
+
+def attributed_marker(objective: ObjectiveRecord, inside: Sequence[Attempt]) -> str | None:
+    brought = [attempt for attempt in inside if not (objective.by_loot and attempt.refused)]
+    return brought[-1].marker if brought else None
 
 
 def first_alert(inside: Sequence[Attempt]) -> datetime | None:
@@ -304,7 +315,7 @@ def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt
                 detected=any(attempt.detected for attempt in inside),
                 responded=answered is not None,
                 response_seconds=seconds_to_answer(inside, answered),
-                attributed_marker=inside[-1].marker if inside else None,
+                attributed_marker=attributed_marker(objective, inside),
                 detection_ids=tuple(one for attempt in inside for one in attempt.detection_ids),
                 window_actions=len(inside),
                 window_origins=window_origins(inside),

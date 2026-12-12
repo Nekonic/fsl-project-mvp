@@ -18,6 +18,7 @@ ENGINES = (ENGINE_IDS, ENGINE_WAF)
 RESPONSE_ORIGIN = "origin"
 RESPONSE_VERSION = "version"
 SPENT_BY_DENY = "deny"
+REFUSED_STATUSES = frozenset({403, 429, 503})
 
 
 @dataclass(frozen=True)
@@ -45,6 +46,7 @@ class CaseRecord:
     path: str | None = None
     requests: int = 1
     sent: tuple[SentRequest, ...] = ()
+    refused: bool = False
 
     @property
     def declared(self) -> bool:
@@ -79,6 +81,12 @@ class ActionRecord:
     def sent_at(self) -> datetime:
         return self.logged_at - timedelta(seconds=self.took) if self.logged_at else self.started_at
 
+    @property
+    def refused(self) -> bool:
+        if self.sent:
+            return all(one.status in REFUSED_STATUSES for one in self.sent)
+        return self.status in REFUSED_STATUSES
+
     def as_case(self) -> CaseRecord:
         return CaseRecord(
             case_id=self.case_id or self.action_id,
@@ -93,6 +101,7 @@ class ActionRecord:
             path=self.path if self.kind == ACTION_ORIGIN_REQUEST else None,
             requests=self.requests,
             sent=self.sent or ((self.as_sent(),) if self.kind == ACTION_ORIGIN_REQUEST else ()),
+            refused=self.refused,
         )
 
     def as_sent(self) -> SentRequest:
@@ -136,6 +145,7 @@ class ObjectiveRecord:
     by_loot: bool = False
     penalty: bool = False
     cases: tuple[str, ...] = ()
+    timed_marker: str | None = None
 
     @property
     def lost(self) -> bool:
