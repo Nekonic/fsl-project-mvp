@@ -16180,8 +16180,8 @@ the guide.
   legs; there is one.
 - Detection. Asked whether an IDS alert on an attack the WAF then refused counts toward detection O, the user: "탐지
   맞지". It counts. Rounds scored before this deploy had the sensor behind the WAF, so a refused attack drew no IDS
-  alert there; their results stand as scored (the round records are backed up in the Drive folder "fsl-project-mvp
-  라운드 기록 백업 2026-12-11").
+  alert there; their results stand as scored (the round records are backed up in the Drive folder "FSL/라운드
+  기록 백업 (2026-12-11)", moved there from the Drive root on 2026-12-12).
 - `limit_req` and the replay. With the sensor in front of the WAF, an action `limit_req` refused live now alerts, so
   it would join "every replayed action that alerted", and the replay, sent at an ordinary rate, would pass it and
   take response O away from a version that refused the real attack. Asked, the user chose "다시 보내는 대상에서 뺌":
@@ -16663,3 +16663,17 @@ Tests that failed first: `test_the_log_path_carries_a_4_mib_audit_record_and_a_r
 `test_the_fabric_s_groups_admit_only_ntp_to_the_platform_and_only_the_platform_to_management`,
 `test_only_the_platform_and_the_syslog_collector_may_be_published_elsewhere_and_only_by_choice` and the access-log
 tests that read the filebeat input.
+
+## 2026-12-13 — Percent-escapes go out in the case the attacker's curl writes (user-orders #203 l2)
+
+Since #203 l2 the platform hands kali's curl the path exactly as the wargame writes it, and `%2e` is no longer decoded
+to `.` on the way. The #196 deploy found that kali's curl 8.23.0 writes the hex digits of a percent-escape in
+uppercase, so w1 version 2's `board-path-traversal-static` probe went out as
+`GET /static/admin/%2E%2E%2F%2E%2E%2Fetc/passwd` while the document says `%2e%2e%2f` (curl 8.5.0 on the dev VM keeps
+the lowercase). Kept as it is. RFC 3986 2.1 (https://www.rfc-editor.org/rfc/rfc3986.txt, fetched 2026-12-13): "If two
+URIs differ only in the case of hexadecimal digits used in percent-encoded octets, they are equivalent. For
+consistency, URI producers and normalizers should use uppercase hexadecimal digits for all percent-encodings." The
+recorded probe and the WAF and IDS logs hold what went on the wire, which is what a learner sees in Kibana and writes a
+rule against; the learner never sees the wargame document's request text. `check_path_preserved` already compares the
+escapes without regard to case.
+
