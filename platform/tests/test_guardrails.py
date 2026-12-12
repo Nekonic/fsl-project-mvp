@@ -985,7 +985,7 @@ def test_code_names_and_long_questions_are_denied_in_what_the_user_reads(tmp_pat
     assert "자: 450자 안에서" in asked_in(tmp_path, GOOD_RECORD, long)
 
 
-def test_a_question_with_no_scenario_steps_or_no_code_under_them_is_denied(tmp_path):
+def test_a_question_with_no_numbered_steps_or_no_code_under_them_is_denied(tmp_path):
     bare = {**PLAIN_QUESTION, "question": "출발지 소진 라운드도 방어 실패로 바꿀까요?"}
     assert "번호 단계가 2개보다 적음" in asked_in(tmp_path, GOOD_RECORD, bare)
     uncited = GOOD_RECORD.replace(" core/abuse.py:2 `return players`", "")

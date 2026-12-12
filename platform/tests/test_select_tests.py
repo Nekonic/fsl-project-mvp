@@ -357,3 +357,9 @@ def test_a_model_or_migration_change_selects_the_migrations_check(repo):
         assert "test_migrations_complete.py" in selected(chosen), (
             f"makemigrations --check reads {changed} through Django's app registry, which no import shows")
     assert "test_migrations_complete.py" not in selected(selector.select(root, {"platform/scoreboard.py": "M"}))
+
+
+def test_every_test_that_lists_the_tracked_files_runs_on_every_change():
+    listing = sorted(str(path.relative_to(ROOT)) for path in (ROOT / "platform/tests").rglob("test_*.py")
+                     if '"git", "ls' + '-files"' in path.read_text(encoding="utf-8"))
+    assert listing == sorted(selector.EVERY_FILE_READERS)

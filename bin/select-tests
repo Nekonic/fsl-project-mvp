@@ -21,7 +21,7 @@ TEST_FILE = "test_*.py"
 
 DOCS_PREFIXES = ("docs/", ".claude/")
 DOCS_SUFFIXES = (".md",)
-EVERY_FILE_READERS = ("platform/tests/seams/test_replaced_forms.py",)
+EVERY_FILE_READERS = ("platform/tests/seams/test_replaced_forms.py", "platform/tests/test_old_tree_gone.py")
 PATTERN_READERS = {
     "platform/tests/test_migrations_complete.py": ("platform/*/models.py", "platform/*/migrations/*.py"),
 }

@@ -19,7 +19,7 @@ LABELS = {"동작": "동작:", "길": "일어나는 길:", "시나리오": "시�
 BY_ACCIDENT = re.compile(r"실수로")
 ON_PURPOSE = re.compile(r"일부러")
 STEP = re.compile(r"(?:^|\s)\d{1,2}[.)]\s")
-FEWEST_SCENARIO_CITATIONS = 2
+FEWEST_STEP_CITATIONS = 2
 CITED_QUOTE = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)*[\w-]+\.[A-Za-z]{1,5}):(\d+)\s*`([^`\n]+)`")
 RULE_SOURCE = re.compile(r"CLAUDE\.md|DECISIONS")
 CODE_LIKE = re.compile(
@@ -161,9 +161,9 @@ def question_problems(question: dict, sections: dict[str, str], root: Path, open
             problems += [f"{LABELS[key]} {problem}" for problem in citation_problems(parts[key], root, opened)]
     if len(STEP.findall("\n" + parts.get("시나리오", ""))) < FEWEST_RECORD_STEPS:
         problems.append(f"'시나리오:'에 번호 단계가 {FEWEST_RECORD_STEPS}개보다 적음")
-    scenario_cited = CITED_QUOTE.findall(parts.get("시나리오", ""))
-    if len(scenario_cited) < FEWEST_SCENARIO_CITATIONS:
-        problems.append(f"'시나리오:'에 코드 인용이 {FEWEST_SCENARIO_CITATIONS}개보다 적음: 단계마다 파일:줄 `인용`")
+    steps_cited = CITED_QUOTE.findall(parts.get("시나리오", ""))
+    if len(steps_cited) < FEWEST_STEP_CITATIONS:
+        problems.append(f"'시나리오:'에 코드 인용이 {FEWEST_STEP_CITATIONS}개보다 적음: 단계마다 파일:줄 `인용`")
     elif "시나리오" in parts:
         problems += [f"시나리오: {problem}" for problem in citation_problems(parts["시나리오"], root, opened)]
     motive = parts.get("동기", "")
