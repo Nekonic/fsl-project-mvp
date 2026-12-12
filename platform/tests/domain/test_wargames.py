@@ -321,6 +321,10 @@ def popped(where, name):
     (attack(2, timeout="60"), [("attack_requests[2].timeout", "min_value")]),
     (attack(0, name=5), [("attack_requests[0].name", "not_a_key")]),
     (attack(0, name="Search Injection"), [("attack_requests[0].name", "not_a_key")]),
+    (attack(0, name="login.sqli"), [("attack_requests[0].name", "not_a_key")]),
+    (attack(0, name="login_sqli"), [("attack_requests[0].name", "not_a_key")]),
+    (attack(0, name="-login"), [("attack_requests[0].name", "not_a_key")]),
+    (attack(0, name="a" * 81), [("attack_requests[0].name", "not_a_key")]),
     (attack(1, args=["a", 1]), [("attack_requests[1].args", "not_a_list")]),
     (attack(1, tool=""), [("attack_requests[1].tool", "required")]),
     (attack(1, objectives="some"), [("attack_requests[1].objectives", "not_a_list")]),
@@ -343,6 +347,8 @@ def test_a_wrong_value_is_refused_at_its_own_path_with_its_own_code(edit, refuse
     lambda doc: doc["benign_requests"][0].update(expected_status=STATUS_HIGHEST),
     lambda doc: doc["benign_requests"][0].update(title=""),
     popped(lambda doc: doc["attack_requests"][0], "objectives"),
+    attack(0, name="login-sqli-2"),
+    attack(0, name="a" * 80),
 ])
 def test_a_value_inside_what_the_document_allows_is_accepted(edit):
     assert codes(changed(edit)) == []

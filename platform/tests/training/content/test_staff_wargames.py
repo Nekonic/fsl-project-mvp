@@ -218,6 +218,17 @@ def test_an_import_takes_a_new_number_and_stays_unchecked_until_its_check_passes
     assert [one["id"] for one in reader.get("/api/wargames/").json()] == ["w1", "w2"]
 
 
+def test_a_request_name_with_a_dot_is_refused_at_import_and_at_save(source, as_staff):
+    dotted = shop()
+    dotted["document"]["attack_requests"][0]["name"] = "login.sqli"
+
+    refused(as_staff.post("/api/staff/wargames/import/", dotted, format="json"), 400, "not_a_key",
+            "document.attack_requests[0].name")
+    refused(as_staff.post("/api/staff/wargames/", dotted, format="json"), 400, "not_a_key",
+            "document.attack_requests[0].name")
+    assert not Wargame.objects.filter(pk="w3").exists()
+
+
 def test_a_press_on_a_wargame_no_version_of_which_passed_answers_that_it_is_not_checked(source, as_staff, reader):
     made = created(as_staff)
 
