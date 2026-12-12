@@ -158,6 +158,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Seven more checks: the release record, every user ruling an order row, no check on rewritten files, no chown under `/opt/cr`, no process match by command line, questions the user can answer, secrets keep their owner. (2026-11-30)
 - A failed request or an item an agent returned unchecked holds the reply until a command looks at it (`.claude/hooks/open-checks.py`, `.claude/bin/probe`). (2026-12-05)
 - The same open items hold a stop once in a row and are checked again at the next reply. (2026-12-06)
+- No hook, brief or rule tells the session to verify or re-check its work: the model does it unasked, and the harness holds evidence by command (`bin/verify`, CI, order-row checks, `open-checks.py`), not by a model judging the reply. (2026-12-12)
 - A `v*` tag is refused while an order row is `진행` or `남음` without `미룸: 사용자 MM-DD "<quote>"`; `dev` and `main` are never deleted. (2026-12-06)
 - Defined terms (seam, posture) stay in code and documents; a reply to the user says their meaning instead. (2026-12-06)
 - A decision that is the user's goes to the chat as a choice (AskUserQuestion): at most three questions, options with the recommended one first and its basis; work that does not wait on the answer keeps running. (2026-12-06)
@@ -16265,3 +16266,41 @@ Tests: `platform/tests/training/round/test_bot_seats.py` (both bot matchups refu
 `platform/tests/domain/test_round_rules.py`, `platform/tests/training/defence/test_terminal_reload_check.py` (the
 third mistake 8 s ago, the last spend 3 s ago, the final reads past the settle window: before, `origins_spent` with
 three mistakes and no penalty; and the last spend 12 s ago: `origins_spent` kept).
+
+## 2026-12-12 — No hook tells the session to verify its work (user-orders #205)
+
+The owner, 2026-12-12: "흑으로 했을때 검증하라는 말을 하면 좋다고 하던데 관련해서 찾아봐서 적용할꺼 있으면
+적용해봐". The tip is attributed to Boris Cherny (Claude Code): secondary write-ups quote his thread of
+2026-01-02 as "give Claude a way to verify its work", with an agent Stop hook as one way to do it on long tasks.
+The thread itself was not read. What Anthropic writes for the model and the tool this repo runs:
+
+- Prompting Claude Opus 5.5 (https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5): "Existing Claude Opus 5 prompts should perform well without changes, and the patterns in Prompting Claude Opus 5 remain a reasonable starting point."
+- Prompting Claude Opus 5 (https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5), "Task scope and over-verification": "Claude Opus 5 verifies its own work without being told to. If your prompt contains explicit verification instructions (“include a final verification step for any non-trivial task,” “use a subagent to verify”), remove them: instructions like these cause over-verification on Claude Opus 5, and removing them reduces wasted tokens with no loss in quality. The same applies to legacy harness scaffolding that adds separate verification steps." And: "Avoid instructing re-checks it already performs (“double-check your answer,” “re-verify before responding”); like verification instructions, these compound with the model’s own behavior and add cost without improving results."
+- Claude Code best practices (https://code.claude.com/docs/en/best-practices): "Give Claude something it can run that comes back pass or fail."; "ask Claude for *evidence*: the command it ran and its output, or the screenshot."; "A `prompt` or `agent` hook asks *another model* to decide, so it isn't deterministic either. For real enforcement, use a `command`, `http`, or `mcp_tool` hook"; "keep the enforced set small. Every hook and deny rule will occasionally fire when it shouldn't, and someone has to maintain each one."
+- Hooks reference (https://code.claude.com/docs/en/hooks): "Agent hooks are experimental. Behavior and configuration may change in future releases. For production workflows, prefer command hooks." A prompt hook is a single call to the background model, 30 seconds by default; an agent hook runs up to 50 turns.
+- Prompting Claude Opus 5.5, "Unattended agentic runs": keep the task's parts in a checklist, name the open items when a turn ends with some left, and "stop after two or three automatic continuations on the same task"; its standing paragraph is to be left "out of human-in-the-loop applications, where someone is there to answer".
+
+The harness already has what these ask for. Pass-or-fail checks: `bin/verify`, the pre-push hook, CI, and the
+`fast` checks of done order rows that `orders-stop.sh` runs on every stop; the order list is the checklist the
+Opus 5.5 guide describes. Command-type Stop hooks that hold once in a row: across the main session's 2154
+replies from 11-23 to 12-12 they held 71 times, at most twice between two user messages. Evidence rules:
+`open-checks.py` and its SubagentStop check, the `file:line` check of `reply-check.py`, and the read check of
+`before-question.py`.
+
+Not adopted. The counts come from replaying the main session's transcript (1750 text replies) and the 418
+agent transcripts since 12-01, by scripts kept outside the repo (`replay_cited.py`, `replay_verify.py`,
+`replay_fg_agent.py`, `replay_agent_claims.py`):
+
+| Candidate | What it would stop | Measured | Why not |
+|---|---|---|---|
+| Stop hook of type `agent` that checks the reply's done or verified claims against tool output | a claim of done work never checked | no case found (the third and fourth rows); the 12-12 wrong mechanism reached the owner as a question, which `before-question.py` now holds | a model run on every stop (about 2154 over the period), experimental and not repeatable; 2026-12-05 already turned down a model judging every reply; the Opus 5 guide says to remove such a step |
+| Stop hook of type `prompt` | the same | — | no tools, judges only what the reply shows; the same objection |
+| command Stop hook holding a reply after a red `bin/verify`, pytest or acceptance run with no green rerun | a report over a red run | 6 turns flagged: 2 matched "0 failed", 2 were fail-first runs before a fix (`test_lifecycle` on 12-03, 54 passed three minutes later; `bin/select-tests` on 12-12), 2 said the rerun was still going; no miss | it would hold the repo's own fail-first practice |
+| SubagentStop sending back an agent report that claims green tests with no green run | an agent's false pass | 226 reports say a test passed; the 46 with no test run are review agents describing the product's rule test (룰 테스트 통과); the 2 whose last run was red say so ("1 failed, 247 passed", and a fail-first check followed by a background `bin/verify --fast` that passed); no miss | nothing to catch |
+| `reply-check.py` counting a `file:line` as opened only when a non-delegation tool named it | a reply citing a line it learned from an agent | holds 14 of 1750 replies today; the change adds 1, and that one (12-06, `platform/sandbox/stack_plan.py:210`) was right: the session had grepped the function a minute before | no real case, one false hold |
+| foreground Agent results in the `open-checks.py` ledger (Agent in the PostToolUse matcher) | unchecked items of a foreground agent | 7 of 401 Agent calls ran in the foreground, none returned unchecked items | a gap that has not happened |
+| PostToolUse after `git push` telling the session to read CI | a red CI left unread | order row #58's `fast` check reads the last completed `tests` run on `dev` at every stop; on 12-12 it held the reply naming the row about 2.5 minutes after the run went red, and the fix was pushed about three minutes later | already held; refusing pushes while CI is red would refuse the fix |
+| a "verify your work" line in a hook message, CLAUDE.md or a brief | — | — | the Opus 5 guide; the owner's 12-12 complaint was the opposite ("재현하지 말고 말로 하라고") |
+
+Changed: the line of `.claude/skills/orchestrate/SKILL.md` that says not to add "double-check" steps now quotes
+its source. No hook, test or code changed.

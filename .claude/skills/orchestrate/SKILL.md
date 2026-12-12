@@ -126,7 +126,9 @@ two facts are what make a green run mean something. Protect them:
   test-passing agent PRs still fail human review on quality or breakage. The
   gate-2 review is where that is caught.
 - Opus-class models verify their own work without being told, so do not litter
-  the run with "double-check" steps. Spend a separate reviewer where it earns
+  the run with "double-check" steps (Prompting Claude Opus 5, "Task scope and
+  over-verification": "remove them: instructions like these cause
+  over-verification"; no hook says it either, `DECISIONS.md` 2026-12-12). Spend a separate reviewer where it earns
   its cost: a fresh-context agent reading the diff against the plan before
   gate 2, on anything beyond a trivial change.
 - The live review round is an answer-blind walk: agents that do not know the
