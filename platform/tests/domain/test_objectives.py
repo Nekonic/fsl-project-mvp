@@ -681,3 +681,15 @@ def test_nginx_s_own_400_for_a_request_it_could_not_parse_stays_an_alert_of_the_
     assert (found.detected, found.detection_ids) == (True, ("edge400",)), (
         "2026-11-16: nginx's own 400 is WAF evidence; review r203 r1 dropped it with the deny's 403")
 
+
+def test_a_version_that_refuses_the_alerted_action_answers_though_a_case_with_only_a_failed_alert_passed():
+    cases = [sqli("m-case", 0, source_ip=ORIGIN_A, expect="SQL"), free("m-free", 10, ORIGIN_A)]
+    alerts = [DetectionRecord("scanner", at(0.5), ORIGIN_A, "m-case", "waf", "913100", SCANNER),
+              DetectionRecord("sqli", at(10.5), ORIGIN_A, "m-free", "ids", "9000001", "SQLi attempt - URI")]
+    version = ResponseRecord(at(20), RESPONSE_VERSION, replayed=frozenset({"m-case", "m-free"}),
+                             refused=frozenset({"m-free"}))
+
+    found = scored(cases, alerts, [version], taken=60)
+
+    assert (found.responded, found.response_seconds) == (True, 20), (
+        "every replayed action that alerted means an alert that survives expect; 913100 does not mention SQL")

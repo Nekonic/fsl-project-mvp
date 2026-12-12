@@ -164,12 +164,21 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
   `staff_wargame_check`로 점검해 통과를 확인함. 점검이 probes를 dmz 구간에서 다시 녹음함. 이 배포 전 라운드는 IDS가
   WAF 뒤에 있을 때 채점됐으므로 WAF가 막은 공격에는 IDS 알림이 없음. 그 라운드 기록은 구글 드라이브 폴더 "fsl-project-mvp 라운드 기록 백업 2026-12-11"에 있음.
   `r196`에는 user-orders #203의 수정(DECISIONS 2026-12-12 "The re-sorted audit's items")도 들어 있어 함께 나감. 점수
-  수정 c6, c7, r1, r2, r3, r4는 라이브 확인이 따로 필요하지 않고, 이미 기록된 라운드는 기록에 남은 점수를 그대로 보임.
+  수정 c6, c7, r1, r2, r3, r4와 그 리뷰 수정(nginx 자신의 400은 다시 알림, 끝을 누르기 전에 시작한 읽기도 끝 시각으로
+  저장, 30초 넘게 남은 끝내기는 range 닫기가 이어받음)은 라이브 확인이 따로 필요하지 않고, 이미 기록된 라운드는 기록에
+  남은 점수를 그대로 보임.
   나머지 항목 때문에 `r196` 배포에 더하는 단계:
-  - 요청 이름 규칙(h2): 12-12 18:50 플랫폼의 w1, w2 최신 문서(`staff_wargame`)에 이름에 `.`이나 `_`가 든 요청은
-    없었음(w1 24개, w2 10개). 배포 전에 새 워게임이 생겼으면 같은 방법으로 다시 봄. 그런 이름이 있는 워게임은 이름을
-    고치기 전까지 새 버전을 저장하지 못함. 마이그레이션 `0034_posture_revision`이 모든 방어 설정에 revision 1을
-    붙임(s1).
+  - 요청 이름과 도구 규칙(h2, s2): 새 규칙(이름은 소문자, 숫자, `-`만; 도구 요청은 `curl`, `sqlmap`만)은 저장할 때뿐
+    아니라 저장된 버전을 읽을 때마다 걸림(`catalog.built`). 살아 있는 워게임의 최신 통과 버전 하나라도 어기면 워게임
+    목록(`GET /api/wargames/`)과 문제 읽기가 모든 회원에게 500이고, 통과 전 최신 버전으로 요청 시험도 500임. 그래서
+    배포 직전에 플랫폼 VM에서 살아 있는 워게임마다 최신 버전과 최신 통과 버전의 문서를 꺼내
+    (`docker exec cr-platform python manage.py shell -c "import json; from training.content.wargames import stored, latest, latest_passed; print(json.dumps({w.pk: [v.document for v in (latest(w), latest_passed(w)) if v] for w in stored()}))" > stored-wargames.json`)
+    `r196` 작업 트리의 `platform/`에서 새 규칙으로 봄
+    (`../.venv/bin/python -c "import json, sys; from cr.config import SITE_PORTS; from domain.wargames import document_errors; [print(w, [(e.path, e.code) for e in document_errors(d, SITE_PORTS)]) for w, ds in json.load(sys.stdin).items() for d in ds]" < stored-wargames.json`).
+    빈 목록이 아닌 워게임이 있으면 배포를 멈추고 그 워게임을 먼저 고침. 꺼내는 명령은 테스트 저장소에서만 돌려 봄. 12-12
+    19:54에 `staff_wargames`(지운 것 포함)와 `staff_wargame`으로 본 결과: 저장소에는 w1, w2뿐이고 둘 다 버전 1이 최신이자
+    통과 버전, 이름은 모두 맞고(w1 24개, w2 10개) 도구 요청은 w1의 `sqlmap`뿐임. 마이그레이션
+    `0034_posture_revision`이 모든 방어 설정에 revision 1을 붙임(s1).
   - waf 역할 이미지를 다시 구울 때 `deploy/roles/waf/nginx`의 `too_large` 줄(`적용하지 않음. 200000자보다 긴 방어 파일이
     있음.`)이 함께 들어감(c10). IDS 룰 파일 상한(2000000바이트)은 플랫폼 쪽이라 굽지 않아도 됨.
   - w1 점검(`staff_wargame_check`)이 probes를 다시 녹음할 때 공격 요청의 경로가 적힌 그대로 나감(l2). 점검 뒤

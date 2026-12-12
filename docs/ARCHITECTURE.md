@@ -57,7 +57,7 @@
 
 | 용어 | 뜻 |
 |---|---|
-| range | 할당 하나에 주는 VM 묶음. `pvp`면 두 플레이어가 함께 씀. VM 네 개(kali, waf, infra, target)와 LAN 다섯 개로 된 Heat stack `cr-slot-N` 하나 |
+| range | 할당 하나에 주는 VM 묶음. `pvp`면 두 플레이어가 함께 씀. VM 네 개(kali, waf, infra, target)와 LAN 네 개로 된 Heat stack `cr-slot-N` 하나 |
 | slot | `cr-slot-N`의 N. range를 다시 만들어도 다시 쓰는 번호. Kibana space `soc-logs-N`, 로그 인덱스 `logs-N-*`도 이 번호를 씀 |
 | pool | 누르기 전에 워게임별로 띄워 두는 range(`compute.pool`, 기본 0개). 있으면 할당을 열 때 여기서 먼저 줌 |
 | 할당(`Allocation`) | range 하나를 운영자에게 준 것. KYPO의 sandbox allocation에서 온 이름. 용도는 `round`(라운드), `check`(워게임 버전 점검), `try`(보내 보기의 작성용 range). 닫히거나 만료되면 stack을 지움 |
@@ -545,7 +545,8 @@ sequenceDiagram
   라운드가 끝나면 15분 동안 읽기 전용임.
 - 운영자는 `Allocation.opened_by` 또는 스태프임. 플레이어는 할당을 열고 닫거나 라운드를 끝내지 못하고 기권만 함.
   플랫폼이 이미 끝내는 중인 라운드에 운영자가 `end/`를 보내면 기권처럼 `409 round_closed`이고, 할당 닫기는 그 끝내기가
-  `ended`를 쓸 때까지 기다림(`lifecycle.close_once_ended`).
+  `ended`를 쓸 때까지 기다림(`lifecycle.close_once_ended`). 다만 `ending_since`가 30초(`END_AWAITED`)보다 오래된
+  끝내기는 그 프로세스가 사라진 것으로 보고 할당 닫기가 이어받아 끝냄.
 - `tests/contract/test_opposite_player.py`가 라운드의 모든 GET을 상대 쪽 플레이어로 불러 상대 쪽 정보가 새지 않는지 봄.
 
 ### 공격 API
@@ -761,7 +762,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   실행을 넘김): 보관한 응답은 그 행동의 WAF가 막지 않은 마지막 요청에서 끝나고(`domain.scoring.fall.capped`), 고른 행동도
   다시 고름. corp 목표(`timed_by: check`)는 아래의 트랜잭션 시각임. 그 시각은 트랜잭션의 `original_commit_timestamp`(마이크로초)이고,
   초 단위인 `SET TIMESTAMP`는 그 값이 없을 때만 씀. 끝을 누른 뒤 공격자를 끊기 전에 commit된 변경은 라운드 끝 시각(`ended`)으로
-  저장하고, 시간 제한보다 100 ms 넘게 늦은 변경은 버림(`scoring.losses.in_the_round`). 그 시각에 겹친 공격 행동이 없으면 `attributed_marker`는 비어 있고,
+  저장하고(끝을 누르기 전에 시작한 읽기도 check를 읽은 뒤 DB에서 끝 시각을 다시 읽음, `lifecycle.end_so_far`), 시간 제한보다 100 ms 넘게 늦은 변경은 버림(`scoring.losses.in_the_round`). 그 시각에 겹친 공격 행동이 없으면 `attributed_marker`는 비어 있고,
   정상 케이스는 `attributed_marker`가 되지 않음. 목표의 공격 행동(`domain.scoring.objectives.attack_actions`)은
   목표를 잃기 전에 공격을 보낸 출발지 모두의, 목표를 잃기 전 행동임(`by_origin`). loot 손실에서 잃기 전 행동은 데이터가 나간 시각(`achieved_at`)이나 그 전에 시작한 행동과, 그 시각을 정한 행동(`timed_marker`: 값이 담긴 응답을 받은 행동이나 `attribute()`가 고른 행동)이고 시계 오차 허용을 두지 않음. 그 행동은 시작이 플랫폼 시계, 끝이 WAF 로그 시계라 몇 ms 뒤에 시작한 것으로 찍힐 수 있어 따로 넣음. 시계 오차 허용 100 ms(`CLOCK_SKEW`)는 대상 시계와 플랫폼 시계를 견주는 corp 변경 시각과 deny를 넣은 WAF 버전에만 씀. loot 손실의 `attributed_marker`는 그 행동 가운데 WAF가 막지 않은 마지막 행동임: 접근 로그에 있는 요청이 모두 403, 429, 503이거나 접근 로그에 요청이 없고 행동의 상태가 그 셋 가운데 하나인 행동(`ActionRecord.refused`)은 공격 행동으로 탐지와 대응에는 들어가도 `attributed_marker`가 되지 않음. 공격을 보낸 출발지는 선언된 공격
   케이스나 `expect`를 통과한 알림을 받은 행동이 있는 출발지이고, 하나도 없으면 그 전에 행동이 있는 공격자 출발지
@@ -771,14 +772,15 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   그 값을 보지 않음). `detected`는 그 공격 행동 가운데 하나라도 `expect`를
   통과한 알림을 받았는지임. 알림이 `expect`를 통과하려면 그 signature가 정상 요청에 뜬 적이 없고, 행동에 `expect`가
   있으면 그 글을 담아야 함(`domain.scoring.corroborate.survives`). 그래서 `expect`가 없는 행동(자유 행동 포함)은 정상
-  요청에 뜨지 않은 signature의 알림으로만 탐지됨. WAF 접근 로그의 거절 줄(403, 429, 503, `metrics.access_refusal`)은
-  알림이 아니어서 탐지에도 첫 알림에도 들어가지 않고, 알림 목록과 Kibana에는 남음. `responded`는 목표를 잃기 전에 그 행동들의 출발지가 `deny`로 소진됐거나(`Origin.spent_by`가
+  요청에 뜨지 않은 signature의 알림으로만 탐지됨. WAF 접근 로그에서 nginx가 403으로 거절한 줄(`deny`,
+  `metrics.denied_line`; ModSecurity가 막은 요청은 그 감사 기록이 알림임)은 알림이 아니어서 탐지에도 첫 알림에도 들어가지
+  않고, 알림 목록과 Kibana에는 남음. nginx가 요청을 읽지 못해 스스로 답한 400(WAF나 edge)은 알림임(2026-11-16). `responded`는 목표를 잃기 전에 그 행동들의 출발지가 `deny`로 소진됐거나(`Origin.spent_by`가
   `deny`; `limit_req`로 소진된 것은 대응이 아님) 첫 알림 뒤에(`expect` 통과 여부와 상관없이 그 행동들의 가장 이른 알림,
   알림이 하나도 없으면 첫 행동 뒤에) 터미널에서 reload한 WAF 버전(`RuleSet`, `setup`
   제외. 콘솔로 적용하는 길은 2026-12-06에 없어짐) 가운데, 붙은 통과 테스트가 그 행동들의 요청을 다시 보내 공격 요청을 막은 것이 있는지임.
   센서는 WAF 앞에 있으므로 WAF가 막은 요청에 낸 IDS 알림도 탐지로 셈
   (`domain.scoring.objectives.refused_the_attack`, `ResponseRecord.replayed`, `refused`). 공격 요청은 다시 보낸 행동
-  가운데 알림을 받은 것 전부이고, 알림을 받은 것이 없으면 케이스로 쏜 공격 전부임. 둘 다 없으면(자유 요청만
+  가운데 `expect`를 통과한 알림을 받은 것 전부이고, 그런 것이 없으면 케이스로 쏜 공격 전부임. 둘 다 없으면(자유 요청만
   있으면) 하나라도 막으면 됨. 알림 없는 평범한 요청이 통과했다고 대응이 사라지지 않음. IDS 버전은 알리기만 하므로
   대응이 아님. `lifecycle.responses`가 이 둘을 `ResponseRecord`로 모음. 목표에는 난이도가 없고 합도 없음(2026-12-08); 목록은
   워게임 문서의 `objectives`에 적힌 순서임. `response_seconds`는 목표의 첫 공격 행동부터 첫 대응까지 걸린 시간을 초 단위로 올림한 정수이고 가장 작은 값은 1임(대응이 첫 행동보다 먼저 있었어도 1).
@@ -979,7 +981,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 ## range
 
-할당마다 range 하나(Heat stack `cr-slot-N`: VM kali, waf, infra, target과 LAN 다섯 개)를 쓰고, 워게임을
+할당마다 range 하나(Heat stack `cr-slot-N`: VM kali, waf, infra, target과 LAN 네 개)를 쓰고, 워게임을
 누를 때 만듭니다. 네트워크 구성, 주소, 로그 경로는 아래 "구성"에, 이미지 굽기는
 `docs/OPENSTACK.md` §3.6에, 그동안 다시 구운 이미지마다 바뀐 파일과 그 점검은 §3.7~§3.10에 있습니다. 아래는 역할 이미지의 파일 가운데 플랫폼
 동작과 맞물리는 것입니다. 역할 디렉터리의 파일은 원본이고, `deploy/roles/infra/`의 `suricata.yaml`, `local.rules`만

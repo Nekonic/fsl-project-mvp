@@ -201,9 +201,9 @@ the WAF error log; a `limit_req` spend is no response, 2026-12-08), or a WAF ver
 alert of those actions, whether or not it survives `expect` (after the first
 action when none drew an alert, 2026-12-12), whose
 replay test refused none of the round's benign cases, replayed those actions'
-own requests under fresh markers, and the WAF refused the attack among them: every replayed action that
-alerted, or every replayed case attack when none alerted, or any one when
-only free requests were replayed. An action `limit_req` refused live (every
+own requests under fresh markers, and the WAF refused the attack among them: every replayed action with an
+alert that survives `expect`, or every replayed case attack when none has
+one, or any one when only free requests were replayed. An action `limit_req` refused live (every
 logged request of it a 429 or 503 with no upstream) is not replayed
 (2026-12-11); a tool run or a declared tool case is not replayed either
 (2026-11-22), and a free POST, PUT or PATCH from the WAF access log is
@@ -219,10 +219,12 @@ waits while another replay runs); until then the score is `pending`.
 An alert survives `expect` when its signature does not also fire on benign
 traffic and, where the case names a substring its signature should match,
 mentions it; so an action with no `expect`, a free action among them, is
-detected only by an alert whose signature no benign request drew. A WAF
-access-log line of a refused request (a 403, 429 or 503) is no alert: it stays
-in the alert list and Kibana but counts neither for detection nor as the first
-alert (2026-12-12). A free action (a request, tool run, command or
+detected only by an alert whose signature no benign request drew. The WAF
+access-log line of a request nginx refused with a 403 (a `deny`; a request
+ModSecurity refused has its audit record) is no alert: it stays in the alert
+list and Kibana but counts neither for detection nor as the first alert
+(2026-12-12); nginx's own 400 for a request it could not parse, at the WAF or
+the edge, is one (2026-11-16). A free action (a request, tool run, command or
 site-pane request with no declared case, or a request in the WAF access log
 from one of the round's attacker origins, current or spent, that no marker of
 an action sent from that same origin names) is attributed to objectives by its origin like a case, and
