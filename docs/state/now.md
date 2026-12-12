@@ -9,7 +9,7 @@
 - 장애 기록: `docs/TROUBLESHOOTING.md`
 - 자세한 변경: `git log`
 
-갱신: 2026-12-12 18:50 (UTC+9)
+갱신: 2026-12-13 00:35 (UTC+9)
 
 ## 클라우드 현재 상태
 
@@ -17,13 +17,13 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 | 항목 | 지금 값 |
 |---|---|
-| 코드 | `dev` 최신. 누를 때 range를 만듦(user-orders #190). w1, w2 target은 워게임 이미지로 뜨고 워게임의 `reset`, `check` 파일로만 판정함(user-orders #184 P4, P5). P6로 손님이 워게임의 정상 요청을 그대로 보내고(쓰는 요청은 계획마다 한 번, 나머지는 읽기), w2에도 손님이 드나들어 방어자 실수를 셈(user-orders #189). 정상 요청이 없는 워게임은 실수를 세지 않고, 출발지가 다 막히면 바로 끝남(user-orders #187). w1 손님이 jiwoo, minseo로 로그인하고 3번 글을 읽음. `max_ranges`보다 높은 번호에 선 stack도 한도에 셈. P7로 워게임이 저장소의 버전 문서가 됨: w1, w2는 레포의 `wargames/w{1,2}/wargame.json`을 `bin/cloud`가 가져온 버전 1이고, 스태프 API로 만들기, 고치기(기준 revision), 지우기, 내보내기, 가져오기를 함. P8로 워게임 버전은 자기 점검(`staff_wargame_check`)을 통과해야 쓰임: 점검이 그 버전으로 range를 따로 만들어 기준을 줄마다 확인하고 probes를 `/data/probes/<id>/v<n>`에 남긴 뒤 range를 지움. 통과한 버전이 없는 워게임은 문제와 누르기에서 `wargame_not_checked`. w1, w2 버전 1은 12-10 점검으로 통과(w1 19분, w2 3분). 워게임 번호는 워게임마다 붙음(user-orders #191): 새 워게임은 비어 있는 가장 작은 번호를 받고, 문제·라운드에 한 번도 쓰이지 않은 워게임은 지우면 행이 없어져 번호가 다시 빔. P9로 스태프가 워게임마다 작업용 range를 열고(`staff_wargame_range`) 공격 요청이나 정상 요청을 하나씩 보내 봄(`staff_wargame_try`): 응답, 그 요청의 IDS·WAF 알림, 잃은 목표가 돌아옴. 한 range에서 보내 보기는 한 번에 하나(`409 try_running`), 열기나 보내 보기 없이 15분이 지나면 range를 닫음. P10으로 스태프 화면 `워게임 관리`가 생김: 목록(워게임마다 최신 버전과 점검 결과), 편집기(이름, 이미지, 포트, site, 시작 IDS 룰, 목표, 정상 요청, 공격 요청과 `보내 보기`, 샌드박스 미션 단계, 점검 줄). 보내 보기 응답은 알림을 엔진, 룰, signature로 묶고 건수를 붙임. P11로 `docs/WARGAME-GUIDE.md`가 빈 프로젝트에서 학습자가 한 판 하기까지(0-10절) 이어짐: 12-10 그대로 따라 한 실행이 찾은 문서 결함 11건을 고침. 그 실행에서 나온 화면 결함 셋도 고침: 보내 보기가 도는 동안 range 줄이 `반납까지 2분`으로 보이던 것(이제 15분 그대로), 저장 뒤 점검 줄이 앞 버전을 보이던 것, 직접 해보기를 다시 누르면 range를 하나 더 열던 것(이제 열린 그 range로 감). 2026-12-10 18:20-18:33 replace, 2026-12-11 01:14-01:15 refresh로 배포. user-orders #193로 탈취 목표가 털린 시각은 값을 제출한 시각이 아니라 데이터가 나간 시각: 제출한 값을 담은 응답 가운데 가장 이른 것이 끝난 시각(도구 실행은 WAF가 막지 않은 마지막 요청), 그런 응답이 없으면 제출 전 WAF가 403, 429, 503으로 막지 않은 마지막 공격 행동이 끝난 시각, 그것도 없으면 제출 시각. 그 뒤의 `deny`와 WAF 버전은 대응이 아님. 결과 화면에 탈취 시각, 복기에 데이터가 나간 뒤 들어온 차단이 보임. kali는 웹 요청을 프록시 없이 바로 보냄(`cr-kali-bake12`). 2026-12-11 04:33-04:46 replace로 배포. user-orders #195 제로 트러스트 점검의 수정 145건과 그 리뷰가 branch에서 찾은 결함 4건(branch `audit-1211`)을 2026-12-11 22:41-22:43 refresh로 배포함. 그중 w2 target 자체 `check` 수정 셋(승인된 댓글로 바뀐 원래 글을 글 변조로 세지 않음, `users_can_register`가 `1`이 아닌 참 값이어도 셈, binlog 읽기 실패를 변화 없음으로 넘기지 않음)은 w2 이미지를 다시 구워야 반영되므로, 지금 w2 range는 `w2-corp-v2`에 든 옛 check로 판정함. 점검이 결정으로 남긴 두 건을 기록된 규칙대로 고쳐 2026-12-12 17:02-17:04 refresh로 배포함: 봇 라운드의 사람 자리에는 만든 사람만 앉음(user-orders #199, 화면이 학습자에게 자기 이름만 보여 주듯 API로 다른 계정을 넣으면 `400 creator_unseated`). 세 번째 실수가 마지막 출발지가 막힌 시각보다 먼저였으면 그 실수를 마지막 읽기가 처음 셌어도 출발지 소진으로 끝난 라운드를 방어 실패로 바꾸고 남은 목표를 penalty로 적음(user-orders #200) |
-| `dev`와 VM | VM은 12-12 17:04 refresh로 user-orders #199, #200 커밋까지의 `dev`를 돌림(그 뒤 `dev`에는 하네스와 문서 커밋만 더함). 봇 동시 실행 한도 `CR_BOT_RUNS_MAX`는 `cr-bots`에서 5. `cr-bots`는 `bots` 망에만 붙어 플랫폼에만 닿고 Elasticsearch, Kibana 이름은 풀리지 않음(12-11 22:44) |
-| 플랫폼 VM | stack `cr-platform-b`(12-11 04:46 replace부터), 서버 이름은 `cr-platform`. 보안 업데이트는 매일 05:00(UTC+9)에만 돌고 재부팅하지 않음(`apt-daily.timer`는 mask, 12-11 05:06 확인), 내부 주소 http://192.168.2.247:8000 |
+| 코드 | `dev` 최신. 누를 때 range를 만듦(user-orders #190). w1, w2 target은 워게임 이미지로 뜨고 워게임의 `reset`, `check` 파일로만 판정함(user-orders #184 P4, P5). P6로 손님이 워게임의 정상 요청을 그대로 보내고(쓰는 요청은 계획마다 한 번, 나머지는 읽기), w2에도 손님이 드나들어 방어자 실수를 셈(user-orders #189). 정상 요청이 없는 워게임은 실수를 세지 않고, 출발지가 다 막히면 바로 끝남(user-orders #187). w1 손님이 jiwoo, minseo로 로그인하고 3번 글을 읽음. `max_ranges`보다 높은 번호에 선 stack도 한도에 셈. P7로 워게임이 저장소의 버전 문서가 됨: w1, w2는 레포의 `wargames/w{1,2}/wargame.json`을 `bin/cloud`가 가져온 버전 1이고, 스태프 API로 만들기, 고치기(기준 revision), 지우기, 내보내기, 가져오기를 함. P8로 워게임 버전은 자기 점검(`staff_wargame_check`)을 통과해야 쓰임: 점검이 그 버전으로 range를 따로 만들어 기준을 줄마다 확인하고 probes를 `/data/probes/<id>/v<n>`에 남긴 뒤 range를 지움. 통과한 버전이 없는 워게임은 문제와 누르기에서 `wargame_not_checked`. w1, w2 버전 1은 12-10 점검으로 통과(w1 19분, w2 3분). 워게임 번호는 워게임마다 붙음(user-orders #191): 새 워게임은 비어 있는 가장 작은 번호를 받고, 문제·라운드에 한 번도 쓰이지 않은 워게임은 지우면 행이 없어져 번호가 다시 빔. P9로 스태프가 워게임마다 작업용 range를 열고(`staff_wargame_range`) 공격 요청이나 정상 요청을 하나씩 보내 봄(`staff_wargame_try`): 응답, 그 요청의 IDS·WAF 알림, 잃은 목표가 돌아옴. 한 range에서 보내 보기는 한 번에 하나(`409 try_running`), 열기나 보내 보기 없이 15분이 지나면 range를 닫음. P10으로 스태프 화면 `워게임 관리`가 생김: 목록(워게임마다 최신 버전과 점검 결과), 편집기(이름, 이미지, 포트, site, 시작 IDS 룰, 목표, 정상 요청, 공격 요청과 `보내 보기`, 샌드박스 미션 단계, 점검 줄). 보내 보기 응답은 알림을 엔진, 룰, signature로 묶고 건수를 붙임. P11로 `docs/WARGAME-GUIDE.md`가 빈 프로젝트에서 학습자가 한 판 하기까지(0-10절) 이어짐: 12-10 그대로 따라 한 실행이 찾은 문서 결함 11건을 고침. 그 실행에서 나온 화면 결함 셋도 고침: 보내 보기가 도는 동안 range 줄이 `반납까지 2분`으로 보이던 것(이제 15분 그대로), 저장 뒤 점검 줄이 앞 버전을 보이던 것, 직접 해보기를 다시 누르면 range를 하나 더 열던 것(이제 열린 그 range로 감). 2026-12-10 18:20-18:33 replace, 2026-12-11 01:14-01:15 refresh로 배포. user-orders #193로 탈취 목표가 털린 시각은 값을 제출한 시각이 아니라 데이터가 나간 시각: 제출한 값을 담은 응답 가운데 가장 이른 것이 끝난 시각(도구 실행은 WAF가 막지 않은 마지막 요청), 그런 응답이 없으면 제출 전 WAF가 403, 429, 503으로 막지 않은 마지막 공격 행동이 끝난 시각, 그것도 없으면 제출 시각. 그 뒤의 `deny`와 WAF 버전은 대응이 아님. 결과 화면에 탈취 시각, 복기에 데이터가 나간 뒤 들어온 차단이 보임. kali는 웹 요청을 프록시 없이 바로 보냄(`cr-kali-bake12`). 2026-12-11 04:33-04:46 replace로 배포. user-orders #195 제로 트러스트 점검의 수정 145건과 그 리뷰가 branch에서 찾은 결함 4건(branch `audit-1211`)을 2026-12-11 22:41-22:43 refresh로 배포함. 그중 w2 target 자체 `check` 수정 셋(승인된 댓글로 바뀐 원래 글을 글 변조로 세지 않음, `users_can_register`가 `1`이 아닌 참 값이어도 셈, binlog 읽기 실패를 변화 없음으로 넘기지 않음)은 w2 이미지를 다시 구워야 반영되므로, 지금 w2 range는 `w2-corp-v2`에 든 옛 check로 판정함. 점검이 결정으로 남긴 두 건을 기록된 규칙대로 고쳐 2026-12-12 17:02-17:04 refresh로 배포함: 봇 라운드의 사람 자리에는 만든 사람만 앉음(user-orders #199, 화면이 학습자에게 자기 이름만 보여 주듯 API로 다른 계정을 넣으면 `400 creator_unseated`). 세 번째 실수가 마지막 출발지가 막힌 시각보다 먼저였으면 그 실수를 마지막 읽기가 처음 셌어도 출발지 소진으로 끝난 라운드를 방어 실패로 바꾸고 남은 목표를 penalty로 적음(user-orders #200). user-orders #196으로 사이트는 HTTPS만 받음: range의 infra VM에서 nginx(edge)가 공인 인증서 `*.range.fsl.aps.or.kr`로 TLS를 풀고 평문 HTTP를 WAF로 넘기며, IDS는 edge와 WAF 사이의 평문 구간(dmz)을 봄. 그래서 WAF가 막은 공격에도 IDS 알림이 남고 탐지 O가 됨. #198(30초 넘게 걸린 요청의 WAF 알림이 라운드에 들어옴)과 #203(점검이 남긴 항목의 수정)도 함께 나감. 배포 중 찾은 결함 둘도 고침: w2 WordPress가 HTTPS 주소로 설치되며 회원가입 폼 번호가 바뀌던 것(설치만 `http://` 주소로 함), 긴 16진 SQL 인젝션 값 하나가 64KB를 넘는 WAF 감사 기록을 만들어 수집 경로에서 빠지던 것(이제 4 MiB까지 TCP로 감). w1은 버전 2, w2는 버전 3이 12-12 점검을 통과해 쓰임. 2026-12-12 21:25-21:41, 22:50-23:03 replace로 배포. 이 배포 전 라운드는 IDS가 WAF 뒤에 있을 때 채점됐으므로 WAF가 막은 공격에는 IDS 알림이 없고, 이미 기록된 라운드는 기록된 점수를 보임. 그 라운드 기록은 구글 드라이브 폴더 "fsl-project-mvp 라운드 기록 백업 2026-12-11"에 있음 |
+| `dev`와 VM | VM은 12-12 23:03 replace로 user-orders #196 배포 커밋까지의 `dev`를 돌림(그 뒤 `dev`에는 문서 커밋만 더함). 사이트 인증서 `*.range.fsl.aps.or.kr`(Let's Encrypt, 2027-03-12 만료)는 VM의 `cr-certbot.timer`가 갱신하고 replace가 옮겨 줌. 봇 동시 실행 한도 `CR_BOT_RUNS_MAX`는 `cr-bots`에서 5. `cr-bots`는 `bots` 망에만 붙어 플랫폼에만 닿고 Elasticsearch, Kibana 이름은 풀리지 않음(12-11 22:44) |
+| 플랫폼 VM | stack `cr-platform-b`(12-12 23:03 replace부터), 서버 이름은 `cr-platform`. 보안 업데이트는 매일 05:00(UTC+9)에만 돌고 재부팅하지 않음(`apt-daily.timer`는 mask, 12-11 05:06 확인), 내부 주소 http://192.168.2.247:8000 |
 | 미리 만든 range | 0개(`cloud.yaml`의 `compute.pool` w1 0, w2 0). `compute.max_ranges` 4: 번호 1-4. Nova 한도로는 다섯이지만 compute 노드가 다섯 번째를 못 놓음. 플랫폼의 `CR_OPENSTACK_MAX_RANGES=4`(12-10 04:52 `bin/cloud up`) |
 | 쓰는 VM | 아무도 range를 열지 않으면 `cr-platform`, `cr-dev` 두 대뿐(12-11 06:40 `openstack server list`). 열린 range마다 VM 네 대. 다섯 개를 한꺼번에 누르면 넷은 201, 하나는 503 `range_quota_full`(12-10 05:19) |
 | 누른 뒤 준비까지 | w1 159초, w2 153초(혼자 누름, 12-09). acceptance가 w1 세 개를 한꺼번에 눌렀을 때 319-329초, 네 개는 437-455초. 반납 뒤 VM이 다 지워질 때까지 21초 |
-| 역할 이미지 | `cr-kali-bake12`, `cr-waf-bake15`, `cr-infra-bake10` (kali는 12-11 04:46 replace부터, 웹 프록시 서비스와 로그인 셸의 `http_proxy` 없음; infra는 12-10 02:06부터, 손님 프로그램이 라운드의 정상 요청을 받아 prefetch 페이지를 먼저 읽고 보냄). target은 워게임 이미지 `w1-board-v3`(auth-users 경로 없는 게시판), `w2-corp-v2` |
+| 역할 이미지 | `cr-kali-bake12`, `cr-waf-bake17`, `cr-infra-bake12` (waf와 infra는 12-12 23:03 replace부터: infra의 nginx가 사이트 TLS를 풀고 IDS는 그 뒤 평문 구간을 봄, WAF 감사 기록은 4 MiB까지 TCP로 수집기에 감; kali는 12-11 04:46 replace부터, 웹 프록시 서비스와 로그인 셸의 `http_proxy` 없음). target은 워게임 이미지 `w1-board-v3`(auth-users 경로 없는 게시판), `w2-corp-v4`(HTTPS 뒤의 WordPress, 12-12) |
 | `pvp` 라운드 시간 | 15분. 코드 기본값이고 VM에서 따로 정하지 않음 |
 | 판정 대기 | 라운드가 끝나고 30초 뒤 판정. 코드 기본값 |
 | 터미널 시계 | 웹 터미널은 `TZ='<+09>-9'`로 열려 `date`가 `+09`로 찍힘(`platform/vm-terminal.sh`). 학습자 PC에서 ssh로 들어가면 kali는 UTC+9(`Asia/Seoul`), waf와 infra는 UTC로 찍힘(12-05 `date`) |
@@ -74,6 +74,19 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 ## 확인 결과
 
+- 2026-12-12 20:52-2026-12-13 00:35 user-orders #196(사이트 HTTPS, IDS는 edge와 WAF 사이) 배포와 라이브 확인. #198, #203의 수정도 함께 나감.
+  - 배포 전 `bin/backup`(ssh)이 `store-20261212T205210+0900.pgdump`(3,210,923바이트)와 `probes-20261212T205210+0900.tar`(58,398,720바이트)를 받고 `backup-safe`에 복사.
+  - 배포 전 점검(h2): 플랫폼 VM에서 살아 있는 워게임마다 최신 버전과 최신 통과 버전의 문서를 꺼내 `r196`의 `document_errors`로 봄. w1, w2 모두 빈 목록(어기는 이름, 도구 없음).
+  - `r196`(33커밋)을 `origin/dev` 위로 rebase, `bin/verify --changed origin/dev` 통과(단위 1,894+762+1,080+697+288, front 589, acceptance는 33개 모듈 87개 테스트가 닿는다고 나옴), `dev` fast-forward push. `r196` 브랜치와 작업 트리는 지움.
+  - 역할 이미지를 `dev`에서 구움: `cr-infra-bake11`(`install.sh` 3분 8초, 스냅샷 1분 38초, 3,245,998,080바이트), `cr-waf-bake16`(`install.sh` 21분 53초, 스냅샷 2분 24초, 4,841,275,392바이트). kali(`deploy/roles/kali` 마지막 변경 12-11 01:33)와 w1 target(`wargames/w1/image` 마지막 변경 12-09 23:21)은 지금 이미지를 구운 뒤 바뀐 파일이 없어 다시 굽지 않음.
+  - w2 target: 처음 구운 이미지에서 `/register/`가 메인 페이지를 보여 줌. 원인은 WordPress가 설치 때 자기 사이트에 보내는 확인 요청이 HTTPS 주소(컨테이너 안 127.0.0.1:443, 듣는 것 없음)로 가서 실패한 것. 고유주소를 손으로 정해 다시 구운 `w2-corp-v3`는 점검에서 `corp-rogue-admin` 목표 줄만 실패함: 회원가입 폼 번호가 5에서 4로 밀려 `form_id=5` 요청이 모두 `?err=invalid_nonce`로 돌아감. 설치만 `http://` 주소로 하게 고친 `w2-corp-v4`(가이드 2-4단계 350초, 스냅샷 195초, 모두 13분 12초, 4,983,422,976바이트)에서 회원가입 폼은 5, 가입 응답은 `/user/<계정>/`. `w2-corp-v3`는 지움. 원인과 수정은 DECISIONS 2026-12-12 두 항목.
+  - replace 21:25:27-21:41:27(exit 0, 16분, stack `cr-platform`), `bin/cloud up`(exit 0, 24초), `arm.sh`. 새 VM의 ssh 호스트 키는 cloud-init 콘솔 로그의 지문과 같음.
+  - 사이트 인증서(`docs/OPENSTACK.md` 5.8): `cr-range-certificate range.fsl.aps.or.kr --dry-run` 51초, "The dry run was successful." 이어 실제 인증서 52초: `CN = *.range.fsl.aps.or.kr`, 발급자 Let's Encrypt YE1, 2027-03-12 11:46:34 UTC 만료, `range-tls`의 `fullchain.pem`(0644), `privkey.pem`(0600) 모두 uid 10001. range 안에서 infra의 `edge-certificate --fingerprint`가 같은 SHA-256 지문(DF:FE:31:…:35:D6)을 찍음(작업용 range, allocation 1716). kali에서는 `openssl s_client`가 같은 인증서를, `curl https://w1.range.fsl.aps.or.kr/`가 200(`verify=0`)을 받음(두 번째 replace 뒤 작업용 range, allocation 1718, 보내 보기 중. 보내 보기 밖에서는 edge의 `pool`이 비어 kali가 edge에 닿지 않음).
+  - 워게임 새 버전: `staff_wargame_update`로 저장하고 `staff_wargame_check`로 점검. w1 버전 2 통과(1,376초, allocation 1715, 줄 31개 모두 ok). w2 버전 2(`w2-corp-v3`) 실패, 버전 3(`w2-corp-v4`) 통과(310초, allocation 1717). 두 점검 모두 probes(점검이 range에 보낸 요청마다 잡아 둔 패킷 파일)를 edge와 WAF 사이 평문 구간에서 새로 잡음.
+  - l2: w1 버전 2 점검의 `board-path-traversal-static` probe 요청 줄은 `GET /static/admin/%2E%2E%2F%2E%2E%2Fetc/passwd`. `%2e`는 풀리지 않지만 kali의 curl 8.23.0이 16진 글자를 대문자로 바꿈(아래 남은 문제).
+  - h1: 작업용 range(allocation 1716)에서 긴 16진 SQL 인젝션 값을 edge로 보내 WAF 감사 기록 크기를 잼. 값이 쿼리에 든 GET(6,217바이트) 35,796바이트, 본문이 남는 POST(29,177바이트) 150,684바이트, 본문이 빠지는 POST(106,457바이트) 430,610바이트. CRS 메시지마다 걸린 값을 다시 적어서 64KB 경로를 넘음. `test_kibana_setup.py`의 64k 단언을 먼저 바꿔 실패하게 하고, rsyslog `maxMessageSize`를 waf와 infra에서 4m으로, infra에서 수집기로 가는 구간을 UDP에서 TCP로, filebeat 입력을 tcp와 `max_message_size: 4MiB`로, 수집기 포트를 `5140/tcp`로, `cr-reach`가 `cr-senders`에서 tcp 5140을 받게 고침. 굽기 전에 개발 VM의 컨테이너(Ubuntu 24.04의 rsyslog 8.2312 두 단계, filebeat 8.15.0)로 1,000, 430,610, 1,500,000바이트 줄이 모두 한 이벤트로 온 것을 확인함. 다시 구운 `cr-infra-bake12`(`install.sh` 3분 7초, 스냅샷 1분 34초, 3,086,155,776바이트), `cr-waf-bake17`(`install.sh` 21분 7초, 스냅샷 2분 24초, 4,832,100,352바이트)로 replace 22:50:09-23:03:32(exit 0, 13분 23초, stack `cr-platform-b`), `bin/cloud up`(exit 0, 25초), `arm.sh`. 이 클라우드의 옛 udp 5140 규칙은 손으로 지움. 그 뒤 작업용 range(allocation 1718, slot 1)에서 같은 세 요청을 보내니 감사 기록 셋(35,794, 150,683, 430,609자)이 모두 Elasticsearch `logs-1`에 들어가고, 셋 모두 룰 메시지 5개(930120, 942100, 942190, 942360, 949110)를 가짐.
+  - `images`, `tests` CI는 `dev`의 네 push(`r196`, 고유주소 수정, `http://` 설치 수정, 수집 경로와 `w2-corp-v4`)마다 통과.
+  - acceptance(플랫폼 VM의 `bin/acceptance --only --workers 4`, `bin/verify --changed`가 닿는다고 한 33개 모듈 전부, 한 번에 한 시간 안에 끝나게 두 번에 나눠 돌림): 첫 번째(`test_acceptance`, `test_origin_spend`, `test_bot_rounds`, `test_bufferless_rule`, `test_block_everything`, `test_corp_authz`, `test_defence_shell`, `test_origins`) 23:15:42-23:47:29, 31 passed, 0 failed. `test_origin_spend` 8개가 모두 통과해 deny 뒤 출발지를 바꿀 때까지 열어 둔 연결도 403을 받는 것을 확인함(f7). 두 번째(나머지 25개) 23:47:51-2026-12-13 00:30:51, 68 passed, 0 failed. 합쳐 99 passed, 다시 돌린 모듈 없음. 끝난 뒤 `openstack server list`에는 `cr-platform`, `cr-dev`만 남음.
 - 2026-12-11 22:30-12-12 00:09 user-orders #195 점검 수정(`audit-1211`) 배포와 라이브 확인. 배포 전 `bin/backup`(ssh)이 `store-20261211T223014+0900.pgdump`(3,153,565바이트)와 `probes-20261211T223014+0900.tar`(58,398,720바이트)를 받고 `backup-safe`에 복사. `dev`가 그대로라 `audit-1211`(153커밋)로 바로 fast-forward하고 push, pre-push `bin/verify --changed` 통과(단위 1,083+841+1,814+623+277, front 587), `images`, `tests` CI 통과. refresh 22:41:44-22:43:18, exit 0(역할 이미지, flavor, 템플릿, `platform.yaml`, `cloud.yaml` 변경 없음, 바뀐 `compose.yaml`은 refresh로 반영). 마이그레이션 `telemetry.0005`, `training.0032`, `training.0033` 적용. `cr-bots`는 `cr_bots` 망에만 있어 `http://platform:8000`은 200, `elasticsearch`는 이름이 풀리지 않음. `cr-platform`의 기본 게이트웨이는 `cr_mgmt`(`gw_priority` 1).
   - 점검 보고서가 live로 확인하라고 남긴 셋을 w1 라운드 1667(slot 4, 공격은 acceptance 도우미가 봇 토큰으로, 방어는 admin)에서 확인함.
   - `board-path-traversal-static`: 선언한 경로는 `/static/admin/%2e%2e%2f%2e%2e%2fetc/passwd`인데 WAF access 로그의 요청 줄은 `GET /static/admin/..%2F..%2Fetc/passwd HTTP/1.1`(404). `requests`가 보내기 전에 `%2e`를 `.`으로 풀고 `%2f`를 대문자로 바꿈. IDS 9000004 `path traversal attempt`와 CRS 930100, 930110, 949110 알림이 붙어 지금 점수에는 영향 없음.
@@ -154,41 +167,16 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 워게임 번호와 사이트 이름 하나(user-orders #166)는 이미지까지 들어감. 남은 일:
 - 옛 사이트 이름을 쓰는 문제 16, 17, 19, 20, 41, 43을 스태프 API로 고침.
-- w2 target 자체 `check` 수정(user-orders #195)은 w2 이미지를 다시 구워야 반영됨. 지금은 굽지 않고, user-orders #196(HTTPS IDS L5) 배포 때 w1, w2 이미지와 역할 이미지를 함께 다시 구움.
-- user-orders #196(사이트 HTTPS, IDS는 edge와 WAF 사이, DECISIONS 2026-12-11)은 브랜치 `r196`에 있고 아직 배포하지
-  않음. 배포하려면 infra, waf 역할 이미지와 w2 target 이미지를 다시 굽고, 플랫폼 VM에 Cloudflare 토큰을 넘기고 사이트
-  인증서를 받아야 함(`docs/OPENSTACK.md` §5.8). `bin/cloud up`은 워게임이 하나도 없는 저장소에만 예제를 가져오므로
-  저장소의 w1(버전 1, `http://{site}` 헤더 16개)과 w2(옛 이미지)는 배포로 바뀌지 않음. 배포 뒤 w1은
-  `wargames/w1/wargame.json`의 문서를 `staff_wargame_update`로 새 버전으로 저장하고, w2는 새로 구운 이미지의 id를
-  `wargames/w2/wargame.json`에, 이름을 `docs/ARCHITECTURE.md`에 적은 뒤 같은 방법으로 저장함. 둘 다
-  `staff_wargame_check`로 점검해 통과를 확인함. 점검이 probes를 dmz 구간에서 다시 녹음함. 이 배포 전 라운드는 IDS가
-  WAF 뒤에 있을 때 채점됐으므로 WAF가 막은 공격에는 IDS 알림이 없음. 그 라운드 기록은 구글 드라이브 폴더 "fsl-project-mvp 라운드 기록 백업 2026-12-11"에 있음.
-  `r196`에는 user-orders #203의 수정(DECISIONS 2026-12-12 "The re-sorted audit's items")도 들어 있어 함께 나감. 점수
-  수정 c6, c7, r1, r2, r3, r4와 그 리뷰 수정(nginx 자신의 400은 다시 알림, 끝을 누르기 전에 시작한 읽기도 끝 시각으로
-  저장, 30초 넘게 남은 끝내기는 range 닫기가 이어받음)은 라이브 확인이 따로 필요하지 않고, 이미 기록된 라운드는 기록에
-  남은 점수를 그대로 보임.
-  나머지 항목 때문에 `r196` 배포에 더하는 단계:
-  - 요청 이름과 도구 규칙(h2, s2): 새 규칙(이름은 소문자, 숫자, `-`만; 도구 요청은 `curl`, `sqlmap`만)은 저장할 때뿐
-    아니라 저장된 버전을 읽을 때마다 걸림(`catalog.built`). 살아 있는 워게임의 최신 통과 버전 하나라도 어기면 워게임
-    목록(`GET /api/wargames/`)과 문제 읽기가 모든 회원에게 500이고, 통과 전 최신 버전으로 요청 시험도 500임. 그래서
-    배포 직전에 플랫폼 VM에서 살아 있는 워게임마다 최신 버전과 최신 통과 버전의 문서를 꺼내
-    (`docker exec cr-platform python manage.py shell -c "import json; from training.content.wargames import stored, latest, latest_passed; print(json.dumps({w.pk: [v.document for v in (latest(w), latest_passed(w)) if v] for w in stored()}))" > stored-wargames.json`)
-    `r196` 작업 트리의 `platform/`에서 새 규칙으로 봄
-    (`../.venv/bin/python -c "import json, sys; from cr.config import SITE_PORTS; from domain.wargames import document_errors; [print(w, [(e.path, e.code) for e in document_errors(d, SITE_PORTS)]) for w, ds in json.load(sys.stdin).items() for d in ds]" < stored-wargames.json`).
-    빈 목록이 아닌 워게임이 있으면 배포를 멈추고 그 워게임을 먼저 고침. 꺼내는 명령은 테스트 저장소에서만 돌려 봄. 12-12
-    19:54에 `staff_wargames`(지운 것 포함)와 `staff_wargame`으로 본 결과: 저장소에는 w1, w2뿐이고 둘 다 버전 1이 최신이자
-    통과 버전, 이름은 모두 맞고(w1 24개, w2 10개) 도구 요청은 w1의 `sqlmap`뿐임. 마이그레이션
-    `0034_posture_revision`이 모든 방어 설정에 revision 1을 붙임(s1).
-  - waf 역할 이미지를 다시 구울 때 `deploy/roles/waf/nginx`의 `too_large` 줄(`적용하지 않음. 200000자보다 긴 방어 파일이
-    있음.`)이 함께 들어감(c10). IDS 룰 파일 상한(2000000바이트)은 플랫폼 쪽이라 굽지 않아도 됨.
-  - w1 점검(`staff_wargame_check`)이 probes를 다시 녹음할 때 공격 요청의 경로가 적힌 그대로 나감(l2). 점검 뒤
-    `board-path-traversal-static` probe의 요청 줄이 `/static/admin/%2e%2e%2f%2e%2e%2fetc/passwd`인지 확인함.
-  - acceptance `test/test_origin_spend.py`를 라이브로 돌려 새 단언(deny 뒤 출발지를 바꿀 때까지 열어 둔 연결이 403을
-    받음)이 통과하는지 봄(f7).
-  - h1: 라이브 range에서 긴 16진 SQL 인젝션 값 하나가 만드는 가장 큰 ModSecurity 감사 기록의 크기를 잼. 64KB를 넘으면
-    `platform/tests/test_kibana_setup.py`의 64k 단언을 먼저 바꿔 실패하게 하고, waf와 infra의 rsyslog
-    `maxMessageSize`를 잰 크기보다 크게, infra에서 수집기로 가는 구간을 UDP에서 TCP로, filebeat 입력 상한을 그에 맞게
-    고친 뒤 waf와 infra를 `r196`과 함께 굽음.
+- `board-path-traversal-static`(user-orders #203 l2): 플랫폼은 선언한 경로를 소문자 그대로 kali의 curl에 넘기고
+  (`written_url`), `%2e`는 이제 `.`으로 풀리지 않음. 그런데 kali의 curl 8.23.0이 퍼센트 인코딩의 16진 글자를
+  대문자로 바꿔 보내서, 12-12 w1 버전 2 점검의 probe 요청 줄은 `/static/admin/%2E%2E%2F%2E%2E%2Fetc/passwd`임
+  (같은 명령을 개발 VM의 curl 8.5.0으로 보내면 소문자 그대로 나감). 경로 확인(`check_path_preserved`)은 대소문자를
+  같은 것으로 봄(`platform/tests/seams/test_firing.py`). RFC 3986에서는 같은 경로지만, `nocase` 없이 `%2e`를
+  찾는 IDS 룰은 이 요청을 놓침. 고칠지는 정하지 않음.
+- w2의 `corp-warm-up`과 점검의 `benign_answered`는 회원가입 응답이 302이기만 하면 가입된 것으로 봄. 그래서
+  `w2-corp-v3`에서 회원가입이 모두 `?err=invalid_nonce`로 돌아갔을 때도 부팅 유닛과 정상 요청 줄은 통과했고,
+  `corp-rogue-admin` 목표 줄만 실패함(DECISIONS 2026-12-12 「The corp site installs over http」). user-orders #197에
+  따라 w2는 동아리 웹사이트로 바뀔 때까지 고치지 않음.
 
 ## main에 올리는 절차
 

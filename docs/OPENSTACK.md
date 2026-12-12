@@ -699,7 +699,7 @@ Glance holds three kinds of image:
 |---|---|---|
 | `compute.base_image` (e.g. `ubuntu-24.04`) | the stock `noble-server-cloudimg-amd64.img`, checksum verified, uploaded as is (below) | `bin/cloud init`, once |
 | the Kali base | Kali's Generic Cloud image (`kali-linux-<ver>-cloud-genericcloud-amd64.tar.xz`), converted and uploaded once **[unverified]** | by hand, once |
-| `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1` (**(this cloud)** since 2026-12-12 `cr-kali-bake12`, `cr-waf-bake16`, `cr-infra-bake11`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot (below) | by hand, once per bake |
+| `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1` (**(this cloud)** since 2026-12-12 `cr-kali-bake12`, `cr-waf-bake17`, `cr-infra-bake12`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot (below) | by hand, once per bake |
 | each wargame's target image (**(this cloud)** `w1-board-v3`, `w2-corp-v4`) | baked by `docs/WARGAME-GUIDE.md` on a builder VM, then a Nova snapshot; its id goes in `image` of the wargame's document (a new version through the staff API) | by hand, once per bake |
 
 The platform VM installs or writes every package, tool, key and setting at
@@ -1085,6 +1085,14 @@ passing), snapshot 1 min 38 s, 3,245,998,080 bytes; WAF: `install.sh` 21 min
 each `min_disk` 30 GB. Glance took both with no image deleted, and each
 builder was deleted after its snapshot was `active`.
 
+The same evening `cr-waf-bake17` and `cr-infra-bake12` were baked the same
+way from `dev` with the log path that carries a 4 MiB audit record
+(rsyslog `maxMessageSize` 4m on both, the infra's relays to the collector
+over TCP; DECISIONS 2026-12-12). ssh answered 66-69 s after the create.
+infra: `install.sh` 3 min 7 s (exit 0), snapshot 1 min 34 s, 3,086,155,776
+bytes; WAF: `install.sh` 21 min 7 s (exit 0), snapshot 2 min 24 s,
+4,832,100,352 bytes; each `min_disk` 30 GB.
+
 ### 3.7 The side split's rebake (infra and WAF)
 
 The side split changes two role images; kali and target are unchanged. Until
@@ -1390,7 +1398,7 @@ in a container's environment.
 | `compute.base_image` | `ubuntu-24.04` | the platform VM, and the builder of the Ubuntu role images (§3.6) |
 | `compute.availability_zone` | `""` | the platform VM and every range VM; if empty, Nova chooses |
 | `compute.flavors` | `platform`, and `kali`, `waf`, `infra`, `target` | §3.3. A range VM role left out takes `dba.small`; `CR_OPENSTACK_FLAVORS` |
-| `compute.images` | `cr-<role>-bake1` for `kali`, `waf`, `infra` (**(this cloud)** `kali: cr-kali-bake12`, `waf: cr-waf-bake16`, `infra: cr-infra-bake11`) | optional; each of those roles' Glance image, baked from `deploy/roles/<role>/` (§3.6); a role left out takes `cr-<role>-bake1`; a `target` entry is read and ignored, since the target boots the wargame's own image; `CR_OPENSTACK_IMAGES` |
+| `compute.images` | `cr-<role>-bake1` for `kali`, `waf`, `infra` (**(this cloud)** `kali: cr-kali-bake12`, `waf: cr-waf-bake17`, `infra: cr-infra-bake12`) | optional; each of those roles' Glance image, baked from `deploy/roles/<role>/` (§3.6); a role left out takes `cr-<role>-bake1`; a `target` entry is read and ignored, since the target boots the wargame's own image; `CR_OPENSTACK_IMAGES` |
 | `compute.pool` | `{w1: 0, w2: 0}` | optional; how many range stacks stand ready for each wargame before anyone presses, each one Heat stack of four VMs; 0 or left out: built when pressed (§6.4); `CR_OPENSTACK_POOL` |
 | `compute.max_ranges` | `0` (**(this cloud)** `4`) | optional; the most range stacks standing at once; 0 reads it from Nova's limits, the instances left after the platform and other servers divided by 4 (§6.4); set it when the compute nodes place fewer ranges than the limits hold; `CR_OPENSTACK_MAX_RANGES` |
 | `keys.key_name`, `keys.key_file` | `fsl-claude`, `~/.ssh/fsl_claude` | the Nova keypair the platform VM boots with (its `key_name`, §3.4), and that keypair's private key, for ssh to the VM |
@@ -2510,8 +2518,8 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
 | VM (`cr-slot-<n>-<node>`) | Image | Learner |
 |---|---|---|
 | `kali` | `cr-kali-bake1` (**(this cloud)** `cr-kali-bake12`): Kali with `kali-linux-headless` and the tools | `kali` with passwordless sudo, by the attack player's web terminal and its jump grant (§3.5) |
-| `waf` | `cr-waf-bake1` (**(this cloud)** `cr-waf-bake16`): Ubuntu, nginx 1.24, ModSecurity 3.0.16, CRS 4.25.1 | the defence player as `analyst`, by web terminal and its jump grant (§3.7) |
-| `infra` | `cr-infra-bake1` (**(this cloud)** `cr-infra-bake11`): Ubuntu, nginx (the sites' TLS edge), nftables, Suricata (`jasonish/suricata`, pinned by digest), rsyslog, the customers program (§3.8) | the defence player as `analyst`, by the IDS terminal and its jump grant (§3.10) |
+| `waf` | `cr-waf-bake1` (**(this cloud)** `cr-waf-bake17`): Ubuntu, nginx 1.24, ModSecurity 3.0.16, CRS 4.25.1 | the defence player as `analyst`, by web terminal and its jump grant (§3.7) |
+| `infra` | `cr-infra-bake1` (**(this cloud)** `cr-infra-bake12`): Ubuntu, nginx (the sites' TLS edge), nftables, Suricata (`jasonish/suricata`, pinned by digest), rsyslog, the customers program (§3.8) | the defence player as `analyst`, by the IDS terminal and its jump grant (§3.10) |
 | `target` | the wargame's own image, `image` in its stored document (**(this cloud)** `w1-board-v3`, `w2-corp-v4`), baked by `docs/WARGAME-GUIDE.md` | none |
 
 - The subnets have DHCP off and no gateway, and no Neutron router stands on any
