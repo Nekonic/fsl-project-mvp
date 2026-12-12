@@ -21,6 +21,7 @@ else
     --url="${CR_WP_URL}" --title="Northwind Community" \
     --admin_user=admin --admin_password=corp-admin-pass \
     --admin_email=admin@corp.fsl.aps.or.kr --skip-email
+  wp rewrite structure '/%year%/%monthnum%/%day%/%postname%/' --allow-root
   wp --allow-root --user=admin plugin activate ultimate-member
   wp --allow-root --user=admin plugin activate wp-gdpr-compliance
   wp --allow-root --user=admin plugin activate easy-post-submission

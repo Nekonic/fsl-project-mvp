@@ -16575,3 +16575,23 @@ through the terminal; that was not measured.
 In its place the session runs `reply-check.py` on the draft of a reply that asks the owner to run a command or asks a
 question, before sending it: `python3 -c 'import json,sys; print(json.dumps({"last_assistant_message": sys.stdin.read()}))' < draft | python3 .claude/hooks/reply-check.py`
 prints the reason a Stop would give, or nothing.
+
+## 2026-12-12 — The corp site sets its permalinks itself (found baking w2 for user-orders #196)
+
+Baking the w2 target from `dev` after the HTTPS edge, the builder's `/register/` answered 200 with the home page
+and no `_wpnonce`, so `corp-warm-up` printed `/register/ answered 200 in 0.0 s; trying again` every 3 s and the
+registration requests (`corp-normal-registration*`, `corp-rogue-admin`), whose prefetch reads that nonce, could not
+have passed the check. `wp option get permalink_structure` was empty.
+
+Cause: WordPress turns on pretty permalinks at install only when a loopback request to the site's own post URL
+answers with its `X-Pingback` header (`wp_install_maybe_enable_pretty_permalinks` in
+`wp-admin/includes/upgrade.php`, WordPress 6.6.2). `corp-wp` maps the site name to 127.0.0.1 (`extra_hosts`) so that
+request reaches its own Apache, which listens on 80 only. Since the edge change `CR_WP_URL` is `https://<site>`, so
+the request went to 127.0.0.1:443 inside the container (`curl` exit 7, connection refused) and WordPress fell back to
+plain links, where `/register/` is the home page. `w2-corp-v2`, installed with `http://`, had the dated links (its
+probes hold `/user/sujin.han/` and `/wp-json/`).
+
+Change: `apps/corp/entrypoint.sh` sets `/%year%/%monthnum%/%day%/%postname%/`, the structure that check would have
+set, right after `wp core install`, so the links no longer depend on a request the container makes to itself.
+`test_corp_sets_the_dated_permalinks_itself_since_wordpress_s_install_check_finds_no_https_in_the_container` failed
+first. `docs/WARGAME-GUIDE.md` step 3 checks the structure and the form's nonce on `/register/`.

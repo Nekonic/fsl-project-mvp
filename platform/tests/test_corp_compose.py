@@ -58,6 +58,17 @@ def test_corp_is_healthy_only_after_its_forms_and_pages_exist():
     assert not _corp()["corp-wp"].get("volumes")
 
 
+def test_corp_sets_the_dated_permalinks_itself_since_wordpress_s_install_check_finds_no_https_in_the_container():
+    entrypoint = (ROOT / "apps/corp/entrypoint.sh").read_text().splitlines()
+    installed = next(i for i, line in enumerate(entrypoint) if "wp core install" in line)
+    pages = next(i for i, line in enumerate(entrypoint) if "install_default_pages" in line)
+    structured = [i for i, line in enumerate(entrypoint)
+                  if "wp rewrite structure '/%year%/%monthnum%/%day%/%postname%/'" in line]
+
+    assert _corp()["corp-wp"]["environment"]["CR_WP_URL"].startswith("https://")
+    assert len(structured) == 1 and installed < structured[0] < pages
+
+
 def test_a_corp_restored_from_its_pristine_copy_gets_fresh_secret_keys_and_admin_hash():
     entrypoint = (ROOT / "apps/corp/entrypoint.sh").read_text().splitlines()
     removed = entrypoint.index("rm -f /var/www/html/wp-config.php")
