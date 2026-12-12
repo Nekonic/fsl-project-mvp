@@ -15,9 +15,9 @@ const RULES = [
 ].join("\n");
 
 const postures: Posture[] = [
-  { id: 1, wargame: "w1", name: "default", suricata_rules: RULES, waf_files: FILES },
-  { id: 2, wargame: "w1", name: "wide-sort-exclusion", suricata_rules: RULES, waf_files: WIDE_FILES },
-  { id: 3, wargame: "w2", name: "default", suricata_rules: RULES, waf_files: FILES },
+  { id: 1, wargame: "w1", name: "default", suricata_rules: RULES, waf_files: FILES, revision: 1 },
+  { id: 2, wargame: "w1", name: "wide-sort-exclusion", suricata_rules: RULES, waf_files: WIDE_FILES, revision: 1 },
+  { id: 3, wargame: "w2", name: "default", suricata_rules: RULES, waf_files: FILES, revision: 1 },
 ];
 
 function wargameRound(id: number, wargame: string, title: string): Stored {
@@ -75,17 +75,18 @@ export const fixtures = [
   }),
   reply("post", "/api/staff/problems/import/", (asked) => stored(nextProblem++, asked.body as DocumentBody, 1), { status: 201 }),
   reply("get", "/api/staff/postures/", () => postures),
-  reply("get", "/api/staff/postures/", [{ id: 9, wargame: "w1", name: "posture for Acceptance board", suricata_rules: "", waf_files: {} }], { variant: "postures-left-by-tests" }),
+  reply("get", "/api/staff/postures/", [{ id: 9, wargame: "w1", name: "posture for Acceptance board", suricata_rules: "", waf_files: {}, revision: 1 }], { variant: "postures-left-by-tests" }),
   reply("get", "/api/staff/postures/{posture_id}/", (asked) => postures.find((posture) => posture.id === Number(asked.params.posture_id)) ?? (postures[0] as Posture)),
   reply("post", "/api/staff/postures/", (asked) => {
-    const made: Posture = { id: nextPosture++, wargame: asked.body?.wargame ?? "w1", name: asked.body?.name ?? "", suricata_rules: asked.body?.suricata_rules ?? "", waf_files: asked.body?.waf_files ?? {} };
+    const made: Posture = { id: nextPosture++, wargame: asked.body?.wargame ?? "w1", name: asked.body?.name ?? "", suricata_rules: asked.body?.suricata_rules ?? "", waf_files: asked.body?.waf_files ?? {}, revision: 1 };
     postures.push(made);
     return made;
   }, { status: 201 }),
   reply("put", "/api/staff/postures/{posture_id}/", (asked) => {
     const index = postures.findIndex((posture) => posture.id === Number(asked.params.posture_id));
     const was = postures[index] ?? (postures[0] as Posture);
-    const now: Posture = { ...was, ...asked.body, suricata_rules: asked.body?.suricata_rules ?? was.suricata_rules, id: was.id };
+    const { base_revision: _base, ...body } = asked.body ?? { ...was, base_revision: was.revision };
+    const now: Posture = { ...was, ...body, id: was.id, revision: was.revision + 1 };
     if (index >= 0) postures[index] = now;
     return now;
   }),

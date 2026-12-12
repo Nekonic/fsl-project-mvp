@@ -28,6 +28,7 @@ class InlinePosture(serializers.Serializer):
     name = serializers.CharField()
     suricata_rules = serializers.CharField(allow_blank=True, default="")
     waf_files = serializers.DictField(child=serializers.CharField(allow_blank=True, trim_whitespace=False))
+    revision = serializers.IntegerField(required=False)
 
 
 class ProblemFields(serializers.Serializer):
@@ -76,6 +77,11 @@ class Posture(serializers.Serializer):
     name = serializers.CharField()
     suricata_rules = serializers.CharField(allow_blank=True, default="")
     waf_files = serializers.DictField(child=serializers.CharField(allow_blank=True, trim_whitespace=False))
+    revision = serializers.IntegerField(read_only=True)
+
+
+class RevisedPosture(Posture):
+    base_revision = serializers.IntegerField(write_only=True)
 
 
 class WargameFields(serializers.Serializer):

@@ -49,6 +49,7 @@ export function PostureEditor({ postureId, copyOf = null, copyHref, onSaved, onN
   const create = useAction("post", "/api/staff/postures/");
   const update = useAction("put", "/api/staff/postures/{posture_id}/");
   const saveError = postureId ? update.error : create.error;
+  const stale = Boolean(update.error?.has("stale_revision"));
 
   const load = (loaded: PostureDraft) => {
     setDraft(loaded);
@@ -63,7 +64,7 @@ export function PostureEditor({ postureId, copyOf = null, copyHref, onSaved, onN
     if (readId === null && draft === null && wargames.length) load(blankPosture(wargames[0]?.id ?? ""));
   }, [readId, draft, wargames]);
   useEffect(() => {
-    setErrors(saveError?.errors ?? []);
+    setErrors((saveError?.errors ?? []).filter((error) => error.code !== "stale_revision"));
   }, [saveError]);
   const unsaved = draft !== null && JSON.stringify(draft) !== baseline;
   const release = useLeaveGuard(unsaved ? t("staff.unsaved") : null);
@@ -85,7 +86,9 @@ export function PostureEditor({ postureId, copyOf = null, copyHref, onSaved, onN
 
   const runSave = async () => {
     const body = bodyOf(draft);
-    const said = postureId ? await update.run({ params: { posture_id: postureId }, body }) : await create.run({ body });
+    const said = postureId && stored.data
+      ? await update.run({ params: { posture_id: postureId }, body: { ...body, base_revision: stored.data.revision } })
+      : await create.run({ body });
     if (!said) return;
     setErrors([]);
     setSaved(true);
@@ -100,7 +103,9 @@ export function PostureEditor({ postureId, copyOf = null, copyHref, onSaved, onN
 
   const wargameOptions: Option[] = wargames.map((wargame) => ({ value: wargame.id, label: wargameName(wargame.id) }));
   const generalErrors = errors.filter((error) => !error.path);
-  const status = errors.length
+  const status = stale
+    ? { tone: "danger" as const, text: t("staff.posture.stale") }
+    : errors.length
     ? { tone: "danger" as const, text: generalErrors.length ? errorText({ errors: generalErrors }) : t("staff.posture.error_count", { count: errors.length }) }
     : saved ? { tone: "ok" as const, text: t("staff.saved") } : { tone: "plain" as const, text: unsaved ? t("staff.posture.unsaved") : "" };
 
@@ -136,6 +141,7 @@ export function PostureEditor({ postureId, copyOf = null, copyHref, onSaved, onN
       </EditorSection>
 
       <EditorFoot tone={status.tone} status={status.text}>
+        {stale && <Button onClick={() => { update.reset(); setErrors([]); stored.reload(); }}>{t("common.reload")}</Button>}
         {postureId !== null && copyHref && <Button href={copyHref(postureId)}>{t("staff.posture.copy")}</Button>}
         <Button tone="primary" busy={create.busy || update.busy} onClick={() => void runSave()}>{t("staff.save")}</Button>
       </EditorFoot>

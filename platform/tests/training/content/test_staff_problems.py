@@ -18,6 +18,8 @@ def without_stamps(document):
     shown = {**document, "problem": dict(document["problem"])}
     for name in ("id", "revision", "author", "updated"):
         shown["problem"].pop(name, None)
+    if shown.get("start_posture"):
+        shown["start_posture"] = {key: value for key, value in shown["start_posture"].items() if key != "revision"}
     return shown
 
 
@@ -27,7 +29,7 @@ def test_a_new_problem_is_stored_whole_at_revision_one(saved, as_staff):
     assert stored == saved
     assert stored["problem"]["revision"] == 1 and stored["problem"]["author"] == "operator"
     assert stored["start_posture"] == {"name": "placeholder start", "suricata_rules": "",
-                                       "waf_files": factories.WAF_FILES}
+                                       "waf_files": factories.WAF_FILES, "revision": 1}
     assert without_stamps(stored) == factories.ROUND
 
 
@@ -240,7 +242,7 @@ def test_an_import_error_on_a_closed_set_names_the_values_it_allows(source, as_s
     assert answer.status_code == 400
     allowed = {error["path"]: error.get("params", {}).get("choices") for error in answer.json()["errors"]}
     assert allowed["colour"] == ["problem", "round", "start_posture"]
-    assert allowed["start_posture.owner"] == ["name", "suricata_rules", "waf_files"]
+    assert allowed["start_posture.owner"] == ["name", "suricata_rules", "waf_files", "revision"]
     assert allowed["round.bot_steps[0]"] == ["1", "2", "3"]
     assert "placeholder start" in allowed["round.posture"]
 

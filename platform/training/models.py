@@ -61,6 +61,7 @@ class Posture(models.Model):
     name = models.CharField(max_length=100)
     suricata_rules = models.TextField(blank=True, default="")
     waf_files = models.JSONField(default=dict)
+    revision = models.PositiveIntegerField(default=1)
 
     class Meta:
         ordering = ["wargame_id", "name"]

@@ -177,6 +177,39 @@ describe("ProblemEditor", () => {
     expect([...page.container.querySelectorAll("button")].map((button) => button.textContent)).not.toContain("검사");
   });
 
+  it("refreshes only the start defence setting when it changed since it was read, keeping the problem's edits", async () => {
+    const sent: Array<Record<string, any>> = [];
+    const start = { name: "baseline", suricata_rules: "", waf_files: {}, revision: 1 };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/staff/problems/12/" && init?.method === "PUT") {
+        const body = JSON.parse(String(init.body));
+        sent.push(body);
+        return body.start_posture.revision === 1
+          ? new Response(JSON.stringify({ errors: [{ path: "start_posture", code: "stale_revision", params: { current_revision: 2 } }] }),
+            { status: 409, headers: { "Content-Type": "application/json" } })
+          : json({ ...STORED, problem: { ...STORED.problem, ...body.problem, revision: 4 }, start_posture: body.start_posture });
+      }
+      if (url.startsWith("/api/staff/problems/12/")) return json({ ...STORED, start_posture: start });
+      if (url.startsWith("/api/staff/postures/")) return json([{ id: 1, wargame: "w1", ...start, suricata_rules: "changed", revision: 2 }]);
+      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", name: "Board" }]);
+      if (url.startsWith("/api/bot-steps/")) return json([{ id: "1" }]);
+      return json([]);
+    }));
+    const page = await editor();
+    fireEvent.input(page.getByDisplayValue("Placeholder round"), { target: { value: "Retitled" } });
+    fireEvent.click(buttonNamed(page.container, t("staff.save")));
+
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.problem.posture_stale")));
+    expect(page.container.textContent).not.toContain(t("error.stale_revision"));
+    fireEvent.click(buttonNamed(page.container, t("common.reload")));
+    await vi.waitFor(() => expect(page.container.textContent).not.toContain(t("staff.problem.posture_stale")));
+    fireEvent.click(buttonNamed(page.container, t("staff.save")));
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.problem.title).toBe("Retitled");
+    expect(sent[1]!.start_posture).toEqual({ name: "baseline", suricata_rules: "changed", waf_files: {}, revision: 2 });
+  });
+
   it("shows the start defence setting once", async () => {
     editorServer();
     const page = await editor();

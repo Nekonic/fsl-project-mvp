@@ -260,6 +260,30 @@ describe("Postures", () => {
     expect(page.container.textContent).toContain("/etc/defence/http.conf");
   });
 
+  it("saves with the revision it read and shows a stale revision with a reload", async () => {
+    const sent: { method: string; body: unknown }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "PUT") {
+        sent.push({ method: "PUT", body: JSON.parse(String(init.body)) });
+        return new Response(JSON.stringify({ errors: [{ path: "", code: "stale_revision", params: { current_revision: 4 } }] }),
+          { status: 409, headers: { "Content-Type": "application/json" } });
+      }
+      if (url === "/api/staff/wargames/") return json([{ id: "w1", title: "Community board", waf_files: FILES, objectives: [] }]);
+      if (url === "/api/auth/csrf/") return json({});
+      if (url === "/api/staff/postures/1/") return json({ ...stored[0], revision: 3 });
+      return new Promise<Response>(() => undefined);
+    }));
+    const page = at("/staff/postures?id=1");
+    await vi.waitFor(() => expect(page.container.querySelector("input")!.value).toBe("baseline"));
+    fireEvent.input(page.container.querySelector("input")!, { target: { value: "baseline 2" } });
+    fireEvent.click([...page.container.querySelectorAll("button")].find((button) => button.textContent === t("staff.save"))!);
+
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.posture.stale")));
+    expect((sent[0]!.body as { base_revision: number }).base_revision).toBe(3);
+    expect([...page.container.querySelectorAll("button")].filter((button) => button.textContent === t("common.reload"))).toHaveLength(1);
+  });
+
   it("starts a copy with the source's rules and files and an empty name", async () => {
     serve();
     const page = at("/staff/postures?id=new&from=1");

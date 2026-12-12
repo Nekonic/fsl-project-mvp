@@ -106,7 +106,7 @@ class OnePosture(APIView):
     def get(self, request, posture_id: int):
         return Response(serializers.Posture(service.posture(posture_id)).data)
 
-    @extend_schema(tags=STAFF, request=serializers.Posture, responses=serializers.Posture,
+    @extend_schema(tags=STAFF, request=serializers.RevisedPosture, responses=serializers.Posture,
                    operation_id="staff_posture_update")
     def put(self, request, posture_id: int):
         return Response(serializers.Posture(service.save_posture(request.data, posture_id)).data)

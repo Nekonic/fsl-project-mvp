@@ -73,7 +73,18 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
     setSaved(false);
   };
   const changeProblem = (patch: Partial<Draft["problem"]>) => change({ problem: { ...draft.problem, ...patch } });
-  const stale = update.error?.has("stale_revision") ? update.error : undefined;
+  const stale = update.error?.errors.some((error) => error.code === "stale_revision" && error.path !== "start_posture") ? update.error : undefined;
+  const postureStale = saveError?.errors.some((error) => error.code === "stale_revision" && error.path === "start_posture");
+
+  const reloadPosture = async () => {
+    const listed = await api.get("/api/staff/postures/", {});
+    postures.setData(listed);
+    const fresh = listed.find((posture) => posture.wargame === draft.problem.wargame && posture.name === draft.start_posture?.name);
+    update.reset();
+    create.reset();
+    setErrors([]);
+    change({ start_posture: fresh ? postureInline(fresh) : null });
+  };
 
   const runSave = async () => {
     const body = built(draft);
@@ -176,6 +187,10 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
             action={<Button small onClick={() => { update.reset(); setErrors([]); stored.reload(); }}>{t("common.reload")}</Button>}>
             <Text>{t("staff.stale_now", { revision: String(stale.param("current_revision") ?? "") })}</Text>
           </EditorStrip>
+        )}
+        {postureStale && (
+          <EditorStrip tone="danger" title={t("staff.problem.posture_stale")}
+            action={<Button small onClick={() => void reloadPosture()}>{t("common.reload")}</Button>} />
         )}
         {exportError && <EditorStrip tone="danger" title={errorText(exportError)} />}
         {playError && <EditorStrip tone="danger" title={errorText(playError)} />}

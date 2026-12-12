@@ -153,7 +153,7 @@ export function ruleCount(rules: string): number {
 }
 
 export function postureInline(posture: Posture): InlinePosture {
-  return { name: posture.name, suricata_rules: posture.suricata_rules, waf_files: posture.waf_files };
+  return { name: posture.name, suricata_rules: posture.suricata_rules, waf_files: posture.waf_files, revision: posture.revision };
 }
 
 export function downloadJson(name: string, value: unknown): void {

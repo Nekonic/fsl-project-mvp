@@ -1923,7 +1923,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PostureRequest'
+              $ref: '#/components/schemas/RevisedPostureRequest'
         required: true
       security:
       - cr_session: []
@@ -3887,6 +3887,8 @@ components:
           type: object
           additionalProperties:
             type: string
+        revision:
+          type: integer
       required:
       - name
       - waf_files
@@ -3903,6 +3905,8 @@ components:
           type: object
           additionalProperties:
             type: string
+        revision:
+          type: integer
       required:
       - name
       - waf_files
@@ -4713,9 +4717,13 @@ components:
           type: object
           additionalProperties:
             type: string
+        revision:
+          type: integer
+          readOnly: true
       required:
       - id
       - name
+      - revision
       - waf_files
       - wargame
     PostureRequest:
@@ -5047,6 +5055,30 @@ components:
       required:
       - base_revision
       - problem
+    RevisedPostureRequest:
+      type: object
+      properties:
+        wargame:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        suricata_rules:
+          type: string
+          default: ''
+        waf_files:
+          type: object
+          additionalProperties:
+            type: string
+        base_revision:
+          type: integer
+          writeOnly: true
+      required:
+      - base_revision
+      - name
+      - waf_files
+      - wargame
     RevisedWargameRequest:
       type: object
       properties:
