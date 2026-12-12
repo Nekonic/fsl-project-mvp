@@ -222,7 +222,7 @@ creates nothing), and stops taking them while 50 wait for approval. Their limits
 **The range does not reach the API.** The platform reaches the slot stacks
 only over `cr-mgmt`, where every range VM has one control port. The
 platform's port there is in `cr-reach`, which admits udp 123 (NTP) from
-members of `cr-mgmt` and udp 5140 (syslog) from members of `cr-senders`, the
+members of `cr-mgmt` and tcp 5140 (syslog) from members of `cr-senders`, the
 infra VM's control port, and nothing else; the stacks' LANs have no Neutron
 router, so no range VM has another way to the platform. The API holds no per-request refusal of range
 addresses; what keeps a range VM from it is the network above. nginx keeps
@@ -268,7 +268,7 @@ origin, so a script that ran there would run as the console. None runs:
   `cr-mgmt` address. chrony accepts that subnet (`allow`) and has no
   `cmdallow`, so its command port stays on loopback.
 - `cr-reach` admits udp 123 from members of `cr-mgmt` (every range VM's
-  control port) and udp 5140 only from `cr-senders` (the infra VM's).
+  control port) and tcp 5140 only from `cr-senders` (the infra VM's).
 
 **Each allocation's range is one Heat stack of four VMs.** `sandbox/openstack.py`
 renders it (`sandbox/stack_plan.py`) from the common `deploy/range/topology.yaml`:

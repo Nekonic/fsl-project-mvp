@@ -74,7 +74,7 @@ services:
       elasticsearch: {condition: service_healthy}
     networks: [mgmt]
     ports:
-      - "${CR_SYSLOG_PUBLISH:-127.0.0.1}:5140:5140/udp"
+      - "${CR_SYSLOG_PUBLISH:-127.0.0.1}:5140:5140/tcp"
     entrypoint:
       - /usr/bin/tini
       - --

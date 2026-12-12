@@ -122,7 +122,7 @@ def test_the_fabric_s_groups_admit_only_ntp_to_the_platform_and_only_the_platfor
          "protocol": "udp", "port_range_min": 123, "port_range_max": 123,
          "remote_group_id": groups[fabric.MANAGEMENT_GROUP]},
         {"security_group_id": groups[fabric.REACH_GROUP], "direction": "ingress", "ethertype": "IPv4",
-         "protocol": "udp", "port_range_min": 5140, "port_range_max": 5140,
+         "protocol": "tcp", "port_range_min": 5140, "port_range_max": 5140,
          "remote_group_id": groups[fabric.SENDERS_GROUP]},
         {"security_group_id": groups[fabric.MANAGEMENT_GROUP], "direction": "ingress",
          "ethertype": "IPv4", "remote_group_id": groups[fabric.REACH_GROUP]},

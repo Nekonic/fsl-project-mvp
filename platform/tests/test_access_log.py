@@ -58,7 +58,7 @@ def logged(status: int, request_id: str = "", client: str = "5.188.10.10", upstr
 
 def filebeat_access_steps() -> list[dict]:
     config = yaml.safe_load(FILEBEAT.read_text())
-    [heard] = [each for each in config["filebeat.inputs"] if each.get("type") == "udp"]
+    [heard] = [each for each in config["filebeat.inputs"] if each.get("type") == "tcp"]
     [steps] = [step["then"] for step in heard["processors"] if "if" in step
                and {"log.syslog.appname": "nginx-access"} in [each.get("equals") for each in step["if"]["and"]]]
     return steps
@@ -119,7 +119,7 @@ def test_only_a_marker_the_platform_could_have_made_is_logged_so_a_padded_header
 
     assert all(logged_marker(one) for one in made)
     assert not any(logged_marker(one) for one in forged), (
-        "the learner sets X-Request-ID on kali; an access line past the shipper's 64 KiB loses its client_ip, "
+        "the learner sets X-Request-ID on kali; an access line past the shipper's 4 MiB loses its client_ip, "
         "and a request with no client_ip is charged to no origin")
     assert "$http_x_request_id" not in log_format()
 

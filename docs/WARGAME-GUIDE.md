@@ -772,7 +772,7 @@ openstack image show "$NAME" -c id -f value
 | 이름 | 학습자가 문제 목록에서 보는 이름. 꼭 씀 | 커뮤니티 게시판 | 기업 사이트 | 커뮤니티 게시판 HTTPS |
 | 사용 기술 | 이름과 같이 보이는 한 줄. 비워도 됨 | Django, MySQL | WordPress, MySQL | Django, MySQL, nginx |
 | 설명 | 학습자가 읽는 사이트 소개. 비워도 됨 | 동네 커뮤니티 게시판 소개 두 문장 | 기업 사이트와 플러그인 소개 | 비움 |
-| 이미지 | 6단계에서 만든 이미지. 클라우드의 `active` 이미지 목록에서 고름 | `w1-board-v3` | `w2-corp-v2` | `w3-board-v1` |
+| 이미지 | 6단계에서 만든 이미지. 클라우드의 `active` 이미지 목록에서 고름 | `w1-board-v3` | `w2-corp-v4` | `w3-board-v1` |
 | 포트 | WAF가 요청을 넘길 target의 포트. 2단계에서 서비스가 받는 포트 | 80 | 80 | 443 |
 | 사이트 주소 | 입력칸 없음. 번호로 정해짐. 저장 전에는 받을 번호로 보임 | `w1.range.fsl.aps.or.kr` | `w2.range.fsl.aps.or.kr` | `w3.range.fsl.aps.or.kr` |
 | 시작 IDS 룰 | 라운드가 시작할 때 IDS 센서가 가진 Suricata 룰. 한 줄에 룰 하나. 새 워게임은 비어 있음 | SQL 인젝션, XSS, 경로 트래버설 룰 넷 | WordPress 공격 룰 | 비움 |

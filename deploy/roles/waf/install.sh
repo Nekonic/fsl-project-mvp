@@ -93,7 +93,7 @@ slot_placeholders() {
 
 rsyslog_may_read_the_waf_logs() {
   sed -i 's/^\$RepeatedMsgReduction on$/$RepeatedMsgReduction off/' /etc/rsyslog.conf
-  grep -qxF 'global(maxMessageSize="64k")' /etc/rsyslog.conf || sed -i '1i global(maxMessageSize="64k")' /etc/rsyslog.conf
+  grep -qxF 'global(maxMessageSize="4m")' /etc/rsyslog.conf || sed -i '1i global(maxMessageSize="4m")' /etc/rsyslog.conf
   [ -f /etc/apparmor.d/usr.sbin.rsyslogd ] || return 0
   install -d /etc/apparmor.d/local
   printf '%s r,\n%s r,\n%s r,\n' "$AUDIT_LOG" "$ACCESS_LOG" "$ERROR_LOG" > /etc/apparmor.d/local/usr.sbin.rsyslogd

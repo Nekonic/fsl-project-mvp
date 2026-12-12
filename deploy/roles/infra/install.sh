@@ -41,7 +41,7 @@ pulled() {
 
 rsyslog_may_read_the_eve_log() {
   sed -i 's/^\$RepeatedMsgReduction on$/$RepeatedMsgReduction off/' /etc/rsyslog.conf
-  grep -qxF 'global(maxMessageSize="64k")' /etc/rsyslog.conf || sed -i '1i global(maxMessageSize="64k")' /etc/rsyslog.conf
+  grep -qxF 'global(maxMessageSize="4m")' /etc/rsyslog.conf || sed -i '1i global(maxMessageSize="4m")' /etc/rsyslog.conf
   [ -f /etc/apparmor.d/usr.sbin.rsyslogd ] || return 0
   install -d /etc/apparmor.d/local
   printf '%s/eve.json r,\n%s r,\n%s r,\n' "$EVE_DIR" "$EDGE_ACCESS_LOG" "$EDGE_ERROR_LOG" > /etc/apparmor.d/local/usr.sbin.rsyslogd

@@ -211,7 +211,7 @@ def ntp_rule(reach: str, management: str) -> dict:
 
 def collector_rule(reach: str, senders: str) -> dict:
     return {"security_group_id": reach, "direction": "ingress", "ethertype": "IPv4",
-            "protocol": "udp", "port_range_min": COLLECTOR_PORT, "port_range_max": COLLECTOR_PORT,
+            "protocol": "tcp", "port_range_min": COLLECTOR_PORT, "port_range_max": COLLECTOR_PORT,
             "remote_group_id": senders}
 
 

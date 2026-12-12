@@ -1,9 +1,8 @@
 filebeat.inputs:
-  - type: udp
+  - type: tcp
     id: range-syslog
     host: "0.0.0.0:5140"
-    max_message_size: 64KiB
-    read_buffer: 32MiB
+    max_message_size: 4MiB
     processors:
       - syslog:
           field: message

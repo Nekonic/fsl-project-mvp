@@ -21,12 +21,16 @@ def flattened(settings, prefix=""):
 
 def syslog_inputs():
     config = yaml.safe_load(FILEBEAT.read_text())
-    return [each for each in config["filebeat.inputs"] if each.get("type") == "udp"]
+    return [each for each in config["filebeat.inputs"] if each.get("type") == "tcp"]
 
-def test_the_range_vms_ship_by_syslog_to_one_udp_input_on_the_collector_port():
+def test_the_range_vms_ship_by_syslog_to_one_tcp_input_on_the_collector_port_that_takes_a_4_mib_record():
     [heard] = syslog_inputs()
+    config = yaml.safe_load(FILEBEAT.read_text())
 
+    assert [each["type"] for each in config["filebeat.inputs"]] == ["tcp"]
     assert heard["host"] == f"0.0.0.0:{fabric.COLLECTOR_PORT}"
+    assert heard["max_message_size"] == "4MiB"
+    assert "read_buffer" not in heard
     assert next(iter(heard["processors"][0])) == "syslog"
 
 def test_suricata_modsecurity_and_access_lines_are_decoded_and_the_error_log_is_kept_as_its_message():

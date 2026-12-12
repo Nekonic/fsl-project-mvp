@@ -137,16 +137,16 @@ def test_the_session_data_view_shows_the_waf_s_recorded_request_body_as_one_fiel
     assert "['body']" in runtime["request_body"]["script"]["source"]
     assert "transaction.*" in hidden, "walk round 28: 3.4's comment body shows as request_body, the record stays hidden"
 
-def test_a_request_body_over_half_the_log_path_s_64_kib_is_left_out_of_the_audit_record():
+def test_the_log_path_carries_a_4_mib_audit_record_and_a_request_body_over_32_kib_is_still_left_out():
     conf = (ROOT / "deploy/roles/waf/modsecurity.conf").read_text().replace("\\\n", " ")
     capped = re.search(r'^SecRule REQUEST_BODY_LENGTH "@gt (\d+)"\s+"([^"]+)"', conf, re.M)
-    shipped_at_most = {int(size) for size in re.findall(r'maxMessageSize="(\d+)k"', "\n".join(
-        (ROOT / f"deploy/roles/{role}/install.sh").read_text() for role in ("waf", "infra")))}
+    shipped_at_most = set(re.findall(r'maxMessageSize="(\w+)"', "\n".join(
+        (ROOT / f"deploy/roles/{role}/install.sh").read_text() for role in ("waf", "infra"))))
 
     assert capped, "user-orders #172: a body near SecRequestBodyNoFilesLimit fills the record past the log path"
     assert "ctl:auditLogParts=-C" in capped.group(2).split(",") and "phase:2" in capped.group(2)
-    assert shipped_at_most == {64}
-    assert int(capped.group(1)) <= 64 * 1024 // 2
+    assert shipped_at_most == {"4m"}, "h1: one long hex SQL injection value made a 430,610-byte record on 2026-12-12"
+    assert int(capped.group(1)) <= 32 * 1024
 
 
 def test_the_operator_objects_carry_no_platform_name_and_hide_the_same_fields_as_a_session_view():

@@ -47,7 +47,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The benign cases are real customers' requests, checked by answer-blind reviews; they stay in each example wargame's `benign_requests` (`wargames/w<n>/wargame.json`). (2026-11-29, 2026-12-10)
 - Each wargame's sensor starts on its own rules, the `ids_rules` of its document; a new wargame starts with none, and the examples w1 and w2 keep theirs (user-orders #188). (2026-11-28, 2026-12-09, 2026-12-10)
 - CRS 920350 is removed at the WAF. (2026-11-25)
-- The WAF audit record carries no response body (`SecAuditLogParts ABCFHJZ`) and drops the request body over 32 KiB (rule 200008), so every record fits the 64 KiB the log path to Elasticsearch carries. (2026-12-07)
+- The WAF audit record carries no response body (`SecAuditLogParts ABCFHJZ`) and drops the request body over 32 KiB (rule 200008); the log path to Elasticsearch carries a record up to 4 MiB: rsyslog `maxMessageSize` 4m on the WAF and the infra, TCP from the infra to the collector on 5140, and filebeat's `max_message_size` 4MiB. (2026-12-07, 2026-12-12)
 - A request CRS refused still meets the server's `deny`, so a deny spends the origin. (2026-11-29)
 - The defender's Kibana shows only logs from the round's start, searches, aggregations (an allow-list of what Discover sends) and value suggestions alike; the red team's commands are in an index the defender cannot read. (2026-12-08)
 
@@ -16624,3 +16624,42 @@ failed first; it also holds that every registration request of the w2 document p
 Seen and left as they are (user-orders #197 keeps w2 as it is until the club site replaces it): `corp-warm-up`
 counts any 302 as a registration, so on the builder it printed `answered a registration with 302 in 0.1 s` for the
 refused one, and the check's `benign_answered` passes on the status alone.
+
+## 2026-12-12 — The log path carries a 4 MiB audit record over TCP (h1 of user-orders #203, shipped with #196)
+
+Measured on a live w1 range (writing range, allocation 1716, `cr-waf-bake16`): one long hex SQL injection value,
+`1' UNION SELECT 0x<the hex of a PHP web shell, repeated> INTO OUTFILE '/var/www/html/s.php'-- -`, sent to
+`/search/` through the edge, made these ModSecurity audit records (bytes of the line in
+`/var/log/modsecurity/audit/audit.log`):
+
+| Request | Value | Record | Messages in it |
+|---|---|---|---|
+| GET, value in the query | 6,217 bytes | 35,796 | 5, 28,848 bytes |
+| POST form, body kept (under 32 KiB) | 29,177 bytes | 150,684 | 5, 120,700 bytes |
+| POST form, body left out by rule 200008 | 106,457 bytes | 430,610 | 5, 429,828 bytes |
+
+Each CRS message repeats the matched value, so leaving the body out (2026-12-07) does not bound the record: the
+largest was 6.6 times the 64 KiB every hop carried, and rsyslog would have cut it and the UDP hop could not send it,
+so its alerts never reached the round. A body can be 128 KiB (`SecRequestBodyNoFilesLimit`) and a record carries one
+message per matched rule; 4 MiB holds 30 messages of a 128 KiB value with the headers.
+
+Change: rsyslog `global(maxMessageSize="4m")` on the WAF and the infra (`install.sh`), the infra's seven relays to
+the collector `Protocol="tcp"` (`log-relay.conf`), filebeat's input `type: tcp` with `max_message_size: 4MiB`
+(`deploy/filebeat/filebeat.yml`, the UDP-only `read_buffer` gone), the collector published on `5140/tcp`
+(`compose.yaml`) and `cr-reach` admitting tcp 5140 from `cr-senders` (`sandbox/fabric.py`; a plain `bin/cloud up`
+adds the rule, and the udp rule of this cloud was deleted by hand). A relay action whose TCP connection fails is
+suspended and drops lines meanwhile, as the UDP sends did when no one listened; it does not hold the infra's other
+relays.
+
+Checked before baking, in containers on this development VM: rsyslog 8.2312 from Ubuntu 24.04 (the roles' version)
+reading a file with `imfile` and sending `RSYSLOG_SyslogProtocol23Format` over TCP, a second rsyslog taking it with
+`imtcp` and relaying it with the infra's `waf-modsecurity` template over TCP, and filebeat 8.15.0 with the new input
+and its `syslog` processor: lines of 1,000, 430,610 and 1,500,000 bytes each arrived as one event with its whole
+message, sender `waf-1` and program `modsecurity`, and no empty event.
+
+Tests that failed first: `test_the_log_path_carries_a_4_mib_audit_record_and_a_request_body_over_32_kib_is_still_left_out`,
+`test_the_range_vms_ship_by_syslog_to_one_tcp_input_on_the_collector_port_that_takes_a_4_mib_record`,
+`test_every_line_the_infra_relays_names_a_sender_filebeat_takes_the_slot_from`,
+`test_the_fabric_s_groups_admit_only_ntp_to_the_platform_and_only_the_platform_to_management`,
+`test_only_the_platform_and_the_syslog_collector_may_be_published_elsewhere_and_only_by_choice` and the access-log
+tests that read the filebeat input.
