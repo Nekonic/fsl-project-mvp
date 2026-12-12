@@ -15,6 +15,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - 판정 is whether the DB was taken, decided by the target's data alone; 대응 is whether the defence blocked it before the data left. A looted objective falls at the end of the earliest attack request or tool run whose answer the platform kept and that held the submitted values (`timed_by: answer`; a run ends with its last request the WAF let through, and one still going at the submission with no such request read ends at the submission, `submission`), else at the end of the action `attribute()` credits among those the WAF did not refuse with a 403, 429 or 503 (`action`), else at the submission (`submission`); the submission times it from the store, the judge again with the WAF log's requests; the submission time is kept apart (`submitted_at`), and every "before it fell" (deny spends, WAF versions, the objective's attack actions) reads the fall. (2026-12-11)
 - The score is which objectives the red team took, in the order the wargame's document writes them (`objectives`, 2026-12-10), with no difficulty and no sum (2026-12-08); each lost objective carries detection O/X and response O/X, shown on the result and the debrief with the time from the objective's first attack action to the first response (a number whenever response is O, in whole seconds rounded up and never under 1, so a response already in place reads 1), never in the score. (2026-12-03)
 - An objective's attack actions are every action before it fell from each attacker origin that sent an attack before it fell (a declared attack case, or an action whose alert survives `expect`), or from every attacker origin that sent anything when none did; a corp loss that overlaps an action keeps that action's span and every earlier send of its own declared case, refused or not. Detection O: any of them drew an alert that survives `expect`, an IDS alert on a request the WAF then refused included (the sensor reads the leg in front of the WAF). (2026-12-03, 2026-12-11)
+- A loot loss's attack actions are those that started at or before its fall, with no clock slack, and the action that set the fall (`timed_marker`); its attributed action is the latest of them the WAF did not refuse, an action refused when every request of it the WAF log holds, or with none its own status, is a 403, 429 or 503. The 100 ms slack (`CLOCK_SKEW`) stays only where the target's clock meets the platform's: a corp change and a deny's WAF version. (2026-12-12)
 - Response O: before the objective fell, an origin those actions came from was spent by a `deny` in the WAF error log (a `limit_req` spend still spends the origin but is no response), or a WAF version went live after their first alert (after their first action when none alerted) whose replay test (run by the platform after the version went live, shown to no player) refused none of the benign cases and replayed their own logged requests under fresh markers and the WAF refused the attack among them: every replayed action that alerted, or every replayed case attack when none alerted, or any one when only free requests were replayed; an action `limit_req` refused live (every logged request of it a 429 or 503 with no upstream) is not replayed; an IDS version never counts. (2026-11-23, 2026-12-06, 2026-12-08, 2026-12-11)
 - A refusal is one the WAF made: a 400 or 403 the site answered itself refuses nothing, in the rule test, the replay and the live table. (2026-11-30)
 - A version counts from when it went live: the earlier of the reload it recorded and the moment it was stored. (2026-11-29)
@@ -109,6 +110,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The target boots the wargame's own image (`image` in its document); the WAF proxies to it over HTTPS without verifying its certificate when the wargame's port is 443 or 8443, over plain HTTP otherwise. (2026-12-09)
 - Every client reaches a range's sites only over HTTPS at the edge: nginx on cr-infra ends TLS on the router's internet address (port 80 answers a redirect) and passes plain HTTP to the WAF's DMZ address with the client appended to `X-Forwarded-For`; the Suricata sensor reads that plain leg on the router's `dmz` NIC, so it sees every request the edge passed, the ones the WAF then refuses included; the edge logs every request it answered without the WAF (a 400, a 414, the 301 on port 80), in the WAF's access format. (2026-12-11)
 - `X-Forwarded-For` names the client only when the edge's DMZ address sent the request: the WAF's `set_real_ip_from` names that one address with no recursive search, and the ingest pipeline and `telemetry/elastic.py` credit an alert to `xff` only from it. (2026-12-11)
+- The platform's cursor reads of the range's logs (alerts, the WAF error log, the access log the judge keeps) go in the order Elasticsearch took the documents in (`event.ingested`, stamped by the ingest pipeline), looking back 30 s for documents not yet searchable; `@timestamp` stays the event's own time for Kibana, the round window and the score. (2026-12-12)
 - The range sites' certificate is a Let's Encrypt wildcard the platform VM takes with certbot by DNS-01 through Cloudflare (`cr-range-certificate`, staging in every test) and renews with `cr-certbot.timer`; the refill hands it to every ready range's edge when it changes and a slot build hands it at configuration; the edge keeps the key root-only, and `bin/backup` keeps `/etc/letsencrypt` beside the store so a rebuild takes no new one. (2026-12-11)
 - A wargame is a store row with numbered versions, each one JSON document; problems, learners and the range use its latest passed version, a round its snapshot. Staff create, update from a base revision, delete one no problem or open range holds, export and import through the staff API; the examples w1 and w2 are export documents in the repo (`wargames/w<n>/wargame.json`) that `bin/cloud up` imports into a store that holds no wargame version, live or deleted (deleting a wargame never used leaves no row). (2026-12-10)
 - A wargame version passes only its own check: a check builds a range of its own from the version (its stack `cr-slot-<n>` tagged `cr.wargame=w<n>.check<v>`, serving the wargame's site name), records one line per criterion and the probes into `/data/probes/<id>/v<n>/`, and the version passes only when every line passes; a created, changed or imported version is `unchecked`, and a problem or a press on a wargame with no passed version answers `wargame_not_checked`. A round replays the probes of its own version. (2026-12-10)
@@ -16417,3 +16419,72 @@ agent transcripts since 12-01, by scripts kept outside the repo (`replay_cited.p
 
 Changed: the line of `.claude/skills/orchestrate/SKILL.md` that says not to add "double-check" steps now quotes
 its source. No hook, test or code changed.
+
+## 2026-12-12 — The log reader follows the time Elasticsearch took a document in; a loot loss's action started before it fell and was not refused
+
+user-orders #198: two defects the 2026-12-11 audit deploy found, fixed at their cause.
+
+**A WAF alert of a request that took longer than 30 s.** Measured in w1 round 1667: a POST whose body came 45 s
+after its headers had its ModSecurity record in Elasticsearch (`@timestamp` 13:51:23.000Z, rules 941100, 941110,
+941160, 941390), and the round held only the IDS alerts 9000001 and 9000003 of its marker; the same attack sent at
+once got its WAF alerts.
+
+- Cause in the code: ModSecurity writes its audit record when the transaction ends, and the ingest pipeline dates
+  it at `transaction.time_stamp`, the transaction's start. `telemetry/elastic.fetch_after` read in `@timestamp`
+  order and looked back only `LATE_SECONDS` (30 s) behind its cursor, which the documents logged meanwhile had
+  already moved past. Any document that reached Elasticsearch more than 30 s after its own time was skipped the
+  same way, a Filebeat that waited out an Elasticsearch outage included.
+- Now the ingest pipeline stamps every document with `event.ingested` (`{{_ingest.timestamp}}`; the field is
+  already a `date` among the template's ECS fields, read from the `logs-1-sensors` mapping on the platform VM), and
+  `fetch_after` filters, sorts and moves its cursor by it, leaving out documents without it. The 30 s look-back now
+  covers only a document taken in but not yet searchable (the index refreshes every second). `@timestamp` stays the
+  event's own time, so Kibana, the round's window (`alerts.window`) and every time the score reads are unchanged.
+- Not chosen: a look-back as long as the WAF's request limits. nginx's `client_body_timeout` and
+  `proxy_read_timeout` (60 s by default; neither the edge nor the WAF sets them) limit the time between two reads,
+  not a whole request, so a body or an answer that trickles has no upper bound, and a longer look-back makes every
+  read send back more ids it already took. The edge passes a request on only after it has the whole body
+  (`proxy_request_buffering` is on by default), so behind the edge a slow body waits at the edge and the WAF's
+  transaction starts when the body is complete; the WAF's record still waits for the target's answer. Neither
+  limit bounds the reader now.
+- Every caller of `fetch_after` follows the new order: the alert reader (`alerts.ingest`, a check's `Marked`), the
+  WAF error log the deny and `limit_req` spends read, and the access log the judge keeps (`waf_log.logged_rows`).
+  The last stopped at the first row dated past the round's end, which held only in `@timestamp` order; it now skips
+  rows past the end and stops at a row 30 s past it.
+- No double count: the cursor still keeps the ids it took in its last 30 s and leaves them out of the next read,
+  and a round stores a detection id once (`alerts.not_yet_stored`); reads stay pages of 1,000 (`PAGE`).
+- Documents indexed before this pipeline have no `event.ingested` and are not read again; rounds judged before the
+  deploy keep the alerts they stored.
+- Tests that failed first: `tests/seams/test_elastic_reads.py::test_a_waf_record_indexed_long_after_its_request_started_is_still_handed`
+  and `tests/telemetry/test_alert_rounds.py::test_the_waf_alert_of_a_request_that_took_longer_than_the_look_back_reaches_its_round`;
+  `testing.fakes.FakeElastic` takes the time a document was taken in (`ingested`, its `@timestamp` when not given)
+  and sorts by the field a search names.
+
+**A request the WAF refused named as the loss's action.** Acceptance round 1677: the loot left with action 7148, a
+`GET /` the WAF answered (its WAF log time 14:11:50.358 UTC); action 7149, an SQLi case the WAF refused with 403,
+started 82 ms later and became the loss's `attributed_marker`.
+
+- Cause in the code: `domain/scoring/objectives.before_loss` counted every action that started up to `CLOCK_SKEW`
+  (100 ms) after the fall as before it, and `breaches` named the latest action before the fall, refused or not.
+  The submission's credited action (`attribute()`) already left refused ones out (`fall.answered_until`); the
+  score's attribution did not.
+- Why `CLOCK_SKEW` exists (`git log -S CLOCK_SKEW`, the 2026-10-15 and 2026-11-29 entries, the slot clocks of
+  2026-12-01): corp's change time comes from the target's clock and the actions from the platform's, so a change
+  could be stamped a little before the action that made it. It is slack between two clocks, not a rule of the game.
+- Now a loot loss's attack actions are those that started at or before the fall with no slack, and the action that
+  set the fall (`ObjectiveLoss.timed_marker`, now on `ObjectiveRecord`): that action starts on the platform's clock
+  while the fall can come from the WAF log's, a few ms apart, so it is the one place the skew still applies to loot.
+  The submission's credited action is chosen with no slack too. The attributed action of a loot loss is the latest
+  of those actions the WAF did not refuse: an action is refused when every request of it the WAF log holds is a 403,
+  429 or 503, or, with none logged, its own status is (`ActionRecord.refused`, the statuses `fall.answered_until`
+  already used). A refused action before the fall stays an attack action and still counts for detection and the
+  response checks.
+- `CLOCK_SKEW` stays 100 ms for a corp change and its window, the round's end check, and a deny's WAF version
+  (`deny_of`); w2's judging is not touched (user-orders #197).
+- The score is computed from the records when it is read, so a judged round shows the new attribution the next
+  time it is read. The acceptance driver keeps its 1 s between the answered request and the refused case
+  (`test/shared_rounds.py`).
+- Tests that failed first: `tests/scoring/test_fall_time.py::test_round_1677_a_case_sent_82_ms_after_the_data_left_is_not_an_action_before_the_loss`
+  (`('7149', '7149', 2) != ('7148', '7148', 1)`) and
+  `::test_a_case_the_waf_refused_before_the_data_left_is_an_attack_action_but_never_the_loss_s_action`;
+  `tests/domain/test_objectives.py` replaces the corp-era check that `attribute()` credits an attack started 25 ms
+  after the moment it is given with one that it does not, and keeps that slack for a corp change.
