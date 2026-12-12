@@ -900,3 +900,73 @@ def test_a_table_headed_with_a_done_thing_label_is_sent_back():
         "그 줄을 지운 것은 어제입니다.",
     ):
         assert reply.verdict(fine, []) == ""
+
+
+def ask_payload(tmp_path, question, transcript=None):
+    return json.dumps({"tool_name": "AskUserQuestion", "cwd": str(tmp_path / "repo"),
+                       "transcript_path": str(transcript or ""), "tool_input": {"questions": [question]}},
+                      ensure_ascii=False)
+
+
+def asked_in(tmp_path, record, question, opened=("rules.py", "abuse.py")):
+    work = tmp_path / "work"
+    work.mkdir(exist_ok=True)
+    repo = tmp_path / "repo"
+    (repo / "core").mkdir(parents=True, exist_ok=True)
+    (repo / "core/rules.py").write_text("def ended(state):\n    return MISTAKES_ALLOWED\n", encoding="utf-8")
+    (repo / "core/abuse.py").write_text("def seated(players):\n    return players\n", encoding="utf-8")
+    if record is not None:
+        (work / "questions.md").write_text(record, encoding="utf-8")
+    transcript = tmp_path / "transcript.jsonl"
+    transcript.write_text(json.dumps({"type": "assistant", "message": {"role": "assistant", "content": [
+        {"type": "tool_use", "name": "Bash", "input": {"command": f"cat {' '.join(opened)}"}}]}}) + "\n",
+        encoding="utf-8")
+    done = hook(".claude/hooks/before-question.py", ask_payload(tmp_path, question, transcript), CR_WORK_DIR=str(work))
+    return json.loads(done.stdout)["hookSpecificOutput"]["permissionDecisionReason"] if done.stdout.strip() else ""
+
+
+PLAIN_QUESTION = {"header": "세 번째 실수", "question": "출발지가 다 막혀 끝난 라운드도 세 번째 실수가 먼저면 방어 실패로 바꿀까요?",
+                  "options": [{"label": "바꿈 (추천)", "description": "남은 목표가 penalty 손실이 됨"},
+                              {"label": "시간 종료만", "description": "지금처럼 끝난 이유가 바뀌지 않음"}]}
+GOOD_RECORD = """## 세 번째 실수
+- 동작: core/rules.py:2 `return MISTAKES_ALLOWED`
+- 일어나는 길: 방어자가 세 버전에서 고객을 막고 마지막 출발지를 막음 core/abuse.py:1 `def seated(players):`
+- 규칙: CLAUDE.md "The third mistake ends the round" 는 어느 사건이 먼저인지 정하지 않음
+"""
+
+
+def test_a_question_with_no_record_of_the_mechanism_is_denied(tmp_path):
+    said = asked_in(tmp_path, None, PLAIN_QUESTION)
+    assert "questions.md" in said and "다시보고와" in said
+
+
+def test_a_question_whose_record_cites_the_code_it_read_goes_out(tmp_path):
+    assert asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION) == ""
+
+
+def test_a_quote_that_is_not_on_the_cited_line_is_denied(tmp_path):
+    said = asked_in(tmp_path, GOOD_RECORD.replace("`return MISTAKES_ALLOWED`", "`return 3 refused requests`"),
+                    PLAIN_QUESTION)
+    assert "core/rules.py:2" in said
+
+
+def test_a_citation_of_a_file_the_session_never_opened_is_denied(tmp_path):
+    said = asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION, opened=("abuse.py",))
+    assert "직접 열어 보지 않음" in said
+
+
+def test_a_record_with_no_rule_checked_is_denied(tmp_path):
+    said = asked_in(tmp_path, GOOD_RECORD.replace("CLAUDE.md", "the rules"), PLAIN_QUESTION)
+    assert "규칙:" in said
+
+
+def test_a_question_without_its_section_is_denied(tmp_path):
+    said = asked_in(tmp_path, GOOD_RECORD.replace("## 세 번째 실수", "## 다른 것"), PLAIN_QUESTION)
+    assert "'## 세 번째 실수' 절이 없음" in said
+
+
+def test_code_names_and_long_questions_are_denied_in_what_the_user_reads(tmp_path):
+    coded = {**PLAIN_QUESTION, "question": "origins_spent 라운드도 바꿀까요?"}
+    assert "origins_spent" in asked_in(tmp_path, GOOD_RECORD, coded)
+    long = {**PLAIN_QUESTION, "question": "가" * 221}
+    assert "221자" in asked_in(tmp_path, GOOD_RECORD, long)

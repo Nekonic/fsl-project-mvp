@@ -160,6 +160,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - A `v*` tag is refused while an order row is `진행` or `남음` without `미룸: 사용자 MM-DD "<quote>"`; `dev` and `main` are never deleted. (2026-12-06)
 - Defined terms (seam, posture) stay in code and documents; a reply to the user says their meaning instead. (2026-12-06)
 - A decision that is the user's goes to the chat as a choice (AskUserQuestion): at most three questions, options with the recommended one first and its basis; work that does not wait on the answer keeps running. (2026-12-06)
+- A question goes to the user only after the session read the mechanism itself: `questions.md` cites the code line by line, shows the case can happen, and names the rules that do not decide it; what the user reads has no code names. (2026-12-12)
 - The test count is reported, not gated. (2026-10-16)
 - Open work is in the order list, the current state in `docs/state/now.md`, the rules in force here. (2026-12-01)
 - Passwords hash with Argon2id at OWASP's minimum (19 MiB, 2 iterations, parallelism 1); an older PBKDF2 hash moves over at its next sign-in. (2026-12-04)
@@ -16144,3 +16145,34 @@ tool requests; a `deny` between 00:35:50 and 00:36:47 would have given 대응 O 
   name (a tool that sets no marker) still ends at its exit; a value the tool printed in another encoding (hex,
   base64) is not seen and the fall falls back to the credited action. The P11 question stays open for a WAF version
   that went live before the data left and refused a tool run live: its replay still leaves tool requests out.
+
+## 2026-12-12 — A question to the user cites the code the session read itself
+
+The zero-trust audit (user-orders #195) left eighteen choices. The session sent
+three of them to the user as written by the audit's agents, without opening the
+code. The user asked back three times:
+
+- "공격자가 앞서 보낸 공격의 이름표를 베껴 자기가 직접 치는 curl에 어떻게 붙여임마 … 이게 가능한지부터 근거를 가져와": the question did not show how the attacker gets the marker (the `attack_send` and `attack_fire_case` answers carry it, `openapi/schema.yaml` `Sent`/`Fired`) or that the WAF logs a hand-set header (`deploy/roles/waf/sites.conf` map `$http_x_request_id`).
+- "뭔 개소리야 이게 제대로 좀 일목요연하게 다시": the seat question was decidable by a recorded rule (a player reaches through the API only what the screen reaches) and went out anyway (now user-orders #199).
+- "너 메커니즘 다시보고와": the question said three refused customer requests end the round; a mistake is counted per WAF version, one per version that refused a customer while live (`platform/domain/round_rules.py`, CLAUDE.md "How the score works"); decided by the rule "the third mistake ends the round" (user-orders #200).
+
+Then: "너 이거 동작 다시 본 다음에 하네스좀 업그레이드 니가 알아서 해라 앞으로 이런일 안나오게".
+
+The written rules already asked for a basis per recommendation (`reply-check.py`)
+and three questions at most; none made the session read the mechanism before
+asking. `.claude/hooks/before-question.py` (PreToolUse on AskUserQuestion) now
+refuses a question unless `~/.cache/fsl-work/questions.md`, written in the last
+30 minutes, has a `## <header>` section for it with three lines:
+
+| Line | What it must hold | How the hook checks |
+|---|---|---|
+| `동작:` | the code or document that decides the behaviour | a `file:line` followed by a backtick quote found within three lines of that line, in a file this session's own tool calls named (an agent's citation does not count) |
+| `일어나는 길:` | who does what for the case to happen, and that it can | the same citation check |
+| `규칙:` | the rules checked (CLAUDE.md "Do not ask", the current rules here) and why none decides it | names CLAUDE.md or DECISIONS |
+
+What the user reads (the question, the option labels and descriptions) carries
+no code names (snake_case, camelCase, file paths, backticks) and none of the
+words in `asked-words.txt`, and a question is at most 220 characters; the
+mechanism goes in the reply text. Tests: `platform/tests/test_guardrails.py`
+(`test_a_question_*`, `test_code_names_and_long_questions_*`).
+

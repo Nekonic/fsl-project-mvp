@@ -90,7 +90,13 @@ reply, or an item an agent returned
 as unchecked has had no command run on it (two hours at most; the same open
 items hold a stop once in a row and are checked again at the next reply), and sends back an
 agent report whose unchecked items carry no command it ran and no reason (check
-14). Each hook was added
+14). Since 2026-12-12 `.claude/hooks/before-question.py` refuses an
+AskUserQuestion unless `~/.cache/fsl-work/questions.md`, written in the last
+30 minutes, holds a section per question header: the mechanism and how the
+case can happen, each with a file:line and a quote of that line from a file
+this session opened itself, and the CLAUDE.md or DECISIONS rules checked;
+what the user reads carries no code names and no question over 220
+characters. Each hook was added
 because a written rule had not stopped a mistake, and each refuses one narrow
 thing; its message says why. When its words seem to ask for more (stop all
 work, ask, wait), do what the user evidently wants: on 2026-12-03 an Esc
