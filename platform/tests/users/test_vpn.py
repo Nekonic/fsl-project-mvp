@@ -61,3 +61,21 @@ def test_staff_list_and_revoke_profiles_by_username_with_no_database_id(browser,
     refused(as_staff.delete("/api/staff/users/nobody/vpn/"), 404, "unknown_user")
     assert as_staff.delete(f"/api/staff/users/{learner.username}/vpn/").status_code == 204
     assert not VpnProfile.objects.exists()
+
+
+def test_revoking_with_no_profile_answers_no_content_each_time(as_learner):
+    as_learner.post("/api/vpn/profile/")
+    assert as_learner.delete("/api/vpn/profile/").status_code == 204
+
+    again = as_learner.delete("/api/vpn/profile/")
+
+    assert again.status_code == 204 and not again.content
+    assert not VpnProfile.objects.exists()
+
+
+def test_staff_revoking_an_account_with_no_profile_answers_no_content(browser, learner, staff):
+    browser.force_authenticate(staff)
+
+    answer = browser.delete(f"/api/staff/users/{learner.username}/vpn/")
+
+    assert answer.status_code == 204 and not answer.content

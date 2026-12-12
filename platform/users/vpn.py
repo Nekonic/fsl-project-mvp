@@ -67,6 +67,8 @@ def issue(user, request_host: str) -> Issued:
 
 def revoke(user) -> None:
     held = profile_of(user)
+    if held is None:
+        return
     take_off_kali(held)
     held.delete()
     write_map()
