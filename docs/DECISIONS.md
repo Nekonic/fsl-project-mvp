@@ -160,7 +160,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - A `v*` tag is refused while an order row is `진행` or `남음` without `미룸: 사용자 MM-DD "<quote>"`; `dev` and `main` are never deleted. (2026-12-06)
 - Defined terms (seam, posture) stay in code and documents; a reply to the user says their meaning instead. (2026-12-06)
 - A decision that is the user's goes to the chat as a choice (AskUserQuestion): at most three questions, options with the recommended one first and its basis; work that does not wait on the answer keeps running. (2026-12-06)
-- A question goes to the user only after the session read the mechanism itself: `questions.md` cites the code line by line, shows the case can happen, and names the rules that do not decide it; what the user reads has no code names. (2026-12-12)
+- A question goes to the user only after the session read the mechanism itself: `questions.md` cites the code line by line, shows the case can happen, names the rules that do not decide it, and writes the case as a numbered scenario with the round or test that ran it, and the question tells that scenario in plain numbered steps. (2026-12-12)
 - The test count is reported, not gated. (2026-10-16)
 - Open work is in the order list, the current state in `docs/state/now.md`, the rules in force here. (2026-12-01)
 - Passwords hash with Argon2id at OWASP's minimum (19 MiB, 2 iterations, parallelism 1); an older PBKDF2 hash moves over at its next sign-in. (2026-12-04)
@@ -16168,11 +16168,15 @@ refuses a question unless `~/.cache/fsl-work/questions.md`, written in the last
 |---|---|---|
 | `동작:` | the code or document that decides the behaviour | a `file:line` followed by a backtick quote found within three lines of that line, in a file this session's own tool calls named (an agent's citation does not count) |
 | `일어나는 길:` | who does what for the case to happen, and that it can | the same citation check |
+| `시나리오:` | who does what on which screen or command, what the platform records, what the result shows | three numbered steps or more |
+| `재현:` | the round or test that ran the scenario, with its result | names a round number or a test |
 | `규칙:` | the rules checked (CLAUDE.md "Do not ask", the current rules here) and why none decides it | names CLAUDE.md or DECISIONS |
 
 What the user reads (the question, the option labels and descriptions) carries
 no code names (snake_case, camelCase, file paths, backticks) and none of the
-words in `asked-words.txt`, and a question is at most 220 characters; the
-mechanism goes in the reply text. Tests: `platform/tests/test_guardrails.py`
+words in `asked-words.txt`; the question itself tells the scenario in
+numbered steps, because the user may see only the question window, and is at
+most 450 characters. The user added, after the first version of this hook:
+"차라리 시나리오를 정확하게 해놔". Tests: `platform/tests/test_guardrails.py`
 (`test_a_question_*`, `test_code_names_and_long_questions_*`).
 

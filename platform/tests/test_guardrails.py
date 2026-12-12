@@ -925,12 +925,17 @@ def asked_in(tmp_path, record, question, opened=("rules.py", "abuse.py")):
     return json.loads(done.stdout)["hookSpecificOutput"]["permissionDecisionReason"] if done.stdout.strip() else ""
 
 
-PLAIN_QUESTION = {"header": "세 번째 실수", "question": "출발지가 다 막혀 끝난 라운드도 세 번째 실수가 먼저면 방어 실패로 바꿀까요?",
+PLAIN_QUESTION = {"header": "세 번째 실수", "question": "1. 방어자가 세 버전에서 고객을 막음 2. 마지막 출발지를 막음 3. 출발지 소진으로 끝남. 방어 실패로 바꿀까요?",
                   "options": [{"label": "바꿈 (추천)", "description": "남은 목표가 penalty 손실이 됨"},
                               {"label": "시간 종료만", "description": "지금처럼 끝난 이유가 바뀌지 않음"}]}
 GOOD_RECORD = """## 세 번째 실수
 - 동작: core/rules.py:2 `return MISTAKES_ALLOWED`
 - 일어나는 길: 방어자가 세 버전에서 고객을 막고 마지막 출발지를 막음 core/abuse.py:1 `def seated(players):`
+- 시나리오:
+  1. 방어자가 버전 2, 3, 4에서 고객 요청을 막음
+  2. 마지막 출발지를 deny로 막음
+  3. 결과에 출발지 소진으로 나옴
+- 재현: 라운드 1677에서 확인
 - 규칙: CLAUDE.md "The third mistake ends the round" 는 어느 사건이 먼저인지 정하지 않음
 """
 
@@ -968,5 +973,12 @@ def test_a_question_without_its_section_is_denied(tmp_path):
 def test_code_names_and_long_questions_are_denied_in_what_the_user_reads(tmp_path):
     coded = {**PLAIN_QUESTION, "question": "origins_spent 라운드도 바꿀까요?"}
     assert "origins_spent" in asked_in(tmp_path, GOOD_RECORD, coded)
-    long = {**PLAIN_QUESTION, "question": "가" * 221}
-    assert "221자" in asked_in(tmp_path, GOOD_RECORD, long)
+    long = {**PLAIN_QUESTION, "question": "1. 가 2. 나 " + "가" * 450}
+    assert "자: 450자 안에서" in asked_in(tmp_path, GOOD_RECORD, long)
+
+
+def test_a_question_with_no_scenario_steps_or_no_run_of_them_is_denied(tmp_path):
+    bare = {**PLAIN_QUESTION, "question": "출발지 소진 라운드도 방어 실패로 바꿀까요?"}
+    assert "번호 단계가 2개보다 적음" in asked_in(tmp_path, GOOD_RECORD, bare)
+    assert "'재현:'" in asked_in(tmp_path, GOOD_RECORD.replace("라운드 1677에서 확인", "아직"), PLAIN_QUESTION)
+    assert "'시나리오:'" in asked_in(tmp_path, GOOD_RECORD.replace("  3. 결과에", "  결과에"), PLAIN_QUESTION)
