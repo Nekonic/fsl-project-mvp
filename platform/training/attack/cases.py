@@ -3,10 +3,9 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import requests
-from requests.utils import requote_uri
 
 from training.attack.tools import (
     MARKER_HEADER,
@@ -25,6 +24,7 @@ REQUEST_TIMEOUT = 15.0
 TOOL_TIMEOUT = 600.0
 
 _PERCENT_ESCAPE = re.compile(r"%([0-9a-fA-F]{2})")
+URL_CHARACTERS = "!#$%&'()*+,/:;=?@[]~"
 
 Launch = Callable[..., Any]
 
@@ -39,7 +39,7 @@ def build_request(case: dict[str, Any], base_url: str, marker: str | None = None
     if marker or case.get("correlation") == "marker":
         headers[MARKER_HEADER] = marker or case["case_id"]
 
-    return requests.Request(
+    prepared = requests.Request(
         method=spec.get("method", "GET"),
         url=f"{base_url.rstrip('/')}{spec['path']}",
         headers=headers,
@@ -47,6 +47,16 @@ def build_request(case: dict[str, Any], base_url: str, marker: str | None = None
         data=spec.get("data"),
         params=spec.get("params"),
     ).prepare()
+    prepared.url = written_url(base_url, spec["path"], spec.get("params"))
+    return prepared
+
+
+def written_url(base_url: str, path: str, params: Any) -> str:
+    written = quote(path, safe=URL_CHARACTERS)
+    encoded = urlsplit(requests.Request(url=f"{base_url.rstrip('/')}/", params=params).prepare().url).query
+    if encoded:
+        written += ("&" if "?" in written else "?") + encoded
+    return f"{base_url.rstrip('/')}{written}"
 
 
 def check_path_preserved(declared_path: str, prepared_url: str) -> None:
@@ -55,12 +65,12 @@ def check_path_preserved(declared_path: str, prepared_url: str) -> None:
     if sent != declared:
         raise CaseRequestAltered(
             f"request path changed before sending: declared {declared!r} -> "
-            f"sent {sent!r}. Ground truth would be false. Use `%2e%2e` instead of `..`."
+            f"sent {sent!r}. Ground truth would be false."
         )
 
 
 def _canonical_path(url_or_path: str) -> str:
-    path = urlsplit(requote_uri(url_or_path)).path
+    path = urlsplit(quote(url_or_path, safe=URL_CHARACTERS)).path
     return _PERCENT_ESCAPE.sub(lambda m: "%" + m.group(1).upper(), path)
 
 

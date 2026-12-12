@@ -262,3 +262,28 @@ def test_the_sign_in_cases_post_the_login_form_with_the_cookie_the_token_and_the
         body = posted[posted.index("--data-binary") + 1]
         assert body == f"csrfmiddlewaretoken=Masked64&username={account}&password={account}1234"
         assert cases[name]["malicious"] is False and "expect" not in cases[name]
+
+
+@pytest.mark.parametrize("request_, sent", [
+    ({"method": "GET", "path": "/static/admin/%2e%2e%2f%2e%2e%2fetc/passwd"},
+     "http://10.9.0.5/static/admin/%2e%2e%2f%2e%2e%2fetc/passwd"),
+    ({"method": "GET", "path": "/search/?q=%55NION%20SELECT"}, "http://10.9.0.5/search/?q=%55NION%20SELECT"),
+    ({"method": "GET", "path": "/search/?q=%55NION", "params": {"page": "2"}},
+     "http://10.9.0.5/search/?q=%55NION&page=2"),
+    ({"method": "GET", "path": "/x/../y"}, "http://10.9.0.5/x/../y"),
+    ({"method": "GET", "path": "/검색 결과"}, "http://10.9.0.5/%EA%B2%80%EC%83%89%20%EA%B2%B0%EA%B3%BC"),
+])
+def test_an_http_case_goes_out_with_its_path_exactly_as_written(request_, sent):
+    launch, launched = _launcher()
+
+    harness.fire({"case_id": "c", "name": "n", "correlation": "marker", "request": request_}, launch,
+                 "http://10.9.0.5")
+
+    assert launched[0][-1] == sent
+
+
+def test_a_decoded_escape_in_the_sent_path_is_an_altered_path():
+    with pytest.raises(harness.CaseRequestAltered):
+        harness.check_path_preserved("/static/admin/%2e%2e%2fetc/passwd",
+                                     "http://10.9.0.5/static/admin/..%2Fetc/passwd")
+    harness.check_path_preserved("/static/admin/%2e%2e%2fetc/passwd", "http://10.9.0.5/static/admin/%2E%2E%2Fetc/passwd")
