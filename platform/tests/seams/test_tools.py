@@ -22,6 +22,13 @@ def test_the_case_names_the_image_and_the_tool_and_only_a_marker_case_carries_th
     window = tool_argv(dict(CASE, correlation="window"), INTERNAL_TARGET, SQLMAP_RUNS)
     assert not any("X-Request-ID" in part or "--output-dir" in part for part in window)
 
+def test_a_curl_case_carries_the_marker_as_curl_takes_a_header():
+    curl = dict(CASE, tool="curl", args=["-s", "{target}/search/?q=1"])
+
+    assert tool_argv(curl, INTERNAL_TARGET) == [
+        "curl", "-s", f"{INTERNAL_TARGET}/search/?q=1", "-H", "X-Request-ID: abc-123"]
+
+
 def test_tool_case_in_the_default_file_declares_args():
     from tests import examples
 

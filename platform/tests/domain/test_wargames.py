@@ -223,8 +223,16 @@ def test_an_attack_request_s_expect_and_tool_fit_what_an_action_keeps():
     assert attack(0, expect="S" * EXPECT_MAX) == []
     assert attack(0, expect="S" * (EXPECT_MAX + 1)) == [
         ("attack_requests[0].expect", "max_length", (("max", EXPECT_MAX),))]
-    assert attack(1, tool="t" * TOOL_MAX) == []
+    assert attack(1, tool="curl") == []
     assert attack(1, tool="t" * (TOOL_MAX + 1)) == [("attack_requests[1].tool", "max_length", (("max", TOOL_MAX),))]
+
+
+@pytest.mark.parametrize("tool", ["nikto", "nmap", "wpscan", "bash"])
+def test_an_attack_request_runs_only_a_tool_the_platform_can_mark(tool):
+    refused = [(error.path, error.code, error.params) for error in document_errors(
+        changed(lambda doc: doc["attack_requests"][1].update(tool=tool)), PORTS)]
+
+    assert refused == [("attack_requests[1].tool", "invalid_choice", (("choices", ("curl", "sqlmap")),))]
 
 
 def test_starting_ids_rules_may_be_empty_and_otherwise_are_rules():

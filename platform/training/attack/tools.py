@@ -6,12 +6,13 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from cr.errors import NotFound, Unavailable
+from domain.wargames import BOX_TOOLS
 
 MARKER_HEADER = "X-Request-ID"
 STATUS = re.compile(r"http_code=(\d{3})")
 SENT_BYTES = re.compile(r"\bsent=(\d+)")
 
-FREE_TOOLS = ("curl", "dirb", "ffuf", "gobuster", "hydra", "nikto", "nmap", "sqlmap", "whatweb")
+FREE_TOOLS = BOX_TOOLS
 MOST_ARGS = 64
 LONGEST_ARG = 4096
 
@@ -127,7 +128,7 @@ def tool_argv(case: dict[str, Any], target_url: str, runs: str | None = None) ->
     ]
 
     if case.get("correlation") == "marker":
-        args.append(f"--headers={MARKER_HEADER}: {case['case_id']}")
+        args += marker_options(case["tool"], case["case_id"])
         if case["tool"] == "sqlmap" and runs:
             args.append(f"--output-dir={runs}/{case['case_id']}")
 
@@ -149,12 +150,15 @@ def free_argv(tool: str, args: list[str], marker: str | None = None) -> list[str
     if not isinstance(args, list) or len(args) > MOST_ARGS or not all(
             isinstance(arg, str) and len(arg) <= LONGEST_ARG and "\x00" not in arg for arg in args):
         raise ValueError(f"args is a list of at most {MOST_ARGS} strings of at most {LONGEST_ARG} characters")
-    marked = []
-    if marker and tool == "curl":
-        marked = ["-H", f"{MARKER_HEADER}: {marker}"]
-    elif marker and tool == "sqlmap":
-        marked = [f"--headers={MARKER_HEADER}: {marker}"]
-    return [tool, *marked, *args]
+    return [tool, *(marker_options(tool, marker) if marker else []), *args]
+
+
+def marker_options(tool: str, marker: str) -> list[str]:
+    if tool == "curl":
+        return ["-H", f"{MARKER_HEADER}: {marker}"]
+    if tool == "sqlmap":
+        return [f"--headers={MARKER_HEADER}: {marker}"]
+    return []
 
 def status(output: str) -> int:
     found = STATUS.findall(output if isinstance(output, str) else "")

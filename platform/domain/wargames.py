@@ -33,6 +33,8 @@ TRIED_NAME = "tried"
 RULE_ACTIONS = ("alert", "pass", "drop", "reject", "rejectsrc", "rejectdst", "rejectboth")
 EXPECT_MAX = 200
 TOOL_MAX = 32
+BOX_TOOLS = ("curl", "dirb", "ffuf", "gobuster", "hydra", "nikto", "nmap", "sqlmap", "whatweb")
+MARKED_TOOLS = ("curl", "sqlmap")
 WARGAME_NAME_MAX = WARGAME_LEAD_MAX = 200
 
 
@@ -256,7 +258,10 @@ def attack_errors(entry: Mapping, here: str, objectives: set[str]) -> list[Field
     if runs_tool == ("request" in entry):
         errors.append(FieldError(here, "invalid", (("needs", ("request", "tool")),)))
     elif runs_tool:
-        errors += text_errors(entry, "tool", f"{here}.", required=True, longest=TOOL_MAX)
+        tool_errors = text_errors(entry, "tool", f"{here}.", required=True, longest=TOOL_MAX)
+        if not tool_errors and entry["tool"] not in MARKED_TOOLS:
+            tool_errors.append(FieldError(f"{here}.tool", "invalid_choice", (("choices", MARKED_TOOLS),)))
+        errors += tool_errors
         args = entry.get("args", [])
         if not isinstance(args, list) or not all(isinstance(one, str) for one in args):
             errors.append(FieldError(f"{here}.args", "not_a_list"))

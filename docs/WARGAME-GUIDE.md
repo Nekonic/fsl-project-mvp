@@ -862,9 +862,11 @@ Django는 비밀번호가 틀려도 로그인 화면을 200으로 다시 보여 
 공격 요청은 목표를 실제로 털 수 있는 요청입니다. 보내는 것에서 HTTP 요청과 도구 중 하나를 고릅니다.
 
 - HTTP 요청은 정상 요청과 같은 형식으로 적습니다.
-- 도구는 kali에서 돌릴 명령 한 줄입니다. 쓸 수 있는 프로그램은 `curl`, `dirb`, `ffuf`, `gobuster`, `hydra`,
-  `nikto`, `nmap`, `sqlmap`, `whatweb`이고, `{target}`은 사이트 주소(`https://w1.range.fsl.aps.or.kr`),
-  `{target_host}`는 사이트 이름이 됩니다.
+- 도구는 kali에서 돌릴 명령 한 줄입니다. 프로그램은 `curl`과 `sqlmap`만 씁니다. 플랫폼은 명령 끝에 마커 헤더
+  `X-Request-ID`를 붙여(`curl`은 `-H`, `sqlmap`은 `--headers=`) 그 실행이 보낸 요청을 알림, 털린 목표와 잇는데,
+  이 헤더를 붙이는 방법을 확인한 프로그램이 이 둘뿐입니다. 다른 프로그램을 적으면 저장할 때
+  "고를 수 없는 값입니다. 쓸 수 있는 값은 curl, sqlmap입니다."로 거절됩니다. `{target}`은 사이트 주소
+  (`https://w1.range.fsl.aps.or.kr`), `{target_host}`는 사이트 이름이 됩니다.
 
 그 밖의 칸은 둘입니다.
 
