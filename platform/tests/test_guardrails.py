@@ -940,12 +940,13 @@ GOOD_RECORD = """## 세 번째 실수
 """
 
 
-def test_a_question_whose_record_gives_no_motive_or_skips_the_known_gap_rule_is_denied(tmp_path):
+def test_a_question_whose_record_gives_no_motive_or_names_only_someone_breaking_the_system_is_denied(tmp_path):
     assert "'동기:'" in asked_in(tmp_path, GOOD_RECORD.replace("실수로 ", ""), PLAIN_QUESTION)
+    breaking = GOOD_RECORD.replace("방어자가 룰을 고치다가 실수로 고객을 막음", "시스템을 망가뜨리려는 사람만 함")
+    assert "학습자 문제가 아님" in asked_in(tmp_path, breaking, PLAIN_QUESTION)
     purpose = GOOD_RECORD.replace("실수로 고객을 막음", "일부러 고객을 막음")
-    assert "12-08" in asked_in(tmp_path, purpose, PLAIN_QUESTION)
-    assert asked_in(tmp_path, purpose.replace("정하지 않음", "정하지 않고 12-08 규칙은 자기 range 기록만이 아님"),
-                    PLAIN_QUESTION) == ""
+    assert "얻는 것이 없음" in asked_in(tmp_path, purpose, PLAIN_QUESTION)
+    assert asked_in(tmp_path, purpose.replace("고객을 막음", "고객을 막아 상대 기록을 얻음"), PLAIN_QUESTION) == ""
 
 
 def test_a_question_with_no_record_of_the_mechanism_is_denied(tmp_path):

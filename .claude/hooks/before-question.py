@@ -18,6 +18,7 @@ NEAR_LINES = 3
 LABELS = {"동작": "동작:", "길": "일어나는 길:", "시나리오": "시나리오:", "동기": "동기:", "규칙": "규칙:"}
 BY_ACCIDENT = re.compile(r"실수로")
 ON_PURPOSE = re.compile(r"일부러")
+BREAKING = re.compile(r"망가뜨|파괴")
 STEP = re.compile(r"(?:^|\s)\d{1,2}[.)]\s")
 FEWEST_STEP_CITATIONS = 2
 CITED_QUOTE = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)*[\w-]+\.[A-Za-z]{1,5}):(\d+)\s*`([^`\n]+)`")
@@ -26,7 +27,7 @@ CODE_LIKE = re.compile(
     r"`|\b[a-z][a-z0-9]*_[a-z0-9_]+\b|\b[a-z]+[A-Z][A-Za-z]+\b|(?:[\w-]+/)+[\w-]+\.[A-Za-z]{1,5}|\b[\w-]+\.(?:py|ts|tsx|sh|yaml|json|md)\b")
 WHY = (
     "2026-12-12에 점검 에이전트가 적은 질문을 직접 확인하지 않고 옮겼다가 사용자가 세 번 되물었습니다: "
-    "\"이게 가능한지부터 근거를 가져와\", \"일목요연하게 다시\", \"너 메커니즘 다시보고와\", \"차라리 시나리오를 정확하게 해놔\", \"재현하지 말고 말로 하라고\", \"코드를 보지말고 … 시나리오로 풀어서 설명해보라고\". 실수를 버전 단위가 아니라 "
+    "\"이게 가능한지부터 근거를 가져와\", \"일목요연하게 다시\", \"너 메커니즘 다시보고와\", \"차라리 시나리오를 정확하게 해놔\", \"재현하지 말고 말로 하라고\", \"코드를 보지말고 … 시나리오로 풀어서 설명해보라고\", \"그건 이 시스템 파괘하려는 사람만 하는 거잖아 구분하라고\". 실수를 버전 단위가 아니라 "
     "요청 단위로 잘못 적었고, 기록된 규칙으로 정할 수 있는 것을 물었습니다. 사용자: \"하네스좀 업그레이드 … 앞으로 이런일 안나오게\" "
     "(DECISIONS 2026-12-12)."
 )
@@ -36,8 +37,8 @@ NO_RECORD = (
     "'일어나는 길:' 누가 무엇을 해서 그 상황이 생기는지와 그것이 가능하다는 파일:줄 `인용`, "
     "'시나리오:' 누가 어느 화면이나 명령에서 무엇을 하고 플랫폼이 무엇을 기록해 결과에 무엇이 나오는지 번호 단계 셋 이상, "
     "단계마다 그 단계를 정하는 코드의 파일:줄 `인용`(둘 이상; 라운드를 돌려 재현하지 않고 코드를 읽어 말로 씀), "
-    "'동기:' 실제 라운드에서 누가(학습자, AI 공격 봇, 방어자, 고객) 왜 그렇게 하는지, 실수로 닿는지 일부러만 하는지와 얻는 것; "
-    "일부러만 할 수 있고 자기 range 기록만 흐리면 12-08 규칙(알려진 결함으로 남김)으로 정하고 묻지 않음, "
+    "'동기:' 실제 라운드에서 누가(학습자, AI 공격 봇, 방어자, 고객) 왜 그렇게 하는지, 셋 중 하나로: 플레이 중 실수로, "
+    "플레이하며 일부러(얻는 것과 함께), 시스템을 망가뜨리려는 사람만; 셋째는 학습자 문제가 아니므로 묻지 않고 기록만 함, "
     "'규칙:' CLAUDE.md의 'Do not ask' 목록과 DECISIONS 맨 위 규칙 가운데 이것을 정하는 규칙이 없는 이유. "
     "질문 글에도 그 시나리오를 번호 단계로 씁니다(사용자는 질문 창만 볼 수 있음). "
     "규칙으로 정해지면 묻지 말고 정해서 보고합니다. " + WHY
@@ -167,10 +168,12 @@ def question_problems(question: dict, sections: dict[str, str], root: Path, open
     elif "시나리오" in parts:
         problems += [f"시나리오: {problem}" for problem in citation_problems(parts["시나리오"], root, opened)]
     motive = parts.get("동기", "")
-    if not (BY_ACCIDENT.search(motive) or ON_PURPOSE.search(motive)):
-        problems.append("'동기:' 줄이 실제 라운드에서 누가 왜 하는지, 실수로인지 일부러인지를 적지 않음")
-    elif ON_PURPOSE.search(motive) and not BY_ACCIDENT.search(motive) and "12-08" not in parts.get("규칙", ""):
-        problems.append("일부러만 할 수 있는 일인데 '규칙:'이 12-08 규칙(알려진 결함으로 남김)을 보지 않음")
+    if BREAKING.search(motive) and not (BY_ACCIDENT.search(motive) or ON_PURPOSE.search(motive)):
+        problems.append("시스템을 망가뜨리려는 사람만 하는 일은 학습자 문제가 아님: 묻지 말고 DECISIONS 2026-12-12의 구분대로 기록만 함")
+    elif not (BY_ACCIDENT.search(motive) or ON_PURPOSE.search(motive)):
+        problems.append("'동기:' 줄이 실제 라운드에서 누가 왜 하는지(플레이 중 실수로, 플레이하며 일부러, 시스템을 망가뜨리려는 사람만)를 적지 않음")
+    elif ON_PURPOSE.search(motive) and not BY_ACCIDENT.search(motive) and not re.search(r"얻|이득", motive):
+        problems.append("플레이하며 일부러 하는 일인데 '동기:'에 학습자가 그걸로 얻는 것이 없음: 얻는 게 없으면 시스템을 망가뜨리려는 사람의 일임")
     rules = parts.get("규칙", "")
     if not RULE_SOURCE.search(rules):
         problems.append("'규칙:' 줄이 CLAUDE.md나 DECISIONS의 어느 규칙을 봤는지 적지 않음")

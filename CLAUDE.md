@@ -95,9 +95,10 @@ AskUserQuestion unless `~/.cache/fsl-work/questions.md`, written in the last
 30 minutes, holds a section per question header: the mechanism and how the
 case can happen, each with a file:line and a quote of that line from a file
 this session opened itself, a numbered scenario of three steps or more
-told from the code it cites (read, not run), who in a real round does it,
-why, and whether by accident or only on purpose (on purpose only goes to the
-2026-12-08 known-gap rule), and the CLAUDE.md or DECISIONS rules checked;
+told from the code it cites (read, not run), who in a real round does it
+and why (a learner by accident in play, a learner on purpose for some gain in
+play, or only someone out to break the system, which is not a learner's
+problem and is not asked), and the CLAUDE.md or DECISIONS rules checked;
 the question itself carries the scenario in numbered steps, no code names,
 and no more than 450 characters. Each hook was added
 because a written rule had not stopped a mistake, and each refuses one narrow
