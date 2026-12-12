@@ -37,6 +37,32 @@ def stored(found):
     return sorted(Detection.objects.filter(round=found).values_list("detection_id", flat=True))
 
 
+def modsecurity(started, marker):
+    return {"@timestamp": started.isoformat(), "event": {"module": "modsecurity"},
+            "transaction": {"time_stamp": started.strftime("%a %b %d %H:%M:%S %Y"), "client_ip": ATTACKER,
+                            "request": {"uri": "/search/", "headers": {"X-Request-ID": marker}},
+                            "messages": [{"message": "XSS Attack Detected via libinjection",
+                                          "details": {"ruleId": "941100"}}]}}
+
+
+def test_the_waf_alert_of_a_request_that_took_longer_than_the_look_back_reaches_its_round():
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    found = rounds.opened(rounds.problem(), started=now - timedelta(minutes=10))
+    sent = now - timedelta(minutes=2)
+    es = FakeElastic().add("ids-alert", suricata(sent, "probe-1"))
+    with patch("telemetry.elastic.requests.post", es.post):
+        alerts.ingest_alerts(found)
+        es.add("later-traffic", suricata(sent + timedelta(seconds=40), "other"))
+        alerts.ingest_alerts(found)
+        es.add("waf-record", modsecurity(sent, "probe-1"), ingested=(sent + timedelta(seconds=45)).isoformat())
+        alerts.ingest_alerts(found)
+
+    assert sorted(Detection.objects.filter(round=found, marker="probe-1").values_list("engine", "rule")) == [
+        ("ids", "1001"), ("waf", "941100")], (
+        "round 1667: a POST whose body came 45 s after its headers had its ModSecurity record in Elasticsearch, "
+        "dated at the request's start, and the round held only the IDS alerts of its marker")
+
+
 def test_the_round_judged_late_does_not_take_the_alerts_of_the_next_round_on_the_same_range(settings):
     from training.round import lifecycle
 

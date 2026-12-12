@@ -26,6 +26,8 @@ PROXY_ADDRESSES = ("10.30.0.1",)
 SECRULES_ENFORCING = "Enabled"
 PAGE = 1000
 LATE_SECONDS = 30.0
+EVENT_TIME = "@timestamp"
+INGESTED = "event.ingested"
 SETTLE_SECONDS = 15.0
 PIPELINE_TRIES = 30
 PIPELINE_PAUSE = 2.0
@@ -279,8 +281,14 @@ def _range(field_name: str, bounds: dict[str, str]) -> dict[str, Any]:
     return {"range": {field_name: bounds}}
 
 
-def _sorted_at(hit: dict) -> Any:
-    return (hit.get("sort") or [None])[0] or hit.get("_source", {}).get("@timestamp")
+def _field_of(source: Any, dotted: str) -> Any:
+    for part in dotted.split("."):
+        source = source.get(part) if isinstance(source, dict) else None
+    return source
+
+
+def _sorted_at(hit: dict, by: str = EVENT_TIME) -> Any:
+    return (hit.get("sort") or [None])[0] or _field_of(hit.get("_source", {}), by)
 
 
 EARLIEST = datetime.min.replace(tzinfo=timezone.utc)
@@ -304,12 +312,13 @@ def _documents(hits: list[dict]) -> list[tuple[str, dict[str, Any]]]:
     return [(hit["_id"], hit.get("_source", {})) for hit in hits]
 
 
-def _search(url: str, index: str, filters: list[dict], size: int, must_not: list[dict] | None = None) -> list[dict]:
+def _search(url: str, index: str, filters: list[dict], size: int, must_not: list[dict] | None = None,
+            by: str = EVENT_TIME) -> list[dict]:
     body = {
         "size": size,
         "track_total_hits": False,
         "_source": {"excludes": ["message"]},
-        "sort": [{"@timestamp": {"order": "asc", "format": "strict_date_optional_time_nanos"}}],
+        "sort": [{by: {"order": "asc", "format": "strict_date_optional_time_nanos", "unmapped_type": "date"}}],
         "query": {"bool": {"filter": filters, "must_not": must_not or []}},
     }
     for wait in (*SHARD_WAITS, None):
@@ -327,17 +336,17 @@ def fetch_after(url: str, index: str, cursor: dict | None = None, size: int = PA
                 module: str | None = None) -> tuple[list[tuple[str, dict[str, Any]]], dict]:
     previous = dict(cursor or {})
     lowest = _lower_bound(previous.get("at"))
-    filters = [_range("@timestamp", {"gte": lowest})] if lowest else []
+    filters = [{"exists": {"field": INGESTED}}, *([_range(INGESTED, {"gte": lowest})] if lowest else [])]
     if module:
         filters.append({"term": {"event.module": module}})
     try:
-        hits = _search(url, index, filters, size, [{"ids": {"values": sorted(_seen_of(previous))}}])
+        hits = _search(url, index, filters, size, [{"ids": {"values": sorted(_seen_of(previous))}}], by=INGESTED)
     except ShardsNotStarted:
         return [], previous
     if not hits:
         return [], previous
-    latest = _later(previous.get("at"), _sorted_at(hits[-1]))
-    seen = {**_seen_of(previous), **{hit["_id"]: str(_sorted_at(hit)) for hit in hits}}
+    latest = _later(previous.get("at"), _sorted_at(hits[-1], INGESTED))
+    seen = {**_seen_of(previous), **{hit["_id"]: str(_sorted_at(hit, INGESTED)) for hit in hits}}
     return _documents(hits), {"at": latest, "seen": _kept_seen(seen, latest)}
 
 
@@ -348,7 +357,7 @@ def cursor_time(cursor: Mapping[str, Any]) -> datetime | None:
 def _rest_of_moment(url: str, index: str, at: Any, filters: list[dict], size: int,
                     hits: list[dict]) -> list[dict]:
     while True:
-        page = _search(url, index, [_range("@timestamp", {"gte": at, "lte": at}), *filters], size,
+        page = _search(url, index, [_range(EVENT_TIME, {"gte": at, "lte": at}), *filters], size,
                        [{"ids": {"values": [hit["_id"] for hit in hits]}}])
         hits = hits + page
         if len(page) < size:
@@ -359,7 +368,7 @@ def settled_after(url: str, index: str, since: str, until: datetime, size: int =
                   module: str | None = None) -> tuple[list[tuple[str, dict[str, Any]]], str]:
     of_module = [{"term": {"event.module": module}}] if module else []
     try:
-        hits = _search(url, index, [_range("@timestamp", {"gte": since, "lt": _iso(until)}), *of_module], size)
+        hits = _search(url, index, [_range(EVENT_TIME, {"gte": since, "lt": _iso(until)}), *of_module], size)
         if len(hits) < size:
             return _documents(hits), _later(since, _iso(until))
         last = _sorted_at(hits[-1])

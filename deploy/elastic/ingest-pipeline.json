@@ -1,10 +1,16 @@
 {
-  "description": "Set the event time, drop the routing field, take the client from X-Forwarded-For only when the range's edge proxy sent the request, and attach geo information to the source IP.",
+  "description": "Set the event time and the time Elasticsearch took the document in, drop the routing field, take the client from X-Forwarded-For only when the range's edge proxy sent the request, and attach geo information to the source IP.",
   "processors": [
     {
       "remove": {
         "field": "cr_slot",
         "ignore_missing": true
+      }
+    },
+    {
+      "set": {
+        "field": "event.ingested",
+        "value": "{{_ingest.timestamp}}"
       }
     },
     {

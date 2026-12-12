@@ -24,6 +24,7 @@ FORBIDDEN = 403
 LIMITED_STATUSES = (429, 503)
 DENIED = re.compile(r"\baccess forbidden by rule, client: ([0-9A-Fa-f.:]+),")
 LIMITED = re.compile(r'\blimiting requests, excess: [0-9.]+ by zone "([^"]+)", client: ([0-9A-Fa-f.:]+),')
+TAKEN_IN_OUT_OF_ORDER = timedelta(seconds=elastic.LATE_SECONDS)
 
 
 @dataclass(frozen=True)
@@ -264,6 +265,10 @@ def logged_origin_requests(found: Round) -> tuple[OriginRequest, ...]:
     return logged_requests(found)[0]
 
 
+def logged_in_the_round(found: Round, at: datetime | None) -> bool:
+    return at is not None and at >= found.started and (found.ended is None or at <= found.ended)
+
+
 def logged_requests(found: Round) -> tuple[tuple[OriginRequest, ...], dict[str, tuple[OriginRequest, ...]]]:
     if found.started is None:
         return (), {}
@@ -275,9 +280,9 @@ def logged_requests(found: Round) -> tuple[tuple[OriginRequest, ...], dict[str, 
     marked: dict[str, list[OriginRequest]] = {}
     for row in logged_rows(found):
         at = row["at"]
-        if at is not None and found.ended is not None and at > found.ended:
+        if at is not None and found.ended is not None and at > found.ended + TAKEN_IN_OUT_OF_ORDER:
             break
-        if at is None or at < found.started or row["source_ip"] not in ips:
+        if not logged_in_the_round(found, at) or row["source_ip"] not in ips:
             continue
         line = request_line(row["request"])
         if line is None:

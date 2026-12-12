@@ -104,6 +104,9 @@ class FakeLauncher:
         return self.runner(argv, timeout=timeout)
 
 
+INGESTED = "event.ingested"
+
+
 @dataclass
 class FakeResponse:
     status_code: int = 200
@@ -125,8 +128,8 @@ class FakeElastic:
     put: list[tuple[str, bytes]] = field(default_factory=list)
     put_status: int = 200
 
-    def add(self, doc_id: str, source: dict) -> "FakeElastic":
-        self.documents.append({"_id": doc_id, "_source": source, "sort": [source.get("@timestamp")]})
+    def add(self, doc_id: str, source: dict, ingested: str | None = None) -> "FakeElastic":
+        self.documents.append({"_id": doc_id, "_source": source, INGESTED: ingested or source.get("@timestamp")})
         return self
 
     def post(self, url: str, json=None, timeout: float = 0.0) -> FakeResponse:
@@ -134,7 +137,9 @@ class FakeElastic:
         query = (json or {}).get("query") or {}
         hidden = {doc_id for clause in (query.get("bool") or {}).get("must_not") or ()
                   for doc_id in (clause.get("ids") or {}).get("values") or ()}
-        hits = [hit for hit in sorted(self.documents, key=lambda hit: hit["sort"][0] or "")
+        by = _sorted_by(json or {})
+        hits = [{"_id": hit["_id"], "_source": hit["_source"], "sort": [_value(hit, by)]}
+                for hit in sorted(self.documents, key=lambda hit: _value(hit, by) or "")
                 if hit["_id"] not in hidden and _matches(hit, query)]
         return FakeResponse(body={"hits": {"hits": hits[:int((json or {}).get("size") or 10)]}})
 
@@ -143,16 +148,27 @@ class FakeElastic:
         return FakeResponse(status_code=self.put_status)
 
 
+def _sorted_by(body: dict) -> str:
+    [(name, _)] = ((body.get("sort") or [{"@timestamp": {}}])[0]).items()
+    return name
+
+
+def _value(hit: dict, name: str):
+    return hit[INGESTED] if name == INGESTED else _field(hit["_source"], name)
+
+
 def _matches(hit: dict, query: dict) -> bool:
     clauses = (query.get("bool") or {})
     for clause in clauses.get("filter") or ():
+        if "exists" in clause and _value(hit, clause["exists"]["field"]) is None:
+            return False
         if "term" in clause:
             [(name, wanted)] = clause["term"].items()
             if _field(hit["_source"], name) != wanted:
                 return False
         if "range" in clause:
             [(name, bounds)] = clause["range"].items()
-            value = _field(hit["_source"], name)
+            value = _value(hit, name)
             if "gte" in bounds and _compared(value, bounds["gte"]) < 0:
                 return False
             if "lte" in bounds and _compared(value, bounds["lte"]) > 0:

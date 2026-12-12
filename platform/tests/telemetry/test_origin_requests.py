@@ -47,6 +47,21 @@ def test_rows_from_the_round_s_attacker_origins_become_origin_requests_and_nothi
     assert [one.marker for one in found_requests] == ["log:tunnelled", "log:from-spent"]
 
 
+def test_a_row_of_the_round_elasticsearch_took_in_after_a_row_past_the_end_is_still_the_round_s():
+    found = rounds.opened(rounds.problem(), started=START, ended=START + timedelta(minutes=10))
+    Origin.objects.create(round=found, origin_id="o1", ip=CURRENT, label="current")
+    es = FakeElastic()
+    es.add("in-round", logged(598, CURRENT), ingested=(START + timedelta(seconds=598.2)).isoformat())
+    es.add("past-the-end", logged(601, CURRENT), ingested=(START + timedelta(seconds=601.0)).isoformat())
+    es.add("in-round-taken-later", logged(599, CURRENT), ingested=(START + timedelta(seconds=601.5)).isoformat())
+    es.add("long-after", logged(700, CURRENT), ingested=(START + timedelta(seconds=700)).isoformat())
+
+    with patch("telemetry.elastic.requests.post", es.post):
+        found_requests = waf_log.origin_requests(found)
+
+    assert [one.id for one in found_requests] == ["in-round", "in-round-taken-later"]
+
+
 def test_a_request_carrying_an_action_s_marker_from_another_origin_stays_an_origin_request():
     found = rounds.opened(rounds.problem(), started=START, ended=START + timedelta(minutes=10))
     player = rounds.playing(found, "attack", bot_name="attack-bot")

@@ -71,6 +71,41 @@ def test_documents_sharing_the_cursor_s_timestamp_across_pages_are_all_handed_on
     assert sorted(cursor["seen"]) == ["same0", "same1", "same2"]
 
 
+def modsecurity(started, marker):
+    return {"@timestamp": started, "event": {"module": "modsecurity"},
+            "transaction": {"time_stamp": "Fri Dec 11 13:51:23 2026", "client_ip": "5.188.10.10",
+                            "request": {"uri": "/search/", "headers": {"X-Request-ID": marker}},
+                            "messages": [{"message": "XSS Attack Detected via libinjection",
+                                          "details": {"ruleId": "941100"}}]}}
+
+
+def test_a_waf_record_indexed_long_after_its_request_started_is_still_handed():
+    es = FakeElastic()
+    es.add("ids", access("2026-12-11T13:51:23.100Z", module="suricata"))
+
+    with patch("telemetry.elastic.requests.post", es.post):
+        first, cursor = elastic.fetch_after(URL, "logs-1-*", None)
+        es.add("busy", access("2026-12-11T13:52:03Z"))
+        second, cursor = elastic.fetch_after(URL, "logs-1-*", cursor)
+        es.add("waf", modsecurity("2026-12-11T13:51:23.000Z", "probe-1"), ingested="2026-12-11T13:52:08.400Z")
+        third, cursor = elastic.fetch_after(URL, "logs-1-*", cursor)
+        fourth, _ = elastic.fetch_after(URL, "logs-1-*", cursor)
+
+    assert [[doc_id for doc_id, _ in page] for page in (first, second, third, fourth)] == [
+        ["ids"], ["busy"], ["waf"], []], (
+        "round 1667: ModSecurity writes its record when the request ends and dates it at the request's start, so a "
+        "request that took 45 s reached Elasticsearch dated 45 s back, behind a cursor that looked back only 30 s")
+
+
+def test_every_document_carries_the_time_elasticsearch_took_it_in_which_the_cursor_reads():
+    from cr import config
+
+    processors = json.loads(open(config.build({}).elastic.pipeline_file).read())["processors"]
+    stamped = [step["set"] for step in processors if "set" in step and step["set"]["field"] == elastic.INGESTED]
+
+    assert stamped == [{"field": elastic.INGESTED, "value": "{{_ingest.timestamp}}"}]
+
+
 def test_access_events_read_only_the_nginx_access_module():
     es = FakeElastic()
     es.add("a1", access("2026-11-19T10:00:00Z", status=403, marker="action-2"))
