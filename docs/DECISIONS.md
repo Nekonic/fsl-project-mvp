@@ -41,7 +41,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The WAF is real files the defender edits on cr-waf (`crs-setup.conf`, the CRS exclusion files, the nginx defence files). (2026-11-21)
 - IDS rules are edited on the sensor itself, in `local.rules`, and reloaded there, not through a platform form. (2026-11-22)
 - Every round's WAF starts in DetectionOnly unless the problem's staff posture sets the mode; the defender turns blocking on by setting `SecRuleEngine On` and reloading. (2026-12-06)
-- A human defender's third mistake ends the round as 방어 실패: a WAF version of theirs counts one when a real customer's request (the customers' program, `sandbox/customers.py` addresses) is refused under it, read from the WAF access log (a 403 from ModSecurity or `deny`, a 429 or 503 from `limit_req` with no upstream), one per version; the round's starting version, an attacker's or crawler's refused request, and an IDS change count nothing; a round whose snapshot has no benign requests has no customers and so no mistakes (w1 and w2 both list theirs); an AI defender is never counted. (2026-12-06, 2026-12-09)
+- A human defender's third mistake ends the round as 방어 실패: a WAF version of theirs counts one when a real customer's request (the customers' program, `sandbox/customers.py` addresses) is refused under it, read from the WAF access log (a 403 from ModSecurity or `deny`, a 429 or 503 from `limit_req` with no upstream), one per version; the round's starting version, an attacker's or crawler's refused request, and an IDS change count nothing; a round whose snapshot has no benign requests has no customers and so no mistakes (w1 and w2 both list theirs); an AI defender is never counted. The third mistake ends the round when it came before the time limit or before the last attacker origin was spent, also when only the final reads count it; `all_objectives_lost` stays. (2026-12-06, 2026-12-09, 2026-12-12)
 - The benign cases are real customers' requests, checked by answer-blind reviews; they stay in each example wargame's `benign_requests` (`wargames/w<n>/wargame.json`). (2026-11-29, 2026-12-10)
 - Each wargame's sensor starts on its own rules, the `ids_rules` of its document; a new wargame starts with none, and the examples w1 and w2 keep theirs (user-orders #188). (2026-11-28, 2026-12-09, 2026-12-10)
 - CRS 920350 is removed at the WAF. (2026-11-25)
@@ -54,6 +54,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Two kinds of round: pvp, two people on one wargame with no problem, and Player vs AI, a problem with a difficulty step and one bot per side. (2026-11-27)
 - A problem names its wargame, the learner seat (방어, 공격 or 둘 다; its bot matchups follow from the seat), one bot step when published, the starting defence setting, a time limit the editor writes in minutes, its text, and mission steps only when the seat includes attack; it uses every objective of its wargame, its rule test replays every attack case of the wargame, and its customers replay the wargame's benign requests. (2026-12-08, 2026-12-09)
 - 샌드박스 (`sandbox`) is a 1:1 round one learner plays alone, holding both seats; it plays like pvp in everything else. (2026-12-05)
+- In a round against a bot a learner seats only themselves in the human seat, as the screen offers no other name: the round create API refuses another account with `creator_unseated` and seats the learner in a seat sent open; staff seat any account. (2026-12-12)
 - A sandbox round has one console for both seats: the rail holds 블루팀 (Kibana, 구성도, 터미널) above 레드팀 (Kali, 사이트, 출발지 IP, 탈취 데이터) under a rule, `/attack` opens on Kali and `/defence` on Kibana, the header has no console switch, and the memo follows the side of the open tool. Every other round shows each seat only its own side. (2026-12-07)
 - A pvp round lasts 15 minutes by default (`CR_PVP_TIME_LIMIT_SECONDS`). (2026-11-28)
 - A bot uses the same REST API and the same shell as a human, under the same permission class, calling operations by their `operationId` with no generated client. (2026-11-21)
@@ -16181,3 +16182,42 @@ most 450 characters. The user added, after the first version of this hook:
 "차라리 시나리오를 정확하게 해놔", and when the session then started a live round to reproduce it: "재현하지 말고 말로 하라고". The scenario is told from the code it cites, not run. The owner then asked for the story as it happens in a round, not as the code path: "코드를 보지말고 … 시나리오로 풀어서 설명해보라고". Told that way, the copied marker needs a learner who opens the browser's developer tools, knows the platform groups requests by that header and pastes it on purpose, to gain only an X in the debrief of a game with no score; it should never have been asked. The session first filed it under the 2026-12-08 known-gap rule; the owner: "알려진 결함도 아니야 … 그거를 학습자 입장에서 왜해 … 그건 이 시스템 파괘하려는 사람만 하는 거잖아 구분하라고". So three kinds are kept apart: what a learner does by accident in play, what a learner does on purpose in play for some gain, and what only someone out to break the system does. The third is not a learner's defect: it is not asked and not listed as a known gap of the training. Asked how this is handled ("내가 말한 구분하라고 한거는 어떻게 처리할꺼냐?"), the session split the third by reach: what blurs only that person's own round is recorded as system abuse here; what harms another member's round, the platform, its store or its servers (a rule file of tens of megabytes filling the store, for one) is fixed as a security defect without asking. The split applies to questions (the `동기:` line), to audit and review findings (user-orders #203), and to the rules in force. The copied marker is of the third kind. Hence the `동기:` line. Tests: `platform/tests/test_guardrails.py`
 (`test_a_question_*`, `test_code_names_and_long_questions_*`).
 
+## 2026-12-12 — A learner seats only themselves against a bot; a third mistake before the last origin's spend ends the round as defender_failed
+
+Two items the zero-trust audit (user-orders #195) left for a decision, decided by rules already recorded after the
+user, 2026-12-11: "명확하게 개선할거는 하고".
+
+user-orders #199. Rule: every UI action is the same REST API, and a player reaches through the API only what the
+screen reaches (CLAUDE.md "What must not break"). What the screen sends (`CreateRound` in
+`front/src/pages/RoundLobby.tsx`): for a learner, the human seat of `def_vs_bot` and `atk_vs_bot` cannot be left
+empty and shows only the learner's own name, so the request carries `{"username": <creator>}`; pvp offers 비워 두기
+and every account in each seat (user-orders #152); sandbox seats the creator in both. Before, `lifecycle.seated_creator`
+returned the players as sent when the creator was not named and no seat was open, so a learner sending
+`players.defence.username` = another member in a `def_vs_bot` round seated that member, who could then join no other
+round until it ended (`playing_elsewhere`) and was named in its records. Now `lifecycle.refuse_another_against_a_bot`
+refuses a learner's bot round whose human seat names another account with `400 creator_unseated` (path `players`,
+already in `strings/console.json`). Kept: a learner's human seat sent open in a bot round seats the learner (review
+r19), the state the screen reaches; staff seat any account; pvp is unchanged.
+
+user-orders #200. CLAUDE.md: "The third mistake ends the round as `defender_failed`". Mistakes are read from WAF
+access-log lines older than `SETTLE_SECONDS` (15 s, `telemetry/elastic.py`), so a third mistake in the last seconds
+is first counted by the final reads, after the read that ended the round. The 2026-12-11 audit made
+`round_rules.final_reason` give `defender_failed` for a `time_limit` end whose third mistake came before the limit;
+the same now holds for `origins_spent`, the earlier event deciding. The moment the last origin was spent was already
+stored: each `Origin.spent_at` is the WAF error-log time of the refusal that spent it (`origins.spent_by_log`), so
+`origins.all_spent_at` takes the latest once none is left and `RoundState.origins_spent_at` carries it.
+`round_rules.reached_at` gives the time limit for `time_limit` and this moment for `origins_spent`, and `final_reason`
+compares the third mistake with it; `end_reads` applies it before the penalties, so the objectives still kept are
+lost with `penalty`, and the debrief's ending row shows the round's end reason (since the audit). A third mistake at
+or after the last spend leaves `origins_spent`; `all_objectives_lost` stays, since no objective is left to penalise.
+
+Limit: the live read (`round_rules.ended`) checks three counted mistakes before spent origins, so a round whose last
+spend and a later third mistake are both first counted by one read ends as `defender_failed`. Spends are read from
+the WAF error log with no settle window (at every read, and apart at most once a second while the round's pages are
+called) while a mistake waits 15 s, so a third mistake after the last spend is in practice not yet counted when that
+read ends the round.
+
+Tests: `platform/tests/training/round/test_bot_seats.py` (both bot matchups refused, staff kept),
+`platform/tests/domain/test_round_rules.py`, `platform/tests/training/defence/test_terminal_reload_check.py` (the
+third mistake 8 s ago, the last spend 3 s ago, the final reads past the settle window: before, `origins_spent` with
+three mistakes and no penalty; and the last spend 12 s ago: `origins_spent` kept).
