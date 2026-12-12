@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from domain.round_rules import BOT, PLAYERS, Side
 from testing import factories
 from tests.shape import refused
@@ -45,6 +47,28 @@ def test_a_learner_who_opens_a_bot_round_with_their_seat_open_takes_it(as_learne
     assert answer.status_code == 201, answer.content
     seat = Player.objects.get(round_id=answer.json()["round"], side="defence")
     assert seat.user == learner, "review r19: a solo learner had to press 참여 after making the round"
+
+
+@pytest.mark.parametrize("matchup, bot_side, human_side", [("def_vs_bot", "attack", "defence"),
+                                                           ("atk_vs_bot", "defence", "attack")])
+def test_a_learner_cannot_seat_another_account_in_the_human_seat_of_a_bot_round(as_learner, allocation, other,
+                                                                               matchup, bot_side, human_side):
+    either = published(content.save_document(factories.round_problem({"side": "both"}, bot_steps=["1"])))
+
+    answer = as_learner.post(f"/api/allocations/{allocation.pk}/rounds/", {
+        "problem": either.pk, "matchup": matchup,
+        "players": {bot_side: {"bot": {"step": "1"}}, human_side: {"username": other.username}}}, format="json")
+
+    refused(answer, 400, "creator_unseated", path="players")
+    assert not Player.objects.filter(user=other).exists(), (
+        "user-orders #199: the screen seats only the creator in a bot round; the API seated another member")
+
+
+def test_staff_still_seat_any_account_in_the_human_seat_of_a_bot_round(as_staff, allocation, bot_problem, other):
+    answer = bot_round(as_staff, allocation, bot_problem, other, {"step": "1"})
+
+    assert answer.status_code == 201, answer.content
+    assert Player.objects.get(round_id=answer.json()["round"], side="defence").user == other
 
 
 def test_the_bot_s_own_output_rows_are_for_staff_only_and_a_learner_reads_the_debrief_without_them(

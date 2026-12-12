@@ -157,8 +157,22 @@ def open_human_sides(players: dict[str, dict], matchup: str) -> list[str]:
             if client == HUMAN and (players.get(side.value) or {}).get("open") is True]
 
 
+def refuse_another_against_a_bot(players: dict[str, dict], matchup: str, by) -> None:
+    seats = round_rules.PLAYERS[Matchup(matchup)]
+    if BOT not in seats.values():
+        return
+    for side, client in seats.items():
+        asked = players.get(side.value)
+        named = asked.get("username") if isinstance(asked, dict) else None
+        if client == HUMAN and named is not None and named != by.username:
+            raise errors.Invalid(code="creator_unseated", path="players")
+
+
 def seated_creator(players: dict[str, dict], matchup: str, users: list[str], by=None) -> dict[str, dict]:
-    if by is None or by.is_staff or by.username in users:
+    if by is None or by.is_staff:
+        return players
+    refuse_another_against_a_bot(players, matchup, by)
+    if by.username in users:
         return players
     open_sides = open_human_sides(players, matchup)
     if len(open_sides) > 1:
@@ -676,7 +690,7 @@ def state_of(found: Round, at: datetime) -> RoundState:
         benign_passes=customers.passes(found), benign_listed=bool(customers.benign_cases(found)),
         defender_mistakes=Mistake.objects.filter(round=found, side="defence").count(),
         defender_counted=bool(found.matchup) and round_rules.mistakes_counted(found.matchup),
-        third_mistake_at=third_mistake_at(found))
+        third_mistake_at=third_mistake_at(found), origins_spent_at=origins.all_spent_at(found))
 
 
 def third_mistake_at(found: Round) -> datetime | None:
