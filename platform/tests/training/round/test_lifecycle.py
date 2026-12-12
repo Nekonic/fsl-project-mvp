@@ -1223,6 +1223,49 @@ def test_the_operator_ends_a_round_once(as_operator, allocation, learner, other)
     assert kinds(found).count("round.ended") == 1
 
 
+def test_an_operator_end_while_the_platform_ends_the_round_is_refused_and_the_platform_s_reason_stays(
+        monkeypatch, as_operator, allocation, learner, other):
+    found = pvp(allocation, other, learner)
+    service.start_round(found)
+    Round.objects.filter(pk=found.pk).update(started=timezone.now() - timedelta(minutes=1))
+    monkeypatch.setattr(service, "read_logs", lambda *given, **named: None)
+    monkeypatch.setattr(service.round_rules, "ended", lambda state: "defender_failed")
+    pressed = []
+
+    def press_end_once(closing):
+        if not pressed:
+            pressed.append(None)
+            pressed[0] = as_operator.post(url(found, "end/"))
+
+    monkeypatch.setattr(service, "cut_attacker", press_end_once)
+    service.catch_up(Round.objects.get(pk=found.pk))
+
+    refused(pressed[0], 409, "round_closed")
+    assert Round.objects.get(pk=found.pk).end_reason == "defender_failed"
+    assert kinds(found).count("round.ending") == 1
+
+
+def test_closing_the_range_while_the_platform_ends_its_round_waits_for_that_end(
+        monkeypatch, browser, allocation, learner, other):
+    found = pvp(allocation, other, learner)
+    service.start_round(found)
+    assert service.mark_ending(found)
+    finished_by_the_platform = []
+
+    def platform_finishes():
+        finished_by_the_platform.append(True)
+        service.finish(Round.objects.get(pk=found.pk), "defender_failed", ending=True)
+
+    monkeypatch.setattr(service, "wait_for_reader", platform_finishes)
+    browser.force_authenticate(learner)
+
+    answer = browser.post(f"/api/allocations/{allocation.pk}/close/")
+
+    assert answer.status_code == 200, answer.content
+    assert finished_by_the_platform and Round.objects.get(pk=found.pk).end_reason == "defender_failed"
+    assert kinds(found).count("round.ending") == 0
+
+
 def test_a_round_ended_by_hand_names_the_account_and_whether_it_opened_the_range_or_is_staff(
         browser, allocation, learner, other, staff):
     from training.models import RoundRecord

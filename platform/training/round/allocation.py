@@ -185,7 +185,7 @@ def keeping_open(held: Allocation):
 def close_allocation(held: Allocation, reason: str = "ended_by_operator", by=None, behind: bool = False,
                      closed_reason: str = "", rebuild: bool = True) -> Allocation:
     for found in Round.objects.filter(allocation=held).exclude(phase=ENDED):
-        lifecycle.close_round(found, reason, by)
+        lifecycle.close_once_ended(found, reason, by)
     with choosing:
         holding = sandbox.hold_for_refill(held.slot) if Allocation.objects.filter(pk=held.pk, closed=None).exists() else None
         closed = bool(Allocation.objects.filter(pk=held.pk, closed=None).update(

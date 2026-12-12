@@ -440,22 +440,39 @@ def end_time(found: Round) -> datetime:
     return min(asked, found.ends_at) if found.ends_at else asked
 
 
-def end_round(found: Round, reason: str, by=None) -> Round:
-    ended = close_round(found, reason, by)
+def end_round(found: Round, reason: str, by=None, marked: bool = False) -> Round:
+    ended = close_round(found, reason, by, marked)
     end_reads(ended, wait=True)
     ended.refresh_from_db()
     return ended
 
 
-def close_round(found: Round, reason: str, by=None) -> Round:
+def close_round(found: Round, reason: str, by=None, marked: bool = False) -> Round:
     if reason not in round_rules.END_REASONS:
         raise ValueError(f"no end reason {reason!r}")
     if found.phase != RUNNING:
         return finish(found, reason, by=by)
-    mark_ending(found)
+    if not marked and not mark_ending(found):
+        found.refresh_from_db()
+        if found.phase != RUNNING:
+            return found
+        raise errors.Conflict(code="round_closed")
     log.append(found.pk, "round.ending", {"reason": reason})
     timed(found, "cutting the attacker off", cut_attacker)
     return timed(found, "setting the round ended", lambda one: finish(one, reason, ending=True, by=by))
+
+
+def close_once_ended(found: Round, reason: str, by=None) -> Round:
+    while True:
+        try:
+            return close_round(found, reason, by)
+        except errors.Conflict as refused:
+            if refused.code != "round_closed":
+                raise
+        found.refresh_from_db()
+        if found.phase == ENDED:
+            return found
+        wait_for_reader()
 
 
 def ended_by(found: Round, by) -> dict[str, str]:
@@ -608,7 +625,7 @@ def forfeit(found: Round, player: Player) -> Round:
 
 def close_behind(round_id: int, reason: str) -> None:
     try:
-        close_round(Round.objects.select_related("allocation").get(pk=round_id), reason)
+        close_round(Round.objects.select_related("allocation").get(pk=round_id), reason, marked=True)
     except Exception:
         logger.exception("round %s: closing it after the forfeit failed", round_id)
     finally:
@@ -700,8 +717,9 @@ def third_mistake_at(found: Round) -> datetime | None:
 
 def end_if_all_objectives_lost(found: Round) -> Round:
     found.refresh_from_db()
-    if found.phase == RUNNING and round_rules.ended(state_of(found, timezone.now())) == round_rules.ALL_OBJECTIVES_LOST:
-        return close_round(found, round_rules.ALL_OBJECTIVES_LOST)
+    if (found.phase == RUNNING and round_rules.ended(state_of(found, timezone.now())) == round_rules.ALL_OBJECTIVES_LOST
+            and mark_ending(found)):
+        return close_round(found, round_rules.ALL_OBJECTIVES_LOST, marked=True)
     return found
 
 
@@ -771,7 +789,7 @@ def catch_up(found: Round, at: datetime | None = None) -> str | None:
     finally:
         release_reading(found, claimed_at)
     if reason is not None:
-        end_round(found, reason)
+        end_round(found, reason, marked=True)
     return reason
 
 
