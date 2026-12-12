@@ -16554,3 +16554,24 @@ finding below is fixed with a test that failed first, or was a document out of s
 | ARCHITECTURE's LAN count | The glossary and the range paragraph still said five LANs; `deploy/range/topology.yaml` declares four since L5 (`internet`, `dmz`, `web`, `mgmt`). | Documents only. | none |
 
 Replaces: `role image, a flavor or the stack template|role image, flavor or stack template` except `docs/state/`, `docs/STATE.md`
+
+## 2026-12-12 — Tried and dropped: holding a reply on screen until it passes the reply check (user-orders #207)
+
+The owner, after replies shown twice: "이거 왜 자꾸 두번 말하냐? 말하기 전에 훅은 못하는거지?"
+`reply-check.py` is a Stop hook, and Stop runs after the reply has streamed, so a reply it sends back stays on the
+screen above its rewrite. No hook blocks a reply before it is shown. The hooks reference names MessageDisplay, "Runs
+while an assistant message streams to the screen", whose `displayContent` "replaces the displayed text on screen"
+and which "can't block the message" (https://code.claude.com/docs/en/hooks, fetched 2026-12-12).
+
+Built and measured the same evening: a MessageDisplay hook that kept each batch, showed a zero-width space in its
+place, and at the last batch showed the whole reply only if `reply-check.py`'s `verdict` passed. Its six unit tests
+passed and a run on this session's transcript took 0.2 s. Live, Claude Code 2.1.340 called it for the first batch
+of one reply and never for that reply's last batch (its kept batch stayed on disk), called it not at all for the
+next reply, and once for a one-line reply: the screen showed one reply with its first line hidden and the rest
+unchecked. A hook that runs on some batches only is worse than none, so it was removed the same evening; the
+script is kept outside the repo. The hook also could not reach the owner's phone view if that view does not render
+through the terminal; that was not measured.
+
+In its place the session runs `reply-check.py` on the draft of a reply that asks the owner to run a command or asks a
+question, before sending it: `python3 -c 'import json,sys; print(json.dumps({"last_assistant_message": sys.stdin.read()}))' < draft | python3 .claude/hooks/reply-check.py`
+prints the reason a Stop would give, or nothing.
