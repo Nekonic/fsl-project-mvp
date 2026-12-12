@@ -94,8 +94,9 @@ agent report whose unchecked items carry no command it ran and no reason (check
 AskUserQuestion unless `~/.cache/fsl-work/questions.md`, written in the last
 30 minutes, holds a section per question header: the mechanism and how the
 case can happen, each with a file:line and a quote of that line from a file
-this session opened itself, a numbered scenario of three steps or more,
-the round or test that ran it, and the CLAUDE.md or DECISIONS rules checked;
+this session opened itself, a numbered scenario of three steps or more
+told from the code it cites (read, not run), and the CLAUDE.md or DECISIONS
+rules checked;
 the question itself carries the scenario in numbered steps, no code names,
 and no more than 450 characters. Each hook was added
 because a written rule had not stopped a mistake, and each refuses one narrow

@@ -932,10 +932,9 @@ GOOD_RECORD = """## 세 번째 실수
 - 동작: core/rules.py:2 `return MISTAKES_ALLOWED`
 - 일어나는 길: 방어자가 세 버전에서 고객을 막고 마지막 출발지를 막음 core/abuse.py:1 `def seated(players):`
 - 시나리오:
-  1. 방어자가 버전 2, 3, 4에서 고객 요청을 막음
-  2. 마지막 출발지를 deny로 막음
+  1. 방어자가 버전 2, 3, 4에서 고객 요청을 막음 core/rules.py:2 `return MISTAKES_ALLOWED`
+  2. 마지막 출발지를 deny로 막음 core/abuse.py:2 `return players`
   3. 결과에 출발지 소진으로 나옴
-- 재현: 라운드 1677에서 확인
 - 규칙: CLAUDE.md "The third mistake ends the round" 는 어느 사건이 먼저인지 정하지 않음
 """
 
@@ -977,8 +976,11 @@ def test_code_names_and_long_questions_are_denied_in_what_the_user_reads(tmp_pat
     assert "자: 450자 안에서" in asked_in(tmp_path, GOOD_RECORD, long)
 
 
-def test_a_question_with_no_scenario_steps_or_no_run_of_them_is_denied(tmp_path):
+def test_a_question_with_no_scenario_steps_or_no_code_under_them_is_denied(tmp_path):
     bare = {**PLAIN_QUESTION, "question": "출발지 소진 라운드도 방어 실패로 바꿀까요?"}
     assert "번호 단계가 2개보다 적음" in asked_in(tmp_path, GOOD_RECORD, bare)
-    assert "'재현:'" in asked_in(tmp_path, GOOD_RECORD.replace("라운드 1677에서 확인", "아직"), PLAIN_QUESTION)
+    uncited = GOOD_RECORD.replace(" core/abuse.py:2 `return players`", "")
+    assert "코드 인용이 2개보다 적음" in asked_in(tmp_path, uncited, PLAIN_QUESTION)
+    wrong = GOOD_RECORD.replace("core/abuse.py:2 `return players`", "core/abuse.py:2 `return everyone`")
+    assert "시나리오: core/abuse.py:2" in asked_in(tmp_path, wrong, PLAIN_QUESTION)
     assert "'시나리오:'" in asked_in(tmp_path, GOOD_RECORD.replace("  3. 결과에", "  결과에"), PLAIN_QUESTION)

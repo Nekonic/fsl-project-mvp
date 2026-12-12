@@ -15,16 +15,16 @@ LONGEST_QUESTION = 450
 FEWEST_STEPS = 2
 FEWEST_RECORD_STEPS = 3
 NEAR_LINES = 3
-LABELS = {"동작": "동작:", "길": "일어나는 길:", "시나리오": "시나리오:", "재현": "재현:", "규칙": "규칙:"}
+LABELS = {"동작": "동작:", "길": "일어나는 길:", "시나리오": "시나리오:", "규칙": "규칙:"}
 STEP = re.compile(r"(?:^|\s)\d{1,2}[.)]\s")
-REPRODUCED = re.compile(r"라운드 \d+|test_\w+|pytest")
+FEWEST_SCENARIO_CITATIONS = 2
 CITED_QUOTE = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)*[\w-]+\.[A-Za-z]{1,5}):(\d+)\s*`([^`\n]+)`")
 RULE_SOURCE = re.compile(r"CLAUDE\.md|DECISIONS")
 CODE_LIKE = re.compile(
     r"`|\b[a-z][a-z0-9]*_[a-z0-9_]+\b|\b[a-z]+[A-Z][A-Za-z]+\b|(?:[\w-]+/)+[\w-]+\.[A-Za-z]{1,5}|\b[\w-]+\.(?:py|ts|tsx|sh|yaml|json|md)\b")
 WHY = (
     "2026-12-12에 점검 에이전트가 적은 질문을 직접 확인하지 않고 옮겼다가 사용자가 세 번 되물었습니다: "
-    "\"이게 가능한지부터 근거를 가져와\", \"일목요연하게 다시\", \"너 메커니즘 다시보고와\", \"차라리 시나리오를 정확하게 해놔\". 실수를 버전 단위가 아니라 "
+    "\"이게 가능한지부터 근거를 가져와\", \"일목요연하게 다시\", \"너 메커니즘 다시보고와\", \"차라리 시나리오를 정확하게 해놔\", \"재현하지 말고 말로 하라고\". 실수를 버전 단위가 아니라 "
     "요청 단위로 잘못 적었고, 기록된 규칙으로 정할 수 있는 것을 물었습니다. 사용자: \"하네스좀 업그레이드 … 앞으로 이런일 안나오게\" "
     "(DECISIONS 2026-12-12)."
 )
@@ -33,7 +33,7 @@ NO_RECORD = (
     "절에는 세 줄이 있어야 합니다: '동작:' 그 동작을 정하는 코드나 문서를 직접 열어 본 파일:줄 `그 줄의 글` 인용, "
     "'일어나는 길:' 누가 무엇을 해서 그 상황이 생기는지와 그것이 가능하다는 파일:줄 `인용`, "
     "'시나리오:' 누가 어느 화면이나 명령에서 무엇을 하고 플랫폼이 무엇을 기록해 결과에 무엇이 나오는지 번호 단계 셋 이상, "
-    "'재현:' 그 시나리오를 실제로 돌린 라운드 번호나 테스트 이름과 결과, "
+    "단계마다 그 단계를 정하는 코드의 파일:줄 `인용`(둘 이상; 라운드를 돌려 재현하지 않고 코드를 읽어 말로 씀), "
     "'규칙:' CLAUDE.md의 'Do not ask' 목록과 DECISIONS 맨 위 규칙 가운데 이것을 정하는 규칙이 없는 이유. "
     "질문 글에도 그 시나리오를 번호 단계로 씁니다(사용자는 질문 창만 볼 수 있음). "
     "규칙으로 정해지면 묻지 말고 정해서 보고합니다. " + WHY
@@ -157,8 +157,11 @@ def question_problems(question: dict, sections: dict[str, str], root: Path, open
             problems += [f"{LABELS[key]} {problem}" for problem in citation_problems(parts[key], root, opened)]
     if len(STEP.findall("\n" + parts.get("시나리오", ""))) < FEWEST_RECORD_STEPS:
         problems.append(f"'시나리오:'에 번호 단계가 {FEWEST_RECORD_STEPS}개보다 적음")
-    if not REPRODUCED.search(parts.get("재현", "")):
-        problems.append("'재현:'에 돌려 본 라운드 번호나 테스트 이름이 없음")
+    scenario_cited = CITED_QUOTE.findall(parts.get("시나리오", ""))
+    if len(scenario_cited) < FEWEST_SCENARIO_CITATIONS:
+        problems.append(f"'시나리오:'에 코드 인용이 {FEWEST_SCENARIO_CITATIONS}개보다 적음: 단계마다 파일:줄 `인용`")
+    elif "시나리오" in parts:
+        problems += [f"시나리오: {problem}" for problem in citation_problems(parts["시나리오"], root, opened)]
     rules = parts.get("규칙", "")
     if not RULE_SOURCE.search(rules):
         problems.append("'규칙:' 줄이 CLAUDE.md나 DECISIONS의 어느 규칙을 봤는지 적지 않음")
