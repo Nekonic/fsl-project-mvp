@@ -127,3 +127,23 @@ def test_a_change_past_the_time_limit_is_lost_at_the_limit_within_the_clock_slac
     losses.observe_effects(found, corp_target, [attack])
 
     assert [row.achieved_at for row in ObjectiveLoss.objects.filter(round=found)] == ([limit] if kept_at else [])
+
+
+def test_a_read_begun_before_the_end_was_pressed_stores_a_change_made_during_the_cut_at_the_end(
+        corp_target, monkeypatch):
+    from training.round import lifecycle
+    now = datetime.now(timezone.utc)
+    found = rounds.opened(rounds.problem("w2"), started=now - timedelta(minutes=5))
+    baselines.take_baseline(found, corp_target)
+    rogue_admin_lost(corp_target, at=now - timedelta(seconds=1))
+    Round.objects.filter(pk=found.pk).update(ending_since=now - timedelta(seconds=2))
+    monkeypatch.setattr(lifecycle, "reach", lambda one: corp_target)
+    monkeypatch.setattr(lifecycle.attack, "logged_actions",
+                        lambda one: [rounds.action("act-3", now - timedelta(seconds=3), seconds=4)])
+
+    lifecycle.observe(found)
+    ended = lifecycle.finish(Round.objects.get(pk=found.pk), "ended_by_operator", ending=True)
+
+    assert ObjectiveLoss.objects.get(round=found).achieved_at == ended.ended
+    assert "corp-rogue-admin" in {record.key for record in objective_records(ended) if record.achieved_at}, (
+        "review of r203 r3: a read claimed before the press held no end and stored the loss after it")

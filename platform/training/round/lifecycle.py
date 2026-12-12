@@ -440,6 +440,11 @@ def end_time(found: Round) -> datetime:
     return min(asked, found.ends_at) if found.ends_at else asked
 
 
+def end_so_far(found: Round) -> datetime | None:
+    stored = Round.objects.only("phase", "ended", "ending_since", "ends_at", "judged_at").get(pk=found.pk)
+    return stored.ended or (end_time(stored) if is_ending(stored) else stored.ends_at)
+
+
 def end_round(found: Round, reason: str, by=None, marked: bool = False) -> Round:
     ended = close_round(found, reason, by, marked)
     end_reads(ended, wait=True)
@@ -638,7 +643,7 @@ def observe(found: Round, wait: bool = False) -> None:
     if not lock.acquire(blocking=wait):
         return
     try:
-        losses.observe_effects(found, reach(found), attack.logged_actions(found))
+        losses.observe_effects(found, reach(found), attack.logged_actions(found), ends=end_so_far)
     finally:
         lock.release()
 

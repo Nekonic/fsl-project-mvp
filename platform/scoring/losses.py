@@ -203,33 +203,41 @@ def lose_in_window(found: Round, tier: Mapping[str, Any], at: datetime, actions:
                 max(action.ended_at for action in window) + CLOCK_SKEW, window[-1].marker, evidence)
 
 
-def in_the_round(found: Round, at: datetime, now: datetime) -> datetime | None:
+def end_as_stored(found: Round) -> datetime | None:
+    stored = Round.objects.only("ended", "ends_at").get(pk=found.pk)
+    return stored.ended or stored.ends_at
+
+
+def in_the_round(found: Round, at: datetime, now: datetime, end: datetime | None) -> datetime | None:
     if found.ends_at and at > found.ends_at + CLOCK_SKEW:
         return None
-    end = found.ended or found.ends_at
     last = min(end, now) if end else now
     return max(found.started, min(at, last))
 
 
-def observe_checks(found: Round, reach: Reach, actions: Sequence[ActionRecord]) -> tuple[Fallen, ...]:
+def observe_checks(found: Round, reach: Reach, actions: Sequence[ActionRecord],
+                   ends: Callable[[Round], datetime | None] = end_as_stored) -> tuple[Fallen, ...]:
     if not baselines.observes(found):
         return ()
     named = baselines.checked_names(declared(found))
     before = baselines.fallen_at_start(found)
     now = timezone.now()
+    changed = effect.lost(reach(SITE_ROLE), named)
+    end = ends(found)
     fell: list[Fallen] = []
-    for one in effect.lost(reach(SITE_ROLE), named):
-        at = in_the_round(found, one.at, now)
+    for one in changed:
+        at = in_the_round(found, one.at, now, end)
         if one.objective in before or at is None:
             continue
         fell += lose_in_window(found, named[one.objective], at, actions, one.evidence)
     return tuple(fell)
 
 
-def observe_effects(found: Round, reach: Reach, actions: Sequence[ActionRecord] = ()) -> tuple[Fallen, ...]:
+def observe_effects(found: Round, reach: Reach, actions: Sequence[ActionRecord] = (),
+                    ends: Callable[[Round], datetime | None] = end_as_stored) -> tuple[Fallen, ...]:
     if not found.baseline or found.started is None:
         return ()
-    return observe_checks(found, reach, actions)
+    return observe_checks(found, reach, actions, ends)
 
 
 def fallen_on(allocation_id: int) -> bool:
