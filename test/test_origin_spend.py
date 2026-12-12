@@ -171,6 +171,18 @@ def test_the_edge_drops_the_left_origin_including_a_connection_held_open_before_
     assert held and not held[-1][1].isdigit(), f"the held connection never failed: {held}"
 
 
+def test_the_held_connection_kept_its_403s_after_the_deny_until_the_box_left_the_origin(spent_round):
+    spent_at = first_at(spent_round["events"], "origin.spent")
+    left_at = first_at(spent_round["events"], "origin.switched")
+    before_switch = [(when, said) for when, said in spent_round["held"] if when < left_at]
+    refused = [when for when, said in before_switch if said == "403" and when >= spent_at]
+
+    assert refused, f"the held connection got no 403 between the deny and the switch: {spent_round['held']}"
+    assert before_switch[-1][1] == "403", (
+        f"the held connection ended before the box left {spent_round['first']['ip']}, so the edge check after the "
+        f"switch tested nothing: {spent_round['held']}")
+
+
 def test_customers_keep_reaching_the_target_after_the_spend(spent_round):
     assert spent_round["customers"], (
         "no customer address reached the WAF after an attack origin was spent; the spend reached the customers")
