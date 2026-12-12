@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from domain.scoring.corroborate import indiscriminate_signatures, survives
+from domain.scoring.metrics import access_refusal
 from domain.types import (
     RESPONSE_ORIGIN,
     RESPONSE_VERSION,
@@ -79,13 +80,12 @@ class Breach:
 
 def attempts(cases: Sequence[CaseRecord], result: CorrelationResult,
              detections: Sequence[DetectionRecord]) -> tuple[Attempt, ...]:
-    signatures = {detection.detection_id: detection.signature for detection in detections}
-    stamps = {detection.detection_id: detection.timestamp for detection in detections}
-    noise = indiscriminate_signatures(result, signatures)
+    alerts = {detection.detection_id: detection for detection in detections if not access_refusal(detection)}
+    noise = indiscriminate_signatures(result, {key: alert.signature for key, alert in alerts.items()})
     made = []
     for case, match in zip(cases, result.matches, strict=True):
-        surviving = tuple(one for one in match.detection_ids
-                          if one in signatures and survives(case.expect, signatures[one], noise))
+        alerting = [one for one in match.detection_ids if one in alerts]
+        surviving = tuple(one for one in alerting if survives(case.expect, alerts[one].signature, noise))
         detected = bool(surviving)
         made.append(Attempt(
             case_id=case.case_id,
@@ -96,8 +96,7 @@ def attempts(cases: Sequence[CaseRecord], result: CorrelationResult,
             detected=detected,
             detection_ids=surviving,
             source_ip=case.source_ip,
-            first_alert_at=min((stamps[one] for one in match.detection_ids if one in stamps), default=None)
-            if detected else None,
+            first_alert_at=min((alerts[one].timestamp for one in alerting), default=None) if detected else None,
             refused=case.refused,
         ))
     return tuple(made)

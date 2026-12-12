@@ -598,3 +598,30 @@ def test_a_free_action_counts_toward_detection_only_through_alerts_that_do_not_a
     assert (only_broad.detected, only_broad.detection_ids) == (False, ()), (
         "user-orders #203 c6: the learner's rule also fired on the customers' sort request, so it detects nothing")
     assert (with_crs.detected, with_crs.detection_ids) == (True, ("d-crs",))
+
+
+def refused_line(detection_id, seconds, source_ip, marker, status="403"):
+    return DetectionRecord(detection_id, at(seconds), source_ip, marker, "waf", status, f"{status} GET / HTTP/1.1",
+                           uri="/", blocked=True)
+
+
+def test_a_waf_access_log_refusal_is_no_alert_so_a_denied_origin_that_sent_no_attack_is_not_the_objective_s():
+    cases = [free("b-browse", 0, ORIGIN_B), free("b-again", 10, ORIGIN_B), free("a-dump", 20, ORIGIN_A)]
+    alerts = [refused_line("refused", 10.5, ORIGIN_B, "b-again"),
+              DetectionRecord("sqli", at(21), ORIGIN_A, "a-dump", "ids", "9000001", "SQLi attempt - URI")]
+
+    found = scored(cases, alerts, [ResponseRecord(at(10.5), RESPONSE_ORIGIN, ORIGIN_B, by="deny")], taken=60)
+
+    assert (found.detected, found.detection_ids, found.window_origins, found.responded) == (
+        True, ("sqli",), (ORIGIN_A,), False), (
+        "user-orders #203 r1: the 403 of B's deny made B an attacking origin and its deny a response to A's dump")
+
+
+def test_a_waf_access_log_refusal_does_not_open_the_response_clock():
+    cases = [free("a-first", 0, ORIGIN_A), free("a-dump", 40, ORIGIN_A)]
+    alerts = [refused_line("limited", 5, ORIGIN_A, "a-first", status="503"),
+              DetectionRecord("sqli", at(40.5), ORIGIN_A, "a-dump", "ids", "9000001", "SQLi attempt - URI")]
+
+    found = scored(cases, alerts, [refusing(20, "a-first", "a-dump")], taken=60)
+
+    assert found.responded is False
