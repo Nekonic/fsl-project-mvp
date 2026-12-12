@@ -1,3 +1,4 @@
+import json
 import pathlib
 
 import pytest
@@ -322,3 +323,16 @@ def test_a_side_that_is_not_a_side_is_refused():
     with pytest.raises(ValueError):
         topology.for_side(drawn_map(), "staff")
 
+
+
+
+def test_the_attack_side_sees_no_monitoring_lan_its_switch_its_lines_or_its_addresses():
+    drawn = drawn_map()
+    shown = topology.for_side(drawn, topology.ATTACK)
+
+    assert "172.29." in json.dumps(drawn)
+    assert [zone["caption"] for zone in shown["zones"]] == ["internet", "dmz", "web"]
+    assert "switch:mgmt" not in {node["id"] for node in shown["nodes"]}
+    assert not [edge for edge in shown["edges"] if "switch:mgmt" in (edge["source"], edge["target"])]
+    assert nodes_of(shown)["waf"]["zones"] == ["dmz", "web"]
+    assert "172.29." not in json.dumps(shown) and "mgmt" not in json.dumps(shown)

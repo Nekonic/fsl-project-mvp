@@ -459,6 +459,7 @@ ATTACK = "attack"
 DEFENCE = "defence"
 SIDES = (ATTACK, DEFENCE)
 HIDDEN_FROM_ATTACK = ("sensor", "logs")
+ZONES_HIDDEN_FROM_ATTACK = ("mgmt",)
 
 
 def for_side(drawn: dict, side: str) -> dict:
@@ -466,13 +467,23 @@ def for_side(drawn: dict, side: str) -> dict:
         raise ValueError(f"a side is one of {SIDES}, got {side!r}")
     if side == DEFENCE:
         return drawn
+    zones = {zone["id"] for zone in drawn.get("zones") or () if zone.get("caption") in ZONES_HIDDEN_FROM_ATTACK}
     hidden = {node["id"] for node in drawn.get("nodes") or () if node.get("kind") in HIDDEN_FROM_ATTACK}
+    hidden |= {SWITCH.format(zone=zone) for zone in zones}
     return {
         **drawn,
-        "nodes": [node for node in drawn.get("nodes") or () if not _touches(node["id"], hidden)],
+        "zones": [zone for zone in drawn.get("zones") or () if zone["id"] not in zones],
+        "nodes": [_outside(node, zones) for node in drawn.get("nodes") or ()
+                  if not _touches(node["id"], hidden) and node.get("zone") not in zones],
         "edges": [edge for edge in drawn.get("edges") or ()
                   if edge.get("source") not in hidden and edge.get("target") not in hidden],
     }
+
+
+def _outside(node: dict, zones: set[str]) -> dict:
+    if "zones" not in node:
+        return node
+    return {**node, "zones": [zone for zone in node["zones"] if zone not in zones]}
 
 
 def _touches(identifier: str, hidden: set[str]) -> bool:
