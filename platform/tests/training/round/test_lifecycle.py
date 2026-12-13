@@ -1119,11 +1119,11 @@ def test_a_target_change_after_the_read_s_look_and_before_the_third_mistake_stay
         target.answer(JUDGE_CHECK, json.dumps({"lost": [
             {"objective": "rogue_admin", "at": timezone.now().isoformat(), "evidence": "user 2 became administrator"}]}))
         for version in range(Mistake.objects.filter(round=one).count() + 1, 4):
-            Mistake.objects.create(round=one, side="defence", kind="customer_refused", engine="waf", version=version,
-                                   sha="", addresses=[], at=timezone.now())
-        return []
+            Mistake.objects.create(round=one, side="defence", kind="customer_denied", engine="waf", version=version,
+                                   sha="", addresses=["73.0.0.11"], at=timezone.now())
+        return False
 
-    monkeypatch.setattr(service.defence, "count_mistakes", three_mistakes_while_the_target_changes)
+    monkeypatch.setattr(service, "terminal_reloads", three_mistakes_while_the_target_changes)
     service.read_logs(Round.objects.select_related("allocation").get(pk=found.pk))
     service.end_if_due(Round.objects.select_related("allocation").get(pk=found.pk))
     found.refresh_from_db()

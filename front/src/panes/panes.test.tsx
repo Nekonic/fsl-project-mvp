@@ -549,9 +549,18 @@ describe("time limit", () => {
 });
 
 describe("Mistakes", () => {
-  it("names the customer addresses the WAF refused under one counted mistake", () => {
-    const [made] = mistakeLines([{ kinds: ["customer_refused"], engine: "waf", at: "2026-12-01T15:47:00Z", addresses: ["175.192.0.11"] }]);
+  it("names the customer addresses the WAF refused under one counted mistake of a stored round", () => {
+    const [made] = mistakeLines([{ kinds: ["customer_refused"], engine: "waf", at: "2026-12-01T15:47:00Z", addresses: ["175.192.0.11"], requests: [] }]);
     expect(made?.line).toContain(t("mistakes.customer_refused", { engine: "WAF", addresses: "175.192.0.11" }));
+  });
+
+  it("names the customer address a deny covered and the normal request the test refused, one line each under one number", () => {
+    const lines = mistakeLines([{ kinds: ["customer_denied", "replay_refused"], engine: "waf", at: "2026-12-13T03:00:00Z",
+      addresses: ["73.0.0.11"], requests: ["GET /search/?q=hello"] }]).map(({ line }) => line);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain(t("mistakes.customer_denied", { engine: "WAF", addresses: "73.0.0.11" }));
+    expect(lines[1]).toContain(t("mistakes.replay_refused", { engine: "WAF", requests: "GET /search/?q=hello" }));
+    expect(lines.every((line) => line.startsWith("1. "))).toBe(true);
   });
 });
 

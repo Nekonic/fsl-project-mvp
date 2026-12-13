@@ -934,6 +934,14 @@ describe("debrief defender mistake", () => {
     expect(said.main).toBe(t("debrief.row.defence.mistake", { version: 3 }));
     expect(said.facts).toEqual([[t("debrief.fact.mistake"), "1회"], [t("debrief.fact.left"), "2/3"]]);
   });
+
+  it("says which check found a mistake counted at the reload", () => {
+    const row = { lane: "defence", kind: "defence.mistake", at: "2026-12-13T03:00:00Z", engine: "waf", version: 4, count: 2, left: 1 };
+    expect(rowParts({ ...row, mistake: "customer_denied", mistakes: ["customer_denied"] }).main).toBe(
+      t("debrief.row.defence.mistake.customer_denied", { version: 4 }));
+    expect(rowParts({ ...row, mistake: "replay_refused", mistakes: ["replay_refused"] }).main).toBe(
+      t("debrief.row.defence.mistake.replay_refused", { version: 4 }));
+  });
 });
 
 describe("debrief free action span", () => {

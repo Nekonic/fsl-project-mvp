@@ -396,14 +396,6 @@ def settled_access_events(url: str, index: str, since: str, now: datetime | None
             if (doc.get("event") or {}).get("module") == ACCESS_MODULE], moved
 
 
-def error_events(url: str, index: str, cursor: dict | None = None,
-                 size: int = PAGE) -> tuple[list[dict[str, Any]], dict]:
-    documents, moved = fetch_after(url, index, cursor, size, module=ERROR_MODULE)
-    return [{"id": doc_id, "at": _parse_time(doc.get("@timestamp")),
-             "line": str((doc.get("error") or {}).get("message") or "")}
-            for doc_id, doc in documents if (doc.get("event") or {}).get("module") == ERROR_MODULE], moved
-
-
 def audit_records(url: str, index: str, since: datetime, until: datetime,
                   size: int = PAGE) -> list[dict[str, Any]]:
     found: list[dict[str, Any]] = []

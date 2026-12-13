@@ -26,12 +26,13 @@ from telemetry import events as log
 from telemetry.models import Detection
 from training.content import problems as content
 from training.defence import mistakes, ruletest, terminal
-from training.models import Action, Allocation, Player, Round, RuleSet, RuleTest
+from training.models import Action, Allocation, Mistake, Player, Round, RuleSet, RuleTest
 
 DEFENCE = "defence"
 IDS_FILE = ruletest.IDS_FILE
 BODY_METHODS = ("POST", "PUT", "PATCH")
 SETUP, TERMINAL = "setup", "terminal"
+ROLLED_BACK = "rule.rolled_back"
 
 
 @dataclass(frozen=True)
@@ -190,10 +191,11 @@ def versions(found: Round, engine: str) -> list[RuleSet]:
 
 def applied(found: Round, attacker_addresses: Sequence[str] = ()) -> list[ResponseRecord]:
     waf = configured().waf
+    failed = mistakes.failed_versions(found)
     made = []
     for rule_set in (RuleSet.objects.filter(round=found, engine=ENGINE_WAF, same_as_tested=True)
                      .exclude(source=SETUP).select_related("tested")):
-        if rule_set.tested is None or not rule_set.tested.result.get("passed"):
+        if rule_set.tested is None or not rule_set.tested.result.get("passed") or rule_set.version in failed:
             continue
         actions = rule_set.tested.result.get("actions") or []
         made.append(ResponseRecord(at=rule_set.took_effect, kind=RESPONSE_VERSION,
@@ -439,13 +441,103 @@ def seed_baseline(found: Round) -> None:
 
 
 def record_terminal_reload(found: Round) -> bool:
-    with engine_held(found, ENGINE_WAF):
-        waf = record_waf_terminal_reload(found)
+    waf = record_waf_reload(found)
     with engine_held(found, ENGINE_IDS):
         ids = record_ids_terminal_reload(found)
     checked_once(found, ENGINE_WAF, answer_waf_reload)
     checked_once(found, REPLAYED, replay_waf_versions)
-    return waf or ids
+    return waf is not None or ids
+
+
+def record_waf_reload(found: Round) -> RuleSet | None:
+    with engine_held(found, ENGINE_WAF):
+        made = record_waf_terminal_reload(found)
+    if made is not None:
+        deny_checked(found, made)
+    return made
+
+
+def terminal_versions(found: Round) -> list[RuleSet]:
+    return [one for one in versions(found, ENGINE_WAF) if one.source == TERMINAL]
+
+
+def untested(found: Round) -> bool:
+    return RuleSet.objects.filter(round=found, engine=ENGINE_WAF, source=TERMINAL, tested=None).exists()
+
+
+def customers_denied(found: Round, version: RuleSet) -> list[str]:
+    return crs.denied_addresses(version.files, customer_addresses(found), configured().waf)
+
+
+def deny_checked(found: Round, version: RuleSet) -> Mistake | None:
+    if not mistakes.counts(found, version, defence_player(found)):
+        return None
+    denied = customers_denied(found, version)
+    return failed_by(found, version, addresses=denied) if denied else None
+
+
+def refused_requests(result: Mapping) -> list[dict]:
+    shown = {row["case"]: row.get("request") or {} for row in result.get("cases") or ()}
+    return [{"case": case, "request": " ".join(filter(None, (shown.get(case, {}).get("method"),
+                                                             shown.get(case, {}).get("path"))))}
+            for case in result.get("failed_benign") or ()]
+
+
+def replay_checked(found: Round, version: RuleSet) -> Mistake | None:
+    if version.tested is None or not mistakes.counts(found, version, defence_player(found)):
+        return None
+    if not crs.can_refuse(version.files, configured().waf):
+        return None
+    refused = refused_requests(version.tested.result)
+    return failed_by(found, version, cases=refused) if refused else None
+
+
+def versions_checked(found: Round, denies: bool = True) -> None:
+    for version in terminal_versions(found):
+        if denies:
+            deny_checked(found, version)
+        if version.tested_id is not None:
+            replay_checked(found, version)
+
+
+def failed_by(found: Round, version: RuleSet, addresses: Sequence[str] = (),
+              cases: Sequence[dict] = ()) -> Mistake | None:
+    made, first = mistakes.counted(found, version, addresses, cases)
+    if first:
+        put_previous_back(found, version)
+    return made
+
+
+def last_good(found: Round, failed: RuleSet) -> RuleSet | None:
+    bad = mistakes.failed_versions(found)
+    return next((one for one in RuleSet.objects.filter(round=found, engine=ENGINE_WAF, version__lt=failed.version)
+                 .order_by("-version") if one.version not in bad), None)
+
+
+def put_previous_back(found: Round, failed: RuleSet) -> bool:
+    with engine_held(found, ENGINE_WAF):
+        found.refresh_from_db(fields=["phase"])
+        head = head_of(found, ENGINE_WAF)
+        previous = last_good(found, failed)
+        if found.phase != Phase.RUNNING.value or head is None or head.pk != failed.pk or previous is None:
+            return False
+        gateway, waf = gateway_of(found)
+        try:
+            crs.apply(previous.files, gateway, waf)
+        except (crs.WafUnreadable, crs.WafRefused) as refused:
+            logger.warning("round %s: putting WAF version %s back failed: %s", found.pk, previous.version, refused)
+            return False
+        log.append(found.pk, ROLLED_BACK, {"engine": ENGINE_WAF, "version": failed.version,
+                                           "back_to": previous.version}, player_side=DEFENCE)
+        return True
+
+
+def put_back_by_the_platform(found: Round, head: RuleSet, files: Mapping[str, str]) -> bool:
+    said = log.last_body(found.pk, ROLLED_BACK) or {}
+    if said.get("version") != head.version:
+        return False
+    back_to = RuleSet.objects.filter(round=found, engine=ENGINE_WAF, version=said.get("back_to")).first()
+    return back_to is not None and back_to.sha == ruletest.files_sha(files)
 
 
 REPLAYED = "replay"
@@ -527,21 +619,19 @@ def replay_waf_versions(found: Round, waiting: bool = False) -> bool:
                     return False
                 ruletest.wait_until_free(found.allocation_id, ENGINE_WAF)
         RuleSet.objects.filter(pk=rule_set.pk).update(tested=made, same_as_tested=made.sha == rule_set.sha)
+        rule_set.refresh_from_db()
+        replay_checked(found, rule_set)
     return True
 
 
 def versions_replayed(found: Round) -> bool:
     try:
-        return replay_waf_versions(found, waiting=True)
+        replayed = replay_waf_versions(found, waiting=True)
+        versions_checked(found, denies=False)
+        return replayed
     except Exception:
         logger.exception("round %s: replaying the WAF versions before the judge failed", found.pk)
         return True
-
-
-def count_mistakes(found: Round) -> list[dict]:
-    if not mistakes.counted_for(found) or not found.counts_play:
-        return []
-    return mistakes.customer_refusals(found, defence_player(found), customer_addresses(found))
 
 
 def record_ids_terminal_reload(found: Round) -> bool:
@@ -566,25 +656,28 @@ def record_ids_terminal_reload(found: Round) -> bool:
     return record_live_ids(found, TERMINAL, snapshot.text, snapshot.at) is not None
 
 
-def record_waf_terminal_reload(found: Round) -> bool:
+def record_waf_terminal_reload(found: Round) -> RuleSet | None:
     head = head_of(found, ENGINE_WAF)
     if head is None:
-        return False
+        return None
     gateway, waf = gateway_of(found)
     try:
         if crs.reloaded_at(gateway, waf) in (None, head.reload_seen):
-            return False
+            return None
         snapshot = crs.reloaded(gateway, waf)
         if snapshot is None or snapshot.at == head.reload_seen:
-            return False
+            return None
         measured = crs.refusals(snapshot.files, waf)
         if measured:
             crs.apply(head.files, gateway, waf)
             put_back(found, head, ENGINE_WAF, [one["message"] for one in measured], snapshot.at)
-            return False
+            return None
     except (crs.WafUnreadable, crs.WafRefused):
-        return False
-    return record_live_waf(found, TERMINAL, snapshot.files, snapshot.at) is not None
+        return None
+    if put_back_by_the_platform(found, head, snapshot.files):
+        consumed(head, snapshot.at)
+        return None
+    return record_live_waf(found, TERMINAL, snapshot.files, snapshot.at)
 
 
 def put_back(found: Round, head: RuleSet, engine: str, messages: Sequence[str], reloaded: float) -> None:

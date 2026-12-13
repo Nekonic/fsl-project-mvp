@@ -222,7 +222,7 @@ export function useScoreWaiting(round: number, side: Side | undefined): ScoreWai
   const made = side === "defence" ? defence.data?.mistakes?.made ?? [] : [];
   return {
     objectives,
-    mistakes: made.map(({ kinds, engine, at, addresses }) => ({ kinds, engine, at, addresses })),
+    mistakes: made.map(({ kinds, engine, at, addresses, requests }) => ({ kinds, engine, at, addresses, requests })),
     mistakesAllowed: defence.data?.mistakes?.allowed,
   };
 }

@@ -2,14 +2,8 @@ import pytest
 
 from cr import errors
 from testing.fakerange import BR, BR_CUSTOMERS, RU, US, US_CUSTOMERS
-from testing.fakes import FakeElastic
 from tests import rounds
-from tests.training.attack.conftest import (
-    after_start,
-    denied_line,
-    error_document,
-    spent_from_log,
-)
+from tests.training.attack.conftest import deny_spent
 from training.attack import actions as service
 from training.attack import origins
 from training.models import Origin
@@ -22,11 +16,9 @@ CUSTOMERS = (*US_CUSTOMERS, *BR_CUSTOMERS)
 @pytest.fixture
 def spent_round(attack_round, learner, cloud):
     rounds.playing(attack_round, "attack", learner)
-    es = FakeElastic()
     for n in range(3):
         worn = origins.wearing(attack_round)
-        es.add(f"e{n}", error_document(after_start(attack_round, n + 1), denied_line(worn.ip)))
-        spent_from_log(es, attack_round)
+        deny_spent(attack_round, worn.ip, seconds=n + 1)
         following = origins.following_of(origins.rows(attack_round))
         if following is not None:
             origins.switch(attack_round, service.range_of(attack_round), worn, following.ip)

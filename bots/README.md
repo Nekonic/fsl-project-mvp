@@ -96,11 +96,10 @@ The provider turns these into its model's own message format. A `Turn` with no c
 
 ## Origins
 
-The attacker plays from a set of source addresses (origins). An origin is spent when the WAF's nginx error log
-names it in an `access forbidden by rule` line (a `deny`) or a `limiting requests` line (a limit_req). A CRS
-rule's 403 does not spend it. A rate limit below twice the busiest benign customer's per-origin rate is refused
-at the reload. A zone keyed by anything but the client address spends nothing, and the defender is warned
-instead (`limit.shared_key`).
+The attacker plays from a set of source addresses (origins). An origin is spent when a WAF version the defender
+reloads holds an nginx `deny` that covers it, at the moment that version goes live. A CRS rule's 403, a
+ModSecurity IP rule and a limit_req spend nothing. A rate limit below twice the busiest benign customer's
+per-origin rate is refused at the reload.
 
 Every successful attack answer carries `remaining: {origin: {id, label, ip}, left, total, spent, origin_spent}`,
 and every attack answer, errors included, the headers `X-Origin` and `X-Origins-Left`. A spent origin stays
@@ -110,9 +109,8 @@ the player moves: `attack_choose_origin` (`{"ip": ...}`) wears the unspent origi
 the next unspent one after the worn one, and either stops the tool runs. A spent origin left behind is dropped
 at the infra edge, open connections included; an unspent one left behind stays unspent and choosable. The bot
 calls one of them itself after `origin.spent` for the address it wears, and may leave an unspent origin early
-the same way. The error log is read when the next API call for the
-round comes in, so a spend shows a moment after the request that caused it. When `left` is 0 every attack
-write answers `409 origins_spent` and the round ends.
+the same way. A spend is written when the defender's reload is recorded, at the moment that version went live.
+When `left` is 0 every attack write answers `409 origins_spent` and the round ends.
 
 ## The attack baseline and what is scored
 

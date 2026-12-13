@@ -11,8 +11,12 @@ export function addressList(addresses: string[]): string {
 
 type MistakeMade = Schemas["MistakeMade"];
 
-export function mistakeText(one: MistakeMade): string {
+type MistakeKind = MistakeMade["kinds"][number];
+
+export function mistakeText(one: MistakeMade, kind: MistakeKind): string {
   const engine = t(one.engine === "waf" ? "mistakes.engine.waf" : "mistakes.engine.ids");
+  if (kind === "replay_refused") return t("mistakes.replay_refused", { engine, requests: addressList(one.requests) });
+  if (kind === "customer_denied") return t("mistakes.customer_denied", { engine, addresses: addressList(one.addresses) });
   return t("mistakes.customer_refused", { engine, addresses: addressList(one.addresses) });
 }
 
@@ -21,5 +25,5 @@ export interface MistakeLine {
 }
 
 export function mistakeLines(made: MistakeMade[]): MistakeLine[] {
-  return made.map((one, at) => ({ line: `${at + 1}. ${clock(one.at)} ${mistakeText(one)}` }));
+  return made.flatMap((one, at) => one.kinds.map((kind) => ({ line: `${at + 1}. ${clock(one.at)} ${mistakeText(one, kind)}` })));
 }

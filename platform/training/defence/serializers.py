@@ -31,6 +31,7 @@ class MistakeMade(serializers.Serializer):
     engine = serializers.ChoiceField(choices=[("ids", "ids"), ("waf", "waf")])
     at = serializers.DateTimeField()
     addresses = serializers.ListField(child=serializers.CharField())
+    requests = serializers.ListField(child=serializers.CharField())
 
 
 class Mistakes(serializers.Serializer):

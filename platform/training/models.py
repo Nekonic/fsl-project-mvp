@@ -4,7 +4,8 @@ from django.conf import settings
 from django.db import models
 
 from cr.config import check_range
-from domain.round_rules import BOT, CUSTOMER_REFUSED, END_REASONS, HUMAN, Matchup, Phase
+from domain.round_rules import (BOT, CUSTOMER_DENIED, CUSTOMER_REFUSED, END_REASONS, HUMAN, REPLAY_REFUSED, Matchup,
+                                Phase)
 from domain.types import ACTION_KINDS, CORRELATION_STRATEGIES, ENGINES
 
 PROBLEM_SIDES = [("attack", "attack"), ("defence", "defence"), ("both", "both")]
@@ -377,7 +378,7 @@ class RuleSet(models.Model):
         constraints = [models.UniqueConstraint(fields=["round", "engine", "version"], name="one_rule_set_per_version")]
 
 
-MISTAKE_KINDS = [(CUSTOMER_REFUSED, CUSTOMER_REFUSED)]
+MISTAKE_KINDS = [(kind, kind) for kind in (CUSTOMER_REFUSED, CUSTOMER_DENIED, REPLAY_REFUSED)]
 
 
 class Mistake(models.Model):
@@ -388,6 +389,7 @@ class Mistake(models.Model):
     version = models.PositiveIntegerField()
     sha = models.CharField(max_length=64)
     addresses = models.JSONField(default=list)
+    cases = models.JSONField(default=list)
     at = models.DateTimeField()
 
     class Meta:

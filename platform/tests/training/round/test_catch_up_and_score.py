@@ -101,21 +101,22 @@ def test_spent_origins_end_a_round_whose_snapshot_has_no_benign_requests_with_no
     assert (running.phase, running.end_reason) == ("ended", "origins_spent") and customers.passes(running) == 0
 
 
-def test_a_read_spends_every_origin_the_waf_error_log_denies_and_the_round_ends(monkeypatch, running):
-    from testing.fakes import FakeElastic
+def test_a_reload_whose_deny_covers_every_origin_spends_them_at_its_time_and_ends_the_round(cloud, running):
+    from sandbox import crs
+    from sandbox import notices as wire
+    from training.round import notices
 
-    es = FakeElastic()
-    for n, origin in enumerate(running.origins.all()):
-        stamp = (running.started + timedelta(seconds=n + 1)).isoformat().replace("+00:00", "Z")
-        es.add(f"e{n}", {"@timestamp": stamp, "event": {"module": "nginx_error"}, "error": {
-            "message": f"2026/11/21 10:00:00 [error] 9#9: *1 access forbidden by rule, client: {origin.ip}, "
-                       'server: w1.range.fsl.aps.or.kr, request: "GET / HTTP/1.1", host: "w1.range.fsl.aps.or.kr"'}})
-    monkeypatch.setattr("telemetry.elastic.requests.post", es.post)
+    http = crs.WafConfig().files[3]
+    deadlines.pass_benign(running.pk)
+    gateway = cloud.in_slot(running.allocation.slot).defence.gateway
+    gateway.edited(http, "".join(f"deny {origin.ip};\n" for origin in running.origins.all()), reloaded=True)
 
-    service.read_logs(running)
+    notices.heard(wire.Notice("waf", running.allocation.slot, wire.WAF_RELOAD, ""))
 
-    assert service.end_if_due(running).end_reason == "origins_spent"
-    assert not running.origins.filter(spent_at=None).exists()
+    version = RuleSet.objects.filter(round=running, engine="waf", source="terminal").get()
+    ended = Round.objects.get(pk=running.pk)
+    assert {(origin.spent_at, origin.spent_by) for origin in running.origins.all()} == {(version.took_effect, "deny")}
+    assert (ended.phase, ended.end_reason) == ("ended", "origins_spent"), "owner 2026-12-13: reload 순간 (추천)"
 
 
 def test_an_alerts_request_while_elasticsearch_is_down_answers_elastic_unavailable_and_the_state_still_answers(

@@ -2,7 +2,6 @@ import { useResource, useSession } from "../api/hooks";
 import { Console } from "../console/Console";
 import { RoundHeader } from "../console/RoundHeader";
 import { SANDBOX_OPENS, layouts, type RailEntry } from "../layouts";
-import { LimitWarningBanner } from "../panes/LimitWarning";
 import { useAttackState } from "../panes/Origins";
 import type { Side } from "../panes/types";
 import type { PageProps } from "../routes";
@@ -41,7 +40,7 @@ export function SandboxConsole({ round, side }: { round: number; side: Side }) {
   const rail = useAttackRail(round, layouts.sandbox.rail);
   return (
     <Console spec={layouts.sandbox} round={round} side={side} title={t("page.console")} rail={rail} open={SANDBOX_OPENS[side]}
-      header={<><RoundHeader round={round} side={side} sandbox /><LimitWarningBanner round={round} /></>} />
+      header={<RoundHeader round={round} side={side} sandbox />} />
   );
 }
 

@@ -322,20 +322,26 @@ def nginx_texts(files: Mapping[str, str], config: WafConfig = WafConfig()) -> li
     return [text for path, text in files.items() if PurePosixPath(config.sites) in PurePosixPath(path).parents]
 
 
-def denied_addresses(files: Mapping[str, str], addresses: Sequence[str], config: WafConfig = WafConfig()) -> list[str]:
-    nginx = nginx_texts(files, config)
-    modsecurity = modsecurity_texts(files, config) if engine_refuses(files, config) else []
-    blocks = [block for text in nginx for block in access_blocks(text)]
+def _readable(addresses: Sequence[str]) -> list[tuple[str, ipaddress.IPv4Address | ipaddress.IPv6Address]]:
     found = []
     for given in addresses:
         try:
-            address = ipaddress.ip_address(given)
+            found.append((given, ipaddress.ip_address(given)))
         except ValueError:
             continue
-        if (any(denied_by_block(block, address) for block in blocks)
-                or any(denied_by_modsecurity(text, address) for text in modsecurity)):
-            found.append(given)
     return found
+
+
+def nginx_denied(files: Mapping[str, str], addresses: Sequence[str], config: WafConfig = WafConfig()) -> list[str]:
+    blocks = [block for text in nginx_texts(files, config) for block in access_blocks(text)]
+    return [given for given, address in _readable(addresses) if any(denied_by_block(block, address) for block in blocks)]
+
+
+def denied_addresses(files: Mapping[str, str], addresses: Sequence[str], config: WafConfig = WafConfig()) -> list[str]:
+    by_nginx = set(nginx_denied(files, addresses, config))
+    modsecurity = modsecurity_texts(files, config) if engine_refuses(files, config) else []
+    return [given for given, address in _readable(addresses)
+            if given in by_nginx or any(denied_by_modsecurity(text, address) for text in modsecurity)]
 
 
 NGINX_TOKEN = re.compile(
@@ -463,6 +469,14 @@ def limits_in(files: Mapping[str, str], config: WafConfig = WafConfig()) -> list
             found.append(Limit(zone=zone, rate_rpm=rates.get(zone), burst=_nginx_number(burst or "") or 0,
                                unreadable_rate=zone in rates and rates[zone] is None))
     return found
+
+
+NGINX_REFUSALS = frozenset({"deny", "limit_req", "limit_conn", "return"})
+
+
+def can_refuse(files: Mapping[str, str], config: WafConfig = WafConfig()) -> bool:
+    return engine_refuses(files, config) or any(
+        words and words[0] in NGINX_REFUSALS for text in nginx_texts(files, config) for words in _nginx_statements(text))
 
 
 def limits_below(files: Mapping[str, str], floor_rpm: int, floor_burst: int,

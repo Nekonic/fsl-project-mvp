@@ -712,7 +712,7 @@ def forfeit(found: Round, player: Player) -> Round:
 
 
 def observe(found: Round, wait: bool = False) -> None:
-    with spend_locks_held:
+    with read_locks_held:
         lock = observe_locks.setdefault(found.pk, threading.Lock())
         taken = lock.acquire(blocking=False)
         if not taken and not wait:
@@ -723,7 +723,7 @@ def observe(found: Round, wait: bool = False) -> None:
     try:
         while True:
             losses.observe_effects(found, reach(found), attack.logged_actions(found), ends=end_so_far)
-            with spend_locks_held:
+            with read_locks_held:
                 if found.pk not in observe_again:
                     lock.release()
                     return
@@ -738,39 +738,36 @@ COMMANDS_READ = "reading commands"
 MISSIONS_NOTED = "noting mission steps"
 TERMINAL_RELOAD = "recording a reload done in a defence terminal"
 EDGE_KEPT = "keeping the edge's address sets"
-SPENDING = "spending origins from the WAF error log"
 OBSERVING = "observing effects"
-spend_locks: dict[int, threading.Lock] = {}
 observe_locks: dict[int, threading.Lock] = {}
 observe_again: set[int] = set()
-spend_locks_held = threading.Lock()
+read_locks_held = threading.Lock()
 
 
-def spend_alone(found: Round, wait: bool = False) -> None:
-    with spend_locks_held:
-        lock = spend_locks.setdefault(found.pk, threading.Lock())
-    if not lock.acquire(blocking=wait):
-        return
-    try:
-        attack.spend_from_log(found)
-    finally:
-        lock.release()
+def spent_by_versions(found: Round) -> int:
+    return sum(attack.spend_by_deny(found, version.files, version.took_effect)
+               for version in defence.terminal_versions(found))
+
+
+def terminal_reloads(found: Round) -> bool:
+    recorded = defence.record_terminal_reload(found)
+    defence.versions_checked(found)
+    spent_by_versions(found)
+    return recorded
 
 
 READS = (
-    (SPENDING, spend_alone),
     (ALERTS_READ, lambda found: alert_feed.ingest_alerts(found)),
     (OBSERVING, observe),
     (COMMANDS_READ, lambda found: attack.read_commands(found)),
     (MISSIONS_NOTED, lambda found: attack.note_missions(found)),
     ("ending the tool runs that finished", lambda found: attack.finished_runs(found)),
-    (TERMINAL_RELOAD, lambda found: defence.record_terminal_reload(found)),
-    ("counting the defender's mistakes", lambda found: defence.count_mistakes(found)),
+    (TERMINAL_RELOAD, lambda found: terminal_reloads(found)),
     ("the customers", lambda found: customers.catch_up(found)),
     (EDGE_KEPT, lambda found: origins.keep_edge(found)),
     ("settling the objectives", settle),
 )
-WAITING_READS = {SPENDING: lambda found: spend_alone(found, wait=True), OBSERVING: lambda found: observe(found, wait=True)}
+WAITING_READS = {OBSERVING: lambda found: observe(found, wait=True)}
 FINAL_READS = tuple((what, WAITING_READS.get(what, step)) for what, step in READS if what not in ("the customers", EDGE_KEPT))
 STARTUP_READS = tuple((what, step) for what, step in READS
                       if what in (TERMINAL_RELOAD, "ending the tool runs that finished", EDGE_KEPT))
@@ -778,6 +775,7 @@ STARTUP_READS = tuple((what, step) for what, step in READS
 
 def read_at_startup(found: Round) -> None:
     read_logs(found, STARTUP_READS)
+    end_if_due(found)
 
 
 def observed_and_ended(found: Round) -> None:
@@ -806,7 +804,7 @@ on_demand_locks: dict[tuple[int, str], threading.Lock] = {}
 def read_on_demand(found: Round, what: str) -> None:
     if found.phase != RUNNING:
         return
-    with spend_locks_held:
+    with read_locks_held:
         lock = on_demand_locks.setdefault((found.pk, what), threading.Lock())
     if not lock.acquire(blocking=False):
         return

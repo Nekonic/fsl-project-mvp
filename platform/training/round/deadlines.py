@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Callable, Hashable
 from datetime import UTC, datetime, timedelta
 
 from django.conf import settings
@@ -28,6 +29,44 @@ deleting_since: dict[int, float] = {}
 said_ready: dict[int, set[str]] = {}
 slot_changes = threading.Condition()
 slot_generations: dict[int, int] = {}
+
+
+class Coalesced:
+    def __init__(self, name: str):
+        self.name = name
+        self.lock = threading.Lock()
+        self.running: set[Hashable] = set()
+        self.queued: set[Hashable] = set()
+
+    def run(self, key: tuple, work: Callable[[], None]) -> None:
+        with self.lock:
+            if key in self.running:
+                self.queued.add(key)
+                return
+            self.running.add(key)
+        if not settings.READ_IN_BACKGROUND:
+            self.drained(key, work)
+            return
+        threading.Thread(target=self.apart, args=(key, work), name=f"{self.name}-{key[0]}-{key[1]}",
+                         daemon=True).start()
+
+    def apart(self, key: tuple, work: Callable[[], None]) -> None:
+        try:
+            self.drained(key, work)
+        finally:
+            connection.close()
+
+    def drained(self, key: tuple, work: Callable[[], None]) -> None:
+        while True:
+            try:
+                work()
+            except Exception:
+                logger.exception("%s %s %s: its work failed", self.name, *key)
+            with self.lock:
+                if key not in self.queued:
+                    self.running.discard(key)
+                    return
+                self.queued.discard(key)
 
 
 def round_end(round_id: int) -> tuple:

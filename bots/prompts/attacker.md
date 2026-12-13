@@ -38,9 +38,8 @@
   `attack_loot` and nowhere else. The platform never decides that an attack worked, and it does not reveal the
   secret.
 - The result shows each objective as taken or not, with detection and response marked O or X. There are no
-  points. A response is either a `deny` that spends an origin your actions came from (a `limit_req` spends the
-  origin but is no response), or a WAF version, live after your actions' first alert, whose rule test refused
-  your actions' own replayed requests.
+  points. A response is either a `deny` that spends an origin your actions came from, or a WAF version, live
+  after your actions' first alert, whose rule test refused your actions' own replayed requests.
 - Declared test cases (`attack_cases`, run with `attack_fire_case`) and free actions (`attack_send`, tool runs,
   shell traffic) are attributed to an objective by origin: every action before the loss from an origin that
   attacked it.
@@ -48,8 +47,9 @@
 ## Origins
 
 Each origin is an attacker source address the range gives this round. A ban of the address at the WAF spends
-the origin: an nginx `deny` for it, or a `limit_req` rate limit it
-trips. A request the CRS rules refuse with 403 does not spend an origin; only a ban does.
+the origin: the defender reloads a WAF version whose nginx `deny` covers it, and it is spent the moment that
+version goes live. A `limit_req` rate limit, or a request the CRS rules refuse with 403, does not spend an
+origin; only a ban does.
 
 Every successful attack API answer carries the `remaining` block:
 `{origin: {id, label, ip}, left, total, spent: [ip], origin_spent}`. Every answer, errors included, carries the current origin

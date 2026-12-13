@@ -17,7 +17,8 @@ COORDINATORS = ("training/round/lifecycle.py", "training/round/allocation.py",
                 "training/round/site.py", "training/round/retention.py", "training/traffic/customers.py",
                 "training/content/checks.py", "training/content/trials.py", "training/content/scratch.py",
                 "training/round/bot_runs.py", "training/round/records.py",
-                "training/round/debrief.py", "training/round/deadlines.py", "training/round/notices.py")
+                "training/round/debrief.py", "training/round/deadlines.py", "training/round/notices.py",
+                "training/round/reloads.py")
 LAYERS = (
     (HTTP_LAYER, HTTP),
     (0, ("domain/*",)),
@@ -460,6 +461,12 @@ def test_the_checker_sees_attack_reaching_past_its_owner_row():
                                                                     "training/round/lifecycle.py"]
     assert attack_strays("training/attack/views.py", reached) == ["sandbox/suricata.py",
                                                                   "training/round/lifecycle.py"]
+
+
+def test_mistakes_are_counted_at_the_reload_never_from_the_waf_log():
+    assert not [dotted for dotted in imports("training/defence/mistakes.py") if dotted.startswith("telemetry.waf_log")
+                or dotted == "telemetry.elastic"], "user-orders #210: WAF로그를 왜읽어? 읽으면 안돼"
+    assert resolved("telemetry.waf_log") not in targets("training/defence/mistakes.py")
 
 
 SIDES = ("training/attack", "training/defence")

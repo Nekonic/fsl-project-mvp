@@ -1,62 +1,19 @@
 from __future__ import annotations
 
 import logging
-import threading
-from collections.abc import Callable, Hashable
-
-from django.conf import settings
-from django.db import connection
 
 from sandbox import notices as wire
 from training.attack import actions as attack
 from training.attack import origins
 from training.defence import rules as defence
 from training.models import Round
-from training.round import deadlines, lifecycle
+from training.round import deadlines, lifecycle, reloads
 
 TRAILING_SECONDS = 1.0
 SNAPSHOTS = "snapshots"
 
 logger = logging.getLogger(__name__)
-
-
-class Coalesced:
-    def __init__(self):
-        self.lock = threading.Lock()
-        self.running: set[Hashable] = set()
-        self.queued: set[Hashable] = set()
-
-    def run(self, key: tuple, work: Callable[[], None]) -> None:
-        with self.lock:
-            if key in self.running:
-                self.queued.add(key)
-                return
-            self.running.add(key)
-        if not settings.READ_IN_BACKGROUND:
-            self.drained(key, work)
-            return
-        threading.Thread(target=self.apart, args=(key, work), name=f"notice-{key[0]}-{key[1]}", daemon=True).start()
-
-    def apart(self, key: tuple, work: Callable[[], None]) -> None:
-        try:
-            self.drained(key, work)
-        finally:
-            connection.close()
-
-    def drained(self, key: tuple, work: Callable[[], None]) -> None:
-        while True:
-            try:
-                work()
-            except Exception:
-                logger.exception("slot %s: the work of its %s notice failed", *key)
-            with self.lock:
-                if key not in self.queued:
-                    self.running.discard(key)
-                    return
-                self.queued.discard(key)
-
-
-jobs = Coalesced()
+jobs = deadlines.Coalesced("notice")
 listener: wire.Listener | None = None
 
 
@@ -65,18 +22,13 @@ def running_round(slot: int) -> Round | None:
             .filter(phase=lifecycle.RUNNING, allocation__slot=slot, allocation__closed=None).order_by("-pk").first())
 
 
-def waf_reloaded(found: Round) -> None:
-    with defence.engine_held(found, defence.ENGINE_WAF):
-        defence.record_waf_terminal_reload(found)
-
-
 def ids_reloaded(found: Round) -> None:
     with defence.engine_held(found, defence.ENGINE_IDS):
         defence.record_ids_terminal_reload(found)
 
 
 def snapshots_read(found: Round) -> None:
-    waf_reloaded(found)
+    reloads.waf_reloaded(found)
     ids_reloaded(found)
 
 
@@ -86,7 +38,7 @@ def runs_ended(found: Round) -> None:
 
 
 ON_ROUND = {
-    wire.WAF_RELOAD: lambda found: waf_reloaded(found),
+    wire.WAF_RELOAD: lambda found: reloads.waf_reloaded(found),
     wire.IDS_RELOAD: lambda found: ids_reloaded(found),
     wire.WAF_FLOOR: lambda found: defence.answer_waf_reload(found),
     wire.EDGE_LOADED: lambda found: origins.keep_edge(found),

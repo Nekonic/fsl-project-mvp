@@ -10,7 +10,7 @@ import { rangeCrumbs } from "./Result";
 import { endedByText, endedReason, playsTheWargame } from "./roundText";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
-import { t, tFor, type StringParams } from "../strings";
+import { t, tFor, type StringKey, type StringParams } from "../strings";
 import {
   Badge, Badges, ErrorNotice, KeyValue, Loading, Notice, PageBody, Parts, Stack, Table, Task, Text, type Column,
 } from "../ui";
@@ -102,6 +102,15 @@ function paramsOf(row: TimelineRow, marks: ObjectiveMark[], pending: boolean, en
   if (typeof row.count === "number") params.count = row.count;
   if (typeof row.alerts === "number") params.alerts = row.alerts;
   return params;
+}
+
+const MISTAKE_ROWS: Record<string, StringKey> = {
+  customer_denied: "debrief.row.defence.mistake.customer_denied",
+  replay_refused: "debrief.row.defence.mistake.replay_refused",
+};
+
+export function mistakeRowKey(row: TimelineRow): StringKey {
+  return (typeof row.mistake === "string" && MISTAKE_ROWS[row.mistake]) || "debrief.row.defence.mistake";
 }
 
 function mistakeFacts(made: TimelineRow): Fact[] {
@@ -307,7 +316,7 @@ export function rowParts(row: TimelineRow, marks: ObjectiveMark[] = [], pending 
   if (row.kind === "objective.lost" && row.penalty === true) return parts(t("debrief.row.objective.lost_by_penalty", params), { sub: [t("debrief.penalty_rule")] });
   if (row.kind === "objective.lost") return parts(eventText(row, params), { sub: timedByLines(row), rules: ownRuleLines(row) });
   if (row.kind === "round.ended") return parts(t("debrief.row.round.ended"), { sub: [params.reason ? String(params.reason) : ""].filter(Boolean) });
-  if (row.kind === "defence.mistake") return parts(t("debrief.row.defence.mistake", params), { facts: mistakeFacts(row) });
+  if (row.kind === "defence.mistake") return parts(t(mistakeRowKey(row), params), { facts: mistakeFacts(row) });
   if (fromSitePane(row)) return parts(t("debrief.site_requests"), { facts: actionFacts(row), rules: ownRuleLines(row) });
   if (row.kind === "free_actions") return parts(eventText(row, params), { facts: actionFacts(row).filter(([label]) => label !== t("col.origin_ip")), rules: ownRuleLines(row) });
   return parts(eventText(row, params), { rules: ownRuleLines(row) });

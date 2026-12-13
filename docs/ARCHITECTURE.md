@@ -197,7 +197,7 @@ range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`,
 | L5 | `scoring/*` |
 | L6 | `training/round/auth.py`, `training/content/catalog.py`, `training/content/problems.py`, `training/content/bot_catalog.py`, `training/content/wargames.py` |
 | L7 양쪽 | `training/attack/actions.py`, `training/attack/origins.py`, `training/attack/missions.py`, `training/defence/*` |
-| L8 조정 | `training/round/lifecycle.py`, `training/round/allocation.py`, `training/round/site.py`, `training/round/retention.py`, `training/traffic/customers.py`, `training/content/checks.py`, `training/content/trials.py`, `training/content/scratch.py`, `training/round/bot_runs.py`, `training/round/records.py`, `training/round/debrief.py`, `training/round/deadlines.py`, `training/round/notices.py` |
+| L8 조정 | `training/round/lifecycle.py`, `training/round/allocation.py`, `training/round/site.py`, `training/round/retention.py`, `training/traffic/customers.py`, `training/content/checks.py`, `training/content/trials.py`, `training/content/scratch.py`, `training/round/bot_runs.py`, `training/round/records.py`, `training/round/debrief.py`, `training/round/deadlines.py`, `training/round/notices.py`, `training/round/reloads.py` |
 | HTTP | `views*.py`, `serializers.py`, `urls.py`, `cr/urls.py`, `cr/handler.py`, `cr/schema.py`, `cr/settings.py`, `cr/strings.py`, `cr/wsgi.py`, `cr/slow_requests.py`, `cr/secure_cookies.py`, `cr/passwords.py`, `terminal_shell.py`, `manage.py`, `management/commands/*`, `apps.py`, 마이그레이션 |
 
 주요 규칙(번호는 테스트 이름의 번호):
@@ -302,6 +302,8 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                player_tokens.py  플레이어 토큰 해시, 발급, 회수
                views_base.py  RoundAPIView: view마다 reads_on_demand에 적은 읽기(알림 등)만 그 요청에서 함
                deadlines.py   타이머(cr/clock.py)를 거는 곳: 라운드 제한 시간, 정상 요청 pass, 판정, 할당 만료, 시작 버림, 닫기 보류, 점검 만료, 보관 기간, slot 만들기·지우기. 플랫폼이 뜰 때 cr/wsgi.py가 저장소에서 다시 걺(arm_from_store)
+               reloads.py     터미널 WAF reload를 받는 라운드 쪽: 버전 기록, deny 검사, 그 버전의 deny가 덮는 출발지 IP 소진,
+                              정상 요청 replay(라운드마다 하나씩, scratch가 바쁘면 기다림), 실수가 나오면 이전 버전으로 되돌림
                site.py(사이트 패널 프록시)  views.py(라운드, 할당, 스태프 range API)
                retention.py   닫힌 지 CR_RETAIN_CLOSED_MINUTES(기본 60분)가 지난 할당을 라운드, 이벤트, 알림과 함께 지움.
                               지우기 전에 시작한 라운드마다 RoundRecord를 남김. 할당이 닫힐 때 거는 타이머(deadlines.prune_due,
@@ -661,21 +663,33 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   멈추고, `sudo nginx -t`, `-T`도 지금 파일에 같은 검사를 돌림. 센서의 래퍼(`deploy/roles/infra/suricatasc`)도
   `config: logging` 검사를 스냅샷에 돌려 걸리면 불러오기 전에 멈춤.
 - WAF reload는 nginx 그대로 적용되고 터미널에는 nginx가 찍는 것만 나옴(2026-12-06 결정, user-orders #162). 막힌 정상
-  요청 목록, 실수 횟수, 검사 중 줄은 없음. 정상 고객을 막는 파일도 다른 파일처럼 적용되고, 방어자는 로그로 알게 됨.
+  요청 목록, 실수 횟수, 검사 중 줄은 없음. 정상 고객을 막는 파일도 일단 적용되고, 아래 검사에서 실수가 나오면
+  플랫폼이 직전 버전으로 되돌림(2026-12-13, user-orders #210).
   거부는 하나뿐임: 래퍼(`deploy/roles/waf/nginx`)는 스냅샷의 nginx 방어 파일에 `limit_req`나 `limit_req_zone`이 있고
   해시가 플랫폼이 직접 불러오는 중인 목록(`/var/lib/cr-reloaded/waf.passed`)에 없을 때만 `waf.request`를 쓰고
   `waf-floor` 알림을 보낸 뒤 파이프(`waf.answer`)를 60초 동안 한 번 읽음. 알림을 받은 플랫폼
   (`training/round/notices.py` → `rules.answer_waf_reload`)은 테스트 없이 워게임 하한(`limit_floor_rpm`,
   `limit_floor_burst`)만 보고 `pass`나 `floor`를 그 파이프에 씀. 하한보다 낮으면 래퍼가 하한을 찍고 거부하며
   실수로 치지 않음. 60초 안에 답이 없으면 거부함.
-- 실수(`training/defence/mistakes.py`)는 실제 고객이 막혔을 때만 셈. 라운드 읽기(`rules.count_mistakes`)가 WAF
-  access log(`telemetry/waf_log.customer_refusals`)에서 고객 주소(`sandbox/customers.py`)의 요청 가운데 WAF가 막은
-  것(ModSecurity나 `deny`의 403, upstream 없이 `limit_req`가 답한 429·503)을 찾아, 그때 적용돼 있던 WAF 버전마다
-  한 번(`kind: customer_refused`, `defence.mistake` 이벤트에 버전 번호) 셈. 라운드 시작 버전, 공격자의 막힌 요청,
-  크롤러 주소(`Round.traffic["crawler_addresses"]`)의 막힌 요청, 방어자 site 창의 요청(allocation의 `browse_marker`가
-  `request_id`인 것), IDS 변경은 세지 않음. 라운드 스냅샷에 정상 요청(`round.benign_cases`)이 없으면 고객이 오지 않아
-  실수도 세지 않음(`mistakes.counted_for`가 false). w1과 w2는 둘 다 정상 요청이 있어 실수를 셈(user-orders #189). AI 방어자는 세지 않음. 세 번째 실수로
-  라운드는 방어 실패(`defender_failed`)로 끝나고, 콘솔 머리줄의 남은 기회는 `defence.mistake`를 따라 줄어듦.
+- 실수(`training/defence/mistakes.py`)는 WAF 로그를 읽지 않고 터미널 WAF 버전을 기록할 때 셈(user-orders #210).
+  버전을 기록하면(`rules.record_waf_reload`) 바로 deny 검사를 함(`rules.deny_checked`: 그 버전의 nginx `deny`나,
+  엔진이 켜져 있을 때 ModSecurity `@ipMatch`가 고객 주소를 덮는지, `crs.denied_addresses`. 고객 주소는
+  `sandbox/customers.py`, 크롤러 주소 `Round.traffic["crawler_addresses"]`는 뺌). 막을 수 있는 버전(`crs.can_refuse`:
+  마지막 `SecRuleEngine`이 On이거나 없음, `ctl:ruleEngine=On`, nginx 방어 파일의 `deny`, `limit_req`, `limit_conn`,
+  `return`)은 정상 요청 replay(아래 룰 테스트)가 끝날 때 정상 요청을 400이나 403(upstream 답 없음)으로 막았는지
+  봄(`rules.replay_checked`). 429, 503은 세지 않음. 버전마다 한 행(`Mistake`, `at`은 그 버전의 `took_effect`, `kind`는
+  `customer_denied`나 `replay_refused`. 둘 다 걸리면 한 행에 `addresses`와 `cases`를 같이 담고 결과 화면은 같은 번호로
+  두 줄을 보임), 세 행까지. 라운드 시작 버전, 플랫폼이 쓴 파일, 파일이 그대로인 reload, IDS 변경, AI 방어자는 세지
+  않음. 라운드 스냅샷에 정상 요청(`round.benign_cases`)이 없으면 실수도 세지 않음(`mistakes.counted_for`가 false).
+  w1과 w2는 둘 다 정상 요청이 있어 실수를 셈(user-orders #189). 저장된 옛 라운드의 `customer_refused`는 그대로 보임.
+- 실수가 처음 나온 버전이 아직 WAF의 마지막 버전이고 라운드가 도는 중이면, 플랫폼이 실수 없는 직전 버전의 파일을
+  되돌려 놓고 nginx를 reload함(`rules.put_previous_back` → `crs.apply`, 이벤트 `rule.rolled_back`). 그 사이 다른
+  버전을 reload했으면 실수만 세고 되돌리지 않음. 되돌리기는 플랫폼이 쓰는 것이라 방어자 버전도, 실수도, 대응도
+  아님. 그 버전이 `took_effect`에 소진한 출발지는 그대로 소진됨. 실수가 난 버전은 대응으로 세지 않음(`rules.applied`).
+- 세 번째 실수로 라운드는 방어 실패(`defender_failed`)로 끝남. 끝내기는 reload를 받은 작업
+  (`training/round/reloads.py`)이 아닌 다른 스레드에서 함(`lifecycle.apart` → `end_if_due`). 늦게 찾은 실수도
+  `took_effect`에 셈: 끝난 뒤 읽기(`lifecycle.terminal_reloads`)가 터미널 버전을 다시 검사하고, 판정이 replay를 마친 뒤
+  `fail_if_failed_first`를 다시 봄. 콘솔 머리줄의 남은 기회는 `defence.mistake`를 따라 줄어듦.
 - 룰 테스트는 터미널에서 적용된 WAF 버전마다 플랫폼이 뒤에서 돌림(`rules.replay_waf_versions`). 엔진이 받아들이고
   (WAF 임시 설정의 `nginx -t`) 라운드의 정상 케이스를 빠짐없이 시험해 하나도 막지 않아야 통과임(`passed`, 걸린
   케이스는 `failed_benign`, probes가 없는 정상 케이스는 `untested_benign`). 정상 요청이 없는 라운드는 막으면 안 되는 요청이 없으므로 받아들여지기만
@@ -684,9 +698,10 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   대응으로 세지 않은 WAF 버전마다 싣는, 재생에서 다시 보낸 공격 수와 막은 수(`attacks`, `attacks_refused`)뿐이고 화면은
   이 수를 보이지 않음. 버전의 `tested`와 `same_as_tested`(저장만 함, 버전 목록 API에 없음), 대응 O의 근거(`rules.applied`)가 이것을 씀.
   예전 테스트는 그 뒤에 온 공격을 재생하지 않았으므로 버전마다 새로 돌림.
+  reload를 받은 라운드 작업(`reloads.waf_reloaded`)은 replay를 라운드마다 하나씩 돌리고 scratch가 바쁘면 기다림.
   최종 판정(`lifecycle.judge_late`)은 아직 테스트가 없는 터미널 버전을 먼저 돌리고(`rules.versions_replayed`), 다른
-  테스트가 돌고 있으면 판정을 다음 읽기로 미룸. 라운드가 도는 동안 `defence_state`의 `mistakes.made`는 비어 있고 남은
-  기회만 나감. 막힌 요청의 시각은 access log의 `msec`으로 버전에 맞춤.
+  테스트가 돌고 있으면 끝날 때까지 기다림. 라운드가 도는 동안 `defence_state`의 `mistakes.made`는 비어 있고 남은
+  기회만 나감.
 - 플랫폼이 직접 불러오는 것(posture, 되돌리기, 점검의 DetectionOnly)만 `crs.apply`가 reload하는 동안 그
   해시(`crs.loaded_sha`, 방어 파일 다섯 개를 정해진 순서로 `sha256  경로` 줄로 늘어놓은 것의 sha256)를
   `/var/lib/cr-reloaded/waf.passed`에 넣었다 뺌. posture를 적용할 때 목록을 비움(`ruletest.forget_passed`).
@@ -827,14 +842,14 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 | 막은 방법 | 소진되나 |
 |---|---|
-| nginx `deny`(오류 로그 `access forbidden by rule`) | 됨 |
-| nginx `limit_req`(오류 로그 `limiting requests`) | 됨. 단 `rate`가 하한보다 낮거나 키에 클라이언트 주소가 없으면 안 됨 |
-| CRS 룰의 403 | 안 됨 |
-| `geo`와 `return 403` | 안 됨. 오류 로그에 남지 않음 |
+| 방어자가 reload한 WAF 버전의 nginx `deny`가 그 IP를 덮음 | 됨. 그 버전이 적용된 시각(`took_effect`)에 |
+| nginx `limit_req` | 안 됨(2026-12-13, user-orders #210) |
+| CRS 룰의 403, ModSecurity `@ipMatch` | 안 됨 |
+| `geo`와 `return 403` | 안 됨 |
 
 - `limit_req` 하한은 `platform/training/traffic/customers.yaml`에서 가장 바쁜 정상 고객 출발지의 분당 요청 수의 두 배임
   (`limit_floor_rpm`). 정상 요청이 있는 워게임은 모두 같은 하한(90 r/m, burst 4)이고, 없는 워게임은 하한이 없음.
-  하한에 걸리면 방어 쪽에 `limit.below_floor`, 주소 없는 키는 `limit.shared_key` 이벤트가 감.
+  하한보다 낮은 `limit_req`는 reload 때 거부됨.
 - 소진돼도 kali는 그 주소를 그대로 씀. 그 주소의 요청은 nginx까지 가서 `deny`면 403을, `limit_req`면 `limit_req_status`로
   정한 코드를 받음. 따로 정하지 않으면 nginx 기본값인 503임.
   공격 상태의 `remaining.origin_spent`가 참이 되고 콘솔은 현재 IP에 "차단됨"을 붙임.
@@ -848,11 +863,11 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - 정상 고객 요청은 인프라 VM에서 고객 주소로 나감. 고객 주소는 소진 대상이 아니고 공격 출발지와 겹치지 않음.
 
 
-- 소진 판정은 WAF nginx 오류 로그임. `log-shipper.conf`가 `/var/log/nginx/error.log`를 Tag `nginx-error`로
-  보내고, filebeat가 `message`를 `error.message`로 옮겨 모듈 `nginx_error`로 넣음. 라운드에 API 요청이 올 때
-  `telemetry.elastic.error_events`가 읽고 `telemetry.waf_log.refusal_in`이 `access forbidden by rule, client: <ip>`
-  (`deny`)와 `limiting requests, excess: ... by zone "<zone>", client: <ip>`(`limit_req`)를 골라냄.
-  dry run 줄, `delaying request`, ModSecurity의 403 줄은 고르지 않음.
+- 소진은 WAF 로그를 읽지 않고 reload 때 정함. 터미널 WAF 버전을 기록하면(`training/round/reloads.py`, 끝난 뒤
+  읽기와 플랫폼이 뜰 때 읽기는 `lifecycle.terminal_reloads`) `lifecycle.spent_by_versions`가 터미널 버전마다
+  `attack.spend_by_deny` → `origins.spent_by_deny`를 불러, 아직 소진되지 않은 출발지 가운데 그 버전의 nginx `deny`가
+  덮는 것(`crs.nginx_denied`, location 안의 `deny all`은 빼고)을 그 버전의 `took_effect`로 `spent_by: deny` 소진함.
+  라운드 시작과 끝 사이의 버전만 셈. 한 번 소진된 출발지는 처음 소진 시각을 지킴. nginx 오류 로그는 Kibana에만 감.
 - ModSecurity-nginx는 rewrite와 preaccess 단계에서 요청을 막고, nginx `deny`는 그 뒤 access 단계에서 실행됨.
   그래서 CRS가 먼저 막은 요청은 `deny`에 닿지 않아 `access forbidden by rule` 줄이 남지 않았음.
   `sites.conf`의 각 server는 `error_page 403 = @refused;`로 CRS의 403을 `location @refused`
@@ -861,14 +876,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `deny`는 `@refused`가 물려받지 않음.
 - `limit_req` 하한은 `domain.traffic.limit_floor`임. `platform/training/traffic/customers.yaml`의 `users`,
   `origins` 가중치, `rate`(없으면 초당 1건)로 가장 바쁜 고객 출발지의 분당 요청 수를 구하고 두 배를 함. `training.content.problems.snapshot`이 라운드 설정에
-  `limit_floor_rpm`으로 넣음. `limit_req` 줄이 나오면 `training.attack.origins.zones_at`이 그 줄의 시각에
-  적용돼 있던 WAF 버전(`RuleSet`, 시각은 `RuleSet.took_effect`: 기록된 reload 시각과 저장 시각 중 이른 쪽, reload 시각이 없으면 저장 시각)을
-  고르고 `sandbox.crs.limit_zones_in`이 그 버전 파일에서 `limit_req_zone`의 `rate`와 키를 읽음. 읽는 시점의 실행 중
-  설정은 보지 않음. 키에 `$binary_remote_addr`나 `$remote_addr`가 없는 zone은 모든 클라이언트가 나눠 쓰므로
-  하한이 있든 없든 소진하지 않고 방어 쪽에 `limit.shared_key`를 한 번 남김. zone의 rate가 하한보다 낮으면
-  소진하지 않고 방어 쪽에 `limit.below_floor`를 한 번 남김. 하한이 있을 때 그 버전이 선언하지 않은 zone도
-  소진하지 않음.
-- 출발지는 WAF에서 셈. 소진(`deny`, `limit_req`)은 WAF가 하고, Suricata는 알림만 내기 때문임.
+  `limit_floor_rpm`으로 넣음. `RuleSet.took_effect`는 기록된 reload 시각과 저장 시각 중 이른 쪽이고, reload 시각이 없으면 저장 시각임.
+- 출발지는 WAF에서 셈. 소진(`deny`)은 WAF 버전이 하고, Suricata는 알림만 내기 때문임.
 - 출발지가 소진되면 `origins.announce`가 이벤트만 남김. 공격자가 `attack_choose_origin`이나
   `attack_next_origin`을 부르면 `origins.switch`가 고른 출발지에 `Origin.worn_at`을 적어 입히고, kali가 입지 않은
   소진 출발지 가운데 아직 `left_at`이 없는 것에 `left_at`을 적고, `sandbox.edge.spend`가 그 주소를 `spent`
@@ -911,7 +920,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 |---|---|
 | `round.starting`(시작 준비에 들어감, 시작을 누른 시각을 담음), `round.started`, `round.ending`(끝내기 시작, 이유를 담음), `round.ended`, `round.judged`, `player.joined` | 양쪽 |
 | `action.sent`, `tool.started`, `tool.ended`, `command.run`, `commands.stopped`, `commands.unmarked`, `origin.spent`, `origin.switched`, `origins.spent`, `loot.refused`, `mission.done`(미션 단계 하나가 끝남. 단계가 보이는 라운드, 곧 샌드박스 라운드와 문제가 단계를 정한 라운드에서만 남김. 레드팀 메모가 읽음) | 공격, 스태프 |
-| `alert.seen`, `rule.applied`, `rule.refused`, `limit.below_floor`, `limit.shared_key`, `defence.mistake`, `origin.refused`(deny나 limit_req로 공격자 IP 하나를 막음) | 방어, 스태프 |
+| `alert.seen`, `rule.applied`, `rule.refused`, `rule.rolled_back`(실수가 나온 버전을 플랫폼이 직전 버전으로 되돌림), `defence.mistake`, `origin.refused`(deny로 공격자 IP 하나를 막음) | 방어, 스태프 |
 | `objective.lost` | 양쪽(누구 행동인지는 스태프만, 방어 실패로 잃은 것은 `penalty: true`) |
 
 점수와 판정은 행(`Action`, `Detection`, `ObjectiveLoss`, `RuleTest`, `RuleSet`)을 읽습니다. 이벤트는 피드로만 쓰고, `mission.done`만 레드팀 메모의 단계 완료를 담습니다.

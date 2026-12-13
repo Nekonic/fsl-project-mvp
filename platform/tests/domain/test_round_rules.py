@@ -14,6 +14,7 @@ from domain.round_rules import (
     final_reason,
     may_end,
     may_start_scored,
+    mistake_kinds,
     mistakes_counted,
     mistakes_left,
     one_player_holds_both_seats,
@@ -42,6 +43,13 @@ def test_a_human_defender_s_third_mistake_ends_the_round_and_a_bot_s_never_does(
     assert ended(state(defender_mistakes=2, defender_counted=True)) is None
     assert ended(state(defender_mistakes=3, defender_counted=True, objectives_lost=2)) == "defender_failed"
     assert ended(state(defender_mistakes=5, defender_counted=False)) is None
+
+
+def test_a_mistake_holds_the_kind_of_each_check_that_found_it():
+    assert mistake_kinds([], ["73.0.0.11"]) == ("customer_denied",)
+    assert mistake_kinds([{"case": "normal-search"}], []) == ("replay_refused",)
+    assert mistake_kinds([{"case": "normal-search"}], ["73.0.0.11"]) == ("customer_denied", "replay_refused")
+    assert mistake_kinds([], []) == ()
 
 
 def test_a_third_mistake_made_before_the_time_limit_ends_the_round_as_defender_failed_though_read_after_it():

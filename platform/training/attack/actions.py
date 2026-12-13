@@ -240,8 +240,8 @@ def writable(found: Round) -> None:
     origins.allow_writes(found)
 
 
-def spend_from_log(found: Round) -> int:
-    fallen = origins.spent_by_log(found)
+def spend_by_deny(found: Round, files: Mapping[str, str], at: datetime) -> int:
+    fallen = origins.spent_by_deny(found, files, at)
     origins.announce(found, fallen)
     return len(fallen)
 

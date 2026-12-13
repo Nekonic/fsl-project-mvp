@@ -4339,8 +4339,13 @@ components:
     MistakeKindEnum:
       enum:
       - customer_refused
+      - customer_denied
+      - replay_refused
       type: string
-      description: '* `customer_refused` - customer_refused'
+      description: |-
+        * `customer_refused` - customer_refused
+        * `customer_denied` - customer_denied
+        * `replay_refused` - replay_refused
     MistakeMade:
       type: object
       properties:
@@ -4357,11 +4362,16 @@ components:
           type: array
           items:
             type: string
+        requests:
+          type: array
+          items:
+            type: string
       required:
       - addresses
       - at
       - engine
       - kinds
+      - requests
     Mistakes:
       type: object
       properties:
@@ -5355,11 +5365,16 @@ components:
           type: array
           items:
             type: string
+        requests:
+          type: array
+          items:
+            type: string
       required:
       - addresses
       - at
       - engine
       - kinds
+      - requests
     SendRequestRequest:
       type: object
       properties:

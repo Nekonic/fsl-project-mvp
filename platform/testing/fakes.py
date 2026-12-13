@@ -333,6 +333,7 @@ class Gateway(Recorded):
     files: dict[str, str] = field(default_factory=lambda: {path: "" for path in WAF_FILES})
     blocks: dict[str, str] = field(default_factory=dict)
     refused_paths: tuple[str, ...] = ()
+    limited: tuple[str, ...] = ()
     nginx_errors: str = ""
     reload_fails: str = ""
     workers: int = 1
@@ -354,6 +355,8 @@ class Gateway(Recorded):
     def answered(self, marker: str, url: str) -> str:
         if marker in self.blocks or any(path in url for path in self.refused_paths):
             return "403 "
+        if marker in self.limited:
+            return "429 "
         recorded = next((probe.get("response") for probe in self.probes if probe.get("marker") == marker), None)
         status = (recorded or {}).get("status") or 200
         return f"{status} {status}"

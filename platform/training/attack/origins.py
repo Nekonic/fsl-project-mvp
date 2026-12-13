@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import random
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -11,17 +11,16 @@ from django.utils import timezone
 from cr import errors
 from cr.config import configured
 from domain import addresses as drawing
-from domain.types import ENGINE_WAF, RESPONSE_ORIGIN, ResponseRecord
+from domain.types import RESPONSE_ORIGIN, ResponseRecord
 from sandbox import attacker as box
 from sandbox import crs, customers, edge
 from sandbox.substrate import range_of
 from telemetry import waf_log
 from telemetry import events as log
 from telemetry.models import AccessCursor
-from training.models import Origin, Round, RuleSet
+from training.models import Origin, Round
 
 PROXY = "proxy"
-ERROR_PAGES = 10
 GIVEN_UP = "player"
 ORIGIN_SWITCHED = "origin.switched"
 
@@ -268,23 +267,6 @@ def closed_at_the_edge(fallen: Sequence[Origin], router, settings) -> list[error
     return refused
 
 
-def floor_of(found: Round) -> int | None:
-    return (found.snapshot.get("round") or {}).get("limit_floor_rpm")
-
-
-def waf_versions(found: Round) -> list[tuple[datetime, crs.LimitZones]]:
-    waf = configured().waf
-    return [(held.took_effect, crs.limit_zones_in("\n".join(crs.nginx_texts(held.files, waf))))
-            for held in RuleSet.objects.filter(round=found, engine=ENGINE_WAF).order_by("version")]
-
-
-def zones_at(versions: Sequence[tuple[datetime, crs.LimitZones]], at: datetime) -> crs.LimitZones:
-    in_force = [zones for since, zones in versions if since <= at]
-    if in_force:
-        return in_force[-1]
-    return versions[0][1] if versions else crs.LimitZones(rates={}, shared=frozenset())
-
-
 def keep_cursor(held: AccessCursor, key: str, merged) -> None:
     with transaction.atomic():
         fresh = AccessCursor.objects.select_for_update().get(pk=held.pk)
@@ -293,65 +275,18 @@ def keep_cursor(held: AccessCursor, key: str, merged) -> None:
     held.cursor = fresh.cursor
 
 
-def warned_once(found: Round, held: AccessCursor, key: str, kind: str, body: dict) -> None:
-    warned = held.cursor.get("limit_warned", {})
-    told = set(warned.get(str(found.pk), []))
-    if key in told:
-        return
-    log.append(found.pk, kind, body, player_side="defence")
-    keep_cursor(held, "limit_warned", lambda kept: {**(kept or {}), str(found.pk): sorted(
-        set((kept or {}).get(str(found.pk), [])) | told | {key})})
-
-
-def counted(found: Round, refusal: waf_log.Refusal, held: AccessCursor,
-            versions: Sequence[tuple[datetime, crs.LimitZones]]) -> bool:
-    if refusal.by == waf_log.DENY:
-        return True
-    zones = zones_at(versions, refusal.at)
-    if refusal.zone in zones.shared:
-        warned_once(found, held, f"shared:{refusal.zone}", "limit.shared_key", {"zone": refusal.zone})
-        return False
-    floor = floor_of(found)
-    if not floor:
-        return True
-    rate = zones.rates.get(refusal.zone)
-    if rate is None:
-        return False
-    if rate < floor:
-        warned_once(found, held, f"{refusal.zone}:{rate}", "limit.below_floor",
-                    {"zone": refusal.zone, "rate_rpm": rate, "floor_rpm": floor})
-        return False
-    return True
-
-
 def within(found: Round, at: datetime) -> bool:
-    return (found.started is not None and at >= found.started
-            and (found.ends_at is None or at <= found.ends_at))
+    ended = found.ended or found.ends_at
+    return found.started is not None and at >= found.started and (ended is None or at <= ended)
 
 
-def spent_by_log(found: Round) -> list[Origin]:
-    open_ips = {row.ip for row in rows(found) if row.spent_at is None}
-    if not open_ips or not found.counts_play:
+def spent_by_deny(found: Round, files: Mapping[str, str], at: datetime) -> list[Origin]:
+    open_ips = [row.ip for row in rows(found) if row.spent_at is None]
+    if not open_ips or not found.counts_play or not within(found, at):
         return []
-    held, _ = AccessCursor.objects.get_or_create(allocation=found.allocation)
-    cursor = held.cursor.get("errors")
-    versions: list[tuple[datetime, crs.LimitZones]] | None = None
-    fallen: list[Origin] = []
-    for _ in range(ERROR_PAGES):
-        found_refusals, moved = waf_log.refusals(found, cursor)
-        for refusal in found_refusals:
-            if refusal.ip not in open_ips or not within(found, refusal.at):
-                continue
-            if refusal.by == waf_log.LIMIT_REQ and versions is None:
-                versions = waf_versions(found)
-            if not counted(found, refusal, held, versions or []):
-                continue
-            row = marked_spent(found, refusal.ip, refusal.at, refusal.by)
-            if row is not None:
-                open_ips.discard(row.ip)
-                fallen.append(row)
-        keep_cursor(held, "errors", lambda _kept, moved=moved: moved)
-        if moved == cursor or not open_ips:
-            break
-        cursor = moved
+    fallen = []
+    for ip in crs.nginx_denied(files, open_ips, configured().waf):
+        row = marked_spent(found, ip, at, waf_log.DENY)
+        if row is not None:
+            fallen.append(row)
     return fallen

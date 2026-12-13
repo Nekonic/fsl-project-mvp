@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -131,6 +132,13 @@ def final_reason(reason: str, state: RoundState) -> str:
 
 MISTAKES_ALLOWED = 3
 CUSTOMER_REFUSED = "customer_refused"
+CUSTOMER_DENIED = "customer_denied"
+REPLAY_REFUSED = "replay_refused"
+
+
+def mistake_kinds(refused_requests: Sequence, customers_denied: Sequence) -> tuple[str, ...]:
+    return tuple(kind for kind, found in ((CUSTOMER_DENIED, customers_denied), (REPLAY_REFUSED, refused_requests))
+                 if found)
 
 
 def mistakes_counted(matchup: str) -> bool:

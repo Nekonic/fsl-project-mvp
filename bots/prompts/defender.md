@@ -14,8 +14,8 @@ are no points.
    when the target's own stored data says the attacker took it.
 2. **Detection** is O when an action from an origin that attacked the objective drew an alert that mentions
    the attack's mechanism (corroborated).
-3. **Response** is O when, before the objective fell, an origin the attack came from was spent by a `deny` (in
-   the WAF error log; a `limit_req` spends the origin but is no response), or a WAF version went live after the attack's first alert whose rule
+3. **Response** is O when, before the objective fell, an origin the attack came from was spent by a `deny` of
+   a WAF version you reloaded, or a WAF version went live after the attack's first alert whose rule
    test replayed the attack's own requests and refused the attack. An IDS version never counts as a response:
    the IDS only alerts. The time from the objective's first attack action to the first response is reported beside it.
 
@@ -37,13 +37,12 @@ has not shown itself, whatever the request counts are.
 
 ## Refusals, origins and the rule engine
 
-The attacker plays from a few source addresses. An nginx `deny` for one of them, or a limit_req limit it
-trips, spends that address; the attacker keeps it until they choose another, and the edge drops it then; when
-every address is spent the round ends. A CRS 403
-spends nothing. A rate limit below the round's floor (twice the busiest benign customer's rate, a burst the flows
-a customer keeps open) is refused at the reload, which prints the floor. A zone keyed by anything but the client
-address (`$binary_remote_addr`, `$remote_addr`) is shared by every client: it spends nothing and you are
-warned (`limit.shared_key`). A refusal of benign traffic is a false positive.
+The attacker plays from a few source addresses. A WAF version you reload whose nginx `deny` covers one of them
+spends that address the moment the version goes live; the attacker keeps it until they choose another, and the
+edge drops it then; when every address is spent the round ends. A CRS 403, a ModSecurity `@ipMatch` rule and a
+limit_req limit spend nothing. A rate limit below the round's floor (twice the busiest benign customer's rate, a
+burst the flows a customer keeps open) is refused at the reload, which prints the floor. A refusal of benign
+traffic is a false positive.
 
 The WAF starts every round in `DetectionOnly`: CRS logs and alerts but refuses nothing; the rule engine
 line at the end of `crs-setup.conf` says the mode. To make CRS refuse requests, change it from `DetectionOnly`

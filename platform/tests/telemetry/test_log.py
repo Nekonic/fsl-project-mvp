@@ -18,8 +18,8 @@ SPEC_VISIBILITY = {
     "origin.spent": "attack", "origin.switched": "attack", "origins.spent": "attack", "loot.refused": "attack",
     "mission.done": "attack",
     "alert.seen": "defence", "rule.applied": "defence",
-    "rule.refused": "defence", "defence.mistake": "defence",
-    "limit.below_floor": "defence", "limit.shared_key": "defence", "origin.refused": "defence",
+    "rule.refused": "defence", "rule.rolled_back": "defence", "defence.mistake": "defence",
+    "origin.refused": "defence",
     "objective.lost": "both",
 }
 AUDIENCES = {

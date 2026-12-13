@@ -445,6 +445,34 @@ def test_a_modsecurity_deny_of_an_address_counts_only_while_the_engine_refuses()
 IP_DENY = 'SecRule REMOTE_ADDR "@ipMatch {listed}" "id:1001,phase:1,{action}"\n'
 
 
+def test_only_an_nginx_deny_spends_an_origin_a_modsecurity_ip_match_does_not():
+    origins = ["5.188.10.10", "73.0.0.10"]
+    matched = IP_DENY.format(listed="5.188.10.10", action="deny")
+
+    assert crs.nginx_denied({HTTP: "deny 5.188.10.10;\n"}, origins, WAF) == ["5.188.10.10"]
+    assert crs.nginx_denied({SERVER: "location /admin/ {\n    deny all;\n}\n"}, origins, WAF) == []
+    assert crs.nginx_denied({SETUP: "SecRuleEngine On\n", EXCLUSIONS: matched}, origins, WAF) == [], (
+        "user-orders #174: a ModSecurity refusal is no IP block")
+    assert crs.denied_addresses({SETUP: "SecRuleEngine On\n", EXCLUSIONS: matched}, origins, WAF) == ["5.188.10.10"]
+
+
+@pytest.mark.parametrize("files, refuses", [
+    ({SETUP: "SecRuleEngine DetectionOnly\n"}, False),
+    ({SETUP: "SecRuleEngine DetectionOnly\nSecRuleEngine On\n"}, True),
+    ({SETUP: ""}, True),
+    ({SETUP: "SecRuleEngine Off\n"}, False),
+    ({SETUP: "SecRuleEngine DetectionOnly\n", EXCLUSIONS: 'SecAction "id:1000,phase:1,pass,ctl:ruleEngine=On"\n'},
+     True),
+    ({SETUP: "SecRuleEngine DetectionOnly\n", HTTP: "deny 5.188.10.10;\n"}, True),
+    ({SETUP: "SecRuleEngine DetectionOnly\n", SERVER: "location /x/ { return 403; }\n"}, True),
+    ({SETUP: "SecRuleEngine DetectionOnly\n", SERVER: "limit_req zone=perip burst=4;\n"}, True),
+    ({SETUP: "SecRuleEngine DetectionOnly\n", SERVER: "limit_conn perip 4;\n"}, True),
+    ({SETUP: "SecRuleEngine DetectionOnly\n", SERVER: "# deny all;\nallow all;\n"}, False),
+])
+def test_a_version_can_refuse_when_its_engine_is_on_or_an_nginx_file_refuses(files, refuses):
+    assert crs.can_refuse({**{path: "" for path in WAF.files}, **files}, WAF) is refuses
+
+
 @pytest.mark.parametrize("files, denied", [
     ({HTTP: "deny unix:;\n"}, []),
     ({HTTP: "deny 73.0.0.300;\n"}, []),

@@ -1,6 +1,5 @@
 from dataclasses import replace
 from datetime import timedelta
-from unittest.mock import patch
 
 import pytest
 
@@ -61,25 +60,13 @@ def codes(answer) -> list[str]:
     return [error["code"] for error in answer.json()["errors"]]
 
 
-def denied_line(ip=RU) -> str:
-    return (f"2026/11/21 10:00:00 [error] 812#812: *41 access forbidden by rule, client: {ip}, server: w1.range.fsl.aps.or.kr, "
-            'request: "GET /admin/ HTTP/1.1", host: "w1.range.fsl.aps.or.kr"')
-
-
-def limited_line(ip=RU, zone="perip") -> str:
-    return (f'2026/11/21 10:00:00 [error] 812#812: *42 limiting requests, excess: 5.120 by zone "{zone}", '
-            f'client: {ip}, server: w1.range.fsl.aps.or.kr, request: "GET / HTTP/1.1", host: "w1.range.fsl.aps.or.kr"')
-
-
-def error_document(at, line: str) -> dict:
-    stamp = at.isoformat().replace("+00:00", "Z")
-    return {"@timestamp": stamp, "event": {"module": "nginx_error"}, "error": {"message": line}}
+SETUP, EXCLUSIONS, AFTER, HTTP, SERVER = config.WafConfig().files
 
 
 def after_start(found, seconds: float = 1.0):
     return found.started + timedelta(seconds=seconds)
 
 
-def spent_from_log(es, found) -> int:
-    with patch("telemetry.elastic.requests.post", es.post):
-        return service.spend_from_log(found)
+def deny_spent(found, *ips, seconds: float = 1.0) -> int:
+    return service.spend_by_deny(found, {HTTP: "".join(f"deny {ip};\n" for ip in ips or (RU,))},
+                                 after_start(found, seconds))

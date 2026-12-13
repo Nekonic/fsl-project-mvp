@@ -1,23 +1,18 @@
 from __future__ import annotations
 
-import threading
 from collections.abc import Sequence
-from datetime import datetime
 
 from django.db import IntegrityError, transaction
 
 from domain import round_rules
-from domain.round_rules import CUSTOMER_REFUSED, HUMAN, MISTAKES_ALLOWED, Phase
+from domain.round_rules import CUSTOMER_DENIED, CUSTOMER_REFUSED, HUMAN, MISTAKES_ALLOWED, REPLAY_REFUSED, Phase
 from domain.types import ENGINE_WAF
 from telemetry import events as log
-from telemetry import waf_log
 from training.models import Mistake, Player, Round, RuleSet
 
 DEFENCE = "defence"
-SETUP = "setup"
-
-_read_until: dict[tuple[int, str], str] = {}
-_read_lock = threading.Lock()
+TERMINAL = "terminal"
+COUNTED_KINDS = (CUSTOMER_DENIED, REPLAY_REFUSED)
 
 
 def counted_for(found: Round) -> bool:
@@ -25,8 +20,25 @@ def counted_for(found: Round) -> bool:
             and bool((found.snapshot.get("round") or {}).get("benign_cases")))
 
 
+def in_play(found: Round, version: RuleSet) -> bool:
+    ended = found.ended or found.ends_at
+    return (found.started is not None and version.took_effect >= found.started
+            and (ended is None or version.took_effect <= ended))
+
+
+def counts(found: Round, version: RuleSet, player: Player | None) -> bool:
+    return (version.engine == ENGINE_WAF and version.source == TERMINAL and found.judged_at is None
+            and player is not None and player.client == HUMAN and counted_for(found) and in_play(found, version))
+
+
 def count_of(found: Round) -> int:
     return Mistake.objects.filter(round=found, side=DEFENCE).count()
+
+
+def kinds_of(one: Mistake) -> list[str]:
+    if one.kind == CUSTOMER_REFUSED:
+        return [CUSTOMER_REFUSED]
+    return list(round_rules.mistake_kinds(one.cases, one.addresses))
 
 
 def summary(found: Round) -> dict:
@@ -35,61 +47,49 @@ def summary(found: Round) -> dict:
     return {
         "counted": counted_for(found), "allowed": MISTAKES_ALLOWED,
         "left": round_rules.mistakes_left(len(made)),
-        "made": [{"kind": one.kind, "engine": one.engine, "at": one.at, "kinds": [one.kind],
-                  "addresses": list(one.addresses)} for one in shown],
+        "made": [{"kind": one.kind, "engine": one.engine, "at": one.at, "kinds": kinds_of(one),
+                  "addresses": list(one.addresses),
+                  "requests": [case["request"] for case in one.cases if case.get("request")]} for one in shown],
     }
 
 
-def live_version(versions: Sequence[RuleSet], at: datetime) -> RuleSet | None:
-    live = None
-    for version in versions:
-        if version.took_effect <= at:
-            live = version
-    return live
+def failed_versions(found: Round) -> set[int]:
+    return set(Mistake.objects.filter(round=found, side=DEFENCE, engine=ENGINE_WAF, kind__in=COUNTED_KINDS)
+               .values_list("version", flat=True))
 
 
-def unread_refusals(found: Round, addresses: Sequence[str]) -> list[waf_log.CustomerRefusal]:
-    key = (found.pk, found.started.isoformat())
-    with _read_lock:
-        since = _read_until.get(key) or found.started.isoformat()
-    refused, moved = waf_log.customer_refusals(found, addresses, since)
-    with _read_lock:
-        _read_until[key] = moved
-    return refused
+def merged(held: Mistake, addresses: Sequence[str], cases: Sequence[dict]) -> Mistake:
+    held.addresses = sorted(set(held.addresses) | set(addresses))
+    held.cases = held.cases + [case for case in cases if case["case"] not in {one["case"] for one in held.cases}]
+    held.save(update_fields=["addresses", "cases"])
+    return held
 
 
-def customer_refusals(found: Round, player: Player | None, addresses: Sequence[str]) -> list[dict]:
-    if player is None or player.client != HUMAN or not addresses or found.started is None:
-        return []
-    browsed = found.allocation.browse_marker
-    refused = [one for one in unread_refusals(found, addresses) if not browsed or one.marker != browsed]
-    if not refused:
-        return []
-    versions = list(RuleSet.objects.filter(round=found, engine=ENGINE_WAF).order_by("version"))
-    by_version: dict[int, tuple[RuleSet, list[waf_log.CustomerRefusal]]] = {}
-    for one in refused:
-        if one.at < found.started or (found.ended is not None and one.at > found.ended):
+def counted(found: Round, version: RuleSet, addresses: Sequence[str] = (),
+            cases: Sequence[dict] = ()) -> tuple[Mistake | None, bool]:
+    for _ in range(2):
+        try:
+            with transaction.atomic():
+                Round.objects.select_for_update().filter(pk=found.pk).first()
+                held = (Mistake.objects.select_for_update()
+                        .filter(round=found, side=DEFENCE, engine=ENGINE_WAF, version=version.version).first())
+                if held is not None:
+                    return merged(held, addresses, cases), False
+                if count_of(found) >= MISTAKES_ALLOWED:
+                    return None, False
+                made = Mistake.objects.create(
+                    round=found, side=DEFENCE, kind=CUSTOMER_DENIED if addresses else REPLAY_REFUSED, engine=ENGINE_WAF,
+                    version=version.version, sha=version.sha, addresses=sorted(addresses), cases=list(cases),
+                    at=version.took_effect)
+        except IntegrityError:
             continue
-        version = live_version(versions, one.at)
-        if version is None or version.source == SETUP:
-            continue
-        by_version.setdefault(version.pk, (version, []))[1].append(one)
-    return [shown for version, seen in by_version.values() if (shown := counted(found, version, seen))]
+        told(found, made)
+        return made, True
+    return None, False
 
 
-def counted(found: Round, version: RuleSet, seen: Sequence[waf_log.CustomerRefusal]) -> dict | None:
-    if count_of(found) >= MISTAKES_ALLOWED:
-        return None
-    addresses = sorted({one.ip for one in seen})
-    try:
-        with transaction.atomic():
-            Mistake.objects.create(round=found, side=DEFENCE, kind=CUSTOMER_REFUSED, engine=ENGINE_WAF,
-                                   version=version.version, sha=version.sha, addresses=addresses,
-                                   at=min(one.at for one in seen))
-    except IntegrityError:
-        return None
+def told(found: Round, made: Mistake) -> None:
     left = round_rules.mistakes_left(count_of(found))
-    log.append(found.pk, "defence.mistake", {"mistake": CUSTOMER_REFUSED, "mistakes": [CUSTOMER_REFUSED],
-                                             "engine": ENGINE_WAF, "version": version.version,
-                                             "count": MISTAKES_ALLOWED - left, "left": left}, player_side=DEFENCE)
-    return {"version": version.version, "addresses": addresses, "left": left}
+    log.append(found.pk, "defence.mistake", {"mistake": made.kind, "mistakes": kinds_of(made), "engine": made.engine,
+                                             "version": made.version, "count": MISTAKES_ALLOWED - left, "left": left},
+               player_side=DEFENCE)

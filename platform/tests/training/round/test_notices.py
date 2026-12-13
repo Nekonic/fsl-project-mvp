@@ -260,3 +260,52 @@ def test_a_slot_change_wakes_whoever_waits_on_it():
 
     assert deadlines.wait_for_slot(5, seen, 0.01) is True
     assert deadlines.wait_for_slot(5, deadlines.slot_generation(5), 0.01) is False
+
+
+class HeldThread:
+    held: list = []
+
+    def __init__(self, target, args=(), daemon=False, name=None):
+        self.target, self.args, self.name = target, args, name or ""
+
+    def start(self):
+        if self.name.startswith("round-"):
+            HeldThread.held.append(self)
+        else:
+            self.target(*self.args)
+
+
+class KeptConnection:
+    @staticmethod
+    def close():
+        return None
+
+
+def test_the_third_mistake_ends_the_round_on_another_thread_than_the_reload_worker(monkeypatch, settings, cloud,
+                                                                                    running):
+    from training.defence import rules as defence
+    from training.models import Mistake
+    from training.round import reloads
+
+    customer = defence.customer_addresses(running)[0]
+    for version in (90, 91):
+        Mistake.objects.create(round=running, side="defence", kind="customer_denied", engine="waf", version=version,
+                               sha="", addresses=[customer], at=timezone.now())
+    settings.READ_IN_BACKGROUND = True
+    HeldThread.held = []
+    monkeypatch.setattr(service.threading, "Thread", HeldThread)
+    for module in (service, deadlines):
+        monkeypatch.setattr(module, "connection", KeptConnection)
+    cloud.in_slot(running.allocation.slot).defence.gateway.edited(HTTP, f"deny {customer};\n", reloaded=True)
+
+    heard("waf", running.allocation.slot, wire.WAF_RELOAD)
+
+    assert Mistake.objects.filter(round=running).count() == 3
+    assert Round.objects.get(pk=running.pk).phase == service.RUNNING, (
+        "Part 1 E4: the reload worker ended the round on its own thread")
+    assert HeldThread.held, "nothing was handed to another thread to end the round"
+    while HeldThread.held:
+        apart = HeldThread.held.pop(0)
+        apart.target(*apart.args)
+    ended = Round.objects.get(pk=running.pk)
+    assert (ended.phase, ended.end_reason) == (service.ENDED, "defender_failed")
