@@ -23,6 +23,7 @@ import { forgetServerClock } from "../api/serverClock";
 import { openSeat, RoundLobby } from "./RoundLobby";
 import { heldRangeLine, heldRangeOf, Home, HOME_PAST_RECORDS, latestFirst, mySides, ProblemTiles } from "./Home";
 import { rememberWargames, wargameName } from "../wargame";
+import { isPaneId } from "../panes/registry";
 import { Table, TopNav } from "../ui";
 
 const rowText = (...args: Parameters<typeof rowParts>): string => rowParts(...args).main;
@@ -1119,16 +1120,17 @@ describe("attack console of a wargame that takes no loot", () => {
   });
 });
 
-describe("attack console's case list", () => {
-  it.each([[false, 0], [true, 1]] as const)("is shown to a staff viewer only (staff %s)", async (isStaff, shown) => {
+describe("attack console's rail", () => {
+  it.each([false, true])("holds the Kali terminal, the site, the origins and the loot and no attack case pane (staff %s)", async (isStaff) => {
+    const asked: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
+      asked.push(url);
       if (url === "/api/rounds/84/attack/state/") {
         return json({ round: 84, matchup: "pvp", phase: "running", started: null, ends_at: null, end_reason: "",
           brief: { title: "Board", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
           objectives: [], origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: true });
       }
-      if (url === "/api/rounds/84/attack/cases/") return json([]);
       if (url.startsWith("/api/rounds/84/events/")) return json({ events: [], next: 0 });
       return new Response(JSON.stringify({ errors: [{ path: "", code: "not_found" }] }), { status: 404, headers: { "Content-Type": "application/json" } });
     }));
@@ -1138,7 +1140,9 @@ describe("attack console's case list", () => {
       </SessionContext.Provider>,
     );
     for (let turn = 0; turn < 4; turn += 1) await settle();
-    expect(screen.queryAllByText(t("pane.cases"))).toHaveLength(shown);
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([t("pane.terminal_kali"), t("pane.site"), t("pane.origins"), t("pane.loot")]);
+    expect(asked.filter((url) => url.includes("/attack/cases/"))).toEqual([]);
+    expect(isPaneId("cases")).toBe(false);
   });
 });
 

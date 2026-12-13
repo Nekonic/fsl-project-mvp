@@ -25,15 +25,6 @@ export function count(value: number | null | undefined): string {
   return value === null || value === undefined ? "" : NUMBER.format(value);
 }
 
-export interface TitledCase {
-  case: string;
-  title?: string | null;
-}
-
-export function caseLabel(line: TitledCase): string {
-  return line.title || line.case;
-}
-
 const HANGUL_FIRST = 0xac00;
 const HANGUL_LAST = 0xd7a3;
 const RIEUL_FINAL = 8;

@@ -7,7 +7,6 @@ import { Memo } from "../console/Memo";
 import { t, tFor } from "../strings";
 import { ConfirmButton, KeptPane } from "../ui";
 import { inLastMinute, opponentFacts, shownPhase, timeLeft } from "../console/RoundHeader";
-import { FiredState } from "./AttackCases";
 import { shellStateOf, TerminalDefence } from "./Terminal";
 import { mistakeLines } from "./Mistakes";
 import { fallenNames, lootClosedText } from "./Loot";
@@ -283,29 +282,6 @@ describe("shellStateOf", () => {
   it("is not ready on typed keys echoed before the shell's prompt", () => {
     expect(shellStateOf(frameWith('<div class="xterm"></div>', ["cat /etc", ""]))).toBe("output");
     expect(shellStateOf(frameWith('<div class="xterm"></div>', ["┌──(kali㉿kali)-[~]", "└─$ "]))).toBe("ready");
-  });
-});
-
-describe("FiredState", () => {
-  const last = { at: "2026-01-01T00:00:00Z", status: null, run: 7, running: true, exit_code: null, stopped_by: null };
-  it("shows a tool case running until its run ends, then how it ended", () => {
-    const shown = render(<FiredState fired={last} refused={[403]} />);
-    expect(shown.container.textContent).toBe(t("cases.tool_started"));
-    shown.rerender(<FiredState fired={{ ...last, running: false, exit_code: 0 }} refused={[403]} />);
-    expect(shown.container.textContent).toBe(t("cases.tool_ended"));
-    shown.rerender(<FiredState fired={{ ...last, run: null, running: false, status: 403 }} refused={[403]} />);
-    expect(shown.container.textContent).toBe("403");
-    expect(shown.container.querySelector(".badge")).toBeNull();
-  });
-
-  it("says the platform stopped a tool because its origin was spent", () => {
-    const shown = render(<FiredState fired={{ ...last, running: false, exit_code: 143, stopped_by: "origin_spent" }} refused={[403]} />);
-    expect(shown.container.textContent).toBe(t("cases.tool_stopped.origin_spent"));
-  });
-
-  it("says the platform stopped a tool because the player moved on to the next IP", () => {
-    const shown = render(<FiredState fired={{ ...last, running: false, exit_code: 143, stopped_by: "origin_left" }} refused={[403]} />);
-    expect(shown.container.textContent).toBe(t("cases.tool_stopped.origin_left"));
   });
 });
 

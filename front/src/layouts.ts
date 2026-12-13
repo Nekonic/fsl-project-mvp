@@ -8,7 +8,6 @@ export interface RailEntry {
   label: StringKey;
   icon: IconName;
   reserved?: boolean;
-  staff?: boolean;
   side?: Side;
 }
 
@@ -24,7 +23,6 @@ const terminalKali: RailEntry = { pane: "terminal_kali", label: "pane.terminal_k
 const site: RailEntry = { pane: "site", label: "pane.site", icon: "globe" };
 const origins: RailEntry = { pane: "origins", label: "pane.origins", icon: "pin" };
 const loot: RailEntry = { pane: "loot", label: "pane.loot", icon: "upload" };
-const cases: RailEntry = { pane: "cases", label: "pane.cases", icon: "code", staff: true };
 
 export function sideOf(entry: RailEntry | undefined, fallback: Side): Side {
   return entry?.side ?? fallback;
@@ -33,7 +31,7 @@ export function sideOf(entry: RailEntry | undefined, fallback: Side): Side {
 export const layouts: Record<Side | "sandbox", ConsoleSpec> = {
   attack: {
     side: "attack",
-    rail: [terminalKali, site, origins, loot, cases],
+    rail: [terminalKali, site, origins, loot],
   },
   defence: {
     side: "defence",
@@ -43,7 +41,7 @@ export const layouts: Record<Side | "sandbox", ConsoleSpec> = {
     side: "defence",
     rail: [
       ...[kibana, map, terminalDefence].map((entry) => ({ ...entry, side: "defence" as const })),
-      ...[terminalKali, site, origins, loot, cases].map((entry) => ({ ...entry, side: "attack" as const })),
+      ...[terminalKali, site, origins, loot].map((entry) => ({ ...entry, side: "attack" as const })),
     ],
   },
 };

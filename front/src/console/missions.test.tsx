@@ -154,7 +154,8 @@ describe("the sandbox console", () => {
 
   it("gives every sandbox rail entry the side it belongs to", () => {
     const groups = railItems(layouts.sandbox.rail).map((item) => item.group?.side);
-    expect(groups).toEqual(["defence", "defence", "defence", "attack", "attack", "attack", "attack", "attack"]);
+    expect(groups).toEqual(["defence", "defence", "defence", "attack", "attack", "attack", "attack"]);
+    expect(layouts.sandbox.rail.map((entry) => entry.pane)).toEqual(["kibana", "map", "terminal_defence", "terminal_kali", "site", "origins", "loot"]);
   });
 });
 

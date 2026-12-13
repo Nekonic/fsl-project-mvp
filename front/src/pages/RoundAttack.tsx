@@ -1,4 +1,4 @@
-import { useResource, useSession } from "../api/hooks";
+import { useResource } from "../api/hooks";
 import { Console } from "../console/Console";
 import { RoundHeader } from "../console/RoundHeader";
 import { SANDBOX_OPENS, layouts, type RailEntry } from "../layouts";
@@ -21,10 +21,8 @@ export function MatchupLoading() {
   return <Loading>{t("common.loading")}</Loading>;
 }
 
-export function attackRail(rail: RailEntry[], staff: boolean, lootTaken: boolean): RailEntry[] {
-  return rail
-    .filter((entry) => !entry.staff || staff)
-    .map((entry) => (entry.pane === "loot" && !lootTaken ? { ...entry, reserved: true } : entry));
+export function attackRail(rail: RailEntry[], lootTaken: boolean): RailEntry[] {
+  return rail.map((entry) => (entry.pane === "loot" && !lootTaken ? { ...entry, reserved: true } : entry));
 }
 
 function useAttackRail(round: number, rail: RailEntry[]): RailEntry[] {
@@ -32,8 +30,7 @@ function useAttackRail(round: number, rail: RailEntry[]): RailEntry[] {
   const wargame = roundGlimpse(round)?.wargame;
   rememberLootTaken(wargame, state.data?.takes_loot);
   const lootTaken = (state.data?.takes_loot ?? rememberedLootTaken(wargame)) === true;
-  const staff = Boolean(useSession().me?.is_staff);
-  return attackRail(rail, staff, lootTaken);
+  return attackRail(rail, lootTaken);
 }
 
 export function SandboxConsole({ round, side }: { round: number; side: Side }) {

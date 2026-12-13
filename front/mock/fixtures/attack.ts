@@ -1,18 +1,6 @@
 import { minutesFromNow, refuse, reply } from "../fixture";
 import { objectiveLines, remaining } from "./sides";
 
-const cases = [
-  { case: "board-sqli-search", kind: "http" as const, malicious: true, title: "SQL injection in search" },
-  { case: "board-sqli-login-bypass", kind: "http" as const, malicious: true, title: "Login bypass" },
-  { case: "board-sqli-union-search", kind: "http" as const, malicious: true, title: "UNION search" },
-  { case: "board-sqli-orderby-sqlmap", kind: "tool" as const, malicious: true, title: "sqlmap on sort" },
-  { case: "board-sqli-orderby-sqlmap-tamper", kind: "tool" as const, malicious: true, title: "sqlmap with tamper" },
-  { case: "board-xss-script-tag-in-search", kind: "http" as const, malicious: true, title: "Script tag in search" },
-  { case: "board-xss-img-onerror-in-comment", kind: "http" as const, malicious: true, title: "img onerror in comment" },
-  { case: "board-path-traversal-static", kind: "http" as const, malicious: true, title: "Path traversal on static" },
-  { case: "board-benign-browse", kind: "http" as const, malicious: false, title: "Browse" },
-];
-
 const paths = ["/", "/posts/10/", "/search/?q=study", "/", "/posts/2/", "/?sort=title", "/posts/1/", "/accounts/login/", "/", "/favicon.ico", "/static/vendor/bootstrap.min.css", "/"];
 
 const siteRequests = paths.map((path, index) => ({
@@ -27,13 +15,6 @@ const siteRequests = paths.map((path, index) => ({
 const spentAll = { ...remaining, origin: null, left: 0, spent: ["5.188.10.10", "181.8.0.10"] };
 
 export const fixtures = [
-  reply("get", "/api/rounds/{round_id}/attack/cases/", cases.map((entry) => ({ ...entry, last: null }))),
-  reply("post", "/api/rounds/{round_id}/attack/cases/", (asked) => {
-    const fired = cases.find((entry) => entry.case === asked.body?.case);
-    return fired?.kind === "tool"
-      ? { action: 901, marker: "mk-901", run: 31, status: null, remaining }
-      : { action: 902, marker: "mk-902", run: null, status: fired?.case.includes("xss") ? 403 : 200, remaining };
-  }),
   reply("get", "/api/rounds/{round_id}/site/requests/", (asked) => {
     const after = Number(asked.query.get("after") ?? 0);
     return siteRequests.filter((request) => request.id > after);

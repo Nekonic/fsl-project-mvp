@@ -1,5 +1,4 @@
 import type { FunctionComponent } from "preact";
-import { AttackCases } from "./AttackCases";
 import { Origins } from "./Origins";
 import { Kibana } from "./Kibana";
 import { Loot } from "./Loot";
@@ -16,7 +15,6 @@ export const panes = {
   map: MapPane,
   loot: Loot,
   origins: Origins,
-  cases: AttackCases,
 } satisfies Record<string, FunctionComponent<PaneProps>>;
 
 export type PaneId = keyof typeof panes;
