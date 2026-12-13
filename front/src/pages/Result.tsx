@@ -1,7 +1,6 @@
-import { useEffect } from "preact/hooks";
 import { readAhead, useAction, useResource, useSession } from "../api/hooks";
 import { serverNow } from "../api/serverClock";
-import { NOT_STARTED_READ_EVERY_MS, knownEndReason } from "../console/RoundHeader";
+import { knownEndReason } from "../console/RoundHeader";
 import { isOver } from "../console/roundOver";
 import { to, type RoundAsk } from "../links";
 import { Score, judgeAtOf, scoreAnswered, useScoreRead, useScoreWaiting, type JudgeTime } from "../panes/Score";
@@ -64,12 +63,6 @@ function useResultRound(round: number) {
   const allocation = allocationRead.data ?? rememberedAllocation(allocationId);
   const forfeited = Boolean(rememberedEndReason(round));
   const ending = Boolean(shown && (shown.ending || (shown.phase !== "ended" && isOver(shown, serverNow(), forfeited))));
-  const readAgain = read.reload;
-  useEffect(() => {
-    if (!ending) return undefined;
-    const timer = setInterval(readAgain, NOT_STARTED_READ_EVERY_MS);
-    return () => clearInterval(timer);
-  }, [ending, readAgain]);
   const allocationAnswered = !allocationId || allocation !== undefined || allocationRead.error !== undefined;
   return { round: shown, allocation, allocationAnswered, error: read.data ? undefined : read.error, ending };
 }

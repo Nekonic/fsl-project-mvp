@@ -159,8 +159,9 @@ def heartbeat(held: Allocation) -> Allocation:
     return held
 
 
-def wait_until_ready(held: Allocation, pause: Callable[[float], None] | None = None, every: float = 5.0,
+def wait_until_ready(held: Allocation, wait: Callable[[int, int, float], object] | None = None,
                      clock: Callable[[], float] = time.monotonic) -> None:
+    waited = wait or deadlines.wait_for_slot
     deadline = clock() + sandbox.build_wait()
     while True:
         seen = deadlines.slot_generation(held.slot)
@@ -175,10 +176,7 @@ def wait_until_ready(held: Allocation, pause: Callable[[float], None] | None = N
             return
         if clock() >= deadline:
             raise errors.Unavailable(code="range_unavailable", message="the range was not ready in time")
-        if pause is None:
-            deadlines.wait_for_slot(held.slot, seen, deadline - clock())
-        else:
-            pause(every)
+        waited(held.slot, seen, deadline - clock())
 
 
 @contextmanager

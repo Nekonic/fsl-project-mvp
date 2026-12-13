@@ -1,5 +1,4 @@
 import { useEffect, useState } from "preact/hooks";
-import { followNow } from "../api/follow";
 import { useServerNow } from "../api/serverClock";
 import { useAction } from "../api/hooks";
 import type { Schemas } from "../api/client";
@@ -216,10 +215,7 @@ function LootForm({ round }: { round: number }) {
     const said = await loot.run({ params: { round_id: round }, body: { value } });
     if (!said) return;
     remember(round, { at: new Date().toISOString(), lost: said.lost, objectives: fallenNames(said), matched: said.matched, refused: said.refused, blank: said.blank, blankUsernames: said.blank_usernames, rows: lootRows(value), checked: said.rows });
-    if (said.lost) {
-      state.reload();
-      followNow(round);
-    }
+    if (said.lost) state.reload();
   };
 
   return (

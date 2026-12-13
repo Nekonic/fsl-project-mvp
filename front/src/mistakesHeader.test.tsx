@@ -5,6 +5,7 @@ import { leftHeard } from "./console/RoundHeader";
 import { RoundDefence } from "./pages/RoundDefence";
 import { forgetRounds } from "./roundMemory";
 import { t } from "./strings";
+import { FakeEventSource, sendToRound } from "./testing/fakeEventSource";
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -41,14 +42,14 @@ function defenceState(round: number) {
   };
 }
 
-const MISTAKE = { id: 7, kind: "defence.mistake", at: "2026-01-01T00:01:00Z", player_side: "defence", body: { mistake: "customer_refused", engine: "waf", version: 2, count: 1, left: 2 } };
+const MISTAKE = { id: 7, kind: "defence.mistake", at: "2026-01-01T00:01:00Z", player_side: "defence" as const, body: { mistake: "customer_denied", engine: "waf", version: 2, count: 1, left: 2 } };
 
 describe("remaining chances after a mistake in the terminal", () => {
   it("takes the count the mistake event carries, before the state read catches up", async () => {
     const round = 3801;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes("/events/")) return url.includes("tail=true") ? json({ events: [], next: 6 }) : json({ events: [MISTAKE], next: 7, more: false });
+      if (url.includes("/events/")) return json({ events: [], next: 6 });
       if (url === `/api/rounds/${round}/`) return json(shownRound(round));
       if (url.includes("/defence/state/")) return json(defenceState(round));
       if (url.includes("/versions/")) return json([]);
@@ -57,7 +58,9 @@ describe("remaining chances after a mistake in the terminal", () => {
     render(<RoundDefence params={{ round: String(round) }} />);
 
     await waitFor(() => expect(document.querySelector(".roundbar")?.textContent).toContain(t("mistakes.left", { left: 3, allowed: 3 })));
-    await waitFor(() => expect(document.querySelector(".roundbar")?.textContent).toContain(t("mistakes.left", { left: 2, allowed: 3 })), { timeout: 6_000 });
+    await waitFor(() => expect(FakeEventSource.live(round)).toBeDefined());
+    sendToRound(round, MISTAKE);
+    await waitFor(() => expect(document.querySelector(".roundbar")?.textContent).toContain(t("mistakes.left", { left: 2, allowed: 3 })));
   }, 10_000);
 
   it("forgets the count heard in one round when the page moves to the next", async () => {
@@ -66,16 +69,15 @@ describe("remaining chances after a mistake in the terminal", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       const round = url.includes(`/${first}/`) ? first : next;
-      if (url.includes("/events/")) {
-        if (url.includes("tail=true")) return json({ events: [], next: 6 });
-        return json(round === first ? { events: [{ ...MISTAKE, body: { ...MISTAKE.body, count: 2, left: 1 } }], next: 7, more: false } : { events: [], next: 1, more: false });
-      }
+      if (url.includes("/events/")) return json({ events: [], next: 6 });
       if (url === `/api/rounds/${round}/`) return json(shownRound(round));
       if (url.includes("/defence/state/")) return json(defenceState(round));
       if (url.includes("/versions/")) return json([]);
       return json({ errors: [{ path: "", code: "not_found" }] }, 404);
     }));
     const shown = render(<RoundDefence params={{ round: String(first) }} />);
+    await waitFor(() => expect(FakeEventSource.live(first)).toBeDefined());
+    sendToRound(first, { ...MISTAKE, body: { ...MISTAKE.body, count: 2, left: 1 } });
     await waitFor(() => expect(document.querySelector(".roundbar")?.textContent).toContain(t("mistakes.left", { left: 1, allowed: 3 })), { timeout: 6_000 });
 
     shown.rerender(<RoundDefence params={{ round: String(next) }} />);

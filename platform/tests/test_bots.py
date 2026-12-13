@@ -31,6 +31,7 @@ class FakePlatform:
     def __init__(self):
         self.answers = {}
         self.seen = []
+        self.headers = []
         platform = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -44,6 +45,8 @@ class FakePlatform:
                 platform.seen.append({"method": self.command, "path": split.path, "query": parse_qs(split.query),
                                       "authorization": self.headers.get("Authorization"),
                                       "body": json.loads(raw) if raw else None})
+                platform.headers.append({"Last-Event-ID": self.headers.get("Last-Event-ID"),
+                                         "Accept": self.headers.get("Accept")})
                 status, body, headers = platform.answers.get((self.command, split.path),
                                                              (404, {"errors": [{"path": "", "code": "not_found"}]},
                                                               {}))
@@ -1447,6 +1450,8 @@ def test_the_launcher_says_restarted_until_a_claim_answers_and_plays_at_most_run
     monkeypatch.setattr(launcher, "played", played)
     settings = launcher.Settings("http://127.0.0.1:1", "launcher-key", "credential", 2, 0.01, 60.0,
                                  ("bot0", "bot1", "bot2"))
+    slept = []
+    monkeypatch.setattr(launcher, "pause", lambda seconds: slept.append(seconds))
     release.start()
 
     with pytest.raises(Served):
@@ -1454,6 +1459,7 @@ def test_the_launcher_says_restarted_until_a_claim_answers_and_plays_at_most_run
 
     assert sent == [True, True, False, False, False, False]
     assert most[0] == 2 and sorted(users[:2]) == ["bot0", "bot1"] and len(users) == 3
+    assert slept == [0.01], "only a failed claim waits before the next; a claim that answered no content already waited"
 
 
 def test_a_claim_sends_restarted_and_the_launcher_profile_and_reads_no_content_as_no_run(platform):
@@ -1466,6 +1472,7 @@ def test_a_claim_sends_restarted_and_the_launcher_profile_and_reads_no_content_a
         launcher.claim(session, False)
     assert [seen["body"]["restarted"] for seen in platform.seen] == [True, False]
     assert set(platform.seen[0]["body"]["launcher"]) == {"prompts", "claude_code"}
+    assert platform.seen[0]["body"]["wait_s"] == launcher.CLAIM_WAIT_S == 25 < session.timeout
 
 
 class Stopping:
@@ -1772,7 +1779,7 @@ def test_a_defence_run_ends_when_the_step_s_turns_are_spent_across_feeds():
 
 def watch_settings(platform):
     return launcher.Settings(platform_url=platform.url, launcher_key="launcher-key-placeholder",
-                             credential="credential-placeholder", runs_max=1, poll_s=5, run_seconds=60,
+                             credential="credential-placeholder", runs_max=1, retry_s=5, run_seconds=60,
                              users=(None,))
 
 
@@ -2174,3 +2181,87 @@ def test_an_attacker_s_intent_line_that_repeats_its_row_s_origin_is_asked_again_
         "review r53 W7: the bot's intent lines repeated the origin IP shown on the row right above")
     assert watch.lines_to_rewrite("4d25040c: 데이터베이스 버전을 알아내려고 오류를 일으킴", rows, "attack") is None
     assert "never repeats the origin" in watch.INTENT_LINES and "오류 유발 요청을 보냄" in watch.INTENT_LINES
+
+
+STREAMED = {"Content-Type": "text/event-stream"}
+
+
+def streamed(*frames):
+    return "".join(frames).encode()
+
+
+def state_frame(cursor, settled=False):
+    return (f"event: state\nid: {cursor}\n"
+            f"data: {json.dumps({'next': cursor, 'judged': settled, 'settled': settled})}\n\n")
+
+
+def event_frame(number, kind):
+    return f"id: {number}\ndata: {json.dumps({'id': number, 'kind': kind, 'body': {}})}\n\n"
+
+
+def test_the_round_stream_hands_each_event_on_and_reconnects_after_the_last_event_id(platform, monkeypatch):
+    platform.on("GET", f"/api/rounds/{ROUND}/events/stream/", headers=STREAMED,
+                body=streamed("retry: 3000\n", state_frame(5), ": keep-alive\n\n", event_frame(6, "round.ended")))
+    monkeypatch.setattr(launcher, "STREAM_RETRY_S", 0.01)
+    heard, stop, live = [], threading.Event(), threading.Event()
+
+    def hear(event):
+        heard.append((event["id"], event["kind"], live.is_set()))
+        if len(heard) == 2:
+            stop.set()
+
+    launcher.followed_round(watch_settings(platform), claimed_run("defence"), hear, stop, lambda status: None, live)
+
+    asked = [(seen, sent) for seen, sent in zip(platform.seen, platform.headers)
+             if seen["path"].endswith("/events/stream/")]
+    assert heard == [(6, "round.ended", True), (6, "round.ended", True)] and not live.is_set()
+    assert [seen["query"] for seen, _ in asked] == [{"tail": ["true"]}, {"tail": ["false"]}]
+    assert [sent["Last-Event-ID"] for _, sent in asked] == [None, "6"]
+    assert asked[0][0]["authorization"] == f"Bearer {TOKEN}" and asked[0][1]["Accept"] == "text/event-stream"
+
+
+def test_the_round_stream_stops_once_the_round_is_settled_and_hands_a_refusal_on(platform):
+    platform.on("GET", f"/api/rounds/{ROUND}/events/stream/", headers=STREAMED, body=streamed(state_frame(9, True)))
+    heard, refused = [], []
+
+    launcher.followed_round(watch_settings(platform), claimed_run("attack"), heard.append, threading.Event(),
+                            refused.append)
+    platform.on("GET", f"/api/rounds/{ROUND}/events/stream/", status=401, body={"errors": [{"code": "not_signed_in"}]})
+    launcher.followed_round(watch_settings(platform), claimed_run("attack"), heard.append, threading.Event(),
+                            refused.append)
+
+    assert heard == [] and refused == [401]
+
+
+def test_rest_reads_a_stream_by_its_operation_id_into_messages():
+    class Answer:
+        encoding = None
+
+        def iter_lines(self, chunk_size=512, decode_unicode=False):
+            assert chunk_size is None and decode_unicode and self.encoding == "utf-8"
+            return iter(["retry: 3000", "event: state", "id: 3", 'data: {"next": 3}', "", ": keep-alive", "",
+                         "id: 4", 'data: {"kind":', 'data: "round.ended"}', ""])
+
+    assert list(rest.messages(Answer())) == [rest.Message("state", "3", '{"next": 3}'),
+                                             rest.Message("message", "4", '{"kind":\n"round.ended"}')]
+    assert rest.prepared("round_event_stream", {"round_id": 7, "tail": True}) == (
+        "get", "/api/rounds/7/events/stream/", {"tail": "true"})
+
+
+@pytest.mark.parametrize("watcher", [watch.EndWatch, watch.Watch])
+def test_the_end_heard_on_the_stream_checks_at_once_and_a_busy_bot_s_watch_reads_nothing_on_its_pace(watcher):
+    reads, checks = [], []
+
+    def read(operation, params):
+        reads.append(operation)
+        return {"phase": "running"}
+
+    watching = watcher(read, [].append, lambda: None, "running")
+    heard = launcher.on_news(watching, lambda: checks.append(1))
+
+    heard({"kind": "alert.seen"})
+    assert checks == [] and not launcher.paced_check_due(watching)
+    heard({"kind": "round.ended"})
+    assert checks == [1] and reads == []
+    watching.turn_ended()
+    assert launcher.paced_check_due(watching)

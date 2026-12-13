@@ -4,6 +4,8 @@ import type { Answer, Fixture } from "./fixture";
 
 const VARIANT_COOKIE = "mock_variant";
 const VARIANT_ROUTE = "/__mock/variant/";
+const EVENT_STREAM = /^\/api\/rounds\/(?<round>\d+)\/events\/stream\/$/;
+const KEEP_ALIVE_MS = 30_000;
 
 const STAND_INS = [
   {
@@ -58,6 +60,25 @@ export function chosen(fixtures: Fixture[], method: string, path: string, varian
   return pick ? { fixture: pick.fixture, params: { ...(pick.found?.groups ?? {}) } } : null;
 }
 
+function streamFrom(fixtures: Fixture[], round: string, variant: string, request: IncomingMessage, response: ServerResponse): void {
+  const path = `/api/rounds/${round}/events/`;
+  const pick = chosen(fixtures, "get", path, variant);
+  const page = pick?.fixture.answer({ params: pick.params, query: new URLSearchParams("tail=true"), body: undefined, variant }).body as
+    { next?: number; judged?: boolean } | undefined;
+  const next = page?.next ?? 0;
+  const settled = Boolean(page?.judged);
+  response.statusCode = 200;
+  response.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+  response.setHeader("Cache-Control", "no-cache");
+  response.write(`retry: 3000\nevent: state\nid: ${next}\ndata: ${JSON.stringify({ next, judged: settled, settled })}\n\n`);
+  if (settled) {
+    response.end();
+    return;
+  }
+  const alive = setInterval(() => response.write(": keep-alive\n\n"), KEEP_ALIVE_MS);
+  request.on("close", () => clearInterval(alive));
+}
+
 async function served(server: ViteDevServer, request: IncomingMessage, response: ServerResponse): Promise<boolean> {
   const url = new URL(request.url ?? "/", "http://mock");
   if (url.pathname.startsWith(VARIANT_ROUTE)) {
@@ -78,6 +99,11 @@ async function served(server: ViteDevServer, request: IncomingMessage, response:
   const loaded = (await server.ssrLoadModule("/mock/fixtures/index.ts")) as { fixtures: Fixture[] };
   const method = (request.method ?? "GET").toLowerCase();
   const variant = cookieOf(request, VARIANT_COOKIE);
+  const streamed = EVENT_STREAM.exec(url.pathname);
+  if (streamed && method === "get") {
+    streamFrom(loaded.fixtures, streamed.groups?.round ?? "0", variant, request, response);
+    return true;
+  }
   const pick = chosen(loaded.fixtures, method, url.pathname, variant);
   if (!pick) {
     answered(response, { status: 404, body: { errors: [{ path: "", code: "not_found" }] } });

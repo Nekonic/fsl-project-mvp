@@ -1,7 +1,7 @@
 import { createContext } from "preact";
 import { useCallback, useContext, useEffect, useRef, useState } from "preact/hooks";
 import { ApiError, call, type CallInit, type Method, type Ok, type PathsWith, type Schemas } from "./client";
-import { follow, type RoundEvent } from "./follow";
+import { follow, followReconnects, type RoundEvent } from "./follow";
 import { serverNow } from "./serverClock";
 
 export interface Resource<T> {
@@ -31,7 +31,7 @@ function asApiError(error: unknown): ApiError | undefined {
   return new ApiError(0, [{ path: "", code: "network" }]);
 }
 
-export function useEvents(round: number | null | undefined, kinds: string[] | null, onEvents: (events: RoundEvent[], backlog: boolean) => void, replay = false): void {
+export function useEvents(round: number | null | undefined, kinds: string[] | null, onEvents: (events: RoundEvent[], backlog: boolean) => void): void {
   const handler = useRef(onEvents);
   handler.current = onEvents;
   const wanted = kinds ? kinds.join(",") : "";
@@ -41,8 +41,14 @@ export function useEvents(round: number | null | undefined, kinds: string[] | nu
     return follow(round, (events, backlog) => {
       const matching = only ? events.filter((event) => only.has(event.kind)) : events;
       if (matching.length) handler.current(matching, backlog);
-    }, replay, only ? [...only] : null);
-  }, [round, wanted, replay]);
+    }, only ? [...only] : null);
+  }, [round, wanted]);
+}
+
+export function useReconnects(round: number | null | undefined, onReconnect: () => void): void {
+  const handler = useRef(onReconnect);
+  handler.current = onReconnect;
+  useEffect(() => (round ? followReconnects(round, () => handler.current()) : undefined), [round]);
 }
 
 export const EVENT_BEFORE_READ_MARGIN_MS = 2_000;
@@ -59,6 +65,7 @@ export function useEventCount(following: Following | undefined, readSentAt: { cu
   useEvents(following?.round, following?.kinds ?? [], (events, backlog) => {
     if (!backlog && happenedAfter(events, readSentAt.current)) setCount((was) => was + 1);
   });
+  useReconnects(following?.round, () => setCount((was) => was + 1));
   return following ? count : 0;
 }
 

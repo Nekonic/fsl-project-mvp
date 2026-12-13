@@ -11,6 +11,7 @@ RESPONSE_KINDS = [(kind, kind) for kind in lifecycle.RESPONSE_KINDS]
 SPENT_BY = [(by, by) for by in lifecycle.SPENT_BY]
 SERVER_STATE_CHOICES = [(state, state) for state in lifecycle.SERVER_STATES]
 CORRELATIONS = [("marker", "marker"), ("window", "window")]
+CLAIM_WAIT_MAX_S = 55
 
 
 class OpenAllocation(serializers.Serializer):
@@ -400,6 +401,7 @@ class StepLine(serializers.Serializer):
 class ClaimAsk(serializers.Serializer):
     restarted = serializers.BooleanField(required=False, default=False)
     launcher = serializers.DictField(required=False, default=dict)
+    wait_s = serializers.IntegerField(required=False, default=0, min_value=0, max_value=CLAIM_WAIT_MAX_S)
 
 
 class PromptParts(serializers.Serializer):

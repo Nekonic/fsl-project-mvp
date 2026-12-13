@@ -1,6 +1,7 @@
 from rest_framework.views import APIView
 
-from training.round import lifecycle
+from training.models import Round
+from training.round import bot_runs, lifecycle
 
 ALERTS_READ = lifecycle.ALERTS_READ
 ATTACK_READS = lifecycle.ATTACK_READS
@@ -35,3 +36,16 @@ def observe_then_end(request) -> None:
 def read_for_the_attacker(request) -> None:
     for what in lifecycle.ATTACK_READS:
         lifecycle.read_on_demand(request.round, what)
+
+
+def still_running(found) -> bool:
+    found.refresh_from_db(fields=["phase"])
+    return found.phase == lifecycle.RUNNING
+
+
+def judged(found) -> bool:
+    return Round.objects.filter(pk=found.pk).exclude(judged_at=None).exists()
+
+
+def settled(found) -> bool:
+    return judged(found) and bot_runs.settled(found)

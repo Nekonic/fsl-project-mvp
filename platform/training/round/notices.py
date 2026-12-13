@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 
 from sandbox import notices as wire
+from telemetry import events as log
 from training.attack import actions as attack
 from training.attack import origins
 from training.defence import rules as defence
@@ -37,13 +38,18 @@ def runs_ended(found: Round) -> None:
     lifecycle.observed_if_checked(found)
 
 
+def requests_done(found: Round) -> None:
+    lifecycle.observed_if_checked(found)
+    log.tell(found.pk)
+
+
 ON_ROUND = {
     wire.WAF_RELOAD: lambda found: reloads.waf_reloaded(found),
     wire.IDS_RELOAD: lambda found: ids_reloaded(found),
     wire.WAF_FLOOR: lambda found: defence.answer_waf_reload(found),
     wire.EDGE_LOADED: lambda found: origins.keep_edge(found),
     wire.RUN_EXITED: lambda found: runs_ended(found),
-    wire.REQUEST_DONE: lambda found: lifecycle.observed_if_checked(found),
+    wire.REQUEST_DONE: lambda found: requests_done(found),
     SNAPSHOTS: lambda found: snapshots_read(found),
 }
 

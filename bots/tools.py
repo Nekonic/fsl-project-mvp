@@ -62,7 +62,7 @@ DESCRIPTIONS = {
                             "one answers 409 origin_blocked, an address not in the list 404 unknown_origin, and the "
                             "one you already wear changes nothing.",
     "attack_terminal": "Get a short-lived shell on the attacker box: a web terminal URL and an SSH jump grant. "
-                       "Traffic from the shell can spend an origin like any other: the WAF's error log is read when the next API call for the round comes in.",
+                       "Traffic from the shell leaves through the origin you wear, like any other request.",
     "attack_forfeit": "Give up the round as the attacker. Ends the round.",
     "defence_state": "Read the defence player's state: phase, brief, target hosts, objectives with whether you saw "
                      "each one go, the applied IDS and WAF versions, and the alert count.",
@@ -81,12 +81,12 @@ DESCRIPTIONS = {
                             "live as nginx reloads it and prints only nginx's own output; it is refused when a "
                             "limit_req is below the round's floor, or when a file changes the platform's logging, "
                             "includes another file or is not a regular file. A reload is recorded as the next WAF "
-                            "version on the next request.",
+                            "version as soon as it goes live.",
     "defence_ids_terminal": "Get a short-lived shell on the Suricata sensor's host as analyst: a web terminal URL and "
                             "an SSH jump grant. The rule file is writable there, with the rule check and the rule "
                             "reload under sudo, sudo packet capture on the sensor's capture interface into your home and "
                             "sudo suricata -r on your own capture. A reload goes live; it is recorded as the next "
-                            "IDS version on the next request.",
+                            "IDS version as soon as it goes live.",
     "defence_forfeit": "Give up the round as the defender. Ends the round.",
 }
 
@@ -106,13 +106,13 @@ SHELL_DESCRIPTIONS = {
                         "reload nginx. A reload goes live as nginx reloads it and prints only nginx's own output; it "
                         "is refused when a limit_req is below the round's floor, or when a file changes the platform's "
                         "logging, includes another file or is not a regular file. A reload is recorded as the next "
-                        "WAF version on the next request.",
+                        "WAF version as soon as it goes live.",
     ("defence", IDS_SHELL): "Run one shell command on the Suricata sensor's host as analyst, over the same SSH grant "
                             "a human defender's IDS terminal uses (defence_ids_terminal). Each call is a new login. "
                             "The rule file is writable there and the eve log readable; `sudo -l` lists the rule check, "
                             "the rule reload, packet capture on the capture interface and suricata -r on a capture you made. "
                             "The reload refuses a file that turns off the sensor's logging and goes live otherwise; "
-                            "a reload is recorded as the next IDS version on the next request.",
+                            "a reload is recorded as the next IDS version as soon as it goes live.",
 }
 
 

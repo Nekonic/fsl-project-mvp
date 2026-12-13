@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { ApiError, BUILD_WAIT_EVERY_MS, discardRound, waitForAllocation, type Schemas } from "../api/client";
-import { followUntilStarted, holdAllocation } from "../api/follow";
+import { holdAllocation } from "../api/follow";
 import { useServerNow } from "../api/serverClock";
 import { useAction, useResource, useSession } from "../api/hooks";
 import { to } from "../links";
@@ -18,7 +18,7 @@ import { ProblemText } from "../panes/Brief";
 import { ELAPSED_TICK_MS, useSecondsWhile } from "../elapsed";
 import { rememberAllocation, rememberRoundLine } from "../roundMemory";
 import { rangeAskOf, rememberRangeAsk } from "./rangeAsk";
-import { forgetPressed, notePressed, readRoundAhead, StartingFor } from "../console/RoundHeader";
+import { BOT_RUN_TOLD, forgetPressed, notePressed, readRoundAhead, StartingFor } from "../console/RoundHeader";
 import { botRoundProblems, closeWarningOf, playsTheWargame, problemOrNone } from "./roundText";
 import { MATCHUPS, type Matchup } from "../matchups";
 import { useWargameHost, wargameAbout, wargameName } from "../wargame";
@@ -41,8 +41,7 @@ const PLAYERS_FOR: Record<Matchup, Record<Side, "human" | "bot">> = {
   atk_vs_bot: { attack: "human", defence: "bot" },
 };
 const INLINE_PATHS = ["problem", "matchup", ...SIDES.flatMap((side) => [`players.${side}`, `players.${side}.username`, `players.${side}.bot.name`, `players.${side}.bot.step`, `players.${side}.bot`])];
-export const BOT_QUEUED_READ_EVERY_MS = 3_000;
-const ROUND_KINDS_THAT_CHANGE = ["player.joined", "round.starting", "round.started", "round.ended"];
+const ROUND_KINDS_THAT_CHANGE = ["player.joined", "round.starting", "round.started", "round.ended", BOT_RUN_TOLD];
 
 function playerOf(line: RoundLine, side: Side): PlayerLine | undefined {
   return line.players.find((player) => player.side === side);
@@ -168,12 +167,6 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
     }
   };
   const closed = allocation.closed !== null;
-  const botQueued = allocation.rounds.some((line) => line.phase === "running" && line.players.some((player) => player.client === "bot" && player.bot_run === "queued"));
-  useEffect(() => {
-    if (!botQueued) return undefined;
-    const every = setInterval(onChanged, BOT_QUEUED_READ_EVERY_MS);
-    return () => clearInterval(every);
-  }, [botQueued, onChanged]);
   const shownPhase = (line: RoundLine) => {
     if (closing && line.phase !== "ended") return "ending";
     if (startingShown(line)) return "starting";
@@ -603,8 +596,6 @@ export function RoundLobby({ params }: PageProps) {
   const open = shown !== undefined && shown.closed === null;
 
   useEffect(() => setLiveRound(live), [live]);
-  const liveBeforeStart = shown?.rounds.some((line) => line.round === live && (line.phase === "created" || line.phase === "starting")) === true;
-  useEffect(() => (live !== null && liveBeforeStart ? followUntilStarted(live) : undefined), [live, liveBeforeStart]);
   useEffect(() => (open ? holdAllocation(allocationId) : undefined), [open, allocationId]);
 
   useEffect(() => {

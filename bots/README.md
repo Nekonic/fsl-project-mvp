@@ -123,8 +123,12 @@ object or dump text matches nothing (round 880: eight such submissions refused).
 
 ## The launcher
 
-A seat made with `{bot: {step}}` is played by the `bots` compose service (`python -m bots.launcher`). It polls
-`bot_run_claim` with the launcher key (`/run/secrets/bots_launcher_key`), which answers with the round, the side, a
+A seat made with `{bot: {step}}` is played by the `bots` compose service (`python -m bots.launcher`). It calls
+`bot_run_claim` with the launcher key (`/run/secrets/bots_launcher_key`) and `wait_s` 25: the platform holds the call
+until a run is queued (`bot_runs.queue` tells the waiting claims once the round's start is committed) or the 25 s pass,
+then answers `204`, and the launcher asks again at once. Only a claim that failed waits `CR_BOT_RETRY_SECONDS` (5)
+before the next, and with every seat busy the launcher waits for a run to end, not for a timer. A claim answers with the
+round, the side, a
 fresh player token, the step's model, budget, turn cap, pace and allowance, and, for defence, the watch interval (`watch_s`). Per run it
 starts a relay on `127.0.0.1` and Claude Code behind it. The child gets the relay's address as `CR_PLATFORM_URL` and a
 random run key as `CR_PLAYER_TOKEN`; only the relay holds the player token and swaps it in, so a call that goes
@@ -138,10 +142,14 @@ action is every call that is not a `GET`, and the three terminal grants; forfeit
 `bots.cli tools` hides the operations the step does not give (`CR_BOT_OPERATIONS`).
 
 Claude Code runs in print mode with stream-json input: the launcher writes the system text, then the opening as
-one user message. An attack run stays open until the round ends too: at the same interval (30 s when the step
-names none) the launcher reads `attack_state`; when a turn has ended while the phase is `running` it sends one
-message saying the round still runs and to carry on, and when the phase is `ended` it sends a last message asking
-for the intent note after `round_score` stops being `pending`. That last message, for either side, carries the
+one user message. Each run follows the round's event stream (`GET /api/rounds/<r>/events/stream/`, through `bots/rest.py` with the
+player token, from its newest event and again after the last event id when it reconnects): `round.ended` or
+`round.judged` there runs a watch check at once, a `401` runs one too (the token is revoked), and the stream ends
+once the round is settled. The paced checks below read nothing while the model is mid-turn, unless the stream is
+down, when they read as before. An attack run stays open until the round ends too: at the same interval (30 s when
+the step names none), while the model is between turns, the launcher reads `attack_state`; when a turn has ended
+while the phase is `running` it sends one message saying the round still runs and to carry on, and when the phase
+is `ended` it sends a last message asking for the intent note after `round_score` stops being `pending`. That last message, for either side, carries the
 debrief's timeline rows of the bot's own actions (at most 60, read by the launcher; for attack its runs, requests,
 commands, hand switches of origin, runs it stopped itself and refused loot (never a run the platform stopped), for defence its applies and refusals; never an
 objective, the round's end, an alert line or the other side's row), each with its `id`, `screen_time`
@@ -223,7 +231,7 @@ to each bot text note, removes a lowercase English gloss in parentheses after a 
 writes the known Hangul spellings of English terms (디브리핑, 워드프레스, ...) in English. A run still going when its
 round ends takes the round's end reason as its exit (`forfeit_attack`, `time_limit`, ...); until the launcher reports that run's finish (at most 660 s,
 `CLOSING_WAIT`) its debrief line has `writing: true`, the debrief says the bot is still writing, and the debrief and
-record pages read again every 10 s until the closing lands (round 901 opened with no closing for 90 s). A run that outlasts `CR_BOT_RUN_SECONDS` (two hours) is stopped as `timed_out`: SIGTERM, which
+record pages read again when the round's event stream tells the run's status (`player.bot_run`, at the claim, a stop and the finish) until the closing lands (round 901 opened with no closing for 90 s); the stream stays open until the round is judged and no run is still writing. A run that outlasts `CR_BOT_RUN_SECONDS` (two hours) is stopped as `timed_out`: SIGTERM, which
 `sudo` passes on, then after 15 s SIGKILL to every process of the run's `botN` uid; a launcher that
 restarts marks the runs it held `launcher_restarted`. `CR_BOT_RUNS_MAX` runs at once: 2 in `compose.yaml`, and on the cloud `platform.bot_runs` of `cloud.yaml` (5), which a rebuild and `up --refresh` write into `/opt/cr/.env`. Each run at once plays as one of the image's eight bot users (`bot0` to `bot7`), so 8 is the most: `cloud.yaml` refuses more, and the launcher logs a value above its users (it plays as many as it has) or below 1 (it plays the default 2).
 

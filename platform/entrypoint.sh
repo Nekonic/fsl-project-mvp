@@ -40,7 +40,7 @@ exec gosu cr sh -c '
   python manage.py vpn_relay &
   python manage.py register_pipeline &
   python -m sandbox.kibana &
-  exec waitress-serve --listen=127.0.0.1:8001 --threads=16 \
+  exec waitress-serve --listen=127.0.0.1:8001 --threads=48 \
     --trusted-proxy=127.0.0.1 --trusted-proxy-headers="x-forwarded-for x-forwarded-proto" \
     --clear-untrusted-proxy-headers cr.wsgi:application
 '

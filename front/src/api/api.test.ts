@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, call, REQUEST_TIMEOUT_MS, waitUntil } from "./client";
-import { follow, FOLLOW_AFTER_END_EVERY_MS, FOLLOW_AT_MOST_EVERY_MS, FOLLOW_BACKOFF_LIMIT_MS, FOLLOW_EVERY_MS, followNow, holdAllocation, HEARTBEAT_EVERY_MS } from "./follow";
+import { follow, followReconnects, holdAllocation, HEARTBEAT_EVERY_MS, REOPEN_AFTER_MS, REOPEN_AT_MOST_MS } from "./follow";
+import { FakeEventSource } from "../testing/fakeEventSource";
 
 interface Answered {
   url: string;
@@ -23,14 +24,6 @@ function answering(answer: (url: string, method: string) => Response) {
   return asked;
 }
 
-function eventsAfter(cursor: number, upTo: number, size: number) {
-  const events = [];
-  for (let id = cursor + 1; id <= Math.min(upTo, cursor + size); id += 1) {
-    events.push({ id, kind: "alert.seen", at: "2026-01-01T00:00:00Z", player_side: "defence", body: {} });
-  }
-  return { events, next: events.length ? events[events.length - 1]!.id : cursor };
-}
-
 beforeEach(() => {
   document.cookie = "cr_csrf=token";
 });
@@ -41,225 +34,74 @@ afterEach(() => {
 });
 
 describe("follow", () => {
-  it("reads the whole backlog before telling listeners, once", async () => {
-    const asked = answering((url) => {
-      const after = Number(new URL(url, "http://localhost").searchParams.get("after") ?? 0);
-      return json(200, eventsAfter(after, 450, 200));
-    });
-    const batches: number[] = [];
-    const stop = follow(901, (events) => batches.push(events.length), true);
-    await vi.waitFor(() => expect(batches).toEqual([450]));
-    expect(asked.filter((one) => one.url.includes("/events/")).length).toBe(4);
+  it("opens one event stream per round at its newest event, however many panes listen", () => {
+    const stops = [follow(901, () => undefined, ["round.ended"]), follow(901, () => undefined)];
+    expect(FakeEventSource.of(901).map((one) => one.url)).toEqual(["/api/rounds/901/events/stream/?tail=true"]);
+    stops.forEach((stop) => stop());
+    expect(FakeEventSource.of(901)[0]!.closed).toBe(true);
+  });
+
+  it("hands every event the stream sends to each listener as fresh, the moment it arrives", () => {
+    const told: Array<[string[], boolean]> = [];
+    const stop = follow(902, (events, backlog) => told.push([events.map((one) => one.kind), backlog]));
+    const stream = FakeEventSource.live(902)!;
+    stream.state(4);
+    stream.send({ id: 5, kind: "rule.applied" });
+    stream.send({ id: 6, kind: "round.ended" });
+    expect(told).toEqual([[["rule.applied"], false], [["round.ended"], false]]);
     stop();
   });
 
-  it("marks the events already there when it starts as backlog and later ones as fresh", async () => {
-    let upTo = 3;
-    answering((url) => {
-      const after = Number(new URL(url, "http://localhost").searchParams.get("after") ?? 0);
-      return json(200, eventsAfter(after, upTo, 200));
-    });
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const told: Array<[number, boolean]> = [];
-    const stop = follow(902, (events, backlog) => told.push([events.length, backlog]), true);
-    await vi.advanceTimersByTimeAsync(0);
-    upTo = 5;
-    await vi.advanceTimersByTimeAsync(FOLLOW_EVERY_MS);
-    expect(told).toEqual([[3, true], [2, false]]);
+  it("tells the readers to read their state again when the stream reconnects, not when it first opens", () => {
+    let reread = 0;
+    const stops = [follow(903, () => undefined), followReconnects(903, () => { reread += 1; })];
+    const stream = FakeEventSource.live(903)!;
+    stream.state(10);
+    expect(reread).toBe(0);
+    stream.drop();
+    stream.state(12);
+    expect(reread).toBe(1);
+    stops.forEach((stop) => stop());
+  });
+
+  it("closes the stream for good once the platform says the round is settled", () => {
+    const stop = follow(904, () => undefined);
+    const stream = FakeEventSource.live(904)!;
+    stream.state(20, true);
+    expect(stream.closed).toBe(true);
+    const again = follow(904, () => undefined);
+    expect(FakeEventSource.of(904)).toHaveLength(1);
     stop();
-  });
-
-  it("asks only for the kinds its listeners want, in one read", async () => {
-    const asked = answering(() => json(200, { events: [], next: 0 }));
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const stops = [
-      follow(903, () => undefined, false, ["round.ended"]),
-      follow(903, () => undefined, false, ["rule.applied", "round.ended"]),
-    ];
-    await vi.advanceTimersByTimeAsync(FOLLOW_EVERY_MS + 10);
-    const reads = asked.filter((one) => one.url.includes("/events/")).map((one) => new URL(one.url, "http://localhost").searchParams);
-    expect(reads.map((query) => query.get("tail"))).toEqual(["true", null]);
-    expect(reads[1]!.get("kinds")).toBe("round.ended,round.judged,rule.applied");
-    stops.forEach((stop) => stop());
-  });
-
-  it("asks for every kind when one listener wants them all", async () => {
-    const asked = answering(() => json(200, { events: [], next: 0 }));
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const stops = [follow(904, () => undefined, false, ["round.ended"]), follow(904, () => undefined)];
-    await vi.advanceTimersByTimeAsync(FOLLOW_EVERY_MS + 10);
-    expect(asked.filter((one) => one.url.includes("/events/")).map((one) => one.url)).toEqual(["/api/rounds/904/events/?tail=true", "/api/rounds/904/events/?after=0"]);
-    stops.forEach((stop) => stop());
-  });
-
-  it("reads the backlog only of the kinds a replaying listener wants", async () => {
-    const asked = answering(() => json(200, { events: [], next: 0 }));
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const stops = [follow(905, () => undefined, false, ["alert.seen"]), follow(905, () => undefined, true, ["rule.applied"])];
-    await vi.advanceTimersByTimeAsync(0);
-    expect(asked.filter((one) => one.url.includes("/events/")).map((one) => one.url)).toEqual(["/api/rounds/905/events/?kinds=round.ended%2Cround.judged%2Crule.applied"]);
-    stops.forEach((stop) => stop());
+    again();
   });
 });
 
-describe("follow across a page change", () => {
-  it("keeps one events read in flight when every listener leaves and a new one comes while a read is out", async () => {
-    let inFlight = 0;
-    let most = 0;
-    const releases: Array<() => void> = [];
-    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
-      if (!String(input).includes("/events/")) return Promise.resolve(json(200, {}));
-      inFlight += 1;
-      most = Math.max(most, inFlight);
-      return new Promise<Response>((done) => releases.push(() => {
-        inFlight -= 1;
-        done(json(200, { events: [], next: 0, more: false }));
-      }));
-    }));
-    const leaving = follow(906, () => undefined, true);
-    await vi.waitFor(() => expect(releases.length).toBe(1));
-    leaving();
-    const coming = follow(906, () => undefined, true);
-    await new Promise((done) => setTimeout(done, 20));
-    expect(most).toBe(1);
-    releases.splice(0).forEach((release) => release());
-    coming();
-  });
-});
-
-describe("follow when every pane leaves and a new one comes after the read answered", () => {
-  it("still reads the events no sooner than 2 s after the last read", async () => {
-    const at: number[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      if (String(input).includes("/events/")) at.push(Date.now());
-      return json(200, { events: [], next: 0, more: false });
-    }));
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-    for (let pane = 0; pane < 4; pane += 1) {
-      const leaving = follow(931, () => undefined, false, ["rule.applied"]);
-      await vi.advanceTimersByTimeAsync(FOLLOW_AT_MOST_EVERY_MS / 4);
-      leaving();
+describe("follow when the stream is refused", () => {
+  it("opens it again after the last event it heard, waiting twice as long after each refusal in a row, up to the limit", async () => {
+    answering(() => json(503, { errors: [{ path: "", code: "unavailable" }] }));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const stop = follow(933, () => undefined);
+    FakeEventSource.live(933)!.state(7);
+    FakeEventSource.live(933)!.send({ id: 8, kind: "rule.applied" });
+    for (const wait of [REOPEN_AFTER_MS, REOPEN_AFTER_MS * 2, REOPEN_AFTER_MS * 4]) {
+      FakeEventSource.live(933)!.fail();
+      await vi.advanceTimersByTimeAsync(wait - 1);
+      expect(FakeEventSource.live(933)).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(FakeEventSource.live(933)!.url).toBe("/api/rounds/933/events/stream/?after=8");
     }
-    const staying = follow(931, () => undefined, false, ["rule.applied"]);
-    await vi.advanceTimersByTimeAsync(FOLLOW_AT_MOST_EVERY_MS);
-    staying();
-    const gaps = at.slice(1).map((one, index) => one - at[index]!);
-    expect(at.length).toBeGreaterThan(1);
-    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(FOLLOW_AT_MOST_EVERY_MS);
-  });
-});
-
-describe("follow after the round ends", () => {
-  it("stops reading once the events page says the round is judged, with or without the judged event in hand", async () => {
-    const asked = answering(() => json(200, { events: [], next: 0, judged: true }));
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const stop = follow(909, () => undefined, true);
-    await vi.advanceTimersByTimeAsync(0);
-    const reads = asked.length;
-    expect(reads).toBe(1);
-    await vi.advanceTimersByTimeAsync(FOLLOW_AFTER_END_EVERY_MS * 3);
-    expect(asked.length).toBe(reads);
+    expect(Math.min(REOPEN_AFTER_MS * 2 ** 10, REOPEN_AT_MOST_MS)).toBe(30_000);
     stop();
   });
 
-  it("keeps reading, more slowly, until the round is judged, so the losses written after the end reach the panes", async () => {
-    const written = [
-      { id: 1, kind: "round.ended", at: "2026-01-01T00:00:00Z", player_side: "", body: { reason: "defender_failed" } },
-      { id: 2, kind: "objective.lost", at: "2026-01-01T00:01:00Z", player_side: "", body: { key: "a", name: "A", penalty: true } },
-      { id: 3, kind: "round.judged", at: "2026-01-01T00:05:00Z", player_side: "", body: {} },
-    ];
-    let upTo = 1;
-    const asked = answering((url) => {
-      const after = Number(new URL(url, "http://localhost").searchParams.get("after") ?? 0);
-      const events = written.filter((one) => one.id > after && one.id <= upTo);
-      return json(200, { events, next: events.length ? events[events.length - 1]!.id : after });
-    });
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const kinds: string[] = [];
-    const stop = follow(908, (events) => kinds.push(...events.map((one) => one.kind)), true);
-    await vi.advanceTimersByTimeAsync(0);
-    upTo = 2;
-    await vi.advanceTimersByTimeAsync(FOLLOW_EVERY_MS);
-    expect(kinds).toEqual(["round.ended"]);
-    await vi.advanceTimersByTimeAsync(FOLLOW_AFTER_END_EVERY_MS);
-    expect(kinds).toEqual(["round.ended", "objective.lost"]);
-    upTo = 3;
-    await vi.advanceTimersByTimeAsync(FOLLOW_AFTER_END_EVERY_MS);
-    const readsWhenJudged = asked.length;
-    await vi.advanceTimersByTimeAsync(FOLLOW_AFTER_END_EVERY_MS * 3);
-    expect(kinds).toEqual(["round.ended", "objective.lost", "round.judged"]);
-    expect(asked.length).toBe(readsWhenJudged);
-    stop();
-  });
-});
-
-describe("follow when the events read fails", () => {
-  it("waits twice as long after each failed read in a row, up to the limit", async () => {
-    const at: number[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      if (String(input).includes("/events/")) at.push(Date.now());
-      return json(503, { errors: [{ path: "", code: "unavailable" }] });
-    }));
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-    const stop = follow(933, () => undefined, false, ["rule.applied"]);
-    await vi.advanceTimersByTimeAsync(0);
-    for (const wait of [6_000, 12_000, 24_000, FOLLOW_BACKOFF_LIMIT_MS, FOLLOW_BACKOFF_LIMIT_MS]) await vi.advanceTimersByTimeAsync(wait);
-    stop();
-    const gaps = at.slice(1).map((one, index) => one - at[index]!);
-    expect(gaps).toEqual([6_000, 12_000, 24_000, FOLLOW_BACKOFF_LIMIT_MS, FOLLOW_BACKOFF_LIMIT_MS]);
-  });
-
-  it("stops reading once the platform says the viewer is not signed in", async () => {
+  it("stops once the platform says the viewer may not read the round", async () => {
     const asked = answering(() => json(403, { errors: [{ path: "", code: "not_signed_in" }] }));
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-    const stop = follow(934, () => undefined, false, ["rule.applied"]);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(asked.filter((one) => one.url.includes("/events/")).length).toBe(1);
-    await vi.advanceTimersByTimeAsync(FOLLOW_BACKOFF_LIMIT_MS * 4);
-    expect(asked.filter((one) => one.url.includes("/events/")).length).toBe(1);
-    stop();
-  });
-});
-
-describe("followNow", () => {
-  it("reads the events before the period, so a change shown in one pane reaches the others, and never sooner than 2 s after the last read", async () => {
-    let upTo = 2;
-    answering((url) => {
-      const after = Number(new URL(url, "http://localhost").searchParams.get("after") ?? 0);
-      return json(200, eventsAfter(after, upTo, 200));
-    });
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-    const told: Array<[number, boolean]> = [];
-    const stop = follow(932, (events, backlog) => told.push([events.length, backlog]), true);
-    await vi.advanceTimersByTimeAsync(0);
-    upTo = 3;
-    followNow(932);
-    await vi.advanceTimersByTimeAsync(FOLLOW_AT_MOST_EVERY_MS - 1);
-    expect(told).toEqual([[2, true]]);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(told).toEqual([[2, true], [1, false]]);
-    stop();
-  });
-
-  it("reads again right after a read that was already under way", async () => {
-    const asked = answering(() => json(200, { events: [], next: 0 }));
-    const fetched = globalThis.fetch;
-    const waiting: Array<() => void> = [];
-    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((done) => {
-      waiting.push(() => void (fetched as typeof fetch)(input, init).then(done));
-    }));
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-    const stop = follow(907, () => undefined, true);
-    await vi.advanceTimersByTimeAsync(0);
-    followNow(907);
-    for (let turn = 0; turn < 2; turn += 1) {
-      waiting.shift()?.();
-      await vi.advanceTimersByTimeAsync(0);
-    }
-    await vi.advanceTimersByTimeAsync(FOLLOW_AT_MOST_EVERY_MS);
-    waiting.shift()?.();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(asked.filter((one) => one.url.includes("/events/")).length).toBe(2);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const stop = follow(934, () => undefined);
+    FakeEventSource.live(934)!.fail();
+    await vi.advanceTimersByTimeAsync(REOPEN_AT_MOST_MS * 4);
+    expect(asked.filter((one) => one.url.includes("/events/"))).toHaveLength(1);
+    expect(FakeEventSource.of(934)).toHaveLength(1);
     stop();
   });
 });

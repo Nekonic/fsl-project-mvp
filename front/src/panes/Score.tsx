@@ -1,6 +1,5 @@
 import type { ComponentChild } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { settleRound } from "../api/follow";
 import { useResource, type Resource } from "../api/hooks";
 import { serverNow } from "../api/serverClock";
 import type { Schemas } from "../api/client";
@@ -37,7 +36,6 @@ interface ObjectiveLine {
 }
 
 export const SCORE_EVENTS = ["round.ended", "round.judged"];
-export const SCORE_PENDING_READ_EVERY_MS = 10_000;
 
 function objectiveLines(score: ScoreShown): ObjectiveLine[] {
   return [
@@ -232,34 +230,6 @@ export function WaitingScore({ waiting, judgeAt = null }: { waiting: ScoreWaitin
   return <ScoreReport score={waitingScore(waiting)} judgeAt={judgeAt} />;
 }
 
-export function useSettledWhenJudged(round: number, judged: boolean): void {
-  useEffect(() => {
-    if (judged) settleRound(round);
-  }, [round, judged]);
-}
-
-export function useReadAgainWhilePending(pending: boolean, readAgain: () => void): void {
-  useEffect(() => {
-    if (!pending) return undefined;
-    const timer = setInterval(readAgain, SCORE_PENDING_READ_EVERY_MS);
-    return () => clearInterval(timer);
-  }, [pending, readAgain]);
-}
-
-export const JUDGE_READ_AFTER_MS = 500;
-
-export function useReadAtJudgeTime(pending: boolean, judgeAt: string | null | undefined, readAgain: () => void): void {
-  useEffect(() => {
-    if (!pending || !judgeAt) return undefined;
-    const at = Date.parse(judgeAt);
-    if (Number.isNaN(at)) return undefined;
-    const wait = at - serverNow() + JUDGE_READ_AFTER_MS;
-    if (wait <= 0) return undefined;
-    const timer = setTimeout(readAgain, wait);
-    return () => clearTimeout(timer);
-  }, [pending, judgeAt, readAgain]);
-}
-
 export type ScoreRead = Resource<ScoreShown>;
 
 export function useScoreRead(round: number, asked = true): ScoreRead {
@@ -275,9 +245,6 @@ export function scoreAnswered(score: ScoreRead, waiting: ScoreWaiting | null | u
 export function Score({ round, side, judgeAt = null, waiting = null, over = false, read }: Pick<PaneProps, "round"> & { side?: Side; judgeAt?: string | null; waiting?: ScoreWaiting | null; over?: boolean; read?: ScoreRead }) {
   const own = useScoreRead(round, read === undefined);
   const score = read ?? own;
-  useReadAgainWhilePending(score.data?.pending === true, score.reload);
-  useReadAtJudgeTime(score.data?.pending === true, judgeAt, score.reload);
-  useSettledWhenJudged(round, score.data !== undefined && score.data.pending === false);
   if (over && !score.data && !score.error) return <WaitingScore waiting={waiting} judgeAt={judgeAt} />;
   if (over && !score.data && score.error?.has("round_running")) return <WaitingScore waiting={waiting} judgeAt={judgeAt} />;
   if (score.error?.has("round_running")) {

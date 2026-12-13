@@ -1,0 +1,62 @@
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Iterator, Mapping
+
+from django.core.serializers.json import DjangoJSONEncoder
+from django.db import connection
+from django.http import StreamingHttpResponse
+
+from telemetry import events as log
+
+MEDIA_TYPE = "text/event-stream"
+KEEP_ALIVE_SECONDS = 30.0
+RETRY_MS = 3000
+KEEP_ALIVE = ": keep-alive\n\n"
+STATE = "state"
+
+
+def frame(data: Mapping, event: str = "", ident: int | None = None) -> str:
+    lines = [f"event: {event}"] if event else []
+    if ident is not None:
+        lines.append(f"id: {ident}")
+    lines.append("data: " + json.dumps(data, cls=DjangoJSONEncoder, separators=(",", ":"), ensure_ascii=False))
+    return "\n".join(lines) + "\n\n"
+
+
+def state(cursor: int, judged: bool, settled: bool) -> str:
+    return frame({"next": cursor, "judged": judged, "settled": settled}, STATE, cursor)
+
+
+def resting() -> None:
+    if not connection.in_atomic_block:
+        connection.close()
+
+
+def answered(frames: Iterator[str]) -> StreamingHttpResponse:
+    answer = StreamingHttpResponse(frames, content_type=f"{MEDIA_TYPE}; charset=utf-8")
+    answer["Cache-Control"] = "no-cache"
+    answer["X-Accel-Buffering"] = "no"
+    return answer
+
+
+def followed(round_id: int, cursor: int, viewer: log.Viewer, judged: Callable[[], bool],
+             settled: Callable[[], bool], shown: Callable[[dict], Mapping],
+             woken: Callable[[], None]) -> Iterator[str]:
+    yield f"retry: {RETRY_MS}\n" + state(cursor, judged(), False)
+    while True:
+        seen = log.generation(round_id)
+        page = log.after(round_id, cursor, viewer)
+        for event in page.events:
+            cursor = event["id"]
+            yield frame(shown(event), ident=cursor)
+        if page.more:
+            continue
+        if settled():
+            yield state(cursor, True, True)
+            return
+        resting()
+        changed = log.wait_for_change(round_id, seen, KEEP_ALIVE_SECONDS)
+        woken()
+        if not changed:
+            yield KEEP_ALIVE

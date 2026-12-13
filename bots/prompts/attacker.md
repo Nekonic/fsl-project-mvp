@@ -66,8 +66,8 @@ range's edge router (open connections included); an address you leave unspent st
 it again. Every move shows in the defender's logs: the requests from the address you move to appear there as a
 new source address. A spent origin never comes back as unspent and answers `409 origin_blocked` when chosen. When `left` is 0, every write answers `409 origins_spent` and the round ends.
 
-The WAF's log is read when the next API call for the round comes in, so a spend shows a moment after the request
-that caused it.
+A spend is recorded the moment that WAF version goes live, with no call of yours; `round_events` shows it as
+`origin.spent`.
 
 ## Procedure
 

@@ -50,8 +50,10 @@ to `On` and reload. nginx `deny` and `limit_req` refuse in either mode.
 
 Nothing else refuses a reload: a version that refuses normal customers goes live like any other, and the reload
 does not say so. You learn it as an operator does, from the logs: the customers' refused requests in
-`defence_traffic`, Kibana and the WAF logs. A human defender counts one mistake for each WAF version under which a
-real customer's request was refused, and loses the round at the third; you are not counted.
+`defence_traffic`, Kibana and the WAF logs. A human defender counts one mistake for each WAF version whose `deny`
+covers a normal customer's address, or that can refuse and whose replay refused a benign request; that version is
+put back to the one before it, and the third mistake loses the round. You are not counted and nothing of yours is
+put back.
 
 ## How to play
 
@@ -65,13 +67,13 @@ real customer's request was refused, and loses the round at the third; you are n
    capture you made, against the current rule file. Edit the rule file, check it with `sudo suricata -T`,
    replay a capture of your own with `sudo suricata -r` if you want to see what it alerts on, then reload. The
    reload refuses a rule with `config: logging` (it turns off the eve records the platform measures); otherwise
-   it goes live. It is recorded as the next IDS version on the next request. Each call is a new login: `cd` and variables do not carry over.
+   it goes live and is recorded as the next IDS version at once. Each call is a new login: `cd` and variables do not carry over.
 4. Change the WAF with its files: `shell` runs one command on the WAF as analyst. The CRS setup file, the
    request and response exclusion files and the nginx files that hold `deny` and `limit_req` (`http.conf` at the
    http level, one per site at the server level) are writable there, with `sudo nginx -t`, `sudo nginx -T` and
    `sudo systemctl reload nginx`. The logging (`log_format`, `access_log`, `error_log`, the audit log) is the
    platform's and is refused. A reload goes live at once and prints only nginx's own output, unless a
-   `limit_req` is below the round's floor. A reload is recorded as the next WAF version on the next request.
+   `limit_req` is below the round's floor. A reload is recorded as the next WAF version as soon as it goes live.
    Each call is a new login: `cd` and variables do not carry over.
 5. The platform's background replay of each version against the attacker's requests of this round is what the
    response mark reads. Read alerts and refusals in `defence_alerts`, `defence_traffic` and the logs.

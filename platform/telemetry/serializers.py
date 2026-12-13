@@ -17,6 +17,15 @@ class Cursor(serializers.Serializer):
         return asked
 
 
+class StreamCursor(serializers.Serializer):
+    after = serializers.IntegerField(min_value=0, default=0)
+    tail = serializers.BooleanField(required=False, default=False)
+
+
+def last_event_id(given: str | None) -> int | None:
+    return int(given) if given and given.isdigit() else None
+
+
 class Event(serializers.Serializer):
     id = serializers.IntegerField()
     kind = serializers.CharField()

@@ -1536,6 +1536,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errors'
+  /api/rounds/{round_id}/events/stream/:
+    get:
+      operationId: round_event_stream
+      parameters:
+      - in: query
+        name: after
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+      - in: path
+        name: round_id
+        schema:
+          type: integer
+        required: true
+      - in: query
+        name: tail
+        schema:
+          type: boolean
+          default: false
+      tags:
+      - match
+      security:
+      - player_token: []
+      - cr_session: []
+      responses:
+        '200':
+          content:
+            text/event-stream:
+              schema:
+                type: string
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
   /api/rounds/{round_id}/players/{side}/join/:
     post:
       operationId: round_join
@@ -3389,6 +3427,11 @@ components:
         launcher:
           type: object
           additionalProperties: {}
+        wait_s:
+          type: integer
+          maximum: 55
+          minimum: 0
+          default: 0
     Claimed:
       type: object
       properties:

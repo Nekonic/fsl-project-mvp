@@ -60,7 +60,7 @@ FAILURES = (errors.DomainError, OSError, ValueError)
 
 logger = logging.getLogger(__name__)
 pause = time.sleep
-range_pause = None
+range_wait = None
 clock = time.time
 ticking = time.monotonic
 
@@ -259,7 +259,7 @@ def recorded(held: Allocation, declared: catalog.Wargame, version: WargameVersio
 
 def range_ready(held: Allocation, lines: Lines):
     try:
-        allocations.wait_until_ready(held, range_pause)
+        allocations.wait_until_ready(held, range_wait)
         reach = reacher(held)
         ran = reach(SITE_ROLE)(["true"], timeout=60)
         if not ran.ok:

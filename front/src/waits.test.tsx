@@ -4,7 +4,8 @@ import { ShellFrame } from "./panes/Terminal";
 import { t } from "./strings";
 import { forgetPressed, notePressed, shownStartingSeconds, StartingFor, startingSeconds } from "./console/RoundHeader";
 import { forgetServerClock } from "./api/serverClock";
-import { follow, FOLLOW_BEFORE_START_EVERY_MS, FOLLOW_EVERY_MS, followUntilStarted } from "./api/follow";
+import { follow } from "./api/follow";
+import { FakeEventSource } from "./testing/fakeEventSource";
 import { Kibana } from "./panes/Kibana";
 import { Site } from "./panes/Site";
 
@@ -65,28 +66,20 @@ describe("the start count", () => {
     forgetPressed(5502);
   });
 
-  it("reads the round's events every second while the round waits for its start, and every three seconds after", async () => {
+  it("follows the round on one event stream from before its start and reads nothing on a timer", async () => {
     const reads: number[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       if (String(input).includes("/events/")) reads.push(Date.now());
       return json({ events: [], next: 0 });
     }));
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-    const stopFollowing = follow(5503, () => undefined, false, ["round.starting"]);
-    const stopWaiting = followUntilStarted(5503);
-    await vi.advanceTimersByTimeAsync(0);
-    await waitFor(() => expect(reads.length).toBe(1));
-    await vi.advanceTimersByTimeAsync(FOLLOW_BEFORE_START_EVERY_MS);
-    await waitFor(() => expect(reads.length).toBe(2));
-    await vi.advanceTimersByTimeAsync(FOLLOW_BEFORE_START_EVERY_MS);
-    await waitFor(() => expect(reads.length).toBe(3));
-    stopWaiting();
-    await vi.advanceTimersByTimeAsync(FOLLOW_BEFORE_START_EVERY_MS);
-    await waitFor(() => expect(reads.length).toBe(4));
-    await vi.advanceTimersByTimeAsync(FOLLOW_EVERY_MS - 1);
-    expect(reads.length).toBe(4);
-    await vi.advanceTimersByTimeAsync(1);
-    await waitFor(() => expect(reads.length).toBe(5));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    const heard: string[] = [];
+    const stopFollowing = follow(5503, (events) => heard.push(...events.map((one) => one.kind)), ["round.starting"]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    FakeEventSource.live(5503)!.send({ id: 1, kind: "round.starting" });
+    expect(reads).toEqual([]);
+    expect(heard).toEqual(["round.starting"]);
+    expect(FakeEventSource.of(5503)).toHaveLength(1);
     stopFollowing();
   });
 });

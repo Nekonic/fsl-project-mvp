@@ -20,11 +20,12 @@ KALI_PORT = 51820
 MTU = 1360
 KEEPALIVE = 25
 PORT_MAP = "ports.json"
+CONTROL = "relay.sock"
+MAP_CHANGED = b"map"
 FIELD = 2 ** 255 - 19
 A24 = 121665
 BASE_POINT = (9).to_bytes(32, "little")
 DATAGRAM = 65535
-MAP_POLL_SECONDS = 1.0
 CLIENT_IDLE_SECONDS = 2 * KEEPALIVE
 
 
@@ -147,12 +148,25 @@ def map_path(config: VpnConfig) -> Path:
     return Path(config.directory) / PORT_MAP
 
 
+def control_path(config: VpnConfig) -> Path:
+    return Path(config.directory) / CONTROL
+
+
+def tell_relay(config: VpnConfig) -> None:
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as telling:
+        try:
+            telling.sendto(MAP_CHANGED, str(control_path(config)))
+        except OSError:
+            return
+
+
 def write_port_map(attached: dict[int, str], config: VpnConfig) -> None:
     folder = Path(config.directory)
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile("w", dir=folder, delete=False, suffix=".tmp") as written:
         json.dump({str(port): address for port, address in sorted(attached.items())}, written)
     os.replace(written.name, map_path(config))
+    tell_relay(config)
 
 
 def read_port_map(config: VpnConfig) -> dict[int, str]:
@@ -170,7 +184,26 @@ class Relay:
         self.legs: dict[int, tuple[socket.socket, socket.socket, str]] = {}
         self.clients: dict[int, tuple] = {}
         self.heard: dict[int, float] = {}
-        self.seen = -1.0
+        self.control: socket.socket | None = None
+
+    def open_control(self) -> None:
+        path = control_path(self.config)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.unlink(missing_ok=True)
+        control = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        control.bind(str(path))
+        control.setblocking(False)
+        self.selector.register(control, selectors.EVENT_READ, (0, CONTROL))
+        self.control = control
+
+    def shut(self) -> None:
+        for port in list(self.legs):
+            self.close(port)
+        if self.control is not None:
+            self.selector.unregister(self.control)
+            self.control.close()
+            self.control = None
+            control_path(self.config).unlink(missing_ok=True)
 
     def open(self, port: int, kali: str) -> None:
         listening = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -203,13 +236,15 @@ class Relay:
                     print(f"vpn relay: port {port} to {kali}: {failed}", file=sys.stderr, flush=True)
 
     def reload(self) -> None:
-        try:
-            changed = map_path(self.config).stat().st_mtime
-        except OSError:
-            changed = 0.0
-        if changed != self.seen:
-            self.seen = changed
-            self.follow(read_port_map(self.config))
+        self.follow(read_port_map(self.config))
+
+    def told(self) -> None:
+        while True:
+            try:
+                self.control.recv(DATAGRAM)
+            except (BlockingIOError, InterruptedError):
+                break
+        self.reload()
 
     def heard_from(self, port: int, sender: tuple, now: float) -> None:
         held = self.clients.get(port)
@@ -232,19 +267,19 @@ class Relay:
         except OSError:
             return
 
+    def step(self, timeout: float | None = None) -> None:
+        for ready, _ in self.selector.select(timeout):
+            port, direction = ready.data
+            if direction == CONTROL:
+                self.told()
+            elif port in self.legs:
+                self.pass_on(port, direction)
+
     def serve(self) -> None:
-        polled = 0.0
+        self.open_control()
+        self.reload()
         while True:
-            if time.monotonic() - polled >= MAP_POLL_SECONDS:
-                self.reload()
-                polled = time.monotonic()
-            if not self.legs:
-                time.sleep(MAP_POLL_SECONDS)
-                continue
-            for ready, _ in self.selector.select(MAP_POLL_SECONDS):
-                port, direction = ready.data
-                if port in self.legs:
-                    self.pass_on(port, direction)
+            self.step()
 
 
 def relay(config: VpnConfig | None = None) -> None:

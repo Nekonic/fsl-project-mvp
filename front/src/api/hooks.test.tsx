@@ -1,14 +1,14 @@
 import { cleanup, render } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FOLLOW_EVERY_MS } from "./follow";
 import { useResource } from "./hooks";
+import { FakeEventSource, sendToRound } from "../testing/fakeEventSource";
 
 function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
 }
 
 function joined(id: number, at = "2026-01-01T00:00:00Z") {
-  return { id, kind: "player.joined", at, player_side: "defence", body: {} };
+  return { id, kind: "player.joined", at, player_side: "defence" as const, body: {} };
 }
 
 function RoundRead({ round }: { round: number }) {
@@ -32,30 +32,48 @@ afterEach(() => {
 });
 
 describe("useResource refreshOn", () => {
-  it("does not read again for events that were already there when the page opened, only for new ones", async () => {
+  it("reads again for an event that happened after its read, not for one from before it", async () => {
     const reads: string[] = [];
-    let fresh = false;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.startsWith("/api/rounds/71/events/")) {
-        if (!url.includes("after=")) return json({ events: [joined(1), joined(2)], next: 2 });
-        if (fresh && url.includes("after=2")) return json({ events: [joined(3, new Date().toISOString())], next: 3 });
-        return json({ events: [], next: url.includes("after=3") ? 3 : 2 });
-      }
-      reads.push(url);
+      reads.push(String(input));
       return json({ round: 71 });
     }));
     render(<RoundRead round={71} />);
     await settle();
     await vi.advanceTimersByTimeAsync(10);
     await settle();
+    sendToRound(71, joined(1));
+    await settle();
+    await vi.advanceTimersByTimeAsync(10);
+    await settle();
     expect(reads).toEqual(["/api/rounds/71/"]);
-    fresh = true;
-    await vi.advanceTimersByTimeAsync(FOLLOW_EVERY_MS + 10);
+    sendToRound(71, joined(2, new Date().toISOString()));
     await settle();
     await vi.advanceTimersByTimeAsync(10);
     await settle();
     expect(reads).toEqual(["/api/rounds/71/", "/api/rounds/71/"]);
+  });
+
+  it("reads again when the event stream reconnects, since what it missed may have changed the state", async () => {
+    const reads: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      reads.push(String(input));
+      return json({ round: 73 });
+    }));
+    render(<RoundRead round={73} />);
+    await settle();
+    await vi.advanceTimersByTimeAsync(10);
+    await settle();
+    const stream = FakeEventSource.live(73)!;
+    stream.state(5);
+    await settle();
+    expect(reads).toEqual(["/api/rounds/73/"]);
+    stream.drop();
+    stream.state(5);
+    await settle();
+    await vi.advanceTimersByTimeAsync(10);
+    await settle();
+    expect(reads).toEqual(["/api/rounds/73/", "/api/rounds/73/"]);
   });
 
   it("reads a resource once when several panes ask for it in the same pass", async () => {

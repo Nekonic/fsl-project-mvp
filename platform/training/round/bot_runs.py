@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+import threading
+import time
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -10,6 +12,7 @@ from django.utils import timezone
 
 from cr import errors
 from domain.round_rules import BOT, END_REASONS, Phase
+from telemetry import events as log
 from training.content import bot_catalog
 from training.models import BotNote, BotRun, Player, Round
 from training.round import player_tokens
@@ -46,9 +49,36 @@ def launched(player: Player) -> bool:
     return player.client == BOT and bool(player.step)
 
 
+queued = threading.Condition()
+queued_count = [0]
+
+
+def queue_generation() -> int:
+    with queued:
+        return queued_count[0]
+
+
+def told_queued() -> None:
+    with queued:
+        queued_count[0] += 1
+        queued.notify_all()
+
+
+def wait_for_queue(seen: int, seconds: float) -> bool:
+    with queued:
+        return queued.wait_for(lambda: queued_count[0] != seen, max(0.0, seconds))
+
+
 def queue(found: Round) -> list[BotRun]:
-    return [BotRun.objects.create(player=player, model=bot_catalog.play(player.step, player.side).model)
+    made = [BotRun.objects.create(player=player, model=bot_catalog.play(player.step, player.side).model)
             for player in Player.objects.filter(round=found, client=BOT).exclude(step="")]
+    if made:
+        transaction.on_commit(told_queued)
+    return made
+
+
+def told_status(run: BotRun, status: str) -> None:
+    log.append(run.player.round_id, "player.bot_run", {"side": run.player.side, "status": status})
 
 
 def run_of(run_id: int) -> BotRun:
@@ -83,14 +113,20 @@ def runs_over(found: Round) -> bool:
     return all(run.status in OVER for run in runs_of(found))
 
 
+def settled(found: Round) -> bool:
+    now = timezone.now()
+    return all(run.status in OVER and not writing(run, now) for run in runs_of(found))
+
+
 def latest_run(player: Player) -> BotRun | None:
     return BotRun.objects.filter(player=player).order_by("-id").first()
 
 
 def stop(runs: Iterable[BotRun], exit_reason: str, at: datetime, status: str = FAILED, revoke: bool = True) -> None:
     for run in runs:
-        BotRun.objects.filter(pk=run.pk).exclude(status__in=OVER).update(status=status, exit=exit_reason,
-                                                                       finished=at)
+        if BotRun.objects.filter(pk=run.pk).exclude(status__in=OVER).update(status=status, exit=exit_reason,
+                                                                          finished=at):
+            told_status(run, status)
         if revoke:
             player_tokens.revoke_token(run.player, at)
 
@@ -113,10 +149,25 @@ def claim(restarted: bool = False, launcher: Mapping | None = None) -> Claimed |
                 continue
             player = Player.objects.select_related("round").get(pk=run.player_id)
             token = player_tokens.issue_token(player)
+            log.append(player.round_id, "player.bot_run", {"side": player.side, "status": RUNNING})
         return Claimed(run=run.pk, round=player.round_id, side=player.side, step=player.step, token=token,
                        play=bot_catalog.play(player.step, player.side).shown(),
                        prompt={"side": SIDE_PROMPTS[player.side]})
     return None
+
+
+def claim_within(seconds: float, restarted: bool = False, launcher: Mapping | None = None,
+                 clock: Callable[[], float] = time.monotonic) -> Claimed | None:
+    deadline = clock() + seconds
+    while True:
+        seen = queue_generation()
+        claimed = claim(restarted, launcher)
+        restarted = False
+        left = deadline - clock()
+        if claimed is not None or left <= 0:
+            return claimed
+        if not wait_for_queue(seen, left):
+            return None
 
 
 def report(run: BotRun, notes: Iterable[Mapping]) -> int:
@@ -138,6 +189,7 @@ def finish(run: BotRun, exit_reason: str, cost_usd: float | None, turns: int | N
         BotRun.objects.filter(pk=run.pk, exit__in=ROUND_END_EXITS, cost_usd=None, turns=None).update(**tally)
     player_tokens.revoke_token(run.player, at)
     run.refresh_from_db()
+    told_status(run, run.status)
     return run
 
 

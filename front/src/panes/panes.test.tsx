@@ -14,7 +14,8 @@ import { fallenNames, lootClosedText } from "./Loot";
 import { READABLE_TEXT_PX, asMap, nodeLabel, readableSizes, sharedScale, stylesOf, zoneCaption, type Palette } from "./Map";
 import { readdirSync, readFileSync } from "node:fs";
 import { Kibana, presetKibana } from "./Kibana";
-import { judgeWaitText, objectiveLossLabel, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport, spentText } from "./Score";
+import { judgeWaitText, objectiveLossLabel, Score, ScoreReport, spentText } from "./Score";
+import { sendToRound } from "../testing/fakeEventSource";
 import { rememberWargames, wargameName } from "../wargame";
 import { newestSpentFirst, Origins } from "./Origins";
 import { framedPath, siteBase } from "./Site";
@@ -309,21 +310,19 @@ describe("FiredState", () => {
 });
 
 describe("Score while the final judge is pending", () => {
-  it("reads the score again until it is final", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  it("reads the score again when the stream says the round was judged, and not on a timer", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
     let reads = 0;
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes("/events/")) return new Response(JSON.stringify({ events: [], next: 0 }), { status: 200, headers: { "Content-Type": "application/json" } });
+    vi.stubGlobal("fetch", vi.fn(async () => {
       reads += 1;
       return new Response(JSON.stringify({ ...score, pending: reads < 2 }), { status: 200, headers: { "Content-Type": "application/json" } });
     }));
     render(<Score round={91} side="defence" />);
-    await waitFor(() => expect(reads).toBe(1));
-    await vi.advanceTimersByTimeAsync(SCORE_PENDING_READ_EVERY_MS);
-    await waitFor(() => expect(reads).toBe(2));
-    await vi.advanceTimersByTimeAsync(SCORE_PENDING_READ_EVERY_MS * 2);
-    expect(reads).toBe(2);
+    await vi.waitFor(() => expect(reads).toBe(1));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reads).toBe(1);
+    sendToRound(91, { id: 9, kind: "round.judged", at: new Date().toISOString() });
+    await vi.waitFor(() => expect(reads).toBe(2));
     vi.useRealTimers();
   });
 });

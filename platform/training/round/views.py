@@ -326,7 +326,7 @@ class BotRunClaim(LauncherView):
                    operation_id="bot_run_claim")
     def post(self, request):
         asked = given(serializers.ClaimAsk, request.data)
-        claimed = bot_runs.claim(asked["restarted"], asked["launcher"])
+        claimed = bot_runs.claim_within(asked["wait_s"], asked["restarted"], asked["launcher"])
         if claimed is None:
             return Response(status=status.HTTP_204_NO_CONTENT)
         return Response(serializers.Claimed(claimed).data)

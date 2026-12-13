@@ -1,174 +1,132 @@
-import { api, ApiError, type Schemas } from "./client";
+import { api, ApiError, urlOf, type Schemas } from "./client";
+import type { paths } from "./schema";
 
 export type RoundEvent = Schemas["Event"];
 export type EventListener = (events: RoundEvent[], backlog: boolean) => void;
+export type ReconnectListener = () => void;
 
-export const FOLLOW_EVERY_MS = 3_000;
-export const FOLLOW_AT_MOST_EVERY_MS = 2_000;
-export const FOLLOW_AFTER_END_EVERY_MS = 10_000;
-export const FOLLOW_BEFORE_START_EVERY_MS = 1_000;
-const ROUND_CLOSING = ["round.ended", "round.judged"];
-export const FOLLOW_BACKOFF_LIMIT_MS = 30_000;
-export const FOLLOW_PAGES_PER_READ = 25;
+export const STREAM_PATH = "/api/rounds/{round_id}/events/stream/" satisfies keyof paths;
+export const READS_PATH = "/api/rounds/{round_id}/events/" satisfies keyof paths;
+export const REOPEN_AFTER_MS = 3_000;
+export const REOPEN_AT_MOST_MS = 30_000;
 export const HEARTBEAT_EVERY_MS = 60_000;
 const STOPPING = new Set(["unknown_round", "not_a_player", "not_signed_in"]);
 const ALLOCATION_GONE = new Set(["allocation_closed", "unknown_allocation", "not_operator", "not_a_player", "not_signed_in"]);
 
-const lastPollAt = new Map<number, number>();
-const awaitingStart = new Map<number, number>();
+interface StreamState {
+  next: number;
+  judged: boolean;
+  settled: boolean;
+}
+
+function stopsTheFollower(error: unknown): boolean {
+  return error instanceof ApiError && error.errors.some((one) => STOPPING.has(one.code));
+}
 
 class Follower {
   readonly round: number;
+  private source: EventSource | null = null;
+  private listeners = new Map<EventListener, string[] | null>();
+  private reconnects = new Set<ReconnectListener>();
   private cursor: number | undefined;
-  private listeners = new Map<EventListener, { kinds: string[] | null; replay: boolean }>();
-  private seen: RoundEvent[] = [];
-  private caughtUp = false;
-  private pollTimer: ReturnType<typeof setTimeout> | null = null;
+  private opened = false;
+  private done = false;
   private failures = 0;
-  private ended = false;
-  private judged = false;
-  private running = false;
-  private polling = false;
-  private askedAgain = false;
+  private reopening: ReturnType<typeof setTimeout> | null = null;
 
   constructor(round: number) {
     this.round = round;
   }
 
-  subscribe(listener: EventListener, replay: boolean, kinds: string[] | null): () => void {
-    this.listeners.set(listener, { kinds: kinds && kinds.length ? kinds : null, replay });
-    if (replay && this.seen.length) listener(this.seen, true);
-    this.start();
+  subscribe(listener: EventListener, kinds: string[] | null): () => void {
+    this.listeners.set(listener, kinds && kinds.length ? kinds : null);
+    this.open();
     return () => {
       this.listeners.delete(listener);
-      if (!this.listeners.size) this.stop();
+      this.closeWhenUnheard();
+    };
+  }
+
+  onReconnect(listener: ReconnectListener): () => void {
+    this.reconnects.add(listener);
+    this.open();
+    return () => {
+      this.reconnects.delete(listener);
+      this.closeWhenUnheard();
     };
   }
 
   settle(): void {
-    this.judged = true;
-    if (this.pollTimer) clearTimeout(this.pollTimer);
-    this.pollTimer = null;
-    this.running = false;
+    this.done = true;
+    this.close();
   }
 
-  private start(): void {
-    if (settledRounds.has(this.round)) this.judged = true;
-    if (this.running || this.judged) return;
-    this.running = true;
-    if (this.polling) {
-      this.askedAgain = true;
-      return;
-    }
-    this.next(0);
+  private heardBy(): boolean {
+    return this.listeners.size > 0 || this.reconnects.size > 0;
   }
 
-  private wanted(onlyReplaying = false): string | undefined {
-    const kinds = new Set<string>();
-    for (const asked of this.listeners.values()) {
-      if (onlyReplaying && !asked.replay) continue;
-      if (asked.kinds === null) return undefined;
-      asked.kinds.forEach((kind) => kinds.add(kind));
-    }
-    ROUND_CLOSING.forEach((kind) => kinds.add(kind));
-    return [...kinds].sort().join(",");
+  private open(): void {
+    if (settledRounds.has(this.round)) this.done = true;
+    if (this.done || this.source || this.reopening) return;
+    const query = this.cursor === undefined ? { tail: true } : { after: this.cursor };
+    const source = new EventSource(urlOf(STREAM_PATH, { round_id: this.round }, query));
+    this.source = source;
+    source.addEventListener("state", (message) => this.stated(JSON.parse((message as MessageEvent<string>).data) as StreamState));
+    source.onmessage = (message) => this.heard(JSON.parse(message.data) as RoundEvent);
+    source.onerror = () => {
+      if (source.readyState === EventSource.CLOSED) this.lost(source);
+    };
   }
 
-  private replaying(): boolean {
-    return [...this.listeners.values()].some((asked) => asked.replay);
+  private stated(state: StreamState): void {
+    this.cursor = state.next;
+    this.failures = 0;
+    if (this.opened) [...this.reconnects].forEach((listener) => listener());
+    this.opened = true;
+    if (state.settled) settleRound(this.round);
   }
 
-  private stop(): void {
-    this.running = false;
-    if (this.pollTimer) clearTimeout(this.pollTimer);
-    this.pollTimer = null;
-    if (!this.polling) this.forget();
+  private heard(event: RoundEvent): void {
+    this.cursor = event.id;
+    [...this.listeners.keys()].forEach((listener) => listener([event], false));
   }
 
-  private forget(): void {
-    if (!this.running && !this.listeners.size && followers.get(this.round) === this) followers.delete(this.round);
+  private lost(source: EventSource): void {
+    if (this.source !== source) return;
+    source.close();
+    this.source = null;
+    if (this.done || !this.heardBy()) return;
+    this.failures += 1;
+    const wait = Math.min(REOPEN_AFTER_MS * 2 ** (this.failures - 1), REOPEN_AT_MOST_MS);
+    this.reopening = setTimeout(() => void this.reopen(), wait);
   }
 
-  private beforeStart(): boolean {
-    return awaitingStart.has(this.round) && !this.ended;
-  }
-
-  private next(delay: number): void {
-    if (!this.running || this.judged) return;
-    if (this.pollTimer) clearTimeout(this.pollTimer);
-    const sinceLast = Date.now() - (lastPollAt.get(this.round) ?? 0);
-    const spacing = this.beforeStart() ? FOLLOW_BEFORE_START_EVERY_MS : FOLLOW_AT_MOST_EVERY_MS;
-    this.pollTimer = setTimeout(() => void this.poll(), Math.max(delay, spacing - sinceLast));
-  }
-
-  now(): void {
-    if (!this.running || this.judged) return;
-    if (this.polling) {
-      this.askedAgain = true;
-      return;
-    }
-    this.next(0);
-  }
-
-  private nextAfterPoll(delay: number): void {
-    this.polling = false;
-    const again = this.askedAgain;
-    this.askedAgain = false;
-    if (!this.running) {
-      this.forget();
-      return;
-    }
-    this.next(again ? 0 : delay);
-  }
-
-  private async readBacklog(): Promise<{ fresh: RoundEvent[]; drained: boolean }> {
-    const fresh: RoundEvent[] = [];
-    const first = this.cursor === undefined;
-    if (first && !this.replaying()) {
-      const said = await api.get("/api/rounds/{round_id}/events/", { params: { round_id: this.round }, query: { tail: true } });
-      this.cursor = said.next;
-      if (said.judged) this.judged = true;
-      return { fresh, drained: true };
-    }
-    const kinds = this.wanted(first);
-    for (let page = 0; page < FOLLOW_PAGES_PER_READ && this.running; page += 1) {
-      const said = await api.get("/api/rounds/{round_id}/events/", {
-        params: { round_id: this.round },
-        query: { ...(this.cursor === undefined ? {} : { after: this.cursor }), kinds: this.cursor === undefined || first ? kinds : this.wanted() },
-      });
-      this.cursor = said.next;
-      if (said.judged) this.judged = true;
-      fresh.push(...said.events);
-      if (!said.events.length || said.more === false) return { fresh, drained: true };
-    }
-    return { fresh, drained: false };
-  }
-
-  private async poll(): Promise<void> {
-    this.polling = true;
-    lastPollAt.set(this.round, Date.now());
+  private async reopen(): Promise<void> {
     try {
-      const { fresh, drained } = await this.readBacklog();
-      this.failures = 0;
-      const backlog = !this.caughtUp;
-      if (drained) this.caughtUp = true;
-      if (fresh.length && this.running) {
-        this.seen = [...this.seen, ...fresh];
-        if (fresh.some((event) => event.kind === "round.ended")) this.ended = true;
-        if (fresh.some((event) => event.kind === "round.judged")) this.judged = true;
-        [...this.listeners.keys()].forEach((listener) => listener(fresh, backlog));
-      }
-      this.nextAfterPoll(this.ended ? FOLLOW_AFTER_END_EVERY_MS : this.beforeStart() ? FOLLOW_BEFORE_START_EVERY_MS : FOLLOW_EVERY_MS);
+      await api.get(READS_PATH, { params: { round_id: this.round }, query: { tail: true } });
     } catch (error) {
-      if (error instanceof ApiError && error.errors.some((one) => STOPPING.has(one.code))) {
-        this.polling = false;
-        this.stop();
-        if (followers.get(this.round) === this) followers.delete(this.round);
+      if (stopsTheFollower(error)) {
+        this.done = true;
+        this.reopening = null;
+        this.closeWhenUnheard(true);
         return;
       }
-      this.failures += 1;
-      this.nextAfterPoll(Math.min(FOLLOW_EVERY_MS * 2 ** this.failures, FOLLOW_BACKOFF_LIMIT_MS));
     }
+    this.reopening = null;
+    if (this.heardBy()) this.open();
+  }
+
+  private close(): void {
+    this.source?.close();
+    this.source = null;
+    if (this.reopening) clearTimeout(this.reopening);
+    this.reopening = null;
+  }
+
+  private closeWhenUnheard(always = false): void {
+    if (!always && this.heardBy()) return;
+    this.close();
+    if (followers.get(this.round) === this) followers.delete(this.round);
   }
 }
 
@@ -189,25 +147,12 @@ function followerOf(round: number): Follower {
   return found;
 }
 
-export function followNow(round: number): void {
-  followers.get(round)?.now();
+export function follow(round: number, listener: EventListener, kinds: string[] | null = null): () => void {
+  return followerOf(round).subscribe(listener, kinds);
 }
 
-export function followUntilStarted(round: number): () => void {
-  awaitingStart.set(round, (awaitingStart.get(round) ?? 0) + 1);
-  followers.get(round)?.now();
-  let released = false;
-  return () => {
-    if (released) return;
-    released = true;
-    const left = (awaitingStart.get(round) ?? 1) - 1;
-    if (left > 0) awaitingStart.set(round, left);
-    else awaitingStart.delete(round);
-  };
-}
-
-export function follow(round: number, listener: EventListener, replay = false, kinds: string[] | null = null): () => void {
-  return followerOf(round).subscribe(listener, replay, kinds);
+export function followReconnects(round: number, listener: ReconnectListener): () => void {
+  return followerOf(round).onReconnect(listener);
 }
 
 interface HeldAllocation {

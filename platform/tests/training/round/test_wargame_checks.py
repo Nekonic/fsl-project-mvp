@@ -1,3 +1,4 @@
+import inspect
 import itertools
 import json
 import time
@@ -19,6 +20,7 @@ from tests.training.round.conftest import build_failed
 from training.content import checks
 from training.content import wargames as stored
 from training.models import Allocation, Wargame, WargameVersion
+from training.round import allocation as allocations
 from training.round import deadlines
 
 DUMP = "| username | password |\n" + "".join(f"| {name} | {value} |\n" for name, value in BOARD_TRUTH.items())
@@ -72,7 +74,7 @@ def checking(cloud, settings, tmp_path, monkeypatch):
     cloud.shares = {}
     monkeypatch.setattr(checks, "threaded", lambda work: work())
     monkeypatch.setattr(checks, "pause", lambda seconds: sandbox.advance_refills())
-    monkeypatch.setattr(checks, "range_pause", lambda seconds: sandbox.advance_refills())
+    monkeypatch.setattr(checks, "range_wait", lambda slot, seen, seconds: sandbox.advance_refills())
     monkeypatch.setattr(checks.defence, "check_alerts", every_attack_alerted)
     monkeypatch.setattr(checks.marked_alerts, "Marked", watching())
     ticks = itertools.count()
@@ -366,7 +368,7 @@ def test_a_check_whose_allocation_has_not_expired_is_left_running(as_staff, clou
 def test_a_check_whose_range_did_not_build_fails_with_the_build_s_reason_and_closes_its_allocation(
         as_staff, checking, monkeypatch):
     drafted("w1")
-    monkeypatch.setattr(checks, "range_pause", lambda seconds: build_failed(1, "no active image in Glance"))
+    monkeypatch.setattr(checks, "range_wait", lambda slot, seen, seconds: build_failed(1, "no active image in Glance"))
 
     allocation_id = as_staff.post("/api/staff/wargames/w1/check/").json()["allocation"]
     progress = as_staff.get("/api/staff/wargames/w1/check/").json()
@@ -379,11 +381,11 @@ def test_a_check_whose_range_did_not_build_fails_with_the_build_s_reason_and_clo
 def test_a_check_whose_build_failed_on_its_refill_timer_keeps_the_build_s_reason(as_staff, checking, monkeypatch):
     drafted("w1")
 
-    def refill_pass(seconds):
+    def refill_pass(slot, seen, seconds):
         build_failed(1, "no active image in Glance")
         deadlines.advance_refill(1)
 
-    monkeypatch.setattr(checks, "range_pause", refill_pass)
+    monkeypatch.setattr(checks, "range_wait", refill_pass)
 
     allocation_id = as_staff.post("/api/staff/wargames/w1/check/").json()["allocation"]
     progress = as_staff.get("/api/staff/wargames/w1/check/").json()
@@ -396,7 +398,7 @@ def test_a_check_whose_build_failed_on_its_refill_timer_keeps_the_build_s_reason
 def test_a_progress_read_while_the_failed_range_is_returned_keeps_the_build_s_reason(
         as_staff, checking, monkeypatch):
     drafted("w1")
-    monkeypatch.setattr(checks, "range_pause", lambda seconds: build_failed(1, "no active image in Glance"))
+    monkeypatch.setattr(checks, "range_wait", lambda slot, seen, seconds: build_failed(1, "no active image in Glance"))
     slot = checking.in_slot(1)
     deleting = type(slot).reset_slot
 
@@ -443,3 +445,9 @@ def test_a_check_another_process_opened_is_in_the_range_plan_at_once_so_its_stac
 
     assert "w1.check2" in stored.targets()
 
+
+
+def test_a_check_waits_for_its_range_on_the_slot_s_change_with_no_interval_of_its_own():
+    asked = inspect.signature(allocations.wait_until_ready).parameters
+
+    assert "every" not in asked and "pause" not in asked and list(asked)[:2] == ["held", "wait"]

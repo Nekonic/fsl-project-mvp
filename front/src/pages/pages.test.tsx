@@ -1,7 +1,8 @@
 import { ApiError, BUILD_WAIT_EVERY_MS } from "../api/client";
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FOLLOW_EVERY_MS, HEARTBEAT_EVERY_MS } from "../api/follow";
+import { HEARTBEAT_EVERY_MS } from "../api/follow";
+import { FakeEventSource, sendToRound } from "../testing/fakeEventSource";
 import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
@@ -10,7 +11,6 @@ import { byEndDescending, playerOf, RecordPage, RECORDS_PER_PAGE, Records } from
 import { botRoundProblems, endReasonText, endedByText } from "./roundText";
 import { noNewObjective } from "../panes/Loot";
 import { Signup } from "./Signup";
-import { SCORE_PENDING_READ_EVERY_MS } from "../panes/Score";
 import { readFileSync } from "node:fs";
 import { clockSeconds } from "../format";
 import { score } from "../../mock/fixtures/result";
@@ -18,9 +18,9 @@ import { Login, safeNext } from "./Login";
 import { Result, viewerSide } from "./Result";
 import { RoundAttack } from "./RoundAttack";
 import { RoundDefence } from "./RoundDefence";
-import { RoundHeader, NOT_STARTED_READ_EVERY_MS } from "../console/RoundHeader";
+import { RoundHeader } from "../console/RoundHeader";
 import { forgetServerClock } from "../api/serverClock";
-import { BOT_QUEUED_READ_EVERY_MS, openSeat, RoundLobby } from "./RoundLobby";
+import { openSeat, RoundLobby } from "./RoundLobby";
 import { heldRangeLine, heldRangeOf, Home, HOME_PAST_RECORDS, latestFirst, mySides, ProblemTiles } from "./Home";
 import { rememberWargames, wargameName } from "../wargame";
 import { Table, TopNav } from "../ui";
@@ -1233,12 +1233,10 @@ describe("result of a round still ending", () => {
     expect(screen.queryByText(t("error.round_running"))).toBeNull();
     await vi.waitFor(() => expect(scores).toHaveLength(1));
     expect(await screen.findByText("5.188.10.10")).toBeTruthy();
-    vi.advanceTimersByTime(NOT_STARTED_READ_EVERY_MS);
+    sendToRound(94, { id: 1, kind: "round.ended", at: new Date().toISOString(), body: { reason: "forfeit_attack" } });
     expect((await screen.findAllByText(t("score.pending"))).length).toBeGreaterThan(0);
-    await vi.waitFor(() => {
-      vi.advanceTimersByTime(SCORE_PENDING_READ_EVERY_MS);
-      expect(screen.queryAllByText(t("score.pending"))).toHaveLength(0);
-    });
+    sendToRound(94, { id: 2, kind: "round.judged", at: new Date().toISOString() });
+    await vi.waitFor(() => expect(screen.queryAllByText(t("score.pending"))).toHaveLength(0));
     expect(screen.getAllByText(t("result.objective")).length).toBeGreaterThan(0);
     history.replaceState(null, "", "/");
   });
@@ -1260,13 +1258,10 @@ describe("result of a round ended but still reading its end", () => {
     render(<Result params={{ round: "95" }} />);
     expect(await screen.findByText(t("score.pending"))).toBeTruthy();
     for (let turn = 0; turn < 4; turn += 1) await settle();
-    vi.advanceTimersByTime(NOT_STARTED_READ_EVERY_MS);
-    for (let turn = 0; turn < 4; turn += 1) await settle();
-    vi.advanceTimersByTime(NOT_STARTED_READ_EVERY_MS);
-    for (let turn = 0; turn < 4; turn += 1) await settle();
+    sendToRound(95, { id: 1, kind: "round.ended", at: new Date().toISOString(), body: { reason: "time_limit" } });
+    await vi.waitFor(() => expect(asked.filter((url) => url === "/api/rounds/95/").length).toBeGreaterThan(1));
     expect(asked.filter((url) => url.includes("/score/")).length).toBeGreaterThan(0);
     expect(screen.getByText("5.188.10.10")).toBeTruthy();
-    expect(asked.filter((url) => url === "/api/rounds/95/").length).toBeGreaterThan(1);
     expect(screen.getByText(t("result.debrief"))).toBeTruthy();
     expect(screen.getByText(t("end_reason.time_limit"))).toBeTruthy();
   });
@@ -1514,12 +1509,9 @@ describe("RoundHeader before the round runs", () => {
     await settle();
     expect(page.container.querySelector(".roundbar-meta")?.textContent ?? "").toBe("");
     const roundReads = () => asked.filter((url) => url.endsWith("/api/rounds/91/")).length;
-    for (let turn = 0; turn < 20 && roundReads() < 2; turn += 1) {
-      vi.advanceTimersByTime(NOT_STARTED_READ_EVERY_MS);
-      await settle();
-    }
+    sendToRound(91, { id: 1, kind: "round.starting", at: new Date().toISOString(), body: { started: new Date().toISOString() } });
+    await vi.waitFor(() => expect(roundReads()).toBeGreaterThan(1));
     await settle();
-    expect(roundReads()).toBeGreaterThan(1);
     expect(page.container.querySelector(".roundbar-meta")?.textContent ?? "").toBe("");
     expect(screen.queryByText(t("phase.starting"))).toBeNull();
   });
@@ -1611,7 +1603,7 @@ describe("RoundHeader remaining time", () => {
     render(<RoundHeader round={96} side="defence" />);
     await settle();
     localNow = openedAt + 45_000;
-    vi.advanceTimersByTime(NOT_STARTED_READ_EVERY_MS);
+    sendToRound(96, { id: 1, kind: "round.started", at: new Date(localNow).toISOString(), body: { ends_at: null } });
     await screen.findByText(/^\d\d:\d\d$/);
     expect(shownMinutesLeft()).toBeLessThanOrEqual(LIMIT_MS / 1000);
   });
@@ -1802,20 +1794,20 @@ describe("sign-in with Turnstile after repeated failures", () => {
 });
 
 describe("debrief while the final judge is pending", () => {
-  it("reads the debrief again until it is final, like the result page's score", async () => {
+  it("reads the debrief again when the bot's closing lands, told on the stream, and not on a timer", async () => {
     let reads = 0;
+    const bot = { side: "attack", status: "finished", exit: "time_limit", writing: true };
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      if (String(input).includes("/events/")) return json({ events: [], next: 0 });
       if (!String(input).includes("/debrief/")) return json({ ended_by: "", ended_by_role: "" });
       reads += 1;
-      return json({ round: 40, matchup: "pvp", pending: reads < 2, steps: {}, bots: [], objectives: [], timeline: [], score: null });
+      return json({ round: 40, matchup: "pvp", pending: false, steps: {}, bots: [{ ...bot, writing: reads < 2 }], objectives: [], timeline: [], score: null });
     }));
-    const page = render(<Debrief params={{ round: "40" }} />);
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("score.pending")));
-    await vi.advanceTimersByTimeAsync(SCORE_PENDING_READ_EVERY_MS);
-    await vi.waitFor(() => expect(page.container.textContent).not.toContain(t("score.pending")));
-    await vi.advanceTimersByTimeAsync(SCORE_PENDING_READ_EVERY_MS * 2);
-    expect(reads).toBe(2);
+    render(<Debrief params={{ round: "40" }} />);
+    await vi.waitFor(() => expect(reads).toBe(1));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reads).toBe(1);
+    sendToRound(40, { id: 3, kind: "player.bot_run", at: new Date().toISOString(), body: { side: "attack", status: "finished" } });
+    await vi.waitFor(() => expect(reads).toBe(2));
   });
 });
 
@@ -1823,19 +1815,15 @@ describe("debrief and result page judged together", () => {
   it("reads the debrief again as soon as the round is judged, the event the result page's score reads again on", async () => {
     let judged = false;
     let reads = 0;
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes("/events/")) {
-        const events = judged ? [{ id: 1, kind: "round.judged", at: new Date().toISOString(), player_side: "", body: {} }] : [];
-        return json({ events, next: judged ? 1 : 0 });
-      }
+    vi.stubGlobal("fetch", vi.fn(async () => {
       reads += 1;
       return json({ round: 41, matchup: "pvp", pending: !judged, steps: {}, bots: [], objectives: [], timeline: [], score: null });
     }));
     const page = render(<Debrief params={{ round: "41" }} />);
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("score.pending")));
     judged = true;
-    await vi.waitFor(() => expect(page.container.textContent).not.toContain(t("score.pending")), { timeout: FOLLOW_EVERY_MS * 3 });
+    sendToRound(41, { id: 1, kind: "round.judged", at: new Date().toISOString() });
+    await vi.waitFor(() => expect(page.container.textContent).not.toContain(t("score.pending")));
     expect(reads).toBeGreaterThanOrEqual(2);
   });
 
@@ -2000,24 +1988,21 @@ describe("r25 range page, debrief rows and polling", () => {
     expect(screen.queryByText(t("result.debrief"))).toBeNull();
   });
 
-  it("stops reading a round's events once its score is judged", async () => {
-    let reads = 0;
+  it("closes the round's event stream for good once the platform says the round is settled", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes("/events/")) {
-        reads += 1;
-        return json({ events: [], next: 0 });
-      }
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
       if (url.includes("/score/")) return json({ ...score, pending: false });
       return json({ round: 93, allocation: 9, wargame: "w1", problem: null, matchup: "pvp", phase: "ended", ending: false, players: [],
         started: null, ends_at: null, ended: null, end_reason: "time_up", operated: false });
     }));
     vi.useFakeTimers();
     render(<Result params={{ round: "93" }} />);
-    await vi.advanceTimersByTimeAsync(FOLLOW_EVERY_MS);
-    const seen = reads;
-    await vi.advanceTimersByTimeAsync(FOLLOW_EVERY_MS * 10);
-    expect(reads).toBe(seen);
+    await vi.advanceTimersByTimeAsync(10);
+    FakeEventSource.live(93)!.state(12, true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(FakeEventSource.of(93).length).toBeGreaterThan(0);
+    expect(FakeEventSource.of(93).every((one) => one.closed)).toBe(true);
     vi.useRealTimers();
   });
 });
@@ -2059,16 +2044,19 @@ describe("r26 range page", () => {
     expect(screen.getByText(t("lobby.objectives"))).toBeTruthy();
   });
 
-  it("reads the range again while a running round's bot has not been picked up yet", async () => {
+  it("reads the range again when the stream says a running round's bot was picked up, and not on a timer", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const reads = answering({ rounds: [{ round: 81, wargame: "w1", problem: 1, problem_title: "P", matchup: "atk_vs_bot", phase: "running",
         players: [seat("attack", "learner-one"), { side: "defence", client: "bot", username: null, bot_name: "b", step: "1", bot_run: "queued" }] }] });
       render(inSession(<RoundLobby params={{ allocation: "70" }} />));
       await screen.findByText("81");
+      await vi.waitFor(() => expect(FakeEventSource.live(81)).toBeDefined());
       const before = reads.length;
-      await vi.advanceTimersByTimeAsync(BOT_QUEUED_READ_EVERY_MS + 100);
-      expect(reads.length).toBeGreaterThan(before);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(reads.length).toBe(before);
+      sendToRound(81, { id: 4, kind: "player.bot_run", at: new Date().toISOString(), body: { side: "defence", status: "running" } });
+      await vi.waitFor(() => expect(reads.length).toBeGreaterThan(before));
     } finally {
       vi.useRealTimers();
     }

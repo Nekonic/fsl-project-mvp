@@ -75,7 +75,8 @@ def test_every_success_response_has_a_serializer_unless_it_is_empty_by_status(sc
         for status, answer in operation["responses"].items():
             if not str(status).startswith("2"):
                 continue
-            body = (answer.get("content") or {}).get("application/json", {}).get("schema")
+            content = answer.get("content") or {}
+            body = (content.get("application/json") or content.get("text/event-stream") or {}).get("schema")
             if str(status) == "204":
                 if body is not None:
                     shapeless.append((path, method, status, "a 204 with a body"))

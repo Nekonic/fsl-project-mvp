@@ -707,3 +707,19 @@ def test_no_compose_mount_covers_the_console_the_image_carries():
             for root in roots:
                 assert not (root == target or root.startswith(target.rstrip("/") + "/")), (
                     f"{name} mounts {target} over the console root {root}, hiding the built front end")
+
+
+def test_the_round_event_stream_is_handed_through_unbuffered_and_counted_against_the_client_s_open_connections():
+    streamed = regex_location(console(), "/api/rounds/42/events/stream/")
+
+    assert streamed.values("proxy_buffering") == [["off"]]
+    assert streamed.values("proxy_pass") == [["http://127.0.0.1:8001"]]
+    assert streamed.values("proxy_read_timeout") == [["1h"]]
+    assert [one[0] for one in streamed.values("limit_req")] == ["zone=api_client", "zone=api_address"]
+    assert streamed.values("limit_conn") == [["held_open", "10"]]
+    assert django_route("/api/rounds/42/events/stream/") == "RoundEventStream"
+    assert not pattern(streamed).match("/api/rounds/42/events/")
+
+
+def test_waitress_keeps_threads_for_the_streams_each_open_console_holds():
+    assert re.search(r"waitress-serve [^\n]*--threads=48\b", ENTRYPOINT.read_text())

@@ -26,7 +26,7 @@ PLATFORM_VARIABLE = "CR_PLATFORM_URL"
 KEY_FILE_VARIABLE = "CR_BOT_LAUNCHER_KEY_FILE"
 CREDENTIAL_FILE_VARIABLE = "CR_CLAUDE_TOKEN_FILE"
 RUNS_MAX_VARIABLE = "CR_BOT_RUNS_MAX"
-POLL_VARIABLE = "CR_BOT_POLL_SECONDS"
+RETRY_VARIABLE = "CR_BOT_RETRY_SECONDS"
 RUN_SECONDS_VARIABLE = "CR_BOT_RUN_SECONDS"
 USERS_VARIABLE = "CR_BOT_USERS"
 DEFAULT_KEY_FILE = "/run/secrets/bots_launcher_key"
@@ -43,6 +43,12 @@ FINISH_SECONDS = 15.0
 FOLDED_QUIET_SECONDS = 20.0
 CLOSING_POLL_SECONDS = 1.0
 SEAT_GONE = (401,)
+CLAIM_WAIT_S = 25
+STREAM_READ_TIMEOUT_S = 75.0
+STREAM_RETRY_S = 3.0
+STREAM_OPERATION = "round_event_stream"
+END_KINDS = frozenset({"round.ended", "round.judged"})
+pause = time.sleep
 ALLOWED = ("Bash(python -m bots.cli *)", "Bash(sleep *)", "Edit(/*.json)")
 DENIED = ("mcp__*", "Bash(cat *)", "Bash(head *)", "Bash(tail *)", "Bash(less *)", "Bash(more *)", "Bash(grep *)",
           "Bash(rg *)", "Bash(find *)", "Bash(ls *)", "Bash(tree *)", "Bash(stat *)", "Bash(file *)", "Bash(wc *)",
@@ -130,7 +136,7 @@ class Settings:
     launcher_key: str
     credential: str
     runs_max: int
-    poll_s: float
+    retry_s: float
     run_seconds: float
     users: tuple[str | None, ...]
 
@@ -148,7 +154,7 @@ class Settings:
         return cls(platform_url=environment.get(PLATFORM_VARIABLE, "http://platform:8000").rstrip("/"),
                    launcher_key=read_secret(environment.get(KEY_FILE_VARIABLE, DEFAULT_KEY_FILE)),
                    credential=read_secret(environment.get(CREDENTIAL_FILE_VARIABLE, DEFAULT_CREDENTIAL_FILE)),
-                   runs_max=len(users), poll_s=float(environment.get(POLL_VARIABLE) or 5),
+                   runs_max=len(users), retry_s=float(environment.get(RETRY_VARIABLE) or 5),
                    run_seconds=float(environment.get(RUN_SECONDS_VARIABLE) or 7200), users=users)
 
 
@@ -484,6 +490,57 @@ def checked(watch: Watch, reader: CheckReader, budget_s: float) -> None:
     log(reader.summary(time.monotonic() - started, budget_s))
 
 
+def on_news(watch: Watch | EndWatch, check_now: Callable[[], None]) -> Callable[[Mapping], None]:
+    def heard(event: Mapping) -> None:
+        if event.get("kind") in END_KINDS and not watch.closed:
+            check_now()
+
+    return heard
+
+
+def paced_check_due(watch: Watch | EndWatch) -> bool:
+    return watch.idle or watch.ended_at is not None
+
+
+def followed_round(settings: Settings, claimed: Mapping, heard: Callable[[Mapping], None], stop: threading.Event,
+                   refused: Callable[[int], None], live: threading.Event | None = None) -> None:
+    live = live or threading.Event()
+    session = signin.playing(settings.platform_url, claimed["token"], STREAM_READ_TIMEOUT_S)
+    last = None
+    try:
+        while not stop.is_set():
+            try:
+                answer = rest.stream(session, STREAM_OPERATION, last_event_id=last, round_id=claimed["round"],
+                                     tail=last is None)
+            except requests.RequestException as unreachable:
+                log(f"run {claimed['run']}: the round's event stream did not open: {unreachable}")
+                stop.wait(STREAM_RETRY_S)
+                continue
+            with answer:
+                if answer.status_code in SEAT_GONE:
+                    refused(answer.status_code)
+                    return
+                if answer.status_code != 200:
+                    log(f"run {claimed['run']}: the round's event stream answered {answer.status_code}")
+                else:
+                    live.set()
+                    try:
+                        for message in rest.messages(answer):
+                            last = message.id or last
+                            if message.event == "state" and json.loads(message.data).get("settled"):
+                                return
+                            if message.event == "message":
+                                heard(json.loads(message.data))
+                            if stop.is_set():
+                                return
+                    except (requests.RequestException, ValueError) as broken:
+                        log(f"run {claimed['run']}: the round's event stream broke: {broken}")
+            live.clear()
+            stop.wait(STREAM_RETRY_S)
+    finally:
+        live.clear()
+
+
 def user_message(text: str) -> str:
     return json.dumps({"type": "user", "message": {"role": "user", "content": text},
                        "parent_tool_use_id": None}, ensure_ascii=False) + "\n"
@@ -758,6 +815,14 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
             transcript.ended_by = transcript.ended_by or ROUND_ENDED
             stopped(current[0], user)
 
+        checking = threading.Lock()
+        streaming = threading.Event()
+
+        def check_now():
+            with checking:
+                if not watch.closed:
+                    checked(watch, reader, check_budget(interval_of(claimed)))
+
         def watching():
             interval = interval_of(claimed)
             started_at = time.monotonic()
@@ -765,7 +830,11 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
                 started_at = next_start(started_at, interval, time.monotonic())
                 if stop.wait(max(0.0, started_at - time.monotonic())) or watch.closed:
                     return
-                checked(watch, reader, check_budget(interval))
+                if paced_check_due(watch) or not streaming.is_set():
+                    check_now()
+
+        def following():
+            followed_round(settings, claimed, on_news(watch, check_now), stop, lambda status: check_now(), streaming)
 
         child = started()
         closing.say(opening_text(claimed, state))
@@ -774,6 +843,7 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
         threading.Thread(target=stopped_after_grace, args=(closing, stop, halted, grace),
                          kwargs={"since": lambda: watch.ended_at}, daemon=True).start()
         threading.Thread(target=watching, daemon=True).start()
+        threading.Thread(target=following, daemon=True).start()
         restarts = 0
         while True:
             restart = False
@@ -851,7 +921,8 @@ def launcher_profile(environment: Mapping[str, str]) -> dict:
 
 def claim(session: signin.Platform, restarted: bool) -> dict | None:
     answer = rest.request(session, "bot_run_claim",
-                          body={"restarted": restarted, "launcher": launcher_profile(os.environ)})
+                          body={"restarted": restarted, "wait_s": CLAIM_WAIT_S,
+                                "launcher": launcher_profile(os.environ)})
     if answer.status_code == 204:
         return None
     if answer.status_code != 200:
@@ -859,33 +930,43 @@ def claim(session: signin.Platform, restarted: bool) -> dict | None:
     return answer.json()
 
 
+def seated(settings: Settings, claimed: Mapping, user: str | None, freed: threading.Event) -> None:
+    try:
+        played(settings, claimed, user)
+    finally:
+        freed.set()
+
+
 def serve(settings: Settings) -> None:
+    if not settings.credential or not settings.launcher_key:
+        log("no launcher key or Claude credential in the secrets: claiming nothing")
+        threading.Event().wait()
+        return
     session = launcher_session(settings)
     busy: dict[int, threading.Thread] = {}
+    freed = threading.Event()
     restarted = True
-    warned = False
     while True:
         busy = {seat: thread for seat, thread in busy.items() if thread.is_alive()}
         free = [seat for seat in range(settings.runs_max) if seat not in busy]
-        if not settings.credential or not settings.launcher_key:
-            if not warned:
-                log("no launcher key or Claude credential in the secrets: claiming nothing")
-                warned = True
-        elif free:
-            try:
-                claimed = claim(session, restarted)
-                restarted = False
-            except requests.RequestException as unreachable:
-                log(f"claim failed: {unreachable}")
-                claimed = None
-            if claimed is not None:
-                seat = free[0]
-                log(f"run {claimed['run']}: round {claimed['round']} {claimed['side']} step {claimed['step']}")
-                busy[seat] = threading.Thread(target=played, args=(settings, claimed, settings.users[seat]),
-                                              daemon=True)
-                busy[seat].start()
-                continue
-        time.sleep(settings.poll_s)
+        if not free:
+            freed.wait()
+            freed.clear()
+            continue
+        try:
+            claimed = claim(session, restarted)
+            restarted = False
+        except requests.RequestException as unreachable:
+            log(f"claim failed: {unreachable}")
+            pause(settings.retry_s)
+            continue
+        if claimed is None:
+            continue
+        seat = free[0]
+        log(f"run {claimed['run']}: round {claimed['round']} {claimed['side']} step {claimed['step']}")
+        busy[seat] = threading.Thread(target=seated, args=(settings, claimed, settings.users[seat], freed),
+                                      daemon=True)
+        busy[seat].start()
 
 
 def main() -> int:

@@ -1,14 +1,15 @@
+import { useEffect, useState } from "preact/hooks";
 import type { Schemas } from "../api/client";
 import { useResource, useSession } from "../api/hooks";
 import { clock, day } from "../format";
 import { to } from "../links";
-import { ScoreReport, useReadAgainWhilePending } from "../panes/Score";
+import { ScoreReport } from "../panes/Score";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { navigate, usePlace } from "../router";
 import { t, tFor } from "../strings";
 import { Button, ErrorNotice, Hero, Loading, PageBody, Parts, Row, Stack, Table, Text, type Column } from "../ui";
-import { DebriefReport, readsAgain, stepsLine } from "./Debrief";
+import { DEBRIEF_EVENTS, DebriefReport, readsAgain, stepsLine } from "./Debrief";
 import { endReasonText, endedByText, problemOrNone } from "./roundText";
 import { wargameName } from "../wargame";
 
@@ -100,10 +101,12 @@ function debriefOf(value: unknown): DebriefShown | null {
 
 export function RecordPage({ params }: PageProps) {
   const id = Number(params.record);
-  const shown = useResource("/api/records/{record_id}/", { params: { record_id: id } });
+  const [round, setRound] = useState<number | null>(null);
+  const shown = useResource("/api/records/{record_id}/", { params: { record_id: id } }, { refreshOn: round ? { round, kinds: DEBRIEF_EVENTS } : undefined });
   const record = shown.data;
   const debrief = debriefOf(record?.debrief);
-  useReadAgainWhilePending(readsAgain(debrief ? { ...debrief, pending: false } : null), shown.reload);
+  const writing = readsAgain(debrief ? { ...debrief, pending: false } : null);
+  useEffect(() => setRound(writing && record ? record.round_number : null), [writing, record?.round_number]);
   const title = record ? t("round.name", { round: record.round_number }) : t("page.record");
   const listTitle = t(useSession().me?.is_staff ? "nav.records.staff" : "page.records");
   const heading = record ? problemTitle(record) || title : t("page.record");

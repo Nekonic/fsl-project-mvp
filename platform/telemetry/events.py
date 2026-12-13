@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass, field
+from functools import partial
+
+from django.db import transaction
 
 from telemetry.models import Event
 
@@ -48,6 +52,7 @@ KINDS: dict[str, Kind] = {
     "round.ended": Kind({"reason": TEXT}, BOTH),
     "round.judged": Kind({}, BOTH),
     "player.joined": Kind({"side": TEXT, "client": TEXT}, BOTH),
+    "player.bot_run": Kind({"side": TEXT, "status": TEXT}, BOTH),
     "action.sent": Kind({"action": NUMBER, "kind": TEXT, "status": MAYBE_NUMBER}, ATTACK_SIDE),
     "tool.started": Kind({"run": NUMBER, "tool": TEXT}, ATTACK_SIDE, optional={"args": TEXTS}),
     "tool.ended": Kind({"run": NUMBER, "exit_code": MAYBE_NUMBER, "stopped_by": MAYBE_TEXT}, ATTACK_SIDE),
@@ -122,15 +127,52 @@ def checked(round_id: int, kind: str, body: dict | None = None, player_side: str
     return Event(round_id=round_id, kind=kind, player_side=player_side, body=given)
 
 
+changes_held = threading.Lock()
+changes: dict[int, threading.Condition] = {}
+generations: dict[int, int] = {}
+
+
+def change_of(round_id: int) -> threading.Condition:
+    with changes_held:
+        return changes.setdefault(round_id, threading.Condition())
+
+
+def generation(round_id: int) -> int:
+    with change_of(round_id):
+        return generations.get(round_id, 0)
+
+
+def tell(round_id: int) -> None:
+    changed = change_of(round_id)
+    with changed:
+        generations[round_id] = generations.get(round_id, 0) + 1
+        changed.notify_all()
+
+
+def wait_for_change(round_id: int, seen: int, seconds: float) -> bool:
+    changed = change_of(round_id)
+    with changed:
+        return changed.wait_for(lambda: generations.get(round_id, 0) != seen, max(0.0, seconds))
+
+
+def told_once_committed(round_id: int) -> None:
+    transaction.on_commit(partial(tell, round_id))
+
+
 def append(round_id: int, kind: str, body: dict | None = None, player_side: str | None = None) -> Event:
     made = checked(round_id, kind, body, player_side)
     made.save()
+    told_once_committed(round_id)
     return made
 
 
 def append_all(round_id: int, kind: str, bodies: list[dict], player_side: str | None = None) -> list[Event]:
     made = [checked(round_id, kind, body, player_side) for body in bodies]
-    return Event.objects.bulk_create(made) if made else []
+    if not made:
+        return []
+    kept = Event.objects.bulk_create(made)
+    told_once_committed(round_id)
+    return kept
 
 
 def last_body(round_id: int, kind: str) -> dict | None:
@@ -140,6 +182,10 @@ def last_body(round_id: int, kind: str) -> dict | None:
 
 def forget(round_ids: list[int]) -> int:
     deleted, _ = Event.objects.filter(round_id__in=list(round_ids)).delete()
+    with changes_held:
+        for round_id in round_ids:
+            changes.pop(round_id, None)
+            generations.pop(round_id, None)
     return deleted
 
 

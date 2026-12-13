@@ -3,7 +3,8 @@ from rest_framework.test import APIClient
 
 from tests.training.round.conftest import bot_round, pvp, url
 from training.models import BotRun, Player, Round
-from training.round import debrief
+from telemetry.models import Event
+from training.round import bot_runs, debrief
 from training.round import lifecycle as service
 from training.round.serializers import PlayerLine
 
@@ -131,3 +132,56 @@ def test_a_bot_that_never_reports_its_closing_stops_being_shown_as_writing(start
 
     assert line["writing"] is False
     assert kept["bots"][0]["writing"] is False
+
+
+def waited_claim(client, wait_s, key=KEY):
+    return client.post("/api/bot-runs/claim/", {"launcher": {}, "wait_s": wait_s}, format="json",
+                       HTTP_AUTHORIZATION=f"Bearer {key}")
+
+
+def test_a_claim_with_nothing_queued_waits_its_wait_then_answers_no_content(launcher, db, monkeypatch):
+    waited = []
+    monkeypatch.setattr(bot_runs, "wait_for_queue", lambda seen, seconds: waited.append(seconds) or False)
+
+    answer = waited_claim(launcher, 25)
+
+    assert answer.status_code == 204 and len(waited) == 1 and 24 < waited[0] <= 25
+    assert waited_claim(launcher, 56).status_code == 400 and claim(launcher).status_code == 204
+
+
+def test_a_waiting_claim_takes_the_run_queued_while_it_waits(started, launcher, monkeypatch):
+    BotRun.objects.update(status="finished")
+    queued = []
+
+    def queue_while_waiting(seen, seconds):
+        BotRun.objects.create(player=Player.objects.get(round=started, client="bot"), model="m")
+        bot_runs.told_queued()
+        queued.append(bot_runs.queue_generation() != seen)
+        return True
+
+    monkeypatch.setattr(bot_runs, "wait_for_queue", queue_while_waiting)
+
+    answer = waited_claim(launcher, 25)
+
+    assert answer.status_code == 200 and answer.json()["round"] == started.pk and queued == [True]
+
+
+def test_queueing_a_round_s_runs_tells_the_waiting_claims_once_committed(started, django_capture_on_commit_callbacks):
+    seen = bot_runs.queue_generation()
+
+    with django_capture_on_commit_callbacks(execute=True):
+        bot_runs.queue(started)
+        assert bot_runs.queue_generation() == seen
+
+    assert bot_runs.queue_generation() == seen + 1 and bot_runs.wait_for_queue(seen, 0.0) is True
+
+
+def test_a_claim_and_a_finish_each_tell_the_round_the_bot_s_run_status(started, launcher):
+    run = claim(launcher).json()["run"]
+    launcher.post(f"/api/bot-runs/{run}/finish/", {"exit": "error_max_turns", "cost_usd": 0.1, "turns": 3,
+                                                   "refusals": 0, "closing": "", "intents": []},
+                  format="json", HTTP_AUTHORIZATION=f"Bearer {KEY}")
+
+    told = [event.body for event in Event.objects.filter(round_id=started.pk, kind="player.bot_run").order_by("id")]
+
+    assert told == [{"side": "attack", "status": "running"}, {"side": "attack", "status": "finished"}]

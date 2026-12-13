@@ -1,6 +1,6 @@
 import { act, cleanup, render, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FOLLOW_AT_MOST_EVERY_MS, followNow } from "../api/follow";
+import { sendToRound } from "../testing/fakeEventSource";
 import { forgetServerClock } from "../api/serverClock";
 import { RoundAttack } from "../pages/RoundAttack";
 import { RoundDefence } from "../pages/RoundDefence";
@@ -187,9 +187,9 @@ describe("every console slot keeps its height from the first paint to the judged
         range.next += 1;
         range.queued.push({ id: range.next, kind, at: new Date().toISOString(), player_side: null, body: {} });
       }
-      vi.setSystemTime(Date.now() + FOLLOW_AT_MOST_EVERY_MS);
+      vi.setSystemTime(Date.now() + 2_000);
       await act(async () => {
-        followNow(round);
+        sendToRound(round, ...range.queued.splice(0));
         await settle();
       });
       await act(async () => {

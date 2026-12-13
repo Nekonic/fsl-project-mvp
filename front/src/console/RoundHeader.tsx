@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { followUntilStarted, holdAllocation } from "../api/follow";
+import { holdAllocation } from "../api/follow";
 import { useAction, useEvents, useResource, useSession } from "../api/hooks";
 import { to } from "../links";
 import { navigate } from "../router";
@@ -21,11 +21,8 @@ const FORFEIT_PATH = {
 } as const;
 
 export const ROUND_STARTING = "round.starting";
-const ROUND_EVENTS = [ROUND_STARTING, "round.started", ROUND_ENDING, "round.ended", "player.joined", "objective.lost"];
-const BOT_RUN_UNSETTLED = new Set(["queued", "running"]);
-export const BOT_RUN_READ_EVERY_MS = 15_000;
-export const NOT_STARTED_READ_EVERY_MS = 5_000;
-const NOT_STARTED = new Set(["created", "starting"]);
+export const BOT_RUN_TOLD = "player.bot_run";
+const ROUND_EVENTS = [ROUND_STARTING, "round.started", ROUND_ENDING, "round.ended", "player.joined", BOT_RUN_TOLD, "objective.lost"];
 
 export const PAST_LIMIT_CHECK_EVERY_MS = 1_000;
 export const LAST_MINUTE_MS = 60_000;
@@ -57,24 +54,7 @@ export function useRound(round: number) {
   const problem = useResource("/api/problems/{problem_id}/", problemId ? { params: { problem_id: problemId } } : null);
   const roundOver = shown.data?.phase === "ended";
   useEffect(() => (roundOver ? undefined : holdAllocation(round, shown.data?.allocation)), [round, shown.data?.allocation, roundOver]);
-  const gone = shown.error?.has("unknown_round") === true;
-  const botUnsettled = !gone && Boolean(shown.data?.players.some((player) => player.bot_run !== null && BOT_RUN_UNSETTLED.has(player.bot_run)));
-  const reloadRound = shown.reload;
-  useEffect(() => {
-    if (!botUnsettled) return undefined;
-    const timer = setInterval(reloadRound, BOT_RUN_READ_EVERY_MS);
-    return () => clearInterval(timer);
-  }, [botUnsettled, reloadRound]);
   const now = useServerNow(shown.data?.phase === "running" && Boolean(shown.data.ends_at), PAST_LIMIT_CHECK_EVERY_MS);
-  const ending = Boolean(shown.data && (shown.data.ending || shownPhase(shown.data, now) === "ending"));
-  const notStarted = !gone && Boolean(shown.data && (NOT_STARTED.has(shown.data.phase) || ending));
-  const beforeStart = !gone && Boolean(shown.data && NOT_STARTED.has(shown.data.phase));
-  useEffect(() => (beforeStart ? followUntilStarted(round) : undefined), [beforeStart, round]);
-  useEffect(() => {
-    if (!notStarted) return undefined;
-    const timer = setInterval(reloadRound, NOT_STARTED_READ_EVERY_MS);
-    return () => clearInterval(timer);
-  }, [notStarted, reloadRound]);
   return { round: shown.data, problem: problem.data, error: shown.error, reload: shown.reload, now };
 }
 

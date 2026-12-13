@@ -187,6 +187,17 @@ def test_a_request_done_notice_observes_and_ends_the_round_when_the_last_check_o
     assert (found.phase, found.end_reason) == (service.ENDED, "all_objectives_lost")
 
 
+def test_a_request_done_notice_wakes_the_round_s_event_streams_so_the_attacker_s_reads_run(
+        monkeypatch, cloud, running):
+    seen = notices.log.generation(running.pk)
+
+    heard("infra", running.allocation.slot, wire.REQUEST_DONE)
+    at(monkeypatch, notices.TRAILING_SECONDS + 1)
+    deadlines.timers.run_due()
+
+    assert notices.log.generation(running.pk) == seen + 1
+
+
 def test_an_observe_asked_while_another_runs_runs_once_more_after_it(monkeypatch, cloud, learner, other):
     held = allocations.open_allocation(learner, "w2")
     cloud.in_slot(held.slot).target = check_runner()

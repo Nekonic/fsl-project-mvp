@@ -1,5 +1,8 @@
+import json
+import socket
 from pathlib import Path
 
+import pytest
 import yaml
 
 from cr.config import VpnConfig
@@ -41,3 +44,49 @@ def test_each_wargame_s_target_is_its_site_name_which_the_public_wildcard_points
     assert vpn.target_urls(ROOT, "range.fsl.aps.or.kr") == (
         ("w1", "https://w1.range.fsl.aps.or.kr/"), ("w2", "https://w2.range.fsl.aps.or.kr/"))
     assert vpn.target_urls(ROOT, "") == (("w1", "https://121.134.88.42/"), ("w2", "https://121.134.88.42/"))
+
+
+def free_udp_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+@pytest.fixture
+def listening(tmp_path):
+    port = free_udp_port()
+    config = VpnConfig(directory=str(tmp_path), first_port=port, last_port=port, network="10.99.0.0/16")
+    relay = vpn.Relay(config)
+    relay.open_control()
+    yield relay, config, port
+    relay.shut()
+
+
+def test_attaching_a_tunnel_tells_the_relay_with_one_datagram_after_the_map_and_it_opens_the_port(listening):
+    relay, config, port = listening
+
+    vpn.write_port_map({port: "127.0.0.1"}, config)
+    relay.step(1.0)
+
+    assert port in relay.legs and relay.legs[port][2] == "127.0.0.1"
+    vpn.write_port_map({}, config)
+    relay.step(1.0)
+    assert port not in relay.legs
+
+
+def test_the_relay_reads_the_map_only_when_it_is_told(listening):
+    relay, config, port = listening
+    vpn.map_path(config).write_text(json.dumps({str(port): "127.0.0.1"}))
+
+    relay.step(0.2)
+
+    assert relay.legs == {}
+    assert not hasattr(vpn, "MAP_POLL_SECONDS"), "spec #210 1.A: the relay read its map every second"
+
+
+def test_a_map_written_while_no_relay_listens_is_still_written(tmp_path):
+    config = VpnConfig(directory=str(tmp_path), first_port=51820, last_port=51829, network="10.99.0.0/16")
+
+    vpn.write_port_map({51821: "10.20.0.5"}, config)
+
+    assert vpn.read_port_map(config) == {51821: "10.20.0.5"}

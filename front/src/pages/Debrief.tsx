@@ -3,7 +3,8 @@ import { useResource, useSession } from "../api/hooks";
 import { botExitText, withStoppedEarly } from "../botRun";
 import { clockSeconds, count, eul, ga, responseSeconds, ro } from "../format";
 import { to } from "../links";
-import { JudgeWait, SCORE_EVENTS, ScoreReport, judgeAtOf, useReadAgainWhilePending, useSettledWhenJudged, type JudgeTime } from "../panes/Score";
+import { BOT_RUN_TOLD } from "../console/RoundHeader";
+import { JudgeWait, SCORE_EVENTS, ScoreReport, judgeAtOf, type JudgeTime } from "../panes/Score";
 import type { Side } from "../panes/types";
 import { usePlace } from "../router";
 import { rangeCrumbs } from "./Result";
@@ -562,6 +563,8 @@ function Bots({ bots }: { bots: BotLine[] }) {
   );
 }
 
+export const DEBRIEF_EVENTS = [...SCORE_EVENTS, BOT_RUN_TOLD];
+
 export function readsAgain(debrief: DebriefShown | null | undefined): boolean {
   return debrief?.pending === true || (debrief?.bots as BotLine[] | undefined ?? []).some((bot) => bot.writing === true);
 }
@@ -597,11 +600,9 @@ export function Debrief({ params }: PageProps) {
   const round = Number(params.round);
   const asked = usePlace().search.get("side");
   const side: Side | undefined = asked === "attack" || asked === "defence" ? asked : undefined;
-  const shown = useResource("/api/rounds/{round_id}/debrief/", { params: { round_id: round } }, { refreshOn: { round, kinds: SCORE_EVENTS } });
+  const shown = useResource("/api/rounds/{round_id}/debrief/", { params: { round_id: round } }, { refreshOn: { round, kinds: DEBRIEF_EVENTS } });
   const debrief = shown.data;
   const ended = useResource("/api/rounds/{round_id}/", { params: { round_id: round } });
-  useReadAgainWhilePending(readsAgain(debrief), shown.reload);
-  useSettledWhenJudged(round, debrief !== undefined && !readsAgain(debrief));
   return (
     <AppPage title={t("page.debrief")} crumbs={[...rangeCrumbs(ended.data), { label: t("result.crumb"), href: to.result(round, side) }, { label: t("page.debrief") }]}>
       <PageBody>
