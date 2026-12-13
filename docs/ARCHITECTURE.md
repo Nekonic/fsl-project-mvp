@@ -21,7 +21,7 @@
 
 | 부분 | 어디서 | 하는 일 |
 |---|---|---|
-| 플랫폼 | 플랫폼 VM 하나. `compose.yaml`의 서비스 `platform`, `refill`, `bots`, `postgres`, `elasticsearch`, `collector`(filebeat), `kibana` | API와 콘솔, range 준비, 봇 실행, 기록, 로그 수집 |
+| 플랫폼 | 플랫폼 VM 하나. `compose.yaml`의 서비스 `platform`, `bots`, `postgres`, `elasticsearch`, `collector`(filebeat), `kibana` | API와 콘솔, range 준비, 봇 실행, 기록, 로그 수집 |
 | range | 할당마다 Heat stack 하나. VM 네 개 | 공격과 방어가 실제로 일어나는 곳 |
 | `kali` | range의 VM | 공격 박스. 공격 쪽 터미널과 도구, 출발지 주소 |
 | `waf` | range의 VM | nginx와 ModSecurity(CRS). 방어 쪽이 WAF 파일을 고침 |
@@ -42,12 +42,12 @@
    WAF 파일과 IDS 룰은 reload하면 바로 반영됨. 거부되는 것은 하한보다 낮은 `limit_req`, 그리고 로그 설정을 바꾸거나
    다른 파일을 include하는 WAF 파일과 `config: logging` 룰처럼 플랫폼 기록을 가리는 변경뿐임. 어느 쪽도
    정상 요청에 대해 아무것도 알려 주지 않음. 실제 고객 요청이 WAF에 막히면 실수로 셈.
-5. 플랫폼은 API 요청이 올 때와 `refill` 서비스가 돌 때 라운드를 읽음. 알림을 모으고, 막힌 출발지를
-   소진하고, 잃은 목표를 적음.
+5. 라운드의 일은 그 일을 아는 쪽이 부름: 제한 시간과 정상 요청 pass는 플랫폼 안의 타이머, loot 제출과
+   공격 요청 뒤 관찰은 그 요청, 알림 수집은 방어 알림·상태 요청. 주기적으로 라운드를 읽는 루프는 없음.
 6. 제한 시간, 방어 실패(사람 방어자의 실수 3회), 목표 전부 잃음, origin 소진, 운영자 종료, 기권, 할당 만료로
    라운드가 끝남. 어느 이유든 플랫폼은 공격자를 끊고 `ended`로 바꾼 뒤(`close_round`) 고객 트래픽을 멈추고
    마지막으로 한 번 더 읽음(`end_reads`).
-7. 종료 뒤 `CR_JUDGE_AFTER_SECONDS`(기본 30초)가 지나면 처음 오는 읽기가 판정함. 그 전까지 점수는
+7. 종료 뒤 `CR_JUDGE_AFTER_SECONDS`(기본 30초)가 지나면 판정 타이머가 판정함. 그 전까지 점수는
    `pending`임.
 8. 할당이 닫히거나 만료되면 그 range의 stack을 뒤에서 지움. 워게임이 `compute.pool` 수보다 모자랄 때만 다시 만듦.
 
@@ -190,14 +190,14 @@ range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`,
 | 계층 | 모듈 |
 |---|---|
 | L0 순수 | `domain/**` |
-| L1 경계와 라이브러리 | `cr/config.py`, `cr/errors.py`, `cr/logtime.py`, `sandbox/*`, `telemetry/elastic.py`, `training/attack/cases.py`, `training/attack/tools.py`, `scoring/loot.py`, `scoring/effect.py`, `testing/*`, 모든 `__init__.py` |
+| L1 경계와 라이브러리 | `cr/clock.py`, `cr/config.py`, `cr/errors.py`, `cr/logtime.py`, `sandbox/*`, `telemetry/elastic.py`, `training/attack/cases.py`, `training/attack/tools.py`, `scoring/loot.py`, `scoring/effect.py`, `testing/*`, 모든 `__init__.py` |
 | L2 | `users/*` |
 | L3 훈련 기록 | `training/models.py`, `training/round/player_tokens.py` |
 | L4 | `telemetry/*` |
 | L5 | `scoring/*` |
 | L6 | `training/round/auth.py`, `training/content/catalog.py`, `training/content/problems.py`, `training/content/bot_catalog.py`, `training/content/wargames.py` |
 | L7 양쪽 | `training/attack/actions.py`, `training/attack/origins.py`, `training/attack/missions.py`, `training/defence/*` |
-| L8 조정 | `training/round/lifecycle.py`, `training/round/allocation.py`, `training/round/site.py`, `training/round/retention.py`, `training/traffic/customers.py`, `training/content/checks.py`, `training/content/trials.py`, `training/content/scratch.py`, `training/round/bot_runs.py`, `training/round/records.py`, `training/round/debrief.py`, `training/round/reading.py` |
+| L8 조정 | `training/round/lifecycle.py`, `training/round/allocation.py`, `training/round/site.py`, `training/round/retention.py`, `training/traffic/customers.py`, `training/content/checks.py`, `training/content/trials.py`, `training/content/scratch.py`, `training/round/bot_runs.py`, `training/round/records.py`, `training/round/debrief.py`, `training/round/deadlines.py` |
 | HTTP | `views*.py`, `serializers.py`, `urls.py`, `cr/urls.py`, `cr/handler.py`, `cr/schema.py`, `cr/settings.py`, `cr/strings.py`, `cr/wsgi.py`, `cr/slow_requests.py`, `cr/secure_cookies.py`, `cr/passwords.py`, `terminal_shell.py`, `manage.py`, `management/commands/*`, `apps.py`, 마이그레이션 |
 
 주요 규칙(번호는 테스트 이름의 번호):
@@ -217,7 +217,7 @@ range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`,
 9. 단위나 `training/`의 부분 경계를 넘을 때는 그쪽의 공개 모듈(테스트의 `SURFACES`)이나 낮은 계층의 모델만
    import함.
 10. view와 serializer는 자기 부분, DRF, 모델 파일 `training/models.py`, `telemetry/models.py`, 그리고 테스트의
-    `SHARED_TO_VIEWS`인 `cr/errors.py`, `training/round/auth.py`, `training/round/views_catch_up.py`,
+    `SHARED_TO_VIEWS`인 `cr/errors.py`, `training/round/auth.py`, `training/round/views_base.py`,
     `users/permissions.py`만 import함. 스태프 range view(`training/round/views.py`)만 `sandbox/service.py`를, Kibana
     게이트 view(`training/defence/views_kibana.py`)만 테스트의 `SERVER_LINES`인 `cr/strings.py`를 씀.
 11. `objective.lost` 이벤트는 `scoring/`에서만 남김(종류 선언은 `telemetry/events.py`).
@@ -280,7 +280,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                wiring.py(배선 파싱)  topology.py(학습자용 이름, 쪽별 필터)  pool.py  refill.py
                runner.py  substrate.py(runner 묶음. 범위는 range 전체, slot별, 할당별)
                service.py   다른 단위가 쓰는 pool, fabric, slot 호출
-               management/commands/  refill_slots(refill 서비스: slot 만들기·지우기와 라운드 읽기)  run_on_role
+               management/commands/  hand_out_certificate(certbot이 인증서를 바꾼 뒤 준비된 range의 edge에 넘김)  run_on_role
   telemetry/   Event, Detection, AlertCursor, AccessCursor, KeptRequests(판정한 라운드의 WAF 접근 로그 요청: 출발지 요청과 행동 마커가 붙은 요청)
                events.py    종류별 스키마와 보는 쪽, append, after
                elastic.py   경계: 커서 읽기(ingest 파이프라인이 붙인 `event.ingested`, 곧 Elasticsearch가 문서를 받은 시각 순서로 읽고, 받았지만 아직 검색되지 않은 문서를 위해 30초를 되돌아 읽음. `@timestamp`는 계속 사건이 난 시각. 트래픽은 `@timestamp`로 15초 전까지만), 접근 로그와 오류 로그, 정규화, ingest 파이프라인 등록
@@ -297,15 +297,15 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                스태프 문제와 워게임 API, 학습자 읽기 API
                bot_catalog.py(steps.yaml 봇 단계 3개 읽기)
     round/     allocation.py  할당 열기, 하트비트, 닫기, 만료(열 때 만료된 할당 닫기)
-               lifecycle.py   라운드 만들기, 참가, 시작, catch_up(READS), 종료, 기권, 점수
+               lifecycle.py   라운드 만들기, 참가, 시작, end_if_due(끝낼 조건을 보고 끝냄), 종료와 끝난 뒤 읽기(FINAL_READS), 판정, 기권, 점수
                auth.py        PlayerTokenAuthentication, IsPlayer(side), InRound, IsOperator, OnAllocation
                player_tokens.py  플레이어 토큰 해시, 발급, 회수
-               views_catch_up.py  CatchingUpView: 요청마다 reading.catch_up을 부름
-               reading.py     할당 만료 확인과 catch_up(CR_READ_IN_BACKGROUND면 별도 스레드, 라운드마다 하나; 출발지 소진은 따로, 라운드마다 1초에 한 번까지)
+               views_base.py  RoundAPIView: view마다 reads_on_demand에 적은 읽기(알림 등)만 그 요청에서 함
+               deadlines.py   타이머(cr/clock.py)를 거는 곳: 라운드 제한 시간, 정상 요청 pass, 판정, 할당 만료, 시작 버림, 닫기 보류, 점검 만료, 보관 기간, slot 만들기·지우기. 플랫폼이 뜰 때 cr/wsgi.py가 저장소에서 다시 걺(arm_from_store)
                site.py(사이트 패널 프록시)  views.py(라운드, 할당, 스태프 range API)
                retention.py   닫힌 지 CR_RETAIN_CLOSED_MINUTES(기본 60분)가 지난 할당을 라운드, 이벤트, 알림과 함께 지움.
-                              지우기 전에 시작한 라운드마다 RoundRecord를 남김. refill 서비스의 읽기(reading.read_every_round의
-                              prune, 90일 지난 RoundRecord도 지움)와 manage.py prune(drop)이 부름
+                              지우기 전에 시작한 라운드마다 RoundRecord를 남김. 할당이 닫힐 때 거는 타이머(deadlines.prune_due,
+                              90일 지난 RoundRecord도 지움)와 manage.py prune(drop)이 부름
                bot_runs.py    봇 실행: 시작 때 자리마다 BotRun, 실행기의 수령(토큰 발급), 메모, 종료
                records.py     라운드 기록(점수와 복기 고정, 90일 보관)
                debrief.py     끝난 라운드의 복기: 봇 의도, 두 갈래 타임라인
@@ -453,16 +453,16 @@ sequenceDiagram
   R->>S: 판정 파일 reset·check로 baseline 읽기
   R->>A: 출발지 pool 채우기(edge의 pool)
   R->>R: Kibana space, infra VM의 고객 트래픽 시작
-  loop 라운드에 API 요청이 올 때와 refill 서비스가 돌 때(한 번에 하나, `READ_EVERY_SECONDS`(5초) 간격, CR_READ_IN_BACKGROUND=1이면 따로 도는 스레드에서)
-    R->>D: 알림 수집, 터미널 reload 기록
-    R->>A: 오류 로그로 출발지 소진, 명령 기록 읽기, 박스에서 끝난 도구 실행 닫기
-    R->>S: corp 변경 관찰, 목표 정리
-    R->>R: 고객 기록과 정상 케이스, 종료 조건
+  loop 라운드가 도는 동안 그 일을 아는 쪽이 부름(주기적으로 라운드를 읽는 루프 없음)
+    R->>R: 타이머: 제한 시간(ends_at), 정상 요청 pass(시작 때 바로, 그 뒤 60초마다, pass마다 고객 기록 읽기와 종료 조건)
+    R->>D: 방어 알림·방어 상태 요청이 알림을 수집함
+    R->>S: 공격 요청·케이스 뒤 corp 변경 관찰과 종료 조건, loot 제출 뒤 종료 조건
+    R->>A: 공격 상태 요청과 공격 자리의 이벤트 읽기가 명령 기록과 임무 단계를 읽음, 도구 출력 요청이 끝난 실행을 닫음
   end
   R->>R: close_round: 공격자 끊기(edge의 origin 비움, 도구 실행 중지), ended로 바꿈
   R->>R: end_reads: 고객 중지, 마지막 읽기(다른 읽기가 쥔 잠금만 기다림), 터미널 권한 회수
+  R->>S: 판정 타이머(judge_late): 끝난 뒤 읽기가 끝난 뒤, 종료 시각에서 CR_JUDGE_AFTER_SECONDS가 지나면 늦게 온 알림을 수집하고 목표를 정함
   O->>R: GET /api/rounds/<r>/score/
-  R->>S: judge_late: 종료 뒤 CR_JUDGE_AFTER_SECONDS가 지나 처음 오는 읽기가 늦게 온 알림을 수집하고 목표를 정함
 ```
 
 - 시작 조건: 비어 있는 사람 플레이어가 없어야 하고(`players_open`), slot이 준비돼 있어야 하며, 채점 라운드는 목표를
@@ -472,22 +472,22 @@ sequenceDiagram
   케이스가 한 바퀴 돈 뒤에만, 정상 요청이 없는 라운드는 바로), `ended_by_operator`, `forfeit_attack`, `forfeit_defence`, `allocation_expired`.
   `defender_failed`로 끝나면 `scoring/losses.py`가 아직 잃지 않은 목표를 `penalty`로 잃은 것으로 적음. 게임 규칙으로
   잃은 것이라 점수와 복기에 따로 표시함. loot 제출로 마지막 목표를 잃으면
-  그 요청이 다음 읽기를 기다리지 않고 바로 `all_objectives_lost`로 끝냄(`lifecycle.end_if_all_objectives_lost`,
-  기권처럼 `close_round`). 그 사이 센 실수로 `defender_failed`가 되지 않음.
+  그 요청이 `lifecycle.end_if_due`를 불러 바로 `all_objectives_lost`로 끝냄(공격자 끊기와 끝난 뒤 읽기는 별도
+  스레드에서). 그 사이 센 실수로 `defender_failed`가 되지 않음.
 - 할당은 range가 준비된 뒤에는 `CR_ALLOCATION_IDLE_MINUTES`(기본 30분), range를 만드는 동안에는
   `CR_BUILDING_IDLE_MINUTES`(기본 5분) 동안 하트비트가 없으면 만료됨. 운영자와 플레이어가 하트비트를
   보냄.
-- 라운드 읽기는 두 곳에서 부름. `refill` 서비스가 돌 때마다 `training/round/reading.read_every_round`가 진행 중이거나
-  판정 전인 라운드를 모두 읽고 만료된 할당을 닫으므로, 아무도 부르지 않는 라운드도 제한 시간에 끝남. 그리고 라운드나 할당에 대한 API view는 모두 `CatchingUpView`
-  (`training/round/views_catch_up.py`)를 거치고, 인증과 권한 확인 뒤 `lifecycle.catch_up`으로 라운드를 먼저 읽고
-  그다음 만료된 할당을 닫음. `CR_READ_IN_BACKGROUND=1`(`compose.yaml`이 켬)이면 이 읽기를 같은 프로세스의
-  별도 스레드 하나에서 돌리고 요청은 기다리지 않음. 같은 라운드에 이미 도는 스레드가 있으면
-  새로 띄우지 않음. 터미널 권한 view(`Terminal`, `IdsTerminal`)는 읽기를 부르지 않음. `catch_up`은 `Round.reading_since`에 대한 조건부 `UPDATE` 하나로 라운드를 잡고(5분이 지난 잡기는 버려진
-  것으로 봄) `read_at`으로 놓음. 놓을 때는 자기가 잡은 시각과 같은 잡기만 해제함. 끝내는 중인 라운드(`ending_since`가
-  5분 안)는 잡지 않고, 라운드를 끝낼 읽기는 잡기를 놓기 전에 `ending_since`를 적어 두므로 다른 읽기가 같은 종료를
-  다시 하지 않음. 읽기 단계마다 DB에서 라운드가
-  아직 진행 중인지 보고, 그사이 끝났으면 거기서 멈춤. 아무도 부르지 않는 라운드는 아무 일도 하지 않음.
-- 읽기 단계 하나가 실패해도 나머지 단계는 계속 실행됨. 제한 시간이 지난 라운드는 다음 요청이 끝내고 종료 시각은
+- 라운드를 끝내는 조건은 그 일을 아는 쪽이 `lifecycle.end_if_due`로 봄. 제한 시간은 라운드가 `running`이 될 때
+  `ends_at`에 거는 타이머(`training/round/deadlines.py`, 스케줄러 스레드 하나인 `cr/clock.py`)이고, 정상 요청 pass는
+  시작 때 바로 한 번, 그 뒤 60초마다 거는 타이머로 pass마다 고객 기록을 읽고 종료 조건을 봄. loot 제출과 공격 요청·케이스
+  뒤의 관찰도 같은 함수를 부름. `ends_at`이 지난 뒤의 쓰기 요청은 409 `round_closed`로 거절함(`auth.refuse_write`).
+  요청은 라운드를 읽지 않음. view(`training/round/views_base.py`의 `RoundAPIView`)는 `reads_on_demand`에 적은
+  읽기만 그 요청에서 함: 방어 알림과 방어 상태는 알림 수집, 공격 상태와 공격 자리의 이벤트 읽기는 명령 기록과 임무
+  단계. 같은 라운드의 같은 읽기가 이미 돌고 있으면 건너뜀. 플랫폼이 뜨면 `cr/wsgi.py`가 별도 스레드에서
+  `deadlines.arm_from_store`로 진행 중인 라운드, 판정 전인 라운드, 열린 할당과 닫힌 할당, slot마다 타이머를 다시
+  걸고, 그사이 시각이 지난 타이머는 바로 울림. 끝내는 쪽은 `mark_ending`(`Round.ending_since`에 대한 조건부
+  `UPDATE`)으로 하나만 이기고, 다른 쪽이 끝내거나 읽는 중이면 라운드마다 받는 알림(`lifecycle.changes`)을 기다림.
+- 읽기 단계 하나가 실패해도 나머지 단계는 계속 실행됨. 제한 시간이 지난 라운드는 제한 시간 타이머가 끝내고 종료 시각은
   제한 시간으로 남김. 세 번째 실수가 제한 시간 전에 났으면 제한 시간 뒤에 읽었어도 `defender_failed`로 끝남. 그 실수를
   마지막 읽기가 처음 셌으면 마지막 읽기가 종료 이유를 `defender_failed`로 바꾸고 남은 목표를 penalty로 적음.
   `origins_spent`도 같음: 세 번째 실수가 마지막 출발지가 소진된 시각(`Origin.spent_at` 중 가장 늦은 것)보다 먼저면
@@ -497,18 +497,25 @@ sequenceDiagram
   `lifecycle.close_round`가 공격자를 끊은(edge의
   origin 비움, 도구 실행 중지) 바로 뒤 `ended`로 바꿈. 종료 시각은 이 시각이고, 이때부터 점수에 들어갈 수 있는
   것은 없음. 터미널 회수와 VPN 분리, 정상 트래픽 중지, 마지막 읽기(`lifecycle.end_reads`, 정상 트래픽을 새로
-  보내지 않음, 방어 실패면 그 뒤 남은 목표의 penalty 기록)는 `ending_since`가 남아 있는 동안 밀린 작업으로 남음. 기권이면
-  다음 읽기가, 운영자 종료와 할당 만료면 그 요청이, 읽기가 끝낸 라운드면 그 읽기가 바로 이어서 처리함. 마지막 읽기는 origin 소진과
+  보내지 않음, 방어 실패면 그 뒤 남은 목표의 penalty 기록)는 `ending_since`가 남아 있는 동안 밀린 작업으로 남음. 기권과
+  플랫폼이 끝낸 라운드는 끝낸 스레드가, 운영자 종료는 그 요청 뒤 별도 스레드가, 할당 만료는 닫는 쪽이 바로 이어서 처리함. 마지막 읽기는 origin 소진과
   터미널 reload 기록을 `ended` 뒤에도 진행 중처럼 셈(`Round.counts_play`). 판정은 이 밀린 작업이 끝날 때까지 기다림.
-  종료 시각에서 `CR_JUDGE_AFTER_SECONDS`가 지난 뒤 그 라운드를 처음 읽는 요청(`lifecycle.judge_late`)이 판정함. 이 요청은
-  터미널에서 reload한 WAF 버전 중 replay하지 않은 것을 먼저 replay하고, 다른 replay가 도는 중이면 판정을 다음 읽기로 미룸. 그다음 라운드를 잡고 알림을 한 번 더 수집해 목표를 정한 뒤 `Round.judged_at`을 적고 `round.judged`를 남김. 그래서 종료
+  밀린 작업이 끝나면 종료 시각에서 `CR_JUDGE_AFTER_SECONDS` 뒤로 판정 타이머를 걸고, 그 타이머(`lifecycle.judge_late`)가
+  판정함. 판정은 터미널에서 reload한 WAF 버전 중 replay하지 않은 것을 먼저 replay하고, 다른 replay가 scratch를 쥐고
+  있으면 끝날 때까지 기다림. 그다음 라운드를 잡고 세 번째 실수가 먼저였는지 다시 보고(`fail_if_failed_first`, penalty),
+  알림을 한 번 더 수집해 목표를 정한 뒤 `Round.judged_at`을 적고 `round.judged`를 남기고, 라운드 기록
+  (`records.keep_when_due`)과 점수·복기 미리 계산을 함. 그래서 종료
   직전에 찍혔지만 늦게 도착한 알림도 점수에 들어가고, 그때까지 점수는 `pending: true`임. 시작 전에 끝난 라운드는
-  바로 `judged_at`을 적음. 다른 요청이 읽는 중이면
-  그 읽기가 끝나거나 버려질 때까지 기다렸다가 읽음. 요청은 할당 만료를 보기 전에
-  라운드부터 읽으므로, 제한 시간이 지난 라운드는 할당이 만료됐어도 `time_limit`으로 끝남.
-- 만료된 할당과 range를 만들지 못한 할당은 다음 할당 요청, 그 할당에 들어온 요청이나 `refill` 서비스가 닫음. 누를 때
-  시작한 stack 만들기, 반납된 stack 지우기, 닫던 프로세스가 중간에 멈춘 반납 마저 하기(10분 뒤), `compute.pool` 수만큼
-  다시 만들기는 `refill` 서비스(`manage.py refill_slots`, `sandbox.service.keep_refilling`)가 이어서 함.
+  바로 `judged_at`을 적음. 다른 쪽이 읽는 중이면
+  그 읽기가 끝나거나 버려질 때까지 기다렸다가 읽음. 타이머는 시각 순서로 울리므로 제한 시간이 지난 라운드는
+  할당이 만료됐어도 `time_limit`으로 끝남.
+- 만료된 할당은 `expires_at`에 거는 타이머가 닫음. 울릴 때 `expires_at`과 붙잡힌 할당(`kept_open`)을 다시 보고,
+  바뀌었으면 다시 걺. range를 만들지 못한 할당은 slot 타이머가 그 실패를 본 때나 다음 할당 요청이 닫음. 누를 때
+  시작한 stack 만들기, 반납된 stack 지우기, 닫던 프로세스가 중간에 멈춘 반납 마저 하기(보류가 끝나는 10분 뒤),
+  `compute.pool` 수만큼 다시 만들기는 slot마다 거는 타이머(`deadlines.follow_slot`)가 이어서 함: 누른 프로세스가
+  죽은 시작은 `START_HOLD`(120초) 뒤, 만드는 중에는 5초마다 `WAIT`(30분)까지, 지우는 중에는 3초마다 300초까지,
+  그 뒤는 다시 묻는 간격(30초부터 600초까지 늘어남)마다. 점검 할당은 만료 120초 뒤 타이머가 끝나지 않은 점검을
+  실패로 정리함(`checks.settle`), 닫힌 할당은 `CR_RETAIN_CLOSED_MINUTES` 뒤 타이머가 지움(`deadlines.prune_due`).
 
 ## API
 
@@ -1097,8 +1104,7 @@ flowchart TB
     fip --- pnet["cr-platform 네트워크 10.20.0.0/24"]
     pnet --- pvm
     subgraph pvm["VM cr-platform"]
-      platform["platform: API, 채점, ssh 점프"]
-      refill["refill: 반납된 slot stack 지우기, pool이 모자라면 다시 만들기"]
+      platform["platform: API, 채점, ssh 점프, slot stack 만들기·지우기 타이머"]
       elk["Elasticsearch, Kibana"]
       collector["collector"]
     end
@@ -1160,12 +1166,11 @@ flowchart TB
 | 서비스(컨테이너) | 하는 일 |
 |---|---|
 | `platform`(`cr-platform`) | 콘솔, API, 채점, SSH 점프, WireGuard 중계 |
-| `refill`(`cr-refill`) | 누를 때 시작한 stack을 마저 만들고, 반납된 stack을 지우고(`compute.pool` 수가 모자라면 다시 만듦), 만들지 못한 할당을 닫고(점검이 아직 붙잡고 있는 점검 할당은 그 점검이 실패 이유를 남기고 닫음), 진행 중이거나 판정 전인 라운드를 읽음. 누른 지 15분이 넘도록 시작 중인 라운드(시작하던 프로세스가 죽은 것)는 시작 전으로 되돌림(`manage.py refill_slots`) |
 | `bots`(`cr-bots`) | 대기 중인 봇 실행을 REST API로 가져가 실행마다 Claude Code를 하나 띄움 |
 | `postgres`(`cr-postgres`) | DB |
 | `elasticsearch`, `kibana`, `collector` | 로그 저장, 방어 쪽 Kibana, syslog 수집 |
 
-- 알림 수집, 출발지 소진, corp 변경 관찰 같은 라운드 읽기는 그 라운드에 API 요청이 올 때와 `refill`이 돌 때 함.
+- 라운드를 끝내는 일, 판정, 할당 만료, slot 만들기·지우기는 `platform` 안의 타이머와 그 일을 아는 요청이 함.
   흐름은 위 "라운드 흐름"에 있음.
 - 라운드 시간은 방어 초기 설정과 baseline 읽기, 출발지 채우기까지 시작 준비가 끝난 때부터 셈.
 
@@ -1192,7 +1197,7 @@ flowchart TB
 SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐이라 라운드 셋이 동시에 돌 때 봇 메모, 판정,
 `bot_run_finish`가 30초 잠금 대기를 넘겼기 때문입니다(`docs/DECISIONS.md` 2026-11-25).
 
-- `platform`과 `refill`이 `CR_DB_HOST=postgres`로 붙고, 비밀번호는 compose secret `store_password`에서 읽음.
+- `platform`이 `CR_DB_HOST=postgres`로 붙고, 비밀번호는 compose secret `store_password`에서 읽음.
   `cr-postgres`는 내부 네트워크 `store`에만 있고 포트를 열지 않음.
 - 원격 장비에 ssh로 닿는 동안에는 DB 쓰기 트랜잭션을 열어 두지 않음. `apply_waf`, `apply_ids`와 라이브
   룰 기록은 WAF와 센서에 먼저 쓰고, 그 결과를 짧은 트랜잭션에서 버전 확인과 함께 기록함. 같은 라운드와 엔진의
@@ -1210,10 +1215,10 @@ SQLite 백업을 손으로 PostgreSQL에 옮기는 순서입니다. `up --replac
 scp -i ~/.ssh/fsl_claude backups/db-20261125T042248Z.sqlite3 ubuntu@ADDRESS:/opt/cr/backups/
 ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS
 cd /opt/cr
-sudo docker compose stop platform refill
+sudo docker compose stop platform
 sudo docker compose run --rm --no-deps -T -v /opt/cr/backups:/backups:ro --entrypoint gosu platform \
   cr python manage.py load_sqlite_store /backups/db-20261125T042248Z.sqlite3
-sudo docker compose start platform refill
+sudo docker compose start platform
 ```
 
 - `load_sqlite_store`는 백업 파일을 읽기만 함.
@@ -1323,9 +1328,9 @@ sudo docker compose start platform refill
 | 제한 제외 | 플랫폼 VM 자신이 보낸 요청(loopback, Docker 게이트웨이, `DJANGO_ALLOWED_HOSTS`의 IP). VM에서 도는 acceptance가 여기에 해당 |
 | HTTPS | 공개 주소는 앞단 웹 서버의 nginx가 TLS를 끝내고 8000으로 평문 HTTP로 넘김(Cloudflare → 앞단 nginx → 8000). `CR_TRUSTED_PROXIES`(`platform.trusted_proxies`)의 주소에서 온 연결만 `X-Forwarded-For`, `X-Forwarded-Proto`를 믿음. `CR_PUBLIC_URL`이 https면 그 호스트를 `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`에 넣고, https 요청의 쿠키는 모두 Secure. 앞단이 없으면 인증서를 `/data/tls`에 두어 플랫폼 nginx가 443(TLS 1.2와 1.3)을 받게 할 수 있음. 모든 응답에 HSTS, `nosniff`, `Referrer-Policy: same-origin`, `frame-ancestors 'self'`. 터미널 WebSocket은 Origin이 Host와 같아야 열림. 절차는 [OPENSTACK.md 5.7](OPENSTACK.md#57-the-public-address-over-https) |
 | 사이트 창 | 대상 사이트에서 받아 넘기는 응답에 `Content-Security-Policy: sandbox allow-forms allow-same-origin; script-src 'none'; object-src 'none'; base-uri 'none'`을 붙임(`platform/nginx.conf`). 대상 사이트의 스크립트는 돌지 않고, 폼 전송과 링크 이동은 됨. 로그인하지 않고 열면 로그인 페이지로 가는 302를 받고, 이 응답에는 `frame-ancestors 'self'`만 붙음. 로그인하면 원래 주소로 돌아옴 |
-| Elasticsearch, Kibana | 9200, 5601은 플랫폼 VM loopback에만 열림. 컨테이너 사이에서는 compose 네트워크 `mgmt`에 있는 `platform`, `refill`, `collector`가 바로 닿음. `bots`는 플랫폼만 함께 있는 네트워크 `bots`에 있어 바로 닿지 않음. 인증은 켜지 않음. space 안 Kibana API 호출은 nginx가 플랫폼의 `/kibana-gate/`로 넘기고, Discover가 쓰지 않는 호출(개발 도구, `bsearch`, ES\|QL 등)은 한국어 안내와 함께 403 |
+| Elasticsearch, Kibana | 9200, 5601은 플랫폼 VM loopback에만 열림. 컨테이너 사이에서는 compose 네트워크 `mgmt`에 있는 `platform`, `collector`가 바로 닿음. `bots`는 플랫폼만 함께 있는 네트워크 `bots`에 있어 바로 닿지 않음. 인증은 켜지 않음. space 안 Kibana API 호출은 nginx가 플랫폼의 `/kibana-gate/`로 넘기고, Discover가 쓰지 않는 호출(개발 도구, `bsearch`, ES\|QL 등)은 한국어 안내와 함께 403 |
 | 비밀값 | OpenStack 프로젝트 비밀번호 `/opt/cr/openstack-password`(0600)와 DB 비밀번호 `/opt/cr/store-password`(0640)는 compose secret으로 읽음. 컨테이너 환경 변수에는 없음 |
-| DB | `cr-postgres`는 포트를 열지 않고 내부 네트워크 `store`에만 붙음. 거기에는 `platform`과 `refill`만 있고 `bots`는 없음 |
+| DB | `cr-postgres`는 포트를 열지 않고 내부 네트워크 `store`에만 붙음. 거기에는 `platform`만 있고 `bots`는 없음 |
 | range VM | 학습자는 Kali에서 root(`NOPASSWD:ALL`). 그래서 Kali가 떠난 소진 출발지(차단된 뒤 다른 IP로 옮긴 IP)는 학습자가 손댈 수 없는 infra 라우터에서 끊음. 차단된 뒤에도 Kali가 쓰고 있는 출발지는 끊지 않음. stack 사이, stack과 플랫폼 사이 격리는 VM 밖의 Neutron 보안 그룹과 port security가 맡음 |
 | Docker 소켓 | 플랫폼 VM의 어떤 서비스에도 마운트하지 않음 |
 

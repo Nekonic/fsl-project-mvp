@@ -19,6 +19,7 @@ from sandbox import substrate
 from sandbox import service as sandbox
 from training.content import problems as content
 from training.models import Allocation, Round
+from training.round import deadlines
 from training.round import lifecycle
 
 ROUND = "round"
@@ -99,6 +100,7 @@ def opened(user, wargame_id: str, purpose: str, built_as: str, keep_held: bool,
                 sandbox.unbegin_build(begun)
                 raise
         break
+    deadlines.allocation_opened(made)
     if checked_version is not None:
         content.forget_wargames()
     if chosen.build:
@@ -107,6 +109,8 @@ def opened(user, wargame_id: str, purpose: str, built_as: str, keep_held: bool,
         except errors.DomainError:
             close_allocation(made, "allocation_expired", closed_reason=BUILD_FAILED)
             raise
+        finally:
+            deadlines.follow_slot(chosen.slot)
     return made, True
 
 
@@ -148,7 +152,7 @@ def ready(held: Allocation) -> bool:
 
 
 def heartbeat(held: Allocation) -> Allocation:
-    if held.closed is not None:
+    if held.closed is not None or close_if_expired(held):
         raise errors.Conflict(code="allocation_closed")
     held.expires_at = max(held.expires_at, timezone.now() + idle(ready(held)))
     held.save(update_fields=["expires_at"])
@@ -180,6 +184,7 @@ def keeping_open(held: Allocation):
         yield
     finally:
         kept_open.discard(held.pk)
+        deadlines.kept_open_left(held.pk)
 
 
 def close_allocation(held: Allocation, reason: str = "ended_by_operator", by=None, behind: bool = False,
@@ -191,6 +196,7 @@ def close_allocation(held: Allocation, reason: str = "ended_by_operator", by=Non
         closed = bool(Allocation.objects.filter(pk=held.pk, closed=None).update(
             closed=timezone.now(), closed_reason=closed_reason or reason))
     held.refresh_from_db()
+    deadlines.allocation_closed(held, holding)
     if behind and settings.READ_IN_BACKGROUND:
         threading.Thread(target=finish_closing_behind, args=(held.pk, closed, holding, rebuild), daemon=True).start()
     else:
@@ -204,10 +210,14 @@ def finish_closing(held: Allocation, closed: bool, holding: sandbox.Hold | None,
             lifecycle.timed(found, "reading the round before its range is returned",
                             lambda one: lifecycle.end_reads(one, wait=True))
     finally:
-        if closed:
-            sandbox.return_slot(holding, held.range_wargame, held_slots(), written_unless_held, rebuild)
-        elif holding is not None:
-            sandbox.let_go_of_refill(holding)
+        try:
+            if closed:
+                sandbox.return_slot(holding, held.range_wargame, held_slots(), written_unless_held, rebuild)
+            elif holding is not None:
+                sandbox.let_go_of_refill(holding)
+        finally:
+            if holding is not None:
+                deadlines.follow_slot(holding.slot)
 
 
 def finish_closing_behind(allocation_id: int, closed: bool, holding: sandbox.Hold | None,
@@ -238,7 +248,7 @@ def close_if_failed(held: Allocation) -> bool:
 
 def close_failed_builds() -> list[int]:
     return [held.pk for held in Allocation.objects.filter(closed=None).exclude(slot=None).exclude(
-        purpose=CHECK, expires_at__gte=timezone.now()) if close_if_failed(held)]
+        pk__in=kept_open).exclude(purpose=CHECK, expires_at__gte=timezone.now()) if close_if_failed(held)]
 
 
 def close_if_expired(held: Allocation) -> bool:
@@ -262,11 +272,17 @@ def written_unless_held(number: int, write: Callable[[], bool]) -> bool:
 
 
 def take_over_closes() -> list[int]:
-    return sandbox.take_over_closes(held_slots(), written_unless_held)
+    taken = sandbox.take_over_closes(held_slots(), written_unless_held)
+    for number in taken:
+        deadlines.follow_slot(number)
+    return taken
 
 
 def fill_pool() -> list[sandbox.SlotLine]:
-    sandbox.fill_pool(held_slots(), written_unless_held)
+    try:
+        sandbox.fill_pool(held_slots(), written_unless_held)
+    finally:
+        deadlines.follow_refills()
     return slots()
 
 

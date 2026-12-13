@@ -19,15 +19,13 @@ def pulled_images():
     ]
 
 
-def test_the_refill_job_runs_the_platform_s_own_image_and_its_wiring():
+def test_the_platform_runs_the_slots_and_the_rounds_itself_and_no_service_loops_beside_it():
     services = composed.services()
-    platform, refill = services["platform"], services["refill"]
 
-    assert refill["image"] == platform["image"] and "build" not in refill
-    assert refill["entrypoint"][-2:] == ["manage.py", "refill_slots"]
-    assert refill["volumes"] == platform["volumes"] and not refill.get("ports")
-    assert {key: value for key, value in refill["environment"].items() if key in platform["environment"]} == \
-        platform["environment"]
+    assert "refill" not in services and not [name for name, service in services.items()
+                                             if service.get("image") == services["platform"]["image"]
+                                             and name != "platform"]
+    assert not [name for name in services["platform"]["environment"] if "REFILL_EVERY" in name]
 
 def test_every_image_is_pinned_to_something_that_cannot_move():
     floating = [
@@ -167,7 +165,7 @@ def test_the_store_is_reached_only_by_the_services_that_hold_it():
     services = composed.services()
     on_store = sorted(name for name, service in services.items() if "store" in (service.get("networks") or {}))
 
-    assert on_store == ["platform", "postgres", "refill"], "a bot that reached the store could rewrite its score"
+    assert on_store == ["platform", "postgres"], "a bot that reached the store could rewrite its score"
     assert not services["postgres"].get("ports")
     assert composed.networks()["store"].get("internal") is True
     assert re.fullmatch(r"postgres:\d+\.\d+", services["postgres"]["image"])
@@ -201,7 +199,7 @@ def test_the_address_a_vm_publishes_on_stays_out_of_git():
 def test_the_services_that_start_ssh_masters_reap_them():
     services = composed.services()
 
-    assert services["platform"].get("init") is True and services["refill"].get("init") is True
+    assert services["platform"].get("init") is True
 
 
 def test_a_bot_reaches_the_platform_and_no_log_store_kibana_or_collector():

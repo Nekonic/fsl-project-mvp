@@ -99,16 +99,26 @@ def timed(round_id: int, engine: str, step: str) -> Iterator[None]:
         logger.info("round %s: %s rule test: %s took %.2f s", round_id, engine, step, time.monotonic() - began)
 
 
+def scratch_lock(allocation_id: int, engine: str) -> threading.Lock:
+    with _GUARD:
+        return _LOCKS.setdefault((allocation_id, engine), threading.Lock())
+
+
 @contextmanager
 def busy(allocation_id: int, engine: str) -> Iterator[None]:
-    with _GUARD:
-        lock = _LOCKS.setdefault((allocation_id, engine), threading.Lock())
+    lock = scratch_lock(allocation_id, engine)
     if not lock.acquire(blocking=False):
         raise errors.Conflict()
     try:
         yield
     finally:
         lock.release()
+
+
+def wait_until_free(allocation_id: int, engine: str) -> None:
+    lock = scratch_lock(allocation_id, engine)
+    with lock:
+        return
 
 
 def ids_errors(text: str, sensors: Sequence[Sensor]) -> list[dict]:

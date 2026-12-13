@@ -1,9 +1,6 @@
 import itertools
 import json
-import threading
-from contextlib import contextmanager, nullcontext
 from datetime import timedelta
-from types import SimpleNamespace
 
 import pytest
 from django.utils import timezone
@@ -13,7 +10,7 @@ from testing.fakerange import BR_CUSTOMERS, OK_PAGE, US_CUSTOMERS
 from testing.fakes import BOARD_TRUTH, FakeElastic, FakeRunner, JUDGE_CHECK, NOTHING_LOST
 from tests import examples
 from tests.shape import refused
-from training.content import checks, trials
+from training.content import trials
 from training.content import wargames as stored
 from training.models import Allocation, Wargame
 from training.round import allocation as allocations
@@ -41,7 +38,6 @@ def trying(cloud, es, monkeypatch):
     monkeypatch.setattr(trials, "clock", lambda: float(next(ticks)))
     monkeypatch.setattr(trials, "pause", lambda seconds: None)
     monkeypatch.setattr(trials, "new_marker", lambda: MARKER)
-    monkeypatch.setattr(trials, "beating", lambda allocation_id: nullcontext())
     monkeypatch.setattr(trials.defence, "detection_only", lambda held: {})
     for number in (1, 2):
         one = cloud.in_slot(number)
@@ -183,58 +179,36 @@ def test_no_room_for_another_range_answers_range_quota_full(as_staff, cloud):
     assert not Allocation.objects.filter(purpose="try").exists()
 
 
-def test_a_try_beats_its_allocation_while_it_runs_and_leaves_it_the_whole_idle_time_after(as_staff, trying,
-                                                                                         monkeypatch):
+def test_a_try_renews_its_range_s_idle_time_when_it_starts_and_again_when_it_ends(as_staff, trying, monkeypatch):
     shown = opened(as_staff)
-    beaten = []
-    monkeypatch.setattr(trials, "beating", lambda allocation_id: beaten.append(allocation_id) or nullcontext())
+    order = []
+    kept, served = trials.kept_alive, trials.served
+    monkeypatch.setattr(trials, "kept_alive", lambda held: order.append("kept alive") or kept(held))
+    monkeypatch.setattr(trials, "served", lambda *given: order.append("tried") or served(*given))
     Allocation.objects.filter(pk=shown["allocation"]).update(expires_at=timezone.now() + timedelta(seconds=5))
 
     as_staff.post(TRY.format("w1"), {"kind": "benign", "entry": SEARCH}, format="json")
 
-    assert beaten == [shown["allocation"]]
+    assert order == ["kept alive", "tried", "kept alive"]
     assert Allocation.objects.get(pk=shown["allocation"]).expires_at > timezone.now() + timedelta(
         seconds=trials.TRY_RANGE_IDLE_SECONDS - 60)
 
 
-def test_a_try_s_beat_holds_the_whole_idle_time_so_the_range_line_never_counts_down_under_a_running_try(
-        monkeypatch):
-    writing, written = threading.Event(), []
+def test_a_running_try_keeps_its_range_open_past_its_expiry(as_staff, trying, monkeypatch):
+    shown = opened(as_staff)
+    served, closed_meanwhile = trials.served, []
 
-    class Rows:
-        def filter(self, **given):
-            return self
+    def expired_meanwhile(*given):
+        Allocation.objects.filter(pk=shown["allocation"]).update(expires_at=timezone.now() - timedelta(seconds=1))
+        closed_meanwhile.extend(allocations.expire())
+        return served(*given)
 
-        def update(self, **given):
-            written.append(given["expires_at"])
-            writing.set()
-            return 1
-
-    monkeypatch.setattr(checks, "Allocation", SimpleNamespace(objects=Rows()))
-    before = timezone.now()
-
-    with trials.beating(7):
-        assert writing.wait(5)
-
-    assert written and min(written) >= before + timedelta(seconds=trials.TRY_RANGE_IDLE_SECONDS)
-
-
-def test_a_try_stops_its_beat_before_it_renews_the_idle_time(as_staff, trying, monkeypatch):
-    opened(as_staff)
-    order = []
-
-    @contextmanager
-    def beat(allocation_id):
-        yield
-        order.append("beat stopped")
-
-    kept = trials.kept_alive
-    monkeypatch.setattr(trials, "beating", beat)
-    monkeypatch.setattr(trials, "kept_alive", lambda held: order.append("kept alive") or kept(held))
+    monkeypatch.setattr(trials, "served", expired_meanwhile)
 
     as_staff.post(TRY.format("w1"), {"kind": "benign", "entry": SEARCH}, format="json")
 
-    assert order == ["beat stopped", "kept alive"]
+    assert shown["allocation"] not in closed_meanwhile
+    assert Allocation.objects.get(pk=shown["allocation"]).closed is None
 
 
 def test_a_second_try_while_one_runs_on_the_range_answers_try_running_and_sends_nothing(as_staff, trying,

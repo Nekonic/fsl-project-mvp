@@ -61,9 +61,22 @@ def passes(found: Round) -> int:
     return min(counted.get(name, 0) for name in names)
 
 
+def last_pass_at(found: Round) -> datetime | None:
+    return benign_sent(found).order_by("-sent_at").values_list("sent_at", flat=True).first()
+
+
+def pass_interval() -> timedelta:
+    return timedelta(seconds=BENIGN_EVERY_S)
+
+
 def due(found: Round, now: datetime) -> bool:
-    last = benign_sent(found).order_by("-sent_at").values_list("sent_at", flat=True).first()
-    return last is None or now - last >= timedelta(seconds=BENIGN_EVERY_S)
+    last = last_pass_at(found)
+    return last is None or now - last >= pass_interval()
+
+
+def next_pass_at(found: Round) -> datetime:
+    last = last_pass_at(found)
+    return timezone.now() if last is None else last + pass_interval()
 
 
 def origin_of(origins: Sequence[Mapping[str, Any]]) -> dict[str, str]:

@@ -1507,7 +1507,7 @@ there.
 
 #### 5.1.1 The `bots` service
 
-`compose.yaml` runs a third service beside `platform` and `refill`: `bots`
+`compose.yaml` runs a second service beside `platform`: `bots`
 (image `cr-bots`, `python -m bots.launcher`). It polls the platform over the
 compose network `mgmt` (`http://platform:8000`) with the launcher key, claims
 each queued bot run and starts one relay and one Claude Code child per run;
@@ -1556,8 +1556,8 @@ in `/opt/cr/openstack.env` from `~/.cache/fsl-work/turnstile.txt` (§5.7;
 it refuses when the platform holds both keys and that file does not give both), runs
 `docker compose pull` (when a pull fails, it puts `/opt/cr`, those `.env`
 lines and the two Turnstile lines back where they were and stops, and the
-containers run on as they were), recreates `platform`, `refill`, `bots` and `collector`,
-runs `docker compose up -d` for the rest, waits for `/api/auth/csrf/` and
+containers run on as they were), recreates `platform`, `bots` and `collector`,
+runs `docker compose up -d --remove-orphans` for the rest (which removes the `cr-refill` container a checkout from before 2026-12-13 left), waits for `/api/auth/csrf/` and
 prints the elapsed time. It keeps the store, the volumes and every file's
 owner, and leaves the slot stacks alone. It refuses while the stack is busy or
 a replace's two stacks stand, while an image of the ref's commit is not on
@@ -1597,7 +1597,8 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
    `compute.max_ranges`, `compute.images` and the range roles of
    `compute.flavors` in `cloud.yaml`. When they differ it writes them in
    place (the file keeps its other lines, its owner and mode 0600),
-   recreates the `platform` and `refill` containers, which read the file at
+   recreates the `platform` container (and `refill`, on a checkout from
+   before 2026-12-13 that still has it), which reads the file at
    start, and prints the lines it changed. Every other line of the file,
    the identity, `compute.availability_zone` and the subnets among them,
    stays what the VM's first boot wrote; a change there takes
@@ -1612,8 +1613,9 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
    left in the project (§5.5), servers first, since a leftover server holds
    quota the range VMs need, and prints what it removed.
 7. It sends `POST pool/`, which owes every slot no allocation holds a refill
-   (`sandbox/refill.py`) and answers each slot's refill state. The `refill`
-   service (`manage.py refill_slots`) carries the refills out in its loop: for a slot with no stack it
+   (`sandbox/refill.py`) and answers each slot's refill state. The platform
+   carries each refill out on that slot's timer (`deadlines.follow_slot` in
+   `platform/training/round/deadlines.py`): for a slot with no stack it
    creates `cr-slot-<n>` (§6); a stack that is stale, because what the
    platform renders now has another digest than the one it was created with
    (§6, §5.3), that failed, or that runs another wargame than the pool
@@ -1713,8 +1715,8 @@ This command replaces the platform VM without losing data. It does these steps:
    VM has neither a running `cr-platform` container nor a store file, it says so,
    skips the backup and makes the range key if it is missing. If ssh to the old VM
    does not answer, it refuses.
-4. Before the backup of step 3 it stops the old VM's `platform` and `refill`, the two
-   services that write the store, so nothing is written after the dump. Then
+4. Before the backup of step 3 it stops the old VM's `platform` (and its `refill`, on a
+   checkout from before 2026-12-13), the services that write the store, so nothing is written after the dump. Then
    it makes the new stack beside the old one, under the other of two names:
    `platform.stack` and `platform.stack` with `-b` added (`cr-platform`,
    `cr-platform-b`). `up`, `down` and the replace each find the one that
@@ -1724,7 +1726,8 @@ This command replaces the platform VM without losing data. It does these steps:
    0 there): set the floating IP on its port and delete the older stack.
    Otherwise the older VM holds the store, whichever port the floating IP is
    on: point the floating IP back at the older VM's port, give it its
-   `cr-platform.mgmt` port back, start its `platform` and `refill`, then
+   `cr-platform.mgmt` port back, start its `platform` (and its `refill`, on a
+   checkout that still has one), then
    delete the newer stack (the commands are in `docs/TROUBLESHOOTING.md`, "A
    replace's give-back got a 504 from Nova", Recovery by hand). The template
    neither owns nor associates the reserved floating IP. If `stack create` fails, for
@@ -1758,8 +1761,8 @@ This command replaces the platform VM without losing data. It does these steps:
    writes the kept key to `/data/ssh/id_ed25519` and the files read in step 2
    to the same paths through `docker exec`; the recreate at the end starts the
    jump's sshd on the kept key.
-8. It restores the store with both services that open it, `platform` and
-   `refill`, stopped. On 2026-11-24 only `platform` was stopped: `cr-rebuild` (the refill container's old name)
+8. It restores the store with the service that opens it, `platform`, stopped
+   (before 2026-12-13 `refill` opened it too and was stopped with it). On 2026-11-24 only `platform` was stopped: `cr-rebuild` (the refill container's old name)
    kept its WAL connection to the store the restore replaced, its lock on the
    file made every write of the new platform answer `database is locked`, and
    `bin/cloud up --replace` stopped at the first sign-in (500). A
@@ -1776,8 +1779,8 @@ This command replaces the platform VM without losing data. It does these steps:
    file keeps mode 0600 and its owner. It drops a `CR_OPENSTACK_PASSWORD` line
    an older hand-over left in `/opt/cr/openstack.env` and writes the
    `CR_SIDELOADED` line there when the run sideloads; that file keeps every
-   other line and mode 0600. It recreates the `platform` and `refill`
-   containers, which read the password file at start.
+   other line and mode 0600. It recreates the `platform` container, which
+   reads the password file at start.
 10. It waits for `/api/auth/csrf/`, which answers before anyone signs in.
 11. It deletes the old stack, then sets the floating IP on the new stack's port
     again: a stack made before 2026-12-01 associated the address itself, and
@@ -1943,7 +1946,7 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
 - `bin/backup --restore ARCHIVE` sends the same way in a program followed by the
   archive; inside the container `pg_restore` turns it into SQL, and `psql
   --single-transaction` drops the `public` schema and loads it, so a broken
-  archive leaves the store as it was. Stop `platform` and `refill` first: a
+  archive leaves the store as it was. Stop `platform` first: a
   lock a connection still holds is waited for 300 s (`lock_timeout`, half the
   600 s `bin/backup` waits for an answer), and past that the restore fails and
   leaves the store as it was, instead of replacing it after `bin/backup` has
@@ -1953,7 +1956,7 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
   (`CR_PROBES_EXEC`, default `docker compose -f <checkout>/compose.yaml run
   --rm --no-deps -T --user cr --entrypoint bash platform -s`). A new container
   of the `platform` service reaches the `platformdata` volume, so the backup
-  works while `platform` and `refill` are stopped, as a replace stops them.
+  works while `platform` is stopped, as a replace stops it.
   When that archive is not taken, the store archive just kept is removed too
   and the backup fails, so the newest backup is never a store whose probes
   were lost. `--restore` puts the archive beside the store back into
@@ -1981,13 +1984,14 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
   `cloud.yaml` as `--keep`, and both commands over ssh to the old VM.
 - The new VM holds one copy in `/opt/cr/backups`, the one it was restored from,
   and the probes archive beside it, which the replace restores after the store
-  while `platform` and `refill` are stopped, and the certificates archive,
+  while `platform` is stopped, and the certificates archive,
   which it restores once the containers run again, after it wrote the
   Cloudflare token (§5.8).
 
-The store stays small. Every pass of the `refill` service's loop
-(`manage.py refill_slots`, through `read_every_round`) deletes allocations
-that were closed more than `CR_RETAIN_CLOSED_MINUTES` ago, with their rounds,
+The store stays small. A timer the platform arms when an allocation closes
+fires `CR_RETAIN_CLOSED_MINUTES` later (`prune_due` in
+`platform/training/round/deadlines.py`, armed again at every start) and deletes
+allocations that were closed more than `CR_RETAIN_CLOSED_MINUTES` ago, with their rounds,
 events and alerts, one per transaction, after it keeps a `RoundRecord` (the
 score and the debrief) of each round that started, and deletes the records
 kept more than 90 days ago (`RETAIN_RECORDS_DAYS`;
@@ -1997,7 +2001,7 @@ deletes the closed allocations by hand the same way. The default is 60
 `/opt/cr/.env`). It never touches open allocations. A backup therefore carries
 about an hour of closed allocations plus the open ones, and the round records
 of the last 90 days.
-The store is copied back with `scp` and put in place while `platform` and `refill` are
+The store is copied back with `scp` and put in place while `platform` is
 stopped.
 
 **An unpushed commit (`--sideload NAME=TARBALL`).** Sideloading means loading a
@@ -2031,7 +2035,7 @@ each slot no allocation holds deletes its stack and creates it again from the ne
 images, then seeds its sensor (§6). A stack an allocation holds is replaced after
 its close. `bin/cloud up` on a standing VM first writes the new
 `compute.images` into `/opt/cr/openstack.env` and
-recreates `platform` and `refill` (§5.2, step 4), then sends `POST pool/` and
+recreates `platform` (§5.2, step 4), then sends `POST pool/` and
 waits; `up --replace` writes them into the new VM's file at its first boot.
 By hand, signed in as in §5.6:
 
@@ -2337,7 +2341,7 @@ platform VM, which reaches the Internet; the ranges never do.
 ```
 platform VM: certbot (DNS-01, Cloudflare) -> /etc/letsencrypt/live/range-sites
   -> deploy hook cr-tls-install -> cr_platformdata volume, range-tls/{fullchain,privkey}.pem
-  -> refill: at a slot build, and to every ready range after a renewal
+  -> platform: at a slot build; after a renewal the hook runs manage.py hand_out_certificate for every ready range
   -> cr-infra: /usr/local/sbin/edge-certificate (stdin) -> /etc/nginx/edge-tls -> nginx reload
 ```
 
@@ -2409,7 +2413,7 @@ staff session calls it (`training/round/views.py`, tag `staff`).
   blocks it and its failures.
 - `POST` makes the cloud match the plan: `fabric/` at once, `pool/` by
   owing a refill to each wargame short of its `compute.pool` count and a
-  delete to each free ready stack above it, which the `refill` service carries
+  delete to each free ready stack above it, which each slot's timer carries
   out; a stack an allocation holds or one being built is left as it is, and a
   number a press takes while `pool/` runs keeps the press's build (each write
   is made only if the number's refill state is still the one `pool/` read and
@@ -2470,7 +2474,7 @@ Notes:
   `SETTING_UP` until one of the two exists. `GET pool/` names
   `/var/log/cloud-init-output.log` under `failures` for a node that failed,
   and a stack Heat reports `CREATE_FAILED` with Heat's reason. A refill
-  (`sandbox/refill.py`, advanced by the `refill` service) calls `ensure_slot` in
+  (`sandbox/refill.py`, advanced by the slot's timer) calls `ensure_slot` in
   `platform/sandbox/openstack.py`, which deletes a failed or stale stack, or
   one that runs another wargame than the pool assigns, and creates it again,
   then `configure_slot`, which seeds the sensor. A refill that is blocked,
@@ -2679,7 +2683,7 @@ stack is still deleting is not taken. Only when the wargame is short of its
 Leaving while the range builds deletes it the same way. A build that fails
 (the refill reads `failed`) closes its allocation with
 `closed_reason: range_build_failed`, which the range page shows, and deletes
-the stack; the `refill` service and the allocation read both close it. Every
+the stack; the slot's timer that reads the failure closes it, and so does the next press. Every
 VM of a new allocation is new, booted from the baked images, with the
 target's pristine data: it gets a stack built for its press, or a ready one a
 `compute.pool` count built that nobody has held, and a press that takes a
@@ -2689,21 +2693,22 @@ the old stack.
 
 A delete that does not finish stays owed: the number reads `deleting` until Heat
 lists no stack for it. A delete call Heat refused or did not answer, a
-`DELETE_FAILED` stack included, is asked again by the `refill` service after
+`DELETE_FAILED` stack included, is asked again by the slot's timer after
 30 s, then after twice as long each time, at most every 10 minutes; while Heat
-reports the delete still running it is only watched. A number whose delete
+reports the delete still running it is only watched, every 3 s for the first
+300 s and at the retry times after that. A number whose delete
 fails is never taken by a press and never reads `failed`. Acceptance checks that after a close the stack's WAF has another boot
 id and lacks the file the last learner wrote.
 
-A restart of the platform or the `refill` service does not lose a refill: its state
+A restart of the platform does not lose a refill: its state
 (`starting` while the press asks Heat, `building`, `configuring`, `deleting`,
 `idle` with the wargame it built, `failed`) is a file per slot under
-`CR_REFILL_DIR` (`/data/refill`, `slot-N.json`), and the `refill` service picks
-every running one up on its next pass; a `starting` one only after 120 s, when
+`CR_REFILL_DIR` (`/data/refill`, `slot-N.json`), and the startup sweep arms a
+timer for every running one; a `starting` one fires only after 120 s, when
 the press that claimed it is gone. A close holds its number `refilling` from
 the moment it is decided until its stack is deleted or rebuilt; if the process
-closing it stops in between, the `refill` service's next pass and `POST pool/`
-take the number over once the hold is 10 minutes old and no open allocation
+closing it stops in between, the timer armed at the hold's end (again at
+startup) and `POST pool/` take the number over once the hold is 10 minutes old and no open allocation
 holds it, and delete the stack or build it again as the close would have. Only
 one of them returns the number: a return acts only while the number still holds
 the very hold it was given, so a slow closer that finishes after a takeover does

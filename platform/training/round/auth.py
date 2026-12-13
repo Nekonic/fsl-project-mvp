@@ -136,7 +136,7 @@ def operates(request, allocation: Allocation) -> bool:
 def refuse_write(found: Round) -> None:
     if found.phase in NOT_STARTED:
         raise errors.Conflict(code="round_not_started")
-    if found.phase == Phase.ENDED.value:
+    if found.phase == Phase.ENDED.value or (found.ends_at is not None and found.ends_at <= timezone.now()):
         raise errors.Conflict(code="round_closed")
 
 

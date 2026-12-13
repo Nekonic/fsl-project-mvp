@@ -5,7 +5,7 @@ import time
 import uuid
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import contextmanager
 from datetime import timedelta
 from typing import Any
 
@@ -59,10 +59,6 @@ def open_one(wargame_id: str) -> Allocation | None:
 
 def last_one(wargame_id: str) -> Allocation | None:
     return Allocation.objects.filter(purpose=TRY, wargame_id=wargame_id).order_by("-pk").first()
-
-
-def beating(allocation_id: int) -> AbstractContextManager[None]:
-    return checks.beating(allocation_id, idle())
 
 
 def kept_alive(held: Allocation) -> Allocation:
@@ -186,13 +182,13 @@ def tried(wargame_id: str, given: object) -> dict[str, Any]:
     kind, entry = entry_given(given, version.document)
     declared = declared_version(version)
     with trying_alone(held), allocations.keeping_open(held):
+        kept_alive(held)
         try:
-            with beating(held.pk):
-                if held.pk not in detection_only_on:
-                    defence.detection_only(held)
-                    detection_only_on.add(held.pk)
-                return {"kind": kind, "version": version.number,
-                        **(attacked(held, declared, entry) if kind == ATTACK else served(held, declared, entry))}
+            if held.pk not in detection_only_on:
+                defence.detection_only(held)
+                detection_only_on.add(held.pk)
+            return {"kind": kind, "version": version.number,
+                    **(attacked(held, declared, entry) if kind == ATTACK else served(held, declared, entry))}
         finally:
             kept_alive(held)
 

@@ -513,20 +513,24 @@ def answer_waf_reload(found: Round) -> None:
         crs.answer(gateway, waf, sha, answered)
 
 
-def replay_waf_versions(found: Round) -> bool:
+def replay_waf_versions(found: Round, waiting: bool = False) -> bool:
     for rule_set in RuleSet.objects.filter(round=found, engine=ENGINE_WAF, source=TERMINAL,
                                            tested=None).order_by("version"):
-        try:
-            made = tested(found, defence_player(found), ENGINE_WAF, rule_set.files, recordings(found))
-        except errors.Conflict:
-            return False
+        while True:
+            try:
+                made = tested(found, defence_player(found), ENGINE_WAF, rule_set.files, recordings(found))
+                break
+            except errors.Conflict:
+                if not waiting:
+                    return False
+                ruletest.wait_until_free(found.allocation_id, ENGINE_WAF)
         RuleSet.objects.filter(pk=rule_set.pk).update(tested=made, same_as_tested=made.sha == rule_set.sha)
     return True
 
 
 def versions_replayed(found: Round) -> bool:
     try:
-        return replay_waf_versions(found)
+        return replay_waf_versions(found, waiting=True)
     except Exception:
         logger.exception("round %s: replaying the WAF versions before the judge failed", found.pk)
         return True

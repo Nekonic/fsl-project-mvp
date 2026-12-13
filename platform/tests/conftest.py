@@ -77,6 +77,15 @@ def forget_kept_ranges():
 
 
 @pytest.fixture(autouse=True)
+def forget_armed_timers():
+    yield
+    deadlines = sys.modules.get("training.round.deadlines")
+    if deadlines is not None:
+        deadlines.timers.clear()
+        deadlines.deleting_since.clear()
+
+
+@pytest.fixture(autouse=True)
 def forget_settled_reads():
     yield
     lifecycle = sys.modules.get("training.round.lifecycle")

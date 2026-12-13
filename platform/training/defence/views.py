@@ -5,18 +5,20 @@ from training.defence import kibana_gate, serializers
 from training.defence import rules as service
 from training.defence import terminal as defence_terminal
 from training.round import auth
-from training.round.views_catch_up import CatchingUpView
+from training.round.views_base import ALERTS_READ, RoundAPIView
 
 TAGS = ["defence"]
 IDS, WAF = "ids", "waf"
 
 
-class DefenceView(CatchingUpView):
+class DefenceView(RoundAPIView):
     authentication_classes = auth.ROUND_AUTHENTICATION
     permission_classes = [auth.IsPlayer("defence")]
 
 
 class State(DefenceView):
+    reads_on_demand = (ALERTS_READ,)
+
     @extend_schema(tags=TAGS, responses=serializers.DefenceState, operation_id="defence_state")
     def get(self, request, round_id: int):
         return Response(serializers.DefenceState(service.state(request.round)).data)
@@ -47,8 +49,6 @@ class WafVersion(DefenceView):
 
 
 class WafTerminal(DefenceView):
-    reads_logs = False
-
     @extend_schema(tags=TAGS, responses=serializers.DefenceTerminal, operation_id="defence_waf_terminal")
     def get(self, request, round_id: int):
         shown = defence_terminal.terminal(request.round, request.player)
@@ -56,8 +56,6 @@ class WafTerminal(DefenceView):
 
 
 class IdsTerminal(DefenceView):
-    reads_logs = False
-
     @extend_schema(tags=TAGS, responses=serializers.DefenceTerminal, operation_id="defence_ids_terminal")
     def get(self, request, round_id: int):
         shown = defence_terminal.terminal(request.round, request.player, defence_terminal.IDS)

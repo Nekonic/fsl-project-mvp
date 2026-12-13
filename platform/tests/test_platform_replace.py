@@ -179,7 +179,7 @@ def test_a_management_port_whose_add_timed_out_but_settled_on_the_old_vm_counts_
     rebuild.give_back(failed_hand_over(), moved, old, old, "cr-platform-b", cloud, cloud.sleep, cloud.clock)
 
     assert len(commands(cloud, ("server", "add", "port"))) == 1, "a port that already names the old VM is not added again"
-    assert old.ran[-1] == "sudo docker compose -f /opt/cr/compose.yaml start platform refill"
+    assert old.ran[-1] == rebuild.standing_writers("start")
     assert commands(cloud, ("stack", "delete")) == [["stack", "delete", "--yes", "--wait", "cr-platform-b"]]
     first = capsys.readouterr().out.splitlines()[0]
     assert "SystemExit: platform-rebuild: cr-platform.service is not active" in first, (
@@ -202,8 +202,18 @@ def test_a_management_port_that_never_settles_still_starts_the_old_platform_and_
     assert "delete the new stack" not in said and "start the platform" not in said
     assert len(commands(cloud, ("server", "add", "port"))) == rebuild.ATTACH_TRIES
     assert commands(cloud, ("floating", "ip"))[-1] == ["floating", "ip", "set", "--port", "port-of-cr-platform", "fip-1"]
-    assert old.ran[-1] == "sudo docker compose -f /opt/cr/compose.yaml start platform refill"
+    assert old.ran[-1] == rebuild.standing_writers("start")
     assert commands(cloud, ("stack", "delete")) == [["stack", "delete", "--yes", "--wait", "cr-platform-b"]]
+
+
+def test_the_old_vm_s_writers_stop_and_start_with_the_refill_its_older_checkout_still_runs():
+    rebuild = rebuild_module()
+    compose = "sudo docker compose -f /opt/cr/compose.yaml"
+
+    for action in ("stop", "start"):
+        assert rebuild.standing_writers(action) == (
+            f"{compose} {action} $({compose} config --services | grep -xE 'platform|refill')"), (
+            "a replace from a checkout without the refill service left the old VM's refill writing the store")
 
 
 def test_an_old_vm_left_shut_off_is_started_and_brings_every_container_up_again():

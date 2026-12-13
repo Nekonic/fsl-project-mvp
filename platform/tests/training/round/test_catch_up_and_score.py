@@ -4,7 +4,6 @@ from datetime import timedelta
 import pytest
 from django.utils import timezone
 
-from sandbox import service as sandbox
 from telemetry.models import Event
 from testing.fakes import JUDGE_RESET
 from tests.shape import refused
@@ -12,6 +11,7 @@ from tests.training.round.conftest import pvp, url
 from training.attack import actions as attack
 from training.attack import origins
 from training.models import Action, CustomerRequest, Origin, Round, RuleSet, RuleTest
+from training.round import deadlines
 from training.round import lifecycle as service
 from training.traffic import customers
 
@@ -49,7 +49,7 @@ def test_a_silent_attacker_still_ends_with_the_benign_schedule_fired_and_nothing
 
 def test_every_benign_case_goes_out_once_from_the_infra_box_on_a_customer_address_never_an_attack_origin(cloud,
                                                                                                          running):
-    service.catch_up(running)
+    deadlines.pass_benign(running.pk)
 
     sent = CustomerRequest.objects.filter(round=running).exclude(benign_case=None)
     attack_ips = {origin.ip for origin in running.origins.all()}
@@ -66,8 +66,8 @@ def test_every_benign_case_goes_out_once_from_the_infra_box_on_a_customer_addres
 
 
 def test_the_benign_pass_waits_its_interval(running):
-    service.catch_up(running)
-    service.catch_up(running)
+    deadlines.pass_benign(running.pk)
+    deadlines.pass_benign(running.pk)
     later = timezone.now() + timedelta(seconds=customers.BENIGN_EVERY_S + 1)
     customers.catch_up(running, later)
 
@@ -83,9 +83,9 @@ def test_spent_origins_end_the_round_only_after_one_full_benign_pass(running):
     state = service.state_of(running, timezone.now())
 
     assert state.benign_passes == 0
-    assert service.catch_up(running) == "origins_spent"
+    deadlines.pass_benign(running.pk)
     running.refresh_from_db()
-    assert running.phase == "ended" and customers.passes(running) == 1
+    assert (running.phase, running.end_reason) == ("ended", "origins_spent") and customers.passes(running) == 1
 
 
 def test_spent_origins_end_a_round_whose_snapshot_has_no_benign_requests_with_no_pass(running):
@@ -96,9 +96,9 @@ def test_spent_origins_end_a_round_whose_snapshot_has_no_benign_requests_with_no
     spend_every_origin(running)
 
     assert service.state_of(running, timezone.now()).benign_listed is False
-    assert service.catch_up(running) == "origins_spent"
+    service.end_if_due(running)
     running.refresh_from_db()
-    assert running.phase == "ended" and customers.passes(running) == 0
+    assert (running.phase, running.end_reason) == ("ended", "origins_spent") and customers.passes(running) == 0
 
 
 def test_a_read_spends_every_origin_the_waf_error_log_denies_and_the_round_ends(monkeypatch, running):
@@ -112,28 +112,13 @@ def test_a_read_spends_every_origin_the_waf_error_log_denies_and_the_round_ends(
                        'server: w1.range.fsl.aps.or.kr, request: "GET / HTTP/1.1", host: "w1.range.fsl.aps.or.kr"'}})
     monkeypatch.setattr("telemetry.elastic.requests.post", es.post)
 
-    assert service.catch_up(running) == "origins_spent"
+    service.read_logs(running)
+
+    assert service.end_if_due(running).end_reason == "origins_spent"
     assert not running.origins.filter(spent_at=None).exists()
 
 
-def test_spending_apart_reads_the_error_log_only_while_the_round_runs_and_skips_while_another_spend_holds_it(
-        monkeypatch, running):
-    spent = []
-    monkeypatch.setattr(attack, "spend_from_log", lambda found: spent.append(found.pk))
-
-    service.spend_now(running)
-    held = service.spend_locks[running.pk]
-    held.acquire()
-    service.spend_now(running)
-    held.release()
-    Round.objects.filter(pk=running.pk).update(phase="ended")
-    running.refresh_from_db()
-    service.spend_now(running)
-
-    assert spent == [running.pk]
-
-
-def test_an_alerts_request_while_elasticsearch_is_down_answers_elastic_unavailable_and_the_other_reads_run(
+def test_an_alerts_request_while_elasticsearch_is_down_answers_elastic_unavailable_and_the_state_still_answers(
         monkeypatch, as_operator, running):
     from cr import errors
     from telemetry import alerts as defence
@@ -146,7 +131,6 @@ def test_an_alerts_request_while_elasticsearch_is_down_answers_elastic_unavailab
     refused(as_operator.get(url(running, "defence/alerts/")), 503, "elastic_unavailable")
     assert as_operator.get(url(running, "defence/state/")).status_code == 200
     assert Round.objects.get(pk=running.pk).phase == "running"
-    assert customers.passes(running) == 1
 
 
 def test_another_read_failing_leaves_the_alerts_answer_alone(monkeypatch, as_operator, running):
@@ -259,27 +243,37 @@ def alerts_read(monkeypatch):
     return read
 
 
-def test_a_second_request_inside_the_read_interval_reads_nothing_and_one_after_it_reads_again(monkeypatch, running):
+def test_each_alerts_or_state_request_ingests_the_alerts_while_the_round_runs_and_no_other_request_does(
+        monkeypatch, as_operator, running):
     read = alerts_read(monkeypatch)
 
-    service.catch_up(running)
-    service.catch_up(running)
-    read_due(running)
-    service.catch_up(running)
-
+    as_operator.get(url(running, "defence/alerts/"))
+    as_operator.get(url(running, "defence/state/"))
+    as_operator.get(url(running, "events/"))
+    as_operator.get(url(running))
     assert read == [running.pk, running.pk]
+    service.end_round(running, "ended_by_operator")
+    read.clear()
+    as_operator.get(url(running, "defence/alerts/"))
+
+    assert read == [], "an ended round's alerts are read by its end reads and its judge, not by a request"
 
 
-def test_a_request_skips_the_reads_while_another_request_holds_them(monkeypatch, running):
-    read = alerts_read(monkeypatch)
-    Round.objects.filter(pk=running.pk).update(reading_since=timezone.now())
+def test_the_attack_state_and_the_attacker_s_event_reads_read_commands_and_note_mission_steps_and_no_other_does(
+        monkeypatch, browser, as_operator, running, other):
+    read = []
+    monkeypatch.setattr(attack, "read_commands", lambda found: read.append("commands"))
+    monkeypatch.setattr(attack, "note_missions", lambda found: read.append("missions"))
 
-    service.catch_up(running)
-    Round.objects.filter(pk=running.pk).update(reading_since=timezone.now() - timedelta(hours=1))
-    service.catch_up(running)
+    as_operator.get(url(running, "events/"))
+    as_operator.get(url(running, "defence/state/"))
+    assert read == [], "the defender's reads read the attacker's commands"
+    browser.force_authenticate(other)
+    browser.get(url(running, "attack/state/"))
+    browser.get(url(running, "events/"))
 
-    assert read == [running.pk]
-    assert Round.objects.get(pk=running.pk).reading_since is None
+    assert read == ["commands", "missions", "commands", "missions"], (
+        "with no round read on every request, nothing noted a mission step or a shell command while the round ran")
 
 
 def test_an_unexpected_failure_in_one_read_does_not_stop_the_others(monkeypatch, running):
@@ -290,15 +284,18 @@ def test_an_unexpected_failure_in_one_read_does_not_stop_the_others(monkeypatch,
 
     monkeypatch.setattr(alert_feed, "ingest_alerts", broken)
 
-    assert service.catch_up(running, running.started + timedelta(seconds=901)) == "time_limit"
+    service.read_logs(running)
+
     assert customers.passes(running) == 1
+    assert service.end_if_due(running, running.started + timedelta(seconds=901)).end_reason == "time_limit"
 
 
-def test_the_next_request_past_the_time_limit_ends_the_round_at_its_end_time(as_operator, running):
+def test_the_round_end_timer_past_the_time_limit_ends_the_round_at_its_end_time(as_operator, running):
     late = running.ends_at - running.started + timedelta(minutes=5)
     Round.objects.filter(pk=running.pk).update(started=running.started - late, ends_at=running.ends_at - late)
     ends_at = Round.objects.get(pk=running.pk).ends_at
 
+    deadlines.end_at_limit(running.pk)
     shown = as_operator.get(url(running)).json()
 
     ended = Round.objects.get(pk=running.pk)
@@ -321,30 +318,16 @@ def test_the_score_counts_only_what_happened_up_to_the_round_s_end(as_operator, 
     assert [one["actions"] for one in score["free_actions"]["by_origin"]] == [1]
 
 
-def test_the_rebuild_job_runs_a_fixed_number_of_rounds_without_sleeping_past_the_last(monkeypatch, cloud, db):
-    advanced, paused = [], []
-    monkeypatch.setattr(sandbox, "advance_refills", lambda: advanced.append(1) or [])
-
-    assert sandbox.keep_refilling(2.0, rounds=2, pause=paused.append) == 2
-    assert len(advanced) == 2 and len(paused) == 1
-
-
-def test_a_failed_rebuild_step_does_not_stop_the_rebuild_job(monkeypatch, cloud, db):
-    monkeypatch.setattr(sandbox, "advance_refills", lambda: (_ for _ in ()).throw(RuntimeError("refill bug")))
-
-    assert sandbox.keep_refilling(0.0, rounds=2, pause=lambda seconds: None) == 2
-
-
 def kinds_for(found, side):
     from telemetry import events as log
 
     return [(event["kind"], event["body"]) for event in log.after(found.pk, 0, log.Viewer(sides=frozenset({side}))).events]
 
 
-def test_the_read_after_the_alert_delay_says_the_round_was_judged(as_operator, running, settings):
-    service.catch_up(running)
-    service.end_round(running, "ended_by_operator")
+def test_the_judge_timer_after_the_alert_delay_says_the_round_was_judged(as_operator, running, settings):
     settings.JUDGE_AFTER_SECONDS = 0
+    service.end_round(running, "ended_by_operator")
+    deadlines.timers.run_due()
 
     scored = as_operator.get(url(running, "score/")).json()
     shown = [kind for kind, _ in kinds_for(running, "defence")]
@@ -353,13 +336,12 @@ def test_the_read_after_the_alert_delay_says_the_round_was_judged(as_operator, r
     assert "outcomes" not in scored
 
 
-def test_a_round_ended_between_reads_reads_the_logs_once_more_before_it_ends(monkeypatch, running):
+def test_ending_a_round_reads_its_logs_once_and_lets_go_of_the_read(monkeypatch, running):
     read = alerts_read(monkeypatch)
-    service.catch_up(running)
 
     service.end_round(running, "ended_by_operator")
 
-    assert read == [running.pk, running.pk]
+    assert read == [running.pk]
     assert Round.objects.get(pk=running.pk).reading_since is None
 
 
@@ -368,11 +350,11 @@ def test_a_round_ended_while_another_request_holds_the_read_waits_for_it_and_rea
     Round.objects.filter(pk=running.pk).update(reading_since=timezone.now())
     waited = []
 
-    def holder_finishes():
+    def holder_finishes(found, since, until):
         waited.append(Round.objects.get(pk=running.pk).phase)
         Round.objects.filter(pk=running.pk).update(reading_since=None)
 
-    monkeypatch.setattr(service, "wait_for_reader", holder_finishes)
+    monkeypatch.setattr(service, "wait_for_change", holder_finishes)
 
     service.end_round(running, "ended_by_operator")
 
@@ -380,8 +362,8 @@ def test_a_round_ended_while_another_request_holds_the_read_waits_for_it_and_rea
     assert Round.objects.get(pk=running.pk).phase == "ended"
 
 
-def test_a_forfeit_answers_ended_before_the_end_reads_and_the_judge_waits_for_them(browser, monkeypatch, running,
-                                                                                  other, settings):
+def test_a_forfeit_reads_the_round_after_the_cut_and_the_judge_follows_with_no_further_request(
+        browser, monkeypatch, running, other, settings):
     read = alerts_read(monkeypatch)
     stopped = []
     monkeypatch.setattr(customers, "stop", lambda found: stopped.append(Round.objects.get(pk=found.pk).phase))
@@ -389,32 +371,32 @@ def test_a_forfeit_answers_ended_before_the_end_reads_and_the_judge_waits_for_th
     monkeypatch.setattr(origins, "close_edge", lambda found: cut.append(Round.objects.get(pk=found.pk).phase))
     monkeypatch.setattr(attack, "revoke_terminal", lambda found: revoked.append(Round.objects.get(pk=found.pk).phase))
     settings.JUDGE_AFTER_SECONDS = 0
-    service.catch_up(running)
-    read.clear()
     browser.force_authenticate(other)
 
     answer = browser.post(url(running, "attack/forfeit/"))
     ended = Round.objects.get(pk=running.pk)
 
-    assert answer.status_code == 200 and ended.phase == "ended" and (read, stopped, revoked) == ([], [], [])
-    assert cut == ["running"]
-    assert service.judge_late(ended) is False and ended.judged_at is None
+    assert answer.status_code == 200 and ended.phase == "ended" and cut == ["running"]
+    assert (read, stopped, revoked) == ([running.pk], ["ended"], ["ended"])
+    assert ended.ending_since is None and ended.judged_at is None
 
-    service.catch_up(ended)
+    deadlines.timers.run_due()
     ended.refresh_from_db()
 
-    assert (read, stopped, revoked) == ([running.pk, running.pk], ["ended"], ["ended"])
-    assert ended.ending_since is None and ended.judged_at is not None
+    assert read == [running.pk, running.pk] and ended.judged_at is not None
 
 
 class HeldThread:
     started: list = []
 
-    def __init__(self, target, args, daemon):
-        self.target, self.args = target, args
+    def __init__(self, target, args=(), daemon=False, name=None):
+        self.target, self.args, self.name = target, args, name
 
     def start(self):
-        HeldThread.started.append(self)
+        if (self.name or "").startswith("round-"):
+            HeldThread.started.append(self)
+        else:
+            self.target(*self.args)
 
 
 class KeptConnection:
@@ -440,7 +422,7 @@ def test_a_forfeit_answers_before_the_attacker_is_cut_off_and_the_cut_and_the_en
     assert answer.status_code == 200 and answer.json() == {"ended": None, "reason": "forfeit_attack"}
     assert held.phase == "running" and service.is_ending(held) and cut == []
     refused(again, 409, "round_closed")
-    closing = [one for one in HeldThread.started if one.target is service.close_behind]
+    closing = [one for one in HeldThread.started if one.name == f"round-{running.pk}"]
     assert len(closing) == 1
 
     closing[0].target(*closing[0].args)
@@ -533,18 +515,6 @@ def test_the_score_and_the_debrief_read_the_alerts_once(monkeypatch, running):
     assert len(read) == 1
 
 
-def test_a_read_that_outlived_its_claim_leaves_the_next_reader_s_claim_alone(monkeypatch, running):
-    from telemetry import alerts as alert_feed
-
-    taken_over = timezone.now() + timedelta(minutes=6)
-    monkeypatch.setattr(alert_feed, "ingest_alerts",
-                        lambda found: Round.objects.filter(pk=found.pk).update(reading_since=taken_over))
-
-    service.catch_up(running)
-
-    assert Round.objects.get(pk=running.pk).reading_since == taken_over
-
-
 def test_a_read_still_running_when_the_round_ends_stops_and_leaves_the_customers_stopped(monkeypatch, running):
     from telemetry import alerts as alert_feed
 
@@ -566,14 +536,15 @@ def test_a_read_still_running_when_the_round_ends_stops_and_leaves_the_customers
     assert Round.objects.get(pk=running.pk).traffic["running"] is False
 
 
-def test_a_round_past_its_time_on_an_idle_allocation_ends_on_its_time_limit(as_operator, running):
+def test_a_round_past_its_time_on_an_idle_allocation_ends_on_its_time_limit_before_the_allocation_closes(running):
     from training.models import Allocation
 
     late = running.ends_at - running.started + timedelta(minutes=5)
     Round.objects.filter(pk=running.pk).update(started=running.started - late, ends_at=running.ends_at - late)
     Allocation.objects.filter(pk=running.allocation_id).update(expires_at=timezone.now() - timedelta(seconds=1))
 
-    as_operator.get(url(running))
+    deadlines.arm_from_store()
+    deadlines.timers.run_due()
 
     ended = Round.objects.get(pk=running.pk)
     assert ended.end_reason == "time_limit" and Allocation.objects.get(pk=running.allocation_id).closed is not None
@@ -623,7 +594,9 @@ def test_an_alert_that_reaches_elasticsearch_after_the_end_counts_once_the_alert
 
     early = browser.get(url(running, "score/")).json()
     seen_early = [one.marker for one in kept_alerts(running)]
-    settings.JUDGE_AFTER_SECONDS = 0
+    running.refresh_from_db()
+    monkeypatch.setattr(deadlines.timers, "now", lambda: (running.ended + timedelta(seconds=30)).timestamp())
+    deadlines.timers.run_due()
     late = browser.get(url(running, "score/")).json()
 
     assert (early["pending"], seen_early) == (True, [])
@@ -676,35 +649,33 @@ def edge_loads(cloud):
     return [one.stdin or "" for one in cloud.in_slot(1).edge.matching("nft -f -")]
 
 
-def test_a_read_after_a_spend_never_flushes_the_edge_so_the_spent_origin_stays_dropped(cloud, as_operator, running):
+def test_a_startup_read_after_a_spend_never_flushes_the_edge_so_the_spent_origin_stays_dropped(cloud, running):
     loaded = edge_loads(cloud)
     blocked_then_left(running)
-    read_due(running)
 
-    as_operator.get(url(running, "events/"))
+    service.read_at_startup(running)
 
     assert cloud.in_slot(1).edge.matching("add element ip edge spent")
     assert edge_loads(cloud) == loaded
 
 
-def test_a_read_puts_the_round_s_addresses_back_into_an_edge_that_rebooted_mid_round(cloud, as_operator, running):
+def test_the_startup_sweep_puts_the_round_s_addresses_back_into_an_edge_that_rebooted(cloud, running):
     blocked_then_left(running)
     edge = cloud.in_slot(1).edge
     held = {name: set(addresses) for name, addresses in edge.sets.items()}
     edge.rebooted()
-    read_due(running)
 
-    as_operator.get(url(running, "events/"))
+    deadlines.arm_from_store()
 
     assert held["pool"] and held["spent"]
     assert edge.sets == held
 
 
-def test_a_read_after_the_round_ended_loads_nothing_into_the_edge(cloud, as_operator, running):
+def test_the_startup_sweep_after_the_round_ended_loads_nothing_into_the_edge(cloud, running):
     service.end_round(running, "ended_by_operator")
     emptied = edge_loads(cloud)
 
-    as_operator.get(url(running, "events/"))
+    deadlines.arm_from_store()
 
     assert edge_loads(cloud) == emptied
 
@@ -720,8 +691,7 @@ def test_a_dump_holding_the_hash_and_an_alert_on_it_lose_nothing_until_the_loot_
     dumped = browser.get(url(running, f"attack/tools/{fired['run']}/")).json()
     es = FakeElastic().add("s1", suricata_alert(fired["marker"], running.started + timedelta(seconds=1)))
     monkeypatch.setattr("telemetry.elastic.requests.post", es.post)
-    read_due(running)
-    browser.get(url(running, "events/"))
+    service.read_on_demand(running, service.ALERTS_READ)
 
     assert dumped["done"] is True and BOARD_TRUTH["admin"] in dumped["output"]
     assert running.detections.filter(marker=fired["marker"]).exists()
@@ -768,10 +738,11 @@ def test_a_tested_version_names_the_attacker_origins_its_files_deny(running):
     assert version.denies == frozenset({denied.ip}), "round 941: version 2 only added a deny and was listed twice"
 
 
-def test_reading_the_allocation_ends_its_round_past_the_time_limit_so_the_lobby_offers_a_new_one(as_operator, running):
+def test_the_round_end_timer_ends_a_round_past_its_limit_so_the_lobby_offers_a_new_one(as_operator, running):
     late = running.ends_at - running.started + timedelta(minutes=5)
     Round.objects.filter(pk=running.pk).update(started=running.started - late, ends_at=running.ends_at - late)
 
+    deadlines.end_at_limit(running.pk)
     shown = as_operator.get(f"/api/allocations/{running.allocation_id}/").json()
 
     assert [(line["round"], line["phase"]) for line in shown["rounds"]] == [(running.pk, "ended")]
@@ -874,18 +845,3 @@ def test_a_forfeited_round_s_result_reads_the_forfeit_as_its_end_reason(browser,
 
     assert (shown["phase"], shown["end_reason"]) == ("ended", "forfeit_defence"), (
         "review r28 A4: the result page reads the round, which must name the forfeit")
-
-
-def test_a_reload_in_a_defence_terminal_is_recorded_on_the_quick_read_beside_the_spend_not_on_the_whole_read(
-        monkeypatch, running):
-    from training.defence import rules as defence
-    from training.round import reading
-
-    recorded = []
-    monkeypatch.setattr(attack, "spend_from_log", lambda found: None)
-    monkeypatch.setattr(defence, "record_terminal_reload", lambda found: recorded.append(found.pk))
-
-    reading.spend_apart(running.pk)
-
-    assert recorded == [running.pk], (
-        "review r32 A4: the version reloaded in the terminal showed 7.3 s later, after the whole read came round")

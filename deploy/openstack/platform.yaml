@@ -264,6 +264,8 @@ resources:
                     install -m 0600 -o 10001 "$RENEWED_LINEAGE/privkey.pem" "$data/range-tls/.privkey.pem"
                     mv "$data/range-tls/.privkey.pem" "$data/range-tls/privkey.pem"
                     mv "$data/range-tls/.fullchain.pem" "$data/range-tls/fullchain.pem"
+                    docker exec -w /app cr-platform gosu cr python manage.py hand_out_certificate \
+                      || echo "cr-tls-install: the ranges were not handed the site certificate; each takes it when it is next set up" >&2
                     exit 0
                   fi
                   install -d -m 0755 "$data/tls"

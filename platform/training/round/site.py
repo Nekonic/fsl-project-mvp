@@ -27,7 +27,6 @@ NOT_RETURNED = frozenset({"connection", "content-length", "keep-alive", "set-coo
                           "content-encoding"})
 ATTACK_PANE, BROWSE_PANE = "attack", "browse"
 SCRIPT_ELEMENT = re.compile(rb"<script\b[^>]*>.*?</script\s*>", re.IGNORECASE | re.DOTALL)
-PAGE_LOADS = frozenset({"document", "iframe", "frame"})
 
 kept: dict[tuple[int, str], deque] = {}
 jars: dict[tuple[int, str, str], dict[str, str]] = {}
@@ -98,10 +97,6 @@ def remember(found: Round, pane: str, method: str, host: str, path: str, status:
 def without_scripts(headers: Sequence[tuple[str, str]], body: bytes) -> bytes:
     kind = next((value for name, value in headers if name.lower() == "content-type"), "")
     return SCRIPT_ELEMENT.sub(b"", body) if kind.split(";")[0].strip().lower() == "text/html" else body
-
-
-def page_load(method: str, headers: Mapping[str, str]) -> bool:
-    return method != "GET" or headers.get("Sec-Fetch-Dest", "document") in PAGE_LOADS
 
 
 def browse(found: Round, playing: Sequence[Player], method: str, host: str, path: str,

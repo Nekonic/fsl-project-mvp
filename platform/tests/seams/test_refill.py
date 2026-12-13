@@ -77,7 +77,7 @@ def test_a_build_does_not_start_on_a_slot_whose_refill_is_under_way(store, state
     assert refill.standing(store, 1) == before
 
 
-def test_the_refill_worker_leaves_a_slot_a_press_is_starting_until_the_start_hold_runs_out(store):
+def test_a_slot_a_press_is_starting_is_owed_nothing_until_the_start_hold_runs_out(store):
     clock = Clock()
     assert refill.start(store, clock, 1, "w1")
 
@@ -223,7 +223,7 @@ def test_a_delete_that_does_not_finish_is_asked_again_with_a_growing_wait_until_
     assert refill.advance(store, clock, slot) == refill.Refill(slot=1)
 
 
-def test_a_delete_heat_is_still_running_is_watched_every_pass_without_asking_again(store):
+def test_a_delete_heat_is_still_running_is_watched_at_each_advance_without_asking_again(store):
     clock, slot = Clock(), Deleting(deletes=[[], []])
     store.put(refill.removing(clock, 1))
 

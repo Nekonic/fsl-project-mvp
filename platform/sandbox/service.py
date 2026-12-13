@@ -490,33 +490,20 @@ def hand_out_certificate() -> list[int]:
     return handed
 
 
+def advance_slot(number: int, whole=None) -> refill.Refill:
+    kept = store()
+    owed = refill.standing(kept, number)
+    whole = whole or substrate.whole_range()
+    reached = whole.in_slot(number, owed.wargame) if hasattr(whole, "in_slot") else whole
+    return refill.advance(kept, clock, reached)
+
+
 def advance_refills() -> list[refill.Refill]:
     kept, whole = store(), substrate.whole_range()
     done = []
     for owed in refill.owed(kept, clock):
         try:
-            reached = whole.in_slot(owed.slot, owed.wargame) if hasattr(whole, "in_slot") else whole
-            done.append(refill.advance(kept, clock, reached))
+            done.append(advance_slot(owed.slot, whole))
         except Exception:
             logger.exception("advancing the refill of slot %s failed", owed.slot)
-    return done
-
-
-def keep_refilling(every: float, rounds: int | None = None, pause: Callable[[float], None] = time.sleep,
-                   also: Callable[[], None] | None = None) -> int:
-    done = 0
-    while rounds is None or done < rounds:
-        started = time.monotonic()
-        try:
-            advance_refills()
-        except Exception:
-            logger.exception("advancing the slot refills failed")
-        if also is not None:
-            try:
-                also()
-            except Exception:
-                logger.exception("reading the rounds nobody reads failed")
-        done += 1
-        if rounds is None or done < rounds:
-            pause(max(0.0, every - (time.monotonic() - started)))
     return done

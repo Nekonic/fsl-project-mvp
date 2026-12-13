@@ -3,9 +3,9 @@ from datetime import timedelta
 import pytest
 from django.utils import timezone
 
-from sandbox.management.commands import refill_slots
 from tests.training.round.conftest import pvp
 from training.models import Allocation, Round
+from training.round import deadlines
 from training.round import lifecycle as service
 
 STARTING_TOO_LONG = timedelta(minutes=15)
@@ -34,9 +34,10 @@ def passed(monkeypatch, allocation, by: timedelta):
 def test_a_start_cut_by_a_process_death_goes_back_to_created_and_starts_again(allocation, learner, other,
                                                                               monkeypatch):
     found = cut_while_starting(allocation, other, learner, monkeypatch)
+    assert deadlines.timers.armed_at(deadlines.start_abandoned(found.pk)) is not None
     passed(monkeypatch, allocation, STARTING_TOO_LONG + timedelta(seconds=1))
 
-    refill_slots.chores()
+    deadlines.arm_from_store()
 
     back = Round.objects.get(pk=found.pk)
     assert (back.phase, back.started, back.ends_at) == ("created", None, None)
@@ -47,6 +48,6 @@ def test_a_start_inside_its_fifteen_minutes_is_left_starting(allocation, learner
     found = cut_while_starting(allocation, other, learner, monkeypatch)
     passed(monkeypatch, allocation, STARTING_TOO_LONG - timedelta(seconds=1))
 
-    refill_slots.chores()
+    deadlines.arm_from_store()
 
     assert Round.objects.get(pk=found.pk).phase == "starting"

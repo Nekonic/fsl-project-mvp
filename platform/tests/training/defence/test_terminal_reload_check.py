@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from django.utils import timezone
 
+from domain import round_rules
 from sandbox import crs
 from scoring.models import ObjectiveLoss
 from telemetry.models import Event
@@ -37,6 +38,14 @@ def reloaded(found, cyber_range, path=SETUP, text=ON) -> RuleSet:
     cyber_range.gateway.edited(path, text, reloaded=True)
     service.record_terminal_reload(found)
     return service.versions(found, "waf")[-1]
+
+
+def read_then_end_if_due(found):
+    lifecycle.read_logs(found)
+    found = Round.objects.select_related("allocation").get(pk=found.pk)
+    reason = round_rules.ended(lifecycle.state_of(found, timezone.now()))
+    lifecycle.end_if_due(found)
+    return reason
 
 
 def back_in_time(found, *versions):
@@ -277,7 +286,7 @@ def test_the_third_customer_mistake_ends_the_round_as_defender_failed(as_defende
     for n, minutes in enumerate((7, 5, 3)):
         logged(es, f"c{n}", CUSTOMER, minutes)
 
-    lifecycle.catch_up(found)
+    read_then_end_if_due(found)
 
     ended = Round.objects.get(pk=board_round.pk)
     assert Mistake.objects.filter(round=board_round).count() == 3
@@ -298,7 +307,7 @@ def test_a_third_mistake_made_before_the_time_limit_but_read_after_it_ends_the_r
     for n, minutes in enumerate((7, 5, 3)):
         logged(es, f"c{n}", CUSTOMER, minutes)
 
-    lifecycle.catch_up(Round.objects.get(pk=found.pk))
+    read_then_end_if_due(Round.objects.get(pk=found.pk))
 
     ended = Round.objects.get(pk=board_round.pk)
     third = Mistake.objects.filter(round=board_round).order_by("at")[2].at
@@ -328,7 +337,7 @@ def test_a_third_mistake_before_the_time_limit_counted_only_by_the_final_reads_e
         cut_off(one)
 
     monkeypatch.setattr(lifecycle, "cut_attacker", final_reads_past_the_settle_window)
-    lifecycle.catch_up(Round.objects.get(pk=found.pk))
+    read_then_end_if_due(Round.objects.get(pk=found.pk))
 
     ended = Round.objects.get(pk=board_round.pk)
     third = Mistake.objects.filter(round=board_round).order_by("at")[2].at
@@ -362,7 +371,7 @@ def ended_on_spent_origins_with_a_third_mistake_8_s_ago(found, es, monkeypatch, 
         cut_off(one)
 
     monkeypatch.setattr(lifecycle, "cut_attacker", final_reads_past_the_settle_window)
-    assert lifecycle.catch_up(Round.objects.get(pk=found.pk)) == "origins_spent"
+    assert read_then_end_if_due(Round.objects.get(pk=found.pk)) == "origins_spent"
     return Round.objects.get(pk=found.pk)
 
 
@@ -446,17 +455,24 @@ def test_a_refusal_is_placed_under_a_version_by_its_logged_millisecond(board_rou
     assert [one["version"] for one in service.count_mistakes(found)] == [head.version]
 
 
-def test_the_judge_waits_for_every_terminal_version_s_replay(board_round, defender, cyber_range):
+def test_the_judge_waits_for_a_busy_scratch_and_replays_every_terminal_version_before_it_judges(
+        board_round, defender, cyber_range, monkeypatch):
     service.record_live_waf(board_round, service.SETUP)
     head = reloaded(board_round, cyber_range)
     RuleSet.objects.filter(pk=head.pk).update(tested=None, same_as_tested=False)
     Round.objects.filter(pk=board_round.pk).update(phase="ended", ended=timezone.now() - timedelta(hours=1),
                                                    ending_since=None, end_reason="time_limit")
     found = Round.objects.get(pk=board_round.pk)
+    held = ruletest.scratch_lock(found.allocation_id, "waf")
+    held.acquire()
+    waited = []
 
-    with ruletest.busy(found.allocation_id, "waf"):
-        assert lifecycle.judge_late(found) is False
-    assert Round.objects.get(pk=found.pk).judged_at is None
+    def the_other_replay_finishes(allocation_id, engine):
+        waited.append((Round.objects.get(pk=found.pk).judged_at, RuleSet.objects.get(pk=head.pk).tested_id))
+        held.release()
 
-    assert lifecycle.judge_late(Round.objects.get(pk=found.pk)) is True
+    monkeypatch.setattr(ruletest, "wait_until_free", the_other_replay_finishes)
+
+    assert lifecycle.judge_late(found) is True
+    assert waited == [(None, None)], "the judge dropped a replay that met a busy scratch"
     assert RuleSet.objects.get(pk=head.pk).tested is not None, "response O reads the replay; the judge waits for it"

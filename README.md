@@ -306,7 +306,7 @@ CR_CERTIFICATES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo bash -s" \
 
 - 플랫폼이 도는 동안 `pg_dump` custom format으로 받아 `backups/store-<UTC+9 시각>.pgdump`에 저장합니다.
 - 이어서 `/data/probes`를 tar로 받아 `backups/probes-<같은 시각>.tar`에 저장합니다. `platform` 서비스의 새 컨테이너로
-  볼륨을 읽으므로 `platform`과 `refill`이 멈춰 있어도 됩니다.
+  볼륨을 읽으므로 `platform`이 멈춰 있어도 됩니다.
 - `CR_CERTIFICATES_EXEC`가 있으면 플랫폼 VM의 `/etc/letsencrypt`를 tar로 받아 `backups/certificates-<같은 시각>.tar`(0600)에
   저장합니다. 계정 키와 인증서 키가 들어 있습니다. 인증서가 없는 VM이면 만들지 않습니다.
 - 두 tar 가운데 하나라도 받지 못하면 방금 받은 `store-<시각>.pgdump`와 `probes-<시각>.tar`도 지우고 실패로 끝나므로,
@@ -323,15 +323,15 @@ DB 내용 전체를 한 트랜잭션으로 바꾸고, 같은 시각의 `probes-<
 `certificates-<시각>.tar`가 옆에 있고 `CR_CERTIFICATES_EXEC`가 있으면 `/etc/letsencrypt`도 바꾸고 인증서마다 deploy hook을 다시 돌립니다.
 
 ```bash
-ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS 'cd /opt/cr && sudo docker compose stop platform refill'
+ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS 'cd /opt/cr && sudo docker compose stop platform'
 CR_STORE_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker exec -i cr-postgres bash -s" \
 CR_PROBES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker compose -f /opt/cr/compose.yaml run --rm --no-deps -T --user cr --entrypoint bash platform -s" \
 CR_CERTIFICATES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo bash -s" \
   bin/backup --restore backups/store-20261126T110000+0900.pgdump
-ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS 'cd /opt/cr && sudo docker compose start platform refill'
+ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS 'cd /opt/cr && sudo docker compose start platform'
 ```
 
-`platform`과 `refill`을 먼저 멈춰야 합니다. 남은 연결이 잠금을 쥐고 있으면 복원은 그 잠금을 300초까지 기다리고,
+`platform`을 먼저 멈춰야 합니다(2026-12-13 전 체크아웃이면 `refill`도 함께). 남은 연결이 잠금을 쥐고 있으면 복원은 그 잠금을 300초까지 기다리고,
 그래도 풀리지 않으면 DB를 그대로 두고 실패합니다.
 
 ## 개발

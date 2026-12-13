@@ -200,12 +200,9 @@ def test_the_site_pane_sends_a_page_without_its_script_elements_so_the_sandboxed
     assert pane.without_scripts((("Content-Type", "text/javascript"),), b"<script>x</script>") == b"<script>x</script>"
 
 
-def test_a_page_s_asset_does_not_wait_for_the_spend_read_and_each_answer_logs_its_times(
-        browser, cloud, running, other, monkeypatch, caplog):
+def test_each_site_pane_answer_logs_its_times_and_waits_for_no_round_read(browser, cloud, running, other, caplog):
     import logging
 
-    waited = []
-    monkeypatch.setattr("training.round.views_catch_up.catch_up", lambda request, waits_for_spend=True: waited.append(waits_for_spend))
     browser.force_authenticate(other)
 
     with caplog.at_level(logging.INFO, logger="training.round.site"):
@@ -213,7 +210,6 @@ def test_a_page_s_asset_does_not_wait_for_the_spend_read_and_each_answer_logs_it
         browser.get(site(running, "static/vendor/bootstrap.min.css"), HTTP_SEC_FETCH_DEST="style")
         browser.post(site(running, "login/"), {"a": "b"}, HTTP_SEC_FETCH_DEST="iframe")
 
-    assert waited == [True, False, True], "review r55 S6: every asset waited up to 2 s for the origin spend read"
     lines = [record.getMessage() for record in caplog.records]
     assert len(lines) == 3 and "GET w1.range.fsl.aps.or.kr /static/vendor/bootstrap.min.css" in lines[1]
-    assert "before the send (round reads not awaited)" in lines[1] and "to the target and back" in lines[1]
+    assert "before the send," in lines[1] and "to the target and back" in lines[1] and "round reads" not in lines[1]

@@ -277,17 +277,18 @@ def test_the_migrations_drop_a_running_bot_vs_bot_round_with_its_rows_on_postgre
     assert psql(name, "SELECT to_regclass('training_botbaseline') IS NULL", database) == "t"
 
 
-REFILL_PASSES_ACROSS_A_DROPPED_CONNECTION = """
+TIMER_WORKS_ACROSS_A_DROPPED_CONNECTION = """
 import json
 import logging
 import subprocess
 import sys
+import threading
 
 import django
 django.setup()
 from django.core.management import call_command
-from sandbox import service
-from sandbox.management.commands import refill_slots
+from training.models import Round
+from training.round import deadlines
 
 call_command("migrate", verbosity=0)
 failed = []
@@ -299,16 +300,23 @@ class Kept(logging.Handler):
             failed.append([record.name, type(record.exc_info[1]).__name__])
 
 
+def fired():
+    work = threading.Thread(target=deadlines.timers.ran_apart, args=(deadlines.arm_from_store,))
+    work.start()
+    work.join()
+
+
 logging.getLogger().addHandler(Kept())
-service.advance_refills = lambda: None
-service.keep_refilling(0.0, rounds=1, also=refill_slots.chores)
+fired()
+Round.objects.count()
 dropped = subprocess.run(sys.argv[1:], capture_output=True, text=True, check=True).stdout.strip()
-service.keep_refilling(0.0, rounds=3, also=refill_slots.chores)
+for _ in range(3):
+    fired()
 print(json.dumps({"dropped": dropped, "failed": failed}))
 """
 
 
-def test_the_refill_pass_reconnects_after_postgresql_drops_its_connection(store, tmp_path):
+def test_each_timer_work_reconnects_after_postgresql_drops_its_connection(store, tmp_path):
     name, port = store
     database = fresh_database(name)
     environ = {key: value for key, value in os.environ.items() if not key.startswith("CR_DB_")}
@@ -317,7 +325,7 @@ def test_the_refill_pass_reconnects_after_postgresql_drops_its_connection(store,
     drop = ["docker", "exec", name, "psql", "-X", "-q", "-At", "-U", "cr", "-d", "cr", "-c",
             f"SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = '{database}'"]
 
-    done = subprocess.run([sys.executable, "-c", REFILL_PASSES_ACROSS_A_DROPPED_CONNECTION, *drop], cwd=PLATFORM,
+    done = subprocess.run([sys.executable, "-c", TIMER_WORKS_ACROSS_A_DROPPED_CONNECTION, *drop], cwd=PLATFORM,
                           env=pg, capture_output=True, text=True)
 
     assert done.returncode == 0, done.stderr[-2000:]

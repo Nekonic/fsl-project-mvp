@@ -5,7 +5,6 @@ import threading
 from datetime import datetime, timedelta
 
 import pytest
-from django.core.management import call_command
 from django.utils import timezone
 
 from cr import errors
@@ -23,7 +22,7 @@ from training.attack import origins
 from training.models import Allocation, Origin, Player, Round
 from training.round import allocation as allocations
 from training.round import lifecycle as service
-from training.round import player_tokens, reading
+from training.round import deadlines, player_tokens
 
 
 CRS_SETUP = "/etc/nginx/modsecurity/crs/crs-setup.conf"
@@ -376,12 +375,14 @@ def test_a_slow_closer_that_finishes_after_its_close_was_taken_over_leaves_the_n
     assert allocations.ready(second) and refill.standing(sandbox.store(), 1).state == refill.IDLE
 
 
-def test_a_close_whose_closer_died_is_finished_by_the_refill_service_and_rebuilt_for_a_short_pool_count(
+def test_a_close_whose_closer_died_is_finished_at_its_hold_deadline_and_rebuilt_for_a_short_pool_count(
         on_demand, make_user, monkeypatch):
     left_by_a_closer_that_died(make_user, monkeypatch)
     on_demand.shares = {"w1": 1}
+    deadlines.timers.clear()
 
-    call_command("refill_slots", every=0, rounds=1)
+    deadlines.arm_from_store()
+    deadlines.timers.run_due()
     assert on_demand.in_slot(1).resets == 1 and refill.standing(sandbox.store(), 1).state == refill.BUILDING
     sandbox.advance_refills()
     sandbox.advance_refills()
@@ -394,9 +395,11 @@ def test_a_close_still_within_its_hold_is_left_to_its_closer(on_demand, make_use
     left_by_a_closer_that_died(make_user, monkeypatch, run_out=False)
 
     allocations.fill_pool()
-    call_command("refill_slots", every=0, rounds=1)
+    deadlines.arm_from_store()
+    deadlines.timers.run_due()
 
     assert refill.standing(sandbox.store(), 1).state == refill.REFILLING
+    assert deadlines.timers.armed_at(deadlines.close_hold(1)) == refill.standing(sandbox.store(), 1).deadline
     assert on_demand.in_slot(1).resets == 0 and on_demand.in_slot(1).stood == "w1"
 
 
@@ -512,17 +515,18 @@ def test_a_delete_heat_did_not_answer_stays_owed_and_is_asked_again_after_its_re
     monkeypatch.setattr(type(slot), "teardown_slot", deleting)
     owed = refill.standing(sandbox.store(), 1)
     assert owed.state == refill.DELETING and "timed out" in owed.reason, (
-        "fourth review r190: one unanswered stack listing while deleting wrote failed, and no loop owed the delete")
-    call_command("refill_slots", every=0, rounds=1)
+        "fourth review r190: one unanswered stack listing while deleting wrote failed, and nothing owed the delete")
+    deadlines.advance_refill(1)
     assert slot.stood == "w1", "the delete is asked again only once its retry time has passed"
+    assert deadlines.timers.armed_at(deadlines.slot_refill(1)) is not None
 
     seconds_later(monkeypatch, refill.DELETE_RETRY_FIRST + 1)
-    call_command("refill_slots", every=0, rounds=1)
+    deadlines.advance_refill(1)
 
     assert slot.stood is None and refill.standing(sandbox.store(), 1).state == refill.IDLE
 
 
-def test_a_return_whose_delete_call_failed_leaves_the_delete_owed_to_the_refill_service(
+def test_a_return_whose_delete_call_failed_leaves_the_delete_owed_to_the_slot_s_refill_timer(
         on_demand, make_user, monkeypatch):
     held = a_range_left_ready_on_slot_1(on_demand, make_user)
     slot = on_demand.in_slot(1)
@@ -532,8 +536,9 @@ def test_a_return_whose_delete_call_failed_leaves_the_delete_owed_to_the_refill_
     monkeypatch.setattr(type(slot), "reset_slot", resetting)
     assert refill.standing(sandbox.store(), 1).state == refill.DELETING, (
         "fourth review r190: a return whose delete call failed wrote failed and left the stack standing for good")
+    assert deadlines.timers.armed_at(deadlines.slot_refill(1)) is not None
 
-    call_command("refill_slots", every=0, rounds=1)
+    deadlines.advance_refill(1)
 
     assert slot.stood is None and refill.standing(sandbox.store(), 1).state == refill.IDLE
 
@@ -624,11 +629,12 @@ def test_a_press_whose_allocation_is_not_saved_leaves_no_build_behind(on_demand,
         allocations.open_allocation(make_user("first"), "w1")
     monkeypatch.setattr(Allocation.objects, "create", creating)
     seconds_later(monkeypatch, refill.START_HOLD + 80)
+    deadlines.arm_from_store()
     for _ in range(3):
-        call_command("refill_slots", every=0, rounds=1)
+        sandbox.advance_refills()
 
     assert on_demand.in_slot(1).stood is None and on_demand.in_slot(1).ensured == [], (
-        "fourth review r190: the refill service built a range for an allocation that was never saved")
+        "fourth review r190: the platform built a range for an allocation that was never saved")
     assert refill.standing(sandbox.store(), 1).state == refill.IDLE and not Allocation.objects.exists()
 
 
@@ -1059,7 +1065,7 @@ def test_both_seats_count_the_start_from_the_press_which_the_running_clock_never
     assert log.last_body(found.pk, "round.starting") == {"started": pressed.isoformat()}
 
 
-def test_the_refill_service_ends_a_round_at_its_limit_when_no_request_reads_it(settings, cloud, allocation, problem,
+def test_the_round_end_timer_ends_a_round_at_its_limit_when_no_request_reads_it(settings, cloud, allocation, problem,
                                                                                  learner):
     settings.READ_IN_BACKGROUND = False
     found = driven(allocation, problem, learner)
@@ -1067,48 +1073,35 @@ def test_the_refill_service_ends_a_round_at_its_limit_when_no_request_reads_it(s
     Round.objects.filter(pk=found.pk).update(started=timezone.now() - timedelta(seconds=901),
                                              ends_at=timezone.now() - timedelta(seconds=1))
 
-    call_command("refill_slots", every=0, rounds=1)
+    deadlines.arm_from_store()
+    deadlines.timers.run_due()
     found.refresh_from_db()
 
     assert (found.phase, found.end_reason) == ("ended", "time_limit")
 
 
-@pytest.mark.parametrize("step", ["release_reading", "cut_attacker"])
-def test_a_second_reader_of_a_round_past_its_limit_leaves_the_ending_to_the_first(settings, monkeypatch, allocation,
-                                                                                  problem, learner, step):
-    settings.READ_IN_BACKGROUND, settings.READ_EVERY_SECONDS = False, 0
+def test_a_second_ender_of_a_round_past_its_limit_leaves_the_ending_to_the_first(monkeypatch, allocation, problem,
+                                                                                 learner):
     found = driven(allocation, problem, learner)
     service.start_round(found)
     Round.objects.filter(pk=found.pk).update(started=timezone.now() - timedelta(seconds=901),
                                              ends_at=timezone.now() - timedelta(seconds=1))
-    cut, passes, seconds = [], [], []
-    read_logs, cut_off = service.read_logs, service.cut_attacker
+    cut, second = [], []
+    cut_off = service.cut_attacker
 
-    def counting_passes(one, *args, **kwargs):
-        passes.append(one.pk)
-        return read_logs(one, *args, **kwargs)
-
-    def counting_cuts(one):
+    def another_ender_meanwhile(one):
         cut.append(one.pk)
+        if not second:
+            second.append(service.end_if_due(Round.objects.select_related("allocation").get(pk=one.pk)).phase)
         cut_off(one)
 
-    monkeypatch.setattr(service, "read_logs", counting_passes)
-    monkeypatch.setattr(service, "cut_attacker", counting_cuts)
-    stepped_in = getattr(service, step)
-
-    def another_reader_after(one, *args):
-        stepped_in(one, *args)
-        if not seconds:
-            seconds.append("reading")
-            seconds[0] = service.catch_up(Round.objects.select_related("allocation").get(pk=one.pk))
-
-    monkeypatch.setattr(service, step, another_reader_after)
-    first = service.catch_up(Round.objects.select_related("allocation").get(pk=found.pk))
+    monkeypatch.setattr(service, "cut_attacker", another_ender_meanwhile)
+    deadlines.end_at_limit(found.pk)
     found.refresh_from_db()
 
-    assert (first, seconds, found.phase, found.end_reason) == ("time_limit", [None], "ended", "time_limit")
-    assert (kinds(found).count("round.ending"), len(cut), len(passes)) == (1, 1, 2), (
-        "the second reader ended the round again: a second round.ending, a second cut-off and a read pass inside it")
+    assert (second, found.phase, found.end_reason) == (["running"], "ended", "time_limit")
+    assert (kinds(found).count("round.ending"), len(cut)) == (1, 1), (
+        "the second ender ended the round again: a second round.ending and a second cut-off")
 
 
 def test_a_target_change_after_the_read_s_look_and_before_the_third_mistake_stays_the_attacker_s_loss(
@@ -1116,7 +1109,7 @@ def test_a_target_change_after_the_read_s_look_and_before_the_third_mistake_stay
     from scoring.models import ObjectiveLoss
     from training.models import Mistake
 
-    settings.READ_IN_BACKGROUND, settings.READ_EVERY_SECONDS = False, 0
+    settings.READ_IN_BACKGROUND = False
     held = allocations.open_allocation(learner, "w2")
     target = cloud.in_slot(held.slot).target = check_runner()
     found = pvp(held, other, learner)
@@ -1131,7 +1124,8 @@ def test_a_target_change_after_the_read_s_look_and_before_the_third_mistake_stay
         return []
 
     monkeypatch.setattr(service.defence, "count_mistakes", three_mistakes_while_the_target_changes)
-    service.catch_up(Round.objects.select_related("allocation").get(pk=found.pk))
+    service.read_logs(Round.objects.select_related("allocation").get(pk=found.pk))
+    service.end_if_due(Round.objects.select_related("allocation").get(pk=found.pk))
     found.refresh_from_db()
 
     assert (found.phase, found.end_reason, found.ending_since) == ("ended", "defender_failed", None)
@@ -1238,7 +1232,7 @@ def test_an_operator_end_while_the_platform_ends_the_round_is_refused_and_the_pl
             pressed[0] = as_operator.post(url(found, "end/"))
 
     monkeypatch.setattr(service, "cut_attacker", press_end_once)
-    service.catch_up(Round.objects.get(pk=found.pk))
+    service.end_if_due(Round.objects.get(pk=found.pk))
 
     refused(pressed[0], 409, "round_closed")
     assert Round.objects.get(pk=found.pk).end_reason == "defender_failed"
@@ -1252,11 +1246,11 @@ def test_closing_the_range_while_the_platform_ends_its_round_waits_for_that_end(
     assert service.mark_ending(found)
     finished_by_the_platform = []
 
-    def platform_finishes():
+    def platform_finishes(found_, since, until):
         finished_by_the_platform.append(True)
         service.finish(Round.objects.get(pk=found.pk), "defender_failed", ending=True)
 
-    monkeypatch.setattr(service, "wait_for_reader", platform_finishes)
+    monkeypatch.setattr(service, "wait_for_change", platform_finishes)
     browser.force_authenticate(learner)
 
     answer = browser.post(f"/api/allocations/{allocation.pk}/close/")
@@ -1273,10 +1267,10 @@ def test_closing_the_range_of_a_round_whose_end_was_left_a_minute_ago_closes_it_
     service.start_round(found)
     Round.objects.filter(pk=found.pk).update(ending_since=timezone.now() - timedelta(minutes=1))
 
-    def waited():
+    def waited(found_, since, until):
         raise AssertionError("review of r203 f1: closing the range waited up to 5 minutes for an end its process left")
 
-    monkeypatch.setattr(service, "wait_for_reader", waited)
+    monkeypatch.setattr(service, "wait_for_change", waited)
     if closed_by == "expiry":
         Allocation.objects.filter(pk=allocation.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
         allocations.expire()
@@ -1448,7 +1442,7 @@ def test_a_bot_token_of_an_ended_round_does_not_keep_the_allocation_alive(browse
     refused(browser.post(f"/api/allocations/{allocation.pk}/heartbeat/", HTTP_AUTHORIZATION=token), 409, "round_closed")
 
 
-def test_the_next_allocation_request_closes_an_expired_one_and_leaves_pruning_to_the_reading_loop(
+def test_the_next_allocation_request_closes_an_expired_one_and_leaves_pruning_to_the_retention_timer(
         as_learner, cloud, make_user, settings):
     expired = allocations.open_allocation(make_user("away"), "w1")
     Allocation.objects.filter(pk=expired.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
@@ -1460,7 +1454,8 @@ def test_the_next_allocation_request_closes_an_expired_one_and_leaves_pruning_to
 
     assert Allocation.objects.get(pk=expired.pk).closed is not None
     assert Allocation.objects.filter(pk=old.pk).exists()
-    reading.read_every_round()
+    deadlines.arm_from_store()
+    deadlines.timers.run_due()
     assert not Allocation.objects.filter(pk=old.pk).exists()
 
 

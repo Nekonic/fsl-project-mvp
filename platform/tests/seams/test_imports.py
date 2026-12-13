@@ -17,11 +17,12 @@ COORDINATORS = ("training/round/lifecycle.py", "training/round/allocation.py",
                 "training/round/site.py", "training/round/retention.py", "training/traffic/customers.py",
                 "training/content/checks.py", "training/content/trials.py", "training/content/scratch.py",
                 "training/round/bot_runs.py", "training/round/records.py",
-                "training/round/debrief.py", "training/round/reading.py")
+                "training/round/debrief.py", "training/round/deadlines.py")
 LAYERS = (
     (HTTP_LAYER, HTTP),
     (0, ("domain/*",)),
-    (1, ("cr/__init__.py", "cr/config.py", "cr/errors.py", "cr/logtime.py", "*/__init__.py", "sandbox/*", "telemetry/elastic.py",
+    (1, ("cr/__init__.py", "cr/clock.py", "cr/config.py", "cr/errors.py", "cr/logtime.py", "*/__init__.py", "sandbox/*",
+         "telemetry/elastic.py",
          "training/attack/cases.py", "training/attack/tools.py", "scoring/loot.py", "scoring/effect.py",
          "testing/*")),
     (2, ("users/*",)),
@@ -213,7 +214,7 @@ SURFACES = {
     "training/defence": {"training/defence/rules.py", "training/defence/terminal.py",
                          "training/defence/kibana_gate.py"},
 }
-SHARED_TO_VIEWS = {"cr/errors.py", "training/round/auth.py", "training/round/views_catch_up.py", "users/permissions.py"}
+SHARED_TO_VIEWS = {"cr/errors.py", "training/round/auth.py", "training/round/views_base.py", "users/permissions.py"}
 SERVER_LINES = {"training/defence/views_kibana.py": {"cr/strings.py"}}
 STAFF_RANGE_VIEWS = {"training/round/views.py": {"sandbox/service.py"}}
 VIEW_FRAMEWORKS = ("rest_framework", "drf_spectacular")
@@ -435,8 +436,8 @@ ATTACK_REACHES = {"cr/config.py", "cr/errors.py", "sandbox/edge.py", "sandbox/ju
                   "telemetry/waf_log.py", "telemetry/command_log.py",
                   "telemetry/events.py",
                   "telemetry/models.py", "scoring/losses.py", "training/models.py", "training/round/auth.py",
-                  "training/round/views_catch_up.py"}
-ATTACK_VIEWS_ONLY = {"training/round/auth.py", "training/round/views_catch_up.py"}
+                  "training/round/views_base.py"}
+ATTACK_VIEWS_ONLY = {"training/round/auth.py", "training/round/views_base.py"}
 
 
 def attack_strays(path: str, reached: set[str]) -> list[str]:

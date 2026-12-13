@@ -1,17 +1,13 @@
 import itertools
 import json
-import threading
 import time
-from contextlib import nullcontext
 from datetime import timedelta
-from types import SimpleNamespace
 
 import pytest
 from django.utils import timezone
 
 from sandbox import service as sandbox
 from sandbox import targets
-from sandbox.management.commands import refill_slots
 from sandbox.runner import Ran
 from telemetry.elastic import ElasticUnavailable
 from testing import factories
@@ -23,6 +19,7 @@ from tests.training.round.conftest import build_failed
 from training.content import checks
 from training.content import wargames as stored
 from training.models import Allocation, Wargame, WargameVersion
+from training.round import deadlines
 
 DUMP = "| username | password |\n" + "".join(f"| {name} | {value} |\n" for name, value in BOARD_TRUTH.items())
 
@@ -74,7 +71,6 @@ def checking(cloud, settings, tmp_path, monkeypatch):
     settings.CR_PROBES = tmp_path / "probes"
     cloud.shares = {}
     monkeypatch.setattr(checks, "threaded", lambda work: work())
-    monkeypatch.setattr(checks, "beating", lambda allocation_id: nullcontext())
     monkeypatch.setattr(checks, "pause", lambda seconds: sandbox.advance_refills())
     monkeypatch.setattr(checks.defence, "check_alerts", every_attack_alerted)
     monkeypatch.setattr(checks.marked_alerts, "Marked", watching())
@@ -327,7 +323,7 @@ def test_the_draft_under_check_is_built_on_its_own_range_and_never_offered_to_a_
     assert stored.read("w1").version == 1
 
 
-def test_a_check_the_platform_stopped_fails_cleanly_once_its_allocation_stops_beating(as_staff, cloud, monkeypatch):
+def test_a_check_the_platform_stopped_fails_cleanly_once_its_allocation_expired(as_staff, cloud, monkeypatch):
     cloud.shares = {}
     monkeypatch.setattr(checks, "threaded", lambda work: None)
     allocation_id = as_staff.post("/api/staff/wargames/w1/check/").json()["allocation"]
@@ -358,7 +354,7 @@ def test_a_progress_read_while_the_check_returns_its_own_range_leaves_the_result
     assert "check_interrupted" not in {code for code, _, _ in codes(progress)}
 
 
-def test_a_check_still_beating_is_left_running(as_staff, cloud, monkeypatch):
+def test_a_check_whose_allocation_has_not_expired_is_left_running(as_staff, cloud, monkeypatch):
     cloud.shares = {}
     monkeypatch.setattr(checks, "threaded", lambda work: None)
     as_staff.post("/api/staff/wargames/w1/check/")
@@ -379,12 +375,12 @@ def test_a_check_whose_range_did_not_build_fails_with_the_build_s_reason_and_clo
     assert Allocation.objects.get(pk=allocation_id).closed_reason == "range_build_failed"
 
 
-def test_a_check_whose_build_failed_in_the_refill_pass_keeps_the_build_s_reason(as_staff, checking, monkeypatch):
+def test_a_check_whose_build_failed_on_its_refill_timer_keeps_the_build_s_reason(as_staff, checking, monkeypatch):
     drafted("w1")
 
     def refill_pass(seconds):
         build_failed(1, "no active image in Glance")
-        refill_slots.chores()
+        deadlines.advance_refill(1)
 
     monkeypatch.setattr(checks, "pause", refill_pass)
 
@@ -423,7 +419,7 @@ def test_a_check_whose_allocation_closed_without_it_ends_once_the_grace_has_pass
     checks.allocations.close_allocation(Allocation.objects.get(pk=allocation_id), "allocation_expired")
 
     assert checks.settle() == []
-    assert checks.settle(timezone.now() + checks.BEAT_GRACE + timedelta(seconds=1)) != []
+    assert checks.settle(timezone.now() + checks.CLOSE_GRACE + timedelta(seconds=1)) != []
     progress = as_staff.get("/api/staff/wargames/w1/check/").json()
     assert progress["state"] == "failed" and codes(progress) == [("check_interrupted", "", False)]
 
@@ -446,26 +442,3 @@ def test_a_check_another_process_opened_is_in_the_range_plan_at_once_so_its_stac
 
     assert "w1.check2" in stored.targets()
 
-
-def test_beating_ends_only_after_its_last_beat_is_written(monkeypatch):
-    writing, written = threading.Event(), []
-
-    class Rows:
-        def filter(self, **given):
-            return self
-
-        def update(self, **given):
-            writing.set()
-            time.sleep(0.2)
-            written.append(given)
-            return 1
-
-    monkeypatch.setattr(checks, "Allocation", SimpleNamespace(objects=Rows()))
-    monkeypatch.setattr(checks, "BEAT_SECONDS", 0.0)
-
-    with checks.beating(7):
-        assert writing.wait(5)
-    ended = len(written)
-    time.sleep(0.3)
-
-    assert ended >= 1 and len(written) == ended

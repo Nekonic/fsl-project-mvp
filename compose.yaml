@@ -132,7 +132,7 @@ services:
       - "${CR_PUBLISH:-127.0.0.1}:8000:8000"
       - "${CR_PUBLISH:-127.0.0.1}:2222:2222"
       - "${CR_PUBLISH:-127.0.0.1}:51820-51919:51820-51919/udp"
-    environment: &platform-environment
+    environment:
       ELASTIC_URL: "http://elasticsearch:9200"
       KIBANA_URL: "http://kibana:5601/kibana"
       CR_DB_HOST: "postgres"
@@ -146,35 +146,16 @@ services:
       CR_READ_IN_BACKGROUND: "1"
       CR_PUBLIC_URL: "${CR_PUBLIC_URL:-}"
       CR_TRUSTED_PROXIES: "${CR_TRUSTED_PROXIES:-}"
-    env_file: &platform-env-file
+    env_file:
       - path: ./openstack.env
         required: false
         format: raw
     secrets: [openstack_password, bots_launcher_key, store_password]
-    volumes: &platform-volumes
+    volumes:
       - ./platform:/app
       - ./deploy:/src/deploy:ro
       - ./wargames:/src/wargames:ro
       - platformdata:/data
-
-  refill:
-    platform: linux/amd64
-    image: ghcr.io/nekonic/cr-platform:${CR_IMAGE_TAG:-dev}
-    container_name: cr-refill
-    init: true
-    depends_on:
-      platform: {condition: service_started}
-      postgres: {condition: service_healthy}
-    networks:
-      mgmt: {}
-      store: {}
-    entrypoint: ["gosu", "cr", "python", "manage.py", "refill_slots"]
-    environment:
-      <<: *platform-environment
-      CR_REFILL_EVERY_SECONDS: "${CR_REFILL_EVERY_SECONDS:-5}"
-    env_file: *platform-env-file
-    secrets: [openstack_password, store_password]
-    volumes: *platform-volumes
 
   bots:
     platform: linux/amd64

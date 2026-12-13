@@ -6,10 +6,10 @@ from telemetry import alerts as alert_feed
 from telemetry import events as log
 from telemetry import serializers
 from training.round import auth
-from training.round.views_catch_up import ALERTS_READ, CatchingUpView, given
+from training.round.views_base import ALERTS_READ, RoundAPIView, given, read_for_the_attacker
 
 
-class RoundEvents(CatchingUpView):
+class RoundEvents(RoundAPIView):
     authentication_classes = auth.ROUND_AUTHENTICATION
     permission_classes = [auth.InRound]
 
@@ -20,6 +20,8 @@ class RoundEvents(CatchingUpView):
         given.is_valid(raise_exception=True)
         viewer = log.Viewer(sides=frozenset(player.side for player in request.players),
                             staff=bool(getattr(request.user, "is_staff", False)), operator=request.operator)
+        if "attack" in viewer.sides:
+            read_for_the_attacker(request)
         asked = given.validated_data
         page = (log.newest(request.round.pk, asked["after"], viewer) if asked["tail"]
                 else log.after(request.round.pk, asked["after"], viewer, kinds=asked.get("kinds")))
@@ -27,13 +29,13 @@ class RoundEvents(CatchingUpView):
                                           "judged": request.round.judged_at is not None}).data)
 
 
-class DefenceView(CatchingUpView):
+class DefenceView(RoundAPIView):
     authentication_classes = auth.ROUND_AUTHENTICATION
     permission_classes = [auth.IsPlayer("defence")]
 
 
 class Alerts(DefenceView):
-    needs_reads = (ALERTS_READ,)
+    reads_on_demand = needs_reads = (ALERTS_READ,)
 
     @extend_schema(tags=["defence"], parameters=[serializers.AlertQuery], responses=serializers.Alerts,
                    operation_id="defence_alerts")

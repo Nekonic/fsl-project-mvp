@@ -1,0 +1,323 @@
+from __future__ import annotations
+
+import logging
+import threading
+from datetime import UTC, datetime, timedelta
+
+from django.conf import settings
+from django.db import connection
+
+from cr import clock
+from sandbox import refill
+from sandbox import service as sandbox
+from training.content import checks
+from training.models import Allocation, Round
+from training.round import allocation as allocations
+from training.round import lifecycle, records, retention
+from training.traffic import customers
+
+BUILD_FOLLOW_SECONDS = 5.0
+GONE_POLL_SECONDS = 3.0
+GONE_WAIT_SECONDS = 300.0
+
+logger = logging.getLogger(__name__)
+timers = clock.Timers(after_each=lambda: connection.close())
+deleting_since: dict[int, float] = {}
+
+
+def round_end(round_id: int) -> tuple:
+    return ("round-end", round_id)
+
+
+def benign_pass(round_id: int) -> tuple:
+    return ("benign-pass", round_id)
+
+
+def judge(round_id: int) -> tuple:
+    return ("judge", round_id)
+
+
+def start_abandoned(round_id: int) -> tuple:
+    return ("start-abandoned", round_id)
+
+
+def expiry(allocation_id: int) -> tuple:
+    return ("expiry", allocation_id)
+
+
+RETENTION = ("retention",)
+
+
+def check_settled(allocation_id: int) -> tuple:
+    return ("check", allocation_id)
+
+
+def close_hold(slot: int) -> tuple:
+    return ("close-hold", slot)
+
+
+def slot_refill(slot: int) -> tuple:
+    return ("refill", slot)
+
+
+def now() -> datetime:
+    return datetime.fromtimestamp(timers.now(), UTC)
+
+
+def arm_at(key: tuple, when: datetime, work) -> None:
+    timers.arm(key, when.timestamp(), work)
+
+
+def stored_round(round_id: int) -> Round | None:
+    return Round.objects.select_related("allocation").filter(pk=round_id).first()
+
+
+def round_running(found: Round) -> None:
+    timers.cancel(start_abandoned(found.pk))
+    arm_round_end(found)
+    arm_benign_pass(found, now())
+
+
+def round_ended(found: Round) -> None:
+    timers.cancel(round_end(found.pk))
+    timers.cancel(benign_pass(found.pk))
+    timers.cancel(start_abandoned(found.pk))
+    if found.ending_since is None:
+        arm_judge(found)
+
+
+def arm_round_end(found: Round) -> None:
+    if found.ends_at is None:
+        timers.cancel(round_end(found.pk))
+        return
+    arm_at(round_end(found.pk), found.ends_at, lambda: end_at_limit(found.pk))
+
+
+def end_at_limit(round_id: int) -> None:
+    found = stored_round(round_id)
+    if found is None or found.phase != lifecycle.RUNNING or found.ends_at is None:
+        return
+    if found.ends_at > now():
+        arm_round_end(found)
+        return
+    lifecycle.end_if_due(found, at=found.ends_at)
+
+
+def arm_benign_pass(found: Round, when: datetime | None = None) -> None:
+    if not customers.benign_cases(found):
+        return
+    arm_at(benign_pass(found.pk), when or customers.next_pass_at(found), lambda: pass_benign(found.pk))
+
+
+def pass_benign(round_id: int) -> None:
+    found = stored_round(round_id)
+    if found is None or found.phase != lifecycle.RUNNING or lifecycle.is_ending(found):
+        return
+    passed_at = now()
+    customers.catch_up(found, passed_at)
+    found = lifecycle.end_if_due(found)
+    if found.phase == lifecycle.RUNNING and not lifecycle.is_ending(found):
+        arm_benign_pass(found, max(customers.next_pass_at(found), passed_at + customers.pass_interval()))
+
+
+def arm_judge(found: Round) -> None:
+    if found.ended is None or found.judged_at is not None:
+        return
+    arm_at(judge(found.pk), found.ended + lifecycle.judge_after(), lambda: judge_when_due(found.pk))
+
+
+def judge_when_due(round_id: int) -> None:
+    found = stored_round(round_id)
+    if found is None or found.ended is None or found.judged_at is not None or found.ending_since is not None:
+        return
+    if found.ended + lifecycle.judge_after() > now():
+        arm_judge(found)
+        return
+    if lifecycle.judge_late(found, now()):
+        records.keep_when_due(found)
+        records.work_out_ahead(found)
+
+
+def arm_start_abandoned(found: Round, pressed: datetime) -> None:
+    arm_at(start_abandoned(found.pk), pressed + lifecycle.START_ABANDONED,
+           lambda: lifecycle.give_back_abandoned_starts(now()))
+
+
+def arm_expiry(held: Allocation) -> None:
+    if held.closed is not None:
+        timers.cancel(expiry(held.pk))
+        return
+    arm_at(expiry(held.pk), held.expires_at, lambda: expire_when_due(held.pk))
+
+
+def expire_when_due(allocation_id: int) -> None:
+    held = Allocation.objects.filter(pk=allocation_id).first()
+    if held is None or held.closed is not None or held.pk in allocations.kept_open:
+        return
+    if held.expires_at > now():
+        arm_expiry(held)
+        return
+    allocations.close_allocation(held, "allocation_expired")
+
+
+def kept_open_left(allocation_id: int) -> None:
+    held = Allocation.objects.filter(pk=allocation_id).first()
+    if held is not None:
+        arm_expiry(held)
+
+
+def allocation_opened(held: Allocation) -> None:
+    arm_expiry(held)
+    arm_check(held)
+
+
+def allocation_closed(held: Allocation, hold: refill.Refill | None) -> None:
+    timers.cancel(expiry(held.pk))
+    if held.closed is not None:
+        arm_retention(held.closed + retained_for())
+    if hold is not None:
+        timers.arm(close_hold(hold.slot), hold.deadline, take_over_closes)
+
+
+def retained_for() -> timedelta:
+    return timedelta(minutes=settings.RETAIN_CLOSED_MINUTES)
+
+
+def arm_retention(due: datetime) -> None:
+    armed = timers.armed_at(RETENTION)
+    if armed is None or due.timestamp() < armed:
+        arm_at(RETENTION, due, prune_due)
+
+
+def prune_due() -> None:
+    retention.prune(now())
+    left = Allocation.objects.exclude(closed=None).order_by("closed").values_list("closed", flat=True).first()
+    if left is not None:
+        arm_retention(max(left + retained_for(), now() + timedelta(minutes=1)))
+
+
+def take_over_closes() -> None:
+    allocations.take_over_closes()
+    follow_refills()
+
+
+def arm_check(held: Allocation) -> None:
+    if held.purpose != allocations.CHECK:
+        return
+    base = held.closed or held.expires_at
+    arm_at(check_settled(held.pk), base + checks.CLOSE_GRACE, lambda: settle_check(held.pk))
+
+
+def settle_check(allocation_id: int) -> None:
+    checks.settle(now())
+    held = Allocation.objects.filter(pk=allocation_id).first()
+    if held is not None and held.pk not in allocations.kept_open and checks.still_running(held.pk):
+        arm_check(held)
+
+
+def follow_refills() -> None:
+    kept = sandbox.store()
+    for number in kept.slots():
+        follow_slot(number)
+
+
+def follow_slot(number: int) -> None:
+    followed(refill.standing(sandbox.store(), number))
+
+
+def followed(held: refill.Refill) -> None:
+    key, at = slot_refill(held.slot), timers.now()
+    if held.state != refill.DELETING:
+        deleting_since.pop(held.slot, None)
+    if held.state == refill.STARTING:
+        timers.arm(key, held.deadline, lambda: advance_refill(held.slot))
+    elif held.running:
+        timers.arm(key, max(at, min(at + BUILD_FOLLOW_SECONDS, held.deadline)), lambda: advance_refill(held.slot))
+    elif held.state == refill.DELETING:
+        since = deleting_since.setdefault(held.slot, at)
+        if at - since < GONE_WAIT_SECONDS:
+            soon = min(at + GONE_POLL_SECONDS, held.deadline) if held.deadline > at else at + GONE_POLL_SECONDS
+        else:
+            soon = max(held.deadline, at + refill.DELETE_RETRY_FIRST)
+        timers.arm(key, soon, lambda: advance_refill(held.slot))
+    else:
+        timers.cancel(key)
+        if held.state == refill.REFILLING:
+            timers.arm(close_hold(held.slot), held.deadline, take_over_closes)
+
+
+def advance_refill(number: int) -> None:
+    try:
+        done = sandbox.advance_slot(number)
+    except Exception:
+        logger.exception("advancing the refill of slot %s failed", number)
+        done = refill.standing(sandbox.store(), number)
+        if done.running or done.state == refill.DELETING:
+            timers.arm(slot_refill(number), timers.now() + BUILD_FOLLOW_SECONDS, lambda: advance_refill(number))
+        return
+    if done.state == refill.FAILED:
+        allocations.close_failed_builds()
+    followed(done)
+
+
+def guarded(what: str, work) -> None:
+    try:
+        work()
+    except Exception:
+        logger.exception("the startup sweep: %s failed", what)
+
+
+def arm_from_store() -> None:
+    guarded("giving back the abandoned starts", lifecycle.give_back_abandoned_starts)
+    for found in Round.objects.select_related("allocation").filter(phase=lifecycle.STARTING):
+        since = lifecycle.starting_since(found)
+        if since is not None:
+            arm_start_abandoned(found, since)
+    for found in Round.objects.select_related("allocation").filter(phase=lifecycle.RUNNING):
+        guarded(f"arming round {found.pk}", lambda found=found: arm_running(found))
+    for found in Round.objects.select_related("allocation").filter(lifecycle.reads_owed()):
+        guarded(f"reading round {found.pk} after its end",
+                lambda found=found: lifecycle.apart(found, "reading the round after its end",
+                                                    lambda one: lifecycle.end_reads(one, wait=True)))
+    for found in Round.objects.select_related("allocation").filter(phase=lifecycle.ENDED, judged_at=None,
+                                                                    ending_since=None):
+        arm_judge(found)
+    for held in Allocation.objects.filter(closed=None):
+        allocation_opened(held)
+    for held in Allocation.objects.exclude(closed=None):
+        allocation_closed(held, None)
+        arm_check(held)
+    guarded("settling the checks", lambda: checks.settle(now()))
+    guarded("following the refills", follow_refills)
+    guarded("handing out the site certificate", sandbox.hand_out_certificate)
+
+
+def arm_running(found: Round) -> None:
+    if found.ending_since is not None:
+        taken = lifecycle.take_over_end(found)
+        if taken.phase == lifecycle.RUNNING and lifecycle.is_ending(taken):
+            arm_at(round_end(found.pk), taken.ending_since + lifecycle.END_ABANDONED, lambda: end_left(found.pk))
+        return
+    arm_round_end(found)
+    arm_benign_pass(found)
+    lifecycle.apart(found, "reading the round at startup", lifecycle.read_at_startup)
+
+
+def end_left(round_id: int) -> None:
+    found = stored_round(round_id)
+    if found is not None:
+        lifecycle.take_over_end(found)
+
+
+def start() -> None:
+    timers.start()
+    threading.Thread(target=swept, name="cr-startup-sweep", daemon=True).start()
+
+
+def swept() -> None:
+    try:
+        arm_from_store()
+    except Exception:
+        logger.exception("the startup sweep failed")
+    finally:
+        connection.close()

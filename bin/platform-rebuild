@@ -36,8 +36,9 @@ TURNSTILE_NAMES = {"site": "CR_TURNSTILE_SITE_KEY", "secret": "CR_TURNSTILE_SECR
 PLATFORM_KEY = "/data/ssh/id_ed25519"
 PLATFORM_UID = 10001
 CHECKOUT = "/opt/cr"
-STORE_SERVICES = "platform refill"
-REFRESHED_SERVICES = "platform refill bots collector"
+STORE_SERVICES = "platform"
+STANDING_WRITERS = ("platform", "refill")
+REFRESHED_SERVICES = "platform bots collector"
 REFRESHED_SETTINGS = ("CR_IMAGE_TAG", "CR_PUBLIC_URL", "CR_TRUSTED_PROXIES", "CR_BOT_RUNS_MAX")
 SECOND_STACK = "-b"
 MANAGEMENT_PORT = "cr-platform.mgmt"
@@ -371,7 +372,7 @@ def standing_name(stack: str, run=run) -> str:
             f"took its hand-over (sudo test -s {password_file()} exits 0 there): set the floating IP on its port "
             f"and delete the older stack with openstack stack delete. Otherwise the older VM holds the store: "
             f"point the floating IP back at its port, give it its {MANAGEMENT_PORT} port back, start its "
-            f"platform and refill, then delete the newer stack. Run again after either (docs/OPENSTACK.md §5.3)"
+            f"platform (and its refill, on a checkout that still has one), then delete the newer stack. Run again after either (docs/OPENSTACK.md §5.3)"
         )
     return standing[0] if standing else stack
 
@@ -686,9 +687,14 @@ def bring_back(server: str, host, run=run, sleep=time.sleep, clock=time.monotoni
         sleep(SERVER_POLL)
 
 
+def standing_writers(action: str) -> str:
+    compose = f"sudo docker compose -f {CHECKOUT}/compose.yaml"
+    return f"{compose} {action} $({compose} config --services | grep -xE '{'|'.join(STANDING_WRITERS)}')"
+
+
 def wake_writers(host, rebooted: bool) -> None:
     compose = f"sudo docker compose -f {CHECKOUT}/compose.yaml"
-    host.ssh(f"cd {CHECKOUT} && {compose} up -d" if rebooted else f"{compose} start {STORE_SERVICES}")
+    host.ssh(f"cd {CHECKOUT} && {compose} up -d" if rebooted else standing_writers("start"))
 
 
 def said_of(error: BaseException) -> str:
@@ -742,11 +748,11 @@ def retire(old_stack: str, moved: Takeover, run=run) -> None:
 
 
 def stop_writers(host: Host) -> None:
-    host.ssh(f"sudo docker compose -f {CHECKOUT}/compose.yaml stop {STORE_SERVICES}")
+    host.ssh(standing_writers("stop"))
 
 
 def start_writers(host: Host) -> None:
-    host.ssh(f"sudo docker compose -f {CHECKOUT}/compose.yaml start {STORE_SERVICES}", check=False)
+    host.ssh(standing_writers("start"), check=False)
 
 
 def checkout_command(source: str, commit: str) -> str:
@@ -1012,10 +1018,9 @@ def carry_range_settings(host, cloud) -> bool:
         return False
     host.ssh(lines_rewrite(f"{CHECKOUT}/openstack.env", tuple(RANGE_SETTINGS)),
              "".join(f"{line}\n" for line in wanted).encode())
-    host.ssh(f"cd {CHECKOUT} && sudo docker compose -f {CHECKOUT}/compose.yaml "
-             f"up -d --force-recreate {STORE_SERVICES}")
+    host.ssh(f"cd {CHECKOUT} && {standing_writers('up -d --force-recreate')}")
     changed = sorted(set(wanted) - set(held))
-    print("cloud.yaml changed the platform's range settings, so platform and refill were recreated with: "
+    print("cloud.yaml changed the platform's range settings, so the platform was recreated with: "
           + ", ".join(changed), flush=True)
     return True
 
@@ -1051,7 +1056,8 @@ def pull_command() -> str:
 
 def refresh_command() -> str:
     compose = f"sudo docker compose -f {CHECKOUT}/compose.yaml"
-    return f"cd {CHECKOUT} && {compose} up -d --force-recreate --no-deps {REFRESHED_SERVICES} && {compose} up -d"
+    return (f"cd {CHECKOUT} && {compose} up -d --force-recreate --no-deps {REFRESHED_SERVICES} "
+            f"&& {compose} up -d --remove-orphans")
 
 
 def held_checkout(host) -> tuple[str, bytes]:

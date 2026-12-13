@@ -129,11 +129,11 @@ def test_the_platform_vm_renews_its_certificate_twice_a_day_and_reloads_nginx_af
     assert "chown" not in template.split("/usr/local/sbin/cr-tls-install", 1)[1].split("- path:", 1)[0]
 
 
-def test_the_platform_vm_takes_the_range_sites_wildcard_by_dns_and_keeps_it_where_the_refill_hands_it_out():
+def test_the_platform_vm_takes_the_range_sites_wildcard_by_dns_and_hands_it_to_the_ranges_once_renewed():
     template = (ROOT / "deploy/openstack/platform.yaml").read_text()
     issue = template.split("/usr/local/sbin/cr-range-certificate", 1)[1].split("- path:", 1)[0]
     install = template.split("/usr/local/sbin/cr-tls-install", 1)[1].split("- path:", 1)[0]
-    refill = next(service for name, service in composed.services().items() if name == "refill")
+    platform = composed.services()["platform"]
 
     assert "python3-certbot-dns-cloudflare" in template
     assert "--dns-cloudflare --dns-cloudflare-credentials /root/.secrets/cloudflare.ini" in issue
@@ -142,7 +142,10 @@ def test_the_platform_vm_takes_the_range_sites_wildcard_by_dns_and_keeps_it_wher
     assert 'install -m 0600 -o 10001 "$RENEWED_LINEAGE/privkey.pem"' in install and "chown" not in install
     from cr.config import RANGE_TLS
     assert '"$data/range-tls"' in install and RANGE_TLS == "/data/range-tls"
-    assert "platformdata:/data" in refill["volumes"], "the refill hands the renewed certificate out"
+    assert "platformdata:/data" in platform["volumes"]
+    assert "docker exec -w /app cr-platform gosu cr python manage.py hand_out_certificate" in install, (
+        "with no refill loop, nothing handed a renewed certificate to a range already standing")
+    assert (ROOT / "platform/sandbox/management/commands/hand_out_certificate.py").is_file()
 
 
 def tls_lines(tmp_path, *files):

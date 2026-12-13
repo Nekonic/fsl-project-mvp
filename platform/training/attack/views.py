@@ -7,7 +7,7 @@ from rest_framework.response import Response
 from training.attack import actions as service
 from training.attack import serializers
 from training.round import auth
-from training.round.views_catch_up import CatchingUpView, end_if_all_objectives_lost, given
+from training.round.views_base import ATTACK_READS, RoundAPIView, end_if_due, given, observe_then_end
 
 TAGS = ["attack"]
 
@@ -16,7 +16,7 @@ def answered(serializer, request, payload, code=status.HTTP_200_OK):
     return Response(serializer({**payload, "remaining": asdict(service.remaining(request.round))}).data, status=code)
 
 
-class AttackView(CatchingUpView):
+class AttackView(RoundAPIView):
     authentication_classes = auth.ROUND_AUTHENTICATION
     permission_classes = [auth.IsPlayer("attack")]
 
@@ -32,6 +32,8 @@ class AttackView(CatchingUpView):
 
 
 class State(AttackView):
+    reads_on_demand = ATTACK_READS
+
     @extend_schema(tags=TAGS, responses=serializers.AttackState, operation_id="attack_state")
     def get(self, request, round_id: int):
         return Response(serializers.AttackState(service.state(request.round)).data)
@@ -46,6 +48,7 @@ class Cases(AttackView):
                    operation_id="attack_fire_case")
     def post(self, request, round_id: int):
         fired = service.fire_case(request.round, request.player, given(serializers.FireCase, request.data)["case"])
+        observe_then_end(request)
         return answered(serializers.Fired, request, asdict(fired), status.HTTP_202_ACCEPTED)
 
 
@@ -54,6 +57,7 @@ class Requests(AttackView):
                    operation_id="attack_send")
     def post(self, request, round_id: int):
         sent = service.send(request.round, request.player, **given(serializers.SendRequest, request.data))
+        observe_then_end(request)
         return answered(serializers.Sent, request, {**asdict(sent), "body": sent.body.decode("utf-8", "replace")})
 
 
@@ -88,7 +92,7 @@ class Loot(AttackView):
     def post(self, request, round_id: int):
         looted = service.submit_loot(request.round, request.player, given(serializers.Loot, request.data)["value"])
         if looted.lost:
-            end_if_all_objectives_lost(request)
+            end_if_due(request)
         return answered(serializers.Looted, request, asdict(looted))
 
 
@@ -109,8 +113,6 @@ class ChooseOrigin(AttackView):
 
 
 class Terminal(AttackView):
-    reads_logs = False
-
     @extend_schema(tags=TAGS, responses=serializers.AttackTerminal, operation_id="attack_terminal")
     def get(self, request, round_id: int):
         return answered(serializers.AttackTerminal, request,

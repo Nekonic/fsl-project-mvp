@@ -520,7 +520,7 @@ class NewPlatform:
 
 
 def restoring(ran):
-    [restore] = [command for command in ran if "stop platform refill &&" in command]
+    [restore] = [command for command in ran if "stop platform &&" in command]
     return restore
 
 
@@ -628,7 +628,7 @@ def test_the_probes_archive_beside_the_store_is_restored_on_the_new_vm_after_the
     assert put.endswith(f"cat /opt/cr/backups/{probes.name}; }} | {module.PROBES_EXEC}")
     assert shlex.quote(module.backup_module().PUT_PROBES.decode()) in put
     assert platform.ran.index(restoring(platform.ran)) < platform.ran.index(put) < len(platform.ran) - 1, (
-        "the probes go in while platform and refill are stopped, before they start again")
+        "the probes go in while the platform is stopped, before it starts again")
 
 
 HEAD = "1" * 40
@@ -765,10 +765,10 @@ def test_the_restore_stops_every_service_that_holds_the_store_and_starts_them_ag
     module.hand_over(platform, "secret", key, store)
 
     restore = restoring(platform.ran)
-    assert "compose.yaml stop platform refill &&" in restore, (
+    assert "compose.yaml stop platform &&" in restore, (
         "on 2026-11-24 the refill container (then cr-rebuild) kept a connection to the store the restore replaced; its lock "
         "made every write of the new platform wait")
-    assert platform.ran[-1].endswith("up -d --force-recreate platform refill")
+    assert platform.ran[-1].endswith("up -d --force-recreate platform")
 
 
 def test_without_a_sideload_the_rebuild_pulls_everything_and_restarts_only_the_platform_services(tmp_path):
@@ -780,7 +780,7 @@ def test_without_a_sideload_the_rebuild_pulls_everything_and_restarts_only_the_p
     module.hand_over(platform, "secret", key, None)
 
     assert not [command for command in platform.ran if "docker load" in command or "git " in command]
-    assert platform.ran[-1].endswith("up -d --force-recreate platform refill"), (
+    assert platform.ran[-1].endswith("up -d --force-recreate platform"), (
         "the password file keeps its inode, so compose sees no change and would keep the platform that read it empty"
     )
     assert platform.settings_fed() == b""
@@ -1215,8 +1215,7 @@ def test_a_plain_up_carries_a_new_role_image_from_cloud_yaml_to_the_standing_pla
     assert lines[0] == "CR_OPENSTACK_USER=cr" and "CR_OPENSTACK_PLATFORM=srv" in lines, "every other line is kept"
     assert sum(line.startswith("CR_OPENSTACK_IMAGES=") for line in lines) == 1
     assert stat.S_IMODE(settings.stat().st_mode) == 0o600 and not (settings.parent / "openstack.env.kept").exists()
-    assert platform.recreated == [f"cd {module.CHECKOUT} && sudo docker compose -f {module.CHECKOUT}/compose.yaml "
-                                  f"up -d --force-recreate platform refill"]
+    assert platform.recreated == [f"cd {module.CHECKOUT} && {module.standing_writers('up -d --force-recreate')}"]
     assert "waf=cr-waf-bake13" in capsys.readouterr().out
 
 
@@ -1463,9 +1462,11 @@ def test_a_refresh_moves_the_checkout_to_the_ref_pulls_and_recreates_the_platfor
         f"ghcr.io/nekonic/cr-bots:{HEAD}" in ran[pulled], "the ref's own images are pulled before the checkout moves"
     assert checkout < ran.index(tag) < ran.index(module.pull_command()) < len(ran) - 1
     assert "pull" not in ran[-1]
-    assert "up -d --force-recreate --no-deps platform refill bots collector" in ran[-1], (
+    assert "up -d --force-recreate --no-deps platform bots collector" in ran[-1], (
         "the platform's code and filebeat.yml are bind-mounted, so those services start again on the new checkout"
     )
+    assert ran[-1].endswith("up -d --remove-orphans"), (
+        "a refresh onto a checkout without the refill service left cr-refill running the old loop beside the platform")
     assert not [command for command in ran if re.search(r"chown|chmod|install -m|volume rm", command)]
     assert not re.search(r"\bdown\b|\s-v\b|--volumes|\brm\b", ran[-1])
     assert waited == ["203.0.113.7"] and elapsed == 42.0

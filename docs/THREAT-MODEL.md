@@ -362,9 +362,9 @@ same seat.
 
 - The platform deletes an allocation closed more than
   `CR_RETAIN_CLOSED_MINUTES` ago (default 60), with its rounds and their
-  events (`training/round/retention.py`). The `refill` service's loop does
-  this on every pass (`read_every_round`), and `manage.py prune` does it by
-  hand.
+  events (`training/round/retention.py`). A timer armed when the allocation
+  closes does this once that time has passed (`prune_due`), and `manage.py
+  prune` does it by hand.
 - Before it deletes them, each round that started is kept as a record
   (`training/round/records.py`) for 90 days (`RETAIN_RECORDS_DAYS`):
   with its score and players, readable through `records_list` and

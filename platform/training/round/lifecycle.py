@@ -40,6 +40,7 @@ from training.defence import terminal as defence_terminal
 from training.models import Allocation, Mistake, Problem, Round, Player
 from training.round import auth
 from training.round import bot_runs
+from training.round import deadlines
 from training.round import site
 from training.traffic import customers
 from training.round import player_tokens
@@ -53,7 +54,7 @@ STARTING = Phase.STARTING.value
 READ_ABANDONED = timedelta(minutes=5)
 END_ABANDONED = timedelta(minutes=5)
 END_AWAITED = timedelta(seconds=30)
-READER_POLL_SECONDS = 0.5
+START_ABANDONED = timedelta(minutes=15)
 
 logger = logging.getLogger(__name__)
 RESPONSE_KINDS = referee.RESPONSE_KINDS
@@ -335,6 +336,7 @@ def start_round(found: Round) -> Round:
         Round.objects.filter(pk=found.pk, phase=STARTING).update(phase=CREATED)
         raise
     log.append(found.pk, "round.starting", {"started": pressed.isoformat()})
+    deadlines.arm_start_abandoned(found, pressed)
     sandbox.connect_ahead(found.allocation)
     try:
         frozen = content.round_snapshot(found.problem, found.allocation.wargame_id)
@@ -361,6 +363,7 @@ def start_round(found: Round) -> Round:
     found.phase = RUNNING
     guarded(found, "attaching the attacker's tunnel", attach_tunnel)
     log.append(found.pk, "round.started", {"ends_at": found.ends_at.isoformat() if found.ends_at else None})
+    deadlines.round_running(found)
     bot_runs.queue(found)
     threading.Thread(target=prepare_kibana, args=(found,), name=f"kibana-{found.pk}", daemon=True).start()
     return found
@@ -374,6 +377,19 @@ def starting_since(found: Round) -> datetime | None:
         return datetime.fromisoformat(said["started"])
     except (KeyError, TypeError, ValueError):
         return None
+
+
+def give_back_abandoned_starts(at: datetime | None = None) -> list[int]:
+    now, given_back = at or timezone.now(), []
+    for found in Round.objects.filter(phase=STARTING):
+        since = starting_since(found)
+        if since is None or now - since < START_ABANDONED:
+            continue
+        if Round.objects.filter(pk=found.pk, phase=STARTING).update(phase=CREATED, started=None, ends_at=None):
+            logger.warning("round %s was still starting %s after its press; it is back to created", found.pk,
+                           now - since)
+            given_back.append(found.pk)
+    return given_back
 
 
 def running_from(found: Round, begun: datetime) -> None:
@@ -448,9 +464,58 @@ def end_so_far(found: Round) -> datetime | None:
 
 def end_round(found: Round, reason: str, by=None, marked: bool = False) -> Round:
     ended = close_round(found, reason, by, marked)
-    end_reads(ended, wait=True)
+    apart(ended, "reading the round after its end", lambda one: end_reads(one, wait=True))
     ended.refresh_from_db()
     return ended
+
+
+def closed_and_read(found: Round, reason: str, by=None, marked: bool = False) -> Round:
+    ended = close_round(found, reason, by, marked)
+    end_reads(ended, wait=True)
+    return ended
+
+
+def apart(found: Round, what: str, work) -> None:
+    if not settings.READ_IN_BACKGROUND:
+        work(found)
+        return
+    round_id = found.pk
+
+    def run() -> None:
+        try:
+            work(Round.objects.select_related("allocation").get(pk=round_id))
+        except Exception:
+            logger.exception("round %s: %s failed", round_id, what)
+        finally:
+            connection.close()
+
+    threading.Thread(target=run, name=f"round-{round_id}", daemon=True).start()
+
+
+def end_if_due(found: Round, at: datetime | None = None) -> Round:
+    found.refresh_from_db()
+    if found.phase != RUNNING or is_ending(found):
+        return found
+    reason = round_rules.ended(state_of(found, at or timezone.now()))
+    if reason is None or not mark_ending(found):
+        return found
+    apart(found, f"ending it ({reason})", lambda one: closed_and_read(one, reason, marked=True))
+    found.refresh_from_db()
+    return found
+
+
+def take_over_end(found: Round) -> Round:
+    found.refresh_from_db()
+    if found.phase != RUNNING or found.ending_since is None or is_ending(found):
+        return found
+    said = log.last_body(found.pk, "round.ending") or {}
+    reason = said.get("reason") if said.get("reason") in round_rules.END_REASONS else None
+    reason = reason or round_rules.ended(state_of(found, timezone.now()))
+    if reason is None or not mark_ending(found):
+        return found
+    apart(found, f"taking over its end ({reason})", lambda one: closed_and_read(one, reason, marked=True))
+    found.refresh_from_db()
+    return found
 
 
 def close_round(found: Round, reason: str, by=None, marked: bool = False) -> Round:
@@ -470,6 +535,7 @@ def close_round(found: Round, reason: str, by=None, marked: bool = False) -> Rou
 
 def close_once_ended(found: Round, reason: str, by=None) -> Round:
     while True:
+        since = changes.seen(found.pk)
         try:
             return close_round(found, reason, by)
         except errors.Conflict as refused:
@@ -480,7 +546,7 @@ def close_once_ended(found: Round, reason: str, by=None) -> Round:
             return found
         if end_left(found):
             return close_round(found, reason, by, marked=True)
-        wait_for_reader()
+        wait_for_change(found, since, found.ending_since + END_AWAITED)
 
 
 def end_left(found: Round) -> bool:
@@ -553,6 +619,8 @@ def finish(found: Round, reason: str, ending: bool = False, by=None) -> Round:
         customers.stop(found)
     log.append(found.pk, "round.ended", {"reason": reason})
     found.refresh_from_db()
+    changes.tell(found.pk)
+    deadlines.round_ended(found)
     return found
 
 
@@ -574,12 +642,14 @@ def reads_owed() -> Q:
 
 def end_reads(found: Round, wait: bool = False) -> bool:
     while True:
+        since = changes.seen(found.pk)
         at = timezone.now()
         if Round.objects.filter(reads_owed(), not_being_read(at), pk=found.pk).update(reading_since=at):
             break
         if not wait or not Round.objects.filter(reads_owed(), pk=found.pk).exists():
             return False
-        wait_for_reader()
+        held = Round.objects.filter(pk=found.pk).values_list("reading_since", flat=True).first()
+        wait_for_change(found, since, (held or at) + READ_ABANDONED)
     try:
         found.refresh_from_db()
         timed(found, "stopping the customers", customers.stop)
@@ -590,30 +660,37 @@ def end_reads(found: Round, wait: bool = False) -> bool:
     finally:
         Round.objects.filter(pk=found.pk, reading_since=at).update(reading_since=None, ending_since=None,
                                                                    read_at=timezone.now())
+        changes.tell(found.pk)
         found.refresh_from_db()
         timed(found, "revoking the terminals and the tunnel", revoke_access)
     found.refresh_from_db()
+    deadlines.arm_judge(found)
     return True
 
 
-def judge_late(found: Round) -> bool:
-    at = timezone.now()
+def judge_late(found: Round, at: datetime | None = None) -> bool:
+    at = at or timezone.now()
     if (found.ended is None or found.judged_at is not None or found.ending_since is not None
             or at < found.ended + judge_after()):
         return False
-    if not defence.versions_replayed(found):
-        return False
-    if not Round.objects.filter(not_being_read(at), pk=found.pk, phase=ENDED, judged_at=None,
-                                ending_since=None).update(reading_since=at):
+    defence.versions_replayed(found)
+    claimed_at = timezone.now()
+    if not Round.objects.filter(not_being_read(claimed_at), pk=found.pk, phase=ENDED, judged_at=None,
+                                ending_since=None).update(reading_since=claimed_at):
         return False
     try:
+        found.refresh_from_db()
+        guarded(found, "ending as a defender failure a round whose third mistake came first", fail_if_failed_first)
+        guarded(found, "penalising the objectives kept", penalise_if_failed)
         stepped(found, ALERTS_READ, lambda one: timed(one, f"judging: {ALERTS_READ}", alert_feed.ingest_alerts))
         guarded(found, "settling the objectives", lambda one: timed(one, "judging: settling the objectives", settle))
         guarded(found, "keeping the origins' requests",
                 lambda one: timed(one, "judging: keeping the origins' requests", waf_log.keep_requests))
-        guarded(found, "reading commands", lambda one: timed(one, "judging: reading commands", attack.read_commands))
+        guarded(found, COMMANDS_READ, lambda one: timed(one, f"judging: {COMMANDS_READ}", attack.read_commands))
     finally:
-        Round.objects.filter(pk=found.pk, reading_since=at).update(reading_since=None, judged_at=timezone.now())
+        Round.objects.filter(pk=found.pk, reading_since=claimed_at).update(reading_since=None,
+                                                                           judged_at=timezone.now())
+        changes.tell(found.pk)
     log.append(found.pk, "round.judged", {})
     found.refresh_from_db()
     return True
@@ -627,21 +704,11 @@ def forfeit(found: Round, player: Player) -> Round:
     auth.refuse_write(found)
     reason = f"forfeit_{player.side}"
     if not settings.READ_IN_BACKGROUND:
-        return close_round(found, reason)
-    if is_ending(found):
+        return closed_and_read(found, reason)
+    if is_ending(found) or not mark_ending(found):
         raise errors.Conflict(code="round_closed")
-    mark_ending(found)
-    threading.Thread(target=close_behind, args=(found.pk, reason), daemon=True).start()
+    apart(found, "closing it after the forfeit", lambda one: closed_and_read(one, reason, marked=True))
     return found
-
-
-def close_behind(round_id: int, reason: str) -> None:
-    try:
-        close_round(Round.objects.select_related("allocation").get(pk=round_id), reason, marked=True)
-    except Exception:
-        logger.exception("round %s: closing it after the forfeit failed", round_id)
-    finally:
-        connection.close()
 
 
 def observe(found: Round, wait: bool = False) -> None:
@@ -656,6 +723,8 @@ def observe(found: Round, wait: bool = False) -> None:
 
 
 ALERTS_READ = "ingesting alerts"
+COMMANDS_READ = "reading commands"
+MISSIONS_NOTED = "noting mission steps"
 TERMINAL_RELOAD = "recording a reload done in a defence terminal"
 EDGE_KEPT = "keeping the edge's address sets"
 SPENDING = "spending origins from the WAF error log"
@@ -680,8 +749,8 @@ READS = (
     (SPENDING, spend_alone),
     (ALERTS_READ, lambda found: alert_feed.ingest_alerts(found)),
     (OBSERVING, observe),
-    ("reading commands", lambda found: attack.read_commands(found)),
-    ("noting mission steps", lambda found: attack.note_missions(found)),
+    (COMMANDS_READ, lambda found: attack.read_commands(found)),
+    (MISSIONS_NOTED, lambda found: attack.note_missions(found)),
     ("ending the tool runs that finished", lambda found: attack.finished_runs(found)),
     (TERMINAL_RELOAD, lambda found: defence.record_terminal_reload(found)),
     ("counting the defender's mistakes", lambda found: defence.count_mistakes(found)),
@@ -691,21 +760,48 @@ READS = (
 )
 WAITING_READS = {SPENDING: lambda found: spend_alone(found, wait=True), OBSERVING: lambda found: observe(found, wait=True)}
 FINAL_READS = tuple((what, WAITING_READS.get(what, step)) for what, step in READS if what not in ("the customers", EDGE_KEPT))
+STARTUP_READS = tuple((what, step) for what, step in READS
+                      if what in (TERMINAL_RELOAD, "ending the tool runs that finished", EDGE_KEPT))
 
 
-def spend_now(found: Round) -> None:
-    if found.phase == RUNNING and not is_ending(found):
-        stepped(found, SPENDING, spend_alone)
+def read_at_startup(found: Round) -> None:
+    read_logs(found, STARTUP_READS)
 
 
-def observe_now(found: Round) -> None:
+def observed_and_ended(found: Round) -> None:
     if found.phase == RUNNING and not is_ending(found):
         stepped(found, OBSERVING, observe)
+        end_if_due(found)
 
 
-def reload_now(found: Round) -> None:
-    if found.phase == RUNNING and not is_ending(found):
-        stepped(found, TERMINAL_RELOAD, lambda one: defence.record_terminal_reload(one))
+def after_attack(found: Round) -> None:
+    if baselines.observes(found):
+        apart(found, "observing the target after an attack", observed_and_ended)
+
+
+ON_DEMAND = {ALERTS_READ: lambda found: alert_feed.ingest_alerts(found),
+             COMMANDS_READ: lambda found: attack.read_commands(found),
+             MISSIONS_NOTED: lambda found: attack.note_missions(found)}
+ATTACK_READS = (COMMANDS_READ, MISSIONS_NOTED)
+on_demand_locks: dict[tuple[int, str], threading.Lock] = {}
+
+
+def read_on_demand(found: Round, what: str) -> None:
+    if found.phase != RUNNING:
+        return
+    with spend_locks_held:
+        lock = on_demand_locks.setdefault((found.pk, what), threading.Lock())
+    if not lock.acquire(blocking=False):
+        return
+    try:
+        failed = stepped(found, what, ON_DEMAND[what])
+    finally:
+        lock.release()
+    unavailable = {key: code for key, code in (found.unavailable_reads or {}).items() if key != what}
+    if isinstance(failed, errors.Unavailable):
+        unavailable[what] = failed.code
+    found.unavailable_reads = unavailable
+    Round.objects.filter(pk=found.pk).update(unavailable_reads=unavailable)
 
 
 def state_of(found: Round, at: datetime) -> RoundState:
@@ -727,27 +823,8 @@ def third_mistake_at(found: Round) -> datetime | None:
     return next(iter(made[round_rules.MISTAKES_ALLOWED - 1:round_rules.MISTAKES_ALLOWED]), None)
 
 
-def end_if_all_objectives_lost(found: Round) -> Round:
-    found.refresh_from_db()
-    if (found.phase == RUNNING and round_rules.ended(state_of(found, timezone.now())) == round_rules.ALL_OBJECTIVES_LOST
-            and mark_ending(found)):
-        return close_round(found, round_rules.ALL_OBJECTIVES_LOST, marked=True)
-    return found
-
-
-def read_every() -> timedelta:
-    return timedelta(seconds=settings.READ_EVERY_SECONDS)
-
-
 def not_being_read(at: datetime) -> Q:
     return Q(reading_since=None) | Q(reading_since__lt=at - READ_ABANDONED)
-
-
-def claim_reading(found: Round, at: datetime) -> bool:
-    free = not_being_read(at)
-    due = Q(read_at__lte=at - read_every()) | Q(read_at=None, started__lte=at - read_every()) | Q(ends_at__lte=at)
-    return bool(Round.objects.filter(free, due, not_being_ended(at), pk=found.pk, phase=RUNNING)
-                .update(reading_since=at))
 
 
 def still_running(found: Round) -> bool:
@@ -773,36 +850,30 @@ def refuse_if_unread(found: Round, what: str) -> None:
         raise errors.Unavailable(code=code)
 
 
-def release_reading(found: Round, claimed_at: datetime) -> None:
-    Round.objects.filter(pk=found.pk, reading_since=claimed_at).update(reading_since=None, read_at=timezone.now())
+class Changes:
+    def __init__(self):
+        self.told = threading.Condition()
+        self.counted: dict[int, int] = {}
+
+    def seen(self, round_id: int) -> int:
+        with self.told:
+            return self.counted.get(round_id, 0)
+
+    def tell(self, round_id: int) -> None:
+        with self.told:
+            self.counted[round_id] = self.counted.get(round_id, 0) + 1
+            self.told.notify_all()
+
+    def wait(self, round_id: int, since: int, seconds: float) -> None:
+        with self.told:
+            self.told.wait_for(lambda: self.counted.get(round_id, 0) != since, timeout=seconds)
 
 
-def wait_for_reader() -> None:
-    time.sleep(READER_POLL_SECONDS)
+changes = Changes()
 
 
-def catch_up(found: Round, at: datetime | None = None) -> str | None:
-    claimed_at = timezone.now()
-    if found.phase == ENDED:
-        end_reads(found)
-        found.refresh_from_db()
-        judge_late(found)
-        return None
-    if found.phase != RUNNING or not claim_reading(found, claimed_at):
-        return None
-    try:
-        read_logs(found)
-        found.refresh_from_db()
-        if found.phase != RUNNING:
-            return None
-        reason = round_rules.ended(state_of(found, at or timezone.now()))
-        if reason is not None and not mark_ending(found):
-            return None
-    finally:
-        release_reading(found, claimed_at)
-    if reason is not None:
-        end_round(found, reason, marked=True)
-    return reason
+def wait_for_change(found: Round, since: int, until: datetime) -> None:
+    changes.wait(found.pk, since, max(0.0, (until - timezone.now()).total_seconds()))
 
 
 def actions(found: Round):

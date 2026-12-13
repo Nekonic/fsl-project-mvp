@@ -1,0 +1,227 @@
+from datetime import timedelta
+
+import pytest
+from django.conf import settings
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from sandbox import refill
+from testing.fakes import BOARD_TRUTH
+from tests.shape import refused
+from tests.training.round.conftest import bot_round, pvp, url
+from training.models import Allocation, BotRun, Round, RoundRecord
+from training.round import allocation as allocations
+from training.round import deadlines
+from training.round import lifecycle as service
+from training.traffic import customers
+
+KEY = "launcher-placeholder-key"
+
+
+def at(monkeypatch, when):
+    monkeypatch.setattr(deadlines.timers, "now", lambda: when.timestamp())
+
+
+def judged_after(found):
+    return found.ended + timedelta(seconds=settings.JUDGE_AFTER_SECONDS)
+
+
+@pytest.fixture
+def running(allocation, learner, other):
+    return service.start_round(pvp(allocation, other, learner))
+
+
+def test_a_started_round_ends_at_its_limit_with_no_request(monkeypatch, running):
+    assert running.ends_at is not None
+    assert deadlines.timers.armed_at(deadlines.round_end(running.pk)) == running.ends_at.timestamp()
+
+    at(monkeypatch, running.ends_at - timedelta(seconds=1))
+    deadlines.timers.run_due()
+    running.refresh_from_db()
+    assert running.phase == service.RUNNING
+
+    at(monkeypatch, running.ends_at + timedelta(seconds=1))
+    deadlines.timers.run_due()
+    running.refresh_from_db()
+
+    assert (running.phase, running.end_reason) == (service.ENDED, "time_limit")
+    assert running.ending_since is None and running.read_at is not None, "the end reads ran on the timer"
+    assert deadlines.timers.armed_at(deadlines.judge(running.pk)) == judged_after(running).timestamp()
+
+
+def test_startup_rearms_every_owed_timer_and_ends_a_round_past_its_limit(running, make_user):
+    late = timedelta(seconds=901)
+    Round.objects.filter(pk=running.pk).update(started=running.started - late, ends_at=running.ends_at - late)
+    ended = service.start_round(pvp(allocations.open_allocation(make_user("second"), "w2"), make_user("third"),
+                                    make_user("fourth")))
+    service.end_round(ended, "ended_by_operator")
+    deadlines.timers.clear()
+
+    deadlines.arm_from_store()
+
+    assert deadlines.timers.armed_at(deadlines.expiry(running.allocation_id)) is not None
+    assert deadlines.timers.armed_at(deadlines.judge(ended.pk)) is not None
+    deadlines.timers.run_due()
+    running.refresh_from_db()
+    assert (running.phase, running.end_reason) == (service.ENDED, "time_limit")
+    assert running.ended <= running.ends_at
+
+
+def test_an_attack_write_after_ends_at_is_refused_round_closed(as_learner, allocation, learner, other):
+    found = service.start_round(pvp(allocation, learner, other))
+    Round.objects.filter(pk=found.pk).update(ends_at=timezone.now() - timedelta(seconds=1))
+
+    refused(as_learner.post(url(found, "attack/origins/next/")), 409, "round_closed")
+    refused(as_learner.post(url(found, "attack/requests/"), {"method": "GET", "path": "/"}, format="json"), 409,
+            "round_closed")
+    assert Round.objects.get(pk=found.pk).phase == service.RUNNING, "the refusal ends nothing; the timer does"
+
+
+@pytest.mark.parametrize("how", ["forfeit", "loot"])
+def test_a_forfeit_and_a_last_loot_are_read_and_judged_with_no_request(monkeypatch, browser, running, learner,
+                                                                         other, how):
+    if how == "forfeit":
+        browser.force_authenticate(learner)
+        assert browser.post(url(running, "defence/forfeit/")).status_code == 200
+    else:
+        browser.force_authenticate(other)
+        loot = {"value": [{"username": name, "hash": value} for name, value in BOARD_TRUTH.items()]}
+        assert browser.post(url(running, "attack/loot/"), loot, format="json").json()["lost"] is True
+    browser.logout()
+    running.refresh_from_db()
+    assert running.phase == service.ENDED and running.ending_since is None and running.read_at is not None
+    assert running.judged_at is None
+
+    at(monkeypatch, judged_after(running))
+    deadlines.timers.run_due()
+    running.refresh_from_db()
+
+    assert running.end_reason == ("forfeit_defence" if how == "forfeit" else "all_objectives_lost")
+    assert running.judged_at is not None
+    assert RoundRecord.objects.filter(round_number=running.pk).exists()
+
+
+def test_the_first_benign_pass_fires_at_running(running):
+    assert customers.benign_cases(running)
+    armed = deadlines.timers.armed_at(deadlines.benign_pass(running.pk))
+    assert armed is not None and armed <= timezone.now().timestamp()
+    assert customers.passes(running) == 0
+
+    deadlines.timers.run_due()
+
+    assert customers.passes(running) == 1
+    following = deadlines.timers.armed_at(deadlines.benign_pass(running.pk))
+    assert following is not None and following >= timezone.now().timestamp() + customers.BENIGN_EVERY_S - 5
+
+
+def test_a_benign_pass_that_sent_nothing_is_armed_again_after_its_interval_not_at_once(monkeypatch, running):
+    def unreachable(found):
+        raise OSError("the customers' box did not answer")
+
+    monkeypatch.setattr(customers, "fire_pass", unreachable)
+
+    deadlines.timers.run_due()
+
+    following = deadlines.timers.armed_at(deadlines.benign_pass(running.pk))
+    assert customers.passes(running) == 0
+    assert following is not None and following >= timezone.now().timestamp() + customers.BENIGN_EVERY_S - 5, (
+        "a pass that recorded nothing was armed at once again and fired in a loop")
+
+
+def test_an_expiry_timer_respects_kept_open_and_a_moved_expiry(monkeypatch, allocation):
+    first = allocation.expires_at
+    assert deadlines.timers.armed_at(deadlines.expiry(allocation.pk)) == first.timestamp()
+    moved = first + timedelta(minutes=10)
+    Allocation.objects.filter(pk=allocation.pk).update(expires_at=moved)
+
+    at(monkeypatch, first + timedelta(seconds=1))
+    deadlines.timers.run_due()
+    assert Allocation.objects.get(pk=allocation.pk).closed is None
+    assert deadlines.timers.armed_at(deadlines.expiry(allocation.pk)) == moved.timestamp()
+
+    at(monkeypatch, moved + timedelta(seconds=1))
+    with allocations.keeping_open(allocation):
+        deadlines.timers.run_due()
+        assert Allocation.objects.get(pk=allocation.pk).closed is None
+    deadlines.timers.run_due()
+
+    closed = Allocation.objects.get(pk=allocation.pk)
+    assert closed.closed is not None and closed.closed_reason == "allocation_expired"
+
+
+def test_every_closed_allocation_shares_one_retention_timer_armed_for_the_earliest_and_armed_again_after_a_prune(
+        monkeypatch, allocation, make_user):
+    later = allocations.open_allocation(make_user("second"), "w2")
+    allocations.close_allocation(allocation, "ended_by_operator")
+    allocations.close_allocation(later, "ended_by_operator")
+    first = Allocation.objects.get(pk=allocation.pk).closed
+    Allocation.objects.filter(pk=later.pk).update(closed=first + timedelta(minutes=30))
+
+    assert [key for key in deadlines.timers.keys() if key[0] == "retention"] == [deadlines.RETENTION], (
+        "a timer per closed allocation fired every prune at once after a restart")
+    assert deadlines.timers.armed_at(deadlines.RETENTION) == (first + deadlines.retained_for()).timestamp()
+
+    at(monkeypatch, first + deadlines.retained_for() + timedelta(seconds=1))
+    deadlines.timers.run_due()
+
+    assert not Allocation.objects.filter(pk=allocation.pk).exists()
+    assert Allocation.objects.filter(pk=later.pk).exists()
+    assert deadlines.timers.armed_at(deadlines.RETENTION) == (
+        first + timedelta(minutes=30) + deadlines.retained_for()).timestamp()
+
+
+def test_the_judge_keeps_the_round_record_and_a_bot_run_s_last_report_keeps_it_after(
+        monkeypatch, settings, forget_counts, as_learner, allocation, bot_problem, learner):
+    settings.BOT_LAUNCHER_KEY = KEY
+    launcher = APIClient(REMOTE_ADDR="203.0.113.8")
+    found = Round.objects.get(pk=bot_round(as_learner, allocation, bot_problem, learner, {"step": "1"}).json()["round"])
+    found = service.start_round(found)
+    claimed = launcher.post("/api/bot-runs/claim/", {"launcher": {"claude_code": "2.1.284"}}, format="json",
+                            HTTP_AUTHORIZATION=f"Bearer {KEY}").json()
+    service.end_round(found, "ended_by_operator")
+    found.refresh_from_db()
+
+    at(monkeypatch, judged_after(found))
+    deadlines.timers.run_due()
+    found.refresh_from_db()
+    kept = RoundRecord.objects.get(round_number=found.pk)
+    assert found.judged_at is not None and kept.bot["attack"]["cost_usd"] is None
+
+    launcher.post(f"/api/bot-runs/{claimed['run']}/finish/", {"exit": "forfeit_attack", "turns": 64,
+                                                             "cost_usd": 1.07, "refusals": 0},
+                  format="json", HTTP_AUTHORIZATION=f"Bearer {KEY}")
+
+    assert BotRun.objects.get(pk=claimed["run"]).cost_usd == 1.07
+    assert RoundRecord.objects.get(round_number=found.pk).bot["attack"]["cost_usd"] == 1.07
+
+
+def test_a_slot_s_refill_is_followed_until_it_settles_and_a_delete_heat_keeps_running_backs_off(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(deadlines.timers, "now", lambda: clock[0])
+
+    def armed(held):
+        deadlines.followed(held)
+        return deadlines.timers.armed_at(deadlines.slot_refill(3))
+
+    assert armed(refill.Refill(slot=3, state=refill.STARTING, deadline=1120.0)) == 1120.0
+    assert armed(refill.Refill(slot=3, state=refill.BUILDING, deadline=2800.0)) == 1000.0 + deadlines.BUILD_FOLLOW_SECONDS
+    assert armed(refill.Refill(slot=3, state=refill.BUILDING, deadline=1002.0)) == 1002.0
+    assert armed(refill.Refill(slot=3, state=refill.DELETING, deadline=995.0)) == 1000.0 + deadlines.GONE_POLL_SECONDS
+    assert armed(refill.Refill(slot=3, state=refill.DELETING, deadline=1001.0)) == 1001.0
+    clock[0] += deadlines.GONE_WAIT_SECONDS
+    assert armed(refill.Refill(slot=3, state=refill.DELETING, deadline=995.0)) == clock[0] + refill.DELETE_RETRY_FIRST, (
+        "a delete Heat kept running past the wait was polled every few seconds for good")
+    assert armed(refill.Refill(slot=3, state=refill.DELETING, deadline=clock[0] + 240)) == clock[0] + 240
+    assert armed(refill.Refill(slot=3)) is None and 3 not in deadlines.deleting_since
+
+
+def test_a_press_follows_its_build_on_the_slot_s_timer_until_the_range_is_ready(as_learner, cloud):
+    cloud.shares, cloud.standing_from_the_start = {}, False
+
+    shown = as_learner.post("/api/allocations/", {"wargame": "w2"}, format="json").json()
+
+    assert refill.standing(deadlines.sandbox.store(), shown["slot"]).state == refill.BUILDING
+    assert deadlines.timers.armed_at(deadlines.slot_refill(shown["slot"])) is not None
+    deadlines.advance_refill(shown["slot"])
+    assert as_learner.get(f"/api/allocations/{shown['allocation']}/").json()["ready"] is True
+    assert deadlines.timers.armed_at(deadlines.slot_refill(shown["slot"])) is None

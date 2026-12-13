@@ -7,8 +7,7 @@ import threading
 import time
 import uuid
 from collections import Counter
-from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -30,13 +29,11 @@ from training.defence import rules as defence
 from training.models import Allocation, WargameVersion
 from training.round import allocation as allocations
 
-CHECK = allocations.CHECK
 RUNNING, PASSED, FAILED = "running", stored.PASSED, stored.FAILED
 STATES = (RUNNING, PASSED, FAILED)
 HTTP_SECONDS = 30
 TOOL_SECONDS = 900
-BEAT_SECONDS = 30.0
-BEAT_GRACE = timedelta(seconds=120)
+CLOSE_GRACE = timedelta(seconds=120)
 CLOCK_SKEW_SECONDS = 2.0
 JUDGE_OWNER = "root"
 JUDGE_MODE = 0o700
@@ -97,7 +94,7 @@ def counted(alerts) -> list[dict[str, Any]]:
 
 
 def running(wargame_id: str) -> Allocation | None:
-    return Allocation.objects.filter(purpose=CHECK, wargame_id=wargame_id, closed=None).first()
+    return Allocation.objects.filter(purpose=allocations.CHECK, wargame_id=wargame_id, closed=None).first()
 
 
 def held_alone(wargame_id: str) -> None:
@@ -175,27 +172,8 @@ class Lines:
             stored.forget()
 
 
-@contextmanager
-def beating(allocation_id: int, grace: timedelta = BEAT_GRACE) -> Iterator[None]:
-    stop = threading.Event()
-
-    def beat() -> None:
-        try:
-            while True:
-                Allocation.objects.filter(pk=allocation_id, closed=None).update(
-                    expires_at=timezone.now() + grace)
-                if stop.wait(BEAT_SECONDS):
-                    return
-        finally:
-            connection.close()
-
-    beater = threading.Thread(target=beat, daemon=True, name="cr-check-beat")
-    beater.start()
-    try:
-        yield
-    finally:
-        stop.set()
-        beater.join()
+def still_running(allocation_id: int) -> bool:
+    return WargameVersion.objects.filter(check_result__state=RUNNING, check_result__allocation=allocation_id).exists()
 
 
 def settle(at: datetime | None = None) -> list[int]:
@@ -204,7 +182,7 @@ def settle(at: datetime | None = None) -> list[int]:
     for version in WargameVersion.objects.filter(check_result__state=RUNNING):
         result = result_of(version)
         held = Allocation.objects.filter(pk=result.get("allocation")).first()
-        if held is not None and held.closed is not None and now - held.closed < BEAT_GRACE:
+        if held is not None and held.closed is not None and now - held.closed < CLOSE_GRACE:
             continue
         if held is not None and held.closed is None:
             if held.pk in allocations.kept_open or held.expires_at >= now:
@@ -221,7 +199,7 @@ def checked(allocation_id: int, version_id: int) -> None:
     held = Allocation.objects.get(pk=allocation_id)
     version = WargameVersion.objects.get(pk=version_id)
     lines = Lines(version_id, allocation_id)
-    with allocations.keeping_open(held), beating(allocation_id):
+    with allocations.keeping_open(held):
         try:
             ran_through(held, version, lines)
         except Exception as failed:
