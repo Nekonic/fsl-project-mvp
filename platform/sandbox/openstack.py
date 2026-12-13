@@ -945,6 +945,9 @@ class OpenStack:
         if plan.collector:
             self.get(self._call(CREATE_RULE), {"security_group_rule": fabric.collector_rule(
                 named[fabric.REACH_GROUP], named[fabric.SENDERS_GROUP])})
+        if plan.notice:
+            self.get(self._call(CREATE_RULE), {"security_group_rule": fabric.notice_rule(
+                named[fabric.REACH_GROUP], named[fabric.SENDERS_GROUP])})
         for name in fabric.CONFINED_GROUPS:
             if name in plan.confine or name in plan.groups:
                 self._confine(held[name], named[fabric.REACH_GROUP])

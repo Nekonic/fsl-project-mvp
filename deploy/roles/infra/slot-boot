@@ -6,6 +6,7 @@ SENSED_NAME=dmz
 SHARE=/usr/local/share/slot
 TLS_DIR=/etc/nginx/edge-tls
 EDGE_CONF=/etc/nginx/conf.d/edge.conf
+EDGE_CUSTOMERS=/etc/nginx/edge-customers.conf
 . /etc/slot.env
 
 nic_holding() {
@@ -58,6 +59,7 @@ edge_served() {
     (umask 077 && openssl req -x509 -newkey rsa:2048 -nodes -days 7 -subj "/CN=edge placeholder" \
       -keyout "$TLS_DIR/privkey.pem" -out "$TLS_DIR/fullchain.pem" >/dev/null 2>&1)
   fi
+  for address in $CUSTOMERS; do printf '%s 0;\n' "$address"; done > "$EDGE_CUSTOMERS"
   sed -e "s/@router@/$ROUTER/g" -e "s/@waf@/$WAF_FRONT/g" "$SHARE/edge.conf" > "$EDGE_CONF"
 }
 
@@ -72,3 +74,4 @@ sed -e "s/@slot@/$SLOT/g" -e "s/@log_server@/$LOG_SERVER/g" -e "s/@collector@/$C
   > /etc/rsyslog.d/60-log-relay.conf
 rsyslogd -N1 -f /etc/rsyslog.conf
 systemctl restart rsyslog.service
+logger -t cr_notice edge-loaded || true

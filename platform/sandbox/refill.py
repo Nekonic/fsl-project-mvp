@@ -12,6 +12,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Protocol
 
+from sandbox import pool
 from sandbox.runner import Drifted, RangeUnavailable
 
 IDLE = "idle"
@@ -42,6 +43,7 @@ class Refill:
     reason: str = ""
     hold: str = ""
     tries: int = 0
+    stood: bool = False
 
     @property
     def running(self) -> bool:
@@ -224,9 +226,12 @@ def advance(store: Store, clock: Clock, adapter) -> Refill:
 
 def _stepped(refill: Refill, clock: Clock, adapter) -> Refill:
     if refill.state == BUILDING:
-        if not _built(refill, adapter):
-            return _waiting(refill, clock, f"slot {refill.slot}'s stack was not created and set up in time")
-        refill = replace(refill, state=CONFIGURING)
+        plan = _planned(refill, adapter)
+        if plan is None or not plan.active:
+            stood = plan is not None and plan.stack == pool.COMPLETE
+            return _waiting(replace(refill, stood=stood), clock,
+                            f"slot {refill.slot}'s stack was not created and set up in time")
+        refill = replace(refill, state=CONFIGURING, stood=True)
     try:
         adapter.configure_slot()
     except RangeUnavailable as exc:
@@ -242,14 +247,19 @@ def _deleted(refill: Refill, clock: Clock, adapter) -> Refill:
     return refill
 
 
-def _built(refill: Refill, adapter) -> bool:
+def _planned(refill: Refill, adapter) -> pool.Plan | None:
     try:
         plan = adapter.ensure_slot(wargame=refill.wargame)
     except RangeUnavailable:
-        return False
+        return None
     if plan.failures:
         raise Drifted("; ".join(plan.failures))
-    return plan.active and plan.stack_id not in refill.replaced
+    if plan.stack_id in refill.replaced:
+        return None
+    unset = [name for name, _, status in plan.standing if status == pool.SETUP_FAILED]
+    if unset:
+        raise Drifted("; ".join(f"{name} did not set up" for name in unset))
+    return plan
 
 
 def _waiting(refill: Refill, clock: Clock, gave_up: str) -> Refill:

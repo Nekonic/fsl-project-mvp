@@ -11,6 +11,7 @@ from pathlib import PurePosixPath
 
 from cr.config import BoxConfig
 from cr.errors import NotFound
+from sandbox import notices
 from sandbox.runner import RangeUnavailable
 
 ATTACKER_ROLE = "attacker"
@@ -594,7 +595,8 @@ def start_run(box, run_id: int, argv: list[str]) -> None:
     folder = _run_dir(run_id)
     _ran(box, (
         f"set -e; rm -rf {folder}; mkdir -p {folder}; cd {folder}; "
-        f"setsid nohup sh -c '\"$@\" >{folder}/output 2>&1; echo $? > {folder}/exit' sh {shlex.join(argv)} "
+        f"setsid nohup sh -c '\"$@\" >{folder}/output 2>&1; echo $? > {folder}/exit; "
+        f"{notices.command(notices.RUN_EXITED, str(int(run_id)))}' sh {shlex.join(argv)} "
         f"</dev/null >/dev/null 2>&1 & echo $! > {folder}/pid"
     ), f"start run {run_id}")
 

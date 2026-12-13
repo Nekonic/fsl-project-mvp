@@ -39,3 +39,4 @@ esac
 date +%s.%N > "$staged/at"
 rm -rf "$SNAPSHOT"
 mv "$staged" "$SNAPSHOT"
+logger -t cr_notice ids-reload || true

@@ -5,6 +5,7 @@ import os
 import re
 import shlex
 import subprocess
+import sys
 import threading
 from itertools import takewhile
 from pathlib import Path
@@ -17,6 +18,7 @@ from tests import examples
 from cr.config import SensorConfig
 from sandbox import declaration
 from sandbox import fabric
+from sandbox import notices
 from sandbox import stack_plan
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -403,13 +405,79 @@ def test_the_infra_ships_the_eve_log_suricata_writes():
 @pytest.mark.parametrize("slot", (1, 7, 42))
 def test_every_line_the_infra_relays_names_a_sender_filebeat_takes_the_slot_from(slot):
     relay = filled("infra/log-relay.conf", slot=slot, log_server="10.40.0.10", collector="10.31.0.2")
-    senders = re.findall(r"%TIMESTAMP:::date-rfc3339% (\S+) (\S+) ", relay)
+    senders = [(sender, tag) for sender, tag in re.findall(r"%TIMESTAMP:::date-rfc3339% (\S+) (\S+) ", relay)
+               if tag != notices.TAG]
 
     assert {tag for _, tag in senders} == {"modsecurity", "nginx-access", "nginx-error", "suricata", "kali-audit"}
     assert {sender.rsplit("-", 1)[0] for sender, _ in senders} == {"waf", "edge", "infra", "kali"}
     assert all(filebeat_slot(sender) == str(slot) for sender, _ in senders)
     assert relay.count(f'Target="10.31.0.2" Port="{fabric.COLLECTOR_PORT}" Protocol="tcp"') == 7
     assert 'Protocol="udp"' not in relay
+
+
+RELAYED_AT = {"%PRI%": "14", "%TIMESTAMP:::date-rfc3339%": "2026-12-13T11:20:01.123456+09:00", "%PROCID%": "-",
+              "%MSGID%": "-", "%STRUCTURED-DATA%": "-"}
+
+
+def relayed_line(relay: str, template: str, message: str) -> str:
+    shape = re.search(rf'template\(name="{template}" type="string" string="([^"]+)"\)', relay)[1]
+    for field, value in {**RELAYED_AT, "%msg%": message, "\\n": "\n"}.items():
+        shape = shape.replace(field, value)
+    return shape
+
+
+def rule_of(block: str) -> str:
+    return block.split(f'if $programname == "{notices.TAG}" then {{', 1)[1].split("}", 1)[0]
+
+
+def test_the_infra_relays_each_role_s_notices_to_the_platform_s_notice_port_named_by_the_input_they_came_in_on():
+    relay = filled("infra/log-relay.conf", slot=7, log_server="10.40.0.10", collector="10.31.0.2",
+                   router=router_address())
+    relayed = relay.split('ruleset(name="relayed")', 1)[1].split("\n}", 1)[0]
+    commands = relay.split('ruleset(name="commands")', 1)[1].split("\n}", 1)[0]
+    own = relay.split("ruleset(name=", 1)[0]
+
+    for block, template, role, kind in ((relayed, "waf-notice", "waf", notices.WAF_RELOAD),
+                                        (commands, "kali-notice", "kali", notices.RUN_EXITED),
+                                        (own, "infra-notice", "infra", notices.REQUEST_DONE)):
+        rule = rule_of(block)
+        assert f'Target="10.31.0.2" Port="{notices.PORT}" Protocol="tcp" Template="{template}"' in rule
+        assert 'queue.type="LinkedList"' in rule and 'action.resumeRetryCount="-1"' in rule, (
+            "a platform restart holds the notices in their own queue and blocks no log line")
+        assert notices.parsed(relayed_line(relay, template, f" {kind} 9")) == notices.Notice(role, 7, kind, "9")
+    assert relayed.index(notices.TAG) < relayed.index('"modsecurity"') and commands.index(notices.TAG) < commands.index(
+        "audisp-syslog"), "the sender's role is the input a notice came in on, never anything in the line"
+
+
+def test_kali_and_the_waf_send_their_notices_to_the_infra_on_the_log_path_they_already_have():
+    shipper = filled("kali/command-shipper.conf", router=router_address())
+    waf = filled("waf/log-shipper.conf", log_server="172.29.0.10")
+
+    for rule, target in ((rule_of(shipper), router_address()), (rule_of(waf), "172.29.0.10")):
+        assert f'Target="{target}" Port="{stack_plan.SHIPPED_PORT}" Protocol="tcp"' in rule
+        assert 'Template="RSYSLOG_SyslogProtocol23Format"' in rule and 'queue.type="LinkedList"' in rule
+    assert waf.index(notices.TAG) < waf.index('ruleset(name="waf-logs")'), "the WAF's own logger lines take the default ruleset"
+
+
+def test_the_infra_tells_the_platform_its_edge_loaded_only_once_its_relay_runs():
+    boot = text("infra/slot-boot")
+
+    assert boot.rstrip().endswith("systemctl restart rsyslog.service\nlogger -t cr_notice edge-loaded || true")
+
+
+def test_the_edge_tells_the_platform_of_every_request_done_but_a_customer_s():
+    rendered = text("infra/edge.conf")
+    served = edge_server(rendered, EDGE_FRONT)
+    boot = text("infra/slot-boot")
+    geo = re.search(r"^geo \$edge_notice \{\n(.*?)^\}", rendered, re.M | re.S)[1]
+
+    assert "default 1;" in geo and f"include {assigned('infra/slot-boot')['EDGE_CUSTOMERS']};" in geo
+    assert "log_format edge_notice 'request-done';" in rendered
+    assert (f"access_log syslog:server=unix:/dev/log,tag={notices.TAG},nohostname edge_notice if=$edge_notice;"
+            in served)
+    assert notices.TAG not in edge_server(rendered, EDGE_REDIRECT)
+    assert "for address in $CUSTOMERS; do printf '%s 0;\\n' \"$address\"; done > \"$EDGE_CUSTOMERS\"" in boot
+    assert boot.index('> "$EDGE_CUSTOMERS"') < boot.index('> "$EDGE_CONF"'), "nginx reads the customers before it serves"
 
 
 @pytest.mark.parametrize("wargame", sorted(WARGAMES))
@@ -473,6 +541,38 @@ def customers_program():
     program = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(program)
     return program
+
+
+LOOKS_TWICE = """
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("infra_customers", sys.argv[1])
+program = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(program)
+def looked(self):
+    print("looked", flush=True)
+program.Customers.look = looked
+program.main(sys.argv[2], sys.argv[3])
+print("stopped", flush=True)
+"""
+
+
+def test_the_customers_program_rereads_its_plan_when_told_and_never_on_a_timer(tmp_path):
+    import signal
+
+    (tmp_path / "plan.json").write_text("{}")
+    running = subprocess.Popen([sys.executable, "-c", LOOKS_TWICE, str(ROLES / "infra/customers.py"),
+                                str(tmp_path / "plan.json"), str(tmp_path / "records.jsonl")],
+                               stdout=subprocess.PIPE, text=True)
+    try:
+        assert running.stdout.readline() == "looked\n"
+        running.send_signal(signal.SIGHUP)
+        assert running.stdout.readline() == "looked\n"
+        running.send_signal(signal.SIGTERM)
+        assert running.stdout.readline() == "stopped\n"
+        assert running.wait(10) == 0
+    finally:
+        running.kill()
+    assert "LOOK_EVERY" not in text("infra/customers.py"), "Part 1 M4: the plan was reread every second"
 
 
 def benign_section_opening() -> str:

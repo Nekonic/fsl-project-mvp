@@ -88,8 +88,7 @@ def test_the_round_setup_clears_the_passed_tests_and_any_reload_left_asked(board
 
     sent = [one.argv for one in cyber_range.gateway.sent]
     assert ["sh", "-c", crs.FORGET, "sh", "/var/lib/cr-reloaded/waf.passed"] in sent
-    assert ["sh", "-c", crs.REMOVED, "sh", "/var/lib/cr-reloaded/waf.request", "/var/lib/cr-reloaded/waf.claimed",
-            "/var/lib/cr-reloaded/waf.result"] in sent
+    assert ["sh", "-c", crs.REMOVED, "sh", "/var/lib/cr-reloaded/waf.request"] in sent
 
 
 def test_a_terminal_reload_is_recorded_with_its_own_replay_not_an_earlier_test_of_its_files(board_round,

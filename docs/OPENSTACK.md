@@ -599,9 +599,9 @@ containers measured with `docker stats` the same day:
 | Group | Made by | Rules |
 |---|---|---|
 | `cr-platform` | Heat stack | tcp 22, tcp 2222 (the Kali jump), tcp 8000, udp 51820-51919 (the learners' WireGuard ports), icmp in |
-| `cr-reach` | fabric | on the platform's `cr-mgmt` port; nothing in except udp 123 (NTP) from members of `cr-mgmt` and tcp 5140 (the collector) from members of `cr-senders` |
+| `cr-reach` | fabric | on the platform's `cr-mgmt` port; nothing in except udp 123 (NTP) from members of `cr-mgmt`, and tcp 5140 (the collector) and tcp 5141 (the boxes' notices) from members of `cr-senders` |
 | `cr-mgmt` | fabric | on every range VM's control port; all IPv4 in, only from members of `cr-reach` (the platform's `cr-mgmt` port); out only to members of `cr-reach` and to udp 67 (DHCP) |
-| `cr-senders` | fabric | also on each stack's infra control port, the only sender the collector takes; no rule in; out only to members of `cr-reach` and to udp 67 |
+| `cr-senders` | fabric | also on each stack's infra control port, the only sender the collector and the notice port take; no rule in; out only to members of `cr-reach` and to udp 67 |
 | `cr-egress` | fabric | no rule in; the fabric creates it and no port uses it |
 | `cr-lan-<digest>` | the platform, before it creates a range stack | one per distinct LAN rule set, shared by every stack; `<digest>` is the first 12 hex of the rules' SHA-256. Three for board and corp alike: all IPv4 in (`internet`, `dmz`), all in from 10.30.128.0/24 (`web`), tcp 514 from 172.29.0.0/24 (`mgmt`) (§6) |
 
@@ -1152,7 +1152,8 @@ disables its linger, ends its logind sessions and kills its processes):
   or include a file; on `-s reload`, when `http.conf` or `server.conf` holds
   a `limit_req` or `limit_req_zone` and their hash is not on the platform's
   own list in `/var/lib/cr-reloaded/waf.passed`, it asks the platform through
-  `waf.request`, answered in `waf.result`, only whether every `limit_req`
+  `waf.request` and a `waf-floor` notice, and reads the answer once from the
+  pipe `waf.answer` within 60 s, only whether every `limit_req`
   keeps the wargame's floor, and refuses the reload naming that floor when
   one is below it (DECISIONS 2026-12-06: the `limit_req` floor is the one
   refusal for what the files would block);

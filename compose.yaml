@@ -132,6 +132,7 @@ services:
       - "${CR_PUBLISH:-127.0.0.1}:8000:8000"
       - "${CR_PUBLISH:-127.0.0.1}:2222:2222"
       - "${CR_PUBLISH:-127.0.0.1}:51820-51919:51820-51919/udp"
+      - "${CR_SYSLOG_PUBLISH:-127.0.0.1}:5141:5141/tcp"
     environment:
       ELASTIC_URL: "http://elasticsearch:9200"
       KIBANA_URL: "http://kibana:5601/kibana"

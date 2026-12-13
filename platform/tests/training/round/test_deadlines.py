@@ -204,8 +204,17 @@ def test_a_slot_s_refill_is_followed_until_it_settles_and_a_delete_heat_keeps_ru
         return deadlines.timers.armed_at(deadlines.slot_refill(3))
 
     assert armed(refill.Refill(slot=3, state=refill.STARTING, deadline=1120.0)) == 1120.0
-    assert armed(refill.Refill(slot=3, state=refill.BUILDING, deadline=2800.0)) == 1000.0 + deadlines.BUILD_FOLLOW_SECONDS
+    assert armed(refill.Refill(slot=3, state=refill.BUILDING, deadline=2800.0)) == 1000.0 + deadlines.BUILD_FOLLOW_SECONDS, (
+        "Heat tells nothing, so a stack it has not yet stood is looked at again shortly")
     assert armed(refill.Refill(slot=3, state=refill.BUILDING, deadline=1002.0)) == 1002.0
+    assert armed(refill.Refill(slot=3, state=refill.BUILDING, deadline=2800.0, stood=True)) == 2800.0, (
+        "once the stack stands, the boxes' ready notices advance the build and nothing polls them")
+    for role in deadlines.READY_ROLES:
+        deadlines.slot_said_ready(3, role)
+    assert armed(refill.Refill(slot=3, state=refill.BUILDING, deadline=2800.0, stood=True)) == (
+        1000.0 + deadlines.READY_RETRY_SECONDS)
+    assert armed(refill.Refill(slot=3, state=refill.CONFIGURING, deadline=2800.0, stood=True)) == (
+        1000.0 + deadlines.READY_RETRY_SECONDS)
     assert armed(refill.Refill(slot=3, state=refill.DELETING, deadline=995.0)) == 1000.0 + deadlines.GONE_POLL_SECONDS
     assert armed(refill.Refill(slot=3, state=refill.DELETING, deadline=1001.0)) == 1001.0
     clock[0] += deadlines.GONE_WAIT_SECONDS

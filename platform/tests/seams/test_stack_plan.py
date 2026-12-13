@@ -8,6 +8,7 @@ import yaml
 
 from cr.config import RANGE_TEMPLATE, WafConfig
 from sandbox import declaration
+from sandbox import notices
 from sandbox import stack_plan
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -163,9 +164,39 @@ def test_each_node_marks_itself_ready_or_failed_once_its_role_s_boot_has_run(rol
 
     assert (shell, flag) == ("sh", "-c")
     assert script.startswith(f"install -d -m 0755 {stack_plan.STATE}; if systemctl start {units}")
-    assert f"; then touch {stack_plan.READY}; " in script
-    assert f"systemctl --no-pager --lines=20 status {units}; }} > {stack_plan.FAILED} 2>&1; touch {stack_plan.FAILED}; fi" \
-        in script
+    assert f"; then touch {stack_plan.READY}; {notices.command(notices.READY)}; else " in script
+    assert f"> {stack_plan.FAILED} 2>&1; touch {stack_plan.FAILED}; {notices.command(notices.FAILED)}; fi" in script
+    assert f"systemctl --no-pager --lines=20 status {units};" in script.split("; else ", 1)[1]
+
+
+def test_the_target_tells_nothing_since_it_has_no_way_to_the_infra():
+    [_, [_, _, script]] = yaml.safe_load(planned().node("cr-target").user_data)["runcmd"]
+
+    assert "logger" not in script and notices.TAG not in script
+
+
+@pytest.mark.parametrize("wargame", ["w1", "w2"])
+def test_the_waf_is_ready_only_once_its_upstream_site_answers_steadily_so_its_notice_vouches_for_the_target(
+        wargame, tmp_path):
+    [_, [_, _, script]] = yaml.safe_load(planned(wargame).node("cr-waf").user_data)["runcmd"]
+    probe = stack_plan.answering("10.30.128.59", 80)
+
+    assert (f"if systemctl start slot-boot.service nginx.service && {{ steady=0; for _ in $(seq {stack_plan.SITE_WAIT}); "
+            f"do if {probe} >/dev/null 2>&1; then steady=$((steady + 1)); else steady=0; fi; "
+            f"[ $steady -ge {stack_plan.SITE_STEADY} ] && break; sleep 1; done; "
+            f"[ $steady -ge {stack_plan.SITE_STEADY} ]; }}; then") in script
+    assert "10.30.128.59:80 did not answer" in script.split("; else ", 1)[1]
+
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    for name, body in (("systemctl", "exit 0"), ("timeout", "exit 0"), ("logger", 'echo "$*" >> "$TOLD"')):
+        (stubs / name).write_text(f"#!/bin/sh\n{body}\n")
+        (stubs / name).chmod(0o755)
+    moved = script.replace(stack_plan.STATE, str(tmp_path / "cr")).replace("sleep 1;", "sleep 0;")
+    subprocess.run(["sh", "-c", moved], check=True, env={"PATH": f"{stubs}:/usr/bin:/bin",
+                                                          "TOLD": str(tmp_path / "told")})
+
+    assert (tmp_path / "cr/ready").exists() and (tmp_path / "told").read_text() == "-t cr_notice ready\n"
 
 
 @pytest.mark.parametrize("role", ["kali", "waf", "infra", "target"])

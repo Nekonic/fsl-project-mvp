@@ -104,12 +104,13 @@ def test_the_target_vm_boots_with_no_wargames_service_and_is_ready_once_its_port
 
 
 @pytest.mark.parametrize("role", ["kali", "waf", "infra"])
-def test_the_other_nodes_boot_alike_for_every_wargame(tmp_path, role):
+def test_the_other_nodes_boot_alike_for_every_wargame_but_for_the_site_port_the_waf_waits_on(tmp_path, role):
     source = source_with(tmp_path)
     [mine] = [node for node in planned(source).nodes if node.role == role]
     [old] = [node for node in planned(source, "w1").nodes if node.role == role]
 
-    assert script_of(mine) == script_of(old)
+    assert script_of(mine) == script_of(old).replace("10.30.128.59/80", "10.30.128.59/443").replace(
+        "10.30.128.59:80", "10.30.128.59:443")
 
 
 def shortened(script, tmp_path, tries=2, steady=1):

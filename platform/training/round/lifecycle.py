@@ -714,12 +714,23 @@ def forfeit(found: Round, player: Player) -> Round:
 def observe(found: Round, wait: bool = False) -> None:
     with spend_locks_held:
         lock = observe_locks.setdefault(found.pk, threading.Lock())
-    if not lock.acquire(blocking=wait):
-        return
+        taken = lock.acquire(blocking=False)
+        if not taken and not wait:
+            observe_again.add(found.pk)
+            return
+    if not taken:
+        lock.acquire()
     try:
-        losses.observe_effects(found, reach(found), attack.logged_actions(found), ends=end_so_far)
-    finally:
+        while True:
+            losses.observe_effects(found, reach(found), attack.logged_actions(found), ends=end_so_far)
+            with spend_locks_held:
+                if found.pk not in observe_again:
+                    lock.release()
+                    return
+                observe_again.discard(found.pk)
+    except BaseException:
         lock.release()
+        raise
 
 
 ALERTS_READ = "ingesting alerts"
@@ -731,6 +742,7 @@ SPENDING = "spending origins from the WAF error log"
 OBSERVING = "observing effects"
 spend_locks: dict[int, threading.Lock] = {}
 observe_locks: dict[int, threading.Lock] = {}
+observe_again: set[int] = set()
 spend_locks_held = threading.Lock()
 
 
@@ -777,6 +789,11 @@ def observed_and_ended(found: Round) -> None:
 def after_attack(found: Round) -> None:
     if baselines.observes(found):
         apart(found, "observing the target after an attack", observed_and_ended)
+
+
+def observed_if_checked(found: Round) -> None:
+    if baselines.observes(found):
+        observed_and_ended(found)
 
 
 ON_DEMAND = {ALERTS_READ: lambda found: alert_feed.ingest_alerts(found),

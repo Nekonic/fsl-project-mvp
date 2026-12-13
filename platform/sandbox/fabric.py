@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from sandbox.declaration import Declaration
+from sandbox.notices import PORT as NOTICE_PORT
 from sandbox.runner import RangeUnavailable
 
 TAG = "cr.segment.id"
@@ -43,6 +44,7 @@ class Plan:
     reach: bool = False
     ntp: bool = False
     collector: bool = False
+    notice: bool = False
     confine: tuple[str, ...] = ()
     present: tuple[str, ...] = ()
     drifted: tuple[str, ...] = ()
@@ -56,7 +58,7 @@ class Plan:
     @property
     def clean(self) -> bool:
         return not (self.networks or self.subnets or self.keypair or self.groups
-                    or self.reach or self.ntp or self.collector or self.confine or self.drifted)
+                    or self.reach or self.ntp or self.collector or self.notice or self.confine or self.drifted)
 
 
 def network_name(segment: str) -> str:
@@ -181,6 +183,7 @@ def plan(declaration: Declaration, networks: list, subnets: list, keypairs: list
         reach=not reached,
         ntp=not _admits(named[REACH_GROUP], named[MANAGEMENT_GROUP], ntp_rule),
         collector=not _admits(named[REACH_GROUP], named[SENDERS_GROUP], collector_rule),
+        notice=not _admits(named[REACH_GROUP], named[SENDERS_GROUP], notice_rule),
         confine=tuple(name for name in CONFINED_GROUPS if len(named[name]) == 1 and len(named[REACH_GROUP]) == 1
                       and (stray_egress(named[name][0], named[REACH_GROUP][0]["id"])
                            or missing_egress(named[name][0], named[REACH_GROUP][0]["id"]))),
@@ -212,6 +215,12 @@ def ntp_rule(reach: str, management: str) -> dict:
 def collector_rule(reach: str, senders: str) -> dict:
     return {"security_group_id": reach, "direction": "ingress", "ethertype": "IPv4",
             "protocol": "tcp", "port_range_min": COLLECTOR_PORT, "port_range_max": COLLECTOR_PORT,
+            "remote_group_id": senders}
+
+
+def notice_rule(reach: str, senders: str) -> dict:
+    return {"security_group_id": reach, "direction": "ingress", "ethertype": "IPv4",
+            "protocol": "tcp", "port_range_min": NOTICE_PORT, "port_range_max": NOTICE_PORT,
             "remote_group_id": senders}
 
 

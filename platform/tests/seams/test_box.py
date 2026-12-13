@@ -377,6 +377,14 @@ def test_a_run_starts_detached_into_its_own_folder_and_is_read_from_an_offset():
     assert "tail -c +4" in reading.sent[0].argv[-1]
 
 
+def test_a_run_tells_the_platform_it_exited_only_after_writing_its_exit_code():
+    kali = FakeRunner()
+    box.start_run(kali, 12, ["nmap", "w1.range.fsl.aps.or.kr"])
+
+    script = kali.sent[0].argv[-1]
+    assert "echo $? > /var/lib/cr-runs/12/exit; logger -t cr_notice run-exited 12'" in script
+
+
 def test_a_run_still_going_is_not_done_and_an_unknown_run_is_not_found():
     going = box.run_output(FakeRunner().answer("cr.output", "cr.output=\npartial"), 3)
     assert going.done is False and going.exit_code is None and going.output == "partial"

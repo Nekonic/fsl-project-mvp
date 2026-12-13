@@ -1,6 +1,5 @@
 import re
 import subprocess
-import threading
 import time
 from pathlib import Path
 
@@ -157,7 +156,7 @@ def test_the_platform_s_own_reload_and_a_listed_sha_skip_the_ask():
     wrapper = NGINX.read_text()
     reload = wrapper[wrapper.index("trap handed_back EXIT"):]
 
-    assert 'if ! listed "$sha" && limited "$staged"; then\n  checked "$sha"\nfi' in reload
+    assert 'if ! listed "$sha" && limited "$staged"; then\n  asked_floor "$sha"\nfi' in reload
 
 
 def test_the_wrapper_prints_no_normal_request_no_mistake_and_no_checking_line():
@@ -167,21 +166,39 @@ def test_the_wrapper_prints_no_normal_request_no_mistake_and_no_checking_line():
         assert gone not in wrapper, gone
 
 
+def test_the_wrapper_waits_on_no_answer_file_in_a_loop_and_holds_no_claim():
+    wrapper = NGINX.read_text()
+
+    for gone in ("CLAIMED", "RESULT", "GRACE", "waf.claimed", "waf.result", "checked()", "sleep 1"):
+        assert gone not in wrapper, gone
+    asking = re.search(r"^asked_floor\(\) \{\n.*?^\}\n", wrapper, re.M | re.S)[0]
+    assert (asking.index('mv "$REQUEST.new" "$REQUEST"') < asking.index("logger -t cr_notice waf-floor")
+            < asking.index('timeout "$WAIT" cat "$ANSWERS"')), (
+        "the request is in place before the platform is told, and the wrapper reads the platform's answer once")
+
+
+def test_the_wrapper_tells_the_platform_of_a_reload_only_after_the_snapshot_is_in_place():
+    wrapper = NGINX.read_text()
+    reload = wrapper[wrapper.index("trap handed_back EXIT"):]
+
+    assert reload.rstrip().endswith('mv "$staged" "$SNAPSHOT"\nlogger -t cr_notice waf-reload || true')
+    assert reload.count("logger -t cr_notice") == 1, "nginx -t and -T tell the platform nothing"
+
+
 def local(argv, stdin=None, timeout=60.0) -> Ran:
     ran = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=timeout)
     return Ran(ran.returncode, ran.stdout + ran.stderr)
 
 
 def at(tmp_path: Path) -> WafConfig:
-    return WafConfig(asked=str(tmp_path / "waf.request"), claimed=str(tmp_path / "waf.claimed"),
-                     answered=str(tmp_path / "waf.result"))
+    return WafConfig(asked=str(tmp_path / "waf.request"), answers=str(tmp_path / "waf.answer"))
 
 
-def waiting(tmp_path: Path, wait: int = 20, grace: int = 5) -> subprocess.Popen:
+def waiting(tmp_path: Path, wait: int = 20) -> subprocess.Popen:
     config = at(tmp_path)
-    script = (f"REQUEST={config.asked}\nCLAIMED={config.claimed}\nRESULT={config.answered}\n"
-              f"WAIT={wait}\nGRACE={grace}\n"
-              + functions(NGINX, "told", "shown", "checked") + 'checked "$1"; echo reloading')
+    script = (f"REQUEST={config.asked}\nANSWERS={config.answers}\nWAIT={wait}\nTOLD={tmp_path / 'told'}\n"
+              'logger() { printf "%s\\n" "$*" >> "$TOLD"; }\n'
+              + functions(NGINX, "told", "shown", "asked_floor") + 'asked_floor "$1"; echo reloading')
     return subprocess.Popen(["sh", "-c", script, "sh", SHA], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
 
@@ -199,21 +216,21 @@ def test_a_reload_the_platform_passes_goes_ahead(tmp_path):
     reload = waiting(tmp_path)
 
     assert asked(config) == SHA
-    assert crs.claimed(local, config, SHA)
-    crs.answer(local, config, SHA, ["pass"])
+    crs.answer_floor(local, config, SHA, ["pass"])
     out, err = reload.communicate(timeout=10)
 
     assert reload.returncode == 0 and out == "reloading\n"
     assert err == ""
-    assert not Path(config.claimed).exists()
+    assert (tmp_path / "told").read_text() == "-t cr_notice waf-floor\n"
+    assert not Path(config.asked).exists() and not Path(config.answers).exists()
 
 
 def test_a_limit_req_below_the_floor_is_refused_naming_the_floor(tmp_path):
     config = at(tmp_path)
     reload = waiting(tmp_path)
 
-    assert asked(config) == SHA and crs.claimed(local, config, SHA)
-    crs.answer(local, config, SHA, ["floor", "least 90 4", "limit perip 60 0"])
+    assert asked(config) == SHA
+    crs.answer_floor(local, config, SHA, ["floor", "least 90 4", "limit perip 60 0"])
     _, err = reload.communicate(timeout=10)
 
     assert reload.returncode == 1
@@ -226,36 +243,37 @@ def test_a_defence_file_over_the_cap_is_refused_naming_the_cap_and_the_file(tmp_
     config = at(tmp_path)
     reload = waiting(tmp_path)
 
-    assert asked(config) == SHA and crs.claimed(local, config, SHA)
-    crs.answer(local, config, SHA, ["too_large", "most 200000", f"file {HTTP}"])
+    assert asked(config) == SHA
+    crs.answer_floor(local, config, SHA, ["too_large", "most 200000", f"file {HTTP}"])
     _, err = reload.communicate(timeout=10)
 
     assert reload.returncode == 1
     assert err.splitlines() == ["적용하지 않음. 200000자보다 긴 방어 파일이 있음.", f"  {HTTP}"]
 
 
-def test_a_platform_that_does_not_answer_in_time_refuses_the_reload(tmp_path):
+def test_an_answer_to_another_request_is_refused_as_unread(tmp_path):
     config = at(tmp_path)
-    reload = waiting(tmp_path, wait=1, grace=1)
+    reload = waiting(tmp_path)
+
+    assert asked(config) == SHA
+    crs.answer_floor(local, config, "b" * 64, ["pass"])
+    out, err = reload.communicate(timeout=10)
+
+    assert reload.returncode == 1 and out == ""
+    assert err.splitlines() == ["적용하지 않음. limit_req 하한 확인 응답을 읽지 못함."]
+
+
+def test_a_platform_that_does_not_answer_in_time_refuses_the_reload_and_a_late_answer_finds_no_reader(tmp_path):
+    config = at(tmp_path)
+    reload = waiting(tmp_path, wait=1)
     out, err = reload.communicate(timeout=20)
 
     assert reload.returncode == 1 and out == ""
     assert err.splitlines() == ["적용하지 않음. limit_req 하한 확인 응답 없음."]
     assert crs.reload_asked(local, config) is None
-    assert crs.claimed(local, config, SHA) is False
-
-
-def test_a_claimed_request_waits_its_grace_for_the_answer(tmp_path):
-    config = at(tmp_path)
-    reload = waiting(tmp_path, wait=1, grace=8)
-    assert asked(config) == SHA and crs.claimed(local, config, SHA)
-    answering = threading.Timer(1.5, crs.answer, args=(local, config, SHA, ["pass"]))
-    answering.start()
-
-    out, _ = reload.communicate(timeout=20)
-    answering.join()
-
-    assert reload.returncode == 0 and out == "reloading\n"
+    with pytest.raises(crs.WafUnreadable):
+        crs.answer_floor(local, config, SHA, ["pass"])
+    assert not Path(config.answers).exists(), "a late answer creates no file where the next request's pipe goes"
 
 
 def test_the_waf_wrapper_asks_only_after_the_measurement_check_and_before_nginx_tests_the_files():
@@ -271,7 +289,8 @@ def test_the_waf_wrapper_asks_only_after_the_measurement_check_and_before_nginx_
 def test_the_ids_wrapper_prints_only_suricatasc_s_reply_and_asks_the_platform_nothing():
     wrapper = SURICATASC.read_text()
 
-    assert wrapper.rstrip().endswith('mv "$staged" "$SNAPSHOT"'), "user 2026-12-06: IDS reload warning 다 뺌"
+    assert wrapper.rstrip().endswith('mv "$staged" "$SNAPSHOT"\nlogger -t cr_notice ids-reload || true'), (
+        "user 2026-12-06: IDS reload warning 다 뺌; the one line after the snapshot tells the platform")
     for gone in ("REQUEST", "RESULT", "warned", "정상 요청", "테스트"):
         assert gone not in wrapper, gone
 

@@ -27,6 +27,7 @@ EDGE = "the infra router's nftables sets and its site certificate"
 OPENSTACK = "the OpenStack API"
 GROUND_TRUTH = "the target's ground truth"
 VPN = "WireGuard"
+NOTICES = "the boxes' notice line"
 
 SEAMS = {
     ELASTICSEARCH: (
@@ -71,6 +72,9 @@ SEAMS = {
         {"platform/sandbox/vpn.py"},
         r"\bAllowedIPs\b|\bPersistentKeepalive\b|\bwg (?:genkey|pubkey|set|show)\b"
         r"|\bwireguard\b"),
+    NOTICES: (
+        {"platform/sandbox/notices.py"},
+        r"\bcr_notice\b"),
     GROUND_TRUTH: (
         {"platform/scoring/loot.py", "platform/scoring/effect.py"},
         r"binlog|\bwp_(?:usermeta|options|posts)\b|\bMYSQL_PWD\b|/opt/range\b"),
@@ -104,6 +108,7 @@ SEAM_WORDS = {
     OPENSTACK: r"OpenStack|Neutron|Heat",
     GROUND_TRUTH: r"ground truth",
     VPN: r"WireGuard",
+    NOTICES: r"notice",
 }
 NOT_WRITTEN_YET: set[str] = set()
 

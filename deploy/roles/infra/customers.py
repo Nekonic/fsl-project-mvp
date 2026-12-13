@@ -19,7 +19,7 @@ REDIRECTS = (301, 302, 303, 307, 308)
 TIMEOUT = 10
 BODY_KEPT = 1 << 20
 WORKERS_MAX = 64
-LOOK_EVERY = 1.0
+WOKEN = {signal.SIGHUP, signal.SIGTERM}
 ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
 PERSON = "person"
 TRUSTED = ssl.create_default_context()
@@ -152,11 +152,15 @@ class Customers:
             self.workers.append(worker)
 
     def run(self):
-        while not self.stopping.is_set():
+        while True:
             self.look()
-            if self.plan is not None and not self.stopping.is_set():
+            if self.stopping.is_set():
+                break
+            if self.plan is not None:
                 self.staff()
-            self.stopping.wait(LOOK_EVERY)
+            if signal.sigwait(WOKEN) == signal.SIGTERM:
+                break
+        self.stopping.set()
         for worker in self.workers:
             worker.join(TIMEOUT + 1)
         with self.lock:
@@ -279,9 +283,8 @@ class Customers:
 
 
 def main(plan_path, records_path):
-    customers = Customers(plan_path, records_path)
-    signal.signal(signal.SIGTERM, lambda *_: customers.stopping.set())
-    customers.run()
+    signal.pthread_sigmask(signal.SIG_BLOCK, WOKEN)
+    Customers(plan_path, records_path).run()
 
 
 if __name__ == "__main__":

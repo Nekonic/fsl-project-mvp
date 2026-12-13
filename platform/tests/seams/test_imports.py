@@ -17,7 +17,7 @@ COORDINATORS = ("training/round/lifecycle.py", "training/round/allocation.py",
                 "training/round/site.py", "training/round/retention.py", "training/traffic/customers.py",
                 "training/content/checks.py", "training/content/trials.py", "training/content/scratch.py",
                 "training/round/bot_runs.py", "training/round/records.py",
-                "training/round/debrief.py", "training/round/deadlines.py")
+                "training/round/debrief.py", "training/round/deadlines.py", "training/round/notices.py")
 LAYERS = (
     (HTTP_LAYER, HTTP),
     (0, ("domain/*",)),
@@ -122,7 +122,7 @@ def test_the_seams_exist_where_the_design_puts_them():
                 "sandbox/fabric.py", "sandbox/wiring.py", "sandbox/topology.py", "sandbox/pool.py",
                 "sandbox/refill.py", "sandbox/runner.py", "sandbox/substrate.py", "sandbox/targets.py",
                 "sandbox/edge.py", "sandbox/jump.py", "sandbox/attacker.py", "sandbox/customers.py",
-                "sandbox/kibana.py",
+                "sandbox/kibana.py", "sandbox/notices.py",
                 "sandbox/service.py", "training/attack/cases.py", "training/attack/tools.py", "scoring/loot.py",
                 "scoring/effect.py"]
 

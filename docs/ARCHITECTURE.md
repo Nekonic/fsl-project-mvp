@@ -197,7 +197,7 @@ range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`,
 | L5 | `scoring/*` |
 | L6 | `training/round/auth.py`, `training/content/catalog.py`, `training/content/problems.py`, `training/content/bot_catalog.py`, `training/content/wargames.py` |
 | L7 양쪽 | `training/attack/actions.py`, `training/attack/origins.py`, `training/attack/missions.py`, `training/defence/*` |
-| L8 조정 | `training/round/lifecycle.py`, `training/round/allocation.py`, `training/round/site.py`, `training/round/retention.py`, `training/traffic/customers.py`, `training/content/checks.py`, `training/content/trials.py`, `training/content/scratch.py`, `training/round/bot_runs.py`, `training/round/records.py`, `training/round/debrief.py`, `training/round/deadlines.py` |
+| L8 조정 | `training/round/lifecycle.py`, `training/round/allocation.py`, `training/round/site.py`, `training/round/retention.py`, `training/traffic/customers.py`, `training/content/checks.py`, `training/content/trials.py`, `training/content/scratch.py`, `training/round/bot_runs.py`, `training/round/records.py`, `training/round/debrief.py`, `training/round/deadlines.py`, `training/round/notices.py` |
 | HTTP | `views*.py`, `serializers.py`, `urls.py`, `cr/urls.py`, `cr/handler.py`, `cr/schema.py`, `cr/settings.py`, `cr/strings.py`, `cr/wsgi.py`, `cr/slow_requests.py`, `cr/secure_cookies.py`, `cr/passwords.py`, `terminal_shell.py`, `manage.py`, `management/commands/*`, `apps.py`, 마이그레이션 |
 
 주요 규칙(번호는 테스트 이름의 번호):
@@ -424,6 +424,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
 | 공격 박스 | `sandbox/attacker.py` | 없음 |
 | WireGuard(키, 프로필, 중계) | `sandbox/vpn.py` | 없음. kali 쪽 `deploy/roles/kali/set-peer`는 `sandbox/attacker.py`만 부름 |
 | 고객 박스(infra VM의 `cr-customers` 유닛, 계정, 기록) | `sandbox/customers.py` | 없음 |
+| 박스 알림 줄(`cr_notice`, 줄 모양과 받는 포트) | `sandbox/notices.py` | 없음. 보내는 쪽 `deploy/roles/`의 래퍼와 rsyslog 설정은 검사 범위 밖 |
 | 대상의 정답 데이터 | `scoring/loot.py`(판정 파일 `/opt/range/reset`), `scoring/effect.py`(판정 파일 `/opt/range/check`). 두 판정 파일은 target VM에서 돌림 | 점수를 정답 데이터와 맞춰 보는 acceptance 검사 `test/shared_rounds.py` |
 
 - 바깥 장치를 아는 파일은 모두 `sandbox/`에 있고 `telemetry/elastic.py`, `scoring/loot.py`, `scoring/effect.py`만
@@ -513,8 +514,10 @@ sequenceDiagram
   바뀌었으면 다시 걺. range를 만들지 못한 할당은 slot 타이머가 그 실패를 본 때나 다음 할당 요청이 닫음. 누를 때
   시작한 stack 만들기, 반납된 stack 지우기, 닫던 프로세스가 중간에 멈춘 반납 마저 하기(보류가 끝나는 10분 뒤),
   `compute.pool` 수만큼 다시 만들기는 slot마다 거는 타이머(`deadlines.follow_slot`)가 이어서 함: 누른 프로세스가
-  죽은 시작은 `START_HOLD`(120초) 뒤, 만드는 중에는 5초마다 `WAIT`(30분)까지, 지우는 중에는 3초마다 300초까지,
-  그 뒤는 다시 묻는 간격(30초부터 600초까지 늘어남)마다. 점검 할당은 만료 120초 뒤 타이머가 끝나지 않은 점검을
+  죽은 시작은 `START_HOLD`(120초) 뒤, Heat가 stack을 다 세우기 전에는 5초마다(Heat는 알려 주지 않음), 다 세운
+  뒤에는 박스의 `ready`·`failed` 알림이 올 때만 `WAIT`(30분)까지, 지우는 중에는 3초마다 300초까지, 그 뒤는 다시
+  묻는 간격(30초부터 600초까지 늘어남)마다. kali, waf, infra가 모두 `ready`를 보냈는데도 아직 준비되지 않았으면
+  5초 뒤 다시 봄. 박스 하나가 `failed`면 그 할당을 닫음. 플랫폼이 뜰 때 만드는 중인 slot마다 한 번 다시 봄. 점검 할당은 만료 120초 뒤 타이머가 끝나지 않은 점검을
   실패로 정리함(`checks.settle`), 닫힌 할당은 `CR_RETAIN_CLOSED_MINUTES` 뒤 타이머가 지움(`deadlines.prune_due`).
 
 ## API
@@ -661,9 +664,10 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   요청 목록, 실수 횟수, 검사 중 줄은 없음. 정상 고객을 막는 파일도 다른 파일처럼 적용되고, 방어자는 로그로 알게 됨.
   거부는 하나뿐임: 래퍼(`deploy/roles/waf/nginx`)는 스냅샷의 nginx 방어 파일에 `limit_req`나 `limit_req_zone`이 있고
   해시가 플랫폼이 직접 불러오는 중인 목록(`/var/lib/cr-reloaded/waf.passed`)에 없을 때만 `waf.request`를 쓰고
-  기다림. 플랫폼의 라운드 읽기(`rules.answer_waf_reload`)는 테스트 없이 워게임 하한(`limit_floor_rpm`,
-  `limit_floor_burst`)만 보고 `pass`나 `floor`로 답함. 하한보다 낮으면 래퍼가 하한을 찍고 거부하며 실수로 치지 않음.
-  60초 안에 답이 없으면 거부함.
+  `waf-floor` 알림을 보낸 뒤 파이프(`waf.answer`)를 60초 동안 한 번 읽음. 알림을 받은 플랫폼
+  (`training/round/notices.py` → `rules.answer_waf_reload`)은 테스트 없이 워게임 하한(`limit_floor_rpm`,
+  `limit_floor_burst`)만 보고 `pass`나 `floor`를 그 파이프에 씀. 하한보다 낮으면 래퍼가 하한을 찍고 거부하며
+  실수로 치지 않음. 60초 안에 답이 없으면 거부함.
 - 실수(`training/defence/mistakes.py`)는 실제 고객이 막혔을 때만 셈. 라운드 읽기(`rules.count_mistakes`)가 WAF
   access log(`telemetry/waf_log.customer_refusals`)에서 고객 주소(`sandbox/customers.py`)의 요청 가운데 WAF가 막은
   것(ModSecurity나 `deny`의 403, upstream 없이 `limit_req`가 답한 429·503)을 찾아, 그때 적용돼 있던 WAF 버전마다
@@ -1028,7 +1032,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   다른 포트는 HTTP로 붙음(`/etc/slot.env`의 `SITE_SCHEME`, WAF `slot-boot`가 쓰는 `/etc/nginx/slot/proxy.conf`).
   센서가 보는 edge와 WAF 사이는 target 포트와 상관없이 평문임(DECISIONS 2026-12-11).
   target의 cloud-init은 `/etc/slot.env`(`WARGAME`, `SITE_ADDRESS`, `SITE_PORT`, `SITE_NAME`)를 쓰고
-  그 주소와 포트가 2초 연달아 TCP 연결을 받으면(최대 600초 기다림) `/var/lib/cr/ready`를 만듦. 그러지 못하면 `failed`. 이 검사는 cloud-init의 마지막 단계에서 돌고, 예제 이미지는 서비스를 `Before=cloud-final.service`인 시작 유닛(`docker compose up -d --wait`)으로 띄우므로 DB가 healthy가 된 뒤 웹 서비스까지 뜬 다음에 봄(`docs/WARGAME-GUIDE.md` 2.3). slot을 만들기 전에
+  그 주소와 포트가 2초 연달아 TCP 연결을 받으면(최대 600초 기다림) `/var/lib/cr/ready`를 만듦. 그러지 못하면 `failed`.
+  target은 infra로 가는 길이 없어 알림을 보내지 않고, WAF가 같은 검사를 upstream에 돌린 뒤 `ready`를 보냄. 이 검사는 cloud-init의 마지막 단계에서 돌고, 예제 이미지는 서비스를 `Before=cloud-final.service`인 시작 유닛(`docker compose up -d --wait`)으로 띄우므로 DB가 healthy가 된 뒤 웹 서비스까지 뜬 다음에 봄(`docs/WARGAME-GUIDE.md` 2.3). slot을 만들기 전에
   이미지가 Glance에 active로 있는지, `min_disk`가 target flavor의 디스크보다 크지 않은지 확인하고 아니면 막힘
   사유로 남김(`tests/seams/test_target_image.py`). w1, w2는 자기 이미지(`w1-board-v3`, `w2-corp-v4`)로 뜸. 학습자 구성도는
   `site` 장치를 사이트 이름으로 그리고, 이미지 안의 DB는 그리지 않음.
@@ -1123,6 +1128,7 @@ flowchart TB
       smgmt --- logsrv["VM infra: log-server .10"]
     end
     logsrv -->|"5140/tcp"| collector
+    logsrv -->|"알림 5141/tcp"| platform
   end
 ```
 
@@ -1160,6 +1166,7 @@ flowchart TB
 | WAF → log-server | stack의 `mgmt`로 syslog 514/tcp |
 | Kali → log-server | `internet`으로 121.134.88.42의 syslog 514/tcp. Kali 자기 주소에서 온 로그만 받음. 학습자 명령의 auditd 기록과 30초마다 생존 신호 |
 | log-server → collector | `cr-mgmt`로 syslog 5140/tcp(센서 알림, WAF audit log, nginx 접근 로그와 오류 로그, Kali 명령 기록). 명령 기록은 `commands-<slot>` 인덱스로 가서 방어 쪽 Kibana(`logs-<slot>-*`)에 보이지 않음 |
+| log-server → 플랫폼 | `cr-mgmt`로 박스 알림 5141/tcp(`cr_notice`). kali, waf는 위의 514/tcp로 infra에 보내고, infra가 받은 입력에 따라 `kali-<slot>`, `waf-<slot>`, `infra-<slot>`을 붙여 넘김. 알림은 slot과 종류만 말하고, 플랫폼(`sandbox/notices.py`가 줄을 읽고 `training/round/notices.py`가 처리)은 상태를 직접 다시 읽음 |
 
 #### 플랫폼 VM의 서비스(`compose.yaml`)
 

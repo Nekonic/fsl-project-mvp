@@ -17,12 +17,17 @@ from training.round import lifecycle, records, retention
 from training.traffic import customers
 
 BUILD_FOLLOW_SECONDS = 5.0
+READY_RETRY_SECONDS = 5.0
 GONE_POLL_SECONDS = 3.0
 GONE_WAIT_SECONDS = 300.0
+READY_ROLES = frozenset({"kali", "waf", "infra"})
 
 logger = logging.getLogger(__name__)
 timers = clock.Timers(after_each=lambda: connection.close())
 deleting_since: dict[int, float] = {}
+said_ready: dict[int, set[str]] = {}
+slot_changes = threading.Condition()
+slot_generations: dict[int, int] = {}
 
 
 def round_end(round_id: int) -> tuple:
@@ -225,14 +230,50 @@ def follow_slot(number: int) -> None:
     followed(refill.standing(sandbox.store(), number))
 
 
+def slot_said_ready(number: int, role: str) -> None:
+    with slot_changes:
+        said_ready.setdefault(number, set()).add(role)
+
+
+def all_said_ready(number: int) -> bool:
+    with slot_changes:
+        return READY_ROLES <= said_ready.get(number, set())
+
+
+def slot_generation(number: int) -> int:
+    with slot_changes:
+        return slot_generations.get(number, 0)
+
+
+def slot_changed(number: int) -> None:
+    with slot_changes:
+        slot_generations[number] = slot_generations.get(number, 0) + 1
+        slot_changes.notify_all()
+
+
+def wait_for_slot(number: int, seen: int, seconds: float) -> bool:
+    with slot_changes:
+        return slot_changes.wait_for(lambda: slot_generations.get(number, 0) != seen, max(0.0, seconds))
+
+
+def build_due(held: refill.Refill, at: float) -> float:
+    if held.state == refill.CONFIGURING or not held.stood or all_said_ready(held.slot):
+        soon = READY_RETRY_SECONDS if held.stood else BUILD_FOLLOW_SECONDS
+        return max(at, min(at + soon, held.deadline))
+    return held.deadline
+
+
 def followed(held: refill.Refill) -> None:
     key, at = slot_refill(held.slot), timers.now()
     if held.state != refill.DELETING:
         deleting_since.pop(held.slot, None)
+    if not held.running:
+        with slot_changes:
+            said_ready.pop(held.slot, None)
     if held.state == refill.STARTING:
         timers.arm(key, held.deadline, lambda: advance_refill(held.slot))
     elif held.running:
-        timers.arm(key, max(at, min(at + BUILD_FOLLOW_SECONDS, held.deadline)), lambda: advance_refill(held.slot))
+        timers.arm(key, build_due(held, at), lambda: advance_refill(held.slot))
     elif held.state == refill.DELETING:
         since = deleting_since.setdefault(held.slot, at)
         if at - since < GONE_WAIT_SECONDS:
@@ -248,6 +289,13 @@ def followed(held: refill.Refill) -> None:
 
 def advance_refill(number: int) -> None:
     try:
+        stepped(number)
+    finally:
+        slot_changed(number)
+
+
+def stepped(number: int) -> None:
+    try:
         done = sandbox.advance_slot(number)
     except Exception:
         logger.exception("advancing the refill of slot %s failed", number)
@@ -258,6 +306,11 @@ def advance_refill(number: int) -> None:
     if done.state == refill.FAILED:
         allocations.close_failed_builds()
     followed(done)
+
+
+def advance_owed() -> None:
+    for owed in refill.owed(sandbox.store(), timers.now):
+        advance_refill(owed.slot)
 
 
 def guarded(what: str, work) -> None:
@@ -289,6 +342,7 @@ def arm_from_store() -> None:
         arm_check(held)
     guarded("settling the checks", lambda: checks.settle(now()))
     guarded("following the refills", follow_refills)
+    guarded("advancing the owed refills", advance_owed)
     guarded("handing out the site certificate", sandbox.hand_out_certificate)
 
 

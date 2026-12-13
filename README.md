@@ -275,6 +275,7 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 | 2222 | SSH 점프 호스트(플랫폼 컨테이너 안 sshd) | 학습자 PC의 `ssh`. 셸 없이 포워딩만. 공격 플레이어는 Kali 22번, 방어 플레이어는 WAF 22번과 infra 22번(`analyst`) |
 | 51820-51919/udp | WireGuard UDP 중계(플랫폼 컨테이너 안) | 학습자 PC의 WireGuard. 계정마다 포트 하나. 라운드 동안 그 판 Kali의 51820번(`cr-mgmt`)으로 넘김 |
 | 5140/tcp | collector | range infra VM의 log-server, `cr-mgmt`에서만 |
+| 5141/tcp | 박스 알림(플랫폼 컨테이너 안) | range infra VM의 log-server가 kali, waf, infra의 `cr_notice` 줄을 넘김, `cr-mgmt`에서만 |
 | 5601 | Kibana 직접 접속, VM loopback 전용 | ssh 터널. 인증 없음 |
 | 9200 | Elasticsearch, VM loopback 전용 | acceptance 테스트. 인증 없음 |
 

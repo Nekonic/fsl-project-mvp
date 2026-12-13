@@ -20,8 +20,8 @@ PERMIT = 'umask 077; mkdir -p "$(dirname "$1")"; printf "%s\\n" "$2" >> "$1"'
 FORGET = 'umask 077; mkdir -p "$(dirname "$1")"; : > "$1"'
 LISTED = 'grep -qxF "$2" "$1"'
 ASKED = 'cat "$1" 2>/dev/null; true'
-CLAIM = '[ "$(cat "$1" 2>/dev/null)" = "$3" ] && mv "$1" "$2"'
-ANSWER = 'umask 077; cat > "$1.new" && mv "$1.new" "$1" && rm -f "$2"'
+ANSWER_FLOOR = '[ -p "$1" ] && timeout "$2" dd of="$1" conv=nocreat status=none'
+FLOOR_WRITE_SECONDS = 10
 ASKED_SHA = re.compile(r"[0-9a-f]{64}")
 REMOVED = 'rm -f "$@"'
 REVOKE = ('[ -f "$1" ] || exit 0; umask 077; { grep -vxF "$2" "$1" || [ $? -eq 1 ]; } > "$1.new" '
@@ -34,6 +34,7 @@ READ_FILES = ('for f in "$@"; do dd if="$f" iflag=nofollow,nonblock status=none 
 WRITE_FILE = ('t=$(mktemp "$1.XXXXXX") || exit 1; '
               'if cat > "$t" && chmod 0644 "$t" && mv -f "$t" "$1"; then exit 0; fi; rm -f "$t"; exit 1')
 READ_STOCK = 'base64 -w0 "$1"'
+READ_AT = 'exec 9>>"$1.lock"; flock -s 9; cat "$1/at"'
 READ_SNAPSHOT = ('d=$1; shift; exec 9>>"$d.lock"; flock -s 9; cat "$d/at" || exit 1; '
                  f'for f in "$@"; do [ -f "$d$f" ] || exit 1; head -c {READ_UP_TO} "$d$f" | base64 -w0; echo; done')
 CRS_SETUP = "crs-setup.conf"
@@ -535,7 +536,7 @@ def forget_passed(gateway, config: WafConfig = WafConfig()) -> None:
 
 
 def forget_asked(gateway, config: WafConfig = WafConfig()) -> None:
-    ran = gateway(["sh", "-c", REMOVED, "sh", config.asked, config.claimed, config.answered])
+    ran = gateway(["sh", "-c", REMOVED, "sh", config.asked])
     if not ran.ok:
         raise WafUnreadable(f"could not clear the reload asked on the WAF: {ran.output.strip()[-300:]}")
 
@@ -556,15 +557,11 @@ def reload_asked(gateway, config: WafConfig = WafConfig()) -> str | None:
     return sha if ran.ok and ASKED_SHA.fullmatch(sha) else None
 
 
-def claimed(gateway, config: WafConfig, sha: str) -> bool:
-    return gateway(["sh", "-c", CLAIM, "sh", config.asked, config.claimed, sha]).ok
-
-
-def answer(gateway, config: WafConfig, sha: str, lines: Sequence[str]) -> None:
-    ran = gateway(["sh", "-c", ANSWER, "sh", config.answered, config.claimed],
-                  stdin="".join(f"{line}\n" for line in (sha, *lines)))
+def answer_floor(gateway, config: WafConfig, sha: str, lines: Sequence[str]) -> None:
+    ran = gateway(["sh", "-c", ANSWER_FLOOR, "sh", config.answers, str(FLOOR_WRITE_SECONDS)],
+                  stdin="".join(f"{line}\n" for line in (sha, *lines)), timeout=FLOOR_WRITE_SECONDS + 30)
     if not ran.ok:
-        raise WafUnreadable(f"could not answer the reload on the WAF: {ran.output.strip()[-300:]}")
+        raise WafUnreadable(f"no reload on the WAF waited for the floor answer: {ran.output.strip()[-300:]}")
 
 
 @contextmanager
@@ -604,6 +601,12 @@ def _reloaded_with(merged: dict[str, str], previous: dict[str, str], gateway, co
     gateway(["sh", "-c", config.reload])
     raise refused("nginx started no worker on the new files, rolled back",
                   [problem(None, None, "nginx started no worker on the new files, rolled back")])
+
+
+def reloaded_at(gateway, config: WafConfig = WafConfig()) -> float | None:
+    ran = gateway(["sh", "-c", READ_AT, "sh", config.snapshot])
+    said = ran.output.strip()
+    return float(said) if ran.ok and re.fullmatch(r"\d+(\.\d+)?", said) else None
 
 
 def reloaded(gateway, config: WafConfig = WafConfig()) -> Reloaded | None:

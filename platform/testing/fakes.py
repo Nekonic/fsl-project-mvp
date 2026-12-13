@@ -277,6 +277,10 @@ class SensorNode(Recorded):
 
     def __call__(self, argv, stdin=None, timeout=60.0) -> Ran:
         one = self.note(argv, stdin, timeout)
+        if argv[:3] == ["sh", "-c", suricata.READ_AT]:
+            if self.sensor is None or self.sensor.snapshot is None:
+                return Ran(1, "cat: /var/lib/cr-reloaded/ids/at: No such file or directory")
+            return Ran(0, f"{self.sensor.snapshot_at:.9f}\n")
         if argv[:3] == ["sh", "-c", suricata.READ_SNAPSHOT]:
             if self.sensor is None or self.sensor.snapshot is None:
                 return Ran(1, "cat: /var/lib/cr-reloaded/ids/at: No such file or directory")
@@ -338,7 +342,6 @@ class Gateway(Recorded):
     stock_setup: str = 'SecAction "id:900990,phase:1,pass,t:none,nolog,setvar:tx.crs_setup_version=4251"\n'
     passed: list[str] = field(default_factory=list)
     asked: str | None = None
-    claimed: str | None = None
     reload_answer: str | None = None
 
     def edited(self, path: str, text: str, reloaded: bool) -> None:
@@ -366,16 +369,13 @@ class Gateway(Recorded):
                                   for path in argv[4:]))
         if argv[:3] == ["sh", "-c", crs.ASKED]:
             return Ran(0, f"{self.asked}\n" if self.asked else "")
-        if argv[:3] == ["sh", "-c", crs.CLAIM]:
-            if self.asked is None or self.asked != argv[6]:
+        if argv[:3] == ["sh", "-c", crs.ANSWER_FLOOR]:
+            if self.asked is None:
                 return Ran(1, "")
-            self.claimed, self.asked = self.asked, None
-            return OK
-        if argv[:3] == ["sh", "-c", crs.ANSWER]:
-            self.reload_answer, self.claimed = stdin, None
+            self.reload_answer, self.asked = stdin, None
             return OK
         if argv[:3] == ["sh", "-c", crs.REMOVED]:
-            self.asked = self.claimed = self.reload_answer = None
+            self.asked = self.reload_answer = None
             return OK
         if argv[:3] == ["sh", "-c", crs.PERMIT]:
             self.passed.append(argv[5])
@@ -390,6 +390,10 @@ class Gateway(Recorded):
             return OK
         if argv[:3] == ["sh", "-c", crs.READ_STOCK]:
             return Ran(0, base64.b64encode(self.stock_setup.encode()).decode())
+        if argv[:3] == ["sh", "-c", crs.READ_AT]:
+            if self.snapshot is None:
+                return Ran(1, "cat: /var/lib/cr-reloaded/waf/at: No such file or directory")
+            return Ran(0, f"{self.snapshot_at:.9f}\n")
         if argv[:3] == ["sh", "-c", crs.READ_SNAPSHOT]:
             if self.snapshot is None:
                 return Ran(1, "cat: /var/lib/cr-reloaded/waf/at: No such file or directory")

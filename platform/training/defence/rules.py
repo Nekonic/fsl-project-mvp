@@ -509,8 +509,10 @@ def answer_waf_reload(found: Round) -> None:
     live = crs.read(gateway, waf)
     answered = (crs.too_large(live, waf) or (["changed"] if crs.loaded_sha(live, waf) != sha else [])
                 or floor_refusal(found, live) or ["pass"])
-    if crs.claimed(gateway, waf, sha):
-        crs.answer(gateway, waf, sha, answered)
+    try:
+        crs.answer_floor(gateway, waf, sha, answered)
+    except crs.WafUnreadable as unread:
+        logger.warning("round %s: %s", found.pk, unread)
 
 
 def replay_waf_versions(found: Round, waiting: bool = False) -> bool:
@@ -547,7 +549,10 @@ def record_ids_terminal_reload(found: Round) -> bool:
     if head is None:
         return False
     try:
-        snapshot = suricata.reloaded(*sensor_node(found))
+        node, sensor = sensor_node(found)
+        if suricata.reloaded_at(node, sensor) in (None, head.reload_seen):
+            return False
+        snapshot = suricata.reloaded(node, sensor)
         if snapshot is None or snapshot.at == head.reload_seen:
             return False
         measured = suricata.snapshot_refusals(snapshot)
@@ -567,6 +572,8 @@ def record_waf_terminal_reload(found: Round) -> bool:
         return False
     gateway, waf = gateway_of(found)
     try:
+        if crs.reloaded_at(gateway, waf) in (None, head.reload_seen):
+            return False
         snapshot = crs.reloaded(gateway, waf)
         if snapshot is None or snapshot.at == head.reload_seen:
             return False

@@ -6,6 +6,7 @@ import pytest
 from sandbox import cloud_config as cloud
 from sandbox import declaration
 from sandbox import fabric
+from sandbox import notices
 from sandbox import openstack
 
 INSIDE = cloud.read(cloud.EXAMPLE).inside
@@ -124,11 +125,14 @@ def test_the_fabric_s_groups_admit_only_ntp_to_the_platform_and_only_the_platfor
         {"security_group_id": groups[fabric.REACH_GROUP], "direction": "ingress", "ethertype": "IPv4",
          "protocol": "tcp", "port_range_min": 5140, "port_range_max": 5140,
          "remote_group_id": groups[fabric.SENDERS_GROUP]},
+        {"security_group_id": groups[fabric.REACH_GROUP], "direction": "ingress", "ethertype": "IPv4",
+         "protocol": "tcp", "port_range_min": 5141, "port_range_max": 5141,
+         "remote_group_id": groups[fabric.SENDERS_GROUP]},
         {"security_group_id": groups[fabric.MANAGEMENT_GROUP], "direction": "ingress",
          "ethertype": "IPv4", "remote_group_id": groups[fabric.REACH_GROUP]},
     ], key=repr), (
         "a slot node's control port lets in only the platform, and the platform's port takes nothing a "
-        "slot starts but NTP, and syslog from the infra nodes alone"
+        "slot starts but NTP, and syslog and the boxes' notices from the infra nodes alone (Part 1 S2)"
     )
 
 
@@ -168,6 +172,16 @@ def test_a_fabric_whose_slot_groups_still_hold_open_egress_is_confined_on_the_ne
 
     assert adapter.plan_fabric().confine == ()
     assert not any(rule["id"].startswith("open-") for rule in cloud.rules)
+
+def test_a_fabric_made_before_the_notice_port_admits_it_on_the_next_bring_up(cloud, adapter):
+    adapter.ensure_fabric()
+    cloud.rules = [rule for rule in cloud.rules if rule.get("port_range_min") != fabric.NOTICE_PORT]
+
+    assert adapter.plan_fabric().notice and not adapter.plan_fabric().clean
+    adapter.ensure_fabric()
+
+    assert not adapter.plan_fabric().notice and adapter.plan_fabric().clean
+    assert fabric.NOTICE_PORT == notices.PORT
 
 def test_the_platform_joins_management_through_a_port_in_the_reach_group(cloud, platform):
     platform.ensure_fabric()

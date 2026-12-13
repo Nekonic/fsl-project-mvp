@@ -10,6 +10,7 @@ from pathlib import Path
 import yaml
 
 from cr.config import RANGE_TEMPLATE, SITE_PORTS, site_name, site_scheme
+from sandbox import notices
 from sandbox.runner import RangeUnavailable
 
 ROLES = ("kali", "infra", "waf", "target")
@@ -339,26 +340,37 @@ def slot_env(values: dict[str, str]) -> str:
     return "".join(f"{key}={shlex.quote(value)}\n" for key, value in values.items())
 
 
-def booted(role: str, answers: str = "") -> str:
+def booted(role: str, answers: str = "", site: tuple[str, int] | None = None) -> str:
     units = " ".join(BOOTS[role])
     answered = (f" && for _ in $(seq {ANSWER_WAIT}); do {answers} >/dev/null 2>&1 && break; sleep 1; done"
                 f" && {answers}" if answers else "")
-    return (f"install -d -m 0755 {STATE}; if systemctl start {units}{answered}; then touch {READY}; "
-            f"else {{ systemctl --no-pager --lines=20 status {units}; }} > {FAILED} 2>&1; touch {FAILED}; fi")
+    upstream = f" && {{ {steadily(*site)}; [ $steady -ge {SITE_STEADY} ]; }}" if site else ""
+    silent = f" [ \"${{steady:-0}}\" -ge {SITE_STEADY} ] || echo '{silence(*site)}';" if site else ""
+    return (f"install -d -m 0755 {STATE}; if systemctl start {units}{answered}{upstream}; then touch {READY}; "
+            f"{notices.command(notices.READY)}; "
+            f"else {{ systemctl --no-pager --lines=20 status {units};{silent} }} > {FAILED} 2>&1; touch {FAILED}; "
+            f"{notices.command(notices.FAILED)}; fi")
 
 
 def answering(address: str, port: int) -> str:
     return f"timeout 2 bash -c '</dev/tcp/{address}/{port}'"
 
 
-def site_booted(address: str, port: int) -> str:
+def steadily(address: str, port: int) -> str:
     probe = answering(address, port)
-    return (f"install -d -m 0755 {STATE}; steady=0; for _ in $(seq {SITE_WAIT}); do "
+    return (f"steady=0; for _ in $(seq {SITE_WAIT}); do "
             f"if {probe} >/dev/null 2>&1; then steady=$((steady + 1)); else steady=0; fi; "
-            f"[ $steady -ge {SITE_STEADY} ] && break; sleep 1; done; "
+            f"[ $steady -ge {SITE_STEADY} ] && break; sleep 1; done")
+
+
+def silence(address: str, port: int) -> str:
+    return f"{address}:{port} did not answer {SITE_STEADY} s in a row within {SITE_WAIT} s"
+
+
+def site_booted(address: str, port: int) -> str:
+    return (f"install -d -m 0755 {STATE}; {steadily(address, port)}; "
             f"if [ $steady -ge {SITE_STEADY} ]; then touch {READY}; "
-            f"else echo '{address}:{port} did not answer {SITE_STEADY} s in a row within {SITE_WAIT} s' > {FAILED}; "
-            f"touch {FAILED}; fi")
+            f"else echo '{silence(address, port)}' > {FAILED}; touch {FAILED}; fi")
 
 
 def managed_by(user: str, key: str) -> list:
@@ -384,10 +396,11 @@ def user_data(node: str, role: str, env: dict[str, str], collector: str, manager
     return text
 
 
-def boot_of(definition: Definition, role: str) -> str:
-    if role != "target":
-        return ""
-    return site_booted(definition.site_address, definition.target.port)
+def boot_of(definition: Definition, role: str, answers: str = "") -> str:
+    if role == "target":
+        return site_booted(definition.site_address, definition.target.port)
+    upstream = UPSTREAM.fullmatch(definition.filling("waf").upstream) if role == "waf" else None
+    return booted(role, answers, (upstream[1], int(upstream[2])) if upstream else None)
 
 
 def plan(definition: Definition, slot: int, origins, chosen_origin: str, collector: str,
@@ -405,10 +418,10 @@ def plan(definition: Definition, slot: int, origins, chosen_origin: str, collect
     nodes = []
     for name, role in definition.nodes.items():
         env = environment(definition, ports, role, slot, upstream, collector, customers, site)
+        answers = definition.answers.get(name, "")
         nodes.append(Node(name=name, role=role, ports=tuple(port for port in ports if port.node == name),
-                          user_data=user_data(name, role, env, collector, manager,
-                                              definition.answers.get(name, ""),
+                          user_data=user_data(name, role, env, collector, manager, answers,
                                               named_on_boot(definition, ports, role, site),
-                                              boot_of(definition, role)), env=env))
+                                              boot_of(definition, role, answers)), env=env))
     logged = next(port.lan for port in ports if port.device == definition.filling("log-server").name)
     return Plan(slot=slot, wargame=definition.wargame, lans=lans, nodes=tuple(nodes), logged=logged)

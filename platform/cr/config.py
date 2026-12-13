@@ -126,8 +126,7 @@ class WafConfig:
     snapshot: str = f"{RELOAD_SNAPSHOTS}/waf"
     passed: str = f"{RELOAD_SNAPSHOTS}/waf.passed"
     asked: str = f"{RELOAD_SNAPSHOTS}/waf.request"
-    claimed: str = f"{RELOAD_SNAPSHOTS}/waf.claimed"
-    answered: str = f"{RELOAD_SNAPSHOTS}/waf.result"
+    answers: str = f"{RELOAD_SNAPSHOTS}/waf.answer"
 
 
 RANGE_TLS = "/data/range-tls"

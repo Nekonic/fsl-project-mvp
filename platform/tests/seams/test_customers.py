@@ -69,10 +69,14 @@ def test_starting_writes_the_plan_empties_the_records_and_starts_the_unit():
     assert f"systemctl start {customers.SERVICE}" in sent.argv[3]
 
 
-def test_a_running_unit_only_takes_the_new_plan():
+def test_a_running_unit_only_takes_the_new_plan_and_is_told_to_read_it():
     box = FakeRunner().answer("systemctl", "cr.customers=changed\n")
 
     assert customers.run(box, "{}") is False
+    script = box.sent[0].argv[3]
+    assert (script.index(f"mv {customers.PLAN}.new {customers.PLAN}")
+            < script.index(f"systemctl kill -s HUP {customers.SERVICE}") < script.index("cr.customers=changed")), (
+        "Part 1 M4: the program read its plan every second; it rereads it when told")
 
 
 def test_stopping_removes_the_plan_and_stops_the_unit():

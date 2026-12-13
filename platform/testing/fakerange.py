@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from sandbox.fabric import Plan as FabricPlan
-from sandbox.pool import DELETING, READY, Plan
+from sandbox.pool import COMPLETE, DELETING, READY, Plan
 from sandbox.runner import Drifted, Node, Segment, Shape
 from sandbox.wiring import Wiring
 from testing.fakes import BOARD_TRUTH, FakeEdge, FakeRunner, Gateway, Sensor, SensorNode, board_runner
@@ -120,6 +120,7 @@ class FakeSlot(AttackRange):
     stack_state: str = READY
     deletes_at_once: bool = True
     fails_to_build: str = ""
+    setup: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self):
         super().__post_init__()
@@ -164,7 +165,9 @@ class FakeSlot(AttackRange):
         if self.fails_to_build:
             raise Drifted(self.fails_to_build)
         self.stood, self.stack_state = wargame or self.stood or ASSIGNED.get(self.slot, ""), READY
-        return Plan(standing=((f"cr-slot-{self.slot}-kali", "server", "ACTIVE"),), stack_id=f"fresh-{self.slot}")
+        standing = ((f"cr-slot-{self.slot}-kali", "server", "ACTIVE"),) + tuple(
+            (f"cr-slot-{self.slot}-{role}", f"server-{role}", status) for role, status in self.setup.items())
+        return Plan(standing=standing, stack_id=f"fresh-{self.slot}", stack=COMPLETE)
 
     def configure_slot(self):
         self.configured += 1

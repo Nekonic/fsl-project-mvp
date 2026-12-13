@@ -28,6 +28,7 @@ EVE_NAMES_PCAP = "outputs.0.eve-log.pcap-file=true"
 ALERT_LINE = '"event_type":"alert"'
 LOGGING_OFF = re.compile(r"[(;]\s*config\s*:\s*logging\b", re.IGNORECASE)
 MOST_BYTES = 2_000_000
+READ_AT = 'exec 9>>"$1.lock"; flock -s 9; cat "$1/at"'
 READ_SNAPSHOT = ('exec 9>>"$1.lock"; flock -s 9; cat "$1/at" || exit 1; s=$(wc -c < "$1$2") || exit 1; echo "$s"; '
                  '[ "$s" -gt "$3" ] || cat "$1$2"')
 
@@ -121,6 +122,12 @@ def refusals(text: str) -> list[RuleError]:
 
 def loaded_sha(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
+
+
+def reloaded_at(node, config: SensorConfig) -> float | None:
+    ran = node(["sh", "-c", READ_AT, "sh", config.snapshot])
+    said = ran.output.strip()
+    return float(said) if ran.ok and re.fullmatch(r"\d+(\.\d+)?", said) else None
 
 
 def reloaded(node, config: SensorConfig) -> Reloaded | None:

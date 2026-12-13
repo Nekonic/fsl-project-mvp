@@ -7,10 +7,8 @@ ANALYST=analyst
 SNAPSHOT=/var/lib/cr-reloaded/waf
 PASSED=/var/lib/cr-reloaded/waf.passed
 REQUEST=/var/lib/cr-reloaded/waf.request
-CLAIMED=/var/lib/cr-reloaded/waf.claimed
-RESULT=/var/lib/cr-reloaded/waf.result
+ANSWERS=/var/lib/cr-reloaded/waf.answer
 WAIT=60
-GRACE=30
 CRS=/etc/nginx/modsecurity/crs
 DEFENCE_FILES="$CRS/crs-setup.conf $CRS/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf $CRS/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf /etc/nginx/defence/http.conf /etc/nginx/defence/server.conf"
 SITE_FILES="/etc/nginx/defence/http.conf /etc/nginx/defence/server.conf"
@@ -115,7 +113,7 @@ listed() {
 }
 
 told() {
-  sed -n "s/^$1 //p" "$RESULT"
+  printf '%s\n' "$answer" | sed -n "s/^$1 //p"
 }
 
 shown() {
@@ -134,25 +132,23 @@ shown() {
   esac
 }
 
-checked() {
-  rm -f "$RESULT" "$CLAIMED"
+asked_floor() {
+  rm -f "$ANSWERS"
+  mkfifo -m 0600 "$ANSWERS"
   printf '%s\n' "$1" > "$REQUEST.new"
   mv "$REQUEST.new" "$REQUEST"
-  waited=0
-  until [ "$(head -n 1 "$RESULT" 2>/dev/null)" = "$1" ]; do
-    if [ "$waited" -ge "$WAIT" ] && rm "$REQUEST" 2>/dev/null; then
-      echo "적용하지 않음. limit_req 하한 확인 응답 없음." >&2
-      exit 1
-    fi
-    if [ "$waited" -ge $((WAIT + GRACE)) ]; then
-      rm -f "$CLAIMED"
-      echo "적용하지 않음. limit_req 하한 확인 응답 없음." >&2
-      exit 1
-    fi
-    sleep 1
-    waited=$((waited + 1))
-  done
-  verdict=$(sed -n 2p "$RESULT")
+  logger -t cr_notice waf-floor || true
+  answer=$(timeout "$WAIT" cat "$ANSWERS" 2>/dev/null || true)
+  rm -f "$REQUEST" "$ANSWERS"
+  if [ -z "$answer" ]; then
+    echo "적용하지 않음. limit_req 하한 확인 응답 없음." >&2
+    exit 1
+  fi
+  if [ "$(printf '%s\n' "$answer" | sed -n 1p)" != "$1" ]; then
+    shown unread
+    exit 1
+  fi
+  verdict=$(printf '%s\n' "$answer" | sed -n 2p)
   [ "$verdict" = pass ] && return 0
   shown "$verdict"
   exit 1
@@ -217,7 +213,7 @@ if [ "$*" != "-s reload" ]; then
 fi
 sha=$(loaded_sha "$staged")
 if ! listed "$sha" && limited "$staged"; then
-  checked "$sha"
+  asked_floor "$sha"
 fi
 "$NGINX" -t
 before=$(workers)
@@ -233,3 +229,4 @@ exec 9>>"$SNAPSHOT.lock"
 flock 9
 rm -rf "$SNAPSHOT"
 mv "$staged" "$SNAPSHOT"
+logger -t cr_notice waf-reload || true

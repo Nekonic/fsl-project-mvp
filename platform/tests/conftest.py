@@ -83,6 +83,7 @@ def forget_armed_timers():
     if deadlines is not None:
         deadlines.timers.clear()
         deadlines.deleting_since.clear()
+        deadlines.said_ready.clear()
 
 
 @pytest.fixture(autouse=True)

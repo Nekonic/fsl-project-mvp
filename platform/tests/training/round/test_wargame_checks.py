@@ -72,6 +72,7 @@ def checking(cloud, settings, tmp_path, monkeypatch):
     cloud.shares = {}
     monkeypatch.setattr(checks, "threaded", lambda work: work())
     monkeypatch.setattr(checks, "pause", lambda seconds: sandbox.advance_refills())
+    monkeypatch.setattr(checks, "range_pause", lambda seconds: sandbox.advance_refills())
     monkeypatch.setattr(checks.defence, "check_alerts", every_attack_alerted)
     monkeypatch.setattr(checks.marked_alerts, "Marked", watching())
     ticks = itertools.count()
@@ -365,7 +366,7 @@ def test_a_check_whose_allocation_has_not_expired_is_left_running(as_staff, clou
 def test_a_check_whose_range_did_not_build_fails_with_the_build_s_reason_and_closes_its_allocation(
         as_staff, checking, monkeypatch):
     drafted("w1")
-    monkeypatch.setattr(checks, "pause", lambda seconds: build_failed(1, "no active image in Glance"))
+    monkeypatch.setattr(checks, "range_pause", lambda seconds: build_failed(1, "no active image in Glance"))
 
     allocation_id = as_staff.post("/api/staff/wargames/w1/check/").json()["allocation"]
     progress = as_staff.get("/api/staff/wargames/w1/check/").json()
@@ -382,7 +383,7 @@ def test_a_check_whose_build_failed_on_its_refill_timer_keeps_the_build_s_reason
         build_failed(1, "no active image in Glance")
         deadlines.advance_refill(1)
 
-    monkeypatch.setattr(checks, "pause", refill_pass)
+    monkeypatch.setattr(checks, "range_pause", refill_pass)
 
     allocation_id = as_staff.post("/api/staff/wargames/w1/check/").json()["allocation"]
     progress = as_staff.get("/api/staff/wargames/w1/check/").json()
@@ -395,7 +396,7 @@ def test_a_check_whose_build_failed_on_its_refill_timer_keeps_the_build_s_reason
 def test_a_progress_read_while_the_failed_range_is_returned_keeps_the_build_s_reason(
         as_staff, checking, monkeypatch):
     drafted("w1")
-    monkeypatch.setattr(checks, "pause", lambda seconds: build_failed(1, "no active image in Glance"))
+    monkeypatch.setattr(checks, "range_pause", lambda seconds: build_failed(1, "no active image in Glance"))
     slot = checking.in_slot(1)
     deleting = type(slot).reset_slot
 
