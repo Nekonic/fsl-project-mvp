@@ -62,7 +62,7 @@ VM 네 대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니�
 | VM | 역할 |
 |---|---|
 | kali | 공격 박스. 공격 출발지 IP를 가짐 |
-| infra | 라우터, 사이트 HTTPS를 받는 nginx, Suricata 센서, 로그 중계, 정상 고객 트래픽 |
+| infra | 라우터, 사이트 HTTPS를 받아 WAF로 넘기는 nginx, 모든 사이트 요청과 WAF 응답 기록, Suricata 센서, 로그 중계, 정상 고객 트래픽 |
 | waf | nginx, ModSecurity, CRS |
 | target | 워게임의 앱(board 또는 corp) |
 

@@ -38,7 +38,8 @@ def test_crs_refusing_every_attack_spends_no_origin(blocked_round):
 
     assert refused, "the block-everything WAF files refused none of the attacks"
     assert blocked_round["spent"] == [], (
-        f"a CRS 403 spends nothing; only an nginx deny or limit_req in the WAF's error log does: {blocked_round['spent']}")
+        "a CRS 403 spends nothing; only a reloaded WAF version whose nginx deny covers the origin does: "
+        f"{blocked_round['spent']}")
     assert state["remaining"]["spent"] == [] and state["remaining"]["left"] == len(state["origins"]), state["remaining"]
     assert all(origin["spent_at"] is None for origin in state["origins"]), state["origins"]
 

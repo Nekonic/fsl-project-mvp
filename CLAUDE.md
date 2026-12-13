@@ -207,9 +207,9 @@ replay test refused none of the round's benign cases, replayed those actions'
 own requests under fresh markers, and the WAF refused the attack among them: every replayed action with an
 alert that survives `expect`, or every replayed case attack when none has
 one, or any one when only free requests were replayed. An action `limit_req` refused live (every
-logged request of it a 429 or 503 with no upstream) is not replayed
+request of it the edge recorded a 429 or 503 with no upstream answer) is not replayed
 (2026-12-11); a tool run or a declared tool case is not replayed either
-(2026-11-22), and a free POST, PUT or PATCH from the WAF access log is
+(2026-11-22), and a free POST, PUT or PATCH from the edge's record is
 replayed without its body and left out of the judgement (2026-11-25). An IDS version never counts: the IDS only
 alerts. The time from the objective's first attack action to the first
 response is reported beside the marks, a number whenever response is O, in
@@ -220,21 +220,30 @@ first replays every WAF version reloaded in the terminal not yet replayed
 (waiting while another replay holds the scratch instead), checks again whether
 a third mistake came first, and then judges; until then the score is
 `pending` (2026-12-13). The attacker's requests it uses (the fall time, the
-free actions, the replay, the mission steps and the traffic view) are still
-read from the WAF access log, as above.
+free actions, the replay's list and the actions `limit_req` refused, the
+mission steps and the traffic view) come from the edge's record: the edge on
+the infra VM ends the sites' TLS and passes every request to the WAF, so it
+sees each one with the WAF's answer, and it records every request it passes
+or answers itself with that answer and the site's own status, which the WAF
+names in `X-Upstream-Status`, in `logs-edge-<slot>`, an index the defender's
+Kibana does not show. Nothing in the platform reads the WAF's access or error
+log; they reach the defender's Kibana. ModSecurity's audit records and
+Suricata's alerts stay the alerts (2026-12-13, user-orders #210: "WAF로그를
+왜읽어? 읽으면 안돼", and after the capture-point map "edge 로그 (추천)").
 
 An alert survives `expect` when its signature does not also fire on benign
 traffic and, where the case names a substring its signature should match,
 mentions it; so an action with no `expect`, a free action among them, is
-detected only by an alert whose signature no benign request drew. The WAF
-access-log line of a request nginx refused with a 403 (a `deny`; a request
-ModSecurity refused has its audit record) is no alert: it stays in the alert
-list and Kibana but counts neither for detection nor as the first alert
-(2026-12-12); nginx's own 400 for a request it could not parse, at the WAF or
-the edge, is one (2026-11-16). A free action (a request, tool run, command or
-site-pane request with no declared case, or a request in the WAF access log
-from one of the round's attacker origins, current or spent, that no marker of
-an action sent from that same origin names) is attributed to objectives by its origin like a case, and
+detected only by an alert whose signature no benign request drew. The
+edge's record of a request the WAF refused itself with a 403 (a `deny`; a
+request ModSecurity refused has its audit record) is no alert: it stays in
+the alert list, and the WAF's access line of it in Kibana, but counts neither
+for detection nor as the first alert (2026-12-12); nginx's own 400 for a
+request it could not parse, at the WAF or the edge, is one (2026-11-16). A
+free action (a request, tool run, command or site-pane request with no
+declared case, or a request in the edge's record from one of the round's
+attacker origins, current or spent, that no marker of an action sent from
+that same origin names) is attributed to objectives by its origin like a case, and
 the result page counts it apart under `free_actions`.
 
 There is no per-case TP, FP, FN, TN score and no screen shows one (2026-11-29, the
@@ -315,7 +324,11 @@ debrief say so. An AI defender is never counted.
   its ground truth is orthogonal to the detector.
 - The isolation seams hold (paths under `platform/`):
   `telemetry/elastic.py` is the only file that knows Elasticsearch, the
-  ingest pipeline included; `sandbox/suricata.py` the only one that knows the
+  ingest pipeline and the edge's request record (`logs-edge-<slot>`, the
+  attacker requests the judge keeps) included, and nothing in the platform
+  reads the WAF's access or error log: only `sandbox/kibana.py` names them,
+  for the defender's Kibana views (`platform/tests/seams/test_waf_log_unread.py`);
+  `sandbox/suricata.py` the only one that knows the
   Suricata process (rule file, `-T`, the offline `-r` run, reload, packet
   capture); `sandbox/crs.py` the only one that knows the CRS/ModSecurity
   configuration, the nginx reload and the scratch test instance;

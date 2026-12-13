@@ -25,7 +25,7 @@
 | range | 할당마다 Heat stack 하나. VM 네 개 | 공격과 방어가 실제로 일어나는 곳 |
 | `kali` | range의 VM | 공격 박스. 공격 쪽 터미널과 도구, 출발지 주소 |
 | `waf` | range의 VM | nginx와 ModSecurity(CRS). 방어 쪽이 WAF 파일을 고침 |
-| `infra` | range의 VM | edge 라우터, Suricata 센서, 로그 중계, 정상 고객 프로그램 |
+| `infra` | range의 VM | edge 라우터와 그 요청 기록, Suricata 센서, 로그 중계, 정상 고객 프로그램 |
 | `target` | range의 VM | 워게임의 대상 앱. 목표를 잃었는지 이 앱의 데이터가 정함 |
 
 ### 한 라운드의 흐름
@@ -429,7 +429,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
 
 | 대상 | 주인 파일 | 코드에 남은 예외 |
 |---|---|---|
-| Elasticsearch(검색, ingest 파이프라인 등록) | `telemetry/elastic.py` | Elasticsearch 설정 자체를 보는 acceptance 검사 `test/test_event_time.py`, `test/test_geoip_durable.py`, `test/test_origin_placement.py`, `test/test_waf_geolocation.py` |
+| Elasticsearch(검색, ingest 파이프라인 등록, 판정이 읽는 edge 요청 기록 `logs-edge-<slot>`) | `telemetry/elastic.py` | Elasticsearch 설정 자체를 보는 acceptance 검사 `test/test_event_time.py`, `test/test_geoip_durable.py`, `test/test_origin_placement.py`, `test/test_waf_geolocation.py` |
 | 패킷 캡처(`tcpdump`) | `sandbox/suricata.py` | 없음 |
 | Suricata 프로세스(`-T`, `suricatasc`, reload, af-packet) | `sandbox/suricata.py` | 공용 range `deploy/range/topology.yaml`의 센서 장치 `cr-ids`가 룰 파일과 reload 명령을 적음 |
 | CRS/ModSecurity 설정과 nginx reload | `sandbox/crs.py` | `cr/config.py`의 기본값(WAF 파일 경로, reload 명령). 공용 range `deploy/range/topology.yaml`의 WAF 장치 `cr-waf`가 `files:`(방어 쪽이 고치는 WAF 파일)와 reload를 적음. acceptance 드라이버 `test/plays.py`가 WAF 터미널로 WAF 파일에 CRS 룰 텍스트를 씀 |
@@ -445,6 +445,9 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
 | 박스 알림 줄(`cr_notice`, 줄 모양과 받는 포트) | `sandbox/notices.py` | 없음. 보내는 쪽 `deploy/roles/`의 래퍼와 rsyslog 설정은 검사 범위 밖 |
 | 대상의 정답 데이터 | `scoring/loot.py`(판정 파일 `/opt/range/reset`), `scoring/effect.py`(판정 파일 `/opt/range/check`). 두 판정 파일은 target VM에서 돌림 | 점수를 정답 데이터와 맞춰 보는 acceptance 검사 `test/shared_rounds.py` |
 
+- 플랫폼은 WAF 접근 로그와 오류 로그를 읽지 않음. 두 로그의 이름이 나오는 코드는 방어자 Kibana의 필드 스크립트를 만드는
+  `sandbox/kibana.py` 하나이고, 플랫폼의 검색은 모두 읽을 모듈(`suricata`, `modsecurity`, `edge_record`, `kali_audit`)을
+  적음. `platform/tests/seams/test_waf_log_unread.py`가 지킴(DECISIONS 2026-12-13).
 - 바깥 장치를 아는 파일은 모두 `sandbox/`에 있고 `telemetry/elastic.py`, `scoring/loot.py`, `scoring/effect.py`만
   예외임. 공격 쪽(Kali)과 방어 쪽(WAF와 센서 호스트의 `analyst`) 터미널이 같은 점프 권한(`sandbox/jump.py`)을 쓰고,
   `training/attack`과 `training/defence`는 서로 import하지 않으므로 공용 경계가 어느 한쪽에 있으면 안 됨.
@@ -552,6 +555,20 @@ sequenceDiagram
   보낸 뒤 그 알림을 Elasticsearch에서 찾는 읽기(1초마다 최대 15초, `checks.LIVE_WAIT_SECONDS`,
   `trials.ALERTS_WAIT_SECONDS`). 앞의 둘은 Heat가 이 프로젝트에 아무것도 보내지 않기 때문이고, 마지막은 스태프 작업
   하나 안에서 끝나는 정해진 기다림이지 게임 상태가 아님.
+- 그 밖에 남은 기다림은 모두 동작 하나 안에서 정해진 시간까지만 돌고, 라운드나 slot 상태를 읽지 않음.
+  - 박스가 부팅을 마칠 때 1초마다 봄. infra는 센서와 edge가 답할 때까지 300초(`stack_plan.ANSWER_WAIT`), WAF는
+    사이트 포트가 2초 연달아 답할 때까지 600초(`SITE_STEADY`, `SITE_WAIT`)이고, 그 뒤 `ready`나 `failed` 알림을 보냄.
+    target은 알림을 보내지 않으므로 WAF가 물음.
+  - nginx reload 뒤 새 worker가 뜰 때까지 0.1초마다 봄. 플랫폼이 쓴 버전은 5초(`crs.SETTLE_POLLS`), 터미널 래퍼는
+    10초까지. 임시 인스턴스의 upstream도 0.1초마다 5초까지(`crs.READY_POLLS`).
+  - 패킷 캡처가 듣기 시작할 때까지 0.1초마다 10초까지(`suricata.LISTEN_TRIES`).
+  - 점프 권한을 거둘 때 그 계정의 프로세스를 1초 간격으로 세 번까지 `pkill`함(`jump.account_ended`).
+  - shard가 아직 뜨지 않은 Elasticsearch 검색은 0.25초, 0.5초, 1초 뒤 다시 보냄(`elastic.SHARD_WAITS`). 플랫폼이 뜰 때
+    ingest 파이프라인 등록은 2초마다 30번, Kibana 초기 설정은 5초마다 60번까지 다시 함.
+  - 플랫폼 컨테이너의 nginx는 waitress가 8001에서 받을 때까지 1초마다 보고 뜸(`entrypoint.sh`).
+  - WAF 래퍼의 `limit_req` 하한 질문은 답 파이프를 60초 동안 한 번 읽음.
+  - 봇 실행기는 마감 소감 출력이 멈췄는지 유예 시간까지 1초마다 봄(`bots/launcher.py` `CLOSING_POLL_SECONDS`). 실행기
+    자기 상태이고 플랫폼에 묻지 않음.
 
 ## API
 
@@ -1144,7 +1161,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   스스로 답했으면 빈 값), 마커. edge는 그 헤더를 클라이언트에 넘기지 않음(`proxy_hide_header`). infra가 `edge-<slot> edge-record`로
   넘기고 filebeat가 `event.module: edge_record`로 `logs-edge-<slot>`에 넣음. `refused`는 400이나 403이면서 `site_status`가 그
   상태가 아닌 것(WAF나 edge가 스스로 답한 것, 응답 단계의 ModSecurity 차단 포함), `upstream`은 `site_status`가 있는 것임.
-  인증서와 키는 `/etc/nginx/edge-tls`(root 0700, 키 0600)에 있고, 부팅 때는 7일짜리 자체 서명 임시 인증서를 씀.
+  443의 요청마다 `request-done` 알림 줄을 syslog로 보냄. `slot-boot`가 `/etc/nginx/edge-customers.conf`에 적는 고객 주소의
+  요청은 보내지 않음. 인증서와 키는 `/etc/nginx/edge-tls`(root 0700, 키 0600)에 있고, 부팅 때는 7일짜리 자체 서명 임시 인증서를 씀.
   `edge-certificate`가 표준 입력으로 체인과 키를 받아 키가 맞는지, `nginx -t`가 통과하는지 확인한 뒤 바꾸고
   지문을 출력함(DECISIONS 2026-12-11).
 - `apps/board/`: `set_passwords` 명령. w1의 판정 파일 `reset`이 라운드 시작 때 고객 seed 비밀번호를 다시 넣을 때
