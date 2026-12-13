@@ -29,7 +29,7 @@ from scoring import losses
 from scoring import score as referee
 from telemetry import alerts as alert_feed
 from telemetry import events as log
-from telemetry import waf_log
+from telemetry import edge_log
 from training.attack import actions as attack
 from training.attack import origins
 from training.content import bot_catalog
@@ -59,7 +59,7 @@ START_ABANDONED = timedelta(minutes=15)
 logger = logging.getLogger(__name__)
 RESPONSE_KINDS = referee.RESPONSE_KINDS
 SERVER_STATES = sandbox.SERVER_STATES
-SPENT_BY = (waf_log.DENY, waf_log.LIMIT_REQ)
+SPENT_BY = (edge_log.DENY, edge_log.LIMIT_REQ)
 
 
 @dataclass(frozen=True)
@@ -685,7 +685,7 @@ def judge_late(found: Round, at: datetime | None = None) -> bool:
         stepped(found, ALERTS_READ, lambda one: timed(one, f"judging: {ALERTS_READ}", alert_feed.ingest_alerts))
         guarded(found, "settling the objectives", lambda one: timed(one, "judging: settling the objectives", settle))
         guarded(found, "keeping the origins' requests",
-                lambda one: timed(one, "judging: keeping the origins' requests", waf_log.keep_requests))
+                lambda one: timed(one, "judging: keeping the origins' requests", edge_log.keep_requests))
         guarded(found, COMMANDS_READ, lambda one: timed(one, f"judging: {COMMANDS_READ}", attack.read_commands))
     finally:
         Round.objects.filter(pk=found.pk, reading_since=claimed_at).update(reading_since=None,

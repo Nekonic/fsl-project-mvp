@@ -27,7 +27,7 @@ from sandbox import crs
 from scoring import losses
 from scoring import score as referee
 from telemetry import events as log
-from telemetry import waf_log
+from telemetry import edge_log
 from training.models import Action, Origin, Player, Round, RuleSet, ToolRun
 from training.round import bot_runs
 from training.round import lifecycle
@@ -395,7 +395,7 @@ def request_detail(request: ActionRecord) -> dict:
                                               "status": request.status})
 
 
-def logged_detail(request: waf_log.OriginRequest) -> dict:
+def logged_detail(request: edge_log.OriginRequest) -> dict:
     return action_detail(request.sent, {"method": request.method, "path": request.path,
                                            "status": request.status or None})
 
@@ -410,7 +410,7 @@ def with_requests(row: dict, details: Sequence[dict]) -> dict:
     return {**row, "count": len(details), "actions": shown, "rest": len(details) - len(shown)}
 
 
-def action_sent(action: Action, marked: Mapping[str, Sequence[waf_log.OriginRequest]]) -> tuple[SentRequest, ...]:
+def action_sent(action: Action, marked: Mapping[str, Sequence[edge_log.OriginRequest]]) -> tuple[SentRequest, ...]:
     logged = marked.get(action.marker or "", ()) if action.marker else ()
     if logged:
         return tuple(sent_request(one, action.marker) for one in logged)
@@ -418,12 +418,12 @@ def action_sent(action: Action, marked: Mapping[str, Sequence[waf_log.OriginRequ
                         ended=action.ended or action.started, marker=action.marker or None),)
 
 
-def sent_request(request: waf_log.OriginRequest, marker: str | None) -> SentRequest:
+def sent_request(request: edge_log.OriginRequest, marker: str | None) -> SentRequest:
     return SentRequest(key=request.id, ip=request.ip, started=request.sent, ended=request.logged_order,
                        path=request.path, marker=marker)
 
 
-def case_requests(action: Action, marked: Mapping[str, Sequence[waf_log.OriginRequest]]) -> list[dict]:
+def case_requests(action: Action, marked: Mapping[str, Sequence[edge_log.OriginRequest]]) -> list[dict]:
     logged = sorted(marked.get(action.marker or "", ()), key=lambda one: one.logged_order)
     if logged:
         return [logged_detail(one) for one in logged]
@@ -469,7 +469,7 @@ def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, in
                 requests: Sequence[ActionRecord],
                 refused: dict[str, dict[str, int]] | None = None, sent_by: Mapping[str, int] | None = None,
                 matches: Mapping[str, Sequence[DetectionRecord]] | None = None,
-                marked: Mapping[str, Sequence[waf_log.OriginRequest]] | None = None) -> list[dict]:
+                marked: Mapping[str, Sequence[edge_log.OriginRequest]] | None = None) -> list[dict]:
     rows, free = [], defaultdict(list)
     run_actions = set(ToolRun.objects.filter(action__round=found, action__case_id=None)
                       .values_list("action_id", flat=True))
@@ -807,7 +807,7 @@ def tool_runs(found: Round, events: Sequence[dict]) -> dict[int, dict]:
             for run in ToolRun.objects.filter(pk__in=asked, action__round=found).select_related("action")}
 
 
-def run_requests(found: Round, marked: Mapping[str, Sequence[waf_log.OriginRequest]],
+def run_requests(found: Round, marked: Mapping[str, Sequence[edge_log.OriginRequest]],
                  matches: Mapping[str, Sequence[DetectionRecord]]) -> dict[int, dict]:
     held = {}
     for run in ToolRun.objects.filter(action__round=found, action__case_id=None).select_related("action"):
@@ -820,7 +820,7 @@ def run_requests(found: Round, marked: Mapping[str, Sequence[waf_log.OriginReque
     return held
 
 
-def event_rows(found: Round, marked: Mapping[str, Sequence[waf_log.OriginRequest]] | None = None,
+def event_rows(found: Round, marked: Mapping[str, Sequence[edge_log.OriginRequest]] | None = None,
                matches: Mapping[str, Sequence[DetectionRecord]] | None = None) -> list[dict]:
     end = found.ended or found.ends_at
     rows = []
@@ -1125,7 +1125,7 @@ def objective_marks(score: dict) -> list[dict]:
 
 def marked_of(found: Round) -> dict[str, tuple]:
     try:
-        return waf_log.marked_requests(found)
+        return edge_log.marked_requests(found)
     except errors.Unavailable:
         return {}
 

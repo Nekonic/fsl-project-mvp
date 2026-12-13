@@ -32,7 +32,7 @@ from sandbox import attacker as box
 from sandbox import customers, edge
 from sandbox.substrate import allocation_range, range_of
 from scoring import losses as referee
-from telemetry import command_log, waf_log
+from telemetry import command_log, edge_log
 from telemetry import events as log
 from telemetry.models import AccessCursor
 from training.attack import cases as firing
@@ -570,7 +570,7 @@ def finished_runs(found: Round) -> int:
 
 
 def record_of(action: Action, sent: int = 1,
-              logged: Sequence[waf_log.OriginRequest] = ()) -> ActionRecord:
+              logged: Sequence[edge_log.OriginRequest] = ()) -> ActionRecord:
     return ActionRecord(action_id=str(action.pk), kind=action.kind, marker=action.marker,
                         correlation=action.correlation, source_ip=action.source_ip, started_at=action.started,
                         ended_at=action.ended, case_id=action.case_id, malicious=action.malicious,
@@ -584,12 +584,12 @@ def own_status(meta: Mapping[str, Any]) -> int | None:
     return status if isinstance(status, int) and not isinstance(status, bool) and status else None
 
 
-def sent_request(request: waf_log.OriginRequest, marker: str | None = None) -> SentRequest:
+def sent_request(request: edge_log.OriginRequest, marker: str | None = None) -> SentRequest:
     return SentRequest(key=request.id if marker else request.marker, ip=request.ip, started=request.sent,
                        ended=request.logged_order, path=request.path, marker=marker, status=request.status or None)
 
 
-def origin_record(request: waf_log.OriginRequest) -> ActionRecord:
+def origin_record(request: edge_log.OriginRequest) -> ActionRecord:
     return ActionRecord(action_id=request.marker, kind=ACTION_ORIGIN_REQUEST, marker=request.marker,
                         correlation=CORRELATION_WINDOW, source_ip=request.ip, started_at=request.started,
                         ended_at=request.at, method=request.method, path=request.path,
@@ -601,11 +601,11 @@ def logged_actions(found: Round) -> tuple[ActionRecord, ...]:
 
 
 def origin_records(found: Round) -> tuple[ActionRecord, ...]:
-    return tuple(origin_record(request) for request in waf_log.origin_requests(found))
+    return tuple(origin_record(request) for request in edge_log.origin_requests(found))
 
 
 def actions(found: Round) -> tuple[ActionRecord, ...]:
-    marked = waf_log.marked_requests(found)
+    marked = edge_log.marked_requests(found)
     sent = tuple(record_of(action, len(marked.get(action.marker or "", ())), marked.get(action.marker or "", ()))
                  for action in Action.objects.filter(round=found))
     return sent + origin_records(found)

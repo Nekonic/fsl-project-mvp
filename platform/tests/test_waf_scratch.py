@@ -278,7 +278,9 @@ def test_the_replay_tells_the_site_s_own_403_from_a_403_the_waf_made(tmp_path, s
 def test_the_scratch_instance_names_the_upstream_s_status_on_every_answer_its_own_refusals_included():
     filled = sed_over(live_waf().probe_template, (WAF / "probe.conf").read_text())
 
-    http_block = filled[filled.index("http {"):]
+    server_block = filled[filled.index("server {"):]
+    included = server_block.index("/sites/server.conf;")
     assert filled.count(crs.UPSTREAM_STATUS_LINE) == 1
-    assert http_block.index("modsecurity on;") < http_block.index(crs.UPSTREAM_STATUS_LINE) < http_block.index("server {")
+    assert included < server_block.index(crs.UPSTREAM_STATUS_LINE) < server_block.index("location / {"), (
+        "beside the defence's server.conf, as the live site has it, so an add_header there adds to it")
     assert crs.UPSTREAM_STATUS_LINE.endswith(" always;"), "nginx adds a header to a 403 it makes only with always"

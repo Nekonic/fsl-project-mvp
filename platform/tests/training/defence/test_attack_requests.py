@@ -7,7 +7,7 @@ ORIGIN = "5.188.10.10"
 
 
 def logged(at, request, vhost="w1.range.fsl.aps.or.kr"):
-    return {"@timestamp": at.isoformat(), "time": at.isoformat(), "event": {"module": "nginx_access"},
+    return {"@timestamp": at.isoformat(), "time": at.isoformat(), "event": {"module": "edge_record"},
             "client_ip": ORIGIN, "status": 200, "vhost": vhost, "request": request}
 
 
@@ -43,7 +43,7 @@ def test_an_origin_request_by_any_host_is_replayed_to_the_round_s_one_site(board
 
 def answered(at, request, marker="", status=200, upstream=True):
     return {**logged(at, request), "status": status, "request_id": marker,
-            "upstream_time": "0.010" if upstream else "-"}
+            "site_status": str(status) if upstream else ""}
 
 
 def test_an_action_limit_req_refused_live_is_left_out_of_the_replay_and_one_the_app_answered_is_not(

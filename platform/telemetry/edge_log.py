@@ -95,7 +95,7 @@ def traffic(found: Round, after: str = "") -> dict:
     cfg = configured().elastic
     start = found.own_logs_from
     since = cursor_since(after, start)
-    index, now = cfg.index_of(found.allocation.slot or 0), read_now()
+    index, now = cfg.edge_of(found.allocation.slot or 0), read_now()
     spent = spent_by_defence(found)
     by_origin: dict[str, dict] = {}
     while True:
@@ -136,7 +136,7 @@ def request_line(request: str) -> tuple[str, str] | None:
 
 def logged_rows(found: Round):
     cfg = configured().elastic
-    index = cfg.index_of(found.allocation.slot or 0)
+    index = cfg.edge_of(found.allocation.slot or 0)
     cursor: dict = {"at": found.started.isoformat()}
     handed: set[str] = set()
     while True:

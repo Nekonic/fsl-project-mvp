@@ -705,7 +705,7 @@ def _prepared(files: Mapping[str, str], gateway, config: WafConfig, scratch: Scr
         f"{scratch.tree}/modsecurity.conf; "
         f"sed -e 's#@prefix@#{scratch.prefix}#g' -e 's#@port@#{scratch.port}#g' "
         f"-e 's#@upstream_port@#{scratch.upstream_port}#g' "
-        f"-e 's#^\\(\\s*\\)modsecurity on;#&\\n\\1{UPSTREAM_STATUS_LINE}#' "
+        f"-e 's#^\\(\\s*\\)include .*/sites/server\\.conf;#&\\n\\1{UPSTREAM_STATUS_LINE}#' "
         f"{shlex.quote(config.probe_template)} > {scratch.conf}; "
         f"find {scratch.sites} -type f -name '*.conf' -exec sed -i -E "
         f"'s#proxy_pass[[:space:]]+[^;]+;#proxy_pass http://{LOOPBACK}:{scratch.upstream_port};#g' {{}} +"

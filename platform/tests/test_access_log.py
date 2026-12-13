@@ -12,6 +12,7 @@ VHOSTS = ROOT / "deploy/roles/waf/sites.conf"
 FILEBEAT = ROOT / "deploy/filebeat/filebeat.yml"
 PIPELINE = ROOT / "deploy/elastic/ingest-pipeline.json"
 OBJECTS = ROOT / "deploy/kibana/objects.ndjson"
+WAF_ACCESS = "nginx_access"
 
 
 def log_format() -> str:
@@ -96,21 +97,15 @@ def test_a_refusal_the_site_itself_answered_is_not_counted_as_the_waf_s():
     assert refused_flag(403, "200") == "true", "a response-phase CRS block comes after the site answered 200"
     assert all(refused_flag(status, str(status)) == str(crs.refused_by_waf(status, str(status))).lower()
                for status in (200, 400, 403, 404))
-
-    site_made = collected(logged(403, "action-9", upstream="403"))
-
-    assert elastic.access_record("es3", site_made)["refused"] is False
-    assert elastic.normalize("es3", site_made) == []
+    assert collected(logged(403, "action-9", upstream="403"))["refused"] is False
 
 
-def test_an_access_line_reaches_the_platform_as_one_access_event_with_its_marker():
+def test_the_waf_s_access_line_reaches_kibana_alone_and_no_platform_record():
     document = collected(logged(403, "action-9"))
-    record = elastic.access_record("es1", document)
 
-    assert document["event"] == {"module": elastic.ACCESS_MODULE}
-    assert record["source_ip"] == "5.188.10.10" and record["status"] == 403 and record["refused"] is True
-    assert record["marker"] == "action-9" and record["at"] is not None
-    assert elastic.normalize("es1", document)[0]["marker"] == "action-9"
+    assert document["event"] == {"module": WAF_ACCESS} and document["refused"] is True
+    assert elastic.normalize("es1", document) == [], (
+        "user-orders #210: the judge reads the edge's record of every request, never the WAF's access log")
 
 
 def test_only_a_marker_the_platform_could_have_made_is_logged_so_a_padded_header_cannot_break_the_line():
@@ -124,12 +119,10 @@ def test_only_a_marker_the_platform_could_have_made_is_logged_so_a_padded_header
     assert "$http_x_request_id" not in log_format()
 
 
-def test_a_200_is_an_access_event_and_no_detection_and_an_unmarked_request_has_no_marker():
+def test_a_200_is_no_refusal_and_an_unmarked_request_logs_no_marker():
     document = collected(logged(200))
 
-    assert elastic.access_record("es2", document)["marker"] is None
-    assert elastic.access_record("es2", document)["refused"] is False
-    assert elastic.normalize("es2", document) == []
+    assert document["request_id"] == "" and document["refused"] is False
 
 
 def test_the_shipped_fields_stay_clear_of_the_template_s_object_fields():
@@ -144,7 +137,7 @@ def test_the_ingest_pipeline_dates_and_geolocates_an_access_record():
     dated = [step["date"] for step in processors if "date" in step and step["date"]["field"] == "time"]
     located = [step["geoip"] for step in processors if "geoip" in step and step["geoip"]["field"] == "client_ip"]
 
-    assert dated and elastic.ACCESS_MODULE in dated[0]["if"] and dated[0]["target_field"] == "@timestamp"
+    assert dated and f"'{WAF_ACCESS}'" in dated[0]["if"] and dated[0]["target_field"] == "@timestamp"
     assert located and located[0]["target_field"] == "src_geo" and located[0]["ignore_missing"] is True
 
 
@@ -200,7 +193,7 @@ def test_every_waf_log_document_carries_an_event_type_so_event_type_alert_finds_
              if "set" in step and step["set"]["field"] == "event_type"}
 
     assert {value for value, condition in typed if "'modsecurity'" in condition} == {"alert", "http"}
-    assert {value for value, condition in typed if elastic.ACCESS_MODULE in condition} == {"alert", "http"}
+    assert {value for value, condition in typed if WAF_ACCESS in condition} == {"alert", "http"}
 
 
 def test_a_modsecurity_record_with_no_rule_message_is_not_an_alert_in_kibana():
@@ -215,10 +208,9 @@ def test_a_modsecurity_record_with_no_rule_message_is_not_an_alert_in_kibana():
 
 
 def test_an_access_line_carries_its_log_time_to_the_millisecond_so_requests_of_one_second_keep_their_order():
-    record = elastic.access_record("es4", collected(logged(200)))
+    document = collected(logged(200))
 
-    assert record["at"].isoformat() == "2026-11-20T10:00:01+09:00"
-    assert record["logged"].isoformat(timespec="milliseconds") == "2026-11-20T01:00:01.237+00:00", (
+    assert (document["time"], document["msec"]) == ("2026-11-20T10:00:01+09:00", "1795136401.237"), (
         "review r43 R3: $time_iso8601 is to the second, so two requests of one second came out in either order")
 
 

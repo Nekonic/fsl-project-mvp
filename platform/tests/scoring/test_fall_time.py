@@ -9,7 +9,7 @@ from scoring import baseline as baselines
 from scoring import losses
 from scoring import score as service
 from scoring.models import ObjectiveLoss
-from telemetry.waf_log import OriginRequest
+from telemetry.edge_log import OriginRequest
 from tests import rounds
 from tests.scoring.targets import TRUTH
 from training.attack.actions import origin_record

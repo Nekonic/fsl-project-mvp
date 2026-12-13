@@ -63,7 +63,7 @@ def modsecurity_refusal(doc_id, seconds, uri, marker=None, ip=ATTACKER):
 
 def access_refusal(doc_id, seconds, line, marker=None, ip=ATTACKER):
     at = (AT + timedelta(seconds=seconds)).isoformat()
-    return doc_id, {"@timestamp": at, "time": at, "event": {"module": "nginx_access"}, "client_ip": ip,
+    return doc_id, {"@timestamp": at, "time": at, "event": {"module": "edge_record"}, "client_ip": ip,
                     "status": 403, "request": line, **({"request_id": marker} if marker else {})}
 
 

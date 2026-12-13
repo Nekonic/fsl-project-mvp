@@ -76,6 +76,29 @@ filebeat.inputs:
       - if:
           and:
             - equals:
+                log.syslog.appname: edge-record
+            - regexp:
+                message: '^\{'
+        then:
+          - decode_json_fields:
+              fields: [message]
+              target: ""
+              overwrite_keys: true
+              add_error_key: true
+          - rename:
+              fields:
+                - from: status
+                  to: http.status
+              ignore_missing: true
+              fail_on_error: false
+          - add_fields:
+              target: ""
+              fields:
+                event:
+                  module: edge_record
+      - if:
+          and:
+            - equals:
                 log.syslog.appname: nginx-error
         then:
           - rename:
@@ -128,6 +151,9 @@ output.elasticsearch:
     - index: "commands-%{[cr_slot]}"
       when.equals:
         event.module: kali_audit
+    - index: "logs-edge-%{[cr_slot]}"
+      when.equals:
+        event.module: edge_record
     - index: "logs-%{[cr_slot]}-sensors"
       when.has_fields: ["cr_slot"]
   pipeline: geoip

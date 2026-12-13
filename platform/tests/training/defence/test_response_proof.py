@@ -70,7 +70,7 @@ def test_a_tunnelled_request_replayed_without_its_body_is_left_out_of_what_the_t
         board_round, cyber_range, es, at):
     Origin.objects.create(round=board_round, origin_id="o1", ip="5.188.10.10", label="current")
     for doc_id, request in (("a1", "GET /search/?q=%27+or+1%3D1-- HTTP/1.1"), ("a2", "POST /accounts/login/ HTTP/1.1")):
-        es.add(doc_id, {"@timestamp": at.isoformat(), "time": at.isoformat(), "event": {"module": "nginx_access"},
+        es.add(doc_id, {"@timestamp": at.isoformat(), "time": at.isoformat(), "event": {"module": "edge_record"},
                         "client_ip": "5.188.10.10", "status": 200, "vhost": "w1.range.fsl.aps.or.kr", "request": request})
 
     shown = waf_test(board_round, {HTTP: DENY})

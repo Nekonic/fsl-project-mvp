@@ -21,7 +21,7 @@ from domain.types import (ACTION_CASE, ENGINE_IDS, ENGINE_WAF, ENGINES, RESPONSE
                           ResponseRecord)
 from sandbox import crs, customers, substrate, suricata
 from scoring import losses as referee
-from telemetry import waf_log
+from telemetry import edge_log
 from telemetry import events as log
 from telemetry.models import Detection
 from training.content import problems as content
@@ -211,7 +211,7 @@ def attack_requests(found: Round) -> list[dict]:
     fired = sorted({action.case_id for action in sent if action.kind == ACTION_CASE and action.case_id})
     recorded = {one.case: one for one in (recordings(found, fired) if fired else ())
                 if one.malicious and one.recorded_for(ENGINE_WAF) and not one.tool_case}
-    limited = waf_log.limited_markers(found)
+    limited = edge_log.limited_markers(found)
     made = []
     for action in sent:
         if action.marker in limited:
@@ -226,7 +226,7 @@ def attack_requests(found: Round) -> list[dict]:
 def origin_lines(found: Round) -> list[dict]:
     lines: dict[tuple[str, str | None, str], dict] = {}
     host = list(found.snapshot["wargame"]["hosts"])[0]
-    for request in waf_log.origin_requests(found):
+    for request in edge_log.origin_requests(found):
         if request.limited:
             continue
         line = (request.method, host, request.path)

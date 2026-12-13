@@ -166,6 +166,10 @@ def _matches(hit: dict, query: dict) -> bool:
             [(name, wanted)] = clause["term"].items()
             if _field(hit["_source"], name) != wanted:
                 return False
+        if "terms" in clause:
+            [(name, wanted)] = clause["terms"].items()
+            if _field(hit["_source"], name) not in wanted:
+                return False
         if "range" in clause:
             [(name, bounds)] = clause["range"].items()
             value = _value(hit, name)

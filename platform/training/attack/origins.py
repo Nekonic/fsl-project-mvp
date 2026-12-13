@@ -15,7 +15,7 @@ from domain.types import RESPONSE_ORIGIN, ResponseRecord
 from sandbox import attacker as box
 from sandbox import crs, customers, edge
 from sandbox.substrate import range_of
-from telemetry import waf_log
+from telemetry import edge_log
 from telemetry import events as log
 from telemetry.models import AccessCursor
 from training.models import Origin, Round
@@ -222,7 +222,7 @@ def announce(found: Round, fallen: Sequence[Origin]) -> None:
         log.append(found.pk, "origin.spent", {"ip": row.ip, "by": row.spent_by,
                                               "spent_at": row.spent_at.isoformat() if row.spent_at else None},
                    player_side="attack")
-        if row.spent_by in (waf_log.DENY, waf_log.LIMIT_REQ):
+        if row.spent_by in (edge_log.DENY, edge_log.LIMIT_REQ):
             log.append(found.pk, "origin.refused", {"ip": row.ip, "by": row.spent_by}, player_side="defence")
     if fallen and current_of(rows(found)) is None:
         log.append(found.pk, "origins.spent", {}, player_side="attack")
@@ -286,7 +286,7 @@ def spent_by_deny(found: Round, files: Mapping[str, str], at: datetime) -> list[
         return []
     fallen = []
     for ip in crs.nginx_denied(files, open_ips, configured().waf):
-        row = marked_spent(found, ip, at, waf_log.DENY)
+        row = marked_spent(found, ip, at, edge_log.DENY)
         if row is not None:
             fallen.append(row)
     return fallen

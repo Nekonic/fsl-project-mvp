@@ -9,9 +9,10 @@ from telemetry import elastic
 from testing.fakes import FakeElastic
 
 URL = "http://es:9200"
+READ = elastic.ALERT_MODULES
 
 
-def access(at, status=200, ip="5.188.10.10", marker=None, module="nginx_access"):
+def access(at, status=200, ip="5.188.10.10", marker=None, module="edge_record"):
     return {"@timestamp": at, "time": at, "event": {"module": module}, "client_ip": ip, "status": status,
             "request": "GET / HTTP/1.1", **({"request_id": marker} if marker else {})}
 
@@ -23,10 +24,10 @@ def test_fetch_after_moves_its_cursor_and_never_hands_a_document_twice():
         es.add(f"d{n}", access(at))
 
     with patch("telemetry.elastic.requests.post", es.post):
-        first, cursor = elastic.fetch_after(URL, "logs-1-*", None, size=2)
-        second, cursor = elastic.fetch_after(URL, "logs-1-*", cursor, size=2)
-        third, cursor = elastic.fetch_after(URL, "logs-1-*", cursor, size=2)
-        fourth, kept = elastic.fetch_after(URL, "logs-1-*", cursor, size=2)
+        first, cursor = elastic.fetch_after(URL, "logs-1-*", None, size=2, modules=READ)
+        second, cursor = elastic.fetch_after(URL, "logs-1-*", cursor, size=2, modules=READ)
+        third, cursor = elastic.fetch_after(URL, "logs-1-*", cursor, size=2, modules=READ)
+        fourth, kept = elastic.fetch_after(URL, "logs-1-*", cursor, size=2, modules=READ)
 
     ids = [doc_id for page in (first, second, third) for doc_id, _ in page]
     assert ids == ["d0", "d1", "d2", "d3"]
@@ -39,10 +40,10 @@ def test_a_document_indexed_after_a_later_one_is_still_handed_once():
     es.add("waf", access("2026-11-27T05:43:49Z"))
 
     with patch("telemetry.elastic.requests.post", es.post):
-        first, cursor = elastic.fetch_after(URL, "logs-1-*", None)
+        first, cursor = elastic.fetch_after(URL, "logs-1-*", None, modules=READ)
         es.add("ids", access("2026-11-27T05:43:48.811Z", module="suricata"))
-        second, cursor = elastic.fetch_after(URL, "logs-1-*", cursor)
-        third, cursor = elastic.fetch_after(URL, "logs-1-*", cursor)
+        second, cursor = elastic.fetch_after(URL, "logs-1-*", cursor, modules=READ)
+        third, cursor = elastic.fetch_after(URL, "logs-1-*", cursor, modules=READ)
 
     assert [d for d, _ in first] == ["waf"] and [d for d, _ in second] == ["ids"] and third == []
 
@@ -53,7 +54,7 @@ def test_the_cursor_forgets_documents_older_than_the_late_window():
     es.add("new", access("2026-11-19T10:05:00Z"))
 
     with patch("telemetry.elastic.requests.post", es.post):
-        _, cursor = elastic.fetch_after(URL, "logs-1-*", None)
+        _, cursor = elastic.fetch_after(URL, "logs-1-*", None, modules=READ)
 
     assert list(cursor["seen"]) == ["new"]
 
@@ -64,8 +65,8 @@ def test_documents_sharing_the_cursor_s_timestamp_across_pages_are_all_handed_on
         es.add(f"same{n}", access("2026-11-19T10:00:00Z"))
 
     with patch("telemetry.elastic.requests.post", es.post):
-        first, cursor = elastic.fetch_after(URL, "logs-*", None, size=2)
-        second, cursor = elastic.fetch_after(URL, "logs-*", cursor, size=2)
+        first, cursor = elastic.fetch_after(URL, "logs-*", None, size=2, modules=READ)
+        second, cursor = elastic.fetch_after(URL, "logs-*", cursor, size=2, modules=READ)
 
     assert [d for d, _ in first + second] == ["same0", "same1", "same2"]
     assert sorted(cursor["seen"]) == ["same0", "same1", "same2"]
@@ -84,12 +85,12 @@ def test_a_waf_record_indexed_long_after_its_request_started_is_still_handed():
     es.add("ids", access("2026-12-11T13:51:23.100Z", module="suricata"))
 
     with patch("telemetry.elastic.requests.post", es.post):
-        first, cursor = elastic.fetch_after(URL, "logs-1-*", None)
+        first, cursor = elastic.fetch_after(URL, "logs-1-*", None, modules=READ)
         es.add("busy", access("2026-12-11T13:52:03Z"))
-        second, cursor = elastic.fetch_after(URL, "logs-1-*", cursor)
+        second, cursor = elastic.fetch_after(URL, "logs-1-*", cursor, modules=READ)
         es.add("waf", modsecurity("2026-12-11T13:51:23.000Z", "probe-1"), ingested="2026-12-11T13:52:08.400Z")
-        third, cursor = elastic.fetch_after(URL, "logs-1-*", cursor)
-        fourth, _ = elastic.fetch_after(URL, "logs-1-*", cursor)
+        third, cursor = elastic.fetch_after(URL, "logs-1-*", cursor, modules=READ)
+        fourth, _ = elastic.fetch_after(URL, "logs-1-*", cursor, modules=READ)
 
     assert [[doc_id for doc_id, _ in page] for page in (first, second, third, fourth)] == [
         ["ids"], ["busy"], ["waf"], []], (
@@ -106,19 +107,20 @@ def test_every_document_carries_the_time_elasticsearch_took_it_in_which_the_curs
     assert stamped == [{"field": elastic.INGESTED, "value": "{{_ingest.timestamp}}"}]
 
 
-def test_access_events_read_only_the_nginx_access_module():
+def test_access_events_read_only_the_edge_s_record():
     es = FakeElastic()
     es.add("a1", access("2026-11-19T10:00:00Z", status=403, marker="action-2"))
     es.add("s1", {"@timestamp": "2026-11-19T10:00:01Z", "event": {"module": "suricata"}, "event_type": "alert"})
     es.add("a2", access("2026-11-19T10:00:02Z", status=200))
+    es.add("w1", access("2026-11-19T10:00:03Z", status=403, module="nginx_access"))
 
     with patch("telemetry.elastic.requests.post", es.post):
-        events, cursor = elastic.access_events(URL, "logs-1-*", None)
+        events, cursor = elastic.access_events(URL, "logs-edge-1", None)
 
     assert [(one["id"], one["status"], one["refused"], one["marker"]) for one in events] == [
         ("a1", 403, True, "action-2"), ("a2", 200, False, None)]
     sent = es.posted[0][1]
-    assert {"term": {"event.module": "nginx_access"}} in sent["query"]["bool"]["filter"]
+    assert {"terms": {"event.module": [elastic.EDGE_MODULE]}} in sent["query"]["bool"]["filter"]
 
 
 def test_settled_access_events_hand_each_request_once_under_a_cursor_of_one_timestamp():
@@ -163,9 +165,9 @@ def test_a_date_bound_finer_than_a_millisecond_reads_as_its_millisecond_as_elast
 
     with patch("telemetry.elastic.requests.post", es.post):
         documents, _ = elastic.settled_after(URL, "logs-1-*", "2026-12-10T21:39:07.000001Z",
-                                             datetime(2026, 12, 10, 21, 40, tzinfo=timezone.utc))
+                                             datetime(2026, 12, 10, 21, 40, tzinfo=timezone.utc), modules=READ)
         before, _ = elastic.settled_after(URL, "logs-1-*", "2026-12-10T21:39:00Z",
-                                          datetime(2026, 12, 10, 21, 39, 7, 999, tzinfo=timezone.utc))
+                                          datetime(2026, 12, 10, 21, 39, 7, 999, tzinfo=timezone.utc), modules=READ)
 
     assert ([doc_id for doc_id, _ in documents], before) == (["a"], [])
 
@@ -212,7 +214,7 @@ def test_the_shipped_pipeline_file_is_the_one_the_config_points_at():
 def test_an_unreachable_elasticsearch_is_a_domain_unavailable():
     with patch("telemetry.elastic.requests.post", side_effect=elastic.requests.ConnectionError("x")):
         with pytest.raises(elastic.ElasticUnavailable) as refused:
-            elastic.fetch_after(URL, "logs-*")
+            elastic.fetch_after(URL, "logs-*", modules=READ)
     assert refused.value.code == "elastic_unavailable" and refused.value.status == 503
 
 
@@ -235,7 +237,7 @@ def test_a_new_index_whose_shard_is_not_started_yet_is_searched_again_after_a_sh
     found.json.return_value = {"hits": {"hits": [{"_id": "d1", "_source": access("2026-11-30T11:00:00Z"),
                                                    "sort": ["2026-11-30T11:00:00Z"]}]}}
     with patch("telemetry.elastic.requests.post", side_effect=[missing_shards(), missing_shards(), found]):
-        documents, _ = elastic.fetch_after(URL, "logs-*")
+        documents, _ = elastic.fetch_after(URL, "logs-*", modules=READ)
 
     assert [doc_id for doc_id, _ in documents] == ["d1"], (
         "just after a deploy a search of a just-made sensors index answered 503 'missing shards' once and "
@@ -246,9 +248,9 @@ def test_a_shard_still_not_started_after_the_waits_reads_as_nothing_yet_and_keep
     monkeypatch.setattr(elastic, "SHARD_WAITS", (0, 0))
     cursor = {"at": "2026-11-30T11:00:00Z", "seen": {}}
     with patch("telemetry.elastic.requests.post", side_effect=lambda *a, **k: missing_shards()) as posted:
-        documents, kept = elastic.fetch_after(URL, "logs-*", cursor)
+        documents, kept = elastic.fetch_after(URL, "logs-*", cursor, modules=READ)
         settled, since = elastic.settled_after(URL, "logs-*", "2026-11-30T11:00:00Z",
-                                               datetime(2026, 11, 30, 11, 5, tzinfo=timezone.utc))
+                                               datetime(2026, 11, 30, 11, 5, tzinfo=timezone.utc), modules=READ)
 
     assert (documents, kept, settled, since) == ([], cursor, [], "2026-11-30T11:00:00Z"), (
         "a settled read that took no answer for an empty window would skip the window's records")

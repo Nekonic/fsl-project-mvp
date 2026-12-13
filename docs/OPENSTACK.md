@@ -2569,9 +2569,12 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
   121.134.88.42 answer.
 - The edge's nginx ends TLS on 121.134.88.42:443 with the range sites' certificate (§5.8) and passes plain HTTP
   to the WAF's front :80, appending the client to `X-Forwarded-For` and setting `X-Forwarded-Proto: https`; port
-  80 answers 301 to the same https URL. It logs only the requests it refuses itself (400), in the WAF's access
-  format, to `/var/log/nginx/edge-access.json`, relayed as `edge-<n> nginx-access`. A drop-in restarts it on
-  failure, and the infra reports ready only once `curl -fsk https://127.0.0.1:8443/healthz` answers.
+  80 answers 301 to the same https URL. It logs the requests it answers itself (a 400, a 414, the 301), in the
+  WAF's access format, to `/var/log/nginx/edge-access.json`, relayed as `edge-<n> nginx-access` for Kibana, and
+  every request it passes or answers to `/var/log/nginx/edge-record.json` (the WAF's answer in `waf_status`, the
+  site's status the WAF names in `X-Upstream-Status` in `site_status`; the edge hides that header from the
+  client), relayed as `edge-<n> edge-record` into `logs-edge-<n>`, the record the judge reads. A drop-in restarts
+  it on failure, and the infra reports ready only once `curl -fsk https://127.0.0.1:8443/healthz` answers.
 - The sensor reads the router's `dmz` NIC: Suricata (`sensor.service`, the pinned image on the
   host network) captures on `dmz` with `af-packet`, so it sees the edge to the WAF in plain HTTP,
   with `X-Forwarded-For`, the requests the WAF then blocks included. The config is

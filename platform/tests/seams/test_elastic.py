@@ -273,12 +273,35 @@ def test_a_search_that_lost_a_shard_is_refused_rather_than_read_as_complete():
     with patch("telemetry.elastic.requests.post") as posted:
         posted.return_value.ok = True
         posted.return_value.json.return_value = {"hits": {"hits": []}}
-        elastic.fetch_after("http://es:9200", "logs-*")
+        elastic.fetch_after("http://es:9200", "logs-*", modules=elastic.ALERT_MODULES)
 
     assert "allow_partial_search_results=false" in posted.call_args.args[0], (
         "a search that lost a shard answers 200 with fewer hits, and ingest "
         "read the window as complete"
     )
+
+
+def test_a_search_of_a_slot_index_not_made_yet_reads_as_no_records():
+    from unittest.mock import patch
+
+    from telemetry import elastic
+
+    with patch("telemetry.elastic.requests.post") as posted:
+        posted.return_value.ok = True
+        posted.return_value.json.return_value = {"hits": {"hits": []}}
+        elastic.fetch_after("http://es:9200", "logs-1-*,logs-edge-1", modules=elastic.ALERT_MODULES)
+
+    assert posted.call_args.args[0] == (
+        "http://es:9200/logs-1-*,logs-edge-1/_search?allow_partial_search_results=false&ignore_unavailable=true"), (
+        "the edge's record index is made by its first line; until then a search naming it would answer 404 and "
+        "fail the alerts read of the sensors' index beside it")
+
+
+def test_a_search_names_the_modules_it_reads():
+    from telemetry import elastic
+
+    with pytest.raises(ValueError):
+        elastic.fetch_after("http://es:9200", "logs-1-*", modules=())
 
 
 def test_a_search_leaves_out_filebeat_s_copy_of_the_raw_log_line_that_no_detection_reads():
@@ -289,7 +312,7 @@ def test_a_search_leaves_out_filebeat_s_copy_of_the_raw_log_line_that_no_detecti
     with patch("telemetry.elastic.requests.post") as posted:
         posted.return_value.ok = True
         posted.return_value.json.return_value = {"hits": {"hits": []}}
-        elastic.fetch_after("http://es:9200", "logs-*")
+        elastic.fetch_after("http://es:9200", "logs-*", modules=elastic.ALERT_MODULES)
 
     assert posted.call_args.kwargs["json"]["_source"] == {"excludes": ["message"]}, (
         "walk: closing a c2 session re-read about 80 MB, 38 MB of it this field, and took 14.1 s")
@@ -304,11 +327,12 @@ def test_a_failed_search_is_reported_as_unavailable_not_as_no_records(status, sa
     answer = MagicMock(ok=False, status_code=status, text='{"error":{"type":"search_phase_execution_exception"}}')
     with patch("telemetry.elastic.requests.post", MagicMock(return_value=answer)):
         with pytest.raises(elastic.ElasticUnavailable, match=said):
-            elastic.fetch_after("http://es:9200", "logs-*")
+            elastic.fetch_after("http://es:9200", "logs-*", modules=elastic.ALERT_MODULES)
 
 
-ACCESS = {"event": {"module": "nginx_access"}, "time": "2026-11-16T05:40:01+00:00", "client_ip": "5.188.10.10",
-          "request": "GET /static/..%2F..%2Fetc/passwd HTTP/1.1", "status": 400, "request_id": "action-9"}
+ACCESS = {"event": {"module": "edge_record"}, "time": "2026-11-16T05:40:01+00:00", "client_ip": "5.188.10.10",
+          "request": "GET /static/..%2F..%2Fetc/passwd HTTP/1.1", "http": {"status": 400}, "waf_status": "400",
+          "site_status": "", "request_id": "action-9"}
 
 
 def test_a_request_the_waf_refused_is_waf_evidence_with_the_client_s_address_and_marker():
@@ -321,11 +345,20 @@ def test_a_request_the_waf_refused_is_waf_evidence_with_the_client_s_address_and
 
 @pytest.mark.parametrize("status", [200, 302, 404, 500])
 def test_an_access_record_the_waf_did_not_refuse_makes_no_detection(status):
-    assert normalize("es9", dict(ACCESS, status=status)) == []
+    assert normalize("es9", dict(ACCESS, http={"status": status}, waf_status=str(status))) == []
+
+
+def test_a_refusal_the_site_answered_itself_makes_no_detection():
+    assert normalize("es9", dict(ACCESS, site_status="400")) == []
 
 
 def test_the_old_refused_log_module_is_no_evidence_any_more():
     assert normalize("es9", dict(ACCESS, event={"module": "nginx"})) == []
+
+
+def test_the_waf_s_own_access_log_is_no_evidence_any_more():
+    assert normalize("es9", dict(ACCESS, event={"module": "nginx_access"}, refused=True)) == [], (
+        "user-orders #210: the WAF's access log goes to Kibana; the edge's record holds every request it passed")
 
 
 @pytest.mark.parametrize(("engine", "blocked"), [("DetectionOnly", False), ("Enabled", True)])
@@ -349,7 +382,7 @@ def with_marker(source, marker):
     return dict(ACCESS, request_id=marker)
 
 
-@pytest.mark.parametrize("source", ["suricata", "modsecurity", "nginx_access"])
+@pytest.mark.parametrize("source", ["suricata", "modsecurity", "edge_record"])
 @pytest.mark.parametrize("marker", ["x" * 129, "a b", "<script>", "mé"])
 def test_a_request_id_nginx_would_not_log_is_no_marker(source, marker):
     [det] = normalize("es12", with_marker(source, marker))
@@ -357,7 +390,7 @@ def test_a_request_id_nginx_would_not_log_is_no_marker(source, marker):
     assert det["marker"] is None
 
 
-@pytest.mark.parametrize("source", ["suricata", "modsecurity", "nginx_access"])
+@pytest.mark.parametrize("source", ["suricata", "modsecurity", "edge_record"])
 def test_a_request_id_nginx_logs_is_kept_as_the_marker(source):
     [det] = normalize("es13", with_marker(source, "log:Ab-9_x." + "z" * 117))
 

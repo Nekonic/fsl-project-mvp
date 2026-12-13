@@ -9,7 +9,7 @@ from django.utils import timezone
 from sandbox import crs
 from telemetry import alerts as alert_feed
 from telemetry import elastic
-from telemetry import waf_log
+from telemetry import edge_log
 from telemetry.models import Detection, Event
 from tests import rounds
 from tests.shape import refused
@@ -46,7 +46,7 @@ def modsecurity(at, marker="m2", ip=ATTACKER):
 
 
 def access(at, status, ip=ATTACKER, marker=None):
-    return {"@timestamp": at, "time": at, "event": {"module": "nginx_access"}, "client_ip": ip, "status": status,
+    return {"@timestamp": at, "time": at, "event": {"module": "edge_record"}, "client_ip": ip, "status": status,
             "request": "GET /admin/ HTTP/1.1", **({"request_id": marker} if marker else {})}
 
 
@@ -167,7 +167,7 @@ def test_alerts_page_by_detection_id_and_filter_by_engine_rule_and_source(as_def
 def test_traffic_counts_requests_and_refusals_by_origin_from_the_access_log(as_defender, board_round, cyber_range,
                                                                            es, at, monkeypatch):
     clock = [at + timedelta(seconds=elastic.SETTLE_SECONDS + 3.5)]
-    monkeypatch.setattr("telemetry.waf_log.read_now", lambda: clock[0])
+    monkeypatch.setattr("telemetry.edge_log.read_now", lambda: clock[0])
     es.add("a1", access(stamp(at), 200)).add("a2", access(stamp(at, 1), 403)).add("a3", access(stamp(at, 2), 200,
                                                                                                ip=CUSTOMER))
     es.add("s1", suricata(stamp(at, 3)))
@@ -185,7 +185,7 @@ def test_traffic_counts_requests_and_refusals_by_origin_from_the_access_log(as_d
 
 def test_the_traffic_cursor_stays_one_timestamp_however_many_requests_share_a_second(as_defender, board_round,
                                                                                      cyber_range, es, at, monkeypatch):
-    monkeypatch.setattr("telemetry.waf_log.read_now", lambda: at + timedelta(minutes=1))
+    monkeypatch.setattr("telemetry.edge_log.read_now", lambda: at + timedelta(minutes=1))
     for n in range(400):
         es.add(f"busy{n}", access(stamp(at), 200))
 
@@ -199,17 +199,17 @@ def test_the_traffic_cursor_stays_one_timestamp_however_many_requests_share_a_se
 
 def test_a_traffic_cursor_from_before_the_round_started_reads_from_the_start(as_defender, board_round, cyber_range,
                                                                             es, at, monkeypatch):
-    monkeypatch.setattr("telemetry.waf_log.read_now", lambda: at + timedelta(minutes=1))
+    monkeypatch.setattr("telemetry.edge_log.read_now", lambda: at + timedelta(minutes=1))
     es.add("before", access(stamp(at, -600), 200, ip=CUSTOMER)).add("during", access(stamp(at), 200))
 
-    forged = as_defender.get(url(board_round, "traffic/"), {"after": waf_log.encoded({"at": stamp(at, -3600)})})
+    forged = as_defender.get(url(board_round, "traffic/"), {"after": edge_log.encoded({"at": stamp(at, -3600)})})
 
     assert [(row["ip"], row["requests"]) for row in forged.json()["by_origin"]] == [(ATTACKER, 1)]
 
 
 def test_before_its_round_starts_the_traffic_view_counts_no_request_of_the_allocation_s_earlier_round(
         as_defender, board_round, cyber_range, es, at, monkeypatch, learner):
-    monkeypatch.setattr("telemetry.waf_log.read_now", lambda: at + timedelta(minutes=1))
+    monkeypatch.setattr("telemetry.edge_log.read_now", lambda: at + timedelta(minutes=1))
     Round.objects.filter(pk=board_round.pk).update(phase="ended", ended=at + timedelta(seconds=10))
     joined = Round.objects.create(allocation=board_round.allocation, problem=board_round.problem,
                                   matchup=board_round.matchup, snapshot=board_round.snapshot)
@@ -223,13 +223,13 @@ def test_before_its_round_starts_the_traffic_view_counts_no_request_of_the_alloc
 
 @pytest.mark.parametrize("moment", ["soon", 5])
 def test_a_traffic_cursor_whose_time_does_not_parse_is_refused(as_defender, board_round, cyber_range, es, moment):
-    refused(as_defender.get(url(board_round, "traffic/"), {"after": waf_log.encoded({"at": moment})}), 400, "invalid",
+    refused(as_defender.get(url(board_round, "traffic/"), {"after": edge_log.encoded({"at": moment})}), 400, "invalid",
             path="after")
 
 
 def test_traffic_counts_every_page_of_the_log_and_names_an_origin_the_defence_spent(as_defender, board_round,
                                                                                    cyber_range, es, at, monkeypatch):
-    monkeypatch.setattr("telemetry.waf_log.read_now", lambda: at + timedelta(minutes=1))
+    monkeypatch.setattr("telemetry.edge_log.read_now", lambda: at + timedelta(minutes=1))
     monkeypatch.setattr(elastic, "settled_access_events", partial(elastic.settled_access_events, size=2))
     Origin.objects.create(round=board_round, origin_id="o1", ip=ATTACKER, label="o1", spent_at=at, spent_by="deny")
     for n in range(5):
@@ -244,7 +244,7 @@ def test_traffic_counts_every_page_of_the_log_and_names_an_origin_the_defence_sp
 
 def test_an_origin_the_defence_spent_is_listed_before_its_requests_settle_and_only_on_a_whole_read(
         as_defender, board_round, cyber_range, es, at, monkeypatch):
-    monkeypatch.setattr("telemetry.waf_log.read_now", lambda: at + timedelta(seconds=5))
+    monkeypatch.setattr("telemetry.edge_log.read_now", lambda: at + timedelta(seconds=5))
     Origin.objects.create(round=board_round, origin_id="o1", ip=ATTACKER, label="o1", spent_at=at, spent_by="deny")
     es.add("p1", access(stamp(at, 1), 403))
 

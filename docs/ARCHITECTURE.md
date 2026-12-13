@@ -175,7 +175,7 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 |---|---|---|---|
 | `users/` | `users` | 계정, 로그인, 가입, 승인, 비밀번호 변경, 차단, VPN 프로필, 플레이어 토큰 | `SignInBlock`, `SignInCount`, `VpnProfile`, `DisabledAccount`, `PasswordChangeRequired` |
 | `sandbox/` | `sandbox`(모델 없음) | range: pool, Heat stack, edge, 점프 접속, 바깥 장치를 아는 파일 전부 | 없음 |
-| `telemetry/` | `telemetry` | Elasticsearch, 이벤트, 알림, WAF 접근 로그 | `Event`, `Detection`, `AlertCursor`, `AccessCursor`, `KeptRequests` |
+| `telemetry/` | `telemetry` | Elasticsearch, 이벤트, 알림, edge 요청 기록 | `Event`, `Detection`, `AlertCursor`, `AccessCursor`, `KeptRequests` |
 | `training/` | `training` | 워게임, 문제, 할당, 라운드, 고객 트래픽, 공격 API, 방어 API | `Wargame`, `WargameVersion`, `Posture`, `Problem`, `RoundSetup`, `Allocation`, `Round`, `Player`, `BotRun`, `BotNote`, `RoundRecord`, `CustomerRequest`, `Action`, `ToolRun`, `Origin`, `RuleTest`, `RuleSet`, `Mistake` |
 | `scoring/` | `scoring` | 대상의 정답 데이터, baseline, 목표, 점수 | `ObjectiveLoss` |
 
@@ -287,12 +287,12 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                runner.py  substrate.py(runner 묶음. 범위는 range 전체, slot별, 할당별)
                service.py   다른 단위가 쓰는 pool, fabric, slot 호출
                management/commands/  hand_out_certificate(certbot이 인증서를 바꾼 뒤 준비된 range의 edge에 넘김)  run_on_role
-  telemetry/   Event, Detection, AlertCursor, AccessCursor, KeptRequests(판정한 라운드의 WAF 접근 로그 요청: 출발지 요청과 행동 마커가 붙은 요청)
+  telemetry/   Event, Detection, AlertCursor, AccessCursor, KeptRequests(판정한 라운드의 edge 요청 기록: 출발지 요청과 행동 마커가 붙은 요청)
                events.py    종류별 스키마와 보는 쪽, append, after, 라운드마다 condition 하나(append가 commit 뒤 깨움)
                stream.py    라운드 이벤트 SSE 스트림의 틀(state, 이벤트 id, 30초 keep-alive, settled면 끝)
-               elastic.py   경계: 커서 읽기(ingest 파이프라인이 붙인 `event.ingested`, 곧 Elasticsearch가 문서를 받은 시각 순서로 읽고, 받았지만 아직 검색되지 않은 문서를 위해 30초를 되돌아 읽음. `@timestamp`는 계속 사건이 난 시각. 트래픽은 `@timestamp`로 15초 전까지만), 접근 로그, 정규화, ingest 파이프라인 등록
+               elastic.py   경계: 커서 읽기(ingest 파이프라인이 붙인 `event.ingested`, 곧 Elasticsearch가 문서를 받은 시각 순서로 읽고, 받았지만 아직 검색되지 않은 문서를 위해 30초를 되돌아 읽음. `@timestamp`는 계속 사건이 난 시각. 트래픽은 `@timestamp`로 15초 전까지만), 검색마다 읽는 모듈을 `event.module`로 거름(WAF 접근 로그와 오류 로그는 읽지 않음), edge 요청 기록(`logs-edge-<slot>`), 정규화, ingest 파이프라인 등록
                alerts.py    라운드마다 AlertCursor 하나로 알림 수집과 읽기. 라운드 시작 30초 전부터 끝난 뒤 30초까지 찍힌 알림만 그 라운드에 두고(앞 라운드가 끝난 뒤 30초, 다음 라운드의 시작과는 겹치지 않음), 끝난 라운드는 그 끝까지 쪽수 제한 없이 읽음
-               waf_log.py   WAF 접근 로그(트래픽, 판정이 쓰는 출발지 요청과 행동 마커가 붙은 요청)
+               edge_log.py  edge 요청 기록(트래픽, 판정이 쓰는 출발지 요청과 행동 마커가 붙은 요청)
                command_log.py  kali에서 보내 온 명령 기록(auditd)을 commands-<slot> 인덱스에서 읽음
                views.py     이벤트 피드와 그 스트림, 방어 쪽 알림 API와 트래픽 API(봇, 스태프, 테스트용, 콘솔은 트래픽의 차단된 IP만 읽음)   management/commands/  register_pipeline
   training/    Django 앱 하나. models.py에 Wargame부터 Mistake까지 모든 훈련 기록
@@ -736,8 +736,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   (`rules.attack_requests`: 쏜 케이스는 그 probes, 자유 요청과 사이트 패널 요청은 플랫폼이 남긴 method, host, path, query,
   header, body)을 테스트마다 새로 만든 마커(`replay-<test>-<무작위>`)로 더해 보내고, 행동마다 막혔는지를 원래 행동의
   마커로 테스트 결과의 `actions`에 남김. 방어자가 access log에서 본 실제 마커에 건 룰은 다시 보낸 요청을 막지
-  못함. 도구 실행과 명령은 다시 보낼 수 없어 빠짐. 라이브에서 `limit_req`가 거부한 행동(로그에 남은 요청이 모두
-  upstream 없는 429나 503, `waf_log.limited_markers`)과 그런 자유 요청도 빠짐. 센서가 WAF 앞에 있어 이런 행동도
+  못함. 도구 실행과 명령은 다시 보낼 수 없어 빠짐. 라이브에서 `limit_req`가 거부한 행동(edge 기록에 남은 요청이 모두
+  사이트 상태(`X-Upstream-Status`) 없는 429나 503, `edge_log.limited_markers`)과 그런 자유 요청도 빠짐. 센서가 WAF 앞에 있어 이런 행동도
   알림을 받는데, 보통 속도로 다시 보내면 통과해 실제 공격을 막은 버전의 대응을 지우기 때문임(DECISIONS 2026-12-11).
   - IDS: 센서 노드에서 같은 고정 이미지와 `suricata.yaml`로 케이스 pcap을 모은 폴더에 `suricata -r`을 한 번 돌리고,
     `/var/log/suricata` 밖의 임시 `eve.json`에서 알림마다 `pcap_filename`으로 케이스를 가림.
@@ -795,16 +795,16 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   제출 때 아직 돌던 실행은 제출 시각에 끝난 것으로 보고 `going`을 붙이며, 그 응답이 목표를 정하면 `submission`임.
   목표마다 값이 담긴 응답을 `ObjectiveLoss.answers`(마커, 끝난 시각, 계정 이름, `going`)에 둠. WAF가 403, 429, 503으로
   막은 요청은 아무것도 가져오지 않았으므로 `attribute()`가 고르지 않음(`domain.scoring.fall.answered_until`; 제출 때는
-  `Action.meta.status`, 판정 때는 접근 로그의 상태). 접근 로그에 요청이 있는 행동은 WAF가 막지 않은 마지막 요청이 끝난
-  시각에 끝난 것으로 봄. 제출 때 아직 돌던 실행은 접근 로그에 요청이 없으면 시작 시각이 아니라 제출 시각에 끝난 것으로 봄.
-  kali 터미널에서 친 명령의 응답과 WAF 감사 기록(응답 본문 없음)은 보관하지 않음. 그래서 판정이 loot 손실의 시각을 접근
-  로그의 출발지 요청과 행동마다의 요청까지 넣어 다시 정함(`scoring.score.timed_again`, `lifecycle.settle`이 아직 도는
+  `Action.meta.status`, 판정 때는 edge 기록의 상태). edge 기록에 요청이 있는 행동은 WAF가 막지 않은 마지막 요청이 끝난
+  시각에 끝난 것으로 봄. 제출 때 아직 돌던 실행은 edge 기록에 요청이 없으면 시작 시각이 아니라 제출 시각에 끝난 것으로 봄.
+  kali 터미널에서 친 명령의 응답과 WAF 감사 기록(응답 본문 없음)은 보관하지 않음. 그래서 판정이 loot 손실의 시각을 edge
+  기록의 출발지 요청과 행동마다의 요청까지 넣어 다시 정함(`scoring.score.timed_again`, `lifecycle.settle`이 아직 도는
   실행을 넘김): 보관한 응답은 그 행동의 WAF가 막지 않은 마지막 요청에서 끝나고(`domain.scoring.fall.capped`), 고른 행동도
   다시 고름. corp 목표(`timed_by: check`)는 아래의 트랜잭션 시각임. 그 시각은 트랜잭션의 `original_commit_timestamp`(마이크로초)이고,
   초 단위인 `SET TIMESTAMP`는 그 값이 없을 때만 씀. 끝을 누른 뒤 공격자를 끊기 전에 commit된 변경은 라운드 끝 시각(`ended`)으로
   저장하고(끝을 누르기 전에 시작한 읽기도 check를 읽은 뒤 DB에서 끝 시각을 다시 읽음, `lifecycle.end_so_far`), 시간 제한보다 100 ms 넘게 늦은 변경은 버림(`scoring.losses.in_the_round`). 그 시각에 겹친 공격 행동이 없으면 `attributed_marker`는 비어 있고,
   정상 케이스는 `attributed_marker`가 되지 않음. 목표의 공격 행동(`domain.scoring.objectives.attack_actions`)은
-  목표를 잃기 전에 공격을 보낸 출발지 모두의, 목표를 잃기 전 행동임(`by_origin`). loot 손실에서 잃기 전 행동은 데이터가 나간 시각(`achieved_at`)이나 그 전에 시작한 행동과, 그 시각을 정한 행동(`timed_marker`: 값이 담긴 응답을 받은 행동이나 `attribute()`가 고른 행동)이고 시계 오차 허용을 두지 않음. 그 행동은 시작이 플랫폼 시계, 끝이 WAF 로그 시계라 몇 ms 뒤에 시작한 것으로 찍힐 수 있어 따로 넣음. 시계 오차 허용 100 ms(`CLOCK_SKEW`)는 대상 시계와 플랫폼 시계를 견주는 corp 변경 시각과 deny를 넣은 WAF 버전에만 씀. loot 손실의 `attributed_marker`는 그 행동 가운데 WAF가 막지 않은 마지막 행동임: 접근 로그에 있는 요청이 모두 403, 429, 503이거나 접근 로그에 요청이 없고 행동의 상태가 그 셋 가운데 하나인 행동(`ActionRecord.refused`)은 공격 행동으로 탐지와 대응에는 들어가도 `attributed_marker`가 되지 않음. 공격을 보낸 출발지는 선언된 공격
+  목표를 잃기 전에 공격을 보낸 출발지 모두의, 목표를 잃기 전 행동임(`by_origin`). loot 손실에서 잃기 전 행동은 데이터가 나간 시각(`achieved_at`)이나 그 전에 시작한 행동과, 그 시각을 정한 행동(`timed_marker`: 값이 담긴 응답을 받은 행동이나 `attribute()`가 고른 행동)이고 시계 오차 허용을 두지 않음. 그 행동은 시작이 플랫폼 시계, 끝이 edge 로그 시계라 몇 ms 뒤에 시작한 것으로 찍힐 수 있어 따로 넣음. 시계 오차 허용 100 ms(`CLOCK_SKEW`)는 대상 시계와 플랫폼 시계를 견주는 corp 변경 시각과 deny를 넣은 WAF 버전에만 씀. loot 손실의 `attributed_marker`는 그 행동 가운데 WAF가 막지 않은 마지막 행동임: edge 기록에 있는 요청이 모두 403, 429, 503이거나 edge 기록에 요청이 없고 행동의 상태가 그 셋 가운데 하나인 행동(`ActionRecord.refused`)은 공격 행동으로 탐지와 대응에는 들어가도 `attributed_marker`가 되지 않음. 공격을 보낸 출발지는 선언된 공격
   케이스나 `expect`를 통과한 알림을 받은 행동이 있는 출발지이고, 하나도 없으면 그 전에 행동이 있는 공격자 출발지
   모두임. corp 손실에 그 시각에 겹친 행동이 있으면 저장된 `earliest`, `latest` 구간의 행동만 보고, 그 가운데 변경 시각
   (100 ms 허용) 뒤에 시작한 행동은 뺌. board 손실과
@@ -812,9 +812,9 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   그 값을 보지 않음). `detected`는 그 공격 행동 가운데 하나라도 `expect`를
   통과한 알림을 받았는지임. 알림이 `expect`를 통과하려면 그 signature가 정상 요청에 뜬 적이 없고, 행동에 `expect`가
   있으면 그 글을 담아야 함(`domain.scoring.corroborate.survives`). 그래서 `expect`가 없는 행동(자유 행동 포함)은 정상
-  요청에 뜨지 않은 signature의 알림으로만 탐지됨. WAF 접근 로그에서 nginx가 403으로 거절한 줄(`deny`,
+  요청에 뜨지 않은 signature의 알림으로만 탐지됨. edge 기록에서 WAF가 스스로 403으로 답한 줄(`deny`,
   `metrics.denied_line`; ModSecurity가 막은 요청은 그 감사 기록이 알림임)은 알림이 아니어서 탐지에도 첫 알림에도 들어가지
-  않고, 알림 목록과 Kibana에는 남음. nginx가 요청을 읽지 못해 스스로 답한 400(WAF나 edge)은 알림임(2026-11-16). `responded`는 목표를 잃기 전에 그 행동들의 출발지가 `deny`로 소진됐거나(`Origin.spent_by`가
+  않고, 알림 목록에는 남음(WAF 접근 로그의 그 줄은 Kibana에 남음). nginx가 요청을 읽지 못해 스스로 답한 400(WAF나 edge)은 알림임(2026-11-16). `responded`는 목표를 잃기 전에 그 행동들의 출발지가 `deny`로 소진됐거나(`Origin.spent_by`가
   `deny`. 그 `deny`를 담은 WAF 버전이 적용된 시각에 소진되고, 2026-12-13 전에 저장한 라운드의 `limit_req` 소진은 대응이 아님) 첫 알림 뒤에(`expect` 통과 여부와 상관없이 그 행동들의 가장 이른 알림,
   알림이 하나도 없으면 첫 행동 뒤에) 터미널에서 reload한 WAF 버전(`RuleSet`, `setup`
   제외. 콘솔로 적용하는 길은 2026-12-06에 없어짐. 실수가 나온 버전도 제외) 가운데, 붙은 통과 테스트가 그 행동들의 요청을 다시 보내 공격 요청을 막은 것이 있는지임.
@@ -834,16 +834,16 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `origin_spent_after_loss`, 복기 `objectives[].blocked_after`)를 씀.
 - `free_actions`: 자유 행동을 출발지별로.
 - 케이스마다 TP, FP, FN, TN으로 나누는 점수는 없음(2026-11-29). 정상 케이스는 룰 테스트의 통과 조건으로만 씀.
-- 출발지 요청: WAF 접근 로그에서 라운드 시작부터 끝까지 이 라운드의 공격 출발지(현재 출발지와 소진된 출발지 모두, `Origin` 행)에서 온
-  요청 가운데 플랫폼이 보낸 행동의 마커가 없는 줄은 그 공격자의 행동임(`telemetry/waf_log.origin_requests`,
+- 출발지 요청: edge 요청 기록에서 라운드 시작부터 끝까지 이 라운드의 공격 출발지(현재 출발지와 소진된 출발지 모두, `Origin` 행)에서 온
+  요청 가운데 플랫폼이 보낸 행동의 마커가 없는 줄은 그 공격자의 행동임(`telemetry/edge_log.origin_requests`,
   `elastic.access_record`의 `host`는 nginx `vhost`). SOCKS나 VPN 터널로 보낸 요청과 kali 셸의 `curl`이 여기에 들어감.
   `training/attack/actions.actions`가 한 줄마다 `origin_request` 행동(마커 `log:<문서 id>`, 시각 상관)을 덧붙이고,
   선언된 케이스가 아니므로 `free_actions`로만 셈. 그 출발지가 목표의 공격 출발지면(위) 목표의 공격 행동에 들어가고,
-  그 출발지를 목표를 잃기 전에 `deny`로 소진하면 대응 O임(`limit_req`는 소진하지 않음). 점수는 판정 때 접근
-  로그를 읽으므로 로그가 늦게 들어와도 됨. loot 제출과 corp 변경 관찰은 DB의 행동만 보고, 판정이 loot 손실의
-  시각을 접근 로그의 요청까지 넣어 다시 정함(위).
+  그 출발지를 목표를 잃기 전에 `deny`로 소진하면 대응 O임(`limit_req`는 소진하지 않음). 점수는 판정 때 edge
+  기록을 읽으므로 기록이 늦게 들어와도 됨. loot 제출과 corp 변경 관찰은 DB의 행동만 보고, 판정이 loot 손실의
+  시각을 edge 기록의 요청까지 넣어 다시 정함(위).
   WAF 룰 테스트(`training/defence/rules.attack_requests`)는 이 요청을 자유 요청으로 함께 다시 보냄. 같은
-  `(method, host, path)` 줄은 한 번만 보내고 결과를 그 줄의 마커 모두에 붙임. 접근 로그에는 헤더와 본문이 없으므로
+  `(method, host, path)` 줄은 한 번만 보내고 결과를 그 줄의 마커 모두에 붙임. edge 기록에는 헤더와 본문이 없으므로
   본문 없이 보내고 POST, PUT, PATCH는 `body_missing`으로 표시하며, 그 줄은 테스트의 `actions`에 넣지 않아 버전 대응의
   근거가 되지 않음. URI가 있는 알림은 요청 대상이 로그의 요청 대상과 같은 출발지 요청에만 붙음.
 - 플레이어는 라운드가 끝난 뒤에만 읽음(진행 중은 `409 round_running`). `?correlation=marker|window`는 스태프만 씀.
@@ -1029,7 +1029,9 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   다음 라운드 시작이 다시 채움. infra 이미지에는
   `conntrack`, `tcpdump`(점검의 probes), 오프라인 룰 테스트의 임시 폴더 `/var/lib/cr-ruletest`가 더해짐.
 - `deploy/roles/waf/sites.conf`: `$refused` 맵(400, 403) 하나와 모든 요청의 JSON 접근 로그
-  `/var/log/nginx/access.json`(`client_ip`, `status`, `refused`, `request_id` 등). `request_id`는 마커 모양(`^[A-Za-z0-9._:-]{1,128}$`)일 때만 남기고 아니면 비움. 헤더를 부풀리거나 여러 번 넣어 줄이 수집 경로의 한도(4 MiB, DECISIONS 2026-12-12)를 넘기면 `client_ip`가 사라지기 때문임.
+  `/var/log/nginx/access.json`(`client_ip`, `status`, `refused`, `request_id` 등). 이 로그와 오류 로그는 방어자의 Kibana로만 가고
+  플랫폼은 읽지 않음. server 블록에서 모든 응답에 `X-Upstream-Status: $upstream_status`(`always`)를 붙여 edge가 사이트의 답과
+  WAF가 스스로 한 답을 가르게 함. 방어 쪽 `server.conf`와 같은 단계라 거기에 `add_header`를 써도 함께 붙음. `request_id`는 마커 모양(`^[A-Za-z0-9._:-]{1,128}$`)일 때만 남기고 아니면 비움. 헤더를 부풀리거나 여러 번 넣어 줄이 수집 경로의 한도(4 MiB, DECISIONS 2026-12-12)를 넘기면 `client_ip`가 사라지기 때문임.
   `telemetry/elastic.py`도 Suricata와 ModSecurity 기록의 `X-Request-ID`를 같은 모양일 때만 마커로 읽음. 128자를 넘는 값은
   경보의 `marker` 칸(128자)에 들어가지 않아 그 할당의 경보 저장이 그 뒤로 모두 실패했기 때문임.
   같은 파일이 오류 로그 `error_log /var/log/nginx/error.log warn;`을 정함. 오류 로그는 Kibana에만 가고 플랫폼은 읽지 않음.
@@ -1115,7 +1117,12 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - `deploy/roles/infra/edge.conf`, `edge-certificate`: edge의 nginx. 라우터의 internet 주소 443에서 TLS를 끝내고
   WAF의 dmz 주소 80으로 평문 HTTP를 넘김(`X-Forwarded-For`에 클라이언트를 덧붙이고 `X-Forwarded-Proto: https`).
   80은 https로 301. WAF에 넘기지 않고 스스로 답한 요청(잘못된 요청 줄의 400, 긴 URI의 414, 80의 301)만 WAF 접근
-  로그 형식으로 `/var/log/nginx/edge-access.json`에 남김.
+  로그 형식으로 `/var/log/nginx/edge-access.json`에 남김(Kibana). 판정이 읽는 요청 기록은 따로
+  `/var/log/nginx/edge-record.json`에 모든 요청을 남김: 연결 주소(`client_ip`, 공격 출발지나 고객 주소), 요청 줄, edge가 보낸
+  상태, WAF가 준 상태(`waf_status`, edge가 스스로 답했으면 빈 값), WAF가 붙인 `X-Upstream-Status`(`site_status`, WAF가
+  스스로 답했으면 빈 값), 마커. edge는 그 헤더를 클라이언트에 넘기지 않음(`proxy_hide_header`). infra가 `edge-<slot> edge-record`로
+  넘기고 filebeat가 `event.module: edge_record`로 `logs-edge-<slot>`에 넣음. `refused`는 400이나 403이면서 `site_status`가 그
+  상태가 아닌 것(WAF나 edge가 스스로 답한 것, 응답 단계의 ModSecurity 차단 포함), `upstream`은 `site_status`가 있는 것임.
   인증서와 키는 `/etc/nginx/edge-tls`(root 0700, 키 0600)에 있고, 부팅 때는 7일짜리 자체 서명 임시 인증서를 씀.
   `edge-certificate`가 표준 입력으로 체인과 키를 받아 키가 맞는지, `nginx -t`가 통과하는지 확인한 뒤 바꾸고
   지문을 출력함(DECISIONS 2026-12-11).
@@ -1191,7 +1198,7 @@ flowchart TB
 | 플랫폼 → range VM | `cr-mgmt`의 제어 포트로 ssh. 관리 계정 `ubuntu`(비밀번호 없는 sudo). 판정 파일은 target VM에서 root로 돌림 |
 | WAF → log-server | stack의 `mgmt`로 syslog 514/tcp |
 | Kali → log-server | `internet`으로 121.134.88.42의 syslog 514/tcp. Kali 자기 주소에서 온 로그만 받음. 학습자 명령의 auditd 기록과 30초마다 생존 신호 |
-| log-server → collector | `cr-mgmt`로 syslog 5140/tcp(센서 알림, WAF audit log, nginx 접근 로그와 오류 로그, Kali 명령 기록). 명령 기록은 `commands-<slot>` 인덱스로 가서 방어 쪽 Kibana(`logs-<slot>-*`)에 보이지 않음 |
+| log-server → collector | `cr-mgmt`로 syslog 5140/tcp(센서 알림, WAF audit log, nginx 접근 로그와 오류 로그, Kali 명령 기록). 명령 기록은 `commands-<slot>` 인덱스로, edge 요청 기록은 `logs-edge-<slot>` 인덱스로 가서 방어 쪽 Kibana(`logs-<slot>-*`)에 보이지 않음 |
 | log-server → 플랫폼 | `cr-mgmt`로 박스 알림 5141/tcp(`cr_notice`). kali, waf는 위의 514/tcp로 infra에 보내고, infra가 받은 입력에 따라 `kali-<slot>`, `waf-<slot>`, `infra-<slot>`을 붙여 넘김. 알림은 slot과 종류만 말하고, 플랫폼(`sandbox/notices.py`가 줄을 읽고 `training/round/notices.py`가 처리)은 상태를 직접 다시 읽음 |
 
 #### 플랫폼 VM의 서비스(`compose.yaml`)

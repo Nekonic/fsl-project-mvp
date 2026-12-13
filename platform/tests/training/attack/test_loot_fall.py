@@ -5,7 +5,7 @@ import pytest
 from cr import errors
 from scoring import baseline as referee
 from scoring.models import ObjectiveLoss
-from telemetry import waf_log
+from telemetry import edge_log
 from tests.scoring.targets import TRUTH, board_target
 from tests.training.attack.conftest import url
 from training.attack import actions
@@ -152,8 +152,8 @@ def test_settling_keeps_a_loss_credited_to_a_run_still_going_at_the_submission_t
     submitted(as_attacker, looted_round)
     monkeypatch.setattr(lifecycle.alert_feed, "detections", lambda found: [])
     monkeypatch.setattr(lifecycle, "responses", lambda found: ())
-    monkeypatch.setattr(waf_log, "marked_requests", lambda found: {})
-    monkeypatch.setattr(waf_log, "origin_requests", lambda found: ())
+    monkeypatch.setattr(edge_log, "marked_requests", lambda found: {})
+    monkeypatch.setattr(edge_log, "origin_requests", lambda found: ())
 
     lifecycle.settle(looted_round)
 

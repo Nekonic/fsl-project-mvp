@@ -205,7 +205,7 @@ APPS = ("users", "telemetry", "training", "scoring")
 TRAINING_PARTS = ("content", "round", "traffic", "attack", "defence")
 SURFACES = {
     "users": {"users/permissions.py", "users/vpn.py"},
-    "telemetry": {"telemetry/events.py", "telemetry/alerts.py", "telemetry/waf_log.py", "telemetry/command_log.py"},
+    "telemetry": {"telemetry/events.py", "telemetry/alerts.py", "telemetry/edge_log.py", "telemetry/command_log.py"},
     "scoring": set(SCORING_SURFACE),
     "training/content": {"training/content/problems.py", "training/content/checks.py", "training/content/bot_catalog.py",
                          "training/content/wargames.py", "training/content/trials.py"},
@@ -434,7 +434,7 @@ def test_rule_15_sees_the_round_records_point_down_to_the_training_records_and_a
 
 ATTACK_REACHES = {"cr/config.py", "cr/errors.py", "sandbox/edge.py", "sandbox/jump.py", "sandbox/substrate.py",
                   "sandbox/runner.py", "sandbox/attacker.py", "sandbox/customers.py", "sandbox/crs.py",
-                  "telemetry/waf_log.py", "telemetry/command_log.py",
+                  "telemetry/edge_log.py", "telemetry/command_log.py",
                   "telemetry/events.py",
                   "telemetry/models.py", "scoring/losses.py", "training/models.py", "training/round/auth.py",
                   "training/round/views_base.py"}
@@ -464,9 +464,9 @@ def test_the_checker_sees_attack_reaching_past_its_owner_row():
 
 
 def test_mistakes_are_counted_at_the_reload_never_from_the_waf_log():
-    assert not [dotted for dotted in imports("training/defence/mistakes.py") if dotted.startswith("telemetry.waf_log")
+    assert not [dotted for dotted in imports("training/defence/mistakes.py") if dotted.startswith("telemetry.edge_log")
                 or dotted == "telemetry.elastic"], "user-orders #210: WAF로그를 왜읽어? 읽으면 안돼"
-    assert resolved("telemetry.waf_log") not in targets("training/defence/mistakes.py")
+    assert resolved("telemetry.edge_log") not in targets("training/defence/mistakes.py")
 
 
 SIDES = ("training/attack", "training/defence")

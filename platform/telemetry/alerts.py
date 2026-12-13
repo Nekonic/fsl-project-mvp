@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from cr.config import ElasticConfig, configured
 from domain.types import ENGINE_IDS, ENGINE_WAF, DetectionRecord
-from telemetry import elastic, waf_log
+from telemetry import edge_log, elastic
 from telemetry import events as log
 from telemetry.models import AlertCursor, Detection
 from training.models import Round
@@ -41,7 +41,7 @@ def uri_of(detection: Mapping[str, Any]) -> str:
         return str((raw.get("http") or {}).get("url") or "")
     if detection["source"] == "modsecurity":
         return str((raw.get("request") or {}).get("uri") or "")
-    line = waf_log.request_line(str(raw.get("request") or ""))
+    line = edge_log.request_line(str(raw.get("request") or ""))
     return line[1] if line else ""
 
 
@@ -161,6 +161,10 @@ def within(at: datetime | None, lower: datetime, upper: datetime | None) -> bool
     return lower <= at and (upper is None or at < upper)
 
 
+def alert_sources(config: ElasticConfig, slot: int) -> str:
+    return elastic.searched_together(config.index_of(slot), config.edge_of(slot))
+
+
 def cursor_of(found: Round, lower: datetime) -> AlertCursor:
     held, _ = AlertCursor.objects.get_or_create(round=found, defaults={"cursor": {"at": lower.isoformat()}})
     return held
@@ -172,13 +176,13 @@ def ingest(found, config: ElasticConfig) -> list[Detection]:
         return []
     lower, upper = bounds
     held = cursor_of(found, lower)
-    index = config.index_of(found.allocation.slot or 0)
+    index = alert_sources(config, found.allocation.slot or 0)
     joins = dict(held.cursor.get("joins") or {})
     made: list[Detection] = []
     pages = 0
     while True:
         pages += 1
-        documents, moved = elastic.fetch_after(config.url, index, held.cursor)
+        documents, moved = elastic.fetch_after(config.url, index, held.cursor, modules=elastic.ALERT_MODULES)
         page = elastic.transaction_joins(documents)
         joins = elastic.joined_with(joins, page)
         made += stored_all(found, [one for one in elastic.normalize_all(documents, joins)
@@ -266,7 +270,7 @@ def ingest_alerts(found: Round) -> list[Detection]:
 class Marked:
     def __init__(self, slot: int, since, config: ElasticConfig | None = None):
         self.config = config or configured().elastic
-        self.index = self.config.index_of(slot or 0)
+        self.index = alert_sources(self.config, slot or 0)
         self.cursor: dict = {"at": since.isoformat()}
         self.joins: dict[str, dict[str, Any]] = {}
         self.found: dict[str, dict[str, Any]] = {}
@@ -274,7 +278,8 @@ class Marked:
     def read(self) -> None:
         for _ in range(MOST_PAGES):
             try:
-                documents, self.cursor = elastic.fetch_after(self.config.url, self.index, self.cursor)
+                documents, self.cursor = elastic.fetch_after(self.config.url, self.index, self.cursor,
+                                                             modules=elastic.ALERT_MODULES)
             except elastic.IndexMissing:
                 return
             self.joins = elastic.joined_with(self.joins, elastic.transaction_joins(documents))

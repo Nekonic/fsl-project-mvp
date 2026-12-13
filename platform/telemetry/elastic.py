@@ -18,9 +18,9 @@ LOGGED_MARKER = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 
 FETCH_TIMEOUT = 10.0
 
-ACCESS_MODULE = "nginx_access"
-ERROR_MODULE = "nginx_error"
+EDGE_MODULE = "edge_record"
 AUDIT_MODULE = "kali_audit"
+ALERT_MODULES = ("suricata", "modsecurity", EDGE_MODULE)
 REFUSED_STATUSES = (400, 403)
 PROXY_ADDRESSES = ("10.30.0.1",)
 SECRULES_ENFORCING = "Enabled"
@@ -45,6 +45,10 @@ class ShardsNotStarted(ElasticUnavailable):
 
 class IndexMissing(ElasticUnavailable):
     pass
+
+
+def searched_together(*indices: str) -> str:
+    return ",".join(indices)
 
 
 def _posted(url: str, index: str, call: str, body: dict[str, Any]) -> requests.Response:
@@ -122,24 +126,30 @@ def normalize(doc_id: str, doc: dict[str, Any]) -> list[dict[str, Any]]:
         return _normalize_suricata(doc_id, doc)
     if source == "modsecurity":
         return _normalize_modsecurity(doc_id, doc)
-    if source == ACCESS_MODULE:
+    if source == EDGE_MODULE:
         return _normalize_access(doc_id, doc)
     return []
 
+
+def last_status(value: Any) -> str:
+    return str(value or "").rpartition(",")[2].strip(" -")
+
+
 def access_record(doc_id: str, doc: dict[str, Any]) -> dict[str, Any]:
-    status = _as_int(doc.get("status") or (doc.get("http") or {}).get("status")) or 0
+    status = _as_int((doc.get("http") or {}).get("status") or doc.get("status")) or 0
+    site = last_status(doc.get("site_status"))
     return {
         "id": doc_id,
         "at": _parse_time(doc.get("time")) or _parse_time(doc.get("@timestamp")),
-        "source_ip": doc.get("client_ip") or doc.get("remote_addr"),
+        "source_ip": doc.get("client_ip"),
         "status": status,
-        "refused": doc["refused"] is True if isinstance(doc.get("refused"), bool) else status in REFUSED_STATUSES,
+        "refused": status in REFUSED_STATUSES and site != str(status),
         "marker": logged_marker(doc.get("request_id")),
         "request": doc.get("request", ""),
         "host": doc.get("vhost") or None,
         "took": _as_seconds(doc.get("request_time")),
         "logged": _epoch_time(doc.get("msec")),
-        "upstream": str(doc.get("upstream_time") or "").strip(" -") != "",
+        "upstream": site != "",
     }
 
 
@@ -312,6 +322,12 @@ def _documents(hits: list[dict]) -> list[tuple[str, dict[str, Any]]]:
     return [(hit["_id"], hit.get("_source", {})) for hit in hits]
 
 
+def _of_modules(modules: Sequence[str]) -> dict[str, Any]:
+    if not modules:
+        raise ValueError("a search names the modules it reads")
+    return {"terms": {"event.module": list(modules)}}
+
+
 def _search(url: str, index: str, filters: list[dict], size: int, must_not: list[dict] | None = None,
             by: str = EVENT_TIME) -> list[dict]:
     body = {
@@ -323,7 +339,8 @@ def _search(url: str, index: str, filters: list[dict], size: int, must_not: list
     }
     for wait in (*SHARD_WAITS, None):
         try:
-            return _posted(url, index, "_search?allow_partial_search_results=false", body).json().get(
+            return _posted(url, index, "_search?allow_partial_search_results=false&ignore_unavailable=true",
+                           body).json().get(
                 "hits", {}).get("hits", [])
         except ShardsNotStarted:
             if wait is None:
@@ -332,13 +349,12 @@ def _search(url: str, index: str, filters: list[dict], size: int, must_not: list
     return []
 
 
-def fetch_after(url: str, index: str, cursor: dict | None = None, size: int = PAGE,
-                module: str | None = None) -> tuple[list[tuple[str, dict[str, Any]]], dict]:
+def fetch_after(url: str, index: str, cursor: dict | None = None, size: int = PAGE, *,
+                modules: Sequence[str]) -> tuple[list[tuple[str, dict[str, Any]]], dict]:
     previous = dict(cursor or {})
     lowest = _lower_bound(previous.get("at"))
-    filters = [{"exists": {"field": INGESTED}}, *([_range(INGESTED, {"gte": lowest})] if lowest else [])]
-    if module:
-        filters.append({"term": {"event.module": module}})
+    filters = [{"exists": {"field": INGESTED}}, *([_range(INGESTED, {"gte": lowest})] if lowest else []),
+               _of_modules(modules)]
     try:
         hits = _search(url, index, filters, size, [{"ids": {"values": sorted(_seen_of(previous))}}], by=INGESTED)
     except ShardsNotStarted:
@@ -364,9 +380,9 @@ def _rest_of_moment(url: str, index: str, at: Any, filters: list[dict], size: in
             return hits
 
 
-def settled_after(url: str, index: str, since: str, until: datetime, size: int = PAGE,
-                  module: str | None = None) -> tuple[list[tuple[str, dict[str, Any]]], str]:
-    of_module = [{"term": {"event.module": module}}] if module else []
+def settled_after(url: str, index: str, since: str, until: datetime, size: int = PAGE, *,
+                  modules: Sequence[str]) -> tuple[list[tuple[str, dict[str, Any]]], str]:
+    of_module = [_of_modules(modules)]
     try:
         hits = _search(url, index, [_range(EVENT_TIME, {"gte": since, "lt": _iso(until)}), *of_module], size)
         if len(hits) < size:
@@ -383,17 +399,17 @@ def settled_after(url: str, index: str, since: str, until: datetime, size: int =
 
 def access_events(url: str, index: str, cursor: dict | None = None,
                   size: int = PAGE) -> tuple[list[dict[str, Any]], dict]:
-    documents, moved = fetch_after(url, index, cursor, size, module=ACCESS_MODULE)
+    documents, moved = fetch_after(url, index, cursor, size, modules=(EDGE_MODULE,))
     return [access_record(doc_id, doc) for doc_id, doc in documents
-            if (doc.get("event") or {}).get("module") == ACCESS_MODULE], moved
+            if (doc.get("event") or {}).get("module") == EDGE_MODULE], moved
 
 
 def settled_access_events(url: str, index: str, since: str, now: datetime | None = None,
                            size: int = PAGE) -> tuple[list[dict[str, Any]], str]:
     until = (now or datetime.now(timezone.utc)) - timedelta(seconds=SETTLE_SECONDS)
-    documents, moved = settled_after(url, index, since, until, size, module=ACCESS_MODULE)
+    documents, moved = settled_after(url, index, since, until, size, modules=(EDGE_MODULE,))
     return [access_record(doc_id, doc) for doc_id, doc in documents
-            if (doc.get("event") or {}).get("module") == ACCESS_MODULE], moved
+            if (doc.get("event") or {}).get("module") == EDGE_MODULE], moved
 
 
 def audit_records(url: str, index: str, since: datetime, until: datetime,
@@ -402,7 +418,7 @@ def audit_records(url: str, index: str, since: datetime, until: datetime,
     moved = _iso(since)
     while True:
         try:
-            documents, later = settled_after(url, index, moved, until, size, module=AUDIT_MODULE)
+            documents, later = settled_after(url, index, moved, until, size, modules=(AUDIT_MODULE,))
         except IndexMissing:
             return found
         found += [{"id": doc_id, "at": _parse_time(doc.get("@timestamp")),

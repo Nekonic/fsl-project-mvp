@@ -4,7 +4,7 @@ from domain import missions as rules
 from domain.missions import MissionLine, Missions, ObjectiveMark, Trail
 from scoring import losses as referee
 from telemetry import events as log
-from telemetry import waf_log
+from telemetry import edge_log
 from telemetry.models import Event
 from training.models import Action, Round, ToolRun
 
@@ -36,7 +36,7 @@ def lines(found: Round) -> tuple[MissionLine, ...]:
 
 
 def logged_paths(found: Round) -> tuple[str, ...]:
-    unmarked, marked = waf_log.logged_requests(found)
+    unmarked, marked = edge_log.logged_requests(found)
     return tuple(request.path for request in unmarked) + tuple(
         request.path for sent in marked.values() for request in sent)
 

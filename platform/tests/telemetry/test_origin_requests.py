@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import pytest
 
-from telemetry import waf_log
+from telemetry import edge_log
 from testing.fakes import FakeElastic
 from tests import rounds
 from training.models import Action, Origin
@@ -16,8 +16,8 @@ CURRENT, SPENT, CUSTOMER = "5.188.10.10", "5.188.10.11", "203.0.113.50"
 
 def logged(seconds, ip, marker=None, request="GET /search/?q=x HTTP/1.1"):
     at = (START + timedelta(seconds=seconds)).isoformat()
-    return {"@timestamp": at, "time": at, "event": {"module": "nginx_access"}, "client_ip": ip, "status": 200,
-            "vhost": "w1.range.fsl.aps.or.kr", "request": request, "upstream_time": "0.005",
+    return {"@timestamp": at, "time": at, "event": {"module": "edge_record"}, "client_ip": ip, "status": 200,
+            "vhost": "w1.range.fsl.aps.or.kr", "request": request, "site_status": "200",
             **({"request_id": marker} if marker else {})}
 
 
@@ -37,12 +37,12 @@ def test_rows_from_the_round_s_attacker_origins_become_origin_requests_and_nothi
     es.add("after", logged(900, CURRENT))
 
     with patch("telemetry.elastic.requests.post", es.post):
-        found_requests = waf_log.origin_requests(found)
+        found_requests = edge_log.origin_requests(found)
 
     assert found_requests == (
-        waf_log.OriginRequest(id="tunnelled", at=START + timedelta(seconds=10), ip=CURRENT, method="GET",
+        edge_log.OriginRequest(id="tunnelled", at=START + timedelta(seconds=10), ip=CURRENT, method="GET",
                              host="w1.range.fsl.aps.or.kr", path="/search/?q=x", status=200),
-        waf_log.OriginRequest(id="from-spent", at=START + timedelta(seconds=20), ip=SPENT, method="POST",
+        edge_log.OriginRequest(id="from-spent", at=START + timedelta(seconds=20), ip=SPENT, method="POST",
                              host="w1.range.fsl.aps.or.kr", path="/accounts/login/", status=200))
     assert [one.marker for one in found_requests] == ["log:tunnelled", "log:from-spent"]
 
@@ -57,7 +57,7 @@ def test_a_row_of_the_round_elasticsearch_took_in_after_a_row_past_the_end_is_st
     es.add("long-after", logged(700, CURRENT), ingested=(START + timedelta(seconds=700)).isoformat())
 
     with patch("telemetry.elastic.requests.post", es.post):
-        found_requests = waf_log.origin_requests(found)
+        found_requests = edge_log.origin_requests(found)
 
     assert [one.id for one in found_requests] == ["in-round", "in-round-taken-later"]
 
@@ -74,7 +74,7 @@ def test_a_request_carrying_an_action_s_marker_from_another_origin_stays_an_orig
     es.add("forged", logged(30, CURRENT, marker="m1"))
 
     with patch("telemetry.elastic.requests.post", es.post):
-        found_requests = waf_log.origin_requests(found)
+        found_requests = edge_log.origin_requests(found)
 
     assert [(one.id, one.ip) for one in found_requests] == [("forged", CURRENT)]
 
@@ -93,7 +93,7 @@ def test_a_judged_round_keeps_its_origin_requests_so_a_wiped_log_store_does_not_
         assert found.judged_at is not None
 
     with patch("telemetry.elastic.requests.post", FakeElastic().post):
-        assert [one.marker for one in waf_log.origin_requests(found)] == ["log:tunnelled"]
+        assert [one.marker for one in edge_log.origin_requests(found)] == ["log:tunnelled"]
 
 
 def test_an_origin_request_keeps_how_long_nginx_took_so_it_starts_when_the_request_did():
@@ -103,11 +103,11 @@ def test_an_origin_request_keeps_how_long_nginx_took_so_it_starts_when_the_reque
     es.add("slept", {**logged(10, CURRENT), "request_time": 5.004})
 
     with patch("telemetry.elastic.requests.post", es.post):
-        [request] = waf_log.origin_requests(found)
+        [request] = edge_log.origin_requests(found)
 
     assert (request.at, request.took, request.started) == (
         START + timedelta(seconds=10), 5.004, START + timedelta(seconds=10) - timedelta(seconds=5.004))
-    assert waf_log.from_kept(waf_log.kept(request)) == request
+    assert edge_log.from_kept(edge_log.kept(request)) == request
 
 
 @pytest.mark.parametrize(("line", "method", "path"), [
@@ -125,15 +125,15 @@ def test_a_request_from_an_origin_is_a_free_action_whatever_form_its_target_take
     es.add("sent", logged(10, CURRENT, request=line))
 
     with patch("telemetry.elastic.requests.post", es.post):
-        found_requests = waf_log.origin_requests(found)
+        found_requests = edge_log.origin_requests(found)
 
     assert [(one.method, one.path) for one in found_requests] == [(method, path)]
 
 
 def test_a_kept_request_keeps_whether_nginx_answered_it_itself_and_an_older_row_counts_as_answered_upstream():
-    limited = waf_log.OriginRequest(id="a1", at=START, ip=CURRENT, method="GET", host=None, path="/", status=429,
+    limited = edge_log.OriginRequest(id="a1", at=START, ip=CURRENT, method="GET", host=None, path="/", status=429,
                                     upstream=False)
 
-    assert waf_log.from_kept(waf_log.kept(limited)).limited
-    older = {key: value for key, value in waf_log.kept(limited).items() if key != "upstream"}
-    assert not waf_log.from_kept(older).limited, "a row kept before the flag existed is never left out of a replay"
+    assert edge_log.from_kept(edge_log.kept(limited)).limited
+    older = {key: value for key, value in edge_log.kept(limited).items() if key != "upstream"}
+    assert not edge_log.from_kept(older).limited, "a row kept before the flag existed is never left out of a replay"

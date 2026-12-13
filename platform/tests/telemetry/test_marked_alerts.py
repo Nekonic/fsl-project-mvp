@@ -51,7 +51,8 @@ def test_the_alerts_a_marked_request_raised_are_read_from_its_slot_s_logs_with_s
     assert found == [
         {"engine": "ids", "signature": "CORP users_can_register flip", "rule": "9000101"},
         {"engine": "waf", "signature": "SQL Injection Attack Detected via libinjection", "rule": "942100"}]
-    assert es.posted[0][0] == "http://es:9200/logs-2-*/_search?allow_partial_search_results=false"
+    assert es.posted[0][0] == (
+        "http://es:9200/logs-2-*,logs-edge-2/_search?allow_partial_search_results=false&ignore_unavailable=true")
 
 
 def test_an_ids_alert_without_the_header_is_tied_to_the_marker_its_transaction_s_http_record_carries():

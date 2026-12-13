@@ -408,10 +408,11 @@ def test_every_line_the_infra_relays_names_a_sender_filebeat_takes_the_slot_from
     senders = [(sender, tag) for sender, tag in re.findall(r"%TIMESTAMP:::date-rfc3339% (\S+) (\S+) ", relay)
                if tag != notices.TAG]
 
-    assert {tag for _, tag in senders} == {"modsecurity", "nginx-access", "nginx-error", "suricata", "kali-audit"}
+    assert {tag for _, tag in senders} == {"modsecurity", "nginx-access", "nginx-error", "suricata", "kali-audit",
+                                           "edge-record"}
     assert {sender.rsplit("-", 1)[0] for sender, _ in senders} == {"waf", "edge", "infra", "kali"}
     assert all(filebeat_slot(sender) == str(slot) for sender, _ in senders)
-    assert relay.count(f'Target="10.31.0.2" Port="{fabric.COLLECTOR_PORT}" Protocol="tcp"') == 7
+    assert relay.count(f'Target="10.31.0.2" Port="{fabric.COLLECTOR_PORT}" Protocol="tcp"') == 8
     assert 'Protocol="udp"' not in relay
 
 

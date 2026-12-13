@@ -50,10 +50,11 @@ def test_suricata_modsecurity_and_access_lines_are_decoded_and_the_error_log_is_
                              [{"from": "message", "to": "audit.record"}]), appname
             kept[appname] = tagged
 
-    assert decoded == {"suricata": "suricata", "modsecurity": "modsecurity", "nginx-access": "nginx_access"}, (
+    assert decoded == {"suricata": "suricata", "modsecurity": "modsecurity", "nginx-access": "nginx_access",
+                       "edge-record": elastic.EDGE_MODULE}, (
         "ingest normalizes a document by event.module"
     )
-    assert kept == {"nginx-error": elastic.ERROR_MODULE, "kali-audit": elastic.AUDIT_MODULE}, (
+    assert kept == {"nginx-error": "nginx_error", "kali-audit": elastic.AUDIT_MODULE}, (
         "nginx writes its error log as text, not JSON, and auditd its records as key=value lines")
 
 
@@ -119,6 +120,7 @@ def test_a_slot_s_logs_go_to_that_slot_s_index_and_a_session_s_own_stack_to_its_
 
     assert output["index"] == "logs-${CR_SESSION:shared}-sensors"
     assert output["indices"] == [{"index": "commands-%{[cr_slot]}", "when.equals": {"event.module": "kali_audit"}},
+                                 {"index": "logs-edge-%{[cr_slot]}", "when.equals": {"event.module": "edge_record"}},
                                  {"index": "logs-%{[cr_slot]}-sensors",
                                   "when.has_fields": ["cr_slot"]}], (
         "two slots send from the same origin addresses at once; one index for both would "

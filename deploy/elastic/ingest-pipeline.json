@@ -34,7 +34,7 @@
         "field": "time",
         "target_field": "@timestamp",
         "formats": ["ISO8601"],
-        "if": "ctx.event?.module == 'nginx_access' && ctx.time != null"
+        "if": "(ctx.event?.module == 'nginx_access' || ctx.event?.module == 'edge_record') && ctx.time != null"
       }
     },
     {

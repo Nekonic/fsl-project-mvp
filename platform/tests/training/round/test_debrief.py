@@ -5,9 +5,9 @@ import pytest
 from domain.types import DetectionRecord
 from telemetry import alerts as alert_feed
 from telemetry import events as log
-from telemetry.waf_log import OriginRequest
+from telemetry.edge_log import OriginRequest
 from scoring.models import ObjectiveLoss
-from telemetry import waf_log
+from telemetry import edge_log
 from telemetry.models import Detection, KeptRequests
 from tests import rounds
 from training.attack.actions import origin_record
@@ -885,15 +885,15 @@ def test_a_free_action_s_path_carries_its_query_and_a_logged_request_its_status(
 
 
 def test_a_kept_origin_request_keeps_its_status():
-    from telemetry import waf_log
+    from telemetry import edge_log
 
     request = OriginRequest(id="a1", at=AT, ip=ORIGIN, method="GET", host=None, path="/", status=403)
 
-    assert waf_log.from_kept(waf_log.kept(request)).status == 403
+    assert edge_log.from_kept(edge_log.kept(request)).status == 403
     timed = OriginRequest(id="a2", at=AT, ip=ORIGIN, method="GET", host=None, path="/",
                           logged=AT + timedelta(milliseconds=237))
-    assert waf_log.from_kept(waf_log.kept(timed)).logged == timed.logged
-    assert waf_log.from_kept({**waf_log.kept(request), "status": None}).status == 0
+    assert edge_log.from_kept(edge_log.kept(timed)).logged == timed.logged
+    assert edge_log.from_kept({**edge_log.kept(request), "status": None}).status == 0
 
 
 def ran(found, command, at, session="10", **typed):
@@ -1111,7 +1111,7 @@ def test_a_case_row_lists_the_requests_its_marker_sent_and_a_case_with_none_logg
                           meta={"status": 200, "request": {"path": "/search/", "method": "GET",
                                                            "params": {"q": "x' UNION SELECT 1--"}}})
     KeptRequests.objects.create(round=found, requests=[
-        waf_log.kept(OriginRequest(id=f"t{n}", at=AT + timedelta(seconds=n + 1), ip=ORIGIN, method="GET",
+        edge_log.kept(OriginRequest(id=f"t{n}", at=AT + timedelta(seconds=n + 1), ip=ORIGIN, method="GET",
                                    host="w1.range.fsl.aps.or.kr", path=f"/?sort=id{n}", status=500), "m-tool")
         for n in range(23)])
 
@@ -1132,7 +1132,7 @@ def test_a_free_tool_run_lists_its_own_requests_on_its_start_row_and_not_again_i
     run = ToolRun.objects.create(action=tool, tool="sqlmap", started=AT, output_path="out")
     log.append(found.pk, "tool.started", {"run": run.pk, "tool": "sqlmap"}, player_side="attack")
     KeptRequests.objects.create(round=found, requests=[
-        waf_log.kept(OriginRequest(id=f"t{n}", at=AT + timedelta(seconds=n + 1), ip=ORIGIN, method="GET",
+        edge_log.kept(OriginRequest(id=f"t{n}", at=AT + timedelta(seconds=n + 1), ip=ORIGIN, method="GET",
                                    host="w1.range.fsl.aps.or.kr", path=f"/?sort={n}", status=200), "m-run") for n in range(21)])
 
     timeline = composed_with(monkeypatch, found)["timeline"]
@@ -1147,10 +1147,10 @@ def test_kept_requests_hand_back_the_unmarked_ones_as_origin_requests_and_the_ma
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     plain = OriginRequest(id="a1", at=AT, ip=ORIGIN, method="GET", host=None, path="/", status=200)
     marked = OriginRequest(id="a2", at=AT, ip=ORIGIN, method="GET", host=None, path="/x", status=200)
-    KeptRequests.objects.create(round=found, requests=[waf_log.kept(plain), waf_log.kept(marked, "m-1")])
+    KeptRequests.objects.create(round=found, requests=[edge_log.kept(plain), edge_log.kept(marked, "m-1")])
 
-    assert [one.id for one in waf_log.origin_requests(found)] == ["a1"]
-    assert {marker: [one.id for one in sent] for marker, sent in waf_log.marked_requests(found).items()} == {
+    assert [one.id for one in edge_log.origin_requests(found)] == ["a1"]
+    assert {marker: [one.id for one in sent] for marker, sent in edge_log.marked_requests(found).items()} == {
         "m-1": ["a2"]}
 
 

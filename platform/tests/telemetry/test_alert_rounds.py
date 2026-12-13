@@ -111,8 +111,8 @@ def test_rounds_started_close_together_on_one_range_share_no_alert_and_lose_none
 
 def access(at):
     stamp = at.isoformat()
-    return {"@timestamp": stamp, "time": stamp, "event": {"module": "nginx_access"}, "client_ip": ATTACKER,
-            "status": 200, "request": "GET / HTTP/1.1", "upstream_time": "0.001"}
+    return {"@timestamp": stamp, "time": stamp, "event": {"module": "edge_record"}, "client_ip": ATTACKER,
+            "status": 200, "request": "GET / HTTP/1.1", "site_status": "200"}
 
 
 @pytest.mark.parametrize("backlog", [9_000, 10_001])

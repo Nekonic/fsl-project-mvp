@@ -390,7 +390,9 @@ same seat.
   platform reads them into the round's events (`telemetry/command_log.py`,
   parsed in `sandbox/attacker.py`); a learner with sudo can stop the
   recording, and the gap shows in the debrief as `commands.stopped`.
-- A request in the WAF access log from one of the round's attacker origins
-  that no marker names is reported as a free action, never scored as a case.
+- A request in the edge's record (every request the edge passed or answered
+  itself, `logs-edge-<slot>`) from one of the round's attacker origins that no
+  marker names is reported as a free action, never scored as a case. The
+  platform reads no WAF access or error log; those reach the defender's Kibana.
 - Traffic that does not cross the edge into the dmz, such as an `nmap` scan
   of the router's address, never reaches Suricata on the router's `dmz` NIC.

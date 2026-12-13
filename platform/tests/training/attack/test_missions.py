@@ -4,7 +4,7 @@ from django.utils import timezone
 from scoring import baseline as referee
 from scoring import losses
 from telemetry import events as log
-from telemetry import waf_log
+from telemetry import edge_log
 from tests.scoring.targets import TRUTH, board_target
 from tests.training.attack.conftest import url
 from training.attack import actions
@@ -21,10 +21,10 @@ def logged(monkeypatch):
     held: list[str] = []
 
     def requests(found):
-        return tuple(waf_log.OriginRequest(id=str(index), at=timezone.now(), ip="198.51.100.7", method="GET",
+        return tuple(edge_log.OriginRequest(id=str(index), at=timezone.now(), ip="198.51.100.7", method="GET",
                                            host=None, path=path, status=403) for index, path in enumerate(held)), {}
 
-    monkeypatch.setattr(missions.waf_log, "logged_requests", requests)
+    monkeypatch.setattr(missions.edge_log, "logged_requests", requests)
     return held
 
 

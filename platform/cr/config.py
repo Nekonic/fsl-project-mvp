@@ -85,6 +85,7 @@ class ElasticConfig:
     url: str = "http://elasticsearch:9200"
     slot_index: str = "logs-{slot}-*"
     command_index: str = "commands-{slot}"
+    edge_index: str = "logs-edge-{slot}"
     pipeline_file: str = str(SOURCE / "deploy/elastic/ingest-pipeline.json")
     pipeline: str = "geoip"
 
@@ -93,6 +94,9 @@ class ElasticConfig:
 
     def commands_of(self, slot: int) -> str:
         return self.command_index.format(slot=slot)
+
+    def edge_of(self, slot: int) -> str:
+        return self.edge_index.format(slot=slot)
 
 
 @dataclass(frozen=True)

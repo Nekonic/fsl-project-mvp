@@ -9,6 +9,7 @@ RULE_TEST_DIR=/var/lib/cr-ruletest
 SHARE=/usr/local/share/slot
 EDGE_ACCESS_LOG=/var/log/nginx/edge-access.json
 EDGE_ERROR_LOG=/var/log/nginx/edge-error.log
+EDGE_RECORD_LOG=/var/log/nginx/edge-record.json
 CUSTOMERS_ACCOUNT=cr-users
 CUSTOMERS_HOME=/var/lib/cr-users
 CUSTOMERS_PROGRAM_DIR=/usr/local/lib/cr-users
@@ -44,7 +45,8 @@ rsyslog_may_read_the_eve_log() {
   grep -qxF 'global(maxMessageSize="4m")' /etc/rsyslog.conf || sed -i '1i global(maxMessageSize="4m")' /etc/rsyslog.conf
   [ -f /etc/apparmor.d/usr.sbin.rsyslogd ] || return 0
   install -d /etc/apparmor.d/local
-  printf '%s/eve.json r,\n%s r,\n%s r,\n' "$EVE_DIR" "$EDGE_ACCESS_LOG" "$EDGE_ERROR_LOG" > /etc/apparmor.d/local/usr.sbin.rsyslogd
+  printf '%s/eve.json r,\n%s r,\n%s r,\n%s r,\n' "$EVE_DIR" "$EDGE_ACCESS_LOG" "$EDGE_ERROR_LOG" "$EDGE_RECORD_LOG" \
+    > /etc/apparmor.d/local/usr.sbin.rsyslogd
   systemctl reload apparmor
 }
 

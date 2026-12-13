@@ -8,7 +8,7 @@ from scoring import baseline as baselines
 from scoring import losses
 from scoring import score as service
 from scoring.models import ObjectiveLoss
-from telemetry.waf_log import OriginRequest
+from telemetry.edge_log import OriginRequest
 from tests import rounds
 from tests.scoring import targets
 from tests.scoring.targets import ROGUE_ADMIN_AT, TRUTH
