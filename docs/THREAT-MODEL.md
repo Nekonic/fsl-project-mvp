@@ -88,7 +88,7 @@ accounts. One person cannot hold both seats of a pvp round
 **Kibana shows a defender their round's logs only.** Elasticsearch and
 Kibana run without security. They publish their ports only on the platform
 VM's loopback, and inside Docker they answer every container on the compose
-network `mgmt` (the platform, the refill job and the collector); the `bots`
+network `mgmt` (the platform and the collector); the `bots`
 service stands on its own network `bots`, shared only with the platform, so a
 bot run reaches them only through the platform (`platform/tests/test_compose.py`).
 Kibana's own documentation says spaces are no boundary without security:
@@ -217,7 +217,11 @@ creates nothing), and stops taking them while 50 wait for approval. Their limits
 - Parallel allocation opens get different slots because the slot is chosen
   under an in-process lock (`training/round/allocation.py`). The lock holds
   because one waitress process serves the API; a second process would need
-  a database lock.
+  a database lock. The same process holds every timer (`cr/clock.py`: round
+  ends, the judge, allocation expiry, slot builds and deletes) and the
+  notice listener, and there is no other process that writes rounds or
+  slots (the `refill` service went on 2026-12-13); a second process would
+  also need one owner for each timer.
 
 **The range does not reach the API.** The platform reaches the slot stacks
 only over `cr-mgmt`, where every range VM has one control port. The
@@ -327,7 +331,8 @@ guest, so root on kali cannot change it:
   and only when root owns the file and no one else may write it
   (`scoring/loot.py`, `scoring/effect.py`).
 - A closed allocation's slot is refilled: the stack is deleted and created
-  again (`sandbox/refill.py`, the `refill` service), so nothing a learner
+  again (`sandbox/refill.py`, carried on by the slot's timer in the platform
+  process), so nothing a learner
   wrote on kali or the WAF reaches the next allocation.
 - The platform holds the ssh key of the management user on every range VM
   (passwordless sudo): whoever takes the platform container is root on every

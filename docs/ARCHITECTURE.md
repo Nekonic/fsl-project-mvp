@@ -41,7 +41,8 @@
 4. 라운드가 도는 동안 공격자는 kali에서 대상을 공격함. 방어자는 WAF 파일과 IDS 룰을 고침. 바꾼
    WAF 파일과 IDS 룰은 reload하면 바로 반영됨. 거부되는 것은 하한보다 낮은 `limit_req`, 그리고 로그 설정을 바꾸거나
    다른 파일을 include하는 WAF 파일과 `config: logging` 룰처럼 플랫폼 기록을 가리는 변경뿐임. 어느 쪽도
-   정상 요청에 대해 아무것도 알려 주지 않음. 실제 고객 요청이 WAF에 막히면 실수로 셈.
+   정상 요청에 대해 아무것도 알려 주지 않음. 사람 방어자가 reload한 WAF 버전의 `deny`가 고객 주소를 덮거나, 막을 수
+   있는 버전의 정상 요청 replay가 정상 요청을 막으면 실수로 세고 플랫폼이 직전 버전으로 되돌림.
 5. 라운드의 일은 그 일을 아는 쪽이 부름: 제한 시간과 정상 요청 pass는 플랫폼 안의 타이머, loot 제출과
    공격 요청 뒤 관찰은 그 요청, 알림 수집은 방어 알림·상태 요청. 주기적으로 라운드를 읽는 루프는 없음.
 6. 제한 시간, 방어 실패(사람 방어자의 실수 3회), 목표 전부 잃음, origin 소진, 운영자 종료, 기권, 할당 만료로
@@ -71,7 +72,7 @@
 | 매치업 | `pvp`는 사람끼리, `def_vs_bot`은 사람이 방어하고 AI 봇이 공격, `atk_vs_bot`은 사람이 공격하고 AI 봇이 방어, `sandbox`(샌드박스)는 한 사람이 공격과 방어를 모두 맡음 |
 | 케이스 | 워게임 문서의 공격 요청(`attack_requests`, 노리는 목표를 `objectives`에 적음)이나 정상 요청(`benign_requests`). 라운드는 시작 때 고정한 버전의 요청을 씀 |
 | 자유 행동 | 선언된 케이스가 아닌 요청, 도구 실행, 명령, 사이트 패널 요청. 출발지와 시간으로 목표에 묶음. 결과 화면에는 따로 보여 줌 |
-| 출발지(`Origin`) | 공격 박스가 요청을 보내는 주소 하나. WAF가 `deny`나 `limit_req`로 막으면 소진됨 |
+| 출발지(`Origin`) | 공격 박스가 요청을 보내는 주소 하나. 방어자가 reload한 WAF 버전의 nginx `deny`가 그 주소를 덮으면 그 버전이 적용된 시각에 소진됨 |
 | 마커 | 요청의 `X-Request-ID` 값. API로 보낸 요청과 케이스에는 플랫폼이 붙임. 알림과 행동을 이 값으로 맞춤. 누구나 이 헤더를 붙일 수 있으므로 알림의 출발지가 그 행동을 보낸 주소일 때만 맞춤(`correlate._sent_from`) |
 | posture | 라운드 시작 때의 Suricata 룰과 WAF 파일 텍스트. 스태프가 `Posture` 행으로 작성 |
 | probes | 룰 테스트에 쓰는 케이스별 요청, 응답, pcap. 워게임 버전의 점검이 `/data/probes/<id>/v<n>/`에 남기고 `bin/backup`이 함께 보관함 |
@@ -116,11 +117,12 @@
 
 ### reload 검사
 
-WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록 변경, 실수(실제 고객 요청이 WAF에 막힘)를 세는 규칙은
+WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록 변경, 실수(정상 고객을 막는 WAF 버전)를 세는 규칙은
 [DECISIONS.md](DECISIONS.md) "Current rules"의 Defence에 있음. 어느 reload도 정상 요청에 대해 아무것도 찍지 않음.
 
 - reload 래퍼는 로그 설정을 건드린 파일을 reload 전에 거부함. reload가 도는 동안은 그 파일을 저장할 수 없음.
-- 터미널 reload는 스냅샷을 남기고, 플랫폼이 다음 읽기 때 그 스냅샷을 새 버전으로 기록함.
+- 터미널 reload는 스냅샷을 남기고 알림(WAF는 `waf-reload`, IDS는 `ids-reload`)을 보냄. 플랫폼은 알림을 받으면 그
+  스냅샷을 새 버전으로 기록함. 알림 하나가 빠져도 그 slot의 다음 알림이 두 스냅샷을 다시 읽음.
 
 자세한 규칙은 아래 "방어 API와 룰 테스트"에 있습니다.
 
@@ -173,7 +175,7 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 |---|---|---|---|
 | `users/` | `users` | 계정, 로그인, 가입, 승인, 비밀번호 변경, 차단, VPN 프로필, 플레이어 토큰 | `SignInBlock`, `SignInCount`, `VpnProfile`, `DisabledAccount`, `PasswordChangeRequired` |
 | `sandbox/` | `sandbox`(모델 없음) | range: pool, Heat stack, edge, 점프 접속, 바깥 장치를 아는 파일 전부 | 없음 |
-| `telemetry/` | `telemetry` | Elasticsearch, 이벤트, 알림, WAF 접근 로그와 오류 로그 | `Event`, `Detection`, `AlertCursor`, `AccessCursor`, `KeptRequests` |
+| `telemetry/` | `telemetry` | Elasticsearch, 이벤트, 알림, WAF 접근 로그 | `Event`, `Detection`, `AlertCursor`, `AccessCursor`, `KeptRequests` |
 | `training/` | `training` | 워게임, 문제, 할당, 라운드, 고객 트래픽, 공격 API, 방어 API | `Wargame`, `WargameVersion`, `Posture`, `Problem`, `RoundSetup`, `Allocation`, `Round`, `Player`, `BotRun`, `BotNote`, `RoundRecord`, `CustomerRequest`, `Action`, `ToolRun`, `Origin`, `RuleTest`, `RuleSet`, `Mistake` |
 | `scoring/` | `scoring` | 대상의 정답 데이터, baseline, 목표, 점수 | `ObjectiveLoss` |
 
@@ -246,6 +248,7 @@ bin/
 platform/                     패키지 아님. manage.py와 pytest의 작업 디렉터리
   cr/          settings.py(CR_DB_HOST가 있으면 PostgreSQL, 없으면 SQLite)  logtime.py(로그 시각 UTC+9)  slow_requests.py(3초 넘은 요청을 로그에 남김)  passwords.py(비밀번호 해시, OWASP 최소 설정 Argon2id; 예전 PBKDF2 해시는 다음 로그인 때 바꿈)  urls.py  wsgi.py  schema.py(쪽별 스키마)
                secure_cookies.py(HTTPS 요청의 응답 쿠키에 secure를 붙임)
+               clock.py     타이머 스레드 하나(heap). 같은 키를 다시 걸면 바뀌고, 지난 시각은 바로 울림. wsgi.py가 띄움
                config.py    경계마다 넘기는 frozen 설정, topology의 센서 목록. 설정을 읽는 유일한 경계 모듈
                errors.py    DomainError와 하위 클래스, 오류 코드
                handler.py   DRF 예외 처리기. 오류 형태 하나
@@ -268,13 +271,16 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                             터미널 reload 스냅샷 읽기, 로그를 끄는 룰(config: logging) 찾기,
                             통과한 테스트 목록 쓰기, 비우기
                crs.py       경계: WAF 파일 다섯 개 읽기, 검사, 쓰기, nginx -t, reload, 되돌리기, limit_req의 rate와 키 읽기,
-                            터미널 reload 스냅샷 읽기, 임시 인스턴스로 검사와 테스트, 통과한 테스트 목록 쓰기, 비우기
+                            deny가 덮는 주소(nginx_denied, denied_addresses), 막을 수 있는 파일인지(can_refuse),
+                            터미널 reload 스냅샷 읽기, limit_req 하한 답을 파이프에 쓰기, 임시 인스턴스로 검사와 테스트,
+                            통과한 테스트 목록 쓰기, 비우기
                kibana.py    경계: Kibana API, space, 거부 규칙, 초기 설정, 로그 인덱스 패턴
                edge.py      경계: infra nftables pool, spent 집합, conntrack 정리, 사이트 인증서 건네기
                jump.py      경계: 플랫폼 sshd 점프 권한(플레이어와 박스 쌍마다 하나), 키 생성과 보관(같은 박스 주소면 같은 키), 박스 계정의 authorized_keys
                attacker.py  경계: 공격 박스(출발지, set-origin, set-peer, 명령 기록, 도구 이미지, 실행 중지)
                vpn.py       경계: WireGuard(키 쌍, 프로필 텍스트, 계정별 UDP 포트 맵, 플랫폼 컨테이너의 UDP 중계)
                customers.py 경계: infra VM의 고객 프로그램(cr-customers.service)과 고객 주소
+               notices.py   경계: 박스 알림 줄(`cr_notice`). 줄 읽기, 박스가 돌릴 logger 명령, 5141/tcp 리스너
                cloud_config.py  stack_plan.py  declaration.py(+declaration.yaml)  fabric.py
                targets.py(워게임 문서의 image, port, ids_rules로 워게임마다 공용 range 템플릿을 계획에 넣음)
                wiring.py(배선 파싱)  topology.py(학습자용 이름, 쪽별 필터)  pool.py  refill.py
@@ -284,9 +290,9 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
   telemetry/   Event, Detection, AlertCursor, AccessCursor, KeptRequests(판정한 라운드의 WAF 접근 로그 요청: 출발지 요청과 행동 마커가 붙은 요청)
                events.py    종류별 스키마와 보는 쪽, append, after, 라운드마다 condition 하나(append가 commit 뒤 깨움)
                stream.py    라운드 이벤트 SSE 스트림의 틀(state, 이벤트 id, 30초 keep-alive, settled면 끝)
-               elastic.py   경계: 커서 읽기(ingest 파이프라인이 붙인 `event.ingested`, 곧 Elasticsearch가 문서를 받은 시각 순서로 읽고, 받았지만 아직 검색되지 않은 문서를 위해 30초를 되돌아 읽음. `@timestamp`는 계속 사건이 난 시각. 트래픽은 `@timestamp`로 15초 전까지만), 접근 로그와 오류 로그, 정규화, ingest 파이프라인 등록
+               elastic.py   경계: 커서 읽기(ingest 파이프라인이 붙인 `event.ingested`, 곧 Elasticsearch가 문서를 받은 시각 순서로 읽고, 받았지만 아직 검색되지 않은 문서를 위해 30초를 되돌아 읽음. `@timestamp`는 계속 사건이 난 시각. 트래픽은 `@timestamp`로 15초 전까지만), 접근 로그, 정규화, ingest 파이프라인 등록
                alerts.py    라운드마다 AlertCursor 하나로 알림 수집과 읽기. 라운드 시작 30초 전부터 끝난 뒤 30초까지 찍힌 알림만 그 라운드에 두고(앞 라운드가 끝난 뒤 30초, 다음 라운드의 시작과는 겹치지 않음), 끝난 라운드는 그 끝까지 쪽수 제한 없이 읽음
-               waf_log.py   WAF 접근 로그(트래픽), 오류 로그의 deny, limit_req 줄
+               waf_log.py   WAF 접근 로그(트래픽, 판정이 쓰는 출발지 요청과 행동 마커가 붙은 요청)
                command_log.py  kali에서 보내 온 명령 기록(auditd)을 commands-<slot> 인덱스에서 읽음
                views.py     이벤트 피드와 그 스트림, 방어 쪽 알림 API와 트래픽 API(봇, 스태프, 테스트용, 콘솔은 트래픽의 차단된 IP만 읽음)   management/commands/  register_pipeline
   training/    Django 앱 하나. models.py에 Wargame부터 Mistake까지 모든 훈련 기록
@@ -297,7 +303,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                scratch.py(스태프 계정과 봇만 플레이한 워게임을 라운드와 기록까지 통째로 지움. manage.py remove_scratch_wargame)
                스태프 문제와 워게임 API, 학습자 읽기 API
                bot_catalog.py(steps.yaml 봇 단계 3개 읽기)
-    round/     allocation.py  할당 열기, 하트비트, 닫기, 만료(열 때 만료된 할당 닫기)
+    round/     allocation.py  할당 열기, 하트비트, 닫기, 만료(만료 타이머, 하트비트와 열기 때도 만료된 할당 닫기)
                lifecycle.py   라운드 만들기, 참가, 시작, end_if_due(끝낼 조건을 보고 끝냄), 종료와 끝난 뒤 읽기(FINAL_READS), 판정, 기권, 점수
                auth.py        PlayerTokenAuthentication, IsPlayer(side), InRound, IsOperator, OnAllocation
                player_tokens.py  플레이어 토큰 해시, 발급, 회수
@@ -305,6 +311,9 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                deadlines.py   타이머(cr/clock.py)를 거는 곳: 라운드 제한 시간, 정상 요청 pass, 판정, 할당 만료, 시작 버림, 닫기 보류, 점검 만료, 보관 기간, slot 만들기·지우기. 플랫폼이 뜰 때 cr/wsgi.py가 저장소에서 다시 걺(arm_from_store)
                reloads.py     터미널 WAF reload를 받는 라운드 쪽: 버전 기록, deny 검사, 그 버전의 deny가 덮는 출발지 IP 소진,
                               정상 요청 replay(라운드마다 하나씩, scratch가 바쁘면 기다림), 실수가 나오면 이전 버전으로 되돌림
+               notices.py     박스 알림을 종류마다 처리: ready·failed는 slot 만들기, waf-reload·ids-reload는 버전 기록,
+                              waf-floor는 하한 답, edge-loaded는 edge 집합, run-exited는 끝난 실행, request-done은 관찰.
+                              slot과 종류마다 하나만 돌고 하나만 기다림. 어느 알림이든 두 reload 스냅샷을 다시 읽음
                site.py(사이트 패널 프록시)  views.py(라운드, 할당, 스태프 range API)
                retention.py   닫힌 지 CR_RETAIN_CLOSED_MINUTES(기본 60분)가 지난 할당을 라운드, 이벤트, 알림과 함께 지움.
                               지우기 전에 시작한 라운드마다 RoundRecord를 남김. 할당이 닫힐 때 거는 타이머(deadlines.prune_due,
@@ -315,13 +324,14 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
     traffic/   customers.py   정상 케이스와 고객 트래픽(사람은 정상 요청 중 GET과 미리 받는 페이지를 읽고, 쓰는 요청은 계획마다 한 번)
                customers.yaml  모든 워게임에 같은 고객: 사람 수, 출발지 가중치, 브라우저, 크롤러와 스캐너, 초당 요청 수
     attack/    actions.py     공격 API의 모든 동작, 고객 전송, 명령 기록, 공격 쪽 터미널
-               origins.py     출발지 pool, 오류 로그로 소진, limit_req 하한
+               origins.py     출발지 pool, WAF 버전의 deny로 소진(spent_by_deny), 출발지 옮기기, edge 집합
                missions.py    미션 줄(단계와 목표), 로그를 읽을 때마다 새로 끝난 단계를 mission.done 이벤트로 남김
                cases.py       케이스 요청 만들기와 발사(X-Request-ID 마커)   tools.py  도구 인자
     defence/   rules.py       IDS 룰과 WAF 파일: 읽기, 검사, 테스트, posture 적용, WAF 쓰기, reload, 버전,
-                              두 터미널의 reload 기록
+                              두 터미널의 reload 기록, 실수 검사(deny_checked, replay_checked), 직전 버전 되돌리기
                ruletest.py    검사 → probe 묶음 → 오프라인 실행 → 판정표
-               mistakes.py    사람 방어자의 실수(실제 고객 요청이 WAF에 막힘) 기록과 남은 기회
+               mistakes.py    사람 방어자의 실수(deny가 고객 주소를 덮음, 막을 수 있는 버전의 replay가 정상 요청을 막음)
+                              기록과 남은 기회
                terminal.py    방어 쪽 점프 권한 두 개(WAF, IDS)    kibana_gate.py  views_kibana.py  Kibana 게이트
     management/commands/  prune  load_sqlite_store(SQLite 백업을 PostgreSQL로 한 번 옮김)
                           remove_scratch_wargame(연습으로 만든 워게임을 통째로 지우고 번호를 돌려줌)
@@ -460,7 +470,8 @@ sequenceDiagram
   loop 라운드가 도는 동안 그 일을 아는 쪽이 부름(주기적으로 라운드를 읽는 루프 없음)
     R->>R: 타이머: 제한 시간(ends_at), 정상 요청 pass(시작 때 바로, 그 뒤 60초마다, pass마다 고객 기록 읽기와 종료 조건)
     R->>D: 방어 알림·방어 상태 요청이 알림을 수집함
-    R->>S: 공격 요청·케이스 뒤 corp 변경 관찰과 종료 조건, loot 제출 뒤 종료 조건
+    R->>S: 공격 요청·케이스, edge의 request-done 알림, kali의 run-exited 알림 뒤 corp 변경 관찰과 종료 조건, loot 제출 뒤 종료 조건
+    R->>D: WAF의 waf-reload 알림: 버전 기록, deny 검사, deny가 덮는 출발지 소진, 종료 조건, replay(막을 수 있는 버전이면 실수 검사, 실수면 직전 버전으로 되돌림)
     R->>A: 공격 상태 요청과 공격 자리의 이벤트 읽기가 명령 기록과 임무 단계를 읽음, 도구 출력 요청이 끝난 실행을 닫음
   end
   R->>R: close_round: 공격자 끊기(edge의 origin 비움, 도구 실행 중지), ended로 바꿈
@@ -483,8 +494,8 @@ sequenceDiagram
   보냄.
 - 라운드를 끝내는 조건은 그 일을 아는 쪽이 `lifecycle.end_if_due`로 봄. 제한 시간은 라운드가 `running`이 될 때
   `ends_at`에 거는 타이머(`training/round/deadlines.py`, 스케줄러 스레드 하나인 `cr/clock.py`)이고, 정상 요청 pass는
-  시작 때 바로 한 번, 그 뒤 60초마다 거는 타이머로 pass마다 고객 기록을 읽고 종료 조건을 봄. loot 제출과 공격 요청·케이스
-  뒤의 관찰도 같은 함수를 부름. `ends_at`이 지난 뒤의 쓰기 요청은 409 `round_closed`로 거절함(`auth.refuse_write`).
+  시작 때 바로 한 번, 그 뒤 60초마다 거는 타이머로 pass마다 고객 기록을 읽고 종료 조건을 봄. loot 제출, 공격 요청·케이스와
+  edge의 `request-done`·kali의 `run-exited` 알림 뒤의 관찰, WAF reload 알림과 그 replay도 같은 함수를 부름. `ends_at`이 지난 뒤의 쓰기 요청은 409 `round_closed`로 거절함(`auth.refuse_write`).
   요청은 라운드를 읽지 않음. view(`training/round/views_base.py`의 `RoundAPIView`)는 `reads_on_demand`에 적은
   읽기만 그 요청에서 함: 방어 알림과 방어 상태는 알림 수집, 공격 상태와 공격 자리의 이벤트 읽기는 명령 기록과 임무
   단계. 같은 라운드의 같은 읽기가 이미 돌고 있으면 건너뜀. 플랫폼이 뜨면 `cr/wsgi.py`가 별도 스레드에서
@@ -497,7 +508,7 @@ sequenceDiagram
   `origins_spent`도 같음: 세 번째 실수가 마지막 출발지가 소진된 시각(`Origin.spent_at` 중 가장 늦은 것)보다 먼저면
   마지막 읽기가 `defender_failed`로 바꿈. `all_objectives_lost`는 바뀌지 않음(penalty로 적을 목표가 남지 않음). 복기의
   종료 줄은 라운드의 종료 이유를 보여 줌. 점수는 종료 시각까지의 동작, 알림, 목표만 셈.
-- 운영자 종료, 기권, 할당 만료로 끝나는 라운드와 읽기가 끝낸 라운드(제한 시간, 방어 실패, 목표 모두 잃음, origin 소진)는
+- 운영자 종료, 기권, 할당 만료로 끝나는 라운드와 플랫폼이 끝낸 라운드(제한 시간, 방어 실패, 목표 모두 잃음, origin 소진)는
   `lifecycle.close_round`가 공격자를 끊은(edge의
   origin 비움, 도구 실행 중지) 바로 뒤 `ended`로 바꿈. 종료 시각은 이 시각이고, 이때부터 점수에 들어갈 수 있는
   것은 없음. 터미널 회수와 VPN 분리, 정상 트래픽 중지, 마지막 읽기(`lifecycle.end_reads`, 정상 트래픽을 새로
@@ -687,7 +698,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - 실수가 처음 나온 버전이 아직 WAF의 마지막 버전이고 라운드가 도는 중이면, 플랫폼이 실수 없는 직전 버전의 파일을
   되돌려 놓고 nginx를 reload함(`rules.put_previous_back` → `crs.apply`, 이벤트 `rule.rolled_back`). 그 사이 다른
   버전을 reload했으면 실수만 세고 되돌리지 않음. 되돌리기는 플랫폼이 쓰는 것이라 방어자 버전도, 실수도, 대응도
-  아님. 그 버전이 `took_effect`에 소진한 출발지는 그대로 소진됨. 실수가 난 버전은 대응으로 세지 않음(`rules.applied`).
+  아님. 그 버전이 `took_effect`에 소진한 출발지는 그대로 소진되고, 그 소진은 다른 `deny` 소진처럼 대응에 셈. 실수가 난
+  버전 자체는 버전 대응으로 세지 않음(`rules.applied`).
 - 세 번째 실수로 라운드는 방어 실패(`defender_failed`)로 끝남. 끝내기는 reload를 받은 작업
   (`training/round/reloads.py`)이 아닌 다른 스레드에서 함(`lifecycle.apart` → `end_if_due`). 늦게 찾은 실수도
   `took_effect`에 셈: 끝난 뒤 읽기(`lifecycle.terminal_reloads`)가 터미널 버전을 다시 검사하고, 판정이 replay를 마친 뒤
@@ -710,7 +722,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - IDS reload는 테스트, 재생, 경고 없이 불러오고 터미널에는 suricatasc의 답만 나옴. IDS 변경은 실수에 들어가지 않음.
   방어자는 `sudo tcpdump`로 자기 홈에 pcap을 남기고 `sudo suricata -r <pcap>`으로 지금 룰에 돌려 볼 수 있음
   (`deploy/roles/infra/suricata`).
-- 터미널에서 reload한 파일도 다음 읽기 때 같은 검사를 거침. 검사 대상은 reload 때 남긴
+- 터미널에서 reload한 파일도 플랫폼이 그 스냅샷을 기록할 때(reload 알림을 받을 때) 같은 검사를 거침. 검사 대상은 reload 때 남긴
   스냅샷임. 걸리면 기록하지 않고 마지막 버전 파일을 써서 reload하고 `rule.refused` 이벤트를 남김. IDS는
   `config: logging`이 든 룰(그 트랜잭션의 eve 기록을 끔)이 걸리는 대상이고, 백슬래시로 여러 줄에 이어 쓴 룰도 한
   룰로 봄. reload하지 않고 고치기만 한 파일은 검사하지도 되돌리지도 않음.
@@ -757,7 +769,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   INT, TERM, HUP을 무시하고 `flock`으로 한 번에 하나만 돌며 `mktemp -d`로 만든 자기 폴더에서 준비함. 플랫폼은 이 스냅샷을 읽어,
   시각이 마지막 버전이 마지막으로 읽은 시각(`RuleSet.reload_seen`)과 다르고 내용이 다르면 `source: terminal`인 새 버전으로
   기록함. 내용이 같으면 `reload_seen`만 옮기고, 버전이 적용된 시각(`RuleSet.reloaded`, 처음 기록할 때 한 번만 씀)은
-  바꾸지 않음. 그래서 reload한 뒤 다음 읽기 전에 파일을 또 고쳐도, 기록되는 것은 reload한 내용이고 고친 파일은
+  바꾸지 않음. 그래서 reload한 뒤 플랫폼이 스냅샷을 읽기 전에 파일을 또 고쳐도, 기록되는 것은 reload한 내용이고 고친 파일은
   그대로 둠. 고치기만 하고 reload하지 않은 것은 돌고 있지 않으므로 기록하지 않음.
   라운드 시작 때
   posture에 WAF 파일이나 IDS 룰이 없으면 지금 파일을 `source: setup`인 1번 버전으로 기록함.
@@ -803,9 +815,9 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   요청에 뜨지 않은 signature의 알림으로만 탐지됨. WAF 접근 로그에서 nginx가 403으로 거절한 줄(`deny`,
   `metrics.denied_line`; ModSecurity가 막은 요청은 그 감사 기록이 알림임)은 알림이 아니어서 탐지에도 첫 알림에도 들어가지
   않고, 알림 목록과 Kibana에는 남음. nginx가 요청을 읽지 못해 스스로 답한 400(WAF나 edge)은 알림임(2026-11-16). `responded`는 목표를 잃기 전에 그 행동들의 출발지가 `deny`로 소진됐거나(`Origin.spent_by`가
-  `deny`; `limit_req`로 소진된 것은 대응이 아님) 첫 알림 뒤에(`expect` 통과 여부와 상관없이 그 행동들의 가장 이른 알림,
+  `deny`. 그 `deny`를 담은 WAF 버전이 적용된 시각에 소진되고, 2026-12-13 전에 저장한 라운드의 `limit_req` 소진은 대응이 아님) 첫 알림 뒤에(`expect` 통과 여부와 상관없이 그 행동들의 가장 이른 알림,
   알림이 하나도 없으면 첫 행동 뒤에) 터미널에서 reload한 WAF 버전(`RuleSet`, `setup`
-  제외. 콘솔로 적용하는 길은 2026-12-06에 없어짐) 가운데, 붙은 통과 테스트가 그 행동들의 요청을 다시 보내 공격 요청을 막은 것이 있는지임.
+  제외. 콘솔로 적용하는 길은 2026-12-06에 없어짐. 실수가 나온 버전도 제외) 가운데, 붙은 통과 테스트가 그 행동들의 요청을 다시 보내 공격 요청을 막은 것이 있는지임.
   센서는 WAF 앞에 있으므로 WAF가 막은 요청에 낸 IDS 알림도 탐지로 셈
   (`domain.scoring.objectives.refused_the_attack`, `ResponseRecord.replayed`, `refused`). 공격 요청은 다시 보낸 행동
   가운데 `expect`를 통과한 알림을 받은 것 전부이고, 그런 것이 없으면 케이스로 쏜 공격 전부임. 둘 다 없으면(자유 요청만
@@ -827,7 +839,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `elastic.access_record`의 `host`는 nginx `vhost`). SOCKS나 VPN 터널로 보낸 요청과 kali 셸의 `curl`이 여기에 들어감.
   `training/attack/actions.actions`가 한 줄마다 `origin_request` 행동(마커 `log:<문서 id>`, 시각 상관)을 덧붙이고,
   선언된 케이스가 아니므로 `free_actions`로만 셈. 그 출발지가 목표의 공격 출발지면(위) 목표의 공격 행동에 들어가고,
-  그 출발지를 목표를 잃기 전에 `deny`로 소진하면 대응 O임(`limit_req` 소진은 대응이 아님). 점수는 판정 때 접근
+  그 출발지를 목표를 잃기 전에 `deny`로 소진하면 대응 O임(`limit_req`는 소진하지 않음). 점수는 판정 때 접근
   로그를 읽으므로 로그가 늦게 들어와도 됨. loot 제출과 corp 변경 관찰은 DB의 행동만 보고, 판정이 loot 손실의
   시각을 접근 로그의 요청까지 넣어 다시 정함(위).
   WAF 룰 테스트(`training/defence/rules.attack_requests`)는 이 요청을 자유 요청으로 함께 다시 보냄. 같은
@@ -852,8 +864,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - `limit_req` 하한은 `platform/training/traffic/customers.yaml`에서 가장 바쁜 정상 고객 출발지의 분당 요청 수의 두 배임
   (`limit_floor_rpm`). 정상 요청이 있는 워게임은 모두 같은 하한(90 r/m, burst 4)이고, 없는 워게임은 하한이 없음.
   하한보다 낮은 `limit_req`는 reload 때 거부됨.
-- 소진돼도 kali는 그 주소를 그대로 씀. 그 주소의 요청은 nginx까지 가서 `deny`면 403을, `limit_req`면 `limit_req_status`로
-  정한 코드를 받음. 따로 정하지 않으면 nginx 기본값인 503임.
+- 소진돼도 kali는 그 주소를 그대로 씀. 그 주소의 요청은 nginx까지 가서 `deny`의 403을 받음.
   공격 상태의 `remaining.origin_spent`가 참이 되고 콘솔은 현재 IP에 "차단됨"을 붙임.
 - 출발지는 공격자만 옮김. `attack_choose_origin`(콘솔의 IP 목록 클릭)은 고른 미소진 출발지를,
   `attack_next_origin`은 지금 것 다음의 미소진 출발지를 입히고, 돌던 도구를 멈춤. 소진되지 않은 채 떠난 출발지는
@@ -901,10 +912,10 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   않게 함. 주소를 다시 붙이기 전(`hold_origins`)에는 `src`를 고정 주소로 돌려 기본 경로가 지워지지 않게 함.
 - 라운드를 시작할 때 `sandbox.edge.restart`가 `pool`과 `spent`(떠난 출발지)를 비우고 새 라운드의 주소로 다시 채움. slot은
   할당을 반납할 때만 다시 만들어지므로, 그러지 않으면 같은 할당의 다음 라운드가 앞 라운드에서 소진된 출발지를
-  물려받음. 라운드 중에는 읽을 때마다 `origins.keep_edge`가 라우터의 `pool`을 라운드의 출발지와 견주어, 다르면(`slot-boot`가
-  테이블을 다시 읽어 비운 때 등) 같은 식으로 두 집합을 다시 채움.
-- 라운드가 끝나면 `training.attack.origins.close_edge`가 두 집합을 비움. 오류 로그는 라운드 중에만 읽으므로, 비우지 않으면 kali에
-  남겨 둔 프로세스가 라운드 사이에 대상을 칠 수 있음.
+  물려받음. 라운드 중에는 infra의 `slot-boot`가 테이블을 다시 읽은 뒤 보내는 `edge-loaded` 알림을 받을 때(플랫폼이 뜰 때도
+  한 번) `origins.keep_edge`가 라우터의 `pool`을 라운드의 출발지와 견주어, 다르면 같은 식으로 두 집합을 다시 채움.
+- 라운드가 끝나면 `training.attack.origins.close_edge`가 두 집합을 비움. 라운드 밖의 요청은 어느 라운드에도 들지 않으므로, 비우지
+  않으면 kali에 남겨 둔 프로세스가 라운드 사이에 대상을 칠 수 있음.
 - `pool` 밖 주소도 established 허용보다 앞에서 버림. kali의 인터넷 포트는 모든 주소를 허용(`0.0.0.0/0`
   allowed address pair)하고 학습자는 sudo가 있으므로, 이 규칙이 없으면 출발지 서브넷의 안 쓰는 주소를 붙여
   보낸 요청은 막혀도 소진되지 않음.
@@ -1014,14 +1025,14 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 - `deploy/roles/infra/edge.nft`: `pool`, `spent` 집합과, 라우터 주소의 80, 443에 대해 established 허용보다 앞선 `spent`
   drop 규칙과 `pool` 밖 drop 규칙. forward 체인은 wan에서 온 것을 모두 버림(사이트 요청은 edge의 nginx에서 끝남). `slot-boot`가
-  테이블을 다시 읽으면 집합이 비어 kali에서 대상에 닿지 않고, 라운드 중이면 다음 읽기(`origins.keep_edge`)가, 아니면
+  테이블을 다시 읽으면 집합이 비어 kali에서 대상에 닿지 않고, 라운드 중이면 `slot-boot`의 `edge-loaded` 알림을 받은 `origins.keep_edge`가, 아니면
   다음 라운드 시작이 다시 채움. infra 이미지에는
   `conntrack`, `tcpdump`(점검의 probes), 오프라인 룰 테스트의 임시 폴더 `/var/lib/cr-ruletest`가 더해짐.
 - `deploy/roles/waf/sites.conf`: `$refused` 맵(400, 403) 하나와 모든 요청의 JSON 접근 로그
   `/var/log/nginx/access.json`(`client_ip`, `status`, `refused`, `request_id` 등). `request_id`는 마커 모양(`^[A-Za-z0-9._:-]{1,128}$`)일 때만 남기고 아니면 비움. 헤더를 부풀리거나 여러 번 넣어 줄이 수집 경로의 한도(4 MiB, DECISIONS 2026-12-12)를 넘기면 `client_ip`가 사라지기 때문임.
   `telemetry/elastic.py`도 Suricata와 ModSecurity 기록의 `X-Request-ID`를 같은 모양일 때만 마커로 읽음. 128자를 넘는 값은
   경보의 `marker` 칸(128자)에 들어가지 않아 그 할당의 경보 저장이 그 뒤로 모두 실패했기 때문임.
-  같은 파일이 오류 로그 `error_log /var/log/nginx/error.log warn;`을 정함.
+  같은 파일이 오류 로그 `error_log /var/log/nginx/error.log warn;`을 정함. 오류 로그는 Kibana에만 가고 플랫폼은 읽지 않음.
   server 블록은 `listen 80 default_server` 하나뿐임(range 하나에 워게임 하나). 403을 `location @refused`로 넘겨,
   CRS가 막은 요청도 방어 파일 `server.conf`의 `deny`를 거치게 함(위 "출발지 IP 소진"). `server_name`과 upstream은
   `slot-boot`가 `/etc/slot.env`의 `SITE`, `SITE_UPSTREAM`으로 `/etc/nginx/slot/server_name.conf`,
@@ -1059,7 +1070,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
     라운드에서 탈취 데이터를 맞춰 보는 정답임(`Round.baseline`의 `values`). 값을 라운드마다 새로 정하는 일도 reset이
     맡으므로 플랫폼은 비밀번호를 만들지 않음. w1 reset은 jiwoo, minseo의 seed 비밀번호를 그대로 두고, w1의 정상 요청
     `board-normal-login-jiwoo`, `board-normal-login-minseo`가 그 비밀번호로 로그인함(`wargames/w1/wargame.json`의 `benign_requests`).
-  - `check`는 라운드 시작 때와 라운드 동안 읽을 때마다 돌고 `{"lost": [{"objective": "<check 이름>", "at": "<시간대가
+  - `check`는 라운드 시작 때, 라운드 동안에는(목표에 `check`가 있는 라운드만) 공격 요청이나 케이스를 보낸 뒤, 공격 요청이 edge를 지난 뒤(`request-done`
+    알림을 1초 모아서), 도구 실행이 끝난 뒤(`run-exited` 알림), 그리고 끝난 뒤 마지막 읽기에서 돌고 `{"lost": [{"objective": "<check 이름>", "at": "<시간대가
     붙은 ISO 8601 시각>", "evidence": "<근거 글>"}]}`를 찍음. 시작 때 이미 찍힌 이름은 그 라운드에서 잃지 않음
     (`Round.baseline`의 `fallen`). `at`은 라운드 시작과 지금(끝났으면 끝 시각) 사이로 당겨 넣고, 끝 시각보다 늦으면
     잃지 않음. 잃은 목표는 corp처럼 그 시각에 걸친 행동에 귀속하고(`losses.lose_in_window`), `evidence`는
@@ -1186,12 +1198,12 @@ flowchart TB
 
 | 서비스(컨테이너) | 하는 일 |
 |---|---|
-| `platform`(`cr-platform`) | 콘솔, API, 채점, SSH 점프, WireGuard 중계 |
+| `platform`(`cr-platform`) | 콘솔, API, 채점, SSH 점프, WireGuard 중계, 박스 알림 받기(5141/tcp), 모든 타이머(라운드 종료, 판정, 할당 만료, slot 만들기·지우기) |
 | `bots`(`cr-bots`) | 대기 중인 봇 실행을 REST API로 가져가 실행마다 Claude Code를 하나 띄움 |
 | `postgres`(`cr-postgres`) | DB |
 | `elasticsearch`, `kibana`, `collector` | 로그 저장, 방어 쪽 Kibana, syslog 수집 |
 
-- 라운드를 끝내는 일, 판정, 할당 만료, slot 만들기·지우기는 `platform` 안의 타이머와 그 일을 아는 요청이 함.
+- 라운드를 끝내는 일, 판정, 할당 만료, slot 만들기·지우기는 `platform` 안의 타이머와 그 일을 아는 요청, 박스 알림이 함.
   흐름은 위 "라운드 흐름"에 있음.
 - 라운드 시간은 방어 초기 설정과 baseline 읽기, 출발지 채우기까지 시작 준비가 끝난 때부터 셈.
 

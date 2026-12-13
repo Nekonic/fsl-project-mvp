@@ -196,8 +196,11 @@ objective's (review r19 A1). Detection is O when any of those
 actions drew an alert that survives `expect`; the sensor reads the plain leg
 between the range's TLS edge and the WAF, so an IDS alert on a request the WAF
 then refused counts (2026-12-11, the user's ruling: "탐지 맞지"). Response is O when, before the
-objective fell, an origin those actions came from was spent by a `deny` (in
-the WAF error log; a `limit_req` spend is no response, 2026-12-08), or a WAF version went live after the first
+objective fell, an origin those actions came from was spent by a `deny` (a WAF
+version the defender reloaded holds an nginx `deny` that covers it, and the
+origin is spent the moment that version went live, whether or not a request
+met the deny; `limit_req` spends nothing, 2026-12-13, user-orders #210:
+"reload 순간 (추천)"), or a WAF version went live after the first
 alert of those actions, whether or not it survives `expect` (after the first
 action when none drew an alert, 2026-12-12), whose
 replay test refused none of the round's benign cases, replayed those actions'
@@ -211,10 +214,14 @@ replayed without its body and left out of the judgement (2026-11-25). An IDS ver
 alerts. The time from the objective's first attack action to the first
 response is reported beside the marks, a number whenever response is O, in
 whole seconds rounded up and never under 1 (2026-12-03). The platform never decides whether an attack succeeded — the
-target's own stored data does. The final judge runs on the first read once
-`CR_JUDGE_AFTER_SECONDS` has passed since the end and the replay of every WAF
-version reloaded in the terminal has run (it replays one not yet replayed and
-waits while another replay runs); until then the score is `pending`.
+target's own stored data does. The final judge runs on a timer the end arms
+once its last reads are done, `CR_JUDGE_AFTER_SECONDS` after the end: it
+first replays every WAF version reloaded in the terminal not yet replayed
+(waiting while another replay holds the scratch instead), checks again whether
+a third mistake came first, and then judges; until then the score is
+`pending` (2026-12-13). The attacker's requests it uses (the fall time, the
+free actions, the replay, the mission steps and the traffic view) are still
+read from the WAF access log, as above.
 
 An alert survives `expect` when its signature does not also fire on benign
 traffic and, where the case names a substring its signature should match,
@@ -239,7 +246,15 @@ recording) earns no response. The reload itself is plain nginx: it goes live
 and the terminal prints only nginx's own output, no list of requests and no
 mistake count; the defender learns what it refused from the logs, as in real
 operation (2026-12-06, the user's ruling: "실전에서 뭐뭐떄문에 안됐다는건 나중에
-전화오고 로그로 그때 아는거지"). The one refusal for what the files would
+전화오고 로그로 그때 아는거지"). The platform then tests the live version by
+the mistake rule below, and when the test counts a mistake it puts the
+previous version's files back on the WAF and reloads nginx, as long as the
+failed version is still the WAF's newest and the round runs, logged as
+`rule.rolled_back`; the put-back is the platform's own write, never a
+defender version, a mistake or a response, and the terminal shows nothing of
+it (2026-12-13, user-orders #210: "reload를 해서 실패하면 자동으로 이전 꺼로
+백업"). nginx's own `nginx -t` in the wrapper keeps files it rejects from going
+live, so nothing is put back for those. The one refusal for what the files would
 block is a `limit_req` below the wargame's floor, refused before it goes live,
 naming the floor, counting nothing. Apart from it the reload wrappers refuse,
 counting nothing, a change that would blind the platform's own records: on the
@@ -257,13 +272,23 @@ Every round's WAF starts in `DetectionOnly`, unless the problem's staff posture
 sets `SecRuleEngine` itself: CRS logs and alerts, so detection works, but
 refuses nothing until the defender sets `SecRuleEngine On` in
 `crs-setup.conf`; nginx `deny` and `limit_req` refuse in either mode. A human
-defender's mistakes are counted (2026-11-29, the user's ruling): a WAF
-version of theirs counts one when a real customer's request (the customers'
-program, `sandbox/customers.py`) is refused while it is live, read from the
-WAF access log (a 403 from ModSecurity or `deny`, a 429 or 503 from
-`limit_req`); one per version; the round's starting version, attackers,
-crawlers and an IDS change never count (2026-12-06, "실제 고객이 막혔을
-때"). The customers replay the round's benign requests (`benign_requests` in
+defender's mistakes are counted (2026-11-29, the user's ruling) when a WAF
+version of theirs reloaded in the terminal goes live, never read from the WAF
+log (2026-12-13, user-orders #210: "WAF로그를 왜읽어? 읽으면 안돼"): the
+version counts one when its nginx `deny`, or its ModSecurity `@ipMatch` while
+the engine is On, covers a customer address (the customers' program,
+`sandbox/customers.py`), checked as soon as the version is recorded, or when
+it can refuse (the last `SecRuleEngine` On or none named, `ctl:ruleEngine=On`,
+or an nginx `deny`, `limit_req`, `limit_conn` or `return`) and its replay of
+the round's benign recordings got a 400 or 403 the WAF made (a 429 or 503
+counts nothing); one per version, at the moment it went live (the user,
+2026-12-13: "바로 차단하는 모드에서는 WAF에서 테스트 전에 목업 날린거에서 죽으면
+바로 깎이고, … 바로 차단 아니면 deny IP 기준이지"); the round's starting
+version, the platform's own writes, a reload that leaves the files as they
+were, attackers, crawlers and an IDS change never count (2026-12-06, "실제
+고객이 막혔을 때"). A mistake found late still counts at that moment: the end's
+reads check every terminal version again and the judge checks again after
+its replays. The customers replay the round's benign requests (`benign_requests` in
 the wargame's data), so a wargame that lists none has no customers and counts
 no mistakes (2026-12-09, user-orders #187); w1 and w2 both list theirs, w2
 its seven `corp-normal-*` (user-orders #189). The third mistake ends
@@ -309,7 +334,9 @@ debrief say so. An AI defender is never counted.
   (key pairs, the profile text, the UDP relay's port map);
   `sandbox/customers.py` the only one that knows the
   customers' box (`cr-customers.service`, the `cr-users` account, the
-  customer addresses); and `scoring/loot.py` (the judge file
+  customer addresses); `sandbox/notices.py` the only one that knows the
+  boxes' notice line (`cr_notice`, its form and the port 5141 it arrives
+  on); and `scoring/loot.py` (the judge file
   `/opt/range/reset`) and `scoring/effect.py` (`/opt/range/check`) the only
   ones that read the target's ground truth. Keep them the only ones, so one part can be replaced the same day. `platform/tests/seams/test_isolation_seams.py`
   holds one pattern per seam (packet capture, the nftables sets, the node
@@ -420,7 +447,12 @@ runs after every small fix took whole days (the user, 2026-11-27: "제일 느린
   push to `dev`): `docker compose pull && docker compose up -d` starts the
   control plane (it registers the Elasticsearch ingest pipeline; no service
   holds the Docker socket; the `bots` service claims bot runs over the REST
-  API and launches one Claude Code child per run, `bots/README.md`). Local development runs the unit tests, not
+  API and launches one Claude Code child per run, `bots/README.md`). The
+  `platform` container's one process holds every timer (`cr/clock.py`, armed
+  by `training/round/deadlines.py` and armed again from the store at start:
+  round ends, the benign passes, the judge, allocation expiry, slot builds and
+  deletes) and hears the boxes' notices; there is no `refill` service and no
+  loop that reads the rounds (2026-12-13, user-orders #210). Local development runs the unit tests, not
   the range. The `build:` keys stay because the CI build test checks them.
   While reviewing, a deploy refreshes the platform VM in place:
   `uv run bin/cloud up --refresh --ref <ref>` moves its checkout to the ref,
@@ -428,7 +460,7 @@ runs after every small fix took whole days (the user, 2026-11-27: "제일 느린
   store, the volumes and every file's owner. A changed role image, range
   flavor, `compute.pool` or `compute.max_ranges` goes by a plain
   `uv run bin/cloud up`, which writes them to the platform VM's
-  `/opt/cr/openstack.env` and recreates `platform` and `refill`, and an idle
+  `/opt/cr/openstack.env` and recreates `platform`, and an idle
   slot stack built from other images or flavors is built again. The deploy
   that goes to gate 2, and a change of `deploy/openstack/platform.yaml` or the
   platform flavor, rebuilds the VM: `bin/cloud up --replace`

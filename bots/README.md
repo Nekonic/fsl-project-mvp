@@ -70,16 +70,18 @@ the answer is local, with the code `ssh_unavailable`.
 On the WAF, `analyst` can write the WAF files and run `sudo nginx -t`, `sudo nginx -T` and
 `sudo systemctl reload nginx`. A reload goes live as nginx reloads it and prints only nginx's own output; the one
 refusal for what the files would block is a `limit_req` below the round's floor, and a file that changes the
-platform's logging, includes another file or is not a regular file is refused too. It is recorded as the next WAF version on the next API request,
-like a human's reload in the terminal. The platform then replays the round's benign cases and the attacker's requests
-against that version in the background, for the response mark, and shows nothing of it. A human defender's mistake is
-a real customer's request the WAF refused while a version of theirs was live; an AI defender is never counted.
+platform's logging, includes another file or is not a regular file is refused too. It is recorded as the next WAF
+version as soon as the WAF's `waf-reload` notice reaches the platform, like a human's reload in the terminal. The
+platform then replays the round's benign cases and the attacker's requests against that version in the background,
+for the response mark, and shows nothing of it. A human defender's mistake is a WAF version of theirs whose `deny`
+covers a customer's address, or that can refuse and whose replay refused a benign request; the platform puts that
+version back to the one before it. An AI defender is never counted and nothing of its is put back.
 
 On the sensor's host, `analyst` can write the rule file the topology names, read the eve log and run the rule
 check, the rule reload, packet capture on the capture interface and `suricata -r` on its own capture under sudo
 (`sudo -l` lists them); the IDS rules have no write API. The reload refuses rules that carry `config: logging`,
-goes live otherwise with no other output; a reload is recorded as the next IDS version on
-the next API request.
+goes live otherwise with no other output; a reload is recorded as the next IDS version as soon as the sensor's
+`ids-reload` notice reaches the platform.
 
 ## Plugging in a model
 

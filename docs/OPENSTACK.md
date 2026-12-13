@@ -1509,9 +1509,10 @@ there.
 #### 5.1.1 The `bots` service
 
 `compose.yaml` runs a second service beside `platform`: `bots`
-(image `cr-bots`, `python -m bots.launcher`). It polls the platform over the
-compose network `mgmt` (`http://platform:8000`) with the launcher key, claims
-each queued bot run and starts one relay and one Claude Code child per run;
+(image `cr-bots`, `python -m bots.launcher`). It asks the platform over the
+compose network `bots` (`http://platform:8000`) with the launcher key, in a
+claim the platform holds until a run is queued, claims each queued bot run
+and starts one relay and one Claude Code child per run;
 `bots/README.md` has the rest. It needs no port of its own, no OpenStack
 credential and no route to the range beyond the player's terminal grant, which
 reaches kali, the WAF and the sensor host through the jump on 2222 like a
@@ -2375,7 +2376,8 @@ platform VM: certbot (DNS-01, Cloudflare) -> /etc/letsencrypt/live/range-sites
 
    The deploy hook writes `fullchain.pem` (0644) and `privkey.pem` (0600),
    both owned by uid 10001, the platform's user.
-5. Within one refill pass (5 s) every ready range takes it; a range being
+5. The deploy hook then runs `manage.py hand_out_certificate` in
+   `cr-platform`, which hands it to every ready range at once; a range being
    built takes it at its configuration step. On the range's infra, as
    `ubuntu`, and then on its Kali:
 
@@ -2389,8 +2391,8 @@ platform VM: certbot (DNS-01, Cloudflare) -> /etc/letsencrypt/live/range-sites
    the second names Let's Encrypt and the expiry.
 
 `cr-certbot.timer` runs `certbot renew` at 00:00 and 12:00; a renewal runs
-the same deploy hook, and the refill hands the new certificate to every
-ready range whose edge serves another fingerprint. `bin/cloud up --replace`
+the same deploy hook, and its `manage.py hand_out_certificate` hands the new
+certificate to every ready range whose edge serves another fingerprint. `bin/cloud up --replace`
 backs up `/etc/letsencrypt` beside the store (`certificates-<stamp>.tar`,
 0600) and restores it on the new VM, so a rebuild takes no new certificate
 (Let's Encrypt: "Up to 5 certificates can be issued per exact same set of
@@ -2402,7 +2404,7 @@ identifiers every 7 days."). A hand backup names the way in with
 | `cr-range-certificate` fails with `Unable to determine zone` or an auth error | the token cannot edit the zone's DNS | make the token with `Zone:DNS:Edit` on that zone, write the file, `bin/cloud up --refresh` |
 | a range's build lists `serves its boot placeholder` | the platform holds no certificate in `/data/range-tls` | step 4 |
 | `curl: (60) SSL certificate problem` from Kali | the edge serves the placeholder or a staging certificate | step 4 (`--force-renewal` over a staging one) |
-| the refill logs `did not take the site certificate` | `edge-certificate` refused the pair or `nginx -t` failed | read its message on the range; the edge kept the pair it served |
+| the platform logs `did not take the site certificate` | `edge-certificate` refused the pair or `nginx -t` failed | read its message on the range; the edge kept the pair it served; `docker exec -w /app cr-platform gosu cr python manage.py hand_out_certificate` tries again |
 
 ## 6. The range (substrate openstack)
 
@@ -2493,14 +2495,14 @@ Notes:
   target's `board`, `board-db`, `corp-wp`, `corp-db`, and the infra's Suricata
   sensor `sensor`) runs its command with `sudo docker exec <container>` on its
   VM; every other role runs on its VM with `sudo`. Once every node of a `CREATE_COMPLETE` stack is ready, the
-  process that read the pool (the refill job) keeps their `cr-mgmt` addresses
+  process that read the pool (the platform's slot timer) keeps their `cr-mgmt` addresses
   and host-key aliases for that stack id in memory, so its commands ask the
   cloud nothing; creating or deleting the stack drops them. The API server reads
   the pool only now and then, so it keeps one range object per open allocation
   for 300 s instead (`sandbox/substrate.py`): a site pane or terminal request
   reads the stack from the cloud once in that time, not once per request
-  (1 to 4 s each before, measured 2026-11-30). The platform and refill
-  containers run with `init: true`, so the ssh masters that exit after
+  (1 to 4 s each before, measured 2026-11-30). The platform container runs
+  with `init: true`, so the ssh masters that exit after
   `ControlPersist` are reaped.
 
 **The range stack.** Stack N is the Heat stack `cr-slot-<n>`. `platform/sandbox/stack_plan.py`
@@ -2658,7 +2660,7 @@ before the lock, and Nova's limits only when the likely choice is a new stack;
 when the choice under the lock needs a new stack that read did not expect
 (another press took the ready one meanwhile), the press leaves the lock and
 reads the cloud again, at most twice more, then answers `range_unavailable`.
-The `refill` service
+The slot's timer in the platform process
 carries the build on (stack ready, sensor seeded) and the allocation
 turns `ready`; the range page shows 준비 중 with the time since the press and
 reads the allocation every 2 s. A build measured alone takes 2 min 22 s to
@@ -2809,7 +2811,7 @@ standing platform:
 
 ```bash
 sed -i 's/^CR_OPENSTACK_POOL=.*/CR_OPENSTACK_POOL=w1=1 w2=0/' /opt/cr/openstack.env
-docker compose up -d --force-recreate platform refill
+docker compose up -d --force-recreate platform
 curl -s -b jar -H "X-CSRFToken: $T" -X POST $P/pool/   # one free number is built for w1
 curl -s -b jar $P/                                     # slots[].refill.state running, then idle
 ```
