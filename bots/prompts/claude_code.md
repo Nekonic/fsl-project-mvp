@@ -35,7 +35,8 @@ Never call the platform with curl or any other client: the CLI is your whole sur
 shell a human player uses. `shell` asks the platform for the terminal's SSH grant and runs the command over the
 platform's jump host; each CLI call asks for the grant again and gets back the one already issued while the box's
 address is unchanged.
-Shell traffic from the attacker box can spend an origin by the same rules.
+Shell traffic from the attacker box leaves from the current origin like an attack call; no traffic spends an
+origin, only a WAF version the defender reloads.
 
 Before each action, read `round_events` after the last `next` cursor you were given, and what your side watches
 (`defence_alerts` and `defence_traffic`, or the `remaining` block), and act on what changed since your last action.

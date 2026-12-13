@@ -203,7 +203,8 @@ met the deny; `limit_req` spends nothing, 2026-12-13, user-orders #210:
 "reload 순간 (추천)"), or a WAF version went live after the first
 alert of those actions, whether or not it survives `expect` (after the first
 action when none drew an alert, 2026-12-12), whose
-replay test refused none of the round's benign cases, replayed those actions'
+replay test refused none of the round's benign cases and that counted no
+mistake (2026-12-13), replayed those actions'
 own requests under fresh markers, and the WAF refused the attack among them: every replayed action with an
 alert that survives `expect`, or every replayed case attack when none has
 one, or any one when only free requests were replayed. An action `limit_req` refused live (every
@@ -258,8 +259,8 @@ operation (2026-12-06, the user's ruling: "실전에서 뭐뭐떄문에 안됐�
 전화오고 로그로 그때 아는거지"). The platform then tests the live version by
 the mistake rule below, and when the test counts a mistake it puts the
 previous version's files back on the WAF and reloads nginx, as long as the
-failed version is still the WAF's newest and the round runs, logged as
-`rule.rolled_back`; the put-back is the platform's own write, never a
+WAF still runs the failed version's files, the defender has not reloaded
+since and the round runs, logged as `rule.rolled_back`; the put-back is the platform's own write, never a
 defender version, a mistake or a response, and the terminal shows nothing of
 it (2026-12-13, user-orders #210: "reload를 해서 실패하면 자동으로 이전 꺼로
 백업"). nginx's own `nginx -t` in the wrapper keeps files it rejects from going

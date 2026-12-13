@@ -69,6 +69,84 @@ def test_startup_rearms_every_owed_timer_and_ends_a_round_past_its_limit(running
     assert running.ended <= running.ends_at
 
 
+def test_a_judge_cut_short_by_a_restart_is_still_judged(monkeypatch, running):
+    service.end_round(running, "ended_by_operator")
+    now = timezone.now()
+    Round.objects.filter(pk=running.pk).update(ended=now - timedelta(seconds=settings.JUDGE_AFTER_SECONDS + 60),
+                                               reading_since=now - timedelta(seconds=30), judged_at=None)
+    deadlines.timers.clear()
+
+    deadlines.arm_from_store()
+    deadlines.timers.run_due()
+    later = timezone.now() + service.READ_ABANDONED
+    at(monkeypatch, later)
+    monkeypatch.setattr(service.timezone, "now", lambda: later)
+    deadlines.timers.run_due()
+
+    running.refresh_from_db()
+    assert running.judged_at is not None, (
+        f"the old process began judging at {running.reading_since} and died; judge timers armed: "
+        f"{[key for key in deadlines.timers.keys() if key[0] == 'judge']}")
+
+
+def test_a_round_whose_ender_died_before_it_said_why_still_ends_at_its_limit(monkeypatch, running):
+    Round.objects.filter(pk=running.pk).update(ending_since=timezone.now() - timedelta(minutes=10))
+    deadlines.timers.clear()
+
+    deadlines.arm_from_store()
+
+    running.refresh_from_db()
+    assert running.phase == service.RUNNING
+    assert deadlines.timers.armed_at(deadlines.round_end(running.pk)) == running.ends_at.timestamp(), (
+        f"round {running.pk} runs until {running.ends_at} and nothing ends it: armed "
+        f"{[key for key in deadlines.timers.keys() if key[1] == running.pk]}")
+    assert deadlines.timers.armed_at(deadlines.benign_pass(running.pk)) is not None
+
+    at(monkeypatch, running.ends_at + timedelta(seconds=1))
+    deadlines.timers.run_due()
+    running.refresh_from_db()
+    assert (running.phase, running.end_reason) == (service.ENDED, "time_limit")
+
+
+def test_a_round_whose_ender_is_still_within_its_wait_is_taken_over_and_then_ends_at_its_limit(monkeypatch,
+                                                                                              running):
+    marked = timezone.now() - timedelta(minutes=1)
+    Round.objects.filter(pk=running.pk).update(ending_since=marked)
+    deadlines.timers.clear()
+
+    deadlines.arm_from_store()
+    assert deadlines.timers.armed_at(deadlines.round_end(running.pk)) == (marked + service.END_ABANDONED).timestamp()
+
+    at(monkeypatch, marked + service.END_ABANDONED + timedelta(seconds=1))
+    monkeypatch.setattr(service.timezone, "now", lambda: marked + service.END_ABANDONED + timedelta(seconds=1))
+    deadlines.timers.run_due()
+
+    running.refresh_from_db()
+    assert running.phase == service.RUNNING
+    assert deadlines.timers.armed_at(deadlines.round_end(running.pk)) == running.ends_at.timestamp(), (
+        "an ender that left no reason is waited out, then the round keeps its time limit")
+
+
+def test_a_limit_reached_while_another_ender_holds_the_round_is_taken_over_when_that_ender_never_finishes(
+        monkeypatch, running):
+    marked = running.ends_at - timedelta(seconds=30)
+    Round.objects.filter(pk=running.pk).update(ending_since=marked)
+    at(monkeypatch, running.ends_at + timedelta(seconds=1))
+    monkeypatch.setattr(service.timezone, "now", lambda: running.ends_at + timedelta(seconds=1))
+    deadlines.timers.run_due()
+    running.refresh_from_db()
+    assert running.phase == service.RUNNING
+    assert deadlines.timers.armed_at(deadlines.round_end(running.pk)) == (marked + service.END_ABANDONED).timestamp()
+
+    after = marked + service.END_ABANDONED + timedelta(seconds=1)
+    at(monkeypatch, after)
+    monkeypatch.setattr(service.timezone, "now", lambda: after)
+    deadlines.timers.run_due()
+
+    running.refresh_from_db()
+    assert (running.phase, running.end_reason) == (service.ENDED, "time_limit")
+
+
 def test_an_attack_write_after_ends_at_is_refused_round_closed(as_learner, allocation, learner, other):
     found = service.start_round(pvp(allocation, learner, other))
     Round.objects.filter(pk=found.pk).update(ends_at=timezone.now() - timedelta(seconds=1))

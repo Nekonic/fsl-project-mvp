@@ -753,6 +753,26 @@ the directory with the links resolved.
 | `waf` | `compute.base_image` | nginx 1.24 from Ubuntu, ModSecurity 3.0.16 and its nginx connector built from release tarballs checked by SHA-256, CRS 4.25.1, the repo's `modsecurity.conf` and `sites.conf` (installed as `/etc/nginx/conf.d/sites.conf`; images baked before 2026-11-28 carry it as `conf.d/board.com.conf`; the JSON access log of every request, whose `refused` is a 400 or 403 the site did not answer itself and which carries `request_time` and `upstream_time`, both since `cr-waf-bake8`; the site's own status on every answer of the server in `X-Upstream-Status`, which the edge records and hides, since 2026-12-13), rsyslog, nftables, python3, the scratch CRS test's `probe.conf` and `probe-upstream.py` in `/usr/local/share/cr/` with its scratch folder `/var/lib/cr-crstest`, the `analyst` account (`analyst.sh`), the `nginx` reload wrapper in `/usr/local/sbin` and its `nginx.service` drop-in, `slot-boot`, which writes `/etc/nginx/slot/upstream.conf`, `server_name.conf` and `proxy.conf` from the slot's `SITE_UPSTREAM`, `SITE` and `SITE_SCHEME` for the one `default_server` (`proxy.conf` passes to the site over HTTPS without verifying its certificate when the wargame's port is 443 or 8443, over HTTP otherwise, since `cr-waf-bake15`; earlier images proxy over HTTP and pass `/internal/` to the site's 404 page), and the one defence file `/etc/nginx/defence/server.conf` beside `http.conf` (since `cr-waf-bake12`; earlier images hold a server per wargame with `board.listen`, `corp.listen` and a defence file per site, and the slot env since 2026-12-07 no longer sends what their `slot-boot` reads) |
 | `infra` | `compute.base_image` | nftables, conntrack, tcpdump, ethtool, rsyslog, nginx (the sites' TLS front, `edge.conf`, which records every request it passes or answers to `edge-record.json` since 2026-12-13, a restart-on-failure drop-in, the default site removed) with `/usr/local/sbin/edge-certificate`, Docker with `bridge: none` and no iptables, the pinned `jasonish/suricata` image (`suricata -T` run on the repo's config and rules), the `suricatasc` wrapper (`docker exec -i sensor suricatasc`; `-c reload-rules` first copies the rule file to `/var/lib/cr-reloaded/ids`, refuses a copy with `config: logging`, loads that copy and prints only suricatasc's reply; images before 2026-12-06 also printed the platform's warning of normal requests the rules alert on), the `tcpdump` wrapper in `/usr/local/sbin` (`dmz` only, the capture written as `analyst` under its home), `edge.nft` with the `pool` and `spent` sets and, since `cr-infra-bake6`, an input accept of 514/tcp on the router's address from Kali's own address only, `log-relay.conf` relaying Kali's audit records (`audisp-syslog`, taken on that address) to the collector as `kali-<slot> kali-audit`, the offline rule test's scratch folder `/var/lib/cr-ruletest`, `sensor.service`, `slot-boot`, the `analyst` account (`analyst.sh`) with the `suricata` wrapper (`docker exec sensor suricata -T`); `suricata` itself is only in the `sensor` container |
 
+**The boxes' notices (user-orders #210, 2026-12-13).** Images baked from these
+roles carry what the platform's notices need. kali's `command-shipper.conf` and
+the WAF's `log-shipper.conf` send every `cr_notice` line to infra on 514/tcp.
+The WAF's `nginx` wrapper says `waf-reload` once the snapshot is in place and
+`waf-floor` when it asks for the floor, and reads the answer from the pipe
+`/var/lib/cr-reloaded/waf.answer`. infra's `log-relay.conf` forwards every
+`cr_notice` line to the platform on 5141/tcp; its `edge.conf` says
+`request-done` for every request not from a customer address
+(`/etc/nginx/edge-customers.conf`, written by `slot-boot`, which also says
+`edge-loaded`); `suricatasc` says `ids-reload`; and `customers.py` rereads its
+plan on SIGHUP. A platform from these commits on images baked before them gets
+no ready notice, so each build waits its whole deadline (`refill.WAIT`,
+1800 s); the old WAF wrapper waits for a result file the platform no longer
+writes, so a reload holding a `limit_req` is refused after 60 s; and the platform's
+SIGHUP stops the old customers' program, which has no handler for it, and
+`Restart=no` in `cr-customers.service` leaves it stopped. Bake the three roles
+before deploying these commits. The 5141 rule of `cr-reach` is made by
+`bin/cloud up` and `bin/cloud up --replace` (`prepare` posts `/fabric/`), not
+by `--refresh`.
+
 The Ubuntu roles point apt at the Kakao mirror, purge `snapd` and
 `modemmanager`, and retry `apt-get` up to ten times (§2.6).
 

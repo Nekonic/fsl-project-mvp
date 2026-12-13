@@ -16,7 +16,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The score is which objectives the red team took, in the order the wargame's document writes them (`objectives`, 2026-12-10), with no difficulty and no sum (2026-12-08); each lost objective carries detection O/X and response O/X, shown on the result and the debrief with the time from the objective's first attack action to the first response (a number whenever response is O, in whole seconds rounded up and never under 1, so a response already in place reads 1), never in the score. (2026-12-03)
 - An objective's attack actions are every action before it fell from each attacker origin that sent an attack before it fell (a declared attack case, or an action whose alert survives `expect`), or from every attacker origin that sent anything when none did; a corp loss that overlaps an action keeps that action's span, less the actions that started after the change, and every earlier send of its own declared case, refused or not. Detection O: any of them drew an alert that survives `expect`, an IDS alert on a request the WAF then refused included (the sensor reads the leg in front of the WAF). An alert survives `expect` when its signature drew no benign request and, where the action names an `expect`, mentions it, so an action with no `expect`, a free action among them, detects only by an alert no benign request drew; the edge's record of a request the WAF refused itself with a 403 (a `deny`; a request ModSecurity refused has its audit record) is no alert, for detection or the first alert, and stays in the alert list (the WAF's access line of it stays in Kibana), while nginx's own 400 for a request it could not parse, at the WAF or the edge, is one. (2026-11-16, 2026-12-03, 2026-12-11, 2026-12-12, 2026-12-13)
 - A loot loss's attack actions are those that started at or before its fall, with no clock slack, and the action that set the fall (`timed_marker`); its attributed action is the latest of them the WAF did not refuse, an action refused when every request of it the edge's record holds, or with none its own status, is a 403, 429 or 503. The 100 ms slack (`CLOCK_SKEW`) stays only where the target's clock meets the platform's: a corp change and a deny's WAF version. (2026-12-12, 2026-12-13)
-- Response O: before the objective fell, an origin those actions came from was spent by a `deny` (spent the moment a WAF version the defender reloaded went live with an nginx `deny` covering it; `limit_req` spends nothing), or a WAF version went live after their first alert, whether or not it survives `expect` (after their first action when none drew an alert), whose replay test (run by the platform after the version went live, shown to no player) refused none of the benign cases and replayed their own logged requests under fresh markers and the WAF refused the attack among them: every replayed action with an alert that survives `expect`, or every replayed case attack when none has one, or any one when only free requests were replayed; an action `limit_req` refused live (every request of it the edge recorded a 429 or 503 with no upstream answer) is not replayed, nor is a tool run or a declared tool case, and a free POST, PUT or PATCH from the edge's record is replayed without its body and left out of the judgement; an IDS version never counts. (2026-11-22, 2026-11-23, 2026-11-25, 2026-12-06, 2026-12-08, 2026-12-11, 2026-12-12, 2026-12-13)
+- Response O: before the objective fell, an origin those actions came from was spent by a `deny` (spent the moment a WAF version the defender reloaded went live with an nginx `deny` covering it; `limit_req` spends nothing), or a WAF version went live after their first alert, whether or not it survives `expect` (after their first action when none drew an alert), whose replay test (run by the platform after the version went live, shown to no player) refused none of the benign cases, that counted no mistake (2026-12-13), and that replayed their own logged requests under fresh markers and the WAF refused the attack among them: every replayed action with an alert that survives `expect`, or every replayed case attack when none has one, or any one when only free requests were replayed; an action `limit_req` refused live (every request of it the edge recorded a 429 or 503 with no upstream answer) is not replayed, nor is a tool run or a declared tool case, and a free POST, PUT or PATCH from the edge's record is replayed without its body and left out of the judgement; an IDS version never counts. (2026-11-22, 2026-11-23, 2026-11-25, 2026-12-06, 2026-12-08, 2026-12-11, 2026-12-12, 2026-12-13)
 - A refusal is one the WAF made: a 400 or 403 the site answered itself refuses nothing, in the rule test, the replay and the live table. (2026-11-30)
 - A version counts from when it went live: the earlier of the reload it recorded and the moment it was stored. (2026-11-29)
 - A corp objective falls at its transaction's commit time, to the microsecond; a change committed after the round's end time (the moment the end was asked, before the attacker is cut off) is stored at that end time, by a read already running when the end was asked too, and one more than 100 ms past the time limit is dropped. (2026-11-29, 2026-12-12)
@@ -33,7 +33,7 @@ in the same commit. Below it the entries are append-only, newest last.
 
 ### Defence
 
-- A WAF reload goes live as nginx reloads it and the terminal prints only nginx's own output: no list of requests, no mistake count, no checking line. A version that refuses normal customers goes live too; its test (the mistake rule below) counts the mistake, and the platform puts the previous version back (`rule.rolled_back`, its own write: no defender version, no mistake, no response) while the failed version is still the WAF's newest and the round runs; the terminal shows nothing of either. The platform replays the round's benign cases and the attacker's requests against each terminal version in the background and shows nothing of it. Files `nginx -t` rejects never go live, so nothing is put back for them. (2026-12-06, 2026-12-13)
+- A WAF reload goes live as nginx reloads it and the terminal prints only nginx's own output: no list of requests, no mistake count, no checking line. A version that refuses normal customers goes live too; its test (the mistake rule below) counts the mistake, and the platform puts the previous version back (`rule.rolled_back`, its own write: no defender version, no mistake, no response) while the WAF still runs the failed version's files, the defender has not reloaded since and the round runs; the terminal shows nothing of either. The platform replays the round's benign cases and the attacker's requests against each terminal version in the background and shows nothing of it. Files `nginx -t` rejects never go live, so nothing is put back for them. (2026-12-06, 2026-12-13)
 - An IDS reload goes live with no test, no replay and no warning; the terminal prints only suricatasc's reply, unless the wrapper refuses a `config: logging` rule (the measurement refusal below). (2026-12-06)
 - A `limit_req` stricter than the customers' floor (90 r/m, burst 4, from the common file `platform/training/traffic/customers.yaml`, on every wargame with benign requests; none on one without) is the one refusal a reload meets for what its files would block: the wrapper asks the platform only when the nginx defence files hold a `limit_req` or `limit_req_zone` (a `waf-floor` notice, answered in a pipe the wrapper reads once for 60 s), the refusal names the floor, and it counts nothing. (2026-12-06, 2026-12-09, 2026-12-13)
 - The reload wrappers refuse, before nginx or Suricata reads the files and counting nothing, a change that would blind the platform's own records: on cr-waf a defence file that sets what nginx or ModSecurity logs or the client address they log (`access_log`, `log_format`, `error_log`, `set_real_ip_from`, `SecAuditLog`, `ctl:audit` and the like), includes another file, or is not a regular file; on the sensor a rule with `config: logging`. A reloaded version that holds such a change anyway is put back to the previous one and logged as `rule.refused`. (2026-11-21, 2026-11-22)
@@ -16732,7 +16732,11 @@ the first read past `CR_JUDGE_AFTER_SECONDS`. Now:
   judge on their own thread. A write after `ends_at` answers `409 round_closed`. The judge is a timer
   `CR_JUDGE_AFTER_SECONDS` after the end, armed when the end reads finish: it replays the terminal WAF versions not
   yet replayed, waiting while another replay holds the scratch instead of giving up, runs `fail_if_failed_first`
-  and the penalty again, judges, then keeps the round record (`records.keep_when_due`). Requests read only what
+  and the penalty again, judges, then keeps the round record (`records.keep_when_due`). A judge that finds the
+  round held by another reader (a process that died while judging left `reading_since`) is armed again for when
+  that reading counts as abandoned (`READ_ABANDONED`). A round another ender holds is waited out for
+  `END_ABANDONED`, by the start sweep and by the round-end timer alike; if that ender left no reason
+  (`round.ending`) and no end is due, the round keeps its round-end and benign-pass timers. Requests read only what
   their view names: defence alerts and state ingest alerts, attack state and the attacker's event reads read the
   command log and the mission steps.
 - **Mistakes at the reload.** A terminal WAF version of a human defender, in a round with benign requests, is
@@ -16750,11 +16754,16 @@ the first read past `CR_JUDGE_AFTER_SECONDS`. Now:
   #168 deleted it; `customer_refused` stays for stored rounds. Nothing of this is read from the WAF log
   (`platform/tests/seams/test_imports.py` holds that `training/defence/mistakes.py` imports neither
   `telemetry.edge_log` nor `telemetry.elastic`).
-- **The previous version back.** When a version's first mistake is counted while it is still the WAF's newest
-  version and the round runs, the platform writes the newest earlier version with no mistake back through
-  `crs.apply` and logs `rule.rolled_back` (`rules.put_previous_back`). Its snapshot is consumed, never recorded as a
-  defender version; it counts no mistake and no response. When the defender reloaded another version since, the
-  mistake counts and nothing is put back. The failed version is never a response version (`rules.applied` skips
+- **The previous version back.** When a version's first mistake is counted while the WAF still runs its files and
+  the round runs, the platform writes the newest earlier version with no mistake back through `crs.apply` and logs
+  `rule.rolled_back` with the failed version, the version put back and the newest recorded version
+  (`rules.put_previous_back`). Until the defender reloads again, the WAF runs the put-back version's files
+  (`rules.running_waf`): a reload is unchanged, and its snapshot consumed, only when its files are those; a reload
+  of the failed files again is a new version, checked and put back like any other; a reload the platform refuses
+  writes those files back; and a put-back version whose own replay fails later is put back in turn. A put-back is
+  never recorded as a defender version; it counts no mistake and no response. When the defender reloaded another
+  version since, recorded or with its notice still on the way (a snapshot newer than the last one seen, holding
+  other files), the mistake counts and nothing is put back. The failed version is never a response version (`rules.applied` skips
   it). The terminal prints nginx's own output and nothing else, as on 2026-12-06; the console's chances left show
   the count, and no other screen text is added. Files `nginx -t` rejects never go live, so nothing is put back for
   them.
@@ -16781,8 +16790,9 @@ the first read past `CR_JUDGE_AFTER_SECONDS`. Now:
 
 What follows from the rules above: a `deny` that met no request now spends at the reload and earns response O for
 an objective whose actions came from that origin; one `deny` over every origin ends the round as `origins_spent` at
-the reload once the first benign pass has run; an origin a failed version spent stays spent, and that spend is a
-deny's response like any other. Problem texts in the store that describe the old mistake rule are not changed here.
+the reload once the first benign pass has run; an origin a failed version spent stays spent. The code counts that
+spend as a deny's response, because the response rule as written has no exception for it; whether the owner's
+"the failed version earns no response" also takes it away is the owner's question and is not settled here. Problem texts in the store that describe the old mistake rule are not changed here.
 
 Rejected: telling a spend from the first refusal at the edge (the edge cannot tell an nginx `deny` 403 from a
 ModSecurity 403 without a header the WAF adds), Heat's oslo notifications over RabbitMQ for the stack delete
@@ -16803,10 +16813,18 @@ Tests that failed first: in `platform/tests/training/defence/test_terminal_reloa
 `test_a_replay_meeting_a_busy_scratch_waits_and_still_counts`,
 `test_a_version_whose_benign_replay_refuses_is_put_back_to_the_previous_version`,
 `test_a_version_whose_deny_covers_a_customer_is_put_back_to_the_previous_version`,
-`test_no_version_is_put_back_when_another_was_reloaded_since` and
-`test_a_put_back_version_s_spent_origins_stay_spent` (the file keeps
+`test_no_version_is_put_back_when_another_was_reloaded_since`,
+`test_a_put_back_version_s_spent_origins_stay_spent`,
+`test_a_put_back_never_overwrites_a_newer_reload_whose_notice_is_still_on_its_way`,
+`test_reloading_the_failed_files_again_after_the_put_back_is_put_back_again`,
+`test_a_version_put_back_before_its_own_replay_failed_does_not_stay_live` and
+`test_a_reload_the_platform_refuses_after_a_put_back_writes_back_the_files_the_waf_ran` (the file keeps
 `test_a_round_whose_snapshot_has_no_benign_requests_counts_no_refused_request_as_a_mistake`);
-`platform/tests/training/round/test_notices.py`, `platform/tests/training/round/test_deadlines.py`,
+`platform/tests/training/round/test_notices.py`, `platform/tests/training/round/test_deadlines.py` (with
+`test_a_judge_cut_short_by_a_restart_is_still_judged`,
+`test_a_round_whose_ender_died_before_it_said_why_still_ends_at_its_limit`,
+`test_a_round_whose_ender_is_still_within_its_wait_is_taken_over_and_then_ends_at_its_limit` and
+`test_a_limit_reached_while_another_ender_holds_the_round_is_taken_over_when_that_ender_never_finishes`),
 `platform/tests/seams/test_clock.py`, `platform/tests/seams/test_notices.py`,
 `platform/tests/telemetry/test_event_stream.py`, and the updates to `test_reload_wrappers.py`, `test_roles.py`,
 `test_compose.py`, `test_vpn_profile.py`, `test_bots.py`, `seams/test_stack_plan.py`,

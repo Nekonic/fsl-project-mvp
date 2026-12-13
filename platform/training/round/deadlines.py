@@ -177,7 +177,7 @@ def end_at_limit(round_id: int) -> None:
     if found.ends_at > now():
         arm_round_end(found)
         return
-    lifecycle.end_if_due(found, at=found.ends_at)
+    still_running(lifecycle.end_if_due(found, at=found.ends_at))
 
 
 def arm_benign_pass(found: Round, when: datetime | None = None) -> None:
@@ -197,10 +197,10 @@ def pass_benign(round_id: int) -> None:
         arm_benign_pass(found, max(customers.next_pass_at(found), passed_at + customers.pass_interval()))
 
 
-def arm_judge(found: Round) -> None:
+def arm_judge(found: Round, when: datetime | None = None) -> None:
     if found.ended is None or found.judged_at is not None:
         return
-    arm_at(judge(found.pk), found.ended + lifecycle.judge_after(), lambda: judge_when_due(found.pk))
+    arm_at(judge(found.pk), when or found.ended + lifecycle.judge_after(), lambda: judge_when_due(found.pk))
 
 
 def judge_when_due(round_id: int) -> None:
@@ -213,6 +213,11 @@ def judge_when_due(round_id: int) -> None:
     if lifecycle.judge_late(found, now()):
         records.keep_when_due(found)
         records.work_out_ahead(found)
+        return
+    held = stored_round(round_id)
+    if (held is not None and held.judged_at is None and held.ending_since is None
+            and held.reading_since is not None):
+        arm_judge(held, held.reading_since + lifecycle.READ_ABANDONED)
 
 
 def arm_start_abandoned(found: Round, pressed: datetime) -> None:
@@ -446,20 +451,27 @@ def arm_from_store() -> None:
 
 
 def arm_running(found: Round) -> None:
-    if found.ending_since is not None:
-        taken = lifecycle.take_over_end(found)
-        if taken.phase == lifecycle.RUNNING and lifecycle.is_ending(taken):
-            arm_at(round_end(found.pk), taken.ending_since + lifecycle.END_ABANDONED, lambda: end_left(found.pk))
+    if found.ending_since is not None and not still_running(lifecycle.take_over_end(found)):
         return
     arm_round_end(found)
     arm_benign_pass(found)
     lifecycle.apart(found, "reading the round at startup", lifecycle.read_at_startup)
 
 
+def still_running(taken: Round) -> bool:
+    if taken.phase != lifecycle.RUNNING:
+        return False
+    if lifecycle.is_ending(taken):
+        arm_at(round_end(taken.pk), taken.ending_since + lifecycle.END_ABANDONED, lambda: end_left(taken.pk))
+        return False
+    return True
+
+
 def end_left(round_id: int) -> None:
     found = stored_round(round_id)
-    if found is not None:
-        lifecycle.take_over_end(found)
+    if found is not None and still_running(lifecycle.take_over_end(found)):
+        arm_round_end(found)
+        arm_benign_pass(found)
 
 
 def start() -> None:

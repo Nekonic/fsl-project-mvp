@@ -351,7 +351,8 @@ def test_a_version_whose_benign_replay_refuses_is_put_back_to_the_previous_versi
     failed = reloaded(board_round, cyber_range, SETUP, ON)
 
     assert cyber_range.gateway.files == previous.files, "owner 2026-12-13: reload를 해서 실패하면 자동으로 이전 꺼로 백업"
-    assert rolled_back(board_round) == [{"engine": "waf", "version": failed.version, "back_to": previous.version}]
+    assert rolled_back(board_round) == [{"engine": "waf", "version": failed.version, "back_to": previous.version,
+                                         "head": failed.version}]
     cyber_range.gateway.snapshot = dict(cyber_range.gateway.files)
     cyber_range.gateway.snapshot_at += 1
     service.record_terminal_reload(board_round)
@@ -367,7 +368,8 @@ def test_a_version_whose_deny_covers_a_customer_is_put_back_to_the_previous_vers
     failed = reloaded(board_round, cyber_range, HTTP, f"deny {CUSTOMER};\n")
 
     assert cyber_range.gateway.files[HTTP] == previous.files[HTTP] == ""
-    assert rolled_back(board_round) == [{"engine": "waf", "version": failed.version, "back_to": previous.version}]
+    assert rolled_back(board_round) == [{"engine": "waf", "version": failed.version, "back_to": previous.version,
+                                         "head": failed.version}]
     assert [one.version for one in service.versions(board_round, "waf")] == [previous.version, failed.version]
 
 
@@ -386,6 +388,89 @@ def test_no_version_is_put_back_when_another_was_reloaded_since(board_round, def
         "owner 2026-12-13: count the mistake and roll nothing back")
     assert rolled_back(board_round) == []
     assert cyber_range.gateway.files == later.files
+
+
+def snapshot_of_the_put_back(cyber_range) -> None:
+    cyber_range.gateway.snapshot = dict(cyber_range.gateway.files)
+    cyber_range.gateway.snapshot_at += 1
+
+
+def test_a_put_back_never_overwrites_a_newer_reload_whose_notice_is_still_on_its_way(board_round, defender,
+                                                                                     cyber_range):
+    detection_only(board_round, cyber_range)
+    cyber_range.gateway.blocks = {NORMAL_SEARCH: "Inbound Anomaly Score Exceeded"}
+    held = ruletest.scratch_lock(board_round.allocation_id, "waf")
+    held.acquire()
+    failed = reloaded(board_round, cyber_range, SETUP, ON)
+    held.release()
+    cyber_range.gateway.edited(SETUP, DETECTION_ONLY + "# tuned\n", reloaded=True)
+    newer = dict(cyber_range.gateway.files)
+
+    service.replay_waf_versions(Round.objects.select_related("allocation").get(pk=board_round.pk), waiting=True)
+    service.record_terminal_reload(board_round)
+    snapshot_of_the_put_back(cyber_range)
+    service.record_terminal_reload(board_round)
+
+    assert cyber_range.gateway.files == newer, (
+        "owner 2026-12-13: if the defender reloaded another version since, roll nothing back")
+    assert rolled_back(board_round) == []
+    assert [(one.version, one.source) for one in service.versions(board_round, "waf")] == [
+        (1, "setup"), (failed.version, "terminal"), (failed.version + 1, "terminal")], (
+        "the newer reload is recorded once and nothing the platform wrote becomes a defender version")
+    assert [made.version for made in Mistake.objects.filter(round=board_round)] == [failed.version]
+
+
+def test_reloading_the_failed_files_again_after_the_put_back_is_put_back_again(board_round, defender, cyber_range):
+    previous = detection_only(board_round, cyber_range)
+    first = reloaded(board_round, cyber_range, HTTP, f"deny {CUSTOMER};\n")
+    assert cyber_range.gateway.files[HTTP] == previous.files[HTTP]
+    snapshot_of_the_put_back(cyber_range)
+    service.record_terminal_reload(board_round)
+
+    again = reloaded(board_round, cyber_range, HTTP, f"deny {CUSTOMER};\n")
+
+    assert again.version == first.version + 1 and again.sha == first.sha, (
+        "the reload changed the files the WAF ran after the put-back, so it is a version of its own")
+    assert cyber_range.gateway.files[HTTP] == previous.files[HTTP]
+    assert [made.version for made in Mistake.objects.filter(round=board_round).order_by("version")] == [
+        first.version, again.version]
+    assert rolled_back(board_round)[-1] == {"engine": "waf", "version": again.version, "back_to": previous.version,
+                                            "head": again.version}
+
+
+def test_a_version_put_back_before_its_own_replay_failed_does_not_stay_live(board_round, defender, cyber_range):
+    first = detection_only(board_round, cyber_range)
+    cyber_range.gateway.blocks = {NORMAL_SEARCH: "Inbound Anomaly Score Exceeded"}
+    held = ruletest.scratch_lock(board_round.allocation_id, "waf")
+    held.acquire()
+    blocking = reloaded(board_round, cyber_range, SETUP, ON)
+    denying = reloaded(board_round, cyber_range, HTTP, f"deny {CUSTOMER};\n")
+    held.release()
+    assert cyber_range.gateway.files == blocking.files
+
+    service.replay_waf_versions(Round.objects.select_related("allocation").get(pk=board_round.pk), waiting=True)
+
+    assert sorted(Mistake.objects.filter(round=board_round).values_list("version", flat=True)) == [
+        blocking.version, denying.version]
+    assert cyber_range.gateway.files == first.files
+    assert rolled_back(board_round) == [
+        {"engine": "waf", "version": denying.version, "back_to": blocking.version, "head": denying.version},
+        {"engine": "waf", "version": blocking.version, "back_to": first.version, "head": denying.version}]
+
+
+def test_a_reload_the_platform_refuses_after_a_put_back_writes_back_the_files_the_waf_ran(board_round, defender,
+                                                                                         cyber_range):
+    previous = detection_only(board_round, cyber_range)
+    failed = reloaded(board_round, cyber_range, HTTP, f"deny {CUSTOMER};\n")
+    snapshot_of_the_put_back(cyber_range)
+    service.record_terminal_reload(board_round)
+
+    cyber_range.gateway.edited(SERVER, "#" + "x" * (crs.MOST_BYTES + 1) + "\n", reloaded=True)
+    service.record_terminal_reload(board_round)
+
+    assert cyber_range.gateway.files == previous.files, (
+        f"the platform wrote version {failed.version}'s files back, which it had put back for a customer deny")
+    assert [one.version for one in service.versions(board_round, "waf")] == [previous.version, failed.version]
 
 
 def test_a_put_back_version_s_spent_origins_stay_spent(board_round, defender, cyber_range, es):

@@ -70,7 +70,7 @@ KINDS: dict[str, Kind] = {
     "rule.applied": Kind({"engine": TEXT, "version": NUMBER, "source": TEXT}, DEFENCE_SIDE,
                          optional={"live_at": TEXT}),
     "rule.refused": Kind({"engine": TEXT, "version": NUMBER, "message": TEXT}, DEFENCE_SIDE),
-    "rule.rolled_back": Kind({"engine": TEXT, "version": NUMBER, "back_to": NUMBER}, DEFENCE_SIDE),
+    "rule.rolled_back": Kind({"engine": TEXT, "version": NUMBER, "back_to": NUMBER, "head": NUMBER}, DEFENCE_SIDE),
     "objective.lost": Kind({"key": TEXT, "name": TEXT}, BOTH, staff_fields={"attributed_marker": MAYBE_TEXT},
                            optional={"penalty": FLAG}),
     "defence.mistake": Kind({"mistake": TEXT, "engine": TEXT, "count": NUMBER, "left": NUMBER},

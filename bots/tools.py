@@ -99,7 +99,7 @@ SHELL_TERMINALS = {"attack": {SHELL: "attack_terminal"},
 SHELL_DESCRIPTIONS = {
     ("attack", SHELL): "Run one shell command on the attacker box as the learner, over the same SSH grant a human "
                        "attacker's terminal uses (attack_terminal). Each call is a new login, so cd and variables do "
-                       "not carry over. Traffic from the shell can spend an origin like any other.",
+                       "not carry over. Traffic from the shell leaves from the current origin like any attack call.",
     ("defence", SHELL): "Run one shell command on the WAF as analyst, over the same SSH grant a human defender's "
                         "terminal uses (defence_waf_terminal). Each call is a new login, so cd and variables do not carry "
                         "over. The WAF files are writable there, with sudo nginx -t, sudo nginx -T and sudo systemctl "

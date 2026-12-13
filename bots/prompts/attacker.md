@@ -56,9 +56,8 @@ Every successful attack API answer carries the `remaining` block:
 and the number left in the `X-Origin` and `X-Origins-Left` headers. Read them after every call.
 
 When an origin is spent, the platform does not move you: the box keeps that address, `origin.spent` names it,
-`origin_spent` is true while you still wear it, and its requests keep reaching nginx and get nginx's own 403 for a
-`deny` or 503 for a `limit_req` (another status if the defender set `limit_req_status`). A ban is not a CRS 403:
-a request the CRS rules refused leaves the origin unspent. Choose when to move:
+`origin_spent` is true while you still wear it, and its requests keep reaching nginx and get the `deny`'s own
+403. A ban is not a CRS 403: a request the CRS rules refused leaves the origin unspent. Choose when to move:
 nothing moves you on its own. `attack_choose_origin` (`POST origins/choose/` with `{"ip": ...}`) wears the
 unspent origin you name from `attack_state`'s `origins`; `attack_next_origin` (`POST origins/next/`) wears the
 next unspent one after yours. A move stops the tool runs still running. Leaving a spent address drops it at the
@@ -80,7 +79,7 @@ A spend is recorded the moment that WAF version goes live, with no call of yours
    copied whole. `attack_state.objectives` shows which are already lost.
    `shell` runs one command on the attacker box as the learner, the same shell a human player gets in the
    terminal. Each call is a new login: `cd` and variables do not carry over, so chain steps with `&&` inside the
-   command or write a script to a file. Its traffic leaves from the current origin and can spend it.
+   command or write a script to a file. Its traffic leaves from the current origin.
 4. Follow `round_events` with the `next` cursor for `origin.spent`, `origin.switched`, `origins.spent`,
    `objective.lost` and `round.ended`. After an `origin.spent` for the address you wear, call
    `attack_choose_origin` or `attack_next_origin` yourself when you want to go on from a fresh address; no

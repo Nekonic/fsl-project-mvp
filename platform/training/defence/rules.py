@@ -385,10 +385,18 @@ def record_live_waf(found: Round, source: str, live: Mapping[str, str] | None = 
         with transaction.atomic():
             head = RuleSet.objects.select_for_update().filter(round=found, engine=ENGINE_WAF).order_by(
                 "-version").first()
-            if head is not None and head.sha == ruletest.files_sha(live):
+            running = running_waf(found, head)
+            if running is not None and running.sha == ruletest.files_sha(live):
                 consumed(head, reloaded)
                 return None
             return recorded(found, ENGINE_WAF, head, live, (), None, source, reloaded)
+
+
+def running_waf(found: Round, head: RuleSet | None) -> RuleSet | None:
+    said = log.last_body(found.pk, ROLLED_BACK) or {}
+    if head is None or said.get("head") != head.version:
+        return head
+    return RuleSet.objects.filter(round=found, engine=ENGINE_WAF, version=said.get("back_to")).first() or head
 
 
 def consumed(rule_set: RuleSet, reloaded: float | None) -> None:
@@ -518,26 +526,29 @@ def put_previous_back(found: Round, failed: RuleSet) -> bool:
     with engine_held(found, ENGINE_WAF):
         found.refresh_from_db(fields=["phase"])
         head = head_of(found, ENGINE_WAF)
+        running = running_waf(found, head)
         previous = last_good(found, failed)
-        if found.phase != Phase.RUNNING.value or head is None or head.pk != failed.pk or previous is None:
+        if found.phase != Phase.RUNNING.value or running is None or running.pk != failed.pk or previous is None:
             return False
         gateway, waf = gateway_of(found)
         try:
+            if reloaded_since(head, running, gateway, waf):
+                return False
             crs.apply(previous.files, gateway, waf)
         except (crs.WafUnreadable, crs.WafRefused) as refused:
             logger.warning("round %s: putting WAF version %s back failed: %s", found.pk, previous.version, refused)
             return False
         log.append(found.pk, ROLLED_BACK, {"engine": ENGINE_WAF, "version": failed.version,
-                                           "back_to": previous.version}, player_side=DEFENCE)
+                                           "back_to": previous.version, "head": head.version}, player_side=DEFENCE)
         return True
 
 
-def put_back_by_the_platform(found: Round, head: RuleSet, files: Mapping[str, str]) -> bool:
-    said = log.last_body(found.pk, ROLLED_BACK) or {}
-    if said.get("version") != head.version:
+def reloaded_since(head: RuleSet, running: RuleSet, gateway, waf) -> bool:
+    if crs.reloaded_at(gateway, waf) in (None, head.reload_seen):
         return False
-    back_to = RuleSet.objects.filter(round=found, engine=ENGINE_WAF, version=said.get("back_to")).first()
-    return back_to is not None and back_to.sha == ruletest.files_sha(files)
+    snapshot = crs.reloaded(gateway, waf)
+    return (snapshot is not None and snapshot.at != head.reload_seen
+            and ruletest.files_sha(snapshot.files) != running.sha)
 
 
 REPLAYED = "replay"
@@ -669,13 +680,10 @@ def record_waf_terminal_reload(found: Round) -> RuleSet | None:
             return None
         measured = crs.refusals(snapshot.files, waf)
         if measured:
-            crs.apply(head.files, gateway, waf)
+            crs.apply(running_waf(found, head).files, gateway, waf)
             put_back(found, head, ENGINE_WAF, [one["message"] for one in measured], snapshot.at)
             return None
     except (crs.WafUnreadable, crs.WafRefused):
-        return None
-    if put_back_by_the_platform(found, head, snapshot.files):
-        consumed(head, snapshot.at)
         return None
     return record_live_waf(found, TERMINAL, snapshot.files, snapshot.at)
 

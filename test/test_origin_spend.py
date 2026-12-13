@@ -14,7 +14,7 @@ HELD_FOR_S = 240
 EVERY_S = 2
 GRACE_S = 10.0
 CUSTOMER_WAIT = 2 * plays.BENIGN_EVERY_S + 60.0
-LOG_WAIT = 240.0
+LIMIT_REFUSED = ("429", "503")
 SWITCH_WAIT = 60.0
 BURST = 40
 SLOW_RPM = 30
@@ -188,24 +188,17 @@ def test_customers_keep_reaching_the_target_after_the_spend(spent_round):
         "no customer address reached the WAF after an attack origin was spent; the spend reached the customers")
 
 
-def burst(played: plays.Played) -> None:
-    sent = run(ATTACKER, ["sh", "-c", f"for i in $(seq {BURST}); do curl -s -o /dev/null --max-time 10 "
-                                      f"https://{plays.site_name('w1')}/ & done; wait"], timeout=120, allocation=played.allocation)
+def burst(played: plays.Played) -> list[str]:
+    sent = run(ATTACKER, ["sh", "-c", f"for i in $(seq {BURST}); do curl -s -o /dev/null -w '%{{http_code}}\\n' "
+                                      f"--max-time 10 https://{plays.site_name('w1')}/ & done; wait"],
+               timeout=120, allocation=played.allocation)
     assert sent.ok, f"the attacker box could not send its burst: {sent.stderr}"
+    return sent.stdout.split()
 
 
 def with_lines(played: plays.Played, base: dict[str, str], http: str, site: str) -> plays.Reloaded:
     return plays.tune_waf(played, {plays.HTTP_CONF: base[plays.HTTP_CONF].rstrip("\n") + "\n" + http,
                                    plays.SITE_CONF: base[plays.SITE_CONF].rstrip("\n") + "\n" + site})
-
-
-def events_until(played: plays.Played, kind: str, kinds: set[str]) -> list[dict]:
-    deadline = time.monotonic() + LOG_WAIT
-    while True:
-        found = plays.events(played, kinds)
-        if any(event["kind"] == kind for event in found) or time.monotonic() >= deadline:
-            return found
-        time.sleep(plays.POLL)
 
 
 @pytest.fixture(scope="module")
@@ -223,10 +216,12 @@ def limited_round():
         fast = with_lines(played, base, ZONE_HTTP.format(zone="acceptance_fast", rpm=FAST_RPM),
                           ZONE_SITE.format(zone="acceptance_fast", burst=FAST_BURST))
         assert fast.ok, fast.text
-        burst(played)
-        above = events_until(played, "origin.spent", {"origin.spent"})
+        answered = burst(played)
+        time.sleep(GRACE_S)
         yield {"first": first, "geo": geo, "below": below, "live_after_below": live_after_below,
-               "spent_before_fast": spent_before_fast, "above": above}
+               "spent_before_fast": spent_before_fast, "answered": answered,
+               "spent_after_fast": plays.events(played, {"origin.spent"}),
+               "remaining": plays.attack_seen(played)["remaining"]}
 
 
 def test_a_geo_return_403_spends_nothing_and_a_limit_below_the_floor_is_refused_at_reload(limited_round):
@@ -240,8 +235,11 @@ def test_a_geo_return_403_spends_nothing_and_a_limit_below_the_floor_is_refused_
         f"a geo 403 spent an origin: {limited_round['spent_before_fast']}")
 
 
-def test_a_limit_above_the_floor_spends_the_origin_it_refused(limited_round):
-    spent = [event["body"] for event in limited_round["above"]]
+def test_a_limit_above_the_floor_goes_live_refuses_the_burst_and_spends_no_origin(limited_round):
+    refused = [code for code in limited_round["answered"] if code in LIMIT_REFUSED]
 
-    assert (limited_round["first"], "limit_req") in {(body["ip"], body["by"]) for body in spent}, (
-        f"a limit_req above the floor refused {limited_round['first']} and spent nothing: {spent}")
+    assert refused, f"the limit_req above the floor refused none of the burst: {limited_round['answered']}"
+    assert limited_round["spent_after_fast"] == [], (
+        "user-orders #210, owner 12-13 \"reload 순간 (추천)\": only a reloaded version's nginx deny spends an origin, "
+        f"a limit_req spends nothing: {limited_round['spent_after_fast']}")
+    assert limited_round["first"] not in limited_round["remaining"]["spent"], limited_round["remaining"]
