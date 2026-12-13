@@ -166,6 +166,7 @@ class Lines:
             if state != RUNNING:
                 version.check_state = state
             version.save(update_fields=["check_result", "check_state"])
+        allocations.changed(self.allocation_id)
         return True
 
     def finish(self) -> None:

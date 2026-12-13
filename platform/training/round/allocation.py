@@ -151,6 +151,10 @@ def ready(held: Allocation) -> bool:
     return held.closed is None and sandbox.slot_ready(held.slot)
 
 
+def changed(allocation_id: int) -> None:
+    deadlines.allocation_changed(allocation_id)
+
+
 def heartbeat(held: Allocation) -> Allocation:
     if held.closed is not None or close_if_expired(held):
         raise errors.Conflict(code="allocation_closed")

@@ -1,8 +1,5 @@
-import json
-
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiResponse, extend_schema
-from rest_framework import renderers
 from rest_framework.response import Response
 
 from telemetry import edge_log
@@ -11,8 +8,8 @@ from telemetry import events as log
 from telemetry import serializers
 from telemetry import stream
 from training.round import auth
-from training.round.views_base import (ALERTS_READ, RoundAPIView, given, judged, read_for_the_attacker, settled,
-                                       still_running)
+from training.round.views_base import (ALERTS_READ, EventStreamRenderer, RoundAPIView, given, judged,
+                                       read_for_the_attacker, settled, still_running)
 
 
 
@@ -38,15 +35,6 @@ class RoundEvents(RoundAPIView):
                 else log.after(request.round.pk, asked["after"], viewer, kinds=asked.get("kinds")))
         return Response(serializers.Page({"events": page.events, "next": page.next, "more": page.more,
                                           "judged": request.round.judged_at is not None}).data)
-
-
-class EventStreamRenderer(renderers.BaseRenderer):
-    media_type = stream.MEDIA_TYPE
-    format = "sse"
-    charset = "utf-8"
-
-    def render(self, data, accepted_media_type=None, renderer_context=None):
-        return json.dumps(data).encode("utf-8")
 
 
 class RoundEventStream(RoundAPIView):

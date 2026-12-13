@@ -194,6 +194,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errors'
+  /api/allocations/{allocation_id}/stream/:
+    get:
+      operationId: allocation_event_stream
+      parameters:
+      - in: path
+        name: allocation_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - match
+      security:
+      - player_token: []
+      - cr_session: []
+      responses:
+        '200':
+          content:
+            text/event-stream:
+              schema:
+                type: string
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
   /api/allocations/free/:
     get:
       operationId: allocation_free
@@ -2301,6 +2328,27 @@ paths:
       responses:
         '204':
           description: No response body
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
+  /api/staff/range/stream/:
+    get:
+      operationId: staff_range_stream
+      tags:
+      - staff
+      security:
+      - player_token: []
+      - cr_session: []
+      responses:
+        '200':
+          content:
+            text/event-stream:
+              schema:
+                type: string
+          description: ''
         default:
           description: refused
           content:

@@ -233,7 +233,8 @@ addresses; what keeps a range VM from it is the network above. nginx keeps
 the session check's answer for `/kibana/` and `/site/` five seconds, keyed
 on the session cookie and the client's address, so a cached yes is never
 reused for another address. The terminal check (`terminal-auth`) is not
-cached, and an open shell is checked again every 15 seconds.
+cached, and an open shell ends with its round: the end chain revokes the
+grants and then kills that round's terminal tmux servers.
 
 **The target's script does not run.** The target is not published. The XSS
 cases make the target send script to any browser that loads its pages, and

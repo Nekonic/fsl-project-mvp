@@ -67,6 +67,12 @@ def kept_alive(held: Allocation) -> Allocation:
     return held
 
 
+def version_saved(wargame_id: str) -> None:
+    held = open_one(wargame_id)
+    if held is not None:
+        allocations.changed(held.pk)
+
+
 def still_open(held: Allocation) -> bool:
     return not (allocations.close_if_failed(held) or allocations.close_if_expired(held)) and held.closed is None
 

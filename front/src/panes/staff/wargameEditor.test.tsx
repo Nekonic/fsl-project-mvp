@@ -5,7 +5,7 @@ import { t } from "../../strings";
 import { ProblemEditor } from "./ProblemEditor";
 import { WargameEditor } from "./WargameEditor";
 import { WargameList } from "./WargameList";
-import { RANGE_BUILDING_EVERY_MS } from "./wargameRange";
+import { allocationStream, FakeEventSource, sayOn } from "../../testing/fakeEventSource";
 
 const BOARD = JSON.parse(readFileSync("../wargames/w1/wargame.json", "utf-8")) as { wargame: { name: string; lead: string; about: string }; document: Record<string, unknown> & { attack_requests: Array<{ name: string; title: string }> } };
 const SAVED = "2026-12-09T22:51:23Z";
@@ -105,10 +105,19 @@ function labelled(root: Element, label: string): HTMLInputElement | HTMLSelectEl
   return found as HTMLInputElement;
 }
 
+const CHECKED_STREAM = allocationStream(CHECK.allocation);
+const RANGE_STREAM = allocationStream(RANGE.allocation);
+const MOVED = { ready: false, closed: false, settled: false };
+
+async function streamOpen(path: string) {
+  await vi.waitFor(() => expect(FakeEventSource.liveAt(path)).toBeTruthy());
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   history.replaceState(null, "", "/");
+  FakeEventSource.opened.length = 0;
 });
 
 describe("wargame editor", () => {
@@ -211,7 +220,9 @@ describe("wargame editor", () => {
     const page = editor();
     await vi.waitFor(() => expect((labelled(page.container, t("staff.wargame.name")) as HTMLInputElement).value).toBe(BOARD.wargame.name));
     fireEvent.input(labelled(page.container, t("staff.wargame.name")), { target: { value: "Board 2" } });
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_state.failed")), { timeout: 8000 });
+    await streamOpen(CHECKED_STREAM);
+    sayOn(CHECKED_STREAM, MOVED);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_state.failed")));
     await new Promise((done) => setTimeout(done, 300));
     expect((labelled(page.container, t("staff.wargame.name")) as HTMLInputElement).value).toBe("Board 2");
     expect(buttonsNamed(page.container, t("staff.save"))[0]!.disabled).toBe(false);
@@ -226,9 +237,14 @@ describe("wargame editor", () => {
     });
     const changed = vi.fn();
     const page = render(<WargameEditor wargameId="w1" onSaved={() => undefined} onChanged={changed} onDeleted={() => undefined} />);
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_state.failed")), { timeout: 8000 });
+    await streamOpen(CHECKED_STREAM);
+    await new Promise((done) => setTimeout(done, 200));
+    expect(reads).toBe(1);
+    sayOn(CHECKED_STREAM, MOVED);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_state.failed")));
     expect(changed).toHaveBeenCalledTimes(1);
-  }, 15000);
+    expect(FakeEventSource.liveAt(CHECKED_STREAM)).toBeUndefined();
+  });
 
   it("drops a failed read of a running check once a later read answers", async () => {
     let reads = 0;
@@ -239,10 +255,13 @@ describe("wargame editor", () => {
       return json(reads < 2 ? { ...CHECK, state: "running", check_state: "unchecked", lines: [] } : { ...CHECK, state: "finished", check_state: "passed" });
     });
     const page = editor();
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("error.network")), { timeout: 8000 });
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_state.passed")), { timeout: 8000 });
+    await streamOpen(CHECKED_STREAM);
+    sayOn(CHECKED_STREAM, MOVED);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("error.network")));
+    sayOn(CHECKED_STREAM, MOVED);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_state.passed")));
     expect(page.container.textContent).not.toContain(t("error.network"));
-  }, 20000);
+  });
 
   it("sends nothing once the editor is left while the range builds", async () => {
     let built = false;
@@ -259,11 +278,15 @@ describe("wargame editor", () => {
     await vi.waitFor(() => expect(rowsOf(page.container).length).toBeGreaterThan(0));
     fireEvent.click(buttonsNamed(rowsOf(page.container)[0]!, t("staff.wargame.try"))[0]!);
     await vi.waitFor(() => expect(ranges(sent)).toContain("POST /api/staff/wargames/w1/range/"));
+    await streamOpen(RANGE_STREAM);
+    const waiting = FakeEventSource.liveAt(RANGE_STREAM)!;
     page.unmount();
     built = true;
-    await new Promise((done) => setTimeout(done, RANGE_BUILDING_EVERY_MS + 1500));
+    waiting.said(MOVED);
+    await new Promise((done) => setTimeout(done, 300));
+    expect(waiting.closed).toBe(true);
     expect(ranges(sent)).not.toContain("POST /api/staff/wargames/w1/range/try/");
-  }, 15000);
+  });
 
   it("shows the range building and holds its open button from the press of 보내 보기, before the range is made", async () => {
     let made: (answer: Response) => void = () => undefined;
@@ -303,29 +326,34 @@ describe("wargame editor", () => {
     await vi.waitFor(() => expect(buttonsNamed(page.container, t("staff.wargame.range_close"))).toHaveLength(1));
   });
 
-  it("reads a building range one poll at a time while a 보내 보기 waits on it", async () => {
-    let posted = 0;
-    const reads: number[] = [];
-    serve((method, url) => {
+  it("reads a building range once, then only when its stream says it moved, while a 보내 보기 waits on it, and sends once it is ready", async () => {
+    let posted = false;
+    let built = false;
+    let reads = 0;
+    const sent = serve((method, url) => {
       if (url !== "/api/staff/wargames/w1/range/") return undefined;
       if (method === "POST") {
-        posted = Date.now();
+        posted = true;
         return json({ ...RANGE, state: "building" }, 201);
       }
       if (!posted) return json({ errors: [{ path: "range", code: "not_found" }] }, 404);
-      reads.push(Date.now());
-      return json({ ...RANGE, state: "building" });
+      reads += 1;
+      return json({ ...RANGE, state: built ? "ready" : "building" });
     });
     const page = editor();
     await vi.waitFor(() => expect(rowsOf(page.container).length).toBeGreaterThan(0));
     fireEvent.click(buttonsNamed(rowsOf(page.container)[0]!, t("staff.wargame.try"))[0]!);
-    await vi.waitFor(() => expect(posted).toBeGreaterThan(0));
-    await new Promise((done) => setTimeout(done, 2 * RANGE_BUILDING_EVERY_MS + 500));
-    const gaps = reads.slice(1).map((at, index) => at - reads[index]!);
-    expect(reads.length).toBeGreaterThanOrEqual(2);
-    expect(Math.min(...gaps)).toBeGreaterThan(RANGE_BUILDING_EVERY_MS / 2);
+    await streamOpen(RANGE_STREAM);
+    await new Promise((done) => setTimeout(done, 300));
+    expect(reads).toBe(1);
+    sayOn(RANGE_STREAM, MOVED);
+    await vi.waitFor(() => expect(reads).toBe(2));
+    expect(ranges(sent)).not.toContain("POST /api/staff/wargames/w1/range/try/");
+    built = true;
+    sayOn(RANGE_STREAM, { ...MOVED, ready: true });
+    await vi.waitFor(() => expect(ranges(sent)).toContain("POST /api/staff/wargames/w1/range/try/"));
     page.unmount();
-  }, 15000);
+  });
 
   it("says a range is of an earlier version and opens a new one before it sends", async () => {
     let closed = false;

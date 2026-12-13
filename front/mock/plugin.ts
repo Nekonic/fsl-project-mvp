@@ -5,6 +5,8 @@ import type { Answer, Fixture } from "./fixture";
 const VARIANT_COOKIE = "mock_variant";
 const VARIANT_ROUTE = "/__mock/variant/";
 const EVENT_STREAM = /^\/api\/rounds\/(?<round>\d+)\/events\/stream\/$/;
+const ALLOCATION_STREAM = /^\/api\/allocations\/(?<allocation>\d+)\/stream\/$/;
+const RANGE_STREAM = "/api/staff/range/stream/";
 const KEEP_ALIVE_MS = 30_000;
 
 const STAND_INS = [
@@ -79,6 +81,28 @@ function streamFrom(fixtures: Fixture[], round: string, variant: string, request
   request.on("close", () => clearInterval(alive));
 }
 
+function heldOpen(state: object, request: IncomingMessage, response: ServerResponse): void {
+  response.statusCode = 200;
+  response.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+  response.setHeader("Cache-Control", "no-cache");
+  response.write(`retry: 3000\nevent: state\ndata: ${JSON.stringify(state)}\n\n`);
+  if ((state as { settled?: boolean }).settled) {
+    response.end();
+    return;
+  }
+  const alive = setInterval(() => response.write(": keep-alive\n\n"), KEEP_ALIVE_MS);
+  request.on("close", () => clearInterval(alive));
+}
+
+function allocationStateFrom(fixtures: Fixture[], allocation: string, variant: string): object {
+  const path = `/api/allocations/${allocation}/`;
+  const pick = chosen(fixtures, "get", path, variant);
+  const shown = pick?.fixture.answer({ params: pick.params, query: new URLSearchParams(), body: undefined, variant }).body as
+    { ready?: boolean; closed?: string | null } | undefined;
+  const closed = Boolean(shown?.closed);
+  return { ready: Boolean(shown?.ready), closed, settled: closed };
+}
+
 async function served(server: ViteDevServer, request: IncomingMessage, response: ServerResponse): Promise<boolean> {
   const url = new URL(request.url ?? "/", "http://mock");
   if (url.pathname.startsWith(VARIANT_ROUTE)) {
@@ -102,6 +126,15 @@ async function served(server: ViteDevServer, request: IncomingMessage, response:
   const streamed = EVENT_STREAM.exec(url.pathname);
   if (streamed && method === "get") {
     streamFrom(loaded.fixtures, streamed.groups?.round ?? "0", variant, request, response);
+    return true;
+  }
+  const allocationStream = ALLOCATION_STREAM.exec(url.pathname);
+  if (allocationStream && method === "get") {
+    heldOpen(allocationStateFrom(loaded.fixtures, allocationStream.groups?.allocation ?? "0", variant), request, response);
+    return true;
+  }
+  if (url.pathname === RANGE_STREAM && method === "get") {
+    heldOpen({ settled: false }, request, response);
     return true;
   }
   const pick = chosen(loaded.fixtures, method, url.pathname, variant);

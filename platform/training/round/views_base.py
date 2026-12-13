@@ -1,7 +1,10 @@
+import json
+
+from rest_framework import renderers
 from rest_framework.views import APIView
 
 from training.models import Round
-from training.round import bot_runs, lifecycle
+from training.round import bot_runs, lifecycle, watch
 
 ALERTS_READ = lifecycle.ALERTS_READ
 ATTACK_READS = lifecycle.ATTACK_READS
@@ -17,6 +20,15 @@ class RoundAPIView(APIView):
             lifecycle.read_on_demand(request.round, what)
         for what in self.needs_reads:
             lifecycle.refuse_if_unread(request.round, what)
+
+
+class EventStreamRenderer(renderers.BaseRenderer):
+    media_type = watch.MEDIA_TYPE
+    format = "sse"
+    charset = "utf-8"
+
+    def render(self, data, accepted_media_type=None, renderer_context=None):
+        return json.dumps(data).encode("utf-8")
 
 
 def given(serializer, data):

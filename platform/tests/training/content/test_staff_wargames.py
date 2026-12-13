@@ -86,6 +86,16 @@ def test_a_staff_member_reads_one_wargame_with_its_latest_document(source, as_st
     refused(as_staff.get("/api/staff/wargames/w9/"), 404, "not_found", "wargame")
 
 
+def test_saving_a_wargame_tells_its_open_try_range(source, as_staff, monkeypatch):
+    told = []
+    monkeypatch.setattr("training.content.trials.version_saved", told.append)
+    created(as_staff)
+
+    as_staff.put("/api/staff/wargames/w3/", {**shop(port=443), "base_revision": 1}, format="json")
+
+    assert told == ["w3"]
+
+
 def test_saving_a_changed_document_adds_a_version_and_an_unchanged_one_keeps_it(source, as_staff):
     made = created(as_staff)
 

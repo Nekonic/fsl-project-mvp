@@ -60,3 +60,18 @@ def followed(round_id: int, cursor: int, viewer: log.Viewer, judged: Callable[[]
         woken()
         if not changed:
             yield KEEP_ALIVE
+
+
+def watched(state: Callable[[], Mapping], seen: Callable[[], object],
+            wait: Callable[[object, float], bool]) -> Iterator[str]:
+    opening = f"retry: {RETRY_MS}\n"
+    while True:
+        since = seen()
+        said = state()
+        yield opening + frame(said, STATE)
+        opening = ""
+        if said.get("settled"):
+            return
+        resting()
+        while not wait(since, KEEP_ALIVE_SECONDS):
+            yield KEEP_ALIVE

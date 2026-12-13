@@ -77,6 +77,14 @@ def forget_kept_ranges():
 
 
 @pytest.fixture(autouse=True)
+def no_real_terminal_servers(monkeypatch):
+    import subprocess
+
+    monkeypatch.setattr("sandbox.terminals.runner",
+                        lambda argv, **given: subprocess.CompletedProcess(argv, 1, b"", b"no server running"))
+
+
+@pytest.fixture(autouse=True)
 def forget_armed_timers():
     yield
     deadlines = sys.modules.get("training.round.deadlines")

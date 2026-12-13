@@ -18,11 +18,11 @@ COORDINATORS = ("training/round/lifecycle.py", "training/round/allocation.py",
                 "training/content/checks.py", "training/content/trials.py", "training/content/scratch.py",
                 "training/round/bot_runs.py", "training/round/records.py",
                 "training/round/debrief.py", "training/round/deadlines.py", "training/round/notices.py",
-                "training/round/reloads.py")
+                "training/round/reloads.py", "training/round/watch.py")
 LAYERS = (
     (HTTP_LAYER, HTTP),
     (0, ("domain/*",)),
-    (1, ("cr/__init__.py", "cr/clock.py", "cr/config.py", "cr/errors.py", "cr/logtime.py", "*/__init__.py", "sandbox/*",
+    (1, ("cr/__init__.py", "cr/changes.py", "cr/clock.py", "cr/config.py", "cr/errors.py", "cr/logtime.py", "*/__init__.py", "sandbox/*",
          "telemetry/elastic.py",
          "training/attack/cases.py", "training/attack/tools.py", "scoring/loot.py", "scoring/effect.py",
          "testing/*")),
@@ -205,7 +205,8 @@ APPS = ("users", "telemetry", "training", "scoring")
 TRAINING_PARTS = ("content", "round", "traffic", "attack", "defence")
 SURFACES = {
     "users": {"users/permissions.py", "users/vpn.py"},
-    "telemetry": {"telemetry/events.py", "telemetry/alerts.py", "telemetry/edge_log.py", "telemetry/command_log.py"},
+    "telemetry": {"telemetry/events.py", "telemetry/alerts.py", "telemetry/edge_log.py", "telemetry/command_log.py",
+                  "telemetry/stream.py"},
     "scoring": set(SCORING_SURFACE),
     "training/content": {"training/content/problems.py", "training/content/checks.py", "training/content/bot_catalog.py",
                          "training/content/wargames.py", "training/content/trials.py"},

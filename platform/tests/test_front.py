@@ -721,5 +721,17 @@ def test_the_round_event_stream_is_handed_through_unbuffered_and_counted_against
     assert not pattern(streamed).match("/api/rounds/42/events/")
 
 
+@pytest.mark.parametrize(("path", "view"), [("/api/allocations/42/stream/", "AllocationStream"),
+                                            ("/api/staff/range/stream/", "StaffRangeStream")])
+def test_the_allocation_and_staff_range_streams_are_handed_through_unbuffered_like_the_round_stream(path, view):
+    where = console()
+    streamed = regex_location(where, path)
+
+    assert streamed is regex_location(where, "/api/rounds/42/events/stream/")
+    assert streamed.values("proxy_buffering") == [["off"]]
+    assert django_route(path) == view
+    assert not pattern(streamed).match(path.removesuffix("stream/"))
+
+
 def test_waitress_keeps_threads_for_the_streams_each_open_console_holds():
     assert re.search(r"waitress-serve [^\n]*--threads=48\b", ENTRYPOINT.read_text())

@@ -1,18 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
-import { api, ApiError, waitUntil } from "../../api/client";
+import { api, ApiError } from "../../api/client";
+import { untilAllocation, watchAllocation } from "../../api/watch";
 import type { CheckLine, RequestEntry, TriedKind, TryAnswer, TryRange } from "./wargameDocument";
 import { triedEntry } from "./wargameDocument";
 
-export const RANGE_BUILDING_EVERY_MS = 3_000;
-export const RANGE_OPEN_EVERY_MS = 30_000;
-export const RANGE_READY_WITHIN_MS = 30 * 60_000;
 export const TRY_TIMEOUT_MS = 20 * 60_000;
-export const CHECK_EVERY_MS = 3_000;
 
 export type WargameCheck = {
   version: number;
   check_state: string;
   state: string | null;
+  allocation?: number | null;
   started: string | null;
   lines: CheckLine[];
 };
@@ -85,12 +83,8 @@ export function useWritingRange(wargameId: string | null) {
     reread().catch(() => undefined);
   }, [reread]);
 
-  const state = range?.state;
-  useEffect(() => {
-    if (!state || state === "closed" || waiting) return undefined;
-    const timer = setInterval(() => reread().catch(() => undefined), state === "building" ? RANGE_BUILDING_EVERY_MS : RANGE_OPEN_EVERY_MS);
-    return () => clearInterval(timer);
-  }, [state, waiting, reread]);
+  const watched = range && rangeOpen(range) && !waiting ? range.allocation : null;
+  useEffect(() => (watched ? watchAllocation(watched, () => void reread().catch(() => undefined)) : undefined), [watched, reread]);
 
   const opened = useCallback(async (): Promise<TryRange | null> => {
     if (!wargameId) return null;
@@ -163,9 +157,11 @@ export function useWritingRange(wargameId: string | null) {
       if (!held || !rangeOpen(held)) held = await opened();
       if (!held) throw new ApiError(404, [{ path: "range", code: "not_found" }]);
       if (held.state === "building") {
-        held = await waitUntil(() => readRange(wargameId, left.current.signal), (said) => said.state !== "building", {
-          every: RANGE_BUILDING_EVERY_MS, within: RANGE_READY_WITHIN_MS, signal: left.current.signal, onRead: (said) => { if (alive()) setRange(said); },
-        });
+        held = await untilAllocation(held.allocation, async () => {
+          const said = await readRange(wargameId, left.current.signal);
+          if (alive()) setRange(said);
+          return said;
+        }, (said) => said.state !== "building", left.current.signal);
       }
       if (held.state !== "ready") throw notReady(held);
     } finally {
@@ -230,12 +226,8 @@ export function useWargameCheck(wargameId: string | null, onFinished: () => void
     reread().catch(() => undefined);
   }, [reread]);
 
-  const running = check?.state === "running";
-  useEffect(() => {
-    if (!running) return undefined;
-    const timer = setInterval(() => void reread(), CHECK_EVERY_MS);
-    return () => clearInterval(timer);
-  }, [running, reread]);
+  const checking = check?.state === "running" ? check.allocation ?? null : null;
+  useEffect(() => (checking ? watchAllocation(checking, () => void reread()) : undefined), [checking, reread]);
 
   const start = useCallback(async () => {
     if (!wargameId) return;

@@ -15,12 +15,14 @@ from django.db.models import Q
 from django.utils import timezone
 
 from cr import errors
+from cr.changes import Changes
 from cr.config import configured, site_name
 from domain import round_rules
 from domain.scoring.fall import TIMED_BY
 from domain.scoring.objectives import MISSED_REASONS
 from domain.round_rules import BOT, HUMAN, AllocationState, Matchup, Phase, RoundState
 from sandbox import service as sandbox
+from sandbox import terminals
 from sandbox import topology
 from sandbox.declaration import read as read_declaration
 from sandbox.substrate import range_of, slot_range
@@ -577,6 +579,11 @@ def revoke_access(found: Round) -> None:
     guarded(found, "revoking the attack terminal", attack.revoke_terminal)
     guarded(found, "detaching the attacker's tunnel", detach_tunnel)
     guarded(found, "closing the defence side", defence.close)
+    guarded(found, "closing the web terminals", close_terminals)
+
+
+def close_terminals(found: Round) -> None:
+    terminals.close(found.pk)
 
 
 def not_being_ended(at: datetime) -> Q:
@@ -599,6 +606,7 @@ def close_sides(found: Round) -> None:
     guarded(found, "closing the attack side", attack.close)
     guarded(found, "detaching the attacker's tunnel", detach_tunnel)
     guarded(found, "closing the defence side", defence.close)
+    guarded(found, "closing the web terminals", close_terminals)
 
 
 def finish(found: Round, reason: str, ending: bool = False, by=None) -> Round:
@@ -863,25 +871,6 @@ def refuse_if_unread(found: Round, what: str) -> None:
     code = found.unavailable_reads.get(what)
     if code and found.phase == RUNNING:
         raise errors.Unavailable(code=code)
-
-
-class Changes:
-    def __init__(self):
-        self.told = threading.Condition()
-        self.counted: dict[int, int] = {}
-
-    def seen(self, round_id: int) -> int:
-        with self.told:
-            return self.counted.get(round_id, 0)
-
-    def tell(self, round_id: int) -> None:
-        with self.told:
-            self.counted[round_id] = self.counted.get(round_id, 0) + 1
-            self.told.notify_all()
-
-    def wait(self, round_id: int, since: int, seconds: float) -> None:
-        with self.told:
-            self.told.wait_for(lambda: self.counted.get(round_id, 0) != since, timeout=seconds)
 
 
 changes = Changes()

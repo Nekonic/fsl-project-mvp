@@ -1,8 +1,8 @@
-import { ApiError, BUILD_WAIT_EVERY_MS } from "../api/client";
+import { ApiError } from "../api/client";
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HEARTBEAT_EVERY_MS } from "../api/follow";
-import { FakeEventSource, sendToRound } from "../testing/fakeEventSource";
+import { allocationStream, FakeEventSource, sayOn, sendToRound } from "../testing/fakeEventSource";
 import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
@@ -584,28 +584,35 @@ describe("Home range open with every range taken", () => {
 });
 
 describe("RoundLobby while its range is built", () => {
-  const building = (closed: string | null, closedReason: string) => {
+  const building = (closed: string | null, closedReason: string, ready = () => false) => {
     const reads: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/heartbeat/") && init?.method === "POST") return json({ expires_at: "2026-01-01T00:05:00Z" });
       if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
       reads.push(url);
-      return json({ allocation: 70, wargame: "w1", slot: 1, ready: false, opened: "2026-01-01T00:00:00Z", expires_at: "2026-01-01T00:05:00Z",
+      return json({ allocation: 70, wargame: "w1", slot: 1, ready: ready(), opened: "2026-01-01T00:00:00Z", expires_at: "2026-01-01T00:05:00Z",
         closed, closed_reason: closedReason, rounds: [] });
     }));
     return reads;
   };
 
-  it("shows the time since the press beside 준비 중 and reads the range again every two seconds", async () => {
+  it("shows the time since the press beside 준비 중 and reads the range again only when its stream says the build moved", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
     vi.setSystemTime(Date.parse("2026-01-01T00:03:12Z"));
-    const reads = building(null, "");
+    let built = false;
+    const reads = building(null, "", () => built);
     render(<RoundLobby params={{ allocation: "70" }} />);
     await vi.waitFor(() => expect(screen.getByText(t("lobby.preparing_elapsed", { elapsed: "03:12" }))).toBeTruthy());
+    await vi.waitFor(() => expect(FakeEventSource.liveAt(allocationStream(70))).toBeTruthy());
     const before = reads.length;
-    await vi.advanceTimersByTimeAsync(BUILD_WAIT_EVERY_MS);
-    expect(reads.length).toBeGreaterThan(before);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reads.length).toBe(before);
+    built = true;
+    sayOn(allocationStream(70), { ready: true, closed: false, settled: false });
+    await vi.waitFor(() => expect(reads.length).toBe(before + 1));
+    await vi.waitFor(() => expect(screen.queryByText((text) => text.startsWith(t("lobby.preparing_elapsed", { elapsed: "" }).trim()))).toBeNull());
+    expect(FakeEventSource.at(allocationStream(70)).every((one) => one.closed)).toBe(true);
   });
 
   it("says the range was not built once its allocation closed for that", async () => {

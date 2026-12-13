@@ -35,6 +35,12 @@ export class FakeEventSource extends EventTarget {
     this.dispatchEvent(new MessageEvent("state", { data: JSON.stringify({ next, judged: settled, settled }) }));
   }
 
+  said(state: object): void {
+    if (this.closed) return;
+    this.readyState = FakeEventSource.OPEN;
+    this.dispatchEvent(new MessageEvent("state", { data: JSON.stringify(state) }));
+  }
+
   send(event: Pick<RoundEvent, "id" | "kind"> & Partial<RoundEvent>): void {
     const whole = { at: new Date().toISOString(), player_side: null, body: {}, ...event };
     this.onmessage?.(new MessageEvent("message", { data: JSON.stringify(whole), lastEventId: String(event.id) }));
@@ -57,6 +63,24 @@ export class FakeEventSource extends EventTarget {
   static live(round: number): FakeEventSource | undefined {
     return FakeEventSource.of(round).filter((one) => !one.closed).at(-1);
   }
+
+  static at(path: string): FakeEventSource[] {
+    return FakeEventSource.opened.filter((one) => one.url === path);
+  }
+
+  static liveAt(path: string): FakeEventSource | undefined {
+    return FakeEventSource.at(path).filter((one) => !one.closed).at(-1);
+  }
+}
+
+export function allocationStream(allocation: number): string {
+  return `/api/allocations/${allocation}/stream/`;
+}
+
+export function sayOn(path: string, state: object): void {
+  const source = FakeEventSource.liveAt(path);
+  if (!source) throw new Error(`no event stream at ${path} is open`);
+  source.said(state);
 }
 
 export function sendToRound(round: number, ...events: Array<Pick<RoundEvent, "id" | "kind"> & Partial<RoundEvent>>): void {

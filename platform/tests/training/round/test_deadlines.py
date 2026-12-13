@@ -6,11 +6,13 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from sandbox import refill
+from telemetry.models import Event
 from testing.fakes import BOARD_TRUTH
 from tests.shape import refused
 from tests.training.round.conftest import bot_round, pvp, url
 from training.models import Allocation, BotRun, Round, RoundRecord
 from training.round import allocation as allocations
+from training.round import bot_runs
 from training.round import deadlines
 from training.round import lifecycle as service
 from training.traffic import customers
@@ -193,6 +195,39 @@ def test_the_judge_keeps_the_round_record_and_a_bot_run_s_last_report_keeps_it_a
 
     assert BotRun.objects.get(pk=claimed["run"]).cost_usd == 1.07
     assert RoundRecord.objects.get(round_number=found.pk).bot["attack"]["cost_usd"] == 1.07
+
+
+@pytest.mark.parametrize("closing_came", [False, True])
+def test_a_bot_run_whose_closing_never_came_tells_the_round_when_its_wait_runs_out(
+        monkeypatch, settings, forget_counts, as_learner, allocation, bot_problem, learner, closing_came):
+    settings.BOT_LAUNCHER_KEY = KEY
+    launcher = APIClient(REMOTE_ADDR="203.0.113.8")
+    found = Round.objects.get(pk=bot_round(as_learner, allocation, bot_problem, learner, {"step": "1"}).json()["round"])
+    found = service.start_round(found)
+    claimed = launcher.post("/api/bot-runs/claim/", {"launcher": {"claude_code": "2.1.284"}}, format="json",
+                            HTTP_AUTHORIZATION=f"Bearer {KEY}").json()
+    service.end_round(found, "ended_by_operator")
+    if closing_came:
+        launcher.post(f"/api/bot-runs/{claimed['run']}/finish/", {"exit": "ended_by_operator", "turns": 12,
+                                                                 "cost_usd": 0.4, "refusals": 0},
+                      format="json", HTTP_AUTHORIZATION=f"Bearer {KEY}")
+    run = BotRun.objects.get(pk=claimed["run"])
+    due = run.finished + bot_runs.CLOSING_WAIT
+
+    def told():
+        return list(Event.objects.filter(round_id=found.pk, kind="player.bot_run").order_by("id")
+                    .values_list("body", flat=True))
+
+    before = told()
+    assert deadlines.timers.armed_at(deadlines.bot_closing(run.pk)) == due.timestamp()
+    at(monkeypatch, due - timedelta(seconds=1))
+    deadlines.timers.run_due()
+    early = told()
+    at(monkeypatch, due)
+    deadlines.timers.run_due()
+
+    assert early == before
+    assert told() == before + ([] if closing_came else [{"side": "attack", "status": "finished"}])
 
 
 def test_a_slot_s_refill_is_followed_until_it_settles_and_a_delete_heat_keeps_running_backs_off(monkeypatch):

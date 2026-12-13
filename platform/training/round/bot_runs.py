@@ -104,9 +104,17 @@ def closing_due(finished: datetime | None, now: datetime) -> bool:
     return finished is not None and now - finished < CLOSING_WAIT
 
 
-def writing(run: BotRun, now: datetime) -> bool:
+def awaiting_closing(run: BotRun) -> bool:
     return (run.status == FINISHED and run.exit in ROUND_END_EXITS and run.cost_usd is None and run.turns is None
-            and not run.closing and closing_due(run.finished, now))
+            and not run.closing)
+
+
+def writing(run: BotRun, now: datetime) -> bool:
+    return awaiting_closing(run) and closing_due(run.finished, now)
+
+
+def closing_missed(run: BotRun, now: datetime) -> bool:
+    return awaiting_closing(run) and run.finished is not None and not closing_due(run.finished, now)
 
 
 def runs_over(found: Round) -> bool:

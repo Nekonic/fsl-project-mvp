@@ -27,6 +27,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Internet scanners are neither benign nor attack and enter no score; the rule test does not replay them. (2026-11-22)
 - The final judge runs on a timer the end arms once its last reads are done, `CR_JUDGE_AFTER_SECONDS` after the end (armed again when the platform starts): it first replays every WAF version reloaded in the terminal not yet replayed, waiting while another replay holds the scratch, checks again whether a third mistake came first, then judges and keeps the round record; until then the score is pending. Where it reads the attacker's requests (the WAF access log) is unchanged. (2026-11-22, 2026-12-06, 2026-12-13)
 - Whoever knows a round should end calls the one end check (`lifecycle.end_if_due`) at once, and no loop reads the rounds: the time limit is a timer at `ends_at` (armed again when the platform starts), and a loot submission, the benign pass (at once at the start, then every 60 s), an attack's observe on a round with check objectives, a WAF reload and its replay call it; a write after `ends_at` answers `409 round_closed`. A round ends (`ended`) as soon as the attacker is cut off (edge emptied, tool runs stopped); revoking the terminals and the tunnel, stopping the customers and the last log reads come after it, and the judge waits for them. A forfeit answers once the round is marked ending; the cut and the end follow in the same process. An operator's end of a round already being ended answers `409 round_closed` as a forfeit does, and a range close waits for that end, so the reason stays the one that ended it first; an end marked more than 30 s before, whose process is gone, the close takes over. (2026-12-03, 2026-12-12, 2026-12-13)
+- Nothing outside a round asks on a timer for state either: the console follows a range's build, its close and a check's lines on the allocation's event stream, the staff range page on the range's, and each reads its own resource again on every state; the end chain closes a round's web terminals after it revokes their grants; a bot run whose closing never came is told on a timer when `CLOSING_WAIT` runs out. The only fixed-interval reads left are where the other side tells nothing: Heat's status while it stands a stack, Heat's delete inside a close, and a staff check's or try's Elasticsearch reads for at most 15 s after one probe. (2026-12-13)
 - A wargame whose judge files include `reset` sets its values again at every round start, so its allocation can start another scored round after a loss; one judged only by `check` refuses one. (2026-11-30, 2026-12-09)
 - Every wargame names `judge_files`: the platform runs `/opt/range/reset` (the values taken loot is matched against, set again every round) and `/opt/range/check` (the objectives lost, each with its time and evidence) on the target as root, with no input, inside 120 s, only when root owns the file and no one else may write it; each objective names one judge (`values_any`, `values_account`, `values_all`, `check`) and falls by that judge only; output outside the contract leaves the ground truth unavailable and loses nothing; the platform reads no target database itself. (2026-12-09)
 
@@ -16864,3 +16865,54 @@ server level, the hidden header, the answers told apart, the shipping to `logs-e
 `test_the_waf_s_access_and_error_documents_make_no_request_record_and_no_alert`), and in
 `platform/tests/seams/test_elastic.py` `test_a_search_of_a_slot_index_not_made_yet_reads_as_no_records`,
 `test_a_search_names_the_modules_it_reads` and `test_the_waf_s_own_access_log_is_no_evidence_any_more`.
+
+## 2026-12-13 — The range, the terminals and a bot's missing closing are told too (user-orders #210)
+
+The owner wants every follow-up told by the party that knows, with no check on a fixed interval for state
+(row #210). After the round stream, the front end still asked on a timer whether a range was built (the lobby every
+2 s, after a slow return every 3 s, the staff range page every 5 s, the wargame editor every 3 s while building and
+every 30 s while open, its check every 3 s), the web terminal asked the platform every 15 s whether its round still
+granted it, and a debrief kept saying the bot was still writing after a dead launcher's 660 s ran out until it was
+read again. Now:
+
+- **Allocation and range streams.** `GET /api/allocations/<a>/stream/` (`allocation_event_stream`, the allocation's
+  operator: its opener or staff) and `GET /api/staff/range/stream/` (`staff_range_stream`, staff) are server-sent
+  event streams like the round's (`telemetry/stream.watched`, `training/round/watch.py`): a `state` frame when they
+  open and each time what they follow changes, a keep-alive comment every 30 s. The allocation's state is `ready`,
+  `closed` and `settled` (closed, and its check, if any, ended), after which it ends. One counter per slot, per
+  allocation and for the whole range (`cr/changes.py`, held in `training/round/deadlines.py`) is told by a slot's
+  build or delete step (`advance_refill`, `follow_slot`), an allocation's open and close, a check's stored line
+  (`checks.Lines.stored`) and a saved wargame version with an open try range (`trials.version_saved`). nginx hands
+  both through the round stream's location (`proxy_buffering off`). The lobby follows its allocation's stream only
+  while the range is built or a return's answer timed out, the staff range page while it is open, the wargame editor
+  while its try range is open or its check runs; each reads its own resource again on every state. A send that waits
+  for a building try range reads it once at once and then on each state; the platform's build limit, not the page,
+  bounds the wait. `waitUntil`, `waitForAllocation` and their intervals are gone.
+- **Terminals closed at the end.** The end chain, after it revokes the grants (`close_sides` for a round that never
+  ran, `revoke_access` after the end reads), kills the round's web terminal tmux servers (`tmux -L <side>-<round>
+  kill-server`, `sandbox/terminals.py`); the tmux server is the one `vm-terminal.sh` opens under ttyd, so its shell
+  and ssh end with it. The script no longer asks again while a shell is open. No re-check is needed for a shell that
+  opens as the round ends: the shell runs inside its tmux session from before its grant lookup, so a lookup before
+  the revoke is followed by the kill, and a lookup after it is refused.
+- **A bot's missing closing.** The round's end arms a timer for each bot run waiting for its closing, at its
+  `finished` + `CLOSING_WAIT` (660 s), armed again at start for runs still within it. When it fires and no closing
+  came, it appends `player.bot_run` with the run's status, so an open debrief reads again and drops "still writing",
+  and the round stream ends once nothing is left to write.
+- **Still asked, because the other side tells nothing.** Heat's stack status while a build has not stood its stack
+  (5 s) and Heat's delete inside a close (3 s for 300 s, then the backoff): Heat sends this project nothing. The
+  staff wargame check and the try's alert reads of Elasticsearch, every 1 s for at most 15 s after one probe
+  (`checks.LIVE_WAIT_SECONDS`, `trials.ALERTS_WAIT_SECONDS`): a bounded wait inside one staff operation, not game
+  state. `docs/ARCHITECTURE.md` keeps the list.
+
+Replaces: `TERMINAL_RECHECK|waitForAllocation|BUILD_WAIT_EVERY_MS|SLOT_READ_EVERY_MS|RANGE_BUILDING_EVERY_MS|RANGE_OPEN_EVERY_MS|RETURN_REREAD_MS|slotsChanging|useReadWhileChanging`
+
+Tests that failed first: `platform/tests/training/round/test_range_streams.py` (the allocation stream's state on its
+slot's build step, its keep-alive, its settled end, its refusal to a learner who does not operate it, a check line's
+tell, the staff range stream's wake on an allocation and a slot, its refusal to a learner, a saved version's tell to
+the try range), `platform/tests/test_front.py`
+`test_the_allocation_and_staff_range_streams_are_handed_through_unbuffered_like_the_round_stream`,
+`platform/tests/training/round/test_round_end_terminals.py`, `platform/tests/seams/test_terminals.py`,
+`platform/tests/test_vm_terminal.py` `test_closing_a_round_s_terminals_ends_its_kept_shell_and_the_ssh_under_it`,
+`platform/tests/training/round/test_deadlines.py`
+`test_a_bot_run_whose_closing_never_came_tells_the_round_when_its_wait_runs_out`, and in `front/` `src/api/watch.test.ts`
+and the stream-driven lobby, staff range and wargame editor tests.

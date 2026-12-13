@@ -9,12 +9,13 @@ from django.conf import settings
 from django.db import connection
 
 from cr import clock
+from cr.changes import Changes
 from sandbox import refill
 from sandbox import service as sandbox
 from training.content import checks
-from training.models import Allocation, Round
+from training.models import Allocation, BotRun, Round
 from training.round import allocation as allocations
-from training.round import lifecycle, records, retention
+from training.round import bot_runs, lifecycle, records, retention
 from training.traffic import customers
 
 BUILD_FOLLOW_SECONDS = 5.0
@@ -27,8 +28,9 @@ logger = logging.getLogger(__name__)
 timers = clock.Timers(after_each=lambda: connection.close())
 deleting_since: dict[int, float] = {}
 said_ready: dict[int, set[str]] = {}
-slot_changes = threading.Condition()
-slot_generations: dict[int, int] = {}
+said_held = threading.Lock()
+range_changes = Changes()
+RANGE_CHANGED = ("range",)
 
 
 class Coalesced:
@@ -104,6 +106,22 @@ def slot_refill(slot: int) -> tuple:
     return ("refill", slot)
 
 
+def bot_closing(run_id: int) -> tuple:
+    return ("bot-closing", run_id)
+
+
+def slot_changes_key(slot: int | None) -> tuple:
+    return ("slot", slot)
+
+
+def allocation_changes_key(allocation_id: int) -> tuple:
+    return ("allocation", allocation_id)
+
+
+def allocation_keys(held: Allocation) -> tuple:
+    return allocation_changes_key(held.pk), slot_changes_key(held.slot)
+
+
 def now() -> datetime:
     return datetime.fromtimestamp(timers.now(), UTC)
 
@@ -128,6 +146,21 @@ def round_ended(found: Round) -> None:
     timers.cancel(start_abandoned(found.pk))
     if found.ending_since is None:
         arm_judge(found)
+    arm_bot_closings(bot_runs.runs_of(found))
+
+
+def arm_bot_closings(runs) -> None:
+    at = now()
+    for run in runs:
+        if bot_runs.writing(run, at):
+            arm_at(bot_closing(run.pk), run.finished + bot_runs.CLOSING_WAIT,
+                   lambda run_id=run.pk: tell_missed_closing(run_id))
+
+
+def tell_missed_closing(run_id: int) -> None:
+    run = BotRun.objects.select_related("player").filter(pk=run_id).first()
+    if run is not None and bot_runs.closing_missed(run, now()):
+        bot_runs.told_status(run, run.status)
 
 
 def arm_round_end(found: Round) -> None:
@@ -213,9 +246,11 @@ def kept_open_left(allocation_id: int) -> None:
 def allocation_opened(held: Allocation) -> None:
     arm_expiry(held)
     arm_check(held)
+    allocation_changed(held.pk)
 
 
 def allocation_closed(held: Allocation, hold: refill.Refill | None) -> None:
+    allocation_changed(held.pk)
     timers.cancel(expiry(held.pk))
     if held.closed is not None:
         arm_retention(held.closed + retained_for())
@@ -266,33 +301,56 @@ def follow_refills() -> None:
 
 
 def follow_slot(number: int) -> None:
-    followed(refill.standing(sandbox.store(), number))
+    try:
+        followed(refill.standing(sandbox.store(), number))
+    finally:
+        slot_changed(number)
 
 
 def slot_said_ready(number: int, role: str) -> None:
-    with slot_changes:
+    with said_held:
         said_ready.setdefault(number, set()).add(role)
 
 
 def all_said_ready(number: int) -> bool:
-    with slot_changes:
+    with said_held:
         return READY_ROLES <= said_ready.get(number, set())
 
 
 def slot_generation(number: int) -> int:
-    with slot_changes:
-        return slot_generations.get(number, 0)
+    return range_changes.seen(slot_changes_key(number))
 
 
 def slot_changed(number: int) -> None:
-    with slot_changes:
-        slot_generations[number] = slot_generations.get(number, 0) + 1
-        slot_changes.notify_all()
+    range_changes.tell(slot_changes_key(number), RANGE_CHANGED)
 
 
 def wait_for_slot(number: int, seen: int, seconds: float) -> bool:
-    with slot_changes:
-        return slot_changes.wait_for(lambda: slot_generations.get(number, 0) != seen, max(0.0, seconds))
+    return range_changes.wait(slot_changes_key(number), seen, seconds)
+
+
+def allocation_changed(allocation_id: int) -> None:
+    range_changes.tell(allocation_changes_key(allocation_id), RANGE_CHANGED)
+
+
+def allocation_seen(held: Allocation) -> tuple[int, ...]:
+    return range_changes.seen_all(allocation_keys(held))
+
+
+def wait_for_allocation(held: Allocation, since: tuple[int, ...], seconds: float) -> bool:
+    return range_changes.wait_any(allocation_keys(held), since, seconds)
+
+
+def allocation_settled(held: Allocation) -> bool:
+    return held.closed is not None and not checks.still_running(held.pk)
+
+
+def range_seen() -> int:
+    return range_changes.seen(RANGE_CHANGED)
+
+
+def wait_for_range(since: int, seconds: float) -> bool:
+    return range_changes.wait(RANGE_CHANGED, since, seconds)
 
 
 def build_due(held: refill.Refill, at: float) -> float:
@@ -307,7 +365,7 @@ def followed(held: refill.Refill) -> None:
     if held.state != refill.DELETING:
         deleting_since.pop(held.slot, None)
     if not held.running:
-        with slot_changes:
+        with said_held:
             said_ready.pop(held.slot, None)
     if held.state == refill.STARTING:
         timers.arm(key, held.deadline, lambda: advance_refill(held.slot))
@@ -379,6 +437,8 @@ def arm_from_store() -> None:
     for held in Allocation.objects.exclude(closed=None):
         allocation_closed(held, None)
         arm_check(held)
+    guarded("arming the bot closings", lambda: arm_bot_closings(
+        BotRun.objects.filter(status=bot_runs.FINISHED, finished__gt=now() - bot_runs.CLOSING_WAIT)))
     guarded("settling the checks", lambda: checks.settle(now()))
     guarded("following the refills", follow_refills)
     guarded("advancing the owed refills", advance_owed)

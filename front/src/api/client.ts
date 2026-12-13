@@ -199,72 +199,8 @@ export function discardRound(round: number): Promise<unknown> {
   return api.post("/api/rounds/{round_id}/discard/", { params: { round_id: round } });
 }
 
-export const SLOT_WAIT_EVERY_MS = 5_000;
-export const BUILD_WAIT_EVERY_MS = 2_000;
-export const SLOT_WAIT_LIMIT_MS = 30 * 60_000;
-
 function abortedError(): DOMException {
   return new DOMException("aborted", "AbortError");
-}
-
-function pause(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(abortedError());
-      return;
-    }
-    const stopped = () => {
-      clearTimeout(timer);
-      reject(abortedError());
-    };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", stopped);
-      resolve();
-    }, ms);
-    signal?.addEventListener("abort", stopped, { once: true });
-  });
-}
-
-const PASSING_STATUSES = new Set([0, 429, 502, 503, 504]);
-
-function passes(error: unknown): boolean {
-  return error instanceof ApiError && PASSING_STATUSES.has(error.status);
-}
-
-export interface WaitInit<T> {
-  every?: number;
-  within?: number;
-  signal?: AbortSignal;
-  onRead?: (value: T) => void;
-}
-
-export async function waitUntil<T>(read: () => Promise<T>, done: (value: T) => boolean, init: WaitInit<T> = {}): Promise<T> {
-  const every = init.every ?? SLOT_WAIT_EVERY_MS;
-  const until = Date.now() + (init.within ?? SLOT_WAIT_LIMIT_MS);
-  for (;;) {
-    if (init.signal?.aborted) throw abortedError();
-    let value: T | undefined;
-    try {
-      value = await read();
-    } catch (error) {
-      if (init.signal?.aborted || !passes(error)) throw error;
-    }
-    if (init.signal?.aborted) throw abortedError();
-    if (value !== undefined) {
-      init.onRead?.(value);
-      if (done(value)) return value;
-    }
-    if (Date.now() > until) throw new ApiError(0, [{ path: "", code: "timeout" }]);
-    await pause(every, init.signal);
-  }
-}
-
-export function waitForAllocation(allocation: number, init: WaitInit<Schemas["AllocationDetail"]> = {}) {
-  return waitUntil(
-    () => api.get("/api/allocations/{allocation_id}/", { params: { allocation_id: allocation }, signal: init.signal }),
-    (shown) => shown.ready || shown.closed !== null,
-    init,
-  );
 }
 
 export function openAllocation(wargame: string, init: { signal?: AbortSignal } = {}) {

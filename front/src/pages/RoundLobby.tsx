@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
-import { ApiError, BUILD_WAIT_EVERY_MS, discardRound, waitForAllocation, type Schemas } from "../api/client";
+import { ApiError, discardRound, type Schemas } from "../api/client";
+import { watchAllocation } from "../api/watch";
 import { holdAllocation } from "../api/follow";
 import { useServerNow } from "../api/serverClock";
 import { useAction, useResource, useSession } from "../api/hooks";
@@ -544,7 +545,6 @@ const ASKED_AGAIN_KEYS = ["problem", "matchup", "step", "attack", "defence"];
 
 export const EXPIRY_TICK_MS = 15_000;
 const BUILD_FAILED = "range_build_failed";
-export const RETURN_REREAD_MS = 3_000;
 
 export function minutesUntil(at: string, now: number): number {
   return Math.max(0, Math.ceil((Date.parse(at) - now) / 60_000));
@@ -598,24 +598,14 @@ export function RoundLobby({ params }: PageProps) {
   useEffect(() => setLiveRound(live), [live]);
   useEffect(() => (open ? holdAllocation(allocationId) : undefined), [open, allocationId]);
 
-  useEffect(() => {
-    if (!shown || shown.ready || shown.closed !== null) return undefined;
-    const abort = new AbortController();
-    waitForAllocation(allocationId, { every: BUILD_WAIT_EVERY_MS, signal: abort.signal, onRead: allocation.setData }).catch(() => undefined);
-    return () => abort.abort();
-  }, [allocationId, shown?.ready, shown?.closed]);
-
   const [returning, setReturning] = useState(false);
   useEffect(() => {
     if (returning && shown?.closed) navigate(to.home(), true);
   }, [returning, shown?.closed]);
   const stillOpenAfterReturn = returning && !close.busy && shown?.closed === null && close.error?.has("timeout") === true;
+  const awaitingRange = open && (!shown.ready || stillOpenAfterReturn);
   const rereadAllocation = allocation.reload;
-  useEffect(() => {
-    if (!stillOpenAfterReturn) return undefined;
-    const timer = setInterval(rereadAllocation, RETURN_REREAD_MS);
-    return () => clearInterval(timer);
-  }, [stillOpenAfterReturn, rereadAllocation]);
+  useEffect(() => (awaitingRange ? watchAllocation(allocationId, rereadAllocation) : undefined), [awaitingRange, allocationId, rereadAllocation]);
   const giveBack = async () => {
     setReturning(true);
     if (await close.run({ params: { allocation_id: allocationId } })) navigate(to.home(), true);

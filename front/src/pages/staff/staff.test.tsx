@@ -4,7 +4,8 @@ import { SessionContext } from "../../api/hooks";
 import { t } from "../../strings";
 import { Postures } from "./Postures";
 import { Problems } from "./Problems";
-import { Range, SLOT_READ_EVERY_MS } from "./Range";
+import { FakeEventSource, sayOn } from "../../testing/fakeEventSource";
+import { Range } from "./Range";
 import { RESET_COLUMN_WIDTH, standingOf, Users } from "./Users";
 import { Wargames } from "./Wargames";
 
@@ -360,34 +361,43 @@ describe("Range", () => {
     expect(asked).toHaveBeenLastCalledWith(t(`range.confirm.${operation}`));
   });
 
-  it("reads the slots again while a refill runs and stops once every slot is idle", async () => {
+  it("reads the slots again each time the range stream says a slot or an allocation changed, and not on a timer", async () => {
     const slots = [{ slot: 1, wargame: "w1", allocation: null, refill: { state: "running", reason: "" } }];
-    const rangeReads: number[] = [];
+    let rangeReads = 0;
+    let poolReads = 0;
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "/api/staff/range/") {
-        rangeReads.push(Date.now());
+        rangeReads += 1;
         return json({ slots });
       }
-      if (url === "/api/staff/range/pool/") return json({ slots: [] });
+      if (url === "/api/staff/range/pool/") {
+        poolReads += 1;
+        return json({ slots: [] });
+      }
       if (url === "/api/staff/wargames/") return json([]);
       return new Promise<Response>(() => undefined);
     }));
     try {
-      render(<Range params={{}} />);
-      await vi.advanceTimersByTimeAsync(SLOT_READ_EVERY_MS / 2);
-      expect(rangeReads).toHaveLength(1);
-      await vi.advanceTimersByTimeAsync(SLOT_READ_EVERY_MS);
-      expect(rangeReads).toHaveLength(2);
+      const page = render(<Range params={{}} />);
+      await vi.advanceTimersByTimeAsync(500);
+      const [rangeBefore, poolBefore] = [rangeReads, poolReads];
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect([rangeReads, poolReads]).toEqual([rangeBefore, poolBefore]);
+      expect(rangeBefore).toBe(1);
+      expect(FakeEventSource.liveAt("/api/staff/range/stream/")).toBeTruthy();
       slots[0]!.refill.state = "idle";
-      await vi.advanceTimersByTimeAsync(SLOT_READ_EVERY_MS);
-      expect(rangeReads).toHaveLength(3);
-      await vi.advanceTimersByTimeAsync(SLOT_READ_EVERY_MS * 4);
-      expect(rangeReads).toHaveLength(3);
-      expect(rangeReads[2]! - rangeReads[1]!).toBe(SLOT_READ_EVERY_MS);
+      sayOn("/api/staff/range/stream/", { settled: false });
+      await vi.advanceTimersByTimeAsync(500);
+      expect([rangeReads, poolReads]).toEqual([2, poolBefore + 1]);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(rangeReads).toBe(2);
+      page.unmount();
+      expect(FakeEventSource.at("/api/staff/range/stream/").every((one) => one.closed)).toBe(true);
     } finally {
       vi.useRealTimers();
+      FakeEventSource.opened.length = 0;
     }
   });
 });

@@ -148,6 +148,7 @@ class OneWargame(APIView):
     def put(self, request, wargame_id: str):
         given = request.data if isinstance(request.data, dict) else {}
         found = wargames.update(wargame_id, request.data, given.get("base_revision"), author=request.user)
+        trials.version_saved(wargame_id)
         return Response(stored_wargame(found))
 
     @extend_schema(tags=STAFF, responses={204: None}, operation_id="staff_wargame_delete")

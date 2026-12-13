@@ -1,7 +1,13 @@
 import os
 import pathlib
 import shlex
+import shutil
 import subprocess
+import time
+
+import pytest
+
+from sandbox import terminals
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "vm-terminal.sh"
 KALI_SHELL = "10.31.0.180 cr-srv-1 kali"
@@ -138,32 +144,51 @@ def test_the_shell_s_clock_is_korean_time_even_in_a_box_without_a_time_zone_data
     assert "/" not in zone and offset == "+0900" and shown == "+09", "the WAF image has no tzdata, so TZ=Asia/Seoul read as UTC"
 
 
-def test_an_open_shell_is_closed_once_the_round_no_longer_gives_the_player_a_terminal(tmp_path):
-    checks, ended = tmp_path / "checks", tmp_path / "ssh-ended"
-    revoked_on_second_check = (f'echo x >> {checks}; [ "$(wc -l < {checks})" -lt 2 ] || exit 1; '
-                               f'echo "{KALI_SHELL}"')
-    env = {**fakes(tmp_path, python=revoked_on_second_check,
-                   ssh=f"/bin/sleep 30 >/dev/null 2>&1 & trap 'kill $!; touch {ended}; exit 255' TERM; wait"),
-           "TERMINAL_RECHECK": "0.2"}
-
-    ran = subprocess.run(["sh", str(SCRIPT), "cr-kali", "attack", "3"], capture_output=True, text=True, env=env,
-                         timeout=10)
-
-    assert ended.exists(), "the shell outlived the round's grant"
-    assert ran.returncode == 0 and ran.stdout == ""
-    assert "no longer gives the attack player a terminal" in (tmp_path / "terminal.log").read_text()
-
-
-def test_a_shell_whose_grant_holds_is_left_open_and_the_check_stops_with_it(tmp_path):
+def test_an_open_shell_is_never_asked_about_again_since_the_round_s_end_closes_it(tmp_path):
     checks = tmp_path / "checks"
-    env = {**fakes(tmp_path, python=f'echo x >> {checks}; echo "{KALI_SHELL}"', ssh="/bin/sleep 1"),
-           "TERMINAL_RECHECK": "0.2"}
+    env = fakes(tmp_path, python=f'echo x >> {checks}; echo "{KALI_SHELL}"', ssh="/bin/sleep 1")
 
     ran = subprocess.run(["sh", str(SCRIPT), "cr-kali", "attack", "3"], capture_output=True, text=True, env=env,
                          timeout=10)
-    seen = len(checks.read_text().splitlines())
-    subprocess.run(["/bin/sleep", "0.6"])
 
     assert ran.returncode == 0
-    assert seen >= 3, "the grant was never checked again while the shell was open"
-    assert len(checks.read_text().splitlines()) == seen, "the check outlived the shell"
+    assert len(checks.read_text().splitlines()) == 1, "the open shell asked the platform again on a timer"
+    assert "while sleep" not in SCRIPT.read_text() and "terminal_shell.py" not in SCRIPT.read_text().split("ssh $options")[1]
+
+
+def test_the_seats_whose_terminals_the_platform_closes_are_the_seats_the_script_opens():
+    script = SCRIPT.read_text()
+
+    assert f"  {'|'.join(terminals.SIDES)}) ;;" in script
+    assert '-L "${side}-${round}"' in script and terminals.server("defence", 3) == "defence-3"
+
+
+@pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux is not installed here")
+def test_closing_a_round_s_terminals_ends_its_kept_shell_and_the_ssh_under_it(tmp_path, monkeypatch):
+    started, ended = tmp_path / "ssh-started", tmp_path / "ssh-ended"
+    env = {**fakes(tmp_path, python=f'echo "{KALI_SHELL}"',
+                   ssh=f"trap 'touch {ended}; exit 255' HUP TERM; touch {started}; "
+                       "while :; do /bin/sleep 1; done"),
+           "TMUX_TMPDIR": str(tmp_path)}
+    env.pop("TMUX", None)
+    monkeypatch.setenv("TMUX_TMPDIR", str(tmp_path))
+    subprocess.run(["tmux", "-L", "attack-12", "-f", "/dev/null", "new-session", "-d", "-s", "attack-12",
+                    "sh", str(SCRIPT), "cr-kali", "attack", "12"], env=env, check=True)
+    try:
+        waited_for(started.exists)
+
+        closed = terminals.close(12, run=subprocess.run)
+
+        waited_for(ended.exists)
+        assert closed == ["attack"]
+        assert subprocess.run(["tmux", "-L", "attack-12", "has-session"], env=env,
+                              capture_output=True).returncode != 0
+    finally:
+        subprocess.run(["tmux", "-L", "attack-12", "kill-server"], env=env, capture_output=True)
+
+
+def waited_for(done, seconds: float = 10.0) -> None:
+    until = time.monotonic() + seconds
+    while not done():
+        assert time.monotonic() < until, "it never happened"
+        time.sleep(0.05)

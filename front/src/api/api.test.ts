@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, call, REQUEST_TIMEOUT_MS, waitUntil } from "./client";
+import { ApiError, call, REQUEST_TIMEOUT_MS } from "./client";
 import { follow, followReconnects, holdAllocation, HEARTBEAT_EVERY_MS, REOPEN_AFTER_MS, REOPEN_AT_MOST_MS } from "./follow";
 import { FakeEventSource } from "../testing/fakeEventSource";
 
@@ -160,20 +160,5 @@ describe("client", () => {
     const ordinary = call("get", "/api/rounds/{round_id}/score/", { params: { round_id: 1 } }).catch((error: unknown) => error);
     await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + 1);
     expect(((await ordinary) as ApiError).code).toBe("timeout");
-  });
-
-  it("stops waiting when the wait is aborted between reads", async () => {
-    vi.useFakeTimers();
-    const abort = new AbortController();
-    let reads = 0;
-    const waiting = waitUntil(async () => {
-      reads += 1;
-      return false;
-    }, (done) => done, { every: 1_000, signal: abort.signal }).catch((error: unknown) => error);
-    await vi.advanceTimersByTimeAsync(0);
-    abort.abort();
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(((await waiting) as DOMException).name).toBe("AbortError");
-    expect(reads).toBe(1);
   });
 });

@@ -1,0 +1,25 @@
+from __future__ import annotations
+
+from django.http import StreamingHttpResponse
+
+from telemetry import stream
+from training.models import Allocation
+from training.round import allocation as allocations
+from training.round import deadlines
+
+MEDIA_TYPE = stream.MEDIA_TYPE
+
+
+def allocation_state(held: Allocation) -> dict[str, bool]:
+    held.refresh_from_db()
+    return {"ready": allocations.ready(held), "closed": held.closed is not None,
+            "settled": deadlines.allocation_settled(held)}
+
+
+def allocation_stream(held: Allocation) -> StreamingHttpResponse:
+    return stream.answered(stream.watched(lambda: allocation_state(held), lambda: deadlines.allocation_seen(held),
+                                          lambda since, seconds: deadlines.wait_for_allocation(held, since, seconds)))
+
+
+def range_stream() -> StreamingHttpResponse:
+    return stream.answered(stream.watched(lambda: {"settled": False}, deadlines.range_seen, deadlines.wait_for_range))

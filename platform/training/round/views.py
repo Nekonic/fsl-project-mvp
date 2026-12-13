@@ -4,7 +4,8 @@ import time
 from dataclasses import asdict
 
 from drf_spectacular.extensions import OpenApiAuthenticationExtension
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import renderers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -19,7 +20,8 @@ from training.round import debrief as debriefs
 from training.round import lifecycle as service
 from training.round import records
 from training.round import serializers
-from training.round.views_base import RoundAPIView, given
+from training.round import watch
+from training.round.views_base import EventStreamRenderer, RoundAPIView, given
 from users import permissions
 
 TAGS = ["match"]
@@ -89,6 +91,16 @@ class Allocation(MatchView):
             request.allocation.refresh_from_db()
         request.allocation.objectives = service.wargame_objectives(request.allocation)
         return Response(shown_allocation(request.allocation, serializers.AllocationDetail))
+
+
+class AllocationStream(MatchView):
+    permission_classes = [auth.IsOperator]
+    renderer_classes = [EventStreamRenderer]
+
+    @extend_schema(tags=TAGS, responses={(200, watch.MEDIA_TYPE): OpenApiResponse(OpenApiTypes.STR)},
+                   operation_id="allocation_event_stream")
+    def get(self, request, allocation_id: int):
+        return watch.allocation_stream(request.allocation)
 
 
 class Heartbeat(MatchView):
@@ -360,6 +372,16 @@ class StaffRange(MatchView):
     @extend_schema(tags=STAFF_TAGS, responses=serializers.Range, operation_id="staff_range")
     def get(self, request):
         return Response(serializers.Range({"slots": [asdict(one) for one in allocations.slots()]}).data)
+
+
+class StaffRangeStream(MatchView):
+    permission_classes = [permissions.IsStaff]
+    renderer_classes = [EventStreamRenderer]
+
+    @extend_schema(tags=STAFF_TAGS, responses={(200, watch.MEDIA_TYPE): OpenApiResponse(OpenApiTypes.STR)},
+                   operation_id="staff_range_stream")
+    def get(self, request):
+        return watch.range_stream()
 
 
 class StaffImages(MatchView):

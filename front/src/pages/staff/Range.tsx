@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError, type Schemas } from "../../api/client";
 import { useResource } from "../../api/hooks";
+import { watchRange } from "../../api/watch";
 import { to } from "../../links";
 import type { PageProps } from "../../routes";
 import { AppPage } from "../../shell/AppPage";
@@ -13,7 +14,6 @@ type SlotStanding = Schemas["SlotStanding"];
 type Server = Schemas["Server"];
 type Fabric = Schemas["Fabric"];
 
-export const SLOT_READ_EVERY_MS = 5_000;
 const HOSTS = ["kali", "waf", "infra", "target"];
 
 type SlotState = "allocated" | "idle" | "running" | "failed";
@@ -184,18 +184,9 @@ function OperationsCard({ notCloud, onRange, onPool }: { notCloud: ApiError | un
   );
 }
 
-export function slotsChanging(slots: SlotLine[]): boolean {
-  return slots.some((slot) => slotStateOf(slot) === "allocated" || slotStateOf(slot) === "running");
-}
-
-function useReadWhileChanging(slots: SlotLine[] | undefined, readRange: () => void, readPool: () => void): void {
-  const changing = slotsChanging(slots ?? []);
+function useReadOnChange(slots: SlotLine[] | undefined, readRange: () => void, readPool: () => void): void {
   const states = (slots ?? []).map((slot) => `${slot.slot}:${slotStateOf(slot)}`).join(",");
-  useEffect(() => {
-    if (!changing) return undefined;
-    const timer = setInterval(readRange, SLOT_READ_EVERY_MS);
-    return () => clearInterval(timer);
-  }, [changing, readRange]);
+  useEffect(() => watchRange(readRange), [readRange]);
   const seen = useRef(states);
   useEffect(() => {
     if (seen.current === states) return;
@@ -207,7 +198,7 @@ function useReadWhileChanging(slots: SlotLine[] | undefined, readRange: () => vo
 export function Range(_props: PageProps) {
   const range = useResource("/api/staff/range/", {});
   const pool = useResource("/api/staff/range/pool/", {});
-  useReadWhileChanging(range.data?.slots, range.reload, pool.reload);
+  useReadOnChange(range.data?.slots, range.reload, pool.reload);
   const wargames = useResource("/api/staff/wargames/", {});
   rememberWargames(wargames.data);
   const bySlot = new Map((pool.data?.slots ?? []).map((standing) => [standing.slot, standing]));

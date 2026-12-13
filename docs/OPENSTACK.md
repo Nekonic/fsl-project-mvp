@@ -2629,8 +2629,10 @@ to `platform/vm-terminal.sh cr-kali attack <round>` or `cr-waf defence
 <round>`) ssh to the VM's control address as the management user and run
 `sudo -i -u kali` on Kali or `sudo -i -u analyst` on the WAF, never a root
 shell; the script opens only for a player whose round is running and which
-holds a jump grant, and closes the shell within `TERMINAL_RECHECK` seconds
-(15) once that no longer holds. A player's own ssh goes through the jump in
+holds a jump grant. When the round ends the platform revokes the grants and then
+kills that round's tmux servers (`tmux -L <side>-<round> kill-server`,
+`platform/sandbox/terminals.py`), which ends the shell and its ssh; nothing asks
+again while a shell is open. A player's own ssh goes through the jump in
 the platform container (§3.5). The learner on Kali has passwordless sudo, so
 the attack player is root there all the same.
 
@@ -2666,7 +2668,9 @@ reads the cloud again, at most twice more, then answers `range_unavailable`.
 The slot's timer in the platform process
 carries the build on (stack ready, sensor seeded) and the allocation
 turns `ready`; the range page shows 준비 중 with the time since the press and
-reads the allocation every 2 s. A build measured alone takes 2 min 22 s to
+follows the allocation's event stream (`/api/allocations/<a>/stream/`), which
+sends a state each time the slot's build moves or the allocation closes; the
+page reads the allocation again on each. A build measured alone takes 2 min 22 s to
 2 min 39 s on the w1-board-v2 target and 2 min 33 s on w2-corp-v2 (about 4 min
 on the earlier targets); three w1 presses at once took 5 min 19 s to 5 min
 29 s, four at once 7 min 17 s to 7 min 35 s (2026-12-09); the target VM is
