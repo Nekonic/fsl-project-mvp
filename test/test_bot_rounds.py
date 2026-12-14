@@ -29,6 +29,15 @@ def bot_rule_alerts(played: plays.Played, marker: str) -> list[dict]:
     return plays.marked(listed, marker)
 
 
+def traffic_settled(played: plays.Played) -> dict:
+    seen = plays.traffic(played)
+    deadline = time.monotonic() + 2 * seen["settle_seconds"] + plays.POLL
+    while not seen["by_origin"] and time.monotonic() < deadline:
+        time.sleep(plays.POLL)
+        seen = plays.traffic(played)
+    return seen
+
+
 def defence_bot_turn(played: plays.Played, marker: str) -> dict:
     listed = plays.alerts_until(played, lambda listed: bool(plays.marked(listed, marker)))
     shell = plays.in_shell(played, "defence", plays.appended_and_reloaded(plays.CRS_EXCLUSIONS, plays.BOT_SEARCH_RULE),
@@ -37,7 +46,7 @@ def defence_bot_turn(played: plays.Played, marker: str) -> dict:
     live = plays.waf_files(played)[plays.CRS_EXCLUSIONS]
     fresh = plays.fired(played, CONTROL)["marker"]
     return {"alerts": listed, "shell": shell, "head": head, "live": live, "fresh": fresh,
-            "fresh_alerts": bot_rule_alerts(played, fresh), "traffic": plays.traffic(played)}
+            "fresh_alerts": bot_rule_alerts(played, fresh), "traffic": traffic_settled(played)}
 
 
 def finished(played: plays.Played, bot) -> dict:
