@@ -12,6 +12,7 @@ COUNTED_WITHIN_S = 5.0
 SETTLE_S = 5.0
 REPLAY_WAIT = plays.SCORE_WAIT
 END_WAIT = 60.0
+PUT_BACK_WAIT = 60.0
 REFUSED_PATH = "/search/"
 REFUSING_RULE = 10510
 
@@ -55,6 +56,16 @@ def left_at_most(played: plays.Played, wanted: int, seconds: float) -> int:
         time.sleep(plays.POLL)
 
 
+def put_back(played: plays.Played, version: dict | None, seconds: float) -> list[dict]:
+    deadline = time.monotonic() + seconds
+    while True:
+        found = [event for event in plays.events(played, {"rule.rolled_back"})
+                 if event["body"].get("version") == (version or {}).get("version")]
+        if found or time.monotonic() >= deadline:
+            return found
+        time.sleep(plays.POLL)
+
+
 def live_site(played: plays.Played) -> str:
     return plays.in_shell(played, "defence", f"cat {plays.SITE_CONF}").get("stdout") or ""
 
@@ -90,6 +101,7 @@ def mistakes_round():
         first_left = chances_left(played)
         customers_denied = plays.tune_waf(played, denying(base, others, "acceptance customers 1"))
         left_after_customers = left_at_most(played, first_left - 1, COUNTED_WITHIN_S)
+        put_back(played, customers_denied.version, PUT_BACK_WAIT)
         site_after_customers = live_site(played)
         attacker_denied = plays.tune_waf(played, with_lines(base, plays.SITE_CONF, f"deny {attacker};\n"))
         time.sleep(SETTLE_S)
@@ -98,6 +110,7 @@ def mistakes_round():
             **with_lines(base, plays.CRS_SETUP, plays.RULE_ENGINE_ON),
             **with_lines(base, plays.CRS_EXCLUSIONS, plays.refusing_path(REFUSED_PATH, REFUSING_RULE))})
         left_after_blocking = left_at_most(played, left_after_attacker - 1, REPLAY_WAIT)
+        put_back(played, blocking.version, PUT_BACK_WAIT)
         third = plays.tune_waf(played, denying(base, others, "acceptance customers 3"))
         shown = ended(played)
         events = plays.events(played, {"rule.applied", "defence.mistake", "rule.rolled_back", "origin.spent",
