@@ -311,6 +311,24 @@ def test_a_shell_s_start_up_is_dropped_only_for_the_programs_kali_s_own_start_up
     assert shipped.unmarked == ()
 
 
+def test_a_start_up_program_whose_execve_record_lost_its_arguments_is_still_dropped():
+    records = [
+        *ran(1, 100, 99, "/usr/bin/bash", "-bash", ses="5"),
+        forked(2, 100, 101, ses="5"), syscall(3, 101, 100, "/usr/bin/id", ses="5"),
+        f"type=EXECVE msg=audit({AT}.123:3): argc=2 ",
+        *ran(4, 102, 100, "/usr/bin/locale", "locale", ses="5"),
+        *mark(5, 103, 100, "idle", ses="5", second=1),
+        forked(6, 100, 104, ses="5", second=2), *ran(7, 104, 100, "/usr/bin/uname", "uname", "-m", ses="5", second=2),
+        *mark(8, 105, 100, "idle", ses="5", second=3),
+    ]
+
+    shipped = box.shipped(records)
+
+    assert [one.text for one in shipped.commands] == ["uname -m"], (
+        "a login shell's id -u whose EXECVE record reached the platform cut after argc showed as a command of "
+        "two empty words")
+
+
 def test_a_session_that_never_marks_is_recorded_in_full_and_told_once_and_the_user_manager_s_is_not_the_learner_s():
     records = [
         *ran(1, 200, 199, "/usr/bin/bash", "bash", "-c", "nmap -sV w1.range.fsl.aps.or.kr", ses="7", second=1),

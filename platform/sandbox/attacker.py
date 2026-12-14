@@ -33,6 +33,7 @@ LOGIN_START = frozenset({
     ("tput", "setaf", "1"), ("dircolors", "-b"),
     ("run-parts", "--list", "--regex", "^[a-zA-Z0-9_][a-zA-Z0-9._-]*\\.sh$", "/etc/profile.d"),
 })
+LOGIN_START_PROGRAMS = frozenset(PurePosixPath(start[0]).name for start in LOGIN_START)
 HELPERS = frozenset({"/usr/sbin/unix_chkpwd"})
 SHELL_HANDLERS = frozenset({"command-not-found"})
 SYSTEM_DIRS = ("/usr/", "/bin/", "/sbin/", "/lib/", "/etc/")
@@ -81,6 +82,7 @@ class Exec:
     child: str = ""
     boot: int = 0
     called_with: tuple[str, ...] = ()
+    arguments_lost: bool = False
 
     @property
     def scope(self) -> str:
@@ -240,10 +242,11 @@ def unmarked_within(shipped: Shipped, start: datetime, end: datetime | None) -> 
 def _exec(at: datetime, serial: str, call: dict[str, str], arguments: dict[str, str]) -> Exec:
     count = int(arguments.get("argc", "0")) if arguments.get("argc", "0").isdigit() else 0
     argv = tuple(_argument(arguments, index) for index in range(count))
+    lost = any(f"a{index}" not in arguments and f"a{index}[0]" not in arguments for index in range(count))
     return Exec(at=at, serial=serial, key=_unquoted(call.get("key", "")), pid=call.get("pid", ""),
                 parent=call.get("ppid", ""), session=call.get("ses", ""), exe=_unquoted(call.get("exe", "")),
                 comm=_unquoted(call.get("comm", "")), ran=call.get("success") == "yes", argv=argv,
-                child=call.get("exit", ""), called_with=(call.get("a0", ""), call.get("a1", "")))
+                child=call.get("exit", ""), called_with=(call.get("a0", ""), call.get("a1", "")), arguments_lost=lost)
 
 
 class _Lineage:
@@ -443,7 +446,7 @@ class _Lineage:
                 return False
             node, at = link
             if node in self.marks:
-                return self._before_first_mark(node, at) and tuple(one.argv) in LOGIN_START
+                return self._before_first_mark(node, at) and _login_start(one)
         return False
 
     def _before_first_mark(self, shell: tuple[str, str], order: int) -> bool:
@@ -498,6 +501,10 @@ def _lists_commands(line: str) -> bool:
     except ValueError:
         return True
     return any(token in LIST_OPERATORS for token in tokens)
+
+
+def _login_start(one: Exec) -> bool:
+    return tuple(one.argv) in LOGIN_START or one.arguments_lost and _named(one.exe) in LOGIN_START_PROGRAMS
 
 
 def _shell_name(one: Exec) -> bool:
