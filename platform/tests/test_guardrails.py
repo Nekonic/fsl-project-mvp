@@ -907,8 +907,21 @@ def ask_payload(cwd, questions, transcript):
                        "tool_input": {"questions": questions}}, ensure_ascii=False)
 
 
-def session_transcript(path, reads, record, reported):
+def asked_entries(earlier, stamp=None):
+    stamp = stamp or time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
     entries = []
+    for number, (question, answer) in enumerate(earlier):
+        entries.append({"type": "assistant", "timestamp": stamp, "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": f"ask{number}", "name": "AskUserQuestion", "input": {"questions": [question]}}]}})
+        entries.append({"type": "user", "timestamp": stamp, "toolUseResult": {"answers": {question["question"]: answer}},
+                        "message": {"role": "user", "content": [
+                            {"type": "tool_result", "tool_use_id": f"ask{number}",
+                             "content": f'User has answered your questions: "{question["question"]}"="{answer}".'}]}})
+    return entries
+
+
+def session_transcript(path, reads, record, reported, earlier=()):
+    entries = asked_entries(earlier)
 
     def call(number, name, given, result):
         entries.append({"type": "assistant", "message": {"role": "assistant", "content": [
@@ -932,12 +945,13 @@ REPO_FILES = {
     "core/rules.py": "def ended(state):\n    return MISTAKES_ALLOWED\n" + "\n" * 12 + "FAR_AWAY = 1\n",
     "core/abuse.py": "def seated(players):\n    return players\n",
     "CLAUDE.md": "# rules\n\nEvery UI action is a REST API first.\n",
+    "front/src/layouts.ts": "export const panes = [\n  { name: \"cases\", staff: true },\n];\n",
 }
 ORDERS_FILE = "| # | 지시 |\n|---|---|\n| 197 | 워게임 2는 동아리 웹사이트로 바꿈; 그때까지 w2에 손대기 없음 |\n"
 READ = ("core/rules.py", "core/abuse.py", "CLAUDE.md")
 
 
-def asked_in(tmp_path, record, questions, read=READ, reported="", cwd="", words=(), project=None, age=0):
+def asked_in(tmp_path, record, questions, read=READ, reported="", cwd="", words=(), project=None, age=0, earlier=()):
     work = tmp_path / "work"
     work.mkdir(exist_ok=True)
     repo = tmp_path / "repo"
@@ -953,7 +967,7 @@ def asked_in(tmp_path, record, questions, read=READ, reported="", cwd="", words=
         os.utime(written, (time.time() - age, time.time() - age))
     transcript = tmp_path / "transcript.jsonl"
     session_transcript(transcript, [work / name if name == "user-orders.md" else repo / name for name in read],
-                       record, reported)
+                       record, reported, earlier)
     asked = questions if isinstance(questions, list) else [questions]
     done = hook(".claude/hooks/before-question.py", ask_payload(repo / cwd, asked, transcript), CR_WORK_DIR=str(work),
                 CLAUDE_PROJECT_DIR=str(repo) if project is None else project)
@@ -1123,3 +1137,158 @@ def test_a_question_call_holds_three_questions_at_most_each_with_its_recommendat
     unranked = {**PLAIN_QUESTION, "options": list(reversed(PLAIN_QUESTION["options"]))}
     assert "첫 선택지" in asked_in(tmp_path, GOOD_RECORD, unranked)
     assert asked_in(tmp_path, GOOD_RECORD, {**unranked, "multiSelect": True}) == ""
+
+
+REQUEST_RECORD_QUESTION = {
+    "header": "요청 기록",
+    "question": "끝난 뒤 채점이 공격 요청 기록을 어디서 읽을지 정해 주세요. 지금 흐름: 1. 공격자가 kali 터미널에서 선언되지 않은 "
+                "curl 요청을 직접 보냄 2. 그 요청은 edge를 지나 WAF access 로그에만 남음 3. 끝난 뒤 채점이 WAF access 로그에서 "
+                "그 요청을 찾아 자유 행동으로 셈. 추천은 edge가 모든 요청과 WAF의 응답 코드를 기록하게 해 채점이 WAF 로그 대신 "
+                "edge 기록을 읽는 것입니다.",
+    "options": [{"label": "edge 기록 (추천)", "description": "edge는 공격자의 모든 요청과 WAF가 돌려준 응답을 봄"},
+                {"label": "채점 때만 WAF 로그", "description": "코드 변경이 가장 적음"}]}
+WITHDRAWING_REPLY = ("2번은 물을 일이 아니었습니다. WAF 로그를 읽지 말라고 이미 정하셨으니, 채점이 읽는 공격 요청 기록도 "
+                     "edge(infra의 nginx)가 남기게 하고 거기서 읽겠습니다.")
+
+
+def stopped_on(tmp_path, reply_text, earlier):
+    transcript = tmp_path / "stop.jsonl"
+    entries = asked_entries(earlier)
+    transcript.write_text("".join(json.dumps(entry, ensure_ascii=False) + "\n" for entry in entries), encoding="utf-8")
+    said = hook(".claude/hooks/reply-check.py", json.dumps(
+        {"transcript_path": str(transcript), "last_assistant_message": reply_text}, ensure_ascii=False),
+        CR_WORK_DIR=str(tmp_path))
+    return json.loads(said.stdout)["reason"] if said.stdout.strip() else ""
+
+
+def test_a_reply_that_takes_a_question_the_user_asked_back_about_is_sent_back(tmp_path):
+    said = stopped_on(tmp_path, WITHDRAWING_REPLY, [(REQUEST_RECORD_QUESTION, "뭔 소리야 야 제대로 안하냐")])
+    assert "'요청 기록'에 \"뭔 소리야 야 제대로 안하냐\"" in said and "마음대로 정해" in said
+    assert stopped_on(tmp_path, WITHDRAWING_REPLY, [(REQUEST_RECORD_QUESTION, "edge 기록 (추천)")]) == ""
+    asked_again = [(REQUEST_RECORD_QUESTION, "뭔 소리야 야 제대로 안하냐"), (REQUEST_RECORD_QUESTION, "edge 기록 (추천)")]
+    assert stopped_on(tmp_path, WITHDRAWING_REPLY, asked_again) == ""
+    explained = "요청 기록은 공격자가 보낸 요청 목록입니다. 털린 시각, 탐지 O/X, 대응 O/X에 씁니다. 다시 여쭙겠습니다."
+    assert stopped_on(tmp_path, explained, [(REQUEST_RECORD_QUESTION, "뭔 소리야 야 제대로 안하냐")]) == ""
+
+
+def test_a_reply_that_closes_a_design_as_impossible_or_unavoidable_is_sent_back():
+    table = ("| 끝나는 이유 | 지금 동작 | 이벤트로 할 수 있나 |\n|---|---|---|\n"
+             "| 시간 초과 | 확인 루프가 끝 시각이 지났는지 봄 | 타이머로 가능. 다만 플랫폼이 재시작하면 타이머가 사라져서 확인 "
+             "루프는 어차피 있어야 함 |\n"
+             "| 세 번째 실수, 출발지 모두 막힘 | WAF 로그를 Elasticsearch에서 읽어야 앎 | 불가. 로그는 들어왔다고 알려 주지 않음 |")
+    assert "어차피 있어야" in reply.verdict(table, [])
+    assert "'불가.'" in reply.verdict(table.replace("확인 루프는 어차피 있어야 함", "시작 때 타이머를 다시 걺"), [])
+    assert "불가능합니다" in reply.verdict("로그 없이 실수를 세는 것은 불가능합니다.", [])
+    costed = ("| 시간 초과 | 확인 루프가 봄 | 끝 시각 타이머, 플랫폼이 다시 뜨면 저장된 끝 시각으로 다시 걺 |\n"
+              "| 세 번째 실수 | WAF 로그를 읽음 | reload 때 정상 요청을 다시 보내 보고 셈, WAF 이미지를 다시 구움 |")
+    assert reply.verdict(costed, []) == ""
+    assert reply.verdict("사용자께서 \"확인 루프는 어차피 있어야 함\"이 틀렸다고 하셨습니다. 그 문구는 지웠습니다.", []) == ""
+    assert reply.verdict("이 값은 바꿀 수 없는 것이 아니라 재부팅 전까지 변경 불가)인 커널 설정입니다.", []) == ""
+
+
+SCORE_GATE_QUESTION = {
+    "header": "게이트 1",
+    "question": "#210을 위 계획대로 만들까요? 1. 방어자가 룰을 고쳐 고객의 글쓰기를 막음 2. 고객이 같은 글을 다시 보내지 않음 "
+                "3. 결과에 실수 1로 나옴. 추천은 진행입니다(정하신 규칙대로이고 남은 결정이 없음).",
+    "options": [{"label": "진행 (추천)", "description": "계획대로 실패하는 테스트부터 만듦"},
+                {"label": "고칠 곳 있음", "description": "표에서 고칠 줄을 말씀해 주시면 계획을 고침"}]}
+GATE_RECORD = GOOD_RECORD.replace("## 고객 재시도", "## 게이트 1")
+
+
+def test_a_question_saying_nothing_is_left_is_denied_while_a_question_the_user_asked_back_about_is_open(tmp_path):
+    asked_back = [(REQUEST_RECORD_QUESTION, "뭔 소리야 야 제대로 안하냐")]
+    said = asked_in(tmp_path, GATE_RECORD, SCORE_GATE_QUESTION, earlier=asked_back)
+    assert "남은 결정이 없다고" in said and "'요청 기록'" in said
+    assert asked_in(tmp_path, GATE_RECORD, SCORE_GATE_QUESTION) == ""
+    picked = [(REQUEST_RECORD_QUESTION, "edge 기록 (추천)")]
+    assert asked_in(tmp_path, GATE_RECORD, SCORE_GATE_QUESTION, earlier=picked) == ""
+
+
+def test_a_question_asking_to_build_says_what_changes_in_the_result(tmp_path):
+    silent = {**SCORE_GATE_QUESTION, "question": "#210을 위 계획대로 만들까요? 1. 방어자가 룰을 고쳐 고객의 글쓰기를 막음 "
+                                                  "2. 고객이 같은 글을 다시 보내지 않음 3. 방어자의 실수는 reload 때 셈. "
+                                                  "추천은 진행입니다."}
+    record = GATE_RECORD.replace("3. 결과에 실수 1로 나옴", "3. 방어자의 실수는 reload 때 셈")
+    assert "채점 뭐 정확히 말하라고" in asked_in(tmp_path, record, silent)
+    told = {**silent, "question": silent["question"].replace("추천은", "결과 화면의 탐지·대응 O/X는 그대로입니다. 추천은")}
+    assert asked_in(tmp_path, record, told) == ""
+    assert asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION) == ""
+
+
+def test_a_question_using_a_word_only_the_platform_uses_is_denied_unless_its_meaning_follows(tmp_path):
+    for word in ("자유 행동", "선언되지 않은", "마커", "이름표", "소진"):
+        inside = {**PLAIN_QUESTION, "question": PLAIN_QUESTION["question"] + f" {word}도 같음"}
+        assert f"플랫폼 안에서만 쓰는 말 '{word}'" in asked_in(tmp_path, GOOD_RECORD, inside), word
+    meant = {**PLAIN_QUESTION, "question": PLAIN_QUESTION["question"] + " 소진(그 IP로는 더 공격하지 못함)도 같음"}
+    assert asked_in(tmp_path, GOOD_RECORD, meant) == ""
+    in_option = {**PLAIN_QUESTION, "options": [PLAIN_QUESTION["options"][0],
+                                               {"label": "지금처럼", "description": "자유 행동으로 셈"}]}
+    assert "'자유 행동'" in asked_in(tmp_path, GOOD_RECORD, in_option)
+
+
+def test_the_same_question_sent_again_after_the_user_answered_it_is_denied(tmp_path):
+    said = asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION, earlier=[(PLAIN_QUESTION, "IDS 패킷 기록")])
+    assert "같은 글의 질문을" in said and "\"IDS 패킷 기록\"" in said and "그 구조몰라?" in said
+    changed = {**PLAIN_QUESTION, "question": PLAIN_QUESTION["question"].replace("할까요?", "할까요? kali 명령 기록도 봄")}
+    assert asked_in(tmp_path, GOOD_RECORD, changed, earlier=[(PLAIN_QUESTION, "IDS 패킷 기록")]) == ""
+
+
+BUTTON_STEP = "1. 공격자가 버튼 대신 kali 터미널에서 curl로 공격 요청을 직접 보냄"
+
+
+def test_a_story_step_about_a_button_cites_the_screen_code_that_shows_it(tmp_path):
+    record = GOOD_RECORD.replace("1. 방어자가 룰을 고쳐 고객의 글쓰기를 막음", BUTTON_STEP)
+    question = {**PLAIN_QUESTION, "question": PLAIN_QUESTION["question"].replace(
+        "1. 방어자가 룰을 고쳐 고객의 글쓰기를 막음", BUTTON_STEP)}
+    said = asked_in(tmp_path, record, question)
+    assert "화면 코드(front/) 인용이 없음" in said and "네트워크 기반이야" in said
+    cited = record.replace(BUTTON_STEP + " core/rules.py:2", BUTTON_STEP + " front/src/layouts.ts:2 "
+                           "`{ name: \"cases\", staff: true },` core/rules.py:2")
+    assert asked_in(tmp_path, cited, question, read=READ + ("front/src/layouts.ts",)) == ""
+
+
+before_publish = load("cr_before_publish", ROOT / ".claude/hooks/before-publish.py")
+before_drive = load("cr_before_drive", ROOT / ".claude/hooks/before-drive.py")
+
+
+def page_of(blocks):
+    return "<!DOCTYPE html><html><body>" + "".join(f"<p>{'가' * 201}</p>" for _ in range(blocks)) + "</body></html>"
+
+
+def test_a_page_that_is_a_wall_of_prose_is_not_published(tmp_path):
+    wall, fine = tmp_path / "wall.html", tmp_path / "fine.html"
+    wall.write_text(page_of(61), encoding="utf-8")
+    fine.write_text(page_of(60) + "<svg><text>" + "가" * 5000 + "</text></svg>", encoding="utf-8")
+
+    def published(**given):
+        said = hook(".claude/hooks/before-publish.py", json.dumps({"tool_input": given}))
+        return json.loads(said.stdout)["hookSpecificOutput"]["permissionDecisionReason"] if said.stdout.strip() else ""
+
+    assert "말을 못알아먹겠어" in published(files=[{"as": "index.html", "path": str(wall)}])
+    assert "말을 못알아먹겠어" in published(content=page_of(61))
+    assert published(files=[{"as": "index.html", "path": str(fine)}]) == ""
+    assert published(files=[{"as": "notes.txt", "path": str(wall)}]) == ""
+    assert hook(".claude/hooks/before-publish.py", "not json").stdout == ""
+
+
+def test_a_drive_file_is_not_made_at_the_drive_root_except_the_fsl_folder():
+    assert "루트에다가 따로놔" in before_drive.verdict(
+        {"tool_input": {"title": "fsl-project-mvp 라운드 기록 백업 2026-12-11",
+                        "contentMimeType": "application/vnd.google-apps.folder"}})
+    assert "루트" in before_drive.verdict({"tool_input": {"title": "conversation.txt", "parentId": "root"}})
+    assert before_drive.verdict({"tool_input": {"title": "FSL", "parentId": "root"}}) == ""
+    assert before_drive.verdict({"tool_input": {"title": "conversation.txt", "parentId": "1RXX4k72RSfzIfv"}}) == ""
+
+
+def test_the_publish_and_drive_hooks_are_wired_and_let_the_call_through_when_their_file_is_missing(tmp_path):
+    settings = json.loads((ROOT / ".claude/settings.json").read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
+    wired = {entry["matcher"]: entry["hooks"][0]["command"] for entry in settings}
+    publish = wired["mcp__claude-artifacts__publish_files|mcp__claude-artifacts__publish_version"]
+    drive = wired["mcp__claude_ai_Google_Drive__create_file"]
+    for command in (publish, drive):
+        missing = subprocess.run(["sh", "-c", command], input="{}", capture_output=True, text=True, timeout=10,
+                                 env={**os.environ, "CLAUDE_PROJECT_DIR": str(tmp_path)})
+        assert (missing.returncode, missing.stdout) == (0, "")
+    refused = subprocess.run(["sh", "-c", drive], input=json.dumps({"tool_input": {"title": "x"}}), capture_output=True,
+                             text=True, timeout=10, env={**os.environ, "CLAUDE_PROJECT_DIR": str(ROOT)})
+    assert json.loads(refused.stdout)["hookSpecificOutput"]["permissionDecision"] == "deny"

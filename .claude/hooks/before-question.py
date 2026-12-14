@@ -44,6 +44,41 @@ CODE_LIKE = re.compile(
     r"|(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_-]+\.[A-Za-z]{1,5}"
     rf"|{ASCII_NAME_EDGE_BEFORE}[A-Za-z0-9_-]+\.(?:py|ts|tsx|sh|yaml|json|md){ASCII_NAME_EDGE_AFTER}"
     rf"|{ASCII_NAME_EDGE_BEFORE}[A-Z][A-Za-z]*(?:-[A-Z][A-Za-z]*)+(?![A-Za-z0-9_-])")
+INSIDE_WORDS = re.compile(r"자유 행동|선언(?:된|되지 않은|하지 않은)|마커|이름표|소진")
+NOTHING_LEFT = re.compile(r"남은 결정(?:이|은)?\s?(?:없|0)|(?:정할|결정할|고를) (?:것|일)이 (?:더 )?없")
+BUILD = re.compile(r"계획대로|만들까요|진행할까요")
+SCORE_INPUT = re.compile(r"실수|소진|채점|판정|대응|탐지|털린|방어 실패|출발지")
+SCORE_EFFECT = re.compile(r"(?<![A-Za-z])[OX](?![A-Za-z])|결과")
+CONTROL = re.compile(r"버튼|클릭|누르|눌러")
+SCREEN_CODE = "front/"
+UTC9 = 9 * 3600
+INSIDE_WORD_USED = (
+    "사용자가 보는 글에 플랫폼 안에서만 쓰는 말 '{word}': 사용자가 보는 것(공격자 IP가 막혀 다른 IP로 넘어감, 방어자의 "
+    "WAF 파일, 공격자가 직접 보낸 요청)으로 바꾸거나 바로 뒤 괄호에 뜻을 씀. 2026-12-13 \"선언되지 않은 curl 요청 … 자유 "
+    "행동으로 셈\"에 \"뭔 소리야 야 제대로 안하냐\", 12-14 \"소진된 출발지는 소진된 채 남음\"에 \"뭔소리야 다시 좀 풀어서\"가 "
+    "왔고, '공격자 IP는 막혀 공격자가 다른 IP로 넘어가야'로 고쳐 쓰자 답이 왔음(user-orders #214)"
+)
+NOTHING_LEFT_WHILE_OPEN = (
+    "질문이 남은 결정이 없다고 쓰는데 사용자가 선택지를 고르지 않고 되물은 질문이 남아 있음: {asked}. 그 질문을 풀어서 같은 "
+    "머리글로 다시 묻기 전에는 남은 결정이 없다고 쓰지 않음. 2026-12-13 게이트 1 질문이 \"남은 결정이 없음\"이라고 쓰고 "
+    "되물은 질문을 추천안대로 정해 빌드를 시작했고, 사용자가 \"야야야 왜 니 마음대로 정해\"라고 했음(user-orders #214)"
+)
+BUILD_WITHOUT_SCORE = (
+    "만들지 묻는 질문이 채점에 쓰이는 것('{named}')을 바꾸는데 결과에서 무엇이 달라지는지 쓰지 않음: 탐지·대응 O/X나 결과 "
+    "화면이 어떻게 바뀌는지, 바뀌지 않으면 '결과는 그대로'라고 씀. 2026-12-13 게이트 1 질문에 \"야 그래서 채점 뭐 정확히 "
+    "말하라고 왜 채점이야기를 빼\"가 왔음(user-orders #214)"
+)
+ASKED_BEFORE = (
+    "같은 글의 질문을 {when} UTC+9에 이미 물었고 답은 \"{answer}\": 그 답과 그 뒤 사용자의 말을 반영해 고친 질문을 씀. "
+    "2026-12-13 11:07 UTC+9 사용자가 고른 답을 취소하며 \"그 구조몰라?\"라고 한 뒤 같은 질문을 그대로 다시 보냈고, \"이게 "
+    "정확히 뭘 위한거야? 목적이 뭐냐에 따라 다르지\"라는 답이 왔음(user-orders #214)"
+)
+CONTROL_UNREAD = (
+    "'시나리오:'의 단계 '{step}'가 버튼이나 클릭을 말하는데 그 단계에 화면 코드(front/) 인용이 없음: 그 버튼이 누구의 "
+    "화면에 있는지 front/에서 읽고 그 줄을 그 단계에 인용함. 2026-12-13 '공격자가 버튼 대신 kali 터미널에서 curl로'라고 "
+    "물었고 사용자가 \"아니 버튼으로 요청 보내면 안되는건데? 네트워크 기반이야\"라고 했음: 그 버튼은 스태프 화면에만 "
+    "있었음(user-orders #211, #214)"
+)
 WHY = (
     "2026-12-12에 점검 에이전트가 적은 질문을 직접 확인하지 않고 옮겼다가 사용자가 세 번 되물었습니다: "
     "\"이게 가능한지부터 근거를 가져와\", \"일목요연하게 다시\", \"너 메커니즘 다시보고와\", \"차라리 시나리오를 정확하게 해놔\", "
@@ -244,8 +279,67 @@ def motive_problems(motive: str, without_code: bool) -> list[str]:
     return []
 
 
+def asked_back_module():
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import asked_back
+    return asked_back
+
+
+def shown_before(transcript: str) -> list[dict]:
+    try:
+        module = asked_back_module()
+        return module.asked(module.tail_lines(transcript))
+    except Exception:
+        return []
+
+
+def still_open(history: list[dict], now: float) -> list[dict]:
+    try:
+        return asked_back_module().still_open(history, now)
+    except Exception:
+        return []
+
+
+def clock_utc9(seconds: float | None) -> str:
+    return time.strftime("%m-%d %H:%M", time.gmtime((seconds or 0) + UTC9))
+
+
+def told_problems(question: dict, history: list[dict], now: float, explained) -> list[str]:
+    problems = []
+    asked = str(question.get("question") or "")
+    options = [option for option in question.get("options") or [] if isinstance(option, dict)]
+    for text in [asked] + [f"{option.get('label') or ''} {option.get('description') or ''}" for option in options]:
+        for found in INSIDE_WORDS.finditer(text):
+            if not explained(found.group(0), text):
+                problems.append(INSIDE_WORD_USED.format(word=found.group(0)))
+    if NOTHING_LEFT.search(asked):
+        unanswered = still_open(history, now)
+        if unanswered:
+            problems.append(NOTHING_LEFT_WHILE_OPEN.format(asked=", ".join(
+                f"'{one['header']}'에 \"{one['answer'][:40]}\"" for one in unanswered)))
+    named = SCORE_INPUT.search(asked)
+    building = BUILD.search(asked) or "게이트" in str(question.get("header") or "")
+    if building and named and not SCORE_EFFECT.search(asked):
+        problems.append(BUILD_WITHOUT_SCORE.format(named=named.group(0)))
+    same = next((one for one in reversed(history) if one["question"].strip() == asked.strip()), None)
+    if same:
+        problems.append(ASKED_BEFORE.format(when=clock_utc9(same["answered"]), answer=same["answer"][:60]))
+    return list(dict.fromkeys(problems))
+
+
+def control_problems(story: str) -> list[str]:
+    problems = []
+    for step in steps_in("\n" + story):
+        told = collapsed(CITED_QUOTE.sub("", step)).rstrip(" .,;:·")
+        if CONTROL.search(told) and not any(match.group(1).startswith(SCREEN_CODE)
+                                            for match in CITED_QUOTE.finditer(step)):
+            problems.append(CONTROL_UNREAD.format(step=told[:40]))
+    return problems
+
+
 def question_problems(question: dict, sections: dict[str, str], root: Path, reads: list[tuple[str, str]] | None,
-                      words: list[str]) -> list[str]:
+                      words: list[str], history: list[dict] | None = None, now: float = 0.0) -> list[str]:
     header = str(question.get("header") or "").strip()
     problems = []
     asked = str(question.get("question") or "")
@@ -265,6 +359,7 @@ def question_problems(question: dict, sections: dict[str, str], root: Path, read
         used = [word for word in words if word in text and not explained(word, text)]
         if used:
             problems.append(f"사용자가 뜻을 물었던 말 {', '.join(used)}: 뜻으로 바꾸거나 바로 뒤 괄호에 뜻을 씀")
+    problems += told_problems(question, history or [], now, explained)
     section = sections.get(header)
     if section is None:
         return problems + [f"질문 기록에 '## {header}' 절이 없음"]
@@ -286,6 +381,8 @@ def question_problems(question: dict, sections: dict[str, str], root: Path, read
         problems.append(f"'시나리오:'에 코드 인용이 {FEWEST_STEP_CITATIONS}개보다 적음: 단계마다 파일:줄 `인용`")
     elif story_cited:
         problems += [f"시나리오: {problem}" for problem in citation_problems(story, root, reads)]
+    if not without_code:
+        problems += control_problems(story)
     for number, step in enumerate(asked_steps, 1):
         if not any(step == told or (len(told) > 1 and step.startswith(told)) for told in record_steps):
             problems.append(f"질문의 단계 {number} '{step[:30]}'이(가) 기록의 '시나리오:' 단계에 없음: 인용 옆에 쓴 단계 글을 그대로 씀")
@@ -330,11 +427,12 @@ def verdict(payload: dict, now: float | None = None) -> str:
     root = project_root(payload)
     reads = session_reads(payload.get("transcript_path") or "")
     words = asked_words()
+    history = shown_before(payload.get("transcript_path") or "")
     found = []
     for question in questions:
         if not isinstance(question, dict):
             continue
-        problems = question_problems(question, sections, root, reads, words)
+        problems = question_problems(question, sections, root, reads, words, history, now)
         if problems:
             found.append(f"[{question.get('header')}] " + "; ".join(problems))
     if not found:

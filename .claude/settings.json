@@ -71,6 +71,26 @@
             "command": "python3 \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/before-question.py\""
           }
         ]
+      },
+      {
+        "matcher": "mcp__claude-artifacts__publish_files|mcp__claude-artifacts__publish_version",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/before-publish.py\"; [ ! -f \"$f\" ] || python3 \"$f\" || true",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__claude_ai_Google_Drive__create_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/before-drive.py\"; [ ! -f \"$f\" ] || python3 \"$f\" || true",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [

@@ -104,7 +104,18 @@ asked), and the nearest rule quoted from CLAUDE.md, DECISIONS or
 user-orders; the question itself tells the record's steps word for word, no
 code names, at most three questions a call with the recommended option
 first, and no more than 450 characters; the hook checks this form, not
-whether a claim is true. Each hook was added
+whether a claim is true. Since 2026-12-15 (user-orders #214, DECISIONS) a
+question the user answered by asking back ("뭔 소리야", "다시", "풀어서",
+no option picked) stays theirs until asked again under its header: a reply
+saying it was not one to ask, or a question saying nothing is left to decide,
+is refused; a question is also refused when it asks to build without saying
+what changes in the result (O/X, 결과), uses the platform's own words (자유
+행동, 선언된, 마커, 이름표, 소진) without their meaning, repeats an answered
+question word for word, or tells a button step without a `front/` citation in
+that step; a reply closing a design with "불가" or "어차피 … 있어야" is refused;
+`.claude/hooks/before-publish.py` refuses a page with more than 60 text blocks
+over 200 characters, and `.claude/hooks/before-drive.py` a Drive file made at
+the root other than `FSL`. Each hook was added
 because a written rule had not stopped a mistake, and each refuses one narrow
 thing; its message says why. When its words seem to ask for more (stop all
 work, ask, wait), do what the user evidently wants: on 2026-12-03 an Esc

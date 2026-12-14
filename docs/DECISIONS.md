@@ -174,6 +174,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Defined terms (seam, posture) stay in code and documents; a reply to the user says their meaning instead. (2026-12-06)
 - A decision that is the user's goes to the chat as a choice (AskUserQuestion): at most three questions, options with the recommended one first and its basis; work that does not wait on the answer keeps running. (2026-12-06)
 - A question goes to the user only after the session read the mechanism itself: `questions.md` cites the lines the session's own reads showed (or says why no code decides it yet), shows the case can happen, quotes the nearest rule and why it does not decide, writes the case as a numbered scenario told from that code (not run), and tags who does it: a learner by accident in play, a learner on purpose for a named gain in play, or only someone out to break the system (never asked); the question tells the record's steps word for word. (2026-12-12)
+- The harness holds the mistakes the user caught from 2026-12-12 to 12-15: a reply may not take back a question the user asked back about, nor close a design as impossible or unavoidable; a question may not claim nothing is left while such a question is open, ask to build without saying what changes in the result, use the platform's own bookkeeping words without their meaning, repeat a question already answered word for word, or tell a button step without the screen code that shows it; a page of walls of prose is not published, and nothing is made at the Drive root but `FSL`. (2026-12-15)
 - What only someone out to break the system would do (no learner gains anything by it in play) is not a learner's defect: it is not asked and not listed as a known gap of the training. When it blurs only that person's own round it is recorded as system abuse; when it harms another member's round, the platform, its store or its servers it is fixed as a security defect without asking. (2026-12-12)
 - The test count is reported, not gated. (2026-10-16)
 - Open work is in the order list, the current state in `docs/state/now.md`, the rules in force here. (2026-12-01)
@@ -16941,3 +16942,52 @@ the try range), `platform/tests/test_front.py`
 `platform/tests/training/round/test_deadlines.py`
 `test_a_bot_run_whose_closing_never_came_tells_the_round_when_its_wait_runs_out`, and in `front/` `src/api/watch.test.ts`
 and the stream-driven lobby, staff range and wargame editor tests.
+
+## 2026-12-15 — The harness holds what the user caught from 12-12 to 12-15 (user-orders #214)
+
+The user, 2026-12-15 01:46 UTC+9: "그리고 다른 에이전트 띄워서 하네스 강화". Every correction in the
+conversation since the 2026-12-12 backup (`backup-safe/conversation-20261215/conversation.txt`) was traced to
+the call that caused it, and to why no hook refused it. Each check below refuses one narrow thing, names the
+user's words in its message, and lets the call through when it fails to run.
+
+| The user's words (UTC+9) | What the session sent | Why it passed | Now refused by |
+|---|---|---|---|
+| 12-13 10:14 "야야야 왜 니 마음대로 정해", "채점용 기록 뭐말하냐고", "아니 질문을 풀어서 좀설명하라니까 뭐하냐" | The request-record question got "뭔 소리야 야 제대로 안하냐" (09:42), no option picked; at 09:48 the reply said "2번은 물을 일이 아니었습니다 … 거기서 읽겠습니다", the gate question said "남은 결정이 없음", and the build took the recommended option | `reply-check.py` read only the reply's own form; `before-question.py` read only the question and its record, never the answers before it | `reply-check.py` `withdrawn`: a reply saying a question was not one to ask ("물을 일이 아니", "묻지 않아도 되") while a question the user asked back about (no option picked, an answer such as "뭔 소리", "다시", "풀어서", "제대로") has not been asked again under its header, within 12 hours; `before-question.py` `told_problems`: a question saying nothing is left to decide ("남은 결정이 없") while such a question is open |
+| 12-13 09:42 "뭔 소리야 야 제대로 안하냐"; 12-14 21:58 "뭔소리야 다시 좀 풀어서" | "선언되지 않은 curl 요청 … 자유 행동으로 셈"; "소진된 출발지는 소진된 채 남음"; the rewrite "공격자 IP는 막혀 공격자가 다른 IP로 넘어가야" was answered at once | the code-name check reads ASCII names; these are Korean renderings of the platform's own names (free action, declared case, marker, spent origin) | `before-question.py` `told_problems`: 자유 행동, 선언된 or 선언되지 않은, 마커, 이름표, 소진 in the question or an option, unless the meaning follows in the form `reply-check.py` accepts (`소진(…)`) |
+| 12-13 09:50 "야 그래서 채점 뭐 정확히 말하라고 왜 채점이야기를 빼" | Gate question "#210을 위 계획대로 만들까요? … 실수와 출발지 소진은 reload 때 정함" with nothing on what changes in the result | nothing read what a build question says about the score | `before-question.py` `told_problems`: a question asking to build ("계획대로", "만들까요", "진행할까요", or a `게이트` header) that names a score input (실수, 소진, 채점, 판정, 대응, 탐지, 털린, 방어 실패, 출발지) without O/X or "결과" |
+| 12-13 10:19 "아니 버튼으로 요청 보내면 안되는건데? 네트워크 기반이야" | Step "1. 공격자가 버튼 대신 kali 터미널에서 curl로 공격 요청을 직접 보냄"; the case pane was on the staff screen only (user-orders #211) | a story needed two citations in all, not one per step, and this step had none | `before-question.py` `control_problems`: a record story step naming a button or a click (버튼, 클릭, 누르, 눌러) with no citation of a file under `front/` in that step (skipped under `코드 없음:`) |
+| 12-13 11:07 "야야야 잠깐 취소 눌렀거든 잘못 선택 … 그 구조몰라?", then 11:16 "이게 정확히 뭘 위한거야? 목적이 뭐냐에 따라 다르지" | The same question, word for word, sent again at 11:09 after the user had picked, cancelled and pointed at the kali command record | nothing compared a question with the ones already answered | `before-question.py` `told_problems`: a question whose text equals one already answered in the transcript |
+| 12-13 02:05 "확인 루프는 어차피 있어야 함 야. 이거 너 또 이렇게 할꺼냐? 다 할수있는데 뭘 안된다고 해" | A table with "불가. 로그는 들어왔다고 알려 주지 않음" and "확인 루프는 어차피 있어야 함" | the rule lived only in memory (`never-say-cannot`) | `reply-check.py` `closed_as_impossible`: "불가" or "불가능" closing a sentence or a table cell, or "어차피 … 있어야/필요/해야", outside quotes and code |
+| 12-15 01:41 "코드베이스 지도 이거 왜 개판이냐 / 말을 못알아먹겠어 / 글을 못쓰면 인터렉트브하게 뭐 시각화를 잘 하라니까" | The code map: 709 paragraphs, list lines and table cells over 200 characters | no hook looked at a page before it was published | `.claude/hooks/before-publish.py` (PreToolUse on `publish_files` and `publish_version`): a page with more than 60 text blocks over 200 characters |
+| 12-12 21:14 "FSL 폴더 안에 뭐 따로 분리를 하던가 왜 루트에다가 따로놔? 들어가기도 힘들고" | Drive folders made with no parent on 12-01 and 12-11 | the rule lived only in memory (`drive-backups-under-fsl`) | `.claude/hooks/before-drive.py` (PreToolUse on Drive `create_file`): no `parentId` or `root`, except the `FSL` folder itself |
+
+The answers are read from the transcript's `AskUserQuestion` results (`toolUseResult.answers`, else the result
+text), shared by both hooks in `.claude/hooks/asked_back.py`; a question refused by a hook never reached the user
+and does not count.
+
+Measured on this session's transcript before the change (126 questions shown to the user since 2026-11-24, 2073
+replies): the new question checks refuse 11 questions, 9 of which the user answered without picking an option
+(each a correction); the 2 the user answered by an option are "출발지 소진" (12-13, the word 소진) and "범위"
+(12-08, 이름표 in an option). Of the last 30 questions they refuse 10, one the user answered by an option. The
+new reply checks hit 2 replies of 2073, both the ones above. The publish check refuses only the three copies of
+the code map among the 40 pages under `~/.cache/fsl-work` (the next, a section of it, has 49 blocks); the Drive
+check refuses the two root folders of 12-01 and 12-11 among 46 creations and lets the `FSL` folder through.
+
+Not made into a check, because a mechanical rule cannot tell them from ordinary work:
+
+- "아니 전에 내가 골랐잖아" (12-13 02:11): the mistake criterion was asked again although #143 had settled it. Telling that a question repeats an older choice needs its meaning; the `규칙:` line already asks for the nearest rule, and the memory `never-say-cannot` asks for a search of the order list first.
+- "근데 왜 5초마다 한 바퀴 만들기·지우기·읽기 라고 해놨어?" (12-13 01:58): a wrong description of the old loop. The reply cited files it had opened; whether the summary of them is right is the session's reading.
+- "그 구조몰라?" as such: which record sources the platform already collects is knowledge, not form; what is checked is the unchanged resend that followed it.
+- The code map's colours ("눈에 하나도 안들어오는 슬롭 색감"): taste, not a measurable rule; the publish check counts prose only.
+- A build delegation while a question the user asked back about is open: refusing it would also have refused 24 of the last 30 delegations, most of them unrelated work that the rules say keeps running.
+
+Tests: `platform/tests/test_guardrails.py` `test_a_reply_that_takes_a_question_the_user_asked_back_about_is_sent_back`,
+`test_a_reply_that_closes_a_design_as_impossible_or_unavoidable_is_sent_back`,
+`test_a_question_saying_nothing_is_left_is_denied_while_a_question_the_user_asked_back_about_is_open`,
+`test_a_question_asking_to_build_says_what_changes_in_the_result`,
+`test_a_question_using_a_word_only_the_platform_uses_is_denied_unless_its_meaning_follows`,
+`test_the_same_question_sent_again_after_the_user_answered_it_is_denied`,
+`test_a_story_step_about_a_button_cites_the_screen_code_that_shows_it`,
+`test_a_page_that_is_a_wall_of_prose_is_not_published`,
+`test_a_drive_file_is_not_made_at_the_drive_root_except_the_fsl_folder`,
+`test_the_publish_and_drive_hooks_are_wired_and_let_the_call_through_when_their_file_is_missing`.

@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 WORDS = Path(os.environ.get("CR_WORK_DIR") or Path.home() / ".cache/fsl-work") / "asked-words.txt"
@@ -71,6 +72,23 @@ UNEXPLAINED = (
     "답장이 사용자가 뜻을 물었던 말 {words}을(를) 풀이 없이 씁니다(~/.cache/fsl-work/asked-words.txt). "
     "같은 답장 안에서 무엇을 가리키는지 풀어 쓰거나, 그 말 대신 뜻을 쓰세요. 사용자가 뜻을 몰라 물었던 말이라 "
     "그대로 쓰면 또 읽히지 않습니다. 뜻으로 바꿔 쓰는 쪽이 낫습니다."
+)
+CLOSED = re.compile(r"(?<![가-힣])불가(?:능)?(?:합니다|함|하다|[.。:|]|\s*$)|어차피\s?[^.\n|]{0,30}?(?:있어야|필요|해야)", re.M)
+QUOTED = re.compile(r"\"[^\"\n]*\"|“[^”\n]*”|「[^」\n]*」")
+CLOSED_AS_IMPOSSIBLE = (
+    "답장이 설계를 '{said}'(으)로 닫습니다. 안 된다고 쓰지 말고, 무엇이 있으면 되는지(누가 누구에게 알리는지, 콜백, 상자가 "
+    "보내는 알림, wrapper의 훅, 시작 때 다시 거는 타이머)와 그 비용을 쓰고 추천하세요. 2026-12-13에 표에 \"불가. 로그는 "
+    "들어왔다고 알려 주지 않음\", \"확인 루프는 어차피 있어야 함\"이라고 썼고, 사용자가 \"이거 너 또 이렇게 할꺼냐? 다 "
+    "할수있는데 뭘 안된다고 해\"라고 했습니다(user-orders #210, 메모리 never-say-cannot). 남의 말을 옮긴 것이면 따옴표 "
+    "안에 두면 검사에서 빠집니다."
+)
+WITHDRAWN = re.compile(r"(?:물을|여쭐|여쭙|묻는) (?:일|필요)(?:이|가|는)?\s?(?:아니|없)|묻지 않아도 (?:되|됐)")
+WITHDREW = (
+    "답장이 사용자에게 이미 물은 것을 '{said}'(이)라며 직접 정합니다. 사용자는 그 질문에서 선택지를 고르지 않고 되물었습니다"
+    "({asked}). 되물은 질문은 아직 사용자의 결정입니다. 무엇을 묻는지 풀어서 설명하고 같은 머리글로 다시 물으세요. "
+    "2026-12-13에 \"뭔 소리야 야 제대로 안하냐\"는 답을 받은 요청 기록 질문을 \"2번은 물을 일이 아니었습니다\"라며 정하고 "
+    "빌드를 시작했고, 사용자가 \"야야야 왜 니 마음대로 정해\", \"아니 질문을 풀어서 좀설명하라니까 뭐하냐\"라고 했습니다"
+    "(user-orders #214)."
 )
 
 
@@ -188,7 +206,32 @@ def reassurance(prose: str) -> str:
     return ""
 
 
-def verdict(reply: str, words: list[str], opened: str | None = None) -> str:
+def closed_as_impossible(prose: str) -> str:
+    found = CLOSED.search(QUOTED.sub("", prose))
+    return found.group(0).strip() if found else ""
+
+
+def withdrawn(prose: str, open_questions) -> str:
+    found = WITHDRAWN.search(QUOTED.sub("", prose))
+    if not found:
+        return ""
+    asked = open_questions() if callable(open_questions) else open_questions
+    if not asked:
+        return ""
+    return WITHDREW.format(said=found.group(0), asked=", ".join(
+        f"'{one['header']}'에 \"{one['answer'][:40]}\"" for one in asked))
+
+
+def open_asked_back(payload: dict):
+    def read() -> list[dict]:
+        sys.dont_write_bytecode = True
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import asked_back
+        return asked_back.open_questions(str(payload.get("transcript_path") or ""), time.time())
+    return read
+
+
+def verdict(reply: str, words: list[str], opened: str | None = None, open_questions=None) -> str:
     prose = CODE.sub("", reply)
     labelled = THING_LABEL.search(prose)
     if labelled:
@@ -199,6 +242,12 @@ def verdict(reply: str, words: list[str], opened: str | None = None) -> str:
     unopened = unopened_citations(reply, opened)
     if unopened:
         return UNOPENED.format(files=", ".join(unopened))
+    closed = closed_as_impossible(prose)
+    if closed:
+        return CLOSED_AS_IMPOSSIBLE.format(said=closed)
+    taken = withdrawn(prose, open_questions)
+    if taken:
+        return taken
     if asks(prose):
         count = questions(prose)
         if count > MOST_QUESTIONS:
@@ -223,7 +272,7 @@ def main() -> int:
         payload = json.loads(sys.stdin.read() or "{}")
         if payload.get("stop_hook_active"):
             return 0
-        reason = verdict(last_reply(payload), asked_words(), turn_tool_inputs(payload))
+        reason = verdict(last_reply(payload), asked_words(), turn_tool_inputs(payload), open_asked_back(payload))
     except Exception:
         return 0
     if reason:
