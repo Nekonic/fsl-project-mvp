@@ -16791,8 +16791,9 @@ the first read past `CR_JUDGE_AFTER_SECONDS`. Now:
 What follows from the rules above: a `deny` that met no request now spends at the reload and earns response O for
 an objective whose actions came from that origin; one `deny` over every origin ends the round as `origins_spent` at
 the reload once the first benign pass has run; an origin a failed version spent stays spent. The code counts that
-spend as a deny's response, because the response rule as written has no exception for it; whether the owner's
-"the failed version earns no response" also takes it away is the owner's question and is not settled here. Problem texts in the store that describe the old mistake rule are not changed here.
+spend as a deny's response: asked whether a deny that also covered a customer and was put back still earns a response
+for the attacker it cut off, the owner chose "O로 침 (추천)" (2026-12-14): the attacker was really cut off, and the
+customer it covered counts its own mistake. Problem texts in the store that describe the old mistake rule are not changed here.
 
 Rejected: telling a spend from the first refusal at the edge (the edge cannot tell an nginx `deny` 403 from a
 ModSecurity 403 without a header the WAF adds), Heat's oslo notifications over RabbitMQ for the stack delete
