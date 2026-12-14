@@ -9,7 +9,7 @@
 - 장애 기록: `docs/TROUBLESHOOTING.md`
 - 자세한 변경: `git log`
 
-갱신: 2026-12-14 23:40 (UTC+9)
+갱신: 2026-12-15 02:05 (UTC+9)
 
 ## 클라우드 현재 상태
 
@@ -73,6 +73,21 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 결함마다 원인과 결정은 `docs/DECISIONS.md`의 해당 날짜 항목에 있습니다.
 
 ## 확인 결과
+
+- 2026-12-14 23:41-2026-12-15 02:00 user-orders #210, #211 배포 뒤 acceptance와 측정. `bin/select-tests e25cabca`가 acceptance 35개 모듈 전부(94개 테스트)를 고름. 플랫폼 VM에서 `bin/acceptance --only`로 돌림.
+  - 새 모듈과 바뀐 모듈(`--workers 3`, 23:41-23:51): `test_event_ends` 3 passed, `test_origin_spend` 8 passed, `test_reload_mistakes` 2 passed 2 failed. 실패 원인: 실수가 난 버전을 플랫폼이 되돌리는 동안(라운드 1765에서 실수 23:47:22.09, 되돌리기 끝 23:47:27.67) WAF 래퍼가 방어 파일을 root 소유로 쥐고 있어서, 그 사이 테스트가 쓴 `server.conf`가 `Permission denied`. 설계대로 reload 중에는 파일을 잠그므로 테스트가 `rule.rolled_back`을 기다린 뒤 다음 파일을 쓰게 고침. 다시 돌려 4 passed(00:02-00:06).
+  - A(7개 모듈, `--workers 4`, 00:06-00:32): 22 passed, 1 failed. `test_bot_rounds`가 첫 요청 12초 뒤에 방어 봇의 트래픽 화면을 읽었는데, 이 화면은 edge가 남긴 지 15초 지난 요청만 보여 줌(`settle_seconds`). 테스트가 그 시간만큼 기다리게 고침.
+  - B(나머지 26개 모듈과 `test_bot_rounds`, `--workers 4`, 00:40-01:25): 68 passed, 3 failed. `test_bot_rounds`는 통과. 실패 셋의 원인과 수정:
+    - `test_window_correlation`: #210 뒤로 진행 중 라운드의 알림은 방어 쪽의 alerts, state 읽기만 가져오므로(단위 테스트가 그렇게 정함), 아무도 방어하지 않는 라운드에서 운영자의 live score가 멈춰 있었음. `plays.score_when_ready`가 점수 전에 방어 알림을 읽게 고치고 `tests/test_acceptance_driver.py`에 그 순서를 넣음.
+    - `test_score_reveal`: 마지막 loot 제출이 라운드를 바로 끝내서 운영자의 끝내기가 `409 round_closed`. 이미 끝난 라운드도 받게 고침.
+    - `test_operator_log`: 진행 중 라운드의 명령은 공격자 자신의 읽기가 가져오는데 운영자가 이벤트만 읽어 명령이 0개. 기다리는 동안 공격자 상태를 읽게 고침. 다시 돌리자 맨 앞에 `'' ''` 명령이 하나 더 나옴: 로그인 셸의 `id -u` EXECVE 기록이 `argc=2` 뒤가 잘린 채 들어옴(12-14 kali EXECVE 487개 중 2개가 잘림, 자르는 곳은 아직 못 찾음). 인자를 잃은 기록은 실행 파일 이름으로 로그인 시작 프로그램을 거르게 `sandbox/attacker.py`를 고치고 `tests/seams/test_box.py`에 그 경우를 넣음.
+  - 고친 뒤 실패한 모듈만 다시 돌림: `test_window_correlation`, `test_score_reveal`, `test_operator_log`(01:31-01:45) 7 passed 1 failed(`'' ''`), 수정 배포 뒤 `test_operator_log`(01:52-01:58) 1 passed. 35개 모듈 모두 통과. 수정마다 `bin/verify --changed` 통과, `dev` push, `uv run bin/cloud up --refresh --ref dev`로 배포함.
+  - 측정(라운드 이벤트 시각):
+    - WAF reload에서 버전 기록까지: 터미널 reload 12번(라운드 1764-1770)에서 `live_at`부터 `rule.applied`까지 0.22-0.37초.
+    - 세 번째 실수에서 `round.ended`까지: 5.54초(라운드 1770, 실수 00:05:45.92, `round.ending` 00:05:51.31, `round.ended` 00:05:51.47). 그 사이 실패한 버전 5를 되돌리는 일이 돌았고 `rule.rolled_back`은 끝난 뒤 00:05:51.57에 기록됨. 라운드 1765, 1770의 다른 되돌리기가 3.6-5.6초 걸린 것과 비슷해, 끝내기가 되돌리기를 기다린 것으로 보이나 확인하지 않음.
+    - 요청 없이 끝난 라운드에서 `round.judged`까지: 시간 초과 라운드 1766은 `ends_at` 23:49:03.86에서 1.13초 뒤 `round.ending`, 0.39초 뒤 `round.ended`, 그로부터 30.50초 뒤 `round.judged`(`CR_JUDGE_AFTER_SECONDS` 기본 30). 기권 라운드 1767은 `round.ended`에서 29.95초 뒤.
+    - 콘솔 열 개와 waitress 스레드(48개): w1 라운드 1782에 관리자 세션 열 개로 이벤트 스트림을 열자 1.37초 안에 모두 200, 플랫폼 8001 포트의 연결이 1개에서 11개로 늘어 스레드 10개를 잡음. 그동안 `auth_csrf` 20번 중앙값 13.4 ms(열기 전 14.9 ms), 최대 81.9 ms(전 51.5 ms), `round_read` 51 ms(전 중앙값 49 ms), 방어 알림 읽기 188 ms.
+  - 끝난 뒤 `openstack server list`에 `cr-platform`, `cr-dev`만 있음.
 
 - 2026-12-12 20:52-2026-12-13 00:35 user-orders #196(사이트 HTTPS, IDS는 edge와 WAF 사이) 배포와 라이브 확인. #198, #203의 수정도 함께 나감.
   - 배포 전 `bin/backup`(ssh)이 `store-20261212T205210+0900.pgdump`(3,210,923바이트)와 `probes-20261212T205210+0900.tar`(58,398,720바이트)를 받고 `backup-safe`에 복사.
