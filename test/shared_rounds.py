@@ -271,6 +271,7 @@ def terminal_round(stack_is_up):
         typed("ls / | grep -c etc", played.allocation)
         deadline = time.monotonic() + plays.SCORE_WAIT
         while True:
+            plays.attack_seen(played)
             run_lines = [event["body"].get("command") for event in plays.events(played, {"command.run"})]
             if len(run_lines) >= 3 or time.monotonic() >= deadline:
                 break

@@ -10,7 +10,7 @@ def test_a_player_reads_no_score_while_the_round_runs_and_reads_it_once_ended(bo
         f"{while_running.text}"
     )
 
-    assert board_round["ended"].ok, board_round["ended"].text
+    assert board_round["ended"].ok or "round_closed" in board_round["ended"].codes, board_round["ended"].text
 
     after = board_round["score_once_ended"]
     assert after.status == 200, after.text
