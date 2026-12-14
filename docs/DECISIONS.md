@@ -175,6 +175,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - A decision that is the user's goes to the chat as a choice (AskUserQuestion): at most three questions, options with the recommended one first and its basis; work that does not wait on the answer keeps running. (2026-12-06)
 - A question goes to the user only after the session read the mechanism itself: `questions.md` cites the lines the session's own reads showed (or says why no code decides it yet), shows the case can happen, quotes the nearest rule and why it does not decide, writes the case as a numbered scenario told from that code (not run), and tags who does it: a learner by accident in play, a learner on purpose for a named gain in play, or only someone out to break the system (never asked); the question tells the record's steps word for word. (2026-12-12)
 - The harness holds the mistakes the user caught from 2026-12-12 to 12-15: a reply may not take back a question the user asked back about, nor close a design as impossible or unavoidable; a question may not claim nothing is left while such a question is open, ask to build without saying what changes in the result, use the platform's own bookkeeping words without their meaning, repeat a question already answered word for word, or tell a button step without the screen code that shows it; a page of walls of prose is not published, and nothing is made at the Drive root but `FSL`. (2026-12-15)
+- A page the session publishes takes its colours from a published reference palette it declares (`<meta name="palette" content="<slug>">`, `~/.cache/fsl-work/palettes/<slug>.json` with a source URL, a quote and the colours) and uses no other colour, no gradient, no grey text, no coloured glow, no faint black card shadow, no text under 4.5:1 against the background its own rule sets, and at most two accent families (five with a categorical palette); `.claude/hooks/before-publish.py` refuses the rest, a page that sets no colour passes. (2026-12-15)
 - What only someone out to break the system would do (no learner gains anything by it in play) is not a learner's defect: it is not asked and not listed as a known gap of the training. When it blurs only that person's own round it is recorded as system abuse; when it harms another member's round, the platform, its store or its servers it is fixed as a security defect without asking. (2026-12-12)
 - The test count is reported, not gated. (2026-10-16)
 - Open work is in the order list, the current state in `docs/state/now.md`, the rules in force here. (2026-12-01)
@@ -16991,3 +16992,47 @@ Tests: `platform/tests/test_guardrails.py` `test_a_reply_that_takes_a_question_t
 `test_a_page_that_is_a_wall_of_prose_is_not_published`,
 `test_a_drive_file_is_not_made_at_the_drive_root_except_the_fsl_folder`,
 `test_the_publish_and_drive_hooks_are_wired_and_let_the_call_through_when_their_file_is_missing`.
+
+## 2026-12-15 — A published page takes its colours from a declared reference palette
+
+The user, on the session's pages (the code map, the capture-point map): "색감 야 눈에 하나도 안들어오는 슬롭
+색감이야 바꿔" (12-14), then "이건 인터넷 찾아보면 바로 나오잖아. 너의 색감은 슬롭이니까 따로 뭐 레퍼런스를
+가져다가 하라고" and "색 관련해서 색 슬롭을 줄이는걸 좀 보라고" (12-15); earlier "회색은 대부분 다 슬롭",
+"회색으로 애초에 왜 보여주는거야? 읽지 마라고 보여주는거야?" (12-03). The entry above left the colours out as
+taste; the colour rules (`~/.cache/fsl-work/color-rules.md`, each rule with its published source quoted) make
+part of them measurable, and `.claude/hooks/before-publish.py` now runs the exact or near-exact ones of its §4
+on every page given to `publish_version` or `publish_files` (with the `.css` files given in the same call):
+
+| Check | Function | Refuses |
+|---|---|---|
+| C1 | `palette_declared` | a page that sets a colour with no `<meta name="palette">`, or names a palette whose file lacks a source URL, a quote or colours |
+| C2 | `colours_off_palette` | a colour in `<style>`, a `style` attribute, an SVG colour attribute or a `<script>` string (hex, `rgb()`, `hsl()`, CSS names, `white` and `black` included) that no declared palette holds; alpha is not compared |
+| C3 | `gradients` | `linear-`, `radial-`, `conic-gradient(` and their `repeating-` forms, SVG `<linearGradient>` and `<radialGradient>` |
+| C4 | `low_contrast_text` | text under 4.5:1 (3:1 for large text set in the same rule) against a background set in the same rule; a pair split across rules is not read |
+| C6 | `too_many_accents` | more than two accent families, or five with `okabe-ito` or `tol-*` declared; neutrals (slate, grey, black) and states (Radix red, green, amber, all of `carbon-alert`) are not counted |
+| C7 | `grey_text` | text (`color`, an SVG `<text>` `fill`) in a neutral palette colour other than step 12, black or the near-white steps 1 and 2, a neutral at partial alpha, or, outside the palette, a colour of chroma under 8% and luminance 0.03 to 0.6 |
+| C8 | `glows_and_faint_shadows` | a shadow (`box-shadow`, `text-shadow`, `drop-shadow()`) with both offsets 0, a blur and a colour that is not neutral; a focus ring (no blur) passes |
+| C9 | `glows_and_faint_shadows` | a near-black `box-shadow` at alpha 0.05 to 0.15 |
+
+The refusal names each rule with its source mark (S, P in the rules file), quotes the user's 12-15 words and says
+what to do: put a palette from a published reference in the palettes folder and declare it. Five palettes are
+there: `radix-light` (UI pages), `tol-dark` (category text and lines on white), `okabe-ito` and `tol-bright`
+(category fills), `carbon-alert` (states only). C5 (meaningful lines under 3:1) and C11 (left colour stripes) are
+warnings in the rules and C10 (one word of a heading in another colour) and C12 (colour as the only cue) need a
+reader, so the hook does not refuse on them. A page that sets no colour passes; colours computed by JS, canvas and
+a stylesheet not given in the call are not seen. The hook lets the call through when its own check breaks.
+
+Replayed on the 103 non-empty HTML pages under `~/.cache/fsl-work`: 47 refused, 56 passed. All 47 set colours
+with no palette (C1). The three copies of the code map are also refused for prose and for a fade
+`linear-gradient(to right, transparent, var(--bg))` (C3); `capture-points/index.html` for white text on
+`#ff2e7e` at 3.53:1 (C4), `r184-mockup.html` for `#d2283c` on `#0f1720` at 3.53:1 (C4), `audit-1211.html` for
+`#555` and `#a8a8a8` text (C7). Given `radix-light`, the code map would still hold 32 colours outside it and the
+capture-point map 20 (C2). The 56 that pass set no colour in the page itself: the code map's section fragments
+and mock-ups whose colours sit in a linked stylesheet (given in the call, `sticky-mock/a.html` with
+`common.css` and `lt.css` is refused under C1).
+
+Tests: `platform/tests/test_guardrails.py` `test_a_page_in_colours_the_session_picked_itself_is_not_published`,
+`test_a_page_that_declares_a_palette_and_uses_only_its_colours_is_published`,
+`test_a_gradient_is_not_published_even_in_palette_colours`, `test_grey_text_is_not_published`,
+`test_a_glow_a_faint_card_shadow_low_contrast_and_too_many_accents_are_not_published`,
+`test_the_publish_hook_lets_the_page_through_when_its_own_checks_break`.

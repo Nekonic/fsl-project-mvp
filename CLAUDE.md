@@ -115,7 +115,12 @@ question word for word, or tells a button step without a `front/` citation in
 that step; a reply closing a design with "불가" or "어차피 … 있어야" is refused;
 `.claude/hooks/before-publish.py` refuses a page with more than 60 text blocks
 over 200 characters, and `.claude/hooks/before-drive.py` a Drive file made at
-the root other than `FSL`. Each hook was added
+the root other than `FSL`. Since 2026-12-15 the publish hook also refuses a
+page whose colours are not from a reference palette it declares
+(`<meta name="palette">`, a file under `~/.cache/fsl-work/palettes/`), or that
+holds a gradient, grey text, a coloured glow, a faint black card shadow, text
+under 4.5:1 or too many accent colours (DECISIONS 2026-12-15: "너의 색감은
+슬롭이니까 따로 뭐 레퍼런스를 가져다가 하라고"). Each hook was added
 because a written rule had not stopped a mistake, and each refuses one narrow
 thing; its message says why. When its words seem to ask for more (stop all
 work, ask, wait), do what the user evidently wants: on 2026-12-03 an Esc

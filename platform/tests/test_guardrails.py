@@ -1271,6 +1271,112 @@ def test_a_page_that_is_a_wall_of_prose_is_not_published(tmp_path):
     assert hook(".claude/hooks/before-publish.py", "not json").stdout == ""
 
 
+RADIX = {"slate1": "#fcfcfd", "slate3": "#f0f0f3", "slate6": "#d9d9e0", "slate9": "#8b8d98", "slate11": "#60646c",
+         "slate12": "#1c2024", "blue3": "#e6f4fe", "blue11": "#0d74ce", "red11": "#ce2c31", "green11": "#218358"}
+TOL = {"blue": "#4477BB", "red": "#CC4466", "green": "#228833", "sapphire": "#2255AA", "maroon": "#993366",
+       "pine": "#006644", "teal": "#117788", "grey": "#444444"}
+SLOP_WORDS = "너의 색감은 슬롭이니까 따로 뭐 레퍼런스를 가져다가 하라고"
+
+
+def palettes_in(work):
+    (work / "palettes").mkdir(parents=True, exist_ok=True)
+    for slug, colours in (("radix-light", RADIX), ("tol-dark", TOL)):
+        (work / "palettes" / f"{slug}.json").write_text(json.dumps(
+            {"source": "https://example.org/palette", "quote": "Steps 6, 7, and 8 are designed for borders.",
+             "colors": colours}), encoding="utf-8")
+    (work / "palettes" / "unquoted.json").write_text(json.dumps(
+        {"source": "https://example.org/palette", "colors": {"x": "#123456"}}), encoding="utf-8")
+    return work
+
+
+def coloured_page(style, body="<p>본문</p>", palette="radix-light"):
+    meta = f'<meta name="palette" content="{palette}">' if palette else ""
+    return f"<!DOCTYPE html><html><head>{meta}<style>{style}</style></head><body>{body}</body></html>"
+
+
+def colour_refusal(work, page):
+    said = hook(".claude/hooks/before-publish.py", json.dumps({"tool_input": {"content": page}}), CR_WORK_DIR=str(work))
+    return json.loads(said.stdout)["hookSpecificOutput"]["permissionDecisionReason"] if said.stdout.strip() else ""
+
+
+TREE_STYLE = (":root{--bg:#fcfcfd;--ink:#1c2024;--line:#d9d9e0;--accent:#0d74ce}"
+              "body{background:var(--bg);color:var(--ink)}.panel{background:#f0f0f3;border:1px solid var(--line)}"
+              "a{color:var(--accent)}.picked{background:#e6f4fe;color:#1c2024}.error{color:#ce2c31}.ok{color:#218358}")
+TREE_BODY = ('<div class="panel"><a class="picked">platform/</a><span style="color:#1c2024">bin/</span></div>'
+             '<svg><line stroke="#8b8d98"/><text fill="#1c2024">cr/</text><rect fill="none" stroke="currentColor"/></svg>'
+             '<script>const pick = "#0d74ce"; document.querySelector("#tree");</script>')
+
+
+def test_a_page_in_colours_the_session_picked_itself_is_not_published(tmp_path):
+    work = palettes_in(tmp_path)
+    own = "body{background:#ffffff;color:#1c2024}.cta{background:#6366f1;color:#fcfcfd}"
+
+    undeclared = colour_refusal(work, coloured_page(own, palette=""))
+    assert "C1 팔레트 선언 없음" in undeclared and SLOP_WORDS in undeclared and "palettes/<slug>.json" in undeclared
+    declared = colour_refusal(work, coloured_page(own))
+    assert "C2" in declared and "#6366f1" in declared and "#ffffff" in declared and "#1c2024" not in declared.split("C2")[1]
+    assert "C2" in colour_refusal(work, coloured_page("p{color:white}"))
+    assert "C2" in colour_refusal(work, coloured_page("p{color:rgb(99 102 241 / .5)}"))
+    assert "C2" in colour_refusal(work, coloured_page("", body='<svg><rect fill="#7c3aed"/></svg>'))
+    assert "C2" in colour_refusal(work, coloured_page("", body='<script>el.style.color = "#8b5cf6";</script>'))
+    assert "unquoted (quote 빠짐)" in colour_refusal(work, coloured_page("p{color:#123456}", palette="unquoted"))
+    assert "missing" in colour_refusal(work, coloured_page("p{color:#1c2024}", palette="missing"))
+
+
+def test_a_page_that_declares_a_palette_and_uses_only_its_colours_is_published(tmp_path):
+    work = palettes_in(tmp_path)
+
+    assert colour_refusal(work, coloured_page(TREE_STYLE, TREE_BODY)) == ""
+    assert colour_refusal(work, coloured_page(TREE_STYLE.replace("#0d74ce", "rgb(13, 116, 206)"), TREE_BODY)) == ""
+    assert colour_refusal(work, coloured_page(".x{border-color:rgba(28,32,36,.4)}")) == ""
+    assert colour_refusal(work, "<!DOCTYPE html><html><body><p>색 없는 페이지</p></body></html>") == ""
+
+
+def test_a_gradient_is_not_published_even_in_palette_colours(tmp_path):
+    work = palettes_in(tmp_path)
+
+    assert "C3" in colour_refusal(work, coloured_page(".hero{background:linear-gradient(#e6f4fe,#0d74ce)}"))
+    assert "C3" in colour_refusal(work, coloured_page(".fade{mask:radial-gradient(circle,#1c2024,transparent)}"))
+    assert "C3" in colour_refusal(work, coloured_page("", body='<svg><linearGradient id="g"><stop stop-color="#0d74ce"/>'
+                                                               '</linearGradient></svg>'))
+    assert "C3" in colour_refusal(work, coloured_page("", body='<div style="background:conic-gradient(#0d74ce,#e6f4fe)">'
+                                                               '</div>'))
+
+
+def test_grey_text_is_not_published(tmp_path):
+    work = palettes_in(tmp_path)
+
+    muted = colour_refusal(work, coloured_page(TREE_STYLE + ":root{--muted:#60646c}.hint{color:var(--muted)}", TREE_BODY))
+    assert "C7" in muted and "slate11" in muted and "회색은 대부분 다 슬롭" in muted
+    assert "C7" in colour_refusal(work, coloured_page("", body='<svg><text fill="#8b8d98">x</text></svg>'))
+    assert "C7" in colour_refusal(work, coloured_page("p{color:#444444}", palette="tol-dark"))
+    assert "C7" in colour_refusal(work, coloured_page("p{color:rgba(28,32,36,.6)}"))
+    assert "C7" in colour_refusal(work, coloured_page("p{color:#888}"))
+    assert "C7" not in colour_refusal(work, coloured_page(".chip{background:#1c2024;color:#fcfcfd}"))
+
+
+def test_a_glow_a_faint_card_shadow_low_contrast_and_too_many_accents_are_not_published(tmp_path):
+    work = palettes_in(tmp_path)
+
+    assert "C8" in colour_refusal(work, coloured_page(".b{box-shadow:0 0 12px #0d74ce}"))
+    assert "C8" in colour_refusal(work, coloured_page(".b{filter:drop-shadow(0 0 4px #0d74ce)}"))
+    assert colour_refusal(work, coloured_page(".b:focus{box-shadow:0 0 0 2px #0d74ce}")) == ""
+    assert "C9" in colour_refusal(work, coloured_page(".card{box-shadow:0 1px 3px rgba(28,32,36,.1)}"))
+    assert "C4" in colour_refusal(work, coloured_page(".b{background:#f0f0f3;color:#8b8d98}"))
+    assert colour_refusal(work, coloured_page(".b{background:#e6f4fe;color:#1c2024}")) == ""
+    accents = "".join(f".c{n}{{color:{code}}}" for n, code in enumerate(TOL.values()) if code != "#444444")
+    many = colour_refusal(work, coloured_page(accents, palette="tol-dark"))
+    assert "C6" in many and "three to five" in many
+    assert "C6" not in colour_refusal(work, coloured_page(accents.split(".c5")[0], palette="tol-dark"))
+    assert "C6" not in colour_refusal(work, coloured_page("a{color:#0d74ce}.e{color:#ce2c31}.o{color:#218358}"))
+
+
+def test_the_publish_hook_lets_the_page_through_when_its_own_checks_break(tmp_path):
+    assert hook(".claude/hooks/before-publish.py", json.dumps({"tool_input": []})).stdout == ""
+    assert hook(".claude/hooks/before-publish.py", json.dumps({"tool_input": {"files": [{"as": "index.html",
+                "path": str(tmp_path)}]}})).stdout == ""
+
+
 def test_a_drive_file_is_not_made_at_the_drive_root_except_the_fsl_folder():
     assert "루트에다가 따로놔" in before_drive.verdict(
         {"tool_input": {"title": "fsl-project-mvp 라운드 기록 백업 2026-12-11",
