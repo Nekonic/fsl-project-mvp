@@ -58,9 +58,12 @@ class Clock:
 
 class ScoreDesk:
     def __init__(self, plays, judged_at_read=None):
-        self.answer, self.judged_at_read, self.reads = plays.Answer, judged_at_read, 0
+        self.answer, self.judged_at_read, self.reads, self.asked = plays.Answer, judged_at_read, 0, []
 
     def ask(self, operation, client, body=None, **named):
+        self.asked.append(operation)
+        if operation == "defence_alerts":
+            return self.answer(200, {"alerts": [], "next": named.get("after", 0)})
         assert operation == "round_score", operation
         self.reads += 1
         pending = self.judged_at_read is None or self.reads < self.judged_at_read
@@ -122,6 +125,9 @@ def test_score_when_ready_returns_at_the_first_read_whose_score_meets_its_condit
     assert (scored["reads"], desk.reads) == (3, 3), (
         f"the condition held at the third read and the helper went on reading a running round's pending score: "
         f"returned read {scored['reads']} after {desk.reads} reads")
+    assert desk.asked == ["defence_alerts", "round_score"] * 3, (
+        f"a running round's alerts are taken in only by the defence's reads, so each live score read follows one: "
+        f"{desk.asked}")
 
 
 def fired_w1(driver) -> dict:

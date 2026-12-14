@@ -641,6 +641,7 @@ def score_when_ready(played: Played, until: Callable[[dict], bool], timeout: flo
                      correlation: str | None = None) -> dict:
     deadline, last = time.monotonic() + timeout, {}
     while time.monotonic() < deadline:
+        alerts(played)
         answer = live_score(played, correlation)
         if answer.ok:
             last = answer.body
