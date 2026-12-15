@@ -92,7 +92,8 @@ def seats_of(found: Round) -> int:
 
 def seats_held(apart_from: Round, now: datetime) -> int:
     playing = BotRun.objects.filter(Q(status=RUNNING) | Q(status=QUEUED, player__round__phase=Phase.RUNNING.value))
-    closing = BotRun.objects.filter(status=FINISHED, exit__in=ROUND_END_EXITS, finished__gt=now - CLOSING_WAIT)
+    closing = BotRun.objects.filter(status=FINISHED, exit__in=ROUND_END_EXITS, claimed__isnull=False,
+                                     finished__gt=now - CLOSING_WAIT)
     starting = Player.objects.filter(round__phase=Phase.STARTING.value, client=BOT).exclude(step="")
     return (playing.count() + sum(1 for run in closing if writing(run, now))
             + starting.exclude(round=apart_from).count())

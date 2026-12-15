@@ -188,6 +188,17 @@ def test_a_bot_still_writing_its_closing_holds_its_run_until_the_launcher_report
     assert after_it.json() == {"phase": "running"}
 
 
+def test_a_run_its_round_ended_before_the_launcher_took_it_holds_no_run(
+        started, cloud, bot_problem, make_user, settings):
+    settings.BOT_RUNS_MAX = 1
+    service.end_round(started, "forfeit_attack")
+    waiting, client = second_bot_round(cloud, bot_problem, make_user)
+
+    answer = client.post(url(waiting, "start/"))
+
+    assert answer.json() == {"phase": "running"}
+
+
 def test_the_bot_runs_at_once_follow_the_launcher_s_bounds(settings):
     held = []
     for asked in (0, -1, 1, 5, 8, 10):

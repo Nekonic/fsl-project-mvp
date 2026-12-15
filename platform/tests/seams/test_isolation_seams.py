@@ -49,7 +49,7 @@ SEAMS = {
         r"|discover:docExplorer\w*Closed|data\.noDataPopover"),
     INDEX_PATTERNS: (
         {"platform/sandbox/kibana.py"},
-        r"\blogs-(?:\{slot\}-)?\*|\bfilebeat-\*|\bsuricata-\*|\bindex_patterns?\b(?!\"\s*:)"),
+        r"\blogs-(?:\{slot\}-)?\*|\bfilebeat-\*|\bsuricata-\*|\bindex_pattern\b|\bindex_patterns\b(?!\"\s*:)"),
     BOX: (
         {"platform/sandbox/attacker.py"},
         r"/usr/local/sbin/set-(?:origin|peer)|ORIGIN-SNAT|\bEXECVE\b|command-heartbeat"),

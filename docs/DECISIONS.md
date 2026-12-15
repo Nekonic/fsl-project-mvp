@@ -16998,34 +16998,6 @@ Tests: `platform/tests/test_guardrails.py` `test_a_reply_that_takes_a_question_t
 `test_a_drive_file_is_not_made_at_the_drive_root_except_the_fsl_folder`,
 `test_the_publish_and_drive_hooks_are_wired_and_let_the_call_through_when_their_file_is_missing`.
 
-## 2026-12-15 — The attack prompt tells every wargame's objectives; a bot round waits for a free bot run (user-orders #216)
-
-An architecture audit (user-orders #216, the user, 12-15: "저기서 문제점을 찾아 왜 뭐하고있어? 저기서 문제가 뭐야?")
-found two defects in the bots.
-
-- `bots/prompts/attacker.md` described the board's account hashes as the objective and said an objective is lost only
-  when the bot submits a value with `attack_loot`. On a wargame whose objectives `/opt/range/check` judges (w2's three),
-  the change counts by itself and `attack_loot` answers `409 loot_not_taken`, so the brief sent the bot after a
-  submission that cannot exist. The brief now tells the objectives as `attack_state` gives them (`objectives` with
-  `name` and `state`, `brief`, `takes_loot`), names no wargame, sends taken values to `attack_loot` only when
-  `takes_loot` is true, and says a change falls when it is made: the platform asks the target after attack requests,
-  tool runs and shell traffic.
-- A round with a launched bot started its clock even when every bot run the launcher plays at once was held, so its
-  run stayed queued and the learner defended an empty round. The platform now reads `CR_BOT_RUNS_MAX` too (the
-  `platform` service of `compose.yaml` takes it from the same `/opt/cr/.env`), bounded as the launcher bounds it
-  (below 1 means 2, above the eight bot users means 8), and `lifecycle.start_round` refuses the start with
-  `409 bot_runs_full` once the round is marked starting and before anything of it is set up (no snapshot, posture,
-  baseline, origins or run), putting the round back to `created`. Held runs are those queued for a running round,
-  those running, those still writing their closing within `CLOSING_WAIT`, and the bot seats of other rounds being
-  started. The console shows `error.bot_runs_full`. The queue itself is unchanged.
-
-Tests: `platform/tests/training/round/test_bot_runs.py`
-`test_a_bot_round_is_refused_at_its_start_while_every_bot_run_at_once_is_held`,
-`test_a_bot_round_under_the_bot_runs_at_once_starts_and_queues_its_run`,
-`test_a_bot_still_writing_its_closing_holds_its_run_until_the_launcher_reports_it`,
-`test_the_bot_runs_at_once_follow_the_launcher_s_bounds`; `platform/tests/test_deployment.py`
-`test_the_bot_runs_at_once_reach_the_platform_from_cloud_yaml_on_a_rebuild_and_a_refresh`.
-
 ## 2026-12-15 — A published page takes its colours from a declared reference palette
 
 The user, on the session's pages (the code map, the capture-point map): "색감 야 눈에 하나도 안들어오는 슬롭
@@ -17130,3 +17102,32 @@ Tests: `platform/tests/test_roles.py`
 `platform/tests/test_backup.py` `test_a_backup_kept_into_another_directory_thins_that_directory_alone`;
 `platform/tests/seams/test_platform_vm.py`
 `test_the_platform_vm_dumps_its_store_every_night_into_a_directory_only_root_reads_and_keeps_two_weeks`.
+
+## 2026-12-15 — The attack prompt tells every wargame's objectives; a bot round is refused while every bot run is held (user-orders #216)
+
+An architecture audit (user-orders #216, the user, 12-15: "저기서 문제점을 찾아 왜 뭐하고있어? 저기서 문제가 뭐야?")
+found two defects in the bots.
+
+- `bots/prompts/attacker.md` described the board's account hashes as the objective and said an objective is lost only
+  when the bot submits a value with `attack_loot`. On a wargame whose objectives `/opt/range/check` judges (w2's three),
+  the change counts by itself and `attack_loot` answers `409 loot_not_taken`, so the brief sent the bot after a
+  submission that cannot exist. The brief now tells the objectives as `attack_state` gives them (`objectives` with
+  `name` and `state`, `brief`, `takes_loot`), names no wargame, sends taken values to `attack_loot` only when
+  `takes_loot` is true, and says a change falls when it is made: the platform asks the target after attack requests,
+  tool runs and shell traffic.
+- A round with a launched bot started its clock even when every bot run the launcher plays at once was held, so its
+  run stayed queued and the learner defended an empty round. The platform now reads `CR_BOT_RUNS_MAX` too (the
+  `platform` service of `compose.yaml` takes it from the same `/opt/cr/.env`), bounded as the launcher bounds it
+  (below 1 means 2, above the eight bot users means 8), and `lifecycle.start_round` refuses the start with
+  `409 bot_runs_full` once the round is marked starting and before anything of it is set up (no snapshot, posture,
+  baseline, origins or run), putting the round back to `created`. Held runs are those queued for a running round,
+  those running, those the launcher took that are still writing their closing within `CLOSING_WAIT`, and the bot seats of other rounds being
+  started. The console shows `error.bot_runs_full`. The queue itself is unchanged.
+
+Tests: `platform/tests/training/round/test_bot_runs.py`
+`test_a_bot_round_is_refused_at_its_start_while_every_bot_run_at_once_is_held`,
+`test_a_bot_round_under_the_bot_runs_at_once_starts_and_queues_its_run`,
+`test_a_bot_still_writing_its_closing_holds_its_run_until_the_launcher_reports_it`,
+`test_a_run_its_round_ended_before_the_launcher_took_it_holds_no_run`,
+`test_the_bot_runs_at_once_follow_the_launcher_s_bounds`; `platform/tests/test_deployment.py`
+`test_the_bot_runs_at_once_reach_the_platform_from_cloud_yaml_on_a_rebuild_and_a_refresh`.
