@@ -109,6 +109,9 @@ in the same commit. Below it the entries are append-only, newest last.
 - GeoLite2-City is fetched again every week. (2026-11-30)
 - The hosts install from mirror.kakao.com. (2026-11-17)
 - The platform VM installs its security updates only in a nightly window, 05:00 UTC+9, never at a random hour of the day, and never reboots itself for them. (2026-12-10)
+- The platform VM dumps its store, its probes and its certificates every night at 04:00 UTC+9 with `bin/backup --into /var/backups/cr --keep 14` (`cr-backup.timer`, root, a directory only root reads); `bin/backup --restore` reads those files on the VM. (2026-12-15)
+- Elasticsearch deletes a log index 30 days after it rolled over (ILM policy `logs-retention`, a stream rolls over after 7 days; `retention_days` in `platform/cr/config.py`), on every `logs-*` and `commands-*` data stream; no result or debrief reads Elasticsearch once its round's live rows are dropped. (2026-12-15)
+- Every rsyslog forwarding action on kali, the WAF and the infra has its own in-memory `LinkedList` queue and retries without end every 5 s. (2026-12-15)
 - Python environments are made with uv from `pyproject.toml` and `uv.lock`. (2026-11-15)
 - Wargames are numbered `w1` to `w50`, a new one taking the lowest free number; deleting one that no problem, round record or round allocation ever named removes its row and gives the number back, and one that was used keeps its row and number (2026-12-10); one that only staff accounts and bots played is removed whole, rounds and records included, by `manage.py remove_scratch_wargame <id>`, which gives its number back too (2026-12-10), each a recipe over a reusable app; a range's site is `w<n>.range.fsl.aps.or.kr` under one DNS-only wildcard at the edge's internet address, served over HTTPS by the edge and then by the WAF's one default server, defended in `server.conf`. (2026-12-07, 2026-12-11)
 - The target boots the wargame's own image (`image` in its document); the WAF proxies to it over HTTPS without verifying its certificate when the wargame's port is 443 or 8443, over plain HTTP otherwise. (2026-12-09)
@@ -17066,3 +17069,64 @@ Tests: `platform/tests/test_guardrails.py` `test_a_page_in_colours_the_session_p
 `test_a_gradient_is_not_published_even_in_palette_colours`, `test_grey_text_is_not_published`,
 `test_a_glow_a_faint_card_shadow_low_contrast_and_too_many_accents_are_not_published`,
 `test_the_publish_hook_lets_the_page_through_when_its_own_checks_break`.
+
+## 2026-12-15 — The platform runs a year with no one watching: nightly backup, log retention, log retry (user-orders #216)
+
+An architecture audit (the user, 12-15: "저기서 문제점을 찾아 왜 뭐하고있어? 저기서 문제가 뭐야?") found three
+things that break a year of operation no one watches.
+
+**The platform VM dumps its store every night.** Until now only `bin/backup` run from the dev host over ssh took
+a dump, so a store broken between two hand-run backups lost everything since the last one. `cr-backup.timer`
+(`deploy/openstack/platform.yaml`) runs `cr-backup.service` at 04:00 UTC+9, before the 05:00 package window that
+may restart Docker, with `Persistent=true`. The service is `bin/backup` itself, run as root on the VM with
+`UMask=0077`: `/usr/bin/python3 /opt/cr/bin/backup --into /var/backups/cr --keep 14` and
+`CR_CERTIFICATES_EXEC="bash -s"`, so each night keeps the same `store-<stamp>.pgdump`, `probes-<stamp>.tar` and
+`certificates-<stamp>.tar` the dev host takes, in a directory only root reads (the dump holds the accounts'
+password hashes and the certificate archive their keys). `--into` is new: the directory a backup is kept in and
+thinned, `backups/` beside `bin/` when it is not given. `/var/backups/cr` lies outside the checkout a refresh
+moves. `sudo CR_CERTIFICATES_EXEC="bash -s" bin/backup --restore /var/backups/cr/store-<stamp>.pgdump` on the VM
+restores one, with `platform` stopped. These backups go with the VM when a replace deletes it; the replace still
+takes its own over ssh first. A VM booted before this entry gets the timer at its next `--replace`. Not measured:
+the size of 14 nights on the 60 GB disk (a store of 1.8 million detections dumped to 5.96 GB on 2026-11-26,
+before the store was pruned an hour after each close).
+
+**Elasticsearch deletes old logs.** Filebeat sets `setup.ilm.enabled: false` and nothing deleted an index, so a
+slot's one data stream grew for a year on the 60 GB disk. First checked: whether a stored result or debrief
+reads Elasticsearch. It does not. The judge keeps the edge's requests in the store (`KeptRequests`), alerts are
+store rows, and the retention timer freezes each round's score and debrief into its `RoundRecord`
+(`training/round/records.py`) before it drops the round's live rows `CR_RETAIN_CLOSED_MINUTES` (60) after the
+allocation closes; a record is served from that row alone for its 90 days (`RETAIN_RECORDS_DAYS`). So the
+retention need not match the 90 days; 30 days leave the operator a month of logs in Kibana. At every start
+`manage.py set_up_elasticsearch` (was `register_pipeline`) puts, after the ingest pipeline, from
+`telemetry/elastic.py`: the ILM policy `logs-retention` (hot: roll over after 7 days, `rollover_after`; delete 30
+days after the rollover, `retention_days`; both in `ElasticConfig`), an index template `commands` that makes
+`commands-*` a data stream under it (a plain index cannot roll over without an alias, and deleting a whole plain
+index would take the round being played), and the policy on every `logs-*` and `commands-*` data stream that
+already stands, since Filebeat's template gave those none. Filebeat's own template names the policy for `logs-*`
+(`index.lifecycle.name` in `setup.template.settings`). ILM never deletes a stream's write index, so a round in
+play keeps its records. A store from before this entry whose `commands-N` is a plain index keeps it, unmanaged,
+until a replace starts Elasticsearch empty. The isolation seam test now also holds `/_ilm/`,
+`/_index_template/` and `/_data_stream` to `telemetry/elastic.py`, and its index-pattern rule no longer reads an
+Elasticsearch template's `"index_patterns":` key as Kibana's index pattern. Not run against a live
+Elasticsearch: unit tests against the fake only.
+
+**Every forwarded log line waits for its receiver.** In `deploy/roles/infra/log-relay.conf` only the notices and
+the edge record had a queue of their own and endless retry; the ModSecurity, nginx access and error, Suricata,
+kali audit and edge access and error actions had none, so rsyslog suspended them and dropped what they were
+handed while the collector restarted, and a dropped alert line turns a detection O into X. Every `omfwd` action
+on the infra, the WAF (`log-shipper.conf`, which retried but in the main queue, holding up the WAF's own notices)
+and kali (`command-shipper.conf`) now has `queue.type="LinkedList"`, `action.resumeRetryCount="-1"` and
+`action.resumeInterval="5"`, in memory like the notices: 10000 lines a queue, 100000 for kali's audit records
+on both hops, as kali's own shipper already had. The infra, WAF and kali role images need a rebake to carry it.
+
+Tests: `platform/tests/test_roles.py`
+`test_every_line_a_role_forwards_waits_in_its_own_queue_and_is_sent_again_until_the_receiver_takes_it`;
+`platform/tests/seams/test_elastic_reads.py`
+`test_old_log_indices_are_deleted_after_the_retention_days_and_the_commands_take_the_same_policy`,
+`test_a_store_with_no_stream_yet_takes_the_policy_and_the_template_alone`,
+`test_a_retention_policy_elasticsearch_never_takes_is_reported_false_and_nothing_after_it_is_put`,
+`test_the_retention_outlasts_every_round_whose_records_are_still_read_from_elasticsearch`;
+`platform/tests/test_filebeat.py` `test_every_stream_filebeat_writes_takes_the_retention_policy_the_platform_registers`;
+`platform/tests/test_backup.py` `test_a_backup_kept_into_another_directory_thins_that_directory_alone`;
+`platform/tests/seams/test_platform_vm.py`
+`test_the_platform_vm_dumps_its_store_every_night_into_a_directory_only_root_reads_and_keeps_two_weeks`.

@@ -231,3 +231,30 @@ def test_the_platform_vm_upgrades_its_packages_only_in_one_nightly_window_and_ne
     reloaded = commands.index(["systemctl", "daemon-reload"])
     assert commands.index(["systemctl", "restart", "apt-daily-upgrade.timer"]) > reloaded
     assert reboot == ['Unattended-Upgrade::Automatic-Reboot "false";']
+
+def test_the_platform_vm_dumps_its_store_every_night_into_a_directory_only_root_reads_and_keeps_two_weeks():
+    import shlex
+
+    config = cloud_config()
+    files = {entry["path"]: entry["content"].splitlines() for entry in config["write_files"]}
+    commands = [list(map(str, command)) for command in config["runcmd"]]
+    service = files["/etc/systemd/system/cr-backup.service"]
+    timer = files["/etc/systemd/system/cr-backup.timer"]
+    [started] = [line.removeprefix("ExecStart=") for line in service if line.startswith("ExecStart=")]
+    command = shlex.split(started)
+
+    assert command[:2] == ["/usr/bin/python3", "/opt/cr/bin/backup"], (
+        "the nightly dump is bin/backup itself, so bin/backup --restore reads what it keeps")
+    assert command[command.index("--into") + 1] == "/var/backups/cr", "outside the checkout a refresh moves"
+    assert command[command.index("--keep") + 1] == "14"
+    assert "UMask=0077" in service, "the dump holds the accounts' password hashes and the certificates their keys"
+    assert 'Environment="CR_CERTIFICATES_EXEC=bash -s"' in service, "root on the VM reads /etc/letsencrypt itself"
+    assert not any(line.startswith("User=") for line in service), "only root reads /etc/letsencrypt"
+    assert {"Requires=docker.service"} <= set(service)
+    [calendar] = [line for line in timer if line.startswith("OnCalendar=")]
+    assert re.fullmatch(r"OnCalendar=\*-\*-\* 0[0-4]:\d\d Asia/Seoul", calendar), (
+        "before the 05:00 package window, which may restart Docker")
+    assert "Persistent=true" in timer, "a night the VM was off is dumped when it next boots"
+    assert ["systemctl", "enable", "--now", "cr-backup.timer"] in commands
+    assert commands.index(["systemctl", "enable", "--now", "cr-backup.timer"]) > commands.index(
+        ["systemctl", "daemon-reload"])

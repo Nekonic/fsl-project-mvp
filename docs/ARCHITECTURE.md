@@ -297,7 +297,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                alerts.py    라운드마다 AlertCursor 하나로 알림 수집과 읽기. 라운드 시작 30초 전부터 끝난 뒤 30초까지 찍힌 알림만 그 라운드에 두고(앞 라운드가 끝난 뒤 30초, 다음 라운드의 시작과는 겹치지 않음), 끝난 라운드는 그 끝까지 쪽수 제한 없이 읽음
                edge_log.py  edge 요청 기록(트래픽, 판정이 쓰는 출발지 요청과 행동 마커가 붙은 요청)
                command_log.py  kali에서 보내 온 명령 기록(auditd)을 commands-<slot> 인덱스에서 읽음
-               views.py     이벤트 피드와 그 스트림, 방어 쪽 알림 API와 트래픽 API(봇, 스태프, 테스트용, 콘솔은 트래픽의 차단된 IP만 읽음)   management/commands/  register_pipeline
+               views.py     이벤트 피드와 그 스트림, 방어 쪽 알림 API와 트래픽 API(봇, 스태프, 테스트용, 콘솔은 트래픽의 차단된 IP만 읽음)   management/commands/  set_up_elasticsearch
   training/    Django 앱 하나. models.py에 Wargame부터 Mistake까지 모든 훈련 기록
     content/   wargames.py(워게임과 버전 저장, revision, 내보내기, 가져오기, 지우기, 통과한 버전 고르기)
                catalog.py(워게임 문서에서 목표, 케이스, 판정을 만들고 공용 고객 파일 읽기, limit_floor_rpm)  problems.py(중첩 문서, revision,
@@ -1290,6 +1290,7 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
   룰 기록은 WAF와 센서에 먼저 쓰고, 그 결과를 짧은 트랜잭션에서 버전 확인과 함께 기록함. 같은 라운드와 엔진의
   적용은 프로세스 안의 잠금(`training/defence/rules.py`의 `engine_held`)으로 차례를 지킴.
 - 백업은 `bin/backup`(`pg_dump -Fc`, `backups/store-<UTC+9 시각>.pgdump`), 복원은 `bin/backup --restore`임.
+  플랫폼 VM의 `cr-backup.timer`가 매일 04:00(UTC+9) VM 안에서 `bin/backup --into /var/backups/cr --keep 14`를 돌림.
   `bin/cloud up --replace`는 이전 VM을 백업하고 새 VM에 복원함. 이전 VM이 아직 SQLite면 `db-<UTC+9 시각>.sqlite3`로
   받고, 새 VM에서 `manage.py load_sqlite_store`가 PostgreSQL로 옮김. 새 VM은 이전 VM 옆에 다른 stack 이름으로
   만들고, API가 응답한 뒤에 이전 stack을 지움(`docs/OPENSTACK.md` §5.3). 백업은 `auth_user` 밖의 행이나 첫

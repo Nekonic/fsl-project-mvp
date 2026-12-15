@@ -295,7 +295,16 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 DB는 플랫폼 VM의 `cr-postgres` 컨테이너(PostgreSQL 18.4, 볼륨 `cr_storedata`)입니다. 계정, range 사용 기록, 라운드,
 공격 기록, 탐지 기록, 목표, 룰 버전, 룰 테스트, 워게임 버전이 여기에 있습니다. 워게임 버전 점검이 기록한 probes는
 볼륨 `cr_platformdata`의 `/data/probes`에 있고, 백업은 이것도 같은 시각 이름으로 함께 받습니다. Elasticsearch 데이터는
-백업하지 않습니다.
+백업하지 않습니다. 로그 인덱스는 rollover 뒤 30일이 지나면 Elasticsearch가 지웁니다(`docs/DECISIONS.md` 2026-12-15).
+
+### 매일 백업
+
+플랫폼 VM의 `cr-backup.timer`가 매일 04:00(UTC+9)에 VM 안에서 root로 `bin/backup --into /var/backups/cr --keep 14`를
+돌립니다. 아래 백업과 같은 `store-<시각>.pgdump`, `probes-<시각>.tar`, `certificates-<시각>.tar`가 `/var/backups/cr`(root만
+읽음)에 쌓이고 최근 14개만 남습니다. VM이 꺼져 있던 날은 다음 부팅 때 받습니다. 결과는
+`sudo journalctl -u cr-backup.service`에 있습니다. `bin/cloud up --replace`로 VM을 새로 만들면 이 디렉터리도 함께 없어지므로,
+VM을 지우기 전 백업은 아래처럼 개발 호스트로 받습니다. 이 timer는 VM을 처음 만들 때 설치되므로
+2026-12-15 전에 만든 VM에는 `--replace` 뒤에 생깁니다.
 
 ### 백업
 
@@ -331,6 +340,15 @@ CR_PROBES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker compose -f /
 CR_CERTIFICATES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo bash -s" \
   bin/backup --restore backups/store-20261126T110000+0900.pgdump
 ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS 'cd /opt/cr && sudo docker compose start platform'
+```
+
+매일 백업 하나로 되돌릴 때는 VM 안에서 같은 명령을 돌립니다.
+
+```bash
+ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS
+cd /opt/cr && sudo docker compose stop platform
+sudo CR_CERTIFICATES_EXEC="bash -s" bin/backup --restore /var/backups/cr/store-20261215T040000+0900.pgdump
+sudo docker compose start platform
 ```
 
 `platform`을 먼저 멈춰야 합니다(2026-12-13 전 체크아웃이면 `refill`도 함께). 남은 연결이 잠금을 쥐고 있으면 복원은 그 잠금을 300초까지 기다리고,

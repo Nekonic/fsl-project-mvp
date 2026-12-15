@@ -205,6 +205,59 @@ def test_a_pipeline_elasticsearch_never_takes_is_reported_false(tmp_path):
     assert len(es.put) == 3
 
 
+def test_old_log_indices_are_deleted_after_the_retention_days_and_the_commands_take_the_same_policy():
+    config = ElasticConfig(url=URL, retention_days=30, rollover_after="7d")
+    es = FakeElastic(streams=["commands-2", "logs-2-sensors", "logs-edge-2"])
+
+    with patch("telemetry.elastic.requests.put", es.put_pipeline), \
+            patch("telemetry.elastic.requests.get", es.get_streams):
+        assert elastic.register_retention(config, tries=1, pause=lambda _: None) is True
+
+    put = {url: json.loads(body) for url, body in es.put}
+    assert put[f"{URL}/_ilm/policy/logs-retention"] == {"policy": {"phases": {
+        "hot": {"actions": {"rollover": {"max_age": "7d"}}},
+        "delete": {"min_age": "30d", "actions": {"delete": {}}}}}}, (
+        "a slot's stream is one index that grows for a year unless it rolls over; only rolled-over indices "
+        "are deleted, so the round being played never loses its records")
+    assert put[f"{URL}/_index_template/commands"] == {
+        "index_patterns": ["commands-*"], "data_stream": {}, "priority": 150,
+        "template": {"settings": {"index.lifecycle.name": "logs-retention"}}}, (
+        "a plain commands-<slot> index cannot roll over without an alias, so it is made a data stream")
+    assert es.asked == [f"{URL}/_data_stream/logs-*,commands-*"]
+    assert put[f"{URL}/commands-2,logs-2-sensors,logs-edge-2/_settings"] == {"index.lifecycle.name": "logs-retention"}, (
+        "a store made before the policy holds streams Filebeat's template gave no policy")
+
+
+def test_a_store_with_no_stream_yet_takes_the_policy_and_the_template_alone():
+    es = FakeElastic()
+
+    with patch("telemetry.elastic.requests.put", es.put_pipeline), \
+            patch("telemetry.elastic.requests.get", es.get_streams):
+        assert elastic.register_retention(ElasticConfig(url=URL), tries=1, pause=lambda _: None) is True
+
+    assert [url for url, _ in es.put] == [f"{URL}/_ilm/policy/logs-retention", f"{URL}/_index_template/commands"]
+
+
+def test_a_retention_policy_elasticsearch_never_takes_is_reported_false_and_nothing_after_it_is_put():
+    es = FakeElastic(put_status=500, streams=["logs-1-sensors"])
+
+    with patch("telemetry.elastic.requests.put", es.put_pipeline), \
+            patch("telemetry.elastic.requests.get", es.get_streams):
+        assert elastic.register_retention(ElasticConfig(url=URL), tries=2, pause=lambda _: None) is False
+
+    assert [url for url, _ in es.put] == [f"{URL}/_ilm/policy/logs-retention"] * 2
+    assert es.asked == []
+
+
+def test_the_retention_outlasts_every_round_whose_records_are_still_read_from_elasticsearch():
+    from django.conf import settings
+
+    held = ElasticConfig().retention_days * 24 * 60
+    assert held > 10 * settings.RETAIN_CLOSED_MINUTES, (
+        "a round's live rows, the only ones read from Elasticsearch, go 60 minutes after its allocation "
+        "closes; the result and debrief after that are the frozen round record in the store")
+
+
 def test_the_shipped_pipeline_file_is_the_one_the_config_points_at():
     from cr import config
 

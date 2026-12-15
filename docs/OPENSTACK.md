@@ -1507,6 +1507,15 @@ The server's cloud-init does these steps:
    (`Unattended-Upgrade::Automatic-Reboot "false"`); a pending reboot shows as
    `/var/run/reboot-required` (`docs/DECISIONS.md` 2026-12-10 "Platform VM
    updates run in a nightly window").
+   It enables `cr-backup.timer`, which runs `cr-backup.service` at 04:00
+   UTC+9 (`Persistent=true`, so a night the VM was off is caught up at the
+   next boot): as root with `UMask=0077`, `/usr/bin/python3
+   /opt/cr/bin/backup --into /var/backups/cr --keep 14` with
+   `CR_CERTIFICATES_EXEC="bash -s"`, the same store, probes and certificates
+   archives the dev host takes over ssh, kept in a directory only root reads,
+   the newest 14 (`docs/DECISIONS.md` 2026-12-15 "The platform VM dumps its
+   store every night"). A platform VM booted before 2026-12-15 gets the timer
+   at its next `bin/cloud up --replace`.
 8. Installs uv from its GitHub release tarball, pinned to one version and
    checked against that tarball's SHA-256, into `/usr/local/bin/uv` [U2].
 9. Makes `/opt/cr/.venv` in the background (the unit `cr-venv`):
@@ -2041,6 +2050,34 @@ about an hour of closed allocations plus the open ones, and the round records
 of the last 90 days.
 The store is copied back with `scp` and put in place while `platform` is
 stopped.
+
+The VM's own nightly backups lie in `/var/backups/cr` and go with the VM when
+a replace deletes it; the backup the replace takes over ssh is the one it
+restores. One of them is restored on the VM itself, with `platform` stopped:
+
+```bash
+cd /opt/cr && sudo docker compose stop platform
+sudo CR_CERTIFICATES_EXEC="bash -s" bin/backup --restore /var/backups/cr/store-<stamp>.pgdump
+sudo docker compose start platform
+```
+
+or copied to the dev host's `backups/` (`scp`, then `sudo` on the VM to read
+it), where `bin/platform-rebuild` takes the newest that holds rows.
+
+Elasticsearch keeps the logs 30 days (`retention_days` of `ElasticConfig` in
+`platform/cr/config.py`). At every start the platform's `set_up_elasticsearch`
+command puts, after the ingest pipeline, the ILM policy `logs-retention`
+(roll a stream's write index over after 7 days, delete a rolled-over index 30
+days after its rollover), an index template that makes `commands-*` a data
+stream under that policy, and the policy on every `logs-*` and `commands-*`
+data stream that stands already; Filebeat's own template names the policy for
+`logs-*` (`setup.template.settings` in `deploy/filebeat/filebeat.yml`). The
+index being written is never deleted, so a round being played keeps its
+records; a result or debrief read later is the round's record in the store
+(`RoundRecord`), never Elasticsearch. A store from before 2026-12-15 whose
+`commands-N` is a plain index keeps it, unmanaged, until a replace starts
+Elasticsearch empty (`docs/DECISIONS.md` 2026-12-15 "Elasticsearch deletes
+logs after 30 days").
 
 **An unpushed commit (`--sideload NAME=TARBALL`).** Sideloading means loading a
 Docker image from a tarball instead of pulling it from GHCR. Both
@@ -2637,7 +2674,10 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
   collector, tcp 5140 over `cr-mgmt`, under the sender names `waf-<n>` and
   `infra-<n>`; the collector writes stack N's lines to `logs-N-*`, kali's command
   records to `commands-N` and the edge's record of every request to `logs-edge-N`,
-  which the defender's Kibana space does not read.
+  which the defender's Kibana space does not read. Every forwarding action on
+  kali, the WAF and the infra has its own in-memory queue (`LinkedList`) and
+  retries without end every 5 s, so lines sent while the collector restarts
+  wait instead of being dropped (`docs/DECISIONS.md` 2026-12-15).
 - The target VM boots the wargame's own image and serves its site on its
   `web` address and the wargame's `port` (`SITE_ADDRESS`, `SITE_PORT` in
   `/etc/slot.env`). The platform judges it only through the image's judge

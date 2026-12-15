@@ -460,6 +460,20 @@ def test_kali_and_the_waf_send_their_notices_to_the_infra_on_the_log_path_they_a
     assert waf.index(notices.TAG) < waf.index('ruleset(name="waf-logs")'), "the WAF's own logger lines take the default ruleset"
 
 
+def test_every_line_a_role_forwards_waits_in_its_own_queue_and_is_sent_again_until_the_receiver_takes_it():
+    for role_file in ("infra/log-relay.conf", "waf/log-shipper.conf", "kali/command-shipper.conf"):
+        forwarding = re.findall(r'action\(type="omfwd"[^)]*\)', text(role_file))
+
+        assert forwarding, role_file
+        for action in forwarding:
+            assert 'queue.type="LinkedList"' in action and 'action.resumeRetryCount="-1"' in action, (
+                f"{role_file}: {action}; an action with no queue of its own and no endless retry drops what it is "
+                "handed while the collector restarts, and a dropped alert line turns a detection O into X")
+            assert 'action.resumeInterval="5"' in action, action
+            assert int(re.search(r'queue\.size="(\d+)"', action)[1]) >= 10000, action
+            assert "queue.filename" not in action, "the notices' queues are in memory, and so are the logs'"
+
+
 def test_the_infra_tells_the_platform_its_edge_loaded_only_once_its_relay_runs():
     boot = text("infra/slot-boot")
 

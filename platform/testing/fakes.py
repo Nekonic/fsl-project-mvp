@@ -127,6 +127,8 @@ class FakeElastic:
     posted: list[tuple[str, dict]] = field(default_factory=list)
     put: list[tuple[str, bytes]] = field(default_factory=list)
     put_status: int = 200
+    streams: list[str] = field(default_factory=list)
+    asked: list[str] = field(default_factory=list)
 
     def add(self, doc_id: str, source: dict, ingested: str | None = None) -> "FakeElastic":
         self.documents.append({"_id": doc_id, "_source": source, INGESTED: ingested or source.get("@timestamp")})
@@ -146,6 +148,12 @@ class FakeElastic:
     def put_pipeline(self, url: str, data: bytes = b"", timeout: float = 0.0, headers=None) -> FakeResponse:
         self.put.append((url, data))
         return FakeResponse(status_code=self.put_status)
+
+    def get_streams(self, url: str, timeout: float = 0.0) -> FakeResponse:
+        self.asked.append(url)
+        if not self.streams:
+            return FakeResponse(status_code=404)
+        return FakeResponse(body={"data_streams": [{"name": name} for name in self.streams]})
 
 
 def _sorted_by(body: dict) -> str:

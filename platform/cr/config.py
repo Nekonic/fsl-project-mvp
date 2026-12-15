@@ -88,6 +88,11 @@ class ElasticConfig:
     edge_index: str = "logs-edge-{slot}"
     pipeline_file: str = str(SOURCE / "deploy/elastic/ingest-pipeline.json")
     pipeline: str = "geoip"
+    lifecycle: str = "logs-retention"
+    retention_days: int = 30
+    rollover_after: str = "7d"
+    command_template: str = "commands"
+    retained: tuple[str, ...] = ("logs-*", "commands-*")
 
     def index_of(self, slot: int) -> str:
         return self.slot_index.format(slot=slot)
