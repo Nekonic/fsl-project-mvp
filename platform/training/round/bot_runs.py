@@ -7,7 +7,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
+from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from cr import errors
@@ -27,6 +29,8 @@ NOTE_TEXT_MAX = 2000
 EARLY_END_GRACE_S = 60
 CLOSING_WAIT = timedelta(seconds=660)
 SIDE_PROMPTS = {"attack": "attacker", "defence": "defender"}
+BOT_USERS = 8
+DEFAULT_RUNS_AT_ONCE = 2
 
 
 @dataclass(frozen=True)
@@ -75,6 +79,29 @@ def queue(found: Round) -> list[BotRun]:
     if made:
         transaction.on_commit(told_queued)
     return made
+
+
+def runs_at_once() -> int:
+    asked = settings.BOT_RUNS_MAX
+    return DEFAULT_RUNS_AT_ONCE if asked < 1 else min(asked, BOT_USERS)
+
+
+def seats_of(found: Round) -> int:
+    return Player.objects.filter(round=found, client=BOT).exclude(step="").count()
+
+
+def seats_held(apart_from: Round, now: datetime) -> int:
+    playing = BotRun.objects.filter(Q(status=RUNNING) | Q(status=QUEUED, player__round__phase=Phase.RUNNING.value))
+    closing = BotRun.objects.filter(status=FINISHED, exit__in=ROUND_END_EXITS, finished__gt=now - CLOSING_WAIT)
+    starting = Player.objects.filter(round__phase=Phase.STARTING.value, client=BOT).exclude(step="")
+    return (playing.count() + sum(1 for run in closing if writing(run, now))
+            + starting.exclude(round=apart_from).count())
+
+
+def refuse_when_full(found: Round) -> None:
+    wanted = seats_of(found)
+    if wanted and seats_held(found, timezone.now()) + wanted > runs_at_once():
+        raise errors.Conflict(code="bot_runs_full")
 
 
 def told_status(run: BotRun, status: str) -> None:

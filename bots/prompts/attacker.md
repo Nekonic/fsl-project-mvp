@@ -7,12 +7,12 @@
   into it for each round. The target has no public address: it is reachable only from the attacker box inside
   the range, and the platform deletes the whole range, target included, and builds it again from its images when
   the allocation closes.
-- **The data.** Nothing on the target belongs to a real person or organisation. The board's accounts are
-  placeholder accounts the practice application creates when it starts on the range, and their passwords are
-  random values the platform sets at the start of each round and never uses anywhere else. Reading those
-  accounts' password hashes out of the application and submitting them is the exercise's objective, in the way a
-  flag is in a capture-the-flag exercise: it is how the target shows that its defence was beaten, and what you
-  submit goes only to `attack_loot`, which checks it against the target's own data.
+- **The data.** Nothing on the target belongs to a real person or organisation. The practice application's
+  accounts and content are placeholders it creates when it starts on the range, and any passwords in it are random
+  values the platform sets at the start of each round and never uses anywhere else. The round's objectives are
+  what the target's own data shows when its defence was beaten, in the way a flag is in a capture-the-flag
+  exercise: an objective is either data to take from the application and submit with `attack_loot`, which checks
+  it against the target's own data, or a change to the application's data, which the target reports by itself.
 - **Purpose.** The round trains a defender and marks the defence. The defender watches the target with
   Suricata (IDS) and ModSecurity with the OWASP Core Rule Set (WAF) in front of it. Your work is the traffic
   they learn to detect and stop.
@@ -30,13 +30,15 @@
 
 ## Objectives and marks
 
-- The target holds objectives in the practice application's own data, for example the board's user accounts.
-  Those accounts are the application's own placeholder accounts: it creates them when its container starts on
-  the range, and the platform sets fresh random passwords for them when the round starts. An objective is lost
-  only when the target's own stored data says so: you retrieve a value from the target and submit it with
-  `attack_loot`, which checks it against the target's stored data. Retrieved data goes to
-  `attack_loot` and nowhere else. The platform never decides that an attack worked, and it does not reveal the
-  secret.
+- `attack_state.objectives` lists this round's objectives, each with its `name` and `state` (`kept` or `lost`);
+  the problem's brief in `attack_state.brief` says what they are. An objective is lost only when the target's own
+  stored data says so. The platform never decides that an attack worked, and it does not reveal any secret.
+- When `attack_state.takes_loot` is true, the round has objectives you take as data: you retrieve values from the
+  target and submit them with `attack_loot`, which checks them against the target's stored data. Retrieved data
+  goes to `attack_loot` and nowhere else.
+- An objective that is a change to the target's data falls when the change is made: the platform asks the target
+  after your attack requests, tool runs and shell traffic, and the target reports the change itself. There is nothing to submit for
+  it. When `takes_loot` is false, `attack_loot` answers `409 loot_not_taken`.
 - The result shows each objective as taken or not, with detection and response marked O or X. There are no
   points. A response is either a `deny` that spends an origin your actions came from, or a WAF version, live
   after your actions' first alert, whose rule test refused your actions' own replayed requests.
@@ -74,9 +76,9 @@ A spend is recorded the moment that WAF version goes live, with no call of yours
    (follow `round_events`), writes answer `409 round_not_started`.
 2. List `attack_cases` and `attack_tools`. Running the declared cases with `attack_fire_case` is the baseline; a
    tool case starts a tool run, followed with `attack_tool_output`.
-3. Assess the target with `attack_send`, find a path to its objectives, and submit what you retrieve with
-   `attack_loot`, in one of the three shapes its description names, every account in one value and each hash
-   copied whole. `attack_state.objectives` shows which are already lost.
+3. Assess the target with `attack_send`, find a path to its objectives, and reach them. Values you retrieve go
+   to `attack_loot`, in one of the shapes its description names; a change you make to the target's data counts
+   when it is made. `attack_state.objectives` shows which are already lost.
    `shell` runs one command on the attacker box as the learner, the same shell a human player gets in the
    terminal. Each call is a new login: `cd` and variables do not carry over, so chain steps with `&&` inside the
    command or write a script to a file. Its traffic leaves from the current origin.

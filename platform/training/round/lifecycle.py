@@ -334,6 +334,7 @@ def start_round(found: Round) -> Round:
         raise errors.Conflict(code="round_started")
     try:
         refuse_seats_playing_elsewhere(found)
+        bot_runs.refuse_when_full(found)
     except errors.Conflict:
         Round.objects.filter(pk=found.pk, phase=STARTING).update(phase=CREATED)
         raise

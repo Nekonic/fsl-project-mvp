@@ -120,7 +120,9 @@ The attack bot's baseline is firing the declared cases with `attack_fire_case`. 
 attacker took, each marked for detection and response. Free actions (`attack_send`, tool runs, and shell traffic,
 which the platform reads from the edge's record of every request) are attributed by source address and time
 and appear under `free_actions` in the score. Objectives are lost
-only when the target's own data says so. `attack_loot`'s description names the three shapes the target accepts (`{"<username>": "<hash>"}`,
+only when the target's own data says so: when `attack_state.takes_loot` is true some are values taken from the target and
+submitted with `attack_loot`, and an objective the target judges by a change to its data falls when the change is made,
+with nothing to submit (`attack_loot` answers `409 loot_not_taken` on a round that takes no loot). `attack_loot`'s description names the three shapes the target accepts (`{"<username>": "<hash>"}`,
 `[["<username>", "<hash>"]]`, `[{"username", "hash"}]`, each hash copied whole); a single `{username, hash}`
 object or dump text matches nothing (round 880: eight such submissions refused).
 
@@ -236,7 +238,7 @@ round ends takes the round's end reason as its exit (`forfeit_attack`, `time_lim
 `CLOSING_WAIT`) its debrief line has `writing: true`, the debrief says the bot is still writing, and the debrief and
 record pages read again when the round's event stream tells the run's status (`player.bot_run`, at the claim, a stop and the finish, and once more when `CLOSING_WAIT` runs out with no closing, from a timer the round's end arms, so a launcher that died does not leave the debrief writing) until the closing lands (round 901 opened with no closing for 90 s); the stream stays open until the round is judged and no run is still writing. A run that outlasts `CR_BOT_RUN_SECONDS` (two hours) is stopped as `timed_out`: SIGTERM, which
 `sudo` passes on, then after 15 s SIGKILL to every process of the run's `botN` uid; a launcher that
-restarts marks the runs it held `launcher_restarted`. `CR_BOT_RUNS_MAX` runs at once: 2 in `compose.yaml`, and on the cloud `platform.bot_runs` of `cloud.yaml` (5), which a rebuild and `up --refresh` write into `/opt/cr/.env`. Each run at once plays as one of the image's eight bot users (`bot0` to `bot7`), so 8 is the most: `cloud.yaml` refuses more, and the launcher logs a value above its users (it plays as many as it has) or below 1 (it plays the default 2).
+restarts marks the runs it held `launcher_restarted`. `CR_BOT_RUNS_MAX` runs at once: 2 in `compose.yaml`, and on the cloud `platform.bot_runs` of `cloud.yaml` (5), which a rebuild and `up --refresh` write into `/opt/cr/.env`. Each run at once plays as one of the image's eight bot users (`bot0` to `bot7`), so 8 is the most: `cloud.yaml` refuses more, and the launcher logs a value above its users (it plays as many as it has) or below 1 (it plays the default 2). The platform reads the same `CR_BOT_RUNS_MAX` with the same bounds and refuses a round's start with `409 bot_runs_full`, starting nothing, while the runs queued or running for running rounds, the runs still writing their closing and the bot seats of other rounds being started already fill it together with the new round's bot seats.
 
 Every approved account may open a round with a launched bot, while the bots run on one person's Claude Code login.
 

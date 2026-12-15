@@ -201,6 +201,7 @@ def test_the_bot_runs_at_once_reach_the_platform_from_cloud_yaml_on_a_rebuild_an
 
     assert "CR_BOT_RUNS_MAX=%bot_runs%" in template
     assert composed.services()["bots"]["environment"]["CR_BOT_RUNS_MAX"] == "${CR_BOT_RUNS_MAX:-2}"
+    assert composed.services()["platform"]["environment"]["CR_BOT_RUNS_MAX"] == "${CR_BOT_RUNS_MAX:-2}"
     assert "CR_BOT_RUNS_MAX={cloud.bot_runs}" in (ROOT / "bin/platform-rebuild").read_text()
 
 

@@ -6465,6 +6465,7 @@ components:
       - apply_refused
       - attacker_unavailable
       - blank
+      - bot_runs_full
       - check_running
       - conflict
       - creator_unseated

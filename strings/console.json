@@ -445,6 +445,7 @@
   "error.step_not_allowed": "이 문제에서 고를 수 없는 봇 단계입니다.",
   "error.problem_not_allowed": "1:1 대전은 문제를 고르지 않고 워게임으로만 엽니다.",
   "error.unknown_bot_run": "없는 봇 실행입니다.",
+  "error.bot_runs_full": "지금은 봇이 모두 다른 라운드에 있어 시작할 수 없습니다. 잠시 뒤 다시 시작하세요.",
   "error.unknown_record": "없는 기록입니다.",
   "error.vpn_ports_full": "VPN 포트가 모두 배정되어 새 프로필을 발급할 수 없습니다. 관리자에게 문의하세요.",
   "nav.access": "내 PC 접속",

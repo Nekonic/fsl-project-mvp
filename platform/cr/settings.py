@@ -14,6 +14,7 @@ SLOW_REQUEST_SECONDS = 3.0
 PVP_TIME_LIMIT_SECONDS = int(os.environ.get("CR_PVP_TIME_LIMIT_SECONDS") or 900)
 RETAIN_RECORDS_DAYS = 90
 BOT_LAUNCHER_KEY = ""
+BOT_RUNS_MAX = int(os.environ.get("CR_BOT_RUNS_MAX") or 2)
 BOT_LAUNCHER_KEY_FILE = Path(os.environ.get("CR_BOT_LAUNCHER_KEY_FILE") or "/run/secrets/bots_launcher_key")
 
 DEBUG = os.environ.get("DJANGO_DEBUG", "") == "1"

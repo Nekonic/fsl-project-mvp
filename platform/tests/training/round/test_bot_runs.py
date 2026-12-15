@@ -1,9 +1,11 @@
 import pytest
 from rest_framework.test import APIClient
 
+from tests.shape import refused
 from tests.training.round.conftest import bot_round, pvp, url
 from training.models import BotRun, Player, Round
 from telemetry.models import Event
+from training.round import allocation as allocations
 from training.round import bot_runs, debrief
 from training.round import lifecycle as service
 from training.round.serializers import PlayerLine
@@ -132,6 +134,67 @@ def test_a_bot_that_never_reports_its_closing_stops_being_shown_as_writing(start
 
     assert line["writing"] is False
     assert kept["bots"][0]["writing"] is False
+
+
+def second_bot_round(cloud, problem, make_user):
+    cloud.slots = 3
+    defender = make_user("second-defender")
+    held = allocations.open_allocation(defender, "w1")
+    made = service.create_round(held, problem.pk, "def_vs_bot",
+                                {"attack": {"bot": {"step": "1"}}, "defence": {"username": defender.username}}).round
+    client = APIClient()
+    client.force_authenticate(defender)
+    return made, client
+
+
+def test_a_bot_round_is_refused_at_its_start_while_every_bot_run_at_once_is_held(
+        started, cloud, bot_problem, make_user, settings):
+    settings.BOT_RUNS_MAX = 1
+    waiting, client = second_bot_round(cloud, bot_problem, make_user)
+
+    answer = client.post(url(waiting, "start/"))
+    waiting.refresh_from_db()
+
+    refused(answer, 409, "bot_runs_full")
+    assert (waiting.phase, waiting.started, waiting.ends_at, waiting.baseline) == ("created", None, None, None)
+    assert not BotRun.objects.filter(player__round=waiting).exists()
+    assert not Event.objects.filter(round_id=waiting.pk, kind="round.starting").exists()
+
+
+def test_a_bot_round_under_the_bot_runs_at_once_starts_and_queues_its_run(started, cloud, bot_problem, make_user, settings):
+    settings.BOT_RUNS_MAX = 2
+    waiting, client = second_bot_round(cloud, bot_problem, make_user)
+
+    answer = client.post(url(waiting, "start/"))
+
+    assert answer.json() == {"phase": "running"}
+    assert BotRun.objects.filter(status="queued").count() == 2
+
+
+def test_a_bot_still_writing_its_closing_holds_its_run_until_the_launcher_reports_it(
+        started, cloud, launcher, bot_problem, make_user, settings):
+    settings.BOT_RUNS_MAX = 1
+    run = claim(launcher).json()["run"]
+    service.end_round(started, "forfeit_attack")
+    waiting, client = second_bot_round(cloud, bot_problem, make_user)
+
+    while_writing = client.post(url(waiting, "start/"))
+    launcher.post(f"/api/bot-runs/{run}/finish/", {"exit": "forfeit_attack", "turns": 3, "cost_usd": 0.1,
+                                                   "closing": "done"}, format="json",
+                  HTTP_AUTHORIZATION=f"Bearer {KEY}")
+    after_it = client.post(url(waiting, "start/"))
+
+    refused(while_writing, 409, "bot_runs_full")
+    assert after_it.json() == {"phase": "running"}
+
+
+def test_the_bot_runs_at_once_follow_the_launcher_s_bounds(settings):
+    held = []
+    for asked in (0, -1, 1, 5, 8, 10):
+        settings.BOT_RUNS_MAX = asked
+        held.append(bot_runs.runs_at_once())
+
+    assert held == [2, 2, 1, 5, 8, 8]
 
 
 def waited_claim(client, wait_s, key=KEY):

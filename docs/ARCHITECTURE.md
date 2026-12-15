@@ -488,7 +488,7 @@ sequenceDiagram
   O->>R: GET /api/rounds/<r>/score/
 ```
 
-- 시작 조건: 비어 있는 사람 플레이어가 없어야 하고(`players_open`), slot이 준비돼 있어야 하며, 채점 라운드는 목표를
+- 시작 조건: 비어 있는 사람 플레이어가 없어야 하고(`players_open`), 봇 자리가 있으면 동시에 도는 봇 실행(`CR_BOT_RUNS_MAX`)에 자리가 남아야 하고(`bot_runs_full`), slot이 준비돼 있어야 하며, 채점 라운드는 목표를
   잃은 적 없는 할당이어야 함(`objective_fallen`). `judge_files`에 `reset`을 적은 워게임(reset이 라운드마다 값을
   새로 정함)은 이 조건이 없고, 할당 응답의 `objective_fallen`이 라운드 만들기 전에 이를 알려 줌.
 - 종료 이유: `time_limit`, `defender_failed`(사람 방어자의 실수 3회), `all_objectives_lost`, `origins_spent`(정상

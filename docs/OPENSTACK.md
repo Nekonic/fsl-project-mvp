@@ -1562,7 +1562,9 @@ with a launched bot (DECISIONS 2026-12-03). How many bot runs play at once
 (a bot round takes one run) is `platform.bot_runs` in `cloud.yaml` (5 in
 `cloud.example.yaml`, 2 when left out, at most 8, the bot users of the bots
 image): a rebuild and `up --refresh` write it
-into `/opt/cr/.env` as `CR_BOT_RUNS_MAX` (DECISIONS 2026-12-06). **(this
+into `/opt/cr/.env` as `CR_BOT_RUNS_MAX` (DECISIONS 2026-12-06), which both the
+`bots` and the `platform` service read: a bot round's start answers
+`409 bot_runs_full` while those runs are held (DECISIONS 2026-12-15). **(this
 cloud)** `bot_runs: 5`, the token from the user's Claude Code login on cr-dev.
 
 The `bots` service calls the platform by its compose name, so the stack writes
