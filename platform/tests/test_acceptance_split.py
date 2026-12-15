@@ -36,7 +36,7 @@ def test_every_module_runs_in_exactly_one_process(workers):
 
 @pytest.mark.parametrize("workers", [1, 2, 3])
 def test_a_run_limited_to_some_modules_plans_those_and_no_others(workers):
-    only = {"test_board", "test_pvp", "test_geoip_durable"}
+    only = {"test_w1_alerts", "test_pvp", "test_geoip_durable"}
     together, after = split.plan(workers, only=only)
 
     ran = [module for process in together + after for module in process.modules]
@@ -47,13 +47,13 @@ def test_a_run_limited_to_some_modules_plans_those_and_no_others(workers):
 
 
 def test_a_module_named_by_its_file_runs_that_module():
-    assert split.requested_modules("test/test_pvp.py,test_board") == {"test_pvp", "test_board"}
+    assert split.requested_modules("test/test_pvp.py,test_w1_alerts") == {"test_pvp", "test_w1_alerts"}
     assert split.requested_modules("") == set()
 
 
 def test_a_run_limited_to_a_name_that_is_no_module_is_refused_before_it_starts():
     with pytest.raises(ValueError, match="test_no_such_module"):
-        split.requested_modules("test_board,test_no_such_module")
+        split.requested_modules("test_w1_alerts,test_no_such_module")
 
     assert split.main(["--only", "test_no_such_module.py"]) == 2, (
         "a run of no module reported 0 passed, 0 failed as if the module had passed"
@@ -78,8 +78,8 @@ def test_the_red_team_run_is_shared_by_the_modules_that_read_it():
     shared = split.shared_by_module()
 
     assert "full_run" in shared["test_acceptance"]
-    assert "full_run" in shared["test_board"]
-    assert "board_round" in shared["test_board_loot"]
+    assert "full_run" in shared["test_w1_alerts"]
+    assert "w1_round" in shared["test_w1_loot"]
     assert shared["test_window_correlation"] == {"terminal_windows"}
     assert not shared["test_concurrent_rounds"], (
         "a helper's argument was read as the red-team fixture"
@@ -112,7 +112,7 @@ def test_the_modules_that_hold_two_sessions_take_two_slots_and_start_first(worke
 
 def test_a_group_starts_only_when_the_slots_it_holds_are_free():
     two = split.Process("group 1", "worker", ["test_concurrent_rounds"], 90, 2)
-    one = split.Process("group 2", "worker", ["test_board"], 30, 1)
+    one = split.Process("group 2", "worker", ["test_w1_alerts"], 30, 1)
 
     assert split.next_to_start([two, one], 2) is two
     assert split.next_to_start([two, one], 1) is one

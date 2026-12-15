@@ -5,7 +5,7 @@ from scoring import baseline as referee
 from scoring import losses
 from telemetry import events as log
 from telemetry import edge_log
-from tests.scoring.targets import TRUTH, board_target
+from tests.scoring.targets import TRUTH, w1_target
 from tests.training.attack.conftest import url
 from training.attack import actions
 from training.attack import missions
@@ -33,7 +33,7 @@ def sandbox(attacker):
     found = attacker.round
     found.matchup = "sandbox"
     found.save(update_fields=["matchup"])
-    referee.take_baseline(found, board_target())
+    referee.take_baseline(found, w1_target())
     return found
 
 

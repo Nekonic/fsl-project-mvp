@@ -102,9 +102,9 @@ def test_the_sent_action_is_a_free_action_record_with_no_verdict(as_attacker, at
 def test_a_case_names_the_round_s_site_in_its_headers_through_the_site_placeholder():
     case = {"name": "c", "request": {"path": "/", "headers": {"Origin": "https://{site}", "Referer": "https://{site}/posts/16/"}}}
 
-    sent = service.on_site(case, "board.range.example.org")
+    sent = service.on_site(case, "w1.range.example.org")
 
-    assert sent["request"]["headers"] == {"Origin": "https://board.range.example.org",
-                                          "Referer": "https://board.range.example.org/posts/16/",
-                                          "Host": "board.range.example.org"}
+    assert sent["request"]["headers"] == {"Origin": "https://w1.range.example.org",
+                                          "Referer": "https://w1.range.example.org/posts/16/",
+                                          "Host": "w1.range.example.org"}
     assert case["request"]["headers"]["Origin"] == "https://{site}", "the declared case is left as declared"

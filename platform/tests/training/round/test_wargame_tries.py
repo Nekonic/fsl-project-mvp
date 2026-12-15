@@ -6,7 +6,7 @@ import pytest
 from django.utils import timezone
 
 from testing.fakerange import BR_CUSTOMERS, OK_PAGE, US_CUSTOMERS
-from testing.fakes import BOARD_TRUTH, FakeElastic, FakeRunner, JUDGE_CHECK, NOTHING_LOST
+from testing.fakes import W1_TRUTH, FakeElastic, FakeRunner, JUDGE_CHECK, NOTHING_LOST
 from tests import examples
 from tests.shape import refused
 from tests.training.round.conftest import slot_build_timers_fired
@@ -15,7 +15,7 @@ from training.content import wargames as stored
 from training.models import Allocation, Wargame
 from training.round import allocation as allocations
 
-DUMP = "| username | password |\n" + "".join(f"| {name} | {value} |\n" for name, value in BOARD_TRUTH.items())
+DUMP = "| username | password |\n" + "".join(f"| {name} | {value} |\n" for name, value in W1_TRUTH.items())
 MARKER = "try-000000000001"
 RANGE = "/api/staff/wargames/{}/range/"
 TRY = "/api/staff/wargames/{}/range/try/"
@@ -277,7 +277,7 @@ def test_a_benign_try_off_its_expected_status_is_not_answered(as_staff, trying):
 def test_an_attack_try_goes_out_from_kali_and_names_the_objectives_the_target_s_reset_values_show_taken(
         as_staff, trying, es):
     opened(as_staff)
-    es.add("i", ids_alert("BOARD SQL injection in sort"))
+    es.add("i", ids_alert("SQL injection in sort"))
     es.add("w", waf_alert("SQL Injection Attack Detected via libinjection", "942100"))
 
     found = as_staff.post(TRY.format("w1"), {"kind": "attack", "entry": SQLMAP}, format="json").json()

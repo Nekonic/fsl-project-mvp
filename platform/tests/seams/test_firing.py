@@ -144,7 +144,7 @@ def test_the_comment_cases_post_the_form_with_the_cookie_and_the_token_the_form_
         assert "Cookie: csrftoken=Cookie64" in posted
         body = posted[posted.index("--data-binary") + 1]
         assert body.startswith("csrfmiddlewaretoken=Masked64&body="), (
-            "the board refuses a comment without the form's CSRF token 403, so the attack would never land")
+            "w1's site refuses a comment without the form's CSRF token 403, so the attack would never land")
         assert "Content-Type: application/x-www-form-urlencoded" in posted, "the comment view reads request.POST"
 
 
@@ -237,7 +237,7 @@ def test_a_case_s_own_time_limit_reaches_curl_on_the_form_page_and_on_the_reques
     assert harness.request_timeout({"request": {}}) == harness.REQUEST_TIMEOUT
 
 
-def test_corp_s_registration_cases_wait_out_a_registration_the_site_measured():
+def test_w2_s_registration_cases_wait_out_a_registration_the_site_measured():
     cases = {case["name"]: case for case in examples.cases("w2")}
     registering = sorted(name for name, case in cases.items()
                          if case.get("request", {}).get("method") == "POST"

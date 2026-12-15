@@ -465,7 +465,7 @@ def ip_stubbed(folder: Path, failing: Sequence[str] = (), listed: Sequence[str] 
     return run
 
 
-BOARD_TRUTH = {"admin": "pbkdf2_sha256$placeholder-admin", "jiwoo": "pbkdf2_sha256$placeholder-jiwoo"}
+W1_TRUTH = {"admin": "pbkdf2_sha256$placeholder-admin", "jiwoo": "pbkdf2_sha256$placeholder-jiwoo"}
 
 
 JUDGE_RESET = "timeout 120 /opt/range/reset"
@@ -473,7 +473,7 @@ JUDGE_CHECK = "timeout 120 /opt/range/check"
 NOTHING_LOST = json.dumps({"lost": []})
 
 
-def board_runner(truth: dict) -> FakeRunner:
+def w1_runner(truth: dict) -> FakeRunner:
     return (FakeRunner().answer(JUDGE_RESET, json.dumps({"values": truth})).answer(JUDGE_CHECK, NOTHING_LOST)
             .answer("stat -c", "root 700"))
 

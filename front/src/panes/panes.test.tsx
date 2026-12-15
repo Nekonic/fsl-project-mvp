@@ -198,9 +198,9 @@ describe("objective loss words", () => {
 describe("problem memo text", () => {
   it("shows the problem's summary first and its body, headings and lists included, a click later", async () => {
     const body = "Situation line\nRules <i>line</i>\n\n## Tools\n\n- WAF\n- IDS";
-    vi.stubGlobal("fetch", answering({ brief: { title: "Board problem", summary: "Short summary", body }, objectives }));
+    vi.stubGlobal("fetch", answering({ brief: { title: "Sample problem", summary: "Short summary", body }, objectives }));
     const { container } = render(<Memo round={44} side="defence" />);
-    await waitFor(() => expect(container.querySelector(".memo-title")?.textContent).toBe("Board problem"));
+    await waitFor(() => expect(container.querySelector(".memo-title")?.textContent).toBe("Sample problem"));
     expect(screen.getByText("Short summary")).toBeTruthy();
     expect(document.body.textContent).not.toContain("Objective A");
     fireEvent.click(screen.getByRole("button", { name: t("memo.grow") }));
@@ -214,14 +214,14 @@ describe("problem memo text", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       const body = url.endsWith("/rounds/45/") ? { round: 45, wargame: "w1", matchup: "pvp" }
-        : { matchup: "pvp", brief: { title: "Community board", summary: "", body: "" }, objectives };
+        : { matchup: "pvp", brief: { title: "Brief title", summary: "", body: "" }, objectives };
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     }));
-    rememberWargames([{ id: "w1", name: "Board" }]);
+    rememberWargames([{ id: "w1", name: "First wargame" }]);
     const { container } = render(<Memo round={45} side="attack" />);
-    await waitFor(() => expect(container.querySelector(".memo-title")?.textContent).toBe("w1 Board"));
+    await waitFor(() => expect(container.querySelector(".memo-title")?.textContent).toBe("w1 First wargame"));
     expect(screen.queryByText(t("matchup.pvp"))).toBeNull();
-    expect(screen.queryByText("Community board")).toBeNull();
+    expect(screen.queryByText("Brief title")).toBeNull();
   });
 });
 
@@ -306,8 +306,8 @@ describe("Score while the final judge is pending", () => {
 describe("ScoreReport", () => {
   it("marks each objective taken or not with detection, response and response time, and shows no score or points", () => {
     render(<ScoreReport score={score} />);
-    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("mark.yes"), clockSeconds("2026-01-01T03:04:12Z"), t("mark.yes"), t("mark.yes"), t("result.seconds", { seconds: "43" })]);
-    expect(cellsOf("Board admin account")).toEqual(["Board admin account", "", "", "", "", ""]);
+    expect(cellsOf("Accounts, partial")).toEqual(["Accounts, partial", t("mark.yes"), clockSeconds("2026-01-01T03:04:12Z"), t("mark.yes"), t("mark.yes"), t("result.seconds", { seconds: "43" })]);
+    expect(cellsOf("Admin account")).toEqual(["Admin account", "", "", "", "", ""]);
     expect(screen.getByText(t("result.fell_at"))).toBeTruthy();
     expect(document.body.textContent).not.toContain("deny함");
     expect(document.body.textContent).not.toContain("대응 O인");
@@ -319,7 +319,7 @@ describe("ScoreReport", () => {
   it("keeps every mark column empty until the judge and counts down to it", () => {
     const judgeAt = new Date(Date.now() + 95_000).toISOString();
     render(<ScoreReport score={{ ...score, pending: true }} judgeAt={judgeAt} />);
-    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", "", "", "", "", ""]);
+    expect(cellsOf("Accounts, partial")).toEqual(["Accounts, partial", "", "", "", "", ""]);
     expect(document.body.textContent).not.toContain(t("score.pending"));
     expect(document.body.textContent).toMatch(/판정까지 9[45]초/);
   });
@@ -331,9 +331,9 @@ describe("ScoreReport", () => {
   });
 
   it("shows no detection mark for an objective lost under the penalty rule, which judged no detection", () => {
-    const lost = [{ key: "board-auth-user-admin", name: "Board admin account", detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: true }];
+    const lost = [{ key: "board-auth-user-admin", name: "Admin account", detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: true }];
     render(<ScoreReport score={{ ...score, objectives: { lost, kept: [] } }} />);
-    expect(cellsOf("Board admin account").slice(1, 4)).toEqual([t("objective.lost_by_penalty"), "", ""]);
+    expect(cellsOf("Admin account").slice(1, 4)).toEqual([t("objective.lost_by_penalty"), "", ""]);
   });
 
   it("keeps the objectives table with no reason line or penalty note under it, and no card title repeating its 목표 column", () => {
@@ -414,17 +414,17 @@ describe("free actions labels", () => {
 
 describe("Loot results", () => {
   it("names every objective that fell, and the one objective when the answer predates the list", () => {
-    const admin = { key: "board-auth-user-admin", name: "Board admin account" };
-    const partial = { key: "board-auth-user-partial", name: "Board accounts, partial" };
-    expect(fallenNames({ objective: admin, objectives: [admin, partial] })).toEqual(["Board admin account", "Board accounts, partial"]);
-    expect(fallenNames({ objective: admin })).toEqual(["Board admin account"]);
+    const admin = { key: "board-auth-user-admin", name: "Admin account" };
+    const partial = { key: "board-auth-user-partial", name: "Accounts, partial" };
+    expect(fallenNames({ objective: admin, objectives: [admin, partial] })).toEqual(["Admin account", "Accounts, partial"]);
+    expect(fallenNames({ objective: admin })).toEqual(["Admin account"]);
     expect(fallenNames({ objective: null, objectives: [] })).toEqual([]);
   });
 });
 
 describe("Map labels", () => {
   it("names zones and devices through the string table", () => {
-    expect(zoneCaption({ id: "board", caption: "database", owner: "board", subnet: "172.18.0.0/24", box: [0, 0, 1, 1] })).toBe(`${t("topology.zone.database", { owner: "board" })} 172.18.0.0/24`);
+    expect(zoneCaption({ id: "w1", caption: "database", owner: "w1", subnet: "172.18.0.0/24", box: [0, 0, 1, 1] })).toBe(`${t("topology.zone.database", { owner: "w1" })} 172.18.0.0/24`);
     expect(nodeLabel({ id: "router", kind: "router", name: "router" })).toBe(t("topology.name.router"));
     expect(nodeLabel({ id: "w1.range.fsl.aps.or.kr", kind: "server", name: "w1.range.fsl.aps.or.kr" })).toBe("w1.range.fsl.aps.or.kr");
     expect(nodeLabel({ id: "a", kind: "address", text: "10.0.0.1", more: 2 })).toBe(t("topology.address_more", { address: "10.0.0.1", more: 2 }));
@@ -563,8 +563,8 @@ describe("RoundHeader opponent", () => {
 
 describe("staff wargame label", () => {
   it("names the wargame by its number and the name the wargame list gives", () => {
-    rememberWargames([{ id: "w1", name: "Board" }]);
-    expect(wargameName("w1")).toBe("w1 Board");
+    rememberWargames([{ id: "w1", name: "First wargame" }]);
+    expect(wargameName("w1")).toBe("w1 First wargame");
     expect(wargameName("w9")).toBe("w9");
   });
 });

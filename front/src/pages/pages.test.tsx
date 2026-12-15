@@ -225,8 +225,8 @@ describe("RoundLobby problem body", () => {
       if (url.includes("/events/")) return json({ events: [], next: 0 });
       if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
       if (url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
-      if (url === "/api/problems/7/") return json({ id: 7, wargame: "w1", side: "both", title: "Board problem", summary: "Short summary", matchups: ["def_vs_bot"], bot_steps: [], body });
-      if (url.startsWith("/api/problems/")) return json([{ id: 7, wargame: "w1", side: "both", title: "Board problem", summary: "Short summary", matchups: ["def_vs_bot"], bot_steps: [] }]);
+      if (url === "/api/problems/7/") return json({ id: 7, wargame: "w1", side: "both", title: "Sample problem", summary: "Short summary", matchups: ["def_vs_bot"], bot_steps: [], body });
+      if (url.startsWith("/api/problems/")) return json([{ id: 7, wargame: "w1", side: "both", title: "Sample problem", summary: "Short summary", matchups: ["def_vs_bot"], bot_steps: [] }]);
       return json({ allocation: 65, wargame: "w1", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
     }));
     render(<RoundLobby params={{ allocation: "65" }} />);
@@ -737,7 +737,7 @@ describe("Home for any approved learner", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "/api/problems/") return json([{ id: 3, wargame: "w1", side: "defence", title: "p3", summary: "", matchups: ["def_vs_bot"], bot_steps: ["1"] }]);
-      if (url === "/api/wargames/") return json([{ id: "w1", name: "Board", lead: "", about: "", host: "w1.range.fsl.aps.or.kr" }]);
+      if (url === "/api/wargames/") return json([{ id: "w1", name: "First wargame", lead: "", about: "", host: "w1.range.fsl.aps.or.kr" }]);
       return json([]);
     }));
     const page = render(
@@ -1114,7 +1114,7 @@ describe("attack console of a wargame that takes no loot", () => {
       const url = String(input);
       if (url === "/api/rounds/82/attack/state/") {
         return json({ round: 82, matchup: "pvp", phase: "running", started: null, ends_at: null, end_reason: "",
-          brief: { title: "Corp", summary: "", body: "" }, target: { public_url: "https://w2.range.fsl.aps.or.kr/", hosts: ["w2.range.fsl.aps.or.kr"] },
+          brief: { title: "Second wargame", summary: "", body: "" }, target: { public_url: "https://w2.range.fsl.aps.or.kr/", hosts: ["w2.range.fsl.aps.or.kr"] },
           objectives: [], origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: false });
       }
       if (url.startsWith("/api/rounds/82/events/")) return json({ events: [], next: 0 });
@@ -1135,7 +1135,7 @@ describe("attack console's rail", () => {
       asked.push(url);
       if (url === "/api/rounds/84/attack/state/") {
         return json({ round: 84, matchup: "pvp", phase: "running", started: null, ends_at: null, end_reason: "",
-          brief: { title: "Board", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
+          brief: { title: "First wargame", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
           objectives: [], origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: true });
       }
       if (url.startsWith("/api/rounds/84/events/")) return json({ events: [], next: 0 });
@@ -1159,7 +1159,7 @@ describe("attack console before the round starts", () => {
       const url = String(input);
       if (url === "/api/rounds/83/attack/state/") {
         return json({ round: 83, matchup: "pvp", phase: "waiting", started: null, ends_at: null, end_reason: "",
-          brief: { title: "Corp", summary: "", body: "" }, target: { public_url: "https://w2.range.fsl.aps.or.kr/", hosts: ["w2.range.fsl.aps.or.kr"] },
+          brief: { title: "Second wargame", summary: "", body: "" }, target: { public_url: "https://w2.range.fsl.aps.or.kr/", hosts: ["w2.range.fsl.aps.or.kr"] },
           objectives: [], origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: false });
       }
       if (url.startsWith("/api/rounds/83/events/")) return json({ events: [], next: 0 });
@@ -1319,10 +1319,10 @@ describe("access page VPN profile", () => {
     const row = { public_key: "pub", server_public_key: "srv", address: "10.200.0.2", port: 51820, endpoint: "range:51820",
       targets: [{ wargame: "w1", url: "https://w1.range.fsl.aps.or.kr/" }], created: "2026-01-01T00:00:00Z", attached_round: 12 };
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => (String(input) === "/api/vpn/profile/" ? json(row) : json([]))));
-    rememberWargames([{ id: "w1", name: "Board" }]);
+    rememberWargames([{ id: "w1", name: "First wargame" }]);
     render(<Access params={{}} />);
     expect(await screen.findByText("https://w1.range.fsl.aps.or.kr/")).toBeTruthy();
-    expect(screen.getByText("w1 Board")).toBeTruthy();
+    expect(screen.getByText("w1 First wargame")).toBeTruthy();
   });
 });
 
@@ -2049,9 +2049,9 @@ describe("r26 range page", () => {
   });
 
   it("lists the wargame's objectives on the 1:1 create form", async () => {
-    answering({ objectives: [{ key: "board-auth-user-admin", name: "Board admin account" }] });
+    answering({ objectives: [{ key: "board-auth-user-admin", name: "Admin account" }] });
     render(inSession(<RoundLobby params={{ allocation: "70" }} />));
-    expect(await screen.findByText("Board admin account")).toBeTruthy();
+    expect(await screen.findByText("Admin account")).toBeTruthy();
     expect(screen.getByText(t("lobby.objectives"))).toBeTruthy();
   });
 
@@ -2076,9 +2076,9 @@ describe("r26 range page", () => {
 
 describe("r26 home tiles", () => {
   it("shows a problem tile its title and matchup only, with no summary or side badge repeating them", () => {
-    const problem = { id: 5, wargame: "w1", side: "attack", title: "Take board accounts", summary: "Take board accounts before the bot blocks you", matchups: ["atk_vs_bot"], bot_steps: ["1"] };
+    const problem = { id: 5, wargame: "w1", side: "attack", title: "Take the accounts", summary: "Take the accounts before the bot blocks you", matchups: ["atk_vs_bot"], bot_steps: ["1"] };
     const page = render(<ProblemTiles catalogue={{ wargames: [{ wargame: "w1", rounds: [problem] }] } as never} />);
-    expect(page.container.textContent).toContain("Take board accounts");
+    expect(page.container.textContent).toContain("Take the accounts");
     expect(page.container.textContent).not.toContain(problem.summary);
     expect(page.container.querySelectorAll(".tile-foot .badge").length).toBe(0);
   });

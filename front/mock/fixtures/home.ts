@@ -1,8 +1,8 @@
 import { minutesFromNow, refuse, reply } from "../fixture";
 
 export const problems = [
-  { id: 7, wargame: "w1", side: "both", title: "Board wargame", summary: "Placeholder summary for the board match", matchups: ["def_vs_bot", "atk_vs_bot"], bot_steps: ["1", "2", "3"] },
-  { id: 8, wargame: "w2", side: "both", title: "Corp wargame", summary: "Placeholder summary for the corp match", matchups: ["def_vs_bot"], bot_steps: ["1", "2"] },
+  { id: 7, wargame: "w1", side: "both", title: "First wargame", summary: "Placeholder summary for the first match", matchups: ["def_vs_bot", "atk_vs_bot"], bot_steps: ["1", "2", "3"] },
+  { id: 8, wargame: "w2", side: "both", title: "Second wargame", summary: "Placeholder summary for the second match", matchups: ["def_vs_bot"], bot_steps: ["1", "2"] },
 ];
 
 const human = (side: "attack" | "defence", username: string | null) => ({ side, client: "human", username, bot_name: "", step: "", bot_run: null, left_of_round_s: null });
@@ -10,7 +10,7 @@ const bot = (side: "attack" | "defence", name: string) => ({ side, client: "bot"
 
 const mine = [
   { round: 41, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "running" as const, ending: false, starting_since: null, players: [human("attack", "learner-two"), human("defence", "learner-one")] },
-  { round: 40, wargame: "w1", problem: 7, problem_title: "Board wargame", matchup: "def_vs_bot", phase: "ended" as const, ending: false, starting_since: null, players: [bot("attack", "claude-code"), human("defence", "learner-one")] },
+  { round: 40, wargame: "w1", problem: 7, problem_title: "First wargame", matchup: "def_vs_bot", phase: "ended" as const, ending: false, starting_since: null, players: [bot("attack", "claude-code"), human("defence", "learner-one")] },
 ];
 
 const joinable = [

@@ -55,13 +55,13 @@ SMALL = {
     "README.md": "# range\n",
     "docs/STATE.md": "state\n",
     "platform/topology.py": "def layout():\n    return []\n",
-    "platform/scoreboard.py": "def board():\n    return {}\n",
+    "platform/scoreboard.py": "def standings():\n    return {}\n",
     "platform/match/__init__.py": "",
     "platform/match/views.py": "import topology\n\ndef show():\n    return topology.layout()\n",
     "platform/tests/__init__.py": "",
     "platform/tests/test_topology.py": "import topology\n\ndef test_layout():\n    assert topology.layout() == []\n",
     "platform/tests/test_views.py": "from match import views\n\ndef test_show():\n    assert views.show() == []\n",
-    "platform/tests/test_scoreboard.py": "import scoreboard\n\ndef test_board():\n    assert scoreboard.board() == {}\n",
+    "platform/tests/test_scoreboard.py": "import scoreboard\n\ndef test_standings():\n    assert scoreboard.standings() == {}\n",
     "front/src/panes/Score.tsx": "export function Score() { return null }\n",
     "platform/tests/test_score_pane.py": (
         "from pathlib import Path\n\nPANE = 'Score.tsx'\n\n"
@@ -151,7 +151,7 @@ def test_a_data_file_a_requested_view_reads_selects_the_test_requesting_it(repo)
         ),
         "wargames/w1/wargame.json": "{}\n",
         "platform/tests/test_wargame_api.py": (
-            "def test_wargame(client):\n    assert client.get(f\"/api/wargames/{'board'}/\")\n"
+            "def test_wargame(client):\n    assert client.get(f\"/api/wargames/{'w1'}/\")\n"
         ),
         "platform/tests/test_show_api.py": (
             "def test_show(client):\n    assert client.get(\"/api/show/?all=1\")\n"
@@ -210,7 +210,7 @@ def test_a_deleted_module_selects_the_tests_still_importing_it(repo):
 
 
 def test_a_range_facing_change_no_acceptance_test_names_needs_all_acceptance(repo):
-    root = repo({**SMALL, "test/test_board.py": "def test_board():\n    pass\n"})
+    root = repo({**SMALL, "test/test_sample.py": "def test_sample():\n    pass\n"})
 
     chosen = selector.select(root, {"platform/topology.py": "M"})
 
@@ -223,7 +223,7 @@ def test_an_acceptance_test_is_chosen_by_the_file_it_names(repo):
         "deploy/suricata/rules/local.rules": "alert http any any -> any any (sid:1;)\n",
         "test/conftest.py": "import pytest\n",
         "test/test_rules.py": "RULES = 'deploy/suricata/rules/local.rules'\n\ndef test_rules():\n    pass\n",
-        "test/test_board.py": "def test_board():\n    pass\n",
+        "test/test_sample.py": "def test_sample():\n    pass\n",
         "platform/tests/test_rule_file.py": "def test_rules():\n    assert 'local.rules'\n",
     })
 
@@ -256,7 +256,7 @@ def test_the_changed_files_are_the_commits_since_the_base_and_the_uncommitted_on
     base = git(root, "rev-parse", "HEAD").decode().strip()
     write(root, {"platform/topology.py": "def layout():\n    return [1]\n"})
     git(root, "commit", "-qam", "change")
-    write(root, {"platform/scoreboard.py": "def board():\n    return {1: 1}\n", "platform/new.py": ""})
+    write(root, {"platform/scoreboard.py": "def standings():\n    return {1: 1}\n", "platform/new.py": ""})
 
     since = selector.changed_files(root, base)
     committed = selector.changed_files(root, f"{base}..HEAD")

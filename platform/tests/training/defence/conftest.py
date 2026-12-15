@@ -118,13 +118,13 @@ def two_sensors(source, cyber_range):
 
 
 @pytest.fixture
-def board_round(db, source, cyber_range, learner):
+def w1_round(db, source, cyber_range, learner):
     return rounds.opened(rounds.problem(objectives=["board-auth-user-admin"]), opened_by=learner)
 
 
 @pytest.fixture
-def defender(board_round, learner):
-    return rounds.playing(board_round, "defence", user=learner)
+def defender(w1_round, learner):
+    return rounds.playing(w1_round, "defence", user=learner)
 
 
 @pytest.fixture

@@ -8,7 +8,7 @@ CANDIDATE = (
     'flow:established,to_server; http.uri; content:"/"; sid:9009981; rev:1;)\n'
 )
 REPLAYED_MARKERS = ("check-", "replay-")
-SETUP = plays.Setup(wargame="w1", title="Acceptance rule test isolation board")
+SETUP = plays.Setup(wargame="w1", title="Acceptance rule test isolation w1")
 
 
 def ground_truth(played: plays.Played) -> list[tuple[str, str]]:

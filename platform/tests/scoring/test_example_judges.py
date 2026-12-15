@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.scoring.targets import CORP_STATE, FIXTURES, ROGUE_ADMIN_AT
+from tests.scoring.targets import W2_STATE, FIXTURES, ROGUE_ADMIN_AT
 
 REPO = Path(__file__).resolve().parents[3]
 CHECK = REPO / "wargames" / "w2" / "image" / "range" / "check"
@@ -68,7 +68,7 @@ def test_the_w2_check_reads_the_binary_log_in_utc_from_a_minute_before_its_basel
         "/var/lib/mysql/binlog.[0-9]*")
 
 
-def corp_db(binlog: str):
+def w2_db(binlog: str):
     sent = []
 
     def run(argv):
@@ -76,7 +76,7 @@ def corp_db(binlog: str):
         said = " ".join(argv)
         if "mysqlbinlog" in said:
             return binlog
-        return next(rows for table, rows in CORP_STATE.items() if table in said)
+        return next(rows for table, rows in W2_STATE.items() if table in said)
     return run, sent
 
 
@@ -84,10 +84,10 @@ def test_the_w2_check_keeps_its_first_baseline_and_prints_each_objective_once_at
     text = "".join((FIXTURES / name).read_text() for name in BINLOGS)
     state = tmp_path / "range" / "corp-baseline.json"
     started = ROGUE_ADMIN_AT - timedelta(minutes=5)
-    run, _ = corp_db("")
+    run, _ = w2_db("")
     assert json.loads(check.printed(check.lost(run, state, started))) == {"lost": []}
 
-    run, sent = corp_db(text)
+    run, sent = w2_db(text)
     printed = json.loads(check.printed(check.lost(run, state, started + timedelta(hours=3))))
 
     assert [(entry["objective"], entry["at"]) for entry in printed["lost"]] == [
@@ -255,7 +255,7 @@ def test_the_example_image_starts_its_site_once_from_a_unit_that_ends_before_clo
     assert declared["WantedBy"] == ["multi-user.target"]
 
 
-def test_the_w2_warm_up_runs_after_the_corp_site_is_started():
+def test_the_w2_warm_up_runs_after_the_w2_site_is_started():
     declared = unit_of(REPO / "wargames" / "w2" / "image" / "boot" / "corp-warm-up.service")
 
     assert "corp-up.service" in declared["Requires"] and "corp-up.service" in declared["After"]

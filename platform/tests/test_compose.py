@@ -70,7 +70,7 @@ def networks_of(service):
     joined = service.get("networks") or []
     return sorted(joined if isinstance(joined, list) else joined)
 
-def test_the_board_and_its_database_stand_inside_the_estate_only():
+def test_w1_s_site_and_its_database_stand_inside_the_estate_only():
     services = composed.services()
 
     for name in ("board", "board-db"):

@@ -32,7 +32,7 @@ def a_round_of_play(round_id=ROUND):
     log.append(round_id, "round.started", {"ends_at": None})
     log.append(round_id, "action.sent", {"action": 1, "kind": "request", "status": 200}, player_side="attack")
     log.append(round_id, "alert.seen", {"alert": 4, "engine": "ids", "signature": "sqli"}, player_side="defence")
-    log.append(round_id, "objective.lost", {"key": "secret", "name": "board secret", "attributed_marker": "case-1"})
+    log.append(round_id, "objective.lost", {"key": "secret", "name": "site secret", "attributed_marker": "case-1"})
 
 
 def kinds_seen(viewer, round_id=ROUND):
@@ -75,7 +75,7 @@ def test_only_staff_see_who_an_objective_is_attributed_to():
     lost = {viewer: next(event for event in log.after(ROUND, 0, viewer).events if event["kind"] == "objective.lost")
             for viewer in (ATTACKER, STAFF)}
 
-    assert lost[ATTACKER]["body"] == {"key": "secret", "name": "board secret"}
+    assert lost[ATTACKER]["body"] == {"key": "secret", "name": "site secret"}
     assert lost[STAFF]["body"]["attributed_marker"] == "case-1"
 
 

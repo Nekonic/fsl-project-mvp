@@ -370,7 +370,7 @@ def test_a_slot_s_sensor_starts_on_the_rules_its_own_wargame_names(cloud):
     started = {one.wargame: one.baseline_rules("sensor") for one in fakecloud.every_slot(adapter)}
 
     assert started == {"w1": declared["w1"].ids_rules, "w2": declared["w2"].ids_rules}
-    assert started["w1"] != started["w2"], "a corp round would start on the board's signatures"
+    assert started["w1"] != started["w2"], "a w2 round would start on w1's signatures"
 
 
 def test_the_pool_keeps_no_range_of_a_wargame_with_no_passed_version(cloud):

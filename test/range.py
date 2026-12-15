@@ -17,7 +17,7 @@ DECLARATION = REPO_ROOT / "platform" / "sandbox" / "declaration.yaml"
 RANGE_TEMPLATE = "deploy/range/topology.yaml"
 
 ATTACKER = "attacker"
-BOARD = "board"
+W1_APP = "board"
 SITE = "site"
 TARGET_CONTAINERS = ("board", "board-db", "corp-wp", "corp-db")
 SENSOR = "sensor"

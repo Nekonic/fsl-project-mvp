@@ -5,7 +5,7 @@ import pytest
 
 import plays
 
-SETUP = plays.Setup(wargame="w1", title="Acceptance reload mistakes board")
+SETUP = plays.Setup(wargame="w1", title="Acceptance reload mistakes w1")
 CUSTOMER_WAIT = 2 * plays.BENIGN_EVERY_S + 60.0
 FEWEST_OTHERS = 2
 COUNTED_WITHIN_S = 5.0

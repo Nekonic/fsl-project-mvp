@@ -34,8 +34,7 @@ def common() -> dict:
     return catalog.customer_traffic()
 
 
-def benign_visits(case_file: str, host: str = HOST) -> list[dict]:
-    wargame = "w1" if case_file == "board.yaml" else "w2"
+def benign_visits(wargame: str, host: str = HOST) -> list[dict]:
     declared = {case["name"]: case for case in examples.cases(wargame)}
     return [customers.visit(declared[name], host) for name in examples.benign_names(wargame)]
 
@@ -53,7 +52,7 @@ def users_of(declared: dict) -> list[dict]:
 
 
 def test_people_replay_only_the_wargame_s_benign_requests():
-    visits = benign_visits("corp.yaml", "w2.range.fsl.aps.or.kr")
+    visits = benign_visits("w2", "w2.range.fsl.aps.or.kr")
     declared = common()
     users = users_of(declared)
 
@@ -69,9 +68,9 @@ def writes_of(visits: list[dict]) -> set[str]:
     return {visit["case"] for visit in visits if any(step["method"] != "GET" for step in visit["steps"])}
 
 
-@pytest.mark.parametrize("case_file", ["board.yaml", "corp.yaml"])
-def test_a_benign_request_that_writes_is_sent_once_a_plan_within_the_round_and_people_read_otherwise(case_file):
-    visits = benign_visits(case_file)
+@pytest.mark.parametrize("wargame", ["w1", "w2"])
+def test_a_benign_request_that_writes_is_sent_once_a_plan_within_the_round_and_people_read_otherwise(wargame):
+    visits = benign_visits(wargame)
     declared = common()
     users = users_of(declared)
     writes = writes_of(visits)
@@ -88,7 +87,7 @@ def test_a_benign_request_that_writes_is_sent_once_a_plan_within_the_round_and_p
 
 
 def test_people_and_crawlers_read_the_pages_the_benign_requests_fetch_first():
-    visits = benign_visits("board.yaml")
+    visits = benign_visits("w1")
     declared = common()
     users = users_of(declared)
 
@@ -102,7 +101,7 @@ def test_people_and_crawlers_read_the_pages_the_benign_requests_fetch_first():
 
 
 def test_w1_s_people_read_posts_beyond_the_ones_they_comment_on():
-    visits = benign_visits("board.yaml")
+    visits = benign_visits("w1")
     declared = common()
     users = users_of(declared)
 
@@ -123,7 +122,7 @@ def reset_customers() -> dict:
 
 
 def test_w1_s_people_sign_in_as_each_account_the_reset_keeps_with_the_password_it_sets():
-    visits = {visit["case"]: visit for visit in benign_visits("board.yaml")}
+    visits = {visit["case"]: visit for visit in benign_visits("w1")}
     accounts = reset_customers()
 
     signed = {}
@@ -133,13 +132,13 @@ def test_w1_s_people_sign_in_as_each_account_the_reset_keeps_with_the_password_i
             signed[step["form"]["username"]] = step["form"]["password"]
             assert step["form"]["csrfmiddlewaretoken"] == "{token}" and step["headers"]["Cookie"] == "csrftoken={cookie}"
             assert visit["steps"][0] == {"step": "prefetch", "method": "GET", "path": "/accounts/login/",
-                                         "pattern": load_pattern("board.yaml", name)}
+                                         "pattern": load_pattern("w1", name)}
 
     assert signed == accounts == {"jiwoo": "jiwoo1234", "minseo": "minseo1234"}
 
 
 def test_the_customers_program_signs_in_and_follows_the_redirect_with_the_session_it_was_given():
-    [visit] = [visit for visit in benign_visits("board.yaml") if visit["case"] == "board-normal-login-jiwoo"]
+    [visit] = [visit for visit in benign_visits("w1") if visit["case"] == "board-normal-login-jiwoo"]
     page = b'<form><input type="hidden" name="csrfmiddlewaretoken" value="Tok3n"></form>'
 
     sent = performed({"action": visit["case"], "steps": visit["steps"]},
@@ -158,19 +157,19 @@ def test_the_customers_program_signs_in_and_follows_the_redirect_with_the_sessio
 
 
 def test_a_benign_request_with_a_prefetch_fetches_its_page_first_and_fills_the_request_from_it():
-    visits = {visit["case"]: visit for visit in benign_visits("board.yaml")}
+    visits = {visit["case"]: visit for visit in benign_visits("w1")}
 
     prefetch, sent = visits["board-normal-comment"]["steps"]
 
     assert prefetch == {"step": "prefetch", "method": "GET", "path": "/posts/7/",
-                        "pattern": load_pattern("board.yaml", "board-normal-comment")}
+                        "pattern": load_pattern("w1", "board-normal-comment")}
     assert (sent["step"], sent["method"], sent["path"]) == ("request", "POST", "/posts/7/comments/")
     assert sent["form"]["csrfmiddlewaretoken"] == "{token}" and sent["headers"]["Cookie"] == "csrftoken={cookie}"
     assert sent["headers"]["Origin"] == f"https://{HOST}" and "Host" not in sent["headers"]
 
 
 def test_a_benign_request_keeps_its_query_parameters_and_its_own_timeout():
-    visits = {visit["case"]: visit for visit in benign_visits("corp.yaml", "w2.range.fsl.aps.or.kr")}
+    visits = {visit["case"]: visit for visit in benign_visits("w2", "w2.range.fsl.aps.or.kr")}
 
     [search] = visits["corp-normal-search"]["steps"]
     registration = visits["corp-normal-registration"]["steps"][1]
@@ -179,14 +178,13 @@ def test_a_benign_request_keeps_its_query_parameters_and_its_own_timeout():
     assert registration["timeout"] == 30 and registration["form"]["_wpnonce"] == "{nonce}"
 
 
-def load_pattern(case_file: str, name: str) -> str:
-    wargame = "w1" if case_file == "board.yaml" else "w2"
+def load_pattern(wargame: str, name: str) -> str:
     return next(case for case in examples.cases(wargame)
                 if case["name"] == name)["request"]["prefetch"]["pattern"]
 
 
 def test_crawlers_read_the_home_page_and_the_pages_the_benign_requests_get():
-    visits = benign_visits("board.yaml")
+    visits = benign_visits("w1")
     declared = common()
     users = users_of(declared)
 
@@ -243,7 +241,7 @@ def test_bots_take_their_share_of_the_flows_and_only_their_own_actions():
     users = users_of(declared)
     bots = [user for user in users if user["kind"] != customers.PERSON]
 
-    rendered = customers.flows(declared, benign_visits("board.yaml"), users, random.Random(3), count=20000)
+    rendered = customers.flows(declared, benign_visits("w1"), users, random.Random(3), count=20000)
     by_bot = {bot["id"]: [flow for flow in rendered if users[flow["user"]]["id"] == bot["id"]] for bot in bots}
 
     assert 0.008 < len(by_bot["googlebot"]) / len(rendered) < 0.012
@@ -265,7 +263,7 @@ def test_bots_take_their_share_of_the_flows_and_only_their_own_actions():
 def test_the_banner_grab_comes_exactly_once_a_round_at_a_random_moment_within_its_time_limit():
     declared = common()
     users = users_of(declared)
-    visits = benign_visits("board.yaml")
+    visits = benign_visits("w1")
     scanner = next(index for index, user in enumerate(users) if user["id"] == "censys")
     limit, rate = 900, customers.rate_of(declared)
 
@@ -285,7 +283,7 @@ def test_the_banner_grab_comes_exactly_once_a_round_at_a_random_moment_within_it
 def test_the_monitor_comes_on_its_fixed_interval_from_a_random_first_moment():
     declared = common()
     users = users_of(declared)
-    visits = benign_visits("board.yaml")
+    visits = benign_visits("w1")
     monitor = next(index for index, user in enumerate(users) if user["id"] == "uptimerobot")
     rate = customers.rate_of(declared)
 
@@ -382,7 +380,7 @@ def performed(flow: dict, answers: list) -> Exchanged:
 
 
 def test_the_customers_program_fills_a_request_from_the_named_groups_its_prefetch_page_matched():
-    [visit] = [visit for visit in benign_visits("board.yaml") if visit["case"] == "board-normal-comment"]
+    [visit] = [visit for visit in benign_visits("w1") if visit["case"] == "board-normal-comment"]
     page = b'<form><input name="csrfmiddlewaretoken" value="Tok3n"></form>'
 
     sent = performed({"action": visit["case"], "steps": visit["steps"]},
@@ -398,7 +396,7 @@ def test_the_customers_program_fills_a_request_from_the_named_groups_its_prefetc
 
 
 def test_the_customers_program_takes_the_first_group_as_the_nonce_and_sends_the_case_s_timeout():
-    [visit] = [visit for visit in benign_visits("corp.yaml", "w2.range.fsl.aps.or.kr")
+    [visit] = [visit for visit in benign_visits("w2", "w2.range.fsl.aps.or.kr")
                if visit["case"] == "corp-normal-registration"]
 
     sent = performed({"action": visit["case"], "steps": visit["steps"]},
@@ -408,7 +406,7 @@ def test_the_customers_program_takes_the_first_group_as_the_nonce_and_sends_the_
 
 
 def test_the_customers_program_leaves_a_request_unsent_when_its_prefetch_page_holds_no_match():
-    [visit] = [visit for visit in benign_visits("board.yaml") if visit["case"] == "board-normal-comment"]
+    [visit] = [visit for visit in benign_visits("w1") if visit["case"] == "board-normal-comment"]
 
     sent = performed({"action": visit["case"], "steps": visit["steps"]}, [(403, "", b"refused")])
 

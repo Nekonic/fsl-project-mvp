@@ -306,7 +306,7 @@ def test_kali_names_its_one_site_at_the_router_s_internet_address_on_every_boot(
     [command] = boot_commands(planned(wargame).node("cr-kali"))
     hosts, template = tmp_path / "etc/hosts", tmp_path / "etc/cloud/templates/hosts.debian.tmpl"
     template.parent.mkdir(parents=True)
-    hosts.write_text("127.0.0.1 localhost\n121.134.88.42 board.com\n121.134.88.42 corp.com\n")
+    hosts.write_text("127.0.0.1 localhost\n121.134.88.42 w1.range.fsl.aps.or.kr\n121.134.88.42 w2.range.fsl.aps.or.kr\n")
     template.write_text("127.0.0.1 {{fqdn}}\n")
 
     run_against(command, tmp_path, *stack_plan.HOSTS_FILES)
@@ -337,13 +337,13 @@ def test_the_infra_names_the_one_site_at_the_waf():
 
 def test_a_slot_is_planned_for_the_site_name_it_is_handed():
     plan = stack_plan.plan(DECLARED.definitions["w1"], 1, DECLARED.origins, DECLARED.default_origin, COLLECTOR,
-                           site="board.range.example.org")
+                           site="w1.range.example.org")
 
-    assert slot_env(plan.node("cr-waf"))["SITE"] == "board.range.example.org"
-    assert "121.134.88.42 board.range.example.org" in boot_commands(plan.node("cr-kali"))[0]
+    assert slot_env(plan.node("cr-waf"))["SITE"] == "w1.range.example.org"
+    assert "121.134.88.42 w1.range.example.org" in boot_commands(plan.node("cr-kali"))[0]
 
 
-@pytest.mark.parametrize("upstream", ["board:8000", "10.30.128.59", "10.99.0.5:80", "10.30.128.59:80; reboot"])
+@pytest.mark.parametrize("upstream", ["site:8000", "10.30.128.59", "10.99.0.5:80", "10.30.128.59:80; reboot"])
 def test_a_waf_upstream_that_is_no_address_and_port_inside_the_topology_is_refused(upstream):
     with pytest.raises(ValueError, match="upstream"):
         refused_template(lambda topology: topology["devices"]["cr-waf"].update(upstream=upstream))

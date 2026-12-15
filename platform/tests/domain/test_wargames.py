@@ -65,7 +65,7 @@ def test_a_whole_document_has_no_errors():
 
 def test_the_document_names_its_keys_and_refuses_others():
     assert set(DOCUMENT) == set(DOCUMENT_KEYS)
-    assert ("app", "unknown_field") in codes(changed(lambda doc: doc.update(app="board")))
+    assert ("app", "unknown_field") in codes(changed(lambda doc: doc.update(app="w1")))
     assert codes("w1") == [("", "not_an_object")]
 
 

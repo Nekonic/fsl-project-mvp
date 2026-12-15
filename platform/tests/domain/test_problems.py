@@ -4,10 +4,10 @@ import pytest
 
 from domain.problems import TITLE_MAX, WargameCatalog, matchups_for, seat_before_matchups_removed, validate_problem
 
-CATALOG = {"board": WargameCatalog(steps=frozenset({"1", "2"}), takes_loot=True)}
+CATALOG = {"w1": WargameCatalog(steps=frozenset({"1", "2"}), takes_loot=True)}
 
 ROUND = {
-    "problem": {"wargame": "board", "side": "defence", "title": "Hold the board",
+    "problem": {"wargame": "w1", "side": "defence", "title": "Hold the site",
                 "summary": "s", "body": "b", "published": False},
     "round": {"posture": None, "time_limit_s": None, "bot_steps": ["1"], "missions": None},
 }
@@ -93,7 +93,7 @@ def test_a_defence_problem_may_name_no_mission_steps():
 
 
 def test_values_of_the_wrong_type_are_errors_not_crashes():
-    doc = changed(ROUND, lambda d: (d["problem"].update(wargame=["board"]), d["round"].update(bot_steps=[{}])))
+    doc = changed(ROUND, lambda d: (d["problem"].update(wargame=["w1"]), d["round"].update(bot_steps=[{}])))
 
     assert errors(doc) == [("problem.wargame", "unknown_wargame"), ("round.bot_steps", "not_a_text_list")]
 
@@ -115,7 +115,7 @@ def test_every_closed_set_error_names_the_values_it_allows():
 def test_an_unknown_wargame_names_the_values_it_allows():
     doc = changed(ROUND, lambda d: d["problem"].update(wargame="nowhere"))
 
-    assert choices(doc) == {"problem.wargame": ("board",)}
+    assert choices(doc) == {"problem.wargame": ("w1",)}
 
 
 def test_a_stored_wargame_with_no_passed_version_is_named_unchecked_not_unknown():
@@ -124,7 +124,7 @@ def test_a_stored_wargame_with_no_passed_version_is_named_unchecked_not_unknown(
     found = validate_problem(doc, CATALOG, unchecked=frozenset({"drafted"}))
 
     assert [(e.path, e.code) for e in found] == [("problem.wargame", "wargame_not_checked")]
-    assert dict(found[0].params) == {"choices": ("board",)}
+    assert dict(found[0].params) == {"choices": ("w1",)}
 
 
 def test_a_published_problem_needs_the_summary_and_body_a_learner_reads_but_a_draft_does_not():

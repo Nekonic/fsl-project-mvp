@@ -62,12 +62,12 @@ print(json.dumps({"after": after, "read": read, "back": stored(BEFORE)}))
 OBJECTIVES = [{"key": "board-auth-user-admin", "name": "Admin account",
                "rule": {"judge": "values_account", "account": "admin"}}]
 ROWS = {
-    "board": {"wargame": {"id": "w1", "app": "board", "title": "Community board", "image": "ghcr.io/nekonic/cr-board",
-                          "public_url": "http://w1.range.fsl.aps.or.kr", "hosts": ["w1.range.fsl.aps.or.kr"],
-                          "case_file": "board.yaml", "judge_files": ["reset"]},
-              "objectives": OBJECTIVES, "round": {"benign_cases": ["board-normal-search"]}},
-    "corp": {"wargame": {"id": "w2", "title": "Corporate site", "hosts": ["w2.range.fsl.aps.or.kr"],
-                         "case_file": "corp.yaml", "judge_files": ["check"]}, "objectives": [], "round": {}},
+    "w1": {"wargame": {"id": "w1", "app": "board", "title": "Community board", "image": "ghcr.io/nekonic/cr-board",
+                       "public_url": "http://w1.range.fsl.aps.or.kr", "hosts": ["w1.range.fsl.aps.or.kr"],
+                       "case_file": "board.yaml", "judge_files": ["reset"]},
+           "objectives": OBJECTIVES, "round": {"benign_cases": ["board-normal-search"]}},
+    "w2": {"wargame": {"id": "w2", "title": "Corporate site", "hosts": ["w2.range.fsl.aps.or.kr"],
+                       "case_file": "corp.yaml", "judge_files": ["check"]}, "objectives": [], "round": {}},
     "bare": {},
 }
 
@@ -86,12 +86,12 @@ def test_stored_rounds_keep_their_results_readable_across_the_versions_and_get_t
     after, read, back = said["after"], said["read"], said["back"]
     assert after["fields"] == ["about", "deleted", "id", "lead", "name", "revision"]
     assert after["wargames"] == ["w1", "w2"], "rounds, problems and records keep the wargame they name"
-    assert after["rounds"]["board"]["wargame"]["name"] == "Community board"
-    assert "title" not in after["rounds"]["board"]["wargame"]
+    assert after["rounds"]["w1"]["wargame"]["name"] == "Community board"
+    assert "title" not in after["rounds"]["w1"]["wargame"]
     assert after["rounds"]["bare"] == {}
-    assert read["board"]["titles"]["board-sqli-search"] and read["board"]["benign"] == ["board-normal-search"]
-    assert read["board"]["objectives"] == ["board-auth-user-admin"]
-    assert "corp-rogue-admin" in read["corp"]["titles"] and "corp-normal-home" in read["corp"]["benign"], (
+    assert read["w1"]["titles"]["board-sqli-search"] and read["w1"]["benign"] == ["board-normal-search"]
+    assert read["w1"]["objectives"] == ["board-auth-user-admin"]
+    assert "corp-rogue-admin" in read["w2"]["titles"] and "corp-normal-home" in read["w2"]["benign"], (
         "a round from before the versions reads its requests from its wargame's stored version")
     assert read["bare"] == {"titles": {}, "benign": [], "objectives": []}
     assert {"title", "image", "public_url", "hosts", "case_file"} <= set(back["fields"])

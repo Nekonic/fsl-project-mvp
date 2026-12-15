@@ -2,7 +2,7 @@ import pytest
 
 from scoring import baseline as referee
 from testing.fakerange import RU
-from tests.scoring.targets import board_target
+from tests.scoring.targets import w1_target
 from tests.training.attack.conftest import codes, url
 
 pytestmark = pytest.mark.django_db
@@ -15,7 +15,7 @@ WRONG_LOOT = {"value": [{"username": "admin", "hash": "nope"}]}
 
 @pytest.fixture
 def answered(as_attacker, attacker):
-    referee.take_baseline(attacker.round, board_target())
+    referee.take_baseline(attacker.round, w1_target())
 
     def answer(method, rest, body):
         if "{run}" in rest:

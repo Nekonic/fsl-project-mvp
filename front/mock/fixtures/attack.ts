@@ -24,10 +24,10 @@ export const fixtures = [
     return text.includes("pbkdf2")
       ? {
         lost: true,
-        objective: { key: "board-auth-user-admin", name: "Board admin account" },
+        objective: { key: "board-auth-user-admin", name: "Admin account" },
         objectives: [
-          { key: "board-auth-user-admin", name: "Board admin account" },
-          { key: "board-auth-user-partial", name: "Board accounts, partial" },
+          { key: "board-auth-user-admin", name: "Admin account" },
+          { key: "board-auth-user-partial", name: "Accounts, partial" },
         ],
         remaining,
       }
@@ -35,7 +35,7 @@ export const fixtures = [
   }),
   reply("post", "/api/rounds/{round_id}/attack/origins/next/", { origin: { id: "br-1", label: "BR", ip: "177.8.0.10" }, remaining: { ...remaining, origin: { id: "br-1", label: "BR", ip: "177.8.0.10" }, left: 28 } }),
   refuse("post", "/api/rounds/{round_id}/attack/origins/next/", 409, [{ path: "", code: "origins_spent" }], { variant: "spent" }),
-  refuse("post", "/api/rounds/{round_id}/attack/loot/", 409, [{ path: "", code: "loot_not_taken" }], { variant: "corp" }),
+  refuse("post", "/api/rounds/{round_id}/attack/loot/", 409, [{ path: "", code: "loot_not_taken" }], { variant: "w2" }),
   reply("get", "/api/rounds/{round_id}/attack/state/", (asked) => ({
     round: Number(asked.params.round_id),
     matchup: "pvp",
@@ -43,12 +43,12 @@ export const fixtures = [
     started: minutesFromNow(-20),
     ends_at: minutesFromNow(10),
     end_reason: "",
-    brief: { title: "Board wargame", summary: "Placeholder summary", body: "Placeholder body" },
+    brief: { title: "First wargame", summary: "Placeholder summary", body: "Placeholder body" },
     target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
     objectives: [
-      { key: "board-auth-user-partial", name: "Board accounts, partial", state: "lost" as const, penalty: false },
-      { key: "board-auth-user-admin", name: "Board admin account", state: "kept" as const, penalty: false },
-      { key: "board-auth-user-full", name: "Board accounts, all", state: "kept" as const, penalty: false },
+      { key: "board-auth-user-partial", name: "Accounts, partial", state: "lost" as const, penalty: false },
+      { key: "board-auth-user-admin", name: "Admin account", state: "kept" as const, penalty: false },
+      { key: "board-auth-user-full", name: "Accounts, all", state: "kept" as const, penalty: false },
     ],
     origins: [
       { id: "ru-1", label: "RU", ip: "5.188.10.10", spent_at: minutesFromNow(-12), spent_by: "deny" },
@@ -56,6 +56,6 @@ export const fixtures = [
     ],
     remaining: spentAll,
     takes_loot: true,
-    missions: objectiveLines([{ key: "board-auth-user-partial", name: "Board accounts, partial", state: "lost", penalty: false }]),
+    missions: objectiveLines([{ key: "board-auth-user-partial", name: "Accounts, partial", state: "lost", penalty: false }]),
   }), { variant: "spent" }),
 ];

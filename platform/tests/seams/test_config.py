@@ -34,7 +34,7 @@ def test_the_config_is_built_from_the_common_range_and_the_environment():
     assert built.box.default_origin == "ru"
     assert built.range.openstack.site_domain == "range.example.org" and config.build({}, ROOT).range.openstack.site_domain == (
         "range.fsl.aps.or.kr")
-    assert config.site_name("board", "range.example.org") == "board.range.example.org"
+    assert config.site_name("w1", "range.example.org") == "w1.range.example.org"
     assert built.box.tool_image == "cr-kali"
     assert "/etc/nginx/modsecurity/crs/crs-setup.conf" in built.waf.files and built.waf.pid == "/run/nginx.pid"
     assert Path(built.range.declaration).is_file()

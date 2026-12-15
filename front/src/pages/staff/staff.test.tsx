@@ -165,7 +165,7 @@ describe("Problems", () => {
       if (url === "/api/staff/problems/") return json([{ id: 4, wargame: "w1", title: "Search", side: "defence", published: true }]);
       if (url === "/api/staff/wargames/") {
         await new Promise<void>((done) => { answerWargames = done; });
-        return json([{ id: "w1", name: "Board" }]);
+        return json([{ id: "w1", name: "First wargame" }]);
       }
       return new Promise<Response>(() => undefined);
     }));
@@ -178,8 +178,8 @@ describe("Problems", () => {
     answerWargames?.();
     await vi.waitFor(() => expect(page.container.textContent).toContain("Search"));
     watch.disconnect();
-    expect(page.container.textContent).toContain("w1 Board");
-    expect(seen.some((text) => /\bw1\b|board/.test(text.replaceAll("w1 Board", "")))).toBe(false);
+    expect(page.container.textContent).toContain("w1 First wargame");
+    expect(seen.some((text) => /\bw1\b|First wargame/.test(text.replaceAll("w1 First wargame", "")))).toBe(false);
   });
 });
 
@@ -207,13 +207,13 @@ describe("Postures", () => {
   const stored = [
     { id: 1, wargame: "w1", name: "baseline", suricata_rules: `${RULE}\n${RULE}`, waf_files: { "/etc/crs/crs-setup.conf": "one\ntwo\n" } },
     { id: 2, wargame: "w1", name: "stock", suricata_rules: "", waf_files: {} },
-    { id: 3, wargame: "w1", name: "posture for Acceptance board", suricata_rules: "", waf_files: {} },
+    { id: 3, wargame: "w1", name: "posture for Acceptance w1", suricata_rules: "", waf_files: {} },
   ];
 
   function serve(): void {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url === "/api/staff/wargames/") return json([{ id: "w1", title: "Community board", waf_files: FILES, objectives: [] }]);
+      if (url === "/api/staff/wargames/") return json([{ id: "w1", title: "Brief title", waf_files: FILES, objectives: [] }]);
       if (url === "/api/staff/postures/") return json(stored);
       const one = new RegExp("^/api/staff/postures/(\\d+)/$").exec(url);
       if (one) return json(stored.find((posture) => posture.id === Number(one[1])));
@@ -234,8 +234,8 @@ describe("Postures", () => {
     await vi.waitFor(() => expect(page.container.querySelectorAll("tbody tr")).toHaveLength(2));
     const rows = [...page.container.querySelectorAll("tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
     expect(rows).toEqual([
-      ["baseline", "w1 Board", "2", "crs-setup.conf"],
-      ["stock", "w1 Board", "", ""],
+      ["baseline", "w1 First wargame", "2", "crs-setup.conf"],
+      ["stock", "w1 First wargame", "", ""],
     ]);
     expect(page.container.querySelector("section")!.textContent).toBe(t("staff.postures.new"));
     expect(page.container.querySelector("h1, h2.section-title-lg")).toBeNull();
@@ -270,7 +270,7 @@ describe("Postures", () => {
         return new Response(JSON.stringify({ errors: [{ path: "", code: "stale_revision", params: { current_revision: 4 } }] }),
           { status: 409, headers: { "Content-Type": "application/json" } });
       }
-      if (url === "/api/staff/wargames/") return json([{ id: "w1", title: "Community board", waf_files: FILES, objectives: [] }]);
+      if (url === "/api/staff/wargames/") return json([{ id: "w1", title: "Brief title", waf_files: FILES, objectives: [] }]);
       if (url === "/api/auth/csrf/") return json({});
       if (url === "/api/staff/postures/1/") return json({ ...stored[0], revision: 3 });
       return new Promise<Response>(() => undefined);

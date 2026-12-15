@@ -4,10 +4,10 @@ from tests.scoring import targets
 
 
 @pytest.fixture
-def board_target():
-    return targets.board_target()
+def w1_target():
+    return targets.w1_target()
 
 
 @pytest.fixture
-def corp_target():
-    return targets.corp_target()
+def w2_target():
+    return targets.w2_target()

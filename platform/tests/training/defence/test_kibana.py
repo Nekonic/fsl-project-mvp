@@ -46,21 +46,21 @@ def test_the_gate_forwards_a_discover_search_of_the_player_s_own_space(as_defend
 
 
 def test_the_gate_shows_a_learner_only_the_logs_from_their_round_s_start_not_an_earlier_allocation_s(
-        as_defender, forwarded, board_round):
+        as_defender, forwarded, w1_round):
     gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/search/ese", body=SEARCH)
 
-    assert forwarded.since == [board_round.started.isoformat()]
+    assert forwarded.since == [w1_round.started.isoformat()]
 
 
 def test_before_its_round_starts_a_learner_sees_no_log_of_the_allocation_s_earlier_round(as_defender, forwarded,
-                                                                                         board_round):
-    opened = board_round.started - timedelta(minutes=30)
-    Allocation.objects.filter(pk=board_round.allocation_id).update(opened=opened)
-    ended = board_round.started + timedelta(minutes=20)
-    Round.objects.filter(pk=board_round.pk).update(phase="ended", ended=ended)
-    joined = Round.objects.create(allocation=board_round.allocation, problem=board_round.problem,
-                                  matchup=board_round.matchup, snapshot=board_round.snapshot)
-    rounds.playing(joined, "defence", user=board_round.allocation.opened_by)
+                                                                                         w1_round):
+    opened = w1_round.started - timedelta(minutes=30)
+    Allocation.objects.filter(pk=w1_round.allocation_id).update(opened=opened)
+    ended = w1_round.started + timedelta(minutes=20)
+    Round.objects.filter(pk=w1_round.pk).update(phase="ended", ended=ended)
+    joined = Round.objects.create(allocation=w1_round.allocation, problem=w1_round.problem,
+                                  matchup=w1_round.matchup, snapshot=w1_round.snapshot)
+    rounds.playing(joined, "defence", user=w1_round.allocation.opened_by)
 
     gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/search/ese", body=SEARCH)
 
@@ -96,12 +96,12 @@ def test_a_value_suggestion_is_held_to_the_given_time_by_an_aggregation_that_kee
         "skips whole shards, so the aggregation method is what holds the filter to documents")
 
 
-def test_the_gate_holds_a_learner_s_value_suggestions_to_their_round_s_start(as_defender, forwarded, board_round):
+def test_the_gate_holds_a_learner_s_value_suggestions_to_their_round_s_start(as_defender, forwarded, w1_round):
     answer = gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/kibana/suggestions/values/logs-1-*",
                    body={"field": "url", "query": "/", "filters": [], "method": "terms_enum"})
 
     assert answer.status_code == 200
-    assert forwarded.since == [board_round.started.isoformat()]
+    assert forwarded.since == [w1_round.started.isoformat()]
 
 
 def test_the_gate_refuses_a_global_aggregation_without_forwarding(as_defender, forwarded):
@@ -177,9 +177,9 @@ def test_a_search_that_reaches_past_the_round_s_index_is_refused(as_defender, fo
     assert forwarded == []
 
 
-def test_a_user_with_no_defence_player_reaches_no_space(browser, board_round, make_user, forwarded):
+def test_a_user_with_no_defence_player_reaches_no_space(browser, w1_round, make_user, forwarded):
     attacker = make_user("attacker")
-    rounds.playing(board_round, "attack", user=attacker)
+    rounds.playing(w1_round, "attack", user=attacker)
     browser.force_authenticate(attacker)
 
     answer = gated(browser, f"/kibana/s/{OWN_SPACE}/internal/search/ese", body=SEARCH)
@@ -188,7 +188,7 @@ def test_a_user_with_no_defence_player_reaches_no_space(browser, board_round, ma
     assert forwarded == []
 
 
-def test_staff_reach_every_space(browser, board_round, staff, forwarded):
+def test_staff_reach_every_space(browser, w1_round, staff, forwarded):
     browser.force_authenticate(staff)
 
     answer = gated(browser, "/kibana/s/soc-logs-2/internal/search/ese", body={"params": {"index": "logs-2-*"}})
@@ -197,7 +197,7 @@ def test_staff_reach_every_space(browser, board_round, staff, forwarded):
     assert forwarded[0][:2] == ("POST", "/kibana/s/soc-logs-2/internal/search/ese")
 
 
-def test_a_signed_out_caller_is_refused_with_the_one_error_shape(browser, board_round, forwarded):
+def test_a_signed_out_caller_is_refused_with_the_one_error_shape(browser, w1_round, forwarded):
     answer = gated(browser, f"/kibana/s/{OWN_SPACE}/internal/search/ese", body=SEARCH)
 
     assert answer.status_code == 401
@@ -217,34 +217,34 @@ def test_an_unanswering_kibana_is_a_bad_gateway(as_defender, monkeypatch):
     assert answer.json()["message"] == strings.line("kibana.unanswered")
 
 
-def test_the_player_gets_the_discover_url_of_its_space_once_the_view_is_ready(as_defender, board_round, monkeypatch):
+def test_the_player_gets_the_discover_url_of_its_space_once_the_view_is_ready(as_defender, w1_round, monkeypatch):
     monkeypatch.setenv("KIBANA_URL", "http://kibana:5601/kibana")
     monkeypatch.setattr(kibana, "VIEWS", {})
     asked = []
     monkeypatch.setattr(kibana, "send_json", lambda request: asked.append(request.full_url) or {"success": True})
 
-    answer = as_defender.get(f"/api/rounds/{board_round.pk}/defence/kibana/")
+    answer = as_defender.get(f"/api/rounds/{w1_round.pk}/defence/kibana/")
 
     assert answer.status_code == 200
     assert answer.json() == {"space_url": f"/kibana/s/{OWN_SPACE}/app/discover#/view/events-{OWN_SPACE}"}
     assert any(f"/s/{OWN_SPACE}/api/saved_objects/_import" in url for url in asked)
 
 
-def test_an_ended_round_hands_out_no_kibana_space_the_gate_would_refuse(as_defender, board_round, monkeypatch):
+def test_an_ended_round_hands_out_no_kibana_space_the_gate_would_refuse(as_defender, w1_round, monkeypatch):
     monkeypatch.setattr(kibana, "VIEWS", {})
-    board_round.phase = "ended"
-    board_round.save(update_fields=["phase"])
+    w1_round.phase = "ended"
+    w1_round.save(update_fields=["phase"])
 
-    answer = as_defender.get(f"/api/rounds/{board_round.pk}/defence/kibana/")
+    answer = as_defender.get(f"/api/rounds/{w1_round.pk}/defence/kibana/")
 
     assert answer.status_code == 409
     assert answer.json()["errors"][0]["code"] == "round_closed"
 
 
-def test_a_kibana_that_cannot_make_the_view_is_unavailable(as_defender, board_round, monkeypatch):
+def test_a_kibana_that_cannot_make_the_view_is_unavailable(as_defender, w1_round, monkeypatch):
     monkeypatch.setattr(kibana, "VIEWS", {})
 
-    answer = as_defender.get(f"/api/rounds/{board_round.pk}/defence/kibana/")
+    answer = as_defender.get(f"/api/rounds/{w1_round.pk}/defence/kibana/")
 
     assert answer.status_code == 503
     assert answer.json()["errors"][0]["code"] == "kibana_unavailable"

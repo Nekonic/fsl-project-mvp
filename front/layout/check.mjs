@@ -118,7 +118,7 @@ function signedIn() {
 }
 
 function cameFromTheRangePage(round) {
-  localStorage.setItem(`cr.round.glimpse.${round}`, JSON.stringify({ round, phase: "created", matchup: "pvp", wargame: "board", allocation: 12, operated: true }));
+  localStorage.setItem(`cr.round.glimpse.${round}`, JSON.stringify({ round, phase: "created", matchup: "pvp", wargame: "w1", allocation: 12, operated: true }));
   localStorage.setItem(`cr.round.matchup.${round}`, "pvp");
   localStorage.setItem("cr.wargame.takes_loot.board", "1");
 }

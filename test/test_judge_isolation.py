@@ -6,7 +6,7 @@ import pytest
 
 import plays
 from conftest import STANDING
-from range import ATTACKER, BOARD, log_collector, platform_addresses, run, run_side_by_side
+from range import ATTACKER, W1_APP, log_collector, platform_addresses, run, run_side_by_side
 
 PUBLISHED = {
     8000: ("/api/auth/csrf/", "ok", "the platform API"),
@@ -52,11 +52,11 @@ def terminal(address: str, side: str, round_id: int) -> list[str]:
 def answered(allocation, platform):
     held, played = allocation
     found = {}
-    for role in (ATTACKER, BOARD):
+    for role in (ATTACKER, W1_APP):
         addresses = sorted(gateways_of(role, held) | platform)
         commands = {(address, port): fetch(f"http://{address}:{port}{PUBLISHED[port][0]}")
                     for address in addresses for port in PUBLISHED}
-        if role == BOARD:
+        if role == W1_APP:
             commands |= {(address, side): terminal(address, side, played.round)
                          for address in sorted(platform) for side in SIDES}
         ran = run_side_by_side(role, commands, allocation=held)
@@ -71,7 +71,7 @@ def answered_by(body: str, key: str) -> bool:
         return False
 
 
-@pytest.mark.parametrize("role", [ATTACKER, BOARD])
+@pytest.mark.parametrize("role", [ATTACKER, W1_APP])
 @pytest.mark.parametrize("port", sorted(PUBLISHED))
 def test_a_host_in_the_range_cannot_reach_what_is_published_for_the_operator(answered, role, port):
     path, key, what = PUBLISHED[port]
@@ -88,7 +88,7 @@ def test_a_host_in_the_range_cannot_reach_what_is_published_for_the_operator(ans
 
 
 def test_a_host_in_the_range_is_refused_the_terminal(answered, platform):
-    codes = {(address, side): answered[BOARD][(address, side)].strip()
+    codes = {(address, side): answered[W1_APP][(address, side)].strip()
              for address in platform for side in SIDES}
 
     assert all(code in REFUSED for code in codes.values()), (

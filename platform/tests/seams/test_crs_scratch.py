@@ -9,10 +9,10 @@ from testing.fakes import LAID_CONFIG, FakeRunner, replayed_requests
 
 WAF = WafConfig(reload="nginx -t 2>&1 && nginx -s reload 2>&1", pid="/run/nginx.pid")
 EXCLUSIONS = "/etc/nginx/modsecurity/crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf"
-BOARD = "/etc/nginx/defence/server.conf"
+SERVER_CONF = "/etc/nginx/defence/server.conf"
 FILES = {EXCLUSIONS: 'SecRule REQUEST_FILENAME "@beginsWith /search/" '
                      '"id:10001,phase:1,pass,nolog,ctl:ruleRemoveTargetById=942100;ARGS:q"\n',
-         BOARD: "location /accounts/login/ {\n    limit_req zone=login;\n    proxy_pass http://board:8000;\n}\n"}
+         SERVER_CONF: "location /accounts/login/ {\n    limit_req zone=login;\n    proxy_pass http://site:8000;\n}\n"}
 PROBES = [
     {"marker": "board-sqli-union", "method": "GET", "path": "/search/?q=1%27+UNION+SELECT", "host": "w1.range.fsl.aps.or.kr"},
     {"marker": "board-normal-comment", "method": "POST", "path": "/posts/1/comment/", "host": "w1.range.fsl.aps.or.kr",
@@ -68,7 +68,7 @@ def test_the_scratch_check_runs_nginx_t_on_its_own_prefix_and_never_writes_or_re
 
     assert crs.scratch_check(FILES, waf, WAF, 7) == []
 
-    read_live, laid_out, exclusions, board, tested, removed = waf.sent
+    read_live, laid_out, exclusions, server, tested, removed = waf.sent
     assert read_live.argv[2] == crs.READ_FILES
     script = laid_out.argv[-1]
     assert "cp -a /etc/nginx/modsecurity /var/lib/cr-crstest/test-7/modsecurity" in script
@@ -77,11 +77,11 @@ def test_the_scratch_check_runs_nginx_t_on_its_own_prefix_and_never_writes_or_re
     assert "proxy_pass http://127.0.0.1:19007;" in script, "the copied site files proxy to the probe stub, not the target"
     assert exclusions.argv[4] == ("/var/lib/cr-crstest/test-7/modsecurity/crs/rules/"
                                   "REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf") and exclusions.stdin == FILES[EXCLUSIONS]
-    assert board.argv[4] == "/var/lib/cr-crstest/test-7/sites/server.conf"
-    assert "proxy_pass http://127.0.0.1:19007;" in board.stdin and "board:8000" not in board.stdin
+    assert server.argv[4] == "/var/lib/cr-crstest/test-7/sites/server.conf"
+    assert "proxy_pass http://127.0.0.1:19007;" in server.stdin and "site:8000" not in server.stdin
     assert tested.argv[-1].startswith("nginx -t -p /var/lib/cr-crstest/test-7 -c /var/lib/cr-crstest/test-7/nginx.conf")
     assert "rm -rf /var/lib/cr-crstest/test-7" in removed.argv[-1]
-    assert not any(one.argv[4:5] in ([EXCLUSIONS], [BOARD]) or "nginx -s reload" in one.text for one in waf.sent)
+    assert not any(one.argv[4:5] in ([EXCLUSIONS], [SERVER_CONF]) or "nginx -s reload" in one.text for one in waf.sent)
 
 
 def test_nginx_errors_come_back_with_the_live_file_and_line():
@@ -90,7 +90,7 @@ def test_nginx_errors_come_back_with_the_live_file_and_line():
         "nginx: configuration file /var/lib/cr-crstest/test-7/nginx.conf test failed\n"), 1)
 
     assert crs.scratch_check(FILES, waf, WAF, 7) == [
-        {"file": BOARD, "line": 2, "message": 'unknown directive "limit_reqq"'}]
+        {"file": SERVER_CONF, "line": 2, "message": 'unknown directive "limit_reqq"'}]
     assert "rm -rf /var/lib/cr-crstest/test-7" in waf.sent[-1].text
 
 

@@ -5,7 +5,7 @@ const bot = (side: "attack" | "defence", name: string, step = "") => ({
   side, client: "bot", username: null, bot_name: name, step, bot_run: step ? ("queued" as const) : null, left_of_round_s: null,
 });
 
-const waiting = { round: 43, wargame: "w1", problem: 7 as number | null, problem_title: "Board wargame" as string | null, matchup: "def_vs_bot", phase: "created" as const, ending: false, starting_since: null, players: [bot("attack", "bot_step.2", "2"), human("defence", "learner-one")] };
+const waiting = { round: 43, wargame: "w1", problem: 7 as number | null, problem_title: "First wargame" as string | null, matchup: "def_vs_bot", phase: "created" as const, ending: false, starting_since: null, players: [bot("attack", "bot_step.2", "2"), human("defence", "learner-one")] };
 const running = { round: 45, wargame: "w1", problem: null as number | null, problem_title: null as string | null, matchup: "pvp", phase: "running" as const, ending: false, starting_since: null, players: [human("attack", "learner-two"), human("defence", "learner-one")] };
 const sandboxCreated = { round: 46, wargame: "w1", problem: null as number | null, problem_title: null as string | null, matchup: "sandbox", phase: "created" as const, ending: false, starting_since: null, players: [human("attack", "learner-two"), human("defence", "learner-two")] };
 const sandboxRunning = { ...sandboxCreated, phase: "running" as const };

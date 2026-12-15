@@ -46,7 +46,7 @@ export const fixtures = [
   reply("post", "/api/allocations/{allocation_id}/heartbeat/", { expires_at: minutesFromNow(30) }),
   reply("get", "/api/problems/{problem_id}/", (asked) => ({
     id: Number(asked.params.problem_id), wargame: "w1", side: "both",
-    title: "Board wargame", summary: "Placeholder summary", body: "Placeholder body",
+    title: "First wargame", summary: "Placeholder summary", body: "Placeholder body",
     matchups: ["def_vs_bot", "atk_vs_bot"], bot_steps: ["1", "2", "3"],
   })),
   reply("post", "/api/rounds/{round_id}/attack/forfeit/", { ended: minutesFromNow(0), reason: "forfeit_attack" }),

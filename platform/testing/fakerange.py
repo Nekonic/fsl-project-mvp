@@ -6,7 +6,7 @@ from sandbox.fabric import Plan as FabricPlan
 from sandbox.pool import COMPLETE, DELETING, READY, Plan
 from sandbox.runner import Drifted, Node, Segment, Shape
 from sandbox.wiring import Wiring
-from testing.fakes import BOARD_TRUTH, FakeEdge, FakeRunner, Gateway, Sensor, SensorNode, board_runner
+from testing.fakes import W1_TRUTH, FakeEdge, FakeRunner, Gateway, Sensor, SensorNode, w1_runner
 
 KALI = "cr-kali"
 CUSTOMERS = "cr-customers"
@@ -112,7 +112,7 @@ class AttackRange:
 class FakeSlot(AttackRange):
     slot: int = 1
     defence: DefenceRange = field(default_factory=DefenceRange)
-    target: FakeRunner = field(default_factory=lambda: board_runner(BOARD_TRUTH))
+    target: FakeRunner = field(default_factory=lambda: w1_runner(W1_TRUTH))
     resets: int = 0
     ensured: list[str] = field(default_factory=list)
     configured: int = 0
@@ -142,7 +142,7 @@ class FakeSlot(AttackRange):
             return self.customers
         if role in ("attacker", "proxy"):
             return self.box
-        if role in ("site", "board"):
+        if role == "site":
             return self.target
         return self.defence.runner(role)
 

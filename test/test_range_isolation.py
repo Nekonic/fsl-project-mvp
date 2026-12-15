@@ -7,10 +7,10 @@ import pytest
 
 import plays
 from conftest import STANDING
-from range import ATTACKER, BOARD, log_collector, platform_addresses, run, run_side_by_side
+from range import ATTACKER, W1_APP, log_collector, platform_addresses, run, run_side_by_side
 
 WAF = "waf"
-PROBERS = (ATTACKER, WAF, BOARD)
+PROBERS = (ATTACKER, WAF, W1_APP)
 ROUTER = "121.134.88.42"
 PUBLIC_NAME = plays.site_name("w1")
 DEFAULT_DEV = re.compile(r"^default via \S+ dev (\S+)", re.M)

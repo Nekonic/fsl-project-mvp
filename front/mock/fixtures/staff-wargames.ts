@@ -1,9 +1,9 @@
 import type { components } from "../../src/api/schema";
 import { refuse, reply } from "../fixture";
-import board from "../../../wargames/w1/wargame.json";
-import corp from "../../../wargames/w2/wargame.json";
-import boardCheck from "../data/w1-check.json";
-import corpCheck from "../data/w2-check.json";
+import w1 from "../../../wargames/w1/wargame.json";
+import w2 from "../../../wargames/w2/wargame.json";
+import w1Check from "../data/w1-check.json";
+import w2Check from "../data/w2-check.json";
 import images from "../data/images.json";
 
 type Line = components["schemas"]["StaffWargameLine"];
@@ -21,11 +21,11 @@ const WAF_FILES = [
 const SAVED = "2026-12-09T22:51:23Z";
 const DOMAIN = "range.fsl.aps.or.kr";
 
-const examples: Record<string, { wargame: { name: string; lead: string; about: string }; document: Record<string, unknown> }> = { w1: board, w2: corp };
-const checks: Record<string, Check> = { w1: boardCheck as Check, w2: corpCheck as Check };
+const examples: Record<string, { wargame: { name: string; lead: string; about: string }; document: Record<string, unknown> }> = { w1, w2 };
+const checks: Record<string, Check> = { w1: w1Check as Check, w2: w2Check as Check };
 
 function stored(id: string): Stored {
-  const example = examples[id] ?? board;
+  const example = examples[id] ?? w1;
   return {
     id, ...example.wargame, site: `${id}.${DOMAIN}`, revision: 1, passed_version: 1, document: example.document,
     version: { number: 1, saved: SAVED, author: "admin", check_state: "passed", check_result: null },
@@ -97,8 +97,8 @@ export const fixtures = [
   reply("post", "/api/staff/wargames/", ({ body }) => ({ ...stored("w3"), ...(body?.wargame ?? {}), document: body?.document ?? null, passed_version: null, version: { number: 1, saved: now(), author: "admin", check_state: "unchecked" as const, check_result: null } }), { status: 201 }),
   reply("delete", "/api/staff/wargames/{wargame_id}/", undefined),
   refuse("delete", "/api/staff/wargames/{wargame_id}/", 409, [{ path: "", code: "in_use" }], { variant: "wargame-in-use" }),
-  reply("get", "/api/staff/wargames/{wargame_id}/export/", ({ params }) => examples[params.wargame_id ?? "w1"] ?? board),
-  reply("get", "/api/staff/wargames/{wargame_id}/check/", ({ params }) => checks[params.wargame_id ?? "w1"] ?? boardCheck as Check),
+  reply("get", "/api/staff/wargames/{wargame_id}/export/", ({ params }) => examples[params.wargame_id ?? "w1"] ?? w1),
+  reply("get", "/api/staff/wargames/{wargame_id}/check/", ({ params }) => checks[params.wargame_id ?? "w1"] ?? w1Check as Check),
   reply("post", "/api/staff/wargames/{wargame_id}/check/", ({ params }) => ({ wargame: params.wargame_id ?? "w1", version: 1, allocation: 1490 }), { status: 202 }),
   reply("get", "/api/staff/wargames/{wargame_id}/range/", ({ params }) => range(params.wargame_id ?? "w1", "ready")),
   reply("get", "/api/staff/wargames/{wargame_id}/range/", ({ params }) => range(params.wargame_id ?? "w1", "building"), { variant: "range-building" }),

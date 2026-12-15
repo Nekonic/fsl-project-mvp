@@ -17,18 +17,18 @@ from training.models import Round
 pytestmark = pytest.mark.django_db
 
 
-def started(corp_target):
+def started(w2_target):
     found = rounds.opened(rounds.problem("w2"), started=ROGUE_ADMIN_AT - timedelta(minutes=5))
-    baselines.take_baseline(found, corp_target)
-    rogue_admin_lost(corp_target)
+    baselines.take_baseline(found, w2_target)
+    rogue_admin_lost(w2_target)
     return found
 
 
-def test_a_rogue_admin_the_target_recorded_during_an_attack_action_loses_the_objective(corp_target):
-    found = started(corp_target)
+def test_a_rogue_admin_the_target_recorded_during_an_attack_action_loses_the_objective(w2_target):
+    found = started(w2_target)
     attack = rounds.action("act-3", ROGUE_ADMIN_AT - timedelta(seconds=2), seconds=4)
 
-    fell = losses.observe_effects(found, corp_target, [attack])
+    fell = losses.observe_effects(found, w2_target, [attack])
 
     assert [fallen.key for fallen in fell] == ["corp-rogue-admin"]
     stored = ObjectiveLoss.objects.get(round=found)
@@ -37,46 +37,46 @@ def test_a_rogue_admin_the_target_recorded_during_an_attack_action_loses_the_obj
             if event["kind"] == "objective.lost"] == ["corp-rogue-admin"]
 
 
-def test_a_change_inside_two_attack_actions_spans_both_and_names_the_latest(corp_target):
-    found = started(corp_target)
+def test_a_change_inside_two_attack_actions_spans_both_and_names_the_latest(w2_target):
+    found = started(w2_target)
     long_run = rounds.action("act-1", ROGUE_ADMIN_AT - timedelta(seconds=30), seconds=40)
     attack = rounds.action("act-3", ROGUE_ADMIN_AT - timedelta(seconds=2), seconds=4)
 
-    losses.observe_effects(found, corp_target, [attack, long_run])
+    losses.observe_effects(found, w2_target, [attack, long_run])
 
     stored = ObjectiveLoss.objects.get(round=found)
     assert stored.attributed_marker == "act-3"
     assert stored.earliest < long_run.started_at and stored.latest > long_run.ended_at
 
 
-def test_observing_again_loses_nothing_new(corp_target):
-    found = started(corp_target)
+def test_observing_again_loses_nothing_new(w2_target):
+    found = started(w2_target)
     attack = rounds.action("act-3", ROGUE_ADMIN_AT - timedelta(seconds=2), seconds=4)
-    losses.observe_effects(found, corp_target, [attack])
+    losses.observe_effects(found, w2_target, [attack])
 
-    assert losses.observe_effects(found, corp_target, [attack]) == ()
+    assert losses.observe_effects(found, w2_target, [attack]) == ()
     assert ObjectiveLoss.objects.filter(round=found).count() == 1
 
 
-def test_a_change_no_attack_action_overlaps_loses_the_objective_unattributed(corp_target):
-    found = started(corp_target)
+def test_a_change_no_attack_action_overlaps_loses_the_objective_unattributed(w2_target):
+    found = started(w2_target)
     benign = rounds.case("customer", ROGUE_ADMIN_AT - timedelta(seconds=1), malicious=False, seconds=3)
     earlier = rounds.action("act-1", ROGUE_ADMIN_AT - timedelta(minutes=3))
 
-    fell = losses.observe_effects(found, corp_target, [benign, earlier])
+    fell = losses.observe_effects(found, w2_target, [benign, earlier])
 
     assert [fallen.key for fallen in fell] == ["corp-rogue-admin"]
     stored = ObjectiveLoss.objects.get(round=found)
     assert stored.attributed_marker is None and stored.achieved_at == ROGUE_ADMIN_AT
 
 
-def test_a_board_round_has_no_check_to_run(board_target):
+def test_a_w1_round_has_no_check_to_run(w1_target):
     found = rounds.opened(rounds.problem())
-    baselines.take_baseline(found, board_target)
-    board_target.reached.clear()
+    baselines.take_baseline(found, w1_target)
+    w1_target.reached.clear()
 
-    assert losses.observe_effects(found, board_target, []) == ()
-    assert board_target.reached == []
+    assert losses.observe_effects(found, w1_target, []) == ()
+    assert w1_target.reached == []
 
 
 def check_printing(*lost):
@@ -105,12 +105,12 @@ def timed(found, *, ends_at, ended):
 
 
 @pytest.mark.parametrize("limit", [None, timedelta(minutes=10)])
-def test_a_change_after_the_end_was_pressed_and_before_the_attacker_was_cut_is_lost_at_the_end(corp_target, limit):
-    found = timed(started(corp_target), ends_at=ROGUE_ADMIN_AT + limit if limit else None,
+def test_a_change_after_the_end_was_pressed_and_before_the_attacker_was_cut_is_lost_at_the_end(w2_target, limit):
+    found = timed(started(w2_target), ends_at=ROGUE_ADMIN_AT + limit if limit else None,
                   ended=ROGUE_ADMIN_AT - timedelta(seconds=1))
     attack = rounds.action("act-3", ROGUE_ADMIN_AT - timedelta(seconds=2), seconds=4)
 
-    losses.observe_effects(found, corp_target, [attack])
+    losses.observe_effects(found, w2_target, [attack])
 
     assert ObjectiveLoss.objects.get(round=found).achieved_at == found.ended
     assert {record.key: record.achieved_at for record in objective_records(found)}["corp-rogue-admin"] == found.ended, (
@@ -119,25 +119,25 @@ def test_a_change_after_the_end_was_pressed_and_before_the_attacker_was_cut_is_l
 
 @pytest.mark.parametrize("over, kept_at", [(timedelta(milliseconds=50), True), (timedelta(seconds=1), False)])
 def test_a_change_past_the_time_limit_is_lost_at_the_limit_within_the_clock_slack_and_dropped_beyond(
-        corp_target, over, kept_at):
+        w2_target, over, kept_at):
     limit = ROGUE_ADMIN_AT - over
-    found = timed(started(corp_target), ends_at=limit, ended=limit)
+    found = timed(started(w2_target), ends_at=limit, ended=limit)
     attack = rounds.action("act-3", ROGUE_ADMIN_AT - timedelta(seconds=2), seconds=4)
 
-    losses.observe_effects(found, corp_target, [attack])
+    losses.observe_effects(found, w2_target, [attack])
 
     assert [row.achieved_at for row in ObjectiveLoss.objects.filter(round=found)] == ([limit] if kept_at else [])
 
 
 def test_a_read_begun_before_the_end_was_pressed_stores_a_change_made_during_the_cut_at_the_end(
-        corp_target, monkeypatch):
+        w2_target, monkeypatch):
     from training.round import lifecycle
     now = datetime.now(timezone.utc)
     found = rounds.opened(rounds.problem("w2"), started=now - timedelta(minutes=5))
-    baselines.take_baseline(found, corp_target)
-    rogue_admin_lost(corp_target, at=now - timedelta(seconds=1))
+    baselines.take_baseline(found, w2_target)
+    rogue_admin_lost(w2_target, at=now - timedelta(seconds=1))
     Round.objects.filter(pk=found.pk).update(ending_since=now - timedelta(seconds=2))
-    monkeypatch.setattr(lifecycle, "reach", lambda one: corp_target)
+    monkeypatch.setattr(lifecycle, "reach", lambda one: w2_target)
     monkeypatch.setattr(lifecycle.attack, "logged_actions",
                         lambda one: [rounds.action("act-3", now - timedelta(seconds=3), seconds=4)])
 

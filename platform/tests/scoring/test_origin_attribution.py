@@ -43,9 +43,9 @@ def test_an_origin_request_is_a_free_action():
          "spent_at": None, "spent_by": None}]}
 
 
-def test_a_loss_through_origin_requests_can_earn_response_by_spend(board_target):
+def test_a_loss_through_origin_requests_can_earn_response_by_spend(w1_target):
     found = rounds.opened(rounds.problem(objectives=["board-auth-user-admin"]), started=AT - timedelta(minutes=30))
-    baselines.take_baseline(found, board_target)
+    baselines.take_baseline(found, w1_target)
     losses.submit_loot(found, {"admin": TRUTH["admin"]}, actions=(), at=AT)
     actions = [tunnelled("a1", AT - timedelta(seconds=90)), tunnelled("a2", AT - timedelta(seconds=60))]
     spent = [ResponseRecord(at=AT - timedelta(seconds=30), kind=RESPONSE_ORIGIN, source_ip=ORIGIN, by="deny")]
@@ -56,9 +56,9 @@ def test_a_loss_through_origin_requests_can_earn_response_by_spend(board_target)
         ("board-auth-user-admin", True, "log:a2")]
 
 
-def test_a_limit_req_spend_of_the_attacking_origin_earns_no_response(board_target):
+def test_a_limit_req_spend_of_the_attacking_origin_earns_no_response(w1_target):
     found = rounds.opened(rounds.problem(objectives=["board-auth-user-admin"]), started=AT - timedelta(minutes=30))
-    baselines.take_baseline(found, board_target)
+    baselines.take_baseline(found, w1_target)
     losses.submit_loot(found, {"admin": TRUTH["admin"]}, actions=(), at=AT)
     actions = [tunnelled("a1", AT - timedelta(seconds=90)), tunnelled("a2", AT - timedelta(seconds=60))]
     spent = [ResponseRecord(at=AT - timedelta(seconds=30), kind=RESPONSE_ORIGIN, source_ip=ORIGIN, by="limit_req")]
@@ -69,9 +69,9 @@ def test_a_limit_req_spend_of_the_attacking_origin_earns_no_response(board_targe
         ("board-auth-user-admin", False, None, [])], "user 2026-12-08 \"deny만 대응 O (추천)\""
 
 
-def test_loot_submitted_from_a_new_origin_minutes_after_the_dumping_origin_was_denied_is_answered(board_target):
+def test_loot_submitted_from_a_new_origin_minutes_after_the_dumping_origin_was_denied_is_answered(w1_target):
     found = rounds.opened(rounds.problem(objectives=["board-auth-user-admin"]), started=AT - timedelta(minutes=30))
-    baselines.take_baseline(found, board_target)
+    baselines.take_baseline(found, w1_target)
     new_origin = "181.8.0.10"
     dump = [tunnelled(f"a{n}", AT - timedelta(minutes=6, seconds=-n)) for n in range(3)]
     browse = [origin_record(OriginRequest(id="b1", at=AT - timedelta(seconds=20), ip=new_origin, method="GET",
@@ -89,15 +89,15 @@ def test_loot_submitted_from_a_new_origin_minutes_after_the_dumping_origin_was_d
     assert lost["response_seconds"] == 120.0
 
 
-def test_a_corp_effect_without_an_action_at_its_moment_takes_the_attacking_origins(corp_target):
+def test_a_w2_effect_without_an_action_at_its_moment_takes_the_attacking_origins(w2_target):
     found = rounds.opened(rounds.problem("w2"), started=ROGUE_ADMIN_AT - timedelta(minutes=5))
-    baselines.take_baseline(found, corp_target)
+    baselines.take_baseline(found, w2_target)
     earlier = rounds.case("corp-rogue-admin", ROGUE_ADMIN_AT - timedelta(minutes=3), malicious=True, source_ip=ORIGIN)
     other = rounds.case("corp-option-flip", ROGUE_ADMIN_AT - timedelta(minutes=2), malicious=True,
                         source_ip="181.8.0.10")
     spent = [ResponseRecord(at=ROGUE_ADMIN_AT - timedelta(seconds=30), kind=RESPONSE_ORIGIN, source_ip=ORIGIN, by="deny")]
 
-    losses.observe_effects(found, targets.rogue_admin_lost(corp_target), [earlier, other])
+    losses.observe_effects(found, targets.rogue_admin_lost(w2_target), [earlier, other])
     [lost] = service.score(found, [earlier, other], [], responses=spent).shown()["objectives"]["lost"]
 
     stored = ObjectiveLoss.objects.get(round=found)
@@ -106,9 +106,9 @@ def test_a_corp_effect_without_an_action_at_its_moment_takes_the_attacking_origi
         True, [ORIGIN], "corp-rogue-admin"), "another objective's case is not this objective's attack"
 
 
-def test_a_corp_loss_is_marked_by_the_attack_that_took_it_in_the_same_second(corp_target):
+def test_a_w2_loss_is_marked_by_the_attack_that_took_it_in_the_same_second(w2_target):
     found = rounds.opened(rounds.problem("w2"), started=ROGUE_ADMIN_AT - timedelta(minutes=5))
-    baselines.take_baseline(found, corp_target)
+    baselines.take_baseline(found, w2_target)
     second = ROGUE_ADMIN_AT.replace(microsecond=0)
     earlier = rounds.case("corp-option-flip", ROGUE_ADMIN_AT - timedelta(seconds=60), malicious=True,
                           expect="option", source_ip=ORIGIN)
@@ -117,10 +117,10 @@ def test_a_corp_loss_is_marked_by_the_attack_that_took_it_in_the_same_second(cor
     alerts = [rounds.detection("d1", earlier.started_at + timedelta(milliseconds=500), marker="corp-option-flip",
                                signature="ET SCAN generic", src_ip=ORIGIN),
               rounds.detection("d2", taker.started_at + timedelta(milliseconds=200), marker="corp-rogue-admin",
-                               signature="CR corp user registration admin role", src_ip="181.8.0.10")]
+                               signature="CR user registration admin role", src_ip="181.8.0.10")]
     spent = [ResponseRecord(at=ROGUE_ADMIN_AT - timedelta(seconds=30), kind=RESPONSE_ORIGIN, source_ip=ORIGIN, by="deny")]
 
-    losses.observe_effects(found, targets.rogue_admin_lost(corp_target), [earlier, taker])
+    losses.observe_effects(found, targets.rogue_admin_lost(w2_target), [earlier, taker])
     lost = service.score(found, [earlier, taker], alerts, responses=spent).shown()["objectives"]["lost"]
 
     assert [(one["key"], one["detected"], one["responded"], one["attributed_marker"]) for one in lost] == [

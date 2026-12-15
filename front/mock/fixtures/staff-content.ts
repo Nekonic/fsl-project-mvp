@@ -29,8 +29,8 @@ function wargameRound(id: number, wargame: string, title: string): Stored {
 }
 
 const documents = new Map<number, Stored>([
-  [7, wargameRound(7, "w1", "Board wargame")],
-  [8, wargameRound(8, "w2", "Corp wargame")],
+  [7, wargameRound(7, "w1", "First wargame")],
+  [8, wargameRound(8, "w2", "Second wargame")],
 ]);
 let nextProblem = 9;
 let nextPosture = 4;
@@ -75,7 +75,7 @@ export const fixtures = [
   }),
   reply("post", "/api/staff/problems/import/", (asked) => stored(nextProblem++, asked.body as DocumentBody, 1), { status: 201 }),
   reply("get", "/api/staff/postures/", () => postures),
-  reply("get", "/api/staff/postures/", [{ id: 9, wargame: "w1", name: "posture for Acceptance board", suricata_rules: "", waf_files: {}, revision: 1 }], { variant: "postures-left-by-tests" }),
+  reply("get", "/api/staff/postures/", [{ id: 9, wargame: "w1", name: "posture for Acceptance w1", suricata_rules: "", waf_files: {}, revision: 1 }], { variant: "postures-left-by-tests" }),
   reply("get", "/api/staff/postures/{posture_id}/", (asked) => postures.find((posture) => posture.id === Number(asked.params.posture_id)) ?? (postures[0] as Posture)),
   reply("post", "/api/staff/postures/", (asked) => {
     const made: Posture = { id: nextPosture++, wargame: asked.body?.wargame ?? "w1", name: asked.body?.name ?? "", suricata_rules: asked.body?.suricata_rules ?? "", waf_files: asked.body?.waf_files ?? {}, revision: 1 };

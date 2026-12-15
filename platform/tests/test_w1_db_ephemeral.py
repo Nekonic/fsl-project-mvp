@@ -9,10 +9,10 @@ import yaml
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
-def test_board_db_keeps_no_persistent_volume_so_salts_rotate_on_rebuild():
+def test_w1_db_keeps_no_persistent_volume_so_salts_rotate_on_rebuild():
     compose = yaml.safe_load((REPO_ROOT / "wargames/w1/compose.yaml").read_text())
-    board_db = compose["services"]["board-db"]
-    assert not board_db.get("volumes"), (
+    w1_db = compose["services"]["board-db"]
+    assert not w1_db.get("volumes"), (
         "board-db declares a persistent volume; its MySQL data would survive a "
         "rebuild, so the seeded password salts would not rotate and a dump from a "
         "prior session could be replayed against the next"
@@ -21,7 +21,7 @@ def test_board_db_keeps_no_persistent_volume_so_salts_rotate_on_rebuild():
 
 SHIM = """from board.settings import *
 import os
-DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": os.environ["BOARD_SQLITE"]}}
+DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": os.environ["W1_SQLITE"]}}
 MIDDLEWARE = [entry for entry in MIDDLEWARE if "whitenoise" not in entry]
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 """
@@ -40,7 +40,7 @@ print(json.dumps({
 
 def managing(app):
     def manage(database, *argv, stdin=None):
-        env = {"DJANGO_SETTINGS_MODULE": "shim", "BOARD_SQLITE": str(database), "PATH": "/usr/bin:/bin"}
+        env = {"DJANGO_SETTINGS_MODULE": "shim", "W1_SQLITE": str(database), "PATH": "/usr/bin:/bin"}
         done = subprocess.run([sys.executable, "manage.py", *argv], cwd=app, env=env, capture_output=True, text=True,
                               input=stdin, stdin=None if stdin is not None else subprocess.DEVNULL, timeout=120)
         assert done.returncode == 0, done.stderr
@@ -49,15 +49,15 @@ def managing(app):
     return manage
 
 
-def copied_board(tmp_path):
+def copied_w1(tmp_path):
     app = tmp_path / "app"
     shutil.copytree(REPO_ROOT / "apps/board", app)
     (app / "shim.py").write_text(SHIM)
     return app
 
 
-def test_each_restore_of_the_pristine_board_salts_the_seeded_accounts_afresh(tmp_path):
-    manage = managing(copied_board(tmp_path))
+def test_each_restore_of_the_pristine_w1_site_salts_the_seeded_accounts_afresh(tmp_path):
+    manage = managing(copied_w1(tmp_path))
 
     pristine = tmp_path / "pristine.sqlite3"
     manage(pristine, "migrate", "--noinput")
@@ -79,7 +79,7 @@ def test_each_restore_of_the_pristine_board_salts_the_seeded_accounts_afresh(tmp
     assert first["signs_in"] == {"first-round-secret": True, "second-round-secret": False}
     assert second["signs_in"] == {"first-round-secret": False, "second-round-secret": True}, (
         "each round's account signs in with that round's secret only")
-    assert first["posts"] == second["posts"] == built["posts"] > 0, "a restored board is not seeded twice"
+    assert first["posts"] == second["posts"] == built["posts"] > 0, "a restored w1 site is not seeded twice"
 
 
 SIGNS_IN = """import json
@@ -90,8 +90,8 @@ print(json.dumps({user.username: [user.password, user.check_password(user.userna
 
 
 def test_set_passwords_gives_the_named_accounts_their_password_and_every_other_account_a_random_one(tmp_path):
-    manage = managing(copied_board(tmp_path))
-    database = tmp_path / "board.sqlite3"
+    manage = managing(copied_w1(tmp_path))
+    database = tmp_path / "w1.sqlite3"
     manage(database, "migrate", "--noinput")
     manage(database, "seed")
     seeded = json.loads(manage(database, "shell", "-c", SIGNS_IN).splitlines()[-1])

@@ -25,44 +25,44 @@ def test_every_example_wargame_is_one_export_document_the_checks_pass():
 
 
 def test_the_store_holds_the_example_wargames_by_number(db):
-    board, corp = stored.usable()
+    w1, w2 = stored.usable()
 
-    assert (board.id, board.judge_files, board.version) == ("w1", ("reset",), 1)
-    assert (corp.id, corp.judge_files) == ("w2", ("check",))
-    assert board.hosts == ("w1.range.fsl.aps.or.kr",) and corp.hosts == ("w2.range.fsl.aps.or.kr",)
-    assert (board.public_url, corp.public_url) == ("https://w1.range.fsl.aps.or.kr", "https://w2.range.fsl.aps.or.kr")
-    assert board.name == example("w1")["wargame"]["name"] and board.lead == example("w1")["wargame"]["lead"]
+    assert (w1.id, w1.judge_files, w1.version) == ("w1", ("reset",), 1)
+    assert (w2.id, w2.judge_files) == ("w2", ("check",))
+    assert w1.hosts == ("w1.range.fsl.aps.or.kr",) and w2.hosts == ("w2.range.fsl.aps.or.kr",)
+    assert (w1.public_url, w2.public_url) == ("https://w1.range.fsl.aps.or.kr", "https://w2.range.fsl.aps.or.kr")
+    assert w1.name == example("w1")["wargame"]["name"] and w1.lead == example("w1")["wargame"]["lead"]
     assert {"board-auth-user-partial", "board-auth-user-admin", "board-auth-user-full"} == {
-        objective.key for objective in board.objectives}
-    assert board.case("board-sqli-orderby-sqlmap").kind == "tool"
-    assert board.case("board-sqli-search").malicious is True
+        objective.key for objective in w1.objectives}
+    assert w1.case("board-sqli-orderby-sqlmap").kind == "tool"
+    assert w1.case("board-sqli-search").malicious is True
 
 
 def test_the_limit_req_floor_comes_from_the_common_customers_file_for_every_wargame_with_benign_requests(db):
-    board, corp = stored.usable()
+    w1, w2 = stored.usable()
 
-    assert (board.limit_floor_rpm, corp.limit_floor_rpm) == (90, 90), (
+    assert (w1.limit_floor_rpm, w2.limit_floor_rpm) == (90, 90), (
         "nine of the twelve customers come from kr at one request a second between them, on every wargame")
-    assert (board.limit_floor_burst, corp.limit_floor_burst) == (4, 4)
+    assert (w1.limit_floor_burst, w2.limit_floor_burst) == (4, 4)
 
 
 def test_a_wargame_with_no_benign_requests_has_no_customers_and_no_floor(tmp_path):
     document = {**example("w2")["document"], "benign_requests": []}
 
-    corp = catalog.built("w2", 1, document)
+    w2 = catalog.built("w2", 1, document)
 
-    assert corp.benign_cases == ()
-    assert (corp.limit_floor_rpm, corp.limit_floor_burst) == (None, None)
+    assert w2.benign_cases == ()
+    assert (w2.limit_floor_rpm, w2.limit_floor_burst) == (None, None)
 
 
 def test_the_example_wargames_list_their_benign_requests_in_their_own_data(db):
-    board, corp = stored.usable()
+    w1, w2 = stored.usable()
 
-    assert corp.benign_cases == (
+    assert w2.benign_cases == (
         "corp-normal-home", "corp-normal-registration-page", "corp-normal-search", "corp-normal-registration",
         "corp-normal-search-careers", "corp-normal-registration-korean-name",
         "corp-normal-registration-strong-password"), "user-orders #189: customers visit w2"
-    assert board.benign_cases == tuple(case.name for case in board.cases if not case.malicious and not case.tool_case)
+    assert w1.benign_cases == tuple(case.name for case in w1.cases if not case.malicious and not case.tool_case)
 
 
 def test_the_common_customers_file_is_read_and_checked():
@@ -103,13 +103,13 @@ def test_every_wargame_keeps_its_named_benign_cases(db, wargame_id):
 
 
 def test_each_objective_keeps_the_judge_it_names_the_rule_that_judge_reads_and_the_attacks_aimed_at_it(db):
-    board, corp = stored.read("w1"), stored.read("w2")
+    w1, w2 = stored.read("w1"), stored.read("w2")
 
-    assert {tier.key: tier.rule for tier in board.objectives}["board-auth-user-admin"] == {
+    assert {tier.key: tier.rule for tier in w1.objectives}["board-auth-user-admin"] == {
         "judge": "values_account", "account": "admin", "cases": DUMPS}
-    assert {tier.key: tier.rule for tier in board.objectives}["board-auth-user-partial"] == {
+    assert {tier.key: tier.rule for tier in w1.objectives}["board-auth-user-partial"] == {
         "judge": "values_any", "min_matched": 1, "cases": DUMPS}
-    assert {tier.key: tier.rule for tier in corp.objectives}["corp-rogue-admin"] == {
+    assert {tier.key: tier.rule for tier in w2.objectives}["corp-rogue-admin"] == {
         "judge": "check", "check": "rogue_admin", "cases": ["corp-rogue-admin"]}
 
 
@@ -118,9 +118,9 @@ def test_an_objective_no_attack_aims_at_carries_no_cases(tmp_path):
     for entry in document["attack_requests"]:
         entry["objectives"] = []
 
-    board = catalog.built("w1", 1, document)
+    w1 = catalog.built("w1", 1, document)
 
-    assert [tier.rule for tier in board.objectives] == [
+    assert [tier.rule for tier in w1.objectives] == [
         {"judge": "values_any", "min_matched": 1}, {"judge": "values_account", "account": "admin"},
         {"judge": "values_all", "coverage": 1.0}]
 
@@ -165,20 +165,20 @@ def test_a_wargame_reads_its_own_target_image_port_and_starting_ids_rules(tmp_pa
     document = {**example("w2")["document"], "image": "5b1f0c6e-8f0a-4c1e-9d7a-3f2a1e0b9c11", "port": 8443,
                 "ids_rules": rules}
 
-    corp = catalog.built("w2", 1, document)
-    assert (corp.target_image, corp.port, corp.ids_rules) == ("5b1f0c6e-8f0a-4c1e-9d7a-3f2a1e0b9c11", 8443, rules)
+    w2 = catalog.built("w2", 1, document)
+    assert (w2.target_image, w2.port, w2.ids_rules) == ("5b1f0c6e-8f0a-4c1e-9d7a-3f2a1e0b9c11", 8443, rules)
 
 
 def test_staff_list_the_stored_wargames_with_their_versions(source, as_staff):
     listed = as_staff.get("/api/staff/wargames/").json()
 
     assert [wargame["id"] for wargame in listed] == ["w1", "w2"]
-    board = listed[0]
-    assert {key: value for key, value in board.items() if key != "version"} == {
+    w1 = listed[0]
+    assert {key: value for key, value in w1.items() if key != "version"} == {
         "id": "w1", **example("w1")["wargame"], "site": "w1.range.fsl.aps.or.kr", "revision": 1, "passed_version": 1,
         "deleted": None,
         "waf_files": list(WafConfig().files)}
-    assert {key: value for key, value in board["version"].items() if key != "saved"} == {
+    assert {key: value for key, value in w1["version"].items() if key != "saved"} == {
         "number": 1, "author": None, "check_state": "passed", "check_result": None}
 
 

@@ -339,7 +339,7 @@ class Held:
         return False
 
 
-def test_the_board_round_fires_the_refused_case_later_than_the_platform_s_clock_allowance_after_the_answered_request(
+def test_the_w1_round_fires_the_refused_case_later_than_the_platform_s_clock_allowance_after_the_answered_request(
         monkeypatch, driver):
     plays, shared = driver.plays, driver.shared_rounds
     clock, sent = Clock(), []
@@ -367,7 +367,7 @@ def test_the_board_round_fires_the_refused_case_later_than_the_platform_s_clock_
         monkeypatch.setattr(plays, name, fake)
     monkeypatch.setattr(shared, "auth_users_of", lambda allocation: {"admin": "pbkdf2_sha256$1$salt$digest"})
 
-    shared.board_round.__wrapped__(None)
+    shared.w1_round.__wrapped__(None)
 
     answered = next(index for index, one in enumerate(sent) if one[0] == "request")
     refused = next(one for one in sent[answered + 1:] if one[0] == "case")

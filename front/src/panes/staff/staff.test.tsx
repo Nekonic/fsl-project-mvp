@@ -21,7 +21,7 @@ function editorServer() {
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url.startsWith("/api/staff/problems/12/")) return json(STORED);
-    if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", name: "Board" }]);
+    if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", name: "First wargame" }]);
     if (url.startsWith("/api/bot-steps/")) return json([{ id: "1" }, { id: "2" }, { id: "3" }]);
     return json([]);
   }));
@@ -167,7 +167,7 @@ describe("ProblemEditor", () => {
         return new Response(JSON.stringify({ errors: [{ path: "problem.title", code: "required" }] }), { status: 400, headers: { "Content-Type": "application/json" } });
       }
       if (url.startsWith("/api/staff/problems/12/")) return json(STORED);
-      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", name: "Board" }]);
+      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", name: "First wargame" }]);
       return json([]);
     }));
     const page = await editor();
@@ -192,7 +192,7 @@ describe("ProblemEditor", () => {
       }
       if (url.startsWith("/api/staff/problems/12/")) return json({ ...STORED, start_posture: start });
       if (url.startsWith("/api/staff/postures/")) return json([{ id: 1, wargame: "w1", ...start, suricata_rules: "changed", revision: 2 }]);
-      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", name: "Board" }]);
+      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", name: "First wargame" }]);
       if (url.startsWith("/api/bot-steps/")) return json([{ id: "1" }]);
       return json([]);
     }));
@@ -242,7 +242,7 @@ describe("ProblemEditor", () => {
         return json({ ...STORED, round: body.round });
       }
       if (url.startsWith("/api/staff/problems/12/")) return json(STORED);
-      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", name: "Board" }]);
+      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", name: "First wargame" }]);
       if (url.startsWith("/api/bot-steps/")) return json([{ id: "1" }]);
       return json([]);
     }));
@@ -269,7 +269,7 @@ describe("ProblemEditor", () => {
         return json(stored);
       }
       if (url.startsWith("/api/staff/problems/12/")) return json(stored);
-      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", name: "Board" }]);
+      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", name: "First wargame" }]);
       if (url.startsWith("/api/bot-steps/")) return json([{ id: "1" }]);
       return json([]);
     }));
@@ -323,12 +323,12 @@ describe("ProblemEditor", () => {
 
 describe("PostureList", () => {
   it("sets apart the postures the acceptance driver leaves behind", () => {
-    expect(leftByAcceptance({ name: "posture for Acceptance block everything board" })).toBe(true);
-    expect(leftByAcceptance({ name: "board default" })).toBe(false);
-    expect(leftByAcceptance({ name: "Cloud check board 방어 설정" })).toBe(true);
-    expect(leftByAcceptance({ name: "Live corp bare address 방어 설정" })).toBe(true);
-    expect(leftByAcceptance({ name: "봇 라운드 board 방어 설정" })).toBe(true);
-    expect(leftByTests("Acceptance pvp board")).toBe(true);
+    expect(leftByAcceptance({ name: "posture for Acceptance block everything w1" })).toBe(true);
+    expect(leftByAcceptance({ name: "w1 default" })).toBe(false);
+    expect(leftByAcceptance({ name: "Cloud check w1 방어 설정" })).toBe(true);
+    expect(leftByAcceptance({ name: "Live w2 bare address 방어 설정" })).toBe(true);
+    expect(leftByAcceptance({ name: "봇 라운드 w1 방어 설정" })).toBe(true);
+    expect(leftByTests("Acceptance pvp w1")).toBe(true);
     expect(leftByTests("게이트2 r10 새 문제 주소 점검")).toBe(true);
     expect(leftByTests("r15 URL 점검")).toBe(true);
     expect(leftByTests("커뮤니티 게시판 방어: Django SQL 인젝션 공격 대응")).toBe(false);

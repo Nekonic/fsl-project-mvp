@@ -7,7 +7,7 @@ from django.utils import timezone
 from scoring import baseline as referee
 from scoring import losses
 from tests import rounds
-from tests.scoring.targets import TRUTH, board_target
+from tests.scoring.targets import TRUTH, w1_target
 from tests.training.attack.conftest import codes, url
 from training.attack import actions
 
@@ -16,7 +16,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def looted_round(attacker):
-    referee.take_baseline(attacker.round, board_target())
+    referee.take_baseline(attacker.round, w1_target())
     return attacker.round
 
 

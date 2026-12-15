@@ -42,7 +42,7 @@ function memoTitle(): string | undefined {
 
 const pvpState = (round: number) => ({
   round, matchup: "pvp", phase: "running", started: null, ends_at: null, end_reason: "",
-  brief: { title: "Board", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
+  brief: { title: "First wargame", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
   objectives: [{ key: "a", name: "Objective A", state: "kept", seen: null }], origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: false,
 });
 
@@ -55,7 +55,7 @@ const roundDetail = (round: number, more: Record<string, unknown> = {}) => ({
 
 const sideState = (round: number, more: Record<string, unknown> = {}) => ({
   round, matchup: "pvp", phase: "running", started: null, ends_at: null, end_reason: "",
-  brief: { title: "Board", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
+  brief: { title: "First wargame", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
   objectives: [{ key: "a", name: "Objective A", state: "lost", seen: true }, { key: "b", name: "Objective B", state: "kept", seen: null }],
   origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: false, ...more,
 });
@@ -99,7 +99,7 @@ function sideStateOf(round: number, state: ConsoleState) {
   const phase = state === "waiting" ? "starting" : state === "ended" ? "ended" : "running";
   return {
     round, matchup: "pvp", phase, started: null, ends_at: null, end_reason: "",
-    brief: { title: "Board", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
+    brief: { title: "First wargame", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
     objectives: [{ key: "a", name: "Objective A", state: "kept", seen: null }],
     origins: [], remaining: { origin: "5.188.10.10", left: 3, total: 5, spent: [] }, takes_loot: true,
     ids: { version: 1 }, waf: { version: 1 }, alerts_total: 0,
@@ -165,7 +165,7 @@ function answer(route: (url: string) => unknown) {
 describe("the problem memo", () => {
   const botState = (round: number) => ({
     ...sideState(round), matchup: "def_vs_bot",
-    brief: { title: "Board defence", summary: "Keep the board's members safe.", body: "First paragraph.\n\n## What you have\n\n- WAF terminal\n- Kibana" },
+    brief: { title: "Site defence", summary: "Keep the site's members safe.", body: "First paragraph.\n\n## What you have\n\n- WAF terminal\n- Kibana" },
   });
 
   it("opens on the summary, grows into the body, shrinks back and closes to the button alone", async () => {
@@ -175,8 +175,8 @@ describe("the problem memo", () => {
       return undefined;
     });
     render(<RoundDefence params={{ round: "63" }} />);
-    await waitFor(() => expect(memoTitle()).toBe("Board defence"));
-    expect(document.querySelector(".memo-summary")?.textContent).toBe("Keep the board's members safe.");
+    await waitFor(() => expect(memoTitle()).toBe("Site defence"));
+    expect(document.querySelector(".memo-summary")?.textContent).toBe("Keep the site's members safe.");
     expect(document.querySelector(".memo-card")?.textContent).not.toContain("Objective A");
     expect(screen.getByRole("button", { name: t("memo.close") })).toBeTruthy();
     fireEvent.click(document.querySelector(".memo-card.is-summary")!);
@@ -188,13 +188,13 @@ describe("the problem memo", () => {
     expect(document.querySelector(".memo-card")).toBeNull();
     expect(screen.getByRole("button", { name: t("memo.open") }).getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(screen.getByRole("button", { name: t("memo.open") }));
-    expect(memoTitle()).toBe("Board defence");
+    expect(memoTitle()).toBe("Site defence");
   });
 
   it("keeps the memo closed across a reload once the learner closed it", async () => {
     serve((url) => (url.includes("/state/") ? json(botState(64)) : url === "/api/rounds/64/" ? json(roundDetail(64, { matchup: "def_vs_bot", problem: 1 })) : undefined));
     const first = render(<RoundDefence params={{ round: "64" }} />);
-    await waitFor(() => expect(memoTitle()).toBe("Board defence"));
+    await waitFor(() => expect(memoTitle()).toBe("Site defence"));
     fireEvent.click(screen.getByRole("button", { name: t("memo.close") }));
     first.unmount();
     render(<RoundDefence params={{ round: "64" }} />);

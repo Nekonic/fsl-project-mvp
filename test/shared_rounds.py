@@ -37,7 +37,7 @@ CATCH_ALL = (
     'flow:established,to_server; http.uri; content:"/"; sid:9009997; rev:1;)\n'
 )
 PORTED_MESSAGE = "ported SQLi probe"
-CATCH_ALL_SETUP = plays.Setup(wargame="w1", title="Acceptance catch-all rules board", suricata_rules=CATCH_ALL)
+CATCH_ALL_SETUP = plays.Setup(wargame="w1", title="Acceptance catch-all rules w1", suricata_rules=CATCH_ALL)
 NOISY_WAIT = 6 * plays.BENIGN_EVERY_S + 120.0
 CATCH_ALL_ATTACKS = ("board-sqli-search", "board-xss-script-tag-in-search", "board-path-traversal-static")
 
@@ -45,10 +45,10 @@ SHELL_ATTACK = "/search/?q=%27%20OR%201%3D1--%20{token}"
 WINDOW_GAP_SECONDS = 6
 REFUSED_AFTER_THE_ANSWER_S = 1.0
 
-CORP_WARGAME = "w2"
-CORP_DB = "corp-db"
-BOARD_DB = "board-db"
-CORP_HOST = plays.site_name(CORP_WARGAME)
+W2_WARGAME = "w2"
+W2_DB = "corp-db"
+W1_DB = "board-db"
+W2_HOST = plays.site_name(W2_WARGAME)
 FORM = {"Content-Type": "application/x-www-form-urlencoded"}
 ROGUE_KEY = "wp_c%C3%A0pabilities%5Badministrator%5D=1"
 REGISTER_NONCE = re.compile(r'name="_wpnonce" value="([^"]+)"')
@@ -75,7 +75,7 @@ def benign_names(wargame: str = "w1") -> set[str]:
 
 
 def auth_users_of(allocation: int) -> dict:
-    printed = run(BOARD_DB, [
+    printed = run(W1_DB, [
         "env", "MYSQL_PWD=board", "mysql", "-N", "-B", "-uboard", "board",
         "-e", "SELECT username, password FROM auth_user ORDER BY username",
     ], allocation=allocation).stdout
@@ -151,7 +151,7 @@ def score(full_run):
 
 
 @pytest.fixture(scope="session")
-def board_round(stack_is_up):
+def w1_round(stack_is_up):
     with plays.Round("w1") as played:
         seen = {"round": played.round}
         seen["objectives_at_start"] = plays.attack_seen(played)["objectives"]
@@ -217,7 +217,7 @@ def rules_round(stack_is_up):
         seen["bufferless"] = (union, plays.alerts_until(played, bufferless_caught))
 
     noisy_rules = baseline + PORTED_RULE + NOISY_RULE
-    with plays.Round("w1", plays.Setup(wargame="w1", title="Acceptance noisy rules board",
+    with plays.Round("w1", plays.Setup(wargame="w1", title="Acceptance noisy rules w1",
                                           suricata_rules=noisy_rules)) as played:
         seen["noisy_rules"] = (plays.ids_rules(played), noisy_rules)
         noisy_markers = {name: plays.fired(played, name)["marker"] for name in (CONTROL, UNION)}
@@ -343,15 +343,15 @@ def post_in(out):
 
 
 def admin_ids(allocation):
-    return ids_in(run(CORP_DB, ADMINS, allocation=allocation).stdout)
+    return ids_in(run(W2_DB, ADMINS, allocation=allocation).stdout)
 
 
 def post_row(post_id, allocation):
-    return post_in(run(CORP_DB, post_query(post_id), allocation=allocation).stdout)
+    return post_in(run(W2_DB, post_query(post_id), allocation=allocation).stdout)
 
 
 def nonce_from(played: plays.Played, page: str, pattern: re.Pattern) -> str:
-    fetched = plays.send(played, "GET", page, host=CORP_HOST)
+    fetched = plays.send(played, "GET", page, host=W2_HOST)
     assert fetched.ok, fetched.text
     found = pattern.search(fetched.body["body"])
     assert found or not fetched.body["truncated"], (
@@ -360,7 +360,7 @@ def nonce_from(played: plays.Played, page: str, pattern: re.Pattern) -> str:
 
 
 def posted(played: plays.Played, path: str, form: str, query: dict | None = None) -> plays.Answer:
-    return plays.send(played, "POST", path, host=CORP_HOST, headers=FORM, body=form, query=query or {})
+    return plays.send(played, "POST", path, host=W2_HOST, headers=FORM, body=form, query=query or {})
 
 
 def registration(login: str, nonce: str) -> str:
@@ -394,8 +394,8 @@ def lost_keys(played: plays.Played, wanted: set[str]) -> set[str]:
 
 
 def rogue_admin_run():
-    with plays.Round(CORP_WARGAME) as played:
-        before = run_side_by_side(CORP_DB, {"admins": ADMINS, "post": FIRST_POST}, allocation=played.allocation)
+    with plays.Round(W2_WARGAME) as played:
+        before = run_side_by_side(W2_DB, {"admins": ADMINS, "post": FIRST_POST}, allocation=played.allocation)
         baseline, original = ids_in(before["admins"].stdout), first_post_in(before["post"].stdout)
         seen = {"round": played.round, "baseline": baseline, "original": original}
         nonce = nonce_from(played, "/register/", REGISTER_NONCE)
@@ -404,7 +404,7 @@ def rogue_admin_run():
         seen["admins"] = admin_ids(played.allocation)
         seen["created"] = seen["admins"] - baseline
         nonce = nonce_from(played, "/submit-a-story/", SUBMISSION_NONCE)
-        assert nonce, "no rbGlobalSubmissionSettings nonce on the live corp submission page; is corp-wp up?"
+        assert nonce, "no rbGlobalSubmissionSettings nonce on the live w2 submission page; is corp-wp up?"
         seen["overwrite"] = posted(played, "/wp-admin/admin-ajax.php", post_overwrite(original["ID"], nonce))
         seen["overwritten"] = post_row(original["ID"], played.allocation)
         seen["lost"] = lost_keys(played, {"corp-rogue-admin", "corp-content-overwrite"})
@@ -414,16 +414,16 @@ def rogue_admin_run():
 
 
 def option_flip_run():
-    with plays.Round(CORP_WARGAME) as played:
+    with plays.Round(W2_WARGAME) as played:
         seen = {"round": played.round}
         nonce = nonce_from(played, "/", AJAX_NONCE)
-        assert nonce, "no wpgdprcData.ajaxSecurity on the live corp homepage; is corp-wp up?"
+        assert nonce, "no wpgdprcData.ajaxSecurity on the live w2 homepage; is corp-wp up?"
         flipping = {"action": "wpgdprc_process_action", "security": nonce}
         flipped = [posted(played, "/wp-admin/admin-ajax.php", option_flip(name, value), flipping).body
                    for name, value in (("users_can_register", "1"), ("default_role", "administrator"))]
         seen["flips"] = tuple(answer["status"] for answer in flipped)
         seen["flip_markers"] = {answer["marker"] for answer in flipped}
-        read = run_side_by_side(CORP_DB, {name: option_query(name) for name in ("users_can_register", "default_role")},
+        read = run_side_by_side(W2_DB, {name: option_query(name) for name in ("users_can_register", "default_role")},
                                 allocation=played.allocation)
         seen["registration_open"] = read["users_can_register"].stdout.strip()
         seen["default_role"] = read["default_role"].stdout.strip()
@@ -439,16 +439,16 @@ def finished(*calls):
 
 
 @pytest.fixture(scope="session")
-def corp_rounds(stack_is_up):
+def w2_rounds(stack_is_up):
     rogue_admin, option_flip_seen = finished(rogue_admin_run, option_flip_run)
     return {"rogue_admin": rogue_admin.result(), "option_flip": option_flip_seen.result()}
 
 
 @pytest.fixture(scope="session")
-def rogue_admin_round(corp_rounds):
-    return corp_rounds["rogue_admin"]
+def rogue_admin_round(w2_rounds):
+    return w2_rounds["rogue_admin"]
 
 
 @pytest.fixture(scope="session")
-def option_flip_round(corp_rounds):
-    return corp_rounds["option_flip"]
+def option_flip_round(w2_rounds):
+    return w2_rounds["option_flip"]

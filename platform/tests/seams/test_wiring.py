@@ -35,11 +35,8 @@ def read_slot():
     return wired().interfaces()
 
 
-APPS = {"w1": "board", "w2": "corp"}
-
-
 def learner(wargame="w1"):
-    return topology.learner(declaration.read(), wargame, APPS[wargame], f"{wargame}.range.fsl.aps.or.kr")
+    return topology.learner(declaration.read(), wargame, "", f"{wargame}.range.fsl.aps.or.kr")
 
 
 def drawn_map(wargame="w1", slot=1, without=()):
@@ -136,7 +133,7 @@ def test_each_network_is_one_switch_and_each_interface_on_it_is_one_link_to_it()
         ("w1.range.fsl.aps.or.kr", "switch:web"), ("log-server", "switch:mgmt")])
 
 
-def test_a_corp_slot_draws_corp_and_no_board():
+def test_a_w2_slot_draws_w2_and_no_w1():
     drawn = drawn_map("w2", slot=2)
 
     assert links(drawn)[("w2.range.fsl.aps.or.kr", "switch:web")] == "10.30.128.59"

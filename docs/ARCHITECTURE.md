@@ -347,7 +347,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                loot.py      경계: 판정 파일 /opt/range/reset 실행(소유자와 권한 확인, 120초), 제출한 loot 읽기와 값 맞추기
                effect.py    경계: 판정 파일 /opt/range/check 실행과 그 출력 읽기
                baseline.py  라운드 시작 baseline, 비밀값 가리기
-               losses.py    loot 제출(목표마다 데이터가 나간 시각을 정함), corp 변경 관찰, 목표, 방어 실패 때 남은 목표를 penalty로 잃음
+               losses.py    loot 제출(목표마다 데이터가 나간 시각을 정함), 대상의 `check`로 변경 관찰, 목표, 방어 실패 때 남은 목표를 penalty로 잃음
                score.py     점수, 종료 시각까지 자르기
   testing/     fakecloud.py  fakes.py(가짜 runner, 가짜 ES)  fakerange.py  factories.py(영어 자리표시 문제)
   tests/       domain/  seams/  users/  telemetry/  scoring/  training/{content,round,attack,defence}/  contract/
@@ -357,7 +357,7 @@ bots/          tools.py  rest.py  calls.py  shell.py  cli.py  play.py  provider.
                launcher.py(bots compose 서비스)  watch.py(방어 실행에 보낼 새 소식)  relay.py(실행별 프록시. 속도와 허용 동작을 제한)
                pace.py  Dockerfile
 test/          라이브 acceptance. plays.py가 bots/rest.py로 할당과 라운드를 돌림
-apps/<app>/    대상 앱(board: Django 게시판, corp: WordPress와 corp/db). 버전과 취약한 설정은 Dockerfile의 ARG이고 워게임이 정함
+apps/<app>/    대상 앱(`apps/board`: w1의 Django 게시판, `apps/corp`: w2의 WordPress와 `corp/db`. 디렉터리 이름은 이미지 이름임). 버전과 취약한 설정은 Dockerfile의 ARG이고 워게임이 정함
 wargames/w<n>/  예제 w1, w2만: wargame.json(내보낸 워게임 문서, bin/cloud up이 워게임을 담은 적 없는 저장소에 가져옴)
                REQUESTS.md(문서의 요청마다 붙은 설명. JSON에는 주석이 없음)  compose.yaml(apps/<app> 빌드와 그 build args)
                image/(그 워게임의 target 이미지에 넣는 파일. w1: compose.yaml, range/reset, boot/board-up.service(시작 유닛).
@@ -481,7 +481,7 @@ sequenceDiagram
   loop 라운드가 도는 동안 그 일을 아는 쪽이 부름(주기적으로 라운드를 읽는 루프 없음)
     R->>R: 타이머: 제한 시간(ends_at), 정상 요청 pass(시작 때 바로, 그 뒤 60초마다, pass마다 고객 기록 읽기와 종료 조건)
     R->>D: 방어 알림·방어 상태 요청이 알림을 수집함
-    R->>S: 공격 요청·케이스, edge의 request-done 알림, kali의 run-exited 알림 뒤 corp 변경 관찰과 종료 조건, loot 제출 뒤 종료 조건
+    R->>S: 공격 요청·케이스, edge의 request-done 알림, kali의 run-exited 알림 뒤 `check` 변경 관찰과 종료 조건, loot 제출 뒤 종료 조건
     R->>D: WAF의 waf-reload 알림: 버전 기록, deny 검사, deny가 덮는 출발지 소진, 종료 조건, replay(막을 수 있는 버전이면 실수 검사, 실수면 직전 버전으로 되돌림)
     R->>A: 공격 상태 요청과 공격 자리의 이벤트 읽기가 명령 기록과 임무 단계를 읽음, 도구 출력 요청이 끝난 실행을 닫음
   end
@@ -860,15 +860,15 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   kali 터미널에서 친 명령의 응답과 WAF 감사 기록(응답 본문 없음)은 보관하지 않음. 그래서 판정이 loot 손실의 시각을 edge
   기록의 출발지 요청과 행동마다의 요청까지 넣어 다시 정함(`scoring.score.timed_again`, `lifecycle.settle`이 아직 도는
   실행을 넘김): 보관한 응답은 그 행동의 WAF가 막지 않은 마지막 요청에서 끝나고(`domain.scoring.fall.capped`), 고른 행동도
-  다시 고름. corp 목표(`timed_by: check`)는 아래의 트랜잭션 시각임. 그 시각은 트랜잭션의 `original_commit_timestamp`(마이크로초)이고,
+  다시 고름. 대상의 `check`가 판정하는 변경 목표(`timed_by: check`)는 아래의 트랜잭션 시각임. 그 시각은 트랜잭션의 `original_commit_timestamp`(마이크로초)이고,
   초 단위인 `SET TIMESTAMP`는 그 값이 없을 때만 씀. 끝을 누른 뒤 공격자를 끊기 전에 commit된 변경은 라운드 끝 시각(`ended`)으로
   저장하고(끝을 누르기 전에 시작한 읽기도 check를 읽은 뒤 DB에서 끝 시각을 다시 읽음, `lifecycle.end_so_far`), 시간 제한보다 100 ms 넘게 늦은 변경은 버림(`scoring.losses.in_the_round`). 그 시각에 겹친 공격 행동이 없으면 `attributed_marker`는 비어 있고,
   정상 케이스는 `attributed_marker`가 되지 않음. 목표의 공격 행동(`domain.scoring.objectives.attack_actions`)은
-  목표를 잃기 전에 공격을 보낸 출발지 모두의, 목표를 잃기 전 행동임(`by_origin`). loot 손실에서 잃기 전 행동은 데이터가 나간 시각(`achieved_at`)이나 그 전에 시작한 행동과, 그 시각을 정한 행동(`timed_marker`: 값이 담긴 응답을 받은 행동이나 `attribute()`가 고른 행동)이고 시계 오차 허용을 두지 않음. 그 행동은 시작이 플랫폼 시계, 끝이 edge 로그 시계라 몇 ms 뒤에 시작한 것으로 찍힐 수 있어 따로 넣음. 시계 오차 허용 100 ms(`CLOCK_SKEW`)는 대상 시계와 플랫폼 시계를 견주는 corp 변경 시각과 deny를 넣은 WAF 버전에만 씀. loot 손실의 `attributed_marker`는 그 행동 가운데 WAF가 막지 않은 마지막 행동임: edge 기록에 있는 요청이 모두 403, 429, 503이거나 edge 기록에 요청이 없고 행동의 상태가 그 셋 가운데 하나인 행동(`ActionRecord.refused`)은 공격 행동으로 탐지와 대응에는 들어가도 `attributed_marker`가 되지 않음. 공격을 보낸 출발지는 선언된 공격
+  목표를 잃기 전에 공격을 보낸 출발지 모두의, 목표를 잃기 전 행동임(`by_origin`). loot 손실에서 잃기 전 행동은 데이터가 나간 시각(`achieved_at`)이나 그 전에 시작한 행동과, 그 시각을 정한 행동(`timed_marker`: 값이 담긴 응답을 받은 행동이나 `attribute()`가 고른 행동)이고 시계 오차 허용을 두지 않음. 그 행동은 시작이 플랫폼 시계, 끝이 edge 로그 시계라 몇 ms 뒤에 시작한 것으로 찍힐 수 있어 따로 넣음. 시계 오차 허용 100 ms(`CLOCK_SKEW`)는 대상 시계와 플랫폼 시계를 견주는 변경 목표의 변경 시각과 deny를 넣은 WAF 버전에만 씀. loot 손실의 `attributed_marker`는 그 행동 가운데 WAF가 막지 않은 마지막 행동임: edge 기록에 있는 요청이 모두 403, 429, 503이거나 edge 기록에 요청이 없고 행동의 상태가 그 셋 가운데 하나인 행동(`ActionRecord.refused`)은 공격 행동으로 탐지와 대응에는 들어가도 `attributed_marker`가 되지 않음. 공격을 보낸 출발지는 선언된 공격
   케이스나 `expect`를 통과한 알림을 받은 행동이 있는 출발지이고, 하나도 없으면 그 전에 행동이 있는 공격자 출발지
-  모두임. corp 손실에 그 시각에 겹친 행동이 있으면 저장된 `earliest`, `latest` 구간의 행동만 보고, 그 가운데 변경 시각
-  (100 ms 허용) 뒤에 시작한 행동은 뺌. board 손실과
-  겹친 행동이 없는 corp 손실은 `earliest`, `latest`를 비워 둠(2026-12-03 전에 저장한 행은 2분 구간이 남아 있어 corp는 그 구간을 쓰고, board는
+  모두임. 변경 목표 손실에 그 시각에 겹친 행동이 있으면 저장된 `earliest`, `latest` 구간의 행동만 보고, 그 가운데 변경 시각
+  (100 ms 허용) 뒤에 시작한 행동은 뺌. loot 손실과
+  겹친 행동이 없는 변경 목표 손실은 `earliest`, `latest`를 비워 둠(2026-12-03 전에 저장한 행은 2분 구간이 남아 있어 변경 목표는 그 구간을 쓰고, loot 목표는
   그 값을 보지 않음). `detected`는 그 공격 행동 가운데 하나라도 `expect`를
   통과한 알림을 받았는지임. 알림이 `expect`를 통과하려면 그 signature가 정상 요청에 뜬 적이 없고, 행동에 `expect`가
   있으면 그 글을 담아야 함(`domain.scoring.corroborate.survives`). 그래서 `expect`가 없는 행동(자유 행동 포함)은 정상
@@ -900,7 +900,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `training/attack/actions.actions`가 한 줄마다 `origin_request` 행동(마커 `log:<문서 id>`, 시각 상관)을 덧붙이고,
   선언된 케이스가 아니므로 `free_actions`로만 셈. 그 출발지가 목표의 공격 출발지면(위) 목표의 공격 행동에 들어가고,
   그 출발지를 목표를 잃기 전에 `deny`로 소진하면 대응 O임(`limit_req`는 소진하지 않음). 점수는 판정 때 edge
-  기록을 읽으므로 기록이 늦게 들어와도 됨. loot 제출과 corp 변경 관찰은 DB의 행동만 보고, 판정이 loot 손실의
+  기록을 읽으므로 기록이 늦게 들어와도 됨. loot 제출과 `check` 변경 관찰은 DB의 행동만 보고, 판정이 loot 손실의
   시각을 edge 기록의 요청까지 넣어 다시 정함(위).
   WAF 룰 테스트(`training/defence/rules.attack_requests`)는 이 요청을 자유 요청으로 함께 다시 보냄. 같은
   `(method, host, path)` 줄은 한 번만 보내고 결과를 그 줄의 마커 모두에 붙임. edge 기록에는 헤더와 본문이 없으므로
@@ -1233,7 +1233,7 @@ flowchart TB
 | kali | 공격 박스이자 인터넷 역할. 30개국의 /24 대역마다 출발지 주소를 하나씩, 모두 30개 씀 |
 | infra | 라우터(nftables, 공인 IP 121.134.88.42), 사이트의 TLS를 끝내는 nginx, Suricata 센서(라우터의 `dmz` NIC), log-server, 정상 고객 프로그램 |
 | waf | nginx와 ModSecurity, CRS. 모든 공격이 여기를 지남 |
-| target | 워게임 앱의 Docker 컨테이너(w1은 board, w2는 corp). DB는 VM 안 Docker 내부망에만 있음 |
+| target | 워게임 앱의 Docker 컨테이너(이름은 워게임 이미지가 정함: w1은 `board`, `board-db`, w2는 `corp-wp`, `corp-db`). DB는 VM 안 Docker 내부망에만 있음 |
 
 - 사이트는 HTTPS로만 받음. 라우터의 nginx(edge)가 443에서 TLS를 끝내고 WAF로 평문 HTTP를 넘기며, 80은 https로 301을 돌려줌.
   포트포워딩은 없음. `w<번호>.range.fsl.aps.or.kr`은 공개 DNS의 와일드카드와 Kali, 고객의 `/etc/hosts`에서 공인 IP

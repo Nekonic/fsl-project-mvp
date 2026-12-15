@@ -198,8 +198,8 @@ def test_the_offline_test_replays_every_pcap_in_one_suricata_run_of_the_pinned_i
     node = FakeRunner().answer("docker run", eve(alert))
 
     found = suricata.offline_test(AFTER, node, SENSOR, {
-        "board-sqli-union": "/var/lib/cr-probes/board/board-sqli-union.pcap",
-        "board-normal-search": "/var/lib/cr-probes/board/board-normal-search.pcap",
+        "board-sqli-union": "/var/lib/cr-probes/w1/board-sqli-union.pcap",
+        "board-normal-search": "/var/lib/cr-probes/w1/board-normal-search.pcap",
     }, "test-7")
 
     assert found == {"board-normal-search": [],
@@ -213,7 +213,7 @@ def test_the_offline_test_replays_every_pcap_in_one_suricata_run_of_the_pinned_i
     assert "/var/log/suricata" not in replay.text.replace("-c /etc/suricata/suricata.yaml", ""), (
         "the replay must never write where rsyslog ships the live eve.json from")
     assert ("for name in board-normal-search.pcap board-sqli-union.pcap; do "
-            "{ ln /var/lib/cr-probes/board/$name /var/lib/cr-ruletest/test-7/pcaps/$name" in replay.text)
+            "{ ln /var/lib/cr-probes/w1/$name /var/lib/cr-ruletest/test-7/pcaps/$name" in replay.text)
     assert "touch /var/lib/cr-ruletest/test-7/pcaps/$name" in replay.text, (
         "suricata -r over a folder reads no pcap whose mtime is 0, the mtime the staged bundle carries")
     assert "-v /var/lib/cr-ruletest/test-7:/scratch" in replay.text
@@ -260,21 +260,21 @@ def test_eve_lines_that_are_not_alerts_are_skipped():
 def test_a_capture_runs_tcpdump_on_the_sensor_interface_in_the_background_and_stops_by_pid():
     node = FakeRunner().answer("tcpdump", "4242\n")
 
-    held = suricata.capture(node, SENSOR, "/var/lib/cr-probes/board/board-sqli-union.pcap", 30)
+    held = suricata.capture(node, SENSOR, "/var/lib/cr-probes/w1/board-sqli-union.pcap", 30)
     suricata.stop_capture(node, held)
 
-    assert held == suricata.Capture(pid=4242, path="/var/lib/cr-probes/board/board-sqli-union.pcap")
-    assert "timeout 30 tcpdump --immediate-mode -i dmz -Z root -U -s 0 -w /var/lib/cr-probes/board/board-sqli-union.pcap" in node.sent[0].text
+    assert held == suricata.Capture(pid=4242, path="/var/lib/cr-probes/w1/board-sqli-union.pcap")
+    assert "timeout 30 tcpdump --immediate-mode -i dmz -Z root -U -s 0 -w /var/lib/cr-probes/w1/board-sqli-union.pcap" in node.sent[0].text
     assert "kill -INT 4242" in node.sent[1].text
 
 
 def test_a_capture_answers_only_once_tcpdump_says_it_is_listening():
     node = FakeRunner().answer("tcpdump", "4242\n")
 
-    suricata.capture(node, SENSOR, "/var/lib/cr-probes/board/board-normal-search.pcap", 30)
+    suricata.capture(node, SENSOR, "/var/lib/cr-probes/w1/board-normal-search.pcap", 30)
 
     sent = node.sent[0].text
-    assert "2>/var/lib/cr-probes/board/board-normal-search.pcap.said" in sent
+    assert "2>/var/lib/cr-probes/w1/board-normal-search.pcap.said" in sent
     assert sent.index("until grep -q 'listening on'") < sent.index("echo $pid")
 
 

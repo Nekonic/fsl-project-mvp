@@ -183,7 +183,7 @@ National Institute of Korean Language's norms.
 ## How the score works
 
 The score is what the red team took: the target flips its own ground truth when an objective
-falls — for the board, loot that exactly matches the round-start snapshot of
+falls — for a loot objective, loot that exactly matches the round-start snapshot of
 its secret — and the result is which objectives were lost, each with two
 marks, detection and response, each O or X, on the result and the debrief; no
 learner screen shows points or a sum (2026-12-03, the user's ruling), and objectives
@@ -201,7 +201,8 @@ document writes them (`objectives`). An objective's attack actions
 are every action, before it fell, from each attacker origin that sent an
 attack before it fell: a declared attack case, or an action whose alert
 survives `expect`; when no origin did, every attacker origin that sent
-anything before it fell (2026-12-03). A corp objective whose change overlaps
+anything before it fell (2026-12-03). An objective the target's `check` judges (a change
+on the target) whose change overlaps
 an action keeps that action's span instead, less the actions that started
 after the change (2026-12-12), together with every send of the
 objective's own declared case before it fell, refused or not, so the origins
@@ -464,7 +465,7 @@ runs after every small fix took whole days (the user, 2026-11-27: "제일 느린
 - The target has no public address and no published port; attack cases are
   fired from the attacker box inside the range (`training/attack/cases.py`),
   benign cases from the customers' program on the infra VM
-  (`sandbox/customers.py`). A learner reaches the board from their own PC only
+  (`sandbox/customers.py`). A learner reaches the target site from their own PC only
   through the round's kali: the account's WireGuard profile, attached to the
   human attack seat while its round runs, or the SSH config the access page
   shows; that traffic leaves kali under its current origin and is counted as

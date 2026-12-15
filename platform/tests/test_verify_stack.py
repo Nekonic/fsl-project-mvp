@@ -69,7 +69,7 @@ FAILING_PLAY = """LISTENERS = []
 
 
 def play(wargame):
-    raise RuntimeError("no slot came free for board")
+    raise RuntimeError("no slot came free for w1")
 """
 
 READY_PLAY = """from types import SimpleNamespace
@@ -107,7 +107,7 @@ def test_acceptance_starts_only_after_the_warm_up_round_found_the_target_up(tmp_
     assert acceptance.exists() == accepted, done.stdout + done.stderr
     if not accepted:
         assert done.returncode == 1
-        assert "no allocation got a slot" in done.stdout and "no slot came free for board" in done.stderr
+        assert "no allocation got a slot" in done.stdout and "no slot came free for w1" in done.stderr
 
 
 @pytest.mark.parametrize("argv", [[], ["--fast"]], ids=["full", "fast"])

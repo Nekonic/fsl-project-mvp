@@ -29,17 +29,17 @@ def sqlmap(marker="run-1", started=DUMP_STARTED, ended=DUMP_ENDED):
     return rounds.action(marker, started, kind="tool", source_ip=ORIGIN, seconds=(ended - started).total_seconds())
 
 
-def looted(board_target, answers, actions=()):
+def looted(w1_target, answers, actions=()):
     found = rounds.opened(rounds.problem(objectives=[PARTIAL]), started=DUMP_STARTED - timedelta(minutes=5))
-    baselines.take_baseline(found, board_target)
+    baselines.take_baseline(found, w1_target)
     taken = {"admin": TRUTH["admin"]}
     verdict = losses.submit_loot(found, taken, actions=actions, at=SUBMITTED, answers=lambda: answers)
     return found, verdict
 
 
-def test_the_loss_is_timed_by_the_tool_run_whose_output_held_the_values(board_target):
+def test_the_loss_is_timed_by_the_tool_run_whose_output_held_the_values(w1_target):
     run = sqlmap()
-    found, verdict = looted(board_target, [Answer(run.marker, DUMP_ENDED, frozenset({"admin"}))], [run])
+    found, verdict = looted(w1_target, [Answer(run.marker, DUMP_ENDED, frozenset({"admin"}))], [run])
 
     [lost] = ObjectiveLoss.objects.filter(round=found)
 
@@ -48,10 +48,10 @@ def test_the_loss_is_timed_by_the_tool_run_whose_output_held_the_values(board_ta
         DUMP_ENDED, SUBMITTED, BY_ANSWER, "run-1")
 
 
-def test_round_1628_a_waf_version_and_a_deny_after_the_data_left_are_no_response(board_target):
+def test_round_1628_a_waf_version_and_a_deny_after_the_data_left_are_no_response(w1_target):
     run = sqlmap()
     refused = rounds.action("refused", WAF_ON + timedelta(seconds=5), source_ip=ORIGIN)
-    found, _ = looted(board_target, [Answer(run.marker, DUMP_ENDED, frozenset({"admin"}))], [run, refused])
+    found, _ = looted(w1_target, [Answer(run.marker, DUMP_ENDED, frozenset({"admin"}))], [run, refused])
     responses = [ResponseRecord(at=WAF_ON, kind=RESPONSE_VERSION, version=2, replayed=frozenset({"run-1"}),
                                 refused=frozenset({"run-1"})),
                  ResponseRecord(at=WAF_ON + timedelta(seconds=20), kind=RESPONSE_ORIGIN, source_ip=ORIGIN,
@@ -65,9 +65,9 @@ def test_round_1628_a_waf_version_and_a_deny_after_the_data_left_are_no_response
             lost["timed_by"]) == (DUMP_ENDED, SUBMITTED, BY_ANSWER)
 
 
-def test_a_deny_before_the_data_left_is_a_response(board_target):
+def test_a_deny_before_the_data_left_is_a_response(w1_target):
     run = sqlmap()
-    found, _ = looted(board_target, [Answer(run.marker, DUMP_ENDED, frozenset({"admin"}))], [run])
+    found, _ = looted(w1_target, [Answer(run.marker, DUMP_ENDED, frozenset({"admin"}))], [run])
     denied = [ResponseRecord(at=DUMP_ENDED - timedelta(seconds=12), kind=RESPONSE_ORIGIN, source_ip=ORIGIN,
                              by="deny")]
 
@@ -76,27 +76,27 @@ def test_a_deny_before_the_data_left_is_a_response(board_target):
     assert (lost["responded"], lost["response_seconds"]) == (True, 87)
 
 
-def test_with_no_answer_holding_the_values_the_credited_action_s_end_times_the_loss(board_target):
+def test_with_no_answer_holding_the_values_the_credited_action_s_end_times_the_loss(w1_target):
     run = sqlmap()
-    found, _ = looted(board_target, [Answer(run.marker, DUMP_ENDED, frozenset())], [run])
+    found, _ = looted(w1_target, [Answer(run.marker, DUMP_ENDED, frozenset())], [run])
 
     [lost] = ObjectiveLoss.objects.filter(round=found)
 
     assert (lost.achieved_at, lost.timed_by, lost.timed_marker) == (DUMP_ENDED, BY_ACTION, "run-1")
 
 
-def test_with_nothing_to_go_by_the_submission_times_the_loss(board_target):
-    found, _ = looted(board_target, [])
+def test_with_nothing_to_go_by_the_submission_times_the_loss(w1_target):
+    found, _ = looted(w1_target, [])
 
     [lost] = ObjectiveLoss.objects.filter(round=found)
 
     assert (lost.achieved_at, lost.submitted_at, lost.timed_by) == (SUBMITTED, SUBMITTED, BY_SUBMISSION)
 
 
-def test_each_objective_one_submission_takes_is_timed_by_the_values_it_needs(board_target):
+def test_each_objective_one_submission_takes_is_timed_by_the_values_it_needs(w1_target):
     found = rounds.opened(rounds.problem(objectives=[PARTIAL, "board-auth-user-admin"]),
                           started=DUMP_STARTED - timedelta(minutes=5))
-    baselines.take_baseline(found, board_target)
+    baselines.take_baseline(found, w1_target)
     other = next(name for name in TRUTH if name != "admin")
     first, second = sqlmap("first", ended=DUMP_ENDED), sqlmap("second", ended=DUMP_ENDED + timedelta(seconds=30))
     answers = [Answer("first", DUMP_ENDED, frozenset({other})),
@@ -109,16 +109,16 @@ def test_each_objective_one_submission_takes_is_timed_by_the_values_it_needs(boa
     assert fell == {PARTIAL: "first", "board-auth-user-admin": "second"}
 
 
-def test_an_answer_names_only_the_reset_values_it_shows(board_target):
+def test_an_answer_names_only_the_reset_values_it_shows(w1_target):
     found = rounds.opened(rounds.problem(objectives=[PARTIAL]), started=DUMP_STARTED)
-    baselines.take_baseline(found, board_target)
+    baselines.take_baseline(found, w1_target)
 
     assert baselines.held_in(found, f"| admin | {TRUTH['admin']} |") == ["admin"]
     assert baselines.held_in(found, "<html>no rows</html>") == []
 
 
-def test_the_judge_credits_a_request_typed_in_the_terminal_when_no_answer_showed_the_values(board_target):
-    found, _ = looted(board_target, [])
+def test_the_judge_credits_a_request_typed_in_the_terminal_when_no_answer_showed_the_values(w1_target):
+    found, _ = looted(w1_target, [])
     typed = [origin_record(OriginRequest(id=f"t{n}", at=DUMP_STARTED + timedelta(seconds=30 * n), ip=ORIGIN,
                                          method="GET", host="w1.range.fsl.aps.or.kr", path="/?sort=1")) for n in range(4)]
 
@@ -129,9 +129,9 @@ def test_the_judge_credits_a_request_typed_in_the_terminal_when_no_answer_showed
     assert lost.submitted_at == SUBMITTED
 
 
-def test_the_judge_leaves_a_loss_an_answer_timed(board_target):
+def test_the_judge_leaves_a_loss_an_answer_timed(w1_target):
     run = sqlmap()
-    found, _ = looted(board_target, [Answer(run.marker, DUMP_ENDED, frozenset({"admin"}))], [run])
+    found, _ = looted(w1_target, [Answer(run.marker, DUMP_ENDED, frozenset({"admin"}))], [run])
     later = [origin_record(OriginRequest(id="t9", at=WAF_ON, ip=ORIGIN, method="GET", host="w1.range.fsl.aps.or.kr",
                                          path="/"))]
 
@@ -170,8 +170,8 @@ def lost_shown(found, actions, responses):
     return lost
 
 
-def test_the_judge_credits_no_request_the_defence_refused(board_target):
-    found, _ = looted(board_target, [])
+def test_the_judge_credits_no_request_the_defence_refused(w1_target):
+    found, _ = looted(w1_target, [])
     read, refused = typed_at(0, READ, 200), typed_at(1, WAF_ON + timedelta(seconds=50), 403)
     deny = denied_at(WAF_ON + timedelta(seconds=20))
 
@@ -182,20 +182,20 @@ def test_the_judge_credits_no_request_the_defence_refused(board_target):
     assert lost_shown(found, [read, refused], deny)["responded"] is False
 
 
-def test_the_submission_credits_no_action_the_defence_refused(board_target):
+def test_the_submission_credits_no_action_the_defence_refused(w1_target):
     earlier = replace(rounds.action("earlier", READ, source_ip=ORIGIN), status=200)
     refused = replace(rounds.action("refused", WAF_ON + timedelta(seconds=50), source_ip=ORIGIN), status=403)
 
-    found, _ = looted(board_target, [], [earlier, refused])
+    found, _ = looted(w1_target, [], [earlier, refused])
 
     [lost] = ObjectiveLoss.objects.filter(round=found)
     assert (lost.achieved_at, lost.timed_by, lost.timed_marker, lost.attributed_marker) == (
         earlier.ended_at, BY_ACTION, "earlier", "earlier")
 
 
-def test_a_run_cut_off_by_a_deny_falls_at_its_last_request_the_waf_let_through(board_target):
+def test_a_run_cut_off_by_a_deny_falls_at_its_last_request_the_waf_let_through(w1_target):
     run = sqlmap(ended=RUN_EXIT)
-    found, _ = looted(board_target, [Answer(run.marker, RUN_EXIT, frozenset({"admin"}))], [run])
+    found, _ = looted(w1_target, [Answer(run.marker, RUN_EXIT, frozenset({"admin"}))], [run])
     deny = denied_at(WAF_ON)
 
     service.settle(found, [cut_off_by_a_deny(run)], [], responses=deny)
@@ -205,9 +205,9 @@ def test_a_run_cut_off_by_a_deny_falls_at_its_last_request_the_waf_let_through(b
     assert lost_shown(found, [cut_off_by_a_deny(run)], deny)["responded"] is False
 
 
-def test_a_run_still_going_at_the_submission_falls_there_until_the_judge_reads_its_requests(board_target):
+def test_a_run_still_going_at_the_submission_falls_there_until_the_judge_reads_its_requests(w1_target):
     run = sqlmap(ended=DUMP_STARTED)
-    found, _ = looted(board_target, [Answer(run.marker, SUBMITTED, frozenset({"admin"}), going=True)],
+    found, _ = looted(w1_target, [Answer(run.marker, SUBMITTED, frozenset({"admin"}), going=True)],
                       [replace(run, ended_at=SUBMITTED)])
 
     [lost] = ObjectiveLoss.objects.filter(round=found)
@@ -219,9 +219,9 @@ def test_a_run_still_going_at_the_submission_falls_there_until_the_judge_reads_i
     assert (lost.achieved_at, lost.timed_by, lost.timed_marker) == (LET_THROUGH_LAST, BY_ANSWER, "run-1")
 
 
-def test_the_judge_never_moves_a_loss_to_the_start_of_a_run_still_going(board_target):
+def test_the_judge_never_moves_a_loss_to_the_start_of_a_run_still_going(w1_target):
     run = sqlmap(ended=DUMP_STARTED)
-    found, _ = looted(board_target, [], [replace(run, ended_at=SUBMITTED)])
+    found, _ = looted(w1_target, [], [replace(run, ended_at=SUBMITTED)])
 
     service.settle(found, [run], [], running=frozenset({run.action_id}))
 
@@ -232,19 +232,19 @@ def test_the_judge_never_moves_a_loss_to_the_start_of_a_run_still_going(board_ta
 LOOT_LEFT = DUMP_ENDED + timedelta(milliseconds=358)
 
 
-def round_1677(board_target, refused_at):
+def round_1677(w1_target, refused_at):
     answered = replace(rounds.action("7148", LOOT_LEFT - timedelta(milliseconds=40), source_ip=ORIGIN, seconds=0.04),
                        status=200)
     refused = replace(rounds.case("7149", refused_at, malicious=True, expect="sql injection", source_ip=ORIGIN,
                                   seconds=0.02), status=403)
-    found, _ = looted(board_target, [Answer("7148", LOOT_LEFT, frozenset({"admin"}))], [answered, refused])
+    found, _ = looted(w1_target, [Answer("7148", LOOT_LEFT, frozenset({"admin"}))], [answered, refused])
     service.settle(found, [answered, refused], [])
     [lost] = ObjectiveLoss.objects.filter(round=found)
     return lost, lost_shown(found, [answered, refused], [])
 
 
-def test_round_1677_a_case_sent_82_ms_after_the_data_left_is_not_an_action_before_the_loss(board_target):
-    lost, shown = round_1677(board_target, LOOT_LEFT + timedelta(milliseconds=82))
+def test_round_1677_a_case_sent_82_ms_after_the_data_left_is_not_an_action_before_the_loss(w1_target):
+    lost, shown = round_1677(w1_target, LOOT_LEFT + timedelta(milliseconds=82))
 
     assert (lost.achieved_at, lost.timed_marker) == (LOOT_LEFT, "7148")
     assert (lost.attributed_marker, shown["attributed_marker"], shown["window_actions"]) == ("7148", "7148", 1), (
@@ -252,7 +252,7 @@ def test_round_1677_a_case_sent_82_ms_after_the_data_left_is_not_an_action_befor
         "later, inside the 100 ms clock slack, so it became the loss's action")
 
 
-def test_a_case_the_waf_refused_before_the_data_left_is_an_attack_action_but_never_the_loss_s_action(board_target):
-    lost, shown = round_1677(board_target, LOOT_LEFT - timedelta(milliseconds=20))
+def test_a_case_the_waf_refused_before_the_data_left_is_an_attack_action_but_never_the_loss_s_action(w1_target):
+    lost, shown = round_1677(w1_target, LOOT_LEFT - timedelta(milliseconds=20))
 
     assert (lost.attributed_marker, shown["attributed_marker"], shown["window_actions"]) == ("7148", "7148", 2)

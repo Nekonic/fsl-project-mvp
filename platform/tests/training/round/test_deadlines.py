@@ -8,7 +8,7 @@ from rest_framework.test import APIClient
 
 from sandbox import attacker, slot_builds
 from telemetry.models import Event
-from testing.fakes import BOARD_TRUTH, FakeElastic
+from testing.fakes import W1_TRUTH, FakeElastic
 from tests.shape import refused
 from tests.training.round.conftest import bot_round, pvp, url
 from training.models import Allocation, BotRun, Round, RoundRecord
@@ -166,7 +166,7 @@ def test_a_forfeit_and_a_last_loot_are_read_and_judged_with_no_request(monkeypat
         assert browser.post(url(running, "defence/forfeit/")).status_code == 200
     else:
         browser.force_authenticate(other)
-        loot = {"value": [{"username": name, "hash": value} for name, value in BOARD_TRUTH.items()]}
+        loot = {"value": [{"username": name, "hash": value} for name, value in W1_TRUTH.items()]}
         assert browser.post(url(running, "attack/loot/"), loot, format="json").json()["lost"] is True
     browser.logout()
     running.refresh_from_db()

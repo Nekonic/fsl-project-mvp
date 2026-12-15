@@ -12,7 +12,7 @@ pytestmark = pytest.mark.django_db
 
 AT = datetime(2026, 12, 4, 7, 50, tzinfo=timezone.utc)
 ORIGIN = "5.188.10.10"
-BOARD = ("w1.range.fsl.aps.or.kr",)
+W1_HOSTS = ("w1.range.fsl.aps.or.kr",)
 
 
 @pytest.mark.parametrize(("typed", "tool"), [
@@ -28,7 +28,7 @@ BOARD = ("w1.range.fsl.aps.or.kr",)
     ("curl \"https://w1.range.fsl.aps.or.kr/?q=$(echo x)\"", "curl"),
 ])
 def test_the_tool_cell_names_the_program_that_sent_the_traffic_inside_loops_and_bash_c(typed, tool):
-    assert debrief.tool_of(typed, BOARD) == tool, (
+    assert debrief.tool_of(typed, W1_HOSTS) == tool, (
         "review r39 2.5: round 1028's debrief named the tool 'do' for a curl inside a bash -c loop")
 
 
@@ -39,7 +39,7 @@ def test_the_tool_cell_names_the_program_that_sent_the_traffic_inside_loops_and_
     ("nice -n 5 nmap w1.range.fsl.aps.or.kr", "nmap"),
 ])
 def test_the_tool_cell_skips_the_value_a_wrapper_option_takes(typed, tool):
-    assert debrief.tool_of(typed, BOARD) == tool
+    assert debrief.tool_of(typed, W1_HOSTS) == tool
     assert debrief.program_of(typed) == tool
 
 

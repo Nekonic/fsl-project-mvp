@@ -23,9 +23,9 @@ pytestmark = pytest.mark.django_db
 AT = datetime(2026, 11, 20, 9, 0, tzinfo=timezone.utc)
 
 
-def started(board_target, objectives=()):
+def started(w1_target, objectives=()):
     found = rounds.opened(rounds.problem(objectives=objectives), started=AT - timedelta(minutes=30))
-    baselines.take_baseline(found, board_target)
+    baselines.take_baseline(found, w1_target)
     return found
 
 
@@ -33,8 +33,8 @@ def lost_events(found, viewer):
     return [event["body"] for event in log.after(found.pk, 0, viewer).events if event["kind"] == "objective.lost"]
 
 
-def test_the_admin_s_exact_stored_hash_loses_the_partial_and_admin_objectives(board_target):
-    found = started(board_target)
+def test_the_admin_s_exact_stored_hash_loses_the_partial_and_admin_objectives(w1_target):
+    found = started(w1_target)
 
     verdict = losses.submit_loot(found, [{"username": "admin", "hash": TRUTH["admin"]}], at=AT)
 
@@ -47,7 +47,7 @@ def test_the_admin_s_exact_stored_hash_loses_the_partial_and_admin_objectives(bo
 
 def test_a_cracked_password_or_a_wrong_hash_loses_nothing():
     cracked = secrets.token_urlsafe(16)
-    found = started(targets.board_target({**TRUTH, "admin": make_password(cracked)}))
+    found = started(targets.w1_target({**TRUTH, "admin": make_password(cracked)}))
 
     verdict = losses.submit_loot(found, [{"username": "admin", "password": cracked},
                                          {"username": "jiwoo", "hash": TRUTH["jiwoo"][:-2] + "x="}], at=AT)
@@ -59,21 +59,21 @@ def test_a_cracked_password_or_a_wrong_hash_loses_nothing():
 
 def test_loot_is_judged_against_the_round_s_own_start_snapshot_and_not_a_round_before():
     first_truth, next_truth = ({**TRUTH, "admin": make_password(secrets.token_urlsafe(16))} for _ in range(2))
-    first = started(targets.board_target(first_truth), objectives=["board-auth-user-admin"])
+    first = started(targets.w1_target(first_truth), objectives=["board-auth-user-admin"])
 
     assert losses.submit_loot(first, {"admin": first_truth["admin"]}, at=AT).objective.key == "board-auth-user-admin"
 
     following = Round.objects.create(allocation=first.allocation, problem=first.problem,
                                      matchup=first.matchup, phase="running", snapshot=first.snapshot,
                                      started=AT + timedelta(minutes=5))
-    baselines.take_baseline(following, targets.board_target(next_truth))
+    baselines.take_baseline(following, targets.w1_target(next_truth))
 
     assert not losses.submit_loot(following, {"admin": first_truth["admin"]}, at=AT + timedelta(minutes=10)).lost
     assert not ObjectiveLoss.objects.filter(round=following).exists()
 
 
-def test_the_same_loot_twice_loses_each_objective_once(board_target):
-    found = started(board_target)
+def test_the_same_loot_twice_loses_each_objective_once(w1_target):
+    found = started(w1_target)
     taken = {name: digest for name, digest in TRUTH.items()}
 
     first = losses.submit_loot(found, taken, at=AT)
@@ -84,16 +84,16 @@ def test_the_same_loot_twice_loses_each_objective_once(board_target):
     assert len(lost_events(found, Viewer(staff=True))) == 3
 
 
-def test_only_the_objectives_the_round_put_at_stake_can_fall(board_target):
-    found = started(board_target, objectives=["board-auth-user-admin"])
+def test_only_the_objectives_the_round_put_at_stake_can_fall(w1_target):
+    found = started(w1_target, objectives=["board-auth-user-admin"])
 
     verdict = losses.submit_loot(found, [["jiwoo", TRUTH["jiwoo"]]], at=AT)
 
     assert not verdict.lost
 
 
-def test_a_loss_is_announced_to_both_sides_and_its_attribution_only_to_staff(board_target):
-    found = started(board_target)
+def test_a_loss_is_announced_to_both_sides_and_its_attribution_only_to_staff(w1_target):
+    found = started(w1_target)
     attack = rounds.action("act-7", AT - timedelta(seconds=30))
 
     losses.submit_loot(found, {"admin": TRUTH["admin"]}, actions=[attack], at=AT)
@@ -104,8 +104,8 @@ def test_a_loss_is_announced_to_both_sides_and_its_attribution_only_to_staff(boa
     assert lost_events(found, Viewer(staff=True))[-1]["attributed_marker"] == "act-7"
 
 
-def test_the_loss_is_attributed_to_the_latest_attack_action_before_it_and_never_to_a_benign_case(board_target):
-    found = started(board_target)
+def test_the_loss_is_attributed_to_the_latest_attack_action_before_it_and_never_to_a_benign_case(w1_target):
+    found = started(w1_target)
     actions = [rounds.action("long-before", AT - timedelta(minutes=10)),
                rounds.action("earlier", AT - timedelta(seconds=90)),
                rounds.case("customer", AT - timedelta(seconds=5), malicious=False),
@@ -120,16 +120,16 @@ def test_the_loss_is_attributed_to_the_latest_attack_action_before_it_and_never_
     assert (stored.timed_by, stored.timed_marker) == ("action", "earlier")
 
 
-def test_loot_with_no_attack_action_before_it_still_loses_the_objective_unattributed(board_target):
-    found = started(board_target)
+def test_loot_with_no_attack_action_before_it_still_loses_the_objective_unattributed(w1_target):
+    found = started(w1_target)
 
     losses.submit_loot(found, {"admin": TRUTH["admin"]}, at=AT)
 
     assert ObjectiveLoss.objects.get(round=found, key="board-auth-user-admin").attributed_marker is None
 
 
-def test_every_objective_the_round_put_at_stake_starts_kept_and_shows_lost_once_it_falls(board_target):
-    found = started(board_target, objectives=["board-auth-user-partial", "board-auth-user-admin"])
+def test_every_objective_the_round_put_at_stake_starts_kept_and_shows_lost_once_it_falls(w1_target):
+    found = started(w1_target, objectives=["board-auth-user-partial", "board-auth-user-admin"])
     before = losses.objectives(found)
 
     losses.submit_loot(found, {"jiwoo": TRUTH["jiwoo"]}, at=AT)
@@ -157,8 +157,8 @@ def test_loot_before_the_baseline_is_taken_is_refused():
 
 
 @pytest.mark.parametrize("value", ["not json", {}, [], [["admin"]], [{"name": "admin"}], 7])
-def test_loot_that_holds_no_username_and_hash_pair_is_refused_as_a_format_error(board_target, value):
-    found = started(board_target)
+def test_loot_that_holds_no_username_and_hash_pair_is_refused_as_a_format_error(w1_target, value):
+    found = started(w1_target)
 
     with pytest.raises(errors.Invalid) as refused:
         losses.submit_loot(found, value, at=AT)
@@ -167,8 +167,8 @@ def test_loot_that_holds_no_username_and_hash_pair_is_refused_as_a_format_error(
     assert not ObjectiveLoss.objects.filter(round=found).exists()
 
 
-def test_a_submission_that_takes_no_new_objective_is_kept_as_an_event_the_attacker_and_the_debrief_see(board_target):
-    found = started(board_target)
+def test_a_submission_that_takes_no_new_objective_is_kept_as_an_event_the_attacker_and_the_debrief_see(w1_target):
+    found = started(w1_target)
     taken = {name: digest for name, digest in TRUTH.items()}
 
     losses.submit_loot(found, {"admin": "x" * 20}, at=AT)
@@ -185,8 +185,8 @@ def test_a_submission_that_takes_no_new_objective_is_kept_as_an_event_the_attack
                 if event["kind"] == "loot.refused"]
 
 
-def test_a_submission_whose_hashes_are_blank_is_refused_as_blank_not_as_another_round_s(board_target):
-    found = started(board_target)
+def test_a_submission_whose_hashes_are_blank_is_refused_as_blank_not_as_another_round_s(w1_target):
+    found = started(w1_target)
 
     verdict = losses.submit_loot(found, [["admin", "<blank>"], ["jiwoo", ""], ["minsu", " NULL "]], at=AT)
 
@@ -198,8 +198,8 @@ def test_a_submission_whose_hashes_are_blank_is_refused_as_blank_not_as_another_
     assert losses.submit_loot(found, {"admin": "x" * 20}, at=AT).refused == "no_match"
 
 
-def test_a_refusal_counts_every_blank_row_and_names_the_blank_usernames_apart_from_the_blank_hashes(board_target):
-    found = started(board_target)
+def test_a_refusal_counts_every_blank_row_and_names_the_blank_usernames_apart_from_the_blank_hashes(w1_target):
+    found = started(w1_target)
     table = ("+----------+-----------+\n| username | password  |\n+----------+-----------+\n"
              "|          |           |\n|          |           |\n|          | h3        |\n"
              "| nobody   | h4        |\n+----------+-----------+\n")
@@ -211,8 +211,8 @@ def test_a_refusal_counts_every_blank_row_and_names_the_blank_usernames_apart_fr
     assert losses.submit_loot(found, [["", "h1"], ["", "h2"]], at=AT).refused == "blank_usernames"
 
 
-def test_a_paste_with_one_blank_hash_beside_a_matching_row_is_refused_with_the_count_and_loses_nothing(board_target):
-    found = started(board_target)
+def test_a_paste_with_one_blank_hash_beside_a_matching_row_is_refused_with_the_count_and_loses_nothing(w1_target):
+    found = started(w1_target)
 
     verdict = losses.submit_loot(found, [["admin", TRUTH["admin"]], ["jiwoo", ""]], at=AT)
 
@@ -221,8 +221,8 @@ def test_a_paste_with_one_blank_hash_beside_a_matching_row_is_refused_with_the_c
     assert not ObjectiveLoss.objects.filter(round=found).exists()
 
 
-def test_a_paste_with_a_blank_username_beside_a_matching_row_is_refused_as_blank_usernames(board_target):
-    found = started(board_target)
+def test_a_paste_with_a_blank_username_beside_a_matching_row_is_refused_as_blank_usernames(w1_target):
+    found = started(w1_target)
 
     verdict = losses.submit_loot(found, [["admin", TRUTH["admin"]], ["", "h2"]], at=AT)
 
@@ -231,8 +231,8 @@ def test_a_paste_with_a_blank_username_beside_a_matching_row_is_refused_as_blank
     assert not ObjectiveLoss.objects.filter(round=found).exists()
 
 
-def test_a_blank_field_is_refused_as_blank_even_when_the_other_rows_match_an_objective_already_lost(board_target):
-    found = started(board_target)
+def test_a_blank_field_is_refused_as_blank_even_when_the_other_rows_match_an_objective_already_lost(w1_target):
+    found = started(w1_target)
     losses.submit_loot(found, [["admin", TRUTH["admin"]]], at=AT)
 
     verdict = losses.submit_loot(found, [["admin", TRUTH["admin"]], ["jiwoo", "<blank>"]], at=AT)
@@ -240,8 +240,8 @@ def test_a_blank_field_is_refused_as_blank_even_when_the_other_rows_match_an_obj
     assert (verdict.refused, verdict.blank) == ("blank_hashes", 1)
 
 
-def test_a_refused_paste_names_each_row_s_verdict_and_judges_none_of_the_filled_rows(board_target):
-    found = started(board_target)
+def test_a_refused_paste_names_each_row_s_verdict_and_judges_none_of_the_filled_rows(w1_target):
+    found = started(w1_target)
 
     verdict = losses.submit_loot(found, [["admin", TRUTH["admin"]], ["", "h2"]], at=AT)
 
@@ -253,8 +253,8 @@ def test_a_refused_paste_names_each_row_s_verdict_and_judges_none_of_the_filled_
     "| author | title |\n|---|---|\n| minseo | one |\n",
     "author,title\nminseo,one\njiwoo,two\n",
 ])
-def test_a_table_with_no_username_and_hash_columns_is_refused_as_not_an_account_table(board_target, value):
-    found = started(board_target)
+def test_a_table_with_no_username_and_hash_columns_is_refused_as_not_an_account_table(w1_target, value):
+    found = started(w1_target)
 
     with pytest.raises(errors.Invalid) as refused:
         losses.submit_loot(found, value, at=AT)
@@ -267,8 +267,8 @@ def test_a_table_with_no_username_and_hash_columns_is_refused_as_not_an_account_
         "read the error's code loot_not_accounts and said 아이디와 해시 열이 없는 표")
 
 
-def test_a_table_with_a_header_never_reads_the_header_as_a_row(board_target):
-    found = started(board_target)
+def test_a_table_with_a_header_never_reads_the_header_as_a_row(w1_target):
+    found = started(w1_target)
     table = f"| username | password |\n|---|---|\n| admin | {TRUTH['admin']} |\n"
 
     assert loot.submitted_rows(table) == [("admin", TRUTH["admin"])]
@@ -303,8 +303,8 @@ def test_a_full_sqlmap_dump_of_a_hundred_account_auth_user_table_fits_far_under_
     assert len(loot.canonicalize(dump)) == 100
 
 
-def test_a_200_kb_line_of_dashes_is_refused_as_too_long_before_it_is_parsed(board_target):
-    found = started(board_target)
+def test_a_200_kb_line_of_dashes_is_refused_as_too_long_before_it_is_parsed(w1_target):
+    found = started(w1_target)
     began = time.monotonic()
 
     with pytest.raises(errors.Invalid) as refused:
@@ -317,8 +317,8 @@ def test_a_200_kb_line_of_dashes_is_refused_as_too_long_before_it_is_parsed(boar
     assert listed.value.code == "max_length"
 
 
-def test_a_line_of_dashes_just_under_the_cap_is_read_in_linear_time(board_target):
-    found = started(board_target)
+def test_a_line_of_dashes_just_under_the_cap_is_read_in_linear_time(w1_target):
+    found = started(w1_target)
     line = "|" + "-" * (loot.LONGEST_LOOT - 3) + "x|"
     began = time.monotonic()
 

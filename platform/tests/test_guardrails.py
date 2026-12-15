@@ -100,7 +100,7 @@ def test_a_ruling_that_quotes_the_user_needs_an_orders_row_naming_its_date_and_s
 
 
 def test_a_check_reading_the_pvp_check_files_is_refused():
-    order = orders.Order("1", "demo", "끝남", "test -s ~/.cache/fsl-work/pvp-check/board/checks.json", True, "")
+    order = orders.Order("1", "demo", "끝남", "test -s ~/.cache/fsl-work/pvp-check/w1/checks.json", True, "")
     outcome = orders.checked(order, 5)
 
     assert outcome.result == "fail" and outcome.defect and "pvp-check" in outcome.detail
@@ -836,7 +836,7 @@ def test_an_intended_refusal_file_content_and_test_runs_open_nothing(tmp_path):
             ("curl -si 'http://10.20.0.5/search?q=1%27%20or%201=1'", "HTTP/1.1 403 Forbidden\nServer: nginx"),
             ("ssh cr-waf 'curl -si http://127.0.0.1/?id=1+union+select'", "HTTP/1.1 403 Forbidden"),
             ("[ \"$(curl -s -o /dev/null -w '%{http_code}' http://10.20.0.5/admin)\" = 403 ]", "403"),
-            ("grep -rn 'HTTP/1.1 403' docs/", "docs/DECISIONS.md:12: curl http://board.local/login gave HTTP/1.1 403"),
+            ("grep -rn 'HTTP/1.1 403' docs/", "docs/DECISIONS.md:12: curl http://w1.local/login gave HTTP/1.1 403"),
             ("grep -rn \"timed out\" docs/", "docs/x.md: https://code.claude.com timed out"),
             ("git log --oneline -20", "abc Kibana at https://kibana.example timed out fix"),
             ("cd platform && uv run python manage.py test cr", "AssertionError: 500 != 200 : http://testserver/api/\n500"),

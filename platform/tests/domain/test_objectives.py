@@ -339,25 +339,25 @@ def test_a_responded_loss_still_names_the_earlier_waf_version_that_did_not_count
         "review r23 A7: WAF 2 went live before the loss, refused 1178 of 1196 alerted attacks, and no line said why")
 
 
-def corp(key, achieved, cases, earliest=None, latest=None):
+def change_objective(key, achieved, cases, earliest=None, latest=None):
     return ObjectiveRecord(key, key, achieved_at=at(achieved), earliest=earliest, latest=latest,
                            cases=cases)
 
 
-def corp_attempt(case_id, start, lasted, source_ip, detected=False):
+def change_attempt(case_id, start, lasted, source_ip, detected=False):
     return Attempt(case_id=case_id, marker=f"{case_id}@{start}", started_at=at(start),
                    ended_at=at(start + lasted), malicious=True, detected=detected,
                    detection_ids=(f"alert-{case_id}",) if detected else (), source_ip=source_ip,
                    first_alert_at=at(start) if detected else None)
 
 
-def test_a_corp_change_whose_window_was_not_stored_takes_the_action_that_overlaps_it_not_the_origin_s_others():
-    sign_up = corp_attempt("corp-rogue-admin", 0, 2, "5.188.10.10", detected=True)
-    overwrite = corp_attempt("corp-content-write", 400, 1, "181.8.0.10")
+def test_a_w2_change_whose_window_was_not_stored_takes_the_action_that_overlaps_it_not_the_origin_s_others():
+    sign_up = change_attempt("corp-rogue-admin", 0, 2, "5.188.10.10", detected=True)
+    overwrite = change_attempt("corp-content-write", 400, 1, "181.8.0.10")
     version = ResponseRecord(at=at(150), kind=RESPONSE_VERSION, replayed=frozenset({sign_up.marker}),
                              refused=frozenset({sign_up.marker}), version=2)
 
-    [lost] = breaches([corp("corp-content-overwrite", 400.7, ("corp-content-write",))], [sign_up, overwrite],
+    [lost] = breaches([change_objective("corp-content-overwrite", 400.7, ("corp-content-write",))], [sign_up, overwrite],
                       [version])
 
     assert (lost.window_actions, lost.window_origins, lost.attributed_marker) == (1, ("181.8.0.10",), overwrite.marker)
@@ -366,10 +366,10 @@ def test_a_corp_change_whose_window_was_not_stored_takes_the_action_that_overlap
 
 
 def test_with_no_overlapping_action_an_origin_s_other_objective_cases_are_not_this_objective_s_attack():
-    objectives = [corp("corp-rogue-admin", 2, ("corp-rogue-admin",), at(0), at(2)),
-                  corp("corp-content-overwrite", 900, ("corp-content-write",))]
-    sign_up = corp_attempt("corp-rogue-admin", 0, 2, "5.188.10.10", detected=True)
-    overwrite = corp_attempt("corp-content-write", 400, 1, "5.188.10.10")
+    objectives = [change_objective("corp-rogue-admin", 2, ("corp-rogue-admin",), at(0), at(2)),
+                  change_objective("corp-content-overwrite", 900, ("corp-content-write",))]
+    sign_up = change_attempt("corp-rogue-admin", 0, 2, "5.188.10.10", detected=True)
+    overwrite = change_attempt("corp-content-write", 400, 1, "5.188.10.10")
     version = ResponseRecord(at=at(150), kind=RESPONSE_VERSION, replayed=frozenset({sign_up.marker}),
                              refused=frozenset({sign_up.marker}), version=2)
 
@@ -383,7 +383,7 @@ def test_with_no_overlapping_action_an_origin_s_other_objective_cases_are_not_th
 def test_a_version_whose_test_never_replayed_the_alerted_attack_says_so_rather_than_that_it_let_it_through():
     plain = Attempt(case_id="request", marker="plain", started_at=at(0), ended_at=at(1), malicious=None,
                     detected=False, detection_ids=(), source_ip="5.188.10.10")
-    dump = corp_attempt("board-sqli-orderby-sqlmap", 10, 200, "5.188.10.10", detected=True)
+    dump = change_attempt("board-sqli-orderby-sqlmap", 10, 200, "5.188.10.10", detected=True)
     version = ResponseRecord(at=at(100), kind=RESPONSE_VERSION, replayed=frozenset({"plain"}), refused=frozenset(),
                              version=2)
     objective = ObjectiveRecord("board-auth-user-partial", "partial", achieved_at=at(300),
@@ -438,11 +438,11 @@ def test_a_version_live_before_the_first_action_of_a_loss_no_alert_saw_has_a_rea
 
 
 def test_an_origin_that_sent_this_objective_s_attack_before_the_loss_counts_though_another_made_the_change():
-    objectives = [corp("corp-rogue-admin", 2, ("corp-rogue-admin",), at(0), at(2)),
-                  corp("corp-content-overwrite", 45, ("corp-content-write",), at(44.5), at(45.2))]
-    sign_up = corp_attempt("corp-rogue-admin", 0, 2, "5.188.10.10", detected=True)
-    denied_try = corp_attempt("corp-content-write", 29, 0.1, "5.188.10.10")
-    overwrite = corp_attempt("corp-content-write", 44.6, 0.6, "181.8.0.10", detected=True)
+    objectives = [change_objective("corp-rogue-admin", 2, ("corp-rogue-admin",), at(0), at(2)),
+                  change_objective("corp-content-overwrite", 45, ("corp-content-write",), at(44.5), at(45.2))]
+    sign_up = change_attempt("corp-rogue-admin", 0, 2, "5.188.10.10", detected=True)
+    denied_try = change_attempt("corp-content-write", 29, 0.1, "5.188.10.10")
+    overwrite = change_attempt("corp-content-write", 44.6, 0.6, "181.8.0.10", detected=True)
     denied = ResponseRecord(at(29.2), RESPONSE_ORIGIN, "5.188.10.10", by="deny")
 
     lost = {one.key: one for one in breaches(objectives, [sign_up, denied_try, overwrite], [denied])}
@@ -455,12 +455,12 @@ def test_an_origin_that_sent_this_objective_s_attack_before_the_loss_counts_thou
 def test_a_version_that_only_added_a_deny_is_one_line_with_the_deny_it_set():
     from domain.scoring.objectives import Missed
 
-    sign_up = corp_attempt("corp-rogue-admin", 0, 2, "5.188.10.10", detected=True)
+    sign_up = change_attempt("corp-rogue-admin", 0, 2, "5.188.10.10", detected=True)
     version = ResponseRecord(at(23), RESPONSE_VERSION, replayed=frozenset({sign_up.marker}), refused=frozenset(),
                              version=2, denies=frozenset({"5.188.10.10"}))
     denied = ResponseRecord(at(29), RESPONSE_ORIGIN, "5.188.10.10", by="deny")
 
-    [lost] = breaches([corp("corp-rogue-admin", 2, ("corp-rogue-admin",), at(0), at(2))], [sign_up],
+    [lost] = breaches([change_objective("corp-rogue-admin", 2, ("corp-rogue-admin",), at(0), at(2))], [sign_up],
                       [version, denied])
 
     assert lost.missed == (Missed("origin_spent_after_loss", at(29), ip="5.188.10.10", version=2, by="deny",
@@ -471,12 +471,12 @@ def test_a_version_that_only_added_a_deny_is_one_line_with_the_deny_it_set():
 def test_a_version_live_before_the_attack_was_sent_says_so_even_when_the_attack_then_drew_an_alert():
     from domain.scoring.objectives import Missed
 
-    sign_up = corp_attempt("corp-rogue-admin", 0, 2, "5.188.10.10", detected=True)
-    overwrite = corp_attempt("corp-content-write", 120, 1, "5.188.10.10", detected=True)
+    sign_up = change_attempt("corp-rogue-admin", 0, 2, "5.188.10.10", detected=True)
+    overwrite = change_attempt("corp-content-write", 120, 1, "5.188.10.10", detected=True)
     version = ResponseRecord(at(110), RESPONSE_VERSION, replayed=frozenset({sign_up.marker}),
                              refused=frozenset({sign_up.marker}), version=2)
-    objectives = [corp("corp-rogue-admin", 2, ("corp-rogue-admin",), at(0), at(2)),
-                  corp("corp-content-overwrite", 120.7, ("corp-content-write",), at(119.9), at(121))]
+    objectives = [change_objective("corp-rogue-admin", 2, ("corp-rogue-admin",), at(0), at(2)),
+                  change_objective("corp-content-overwrite", 120.7, ("corp-content-write",), at(119.9), at(121))]
 
     lost = {one.key: one for one in breaches(objectives, [sign_up, overwrite], [version])}
 
@@ -660,10 +660,10 @@ def test_a_waf_version_between_two_alerts_of_one_action_counts_from_the_earlier(
 
 
 def test_a_check_loss_s_stored_window_holds_no_action_that_started_after_the_change():
-    run = corp_attempt("tool-run", 50, 250, "198.51.100.4")
-    overwrite = corp_attempt("overwrite", 100, 1, "198.51.100.3")
-    late = corp_attempt("late", 200, 1, "198.51.100.5", detected=True)
-    changed = corp("corp-content-overwrite", 100.5, (), at(49.9), at(300.1))
+    run = change_attempt("tool-run", 50, 250, "198.51.100.4")
+    overwrite = change_attempt("overwrite", 100, 1, "198.51.100.3")
+    late = change_attempt("late", 200, 1, "198.51.100.5", detected=True)
+    changed = change_objective("corp-content-overwrite", 100.5, (), at(49.9), at(300.1))
 
     [lost] = breaches([changed], [run, overwrite, late])
 

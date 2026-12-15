@@ -48,7 +48,7 @@ def test_the_tamper_variant_skips_the_heuristic_probe_that_a_dropped_connection_
     cases = {c["name"]: c for c in examples.cases("w1")}
 
     assert "--skip-heuristics" in cases["board-sqli-orderby-sqlmap-tamper"]["args"], (
-        "from paranoia level 2 a board 500 is refused after its headers are sent and nginx drops the "
+        "from paranoia level 2 a site's 500 is refused after its headers are sent and nginx drops the "
         "connection; when the tampered heuristic probe drew one, sqlmap stopped after one request and "
         "VERIFY read the variant as inconclusive at the level the case names as the answer"
     )

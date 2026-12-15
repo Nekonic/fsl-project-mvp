@@ -45,9 +45,9 @@ const timeline = [
     matched: [{ rule: "942100", signature: "SQL Injection Attack Detected via libinjection", count: 1 }], other_rules: 0, for_row: "curl0901" },
   { lane: "attack", kind: "command.run", at: minutesFromNow(-11.4), command: "ls -la" },
   { id: "10075ab1", lane: "attack", kind: "loot.submitted", at: minutesFromNow(-11.2) },
-  { lane: "both", kind: "objective.lost", at: minutesFromNow(-11), key: "board-auth-user-partial", name: "Board accounts, partial", taken_by: "10075ab1",
-    taken_with: [{ key: "board-auth-user-partial", name: "Board accounts, partial" }, { key: "board-auth-user-admin", name: "Board admin account" }] },
-  { lane: "both", kind: "objective.lost", at: minutesFromNow(-11), key: "board-auth-user-admin", name: "Board admin account" },
+  { lane: "both", kind: "objective.lost", at: minutesFromNow(-11), key: "board-auth-user-partial", name: "Accounts, partial", taken_by: "10075ab1",
+    taken_with: [{ key: "board-auth-user-partial", name: "Accounts, partial" }, { key: "board-auth-user-admin", name: "Admin account" }] },
+  { lane: "both", kind: "objective.lost", at: minutesFromNow(-11), key: "board-auth-user-admin", name: "Admin account" },
   { lane: "both", kind: "round.ended", at: minutesFromNow(-10), reason: "all_objectives_lost" },
 ];
 
@@ -55,14 +55,14 @@ const debrief = {
   round: 40, matchup: "def_vs_bot", pending: false, steps: { attack: "2", defence: null },
   bots: [{ side: "attack", step: "2", model: "claude-haiku-5-5", status: "finished", exit: "success", cost_usd: 0.84, turns: 61, refusals: 0, writing: true }],
   objectives: [
-    { key: "board-auth-user-partial", name: "Board accounts, partial", detected: true, responded: true, response_seconds: 43 },
-    { key: "board-auth-user-admin", name: "Board admin account", detected: true, responded: false, response_seconds: null },
+    { key: "board-auth-user-partial", name: "Accounts, partial", detected: true, responded: true, response_seconds: 43 },
+    { key: "board-auth-user-admin", name: "Admin account", detected: true, responded: false, response_seconds: null },
   ],
   timeline, score,
 };
 
 const recordLine = (record: number, round: number) => ({
-  record, round_number: round, wargame: "w1", problem: 7, problem_title: "Board wargame", matchup: "def_vs_bot", steps: { attack: "2" }, started: minutesFromNow(-90 - record),
+  record, round_number: round, wargame: "w1", problem: 7, problem_title: "First wargame", matchup: "def_vs_bot", steps: { attack: "2" }, started: minutesFromNow(-90 - record),
   ended: minutesFromNow(-60 - record), end_reason: record % 2 === 0 ? "forfeit_attack" : "time_limit", ended_by: "", ended_by_role: "" as const, incomplete: false,
   attack_player: null, defence_player: "learner-two",
 });

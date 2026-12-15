@@ -38,7 +38,7 @@ const roundDetail = (round: number, more: Record<string, unknown> = {}) => ({
 
 const sideState = (round: number, more: Record<string, unknown> = {}) => ({
   round, matchup: "pvp", phase: "running", started: null, ends_at: null, end_reason: "",
-  brief: { title: "Board", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
+  brief: { title: "First wargame", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
   objectives: [{ key: "a", name: "Objective A", state: "lost", seen: true }, { key: "b", name: "Objective B", state: "kept", seen: null }],
   origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: false, ...more,
 });
@@ -68,7 +68,7 @@ function sideStateOf(round: number, state: ConsoleState) {
   const phase = state === "waiting" ? "starting" : state === "ended" ? "ended" : "running";
   return {
     round, matchup: "pvp", phase, started: null, ends_at: null, end_reason: "",
-    brief: { title: "Board", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
+    brief: { title: "First wargame", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
     objectives: [{ key: "a", name: "Objective A", state: "kept", seen: null }],
     origins: [], remaining: { origin: "5.188.10.10", left: 3, total: 5, spent: [] }, takes_loot: true,
     ids: { version: 1 }, waf: { version: 1 }, alerts_total: 0,
@@ -100,7 +100,7 @@ const SHOWN = { round: ROUND, allocation: 960, wargame: "w1", problem: null, mat
   started: "2026-01-01T00:00:00Z", ends_at: "2026-01-01T00:10:00Z", ended: "2026-01-01T00:10:00Z", end_reason: "time_limit", ended_by: "", ended_by_role: "", operated: true, judge_at: LATER };
 
 const stateOf = (left: number) => ({ round: ROUND, matchup: "def_vs_bot", phase: "running", started: null, ends_at: null, end_reason: "",
-  brief: { title: "Board", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
+  brief: { title: "First wargame", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
   objectives: [{ key: "a", name: "Objective A", state: "kept", seen: null }], origins: [], remaining: { origin: "5.188.10.10", left: 3, total: 5, spent: [] }, takes_loot: true,
   ids: { version: 1 }, waf: { version: 1 }, alerts_total: 0, mistakes: { counted: true, allowed: 3, left, made: [] } });
 
@@ -120,7 +120,7 @@ describe("result right after a forfeit", () => {
     rememberEndReason(107, "forfeit_attack");
     rememberScore(107, {
       pending: true,
-      objectives: { lost: [], kept: [{ key: "board-auth-user-admin", name: "Board admin account" }] },
+      objectives: { lost: [], kept: [{ key: "board-auth-user-admin", name: "Admin account" }] },
       free_actions: { by_origin: [{ ip: "5.188.10.10", actions: 3, alerts: 1, refused: 0, cases: 0, case_alerts: 0, case_refused: 0, spent_at: null, spent_by: null }] },
     } as never);
     vi.stubGlobal("fetch", vi.fn(never));
@@ -147,7 +147,7 @@ describe("result right after a forfeit", () => {
     expect(document.querySelector(".page-body table")).toBeNull();
     answerScore(json({
       pending: true, judge_at: null,
-      objectives: { lost: [], kept: [{ key: "board-auth-user-admin", name: "Board admin account" }] },
+      objectives: { lost: [], kept: [{ key: "board-auth-user-admin", name: "Admin account" }] },
       free_actions: { by_origin: [] },
     }));
     await waitFor(() => expect(document.querySelector(".hero")).not.toBeNull());

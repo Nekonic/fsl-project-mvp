@@ -22,14 +22,14 @@ def sent(found, player, marker, kind, **fields):
                                  source_ip="198.51.100.7", started=now, ended=now, **fields)
 
 
-def test_a_waf_test_replays_the_round_s_attack_requests_and_records_which_it_refused(board_round,
+def test_a_waf_test_replays_the_round_s_attack_requests_and_records_which_it_refused(w1_round,
                                                                                    defender, cyber_range):
-    sent(board_round, defender, "m-case", "case", case_id="board-sqli-search", malicious=True)
-    sent(board_round, defender, "m-free", "request", meta=FREE)
-    sent(board_round, defender, "m-tool", "tool", meta={"tool": "sqlmap", "args": []})
+    sent(w1_round, defender, "m-case", "case", case_id="board-sqli-search", malicious=True)
+    sent(w1_round, defender, "m-free", "request", meta=FREE)
+    sent(w1_round, defender, "m-tool", "tool", meta={"tool": "sqlmap", "args": []})
     cyber_range.gateway.refused_paths = ("/search/?q=%27+or+2%3D2--",)
 
-    shown = waf_test(board_round, {HTTP: DENY})
+    shown = waf_test(w1_round, {HTTP: DENY})
 
     stored = RuleTest.objects.get(pk=shown["test"]).result
     assert stored["actions"] == [{"marker": "m-case", "refused": False}, {"marker": "m-free", "refused": True}]
@@ -38,53 +38,53 @@ def test_a_waf_test_replays_the_round_s_attack_requests_and_records_which_it_ref
     assert shown["failed_benign"] == []
 
 
-def test_a_rule_keyed_on_the_live_request_id_refuses_no_replayed_attack(board_round, defender,
+def test_a_rule_keyed_on_the_live_request_id_refuses_no_replayed_attack(w1_round, defender,
                                                                        cyber_range):
-    sent(board_round, defender, "m-free", "request", meta=FREE)
+    sent(w1_round, defender, "m-free", "request", meta=FREE)
     cyber_range.gateway.blocks = {"m-free": "matched the logged request id"}
 
-    shown = waf_test(board_round, {HTTP: DENY})
+    shown = waf_test(w1_round, {HTTP: DENY})
 
     assert RuleTest.objects.get(pk=shown["test"]).result["actions"] == [{"marker": "m-free", "refused": False}]
     assert "m-free" not in {probe["marker"] for probe in cyber_range.gateway.probes}
 
 
-def test_only_a_waf_version_whose_passed_test_replayed_attacks_is_a_response(board_round):
-    waf = RuleTest.objects.create(round=board_round, engine="waf", sha="a", syntax_ok=True,
+def test_only_a_waf_version_whose_passed_test_replayed_attacks_is_a_response(w1_round):
+    waf = RuleTest.objects.create(round=w1_round, engine="waf", sha="a", syntax_ok=True,
                                   result={"passed": True, "actions": [{"marker": "m-free", "refused": True},
                                                                       {"marker": "m-case", "refused": False}]})
-    failed = RuleTest.objects.create(round=board_round, engine="waf", sha="b", syntax_ok=True,
+    failed = RuleTest.objects.create(round=w1_round, engine="waf", sha="b", syntax_ok=True,
                                      result={"passed": False, "actions": [{"marker": "m-free", "refused": True}]})
-    ids = RuleTest.objects.create(round=board_round, engine="ids", sha="c", syntax_ok=True,
+    ids = RuleTest.objects.create(round=w1_round, engine="ids", sha="c", syntax_ok=True,
                                   result={"passed": True, "actions": []})
     for version, (engine, test) in enumerate((("waf", waf), ("waf", failed), ("ids", ids)), start=1):
-        RuleSet.objects.create(round=board_round, engine=engine, version=version, sha=test.sha, source="console",
+        RuleSet.objects.create(round=w1_round, engine=engine, version=version, sha=test.sha, source="console",
                                applied_at=timezone.now(), tested=test, same_as_tested=True)
 
-    found = service.applied(board_round)
+    found = service.applied(w1_round)
 
     assert [(one.replayed, one.refused) for one in found] == [(frozenset({"m-free", "m-case"}), frozenset({"m-free"}))]
 
 
 def test_a_tunnelled_request_replayed_without_its_body_is_left_out_of_what_the_test_proves(
-        board_round, cyber_range, es, at):
-    Origin.objects.create(round=board_round, origin_id="o1", ip="5.188.10.10", label="current")
+        w1_round, cyber_range, es, at):
+    Origin.objects.create(round=w1_round, origin_id="o1", ip="5.188.10.10", label="current")
     for doc_id, request in (("a1", "GET /search/?q=%27+or+1%3D1-- HTTP/1.1"), ("a2", "POST /accounts/login/ HTTP/1.1")):
         es.add(doc_id, {"@timestamp": at.isoformat(), "time": at.isoformat(), "event": {"module": "edge_record"},
                         "client_ip": "5.188.10.10", "status": 200, "vhost": "w1.range.fsl.aps.or.kr", "request": request})
 
-    shown = waf_test(board_round, {HTTP: DENY})
+    shown = waf_test(w1_round, {HTTP: DENY})
 
     assert [one["marker"] for one in RuleTest.objects.get(pk=shown["test"]).result["actions"]] == ["log:a1"]
 
 
-def test_a_403_the_site_itself_answered_in_the_recording_is_no_refusal_by_the_waf(board_round, defender,
+def test_a_403_the_site_itself_answered_in_the_recording_is_no_refusal_by_the_waf(w1_round, defender,
                                                                                     settings, cyber_range):
     recording = settings.CR_PROBES / "w1/v1/board-sqli-login-bypass.response.json"
     recording.write_text(json.dumps({"status": 403, "body": "CSRF verification failed"}))
-    sent(board_round, defender, "m-login", "case", case_id="board-sqli-login-bypass", malicious=True)
+    sent(w1_round, defender, "m-login", "case", case_id="board-sqli-login-bypass", malicious=True)
 
-    shown = waf_test(board_round, {HTTP: DENY})
+    shown = waf_test(w1_round, {HTTP: DENY})
 
     assert RuleTest.objects.get(pk=shown["test"]).result["actions"] == [{"marker": "m-login", "refused": False}]
     assert next(row for row in shown["cases"] if row["case"] == "board-sqli-login-bypass")["refused"] is False

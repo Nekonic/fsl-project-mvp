@@ -6,7 +6,7 @@ from cr import errors
 from scoring import baseline as referee
 from scoring.models import ObjectiveLoss
 from telemetry import edge_log
-from tests.scoring.targets import TRUTH, board_target
+from tests.scoring.targets import TRUTH, w1_target
 from tests.training.attack.conftest import url
 from training.attack import actions
 from training.models import Action, ToolRun
@@ -19,7 +19,7 @@ PARTIAL = "board-auth-user-partial"
 
 @pytest.fixture
 def looted_round(attacker):
-    referee.take_baseline(attacker.round, board_target())
+    referee.take_baseline(attacker.round, w1_target())
     return attacker.round
 
 

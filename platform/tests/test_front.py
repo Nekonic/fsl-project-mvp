@@ -146,7 +146,7 @@ def headers_of(where):
 @pytest.mark.parametrize("where", ["server", "/", "/assets/", "site"])
 def test_every_answer_carries_the_security_headers_even_where_a_location_sets_its_own(where):
     found = {"server": console, "/": lambda: location(console(), "/"), "/assets/": lambda: location(console(), "/assets/"),
-             "site": lambda: regex_location(console(), "/site/3/board/")}[where]()
+             "site": lambda: regex_location(console(), "/site/3/w1.range.fsl.aps.or.kr/")}[where]()
     headers = headers_of(found)
 
     assert SECURITY_HEADERS.items() <= headers.items()

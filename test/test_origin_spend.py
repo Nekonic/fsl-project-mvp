@@ -8,7 +8,7 @@ import pytest
 import plays
 from range import ATTACKER, run
 
-SETUP = plays.Setup(wargame="w1", title="Acceptance origin spend board")
+SETUP = plays.Setup(wargame="w1", title="Acceptance origin spend w1")
 MOST_SENDS = 60
 HELD_FOR_S = 240
 EVERY_S = 2

@@ -208,7 +208,7 @@ def test_the_customers_program_starts_with_the_round_and_its_records_land_as_cus
     assert CustomerRequest.objects.filter(round=running, marker="m1", benign_case=None).exists()
 
 
-def test_a_board_round_runs_its_reset_with_no_input_and_sets_no_password_itself(cloud, running):
+def test_a_w1_round_runs_its_reset_with_no_input_and_sets_no_password_itself(cloud, running):
     slot = cloud.in_slot(1)
     [reset] = slot.target.matching(JUDGE_RESET)
 
@@ -684,21 +684,21 @@ def test_the_startup_sweep_after_the_round_ended_loads_nothing_into_the_edge(clo
 def test_a_dump_holding_the_hash_and_an_alert_on_it_lose_nothing_until_the_loot_reaches_the_target_s_truth(
         monkeypatch, cloud, browser, running, other):
     from scoring.models import ObjectiveLoss
-    from testing.fakes import BOARD_TRUTH, FakeElastic
+    from testing.fakes import W1_TRUTH, FakeElastic
 
     browser.force_authenticate(other)
     fired = browser.post(url(running, "attack/cases/"), {"case": "board-sqli-orderby-sqlmap"}, format="json").json()
-    cloud.in_slot(1).box.answer("tail -c +1 ", f"cr.exit=0\ncr.output=\nadmin | {BOARD_TRUTH['admin']}\n")
+    cloud.in_slot(1).box.answer("tail -c +1 ", f"cr.exit=0\ncr.output=\nadmin | {W1_TRUTH['admin']}\n")
     dumped = browser.get(url(running, f"attack/tools/{fired['run']}/")).json()
     es = FakeElastic().add("s1", suricata_alert(fired["marker"], running.started + timedelta(seconds=1)))
     monkeypatch.setattr("telemetry.elastic.requests.post", es.post)
     service.read_on_demand(running, service.ALERTS_READ)
 
-    assert dumped["done"] is True and BOARD_TRUTH["admin"] in dumped["output"]
+    assert dumped["done"] is True and W1_TRUTH["admin"] in dumped["output"]
     assert running.detections.filter(marker=fired["marker"]).exists()
     assert not ObjectiveLoss.objects.filter(round=running).exists()
 
-    loot = {"value": [{"username": "admin", "hash": BOARD_TRUTH["admin"]}]}
+    loot = {"value": [{"username": "admin", "hash": W1_TRUTH["admin"]}]}
     looted = browser.post(url(running, "attack/loot/"), loot, format="json")
 
     assert looted.json()["lost"] is True
@@ -751,11 +751,11 @@ def test_the_round_end_timer_ends_a_round_past_its_limit_so_the_lobby_offers_a_n
 
 
 def test_the_loot_that_takes_the_last_objective_ends_the_round_before_the_next_read(browser, running, other):
-    from testing.fakes import BOARD_TRUTH
+    from testing.fakes import W1_TRUTH
 
     Round.objects.filter(pk=running.pk).update(read_at=timezone.now())
     browser.force_authenticate(other)
-    loot = {"value": [{"username": name, "hash": value} for name, value in BOARD_TRUTH.items()]}
+    loot = {"value": [{"username": name, "hash": value} for name, value in W1_TRUTH.items()]}
     looted = browser.post(url(running, "attack/loot/"), loot, format="json")
     running.refresh_from_db()
 
@@ -764,11 +764,11 @@ def test_the_loot_that_takes_the_last_objective_ends_the_round_before_the_next_r
 
 
 def test_a_loot_that_leaves_an_objective_standing_keeps_the_round_running(browser, running, other):
-    from testing.fakes import BOARD_TRUTH
+    from testing.fakes import W1_TRUTH
 
     Round.objects.filter(pk=running.pk).update(read_at=timezone.now())
     browser.force_authenticate(other)
-    loot = {"value": [{"username": "jiwoo", "hash": BOARD_TRUTH["jiwoo"]}]}
+    loot = {"value": [{"username": "jiwoo", "hash": W1_TRUTH["jiwoo"]}]}
     browser.post(url(running, "attack/loot/"), loot, format="json")
     running.refresh_from_db()
 
@@ -776,10 +776,10 @@ def test_a_loot_that_leaves_an_objective_standing_keeps_the_round_running(browse
 
 
 def test_a_loot_refused_for_a_blank_username_names_every_row_s_verdict(browser, running, other):
-    from testing.fakes import BOARD_TRUTH
+    from testing.fakes import W1_TRUTH
 
     browser.force_authenticate(other)
-    loot = {"value": [{"username": "admin", "hash": BOARD_TRUTH["admin"]}, {"username": "", "hash": "h2"}]}
+    loot = {"value": [{"username": "admin", "hash": W1_TRUTH["admin"]}, {"username": "", "hash": "h2"}]}
     shown = browser.post(url(running, "attack/loot/"), loot, format="json").json()
 
     assert (shown["lost"], shown["refused"], shown["blank_usernames"]) == (False, "blank_usernames", 1)

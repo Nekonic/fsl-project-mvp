@@ -1,12 +1,12 @@
 import { minutesFromNow, reply } from "../fixture";
 
 const objectives = [
-  { key: "board-auth-user-partial", name: "Board accounts, partial", state: "lost" as const, penalty: false },
-  { key: "board-auth-user-admin", name: "Board admin account", state: "kept" as const, penalty: false },
-  { key: "board-auth-user-full", name: "Board accounts, all", state: "kept" as const, penalty: false },
+  { key: "board-auth-user-partial", name: "Accounts, partial", state: "lost" as const, penalty: false },
+  { key: "board-auth-user-admin", name: "Admin account", state: "kept" as const, penalty: false },
+  { key: "board-auth-user-full", name: "Accounts, all", state: "kept" as const, penalty: false },
 ];
 
-const brief = { title: "Board wargame", summary: "Placeholder summary", body: "Placeholder body" };
+const brief = { title: "First wargame", summary: "Placeholder summary", body: "Placeholder body" };
 const target = { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] };
 
 export function objectiveLines(listed: Array<{ key: string; name: string; state: string; penalty: boolean }>) {

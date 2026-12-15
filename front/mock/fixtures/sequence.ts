@@ -17,9 +17,9 @@ function reached(step: SequenceStep, since: SequenceStep): boolean {
 }
 
 const OBJECTIVES = [
-  { key: "board-auth-user-partial", name: "Board accounts, partial" },
-  { key: "board-auth-user-admin", name: "Board admin account" },
-  { key: "board-auth-user-full", name: "Board accounts, all" },
+  { key: "board-auth-user-partial", name: "Accounts, partial" },
+  { key: "board-auth-user-admin", name: "Admin account" },
+  { key: "board-auth-user-full", name: "Accounts, all" },
 ];
 
 function phaseOf(step: SequenceStep): "created" | "starting" | "running" | "ended" {
@@ -66,7 +66,7 @@ function sideStateOf(round: number, step: SequenceStep) {
   return {
     round, matchup: "pvp", phase: phaseOf(step), started: reached(step, "starting") ? STARTED_AT : null, ends_at: endsAtOf(step),
     end_reason: reached(step, "pending") ? "time_limit" : "",
-    brief: { title: "Board wargame", summary: "Placeholder summary", body: "Placeholder body" },
+    brief: { title: "First wargame", summary: "Placeholder summary", body: "Placeholder body" },
     target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
     objectives: objectivesOf(step, step === "judged"),
   };

@@ -42,14 +42,14 @@ def read(es: FakeElastic, marker: str, slot: int = 2) -> list[dict]:
 
 def test_the_alerts_a_marked_request_raised_are_read_from_its_slot_s_logs_with_source_signature_and_rule():
     es = FakeElastic()
-    es.add("i1", ids_alert(1, 7, "CORP users_can_register flip", marker=MARKER))
+    es.add("i1", ids_alert(1, 7, "users_can_register flip", marker=MARKER))
     es.add("w1", waf_alert(1, MARKER, ("942100", "SQL Injection Attack Detected via libinjection")))
     es.add("o1", waf_alert(2, OTHER, ("941100", "XSS Attack Detected via libinjection")))
 
     found = read(es, MARKER)
 
     assert found == [
-        {"engine": "ids", "signature": "CORP users_can_register flip", "rule": "9000101"},
+        {"engine": "ids", "signature": "users_can_register flip", "rule": "9000101"},
         {"engine": "waf", "signature": "SQL Injection Attack Detected via libinjection", "rule": "942100"}]
     assert es.posted[0][0] == (
         "http://es:9200/logs-2-*,logs-edge-2/_search?allow_partial_search_results=false&ignore_unavailable=true")

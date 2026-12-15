@@ -136,10 +136,10 @@ def test_a_press_with_every_range_taken_answers_range_quota_full_at_once(as_lear
     allocations.open_allocation(make_user("first"), "w1")
 
     second = as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json")
-    corp = as_learner.post("/api/allocations/", {"wargame": "w2"}, format="json")
+    other = as_learner.post("/api/allocations/", {"wargame": "w2"}, format="json")
 
     refused(second, 503, "range_quota_full")
-    assert corp.status_code == 201 and corp.json()["slot"] == 2
+    assert other.status_code == 201 and other.json()["slot"] == 2
 
 
 @pytest.fixture
@@ -1162,7 +1162,7 @@ def test_a_failed_start_leaves_the_round_created_to_try_again(monkeypatch, alloc
     assert found.phase == "created" and found.started is None
 
 
-def test_a_board_allocation_where_an_objective_fell_starts_another_scored_round(as_learner, allocation, learner, other):
+def test_a_w1_allocation_where_an_objective_fell_starts_another_scored_round(as_learner, allocation, learner, other):
     from scoring.models import ObjectiveLoss
 
     found = pvp(allocation, other, learner)
@@ -1174,7 +1174,7 @@ def test_a_board_allocation_where_an_objective_fell_starts_another_scored_round(
     assert pvp(allocation, other, learner).phase == "created"
 
 
-def test_a_corp_allocation_where_an_objective_fell_says_so_and_starts_no_new_scored_round(
+def test_a_w2_allocation_where_an_objective_fell_says_so_and_starts_no_new_scored_round(
         as_learner, cloud, learner, other):
     from scoring.models import ObjectiveLoss
 

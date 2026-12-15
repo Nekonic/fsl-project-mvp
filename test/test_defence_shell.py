@@ -4,7 +4,7 @@ import pytest
 
 import plays
 
-SETUP = plays.Setup(wargame="w1", title="Acceptance defence shell board")
+SETUP = plays.Setup(wargame="w1", title="Acceptance defence shell w1")
 SITES = "/etc/nginx/conf.d/sites.conf"
 LOGGING_OFF = "access_log off;"
 

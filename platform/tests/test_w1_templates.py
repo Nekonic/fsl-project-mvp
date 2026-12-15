@@ -3,7 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-BOARD = Path(__file__).resolve().parents[2] / "apps" / "board"
+W1_APP = Path(__file__).resolve().parents[2] / "apps" / "board"
 
 RENDER = """
 import json, sys
@@ -28,7 +28,7 @@ print(json.dumps(pages))
 
 
 def rendered(*queries):
-    done = subprocess.run([sys.executable, "-c", RENDER, str(BOARD), json.dumps(queries)],
+    done = subprocess.run([sys.executable, "-c", RENDER, str(W1_APP), json.dumps(queries)],
                           capture_output=True, text=True, check=True)
     return json.loads(done.stdout)
 

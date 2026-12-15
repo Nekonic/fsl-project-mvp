@@ -54,12 +54,12 @@ describe("the staff posture list", () => {
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/api/staff/wargames/")) return new Promise<Response>(() => undefined);
-      return Promise.resolve(json([{ id: 2, wargame: "w1", name: "posture for Acceptance board", waf_files: {} }]));
+      return Promise.resolve(json([{ id: 2, wargame: "w1", name: "posture for Acceptance w1", waf_files: {} }]));
     }));
     const list = render(<PostureList hrefOf={(id) => `/staff/postures/?id=${id}`} />);
     await waitFor(() => expect(list.container.querySelector("thead")).not.toBeNull());
     expect(list.container.querySelectorAll("tbody tr")).toHaveLength(0);
-    expect(list.container.textContent).not.toContain("posture for Acceptance board");
+    expect(list.container.textContent).not.toContain("posture for Acceptance w1");
     expect(list.container.querySelector(".loading")).toBeNull();
   });
 });

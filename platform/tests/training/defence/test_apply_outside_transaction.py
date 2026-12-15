@@ -21,22 +21,22 @@ def watched(monkeypatch, module, names):
     return depths
 
 
-def test_an_ids_apply_writes_the_sensor_with_no_transaction_open_and_records_it_after(board_round, monkeypatch):
+def test_an_ids_apply_writes_the_sensor_with_no_transaction_open_and_records_it_after(w1_round, monkeypatch):
     outside = len(connection.atomic_blocks)
     depths = watched(monkeypatch, suricata, ("apply", "current", "reloaded"))
 
-    applied = service.apply_ids(board_round, SEARCH_RULE, 0)
+    applied = service.apply_ids(w1_round, SEARCH_RULE, 0)
 
     assert applied.rule_set.version == 1
     assert "apply" in {name for name, _ in depths}
     assert all(depth == outside for _, depth in depths), depths
 
 
-def test_a_waf_apply_writes_the_waf_with_no_transaction_open_and_records_it_after(board_round, monkeypatch):
+def test_a_waf_apply_writes_the_waf_with_no_transaction_open_and_records_it_after(w1_round, monkeypatch):
     outside = len(connection.atomic_blocks)
     depths = watched(monkeypatch, crs, ("apply", "read", "reloaded"))
 
-    applied = service.apply_waf(board_round, {EXCLUSIONS: EXCLUDE_Q}, 0, source=service.SETUP)
+    applied = service.apply_waf(w1_round, {EXCLUSIONS: EXCLUDE_Q}, 0, source=service.SETUP)
 
     assert applied.rule_set.version == 1
     assert "apply" in {name for name, _ in depths}

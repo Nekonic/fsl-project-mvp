@@ -61,28 +61,28 @@ def test_a_query_string_alone_does_not_reach_a_path():
 
 
 def test_a_command_line_names_its_programs_after_prefixes_and_pipes():
-    assert programs_in("sudo nmap -sV board") == {"nmap"}
+    assert programs_in("sudo nmap -sV target") == {"nmap"}
     assert programs_in("FOO=1 /usr/bin/sqlmap -u x | tee out") == {"sqlmap", "tee"}
     assert programs_in("echo nmap; curl -s x && sqlmap -h") == {"echo", "curl", "sqlmap"}
     assert programs_in("echo 'unterminated") == {"echo"}
-    assert programs_in("timeout 30 nmap -sV board") == {"nmap"}
-    assert programs_in("proxychains4 -q nmap board") == {"nmap"}
-    assert programs_in("sudo -u root nmap board") == {"nmap"}
+    assert programs_in("timeout 30 nmap -sV target") == {"nmap"}
+    assert programs_in("proxychains4 -q nmap target") == {"nmap"}
+    assert programs_in("sudo -u root nmap target") == {"nmap"}
     assert programs_in("proxychains sqlmap -u x") == {"sqlmap"}
 
 
 @pytest.mark.parametrize(("line", "programs"), [
     ("sudo -u root sqlmap -u https://w1.range.fsl.aps.or.kr/ --batch", {"sqlmap"}),
     ("sudo -u whatweb id", {"id"}),
-    ("sudo --user root nmap board", {"nmap"}),
+    ("sudo --user root nmap target", {"nmap"}),
     ("timeout -s KILL 10 curl x", {"curl"}),
-    ("nice -n 5 nmap board", {"nmap"}),
-    ("sudo -E nmap board", {"nmap"}),
+    ("nice -n 5 nmap target", {"nmap"}),
+    ("sudo -E nmap target", {"nmap"}),
     ("for i in 1 2 3; do curl x; done", {"curl"}),
-    ("while true; do nmap board; done", {"true", "nmap"}),
-    ("if curl -s x; then nmap board; else echo no; fi", {"curl", "nmap", "echo"}),
-    ("! nmap board", {"nmap"}),
-    ("case $x in a) nmap board;; esac", {"nmap"}),
+    ("while true; do nmap target; done", {"true", "nmap"}),
+    ("if curl -s x; then nmap target; else echo no; fi", {"curl", "nmap", "echo"}),
+    ("! nmap target", {"nmap"}),
+    ("case $x in a) nmap target;; esac", {"nmap"}),
 ])
 def test_a_wrapper_option_s_value_and_a_shell_keyword_are_not_programs(line, programs):
     assert programs_in(line) == programs
@@ -94,8 +94,8 @@ def test_a_wrapper_option_s_value_and_a_shell_keyword_are_not_programs(line, pro
     ("watch -n 30 nmap -sV 10.0.0.1", {"nmap"}),
     ("watch 'nmap -sV 10.0.0.1'", {"nmap"}),
     ('bash -c "sqlmap -u x --batch"', {"bash", "sqlmap"}),
-    ("sh -c 'sudo nmap board; curl x'", {"sh", "nmap", "curl"}),
-    ("/bin/bash -lc 'nmap board'", {"bash", "nmap"}),
+    ("sh -c 'sudo nmap target; curl x'", {"sh", "nmap", "curl"}),
+    ("/bin/bash -lc 'nmap target'", {"bash", "nmap"}),
     ("bash script.sh", {"bash"}),
 ])
 def test_a_program_xargs_watch_or_a_shell_s_command_string_runs_is_named(line, programs):
@@ -108,8 +108,8 @@ def test_sqlmap_through_xargs_and_nmap_through_watch_do_their_steps():
 
 
 def test_a_program_inside_a_loop_does_the_command_step():
-    assert steps_done((SCAN,), Trail(commands=("while true; do nmap -sV board; done",))) == {"scan"}
-    assert steps_done((SCAN, SQLMAP), Trail(commands=("sudo -u sqlmap nmap board",))) == {"scan"}
+    assert steps_done((SCAN,), Trail(commands=("while true; do nmap -sV target; done",))) == {"scan"}
+    assert steps_done((SCAN, SQLMAP), Trail(commands=("sudo -u sqlmap nmap target",))) == {"scan"}
 
 
 def test_a_program_named_only_as_an_argument_does_not_count():
@@ -117,7 +117,7 @@ def test_a_program_named_only_as_an_argument_does_not_count():
 
 
 def test_a_command_or_a_tool_run_does_the_command_step():
-    assert steps_done(ALL, Trail(commands=("nmap -sV board",))) == {"scan"}
+    assert steps_done(ALL, Trail(commands=("nmap -sV target",))) == {"scan"}
     assert steps_done(ALL, Trail(tools=("sqlmap",))) == {"sqlmap"}
 
 

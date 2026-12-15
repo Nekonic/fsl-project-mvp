@@ -101,10 +101,10 @@ describe("wargame document", () => {
   });
 
   it("words every check note in Korean from its values and names a request by its title or its request line, never its key", () => {
-    const board = EXAMPLES[0]!.document;
-    const document = { ...board, benign_requests: [...board.benign_requests, { name: "benign-25", request: { method: "GET", path: "/about/" } }] };
+    const w1 = EXAMPLES[0]!.document;
+    const document = { ...w1, benign_requests: [...w1.benign_requests, { name: "benign-25", request: { method: "GET", path: "/about/" } }] };
     const line = (code: string, note: string, params: Record<string, unknown>, subject = ""): CheckLine => ({ code, subject, passed: false, detail: "english", note, params } as CheckLine);
-    const sqlmap = board.attack_requests.find((entry) => entry.name === "board-sqli-orderby-sqlmap")!;
+    const sqlmap = w1.attack_requests.find((entry) => entry.name === "board-sqli-orderby-sqlmap")!;
     expect(checkDetail(line("objective_lost", "taken", { requests: ["board-sqli-orderby-sqlmap", "benign-25"] }), document)).toBe(
       t("staff.wargame.check_note.taken", { requests: `${sqlmap.title}, GET /about/` }));
     expect(checkDetail(line("reset_values", "values", { count: 3, accounts: ["admin"] }), document)).toBe(t("staff.wargame.check_note.values_accounts", { count: 3, accounts: "admin" }));

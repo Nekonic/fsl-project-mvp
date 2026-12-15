@@ -34,13 +34,13 @@ IDLE = (
 )
 TWO_ALLOCATIONS = (
     "test_concurrent_rounds",
-    "test_corp_authz",
+    "test_w2_authz",
 )
 STANDING_STACK = (
-    "test_board_exfil",
     "test_event_time",
     "test_judge_isolation",
     "test_range_isolation",
+    "test_w1_exfil",
 )
 POLL_SECONDS = 1.0
 LONGEST_RUN_SECONDS = 3600

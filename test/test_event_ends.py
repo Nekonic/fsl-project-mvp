@@ -6,7 +6,7 @@ import pytest
 import plays
 
 LIMIT_S = 120
-SETUP = plays.Setup(wargame="w1", title="Acceptance event ends board", time_limit_s=LIMIT_S)
+SETUP = plays.Setup(wargame="w1", title="Acceptance event ends w1", time_limit_s=LIMIT_S)
 ENDED_WITHIN_S = 2.0
 JUDGED_WITHIN_S = 5.0
 RECORDED_WITHIN_S = 2.0

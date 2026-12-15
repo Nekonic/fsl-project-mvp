@@ -7,9 +7,9 @@ import { WargameEditor } from "./WargameEditor";
 import { WargameList } from "./WargameList";
 import { allocationStream, FakeEventSource, sayOn } from "../../testing/fakeEventSource";
 
-const BOARD = JSON.parse(readFileSync("../wargames/w1/wargame.json", "utf-8")) as { wargame: { name: string; lead: string; about: string }; document: Record<string, unknown> & { attack_requests: Array<{ name: string; title: string }> } };
+const W1 = JSON.parse(readFileSync("../wargames/w1/wargame.json", "utf-8")) as { wargame: { name: string; lead: string; about: string }; document: Record<string, unknown> & { attack_requests: Array<{ name: string; title: string }> } };
 const SAVED = "2026-12-09T22:51:23Z";
-const IMAGE = BOARD.document.image as string;
+const IMAGE = W1.document.image as string;
 
 function json(body: unknown, status = 200): Response {
   return new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -17,14 +17,14 @@ function json(body: unknown, status = 200): Response {
 
 function stored(id = "w1", revision = 4) {
   return {
-    id, ...BOARD.wargame, site: `${id}.range.example.org`, revision, passed_version: 1, document: BOARD.document,
+    id, ...W1.wargame, site: `${id}.range.example.org`, revision, passed_version: 1, document: W1.document,
     version: { number: 1, saved: SAVED, author: "admin", check_state: "passed", check_result: null },
   };
 }
 
 const LINES = [
-  { id: "w1", name: "Board", lead: "", about: "", site: "w1.range.example.org", revision: 4, passed_version: 1, deleted: null, waf_files: [], version: { number: 2, saved: SAVED, author: "admin", check_state: "failed", check_result: null } },
-  { id: "w2", name: "Corp", lead: "", about: "", site: "w2.range.example.org", revision: 1, passed_version: null, deleted: null, waf_files: [], version: { number: 1, saved: SAVED, author: "admin", check_state: "unchecked", check_result: null } },
+  { id: "w1", name: "First wargame", lead: "", about: "", site: "w1.range.example.org", revision: 4, passed_version: 1, deleted: null, waf_files: [], version: { number: 2, saved: SAVED, author: "admin", check_state: "failed", check_result: null } },
+  { id: "w2", name: "Second wargame", lead: "", about: "", site: "w2.range.example.org", revision: 1, passed_version: null, deleted: null, waf_files: [], version: { number: 1, saved: SAVED, author: "admin", check_state: "unchecked", check_result: null } },
 ];
 
 const CHECK = {
@@ -87,7 +87,7 @@ function rowsOf(root: Element): Element[] {
 }
 
 function attackRow(root: Element, name: string): Element {
-  return rowsOf(root)[(BOARD.document.benign_requests as unknown[]).length + BOARD.document.attack_requests.findIndex((entry) => entry.name === name)]!;
+  return rowsOf(root)[(W1.document.benign_requests as unknown[]).length + W1.document.attack_requests.findIndex((entry) => entry.name === name)]!;
 }
 
 function ranges(sent: Sent[]): string[] {
@@ -137,7 +137,7 @@ describe("wargame editor", () => {
   it("shows the fields in the order of the approved picture", async () => {
     serve();
     const page = render(<WargameEditor wargameId="w1" onSaved={() => undefined} onChanged={() => undefined} onDeleted={() => undefined} />);
-    await vi.waitFor(() => expect(page.container.textContent).toContain(BOARD.wargame.name));
+    await vi.waitFor(() => expect(page.container.textContent).toContain(W1.wargame.name));
     const labels = [...page.container.querySelectorAll(".field-label, .editor-group > .label")].map((label) => label.textContent ?? "");
     const order = ["staff.wargame.name", "staff.wargame.tech", "staff.wargame.about", "staff.wargame.image", "staff.wargame.port", "staff.wargame.site",
       "staff.wargame.ids_rules", "staff.wargame.objectives", "staff.wargame.benign", "staff.wargame.attack", "staff.wargame.missions", "staff.wargame.check"] as const;
@@ -154,7 +154,7 @@ describe("wargame editor", () => {
     expect(page.container.querySelector<HTMLTextAreaElement>(".editor-text")!.value).toContain("SQLi attempt");
     expect(page.container.querySelectorAll(`input[aria-label="${t("staff.wargame.objective_name")}"]`)).toHaveLength(3);
     expect(page.container.querySelectorAll(`input[aria-label="${t("staff.round.mission_name")}"]`)).toHaveLength(5);
-    expect(page.container.querySelectorAll(".entry-row")).toHaveLength((BOARD.document.benign_requests as unknown[]).length + BOARD.document.attack_requests.length);
+    expect(page.container.querySelectorAll(".entry-row")).toHaveLength((W1.document.benign_requests as unknown[]).length + W1.document.attack_requests.length);
     expect(page.container.textContent).toContain("GET /search/");
     expect(buttonsNamed(page.container, t("staff.save"))[0]!.disabled).toBe(true);
   });
@@ -163,8 +163,8 @@ describe("wargame editor", () => {
     const sent = serve((method, url) => (method === "PUT" && url === "/api/staff/wargames/w1/"
       ? json({ errors: [{ path: "", code: "stale_revision", params: { current_revision: 5 } }] }, 409) : undefined));
     const page = render(<WargameEditor wargameId="w1" onSaved={() => undefined} onChanged={() => undefined} onDeleted={() => undefined} />);
-    await vi.waitFor(() => expect((labelled(page.container, t("staff.wargame.name")) as HTMLInputElement).value).toBe(BOARD.wargame.name));
-    fireEvent.input(labelled(page.container, t("staff.wargame.name")), { target: { value: "Board 2" } });
+    await vi.waitFor(() => expect((labelled(page.container, t("staff.wargame.name")) as HTMLInputElement).value).toBe(W1.wargame.name));
+    fireEvent.input(labelled(page.container, t("staff.wargame.name")), { target: { value: "Renamed wargame" } });
     fireEvent.click(buttonsNamed(page.container, t("staff.save"))[0]!);
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.stale")));
     const put = sent.find((one) => one.method === "PUT")!;
@@ -179,8 +179,8 @@ describe("wargame editor", () => {
     const sent = serve();
     const page = render(<WargameEditor wargameId="w1" onSaved={() => undefined} onChanged={() => undefined} onDeleted={() => undefined} />);
     await vi.waitFor(() => expect(page.container.querySelectorAll(".entry-row").length).toBeGreaterThan(0));
-    const sqlmap = BOARD.document.attack_requests.findIndex((entry) => entry.name === "board-sqli-orderby-sqlmap");
-    const row = page.container.querySelectorAll(".entry-row")[(BOARD.document.benign_requests as unknown[]).length + sqlmap]!;
+    const sqlmap = W1.document.attack_requests.findIndex((entry) => entry.name === "board-sqli-orderby-sqlmap");
+    const row = page.container.querySelectorAll(".entry-row")[(W1.document.benign_requests as unknown[]).length + sqlmap]!;
     fireEvent.click(buttonsNamed(row, t("staff.wargame.try"))[0]!);
     await vi.waitFor(() => expect(row.textContent).toContain("SQL Injection Attack Detected via libinjection"), { timeout: 8000 });
     expect(sent.some((one) => one.method === "POST" && one.url === "/api/staff/wargames/w1/range/")).toBe(true);
@@ -202,7 +202,7 @@ describe("wargame editor", () => {
     const page = editor();
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_line.attack_alerted")));
     const rows = [...page.container.querySelectorAll(".editor-section:last-of-type tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
-    const sqlmap = BOARD.document.attack_requests.find((entry) => entry.name === "board-sqli-orderby-sqlmap")!;
+    const sqlmap = W1.document.attack_requests.find((entry) => entry.name === "board-sqli-orderby-sqlmap")!;
     expect(rows).toContainEqual([t("staff.wargame.check_line.attack_alerted"), "검색창 SQL 인젝션", t("mark.no"),
       `${t("staff.wargame.check_note.expect", { expect: "SQL" })}, ${t("staff.wargame.check_note.no_alert")}`]);
     expect(rows).toContainEqual([t("staff.wargame.check_line.objective_lost"), "게시판 관리자 계정 탈취", t("mark.yes"), t("staff.wargame.check_note.taken", { requests: sqlmap.title })]);
@@ -218,13 +218,13 @@ describe("wargame editor", () => {
       return json(reads < 2 ? { ...CHECK, state: "running", check_state: "unchecked", lines: [] } : CHECK);
     });
     const page = editor();
-    await vi.waitFor(() => expect((labelled(page.container, t("staff.wargame.name")) as HTMLInputElement).value).toBe(BOARD.wargame.name));
-    fireEvent.input(labelled(page.container, t("staff.wargame.name")), { target: { value: "Board 2" } });
+    await vi.waitFor(() => expect((labelled(page.container, t("staff.wargame.name")) as HTMLInputElement).value).toBe(W1.wargame.name));
+    fireEvent.input(labelled(page.container, t("staff.wargame.name")), { target: { value: "Renamed wargame" } });
     await streamOpen(CHECKED_STREAM);
     sayOn(CHECKED_STREAM, MOVED);
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_state.failed")));
     await new Promise((done) => setTimeout(done, 300));
-    expect((labelled(page.container, t("staff.wargame.name")) as HTMLInputElement).value).toBe("Board 2");
+    expect((labelled(page.container, t("staff.wargame.name")) as HTMLInputElement).value).toBe("Renamed wargame");
     expect(buttonsNamed(page.container, t("staff.save"))[0]!.disabled).toBe(false);
   }, 15000);
 
@@ -385,7 +385,7 @@ describe("wargame editor", () => {
     serve((method, url) => {
       if (method === "PUT" && url === "/api/staff/wargames/w1/") {
         put = true;
-        return json({ ...stored("w1", 5), document: { ...BOARD.document, port: 8080 } });
+        return json({ ...stored("w1", 5), document: { ...W1.document, port: 8080 } });
       }
       if (url === "/api/staff/wargames/w1/range/") return json({ ...RANGE, state: "ready", outdated: put });
       return undefined;
@@ -409,7 +409,7 @@ describe("wargame editor", () => {
     });
     const page = editor();
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.version", { number: 1 })));
-    fireEvent.input(labelled(page.container, t("staff.wargame.name")), { target: { value: "Board 2" } });
+    fireEvent.input(labelled(page.container, t("staff.wargame.name")), { target: { value: "Renamed wargame" } });
     fireEvent.click(buttonsNamed(page.container, t("staff.save"))[0]!);
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.version", { number: 2 })));
     expect(page.container.textContent).toContain(t("staff.wargame.check_state.unchecked"));
@@ -507,7 +507,7 @@ describe("wargame editor", () => {
     const page = editor();
     await vi.waitFor(() => expect(rowsOf(page.container).length).toBeGreaterThan(0));
     fireEvent.click(buttonsNamed(page.container, t("staff.wargame.request_add"))[0]!);
-    const added = rowsOf(page.container)[(BOARD.document.benign_requests as unknown[]).length]!;
+    const added = rowsOf(page.container)[(W1.document.benign_requests as unknown[]).length]!;
     expect(added.querySelector("summary")!.textContent).toBe("GET /");
   });
 
@@ -525,10 +525,10 @@ describe("wargame list", () => {
   it("names each wargame by number and name with its latest version's check and the version that passed", async () => {
     serve();
     const page = render(<WargameList current="w1" version={0} />);
-    await vi.waitFor(() => expect(page.container.textContent).toContain("w1 Board"));
+    await vi.waitFor(() => expect(page.container.textContent).toContain("w1 First wargame"));
     const rows = [...page.container.querySelectorAll(".pick-row")].map((row) => row.textContent);
-    expect(rows[0]).toBe(`w1 Board${t("staff.wargame.version", { number: 2 })} ${t("staff.wargame.check_state.failed")}${t("staff.wargame.passed_version", { number: 1 })}`);
-    expect(rows[1]).toBe(`w2 Corp${t("staff.wargame.version", { number: 1 })} ${t("staff.wargame.check_state.unchecked")}`);
+    expect(rows[0]).toBe(`w1 First wargame${t("staff.wargame.version", { number: 2 })} ${t("staff.wargame.check_state.failed")}${t("staff.wargame.passed_version", { number: 1 })}`);
+    expect(rows[1]).toBe(`w2 Second wargame${t("staff.wargame.version", { number: 1 })} ${t("staff.wargame.check_state.unchecked")}`);
   });
 });
 

@@ -105,13 +105,13 @@ pass in any order.
 
 | Fixture | Tests it serves |
 |---|---|
-| `full_run` (every malicious case, one sqlmap run; it waits until every fired case's alerts name its `expect`) | `test_acceptance`, `test_board`, `test_objectives`, `test_topology` |
-| `board_round` | loot (one digest changed, the round's own, then the previous round's in the next), objectives and the score kept from a player while the round runs; a tested WAF rule refusing the SQLi goes live before the loot, so its losses are answered (`test_score_reveal`); after it a request the WAF answers and, a second later, the SQLi case it refuses, so each breach is credited to the answered request: the platform counts an action started within 100 ms after a loss as before it (`CLOCK_SKEW`), and the second keeps the refused case out of that allowance |
+| `full_run` (every malicious case, one sqlmap run; it waits until every fired case's alerts name its `expect`) | `test_acceptance`, `test_w1_alerts`, `test_objectives`, `test_topology` |
+| `w1_round` | loot (one digest changed, the round's own, then the previous round's in the next), objectives and the score kept from a player while the round runs; a tested WAF rule refusing the SQLi goes live before the loot, so its losses are answered (`test_score_reveal`); after it a request the WAF answers and, a second later, the SQLi case it refuses, so each breach is credited to the answered request: the platform counts an action started within 100 ms after a loss as before it (`CLOCK_SKEW`), and the second keeps the refused case out of that allowance |
 | `origins_round` | origins (the next origin's traffic arrives from it) and the tool case |
 | `rules_round` | three rounds, each on its own allocation: the invalid and the buffer-less rule; the noisy and the ported rule, where benign alerts show where benign traffic comes from and the reload of the noisy rule prints nothing more; the catch-all rule of `test_indiscriminate_defence` with the WAF's rule engine off, then an IDS reload of it that prints nothing about the normal requests |
 | `terminal_round` | the attacker box, the command feed and the front door |
 | `terminal_windows` | `test_window_correlation` (a free tool attributed by source and time) |
-| `rogue_admin_round`, `option_flip_round` | `test_corp_authz`, two corp allocations side by side; `rogue_admin_round` also serves `test_score_reveal` (the objective score, a detected but unanswered loss) |
+| `rogue_admin_round`, `option_flip_round` | `test_w2_authz`, two w2 allocations side by side; `rogue_admin_round` also serves `test_score_reveal` (the objective score, a detected but unanswered loss) |
 
 The red-team run fires every attack request of w1 (`attack_requests` in
 `wargames/w1/wargame.json`)
@@ -139,7 +139,7 @@ The split follows these rules:
 - **Groups.** For N > 1, the modules that share a session-scoped fixture are
   one group and run in one process. Every other module is a group of its own.
 - **Queue.** A group that holds two allocations at once (`TWO_ALLOCATIONS`:
-  `test_concurrent_rounds`, `test_corp_authz`) takes two slots; every other
+  `test_concurrent_rounds`, `test_w2_authz`) takes two slots; every other
   group takes one. Two-slot groups go first, then the rest heaviest first by
   the seconds in `durations.json`.
 - **Standing stack.** Some modules need a slot but play no round of their own

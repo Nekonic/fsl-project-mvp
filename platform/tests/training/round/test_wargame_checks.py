@@ -13,7 +13,7 @@ from sandbox.runner import Ran
 from telemetry.elastic import ElasticUnavailable
 from testing import factories
 from testing.fakerange import OK_PAGE
-from testing.fakes import BOARD_TRUTH
+from testing.fakes import W1_TRUTH
 from tests import examples
 from tests.shape import refused
 from tests.training.round.conftest import build_failed, slot_build_timers_fired
@@ -23,7 +23,7 @@ from training.models import Allocation, Wargame, WargameVersion
 from training.round import allocation as allocations
 from training.round import deadlines
 
-DUMP = "| username | password |\n" + "".join(f"| {name} | {value} |\n" for name, value in BOARD_TRUTH.items())
+DUMP = "| username | password |\n" + "".join(f"| {name} | {value} |\n" for name, value in W1_TRUTH.items())
 
 
 def recording_node(original):
@@ -128,7 +128,7 @@ def test_every_line_says_what_it_found_as_a_note_with_its_values_for_the_screen_
     assert notes(progress, "range_ready") == [("", "", {})]
     assert [(note, set(params)) for _, note, params in notes(progress, "target_clock")] == [("seconds", {"seconds"})]
     assert notes(progress, "judge_file") == [("reset", "raw", {})]
-    assert notes(progress, "reset_values") == [("", "values", {"count": len(BOARD_TRUTH), "accounts": ["admin"]})]
+    assert notes(progress, "reset_values") == [("", "values", {"count": len(W1_TRUTH), "accounts": ["admin"]})]
     assert {(note, params["status"]) for _, note, params in notes(progress, "benign_answered")} <= {
         ("answered", 200), ("answered", 302)}
     assert ("board-sqli-search", "alerted", {"expect": "SQL", "alerts": [{"alert": "ids 1 SQL", "count": 1}]}) in notes(

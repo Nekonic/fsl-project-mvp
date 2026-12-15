@@ -132,8 +132,8 @@ describe("loot result row", () => {
   });
 
   it("names what fell beside the lost mark", () => {
-    const row = render(<SubmissionRow submission={{ at: "2026-01-01T00:00:00Z", lost: true, objectives: ["Board admin account"] }} />);
-    expect(row.container.textContent).toContain("Board admin account");
+    const row = render(<SubmissionRow submission={{ at: "2026-01-01T00:00:00Z", lost: true, objectives: ["Admin account"] }} />);
+    expect(row.container.textContent).toContain("Admin account");
     expect(row.container.textContent).toContain(t("objective.lost"));
     expect(row.container.textContent).not.toContain(t("loot.no_match"));
   });
