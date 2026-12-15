@@ -74,7 +74,8 @@ def ended(played: plays.Played) -> dict:
     deadline = time.monotonic() + END_WAIT
     while True:
         shown = plays.round_shown(played).body
-        if shown["phase"] == "ended" or time.monotonic() >= deadline:
+        told = shown["phase"] == "ended" and plays.events(played, {"round.ended"})
+        if told or time.monotonic() >= deadline:
             return shown
         time.sleep(plays.POLL)
 

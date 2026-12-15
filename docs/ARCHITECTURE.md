@@ -50,7 +50,7 @@
    마지막으로 한 번 더 읽음(`end_reads`).
 7. 종료 뒤 `CR_JUDGE_AFTER_SECONDS`(기본 30초)가 지나고, 그 range의 로그가 종료 시각까지 Elasticsearch에
    들어온 뒤에 판정 타이머가 판정함. 로그가 늦으면 5초마다 다시 보고, `CR_LOGS_WAIT_SECONDS`(기본 300초)를 더
-   기다려도 안 들어오면 그대로 판정함. 그 전까지 점수는 `pending`임.
+   기다려도 안 들어오면 로그 없이 판정함. 그 전까지 점수는 `pending`임.
 8. 할당이 닫히거나 만료되면 그 range의 stack을 뒤에서 지움. 판정을 기다리는 라운드가 있으면 그 라운드의 로그가
    종료 시각까지 들어올 때까지(위와 같은 상한) stack을 남겨 둠. 워게임이 `compute.pool` 수보다 모자랄 때만 다시 만듦.
 
@@ -533,7 +533,7 @@ sequenceDiagram
   infra는 collector로 보내는 모든 줄(WAF 감사 기록, Suricata, edge 기록, kali 명령 기록)을 큐 하나에 받은 순서대로
   넣으므로, 종료 뒤의 kali 줄이 들어왔으면 종료 전에 infra가 받은 줄도 모두 들어온 것임. 아직이면 5초 뒤
   (`LOGS_POLL`) 다시 보고, 종료 시각에서 `CR_JUDGE_AFTER_SECONDS`와 `CR_LOGS_WAIT_SECONDS`(기본 300초)가 지나면
-  그대로 판정하며 `round.judged`에 `logs_caught_up: false`를 남김(스태프만 봄). Elasticsearch에 묻지 못해도 아직으로
+  로그를 더 기다리지 않고 판정하며 `round.judged`에 `logs_caught_up: false`를 남김(스태프만 봄). Elasticsearch에 묻지 못해도 아직으로
   셈. 할당을 닫을 때도(`allocation.finish_closing`) 판정 전인 라운드는 같은 조건과 상한으로 기다린 뒤 slot을 돌려줌.
   그래야 수집기가 멈춘 동안 infra 큐에 쌓인 줄이 stack과 함께 사라지지 않음. 판정은 터미널에서 reload한 WAF 버전 중 replay하지 않은 것을 먼저 replay하고, 다른 replay가 scratch를 쥐고
   있으면 끝날 때까지 기다림. 그다음 라운드를 잡고 세 번째 실수가 먼저였는지 다시 보고(`fail_if_failed_first`, penalty),
