@@ -572,7 +572,10 @@ sequenceDiagram
 - 그 밖에 남은 기다림은 모두 동작 하나 안에서 정해진 시간까지만 돌고, 라운드나 slot 상태를 읽지 않음.
   - 박스가 부팅을 마칠 때 1초마다 봄. infra는 센서와 edge가 답할 때까지 300초(`stack_plan.ANSWER_WAIT`), WAF는
     사이트 포트가 2초 연달아 답할 때까지 600초(`SITE_STEADY`, `SITE_WAIT`)이고, 그 뒤 `ready`나 `failed` 알림을 보냄.
-    target은 알림을 보내지 않으므로 WAF가 물음.
+    target은 알림을 보내지 않으므로 WAF가 물음. 네 VM 모두 그 뒤 `ready`를 만들기 전에 시계가 플랫폼과 100 ms
+    (`CLOCK_SKEW`) 안인지 1초마다 봄. `systemd-timesyncd`가 플랫폼을 따르고 플랫폼에 직접 보낸 NTP 질의로 잰 차이가
+    그 안이면 통과이고, 180초(`stack_plan.CLOCK_WAIT`) 안에 못 맞추면 `failed`이며 그 까닭은 `/var/lib/cr/clock`에
+    남음. 맞추지 못한 동안은 10초마다 `systemd-timesyncd`를 다시 시작함(DECISIONS 2026-12-16).
   - nginx reload 뒤 새 worker가 뜰 때까지 0.1초마다 봄. 플랫폼이 쓴 버전은 5초(`crs.SETTLE_POLLS`), 터미널 래퍼는
     10초까지. 임시 인스턴스의 upstream도 0.1초마다 5초까지(`crs.READY_POLLS`).
   - 패킷 캡처가 듣기 시작할 때까지 0.1초마다 10초까지(`suricata.LISTEN_TRIES`).
@@ -1116,7 +1119,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   다른 포트는 HTTP로 붙음(`/etc/slot.env`의 `SITE_SCHEME`, WAF `slot-boot`가 쓰는 `/etc/nginx/slot/proxy.conf`).
   센서가 보는 edge와 WAF 사이는 target 포트와 상관없이 평문임(DECISIONS 2026-12-11).
   target의 cloud-init은 `/etc/slot.env`(`WARGAME`, `SITE_ADDRESS`, `SITE_PORT`, `SITE_NAME`)를 쓰고
-  그 주소와 포트가 2초 연달아 TCP 연결을 받으면(최대 600초 기다림) `/var/lib/cr/ready`를 만듦. 그러지 못하면 `failed`.
+  그 주소와 포트가 2초 연달아 TCP 연결을 받고(최대 600초 기다림) 시계가 플랫폼과 100 ms 안이면 `/var/lib/cr/ready`를 만듦. 그러지 못하면 `failed`.
   target은 infra로 가는 길이 없어 알림을 보내지 않고, WAF가 같은 검사를 upstream에 돌린 뒤 `ready`를 보냄. 이 검사는 cloud-init의 마지막 단계에서 돌고, 예제 이미지는 서비스를 `Before=cloud-final.service`인 시작 유닛(`docker compose up -d --wait`)으로 띄우므로 DB가 healthy가 된 뒤 웹 서비스까지 뜬 다음에 봄(`docs/WARGAME-GUIDE.md` 2.3). slot을 만들기 전에
   이미지가 Glance에 active로 있는지, `min_disk`가 target flavor의 디스크보다 크지 않은지 확인하고 아니면 막힘
   사유로 남김(`tests/seams/test_target_image.py`). w1, w2는 자기 이미지(`w1-board-v3`, `w2-corp-v4`)로 뜸. 학습자 구성도는

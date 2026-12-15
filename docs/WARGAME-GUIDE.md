@@ -1096,7 +1096,7 @@ ssh -i "$KEY" ubuntu@$PLATFORM 'sudo docker exec -u cr cr-platform ls /data/prob
 | 점검의 range 부팅과 ssh 접속이 ssh 오류로 X | 5단계 `cloud-init clean`을 빼먹어 플랫폼의 키가 들어가지 않음 | 작업용 VM을 이미지에서 다시 띄워 5단계부터 하고 이미지를 다시 만듦 |
 | range 줄에 `range를 만들지 못함` | 이미지의 `min_disk`가 target flavor의 디스크보다 큼, 이미지가 `active`가 아님 | 6단계 확인 표. 작업용 VM을 target과 같은 flavor로 다시 만듦 |
 | 판정 파일 권한이 X, 내용 `root 755` | 판정 파일 권한이 700이 아님 | 4단계 `chown root:root`, `chmod 700` 뒤 이미지를 다시 만듦 |
-| 대상 서버 시계가 X | target이 플랫폼 시계를 따르지 않음. range는 `systemd-timesyncd`에 플랫폼을 NTP 서버로 넣어 맞추므로, 이미지에서 이것을 끄거나 chrony 같은 것으로 바꾸면 맞지 않음 | `systemd-timesyncd`를 켠 채로 두고 이미지를 다시 만듦 |
+| 대상 서버 시계가 X, 또는 range 부팅과 ssh 접속이 X이고 target의 `/var/lib/cr/clock`에 `the clock did not come within 0.1 s` | target이 플랫폼 시계를 따르지 않음. range는 `systemd-timesyncd`에 플랫폼을 NTP 서버로 넣어 맞추고, target 시계가 플랫폼과 0.1초 안에 들어와야 range가 준비되므로, 이미지에서 이것을 끄거나 chrony 같은 것으로 바꾸면 range가 뜨지 않음 | `systemd-timesyncd`를 켠 채로 두고 이미지를 다시 만듦 |
 | 공격 전 check 출력이 X | 작업용 VM에서 만든 변경이 기준 상태로 남음 | 5단계의 기준 상태 지우기를 하고 이미지를 다시 만듦 |
 | 로그인 정상 요청이 403 | 앞 페이지에서 CSRF 토큰을 가져오지 않음 | 앞 페이지와 앞 페이지에서 가져올 값을 채움(7.3) |
 | 정상 요청이 정상인데 기대 응답이 X | 기대 응답 코드나 글자가 실제 응답과 다름 | 보내 보기의 응답 코드와 본문을 보고 고침 |

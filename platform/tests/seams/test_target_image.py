@@ -113,8 +113,12 @@ def test_the_other_nodes_boot_alike_for_every_wargame_but_for_the_site_port_the_
         "10.30.128.59:80", "10.30.128.59:443")
 
 
-def shortened(script, tmp_path, tries=2, steady=1):
-    return script.replace(f"$(seq {stack_plan.SITE_WAIT})", f"$(seq {tries})").replace(
+def clocked(script, verdict="true"):
+    return script.replace(stack_plan.clock_synced(COLLECTOR), verdict)
+
+
+def shortened(script, tmp_path, tries=2, steady=1, clock="true"):
+    return clocked(script, clock).replace(f"$(seq {stack_plan.SITE_WAIT})", f"$(seq {tries})").replace(
         f"-ge {stack_plan.SITE_STEADY}", f"-ge {steady}").replace("sleep 1;", "sleep 0;").replace(
         stack_plan.STATE, str(tmp_path / "state"))
 
@@ -135,6 +139,20 @@ def test_the_ready_mark_follows_whether_the_site_port_answers(tmp_path):
     assert (answered / "ready").exists() and not (answered / "failed").exists()
     assert (silent / "failed").exists() and not (silent / "ready").exists()
     assert "10.30.128.59:443 did not answer" in (silent / "failed").read_text()
+
+
+def test_the_site_is_not_ready_while_its_clock_is_off_the_platform_and_says_so_in_its_failed_mark(tmp_path):
+    script = script_of(planned(source_with(tmp_path / "source")).node("cr-target"))
+    said = "the clock did not come within 0.1 s of 10.31.0.2 in 180 s: server 10.31.0.2, synchronized yes, offset -1.070 s"
+    assert f"if [ $steady -ge {stack_plan.SITE_STEADY} ] && {stack_plan.clock_synced(COLLECTOR)}; then" in script
+    with socket.create_server(("127.0.0.1", 0)) as listening:
+        moved = shortened(script.replace("10.30.128.59/443", f"127.0.0.1/{listening.getsockname()[1]}"), tmp_path,
+                          clock=f"echo '{said}' > {tmp_path}/state/clock; false")
+        subprocess.run(["sh", "-c", moved], check=True, timeout=30)
+
+    assert sorted(path.name for path in (tmp_path / "state").iterdir()) == ["clock", "failed"], (
+        "round 1873: the w2 target committed corp-rogue-admin 1.07 s before the infra saw the request that made it")
+    assert (tmp_path / "state/failed").read_text() == said + "\n"
 
 
 def answers(tmp_path, said):
@@ -163,7 +181,7 @@ def test_the_site_is_ready_two_seconds_after_its_port_answers_since_its_start_un
     script = script_of(planned(source_with(tmp_path / "source")).node("cr-target"))
     probe = stack_plan.answering("10.30.128.59", 443)
     said = (0, 1, 0, 1, 1)
-    moved = script.replace(probe, answers(tmp_path, said)).replace(
+    moved = clocked(script).replace(probe, answers(tmp_path, said)).replace(
         f"$(seq {stack_plan.SITE_WAIT})", f"$(seq {len(said)})").replace("sleep 1;", "sleep 0;").replace(
         stack_plan.STATE, str(tmp_path / "state"))
     subprocess.run(["sh", "-c", moved], check=True, timeout=30)

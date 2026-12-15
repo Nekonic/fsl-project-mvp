@@ -10,6 +10,7 @@ from pathlib import Path
 import yaml
 
 from cr.config import RANGE_TEMPLATE, SITE_PORTS, site_name, site_scheme
+from domain.scoring.objectives import CLOCK_SKEW
 from sandbox import notices
 from sandbox.runner import RangeUnavailable
 
@@ -30,6 +31,71 @@ SITE_STEADY = 2
 SITE_ROLE = "site"
 SUDO = "ALL=(ALL) NOPASSWD:ALL"
 TIMESYNCD = "/etc/systemd/timesyncd.conf.d/60-cr.conf"
+CLOCK_CHECK = "/usr/local/sbin/cr-clock-synced"
+CLOCK_SAID = f"{STATE}/clock"
+CLOCK_WAIT = 180
+CLOCK_RESTART = 10
+CLOCK_PROGRAM = """import socket
+import struct
+import subprocess
+import sys
+import time
+
+EPOCH = 2208988800
+PORT = 123
+server, wait, skew, restart = sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4])
+
+
+def stamp(raw):
+    seconds, fraction = struct.unpack("!II", raw)
+    return seconds - EPOCH + fraction / 2 ** 32
+
+
+def offset():
+    best = None
+    for _ in range(4):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as asking:
+            asking.settimeout(1)
+            sent = time.time()
+            try:
+                asking.sendto(b"\\x23" + bytes(39) + struct.pack("!II", int(sent + EPOCH), int(sent % 1 * 2 ** 32)),
+                              (server, PORT))
+                answer = asking.recv(48)
+            except OSError:
+                continue
+            came = time.time()
+        if len(answer) < 48:
+            continue
+        received, answered = stamp(answer[32:40]), stamp(answer[40:48])
+        delay = came - sent - (answered - received)
+        if best is None or delay < best[1]:
+            best = ((received - sent) + (answered - came)) / 2, delay
+    return None if best is None else best[0]
+
+
+def shown(*argv):
+    return subprocess.run(["timedatectl", *argv, "--value"], capture_output=True, text=True).stdout.strip()
+
+
+started = restarted = time.monotonic()
+while True:
+    following = shown("show-timesync", "-p", "ServerAddress")
+    synchronized = shown("show", "-p", "NTPSynchronized") == "yes"
+    measured = offset()
+    if following == server and synchronized and measured is not None and abs(measured) <= skew:
+        print(f"clock {measured:+.3f} s off {server}")
+        sys.exit(0)
+    now = time.monotonic()
+    if now - started >= wait:
+        print(f"the clock did not come within {skew} s of {server} in {wait:.0f} s: server {following or 'none'}, "
+              f"synchronized {'yes' if synchronized else 'no'}, "
+              f"offset {'unmeasured' if measured is None else format(measured, '+.3f') + ' s'}")
+        sys.exit(1)
+    if not synchronized and now - restarted >= restart:
+        subprocess.run(["systemctl", "restart", "systemd-timesyncd"])
+        restarted = now
+    time.sleep(1)
+"""
 SSHD_PAM = "/etc/pam.d/sshd"
 HOSTS_FILES = ("/etc/hosts", "/etc/cloud/templates/hosts.debian.tmpl")
 UPSTREAM = re.compile(r"(\d+\.\d+\.\d+\.\d+):(\d{1,5})")
@@ -37,6 +103,11 @@ UPSTREAM = re.compile(r"(\d+\.\d+\.\d+\.\d+):(\d{1,5})")
 
 def timesyncd(server: str) -> str:
     return f"[Time]\nNTP={server}\n"
+
+
+def clock_synced(server: str) -> str:
+    return (f"python3 {CLOCK_CHECK} {server} {CLOCK_WAIT} {CLOCK_SKEW.total_seconds()} {CLOCK_RESTART} "
+            f"> {CLOCK_SAID} 2>&1")
 
 
 @dataclass(frozen=True)
@@ -340,15 +411,16 @@ def slot_env(values: dict[str, str]) -> str:
     return "".join(f"{key}={shlex.quote(value)}\n" for key, value in values.items())
 
 
-def booted(role: str, answers: str = "", site: tuple[str, int] | None = None) -> str:
+def booted(role: str, clock: str, answers: str = "", site: tuple[str, int] | None = None) -> str:
     units = " ".join(BOOTS[role])
     answered = (f" && for _ in $(seq {ANSWER_WAIT}); do {answers} >/dev/null 2>&1 && break; sleep 1; done"
                 f" && {answers}" if answers else "")
     upstream = f" && {{ {steadily(*site)}; [ $steady -ge {SITE_STEADY} ]; }}" if site else ""
     silent = f" [ \"${{steady:-0}}\" -ge {SITE_STEADY} ] || echo '{silence(*site)}';" if site else ""
-    return (f"install -d -m 0755 {STATE}; if systemctl start {units}{answered}{upstream}; then touch {READY}; "
-            f"{notices.command(notices.READY)}; "
-            f"else {{ systemctl --no-pager --lines=20 status {units};{silent} }} > {FAILED} 2>&1; touch {FAILED}; "
+    return (f"install -d -m 0755 {STATE}; if systemctl start {units}{answered}{upstream} && {clock}; "
+            f"then touch {READY}; {notices.command(notices.READY)}; "
+            f"else {{ cat {CLOCK_SAID} 2>/dev/null; systemctl --no-pager --lines=20 status {units};{silent} }} "
+            f"> {FAILED} 2>&1; touch {FAILED}; "
             f"{notices.command(notices.FAILED)}; fi")
 
 
@@ -367,10 +439,11 @@ def silence(address: str, port: int) -> str:
     return f"{address}:{port} did not answer {SITE_STEADY} s in a row within {SITE_WAIT} s"
 
 
-def site_booted(address: str, port: int) -> str:
+def site_booted(address: str, port: int, clock: str) -> str:
     return (f"install -d -m 0755 {STATE}; {steadily(address, port)}; "
-            f"if [ $steady -ge {SITE_STEADY} ]; then touch {READY}; "
-            f"else echo '{silence(address, port)}' > {FAILED}; touch {FAILED}; fi")
+            f"if [ $steady -ge {SITE_STEADY} ] && {clock}; then touch {READY}; "
+            f"else {{ cat {CLOCK_SAID} 2>/dev/null; [ $steady -ge {SITE_STEADY} ] || echo '{silence(address, port)}'; }} "
+            f"> {FAILED} 2>&1; touch {FAILED}; fi")
 
 
 def managed_by(user: str, key: str) -> list:
@@ -386,9 +459,10 @@ def user_data(node: str, role: str, env: dict[str, str], collector: str, manager
     document["write_files"] = [
         {"path": SLOT_ENV, "permissions": "0644", "content": slot_env(env)},
         {"path": TIMESYNCD, "permissions": "0644", "content": timesyncd(collector)},
+        {"path": CLOCK_CHECK, "permissions": "0755", "content": CLOCK_PROGRAM},
     ]
     document["runcmd"] = [["systemctl", "restart", "systemd-timesyncd"],
-                          ["sh", "-c", boot or booted(role, answers)]]
+                          ["sh", "-c", boot or booted(role, clock_synced(collector), answers)]]
     text = "#cloud-config\n" + yaml.safe_dump(document, sort_keys=False, width=1 << 16)
     encoded = len(base64.b64encode(text.encode()))
     if encoded > USER_DATA_LIMIT:
@@ -396,11 +470,11 @@ def user_data(node: str, role: str, env: dict[str, str], collector: str, manager
     return text
 
 
-def boot_of(definition: Definition, role: str, answers: str = "") -> str:
+def boot_of(definition: Definition, role: str, collector: str, answers: str = "") -> str:
     if role == "target":
-        return site_booted(definition.site_address, definition.target.port)
+        return site_booted(definition.site_address, definition.target.port, clock_synced(collector))
     upstream = UPSTREAM.fullmatch(definition.filling("waf").upstream) if role == "waf" else None
-    return booted(role, answers, (upstream[1], int(upstream[2])) if upstream else None)
+    return booted(role, clock_synced(collector), answers, (upstream[1], int(upstream[2])) if upstream else None)
 
 
 def plan(definition: Definition, slot: int, origins, chosen_origin: str, collector: str,
@@ -422,6 +496,6 @@ def plan(definition: Definition, slot: int, origins, chosen_origin: str, collect
         nodes.append(Node(name=name, role=role, ports=tuple(port for port in ports if port.node == name),
                           user_data=user_data(name, role, env, collector, manager, answers,
                                               named_on_boot(definition, ports, role, site),
-                                              boot_of(definition, role, answers)), env=env))
+                                              boot_of(definition, role, collector, answers)), env=env))
     logged = next(port.lan for port in ports if port.device == definition.filling("log-server").name)
     return Plan(slot=slot, wargame=definition.wargame, lans=lans, nodes=tuple(nodes), logged=logged)

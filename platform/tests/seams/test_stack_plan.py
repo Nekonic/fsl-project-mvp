@@ -1,7 +1,13 @@
 import ipaddress
 import pathlib
+import re
 import shlex
+import socket
+import struct
 import subprocess
+import sys
+import threading
+import time
 
 import pytest
 import yaml
@@ -136,6 +142,83 @@ def test_every_node_restarts_timesyncd_after_cloud_init_wrote_its_drop_in_so_it_
             "synced, so the slot clocks ran 0.5 s behind the platform")
 
 
+@pytest.mark.parametrize("role", ["kali", "waf", "infra", "target"])
+def test_every_node_is_ready_only_once_its_clock_follows_the_platform_within_the_score_s_clock_slack(role):
+    [node] = [one for one in planned("w2").nodes if one.role == role]
+    config = yaml.safe_load(node.user_data)
+    [program] = [entry for entry in config["write_files"] if entry["path"] == stack_plan.CLOCK_CHECK]
+    script = config["runcmd"][1][2]
+    ready = script.index(f"then touch {stack_plan.READY}")
+
+    assert program["permissions"] == "0755" and program["content"] == stack_plan.CLOCK_PROGRAM
+    assert stack_plan.clock_synced(COLLECTOR) == (
+        f"python3 {stack_plan.CLOCK_CHECK} {COLLECTOR} {stack_plan.CLOCK_WAIT} 0.1 {stack_plan.CLOCK_RESTART} "
+        f"> {stack_plan.CLOCK_SAID} 2>&1")
+    assert script.index(f"&& {stack_plan.clock_synced(COLLECTOR)}; ") < ready, (
+        "round 1873: the w2 target committed corp-rogue-admin 1.07 s before the infra saw the request that made it")
+    assert f"cat {stack_plan.CLOCK_SAID} 2>/dev/null;" in script[ready:]
+
+
+class NtpServer:
+    def __init__(self, ahead):
+        self.ahead = ahead
+        self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.socket.bind(("127.0.0.1", 0))
+        self.port = self.socket.getsockname()[1]
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        while True:
+            try:
+                asked, sender = self.socket.recvfrom(48)
+            except OSError:
+                return
+            now = time.time() + self.ahead + 2208988800
+            stamp = struct.pack("!II", int(now), int(now % 1 * 2 ** 32))
+            self.socket.sendto(b"\x24\x02" + bytes(22) + asked[40:48] + stamp + stamp, sender)
+
+
+def clock_checked(tmp_path, ahead, synchronized="yes", wait=2):
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    (stubs / "timedatectl").write_text(f'#!/bin/sh\ncase "$1" in show-timesync) echo 127.0.0.1;; '
+                                       f'*) echo {synchronized};; esac\n')
+    (stubs / "systemctl").write_text(f'#!/bin/sh\necho "$*" >> {tmp_path}/restarted\n')
+    for stub in stubs.iterdir():
+        stub.chmod(0o755)
+    server = NtpServer(ahead)
+    try:
+        program = stack_plan.CLOCK_PROGRAM.replace("PORT = 123", f"PORT = {server.port}")
+        return subprocess.run([sys.executable, "-c", program, "127.0.0.1", str(wait), "0.1", "0"],
+                              capture_output=True, text=True, timeout=30,
+                              env={"PATH": f"{stubs}:/usr/bin:/bin"})
+    finally:
+        server.socket.close()
+
+
+def test_the_clock_check_passes_a_clock_the_platform_s_server_agrees_with(tmp_path):
+    checked = clock_checked(tmp_path, 0.0)
+
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+    assert re.fullmatch(r"clock [+-]0\.00\d s off 127\.0\.0\.1\n", checked.stdout), checked.stdout
+
+
+def test_the_clock_check_refuses_a_clock_a_second_behind_the_platform_s_server_and_names_the_offset(tmp_path):
+    checked = clock_checked(tmp_path, 1.07)
+
+    assert checked.returncode == 1
+    assert checked.stdout.startswith("the clock did not come within 0.1 s of 127.0.0.1 in 2 s: server 127.0.0.1, "
+                                     "synchronized yes, offset +1.07"), checked.stdout
+
+
+def test_the_clock_check_restarts_timesyncd_while_it_has_not_synchronized(tmp_path):
+    checked = clock_checked(tmp_path, 0.0, synchronized="no")
+
+    assert checked.returncode == 1 and "synchronized no, offset +0.00" in checked.stdout, checked.stdout
+    assert "restart systemd-timesyncd" in (tmp_path / "restarted").read_text(), (
+        "a first NTP request lost while the box is busy booting leaves timesyncd waiting 30 s before it asks again")
+
+
 def test_every_node_names_itself_by_its_role_so_each_learner_prompt_reads_kali_or_waf_not_the_stack():
     named = {node.name: yaml.safe_load(node.user_data)["hostname"] for node in planned(slot=3).nodes}
 
@@ -184,7 +267,7 @@ def test_the_waf_is_ready_only_once_its_upstream_site_answers_steadily_so_its_no
     assert (f"if systemctl start slot-boot.service nginx.service && {{ steady=0; for _ in $(seq {stack_plan.SITE_WAIT}); "
             f"do if {probe} >/dev/null 2>&1; then steady=$((steady + 1)); else steady=0; fi; "
             f"[ $steady -ge {stack_plan.SITE_STEADY} ] && break; sleep 1; done; "
-            f"[ $steady -ge {stack_plan.SITE_STEADY} ]; }}; then") in script
+            f"[ $steady -ge {stack_plan.SITE_STEADY} ]; }} && {stack_plan.clock_synced(COLLECTOR)}; then") in script
     assert "10.30.128.59:80 did not answer" in script.split("; else ", 1)[1]
 
     stubs = tmp_path / "stubs"
@@ -192,7 +275,8 @@ def test_the_waf_is_ready_only_once_its_upstream_site_answers_steadily_so_its_no
     for name, body in (("systemctl", "exit 0"), ("timeout", "exit 0"), ("logger", 'echo "$*" >> "$TOLD"')):
         (stubs / name).write_text(f"#!/bin/sh\n{body}\n")
         (stubs / name).chmod(0o755)
-    moved = script.replace(stack_plan.STATE, str(tmp_path / "cr")).replace("sleep 1;", "sleep 0;")
+    moved = script.replace(stack_plan.clock_synced(COLLECTOR), "true").replace(
+        stack_plan.STATE, str(tmp_path / "cr")).replace("sleep 1;", "sleep 0;")
     subprocess.run(["sh", "-c", moved], check=True, env={"PATH": f"{stubs}:/usr/bin:/bin",
                                                           "TOLD": str(tmp_path / "told")})
 
@@ -271,7 +355,7 @@ def test_the_infra_is_ready_only_once_suricata_answers_on_its_command_socket_and
 
     assert (f"systemctl start slot-boot.service sensor.service nginx.service && for _ in $(seq 300); do "
             f"suricatasc -c uptime && {edge} >/dev/null 2>&1 && break; sleep 1; done && suricatasc -c uptime && "
-            f"{edge}; then") in script, (
+            f"{edge} && {stack_plan.clock_synced(COLLECTOR)}; then") in script, (
         "configure loads the baseline rules through that socket and hands the edge its certificate right after "
         "the slot is ready; every site address of the range is the edge's https")
 

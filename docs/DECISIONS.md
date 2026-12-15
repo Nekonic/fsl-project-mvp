@@ -91,7 +91,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - While reviewing, a deploy refreshes the standing platform VM in place (`bin/cloud up --refresh`): the checkout moves to the ref, the ref's images are pulled and the platform's containers recreated, with the store, the volumes and every file's owner kept. (2026-12-02)
 - The store is PostgreSQL. (2026-11-25)
 - The platform VM is the range's time source. (2026-10-15)
-- Every slot VM restarts `systemd-timesyncd` once cloud-init has written its drop-in, so it syncs to the platform at boot. (2026-12-01)
+- Every slot VM restarts `systemd-timesyncd` once cloud-init has written its drop-in, so it syncs to the platform at boot, and marks itself ready only once `systemd-timesyncd` follows the platform and an NTP query to it measures the VM's clock within `CLOCK_SKEW` (100 ms). (2026-12-01, 2026-12-16)
 - Benign traffic runs on the infra VM from customer addresses. (2026-11-21)
 - Every board crawler reads from an address its operator publishes; Censys comes once a round at a random moment. (2026-11-30)
 - At every round start the attacker's origin addresses, the customers' addresses and the crawlers' addresses are drawn at random among the hosts of each declared block, whatever its size, never twice in a round and never kali's fixed next hop; a block with no more hosts than it needs keeps them all. (2026-12-06)
@@ -17220,3 +17220,46 @@ Tests: `platform/tests/training/round/test_deadlines.py`
 `test_a_close_keeps_the_range_until_its_ended_round_s_logs_reach_the_end`,
 `test_the_end_s_reads_mark_kali_s_command_record_once_the_round_has_ended`; `platform/tests/test_roles.py`
 `test_every_line_the_infra_relays_to_the_collector_waits_in_one_queue_so_it_arrives_in_the_order_it_came`.
+
+## 2026-12-16 — A range VM is ready only once its clock follows the platform (user-orders #218)
+
+Seen in acceptance: w2 round 1873 (`test_corp_authz`) lost `corp-rogue-admin` at 19:27:52.563Z by the target's own
+commit time, while the infra's sensor alerted on the register request that made the administrator at 19:27:53.56Z
+and the edge recorded it at 19:27:53.63Z. The target's clock was more than 1 s behind the infra's and the
+platform's, so the request fell after the loss, only the nonce GET before it stayed an attack action, and
+detection read X. The same kind of fault as user-orders #65 (2026-12-01).
+
+**Traced.** A slot VM's first `runcmd` restarts `systemd-timesyncd` and the next one marks the VM ready
+(`stack_plan.booted`, `stack_plan.site_booted`); the platform counts a slot ready once every VM, the target
+included, has its `/var/lib/cr/ready` (`openstack.SET_UP`). Nothing waited for the clock. Measured on a fresh w2
+range (allocation 1879, slot 1, 21:25-21:28Z): no VM ships chrony, each has only `60-cr.conf` in
+`/etc/systemd/timesyncd.conf.d`; until cloud-init's last stage every VM ran on its compute host's clock, the target
+0.343 s and the infra 0.509 s behind the platform. The target's `systemd-timesyncd` synchronised at 21:27:55.73Z
+and the target marked itself ready at 21:27:56.83Z. `systemd-timesyncd` steps the clock only for an offset of
+0.4 s or more and slews a smaller one, so at ready the target was still about 0.3 s behind (0.071 s at 21:28:08Z,
+0.016 s at 21:28:23Z). A first NTP exchange that does not land leaves `systemd-timesyncd` waiting for its next
+try, and the VM was marked ready meanwhile. Round 1873's range is deleted, so which of these held there (a host
+clock more than 1 s off and a first exchange that had not landed when the attack came 13 s into a round started
+as soon as the range was ready) is not proven; the change below covers both. Once synchronised the clocks stay
+close: the same four VMs measured within 13 ms of the platform for the next 10 minutes.
+
+**Changed.** The user data writes `/usr/local/sbin/cr-clock-synced` (`stack_plan.CLOCK_PROGRAM`, Python 3, which
+cloud-init itself runs on) and every VM's boot script runs it as the last condition before `ready`. It passes once
+`timedatectl` says `systemd-timesyncd` follows the platform's `cr-mgmt` address and is synchronised, and an NTP
+query it sends to that address itself (the best of four by round-trip delay) measures the VM's clock within
+`CLOCK_SKEW` (100 ms, the slack the score allows where the target's clock meets the platform's). It asks once a
+second, restarts `systemd-timesyncd` every 10 s while it has not synchronised, and after 180 s
+(`stack_plan.CLOCK_WAIT`) fails; its last line goes to `/var/lib/cr/clock` and into `/var/lib/cr/failed`. A slot
+with a VM that failed is not ready and is built again, as for any other boot failure. The loss time stays the
+target's own commit time; nothing moves it.
+
+Not taken: a clock check by the platform at each round start (an ssh to every VM per round; a synchronised VM
+stayed within 13 ms for ten minutes, so readiness and `systemd-timesyncd` keep it); writing the drop-in from
+`bootcmd` so the VM syncs before cloud-init's last stage (earlier, but the wait above is what makes it true).
+
+Tests: `platform/tests/seams/test_stack_plan.py`
+`test_every_node_is_ready_only_once_its_clock_follows_the_platform_within_the_score_s_clock_slack`,
+`test_the_clock_check_passes_a_clock_the_platform_s_server_agrees_with`,
+`test_the_clock_check_refuses_a_clock_a_second_behind_the_platform_s_server_and_names_the_offset`,
+`test_the_clock_check_restarts_timesyncd_while_it_has_not_synchronized`; `platform/tests/seams/test_target_image.py`
+`test_the_site_is_not_ready_while_its_clock_is_off_the_platform_and_says_so_in_its_failed_mark`.

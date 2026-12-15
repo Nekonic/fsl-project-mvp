@@ -676,7 +676,12 @@ The range has no Internet, so the platform is its only time source.
   started when cloud-init writes the drop-in, so the first `runcmd` restarts
   it; before 2026-12-01 nothing did, and every slot VM stayed on
   `ntp.ubuntu.com`, which the range cannot reach, unsynchronised and up to
-  0.5 s behind the platform. A rebuilt platform VM keeps that
+  0.5 s behind the platform. A VM marks itself ready only once
+  `systemd-timesyncd` follows the platform and an NTP query to the platform
+  (`/usr/local/sbin/cr-clock-synced`, written by the user data) measures its
+  clock within 100 ms; it restarts `systemd-timesyncd` every 10 s while it
+  has not synchronised and marks itself failed after 180 s, with the reason in
+  `/var/lib/cr/clock` (`docs/DECISIONS.md` 2026-12-16). A rebuilt platform VM keeps that
   address: the fabric attaches the detached `cr-platform.mgmt` port to it
   (§5.3).
 - A platform VM booted before 2026-10-15 lacks chrony. Run what cloud-init runs:
@@ -2697,7 +2702,8 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
   files `/opt/range/reset` and `/opt/range/check`, run as root over ssh.
 - Every node takes its time from the platform's `cr-mgmt` address through a
   `systemd-timesyncd` drop-in (`/etc/systemd/timesyncd.conf.d/60-cr.conf`) its
-  user data writes.
+  user data writes, and is ready only once its clock is within 100 ms of the
+  platform's.
 - The learner map is read from Neutron: the stack's networks and ports by the
   tag `cr.slot=<n>` (`sandbox/wiring.py`; the control ports are left out).
 
