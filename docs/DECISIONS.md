@@ -17241,7 +17241,7 @@ and the target marked itself ready at 21:27:56.83Z. `systemd-timesyncd` steps th
 try, and the VM was marked ready meanwhile. Round 1873's range is deleted, so which of these held there (a host
 clock more than 1 s off and a first exchange that had not landed when the attack came 13 s into a round started
 as soon as the range was ready) is not proven; the change below covers both. Once synchronised the clocks stay
-close: the same four VMs measured within 13 ms of the platform for the next 10 minutes.
+close: the same four VMs measured within 19 ms of the platform from 21:28:39Z to 21:42:49Z (the target the farthest).
 
 **Changed.** The user data writes `/usr/local/sbin/cr-clock-synced` (`stack_plan.CLOCK_PROGRAM`, Python 3, which
 cloud-init itself runs on) and every VM's boot script runs it as the last condition before `ready`. It passes once
@@ -17254,7 +17254,7 @@ with a VM that failed is not ready and is built again, as for any other boot fai
 target's own commit time; nothing moves it.
 
 Not taken: a clock check by the platform at each round start (an ssh to every VM per round; a synchronised VM
-stayed within 13 ms for ten minutes, so readiness and `systemd-timesyncd` keep it); writing the drop-in from
+stayed within 19 ms for 14 minutes, so readiness and `systemd-timesyncd` keep it); writing the drop-in from
 `bootcmd` so the VM syncs before cloud-init's last stage (earlier, but the wait above is what makes it true).
 
 Tests: `platform/tests/seams/test_stack_plan.py`
