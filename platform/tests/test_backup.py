@@ -542,6 +542,28 @@ def test_a_backup_whose_probes_archive_fails_keeps_no_store_archive_and_removes_
         "probes beside it, silently")
 
 
+def test_a_backup_kept_into_another_directory_thins_that_directory_alone(backup, monkeypatch, tmp_path):
+    store_answering(monkeypatch, tmp_path)
+    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(["sh", "-c", f"cat > /dev/null; cat {probes_tar(tmp_path / 'p.tar')}"]))
+    daily = tmp_path / "var-backups-cr"
+    daily.mkdir()
+    for day in ("01", "02", "03"):
+        (daily / f"store-202612{day}T040000+0900.pgdump").write_bytes(b"PGDMP")
+        (daily / f"probes-202612{day}T040000+0900.tar").write_bytes(b"")
+    backups = backup.module.BACKUPS
+    backups.mkdir()
+    (backups / "store-20261130T000000+0900.pgdump").write_bytes(b"PGDMP")
+
+    said = backup("--into", str(daily), "--keep", "3")
+
+    kept = sorted(path.name for path in daily.iterdir() if path.name.startswith("store-"))
+    assert len(kept) == 3 and kept[0] == "store-20261202T040000+0900.pgdump", kept
+    assert said.splitlines()[0] == str(daily / kept[-1])
+    assert sorted(path.name for path in daily.iterdir() if path.name.startswith("probes-"))[0] == (
+        "probes-20261202T040000+0900.tar")
+    assert backup.kept() == ["store-20261130T000000+0900.pgdump"], "the dev host's own backups are another set"
+
+
 def test_a_restore_of_a_store_archive_with_no_probes_archive_beside_it_says_the_probes_were_left_alone(
         backup, monkeypatch, tmp_path):
     store_answering(monkeypatch, tmp_path)

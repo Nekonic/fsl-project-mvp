@@ -33,7 +33,7 @@ SEAMS = {
     ELASTICSEARCH: (
         {"platform/telemetry/elastic.py"},
         r"/_search\b|\"_search\?|_delete_by_query\b|/_bulk\b|/_ingest/|/_pit\b|(?<!saved_query)/_count\b|/_nodes\b"
-        r"|^\s*(?:import|from) elasticsearch"),
+        r"|/_ilm/|/_index_template/|/_data_stream\b|^\s*(?:import|from) elasticsearch"),
     SURICATA: (
         {"platform/sandbox/suricata.py"},
         r'"suricata", "-T"|suricata -T -[cS]\b|suricatasc|reload-rules|"return":"OK"|af-packet'),
@@ -49,7 +49,7 @@ SEAMS = {
         r"|discover:docExplorer\w*Closed|data\.noDataPopover"),
     INDEX_PATTERNS: (
         {"platform/sandbox/kibana.py"},
-        r"\blogs-(?:\{slot\}-)?\*|\bfilebeat-\*|\bsuricata-\*|\bindex_patterns?\b"),
+        r"\blogs-(?:\{slot\}-)?\*|\bfilebeat-\*|\bsuricata-\*|\bindex_patterns?\b(?!\"\s*:)"),
     BOX: (
         {"platform/sandbox/attacker.py"},
         r"/usr/local/sbin/set-(?:origin|peer)|ORIGIN-SNAT|\bEXECVE\b|command-heartbeat"),

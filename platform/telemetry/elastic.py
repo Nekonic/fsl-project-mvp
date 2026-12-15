@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -435,11 +436,53 @@ def pipeline_endpoint(config: ElasticConfig) -> str:
 
 def register_pipeline(config: ElasticConfig, tries: int = PIPELINE_TRIES,
                       pause: Callable[[float], None] = time.sleep) -> bool:
-    body = Path(config.pipeline_file).read_bytes()
+    return _put_until_taken(pipeline_endpoint(config), Path(config.pipeline_file).read_bytes(), tries, pause)
+
+
+def retention_policy(config: ElasticConfig) -> dict[str, Any]:
+    return {"policy": {"phases": {
+        "hot": {"actions": {"rollover": {"max_age": config.rollover_after}}},
+        "delete": {"min_age": f"{config.retention_days}d", "actions": {"delete": {}}},
+    }}}
+
+
+def command_template(config: ElasticConfig) -> dict[str, Any]:
+    return {"index_patterns": [config.command_index.format(slot="*")], "data_stream": {}, "priority": 150,
+            "template": {"settings": {"index.lifecycle.name": config.lifecycle}}}
+
+
+def register_retention(config: ElasticConfig, tries: int = PIPELINE_TRIES,
+                       pause: Callable[[float], None] = time.sleep) -> bool:
+    base = config.url.rstrip("/")
+    for url, body in ((f"{base}/_ilm/policy/{config.lifecycle}", retention_policy(config)),
+                      (f"{base}/_index_template/{config.command_template}", command_template(config))):
+        if not _put_until_taken(url, json.dumps(body).encode(), tries, pause):
+            return False
+    streams = _data_streams(base, config.retained)
+    if streams is None:
+        return False
+    if not streams:
+        return True
+    return _put_until_taken(f"{base}/{','.join(streams)}/_settings",
+                            json.dumps({"index.lifecycle.name": config.lifecycle}).encode(), tries, pause)
+
+
+def _data_streams(base: str, patterns: Sequence[str]) -> list[str] | None:
+    try:
+        answer = requests.get(f"{base}/_data_stream/{','.join(patterns)}", timeout=FETCH_TIMEOUT)
+    except requests.RequestException:
+        return None
+    if answer.status_code == 404:
+        return []
+    if answer.status_code >= 300:
+        return None
+    return sorted(stream["name"] for stream in answer.json().get("data_streams") or ())
+
+
+def _put_until_taken(url: str, body: bytes, tries: int, pause: Callable[[float], None]) -> bool:
     for _ in range(tries):
         try:
-            answer = requests.put(pipeline_endpoint(config), data=body, timeout=FETCH_TIMEOUT,
-                                  headers={"Content-Type": "application/json"})
+            answer = requests.put(url, data=body, timeout=FETCH_TIMEOUT, headers={"Content-Type": "application/json"})
             if answer.status_code < 300:
                 return True
         except requests.RequestException:

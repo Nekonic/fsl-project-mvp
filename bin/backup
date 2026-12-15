@@ -258,9 +258,9 @@ def worth_keeping(rows):
     return accounts > FIRST_ACCOUNTS or any(count for table, count in rows.items() if table not in SET_UP_BY_THE_DEPLOY)
 
 
-def kept_as(name, take):
-    BACKUPS.mkdir(parents=True, exist_ok=True)
-    partial = BACKUPS / f"{name}.partial"
+def kept_as(name, take, into):
+    into.mkdir(parents=True, exist_ok=True)
+    partial = into / f"{name}.partial"
     try:
         with open(partial, "wb") as out:
             size, rows = take(out, partial)
@@ -269,7 +269,7 @@ def kept_as(name, take):
         rows = rows if rows is not None else check(partial)
         if not worth_keeping(rows):
             return None, size, rows
-        kept = BACKUPS / name
+        kept = into / name
         os.replace(partial, kept)
         return kept, size, rows
     finally:
@@ -290,11 +290,12 @@ def take_sqlite(out, partial):
     return size, None
 
 
-def keep(legacy=False):
+def keep(legacy=False, into=None):
     stamp = stamp_now()
+    into = into or BACKUPS
     if legacy:
-        return kept_as(f"db-{stamp}.sqlite3", take_sqlite)
-    return kept_as(f"store-{stamp}.pgdump", take_archive)
+        return kept_as(f"db-{stamp}.sqlite3", take_sqlite, into)
+    return kept_as(f"store-{stamp}.pgdump", take_archive, into)
 
 
 def probes_beside(archive):
@@ -433,7 +434,10 @@ def main():
                     "beside it into /data/probes and the certificates beside it into /etc/letsencrypt.",
     )
     parser.add_argument("--keep", type=int, default=1,
-                        help="how many backups to leave in backups/, this one included (default 1)")
+                        help="how many backups to leave in backups/ (or --into), this one included (default 1)")
+    parser.add_argument("--into", type=Path, metavar="DIRECTORY",
+                        help="keep the backups in this directory instead of backups/ beside bin/; the platform VM's "
+                             "daily cr-backup.timer keeps its own in /var/backups/cr")
     parser.add_argument("--restore", type=Path, metavar="ARCHIVE",
                         help="restore this store-<UTC+9 stamp>.pgdump into the store, in one transaction")
     parser.add_argument("--sqlite", action="store_true",
@@ -454,7 +458,7 @@ def main():
             print(f"restored {certificates} into /etc/letsencrypt")
         return
 
-    kept, size, rows = keep(args.sqlite)
+    kept, size, rows = keep(args.sqlite, args.into)
     if kept is None:
         print("no backup kept: the store holds no round data, only what a new store's migrations make, "
               "so no older backup was removed")

@@ -142,6 +142,7 @@ setup.template.overwrite: true
 setup.template.settings:
   index.default_pipeline: geoip
   index.refresh_interval: 1s
+  index.lifecycle.name: logs-retention
 setup.ilm.enabled: false
 
 output.elasticsearch:

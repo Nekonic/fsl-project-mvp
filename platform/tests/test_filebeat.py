@@ -88,6 +88,25 @@ def test_the_template_geolocates_every_document_by_default_not_only_when_filebea
     )
 
 
+def test_every_stream_filebeat_writes_takes_the_retention_policy_the_platform_registers():
+    from fnmatch import fnmatchcase
+
+    from cr.config import ElasticConfig
+
+    config = flattened(yaml.safe_load(FILEBEAT.read_text()))
+    output = yaml.safe_load(FILEBEAT.read_text())["output.elasticsearch"]
+    elastic_config = ElasticConfig()
+    template_patterns = (config["setup.template.pattern"], elastic.command_template(elastic_config)["index_patterns"][0])
+
+    assert config["setup.template.settings.index.lifecycle.name"] == elastic_config.lifecycle
+    assert config["setup.ilm.enabled"] is False, "Filebeat's own policy would roll over and keep, never delete"
+    assert set(elastic_config.retained) == set(template_patterns)
+    for routed in [output["index"], *(rule["index"] for rule in output["indices"])]:
+        named = routed.replace("%{[cr_slot]}", "3").replace("${CR_SESSION:shared}", "shared")
+        assert any(fnmatchcase(named, pattern) for pattern in template_patterns), (
+            f"{routed} would grow for a year with no policy to delete it")
+
+
 def test_a_small_batch_of_events_is_published_within_a_second():
     config = flattened(yaml.safe_load(FILEBEAT.read_text()))
 
