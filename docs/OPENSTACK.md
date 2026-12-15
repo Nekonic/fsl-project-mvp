@@ -764,7 +764,7 @@ The WAF's `nginx` wrapper says `waf-reload` once the snapshot is in place and
 (`/etc/nginx/edge-customers.conf`, written by `slot-boot`, which also says
 `edge-loaded`); `suricatasc` says `ids-reload`; and `customers.py` rereads its
 plan on SIGHUP. A platform from these commits on images baked before them gets
-no ready notice, so each build waits its whole deadline (`refill.WAIT`,
+no ready notice, so each build waits its whole deadline (`slot_builds.WAIT`,
 1800 s); the old WAF wrapper waits for a result file the platform no longer
 writes, so a reload holding a `limit_req` is refused after 60 s; and the platform's
 SIGHUP stops the old customers' program, which has no handler for it, and
@@ -1649,7 +1649,7 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
    left in the project (§5.5), servers first, since a leftover server holds
    quota the range VMs need, and prints what it removed.
 7. It sends `POST pool/`, which owes every slot no allocation holds a refill
-   (`sandbox/refill.py`) and answers each slot's refill state. The platform
+   (`sandbox/slot_builds.py`) and answers each slot's refill state. The platform
    carries each refill out on that slot's timer (`deadlines.follow_slot` in
    `platform/training/round/deadlines.py`): for a slot with no stack it
    creates `cr-slot-<n>` (§6); a stack that is stale, because what the
@@ -2511,7 +2511,7 @@ Notes:
   `SETTING_UP` until one of the two exists. `GET pool/` names
   `/var/log/cloud-init-output.log` under `failures` for a node that failed,
   and a stack Heat reports `CREATE_FAILED` with Heat's reason. A refill
-  (`sandbox/refill.py`, advanced by the slot's timer) calls `ensure_slot` in
+  (`sandbox/slot_builds.py`, advanced by the slot's timer) calls `ensure_slot` in
   `platform/sandbox/openstack.py`, which deletes a failed or stale stack, or
   one that runs another wargame than the pool assigns, and creates it again,
   then `configure_slot`, which seeds the sensor. A refill that is blocked,
@@ -2749,7 +2749,7 @@ id and lacks the file the last learner wrote.
 A restart of the platform does not lose a refill: its state
 (`starting` while the press asks Heat, `building`, `configuring`, `deleting`,
 `idle` with the wargame it built, `failed`) is a file per slot under
-`CR_REFILL_DIR` (`/data/refill`, `slot-N.json`), and the startup sweep arms a
+`CR_SLOT_BUILD_DIR` (`/data/refill`, `slot-N.json`; `CR_REFILL_DIR` is still read when it is unset), and the startup sweep arms a
 timer for every running one; a `starting` one fires only after 120 s, when
 the press that claimed it is gone. A close holds its number `refilling` from
 the moment it is decided until its stack is deleted or rebuilt; if the process

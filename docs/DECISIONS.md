@@ -17036,3 +17036,37 @@ Tests: `platform/tests/test_guardrails.py` `test_a_page_in_colours_the_session_p
 `test_a_gradient_is_not_published_even_in_palette_colours`, `test_grey_text_is_not_published`,
 `test_a_glow_a_faint_card_shadow_low_contrast_and_too_many_accents_are_not_published`,
 `test_the_publish_hook_lets_the_page_through_when_its_own_checks_break`.
+
+## 2026-12-15 — Slot builds are named for what they are, and the tests build slots through the product's own timers (user-orders #216)
+
+An architecture audit (row #216) found the slot build and delete state machine still named for the `refill`
+service that went on 2026-12-13, and its old loop body, `sandbox.service.advance_refills`, still in the code with
+no caller outside the tests: `git grep -n advance_refills` listed only `platform/sandbox/service.py` and 38 calls
+in `test_lifecycle.py`, `test_range_ops.py`, `test_wargame_tries.py` and `test_wargame_checks.py`. The product
+builds a slot only on that slot's timer (`deadlines.follow_slot` arms it, `deadlines.advance_slot_build` runs it),
+so those tests built and deleted slots by a path production never runs: it skipped `close_failed_builds` after a
+failed step and the timer each step arms again.
+
+- **Tests fire the armed timers.** `slot_build_timers_fired()` (`platform/tests/training/round/conftest.py`) runs,
+  in time order, the work of every slot build timer armed when it is called, as the timer thread would when each
+  came due; a test that called `advance_refills()` twice fires them twice. A test that asserted nothing was owed
+  now fires the timers and asserts `slot_builds.owed` is empty and no stack stands. `advance_refills` is deleted.
+- **Renamed.** `sandbox/refill.py` is `sandbox/slot_builds.py`, `Refill` is `SlotBuild`, `RefillConfig` is
+  `SlotBuildConfig` (`Config.slot_builds`); `hold_for_refill` and `let_go_of_refill` are `hold_for_close` and
+  `let_go_of_close_hold`; in `training/round/deadlines.py` `slot_refill`, `advance_refill` and `follow_refills` are
+  `slot_build_timer`, `advance_slot_build` and `follow_slot_builds`, and the timer key is `("slot-build", n)`.
+  `compose.yaml` sets `CR_SLOT_BUILD_DIR`; `cr/config.py` still reads `CR_REFILL_DIR` when it is unset, so an env
+  that names the old variable keeps its directory. `bin/facts` prints `build <state>`.
+- **Kept, because something outside the module reads it.** The directory stays `/data/refill` on the platform
+  VM: a new path would leave the slot files of a running store behind, and a slot left `deleting` or held at its
+  close would read `idle` with its stack still standing. The held state's stored value stays `refilling`
+  (`slot_builds.REFILLING`): a slot file written before a refresh holds it. The staff range API's `refill`
+  field (`SlotLine.refill`, schema `Refill`) stays: `front/src/pages/staff/Range.tsx`, `bin/cloud`, `bin/facts`
+  and `test/opening.py` read it.
+
+Replaces: `advance_refills?\b|RefillConfig|sandbox/refill\.py|sandbox\.refill\b|from sandbox import refill|hold_for_refill|let_go_of_refill|follow_refills|slot_refill`
+
+Tests: `platform/tests/seams/test_config.py`
+`test_the_slot_build_directory_is_read_from_its_own_name_and_from_the_name_a_running_vm_s_env_still_holds`, and the
+slot builds of `platform/tests/training/round/test_lifecycle.py`, `test_range_ops.py`, `test_wargame_tries.py` and
+`test_wargame_checks.py` on the timers.

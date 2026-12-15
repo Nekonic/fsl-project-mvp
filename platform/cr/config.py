@@ -207,8 +207,8 @@ class OpenStackConfig:
 
 
 @dataclass(frozen=True)
-class RefillConfig:
-    directory: str = str(SOURCE / "platform/refill")
+class SlotBuildConfig:
+    directory: str = str(SOURCE / "platform/slot-builds")
 
 
 @dataclass(frozen=True)
@@ -230,7 +230,7 @@ class Config:
     jump: JumpConfig = JumpConfig()
     vpn: VpnConfig = VpnConfig()
     kibana: KibanaConfig = KibanaConfig()
-    refill: RefillConfig = RefillConfig()
+    slot_builds: SlotBuildConfig = SlotBuildConfig()
 
 
 OPENSTACK_VARIABLES = {
@@ -325,7 +325,8 @@ def build(environ: Mapping[str, str] = os.environ, source: Path | str | None = N
                         host=environ.get("CR_JUMP_HOST", "")),
         vpn=VpnConfig(directory=environ.get("CR_VPN_DIR") or VpnConfig.directory, host=environ.get("CR_JUMP_HOST", "")),
         kibana=KibanaConfig(url=environ.get("KIBANA_URL", ""), objects=str(root / "deploy/kibana/objects.ndjson")),
-        refill=RefillConfig(directory=environ.get("CR_REFILL_DIR") or RefillConfig.directory),
+        slot_builds=SlotBuildConfig(directory=environ.get("CR_SLOT_BUILD_DIR") or environ.get("CR_REFILL_DIR")
+                                    or SlotBuildConfig.directory),
     )
 
 

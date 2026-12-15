@@ -40,6 +40,14 @@ def test_the_config_is_built_from_the_common_range_and_the_environment():
     assert Path(built.range.declaration).is_file()
 
 
+def test_the_slot_build_directory_is_read_from_its_own_name_and_from_the_name_a_running_vm_s_env_still_holds():
+    assert config.build({"CR_SLOT_BUILD_DIR": "/data/slot-builds"}, ROOT).slot_builds.directory == "/data/slot-builds"
+    assert config.build({"CR_REFILL_DIR": "/data/refill"}, ROOT).slot_builds.directory == "/data/refill"
+    assert config.build({"CR_SLOT_BUILD_DIR": "/data/slot-builds", "CR_REFILL_DIR": "/data/refill"},
+                        ROOT).slot_builds.directory == "/data/slot-builds"
+    assert config.build({}, ROOT).slot_builds.directory.endswith("platform/slot-builds")
+
+
 def test_a_check_s_range_is_its_own_but_serves_the_wargame_s_own_site_name():
     held = config.check_range("w3", 2)
 

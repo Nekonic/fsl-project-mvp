@@ -137,7 +137,7 @@ services:
       ELASTIC_URL: "http://elasticsearch:9200"
       KIBANA_URL: "http://kibana:5601/kibana"
       CR_DB_HOST: "postgres"
-      CR_REFILL_DIR: "/data/refill"
+      CR_SLOT_BUILD_DIR: "/data/refill"
       CR_PROBES: "/data/probes"
       CR_JUMP_DIR: "/data/jump"
       CR_VPN_DIR: "/data/vpn"

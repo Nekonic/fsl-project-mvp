@@ -321,7 +321,7 @@ def test_each_timer_work_reconnects_after_postgresql_drops_its_connection(store,
     database = fresh_database(name)
     environ = {key: value for key, value in os.environ.items() if not key.startswith("CR_DB_")}
     pg = {**environ, "CR_DB_HOST": "127.0.0.1", "CR_DB_PORT": port, "CR_DB_NAME": database,
-          "CR_DB_PASSWORD": PASSWORD, "DJANGO_SETTINGS_MODULE": "cr.settings", "CR_REFILL_DIR": str(tmp_path)}
+          "CR_DB_PASSWORD": PASSWORD, "DJANGO_SETTINGS_MODULE": "cr.settings", "CR_SLOT_BUILD_DIR": str(tmp_path)}
     drop = ["docker", "exec", name, "psql", "-X", "-q", "-At", "-U", "cr", "-d", "cr", "-c",
             f"SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = '{database}'"]
 

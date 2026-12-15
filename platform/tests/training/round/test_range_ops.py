@@ -1,13 +1,13 @@
-from sandbox import refill, service
+from sandbox import service, slot_builds
 from testing import fakerange
 from tests.shape import refused
-from tests.training.round.conftest import pvp
+from tests.training.round.conftest import pvp, slot_build_timers_fired
 from training.models import Allocation, Round
 from training.round import allocation as allocations
 
 
-def refill_state(number: int) -> str:
-    return refill.standing(service.store(), number).state
+def build_state(number: int) -> str:
+    return slot_builds.standing(service.store(), number).state
 
 
 def test_staff_build_the_fabric_and_read_what_already_stands(as_staff, cloud):
@@ -39,7 +39,7 @@ def test_staff_remove_what_an_earlier_range_left(as_staff, cloud):
     assert as_staff.delete("/api/staff/range/leftovers/").json() == {"removed": [{"kind": "server", "id": "srv-old"}]}
 
 
-def test_filling_the_pool_owes_a_refill_to_every_slot_no_allocation_holds_and_no_ready_stack_stands_in(
+def test_filling_the_pool_owes_a_build_to_every_slot_no_allocation_holds_and_no_ready_stack_stands_in(
         as_staff, cloud, allocation):
     cloud.missing = {1, 2}
     cloud.shares = {"w2": 1}
@@ -47,7 +47,7 @@ def test_filling_the_pool_owes_a_refill_to_every_slot_no_allocation_holds_and_no
     shown = as_staff.post("/api/staff/range/pool/").json()["slots"]
 
     assert [(one["slot"], one["refill"]["state"]) for one in shown] == [(1, "idle"), (2, "running")]
-    assert refill.standing(service.store(), 2).wargame == "w2"
+    assert slot_builds.standing(service.store(), 2).wargame == "w2"
 
 
 def test_filling_the_pool_leaves_a_free_slot_whose_stack_stands_ready_as_it_is(as_staff, cloud):
@@ -57,7 +57,7 @@ def test_filling_the_pool_leaves_a_free_slot_whose_stack_stands_ready_as_it_is(a
 
 
 def test_filling_the_pool_reads_only_the_free_slots_that_stand_idle_from_the_cloud(as_staff, cloud, allocation):
-    service.store().put(refill.building(service.clock, 2, "w2"))
+    service.store().put(slot_builds.building(service.clock, 2, "w2"))
     cloud.planned.clear()
 
     as_staff.post("/api/staff/range/pool/")
@@ -71,22 +71,22 @@ def test_filling_the_pool_deletes_the_free_ready_ranges_above_each_wargame_s_cou
     cloud.shares = {"w1": 1}
 
     as_staff.post("/api/staff/range/pool/")
-    service.advance_refills()
+    slot_build_timers_fired()
 
     assert [cloud.in_slot(number).stood for number in (1, 2, 3)] == ["w1", None, None], (
         "review r190: moving compute.pool to 0 left every standing range")
-    assert [refill_state(number) for number in (1, 2, 3)] == [refill.IDLE] * 3
+    assert [build_state(number) for number in (1, 2, 3)] == [slot_builds.IDLE] * 3
 
 
 def test_filling_a_pool_of_none_keeps_a_range_an_allocation_holds_and_one_being_built(as_staff, cloud, allocation):
     cloud.slots = 3
     cloud.shares = {}
-    service.store().put(refill.building(service.clock, 3, "w1"))
+    service.store().put(slot_builds.building(service.clock, 3, "w1"))
 
     as_staff.post("/api/staff/range/pool/")
 
-    assert [refill_state(number) for number in (1, 2, 3)] == [refill.IDLE, refill.DELETING, refill.BUILDING]
-    service.advance_refills()
+    assert [build_state(number) for number in (1, 2, 3)] == [slot_builds.IDLE, slot_builds.DELETING, slot_builds.BUILDING]
+    slot_build_timers_fired()
     assert [cloud.in_slot(number).stood for number in (1, 2, 3)] == ["w1", None, "w1"]
 
 
@@ -94,9 +94,9 @@ def test_the_rebuild_job_builds_and_configures_a_slot_the_pool_owes(as_staff, cl
     cloud.missing = {1, 2}
     as_staff.post("/api/staff/range/pool/")
 
-    service.advance_refills()
+    slot_build_timers_fired()
 
-    assert [refill_state(number) for number in (1, 2)] == [refill.IDLE, refill.IDLE]
+    assert [build_state(number) for number in (1, 2)] == [slot_builds.IDLE, slot_builds.IDLE]
     assert cloud.in_slot(1).configured == 1 and cloud.in_slot(2).ensured == ["w2"]
 
 
@@ -120,13 +120,14 @@ def test_staff_read_each_server_s_state_as_one_of_a_closed_set_of_words(as_staff
     assert [server["status"] for server in shown] == list(statuses)
 
 
-def test_emptying_the_pool_drops_owed_refills_and_deletes_every_slot_s_stack(as_staff, cloud):
+def test_emptying_the_pool_drops_owed_builds_and_deletes_every_slot_s_stack(as_staff, cloud):
     as_staff.post("/api/staff/range/pool/")
 
     gone = as_staff.delete("/api/staff/range/pool/").json()["removed"]
 
     assert gone == [{"kind": "stack", "id": "stack-1"}, {"kind": "stack", "id": "stack-2"}]
-    assert service.advance_refills() == []
+    slot_build_timers_fired()
+    assert slot_builds.owed(service.store()) == [] and [cloud.in_slot(number).stood for number in (1, 2)] == [None, None]
 
 
 def test_emptying_the_pool_closes_every_open_allocation_before_it_deletes_the_stacks_and_rebuilds_none(
@@ -140,7 +141,7 @@ def test_emptying_the_pool_closes_every_open_allocation_before_it_deletes_the_st
 
     def looked_before_the_teardown():
         held = Allocation.objects.get(pk=allocation.pk)
-        before_the_teardown.append((held.closed is not None, refill_state(held.slot)))
+        before_the_teardown.append((held.closed is not None, build_state(held.slot)))
         return emptying()
 
     monkeypatch.setattr(service, "empty_pool", looked_before_the_teardown)
@@ -148,12 +149,13 @@ def test_emptying_the_pool_closes_every_open_allocation_before_it_deletes_the_st
     as_staff.delete("/api/staff/range/pool/")
     allocation.refresh_from_db()
 
-    assert before_the_teardown == [(True, refill.DELETING)], (
+    assert before_the_teardown == [(True, slot_builds.DELETING)], (
         "the stacks were deleted under open allocations, or their closes owed a rebuild the teardown then raced")
     assert allocation.closed_reason == "ended_by_operator" and not allocations.ready(allocation)
     ended = Round.objects.get(pk=found.pk)
     assert (ended.phase, ended.end_reason, ended.ended_by) == ("ended", "ended_by_operator", staff.username)
-    assert cloud.in_slot(allocation.slot).stood is None and service.advance_refills() == []
+    slot_build_timers_fired()
+    assert cloud.in_slot(allocation.slot).stood is None and slot_builds.owed(service.store()) == []
 
 
 def test_a_range_not_built_through_openstack_refuses_the_cloud_operations(as_staff, cloud, monkeypatch):
@@ -183,12 +185,12 @@ def test_a_renewed_site_certificate_reaches_every_ready_range_once_and_a_range_s
     monkeypatch.setenv("CR_RANGE_TLS_DIR", str(tmp_path))
     service._handed_out.clear()
     first = issued("first")
-    service.store().put(refill.building(lambda: 0.0, 2, "w2"))
+    service.store().put(slot_builds.building(lambda: 0.0, 2, "w2"))
 
     assert service.hand_out_certificate() == [1]
     assert service.hand_out_certificate() == []
     assert len(cloud.in_slot(1).edge.matching("--fingerprint")) == 1, "a range that holds it is not asked again"
-    refill.release(service.store(), 2)
+    slot_builds.release(service.store(), 2)
     assert service.hand_out_certificate() == [2]
     renewed = issued("renewed")
 
