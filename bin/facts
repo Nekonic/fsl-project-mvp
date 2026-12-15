@@ -28,7 +28,7 @@ VM_SECRETS = ("/opt/cr/openstack-password", "/opt/cr/bots-launcher-key", "/opt/c
               "/opt/cr/store-password")
 SECRET_OWNER = "10001"
 OWNER_LINE = re.compile(r"^owner (?P<uid>\d+) (?P<path>/\S+)$")
-SETTINGS = ("CR_PVP_TIME_LIMIT_SECONDS", "CR_JUDGE_AFTER_SECONDS", "CR_READ_IN_BACKGROUND")
+SETTINGS = ("CR_PVP_TIME_LIMIT_SECONDS", "CR_JUDGE_AFTER_SECONDS", "CR_LOGS_WAIT_SECONDS", "CR_READ_IN_BACKGROUND")
 SSH_OPTIONS = ("-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
                "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=5")
 CALL_SECONDS = 10

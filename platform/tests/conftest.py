@@ -95,6 +95,11 @@ def forget_armed_timers():
 
 
 @pytest.fixture(autouse=True)
+def judge_with_no_wait_for_the_range_s_logs(settings):
+    settings.LOGS_WAIT_SECONDS = 0
+
+
+@pytest.fixture(autouse=True)
 def forget_settled_reads():
     yield
     lifecycle = sys.modules.get("training.round.lifecycle")

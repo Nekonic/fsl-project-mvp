@@ -211,7 +211,11 @@ def judge_when_due(round_id: int) -> None:
     if found.ended + lifecycle.judge_after() > now():
         arm_judge(found)
         return
-    if lifecycle.judge_late(found, now()):
+    caught_up = lifecycle.logs_caught_up(found)
+    if not caught_up and not lifecycle.logs_wait_over(found, now()):
+        arm_judge(found, now() + lifecycle.LOGS_POLL)
+        return
+    if lifecycle.judge_late(found, now(), logs_caught_up=caught_up):
         records.keep_when_due(found)
         records.work_out_ahead(found)
         return

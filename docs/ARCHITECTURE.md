@@ -48,9 +48,11 @@
 6. 제한 시간, 방어 실패(사람 방어자의 실수 3회), 목표 전부 잃음, origin 소진, 운영자 종료, 기권, 할당 만료로
    라운드가 끝남. 어느 이유든 플랫폼은 공격자를 끊고 `ended`로 바꾼 뒤(`close_round`) 고객 트래픽을 멈추고
    마지막으로 한 번 더 읽음(`end_reads`).
-7. 종료 뒤 `CR_JUDGE_AFTER_SECONDS`(기본 30초)가 지나면 판정 타이머가 판정함. 그 전까지 점수는
-   `pending`임.
-8. 할당이 닫히거나 만료되면 그 range의 stack을 뒤에서 지움. 워게임이 `compute.pool` 수보다 모자랄 때만 다시 만듦.
+7. 종료 뒤 `CR_JUDGE_AFTER_SECONDS`(기본 30초)가 지나고, 그 range의 로그가 종료 시각까지 Elasticsearch에
+   들어온 뒤에 판정 타이머가 판정함. 로그가 늦으면 5초마다 다시 보고, `CR_LOGS_WAIT_SECONDS`(기본 300초)를 더
+   기다려도 안 들어오면 그대로 판정함. 그 전까지 점수는 `pending`임.
+8. 할당이 닫히거나 만료되면 그 range의 stack을 뒤에서 지움. 판정을 기다리는 라운드가 있으면 그 라운드의 로그가
+   종료 시각까지 들어올 때까지(위와 같은 상한) stack을 남겨 둠. 워게임이 `compute.pool` 수보다 모자랄 때만 다시 만듦.
 
 자세한 순서와 조건은 "라운드 흐름" 절에 있습니다.
 
@@ -485,7 +487,7 @@ sequenceDiagram
   end
   R->>R: close_round: 공격자 끊기(edge의 origin 비움, 도구 실행 중지), ended로 바꿈
   R->>R: end_reads: 고객 중지, 마지막 읽기(다른 읽기가 쥔 잠금만 기다림), 터미널 권한 회수
-  R->>S: 판정 타이머(judge_late): 끝난 뒤 읽기가 끝난 뒤, 종료 시각에서 CR_JUDGE_AFTER_SECONDS가 지나면 늦게 온 알림을 수집하고 목표를 정함
+  R->>S: 판정 타이머(judge_late): 끝난 뒤 읽기가 끝난 뒤, 종료 시각에서 CR_JUDGE_AFTER_SECONDS가 지나고 range의 로그가 종료 시각까지 들어오면(상한 CR_LOGS_WAIT_SECONDS) 늦게 온 알림을 수집하고 목표를 정함
   O->>R: GET /api/rounds/<r>/score/
 ```
 
@@ -525,9 +527,17 @@ sequenceDiagram
   플랫폼이 끝낸 라운드는 끝낸 스레드가, 운영자 종료는 그 요청 뒤 별도 스레드가, 할당 만료는 닫는 쪽이 바로 이어서 처리함. 마지막 읽기는 origin 소진과
   터미널 reload 기록을 `ended` 뒤에도 진행 중처럼 셈(`Round.counts_play`). 판정은 이 밀린 작업이 끝날 때까지 기다림.
   밀린 작업이 끝나면 종료 시각에서 `CR_JUDGE_AFTER_SECONDS` 뒤로 판정 타이머를 걸고, 그 타이머(`lifecycle.judge_late`)가
-  판정함. 판정은 터미널에서 reload한 WAF 버전 중 replay하지 않은 것을 먼저 replay하고, 다른 replay가 scratch를 쥐고
+  판정함. 타이머는 먼저 range의 로그가 종료 시각까지 들어왔는지 봄(`lifecycle.logs_caught_up`): 그 slot의 kali 명령
+  기록(`commands-<slot>`)에 종료 시각 이후의 줄이 있으면 들어온 것임. 끝난 뒤 읽기가 kali에서 heartbeat 프로그램을
+  한 번 돌려(`attacker.mark_command_record`) 종료 뒤의 줄을 바로 만들고, kali도 30초마다 명령 기록에 자기 줄을 남기며,
+  infra는 collector로 보내는 모든 줄(WAF 감사 기록, Suricata, edge 기록, kali 명령 기록)을 큐 하나에 받은 순서대로
+  넣으므로, 종료 뒤의 kali 줄이 들어왔으면 종료 전에 infra가 받은 줄도 모두 들어온 것임. 아직이면 5초 뒤
+  (`LOGS_POLL`) 다시 보고, 종료 시각에서 `CR_JUDGE_AFTER_SECONDS`와 `CR_LOGS_WAIT_SECONDS`(기본 300초)가 지나면
+  그대로 판정하며 `round.judged`에 `logs_caught_up: false`를 남김(스태프만 봄). Elasticsearch에 묻지 못해도 아직으로
+  셈. 할당을 닫을 때도(`allocation.finish_closing`) 판정 전인 라운드는 같은 조건과 상한으로 기다린 뒤 slot을 돌려줌.
+  그래야 수집기가 멈춘 동안 infra 큐에 쌓인 줄이 stack과 함께 사라지지 않음. 판정은 터미널에서 reload한 WAF 버전 중 replay하지 않은 것을 먼저 replay하고, 다른 replay가 scratch를 쥐고
   있으면 끝날 때까지 기다림. 그다음 라운드를 잡고 세 번째 실수가 먼저였는지 다시 보고(`fail_if_failed_first`, penalty),
-  알림을 한 번 더 수집해 목표를 정한 뒤 `Round.judged_at`을 적고 `round.judged`를 남기고, 라운드 기록
+  알림을 한 번 더 수집해 목표를 정하고 edge 기록, 명령 기록, 임무 단계를 다시 읽은 뒤 `Round.judged_at`을 적고 `round.judged`를 남기고, 라운드 기록
   (`records.keep_when_due`)과 점수·복기 미리 계산을 함. 그래서 종료
   직전에 찍혔지만 늦게 도착한 알림도 점수에 들어가고, 그때까지 점수는 `pending: true`임. 시작 전에 끝난 라운드는
   바로 `judged_at`을 적음. 다른 쪽이 읽는 중이면

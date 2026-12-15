@@ -216,6 +216,10 @@ def finish_closing(held: Allocation, closed: bool, holding: sandbox.Hold | None,
         for found in Round.objects.filter(lifecycle.reads_owed(), allocation=held):
             lifecycle.timed(found, "reading the round before its range is returned",
                             lambda one: lifecycle.end_reads(one, wait=True))
+        for found in Round.objects.select_related("allocation").filter(allocation=held, phase=ENDED, judged_at=None,
+                                                                         ended__isnull=False):
+            lifecycle.timed(found, "waiting for the range's logs to reach the round's end before it is returned",
+                            lifecycle.wait_for_logs)
     finally:
         try:
             if closed:

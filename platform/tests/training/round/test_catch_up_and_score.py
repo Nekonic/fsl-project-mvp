@@ -801,7 +801,7 @@ def test_the_judge_logs_how_long_each_of_its_reads_took(monkeypatch, running, se
     timed = [record.getMessage() for record in caplog.records if " took " in record.getMessage()]
     assert [line.split(": ", 1)[1].split(" took ")[0] for line in timed] == [
         "judging: ingesting alerts", "judging: settling the objectives", "judging: keeping the origins' requests",
-        "judging: reading commands"], "review r22 A8: the first result read took 16 s and no log said where"
+        "judging: reading commands", "judging: noting mission steps"], "review r22 A8: the first result read took 16 s and no log said where"
 
 
 def test_the_allocation_names_its_wargame_s_objectives_by_key_and_name(as_operator, running):

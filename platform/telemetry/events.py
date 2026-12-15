@@ -50,7 +50,7 @@ KINDS: dict[str, Kind] = {
     "round.started": Kind({"ends_at": MAYBE_TEXT}, BOTH),
     "round.ending": Kind({"reason": TEXT}, BOTH),
     "round.ended": Kind({"reason": TEXT}, BOTH),
-    "round.judged": Kind({}, BOTH),
+    "round.judged": Kind({}, BOTH, staff_fields={"logs_caught_up": FLAG}),
     "player.joined": Kind({"side": TEXT, "client": TEXT}, BOTH),
     "player.bot_run": Kind({"side": TEXT, "status": TEXT}, BOTH),
     "action.sent": Kind({"action": NUMBER, "kind": TEXT, "status": MAYBE_NUMBER}, ATTACK_SIDE),

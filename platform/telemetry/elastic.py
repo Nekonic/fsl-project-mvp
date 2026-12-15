@@ -398,6 +398,13 @@ def settled_after(url: str, index: str, since: str, until: datetime, size: int =
     return _documents(hits), _iso((_stamp(last) or until) + timedelta(milliseconds=1))
 
 
+def logged_since(url: str, index: str, since: datetime, *, modules: Sequence[str]) -> bool:
+    try:
+        return bool(_search(url, index, [_range(EVENT_TIME, {"gte": _iso(since)}), _of_modules(modules)], 1))
+    except IndexMissing:
+        return False
+
+
 def access_events(url: str, index: str, cursor: dict | None = None,
                   size: int = PAGE) -> tuple[list[dict[str, Any]], dict]:
     documents, moved = fetch_after(url, index, cursor, size, modules=(EDGE_MODULE,))

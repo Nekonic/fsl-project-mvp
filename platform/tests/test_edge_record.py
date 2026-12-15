@@ -177,9 +177,11 @@ def test_the_infra_ships_the_record_under_its_own_tag_to_the_slot_s_edge_index_o
     assert re.search(rf"^EDGE_RECORD_LOG={re.escape(RECORD)}$", install, re.M)
     assert '"$EDGE_RECORD_LOG"' in install.split("rsyslog_may_read_the_eve_log()")[1].split("}")[0]
     assert f'input(type="imfile" File="{RECORD}" Tag="edge-record"' in relay
-    assert 'string="<%PRI%>1 %TIMESTAMP:::date-rfc3339% edge-3 edge-record ' in relay
-    assert re.search(r'ruleset\(name="edge-record"\) \{\n    action\(type="omfwd" Target="10\.31\.0\.2" Port="5140" '
-                     r'Protocol="tcp" Template="edge-record" queue\.type="LinkedList"', relay)
+    assert 'string="<%PRI%>1 %TIMESTAMP:::date-rfc3339% %$!cr_sender%-3 %$!cr_tag% ' in relay
+    assert re.search(r'ruleset\(name="edge-record"\) \{\n    set \$!cr_sender = "edge";\n    set \$!cr_tag = '
+                     r'"edge-record";\n    call collected\n', relay)
+    assert re.search(r'ruleset\(name="collected"\) \{\n    action\(type="omfwd" Target="10\.31\.0\.2" Port="5140" '
+                     r'Protocol="tcp" Template="collected" queue\.type="LinkedList"', relay)
     assert indices[routed]["when.equals"] == {"event.module": elastic.EDGE_MODULE}
     assert routed < next(index for index, rule in enumerate(indices) if rule["index"].startswith("logs-%"))
     assert ElasticConfig().edge_of(3) == "logs-edge-3" == indices[routed]["index"].replace("%{[cr_slot]}", "3")

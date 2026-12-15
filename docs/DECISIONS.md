@@ -25,7 +25,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - A case whose request went out is recorded, answered or not. (2026-11-30)
 - There is no per-case TP/FP/FN/TN score on any screen or in the API; the benign cases, the replay test's benign check for response O and the `expect` check stay. (2026-11-29)
 - Internet scanners are neither benign nor attack and enter no score; the rule test does not replay them. (2026-11-22)
-- The final judge runs on a timer the end arms once its last reads are done, `CR_JUDGE_AFTER_SECONDS` after the end (armed again when the platform starts): it first replays every WAF version reloaded in the terminal not yet replayed, waiting while another replay holds the scratch, checks again whether a third mistake came first, then judges and keeps the round record; until then the score is pending. (2026-11-22, 2026-12-06, 2026-12-13)
+- The final judge runs on a timer the end arms once its last reads are done, `CR_JUDGE_AFTER_SECONDS` after the end (armed again when the platform starts), and judges only once the range's logs have reached the end (a line of the slot's kali command record stamped at or after the end is in Elasticsearch; the end's reads run kali's heartbeat program at once to make one), asking again every 5 s and judging anyway `CR_LOGS_WAIT_SECONDS` (300) later with `logs_caught_up: false` on its `round.judged`; a range close keeps the stack while a round of it waits so. It first replays every WAF version reloaded in the terminal not yet replayed, waiting while another replay holds the scratch, checks again whether a third mistake came first, then judges (alerts, the edge's record, the commands and the mission steps read again) and keeps the round record; until then the score is pending. (2026-11-22, 2026-12-06, 2026-12-13, 2026-12-16)
 - Whoever knows a round should end calls the one end check (`lifecycle.end_if_due`) at once, and no loop reads the rounds: the time limit is a timer at `ends_at` (armed again when the platform starts), and a loot submission, the benign pass (at once at the start, then every 60 s), an attack's observe on a round with check objectives, a WAF reload and its replay call it; a write after `ends_at` answers `409 round_closed`. A round ends (`ended`) as soon as the attacker is cut off (edge emptied, tool runs stopped); revoking the terminals and the tunnel, stopping the customers and the last log reads come after it, and the judge waits for them. A forfeit answers once the round is marked ending; the cut and the end follow in the same process. An operator's end of a round already being ended answers `409 round_closed` as a forfeit does, and a range close waits for that end, so the reason stays the one that ended it first; an end marked more than 30 s before, whose process is gone, the close takes over. (2026-12-03, 2026-12-12, 2026-12-13)
 - Nothing outside a round asks on a timer for state either: the console follows a range's build, its close and a check's lines on the allocation's event stream, the staff range page on the range's, and each reads its own resource again on every state; the end chain closes a round's web terminals after it revokes their grants; a bot run whose closing never came is told on a timer when `CLOSING_WAIT` runs out. The only fixed-interval reads left are where the other side tells nothing: Heat's status while it stands a stack, Heat's delete inside a close, and a staff check's or try's Elasticsearch reads for at most 15 s after one probe. (2026-12-13)
 - A wargame whose judge files include `reset` sets its values again at every round start, so its allocation can start another scored round after a loss; one judged only by `check` refuses one. (2026-11-30, 2026-12-09)
@@ -111,7 +111,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The platform VM installs its security updates only in a nightly window, 05:00 UTC+9, never at a random hour of the day, and never reboots itself for them. (2026-12-10)
 - The platform VM dumps its store, its probes and its certificates every night at 04:00 UTC+9 with `bin/backup --into /var/backups/cr --keep 14` (`cr-backup.timer`, root, a directory only root reads); `bin/backup --restore` reads those files on the VM. (2026-12-15)
 - Elasticsearch deletes a log index 30 days after it rolled over (ILM policy `logs-retention`, a stream rolls over after 7 days; `retention_days` in `platform/cr/config.py`), on every `logs-*` and `commands-*` data stream; no result or debrief reads Elasticsearch once its round's live rows are dropped. (2026-12-15)
-- Every rsyslog forwarding action on kali, the WAF and the infra has its own in-memory `LinkedList` queue and retries without end every 5 s. (2026-12-15)
+- Every rsyslog forwarding action on kali, the WAF and the infra has its own in-memory `LinkedList` queue and retries without end every 5 s; on the infra every line bound for the collector goes through one action, so the lines reach the collector in the order the infra took them. (2026-12-15, 2026-12-16)
 - Python environments are made with uv from `pyproject.toml` and `uv.lock`. (2026-11-15)
 - Wargames are numbered `w1` to `w50`, a new one taking the lowest free number; deleting one that no problem, round record or round allocation ever named removes its row and gives the number back, and one that was used keeps its row and number (2026-12-10); one that only staff accounts and bots played is removed whole, rounds and records included, by `manage.py remove_scratch_wargame <id>`, which gives its number back too (2026-12-10), each a recipe over a reusable app; a range's site is `w<n>.range.fsl.aps.or.kr` under one DNS-only wildcard at the edge's internet address, served over HTTPS by the edge and then by the WAF's one default server, defended in `server.conf`. (2026-12-07, 2026-12-11)
 - The target boots the wargame's own image (`image` in its document); the WAF proxies to it over HTTPS without verifying its certificate when the wargame's port is 443 or 8443, over plain HTTP otherwise. (2026-12-09)
@@ -17165,3 +17165,58 @@ Tests: `platform/tests/seams/test_config.py`
 `test_the_slot_build_directory_is_read_from_its_own_name_and_from_the_name_a_running_vm_s_env_still_holds`, and the
 slot builds of `platform/tests/training/round/test_lifecycle.py`, `test_range_ops.py`, `test_wargame_tries.py` and
 `test_wargame_checks.py` on the timers.
+
+## 2026-12-16 — The judge waits until the range's logs have reached the round's end (user-orders #217)
+
+Seen live during the #216 deploy check: w2 `def_vs_bot` round 1810 ended, the judge ran 30 s later at 00:56:43
+(UTC+9), and `cr-collector`, stopped for a test, came back only at 00:56:54. The infra relay held the round's IDS
+and WAF alerts in its queues and sent them once the collector was back, but the judge had already marked all three
+objectives detection X. The allocation was then released and its stack deleted, so slot 2's lines still queued
+after 15:55:50Z never arrived. A detection that happened must not become X because the log path was late.
+
+**Traced.** The end's reads (`lifecycle.end_reads`) and the judge (`lifecycle.judge_late`) read the alerts, the
+edge's record and kali's command record from Elasticsearch, through `telemetry/elastic.py` only, into store rows;
+the judge reads the alerts, the edge's record and the commands again, so whatever has reached Elasticsearch by the
+judge counts. "The end's last reads are done" is `read_at` set and `reading_since` cleared; nothing asked whether
+the range's lines had reached Elasticsearch, and `allocation.finish_closing` returned the slot right after the end's
+reads, before the judge.
+
+**One queue on the infra.** Since #216 each forwarding action on the infra had its own queue, so after an outage
+each drained on its own retry schedule: replayed against a fake collector with the 8.2312 rsyslogd of Ubuntu
+24.04, the old relay delivered eight WAF lines before the Suricata and edge lines taken before them, then kali's.
+A line that arrived told nothing about the others. `log-relay.conf` now sends every line bound for the collector
+through one action (`ruleset collected`, one in-memory `LinkedList` queue of 100000 lines, endless retry every
+5 s); each input's ruleset sets the sender and tag (`$!cr_sender`, `$!cr_tag`) that the one template `collected`
+writes, so the collector gets the same lines as before. The same replay delivered every line in the order the
+infra took it. The notices keep their own actions to the platform's 5141. The infra role image needs a rebake to
+carry it (`cr-infra-bake15`).
+
+**The marker is kali's command record.** Kali runs `command-heartbeat` every 30 s, audited under the key
+`heartbeat` by anyone who runs it, and its line passes the infra's one queue like every alert. The end's reads
+run it once more through the attacker seam (`attacker.mark_command_record`) as soon as the round has ended, so a
+line stamped after the end leaves at once and the judge does not wait up to 30 s for the timer's next beat. So a line of the slot's command record
+(`commands-<slot>`) stamped at or after the round's `ended` being in Elasticsearch means every line the infra took
+before it is there too (`command_log.relayed_since`, `elastic.logged_since`: one search, size 1). Considered and
+not taken: a request the platform sends through the edge at the end (it would need a new path from the platform to
+the edge and would land in the traffic the judge reads); the newest document of any slot index (the WAF's access
+log is not the platform's to read, and with a queue per stream one stream's line said nothing of another's).
+
+**The judge waits for it.** `deadlines.judge_when_due`, at `ended + CR_JUDGE_AFTER_SECONDS` as before, asks
+`lifecycle.logs_caught_up`; if not yet, it arms the judge timer again 5 s later (`LOGS_POLL`), until
+`ended + CR_JUDGE_AFTER_SECONDS + CR_LOGS_WAIT_SECONDS` (300 s by default), when it judges anyway. An
+Elasticsearch it cannot ask counts as not yet. `round.judged` carries `logs_caught_up` (true or false), shown to
+staff only. The judge also notes the mission steps again, since they come from the edge's record too. Meanwhile
+the score stays `pending` and the result page counts up the wait as it already did past `judge_at`.
+
+**A close waits too.** `allocation.finish_closing`, after the end's reads, waits for each ended round of the
+allocation not yet judged under the same check and cap (`lifecycle.wait_for_logs`) before it returns the slot; the
+close hold (600 s) outlasts it. A close of a range whose logs flow takes up to one heartbeat (30 s) longer before
+its stack is deleted. What counts as detection and response is unchanged.
+
+Tests: `platform/tests/training/round/test_deadlines.py`
+`test_the_judge_waits_while_the_range_s_logs_are_behind_the_end_and_judges_once_they_reach_it`,
+`test_the_judge_judges_anyway_at_the_cap_and_records_that_the_range_s_logs_never_reached_the_end`,
+`test_the_judge_waits_while_elasticsearch_cannot_be_asked`,
+`test_a_close_keeps_the_range_until_its_ended_round_s_logs_reach_the_end`,
+`test_the_end_s_reads_mark_kali_s_command_record_once_the_round_has_ended`; `platform/tests/test_roles.py`
+`test_every_line_the_infra_relays_to_the_collector_waits_in_one_queue_so_it_arrives_in_the_order_it_came`.

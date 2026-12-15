@@ -40,6 +40,7 @@ SYSTEM_DIRS = ("/usr/", "/bin/", "/sbin/", "/lib/", "/etc/")
 USER_MANAGER = ("/usr/lib/systemd/systemd", "--user")
 LINEAGE_DEPTH = 64
 COMM_LENGTH = 15
+HEARTBEAT_PROGRAM = "/usr/local/libexec/command-heartbeat"
 HEARTBEAT_EVERY = timedelta(seconds=30)
 STOPPED_AFTER = 3 * HEARTBEAT_EVERY
 SYSCALL, EXECVE = "SYSCALL", "EXECVE"
@@ -649,6 +650,12 @@ def parsed_answers(raw: bytes) -> dict[int, RunAnswer]:
                                     datetime.fromtimestamp(float(ended), tz=timezone.utc))
         rest = rest[int(size):]
     return found
+
+
+def mark_command_record(box) -> None:
+    ran = box([HEARTBEAT_PROGRAM])
+    if not ran.ok:
+        raise AttackerUnavailable(f"the box could not mark its command record: {ran.output.strip()[:200]}")
 
 
 def stop_run(box, run_id: int) -> None:

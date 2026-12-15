@@ -232,11 +232,17 @@ alerts. The time from the objective's first attack action to the first
 response is reported beside the marks, a number whenever response is O, in
 whole seconds rounded up and never under 1 (2026-12-03). The platform never decides whether an attack succeeded — the
 target's own stored data does. The final judge runs on a timer the end arms
-once its last reads are done, `CR_JUDGE_AFTER_SECONDS` after the end: it
-first replays every WAF version reloaded in the terminal not yet replayed
-(waiting while another replay holds the scratch instead), checks again whether
-a third mistake came first, and then judges; until then the score is
-`pending` (2026-12-13). The attacker's requests it uses (the fall time, the
+once its last reads are done, `CR_JUDGE_AFTER_SECONDS` after the end, and
+judges only once the range's logs have reached the end: a line of kali's
+command record stamped at or after the end is in Elasticsearch (the end's
+reads mark it at once, kali every 30 s, and the infra sends every line to
+the collector through one queue in the order it took them), asked again every 5 s and judged anyway
+`CR_LOGS_WAIT_SECONDS` (300) later, its `round.judged` then saying
+`logs_caught_up: false`; a range close keeps the stack as long (2026-12-16,
+user-orders #217). It first replays every WAF version reloaded in the
+terminal not yet replayed (waiting while another replay holds the scratch
+instead), checks again whether a third mistake came first, and then judges;
+until then the score is `pending` (2026-12-13). The attacker's requests it uses (the fall time, the
 free actions, the replay's list and the actions `limit_req` refused, the
 mission steps and the traffic view) come from the edge's record: the edge on
 the infra VM ends the sites' TLS and passes every request to the WAF, so it

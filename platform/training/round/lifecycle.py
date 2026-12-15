@@ -30,6 +30,7 @@ from scoring import baseline as baselines
 from scoring import losses
 from scoring import score as referee
 from telemetry import alerts as alert_feed
+from telemetry import command_log
 from telemetry import events as log
 from telemetry import edge_log
 from training.attack import actions as attack
@@ -57,6 +58,7 @@ READ_ABANDONED = timedelta(minutes=5)
 END_ABANDONED = timedelta(minutes=5)
 END_AWAITED = timedelta(seconds=30)
 START_ABANDONED = timedelta(minutes=15)
+LOGS_POLL = timedelta(seconds=5)
 
 logger = logging.getLogger(__name__)
 RESPONSE_KINDS = referee.RESPONSE_KINDS
@@ -447,6 +449,34 @@ def judge_after() -> timedelta:
     return timedelta(seconds=settings.JUDGE_AFTER_SECONDS)
 
 
+def logs_waited() -> timedelta:
+    return timedelta(seconds=settings.LOGS_WAIT_SECONDS)
+
+
+def logs_wait_over(found: Round, at: datetime) -> bool:
+    return at >= found.ended + judge_after() + logs_waited()
+
+
+def logs_caught_up(found: Round) -> bool:
+    try:
+        return command_log.relayed_since(found.allocation.slot or 0, found.ended)
+    except (errors.DomainError, OSError) as failed:
+        logger.warning("round %s: asking whether its range's logs reached the end failed: %s", found.pk, failed)
+        return False
+
+
+def wait_for_logs(found: Round) -> bool:
+    while not logs_caught_up(found):
+        if logs_wait_over(found, timezone.now()):
+            return False
+        pause_for_logs()
+    return True
+
+
+def pause_for_logs() -> None:
+    time.sleep(LOGS_POLL.total_seconds())
+
+
 def judge_at(found: Round) -> datetime | None:
     if found.ended:
         return found.ended + judge_after()
@@ -661,6 +691,8 @@ def end_reads(found: Round, wait: bool = False) -> bool:
         wait_for_change(found, since, (held or at) + READ_ABANDONED)
     try:
         found.refresh_from_db()
+        stepped(found, "marking kali's command record after the end",
+                lambda one: timed(one, "marking kali's command record", attack.mark_command_record))
         timed(found, "stopping the customers", customers.stop)
         read_logs(found, tuple((what, lambda one, what=what, step=step: timed(one, what, step))
                                for what, step in FINAL_READS), going_on=lambda _: True)
@@ -677,7 +709,7 @@ def end_reads(found: Round, wait: bool = False) -> bool:
     return True
 
 
-def judge_late(found: Round, at: datetime | None = None) -> bool:
+def judge_late(found: Round, at: datetime | None = None, logs_caught_up: bool = True) -> bool:
     at = at or timezone.now()
     if (found.ended is None or found.judged_at is not None or found.ending_since is not None
             or at < found.ended + judge_after()):
@@ -696,11 +728,12 @@ def judge_late(found: Round, at: datetime | None = None) -> bool:
         guarded(found, "keeping the origins' requests",
                 lambda one: timed(one, "judging: keeping the origins' requests", edge_log.keep_requests))
         guarded(found, COMMANDS_READ, lambda one: timed(one, f"judging: {COMMANDS_READ}", attack.read_commands))
+        guarded(found, MISSIONS_NOTED, lambda one: timed(one, f"judging: {MISSIONS_NOTED}", attack.note_missions))
     finally:
         Round.objects.filter(pk=found.pk, reading_since=claimed_at).update(reading_since=None,
                                                                            judged_at=timezone.now())
         changes.tell(found.pk)
-    log.append(found.pk, "round.judged", {})
+    log.append(found.pk, "round.judged", {"logs_caught_up": logs_caught_up})
     found.refresh_from_db()
     return True
 

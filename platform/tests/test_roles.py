@@ -85,6 +85,16 @@ def filled(role_file: str, **values) -> str:
     return rendered
 
 
+def relayed_as(relay: str) -> dict[str, tuple[str, str]]:
+    return {name: (sender, tag.strip('"')) for name, sender, tag in re.findall(
+        r'ruleset\(name="([a-z-]+)"\) \{(?:(?!ruleset\().)*?set \$!cr_sender = "([a-z]+)";\n\s*set \$!cr_tag = (\S+);\n\s*call collected',
+        relay, re.S)}
+
+
+def collected_line(relay: str) -> str:
+    return re.search(r'template\(name="collected" type="string" string="([^"]+)"\)', relay)[1]
+
+
 def filebeat_slot(hostname: str) -> str:
     pattern = re.search(r"var slot = /(.+?)/\.exec", FILEBEAT.read_text())[1]
     found = re.match(pattern, hostname)
@@ -236,7 +246,7 @@ def test_kali_ships_the_audit_records_to_the_router_at_once_and_the_infra_relays
     assert f'Target="{router_address()}" Port="{stack_plan.SHIPPED_PORT}" Protocol="tcp"' in shipper
     assert f'input(type="imtcp" address="{router_address()}" port="{stack_plan.SHIPPED_PORT}" ruleset="commands")' \
         in relay
-    assert relay.split('ruleset(name="commands")', 1)[1].count('Template="kali-audit"') == 1
+    assert relayed_as(relay)["commands"] == ("kali", "kali-audit")
     assert filebeat_slot("kali-7") == "7"
     assert (f'iifname "wan" ip saddr 5.188.10.10 ip daddr {router_address()} tcp dport {stack_plan.SHIPPED_PORT} '
             f'accept') in entered
@@ -405,15 +415,27 @@ def test_the_infra_ships_the_eve_log_suricata_writes():
 @pytest.mark.parametrize("slot", (1, 7, 42))
 def test_every_line_the_infra_relays_names_a_sender_filebeat_takes_the_slot_from(slot):
     relay = filled("infra/log-relay.conf", slot=slot, log_server="10.40.0.10", collector="10.31.0.2")
-    senders = [(sender, tag) for sender, tag in re.findall(r"%TIMESTAMP:::date-rfc3339% (\S+) (\S+) ", relay)
-               if tag != notices.TAG]
+    senders = relayed_as(relay)
 
-    assert {tag for _, tag in senders} == {"modsecurity", "nginx-access", "nginx-error", "suricata", "kali-audit",
-                                           "edge-record"}
-    assert {sender.rsplit("-", 1)[0] for sender, _ in senders} == {"waf", "edge", "infra", "kali"}
-    assert all(filebeat_slot(sender) == str(slot) for sender, _ in senders)
-    assert relay.count(f'Target="10.31.0.2" Port="{fabric.COLLECTOR_PORT}" Protocol="tcp"') == 8
+    assert senders == {"relayed": ("waf", "$programname"), "sensed": ("infra", "suricata"),
+                       "commands": ("kali", "kali-audit"), "edge-access": ("edge", "nginx-access"),
+                       "edge-error": ("edge", "nginx-error"), "edge-record": ("edge", "edge-record")}
+    assert f"%$!cr_sender%-{slot} %$!cr_tag% " in collected_line(relay)
+    assert all(filebeat_slot(f"{sender}-{slot}") == str(slot) for sender, _ in senders.values())
+    assert relay.count(f'Target="10.31.0.2" Port="{fabric.COLLECTOR_PORT}" Protocol="tcp"') == 1
     assert 'Protocol="udp"' not in relay
+
+
+def test_every_line_the_infra_relays_to_the_collector_waits_in_one_queue_so_it_arrives_in_the_order_it_came():
+    relay = text("infra/log-relay.conf")
+    [forwarding] = re.findall(r'action\(type="omfwd"[^)]*Port="5140"[^)]*\)', relay)
+    calls = re.findall(r"^\s*call (\S+)$", relay, re.M)
+
+    assert 'Template="collected"' in forwarding and 'queue.type="LinkedList"' in forwarding
+    assert relay.index('ruleset(name="collected")') < relay.index('ruleset(name="relayed")')
+    assert set(calls) == {"collected"} and len(calls) == len(relayed_as(relay)) == 6, (
+        "a line of the slot that reached the collector after the round ended then means every line the infra "
+        "took before it reached the collector too, so the judge can wait for one")
 
 
 RELAYED_AT = {"%PRI%": "14", "%TIMESTAMP:::date-rfc3339%": "2026-12-13T11:20:01.123456+09:00", "%PROCID%": "-",
@@ -737,7 +759,8 @@ def test_the_edge_logs_every_request_it_answered_without_the_waf_in_the_waf_s_ac
     assert assigned("infra/install.sh")["EDGE_ACCESS_LOG"] == "/var/log/nginx/edge-access.json"
     relay = filled("infra/log-relay.conf", slot=3, collector="10.31.0.2")
     assert 'File="/var/log/nginx/edge-access.json" Tag="nginx-access"' in relay
-    assert "edge-3 nginx-access" in relay and "edge-3 nginx-error" in relay and filebeat_slot("edge-3") == "3"
+    assert relayed_as(relay)["edge-access"] == ("edge", "nginx-access")
+    assert relayed_as(relay)["edge-error"] == ("edge", "nginx-error") and filebeat_slot("edge-3") == "3"
 
 
 def test_the_edge_starts_after_slot_boot_restarts_on_failure_and_the_infra_is_ready_only_once_it_serves_tls():

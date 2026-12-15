@@ -738,6 +738,10 @@ def shipped_until(found: Round) -> datetime | None:
     return min(settled, found.ended) if found.ended else settled
 
 
+def mark_command_record(found: Round) -> None:
+    box.mark_command_record(range_of(found).runner(ATTACKER))
+
+
 def received(found: Round) -> box.Shipped:
     return box.shipped(command_log.records(found.allocation.slot or 0, found.started, timezone.now()))
 
