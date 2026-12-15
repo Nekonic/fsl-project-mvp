@@ -198,7 +198,8 @@ def close_allocation(held: Allocation, reason: str = "ended_by_operator", by=Non
     for found in Round.objects.filter(allocation=held).exclude(phase=ENDED):
         lifecycle.close_once_ended(found, reason, by)
     with choosing:
-        holding = sandbox.hold_for_refill(held.slot) if Allocation.objects.filter(pk=held.pk, closed=None).exists() else None
+        still_open = Allocation.objects.filter(pk=held.pk, closed=None).exists()
+        holding = sandbox.hold_for_close(held.slot) if still_open else None
         closed = bool(Allocation.objects.filter(pk=held.pk, closed=None).update(
             closed=timezone.now(), closed_reason=closed_reason or reason))
     held.refresh_from_db()
@@ -220,7 +221,7 @@ def finish_closing(held: Allocation, closed: bool, holding: sandbox.Hold | None,
             if closed:
                 sandbox.return_slot(holding, held.range_wargame, held_slots(), written_unless_held, rebuild)
             elif holding is not None:
-                sandbox.let_go_of_refill(holding)
+                sandbox.let_go_of_close_hold(holding)
         finally:
             if holding is not None:
                 deadlines.follow_slot(holding.slot)
@@ -288,7 +289,7 @@ def fill_pool() -> list[sandbox.SlotLine]:
     try:
         sandbox.fill_pool(held_slots(), written_unless_held)
     finally:
-        deadlines.follow_refills()
+        deadlines.follow_slot_builds()
     return slots()
 
 

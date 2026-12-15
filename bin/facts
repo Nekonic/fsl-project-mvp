@@ -100,10 +100,10 @@ def slot_states() -> list[str]:
         return [f"unknown (staff_range answered {answer.status})"]
     rows = []
     for slot in answer.body.get("slots", []):
-        refill = slot.get("refill") or {}
+        build = slot.get("refill") or {}
         held = f"allocation {slot['allocation']}" if slot.get("allocation") else "free"
-        reason = f" - {refill['reason']}" if refill.get("reason") else ""
-        rows.append(f"slot {slot.get('slot')} {slot.get('wargame')}: {held}, refill {refill.get('state')}{reason}")
+        reason = f" - {build['reason']}" if build.get("reason") else ""
+        rows.append(f"slot {slot.get('slot')} {slot.get('wargame')}: {held}, build {build.get('state')}{reason}")
     return rows
 
 

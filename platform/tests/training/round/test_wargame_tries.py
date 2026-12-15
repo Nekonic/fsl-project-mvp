@@ -5,11 +5,11 @@ from datetime import timedelta
 import pytest
 from django.utils import timezone
 
-from sandbox import service as sandbox
 from testing.fakerange import BR_CUSTOMERS, OK_PAGE, US_CUSTOMERS
 from testing.fakes import BOARD_TRUTH, FakeElastic, FakeRunner, JUDGE_CHECK, NOTHING_LOST
 from tests import examples
 from tests.shape import refused
+from tests.training.round.conftest import slot_build_timers_fired
 from training.content import trials
 from training.content import wargames as stored
 from training.models import Allocation, Wargame
@@ -49,7 +49,7 @@ def trying(cloud, es, monkeypatch):
 def opened(client, wargame: str = "w1") -> dict:
     answer = client.post(RANGE.format(wargame))
     assert answer.status_code == 201, answer.content
-    sandbox.advance_refills()
+    slot_build_timers_fired()
     return client.get(RANGE.format(wargame)).json()
 
 

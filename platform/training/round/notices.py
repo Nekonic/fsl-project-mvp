@@ -62,7 +62,7 @@ def on_round(slot: int, kind: str) -> None:
 
 def slot_work(slot: int, kind: str) -> None:
     if kind in (wire.READY, wire.FAILED):
-        deadlines.advance_refill(slot)
+        deadlines.advance_slot_build(slot)
     else:
         on_round(slot, kind)
 

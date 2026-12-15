@@ -387,7 +387,7 @@ def test_the_pool_keeps_no_range_of_a_wargame_with_no_passed_version(cloud):
 
 
 def a_newer_w1_version_passed(cloud, monkeypatch, tmp_path, slots: int, **build) -> openstack.OpenStack:
-    monkeypatch.setenv("CR_REFILL_DIR", str(tmp_path / "refill"))
+    monkeypatch.setenv("CR_SLOT_BUILD_DIR", str(tmp_path / "slot-builds"))
     fakecloud.adapter(cloud, slots=slots).in_slot(1, "w1").ensure_slot()
     cloud.images.append({"id": "img-w1-v2", "name": "w1-target-v2", "status": "active"})
     targets.provide(lambda: {**example_targets(), "w1": {**example_targets()["w1"], "image": "img-w1-v2"}})

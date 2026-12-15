@@ -5,7 +5,7 @@ from django.conf import settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from sandbox import refill
+from sandbox import slot_builds
 from telemetry.models import Event
 from testing.fakes import BOARD_TRUTH
 from tests.shape import refused
@@ -308,33 +308,33 @@ def test_a_bot_run_whose_closing_never_came_tells_the_round_when_its_wait_runs_o
     assert told() == before + ([] if closing_came else [{"side": "attack", "status": "finished"}])
 
 
-def test_a_slot_s_refill_is_followed_until_it_settles_and_a_delete_heat_keeps_running_backs_off(monkeypatch):
+def test_a_slot_s_build_is_followed_until_it_settles_and_a_delete_heat_keeps_running_backs_off(monkeypatch):
     clock = [1000.0]
     monkeypatch.setattr(deadlines.timers, "now", lambda: clock[0])
 
     def armed(held):
         deadlines.followed(held)
-        return deadlines.timers.armed_at(deadlines.slot_refill(3))
+        return deadlines.timers.armed_at(deadlines.slot_build_timer(3))
 
-    assert armed(refill.Refill(slot=3, state=refill.STARTING, deadline=1120.0)) == 1120.0
-    assert armed(refill.Refill(slot=3, state=refill.BUILDING, deadline=2800.0)) == 1000.0 + deadlines.BUILD_FOLLOW_SECONDS, (
+    assert armed(slot_builds.SlotBuild(slot=3, state=slot_builds.STARTING, deadline=1120.0)) == 1120.0
+    assert armed(slot_builds.SlotBuild(slot=3, state=slot_builds.BUILDING, deadline=2800.0)) == 1000.0 + deadlines.BUILD_FOLLOW_SECONDS, (
         "Heat tells nothing, so a stack it has not yet stood is looked at again shortly")
-    assert armed(refill.Refill(slot=3, state=refill.BUILDING, deadline=1002.0)) == 1002.0
-    assert armed(refill.Refill(slot=3, state=refill.BUILDING, deadline=2800.0, stood=True)) == 2800.0, (
+    assert armed(slot_builds.SlotBuild(slot=3, state=slot_builds.BUILDING, deadline=1002.0)) == 1002.0
+    assert armed(slot_builds.SlotBuild(slot=3, state=slot_builds.BUILDING, deadline=2800.0, stood=True)) == 2800.0, (
         "once the stack stands, the boxes' ready notices advance the build and nothing polls them")
     for role in deadlines.READY_ROLES:
         deadlines.slot_said_ready(3, role)
-    assert armed(refill.Refill(slot=3, state=refill.BUILDING, deadline=2800.0, stood=True)) == (
+    assert armed(slot_builds.SlotBuild(slot=3, state=slot_builds.BUILDING, deadline=2800.0, stood=True)) == (
         1000.0 + deadlines.READY_RETRY_SECONDS)
-    assert armed(refill.Refill(slot=3, state=refill.CONFIGURING, deadline=2800.0, stood=True)) == (
+    assert armed(slot_builds.SlotBuild(slot=3, state=slot_builds.CONFIGURING, deadline=2800.0, stood=True)) == (
         1000.0 + deadlines.READY_RETRY_SECONDS)
-    assert armed(refill.Refill(slot=3, state=refill.DELETING, deadline=995.0)) == 1000.0 + deadlines.GONE_POLL_SECONDS
-    assert armed(refill.Refill(slot=3, state=refill.DELETING, deadline=1001.0)) == 1001.0
+    assert armed(slot_builds.SlotBuild(slot=3, state=slot_builds.DELETING, deadline=995.0)) == 1000.0 + deadlines.GONE_POLL_SECONDS
+    assert armed(slot_builds.SlotBuild(slot=3, state=slot_builds.DELETING, deadline=1001.0)) == 1001.0
     clock[0] += deadlines.GONE_WAIT_SECONDS
-    assert armed(refill.Refill(slot=3, state=refill.DELETING, deadline=995.0)) == clock[0] + refill.DELETE_RETRY_FIRST, (
+    assert armed(slot_builds.SlotBuild(slot=3, state=slot_builds.DELETING, deadline=995.0)) == clock[0] + slot_builds.DELETE_RETRY_FIRST, (
         "a delete Heat kept running past the wait was polled every few seconds for good")
-    assert armed(refill.Refill(slot=3, state=refill.DELETING, deadline=clock[0] + 240)) == clock[0] + 240
-    assert armed(refill.Refill(slot=3)) is None and 3 not in deadlines.deleting_since
+    assert armed(slot_builds.SlotBuild(slot=3, state=slot_builds.DELETING, deadline=clock[0] + 240)) == clock[0] + 240
+    assert armed(slot_builds.SlotBuild(slot=3)) is None and 3 not in deadlines.deleting_since
 
 
 def test_a_press_follows_its_build_on_the_slot_s_timer_until_the_range_is_ready(as_learner, cloud):
@@ -342,8 +342,8 @@ def test_a_press_follows_its_build_on_the_slot_s_timer_until_the_range_is_ready(
 
     shown = as_learner.post("/api/allocations/", {"wargame": "w2"}, format="json").json()
 
-    assert refill.standing(deadlines.sandbox.store(), shown["slot"]).state == refill.BUILDING
-    assert deadlines.timers.armed_at(deadlines.slot_refill(shown["slot"])) is not None
-    deadlines.advance_refill(shown["slot"])
+    assert slot_builds.standing(deadlines.sandbox.store(), shown["slot"]).state == slot_builds.BUILDING
+    assert deadlines.timers.armed_at(deadlines.slot_build_timer(shown["slot"])) is not None
+    deadlines.advance_slot_build(shown["slot"])
     assert as_learner.get(f"/api/allocations/{shown['allocation']}/").json()["ready"] is True
-    assert deadlines.timers.armed_at(deadlines.slot_refill(shown["slot"])) is None
+    assert deadlines.timers.armed_at(deadlines.slot_build_timer(shown["slot"])) is None

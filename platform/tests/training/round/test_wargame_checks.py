@@ -16,7 +16,7 @@ from testing.fakerange import OK_PAGE
 from testing.fakes import BOARD_TRUTH
 from tests import examples
 from tests.shape import refused
-from tests.training.round.conftest import build_failed
+from tests.training.round.conftest import build_failed, slot_build_timers_fired
 from training.content import checks
 from training.content import wargames as stored
 from training.models import Allocation, Wargame, WargameVersion
@@ -73,8 +73,8 @@ def checking(cloud, settings, tmp_path, monkeypatch):
     settings.CR_PROBES = tmp_path / "probes"
     cloud.shares = {}
     monkeypatch.setattr(checks, "threaded", lambda work: work())
-    monkeypatch.setattr(checks, "pause", lambda seconds: sandbox.advance_refills())
-    monkeypatch.setattr(checks, "range_wait", lambda slot, seen, seconds: sandbox.advance_refills())
+    monkeypatch.setattr(checks, "pause", lambda seconds: slot_build_timers_fired())
+    monkeypatch.setattr(checks, "range_wait", lambda slot, seen, seconds: slot_build_timers_fired())
     monkeypatch.setattr(checks.defence, "check_alerts", every_attack_alerted)
     monkeypatch.setattr(checks.marked_alerts, "Marked", watching())
     ticks = itertools.count()
@@ -378,14 +378,14 @@ def test_a_check_whose_range_did_not_build_fails_with_the_build_s_reason_and_clo
     assert Allocation.objects.get(pk=allocation_id).closed_reason == "range_build_failed"
 
 
-def test_a_check_whose_build_failed_on_its_refill_timer_keeps_the_build_s_reason(as_staff, checking, monkeypatch):
+def test_a_check_whose_build_failed_on_its_build_timer_keeps_the_build_s_reason(as_staff, checking, monkeypatch):
     drafted("w1")
 
-    def refill_pass(slot, seen, seconds):
+    def build_timer_fired(slot, seen, seconds):
         build_failed(1, "no active image in Glance")
-        deadlines.advance_refill(1)
+        deadlines.advance_slot_build(1)
 
-    monkeypatch.setattr(checks, "range_wait", refill_pass)
+    monkeypatch.setattr(checks, "range_wait", build_timer_fired)
 
     allocation_id = as_staff.post("/api/staff/wargames/w1/check/").json()["allocation"]
     progress = as_staff.get("/api/staff/wargames/w1/check/").json()

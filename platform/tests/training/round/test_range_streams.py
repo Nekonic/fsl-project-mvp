@@ -48,7 +48,7 @@ def test_the_allocation_stream_opens_on_its_state_and_sends_it_again_once_its_sl
 
     answer, chunks = opened(as_learner, f"/api/allocations/{shown['allocation']}/stream/")
     opening = fields(next(chunks))
-    deadlines.advance_refill(shown["slot"])
+    deadlines.advance_slot_build(shown["slot"])
     later = next_state(chunks)
 
     assert answer.status_code == 200 and answer["Content-Type"].startswith(STREAM)

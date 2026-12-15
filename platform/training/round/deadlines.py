@@ -10,7 +10,7 @@ from django.db import connection
 
 from cr import clock
 from cr.changes import Changes
-from sandbox import refill
+from sandbox import slot_builds
 from sandbox import service as sandbox
 from training.content import checks
 from training.models import Allocation, BotRun, Round
@@ -31,6 +31,7 @@ said_ready: dict[int, set[str]] = {}
 said_held = threading.Lock()
 range_changes = Changes()
 RANGE_CHANGED = ("range",)
+SLOT_BUILD = "slot-build"
 
 
 class Coalesced:
@@ -102,8 +103,8 @@ def close_hold(slot: int) -> tuple:
     return ("close-hold", slot)
 
 
-def slot_refill(slot: int) -> tuple:
-    return ("refill", slot)
+def slot_build_timer(slot: int) -> tuple:
+    return (SLOT_BUILD, slot)
 
 
 def bot_closing(run_id: int) -> tuple:
@@ -254,7 +255,7 @@ def allocation_opened(held: Allocation) -> None:
     allocation_changed(held.pk)
 
 
-def allocation_closed(held: Allocation, hold: refill.Refill | None) -> None:
+def allocation_closed(held: Allocation, hold: slot_builds.SlotBuild | None) -> None:
     allocation_changed(held.pk)
     timers.cancel(expiry(held.pk))
     if held.closed is not None:
@@ -282,7 +283,7 @@ def prune_due() -> None:
 
 def take_over_closes() -> None:
     allocations.take_over_closes()
-    follow_refills()
+    follow_slot_builds()
 
 
 def arm_check(held: Allocation) -> None:
@@ -299,7 +300,7 @@ def settle_check(allocation_id: int) -> None:
         arm_check(held)
 
 
-def follow_refills() -> None:
+def follow_slot_builds() -> None:
     kept = sandbox.store()
     for number in kept.slots():
         follow_slot(number)
@@ -307,7 +308,7 @@ def follow_refills() -> None:
 
 def follow_slot(number: int) -> None:
     try:
-        followed(refill.standing(sandbox.store(), number))
+        followed(slot_builds.standing(sandbox.store(), number))
     finally:
         slot_changed(number)
 
@@ -358,38 +359,38 @@ def wait_for_range(since: int, seconds: float) -> bool:
     return range_changes.wait(RANGE_CHANGED, since, seconds)
 
 
-def build_due(held: refill.Refill, at: float) -> float:
-    if held.state == refill.CONFIGURING or not held.stood or all_said_ready(held.slot):
+def build_due(held: slot_builds.SlotBuild, at: float) -> float:
+    if held.state == slot_builds.CONFIGURING or not held.stood or all_said_ready(held.slot):
         soon = READY_RETRY_SECONDS if held.stood else BUILD_FOLLOW_SECONDS
         return max(at, min(at + soon, held.deadline))
     return held.deadline
 
 
-def followed(held: refill.Refill) -> None:
-    key, at = slot_refill(held.slot), timers.now()
-    if held.state != refill.DELETING:
+def followed(held: slot_builds.SlotBuild) -> None:
+    key, at = slot_build_timer(held.slot), timers.now()
+    if held.state != slot_builds.DELETING:
         deleting_since.pop(held.slot, None)
     if not held.running:
         with said_held:
             said_ready.pop(held.slot, None)
-    if held.state == refill.STARTING:
-        timers.arm(key, held.deadline, lambda: advance_refill(held.slot))
+    if held.state == slot_builds.STARTING:
+        timers.arm(key, held.deadline, lambda: advance_slot_build(held.slot))
     elif held.running:
-        timers.arm(key, build_due(held, at), lambda: advance_refill(held.slot))
-    elif held.state == refill.DELETING:
+        timers.arm(key, build_due(held, at), lambda: advance_slot_build(held.slot))
+    elif held.state == slot_builds.DELETING:
         since = deleting_since.setdefault(held.slot, at)
         if at - since < GONE_WAIT_SECONDS:
             soon = min(at + GONE_POLL_SECONDS, held.deadline) if held.deadline > at else at + GONE_POLL_SECONDS
         else:
-            soon = max(held.deadline, at + refill.DELETE_RETRY_FIRST)
-        timers.arm(key, soon, lambda: advance_refill(held.slot))
+            soon = max(held.deadline, at + slot_builds.DELETE_RETRY_FIRST)
+        timers.arm(key, soon, lambda: advance_slot_build(held.slot))
     else:
         timers.cancel(key)
-        if held.state == refill.REFILLING:
+        if held.state == slot_builds.REFILLING:
             timers.arm(close_hold(held.slot), held.deadline, take_over_closes)
 
 
-def advance_refill(number: int) -> None:
+def advance_slot_build(number: int) -> None:
     try:
         stepped(number)
     finally:
@@ -400,19 +401,20 @@ def stepped(number: int) -> None:
     try:
         done = sandbox.advance_slot(number)
     except Exception:
-        logger.exception("advancing the refill of slot %s failed", number)
-        done = refill.standing(sandbox.store(), number)
-        if done.running or done.state == refill.DELETING:
-            timers.arm(slot_refill(number), timers.now() + BUILD_FOLLOW_SECONDS, lambda: advance_refill(number))
+        logger.exception("advancing the build of slot %s failed", number)
+        done = slot_builds.standing(sandbox.store(), number)
+        if done.running or done.state == slot_builds.DELETING:
+            timers.arm(slot_build_timer(number), timers.now() + BUILD_FOLLOW_SECONDS,
+                       lambda: advance_slot_build(number))
         return
-    if done.state == refill.FAILED:
+    if done.state == slot_builds.FAILED:
         allocations.close_failed_builds()
     followed(done)
 
 
 def advance_owed() -> None:
-    for owed in refill.owed(sandbox.store(), timers.now):
-        advance_refill(owed.slot)
+    for owed in slot_builds.owed(sandbox.store(), timers.now):
+        advance_slot_build(owed.slot)
 
 
 def guarded(what: str, work) -> None:
@@ -445,8 +447,8 @@ def arm_from_store() -> None:
     guarded("arming the bot closings", lambda: arm_bot_closings(
         BotRun.objects.filter(status=bot_runs.FINISHED, finished__gt=now() - bot_runs.CLOSING_WAIT)))
     guarded("settling the checks", lambda: checks.settle(now()))
-    guarded("following the refills", follow_refills)
-    guarded("advancing the owed refills", advance_owed)
+    guarded("following the slot builds", follow_slot_builds)
+    guarded("advancing the owed slot builds", advance_owed)
     guarded("handing out the site certificate", sandbox.hand_out_certificate)
 
 

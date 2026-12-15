@@ -332,7 +332,7 @@ guest, so root on kali cannot change it:
   and only when root owns the file and no one else may write it
   (`scoring/loot.py`, `scoring/effect.py`).
 - A closed allocation's slot is refilled: the stack is deleted and created
-  again (`sandbox/refill.py`, carried on by the slot's timer in the platform
+  again (`sandbox/slot_builds.py`, carried on by the slot's timer in the platform
   process), so nothing a learner
   wrote on kali or the WAF reaches the next allocation.
 - The platform holds the ssh key of the management user on every range VM

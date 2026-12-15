@@ -6,7 +6,7 @@ import pytest
 from django.utils import timezone
 
 from cr.config import WafConfig
-from sandbox import crs, pool, refill
+from sandbox import crs, pool, slot_builds
 from sandbox import notices as wire
 from sandbox import service as sandbox
 from testing.fakes import JUDGE_CHECK, check_runner
@@ -122,20 +122,20 @@ def test_kali_waf_and_infra_ready_configure_the_slot_and_failed_closes_its_alloc
     number = shown["slot"]
     slot = cloud.in_slot(number)
     slot.setup = {"kali": pool.SETTING_UP, "waf": pool.SETTING_UP, "infra": pool.SETTING_UP}
-    deadlines.advance_refill(number)
-    stood = refill.standing(sandbox.store(), number)
-    assert stood.state == refill.BUILDING and stood.stood
-    assert deadlines.timers.armed_at(deadlines.slot_refill(number)) == stood.deadline, (
+    deadlines.advance_slot_build(number)
+    stood = slot_builds.standing(sandbox.store(), number)
+    assert stood.state == slot_builds.BUILDING and stood.stood
+    assert deadlines.timers.armed_at(deadlines.slot_build_timer(number)) == stood.deadline, (
         "once Heat stands the stack, the boxes' ready notices advance the build; nothing polls them")
 
     for role in ("kali", "waf"):
         slot.setup[role] = pool.ACTIVE
         heard(role, number, wire.READY)
-        assert refill.standing(sandbox.store(), number).state == refill.BUILDING
+        assert slot_builds.standing(sandbox.store(), number).state == slot_builds.BUILDING
     slot.setup["infra"] = pool.ACTIVE
     heard("infra", number, wire.READY)
 
-    assert refill.standing(sandbox.store(), number).state == refill.IDLE and slot.configured == 1
+    assert slot_builds.standing(sandbox.store(), number).state == slot_builds.IDLE and slot.configured == 1
     assert as_learner.get(f"/api/allocations/{shown['allocation']}/").json()["ready"] is True
 
     other = allocations.open_allocation(make_user("second"), "w1")
@@ -143,7 +143,7 @@ def test_kali_waf_and_infra_ready_configure_the_slot_and_failed_closes_its_alloc
     heard("waf", other.slot, wire.FAILED)
 
     assert Allocation.objects.get(pk=other.pk).closed_reason == allocations.BUILD_FAILED
-    assert not refill.standing(sandbox.store(), other.slot).running, "the failed range is returned, not waited on"
+    assert not slot_builds.standing(sandbox.store(), other.slot).running, "the failed range is returned, not waited on"
 
 
 def test_the_last_ready_before_the_slot_stands_retries_shortly_until_it_does(monkeypatch, as_learner, cloud):
@@ -154,16 +154,16 @@ def test_the_last_ready_before_the_slot_stands_retries_shortly_until_it_does(mon
 
     for role in ("kali", "waf", "infra"):
         heard(role, number, wire.READY)
-    held = refill.standing(sandbox.store(), number)
-    armed = deadlines.timers.armed_at(deadlines.slot_refill(number))
+    held = slot_builds.standing(sandbox.store(), number)
+    armed = deadlines.timers.armed_at(deadlines.slot_build_timer(number))
 
-    assert held.state == refill.BUILDING
+    assert held.state == slot_builds.BUILDING
     assert armed is not None and armed <= deadlines.timers.now() + deadlines.READY_RETRY_SECONDS < held.deadline, (
         "Part 1 E2: the last ready can come before the slot stands, and Heat tells nothing")
     slot.setup = {}
     monkeypatch.setattr(deadlines.timers, "now", lambda: armed)
     deadlines.timers.run_due()
-    assert refill.standing(sandbox.store(), number).state == refill.IDLE
+    assert slot_builds.standing(sandbox.store(), number).state == slot_builds.IDLE
 
 
 def test_a_request_done_notice_observes_and_ends_the_round_when_the_last_check_objective_fell(
@@ -256,12 +256,12 @@ def test_a_notice_whose_work_starts_its_own_kind_again_runs_once_more_after_it_n
 def test_the_startup_sweep_advances_every_owed_build_once(cloud, as_learner):
     cloud.shares, cloud.standing_from_the_start = {}, False
     number = as_learner.post("/api/allocations/", {"wargame": "w2"}, format="json").json()["slot"]
-    assert refill.standing(sandbox.store(), number).state == refill.BUILDING
+    assert slot_builds.standing(sandbox.store(), number).state == slot_builds.BUILDING
     deadlines.timers.clear()
 
     deadlines.arm_from_store()
 
-    assert refill.standing(sandbox.store(), number).state == refill.IDLE, (
+    assert slot_builds.standing(sandbox.store(), number).state == slot_builds.IDLE, (
         "the boxes said ready while the platform was down, and no notice comes again")
 
 

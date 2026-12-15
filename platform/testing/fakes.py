@@ -13,7 +13,7 @@ from pathlib import Path
 
 from cr.config import WAF_FILES
 from sandbox import crs, edge, suricata
-from sandbox.refill import Refill
+from sandbox.slot_builds import SlotBuild
 from sandbox.crs import READ_FILES, WRITE_FILE
 from sandbox.runner import Ran, RangeUnavailable, decoded
 
@@ -484,16 +484,16 @@ def check_runner(*lost: dict) -> FakeRunner:
 
 class MemoryStore:
     def __init__(self):
-        self._held: dict[int, Refill] = {}
+        self._held: dict[int, SlotBuild] = {}
         self._guard = threading.Lock()
 
-    def get(self, slot: int) -> Refill | None:
+    def get(self, slot: int) -> SlotBuild | None:
         with self._guard:
             return self._held.get(slot)
 
-    def put(self, refill: Refill) -> None:
+    def put(self, build: SlotBuild) -> None:
         with self._guard:
-            self._held[refill.slot] = refill
+            self._held[build.slot] = build
 
     def slots(self) -> list[int]:
         with self._guard:

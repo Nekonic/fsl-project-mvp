@@ -2,12 +2,13 @@ import dataclasses
 
 import pytest
 
-from sandbox import refill
+from sandbox import slot_builds
 from sandbox import service as sandbox
 from testing import factories, fakerange
 from testing.fakes import FakeElastic
 from training.content import problems as content
 from training.round import allocation as allocations
+from training.round import deadlines
 from training.round import lifecycle as service
 from training.round import site
 
@@ -17,7 +18,7 @@ def cloud(monkeypatch, tmp_path):
     made = fakerange.FakeCloud()
     fakerange.HELD["range"] = made
     monkeypatch.setattr("cr.config.SUBSTRATE", "testing.fakerange.connect")
-    monkeypatch.setenv("CR_REFILL_DIR", str(tmp_path / "refill"))
+    monkeypatch.setenv("CR_SLOT_BUILD_DIR", str(tmp_path / "slot-builds"))
     monkeypatch.setenv("CR_JUMP_DIR", str(tmp_path / "jump"))
     monkeypatch.setattr("sandbox.kibana.session_view_ready", lambda *given, **named: True)
     monkeypatch.setattr("telemetry.elastic.requests.post", FakeElastic().post)
@@ -49,7 +50,17 @@ def other(make_user):
 
 def build_failed(number: int, reason: str) -> None:
     kept = sandbox.store()
-    kept.put(dataclasses.replace(refill.standing(kept, number), state=refill.FAILED, reason=reason))
+    kept.put(dataclasses.replace(slot_builds.standing(kept, number), state=slot_builds.FAILED, reason=reason))
+
+
+def slot_build_timers_fired() -> None:
+    timers = deadlines.timers
+    armed = sorted((timers.armed_at(key), key) for key in timers.keys() if key[0] == deadlines.SLOT_BUILD)
+    for _, key in armed:
+        with timers.changed:
+            entry = timers.armed.pop(key, None)
+        if entry is not None:
+            entry[2]()
 
 
 def url(found, rest: str = "") -> str:
