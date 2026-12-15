@@ -893,11 +893,16 @@ def test_a_table_headed_with_a_done_thing_label_is_sent_back():
         "| 지운 것 | 바꾼 것 |\n|---|---|\n| a | b |",
         "**고친 것**\n- a",
         "남긴 것: chown 금지",
+        "| 본 것 | 결과 |\n|---|---|\n| a | b |",
+        "- 할 것: 백업",
+        "| 확인하지 않은 것 |",
     ):
         assert "실무 용어" in reply.verdict(said, [])
     for fine in (
         "| 삭제 | 변경 |\n|---|---|\n| a | b |",
         "그 줄을 지운 것은 어제입니다.",
+        "| 대상 | 결과 |\n|---|---|\n| 그것 | b |",
+        "모두 본 것입니다.",
     ):
         assert reply.verdict(fine, []) == ""
 

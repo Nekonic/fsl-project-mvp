@@ -63,10 +63,20 @@ REASSURED = (
     "보고할 내용이 아닙니다. 그 문장을 지우세요. 12-05에 사용자가 \"이딴건 왜 말하는거야?\"라고 했고, 사과하는 답장에 "
     "같은 문장을 또 썼습니다(\"방금 썼잖아\")."
 )
-THING_LABEL = re.compile(r"(?:^|\|)\s*\**(지운|바꾼|남긴|고친|넣은|뺀|만든|확인한|확인하지 않은|바뀐) 것\**\s*(?:\||:|$)", re.M)
+THING_LABEL = re.compile(r"(?:^|\|)\s*(?:[-*]\s+)?\**((?:[가-힣]+ )?[가-힣]+) 것\**\s*(?:\||:|$)", re.M)
+ADNOMINAL_FINALS = (4, 8)
+
+
+def thing_label(prose: str) -> str:
+    for found in THING_LABEL.finditer(prose):
+        last = ord(found.group(1)[-1]) - 0xAC00
+        if 0 <= last < 11172 and last % 28 in ADNOMINAL_FINALS:
+            return found.group(1)
+    return ""
 THING_LABELLED = (
-    "답장이 표 머리글이나 항목 이름에 '{label} 것'을 씁니다. 실무 용어로 쓰세요: 삭제, 변경, 유지, 수정, 추가, 확인, 미확인. "
-    "12-05에 사용자가 \"누가 지운것이라는 말을 … ai한테만 들어봤어\"라고 했습니다."
+    "답장이 표 머리글이나 항목 이름에 '{label} 것'을 씁니다. 실무 용어로 쓰세요: 삭제, 변경, 유지, 수정, 추가, 확인, "
+    "미확인, 검사 항목, 할 일. 12-05에 사용자가 \"누가 지운것이라는 말을 … ai한테만 들어봤어\"라고 했고, 12-15에 "
+    "'본 것' 머리글에 \"본 것 이런 것 들어간거 주의하라 했잖아\"라고 했습니다."
 )
 UNEXPLAINED = (
     "답장이 사용자가 뜻을 물었던 말 {words}을(를) 풀이 없이 씁니다(~/.cache/fsl-work/asked-words.txt). "
@@ -233,9 +243,9 @@ def open_asked_back(payload: dict):
 
 def verdict(reply: str, words: list[str], opened: str | None = None, open_questions=None) -> str:
     prose = CODE.sub("", reply)
-    labelled = THING_LABEL.search(prose)
+    labelled = thing_label(prose)
     if labelled:
-        return THING_LABELLED.format(label=labelled.group(1))
+        return THING_LABELLED.format(label=labelled)
     reassured = reassurance(prose)
     if reassured:
         return REASSURED.format(line=reassured)
