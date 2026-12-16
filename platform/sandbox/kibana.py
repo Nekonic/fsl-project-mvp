@@ -60,7 +60,7 @@ NOT_READY = (502, 503, 504)
 PAUSE = 5
 VIEW_RETRY = 10
 VIEWS = {}
-GATED = re.compile(r"/kibana/s/(?P<space>[a-z0-9-]+)/(?P<route>(?:api|internal)(?:/[A-Za-z0-9_=*-]+)+)")
+GATED = re.compile(r"/kibana/s/(?P<space>[a-z0-9-]+)/(?P<route>(?:api|internal)(?:/(?:[A-Za-z0-9_=*-]|%3[Dd])+)+)")
 DISCOVER_READS = {
     "GET": frozenset({
         "api/banners/info", "api/licensing/info", "api/saved_objects_tagging/tags",
@@ -83,7 +83,7 @@ NO_INDEX_RESOLVED = json.dumps({"indices": [], "aliases": [], "data_streams": []
 INDEX_PROBE_KEYS = frozenset({"index", "body", "ignore_unavailable", "expand_wildcards"})
 PATTERN_IN_QUERY = frozenset({("GET", "internal/data_views/fields"), ("POST", "internal/data_views/_fields_for_wildcard")})
 SUGGESTIONS = re.compile(r"internal/kibana/suggestions/values/(?P<index>[a-z0-9*-]+)")
-SEARCH = re.compile(r"internal/search/ese(?:/(?P<id>[A-Za-z0-9_=-]+))?")
+SEARCH = re.compile(r"internal/search/ese(?:/(?P<id>(?:[A-Za-z0-9_=-]|%3[Dd])+))?")
 QUERY_PAIR = re.compile(r"(?P<name>[A-Za-z_]+)=(?P<value>[^&]*)")
 REACHES_PAST_THE_INDEX = frozenset({"index", "_index", "indices", "namespace", "namespaces", "target_index"})
 QUERIES_READING_WHAT_THE_GATE_CANNOT_SEE = frozenset({"wrapper", "more_like_this", "percolate", "pinned",

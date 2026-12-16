@@ -17325,6 +17325,11 @@ be opened by 8.15 again afterwards.
 - Discover sends the data view's pattern percent-encoded (`pattern=logs-1-%2A`, where 8.15 sent `logs-1-*`). The
   gate compared the raw text and refused the field list. It now decodes the value once before comparing, so
   `logs-2-%2A` and a doubly encoded `logs-1-%252A` are still refused (`tests/seams/test_kibana.py`).
+- Discover asks again for a long search by its id, and 8.19 percent-encodes the id (`internal/search/ese/<id>%3D%3D`,
+  where 8.15 sent `==`). The gate's route pattern took no `%` and refused the follow-up and the cancel with 403; the
+  learner then saw the first page of a long search only. Found on the platform VM (round 1935), not on the dev host,
+  where no id that time ended in `=`. The gate's route and search-id patterns now take `%3D` and nothing else
+  percent-encoded.
 - Kibana 8.18 replaced several feature ids (`siem` by `siemV2`, `securitySolutionTimeline` and
   `securitySolutionNotes`; the `*Cases` ids by `*CasesV3`) and 8.16 to 8.19 added `enterpriseSearchApplications`,
   `enterpriseSearchAnalytics`, `searchSynonyms`, `searchQueryRules`, `streams`, `manageReporting` and

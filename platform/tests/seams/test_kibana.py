@@ -58,6 +58,9 @@ DISCOVER_CALLS = [
     ("POST", "internal/search/ese/FkxWT3JVeHZNU2FtaEs4ZjNNSWJ1amcdMVlY=",
      body({"id": "FkxWT3JVeHZNU2FtaEs4ZjNNSWJ1amcdMVlY=", **DISCOVER_SEARCH})),
     ("DELETE", "internal/search/ese/FkxWT3JVeHZNU2FtaEs4ZjNNSWJ1amcdMVlY=", b""),
+    ("POST", "internal/search/ese/FlplNi1MLVJoVC1tdFYxQVkwYUVkRVEca2hGQ01DdHVSZnVrdG1WWjZFX3BTZzo0NTg0Nw%3D%3D",
+     body({"id": "FlplNi1MLVJoVC1tdFYxQVkwYUVkRVEca2hGQ01DdHVSZnVrdG1WWjZFX3BTZzo0NTg0Nw==", **DISCOVER_SEARCH})),
+    ("DELETE", "internal/search/ese/FlplNi1MLVJoVC1tdFYxQVkwYUVkRVEca2hGQ01DdHVSZnVrdG1WWjZFX3BTZzo0NTg0Nw%3D%3D", b""),
 ]
 
 
@@ -107,6 +110,8 @@ def searching(index, **body_extra):
     ("GET", SPACE + "api/saved_objects/_find?type=index-pattern&namespaces=*", b""),
     ("POST", SPACE + "internal/search/ese/../../api/console/proxy", searching("logs-1-*")),
     ("POST", SPACE + "internal/search/%65se", searching("logs-1-*")),
+    ("POST", SPACE + "internal/search/ese/x%2F..%2F..%2Fapi%2Fconsole%2Fproxy", searching("logs-1-*")),
+    ("POST", SPACE + "internal/search/ese%3D", searching("logs-1-*")),
     ("POST", SPACE + "Internal/search/ese", searching("logs-1-*")),
     ("POST", "/kibana/S/soc-logs-1/internal/search/ese", searching("logs-1-*")),
     ("POST", SPACE + "internal/search/ese", b"{\"params\": "),
