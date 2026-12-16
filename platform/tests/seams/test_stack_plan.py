@@ -214,7 +214,7 @@ def test_the_clock_check_refuses_a_clock_a_second_behind_the_platform_s_server_a
 def test_the_clock_check_restarts_timesyncd_while_it_has_not_synchronized(tmp_path):
     checked = clock_checked(tmp_path, 0.0, synchronized="no")
 
-    assert checked.returncode == 1 and "synchronized no, offset +0.00" in checked.stdout, checked.stdout
+    assert checked.returncode == 1 and re.search(r"synchronized no, offset [+-]0\.00\d s", checked.stdout), checked.stdout
     assert "restart systemd-timesyncd" in (tmp_path / "restarted").read_text(), (
         "a first NTP request lost while the box is busy booting leaves timesyncd waiting 30 s before it asks again")
 
