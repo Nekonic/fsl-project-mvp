@@ -17346,6 +17346,13 @@ be opened by 8.15 again afterwards.
   says "This directory is monitored and files updates are picked up", logging `database file changed [...],
   reloading database...` (`deploy/elastic/ingest-geoip/README.md` now quotes that tag).
 
+**The platform's Elasticsearch set-up waits five minutes.** The refresh that brought 8.19.26 recreated `platform`
+first and Elasticsearch right after it; the platform's start-up call `set_up_elasticsearch` gave up after its 30
+tries two seconds apart ("Elasticsearch did not take the ingest pipeline", 01:05:17Z) while Elasticsearch 8.19.26
+was still opening the 8.15 data. The pipeline, the policy and the templates were already stored, so nothing was
+lost, and the command run again by hand at once passed. `PIPELINE_TRIES` is now 150 (five minutes, as long as the
+Kibana set-up waits), so the next change of the Elasticsearch image does not need the hand.
+
 **Left as it was.** Discover 8.19 also asks for `api/alerting/rule_types`, `internal/apm-sources/...`,
 `internal/reporting/_health`, `internal/elastic_assistant/capabilities`, the upgrade and trial prompts under
 `internal/api/intercepts/...` and a write to `internal/kibana/global_settings`; the gate refuses them, and Discover
