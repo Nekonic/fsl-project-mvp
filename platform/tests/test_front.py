@@ -530,7 +530,7 @@ NOT_DISCOVER = (
 )
 KIBANA_PAGES = (
     "/kibana/s/soc-logs-1/app/discover", "/kibana/s/soc-logs-1/bootstrap.js", "/kibana/s/soc-logs-1/",
-    "/kibana/8aa0b59da12c/bundles/plugin/discover/8.15.0/discover.plugin.js", "/kibana/v8.15.0.json",
+    "/kibana/8aa0b59da12c/bundles/plugin/discover/8.19.26/discover.plugin.js", "/kibana/v8.19.26.json",
 )
 
 

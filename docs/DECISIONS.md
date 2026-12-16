@@ -17297,3 +17297,61 @@ containers `board`, `board-db`, `corp-wp`, `corp-db`, the Django project `board`
 stored ids, and the migration tests that rebuild rows stored before it. Dated text (the DECISIONS entries,
 `docs/specs/`, `docs/research/`, the past deploys in `docs/STATE.md`, the dated lines of `docs/state/now.md`,
 `docs/OPENSTACK.md` and `docs/TROUBLESHOOTING.md` records) says what was true then.
+
+## 2026-12-16 — Elasticsearch, Filebeat and Kibana move from 8.15.0 to 8.19.26 (user-orders #220)
+
+**Why.** The platform is to run a year with no one watching, and 8.15.0 gets no fixes. The newest 8.x patch on
+2026-12-16 is 8.19.26 for all three: Elastic's release notes list "Elasticsearch version 8.19.26"
+(<https://www.elastic.co/guide/en/elasticsearch/reference/8.19/es-release-notes.html>), "Kibana 8.19.26"
+(<https://www.elastic.co/guide/en/kibana/8.19/release-notes.html>) and "Beats version 8.19.26"
+(<https://www.elastic.co/guide/en/beats/libbeat/8.19/release-notes.html>), and the registry docker.elastic.co lists
+the tag `8.19.26` as the newest of `elasticsearch/elasticsearch`, `kibana/kibana` and `beats/filebeat`. Elasticsearch
+stays 8.x, as the user fixed it.
+
+**The upgrade in place.** Elastic's upgrade guide: "You can only upgrade to 8.19.26 if the version you are currently
+running meets both of these conditions: Has an older version number than 8.19.26. Has an earlier release date than
+8.19.26", and "If you have indices created in 6.x or earlier ... you must reindex or delete them"
+(<https://www.elastic.co/guide/en/elasticsearch/reference/8.19/setup-upgrade.html>). 8.15.0 was built on 2024-08-05;
+every one of the platform VM's 41 indices reports `index.version.created` 8512000 (8.15), and
+`_migration/deprecations` listed nothing. So the existing data volume opens under 8.19.26 with no reindex; it cannot
+be opened by 8.15 again afterwards.
+
+**What 8.16 to 8.19 changed that the platform touches**, each checked against 8.19.26 run on the dev host
+(Elasticsearch, Kibana and Filebeat containers, `objects.ndjson`, `sandbox/kibana.py` and the gate's own rules):
+
+- Kibana's start-up reads `GET internal/core/pricing`. The gate refused it, and Kibana then showed only "Something
+  went wrong / Forbidden" in place of Discover. `DISCOVER_READS` now lets it through (it reads Kibana's own
+  product tier, no index).
+- Discover sends the data view's pattern percent-encoded (`pattern=logs-1-%2A`, where 8.15 sent `logs-1-*`). The
+  gate compared the raw text and refused the field list. It now decodes the value once before comparing, so
+  `logs-2-%2A` and a doubly encoded `logs-1-%252A` are still refused (`tests/seams/test_kibana.py`).
+- Kibana 8.18 replaced several feature ids (`siem` by `siemV2`, `securitySolutionTimeline` and
+  `securitySolutionNotes`; the `*Cases` ids by `*CasesV3`) and 8.16 to 8.19 added `enterpriseSearchApplications`,
+  `enterpriseSearchAnalytics`, `searchSynonyms`, `searchQueryRules`, `streams`, `manageReporting` and
+  `dataQuality`. `SPACE_FEATURES_OFF` names the current ids, so a session's space again leaves on only `discover`,
+  `filesSharedImage` and `savedQueryManagement`, as it did on 8.15 (`GET /api/features`, 42 ids).
+- Elasticsearch 8.16 moved to the CLDR locale database: "This affects you if you use custom date formats using
+  textual or week-date field specifiers" (<https://www.elastic.co/guide/en/elasticsearch/reference/8.19/migrating-8.16.html>).
+  The `geoip` pipeline parses ModSecurity's `EEE MMM d HH:mm:ss yyyy`; `_ingest/pipeline/geoip/_simulate` on 8.19.26
+  parsed Wed Dec 16, Tue Sep 1, Sun Mar 29, Thu Jun 11 and Mon Feb 2 to the right instant, and Suricata's and the
+  edge's times likewise. Nothing changed.
+- Filebeat 8.18 dropped a single `-` before a long option ("Use `--` instead"); the collector already passes
+  `--strict.perms=false -e`. Filebeat 8.19's filestream change does not reach the `tcp` input. Filebeat 8.19.26 with
+  `deploy/filebeat/filebeat.yml` and the compose entrypoint (`sh`, `awk`, `tini` and `docker-entrypoint` are all in
+  the Ubuntu 24.04 based image) loaded the `logs-sensors` template (priority 150) and wrote `logs-edge-1` and
+  `commands-1` as standard-mode data streams under `logs-retention`. logsdb is not the default for self-managed 8.x
+  ("enabled by default for logs in Elastic Cloud Serverless",
+  <https://www.elastic.co/guide/en/elasticsearch/reference/8.19/logs-data-stream.html>).
+- The `config/ingest-geoip` directory still holds the databases, and `ConfigDatabases` at the tag `v8.19.26` still
+  says "This directory is monitored and files updates are picked up", logging `database file changed [...],
+  reloading database...` (`deploy/elastic/ingest-geoip/README.md` now quotes that tag).
+
+**Left as it was.** Discover 8.19 also asks for `api/alerting/rule_types`, `internal/apm-sources/...`,
+`internal/reporting/_health`, `internal/elastic_assistant/capabilities`, the upgrade and trial prompts under
+`internal/api/intercepts/...` and a write to `internal/kibana/global_settings`; the gate refuses them, and Discover
+showed rows, fields and value suggestions with no error message. The Kibana settings the platform writes
+(`bfetch:disable`, `doc_table:highlight`, `enableESQL`, `discover:rowHeightOption` and the rest) were all stored as
+written. One browser-storage key the console set before Kibana opens, `discover:docExplorerUpdateCalloutClosed`, no
+longer appears in Discover's code, so `front/src/panes/Kibana.tsx` no longer sets it; the other keys it sets are still
+read. Discover 8.19 shows a "Check out context-aware Discover" badge in its top
+bar whenever spaces are on, with no setting to hide it.

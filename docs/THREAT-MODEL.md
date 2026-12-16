@@ -92,7 +92,7 @@ network `mgmt` (the platform and the collector); the `bots`
 service stands on its own network `bots`, shared only with the platform, so a
 bot run reaches them only through the platform (`platform/tests/test_compose.py`).
 Kibana's own documentation says spaces are no boundary without security:
-"Controlling feature visibility is not a security feature" (Kibana 8.15,
+"controlling feature visibility is not a security feature" (Kibana 8.19,
 Spaces). Each slot has a space (`soc-logs-N`) whose data view is
 `logs-N-*`; N is the slot number (see the glossary in
 `docs/ARCHITECTURE.md`). The boundary is the platform's gate in front of

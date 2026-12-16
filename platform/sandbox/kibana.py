@@ -29,10 +29,12 @@ SPACE_SETTINGS = {
     "timepicker:timeDefaults": json.dumps({"from": "now-1h", "to": "now"}),
 }
 SPACE_FEATURES_OFF = (
-    "enterpriseSearch", "dashboard", "canvas", "maps", "ml", "logs", "visualize", "infrastructure", "apm", "uptime",
-    "siem", "securitySolutionCases", "observabilityCases", "slo", "dev_tools", "advancedSettings", "indexPatterns",
-    "filesManagement", "savedObjectsManagement", "savedObjectsTagging", "osquery", "actions", "generalCases",
-    "guidedOnboardingFeature", "rulesSettings", "maintenanceWindow", "stackAlerts", "fleetv2", "fleet", "monitoring",
+    "enterpriseSearch", "enterpriseSearchApplications", "enterpriseSearchAnalytics", "searchSynonyms",
+    "searchQueryRules", "dashboard", "canvas", "maps", "ml", "logs", "visualize", "infrastructure", "apm", "uptime",
+    "siemV2", "securitySolutionCasesV3", "securitySolutionTimeline", "securitySolutionNotes", "observabilityCasesV3",
+    "slo", "dev_tools", "advancedSettings", "indexPatterns", "filesManagement", "savedObjectsManagement",
+    "savedObjectsTagging", "osquery", "actions", "generalCasesV3", "guidedOnboardingFeature", "rulesSettings",
+    "maintenanceWindow", "stackAlerts", "fleetv2", "fleet", "monitoring", "streams", "manageReporting", "dataQuality",
 )
 SESSION_VIEW_NAME = "logs-*"
 SPACE_NAME = "SOC"
@@ -65,7 +67,7 @@ DISCOVER_READS = {
         "api/index_patterns/has_user_index_pattern", "internal/data_views/has_data_views",
         "internal/spaces/_active_space", "internal/telemetry/config",
         "internal/kibana/settings", "internal/security/me", "internal/security/session",
-        "internal/security/security_checkup/state",
+        "internal/security/security_checkup/state", "internal/core/pricing",
     }),
     "POST": frozenset({
         "api/core/capabilities", "api/ui_counters/_report", "internal/licensing/feature_usage/register",
@@ -613,7 +615,7 @@ def refusal(method, uri, body, patterns):
     except ValueError:
         return "the body is not JSON"
     if (method, route) in PATTERN_IN_QUERY:
-        named = [value for name, value in pairs if name == "pattern"]
+        named = [urllib.parse.unquote(value) for name, value in pairs if name == "pattern"]
         if len(named) != 1 or not _ours(named[0], pattern):
             return f"fields are listed for {pattern or 'one index pattern'} alone"
         return _reaches_past_the_index(given)

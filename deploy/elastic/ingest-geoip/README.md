@@ -31,11 +31,11 @@ managing your own databases says to place uncompressed `.mmdb` files in each
 node's `ingest-geoip` config directory
 (<https://www.elastic.co/docs/reference/enrich-processor/geoip-processor>,
 "Manually update your IP geolocation databases"), and the module that reads
-that directory, `ConfigDatabases` in Elasticsearch 8.15.0
+that directory, `ConfigDatabases` in Elasticsearch 8.19.26
 (`modules/ingest-geoip/src/main/java/org/elasticsearch/ingest/geoip/ConfigDatabases.java`),
 says: "This directory is monitored and files updates are picked up and may
 cause databases being loaded or removed at runtime." It logs
-`database file changed [...], reload database...` when it does. The rename
+`database file changed [...], reloading database...` when it does. The rename
 is why a half-written file is never seen under the `.mmdb` name. To check on
 the VM: `systemctl list-timers cr-geoip.timer` and
 `journalctl -u cr-geoip.service`.

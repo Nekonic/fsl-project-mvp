@@ -38,6 +38,7 @@ DISCOVER_CALLS = [
     ("GET", "internal/spaces/_active_space", b""),
     ("GET", "internal/telemetry/config", b""),
     ("GET", "internal/kibana/settings", b""),
+    ("GET", "internal/core/pricing", b""),
     ("POST", "api/core/capabilities", body({"applications": ["discover", "kibana"]})),
     ("POST", "internal/licensing/feature_usage/register", body([{"featureName": "x", "licenseType": "gold"}])),
     ("POST", "api/content_management/rpc/get", body({"contentTypeId": "index-pattern", "id": "soc-logs-1",
@@ -46,6 +47,10 @@ DISCOVER_CALLS = [
                                                         "options": {"fields": ["title"]}, "version": 1})),
     ("GET", "internal/data_views/fields?pattern=logs-1-*&meta_fields=_source&allow_no_index=true&apiVersion=1", b""),
     ("POST", "internal/data_views/_fields_for_wildcard?pattern=logs-1-*&meta_fields=_source&allow_no_index=true",
+     body({"index_filter": {"bool": {"filter": [{"range": {"@timestamp": {"gte": "now-15m"}}}]}}})),
+    ("GET", "internal/data_views/fields?pattern=logs-1-%2A&meta_fields=_source&allow_no_index=true&apiVersion=1", b""),
+    ("POST", "internal/data_views/_fields_for_wildcard?pattern=logs-1-%2A&meta_fields=_source&allow_no_index=true"
+             "&include_empty_fields=false",
      body({"index_filter": {"bool": {"filter": [{"range": {"@timestamp": {"gte": "now-15m"}}}]}}})),
     ("POST", "internal/kibana/suggestions/values/logs-1-*",
      body({"query": "", "field": "event_type", "filters": [], "method": "terms_enum"})),
@@ -88,7 +93,9 @@ def searching(index, **body_extra):
     ("GET", SPACE + "internal/data_views/fields?pattern=logs-2-*", b""),
     ("GET", SPACE + "internal/data_views/fields?pattern=logs-1-*&pattern=logs-2-*", b""),
     ("GET", SPACE + "internal/data_views/fields?%70attern=logs-2-*&pattern=logs-1-*", b""),
-    ("GET", SPACE + "internal/data_views/fields?pattern=logs-1-%2A", b""),
+    ("GET", SPACE + "internal/data_views/fields?pattern=logs-2-%2A", b""),
+    ("GET", SPACE + "internal/data_views/fields?pattern=logs-1-%252A", b""),
+    ("GET", SPACE + "internal/data_views/fields?pattern=logs-1-*%2Clogs-2-*", b""),
     ("POST", SPACE + "internal/data_views/_fields_for_wildcard?pattern=logs-2-*", body({"index_filter": {}})),
     ("POST", SPACE + "internal/kibana/suggestions/values/logs-2-*", body({"field": "url", "query": ""})),
     ("GET", SPACE + "internal/index-pattern-management/resolve_index/*", b""),
@@ -236,7 +243,7 @@ def test_the_gate_forwards_the_raw_uri_and_kibana_s_own_headers_alone():
 
     status, headers, answer = kibana.forward(
         "POST", SPACE + "internal/search/ese?x=1", {
-            "Content-Type": "application/json", "kbn-version": "8.15.0", "x-elastic-internal-origin": "Kibana",
+            "Content-Type": "application/json", "kbn-version": "8.19.26", "x-elastic-internal-origin": "Kibana",
             "elastic-api-version": "1", "Cookie": "cr_session=secret", "Host": "range", "Accept-Encoding": "gzip",
         }, b"{}", KibanaConfig(url="http://kibana:5601/kibana"), send=send)
 

@@ -8,7 +8,6 @@ import { useJudgeLine } from "./Score";
 import type { PaneProps } from "./types";
 
 const KIBANA_ALREADY_SEEN: Record<string, string> = {
-  "discover:docExplorerUpdateCalloutClosed": "true",
   "discover:docExplorerCalloutClosed": "true",
   "data.noDataPopover": "true",
 };
