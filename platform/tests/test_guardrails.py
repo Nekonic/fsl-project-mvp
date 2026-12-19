@@ -487,6 +487,18 @@ def test_the_turn_ends_at_the_last_user_text(tmp_path):
     assert "new.py" in opened and "seen.py" not in opened
 
 
+def test_a_read_the_transcript_stores_as_a_request_blob_counts_as_opened(tmp_path):
+    lines = [
+        {"type": "user", "message": {"role": "user", "content": "새 질문"}},
+        {"type": "api-request-blob", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "input": {"command": "grep -n x blob.py"}}]}},
+        {"type": "api-request-blob", "message": {"role": "user", "content": [{"type": "tool_result", "content": "ok"}]}},
+    ]
+    transcript = tmp_path / "t.jsonl"
+    transcript.write_text("\n".join(json.dumps(line) for line in lines))
+    assert "blob.py" in reply.turn_tool_inputs({"transcript_path": str(transcript)})
+
+
 def test_a_task_notification_or_a_system_reminder_does_not_end_the_turn(tmp_path):
     lines = [
         {"type": "user", "message": {"role": "user", "content": "새 질문"}},

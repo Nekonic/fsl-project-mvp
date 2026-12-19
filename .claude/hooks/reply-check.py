@@ -215,7 +215,7 @@ def turn_tool_inputs(payload: dict) -> str | None:
         typed = user_text(content) if entry.get("type") == "user" else None
         if typed is not None and not typed.lstrip().startswith(NOT_THE_USER):
             break
-        if entry.get("type") == "assistant":
+        if entry.get("type") == "assistant" or (entry.get("type") == "api-request-blob" and message.get("role") == "assistant"):
             inputs += [json.dumps(block.get("input", {}), ensure_ascii=False)
                        for block in content or [] if isinstance(block, dict) and block.get("type") == "tool_use"]
     return "\n".join(inputs)
