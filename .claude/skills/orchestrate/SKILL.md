@@ -165,11 +165,11 @@ The user reviews the result as a picture, not a wall of text, so they can see
 what happened and what changed at a glance. Lead with the visual, then a few
 lines of plain language, then the evidence.
 
-- Pick the form that fits: a before/after table for files touched;
-  a `flowchart`/`sequenceDiagram` (Mermaid) or a small UML for a changed flow
-  or structure; a diff summary for the shape of the change. Show state before
+- Pick the form that fits: a before/after table for files touched, an inline
+  SVG diagram for a changed flow or structure, a diff summary for the shape of
+  the change. Show state before
   and after, not just the end state.
-- Render it inline (the `show_widget` or diagram tools), or send a rendered
+- Put it on the gate-2 Artifact page (release step 6), or send a rendered
   file; do not paste a long textual explanation in its place. No Mermaid in a
   chat reply: the user reads on a phone, where it shows as raw text
   ("머메이드 모바일로 안보이니까 다른거로", 2026-12-01); use a table or
@@ -182,21 +182,20 @@ lines of plain language, then the evidence.
 ## Files this loop keeps true
 
 - `docs/state/now.md` — the one place for the current state: what the cloud
-  runs, the settings it runs with, what was checked on it, the next two
-  items. Small; when a deploy replaces it, its line moves to the table in
+  runs, the settings it runs with, what was checked on it. Small; when a deploy replaces it, its line moves to the table in
   `docs/STATE.md`.
 - `~/.cache/fsl-work/user-orders.md` — the one place for open work: every
   order, backlog item and open point is a row; documents name it as
   "user-orders #n" and do not repeat it.
 - `docs/STATE.md` — the product record: "Past deploys", one row per deploy,
-  "What exists", the backlog sections as one-line pointers to order rows
+  "What the product has, and the tests that prove it", the backlog sections as one-line pointers to order rows
   (with the user's quoted deferral beside a deferred one, which
   `bin/release-check` reads), and the closed record.
 - Before every push to `dev` (a working branch leaves them to its merge onto
   `dev`), as the last commit, reread `now.md`, `STATE.md` and the current rules
   whole and make every line true for the commit being pushed: what the platform VM
   runs, what was verified live and with which `bin/verify` numbers, what was
-  skipped and why, the next two items; and every open item is a row of the
+  skipped and why; and every open item is a row of the
   order list, not a paragraph. Write no push status ("pushed", "not pushed", "origin/dev = ...");
   it goes stale the moment the push lands, and `git log` holds it.
 - `docs/DECISIONS.md` — "Current rules" at the top, one line per rule in
