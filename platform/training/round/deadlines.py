@@ -436,6 +436,7 @@ def advance_slot_build(number: int) -> None:
 
 
 def stepped_and_told(number: int) -> None:
+    timers.cancel(slot_build_timer(number))
     try:
         stepped(number)
     finally:

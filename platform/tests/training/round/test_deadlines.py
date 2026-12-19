@@ -377,6 +377,46 @@ def test_a_slot_s_build_takes_one_step_at_a_time_and_a_call_during_a_step_runs_o
         "the calls that came during the step run once after it, and another slot's step is not held back")
 
 
+def test_a_follow_that_lands_during_a_step_leaves_one_chain_with_its_gap_between_steps(monkeypatch):
+    import time
+
+    from cr import clock
+
+    timers = clock.Timers()
+    monkeypatch.setattr(deadlines, "timers", timers)
+    monkeypatch.setattr(deadlines, "TARGET_POLL_SECONDS", 0.1)
+    monkeypatch.setattr(deadlines, "fill_soon", lambda: None)
+    for role in deadlines.READY_ROLES:
+        deadlines.slot_said_ready(5, role)
+    held, inside, most, starts = threading.Lock(), [0], [0], []
+    stop = time.time() + 2.0
+
+    def building():
+        return slot_builds.SlotBuild(slot=5, state=slot_builds.BUILDING, deadline=time.time() + 60, stood=True)
+
+    def advance(number):
+        with held:
+            inside[0] += 1
+            most[0] = max(most[0], inside[0])
+            starts.append(time.time())
+        time.sleep(0.3)
+        with held:
+            inside[0] -= 1
+        return building() if time.time() < stop else slot_builds.SlotBuild(slot=number)
+
+    monkeypatch.setattr(deadlines.sandbox, "advance_slot", advance)
+    timers.start()
+    timers.arm(deadlines.slot_build_timer(5), time.time(), lambda: deadlines.advance_slot_build(5))
+    time.sleep(0.1)
+    deadlines.followed(building())
+    time.sleep(2.8)
+    timers.clear()
+    gaps = [later - earlier for earlier, later in zip(starts, starts[1:])]
+    assert most[0] == 1, "a follow during a step started a second chain on the same slot"
+    assert sum(gap < 0.35 for gap in gaps) <= 1, (
+        f"after one follow during a step the steps ran back to back with no look gap: {[round(gap, 2) for gap in gaps]}")
+
+
 def test_a_press_follows_its_build_on_the_slot_s_timer_until_the_range_is_ready(as_learner, cloud):
     keep_ready({})
     cloud.standing_from_the_start = False
