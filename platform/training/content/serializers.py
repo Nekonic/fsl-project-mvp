@@ -208,6 +208,10 @@ class LearnerWargame(serializers.Serializer):
     lead = serializers.CharField()
     about = serializers.CharField()
     host = serializers.CharField()
+    customers = serializers.SerializerMethodField()
+
+    def get_customers(self, wargame) -> bool:
+        return bool(wargame.benign_requests)
 
 
 class LearnerProblemSummary(serializers.Serializer):

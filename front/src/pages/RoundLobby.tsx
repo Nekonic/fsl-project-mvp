@@ -22,7 +22,7 @@ import { rangeAskOf, rememberRangeAsk } from "./rangeAsk";
 import { BOT_RUN_TOLD, forgetPressed, notePressed, readRoundAhead, StartingFor } from "../console/RoundHeader";
 import { botRoundProblems, closeWarningOf, playsTheWargame, problemOrNone } from "./roundText";
 import { MATCHUPS, type Matchup } from "../matchups";
-import { useWargameHost, wargameAbout, wargameName } from "../wargame";
+import { useWargameHost, wargameAbout, wargameHasCustomers, wargameName } from "../wargame";
 
 type AllocationObjective = Schemas["RangeObjective"];
 type Allocation = Schemas["AllocationDetail"];
@@ -525,15 +525,9 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
                 onChoice={(choice) => pickSeat(side, choice)} />
             ))}
           </Columns>
-          {pvp
-            ? (
-              <>
-                <WargameAbout wargame={allocation.wargame} />
-                <WargameObjectives objectives={allocation.objectives ?? []} />
-                <MistakeRules />
-              </>
-            )
-            : <ProblemBody problem={chosen} read={problemRead} />}
+          {pvp ? <WargameAbout wargame={allocation.wargame} /> : <ProblemBody problem={chosen} read={problemRead} />}
+          <WargameObjectives objectives={allocation.objectives ?? []} />
+          {PLAYERS_FOR[matchup].defence === "human" && wargameHasCustomers(allocation.wargame) && <MistakeRules />}
           <ErrorNotice error={create.error && { errors: create.error.errors.filter((error) => !INLINE_PATHS.includes(error.path)) }} />
         </Stack>
       </Task>

@@ -147,7 +147,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
   const ownPostures = (postures.data ?? []).filter((posture) => posture.wargame === draft.problem.wargame);
   const postureOptions: Option[] = ownPostures.filter((posture) => !leftByAcceptance(posture)).map((posture) => ({ value: posture.name, label: posture.name }));
   const startName = draft.round.posture ?? draft.start_posture?.name ?? "";
-  const startOptions: Option[] = [{ value: "", label: t("common.none") }, ...postureOptions];
+  const startOptions: Option[] = [{ value: "", label: t("staff.problem.posture_stock") }, ...postureOptions];
   if (startName && !postureOptions.some((option) => option.value === startName)) startOptions.push({ value: startName, label: startName });
   const pathed = errors.map((error) => ({ path: fieldName(error.path), text: errorLine(error) }));
   const startError = [textUnder(errors, "start_posture"), textUnder(errors, "round.posture")].filter(Boolean).join(" ") || undefined;

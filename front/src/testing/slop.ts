@@ -1,5 +1,6 @@
 export const HANGUL_JOINED_BY_DOT = /[가-힣]·[가-힣]/;
-export const QUOTED_SLOP = ["판정이 아닙니다", "스스로 적은", "경보", "정상 사용자", "케이스 없는"];
+export const QUOTED_SLOP = ["판정이 아닙니다", "스스로 적은", "경보", "정상 사용자", "케이스 없는", "하되"];
+export const BARE_GEOT_LABEL = /\s것$/;
 export const PLAIN_DA = /(?<=[가-힣])(?<!니)다\.?$/;
 export const LABEL_FRAME = /^[가-힣]+( [가-힣]+){0,3}: /;
 export const MECHANISM_CUT = [
@@ -29,6 +30,7 @@ export function slopIn(text: string): string[] {
   if (QUOTED_SLOP.some((phrase) => text.includes(phrase))) found.push("a phrase the user quoted as slop");
   if (MECHANISM_CUT.some((phrase) => text.includes(phrase))) found.push("a mechanism sentence cut in review 27");
   if (LABEL_FRAME.test(text)) found.push("a short Korean label, a colon and the value");
+  if (BARE_GEOT_LABEL.test(text.trim())) found.push("a label ending in a bare 것");
   if (sentencesOf(text).some((sentence) => PLAIN_DA.test(sentence))) found.push("a sentence in the plain -다 style");
   return found;
 }

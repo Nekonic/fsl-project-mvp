@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -13,7 +14,21 @@ ROUND_FIELDS = ("posture", "time_limit_s", "bot_steps", "missions")
 ATTACK_SEATS = frozenset({Side.ATTACK, Side.BOTH})
 SEAT_OF_ONE_MATCHUP = {Matchup.ATK_VS_BOT.value: Side.ATTACK.value, Matchup.DEF_VS_BOT.value: Side.DEFENCE.value}
 TITLE_MAX = 200
+SUMMARY_MAX = 60
+BODY_MAX = 500
 POSTURE_NAME_MAX = 100
+TEXT_FIELDS = ("title", "summary", "body")
+TEXT_MAX = {"summary": SUMMARY_MAX, "body": BODY_MAX}
+SCREEN_WORDS = (
+    ("정상 사용자", "정상 고객"), ("정상 회원", "정상 고객"), ("AI 공격자", "공격 봇"), ("AI 방어자", "방어 봇"),
+    ("AI 관제 요원", "방어 봇"), ("경보", "알림"), ("SQL 삽입", "SQL 인젝션"),
+)
+TEXT_SLOP = (
+    ("text_heading", re.compile(r"^[ \t]*(#{1,6}[ \t].*|\[[^\]\n]+\])[ \t]*$", re.MULTILINE)),
+    ("text_bare_geot", re.compile(r"[가-힣]+ 것[가-힣]*")),
+    ("text_hadoe", re.compile(r"[가-힣]+하되(?![가-힣])")),
+    ("text_middle_dot", re.compile(r"\S*[·ㆍ]\S*")),
+)
 
 
 @dataclass(frozen=True)
@@ -89,6 +104,19 @@ def _problem(problem: Mapping, catalog: Mapping[str, WargameCatalog], unchecked:
             errors.append(FieldError(f"problem.{name}", "required"))
     if "published" in problem and type(problem["published"]) is not bool:
         errors.append(FieldError("problem.published", "not_a_boolean"))
+    for name in TEXT_FIELDS:
+        if isinstance(problem.get(name), str):
+            errors.extend(text_errors(f"problem.{name}", problem[name], TEXT_MAX.get(name)))
+    return errors
+
+
+def text_errors(path: str, text: str, most: int | None) -> list[FieldError]:
+    errors = [FieldError(path, code, (("phrase", found.group(0).strip()),))
+              for code, pattern in TEXT_SLOP for found in (pattern.search(text),) if found]
+    errors += [FieldError(path, "text_screen_word", (("word", word), ("screen", screen)))
+               for word, screen in SCREEN_WORDS if word in text]
+    if most is not None and len(text.strip()) > most:
+        errors.append(FieldError(path, "text_too_long", (("max", most), ("length", len(text.strip())))))
     return errors
 
 

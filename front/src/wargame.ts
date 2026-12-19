@@ -6,6 +6,7 @@ interface Listed {
   lead?: string;
   about?: string;
   host?: string;
+  customers?: boolean;
 }
 
 const known = new Map<string, Listed>();
@@ -29,8 +30,13 @@ export function rememberWargames(listed: ReadonlyArray<Listed> | undefined): voi
     if (!one?.id) continue;
     const kept = { ...known.get(one.id) };
     for (const key of ["name", "lead", "about", "host"] as const) if (typeof one[key] === "string" && (one[key] || key !== "host")) kept[key] = one[key];
+    if (typeof one.customers === "boolean") kept.customers = one.customers;
     known.set(one.id, { ...kept, id: one.id });
   }
+}
+
+export function wargameHasCustomers(wargame: string): boolean {
+  return known.get(wargame)?.customers === true;
 }
 
 export function wargameHost(wargame: string): string {

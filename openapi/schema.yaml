@@ -4150,8 +4150,12 @@ components:
           type: string
         host:
           type: string
+        customers:
+          type: boolean
+          readOnly: true
       required:
       - about
+      - customers
       - host
       - id
       - lead
@@ -6550,6 +6554,12 @@ components:
       - stale_version
       - step_not_allowed
       - suricata_syntax
+      - text_bare_geot
+      - text_hadoe
+      - text_heading
+      - text_middle_dot
+      - text_screen_word
+      - text_too_long
       - too_many
       - tool_unavailable
       - try_running

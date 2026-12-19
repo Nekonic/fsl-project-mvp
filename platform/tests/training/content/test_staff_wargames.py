@@ -264,11 +264,11 @@ def test_an_import_into_a_wargame_kept_from_before_versions_gives_it_its_first_v
             404, "not_found", "into")
 
 
-def test_a_learner_reads_each_wargame_s_name_lead_and_site(source, as_learner):
+def test_a_learner_reads_each_wargame_s_name_lead_site_and_whether_customers_use_it(source, as_learner):
     listed = as_learner.get("/api/wargames/").json()
 
-    assert listed == [{"id": wargame, **example(wargame)["wargame"], "host": f"{wargame}.range.fsl.aps.or.kr"}
-                      for wargame in ("w1", "w2")]
+    assert listed == [{"id": wargame, **example(wargame)["wargame"], "host": f"{wargame}.range.fsl.aps.or.kr",
+                       "customers": True} for wargame in ("w1", "w2")]
 
 
 def test_a_learner_is_refused_every_staff_wargame_call(source, as_learner):

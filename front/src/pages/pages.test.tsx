@@ -374,8 +374,43 @@ describe("result page reads", () => {
   });
 });
 
+describe("RoundLobby rules under a problem", () => {
+  function answering(wargame: string) {
+    history.replaceState(null, "", "/allocations/66?problem=31&matchup=def_vs_bot");
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
+      if (url.startsWith("/api/problems/31/")) return json({ id: 31, wargame, title: "Hold", summary: "Situation lead", body: "Situation body", side: "defence", matchups: ["def_vs_bot"], bot_steps: ["1"] });
+      if (url.startsWith("/api/problems/")) return json([{ id: 31, wargame, title: "Hold", summary: "Situation lead", side: "defence", matchups: ["def_vs_bot"], bot_steps: ["1"] }]);
+      if (url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/") || url.startsWith("/api/wargames/")) return json([]);
+      return json({ allocation: 66, wargame, slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [],
+        objectives: [{ key: "board-auth-user-admin", name: "Admin account" }] });
+    }));
+  }
+
+  it("shows the wargame's objectives and the platform's mistake rule under a problem's situation, so no problem text restates them (user-orders #225)", async () => {
+    rememberWargames([{ id: "w1", customers: true }]);
+    answering("w1");
+    render(<RoundLobby params={{ allocation: "66" }} />);
+    expect(await screen.findByText("Situation body")).toBeTruthy();
+    expect(screen.getByText("Admin account")).toBeTruthy();
+    expect(screen.getByText(t("lobby.mistake_rule"))).toBeTruthy();
+  });
+
+  it("states no mistake rule for a wargame no customer uses, where no mistake is counted", async () => {
+    rememberWargames([{ id: "w9", customers: false }]);
+    answering("w9");
+    render(<RoundLobby params={{ allocation: "66" }} />);
+    expect(await screen.findByText("Situation body")).toBeTruthy();
+    expect(screen.getByText("Admin account")).toBeTruthy();
+    expect(screen.queryByText(t("lobby.mistake_rule"))).toBeNull();
+  });
+});
+
 describe("RoundLobby seats asked", () => {
   it("names the players the result page carried in their seats", async () => {
+    rememberWargames([{ id: "w1", customers: true }]);
     history.replaceState(null, "", "/allocations/65?matchup=pvp&attack=red-one&defence=blue-one");
     const posted: unknown[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

@@ -52,7 +52,7 @@ class Invalid(DomainError):
         "unknown_field", "unknown_wargame", "wargame_not_checked",
         "matchup_not_allowed", "missions_need_attack_seat", "one_bot_step",
         "name_taken", "unknown_step", "step_not_allowed",
-        "problem_not_allowed", "not_a_check", "not_a_key", "duplicate_key", "loot_format", "loot_not_accounts", "same_account", "creator_unseated", "wrong_password",
+        "problem_not_allowed", "text_heading", "text_bare_geot", "text_hadoe", "text_middle_dot", "text_screen_word", "text_too_long", "not_a_check", "not_a_key", "duplicate_key", "loot_format", "loot_not_accounts", "same_account", "creator_unseated", "wrong_password",
     })
 
 

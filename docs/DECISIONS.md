@@ -141,10 +141,12 @@ in the same commit. Below it the entries are append-only, newest last.
 - No learner screen shows a score or points, and objectives carry no difficulty anywhere (2026-12-08): an objective the attacker took shows 탈취됨 in red text (a penalty loss 방어 실패로 잃음), one not taken shows nothing, and the result and debrief tables head the column 탈취 with O or an empty cell, beside the detection and response marks; the result's 탈취 시각 column gives when the data left (2026-12-11). (2026-12-06, 2026-12-08, 2026-12-11)
 - Everything on a screen, a learner's or staff's, has a reason the person looking at it needs it; an item nobody can give that reason for is removed, not kept as a label (the user, 2026-12-08: "화면에는 다 이유가 있어야해", on the attack bot cards and the ATT&CK labels). (2026-12-08)
 - An imported problem lands unpublished, and the import screen says so. (2026-12-01)
+- Staff screens call a thing what practitioners call it, one name each: 학습자 역할 (the problem's `side`), 봇 난이도 (공격 봇 난이도 and 방어 봇 난이도 by the learner's role; values 1단계 to 3단계), WAF와 IDS 설정 (the posture list page, the problem field and its stock option 기본), and 삭제 on every button that takes a row away. (2026-12-19)
+- A problem's title, summary and body say only the situation the learner faces; the round form shows the wargame's objectives under the text, and the mistake rule from the platform's own string when a human defends a wargame with customers, for a problem as for 1:1. Saving a problem refuses a heading line, the bound noun 것, a -하되 join, a middle dot, a word the screen does not use (정상 사용자, 정상 회원, AI 공격자, AI 방어자, AI 관제 요원, 경보, SQL 삽입), a summary over 60 and a body over 500 characters. (2026-12-19)
 - Staff read every kept round on 기록; a learner reads only their own rounds of published problems. (2026-12-04)
 - The defence console frames the real tools: Kibana is its first tab and it has no alert or traffic table of its own; the alerts and traffic APIs stay for bots, staff and tests. (2026-12-03)
 - The defence console has no IDS rule pane, WAF pane, rule test pane or test button: its left menu is Kibana, 구성도 and 터미널, it has no right column, and the defence API has no call that reads, checks, tests or applies rules; rules change only in the two terminals, for a human and for the AI defender alike. (2026-12-06)
-- A list page (계정 관리, 문제 관리, 방어 설정, range, 기록, 내 PC 접속) carries no page title, since the top menu and the breadcrumb name it; its action buttons sit right on the first row. Only the home page's hero and tiles carry an icon. (2026-12-06)
+- A list page (계정 관리, 문제 관리, WAF와 IDS 설정, range, 기록, 내 PC 접속) carries no page title, since the top menu and the breadcrumb name it; its action buttons sit right on the first row. Only the home page's hero and tiles carry an icon. (2026-12-06)
 - The home page keeps its design: the hero with the illustration, the groups 내 range와 라운드, 참여할 수 있는 라운드, 문제 and 지난 라운드 with no count in their titles, the wargame heads with their eyebrow, tiles with the colour band, icon and hover lift, and the brand mark in the top bar; only its text follows the 2026-12-03 rulings. A state badge shows only while something is in progress. (2026-12-03, 2026-12-06, 2026-12-12)
 - The learner map draws every link solid; hovering a device changes colour and width only, with nothing moving. (2026-12-03)
 - The learner map keeps the 2026-12-03 layout (dark dotted canvas, segment boxes, address chips beside the links) and wears AWS (aws4) service tiles as draw.io v32.7.4 draws them, the same on both consoles: Kali client, router router, switch transit_gateway, WAF waf, IDS network_firewall, web server traditional_server, DB generic_database, log server cloudwatch_logs. The user chose them from the draw.io sets: "AWS (aws4) 서비스 타일로 하자. 그나마 낫다"; the Cisco 2019 icons and the Toss style B redraw were rejected ("구성도 누가 이렇게 하라고 했냐"). The defender's map carries no Kali address. (2026-12-03)
@@ -17528,3 +17530,60 @@ building on press and deleting on close is a means, not a rule: each learner mus
 reproducible as a fresh build (no nginx or ModSecurity logs, no packet captures, no Suricata state, no shell history,
 fresh secrets and target data from an earlier learner), without stacks standing idle all day. A mechanism that gives
 that state at least as reliably and faster replaces it (user-orders #226).
+
+## 2026-12-19 — Staff labels say what practitioners say; a problem's text holds only the situation and saving refuses the slop classes (user-orders #224, #225)
+
+The user, looking at the staff problem editor: "학습자 자리 / 시작 방어 설정 / 방어 봇 단계 / 야 이건 뭐말하는거야 /
+방어 봇 단계는 이해는 할 수 있겠는데 야 누가 이런말을써? / 단계 추가에서 빼기는 왜있어? 보통 삭제라 하지 않나? /
+그리고 내가 항상 말하지만 이 '것' 관련해서 좀 주의하라했는데 / 문제 설명이 뭐이리 길어? / WAF와 IDS로 공격을 탐지하고
+차단하되 정상 사용자는 막지 마세요. 이 표현이 왜 슬롭이고 왜 이걸 그대로 넣었는지, 앞으로 슬롭 어떻게 막을지. /
+[쓸 수 있는 것] 이게 왜 슬롭인지, 왜 이걸 그대로 넣었는지, 앞으로 슬롭 어떻게 막을지."
+
+**Labels (user-orders #224).**
+
+| Before | After | Why |
+|---|---|---|
+| 학습자 자리 | 학습자 역할 | The field picks the role the learner plays (공격, 방어, 둘 다); 자리 was the code's `seat` translated |
+| 시작 방어 설정 (field), 방어 설정 (menu, page), 새 방어 설정 | WAF와 IDS 설정, 새 설정; the field's empty option 없음 → 기본 | The thing is a named set of WAF files and IDS rules; 방어 설정 named no tool. 없음 read as "no WAF", while the round then starts from the wargame's own IDS rules and the stock WAF files, which the posture list already calls 기본 |
+| 봇 단계, 공격 봇 단계, 방어 봇 단계 | 봇 난이도, 공격 봇 난이도, 방어 봇 난이도 (values 1단계-3단계 stay) | The user called the bot's strength 난이도 on 2026-11-24 ("난이도별 속도"); review r25 (2026-12-03) had picked 봇 단계 only because 난이도 then also named an objective's weight, which 2026-12-08 deleted |
+| 빼기 (row buttons in the wargame and mission editors) | 삭제 | The button takes a row away; 삭제 is the word, and the editor's own delete button already said it |
+| 보내는 것 (wargame request kind) | 종류 | A bare 것 label, the class the user named |
+
+`front/src/wording.test.ts` holds each name (`ONE_NAME_EACH`: 봇 난이도 over 봇 단계, 학습자 역할 over 학습자 자리,
+WAF와 IDS 설정 over 방어 설정), refuses a string ending in a bare 것 and any 빼기, and adds 하되 to the quoted slop.
+
+**Why the two texts were slop.**
+
+- "WAF와 IDS로 공격을 탐지하고 차단하되 정상 사용자는 막지 마세요." packs two orders into one sentence with -하되,
+  the join the wording skill of the time listed by name ("가운뎃점으로 이은 줄임말: \"탐지·차단하되\"", and "한 문장에 규칙
+  여러 개 몰아넣기"; `korean-slop` now holds both); 정상 사용자 is not the screen's word (정상 고객, the skill's fixed names, and `QUOTED_SLOP` in
+  `front/src/wording.test.ts` already held 정상 사용자); it restates a rule the platform applies to every round; and with
+  the first sentence the summary ran 77 characters, where the summary is the one heading line of the memo.
+- "[쓸 수 있는 것]" is the 것 label the output style forbids since 2026-12-05 ("~한 것 이름표 … 누가 지운것이라는 말을 …
+  ai한테만 들어봤어"), and the section under it told the learner which terminal and which reload command they have,
+  which the console already shows. Problem 43's body ran 1,669 characters in five sections, four of them platform rules.
+
+**Why they went in.** On 2026-11-27 an agent drafted the problems from a brief that asked the body to tell "what counts
+(objectives …, detection/response marks, that blocking normal traffic counts as 오탐), and the tools they have" and
+that named "탐지·차단 등 현업 표기" as the usage to follow; its script carried a `DEFENCE_SCORING` template, so every
+problem got its own copy of the rules. The texts reached the store through the staff API, and nothing that checks wording
+ever reads them: `front/src/wording.test.ts` scans `strings/console.json` only, the reply hooks read chat replies only,
+and the 2026-12-02 slop sweep read the four published problems and skipped the rest, 43 among them. Each rule change
+since then needed a hand edit of every copy (user-orders #169 on 2026-12-07, the deny wording on 2026-12-08), and the hand
+edits missed copies: problem 20 said nothing about mistakes although w2 has had customers since 2026-12-09 (#189), and
+problem 43 still read "조회·검색·정렬·댓글" after #169 recorded its middle dot as fixed.
+
+**What changes.**
+
+- The round form shows, under a problem's text as under 1:1's wargame text, the wargame's objectives and the
+  platform's one-line mistake rule (`lobby.mistake_rule`) when a human defends and the wargame has customers
+  (`customers` on `GET /api/wargames/`, from `benign_requests`). 1:1 on a wargame with no customers no longer shows the
+  mistake rule.
+- Saving a problem (create, update, import) refuses, per field, a heading line (`text_heading`), the bound noun 것
+  (`text_bare_geot`), a -하되 join (`text_hadoe`), a middle dot (`text_middle_dot`), a word the screen does not use
+  (`text_screen_word`: 정상 사용자, 정상 회원, AI 공격자, AI 방어자, AI 관제 요원, 경보, SQL 삽입) and a summary over 60 or a
+  body over 500 characters (`text_too_long`), in `domain/problems.text_errors`. The caps: the rewritten summaries run
+  31-42 characters and the bodies 169-300; 60 refuses a second sentence packed into the summary (the old ones that did
+  ran 67-82), and 500 leaves room for one more paragraph while refusing every body published before (836 and up).
+- Problems 16, 17, 19, 20, 41 and 43 were rewritten through the staff API to the situation alone (backup
+  `~/.cache/fsl-work/backup-safe/problem-texts-1219/`).

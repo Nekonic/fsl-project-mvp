@@ -65,8 +65,8 @@ describe("console wording", () => {
     expect(allEntries().filter(([key, text]) => key.includes("debrief.row.origin") && /배정$/.test(text)).map(([key]) => key)).toEqual([]);
   });
 
-  it("names the bot speed 봇 단계 on the create form, the problem editor and the records alike", () => {
-    expect(t("lobby.step")).toBe("봇 단계");
+  it("names the bot speed 봇 난이도 on the create form, the problem editor and the records alike (user-orders #224)", () => {
+    expect(t("lobby.step")).toBe("봇 난이도");
     expect(t("staff.round.bot_steps")).toBe(t("lobby.step"));
     expect(t("records.col.steps")).toBe(t("lobby.step"));
   });
@@ -133,7 +133,9 @@ const ONE_NAME_EACH: Array<{ kept: string; dropped: RegExp }> = [
   { kept: "기업 사이트", dropped: /홈페이지/ },
   { kept: "출발지 IP", dropped: /출발지(?! IP)(?!IP)/ },
   { kept: "참여", dropped: /참가/ },
-  { kept: "봇 단계", dropped: /봇 난이도|AI 방어자|AI 공격자/ },
+  { kept: "봇 난이도", dropped: /봇 단계|AI 방어자|AI 공격자/ },
+  { kept: "학습자 역할", dropped: /학습자 자리/ },
+  { kept: "WAF와 IDS 설정", dropped: /방어 설정/ },
 ];
 
 describe("one name for each thing", () => {
@@ -258,6 +260,15 @@ describe("console wording slop", () => {
 
   it("passes every console string through the one slop check the rendered staff screens also use", () => {
     expect(entries.filter(([, text]) => slopIn(text).length > 0).map(([key, text]) => `${key}: ${slopIn(text).join(", ")}`)).toEqual([]);
+  });
+
+  it("labels nothing with a bare 것 such as 보내는 것 or 쓸 수 있는 것 (user-orders #225)", () => {
+    expect(entries.filter(([, text]) => /\s것$/.test(text.trim())).map(([key]) => key)).toEqual([]);
+  });
+
+  it("names a delete button 삭제 wherever it takes a row away, never 빼기 (user-orders #224)", () => {
+    expect(t("staff.remove")).toBe(t("staff.delete"));
+    expect(entries.filter(([, text]) => text.includes("빼기")).map(([key]) => key)).toEqual([]);
   });
 
   it("keeps none of the phrases the user quoted as slop", () => {

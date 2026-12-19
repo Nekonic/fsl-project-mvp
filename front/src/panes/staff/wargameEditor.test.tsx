@@ -519,9 +519,10 @@ describe("wargame editor", () => {
   it("shows why a wargame in use cannot be deleted", async () => {
     serve((method, url) => (method === "DELETE" && url === "/api/staff/wargames/w1/" ? json({ errors: [{ path: "", code: "in_use" }] }, 409) : undefined));
     const page = render(<WargameEditor wargameId="w1" onSaved={() => undefined} onChanged={() => undefined} onDeleted={() => undefined} />);
-    await vi.waitFor(() => expect(buttonsNamed(page.container, t("staff.delete"))).toHaveLength(1));
-    fireEvent.click(buttonsNamed(page.container, t("staff.delete"))[0]!);
-    fireEvent.click(buttonsNamed(page.container, t("staff.delete_confirm"))[0]!);
+    const editorActions = () => page.container.querySelector(".editor-actions") ?? page.container;
+    await vi.waitFor(() => expect(buttonsNamed(editorActions(), t("staff.delete"))).toHaveLength(1));
+    fireEvent.click(buttonsNamed(editorActions(), t("staff.delete"))[0]!);
+    fireEvent.click(buttonsNamed(editorActions(), t("staff.delete_confirm"))[0]!);
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.in_use")));
   });
 });

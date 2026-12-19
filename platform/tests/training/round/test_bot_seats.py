@@ -102,7 +102,7 @@ BOT_SEAT_SAID = {Side.ATTACK: "공격 봇", Side.DEFENCE: "방어 봇"}
 
 def test_the_readme_has_a_step_picked_for_every_seat_a_bot_takes():
     seats = {side for players in PLAYERS.values() for side, kind in players.items() if kind == BOT}
-    said = [line for line in (ROOT / "README.md").read_text(encoding="utf-8").splitlines() if "봇 단계" in line]
+    said = [line for line in (ROOT / "README.md").read_text(encoding="utf-8").splitlines() if "봇 난이도" in line]
 
     assert set(BOT_SEAT_SAID) == seats and said
     assert [line for line in said if any(word in line for word in BOT_SEAT_SAID.values())

@@ -115,8 +115,8 @@ describe("every path a problem import can refuse", () => {
   it("never repeats the field's name in the message of an unknown value", () => {
     const repeated: Array<[string, string, string]> = [
       ["problem.wargame", "unknown_wargame", "워게임"],
-      ["round.posture", "unknown_posture", "방어 설정"],
-      ["round.bot_steps[0]", "unknown_step", "봇 단계"],
+      ["round.posture", "unknown_posture", "WAF와 IDS 설정"],
+      ["round.bot_steps[0]", "unknown_step", "봇 난이도"],
     ];
     for (const [path, code, noun] of repeated) {
       expect(fieldName(path)).toContain(noun);

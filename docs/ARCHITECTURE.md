@@ -139,11 +139,14 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 
 ### 문제(스태프)
 
-문제는 워게임, 학습자 자리(방어, 공격, 둘 다), 봇 단계 하나, 시작 방어 설정(posture), 제한 시간(화면은 분, 문서는
-`time_limit_s`), 제목과 설명을 정합니다. 미션 단계는 학습자 자리에 공격이 있을 때만 넣습니다. 학습자 자리에서 대전
+문제는 워게임, 학습자 역할(방어, 공격, 둘 다), 봇 난이도 하나, WAF와 IDS 설정(posture), 제한 시간(화면은 분, 문서는
+`time_limit_s`), 제목과 설명을 정합니다. 미션 단계는 학습자 역할이 공격이나 둘 다일 때만 넣습니다. 학습자 역할에서 대전
 방식이 나오고(`domain/problems.matchups_for`: 방어는 `def_vs_bot`, 공격은 `atk_vs_bot`, 둘 다는 둘 모두), 문제는 워게임의
 목표를 모두 씁니다. 룰 테스트는 워게임의 공격 케이스를 모두 다시 보내고, 고객은 워게임의 정상 요청을 되풀이해
 보냅니다. 규칙은 `docs/DECISIONS.md` 2026-12-08 「A problem names wargame, learner seat, bot step, ...」.
+제목, 요약, 본문은 학습자가 놓인 상황만 씁니다. 목표 목록과 실수 규칙은 라운드 만들기 화면이 워게임 목록의 `customers`와
+대전 방식을 보고 플랫폼 문구로 보여 줍니다. 저장할 때 `domain/problems.text_errors`가 제목 줄, 의존 명사 '것', '-하되',
+가운뎃점, 화면에 없는 낱말, 60자 넘는 요약과 500자 넘는 본문을 거절합니다(DECISIONS 2026-12-19).
 
 - git 저장소에는 문제가 없음. 예전 레슨 F1~F6, 과정 c1, c2, 시나리오 1.1~4.1은 지웠음.
 - 문제 본문은 DB에만 있음. 다른 환경으로 옮길 때는 내보내기(`/api/staff/problems/<id>/export/`)와
@@ -156,7 +159,7 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 | 스태프 API | 용도 |
 |---|---|
 | `GET\|POST /api/staff/problems/`, `GET\|PUT\|DELETE /api/staff/problems/<id>/` | 문제, 라운드 설정, 시작 posture를 한 문서로 저장. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`. 읽은 문서의 `start_posture.revision`이 그 posture의 지금 `revision`과 다르거나 그 이름의 posture가 없어졌으면 저장(`POST`도)은 `409 stale_revision`(`path: start_posture`)이고 posture를 덮어쓰지 않음. `revision` 없는 `start_posture`(가져오기, 내보낸 문서)는 이름으로 써서 내용이 바뀌면 `revision`이 늘어남 |
-| `GET\|POST /api/staff/postures/`, `GET\|PUT /api/staff/postures/<id>/` | 시작 방어 설정(Suricata 룰, WAF 파일 텍스트). 저장할 때마다 `revision`이 늘고, `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision` |
+| `GET\|POST /api/staff/postures/`, `GET\|PUT /api/staff/postures/<id>/` | WAF와 IDS 설정(Suricata 룰, WAF 파일 텍스트). 저장할 때마다 `revision`이 늘고, `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision` |
 | `GET\|POST /api/staff/wargames/`, `GET\|PUT\|DELETE /api/staff/wargames/<id>/` | 워게임 목록(`include_deleted=true`면 지운 것도, `deleted`에 지운 시각, 사이트 주소 `site`), 만들기, 읽기, 고치기, 지우기. 만들거나 문서를 바꾸면 버전이 하나 늘고 그 버전은 `unchecked`. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`. 문제나 열린 할당(점검 중인 것 포함)이 쓰는 워게임은 `409 in_use`로 지우지 않음. 라운드 기록도 라운드용 할당도 없던 워게임은 버전, 닫힌 점검 할당, posture, `/data/probes/<id>/`와 함께 행을 지워 번호를 돌려주고, 쓰인 적 있는 워게임은 `deleted`에 시각만 찍음 |
 | `GET /api/staff/wargames/<id>/export/`, `POST /api/staff/wargames/import/` | 워게임 내보내기와 가져오기. 가져온 문서는 다음 번호를 받고 `unchecked` 버전으로 저장됨. `?into=<id>`는 버전이 없는 워게임에 첫 버전을 넣음 |
 | `GET /api/staff/images/` | 클라우드의 active Glance 이미지(target 이미지 고르기) |
@@ -260,7 +263,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                problems.py(문제 검증)  round_rules.py(매치업, 단계, 종료 조건)
                missions.py(미션 단계의 검사 형식, 기록으로 단계 완료 판정, 워게임 기본 단계는 샌드박스에서만, 문제가 정한 단계는 모든 대전 방식에서 보임)
                addresses.py(라운드마다 출발지·고객 주소 무작위 추첨)
-               bots.py(봇 단계)
+               bots.py(봇 난이도)
                scoring/  correlate.py  metrics.py(케이스별 알림과 corroborated, 출발지별 자유 행동)  corroborate.py  objectives.py
                          fall.py(loot로 잃은 목표의 시각: 값이 담긴 응답, 고른 행동, 제출 순)
   users/       accounts.py(로그인, 가입, 승인, 삭제. 가입은 이메일 필수이고 `CR_SIGNUP_FROM`에 적은 대역에서 온 요청만, 사용 중지는 DisabledAccount로 승인 대기와 구분)  turnstile.py(Cloudflare Turnstile siteverify 호출 하나, 키가 없으면 꺼짐)  permissions.py(SessionAuthentication, CsrfChecked, IsStaff)
@@ -308,7 +311,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                trials.py(보내 보기: 워게임마다 작성용 range 하나, 요청 하나를 보내 응답, 표식으로 찾은 알림, 털린 목표를 돌려줌)
                scratch.py(스태프 계정과 봇만 플레이한 워게임을 라운드와 기록까지 통째로 지움. manage.py remove_scratch_wargame)
                스태프 문제와 워게임 API, 학습자 읽기 API
-               bot_catalog.py(steps.yaml 봇 단계 3개 읽기)
+               bot_catalog.py(steps.yaml 봇 난이도 3개 읽기)
     round/     allocation.py  할당 열기, 하트비트, 닫기, 만료(만료 타이머, 하트비트와 열기 때도 만료된 할당 닫기)
                lifecycle.py   라운드 만들기, 참가, 시작, end_if_due(끝낼 조건을 보고 끝냄), 종료와 끝난 뒤 읽기(FINAL_READS), 판정, 기권, 점수
                auth.py        PlayerTokenAuthentication, IsPlayer(side), InRound, IsOperator, OnAllocation
@@ -378,13 +381,13 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                Brief(useRoundBrief: 메모에 보일 라운드 문제나 워게임 설명, 대기실의 ProblemText)  Mistakes(사람 방어자의 실수 줄을 만드는 addressList, mistakeText, mistakeLines. 결과 화면의 Score가 씀)
                registry.ts  패널 id → 컴포넌트 표
                staff/  ProblemList  ProblemEditor(직접 해보기 포함)  ProblemImport(문제 JSON 가져오기)  PostureList  PostureEditor
-                       MissionsEditor(문제의 미션 단계는 학습자 자리에 공격이 있을 때만, 워게임의 샌드박스 미션 단계)
+                       MissionsEditor(문제의 미션 단계는 학습자 역할이 공격이나 둘 다일 때만, 워게임의 샌드박스 미션 단계)
                        WargameList(워게임 목록, 워게임 JSON 가져오기)  WargameEditor(워게임 문서 한 장과 점검)
                        WargameRequests(정상 요청, 공격 요청, 보내 보기 응답)  wargameRange.ts(작성용 range와 점검 읽기)
                        CheckPanel(점검 버튼과 결과: 묶음 넷, 실패한 묶음만 펼침, 알림은 엔진 이름과 룰 번호)
                        wargameDocument.ts(워게임 문서 타입, 요청을 HTTP 원문으로 읽고 쓰기, 목표에서 판정 파일 계산)
-                       document.ts(문제와 posture 문서의 타입, 빈 라운드 설정, 분과 초, 학습자 자리에 맞춘 봇 단계 이름, 워게임별 묶기)
-  src/pages/   얇은 배치: 어떤 패널을 어디에 둘지. Login  Signup  Home  RoundLobby(대전 방식, 봇 단계)
+                       document.ts(문제와 posture 문서의 타입, 빈 라운드 설정, 분과 초, 학습자 역할에 맞춘 봇 난이도 이름, 워게임별 묶기)
+  src/pages/   얇은 배치: 어떤 패널을 어디에 둘지. Login  Signup  Home  RoundLobby(대전 방식, 봇 난이도)
                RoundAttack(샌드박스 라운드면 두 경로 모두 SandboxConsole)  RoundDefence  Result(복기 링크)  Debrief(복기: 봇, 의도, 타임라인, 점수)
                Records(내 기록 목록과 기록 한 건)  Access(VPN 프로필, 워게임별 공격 대상 주소, kali SSH 설정)
                Password(비밀번호 바꾸기. 바꿔야 하는 계정은 바꾸기 전까지 대부분의 API가 `password_change_required`로 거부됨)
@@ -607,8 +610,8 @@ sequenceDiagram
 | `match` | `/api/rounds/<r>/events/stream/?after=&tail=` | 같은 피드의 SSE 스트림(`round_event_stream`, `telemetry/stream.py`). 처음에 `state`(커서, `judged`, `settled`)를 보내고, 이벤트가 쌓이면 바로 `id:`를 붙여 보냄. 쌓을 때 라운드마다 하나인 condition(`telemetry/events.tell`, commit 뒤)이 깨움. 30초마다 keep-alive 주석. 다시 붙으면 브라우저가 보내는 `Last-Event-ID` 뒤부터 이어 보냄. 라운드가 판정되고 아직 쓰는 봇 실행이 없으면 `settled`를 보내고 끝냄. 공격 쪽 스트림은 깰 때마다 명령 기록과 미션 단계를 읽음. nginx는 이 경로와 할당·스태프 range 스트림만 `proxy_buffering off`, waitress는 스트림이 스레드를 하나씩 잡으므로 `--threads=48` |
 | `attack` | `/api/rounds/<r>/attack/{state,cases,requests,tools,tools/<run>,loot,origins/next,origins/choose,terminal}/` | 공격 API. 성공 응답에 `remaining`, 모든 응답에 `X-Origin`, `X-Origins-Left` |
 | `defence` | `/api/rounds/<r>/defence/{state,alerts,traffic,ids/rules/versions,ids/rules/versions/<n>,ids/terminal,waf/versions,waf/versions/<n>,waf/terminal,kibana}/` | 방어 API. 룰을 읽고 검사하고 테스트하고 쓰는 경로는 없음(룰은 터미널에서 바꿈). `alerts`, `traffic`은 `telemetry/views.py`, 나머지는 `training/defence`. `alerts`는 `after`면 오래된 것부터 커서 뒤를, `before`(0이면 맨 앞)면 최신부터 그 id 앞을 돌려주고, 둘 다 필터에 맞는 전체 수 `total`과 남은 것이 있는지 `more`를 붙임 |
-| `catalog`, `staff` | `/api/wargames/`, `/api/problems/`, `/api/staff/problems/…`, `/api/staff/postures/…`, `/api/staff/wargames/` | 학습자 워게임 목록(`pvp`를 여는 곳), 문제 읽기와 작성. 학습자 문제 목록에 허용 대전 방식과 봇 단계 |
-| `match` | `/api/bot-steps/`, `/api/rounds/<r>/debrief/` | 봇 단계 표(로비), 끝난 라운드의 복기(진행 중이면 `409 round_running`) |
+| `catalog`, `staff` | `/api/wargames/`, `/api/problems/`, `/api/staff/problems/…`, `/api/staff/postures/…`, `/api/staff/wargames/` | 학습자 워게임 목록(`pvp`를 여는 곳), 문제 읽기와 작성. 학습자 문제 목록에 허용 대전 방식과 봇 난이도 |
+| `match` | `/api/bot-steps/`, `/api/rounds/<r>/debrief/` | 봇 난이도 표(로비), 끝난 라운드의 복기(진행 중이면 `409 round_running`) |
 | `records` | `/api/records/`, `/api/records/<id>/` | 자기 라운드 기록(점수, 복기). 스태프는 모두 |
 | `bots` | `/api/bot-runs/claim/`, `/api/bot-runs/<id>/{notes,finish}/` | 실행기 전용(실행기 키). 플레이어 토큰으로는 못 부름 |
 
@@ -1026,7 +1029,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 ### 누가 봇 자리를 만들고 띄우나
 
-- 승인된 계정은 누구나 `{step}` 자리(봇 단계로 만든 봇 자리)가 있는 봇 라운드를 열 수 있음(DECISIONS 2026-12-03).
+- 승인된 계정은 누구나 `{step}` 자리(봇 난이도로 만든 봇 자리)가 있는 봇 라운드를 열 수 있음(DECISIONS 2026-12-03).
   이 자리는 플랫폼이 띄움.
 - `{name}` 자리(토큰을 한 번 돌려주는 외부 드라이버)는 스태프만 만듦.
 - 라운드가 시작되면 `training/round/bot_runs.py`가 봇 자리마다 `BotRun`을 만듦.
@@ -1043,7 +1046,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - 실행마다 라운드 이벤트 스트림을 따라감(`bots/rest.py`의 `stream`과 `messages`). `round.ended`나 `round.judged`가 오면
   바로 확인하고, 단계 간격의 확인은 모델이 턴 사이일 때만(스트림이 끊겨 있으면 늘) 읽음.
 - 자식은 relay 주소와 실행 키만 받음. 플레이어 토큰은 relay만 쥠.
-- relay는 플랫폼에 닿기 전에 거부함. 속도를 넘긴 호출은 `429 pace_limited`, 봇 단계가 주지 않는 동작이나
+- relay는 플랫폼에 닿기 전에 거부함. 속도를 넘긴 호출은 `429 pace_limited`, 봇 난이도가 주지 않는 동작이나
   케이스는 `403 not_at_this_step`임.
 - 실행기는 플랫폼을 compose 이름 `http://platform:8000`으로 부름. 그래서 플랫폼 stack이
   `DJANGO_ALLOWED_HOSTS`에 `platform`을 넣음.
@@ -1057,13 +1060,13 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `ended`가 되면 `round_score`를 읽고 의도 메모를 쓰라는 마지막 메시지에 복기 타임라인의 자기 줄을 붙여 보낸 뒤
   입력을 닫음.
 - 방어 봇은 라운드가 끝날 때까지 세션을 그대로 둠. 턴이 끝나도 실행은 이어짐.
-- 실행기는 봇 단계의 `watch_s`(1~3단계 75, 30, 10초)마다 플레이어 토큰으로 `defence_state`, `defence_alerts`,
+- 실행기는 봇 난이도의 `watch_s`(1~3단계 75, 30, 10초)마다 플레이어 토큰으로 `defence_state`, `defence_alerts`,
   `defence_traffic`를 커서를 이어 읽음. 새 알림, 거부, 처음 보는 출발지 주소, 단계 변화가 있으면 그것을 담은
   메시지를 하나 더 보냄(`watch.py`). 알림과 주소는 20개까지 보이고 나머지는 개수만 보임.
 - 단계가 `ended`가 되면 `round_score`를 읽으라는 마지막 메시지를 보내고 입력을 닫음. 그 확인의 알림과 트래픽
   읽기가 실패해도 그렇게 함.
 - `defence_state`가 `401`(실행 토큰 폐기)로 답하면 바로 입력을 닫음.
-- 봇 단계의 턴 수(메시지를 합쳐 셈)나 예산을 다 써도 끝남.
+- 봇 난이도의 턴 수(메시지를 합쳐 셈)나 예산을 다 써도 끝남.
 
 ### 자식 프로세스의 제한
 

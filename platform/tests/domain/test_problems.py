@@ -2,7 +2,7 @@ import copy
 
 import pytest
 
-from domain.problems import TITLE_MAX, WargameCatalog, matchups_for, seat_before_matchups_removed, validate_problem
+from domain.problems import BODY_MAX, SUMMARY_MAX, TITLE_MAX, WargameCatalog, matchups_for, seat_before_matchups_removed, validate_problem
 
 CATALOG = {"w1": WargameCatalog(steps=frozenset({"1", "2"}), takes_loot=True)}
 
@@ -148,3 +148,48 @@ def test_a_published_problem_needs_the_summary_and_body_a_learner_reads_but_a_dr
 def test_a_problem_stored_with_matchups_takes_its_one_matchup_s_seat_and_a_defence_seat_drops_its_steps(
         side, matchups, missions, kept):
     assert seat_before_matchups_removed(side, matchups, missions) == kept
+
+
+def text_refusals(**problem):
+    doc = changed(ROUND, lambda d: d["problem"].update(problem))
+    return [(e.path, e.code, dict(e.params)) for e in validate_problem(doc, CATALOG)]
+
+
+def test_the_summary_the_user_caught_is_refused_for_its_hadoe_its_word_and_its_length():
+    caught = "Django 구버전으로 운영하는 게시판에 AI 공격자가 들어옵니다. WAF와 IDS로 공격을 탐지하고 차단하되 정상 사용자는 막지 마세요."
+
+    assert text_refusals(summary=caught) == [
+        ("problem.summary", "text_hadoe", {"phrase": "차단하되"}),
+        ("problem.summary", "text_screen_word", {"word": "정상 사용자", "screen": "정상 고객"}),
+        ("problem.summary", "text_screen_word", {"word": "AI 공격자", "screen": "공격 봇"}),
+        ("problem.summary", "text_too_long", {"max": SUMMARY_MAX, "length": len(caught)}),
+    ]
+
+
+def test_a_section_label_such_as_the_one_the_user_caught_is_refused_as_a_heading_and_as_a_bare_geot():
+    assert text_refusals(body="[쓸 수 있는 것]\nWAF 터미널") == [
+        ("problem.body", "text_heading", {"phrase": "[쓸 수 있는 것]"}),
+        ("problem.body", "text_bare_geot", {"phrase": "있는 것"}),
+    ]
+    assert [code for _, code, _ in text_refusals(body="## 판정\n탐지 O")] == ["text_heading"]
+
+
+def test_rules_restated_in_the_body_run_past_the_body_cap_the_published_problems_had():
+    restated = "- 목표 달성 전에 그 공격의 출발지 IP를 WAF의 deny로 막았으면 대응 O가 됨\n" * 20
+
+    assert len(restated) > 836 > BODY_MAX
+    assert text_refusals(body=restated) == [
+        ("problem.body", "text_too_long", {"max": BODY_MAX, "length": len(restated.strip())})]
+
+
+def test_hangul_joined_by_a_middle_dot_is_refused():
+    assert text_refusals(body="정상 고객의 게시글 조회·검색·정렬·댓글 요청") == [
+        ("problem.body", "text_middle_dot", {"phrase": "조회·검색·정렬·댓글"})]
+
+
+def test_a_situation_written_plainly_passes():
+    situation = ("w1.range.fsl.aps.or.kr은 회원 수십 명이 글을 읽고 검색하고 댓글을 다는 동네 커뮤니티 게시판입니다. "
+                 "Django 3.2.4와 MySQL로 만들었습니다.\n\n오늘은 코드를 고칠 수 없습니다. 앞단의 WAF와 IDS로 막아야 합니다.")
+
+    assert text_refusals(title="커뮤니티 게시판 방어", summary="공격 봇이 Django 구버전 게시판의 회원 DB를 노립니다.",
+                         body=situation) == []
