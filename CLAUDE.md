@@ -62,65 +62,14 @@ be pulled into engineering choices (2026-10-04: "계속 내가 계속이라고 �
 하지좀 마"); a real ambiguity in the user's own order is still asked
 (2026-12-01: "물어볼꺼 있거나 애매한거는 물어봐줘").
 
-Hooks hold the rest (2026-11-28, `docs/DECISIONS.md`): `.githooks/pre-push`
-(`git config core.hooksPath .githooks`) refuses a push to `dev` whose merge
-with `origin/dev` fails `bin/verify --changed`, a push to `dev` or `main` that
-is not a fast-forward, deleting `dev` or `main`, and a push to `main` whose commit carries no `v*` tag
-that `bin/release-check` passes, and `.githooks/commit-msg`
-refuses a message naming `Claude-Session:`, `Co-Authored-By` or a claude.ai/code
-link (CI checks the pushed commits the same way); a delegation is denied unless
-its brief names `~/.cache/fsl-work/facts.txt` written by `bin/facts` in the
-last 30 minutes; a stop is blocked while a `끝남` row of
-`~/.cache/fsl-work/user-orders.md` has no `검사` or one marked `fast` that fails
-(`bin/orders-check --fast`; the release runs every row); a
-`Replaces:` line in `docs/DECISIONS.md` fails the unit tests while the old form
-is still written. Since 2026-11-30 a version goes to `main` only through the
-`release` skill: a `v*` tag push is refused without its record, while a
-`docs/STATE.md` backlog item lacks a quoted user deferral, while a `진행` or
-`남음` order row lacks `미룸: 사용자 MM-DD "<quote>"` (2026-12-06), and while a user
-ruling lacks its order row (`bin/release-check`); a stop is also blocked by a quoted ruling with no order
-row or a `검사` on `pvp-check` files or on files under `/tmp` or a scratchpad; briefs reaching `/opt/cr` must forbid
-chown, and so must a message to a running agent (SendMessage);
-`pgrep`/`pkill` run with `-f` or `--full` are denied; questions are held to three, each
-recommendation with its basis (the table in that entry). Since 2026-12-05
-`.claude/hooks/open-checks.py` holds a stop while a failed request has not been
-resent with `.claude/bin/probe` (or answered 2xx; a failed ssh only by a
-later ssh that connects), a task ended with failed agents is not named in the
-reply, or an item an agent returned
-as unchecked has had no command run on it (two hours at most; the same open
-items hold a stop once in a row and are checked again at the next reply), and sends back an
-agent report whose unchecked items carry no command it ran and no reason (check
-14). Since 2026-12-12 `.claude/hooks/before-question.py` refuses an
-AskUserQuestion unless `~/.cache/fsl-work/questions.md`, written in the last
-30 minutes, holds a section per question header: the mechanism and how the
-case can happen, each a file:line and a quote that this session's own Read,
-Grep or Bash output showed (or a `코드 없음:` line saying why no code decides
-it yet), a numbered scenario of three steps or more told from the code it
-cites (read, not run), a motive tagged `[실수]` (a learner by accident in
-play), `[일부러]` with what a learner gains in play, or `[설계]` for a
-no-code choice (`[시스템 파괴]`, only someone out to break the system, or a
-gain that is only a debrief mark refuses: not a learner's problem, not
-asked), and the nearest rule quoted from CLAUDE.md, DECISIONS or
-user-orders; the question itself tells the record's steps word for word, no
-code names, at most three questions a call with the recommended option
-first, and no more than 450 characters; the hook checks this form, not
-whether a claim is true. Since 2026-12-15 (user-orders #214, DECISIONS) a
-question the user answered by asking back ("뭔 소리야", "다시", "풀어서",
-no option picked) stays theirs until asked again under its header: a reply
-saying it was not one to ask, or a question saying nothing is left to decide,
-is refused; a question is also refused when it asks to build without saying
-what changes in the result (O/X, 결과), uses the platform's own words (자유
-행동, 선언된, 마커, 이름표, 소진) without their meaning, repeats an answered
-question word for word, or tells a button step without a `front/` citation in
-that step; a reply closing a design with "불가" or "어차피 … 있어야" is refused;
-`.claude/hooks/before-publish.py` refuses a page with more than 60 text blocks
-over 200 characters, and `.claude/hooks/before-drive.py` a Drive file made at
-the root other than `FSL`. Since 2026-12-15 the publish hook also refuses a
-page whose colours are not from a reference palette it declares
-(`<meta name="palette">`, a file under `~/.cache/fsl-work/palettes/`), or that
-holds a gradient, grey text, a coloured glow, a faint black card shadow, text
-under 4.5:1 or too many accent colours (DECISIONS 2026-12-15: "너의 색감은
-슬롭이니까 따로 뭐 레퍼런스를 가져다가 하라고"). Each hook was added
+Hooks hold the rest: `.githooks/` and `.claude/hooks/` each refuse one
+narrow thing and print why; `docs/DECISIONS.md` lists them with the mistake
+behind each (2026-11-28 onward). The ones that shape every task: a push to
+`dev` must be a fast-forward whose merge passes `bin/verify --changed`, a
+version reaches `main` only through the `release` skill, a delegation brief
+names `~/.cache/fsl-work/facts.txt` written by `bin/facts` in the last 30
+minutes and forbids chown under `/opt/cr`, and a question to the user needs
+its record in `~/.cache/fsl-work/questions.md`. Each hook was added
 because a written rule had not stopped a mistake, and each refuses one narrow
 thing; its message says why. When its words seem to ask for more (stop all
 work, ask, wait), do what the user evidently wants: on 2026-12-03 an Esc
@@ -491,19 +440,7 @@ runs after every small fix took whole days (the user, 2026-11-27: "제일 느린
   deletes) and hears the boxes' notices; there is no `refill` service and no
   loop that reads the rounds (2026-12-13, user-orders #210). Local development runs the unit tests, not
   the range. The `build:` keys stay because the CI build test checks them.
-  While reviewing, a deploy refreshes the platform VM in place:
-  `uv run bin/cloud up --refresh --ref <ref>` moves its checkout to the ref,
-  pulls the ref's images and recreates the platform's containers, keeping the
-  store, the volumes and every file's owner. A changed role image, range
-  flavor, `compute.pool` or `compute.max_ranges` goes by a plain
-  `uv run bin/cloud up`, which writes them to the platform VM's
-  `/opt/cr/openstack.env` and recreates `platform`, and an idle
-  slot stack built from other images or flavors is built again. The deploy
-  that goes to gate 2, and a change of `deploy/openstack/platform.yaml` or the
-  platform flavor, rebuilds the VM: `bin/cloud up --replace`
-  (`bin/platform-rebuild`, then the pool converges; a slot stack rendered from
-  the same template, images and flavors stands through) (2026-12-02, the
-  user's ruling; 2026-12-08);
+  How to deploy (refresh, plain `up`, `--replace`) is the `deploy` skill;
   the whole cloud side comes up with `uv run bin/cloud init` (admin, once)
   and `uv run bin/cloud up` from `deploy/openstack/cloud.yaml`, the one file
   of cloud-specific values (no secrets; init writes it from
