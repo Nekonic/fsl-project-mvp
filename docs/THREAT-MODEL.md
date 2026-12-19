@@ -16,8 +16,8 @@ and where they stop.
 | **Threat emulated** | An attacker on the public internet with no account, going after the web application of the wargame in play; the two example wargames are a community board (`w1`) and a WordPress site (`w2`). The attacker takes whatever is exposed. There is no phishing, no insider and no stolen credentials. |
 | **Attacker's position** | Outside the network. The attacker sends from the round's Internet origins, drawn from those the range declares (`platform/sandbox/declaration.yaml`); each origin is its own /24 with a declared country, and GeoIP gives the same country. At the start the attacker has no account on the target, no code running on it and no access to the internal network. |
 | **Command and control** | None. Attack cases are fired from the attacker box (the round's kali VM, `training/attack/cases.py`); a human attacker works from the same box, through the web terminal, the site pane, or their own PC over the account's WireGuard profile or ssh through the platform's jump host, and that traffic leaves kali under its current origin. Nothing left on the target calls back. |
-| **What the attacker is after** | On `w1`, the password hashes in `auth_user`. The attacker steals them and submits them as loot. The platform counts them only if they exactly match the snapshot of `auth_user` taken from the target when the round started (`loot_verified`, `scoring/loot.py`). On `w2`, three changes to the WordPress database, listed in the `objectives` of w2's document (`wargames/w2/wargame.json`): a new administrator account, self-registration turned on, and content written without permission. The platform finds these in `corp-db`'s own binary log of changes since the round started (`effect_observed`, `scoring/effect.py`). |
-| **What the defence has** | Suricata on the slot's infra VM, reading the plain HTTP between the edge, which ends the sites' TLS, and the WAF, and ModSecurity with the Core Rule Set (CRS) in front of the application. Suricata sees every request the edge passed, the ones the WAF then blocks included, and credits each alert to the client address the edge appended to `X-Forwarded-For` (a header from any other sender is not read). The WAF's own logs record what it does: ModSecurity's audit log and nginx's JSON access log of every request (`deploy/roles/waf/sites.conf`), which reach the defender's Kibana. The edge records every request it passes or answers itself, with the WAF's answer and the site's own status the WAF names in `X-Upstream-Status` (`deploy/roles/infra/edge.conf`, index `logs-edge-<slot>`, outside the defender's Kibana); that record is the attacker's requests the judge keeps, and the platform reads no WAF access or error log (2026-12-13). Every round's ModSecurity starts in `DetectionOnly` unless the problem's posture sets the mode: CRS logs and alerts but refuses nothing until the defender sets `SecRuleEngine On` in `crs-setup.conf` and reloads; nginx `deny` and `limit_req` refuse in either mode (`platform/sandbox/crs.py`, DECISIONS 2026-12-06). Both send their alerts to the slot's Elasticsearch index. The defender changes rules only in two shells (the defence API reads the versions, the terminal grants and Kibana; it changes no rule, 2026-12-06): the `analyst` account on the WAF VM, whose sudo allows only `nginx -t`, `-T`, `-s reload` and `systemctl reload nginx`, and the `analyst` account on the infra VM, whose sudo allows only `suricata -T`, `suricata -r` on its own capture, `tcpdump` on the router's `dmz` NIC into its home and `suricatasc -c reload-rules`. The defender edits the CRS setup and exclusion files, the nginx files under `/etc/nginx/defence/` (`deny`, `limit_req`) and the sensor's rule file. A WAF reload goes live as nginx reloads it, refused only for a `limit_req` below the wargame's floor, and says nothing of the normal requests it refuses; the platform replays each version in the background for the response mark (2026-12-06). A human defender's version counts one mistake when its nginx `deny`, or its `@ipMatch` while the engine is On, covers a customer address, or when it can refuse and its replay of the round's benign requests is refused by the WAF; the platform then puts the previous version back while the failed one is still the newest (2026-12-13). An IDS reload goes live with no test and no warning. The defender also reads Kibana (the slot's space), the alert list and the learner map. The defender has nothing else. |
+| **What the attacker is after** | On `w1`, the password hashes in `auth_user`. The attacker steals them and submits them as loot. The platform counts them only if they exactly match the values the wargame's `/opt/range/reset` printed when the round started (`scoring/loot.py`). On `w2`, three changes to the WordPress database, listed in the `objectives` of w2's document (`wargames/w2/wargame.json`): a new administrator account, self-registration turned on, and content written without permission. The target's own `/opt/range/check` reports these from `corp-db`'s binary log since the round started; the platform reads its output (`scoring/effect.py`) and no database itself. |
+| **What the defence has** | Suricata on the slot's infra VM, reading the plain HTTP between the edge, which ends the sites' TLS, and the WAF, and ModSecurity with the Core Rule Set (CRS) in front of the application. Suricata sees every request the edge passed, the ones the WAF then blocks included, and credits each alert to the client address the edge appended to `X-Forwarded-For` (a header from any other sender is not read). The WAF's own logs record what it does: ModSecurity's audit log and nginx's JSON access log of every request (`deploy/roles/waf/sites.conf`), which reach the defender's Kibana. The edge records every request it passes or answers itself, with the WAF's answer and the site's own status the WAF names in `X-Upstream-Status` (`deploy/roles/infra/edge.conf`, index `logs-edge-<slot>`, outside the defender's Kibana); that record is the attacker's requests the judge keeps, and the platform reads no WAF access or error log (2026-12-13). Every round's ModSecurity starts in `DetectionOnly` unless the problem's posture sets the mode: CRS logs and alerts but refuses nothing until the defender sets `SecRuleEngine On` in `crs-setup.conf` and reloads; nginx `deny` and `limit_req` refuse in either mode (`platform/sandbox/crs.py`, DECISIONS 2026-12-06). Both send their alerts to the slot's Elasticsearch index. The defender changes rules only in two shells (the defence API reads the versions, the terminal grants and Kibana; it changes no rule, 2026-12-06): the `analyst` account on the WAF VM, whose sudo allows only `nginx -t`, `-T`, `-s reload` and `systemctl reload nginx`, and the `analyst` account on the infra VM, whose sudo allows only `suricata -T`, `suricata -r` on its own capture, `tcpdump` on the router's `dmz` NIC into its home and `suricatasc -c reload-rules`. The defender edits the CRS setup and exclusion files, the nginx files under `/etc/nginx/defence/` (`deny`, `limit_req`) and the sensor's rule file. A WAF reload goes live as nginx reloads it, refused only for a `limit_req` below the wargame's floor, a change that would blind the platform's records (log directives, includes, a file that is not regular) or a file past the size cap, and says nothing of the normal requests it refuses; the platform replays each version in the background for the response mark (2026-12-06). A human defender's version counts one mistake when its nginx `deny`, or its `@ipMatch` while the engine is On, covers a customer address, or when it can refuse and its replay of the round's benign requests is refused by the WAF; the platform then puts the previous version back while the failed one is still the newest (2026-12-13). An IDS reload goes live with no test and no warning. The defender also reads Kibana (the slot's space) and the learner map. The defender has nothing else. |
 
 ## The stages it reaches
 
@@ -316,9 +316,9 @@ guest, so root on kali cannot change it:
   port, and that egress rule drops it, so no range VM reaches the metadata
   service. The VMs boot from a config drive and do not need it.
 - The edge on the infra VM (nftables, `deploy/roles/infra/edge.nft`) forwards
-  tcp 80 on 121.134.88.42 to the WAF's `dmz` address and lets in from `wan`
-  only replies and that forward, so kali reaches the targets only through the
-  WAF. A spent origin is dropped there, in the `spent` set only
+  nothing from `wan`; it admits tcp 80 and 443 to 121.134.88.42 only from the
+  round's `pool` addresses, where its nginx ends TLS and passes the request to
+  the WAF, so kali reaches the targets only through the WAF. A spent origin is dropped there, in the `spent` set only
   `sandbox/edge.py` writes, which root on kali cannot touch.
 - The WAF sends to the log server from its own address only (port security),
   and the log server relays a sender's lines only under the tags the WAF's
@@ -331,10 +331,9 @@ guest, so root on kali cannot change it:
   runs only the judge files `/opt/range/reset` and `/opt/range/check`, as root,
   and only when root owns the file and no one else may write it
   (`scoring/loot.py`, `scoring/effect.py`).
-- A closed allocation's slot is refilled: the stack is deleted and created
-  again (`sandbox/slot_builds.py`, carried on by the slot's timer in the platform
-  process), so nothing a learner
-  wrote on kali or the WAF reaches the next allocation.
+- A closed allocation's stack is deleted (`sandbox/slot_builds.py`, carried on
+  by the slot's timer in the platform process) and the next allocation gets a
+  newly built one, so nothing a learner wrote on kali or the WAF reaches it.
 - The platform holds the ssh key of the management user on every range VM
   (passwordless sudo): whoever takes the platform container is root on every
   range VM.
@@ -358,7 +357,7 @@ What is tested:
   no open service port on the control network of its own or any other slot;
   a frame from a MAC Neutron did not give kali's port does not reach the
   router. Its last test writes a file on the WAF, closes the allocation and
-  checks that the refilled slot's WAF is a new VM (another boot id) without
+  checks that the next allocation's WAF is a new VM (another boot id) without
   the file.
 
 **Accounts are staff or learner.** Staff (`admin` and any account made staff
@@ -378,7 +377,8 @@ same seat.
   (`training/round/records.py`) for 90 days (`RETAIN_RECORDS_DAYS`):
   with its score and players, readable through `records_list` and
   `record_read`.
-- The alerts stay in Elasticsearch.
+- The alerts stay in Elasticsearch until the `logs-retention` policy deletes
+  their index, 30 days after it rolled over.
 
 **The attacker's actions are only partly recorded.**
 
