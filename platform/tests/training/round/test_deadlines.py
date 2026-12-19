@@ -1,3 +1,4 @@
+import threading
 from datetime import timedelta
 
 import pytest
@@ -339,6 +340,41 @@ def test_a_slot_s_build_is_followed_until_it_settles_and_a_delete_heat_keeps_run
         "a delete Heat kept running past the wait was polled every few seconds for good")
     assert armed(slot_builds.SlotBuild(slot=3, state=slot_builds.DELETING, deadline=clock[0] + 240)) == clock[0] + 240
     assert armed(slot_builds.SlotBuild(slot=3)) is None and 3 not in deadlines.deleting_since
+
+
+def test_a_slot_s_build_takes_one_step_at_a_time_and_a_call_during_a_step_runs_once_after_it(monkeypatch, settings):
+    settings.READ_IN_BACKGROUND = True
+    entered, release, held = threading.Event(), threading.Event(), threading.Lock()
+    inside, most, calls = [0], [0], []
+
+    def advance(number):
+        with held:
+            inside[0] += 1
+            most[0] = max(most[0], inside[0])
+            calls.append(number)
+            first = len(calls) == 1
+        if first:
+            entered.set()
+            release.wait(5)
+        with held:
+            inside[0] -= 1
+        return slot_builds.SlotBuild(slot=number, state=slot_builds.BUILDING, deadline=9e9, stood=True)
+
+    monkeypatch.setattr(deadlines.sandbox, "advance_slot", advance)
+    monkeypatch.setattr(deadlines, "followed", lambda done: None)
+    stepping = threading.Thread(target=deadlines.advance_slot_build, args=(3,))
+    stepping.start()
+    assert entered.wait(5)
+    deadlines.advance_slot_build(3)
+    deadlines.advance_slot_build(3)
+    deadlines.advance_slot_build(4)
+    assert calls == [3, 4], "a second timer or notice for a slot whose step is running waits for that step"
+    assert [thread.name for thread in threading.enumerate() if thread.name.startswith("slot-build")] == [], (
+        "the step runs on the thread of the timer or notice that asked for it")
+    release.set()
+    stepping.join(5)
+    assert calls == [3, 4, 3] and most[0] == 2, (
+        "the calls that came during the step run once after it, and another slot's step is not held back")
 
 
 def test_a_press_follows_its_build_on_the_slot_s_timer_until_the_range_is_ready(as_learner, cloud):

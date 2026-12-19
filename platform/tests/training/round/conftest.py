@@ -38,6 +38,8 @@ def cloud(request, monkeypatch, tmp_path):
     yield made
     deadlines.pool_fills.running.clear()
     deadlines.pool_fills.queued.clear()
+    deadlines.slot_steps.running.clear()
+    deadlines.slot_steps.queued.clear()
     fakerange.HELD.clear()
     site.kept.clear()
     site.jars.clear()

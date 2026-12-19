@@ -47,12 +47,21 @@ class Coalesced:
         self.running: set[Hashable] = set()
         self.queued: set[Hashable] = set()
 
-    def run(self, key: tuple, work: Callable[[], None]) -> None:
+    def claimed(self, key: tuple) -> bool:
         with self.lock:
             if key in self.running:
                 self.queued.add(key)
-                return
+                return False
             self.running.add(key)
+            return True
+
+    def run_here(self, key: tuple, work: Callable[[], None]) -> None:
+        if self.claimed(key):
+            self.drained(key, work)
+
+    def run(self, key: tuple, work: Callable[[], None]) -> None:
+        if not self.claimed(key):
+            return
         if not settings.READ_IN_BACKGROUND:
             self.drained(key, work)
             return
@@ -90,6 +99,10 @@ class Coalesced:
                 with self.lock:
                     self.running.discard(key)
                     self.queued.discard(key)
+
+
+slot_steps = Coalesced("slot-build")
+pool_fills = Coalesced("pool-fill")
 
 
 def round_end(round_id: int) -> tuple:
@@ -419,6 +432,10 @@ def followed(held: slot_builds.SlotBuild) -> None:
 
 
 def advance_slot_build(number: int) -> None:
+    slot_steps.run_here(slot_build_timer(number), lambda: stepped_and_told(number))
+
+
+def stepped_and_told(number: int) -> None:
     try:
         stepped(number)
     finally:
@@ -440,9 +457,6 @@ def stepped(number: int) -> None:
     followed(done)
     if done.state == slot_builds.IDLE:
         fill_soon()
-
-
-pool_fills = Coalesced("pool-fill")
 
 
 def fill_soon() -> None:
