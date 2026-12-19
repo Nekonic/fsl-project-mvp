@@ -885,7 +885,7 @@ def written_in_korean(text: str) -> bool:
 def in_practitioners_words(text: str) -> str:
     for spelled, term in HANGUL_SPELLINGS.items():
         text = text.replace(spelled, term)
-    return ENGLISH_GLOSS.sub("", WENT_LIVE.sub("반영", text))
+    return ENGLISH_GLOSS.sub("", WENT_LIVE.sub("적용", text))
 
 
 def apart(clock: timedelta, other: timedelta) -> timedelta:

@@ -440,7 +440,7 @@ def test_an_ids_version_going_live_does_not_split_a_waf_alert_line():
 
 
 STORED_IN_UTC = "20:32:28(Korean time 05:32:28)에 SQL 주입을 봤고 deny가 라이브가 되기(20:33:18) 전에 05:34:00 에 다시 왔다."
-SHOWN_IN_UTC9 = "05:32:28에 SQL 주입을 봤고 deny가 반영되기(05:33:18) 전에 05:34:00 에 다시 왔다."
+SHOWN_IN_UTC9 = "05:32:28에 SQL 주입을 봤고 deny가 적용되기(05:33:18) 전에 05:34:00 에 다시 왔다."
 NOTED_AT = datetime(2026, 11, 29, 20, 35, tzinfo=timezone.utc)
 
 
