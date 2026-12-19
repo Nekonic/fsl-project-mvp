@@ -161,7 +161,7 @@ objective, the round's end, an alert line or the other side's row), each with it
 (and `until`) cut to the second in UTC+9 as the timeline shows them and a run's `title`, with the case id and alert
 counts left out. The intent note is no free text: it is one line per row the bot acted in, `<row id>: <item>`, a
 short Korean item ending in ~함, ~음 or ~됨 on what the bot meant that action to do, never what came of it, naming no
-time, number, counted word or status code. A defence
+time, count, counted word or status code (the row's denied address and version may be named). A defence
 run stays open until the round ends: every `watch_s` seconds of its step (75, 30 and 10 at steps 1 to 3), while
 the model is between turns, the launcher reads `defence_state`, `defence_alerts` and `defence_traffic` with the
 player token and its own cursors and, when there is a new alert, a refusal, a source address not fed before or a
@@ -223,7 +223,7 @@ sent empty. Before `bot_run_finish` the launcher reads the debrief again and sen
 name one of the row ids it handed the bot, the first line per row (at most 40); the raw closing is kept in the store
 and for `writing`. The debrief shows each line beside its row (`timeline[].intents`, `{side, text}`, one per side),
 and drops a line that is not Korean, is longer than 80 characters, names a Latin word no row shows, holds
-any digit, a counted word (세 번째, 세 계정, 전체) or a result word (확보, 탈취, 덤프함, 잡음, 막힘), sits on a row that
+a digit other than the row's denied address or its version number, a counted word (세 번째, 세 계정, 전체) or a result word (확보, 탈취, 덤프함, 잡음, 막힘), sits on a row that
 is not one of that bot's own actions, says on an apply or refusal row that the step was started (시작함), or is the bot's working talk; it never shows the closing as text, and a bot text
 note made of such lines is not shown as a note. A bot that writes no closing
 in time is stopped as at `CR_BOT_RUN_SECONDS` below, its exit the round's end: the launcher counts from the watch check
@@ -238,7 +238,7 @@ round ends takes the round's end reason as its exit (`forfeit_attack`, `time_lim
 `CLOSING_WAIT`) its debrief line has `writing: true`, the debrief says the bot is still writing, and the debrief and
 record pages read again when the round's event stream tells the run's status (`player.bot_run`, at the claim, a stop and the finish, and once more when `CLOSING_WAIT` runs out with no closing, from a timer the round's end arms, so a launcher that died does not leave the debrief writing) until the closing lands (round 901 opened with no closing for 90 s); the stream stays open until the round is judged and no run is still writing. A run that outlasts `CR_BOT_RUN_SECONDS` (two hours) is stopped as `timed_out`: SIGTERM, which
 `sudo` passes on, then after 15 s SIGKILL to every process of the run's `botN` uid; a launcher that
-restarts marks the runs it held `launcher_restarted`. `CR_BOT_RUNS_MAX` runs at once: 2 in `compose.yaml`, and on the cloud `platform.bot_runs` of `cloud.yaml` (5), which a rebuild and `up --refresh` write into `/opt/cr/.env`. Each run at once plays as one of the image's eight bot users (`bot0` to `bot7`), so 8 is the most: `cloud.yaml` refuses more, and the launcher logs a value above its users (it plays as many as it has) or below 1 (it plays the default 2). The platform reads the same `CR_BOT_RUNS_MAX` with the same bounds and refuses a round's start with `409 bot_runs_full`, starting nothing, while the runs queued or running for running rounds, the runs still writing their closing and the bot seats of other rounds being started already fill it together with the new round's bot seats.
+restarts marks the runs it held `launcher_restarted`. `CR_BOT_RUNS_MAX` runs at once: 2 in `compose.yaml`, and on the cloud `platform.bot_runs` of `cloud.yaml`, which a rebuild and `up --refresh` write into `/opt/cr/.env`. Each run at once plays as one of the image's eight bot users (`bot0` to `bot7`), so 8 is the most: `cloud.yaml` refuses more, and the launcher logs a value above its users (it plays as many as it has) or below 1 (it plays the default 2). The platform reads the same `CR_BOT_RUNS_MAX` with the same bounds and refuses a round's start with `409 bot_runs_full`, starting nothing, while the runs queued or running for running rounds, the runs still writing their closing and the bot seats of other rounds being started already fill it together with the new round's bot seats.
 
 Every approved account may open a round with a launched bot, while the bots run on one person's Claude Code login.
 
