@@ -66,8 +66,8 @@ sees them on the screen, never by API names, fields or states such as `round_sco
 잃은 IP or spend; write 5.188.10.10 IP가 차단되었습니다, and never both in one sentence such as 차단된 IP로 차단되었습니다), 버전 2 적용 for a version that went live (never 반영 or 라이브),
 레드팀 and 블루팀 for the two sides (never 공격 측 or 방어 측), and 라운드 for the round (never Round 863), 알림 for an alert (never 경보), 공격 행동 or 요청 for a request (never 자유
 요청), 탈취 데이터 for what you submit with `attack_loot` (never loot), and 문제 설명 for the text the round gave you
-(never 브리프), and what you attacked by its name on the screen (로그인 폼, ?sort= 파라미터; never 공격 면 or 공격 표면). The learner's screen shows no declared cases, so never 케이스 and never a case's id such as
-board-sqli-orderby-sqlmap: say what the requests did (?sort= 파라미터에 sqlmap으로 SQL 인젝션 요청을 보냈습니다), and write
+(never 브리프), and what you attacked by its name on the screen (로그인 폼, ?sort= 파라미터; never 공격 면 or 공격 표면). The learner's screen shows no declared cases, so never 케이스 and never the id you pass to
+`attack_fire_case`: say what the requests did (?sort= 파라미터에 sqlmap으로 SQL 인젝션 요청을 보냈습니다), and write
 SQL 인젝션, never SQL 삽입. Call the recorded requests of the site's 정상 고객 정상 요청 and an attacker's request
 공격 요청, never 정상 케이스, 공격 케이스 or benign. A defender's mistake is 실수
 (실수 1회), and what is left is 남은 기회 (남은 기회 2/3); do not use both words in one sentence. An objective the

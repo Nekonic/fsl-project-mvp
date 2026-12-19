@@ -1966,7 +1966,7 @@ def test_the_brief_keeps_case_names_reader_instructions_and_unasked_caveats_out_
     asked = " ".join((launcher.ASK_NOTE, launcher.ASK_AGAIN))
 
     assert "케이스 for a case" not in brief
-    assert "never 케이스" in brief and "board-sqli-orderby-sqlmap" in brief
+    assert "never 케이스" in brief and "the id you pass to `attack_fire_case`" in brief
     assert all(slop in brief for slop in ("확인해 보시면 됩니다", "차단 확인.", "로 보인다", "진짜", "탈취 데이터"))
     assert "caveat" in brief and "caveat" in asked
     assert all(word in asked for word in ("never 경보", "never 케이스"))
