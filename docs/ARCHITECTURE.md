@@ -22,7 +22,7 @@
 | 부분 | 어디서 | 하는 일 |
 |---|---|---|
 | 플랫폼 | 플랫폼 VM 하나. `compose.yaml`의 서비스 `platform`, `bots`, `postgres`, `elasticsearch`, `collector`(filebeat), `kibana` | API와 콘솔, range 준비, 봇 실행, 기록, 로그 수집 |
-| range | 할당마다 Heat stack 하나. VM 네 개 | 공격과 방어가 실제로 일어나는 곳 |
+| range | 할당마다 Heat stack 하나. VM 4개 | 공격과 방어가 실제로 일어나는 곳 |
 | `kali` | range의 VM | 공격 박스. 공격 쪽 터미널과 도구, 출발지 주소 |
 | `waf` | range의 VM | nginx와 ModSecurity(CRS). 방어 쪽이 WAF 파일을 고침 |
 | `infra` | range의 VM | edge 라우터와 그 요청 기록, Suricata 센서, 로그 중계, 정상 고객 프로그램 |
@@ -44,7 +44,7 @@
    정상 요청에 대해 아무것도 알려 주지 않음. 사람 방어자가 reload한 WAF 버전의 `deny`가 고객 주소를 덮거나, 막을 수
    있는 버전의 정상 요청 replay가 정상 요청을 막으면 실수로 세고 플랫폼이 직전 버전으로 되돌림.
 5. 라운드의 일은 그 일을 아는 쪽이 부름: 제한 시간과 정상 요청 pass는 플랫폼 안의 타이머, loot 제출과
-   공격 요청 뒤 관찰은 그 요청, 알림 수집은 방어 알림·상태 요청. 주기적으로 라운드를 읽는 루프는 없음.
+   공격 요청 뒤 관찰은 그 요청, 알림 수집은 방어 알림과 상태 요청. 주기적으로 라운드를 읽는 루프는 없음.
 6. 제한 시간, 방어 실패(사람 방어자의 실수 3회), 목표 전부 잃음, origin 소진, 운영자 종료, 기권, 할당 만료로
    라운드가 끝남. 어느 이유든 플랫폼은 공격자를 끊고 `ended`로 바꾼 뒤(`close_round`) 고객 트래픽을 멈추고
    마지막으로 한 번 더 읽음(`end_reads`).
@@ -87,7 +87,7 @@
 
 학습은 실전 라운드로 합니다. 레슨은 다시 만들 예정입니다.
 
-라운드 한 판은 range 하나에서 진행됩니다. range에는 kali, waf, infra, target VM 네 대가 있습니다.
+라운드 한 판은 range 하나에서 진행됩니다. range에는 kali, waf, infra, target VM 4대가 있습니다.
 공격 플레이어와 방어 플레이어가 하나씩 붙고, 플레이어는 사람이거나 봇입니다.
 
 | 매치업 | 공격 | 방어 | 라운드 내용 |
@@ -173,7 +173,7 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 
 ## 단위
 
-`platform/`은 다섯 단위와 함께 쓰는 모듈 셋으로 나뉩니다. `training`은 KYPO의 Training Service를 따른
+`platform/`은 5개 단위와 함께 쓰는 모듈 3개로 나뉩니다. `training`은 KYPO의 Training Service를 따른
 이름입니다(`docs/DECISIONS.md` 2026-11-21).
 
 | 단위 | Django 앱 | 맡는 일 | 모델 |
@@ -484,13 +484,13 @@ sequenceDiagram
   O->>R: POST /api/rounds/<r>/start/
   R->>R: 스냅샷 고정(봇 매치업은 문제, pvp는 워게임)
   R->>D: posture 적용(센서 전부, WAF). posture가 적지 않은 IDS 룰은 slot 기본 룰, WAF 파일은 이미지 그대로의 파일(`crs.stock`)로 되돌린 뒤 버전 1 기록. WAF는 posture가 SecRuleEngine을 적지 않으면 DetectionOnly로 시작
-  R->>S: 판정 파일 reset·check로 baseline 읽기
+  R->>S: 판정 파일 reset과 check로 baseline 읽기
   R->>A: 출발지 pool 채우기(edge의 pool)
   R->>R: Kibana space, infra VM의 고객 트래픽 시작
   loop 라운드가 도는 동안 그 일을 아는 쪽이 부름(주기적으로 라운드를 읽는 루프 없음)
     R->>R: 타이머: 제한 시간(ends_at), 정상 요청 pass(시작 때 바로, 그 뒤 60초마다, pass마다 고객 기록 읽기와 종료 조건)
-    R->>D: 방어 알림·방어 상태 요청이 알림을 수집함
-    R->>S: 공격 요청·케이스, edge의 request-done 알림, kali의 run-exited 알림 뒤 `check` 변경 관찰과 종료 조건, loot 제출 뒤 종료 조건
+    R->>D: 방어 알림과 방어 상태 요청이 알림을 수집함
+    R->>S: 공격 요청과 케이스, edge의 request-done 알림, kali의 run-exited 알림 뒤 `check` 변경 관찰과 종료 조건, loot 제출 뒤 종료 조건
     R->>D: WAF의 waf-reload 알림: 버전 기록, deny 검사, deny가 덮는 출발지 소진, 종료 조건, replay(막을 수 있는 버전이면 실수 검사, 실수면 직전 버전으로 되돌림)
     R->>A: 공격 상태 요청과 공격 자리의 이벤트 읽기가 명령 기록과 임무 단계를 읽음, 도구 출력 요청이 끝난 실행을 닫음
   end
@@ -514,8 +514,8 @@ sequenceDiagram
   보냄.
 - 라운드를 끝내는 조건은 그 일을 아는 쪽이 `lifecycle.end_if_due`로 봄. 제한 시간은 라운드가 `running`이 될 때
   `ends_at`에 거는 타이머(`training/round/deadlines.py`, 스케줄러 스레드 하나인 `cr/clock.py`)이고, 정상 요청 pass는
-  시작 때 바로 한 번, 그 뒤 60초마다 거는 타이머로 pass마다 고객 기록을 읽고 종료 조건을 봄. loot 제출, 공격 요청·케이스와
-  edge의 `request-done`·kali의 `run-exited` 알림 뒤의 관찰, WAF reload 알림과 그 replay도 같은 함수를 부름. `ends_at`이 지난 뒤의 쓰기 요청은 409 `round_closed`로 거절함(`auth.refuse_write`).
+  시작 때 바로 한 번, 그 뒤 60초마다 거는 타이머로 pass마다 고객 기록을 읽고 종료 조건을 봄. loot 제출, 공격 요청과 케이스,
+  edge의 `request-done` 알림과 kali의 `run-exited` 알림 뒤의 관찰, WAF reload 알림과 그 replay도 같은 함수를 부름. `ends_at`이 지난 뒤의 쓰기 요청은 409 `round_closed`로 거절함(`auth.refuse_write`).
   요청은 라운드를 읽지 않음. view(`training/round/views_base.py`의 `RoundAPIView`)는 `reads_on_demand`에 적은
   읽기만 그 요청에서 함: 방어 알림과 방어 상태는 알림 수집, 공격 상태와 공격 자리의 이벤트 읽기는 명령 기록과 임무
   단계. 같은 라운드의 같은 읽기가 이미 돌고 있으면 건너뜀. 플랫폼이 뜨면 `cr/wsgi.py`가 별도 스레드에서
@@ -547,7 +547,7 @@ sequenceDiagram
   그래야 수집기가 멈춘 동안 infra 큐에 쌓인 줄이 stack과 함께 사라지지 않음. 판정은 터미널에서 reload한 WAF 버전 중 replay하지 않은 것을 먼저 replay하고, 다른 replay가 scratch를 쥐고
   있으면 끝날 때까지 기다림. 그다음 라운드를 잡고 세 번째 실수가 먼저였는지 다시 보고(`fail_if_failed_first`, penalty),
   알림을 한 번 더 수집해 목표를 정하고 edge 기록, 명령 기록, 임무 단계를 다시 읽은 뒤 `Round.judged_at`을 적고 `round.judged`를 남기고, 라운드 기록
-  (`records.keep_when_due`)과 점수·복기 미리 계산을 함. 그래서 종료
+  (`records.keep_when_due`)과 점수와 복기 미리 계산을 함. 그래서 종료
   직전에 찍혔지만 늦게 도착한 알림도 점수에 들어가고, 그때까지 점수는 `pending: true`임. 시작 전에 끝난 라운드는
   바로 `judged_at`을 적음. 다른 쪽이 읽는 중이면
   그 읽기가 끝나거나 버려질 때까지 기다렸다가 읽음. 판정 타이머가 울렸을 때 다른 쪽이 라운드를 쥐고 있으면(판정
@@ -560,12 +560,12 @@ sequenceDiagram
   시작한 stack 만들기, 반납된 stack 지우기, 닫던 프로세스가 중간에 멈춘 반납 마저 하기(보류가 끝나는 10분 뒤),
   `compute.pool` 수만큼 다시 만들기는 slot마다 거는 타이머(`deadlines.follow_slot`)가 이어서 함: 누른 프로세스가
   죽은 시작은 `START_HOLD`(120초) 뒤, Heat가 stack을 다 세우기 전에는 5초마다(Heat는 알려 주지 않음), 다 세운
-  뒤에는 박스의 `ready`·`failed` 알림이 올 때만 `WAIT`(30분)까지, 지우는 중에는 3초마다 300초까지, 그 뒤는 다시
+  뒤에는 박스의 `ready`나 `failed` 알림이 올 때만 `WAIT`(30분)까지, 지우는 중에는 3초마다 300초까지, 그 뒤는 다시
   묻는 간격(30초부터 600초까지 늘어남)마다. kali, waf, infra가 모두 `ready`를 보냈는데도 아직 준비되지 않았으면
   5초 뒤 다시 봄. 박스 하나가 `failed`면 그 할당을 닫음. 플랫폼이 뜰 때 만드는 중인 slot마다 한 번 다시 봄. 점검 할당은 만료 120초 뒤 타이머가 끝나지 않은 점검을
   실패로 정리함(`checks.settle`), 닫힌 할당은 `CR_RETAIN_CLOSED_MINUTES` 뒤 타이머가 지움(`deadlines.prune_due`).
 - 화면과 터미널도 아는 쪽이 알림. 할당 스트림(`/api/allocations/<a>/stream/`)과 스태프 range 스트림
-  (`/api/staff/range/stream/`)은 slot의 만들기·지우기 단계, 할당 열기·닫기, 점검 줄 저장, 작성용 range 워게임의 새
+  (`/api/staff/range/stream/`)은 slot의 만들기와 지우기 단계, 할당 열기와 닫기, 점검 줄 저장, 작성용 range 워게임의 새
   버전 저장이 깨움(`deadlines.slot_changed`, `deadlines.allocation_changed`, `cr/changes.py`). 로비는 range를 만드는
   동안과 반납 응답이 늦었을 때만, 스태프 range 화면은 열려 있는 동안, 워게임 편집기는 작성용 range가 열려 있거나
   점검이 도는 동안 스트림을 열고, `state`가 올 때마다 자기 자원을 REST로 다시 읽음. 할당이 닫히고 그 점검도 끝나면
@@ -612,7 +612,7 @@ sequenceDiagram
 | `match` | `/api/allocations/<a>/stream/` | 할당의 SSE 스트림(`allocation_event_stream`, `training/round/watch.py`). 운영자(연 사람이나 스태프)만. 열 때와 그 할당이나 slot이 바뀔 때마다 `state`(`ready`, `closed`, `settled`)를 보내고, 30초마다 keep-alive 주석. 닫히고 점검도 끝나면 `settled`를 보내고 끝냄 |
 | `staff` | `/api/staff/range/stream/` | 스태프 range의 SSE 스트림(`staff_range_stream`). 어느 slot이나 할당이 바뀌어도 `state`를 보냄. 끝나지 않음 |
 | `match` | `/api/rounds/<r>/events/?after=&kinds=` | 커서 피드(`telemetry/views.py`). 종류마다 보는 쪽이 정해짐. `kinds`를 주면 그 종류만 돌려주고 커서는 건너뛴 이벤트 뒤로 옮김 |
-| `match` | `/api/rounds/<r>/events/stream/?after=&tail=` | 같은 피드의 SSE 스트림(`round_event_stream`, `telemetry/stream.py`). 처음에 `state`(커서, `judged`, `settled`)를 보내고, 이벤트가 쌓이면 바로 `id:`를 붙여 보냄. 쌓을 때 라운드마다 하나인 condition(`telemetry/events.tell`, commit 뒤)이 깨움. 30초마다 keep-alive 주석. 다시 붙으면 브라우저가 보내는 `Last-Event-ID` 뒤부터 이어 보냄. 라운드가 판정되고 아직 쓰는 봇 실행이 없으면 `settled`를 보내고 끝냄. 공격 쪽 스트림은 깰 때마다 명령 기록과 미션 단계를 읽음. nginx는 이 경로와 할당·스태프 range 스트림만 `proxy_buffering off`, waitress는 스트림이 스레드를 하나씩 잡으므로 `--threads=48` |
+| `match` | `/api/rounds/<r>/events/stream/?after=&tail=` | 같은 피드의 SSE 스트림(`round_event_stream`, `telemetry/stream.py`). 처음에 `state`(커서, `judged`, `settled`)를 보내고, 이벤트가 쌓이면 바로 `id:`를 붙여 보냄. 쌓을 때 라운드마다 하나인 condition(`telemetry/events.tell`, commit 뒤)이 깨움. 30초마다 keep-alive 주석. 다시 붙으면 브라우저가 보내는 `Last-Event-ID` 뒤부터 이어 보냄. 라운드가 판정되고 아직 쓰는 봇 실행이 없으면 `settled`를 보내고 끝냄. 공격 쪽 스트림은 깰 때마다 명령 기록과 미션 단계를 읽음. nginx는 이 경로와 할당 스트림과 스태프 range 스트림만 `proxy_buffering off`, waitress는 스트림이 스레드를 하나씩 잡으므로 `--threads=48` |
 | `attack` | `/api/rounds/<r>/attack/{state,cases,requests,tools,tools/<run>,loot,origins/next,origins/choose,terminal}/` | 공격 API. 성공 응답에 `remaining`, 모든 응답에 `X-Origin`, `X-Origins-Left` |
 | `defence` | `/api/rounds/<r>/defence/{state,alerts,traffic,ids/rules/versions,ids/rules/versions/<n>,ids/terminal,waf/versions,waf/versions/<n>,waf/terminal,kibana}/` | 방어 API. 룰을 읽고 검사하고 테스트하고 쓰는 경로는 없음(룰은 터미널에서 바꿈). `alerts`, `traffic`은 `telemetry/views.py`, 나머지는 `training/defence`. `alerts`는 `after`면 오래된 것부터 커서 뒤를, `before`(0이면 맨 앞)면 최신부터 그 id 앞을 돌려주고, 둘 다 필터에 맞는 전체 수 `total`과 남은 것이 있는지 `more`를 붙임 |
 | `catalog`, `staff` | `/api/wargames/`, `/api/problems/`, `/api/staff/problems/…`, `/api/staff/postures/…`, `/api/staff/wargames/` | 학습자 워게임 목록(`pvp`를 여는 곳), 문제 읽기와 작성. 학습자 문제 목록에 허용 대전 방식과 봇 난이도 |
@@ -786,7 +786,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   테스트가 돌고 있으면 끝날 때까지 기다림. 라운드가 도는 동안 `defence_state`의 `mistakes.made`는 비어 있고 남은
   기회만 나감.
 - 플랫폼이 직접 불러오는 것(posture, 되돌리기, 점검의 DetectionOnly)만 `crs.apply`가 reload하는 동안 그
-  해시(`crs.loaded_sha`, 방어 파일 다섯 개를 정해진 순서로 `sha256  경로` 줄로 늘어놓은 것의 sha256)를
+  해시(`crs.loaded_sha`, 방어 파일 5개를 정해진 순서로 `sha256  경로` 줄로 늘어놓은 것의 sha256)를
   `/var/lib/cr-reloaded/waf.passed`에 넣었다 뺌. posture를 적용할 때 목록을 비움(`ruletest.forget_passed`).
 - IDS reload는 테스트, 재생, 경고 없이 불러오고 터미널에는 suricatasc의 답만 나옴. IDS 변경은 실수에 들어가지 않음.
   방어자는 `sudo tcpdump`로 자기 홈에 pcap을 남기고 `sudo suricata -r <pcap>`으로 지금 룰에 돌려 볼 수 있음
@@ -839,7 +839,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   시각이 마지막 버전이 마지막으로 읽은 시각(`RuleSet.reload_seen`)과 다르고 내용이 다르면 `source: terminal`인 새 버전으로
   기록함. 내용이 같으면 `reload_seen`만 옮기고, 버전이 적용된 시각(`RuleSet.reloaded`, 처음 기록할 때 한 번만 씀)은
   바꾸지 않음. 그래서 reload한 뒤 플랫폼이 스냅샷을 읽기 전에 파일을 또 고쳐도, 기록되는 것은 reload한 내용이고 고친 파일은
-  그대로 둠. 고치기만 하고 reload하지 않은 것은 돌고 있지 않으므로 기록하지 않음.
+  플랫폼이 건드리지 않음. 고치기만 하고 reload하지 않은 것은 돌고 있지 않으므로 기록하지 않음.
   라운드 시작 때
   posture에 WAF 파일이나 IDS 룰이 없으면 지금 파일을 `source: setup`인 1번 버전으로 기록함.
 
@@ -969,7 +969,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - 고객 요청은 kali를 거치지 않고 infra VM에서 나감. infra는 고객 주소를 dummy 링크 `customers`에 /32로 들고,
   그 주소에서 같은 VM의 edge(라우터 주소 443)로 보냄. 고객 주소는 바깥 NIC로 들어오지 않으므로 `pool`에도 `spent`에도
   들어가지 않고, kali가 고객 주소를 붙여 보내면 `pool` 밖 주소라 edge에서 버려짐.
-- 라운드를 시작할 때 `origins.draw_addresses`가 출발지마다 공격자 주소 하나와 고객·봇 주소를 그 대역의 호스트
+- 라운드를 시작할 때 `origins.draw_addresses`가 출발지마다 공격자 주소 하나와 고객과 봇 주소를 그 대역의 호스트
   가운데에서 무작위로 뽑음(`domain/addresses.py`, 대역 크기 그대로, 한 라운드에서 겹치지 않음, kali의 고정 주소 제외,
   필요한 수보다 호스트가 많지 않은 대역은 전부). 공격자 주소는 kali 인터넷 NIC에 /32로(고정 주소 말고는 지움),
   고객 주소는 infra의 `customers`에 /32로(먼저 비움) 붙이고 `Round.traffic["addresses"]`에 적음. `Origin` 행,
@@ -1060,11 +1060,11 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 ### 실행이 끝나는 때
 
-- 공격 봇도 라운드가 끝날 때까지 세션을 그대로 둠. 실행기가 30초(`watch.DEFAULT_WATCH_S`)마다 `attack_state`를
+- 공격 봇도 라운드가 끝날 때까지 세션을 닫지 않음. 실행기가 30초(`watch.DEFAULT_WATCH_S`)마다 `attack_state`를
   읽어(`watch.EndWatch`), 턴이 끝났는데 라운드가 아직 돌면 계속하라는 메시지(`KEEP_PLAYING`)를 보내고, 단계가
   `ended`가 되면 `round_score`를 읽고 의도 메모를 쓰라는 마지막 메시지에 복기 타임라인의 자기 줄을 붙여 보낸 뒤
   입력을 닫음.
-- 방어 봇은 라운드가 끝날 때까지 세션을 그대로 둠. 턴이 끝나도 실행은 이어짐.
+- 방어 봇은 라운드가 끝날 때까지 세션을 닫지 않음. 턴이 끝나도 실행은 이어짐.
 - 실행기는 봇 난이도의 `watch_s`(1~3단계 75, 30, 10초)마다 플레이어 토큰으로 `defence_state`, `defence_alerts`,
   `defence_traffic`를 커서를 이어 읽음. 새 알림, 거부, 처음 보는 출발지 주소, 단계 변화가 있으면 그것을 담은
   메시지를 하나 더 보냄(`watch.py`). 알림과 주소는 20개까지 보이고 나머지는 개수만 보임.
@@ -1159,7 +1159,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - `deploy/roles/waf/probe.conf`, `probe-upstream.py`: CRS 임시 인스턴스의 설정 틀과 loopback 스텁.
   `/usr/local/share/cr/`에 설치되고 임시 prefix는 `/var/lib/cr-crstest` 아래임.
 - `deploy/roles/waf/analyst.sh`: 방어 쪽 계정 `analyst`. nginx와 CRS 설정과 로그(`adm` 그룹)를 읽고, 방어 파일
-  다섯 개(analyst:analyst 0664)만 쓸 수 있으며(그 디렉터리 셋은 root:analyst 1775라 `sed -i`도 됨. sticky 비트라
+  5개(analyst:analyst 0664)만 쓸 수 있으며(그 디렉터리 3개는 root:analyst 1775라 `sed -i`도 됨. sticky 비트라
   root 소유 CRS 파일은 지우거나 바꿀 수 없고, CRS 룰은 굽기 때 이름으로 불러와(`install.sh`의
   `rules_included_by_name`) 새로 만든 `.conf`는 어디서도 불러오지 않음), `sudo nginx -t`, `nginx -T`, `nginx -s reload`, `systemctl reload nginx`만
   root로 돌림. `nginx`는 sudo의 `secure_path`에서 먼저 찾는 래퍼 `/usr/local/sbin/nginx`이고(`deploy/roles/waf/nginx`),
@@ -1212,7 +1212,7 @@ flowchart TB
     fip --- pnet["cr-platform 네트워크 10.20.0.0/24"]
     pnet --- pvm
     subgraph pvm["VM cr-platform"]
-      platform["platform: API, 채점, ssh 점프, slot stack 만들기·지우기 타이머"]
+      platform["platform: API, 채점, ssh 점프, slot stack 만들기와 지우기 타이머"]
       elk["Elasticsearch, Kibana"]
       collector["collector"]
     end
@@ -1275,12 +1275,12 @@ flowchart TB
 
 | 서비스(컨테이너) | 하는 일 |
 |---|---|
-| `platform`(`cr-platform`) | 콘솔, API, 채점, SSH 점프, WireGuard 중계, 박스 알림 받기(5141/tcp), 모든 타이머(라운드 종료, 판정, 할당 만료, slot 만들기·지우기) |
+| `platform`(`cr-platform`) | 콘솔, API, 채점, SSH 점프, WireGuard 중계, 박스 알림 받기(5141/tcp), 모든 타이머(라운드 종료, 판정, 할당 만료, slot 만들기와 지우기) |
 | `bots`(`cr-bots`) | 대기 중인 봇 실행을 REST API로 가져가 실행마다 Claude Code를 하나 띄움 |
 | `postgres`(`cr-postgres`) | DB |
 | `elasticsearch`, `kibana`, `collector` | 로그 저장, 방어 쪽 Kibana, syslog 수집 |
 
-- 라운드를 끝내는 일, 판정, 할당 만료, slot 만들기·지우기는 `platform` 안의 타이머와 그 일을 아는 요청, 박스 알림이 함.
+- 라운드를 끝내는 일, 판정, 할당 만료, slot 만들기와 지우기는 `platform` 안의 타이머와 그 일을 아는 요청, 박스 알림이 함.
   흐름은 위 "라운드 흐름"에 있음.
 - 라운드 시간은 방어 초기 설정과 baseline 읽기, 출발지 채우기까지 시작 준비가 끝난 때부터 셈.
 
@@ -1375,7 +1375,7 @@ sudo docker compose start platform
 5. 점검 전에 요청을 하나씩 보내 볼 수 있음: `POST /api/staff/wargames/w<번호>/range/`(`staff_wargame_range`)가 최신
    버전으로 작성용 range를 띄우고(이미 있으면 `409`와 그 range), `GET`이 상태(`building`, `ready`, `closed`)를 읽음(짓는
    동안만 range를 살려 둠). `POST .../range/try/`(`staff_wargame_try`)에 `{"kind": "benign"|"attack", "entry": {요청 하나}}`를
-   보내면 정상 요청은 고객 상자에서, 공격 요청은 kali에서 WAF를 거쳐 나가고 응답 코드, 본문 앞부분, 그 요청이 울린 IDS·WAF
+   보내면 정상 요청은 고객 상자에서, 공격 요청은 kali에서 WAF를 거쳐 나가고 응답 코드, 본문 앞부분, 그 요청이 울린 IDS와 WAF
    알림(엔진, 룰, signature마다 한 줄과 건수 `count`), 공격이면 target 판정이 털렸다고 한 목표를 돌려줌. 한 range에서는 한 번에 하나만 보내고, 보내는 중에 또 보내면
    `409 try_running`. 보내 보기는 저장된 최신 버전의 목표로 판정함. 최신 버전이 이미지, 포트, 시작 IDS 룰을 바꿨으면 range 상태의
    `outdated`가 `true`이고 보내 보기는 `409 range_outdated`이므로 닫고 다시 띄움(화면은 보내 보기 때 알아서 함).

@@ -628,6 +628,7 @@ COUNT_WORDS = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6,
 
 
 def test_architecture_counts_the_waf_files_as_the_waf_config_lists_them():
-    said = re.findall(r"(?:방어|WAF) 파일 (\S+) 개", " ".join(ARCHITECTURE.read_text(encoding="utf-8").split()))
+    said = re.findall(r"(?:방어|WAF) 파일 (\d+|\S+) ?개", " ".join(ARCHITECTURE.read_text(encoding="utf-8").split()))
 
-    assert said and {word: COUNT_WORDS.get(word) for word in said} == {word: len(WAF.files) for word in said}
+    assert said and {word: int(word) if word.isdigit() else COUNT_WORDS.get(word) for word in said} == {
+        word: len(WAF.files) for word in said}

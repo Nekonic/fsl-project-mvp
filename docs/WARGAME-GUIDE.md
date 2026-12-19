@@ -84,7 +84,7 @@ W=w1
 | `FLAVOR` | `compute.flavors.target`, 없으면 `dba.small` | 작업용 VM 크기. range의 target과 같아야 디스크가 맞음 |
 | `TAG` | 없음(`dev`의 커밋) | 예제의 컨테이너 이미지 태그. `.github/workflows/images.yml`이 `dev`에 push된 커밋마다 `cr-board`, `cr-corp`, `cr-corp-db`를 그 커밋 이름으로 올림. 자기 서비스면 필요 없음 |
 | `KEY` | `keys.key_file` | 플랫폼 VM과 작업용 VM에 ssh로 들어가는 키 |
-| `W` | 없음 | 만들 워게임 번호. 예제는 `w1`, `w2`. 새 워게임은 비어 있는 가장 작은 번호를 받으므로, 예제 둘만 있는 플랫폼에서 HTTPS 예제는 `w3` |
+| `W` | 없음 | 만들 워게임 번호. 예제는 `w1`, `w2`. 새 워게임은 비어 있는 가장 작은 번호를 받으므로, 예제 2개만 있는 플랫폼에서 HTTPS 예제는 `w3` |
 
 사이트 이름은 `w<번호>.<사이트 도메인>`입니다. 워게임 2처럼 서비스가 자기 이름을 알아야 하면 2단계에서 씁니다.
 
@@ -208,11 +208,11 @@ ssh -i "$KEY" ubuntu@$ADDR "ls /tmp/board"
 
 서비스는 부팅만으로, 인터넷 없이 떠야 합니다. 방식은 둘 중 하나입니다.
 
-- 가) docker compose. 예제 2개가 이 방식입니다. 서비스에 `restart:`를 두지 않고, 부팅 때 systemd 유닛 하나가
+- compose 방식. 예제 2개가 이 방식입니다. 서비스에 `restart:`를 두지 않고, 부팅 때 systemd 유닛 하나가
   `docker compose up -d --wait`로 DB가 healthy가 된 뒤에 웹 서비스를 띄웁니다. Docker의 재시작 정책으로 띄우면
   Docker가 `depends_on`을 보지 않고 모든 컨테이너를 한꺼번에 띄워, 웹 서비스가 DB를 못 찾고 죽었다가 다시 뜨기를
   되풀이합니다(워게임 1에서 30~55초). `pull_policy: never`로 부팅 때 이미지를 받으러 나가지 않습니다.
-- 나) VM에 바로 설치. apt나 설치 스크립트로 깔고 `sudo systemctl enable <서비스>`로 부팅 때 뜨게 합니다. 2.2,
+- VM 설치 방식. apt나 설치 스크립트로 깔고 `sudo systemctl enable <서비스>`로 부팅 때 뜨게 합니다. 2.2,
   2.3을 건너뛰고 2.4로 갑니다.
 
 어느 쪽이든 서비스는 포트 하나로 받습니다. 80, 443, 3000, 5000, 8000, 8080, 8443 중 하나여야 하고, 보통 웹이면
@@ -265,8 +265,8 @@ OpenStack 네트워크의 MTU는 보통 1500보다 작습니다(VXLAN이면 1450
 큰 응답이 range에서 끊깁니다. 로그는 컨테이너마다 20 MB까지만 남겨 1년을 돌아도 디스크가 차지 않게 합니다.
 
 패키지 받는 속도는 미러 상태에 따라 크게 다릅니다. 같은 날 같은 미러에서 한 VM은 88 MB를 13초에, 다른 VM은
-25분에 받았습니다. 2026-12-09에는 작업용 VM 둘 중 하나가 기본 미러(`nova.clouds.archive.ubuntu.com`)에서
-`apt-get update`에만 8분 넘게 걸리고 설치도 멈췄는데, 다른 하나는 같은 명령이 70초에 끝났습니다. 멈춘 듯 느리면
+25분에 받았습니다. 2026-12-09에는 작업용 VM 2대 중 1대가 기본 미러(`nova.clouds.archive.ubuntu.com`)에서
+`apt-get update`에만 8분 넘게 걸리고 설치도 멈췄는데, 다른 1대는 같은 명령이 70초에 끝났습니다. 멈춘 듯 느리면
 Ctrl-C로 끊고 가까운 미러로 바꾼 뒤 위 명령을 처음부터 다시 합니다(그날 바꾼 뒤 74초). 설치 도중에 끊었으면 다시
 하기 전에 `sudo dpkg --configure -a`를 한 번 돌립니다. 역할 이미지를 굽는 `deploy/roles/*/install.sh`도
 이렇게 바꿉니다.
@@ -335,7 +335,7 @@ systemctl is-enabled board-up.service
 
 서비스마다 `Up ... (healthy)`이고 `200`, `enabled`가 나오면 됩니다. 워게임 2는 `corp-up.service`를 봅니다.
 
-### 2.4 나) VM에 바로 설치: 게시판을 HTTPS 443으로
+### 2.4 VM 설치 방식으로 게시판을 HTTPS 443에 올리기
 
 워게임 1과 같은 게시판(`apps/board`)을 컨테이너 없이 설치합니다. MySQL과 nginx는 apt로 깔고, 게시판은 Python 가상
 환경에 넣어 systemd 유닛으로 띄웁니다. nginx가 자체 서명 인증서로 443에서 HTTPS를 받아 게시판(127.0.0.1:8000)에
@@ -771,7 +771,7 @@ openstack image show "$NAME" -c id -f value
 |---|---|---|---|---|
 | 이름 | 학습자가 문제 목록에서 보는 이름. 꼭 씀 | 커뮤니티 게시판 | 기업 사이트 | 커뮤니티 게시판 HTTPS |
 | 사용 기술 | 이름과 같이 보이는 한 줄. 비워도 됨 | Django, MySQL | WordPress, MySQL | Django, MySQL, nginx |
-| 설명 | 학습자가 읽는 사이트 소개. 비워도 됨 | 동네 커뮤니티 게시판 소개 두 문장 | 기업 사이트와 플러그인 소개 | 비움 |
+| 설명 | 학습자가 읽는 사이트 소개. 비워도 됨 | 동네 커뮤니티 게시판 소개 2문장 | 기업 사이트와 플러그인 소개 | 비움 |
 | 이미지 | 6단계에서 만든 이미지. 클라우드의 `active` 이미지 목록에서 고름 | `w1-board-v3` | `w2-corp-v4` | `w3-board-v1` |
 | 포트 | WAF가 요청을 넘길 target의 포트. 2단계에서 서비스가 받는 포트 | 80 | 80 | 443 |
 | 사이트 주소 | 입력칸 없음. 번호로 정해짐. 저장 전에는 받을 번호로 보임 | `w1.range.fsl.aps.or.kr` | `w2.range.fsl.aps.or.kr` | `w3.range.fsl.aps.or.kr` |
@@ -949,7 +949,7 @@ sqlmap -u '{target}/?sort=posts_post.id*' --technique=BT --level=5 --risk=3 --db
 sandbox 라운드에서 학습자에게 보일 공격 단계입니다. 비워도 됩니다. 단계마다 단계 이름, 완료 조건, 경로나
 프로그램을 적습니다. 완료 조건은 요청 경로(그 경로로 요청을 보냄), 명령(그 프로그램을 kali에서 실행함), 탈취
 데이터 제출 중 하나입니다. 워게임 1은 대상 사이트 접속(요청 경로 `/`), nmap으로 포트 스캔(명령 `nmap`), 검색
-페이지에 요청 보내기(요청 경로 `/search/`), sqlmap 실행(명령 `sqlmap`), 탈취 데이터 제출의 5단계입니다.
+페이지에 요청 보내기(요청 경로 `/search/`), sqlmap 실행(명령 `sqlmap`), 탈취 데이터 제출까지 단계 5개입니다.
 
 ### 7.7 HTTPS 예제를 넣는 순서
 

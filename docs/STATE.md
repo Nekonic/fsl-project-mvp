@@ -30,7 +30,8 @@ Other facts live elsewhere, each in one place:
   `bin/cloud up` writes it to the platform VM.
 - **replace**: `bin/cloud up --replace`. It builds a new platform VM and
   carries the store over. An idle slot stack built from other images or
-  flavors is built again by `bin/cloud up`. In the table below it took 12 to 31 minutes.
+  flavors is deleted by `bin/cloud up`, or built again while its wargame is
+  short of its `compute.pool` count. In the table below it took 12 to 31 minutes.
 - **refresh**: `bin/cloud up --refresh`. It moves the platform VM to a new
   commit, pulls that commit's images and recreates its containers. The VM,
   the store and the slots stay.
