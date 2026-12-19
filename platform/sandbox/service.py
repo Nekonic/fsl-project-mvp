@@ -4,9 +4,11 @@ import logging
 import threading
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from cr import errors
 from cr.config import configured
@@ -15,7 +17,10 @@ from sandbox import edge, pool, slot_builds, substrate
 SERVER_STATES = pool.SERVER_STATES
 RETRY_AFTER = 30
 ROOM_REREADS = 2
+DAY_ZONE = ZoneInfo("Asia/Seoul")
 Hold = slot_builds.SlotBuild
+Counts = Callable[[], Mapping[str, int]]
+counted: list[Counts] = [dict]
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +52,16 @@ class Seen:
 
 class RoomUnread(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class Places:
+    slots: int
+    in_use: int
+    most_kept_ready: int
+    kept_ready: int
+    vcpus: int
+    ram_mb: int
 
 
 @dataclass(frozen=True)
@@ -94,8 +109,33 @@ def numbers(whole, stacks: dict[int, tuple[str, str]] | None = None) -> list[int
     return sorted(set(range(1, whole.slots + 1)) | set(standing))
 
 
-def shares(whole) -> dict[str, int]:
-    return dict(getattr(whole, "shares", None) or {})
+def count_by(provider: Counts) -> Counts:
+    before = counted[0]
+    counted[0] = provider
+    return before
+
+
+def shares() -> dict[str, int]:
+    return {wargame: int(count) for wargame, count in counted[0]().items() if count}
+
+
+def built_on(created: str) -> datetime | None:
+    try:
+        made = datetime.fromisoformat(created.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return made if made.tzinfo else made.replace(tzinfo=UTC)
+
+
+def outdated(plan) -> bool:
+    made = built_on(plan.created) if plan.created else None
+    if made is None:
+        return False
+    return made.astimezone(DAY_ZONE).date() < datetime.fromtimestamp(clock(), DAY_ZONE).date()
+
+
+def unusable(plan) -> bool:
+    return bool(plan.stale) or plan.broken or outdated(plan)
 
 
 def standing_stacks(whole) -> dict[int, tuple[str, str]]:
@@ -128,12 +168,12 @@ def stale_stacks(whole, wargame: str, stacks: dict[int, tuple[str, str]], held: 
              and stack == (wargame, pool.READY) and slot_builds.standing(kept, number).state == slot_builds.IDLE]
     if not ready or not hasattr(whole, "plan_slots"):
         return frozenset()
-    return frozenset(number for number, plan in zip(ready, whole.plan_slots(ready)) if plan.stale)
+    return frozenset(number for number, plan in zip(ready, whole.plan_slots(ready)) if unusable(plan))
 
 
 def seen(whole, wargame: str, held: set[int]) -> Seen:
     stacks = standing_stacks(whole)
-    looked = Seen(numbers=tuple(numbers(whole, stacks)), stacks=stacks, shares=shares(whole), most=most_ranges(whole),
+    looked = Seen(numbers=tuple(numbers(whole, stacks)), stacks=stacks, shares=shares(), most=most_ranges(whole),
                   stale=stale_stacks(whole, wargame, stacks, held))
     try:
         likely = opening(replace(looked, room=True), wargame, held)
@@ -146,9 +186,26 @@ def most_ranges(whole) -> int:
     return whole.slots if hasattr(whole, "in_slot") else 0
 
 
-def at_most(most: int, stacks: dict[int, tuple[str, str]], kept, listed) -> bool:
+def taken(stacks: dict[int, tuple[str, str]], kept, listed) -> int:
     owed = {number for number in listed if slot_builds.standing(kept, number).state in slot_builds.OWED}
-    return bool(most) and len(set(stacks) | owed) >= most
+    return len(set(stacks) | owed)
+
+
+def at_most(most: int, stacks: dict[int, tuple[str, str]], kept, listed) -> bool:
+    return bool(most) and taken(stacks, kept, listed) >= most
+
+
+def range_size(whole) -> tuple[int, int]:
+    return whole.range_size() if hasattr(whole, "range_size") else (0, 0)
+
+
+def places(kept_ready: int) -> Places:
+    whole, kept = substrate.whole_range(), store()
+    stacks = standing_stacks(whole)
+    most = most_ranges(whole)
+    vcpus, ram_mb = range_size(whole) if kept_ready else (0, 0)
+    return Places(slots=most, in_use=taken(stacks, kept, numbers(whole, stacks)), most_kept_ready=max(0, most - 1),
+                  kept_ready=kept_ready, vcpus=vcpus * kept_ready, ram_mb=ram_mb * kept_ready)
 
 
 def opening(looked: Seen, wargame: str, held: set[int]) -> Opening:
@@ -222,14 +279,15 @@ def build_wait() -> float:
 
 
 class Choosing:
-    def __init__(self):
+    def __init__(self, name: str = "choosing"):
+        self.name = name
         self.within = threading.Lock()
         self.across = None
 
     def __enter__(self) -> Choosing:
         self.within.acquire()
         try:
-            self.across = slot_builds.across_processes(store(), "choosing")
+            self.across = slot_builds.across_processes(store(), self.name)
             self.across.__enter__()
         except BaseException:
             self.within.release()
@@ -252,12 +310,16 @@ def let_go_of_close_hold(hold: Hold | None) -> None:
         slot_builds.let_go_of_close_hold(store(), hold)
 
 
+def write_now(number: int, write: Callable[[], bool]) -> bool:
+    return write()
+
+
 def short_of_share(whole, kept, wargame: str, slot: int, held: set[int]) -> bool:
-    wanted = shares(whole).get(wargame, 0)
+    wanted = shares().get(wargame, 0)
     if not wanted:
         return False
     stacks = standing_stacks(whole)
-    stale = stale_stacks(whole, wargame, stacks, set(held) | {slot})
+    unfit = stale_stacks(whole, wargame, stacks, set(held) | {slot})
     have = 0
     for number in numbers(whole, stacks):
         if number == slot or number in held:
@@ -265,13 +327,9 @@ def short_of_share(whole, kept, wargame: str, slot: int, held: set[int]) -> bool
         state = slot_builds.standing(kept, number)
         if (state.running and state.wargame == wargame) or (
                 state.state == slot_builds.IDLE and stacks.get(number) == (wargame, pool.READY)
-                and number not in stale):
+                and number not in unfit):
             have += 1
     return have < wanted
-
-
-def write_now(number: int, write: Callable[[], bool]) -> bool:
-    return write()
 
 
 def return_slot(hold: Hold | None, wargame: str, held: set[int] = frozenset(),
@@ -406,13 +464,16 @@ def take_over_closes(held: set[int], unheld: Callable[[int, Callable[[], bool]],
 def fill_pool(held: set[int], unheld: Callable[[int, Callable[[], bool]], bool] = write_now) -> None:
     whole, kept = cloud_range(), store()
     take_over_closes(held, unheld)
-    wanted = shares(whole)
+    wanted = shares()
     stacks = standing_stacks(whole)
     free = [number for number in numbers(whole, stacks) if number not in held]
     states = {number: slot_builds.standing(kept, number) for number in free}
 
     def swapped(number: int, fresh: slot_builds.SlotBuild) -> bool:
-        return unheld(number, lambda: slot_builds.swap(kept, states[number], fresh))
+        if not unheld(number, lambda: slot_builds.swap(kept, states[number], fresh)):
+            return False
+        states[number] = fresh
+        return True
 
     def built(number: int, wargame: str) -> bool:
         return swapped(number, slot_builds.building(clock, number, wargame))
@@ -420,23 +481,35 @@ def fill_pool(held: set[int], unheld: Callable[[int, Callable[[], bool]], bool] 
     def removed(number: int) -> bool:
         return swapped(number, slot_builds.removing(clock, number))
 
+    def rebuilt(number: int, wargame: str) -> bool:
+        if number not in stacks:
+            return built(number, wargame)
+        if not removed(number):
+            return False
+        try:
+            replaced = tuple(ident for _, ident in whole.in_slot(number).reset_slot())
+        except Exception:
+            logger.exception("deleting slot %s's stack before it is built again failed", number)
+            return False
+        return swapped(number, slot_builds.building(clock, number, wargame, replaced=replaced))
+
     standing = [number for number in free if states[number].state == slot_builds.IDLE and number in stacks]
     listed, most = numbers(whole, stacks), most_ranges(whole)
     have: Counter = Counter()
-    broken = []
+    worn = []
     for number, plan in zip(standing, whole.plan_slots(standing)):
         wargame = plan.wargame or stacks[number][0]
-        if not plan.active:
-            broken.append((number, wargame))
+        if unusable(plan):
+            worn.append((number, wargame))
         elif have[wargame] < wanted.get(wargame, 0):
             have[wargame] += 1
         else:
             removed(number)
     have.update(states[number].wargame for number in free if states[number].running)
-    for number, wargame in broken:
+    for number, wargame in worn:
         if have[wargame] >= wanted.get(wargame, 0):
             removed(number)
-        elif built(number, wargame):
+        elif rebuilt(number, wargame):
             have[wargame] += 1
     for number in free:
         failed = states[number]
@@ -444,7 +517,7 @@ def fill_pool(held: set[int], unheld: Callable[[int, Callable[[], bool]], bool] 
             continue
         if have[failed.wargame] >= wanted.get(failed.wargame, 0):
             removed(number)
-        elif (number in stacks or not at_most(most, stacks, kept, listed)) and built(number, failed.wargame):
+        elif (number in stacks or not at_most(most, stacks, kept, listed)) and rebuilt(number, failed.wargame):
             have[failed.wargame] += 1
     empty = iter([number for number in free if states[number].state == slot_builds.IDLE and number not in stacks])
     for wargame, count in wanted.items():

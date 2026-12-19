@@ -9,7 +9,7 @@ from testing.fakerange import BR_CUSTOMERS, OK_PAGE, US_CUSTOMERS
 from testing.fakes import W1_TRUTH, FakeElastic, FakeRunner, JUDGE_CHECK, NOTHING_LOST
 from tests import examples
 from tests.shape import refused
-from tests.training.round.conftest import slot_build_timers_fired
+from tests.training.round.conftest import slot_build_timers_fired, keep_ready
 from training.content import trials
 from training.content import wargames as stored
 from training.models import Allocation, Wargame
@@ -33,7 +33,7 @@ def es(monkeypatch):
 
 @pytest.fixture
 def trying(cloud, es, monkeypatch):
-    cloud.shares = {}
+    keep_ready({})
     ticks = itertools.count()
     monkeypatch.setattr(trials, "clock", lambda: float(next(ticks)))
     monkeypatch.setattr(trials, "pause", lambda seconds: None)

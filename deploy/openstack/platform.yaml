@@ -48,8 +48,6 @@ parameters:
     type: string
   management:
     type: string
-  pool:
-    type: string
   max_ranges:
     type: string
   images:
@@ -152,7 +150,6 @@ resources:
             "%availability_zone%": {get_param: availability_zone}
             "%subnets%": {get_param: subnets}
             "%management%": {get_param: management}
-            "%pool%": {get_param: pool}
             "%max_ranges%": {get_param: max_ranges}
             "%images%": {get_param: images}
             "%flavors%": {get_param: flavors}
@@ -203,7 +200,6 @@ resources:
                   CR_OPENSTACK_INTERFACE=%interface%
                   CR_OPENSTACK_AVAILABILITY_ZONE=%availability_zone%
                   CR_OPENSTACK_SUBNETS=%subnets%
-                  CR_OPENSTACK_POOL=%pool%
                   CR_OPENSTACK_MAX_RANGES=%max_ranges%
                   CR_OPENSTACK_SSH_USER=ubuntu
                   CR_OPENSTACK_SSH_KEY=/data/ssh/id_ed25519

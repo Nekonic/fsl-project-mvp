@@ -54,8 +54,8 @@ Agent와 붙는 두 방식은 관리자가 만든 문제로 엽니다. 1:1과 sa
 ## 구성
 
 플랫폼 VM 1대에서 콘솔과 API, Elasticsearch, Kibana가 돌아갑니다. 라운드는 range 하나에서 진행합니다. range는
-VM 4대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니다(혼자 만들 때 2분 22초~2분 39초, `docs/OPENSTACK.md` §6.1). 미리 띄워 둘 수는 워게임마다
-`compute.pool`로 정하고 기본은 0입니다(`docs/OPENSTACK.md` §6.4).
+VM 4대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니다(혼자 만들 때 2분 22초~2분 39초, `docs/OPENSTACK.md` §6.1). 미리 켜 둘 range 수는 워게임마다
+관리자가 워게임 관리 화면에서 정하고 기본은 0입니다(`docs/OPENSTACK.md` §6.4).
 
 | VM | 역할 |
 |---|---|
@@ -148,8 +148,8 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
 5. 공용 네트워크 `cr-mgmt`와 보안 그룹을 만들고 이전 range가 남긴 자원을 지웁니다.
 6. 가져온 예제, 통과한 버전이 없는 예제, 가져오기만 하고 점검하지 않은 워게임 버전을 점검합니다. 하나라도 통과하지
    못하면 점검 줄을 출력하고 멈춥니다.
-7. 워게임마다 `compute.pool`만큼 range stack을 만들고 부팅과 IDS 기본 룰 적용을 기다립니다. `compute.pool`이 0(기본)이면
-   stack을 만들지 않습니다.
+7. 워게임마다 워게임 관리 화면의 "미리 켜 둘 range" 수만큼 range stack을 만듭니다. 모든 워게임이 0(기본)이면
+   stack을 만들지 않고, 아니면 부팅과 IDS 기본 룰 적용을 기다립니다.
 
 실패하면 원인을 출력하고 멈춥니다. 원인을 고친 뒤 같은 명령을 다시 실행하면 멈춘 곳부터 이어 갑니다.
 플랫폼 VM과 역할 이미지는 apt 패키지를 카카오 미러(`mirror.kakao.com`)에서 받습니다.
@@ -217,7 +217,7 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 | `more than one external network` | 출력된 이름 하나를 `cloud.yaml`의 `network.external`에 적기 |
 | `no flavor fits` | 출력된 `openstack flavor create` 실행 |
 | `not active` | 출력된 `openstack image delete` 실행 |
-| `cannot hold the platform and ... ranges` | 출력된 값만큼 `openstack quota set`을 하거나 `compute.max_ranges`와 `compute.pool`의 range 수 줄이기 |
+| `cannot hold the platform and ... ranges` | 출력된 값만큼 `openstack quota set`을 하거나 `compute.max_ranges` 줄이기 |
 | `no flavor ... for the slot role` | 있는 flavor 이름을 `compute.flavors.<역할>`에 적기 |
 | `no working entry fsl-range` | `uv run bin/cloud init --reset-password` 후 `uv run bin/cloud up --replace` |
 
@@ -253,15 +253,15 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 4. DB 복원과 API 응답을 확인한 뒤에 이전 stack을 지웁니다. 중간에 실패하면 floating IP와 포트를 이전 VM에 돌려주고
    새 stack을 지웁니다.
 5. 템플릿, 이미지, flavor가 같은 range stack은 그대로 씁니다. 다른 stack은 그 워게임이
-   `compute.pool` 수보다 모자라면 다시 만들고 아니면 지웁니다(기본 0이면 모두 지움).
+   미리 켜 둘 range 수보다 모자라면 다시 만들고 아니면 지웁니다(기본 0이면 모두 지움).
 
 - 이전 VM이 아직 SQLite를 쓰면 `--replace`가 PostgreSQL로 옮깁니다. 손으로 옮기는 법은
   [ARCHITECTURE.md](docs/ARCHITECTURE.md) "DB"에 있습니다.
 - push하지 않은 이미지를 올릴 때는 `--sideload NAME=TARBALL`을 씁니다. 절차는
   [재구축과 삭제](docs/OPENSTACK.md#53-rebuild-and-delete--lossless)에 있습니다.
-- 워게임마다 미리 띄워 둘 range 수(`compute.pool`, 기본 0)를 바꾸면 `uv run bin/cloud up`을 실행합니다. 모자란 만큼
-  새로 만들고, 넘는 만큼 아무도 쓰지 않는 range를 지웁니다. 쓰는 중이거나 만드는 중인 range는 지우지 않습니다. 0이면
-  학습자가 워게임을 누를 때 range를 만듭니다.
+- 워게임마다 미리 켜 둘 range 수(기본 0)는 워게임 관리 화면에서 바꾸며 바로 적용됩니다. 모자란 만큼
+  새로 만들고, 넘는 만큼 아무도 쓰지 않은 range를 지웁니다. 쓰는 중이거나 만드는 중인 range는 지우지 않습니다. 0이면
+  학습자가 워게임을 누를 때 range를 만듭니다. 모든 워게임을 합친 수는 slot 수보다 하나 적게까지입니다.
 - `bin/cloud`가 쓰는 range API(`/api/staff/range/fabric/`, `/leftovers/`, `/pool/`)는
   [range](docs/OPENSTACK.md#6-the-range-substrate-openstack)에 있습니다.
 

@@ -15,7 +15,7 @@ from telemetry import events as log
 from testing import factories, fakerange
 from testing.fakes import JUDGE_CHECK, check_runner
 from tests.shape import refused
-from tests.training.round.conftest import build_failed, driven, published, pvp, slot_build_timers_fired, url
+from tests.training.round.conftest import build_failed, driven, published, pvp, slot_build_timers_fired, url, keep_ready
 from training.content import problems as content
 from training.defence import rules
 from training.attack import origins
@@ -144,7 +144,7 @@ def test_a_press_with_every_range_taken_answers_range_quota_full_at_once(as_lear
 
 @pytest.fixture
 def on_demand(cloud):
-    cloud.shares = {}
+    keep_ready({})
     cloud.standing_from_the_start = False
     return cloud
 
@@ -214,7 +214,8 @@ def test_filling_the_pool_builds_no_range_past_a_lowered_max_ranges(on_demand, m
     opened = [allocations.open_allocation(make_user(f"held{one}"), "w2") for one in range(5)]
     allocations.close_allocation(opened[3])
     slot_build_timers_fired()
-    on_demand.slots, on_demand.shares = 4, {"w1": 1}
+    on_demand.slots = 4
+    keep_ready({"w1": 1})
 
     allocations.fill_pool()
 
@@ -239,7 +240,7 @@ def test_a_number_whose_stack_is_still_deleting_is_not_taken_again(as_learner, o
 
 
 def test_closing_a_range_whose_wargame_keeps_no_ready_range_deletes_it_without_a_rebuild(cloud, make_user):
-    cloud.shares = {}
+    keep_ready({})
     held = allocations.open_allocation(make_user("first"), "w1")
 
     allocations.close_allocation(held)
@@ -378,7 +379,7 @@ def test_a_slow_closer_that_finishes_after_its_close_was_taken_over_leaves_the_n
 def test_a_close_whose_closer_died_is_finished_at_its_hold_deadline_and_rebuilt_for_a_short_pool_count(
         on_demand, make_user, monkeypatch):
     left_by_a_closer_that_died(make_user, monkeypatch)
-    on_demand.shares = {"w1": 1}
+    keep_ready({"w1": 1})
     deadlines.timers.clear()
 
     deadlines.arm_from_store()
@@ -429,7 +430,8 @@ def test_a_press_build_that_fails_after_its_allocation_was_left_keeps_the_delete
 
 def test_a_press_in_another_process_while_a_range_is_left_never_reads_ready_with_no_stack(
         cloud, make_user, monkeypatch):
-    cloud.shares = {}
+    keep_ready({})
+    cloud.in_slot(2).stood = None
     first = allocations.open_allocation(make_user("first"), "w1")
     assert first.slot == 1 and allocations.ready(first)
     holding = sandbox.hold_for_close
@@ -545,7 +547,7 @@ def test_a_return_whose_delete_call_failed_leaves_the_delete_owed_to_the_slot_s_
 
 def test_a_press_on_a_number_whose_build_failed_deletes_the_stack_left_there_and_builds_a_fresh_one(
         cloud, make_user):
-    cloud.shares = {}
+    keep_ready({})
     build_failed(1, "slot 1 was not set up in time: ssh refused")
     assert cloud.in_slot(1).stood == "w1"
 
@@ -560,7 +562,7 @@ def test_a_press_on_a_number_whose_build_failed_deletes_the_stack_left_there_and
 
 def test_a_press_that_loses_the_ready_range_to_another_press_builds_on_the_free_number(
         as_learner, cloud, make_user, monkeypatch):
-    cloud.shares = {"w1": 1}
+    keep_ready({"w1": 1})
     cloud.in_slot(2).stood = None
     seeing = sandbox.seen
     landed = []
@@ -577,14 +579,16 @@ def test_a_press_that_loses_the_ready_range_to_another_press_builds_on_the_free_
 
     assert landed[0].slot == 1 and cloud.has_room()
     assert answer.status_code == 201, answer.content
-    assert answer.json()["slot"] == 2 and cloud.in_slot(2).ensured == ["w1"]
+    assert answer.json()["slot"] == 2 and slot_builds.standing(sandbox.store(), 2).wargame == "w1", (
+        "the first press's refill builds w1 on the free number and the second press takes that build")
 
 
 def test_a_press_that_keeps_losing_its_choice_reads_the_cloud_again_at_most_twice_and_asks_to_retry(
         as_learner, cloud, make_user, monkeypatch):
-    cloud.shares = {"w1": 1}
+    keep_ready({})
     cloud.in_slot(2).stood = None
     allocations.open_allocation(make_user("first"), "w1")
+    keep_ready({"w1": 1})
     reads = []
 
     def read_before_the_first_press_took_slot_1(whole, wargame, held):
@@ -706,7 +710,7 @@ def test_returning_a_range_answers_before_the_round_s_last_read_and_resets_the_s
     settings.READ_IN_BACKGROUND = True
     behind = []
     monkeypatch.setattr(allocations.threading, "Thread",
-                        lambda target, args, daemon: type("Held", (), {"start": lambda self: behind.append((target, args))})())
+                        lambda target, args, daemon, **named: type("Held", (), {"start": lambda self: behind.append((target, args))})())
     read = []
     monkeypatch.setattr(service, "end_reads", lambda one, wait=False: read.append(cloud.in_slot(1).resets))
 

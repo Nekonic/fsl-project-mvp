@@ -18,7 +18,8 @@ from domain.round_rules import Phase
 from sandbox import substrate
 from sandbox import service as sandbox
 from training.content import problems as content
-from training.models import Allocation, Round
+from training.content import wargames
+from training.models import Allocation, Round, Wargame
 from training.round import deadlines
 from training.round import lifecycle
 
@@ -30,6 +31,8 @@ BUILD_FAILED = "range_build_failed"
 
 logger = logging.getLogger(__name__)
 choosing = sandbox.Choosing()
+filling = sandbox.Choosing("filling")
+filling_here = threading.local()
 kept_open: set[int] = set()
 
 
@@ -111,6 +114,7 @@ def opened(user, wargame_id: str, purpose: str, built_as: str, keep_held: bool,
             raise
         finally:
             deadlines.follow_slot(chosen.slot)
+    refill_soon()
     return made, True
 
 
@@ -223,12 +227,15 @@ def finish_closing(held: Allocation, closed: bool, holding: sandbox.Hold | None,
     finally:
         try:
             if closed:
-                sandbox.return_slot(holding, held.range_wargame, held_slots(), written_unless_held, rebuild)
+                while_filling(lambda: sandbox.return_slot(holding, held.range_wargame, held_slots(),
+                                                          written_unless_held, rebuild))
             elif holding is not None:
                 sandbox.let_go_of_close_hold(holding)
         finally:
             if holding is not None:
                 deadlines.follow_slot(holding.slot)
+            if closed and rebuild:
+                refill_soon()
 
 
 def finish_closing_behind(allocation_id: int, closed: bool, holding: sandbox.Hold | None,
@@ -283,18 +290,58 @@ def written_unless_held(number: int, write: Callable[[], bool]) -> bool:
 
 
 def take_over_closes() -> list[int]:
-    taken = sandbox.take_over_closes(held_slots(), written_unless_held)
+    taken = while_filling(lambda: sandbox.take_over_closes(held_slots(), written_unless_held))
     for number in taken:
         deadlines.follow_slot(number)
     return taken
 
 
+def while_filling(work: Callable[[], object]) -> object:
+    if getattr(filling_here, "held", False):
+        return work()
+    with filling:
+        filling_here.held = True
+        try:
+            return work()
+        finally:
+            filling_here.held = False
+
+
 def fill_pool() -> list[sandbox.SlotLine]:
+    if getattr(filling_here, "held", False):
+        filling_here.again = True
+        return slots()
     try:
-        sandbox.fill_pool(held_slots(), written_unless_held)
+        while_filling(filled_again)
     finally:
         deadlines.follow_slot_builds()
     return slots()
+
+
+def filled_again() -> None:
+    while True:
+        filling_here.again = False
+        sandbox.fill_pool(held_slots(), written_unless_held)
+        if not filling_here.again:
+            return
+
+
+def refill_soon() -> None:
+    deadlines.fill_soon()
+
+
+def places() -> sandbox.Places:
+    return sandbox.places(wargames.kept_ready())
+
+
+def keep_ready(wargame_id: str, count: int) -> sandbox.Places:
+    found = wargames.stored_wargame(wargame_id)
+    most = sandbox.places(0).most_kept_ready
+    if count > found.ready_ranges and wargames.kept_ready(leaving=found.pk) + count > most:
+        raise errors.Invalid(code="ready_ranges_over_slots", path="count", params={"most": most})
+    Wargame.objects.filter(pk=found.pk).update(ready_ranges=count)
+    refill_soon()
+    return places()
 
 
 def empty_pool(by=None) -> list[sandbox.Removed]:

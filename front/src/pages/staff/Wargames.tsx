@@ -6,6 +6,7 @@ import { AppPage } from "../../shell/AppPage";
 import { errorLine, t } from "../../strings";
 import { Button, ErrorList, Notice, PageBody, Section, Split, Stack } from "../../ui";
 import { ImportButton } from "../../panes/staff/ProblemImport";
+import { ReadyRanges } from "../../panes/staff/ReadyRanges";
 import { WargameEditor } from "../../panes/staff/WargameEditor";
 import { useWargameImport, WargameList } from "../../panes/staff/WargameList";
 import { wargameFieldName } from "../../panes/staff/wargameDocument";
@@ -34,6 +35,7 @@ export function Wargames({ params }: PageProps) {
               <ErrorList items={imported.errors.map((error) => ({ path: wargameFieldName(error.path), text: errorLine(error) }))} />
             </Notice>
           )}
+          <ReadyRanges version={changes} onChanged={changed} />
           <Split list={<WargameList current={opened ?? null} version={changes} />}>
             {opened === undefined
               ? null

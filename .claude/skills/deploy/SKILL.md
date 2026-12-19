@@ -9,7 +9,7 @@ While reviewing, a deploy refreshes the platform VM in place:
 `uv run bin/cloud up --refresh --ref <ref>` moves its checkout to the ref,
 pulls the ref's images and recreates the platform's containers, keeping the
 store, the volumes and every file's owner. A changed role image, range
-flavor, `compute.pool` or `compute.max_ranges` goes by a plain
+flavor or `compute.max_ranges` goes by a plain
 `uv run bin/cloud up`, which writes them to the platform VM's
 `/opt/cr/openstack.env` and recreates `platform`, and an idle
 slot stack built from other images or flavors is built again. The deploy

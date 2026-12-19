@@ -52,7 +52,7 @@
    들어온 뒤에 판정 타이머가 판정함. 로그가 늦으면 5초마다 다시 보고, `CR_LOGS_WAIT_SECONDS`(기본 300초)를 더
    기다려도 안 들어오면 로그 없이 판정함. 그 전까지 점수는 `pending`임.
 8. 할당이 닫히거나 만료되면 그 range의 stack을 뒤에서 지움. 판정을 기다리는 라운드가 있으면 그 라운드의 로그가
-   종료 시각까지 들어올 때까지(위와 같은 상한) stack을 남겨 둠. 워게임이 `compute.pool` 수보다 모자랄 때만 다시 만듦.
+   종료 시각까지 들어올 때까지(위와 같은 상한) stack을 남겨 둠. 워게임이 미리 켜 둘 range 수보다 모자랄 때만 다시 만듦.
 
 자세한 순서와 조건은 "라운드 흐름" 절에 있습니다.
 
@@ -62,7 +62,7 @@
 |---|---|
 | range | 할당 하나에 주는 VM 묶음. `pvp`면 두 플레이어가 함께 씀. VM 4개(kali, waf, infra, target)와 LAN 4개로 된 Heat stack `cr-slot-N` 하나 |
 | slot | `cr-slot-N`의 N. range를 다시 만들어도 다시 쓰는 번호. Kibana space `soc-logs-N`, 로그 인덱스 `logs-N-*`도 이 번호를 씀 |
-| pool | 누르기 전에 워게임별로 띄워 두는 range(`compute.pool`, 기본 0개). 있으면 할당을 열 때 여기서 먼저 줌 |
+| pool | 누르기 전에 워게임별로 켜 두는 range. 수는 워게임 행의 `ready_ranges`(워게임 관리 화면의 "미리 켜 둘 range", 기본 0개). 있으면 할당을 열 때 여기서 먼저 줌 |
 | 할당(`Allocation`) | 운영자에게 range 하나를 내준 기록. KYPO의 sandbox allocation에서 온 이름. 용도는 `round`(라운드), `check`(워게임 버전 점검), `try`(보내 보기의 작성용 range). 닫히거나 만료되면 stack을 지움 |
 | 운영자 | 할당을 연 사람(`Allocation.opened_by`)이나 관리자 |
 | 워게임 | target 이미지 하나 위에 목표, 정상 요청, 공격 요청, 센서 시작 룰을 얹은 번호 붙은 구성. id는 `w1`~`w50`(지금 `w1` 게시판, `w2` 기업 사이트)이고 새 워게임은 비어 있는 가장 작은 번호를 받음. 문제나 라운드에 한 번도 쓰이지 않은 워게임은 지우면 행이 없어져 번호가 다시 비고, 쓰인 적 있는 워게임은 지워도 행이 남아 번호를 다시 쓰지 않음. DB의 `Wargame`(이름, 한 줄 소개, 설명, `revision`)과 그 버전 `WargameVersion`(문서 하나, 점검 상태)이 정의함. 문제와 학습자 목록은 통과한(`passed`) 마지막 버전을 씀 |
@@ -558,9 +558,9 @@ sequenceDiagram
 - 만료된 할당은 `expires_at`에 거는 타이머가 닫음. 울릴 때 `expires_at`과 붙잡힌 할당(`kept_open`)을 다시 보고,
   바뀌었으면 다시 걺. range를 만들지 못한 할당은 slot 타이머가 그 실패를 본 때나 다음 할당 요청이 닫음. 누를 때
   시작한 stack 만들기, 반납된 stack 지우기, 닫던 프로세스가 중간에 멈춘 반납 마저 하기(보류가 끝나는 10분 뒤),
-  `compute.pool` 수만큼 다시 만들기는 slot마다 거는 타이머(`deadlines.follow_slot`)가 이어서 함: 누른 프로세스가
+  pool 채우기가 시작한 stack 만들기는 slot마다 거는 타이머(`deadlines.follow_slot`)가 이어서 함: 누른 프로세스가
   죽은 시작은 `START_HOLD`(120초) 뒤, Heat가 stack을 다 세우기 전에는 5초마다(Heat는 알려 주지 않음), 다 세운
-  뒤에는 박스의 `ready`나 `failed` 알림이 올 때만 `WAIT`(30분)까지, 지우는 중에는 3초마다 300초까지, 그 뒤는 다시
+  뒤에는 박스의 `ready`나 `failed` 알림이 올 때만 `WAIT`(30분)까지(플랫폼이 다시 뜰 때 만드는 중이던 slot은 알림을 놓쳤을 수 있으므로 5초마다), 지우는 중에는 3초마다 300초까지, 그 뒤는 다시
   묻는 간격(30초부터 600초까지 늘어남)마다. kali, waf, infra가 모두 `ready`를 보냈는데도 아직 준비되지 않았으면
   5초 뒤 다시 봄. 박스 하나가 `failed`면 그 할당을 닫음. 플랫폼이 뜰 때 만드는 중인 slot마다 한 번 다시 봄. 점검 할당은 만료 120초 뒤 타이머가 끝나지 않은 점검을
   실패로 정리함(`checks.settle`), 닫힌 할당은 `CR_RETAIN_CLOSED_MINUTES` 뒤 타이머가 지움(`deadlines.prune_due`).
@@ -1287,19 +1287,31 @@ flowchart TB
 #### pool과 할당
 
 1. 동시에 서는 stack은 `compute.max_ranges`개까지(0이면 Nova limits에서 플랫폼과 다른 서버를 뺀 instance 수 ÷ 4).
-   누르기 전에 띄워 둘 수는 `compute.pool`(워게임별, 기본 0). 점검을 통과한 버전이 없는 워게임은 띄워 두지 않음.
+   누르기 전에 켜 둘 수는 워게임 행의 `ready_ranges`(워게임별, 기본 0). 스태프가 워게임 관리 화면에서
+   (`PUT /api/staff/wargames/<id>/ready-ranges/`, `staff_wargame_ready_ranges`) 바꾸면 바로 채우기를 돌림: 올리면
+   만들고, 내리면 아무도 잡은 적 없는 준비된 stack부터 지움. 모든 워게임을 합친 수는 slot 수 빼기 1까지
+   (`400 ready_ranges_over_slots`), 그래야 하나를 받았을 때 보충할 자리가 남음. 같은 화면이
+   `GET /api/staff/range/places/`(`staff_range_places`)로 stack이 선 slot 수, 전체 slot 수, 켜 둔 range가 쓰는 vCPU와
+   RAM(역할 flavor의 합)을 보여 줌. 점검을 통과한 버전이 없는 워게임은 켜 두지 않음.
+   - pool 채우기(`allocation.fill_pool`)는 한 번에 하나만 돌고(`filling` 잠금), 뒤에서 도는 채우기는 겹치면 한 번 더
+     돌림(`deadlines.fill_soon`). 채우기를 부르는 때는 다음과 같음: 학습자가 range를 받은 직후(응답 뒤), 할당을 닫은 뒤,
+     수를 바꾼 때, 워게임 버전의 점검이 통과한 때(가져온 버전도 점검을 통과해야 pool에 들어감), stack 만들기나 지우기가 끝난 때, 플랫폼이 뜰 때, 10분마다.
+   - 채우기는 준비된 stack 가운데 낡은 것(digest가 다름), 망가진 것(Heat `*_FAILED`, Nova `SHUTOFF`나 `ERROR`), UTC+9
+     기준 전날 만든 것을 지운 뒤 다시 만듦. SSH가 답하지 않는 것(`SETTING_UP`)은 망가진 것으로 보지 않음. 만들다
+     실패한 slot에 남은 stack도 지운 뒤 다시 만듦.
 2. 학습자가 range를 열면(`POST /api/allocations/`) 그 워게임의 준비된 stack을 받음. 워게임의 새 버전이 통과했거나
    템플릿, 이미지, flavor가 바뀌어 지금 계획과 digest가 다른 stack(stale)은 주지 않고 지운 뒤 다시 만들며,
-   `compute.pool` 수에도 세지 않음. 준비된 stack이 없으면 stack도 할당도 없고
+   pool 수에도 세지 않음. 망가진 stack과 UTC+9 기준 전날 만든 stack도 같음. 준비된 stack이 없으면 stack도 할당도 없고
    지우는 중도 아닌 가장 낮은 번호에 그 요청 안에서 stack을 만들기 시작하고, 할당은 `ready: false`로 열림.
    번호가 없거나, 서 있는 stack(만드는 중, 지우는 중, 그 수보다 높은 번호에 남은 것 포함)이 이미 그 수이거나,
    Nova limits에 VM 4대 자리가 없으면 바로 `503 range_quota_full`. pool을 채울 때도 같은 수를 넘겨 만들지 않음.
    - 학습자는 라운드가 있든 없든 열린 할당을 하나만 잡음(DECISIONS 2026-12-03). 같은 워게임을 다시 열면 `200`과 잡고 있는 할당을, 다른 워게임은 반납할 때까지 `409 range_held`를 받음. 관리자는 제한이 없음.
 3. 할당 하나에서 라운드를 여러 번 열 수 있음.
    - corp는 목표를 하나라도 잃은 할당에서 새 라운드를 시작하지 않음(`409 objective_fallen`). board는 라운드마다 비밀번호를 새로 정하므로 이 제한이 없음.
-4. 할당을 닫거나 하트비트 없이 만료되면(준비 전에는 5분, 준비 뒤에는 30분) 그 stack을 뒤에서 지움. 다시 만드는 것은
-   그 워게임이 `compute.pool` 수보다 모자랄 때뿐임. 만들다 실패하면 할당을 `closed_reason: range_build_failed`로
-   닫고 stack을 지움.
+4. 할당을 닫거나 하트비트 없이 만료되면(준비 전에는 5분, 준비 뒤에는 30분) 그 stack을 뒤에서 지움. 보충은 학습자가
+   range를 받을 때 이미 시작했으므로, 닫을 때 다시 만드는 것은 그때도 모자란 워게임뿐이고, 이 셈은 pool 채우기와 같은
+   잠금 안에서 함.
+   만들다 실패하면 할당을 `closed_reason: range_build_failed`로 닫고 stack을 지움.
 
 ## DB
 
@@ -1370,8 +1382,8 @@ sudo docker compose start platform
 3. 점검은 공격 요청마다 그 요청의 `expect`를 담은 IDS나 WAF 알림이 있으면 통과함(`training/defence/rules.check_alerts`).
    새 워게임은 IDS 룰 없이 시작하므로, WAF 알림에 `expect`가 없는 요청은 `ids_rules`에 signature를 쓰고 `msg`에 그
    요청의 `expect`를 넣음.
-4. 미리 띄워 둘 range가 있으면 `cloud.yaml`의 `compute.pool`에 수를 적음. 역할 이미지(kali, waf, infra)와 DNS는
-   바꾸지 않음.
+4. 미리 켜 둘 range가 있으면 워게임 관리 화면의 "미리 켜 둘 range"에 수를 적음. 역할 이미지(kali, waf, infra)와
+   DNS는 바꾸지 않음.
 5. 점검 전에 요청을 하나씩 보내 볼 수 있음: `POST /api/staff/wargames/w<번호>/range/`(`staff_wargame_range`)가 최신
    버전으로 작성용 range를 띄우고(이미 있으면 `409`와 그 range), `GET`이 상태(`building`, `ready`, `closed`)를 읽음(짓는
    동안만 range를 살려 둠). `POST .../range/try/`(`staff_wargame_try`)에 `{"kind": "benign"|"attack", "entry": {요청 하나}}`를

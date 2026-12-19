@@ -420,6 +420,26 @@ class StaffLeftovers(MatchView):
         return shown_removed(sandbox.remove_leftovers())
 
 
+class StaffPlaces(MatchView):
+    permission_classes = [permissions.IsStaff]
+
+    @extend_schema(tags=STAFF_TAGS, responses=serializers.Places, operation_id="staff_range_places")
+    def get(self, request):
+        return Response(serializers.Places(asdict(allocations.places())).data)
+
+
+class StaffReadyRanges(MatchView):
+    permission_classes = [permissions.IsStaff]
+
+    @extend_schema(tags=STAFF_TAGS, request=serializers.ReadyRanges, responses=serializers.Places,
+                   operation_id="staff_wargame_ready_ranges")
+    def put(self, request, wargame_id: str):
+        asked = serializers.ReadyRanges(data=request.data)
+        asked.is_valid(raise_exception=True)
+        return Response(serializers.Places(
+            asdict(allocations.keep_ready(wargame_id, asked.validated_data["count"]))).data)
+
+
 class StaffPool(MatchView):
     permission_classes = [permissions.IsStaff]
 

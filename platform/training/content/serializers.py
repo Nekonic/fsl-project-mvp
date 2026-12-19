@@ -116,6 +116,7 @@ class StaffWargame(serializers.Serializer):
     revision = serializers.IntegerField()
     version = WargameVersion(allow_null=True)
     passed_version = serializers.IntegerField(allow_null=True)
+    ready_ranges = serializers.IntegerField()
 
 
 class WargamesQuery(serializers.Serializer):

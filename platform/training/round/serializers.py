@@ -374,6 +374,19 @@ class Pool(serializers.Serializer):
     slots = SlotStanding(many=True)
 
 
+class ReadyRanges(serializers.Serializer):
+    count = serializers.IntegerField(min_value=0, max_value=32767)
+
+
+class Places(serializers.Serializer):
+    slots = serializers.IntegerField()
+    in_use = serializers.IntegerField()
+    most_kept_ready = serializers.IntegerField()
+    kept_ready = serializers.IntegerField()
+    vcpus = serializers.IntegerField()
+    ram_mb = serializers.IntegerField()
+
+
 class PaceLine(serializers.Serializer):
     per_window = serializers.IntegerField()
     window_s = serializers.IntegerField()

@@ -250,19 +250,24 @@ def test_every_node_of_a_stack_takes_the_platform_s_own_public_key_for_its_manag
         assert user["name"] == "ubuntu" and user["ssh_authorized_keys"] == ["ssh-ed25519 AAAA cr-platform"]
 
 
-def test_every_wargame_may_keep_no_ready_range_and_max_ranges_caps_the_slots(cloud):
+def test_max_ranges_caps_the_slots(cloud):
     declared = fakecloud.adapter(cloud).declared
     signed = OpenStackConfig(keystone="http://127.0.0.1:1", user="u", password="p", project="cr",
                              ssh_key="/nonexistent", region="RegionOne", interface="public", domain="Default")
-    adapter = openstack.connect(dataclasses.replace(signed, pool="w1=0 w2=0", max_ranges="3"), declared)
-    kept = openstack.connect(dataclasses.replace(signed, pool="w1=2 w2=0", max_ranges="5"), declared)
+    adapter = openstack.connect(dataclasses.replace(signed, max_ranges="3"), declared)
 
-    assert adapter.slots == 3 and adapter.shares == {} and adapter.reach.ssh_user == "ubuntu"
-    assert kept.slots == 5 and kept.shares == {"w1": 2}
-    with pytest.raises(openstack.RangeUnavailable, match="CR_OPENSTACK_POOL"):
-        openstack.connect(dataclasses.replace(signed, pool="w1=-1"), declared)
+    assert adapter.slots == 3 and adapter.reach.ssh_user == "ubuntu"
     with pytest.raises(openstack.RangeUnavailable, match="CR_OPENSTACK_MAX_RANGES"):
         openstack.connect(dataclasses.replace(signed, max_ranges="-2"), declared)
+
+
+def test_a_range_s_size_is_the_vcpu_and_ram_of_the_four_roles_flavors(cloud):
+    cloud.flavors = [{"id": "flavor-small", "name": "dba.small", "disk": 20, "vcpus": 1, "ram": 2048},
+                     {"id": "flavor-large", "name": "dba.large", "disk": 40, "vcpus": 2, "ram": 4096}]
+
+    adapter = fakecloud.adapter(cloud, flavors={"target": "dba.large"})
+
+    assert adapter.range_size() == (5, 10240)
 
 
 def test_with_no_max_ranges_the_quota_left_after_the_other_servers_sets_how_many_ranges_stand(cloud):
@@ -373,19 +378,6 @@ def test_a_slot_s_sensor_starts_on_the_rules_its_own_wargame_names(cloud):
     assert started["w1"] != started["w2"], "a w2 round would start on w1's signatures"
 
 
-def test_the_pool_keeps_no_range_of_a_wargame_with_no_passed_version(cloud):
-    declared = fakecloud.adapter(cloud).declared
-    signed = OpenStackConfig(keystone="http://127.0.0.1:1", user="u", password="p", project="cr",
-                             ssh_key="/nonexistent", region="RegionOne", interface="public", domain="Default")
-    unchecked = dataclasses.replace(declared, definitions={"w2": declared.definitions["w2"]})
-
-    kept = openstack.connect(dataclasses.replace(signed, pool="w1=1 w2=1"), unchecked)
-
-    assert kept.shares == {"w2": 1}, (
-        "an imported example is unchecked until its check passes; a pool build of it fails as naming no target image "
-        "and stops up before any check")
-
-
 def a_newer_w1_version_passed(cloud, monkeypatch, tmp_path, slots: int, **build) -> openstack.OpenStack:
     monkeypatch.setenv("CR_SLOT_BUILD_DIR", str(tmp_path / "slot-builds"))
     fakecloud.adapter(cloud, slots=slots).in_slot(1, "w1").ensure_slot()
@@ -398,21 +390,13 @@ def a_newer_w1_version_passed(cloud, monkeypatch, tmp_path, slots: int, **build)
 
 
 def test_a_ready_stack_built_before_a_newer_version_passed_is_replaced_for_a_press_not_handed_to_it(
-        cloud, monkeypatch, tmp_path):
+        db, cloud, monkeypatch, tmp_path):
     newer = a_newer_w1_version_passed(cloud, monkeypatch, tmp_path, slots=1)
 
     chosen = service.opening(service.seen(newer, "w1", set()), "w1", set())
 
     assert chosen == service.Opening(slot=1, build=True, replacing=True), (
         "the press got the stack that still runs the target image of the version before")
-
-
-def test_a_ready_stack_built_before_a_newer_version_passed_does_not_count_toward_its_wargame_s_pool(
-        cloud, monkeypatch, tmp_path):
-    newer = a_newer_w1_version_passed(cloud, monkeypatch, tmp_path, slots=2, pool=(("w1", 1),))
-    assert newer.shares == {"w1": 1}
-
-    assert service.short_of_share(newer, service.store(), "w1", 2, set())
 
 
 def test_configuring_a_slot_hands_its_edge_the_site_certificate_the_platform_holds(cloud, tmp_path):

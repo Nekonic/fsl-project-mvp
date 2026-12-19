@@ -11,6 +11,7 @@ from training.content import wargames as stored
 from training.models import Allocation, WargameVersion
 from training.round import allocation as allocations
 from training.round import deadlines
+from tests.training.round.conftest import keep_ready
 
 STREAM = "text/event-stream"
 
@@ -43,7 +44,8 @@ def next_state(chunks) -> dict:
 
 def test_the_allocation_stream_opens_on_its_state_and_sends_it_again_once_its_slot_s_build_moves(as_learner, cloud,
                                                                                               quick):
-    cloud.shares, cloud.standing_from_the_start = {}, False
+    keep_ready({})
+    cloud.standing_from_the_start = False
     shown = as_learner.post("/api/allocations/", {"wargame": "w2"}, format="json").json()
 
     answer, chunks = opened(as_learner, f"/api/allocations/{shown['allocation']}/stream/")
@@ -85,7 +87,7 @@ def test_a_learner_who_does_not_operate_the_allocation_is_refused_its_stream(bro
 
 def test_a_stored_check_line_tells_its_allocation_and_a_closed_check_allocation_settles_once_its_check_ends(
         staff, cloud):
-    cloud.shares = {}
+    keep_ready({})
     version = stored.latest(stored.stored_wargame("w1"))
     held = allocations.open_check(staff, "w1", version.number, lambda wargame: None)
     WargameVersion.objects.filter(pk=version.pk).update(check_result={
@@ -128,7 +130,7 @@ def test_a_learner_is_refused_the_staff_range_stream(db, learner):
 
 
 def test_a_saved_wargame_version_tells_the_stream_of_its_open_try_range(staff, cloud):
-    cloud.shares = {}
+    keep_ready({})
     shown, _ = trials.open_range("w1", staff)
     held = Allocation.objects.get(pk=shown["allocation"])
     seen = deadlines.allocation_seen(held)

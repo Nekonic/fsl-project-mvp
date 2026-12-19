@@ -121,6 +121,9 @@ class FakeSlot(AttackRange):
     deletes_at_once: bool = True
     fails_to_build: str = ""
     setup: dict[str, str] = field(default_factory=dict)
+    nova: str = "ACTIVE"
+    created: str = ""
+    stale: bool = False
 
     def __post_init__(self):
         super().__post_init__()
@@ -193,7 +196,7 @@ class FakeSlot(AttackRange):
 class FakeCloud:
     slots: int = 2
     held: dict[int, FakeSlot] = field(default_factory=dict)
-    shares: dict[str, int] = field(default_factory=lambda: {"w1": 1, "w2": 1})
+    size: tuple[int, int] = (4, 8192)
     room: bool = True
     standing_from_the_start: bool = True
     fabric: FabricPlan = field(default_factory=lambda: FabricPlan(present=("cr-attack", "cr-dmz")))
@@ -215,6 +218,9 @@ class FakeCloud:
     def has_room(self) -> bool:
         return self.room
 
+    def range_size(self) -> tuple[int, int]:
+        return self.size
+
     def plan_fabric(self) -> FabricPlan:
         return self.fabric
 
@@ -233,7 +239,9 @@ class FakeCloud:
         self.planned.append(tuple(wanted))
         return [Plan(slot=number, boot=("kali",)) if self.in_slot(number).stood is None or number in self.missing
                 else Plan(slot=number, wargame=self.in_slot(number).stood, standing=(
-                    (f"cr-slot-{number}-kali", f"server-{number}", "ACTIVE"),)) for number in wanted]
+                    (f"cr-slot-{number}-kali", f"server-{number}", self.in_slot(number).nova),),
+                    stale=("stale",) if self.in_slot(number).stale else (), created=self.in_slot(number).created,
+                    stack_id=f"stack-{number}") for number in wanted]
 
 
 HELD: dict[str, object] = {}

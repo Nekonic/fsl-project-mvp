@@ -20,10 +20,9 @@ ROLES = ("kali", "waf", "infra", "target")
 IMAGE_ROLES = ("kali", "waf", "infra")
 SLOT_FLAVOR = "dba.small"
 SLOT_IMAGE = "cr-{role}-bake1"
-POOL: dict[str, int] = {}
 BOT_RUNS = 2
 BOT_RUNS_MAX = 8
-RETIRED = {"network": ("estate", "mtu"), "compute": ("slots", "target_tag"), "flavors": ("range",),
+RETIRED = {"network": ("estate", "mtu"), "compute": ("slots", "target_tag", "pool"), "flavors": ("range",),
            "images": ("target",)}
 DOCKER_DEFAULT_POOLS = ("172.17.0.0/16", "172.18.0.0/16", "172.19.0.0/16", "172.20.0.0/14",
                         "172.24.0.0/14", "172.28.0.0/14", "192.168.0.0/16")
@@ -224,7 +223,6 @@ class Cloud:
     inside: dict[str, str] = field(default_factory=dict)
     flavors: dict[str, str] = field(default_factory=dict)
     images: dict[str, str] = field(default_factory=dict)
-    pool: dict[str, int] = field(default_factory=lambda: dict(POOL))
     max_ranges: int = 0
     allowed: tuple[str, ...] = tuple(OPEN_TO_ALL)
     public_url: str = ""
@@ -247,15 +245,11 @@ class Cloud:
             "cidr": self.platform_cidr, "dns": ",".join(self.dns),
             "repository": self.repository, "ref": self.ref,
             "subnets": joined(self.inside), "management": self.inside["mgmt"],
-            "pool": joined(self.pool), "max_ranges": str(self.max_ranges), "images": joined(self.images),
+            "max_ranges": str(self.max_ranges), "images": joined(self.images),
             "flavors": joined({role: name for role, name in self.flavors.items() if role in ROLES}),
             "allowed": ",".join(self.allowed), "public_url": self.public_url,
             "trusted_proxies": ",".join(self.trusted_proxies), "bot_runs": str(self.bot_runs),
         }
-
-    @property
-    def kept_ready(self) -> int:
-        return sum(self.pool.values())
 
 
 def joined(pairs: dict) -> str:
@@ -369,16 +363,6 @@ def _images(value) -> str | None:
     return _named_per(value, IMAGE_ROLES, "image", retired=RETIRED["images"])
 
 
-def _pool(value) -> str | None:
-    if not isinstance(value, dict):
-        return "must map each wargame to the ranges kept ready for it, such as {w1: 1, w2: 0}"
-    wrong = [str(key) for key, count in value.items()
-             if _name(str(key)) or isinstance(count, bool) or not isinstance(count, int) or count < 0]
-    if wrong:
-        return f"has {', '.join(wrong)} not mapped to a whole number of ranges, 0 or more"
-    return None
-
-
 def _max_ranges(value) -> str | None:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         return "must be a whole number of ranges standing at once, or 0 to read it from the project quota"
@@ -407,7 +391,7 @@ SCHEMA = {
     },
     "compute": {
         "base_image": (_name, True), "availability_zone": (_optional_name, False),
-        "flavors": (_flavors, True), "images": (_images, False), "pool": (_pool, False),
+        "flavors": (_flavors, True), "images": (_images, False),
         "max_ranges": (_max_ranges, False),
     },
     "keys": {"key_name": (_name, True), "key_file": (_text, True), "range": (_text, True)},
@@ -519,7 +503,6 @@ def parse(document, source: str = "cloud.yaml") -> Cloud:
         images={**{role: SLOT_IMAGE.format(role=role) for role in IMAGE_ROLES},
                 **{str(role): name for role, name in (compute.get("images") or {}).items()
                    if role not in RETIRED["images"]}},
-        pool={str(wargame): count for wargame, count in (compute.get("pool") or POOL).items()},
         max_ranges=compute.get("max_ranges") or 0,
         allowed=tuple(map(str, network.get("allowed") or OPEN_TO_ALL)),
         key_name=keys["key_name"], key_file=keys["key_file"],

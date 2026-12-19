@@ -2277,6 +2277,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errors'
+  /api/staff/range/places/:
+    get:
+      operationId: staff_range_places
+      tags:
+      - staff
+      security:
+      - player_token: []
+      - cr_session: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Places'
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
   /api/staff/range/pool/:
     get:
       operationId: staff_pool
@@ -2810,6 +2831,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TryAnswer'
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
+  /api/staff/wargames/{wargame_id}/ready-ranges/:
+    put:
+      operationId: staff_wargame_ready_ranges
+      parameters:
+      - in: path
+        name: wargame_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - staff
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReadyRangesRequest'
+        required: true
+      security:
+      - player_token: []
+      - cr_session: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Places'
           description: ''
         default:
           description: refused
@@ -4740,6 +4794,28 @@ components:
           $ref: '#/components/schemas/RoundPhaseEnum'
       required:
       - phase
+    Places:
+      type: object
+      properties:
+        slots:
+          type: integer
+        in_use:
+          type: integer
+        most_kept_ready:
+          type: integer
+        kept_ready:
+          type: integer
+        vcpus:
+          type: integer
+        ram_mb:
+          type: integer
+      required:
+      - in_use
+      - kept_ready
+      - most_kept_ready
+      - ram_mb
+      - slots
+      - vcpus
     PlayerAskRequest:
       type: object
       properties:
@@ -4936,6 +5012,15 @@ components:
       required:
       - key
       - name
+    ReadyRangesRequest:
+      type: object
+      properties:
+        count:
+          type: integer
+          maximum: 32767
+          minimum: 0
+      required:
+      - count
     RecordLine:
       type: object
       properties:
@@ -5757,6 +5842,8 @@ components:
         passed_version:
           type: integer
           nullable: true
+        ready_ranges:
+          type: integer
         deleted:
           type: string
           format: date-time
@@ -5772,6 +5859,7 @@ components:
       - lead
       - name
       - passed_version
+      - ready_ranges
       - revision
       - site
       - version
@@ -5914,6 +6002,8 @@ components:
         passed_version:
           type: integer
           nullable: true
+        ready_ranges:
+          type: integer
         document:
           type: object
           additionalProperties: {}
@@ -5925,6 +6015,7 @@ components:
       - lead
       - name
       - passed_version
+      - ready_ranges
       - revision
       - site
       - version
@@ -6535,6 +6626,7 @@ components:
       - range_outdated
       - range_quota_full
       - range_unavailable
+      - ready_ranges_over_slots
       - required
       - round_closed
       - round_not_started

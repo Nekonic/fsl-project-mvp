@@ -1,7 +1,7 @@
 from sandbox import service, slot_builds
 from testing import fakerange
 from tests.shape import refused
-from tests.training.round.conftest import pvp, slot_build_timers_fired
+from tests.training.round.conftest import pvp, slot_build_timers_fired, keep_ready
 from training.models import Allocation, Round
 from training.round import allocation as allocations
 
@@ -42,7 +42,7 @@ def test_staff_remove_what_an_earlier_range_left(as_staff, cloud):
 def test_filling_the_pool_owes_a_build_to_every_slot_no_allocation_holds_and_no_ready_stack_stands_in(
         as_staff, cloud, allocation):
     cloud.missing = {1, 2}
-    cloud.shares = {"w2": 1}
+    keep_ready({"w2": 1})
 
     shown = as_staff.post("/api/staff/range/pool/").json()["slots"]
 
@@ -68,7 +68,7 @@ def test_filling_the_pool_reads_only_the_free_slots_that_stand_idle_from_the_clo
 
 def test_filling_the_pool_deletes_the_free_ready_ranges_above_each_wargame_s_count(as_staff, cloud):
     cloud.slots = 3
-    cloud.shares = {"w1": 1}
+    keep_ready({"w1": 1})
 
     as_staff.post("/api/staff/range/pool/")
     slot_build_timers_fired()
@@ -80,7 +80,7 @@ def test_filling_the_pool_deletes_the_free_ready_ranges_above_each_wargame_s_cou
 
 def test_filling_a_pool_of_none_keeps_a_range_an_allocation_holds_and_one_being_built(as_staff, cloud, allocation):
     cloud.slots = 3
-    cloud.shares = {}
+    keep_ready({})
     service.store().put(slot_builds.building(service.clock, 3, "w1"))
 
     as_staff.post("/api/staff/range/pool/")
@@ -93,6 +93,7 @@ def test_filling_a_pool_of_none_keeps_a_range_an_allocation_holds_and_one_being_
 def test_the_rebuild_job_builds_and_configures_a_slot_the_pool_owes(as_staff, cloud):
     cloud.missing = {1, 2}
     as_staff.post("/api/staff/range/pool/")
+    cloud.missing.clear()
 
     slot_build_timers_fired()
 
@@ -133,7 +134,7 @@ def test_emptying_the_pool_drops_owed_builds_and_deletes_every_slot_s_stack(as_s
 def test_emptying_the_pool_closes_every_open_allocation_before_it_deletes_the_stacks_and_rebuilds_none(
         as_staff, cloud, allocation, learner, other, staff, monkeypatch, settings):
     settings.READ_IN_BACKGROUND = True
-    cloud.shares = {"w1": 1}
+    keep_ready({"w1": 1})
     found = pvp(allocation, other, learner)
     assert allocations.ready(allocation)
     emptying = service.empty_pool

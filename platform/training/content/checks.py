@@ -189,8 +189,11 @@ class Lines:
         return True
 
     def finish(self) -> None:
-        if self.stored(PASSED if self.passed else FAILED):
+        passed = self.passed
+        if self.stored(PASSED if passed else FAILED):
             stored.forget()
+            if passed:
+                allocations.refill_soon()
 
 
 def still_running(allocation_id: int) -> bool:

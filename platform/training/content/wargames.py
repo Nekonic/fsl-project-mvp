@@ -93,6 +93,15 @@ def passed_versions() -> list[tuple[Wargame, WargameVersion]]:
     return [held[wargame_id] for wargame_id in in_number_order(held)]
 
 
+def ready_counts() -> dict[str, int]:
+    return dict(stored().filter(ready_ranges__gt=0, versions__check_state=PASSED).distinct()
+                .values_list("pk", "ready_ranges"))
+
+
+def kept_ready(leaving: str = "") -> int:
+    return sum(stored().exclude(pk=leaving).values_list("ready_ranges", flat=True))
+
+
 def usable() -> list[catalog.Wargame]:
     return [built(found, version) for found, version in passed_versions()]
 
@@ -317,7 +326,8 @@ def version_part(version: WargameVersion | None) -> dict[str, Any] | None:
 def summary(found: Wargame) -> dict[str, Any]:
     passed = latest_passed(found)
     return {"id": found.pk, **wargame_part(found), "site": site_name(found.pk), "revision": found.revision,
-            "version": version_part(latest(found)), "passed_version": passed.number if passed else None}
+            "version": version_part(latest(found)), "passed_version": passed.number if passed else None,
+            "ready_ranges": found.ready_ranges}
 
 
 def document(found: Wargame) -> dict[str, Any]:

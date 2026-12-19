@@ -12,6 +12,7 @@ SETTING_UP = "SETTING_UP"
 SETUP_FAILED = "SETUP_FAILED"
 
 COMPLETE = "CREATE_COMPLETE"
+DOWN = ("SHUTOFF", "ERROR")
 
 SERVER_STATES = ("running", "setting_up", "building", "off", "failed", "deleting", "unknown")
 STATE_OF_STATUS = {
@@ -40,6 +41,7 @@ class Plan:
     stack: str = ""
     stack_id: str = ""
     failures: tuple[str, ...] = ()
+    created: str = ""
 
     @property
     def clean(self) -> bool:
@@ -53,6 +55,10 @@ class Plan:
             and bool(self.standing)
             and all(status == ACTIVE for _, _, status in self.standing)
         )
+
+    @property
+    def broken(self) -> bool:
+        return bool(self.failures) or any(status in DOWN for _, _, status in self.standing)
 
     def serves(self, wargame: str) -> bool:
         return not self.wargame or not wargame or self.wargame == wargame

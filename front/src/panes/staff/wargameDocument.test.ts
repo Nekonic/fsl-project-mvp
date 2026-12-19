@@ -58,7 +58,7 @@ describe("wargame document", () => {
 
   it("saves an unchanged example as the document it was read from", () => {
     for (const example of EXAMPLES) {
-      const stored = { id: "w1", ...example.wargame, site: "w1.range.example", revision: 1, version: null, passed_version: null, document: example.document };
+      const stored = { id: "w1", ...example.wargame, site: "w1.range.example", revision: 1, version: null, passed_version: null, ready_ranges: 0, document: example.document };
       expect(builtWargame(wargameDraftOf(stored))).toEqual(example);
     }
   });

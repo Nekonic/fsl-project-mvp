@@ -8,10 +8,11 @@ from datetime import UTC, datetime, timedelta
 from django.conf import settings
 from django.db import connection
 
-from cr import clock
+from cr import clock, errors
 from cr.changes import Changes
 from sandbox import slot_builds
 from sandbox import service as sandbox
+from sandbox.runner import RangeUnavailable
 from training.content import checks
 from training.models import Allocation, BotRun, Round
 from training.round import allocation as allocations
@@ -23,12 +24,16 @@ READY_RETRY_SECONDS = 5.0
 GONE_POLL_SECONDS = 3.0
 GONE_WAIT_SECONDS = 300.0
 READY_ROLES = frozenset({"kali", "waf", "infra"})
+POOL_CHECK_SECONDS = 600.0
+POOL_CHECK = ("pool-check", 0)
+POOL_FILL = ("pool-fill", 0)
 
 logger = logging.getLogger(__name__)
 timers = clock.Timers(after_each=lambda: connection.close())
 deleting_since: dict[int, float] = {}
 said_ready: dict[int, set[str]] = {}
 said_held = threading.Lock()
+notices_missed: set[int] = set()
 range_changes = Changes()
 RANGE_CHANGED = ("range",)
 SLOT_BUILD = "slot-build"
@@ -50,8 +55,14 @@ class Coalesced:
         if not settings.READ_IN_BACKGROUND:
             self.drained(key, work)
             return
-        threading.Thread(target=self.apart, args=(key, work), name=f"{self.name}-{key[0]}-{key[1]}",
-                         daemon=True).start()
+        try:
+            threading.Thread(target=self.apart, args=(key, work), name=f"{self.name}-{key[0]}-{key[1]}",
+                             daemon=True).start()
+        except BaseException:
+            with self.lock:
+                self.running.discard(key)
+                self.queued.discard(key)
+            raise
 
     def apart(self, key: tuple, work: Callable[[], None]) -> None:
         try:
@@ -60,16 +71,24 @@ class Coalesced:
             connection.close()
 
     def drained(self, key: tuple, work: Callable[[], None]) -> None:
-        while True:
-            try:
-                work()
-            except Exception:
-                logger.exception("%s %s %s: its work failed", self.name, *key)
-            with self.lock:
-                if key not in self.queued:
+        settled = False
+        try:
+            while True:
+                try:
+                    work()
+                except Exception:
+                    logger.exception("%s %s %s: its work failed", self.name, *key)
+                with self.lock:
+                    if key not in self.queued:
+                        self.running.discard(key)
+                        settled = True
+                        return
+                    self.queued.discard(key)
+        finally:
+            if not settled:
+                with self.lock:
                     self.running.discard(key)
-                    return
-                self.queued.discard(key)
+                    self.queued.discard(key)
 
 
 def round_end(round_id: int) -> tuple:
@@ -364,7 +383,8 @@ def wait_for_range(since: int, seconds: float) -> bool:
 
 
 def build_due(held: slot_builds.SlotBuild, at: float) -> float:
-    if held.state == slot_builds.CONFIGURING or not held.stood or all_said_ready(held.slot):
+    if (held.state == slot_builds.CONFIGURING or not held.stood or all_said_ready(held.slot)
+            or held.slot in notices_missed):
         soon = READY_RETRY_SECONDS if held.stood else BUILD_FOLLOW_SECONDS
         return max(at, min(at + soon, held.deadline))
     return held.deadline
@@ -377,6 +397,7 @@ def followed(held: slot_builds.SlotBuild) -> None:
     if not held.running:
         with said_held:
             said_ready.pop(held.slot, None)
+            notices_missed.discard(held.slot)
     if held.state == slot_builds.STARTING:
         timers.arm(key, held.deadline, lambda: advance_slot_build(held.slot))
     elif held.running:
@@ -414,6 +435,35 @@ def stepped(number: int) -> None:
     if done.state == slot_builds.FAILED:
         allocations.close_failed_builds()
     followed(done)
+    if done.state == slot_builds.IDLE:
+        fill_soon()
+
+
+pool_fills = Coalesced("pool-fill")
+
+
+def fill_soon() -> None:
+    pool_fills.run(POOL_FILL, filled)
+
+
+def filled() -> None:
+    try:
+        allocations.fill_pool()
+    except errors.Conflict:
+        return
+    except RangeUnavailable as unreached:
+        logger.warning("the pool fill did not reach the cloud: %s", unreached)
+
+
+def arm_pool_check() -> None:
+    timers.arm(POOL_CHECK, timers.now() + POOL_CHECK_SECONDS, pool_checked)
+
+
+def pool_checked() -> None:
+    try:
+        filled()
+    finally:
+        arm_pool_check()
 
 
 def advance_owed() -> None:
@@ -451,9 +501,19 @@ def arm_from_store() -> None:
     guarded("arming the bot closings", lambda: arm_bot_closings(
         BotRun.objects.filter(status=bot_runs.FINISHED, finished__gt=now() - bot_runs.CLOSING_WAIT)))
     guarded("settling the checks", lambda: checks.settle(now()))
+    guarded("marking the builds whose ready notices a restart may have lost", mark_notices_missed)
     guarded("following the slot builds", follow_slot_builds)
     guarded("advancing the owed slot builds", advance_owed)
     guarded("handing out the site certificate", sandbox.hand_out_certificate)
+    guarded("filling the pool", fill_soon)
+    arm_pool_check()
+
+
+def mark_notices_missed() -> None:
+    kept = sandbox.store()
+    running = {number for number in kept.slots() if slot_builds.standing(kept, number).running}
+    with said_held:
+        notices_missed.update(running)
 
 
 def arm_running(found: Round) -> None:

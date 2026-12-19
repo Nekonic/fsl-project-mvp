@@ -85,9 +85,9 @@ in the same commit. Below it the entries are append-only, newest last.
 ### Range and cloud
 
 - The product runs only on OpenStack; KVM is recommended, QEMU allowed. (2026-11-15)
-- One Heat stack per allocation, booted from role images and built when a learner presses a wargame with no ready range of it and none building: the allocation opens with `ready: false` on the lowest free number (no stack, none deleting, no allocation, no refill running) and the press itself asks Heat; when no such number can be built under `compute.max_ranges` (0: Nova's instances left after the platform and other servers, divided by 4) and Nova's limits, the press builds over a number whose build failed or an idle stack that is stale or runs a wargame with no `compute.pool` count, and only with none of these is it refused at once with `range_quota_full`. A close deletes the stack in the background, asking Heat again until it lists no stack, and builds it again only for a wargame short of its `compute.pool` count (0 by default); leaving while it builds deletes it; a failed build closes the allocation as `range_build_failed`; an allocation not yet ready expires after 5 minutes without a heartbeat. A slot number belongs to no wargame; a stack's `cr.wargame` tag says what it runs. (2026-12-09)
+- One Heat stack per allocation, booted from role images and built when a learner presses a wargame with no ready range of it and none building: the allocation opens with `ready: false` on the lowest free number (no stack, none deleting, no allocation, no refill running) and the press itself asks Heat; when no such number can be built under `compute.max_ranges` (0: Nova's instances left after the platform and other servers, divided by 4) and Nova's limits, the press builds over a number whose build failed or an idle stack that is stale, broken or built on an earlier UTC+9 day or runs a wargame that keeps no range ready, and only with none of these is it refused at once with `range_quota_full`. A close deletes the stack in the background, asking Heat again until it lists no stack, and builds it again only for a wargame short of its ready count, counted under the fill's lock (each wargame's `ready_ranges`, set on 워게임 관리, 0 by default; 2026-12-19); leaving while it builds deletes it; a failed build closes the allocation as `range_build_failed`; an allocation not yet ready expires after 5 minutes without a heartbeat. A slot number belongs to no wargame; a stack's `cr.wargame` tag says what it runs. (2026-12-09)
 - Images come prebuilt from GHCR; the platform VM pulls, never builds. (2026-10-11)
-- The platform VM is replaced for the deploy that goes to gate 2 and for a change of `deploy/openstack/platform.yaml` or the platform flavor: the replace makes the new stack beside the old one, moves the address, and deletes the old stack last; a backup is kept only when it holds round data. A changed role image, range flavor, `compute.pool` or `compute.max_ranges` goes by a plain `bin/cloud up`, which writes them to the platform VM's `/opt/cr/openstack.env` and recreates `platform`; an idle slot stack built from other images or flavors is built again. (2026-12-01, 2026-12-08, 2026-12-13)
+- The platform VM is replaced for the deploy that goes to gate 2 and for a change of `deploy/openstack/platform.yaml` or the platform flavor: the replace makes the new stack beside the old one, moves the address, and deletes the old stack last; a backup is kept only when it holds round data. A changed role image, range flavor or `compute.max_ranges` goes by a plain `bin/cloud up`, which writes them to the platform VM's `/opt/cr/openstack.env` and recreates `platform`; an idle slot stack built from other images or flavors is built again. (2026-12-01, 2026-12-08, 2026-12-13)
 - While reviewing, a deploy refreshes the standing platform VM in place (`bin/cloud up --refresh`): the checkout moves to the ref, the ref's images are pulled and the platform's containers recreated, with the store, the volumes and every file's owner kept. (2026-12-02)
 - The store is PostgreSQL. (2026-11-25)
 - The platform VM is the range's time source. (2026-10-15)
@@ -105,7 +105,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - An account changes its own password with the current one, which ends its other sessions; staff reset a learner's password to a temporary one shown once, and that account must change it before any other call. (2026-12-04)
 - Staff delete any account but their own (`DELETE /api/staff/users/{username}/`, `staff_user_delete`) unless it sits in a round not yet ended or holds a range not yet returned (409 `account_in_play`); its past rounds, records and problems keep its username as text. Acceptance deletes the accounts it signs up at teardown. (2026-12-05)
 - A learner holds at most one open range, with or without a round under way: opening the same wargame again gives that range back, and another wargame answers `range_held` (409) until it is returned; staff are not limited. (2026-12-03)
-- There is no `refill` service: the platform process carries the follow-up work on timers of its own (`cr/clock.py`, `training/round/deadlines.py`), armed again from the store when it starts. A slot's timer carries on every build a press or a close started (asking Heat until it stands the stack, then waiting for the boxes' `ready` or `failed` notices) and every delete (watching Heat's delete, then asking again on a backoff), and finishes a return whose closing process stopped (10 minutes after its hold); an allocation's timer closes it at its expiry; a range that did not build closes its allocation; a check's timer ends a wargame check whose range stopped; a retention timer drops the live data of allocations closed longer than `CR_RETAIN_CLOSED_MINUTES` once their records are kept. A close builds a `compute.pool` count only when it leaves a wargame short of it; `POST /api/staff/range/pool/` (`staff_pool_fill`, which `bin/cloud up` sends) builds every count. (2026-11-30, 2026-12-09, 2026-12-13)
+- There is no `refill` service: the platform process carries the follow-up work on timers of its own (`cr/clock.py`, `training/round/deadlines.py`), armed again from the store when it starts. A slot's timer carries on every build a press or a close started (asking Heat until it stands the stack, then waiting for the boxes' `ready` or `failed` notices) and every delete (watching Heat's delete, then asking again on a backoff), and finishes a return whose closing process stopped (10 minutes after its hold); an allocation's timer closes it at its expiry; a range that did not build closes its allocation; a check's timer ends a wargame check whose range stopped; a retention timer drops the live data of allocations closed longer than `CR_RETAIN_CLOSED_MINUTES` once their records are kept. The pool fill (`allocation.fill_pool`, one at a time) builds each wargame's ready count and replaces a stale, broken or earlier-day ready stack; it runs after a learner takes a range, after a close, a count change, a passed check, a build or delete ending, at startup and every 10 minutes, and `POST /api/staff/range/pool/` (`staff_pool_fill`, which `bin/cloud up` sends) runs it too. A build the platform restarted in the middle of is looked at every 5 s, since its ready notices may be lost. (2026-11-30, 2026-12-09, 2026-12-13, 2026-12-19)
 - GeoLite2-City is fetched again every week. (2026-11-30)
 - The hosts install from mirror.kakao.com. (2026-11-17)
 - The platform VM installs its security updates only in a nightly window, 05:00 UTC+9, never at a random hour of the day, and never reboots itself for them. (2026-12-10)
@@ -17826,3 +17826,33 @@ the orchestrator decided the AI opponent is Agent on every screen a person reads
   from the 1:1 label.
 
 Replaces: `봇 난이도|상대 봇|봇 의도|봇 이름|봇 출력|봇 호출|봇 종료` in `strings/`, `README.md`, `docs/WARGAME-GUIDE.md`, `front/src/`
+
+## 2026-12-19 — The staff sets how many ranges each wargame keeps ready, on 워게임 관리 (user-orders #239)
+
+User-orders #239. The user, after the pooled range measured 1.86 to 2.29 s from press to ready: "선택으로 해. Range 를
+미리 켜둘지, 몇개나 할지 뭐 다 관리자 선택으로 해놔", and on the plan: "승인 하는데, 에이전트로 병목사항을 최대한 줄여서
+최종적으로 미리 켜지지 않아도 30초 안으로 계속 루프 돌면서 최대한 깎아". This lets an operator choose the stacks
+standing idle that the 2026-12-19 entry "Why a range is built fresh for every learner" avoided; the count stays 0 until
+the staff raises it.
+
+- The count is the wargame row's `ready_ranges` (migration 0036), not `compute.pool` in `cloud.yaml`. The staff sets it on
+  워게임 관리 ("미리 켜 둘 range", `PUT /api/staff/wargames/<id>/ready-ranges/`), and it applies at once: raising it
+  builds, lowering it deletes the idle ranges nobody has held. A wargame with no passed version keeps none.
+  `compute.pool` is retired: `cloud.yaml` may still hold it and it is read and ignored, and `CR_OPENSTACK_POOL` and the
+  platform stack's `pool` parameter are gone (the parameter goes at the next `--replace`).
+- The counts of all wargames together stop at the slots less one (`400 ready_ranges_over_slots`), so a taken range
+  always has a place for its refill. The same screen shows the slots holding a stack out of all slots and the vCPU and
+  RAM the kept-ready ranges take, read from the role flavors (`GET /api/staff/range/places/`).
+- Taking a ready range starts its refill at once, after the response. A close builds the stack again only for a wargame
+  still short, counted under the same lock as the fill.
+- From the critic of the pooled design (r10, findings 1, 2, 3, 4 and 7, each read against the code first):
+  - a timer every 10 minutes and a passed check run the fill (an imported version reaches the pool only once its check
+    passes, so the check, not the import, is when its older stacks go stale), which replaces a stale stack, and a ready stack
+    built before today's midnight UTC+9 is stale too, since the w1 seed dates its posts from the day the site started;
+  - broken means Heat `*_FAILED` or Nova `SHUTOFF` or `ERROR`; a server whose SSH timed out (`SETTING_UP`) is not broken;
+  - a broken ready stack is never handed to a press: the press builds elsewhere or replaces it, and the fill deletes it,
+    and the stack a failed build left, before it builds again;
+  - fills run one at a time under the `filling` lock, and a fill asked while one runs runs once more after it;
+  - a build the platform restarted in the middle of is looked at every 5 s instead of waiting up to 30 minutes for
+    ready notices sent while the platform was down.
+

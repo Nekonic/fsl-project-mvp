@@ -16,7 +16,7 @@ from testing.fakerange import OK_PAGE
 from testing.fakes import W1_TRUTH
 from tests import examples
 from tests.shape import refused
-from tests.training.round.conftest import build_failed, slot_build_timers_fired
+from tests.training.round.conftest import build_failed, slot_build_timers_fired, keep_ready
 from training.content import checks
 from training.content import wargames as stored
 from training.models import Allocation, Wargame, WargameVersion
@@ -72,7 +72,7 @@ def drafted(wargame: str = "w1", **changes) -> WargameVersion:
 @pytest.fixture
 def checking(cloud, settings, tmp_path, monkeypatch):
     settings.CR_PROBES = tmp_path / "probes"
-    cloud.shares = {}
+    keep_ready({})
     monkeypatch.setattr(checks, "threaded", lambda work: work())
     monkeypatch.setattr(checks, "pause", lambda seconds: slot_build_timers_fired())
     monkeypatch.setattr(checks, "range_wait", lambda slot, seen, seconds: slot_build_timers_fired())
@@ -339,7 +339,7 @@ def test_an_objective_no_aimed_attack_takes_fails_its_line(as_staff, checking):
 
 
 def test_a_second_check_of_one_wargame_is_refused_while_the_first_runs(as_staff, cloud, monkeypatch):
-    cloud.shares = {}
+    keep_ready({})
     monkeypatch.setattr(checks, "threaded", lambda work: None)
 
     assert as_staff.post("/api/staff/wargames/w1/check/").status_code == 202
@@ -356,7 +356,7 @@ def test_a_check_with_no_range_left_to_build_answers_range_quota_full(as_staff, 
 
 def test_the_draft_under_check_is_built_on_its_own_range_and_never_offered_to_a_learner(as_staff, cloud,
                                                                                         monkeypatch):
-    cloud.shares = {}
+    keep_ready({})
     monkeypatch.setattr(checks, "threaded", lambda work: None)
     targets.provide(stored.targets)
     drafted("w1", port=8080)
@@ -368,7 +368,7 @@ def test_the_draft_under_check_is_built_on_its_own_range_and_never_offered_to_a_
 
 
 def test_a_check_the_platform_stopped_fails_cleanly_once_its_allocation_expired(as_staff, cloud, monkeypatch):
-    cloud.shares = {}
+    keep_ready({})
     monkeypatch.setattr(checks, "threaded", lambda work: None)
     allocation_id = as_staff.post("/api/staff/wargames/w1/check/").json()["allocation"]
     Allocation.objects.filter(pk=allocation_id).update(expires_at=timezone.now() - timedelta(seconds=1))
@@ -399,7 +399,7 @@ def test_a_progress_read_while_the_check_returns_its_own_range_leaves_the_result
 
 
 def test_a_check_whose_allocation_has_not_expired_is_left_running(as_staff, cloud, monkeypatch):
-    cloud.shares = {}
+    keep_ready({})
     monkeypatch.setattr(checks, "threaded", lambda work: None)
     as_staff.post("/api/staff/wargames/w1/check/")
 
@@ -457,7 +457,7 @@ def test_a_progress_read_while_the_failed_range_is_returned_keeps_the_build_s_re
 
 
 def test_a_check_whose_allocation_closed_without_it_ends_once_the_grace_has_passed(as_staff, cloud, monkeypatch):
-    cloud.shares = {}
+    keep_ready({})
     monkeypatch.setattr(checks, "threaded", lambda work: None)
     allocation_id = as_staff.post("/api/staff/wargames/w1/check/").json()["allocation"]
     checks.allocations.close_allocation(Allocation.objects.get(pk=allocation_id), "allocation_expired")
@@ -475,7 +475,7 @@ def test_a_learner_may_not_start_or_read_a_check(as_learner):
 
 def test_a_check_another_process_opened_is_in_the_range_plan_at_once_so_its_stack_is_never_stale(as_staff, cloud,
                                                                                                 monkeypatch):
-    cloud.shares = {}
+    keep_ready({})
     monkeypatch.setattr(checks, "threaded", lambda work: None)
     drafted("w1")
     assert "w1.check2" not in stored.targets()

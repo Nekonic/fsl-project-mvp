@@ -113,7 +113,6 @@ SETTINGS = {
     "availability_zone": "CR_OPENSTACK_AVAILABILITY_ZONE",
     "subnets": "CR_OPENSTACK_SUBNETS",
     "platform": "CR_OPENSTACK_PLATFORM",
-    "pool": "CR_OPENSTACK_POOL",
     "max_ranges": "CR_OPENSTACK_MAX_RANGES",
     "images": "CR_OPENSTACK_IMAGES",
     "flavors": "CR_OPENSTACK_FLAVORS",
@@ -276,25 +275,18 @@ def connect(config: OpenStackConfig, declared: Declaration) -> "OpenStack":
         build = Build(
             source=config.source, flavor=config.flavor, availability_zone=config.availability_zone,
             inside=pairs(config.subnets), platform=config.platform, slots=_max_ranges(config.max_ranges),
-            pool=_counts(config.pool), images=pairs(config.images), flavors=pairs(config.flavors),
+            images=pairs(config.images), flavors=pairs(config.flavors),
             site_domain=config.site_domain, range_tls=config.range_tls,
         )
     except ValueError as error:
         raise RangeUnavailable(
-            f"the cloud settings ({', '.join(SETTINGS[n] for n in ('subnets', 'pool', 'max_ranges', 'images', 'flavors'))}) "
+            f"the cloud settings ({', '.join(SETTINGS[n] for n in ('subnets', 'max_ranges', 'images', 'flavors'))}) "
             f"do not parse: {error}; they come from cloud.yaml through the Heat stack"
         ) from error
     cloud, reader = _connected.get(known) or (None, None)
     reach = Cloud(keystone=config.keystone, neutron="", nova="", project=config.project, user=config.user,
                   ssh_user=ssh_user, ssh_key=config.ssh_key, domain=config.domain)
     return OpenStack(declared, cloud, get=reader, rediscover=rediscover, build=build, reach=reach)
-
-
-def _counts(text: str) -> tuple[tuple[str, int], ...]:
-    counts = tuple((wargame, int(count)) for wargame, count in pairs(text).items())
-    if any(count < 0 for _, count in counts):
-        raise ValueError(f"{SETTINGS['pool']} is {text!r}; each wargame keeps 0 ready ranges or more")
-    return counts
 
 
 def _max_ranges(text: str) -> int:
@@ -556,7 +548,6 @@ class Build:
     inside: dict = field(default_factory=dict)
     platform: str = ""
     slots: int = 0
-    pool: tuple[tuple[str, int], ...] = ()
     images: dict = field(default_factory=dict)
     flavors: dict = field(default_factory=dict)
     site_domain: str = SITE_DOMAIN
@@ -614,11 +605,6 @@ class OpenStack:
     def slots(self) -> int:
         return max(1, self.build.slots or self._quota_ranges())
 
-    @property
-    def shares(self) -> dict[str, int]:
-        return {wargame: count for wargame, count in self.build.pool
-                if count and wargame in self.declared.definitions}
-
     def _quota_ranges(self) -> int:
         key = self._reaching().project
         held = _ranges_read.get(key)
@@ -634,6 +620,11 @@ class OpenStack:
         limits = (self.get(self._call(LIMITS)).get("limits") or {}).get("absolute") or {}
         named = {flavor.get("name"): flavor for flavor in self._all(FLAVORS, "flavors")}
         return room_for_one(limits, [named.get(self.build.flavor_of(role)) or {} for role in stack_plan.ROLES])
+
+    def range_size(self) -> tuple[int, int]:
+        named = {flavor.get("name"): flavor for flavor in self._all(FLAVORS, "flavors")}
+        chosen = [named.get(self.build.flavor_of(role)) or {} for role in stack_plan.ROLES]
+        return sum(int(one.get("vcpus") or 0) for one in chosen), sum(int(one.get("ram") or 0) for one in chosen)
 
     def standing_stacks(self) -> dict[int, tuple[str, str]]:
         return {number: (_tag(stack, WARGAME_TAG), pool.stack_state(str(stack.get("stack_status") or "")))
@@ -1176,7 +1167,7 @@ class OpenStack:
             stale = (name,) if wargame not in self.declared.definitions or (
                 _tag(stack, DIGEST_TAG) != self._rendered(wargame, collector)[2]) else ()
         return pool.Plan(standing=standing, slot=self.slot, stale=stale, wargame=wargame, stack=status,
-                         stack_id=str(stack["id"]), failures=failures)
+                         stack_id=str(stack["id"]), failures=failures, created=str(stack.get("creation_time") or ""))
 
     def _hold(self, stack: str, servers: list[dict]) -> None:
         held = _held.get(self._key)

@@ -87,6 +87,8 @@ round_urls = [
     path("staff/range/fabric/", rounds.StaffFabric.as_view()),
     path("staff/range/leftovers/", rounds.StaffLeftovers.as_view()),
     path("staff/range/pool/", rounds.StaffPool.as_view()),
+    path("staff/range/places/", rounds.StaffPlaces.as_view()),
+    path("staff/wargames/<str:wargame_id>/ready-ranges/", rounds.StaffReadyRanges.as_view()),
 ]
 
 gate = [

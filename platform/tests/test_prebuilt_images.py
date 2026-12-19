@@ -1185,7 +1185,7 @@ class PlatformShell:
         return subprocess.run(["/bin/sh", "-c", command], input=stdin, capture_output=True, check=check)
 
 
-STANDING_SETTINGS = ("CR_OPENSTACK_USER=cr\nCR_OPENSTACK_POOL={pool}\nCR_OPENSTACK_MAX_RANGES={max_ranges}\n"
+STANDING_SETTINGS = ("CR_OPENSTACK_USER=cr\nCR_OPENSTACK_MAX_RANGES={max_ranges}\n"
                      "CR_OPENSTACK_IMAGES={images}\nCR_OPENSTACK_FLAVORS={flavors}\nCR_OPENSTACK_PLATFORM=srv\n")
 BAKED_FIRST = "kali=cr-kali-bake1 waf=cr-waf-bake1 infra=cr-infra-bake1"
 
@@ -1694,7 +1694,7 @@ def test_openstack_names_every_setting_and_service_a_refresh_rewrites():
     assert [name for name in rewritten if f"`{name}`" not in said] == []
 
 
-CARRIED_WORDS = {"pool": r"`compute\.pool`", "max_ranges": r"`compute\.max_ranges`",
+CARRIED_WORDS = {"max_ranges": r"`compute\.max_ranges`",
                  "images": r"role image|`compute\.images`", "flavors": r"(?<!platform )(?<!compute\.)\bflavors?\b"}
 
 

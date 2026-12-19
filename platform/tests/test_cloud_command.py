@@ -36,8 +36,9 @@ def slots(*states):
 
 
 class Platform:
-    def __init__(self, fabric=None, refills=None, removed=(), standing=()):
+    def __init__(self, fabric=None, refills=None, removed=(), standing=(), kept_ready=1):
         self.calls = []
+        self.kept_ready = kept_ready
         self.standing = iter(standing)
         self.removed = list(removed)
         self.fabric = fabric or (200, {"present": [], "clean": True})
@@ -51,16 +52,18 @@ class Platform:
             return 200, slots("running", "running")
         if (verb, path) == ("GET", "/"):
             return 200, next(self.refills)
+        if (verb, path) == ("GET", "/places/"):
+            return 200, {"kept_ready": self.kept_ready}
         if (verb, path) == ("GET", "/pool/"):
             return 200, {"slots": [{"slot": 1, "servers": servers} for servers in [next(self.standing, [])]]}
         return 200, {"removed": self.removed}
 
 
-def converge(platform, kept_ready=1, clock=None):
+def converge(platform, clock=None):
     module = command()
     module.prepare(platform)
     ticks = itertools.count()
-    return module.fill(platform, kept_ready, sleep=lambda seconds: None, clock=clock or (lambda: next(ticks)))
+    return module.fill(platform, sleep=lambda seconds: None, clock=clock or (lambda: next(ticks)))
 
 
 def test_up_builds_the_fabric_then_fills_the_pool_and_waits_until_every_slot_is_built_and_set_up():
@@ -91,12 +94,12 @@ def test_a_drifted_fabric_stops_up_before_any_slot_boots():
 
 
 def test_with_no_range_kept_ready_up_fills_nothing_and_waits_for_no_build(capsys):
-    platform = Platform(refills=[slots("running", "idle")])
+    platform = Platform(refills=[slots("running", "idle")], kept_ready=0)
 
-    filled = converge(platform, 0, clock=itertools.count().__next__)
+    filled = converge(platform, clock=itertools.count().__next__)
 
     assert ("POST", "/pool/") in platform.calls and ("GET", "/") not in platform.calls, (
-        "a learner's range still building is not waited for when compute.pool keeps none ready")
+        "a learner's range still building is not waited for when no wargame keeps a range ready")
     assert [slot["slot"] for slot in filled] == [1, 2]
     assert "a range is built when a learner presses" in capsys.readouterr().out
 
@@ -114,11 +117,11 @@ def test_init_checks_the_quota_for_max_ranges_or_reads_the_ranges_it_holds(capsy
 
     project = type("Project", (), {"id": "p", "name": "fsl-range"})()
 
-    assert module.quota(Admin(), project, chosen, 0, 0) == 5, "23 instances left over the platform hold five ranges"
+    assert module.quota(Admin(), project, chosen, 0) == 5, "23 instances left over the platform hold five ranges"
     assert "5 ranges at once (read from the quota" in capsys.readouterr().out
-    assert module.quota(Admin(), project, chosen, 3, 0) == 3
+    assert module.quota(Admin(), project, chosen, 3) == 3
     with pytest.raises(module.Refused, match="cannot hold the platform and 6 ranges"):
-        module.quota(Admin(), project, chosen, 6, 0)
+        module.quota(Admin(), project, chosen, 6)
 
 
 def test_a_slot_that_failed_to_build_stops_up_with_its_reason():
@@ -132,7 +135,7 @@ def test_up_and_down_call_only_range_operations_the_schema_has():
     module = command()
     entries = tools.operation_entries(tools.contract())
 
-    assert {path for _, path in module.RANGE_CALLS} == {"/", "/fabric/", "/leftovers/", "/pool/"}
+    assert {path for _, path in module.RANGE_CALLS} == {"/", "/fabric/", "/leftovers/", "/pool/", "/places/"}
     assert all(entries[name][:2] == (verb.lower(), f"/api/staff/range{path}")
                for (verb, path), name in module.RANGE_CALLS.items())
 
@@ -381,11 +384,11 @@ def test_up_on_a_standing_stack_finishes_its_hand_over_and_replace_makes_a_new_v
     monkeypatch.setattr(rebuild, "rebuild", lambda cloud, environment, sideload: calls.append("rebuild")
                         or "203.0.113.8")
     monkeypatch.setattr(module, "prepare", lambda call: calls.append("prepare"))
-    monkeypatch.setattr(module, "fill", lambda call, kept_ready: calls.append("fill"))
+    monkeypatch.setattr(module, "fill", lambda call: calls.append("fill"))
     monkeypatch.setattr(module, "import_examples", lambda call: calls.append("import") or ["w1"])
     monkeypatch.setattr(module, "check_examples", lambda call, imported: calls.append(("check", imported)))
     monkeypatch.setattr(module.os, "environ", {})
-    cloud = type("Cloud", (), {"stack": "cr-platform", "kept_ready": 0})()
+    cloud = type("Cloud", (), {"stack": "cr-platform"})()
     monkeypatch.setattr(rebuild, "load", lambda args: (cloud, {}))
 
     module.up(module.arguments(["up"]))
@@ -465,7 +468,7 @@ def test_up_refresh_refreshes_the_standing_vm_in_place_and_builds_nothing(monkey
     for name in ("rebuild", "resume"):
         monkeypatch.setattr(rebuild, name, lambda *args, name=name: calls.append(name))
     monkeypatch.setattr(module, "prepare", lambda call: calls.append("prepare"))
-    monkeypatch.setattr(module, "fill", lambda call, kept_ready: calls.append("fill"))
+    monkeypatch.setattr(module, "fill", lambda call: calls.append("fill"))
     monkeypatch.setattr(module, "import_examples", lambda call: calls.append("import") or [])
     monkeypatch.setattr(module, "check_examples", lambda call, imported: calls.append(("check", imported)))
     monkeypatch.setattr(module, "before_a_replace", lambda: calls.append("replace counted"))
@@ -693,7 +696,7 @@ def test_up_checks_again_an_example_an_earlier_run_left_with_no_passed_version()
 
 README = ROOT / "README.md"
 UP_STEP_WORDS = {"import_examples": "예제 워게임", "prepare": "남긴 자원", "check_examples": "점검",
-                 "fill": "`compute.pool`"}
+                 "fill": "미리 켜 둘 range"}
 
 
 def readme_section(heading: str) -> str:
@@ -711,7 +714,7 @@ def test_the_readme_lists_the_up_steps_in_the_order_up_takes_them():
 
     assert [name for name in called if name[0].islower()] == list(UP_STEP_WORDS)
     assert None not in taken and taken == sorted(taken), (taken, steps)
-    assert "`compute.pool`이 0" in steps[taken[-1]], steps[taken[-1]]
+    assert "0(기본)이면" in steps[taken[-1]], steps[taken[-1]]
 
 
 def test_the_readme_says_init_takes_the_shell_s_os_variables_before_the_kolla_admin_entry():

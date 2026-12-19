@@ -10,7 +10,7 @@ from sandbox import attacker, slot_builds
 from telemetry.models import Event
 from testing.fakes import W1_TRUTH, FakeElastic
 from tests.shape import refused
-from tests.training.round.conftest import bot_round, pvp, url
+from tests.training.round.conftest import bot_round, pvp, url, keep_ready
 from training.models import Allocation, BotRun, Round, RoundRecord
 from training.round import allocation as allocations
 from training.round import bot_runs
@@ -339,7 +339,8 @@ def test_a_slot_s_build_is_followed_until_it_settles_and_a_delete_heat_keeps_run
 
 
 def test_a_press_follows_its_build_on_the_slot_s_timer_until_the_range_is_ready(as_learner, cloud):
-    cloud.shares, cloud.standing_from_the_start = {}, False
+    keep_ready({})
+    cloud.standing_from_the_start = False
 
     shown = as_learner.post("/api/allocations/", {"wargame": "w2"}, format="json").json()
 

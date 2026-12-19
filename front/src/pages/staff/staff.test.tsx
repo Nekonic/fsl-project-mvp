@@ -184,6 +184,31 @@ describe("Problems", () => {
 });
 
 describe("Wargames", () => {
+  it("sets how many ranges a wargame keeps ready and shows the slots and what the kept ranges take", async () => {
+    const put = vi.fn();
+    let places = { slots: 4, in_use: 1, most_kept_ready: 3, kept_ready: 0, vcpus: 0, ram_mb: 0 };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "PUT" && url === "/api/staff/wargames/w1/ready-ranges/") {
+        put(JSON.parse(String(init.body)));
+        places = { slots: 4, in_use: 2, most_kept_ready: 3, kept_ready: 1, vcpus: 4, ram_mb: 8192 };
+        return json(places);
+      }
+      if (url === "/api/staff/range/places/") return json(places);
+      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", name: "게시판", ready_ranges: places.kept_ready, version: null, passed_version: 1 }]);
+      return json([]);
+    }));
+    const page = render(<Wargames params={{}} />);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.ready.slots", { slots: 4, in_use: 1 })));
+    expect(page.container.textContent).not.toContain(t("staff.ready.size", { count: 0, vcpus: 0, ram: 0 }));
+    const count = page.container.querySelector<HTMLInputElement>("input[aria-label=w1]")!;
+    fireEvent.input(count, { target: { value: "1" } });
+    const apply = [...page.container.querySelectorAll("button")].find((button) => button.textContent === t("staff.ready.apply"))!;
+    fireEvent.click(apply);
+    await vi.waitFor(() => expect(put).toHaveBeenCalledWith({ count: 1 }));
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.ready.size", { count: 1, vcpus: 4, ram: 8 })));
+  });
+
   it("names a refused import's field in Korean before its line, never by the document's path", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "POST" && String(input).startsWith("/api/staff/wargames/import/")) {

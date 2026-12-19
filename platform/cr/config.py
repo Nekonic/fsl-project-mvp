@@ -203,7 +203,6 @@ class OpenStackConfig:
     availability_zone: str = ""
     subnets: str = ""
     platform: str = ""
-    pool: str = ""
     max_ranges: str = ""
     images: str = ""
     flavors: str = ""
@@ -250,7 +249,6 @@ OPENSTACK_VARIABLES = {
     "availability_zone": "CR_OPENSTACK_AVAILABILITY_ZONE",
     "subnets": "CR_OPENSTACK_SUBNETS",
     "platform": "CR_OPENSTACK_PLATFORM",
-    "pool": "CR_OPENSTACK_POOL",
     "max_ranges": "CR_OPENSTACK_MAX_RANGES",
     "images": "CR_OPENSTACK_IMAGES",
     "flavors": "CR_OPENSTACK_FLAVORS",

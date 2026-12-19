@@ -6,6 +6,8 @@ from sandbox import slot_builds
 from sandbox import service as sandbox
 from testing import factories, fakerange
 from testing.fakes import FakeElastic
+from tests.conftest import uses_the_store
+from training.models import Wargame
 from training.content import problems as content
 from training.round import allocation as allocations
 from training.round import deadlines
@@ -13,9 +15,20 @@ from training.round import lifecycle as service
 from training.round import site
 
 
+def keep_ready(counts: dict[str, int]) -> None:
+    Wargame.objects.update(ready_ranges=0)
+    for wargame, count in counts.items():
+        Wargame.objects.filter(pk=wargame).update(ready_ranges=count)
+
+
 @pytest.fixture
-def cloud(monkeypatch, tmp_path):
+def cloud(request, monkeypatch, tmp_path):
     made = fakerange.FakeCloud()
+    store = uses_the_store(request)
+    if store is not None:
+        request.getfixturevalue(store)
+        request.getfixturevalue("example_wargames")
+        keep_ready({"w1": 1, "w2": 1})
     fakerange.HELD["range"] = made
     monkeypatch.setattr("cr.config.SUBSTRATE", "testing.fakerange.connect")
     monkeypatch.setenv("CR_SLOT_BUILD_DIR", str(tmp_path / "slot-builds"))
@@ -23,6 +36,8 @@ def cloud(monkeypatch, tmp_path):
     monkeypatch.setattr("sandbox.kibana.session_view_ready", lambda *given, **named: True)
     monkeypatch.setattr("telemetry.elastic.requests.post", FakeElastic().post)
     yield made
+    deadlines.pool_fills.running.clear()
+    deadlines.pool_fills.queued.clear()
     fakerange.HELD.clear()
     site.kept.clear()
     site.jars.clear()

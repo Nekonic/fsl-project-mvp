@@ -10,7 +10,7 @@ from sandbox import crs, pool, slot_builds
 from sandbox import notices as wire
 from sandbox import service as sandbox
 from testing.fakes import JUDGE_CHECK, check_runner
-from tests.training.round.conftest import pvp, url
+from tests.training.round.conftest import pvp, url, keep_ready
 from training.models import Allocation, Round, RuleSet, ToolRun
 from training.round import allocation as allocations
 from training.round import deadlines
@@ -117,7 +117,8 @@ def test_a_floor_notice_with_nothing_asked_writes_nothing(cloud, running):
 
 
 def test_kali_waf_and_infra_ready_configure_the_slot_and_failed_closes_its_allocation(as_learner, cloud, make_user):
-    cloud.shares, cloud.standing_from_the_start = {}, False
+    keep_ready({})
+    cloud.standing_from_the_start = False
     shown = as_learner.post("/api/allocations/", {"wargame": "w2"}, format="json").json()
     number = shown["slot"]
     slot = cloud.in_slot(number)
@@ -147,7 +148,8 @@ def test_kali_waf_and_infra_ready_configure_the_slot_and_failed_closes_its_alloc
 
 
 def test_the_last_ready_before_the_slot_stands_retries_shortly_until_it_does(monkeypatch, as_learner, cloud):
-    cloud.shares, cloud.standing_from_the_start = {}, False
+    keep_ready({})
+    cloud.standing_from_the_start = False
     number = as_learner.post("/api/allocations/", {"wargame": "w2"}, format="json").json()["slot"]
     slot = cloud.in_slot(number)
     slot.setup = {"target": pool.SETTING_UP}
@@ -254,7 +256,8 @@ def test_a_notice_whose_work_starts_its_own_kind_again_runs_once_more_after_it_n
 
 
 def test_the_startup_sweep_advances_every_owed_build_once(cloud, as_learner):
-    cloud.shares, cloud.standing_from_the_start = {}, False
+    keep_ready({})
+    cloud.standing_from_the_start = False
     number = as_learner.post("/api/allocations/", {"wargame": "w2"}, format="json").json()["slot"]
     assert slot_builds.standing(sandbox.store(), number).state == slot_builds.BUILDING
     deadlines.timers.clear()
