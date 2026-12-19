@@ -8,8 +8,8 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from wording_rules import (CLASH, EARLIER_DECISION, QUOTED, RULING_DATE, SHORTEST_REASON, WORK, asked_words, explained,
-                           thing_label, unexplained_words)
+from wording_rules import (CLASH, EARLIER_DECISION, MOST_ENGLISH_WORDS, QUOTED, RULING_DATE, SHORTEST_REASON, WORK,
+                           asked_words, explained, label_fragments, thing_label, unexplained_words, word_counts)
 
 TAIL_BYTES = 400_000
 CODE = re.compile(r"```.*?```|`[^`\n]*`", re.S)
@@ -91,6 +91,20 @@ WITHDREW = (
     "2026-12-13에 \"뭔 소리야 야 제대로 안하냐\"는 답을 받은 요청 기록 질문을 \"2번은 물을 일이 아니었습니다\"라며 정하고 "
     "빌드를 시작했고, 사용자가 \"야야야 왜 니 마음대로 정해\", \"아니 질문을 풀어서 좀설명하라니까 뭐하냐\"라고 했습니다"
     "(user-orders #214)."
+)
+ENGLISH_REPLY = (
+    "답장이 영어로 쓰였습니다(코드, 경로, 주소, 따옴표 밖의 영어 낱말 {english}개, 한국어 낱말 {korean}개). 사용자에게 하는 "
+    "답장과 설명은 한국어 합니다체 문장으로 씁니다. 영어는 파일 이름, 명령, 현업 용어(WAF, IDS, nginx, Kibana)에만 씁니다. "
+    "에이전트 보고가 영어로 와도 사용자에게는 한국어로 다시 씁니다. 2026-12-19에 질문 세 개를 영어로 두 번 설명했고, "
+    "사용자가 \"지금 나랑 대화하는데 야 내가 에이젼트냐? 에이젼트는 영어로 해도되는데 왜 나한테 영어로 해\"라고 "
+    "했습니다(user-orders #232). 영어 원문을 보여 줘야 하면 백틱이나 코드 블록 안에 넣습니다."
+)
+LABEL_FRAGMENTS = (
+    "답장이 설명을 '항목 이름: 끊은 말' 줄로 씁니다: {lines}. 사용자에게 설명하거나 물을 때는 지금 어떻게 되는지, 무엇이 "
+    "문제인지, 무엇을 바꾸자는지, 추천과 그 근거를 이 순서로 합니다체 문장에 씁니다. ~함, ~음, ~없음으로 끊는 말은 "
+    "숫자, 이름, O/X를 담는 표 칸과 끝난 결과 목록(\"테스트: 31개 통과\")에만 씁니다. 2026-12-19에 \"내용: 새 워게임의 "
+    "정상 고객 요청, 공격 요청, 문제 글 초안을 AI가 씀. 아직 코드는 없음\"이라고 썼고, 사용자가 \"한국어도 아니고 "
+    "이해되는말도 아니고 니 이상한 문체좀 그만 쓰라니까\"라고 했습니다(user-orders #232, korean-slop 4절)."
 )
 
 DECISIONS = Path(__file__).resolve().parents[2] / "docs/DECISIONS.md"
@@ -275,9 +289,15 @@ def open_asked_back(payload: dict):
 
 def verdict(reply: str, words: list[str], opened: str | None = None, open_questions=None, rulings=None) -> str:
     prose = CODE.sub("", reply)
+    english, korean = word_counts(QUOTED.sub(" ", prose))
+    if english > MOST_ENGLISH_WORDS and english > korean:
+        return ENGLISH_REPLY.format(english=english, korean=korean)
     labelled = thing_label(prose)
     if labelled:
         return THING_LABELLED.format(label=labelled)
+    fragments = label_fragments(prose)
+    if fragments:
+        return LABEL_FRAGMENTS.format(lines=" / ".join(f"'{line[:50]}'" for line in fragments))
     reassured = reassurance(prose)
     if reassured:
         return REASSURED.format(line=reassured)

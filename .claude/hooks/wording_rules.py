@@ -19,6 +19,17 @@ FUNCTION_WORDS = {"the", "a", "an", "is", "are", "was", "were", "be", "of", "to"
                   "with", "by", "from", "when", "that", "it", "its", "not", "every", "each", "this", "into", "as"}
 MOST_ENGLISH_WORDS = 5
 KOREAN_PAGE = 20
+URL = re.compile(r"https?://\S+")
+WORD_EDGE = "*_()[]{}<>\"'“”‘’.,;:!?|#~`"
+LATIN_WORD = re.compile(r"^[A-Za-z][A-Za-z'’-]*$")
+DOTTED = re.compile(r"\w\.\w")
+
+LABEL_LINE = re.compile(r"^\s*(?:[-*•]\s+|\d+[.)]\s+)?\**\s*([가-힣][가-힣 ]{0,8}?)\s*\**\s*[:：]\s*\**\s*(\S.*?)\s*$")
+EXPLAINING_LABELS = {"내용", "지금", "현재", "바꾸면", "변경안", "제안", "위험", "추천", "근거", "대가", "비용", "문제점",
+                     "이유", "원인", "영향", "효과", "장점", "단점", "대안", "배경", "목적", "상황", "결론"}
+VALUE_TAIL = " .。!?()[]*\"'“”‘’`"
+SENTENCE_ENDS = ("다", "요", "까")
+FRAGMENT_LINES = 3
 
 RULING_DATE = re.compile(r"(?<![\d-])(?:20\d\d-)?(\d{1,2})-(\d{1,2})(?![\d-])|(\d{1,2})월\s?(\d{1,2})일")
 EARLIER_DECISION = re.compile(
@@ -57,6 +68,35 @@ def asked_words(path: Path = ASKED_WORDS) -> list[str]:
 
 def joins(prose: str) -> list[str]:
     return [found for pattern in (MIDDLE_DOT_JOIN, HADOE) for found in pattern.findall(prose)]
+
+
+def word_counts(prose: str) -> tuple[int, int]:
+    english = korean = 0
+    for token in URL.sub(" ", prose).split():
+        if HANGUL.search(token):
+            korean += 1
+            continue
+        bare = token.strip(WORD_EDGE)
+        if "/" in bare or DOTTED.search(bare):
+            continue
+        if LATIN_WORD.match(bare):
+            english += 1
+    return english, korean
+
+
+def label_fragments(prose: str) -> list[str]:
+    run: list[str] = []
+    for line in prose.splitlines() + [""]:
+        found = LABEL_LINE.match(line)
+        if found:
+            label, value = found.group(1).strip(), found.group(2).rstrip(VALUE_TAIL)
+            if label in EXPLAINING_LABELS and value and not value.endswith(SENTENCE_ENDS):
+                run.append(f"{label}: {value}")
+            continue
+        if len(run) >= FRAGMENT_LINES:
+            return run
+        run = []
+    return []
 
 
 def english_sentence(sentence: str) -> bool:

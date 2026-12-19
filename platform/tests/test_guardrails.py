@@ -1500,3 +1500,133 @@ def test_the_publish_and_drive_hooks_are_wired_and_let_the_call_through_when_the
     refused = subprocess.run(["sh", "-c", drive], input=json.dumps({"tool_input": {"title": "x"}}), capture_output=True,
                              text=True, timeout=10, env={**os.environ, "CLAUDE_PROJECT_DIR": str(ROOT)})
     assert json.loads(refused.stdout)["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+ENGLISH_REPLY_ASKED = (
+    "I asked three things. All three are about how to build the management screens, and the screen layout itself doesn't depend on the answers.\n"
+    '\n'
+    '1. **방어 설정 페이지를 없앨지:** Today a problem\'s starting WAF and IDS settings are made on a separate page and the problem picks one by name. If a staff member moves a problem to another wargame and saves, they get a false "someone else changed it" error. The proposal is to write the settings directly inside each problem and remove the separate page. All 35 settings stored now are leftovers from automated tests, and no published problem uses one. The cost is that using the same settings in several problems means copying them.\n'
+    '2. **점검 중에도 문제 초안을 저장할지:** Today the new-problem screen only shows a notice until the wargame passes its check, which takes 5–23 minutes. The proposal is to allow saving a draft while the check runs and block only publishing.\n'
+    "3. **AI 초안 기능을 이번에 넣을지:** This would have AI write a new wargame's normal requests, attack requests and problem text. If the AI's normal requests differ from what real customers send, the rule test passes the wrong requests. The proposal is to leave it out of this plan, try it separately on w1, and ask you again.\n"
+    '\n'
+    "Results (O/X) don't change under any of them."
+)
+
+ENGLISH_REPLY_IN_FULL = (
+    'The three questions in full.\n'
+    '\n'
+    '**1. Remove the WAF와 IDS 설정 page?**\n'
+    '\n'
+    "The WAF and IDS settings mean the WAF files (nginx and ModSecurity settings) and the Suricata rules the defender's range starts with when a round begins.\n"
+    '\n'
+    'How it works now:\n'
+    '1. On the WAF와 IDS 설정 page in the top menu, you name a settings set and save it. Each set belongs to one wargame.\n'
+    '2. In 문제 관리, the problem\'s "WAF와 IDS 설정" field picks one of those sets by name.\n'
+    '3. If you change a problem\'s wargame and save, the server looks for a set with the same name under the new wargame. There isn\'t one, so the screen shows "그 사이에 다른 사람이 WAF와 IDS 설정을 고쳤습니다". Nobody actually changed anything, so the message is wrong.\n'
+    '4. Two problems that use the same set by name share it, so editing it for one problem changes the other.\n'
+    '\n'
+    "Proposed change: delete the separate page and the shared sets, and write each problem's WAF files and IDS rules inside that problem's own edit screen. Leaving them empty starts with the wargame's own settings.\n"
+    '\n'
+    'Basis: there are 35 sets stored now, all left behind by automated tests, and none of the published problems uses one. The cost is that two problems wanting the same settings each need their own copy.\n'
+    '\n'
+    '**2. Allow saving a problem draft while its wargame is still being checked?**\n'
+    '\n'
+    'How it works now:\n'
+    '1. Make a new wargame, or a new version of one, and press 점검.\n'
+    '2. The check takes 5–23 minutes. Until it passes, the new-problem screen shows only "점검을 통과한 워게임이 있어야 문제를 만들 수 있습니다", so you can\'t even write the problem text.\n'
+    '\n'
+    "Proposed change: during the check, let staff write and save the problem as a draft, and block only publishing (opening it to learners) until the check passes. Learners see nothing different. Drafts that aren't published yet show up only in the staff list.\n"
+    '\n'
+    '**3. Include the AI draft feature in this plan?**\n'
+    '\n'
+    "This was suggested in the research and doesn't exist in the code yet. A wargame needs normal requests (what real customers do on the site) and attack requests. The feature would have AI write first drafts of those, and of the problem text.\n"
+    '\n'
+    "The risk: if the AI's normal requests don't match what real customers send, the test that checks the defender's rules don't block normal customers would check against the wrong requests. That makes a defender's mistake count wrong.\n"
+    '\n'
+    "Proposed: leave it out of this plan. Try it separately on w1, measure whether the AI's normal requests hold up, then ask you again."
+)
+
+LABEL_FRAGMENT_REPLY = (
+    '질문 세 개입니다. 셋 다 라운드 결과(O/X)는 바뀌지 않습니다.\n'
+    '\n'
+    "**1. 'WAF와 IDS 설정' 페이지를 없앨까요?**\n"
+    '\n'
+    '| | 지금 | 바꾸면 |\n'
+    '|---|---|---|\n'
+    '| 설정 만드는 곳 | 상단 메뉴의 별도 페이지에서 이름을 붙여 저장 | 문제 편집 화면 안에서 그 문제의 WAF 파일과 IDS 룰을 직접 씀 |\n'
+    '| 문제와 연결 | 문제가 이름으로 골라 씀 | 비워 두면 워게임 기본 설정으로 시작 |\n'
+    '| 문제점 | 문제의 워게임을 바꾸면 "다른 사람이 고쳤습니다"라는 틀린 오류가 남. 이름이 같으면 두 문제가 같은 설정을 함께 고치게 됨 | 둘 다 없어짐 |\n'
+    '\n'
+    '- 추천: 없앰\n'
+    '- 근거: 저장된 설정 35개는 모두 자동 테스트가 남긴 것이고, 공개된 문제 중 이 설정을 쓰는 문제는 없음\n'
+    '- 대가: 같은 설정을 여러 문제에 쓰려면 문제마다 복사해야 함\n'
+    '\n'
+    '**2. 점검이 끝나기 전에도 문제 초안을 저장하게 할까요?**\n'
+    '\n'
+    '- 지금: 워게임 점검(5~23분)을 통과할 때까지 새 문제 화면에 "점검을 통과한 워게임이 있어야 문제를 만들 수 있습니다"만 나와서, 문제 글을 쓸 수 없음\n'
+    '- 바꾸면: 점검 중에도 초안을 쓰고 저장할 수 있고, 학습자에게 공개하는 일만 점검 통과 뒤로 막음\n'
+    '- 추천: 허용\n'
+    '- 대가: 공개 안 된 초안이 스태프 목록에 쌓일 수 있음. 학습자 화면은 그대로임\n'
+    '\n'
+    '**3. AI가 초안을 써 주는 기능을 이번에 넣을까요?**\n'
+    '\n'
+    '- 내용: 새 워게임의 정상 고객 요청, 공격 요청, 문제 글 초안을 AI가 씀. 아직 코드는 없음\n'
+    '- 위험: AI가 쓴 정상 요청이 실제 고객 요청과 다르면, 방어자가 정상 고객을 막았는지 확인하는 테스트가 엉뚱한 요청을 기준으로 삼음. 그러면 방어자 실수가 잘못 세짐\n'
+    '- 추천: 이번 안에서는 빼고, w1으로 따로 시험해 본 뒤 다시 여쭘\n'
+    '\n'
+    '이 세 가지는 관리 화면을 고치는 안에 대한 질문입니다. 지금 문제 종류 확장 범위(AD, OPNsense, 공개 침해사고 자료, eBPF)를 조사하고 있습니다. 그 결과가 나오면 확장 범위와 함께 한 번에 정하시도록 다시 여쭙겠습니다.'
+)
+
+SENTENCE_REPLY = (
+    '"문제가 이름으로 골라 씀"을 화면에서 하는 일 순서대로 풀면 이렇습니다.\n'
+    '\n'
+    '1. 상단 메뉴 **WAF와 IDS 설정** 페이지에서 설정 묶음을 하나 만들고 이름을 붙입니다. 예: "w1 기본 차단". 묶음 하나에는 WAF 파일(nginx·ModSecurity 설정)과 IDS 룰이 들어 있습니다.\n'
+    '2. **문제 관리**에서 문제를 열면 "WAF와 IDS 설정"이라는 선택 상자가 있습니다. 1번에서 만든 묶음들이 이름으로 나열되고, 그중 하나를 고릅니다(`front/src/panes/staff/ProblemEditor.tsx:148` 목록 값이 묶음 이름).\n'
+    '3. 저장하면 문제에는 그 묶음의 내용이 아니라 **이름**이 연결됩니다. 서버는 저장할 때 "이 워게임 아래에 이 이름인 묶음"을 찾습니다(`platform/training/content/problems.py:304`).\n'
+    '\n'
+    '여기서 두 가지 문제가 생깁니다.\n'
+    '- 문제의 워게임을 w1에서 w2로 바꾸면, w2 아래에는 "w1 기본 차단"이라는 이름이 없습니다. 서버가 묶음을 못 찾으면 "다른 사람이 고쳤습니다" 오류를 냅니다(`problems.py:307`). 실제로 고친 사람은 없습니다.\n'
+    '- 두 문제가 같은 이름의 묶음을 고르면 한 묶음을 같이 씁니다. 한 문제에서 바꾸면 다른 문제도 바뀝니다.\n'
+    '\n'
+    '질문 1은 이 묶음 페이지를 없애고, WAF 파일과 IDS 룰을 문제 편집 화면 안에서 그 문제 것으로 직접 쓰게 할지 묻는 질문입니다.\n'
+    '\n'
+    '참고로 지금 다른 에이전트가 스태프 낱말 수정을 배포하는 중이라 플랫폼이 잠깐 멈춰 있습니다. 컨테이너를 다시 만드는 중이고, 끝나면 다시 접속되는지 확인하겠습니다.'
+)
+
+
+def test_a_reply_to_the_user_written_mostly_in_english_is_sent_back():
+    for said in (ENGLISH_REPLY_ASKED, ENGLISH_REPLY_IN_FULL,
+                 "Not pushed yet, so the check fails; set the row back to 진행 until the push."):
+        assert "에이젼트는 영어로 해도되는데" in reply.verdict(said, []), said[:40]
+    for fine in (
+        "WAF, IDS, nginx, Suricata 로그는 Kibana에서 봅니다. `platform/sandbox/openstack.py`만 OpenStack API를 쓰고, "
+        "dev push는 fast-forward로 끝났습니다.",
+        "board pvp 확인이 끝났고, 지금 corp pvp 확인을 돌리고 있습니다.",
+        "변경은 .claude/hooks/reply-check.py와 platform/tests/test_guardrails.py 두 파일입니다. 로그는 "
+        "https://example.org/a/b 에 있습니다.\n\n```\nThe platform VM runs the control plane and every timer.\n```",
+        "커밋 제목은 `A reply to the user written mostly in English is sent back` 입니다.",
+        "No response requested.",
+        SENTENCE_REPLY,
+    ):
+        assert reply.verdict(fine, []) == "", fine[:40]
+
+
+def test_a_reply_that_explains_in_label_fragment_lines_is_sent_back():
+    said = reply.verdict(LABEL_FRAGMENT_REPLY, [])
+    assert "이상한 문체좀 그만 쓰라니까" in said and "'추천: 없앰'" in said
+    for lines in (
+        "- 내용: 새 워게임의 정상 고객 요청, 공격 요청, 문제 글 초안을 AI가 씀. 아직 코드는 없음\n"
+        "- 위험: 테스트가 엉뚱한 요청을 기준으로 삼음\n- 추천: 이번 안에서는 빼고 다시 여쭘",
+        "- **지금:** 새 문제 화면에 안내만 나와서 문제 글을 쓸 수 없음\n- **바꾸면:** 점검 중에도 초안을 저장함\n"
+        "- **추천:** 허용\n- **대가:** 학습자 화면은 그대로임",
+    ):
+        assert "이상한 문체좀 그만 쓰라니까" in reply.verdict(lines, []), lines[:40]
+    for fine in (
+        "- 테스트: 31개 통과\n- 배포: 플랫폼 VM 반영\n- push: dev fast-forward",
+        "- 배포: 반영됨\n- push: 끝남\n- 테스트: 통과함",
+        "- 지금: 별도 페이지에서 설정을 만듭니다.\n- 문제점: 워게임을 바꾸면 틀린 오류가 납니다.\n"
+        "- 근거: 저장된 설정 35개는 모두 자동 테스트가 남겼습니다.",
+        "- 근거: 35개\n- 대가: 복사\n\n- 위험: 없음",
+        SENTENCE_REPLY,
+    ):
+        assert reply.verdict(fine, []) == "", fine[:40]

@@ -17600,3 +17600,49 @@ User-orders #233, the user's answers to the gate-1 questions of the staff-area p
 - The shared, named WAF and IDS settings sets (`Posture`, the 'WAF와 IDS 설정' page) go. Each problem writes the WAF files and IDS rules its rounds start with in its own editor; left empty, a round starts from the wargame's own. Why: a problem moved to another wargame found no set of the same name and showed a false "someone else changed it" error (`platform/training/content/problems.py:307`), two problems picking one name shared one set, and on 2026-12-19 the store held 35 sets, all left by acceptance runs, used by 0 published problems. The cost accepted: the same settings in several problems are copied into each.
 - A problem draft saves while its wargame has no passed version; only publishing waits for a passed check. Why: the check takes 5 to 23 minutes and the new-problem screen showed only a notice until then (`front/src/panes/staff/ProblemEditor.tsx:66`).
 - AI runs only as the attacking and defending bots of a round. The platform has no AI feature that writes wargame requests, problem text or anything else for staff; an author who wants AI help uses their own tools, so the operator's token budget pays only for rounds.
+
+## 2026-12-19 — Replies to the user are Korean sentences; English replies and label-fragment explanations go back (user-orders #232)
+
+The orchestrator explained three staff-area questions in English twice in a row, and the user said: "한국어로
+일목요연하게 설명해 지금 나랑 대화하는데 야 내가 에이젼트냐? 에이젼트는 영어로 해도되는데 왜 나한테 영어로 해". The
+Korean reply that followed explained the same questions in lines like "- 내용: 새 워게임의 정상 고객 요청, 공격 요청,
+문제 글 초안을 AI가 씀. 아직 코드는 없음" and table rows like "| 설정 만드는 곳 | 상단 메뉴의 별도 페이지에서 이름을
+붙여 저장 |"; the user: "야 이거 왜 슬롭 인지, 왜 이러한 문체가 나왔는지, 해결방안가져와 … 한국어도 아니고
+이해되는말도 아니고 니 이상한 문체좀 그만 쓰라니까", and of the cell "문제가 이름으로 골라 씀": "뭔야 야 제대로
+설명하라고".
+
+**Why it happened.** The ending table of `.claude/skills/korean-slop/SKILL.md` gave 개조식 (~함, ~음) to every
+"짧은 항목: 표 칸, 목록, 이유 줄, 상태 줄" and the output style's checklist said "짧은 항목은 ~함/~음" with no place
+named; both were written for product screens (the 12-03 reason line "…막지 못함"), and they were read as covering a
+reply's bullet list. The replies section asked for "다섯 줄 안팎" and the output style for a table over a paragraph,
+which pushed an explanation into label lines and table cells. Agent reports arrive in English and were cut down into
+Korean fragments instead of being written again for the reader, which left lines with no subject, three nouns in one
+line and facts only the builder needs ("아직 코드는 없음"). No rule file and no hook said a reply to the user must be
+Korean; CLAUDE.md does, and nothing checked it.
+
+**What changes.**
+
+- `SKILL.md` §1 gives 개조식 to short items of product screens and docs, and in a reply only to table cells holding
+  numbers, names or O/X and to lists of finished results, in noun form ("테스트: 31개 통과"); everything a reply
+  explains or asks is full 합니다체 sentences. §4 adds: Korean only to the user (file names, commands and practitioner
+  terms excepted), an agent report written again rather than cut down, the order 지금 어떻게 되는지 → 무엇이 문제인지
+  → 무엇을 바꾸자는지 → 추천과 그 근거, no "항목 이름: 끊은 말" lines, tables only for numbers, names and O/X, and
+  no builder-side facts the choice does not need; "다섯 줄 안팎" now holds for reports of finished work only.
+  Checklist items 7 and 11 ask the same. The output style says the same in its Korean section and its picture
+  paragraph. `references/caught.md` has both catches and a rewrite of each.
+- `.claude/hooks/reply-check.py` refuses a reply whose prose, outside code blocks, inline code, URLs, quotes, paths
+  and dotted file names, holds more English words than Korean words and more than five English words
+  (`word_counts` in `wording_rules.py`). The threshold is measured: of 1,863 turn-final replies in the eight largest
+  transcripts of this project, the Korean ones reach at most 0.40 English words per word (short progress lines such
+  as "board pvp 확인이 끝났고, 지금 corp pvp 확인을 돌리고 있습니다"), and the English ones start at 0.94. The
+  five-word floor lets "No response requested." and a reply of names alone through.
+- It also refuses a reply with three or more lines, in one run of consecutive "이름: 값" lines, whose name is a word
+  that explains (내용, 지금, 현재, 바꾸면, 위험, 추천, 근거, 대가, 문제점, 이유, 원인, 영향, …) and whose value does
+  not end a sentence (-다, -요, -까) (`label_fragments`). A closed set of names is what tells an explanation from a
+  list of finished results: in the same transcripts eight runs of three or more "이름: …음" lines stand in six
+  replies; today's three runs, under 내용, 위험, 추천, 근거, 대가, 지금, 바꾸면, are refused, the other five (under
+  알림 숫자, 적용 기록, 동작 결함, 8번, 접힌 버튼을 누르면) pass, and so does a result list ("- 테스트: 31개 통과",
+  "- 배포: 반영됨"). A table cell is not checked by the hook; the skill
+  rule holds it.
+- Both messages quote the user. `platform/tests/test_guardrails.py` holds today's two English replies, the label
+  reply and the rewrite that passed.
