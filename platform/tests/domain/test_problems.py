@@ -161,9 +161,16 @@ def test_the_summary_the_user_caught_is_refused_for_its_hadoe_its_word_and_its_l
     assert text_refusals(summary=caught) == [
         ("problem.summary", "text_hadoe", {"phrase": "차단하되"}),
         ("problem.summary", "text_screen_word", {"word": "정상 사용자", "screen": "정상 고객"}),
-        ("problem.summary", "text_screen_word", {"word": "AI 공격자", "screen": "공격 봇"}),
+        ("problem.summary", "text_screen_word", {"word": "AI 공격자", "screen": "공격 Agent"}),
         ("problem.summary", "text_too_long", {"max": SUMMARY_MAX, "length": len(caught)}),
     ]
+
+
+@pytest.mark.parametrize("caught, screen", [("방어 봇이 출발지 IP를 막기 전에", "방어 Agent"),
+                                             ("공격 봇이 회원 DB를 노립니다.", "공격 Agent")])
+def test_the_bot_the_screens_call_agent_is_refused_by_its_old_name_user_orders_238(caught, screen):
+    assert text_refusals(summary=caught) == [
+        ("problem.summary", "text_screen_word", {"word": screen.replace("Agent", "봇"), "screen": screen})]
 
 
 def test_a_section_label_such_as_the_one_the_user_caught_is_refused_as_a_heading_and_as_a_bare_geot():
@@ -189,7 +196,7 @@ def test_hangul_joined_by_a_middle_dot_is_refused():
 
 @pytest.mark.parametrize("text, phrase", [
     ("플러그인은 세 개를 씁니다.", "세 개"),
-    ("공격 봇이 두 가지 경로로 들어옵니다.", "두 가지"),
+    ("공격 Agent가 두 가지 경로로 들어옵니다.", "두 가지"),
     ("정상 고객 다섯 명이 글을 읽습니다.", "다섯 명"),
     ("서버 한 대뿐입니다.", "한 대"),
     ("게시판 세 곳", "세 곳"),
@@ -214,5 +221,5 @@ def test_a_situation_written_plainly_passes():
     situation = ("w1.range.fsl.aps.or.kr은 회원 수십 명이 글을 읽고 검색하고 댓글을 다는 동네 커뮤니티 게시판입니다. "
                  "Django 3.2.4와 MySQL로 만들었습니다.\n\n오늘은 코드를 고칠 수 없습니다. 앞단의 WAF와 IDS로 막아야 합니다.")
 
-    assert text_refusals(title="커뮤니티 게시판 방어", summary="공격 봇이 Django 구버전 게시판의 회원 DB를 노립니다.",
+    assert text_refusals(title="커뮤니티 게시판 방어", summary="공격 Agent가 Django 구버전 게시판의 회원 DB를 노립니다.",
                          body=situation) == []

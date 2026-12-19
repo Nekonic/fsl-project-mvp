@@ -4,7 +4,7 @@
 
 동아리 서버에는 AI 에이전트와 봇의 공격이 계속 들어오지만, 운영 중인 서버로 막는 연습을 할 수는 없습니다.
 이 훈련장은 OpenStack에 연습용 웹 사이트를 따로 띄우고, 라운드마다 공격 쪽과 방어 쪽에 플레이어를 하나씩
-둡니다. 공격 쪽은 AI 공격 봇이거나 사람입니다. 방어자는 Kibana에서 로그를 읽고, 터미널에서 WAF(nginx, ModSecurity,
+둡니다. 공격 쪽은 사람이거나 AI 공격 Agent입니다. 방어자는 Kibana에서 로그를 읽고, 터미널에서 WAF(nginx, ModSecurity,
 OWASP CRS) 설정과 Suricata 룰을 고쳐 공격을 막습니다.
 
 라운드에는 정상 고객 요청과 검색엔진 크롤러, 스캐너 요청이 함께 들어옵니다. 방어자는 그중에서 공격을
@@ -31,7 +31,7 @@ OWASP CRS) 설정과 Suricata 룰을 고쳐 공격을 막습니다.
 
 워게임은 저장소(DB)에 있는 번호 붙은 문서입니다(w1~w50). 새 워게임은 비어 있는 가장 작은 번호를 받습니다. 문제나 라운드에 한 번도 쓰이지
 않은 워게임을 지우면 행이 아예 없어져 그 번호가 다시 비고, 한 번이라도 쓰인 워게임은 지워도 행이 남아 번호를 다시
-쓰지 않습니다. 관리자 계정과 봇만 라운드를 한 연습용 워게임은 플랫폼 VM의 `manage.py remove_scratch_wargame`이
+쓰지 않습니다. 관리자 계정과 Agent만 라운드를 한 연습용 워게임은 플랫폼 VM의 `manage.py remove_scratch_wargame`이
 라운드 기록까지 통째로 지우고 번호를 돌려줍니다. 관리자 메뉴 "워게임 관리"(`/staff/wargames`)나 관리자 API로 만들고
 고치며, 고칠 때마다 버전이 하나 늘어납니다. 자기 서비스로 워게임을 만들어 학습자가 풀게 하기까지는
 [docs/WARGAME-GUIDE.md](docs/WARGAME-GUIDE.md)를 처음부터 따라 합니다. w1과 w2는 예제로, 내보낸 문서(`wargames/w1/wargame.json`, `wargames/w2/wargame.json`)를
@@ -45,12 +45,12 @@ args로 넘깁니다.
 
 | 화면 이름 | API 이름 | 공격 | 방어 |
 |---|---|---|---|
-| 공격 Agent | `def_vs_bot` | AI 공격 봇 | 사람 |
-| 방어 Agent | `atk_vs_bot` | 사람 | AI 방어 봇 |
+| 공격 Agent | `def_vs_bot` | AI | 사람 |
+| 방어 Agent | `atk_vs_bot` | 사람 | AI |
 | 1:1 | `pvp` | 사람 | 사람 |
 | sandbox | `sandbox` | 사람 | 같은 사람 |
 
-봇과 붙는 두 방식은 관리자가 만든 문제로 엽니다. 1:1과 sandbox는 워게임을 골라 엽니다. sandbox에서는 한
+Agent와 붙는 두 방식은 관리자가 만든 문제로 엽니다. 1:1과 sandbox는 워게임을 골라 엽니다. sandbox에서는 한
 사람이 공격하고 그 공격을 직접 막아 봅니다.
 
 ## 구성
@@ -177,11 +177,11 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
    비밀번호를 바꾸라고 요구하지 않으므로 상단의 "비밀번호 변경"에서 직접 바꿉니다. 바꾼 뒤에는 `bin/cloud`,
    `bin/acceptance` 같은 스크립트를 실행할 때 `CR_ADMIN_PASSWORD`에 새 비밀번호를 넣습니다.
 2. 부원은 `/signup`에서 가입합니다. 관리자가 "계정 관리"(`/staff/users`)에서 승인해야 로그인할 수 있습니다.
-3. 워게임은 관리자가 "워게임 관리"(`/staff/wargames`)에서 만들고 점검합니다. 봇과 붙는 문제는 "문제 관리"(`/staff/problems`)에서
+3. 워게임은 관리자가 "워게임 관리"(`/staff/wargames`)에서 만들고 점검합니다. Agent와 붙는 문제는 "문제 관리"(`/staff/problems`)에서
    만듭니다. 순서는 [docs/WARGAME-GUIDE.md](docs/WARGAME-GUIDE.md)에 있습니다.
 4. 메인 화면의 "문제"에서 워게임이나 문제를 고르고 "range 열기"를 누르면 range 하나를 받습니다. 준비된 range가
    없으면 그때 만들고, range 화면에 "준비 중"과 누른 뒤 지난 시간이 보입니다.
-5. 대전 방식과 플레이어를 정해 라운드를 만들고 시작합니다. 봇과 붙을 때는 봇 난이도도 고릅니다.
+5. 대전 방식과 플레이어를 정해 라운드를 만들고 시작합니다. Agent와 붙을 때는 Agent 난이도도 고릅니다.
 6. 방어 콘솔의 왼쪽 메뉴에는 Kibana, 구성도, 터미널이 있습니다. WAF 파일은 WAF 터미널에서 고친 뒤
    `sudo nginx -t`와 `sudo nginx -s reload`로 반영하고, IDS 룰은 IDS 터미널에서 고친 뒤 `sudo suricata -T`와
    `sudo suricatasc -c reload-rules`로 반영합니다.

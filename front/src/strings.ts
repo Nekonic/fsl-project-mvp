@@ -1,5 +1,5 @@
 import table from "@strings/console.json";
-import { clock, count } from "./format";
+import { clock, count, ro } from "./format";
 
 export type StringKey = keyof typeof table;
 export type StringParams = Record<string, string | number | null | undefined>;
@@ -62,7 +62,9 @@ function shownParam(name: string, value: unknown): string | null | undefined {
 
 function asParams(params: Record<string, unknown> | undefined): StringParams | undefined {
   if (!params) return undefined;
-  return Object.fromEntries(Object.entries(params).map(([name, value]) => [name, shownParam(name, value)])) as StringParams;
+  const shown = Object.fromEntries(Object.entries(params).map(([name, value]) => [name, shownParam(name, value)])) as StringParams;
+  const screen = shown.screen;
+  return typeof screen === "string" ? { ...shown, screen_ro: ro(screen) } : shown;
 }
 
 function choicesOf(error: ShownError): string[] {

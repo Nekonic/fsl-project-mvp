@@ -97,12 +97,12 @@ def test_the_bot_s_own_output_rows_are_for_staff_only_and_a_learner_reads_the_de
     assert [row["kind"] for row in staff_sees + staff_record].count("bot_note") == 2
 
 
-BOT_SEAT_SAID = {Side.ATTACK: "공격 봇", Side.DEFENCE: "방어 봇"}
+BOT_SEAT_SAID = {Side.ATTACK: "공격 Agent", Side.DEFENCE: "방어 Agent"}
 
 
 def test_the_readme_has_a_step_picked_for_every_seat_a_bot_takes():
     seats = {side for players in PLAYERS.values() for side, kind in players.items() if kind == BOT}
-    said = [line for line in (ROOT / "README.md").read_text(encoding="utf-8").splitlines() if "봇 난이도" in line]
+    said = [line for line in (ROOT / "README.md").read_text(encoding="utf-8").splitlines() if "Agent 난이도" in line]
 
     assert set(BOT_SEAT_SAID) == seats and said
     assert [line for line in said if any(word in line for word in BOT_SEAT_SAID.values())

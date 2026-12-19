@@ -164,6 +164,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Staff screens are held to the learner screens' wording rules as rendered, not only string by string: no word repeated across a group's title, button and badge, no table column that repeats one value, a condition (not a noun) beside every O/X, no lowercase engine code, no English sentence outside `code`, no word broken in the middle, one primary button a card; the API sends an alert as engine, rule, signature and count and the front end names it; `front/src/staffScreens.test.tsx` holds it. (2026-12-19)
 - Korean a person reads (screens, problem and wargame texts, bot prompts that produce learner text, replies, docs, pages) is written and checked with the one repo skill `korean-slop` (`.claude/skills/korean-slop/`), which holds the user's catches, the product's words and the humanize-korean and humanizer patterns that fit; the two plugins are off. (2026-12-19, user-orders #229)
 - The matchups are named as the user wrote them: 1:1 (`pvp`), sandbox (`sandbox`), 공격 Agent (`def_vs_bot`) and 방어 Agent (`atk_vs_bot`). A count is written as a digit (3개, never 세 개), and a sentence that opens a list says 다음과 같습니다 instead of the count; saving a problem refuses a Korean number word with a counter (`text_number_word`) and the wording test refuses it in console strings. (2026-12-19, user-orders #236, #237)
+- The AI player a learner faces is Agent on every screen, as in the matchup names: the lobby seat card (Agent, 2단계 Agent, Agent 이름), Agent 난이도, 공격 Agent 난이도 and 방어 Agent 난이도 on the problem editor, 상대 Agent and Agent 의도 in the debrief; no console string says 봇, and saving a problem refuses 공격 봇 and 방어 봇 (`text_screen_word`). Code names (`bot`, `bots/`, `bot_steps`) keep 봇's English. (2026-12-19, user-orders #238)
 
 ### Process
 
@@ -17796,3 +17797,32 @@ The 38 stored problems held no such count and no old matchup name on 2026-12-19.
 now on, and they are rewritten when touched.
 
 Replaces: `공격 봇 상대 방어|방어 봇 상대 공격|1:1 대전|샌드박스` except `docs/STATE.md`, `docs/state/now.md`
+
+## 2026-12-19 — The AI opponent is Agent on every screen, not 봇 (user-orders #238)
+
+User-orders #238. After the user named the matchups ("공격 Agent, 방어 Agent / 이렇게만 해두는게 나을듯", "대전은 빼고
+1:1만 넣어 그리고 샌드박스는 sandbox로 해"; user-orders #236), the lobby offered 공격 Agent and then filled a seat card
+labelled 봇, so one opponent had two names. Following the recorded rule of one name per thing (korean-slop section 1),
+the orchestrator decided the AI opponent is Agent on every screen a person reads:
+
+| Where | Before | After |
+|---|---|---|
+| Lobby seat card | 봇, 2단계 봇, 봇 이름 | Agent, 2단계 Agent, Agent 이름 |
+| Round form, records, debrief column | 봇 난이도 | Agent 난이도 |
+| Problem editor | 봇 난이도, 공격 봇 난이도, 방어 봇 난이도 | Agent 난이도, 공격 Agent 난이도, 방어 Agent 난이도 |
+| Debrief | 상대 봇, 봇 의도, 공격 봇 의도, 봇 출력, 봇 호출, 봇 종료 결과 | 상대 Agent, Agent 의도, 공격 Agent 의도, Agent 출력, Agent 호출, Agent 종료 결과 |
+| Round header, staff seat choice, errors | 봇 {name}, 관리자용 외부 봇, 봇 토큰, 봇 실행, 봇이 모두 다른 라운드에 | Agent {name}, 관리자용 외부 Agent, Agent 토큰, Agent 실행, Agent가 모두 다른 라운드에 |
+
+- `front/src/wording.test.ts` keeps Agent 난이도 in `ONE_NAME_EACH` and refuses 봇 in any console string (robots.txt's
+  로봇 excepted); the lobby seat card, the debrief and the staff labels have their own checks.
+- `domain/problems.SCREEN_WORDS` points AI 공격자, AI 방어자 and AI 관제 요원 at 공격 Agent and 방어 Agent and adds
+  공격 봇 and 방어 봇, so a problem text is refused until it says Agent. The four published problems still said
+  방어 봇 or 공격 봇 on 2026-12-19; their next save asks for Agent.
+- `error.text_screen_word` takes the particle from the word (`screen_ro` in `front/src/strings.ts`): 공격 Agent로,
+  정상 고객으로.
+- README, `docs/WARGAME-GUIDE.md`, `docs/ARCHITECTURE.md` (where they describe a screen) and the skill's
+  `references/words.md` say Agent. Code names (`bot`, `bots/`, `bot_steps`), the `bots/` component's own docs and past
+  deploy records keep 봇. The field label 대전 방식 and `lobby.no_match_problem` keep 대전: the user removed it only
+  from the 1:1 label.
+
+Replaces: `봇 난이도|상대 봇|봇 의도|봇 이름|봇 출력|봇 호출|봇 종료` in `strings/`, `README.md`, `docs/WARGAME-GUIDE.md`, `front/src/`

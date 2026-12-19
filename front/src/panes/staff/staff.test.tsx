@@ -117,7 +117,7 @@ describe("every path a problem import can refuse", () => {
     const repeated: Array<[string, string, string]> = [
       ["problem.wargame", "unknown_wargame", "워게임"],
       ["round.posture", "unknown_posture", "WAF와 IDS 설정"],
-      ["round.bot_steps[0]", "unknown_step", "봇 난이도"],
+      ["round.bot_steps[0]", "unknown_step", "Agent 난이도"],
     ];
     for (const [path, code, noun] of repeated) {
       expect(fieldName(path)).toContain(noun);

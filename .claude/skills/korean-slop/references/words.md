@@ -16,17 +16,18 @@
 | 공격 | SQL 인젝션 | SQL 삽입 |
 | 공격 요청이 나가는 주소 | 출발지 IP | 원천 IP, 소스 IP |
 | 학습자가 맡는 쪽 | 학습자 역할, 공격 플레이어, 방어 플레이어, 레드팀, 블루팀 | 학습자 자리, 편 |
-| 봇의 세기 | 봇 난이도 | 봇 단계 |
+| 학습자와 붙는 AI 플레이어 | Agent, 공격 Agent, 방어 Agent | 봇, 공격 봇, 방어 봇 |
+| Agent의 세기 | Agent 난이도 | 봇 난이도, 봇 단계 |
 | 라운드 시작 때의 WAF·IDS 설정 | WAF와 IDS 설정(기본) | 시작 방어 설정 |
 | 사람끼리 하는 대전 | 1:1 | 사람 대 사람, pvp, 1:1 대전 |
-| 공격 봇이 공격하고 학습자가 막는 대전 | 공격 Agent | 공격 봇 상대 방어 |
-| 학습자가 방어 봇의 사이트를 공격하는 대전 | 방어 Agent | 방어 봇 상대 공격 |
+| AI가 공격하고 학습자가 막는 대전 | 공격 Agent | 공격 봇 상대 방어 |
+| AI가 지키는 사이트를 학습자가 공격하는 대전 | 방어 Agent | 방어 봇 상대 공격 |
 | 한 사람이 공격과 방어를 모두 맡는 대전 | sandbox | 샌드박스 |
 | VPN 프로필과 Kali SSH 설정 화면 | 접속 설정 | 내 PC 접속 |
 | 줄·항목을 없애는 버튼 | 삭제 | 빼기 |
 | 대상 | 대상 사이트, 기업 사이트 | 타깃 |
 
-영어 그대로 쓰는 말: WAF, IDS, CRS, deny, limit_req, range, slot, stack, pool, probes, signature, Kibana, reload, replay, 대전 방식 이름의 sandbox와 Agent(사용자 12-19 "공격 Agent, 방어 Agent / 이렇게만 해두는게 나을듯", "샌드박스는 sandbox로 해"). 한글 발음(레인지, 슬롯, 스택, 시그니처, 프로브, 리비전, 스태프, 타깃)으로 쓰지 않습니다(사용자 11-28).
+영어 그대로 쓰는 말: WAF, IDS, CRS, deny, limit_req, range, slot, stack, pool, probes, signature, Kibana, reload, replay, 대전 방식 이름의 sandbox와 상대 AI 플레이어를 부르는 Agent(사용자 12-19, user-orders #238 "공격 Agent, 방어 Agent / 이렇게만 해두는게 나을듯", "샌드박스는 sandbox로 해"). 한글 발음(레인지, 슬롯, 스택, 시그니처, 프로브, 리비전, 스태프, 타깃)으로 쓰지 않습니다(사용자 11-28).
 
 ## 사용자가 뜻을 물은 말
 

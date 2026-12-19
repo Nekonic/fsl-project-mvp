@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import table from "@strings/console.json";
-import { t } from "./strings";
+import { errorLine, t } from "./strings";
 import { HANGUL_JOINED_BY_DOT, LABEL_FRAME, MECHANISM_CUT, NUMBER_WORD_COUNT, PLAIN_DA, QUOTED_SLOP, slopIn } from "./testing/slop";
 
 describe("console wording", () => {
@@ -65,10 +65,26 @@ describe("console wording", () => {
     expect(allEntries().filter(([key, text]) => key.includes("debrief.row.origin") && /배정$/.test(text)).map(([key]) => key)).toEqual([]);
   });
 
-  it("names the bot speed 봇 난이도 on the create form, the problem editor and the records alike (user-orders #224)", () => {
-    expect(t("lobby.step")).toBe("봇 난이도");
+  it("names the bot speed Agent 난이도 on the create form, the problem editor and the records alike (user-orders #224, #238)", () => {
+    expect(t("lobby.step")).toBe("Agent 난이도");
     expect(t("staff.round.bot_steps")).toBe(t("lobby.step"));
     expect(t("records.col.steps")).toBe(t("lobby.step"));
+    expect(t("staff.round.bot_step.attack")).toBe("공격 Agent 난이도");
+    expect(t("staff.round.bot_step.defence")).toBe("방어 Agent 난이도");
+  });
+
+  it("calls the AI opponent Agent on the lobby seat card and the debrief, as the matchup names do (user-orders #238)", () => {
+    expect(t("lobby.player.bot")).toBe("Agent");
+    expect(t("lobby.player.step", { step: "2단계" })).toBe("2단계 Agent");
+    expect(t("lobby.bot_name")).toBe("Agent 이름");
+    expect(t("debrief.bots")).toBe("상대 Agent");
+  });
+
+  it("puts 로 after Agent and 으로 after a word ending in a final consonant in the screen word refusal (user-orders #238)", () => {
+    expect(errorLine({ path: "problem.summary", code: "text_screen_word", params: { word: "AI 공격자", screen: "공격 Agent" } }))
+      .toBe("AI 공격자 대신 화면에 쓰는 말 공격 Agent로 쓰세요.");
+    expect(errorLine({ path: "problem.summary", code: "text_screen_word", params: { word: "정상 사용자", screen: "정상 고객" } }))
+      .toBe("정상 사용자 대신 화면에 쓰는 말 정상 고객으로 쓰세요.");
   });
 
   it("names no invented kind of round on the problem editor", () => {
@@ -133,7 +149,7 @@ const ONE_NAME_EACH: Array<{ kept: string; dropped: RegExp }> = [
   { kept: "기업 사이트", dropped: /홈페이지/ },
   { kept: "출발지 IP", dropped: /출발지(?! IP)(?!IP)/ },
   { kept: "참여", dropped: /참가/ },
-  { kept: "봇 난이도", dropped: /봇 단계|AI 방어자|AI 공격자/ },
+  { kept: "Agent 난이도", dropped: /(?<!로)봇|AI 방어자|AI 공격자/ },
   { kept: "학습자 역할", dropped: /학습자 자리/ },
   { kept: "WAF와 IDS 설정", dropped: /방어 설정/ },
   { kept: "공격 Agent", dropped: /봇 상대 방어/ },
