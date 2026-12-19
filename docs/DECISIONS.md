@@ -17582,8 +17582,13 @@ problem 43 still read "조회·검색·정렬·댓글" after #169 recorded its m
 - Saving a problem (create, update, import) refuses, per field, a heading line (`text_heading`), the bound noun 것
   (`text_bare_geot`), a -하되 join (`text_hadoe`), a middle dot (`text_middle_dot`), a word the screen does not use
   (`text_screen_word`: 정상 사용자, 정상 회원, AI 공격자, AI 방어자, AI 관제 요원, 경보, SQL 삽입) and a summary over 60 or a
-  body over 500 characters (`text_too_long`), in `domain/problems.text_errors`. The caps: the rewritten summaries run
-  31-42 characters and the bodies 169-300; 60 refuses a second sentence packed into the summary (the old ones that did
-  ran 67-82), and 500 leaves room for one more paragraph while refusing every body published before (836 and up).
-- Problems 16, 17, 19, 20, 41 and 43 were rewritten through the staff API to the situation alone (backup
-  `~/.cache/fsl-work/backup-safe/problem-texts-1219/`).
+  body over 500 characters (`text_too_long`), in `domain/problems.text_errors`. The caps: the situation texts written for the six
+  problems run 31-42 characters in the summary and 169-300 in the body; 60 refuses a second sentence packed into the
+  summary (the old ones that did ran 67-82), and 500 leaves room for one more paragraph while refusing every body
+  published before (836 and up).
+- Problems 41 and 43 (unpublished) were rewritten through the staff API on 2026-12-19: 41 summary 68 to 39 and body
+  1,085 to 171 characters, 43 summary 77 to 31 and body 1,669 to 300. The published 16, 17, 19 and 20 were not: each
+  stores `bot_steps` `["1", "2", "3"]` from before the one-step rule of 2026-12-08, so a PUT of its text answers
+  `400 one_bot_step`, and saving the text means choosing the one bot step learners keep, which is the user's call (the
+  editor would keep the first). Their texts are written and wait in
+  `~/.cache/fsl-work/backup-safe/problem-texts-1219/texts.json`, the stored rows beside them.
