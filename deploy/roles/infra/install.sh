@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 
+IDLE_AT_BOOT="apport.service apport-autoreport.path apport-forward.socket udisks2.service multipathd.service multipathd.socket lvm2-monitor.service ubuntu-fan.service e2scrub_reap.service grub-initrd-fallback.service dpkg-db-backup.timer logrotate.timer apt-daily.timer apt-daily-upgrade.timer e2scrub_all.timer man-db.timer motd-news.timer update-notifier-download.timer update-notifier-motd.timer fwupd-refresh.timer"
 SENSOR_IMAGE=jasonish/suricata@sha256:7ca2546f7f2735f621b981b6a5ec84fb962984636f7629a1a2fa6a324d4b6840
 EVE_DIR=/var/log/suricata
 RULES_DIR=/var/lib/suricata/rules
@@ -71,6 +72,20 @@ customers_installed() {
   install -m 0644 cr-customers.service /etc/systemd/system/
 }
 
+idle_units_masked() {
+  install -d -m 0755 /etc/systemd/system
+  for unit in $IDLE_AT_BOOT; do
+    ln -sfn /dev/null /etc/systemd/system/$unit
+  done
+}
+
+first_boot_updates_done() {
+  ldconfig
+  systemd-sysusers
+  journalctl --update-catalog
+  /usr/lib/systemd/systemd-update-done
+}
+
 sealed_for_snapshot() {
   cloud-init clean --logs
   : > /etc/machine-id
@@ -112,4 +127,6 @@ customers_installed
 systemctl daemon-reload
 systemctl enable rsyslog.service slot-boot.service sensor.service nginx.service
 
+idle_units_masked
+first_boot_updates_done
 sealed_for_snapshot

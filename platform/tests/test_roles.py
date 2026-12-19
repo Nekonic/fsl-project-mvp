@@ -130,6 +130,53 @@ def test_each_image_leaves_cloud_init_to_run_again_for_every_slot_booted_from_it
     assert ": > /etc/machine-id" in text(f"{role}/install.sh")
 
 
+RAN_AT_A_SLOT_BOOT = {
+    "kali": {"plocate-updatedb.timer", "phpsessionclean.timer", "dpkg-db-backup.timer", "e2scrub_all.timer",
+             "logrotate.timer", "apt-daily.timer", "apt-daily-upgrade.timer"},
+    "waf": {"apport.service", "udisks2.service", "multipathd.service", "multipathd.socket", "lvm2-monitor.service",
+            "e2scrub_reap.service", "grub-initrd-fallback.service", "dpkg-db-backup.timer", "logrotate.timer",
+            "apt-daily.timer", "apt-daily-upgrade.timer"},
+    "infra": {"apport.service", "udisks2.service", "multipathd.service", "multipathd.socket", "lvm2-monitor.service",
+              "ubuntu-fan.service", "e2scrub_reap.service", "grub-initrd-fallback.service", "dpkg-db-backup.timer",
+              "logrotate.timer", "apt-daily.timer", "apt-daily-upgrade.timer"},
+}
+
+
+def function_body(script: str, name: str) -> str:
+    return re.search(rf"^{name}\(\) \{{\n.*?^\}}\n", script, re.M | re.S)[0]
+
+
+@pytest.mark.parametrize("role", sorted(RAN_AT_A_SLOT_BOOT))
+def test_each_image_masks_the_units_a_slot_boot_ran_for_no_one_beside_the_target(role, tmp_path):
+    script = text(f"{role}/install.sh")
+    idle = assigned(f"{role}/install.sh")["IDLE_AT_BOOT"].split()
+    rooted = function_body(script, "idle_units_masked").replace(" /etc/", f" {tmp_path}/etc/")
+
+    subprocess.run(["sh", "-euc", f"IDLE_AT_BOOT='{' '.join(idle)}'\n{rooted}idle_units_masked"], check=True)
+
+    masked = {link.name for link in (tmp_path / "etc/systemd/system").iterdir()
+              if link.is_symlink() and link.readlink() == Path("/dev/null")}
+    assert RAN_AT_A_SLOT_BOOT[role] <= masked, (
+        "each of these ran during a slot's boot (systemd-analyze blame, list-timers, 2026-12-20) while the target "
+        "booted on the same compute host, and none of them serves the range")
+    enabled = set(re.findall(r"[\w@.-]+\.(?:service|timer|socket|path)", " ".join(
+        re.findall(r"^systemctl enable (.*)$", script, re.M))))
+    assert not masked & (set(stack_plan.BOOTS.get(role, ())) | enabled)
+
+
+@pytest.mark.parametrize("role", ("kali", "waf", "infra"))
+def test_each_image_boots_with_the_first_boot_updates_already_done(role):
+    script = text(f"{role}/install.sh")
+    order = script.rstrip().splitlines()
+    done = function_body(script, "first_boot_updates_done")
+
+    assert order[-3:] == ["idle_units_masked", "first_boot_updates_done", "sealed_for_snapshot"], (
+        "nothing may write under /usr after the stamp, or ConditionNeedsUpdate holds again at every slot's boot")
+    for step in ("ldconfig", "systemd-sysusers", "journalctl --update-catalog", "/usr/lib/systemd/systemd-update-done"):
+        assert step in done, (
+            f"{step}: kali's first boot spent 44-48 s in ldconfig.service because /etc/.updated was older than /usr")
+
+
 @pytest.mark.parametrize("role", sorted(stack_plan.BOOTS))
 def test_every_unit_a_node_waits_on_before_it_reports_ready_is_one_its_image_installs_and_enables(role):
     script = text(f"{role}/install.sh")

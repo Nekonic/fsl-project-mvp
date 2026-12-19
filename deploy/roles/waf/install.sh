@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 
+IDLE_AT_BOOT="apport.service apport-autoreport.path apport-forward.socket udisks2.service multipathd.service multipathd.socket lvm2-monitor.service e2scrub_reap.service grub-initrd-fallback.service dpkg-db-backup.timer logrotate.timer apt-daily.timer apt-daily-upgrade.timer e2scrub_all.timer man-db.timer motd-news.timer update-notifier-download.timer update-notifier-motd.timer fwupd-refresh.timer"
 MODSECURITY=3.0.16
 MODSECURITY_SHA256=739be3c71b1939f14e91afe1eeae654acbd440da11bd29790458840bc315b4c0
 CONNECTOR=1.0.4
@@ -121,6 +122,20 @@ logs_emptied() {
   install -m 0644 -o www-data -g adm /dev/null "$ERROR_LOG"
 }
 
+idle_units_masked() {
+  install -d -m 0755 /etc/systemd/system
+  for unit in $IDLE_AT_BOOT; do
+    ln -sfn /dev/null /etc/systemd/system/$unit
+  done
+}
+
+first_boot_updates_done() {
+  ldconfig
+  systemd-sysusers
+  journalctl --update-catalog
+  /usr/lib/systemd/systemd-update-done
+}
+
 sealed_for_snapshot() {
   cloud-init clean --logs
   : > /etc/machine-id
@@ -172,4 +187,6 @@ systemctl restart nginx.service
 systemctl stop nginx.service
 logs_emptied
 
+idle_units_masked
+first_boot_updates_done
 sealed_for_snapshot

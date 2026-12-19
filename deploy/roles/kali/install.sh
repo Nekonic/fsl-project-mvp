@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 
+IDLE_AT_BOOT="plocate-updatedb.timer phpsessionclean.timer dpkg-db-backup.timer e2scrub_all.timer logrotate.timer apt-daily.timer apt-daily-upgrade.timer"
 ROUTER=121.134.88.42
 TOOLS="nmap sqlmap nikto whatweb ffuf gobuster hydra netcat-traditional dnsutils jq dirb mitmproxy"
 SYSTEM="ca-certificates curl wget iptables iproute2 sudo tzdata procps less nano iputils-ping traceroute python3 openssh-server wireguard-tools auditd rsyslog"
@@ -64,6 +65,20 @@ commands_audited_for() {
       "$1" >> /etc/pam.d/sudo-i
 }
 
+idle_units_masked() {
+  install -d -m 0755 /etc/systemd/system
+  for unit in $IDLE_AT_BOOT; do
+    ln -sfn /dev/null /etc/systemd/system/$unit
+  done
+}
+
+first_boot_updates_done() {
+  ldconfig
+  systemd-sysusers
+  journalctl --update-catalog
+  /usr/lib/systemd/systemd-update-done
+}
+
 sealed_for_snapshot() {
   cloud-init clean --logs
   : > /etc/machine-id
@@ -104,4 +119,6 @@ systemctl daemon-reload
 systemctl enable ssh.service slot-boot.service auditd.service rsyslog.service command-heartbeat.timer
 cloud_init_on_every_boot
 
+idle_units_masked
+first_boot_updates_done
 sealed_for_snapshot
