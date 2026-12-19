@@ -10,7 +10,7 @@ def test_a_check_replays_its_recordings_through_the_wargame_s_ids_rules_and_the_
                                                                                         settings):
     found = rules.check_alerts(w1_round.allocation, LOGIN_RULE, settings.CR_PROBES / "w1" / "v1", CASES)
 
-    assert found[LOGIN]["survived"] is True and "ids 1002 SQL login bypass" in found[LOGIN]["alerts"]
+    assert found[LOGIN]["survived"] is True and {"engine": "ids", "rule": "1002", "signature": "SQL login bypass"} in found[LOGIN]["alerts"]
     assert found[LISTED] == {"survived": False, "alerts": []}
     assert {probe["marker"] for probe in cyber_range.gateway.probes} == {f"probe-{LOGIN}", f"probe-{LISTED}"}
 
@@ -20,7 +20,7 @@ def test_an_attack_alert_that_names_none_of_its_expect_does_not_count(w1_round, 
 
     found = rules.check_alerts(w1_round.allocation, LOGIN_RULE, settings.CR_PROBES / "w1" / "v1", cases)
 
-    assert found[LOGIN] == {"survived": False, "alerts": ["ids 1002 SQL login bypass"]}
+    assert found[LOGIN] == {"survived": False, "alerts": [{"engine": "ids", "rule": "1002", "signature": "SQL login bypass"}]}
 
 
 def test_a_tool_attack_is_judged_on_the_waf_by_the_alerts_the_check_read_live_under_its_marker(w1_round, cyber_range,
@@ -32,5 +32,6 @@ def test_a_tool_attack_is_judged_on_the_waf_by_the_alerts_the_check_read_live_un
 
     found = rules.check_alerts(w1_round.allocation, LOGIN_RULE, settings.CR_PROBES / "w1" / "v1", cases, live)
 
-    assert found[sqlmap] == {"survived": True, "alerts": ["waf 942100 SQL Injection Attack Detected via libinjection"]}
+    assert found[sqlmap] == {"survived": True, "alerts": [
+        {"engine": "waf", "rule": "942100", "signature": "SQL Injection Attack Detected via libinjection"}]}
     assert {probe["marker"] for probe in cyber_range.gateway.probes} == {f"probe-{LISTED}"}

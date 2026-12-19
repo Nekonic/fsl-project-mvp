@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import table from "@strings/console.json";
 import { t } from "./strings";
+import { HANGUL_JOINED_BY_DOT, LABEL_FRAME, MECHANISM_CUT, PLAIN_DA, QUOTED_SLOP, slopIn } from "./testing/slop";
 
 describe("console wording", () => {
   it("writes the sign-up password hint in one form", () => {
@@ -85,37 +86,18 @@ describe("console wording", () => {
   });
 });
 
-const HANGUL_JOINED_BY_DOT = /[가-힣]·[가-힣]/;
 const HANGUL_GLOSS_IN_PARENS = /\S\s*\([가-힣\s]+\)/;
-const QUOTED_SLOP = ["판정이 아닙니다", "스스로 적은", "경보", "정상 사용자", "케이스 없는"];
 const HANGUL_SPELLED_ENGLISH = /디브리핑|워드프레스|페이로드|프로브|와프|트래버설|콜레이션|브루트포스|레이트 ?리밋|시그니처/;
 const SPACE_BEFORE_PARTICLE = /[A-Za-z0-9\])}] (은|는|이|가|을|를|에|에서|로|으로|와|과|의)(?=[ .,]|$)/;
-const MECHANISM_CUT = [
-  "늦게 들어오는 알림", "목표 전부를 두고 겨룹니다", "공격 행동으로 기록됩니다", "프로필은 계정마다 하나",
-  "90일 동안 보관", "비워 두면", "똑같아야 목표를 달성한 것으로", "이 화면이 저절로", "다른 학습자에게 열려 있거나",
-  "range가 지워집니다", "미리 기록해 둔 probes의 pcap", 
-  "빈 slot 하나에서 케이스를 모두", "이 모드와 상관없이", "pcap을 이 룰로 다시 읽는", "이번 라운드에 보낸 요청을 이 설정으로", "파일 내용이 달라 따로", "카드 중 하나를 무작위로",
-  "보관한 뒤로 바뀌지 않습니다", "승인되면 로그인할 수", "승인 후 로그인할 수", "이 플랫폼에", "이 range", "이 화면에서",
-  "이 접속 환경", "자동으로 들어갑니다", "최대 1분쯤", "IP를 잃지 않습니다", "함께 씁니다", "라운드마다 바뀌므로",
-  "플랫폼이 중지", "플랫폼이 멈춤", "20초까지", "pcap만 남겨 두기", "이 페이지를 나가면", "모든 slot이 준비됐거나",
-  "slot마다 stack 상태를", "최대 1분쯤 걸림", "지금 probes를 새 기록으로", "몇 초 안에 새 버전으로", "여기서", "비밀번호를 물어도",
-  "플랫폼이 쓰기 때문에", "CRS가 탐지도 차단도", "{host}로 오는 요청 전체에", "http 블록에 두는 지시어", "평범한 페이지만 요청",
-  "모두 잃은 것으로 셉니다", "실수로 세지 않고 적용할 수도", "아직 바뀔 수 있습니다", "키는 바뀌지 않고",
-  "-J와 -i만으로는", "두 번 확인하라고", "이 라운드의 Kali", "그사이 실행한 명령은", "직접 입력했든 아니든",
-  "통과하지 않아", "통과하지 못해", "통과한 뒤 터미널에서",
-];
 const LEARNER_ONLY = ["result.free_title",
   "debrief.row.free_actions", "debrief.row.free_actions_span"] as const;
 const GLOSS_AFTER_NUMBER = /(\d|\})(점|건|회|개|분|초)\s*\(/;
-const STAFF_ONLY = (key: string) => key.startsWith("staff.");
-const PLAIN_DA = /(?<=[가-힣])(?<!니)다\.?$/;
 const POLITE = /(니다|세요)\.?$/;
 const POLITE_OR_ASKING = /(니다|세요|요)[.?]?$|[…?!]$/;
 const SHORT_ITEM_PREFIXES = ["missed.", "debrief.row.", "responded_by.", "ended_by."];
 const SHORT_ITEM_KEYS = ["loot.blank_rows", "loot.wrong_rows", "loot.wrong_count"];
 const PROSE_FAMILY = /(^error\.|\.lead$|\.lead\.|\.notice$|_notice$)/;
 const PROSE_LABELS = ["error.at_line"];
-const LABEL_FRAME = /^[가-힣]+( [가-힣]+){0,3}: /;
 const allEntries = () => Object.entries(table as Record<string, string>);
 function sentencesOf(text: string): string[] {
   return text.replace(/\{[^}]*\}/g, "X").trim().split(/(?<=[.!?])\s+/).map((sentence) => sentence.trim()).filter(Boolean);
@@ -166,8 +148,8 @@ describe("one name for each thing", () => {
     for (const { kept } of ONE_NAME_EACH) expect(all).toContain(kept);
   });
 
-  it("calls the customers' recorded requests 정상 요청 on every line a learner reads, never 정상 케이스", () => {
-    expect(entries.filter(([key, text]) => !STAFF_ONLY(key) && text.includes("정상 케이스")).map(([key]) => key)).toEqual([]);
+  it("calls the customers' recorded requests 정상 요청 on every line a learner or staff member reads, never 정상 케이스", () => {
+    expect(entries.filter(([, text]) => text.includes("정상 케이스")).map(([key]) => key)).toEqual([]);
   });
 
   it("writes SQL 인젝션, never SQL 삽입", () => {
@@ -250,8 +232,8 @@ describe("console wording slop", () => {
     expect(LABEL_FRAME.test("실패. 정상 요청을 차단했습니다: x")).toBe(false);
   });
 
-  it("points no learner to the blue console's alerts tab, which is gone", () => {
-    expect(allEntries().filter(([key, text]) => !STAFF_ONLY(key) && text.includes("알림 탭")).map(([key]) => key)).toEqual([]);
+  it("points no one to the blue console's alerts tab, which is gone", () => {
+    expect(allEntries().filter(([, text]) => text.includes("알림 탭")).map(([key]) => key)).toEqual([]);
   });
 
   it("ends no line on a one-word sentence such as 통과. or 실패.", () => {
@@ -272,6 +254,10 @@ describe("console wording slop", () => {
 
   it("calls a finished bot run what the status column calls an ended round", () => {
     expect(t("bot_run.finished")).toBe(t("phase.ended"));
+  });
+
+  it("passes every console string through the one slop check the rendered staff screens also use", () => {
+    expect(entries.filter(([, text]) => slopIn(text).length > 0).map(([key, text]) => `${key}: ${slopIn(text).join(", ")}`)).toEqual([]);
   });
 
   it("keeps none of the phrases the user quoted as slop", () => {

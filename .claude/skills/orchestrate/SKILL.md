@@ -137,6 +137,16 @@ two facts are what make a green run mean something. Protect them:
   only the items the last round fixed; the last round before `main` walks
   every course in full. Take screenshots only of findings and result pages;
   record a passing step in text (`DECISIONS.md` 2026-11-18).
+- The staff screens get their own course in the same round, walked as an
+  operator who did not build them: write a wargame, press 점검 and read a
+  passing and a failing result, write a problem, reset a password, run the
+  range page's operations. Walk it whenever a change touches
+  `front/src/panes/staff` or `front/src/pages/staff`. Why: the learner courses
+  never opened 워게임 관리, so its check panel shipped on 12-10 and no reviewer
+  read it until the user did (user-orders #221). The rendered guard
+  `front/src/staffScreens.test.tsx` catches repeated labels, English runs,
+  engine codes and extra primary buttons; how a screen reads to a person still
+  needs the walk.
 
 ## Docs match the code
 

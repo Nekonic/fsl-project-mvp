@@ -99,13 +99,13 @@ describe("every path a problem import can refuse", () => {
     ["round.time_limit_s", t("staff.round.time_limit")],
     ["round.bot_steps", t("staff.round.bot_steps")],
     ["round.bot_steps[0]", t("staff.field.nth", { field: t("staff.round.bot_steps"), n: 1 })],
-    ["start_posture.name", `${t("staff.problem.start_posture")} · ${t("staff.posture.name")}`],
-    ["start_posture.suricata_rules", `${t("staff.problem.start_posture")} · ${t("pane.ids_rules")}`],
-    ["start_posture.waf_files", `${t("staff.problem.start_posture")} · ${t("pane.waf")}`],
-    ["colour", `${t("staff.field.document")} · colour`],
-    ["problem.colour", `${t("staff.field.problem")} · colour`],
-    ["round.speed", `${t("staff.round.title")} · speed`],
-    ["start_posture.owner", `${t("staff.problem.start_posture")} · owner`],
+    ["start_posture.name", `${t("staff.problem.start_posture")} / ${t("staff.posture.name")}`],
+    ["start_posture.suricata_rules", `${t("staff.problem.start_posture")} / ${t("pane.ids_rules")}`],
+    ["start_posture.waf_files", `${t("staff.problem.start_posture")} / ${t("pane.waf")}`],
+    ["colour", `${t("staff.field.document")} / colour`],
+    ["problem.colour", `${t("staff.field.problem")} / colour`],
+    ["round.speed", `${t("staff.round.title")} / speed`],
+    ["start_posture.owner", `${t("staff.problem.start_posture")} / owner`],
   ];
 
   it.each(labelled)("names %s in Korean", (path, label) => {
@@ -155,7 +155,7 @@ describe("problem import errors", () => {
     expect(text).toContain(t("staff.problem.side"));
     expect(text).not.toContain("problem.side");
     expect(text).toContain(t("error.choices", { choices: "attack, defence" }));
-    expect(text).toContain(`${t("staff.problem.start_posture")} · ${t("pane.waf")} · http.conf`);
+    expect(text).toContain(`${t("staff.problem.start_posture")} / ${t("pane.waf")} / http.conf`);
   });
 });
 

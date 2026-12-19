@@ -30,8 +30,6 @@ const notFound = () => json({ errors: [{ path: "", code: "not_found" }] }, 404);
 
 const LEARNER_DIRS = ["pages", "panes", "console", "shell", "ui"];
 
-const STAFF_PATH = new RegExp("[/]staff[/]");
-
 function sourcesUnder(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
@@ -53,14 +51,13 @@ function crumbs(): string[] {
   return [...document.querySelectorAll(".topnav-crumbs > *:not([aria-hidden])")].map((one) => one.textContent ?? "");
 }
 
-describe("no middle dot on a learner screen", () => {
-  it("keeps the middle dot out of every string a learner reads", () => {
-    const staffOnly = (key: string) => key.startsWith("staff.") || key.startsWith("range.");
-    expect(Object.entries(table as Record<string, string>).filter(([key, text]) => !staffOnly(key) && text.includes("·")).map(([key]) => key)).toEqual([]);
+describe("no middle dot on a learner or staff screen", () => {
+  it("keeps the middle dot out of every string the console shows", () => {
+    expect(Object.entries(table as Record<string, string>).filter(([, text]) => text.includes("·")).map(([key]) => key)).toEqual([]);
   });
 
-  it("joins no learner screen's parts with a middle dot in the code", () => {
-    const files = [...LEARNER_DIRS.flatMap((dir) => sourcesUnder(join(__dirname, dir))), join(__dirname, "botRun.ts")].filter((path) => !STAFF_PATH.test(path));
+  it("joins no screen's parts with a middle dot in the code, staff screens included", () => {
+    const files = [...LEARNER_DIRS.flatMap((dir) => sourcesUnder(join(__dirname, dir))), join(__dirname, "botRun.ts")];
     expect(files.filter((path) => readFileSync(path, "utf8").includes("·")).map((path) => path.slice(__dirname.length + 1))).toEqual([]);
   });
 

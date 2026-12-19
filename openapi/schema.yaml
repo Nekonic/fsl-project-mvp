@@ -3430,11 +3430,14 @@ components:
       - not_aimed
       - check_printed
       - check_not_printed
+      - owner_mode
+      - ssh_exit
       type: string
       description: "* `` - \n* `raw` - raw\n* `seconds` - seconds\n* `values` - values\n*
         `lost_before` - lost_before\n* `answered` - answered\n* `alerted` - alerted\n*
         `taken` - taken\n* `not_taken` - not_taken\n* `not_aimed` - not_aimed\n* `check_printed`
-        - check_printed\n* `check_not_printed` - check_not_printed"
+        - check_printed\n* `check_not_printed` - check_not_printed\n* `owner_mode`
+        - owner_mode\n* `ssh_exit` - ssh_exit"
     CheckStarted:
       type: object
       properties:

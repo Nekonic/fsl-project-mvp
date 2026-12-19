@@ -91,7 +91,7 @@ function RequestRow({ kind, entry, objectives, at, errors, held, trying, canTry,
     <details class={cx("entry-row", note && "is-bad")} open={opened || Boolean(note) || Boolean(held)}>
       <summary>
         {entry.title && <span class="entry-title">{entry.title}</span>}
-        <span class="entry-line">{entrySummary(entry)}</span>
+        <span class="entry-line" data-raw>{entrySummary(entry)}</span>
       </summary>
       <div class="entry-body">
         <FormGrid>
@@ -158,7 +158,7 @@ function RequestRow({ kind, entry, objectives, at, errors, held, trying, canTry,
         </FormGrid>
         <FieldNote>{textUnder(errors.filter((error) => error.path === at), at)}</FieldNote>
         <div class="entry-actions">
-          <Button small tone="primary" busy={busy} disabled={!canTry || (trying !== null && !busy)} onClick={onTry}>{t("staff.wargame.try")}</Button>
+          <Button small busy={busy} disabled={!canTry || (trying !== null && !busy)} onClick={onTry}>{t("staff.wargame.try")}</Button>
           {busy && <Text>{t("staff.wargame.trying", { elapsed: minutesSeconds(sendingFor) })}</Text>}
           <span class="entry-actions-end">
             <Button small onClick={onRemove}>{t("staff.remove")}</Button>

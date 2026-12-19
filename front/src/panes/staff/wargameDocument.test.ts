@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { t } from "../../strings";
 import {
-  blankEntry, blankWargame, builtWargame, checkDetail, checkSubject, commandOf, commandText, judgeFilesOf, nextWargameId, requestOf, requestText, siteDomain,
+  alertName, blankEntry, blankWargame, builtWargame, checkFinding, checkGroupOf, checkLineName, commandOf, commandText, judgeFilesOf, nextWargameId, requestOf, requestText, siteDomain,
   SITE_PORTS, triedEntry, wargameDraftOf, wargameFieldName, type CheckLine, type HttpRequest, type RequestEntry, type WargameDocument,
 } from "./wargameDocument";
 
@@ -103,22 +103,31 @@ describe("wargame document", () => {
   it("words every check note in Korean from its values and names a request by its title or its request line, never its key", () => {
     const w1 = EXAMPLES[0]!.document;
     const document = { ...w1, benign_requests: [...w1.benign_requests, { name: "benign-25", request: { method: "GET", path: "/about/" } }] };
-    const line = (code: string, note: string, params: Record<string, unknown>, subject = ""): CheckLine => ({ code, subject, passed: false, detail: "english", note, params } as CheckLine);
-    const sqlmap = w1.attack_requests.find((entry) => entry.name === "board-sqli-orderby-sqlmap")!;
-    expect(checkDetail(line("objective_lost", "taken", { requests: ["board-sqli-orderby-sqlmap", "benign-25"] }), document)).toBe(
-      t("staff.wargame.check_note.taken", { requests: `${sqlmap.title}, GET /about/` }));
-    expect(checkDetail(line("reset_values", "values", { count: 3, accounts: ["admin"] }), document)).toBe(t("staff.wargame.check_note.values_accounts", { count: 3, accounts: "admin" }));
-    expect(checkDetail(line("attack_alerted", "alerted", { expect: "SQL", alerts: [] }), document)).toBe(
-      `${t("staff.wargame.check_note.expect", { expect: "SQL" })}, ${t("staff.wargame.check_note.no_alert")}`);
-    expect(checkDetail(line("benign_answered", "answered", { status: 403, expected_status: 200, missing: "게시판", alerts: [{ alert: "waf 949110 Inbound", count: 2 }] }), document)).toBe(
-      [t("staff.wargame.check_note.status", { status: 403 }), t("staff.wargame.check_note.expected_status", { status: 200 }),
-        t("staff.wargame.check_note.missing", { text: "게시판" }), t("staff.wargame.check_note.alerts", { alerts: `waf 949110 Inbound ${t("staff.wargame.try.count", { count: 2 })}` })].join(", "));
-    expect(checkDetail(line("objective_lost", "not_aimed", {}), document)).toBe(t("staff.wargame.check_note.not_aimed"));
-    expect(checkDetail(line("judge_file", "raw", {}), document)).toBe("english");
-    expect(checkDetail(line("range_ready", "", {}), document)).toBe("");
-    expect(checkSubject(line("benign_answered", "answered", { status: 200, alerts: [] }, "benign-25"), document)).toBe("GET /about/");
-    for (const note of ["seconds", "values", "lost_before", "answered", "alerted", "taken", "not_taken", "not_aimed", "check_printed", "check_not_printed"]) {
-      expect(checkDetail(line("objective_lost", note, { seconds: "+0.1", count: 1, accounts: [], objectives: [], status: 200, alerts: [], expect: "x", requests: [] }), document)).not.toMatch(/[a-z]{4,} [a-z]{3,}/);
+    const line = (code: string, note: string, params: Record<string, unknown>, subject = "", passed = false): CheckLine => ({ code, subject, passed, detail: "english words here", note, params } as CheckLine);
+    const text = (one: CheckLine) => checkFinding(one, document).text;
+    const anomaly = { engine: "waf", rule: "949110", signature: "Inbound Anomaly Score Exceeded", count: 2 };
+    expect(text(line("objective_lost", "check_printed", {}, "board-auth-user-admin", true))).toBe("");
+    expect(text(line("objective_lost", "taken", { requests: ["board-sqli-orderby-sqlmap"] }, "board-auth-user-admin", true))).toBe("");
+    expect(text(line("reset_values", "values", { count: 3, accounts: ["admin"] }))).toBe(t("staff.wargame.check_note.values_accounts", { count: 3, accounts: "admin" }));
+    expect(text(line("attack_alerted", "alerted", { expect: "SQL", alerts: [] }))).toBe(t("staff.wargame.check_note.no_alert"));
+    expect(text(line("attack_alerted", "alerted", { expect: "SQL", alerts: [anomaly] }))).toBe(t("staff.wargame.check_note.expect_missing", { expect: "SQL" }));
+    expect(text(line("attack_alerted", "alerted", { expect: "Anomaly", alerts: [anomaly] }))).toBe(t("staff.wargame.check_note.benign_too"));
+    expect(checkFinding(line("benign_answered", "answered", { status: 403, expected_status: 200, missing: "게시판", alerts: [anomaly] }), document)).toEqual({
+      text: [t("staff.wargame.check_note.status", { status: 403 }), t("staff.wargame.check_note.expected_status", { status: 200 }), t("staff.wargame.check_note.missing", { text: "게시판" })].join(", "),
+      alerts: [anomaly], signatures: true,
+    });
+    expect(alertName(anomaly)).toBe(`WAF 949110 ${t("staff.wargame.try.count", { count: 2 })}`);
+    expect(text(line("objective_lost", "not_aimed", {}))).toBe(t("staff.wargame.check_note.not_aimed"));
+    expect(text(line("target_clock", "seconds", { seconds: "+0.0" }, "", true))).toBe("");
+    expect(text(line("target_clock", "seconds", { seconds: "-3.4" }))).toBe(t("staff.wargame.check_note.seconds", { seconds: "-3.4" }));
+    expect(text(line("judge_file", "owner_mode", { owner: "app", mode: "755" }, "check"))).toBe(t("staff.wargame.check_note.owner_mode", { owner: "app", mode: "755" }));
+    expect(text(line("range_ready", "", {}, "", true))).toBe("");
+    expect(text(line("check_interrupted", "", {}))).toBe("");
+    expect(checkLineName(line("benign_answered", "answered", { status: 200, alerts: [] }, "benign-25"), document)).toBe("GET /about/");
+    expect(checkLineName(line("judge_file", "raw", {}, "reset"), document)).toBe(t("staff.wargame.check_line.judge_file", { file: "reset", owner: "root", mode: "700" }));
+    expect(checkGroupOf(line("check_interrupted", "", {}))).toBe("prepare");
+    for (const note of ["seconds", "values", "lost_before", "answered", "alerted", "taken", "not_taken", "not_aimed", "check_printed", "check_not_printed", "owner_mode", "ssh_exit", "raw", ""]) {
+      expect(text(line("objective_lost", note, { seconds: "+0.1", count: 1, accounts: [], objectives: [], status: 200, alerts: [anomaly], expect: "x", requests: [], owner: "app", mode: "755", exit_code: 255 }))).not.toMatch(/[a-z]{4,} [a-z]{3,}/);
     }
   });
 });

@@ -724,7 +724,8 @@ def check_alerts(allocation: Allocation, ids_rules: str, folder, cases: Sequence
                                    live=read if engine == ENGINE_WAF else ())["cases"]:
             held = found[row["case"]]
             held["survived"] = held["survived"] or row["corroborated"] is True
-            held["alerts"] += [f"{engine} {alert['rule']} {alert['signature']}" for alert in row["alerts"]]
+            held["alerts"] += [{"engine": engine, "rule": str(alert["rule"]), "signature": str(alert["signature"])}
+                               for alert in row["alerts"]]
     return found
 
 

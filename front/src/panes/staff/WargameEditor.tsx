@@ -8,14 +8,15 @@ import { useLeaveGuard } from "../../router";
 import { errorLine, errorText, t, tFor, type ShownError } from "../../strings";
 import {
   Badge, Button, CodeEditor, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, ErrorList, ErrorNotice, Field, FieldNote,
-  FormGrid, Input, Loading, PublishRow, Select, Stack, Table, Text, TextArea, type Column, type Option,
+  FormGrid, Input, Loading, Select, Stack, Text, TextArea, type Option,
 } from "../../ui";
+import { CheckPanel } from "./CheckPanel";
 import { downloadJson, textUnder } from "./document";
 import { MissionsEditor } from "./MissionsEditor";
 import { RequestList } from "./WargameRequests";
 import {
-  blankObjective, blankWargame, builtWargame, checkDetail, checkLineName, checkSubject, JUDGE_PARAMETER, JUDGES, judgedAs, nextWargameId, siteDomain,
-  SITE_PORTS, wargameDraftOf, wargameFieldName, type CheckLine, type Judge, type Objective, type TryRange, type WargameDocument, type WargameDraft,
+  blankObjective, blankWargame, builtWargame, JUDGE_PARAMETER, JUDGES, judgedAs, nextWargameId, siteDomain,
+  SITE_PORTS, wargameDraftOf, wargameFieldName, type Judge, type Objective, type TryRange, type WargameDocument, type WargameDraft,
 } from "./wargameDocument";
 import { buildFailed, rangeOpen, useWargameCheck, useWritingRange } from "./wargameRange";
 
@@ -151,6 +152,12 @@ export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted }: Warg
           title={draft.wargame.name ? `${wargameId ?? ""} ${draft.wargame.name}`.trim() : t("staff.wargame.new_title")}
           actions={<>
             {wargameId && <Button onClick={() => void runExport()}>{t("staff.export")}</Button>}
+            {wargameId && (confirming
+              ? <>
+                <Button tone="danger" busy={deleting} onClick={() => void runDelete()}>{t("staff.delete_confirm")}</Button>
+                <Button onClick={() => setConfirming(false)}>{t("common.cancel")}</Button>
+              </>
+              : <Button busy={deleting} onClick={() => setConfirming(true)}>{t("staff.delete")}</Button>)}
             <Button tone="primary" busy={create.busy || update.busy} disabled={wargameId !== null && !unsaved} onClick={() => void runSave()}>{t("staff.save")}</Button>
           </>} />
 
@@ -161,6 +168,7 @@ export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted }: Warg
           </EditorStrip>
         )}
         {exportError && <EditorStrip tone="danger" title={errorText(exportError)} />}
+        {deleteText && <EditorStrip tone="danger" title={deleteText} />}
         {pathed.length > 0 && (
           <EditorStrip title={t("staff.save_errors_title")}>
             <ErrorList items={pathed} />
@@ -224,18 +232,6 @@ export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted }: Warg
 
         <EditorSection>
           <CheckPanel wargameId={wargameId} unsaved={unsaved} document={doc} checking={checking} />
-          {wargameId && (
-            <PublishRow ruled
-              end={confirming
-                ? <>
-                  <Button small tone="danger" busy={deleting} onClick={() => void runDelete()}>{t("staff.delete_confirm")}</Button>
-                  <Button small onClick={() => setConfirming(false)}>{t("common.cancel")}</Button>
-                </>
-                : <Button small busy={deleting} onClick={() => setConfirming(true)}>{t("staff.delete")}</Button>}
-              note={deleteText}>
-              {null}
-            </PublishRow>
-          )}
         </EditorSection>
       </EditorCard>
     </Stack>
@@ -349,43 +345,5 @@ function WritingRangeLine({ wargameId, writing }: { wargameId: string | null; wr
       </div>
       {writing.error && <FieldNote>{errorText(writing.error)}</FieldNote>}
     </Stack>
-  );
-}
-
-type Checking = ReturnType<typeof useWargameCheck>;
-
-function CheckState({ checking }: { checking: Checking }) {
-  const check = checking.check;
-  const now = useServerNow(check?.state === "running", ELAPSED_TICK_MS);
-  const runningFor = check?.started ? Math.max(0, Math.floor((now - Date.parse(check.started)) / 1000)) : 0;
-  if (!check) return null;
-  if (check.state === "running") return <Badge tone="warn">{t("staff.wargame.check_running", { elapsed: minutesSeconds(runningFor) })}</Badge>;
-  const tone = check.check_state === "passed" ? "ok" : check.check_state === "failed" ? "danger" : "neutral";
-  return <>
-    <Text strong>{t("staff.wargame.version", { number: check.version })}</Text>
-    <Badge tone={tone}>{tFor("staff.wargame.check_state", check.check_state)}</Badge>
-  </>;
-}
-
-function CheckPanel({ wargameId, unsaved, document, checking }: { wargameId: string | null; unsaved: boolean; document: WargameDocument; checking: Checking }) {
-  const lines = checking.check?.lines ?? [];
-  const columns: Column<CheckLine>[] = [
-    { key: "line", label: t("staff.wargame.check_col.line"), kind: "nowrap", cell: (line) => checkLineName(line) },
-    { key: "subject", label: t("staff.wargame.check_col.subject"), kind: "wrap", cell: (line) => checkSubject(line, document) },
-    { key: "passed", label: t("col.result"), kind: "nowrap", cell: (line) => <Text strong tone={line.passed ? "ok" : "danger"}>{t(line.passed ? "mark.yes" : "mark.no")}</Text> },
-    { key: "detail", label: t("staff.wargame.check_col.detail"), kind: "break", cell: (line) => (line.note === "raw" ? <Text mono>{line.detail}</Text> : checkDetail(line, document)) },
-  ];
-  return (
-    <EditorGroup label={t("staff.wargame.check")} wide>
-      <Stack gap="sm">
-        <div class="entry-actions">
-          <Button tone="primary" small busy={checking.busy} disabled={!wargameId || unsaved || checking.check?.state === "running"}
-            onClick={() => void checking.start()}>{t("staff.wargame.check")}</Button>
-          <CheckState checking={checking} />
-        </div>
-        {checking.error && <FieldNote>{errorText(checking.error)}</FieldNote>}
-        {lines.length > 0 && <Table columns={columns} rows={lines} rowKey={(line, index) => `${line.code}:${line.subject}:${index}`} variant="compact" />}
-      </Stack>
-    </EditorGroup>
   );
 }

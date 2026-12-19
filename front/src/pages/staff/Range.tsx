@@ -137,7 +137,7 @@ function OperationsCard({ notCloud, onRange, onPool }: { notCloud: ApiError | un
     {
       title: "range.fabric",
       operations: [
-        { id: "fabric_build", tone: "primary", send: async () => { setFabric(await api.post("/api/staff/range/fabric/")); standing.reload(); } },
+        { id: "fabric_build", tone: "ghost", send: async () => { setFabric(await api.post("/api/staff/range/fabric/")); standing.reload(); } },
         { id: "fabric_remove", tone: "danger", confirm: true, send: async () => { await api.delete("/api/staff/range/fabric/"); setFabric(undefined); standing.reload(); } },
       ],
     },
@@ -170,8 +170,8 @@ function OperationsCard({ notCloud, onRange, onPool }: { notCloud: ApiError | un
       {fabric && (
         <OpRow>
           {!fabric.clean && <Text tone="warn">{t("range.fabric_dirty")}</Text>}
-          <Text small>{t("range.fabric_present", { names: fabric.present.join(" · ") || "" })}</Text>
-          {built && built.created.length > 0 && <Text small>{t("range.fabric_created", { names: built.created.join(" · ") })}</Text>}
+          <Text small>{t("range.fabric_present", { names: fabric.present.join(", ") || "" })}</Text>
+          {built && built.created.length > 0 && <Text small>{t("range.fabric_created", { names: built.created.join(", ") })}</Text>}
         </OpRow>
       )}
       {notCloud && !failed && <OpRow><Text small tone="danger">{errorText(notCloud)}</Text></OpRow>}

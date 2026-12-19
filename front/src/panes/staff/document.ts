@@ -96,14 +96,14 @@ function posturePart(path: string): string | null {
   const part = POSTURE_PARTS.find(([name]) => rest === name || rest.startsWith(`${name}.`));
   if (!part) return null;
   const file = rest.slice(part[0].length + 1);
-  return [t("staff.problem.start_posture"), t(part[1]), file].filter(Boolean).join(" · ");
+  return [t("staff.problem.start_posture"), t(part[1]), file].filter(Boolean).join(" / ");
 }
 
 function sectionPart(path: string): string {
   const section = SECTIONS.find(([name]) => path === name || path.startsWith(`${name}.`));
-  if (!section) return path ? `${t("staff.field.document")} · ${path}` : path;
+  if (!section) return path ? `${t("staff.field.document")} / ${path}` : path;
   const rest = path.slice(section[0].length + 1);
-  return rest ? `${t(section[1])} · ${rest}` : t(section[1]);
+  return rest ? `${t(section[1])} / ${rest}` : t(section[1]);
 }
 
 export function fieldName(path: string): string {

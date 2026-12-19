@@ -55,7 +55,7 @@ CODES = (RANGE_READY, TARGET_CLOCK, JUDGE_FILE, RESET_VALUES, CHECK_CLEAN, BENIG
          OBJECTIVE_LOST, CHECK_INTERRUPTED)
 RAW = "raw"
 NOTES = ("", RAW, "seconds", "values", "lost_before", "answered", "alerted", "taken", "not_taken", "not_aimed",
-         "check_printed", "check_not_printed")
+         "check_printed", "check_not_printed", "owner_mode", "ssh_exit")
 FAILURES = (errors.DomainError, OSError, ValueError)
 
 logger = logging.getLogger(__name__)
@@ -85,13 +85,32 @@ def line(code: str, passed: bool, detail: object = "", subject: str = "", note: 
             "note": note, "params": dict(params or {})}
 
 
+def alert_of(said: object) -> dict[str, str]:
+    if isinstance(said, Mapping):
+        return {"engine": str(said.get("engine", "")), "rule": str(said.get("rule", "")),
+                "signature": str(said.get("signature", ""))}
+    engine, _, rest = str(said).partition(" ")
+    rule, _, signature = rest.partition(" ")
+    return {"engine": engine, "rule": rule, "signature": signature}
+
+
+def structured(params: object) -> dict[str, Any]:
+    kept = dict(params) if isinstance(params, Mapping) else {}
+    if isinstance(kept.get("alerts"), list):
+        kept["alerts"] = [{**alert_of(one.get("alert", one)), "count": int(one.get("count", 1))}
+                          for one in kept["alerts"] if isinstance(one, Mapping)]
+    return kept
+
+
 def noted(lines: object) -> list[dict[str, Any]]:
-    return [{"note": RAW, "params": {}, **one} for one in lines if isinstance(one, Mapping)] \
+    return [{"note": RAW, **one, "params": structured(one.get("params"))} for one in lines if isinstance(one, Mapping)] \
         if isinstance(lines, list) else []
 
 
 def counted(alerts) -> list[dict[str, Any]]:
-    return [{"alert": alert, "count": times} for alert, times in Counter(alerts).most_common(ALERTS_LISTED)]
+    keyed = Counter((one["engine"], one["rule"], one["signature"]) for one in map(alert_of, alerts))
+    return [{"engine": engine, "rule": rule, "signature": signature, "count": times}
+            for (engine, rule, signature), times in keyed.most_common(ALERTS_LISTED)]
 
 
 def running(wargame_id: str) -> Allocation | None:
@@ -264,7 +283,8 @@ def range_ready(held: Allocation, lines: Lines):
         reach = reacher(held)
         ran = reach(SITE_ROLE)(["true"], timeout=60)
         if not ran.ok:
-            raise errors.Unavailable(code="range_unavailable", message=f"ssh to the target exited {ran.exit_code}")
+            lines.add(RANGE_READY, False, f"ssh exit {ran.exit_code}", note="ssh_exit", params={"exit_code": ran.exit_code})
+            return None
         defence.detection_only(held)
     except FAILURES as failed:
         lines.add(RANGE_READY, False, said(failed), note=RAW)
@@ -293,7 +313,8 @@ def judge_file(name: str, reach, lines: Lines) -> None:
         lines.add(JUDGE_FILE, False, said(failed), name, RAW)
         return
     lines.add(JUDGE_FILE, found.owner == JUDGE_OWNER and found.mode == JUDGE_MODE, f"{found.owner} {found.mode:o}",
-              name, RAW)
+              name, "owner_mode", {"owner": found.owner, "mode": f"{found.mode:o}", "expected_owner": JUDGE_OWNER,
+                                   "expected_mode": f"{JUDGE_MODE:o}"})
 
 
 def objectives_of(declared: catalog.Wargame) -> list[dict[str, Any]]:
@@ -392,9 +413,10 @@ def replayed_alerts(held: Allocation, declared: catalog.Wargame, folder: Path,
 
 
 def alerts_said(found: Mapping[str, Any]) -> str:
-    counted = Counter(found.get("alerts") or ())
+    listed = counted(found.get("alerts") or ())
     return found.get("error") or "; ".join(
-        alert if times == 1 else f"{alert} x{times}" for alert, times in counted.items()) or "no alert"
+        f"{one['rule']} {one['signature']}" + ("" if one["count"] == 1 else f" x{one['count']}") for one in listed) \
+        or "no alert"
 
 
 def benign_answered(case: Mapping[str, Any], sent: Mapping[str, Any], alerts: Mapping[str, dict],
@@ -408,7 +430,7 @@ def benign_answered(case: Mapping[str, Any], sent: Mapping[str, Any], alerts: Ma
     missing = case.get("expected_text") if answered is False and case.get("expected_text") and \
         str(case["expected_text"]) not in (sent.get("text") or "") else None
     detail = (f"{sent['status']}" + (f", expected {case['expected_status']}" if "expected_status" in case else "")
-              + (f"; missing {missing!r}" if missing else "") + (f"; alerts: {'; '.join(raised)}" if raised else ""))
+              + (f"; missing {missing!r}" if missing else "") + (f"; alerts: {alerts_said({'alerts': raised})}" if raised else ""))
     found = {"status": sent["status"], **({"expected_status": case["expected_status"]} if "expected_status" in case
                                           else {}), **({"missing": str(missing)} if missing else {}),
              "alerts": counted(raised)}

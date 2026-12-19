@@ -7,7 +7,7 @@ description: Load before writing or changing any Korean text a learner or operat
 
 이 제품의 화면 글은 사용자가 직접 잡아낸 기준으로 씁니다. 아래를 어기면 사용자는 슬롭으로 봅니다. 글을 하나 쓸 때마다 끝의 점검표를 한 줄씩 대조합니다.
 
-범위: 학습자와 운영자가 읽는 제품 글. 채팅 답장은 답장 스타일(`.claude/output-styles/cr-orchestrator.md`)이 맡고, 터미널 출력은 도구가 찍는 대로 씁니다(DECISIONS 2026-11-28 「Terminal output stays as the tool prints it」). 애매하면 학습자가 그 화면에서 할 일을 바로 아는 쪽, 글이 적은 쪽을 고릅니다.
+범위: 학습자와 운영자가 읽는 제품 글. `strings/console.json`의 한 줄만이 아니라, TSX가 API 값(알림, 응답 코드, 요청 제목)을 이어 붙여 화면에 만드는 글과 표, 버튼, 묶음의 배치까지 포함합니다(user-orders #221: 점검 표가 문자열 하나씩은 모두 통과했는데 화면으로는 슬롭이었음). 채팅 답장은 답장 스타일(`.claude/output-styles/cr-orchestrator.md`)이 맡고, 터미널 출력은 도구가 찍는 대로 씁니다(DECISIONS 2026-11-28 「Terminal output stays as the tool prints it」). 애매하면 학습자가 그 화면에서 할 일을 바로 아는 쪽, 글이 적은 쪽을 고릅니다.
 
 ## 1. 낱말: 화면이 이미 쓰는 말만
 
@@ -49,6 +49,18 @@ description: Load before writing or changing any Korean text a learner or operat
 - 버튼 이름은 사람이 버튼에 쓰는 말 하나(사용자 지적 2026-12-03): "같은 range에서 다음 라운드 -> 다시하기 / 야 이런 간단하게 있는데 왜 자꾸 뭐 이상하게 만드는거야? 특히 버튼은 간단하게 더 해야지". 동사 하나나 명사+동사, 두 낱말·한글 6자 이하: 다시하기, 돌아가기, 모두 보기, 로그인, 새로고침, 추가, 시작, 기권, 반납, 적용, 테스트, 제출, 참여. 화면이 이미 보여 주는 장소·대상("같은 range에서", "range로", "화면으로", "라운드", "가입")은 붙이지 않음. 나란히 있는 두 버튼은 서로 다른 말로. 두 번 눌러 확인하는 버튼은 "반납 확인"처럼 버튼 말 + 확인. `front/src/wording.test.ts`의 `BUTTON_KEYS`에 버튼 키를 모두 적고, 새 버튼을 만들면 키를 더함.
 - 머리줄에는 보는 사람이 모르는 것만: 상대, 남은 시간, 기권. 라운드 번호, 본인 이름, 워게임 이름(경로에 있음), 대전 방식, "실행 중", 종료 시각(남은 시간과 같음)은 뺌.
 
+## 3-2. 화면 단위 (user-orders #221, 관리자 화면 포함)
+
+한 줄씩은 문제없어도 화면에 모이면 슬롭이 됩니다. 사용자가 12-19 워게임 관리 점검 표에서 잡은 것들. `front/src/staffScreens.test.tsx`가 렌더링한 관리자 화면에서 이것을 검사함.
+
+- 같은 말을 묶음 제목, 버튼, 배지에 되풀이하지 않음: 제목 "점검", 버튼 "점검", 배지 "점검 통과" → 버튼 "점검" 옆에 초록 글씨 "통과". 끝난 상태는 배지가 아니라 색 글씨(DECISIONS 2026-12-06), 아직 안 한 상태는 아무것도 달지 않음.
+- 표의 한 열이 같은 값을 줄마다 되풀이하면 그 값은 묶음 제목으로 올리거나 열을 지움("정상 요청 기대 응답" 7줄, 결과 열의 O 17개). 결과 열은 X가 있을 때만 두고, 통과한 묶음은 접어 개수만 보임.
+- O/X 옆의 항목 이름은 명사가 아니라 확인한 조건: "대상 서버 시계" → "대상 서버 시계 차이 2초 이내".
+- API가 보내는 영어 코드(`ids`, `waf`)는 화면이 이름으로 바꿈(IDS, WAF). 서버가 표시 글을 조립해 보내지 않음. 도구가 찍은 영어(signature, 오류 글)는 `code`로 그대로 보이고, 실무자가 그 자리에서 필요할 때만 보임(통과한 공격 줄은 룰 번호만).
+- 영어 낱말을 가운데서 자르지 않음: `word-break: break-all` 금지, 표 칸에 `overflow-wrap: anywhere` 금지.
+- 한 카드에 강조(primary) 버튼은 하나: 저장. 점검, 보내 보기는 보통 버튼(Atlassian Design System, Button usage: "Only include one primary button or call to action (CTA) in a page or area.").
+- 버튼 하나를 얹으려고 줄과 구분선을 새로 만들지 않음. 삭제는 편집기 머리의 내보내기 옆.
+
 ## 4. 그 밖의 슬롭
 
 `blog-writing-original.md`(사용자가 준 블로그 스킬) 3절 표를 그대로 적용합니다. 말투(평서체·감상)는 가져오지 않습니다. 자주 걸리는 예:
@@ -72,6 +84,7 @@ description: Load before writing or changing any Korean text a learner or operat
 7. 점수·포인트 말이 들어가지 않았는가?
 8. 버튼이면 두 낱말·한글 6자 이하이고, 화면에 이미 있는 장소·대상을 붙이지 않았는가?
 9. `front/src/wording.test.ts`가 잡을 수 있는 규칙이면 테스트도 고쳤는가?
+10. 화면에 모였을 때도 보았는가? 묶음 제목, 버튼, 배지의 같은 말, 같은 값만 이어지는 열, 명사 옆 O/X, 소문자 엔진 코드, 한 카드의 강조 버튼 둘 이상(3-2절, `front/src/staffScreens.test.tsx`).
 
 ## 6. 테스트에 WAF 설정 낱말을 쓰지 말 것
 

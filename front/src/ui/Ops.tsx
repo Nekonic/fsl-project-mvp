@@ -21,7 +21,7 @@ export interface ServerState {
 export function ServerStates({ servers }: { servers: ServerState[] }) {
   return (
     <span class="servers">
-      {servers.map((server) => <Text key={server.host} tone={server.tone}>{server.host} {server.state}</Text>)}
+      {servers.map((server) => <Text key={server.host} tone={server.tone}><span data-raw>{server.host}</span> {server.state}</Text>)}
     </span>
   );
 }

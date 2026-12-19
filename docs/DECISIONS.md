@@ -159,6 +159,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The result's origin table lists only origins that sent something: free actions, cases or a refusal that spent them. (2026-12-04)
 - A spent origin is 차단된 IP on every screen, in the debrief and in the bot prompt (출발지 IP 5.188.10.10이 deny로 차단됨, 출발지 IP가 모두 차단됨), never 잃은 IP or IP를 잃음; an objective the attacker took keeps its own words. (2026-12-06)
 - A badge marks only something in progress; a finished state is a coloured word, and no title carries a count, an engine name or a tag the list or editor below it already shows. (2026-12-06)
+- Staff screens are held to the learner screens' wording rules as rendered, not only string by string: no word repeated across a group's title, button and badge, no table column that repeats one value, a condition (not a noun) beside every O/X, no lowercase engine code, no English sentence outside `code`, no word broken in the middle, one primary button a card; the API sends an alert as engine, rule, signature and count and the front end names it; `front/src/staffScreens.test.tsx` holds it. (2026-12-19)
 
 ### Process
 
@@ -17367,3 +17368,72 @@ written. One browser-storage key the console set before Kibana opens, `discover:
 longer appears in Discover's code, so `front/src/panes/Kibana.tsx` no longer sets it; the other keys it sets are still
 read. Discover 8.19 shows a "Check out context-aware Discover" badge in its top
 bar whenever spaces are on, with no setting to hide it.
+
+## 2026-12-19 — The wargame check reads as a checklist, and the staff screens are checked as rendered (user-orders #221)
+
+The user sent a picture of 워게임 관리's 점검 section for w2 and asked what in it was slop, why it was not caught, and to
+fix it. What the picture showed, and what changed:
+
+- 점검 was written three times in one row: the section title, the button and the badge `점검 통과`. The title is gone;
+  the button keeps 점검 and beside `버전 3` stands a coloured word, `통과` or `실패` (a finished state is a coloured
+  word, not a badge, 2026-12-06). A version not checked yet shows `버전 3` alone.
+- The 항목 column repeated `정상 요청 기대 응답` seven times and the 결과 column held seventeen green O. The lines are now
+  four groups, `range 준비`, `정상 요청 응답`, `공격 요청 알림`, `공격으로 목표 탈취`, each with `passed/total` beside its
+  name. Only a group with a failure opens; its table marks X on the failed rows and leaves the others blank, and the
+  내용 column is there only when a row has something to say.
+- The preparation rows were nouns beside O (`대상 서버 시계 O`). Each now names the condition it checked: `range가 뜨고
+  대상 서버에 ssh 접속됨`, `대상 서버 시계 차이 2초 이내`, `판정 파일 check 소유자 root, 권한 700`, `reset이 값을 출력함`,
+  `공격 전 check 출력에 탈취된 목표 없음`, `점검이 끝까지 진행됨`. The clock offset shows only when it is not 0.0 or the row
+  failed, and a failed judge file shows what it found (`지금 app, 755`).
+- An attack line printed `알림 ids 9000201 WordPress privilege escalation - …` in the middle of a Korean sentence. The
+  server built that string (`training/defence/rules.py`, `f"{engine} {rule} {signature}"`), so the front end could not
+  name the engine, and the try table beside it already said `IDS`. A check line's `params.alerts` is now a list of
+  `{engine, rule, signature, count}`, as a try answers; a check stored before this reads back split the same way
+  (`training/content/checks.py` `structured`). A passed attack row names only the alert that matched
+  (`IDS 9000201`); a failed one says why (`알림 없음`, `signature에 'SQL' 있는 알림 없음`, `정상 요청에서도 같은 알림이
+  나옴`) and lists every alert with its signature in `code`. A failed range line from ssh says `ssh 종료 코드 255`
+  (`ssh_exit`) instead of an English sentence the platform wrote. `detail` stays the English line `bin/cloud` prints.
+  This replaces the 2026-12-10 choice of one `x<n>` string per alert for size.
+- English in the 내용 cell broke inside words (`w / p_capabilities`): `.cell-break` had `word-break: break-all`, and the
+  compact table's cells `overflow-wrap: anywhere`, which lets an auto-width column shrink below a word. Both are now
+  `overflow-wrap: break-word`, as the page sets.
+- `공격 뒤 탈취된 목표 O` in green with `check 출력에 나옴`: the group is `공격으로 목표 탈취`, and a passed row says nothing.
+- 삭제 sat alone under a rule at the bottom of the 점검 section and read as deleting the check. It is in the editor's
+  head beside 내보내기, with the same 삭제 확인 and 취소.
+- The card held twelve primary buttons (저장, 점검 and every 보내 보기). Only 저장 is primary (Atlassian Design System,
+  Button usage, <https://atlassian.design/components/button/usage>: "Only include one primary button or call to action
+  (CTA) in a page or area."). On the range page 생성 is no longer primary beside 채우기.
+- The same classes elsewhere: the request labels `기대 응답 코드`, `기대 알림` and the try's `기대 응답` are `와야 할 응답
+  코드`, `signature에 있어야 할 글자` and `와야 할 응답이 옴`; `통과 버전 1` in the list is `버전 1 통과`; `목표 추가` under
+  the 목표 title is `추가`; the range page and the import error paths no longer join parts with a middle dot.
+- Left as they were: the posture editor's full file path above the editor (the file list shows only the base name);
+  the 시작 IDS 룰 label on the code editor (an `aria-label`, not shown); the range page's OpenStack failures in mono (the
+  cloud's own text, needed as it is); the compact table's header fill, which waits for the product palette to be
+  taken from a reference.
+
+**Why none of this was caught.** Every wording test read one `strings/console.json` value at a time, against phrases
+the user had once quoted, and several exempted `staff.` keys or staff files outright. Text the screen composes from
+API values, the same label down a table, a noun beside O/X, CSS wrapping, button tone and layout were in no test. The
+one unit test of the alert text asserted the raw string as correct, and the English check fed it no alert. The live
+review courses walk the learner's screens, so no reviewer opened the check panel after it landed on 12-10.
+
+**The guard.**
+- `front/src/staffScreens.test.tsx` renders the wargame editor with w2's check passed and failed (its signatures taken
+  from `wargames/w2/wargame.json`), the problem editor, a posture, 계정 관리 and the range page, walks the text outside
+  `code`, `.mono` and `[data-raw]`, and fails on: a run of three English words, a bare `ids`, `waf` or `crs`, a middle
+  dot, the slop phrases of `front/src/testing/slop.ts` (the predicates `wording.test.ts` now imports from there); an
+  editor table column where one value fills four rows or more than half; a group title repeated in a button or badge
+  inside it; more than one primary button in a card; a ruled row that carries only a button. It also fails on
+  `word-break: break-all` anywhere in `front/src/theme`, and `overflow-wrap: anywhere` on a table cell. Run before the
+  fix it failed five of seven cases, among them `column "결과" repeats "O" in 17 of 17 rows`, `group "점검" holds
+  "점검 통과"`, `12 primary buttons in one card` and `components.css .cell-break`.
+- `platform/tests/training/round/test_wargame_checks.py` holds the contract: every alert of an `answered` or `alerted`
+  line is `{engine, rule, signature, count}` with the engine `ids` or `waf`. `platform/tests/seams/
+  test_engine_codes_unformatted.py` refuses platform code whose f-string joins an engine with a signature.
+- `learnerScreens.test.tsx` and `wording.test.ts` drop their staff exemptions (`staffOnly`, `STAFF_PATH`,
+  `STAFF_ONLY`); no ruling kept staff screens out of them.
+- The `orchestrate` skill's live review gets a staff course, walked whenever a change touches `front/src/panes/staff`
+  or `front/src/pages/staff`, and `korean-ui-wording` covers text composed on the screen and the layout rules above
+  (its 3-2절).
+
+Replaces: `\bcheckSubject\b|\bcheckDetail\b|check_note\.taken|check_col\.subject|기대 알림|기대 응답` in `front/`, `strings/`

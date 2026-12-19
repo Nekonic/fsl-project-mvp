@@ -140,7 +140,7 @@ describe("wargame editor", () => {
     await vi.waitFor(() => expect(page.container.textContent).toContain(W1.wargame.name));
     const labels = [...page.container.querySelectorAll(".field-label, .editor-group > .label")].map((label) => label.textContent ?? "");
     const order = ["staff.wargame.name", "staff.wargame.tech", "staff.wargame.about", "staff.wargame.image", "staff.wargame.port", "staff.wargame.site",
-      "staff.wargame.ids_rules", "staff.wargame.objectives", "staff.wargame.benign", "staff.wargame.attack", "staff.wargame.missions", "staff.wargame.check"] as const;
+      "staff.wargame.ids_rules", "staff.wargame.objectives", "staff.wargame.benign", "staff.wargame.attack", "staff.wargame.missions"] as const;
     const places = order.map((key) => labels.indexOf(t(key)));
     expect(places.every((place) => place >= 0)).toBe(true);
     expect([...places].sort((one, two) => one - two)).toEqual(places);
@@ -197,17 +197,20 @@ describe("wargame editor", () => {
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.range.ready")));
   }, 15000);
 
-  it("lists the check's lines by Korean name, the row title or objective name, O or X, and what each found in Korean", async () => {
+  it("groups the check's lines, opens only a group with a failure, names each row by its request title or objective, and marks only what failed", async () => {
     serve();
     const page = editor();
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_line.attack_alerted")));
-    const rows = [...page.container.querySelectorAll(".editor-section:last-of-type tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
-    const sqlmap = W1.document.attack_requests.find((entry) => entry.name === "board-sqli-orderby-sqlmap")!;
-    expect(rows).toContainEqual([t("staff.wargame.check_line.attack_alerted"), "검색창 SQL 인젝션", t("mark.no"),
-      `${t("staff.wargame.check_note.expect", { expect: "SQL" })}, ${t("staff.wargame.check_note.no_alert")}`]);
-    expect(rows).toContainEqual([t("staff.wargame.check_line.objective_lost"), "게시판 관리자 계정 탈취", t("mark.yes"), t("staff.wargame.check_note.taken", { requests: sqlmap.title })]);
-    expect(rows).toContainEqual([t("staff.wargame.check_line.range_ready"), "", t("mark.yes"), ""]);
-    expect(page.container.textContent).toContain(t("staff.wargame.check_state.failed"));
+    await vi.waitFor(() => expect(page.container.querySelectorAll(".check-group")).toHaveLength(3));
+    const groups = [...page.container.querySelectorAll(".check-group")].map((group) => [group.querySelector(".check-group-title")!.textContent, (group as HTMLDetailsElement).open]);
+    expect(groups).toEqual([[t("staff.wargame.check_group.prepare"), false], [t("staff.wargame.check_group.attack_alerted"), true], [t("staff.wargame.check_group.objective_lost"), false]]);
+    const attack = page.container.querySelectorAll(".check-group")[1]!;
+    expect([...attack.querySelectorAll("tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent)))
+      .toEqual([["검색창 SQL 인젝션", t("mark.no"), t("staff.wargame.check_note.no_alert")]]);
+    const objective = page.container.querySelectorAll(".check-group")[2]!;
+    expect([...objective.querySelectorAll("tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent))).toEqual([["게시판 관리자 계정 탈취"]]);
+    expect(page.container.querySelector(".check-group")!.textContent).toContain(t("staff.wargame.check_line.range_ready"));
+    expect(page.container.textContent).toContain(t("staff.wargame.check_result.failed"));
+    expect(page.container.textContent).not.toContain(t("staff.wargame.check_state.failed"));
   });
 
   it("keeps an edit made while a check runs when the check ends", async () => {
@@ -222,7 +225,7 @@ describe("wargame editor", () => {
     fireEvent.input(labelled(page.container, t("staff.wargame.name")), { target: { value: "Renamed wargame" } });
     await streamOpen(CHECKED_STREAM);
     sayOn(CHECKED_STREAM, MOVED);
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_state.failed")));
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_result.failed")));
     await new Promise((done) => setTimeout(done, 300));
     expect((labelled(page.container, t("staff.wargame.name")) as HTMLInputElement).value).toBe("Renamed wargame");
     expect(buttonsNamed(page.container, t("staff.save"))[0]!.disabled).toBe(false);
@@ -241,9 +244,9 @@ describe("wargame editor", () => {
     await new Promise((done) => setTimeout(done, 200));
     expect(reads).toBe(1);
     sayOn(CHECKED_STREAM, MOVED);
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_state.failed")));
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_result.failed")));
     expect(changed).toHaveBeenCalledTimes(1);
-    expect(FakeEventSource.liveAt(CHECKED_STREAM)).toBeUndefined();
+    await vi.waitFor(() => expect(FakeEventSource.liveAt(CHECKED_STREAM)).toBeUndefined());
   });
 
   it("drops a failed read of a running check once a later read answers", async () => {
@@ -259,7 +262,7 @@ describe("wargame editor", () => {
     sayOn(CHECKED_STREAM, MOVED);
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("error.network")));
     sayOn(CHECKED_STREAM, MOVED);
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_state.passed")));
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_result.passed")));
     expect(page.container.textContent).not.toContain(t("error.network"));
   });
 
@@ -412,7 +415,9 @@ describe("wargame editor", () => {
     fireEvent.input(labelled(page.container, t("staff.wargame.name")), { target: { value: "Renamed wargame" } });
     fireEvent.click(buttonsNamed(page.container, t("staff.save"))[0]!);
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.version", { number: 2 })));
-    expect(page.container.textContent).toContain(t("staff.wargame.check_state.unchecked"));
+    expect(page.container.querySelector(".check-group")).toBeNull();
+    expect(page.container.textContent).not.toContain(t("staff.wargame.check_result.failed"));
+    expect(page.container.textContent).not.toContain(t("staff.wargame.check_state.unchecked"));
   });
 
   it("says a range that did not build was not built, not that it was returned", async () => {

@@ -288,14 +288,10 @@ const WARGAME_FIELDS: Array<[string, StringKey]> = [
 
 export function wargameFieldName(path: string): string {
   const found = WARGAME_FIELDS.find(([prefix]) => path === prefix || path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}[`));
-  if (!found) return path ? `${t("staff.field.wargame")} · ${path}` : path;
+  if (!found) return path ? `${t("staff.field.wargame")} / ${path}` : path;
   const [prefix, key] = found;
   const index = /^\[(\d+)\]/.exec(path.slice(prefix.length));
   return index ? t("staff.field.nth", { field: t(key), n: Number(index[1]) + 1 }) : t(key);
-}
-
-export function checkLineName(line: CheckLine): string {
-  return tFor("staff.wargame.check_line", line.code);
 }
 
 export function entrySummary(entry: RequestEntry): string {
@@ -313,69 +309,115 @@ function requestLabel(document: WargameDocument, name: string): string {
   return entry ? entryLabel(entry) : name;
 }
 
-function objectiveLabel(document: WargameDocument, key: string): string {
+export function objectiveLabel(document: WargameDocument, key: string): string {
   return document.objectives.find((one) => one.key === key)?.name || key;
-}
-
-export function checkSubject(line: CheckLine, document: WargameDocument): string {
-  if (!line.subject) return "";
-  return document.objectives.some((one) => one.key === line.subject) ? objectiveLabel(document, line.subject) : requestLabel(document, line.subject);
 }
 
 function textsOf(value: unknown): string[] {
   return Array.isArray(value) ? value.map(String) : [];
 }
 
-function alertsText(value: unknown): string {
-  const alerts = Array.isArray(value) ? (value as Array<{ alert?: unknown; count?: unknown }>) : [];
-  return alerts.map((one) => {
-    const count = Number(one.count ?? 1);
-    return count > 1 ? `${String(one.alert ?? "")} ${t("staff.wargame.try.count", { count })}` : String(one.alert ?? "");
-  }).join("; ");
+export const CHECK_GROUPS = ["prepare", "benign_answered", "attack_alerted", "objective_lost"] as const;
+export type CheckGroup = (typeof CHECK_GROUPS)[number];
+
+export function checkGroupOf(line: CheckLine): CheckGroup {
+  return line.code === "benign_answered" || line.code === "attack_alerted" || line.code === "objective_lost" ? line.code : "prepare";
 }
 
-function answeredText(params: Record<string, unknown>): string {
+export interface CheckAlert {
+  engine: string;
+  rule: string;
+  signature: string;
+  count: number;
+}
+
+export function checkAlertsOf(params: Record<string, unknown>): CheckAlert[] {
+  const listed = Array.isArray(params.alerts) ? (params.alerts as Array<Record<string, unknown>>) : [];
+  return listed.map((one) => ({ engine: String(one.engine ?? ""), rule: String(one.rule ?? ""), signature: String(one.signature ?? ""), count: Number(one.count ?? 1) }));
+}
+
+export function alertName(alert: CheckAlert): string {
+  const named = `${tFor("engine", alert.engine)} ${alert.rule}`;
+  return alert.count > 1 ? `${named} ${t("staff.wargame.try.count", { count: alert.count })}` : named;
+}
+
+function paramsOf(line: CheckLine): Record<string, unknown> {
+  return (line.params ?? {}) as Record<string, unknown>;
+}
+
+export function checkLineName(line: CheckLine, document: WargameDocument): string {
+  const params = paramsOf(line);
+  switch (checkGroupOf(line)) {
+    case "benign_answered":
+    case "attack_alerted":
+      return requestLabel(document, line.subject);
+    case "objective_lost":
+      return objectiveLabel(document, line.subject);
+    default:
+      return line.code === "judge_file"
+        ? t("staff.wargame.check_line.judge_file", { file: line.subject, owner: String(params.expected_owner ?? "root"), mode: String(params.expected_mode ?? "700") })
+        : tFor("staff.wargame.check_line", line.code);
+  }
+}
+
+export interface CheckFinding {
+  text: string;
+  alerts: CheckAlert[];
+  signatures: boolean;
+}
+
+function benignFinding(line: CheckLine): CheckFinding {
+  const params = paramsOf(line);
+  const alerts = checkAlertsOf(params);
+  if (line.passed) return { text: "", alerts, signatures: false };
   const parts = [t("staff.wargame.check_note.status", { status: String(params.status ?? "") })];
   if (params.expected_status !== undefined) parts.push(t("staff.wargame.check_note.expected_status", { status: String(params.expected_status) }));
   if (params.missing !== undefined) parts.push(t("staff.wargame.check_note.missing", { text: String(params.missing) }));
-  const alerts = alertsText(params.alerts);
-  if (alerts) parts.push(t("staff.wargame.check_note.alerts", { alerts }));
-  return parts.join(", ");
+  return { text: parts.join(", "), alerts, signatures: true };
 }
 
-function alertedText(params: Record<string, unknown>): string {
-  const alerts = alertsText(params.alerts);
-  return [t("staff.wargame.check_note.expect", { expect: String(params.expect ?? "") }),
-    alerts ? t("staff.wargame.check_note.alerts", { alerts }) : t("staff.wargame.check_note.no_alert")].join(", ");
+function attackFinding(line: CheckLine): CheckFinding {
+  const params = paramsOf(line);
+  const expect = typeof params.expect === "string" ? params.expect : "";
+  const alerts = checkAlertsOf(params);
+  if (line.passed) return { text: "", alerts: expect ? alerts.filter((alert) => alert.signature.includes(expect)) : alerts, signatures: false };
+  if (!alerts.length) return { text: t("staff.wargame.check_note.no_alert"), alerts, signatures: true };
+  const named = expect && !alerts.some((alert) => alert.signature.includes(expect));
+  return { text: named ? t("staff.wargame.check_note.expect_missing", { expect }) : t("staff.wargame.check_note.benign_too"), alerts, signatures: true };
 }
 
-export function checkDetail(line: CheckLine, document: WargameDocument): string {
-  const params = (line.params ?? {}) as Record<string, unknown>;
+function seconds(params: Record<string, unknown>, passed: boolean): string {
+  const offset = Number(params.seconds ?? 0);
+  return passed && Math.abs(offset) < 0.05 ? "" : t("staff.wargame.check_note.seconds", { seconds: String(params.seconds ?? "") });
+}
+
+export function checkFinding(line: CheckLine, document: WargameDocument): CheckFinding {
+  const params = paramsOf(line);
+  const plain = (text: string): CheckFinding => ({ text, alerts: [], signatures: false });
   switch (line.note) {
-    case "":
-      return "";
+    case "answered":
+      return benignFinding(line);
+    case "alerted":
+      return attackFinding(line);
     case "seconds":
-      return t("staff.wargame.check_note.seconds", { seconds: String(params.seconds ?? "") });
+      return plain(seconds(params, line.passed));
     case "values": {
       const accounts = textsOf(params.accounts);
       const count = Number(params.count ?? 0);
-      return accounts.length ? t("staff.wargame.check_note.values_accounts", { count, accounts: accounts.join(", ") }) : t("staff.wargame.check_note.values", { count });
+      return plain(accounts.length ? t("staff.wargame.check_note.values_accounts", { count, accounts: accounts.join(", ") }) : t("staff.wargame.check_note.values", { count }));
     }
     case "lost_before":
-      return t("staff.wargame.check_note.lost_before", { objectives: textsOf(params.objectives).map((key) => objectiveLabel(document, key)).join(", ") });
-    case "answered":
-      return answeredText(params);
-    case "alerted":
-      return alertedText(params);
-    case "taken":
-      return t("staff.wargame.check_note.taken", { requests: textsOf(params.requests).map((name) => requestLabel(document, name)).join(", ") });
+      return plain(t("staff.wargame.check_note.lost_before", { objectives: textsOf(params.objectives).map((key) => objectiveLabel(document, key)).join(", ") }));
+    case "owner_mode":
+      return plain(line.passed ? "" : t("staff.wargame.check_note.owner_mode", { owner: String(params.owner ?? ""), mode: String(params.mode ?? "") }));
+    case "ssh_exit":
+      return plain(t("staff.wargame.check_note.ssh_exit", { code: String(params.exit_code ?? "") }));
     case "not_taken":
     case "not_aimed":
-    case "check_printed":
     case "check_not_printed":
-      return tFor("staff.wargame.check_note", line.note);
+      return plain(tFor("staff.wargame.check_note", line.note));
     default:
-      return line.detail;
+      return plain("");
   }
 }
 

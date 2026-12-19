@@ -39,7 +39,8 @@ def recording_node(original):
 
 
 def every_attack_alerted(allocation, ids_rules, folder, cases, live):
-    return {case["case"]: {"survived": case["malicious"], "alerts": ["ids 1 SQL"] if case["malicious"] else []}
+    return {case["case"]: {"survived": case["malicious"],
+                           "alerts": [{"engine": "ids", "rule": "1", "signature": "SQL"}] if case["malicious"] else []}
             for case in cases}
 
 
@@ -127,12 +128,13 @@ def test_every_line_says_what_it_found_as_a_note_with_its_values_for_the_screen_
 
     assert notes(progress, "range_ready") == [("", "", {})]
     assert [(note, set(params)) for _, note, params in notes(progress, "target_clock")] == [("seconds", {"seconds"})]
-    assert notes(progress, "judge_file") == [("reset", "raw", {})]
+    assert notes(progress, "judge_file") == [("reset", "owner_mode", {"owner": "root", "mode": "700",
+                                                                      "expected_owner": "root", "expected_mode": "700"})]
     assert notes(progress, "reset_values") == [("", "values", {"count": len(W1_TRUTH), "accounts": ["admin"]})]
     assert {(note, params["status"]) for _, note, params in notes(progress, "benign_answered")} <= {
         ("answered", 200), ("answered", 302)}
-    assert ("board-sqli-search", "alerted", {"expect": "SQL", "alerts": [{"alert": "ids 1 SQL", "count": 1}]}) in notes(
-        progress, "attack_alerted")
+    assert ("board-sqli-search", "alerted", {"expect": "SQL", "alerts": [
+        {"engine": "ids", "rule": "1", "signature": "SQL", "count": 1}]}) in notes(progress, "attack_alerted")
     taken = notes(progress, "objective_lost")
     assert {note for _, note, _ in taken} == {"taken"}
     assert all("board-sqli-orderby-sqlmap" in params["requests"] for _, _, params in taken)
@@ -194,18 +196,57 @@ def test_an_attack_whose_chosen_alert_was_not_raised_fails_its_line(as_staff, ch
 def test_an_attack_line_names_each_alert_once_with_how_many_times_it_was_raised(as_staff, checking, monkeypatch):
     drafted("w1")
     monkeypatch.setattr(checks.defence, "check_alerts", lambda allocation, ids_rules, folder, cases, live: {
-        case["case"]: {"survived": True, "alerts": ["ids 9000001 SQLi attempt - URI"] * 2080 + [
-            "ids 9000003 XSS attempt", "ids 9000001 SQLi attempt - URI"]} for case in cases})
+        case["case"]: {"survived": True, "alerts": [URI_SQLI] * 2080 + [XSS, URI_SQLI]} for case in cases})
 
     as_staff.post("/api/staff/wargames/w1/check/")
     progress = as_staff.get("/api/staff/wargames/w1/check/").json()
 
     detail = next(one for one in progress["lines"] if one["code"] == "attack_alerted")["detail"]
-    assert detail == "expect 'SQL': ids 9000001 SQLi attempt - URI x2081; ids 9000003 XSS attempt"
+    assert detail == "expect 'SQL': 9000001 SQLi attempt - URI x2081; 9000003 XSS attempt"
     assert notes(progress, "attack_alerted")[0][2] == {"expect": "SQL", "alerts": [
-        {"alert": "ids 9000001 SQLi attempt - URI", "count": 2081}, {"alert": "ids 9000003 XSS attempt", "count": 1}]}
+        {**URI_SQLI, "count": 2081}, {**XSS, "count": 1}]}
 
 
+def test_every_alert_a_check_line_carries_is_its_engine_code_rule_signature_and_count_never_display_text(
+        as_staff, checking, monkeypatch):
+    drafted("w1")
+    monkeypatch.setattr(checks.defence, "check_alerts", lambda allocation, ids_rules, folder, cases, live: {
+        case["case"]: {"survived": case["malicious"], "alerts": [URI_SQLI, {**XSS, "engine": "waf"}]} for case in cases})
+
+    as_staff.post("/api/staff/wargames/w1/check/")
+    lines = as_staff.get("/api/staff/wargames/w1/check/").json()["lines"]
+
+    carried = [alert for line in lines if line["note"] in ("answered", "alerted") for alert in line["params"]["alerts"]]
+    assert carried and all(set(alert) == {"engine", "rule", "signature", "count"} and alert["engine"] in ("ids", "waf")
+                           and isinstance(alert["count"], int) for alert in carried), carried
+
+
+def test_a_stored_check_whose_alerts_were_written_as_one_line_reads_back_split_into_engine_rule_and_signature(
+        as_staff, checking):
+    version = drafted("w1")
+    WargameVersion.objects.filter(pk=version.pk).update(check_state="passed", check_result={
+        "state": "passed", "allocation": None, "started": None, "finished": None,
+        "lines": [{"code": "attack_alerted", "subject": "board-sqli-search", "passed": True, "detail": "", "note": "alerted",
+                   "params": {"expect": "SQL", "alerts": [{"alert": "ids 9000001 SQLi attempt - URI", "count": 2}]}}]})
+
+    progress = as_staff.get("/api/staff/wargames/w1/check/").json()
+
+    assert progress["lines"][0]["params"]["alerts"] == [{**URI_SQLI, "count": 2}]
+
+
+def test_a_target_ssh_refusal_fails_the_range_line_with_its_exit_code(as_staff, checking):
+    drafted("w1")
+    for one in checking.held.values():
+        one.target.answer("true", "", 255)
+
+    as_staff.post("/api/staff/wargames/w1/check/")
+    progress = as_staff.get("/api/staff/wargames/w1/check/").json()
+
+    assert notes(progress, "range_ready") == [("", "ssh_exit", {"exit_code": 255})]
+
+
+URI_SQLI = {"engine": "ids", "rule": "9000001", "signature": "SQLi attempt - URI"}
+XSS = {"engine": "ids", "rule": "9000003", "signature": "XSS attempt"}
 LIBINJECTION = {"engine": "waf", "rule": "942100", "signature": "SQL Injection Attack Detected via libinjection"}
 
 
