@@ -1688,8 +1688,9 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
    assigns its number, is built again while its wargame is short of its
    count and deleted otherwise. The refill waits for
    every node to report ready and then seeds the sensor with the baseline
-   rules. A slot an allocation holds is not refilled; it is replaced when its
-   allocation closes.
+   rules. A slot an allocation holds is not refilled; its stack is deleted when
+   its allocation closes and built again only while its wargame is short of
+   its count.
 8. When a count is above 0, it sends `GET /api/staff/range/` every 5 s until
    every slot's refill reads `idle`, for up to 30 min (`SLOT_WAIT`); with
    every count at 0 it waits for nothing. A refill that reads `failed`
@@ -2129,8 +2130,8 @@ A new bake reaches the range through `POST pool/` once `compute.images`
 names it (a target image once `image` in its wargame's passed version does): the
 stacks' digest changes, so every stack is stale: `POST pool/` rebuilds a free
 stale stack from the new images while its wargame is short of its
-`compute.pool` count, then seeds its sensor, and deletes it otherwise (§6). A stack an allocation holds is replaced after
-its close. `bin/cloud up` on a standing VM first writes the new
+`compute.pool` count, then seeds its sensor, and deletes it otherwise (§6). A stack an allocation holds is deleted at
+its close and built again only while its wargame is short of its count. `bin/cloud up` on a standing VM first writes the new
 `compute.images` into `/opt/cr/openstack.env` and
 recreates `platform` (§5.2, step 4), then sends `POST pool/` and
 waits; `up --replace` writes them into the new VM's file at its first boot.
