@@ -8,7 +8,8 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from wording_rules import (CLASH, EARLIER_DECISION, MOST_ENGLISH_WORDS, QUOTED, RULING_DATE, SHORTEST_REASON, WORK,
+from wording_rules import (CLASH, EARLIER_DECISION, HANGUL, MACHINE_CANNOT, MOST_ENGLISH_WORDS, PROBLEM_ID, QUOTED,
+                           RULING_DATE, SHORTEST_REASON, SHORTEST_USER_WORDS, SHOWN_ALREADY, USER_APPROVED, WORK,
                            asked_words, explained, label_fragments, thing_label, unexplained_words, word_counts)
 
 TAIL_BYTES = 400_000
@@ -51,6 +52,7 @@ RUN_WITHOUT_SCOPE = (
 )
 CITED = re.compile(r"(?<![\w/.-])((?:[\w-]+/)*[\w-]+\.[A-Za-z]{1,5}):\d+")
 NOT_THE_USER = ("<task-notification>", "<system-reminder>")
+NOT_A_READ = {"Write", "Agent", "Workflow", "SendMessage", "AskUserQuestion", "TaskCreate"}
 UNOPENED = (
     "답장이 이번 턴에 열어 보지 않은 파일을 근거로 듭니다: {files}. 남이 적어 온 파일:줄을 옮기지 말고, "
     "그 파일을 Read나 grep으로 직접 확인한 뒤에 쓰거나, 확인하지 않았다고 쓰세요. 11-30에 에이전트가 적어 온 "
@@ -105,6 +107,25 @@ LABEL_FRAGMENTS = (
     "숫자, 이름, O/X를 담는 표 칸과 끝난 결과 목록(\"테스트: 31개 통과\")에만 씁니다. 2026-12-19에 \"내용: 새 워게임의 "
     "정상 고객 요청, 공격 요청, 문제 글 초안을 AI가 씀. 아직 코드는 없음\"이라고 썼고, 사용자가 \"한국어도 아니고 "
     "이해되는말도 아니고 니 이상한 문체좀 그만 쓰라니까\"라고 했습니다(user-orders #232, korean-slop 4절)."
+)
+
+PROBLEM_BY_ID = (
+    "답장이 문제를 데이터베이스 번호로 부릅니다: '{found}'. 사용자는 문제를 제목으로 압니다. 제목으로 부르세요. 2026-12-19에 "
+    "질문이 \"공개된 16, 17, 19, 20번 문제\"라고 썼고, 사용자가 \"문제 번호 저거좀 신경쓰인다 저거 ID로 내부에서만 쓰는거 "
+    "맞지?\"라고 했습니다(user-orders #235)."
+)
+UNQUOTED_APPROVAL = (
+    "답장이 사용자가 {date}에 무엇을 정했다고 씁니다: '{sentence}'. 그날의 docs/DECISIONS.md 항목이나 user-orders 줄에서 "
+    "사용자가 한 말(한국어)을 찾아 같은 답장에 따옴표로 그대로 옮기세요. 같은 주제의 더 이른 사용자 판정도 grep으로 찾아 "
+    "함께 쓰세요. 기록에 사용자 말 없이 에이전트의 설계만 있으면 사용자가 정한 것이 아닙니다. 2026-12-19에 에이전트 보고를 "
+    "옮겨 \"12-08에 승인하신 문제 편집 화면 설계는 … 학습자는 고르지 않습니다\"라고 썼는데, 11-24 판정은 \"Difficulty is three "
+    "steps, chosen by the learner\"였고 사용자가 \"내가 학습자가 고를 수 있도록 하라고 했는데?\"라고 했습니다(user-orders "
+    "#235). 남의 말을 옮긴 것이면 따옴표 안에 두면 검사에서 빠집니다."
+)
+UNSEARCHED = (
+    "답장이 검사를 '{said}'(으)로 닫습니다. 기계로 못 센다고 쓰기 전에 현업이 그것을 어떻게 재는지 출처를 찾아 URL과 함께 "
+    "쓰세요. 2026-12-14에 \"색감이 슬롭이라는 지적: 취향은 기계로 셀 수 없어 검사가 없습니다\"라고 썼고, 사용자가 \"이건 "
+    "인터넷 찾아보면 바로 나오잖아\"라고 했습니다. 그 뒤 출처 있는 팔레트와 발행 검사가 생겼습니다(user-orders #215, #235)."
 )
 
 DECISIONS = Path(__file__).resolve().parents[2] / "docs/DECISIONS.md"
@@ -166,6 +187,21 @@ def unreasoned_constraint(prose: str, rulings=None) -> str:
     return ""
 
 
+def unquoted_approval(prose: str, rulings=None) -> str:
+    for sentence in SENTENCE_END.split(prose):
+        bare = QUOTED.sub("", sentence)
+        date = RULING_DATE.search(bare)
+        if not (USER_APPROVED.search(bare) and date):
+            continue
+        named = f"{int(date.group(1) or date.group(3))}-{int(date.group(2) or date.group(4))}"
+        quotes = [squeezed(quote.group(0)[1:-1]) for quote in QUOTED.finditer(prose)]
+        quotes = [quote for quote in quotes if HANGUL.search(quote) and len(quote) >= SHORTEST_USER_WORDS]
+        bodies = reasons_by_date(*ruling_sources(rulings)).get(named, [])
+        if not any(quote in body for quote in quotes for body in bodies):
+            return UNQUOTED_APPROVAL.format(date=named, sentence=sentence.strip()[:120])
+    return ""
+
+
 def last_reply(payload: dict) -> str:
     if isinstance(payload.get("last_assistant_message"), str):
         return payload["last_assistant_message"]
@@ -197,7 +233,7 @@ def user_text(content) -> str | None:
     return "\n".join(texts) if texts else None
 
 
-def turn_tool_inputs(payload: dict) -> str | None:
+def turn_tool_input_list(payload: dict) -> list[str] | None:
     path = Path(payload.get("transcript_path") or "")
     if not path.is_file():
         return None
@@ -212,13 +248,20 @@ def turn_tool_inputs(payload: dict) -> str | None:
             continue
         message = entry.get("message") or {}
         content = message.get("content")
-        typed = user_text(content) if entry.get("type") == "user" else None
+        kind = entry.get("type")
+        typed = user_text(content) if kind == "user" or (kind == "api-request-blob" and message.get("role") == "user") else None
         if typed is not None and not typed.lstrip().startswith(NOT_THE_USER):
             break
-        if entry.get("type") == "assistant" or (entry.get("type") == "api-request-blob" and message.get("role") == "assistant"):
+        if kind == "assistant" or (kind == "api-request-blob" and message.get("role") == "assistant"):
             inputs += [json.dumps(block.get("input", {}), ensure_ascii=False)
-                       for block in content or [] if isinstance(block, dict) and block.get("type") == "tool_use"]
-    return "\n".join(inputs)
+                       for block in content or [] if isinstance(block, dict) and block.get("type") == "tool_use"
+                       and block.get("name") not in NOT_A_READ]
+    return inputs
+
+
+def turn_tool_inputs(payload: dict) -> str | None:
+    inputs = turn_tool_input_list(payload)
+    return None if inputs is None else "\n".join(inputs)
 
 
 def unopened_citations(reply: str, opened: str | None) -> list[str]:
@@ -267,6 +310,12 @@ def closed_as_impossible(prose: str) -> str:
     return found.group(0).strip() if found else ""
 
 
+def unsearched(prose: str) -> str:
+    bare = QUOTED.sub("", prose)
+    found = MACHINE_CANNOT.search(bare)
+    return found.group(0) if found and "http" not in prose else ""
+
+
 def withdrawn(prose: str, open_questions) -> str:
     found = WITHDRAWN.search(QUOTED.sub("", prose))
     if not found:
@@ -304,12 +353,21 @@ def verdict(reply: str, words: list[str], opened: str | None = None, open_questi
     unopened = unopened_citations(reply, opened)
     if unopened:
         return UNOPENED.format(files=", ".join(unopened))
+    named_by_id = PROBLEM_ID.search(QUOTED.sub("", prose))
+    if named_by_id:
+        return PROBLEM_BY_ID.format(found=named_by_id.group(0))
     closed = closed_as_impossible(prose)
     if closed:
         return CLOSED_AS_IMPOSSIBLE.format(said=closed)
+    not_looked_up = unsearched(prose)
+    if not_looked_up:
+        return UNSEARCHED.format(said=not_looked_up)
     constrained = unreasoned_constraint(prose, rulings)
     if constrained:
         return constrained
+    approved = unquoted_approval(prose, rulings)
+    if approved:
+        return approved
     taken = withdrawn(prose, open_questions)
     if taken:
         return taken
@@ -341,7 +399,7 @@ def main() -> int:
     except Exception:
         return 0
     if reason:
-        print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False))
+        print(json.dumps({"decision": "block", "reason": reason + SHOWN_ALREADY}, ensure_ascii=False))
     return 0
 
 

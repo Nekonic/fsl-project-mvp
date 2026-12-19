@@ -10,6 +10,10 @@ import time
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from wording_rules import PROBLEM_ID
+
 WORK = Path(os.environ.get("CR_WORK_DIR") or Path.home() / ".cache/fsl-work")
 RECORD = "questions.md"
 OLDEST_SECONDS = 30 * 60
@@ -356,6 +360,11 @@ def question_problems(question: dict, sections: dict[str, str], root: Path, read
         code = code_name(text)
         if code:
             problems.append(f"사용자가 보는 글에 코드 이름 '{code}': 뜻으로 풀어 씀")
+        by_id = PROBLEM_ID.search(text)
+        if by_id:
+            problems.append(f"사용자가 보는 글이 문제를 데이터베이스 번호 '{by_id.group(0)}'로 부름: 제목으로 부름. 2026-12-19에 "
+                            "\"공개된 16, 17, 19, 20번 문제\"라고 물었고 사용자가 \"문제 번호 저거좀 신경쓰인다 저거 ID로 내부에서만 "
+                            "쓰는거 맞지?\"라고 했음(user-orders #235)")
         used = [word for word in words if word in text and not explained(word, text)]
         if used:
             problems.append(f"사용자가 뜻을 물었던 말 {', '.join(used)}: 뜻으로 바꾸거나 바로 뒤 괄호에 뜻을 씀")

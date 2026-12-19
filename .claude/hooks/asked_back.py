@@ -54,10 +54,8 @@ def tail_lines(transcript: str, size: int = TAIL_BYTES) -> list[str]:
         return handle.read().decode("utf-8", errors="replace").splitlines()
 
 
-def asked(lines: list[str]) -> list[dict]:
-    pending: dict[str, dict] = {}
-    settled: set[str] = set()
-    shown = []
+def question_entries(lines: list[str]) -> list[dict]:
+    entries = []
     for line in lines:
         if "AskUserQuestion" not in line and "tool_result" not in line:
             continue
@@ -65,21 +63,46 @@ def asked(lines: list[str]) -> list[dict]:
             entry = json.loads(line)
         except ValueError:
             continue
-        if entry.get("isSidechain"):
-            continue
         content = (entry.get("message") or {}).get("content")
-        if not isinstance(content, list):
+        if not entry.get("isSidechain") and isinstance(content, list):
+            entries.append(entry)
+    return entries
+
+
+def stamps_by_call(entries: list[dict]) -> dict[tuple[str, str], str]:
+    stamps: dict[tuple[str, str], str] = {}
+    for entry in entries:
+        if not entry.get("timestamp"):
             continue
-        for block in content:
+        for block in entry["message"]["content"]:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "tool_use":
+                stamps.setdefault(("asked", str(block.get("id"))), entry["timestamp"])
+            elif block.get("type") == "tool_result":
+                stamps.setdefault(("answered", str(block.get("tool_use_id"))), entry["timestamp"])
+    return stamps
+
+
+def asked(lines: list[str]) -> list[dict]:
+    pending: dict[str, dict] = {}
+    settled: set[str] = set()
+    shown = []
+    entries = question_entries(lines)
+    stamps = stamps_by_call(entries)
+    for entry in entries:
+        for block in entry["message"]["content"]:
             if not isinstance(block, dict):
                 continue
             if block.get("type") == "tool_use" and block.get("name") == "AskUserQuestion":
-                if str(block.get("id")) not in settled:
-                    pending[str(block.get("id"))] = {"at": seconds_of(entry.get("timestamp")),
-                                                     "questions": (block.get("input") or {}).get("questions") or []}
+                call_id = str(block.get("id"))
+                if call_id not in settled:
+                    pending[call_id] = {"at": seconds_of(entry.get("timestamp") or stamps.get(("asked", call_id))),
+                                        "questions": (block.get("input") or {}).get("questions") or []}
             elif block.get("type") == "tool_result" and str(block.get("tool_use_id")) in pending:
-                call = pending.pop(str(block.get("tool_use_id")))
-                settled.add(str(block.get("tool_use_id")))
+                call_id = str(block.get("tool_use_id"))
+                call = pending.pop(call_id)
+                settled.add(call_id)
                 if block.get("is_error"):
                     continue
                 answers = answers_of(entry, block)
@@ -89,7 +112,8 @@ def asked(lines: list[str]) -> list[dict]:
                     labels = [str(option.get("label") or "") for option in question.get("options") or []
                               if isinstance(option, dict)]
                     text = str(question.get("question") or "")
-                    shown.append({"at": call["at"], "answered": seconds_of(entry.get("timestamp")),
+                    shown.append({"at": call["at"],
+                                  "answered": seconds_of(entry.get("timestamp") or stamps.get(("answered", call_id))),
                                   "header": str(question.get("header") or ""), "question": text, "labels": labels,
                                   "answer": answers.get(text, "")})
     return shown
@@ -101,7 +125,7 @@ def still_open(shown: list[dict], now: float) -> list[dict]:
         if not asked_back(one["answer"], one["labels"]):
             continue
         when = one["answered"] or one["at"]
-        if when is None or now - when > OPEN_SECONDS:
+        if when is not None and now - when > OPEN_SECONDS:
             continue
         if any(later["header"] == one["header"] for later in shown[index + 1:]):
             continue

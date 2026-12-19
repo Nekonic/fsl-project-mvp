@@ -38,6 +38,18 @@ EARLIER_DECISION = re.compile(
 CLASH = re.compile(r"부딪|충돌|어긋|막히|막혀|막힘|위배|어기|어겨|맞지 않|안 맞|반하|반됩|때문에[^.\n]{0,30}?(?:안 |못 |없|않|불가)")
 SHORTEST_REASON = 8
 
+PROBLEM_ID = re.compile(r"(?<![\d#~.-])\d+(?:\s*,\s*\d+)*\s*번\s*문제(?!점)|문제\s*#\d+")
+USER_APPROVED = re.compile(r"(?:승인|결정|지시|허락)하(?:신|셨)|(?:정하|고르|말씀하)(?:신|셨)")
+SHORTEST_USER_WORDS = 4
+MACHINE_CANNOT = re.compile(r"(?:기계로|코드로|검사로|자동으로)\s?(?:셀|잴|가릴|잡을|판별할|막을)\s?수\s?(?:가\s)?없")
+SHOWN_ALREADY = (
+    " 이 답장은 이미 사용자 화면에 나갔습니다. 답장 전체를 다시 보내지 말고 고친 문장만 보내세요. 첫 문장에 앞 답장의 어느 "
+    "부분을 바꾸는지 쓰고, 고칠 것이 확인뿐이면(그 파일을 열어 봄) 확인한 결과 한 문장만 씁니다. 전체를 다시 보내면 사용자는 "
+    "같은 글을 두 번 읽습니다(사용자 12-12 \"이거 왜 자꾸 두번 말하냐\", 12-19 \"야 이거 2번 말하는거 처리 안하냐\"). "
+    "파일:줄을 인용하거나 추천하거나 묻는 답장은 보내기 전에 초안을 Write로 파일에 쓰고 `.claude/bin/draft-check <파일>`로 "
+    "검사하면 이 일이 생기지 않습니다(user-orders #235)."
+)
+
 
 def thing_label(prose: str) -> str:
     for found in THING_LABEL.finditer(prose):

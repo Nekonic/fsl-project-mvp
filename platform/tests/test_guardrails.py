@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -1642,3 +1643,138 @@ def test_a_reply_that_explains_in_label_fragment_lines_is_sent_back():
         SENTENCE_REPLY,
     ):
         assert reply.verdict(fine, []) == "", fine[:40]
+
+
+asked_back_module = load("cr_asked_back", ROOT / ".claude/hooks/asked_back.py")
+BOT_STEP_RULINGS = (
+    "# Decisions\n\n## 2026-11-24 — Player vs AI rounds\n\n- **Difficulty is three steps**, chosen by the learner.\n\n"
+    "## 2026-12-08 — A problem names one bot step\n\nUser-orders #184, gate 1 approved on 2026-12-08 with mockup 3. A "
+    "published problem names exactly one (`one_bot_step` otherwise).\n",
+    "| 184 | 문제 만들기 화면 | 12-08 | 끝남 | 사용자 \"시안 3으로 가자\" | | |\n")
+APPROVAL_AS_RELAYED = ("12-08에 승인하신 문제 편집 화면 설계는 이와 다릅니다. 문제를 만드는 사람이 난이도를 하나 정하고, 학습자는 "
+                       "고르지 않습니다.")
+
+
+def test_every_reply_the_stop_hook_sends_back_asks_for_the_corrected_sentences_only(tmp_path):
+    said = stopped_on(tmp_path, WITHDRAWING_REPLY, [(REQUEST_RECORD_QUESTION, "뭔 소리야 야 제대로 안하냐")])
+    assert "마음대로 정해" in said and "고친 문장만" in said and "2번 말하는거" in said
+    assert "draft-check" in said
+    (tmp_path / "user-orders.md").write_text(
+        ORDERS.splitlines()[0] + "\n|---|\n| 1 | a | 12-19 | 끝남 | c | fast `false` | d |\n", encoding="utf-8")
+    ledger = json.loads(hook(".claude/hooks/orders-stop.sh", "{}", CR_WORK_DIR=str(tmp_path),
+                             CLAUDE_PROJECT_DIR=str(ROOT)).stdout)
+    assert ledger["decision"] == "block" and "다시 보내지 말고" in ledger["reason"]
+    assert "다시 보내지 말고" in open_checks.STOP_HELD
+
+
+def test_a_problem_called_by_its_database_number_is_sent_back_and_not_asked(tmp_path):
+    for said in ("공개된 16, 17, 19, 20번 문제에는 봇 난이도가 세 개 저장돼 있습니다.",
+                 "문제 #43(공개 안 됨)은 약 2,300자입니다.", "pvp 21번 문제는 공개돼 있습니다."):
+        assert "문제 번호 저거좀 신경쓰인다" in reply.verdict(said, []), said
+    for fine in ("문제 1~6번을 고쳐 클라우드에 배포했습니다.", "1번 문제점은 봇 안내문입니다.",
+                 "#221 점검 표는 배포했습니다.", "\"방어 봇이 지키는 게시판에서 회원 계정 빼내기\" 문제의 글을 고쳤습니다.",
+                 "문제 번호(16, 17, 19, 20)는 데이터베이스가 붙인 번호입니다."):
+        assert reply.verdict(fine, []) == "", fine
+    by_number = {**PLAIN_QUESTION, "question": PLAIN_QUESTION["question"].replace("고객이 다시", "16, 17번 문제에서 고객이 다시")}
+    assert "데이터베이스 번호 '16, 17번 문제'" in asked_in(tmp_path, GOOD_RECORD, by_number)
+    assert "데이터베이스 번호" not in asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION)
+
+
+def test_a_reply_saying_the_user_decided_something_on_a_date_quotes_the_users_words_from_that_day():
+    for said in (APPROVAL_AS_RELAYED,
+                 "그런데 12-08에 승인하신 문제 편집 화면 설계는 \"공개 문제 하나에는 봇 난이도를 하나만 정한다\"였습니다.",
+                 "12월 8일에 고르신 시안대로 만들었습니다."):
+        refused = reply.verdict(said, [], rulings=BOT_STEP_RULINGS)
+        assert "내가 학습자가 고를 수 있도록 하라고 했는데?" in refused and "12-8" in refused, said
+    for fine in (APPROVAL_AS_RELAYED + " 그날 하신 말은 \"시안 3으로 가자\"였습니다.",
+                 "말씀하신 대로입니다. 학습자가 고르게 하라고 하신 게 맞습니다.",
+                 "사용자 말 \"12-08에 승인하신 설계\"를 그대로 옮깁니다.",
+                 "12-08 항목은 에이전트가 쓴 설계만 적었습니다."):
+        assert reply.verdict(fine, [], rulings=BOT_STEP_RULINGS) == "", fine
+
+
+def test_a_reply_that_closes_a_check_as_beyond_a_machine_names_the_source_it_looked_up():
+    said = "색감이 슬롭이라는 지적: 취향은 기계로 셀 수 없어 검사가 없습니다."
+    assert "인터넷 찾아보면 바로 나오잖아" in reply.verdict(said, [])
+    assert reply.verdict(said.replace("없습니다.", "없다고 봤지만 https://example.org/palette 의 대비 기준으로 잽니다."), []) == ""
+    assert reply.verdict("이유 인용 검사는 그 문장이 정말 이유를 말하는지는 판별하지 못합니다.", []) == ""
+
+
+def test_an_asked_back_question_stays_open_while_the_transcript_holds_it_as_request_blobs_first(tmp_path):
+    question = {"header": "봇 난이도", "question": "1. a 2. b 네 문제의 봇 난이도를 어떻게 할까요?",
+                "options": [{"label": "하나로 (추천)"}, {"label": "그대로"}]}
+    answer = "The user answered: \"1. a 2. b 네 문제의 봇 난이도를 어떻게 할까요?\"=\"난이도가 하나여야 한다는게 뭔소리야? 정확하게 말해\"."
+    use = {"type": "tool_use", "id": "ask9", "name": "AskUserQuestion", "input": {"questions": [question]}}
+    result = {"type": "tool_result", "tool_use_id": "ask9", "content": answer}
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
+    blobs = [{"type": "api-request-blob", "message": {"role": "assistant", "content": [use]}},
+             {"type": "api-request-blob", "message": {"role": "user", "content": [result]}}]
+    flushed = [{"type": "assistant", "timestamp": stamp, "message": {"role": "assistant", "content": [use]}},
+               {"type": "user", "timestamp": stamp, "message": {"role": "user", "content": [result]}}]
+    for lines in (blobs, blobs + flushed):
+        transcript = tmp_path / "t.jsonl"
+        transcript.write_text("".join(json.dumps(line, ensure_ascii=False) + "\n" for line in lines), encoding="utf-8")
+        assert [one["header"] for one in asked_back_module.open_questions(str(transcript), time.time())] == ["봇 난이도"]
+    old = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() - 13 * 3600))
+    stale = blobs + [{**entry, "timestamp": old} for entry in flushed]
+    transcript.write_text("".join(json.dumps(line, ensure_ascii=False) + "\n" for line in stale), encoding="utf-8")
+    assert asked_back_module.open_questions(str(transcript), time.time()) == []
+
+
+def test_a_prompt_held_only_as_a_request_blob_ends_the_turn_and_briefs_and_drafts_are_not_reads(tmp_path):
+    lines = [
+        {"type": "assistant", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "name": "Read", "input": {"file_path": "/repo/earlier.py"}}]}},
+        {"type": "api-request-blob", "message": {"role": "user", "content": [{"type": "text", "text": "새 질문"}]}},
+        {"type": "api-request-blob", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "name": "Bash", "input": {"command": "grep -n x now.py"}}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "name": "Agent", "input": {"prompt": "read brief.py and report"}},
+            {"type": "tool_use", "name": "Write", "input": {"file_path": "/s/draft.md", "content": "근거는 x.py:3"}}]}},
+    ]
+    transcript = tmp_path / "t.jsonl"
+    transcript.write_text("\n".join(json.dumps(line, ensure_ascii=False) for line in lines), encoding="utf-8")
+    opened = reply.turn_tool_inputs({"transcript_path": str(transcript)})
+    assert "now.py" in opened
+    assert not [name for name in ("earlier.py", "brief.py", "x.py") if name in opened]
+
+
+def test_draft_check_names_a_cited_file_the_turn_never_opened(tmp_path):
+    draft = tmp_path / "draft.md"
+    lines = [
+        {"type": "user", "message": {"role": "user", "content": "새 질문"}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "name": "Read", "input": {"file_path": "/repo/opened.py"}},
+            {"type": "tool_use", "name": "Bash", "input": {"command": f"cat > {draft} <<'X'\nunread.py:4\nX"}}]}},
+    ]
+    transcript = tmp_path / "t.jsonl"
+    transcript.write_text("\n".join(json.dumps(line, ensure_ascii=False) for line in lines), encoding="utf-8")
+
+    def checked(text):
+        draft.write_text(text, encoding="utf-8")
+        return subprocess.run([str(ROOT / ".claude/bin/draft-check"), str(draft), "--transcript", str(transcript)],
+                              capture_output=True, text=True, timeout=20, env={**os.environ, "CR_WORK_DIR": str(tmp_path)})
+
+    refused = checked("근거는 `opened.py:3`과 `unread.py:4`입니다.")
+    assert refused.returncode == 1 and "unread.py" in refused.stdout and "opened.py" not in refused.stdout
+    passed = checked("근거는 `opened.py:3`입니다.")
+    assert passed.returncode == 0 and passed.stdout.startswith("통과")
+
+
+ENTRY_HEADING = re.compile(r"^## (20\d\d-\d\d-\d\d) [^\n]*\n([\s\S]*?)(?=^## |\Z)", re.M)
+USER_WORDS = re.compile(r"\"[^\"\n]*[가-힣][^\"\n]*\"")
+REVERSAL_RULE_FROM = "2026-12-19"
+
+
+def reversals_without_user_words(text, since=REVERSAL_RULE_FROM):
+    return [day for day, body in ENTRY_HEADING.findall(text)
+            if day >= since and re.search(r"^Reverses: ", body, re.M) and not USER_WORDS.search(body)]
+
+
+def test_a_decisions_entry_that_reverses_a_ruling_quotes_the_users_words_approving_it():
+    unquoted = "## 2026-12-20 — One step per problem\n\nThe editor keeps one step.\n\nReverses: 2026-11-24 learner picks\n"
+    quoted = unquoted.replace("keeps one step.", "keeps one step. The user: \"난이도는 문제마다 하나로\".")
+    older = unquoted.replace("2026-12-20", "2026-12-08")
+    assert reversals_without_user_words(unquoted) == ["2026-12-20"]
+    assert reversals_without_user_words(quoted) == [] and reversals_without_user_words(older) == []
+    assert reversals_without_user_words((ROOT / "docs/DECISIONS.md").read_text(encoding="utf-8")) == []
