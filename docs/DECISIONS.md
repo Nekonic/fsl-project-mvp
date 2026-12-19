@@ -182,6 +182,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - A question goes to the user only after the session read the mechanism itself: `questions.md` cites the lines the session's own reads showed (or says why no code decides it yet), shows the case can happen, quotes the nearest rule and why it does not decide, writes the case as a numbered scenario told from that code (not run), and tags who does it: a learner by accident in play, a learner on purpose for a named gain in play, or only someone out to break the system (never asked); the question tells the record's steps word for word. (2026-12-12)
 - The harness holds the mistakes the user caught from 2026-12-12 to 12-15: a reply may not take back a question the user asked back about, nor close a design as impossible or unavoidable; a question may not claim nothing is left while such a question is open, ask to build without saying what changes in the result, use the platform's own bookkeeping words without their meaning, repeat a question already answered word for word, or tell a button step without the screen code that shows it; a page of walls of prose is not published, and nothing is made at the Drive root but `FSL`. (2026-12-15)
 - A page the session publishes takes its colours from a published reference palette it declares (`<meta name="palette" content="<slug>">`, `~/.cache/fsl-work/palettes/<slug>.json` with a source URL, a quote and the colours) and uses no other colour, no gradient, no grey text, no coloured glow, no faint black card shadow, no text under 4.5:1 against the background its own rule sets, and at most two accent families (five with a categorical palette); `.claude/hooks/before-publish.py` refuses the rest, a page that sets no colour passes. (2026-12-15)
+- A page the session publishes (an edit included) and an HTML or Markdown document it makes in Drive carry no "~것" label, no word the user asked about without its meaning, no 가운뎃점 join or "-하되", and no unquoted English prose sentence in a Korean page (`.claude/hooks/before-publish.py`, `before-drive.py`, reusing `reply-check.py`'s label and word rules); a reply that names an earlier decision as what blocks the work quotes that decision's reason from `docs/DECISIONS.md` or user-orders, from the entry of the date it names (`reply-check.py`). (2026-12-19)
 - What only someone out to break the system would do (no learner gains anything by it in play) is not a learner's defect: it is not asked and not listed as a known gap of the training. When it blurs only that person's own round it is recorded as system abuse; when it harms another member's round, the platform, its store or its servers it is fixed as a security defect without asking. (2026-12-12)
 - The test count is reported, not gated. (2026-10-16)
 - Open work is in the order list, the current state in `docs/state/now.md`, the rules in force here. (2026-12-01)
@@ -17437,3 +17438,48 @@ review courses walk the learner's screens, so no reviewer opened the check panel
   (its 3-2절).
 
 Replaces: `\bcheckSubject\b|\bcheckDetail\b|check_note\.taken|check_col\.subject|기대 알림|기대 응답` in `front/`, `strings/`
+
+## 2026-12-19 — Published pages are held to the reply wording rules, and an earlier decision is cited with its reason (user-orders #228)
+
+The user, after two mistakes the same day: "디시전 이유를 좀 보라고 이유 안써놨어? 왜 안써놨어? … 그리고 이거 코드베이스
+지도 내가 좀 볼 수 있게 하라니까 여기에서도 것 관련해서 틀렸잖아. 야 이런거 한두개여야지 내가 니 출력물이 몇천자 몇만자는
+되는데 이걸 한국어도 아니고 이해가 쉬운것도 아니면 내가 뭐 어떻게 감독하냐? 니가 틀린걸 니가 알아서 했으면 좋겠는데
+이런거 니가 알아서 할 수있어? 최대한 할 수 있게 해놔 제발".
+
+**What went wrong.** (a) The session told the user that making a range ready in 10 to 30 s collides with the
+2026-12-09 ruling (ranges are built when a learner presses and deleted when given back) without reading that entry's
+reason, the user's "슬롯 지금 너무 큰데 정리좀 하자 리소스 너무 많이 먹는다". The memory note
+past-rulings-are-not-fixed-constraints already said this after the same mistake on 2026-12-11, so a written rule had
+not held. (b) The codebase map page carried "~것" labels the user banned on 2026-12-05 ("누가 지운것이라는 말을 …
+ai한테만 들어봤어") and other slop: `reply-check.py` checked only chat replies, and `before-publish.py` only colours
+and block counts.
+
+**Pages.** `before-publish.py` now reads a page's visible text (markup outside `<code>`, `<pre>`, `<kbd>` and
+`<samp>`, SVG text, and every script string that holds Hangul or more than five words, one line per block element)
+and refuses, naming each hit and why:
+- a "~것" label, by `reply-check.py`'s own `thing_label` on each line, so the rule lives in one place;
+- a word of `~/.cache/fsl-work/asked-words.txt` with no meaning on the page, by `reply-check.py`'s `unexplained_words`;
+- a 가운뎃점 join of words and a "-하되" join (the output style's "줄임말 이음", korean-ui-wording's
+  "가운뎃점으로 이은 줄임말: '탐지·차단하되'");
+- an English prose sentence (no Hangul, six or more words, one of them a function word such as "the" or "of") in a
+  page of 20 or more Hangul syllables. The share allowed is none: the reader is the user, who reads Korean, and the
+  English left is file names, commands and practitioner terms (WAF, IDS, nginx), which are not sentences. A primary
+  source quoted in English, which CLAUDE.md asks for, goes in `<q>` or `<blockquote>`; text in quotes and in those
+  elements is skipped for the label, join and English checks.
+The hook now also runs on `edit_version`, on each `new_text`. `before-drive.py` applies the same check to a Drive
+file made with `textContent` as `text/html` or `text/markdown` that Drive converts to a document; a raw backup
+(`disableConversionToGoogleType`, or plain text) is not read.
+
+**Replies.** `reply-check.py` refuses a reply whose sentence names an earlier decision (a date such as 12-09,
+2026-12-09 or 12월 9일, or `#n`, followed by 정한, 결정, 판정, 규칙 or 지시; or 기존, 옛, 이전 결정 and the like)
+together with a clash (부딪, 충돌, 어긋, 막히, 위배, 맞지 않, 반하, or 때문에 followed by a refusal), unless the same
+reply quotes, in double quotes, a sentence of eight or more characters found in the body of that date's
+`docs/DECISIONS.md` entry or that date's user-orders row (any entry when no date is named). The entry's heading does
+not count. Text in quotes and backticks is not scanned. The check holds the form, not whether the quoted sentence is
+the reason rather than another sentence of the entry.
+
+**The map.** The codebase map (artifact "코드베이스 지도") was rewritten from the dev tree of 2026-12-19 by a script
+that reads the files: the wiring picture, the order of a round, a line per folder, the table of what to change where
+with line numbers found by pattern, a glossary and a file finder (path, lines, functions). The one-line description
+of each of the 854 files was dropped: it had been written on 2026-12-15 and could not each be checked again; 54
+key files carry a line checked against the code.

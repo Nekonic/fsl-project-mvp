@@ -101,6 +101,70 @@ WITHDREW = (
     "(user-orders #214)."
 )
 
+DECISIONS = Path(__file__).resolve().parents[2] / "docs/DECISIONS.md"
+ORDERS = WORDS.with_name("user-orders.md")
+RULING_DATE = re.compile(r"(?<![\d-])(?:20\d\d-)?(\d{1,2})-(\d{1,2})(?![\d-])|(\d{1,2})월\s?(\d{1,2})일")
+EARLIER = re.compile(
+    r"(?:(?<![\d-])(?:20\d\d-)?\d{1,2}-\d{1,2}(?![\d-])|\d{1,2}월\s?\d{1,2}일|#\d+)[^.\n|]{0,40}?(?:정한|정했|정하신|결정|판정|규칙|지시)"
+    r"|(?:기존|옛|이전|앞선|예전|이미 정한|앞서 정한)\s?(?:결정|판정|규칙|지시)")
+CLASH = re.compile(r"부딪|충돌|어긋|막히|막혀|막힘|위배|어기|어겨|맞지 않|안 맞|반하|반됩|때문에[^.\n]{0,30}?(?:안 |못 |없|않|불가)")
+ENTRY = re.compile(r"^## 20\d\d-(\d\d)-(\d\d)\b[^\n]*\n([\s\S]*?)(?=^## |\Z)", re.M)
+ORDER_ROW = re.compile(r"^\|\s*\d+\s*\|[^|\n]*\|\s*(\d\d)-(\d\d)\s*\|[^\n]*$", re.M)
+SHORTEST_REASON = 8
+UNREASONED = (
+    "답장이 옛 결정을 지금 일을 막는 조건처럼 씁니다: '{sentence}'. 그 결정의 이유를 docs/DECISIONS.md나 user-orders의 "
+    "그 날짜 항목에서 찾아 같은 답장에 따옴표로 그대로 옮기고, 그 이유가 지금 경우에도 맞는지 쓰세요. 이유가 지금 경우에 "
+    "맞지 않으면 그 결정은 막는 조건이 아닙니다. 2026-12-19에 range를 10~30초 안에 준비하는 방안이 12-09 결정(누를 때 "
+    "만들고 반납하면 지움)과 부딪힌다고 썼는데 그 결정의 이유(자원)를 읽지 않았고, 사용자가 \"디시전 이유를 좀 보라고 이유 "
+    "안써놨어? 왜 안써놨어?\"라고 했습니다. 12-11에도 같은 일이 있었습니다(메모리 past-rulings-are-not-fixed-constraints, "
+    "user-orders #228). 남의 말을 옮긴 것이면 따옴표 안에 두면 검사에서 빠집니다."
+)
+
+
+def squeezed(text: str) -> str:
+    return " ".join(text.split())
+
+
+def ruling_sources(rulings=None) -> tuple[str, str]:
+    if rulings is not None:
+        return rulings() if callable(rulings) else rulings
+    texts = []
+    for path in (DECISIONS, ORDERS):
+        try:
+            texts.append(path.read_text(encoding="utf-8"))
+        except OSError:
+            texts.append("")
+    return texts[0], texts[1]
+
+
+def reasons_by_date(decisions: str, orders: str) -> dict[str, list[str]]:
+    found: dict[str, list[str]] = {}
+    for month, day, body in ENTRY.findall(decisions):
+        found.setdefault(f"{int(month)}-{int(day)}", []).append(squeezed(body))
+    for row in ORDER_ROW.finditer(orders):
+        found.setdefault(f"{int(row.group(1))}-{int(row.group(2))}", []).append(squeezed(row.group(0)))
+    return found
+
+
+def unreasoned_constraint(prose: str, rulings=None) -> str:
+    leaning = []
+    for sentence in SENTENCE_END.split(prose):
+        bare = QUOTED.sub("", sentence)
+        if EARLIER.search(bare) and CLASH.search(bare):
+            date = RULING_DATE.search(bare)
+            named = date and f"{int(date.group(1) or date.group(3))}-{int(date.group(2) or date.group(4))}"
+            leaning.append((sentence.strip(), named or ""))
+    if not leaning:
+        return ""
+    quotes = [squeezed(quote.group(0)[1:-1]) for quote in QUOTED.finditer(prose)]
+    quotes = [quote for quote in quotes if len(quote) >= SHORTEST_REASON]
+    reasons = reasons_by_date(*ruling_sources(rulings))
+    for sentence, date in leaning:
+        bodies = reasons.get(date, []) if date else [body for found in reasons.values() for body in found]
+        if not any(quote in body for quote in quotes for body in bodies):
+            return UNREASONED.format(sentence=sentence[:120])
+    return ""
+
 
 def last_reply(payload: dict) -> str:
     if isinstance(payload.get("last_assistant_message"), str):
@@ -241,7 +305,7 @@ def open_asked_back(payload: dict):
     return read
 
 
-def verdict(reply: str, words: list[str], opened: str | None = None, open_questions=None) -> str:
+def verdict(reply: str, words: list[str], opened: str | None = None, open_questions=None, rulings=None) -> str:
     prose = CODE.sub("", reply)
     labelled = thing_label(prose)
     if labelled:
@@ -255,6 +319,9 @@ def verdict(reply: str, words: list[str], opened: str | None = None, open_questi
     closed = closed_as_impossible(prose)
     if closed:
         return CLOSED_AS_IMPOSSIBLE.format(said=closed)
+    constrained = unreasoned_constraint(prose, rulings)
+    if constrained:
+        return constrained
     taken = withdrawn(prose, open_questions)
     if taken:
         return taken

@@ -907,6 +907,34 @@ def test_a_table_headed_with_a_done_thing_label_is_sent_back():
         assert reply.verdict(fine, []) == ""
 
 
+RULINGS = ("# Decisions\n\n## 2026-12-09 — Ranges are built when a learner presses\n\nUser-orders #190. The user: \"슬롯 지금 "
+           "너무 큰데 정리좀 하자 리소스 너무\n많이 먹는다\"; of the options they chose \"누를 때 만들기 추가\".\n\n"
+           "## 2026-12-03 — Results show O and X\n\nThe user: \"점수 합계는 보이지 마\".\n",
+           "| 190 | 슬롯 정리 | 12-09 | 끝남 | 사용자 \"슬롯 지금 너무 큰데 정리좀 하자\" | | |\n")
+FULL_REASON = "\"슬롯 지금 너무 큰데 정리좀 하자 리소스 너무 많이 먹는다\""
+
+
+def test_a_reply_that_presents_an_earlier_decision_as_a_constraint_quotes_its_reason():
+    for said in (
+        "10~30초 안에 range를 준비하는 방법은 12-09에 정한 \"누를 때 만들고 반납하면 지움\"과 부딪힙니다.",
+        "미리 만들어 두면 12월 9일 결정과 충돌합니다.",
+        "기존 결정 때문에 미리 만들 수 없습니다.",
+        "미리 만들어 두면 2026-12-09 판정에 어긋납니다. 이유는 \"학습자가 누를 때 만들기 때문\"입니다.",
+        "미리 만들어 두면 12-03 결정과 부딪힙니다. 그 결정의 이유: " + FULL_REASON + ".",
+        "미리 만들어 두면 12-09 결정과 부딪힙니다. 그 결정은 \"Ranges are built when a learner presses\"입니다.",
+    ):
+        refused = reply.verdict(said, [], rulings=RULINGS)
+        assert "이유 안써놨어" in refused and "docs/DECISIONS.md" in refused, said
+    for fine in (
+        "미리 만들어 두면 12-09 결정과 부딪힙니다. 그 결정의 이유는 " + FULL_REASON + "였고, 하나만 미리 두면 VM 4대를 더 씁니다.",
+        "기존 결정 때문에 미리 만들지 않았습니다. 이유: \"슬롯 지금 너무 큰데 정리좀 하자\".",
+        "12-09에 정한 규칙대로 반납하면 range를 지웁니다.",
+        "기권 버튼이 막혀 있습니다.",
+        "`12-09 결정과 부딪힙니다` 같은 문장은 쓰지 않습니다.",
+    ):
+        assert reply.verdict(fine, [], rulings=RULINGS) == "", fine
+
+
 def ask_payload(cwd, questions, transcript):
     return json.dumps({"tool_name": "AskUserQuestion", "cwd": str(cwd), "transcript_path": str(transcript),
                        "tool_input": {"questions": questions}}, ensure_ascii=False)
@@ -1391,10 +1419,75 @@ def test_a_drive_file_is_not_made_at_the_drive_root_except_the_fsl_folder():
     assert before_drive.verdict({"tool_input": {"title": "conversation.txt", "parentId": "1RXX4k72RSfzIfv"}}) == ""
 
 
+KOREAN_LINE = "<p>플랫폼 VM에서 컨테이너가 돌아갑니다. 학습자가 누르면 range를 새로 만듭니다.</p>"
+
+
+def plain_page(body):
+    return f"<!DOCTYPE html><html><head><title>코드베이스 지도</title></head><body>{KOREAN_LINE}{body}</body></html>"
+
+
+def wording_refusal(work, **given):
+    said = hook(".claude/hooks/before-publish.py", json.dumps({"tool_input": given}), CR_WORK_DIR=str(work))
+    return json.loads(said.stdout)["hookSpecificOutput"]["permissionDecisionReason"] if said.stdout.strip() else ""
+
+
+def test_a_page_whose_text_breaks_the_reply_slop_rules_is_not_published(tmp_path):
+    (tmp_path / "asked-words.txt").write_text("대본\n", encoding="utf-8")
+    for body, hit, why in (
+        ("<table><tr><th>바꾼 것</th><th>이유</th></tr></table>", "'바꾼 것'", "누가 지운것이라는"),
+        ("<h3>고친 것</h3>", "'고친 것'", "누가 지운것이라는"),
+        ("<script>const label = '<b>지운 것</b>';</script>", "'지운 것'", "누가 지운것이라는"),
+        ("<p>대본을 다시 보냅니다.</p>", "'대본'", "asked-words.txt"),
+        ("<p>탐지·차단 순서로 봅니다.</p>", "'탐지·차단'", "줄임말"),
+        ("<p>기존 슬롯은 유지하되 새 슬롯을 만듭니다.</p>", "'유지하되'", "줄임말"),
+        ("<p>The platform VM runs the control plane and every timer of the round.</p>", "The platform VM runs",
+         "한국어도 아니고"),
+        ("<svg><text>The judge waits for the logs to reach the end of the round</text></svg>", "The judge waits",
+         "한국어도 아니고"),
+    ):
+        said = wording_refusal(tmp_path, content=plain_page(body))
+        assert hit in said and why in said, body
+    page = tmp_path / "index.html"
+    page.write_text(plain_page("<h3>고친 것</h3>"), encoding="utf-8")
+    assert "'고친 것'" in wording_refusal(tmp_path, files=[{"as": "index.html", "path": str(page)}])
+    assert "'고친 것'" in wording_refusal(tmp_path, slug="x", edits=[{"old_text": "a", "new_text": "<h3>고친 것</h3>"}])
+
+
+def test_a_page_in_plain_korean_with_code_paths_and_practitioner_terms_is_published(tmp_path):
+    (tmp_path / "asked-words.txt").write_text("대본\n", encoding="utf-8")
+    for body in (
+        "<p>WAF, IDS, nginx, Suricata 로그는 Kibana에서 봅니다. <code>platform/sandbox/openstack.py</code>만 "
+        "OpenStack API를 씁니다.</p>",
+        "<pre>The platform VM runs the control plane and every timer of the round.</pre>",
+        "<blockquote>Steps 6, 7, and 8 are designed for borders and focus rings.</blockquote>",
+        "<p>그 줄을 <b>지운 것</b>은 어제입니다.</p>",
+        "<p>대본(룰 테스트가 다시 보내는 요청)을 다시 보냅니다.</p>",
+        "<p>사용자는 \"정리·원복\" 같은 줄임말을 싫어합니다.</p>",
+        "<table><tr><th>삭제</th><th>변경</th></tr></table>",
+        "<p>2026-12-19 · 지도</p>",
+        "<p>kali → waf → target 순서로 요청이 갑니다.</p>",
+    ):
+        assert wording_refusal(tmp_path, content=plain_page(body)) == "", body
+    english = "<!DOCTYPE html><html><body><p>The platform VM runs the control plane and every timer.</p></body></html>"
+    assert wording_refusal(tmp_path, content=english) == ""
+    assert wording_refusal(tmp_path, slug="x", edits=[{"old_text": "a", "new_text": "<h3>수정</h3>"}]) == ""
+
+
+def test_a_drive_document_whose_text_breaks_the_slop_rules_is_not_made_but_a_raw_backup_is():
+    document = {"title": "지도", "parentId": "1RXX4k72RSfzIfv", "contentMimeType": "text/markdown",
+                "textContent": "# 지도\n\n## 바꾼 것\n\n플랫폼 VM에서 컨테이너가 돌아갑니다. 학습자가 누르면 새로 만듭니다.\n"}
+    assert "'바꾼 것'" in before_drive.verdict({"tool_input": document})
+    assert "'유지하되'" in before_drive.verdict({"tool_input": {**document, "contentMimeType": "text/html",
+                                                               "textContent": "<p>슬롯은 유지하되 다시 만듭니다.</p>"}})
+    assert before_drive.verdict({"tool_input": {**document, "textContent": "## 변경\n\n플랫폼 VM을 다시 만듭니다.\n"}}) == ""
+    backup = {**document, "contentMimeType": "text/plain", "disableConversionToGoogleType": True}
+    assert before_drive.verdict({"tool_input": backup}) == ""
+
+
 def test_the_publish_and_drive_hooks_are_wired_and_let_the_call_through_when_their_file_is_missing(tmp_path):
     settings = json.loads((ROOT / ".claude/settings.json").read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
     wired = {entry["matcher"]: entry["hooks"][0]["command"] for entry in settings}
-    publish = wired["mcp__claude-artifacts__publish_files|mcp__claude-artifacts__publish_version"]
+    publish = wired["mcp__claude-artifacts__publish_files|mcp__claude-artifacts__publish_version|mcp__claude-artifacts__edit_version"]
     drive = wired["mcp__claude_ai_Google_Drive__create_file"]
     for command in (publish, drive):
         missing = subprocess.run(["sh", "-c", command], input="{}", capture_output=True, text=True, timeout=10,

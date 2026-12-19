@@ -3,10 +3,12 @@
 import colorsys
 import functools
 import html
+import importlib.util
 import json
 import os
 import re
 import sys
+from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
 LONG_BLOCK = 200
@@ -508,6 +510,91 @@ def colour_verdict(payload: dict) -> str:
     return ""
 
 
+UNREAD = re.compile(r"<(script|style|template|code|pre|kbd|samp)\b[\s\S]*?</\1>|<!--[\s\S]*?-->", re.I)
+QUOTED_ELEMENT = re.compile(r"<(q|blockquote)\b[\s\S]*?</\1>", re.I)
+LINE_BREAK = re.compile(r"</?(?:p|div|li|ul|ol|td|th|tr|table|thead|tbody|tfoot|h[1-6]|dt|dd|dl|br|hr|section|article|"
+                        r"header|footer|nav|main|aside|figure|figcaption|caption|summary|details|button|label|option|"
+                        r"title|text|blockquote|g|body|html|head)\b[^>]*>", re.I)
+HEADING_MARK = re.compile(r"^\s*#{1,6}\s+", re.M)
+HANGUL = re.compile(r"[가-힣]")
+MIDDLE_DOT_JOIN = re.compile(r"(?<![\w·])\w+(?:·\w+)+")
+HADOE = re.compile(r"[가-힣]*하되(?![가-힣])")
+SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
+ENGLISH_WORD = re.compile(r"^[A-Za-z][A-Za-z'’-]*[,.;:!?]?$")
+FUNCTION_WORDS = {"the", "a", "an", "is", "are", "was", "were", "be", "of", "to", "and", "or", "in", "on", "for",
+                  "with", "by", "from", "when", "that", "it", "its", "not", "every", "each", "this", "into", "as"}
+MOST_ENGLISH_WORDS = 5
+KOREAN_PAGE = 20
+WORDING = (
+    "발행하려는 {name}의 글이 답장 슬롭 규칙에 걸립니다. 사용자가 읽는 페이지는 답장과 같은 말로 씁니다"
+    "(.claude/output-styles/cr-orchestrator.md, korean-ui-wording).\n{found}\n"
+    "2026-12-19 사용자: \"내가 니 출력물이 몇천자 몇만자는 되는데 이걸 한국어도 아니고 이해가 쉬운것도 아니면 내가 뭐 어떻게 "
+    "감독하냐? … 최대한 할 수 있게 해놔 제발\" (user-orders #228). 코드, 경로, 명령은 <code>나 <pre> 안에, 출처 인용은 "
+    "<q>나 <blockquote> 안이나 따옴표 안에 두면 검사에서 빠집니다."
+)
+THING_WHY = ("이름표 {hits}: 실무 용어(삭제, 변경, 유지, 수정, 추가, 확인, 미확인, 할 일)로 씁니다. 사용자 12-05 \"누가 "
+             "지운것이라는 말을 … ai한테만 들어봤어\".")
+WORD_WHY = ("뜻 없이 쓴 말 {hits}: 사용자가 뜻을 물었던 말입니다(~/.cache/fsl-work/asked-words.txt). 같은 페이지에서 뜻으로 "
+            "바꿔 쓰거나 바로 뒤에 풀이를 붙입니다(DECISIONS 2026-11-28 5번).")
+JOIN_WHY = ("줄임말 이음 {hits}: 가운뎃점으로 이은 말과 '-하되' 이음은 풀어서 씁니다(output style \"줄임말 이음: '정리·원복', "
+            "'확인·반영' → 풀어서 쓴다\", korean-ui-wording \"가운뎃점으로 이은 줄임말: '탐지·차단하되'\").")
+ENGLISH_WHY = ("영어 문장 {hits}: 한국어 페이지에 영어 문장은 0개까지입니다. 사용자는 한국어로 읽고, 영어는 파일 이름과 현업 "
+               "용어(WAF, IDS, nginx, Kibana)만 씁니다. 영어 원문을 인용해야 하면 <q>나 <blockquote>에 넣습니다.")
+
+
+@functools.lru_cache(maxsize=1)
+def reply_rules():
+    loader = SourceFileLoader("cr_reply_check_for_pages", str(Path(__file__).with_name("reply-check.py")))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
+def visible_text(markup: str, quoted: bool) -> str:
+    strings = [match.group(2) for script in SCRIPT.findall(markup) for match in STRING.finditer(script)]
+    texts = [markup] + [string for string in strings if HANGUL.search(string) or len(string.split()) > MOST_ENGLISH_WORDS]
+    lines = []
+    for text in texts:
+        if not quoted:
+            text = QUOTED_ELEMENT.sub("\n", text)
+        text = TAG.sub("", LINE_BREAK.sub("\n", UNREAD.sub("\n", text)))
+        lines.append(HEADING_MARK.sub("", html.unescape(text)))
+    return "\n".join(lines)
+
+
+def english_sentence(sentence: str) -> bool:
+    if HANGUL.search(sentence):
+        return False
+    words = [word for word in sentence.split() if ENGLISH_WORD.match(word)]
+    return len(words) > MOST_ENGLISH_WORDS and any(word.lower().strip(",.;:!?") in FUNCTION_WORDS for word in words)
+
+
+def wording_problems(markup: str, words: list[str], fragment: bool = False) -> list[str]:
+    rules = reply_rules()
+    every = visible_text(markup, quoted=True)
+    plain = rules.QUOTED.sub(" ", visible_text(markup, quoted=False))
+    labels = [f"'{label} 것'" for line in plain.splitlines() if (label := rules.thing_label(line))]
+    unexplained = [f"'{word}'" for word in rules.unexplained_words(every, words)]
+    joins = [f"'{found}'" for pattern in (MIDDLE_DOT_JOIN, HADOE) for found in pattern.findall(plain)]
+    korean = fragment or len(HANGUL.findall(every)) >= KOREAN_PAGE
+    english = [f"'{sentence.strip()[:80]}'" for sentence in SENTENCE.split(plain) if korean and english_sentence(sentence)]
+    return [why.format(hits=shown(hits)) for why, hits in ((THING_WHY, labels), (WORD_WHY, unexplained),
+                                                          (JOIN_WHY, joins), (ENGLISH_WHY, english)) if hits]
+
+
+def wording_verdict(payload: dict) -> str:
+    given = payload.get("tool_input") or {}
+    words = reply_rules().asked_words()
+    found = [(name, page, False) for name, page in pages(given)[0]]
+    found += [(f"고칠 글 {index + 1}", str(edit.get("new_text") or ""), True)
+              for index, edit in enumerate(given.get("edits") or []) if isinstance(edit, dict)]
+    for name, page, fragment in found:
+        problems = wording_problems(page, words, fragment)
+        if problems:
+            return WORDING.format(name=name, found="\n".join(f"- {problem}" for problem in problems))
+    return ""
+
+
 def verdict(payload: dict) -> str:
     for name, page in pages(payload.get("tool_input") or {})[0]:
         count = long_blocks(page)
@@ -522,7 +609,7 @@ def main() -> int:
     except Exception:
         return 0
     reasons = []
-    for check in (verdict, colour_verdict):
+    for check in (verdict, colour_verdict, wording_verdict):
         try:
             reasons.append(check(payload))
         except Exception:
