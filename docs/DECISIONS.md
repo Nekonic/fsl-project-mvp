@@ -17548,6 +17548,21 @@ own boot (its ready file came 143.7-149.3 s after the press, 144.6-158.1 s befor
 state held on every range: no WAF, edge or IDS log lines, no packet capture, an empty kali shell history, the
 wargame's IDS rules, no reloaded version, and board password hashes and host keys differing per range.
 
+A slot's build takes one step at a time (`slot_steps` in `training/round/deadlines.py`). With the one-second look, a
+second trigger that came while a step was running (the pool fill's `follow_slot_builds` after a press, a close or a
+count change, or a ready notice) armed the slot's timer again and started a second chain of steps on the same slot:
+two slot reads per cycle, each taking the `_booting` lock in `sandbox/openstack.py` that every press's own
+`ensure_slot` needs, and the target's IDS baseline and edge certificate handed over twice. A call for a slot whose
+step is running is now held and run once after it, on the caller's thread, and each step first drops the slot's
+pending timer, so a held call does not leave the steps running back to back. Measured on 2026-12-19 (allocations
+1981-1985, r49-joiner, slot 1, pool count 0): press to ready w1 147.3, 144.0, 154.9, 146.9 s and w2 153.0 s;
+target ready file to allocation ready 1.7, 1.9, 2.5, 1.7, 4.1 s against 2.3-4.1 s before. The change was judged by
+that segment, not the median, since it was a defect fix that saves no time; the eight presses since the one-second
+look have a median of 148.7 s, and three of them took longer than 150 s, each time because the target's own boot
+ended later (its ready file came 142.1-152.4 s after the press). The fresh state held on all five ranges as above;
+the infra's `/var/log/nginx/error.log` still holds one line nginx wrote at the bake on 2026-12-15, which is not
+shipped to Elasticsearch.
+
 ## 2026-12-19 — Staff labels say what practitioners say; a problem's text holds only the situation and saving refuses the slop classes (user-orders #224, #225)
 
 The user, looking at the staff problem editor: "학습자 자리 / 시작 방어 설정 / 방어 봇 단계 / 야 이건 뭐말하는거야 /
