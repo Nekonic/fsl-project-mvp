@@ -71,7 +71,7 @@
 | 문제(`Problem`) | 스태프가 DB에 쓰는 라운드 문제. 라운드 설정(`RoundSetup`)을 가짐. 봇 매치업 라운드에만 씀. `pvp` 라운드는 문제 없이(`Round.problem`이 비어 있음) 워게임의 목표와 케이스로 진행 |
 | 라운드(`Round`) | 용도가 `round`인 할당 위에서 도는 한 판. 단계는 `created → starting → running → ended` |
 | 플레이어(`Player`) | 라운드의 공격 쪽이나 방어 쪽을 맡은 사람(`human`)이나 봇(`bot`). 봇 플레이어는 플레이어 토큰을 가짐 |
-| 매치업 | `pvp`는 사람끼리, `def_vs_bot`은 사람이 방어하고 AI 봇이 공격, `atk_vs_bot`은 사람이 공격하고 AI 봇이 방어, `sandbox`(샌드박스)는 한 사람이 공격과 방어를 모두 맡음 |
+| 매치업 | `pvp`는 사람끼리, `def_vs_bot`은 사람이 방어하고 AI 봇이 공격, `atk_vs_bot`은 사람이 공격하고 AI 봇이 방어, `sandbox`는 한 사람이 공격과 방어를 모두 맡음 |
 | 케이스 | 워게임 문서의 공격 요청(`attack_requests`, 노리는 목표를 `objectives`에 적음)이나 정상 요청(`benign_requests`). 라운드는 시작 때 고정한 버전의 요청을 씀 |
 | 자유 행동 | 선언된 케이스가 아닌 요청, 도구 실행, 명령, 사이트 패널 요청. 출발지와 시간으로 목표에 묶음. 결과 화면에는 따로 보여 줌 |
 | 출발지(`Origin`) | 공격 박스가 요청을 보내는 주소 하나. 방어자가 reload한 WAF 버전의 nginx `deny`가 그 주소를 덮으면 그 버전이 적용된 시각에 소진됨 |
@@ -95,7 +95,7 @@
 | `pvp` | 사람 | 사람 | 워게임의 목표와 케이스 전부. 시간 제한은 `CR_PVP_TIME_LIMIT_SECONDS`(기본 900초) |
 | `def_vs_bot` | AI 공격 봇 | 사람 | 스태프가 만든 문제 |
 | `atk_vs_bot` | 사람 | AI 방어 봇 | 스태프가 만든 문제 |
-| `sandbox` | 사람(만든 사람) | 같은 사람 | `pvp`와 같음. 화면 이름은 샌드박스 |
+| `sandbox` | 사람(만든 사람) | 같은 사람 | `pvp`와 같음. 화면 이름도 sandbox |
 
 - `pvp`와 `sandbox` 라운드는 문제 없이 워게임 목록에서 열 수 있음. 문제를 주면 `400 problem_not_allowed`임.
 - `sandbox`는 만든 사람이 공격과 방어 자리를 모두 맡아 혼자 함. 학습자가 다른 계정을 넣으면 `400 creator_unseated`임.
@@ -261,7 +261,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                strings.py   strings/server.json 읽기
   domain/      types.py  traffic.py(공용 고객 파일 검사, 고객 배분, limit_req 하한)  verdicts.py(룰 테스트 결과표, 저장만 함)
                problems.py(문제 검증)  round_rules.py(매치업, 단계, 종료 조건)
-               missions.py(미션 단계의 검사 형식, 기록으로 단계 완료 판정, 워게임 기본 단계는 샌드박스에서만, 문제가 정한 단계는 모든 대전 방식에서 보임)
+               missions.py(미션 단계의 검사 형식, 기록으로 단계 완료 판정, 워게임 기본 단계는 sandbox에서만, 문제가 정한 단계는 모든 대전 방식에서 보임)
                addresses.py(라운드마다 출발지·고객 주소 무작위 추첨)
                bots.py(봇 난이도)
                scoring/  correlate.py  metrics.py(케이스별 알림과 corroborated, 출발지별 자유 행동)  corroborate.py  objectives.py
@@ -381,14 +381,14 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                Brief(useRoundBrief: 메모에 보일 라운드 문제나 워게임 설명, 대기실의 ProblemText)  Mistakes(사람 방어자의 실수 줄을 만드는 addressList, mistakeText, mistakeLines. 결과 화면의 Score가 씀)
                registry.ts  패널 id → 컴포넌트 표
                staff/  ProblemList  ProblemEditor(직접 해보기 포함)  ProblemImport(문제 JSON 가져오기)  PostureList  PostureEditor
-                       MissionsEditor(문제의 미션 단계는 학습자 역할이 공격이나 둘 다일 때만, 워게임의 샌드박스 미션 단계)
+                       MissionsEditor(문제의 미션 단계는 학습자 역할이 공격이나 둘 다일 때만, 워게임의 sandbox 미션 단계)
                        WargameList(워게임 목록, 워게임 JSON 가져오기)  WargameEditor(워게임 문서 한 장과 점검)
                        WargameRequests(정상 요청, 공격 요청, 보내 보기 응답)  wargameRange.ts(작성용 range와 점검 읽기)
                        CheckPanel(점검 버튼과 결과: 묶음 넷, 실패한 묶음만 펼침, 알림은 엔진 이름과 룰 번호)
                        wargameDocument.ts(워게임 문서 타입, 요청을 HTTP 원문으로 읽고 쓰기, 목표에서 판정 파일 계산)
                        document.ts(문제와 posture 문서의 타입, 빈 라운드 설정, 분과 초, 학습자 역할에 맞춘 봇 난이도 이름, 워게임별 묶기)
   src/pages/   얇은 배치: 어떤 패널을 어디에 둘지. Login  Signup  Home  RoundLobby(대전 방식, 봇 난이도)
-               RoundAttack(샌드박스 라운드면 두 경로 모두 SandboxConsole)  RoundDefence  Result(복기 링크)  Debrief(복기: 봇, 의도, 타임라인, 점수)
+               RoundAttack(sandbox 라운드면 두 경로 모두 SandboxConsole)  RoundDefence  Result(복기 링크)  Debrief(복기: 봇, 의도, 타임라인, 점수)
                Records(내 기록 목록과 기록 한 건)  Access(VPN 프로필, 워게임별 공격 대상 주소, kali SSH 설정)
                Password(비밀번호 바꾸기. 바꿔야 하는 계정은 바꾸기 전까지 대부분의 API가 `password_change_required`로 거부됨)
                staff/(Wargames  Problems  Postures  Users  Range)
@@ -399,7 +399,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
   src/api/     client.ts(CSRF 갱신, 90초 제한, slot 대기, 오류 형태)  follow.ts(라운드마다 EventSource 하나, 다시 붙으면 상태 다시 읽기, 할당 heartbeat)
                hooks.ts(useResource, useEvents 등)  serverClock.ts(응답 Date 헤더로 맞춘 서버 시각)
                schema.d.ts(생성, 커밋 안 함)
-  src/         layouts.ts(공격 콘솔, 방어 콘솔, 샌드박스 콘솔의 레일 순서)  routes.ts(경로 표)  nav.ts(상단 메뉴 표)
+  src/         layouts.ts(공격 콘솔, 방어 콘솔, sandbox 콘솔의 레일 순서)  routes.ts(경로 표)  nav.ts(상단 메뉴 표)
                strings.ts(t(key, params), strings/console.json 읽기)  links.ts  router.ts  format.ts
                wargame.ts(워게임 이름과 설명)  matchups.ts(대전 방식 목록, 타입은 스키마의 enum)
                roundMemory.ts(페이지 사이에 넘기는 라운드 정보: 라운드 줄, 목표, 대전 방식, 끝난 이유, 점수)  elapsed.ts(기다린 초 세기)
@@ -996,7 +996,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 | 종류 | 보는 쪽 |
 |---|---|
 | `round.starting`(시작 준비에 들어감, 시작을 누른 시각을 담음), `round.started`, `round.ending`(끝내기 시작, 이유를 담음), `round.ended`, `round.judged`, `player.joined`, `player.bot_run`(봇 실행의 상태가 바뀜: 가져감, 멈춤, 끝냄. 콘솔 머리줄과 로비, 복기와 기록이 다시 읽음) | 양쪽 |
-| `action.sent`, `tool.started`, `tool.ended`, `command.run`, `commands.stopped`, `commands.unmarked`, `origin.spent`, `origin.switched`, `origins.spent`, `loot.refused`, `mission.done`(미션 단계 하나가 끝남. 단계가 보이는 라운드, 곧 샌드박스 라운드와 문제가 단계를 정한 라운드에서만 남김. 레드팀 메모가 읽음) | 공격, 스태프 |
+| `action.sent`, `tool.started`, `tool.ended`, `command.run`, `commands.stopped`, `commands.unmarked`, `origin.spent`, `origin.switched`, `origins.spent`, `loot.refused`, `mission.done`(미션 단계 하나가 끝남. 단계가 보이는 라운드, 곧 sandbox 라운드와 문제가 단계를 정한 라운드에서만 남김. 레드팀 메모가 읽음) | 공격, 스태프 |
 | `alert.seen`, `rule.applied`, `rule.refused`, `rule.rolled_back`(실수가 나온 버전을 플랫폼이 직전 버전으로 되돌림), `defence.mistake`, `origin.refused`(deny로 공격자 IP 하나를 막음) | 방어, 스태프 |
 | `objective.lost` | 양쪽(누구 행동인지는 스태프만, 방어 실패로 잃은 것은 `penalty: true`) |
 
@@ -1355,7 +1355,7 @@ sudo docker compose start platform
    `wargames/w1/wargame.json`이고 검사는 `domain/wargames.py`임. 문서에는 `image`(가이드 6에서 나온 Glance 이미지 id),
    `port`, 판정 파일 `judge_files`, 센서 시작 룰 `ids_rules`(비우면 룰 없이 시작), 목표 `objectives`(목표마다 `key`,
    `name`, `judge`), 정상 요청 `benign_requests`, 공격 요청 `attack_requests`(노리는 목표 key를 `objectives`에,
-   알림에 들어갈 글을 `expect`에), 샌드박스 라운드의 단계 `missions`(`check`는 `request /경로`, `command 프로그램`,
+   알림에 들어갈 글을 `expect`에), sandbox 라운드의 단계 `missions`(`check`는 `request /경로`, `command 프로그램`,
    `loot`)를 적음. 정상 요청에는 와야 할 응답 코드 `expected_status`와 응답에 꼭 있어야 할 글 `expected_text`를 적을 수
    있고, 적지 않으면 400 미만이면 통과임. 정상 요청을 적지 않으면 그 워게임에는 고객이 오지 않고 실수도 세지 않음. 헤더가 사이트를 가리키면
    `{site}`로 씀. 사이트 이름은 id로 계산하므로 적지 않음.

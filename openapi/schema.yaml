@@ -6557,6 +6557,7 @@ components:
       - text_hadoe
       - text_heading
       - text_middle_dot
+      - text_number_word
       - text_screen_word
       - text_too_long
       - too_many

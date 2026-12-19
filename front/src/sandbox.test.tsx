@@ -53,8 +53,8 @@ afterEach(() => {
 });
 
 describe("sandbox matchup", () => {
-  it("is named 샌드박스 and plays the wargame like 1:1 대전", () => {
-    expect(tFor("matchup", "sandbox")).toBe("샌드박스");
+  it("is named sandbox and plays the wargame like 1:1", () => {
+    expect(tFor("matchup", "sandbox")).toBe("sandbox");
     expect([playsTheWargame("sandbox"), playsTheWargame("pvp"), playsTheWargame("def_vs_bot")]).toEqual([true, true, false]);
   });
 
@@ -75,7 +75,7 @@ describe("sandbox matchup", () => {
     await vi.waitFor(() => expect(posted).toEqual([{ matchup: "sandbox", players: { attack: { username: ME }, defence: { username: ME } } }]));
   });
 
-  it("offers 샌드박스 next to 1:1 대전 and switches the seat cards when picked", async () => {
+  it("offers sandbox next to 1:1 and switches the seat cards when picked", async () => {
     history.replaceState(null, "", "/allocations/70");
     rangeAnswering([]);
     render(signedIn(<RoundLobby params={{ allocation: "70" }} />));

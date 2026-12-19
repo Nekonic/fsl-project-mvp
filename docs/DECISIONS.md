@@ -56,7 +56,7 @@ in the same commit. Below it the entries are append-only, newest last.
 
 - Two kinds of round: pvp, two people on one wargame with no problem, and Player vs AI, a problem with a difficulty step and one bot per side. (2026-11-27)
 - A problem names its wargame, the learner seat (방어, 공격 or 둘 다; its bot matchups follow from the seat), the bot steps (봇 난이도 1단계 to 3단계) the learner may pick from in the lobby, at least one when published, the starting defence setting, a time limit the editor writes in minutes, its text, and mission steps only when the seat includes attack; it uses every objective of its wargame, its rule test replays every attack case of the wargame, and its customers replay the wargame's benign requests. (2026-11-24, 2026-12-08, 2026-12-09, 2026-12-19)
-- 샌드박스 (`sandbox`) is a 1:1 round one learner plays alone, holding both seats; it plays like pvp in everything else. (2026-12-05)
+- sandbox (`sandbox`) is a 1:1 round one learner plays alone, holding both seats; it plays like pvp in everything else. (2026-12-05; screen name 2026-12-19)
 - In a round against a bot a learner seats only themselves in the human seat, as the screen offers no other name: the round create API refuses another account with `creator_unseated` and seats the learner in a seat sent open; staff seat any account. (2026-12-12)
 - A sandbox round has one console for both seats: the rail holds 블루팀 (Kibana, 구성도, 터미널) above 레드팀 (Kali, 사이트, 출발지 IP, 탈취 데이터) under a rule, `/attack` opens on Kali and `/defence` on Kibana, the header has no console switch, and the memo follows the side of the open tool. Every other round shows each seat only its own side. (2026-12-07)
 - A pvp round lasts 15 minutes by default (`CR_PVP_TIME_LIMIT_SECONDS`). (2026-11-28)
@@ -163,6 +163,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - A badge marks only something in progress; a finished state is a coloured word, and no title carries a count, an engine name or a tag the list or editor below it already shows. (2026-12-06)
 - Staff screens are held to the learner screens' wording rules as rendered, not only string by string: no word repeated across a group's title, button and badge, no table column that repeats one value, a condition (not a noun) beside every O/X, no lowercase engine code, no English sentence outside `code`, no word broken in the middle, one primary button a card; the API sends an alert as engine, rule, signature and count and the front end names it; `front/src/staffScreens.test.tsx` holds it. (2026-12-19)
 - Korean a person reads (screens, problem and wargame texts, bot prompts that produce learner text, replies, docs, pages) is written and checked with the one repo skill `korean-slop` (`.claude/skills/korean-slop/`), which holds the user's catches, the product's words and the humanize-korean and humanizer patterns that fit; the two plugins are off. (2026-12-19, user-orders #229)
+- The matchups are named as the user wrote them: 1:1 (`pvp`), sandbox (`sandbox`), 공격 Agent (`def_vs_bot`) and 방어 Agent (`atk_vs_bot`). A count is written as a digit (3개, never 세 개), and a sentence that opens a list says 다음과 같습니다 instead of the count; saving a problem refuses a Korean number word with a counter (`text_number_word`) and the wording test refuses it in console strings. (2026-12-19, user-orders #236, #237)
 
 ### Process
 
@@ -17762,3 +17763,36 @@ a stored problem's first step; nobody asked for that, and it left the learner no
   rewritten texts of user-orders #225.
 
 Replaces: `one_bot_step|봇 난이도 하나|one bot step when published` except `docs/STATE.md`, `platform/tests/test_guardrails.py`
+
+## 2026-12-19 — The matchups are named 1:1, sandbox, 공격 Agent and 방어 Agent, and a count is written as a digit (user-orders #236, #237)
+
+User-orders #236. Looking at the lobby's 대전 방식 choices, the user: "그리고 공격 봇 상대 방어 이런거 좀 다른거로
+바꿔 좀". The user then picked the names: "공격 Agent, 방어 Agent / 이렇게만 해두는게 나을듯", and "대전은 빼고
+1:1만 넣어 그리고 샌드박스는 sandbox로 해". So `matchup.pvp` is 1:1, `matchup.def_vs_bot` 공격 Agent (the learner
+defends against an attacking agent), `matchup.atk_vs_bot` 방어 Agent (the learner attacks a defending agent) and
+`matchup.sandbox` sandbox, written as the user wrote them. The error that names 1:1 and the staff wargame field
+sandbox 미션 단계 follow. README, `docs/WARGAME-GUIDE.md`, `docs/ARCHITECTURE.md` and the skill's
+`references/words.md` say the new names; the old ones (공격 봇 상대 방어, 방어 봇 상대 공격, 1:1 대전, 샌드박스) join
+`ONE_NAME_EACH` in `front/src/wording.test.ts`. No wording check refused Agent, sandbox or 1:1, so none was changed.
+The API codes do not change. Every other 봇 label stays (봇, 봇 이름, 봇 난이도, 공격 봇 난이도, 상대 봇), so a learner who
+picks 공격 Agent fills a seat card labelled 봇; the field label 대전 방식 also stays.
+
+User-orders #237. On a problem text that said "플러그인은 세 개를 씁니다." above a bulleted list, the user: "이러면
+가독성 떨어지잖아 숫자 3 을 왜 안써? 그리고 사용하는 플러그인은 다음과 같습니다 뭐 이런식으로 하는게 더
+좋지않나?" The stored text was rewritten through the staff API. From now on:
+
+- A count is written as a digit: 3개, not 세 개. A sentence that opens a list says 다음과 같습니다 rather than
+  announcing the count (korean-slop SKILL.md section 1 and checklist item 4, `references/caught.md`,
+  `references/korean-tells.md` D-3).
+- Saving a problem refuses a native Korean number word (한 to 아홉, 열 to 열아홉, 스무, 스물) followed by 개, 가지, 곳,
+  명, 건, or by a space and 대, as `text_number_word` (`domain/problems.TEXT_SLOP`, `cr/errors.py`,
+  `strings/console.json` `error.text_number_word`, the schema). A following hangul syllable that is not a particle
+  lets the word through, so 두 대상, 한 명령, 세 대전, 세 개월 and 다음 세대 pass.
+- `front/src/wording.test.ts` runs the same pattern (`NUMBER_WORD_COUNT` in `front/src/testing/slop.ts`) over every
+  console string, and `slopIn` reports it on rendered screens.
+
+The 38 stored problems held no such count and no old matchup name on 2026-12-19. Older documents (README,
+`docs/ARCHITECTURE.md`, `docs/state/now.md`) still count in words in places; the rule applies to what is written from
+now on, and they are rewritten when touched.
+
+Replaces: `공격 봇 상대 방어|방어 봇 상대 공격|1:1 대전|샌드박스` except `docs/STATE.md`, `docs/state/now.md`

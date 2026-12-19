@@ -1,4 +1,5 @@
 export const HANGUL_JOINED_BY_DOT = /[가-힣]·[가-힣]/;
+export const NUMBER_WORD_COUNT = /(?<![가-힣0-9])(?:열(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|스무|스물)(?:\s*(?:개|가지|곳|명|건)|\s+대)(?=(?:의|을|를|이|가|은|는|와|과|로|으로|에|에서|에게|만|도|씩|뿐|째|까지|부터|입니다|이고|이며|이면|이나)*(?![가-힣]))/;
 export const QUOTED_SLOP = ["판정이 아닙니다", "스스로 적은", "경보", "정상 사용자", "케이스 없는", "하되"];
 export const BARE_GEOT_LABEL = /\s것$/;
 export const PLAIN_DA = /(?<=[가-힣])(?<!니)다\.?$/;
@@ -27,6 +28,7 @@ function sentencesOf(text: string): string[] {
 export function slopIn(text: string): string[] {
   const found: string[] = [];
   if (HANGUL_JOINED_BY_DOT.test(text)) found.push("hangul joined by a middle dot");
+  if (NUMBER_WORD_COUNT.test(text)) found.push("a count in a Korean number word instead of a digit");
   if (QUOTED_SLOP.some((phrase) => text.includes(phrase))) found.push("a phrase the user quoted as slop");
   if (MECHANISM_CUT.some((phrase) => text.includes(phrase))) found.push("a mechanism sentence cut in review 27");
   if (LABEL_FRAME.test(text)) found.push("a short Korean label, a colon and the value");

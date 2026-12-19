@@ -187,6 +187,29 @@ def test_hangul_joined_by_a_middle_dot_is_refused():
         ("problem.body", "text_middle_dot", {"phrase": "조회·검색·정렬·댓글"})]
 
 
+@pytest.mark.parametrize("text, phrase", [
+    ("플러그인은 세 개를 씁니다.", "세 개"),
+    ("공격 봇이 두 가지 경로로 들어옵니다.", "두 가지"),
+    ("정상 고객 다섯 명이 글을 읽습니다.", "다섯 명"),
+    ("서버 한 대뿐입니다.", "한 대"),
+    ("게시판 세 곳", "세 곳"),
+    ("열두 건을 지웁니다.", "열두 건"),
+    ("세 개뿐입니다.", "세 개"),
+    ("세개를 씁니다.", "세개"),
+])
+def test_a_count_written_as_a_korean_number_word_is_refused_as_the_user_caught_it(text, phrase):
+    assert text_refusals(body=text) == [("problem.body", "text_number_word", {"phrase": phrase})]
+
+
+@pytest.mark.parametrize("text", [
+    "플러그인은 3개를 씁니다. 사용하는 플러그인은 다음과 같습니다.",
+    "필요한 개발 도구", "또한 개인정보", "모두 대상입니다", "두 대상 사이트", "한 건물", "세 대전", "한 명령으로",
+    "다음 세대", "말한 대로", "한 번 더", "세 개월",
+])
+def test_digits_and_words_that_only_start_like_a_number_word_and_a_counter_pass(text):
+    assert text_refusals(body=text) == []
+
+
 def test_a_situation_written_plainly_passes():
     situation = ("w1.range.fsl.aps.or.kr은 회원 수십 명이 글을 읽고 검색하고 댓글을 다는 동네 커뮤니티 게시판입니다. "
                  "Django 3.2.4와 MySQL로 만들었습니다.\n\n오늘은 코드를 고칠 수 없습니다. 앞단의 WAF와 IDS로 막아야 합니다.")

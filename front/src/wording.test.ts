@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import table from "@strings/console.json";
 import { t } from "./strings";
-import { HANGUL_JOINED_BY_DOT, LABEL_FRAME, MECHANISM_CUT, PLAIN_DA, QUOTED_SLOP, slopIn } from "./testing/slop";
+import { HANGUL_JOINED_BY_DOT, LABEL_FRAME, MECHANISM_CUT, NUMBER_WORD_COUNT, PLAIN_DA, QUOTED_SLOP, slopIn } from "./testing/slop";
 
 describe("console wording", () => {
   it("writes the sign-up password hint in one form", () => {
@@ -136,6 +136,10 @@ const ONE_NAME_EACH: Array<{ kept: string; dropped: RegExp }> = [
   { kept: "봇 난이도", dropped: /봇 단계|AI 방어자|AI 공격자/ },
   { kept: "학습자 역할", dropped: /학습자 자리/ },
   { kept: "WAF와 IDS 설정", dropped: /방어 설정/ },
+  { kept: "공격 Agent", dropped: /봇 상대 방어/ },
+  { kept: "방어 Agent", dropped: /봇 상대 공격/ },
+  { kept: "sandbox", dropped: /샌드박스/ },
+  { kept: "1:1", dropped: /1:1 대전/ },
 ];
 
 describe("one name for each thing", () => {
@@ -178,6 +182,13 @@ describe("console wording slop", () => {
     const versionBlocks = /버전 ?(\d+|\{\w+\})(가|이)\s[^.]*(막|차단)/;
     expect(entries.filter(([, text]) => versionBlocks.test(text)).map(([key]) => key)).toEqual([]);
     expect(versionBlocks.test("목표를 잃기 전에 적용한 버전 2가 이 공격을 막지 못했다")).toBe(true);
+  });
+
+  it("writes a count as a digit, 3개 and never 세 개, as the user asked of a problem text (user-orders #237)", () => {
+    expect(entries.filter(([, text]) => NUMBER_WORD_COUNT.test(text)).map(([key]) => key)).toEqual([]);
+    expect(NUMBER_WORD_COUNT.test("플러그인은 세 개를 씁니다.")).toBe(true);
+    expect(NUMBER_WORD_COUNT.test("플러그인은 3개를 씁니다.")).toBe(false);
+    expect(NUMBER_WORD_COUNT.test("두 대상 사이트")).toBe(false);
   });
 
   it("ends no sentence in the plain -다 style, on a line of any kind", () => {
