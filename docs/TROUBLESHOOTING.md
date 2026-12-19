@@ -10,13 +10,17 @@ reset rebuilt Kali and the WAF through Nova; the two reset cases below were
 measured there. From 2026-11-13 to 2026-11-18 each session's range was a set
 of containers on one range host, `cr-range`, and a reset was `slot.sh reset`
 on it; most later cases ran there. Since 2026-11-18 each session's range is
-one Heat stack `cr-slot-N` of four VMs (kali, waf, infra, target) and a reset
-deletes the stack and creates it again (`docs/OPENSTACK.md` §6). The wargame
+one Heat stack `cr-slot-N` of four VMs (kali, waf, infra, target); until
+2026-12-09 a reset deleted the stack and created it again, and since then a
+press builds it and a close deletes it (`docs/DECISIONS.md` 2026-12-09). The wargame
 host, `pristine.sh`, the range host and `slot.sh` no longer exist. What
 carried over: the pristine copy of the targets' volumes (under
 `/opt/wargames/pristine/` in the target role image until 2026-12-09; since then
 each wargame's own target image keeps its data, `docs/WARGAME-GUIDE.md`), the
 one-second healthchecks and `--innodb-rollback-segments=1`.
+The walk-round cases (rounds 23 to 28) ran on the lessons (F1-F6) and
+scenarios (3.x), removed on 2026-11-21 and 2026-11-19 (`docs/STATE.md`
+"Tried and thrown away"); code they name may no longer exist.
 Until 2026-12-11 the sensor read the leg between the WAF and the target, so
 a request the WAF refused never reached it in the cases before then; since
 then it reads the plain leg between the edge and the WAF (`docs/DECISIONS.md`
@@ -931,3 +935,98 @@ openstack stack delete --yes --wait <new stack>
 Check that the floating IP is on the old stack's port (`openstack floating
 ip show <address> -c port_id`) before deleting the new stack; until the new
 stack is gone, `up` refuses because both stack names stand.
+
+## The round end, the version record and the judge, timed on 2026-12-14
+
+Measured from round events after user-orders #210 moved round ends and the
+platform's follow-ups onto timers and box notices (rounds 1764-1782, w1).
+
+- A WAF reload in the terminal to its version record: `live_at` to
+  `rule.applied` took 0.22-0.37 s over 12 reloads (rounds 1764-1770).
+- The third mistake to `round.ended`: 5.54 s in round 1770 (mistake
+  00:05:45.92, `round.ending` 00:05:51.31, `round.ended` 00:05:51.47).
+  Meanwhile the platform put back the failed version 5; its
+  `rule.rolled_back` was logged at 00:05:51.57, after the end. The other
+  put-backs of rounds 1765 and 1770 took 3.6-5.6 s. Whether the end waited
+  for the put-back was not checked.
+- A round with no requests to `round.judged`: round 1766, ended by its time
+  limit, logged `round.ending` 1.13 s after `ends_at` 23:49:03.86,
+  `round.ended` 0.39 s later and `round.judged` 30.50 s after that
+  (`CR_JUDGE_AFTER_SECONDS`, default 30). Round 1767, ended by a forfeit, was
+  judged 29.95 s after `round.ended`.
+- Ten consoles on waitress's 48 threads: ten staff sessions opened round
+  1782's event stream; all answered 200 within 1.37 s and the platform's
+  connections on port 8001 went from 1 to 11, holding 10 threads. Meanwhile
+  20 `auth_csrf` calls had a median of 13.4 ms (14.9 ms before) and a maximum
+  of 81.9 ms (51.5 ms before), `round_read` took 51 ms (median 49 ms before)
+  and the defence alert read 188 ms.
+- In the same runs 2 of kali's 487 EXECVE records arrived cut after `argc=2`,
+  so a login shell's `id -u` showed as a command `'' ''`. Where they are cut
+  was not found; `sandbox/attacker.py` drops a record that lost its arguments
+  when its program is a login start program.
+
+## The infra sent lines out of order after a collector outage (2026-12-16)
+
+Before user-orders #217 the judge ran 30 s after the end, whatever had
+reached Elasticsearch. Since #216 the infra's rsyslog kept one queue per kind
+of line, and after the collector came back each queue emptied on its own
+retry time. With Ubuntu 24.04's rsyslogd 8.2312 on the development VM and a
+fake collector stopped for 20 s, the old setting sent eight WAF lines ahead of
+Suricata and edge lines it had received before them; one queue for every line
+sends them in the order received. #217 moved the infra to one queue
+(`cr-infra-bake15`) and made the judge wait until a line of kali's command
+record stamped at or after the end is in Elasticsearch.
+
+Live on round 1850 (w1, 2026-12-16): with `cr-collector` stopped, the attack
+at 18:23:17Z took 3 objectives and the round ended at 18:23:23.5Z; the end's
+read left its kali line 0.5 s later. The collector stayed down 90 s, the
+score read `pending`, and `round.judged` came at 18:25:05.0Z with
+`logs_caught_up: true`, 10.5 s after the collector started again (101.5 s
+after the end, 71.5 s past the old judge time). All 3 objectives were
+detected by WAF 942100.
+
+## A range was ready before its target's clock followed the platform (2026-12-16)
+
+In acceptance on 2026-12-16 `test_corp_authz` failed on round 1873: the
+target logged `corp-rogue-admin` lost at 19:27:52.563Z (its commit time), but
+the sign-up request that made the admin left at 19:27:53.63Z and its IDS
+alert is stamped 19:27:53.56Z. The target ran over 1 s behind the platform
+and the infra, so the sign-up fell after the loss, left the objective's
+attack actions, and only the nonce GET before it stayed: detection X. The
+judge ran on time (`logs_caught_up: true`). The range was deleted before its
+clock could be read; the same kind as user-orders #65 (2026-12-01).
+
+Cause, traced on a new w2 range (allocation 1879, slot 1, 21:25-21:28Z): the
+first `runcmd` restarted `systemd-timesyncd` and the next command wrote
+`/var/lib/cr/ready` (`booted` and `site_booted` in `sandbox/stack_plan.py`);
+nothing checked the clock. No VM had chrony, and `timesyncd.conf.d` held only
+`60-cr.conf`. Until cloud-init's last stage the VMs ran on the compute node's
+clock: the target 0.343 s and the infra 0.509 s behind the platform. The
+target's `systemd-timesyncd` began syncing at 21:27:55.73Z and the target
+marked itself ready 1.1 s later at 21:27:56.83Z. `systemd-timesyncd` steps
+only an offset of 0.4 s or more and slews a smaller one, so at ready the
+target was still about 0.3 s behind (0.071 s at 21:28:08Z, 0.016 s at
+21:28:23Z); a lost first NTP query leaves the VM unsynced until the next try.
+Once synced, all 4 VMs stayed within 19 ms of the platform from 21:28:39Z to
+21:42:49Z, the target farthest. The two w2 targets of the failed run read
+`NTPSynchronized=no` with server `ntp.ubuntu.com` at 21:18:48Z and followed
+the platform only from 21:20:05Z and 21:20:14Z, when cloud-init's last stage
+restarted `systemd-timesyncd`; their rounds started at 21:20:25Z and
+21:20:29Z.
+
+Fix (user-orders #218, DECISIONS 2026-12-16 "A range VM is ready only once
+its clock follows the platform"): every VM runs `/usr/local/sbin/cr-clock-synced`
+as the last condition before `ready`. It passes once `systemd-timesyncd`
+follows the platform's `cr-mgmt` address, is synchronized, and an NTP query
+sent straight to the platform measures an offset within `CLOCK_SKEW`
+(100 ms). It checks every second, restarts `systemd-timesyncd` every 10 s
+while unsynced, and marks the VM `failed` after 180 s, with the reason in
+`/var/lib/cr/clock`.
+
+Live after the fix, a new w2 range (allocation 1880, slot 1) was ready in
+151 s (22:12:36-22:15:07Z). `/var/lib/cr/clock`: kali `-0.096 s` (first sync
+22:14:04Z, ready 22:14:14Z after 10 s), waf `-0.001 s`, infra `-0.000 s`,
+target `-0.000 s` (first sync 22:15:01.56Z, ready 22:15:02.98Z). Asked
+straight against the platform's chrony at 22:16:17Z: kali -1.9 ms, waf
+-0.8 ms, infra -0.8 ms, target -0.8 ms, all 4 following 10.31.0.12 (the
+platform's `cr-mgmt`) with `NTPSynchronized=yes`.
