@@ -25,7 +25,7 @@ FEWEST_RECORD_STEPS = 3
 FEWEST_STEP_CITATIONS = 2
 NEAR_LINES = 3
 LABELS = {"동작": "동작:", "길": "일어나는 길:", "코드 없음": "코드 없음:", "시나리오": "시나리오:", "동기": "동기:",
-          "규칙": "규칙:"}
+          "규칙": "규칙:", "목적": "목적:"}
 READING_TOOLS = {"Read", "Grep", "Bash"}
 RULE_FILES = {"CLAUDE.md", "DECISIONS.md", "user-orders.md"}
 PRACTITIONER_WORDS = {"limit_req", "access_log", "error_log", "vCPU", "CLAUDE.md"}
@@ -48,6 +48,11 @@ CODE_LIKE = re.compile(
     r"|(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_-]+\.[A-Za-z]{1,5}"
     rf"|{ASCII_NAME_EDGE_BEFORE}[A-Za-z0-9_-]+\.(?:py|ts|tsx|sh|yaml|json|md){ASCII_NAME_EDGE_AFTER}"
     rf"|{ASCII_NAME_EDGE_BEFORE}[A-Z][A-Za-z]*(?:-[A-Z][A-Za-z]*)+(?![A-Za-z0-9_-])")
+OWN_RESULT_ONLY = re.compile(r"(?:하지 않은|안 한|없는|가짜|거짓|꾸민|실제(?:로)?\s?(?:없|하지 않))[^.\n]{0,20}?(?:탈취|결과|기록|판정)"
+                             r"|(?:결과|기록|판정)[^.\n]{0,10}?(?:속[이임여]|꾸[미밈며]|조작|위조)")
+TAMPERS = re.compile(r"(?:판정|채점|judge)\s?(?:파일|스크립트)?[을를]?\s?(?:고치|고쳐|덮어|바꾸|바꿔|지우|지워|조작|위조)"
+                     r"|/opt/range/(?:reset|check)[^\n]{0,30}?(?:고치|고쳐|덮어|바꾸|바꿔|지우|지워|조작)"
+                     r"|(?:서버|target|대상 서버)[을를]?\s?(?:망가뜨|파괴|파괘|지우|지워)")
 INSIDE_WORDS = re.compile(r"자유 행동|선언(?:된|되지 않은|하지 않은)|마커|이름표|소진")
 NOTHING_LEFT = re.compile(r"남은 결정(?:이|은)?\s?(?:없|0)|(?:정할|결정할|고를) (?:것|일)이 (?:더 )?없")
 BUILD = re.compile(r"계획대로|만들까요|진행할까요")
@@ -112,6 +117,38 @@ BREAKER_NOT_ASKED = (
     "시스템을 망가뜨리려는 사람만 하는 일은 학습자 문제가 아님: 묻지 않음. 그 사람의 라운드만 흐리면 DECISIONS에 시스템 "
     "악용으로 기록하고, 다른 회원의 라운드, 플랫폼, 저장소, 서버를 해치면 보안 결함으로 묻지 않고 고침(DECISIONS 2026-12-12)"
 )
+
+
+OWN_ROUND_BREAKER = (
+    "[일부러]의 얻는 것이 자기 결과의 거짓 기록뿐이거나, 시나리오에서 플레이어가 판정 파일, target의 데이터, 서버를 망가뜨림: "
+    "자기 라운드만 흐리는 시스템 악용이라 묻지 않고 DECISIONS에 기록함(DECISIONS 2026-12-12). 2026-12-19에 root를 얻은 "
+    "공격자가 판정 파일을 고치는 질문을 '[일부러] … 얻는 것: 실제로 하지 않은 탈취가 결과에 남음'으로 붙여 보냈고, 사용자가 "
+    "\"파괘 하면 실패처리하면 끝인데? 그리고 내가 전에 말 했을텐데? 이거 너 유저가 파괘적인 행동인지 뭔지 에 따라서 하라고 그거 "
+    "왜 안써?\"라고 했음(user-orders #235)"
+)
+NO_PURPOSE = (
+    "[설계] 질문의 '목적:' 줄이 제품의 목적(CLAUDE.md 첫 문단, 첫 '## ' 앞)을 CLAUDE.md:줄 `인용`으로 옮기고 이 선택지가 왜 "
+    "그 목적에 맞는지 쓰지 않음. 사용자가 시키지 않은 선택지를 에이전트가 제안했고 그 목적에 맞지 않으면 묻지 말고 빼고 보고함. "
+    "2026-12-19에 조사 에이전트가 낸 '로그나 pcap을 주고 질문에 답하게 하는 문제'를 그대로 물었고, 사용자가 \"왜 pcap 을 주고 "
+    "질문에 답하게 하는 문제가 … 왜 필요하고 그게 왜 맞아? 너 질문하기전에 생각좀 해.\"라고 했음(user-orders #235)"
+)
+
+
+def purpose_last_line(root: Path) -> int:
+    try:
+        lines = (root / "CLAUDE.md").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return 0
+    return next((number for number, line in enumerate(lines, 1) if line.startswith("## ")), len(lines) + 1) - 1
+
+
+def purpose_problems(purpose: str, root: Path, reads: list[tuple[str, str]] | None) -> list[str]:
+    last = purpose_last_line(root)
+    cited = [match for match in CITED_QUOTE.finditer(purpose)
+             if Path(match.group(1)).name == "CLAUDE.md" and int(match.group(2)) <= last]
+    if not cited:
+        return [NO_PURPOSE]
+    return [f"목적: {problem}" for problem in citation_problems(purpose, root, reads)]
 
 
 def record_sections(text: str) -> dict[str, str]:
@@ -263,11 +300,15 @@ def meaning_given():
     return module.explained
 
 
-def motive_problems(motive: str, without_code: bool) -> list[str]:
+def motive_problems(motive: str, without_code: bool, story: str = "") -> list[str]:
     tagged = KIND.match(motive.strip())
     kind = tagged.group(1).strip() if tagged else ""
     if BREAKER.search(motive) or kind == "시스템 파괴":
         return [BREAKER_NOT_ASKED]
+    if kind == "일부러":
+        gain = GAIN.search(motive)
+        if (gain and OWN_RESULT_ONLY.search(gain.group(1))) or TAMPERS.search(motive) or TAMPERS.search(story):
+            return [OWN_ROUND_BREAKER]
     if kind not in KINDS:
         return ["'동기:' 줄이 [실수], [일부러], [시스템 파괴] 가운데 하나로 시작하지 않음: 실제 라운드에서 누가 왜 하는지 셋 중 "
                 "하나를 골라 맨 앞에 씀"]
@@ -397,7 +438,9 @@ def question_problems(question: dict, sections: dict[str, str], root: Path, read
             problems.append(f"질문의 단계 {number} '{step[:30]}'이(가) 기록의 '시나리오:' 단계에 없음: 인용 옆에 쓴 단계 글을 그대로 씀")
         elif PLATFORM_INSIDE.match(step):
             problems.append(f"질문의 단계 {number}가 플랫폼 안 동작으로 씀: 사람이 하는 일과 화면이나 결과에 보이는 것으로 씀")
-    problems += motive_problems(parts.get("동기", ""), without_code)
+    problems += motive_problems(parts.get("동기", ""), without_code, story)
+    if (KIND.match(parts.get("동기", "").strip()) or [None, ""])[1].strip() == "설계":
+        problems += purpose_problems(parts.get("목적", ""), root, reads)
     rules = parts.get("규칙", "")
     rule_cited = [match for match in CITED_QUOTE.finditer(rules) if Path(match.group(1)).name in RULE_FILES]
     if not rule_cited:

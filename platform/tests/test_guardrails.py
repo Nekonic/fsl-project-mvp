@@ -1050,6 +1050,7 @@ NO_CODE_RECORD = """## 인증서
   2. 브라우저가 경고 없이 인증서를 믿음
   3. 인증서가 저절로 갱신됨
 - 동기: [설계] 누가 하는 행동이 아니라 설치 방식을 고름
+- 목적: CLAUDE.md:3 `Every UI action is a REST API first.` 학습자가 브라우저로 그 API를 쓰므로 인증서가 필요함
 - 규칙: 가장 가까운 규칙 CLAUDE.md:3 `Every UI action is a REST API first.` 은 인증서를 정하지 않음
 """
 NEAREST_RULE = "가장 가까운 규칙 CLAUDE.md:3 `Every UI action is a REST API first.` 은"
@@ -1778,3 +1779,27 @@ def test_a_decisions_entry_that_reverses_a_ruling_quotes_the_users_words_approvi
     assert reversals_without_user_words(unquoted) == ["2026-12-20"]
     assert reversals_without_user_words(quoted) == [] and reversals_without_user_words(older) == []
     assert reversals_without_user_words((ROOT / "docs/DECISIONS.md").read_text(encoding="utf-8")) == []
+
+
+def test_a_question_about_a_player_breaking_their_own_rounds_judge_is_not_asked(tmp_path):
+    for motive in ("[일부러] 공격 플레이어가 판정 파일을 고쳐 빼내지 않은 목표를 잃은 것으로 만듦, 얻는 것: 실제로 하지 않은 탈취가 "
+                   "결과에 남음",
+                   "[일부러] 공격자가 root로 들어가 결과를 바꿈, 얻는 것: 결과를 속임"):
+        record = GOOD_RECORD.replace("[실수] 방어자가 룰을 고치다가 실수로 고객을 막음", motive)
+        assert "파괘 하면 실패처리하면 끝인데?" in asked_in(tmp_path, record, PLAIN_QUESTION), motive
+    tampering = GOOD_RECORD.replace("  3. 결과에 실수 1로 나옴", "  3. root를 얻은 플레이어가 판정 파일을 고쳐 결과에 실수 1로 나옴")
+    tampering = tampering.replace("[실수] 방어자가 룰을 고치다가 실수로 고객을 막음",
+                                  "[일부러] 공격자가 막힌 출발지 대신 새 출발지로 바꿈, 얻는 것: 막힌 뒤에도 공격을 이어 감")
+    assert "파괘 하면 실패처리하면 끝인데?" in asked_in(tmp_path, tampering, PLAIN_QUESTION)
+    kept = GOOD_RECORD.replace("[실수] 방어자가 룰을 고치다가 실수로 고객을 막음",
+                               "[일부러] 공격자가 막힌 출발지 대신 새 출발지로 바꿈, 얻는 것: 막힌 뒤에도 공격을 이어 감")
+    assert asked_in(tmp_path, kept, PLAIN_QUESTION) == ""
+
+
+def test_a_design_question_quotes_the_products_purpose_and_says_why_the_option_fits(tmp_path):
+    assert asked_in(tmp_path, NO_CODE_RECORD, NO_CODE_QUESTION) == ""
+    without = NO_CODE_RECORD.replace("- 목적: CLAUDE.md:3 `Every UI action is a REST API first.` 학습자가 브라우저로 그 API를 쓰므로 "
+                                     "인증서가 필요함\n", "")
+    assert "질문하기전에 생각좀 해" in asked_in(tmp_path, without, NO_CODE_QUESTION)
+    elsewhere = without.replace("- 규칙:", "- 목적: core/rules.py:2 `return MISTAKES_ALLOWED` 맞음\n- 규칙:")
+    assert "질문하기전에 생각좀 해" in asked_in(tmp_path, elsewhere, NO_CODE_QUESTION)
