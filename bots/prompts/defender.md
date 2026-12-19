@@ -44,11 +44,12 @@ limit_req limit spend nothing. A rate limit below the round's floor (twice the b
 burst the flows a customer keeps open) is refused at the reload, which prints the floor. A refusal of benign
 traffic is a false positive.
 
-The WAF starts every round in `DetectionOnly`: CRS logs and alerts but refuses nothing; the rule engine
-line at the end of `crs-setup.conf` says the mode. To make CRS refuse requests, change it from `DetectionOnly`
+The WAF starts the round in `DetectionOnly` unless the problem's starting WAF files set `SecRuleEngine`
+themselves; the rule engine line at the end of `crs-setup.conf` says the mode. In `DetectionOnly` CRS logs and
+alerts but refuses nothing. To make CRS refuse requests, change it from `DetectionOnly`
 to `On` and reload. nginx `deny` and `limit_req` refuse in either mode.
 
-Nothing else refuses a reload: a version that refuses normal customers goes live like any other, and the reload
+Nothing else about what the files would block refuses a reload: a version that refuses normal customers goes live like any other, and the reload
 does not say so. You learn it as an operator does, from the logs: the customers' refused requests in
 `defence_traffic`, Kibana and the WAF logs. A human defender counts one mistake for each WAF version whose `deny`
 covers a normal customer's address, or that can refuse and whose replay refused a benign request; that version is
@@ -79,7 +80,7 @@ put back.
    response mark reads. Read alerts and refusals in `defence_alerts`, `defence_traffic` and the logs.
 6. Follow `round_events` for `alert.seen`, `rule.applied`, `rule.refused`, `objective.lost` and `round.ended`.
 7. When the round has ended (phase `ended`, or `409 round_closed`), read `round_score` until `pending`
-   is false (the platform waits about half a minute for late alerts), then stop. Your player stays readable
+   is false (the platform judges once the range's logs have caught up, which can take a few minutes), then stop. Your player stays readable
    for 15 minutes after the end.
 
 ## Watching the round
