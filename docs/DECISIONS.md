@@ -55,7 +55,7 @@ in the same commit. Below it the entries are append-only, newest last.
 ### Attack and bots
 
 - Two kinds of round: pvp, two people on one wargame with no problem, and Player vs AI, a problem with a difficulty step and one bot per side. (2026-11-27)
-- A problem names its wargame, the learner seat (방어, 공격 or 둘 다; its bot matchups follow from the seat), one bot step when published, the starting defence setting, a time limit the editor writes in minutes, its text, and mission steps only when the seat includes attack; it uses every objective of its wargame, its rule test replays every attack case of the wargame, and its customers replay the wargame's benign requests. (2026-12-08, 2026-12-09)
+- A problem names its wargame, the learner seat (방어, 공격 or 둘 다; its bot matchups follow from the seat), the bot steps (봇 난이도 1단계 to 3단계) the learner may pick from in the lobby, at least one when published, the starting defence setting, a time limit the editor writes in minutes, its text, and mission steps only when the seat includes attack; it uses every objective of its wargame, its rule test replays every attack case of the wargame, and its customers replay the wargame's benign requests. (2026-11-24, 2026-12-08, 2026-12-09, 2026-12-19)
 - 샌드박스 (`sandbox`) is a 1:1 round one learner plays alone, holding both seats; it plays like pvp in everything else. (2026-12-05)
 - In a round against a bot a learner seats only themselves in the human seat, as the screen offers no other name: the round create API refuses another account with `creator_unseated` and seats the learner in a seat sent open; staff seat any account. (2026-12-12)
 - A sandbox round has one console for both seats: the rail holds 블루팀 (Kibana, 구성도, 터미널) above 레드팀 (Kali, 사이트, 출발지 IP, 탈취 데이터) under a rule, `/attack` opens on Kali and `/defence` on Kibana, the header has no console switch, and the memo follows the side of the open tool. Every other round shows each seat only its own side. (2026-12-07)
@@ -17741,3 +17741,24 @@ User-orders #231, the user's answers on the problem-type scope (AD, OPNsense, pr
 - For attacks that do not go over HTTP, a response is the moment the attacker can no longer attack. The user: "IP 차단이 답이긴 한데, 정확히는 공격자가 더이상 공격할 수가 없으면 되는거잖아. 그거에 맞춰서 좀더 생각해." Blocking the origin is one way; how the platform proves the attacker is cut off is designed when those problem types are built.
 - Problems built from public incident data rebuild the breached service as a live target, as w1 did with a Django CVE. A log or pcap quiz is out: the range is where learners play attack and defence as in real operation (the user: "왜 pcap 을 주고 질문에 답하게 하는 문제가 이 사이버레인지에 왜 필요하고 그게 왜 맞아?").
 - The staff-area rework (user-orders #222) keeps the data open for these types: a problem's starting defence is keyed by device name, and visibility is a value rather than a yes/no flag.
+
+## 2026-12-19 — The learner picks the bot step in the lobby among every step the problem allows; a published problem may allow several
+
+User-orders #234. On hearing that a published problem could carry only one bot step, the user: "내가 학습자가 고를 수
+있도록 하라고 했는데?" The ruling they meant is 2026-11-24 (「Player vs AI rounds, learner access by VPN, attribution by
+origin」: "Difficulty is three steps, chosen by the learner"; stage 5: "The lobby picks the step, nothing else, for a
+bot seat"). The 2026-12-08 problem-editor entry made a published problem name exactly one step and the editor read only
+a stored problem's first step; nobody asked for that, and it left the learner no choice. That part is replaced:
+
+- A published problem names at least one bot step (`required` otherwise) and may name all three; the `one_bot_step`
+  refusal and its error code are gone (`domain/problems._bot_steps`, `cr/errors.py`, `strings/console.json`, the
+  schema).
+- The problem editor's 봇 난이도 field (공격 봇 난이도, 방어 봇 난이도 by the seat, labels of user-orders #224) is one
+  checkbox per step, 1단계, 2단계, 3단계; a stored problem shows every stored step checked, a new problem starts with
+  all three, and the steps are sent in step order whatever order they were clicked in.
+- The lobby already offered the problem's steps (`RoundLobby.stepsOf`) and the round create API already refused a step
+  the problem does not name (`step_not_allowed`); tests now hold it for one step and for three.
+- The published problems 16, 17, 19 and 20, which store `["1", "2", "3"]`, keep their three steps and take the
+  rewritten texts of user-orders #225.
+
+Replaces: `one_bot_step|봇 난이도 하나|one bot step when published` except `docs/STATE.md`, `platform/tests/test_guardrails.py`

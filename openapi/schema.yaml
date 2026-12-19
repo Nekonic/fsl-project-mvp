@@ -6517,7 +6517,6 @@ components:
       - not_staff
       - 'null'
       - objective_fallen
-      - one_bot_step
       - origin_blocked
       - origins_spent
       - own_account

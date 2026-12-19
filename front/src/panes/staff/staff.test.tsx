@@ -73,10 +73,11 @@ describe("problem draft", () => {
       ["staff.round.bot_step.attack", "staff.round.bot_step.defence", "staff.round.bot_steps"]);
   });
 
-  it("keeps one bot step and sends mission steps only with an attack seat", () => {
+  it("keeps every stored bot level and sends mission steps only with an attack seat", () => {
     const steps = [{ key: "a", name: "Find the login", check: "request /accounts/login/" }];
-    const draft = draftOf({ ...STORED, round: { ...STORED.round, bot_steps: ["1", "2"], missions: steps } } as Parameters<typeof draftOf>[0]);
-    expect(draft.round.bot_steps).toEqual(["1"]);
+    const draft = draftOf({ ...STORED, round: { ...STORED.round, bot_steps: ["1", "2", "3"], missions: steps } } as Parameters<typeof draftOf>[0]);
+    expect(draft.round.bot_steps).toEqual(["1", "2", "3"]);
+    expect(built(draft).round?.bot_steps).toEqual(["1", "2", "3"]);
     expect(built(draft).round?.missions).toBeNull();
     expect(built({ ...draft, problem: { ...draft.problem, side: "attack" } }).round?.missions).toEqual(steps);
     expect(built({ ...draft, problem: { ...draft.problem, side: "both" }, round: { ...draft.round, missions: [] } }).round?.missions).toBeNull();
@@ -232,6 +233,39 @@ describe("ProblemEditor", () => {
     expect(page.getByDisplayValue("15")).toBeTruthy();
   });
 
+  it("shows every level a stored problem offers checked and saves them in level order", async () => {
+    const sent: Array<Record<string, any>> = [];
+    const stored = { ...STORED, round: { ...STORED.round, bot_steps: ["1", "2", "3"] } };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/staff/problems/12/" && init?.method === "PUT") {
+        const body = JSON.parse(String(init.body));
+        sent.push(body);
+        return json({ ...stored, round: body.round, problem: { ...stored.problem, revision: 3 + sent.length } });
+      }
+      if (url.startsWith("/api/staff/problems/12/")) return json(stored);
+      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", name: "First wargame" }]);
+      if (url.startsWith("/api/bot-steps/")) return json([{ id: "1" }, { id: "2" }, { id: "3" }]);
+      return json([]);
+    }));
+    const page = await editor();
+    const level = (id: string) => [...page.container.querySelectorAll<HTMLLabelElement>("label.check")]
+      .find((label) => label.textContent === t(`bot_step.${id}` as Parameters<typeof t>[0]))?.querySelector("input") as HTMLInputElement;
+    await vi.waitFor(() => expect(level("3")).toBeTruthy());
+    expect(["1", "2", "3"].map((id) => level(id).checked)).toEqual([true, true, true]);
+    fireEvent.input(page.getByDisplayValue("Placeholder round"), { target: { value: "Retitled" } });
+    fireEvent.click(buttonNamed(page.container, t("staff.save")));
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.round.bot_steps).toEqual(["1", "2", "3"]);
+    fireEvent.click(level("1"));
+    fireEvent.click(level("1"));
+    fireEvent.click(level("2"));
+    expect(["1", "2", "3"].map((id) => level(id).checked)).toEqual([true, false, true]);
+    fireEvent.click(buttonNamed(page.container, t("staff.save")));
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.round.bot_steps).toEqual(["1", "3"]);
+  });
+
   it("keeps the time limit as typed, so 2 . 5 minutes saves 150 seconds", async () => {
     const sent: Array<Record<string, any>> = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -285,7 +319,8 @@ describe("ProblemEditor", () => {
     editorServer();
     const page = await editor();
     fireEvent.click(buttonNamed(page.container, t("side.attack")));
-    expect(page.container.querySelector("input[type=checkbox]")).toBeNull();
+    const checkboxLabels = [...page.container.querySelectorAll("input[type=checkbox]")].map((box) => box.closest("label")?.textContent);
+    expect(checkboxLabels).toEqual([t("bot_step.1"), t("bot_step.2"), t("bot_step.3")]);
     expect(page.container.querySelector("details")).toBeNull();
   });
 

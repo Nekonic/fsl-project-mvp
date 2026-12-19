@@ -19,8 +19,8 @@ export interface Draft {
   start_posture: InlinePosture | null;
 }
 
-export function blankSetup(step?: string): SetupBody {
-  return { time_limit_s: 1800, bot_steps: step ? [step] : [], missions: null };
+export function blankSetup(steps: string[] = []): SetupBody {
+  return { time_limit_s: 1800, bot_steps: steps, missions: null };
 }
 
 export function seatsAttack(side: ProblemSide): boolean {
@@ -43,10 +43,10 @@ export function secondsOf(minutes: string): number | null {
   return Number.isNaN(value) ? 0 : Math.round(value * 60);
 }
 
-export function blankDraft(wargame: string, step?: string): Draft {
+export function blankDraft(wargame: string, steps: string[] = []): Draft {
   return {
     problem: { wargame, side: "defence", title: "", summary: "", body: "", published: false },
-    round: blankSetup(step),
+    round: blankSetup(steps),
     start_posture: null,
   };
 }
@@ -55,7 +55,7 @@ export function draftOf(stored: StoredDocument): Draft {
   const { wargame, side, title, summary, body, published } = stored.problem;
   return {
     problem: { wargame, side, title, summary, body, published },
-    round: stored.round ? { ...stored.round, bot_steps: (stored.round.bot_steps ?? []).slice(0, 1) } : blankSetup(),
+    round: stored.round ? { ...stored.round, bot_steps: stored.round.bot_steps ?? [] } : blankSetup(),
     start_posture: stored.start_posture ?? null,
   };
 }

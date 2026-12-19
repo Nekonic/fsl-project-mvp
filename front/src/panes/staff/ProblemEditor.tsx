@@ -3,7 +3,7 @@ import { api, ApiError, openAllocation } from "../../api/client";
 import { to } from "../../links";
 import { useAction, useResource } from "../../api/hooks";
 import { errorLine, errorText, t, tFor, type ShownError } from "../../strings";
-import { Button, ErrorList, ErrorNotice, Field, FormGrid, Input, Loading, Notice, Select, Stack, Switch, Text, TextArea, type Option, Chips, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, PublishRow, WithUnit } from "../../ui";
+import { Button, Checkbox, ErrorList, ErrorNotice, Field, FieldNote, FormGrid, Input, Loading, Notice, Select, Stack, Switch, Text, TextArea, type Option, Chips, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, PublishRow, WithUnit } from "../../ui";
 import { rememberWargames, wargameName } from "../../wargame";
 import { navigate, useLeaveGuard } from "../../router";
 import { leftByAcceptance } from "./PostureList";
@@ -53,7 +53,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
   }, [saveError]);
   useEffect(() => {
     if (problemId !== null || draft !== null || !wargames.length || !steps.data) return;
-    const blank = blankDraft(wargames[0]?.id ?? "", steps.data[0]?.id);
+    const blank = blankDraft(wargames[0]?.id ?? "", steps.data.map((step) => step.id));
     setDraft(blank);
     setBaseline(JSON.stringify(blank));
   }, [problemId, draft, wargames, steps.data]);
@@ -152,9 +152,12 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
   const pathed = errors.map((error) => ({ path: fieldName(error.path), text: errorLine(error) }));
   const startError = [textUnder(errors, "start_posture"), textUnder(errors, "round.posture")].filter(Boolean).join(" ") || undefined;
   const changeRound = (patch: Partial<Draft["round"]>) => change({ round: { ...draft.round, ...patch } });
+  const chosenSteps = draft.round.bot_steps ?? [];
   const stepOptions: Option[] = (steps.data ?? []).map((step) => ({ value: step.id, label: tFor("bot_step", step.id) }));
-  const step = draft.round.bot_steps?.[0] ?? "";
-  if (!stepOptions.some((option) => option.value === step)) stepOptions.unshift({ value: step, label: step || t("common.none") });
+  for (const step of chosenSteps) if (!stepOptions.some((option) => option.value === step)) stepOptions.push({ value: step, label: step });
+  const toggleStep = (step: string, checked: boolean) => changeRound({
+    bot_steps: stepOptions.map((option) => option.value).filter((value) => value === step ? checked : chosenSteps.includes(value)),
+  });
   const bad = (path: string) => Boolean(textUnder(errors, path));
 
   const publish = (
@@ -210,9 +213,15 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
               <Chips value={draft.problem.side} options={SIDE_OPTIONS} label={t("staff.problem.side")}
                 onValue={(side) => changeProblem({ side: side as ProblemSide })} />
             </EditorGroup>
-            <Field label={t(botStepLabel(draft.problem.side))} error={textUnder(errors, "round.bot_steps")}>
-              <Select value={step} options={stepOptions} bad={bad("round.bot_steps")} onValue={(chosen) => changeRound({ bot_steps: chosen ? [chosen] : [] })} />
-            </Field>
+            <EditorGroup label={t(botStepLabel(draft.problem.side))}>
+              <div class="chips">
+                {stepOptions.map((option) => (
+                  <Checkbox key={option.value} label={option.label} checked={chosenSteps.includes(option.value)}
+                    onChecked={(checked) => toggleStep(option.value, checked)} />
+                ))}
+              </div>
+              <FieldNote>{textUnder(errors, "round.bot_steps")}</FieldNote>
+            </EditorGroup>
             <Field label={t("staff.problem.start_posture")} error={startError}>
               <Select value={startName} options={startOptions} bad={Boolean(startError)}
                 onValue={(name) => {

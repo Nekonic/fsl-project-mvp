@@ -141,8 +141,6 @@ def _bot_steps(setup: Mapping, wargame: WargameCatalog | None, published: bool) 
               for index, step in enumerate(steps) if wargame is not None and step not in wargame.steps]
     if published and not steps:
         errors.append(FieldError("round.bot_steps", "required"))
-    elif published and len(steps) > 1:
-        errors.append(FieldError("round.bot_steps", "one_bot_step"))
     return errors
 
 

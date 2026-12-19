@@ -58,6 +58,37 @@ describe("range page reloaded with no query (round 1007)", () => {
   });
 });
 
+describe("the bot level a learner picks in the lobby", () => {
+  function levelServer(levels: string[]) {
+    history.replaceState(null, "", "/allocations/968?problem=16&matchup=def_vs_bot");
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
+      if (url === "/api/problems/") return json([{ id: 16, wargame: "w1", title: "Problem", side: "defence", matchups: ["def_vs_bot"], bot_steps: levels, published: true }]);
+      if (url.startsWith("/api/accounts/")) return json([]);
+      if (url.startsWith("/api/bot-steps/")) return json(["1", "2", "3"].map((id) => ({ id, attack: { pace: 1 }, defence: { pace: 1 } })));
+      if (url === "/api/allocations/968/") return json({ allocation: 968, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 0, rounds: [] });
+      return notFound();
+    }));
+    render(<RoundLobby params={{ allocation: "968" }} />);
+  }
+
+  const offered = () => [...document.querySelectorAll<HTMLInputElement>("input[name=step-attack]")].map((input) => input.value);
+
+  it("offers all three levels of a problem that allows three", async () => {
+    levelServer(["1", "2", "3"]);
+    await screen.findByText(t("lobby.create_submit"));
+    await waitFor(() => expect(offered()).toEqual(["1", "2", "3"]));
+  });
+
+  it("offers the one level of a problem that allows one", async () => {
+    levelServer(["2"]);
+    await screen.findByText(t("lobby.create_submit"));
+    await waitFor(() => expect(offered()).toEqual(["2"]));
+  });
+});
+
 describe("a range with an empty seat", () => {
   it("shows no start button while a seat is empty", async () => {
     const lineWith = (players: unknown[]) => ({ round: 3706, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "created", ending: false, players });

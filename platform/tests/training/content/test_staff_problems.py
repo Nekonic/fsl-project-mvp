@@ -83,9 +83,14 @@ def test_a_round_problem_stores_its_seat_step_posture_and_time_limit(source, as_
     assert answer.json()["round"] == {**factories.ROUND["round"], "bot_steps": ["2"], "time_limit_s": 1200}
 
 
-def test_a_published_problem_names_exactly_one_bot_step(source, as_staff):
-    refused(as_staff.post("/api/staff/problems/", factories.round_problem({"published": True}, bot_steps=["1", "2"]),
-                          format="json"), 400, "one_bot_step", "round.bot_steps")
+def test_a_published_problem_keeps_the_three_levels_the_learner_picks_from(source, as_staff):
+    answer = as_staff.post("/api/staff/problems/", factories.round_problem({"published": True}, bot_steps=["1", "2", "3"]),
+                           format="json")
+
+    assert answer.status_code == 201, answer.content
+    assert answer.json()["round"]["bot_steps"] == ["1", "2", "3"]
+    listed = as_staff.get("/api/problems/").json()
+    assert [problem["bot_steps"] for problem in listed if problem["id"] == answer.json()["problem"]["id"]] == [["1", "2", "3"]]
 
 
 def test_a_put_on_the_current_revision_replaces_the_document_and_moves_the_revision(saved, as_staff):

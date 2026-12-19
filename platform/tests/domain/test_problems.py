@@ -4,7 +4,7 @@ import pytest
 
 from domain.problems import BODY_MAX, SUMMARY_MAX, TITLE_MAX, WargameCatalog, matchups_for, seat_before_matchups_removed, validate_problem
 
-CATALOG = {"w1": WargameCatalog(steps=frozenset({"1", "2"}), takes_loot=True)}
+CATALOG = {"w1": WargameCatalog(steps=frozenset({"1", "2", "3"}), takes_loot=True)}
 
 ROUND = {
     "problem": {"wargame": "w1", "side": "defence", "title": "Hold the site",
@@ -59,13 +59,13 @@ def test_the_title_fits_what_a_problem_keeps():
         ("problem.title", "max_length", (("max", TITLE_MAX),))]
 
 
-def test_a_published_problem_names_exactly_one_bot_step():
+def test_a_published_problem_offers_the_learner_every_level_it_names():
     bare = changed(ROUND, lambda d: d["round"].update(bot_steps=[]))
-    two = changed(ROUND, lambda d: d["round"].update(bot_steps=["1", "2"]))
+    three = changed(ROUND, lambda d: d["round"].update(bot_steps=["1", "2", "3"]))
 
-    assert errors(bare) == errors(two) == []
+    assert errors(bare) == errors(three) == []
     assert errors(changed(bare, lambda d: d["problem"].update(published=True))) == [("round.bot_steps", "required")]
-    assert errors(changed(two, lambda d: d["problem"].update(published=True))) == [("round.bot_steps", "one_bot_step")]
+    assert errors(changed(three, lambda d: d["problem"].update(published=True))) == []
 
 
 @pytest.mark.parametrize("side", ["defence", "attack", "both", "anything"])
@@ -108,7 +108,7 @@ def test_every_closed_set_error_names_the_values_it_allows():
     assert choices(doc) == {
         "problem.colour": ("wargame", "side", "title", "summary", "body", "published"),
         "round.speed": ("posture", "time_limit_s", "bot_steps", "missions"),
-        "round.bot_steps[0]": ("1", "2"),
+        "round.bot_steps[0]": ("1", "2", "3"),
     }
 
 
