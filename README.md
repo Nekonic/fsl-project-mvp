@@ -4,7 +4,7 @@
 
 동아리 서버에는 AI 에이전트와 봇의 공격이 계속 들어오지만, 운영 중인 서버로 막는 연습을 할 수는 없습니다.
 이 훈련장은 OpenStack에 연습용 웹 사이트를 따로 띄우고, 라운드마다 공격 쪽과 방어 쪽에 플레이어를 하나씩
-둡니다. 공격 쪽은 사람이거나 AI 공격 Agent입니다. 방어자는 Kibana에서 로그를 읽고, 터미널에서 WAF(nginx, ModSecurity,
+둡니다. 공격 쪽은 사람이거나 Agent입니다. 방어자는 Kibana에서 로그를 읽고, 터미널에서 WAF(nginx, ModSecurity,
 OWASP CRS) 설정과 Suricata 룰을 고쳐 공격을 막습니다.
 
 라운드에는 정상 고객 요청과 검색엔진 크롤러, 스캐너 요청이 함께 들어옵니다. 방어자는 그중에서 공격을
@@ -14,7 +14,7 @@ OWASP CRS) 설정과 Suricata 룰을 고쳐 공격을 막습니다.
 둘 다 정상 요청이 있습니다.
 
 신입 부원은 동아리 레슨을 다 들은 뒤에 이곳에서 실전처럼 공방을 합니다. 처음 온 신입이 바로 하는 곳은 아닙니다. 신입 부원은 주로 방어를 맡고, 공격이 어떻게 들어오는지 보려고 공격 쪽을 맡기도 합니다. 기존 부원은 문제를 만들고
-1:1에서 상대편을 맡습니다.
+1:1에서 상대 플레이어를 맡습니다.
 
 목표는 사이트에서 공격자가 빼내거나 바꾸려는 데이터입니다. w1은 회원 계정, w2는 관리자 계정, 가입 설정,
 글입니다. 목표를 잃었는지는 사이트의 실제 데이터로 정합니다. 라운드가 끝나면 결과 화면과 복기 화면에 목표마다
@@ -29,9 +29,7 @@ OWASP CRS) 설정과 Suricata 룰을 고쳐 공격을 막습니다.
 | `w1` | `w1.range.fsl.aps.or.kr` | `apps/board` | Django 게시판, MySQL |
 | `w2` | `w2.range.fsl.aps.or.kr` | `apps/corp` | WordPress 회사 사이트, MySQL |
 
-워게임은 저장소(DB)에 있는 번호 붙은 문서입니다(w1~w50). 새 워게임은 비어 있는 가장 작은 번호를 받습니다. 문제나 라운드에 한 번도 쓰이지
-않은 워게임을 지우면 행이 아예 없어져 그 번호가 다시 비고, 한 번이라도 쓰인 워게임은 지워도 행이 남아 번호를 다시
-쓰지 않습니다. 관리자 계정과 Agent만 라운드를 한 연습용 워게임은 플랫폼 VM의 `manage.py remove_scratch_wargame`이
+워게임은 저장소(DB)에 있는 번호 붙은 문서입니다(w1~w50). 번호를 주고 돌려주는 규칙은 [ARCHITECTURE.md](docs/ARCHITECTURE.md) "용어"의 워게임에 있습니다. 관리자 계정과 Agent만 라운드를 한 연습용 워게임은 플랫폼 VM의 `manage.py remove_scratch_wargame`이
 라운드 기록까지 통째로 지우고 번호를 돌려줍니다. 관리자 메뉴 "워게임 관리"(`/staff/wargames`)나 관리자 API로 만들고
 고치며, 고칠 때마다 버전이 하나 늘어납니다. 자기 서비스로 워게임을 만들어 학습자가 풀게 하기까지는
 [docs/WARGAME-GUIDE.md](docs/WARGAME-GUIDE.md)를 처음부터 따라 합니다. w1과 w2는 예제로, 내보낸 문서(`wargames/w1/wargame.json`, `wargames/w2/wargame.json`)를
@@ -55,8 +53,8 @@ Agent와 붙는 두 방식은 관리자가 만든 문제로 엽니다. 1:1과 sa
 
 ## 구성
 
-플랫폼 VM 한 대에서 콘솔과 API, Elasticsearch, Kibana가 돌아갑니다. 라운드는 range 하나에서 진행합니다. range는
-VM 네 대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니다(혼자 만들 때 2분 22초~2분 39초, `docs/OPENSTACK.md` §6.1). 미리 띄워 둘 수는 워게임마다
+플랫폼 VM 1대에서 콘솔과 API, Elasticsearch, Kibana가 돌아갑니다. 라운드는 range 하나에서 진행합니다. range는
+VM 4대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니다(혼자 만들 때 2분 22초~2분 39초, `docs/OPENSTACK.md` §6.1). 미리 띄워 둘 수는 워게임마다
 `compute.pool`로 정하고 기본은 0입니다(`docs/OPENSTACK.md` §6.4).
 
 | VM | 역할 |
@@ -101,14 +99,13 @@ quota는 인스턴스 1 + 4 × 동시에 서는 range 수, floating IP 1개가 �
 0이면 quota에서 계산하며 `bin/cloud init`은 `max_ranges`, `pool` 합계, 1 중 가장 큰 수로 quota를 확인합니다. Nova의 quota는
 compute 노드에 남은 vCPU, RAM, 디스크를 보지 않고, 프로젝트 계정(member)은 그 값을 읽을 수 없습니다(`openstack hypervisor list`와
 placement가 403). 노드가 quota보다 적은 range를 올릴 수 있으면 올라가는 수를 `max_ranges`에 적습니다. 그 수를 넘는 range 요청은
-만들다 `No valid host was found`로 실패하지 않고 바로 `range_quota_full`로 거절됩니다. 지금 클라우드는 4입니다(2026-12-10, 다섯 개를
-한꺼번에 만들 때 다섯 번째가 실패). vCPU와 RAM은
-플랫폼 flavor에 range마다 역할 flavor 네 개를 더한 만큼입니다. range 하나를 `m1.large`와 `dba.small`로 띄우면
+만들다 `No valid host was found`로 실패하지 않고 바로 `range_quota_full`로 거절됩니다. 지금 클라우드의 값은 [docs/state/now.md](docs/state/now.md)에 있습니다. vCPU와 RAM은
+플랫폼 flavor에 range마다 역할 flavor 4개를 더한 만큼입니다. range 하나를 `m1.large`와 `dba.small`로 띄우면
 인스턴스 5개, vCPU 6개, RAM 16384 MB입니다. 보안 그룹은 stack 수와 상관없이 9개입니다. 계산 방법과 target VM의 메모리 측정값은
 [Quotas](docs/OPENSTACK.md#32-quotas-admin-once-init-checks)와
 [Flavors](docs/OPENSTACK.md#33-flavors-admin-once-init-chooses)에 있습니다.
 
-VM 한 대에 클라우드 전체를 올려 시험하려면 [VM 1대로 시험하기](docs/OPENSTACK.md#9-try-it-in-one-vm-virtualbox-or-vmware)를 보세요.
+VM 1대에 클라우드 전체를 올려 시험하려면 [VM 1대로 시험하기](docs/OPENSTACK.md#9-try-it-in-one-vm-virtualbox-or-vmware)를 보세요.
 
 ## 설치
 
@@ -220,14 +217,14 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 | `more than one external network` | 출력된 이름 하나를 `cloud.yaml`의 `network.external`에 적기 |
 | `no flavor fits` | 출력된 `openstack flavor create` 실행 |
 | `not active` | 출력된 `openstack image delete` 실행 |
-| `cannot hold the platform and the pool` | 출력된 값만큼 `openstack quota set`을 하거나 `compute.pool`의 stack 수 줄이기 |
+| `cannot hold the platform and ... ranges` | 출력된 값만큼 `openstack quota set`을 하거나 `compute.max_ranges`와 `compute.pool`의 range 수 줄이기 |
 | `no flavor ... for the slot role` | 있는 flavor 이름을 `compute.flavors.<역할>`에 적기 |
 | `no working entry fsl-range` | `uv run bin/cloud init --reset-password` 후 `uv run bin/cloud up --replace` |
 
 | 증상 | 확인할 곳 | 조치 |
 |---|---|---|
 | stack이 `SETUP_FAILED` | 그 VM의 `/var/lib/cr/failed`와 `/var/log/cloud-init-output.log`. target은 사이트 포트가 600초 안에 2초 연속 답하지 않으면 그 주소와 포트가 남음 | |
-| stack이 `NOT_STANDING`, `no active image ... in Glance` | `compute.images`의 이름과 Glance의 이미지 | 이미지를 굽거나 있는 이름을 `compute.images.<역할>`에 적고 `uv run bin/cloud up --replace` |
+| `GET /api/staff/range/pool/`의 `blocked`에 `no active image ... in Glance` | `compute.images`의 이름과 Glance의 이미지 | 이미지를 굽거나 있는 이름을 `compute.images.<역할>`에 적고 `uv run bin/cloud up --replace` |
 | stack이 `CREATE_FAILED` | `GET /api/staff/range/pool/`의 `failures`(Heat의 `stack_status_reason`) | |
 | 플랫폼이 응답하지 않음 | `ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS`로 들어가 `systemctl status cr-platform`, `sudo docker logs cr-platform` | |
 | `docker ps`에 `cr-platform`이 없음 | `sudo cloud-init status --long`. VM이 인터넷에 나가지 못하면 이렇게 됨([인터넷 연결](docs/OPENSTACK.md#26-internet-egress)) | `uv run bin/cloud up --replace` |
@@ -255,7 +252,7 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
    `cr-mgmt` 주소는 그대로입니다.
 4. DB 복원과 API 응답을 확인한 뒤에 이전 stack을 지웁니다. 중간에 실패하면 floating IP와 포트를 이전 VM에 돌려주고
    새 stack을 지웁니다.
-5. 템플릿, 이미지, flavor가 같은 range stack은 그대로 씁니다. 다른 stack은 `STALE`이 되어, 그 워게임이
+5. 템플릿, 이미지, flavor가 같은 range stack은 그대로 씁니다. 다른 stack은 그 워게임이
    `compute.pool` 수보다 모자라면 다시 만들고 아니면 지웁니다(기본 0이면 모두 지움).
 
 - 이전 VM이 아직 SQLite를 쓰면 `--replace`가 PostgreSQL로 옮깁니다. 손으로 옮기는 법은
@@ -303,8 +300,7 @@ DB는 플랫폼 VM의 `cr-postgres` 컨테이너(PostgreSQL 18.4, 볼륨 `cr_sto
 돌립니다. 아래 백업과 같은 `store-<시각>.pgdump`, `probes-<시각>.tar`, `certificates-<시각>.tar`가 `/var/backups/cr`(root만
 읽음)에 쌓이고 최근 14개만 남습니다. VM이 꺼져 있던 날은 다음 부팅 때 받습니다. 결과는
 `sudo journalctl -u cr-backup.service`에 있습니다. `bin/cloud up --replace`로 VM을 새로 만들면 이 디렉터리도 함께 없어지므로,
-VM을 지우기 전 백업은 아래처럼 개발 호스트로 받습니다. 이 timer는 VM을 처음 만들 때 설치되므로
-2026-12-15 전에 만든 VM에는 `--replace` 뒤에 생깁니다.
+VM을 지우기 전 백업은 아래처럼 개발 호스트로 받습니다.
 
 ### 백업
 
@@ -351,7 +347,7 @@ sudo CR_CERTIFICATES_EXEC="bash -s" bin/backup --restore /var/backups/cr/store-2
 sudo docker compose start platform
 ```
 
-`platform`을 먼저 멈춰야 합니다(2026-12-13 전 체크아웃이면 `refill`도 함께). 남은 연결이 잠금을 쥐고 있으면 복원은 그 잠금을 300초까지 기다리고,
+`platform`을 먼저 멈춰야 합니다. 남은 연결이 잠금을 쥐고 있으면 복원은 그 잠금을 300초까지 기다리고,
 그래도 풀리지 않으면 DB를 그대로 두고 실패합니다.
 
 ## 개발
