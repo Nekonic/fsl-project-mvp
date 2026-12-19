@@ -907,11 +907,11 @@ def test_a_table_headed_with_a_done_thing_label_is_sent_back():
         assert reply.verdict(fine, []) == ""
 
 
-RULINGS = ("# Decisions\n\n## 2026-12-09 — Ranges are built when a learner presses\n\nUser-orders #190. The user: \"슬롯 지금 "
-           "너무 큰데 정리좀 하자 리소스 너무\n많이 먹는다\"; of the options they chose \"누를 때 만들기 추가\".\n\n"
+RULINGS = ("# Decisions\n\n## 2026-12-09 — Ranges are built when a learner presses\n\nUser-orders #190. The user: \"range가 "
+           "너무 많아 정리좀 하자 리소스 너무\n많이 먹는다\"; of the options they chose \"누를 때 만들기 추가\".\n\n"
            "## 2026-12-03 — Results show O and X\n\nThe user: \"점수 합계는 보이지 마\".\n",
-           "| 190 | 슬롯 정리 | 12-09 | 끝남 | 사용자 \"슬롯 지금 너무 큰데 정리좀 하자\" | | |\n")
-FULL_REASON = "\"슬롯 지금 너무 큰데 정리좀 하자 리소스 너무 많이 먹는다\""
+           "| 190 | range 정리 | 12-09 | 끝남 | 사용자 \"range가 너무 많아 정리좀 하자\" | | |\n")
+FULL_REASON = "\"range가 너무 많아 정리좀 하자 리소스 너무 많이 먹는다\""
 
 
 def test_a_reply_that_presents_an_earlier_decision_as_a_constraint_quotes_its_reason():
@@ -927,7 +927,7 @@ def test_a_reply_that_presents_an_earlier_decision_as_a_constraint_quotes_its_re
         assert "이유 안써놨어" in refused and "docs/DECISIONS.md" in refused, said
     for fine in (
         "미리 만들어 두면 12-09 결정과 부딪힙니다. 그 결정의 이유는 " + FULL_REASON + "였고, 하나만 미리 두면 VM 4대를 더 씁니다.",
-        "기존 결정 때문에 미리 만들지 않았습니다. 이유: \"슬롯 지금 너무 큰데 정리좀 하자\".",
+        "기존 결정 때문에 미리 만들지 않았습니다. 이유: \"range가 너무 많아 정리좀 하자\".",
         "12-09에 정한 규칙대로 반납하면 range를 지웁니다.",
         "기권 버튼이 막혀 있습니다.",
         "`12-09 결정과 부딪힙니다` 같은 문장은 쓰지 않습니다.",
@@ -1439,7 +1439,7 @@ def test_a_page_whose_text_breaks_the_reply_slop_rules_is_not_published(tmp_path
         ("<script>const label = '<b>지운 것</b>';</script>", "'지운 것'", "누가 지운것이라는"),
         ("<p>대본을 다시 보냅니다.</p>", "'대본'", "asked-words.txt"),
         ("<p>탐지·차단 순서로 봅니다.</p>", "'탐지·차단'", "줄임말"),
-        ("<p>기존 슬롯은 유지하되 새 슬롯을 만듭니다.</p>", "'유지하되'", "줄임말"),
+        ("<p>기존 range는 유지하되 새 range를 만듭니다.</p>", "'유지하되'", "줄임말"),
         ("<p>The platform VM runs the control plane and every timer of the round.</p>", "The platform VM runs",
          "한국어도 아니고"),
         ("<svg><text>The judge waits for the logs to reach the end of the round</text></svg>", "The judge waits",
@@ -1478,7 +1478,7 @@ def test_a_drive_document_whose_text_breaks_the_slop_rules_is_not_made_but_a_raw
                 "textContent": "# 지도\n\n## 바꾼 것\n\n플랫폼 VM에서 컨테이너가 돌아갑니다. 학습자가 누르면 새로 만듭니다.\n"}
     assert "'바꾼 것'" in before_drive.verdict({"tool_input": document})
     assert "'유지하되'" in before_drive.verdict({"tool_input": {**document, "contentMimeType": "text/html",
-                                                               "textContent": "<p>슬롯은 유지하되 다시 만듭니다.</p>"}})
+                                                               "textContent": "<p>range는 유지하되 다시 만듭니다.</p>"}})
     assert before_drive.verdict({"tool_input": {**document, "textContent": "## 변경\n\n플랫폼 VM을 다시 만듭니다.\n"}}) == ""
     backup = {**document, "contentMimeType": "text/plain", "disableConversionToGoogleType": True}
     assert before_drive.verdict({"tool_input": backup}) == ""

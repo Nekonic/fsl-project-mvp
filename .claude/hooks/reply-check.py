@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 
 import json
-import os
 import re
 import sys
 import time
 from pathlib import Path
 
-WORDS = Path(os.environ.get("CR_WORK_DIR") or Path.home() / ".cache/fsl-work") / "asked-words.txt"
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from wording_rules import (CLASH, EARLIER_DECISION, QUOTED, RULING_DATE, SHORTEST_REASON, WORK, asked_words, explained,
+                           thing_label, unexplained_words)
+
 TAIL_BYTES = 400_000
 CODE = re.compile(r"```.*?```|`[^`\n]*`", re.S)
 QUESTION_ENDINGS = re.compile(r"(까요|습니까|인가요|은가요|는가요)(?![가-힣])")
@@ -63,16 +66,6 @@ REASSURED = (
     "보고할 내용이 아닙니다. 그 문장을 지우세요. 12-05에 사용자가 \"이딴건 왜 말하는거야?\"라고 했고, 사과하는 답장에 "
     "같은 문장을 또 썼습니다(\"방금 썼잖아\")."
 )
-THING_LABEL = re.compile(r"(?:^|\|)\s*(?:[-*]\s+)?\**((?:[가-힣]+ )?[가-힣]+) 것\**\s*(?:\||:|$)", re.M)
-ADNOMINAL_FINALS = (4, 8)
-
-
-def thing_label(prose: str) -> str:
-    for found in THING_LABEL.finditer(prose):
-        last = ord(found.group(1)[-1]) - 0xAC00
-        if 0 <= last < 11172 and last % 28 in ADNOMINAL_FINALS:
-            return found.group(1)
-    return ""
 THING_LABELLED = (
     "답장이 표 머리글이나 항목 이름에 '{label} 것'을 씁니다. 실무 용어로 쓰세요: 삭제, 변경, 유지, 수정, 추가, 확인, "
     "미확인, 검사 항목, 할 일. 12-05에 사용자가 \"누가 지운것이라는 말을 … ai한테만 들어봤어\"라고 했고, 12-15에 "
@@ -84,7 +77,6 @@ UNEXPLAINED = (
     "그대로 쓰면 또 읽히지 않습니다. 뜻으로 바꿔 쓰는 쪽이 낫습니다."
 )
 CLOSED = re.compile(r"(?<![가-힣])불가(?:능)?(?:합니다|함|하다|[.。:|]|\s*$)|어차피\s?[^.\n|]{0,30}?(?:있어야|필요|해야)", re.M)
-QUOTED = re.compile(r"\"[^\"\n]*\"|“[^”\n]*”|「[^」\n]*」")
 CLOSED_AS_IMPOSSIBLE = (
     "답장이 설계를 '{said}'(으)로 닫습니다. 안 된다고 쓰지 말고, 무엇이 있으면 되는지(누가 누구에게 알리는지, 콜백, 상자가 "
     "보내는 알림, wrapper의 훅, 시작 때 다시 거는 타이머)와 그 비용을 쓰고 추천하세요. 2026-12-13에 표에 \"불가. 로그는 "
@@ -102,15 +94,9 @@ WITHDREW = (
 )
 
 DECISIONS = Path(__file__).resolve().parents[2] / "docs/DECISIONS.md"
-ORDERS = WORDS.with_name("user-orders.md")
-RULING_DATE = re.compile(r"(?<![\d-])(?:20\d\d-)?(\d{1,2})-(\d{1,2})(?![\d-])|(\d{1,2})월\s?(\d{1,2})일")
-EARLIER = re.compile(
-    r"(?:(?<![\d-])(?:20\d\d-)?\d{1,2}-\d{1,2}(?![\d-])|\d{1,2}월\s?\d{1,2}일|#\d+)[^.\n|]{0,40}?(?:정한|정했|정하신|결정|판정|규칙|지시)"
-    r"|(?:기존|옛|이전|앞선|예전|이미 정한|앞서 정한)\s?(?:결정|판정|규칙|지시)")
-CLASH = re.compile(r"부딪|충돌|어긋|막히|막혀|막힘|위배|어기|어겨|맞지 않|안 맞|반하|반됩|때문에[^.\n]{0,30}?(?:안 |못 |없|않|불가)")
+ORDERS = WORK / "user-orders.md"
 ENTRY = re.compile(r"^## 20\d\d-(\d\d)-(\d\d)\b[^\n]*\n([\s\S]*?)(?=^## |\Z)", re.M)
 ORDER_ROW = re.compile(r"^\|\s*\d+\s*\|[^|\n]*\|\s*(\d\d)-(\d\d)\s*\|[^\n]*$", re.M)
-SHORTEST_REASON = 8
 UNREASONED = (
     "답장이 옛 결정을 지금 일을 막는 조건처럼 씁니다: '{sentence}'. 그 결정의 이유를 docs/DECISIONS.md나 user-orders의 "
     "그 날짜 항목에서 찾아 같은 답장에 따옴표로 그대로 옮기고, 그 이유가 지금 경우에도 맞는지 쓰세요. 이유가 지금 경우에 "
@@ -150,7 +136,7 @@ def unreasoned_constraint(prose: str, rulings=None) -> str:
     leaning = []
     for sentence in SENTENCE_END.split(prose):
         bare = QUOTED.sub("", sentence)
-        if EARLIER.search(bare) and CLASH.search(bare):
+        if EARLIER_DECISION.search(bare) and CLASH.search(bare):
             date = RULING_DATE.search(bare)
             named = date and f"{int(date.group(1) or date.group(3))}-{int(date.group(2) or date.group(4))}"
             leaning.append((sentence.strip(), named or ""))
@@ -253,24 +239,6 @@ def run_scope_missing(reply: str, prose: str) -> list[str]:
 def missing_parts(prose: str) -> list[str]:
     return [name for name, pattern in PARTS.items() if not pattern.search(prose)]
 
-
-def explained(word: str, prose: str) -> bool:
-    quoted = re.escape(word)
-    return bool(re.search(
-        rf"{quoted}['\"”’]?\s*(\(|:|—|=)"
-        rf"|{quoted}['\"”’]?(이?란|이라는 것은|은|는|이라 함은)\s[^.\n]{{0,80}}(뜻|말합니다|가리킵니다|의미|것입니다|것이다)",
-        prose))
-
-
-def unexplained_words(prose: str, words: list[str]) -> list[str]:
-    return [word for word in words if word in prose and not explained(word, prose)]
-
-
-def asked_words(path: Path = WORDS) -> list[str]:
-    try:
-        return [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    except OSError:
-        return []
 
 
 def reassurance(prose: str) -> str:

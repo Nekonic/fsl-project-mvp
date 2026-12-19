@@ -182,7 +182,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - A question goes to the user only after the session read the mechanism itself: `questions.md` cites the lines the session's own reads showed (or says why no code decides it yet), shows the case can happen, quotes the nearest rule and why it does not decide, writes the case as a numbered scenario told from that code (not run), and tags who does it: a learner by accident in play, a learner on purpose for a named gain in play, or only someone out to break the system (never asked); the question tells the record's steps word for word. (2026-12-12)
 - The harness holds the mistakes the user caught from 2026-12-12 to 12-15: a reply may not take back a question the user asked back about, nor close a design as impossible or unavoidable; a question may not claim nothing is left while such a question is open, ask to build without saying what changes in the result, use the platform's own bookkeeping words without their meaning, repeat a question already answered word for word, or tell a button step without the screen code that shows it; a page of walls of prose is not published, and nothing is made at the Drive root but `FSL`. (2026-12-15)
 - A page the session publishes takes its colours from a published reference palette it declares (`<meta name="palette" content="<slug>">`, `~/.cache/fsl-work/palettes/<slug>.json` with a source URL, a quote and the colours) and uses no other colour, no gradient, no grey text, no coloured glow, no faint black card shadow, no text under 4.5:1 against the background its own rule sets, and at most two accent families (five with a categorical palette); `.claude/hooks/before-publish.py` refuses the rest, a page that sets no colour passes. (2026-12-15)
-- A page the session publishes (an edit included) and an HTML or Markdown document it makes in Drive carry no "~것" label, no word the user asked about without its meaning, no 가운뎃점 join or "-하되", and no unquoted English prose sentence in a Korean page (`.claude/hooks/before-publish.py`, `before-drive.py`, reusing `reply-check.py`'s label and word rules); a reply that names an earlier decision as what blocks the work quotes that decision's reason from `docs/DECISIONS.md` or user-orders, from the entry of the date it names (`reply-check.py`). (2026-12-19)
+- A page the session publishes (an edit included) and an HTML or Markdown document it makes in Drive carry no "~것" label, no word the user asked about without its meaning, no 가운뎃점 join or "-하되", and no unquoted English prose sentence in a Korean page (`.claude/hooks/before-publish.py`, `before-drive.py`, with the patterns in `.claude/hooks/wording_rules.py`, which `reply-check.py` uses too); a reply that names an earlier decision as what blocks the work quotes that decision's reason from `docs/DECISIONS.md` or user-orders, from the entry of the date it names (`reply-check.py`). (2026-12-19)
 - What only someone out to break the system would do (no learner gains anything by it in play) is not a learner's defect: it is not asked and not listed as a known gap of the training. When it blurs only that person's own round it is recorded as system abuse; when it harms another member's round, the platform, its store or its servers it is fixed as a security defect without asking. (2026-12-12)
 - The test count is reported, not gated. (2026-10-16)
 - Open work is in the order list, the current state in `docs/state/now.md`, the rules in force here. (2026-12-01)
@@ -17457,8 +17457,8 @@ and block counts.
 **Pages.** `before-publish.py` now reads a page's visible text (markup outside `<code>`, `<pre>`, `<kbd>` and
 `<samp>`, SVG text, and every script string that holds Hangul or more than five words, one line per block element)
 and refuses, naming each hit and why:
-- a "~것" label, by `reply-check.py`'s own `thing_label` on each line, so the rule lives in one place;
-- a word of `~/.cache/fsl-work/asked-words.txt` with no meaning on the page, by `reply-check.py`'s `unexplained_words`;
+- a "~것" label, by `thing_label` on each line;
+- a word of `~/.cache/fsl-work/asked-words.txt` with no meaning on the page, by `unexplained_words`;
 - a 가운뎃점 join of words and a "-하되" join (the output style's "줄임말 이음", korean-ui-wording's
   "가운뎃점으로 이은 줄임말: '탐지·차단하되'");
 - an English prose sentence (no Hangul, six or more words, one of them a function word such as "the" or "of") in a
@@ -17478,8 +17478,11 @@ reply quotes, in double quotes, a sentence of eight or more characters found in 
 not count. Text in quotes and backticks is not scanned. The check holds the form, not whether the quoted sentence is
 the reason rather than another sentence of the entry.
 
-**The map.** The codebase map (artifact "코드베이스 지도") was rewritten from the dev tree of 2026-12-19 by a script
-that reads the files: the wiring picture, the order of a round, a line per folder, the table of what to change where
-with line numbers found by pattern, a glossary and a file finder (path, lines, functions). The one-line description
-of each of the 854 files was dropped: it had been written on 2026-12-15 and could not each be checked again; 54
-key files carry a line checked against the code.
+**One module holds the patterns.** Every pattern these checks use (the "~것" label, the words asked about, the
+가운뎃점 and "-하되" joins, the English sentence, the earlier-decision and clash words) is in
+`.claude/hooks/wording_rules.py`; `reply-check.py`, `before-publish.py` and `before-drive.py` import it, so a slop
+skill the user asked for the same day can point at one file. The messages and their reasons stay in each hook.
+
+**The map.** The codebase map (artifact "코드베이스 지도") was republished from the dev tree of 2026-12-19 by a script
+that reads the files, before the plan changed: it is to be rewritten with that slop skill once it exists. The
+published version passes the new check.

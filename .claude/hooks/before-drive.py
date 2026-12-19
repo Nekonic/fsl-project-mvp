@@ -30,7 +30,7 @@ def wording(given: dict) -> str:
     if kind not in READ_AS_DOCUMENT or not isinstance(text, str) or given.get("disableConversionToGoogleType"):
         return ""
     rules = page_rules()
-    problems = rules.wording_problems(text, rules.reply_rules().asked_words())
+    problems = rules.wording_problems(text, rules.wording_rules.asked_words())
     if not problems:
         return ""
     return rules.WORDING.format(name=f"Drive 문서 '{given.get('title') or ''}'",
