@@ -19,17 +19,18 @@ Other facts live elsewhere, each in one place:
 
 - **range**: the four VMs (kali, waf, infra, target) given to one learner, or
   to the two players of a 1:1 round. One range is one OpenStack Heat stack.
-- **slot**: a range built in advance and kept ready. "Slot 1" is the first
-  one.
+- **slot**: the number N of the stack `cr-slot-N`, reused each time a range is
+  built again (see the glossary in `docs/ARCHITECTURE.md`).
 - **allocation**: one learner's hold on a slot, from opening a range to
   returning it.
 - **round**: one game on a range. Rounds are numbered across the whole
   platform; "round 880" is one game.
 - **role image**: the disk image a range VM boots from, such as
-  `cr-kali-bake9`. A new image takes effect only after a replace.
+  `cr-kali-bake9`. A new image takes effect for ranges built after a plain
+  `bin/cloud up` writes it to the platform VM.
 - **replace**: `bin/cloud up --replace`. It builds a new platform VM and
-  carries the store over. A slot is rebuilt only when its template, role
-  images or flavors changed. In the table below it took 12 to 31 minutes.
+  carries the store over. An idle slot stack built from other images or
+  flavors is built again by `bin/cloud up`. In the table below it took 12 to 31 minutes.
 - **refresh**: `bin/cloud up --refresh`. It moves the platform VM to a new
   commit, pulls that commit's images and recreates its containers. The VM,
   the store and the slots stay.
@@ -138,7 +139,7 @@ unless they start with another folder.
 | Part | What it does | Proof |
 |---|---|---|
 | Five units | `users/`, `sandbox/` (every file that talks to an outside system), `telemetry/`, `training/`, `scoring/`, plus the shared `cr/`, `domain/` and `testing/`. | `seams/test_imports.py`, `seams/test_isolation_seams.py` |
-| Round ends and timers | No loop reads the rounds: the party that knows calls `end_if_due` (a timer at `ends_at`, the benign pass at once and every 60 s, a loot submission, an attack's observe), the judge is a timer armed once the end reads finish, and allocation expiry, retention, close holds, check expiry and slot builds and deletes are timers too, armed again from the store when the platform starts. An end and its reads run on their own thread when `CR_READ_IN_BACKGROUND=1` (set in `compose.yaml`). | `training/round/test_deadlines.py`, `seams/test_clock.py`, `training/round/test_catch_up_and_score.py`, `test_lifecycle.py` |
+| Round ends and timers | No loop reads the rounds: the party that knows calls `end_if_due` (a timer at `ends_at`, the benign pass at once and every 60 s, a loot submission, an attack's observe), the judge is a timer armed once the end reads finish, and allocation expiry, retention, close holds, check expiry and slot builds and deletes are timers too, armed again from the store when the platform starts. An end and its reads run on their own thread when `CR_READ_IN_BACKGROUND=1` (set in `compose.yaml`). | `training/round/test_deadlines.py`, `seams/test_clock.py`, `training/round/test_catch_up_and_score.py`, `training/round/test_lifecycle.py` |
 | Lost IPs | There are no hit points. An attacker IP is spent the moment a WAF version the defender reloaded goes live with an nginx `deny` that covers it; `limit_req` spends nothing and no WAF log is read for it. | `training/attack/test_origin_loss.py`, `training/attack/test_spend.py`, `domain/test_traffic.py` |
 | WAF as files | The defender edits the five WAF files in the WAF terminal; the console has no rule pane. A reload there is recorded as a new WAF version. | `seams/test_crs.py`, `seams/test_crs_scratch.py`, `training/defence/`, `test_analyst.py`, `test_roles.py` |
 | IDS on the sensor | The defender edits Suricata rules in a terminal on the infra VM as the `analyst` account. A reload there is recorded as a new IDS version. | `test_ids_analyst.py`, `training/defence/test_ids_terminal_reload.py`, `training/defence/test_terminal.py`, `training/defence/test_apply.py`, `seams/test_jump.py`, `test_vm_terminal.py` |
@@ -147,11 +148,10 @@ unless they start with another folder.
 | Request record | The edge on the infra VM records every request it passes or answers, with the WAF's answer, in `logs-edge-<slot>`; the judge reads the attacker's requests (free actions, the fall time, the replay's list, mission steps, the traffic view) there, and the platform reads no WAF access or error log. | `test_edge_record.py`, `seams/test_waf_log_unread.py`, `seams/test_elastic.py` |
 | Late judge | The score is `pending` until the judge's timer fires `CR_JUDGE_AFTER_SECONDS` after the round ends, once the end reads are done, the range's logs have reached the end (a line of kali's command record stamped after it is in Elasticsearch, or `CR_LOGS_WAIT_SECONDS` more have passed) and every terminal WAF version is replayed. | `training/round/test_catch_up_and_score.py`, `training/round/test_deadlines.py` |
 | Customers on the infra VM | Benign traffic leaves from the infra VM, never from kali. | `seams/test_customers.py`, `seams/test_stack_plan.py`, `test_roles.py` |
-| New target secret each round | Each round starts by running the wargame's own `reset` file as root on the target; w1's sets new passwords for every account but the customers' and prints every account's hash, and that output is the snapshot the loot is compared with. The platform sets no password itself. | `scoring/test_judge_files.py`, `scoring/test_example_judges.py`, `test_w1_db_ephemeral.py`, `test_w1_loot.py` |
+| New target secret each round | Each round starts by running the wargame's own `reset` file as root on the target; w1's sets new passwords for every account but the customers' and prints every account's hash, and that output is the snapshot the loot is compared with. The platform sets no password itself. | `scoring/test_judge_files.py`, `scoring/test_example_judges.py`, `test_w1_db_ephemeral.py`, `test/test_w1_loot.py` |
 | No per-case score | The per-case TP, FP, FN, TN score is gone (2026-11-29). | `domain/test_verdicts.py`, `scoring/test_score.py`, `front/` vitest |
 | Bots | Bots use the same shell and the same REST API as a human, called by `operationId` through `bots/rest.py`. | `test_bots.py`; the acceptance suite |
 | Player vs AI rounds | Three difficulty steps (`training/content/steps.yaml`), one WireGuard profile per account. | the unit tests of spec §17, `front/` vitest and build |
-| Lessons | None. `training/lessons/` is an empty package. | `front/` build |
 
 ## Spec §17 risks, measured on 2026-12-01
 
