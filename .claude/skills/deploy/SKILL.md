@@ -17,4 +17,4 @@ that goes to gate 2, and a change of `deploy/openstack/platform.yaml` or the
 platform flavor, rebuilds the VM: `bin/cloud up --replace`
 (`bin/platform-rebuild`, then the pool converges; a slot stack rendered from
 the same template, images and flavors stands through) (2026-12-02, the
-user's ruling; 2026-12-08);
+user's ruling; 2026-12-08).
