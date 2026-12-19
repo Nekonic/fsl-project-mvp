@@ -1,21 +1,14 @@
 import { minutesSeconds } from "../../format";
 import { ELAPSED_TICK_MS } from "../../elapsed";
 import { useServerNow } from "../../api/serverClock";
-import { errorText, t, tFor, type StringKey } from "../../strings";
+import { errorText, t, tFor } from "../../strings";
 import { Badge, Button, FieldNote, Stack, Table, Text, type Column } from "../../ui";
 import {
-  alertName, CHECK_GROUPS, checkFinding, checkGroupOf, checkLineName, type CheckAlert, type CheckGroup, type CheckLine, type WargameDocument,
+  alertName, CHECK_GROUPS, checkFinding, checkStateWord, checkGroupOf, checkLineName, type CheckAlert, type CheckGroup, type CheckLine, type WargameDocument,
 } from "./wargameDocument";
 import type { useWargameCheck } from "./wargameRange";
 
 type Checking = ReturnType<typeof useWargameCheck>;
-
-const FIRST_COLUMN: Record<CheckGroup, StringKey> = {
-  prepare: "staff.wargame.check_col.line",
-  benign_answered: "staff.wargame.check_col.request",
-  attack_alerted: "staff.wargame.check_col.request",
-  objective_lost: "staff.wargame.check_col.objective",
-};
 
 function CheckState({ checking }: { checking: Checking }) {
   const check = checking.check;
@@ -23,10 +16,10 @@ function CheckState({ checking }: { checking: Checking }) {
   const runningFor = check?.started ? Math.max(0, Math.floor((now - Date.parse(check.started)) / 1000)) : 0;
   if (!check) return null;
   if (check.state === "running") return <Badge tone="warn">{t("staff.wargame.check_running", { elapsed: minutesSeconds(runningFor) })}</Badge>;
+  const state = checkStateWord(check.check_state);
   return <>
     <Text strong>{t("staff.wargame.version", { number: check.version })}</Text>
-    {check.check_state === "passed" && <Text strong tone="ok">{t("staff.wargame.check_result.passed")}</Text>}
-    {check.check_state === "failed" && <Text strong tone="danger">{t("staff.wargame.check_result.failed")}</Text>}
+    {state && <Text strong tone={check.check_state === "passed" ? "ok" : check.check_state === "failed" ? "danger" : undefined}>{state}</Text>}
   </>;
 }
 
@@ -62,7 +55,7 @@ function hasFinding(line: CheckLine, document: WargameDocument): boolean {
 function GroupLines({ group, lines, document }: { group: CheckGroup; lines: CheckLine[]; document: WargameDocument }) {
   const failed = lines.filter((line) => !line.passed).length;
   const columns: Column<CheckLine>[] = [
-    { key: "name", label: t(FIRST_COLUMN[group]), kind: "wrap", cell: (line) => checkLineName(line, document) },
+    { key: "name", label: "", kind: "wrap", cell: (line) => checkLineName(line, document) },
     ...(failed ? [{ key: "passed", label: t("col.result"), kind: "nowrap" as const, cell: (line: CheckLine) => (line.passed ? null : <Text strong tone="danger">{t("mark.no")}</Text>) }] : []),
     ...(lines.some((line) => hasFinding(line, document)) ? [{ key: "found", label: t("staff.wargame.check_col.detail"), kind: "wrap" as const, cell: (line: CheckLine) => <Finding line={line} document={document} /> }] : []),
   ];

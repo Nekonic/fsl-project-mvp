@@ -98,6 +98,11 @@ function buttonsNamed(root: Element, name: string): HTMLButtonElement[] {
   return [...root.querySelectorAll("button")].filter((button) => button.textContent === name);
 }
 
+function addUnder(root: Element, title: string): HTMLButtonElement {
+  const group = [...root.querySelectorAll(".editor-group")].find((one) => one.querySelector(":scope > .label")?.textContent === title)!;
+  return buttonsNamed(group, t("staff.wargame.request_add"))[0]!;
+}
+
 function labelled(root: Element, label: string): HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement {
   const field = [...root.querySelectorAll("label.field")].find((one) => one.querySelector(".field-label")?.textContent === label);
   const found = field?.querySelector("input, select, textarea");
@@ -129,7 +134,7 @@ describe("wargame editor", () => {
     expect(labelled(page.container, t("staff.wargame.port")).value).toBe("80");
     expect(page.container.querySelector<HTMLTextAreaElement>(".editor-text")!.value).toBe("");
     expect(page.container.textContent).toContain(t("staff.wargame.save_first"));
-    fireEvent.click(buttonsNamed(page.container, t("staff.wargame.request_add"))[0]!);
+    fireEvent.click(addUnder(page.container, t("staff.wargame.benign")));
     expect(buttonsNamed(page.container, t("staff.wargame.try"))[0]!.disabled).toBe(true);
     expect(buttonsNamed(page.container, t("staff.wargame.check"))[0]!.disabled).toBe(true);
   });
@@ -209,8 +214,7 @@ describe("wargame editor", () => {
     const objective = page.container.querySelectorAll(".check-group")[2]!;
     expect([...objective.querySelectorAll("tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent))).toEqual([["게시판 관리자 계정 탈취"]]);
     expect(page.container.querySelector(".check-group")!.textContent).toContain(t("staff.wargame.check_line.range_ready"));
-    expect(page.container.textContent).toContain(t("staff.wargame.check_result.failed"));
-    expect(page.container.textContent).not.toContain(t("staff.wargame.check_state.failed"));
+    expect(page.container.textContent).toContain(t("staff.wargame.check_state.failed"));
   });
 
   it("keeps an edit made while a check runs when the check ends", async () => {
@@ -225,7 +229,7 @@ describe("wargame editor", () => {
     fireEvent.input(labelled(page.container, t("staff.wargame.name")), { target: { value: "Renamed wargame" } });
     await streamOpen(CHECKED_STREAM);
     sayOn(CHECKED_STREAM, MOVED);
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_result.failed")));
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_state.failed")));
     await new Promise((done) => setTimeout(done, 300));
     expect((labelled(page.container, t("staff.wargame.name")) as HTMLInputElement).value).toBe("Renamed wargame");
     expect(buttonsNamed(page.container, t("staff.save"))[0]!.disabled).toBe(false);
@@ -244,7 +248,7 @@ describe("wargame editor", () => {
     await new Promise((done) => setTimeout(done, 200));
     expect(reads).toBe(1);
     sayOn(CHECKED_STREAM, MOVED);
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_result.failed")));
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_state.failed")));
     expect(changed).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(FakeEventSource.liveAt(CHECKED_STREAM)).toBeUndefined());
   });
@@ -262,7 +266,7 @@ describe("wargame editor", () => {
     sayOn(CHECKED_STREAM, MOVED);
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("error.network")));
     sayOn(CHECKED_STREAM, MOVED);
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_result.passed")));
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_state.passed")));
     expect(page.container.textContent).not.toContain(t("error.network"));
   });
 
@@ -416,8 +420,7 @@ describe("wargame editor", () => {
     fireEvent.click(buttonsNamed(page.container, t("staff.save"))[0]!);
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.version", { number: 2 })));
     expect(page.container.querySelector(".check-group")).toBeNull();
-    expect(page.container.textContent).not.toContain(t("staff.wargame.check_result.failed"));
-    expect(page.container.textContent).not.toContain(t("staff.wargame.check_state.unchecked"));
+    expect(page.container.textContent).not.toContain(t("staff.wargame.check_state.failed"));
   });
 
   it("says a range that did not build was not built, not that it was returned", async () => {
@@ -511,7 +514,7 @@ describe("wargame editor", () => {
     serve();
     const page = editor();
     await vi.waitFor(() => expect(rowsOf(page.container).length).toBeGreaterThan(0));
-    fireEvent.click(buttonsNamed(page.container, t("staff.wargame.request_add"))[0]!);
+    fireEvent.click(addUnder(page.container, t("staff.wargame.benign")));
     const added = rowsOf(page.container)[(W1.document.benign_requests as unknown[]).length]!;
     expect(added.querySelector("summary")!.textContent).toBe("GET /");
   });
@@ -534,7 +537,7 @@ describe("wargame list", () => {
     await vi.waitFor(() => expect(page.container.textContent).toContain("w1 First wargame"));
     const rows = [...page.container.querySelectorAll(".pick-row")].map((row) => row.textContent);
     expect(rows[0]).toBe(`w1 First wargame${t("staff.wargame.version", { number: 2 })} ${t("staff.wargame.check_state.failed")}${t("staff.wargame.passed_version", { number: 1 })}`);
-    expect(rows[1]).toBe(`w2 Second wargame${t("staff.wargame.version", { number: 1 })} ${t("staff.wargame.check_state.unchecked")}`);
+    expect(rows[1]).toBe(`w2 Second wargame${t("staff.wargame.version", { number: 1 })}`);
   });
 });
 

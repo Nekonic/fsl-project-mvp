@@ -52,9 +52,11 @@ function shownColumns<Row>(columns: Column<Row>[], row: Row): Column<Row>[] {
 export function Table<Row>({ columns, rows, rowKey, variant = "plain", foot, onRow, selected, scroll = true }: TableProps<Row>) {
   const table = (
     <table class={VARIANT[variant]}>
-      <thead>
-        <tr>{columns.map((column) => <th key={column.key} class={column.kind === "num" || column.kind === "end" ? "cell-end" : undefined} style={column.width ? { width: column.width } : undefined}>{column.label}</th>)}</tr>
-      </thead>
+      {columns.some((column) => column.label) && (
+        <thead>
+          <tr>{columns.map((column) => <th key={column.key} class={column.kind === "num" || column.kind === "end" ? "cell-end" : undefined} style={column.width ? { width: column.width } : undefined}>{column.label}</th>)}</tr>
+        </thead>
+      )}
       <tbody>
         {rows.map((row, index) => (
           <tr key={rowKey(row, index)} data-link={onRow ? "" : undefined} aria-selected={selected ? selected(row) : undefined} onClick={onRow ? () => onRow(row) : undefined}>

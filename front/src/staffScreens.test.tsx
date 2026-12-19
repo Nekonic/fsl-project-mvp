@@ -7,6 +7,8 @@ import { Range } from "./pages/staff/Range";
 import { Users } from "./pages/staff/Users";
 import { ProblemEditor } from "./panes/staff/ProblemEditor";
 import { WargameEditor } from "./panes/staff/WargameEditor";
+import { WargameList } from "./panes/staff/WargameList";
+import { t } from "./strings";
 import { slopInRendered } from "./testing/slop";
 
 const W2 = JSON.parse(readFileSync("../wargames/w2/wargame.json", "utf-8")) as {
@@ -18,22 +20,24 @@ const SIGNATURES = new Map([...W2.document.ids_rules.matchAll(/msg:"([^"]+)".*?s
 const SID_OF: Record<string, string> = { "corp-rogue-admin": "9000201", "corp-option-flip": "9000202", "corp-content-write": "9000203" };
 const ANOMALY = "Inbound Anomaly Score Exceeded (Total Score: 5)";
 
-function alertOf(engine: "ids" | "waf", rule: string, signature: string, count = 1) {
-  return { engine, rule, signature, count };
+type Shape = "split" | "one line";
+
+function alertOf(engine: "ids" | "waf", rule: string, signature: string, count = 1, shape: Shape = "split") {
+  return shape === "split" ? { engine, rule, signature, count } : { alert: `${engine} ${rule} ${signature}`, count };
 }
 
-function checkOf(failing: boolean) {
+function checkOf(failing: boolean, shape: Shape = "split") {
   const benign = W2.document.benign_requests.map((entry, index) => {
     const refused = failing && index === 3;
     const status = refused ? 403 : entry.expected_status ?? 200;
     return { code: "benign_answered", subject: entry.name, passed: !refused, detail: String(status), note: "answered",
-      params: { status, ...(entry.expected_status ? { expected_status: entry.expected_status } : refused ? { expected_status: 200 } : {}), alerts: refused ? [alertOf("waf", "949110", ANOMALY, 2)] : [] } };
+      params: { status, ...(entry.expected_status ? { expected_status: entry.expected_status } : refused ? { expected_status: 200 } : {}), alerts: refused ? [alertOf("waf", "949110", ANOMALY, 2, shape)] : [] } };
   });
   const attacks = W2.document.attack_requests.map((entry, index) => {
     const sid = SID_OF[entry.name]!;
     const missed = failing && index === 1;
     return { code: "attack_alerted", subject: entry.name, passed: !missed, detail: "", note: "alerted",
-      params: { expect: entry.expect, alerts: missed ? [alertOf("waf", "949110", ANOMALY)] : [alertOf("ids", sid, SIGNATURES.get(sid)!), alertOf("waf", "949110", ANOMALY, 2)] } };
+      params: { expect: entry.expect, alerts: missed ? [alertOf("waf", "949110", ANOMALY, 1, shape)] : [alertOf("ids", sid, SIGNATURES.get(sid)!, 1, shape), alertOf("waf", "949110", ANOMALY, 2, shape)] } };
   });
   const objectives = W2.document.objectives.map((objective, index) => {
     const kept = failing && index === 2;
@@ -57,13 +61,13 @@ function json(body: unknown, status = 200): Response {
 const LISTED = [{ id: "w2", ...W2.wargame, site: "w2.range.example.org", revision: 3, passed_version: 3, deleted: null, waf_files: [],
   version: { number: 3, saved: SAVED, author: "admin", check_state: "passed", check_result: null } }];
 
-function serveWargame(failing: boolean) {
+function serveWargame(failing: boolean, shape: Shape = "split") {
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url.startsWith("/api/staff/wargames/?") || url === "/api/staff/wargames/") return json(LISTED);
     if (url === "/api/staff/images/") return json([{ id: "image-w2", name: "w2-corp", min_disk: 20, size: 1 }]);
     if (url === "/api/staff/wargames/w2/") return json({ ...LISTED[0], document: W2.document });
-    if (url === "/api/staff/wargames/w2/check/") return json(checkOf(failing));
+    if (url === "/api/staff/wargames/w2/check/") return json(checkOf(failing, shape));
     if (url === "/api/staff/wargames/w2/range/") return json({ errors: [{ path: "range", code: "not_found" }] }, 404);
     if (url.startsWith("/api/bot-steps/")) return json([{ id: "1" }]);
     return json([]);
@@ -103,18 +107,32 @@ function columnsRepeated(root: Element): string[] {
   });
 }
 
-function groupLabel(group: Element): string {
-  const label = group.matches("details") ? group.querySelector(":scope > summary") : group.querySelector(":scope > .label");
-  return (label?.textContent ?? "").trim();
+function groupTitle(group: Element): Element | null {
+  const head = group.matches("details") ? group.querySelector(":scope > summary") : group.querySelector(":scope > .label");
+  return head?.firstElementChild ?? head;
+}
+
+const UNDER_A_TITLE = ".btn:not(.chip), .badge, th, h1, h2, h3, h4, h5, h6, summary, .editor-group > .label";
+
+function wordsOf(text: string): string[] {
+  return text.split(/\s+/).filter((word) => /[가-힣]{2,}|[A-Za-z]{3,}/.test(word));
 }
 
 function labelsRepeated(root: Element): string[] {
   return [...root.querySelectorAll(".editor-group, details")].flatMap((group) => {
-    const label = groupLabel(group);
-    if (!label) return [];
-    return [...group.querySelectorAll(".btn, .badge")].map((one) => (one.textContent ?? "").trim())
-      .filter((text) => text && text.includes(label)).map((text) => `group "${label}" holds "${text}"`);
+    const title = groupTitle(group);
+    const label = (title?.textContent ?? "").trim();
+    if (!title || !label) return [];
+    const words = new Set(wordsOf(label));
+    return [...group.querySelectorAll(UNDER_A_TITLE)].filter((one) => one !== title && !one.contains(title))
+      .map((one) => (one.firstElementChild && one.matches("summary") ? one.firstElementChild : one).textContent?.trim() ?? "")
+      .filter((text) => wordsOf(text).some((word) => words.has(word))).map((text) => `group "${label}" holds "${text}"`);
   });
+}
+
+function alertsUnnamed(root: Element): string[] {
+  return [...root.querySelectorAll(".check-alert-name")].map((one) => (one.textContent ?? "").trim())
+    .filter((text) => !/^(IDS|WAF) \S+/.test(text)).map((text) => `an alert row with no engine and rule: "${text}"`);
 }
 
 function primariesPerCard(root: Element): string[] {
@@ -130,7 +148,7 @@ function rowsOnlyForOneButton(root: Element): string[] {
 }
 
 function findings(root: Element): string[] {
-  return [...sloppyTexts(root), ...columnsRepeated(root), ...labelsRepeated(root), ...primariesPerCard(root), ...rowsOnlyForOneButton(root)];
+  return [...sloppyTexts(root), ...columnsRepeated(root), ...labelsRepeated(root), ...primariesPerCard(root), ...rowsOnlyForOneButton(root), ...alertsUnnamed(root)];
 }
 
 afterEach(() => {
@@ -147,6 +165,60 @@ describe("staff screens as rendered", () => {
     const page = render(<WargameEditor wargameId="w2" onSaved={() => undefined} onChanged={() => undefined} onDeleted={() => undefined} />);
     await vi.waitFor(() => expect(page.container.textContent).toContain(SIGNATURES.get("9000201") ? "9000201" : "never"));
     expect(findings(page.container)).toEqual([]);
+  });
+
+  it("fails on the check as it was stored before user-orders #221, each alert one line of engine, rule and signature", async () => {
+    serveWargame(true, "one line");
+    const page = render(<WargameEditor wargameId="w2" onSaved={() => undefined} onChanged={() => undefined} onDeleted={() => undefined} />);
+    await vi.waitFor(() => expect(page.container.querySelector(".check-alerts")).not.toBeNull());
+    expect(findings(page.container).filter((found) => found.startsWith("an alert row with no engine and rule"))).not.toEqual([]);
+  });
+
+  it.each([["w1"], ["w2"]])("shows the mock check of %s, the one the front's dev server and npm run layout serve, with no slop", async (wargame) => {
+    const example = JSON.parse(readFileSync(`../wargames/${wargame}/wargame.json`, "utf-8")) as typeof W2;
+    const check = JSON.parse(readFileSync(`mock/data/${wargame}-check.json`, "utf-8")) as unknown;
+    const listed = [{ ...LISTED[0]!, id: wargame, ...example.wargame }];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("/api/staff/wargames/?") || url === "/api/staff/wargames/") return json(listed);
+      if (url === "/api/staff/images/") return json([{ id: "image-w2", name: "w2-corp", min_disk: 20, size: 1 }]);
+      if (url === `/api/staff/wargames/${wargame}/`) return json({ ...listed[0], document: example.document });
+      if (url === `/api/staff/wargames/${wargame}/check/`) return json(check);
+      if (url === `/api/staff/wargames/${wargame}/range/`) return json({ errors: [{ path: "range", code: "not_found" }] }, 404);
+      return json([]);
+    }));
+    const page = render(<WargameEditor wargameId={wargame} onSaved={() => undefined} onChanged={() => undefined} onDeleted={() => undefined} />);
+    await vi.waitFor(() => expect(page.container.querySelector(".check-groups")).not.toBeNull());
+    expect(findings(page.container).filter((found) => found.startsWith("an alert row"))).toEqual([]);
+    const attacks = [...page.container.querySelectorAll("details")].find((group) => group.querySelector("summary")?.textContent?.startsWith(t("staff.wargame.check_group.attack_alerted")));
+    const unnamed = [...attacks?.querySelectorAll("tbody tr") ?? []].filter((row) => !row.querySelector(".check-alert-name")).map((row) => row.textContent);
+    expect(attacks).toBeDefined();
+    expect(unnamed).toEqual([]);
+  });
+
+  it("says a version's check state in the same words in the wargame list and in the editor", async () => {
+    for (const state of ["passed", "failed"] as const) {
+      const listed = [{ ...LISTED[0]!, passed_version: state === "passed" ? 3 : null, version: { ...LISTED[0]!.version, check_state: state } }];
+      vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith("/api/staff/wargames/?") || url === "/api/staff/wargames/") return json(listed);
+        if (url === "/api/staff/images/") return json([{ id: "image-w2", name: "w2-corp", min_disk: 20, size: 1 }]);
+        if (url === "/api/staff/wargames/w2/") return json({ ...listed[0], document: W2.document });
+        if (url === "/api/staff/wargames/w2/check/") return json({ ...checkOf(state === "failed"), check_state: state });
+        if (url === "/api/staff/wargames/w2/range/") return json({ errors: [{ path: "range", code: "not_found" }] }, 404);
+        return json([]);
+      }));
+      const list = render(<WargameList current="w2" version={0} />);
+      await vi.waitFor(() => expect(list.container.textContent).toContain("w2"));
+      const listWords = [...list.container.querySelectorAll("li, a")].map((one) => one.textContent ?? "").join(" ");
+      cleanup();
+      const editor = render(<WargameEditor wargameId="w2" onSaved={() => undefined} onChanged={() => undefined} onDeleted={() => undefined} />);
+      const checkButton = () => [...editor.container.querySelectorAll("button")].find((button) => button.textContent === t("staff.wargame.check"));
+      await vi.waitFor(() => expect(checkButton()?.parentElement?.textContent).toMatch(/3/));
+      const editorWords = (checkButton()?.parentElement?.textContent ?? "").slice(t("staff.wargame.check").length).trim();
+      expect(listWords.replace(/\s+/g, "")).toContain(editorWords.replace(/\s+/g, ""));
+      cleanup();
+    }
   });
 
   it("shows the problem editor with no slop and one primary button", async () => {

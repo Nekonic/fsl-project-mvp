@@ -415,7 +415,8 @@ def replayed_alerts(held: Allocation, declared: catalog.Wargame, folder: Path,
 def alerts_said(found: Mapping[str, Any]) -> str:
     listed = counted(found.get("alerts") or ())
     return found.get("error") or "; ".join(
-        f"{one['rule']} {one['signature']}" + ("" if one["count"] == 1 else f" x{one['count']}") for one in listed) \
+        f"{one['engine']} {one['rule']} {one['signature']}" + ("" if one["count"] == 1 else f" x{one['count']}")
+        for one in listed) \
         or "no alert"
 
 

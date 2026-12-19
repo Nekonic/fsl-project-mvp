@@ -17396,8 +17396,9 @@ fix it. What the picture showed, and what changed:
   (`training/content/checks.py` `structured`). A passed attack row names only the alert that matched
   (`IDS 9000201`); a failed one says why (`알림 없음`, `signature에 'SQL' 있는 알림 없음`, `정상 요청에서도 같은 알림이
   나옴`) and lists every alert with its signature in `code`. A failed range line from ssh says `ssh 종료 코드 255`
-  (`ssh_exit`) instead of an English sentence the platform wrote. `detail` stays the English line `bin/cloud` prints.
-  This replaces the 2026-12-10 choice of one `x<n>` string per alert for size.
+  (`ssh_exit`) instead of an English sentence the platform wrote. `detail` stays the English line `bin/cloud` prints,
+  each alert as `ids 9000201 WordPress …` with its engine (the engine was dropped here at first and put back the same
+  day, see the review fixes below). This replaces the 2026-12-10 choice of one `x<n>` string per alert for size.
 - English in the 내용 cell broke inside words (`w / p_capabilities`): `.cell-break` had `word-break: break-all`, and the
   compact table's cells `overflow-wrap: anywhere`, which lets an auto-width column shrink below a word. Both are now
   `overflow-wrap: break-word`, as the page sets.
@@ -17433,7 +17434,8 @@ review courses walk the learner's screens, so no reviewer opened the check panel
   "점검 통과"`, `12 primary buttons in one card` and `components.css .cell-break`.
 - `platform/tests/training/round/test_wargame_checks.py` holds the contract: every alert of an `answered` or `alerted`
   line is `{engine, rule, signature, count}` with the engine `ids` or `waf`. `platform/tests/seams/
-  test_engine_codes_unformatted.py` refuses platform code whose f-string joins an engine with a signature.
+  test_engine_codes_unformatted.py` refuses platform code whose f-string joins an engine with a signature, unless that
+  text only ever becomes a check line's `detail` (narrowed in the review fixes below).
 - `learnerScreens.test.tsx` and `wording.test.ts` drop their staff exemptions (`staffOnly`, `STAFF_PATH`,
   `STAFF_ONLY`); no ruling kept staff screens out of them.
 - The `orchestrate` skill's live review gets a staff course, walked whenever a change touches `front/src/panes/staff`
@@ -17646,3 +17648,41 @@ Korean; CLAUDE.md does, and nothing checked it.
   rule holds it.
 - Both messages quote the user. `platform/tests/test_guardrails.py` holds today's two English replies, the label
   reply and the rewrite that passed.
+
+## 2026-12-19 — Review fixes to the wargame check screen (user-orders #221)
+
+An independent review of the first #221 fix found six defects; each now has a test that failed before the change.
+
+- **A. Alert text matched case-sensitively.** The panel picked the alert that names a request's `expect` with
+  `signature.includes(expect)`, while the server matches lower-cased (`domain/scoring/corroborate.py` `survives`). w1's
+  `expect` `traversal` against the WAF's `Path Traversal Attack (/../)` showed no rule on a passed row and
+  `signature에 'traversal' 있는 알림 없음` on a failed one. `namesExpected` in `front/src/panes/staff/wargameDocument.ts`
+  holds the rule once for the front end: the check's passed and failed rows and the try table's bold signature.
+- **B. The mock check kept the old alert form.** `front/mock/data/w1-check.json` and `w2-check.json` still held
+  `{"alert": "ids …", "count"}`, so the dev server's check rows named no rule. Both are split into engine, rule and
+  signature as `checks.structured` reads a stored check back, and `mock/fixtures/staff-wargames.ts` adds the variant
+  `check-failed`. `npm run layout` now opens `/staff/wargames/w2` with both, opens every group and fails on an alert
+  row without engine and rule, a passed attack row that names no alert, a header sharing a word with its group's
+  title and a cell whose text overflows; with the old mock it failed on `passed row "회원가입 요청에 관리자 권한을 끼워
+  넣는 권한 상승" names no alert`.
+- **C. The operator line lost the engine.** `alerts_said` wrote `9000001 SQLi attempt - URI`; it again writes
+  `ids 9000001 SQLi attempt - URI`, as `bin/cloud` printed before. `test_engine_codes_unformatted.py` now lets an
+  f-string join an engine with a signature only when its text reaches nothing but a check line's `detail` (the third
+  argument of `add` or `line`, `detail=`, or a name `detail`), through any function whose every call does the same.
+- **D. Table headers repeated the group's word.** `요청` under `정상 요청 응답` and `공격 요청 알림`, `목표` under `공격으로
+  목표 탈취`, `항목` under `range 준비`. The first column has no header, and `Table` draws no header row when no column
+  has a label, so a passed group is a plain list. The staff screen guard compares by word, not the whole title, and
+  looks at buttons, badges, table headers, headings, `<details>` summaries and nested group labels; it took the
+  `<details>` summary with its count before, so it never matched there. Choice chips (`HTTP 요청`, `도구`) are values,
+  not titles, and are left out.
+- **E. Add buttons said three things.** `목표` had `추가`, the request lists `요청 추가`, mission steps `단계 추가`. Every
+  add button says `추가`, since each sits under the title that names what it adds; `wording.test.ts` holds every
+  `*_add` and `*.new` button key to it. `WARGAME-GUIDE.md` 7.2 and 7.3 say which title the button is under.
+- **F. One state, two wordings.** The list said `버전 3 점검 통과`, the editor `버전 3 통과`. Both now take the word from
+  `checkStateWord`: `통과`, `실패`, `점검 중`, and nothing for a version not checked yet (`버전 2` alone, as the editor
+  already showed). The `check_result.*` keys and `check_state.unchecked` are gone.
+- The guard test for the old screen: `staffScreens.test.tsx` renders the check with every alert in the old one-line
+  form and must find `an alert row with no engine and rule`; it also renders both mock checks.
+
+Left out: `npm run layout` fails on `origin/dev` before this change too (`red opener console`, `waiting: rail 3
+303,62 -> 303,62 탈취 데이터`), a console rail case outside the check screen.

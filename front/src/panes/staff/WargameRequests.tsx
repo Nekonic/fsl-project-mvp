@@ -6,7 +6,7 @@ import { minutesSeconds } from "../../format";
 import { useSecondsWhile } from "../../elapsed";
 import { textUnder } from "./document";
 import {
-  blankEntry, commandOf, commandText, entrySummary, requestOf, requestText, type HttpRequest, type Objective, type RequestEntry, type TriedAlert,
+  blankEntry, commandOf, commandText, entrySummary, namesExpected, requestOf, requestText, type HttpRequest, type Objective, type RequestEntry, type TriedAlert,
   type TriedKind, type TryAnswer, type WargameDocument,
 } from "./wargameDocument";
 import { tryKey, type TryHeld } from "./wargameRange";
@@ -207,7 +207,7 @@ export function TryAnswerView({ kind, answer, expect, onPick }: TryAnswerViewPro
   const columns: Column<TriedAlert>[] = [
     { key: "engine", label: t("staff.wargame.alert_col.engine"), kind: "nowrap", cell: (alert) => tFor("engine", alert.engine) },
     { key: "rule", label: t("staff.wargame.alert_col.rule"), kind: "mono", cell: (alert) => alert.rule },
-    { key: "signature", label: t("staff.wargame.alert_col.signature"), kind: "wrap", cell: (alert) => (expect && alert.signature.includes(expect) ? <Text strong>{alert.signature}</Text> : alert.signature) },
+    { key: "signature", label: t("staff.wargame.alert_col.signature"), kind: "wrap", cell: (alert) => (expect && namesExpected(alert.signature, expect) ? <Text strong>{alert.signature}</Text> : alert.signature) },
     { key: "count", label: t("staff.wargame.alert_col.count"), kind: "num", cell: (alert) => t("staff.wargame.try.count", { count: alert.count }) },
     ...(kind === "attack" ? [{ key: "pick", label: "", kind: "end" as const, cell: (alert: TriedAlert) => <Button small onClick={() => onPick(alert)}>{t("staff.wargame.pick")}</Button> }] : []),
   ];

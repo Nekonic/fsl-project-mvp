@@ -188,15 +188,21 @@
     "expect": "SQL",
     "alerts": [
      {
-      "alert": "ids 9000001 SQLi attempt - URI",
+      "engine": "ids",
+      "rule": "9000001",
+      "signature": "SQLi attempt - URI",
       "count": 1
      },
      {
-      "alert": "waf 942100 SQL Injection Attack Detected via libinjection",
+      "engine": "waf",
+      "rule": "942100",
+      "signature": "SQL Injection Attack Detected via libinjection",
       "count": 1
      },
      {
-      "alert": "waf 949110 Inbound Anomaly Score Exceeded (Total Score: 5)",
+      "engine": "waf",
+      "rule": "949110",
+      "signature": "Inbound Anomaly Score Exceeded (Total Score: 5)",
       "count": 1
      }
     ]
@@ -212,11 +218,15 @@
     "expect": "SQL",
     "alerts": [
      {
-      "alert": "waf 942100 SQL Injection Attack Detected via libinjection",
+      "engine": "waf",
+      "rule": "942100",
+      "signature": "SQL Injection Attack Detected via libinjection",
       "count": 1
      },
      {
-      "alert": "waf 949110 Inbound Anomaly Score Exceeded (Total Score: 5)",
+      "engine": "waf",
+      "rule": "949110",
+      "signature": "Inbound Anomaly Score Exceeded (Total Score: 5)",
       "count": 1
      }
     ]
@@ -232,23 +242,33 @@
     "expect": "SQL",
     "alerts": [
      {
-      "alert": "ids 9000001 SQLi attempt - URI",
+      "engine": "ids",
+      "rule": "9000001",
+      "signature": "SQLi attempt - URI",
       "count": 1
      },
      {
-      "alert": "waf 942100 SQL Injection Attack Detected via libinjection",
+      "engine": "waf",
+      "rule": "942100",
+      "signature": "SQL Injection Attack Detected via libinjection",
       "count": 1
      },
      {
-      "alert": "waf 942190 Detects MSSQL code execution and information gathering attempts",
+      "engine": "waf",
+      "rule": "942190",
+      "signature": "Detects MSSQL code execution and information gathering attempts",
       "count": 1
      },
      {
-      "alert": "waf 942270 Looking for basic sql injection. Common attack string for mysql, oracle and others",
+      "engine": "waf",
+      "rule": "942270",
+      "signature": "Looking for basic sql injection. Common attack string for mysql, oracle and others",
       "count": 1
      },
      {
-      "alert": "waf 949110 Inbound Anomaly Score Exceeded (Total Score: 15)",
+      "engine": "waf",
+      "rule": "949110",
+      "signature": "Inbound Anomaly Score Exceeded (Total Score: 15)",
       "count": 1
      }
     ]
@@ -264,15 +284,21 @@
     "expect": "SQL",
     "alerts": [
      {
-      "alert": "ids 9000001 SQLi attempt - URI",
+      "engine": "ids",
+      "rule": "9000001",
+      "signature": "SQLi attempt - URI",
       "count": 12
      },
      {
-      "alert": "ids 9000003 XSS attempt - script tag or event handler",
+      "engine": "ids",
+      "rule": "9000003",
+      "signature": "XSS attempt - script tag or event handler",
       "count": 1
      },
      {
-      "alert": "ids 9000004 path traversal attempt",
+      "engine": "ids",
+      "rule": "9000004",
+      "signature": "path traversal attempt",
       "count": 1
      }
     ]
@@ -288,15 +314,21 @@
     "expect": "SQL",
     "alerts": [
      {
-      "alert": "ids 9000001 SQLi attempt - URI",
+      "engine": "ids",
+      "rule": "9000001",
+      "signature": "SQLi attempt - URI",
       "count": 12
      },
      {
-      "alert": "ids 9000003 XSS attempt - script tag or event handler",
+      "engine": "ids",
+      "rule": "9000003",
+      "signature": "XSS attempt - script tag or event handler",
       "count": 1
      },
      {
-      "alert": "ids 9000004 path traversal attempt",
+      "engine": "ids",
+      "rule": "9000004",
+      "signature": "path traversal attempt",
       "count": 1
      }
     ]
@@ -312,15 +344,21 @@
     "expect": "SQL",
     "alerts": [
      {
-      "alert": "ids 9000001 SQLi attempt - URI",
+      "engine": "ids",
+      "rule": "9000001",
+      "signature": "SQLi attempt - URI",
       "count": 12
      },
      {
-      "alert": "ids 9000003 XSS attempt - script tag or event handler",
+      "engine": "ids",
+      "rule": "9000003",
+      "signature": "XSS attempt - script tag or event handler",
       "count": 1
      },
      {
-      "alert": "ids 9000004 path traversal attempt",
+      "engine": "ids",
+      "rule": "9000004",
+      "signature": "path traversal attempt",
       "count": 1
      }
     ]
@@ -336,7 +374,9 @@
     "expect": "SQL",
     "alerts": [
      {
-      "alert": "ids 9000001 SQLi attempt - URI",
+      "engine": "ids",
+      "rule": "9000001",
+      "signature": "SQLi attempt - URI",
       "count": 15
      }
     ]
@@ -352,15 +392,21 @@
     "expect": "SQL",
     "alerts": [
      {
-      "alert": "ids 9000001 SQLi attempt - URI",
+      "engine": "ids",
+      "rule": "9000001",
+      "signature": "SQLi attempt - URI",
       "count": 12
      },
      {
-      "alert": "ids 9000003 XSS attempt - script tag or event handler",
+      "engine": "ids",
+      "rule": "9000003",
+      "signature": "XSS attempt - script tag or event handler",
       "count": 1
      },
      {
-      "alert": "ids 9000004 path traversal attempt",
+      "engine": "ids",
+      "rule": "9000004",
+      "signature": "path traversal attempt",
       "count": 1
      }
     ]
@@ -376,15 +422,21 @@
     "expect": "SQL",
     "alerts": [
      {
-      "alert": "ids 9000001 SQLi attempt - URI",
+      "engine": "ids",
+      "rule": "9000001",
+      "signature": "SQLi attempt - URI",
       "count": 12
      },
      {
-      "alert": "ids 9000003 XSS attempt - script tag or event handler",
+      "engine": "ids",
+      "rule": "9000003",
+      "signature": "XSS attempt - script tag or event handler",
       "count": 1
      },
      {
-      "alert": "ids 9000004 path traversal attempt",
+      "engine": "ids",
+      "rule": "9000004",
+      "signature": "path traversal attempt",
       "count": 1
      }
     ]
@@ -400,27 +452,39 @@
     "expect": "XSS",
     "alerts": [
      {
-      "alert": "ids 9000003 XSS attempt - script tag or event handler",
+      "engine": "ids",
+      "rule": "9000003",
+      "signature": "XSS attempt - script tag or event handler",
       "count": 1
      },
      {
-      "alert": "waf 941100 XSS Attack Detected via libinjection",
+      "engine": "waf",
+      "rule": "941100",
+      "signature": "XSS Attack Detected via libinjection",
       "count": 1
      },
      {
-      "alert": "waf 941110 XSS Filter - Category 1: Script Tag Vector",
+      "engine": "waf",
+      "rule": "941110",
+      "signature": "XSS Filter - Category 1: Script Tag Vector",
       "count": 1
      },
      {
-      "alert": "waf 941160 NoScript XSS InjectionChecker: HTML Injection",
+      "engine": "waf",
+      "rule": "941160",
+      "signature": "NoScript XSS InjectionChecker: HTML Injection",
       "count": 1
      },
      {
-      "alert": "waf 941390 Javascript method detected",
+      "engine": "waf",
+      "rule": "941390",
+      "signature": "Javascript method detected",
       "count": 1
      },
      {
-      "alert": "waf 949110 Inbound Anomaly Score Exceeded (Total Score: 20)",
+      "engine": "waf",
+      "rule": "949110",
+      "signature": "Inbound Anomaly Score Exceeded (Total Score: 20)",
       "count": 1
      }
     ]
@@ -436,23 +500,33 @@
     "expect": "XSS",
     "alerts": [
      {
-      "alert": "waf 941100 XSS Attack Detected via libinjection",
+      "engine": "waf",
+      "rule": "941100",
+      "signature": "XSS Attack Detected via libinjection",
       "count": 1
      },
      {
-      "alert": "waf 941120 XSS Filter - Category 2: Event Handler Vector",
+      "engine": "waf",
+      "rule": "941120",
+      "signature": "XSS Filter - Category 2: Event Handler Vector",
       "count": 1
      },
      {
-      "alert": "waf 941160 NoScript XSS InjectionChecker: HTML Injection",
+      "engine": "waf",
+      "rule": "941160",
+      "signature": "NoScript XSS InjectionChecker: HTML Injection",
       "count": 1
      },
      {
-      "alert": "waf 941390 Javascript method detected",
+      "engine": "waf",
+      "rule": "941390",
+      "signature": "Javascript method detected",
       "count": 1
      },
      {
-      "alert": "waf 949110 Inbound Anomaly Score Exceeded (Total Score: 20)",
+      "engine": "waf",
+      "rule": "949110",
+      "signature": "Inbound Anomaly Score Exceeded (Total Score: 20)",
       "count": 1
      }
     ]
@@ -468,19 +542,27 @@
     "expect": "traversal",
     "alerts": [
      {
-      "alert": "ids 9000004 path traversal attempt",
+      "engine": "ids",
+      "rule": "9000004",
+      "signature": "path traversal attempt",
       "count": 1
      },
      {
-      "alert": "waf 930100 Path Traversal Attack (/../) or (/.../)",
+      "engine": "waf",
+      "rule": "930100",
+      "signature": "Path Traversal Attack (/../) or (/.../)",
       "count": 1
      },
      {
-      "alert": "waf 930110 Path Traversal Attack (/../) or (/.../)",
+      "engine": "waf",
+      "rule": "930110",
+      "signature": "Path Traversal Attack (/../) or (/.../)",
       "count": 1
      },
      {
-      "alert": "waf 949110 Inbound Anomaly Score Exceeded (Total Score: 10)",
+      "engine": "waf",
+      "rule": "949110",
+      "signature": "Inbound Anomaly Score Exceeded (Total Score: 10)",
       "count": 1
      }
     ]

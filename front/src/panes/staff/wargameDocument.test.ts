@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { t } from "../../strings";
 import {
-  alertName, blankEntry, blankWargame, builtWargame, checkFinding, checkGroupOf, checkLineName, commandOf, commandText, judgeFilesOf, nextWargameId, requestOf, requestText, siteDomain,
+  alertName, blankEntry, blankWargame, builtWargame, checkFinding, namesExpected, checkGroupOf, checkLineName, commandOf, commandText, judgeFilesOf, nextWargameId, requestOf, requestText, siteDomain,
   SITE_PORTS, triedEntry, wargameDraftOf, wargameFieldName, type CheckLine, type HttpRequest, type RequestEntry, type WargameDocument,
 } from "./wargameDocument";
 
@@ -129,5 +129,18 @@ describe("wargame document", () => {
     for (const note of ["seconds", "values", "lost_before", "answered", "alerted", "taken", "not_taken", "not_aimed", "check_printed", "check_not_printed", "owner_mode", "ssh_exit", "raw", ""]) {
       expect(text(line("objective_lost", note, { seconds: "+0.1", count: 1, accounts: [], objectives: [], status: 200, alerts: [anomaly], expect: "x", requests: [], owner: "app", mode: "755", exit_code: 255 }))).not.toMatch(/[a-z]{4,} [a-z]{3,}/);
     }
+  });
+
+  it("matches a request's expected text in an alert's signature ignoring case, as the server's survives does", () => {
+    const w1 = EXAMPLES[0]!.document;
+    const traversal = w1.attack_requests.find((entry) => entry.name === "board-path-traversal-static")!;
+    const waf = { engine: "waf", rule: "930100", signature: "Path Traversal Attack (/../)", count: 1 };
+    const anomaly = { engine: "waf", rule: "949110", signature: "Inbound Anomaly Score Exceeded", count: 1 };
+    const line = (passed: boolean): CheckLine => ({ code: "attack_alerted", subject: traversal.name, passed, detail: "", note: "alerted", params: { expect: traversal.expect, alerts: [waf, anomaly] } } as CheckLine);
+    expect(traversal.expect).toBe("traversal");
+    expect(checkFinding(line(true), w1).alerts).toEqual([waf]);
+    expect(checkFinding(line(false), w1).text).toBe(t("staff.wargame.check_note.benign_too"));
+    expect(namesExpected("SQL injection attempt", "sql")).toBe(true);
+    expect(namesExpected("XSS attempt", "sql")).toBe(false);
   });
 });

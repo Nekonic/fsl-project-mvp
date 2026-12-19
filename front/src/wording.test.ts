@@ -368,6 +368,12 @@ describe("button labels", () => {
     expect(tooLong).toEqual([]);
   });
 
+  it("say 추가 alone on every add button, since each sits under the title that names what it adds", () => {
+    const adds = BUTTON_KEYS.filter((key) => /(_add|\.new)$/.test(key));
+    expect(adds.length).toBeGreaterThan(4);
+    expect(adds.filter((key) => t(key) !== "추가").map((key) => `${key}: ${t(key)}`)).toEqual([]);
+  });
+
   it("name what a second press confirms, never a bare 확인", () => {
     const bare = BUTTON_KEYS.filter((key) => key.endsWith("_confirm") && !/\S\s+확인$/.test(t(key)));
     expect(bare).toEqual([]);

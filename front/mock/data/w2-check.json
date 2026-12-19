@@ -128,7 +128,9 @@
     "expect": "[administrator]",
     "alerts": [
      {
-      "alert": "ids 9000201 WordPress privilege escalation - wp_capabilities[administrator] or an accented look-alike key in registration form",
+      "engine": "ids",
+      "rule": "9000201",
+      "signature": "WordPress privilege escalation - wp_capabilities[administrator] or an accented look-alike key in registration form",
       "count": 1
      }
     ]
@@ -144,7 +146,9 @@
     "expect": "users_can_register",
     "alerts": [
      {
-      "alert": "ids 9000202 WordPress option change via admin-ajax - users_can_register",
+      "engine": "ids",
+      "rule": "9000202",
+      "signature": "WordPress option change via admin-ajax - users_can_register",
       "count": 1
      }
     ]
@@ -160,7 +164,9 @@
     "expect": "rbsm_submit_post",
     "alerts": [
      {
-      "alert": "ids 9000203 WordPress post overwrite - rbsm_submit_post with an existing postId",
+      "engine": "ids",
+      "rule": "9000203",
+      "signature": "WordPress post overwrite - rbsm_submit_post with an existing postId",
       "count": 1
      }
     ]

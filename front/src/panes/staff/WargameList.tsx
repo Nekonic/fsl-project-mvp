@@ -2,10 +2,10 @@ import { useEffect, useState } from "preact/hooks";
 import { api, ApiError } from "../../api/client";
 import { useResource } from "../../api/hooks";
 import { to } from "../../links";
-import { t, tFor, type ShownError } from "../../strings";
+import { t, type ShownError } from "../../strings";
 import { ErrorNotice, Loading, PickList } from "../../ui";
 import { readJsonFile } from "./document";
-import type { WargameBody, WargameLine } from "./wargameDocument";
+import { checkStateWord, type WargameBody, type WargameLine } from "./wargameDocument";
 
 export interface WargameListProps {
   current: string | null;
@@ -16,7 +16,7 @@ export function wargameLineSub(line: Pick<WargameLine, "version" | "passed_versi
   const version = line.version;
   const running = (version?.check_result as { state?: string } | null | undefined)?.state === "running";
   const latest = version
-    ? `${t("staff.wargame.version", { number: version.number })} ${tFor("staff.wargame.check_state", running ? "running" : version.check_state)}`
+    ? [t("staff.wargame.version", { number: version.number }), checkStateWord(running ? "running" : version.check_state)].filter(Boolean).join(" ")
     : "";
   const passed = line.passed_version !== null && line.passed_version !== version?.number ? t("staff.wargame.passed_version", { number: line.passed_version }) : "";
   return [latest, passed].filter(Boolean);

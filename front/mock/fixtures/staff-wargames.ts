@@ -37,6 +37,22 @@ function line(id: string): Line {
   return { ...rest, deleted: null, waf_files: WAF_FILES };
 }
 
+const ANOMALY = "Inbound Anomaly Score Exceeded (Total Score: 5)";
+
+function failedCheck(check: Check): Check {
+  const firstOf = (code: string) => check.lines.findIndex((one) => one.code === code);
+  const benign = firstOf("benign_answered") + 1;
+  const attack = firstOf("attack_alerted") + 1;
+  const objective = firstOf("objective_lost");
+  const lines = check.lines.map((one, index): Check["lines"][number] => {
+    if (index === benign) return { ...one, passed: false, detail: "403, expected 200", params: { status: 403, expected_status: 200, alerts: [{ engine: "waf", rule: "949110", signature: ANOMALY, count: 2 }] } };
+    if (index === attack) return { ...one, passed: false, params: { ...one.params, alerts: [{ engine: "waf", rule: "949110", signature: ANOMALY, count: 1 }] } };
+    if (index === objective) return { ...one, passed: false, note: "check_not_printed" };
+    return one;
+  });
+  return { ...check, version: check.version + 1, check_state: "failed", state: "failed", lines };
+}
+
 const now = () => new Date().toISOString();
 const later = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
 
@@ -91,6 +107,7 @@ const BENIGN_ANSWER: TryAnswer = {
 
 export const fixtures = [
   reply("get", "/api/staff/wargames/", [line("w1"), line("w2")]),
+  reply("get", "/api/staff/wargames/", [line("w1"), { ...line("w2"), revision: 2, version: { number: 2, saved: SAVED, author: "admin", check_state: "failed", check_result: null } }], { variant: "check-failed" }),
   reply("get", "/api/staff/images/", images),
   reply("get", "/api/staff/wargames/{wargame_id}/", ({ params }) => stored(params.wargame_id ?? "w1")),
   reply("put", "/api/staff/wargames/{wargame_id}/", ({ params, body }) => ({ ...stored(params.wargame_id ?? "w1"), ...(body?.wargame ?? {}), document: body?.document ?? null, revision: 2 })),
@@ -99,6 +116,7 @@ export const fixtures = [
   refuse("delete", "/api/staff/wargames/{wargame_id}/", 409, [{ path: "", code: "in_use" }], { variant: "wargame-in-use" }),
   reply("get", "/api/staff/wargames/{wargame_id}/export/", ({ params }) => examples[params.wargame_id ?? "w1"] ?? w1),
   reply("get", "/api/staff/wargames/{wargame_id}/check/", ({ params }) => checks[params.wargame_id ?? "w1"] ?? w1Check as Check),
+  reply("get", "/api/staff/wargames/{wargame_id}/check/", ({ params }) => failedCheck(checks[params.wargame_id ?? "w1"] ?? w1Check as Check), { variant: "check-failed" }),
   reply("post", "/api/staff/wargames/{wargame_id}/check/", ({ params }) => ({ wargame: params.wargame_id ?? "w1", version: 1, allocation: 1490 }), { status: 202 }),
   reply("get", "/api/staff/wargames/{wargame_id}/range/", ({ params }) => range(params.wargame_id ?? "w1", "ready")),
   reply("get", "/api/staff/wargames/{wargame_id}/range/", ({ params }) => range(params.wargame_id ?? "w1", "building"), { variant: "range-building" }),

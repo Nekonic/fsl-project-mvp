@@ -376,13 +376,21 @@ function benignFinding(line: CheckLine): CheckFinding {
   return { text: parts.join(", "), alerts, signatures: true };
 }
 
+export function checkStateWord(state: string): string {
+  return state === "unchecked" ? "" : tFor("staff.wargame.check_state", state);
+}
+
+export function namesExpected(signature: string, expect: string): boolean {
+  return signature.toLowerCase().includes(expect.toLowerCase());
+}
+
 function attackFinding(line: CheckLine): CheckFinding {
   const params = paramsOf(line);
   const expect = typeof params.expect === "string" ? params.expect : "";
   const alerts = checkAlertsOf(params);
-  if (line.passed) return { text: "", alerts: expect ? alerts.filter((alert) => alert.signature.includes(expect)) : alerts, signatures: false };
+  if (line.passed) return { text: "", alerts: expect ? alerts.filter((alert) => namesExpected(alert.signature, expect)) : alerts, signatures: false };
   if (!alerts.length) return { text: t("staff.wargame.check_note.no_alert"), alerts, signatures: true };
-  const named = expect && !alerts.some((alert) => alert.signature.includes(expect));
+  const named = expect && !alerts.some((alert) => namesExpected(alert.signature, expect));
   return { text: named ? t("staff.wargame.check_note.expect_missing", { expect }) : t("staff.wargame.check_note.benign_too"), alerts, signatures: true };
 }
 

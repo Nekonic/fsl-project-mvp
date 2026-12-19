@@ -275,6 +275,55 @@ async function rangeRun(browser, base, variant) {
   return { name: `range page ${variant || "default"}`, problems, changes: [] };
 }
 
+const CHECK_VARIANTS = [["staff-check", "staff-w2-check-open"], ["check-failed", "staff-w2-check-failed"]];
+const ATTACK_GROUP = STRINGS["staff.wargame.check_group.attack_alerted"];
+
+function checkPanelFindings(attackGroup) {
+  const found = [];
+  const wordsOf = (text) => text.split(/\s+/).filter((word) => /[가-힣]{2,}|[A-Za-z]{3,}/.test(word));
+  for (const group of document.querySelectorAll("details.check-group")) {
+    const title = group.querySelector(".check-group-title")?.textContent?.trim() ?? "";
+    const words = new Set(wordsOf(title));
+    for (const head of group.querySelectorAll("th")) {
+      const text = head.textContent.trim();
+      if (wordsOf(text).some((word) => words.has(word))) found.push(`group "${title}": header "${text}" repeats the group's word`);
+    }
+    for (const cell of group.querySelectorAll("td")) {
+      if (cell.scrollWidth > cell.clientWidth + 1) found.push(`group "${title}": "${cell.textContent.trim().slice(0, 40)}" overflows its cell`);
+    }
+    if (title === attackGroup) {
+      for (const row of group.querySelectorAll("tbody tr")) {
+        const failed = row.querySelector(".tone-danger") !== null;
+        if (!failed && !row.querySelector(".check-alert-name")) found.push(`group "${title}": passed row "${row.cells[0]?.textContent.trim()}" names no alert`);
+      }
+    }
+  }
+  for (const name of document.querySelectorAll(".check-alert-name")) {
+    if (!/^(IDS|WAF) \S+/.test(name.textContent.trim())) found.push(`an alert row with no engine and rule: "${name.textContent.trim()}"`);
+  }
+  if (!document.querySelector("details.check-group")) found.push("no check group rendered");
+  return found;
+}
+
+async function staffCheckRun(browser, base, variant, shot) {
+  const context = await contextFor(browser, base, variant, false);
+  const page = await context.newPage();
+  await page.goto(`${base}/staff/wargames/w2`);
+  const problems = [];
+  await page.waitForSelector("details.check-group", { timeout: 10_000 }).catch(() => problems.push("staff check: no check group within 10 s"));
+  await page.evaluate(() => { for (const group of document.querySelectorAll("details.check-group")) group.open = true; });
+  await page.waitForTimeout(300);
+  problems.push(...await page.evaluate(checkPanelFindings, ATTACK_GROUP));
+  const panel = page.locator(".check-groups");
+  if (shotsAt && await panel.count()) {
+    mkdirSync(shotsAt, { recursive: true });
+    await panel.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(shotsAt, `${shot}.png`), fullPage: true });
+  }
+  await context.close();
+  return { name: `staff wargame check ${variant}`, problems, changes: [] };
+}
+
 function report(runs) {
   let failed = false;
   for (const run of runs) {
@@ -297,6 +346,7 @@ try {
     ...SIDES.flatMap(([colour, side]) => SEATS.map((seat) => consoleRun(browser, base, colour, side, seat))),
     ...SIDES.flatMap(([colour, side]) => SEATS.map((seat) => resultRun(browser, base, colour, side, seat))),
     ...RANGE_VARIANTS.map((variant) => rangeRun(browser, base, variant)),
+    ...CHECK_VARIANTS.map(([variant, shot]) => staffCheckRun(browser, base, variant, shot)),
     resultFirstPaint(browser, base).then(() => ({ name: "result first paint shot", problems: [], changes: [] })),
   ]);
   const firstPaints = SIDES.flatMap(([colour, side]) => SEATS.flatMap((seat) => FIRST_PAINT_STEPS.map((step) => () => headerFirstPaint(browser, base, colour, side, seat, step))));
