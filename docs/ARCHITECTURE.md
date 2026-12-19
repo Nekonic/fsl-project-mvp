@@ -60,15 +60,15 @@
 
 | 용어 | 뜻 |
 |---|---|
-| range | 할당 하나에 주는 VM 묶음. `pvp`면 두 플레이어가 함께 씀. VM 네 개(kali, waf, infra, target)와 LAN 네 개로 된 Heat stack `cr-slot-N` 하나 |
+| range | 할당 하나에 주는 VM 묶음. `pvp`면 두 플레이어가 함께 씀. VM 4개(kali, waf, infra, target)와 LAN 4개로 된 Heat stack `cr-slot-N` 하나 |
 | slot | `cr-slot-N`의 N. range를 다시 만들어도 다시 쓰는 번호. Kibana space `soc-logs-N`, 로그 인덱스 `logs-N-*`도 이 번호를 씀 |
 | pool | 누르기 전에 워게임별로 띄워 두는 range(`compute.pool`, 기본 0개). 있으면 할당을 열 때 여기서 먼저 줌 |
-| 할당(`Allocation`) | range 하나를 운영자에게 준 것. KYPO의 sandbox allocation에서 온 이름. 용도는 `round`(라운드), `check`(워게임 버전 점검), `try`(보내 보기의 작성용 range). 닫히거나 만료되면 stack을 지움 |
+| 할당(`Allocation`) | 운영자에게 range 하나를 내준 기록. KYPO의 sandbox allocation에서 온 이름. 용도는 `round`(라운드), `check`(워게임 버전 점검), `try`(보내 보기의 작성용 range). 닫히거나 만료되면 stack을 지움 |
 | 운영자 | 할당을 연 사람(`Allocation.opened_by`)이나 스태프 |
 | 워게임 | target 이미지 하나 위에 목표, 정상 요청, 공격 요청, 센서 시작 룰을 얹은 번호 붙은 구성. id는 `w1`~`w50`(지금 `w1` 게시판, `w2` 기업 사이트)이고 새 워게임은 비어 있는 가장 작은 번호를 받음. 문제나 라운드에 한 번도 쓰이지 않은 워게임은 지우면 행이 없어져 번호가 다시 비고, 쓰인 적 있는 워게임은 지워도 행이 남아 번호를 다시 쓰지 않음. DB의 `Wargame`(이름, 한 줄 소개, 설명, `revision`)과 그 버전 `WargameVersion`(문서 하나, 점검 상태)이 정의함. 문제와 학습자 목록은 통과한(`passed`) 마지막 버전을 씀 |
 | 워게임 문서 | 한 버전의 JSON 문서. `image`, `port`, `judge_files`, `ids_rules`, `objectives`, `benign_requests`, `attack_requests`, `missions`. 검사는 `domain/wargames.py`. 내보내기 형식은 `{"wargame": {이름, 한 줄 소개, 설명}, "document": {…}}`이고 예제가 `wargames/w1/wargame.json`, `wargames/w2/wargame.json` |
-| 목표(objective) | 대상 앱에서 공격자가 가져가거나 바꾸려는 것. 워게임 문서의 `objectives`에 선언. 잃었는지는 대상의 정답 데이터가 정함. w1은 비밀번호 해시, w2는 MySQL 바이너리 로그 |
-| 문제(`Problem`) | 스태프가 DB에 쓰는 라운드 문제. 라운드 설정(`RoundSetup`)을 가짐. 봇 매치업 라운드에만 씀. `pvp` 라운드는 문제 없이(`Round.problem`이 비어 있음) 워게임의 목표와 케이스로 진행 |
+| 목표(objective) | 대상 앱에서 공격자가 가져가거나 바꾸려는 데이터. 워게임 문서의 `objectives`에 선언. 잃었는지는 대상의 정답 데이터가 정함. w1은 비밀번호 해시, w2는 MySQL 바이너리 로그 |
+| 문제(`Problem`) | 스태프가 DB에 쓰는 라운드 문제. 라운드 설정(`RoundSetup`)을 가짐. 봇 매치업 라운드에만 씀. `pvp`와 `sandbox` 라운드는 문제 없이(`Round.problem`이 비어 있음) 워게임의 목표와 케이스로 진행 |
 | 라운드(`Round`) | 용도가 `round`인 할당 위에서 도는 한 판. 단계는 `created → starting → running → ended` |
 | 플레이어(`Player`) | 라운드의 공격 쪽이나 방어 쪽을 맡은 사람(`human`)이나 봇(`bot`). 봇 플레이어는 플레이어 토큰을 가짐 |
 | 매치업 | `pvp`는 사람끼리, `def_vs_bot`은 사람이 방어하고 AI 봇이 공격, `atk_vs_bot`은 사람이 공격하고 AI 봇이 방어, `sandbox`는 한 사람이 공격과 방어를 모두 맡음 |
@@ -248,8 +248,11 @@ bin/
   cloud                       클라우드 전체. 스태프 range API를 bots/rest.py로 호출
   platform-rebuild            플랫폼 VM 재구축. 준비 확인만 urllib로 /api/auth/csrf/를 직접 찌름(bots/rest.py 안 거침)
   backup  prune               DB 백업(pg_dump custom format), 복원(--restore), 닫힌 할당 정리
+  facts                       origin/dev, 플랫폼 VM, API에서 지금 상태를 읽어 ~/.cache/fsl-work/facts.txt에 씀
+  orders-check                user-orders.md의 끝남 줄마다 적힌 검사를 돌림
+  release-check               release 스킬을 거치지 않은 버전 태그를 거부함
   fetch-geoip                 Elasticsearch ingest-geoip DB(GeoLite2-City)를 deploy/elastic/ingest-geoip/에 받음
-  pick-origins                platform/sandbox/declaration.yaml의 internet origins 블록 중 ranking 줄과 나라별 출발지 줄을 Cloudflare Radar 비율로 다시 만들어 출력. 크롤러와 스캐너 운영사 줄(`operator`가 있는 줄)은 만들지 않으므로 붙여 넣을 때 그대로 둠. 비율을 새로 받을 때만 돌리고 출력은 손으로 붙여 넣음
+  pick-origins                platform/sandbox/declaration.yaml의 internet origins 블록 중 ranking 줄과 나라별 출발지 줄을 Cloudflare Radar 비율로 다시 만들어 출력. 크롤러와 스캐너 운영사 줄(`operator`가 있는 줄)은 만들지 않으므로 붙여 넣을 때 declaration.yaml에 있는 그 줄은 지우지 않음. 비율을 새로 받을 때만 돌리고 출력은 손으로 붙여 넣음
 platform/                     패키지 아님. manage.py와 pytest의 작업 디렉터리
   cr/          settings.py(CR_DB_HOST가 있으면 PostgreSQL, 없으면 SQLite)  logtime.py(로그 시각 UTC+9)  slow_requests.py(3초 넘은 요청을 로그에 남김)  passwords.py(비밀번호 해시, OWASP 최소 설정 Argon2id; 예전 PBKDF2 해시는 다음 로그인 때 바꿈)  urls.py  wsgi.py  schema.py(쪽별 스키마)
                secure_cookies.py(HTTPS 요청의 응답 쿠키에 secure를 붙임)
@@ -259,10 +262,10 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                errors.py    DomainError와 하위 클래스, 오류 코드
                handler.py   DRF 예외 처리기. 오류 형태 하나
                strings.py   strings/server.json 읽기
-  domain/      types.py  traffic.py(공용 고객 파일 검사, 고객 배분, limit_req 하한)  verdicts.py(룰 테스트 결과표, 저장만 함)
+  domain/      types.py  traffic.py(공용 고객 파일 검사, 고객 배분, limit_req 하한)  verdicts.py(룰 테스트 결과표, 저장만 함)  wargames.py(워게임 문서와 내보내기 형식 검사)
                problems.py(문제 검증)  round_rules.py(매치업, 단계, 종료 조건)
                missions.py(미션 단계의 검사 형식, 기록으로 단계 완료 판정, 워게임 기본 단계는 sandbox에서만, 문제가 정한 단계는 모든 대전 방식에서 보임)
-               addresses.py(라운드마다 출발지·고객 주소 무작위 추첨)
+               addresses.py(라운드마다 출발지 주소와 고객 주소를 무작위로 뽑음)
                bots.py(봇 난이도)
                scoring/  correlate.py  metrics.py(케이스별 알림과 corroborated, 출발지별 자유 행동)  corroborate.py  objectives.py
                          fall.py(loot로 잃은 목표의 시각: 값이 담긴 응답, 고른 행동, 제출 순)
@@ -276,7 +279,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                suricata.py  경계: 룰 파일, -T 검사, 오프라인 -r 실행, 적용, 기본 룰 적재, 패킷 캡처,
                             터미널 reload 스냅샷 읽기, 로그를 끄는 룰(config: logging) 찾기,
                             통과한 테스트 목록 쓰기, 비우기
-               crs.py       경계: WAF 파일 다섯 개 읽기, 검사, 쓰기, nginx -t, reload, 되돌리기, limit_req의 rate와 키 읽기,
+               crs.py       경계: WAF 파일 5개 읽기, 검사, 쓰기, nginx -t, reload, 되돌리기, limit_req의 rate와 키 읽기,
                             deny가 덮는 주소(nginx_denied, denied_addresses), 막을 수 있는 파일인지(can_refuse),
                             터미널 reload 스냅샷 읽기, limit_req 하한 답을 파이프에 쓰기, 임시 인스턴스로 검사와 테스트,
                             통과한 테스트 목록 쓰기, 비우기
@@ -298,12 +301,12 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
   telemetry/   Event, Detection, AlertCursor, AccessCursor, KeptRequests(판정한 라운드의 edge 요청 기록: 출발지 요청과 행동 마커가 붙은 요청)
                events.py    종류별 스키마와 보는 쪽, append, after, 라운드마다 condition 하나(append가 commit 뒤 깨움)
                stream.py    SSE 스트림의 틀(state, 이벤트 id, 30초 keep-alive, settled면 끝). 라운드 이벤트 스트림과,
-                            바뀔 때마다 state 하나만 보내는 할당·스태프 range 스트림(watched)
+                            바뀔 때마다 state 하나만 보내는 할당 스트림과 스태프 range 스트림(watched)
                elastic.py   경계: 커서 읽기(ingest 파이프라인이 붙인 `event.ingested`, 곧 Elasticsearch가 문서를 받은 시각 순서로 읽고, 받았지만 아직 검색되지 않은 문서를 위해 30초를 되돌아 읽음. `@timestamp`는 계속 사건이 난 시각. 트래픽은 `@timestamp`로 15초 전까지만), 검색마다 읽는 모듈을 `event.module`로 거름(WAF 접근 로그와 오류 로그는 읽지 않음), edge 요청 기록(`logs-edge-<slot>`), 정규화, ingest 파이프라인 등록
                alerts.py    라운드마다 AlertCursor 하나로 알림 수집과 읽기. 라운드 시작 30초 전부터 끝난 뒤 30초까지 찍힌 알림만 그 라운드에 두고(앞 라운드가 끝난 뒤 30초, 다음 라운드의 시작과는 겹치지 않음), 끝난 라운드는 그 끝까지 쪽수 제한 없이 읽음
                edge_log.py  edge 요청 기록(트래픽, 판정이 쓰는 출발지 요청과 행동 마커가 붙은 요청)
                command_log.py  kali에서 보내 온 명령 기록(auditd)을 commands-<slot> 인덱스에서 읽음
-               views.py     이벤트 피드와 그 스트림, 방어 쪽 알림 API와 트래픽 API(봇, 스태프, 테스트용, 콘솔은 트래픽의 차단된 IP만 읽음)   management/commands/  set_up_elasticsearch
+               views.py     이벤트 피드와 그 스트림, 방어 쪽 알림 API와 트래픽 API(봇, 스태프, 테스트용)   management/commands/  set_up_elasticsearch
   training/    Django 앱 하나. models.py에 Wargame부터 Mistake까지 모든 훈련 기록
     content/   wargames.py(워게임과 버전 저장, revision, 내보내기, 가져오기, 지우기, 통과한 버전 고르기)
                catalog.py(워게임 문서에서 목표, 케이스, 판정을 만들고 공용 고객 파일 읽기, limit_floor_rpm)  problems.py(중첩 문서, revision,
@@ -317,12 +320,12 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                auth.py        PlayerTokenAuthentication, IsPlayer(side), InRound, IsOperator, OnAllocation
                player_tokens.py  플레이어 토큰 해시, 발급, 회수
                views_base.py  RoundAPIView: view마다 reads_on_demand에 적은 읽기(알림 등)만 그 요청에서 함
-               deadlines.py   타이머(cr/clock.py)를 거는 곳: 라운드 제한 시간, 정상 요청 pass, 판정, 할당 만료, 시작 버림, 닫기 보류, 점검 만료, 보관 기간, slot 만들기·지우기, 봇 실행의 마감 소감 대기(660초). 플랫폼이 뜰 때 cr/wsgi.py가 저장소에서 다시 걺(arm_from_store).
+               deadlines.py   타이머(cr/clock.py)를 거는 곳: 라운드 제한 시간, 정상 요청 pass, 판정, 할당 만료, 시작 버림, 닫기 보류, 점검 만료, 보관 기간, slot 만들기와 지우기, 봇 실행의 마감 소감 대기(660초). 플랫폼이 뜰 때 cr/wsgi.py가 저장소에서 다시 걺(arm_from_store).
                               slot, 할당, range 전체가 바뀐 것을 알리는 곳(cr/changes.py: slot_changed, allocation_changed)
                watch.py       할당 스트림과 스태프 range 스트림: 바뀔 때마다 state(ready, closed, settled)를 보냄
                reloads.py     터미널 WAF reload를 받는 라운드 쪽: 버전 기록, deny 검사, 그 버전의 deny가 덮는 출발지 IP 소진,
                               정상 요청 replay(라운드마다 하나씩, scratch가 바쁘면 기다림), 실수가 나오면 이전 버전으로 되돌림
-               notices.py     박스 알림을 종류마다 처리: ready·failed는 slot 만들기, waf-reload·ids-reload는 버전 기록,
+               notices.py     박스 알림을 종류마다 처리: ready와 failed는 slot 만들기, waf-reload와 ids-reload는 버전 기록,
                               waf-floor는 하한 답, edge-loaded는 edge 집합, run-exited는 끝난 실행, request-done은 관찰.
                               slot과 종류마다 하나만 돌고 하나만 기다림. 어느 알림이든 두 reload 스냅샷을 다시 읽음
                site.py(사이트 패널 프록시)  views.py(라운드, 할당, 스태프 range API)
@@ -343,7 +346,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                ruletest.py    검사 → probe 묶음 → 오프라인 실행 → 판정표
                mistakes.py    사람 방어자의 실수(deny가 고객 주소를 덮음, 막을 수 있는 버전의 replay가 정상 요청을 막음)
                               기록과 남은 기회
-               terminal.py    방어 쪽 점프 권한 두 개(WAF, IDS)    kibana_gate.py  views_kibana.py  Kibana 게이트
+               terminal.py    방어 쪽 점프 권한 2개(WAF, IDS)    kibana_gate.py  views_kibana.py  Kibana 게이트
     management/commands/  prune  load_sqlite_store(SQLite 백업을 PostgreSQL로 한 번 옮김)
                           remove_scratch_wargame(연습으로 만든 워게임을 통째로 지우고 번호를 돌려줌)
   scoring/     ObjectiveLoss. 대상의 정답 데이터를 읽는 유일한 단위
@@ -384,7 +387,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                        MissionsEditor(문제의 미션 단계는 학습자 역할이 공격이나 둘 다일 때만, 워게임의 sandbox 미션 단계)
                        WargameList(워게임 목록, 워게임 JSON 가져오기)  WargameEditor(워게임 문서 한 장과 점검)
                        WargameRequests(정상 요청, 공격 요청, 보내 보기 응답)  wargameRange.ts(작성용 range와 점검 읽기)
-                       CheckPanel(점검 버튼과 결과: 묶음 넷, 실패한 묶음만 펼침, 알림은 엔진 이름과 룰 번호)
+                       CheckPanel(점검 버튼과 결과: 묶음 4개, 실패한 묶음만 펼침, 알림은 엔진 이름과 룰 번호)
                        wargameDocument.ts(워게임 문서 타입, 요청을 HTTP 원문으로 읽고 쓰기, 목표에서 판정 파일 계산)
                        document.ts(문제와 posture 문서의 타입, 빈 라운드 설정, 분과 초, 학습자 역할에 맞춘 Agent 난이도 이름, 워게임별 묶기)
   src/pages/   얇은 배치: 어떤 패널을 어디에 둘지. Login  Signup  Home  RoundLobby(대전 방식, Agent 난이도)
@@ -393,10 +396,10 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                Password(비밀번호 바꾸기. 바꿔야 하는 계정은 바꾸기 전까지 대부분의 API가 `password_change_required`로 거부됨)
                staff/(Wargames  Problems  Postures  Users  Range)
                roundText.ts(라운드 이름, 끝난 이유 문구)  rangeAsk.ts(range 페이지에서 고른 문제와 대전 방식을 기억)
-  src/console/ Console.tsx(layouts.ts의 선언대로 레일과 본문을 그림. 레일 항목마다 편이 있으면 블루팀·레드팀 묶음으로 그림. 오른쪽 열 없음)  Memo.tsx(본문 왼쪽 아래 둥근 버튼과 문제 메모: 제목과 요약, 누르면 본문, 레드팀이면 미션과 닫혔을 때 달성 수. 열린 칸의 편을 따름. 상태는 편마다 localStorage)  RoundHeader.tsx(라운드 머리줄. 사람 방어자의 남은 실수 기회 줄은 useMistakesFact)
+  src/console/ Console.tsx(layouts.ts의 선언대로 레일과 본문을 그림. 레일 항목에 공격이나 방어가 적혀 있으면 레드팀, 블루팀 묶음으로 그림)  Memo.tsx(본문 왼쪽 아래 둥근 버튼과 문제 메모: 제목과 요약, 누르면 본문, 레드팀이면 미션과 닫혔을 때 달성 수. 열린 칸이 공격 쪽이면 공격 메모를, 방어 쪽이면 방어 메모를 보임. 상태는 공격과 방어에 따로 localStorage에 둠)  RoundHeader.tsx(라운드 머리줄. 사람 방어자의 남은 실수 기회 줄은 useMistakesFact)
                roundOver.ts(라운드가 끝났는지와 끝난 이유를 한곳에서 판단)
-  src/shell/   AppPage.tsx(상단 메뉴와 페이지 틀)  AuthCard.tsx(로그인과 가입 카드)
-  src/api/     client.ts(CSRF 갱신, 90초 제한, slot 대기, 오류 형태)  follow.ts(라운드마다 EventSource 하나, 다시 붙으면 상태 다시 읽기, 할당 heartbeat)
+  src/shell/   AppPage.tsx(상단 메뉴와 페이지 틀)  AuthCard.tsx(로그인과 가입 카드)  Turnstile.tsx(Cloudflare Turnstile 위젯 불러오기)
+  src/api/     client.ts(CSRF 갱신, 90초 제한, slot 대기, 오류 형태)  follow.ts(라운드마다 EventSource 하나, 다시 붙으면 상태 다시 읽기, 할당 heartbeat)  watch.ts(할당 스트림과 스태프 range 스트림의 EventSource, 끊기면 다시 붙음)
                hooks.ts(useResource, useEvents 등)  serverClock.ts(응답 Date 헤더로 맞춘 서버 시각)
                schema.d.ts(생성, 커밋 안 함)
   src/         layouts.ts(공격 콘솔, 방어 콘솔, sandbox 콘솔의 레일 순서)  routes.ts(경로 표)  nav.ts(상단 메뉴 표)
@@ -428,11 +431,14 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
 
 바깥 시스템 하나는 파일 하나만 압니다. 그래서 한 부분을 하루 안에 갈아 끼울 수 있습니다.
 `platform/tests/seams/test_isolation_seams.py`가 경계마다 패턴 하나를 두고 `platform/`, `front/src`, `bots/`,
-`test/`, `bin/`을 훑습니다. 테스트는 세 경우에 실패합니다.
+`test/`, `bin/`을 훑습니다. 테스트가 실패하는 경우는 다음과 같습니다.
 
 1. 패턴이 주인 파일과 아래 예외 밖에서 나올 때
 2. 주인 파일에서 패턴이 사라졌을 때
 3. 예외 목록이 `CLAUDE.md`의 목록과 다를 때
+4. 예외 파일에서 그 예외에 허용된 경계의 패턴이 더는 나오지 않을 때
+5. 예외 목록의 파일이 저장소에 없을 때
+6. `CLAUDE.md`의 예외 문단이 그 예외에 허용된 경계를 적지 않았을 때
 
 | 대상 | 주인 파일 | 코드에 남은 예외 |
 |---|---|---|
@@ -461,7 +467,6 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
   박스 주소, runner, 계정은 호출하는 쪽이 넘김.
 - `sandbox/openstack.py`는 slot을 재생성할 때 `sandbox.suricata.seed`로 그 slot 워게임 문서의
   `ids_rules`에 적은 룰을 적재함. 재생성 기본 룰은 slot의 시작 파일임. 라운드는 시작할 때마다 문제의 posture로, posture가 IDS 룰을 적지 않으면 같은 기본 룰을 `suricata.seed`로 다시 적재하고 시작하므로, 한 할당에서 앞 라운드가 고친 룰이 다음 라운드로 넘어가지 않음.
-- Elasticsearch를 직접 읽는 acceptance 검사 넷은 `/api/` 뒤로 옮길지 아직 정하지 않았음.
 
 ## 라운드 흐름
 
