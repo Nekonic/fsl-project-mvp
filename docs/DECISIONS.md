@@ -17592,3 +17592,11 @@ problem 43 still read "조회·검색·정렬·댓글" after #169 recorded its m
   `400 one_bot_step`, and saving the text means choosing the one bot step learners keep, which is the user's call (the
   editor would keep the first). Their texts are written and wait in
   `~/.cache/fsl-work/backup-safe/problem-texts-1219/texts.json`, the stored rows beside them.
+
+## 2026-12-19 — A problem writes its own WAF and IDS settings, a draft saves before its wargame passes, and the platform carries no AI authoring
+
+User-orders #233, the user's answers to the gate-1 questions of the staff-area plan (user-orders #222): "1 추천대로 / 2 추천대로 / 3 AI는 공격방어만 허용. 나머지는 토큰아까워. 알아서 AI쓰라해 내 토큰 쓰지말고".
+
+- The shared, named WAF and IDS settings sets (`Posture`, the 'WAF와 IDS 설정' page) go. Each problem writes the WAF files and IDS rules its rounds start with in its own editor; left empty, a round starts from the wargame's own. Why: a problem moved to another wargame found no set of the same name and showed a false "someone else changed it" error (`platform/training/content/problems.py:307`), two problems picking one name shared one set, and on 2026-12-19 the store held 35 sets, all left by acceptance runs, used by 0 published problems. The cost accepted: the same settings in several problems are copied into each.
+- A problem draft saves while its wargame has no passed version; only publishing waits for a passed check. Why: the check takes 5 to 23 minutes and the new-problem screen showed only a notice until then (`front/src/panes/staff/ProblemEditor.tsx:66`).
+- AI runs only as the attacking and defending bots of a round. The platform has no AI feature that writes wargame requests, problem text or anything else for staff; an author who wants AI help uses their own tools, so the operator's token budget pays only for rounds.
