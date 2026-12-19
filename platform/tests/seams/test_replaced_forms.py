@@ -14,7 +14,7 @@ HISTORY = (
     "docs/DECISIONS.md", "docs/research/", "docs/specs/",
     "uv.lock", "front/package-lock.json", "openapi/schema.yaml",
 )
-GUARDS = {"front/src/wording.test.ts", ".claude/skills/korean-ui-wording/SKILL.md"}
+GUARDS = ("front/src/wording.test.ts", ".claude/skills/korean-slop/")
 GENERATED = re.compile(r"/migrations/|\.binlog$|\.(?:png|jpg|jpeg|gif|ico|woff2?|mmdb|pcap|gz)$")
 
 
@@ -50,7 +50,7 @@ def scanned_files() -> list[str]:
     listed = subprocess.run(["git", "ls-files", "-z"], cwd=REPO, capture_output=True, check=True).stdout
     paths = [entry.decode() for entry in listed.split(b"\0") if entry]
     return [path for path in paths
-            if not path.startswith(HISTORY) and path not in GUARDS and not GENERATED.search(path) and (REPO / path).is_file()]
+            if not path.startswith(HISTORY) and not path.startswith(GUARDS) and not GENERATED.search(path) and (REPO / path).is_file()]
 
 
 def lines_of(path: str) -> list[str]:

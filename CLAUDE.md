@@ -86,9 +86,10 @@ primary source rather than your own sense of the vocabulary.
 
 ## Working language
 
-Reply to the user in Korean. Chat replies carry no slop (the list in the
-output style); run the `humanize-korean` skill only when a long reply needs it
-(2026-11-20, the user's ruling). Repo files may be written in Korean or English;
+Reply to the user in Korean. Chat replies carry no slop: write them clean
+against the `korean-slop` skill's checklist, and load the skill itself for a
+long report (2026-11-20, the user's ruling; 2026-12-19, user-orders #229, which
+folded the humanize-korean and humanizer plugins into it). Repo files may be written in Korean or English;
 no test restricts where Korean appears (2026-11-20, the user's ruling).
 Code carries no comments in any language.
 
@@ -123,7 +124,7 @@ operationId through `bots/rest.py`, with no generated client
 `front/`), and it is not committed, because the generator writes comments and
 the no-comments rule has no exception for them.
 
-Before writing or changing Korean text a learner or operator reads (strings, problem texts, bot prompts, review briefs that judge wording), load the `korean-ui-wording` skill (`.claude/skills/korean-ui-wording/`); every delegation that touches such text names it.
+Before writing, changing or judging Korean a person reads (strings, problem and wargame texts, bot prompts, chat reports, docs, artifact pages, review briefs that judge wording), load the `korean-slop` skill (`.claude/skills/korean-slop/`); every delegation that touches such text names it.
 
 Korean text is written Korean-first: from the meaning, not translated from the
 English sentence, in the usage of Korean security practitioners rather than the

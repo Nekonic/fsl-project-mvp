@@ -160,6 +160,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - A spent origin is 차단된 IP on every screen, in the debrief and in the bot prompt (출발지 IP 5.188.10.10이 deny로 차단됨, 출발지 IP가 모두 차단됨), never 잃은 IP or IP를 잃음; an objective the attacker took keeps its own words. (2026-12-06)
 - A badge marks only something in progress; a finished state is a coloured word, and no title carries a count, an engine name or a tag the list or editor below it already shows. (2026-12-06)
 - Staff screens are held to the learner screens' wording rules as rendered, not only string by string: no word repeated across a group's title, button and badge, no table column that repeats one value, a condition (not a noun) beside every O/X, no lowercase engine code, no English sentence outside `code`, no word broken in the middle, one primary button a card; the API sends an alert as engine, rule, signature and count and the front end names it; `front/src/staffScreens.test.tsx` holds it. (2026-12-19)
+- Korean a person reads (screens, problem and wargame texts, bot prompts that produce learner text, replies, docs, pages) is written and checked with the one repo skill `korean-slop` (`.claude/skills/korean-slop/`), which holds the user's catches, the product's words and the humanize-korean and humanizer patterns that fit; the two plugins are off. (2026-12-19, user-orders #229)
 
 ### Process
 
@@ -17486,3 +17487,33 @@ skill the user asked for the same day can point at one file. The messages and th
 **The map.** The codebase map (artifact "코드베이스 지도") was republished from the dev tree of 2026-12-19 by a script
 that reads the files, before the plan changed: it is to be rewritten with that slop skill once it exists. The
 published version passes the new check.
+
+## 2026-12-19 — One repo skill for Korean slop (user-orders #229)
+
+The user: "제거하고 커스터마이징 해서 하나로 이거 전용스킬 만들어서 코드베이스에 넣어놔라. 그리고 코드베이스
+아티팩트도 커스터마이징한 슬롭제거 전용스킬로 해서 사람이 빠르고 쉽게 이해할 수 있도록 다 업데이트 에이젼트로
+해서 해놔." The slop rules lived in four places that each covered one kind of text: `korean-ui-wording` the screens,
+the output style the replies, the user's blog skill table cited from both, and two plugins (humanize-korean,
+humanizer) outside the repo that no repo text pointed a writer to for problem texts, check tables or pages. The gaps
+were where slop passed on 2026-12-19: a problem text of 1,669 characters restating the platform's rules under
+`[쓸 수 있는 것]`, a check table saying 점검 three times, staff words nobody uses (학습자 자리, 시작 방어 설정, 방어 봇
+단계, 빼기), a menu entry whose meaning read backwards (내 PC 접속).
+
+`.claude/skills/korean-slop/` replaces `korean-ui-wording`. `SKILL.md` gives the order (write, check line by line,
+cut first), the rules by where the text appears (everywhere, product screens, problem and wargame texts, replies,
+docs and pages), each with a bad and a good example from this repo and its source, and a twelve-line checklist.
+`references/` holds the user's catches with dates and quotes (`caught.md`), the product's words and the meaning to
+write for each word of `asked-words.txt` (`words.md`), the humanize-korean taxonomy patterns taken and dropped with
+the reason (`korean-tells.md`), the humanizer (Wikipedia "Signs of AI writing") patterns taken and dropped
+(`wikipedia-signs.md`), and the user's blog skill unchanged (`blog-writing-original.md`). Dropped from the plugins:
+sentence-length and comma statistics written for column-length prose, patterns people use more than models,
+essay and policy-report endings, English-only vocabulary and typography, the voice fingerprint, and the rewrite
+pipeline with its change-rate guard (editing someone's text keeps their sentences and fixes only what is wrong,
+the user on 2026-11-21).
+
+The output style keeps a seven-line reply checklist and points to the skill; `.claude/hooks/reply-check.py` reads
+`asked-words.txt`, not the output style, so no hook loses a rule. CLAUDE.md names the skill for every Korean text a
+person reads. `platform/tests/seams/test_replaced_forms.py` skips the skill's directory, because it quotes the
+replaced words as bad examples.
+
+Replaces: `korean-ui-wording`

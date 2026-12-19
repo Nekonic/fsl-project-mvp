@@ -46,7 +46,7 @@ forbids_chown "$brief" "brief"
 words="$(grep -v '^[[:space:]]*$' "$asked" 2>/dev/null | paste -sd, - | sed 's/,/, /g')"
 note=""
 if [ -n "$words" ]; then
-  note="The user asked what these words mean ($asked): $words. In anything the user will read, explain each one where it is used, or write what it means instead. Why: the user did not understand them (DECISIONS 2026-11-28, check 5); writing the meaning in plain words is better than a gloss, and code or file names are not meant. On product screens write the meaning, never a gloss (korean-ui-wording)."
+  note="The user asked what these words mean ($asked): $words. In anything the user will read, explain each one where it is used, or write what it means instead. Why: the user did not understand them (DECISIONS 2026-11-28, check 5); writing the meaning in plain words is better than a gloss, and code or file names are not meant. On product screens write the meaning, never a gloss (korean-slop)."
 fi
 
 prompt="$(printf '%s' "$payload" | jq -r '.tool_input.prompt // empty' 2>/dev/null)"

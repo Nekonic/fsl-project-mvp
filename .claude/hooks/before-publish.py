@@ -520,7 +520,7 @@ LINE_BREAK = re.compile(r"</?(?:p|div|li|ul|ol|td|th|tr|table|thead|tbody|tfoot|
 HEADING_MARK = re.compile(r"^\s*#{1,6}\s+", re.M)
 WORDING = (
     "발행하려는 {name}의 글이 답장 슬롭 규칙에 걸립니다. 사용자가 읽는 페이지는 답장과 같은 말로 씁니다"
-    "(.claude/output-styles/cr-orchestrator.md, korean-ui-wording).\n{found}\n"
+    "(.claude/skills/korean-slop/SKILL.md).\n{found}\n"
     "2026-12-19 사용자: \"내가 니 출력물이 몇천자 몇만자는 되는데 이걸 한국어도 아니고 이해가 쉬운것도 아니면 내가 뭐 어떻게 "
     "감독하냐? … 최대한 할 수 있게 해놔 제발\" (user-orders #228). 코드, 경로, 명령은 <code>나 <pre> 안에, 출처 인용은 "
     "<q>나 <blockquote> 안이나 따옴표 안에 두면 검사에서 빠집니다."
@@ -529,8 +529,8 @@ THING_WHY = ("이름표 {hits}: 실무 용어(삭제, 변경, 유지, 수정, �
              "지운것이라는 말을 … ai한테만 들어봤어\".")
 WORD_WHY = ("뜻 없이 쓴 말 {hits}: 사용자가 뜻을 물었던 말입니다(~/.cache/fsl-work/asked-words.txt). 같은 페이지에서 뜻으로 "
             "바꿔 쓰거나 바로 뒤에 풀이를 붙입니다(DECISIONS 2026-11-28 5번).")
-JOIN_WHY = ("줄임말 이음 {hits}: 가운뎃점으로 이은 말과 '-하되' 이음은 풀어서 씁니다(output style \"줄임말 이음: '정리·원복', "
-            "'확인·반영' → 풀어서 쓴다\", korean-ui-wording \"가운뎃점으로 이은 줄임말: '탐지·차단하되'\").")
+JOIN_WHY = ("줄임말 이음 {hits}: 가운뎃점으로 이은 말과 '-하되' 이음은 풀어서 씁니다(korean-slop \"가운뎃점 줄임말 금지: "
+            "탐지·차단하되, 정리·원복\", 사용자 12-19 \"탐지하고 차단하되 정상 사용자는 막지 마세요. 이 표현이 왜 슬롭이고\").")
 ENGLISH_WHY = ("영어 문장 {hits}: 한국어 페이지에 영어 문장은 0개까지입니다. 사용자는 한국어로 읽고, 영어는 파일 이름과 현업 "
                "용어(WAF, IDS, nginx, Kibana)만 씁니다. 영어 원문을 인용해야 하면 <q>나 <blockquote>에 넣습니다.")
 
