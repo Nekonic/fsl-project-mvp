@@ -218,6 +218,7 @@ img, svg, iframe, canvas { display: block; vertical-align: middle; }
 .input:disabled { background: var(--subdued); color: var(--text); }
 .input-mono { font-family: var(--font-mono); }
 .input.is-bad { border-color: var(--danger); background: var(--danger-soft); }
+.input-count { width: 6rem; }
 textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: vertical; }
 .check { display: inline-flex; align-items: center; gap: 8px; min-height: var(--control-height); font-size: var(--text-md); color: var(--text); }
 .check input { width: 15px; height: 15px; accent-color: var(--nav); }

@@ -33,7 +33,7 @@ function CountCell({ line, onSaved }: { line: WargameLine; onSaved: (places: Pla
   return (
     <Stack gap="sm">
       <Row>
-        <Input type="number" min={0} value={count} onValue={setCount} aria-label={line.id} />
+        <span class="input-count"><Input type="number" min={0} value={count} onValue={setCount} aria-label={line.id} /></span>
         <Button small disabled={!changed} busy={saving.busy} onClick={() => void save()}>{t("staff.ready.apply")}</Button>
       </Row>
       {saving.error && <Text small tone="danger">{errorText(saving.error)}</Text>}
