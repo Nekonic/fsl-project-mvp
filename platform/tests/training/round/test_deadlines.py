@@ -326,7 +326,10 @@ def test_a_slot_s_build_is_followed_until_it_settles_and_a_delete_heat_keeps_run
     for role in deadlines.READY_ROLES:
         deadlines.slot_said_ready(3, role)
     assert armed(slot_builds.SlotBuild(slot=3, state=slot_builds.BUILDING, deadline=2800.0, stood=True)) == (
-        1000.0 + deadlines.READY_RETRY_SECONDS)
+        1000.0 + deadlines.TARGET_POLL_SECONDS), (
+        "the target sends no ready notice, so once the other boxes said ready it is looked at every second")
+    assert deadlines.TARGET_POLL_SECONDS <= 1.0
+    assert armed(slot_builds.SlotBuild(slot=3, state=slot_builds.BUILDING, deadline=1000.5, stood=True)) == 1000.5
     assert armed(slot_builds.SlotBuild(slot=3, state=slot_builds.CONFIGURING, deadline=2800.0, stood=True)) == (
         1000.0 + deadlines.READY_RETRY_SECONDS)
     assert armed(slot_builds.SlotBuild(slot=3, state=slot_builds.DELETING, deadline=995.0)) == 1000.0 + deadlines.GONE_POLL_SECONDS

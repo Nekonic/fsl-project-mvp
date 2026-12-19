@@ -21,6 +21,7 @@ from training.traffic import customers
 
 BUILD_FOLLOW_SECONDS = 5.0
 READY_RETRY_SECONDS = 5.0
+TARGET_POLL_SECONDS = 1.0
 GONE_POLL_SECONDS = 3.0
 GONE_WAIT_SECONDS = 300.0
 READY_ROLES = frozenset({"kali", "waf", "infra"})
@@ -385,7 +386,9 @@ def wait_for_range(since: int, seconds: float) -> bool:
 def build_due(held: slot_builds.SlotBuild, at: float) -> float:
     if (held.state == slot_builds.CONFIGURING or not held.stood or all_said_ready(held.slot)
             or held.slot in notices_missed):
-        soon = READY_RETRY_SECONDS if held.stood else BUILD_FOLLOW_SECONDS
+        soon = BUILD_FOLLOW_SECONDS if not held.stood else (
+            TARGET_POLL_SECONDS if held.state == slot_builds.BUILDING and all_said_ready(held.slot)
+            else READY_RETRY_SECONDS)
         return max(at, min(at + soon, held.deadline))
     return held.deadline
 
