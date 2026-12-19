@@ -185,7 +185,7 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
 6. 방어 콘솔의 왼쪽 메뉴에는 Kibana, 구성도, 터미널이 있습니다. WAF 파일은 WAF 터미널에서 고친 뒤
    `sudo nginx -t`와 `sudo nginx -s reload`로 반영하고, IDS 룰은 IDS 터미널에서 고친 뒤 `sudo suricata -T`와
    `sudo suricatasc -c reload-rules`로 반영합니다.
-7. 공격 콘솔에는 Kali 터미널과 대상 사이트 창이 있습니다. 내 PC에서 공격하려면 "내 PC 접속"의 WireGuard 프로필이나
+7. 공격 콘솔에는 Kali 터미널과 대상 사이트 창이 있습니다. 내 PC에서 공격하려면 "접속 설정"의 WireGuard 프로필이나
    SSH 설정을 씁니다.
 8. 라운드가 끝나면 결과 화면과 복기 화면을 봅니다. 지난 라운드는 "내 기록"에 남습니다.
 
