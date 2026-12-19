@@ -534,19 +534,6 @@ class Image:
 
 
 @dataclass(frozen=True)
-class Listed:
-    wargame: str
-    stacks: dict
-    servers: list
-    images: list
-    flavors: list
-    networks: list
-    groups: list
-    target_image: dict
-    target_refused: str
-
-
-@dataclass(frozen=True)
 class Held:
     stack: str
     addresses: dict[str, str]
@@ -1114,9 +1101,7 @@ class OpenStack:
             return pool.ACTIVE
         return pool.SETUP_FAILED if said.startswith("failed") else pool.SETTING_UP
 
-    def _unbootable(self, collector: str, wargame: str, listed: Listed | None = None) -> list[str]:
-        if listed is not None and listed.wargame != wargame:
-            listed = None
+    def _unbootable(self, collector: str, wargame: str) -> list[str]:
         reasons = []
         if not collector:
             reasons.append(f"the platform stands on no {fabric.network_name(fabric.MANAGEMENT)} address, so a "
@@ -1124,37 +1109,26 @@ class OpenStack:
         if not self.declared.wargames:
             reasons.append("no wargame names a target image, so a slot has nothing to run")
         target = self._target_of(wargame)
-        images = listed.images if listed is not None else self._all(IMAGES, "images")
-        held = {image.get("name") for image in images if image.get("status") == "active"}
+        held = {image.get("name") for image in self._all(IMAGES, "images") if image.get("status") == "active"}
         reasons += [f"no active image {self.build.image(role)} in Glance for the slot's {role}; bake it from "
                     f"deploy/roles/{role}/ or name another in compute.images.{role}"
                     for role in stack_plan.ROLES if role != TARGET_ROLE and self.build.image(role) not in held]
         if target is not None:
-            image, refused = ((listed.target_image, listed.target_refused) if listed is not None
-                              else self._target_image(target))
-            reasons += self._target_unbootable(wargame, target, image, refused,
-                                               listed.flavors if listed is not None else None)
+            reasons += self._target_unbootable(wargame, target)
         return reasons
 
-    def _target_image(self, target: stack_plan.Target | None) -> tuple[dict, str]:
-        if target is None:
-            return {}, ""
+    def _target_unbootable(self, wargame: str, target: stack_plan.Target) -> list[str]:
         try:
-            return self.get(self._call(IMAGE_OF, image=quote(target.image_id, safe=""))), ""
+            image = self.get(self._call(IMAGE_OF, image=quote(target.image_id, safe="")))
         except RangeUnavailable as exc:
-            return {}, str(exc)
-
-    def _target_unbootable(self, wargame: str, target: stack_plan.Target, image: dict, refused: str,
-                           flavors: list | None = None) -> list[str]:
-        if refused:
-            return [f"{wargame}'s target image {target.image_id} cannot be read from Glance: {refused}"]
+            return [f"{wargame}'s target image {target.image_id} cannot be read from Glance: {exc}"]
         named = image.get("name") or target.image_id
         if image.get("status") != "active":
             return [f"{wargame}'s target image {named} is {image.get('status') or 'of no status'} in Glance, "
                     f"not active"]
         wanted = self.build.flavor_of("target")
-        flavor = next((one for one in (self._all(FLAVORS, "flavors") if flavors is None else flavors)
-                       if wanted in (one.get("name"), one.get("id"))), None)
+        flavor = next((one for one in self._all(FLAVORS, "flavors") if wanted in (one.get("name"), one.get("id"))),
+                      None)
         if flavor is None:
             return [f"no flavor {wanted} in Nova for the slot's target; name one in compute.flavors.target"]
         needs, has = int(image.get("min_disk") or 0), int(flavor.get("disk") or 0)
@@ -1169,12 +1143,11 @@ class OpenStack:
                        for image in self._glance(ACTIVE_IMAGES) if image.get("status") == "active"),
                       key=lambda image: (image.name, image.id))
 
-    def _plan(self, stack: dict | None, servers: list[dict], collector: str, listed: Listed | None = None) -> pool.Plan:
+    def _plan(self, stack: dict | None, servers: list[dict], collector: str) -> pool.Plan:
         name = stack_name(self.slot)
         if stack is None:
             self._running = ""
-            return pool.Plan(boot=(name,), blocked=tuple(self._unbootable(collector, self.chosen, listed)),
-                             slot=self.slot,
+            return pool.Plan(boot=(name,), blocked=tuple(self._unbootable(collector, self.chosen)), slot=self.slot,
                              wargame=self.chosen)
         wargame = _tag(stack, WARGAME_TAG) or self.chosen
         self._running = wargame
@@ -1210,37 +1183,17 @@ class OpenStack:
                      if entry.get(FIXED) == "fixed" and entry.get("version", 4) == 4}
         _held[self._key] = Held(stack, addresses, _generations(servers))
 
-    def _stacks_and_servers(self) -> tuple[dict[int, dict], list[dict]]:
-        self.cloud
-        with ThreadPoolExecutor(max_workers=2) as listing:
-            stacks_read, servers_read = listing.submit(self._stacks), listing.submit(self._all, SERVERS, "servers")
-            return stacks_read.result(), servers_read.result()
-
-    def _listed(self, wargame: str) -> Listed:
-        self.cloud
-        target = self._target_of(wargame)
-        with ThreadPoolExecutor(max_workers=7) as listing:
-            stacks = listing.submit(self._stacks)
-            servers = listing.submit(self._all, SERVERS, "servers")
-            images = listing.submit(self._all, IMAGES, "images")
-            flavors = listing.submit(self._all, FLAVORS, "flavors")
-            networks = listing.submit(self._all, PROJECT_NETWORKS, "networks")
-            groups = listing.submit(self._all, SECURITY_GROUPS, "security_groups")
-            image = listing.submit(self._target_image, target)
-            target_image, target_refused = image.result()
-            return Listed(wargame=wargame, stacks=stacks.result(), servers=servers.result(), images=images.result(),
-                          flavors=flavors.result(), networks=networks.result(), groups=groups.result(),
-                          target_image=target_image, target_refused=target_refused)
-
     def plan_slot(self) -> pool.Plan:
-        stacks, servers = self._stacks_and_servers()
-        return self._plan(stacks.get(self.slot), servers, self._collector(servers))
+        servers = self._all(SERVERS, "servers")
+        return self._plan(self._stacks().get(self.slot), servers, self._collector(servers))
 
     def plan_slots(self, numbers: Sequence[int] | None = None) -> list[pool.Plan]:
         wanted = list(range(1, self.slots + 1)) if numbers is None else list(numbers)
         if not wanted:
             return []
-        stacks, servers = self._stacks_and_servers()
+        with ThreadPoolExecutor(max_workers=2) as listing:
+            stacks_read, servers_read = listing.submit(self._stacks), listing.submit(self._all, SERVERS, "servers")
+            stacks, servers = stacks_read.result(), servers_read.result()
         collector = self._collector(servers)
         with ThreadPoolExecutor(max_workers=len(wanted)) as planning:
             return list(planning.map(lambda number: self.in_slot(number)._plan(stacks.get(number), servers, collector),
@@ -1249,45 +1202,42 @@ class OpenStack:
     def ensure_slot(self, renew: bool = True, wargame: str = "") -> pool.Plan:
         self.chosen = wargame or self.chosen
         with _booting:
-            listed = self._listed(self.chosen)
-            plan = self._plan(listed.stacks.get(self.slot), listed.servers, self._collector(listed.servers), listed)
+            plan = self.plan_slot()
             if plan.blocked:
                 raise Drifted("; ".join(plan.blocked))
             wanted = wargame or self.chosen or plan.wargame
             if plan.boot and not wanted:
                 raise Drifted(f"slot {self.slot} has no stack and no wargame was asked for it")
             if plan.boot:
-                self._create(wanted, listed)
+                self._create(wanted)
             elif renew and not _deleting(plan.stack) and (
                     plan.failures or plan.stale or not plan.serves(wanted)):
                 self._delete(plan.stack_id)
         self._shape = None
         return self.plan_slot()
 
-    def _create(self, wargame: str, listed: Listed) -> None:
+    def _create(self, wargame: str) -> None:
         _held.pop(self._key, None)
-        plan, rendered, digest = self._rendered(wargame, self._collector(listed.servers))
-        parameters = {**self._chosen(plan), **self._fabric_ids(listed.networks, listed.groups),
-                      **self._lan_group_ids(plan, listed.groups)}
+        servers = self._all(SERVERS, "servers")
+        plan, rendered, digest = self._rendered(wargame, self._collector(servers))
+        parameters = {**self._chosen(plan), **self._fabric_ids(), **self._lan_group_ids(plan)}
         self.get(self._call(CREATE_STACK), stack_body(plan, rendered, parameters, digest, STACK_TIMEOUT_MINUTES))
 
-    def _lan_group_ids(self, plan: stack_plan.Plan, groups: list[dict]) -> dict[str, str]:
-        wanted = lan_groups(plan)
-        named = {group["name"]: group["id"] for group in groups}
-        if any(name not in named for name, _ in wanted.values()):
-            with _lan_groups_made:
-                named = {group["name"]: group["id"] for group in self._all(SECURITY_GROUPS, "security_groups")}
-                for name, rules in wanted.values():
-                    if name in named:
-                        continue
-                    named[name] = self.get(self._call(CREATE_GROUP), {"security_group": {"name": name}})[
-                        "security_group"]["id"]
-                    for rule in rules:
-                        self.get(self._call(CREATE_RULE), {"security_group_rule": {
-                            "security_group_id": named[name], "ethertype": "IPv4", **rule}})
-        return {f"group_{lan}": named[name] for lan, (name, _) in wanted.items()}
+    def _lan_group_ids(self, plan: stack_plan.Plan) -> dict[str, str]:
+        with _lan_groups_made:
+            named = {group["name"]: group["id"] for group in self._all(SECURITY_GROUPS, "security_groups")}
+            for name, rules in lan_groups(plan).values():
+                if name in named:
+                    continue
+                named[name] = self.get(self._call(CREATE_GROUP), {"security_group": {"name": name}})[
+                    "security_group"]["id"]
+                for rule in rules:
+                    self.get(self._call(CREATE_RULE), {"security_group_rule": {
+                        "security_group_id": named[name], "ethertype": "IPv4", **rule}})
+            return {f"group_{lan}": named[name] for lan, (name, _) in lan_groups(plan).items()}
 
-    def _fabric_ids(self, standing_networks: list[dict], groups: list[dict]) -> dict[str, str]:
+    def _fabric_ids(self) -> dict[str, str]:
+        standing_networks, _, _, groups = self._fabric_standing()
         management = fabric.bound(self.declared, standing_networks).get(fabric.MANAGEMENT)
         named = {group["name"]: group["id"] for group in groups}
         missing = [name for name in (fabric.MANAGEMENT_GROUP, fabric.SENDERS_GROUP) if name not in named]

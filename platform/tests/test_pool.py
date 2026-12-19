@@ -92,59 +92,6 @@ def test_the_servers_of_one_slot_are_checked_side_by_side_so_a_cold_read_waits_f
         "one after another over SSH")
 
 
-def reads_before_the_create(cloud):
-    created = next(index for index, (verb, path, _, _) in enumerate(cloud.calls) if (verb, path) == ("POST", "/stacks"))
-    return [path for verb, path, _, _ in cloud.calls[:created] if verb == "GET"]
-
-
-def test_a_press_on_an_empty_slot_lists_each_thing_once_before_heat_creates_its_stack(cloud):
-    fakecloud.adapter(cloud, slots=2).in_slot(1, "w1").ensure_slot(wargame="w1")
-    del cloud.calls[:]
-    fakecloud.adapter(cloud, slots=2).in_slot(2, "w1").ensure_slot(wargame="w1")
-
-    read = reads_before_the_create(cloud)
-    assert {path: read.count(path) for path in set(read)} == {
-        "/stacks": 1, "/servers/detail": 1, "/v2/images": 1, f"/v2/images/{targets.declared()['w1'].image_id}": 1,
-        "/flavors/detail": 1, "/v2.0/networks": 1, "/v2.0/security-groups": 1}, (
-        "user-orders #226: a press waited 4.8-5.3 s for its Heat stack while the servers and stacks were listed "
-        "twice and the fabric's subnets and keypairs once for nothing")
-
-
-def test_a_press_lists_what_its_stack_needs_side_by_side(cloud, monkeypatch):
-    import threading
-
-    wanted = ("/stacks?", "/servers/detail", "/v2/images?", "/v2/images/", "/flavors/detail", "/v2.0/networks?",
-              "/v2.0/security-groups?")
-    together = threading.Barrier(len(wanted), timeout=5)
-    created = threading.Event()
-    sent = openstack._send
-
-    def meeting_the_other_reads(verb, url, token, body, timeout):
-        if verb == "post" and url.endswith("/stacks"):
-            created.set()
-        elif verb == "get" and not created.is_set() and any(part in url for part in wanted):
-            together.wait()
-        return sent(verb, url, token, body, timeout)
-
-    fakecloud.adapter(cloud, slots=2).in_slot(1, "w1").ensure_slot(wargame="w1")
-    monkeypatch.setattr(openstack, "_send", meeting_the_other_reads)
-
-    assert fakecloud.adapter(cloud, slots=2).in_slot(2, "w1").ensure_slot(wargame="w1").slot == 2
-    assert created.is_set() and not together.broken
-
-
-def test_a_press_creates_the_lan_groups_once_when_another_press_made_them_after_its_reads(cloud, monkeypatch):
-    first = fakecloud.adapter(cloud, slots=2).in_slot(1, "w1")
-    second = fakecloud.adapter(cloud, slots=2).in_slot(2, "w1")
-    listed = second._listed("w1")
-    first.ensure_slot(wargame="w1")
-    monkeypatch.setattr(openstack.OpenStack, "_listed", lambda self, wargame: listed)
-
-    second.ensure_slot(wargame="w1")
-
-    assert len([group for group in cloud.groups if group["name"].startswith(fabric.LAN_GROUP_PREFIX)]) == 3
-
-
 def test_the_slots_share_three_lan_security_groups_and_the_fabric_teardown_removes_them(cloud):
     adapter = fakecloud.adapter(cloud, slots=3)
     for one in fakecloud.every_slot(adapter):
