@@ -17727,3 +17727,12 @@ Tests in `platform/tests/test_guardrails.py`, each failing on the hooks before t
 `test_a_prompt_held_only_as_a_request_blob_ends_the_turn_and_briefs_and_drafts_are_not_reads`,
 `test_draft_check_names_a_cited_file_the_turn_never_opened`,
 `test_a_decisions_entry_that_reverses_a_ruling_quotes_the_users_words_approving_it`.
+
+## 2026-12-19 — Scope of later problem types: root on the target is allowed, a response is the attacker no longer able to attack, and no log-only quizzes
+
+User-orders #231, the user's answers on the problem-type scope (AD, OPNsense, problems from public incident data, eBPF). None of it enters v1.0.0 (user-orders #73: "1.0.0 뒤에 다 제거."); this records the rules for when it is built.
+
+- A player may gain root on a target. The user: "서버 root를 얻어도 유저가 서버를 파괘시킨다 그러면 당연히 실패고, 어차피 깨끗하게 재시작 되잖아? … 파괘 하면 실패처리하면 끝인데?" A player who destroys the server or rewrites its judge files only spoils their own round, which is system misuse under the 2026-12-12 rule (what only a system breaker does is not asked): that round counts as a failure for them, and the next range is built clean (2026-12-19, "Why a range is built fresh for every learner"). Moving the judge off the target is not a condition for opening such problems.
+- For attacks that do not go over HTTP, a response is the moment the attacker can no longer attack. The user: "IP 차단이 답이긴 한데, 정확히는 공격자가 더이상 공격할 수가 없으면 되는거잖아. 그거에 맞춰서 좀더 생각해." Blocking the origin is one way; how the platform proves the attacker is cut off is designed when those problem types are built.
+- Problems built from public incident data rebuild the breached service as a live target, as w1 did with a Django CVE. A log or pcap quiz is out: the range is where learners play attack and defence as in real operation (the user: "왜 pcap 을 주고 질문에 답하게 하는 문제가 이 사이버레인지에 왜 필요하고 그게 왜 맞아?").
+- The staff-area rework (user-orders #222) keeps the data open for these types: a problem's starting defence is keyed by device name, and visibility is a value rather than a yes/no flag.
