@@ -17435,8 +17435,8 @@ review courses walk the learner's screens, so no reviewer opened the check panel
 - `learnerScreens.test.tsx` and `wording.test.ts` drop their staff exemptions (`staffOnly`, `STAFF_PATH`,
   `STAFF_ONLY`); no ruling kept staff screens out of them.
 - The `orchestrate` skill's live review gets a staff course, walked whenever a change touches `front/src/panes/staff`
-  or `front/src/pages/staff`, and `korean-ui-wording` covers text composed on the screen and the layout rules above
-  (its 3-2절).
+  or `front/src/pages/staff`, and the Korean wording skill covers text composed on the screen and the layout rules
+  above (`korean-slop` 2절, which replaced `korean-ui-wording` the same day, user-orders #229).
 
 Replaces: `\bcheckSubject\b|\bcheckDetail\b|check_note\.taken|check_col\.subject|기대 알림|기대 응답` in `front/`, `strings/`
 
