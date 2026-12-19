@@ -90,7 +90,7 @@ system Python (`UV_PROJECT_ENVIRONMENT=/usr/local`, `--inexact` so the
 image's own pip stays) from the lock bind-mounted into the build. That image
 therefore builds from the repo root (`.github/workflows/images.yml`,
 `compose.yaml`), and its matrix entry lists `sources`, the paths a sideload
-compares (`platform`, `pyproject.toml`, `uv.lock`).
+compares (`platform`, `front`, `strings`, `openapi`, `pyproject.toml`, `uv.lock` and the two example `wargame.json` files).
 
 `bin/cloud init` runs with admin credentials and prepares what a member user
 cannot (§3): the project and its user, the clouds.yaml entry that holds the
@@ -140,8 +140,8 @@ scratch CRS instance and `analyst` (§3.7,
 `docs/specs/2026-11-19-side-split-design.md`; the current layout is
 `docs/ARCHITECTURE.md`).
 
-The platform VM runs only the control plane as containers: platform,
-Elasticsearch, Kibana and the collector. `docker compose` pulls their
+The platform VM runs only the control plane as containers: platform, the
+store (postgres), Elasticsearch, Kibana, the collector and bots. `docker compose` pulls their
 prebuilt images from GHCR. Every acceptance test runs and passes on OpenStack
 (`docs/DECISIONS.md` 2026-10-11, which replaced the 2026-10-08 spec's
 "OpenStack work, not MVP"); the one skip is by design (§7).
@@ -598,7 +598,7 @@ containers measured with `docker stats` the same day:
 
 | Group | Made by | Rules |
 |---|---|---|
-| `cr-platform` | Heat stack | tcp 22, tcp 2222 (the Kali jump), tcp 8000, udp 51820-51919 (the learners' WireGuard ports), icmp in |
+| `cr-platform` | Heat stack | tcp 22, tcp 80 and 443 (§5.7), tcp 2222 (the Kali jump), tcp 8000, udp 51820-51919 (the learners' WireGuard ports), icmp in |
 | `cr-reach` | fabric | on the platform's `cr-mgmt` port; nothing in except udp 123 (NTP) from members of `cr-mgmt`, and tcp 5140 (the collector) and tcp 5141 (the boxes' notices) from members of `cr-senders` |
 | `cr-mgmt` | fabric | on every range VM's control port; all IPv4 in, only from members of `cr-reach` (the platform's `cr-mgmt` port); out only to members of `cr-reach` and to udp 67 (DHCP) |
 | `cr-senders` | fabric | also on each stack's infra control port, the only sender the collector and the notice port take; no rule in; out only to members of `cr-reach` and to udp 67 |
@@ -615,8 +615,8 @@ metadata port; with the egress confined, that traffic is dropped and no
 range VM reaches the metadata service. The range VMs boot from a config
 drive and do not need it (`docs/DECISIONS.md`, 2026-11-18). The second full
 `bin/verify` on the Heat range found Kali, the WAF and board reaching
-169.254.169.254 before this rule; that the rule closes it live is
-**[unverified]** until the next `bin/cloud up` and verify run.
+169.254.169.254 before this rule; `test/test_range_isolation.py` checks since
+that no range VM reaches it.
 
 `bin/cloud up` deletes the groups `cr-range` and `cr-build` of the ranges
 before (§5.5). `DELETE fabric/` deletes the `cr-lan-` groups after the
@@ -1220,8 +1220,8 @@ disables its linger, ends its logind sessions and kills its processes):
 The defence posture changes through those files from the terminal only, and
 a reload goes live without waiting for a test of the benign cases: the
 platform replays them against it in the background after it is live
-(DECISIONS 2026-12-06); a reload done in the terminal is recorded the next time the
-round's reads run, from that snapshot rather than the live files, so an edit
+(DECISIONS 2026-12-06); a reload done in the terminal is recorded when its `waf-reload`
+notice reaches the platform, from that snapshot rather than the live files, so an edit
 made after the reload is neither recorded nor undone.
 
 **After the bakes**, name `compute.images.infra: cr-infra-bake2` and
@@ -1446,12 +1446,12 @@ in a container's environment.
 | `network.external` | `provider` | the stack's router and floating IP |
 | `network.address` | `""` (**(this cloud)** `192.168.2.247`) | optional; a floating IP the project already holds. The stack associates it and never releases it, so the address survives `bin/cloud down` and every rebuild. If empty, the stack allocates a new one (§5.1) |
 | `network.dns` | `[8.8.8.8, 8.8.4.4]` | the platform network's DNS |
-| `network.allowed` | `[0.0.0.0/0]` | optional; the source networks the group `cr-platform` takes ssh, the Kali jump 2222, 8000 and the WireGuard ports udp 51820-51919 from, one rule per network and port. `init` writes the default. Keep the network `bin/cloud` runs from in it, or the rebuild cannot reach the VM over ssh. Without it, open to all |
+| `network.allowed` | `[0.0.0.0/0]` | optional; the source networks the group `cr-platform` takes ssh, 80 and 443, the Kali jump 2222, 8000 and the WireGuard ports udp 51820-51919 from, one rule per network and port. `init` writes the default. Keep the network `bin/cloud` runs from in it, or the rebuild cannot reach the VM over ssh. Without it, open to all |
 | `network.platform`, `.mgmt` | `10.20.0.0/24`, `10.31.0.0/24` | The platform VM's network and the fabric's `cr-mgmt`, where every range VM has its control port. The ranges must be private and must not overlap. They must also stay outside Docker's default local address pools (172.17.0.0/16 to 172.31.0.0/16 and 192.168.0.0/16, moby `daemon/libnetwork/ipamutils/utils.go`), `compose.yaml`'s networks and the declared origins. A range stack's own LANs take their addresses from `deploy/range/topology.yaml`, the same in every stack (§6) |
 | `compute.base_image` | `ubuntu-24.04` | the platform VM, and the builder of the Ubuntu role images (§3.6) |
 | `compute.availability_zone` | `""` | the platform VM and every range VM; if empty, Nova chooses |
 | `compute.flavors` | `platform`, and `kali`, `waf`, `infra`, `target` | §3.3. A range VM role left out takes `dba.small`; `CR_OPENSTACK_FLAVORS` |
-| `compute.images` | `cr-<role>-bake1` for `kali`, `waf`, `infra` (**(this cloud)** `kali: cr-kali-bake14`, `waf: cr-waf-bake19`, `infra: cr-infra-bake14`) | optional; each of those roles' Glance image, baked from `deploy/roles/<role>/` (§3.6); a role left out takes `cr-<role>-bake1`; a `target` entry is read and ignored, since the target boots the wargame's own image; `CR_OPENSTACK_IMAGES` |
+| `compute.images` | `cr-<role>-bake1` for `kali`, `waf`, `infra` (**(this cloud)** see §3.6) | optional; each of those roles' Glance image, baked from `deploy/roles/<role>/` (§3.6); a role left out takes `cr-<role>-bake1`; a `target` entry is read and ignored, since the target boots the wargame's own image; `CR_OPENSTACK_IMAGES` |
 | `compute.pool` | `{w1: 0, w2: 0}` | optional; how many range stacks stand ready for each wargame before anyone presses, each one Heat stack of four VMs; 0 or left out: built when pressed (§6.4); `CR_OPENSTACK_POOL` |
 | `compute.max_ranges` | `0` (**(this cloud)** `4`) | optional; the most range stacks standing at once; 0 reads it from Nova's limits, the instances left after the platform and other servers divided by 4 (§6.4); set it when the compute nodes place fewer ranges than the limits hold; `CR_OPENSTACK_MAX_RANGES` |
 | `keys.key_name`, `keys.key_file` | `fsl-claude`, `~/.ssh/fsl_claude` | the Nova keypair the platform VM boots with (its `key_name`, §3.4), and that keypair's private key, for ssh to the VM |
@@ -1677,19 +1677,22 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
 6. It sends `DELETE leftovers/`, which removes what the ranges before this one
    left in the project (§5.5), servers first, since a leftover server holds
    quota the range VMs need, and prints what it removed.
-7. It sends `POST pool/`, which owes every slot no allocation holds a refill
-   (`sandbox/slot_builds.py`) and answers each slot's refill state. The platform
+7. It sends `POST pool/`, which owes a refill to each wargame short of its
+   `compute.pool` count and a delete to each free ready stack above it (§6,
+   `sandbox/slot_builds.py`), and answers each slot's refill state. The platform
    carries each refill out on that slot's timer (`deadlines.follow_slot` in
    `platform/training/round/deadlines.py`): for a slot with no stack it
    creates `cr-slot-<n>` (§6); a stack that is stale, because what the
    platform renders now has another digest than the one it was created with
    (§6, §5.3), that failed, or that runs another wargame than the pool
-   assigns its number, is deleted and created again. The refill waits for
+   assigns its number, is built again while its wargame is short of its
+   count and deleted otherwise. The refill waits for
    every node to report ready and then seeds the sensor with the baseline
    rules. A slot an allocation holds is not refilled; it is replaced when its
    allocation closes.
-8. It sends `GET /api/staff/range/` every 5 s until every slot's refill reads
-   `idle`, for up to 30 min (`SLOT_WAIT`). A refill that reads `failed`
+8. When a count is above 0, it sends `GET /api/staff/range/` every 5 s until
+   every slot's refill reads `idle`, for up to 30 min (`SLOT_WAIT`); with
+   every count at 0 it waits for nothing. A refill that reads `failed`
    stops `up`, which prints each slot's reason, for example a role image
    Glance does not hold active ("no active image ... in Glance") or a node
    whose boot failed; the next `up` owes that slot a refill again.
@@ -1976,8 +1979,9 @@ in the digest). The new VM took the old `cr-platform.mgmt` port
 (10.31.0.158) and the reserved floating IP.
 
 A range stack stands through the replace when
-what the new platform renders for it has the same digest (§6), and the
-refill `bin/cloud up --replace` owes it then only seeds its sensor again. The digest holds the
+what the new platform renders for it has the same digest (§6); `POST pool/`
+keeps such a free stack while its wargame's count holds it, and deletes it
+otherwise. The digest holds the
 platform's `cr-mgmt` address, which every node's user data names as its log
 collector and time source. That address stays: the replace detaches the old
 VM's `cr-platform.mgmt` port before the hand-over (step 5), and the fabric
@@ -2123,9 +2127,9 @@ run `sudo docker exec cr-platform env | grep CR_SIDELOADED` on the VM.
 
 A new bake reaches the range through `POST pool/` once `compute.images`
 names it (a target image once `image` in its wargame's passed version does): the
-stacks' digest changes, so every stack is stale, and the refill `POST pool/` owes
-each slot no allocation holds deletes its stack and creates it again from the new
-images, then seeds its sensor (§6). A stack an allocation holds is replaced after
+stacks' digest changes, so every stack is stale: `POST pool/` rebuilds a free
+stale stack from the new images while its wargame is short of its
+`compute.pool` count, then seeds its sensor, and deletes it otherwise (§6). A stack an allocation holds is replaced after
 its close. `bin/cloud up` on a standing VM first writes the new
 `compute.images` into `/opt/cr/openstack.env` and
 recreates `platform` (§5.2, step 4), then sends `POST pool/` and
@@ -2134,7 +2138,7 @@ By hand, signed in as in §5.6:
 
 ```bash
 P=http://ADDRESS:8000/api/staff/range
-curl -s -b jar -c jar -H "X-CSRFToken: $(awk '$6=="cr_csrf"{print $7}' jar)" -X POST $P/pool/   # owes every free slot a refill
+curl -s -b jar -c jar -H "X-CSRFToken: $(awk '$6=="cr_csrf"{print $7}' jar)" -X POST $P/pool/   # builds up to each compute.pool count, deletes free stale or surplus stacks
 curl -s -b jar $P/            # slots[].refill.state: running, then idle (or failed with its reason)
 curl -s -b jar $P/pool/       # each slot stack's servers, blocked and failures
 ```
@@ -2152,8 +2156,8 @@ Before it deletes anything, the command refuses in these cases:
 Build a tarball on any x86_64 Docker host from a clean export of the commit:
 
 ```bash
-git archive $C platform | tar -x -C ctx
-docker build --platform linux/amd64 -t ghcr.io/nekonic/cr-platform:$C ctx/platform
+git archive $C | tar -x -C ctx
+docker build --platform linux/amd64 -f ctx/platform/Dockerfile -t ghcr.io/nekonic/cr-platform:$C ctx
 docker save -o cr-platform-$C.tar ghcr.io/nekonic/cr-platform:$C
 uv run bin/cloud up --replace --sideload platform=cr-platform-$C.tar
 ```
@@ -2278,8 +2282,8 @@ moves to the Heat range with one `bin/cloud up` on the new code:
      the VM range (`cr-kali`, `cr-waf`, `cr-wargame-host`) and
      `fsl-opnsense-<version>`
    - range stacks numbered beyond the pool
-4. `POST pool/` then owes every slot a refill, which creates the pool's
-   stacks and seeds their sensors.
+4. `POST pool/` then builds the stacks each `compute.pool` count above 0
+   asks for and seeds their sensors; with every count at 0 it builds none.
 
 The side split's staff API has no read-only listing of leftovers; the old
 tree's `GET /api/range/leftovers/` is gone. The base image, the Kali base and
@@ -2582,10 +2586,10 @@ Notes:
   start opens the four at once). Each
   node's user data creates that user with the platform's public key and
   passwordless sudo, after cloud-init's default user; on Kali the default user
-  `kali` stays for the learner's ssh (§3.5). A role a container fills (the
-  target's `board`, `board-db`, `corp-wp`, `corp-db`, and the infra's Suricata
-  sensor `sensor`) runs its command with `sudo docker exec <container>` on its
-  VM; every other role runs on its VM with `sudo`. Once every node of a `CREATE_COMPLETE` stack is ready, the
+  `kali` stays for the learner's ssh (§3.5). A role a container fills (the infra's
+  Suricata sensor `sensor`) runs its command with `sudo docker exec sensor` on
+  its VM; every other role, the target's judge files included, runs on its VM
+  with `sudo`. Once every node of a `CREATE_COMPLETE` stack is ready, the
   process that read the pool (the platform's slot timer) keeps their `cr-mgmt` addresses
   and host-key aliases for that stack id in memory, so its commands ask the
   cloud nothing; creating or deleting the stack drops them. The API server reads
@@ -2615,9 +2619,9 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
 
 | VM (`cr-slot-<n>-<node>`) | Image | Learner |
 |---|---|---|
-| `kali` | `cr-kali-bake1` (**(this cloud)** `cr-kali-bake14`): Kali with `kali-linux-headless` and the tools | `kali` with passwordless sudo, by the attack player's web terminal and its jump grant (§3.5) |
-| `waf` | `cr-waf-bake1` (**(this cloud)** `cr-waf-bake17`): Ubuntu, nginx 1.24, ModSecurity 3.0.16, CRS 4.25.1 | the defence player as `analyst`, by web terminal and its jump grant (§3.7) |
-| `infra` | `cr-infra-bake1` (**(this cloud)** `cr-infra-bake14`): Ubuntu, nginx (the sites' TLS edge), nftables, Suricata (`jasonish/suricata`, pinned by digest), rsyslog, the customers program (§3.8) | the defence player as `analyst`, by the IDS terminal and its jump grant (§3.10) |
+| `kali` | `cr-kali-bake1` (**(this cloud)** see §3.6): Kali with `kali-linux-headless` and the tools | `kali` with passwordless sudo, by the attack player's web terminal and its jump grant (§3.5) |
+| `waf` | `cr-waf-bake1` (**(this cloud)** see §3.6): Ubuntu, nginx 1.24, ModSecurity 3.0.16, CRS 4.25.1 | the defence player as `analyst`, by web terminal and its jump grant (§3.7) |
+| `infra` | `cr-infra-bake1` (**(this cloud)** see §3.6): Ubuntu, nginx (the sites' TLS edge), nftables, Suricata (`jasonish/suricata`, pinned by digest), rsyslog, the customers program (§3.8) | the defence player as `analyst`, by the IDS terminal and its jump grant (§3.10) |
 | `target` | the wargame's own image, `image` in its stored document (**(this cloud)** `w1-board-v3`, `w2-corp-v4`), baked by `docs/WARGAME-GUIDE.md` | none |
 
 - The subnets have DHCP off and no gateway, and no Neutron router stands on any
@@ -2646,8 +2650,9 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
   each be a pair.
 - Kali's `slot-boot` adds the other origin addresses (about 100 over the 30
   origin /24s, the default origin's first) and a default route onlink via
-  121.134.88.42. Kali resolves only `board.com` and `corp.com`, both to that
-  address.
+  121.134.88.42. Kali resolves only the range's site name `w<n>.<site domain>`, which its
+  user data writes into `/etc/hosts` and cloud-init's hosts template at every
+  boot, to that address.
 - The infra is the edge router, the sites' TLS front, the IDS and the log server. Its `slot-boot`
   gives the NIC holding the slot's `SENSED` address (the `dmz` port tagged `cr.sensor`) the altname `dmz`
   (`ip link property add dev <nic> altname dmz`) and switches TSO, GSO, GRO and LRO off on it; sets a default
@@ -2678,16 +2683,17 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
   the rule file and the reload all run through `docker exec sensor` on the
   infra; the host has only the `suricatasc` wrapper.
 - The WAF's `slot-boot` routes it through the infra's `lan`, writes the target's address, makes the
-  slot's own wargame (`WARGAMES` in `/etc/slot.env`) nginx's default server,
+  slot's own site (`SITE_UPSTREAM`, `SITE` and `SITE_SCHEME` in `/etc/slot.env`) nginx's default server,
   so a request whose `Host` is the router's public IP reaches that site, writes
   `/etc/nginx/slot/edge.conf` (`set_real_ip_from` the infra's `lan` address, `real_ip_header X-Forwarded-For`, and
   the `X-Forwarded-For` and `X-Forwarded-Proto` it passes on), and ships
   ModSecurity's audit log and nginx's JSON access log of every request
   (`/var/log/modsecurity/audit/audit.log`, `/var/log/nginx/access.json`) with
   rsyslog's `imfile` over tcp 514 to the infra's log server on `mgmt`. The
-  exclusion file is
-  `/etc/nginx/modsecurity/crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf`,
-  reloaded with `nginx -t && nginx -s reload` (the device `cr-waf`).
+  defence files are the five `files:` of the device `cr-waf`:
+  `/etc/nginx/modsecurity/crs/crs-setup.conf`, REQUEST-900 and RESPONSE-999
+  under `/etc/nginx/modsecurity/crs/rules/`, and `/etc/nginx/defence/http.conf`
+  and `server.conf`, reloaded with `nginx -t && nginx -s reload`.
 - The infra's rsyslog relays the WAF's lines and its own EVE to the platform's
   collector, tcp 5140 over `cr-mgmt`, under the sender names `waf-<n>` and
   `infra-<n>`; the collector writes stack N's lines to `logs-N-*`, kali's command
@@ -2713,18 +2719,19 @@ version, read from the platform's store. A Player vs AI round's start then appli
 its problem's posture over it; a `pvp` round has no problem and starts on the
 slot as it is. Everything else a stack needs is in its images and its user data.
 
-Secrets stay per round. The board's `seed` sets each seeded account's
-fixed password on every start, the image default; each round's start then
-runs the board's `set_passwords` inside the board container (§3.9), so
-every round's hashes come from new random passwords. corp's
+Secrets stay per round. w1's judge file `/opt/range/reset`, run at each
+round's start, puts the customers' seed passwords back, gives every other
+account a random one and prints every hash (§3.9, `docs/WARGAME-GUIDE.md`
+4.1). corp's
 entrypoint deletes `wp-config.php` before the WordPress image's entrypoint
 runs, which then writes new random keys and salts, and on restored data it
 sets the admin password again.
 
 The players' web terminals (`/vm-terminal/<side>/<round>/`, which nginx hands
-to `platform/vm-terminal.sh cr-kali attack <round>` or `cr-waf defence
-<round>`) ssh to the VM's control address as the management user and run
-`sudo -i -u kali` on Kali or `sudo -i -u analyst` on the WAF, never a root
+to `platform/vm-terminal.sh cr-kali attack <round>`, `cr-waf defence
+<round>` or `cr-infra ids <round>`) ssh to the VM's control address as the
+management user and run `sudo -i -u kali` on Kali or `sudo -i -u analyst` on
+the WAF or the infra, never a root
 shell; the script opens only for a player whose round is running and which
 holds a jump grant. When the round ends the platform revokes the grants and then
 kills that round's tmux servers (`tmux -L <side>-<round> kill-server`,
@@ -2893,7 +2900,7 @@ presses; it reaches the platform as `CR_OPENSTACK_POOL` (`w1=1 w2=0`). Every
 count defaults to 0, a wargame made on screen included: its ranges are built
 when pressed. A count above 0 trades VMs standing idle for no wait.
 
-- Stack N is `cr-slot-<n>`: four VMs and five networks of its own, N from 1 to
+- Stack N is `cr-slot-<n>`: four VMs and four networks (five subnets) of its own, N from 1 to
   `max_ranges`. A number is a place, not a wargame's.
 - The platform keeps a stack for the life of its allocation (`Allocation.slot`
   holds its number).
@@ -3049,10 +3056,10 @@ We did not check whether that OPNsense edge survived an OPNsense update.
   security still binds the MAC); and that after a close the stack's WAF is a new
   VM, with another boot id, without the file the last learner wrote.
 - Names on the range VMs come from the image and from `/etc/slot.env`, not from
-  Neutron: Kali's image names `board.com` and `corp.com` as the router's public
-  IP (in `/etc/hosts` and in cloud-init's hosts template), and the WAF's
-  `slot-boot` writes `board` and `corp-wp` with the target's addresses at every
-  boot.
+  Neutron: Kali's user data names the range's one site `w<n>.<site domain>` as
+  the router's public IP (in `/etc/hosts` and cloud-init's hosts template), and
+  the WAF's `slot-boot` writes the target's address and port from
+  `SITE_UPSTREAM` at every boot.
 - Operator machine on the same subnet as the cloud. Suppose the operator's
   Wi-Fi uses the same subnet as the cloud's addresses, and the cloud is reached
   over a tunnel (WireGuard or another VPN). The connected route then wins, and
