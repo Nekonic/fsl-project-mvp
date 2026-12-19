@@ -17517,3 +17517,14 @@ person reads. `platform/tests/seams/test_replaced_forms.py` skips the skill's di
 replaced words as bad examples.
 
 Replaces: `korean-ui-wording`
+
+## 2026-12-19 — Why a range is built fresh for every learner: resources and a clean, reproducible state
+
+User-orders #230. The 2026-12-09 entry "Ranges are built when a learner presses" recorded only the resource reason
+("슬롯 지금 너무 큰데 정리좀 하자 리소스 너무 많이 먹는다"). The user named the second reason on 2026-12-19, after a report
+called a faster range a clash with that entry: "생각을 해봐 nginx로그나 뭐 패킷기록같은거 계속 남아있는 상태로 하고 싶어?
+그걸 간단하게 깔끔하게 재현하는게 편해서 쓴거잖아. 재현성이나 다른 요소가 더 좋은게 있으면 다른거로 바꾸지". So
+building on press and deleting on close is a means, not a rule: each learner must start from a state as clean and
+reproducible as a fresh build (no nginx or ModSecurity logs, no packet captures, no Suricata state, no shell history,
+fresh secrets and target data from an earlier learner), without stacks standing idle all day. A mechanism that gives
+that state at least as reliably and faster replaces it (user-orders #226).
