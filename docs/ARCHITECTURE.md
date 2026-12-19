@@ -21,7 +21,7 @@
 
 | 부분 | 어디서 | 하는 일 |
 |---|---|---|
-| 플랫폼 | 플랫폼 VM 하나. `compose.yaml`의 서비스 `platform`, `bots`, `postgres`, `elasticsearch`, `collector`(filebeat), `kibana` | API와 콘솔, range 준비, 봇 실행, 기록, 로그 수집 |
+| 플랫폼 | 플랫폼 VM 하나. `compose.yaml`의 서비스 `platform`, `bots`, `postgres`, `elasticsearch`, `collector`(filebeat), `kibana` | API와 콘솔, range 준비, Agent 실행, 기록, 로그 수집 |
 | range | 할당마다 Heat stack 하나. VM 4개 | 공격과 방어가 실제로 일어나는 곳 |
 | `kali` | range의 VM | 공격 박스. 공격 쪽 터미널과 도구, 출발지 주소 |
 | `waf` | range의 VM | nginx와 ModSecurity(CRS). 방어 쪽이 WAF 파일을 고침 |
@@ -39,7 +39,7 @@
    세지 않음. 플랫폼은 비밀값을 만들지 않음.
    출발지 주소를 채우고, Kibana space와 정상 고객 트래픽을 시작함.
 4. 라운드가 도는 동안 공격자는 kali에서 대상을 공격함. 방어자는 WAF 파일과 IDS 룰을 고침. 바꾼
-   WAF 파일과 IDS 룰은 reload하면 바로 반영됨. 거부되는 것은 하한보다 낮은 `limit_req`, 그리고 로그 설정을 바꾸거나
+   WAF 파일과 IDS 룰은 reload하면 바로 적용됨. 거부되는 것은 하한보다 낮은 `limit_req`, 그리고 로그 설정을 바꾸거나
    다른 파일을 include하는 WAF 파일과 `config: logging` 룰처럼 플랫폼 기록을 가리는 변경뿐임. 어느 쪽도
    정상 요청에 대해 아무것도 알려 주지 않음. 사람 방어자가 reload한 WAF 버전의 `deny`가 고객 주소를 덮거나, 막을 수
    있는 버전의 정상 요청 replay가 정상 요청을 막으면 실수로 세고 플랫폼이 직전 버전으로 되돌림.
@@ -70,8 +70,8 @@
 | 목표(objective) | 대상 앱에서 공격자가 가져가거나 바꾸려는 데이터. 워게임 문서의 `objectives`에 선언. 잃었는지는 대상의 정답 데이터가 정함. w1은 비밀번호 해시, w2는 MySQL 바이너리 로그 |
 | 문제(`Problem`) | 관리자가 DB에 쓰는 라운드 문제. 라운드 설정(`RoundSetup`)을 가짐. Agent 매치업 라운드에만 씀. `pvp`와 `sandbox` 라운드는 문제 없이(`Round.problem`이 비어 있음) 워게임의 목표와 케이스로 진행 |
 | 라운드(`Round`) | 용도가 `round`인 할당 위에서 도는 한 판. 단계는 `created → starting → running → ended` |
-| 플레이어(`Player`) | 라운드의 공격 쪽이나 방어 쪽을 맡은 사람(`human`)이나 봇(`bot`). 봇 플레이어는 플레이어 토큰을 가짐 |
-| 매치업 | `pvp`는 사람끼리, `def_vs_bot`은 사람이 방어하고 AI 봇이 공격, `atk_vs_bot`은 사람이 공격하고 AI 봇이 방어, `sandbox`는 한 사람이 공격과 방어를 모두 맡음 |
+| 플레이어(`Player`) | 라운드의 공격 쪽이나 방어 쪽을 맡은 사람(`human`)이나 Agent(`bot`). Agent 플레이어는 플레이어 토큰을 가짐 |
+| 매치업 | `pvp`는 사람끼리, `def_vs_bot`은 사람이 방어하고 공격 Agent가 공격, `atk_vs_bot`은 사람이 공격하고 방어 Agent가 방어, `sandbox`는 한 사람이 공격과 방어를 모두 맡음 |
 | 케이스 | 워게임 문서의 공격 요청(`attack_requests`, 노리는 목표를 `objectives`에 적음)이나 정상 요청(`benign_requests`). 라운드는 시작 때 고정한 버전의 요청을 씀 |
 | 자유 행동 | 선언된 케이스가 아닌 요청, 도구 실행, 명령, 사이트 패널 요청. 출발지와 시간으로 목표에 묶음. 결과 화면에는 따로 보여 줌 |
 | 출발지(`Origin`) | 공격 박스가 요청을 보내는 주소 하나. 방어자가 reload한 WAF 버전의 nginx `deny`가 그 주소를 덮으면 그 버전이 적용된 시각에 소진됨 |
@@ -111,8 +111,8 @@
 | 방어 | Kibana, WAF 터미널, IDS 터미널, 구성도, 방어 API | WAF 파일과 IDS 룰을 터미널에서 고쳐 공격을 막음 |
 
 - 콘솔은 왼쪽 메뉴(Kibana, 구성도, 터미널)와 메모뿐임. 적용 기록 열, 룰 편집 패널, 테스트 버튼은 없음.
-- IDS 룰은 IDS 터미널에서 룰 파일을 고친 뒤 `sudo suricata -T`로 검사하고 `sudo suricatasc -c reload-rules`로 반영함.
-- WAF 파일은 WAF 터미널에서 고친 뒤 `sudo nginx -t`, `sudo nginx -s reload`로 반영함.
+- IDS 룰은 IDS 터미널에서 룰 파일을 고친 뒤 `sudo suricata -T`로 검사하고 `sudo suricatasc -c reload-rules`로 적용함.
+- WAF 파일은 WAF 터미널에서 고친 뒤 `sudo nginx -t`, `sudo nginx -s reload`로 적용함.
 - 결과는 Kibana에서 봄.
 - 라운드 내내 플랫폼이 정상 고객 트래픽을 보냄. 고객은 워게임의 정상 요청을 되풀이하고, 정상 요청이 없는 워게임에는
   고객이 없음.
@@ -165,10 +165,10 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 | `GET /api/staff/images/` | 클라우드의 active Glance 이미지(target 이미지 고르기) |
 | `POST\|GET /api/staff/wargames/<id>/check/` | 마지막 버전의 점검 시작(`202`, 이미 돌고 있으면 `409 check_running`, range를 더 띄울 수 없으면 `503 range_quota_full`)과 진행 읽기(`state`, 줄 목록). 줄마다 `note`와 `params`가 찾은 것을 값으로 담고 화면이 한국어로 씀. `detail`은 `bin/cloud`가 찍는 영어 한 줄이고 화면은 `note`가 `raw`인 줄(오류, 판정 파일 `stat`, `note` 이전에 저장된 줄)에서만 그대로 보여 줌 |
 
-### 사람과 봇이 쓰는 API
+### 사람과 Agent가 쓰는 API
 
-공격 API는 `/api/rounds/<id>/attack/`, 방어 API는 `/api/rounds/<id>/defence/` 하나씩입니다. 봇은 사람과 같은 endpoint를 같은
-권한으로 부르고, 터미널도 같습니다. 지금은 Claude Code가 봇을 맡고(`bots/cli.py`), 다른 모델은 `bots/provider.py`
+공격 API는 `/api/rounds/<id>/attack/`, 방어 API는 `/api/rounds/<id>/defence/` 하나씩입니다. Agent는 사람과 같은 endpoint를 같은
+권한으로 부르고, 터미널도 같습니다. 지금은 Claude Code가 Agent를 맡고(`bots/cli.py`), 다른 모델은 `bots/provider.py`
 인터페이스로 붙입니다.
 
 ## 단위
@@ -266,7 +266,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                problems.py(문제 검증)  round_rules.py(매치업, 단계, 종료 조건)
                missions.py(미션 단계의 검사 형식, 기록으로 단계 완료 판정, 워게임 기본 단계는 sandbox에서만, 문제가 정한 단계는 모든 대전 방식에서 보임)
                addresses.py(라운드마다 출발지 주소와 고객 주소를 무작위로 뽑음)
-               bots.py(봇 난이도)
+               bots.py(Agent 난이도)
                scoring/  correlate.py  metrics.py(케이스별 알림과 corroborated, 출발지별 자유 행동)  corroborate.py  objectives.py
                          fall.py(loot로 잃은 목표의 시각: 값이 담긴 응답, 고른 행동, 제출 순)
   users/       accounts.py(로그인, 가입, 승인, 삭제. 가입은 이메일 필수이고 `CR_SIGNUP_FROM`에 적은 대역에서 온 요청만, 사용 중지는 DisabledAccount로 승인 대기와 구분)  turnstile.py(Cloudflare Turnstile siteverify 호출 하나, 키가 없으면 꺼짐)  permissions.py(SessionAuthentication, CsrfChecked, IsStaff)
@@ -306,21 +306,21 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                alerts.py    라운드마다 AlertCursor 하나로 알림 수집과 읽기. 라운드 시작 30초 전부터 끝난 뒤 30초까지 찍힌 알림만 그 라운드에 두고(앞 라운드가 끝난 뒤 30초, 다음 라운드의 시작과는 겹치지 않음), 끝난 라운드는 그 끝까지 쪽수 제한 없이 읽음
                edge_log.py  edge 요청 기록(트래픽, 판정이 쓰는 출발지 요청과 행동 마커가 붙은 요청)
                command_log.py  kali에서 보내 온 명령 기록(auditd)을 commands-<slot> 인덱스에서 읽음
-               views.py     이벤트 피드와 그 스트림, 방어 쪽 알림 API와 트래픽 API(봇, 관리자, 테스트용)   management/commands/  set_up_elasticsearch
+               views.py     이벤트 피드와 그 스트림, 방어 쪽 알림 API와 트래픽 API(Agent, 관리자, 테스트용)   management/commands/  set_up_elasticsearch
   training/    Django 앱 하나. models.py에 Wargame부터 Mistake까지 모든 훈련 기록
     content/   wargames.py(워게임과 버전 저장, revision, 내보내기, 가져오기, 지우기, 통과한 버전 고르기)
                catalog.py(워게임 문서에서 목표, 케이스, 판정을 만들고 공용 고객 파일 읽기, limit_floor_rpm)  problems.py(중첩 문서, revision,
                내보내기, 가져오기, posture)  checks.py(점검: 자기 range를 띄워 기준마다 줄을 남기고 probes를 남김)
                trials.py(보내 보기: 워게임마다 작성용 range 하나, 요청 하나를 보내 응답, 표식으로 찾은 알림, 털린 목표를 돌려줌)
-               scratch.py(관리자 계정과 봇만 플레이한 워게임을 라운드와 기록까지 통째로 지움. manage.py remove_scratch_wargame)
+               scratch.py(관리자 계정과 Agent만 플레이한 워게임을 라운드와 기록까지 통째로 지움. manage.py remove_scratch_wargame)
                관리자 문제와 워게임 API, 학습자 읽기 API
-               bot_catalog.py(steps.yaml 봇 난이도 3개 읽기)
+               bot_catalog.py(steps.yaml Agent 난이도 3개 읽기)
     round/     allocation.py  할당 열기, 하트비트, 닫기, 만료(만료 타이머, 하트비트와 열기 때도 만료된 할당 닫기)
                lifecycle.py   라운드 만들기, 참가, 시작, end_if_due(끝낼 조건을 보고 끝냄), 종료와 끝난 뒤 읽기(FINAL_READS), 판정, 기권, 점수
                auth.py        PlayerTokenAuthentication, IsPlayer(side), InRound, IsOperator, OnAllocation
                player_tokens.py  플레이어 토큰 해시, 발급, 회수
                views_base.py  RoundAPIView: view마다 reads_on_demand에 적은 읽기(알림 등)만 그 요청에서 함
-               deadlines.py   타이머(cr/clock.py)를 거는 곳: 라운드 제한 시간, 정상 요청 pass, 판정, 할당 만료, 시작 버림, 닫기 보류, 점검 만료, 보관 기간, slot 만들기와 지우기, 봇 실행의 마감 소감 대기(660초). 플랫폼이 뜰 때 cr/wsgi.py가 저장소에서 다시 걺(arm_from_store).
+               deadlines.py   타이머(cr/clock.py)를 거는 곳: 라운드 제한 시간, 정상 요청 pass, 판정, 할당 만료, 시작 버림, 닫기 보류, 점검 만료, 보관 기간, slot 만들기와 지우기, Agent 실행의 마감 소감 대기(660초). 플랫폼이 뜰 때 cr/wsgi.py가 저장소에서 다시 걺(arm_from_store).
                               slot, 할당, range 전체가 바뀐 것을 알리는 곳(cr/changes.py: slot_changed, allocation_changed)
                watch.py       할당 스트림과 관리자 range 스트림: 바뀔 때마다 state(ready, closed, settled)를 보냄
                reloads.py     터미널 WAF reload를 받는 라운드 쪽: 버전 기록, deny 검사, 그 버전의 deny가 덮는 출발지 IP 소진,
@@ -332,9 +332,9 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                retention.py   닫힌 지 CR_RETAIN_CLOSED_MINUTES(기본 60분)가 지난 할당을 라운드, 이벤트, 알림과 함께 지움.
                               지우기 전에 시작한 라운드마다 RoundRecord를 남김. 할당이 닫힐 때 거는 타이머(deadlines.prune_due,
                               90일 지난 RoundRecord도 지움)와 manage.py prune(drop)이 부름
-               bot_runs.py    봇 실행: 시작 때 자리마다 BotRun, 실행기의 수령(토큰 발급), 메모, 종료
+               bot_runs.py    Agent 실행: 시작 때 Agent 플레이어마다 BotRun, 실행기의 수령(토큰 발급), 메모, 종료
                records.py     라운드 기록(점수와 복기 고정, 90일 보관)
-               debrief.py     끝난 라운드의 복기: 봇 의도, 두 갈래 타임라인
+               debrief.py     끝난 라운드의 복기: Agent 의도, 두 갈래 타임라인
     traffic/   customers.py   정상 케이스와 고객 트래픽(사람은 정상 요청 중 GET과 미리 받는 페이지를 읽고, 쓰는 요청은 계획마다 한 번)
                customers.yaml  모든 워게임에 같은 고객: 사람 수, 출발지 가중치, 브라우저, 크롤러와 스캐너, 초당 요청 수
     attack/    actions.py     공격 API의 모든 동작, 고객 전송, 명령 기록, 공격 쪽 터미널
@@ -406,7 +406,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                strings.ts(t(key, params), strings/console.json 읽기)  links.ts  router.ts  format.ts
                wargame.ts(워게임 이름과 설명)  matchups.ts(대전 방식 목록, 타입은 스키마의 enum)
                roundMemory.ts(페이지 사이에 넘기는 라운드 정보: 라운드 줄, 목표, 대전 방식, 끝난 이유, 점수)  elapsed.ts(기다린 초 세기)
-               botRun.ts(봇 실행 상태 문구)  App.tsx  main.tsx
+               botRun.ts(Agent 실행 상태 문구)  App.tsx  main.tsx
   mock/        개발 서버(npm run dev)에서만 쓰는 가짜 /api/ 응답. fixtures/에 화면별 응답, 영어 자리표시.
                data/에 fixtures가 읽는 JSON(images.json, w1과 w2의 점검 결과: 실제 플랫폼에서 받은 한국어 결과를 지금 줄 모양으로 옮긴 것)
 ```
@@ -500,7 +500,7 @@ sequenceDiagram
   O->>R: GET /api/rounds/<r>/score/
 ```
 
-- 시작 조건: 비어 있는 사람 플레이어가 없어야 하고(`players_open`), 봇 자리가 있으면 동시에 도는 봇 실행(`CR_BOT_RUNS_MAX`)에 자리가 남아야 하고(`bot_runs_full`), slot이 준비돼 있어야 하며, 채점 라운드는 목표를
+- 시작 조건: 비어 있는 사람 플레이어가 없어야 하고(`players_open`), Agent 플레이어가 있으면 동시에 도는 Agent 실행(`CR_BOT_RUNS_MAX`)에 자리가 남아야 하고(`bot_runs_full`), slot이 준비돼 있어야 하며, 채점 라운드는 목표를
   잃은 적 없는 할당이어야 함(`objective_fallen`). `judge_files`에 `reset`을 적은 워게임(reset이 라운드마다 값을
   새로 정함)은 이 조건이 없고, 할당 응답의 `objective_fallen`이 라운드 만들기 전에 이를 알려 줌.
 - 종료 이유: `time_limit`, `defender_failed`(사람 방어자의 실수 3회), `all_objectives_lost`, `origins_spent`(정상
@@ -571,7 +571,7 @@ sequenceDiagram
   점검이 도는 동안 스트림을 열고, `state`가 올 때마다 자기 자원을 REST로 다시 읽음. 할당이 닫히고 그 점검도 끝나면
   `settled`를 보내고 끊음. 라운드가 끝나면 플랫폼이 터미널 권한을 거둔 뒤 그 라운드의 웹 터미널 tmux 서버
   (`-L <쪽>-<라운드>`)를 닫음(`sandbox/terminals.py`, `lifecycle.close_terminals`). 열린 셸을 주기적으로 다시 묻지
-  않음. 라운드가 끝나 멈춘 봇 실행의 마감 소감이 660초(`bot_runs.CLOSING_WAIT`) 안에 오지 않으면 그때 울리는
+  않음. 라운드가 끝나 멈춘 Agent 실행의 마감 소감이 660초(`bot_runs.CLOSING_WAIT`) 안에 오지 않으면 그때 울리는
   타이머가 `player.bot_run`을 남겨, 열린 복기 화면이 '쓰는 중'을 지움.
 - 아직 묻는 곳은 셋이고 모두 상대가 알려 주지 않는 곳임. Heat가 stack을 다 세우기 전 상태 읽기(5초마다), Heat의
   stack 지우기 기다림(3초마다 300초까지, 그 뒤 다시 묻는 간격마다), 관리자의 워게임 점검과 보내 보기가 요청 하나를
@@ -593,7 +593,7 @@ sequenceDiagram
     ingest 파이프라인 등록은 2초마다 30번, Kibana 초기 설정은 5초마다 60번까지 다시 함.
   - 플랫폼 컨테이너의 nginx는 waitress가 8001에서 받을 때까지 1초마다 보고 뜸(`entrypoint.sh`).
   - WAF 래퍼의 `limit_req` 하한 질문은 답 파이프를 60초 동안 한 번 읽음.
-  - 봇 실행기는 마감 소감 출력이 멈췄는지 유예 시간까지 1초마다 봄(`bots/launcher.py` `CLOSING_POLL_SECONDS`). 실행기
+  - Agent 실행기는 마감 소감 출력이 멈췄는지 유예 시간까지 1초마다 봄(`bots/launcher.py` `CLOSING_POLL_SECONDS`). 실행기
     자기 상태이고 플랫폼에 묻지 않음.
 
 ## API
@@ -612,17 +612,17 @@ sequenceDiagram
 | `match` | `/api/allocations/<a>/stream/` | 할당의 SSE 스트림(`allocation_event_stream`, `training/round/watch.py`). 운영자(연 사람이나 관리자)만. 열 때와 그 할당이나 slot이 바뀔 때마다 `state`(`ready`, `closed`, `settled`)를 보내고, 30초마다 keep-alive 주석. 닫히고 점검도 끝나면 `settled`를 보내고 끝냄 |
 | `staff` | `/api/staff/range/stream/` | 관리자 range의 SSE 스트림(`staff_range_stream`). 어느 slot이나 할당이 바뀌어도 `state`를 보냄. 끝나지 않음 |
 | `match` | `/api/rounds/<r>/events/?after=&kinds=` | 커서 피드(`telemetry/views.py`). 종류마다 보는 쪽이 정해짐. `kinds`를 주면 그 종류만 돌려주고 커서는 건너뛴 이벤트 뒤로 옮김 |
-| `match` | `/api/rounds/<r>/events/stream/?after=&tail=` | 같은 피드의 SSE 스트림(`round_event_stream`, `telemetry/stream.py`). 처음에 `state`(커서, `judged`, `settled`)를 보내고, 이벤트가 쌓이면 바로 `id:`를 붙여 보냄. 쌓을 때 라운드마다 하나인 condition(`telemetry/events.tell`, commit 뒤)이 깨움. 30초마다 keep-alive 주석. 다시 붙으면 브라우저가 보내는 `Last-Event-ID` 뒤부터 이어 보냄. 라운드가 판정되고 아직 쓰는 봇 실행이 없으면 `settled`를 보내고 끝냄. 공격 쪽 스트림은 깰 때마다 명령 기록과 미션 단계를 읽음. nginx는 이 경로와 할당 스트림과 관리자 range 스트림만 `proxy_buffering off`, waitress는 스트림이 스레드를 하나씩 잡으므로 `--threads=48` |
+| `match` | `/api/rounds/<r>/events/stream/?after=&tail=` | 같은 피드의 SSE 스트림(`round_event_stream`, `telemetry/stream.py`). 처음에 `state`(커서, `judged`, `settled`)를 보내고, 이벤트가 쌓이면 바로 `id:`를 붙여 보냄. 쌓을 때 라운드마다 하나인 condition(`telemetry/events.tell`, commit 뒤)이 깨움. 30초마다 keep-alive 주석. 다시 붙으면 브라우저가 보내는 `Last-Event-ID` 뒤부터 이어 보냄. 라운드가 판정되고 아직 쓰는 Agent 실행이 없으면 `settled`를 보내고 끝냄. 공격 쪽 스트림은 깰 때마다 명령 기록과 미션 단계를 읽음. nginx는 이 경로와 할당 스트림과 관리자 range 스트림만 `proxy_buffering off`, waitress는 스트림이 스레드를 하나씩 잡으므로 `--threads=48` |
 | `attack` | `/api/rounds/<r>/attack/{state,cases,requests,tools,tools/<run>,loot,origins/next,origins/choose,terminal}/` | 공격 API. 성공 응답에 `remaining`, 모든 응답에 `X-Origin`, `X-Origins-Left` |
 | `defence` | `/api/rounds/<r>/defence/{state,alerts,traffic,ids/rules/versions,ids/rules/versions/<n>,ids/terminal,waf/versions,waf/versions/<n>,waf/terminal,kibana}/` | 방어 API. 룰을 읽고 검사하고 테스트하고 쓰는 경로는 없음(룰은 터미널에서 바꿈). `alerts`, `traffic`은 `telemetry/views.py`, 나머지는 `training/defence`. `alerts`는 `after`면 오래된 것부터 커서 뒤를, `before`(0이면 맨 앞)면 최신부터 그 id 앞을 돌려주고, 둘 다 필터에 맞는 전체 수 `total`과 남은 것이 있는지 `more`를 붙임 |
-| `catalog`, `staff` | `/api/wargames/`, `/api/problems/`, `/api/staff/problems/…`, `/api/staff/postures/…`, `/api/staff/wargames/` | 학습자 워게임 목록(`pvp`를 여는 곳), 문제 읽기와 작성. 학습자 문제 목록에 허용 대전 방식과 봇 난이도 |
+| `catalog`, `staff` | `/api/wargames/`, `/api/problems/`, `/api/staff/problems/…`, `/api/staff/postures/…`, `/api/staff/wargames/` | 학습자 워게임 목록(`pvp`를 여는 곳), 문제 읽기와 작성. 학습자 문제 목록에 허용 대전 방식과 Agent 난이도 |
 | `match` | `/api/bot-steps/`, `/api/rounds/<r>/debrief/` | Agent 난이도 표(로비), 끝난 라운드의 복기(진행 중이면 `409 round_running`) |
 | `records` | `/api/records/`, `/api/records/<id>/` | 자기 라운드 기록(점수, 복기). 관리자는 모두 |
 | `bots` | `/api/bot-runs/claim/`, `/api/bot-runs/<id>/{notes,finish}/` | 실행기 전용(실행기 키). 플레이어 토큰으로는 못 부름 |
 
 권한:
 
-- 사람은 세션 쿠키와 CSRF, 봇은 `Authorization: Bearer <플레이어 토큰>`임. 토큰은 해시로만 저장함
+- 사람은 세션 쿠키와 CSRF, Agent는 `Authorization: Bearer <플레이어 토큰>`임. 토큰은 해시로만 저장함
   (`training/round/player_tokens.py`).
 - `IsPlayer(side)`(`training/round/auth.py`)가 요청의 플레이어를 찾음. GET이 아닌 요청은 라운드가 `running`이 아니면 `409 round_not_started`
   또는 `409 round_closed`임.
@@ -642,7 +642,7 @@ sequenceDiagram
 
 - `POST requests/`: 공격 박스에서 현재 출발지로 요청을 보냄. `X-Request-ID`는 그 행동의 마커이고 응답에도
   마커가 들어감. 응답의 403만으로는 출발지가 소진되지 않음.
-- `POST cases/`: 선언된 케이스를 `training/attack/cases.py`로 발사함. 도구 케이스는 ToolRun이 됨. 공격 봇의 기본
+- `POST cases/`: 선언된 케이스를 `training/attack/cases.py`로 발사함. 도구 케이스는 ToolRun이 됨. 공격 Agent의 기본
   동작임. HTTP 케이스의 경로는 적힌 그대로 나감(`build_request`가 `requests`의 재인코딩을 되돌림, 이미 있는 `%XX`는 풀지
   않음). 도구 케이스는 `curl`(`-H`)과 `sqlmap`(`--headers=`)만 되고 마커를 그 형식으로 붙임(`tools.marker_options`,
   `POST tools/`도 같음).
@@ -786,7 +786,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   테스트가 돌고 있으면 끝날 때까지 기다림. 라운드가 도는 동안 `defence_state`의 `mistakes.made`는 비어 있고 남은
   기회만 나감.
 - 플랫폼이 직접 불러오는 것(posture, 되돌리기, 점검의 DetectionOnly)만 `crs.apply`가 reload하는 동안 그
-  해시(`crs.loaded_sha`, 방어 파일 5개를 정해진 순서로 `sha256  경로` 줄로 늘어놓은 것의 sha256)를
+  해시(`crs.loaded_sha`, 방어 파일 5개를 정해진 순서로 `sha256  경로` 줄로 늘어놓은 목록의 sha256)를
   `/var/lib/cr-reloaded/waf.passed`에 넣었다 뺌. posture를 적용할 때 목록을 비움(`ruletest.forget_passed`).
 - IDS reload는 테스트, 재생, 경고 없이 불러오고 터미널에는 suricatasc의 답만 나옴. IDS 변경은 실수에 들어가지 않음.
   방어자는 `sudo tcpdump`로 자기 홈에 pcap을 남기고 `sudo suricata -r <pcap>`으로 지금 룰에 돌려 볼 수 있음
@@ -1000,10 +1000,10 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 | 종류 | 보는 쪽 |
 |---|---|
-| `round.starting`(시작 준비에 들어감, 시작을 누른 시각을 담음), `round.started`, `round.ending`(끝내기 시작, 이유를 담음), `round.ended`, `round.judged`, `player.joined`, `player.bot_run`(봇 실행의 상태가 바뀜: 가져감, 멈춤, 끝냄. 콘솔 머리줄과 로비, 복기와 기록이 다시 읽음) | 양쪽 |
+| `round.starting`(시작 준비에 들어감, 시작을 누른 시각을 담음), `round.started`, `round.ending`(끝내기 시작, 이유를 담음), `round.ended`, `round.judged`, `player.joined`, `player.bot_run`(Agent 실행의 상태가 바뀜: 가져감, 멈춤, 끝냄. 콘솔 머리줄과 로비, 복기와 기록이 다시 읽음) | 양쪽 |
 | `action.sent`, `tool.started`, `tool.ended`, `command.run`, `commands.stopped`, `commands.unmarked`, `origin.spent`, `origin.switched`, `origins.spent`, `loot.refused`, `mission.done`(미션 단계 하나가 끝남. 단계가 보이는 라운드, 곧 sandbox 라운드와 문제가 단계를 정한 라운드에서만 남김. 레드팀 메모가 읽음) | 공격, 관리자 |
 | `alert.seen`, `rule.applied`, `rule.refused`, `rule.rolled_back`(실수가 나온 버전을 플랫폼이 직전 버전으로 되돌림), `defence.mistake`, `origin.refused`(deny로 공격자 IP 하나를 막음) | 방어, 관리자 |
-| `objective.lost` | 양쪽(누구 행동인지는 관리자만, 방어 실패로 잃은 것은 `penalty: true`) |
+| `objective.lost` | 양쪽(누구 행동인지는 관리자만, 방어 실패로 잃은 목표는 `penalty: true`) |
 
 점수와 판정은 행(`Action`, `Detection`, `ObjectiveLoss`, `RuleTest`, `RuleSet`)을 읽습니다. 이벤트는 피드로만 쓰고, `mission.done`만 레드팀 메모의 단계 완료를 담습니다.
 
@@ -1012,12 +1012,12 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 레슨은 다시 만들 예정입니다. 기존 레슨은 단계와 판정부터 진도, 힌트, API, 화면까지 지웠습니다. 레슨을 다시 만들 때
 `platform/training/` 아래에 패키지를 새로 둡니다.
 
-## 봇
+## Agent
 
-`bots/`는 `/api/`의 클라이언트입니다. 서버는 봇 자리를 사람 자리와 똑같이 다룹니다. 자세한 규칙은
+`bots/`는 `/api/`의 클라이언트입니다. 서버는 Agent 플레이어를 사람 플레이어와 똑같이 다룹니다. 자세한 규칙은
 [bots/README.md](../bots/README.md)에 있습니다.
 
-### 봇이 API를 부르는 방식
+### Agent가 API를 부르는 방식
 
 - `tools.py`가 커밋된 스키마에서 쪽별 도구 명세와 `shell`을 만듦. 도구는 자기 쪽 동작, 라운드 읽기, 할당
   하트비트임. 상대 쪽 동작, 관리자 전용 `correlation`, 사람용 `defence_kibana`는 빠짐.
@@ -1027,17 +1027,17 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - `play.py`의 턴 루프에 `provider.py` 인터페이스로 모델을 붙임.
 - `shell`은 사람 플레이어와 같은 셸임. `attack_terminal`이나 `defence_waf_terminal`이 주는 SSH 권한으로 점프
   호스트를 거쳐, 공격 박스나 WAF(`analyst`)에서 명령 하나를 실행함(`shell.py`).
-- 방어 봇에는 `ids_shell`도 있음. `defence_ids_terminal`로 센서 호스트(`analyst`)에서 실행함. IDS 룰은
+- 방어 Agent에는 `ids_shell`도 있음. `defence_ids_terminal`로 센서 호스트(`analyst`)에서 실행함. IDS 룰은
   이것으로만 바꿈.
-- 방어 봇에는 룰을 테스트하거나 적용하는 도구가 없음. 사람과 같이 `shell`과 `ids_shell`에서 파일을 고치고
+- 방어 Agent에는 룰을 테스트하거나 적용하는 도구가 없음. 사람과 같이 `shell`과 `ids_shell`에서 파일을 고치고
   reload하며, 막을 수 있는 WAF reload는 플랫폼의 검사가 끝날 때까지 기다림.
 
-### 누가 봇 자리를 만들고 띄우나
+### 누가 Agent 플레이어를 만들고 띄우나
 
-- 승인된 계정은 누구나 `{step}` 자리(봇 난이도로 만든 봇 자리)가 있는 봇 라운드를 열 수 있음(DECISIONS 2026-12-03).
-  이 자리는 플랫폼이 띄움.
-- `{name}` 자리(토큰을 한 번 돌려주는 외부 드라이버)는 관리자만 만듦.
-- 라운드가 시작되면 `training/round/bot_runs.py`가 봇 자리마다 `BotRun`을 만듦.
+- 승인된 계정은 누구나 `{step}` 플레이어(Agent 난이도로 만든 Agent 플레이어)가 있는 라운드를 열 수 있음(DECISIONS 2026-12-03).
+  이 플레이어는 플랫폼이 띄움.
+- `{name}` 플레이어(토큰을 한 번 돌려주는 외부 드라이버)는 관리자만 만듦.
+- 라운드가 시작되면 `training/round/bot_runs.py`가 Agent 플레이어마다 `BotRun`을 만듦.
 - 실행기가 `bot_run_claim`(태그 `bots`, 실행기 키 `IsLauncher`)으로 실행을 가져감. 이때 플레이어 토큰, 모델,
   속도, 허용 동작을 받음. `wait_s`(최대 55)를 주면 실행이 쌓일 때까지(`bot_runs.queue`가 commit 뒤 깨움) 그 시간만큼
   기다렸다가 `204`로 답함(long-poll). 가져갈 때, 멈출 때, 끝낼 때 `player.bot_run` 이벤트를 쌓음.
@@ -1051,27 +1051,27 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - 실행마다 라운드 이벤트 스트림을 따라감(`bots/rest.py`의 `stream`과 `messages`). `round.ended`나 `round.judged`가 오면
   바로 확인하고, 단계 간격의 확인은 모델이 턴 사이일 때만(스트림이 끊겨 있으면 늘) 읽음.
 - 자식은 relay 주소와 실행 키만 받음. 플레이어 토큰은 relay만 쥠.
-- relay는 플랫폼에 닿기 전에 거부함. 속도를 넘긴 호출은 `429 pace_limited`, 봇 난이도가 주지 않는 동작이나
+- relay는 플랫폼에 닿기 전에 거부함. 속도를 넘긴 호출은 `429 pace_limited`, Agent 난이도가 주지 않는 동작이나
   케이스는 `403 not_at_this_step`임.
 - 실행기는 플랫폼을 compose 이름 `http://platform:8000`으로 부름. 그래서 플랫폼 stack이
   `DJANGO_ALLOWED_HOSTS`에 `platform`을 넣음.
-- nginx는 세션 쿠키 없이 Bearer 헤더로 온 요청을 그 헤더로 묶음(`api_client`). 봇 자리마다 사람 세션처럼
+- nginx는 세션 쿠키 없이 Bearer 헤더로 온 요청을 그 헤더로 묶음(`api_client`). Agent 플레이어마다 사람 세션처럼
   따로 셈.
 
 ### 실행이 끝나는 때
 
-- 공격 봇도 라운드가 끝날 때까지 세션을 닫지 않음. 실행기가 30초(`watch.DEFAULT_WATCH_S`)마다 `attack_state`를
+- 공격 Agent도 라운드가 끝날 때까지 세션을 닫지 않음. 실행기가 30초(`watch.DEFAULT_WATCH_S`)마다 `attack_state`를
   읽어(`watch.EndWatch`), 턴이 끝났는데 라운드가 아직 돌면 계속하라는 메시지(`KEEP_PLAYING`)를 보내고, 단계가
   `ended`가 되면 `round_score`를 읽고 의도 메모를 쓰라는 마지막 메시지에 복기 타임라인의 자기 줄을 붙여 보낸 뒤
   입력을 닫음.
-- 방어 봇은 라운드가 끝날 때까지 세션을 닫지 않음. 턴이 끝나도 실행은 이어짐.
-- 실행기는 봇 난이도의 `watch_s`(1~3단계 75, 30, 10초)마다 플레이어 토큰으로 `defence_state`, `defence_alerts`,
+- 방어 Agent는 라운드가 끝날 때까지 세션을 닫지 않음. 턴이 끝나도 실행은 이어짐.
+- 실행기는 Agent 난이도의 `watch_s`(1~3단계 75, 30, 10초)마다 플레이어 토큰으로 `defence_state`, `defence_alerts`,
   `defence_traffic`를 커서를 이어 읽음. 새 알림, 거부, 처음 보는 출발지 주소, 단계 변화가 있으면 그것을 담은
   메시지를 하나 더 보냄(`watch.py`). 알림과 주소는 20개까지 보이고 나머지는 개수만 보임.
 - 단계가 `ended`가 되면 `round_score`를 읽으라는 마지막 메시지를 보내고 입력을 닫음. 그 확인의 알림과 트래픽
   읽기가 실패해도 그렇게 함.
 - `defence_state`가 `401`(실행 토큰 폐기)로 답하면 바로 입력을 닫음.
-- 봇 난이도의 턴 수(메시지를 합쳐 셈)나 예산을 다 써도 끝남.
+- Agent 난이도의 턴 수(메시지를 합쳐 셈)나 예산을 다 써도 끝남.
 
 ### 자식 프로세스의 제한
 
@@ -1276,7 +1276,7 @@ flowchart TB
 | 서비스(컨테이너) | 하는 일 |
 |---|---|
 | `platform`(`cr-platform`) | 콘솔, API, 채점, SSH 점프, WireGuard 중계, 박스 알림 받기(5141/tcp), 모든 타이머(라운드 종료, 판정, 할당 만료, slot 만들기와 지우기) |
-| `bots`(`cr-bots`) | 대기 중인 봇 실행을 REST API로 가져가 실행마다 Claude Code를 하나 띄움 |
+| `bots`(`cr-bots`) | 대기 중인 Agent 실행을 REST API로 가져가 실행마다 Claude Code를 하나 띄움 |
 | `postgres`(`cr-postgres`) | DB |
 | `elasticsearch`, `kibana`, `collector` | 로그 저장, 방어 쪽 Kibana, syslog 수집 |
 
@@ -1304,7 +1304,7 @@ flowchart TB
 ## DB
 
 플랫폼 DB는 PostgreSQL 18.4입니다(compose 서비스 `postgres`, 컨테이너 `cr-postgres`, 볼륨 `cr_storedata`). 2026-11-25에
-SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐이라 라운드 셋이 동시에 돌 때 봇 메모, 판정,
+SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐이라 라운드 셋이 동시에 돌 때 Agent 메모, 판정,
 `bot_run_finish`가 30초 잠금 대기를 넘겼기 때문입니다(`docs/DECISIONS.md` 2026-11-25).
 
 - `platform`이 `CR_DB_HOST=postgres`로 붙고, 비밀번호는 compose secret `store_password`에서 읽음.
@@ -1385,7 +1385,7 @@ sudo docker compose start platform
    통과하면 그 버전이 학습자 목록과 문제 작성에 나오고, 룰 테스트용 probes가 `/data/probes/w<번호>/v<버전>/`에 남음.
 7. 지우기: `DELETE /api/staff/wargames/w<번호>/`(`staff_wargame_delete`)는 문제가 쓰거나 range가 열려 있으면
    `409 in_use`. 문제, 라운드 기록, 라운드용 할당에 한 번도 쓰이지 않았으면 행을 없애 번호를 돌려주고, 쓰였으면 행과
-   번호를 남김. 관리자 계정과 봇만 라운드를 한 워게임은 플랫폼 VM에서 `manage.py remove_scratch_wargame w<번호>`가
+   번호를 남김. 관리자 계정과 Agent만 라운드를 한 워게임은 플랫폼 VM에서 `manage.py remove_scratch_wargame w<번호>`가
    라운드와 기록까지 통째로 지우고 번호를 돌려줌(`training/content/scratch.py`, 가이드 9.3, DECISIONS 2026-12-10).
 
 ## 보안
@@ -1402,7 +1402,7 @@ sudo docker compose start platform
 | 표면 | 보호 |
 |---|---|
 | `/api/`(사람) | Django 로그인. 세션 쿠키는 HttpOnly, SameSite=Lax. 쓰기 요청은 CSRF 토큰 필요. CORS 헤더 없음 |
-| `/api/`(봇) | `Authorization: Bearer <플레이어 토큰>`. 토큰은 라운드를 만들 때 한 번만 보여 주고 해시로만 저장. 자기 쪽 경로와 라운드 읽기만 닿음. 라운드가 끝나면 15분 동안 읽기만 가능 |
+| `/api/`(Agent) | `Authorization: Bearer <플레이어 토큰>`. 토큰은 라운드를 만들 때 한 번만 보여 주고 해시로만 저장. 자기 쪽 경로와 라운드 읽기만 닿음. 라운드가 끝나면 15분 동안 읽기만 가능 |
 | 플레이어 | 상대 쪽 경로는 403. 시작 전 쓰기는 `409 round_not_started`, 끝난 뒤는 `409 round_closed`. 할당을 열고 닫거나 라운드를 끝내지 못하고 기권만 함. `pvp`에서 한 사람이 양쪽을 맡지 못함(`already_playing`) |
 | 이벤트 피드 | 이벤트 종류마다 보는 쪽이 정해짐. 공격 쪽은 알림과 룰 이벤트를, 방어 쪽은 공격 행동과 출발지 이벤트를 못 봄 |
 | `/vm-terminal/<attack\|defence\|ids>/<round>/` | nginx `auth_request`가 `/api/rounds/<round>/terminal-auth/<attack\|defence\|ids>/`에 그 라운드의 그 쪽 플레이어인지 물음(`ids`는 방어 플레이어). 공격은 Kali `kali` 계정, 방어는 WAF와 infra의 `analyst` 계정(root 아님). 점프 권한이 없거나 라운드가 끝났으면 안 열림. 열린 셸은 라운드가 끝날 때 플랫폼이 권한을 거둔 뒤 그 라운드의 tmux 서버를 닫아 끝냄(`sandbox/terminals.py`) |

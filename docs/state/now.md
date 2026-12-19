@@ -76,7 +76,7 @@ range는 학습자 1명에게 주는 kali, waf, infra, target VM 4대이고, Ope
 
 - 2026-12-20 01:03 user-orders #238: 브라우저로 admin 확인. range 1963에서 공격 Agent를 고른 라운드 만들기 화면과 문제 편집기에 봇 칸 이름이 없음(확인 뒤 반납). 화면 캡처는 `~/.cache/fsl-work/shots-238/`.
 
-지난 배포와 그때 확인한 것은 `docs/STATE.md`의 "Past deploys" 표에 있고, 그 가운데 남겨 둘 측정값은 `docs/TROUBLESHOOTING.md`에 있습니다.
+지난 배포와 그때 확인한 결과는 `docs/STATE.md`의 "Past deploys" 표에 있고, 그 가운데 남겨 둘 측정값은 `docs/TROUBLESHOOTING.md`에 있습니다.
 
 ## 남은 문제
 

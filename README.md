@@ -180,8 +180,8 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
    없으면 그때 만들고, range 화면에 "준비 중"과 누른 뒤 지난 시간이 보입니다.
 5. 대전 방식과 플레이어를 정해 라운드를 만들고 시작합니다. Agent와 붙을 때는 Agent 난이도도 고릅니다.
 6. 방어 콘솔의 왼쪽 메뉴에는 Kibana, 구성도, 터미널이 있습니다. WAF 파일은 WAF 터미널에서 고친 뒤
-   `sudo nginx -t`와 `sudo nginx -s reload`로 반영하고, IDS 룰은 IDS 터미널에서 고친 뒤 `sudo suricata -T`와
-   `sudo suricatasc -c reload-rules`로 반영합니다.
+   `sudo nginx -t`와 `sudo nginx -s reload`로 적용하고, IDS 룰은 IDS 터미널에서 고친 뒤 `sudo suricata -T`와
+   `sudo suricatasc -c reload-rules`로 적용합니다.
 7. 공격 콘솔에는 Kali 터미널과 대상 사이트 창이 있습니다. 내 PC에서 공격하려면 "접속 설정"의 WireGuard 프로필이나
    SSH 설정을 씁니다.
 8. 라운드가 끝나면 결과 화면과 복기 화면을 봅니다. 지난 라운드는 "내 기록"에 남습니다.
@@ -224,7 +224,7 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 | 증상 | 확인할 곳 | 조치 |
 |---|---|---|
 | stack이 `SETUP_FAILED` | 그 VM의 `/var/lib/cr/failed`와 `/var/log/cloud-init-output.log`. target은 사이트 포트가 600초 안에 2초 연속 답하지 않으면 그 주소와 포트가 남음 | |
-| `GET /api/staff/range/pool/`의 `blocked`에 `no active image ... in Glance` | `compute.images`의 이름과 Glance의 이미지 | 이미지를 굽거나 있는 이름을 `compute.images.<역할>`에 적고 `uv run bin/cloud up --replace` |
+| `GET /api/staff/range/pool/`의 `blocked`에 `no active image ... in Glance` | `compute.images`의 이름과 Glance의 이미지 | 이미지를 굽거나 있는 이름을 `compute.images.<역할>`에 적고 `uv run bin/cloud up` |
 | stack이 `CREATE_FAILED` | `GET /api/staff/range/pool/`의 `failures`(Heat의 `stack_status_reason`) | |
 | 플랫폼이 응답하지 않음 | `ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS`로 들어가 `systemctl status cr-platform`, `sudo docker logs cr-platform` | |
 | `docker ps`에 `cr-platform`이 없음 | `sudo cloud-init status --long`. VM이 인터넷에 나가지 못하면 이렇게 됨([인터넷 연결](docs/OPENSTACK.md#26-internet-egress)) | `uv run bin/cloud up --replace` |
