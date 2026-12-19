@@ -185,11 +185,11 @@ def session_reads(transcript: str) -> list[tuple[str, str]] | None:
         for block in content:
             if not isinstance(block, dict):
                 continue
-            if entry.get("type") == "assistant" and block.get("type") == "tool_use":
+            if entry.get("type") in ("assistant", "api-request-blob") and block.get("type") == "tool_use":
                 given = json.dumps(block.get("input", {}), ensure_ascii=False)
                 if block.get("name") in READING_TOOLS and RECORD not in given:
                     calls[str(block.get("id"))] = given
-            elif entry.get("type") == "user" and block.get("type") == "tool_result":
+            elif entry.get("type") in ("user", "api-request-blob") and block.get("type") == "tool_result":
                 given = calls.get(str(block.get("tool_use_id")))
                 if given is not None:
                     reads.append((given, collapsed(result_text(block.get("content")))))

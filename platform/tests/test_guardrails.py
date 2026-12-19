@@ -953,13 +953,13 @@ def asked_entries(earlier, stamp=None):
     return entries
 
 
-def session_transcript(path, reads, record, reported, earlier=()):
+def session_transcript(path, reads, record, reported, earlier=(), blob=False):
     entries = asked_entries(earlier)
 
     def call(number, name, given, result):
-        entries.append({"type": "assistant", "message": {"role": "assistant", "content": [
+        entries.append({"type": "api-request-blob" if blob else "assistant", "message": {"role": "assistant", "content": [
             {"type": "tool_use", "id": f"call{number}", "name": name, "input": given}]}})
-        entries.append({"type": "user", "message": {"role": "user", "content": [
+        entries.append({"type": "api-request-blob" if blob else "user", "message": {"role": "user", "content": [
             {"type": "tool_result", "tool_use_id": f"call{number}", "content": [{"type": "text", "text": result}]}]}})
 
     for number, read in enumerate(reads):
@@ -984,7 +984,7 @@ ORDERS_FILE = "| # | 지시 |\n|---|---|\n| 197 | 워게임 2는 동아리 웹�
 READ = ("core/rules.py", "core/abuse.py", "CLAUDE.md")
 
 
-def asked_in(tmp_path, record, questions, read=READ, reported="", cwd="", words=(), project=None, age=0, earlier=()):
+def asked_in(tmp_path, record, questions, read=READ, reported="", cwd="", words=(), project=None, age=0, earlier=(), blob=False):
     work = tmp_path / "work"
     work.mkdir(exist_ok=True)
     repo = tmp_path / "repo"
@@ -1000,7 +1000,7 @@ def asked_in(tmp_path, record, questions, read=READ, reported="", cwd="", words=
         os.utime(written, (time.time() - age, time.time() - age))
     transcript = tmp_path / "transcript.jsonl"
     session_transcript(transcript, [work / name if name == "user-orders.md" else repo / name for name in read],
-                       record, reported, earlier)
+                       record, reported, earlier, blob)
     asked = questions if isinstance(questions, list) else [questions]
     done = hook(".claude/hooks/before-question.py", ask_payload(repo / cwd, asked, transcript), CR_WORK_DIR=str(work),
                 CLAUDE_PROJECT_DIR=str(repo) if project is None else project)
@@ -1051,6 +1051,10 @@ def test_a_question_asked_from_a_subfolder_or_citing_absolute_paths_goes_out(tmp
     assert asked_in(tmp_path, GOOD_RECORD.replace(" core/", " <repo>/core/"), PLAIN_QUESTION, cwd="platform") == ""
     subprocess.run(["git", "init", "-q", str(tmp_path / "repo")], check=True)
     assert asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION, cwd="platform", project="") == ""
+
+
+def test_a_question_goes_out_when_the_transcript_stores_its_reads_as_request_blobs(tmp_path):
+    assert asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION, blob=True) == ""
 
 
 def test_a_question_citing_a_line_the_session_never_read_itself_is_denied(tmp_path):
