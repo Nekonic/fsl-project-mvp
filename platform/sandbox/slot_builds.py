@@ -29,6 +29,7 @@ CLOSING_HOLD = 600.0
 START_HOLD = 120.0
 DELETE_RETRY_FIRST = 30.0
 DELETE_RETRY_MOST = 600.0
+TARGET_HOLD = 5.0
 
 Clock = Callable[[], float]
 
@@ -212,7 +213,7 @@ def advance(store: Store, clock: Clock, adapter, wait: float = 0.0) -> SlotBuild
     try:
         build = _deleted(started, clock, adapter) if started.state == DELETING else _stepped(
             replace(started, state=BUILDING, deadline=clock() + WAIT) if started.state == STARTING else started,
-            clock, adapter, wait)
+            clock, adapter, wait, lambda: standing(store, adapter.slot) == started)
     except Exception as exc:
         said = str(exc) or type(exc).__name__
         build = retried(started, clock, said) if started.state == DELETING else replace(
@@ -225,12 +226,13 @@ def advance(store: Store, clock: Clock, adapter, wait: float = 0.0) -> SlotBuild
     return build
 
 
-def _stepped(build: SlotBuild, clock: Clock, adapter, wait: float = 0.0) -> SlotBuild:
+def _stepped(build: SlotBuild, clock: Clock, adapter, wait: float = 0.0,
+             unchanged: Callable[[], bool] = lambda: True) -> SlotBuild:
     if build.state == BUILDING:
         plan = _planned(build, adapter)
-        if wait and plan is not None and plan.setting_up:
+        if wait and plan is not None and plan.setting_up and unchanged():
             _configured_ahead(build.slot, plan.stack_id, adapter)
-            plan = _set_up_or_refused(adapter.settled(plan, wait))
+            plan = _held_until_set_up(plan, adapter, wait, unchanged)
         if plan is None or not plan.active:
             stood = plan is not None and plan.stack == pool.COMPLETE
             return _waiting(replace(build, stood=stood), clock,
@@ -251,6 +253,15 @@ def _deleted(build: SlotBuild, clock: Clock, adapter) -> SlotBuild:
     if not adapter.has_stack():
         return SlotBuild(slot=build.slot)
     return build
+
+
+def _held_until_set_up(plan: pool.Plan, adapter, wait: float, unchanged: Callable[[], bool]) -> pool.Plan:
+    left = wait
+    while left > 0 and plan.setting_up and unchanged():
+        hold = min(TARGET_HOLD, left)
+        plan = _set_up_or_refused(adapter.settled(plan, hold))
+        left -= hold
+    return plan
 
 
 def _configured_ahead(slot: int, stack_id: str, adapter) -> None:

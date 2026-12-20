@@ -106,7 +106,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - An account changes its own password with the current one, which ends its other sessions; staff reset a learner's password to a temporary one shown once, and that account must change it before any other call. (2026-12-04)
 - Staff delete any account but their own (`DELETE /api/staff/users/{username}/`, `staff_user_delete`) unless it sits in a round not yet ended or holds a range not yet returned (409 `account_in_play`); its past rounds, records and problems keep its username as text. Acceptance deletes the accounts it signs up at teardown. (2026-12-05)
 - A learner holds at most one open range, with or without a round under way: opening the same wargame again gives that range back, and another wargame answers `range_held` (409) until it is returned; staff are not limited. (2026-12-03)
-- There is no `refill` service: the platform process carries the follow-up work on timers of its own (`cr/clock.py`, `training/round/deadlines.py`), armed again from the store when it starts. A slot's timer carries on every build a press or a close started (asking Heat until it stands the stack, then waiting for the boxes' `ready` or `failed` notices, and once kali, the WAF and the infra have said ready, configuring the slot and then holding one command on the target that looks for its ready file every 0.2 s for up to 30 s, held again a second after it runs out, since the target sends no notice) and every delete (watching Heat's delete, then asking again on a backoff), and finishes a return whose closing process stopped (10 minutes after its hold); an allocation's timer closes it at its expiry; a range that did not build closes its allocation; a check's timer ends a wargame check whose range stopped; a retention timer drops the live data of allocations closed longer than `CR_RETAIN_CLOSED_MINUTES` once their records are kept. The pool fill (`allocation.fill_pool`, one at a time) builds each wargame's ready count and replaces a stale, broken or earlier-day ready stack; it runs after a learner takes a range, after a close, a count change, a passed check, a build or delete ending, at startup and every 10 minutes, and `POST /api/staff/range/pool/` (`staff_pool_fill`, which `bin/cloud up` sends) runs it too. A build the platform restarted in the middle of is looked at every 5 s, since its ready notices may be lost. (2026-11-30, 2026-12-09, 2026-12-13, 2026-12-19, 2026-12-20)
+- There is no `refill` service: the platform process carries the follow-up work on timers of its own (`cr/clock.py`, `training/round/deadlines.py`), armed again from the store when it starts. A slot's timer carries on every build a press or a close started (asking Heat until it stands the stack, then waiting for the boxes' `ready` or `failed` notices, and once kali, the WAF and the infra have said ready, configuring the slot and then holding commands of up to 5 s on the target that look for its ready file every 0.2 s, up to 30 s in all, each held only while the slot's file still holds the build, so a range returned meanwhile is waited on no more, and held again a second after the 30 s run out, since the target sends no notice) and every delete (watching Heat's delete, then asking again on a backoff), and finishes a return whose closing process stopped (10 minutes after its hold); an allocation's timer closes it at its expiry; a range that did not build closes its allocation; a check's timer ends a wargame check whose range stopped; a retention timer drops the live data of allocations closed longer than `CR_RETAIN_CLOSED_MINUTES` once their records are kept. The pool fill (`allocation.fill_pool`, one at a time) builds each wargame's ready count and replaces a stale, broken or earlier-day ready stack; it runs after a learner takes a range, after a close, a count change, a passed check, a build or delete ending, at startup and every 10 minutes, and `POST /api/staff/range/pool/` (`staff_pool_fill`, which `bin/cloud up` sends) runs it too. A build the platform restarted in the middle of is looked at every 5 s, since its ready notices may be lost. (2026-11-30, 2026-12-09, 2026-12-13, 2026-12-19, 2026-12-20)
 - GeoLite2-City is fetched again every week. (2026-11-30)
 - The hosts install from mirror.kakao.com. (2026-11-17)
 - A role image is baked by `bin/bake`: its builder carries the `cr_image` property, so `DELETE /leftovers/` deletes one a failed bake left, and the snapshot is taken only once every boot check derived from the role's `install.sh` passed and deleted only once Glance holds it `active`. (2026-12-20)
@@ -18365,3 +18365,42 @@ Not run: a bake by `bin/bake` (no cloud during this work). Its live check is one
 grids failed on all 22 mutations without saying they had been widened after the first run, and that six mutations
 showed `bin/bake` tested, while no test ran the check wrapper or a check command and the wait for `SHUTOFF` had no
 bound.)
+
+## 2026-12-20 — A slot build stops waiting on the target once its range is returned (user-orders #226)
+
+Loop 2 left one case unmeasured: a learner returning the range while the platform waits on the target's ready file.
+Three live runs on the deployed platform: r49-joiner pressed w1 with no range kept ready and nothing else on the
+cloud, a watcher on the platform VM read the slot files and the platform's ssh commands every 0.27 s (0.04 s in the
+third run), and the return went out the moment the step the last ready notice runs was seen.
+
+| run | returned, s after the press | in flight at the return | platform commands to the returned range after the close answered |
+|---|---|---|---|
+| 1 | 113.08, 0.06 after the target wait started | the wait on the target | none started; the wait ended 0.69 s after the answer, the file having come |
+| 2 | 164.88, at the Suricata baseline | the slot's configuration | the certificate hand-off 0.51 s after; no target wait was sampled |
+| 3 | 109.90, at the Suricata baseline | the slot's configuration | two infra commands 0.33 and 0.44 s after, then the target wait 0.74 s after, 0.98 s long |
+
+Every close answered in 0.04-0.09 s with the allocation closed and not ready. The close's own thread sends Heat's
+delete (`finish_closing`, `return_slot`, `reset_slot`); only the delete step the slot's timer runs waits behind a step
+in flight. Over the six closes, three in the middle of a build and three of ready ranges, Heat showed the delete
+2.1-3.8 s after the answer, the last server read `DELETED` 12.7-14.6 s after it, the stack left Heat's list at
+15.4-18.1 s and the slot file read idle at 15.2-19.3 s. No slot file went back to building or configuring, no stack
+came back, and the platform logged only its slow-request lines. A press sent right after each return answered 201 in
+5.72-5.97 s on slot 2 and was ready 118.80, 114.70 and 117.77 s after it while slot 1 was deleted. Run 2's first
+press reached its last ready notice at 164.6 s, against 112.5 and 109.6 s in the other two; the cause was not found.
+
+Run 3 is the defect. The step read the slot's file once, before the OpenStack reads, then configured and waited on a
+range the close already held. Its wait is one ssh command of up to 30 s, with 30 s more for the answer
+(`SET_UP_ANSWERS`). By the ssh settings the platform writes (a keepalive every 15 s, three missed), a target Nova
+removes during that wait is noticed after about 45 s, and the command's own limit is 60 s; the slot's delete step
+queues behind it, so the slot would stay `deleting` that long after its stack is gone. The runs did not reach that
+case: the target's file comes about a second after the WAF's ready, because the WAF says ready only once the
+target's site answers 2 s in a row, and Nova removed the target 8.6-12.1 s after each close.
+
+Now `slot_builds.advance` hands `_stepped` a check that the slot's file still holds the build it read. The step
+configures ahead only while it does, and waits on the target in holds of up to 5 s (`TARGET_HOLD`), up to the same
+30 s in all (`TARGET_WAIT_SECONDS`), checking before each hold; once the close's hold is in the file it stops, and
+`advance` returns what the file holds, as before. A hold under way at a return ends within 5 s, before Nova removes
+the target. A file that comes within the first hold ends the step as before; a later one costs one more ssh command
+over the shared connection. `platform/tests/seams/test_slot_builds.py` gains a range returned while its build
+configures ahead (no wait) and one returned during a wait (one 5 s hold, not repeated); both failed with the 30 s
+hold, and the two wait tests now count 5 s holds, 6 to a step.

@@ -135,11 +135,12 @@ def test_once_the_other_boxes_said_ready_the_slot_is_configured_then_a_wait_on_t
     assert done.state == slot_builds.IDLE and slot_builds.standing(store, 1).state == slot_builds.IDLE
     assert slot.done == ["read", "configure", "wait"], (
         "the target's ready file was followed by OpenStack reads and the configuration, 1.56-4.70 s in loop 3")
-    assert slot.held == [30.0]
+    assert slot.held == [slot_builds.TARGET_HOLD]
 
 
 def test_a_wait_that_ends_with_the_target_still_setting_up_leaves_the_build_waiting_configured_once(store):
-    clock, slot = Clock(), Slot(plans=[SETTING_UP], settles=[SETTING_UP, SET_UP])
+    holds = int(30.0 / slot_builds.TARGET_HOLD)
+    clock, slot = Clock(), Slot(plans=[SETTING_UP], settles=[SETTING_UP] * holds + [SET_UP])
     build_started(store, clock, 1, "w1")
 
     first = slot_builds.advance(store, clock, slot, wait=30.0)
@@ -147,7 +148,44 @@ def test_a_wait_that_ends_with_the_target_still_setting_up_leaves_the_build_wait
 
     assert first.state == slot_builds.BUILDING and first.stood
     assert second.state == slot_builds.IDLE
-    assert slot.configured == 1 and slot.held == [30.0, 30.0]
+    assert slot.configured == 1 and slot.held == [slot_builds.TARGET_HOLD] * (holds + 1)
+    assert sum(slot.held[:holds]) == 30.0, "one step still waits up to its whole wait for the target"
+
+
+def test_a_range_returned_while_its_build_configures_ahead_has_its_target_waited_on_no_more(store):
+    clock = Clock()
+
+    class ReturnedWhileConfiguring(Slot):
+        def configure_slot(self):
+            assert slot_builds.hold_for_close(store, 1, clock)
+            return super().configure_slot()
+
+    build_started(store, clock, 1, "w1")
+    slot = ReturnedWhileConfiguring(plans=[SETTING_UP], settles=[SET_UP])
+
+    done = slot_builds.advance(store, clock, slot, wait=30.0)
+
+    assert done.state == slot_builds.REFILLING and slot_builds.standing(store, 1) == done
+    assert slot.held == [], (
+        "on 12-20 a range returned while its build configured ahead had its target waited on 0.75 s after the close")
+
+
+def test_a_range_returned_during_a_wait_on_its_target_is_waited_on_one_short_hold_at_most(store):
+    clock = Clock()
+
+    class ReturnedWhileWaiting(Slot):
+        def settled(self, plan, seconds):
+            slot_builds.hold_for_close(store, 1, clock)
+            return super().settled(plan, seconds)
+
+    build_started(store, clock, 1, "w1")
+    slot = ReturnedWhileWaiting(plans=[SETTING_UP])
+
+    done = slot_builds.advance(store, clock, slot, wait=30.0)
+
+    assert done.state == slot_builds.REFILLING
+    assert slot.held == [slot_builds.TARGET_HOLD] and slot_builds.TARGET_HOLD <= 5.0, (
+        "a wait held through the return keeps the slot's next step, its delete, queued behind it")
 
 
 def test_nothing_is_configured_or_waited_on_before_the_other_boxes_said_ready(store):

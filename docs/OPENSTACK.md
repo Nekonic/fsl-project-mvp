@@ -2675,10 +2675,12 @@ Notes:
   one that runs another wargame than the pool assigns, and creates it again,
   then `configure_slot`, which seeds the sensor and hands the edge the site
   certificate. Once kali, the WAF and the infra have sent `ready`, the refill
-  configures the slot first and then holds one ssh command on each node still
-  `SETTING_UP`, normally the target, that looks for its `ready` or `failed`
-  file every 0.2 s for up to 30 s (`settled`, `set_up_within`); the file ends
-  the build with no other read of the cloud. A refill that is blocked,
+  configures the slot first and then holds ssh commands of up to 5 s on each
+  node still `SETTING_UP`, normally the target, that look for its `ready` or
+  `failed` file every 0.2 s for up to 30 s in all (`settled`, `set_up_within`,
+  `TARGET_HOLD`), each only while the slot's file still holds the build, so a
+  range returned meanwhile is waited on no more; the file ends the build with
+  no other read of the cloud. A refill that is blocked,
   whose stack still fails, or that has not created and set up its stack
   within 30 min reads `failed` with the reason, and `bin/cloud up` stops on
   it. Only `POST pool/` and an allocation's close owe a slot a refill, and

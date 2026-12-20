@@ -162,7 +162,8 @@ def test_the_last_ready_before_the_slot_stands_retries_shortly_until_it_does(mon
     assert held.state == slot_builds.BUILDING
     assert armed is not None and armed <= deadlines.timers.now() + deadlines.READY_RETRY_SECONDS < held.deadline, (
         "Part 1 E2: the last ready can come before the slot stands, and Heat tells nothing")
-    assert slot.waited == [deadlines.TARGET_WAIT_SECONDS] and slot.configured == 1, (
+    holds = int(deadlines.TARGET_WAIT_SECONDS / slot_builds.TARGET_HOLD)
+    assert slot.waited == [slot_builds.TARGET_HOLD] * holds and slot.configured == 1, (
         "the last of kali, the WAF and the infra configures the slot and waits on the target's ready file")
     slot.setup = {}
     monkeypatch.setattr(deadlines.timers, "now", lambda: armed)
