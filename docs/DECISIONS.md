@@ -18375,7 +18375,7 @@ third run), and the return went out the moment the step the last ready notice ru
 
 | run | returned, s after the press | in flight at the return | platform commands to the returned range after the close answered |
 |---|---|---|---|
-| 1 | 113.08, 0.06 after the target wait started | the wait on the target | none started; the wait ended 0.69 s after the answer, the file having come |
+| 1 | 113.08, 0.06 after the target wait started | the wait on the target | none started; the wait ended 0.70 s after the answer, the file having come |
 | 2 | 164.88, at the Suricata baseline | the slot's configuration, which also runs once the target is set up | the certificate hand-off 0.51 s after; no target wait was sampled |
 | 3 | 109.90, at the Suricata baseline | the slot's configuration | two infra commands 0.33 and 0.44 s after, then the target wait 0.74 s after, 0.98 s long |
 
@@ -18406,7 +18406,7 @@ configures ahead (no wait) and one returned during a wait (one 5 s hold, not rep
 hold, and the two wait tests now count 5 s holds, 6 to a step.
 
 After the refresh of 2026-12-21 00:39 (UTC+9) to this change, the same check ran twice with the 0.04 s watcher. Run 4
-returned at 113.34 s, as the first 5 s hold on the target (`seq 25`) started; the hold ended 1.22 s after the close
+returned at 113.34 s, as the first 5 s hold on the target (`seq 25`) started; the hold ended 1.21 s after the close
 answered and no command went to the range after it. Run 5 returned at 110.07 s, at the Suricata baseline; the
 configuration's last two infra commands ran 0.32 and 0.44 s after the answer, and no hold on the target started.
 Over their four closes the stack left Heat's list at 14.2-17.8 s and the slot file read idle at 14.9-18.7 s; the
