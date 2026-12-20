@@ -18487,8 +18487,9 @@ LAN port. Heat refused it at create (400, "Circular Dependency Found"): its vali
 server as needing every subnet, since `NeutronResource.get_reference_id` returns the resource id, none before the
 resource exists, so every subnet's network and every LAN port's network read the same. How the engine's own create graph
 differs was not traced; the events below show it does. `test_heat_s_validation_finds_no_cycle_where_it_counts_every_lan_port_and_server_as_needing_every_subnet`
-holds the validation's reading, `test_heat_builds_the_target_s_server_from_its_own_lan_alone_and_everything_else_after_it`
-the create order, and both fail on the template before.
+holds the validation's reading and fails on the first try;
+`test_heat_builds_the_target_s_server_from_its_own_lan_alone_and_everything_else_after_it` holds the create order and
+fails on the template before.
 
 **Spiked** first on an inert stack (the same template with no user data, tags or slot names): before, the target's
 server started 7 s after the stack and became ACTIVE 36.1 s after the create call; after, 4 s, 1 s before the last
@@ -18516,5 +18517,9 @@ Kept. The median fell 6.13 s against the set before and the press to the target 
 press the three w1 presses after were 2.95-5.13 s faster. All four servers' requests moved earlier, not only the
 target's: the three other nets now start together once the web subnet is done. Kali did not gain: its boot to ready
 file was 61.7-67.1 s after and 62.0 s on the control, against 54.3-60.2 s in the set before, and it was ready 5.0-14.5 s
-before the target, so a cut to the target of more than about 5 s now meets kali. Stack gone after a close stayed inside
+before the target, so a cut to the target of more than about 5 s now meets kali. Kali's `runcmd` took 4.60 and 5.82 s
+on t3 and t4 against 0.60 and 0.38 s on t1 and t2. Its first sync, 0.1-0.9 s after a restart of `systemd-timesyncd`
+and 26-37 s after the service first started, read an offset of 0.240 and 0.387 s on t3 and t4, under the 0.4 s step,
+so the clock check waited for the slew (0.173 and 0.221 s were left at the next sync 4.2 and 5.1 s later); on t1 and
+t2 it read -0.003 and -0.001 s. Stack gone after a close stayed inside
 the 14.2-18.1 s of the ten closes of user-orders #226. No error line in `cr-platform`'s log.
