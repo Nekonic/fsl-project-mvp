@@ -18376,7 +18376,7 @@ third run), and the return went out the moment the step the last ready notice ru
 | run | returned, s after the press | in flight at the return | platform commands to the returned range after the close answered |
 |---|---|---|---|
 | 1 | 113.08, 0.06 after the target wait started | the wait on the target | none started; the wait ended 0.69 s after the answer, the file having come |
-| 2 | 164.88, at the Suricata baseline | the slot's configuration | the certificate hand-off 0.51 s after; no target wait was sampled |
+| 2 | 164.88, at the Suricata baseline | the slot's configuration, which also runs once the target is set up | the certificate hand-off 0.51 s after; no target wait was sampled |
 | 3 | 109.90, at the Suricata baseline | the slot's configuration | two infra commands 0.33 and 0.44 s after, then the target wait 0.74 s after, 0.98 s long |
 
 Every close answered in 0.04-0.09 s with the allocation closed and not ready. The close's own thread sends Heat's
@@ -18412,7 +18412,7 @@ configuration's last two infra commands ran 0.32 and 0.44 s after the answer, an
 Over their four closes the stack left Heat's list at 14.2-17.8 s and the slot file read idle at 14.9-18.7 s; the
 presses sent right after the returns answered 201 in 5.34 and 7.18 s on slot 2 and were ready 114.70 and 115.20 s
 after them (114.70-118.80 s before the change), and the platform logged only its slow-request lines. The slot's
-configuration, one `configure_slot` call of 0.6-0.7 s, still finishes when a return comes during it; its commands go
+configuration, one `configure_slot` call of 0.9-1.2 s, still finishes when a return comes during it; its commands go
 to the infra, which Nova removed 10.8 s or more after each close in the middle of a build. Not run: the acceptance
 modules, all 35 of which `bin/select-tests` names for `slot_builds.py`; the four presses of runs 4 and 5 went
 through the changed wait.
