@@ -337,10 +337,9 @@ describe("ScoreReport", () => {
   });
 
   it("keeps the objectives table with no reason line or penalty note under it, and no card title repeating its 목표 column", () => {
-    const at = "2026-01-01T03:04:00Z";
     const base = { detected: true, responded: false, response_seconds: null, attributed_marker: null, window_actions: 2, window_origins: ["5.188.10.10"], detected_by: "SQLi", detected_by_rule: "942100" };
     const lost = [
-      { ...base, key: "a", name: "A", penalty: false, missed: [{ why: "origin_spent_after_loss" as const, at, ip: "5.188.10.10", version: null, by: "deny" as const }] },
+      { ...base, key: "a", name: "A", penalty: false },
       { ...base, key: "b", name: "B", penalty: true },
     ];
     render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [] } } as never} />);
