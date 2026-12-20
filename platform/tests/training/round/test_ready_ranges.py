@@ -1,8 +1,10 @@
+import copy
 import threading
 from datetime import UTC, datetime
 
 from sandbox import service, slot_builds
 from tests.shape import refused
+from tests.training.content.conftest import example
 from tests.training.round.conftest import keep_ready, slot_build_timers_fired
 from training.content import wargames
 from training.models import Wargame, WargameVersion
@@ -77,6 +79,47 @@ def test_a_wargame_with_no_passed_version_keeps_no_range_ready(db, cloud):
     wargames.forget()
 
     assert service.shares() == {"w2": 1}
+
+
+def drafted(as_staff) -> str:
+    answer = as_staff.post("/api/staff/wargames/", {"wargame": {"name": "Shop", "lead": "Flask", "about": "A shop."},
+                                                    "document": copy.deepcopy(example("w2")["document"])},
+                           format="json")
+    assert answer.status_code == 201, answer.content
+    return answer.json()["id"]
+
+
+def test_a_new_wargame_keeps_one_range_ready_once_it_passes_and_staff_can_set_it_to_none(as_staff, cloud):
+    made = drafted(as_staff)
+    WargameVersion.objects.filter(wargame_id=made).update(check_state="passed")
+    wargames.forget()
+
+    assert Wargame.objects.get(pk=made).ready_ranges == 1 and wargames.ready_counts()[made] == 1
+    assert as_staff.put(READY_RANGES.format(made), {"count": 0}, format="json").status_code == 200
+    as_staff.post("/api/staff/range/pool/")
+    deadlines.arm_from_store()
+
+    assert Wargame.objects.get(pk=made).ready_ranges == 0 and made not in wargames.ready_counts()
+
+
+def test_a_draft_with_no_passed_version_takes_no_place_from_the_wargames_that_keep_ranges_ready(as_staff, cloud):
+    keep_ready({})
+    made = drafted(as_staff)
+    cloud.slots = 3
+
+    assert as_staff.put(READY_RANGES.format("w1"), {"count": 2}, format="json").status_code == 200
+    assert Wargame.objects.get(pk=made).ready_ranges == 1
+    assert as_staff.get("/api/staff/range/places/").json()["kept_ready"] == 2
+
+
+def test_the_ready_counts_come_in_wargame_number_order_so_w10_comes_after_w2(db, cloud):
+    keep_ready({"w2": 1})
+    later = Wargame.objects.create(pk="w10", ready_ranges=1)
+    WargameVersion.objects.create(wargame=later, number=1, document={}, check_state="passed")
+
+    assert list(wargames.ready_counts()) == ["w2", "w10"]
+
+
 
 
 def test_taking_a_ready_range_starts_its_refill_at_once(as_learner, cloud):

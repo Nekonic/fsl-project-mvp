@@ -94,12 +94,13 @@ def passed_versions() -> list[tuple[Wargame, WargameVersion]]:
 
 
 def ready_counts() -> dict[str, int]:
-    return dict(stored().filter(ready_ranges__gt=0, versions__check_state=PASSED).distinct()
-                .values_list("pk", "ready_ranges"))
+    counts = dict(stored().filter(ready_ranges__gt=0, versions__check_state=PASSED).distinct()
+                  .values_list("pk", "ready_ranges"))
+    return {wargame_id: counts[wargame_id] for wargame_id in in_number_order(counts)}
 
 
 def kept_ready(leaving: str = "") -> int:
-    return sum(stored().exclude(pk=leaving).values_list("ready_ranges", flat=True))
+    return sum(count for wargame_id, count in ready_counts().items() if wargame_id != leaving)
 
 
 def usable() -> list[catalog.Wargame]:

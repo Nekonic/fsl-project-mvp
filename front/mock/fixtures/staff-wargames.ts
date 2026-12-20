@@ -27,7 +27,7 @@ const checks: Record<string, Check> = { w1: w1Check as Check, w2: w2Check as Che
 function stored(id: string): Stored {
   const example = examples[id] ?? w1;
   return {
-    id, ...example.wargame, site: `${id}.${DOMAIN}`, revision: 1, passed_version: 1, ready_ranges: 0, document: example.document,
+    id, ...example.wargame, site: `${id}.${DOMAIN}`, revision: 1, passed_version: 1, ready_ranges: 1, document: example.document,
     version: { number: 1, saved: SAVED, author: "admin", check_state: "passed", check_result: null },
   };
 }

@@ -86,7 +86,7 @@ in the same commit. Below it the entries are append-only, newest last.
 ### Range and cloud
 
 - The product runs only on OpenStack; KVM is recommended, QEMU allowed. (2026-11-15)
-- One Heat stack per allocation, booted from role images and built when a learner presses a wargame with no ready range of it and none building: the allocation opens with `ready: false` on the lowest free number (no stack, none deleting, no allocation, no refill running) and the press itself asks Heat; when no such number can be built under `compute.max_ranges` (0: Nova's instances left after the platform and other servers, divided by 4) and Nova's limits, the press builds over a number whose build failed or an idle stack that is stale, broken or built on an earlier UTC+9 day or runs a wargame that keeps no range ready, and only with none of these is it refused at once with `range_quota_full`. A close deletes the stack in the background, asking Heat again until it lists no stack, and builds it again only for a wargame short of its ready count, counted under the fill's lock (each wargame's `ready_ranges`, set on 워게임 관리, 0 by default; 2026-12-19); leaving while it builds deletes it; a failed build closes the allocation as `range_build_failed`; an allocation not yet ready expires after 5 minutes without a heartbeat. A slot number belongs to no wargame; a stack's `cr.wargame` tag says what it runs. (2026-12-09)
+- One Heat stack per allocation, booted from role images and built when a learner presses a wargame with no ready range of it and none building: the allocation opens with `ready: false` on the lowest free number (no stack, none deleting, no allocation, no refill running) and the press itself asks Heat; when no such number can be built under `compute.max_ranges` (0: Nova's instances left after the platform and other servers, divided by 4) and Nova's limits, the press builds over a number whose build failed or an idle stack that is stale, broken or built on an earlier UTC+9 day or runs a wargame that keeps no range ready, and only with none of these is it refused at once with `range_quota_full`. A close deletes the stack in the background, asking Heat again until it lists no stack, and builds it again only for a wargame short of its ready count, counted under the fill's lock (each wargame's `ready_ranges`, set on 워게임 관리, 1 by default and 0 allowed; a staff raise stops at the slots less one over the wargames with a passed version; 2026-12-19, 2026-12-21); leaving while it builds deletes it; a failed build closes the allocation as `range_build_failed`; an allocation not yet ready expires after 5 minutes without a heartbeat. A slot number belongs to no wargame; a stack's `cr.wargame` tag says what it runs. (2026-12-09)
 - Images come prebuilt from GHCR; the platform VM pulls, never builds. (2026-10-11)
 - The platform VM is replaced for the deploy that goes to gate 2 and for a change of `deploy/openstack/platform.yaml` or the platform flavor: the replace makes the new stack beside the old one, moves the address, and deletes the old stack last; a backup is kept only when it holds round data. A changed role image, range flavor or `compute.max_ranges` goes by a plain `bin/cloud up`, which writes them to the platform VM's `/opt/cr/openstack.env` and recreates `platform`; an idle slot stack built from other images or flavors is built again. (2026-12-01, 2026-12-08, 2026-12-13)
 - While reviewing, a deploy refreshes the standing platform VM in place (`bin/cloud up --refresh`): the checkout moves to the ref, the ref's images are pulled and the platform's containers recreated, with the store, the volumes and every file's owner kept. (2026-12-02)
@@ -18787,3 +18787,31 @@ loses 65 lines and no operation.
   failed run's row 1, and running without the lock 1.
 
 The thread-exception rule in `platform/pytest.ini` waits for five green CI runs and is not in this wave.
+
+## 2026-12-21 — Every wargame keeps 1 range ready by default; staff can set 0 (user-orders #242)
+
+The user, asked on 2026-12-20 what a wargame keeps ready by default: "기본으로 1로 하되, 0으로 설정도 가능하도록".
+
+- `Wargame.ready_ranges` defaults to 1. Migration `0037_ready_ranges_default_one` raises every stored count at 0
+  to 1 and leaves a higher count as it is; its way back keeps the counts it finds. A wargame made on 워게임 관리
+  starts at 1, and `PUT /api/staff/wargames/<id>/ready-ranges/` with 0 still sets 0, which neither a fill nor a
+  platform start changes.
+- The cap stays the slots less one, checked when staff raise a count. It now counts only the wargames with a
+  passed version, so a draft's default 1 takes no place from them, and the counts come in wargame number order
+  (`w2` before `w10`).
+- Defaults are not cut. Once the passed wargames at 1 number as many as the slots, the fill takes every slot,
+  and with more than the slots a press of one with no ready range answers `range_quota_full` while idle ready
+  ranges of the others stand. Cutting the counts at the slots less one in the fill was built and measured: the
+  unit fixture of 2 slots with w1 and w2 ready is over that cut, 20 round tests and 6 fixtures failed, and a
+  fixture of 3 slots ran the round suite past 900 s against 100 s, so it was taken out. Which wargames keep a
+  range when they outnumber the slots is the user's rule to choose; today 2 wargames stand on 4 slots.
+- The platform builds these ranges at start and after each take, as before: the startup sweep fills the pool,
+  and taking a ready range starts its refill.
+
+Tests: a new wargame keeps 1 once its version passes, and staff set it to 0 through a fill and a platform start;
+a draft takes no place from w1's 2 under 3 slots; `w10` comes after `w2`; the migration test raises 0 and keeps
+2. Mutations, each alone: counting every stored wargame toward the staff cap fails 1 test, a model default of 0
+2, ordering by name 1; in the migration, no `RunPython` or raising every count fails its test.
+
+On the cloud the next deploy of this state runs the migration: w1 and w2 then keep 1 range each, so the platform
+builds 2 stacks (8 VMs) at start on its 4 slots.

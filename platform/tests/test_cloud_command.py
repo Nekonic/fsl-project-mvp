@@ -714,7 +714,7 @@ def test_the_readme_lists_the_up_steps_in_the_order_up_takes_them():
 
     assert [name for name in called if name[0].islower()] == list(UP_STEP_WORDS)
     assert None not in taken and taken == sorted(taken), (taken, steps)
-    assert "0(기본)이면" in steps[taken[-1]], steps[taken[-1]]
+    assert "(기본 1)" in steps[taken[-1]] and "0이면" in steps[taken[-1]], steps[taken[-1]]
 
 
 def test_the_readme_says_init_takes_the_shell_s_os_variables_before_the_kolla_admin_entry():

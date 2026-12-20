@@ -62,7 +62,7 @@
 |---|---|
 | range | 할당 하나에 주는 VM 묶음. `pvp`면 두 플레이어가 함께 씀. VM 4개(kali, waf, infra, target)와 LAN 4개로 된 Heat stack `cr-slot-N` 하나 |
 | slot | `cr-slot-N`의 N. range를 다시 만들어도 다시 쓰는 번호. Kibana space `soc-logs-N`, 로그 인덱스 `logs-N-*`도 이 번호를 씀 |
-| pool | 누르기 전에 워게임별로 켜 두는 range. 수는 워게임 행의 `ready_ranges`(워게임 관리 화면의 "미리 켜 둘 range", 기본 0개). 있으면 할당을 열 때 여기서 먼저 줌 |
+| pool | 누르기 전에 워게임별로 켜 두는 range. 수는 워게임 행의 `ready_ranges`(워게임 관리 화면의 "미리 켜 둘 range", 기본 1개, 0도 됨). 있으면 할당을 열 때 여기서 먼저 줌 |
 | 할당(`Allocation`) | 운영자에게 range 하나를 내준 기록. KYPO의 sandbox allocation에서 온 이름. 용도는 `round`(라운드), `check`(워게임 버전 점검), `try`(보내 보기의 작성용 range). 닫히거나 만료되면 stack을 지움 |
 | 운영자 | 할당을 연 사람(`Allocation.opened_by`)이나 관리자 |
 | 워게임 | target 이미지 하나 위에 목표, 정상 요청, 공격 요청, 센서 시작 룰을 얹은 번호 붙은 구성. id는 `w1`~`w50`(지금 `w1` 게시판, `w2` 기업 사이트)이고 새 워게임은 비어 있는 가장 작은 번호를 받음. 문제나 라운드에 한 번도 쓰이지 않은 워게임은 지우면 행이 없어져 번호가 다시 비고, 쓰인 적 있는 워게임은 지워도 행이 남아 번호를 다시 쓰지 않음. DB의 `Wargame`(이름, 한 줄 소개, 설명, `revision`)과 그 버전 `WargameVersion`(문서 하나, 점검 상태)이 정의함. 문제와 학습자 목록은 통과한(`passed`) 마지막 버전을 씀 |
@@ -1287,7 +1287,7 @@ flowchart TB
 #### pool과 할당
 
 1. 동시에 서는 stack은 `compute.max_ranges`개까지(0이면 Nova limits에서 플랫폼과 다른 서버를 뺀 instance 수 ÷ 4).
-   누르기 전에 켜 둘 수는 워게임 행의 `ready_ranges`(워게임별, 기본 0). 스태프가 워게임 관리 화면에서
+   누르기 전에 켜 둘 수는 워게임 행의 `ready_ranges`(워게임별, 기본 1). 스태프가 워게임 관리 화면에서
    (`PUT /api/staff/wargames/<id>/ready-ranges/`, `staff_wargame_ready_ranges`) 바꾸면 바로 채우기를 돌림: 올리면
    만들고, 내리면 아무도 잡은 적 없는 준비된 stack부터 지움. 모든 워게임을 합친 수는 slot 수 빼기 1까지
    (`400 ready_ranges_over_slots`), 그래야 하나를 받았을 때 보충할 자리가 남음. 같은 화면이
@@ -1331,7 +1331,7 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
   마이그레이션이 만드는 계정 하나보다 많은 계정이 있을 때만 남김.
 - 단위 테스트는 SQLite에서 실행됨(`CR_DB_HOST`가 비면 `cr/settings.py`가 SQLite를 고름). 테스트 DB는 마이그레이션 없이 모델에서
   만듦(`platform/pytest.ini`의 `--no-migrations`). 마이그레이션은 `test_store_postgres.py`, `test_migrations_complete.py`,
-  `users/test_first_account.py`가 시험하고, 마이그레이션 하나씩은 `test_*_migration.py` 7개와
+  `users/test_first_account.py`가 시험하고, 마이그레이션 하나씩은 `test_*_migration.py` 8개와
   `training/test_names_kept_as_text.py`가 하위 프로세스의 SQLite DB에서 시험함.
 
 ### 시각

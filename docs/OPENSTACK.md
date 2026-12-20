@@ -24,8 +24,8 @@ Words used in this file:
   number; see the glossary in `docs/ARCHITECTURE.md`. The code calls it the
   slot (`Allocation.slot`, `/api/staff/range/pool/`).
 - **Pool**: the stacks kept ready ahead of a press, so many per wargame
-  (`ready_ranges` on the wargame's row, set on the staff screen 워게임 관리, 0 by
-  default). Taking one starts its refill at once, off the learner's path.
+  (`ready_ranges` on the wargame's row, set on the staff screen 워게임 관리, 1 by
+  default, 0 allowed). Taking one starts its refill at once, off the learner's path.
 - **Role image**: a Glance image a range VM boots from, baked once from
   `deploy/roles/<role>/` (`cr-<role>-bake1` by default).
 - **Range VM**: one of a range stack's four VMs.
@@ -2996,12 +2996,17 @@ standing slot 5 under `max_ranges: 4` leaves room for three more, not four.
 
 The staff screen 워게임 관리 sets how many ranges stand ready for each wargame
 before anyone presses ("미리 켜 둘 range", the wargame row's `ready_ranges`,
-`PUT /api/staff/wargames/<id>/ready-ranges/`). Every count defaults to 0, a
-wargame made on screen included: its ranges are built when pressed. A count
-above 0 trades VMs standing idle for no wait; the same screen shows the slots
+`PUT /api/staff/wargames/<id>/ready-ranges/`). Every count defaults to 1, a
+wargame made on screen included, and migration `0037_ready_ranges_default_one`
+raised every count at 0 to 1 (user-orders #242, 2026-12-21). A count of 0 builds
+the wargame's ranges only when pressed. A count above 0 trades VMs standing idle
+for no wait; the same screen shows the slots
 holding a stack out of all slots and the vCPU and RAM the kept-ready ranges
 take (`GET /api/staff/range/places/`). The counts of all wargames together stop
-at the slots less one, so a taken range always has a place for its refill.
+at the slots less one when staff raise one, so a taken range always has a place
+for its refill; only a wargame with a passed version counts. A new wargame's
+default of 1 is not checked against that cap: once the passed wargames at 1
+number as many as the slots, the pool takes every slot (`docs/STATE.md` backlog).
 Taking a ready range starts its refill at once (after the response); the
 pool is filled one fill at a time, also after a close, a count change, a passed
 check (an imported version reaches the pool only once its check passes), a build or delete ending, a platform start and every

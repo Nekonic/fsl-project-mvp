@@ -33,7 +33,7 @@ class Wargame(models.Model):
     about = models.TextField(blank=True, default="")
     revision = models.PositiveIntegerField(default=1)
     deleted = models.DateTimeField(null=True, blank=True)
-    ready_ranges = models.PositiveSmallIntegerField(default=0)
+    ready_ranges = models.PositiveSmallIntegerField(default=1)
 
     class Meta:
         ordering = ["id"]

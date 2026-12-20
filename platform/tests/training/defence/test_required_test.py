@@ -5,6 +5,7 @@ from sandbox import crs
 from tests.training.defence.conftest import LOGIN_RULE, SEARCH_RULE, rule_test
 from training.defence import rules as service
 from training.models import RuleTest
+from training.traffic import customers
 
 HTTP = "/etc/nginx/defence/http.conf"
 DENY = "deny 203.0.113.9;\n"
@@ -59,6 +60,7 @@ def test_a_test_with_a_benign_case_left_unrecorded_does_not_pass(w1_round, cyber
 
 
 def test_a_waf_test_on_a_round_with_no_benign_requests_passes_with_none_to_refuse(w1_round, cyber_range):
+    benign = set(customers.benign_cases(w1_round))
     snapshot = w1_round.snapshot
     snapshot["round"]["benign_cases"] = []
     w1_round.snapshot = snapshot
@@ -66,7 +68,7 @@ def test_a_waf_test_on_a_round_with_no_benign_requests_passes_with_none_to_refus
 
     result = waf_test(w1_round, {HTTP: DENY})
 
-    assert not [row for row in result["cases"] if not row.get("malicious", True)]
+    assert benign and not benign & {row["case"] for row in result["cases"]}
     assert result["ok"] is True and result["passed"] is True
     assert result["failed_benign"] == [] and result["untested_benign"] == []
 

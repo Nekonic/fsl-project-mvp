@@ -55,7 +55,7 @@ Agent와 붙는 두 방식은 관리자가 만든 문제로 엽니다. 1:1과 sa
 
 플랫폼 VM 1대에서 콘솔과 API, Elasticsearch, Kibana가 돌아갑니다. 라운드는 range 하나에서 진행합니다. range는
 VM 4대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니다(혼자 만들 때 2분 22초~2분 39초, `docs/OPENSTACK.md` §6.1). 미리 켜 둘 range 수는 워게임마다
-관리자가 워게임 관리 화면에서 정하고 기본은 0입니다(`docs/OPENSTACK.md` §6.4).
+관리자가 워게임 관리 화면에서 정하고 기본은 1입니다. 0으로 두면 누를 때만 만듭니다(`docs/OPENSTACK.md` §6.4).
 
 | VM | 역할 |
 |---|---|
@@ -148,7 +148,7 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
 5. 공용 네트워크 `cr-mgmt`와 보안 그룹을 만들고 이전 range가 남긴 자원을 지웁니다.
 6. 가져온 예제, 통과한 버전이 없는 예제, 가져오기만 하고 점검하지 않은 워게임 버전을 점검합니다. 하나라도 통과하지
    못하면 점검 줄을 출력하고 멈춥니다.
-7. 워게임마다 워게임 관리 화면의 "미리 켜 둘 range" 수만큼 range stack을 만듭니다. 모든 워게임이 0(기본)이면
+7. 워게임마다 워게임 관리 화면의 "미리 켜 둘 range" 수(기본 1)만큼 range stack을 만듭니다. 모든 워게임이 0이면
    stack을 만들지 않고, 아니면 부팅과 IDS 기본 룰 적용을 기다립니다.
 
 실패하면 원인을 출력하고 멈춥니다. 원인을 고친 뒤 같은 명령을 다시 실행하면 멈춘 곳부터 이어 갑니다.
@@ -163,7 +163,7 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
 |---|---|
 | `cloud` | `clouds.yaml` 항목 이름 |
 | `network` | 외부 네트워크, 고정 floating IP, DNS, platform과 mgmt CIDR, 플랫폼에 접속할 수 있는 대역(`allowed`) |
-| `compute` | 베이스 이미지, availability zone, 워게임별로 미리 만들어 둘 range 수(`pool`, 기본 0), 동시에 설 수 있는 range 수(`max_ranges`, 0이면 quota에서 계산), 역할별 flavor와 kali, waf, infra 이미지 |
+| `compute` | 베이스 이미지, availability zone, 동시에 설 수 있는 range 수(`max_ranges`, 0이면 quota에서 계산), 역할별 flavor와 kali, waf, infra 이미지 |
 | `keys` | Nova 키페어 이름과 개인키 경로, 플랫폼의 range ssh 키 |
 | `platform` | stack 이름, 저장소, ref, 공개 주소(`public_url`), 신뢰하는 프록시(`trusted_proxies`) |
 | `backups` | `backups/`에 남길 백업 수 |
@@ -254,13 +254,14 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 4. DB 복원과 API 응답을 확인한 뒤에 이전 stack을 지웁니다. 중간에 실패하면 floating IP와 포트를 이전 VM에 돌려주고
    새 stack을 지웁니다.
 5. 템플릿, 이미지, flavor가 같은 range stack은 그대로 씁니다. 다른 stack은 그 워게임이
-   미리 켜 둘 range 수보다 모자라면 다시 만들고 아니면 지웁니다(기본 0이면 모두 지움).
+   미리 켜 둘 range 수보다 모자라면 다시 만들고 아니면 지웁니다(0이면 모두 지움).
 
 - push하지 않은 이미지를 올릴 때는 `--sideload NAME=TARBALL`을 씁니다. 절차는
   [재구축과 삭제](docs/OPENSTACK.md#53-rebuild-and-delete--lossless)에 있습니다.
-- 워게임마다 미리 켜 둘 range 수(기본 0)는 워게임 관리 화면에서 바꾸며 바로 적용됩니다. 모자란 만큼
+- 워게임마다 미리 켜 둘 range 수(기본 1)는 워게임 관리 화면에서 바꾸며 바로 적용됩니다. 모자란 만큼
   새로 만들고, 넘는 만큼 아무도 쓰지 않은 range를 지웁니다. 쓰는 중이거나 만드는 중인 range는 지우지 않습니다. 0이면
-  학습자가 워게임을 누를 때 range를 만듭니다. 모든 워게임을 합친 수는 slot 수보다 하나 적게까지입니다.
+  학습자가 워게임을 누를 때 range를 만듭니다. 관리자는 통과한 버전이 있는 워게임을 모두 합쳐 slot 수보다 1개
+  적게까지만 올릴 수 있습니다. 새 워게임이 받는 기본값 1은 이 한도와 상관없이 붙습니다.
 - `bin/cloud`가 쓰는 range API(`/api/staff/range/fabric/`, `/leftovers/`, `/pool/`)는
   [range](docs/OPENSTACK.md#6-the-range-substrate-openstack)에 있습니다.
 
@@ -384,7 +385,7 @@ git hook과 CI가 막는 것, `CR_FINAL_CHECK` 규칙, `main`에 올리기 전�
 - `platform/pytest.ini`가 `--no-migrations`를 주므로 pytest-django는 단위 테스트의 DB를 마이그레이션 없이 모델에서
   바로 만듭니다. 마이그레이션은 `test_store_postgres.py`, `test_migrations_complete.py`, `users/test_first_account.py`가
   따로 돌려 시험하고, 모델이나 마이그레이션이 바뀌면 `bin/select-tests`가 이 테스트 파일들을 고릅니다.
-  마이그레이션 하나를 시험하는 `test_*_migration.py` 7개와 `training/test_names_kept_as_text.py`도 하위 프로세스에서
+  마이그레이션 하나를 시험하는 `test_*_migration.py` 8개와 `training/test_names_kept_as_text.py`도 하위 프로세스에서
   자기 SQLite DB를 마이그레이션합니다. 이 파일들은 마이그레이션을 이름(`0028_wargame_versions`)으로 부르므로
   `bin/select-tests`가 파일까지 따라가지 못하고, 마이그레이션이 바뀌면 단위 테스트 전체를 돌려 이 파일들도 돌립니다.
 

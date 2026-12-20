@@ -233,6 +233,13 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
   is worked out at judge time from every recorded action, the loss time unchanged. The boot clock
   check (`sandbox/stack_plan.py`) allows the score's whole 100 ms slack, so two VMs can sit 200 ms
   apart; tightening it below the slack follows the range work of user-orders #226.
+- 3r, the default of 1 ready range is not cut at the slots less one: the staff raise stops there, but a
+  new wargame takes 1 unchecked, so once the wargames with a passed version at 1 number as many as the
+  slots the pool takes every slot, and with more a press of one with no ready range answers
+  `range_quota_full` while idle ready ranges of the others stand. Cutting the counts in the fill was
+  built and taken out (`docs/DECISIONS.md` 2026-12-21, "Every wargame keeps 1 range ready"): the unit
+  fixture of 2 slots with w1 and w2 ready is over that cut. Today 2 wargames stand on 4 slots. Which
+  wargames keep a range when they outnumber the slots waits for the user's rule.
 - The platform VM's containers do not come back by themselves: none of the six compose services
   sets `restart:` (`RestartPolicy=no` on the VM), and the startup sweep that arms every timer from
   the store runs once (`deadlines.start` and `swept` log "the startup sweep failed" and never try
