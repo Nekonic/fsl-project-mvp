@@ -181,8 +181,8 @@ MODULE_OF_USER_DATA_KEY = {"users": "users_groups", "hostname": "set_hostname", 
                            "write_files": "write_files", "runcmd": "runcmd"}
 
 
-@pytest.mark.parametrize("role", ("waf", "infra"))
-def test_each_ubuntu_image_runs_the_cloud_init_modules_its_slot_user_data_needs_and_no_mirror_lookup(role):
+@pytest.mark.parametrize("role", ("kali", "waf", "infra"))
+def test_each_image_runs_the_cloud_init_modules_its_slot_user_data_needs_and_no_mirror_lookup(role):
     trimmed = yaml.safe_load(text(f"{role}/cloud-init.cfg"))
     modules = set(trimmed["cloud_init_modules"] + trimmed["cloud_config_modules"] + trimmed["cloud_final_modules"])
     keys = {key for wargame in WARGAMES for node in planned(wargame).nodes if node.role == role
@@ -213,6 +213,20 @@ def test_each_ubuntu_image_boots_its_kernel_quietly_without_the_initramfs_and_wi
     assert "GRUB_FORCE_PARTUUID=%s" in trimmed and 'findmnt -no SOURCE /' in trimmed
     assert "update-grub" in trimmed
     assert order.index("kernel_line_trimmed") < order.index("first_boot_updates_done")
+
+
+def test_kali_boots_its_kernel_quietly_and_keeps_the_initramfs_its_root_disk_needs():
+    script = text("kali/install.sh")
+    quiet = function_body(script, "kernel_line_quiet")
+    order = script.rstrip().splitlines()
+
+    assert """printf 'GRUB_CMDLINE_LINUX_DEFAULT="quiet"\\n' > /etc/default/grub.d/60-boot-time.cfg""" in quiet
+    assert "update-grub" in quiet
+    assert "GRUB_FORCE_PARTUUID" not in script, (
+        "Kali's cloud kernels 7.1.5 and 7.2.15+kali-cloud-amd64 have CONFIG_VIRTIO_BLK=m, so the root disk needs the initramfs, "
+        "and Kali's GRUB 2.14-2+kali1 has no initrd-less fallback (builder of 2026-12-20)")
+    assert order.index("kernel_line_quiet") < order.index("first_boot_updates_done")
+    assert order.index("cloud_init_trimmed") < order.index("sealed_for_snapshot")
 
 
 CLOUD_INIT_STAGES = {"cloud-init-local.service": "local", "cloud-init.service": "network",

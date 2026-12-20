@@ -65,6 +65,15 @@ commands_audited_for() {
       "$1" >> /etc/pam.d/sudo-i
 }
 
+kernel_line_quiet() {
+  printf 'GRUB_CMDLINE_LINUX_DEFAULT="quiet"\n' > /etc/default/grub.d/60-boot-time.cfg
+  update-grub
+}
+
+cloud_init_trimmed() {
+  install -m 0644 cloud-init.cfg /etc/cloud/cloud.cfg.d/90-boot-time.cfg
+}
+
 idle_units_masked() {
   install -d -m 0755 /etc/systemd/system
   for unit in $IDLE_AT_BOOT; do
@@ -120,6 +129,8 @@ systemctl daemon-reload
 systemctl enable ssh.service slot-boot.service auditd.service rsyslog.service command-heartbeat.timer
 cloud_init_on_every_boot
 
+kernel_line_quiet
+cloud_init_trimmed
 idle_units_masked
 first_boot_updates_done
 sealed_for_snapshot
