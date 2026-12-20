@@ -31,6 +31,7 @@ CALL_TIMEOUT = 1800
 SLOT_WAIT = 1800
 GONE_WAIT = 1800
 SLOT_STACKS = "cr-range"
+SLOT_LANS = "cr-lans"
 POLL = 5
 CHECK_WAIT = 7200
 ACCEPTED = 202
@@ -327,16 +328,17 @@ def take_down(call, stack: str, run, sleep=time.sleep, clock=time.monotonic) -> 
     rebuild.delete_stack(stack, run)
 
 
-def slot_stacks(run) -> list[str]:
-    listed = run(["openstack", "stack", "list", "--tags", SLOT_STACKS, "-f", "value", "-c", "ID"]).stdout
+def slot_stacks(run, tag: str = SLOT_STACKS) -> list[str]:
+    listed = run(["openstack", "stack", "list", "--tags", tag, "-f", "value", "-c", "ID"]).stdout
     return listed.decode().split()
 
 
 def take_down_broken(stack: str, why: str, run) -> None:
-    print(f"stack {stack} {why}; removing the slot stacks, its builders and the stack")
-    found = slot_stacks(run)
-    if found:
-        run(["openstack", "stack", "delete", "--yes", "--wait", *found])
+    print(f"stack {stack} {why}; removing the slot stacks, their networks, its builders and the stack")
+    for tag in (SLOT_STACKS, SLOT_LANS):
+        found = slot_stacks(run, tag)
+        if found:
+            run(["openstack", "stack", "delete", "--yes", "--wait", *found])
     rebuild.delete_stack(stack, run)
 
 

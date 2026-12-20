@@ -78,6 +78,9 @@ class Cloud:
         owned = set(stack["owned"])
         for kind in ("servers", "ports", "subnets", "networks", "groups"):
             setattr(self, kind, [one for one in getattr(self, kind) if one["id"] not in owned])
+        for port in self.ports:
+            if port.get("device_id") in owned:
+                port.update(device_id="", device_owner="")
         self.stacks.remove(stack)
 
     def create_stack(self, body: dict) -> dict:

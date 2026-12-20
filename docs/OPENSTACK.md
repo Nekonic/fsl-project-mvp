@@ -16,8 +16,10 @@ Words used in this file:
   for one or more rounds, or to the probe recorder; see the
   glossary in `docs/ARCHITECTURE.md`.
 - **Range stack**: the Heat stack `cr-slot-<n>` one allocation uses: four VMs,
-  `kali`, `waf`, `infra` and `target`, on four Neutron networks of the stack's
-  own (`internet`, `dmz`, `web`, `mgmt`), with no router.
+  `kali`, `waf`, `infra` and `target`, with their control ports, on the four
+  Neutron networks of slot n (`internet`, `dmz`, `web`, `mgmt`), with no router.
+  The networks, their subnets and the VMs' LAN ports are a second stack,
+  `cr-slot-<n>-lans`, which stands across allocations (§6).
   An allocation is given a ready stack of its wargame, or a stack built for it
   when none stands; when it closes or expires, the stack is deleted (and built
   again only for a wargame still short of its ready count). The number `<n>` (N) is the stack
@@ -132,7 +134,8 @@ Steps below are tagged **[one-click]** where `bin/cloud up` does them for you,
 ## 1. What this project needs from OpenStack
 
 The platform builds the range as one Heat stack per allocation, `cr-slot-<n>`,
-each four Nova servers on Neutron networks of the stack's own (§6). It creates them
+each four Nova servers on the Neutron networks of the slot's standing stack
+`cr-slot-<n>-lans` (§6). It creates them
 as a member user. The range's design was
 `docs/superpowers/specs/2026-11-18-heat-range-design.md` (archived; git keeps
 it under that path); the side split keeps it and adds the edge sets, the WAF access log, the
@@ -1735,9 +1738,9 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
 8. It deletes the stack.
 
 A `*_FAILED` stack has no platform to ask, and neither has step 2. For them,
-`down` deletes the Heat stacks tagged `cr-range` with the openstack CLI
-(`openstack stack delete --wait`), then those servers and the stack; the
-fabric stays.
+`down` deletes the Heat stacks tagged `cr-range`, then those tagged `cr-lans`,
+with the openstack CLI (`openstack stack delete --wait`), then those servers and
+the stack; the fabric stays.
 
 We ran `down` on 2026-10-11, on the VM range of before. It took 26 s. It left
 no stack, builder, range network, port, router or range security group. It
@@ -2616,10 +2619,24 @@ Notes:
 turns the common range `deploy/range/topology.yaml`, the `image`,
 `port` and `ids_rules` of the wargame's passed version and the declaration's origins into a plan,
 and `platform/sandbox/openstack.py` renders it as a Heat Orchestration Template
-(`template()`) and creates the stack with `disable_rollback` and a 30-minute
-timeout. The stack's parameters are the fabric's keypair, network and groups,
-each role's image and flavor (`compute.images`, `compute.flavors`), and each
-LAN's `cr-lan-` group (`group_<lan>`). Every
+(`template()`) and splits it in two. `lans_template()` holds the slot's four
+networks, their subnets and every LAN port; it is the stack `cr-slot-<n>-lans`
+(tags `cr-lans`, `cr.slot=<n>`, `cr.digest=`), whose parameters are each LAN's
+`cr-lan-` group (`group_<lan>`). It is the same for every wargame, so it is
+built once for a slot, at the slot's first build, and stands across allocations;
+it is replaced only when its digest changes (another `topology.yaml` or other
+origins) or its build failed, and only while the slot has no range stack.
+`servers_template()` holds the four control ports and the four servers, which
+boot on the standing LAN ports by id (parameters `port_<node>_<lan>`, read
+from the ports tagged `cr.slot=<n>`); it is `cr-slot-<n>`, created with
+`disable_rollback` and a 30-minute timeout, whose other parameters are the
+fabric's keypair, network and groups and each role's image and flavor
+(`compute.images`, `compute.flavors`). Nova unbinds a port it did not create
+when it deletes the server, so between allocations the LAN ports stand
+detached, with the same addresses, MACs, groups and pairs; the platform never
+changes a port and no learner holds cloud credentials. Measured 2026-12-20 on
+inert copies of the slot template: Nova saw the target 9.9-11.9 s after the
+create call with the whole stack and 4.6-6.9 s with the LANs standing. Every
 stack uses the same addresses; stacks differ by network, not by CIDR.
 
 | LAN (`cr-slot-<n>-<lan>`) | Subnet | Members |
@@ -2866,17 +2883,18 @@ Delete the range stacks, then the fabric. `DELETE $P/pool/` first closes every
 open allocation that holds a slot as `ended_by_operator`, its rounds ended and
 read before its stack goes as at any close and no stack built again for the
 pool, then drops every owed refill and deletes every slot stack; the staff API
-deletes no single slot (an allocation's close replaces its own). Heat deletes a stack's servers,
-ports and networks itself; the `cr-lan-` groups are not the stack's and stay
-for the next stack. Each range VM's control port stands on
+deletes no single slot (an allocation's close replaces its own). Heat deletes a stack's servers and
+control ports itself; the slot's `cr-slot-<n>-lans` and the `cr-lan-` groups are
+not the range stack's and stay for the next one. Each range VM's control port stands on
 `cr-mgmt`, so `DELETE $P/fabric/` refuses while any server other than the
 platform has a port on it; `bin/cloud down` waits until `GET $P/pool/` lists
 no slot with a server first. Teardown also deletes the ports that no server holds
 any more. Nova leaves the pre-created `cr-platform.mgmt` port standing when it
 deletes a platform VM; the next `POST fabric/` attaches that port to the new
 platform VM, so the platform keeps its `cr-mgmt` address, and deletes any
-further detached port of that name. `DELETE $P/fabric/` deletes the `cr-lan-`
-groups after the stacks (`fabric.LAN_GROUP_PREFIX`), and the groups `cr-range`
+further detached port of that name. `DELETE $P/fabric/` deletes every
+`cr-slot-<n>-lans` stack and waits until Heat has, then the `cr-lan-`
+groups (`fabric.LAN_GROUP_PREFIX`), and the groups `cr-range`
 and `cr-build` if they are still there.
 
 ### 6.3 Keypair drift

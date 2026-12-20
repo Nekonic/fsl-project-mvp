@@ -24,6 +24,8 @@ class Neutron:
         self.calls.append((verb, path))
         resource = path.split("?", 1)[0]
         if verb == "GET":
+            if resource == "stacks":
+                return {"stacks": []}
             if resource == "v2.0/networks":
                 return {"networks": self.networks}
             if resource == "v2.0/subnets":
@@ -94,7 +96,7 @@ def cloud():
 def spec(tmp_path):
     return openstack.Cloud(
         keystone="http://keystone:5000", neutron="http://neutron:9696",
-        nova="http://nova:8774", project="cr", user="cr",
+        nova="http://nova:8774", heat="http://heat:8004", project="cr", user="cr",
         ssh_user="ubuntu", ssh_key=str(tmp_path / "ssh" / "id_ed25519"),
     )
 

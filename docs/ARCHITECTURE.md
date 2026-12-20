@@ -22,7 +22,7 @@
 | 부분 | 어디서 | 하는 일 |
 |---|---|---|
 | 플랫폼 | 플랫폼 VM 하나. `compose.yaml`의 서비스 `platform`, `bots`, `postgres`, `elasticsearch`, `collector`(filebeat), `kibana` | API와 콘솔, range 준비, Agent 실행, 기록, 로그 수집 |
-| range | 할당마다 Heat stack 하나. VM 4개 | 공격과 방어가 실제로 일어나는 곳 |
+| range | 할당마다 Heat stack 하나. VM 4개. LAN 4개는 slot마다 따로 서 있는 stack `cr-slot-N-lans` | 공격과 방어가 실제로 일어나는 곳 |
 | `kali` | range의 VM | 공격 박스. 공격 쪽 터미널과 도구, 출발지 주소 |
 | `waf` | range의 VM | nginx와 ModSecurity(CRS). 방어 쪽이 WAF 파일을 고침 |
 | `infra` | range의 VM | edge 라우터와 그 요청 기록, Suricata 센서, 로그 중계, 정상 고객 프로그램 |
@@ -60,7 +60,7 @@
 
 | 용어 | 뜻 |
 |---|---|
-| range | 할당 하나에 주는 VM 묶음. `pvp`면 두 플레이어가 함께 씀. VM 4개(kali, waf, infra, target)와 LAN 4개로 된 Heat stack `cr-slot-N` 하나 |
+| range | 할당 하나에 주는 VM 묶음. `pvp`면 두 플레이어가 함께 씀. VM 4개(kali, waf, infra, target)로 된 Heat stack `cr-slot-N` 하나. VM은 slot의 LAN 4개(stack `cr-slot-N-lans`, 할당이 바뀌어도 남음)에 붙음 |
 | slot | `cr-slot-N`의 N. range를 다시 만들어도 다시 쓰는 번호. Kibana space `soc-logs-N`, 로그 인덱스 `logs-N-*`도 이 번호를 씀 |
 | pool | 누르기 전에 워게임별로 켜 두는 range. 수는 워게임 행의 `ready_ranges`(워게임 관리 화면의 "미리 켜 둘 range", 기본 0개). 있으면 할당을 열 때 여기서 먼저 줌 |
 | 할당(`Allocation`) | 운영자에게 range 하나를 내준 기록. KYPO의 sandbox allocation에서 온 이름. 용도는 `round`(라운드), `check`(워게임 버전 점검), `try`(보내 보기의 작성용 range). 닫히거나 만료되면 stack을 지움 |
@@ -1086,8 +1086,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 ## range
 
-할당마다 range 하나(Heat stack `cr-slot-N`: VM kali, waf, infra, target과 LAN 4개)를 쓰고, 워게임을
-누를 때 만듭니다. 네트워크 구성, 주소, 로그 경로는 아래 "구성"에, 이미지 굽기는
+할당마다 range 하나(Heat stack `cr-slot-N`: VM kali, waf, infra, target)를 쓰고, 워게임을
+누를 때 만듭니다. VM이 붙는 LAN 4개와 그 포트는 slot마다 stack `cr-slot-N-lans` 하나로 서 있고, 그 slot을 처음 만들 때 만든 뒤 할당이 바뀌어도 그대로 씁니다(`docs/OPENSTACK.md` §6). 네트워크 구성, 주소, 로그 경로는 아래 "구성"에, 이미지 굽기는
 `docs/OPENSTACK.md` §3.6에, 그동안 다시 구운 이미지마다 바뀐 파일과 그 점검은 §3.7~§3.10에 있습니다. 아래는 역할 이미지의 파일 가운데 플랫폼
 동작과 맞물리는 것입니다. 역할 디렉터리의 파일은 원본이고, `deploy/roles/infra/`의 `suricata.yaml`, `local.rules`만
 `deploy/suricata/`를 가리키는 링크임.
@@ -1203,7 +1203,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 ### 구성
 
-플랫폼 VM 1대가 API, 채점, 로그 수집을 맡습니다. range 하나는 OpenStack Heat stack 하나(`cr-slot-<n>`, VM 4대)이고,
+플랫폼 VM 1대가 API, 채점, 로그 수집을 맡습니다. range 하나는 OpenStack Heat stack 하나(`cr-slot-<n>`, VM 4대)이고, VM은 slot의 LAN stack `cr-slot-<n>-lans`에 붙으며,
 워게임을 누를 때 만들어 줍니다. `<n>`은 stack을 다시 만들어도 다시 쓰는 번호이고, 이 번호를 slot이라고 부릅니다.
 번호는 워게임에 묶이지 않고, stack이 돌리는 워게임은 stack의 `cr.wargame` 태그가 말함.
 

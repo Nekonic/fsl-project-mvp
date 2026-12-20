@@ -250,7 +250,7 @@ def test_a_slot_of_the_wargame_boots_its_target_from_the_wargame_s_glance_image(
     slot = ranged(cloud)
 
     assert slot.ensure_slot().active
-    [stack] = cloud.stacks
+    [stack] = [one for one in cloud.stacks if openstack.STACK_TAG in one["tags"]]
     assert "cr.wargame=w9" in stack["tags"]
     assert stack["parameters"]["image_target"] == IMAGE_ID
     assert stack["parameters"]["image_kali"] == "cr-kali-bake1"
