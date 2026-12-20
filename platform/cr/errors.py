@@ -97,7 +97,7 @@ class Conflict(DomainError):
         "conflict", "round_not_started", "round_closed", "round_running", "origins_spent", "origin_blocked", "stale_version",
         "stale_revision", "already_playing", "player_taken", "in_use",
         "own_account", "loot_not_taken", "allocation_closed", "players_open", "objective_fallen", "round_started",
-        "check_running", "round_open", "range_not_cloud",
+        "check_running", "round_open",
         "vpn_ports_full", "range_held", "account_in_play", "staff_account", "playing_elsewhere", "try_running",
         "range_outdated", "bot_runs_full",
     })

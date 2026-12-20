@@ -366,10 +366,7 @@ def slots(holders: dict[int, int]) -> list[SlotLine]:
 
 
 def cloud_range():
-    whole = substrate.whole_range()
-    if not hasattr(whole, "ensure_fabric"):
-        raise errors.Conflict(code="range_not_cloud")
-    return whole
+    return substrate.whole_range()
 
 
 def images() -> list:

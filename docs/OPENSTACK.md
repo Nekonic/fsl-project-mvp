@@ -2606,8 +2606,7 @@ staff session calls it (`training/round/views.py`, tag `staff`).
   is made only if the number's refill state is still the one `pool/` read and
   no allocation holds it). With every count at 0 it builds nothing and deletes
   every free ready stack.
-- `DELETE` tears down. A range not built through OpenStack answers
-  `409 range_not_cloud`.
+- `DELETE` tears down.
 
 `bin/cloud up` runs these calls in order. By hand, signed in as in §5.6 (each
 write sends `-H "X-CSRFToken: $T"`):

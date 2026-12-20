@@ -138,7 +138,6 @@
   "error.ground_truth_unavailable": "대상 사이트의 데이터를 읽을 수 없습니다.",
   "error.kibana_unavailable": "Kibana가 응답하지 않습니다.",
   "error.range_drifted": "range 구성이 예상과 다릅니다. 관리자에게 알려 주세요.",
-  "error.range_not_cloud": "OpenStack으로 올린 range에서만 할 수 있는 작업입니다.",
   "error.range_held": "range는 한 번에 하나만 열 수 있습니다. 열어 둔 range {allocation}부터 반납하세요.",
   "error.range_unavailable": "지금 쓸 수 있는 range가 없습니다. 잠시 후 다시 시도해 주세요.",
   "error.ready_ranges_over_slots": "미리 켜 둘 range는 모든 워게임을 합쳐 {most}개까지 둘 수 있습니다.",

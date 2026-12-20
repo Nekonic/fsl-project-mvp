@@ -111,7 +111,7 @@ export function doneText(done: Operation["id"], built: Fabric | undefined, refil
   return tFor("range.op_done", done === "fabric_build" && built?.clean ? "fabric_present" : done);
 }
 
-function OperationsCard({ notCloud, onRange, onPool }: { notCloud: ApiError | undefined; onRange: (slots: SlotLine[]) => void; onPool: () => void }) {
+function OperationsCard({ onRange, onPool }: { onRange: (slots: SlotLine[]) => void; onPool: () => void }) {
   const [busy, setBusy] = useState<Operation["id"] | undefined>(undefined);
   const [failed, setFailed] = useState<ApiError | undefined>(undefined);
   const [done, setDone] = useState<Operation["id"] | undefined>(undefined);
@@ -174,7 +174,6 @@ function OperationsCard({ notCloud, onRange, onPool }: { notCloud: ApiError | un
           {built && built.created.length > 0 && <Text small>{t("range.fabric_created", { names: built.created.join(", ") })}</Text>}
         </OpRow>
       )}
-      {notCloud && !failed && <OpRow><Text small tone="danger">{errorText(notCloud)}</Text></OpRow>}
       {(failed || done) && (
         <OpRow>
           {failed ? <Text small tone="danger">{errorText(failed)}</Text> : done && <Text small tone="ok">{doneText(done, built, refilling)}</Text>}
@@ -202,7 +201,6 @@ export function Range(_props: PageProps) {
   const wargames = useResource("/api/staff/wargames/", {});
   rememberWargames(wargames.data);
   const bySlot = new Map((pool.data?.slots ?? []).map((standing) => [standing.slot, standing]));
-  const poolRefused = pool.error && !pool.error.has("range_not_cloud") ? pool.error : undefined;
   return (
     <AppPage title={t("page.staff.range")} crumbs={[{ label: t("page.staff.range") }]}>
       <PageBody>
@@ -210,8 +208,8 @@ export function Range(_props: PageProps) {
             {range.error ? <ErrorNotice error={range.error} /> : !range.data ? <Loading>{t("common.loading")}</Loading> : (
               <SlotsCard slots={range.data.slots} pool={bySlot} poolReading={!pool.data && !pool.error} />
             )}
-            {poolRefused && <ErrorNotice error={poolRefused} />}
-            <OperationsCard notCloud={pool.error?.has("range_not_cloud") ? pool.error : undefined} onRange={(slots) => range.setData({ slots })} onPool={() => { range.reload(); pool.reload(); }} />
+            {pool.error && <ErrorNotice error={pool.error} />}
+            <OperationsCard onRange={(slots) => range.setData({ slots })} onPool={() => { range.reload(); pool.reload(); }} />
         </Stack>
       </PageBody>
     </AppPage>

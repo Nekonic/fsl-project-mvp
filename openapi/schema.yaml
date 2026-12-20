@@ -6622,7 +6622,6 @@ components:
       - problem_not_allowed
       - range_drifted
       - range_held
-      - range_not_cloud
       - range_outdated
       - range_quota_full
       - range_unavailable

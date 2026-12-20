@@ -159,12 +159,6 @@ def test_emptying_the_pool_closes_every_open_allocation_before_it_deletes_the_st
     assert cloud.in_slot(allocation.slot).stood is None and slot_builds.owed(service.store()) == []
 
 
-def test_a_range_not_built_through_openstack_refuses_the_cloud_operations(as_staff, cloud, monkeypatch):
-    monkeypatch.delattr(fakerange.FakeCloud, "ensure_fabric")
-
-    refused(as_staff.post("/api/staff/range/fabric/"), 409, "range_not_cloud")
-
-
 def test_a_learner_reaches_none_of_the_range_operations(as_learner, cloud):
     for answer in (as_learner.post("/api/staff/range/fabric/"), as_learner.delete("/api/staff/range/pool/"),
                    as_learner.delete("/api/staff/range/leftovers/")):
