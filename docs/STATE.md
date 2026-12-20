@@ -223,6 +223,19 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
   `at < found.ended + judge_after()` and `deadlines.judge_when_due`'s re-arm before
   `ended + judge_after()`), the 209 tests of the six files that reach them still passed.
   Fixed in wave 1 by a floor test.
+- 6h, a target clock tens of ms behind drops the attack request from a check-judged loss: a
+  request's Action row is written only after its answer returns (`training/attack/actions.py`),
+  and when the target's check sees the change while the request is still in flight,
+  `scoring/losses.py` `lose_in_window` stores the loss's window around the earlier request, and
+  `domain/scoring/objectives.py` `attack_actions` trusts that stored window, so the request that
+  made the change and its alert are left out and detection reads X. Seen after the 12-16 clock
+  check in record 1948 (the target's commit 5-32 ms before the request's start in records 1888,
+  1922 and 1948); records 555 and 1540 lost w2's rogue-admin objective with no action credited for
+  the same reason with a larger lag (an IDS 9000201 alert fired on the real attack in both). A
+  scratch test on that record's timings reproduces it. Fixed in wave 4: a check-judged loss's span
+  is worked out at judge time from every recorded action, the loss time unchanged. The boot clock
+  check (`sandbox/stack_plan.py`) allows the score's whole 100 ms slack, so two VMs can sit 200 ms
+  apart; tightening it below the slack follows the range work of user-orders #226.
 - The platform VM's containers do not come back by themselves: none of the six compose services
   sets `restart:` (`RestartPolicy=no` on the VM), and the startup sweep that arms every timer from
   the store runs once (`deadlines.start` and `swept` log "the startup sweep failed" and never try
