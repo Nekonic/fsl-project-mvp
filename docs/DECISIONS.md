@@ -18578,9 +18578,11 @@ Wave 2 of the restructure, first part; no product file changes.
 
 Measured on the development VM (4 vCPU), the whole unit suite through `bin/verify --changed` with a blank line
 added to `platform/tests/conftest.py`, back to back: on `dev`, dealt by file size, 236.2 s (slowest process
-220.1 s), 5,231 passed; with this change 205.4 s (slowest 190.7 s), 5,242 passed, the eleven new tests. The test
-cases' own times add up to 645 s. A change to `docs/state/now.md` alone (`bin/verify --changed HEAD`) took 52.2 s
-and ran `test_guardrails.py` among its 7 files; it now takes 22.5 s, with `test_file_map.py` (0.1 s) in its place.
+220.1 s), 5,231 passed; with this change 205.4 s (slowest 190.7 s), 5,242 passed, the eleven new tests. That run
+was dealt by a first recording and wrote the committed `durations.json`, whose deal took 190.9 s (slowest 176.0 s)
+in a later run. The test cases' own times add up to 645 s. A change to `docs/state/now.md` alone
+(`bin/verify --changed HEAD`) took 52.2 s and ran `test_guardrails.py` among its 7 files; it now takes 22.5 s,
+with `test_file_map.py` (0.1 s) in its place.
 
 Mutations, each alone: the deal weighing every file 1 fails the deal test; a failing process's code not kept fails
 the failure test; every multi-line string taken as data fails the script half of the new selection test, and
@@ -18610,8 +18612,10 @@ Wave 2 of the restructure, second part; no product file changes.
   migration passed `test_migrations_complete.py` after a test of `users/test_blocks.py` in the same process, and
   rule 15's loader read no migration.
 
-Measured on the development VM, the whole unit suite through `bin/verify --changed`: 5,242 passed, as before the
-change, in 181.2 s (slowest process 167.1 s) against 205.4 s (190.7 s). One store test alone
+Measured on the development VM, the whole unit suite through `bin/verify --changed` under the same committed deal,
+5,242 passed each time: 190.9 s with the migrations (slowest process 176.0 s, the four processes 675.0 s in all),
+181.2 s and 182.4 s without (slowest 167.1 s, 652.3 s and 651.3 s in all). The 205.4 s of the first part's entry
+came from an earlier deal. One store test alone
 (`test_blocks.py`'s first) took 7.64-8.31 s with the migrations and 2.93-3.14 s without, three runs each.
 
 Plants, each alone: a migration whose `RunPython` raises fails three tests of `test_store_postgres.py` and
@@ -18620,7 +18624,10 @@ from the models; a model field with no migration fails `test_migrations_complete
 same process, and passes it with the override taken out; rule 15 with its override taken out fails its new
 assertion after a store test.
 
-CI, the `tests` run of the first part (one pool, the selection fixes): job 123 s, `bin/verify` 108 s, the unit
-pool 82.8 s with the slowest process 81.3 s, 5,242 passed. The run before it, on the commit it was pushed onto:
-job 231 s, `bin/verify` 211 s, the layers one after another 121.5 s and the top-level files 60.4 s, 5,231 passed;
-the eleven are the new tests. Wave 1's baseline run (50627161638) took 592 s.
+CI `tests` runs, 5,242 passed in each. The first part (one pool, the selection fixes): a 123 s job (108 s in
+`bin/verify`, 82.8 s in the unit pool, slowest process 81.3 s), and 147 s (98.3 s in the pool) run again. This
+part: 145 s (95.5 s), and 148 s (96.8 s) run again. The two runs again went side by side, 1.5 s apart in the pool,
+so the gap between the first runs came from the runners, and on CI the four samples show no gain from building the
+stores from the models. The run before the first part, on the commit it was pushed onto: job 231 s, `bin/verify`
+211 s, the layers one after another 121.5 s and the top-level files 60.4 s, 5,231 passed; the eleven are the new
+tests. Wave 1's baseline run (50627161638) took 592 s.
