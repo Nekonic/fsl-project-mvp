@@ -1042,8 +1042,9 @@ both halves are then dropped or kept on kali itself.
    compacts its 16 KiB buffer only when the buffer is already full on entry; a
    read that fills the tail mid-line hands out the start of the line as a whole
    record and the rest as the next one. Upstream fixed it in v4.2.2 ("Fix
-   auplugin_fgets partial-line boundary handling", 2026-09-26); Debian sid has
-   1:4.2.2-1, Kali and Debian forky still 4.2.1. Built locally from Debian's
+   auplugin_fgets partial-line boundary handling", 2026-09-26); Debian forky
+   (its Release of 2026-12-20 02:15 UTC) and sid have 1:4.2.2-1, and
+   kali-rolling (its InRelease of 2026-12-18 12:06 UTC) still 1:4.2.1-1.3. Built locally from Debian's
    4.2.1-1.3 source with audisp-syslog's loop, 8000 records written to a pipe
    came out as 8029, 29 of them cut; the 4.2.2 file gave 8000 and none.
 2. **kali's rsyslog filter drops what was cut.** `command-shipper.conf` sends a
