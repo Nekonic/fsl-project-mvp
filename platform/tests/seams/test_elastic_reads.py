@@ -255,7 +255,7 @@ def test_the_retention_outlasts_every_round_whose_records_are_still_read_from_el
     held = ElasticConfig().retention_days * 24 * 60
     assert held > 10 * settings.RETAIN_CLOSED_MINUTES, (
         "a round's live rows, the only ones read from Elasticsearch, go 60 minutes after its allocation "
-        "closes; the result and debrief after that are the frozen round record in the store")
+        "closes; after that the score is read from the frozen round record in the store")
 
 
 def test_the_shipped_pipeline_file_is_the_one_the_config_points_at():

@@ -172,7 +172,7 @@ def test_kali_s_address_on_the_map_is_its_current_origin_for_the_attacker_and_no
         "review r20: the map said 외 20개 while the console said 남은 IP 30/30, and the defender's map named the attacker's IP")
 
 
-def test_the_site_pane_lists_a_page_s_own_stylesheet_as_part_of_the_page_as_the_debrief_counts_it(
+def test_the_site_pane_lists_a_page_s_own_stylesheet_as_part_of_the_page(
         browser, running, other):
     browser.force_authenticate(other)
     browser.get(site(running))

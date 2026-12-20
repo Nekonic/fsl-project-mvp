@@ -167,7 +167,7 @@ def test_loot_that_holds_no_username_and_hash_pair_is_refused_as_a_format_error(
     assert not ObjectiveLoss.objects.filter(round=found).exists()
 
 
-def test_a_submission_that_takes_no_new_objective_is_kept_as_an_event_the_attacker_and_the_debrief_see(w1_target):
+def test_a_submission_that_takes_no_new_objective_is_kept_as_an_event_only_the_attacker_sees(w1_target):
     found = started(w1_target)
     taken = {name: digest for name, digest in TRUTH.items()}
 
