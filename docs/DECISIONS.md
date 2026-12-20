@@ -18470,3 +18470,51 @@ keyed by the pattern again fails the one-pattern test. A bare "Elasticsearch" in
 or after: the seam's pattern looks for Elasticsearch's API paths, and the word only for CLAUDE.md's naming.
 
 Not done here: `bots/relay.py`'s own `serve_forever` poll is product code and waits for wave 3.
+
+## 2026-12-21 — Heat builds the target's server from its own LAN first (user-orders #226)
+
+**Traced.** Every server's `networks` entry held only a port, and Heat's `Server.add_dependencies`
+(`heat/engine/resources/openstack/nova/server.py`, stable/2025.2) makes a server with an entry that names no network
+wait for every `OS::Neutron::Subnet` in its stack. On all eight presses of 2026-12-20's last two sets no server started
+before the last subnet was complete, so the target's server waited 6-9 s after the stack started however early its own
+two ports were done.
+
+**Changed.** `openstack.template` writes each entry as `{network, port}`: the control port's entry names
+`control_network`, a LAN port's entry the stack's net of that LAN. The nets the target does not stand on wait
+(`depends_on`) for the subnets of the target's LANs, and the control ports of the other nodes for the target's LAN
+ports, so Heat creates the target's net, subnet and ports first. The first try had the other nets wait for the target's
+LAN port. Heat refused it at create (400, "Circular Dependency Found"): its validation counted every LAN port and every
+server as needing every subnet, since `NeutronResource.get_reference_id` returns the resource id, none before the
+resource exists, so every subnet's network and every LAN port's network read the same. How the engine's own create graph
+differs was not traced; the events below show it does. `test_heat_s_validation_finds_no_cycle_where_it_counts_every_lan_port_and_server_as_needing_every_subnet`
+holds the validation's reading, `test_heat_builds_the_target_s_server_from_its_own_lan_alone_and_everything_else_after_it`
+the create order, and both fail on the template before.
+
+**Spiked** first on an inert stack (the same template with no user data, tags or slot names): before, the target's
+server started 7 s after the stack and became ACTIVE 36.1 s after the create call; after, 4 s, 1 s before the last
+subnet was complete, and ACTIVE 26.2 s after the call; both stacks deleted in 13.3 s.
+
+**Measured** by the rule: r49-joiner, no range kept ready for w1 or w2, nothing else on the cloud, no pytest on the
+development VM (load average 0.13-0.99 before each press), each closed before the next. The control press is one w1
+press on the code before, just ahead of the refresh.
+
+| | before (2026-12-20 22:26-22:40, t1-t3 w1, t4 w2) | control (12-21 01:35, w1) | after (12-21 01:43-01:56, t1-t3 w1, t4 w2) |
+|---|---|---|---|
+| press to ready, s | 115.16, 113.28, 114.72, 116.28 | 112.50 | 109.55, 107.37, 108.06, 111.19 |
+| median, s | 114.94 | — | 108.81 |
+| stack start to the target's server request, s | 8, 9, 8, 6 | 9 | 3, 2, 4, 4 |
+| stack start to the other servers' requests, s | 5-10 | 9-10 | 4-6 |
+| press to the target ACTIVE (Nova poll), s | 37.86, 33.09, 34.49, 33.90 (median 34.20) | 35.46 | 33.22, 29.86, 29.76, 29.04 (median 29.81) |
+| the target first into Nova's `networking` | 2 of 4 | no | 4 of 4 |
+| the target's boot to its ready file, s | 78.45, 80.27, 81.78, 82.20 | 76.11 | 76.37, 77.65, 78.23, 82.15 |
+| kali ready after the press, s | 92.02, 91.97, 94.94, 93.82 | 93.89 | 94.64, 95.03, 101.18, 106.06 |
+| infra ready after the press, s | 99.35, 96.83, 96.44, 93.07 | 94.14 | 92.02, 90.85, 93.18, 91.06 |
+| WAF ready after the press, s | 109.06, 107.89, 108.96, 106.25 | 106.68 | 104.28, 101.87, 99.68, 99.85 |
+| stack gone after the close, s | — | 17.90 | 17.55, 15.86, 17.57, 17.53 |
+
+Kept. The median fell 6.13 s against the set before and the press to the target ACTIVE 4.39 s; against the control
+press the three w1 presses after were 2.95-5.13 s faster. All four servers' requests moved earlier, not only the
+target's: the three other nets now start together once the web subnet is done. Kali did not gain: its boot to ready
+file was 61.7-67.1 s after and 62.0 s on the control, against 54.3-60.2 s in the set before, and it was ready 5.0-14.5 s
+before the target, so a cut to the target of more than about 5 s now meets kali. Stack gone after a close stayed inside
+the 14.2-18.1 s of the ten closes of user-orders #226. No error line in `cr-platform`'s log.
