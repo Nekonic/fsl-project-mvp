@@ -246,15 +246,8 @@ def version(found: Round, engine: str, number: int) -> RuleSet:
     return made
 
 
-def tested(found: Round, player: Player | None, engine: str, given: Any,
-           chosen: Sequence[ruletest.Recording]) -> RuleTest:
-    engine_given(engine)
-    waf = engine == ENGINE_WAF
-    made = ruletest.run(found, player, engine, given, chosen, wired(found), attack_requests(found) if waf else [])
-    found.refresh_from_db(fields=["phase", "ending_since"])
-    made.result = {**made.result, "after_end": found.phase == Phase.ENDED.value}
-    made.save(update_fields=["result"])
-    return made
+def tested(found: Round, player: Player | None, given: Any, chosen: Sequence[ruletest.Recording]) -> RuleTest:
+    return ruletest.run(found, player, given, chosen, wired(found), attack_requests(found))
 
 
 def refused_while_writing(sensors: Sequence[dict], refused: errors.DomainError) -> errors.EngineRefused:
@@ -623,7 +616,7 @@ def replay_waf_versions(found: Round, waiting: bool = False) -> bool:
                                            tested=None).order_by("version"):
         while True:
             try:
-                made = tested(found, defence_player(found), ENGINE_WAF, rule_set.files, recordings(found))
+                made = tested(found, defence_player(found), rule_set.files, recordings(found))
                 break
             except errors.Conflict:
                 if not waiting:

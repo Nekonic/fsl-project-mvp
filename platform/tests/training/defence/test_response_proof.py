@@ -87,4 +87,4 @@ def test_a_403_the_site_itself_answered_in_the_recording_is_no_refusal_by_the_wa
     shown = waf_test(w1_round, {HTTP: DENY})
 
     assert RuleTest.objects.get(pk=shown["test"]).result["actions"] == [{"marker": "m-login", "refused": False}]
-    assert next(row for row in shown["cases"] if row["case"] == "board-sqli-login-bypass")["refused"] is False
+    assert "request" not in next(row for row in shown["cases"] if row["case"] == "board-sqli-login-bypass")

@@ -1,13 +1,14 @@
 import pytest
 
 from cr import errors
-from sandbox.runner import Ran
 from telemetry.models import Event
-from tests.training.defence.conftest import BASELINE, LOGIN_RULE, RECORDED, SEARCH_RULE, rule_test
+from tests.training.defence.conftest import BASELINE, IDS_SCRATCH_ID, LOGIN_RULE, RECORDED, SEARCH_RULE, rule_test
+from training.defence import rules, ruletest
 from training.models import RuleTest
 
 SETUP = "/etc/nginx/modsecurity/crs/crs-setup.conf"
 HTTP = "/etc/nginx/defence/http.conf"
+DENY_NONE = "deny 203.0.113.9;\n"
 BENIGN = ("board-normal-search", "board-normal-search-with-apostrophe", "board-normal-post-list", "board-normal-sort",
           "board-normal-search-korean", "board-normal-comment", "board-normal-comment-orm-order",
           "board-normal-comment-sql-join", "board-normal-comment-template", "board-normal-login-jiwoo",
@@ -15,7 +16,7 @@ BENIGN = ("board-normal-search", "board-normal-search-with-apostrophe", "board-n
 
 
 def ids_test(found, text, cases=None):
-    return {**rule_test(found, "ids", text, None, cases), "test": RuleTest.objects.filter(round=found).latest("id").pk}
+    return rule_test(found, "ids", text, None, cases)
 
 
 def waf_test(found, files):
@@ -23,11 +24,11 @@ def waf_test(found, files):
 
 
 def alerted(result):
-    return {row["case"]: row["alerted"] for row in result["cases"]}
+    return {row["case"]: bool(row["alerts"]) for row in result["cases"]}
 
 
-def test_an_ids_test_replays_the_probe_set_offline_and_says_per_case_whether_it_alerted(w1_round,
-                                                                                  cyber_range):
+def test_an_ids_judgement_replays_the_probe_set_offline_and_says_per_case_which_rules_alerted(w1_round,
+                                                                                         cyber_range):
     result = ids_test(w1_round, SEARCH_RULE)
 
     assert result["ok"] is True and result["errors"] == []
@@ -38,27 +39,25 @@ def test_an_ids_test_replays_the_probe_set_offline_and_says_per_case_whether_it_
         "board-normal-comment-orm-order": False, "board-normal-comment-sql-join": False,
         "board-normal-comment-template": False, "board-normal-login-jiwoo": False, "board-normal-login-minseo": False,
         "board-normal-post-detail": False}
-    assert {row["refused"] for row in result["cases"]} == {None}
     assert "totals" not in result and not result["passed"]
     assert result["failed_benign"] == ["board-normal-search-with-apostrophe"]
-    assert {row["reason"] for row in result["untested"]} == {"not_recorded"}
-    assert not {row["case"] for row in result["untested"]} & set(RECORDED)
+    assert {row["case"] for row in result["cases"]} >= set(RECORDED)
     search = next(row for row in result["cases"] if row["case"] == "board-sqli-search")
-    assert search["alerts"] == [{"rule": "1001", "signature": "SQL injection in search"}]
-    assert search["corroborated"] is False and search["recorded_run"] is False
-    assert next(row for row in result["cases"] if row["case"] == "board-sqli-orderby-sqlmap")["recorded_run"] is True
+    assert search == {"case": "board-sqli-search", "corroborated": False,
+                      "alerts": [{"rule": "1001", "signature": "SQL injection in search"}]}
 
 
 def test_a_signature_that_names_the_mechanism_and_spares_the_benign_cases_corroborates(w1_round):
     result = ids_test(w1_round, LOGIN_RULE)
 
     login = next(row for row in result["cases"] if row["case"] == "board-sqli-login-bypass")
-    assert login["alerted"] and login["corroborated"] is True
+    assert login["alerts"] and login["corroborated"] is True
 
 
-def test_the_ids_test_runs_on_the_sensor_node_in_a_scratch_and_never_touches_the_live_rules(w1_round,
-                                                                                           cyber_range):
-    made = ids_test(w1_round, SEARCH_RULE)["test"]
+def test_the_ids_judgement_runs_on_the_sensor_node_in_a_scratch_and_never_touches_the_live_rules(w1_round,
+                                                                                               cyber_range):
+    made = IDS_SCRATCH_ID
+    ids_test(w1_round, SEARCH_RULE)
 
     node = cyber_range.nodes["sensor"].texts()
     assert any("docker run --rm" in text and f"/var/lib/cr-ruletest/test-{made}" in text for text in node)
@@ -81,13 +80,13 @@ def test_the_probe_pcaps_go_to_the_sensor_node_once_and_every_case_replays_in_on
 def test_benign_cases_are_always_probed_even_when_the_caller_names_only_attacks(w1_round):
     answer = ids_test(w1_round, SEARCH_RULE, ["board-sqli-login-bypass"])
 
-    tested = set(alerted(answer)) | {row["case"] for row in answer["untested"]}
+    tested = set(alerted(answer)) | set(answer["untested_benign"])
     assert tested == {"board-sqli-login-bypass", *BENIGN}
 
 
 def test_a_case_the_wargame_does_not_declare_is_not_found(w1_round):
     with pytest.raises(errors.NotFound) as refused:
-        ids_test(w1_round, SEARCH_RULE, ["made-up"])
+        rules.recordings(w1_round, ["made-up"])
 
     assert refused.value.code == "unknown_case"
 
@@ -100,9 +99,10 @@ def test_a_waf_test_names_no_unsent_tool_case_to_a_learner_and_replays_http_prob
 
     assert result["ok"] is True
     cases = {row["case"]: row for row in result["cases"]}
-    assert (cases["board-sqli-search"]["alerted"], cases["board-sqli-search"]["refused"]) == (True, True)
-    assert (cases["board-sqli-login-bypass"]["alerted"], cases["board-sqli-login-bypass"]["refused"]) == (False, False)
-    assert (cases["board-normal-search"]["alerted"], cases["board-normal-search"]["refused"]) == (False, False)
+    assert (bool(cases["board-sqli-search"]["alerts"]), "request" in cases["board-sqli-search"]) == (True, True)
+    assert (bool(cases["board-sqli-login-bypass"]["alerts"]), "request" in cases["board-sqli-login-bypass"]) == (
+        False, False)
+    assert (bool(cases["board-normal-search"]["alerts"]), "request" in cases["board-normal-search"]) == (False, False)
     replayed = {probe["marker"]: probe for probe in cyber_range.gateway.probes}
     assert "probe-board-sqli-orderby-sqlmap" not in replayed
     assert replayed["probe-board-sqli-login-bypass"]["body"] == RECORDED["board-sqli-login-bypass"]["body"]
@@ -114,70 +114,59 @@ def test_a_waf_test_names_no_unsent_tool_case_to_a_learner_and_replays_http_prob
         "a test keeps the whole set it ran: the given files over the live ones")
 
 
-def test_a_test_whose_rules_do_not_parse_returns_the_errors_and_no_cases(w1_round, cyber_range):
-    cyber_range.sensors["sensor"].syntax = {1: "unknown keyword"}
-
-    result = ids_test(w1_round, SEARCH_RULE)
-
-    assert result["ok"] is False and result["cases"] == []
-    assert result["errors"][0]["code"] == "suricata_syntax" and result["errors"][0]["line"] == 1
-    assert not cyber_range.nodes.get("sensor") or not cyber_range.nodes["sensor"].sent
-
-
 def test_a_waf_test_nginx_refuses_comes_back_as_errors(w1_round, cyber_range):
     cyber_range.gateway.nginx_errors = "unknown directive"
 
     result = waf_test(w1_round, {HTTP: "x;\n"})
 
-    assert result["ok"] is False
+    assert result["ok"] is False and result["cases"] == []
     assert result["errors"] == [{"path": "/x.conf", "code": "crs_refused", "line": 3, "message": "unknown directive"}]
 
 
-def test_a_second_test_while_one_runs_on_the_same_allocation_and_engine_is_busy(w1_round, defender,
-                                                                           cyber_range):
+def test_a_second_test_while_one_runs_on_the_same_allocation_is_busy(monkeypatch, w1_round, defender, cyber_range):
     seen = []
+    replayed = ruletest.waf_replayed
 
-    def again():
-        if seen:
-            return
-        with pytest.raises(errors.Conflict) as refused:
-            rule_test(w1_round, "ids", SEARCH_RULE, defender)
-        seen.append(refused.value.code)
-        seen.append(rule_test(w1_round, "waf", {HTTP: "deny all;\n"}, defender)["ok"])
+    def again(*given, **named):
+        if not seen:
+            with pytest.raises(errors.Conflict) as refused:
+                rule_test(w1_round, "waf", {HTTP: "deny all;\n"}, defender)
+            seen.append(refused.value.code)
+        return replayed(*given, **named)
 
-    cyber_range.node_runner("sensor").during = again
+    monkeypatch.setattr(ruletest, "waf_replayed", again)
 
-    ids_test(w1_round, SEARCH_RULE)
+    waf_test(w1_round, {HTTP: DENY_NONE})
 
-    assert seen == ["conflict", True]
-    assert ids_test(w1_round, SEARCH_RULE)["ok"] is True
+    assert seen == ["conflict"]
+    assert waf_test(w1_round, {HTTP: DENY_NONE})["ok"] is True
 
 
 def test_a_test_records_no_event_a_player_could_read(w1_round):
-    ids_test(w1_round, SEARCH_RULE)
+    waf_test(w1_round, {HTTP: DENY_NONE})
 
     assert not Event.objects.filter(round_id=w1_round.pk, kind="rule.tested").exists(), (
         "user 2026-12-06: 전부 다 안보여주게 하자")
 
 
-def test_a_test_the_sensor_cannot_finish_leaves_no_test_behind(w1_round, cyber_range):
-    def unreachable(argv, stdin=None, timeout=60.0):
-        return Ran(255, "ssh: connect to host refused")
+def test_a_test_the_waf_cannot_finish_leaves_no_test_behind(monkeypatch, w1_round, cyber_range):
+    def unreachable(*given, **named):
+        raise errors.Unavailable(code="waf_unavailable")
 
-    cyber_range.nodes["sensor"] = unreachable
+    monkeypatch.setattr(ruletest, "waf_replayed", unreachable)
 
     with pytest.raises(errors.Unavailable) as refused:
-        ids_test(w1_round, SEARCH_RULE)
+        waf_test(w1_round, {HTTP: DENY_NONE})
 
-    assert refused.value.code == "sensor_unavailable"
-    assert not RuleTest.objects.filter(round=w1_round, engine="ids").exists()
+    assert refused.value.code == "waf_unavailable"
+    assert not RuleTest.objects.filter(round=w1_round).exists()
     assert not Event.objects.filter(round_id=w1_round.pk, kind="rule.tested").exists()
 
 
 def test_each_step_of_a_rule_test_logs_how_long_it_took(w1_round, caplog):
     caplog.set_level("INFO", logger="training.defence.ruletest")
 
-    ids_test(w1_round, SEARCH_RULE)
+    waf_test(w1_round, {HTTP: DENY_NONE})
 
     steps = [record.getMessage() for record in caplog.records if "rule test" in record.getMessage()]
     assert [line.split(": ")[2].split(" took")[0] for line in steps] == ["checking the syntax", "replaying the recordings"], (

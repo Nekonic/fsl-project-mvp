@@ -145,6 +145,13 @@ def at():
     return datetime.now(timezone.utc).replace(microsecond=0) + timedelta(seconds=5)
 
 
+IDS_SCRATCH_ID = 9001
+
+
 def rule_test(found, engine, given, player=None, cases=None) -> dict:
-    from training.defence import rules
-    return rules.tested(found, player, engine, given, rules.recordings(found, cases)).result
+    from domain.types import ENGINE_IDS
+    from training.defence import rules, ruletest
+    if engine == ENGINE_IDS:
+        return ruletest.judged(ENGINE_IDS, given, rules.wired(found), rules.recordings(found, cases), IDS_SCRATCH_ID,
+                               found.pk)
+    return rules.tested(found, player, given, rules.recordings(found, cases)).result

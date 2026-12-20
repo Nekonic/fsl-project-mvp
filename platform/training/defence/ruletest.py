@@ -121,16 +121,6 @@ def wait_until_free(allocation_id: int, engine: str) -> None:
         return
 
 
-def ids_errors(text: str, sensors: Sequence[Sensor]) -> list[dict]:
-    found: list[dict] = []
-    for sensor in sensors:
-        for error in suricata.checked(text, sensor.runner, sensor.config):
-            shown = {"path": "text", "code": suricata.RuleSyntax.code, "line": error.line, "message": error.message}
-            if shown not in found:
-                found.append(shown)
-    return found
-
-
 def waf_problems(found: Sequence[dict]) -> list[dict]:
     return [{"path": one["file"] or "files", "code": crs.WafRefused.code, "line": one["line"],
              "message": one["message"]} for one in found]
@@ -161,9 +151,7 @@ def waf_errors(files: Mapping[str, str], wired: Wired, scratch_id: int) -> list[
         return refused_files(refused)
 
 
-def files_of(engine: str, given: Any, wired: Wired) -> dict[str, str]:
-    if engine == ENGINE_IDS:
-        return {IDS_FILE: given}
+def files_of(given: Any, wired: Wired) -> dict[str, str]:
     if not isinstance(given, Mapping):
         return {}
     return crs.read(wired.gateway, wired.waf) | {path: text for path, text in given.items() if path in wired.waf.files}
@@ -246,18 +234,15 @@ def refused_request(recording: Recording) -> dict:
 def shown(table: verdicts.VerdictTable, requests: Mapping[str, dict] | None = None) -> dict:
     requests = requests or {}
     return {
-        "cases": [{"case": row.case, "malicious": row.malicious, "alerted": row.alerted, "refused": row.refused,
-                   "corroborated": row.corroborated,
+        "cases": [{"case": row.case, "corroborated": row.corroborated,
                    "alerts": [{"rule": rule, "signature": signature} for rule, signature in row.alerts],
-                   "recorded_run": row.recorded_run,
                    **({"request": requests[row.case]} if row.case in requests else {})} for row in table.cases],
-        "untested": [{"case": row.case, "reason": row.reason} for row in table.untested],
     }
 
 
 def failed(found: Sequence[dict]) -> dict:
     return {"ok": False, "passed": False, "failed_benign": [], "untested_benign": [], "actions": [],
-            "errors": list(found), "cases": [], "untested": []}
+            "errors": list(found), "cases": []}
 
 
 def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording], test_id: int,
@@ -299,20 +284,14 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
             **shown(table, requests)}
 
 
-def syntax_errors(engine: str, given: Any, wired: Wired, test_id: int) -> list[dict]:
-    if engine == ENGINE_IDS:
-        return ids_errors(given, wired.sensors)
-    return waf_errors(given, wired, test_id)
-
-
-def outcome(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording], test_id: int,
+def outcome(files: Mapping[str, str], wired: Wired, recordings: Sequence[Recording], test_id: int,
             round_id: int, attacks: Sequence[dict] = ()) -> dict:
-    with timed(round_id, engine, "checking the syntax"):
-        found_errors = syntax_errors(engine, given, wired, test_id)
+    with timed(round_id, ENGINE_WAF, "checking the syntax"):
+        found_errors = waf_errors(files, wired, test_id)
     if found_errors:
         return failed(found_errors)
     try:
-        return judged(engine, given, wired, recordings, test_id, round_id, attacks)
+        return judged(ENGINE_WAF, files, wired, recordings, test_id, round_id, attacks)
     except crs.WafRefused as refused:
         return failed(refused_files(refused))
 
@@ -322,16 +301,14 @@ def forget_passed(wired: Wired) -> None:
     crs.forget_asked(wired.gateway, wired.waf)
 
 
-def run(found, player, engine: str, given: Any, recordings: Sequence[Recording], wired: Wired,
+def run(found, player, given: Any, recordings: Sequence[Recording], wired: Wired,
         attacks: Sequence[dict] = ()) -> RuleTest:
-    if engine == ENGINE_IDS and not wired.sensors:
-        raise errors.Unavailable(code="sensor_unavailable")
-    with busy(found.allocation_id, engine):
-        files = files_of(engine, given, wired)
-        made = RuleTest.objects.create(round=found, player=player, engine=engine, sha=files_sha(files), files=files)
+    with busy(found.allocation_id, ENGINE_WAF):
+        files = files_of(given, wired)
+        made = RuleTest.objects.create(round=found, player=player, engine=ENGINE_WAF, sha=files_sha(files),
+                                       files=files)
         try:
-            result = outcome(engine, given if engine == ENGINE_IDS else files, wired, recordings, made.pk, found.pk,
-                             attacks)
+            result = outcome(files, wired, recordings, made.pk, found.pk, attacks)
         except BaseException:
             made.delete()
             raise
