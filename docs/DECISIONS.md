@@ -18315,7 +18315,7 @@ kernel line, GRUB without the initramfs when `install.sh` sets `GRUB_FORCE_PARTU
 `rsyslogd -N1` where `install.sh` runs it (kali), an empty machine id and no cloud-init instance: 34 checks for
 infra, 33 for the WAF, 16 for kali. A check line that fails or does not come back stops the bake with the builder
 kept. The file paths of the checks start with `$BUILDER_ROOT`, which nothing sets on the builder.
-`platform/tests/test_bake.py` drives the bake against an injected `run` (32 tests, 2.7-3.5 s on the development VM)
+`platform/tests/test_bake.py` drives the bake against an injected `run` (32 tests, 2.7-4.1 s on the development VM)
 that runs the check script the bake sends through `sh`, with `BUILDER_ROOT` at a baked file tree and stub
 `systemctl`, `systemd-analyze` and `rsyslogd` first on `PATH`: every check of every role passes on the baked tree,
 and each fails alone on a tree where only its own step was left unbaked. 34 mutations of `bin/bake`, each alone, all
