@@ -95,7 +95,7 @@ class Cloud:
 def cloud():
     spy = Cloud()
     server = HTTPServer(("127.0.0.1", 0), spy.handler())
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
     spy.port = server.server_port
     yield spy
     server.shutdown()
@@ -194,7 +194,7 @@ def test_describe_runs_end_to_end_over_http_against_reference_shapes(cloud):
     from http.server import HTTPServer
 
     server = HTTPServer(("127.0.0.1", 0), H)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}"
     try:
         one = declaration.read()
@@ -273,7 +273,7 @@ def keystone():
 
     spy = Catalogued()
     server = HTTPServer(("127.0.0.1", 0), spy.handler())
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
     spy.port = server.server_port
     yield spy
     server.shutdown()

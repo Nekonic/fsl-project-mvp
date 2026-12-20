@@ -45,7 +45,7 @@ class Counted(http.server.BaseHTTPRequestHandler):
 @pytest.mark.parametrize("path", GLOBBED_PATHS)
 def test_a_path_with_braces_or_brackets_leaves_curl_as_one_request_with_that_path(path):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Counted)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
     try:
         for name, argv in every_curl_argv(f"http://127.0.0.1:{server.server_address[1]}{path}").items():
             Counted.seen = []

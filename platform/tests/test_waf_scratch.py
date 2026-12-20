@@ -136,7 +136,7 @@ def test_the_stub_answers_each_probe_with_its_recorded_response_by_marker_on_loo
                "response": {"status": 302, "body": ""}},
               {"marker": "probe-3", "method": "GET", "path": "/x", "response": None}]
     with stub.server(0, probes) as serving:
-        threading.Thread(target=serving.serve_forever, daemon=True).start()
+        threading.Thread(target=serving.serve_forever, args=(0.05,), daemon=True).start()
         host, port = serving.server_address
         try:
             assert host == "127.0.0.1"
@@ -224,7 +224,7 @@ def test_the_replay_script_sends_each_probe_through_one_curl_and_reads_each_stat
               {"marker": "probe-3", "method": "PUT", "path": "/../up", "body": ""},
               {"marker": "probe-4", "method": "GET", "path": "/t/{{7*7}}/[1-3]"}]
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Capturing) as serving:
-        threading.Thread(target=serving.serve_forever, daemon=True).start()
+        threading.Thread(target=serving.serve_forever, args=(0.05,), daemon=True).start()
         scratch = crs.Scratch(prefix=str(tmp_path), port=serving.server_address[1], upstream_port=0)
         try:
             ran = subprocess.run(["sh"], input=crs.replay_script(scratch, probes), capture_output=True, text=True,
@@ -264,7 +264,7 @@ def answering(status: int, upstream: str | None):
 def test_the_replay_tells_the_site_s_own_403_from_a_403_the_waf_made(tmp_path, status, upstream, refused):
     probes = [{"marker": "probe-1", "method": "POST", "path": "/accounts/login/", "body": "a=1"}]
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), answering(status, upstream)) as serving:
-        threading.Thread(target=serving.serve_forever, daemon=True).start()
+        threading.Thread(target=serving.serve_forever, args=(0.05,), daemon=True).start()
         scratch = crs.Scratch(prefix=str(tmp_path), port=serving.server_address[1], upstream_port=0)
         try:
             ran = subprocess.run(["sh"], input=crs.replay_script(scratch, probes), capture_output=True, text=True,
