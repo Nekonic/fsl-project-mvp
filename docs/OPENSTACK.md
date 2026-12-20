@@ -2998,7 +2998,7 @@ The staff screen 워게임 관리 sets how many ranges stand ready for each warg
 before anyone presses ("미리 켜 둘 range", the wargame row's `ready_ranges`,
 `PUT /api/staff/wargames/<id>/ready-ranges/`). Every count defaults to 1, a
 wargame made on screen included, and migration `0037_ready_ranges_default_one`
-raised every count at 0 to 1 (user-orders #242, 2026-12-21). A count of 0 builds
+raised every count at 0 to 1 (user-orders #244, 2026-12-21). A count of 0 builds
 the wargame's ranges only when pressed. A count above 0 trades VMs standing idle
 for no wait; the same screen shows the slots
 holding a stack out of all slots and the vCPU and RAM the kept-ready ranges
