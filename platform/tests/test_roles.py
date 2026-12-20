@@ -193,6 +193,8 @@ def test_each_ubuntu_image_runs_the_cloud_init_modules_its_slot_user_data_needs_
     assert "apt_configure" not in modules, (
         "apt_configure spent 29.7 s at every boot looking up Ubuntu mirrors by DNS a range LAN cannot reach "
         "(plain-min loop, 2026-12-20)")
+    assert not {"growpart", "resizefs"} & modules, (
+        "a role image's disk is its builder's 30 GB, the dba.small every role boots on, so there is nothing to grow")
     assert trimmed["datasource_list"][0] == "ConfigDrive"
     assert trimmed["manage_etc_hosts"] == "localhost", (
         "with the node's own name missing from /etc/hosts, looking it up took 6.2 s and rsyslog waited that long "
