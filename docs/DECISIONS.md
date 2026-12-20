@@ -18303,37 +18303,56 @@ scripts in the session's scratch folder, which a reboot clears. They read the bu
 script wrote, signed in with a fixed `clouds.yaml` entry and printed their checks without asserting them, and
 `docs/OPENSTACK.md` §3.6 held a hand procedure marked unverified that set none of them.
 
-`bin/bake <role> <image> --base --network --group` (250 lines, Python, the openstack CLI as `bin/platform-rebuild`
-calls it) does the whole bake: it refuses an image name Glance holds, boots `bake-<image>` with
-`cr_image=<image>` (three tries), waits for ssh and cloud-init, copies `deploy/roles/<role>/` with the links resolved,
-runs `install.sh`, runs its checks, stops the builder, snapshots it and deletes it once the image is `active`. The
-checks come from the role's own files: every `IDLE_AT_BOOT` unit masked, no `ConditionNeedsUpdate` left for `/etc` and
+`bin/bake <role> <image> --base --network --group` (264 lines, Python, the openstack CLI as `bin/platform-rebuild`
+calls it) does the whole bake: it refuses an image name Glance holds and a server already named `bake-<image>`, boots
+`bake-<image>` with `cr_image=<image>` (three tries, deleting a builder that did not come up before the next), waits
+for ssh (up to 900 s) and cloud-init, copies `deploy/roles/<role>/` with the links resolved, runs `install.sh` as root,
+runs its checks, stops the builder, waits until Nova shows it `SHUTOFF` (a builder that shows `ERROR` or is not
+`SHUTOFF` 300 s after the stop is kept and no snapshot is taken), snapshots it and deletes it once the image is
+`active`. The checks come from the role's own files: every `IDLE_AT_BOOT` unit masked, no `ConditionNeedsUpdate` left for `/etc` and
 `/var`, `90-boot-time.cfg` with the digest of the role's `cloud-init.cfg`, `cloud-init-main` enabled, `quiet` on the
 kernel line, GRUB without the initramfs when `install.sh` sets `GRUB_FORCE_PARTUUID` and with it otherwise,
 `rsyslogd -N1` where `install.sh` runs it (kali), an empty machine id and no cloud-init instance: 34 checks for
 infra, 33 for the WAF, 16 for kali. A check line that fails or does not come back stops the bake with the builder
-kept. `platform/tests/test_bake.py`
-drives it against an injected `run` (14 tests, 0.5 s); six mutations of `bin/bake` (no `cr_image`, a missing check
-line taken as passed, the builder deleted with the image not `active`, failures ignored, links copied as links, the
-initramfs expectation not read from `install.sh`) each fail a test. The checks' script ran on the development VM,
-an Ubuntu host never baked: 2 of the WAF's 33 passed, so it runs and refuses what was not baked. The printed
+kept. The file paths of the checks start with `$BUILDER_ROOT`, which nothing sets on the builder.
+`platform/tests/test_bake.py` drives the bake against an injected `run` (32 tests, 2.7-3.5 s on the development VM)
+that runs the check script the bake sends through `sh`, with `BUILDER_ROOT` at a baked file tree and stub
+`systemctl`, `systemd-analyze` and `rsyslogd` first on `PATH`: every check of every role passes on the baked tree,
+and each fails alone on a tree where only its own step was left unbaked. 34 mutations of `bin/bake`, each alone, all
+fail a test. 19 are the review's, of which 17 passed every test before: the check wrapper printing `ok` for a
+failure; the machine id, masked unit, cloud-init instance, digest and `ConditionNeedsUpdate` checks inverted or never
+failing; the builder-name refusal, the retries and the delete before each dropped; the cloud-init wait and the
+`SHUTOFF` wait dropped; the `OS_` variables kept; `install.sh` run without `sudo`; `keys.key_file` ignored; the
+first address skipped; the ssh wait never timing out; `__pycache__` shipped. The other two, the builder not stopped
+and the checks run without `sudo`, failed a test already. Six are the wave's own: no `cr_image`, a missing check
+line taken as passed, the builder deleted with the image not `active`, failures ignored, links copied as links,
+the initramfs expectation not read from `install.sh`. Nine are new: the `SHUTOFF` wait unbounded or waiting out
+an `ERROR`; the `cloud-init-main`, `quiet`, `initrdfail`, first-entry initramfs and `rsyslogd -N1` checks never
+failing or inverted; the wrapper printing `failed` for a pass; the `clouds.yaml` entry ignored. The checks' script
+ran on the development VM, an Ubuntu host never baked: 2 of the WAF's 33 passed, so it runs and refuses what was not baked. The printed
 outputs of the 2026-12-20 scripts show, on the baked builders, the values these checks expect for the masked units,
 the conditions, the kernel line, the initramfs, `cloud-init-main` and `90-boot-time.cfg`; the machine id and the
 cloud-init instance were not printed then.
 
 Why `cr_image` on purpose: `plan_leftovers` finds builders by it, so a bake cut short leaves nothing after the next
-`bin/cloud up`. The cost is that a `bin/cloud up` during a bake deletes that bake's builder; §3.6 says so. The old
-line that `bin/cloud down` deletes such builders was wrong: only `DELETE /leftovers/` does, from `bin/cloud up` and
-`--replace`.
+`bin/cloud up`. The cost is that a `bin/cloud up` during a bake deletes that bake's builder; §3.6 says so.
+`bin/cloud down` and `bin/platform-rebuild` (`delete_stack`, `remove_builders`) delete only a server named
+`cr-build-<...>` with `cr_image` on the platform stack's network; any other server with a port there, a
+`bake-<image>` builder included, makes both refuse (`refuse_if_held`), and neither sends `DELETE /leftovers/`.
 
 The rules a lost objective's marks rest on gain plain property tests over small grids in `platform/tests/domain`,
 named for the rule each checks: `test_round_end_grid.py` (`ended`, `final_reason`; 15,552 running and 46,656 other
 states), `test_fall_grid.py` (`fall_of`; 18,030 answer lists, submissions, credited actions and five monotone judges)
 and `test_response_grid.py` (`first_response`, `seconds_to_answer`; 20,736 single records and 46,656 record pairs).
-24 tests; the domain layer went from 353 tests in 2.6-2.8 s to 377 in 5.6-5.7 s on the development VM. 22
-mutations of `round_rules.py`, `fall.py` and `objectives.py`, each alone: the grids fail on all 22, the example tests
-of the domain layer on 20; the two they miss are a response at the fall moment counted and a version live at the
-first alert left out. Left out: the stored `missed` reasons, which gate 1 of user-orders #242 deletes, and the
+24 tests; the domain layer went from 353 tests in 2.6-2.8 s to 377 in 5.5-5.7 s on the development VM. 22
+mutations of `round_rules.py`, `fall.py` and `objectives.py`, each alone: in the first run the grids failed on 18;
+they were then widened until they failed on all 22, so that 22 is in-sample. The example tests of the domain layer
+fail on 20 of the 22; the two they miss are a response at the fall moment counted and a version live at the first
+alert left out. On 8 mutations a review wrote afterwards, the grids failed on 5 and the example tests on 7:
+`test_round_end_grid.py` took the mistake limit from `round_rules` as its own expected value, so a limit of 2 or 4
+passed it. It now writes the 3 itself, and the grids fail on 7 of the 8. The eighth swaps which of "every
+objective lost" and "every origin spent" is named when both hold; no rule orders the two, and the example tests
+pass it too. Left out: the stored `missed` reasons, which gate 1 of user-orders #242 deletes, and the
 three-mistake ledger, which lives in `training/defence/mistakes.py` outside the domain layer.
 
 The defects the same review found went to the `docs/STATE.md` known gaps, 14 items, each naming the wave of
@@ -18341,3 +18360,8 @@ user-orders #242 that fixes it or what it waits on; `bin/release-check` lists 15
 
 Not run: a bake by `bin/bake` (no cloud during this work). Its live check is one infra bake, after which
 `DELETE /leftovers/` finds no builder.
+
+(Corrected on 2026-12-20: this entry first said that `bin/cloud down` deletes no `cr_image` builder, that the
+grids failed on all 22 mutations without saying they had been widened after the first run, and that six mutations
+showed `bin/bake` tested, while no test ran the check wrapper or a check command and the wait for `SHUTOFF` had no
+bound.)

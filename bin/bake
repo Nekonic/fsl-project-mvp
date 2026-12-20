@@ -27,12 +27,14 @@ BUILDS = "cr_image"
 CREATE_TRIES = 3
 CREATE_PAUSE = 30
 SSH_WAIT = 900
+STOP_WAIT = 300
 POLL = 5
 SSH_OPTIONS = ("-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
                "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=10",
                "-o", "ServerAliveInterval=30")
 IDLE_AT_BOOT = re.compile(r'^IDLE_AT_BOOT="(?P<units>[^"]*)"', re.M)
 CHECK = 'check() { if sh -c "$2" >/dev/null 2>&1; then echo "ok $1"; else echo "failed $1"; fi; }'
+BUILDER_ROOT = "$BUILDER_ROOT"
 
 
 class Refused(SystemExit):
@@ -163,10 +165,18 @@ class Bake:
                           f"{self.address} is kept for a look")
         say(f"all {len(expected)} checks passed")
 
-    def snapshot(self) -> None:
+    def stopped(self) -> None:
         self.openstack("server", "stop", self.builder)
-        while self.status() != "SHUTOFF":
+        started = self.clock()
+        while (state := self.status()) != "SHUTOFF":
+            if state == "ERROR" or self.clock() - started > STOP_WAIT:
+                raise Refused(f"bake: {self.builder} is {state or 'not shown'}, not SHUTOFF, "
+                              f"{self.clock() - started:.0f} s after the stop; it is kept for a look and no "
+                              f"snapshot was taken")
             self.sleep(POLL)
+
+    def snapshot(self) -> None:
+        self.stopped()
         started = self.clock()
         say(f"snapshot {self.args.image} starts")
         self.openstack("server", "image", "create", "--wait", "--name", self.args.image, self.builder, check=False)
@@ -191,6 +201,10 @@ def role_tarball(role: str) -> bytes:
     return written.getvalue()
 
 
+def on_builder(path: str) -> str:
+    return f'"{BUILDER_ROOT}{path}"'
+
+
 def checks(role: str) -> list[tuple[str, str]]:
     folder = ROLES / role
     install = (folder / "install.sh").read_text(encoding="utf-8")
@@ -202,18 +216,20 @@ def checks(role: str) -> list[tuple[str, str]]:
     if (folder / "cloud-init.cfg").is_file():
         digest = hashlib.sha256((folder / "cloud-init.cfg").read_bytes()).hexdigest()
         found.append(("cloud-init reads the role's cloud-init.cfg",
-                      f"sha256sum /etc/cloud/cloud.cfg.d/90-boot-time.cfg | grep -q ^{digest}"))
+                      f"sha256sum {on_builder('/etc/cloud/cloud.cfg.d/90-boot-time.cfg')} | grep -q ^{digest}"))
     found.append(("cloud-init-main is enabled", '[ "$(systemctl is-enabled cloud-init-main.service)" = enabled ]'))
-    found.append(("the kernel line is quiet", "grep -qw quiet /etc/default/grub.d/60-boot-time.cfg"))
+    found.append(("the kernel line is quiet", f"grep -qw quiet {on_builder('/etc/default/grub.d/60-boot-time.cfg')}"))
     if "GRUB_FORCE_PARTUUID" in install:
-        found.append(("GRUB boots without the initramfs", "grep -q initrdfail /boot/grub/grub.cfg"))
+        found.append(("GRUB boots without the initramfs",
+                      f"grep -q initrdfail {on_builder('/boot/grub/grub.cfg')}"))
     else:
         found.append(("GRUB boots with the initramfs",
-                      "awk '/^menuentry/{n++} n==1' /boot/grub/grub.cfg | grep -qE '^[[:space:]]+initrd'"))
+                      f"awk '/^menuentry/{{n++}} n==1' {on_builder('/boot/grub/grub.cfg')} "
+                      f"| grep -qE '^[[:space:]]+initrd'"))
     if "rsyslogd -N1" in install:
         found.append(("rsyslog's configuration is valid", "rsyslogd -N1"))
-    found.append(("the machine id is empty", "[ ! -s /etc/machine-id ]"))
-    found.append(("cloud-init's instance is cleaned", "[ ! -e /var/lib/cloud/instance ]"))
+    found.append(("the machine id is empty", f"[ ! -s {on_builder('/etc/machine-id')} ]"))
+    found.append(("cloud-init's instance is cleaned", f"[ ! -e {on_builder('/var/lib/cloud/instance')} ]"))
     return found
 
 

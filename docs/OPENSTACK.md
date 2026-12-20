@@ -824,12 +824,13 @@ uv run bin/bake <role> <image> --base <builder image> --network <network> --grou
   [--flavor m1.medium] [--user ubuntu]
 ```
 
-It refuses an image name Glance already holds. It boots the builder
-`bake-<image>` with the `cr_image` property set to the image's name (up to
-three tries), waits for ssh and for cloud-init, copies `deploy/roles/<role>/`
-with the links resolved and runs its `install.sh` as root. Then it checks what
-`install.sh` leaves for the range's boot, each check a line `ok <name>` or
-`failed <name>`:
+It refuses an image name Glance already holds, and a server already named
+`bake-<image>`. It boots the builder `bake-<image>` with the `cr_image`
+property set to the image's name (up to three tries, deleting a builder that
+did not come up before the next), waits for ssh (up to 900 s) and for
+cloud-init, copies `deploy/roles/<role>/` with the links resolved and runs its
+`install.sh` as root. Then it checks what `install.sh` leaves for the range's
+boot, each check a line `ok <name>` or `failed <name>`:
 
 - every unit of the role's `IDLE_AT_BOOT` masked;
 - `ConditionNeedsUpdate` false for `/etc` and `/var`, so no first-boot update runs;
@@ -839,12 +840,14 @@ with the links resolved and runs its `install.sh` as root. Then it checks what
 - `rsyslogd -N1` passing, for a role whose `install.sh` runs it (kali);
 - an empty machine id and no cloud-init instance left.
 
-Once every check passed it stops the builder, snapshots it, and deletes it
-when Glance says the image is `active`. A failed `install.sh`, a failed or
-missing check line, or a snapshot that is not `active` stops it there with the
-builder kept. The key, its private file and the `clouds.yaml` entry come from
-`cloud.yaml` (`keys.key_name`, `keys.key_file`, `cloud`) unless given as
-`--key-name`, `--key` and `--cloud`. Its own lines start with the time in UTC+9.
+Once every check passed it stops the builder, waits until Nova shows it
+`SHUTOFF`, snapshots it, and deletes it when Glance says the image is
+`active`. A failed `install.sh`, a failed or missing check line, a builder
+that shows `ERROR` or is still not `SHUTOFF` 300 s after the stop, or a
+snapshot that is not `active` stops it there with the builder kept. The key,
+its private file and the `clouds.yaml` entry come from `cloud.yaml`
+(`keys.key_name`, `keys.key_file`, `cloud`) unless given as `--key-name`,
+`--key` and `--cloud`. Its own lines start with the time in UTC+9.
 
 **[unverified]** `bin/bake` has not baked on the cloud yet. The bakes of
 2026-12-20 ran the same steps from scripts outside the repo, which printed
@@ -911,10 +914,10 @@ which deletes it; `bin/cloud up` and `bin/cloud up --replace` call it on every
 run (`prepare`), `--refresh` and `bin/cloud down` do not. `bin/bake` sets that
 property, so a builder a failed or interrupted bake left goes at the next
 `bin/cloud up`, and a `bin/cloud up` run during a bake deletes its builder; do
-not run one while a bake runs. A builder named `cr-build-<...>` with that
-property on the platform stack's network counts as the stack's own to
-`bin/platform-rebuild`, which deletes it; `bake-<image>` does not, so on that
-network it makes `bin/platform-rebuild` refuse (§5.3).
+not run one while a bake runs. `bin/cloud down` and `bin/platform-rebuild`
+delete only a server named `cr-build-<...>` with that property on the
+platform stack's network, as the stack's own; any other server with a port
+there, a `bake-<image>` builder included, makes both refuse (§5.3).
 
 **(this cloud)** The four images `bake1` were baked by hand on 2026-11-18
 (`docs/DECISIONS.md`). `cr-waf-bake1` was baked on a builder with a 40 GB disk,
@@ -1244,10 +1247,10 @@ The side split changes two role images; kali and target are unchanged. Until
 both are baked and named in `compute.images`, a range runs the old edge and
 WAF: the WAF's error log is not shipped, so no origin is ever spent, a spent
 origin is not dropped at the edge, and the rule test has no scratch CRS instance or `analyst` account to
-reach. The procedure is the bake by hand of §3.6, once per role, under new
-names. **(this cloud)** Both were baked on 2026-11-23 (§3.6), and the checks
-below ran on one slot of that range and passed, with the exception noted
-at each.
+reach. The procedure was the bake by hand §3.6 described then (today
+`bin/bake`), once per role, under new names. **(this cloud)** Both were baked
+on 2026-11-23 (§3.6), and the checks below ran on one slot of that range and
+passed, with the exception noted at each.
 
 | Role | New name | What changed in `deploy/roles/<role>/` |
 |---|---|---|
@@ -1812,7 +1815,9 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
 7. It deletes every server whose name starts with `cr-build-`, which carries the
    `cr_image` property and which has a port on this stack's own network (the
    stack's `network` resource): a builder the VM range of before may have left.
-   Such a port would make the stack delete fail.
+   Such a port would make the stack delete fail. Any other server with a port
+   there, a `bake-<image>` builder of `bin/bake` included, makes `down` refuse
+   at its start, before step 1, with nothing deleted.
 8. It deletes the stack.
 
 A `*_FAILED` stack has no platform to ask, and neither has step 2. For them,
