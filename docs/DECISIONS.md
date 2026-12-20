@@ -18404,3 +18404,15 @@ the target. A file that comes within the first hold ends the step as before; a l
 over the shared connection. `platform/tests/seams/test_slot_builds.py` gains a range returned while its build
 configures ahead (no wait) and one returned during a wait (one 5 s hold, not repeated); both failed with the 30 s
 hold, and the two wait tests now count 5 s holds, 6 to a step.
+
+After the refresh of 2026-12-21 00:39 (UTC+9) to this change, the same check ran twice with the 0.04 s watcher. Run 4
+returned at 113.34 s, as the first 5 s hold on the target (`seq 25`) started; the hold ended 1.22 s after the close
+answered and no command went to the range after it. Run 5 returned at 110.07 s, at the Suricata baseline; the
+configuration's last two infra commands ran 0.32 and 0.44 s after the answer, and no hold on the target started.
+Over their four closes the stack left Heat's list at 14.2-17.8 s and the slot file read idle at 14.9-18.7 s; the
+presses sent right after the returns answered 201 in 5.34 and 7.18 s on slot 2 and were ready 114.70 and 115.20 s
+after them (114.70-118.80 s before the change), and the platform logged only its slow-request lines. The slot's
+configuration, one `configure_slot` call of 0.6-0.7 s, still finishes when a return comes during it; its commands go
+to the infra, which Nova removed 10.8 s or more after each close in the middle of a build. Not run: the acceptance
+modules, all 35 of which `bin/select-tests` names for `slot_builds.py`; the four presses of runs 4 and 5 went
+through the changed wait.
