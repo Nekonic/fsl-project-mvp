@@ -18747,3 +18747,43 @@ Mutations, each alone:
   wave 2's tests; keeping files no longer in the tree fails both record tests.
 - File map: reading no scripts fails two tests; one script per row (the `backup  prune` row then gives none) fails
   the `bin/` test; the reverse check ignoring scripts fails the plant test.
+
+## 2026-12-21 — Wave 3: dead paths go, with no change to what a learner sees or how a round is judged (user-orders #242)
+
+Gate 1 of user-orders #242 (the user, 2026-12-20: "3가지 모두 삭제 (추천)", "복기제거") deleted three things and
+the critic's section 5 listed the rest. One commit each; 65 files, +360 and −1,474 lines; `openapi/schema.yaml`
+loses 65 lines and no operation.
+
+- The SQLite store is no longer loaded: `load_sqlite_store`, `bin/backup --sqlite` and the SQLite branches of
+  `bin/platform-rebuild` go (9 files, −604). A replace restores only a `store-*.pgdump` archive through
+  `bin/backup`'s own restore program; a `db-*.sqlite3` file is neither restored nor removed. Dropping the restore
+  program from the restore command fails 1 test, dropping the restore from the hand-over fails 5.
+- `range_not_cloud` goes from `sandbox/service.py`, `cr/errors.py`, the schema and `strings/console.json`; the staff
+  range page shows a pool refusal like any other error.
+- A judged score no longer stores the `missed` reasons: the chain in `domain/scoring/objectives.py` (−99), the
+  `missed` field of the result API and the debrief's blocked-after line go. Records kept before keep the field;
+  the serializer drops it and nothing reads it, held by a test that stores such a record and reads it back. In
+  `first_response`, dropping `after <= response.at` fails 9 domain tests, dropping `response.at < achieved_at`
+  10, and accepting a partial refusal (`needed & refused`) 4.
+- The bots' provider loop goes (`bots/provider.py`, `play.play`, `cli run`, `prompt --loop`), which only a test
+  stub drove; `play.system_prompt` and `play.PROMPTS` stay for the launcher.
+- `bots/tools.py` reads the schema with `CSafeLoader` where PyYAML has libyaml, else `SafeLoader`: 789 ms against
+  128 ms a load here. A test holds both loaders to the same document and fails when the loader is `CBaseLoader`.
+  The relay's server polls every 0.05 s.
+- Leftovers: the `CR_REFILL_DIR` fallback (compose sets `CR_SLOT_BUILD_DIR`), the `refill` service among a replace's
+  writers (`STANDING_WRITERS` is `("platform",)`), nine front exports nothing imports, the objectives
+  localStorage nothing reads, a `judge_at` the score never carries, and 22 lines of CSS only they used.
+- `records.kept_score` asks `score__isnull=False` instead of `exclude(score=None)`, which Django 6.1 warns is a
+  JSON-null lookup; a test with a NULL score fails under the old lookup with warnings as errors.
+- The read list drops "the customers", which neither the end's reads nor the startup reads ran; the failing-read
+  test now watches the edge step after it, and a `read_logs` that stops at the first failure fails it.
+- The round's Kibana space is prepared on a thread only when `CR_READ_IN_BACKGROUND` is set, as compose sets it,
+  and that thread closes its database connection; the 517 round tests pass with thread exceptions as errors.
+- `telemetry/events.py` counts a round's changes with `cr.changes.Changes`. Making the wait always true, or the
+  tell do nothing, fails the stream tests; a new test fails when forgetting a round keeps its count.
+- A stored rule test is the WAF replay only: the IDS syntax check, the IDS branch of `run` and `after_end` go, and
+  a row keeps `case`, `alerts`, `corroborated` and a refused benign `request`. `judged` keeps its IDS branch for
+  the wargame check; its tests call it directly. Emptying the IDS benign failures fails 2 tests, keeping a
+  failed run's row 1, and running without the lock 1.
+
+The thread-exception rule in `platform/pytest.ini` waits for five green CI runs and is not in this wave.
