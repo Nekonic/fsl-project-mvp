@@ -17944,8 +17944,9 @@ of 400 commands of the `kali` account lost their `SYSCALL` and so the whole comm
   400 of 400 commands, a heartbeat stamped 5-9 ms after its exec, the enrichment separator as `#035`, records
   shipped on after auditd rotated the log.
 - **The syslog plugin is written `active = no`**, so no record comes twice, once whole and once cut.
-- **The image holds no audit log and no `imfile` place.** `sealed_for_snapshot` removes both; a slot's first boot
-  reads its new `audit.log` from the start, so auditd's start and rule loads arrive as before.
+- **The image holds no audit log and no `imfile` place.** `sealed_for_snapshot` removes both, so a slot's first boot
+  should read its new `audit.log` from the start and send auditd's start and rule loads as before. Not measured: the
+  hand test ran on a booted kali with `freshStartTail="on"`; the first slot of the new image is the check.
 - Rejected: auditd 4.2.2 from Debian sid, which mixes a foreign suite into the Kali bake; `audisp-af_unix` or
   `audisp-remote`, which read their input with the same `auplugin_fgets`. When Kali ships 4.2.2 the plugin could
   come back; nothing needs it.
