@@ -242,7 +242,7 @@ openapi/schema.yaml           커밋하는 API 계약(유일하게 커밋하는 
 strings/console.json          콘솔이 보여 주는 한국어(front/에 묶임)
 strings/server.json           서버가 직접 그리는 한국어(Kibana 게이트 페이지). 번들에 넣지 않음
 bin/
-  verify                      schema.yaml 내보내기 → 계층별 단위 테스트 → acceptance
+  verify                      schema.yaml 내보내기 → 단위 테스트(프로세스 4개, tests/durations.json의 파일별 시간으로 나눔) → acceptance
   select-tests                --changed가 돌릴 테스트 고르기
   acceptance                  test/ 실행
   cloud                       클라우드 전체. 관리자 range API를 bots/rest.py로 호출
@@ -358,7 +358,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                score.py     점수, 종료 시각까지 자르기
   testing/     fakecloud.py  fakes.py(가짜 runner, 가짜 ES)  fakerange.py  factories.py(영어 자리표시 문제)
   tests/       domain/  seams/  users/  telemetry/  scoring/  training/{content,round,attack,defence}/  contract/
-               test_*.py(배포 파일, compose, 역할 이미지, 경계 검사 등)
+               test_*.py(배포 파일, compose, 역할 이미지, 경계 검사 등)  durations.json(bin/verify가 파일을 나눌 때 읽는 파일별 실행 시간)
   entrypoint.sh  nginx.conf  nginx-tls.sh(인증서가 있으면 443 listen과 TLS 설정을 씀)  nginx-proxies.sh(`CR_TRUSTED_PROXIES`의 주소마다 `set_real_ip_from`과 신뢰 목록을 씀)  vm-terminal.sh  terminal_shell.py(vm-terminal.sh가 실행 중인 플랫폼에 셸 주소를 물음)  tmux.conf  Dockerfile
 bots/          tools.py  rest.py  calls.py  shell.py  cli.py  play.py  provider.py  signin.py  prompts/
                launcher.py(bots compose 서비스)  watch.py(방어 실행에 보낼 새 소식)  relay.py(실행별 프록시. 속도와 허용 동작을 제한)

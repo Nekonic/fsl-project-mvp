@@ -18544,3 +18544,47 @@ the 14.2-18.1 s of the ten closes of user-orders #226. No error line in `cr-plat
 - `test_the_judge_waits_while_elasticsearch_cannot_be_asked` also asserts that the judge is armed again
   `LOGS_POLL` later. With the `try`/`except` in `lifecycle.logs_caught_up` removed, the timer's work fails, nothing
   arms the judge again and the round would stay pending: the test passed that before and fails it now.
+
+## 2026-12-21 — The unit tests run as one pool dealt by measured durations, and the selection reads migrations and test data right (user-orders #242)
+
+Wave 2 of the restructure, first part; no product file changes.
+
+- `bin/verify` runs every unit test file in one pool for `--fast`, `--changed` and the full run alike: `UNIT_JOBS`
+  processes (the CPU count, at most 4) and the domain layer in a process of its own, as `--changed` already did.
+  The layer-by-layer serial runs of `--fast` and the full run are gone. Files are dealt heaviest first, each to the
+  process with the least committed time so far, by `platform/tests/durations.json` (seconds per test file); a file
+  it does not name weighs the median of the ones it does. A passing process still prints its pytest summary line,
+  a failing one its whole output. `CR_UNIT_DURATIONS=<file>` gives each process `--junitxml` and writes the seconds
+  of each file's test cases to that file, keeping the entries of files not run and dropping files no longer in the
+  tree; the committed file comes from a whole-suite run on the development VM.
+- `bin/select-tests`: a change to a migration (`platform/*/migrations/*.py`) runs the whole unit suite. Before, it
+  selected 11 test files, the scans and the migrations check, and not `test_records.py` or any other test whose
+  store the migrations build. `platform/pytest.ini` is no longer counted as range-facing.
+- `bin/select-tests`: in a Python test file only string constants name files, and a constant that spans lines and
+  does not parse as Python is test data (a reply handed to a hook, a Markdown table, a fixture's text) and names
+  nothing; a Python script the test runs (`python -c`, a migration script) keeps its links. Over every tracked file
+  against `origin/dev`'s selector, 8 test files lose links and none gains one: `test_guardrails.py` loses
+  `docs/state/now.md`, `docs/ARCHITECTURE.md`, `ProblemEditor.tsx` and the two `problems.py`, all named only inside
+  fake replies; `test_migrations_complete.py` loses the two `manage.py`, named in its failure message; six lose
+  `wargames/w2/image/range/check`, which the bare word "check" in their code named. No acceptance test loses one.
+- New tests: the import cycle is exactly the seven round modules (`checks`, `allocation`, `deadlines`, `debrief`,
+  `lifecycle`, `records`, `retention`), so a module joining it fails and one leaving it must be taken off the
+  list; `docs/ARCHITECTURE.md`'s file map names every module of `platform/` (outside `tests/` and the migrations),
+  `bots/` and `bin/` in the lines of the folder that holds it, and every `.py` it names is in the folder it is
+  named under (Django's per-app `__init__`, `apps`, `models`, `serializers`, `urls` and `views` files are left to
+  the map's words, and `manage.py` is named as the command). It lists the tracked files, so it joins the tests
+  `bin/select-tests` runs on every change. The pool's deal, a failing process among green ones and the durations
+  record each have a test with a fake interpreter.
+
+Measured on the development VM (4 vCPU), the whole unit suite through `bin/verify --changed` with a blank line
+added to `platform/tests/conftest.py`, back to back: on `dev`, dealt by file size, 236.2 s (slowest process
+220.1 s), 5,231 passed; with this change 205.4 s (slowest 190.7 s), 5,242 passed, the eleven new tests. The test
+cases' own times add up to 645 s. A change to `docs/state/now.md` alone (`bin/verify --changed HEAD`) took 52.2 s
+and ran `test_guardrails.py` among its 7 files; it now takes 22.5 s, with `test_file_map.py` (0.1 s) in its place.
+
+Mutations, each alone: the deal weighing every file 1 fails the deal test; a failing process's code not kept fails
+the failure test; every multi-line string taken as data fails the script half of the new selection test, and
+`origin/dev`'s selector fails both new selection tests; a function-level import of `deadlines` planted in
+`sandbox/slot_builds.py` fails the cycle test (it and `sandbox/service.py` join the cycle); round's `notices.py`
+row taken out of the map fails the file-map test, as do the two plants inside it (sandbox's `notices.py` row
+renamed, a `ghost.py` named under `round/`).

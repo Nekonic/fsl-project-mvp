@@ -44,23 +44,73 @@ UNIT_JOBS="${CR_UNIT_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}"
 [ "$UNIT_JOBS" -gt 4 ] && UNIT_JOBS=4
 UNIT_NICE=""
 
+unit_shards() {
+  (cd platform && "$PY" - "$@" <<'SHARDS'
+import json
+import statistics
+import sys
+from pathlib import Path
+
+folder, jobs, *files = sys.argv[1:]
+committed = Path("tests/durations.json")
+known = json.loads(committed.read_text()) if committed.is_file() else {}
+fallback = statistics.median(known.values()) if known else 1.0
+domain = [name for name in files if name.startswith("tests/domain/")]
+rest = sorted((name for name in files if name not in domain), key=lambda name: (-known.get(name, fallback), name))
+loads = [[0.0, []] for _ in range(min(int(jobs), len(rest)))]
+for name in rest:
+    lightest = min(loads, key=lambda load: load[0])
+    lightest[0] += known.get(name, fallback)
+    lightest[1].append(name)
+for number, (_, names) in enumerate(loads):
+    Path(folder, f"{number}.files").write_text("\n".join(names) + "\n")
+if domain:
+    Path(folder, "domain.files").write_text("\n".join(domain) + "\n")
+SHARDS
+  )
+}
+
+record_durations() {
+  "$PY" - "$1" "$CR_UNIT_DURATIONS" <<'DURATIONS'
+import json
+import sys
+import xml.etree.ElementTree as ElementTree
+from pathlib import Path
+
+folder, written = Path(sys.argv[1]), Path(sys.argv[2])
+seconds = json.loads(written.read_text()) if written.is_file() else {}
+seconds = {name: value for name, value in seconds.items() if Path("platform", name).is_file()}
+measured = {}
+for listed in sorted(folder.glob("*.files")):
+    modules = {name.removesuffix(".py").replace("/", "."): name for name in listed.read_text().split()}
+    report = listed.with_suffix(".xml")
+    for case in ElementTree.parse(report).iter("testcase") if report.is_file() else ():
+        parts = case.get("classname", "").split(".")
+        heads = [".".join(parts[:end]) for end in range(len(parts), 0, -1)]
+        owner = next((name for head in heads for module, name in modules.items()
+                      if module == head or module.endswith("." + head)), None)
+        if owner:
+            measured[owner] = measured.get(owner, 0.0) + float(case.get("time", 0))
+seconds.update({name: round(value, 2) for name, value in measured.items()})
+written.write_text(json.dumps(dict(sorted(seconds.items())), indent=1) + "\n")
+DURATIONS
+}
+
+every_unit_test() {
+  (cd platform && find tests -name 'test_*.py' | sort)
+}
+
 unit_suite() {
-  local dir n=0 code=0 file list
+  local dir code=0 list
   dir="$(mktemp -d)"
-  for file in $(cd platform && ls -S "$@"); do
-    case "$file" in
-      tests/domain/*) echo "$file" >> "$dir/domain.files" ;;
-      *) echo "$file" >> "$dir/$((n % UNIT_JOBS)).files" ;;
-    esac
-    n=$((n + 1))
-  done
-  if [ "$n" = 0 ]; then
+  if [ "$#" = 0 ] || ! unit_shards "$dir" "$UNIT_JOBS" "$@" || ! ls "$dir"/*.files > /dev/null 2>&1; then
     echo "no unit test files among: $*"
     rm -rf "$dir"
     return 1
   fi
   for list in "$dir"/*.files; do
     (cd platform && $UNIT_NICE timeout 3600 "$PY" -m pytest $(cat "$list") -q -p no:cacheprovider \
+      ${CR_UNIT_DURATIONS:+--junitxml="${list%.files}.xml"} \
       > "${list%.files}.log" 2>&1; code=$?; timed_out "$code" >> "${list%.files}.log"; echo "$code" > "${list%.files}.code") &
   done
   wait
@@ -72,6 +122,7 @@ unit_suite() {
       cat "${list%.files}.log"
     fi
   done
+  [ -n "${CR_UNIT_DURATIONS:-}" ] && record_durations "$dir"
   rm -rf "$dir"
   return "$code"
 }
@@ -124,20 +175,6 @@ if [ "$CHANGED" = 0 ] || [ "$unit_kind" != none ] || [ "$acceptance_kind" != non
   rm -f "$EXPORTED"
 fi
 
-for layer in domain seams users telemetry scoring training contract; do
-  if [ "$CHANGED" = 1 ] || [ ! -d "platform/tests/$layer" ]; then
-    continue
-  fi
-  section "$layer tests"
-  if layer_log="$(cd platform && "$PY" -m pytest "tests/$layer" -q -p no:cacheprovider 2>&1)"; then
-    echo "$layer_log" | tail -1
-    ok "platform/tests/$layer"
-  else
-    echo "$layer_log"
-    fail "platform/tests/$layer"
-  fi
-done
-
 section "unit + API tests"
 if [ "$CHANGED" = 1 ] && [ "$unit_kind" = none ]; then
   ok "no unit test reaches the change"
@@ -147,22 +184,16 @@ elif [ "$CHANGED" = 1 ] && [ "$unit_kind" = some ]; then
   else
     fail "platform/tests, the files the change reaches"
   fi
-elif [ "$CHANGED" = 1 ]; then
-  if unit_suite $(cd platform && find tests -name 'test_*.py' | sort); then
-    ok "platform/tests, every layer"
-  else
-    fail "platform/tests, every layer"
-  fi
 elif [ "$FAST" = 0 ] && [ "$CHANGED" = 0 ]; then
   UNIT_LOG="$(mktemp)"
   UNIT_NICE="nice -n 19"
-  (unit_suite $(cd platform && ls tests/test_*.py) > "$UNIT_LOG" 2>&1; echo $? >> "$UNIT_LOG.code") &
+  (unit_suite $(every_unit_test) > "$UNIT_LOG" 2>&1; echo $? >> "$UNIT_LOG.code") &
   UNIT_PID=$!
   echo "running in $UNIT_JOBS processes beside the acceptance suite, at the lowest CPU priority"
-elif unit_suite $(cd platform && ls tests/test_*.py); then
-  ok "platform/tests"
+elif unit_suite $(every_unit_test); then
+  ok "platform/tests, every layer"
 else
-  fail "platform/tests"
+  fail "platform/tests, every layer"
 fi
 
 front_reached() {

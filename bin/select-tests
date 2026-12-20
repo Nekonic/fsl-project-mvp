@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 import sys
+import warnings
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -21,10 +22,12 @@ TEST_FILE = "test_*.py"
 
 DOCS_PREFIXES = ("docs/", ".claude/")
 DOCS_SUFFIXES = (".md",)
-EVERY_FILE_READERS = ("platform/tests/seams/test_replaced_forms.py", "platform/tests/test_old_tree_gone.py")
+EVERY_FILE_READERS = ("platform/tests/seams/test_replaced_forms.py", "platform/tests/test_file_map.py",
+                      "platform/tests/test_old_tree_gone.py")
 PATTERN_READERS = {
     "platform/tests/test_migrations_complete.py": ("platform/*/models.py", "platform/*/migrations/*.py"),
 }
+MIGRATIONS = "platform/*/migrations/*.py"
 
 WHOLE_UNIT_SUITE = (
     "platform/pytest.ini",
@@ -38,7 +41,7 @@ RANGE_FACING = (
     "apps/", "wargames/", "deploy/", "platform/", "test/", "bots/", "openapi/",
     "compose.yaml", "bin/acceptance",
 )
-NOT_RANGE_FACING = ("platform/tests/", "test/durations.json")
+NOT_RANGE_FACING = ("platform/tests/", "platform/pytest.ini", "test/durations.json")
 ACCEPTANCE_CONFTEST = "test/conftest.py"
 URLCONF = "platform/cr/urls.py"
 DJANGO_CLIENT = {"client", "Client"}
@@ -69,6 +72,10 @@ def is_acceptance_test(path: str) -> bool:
 
 def is_range_facing(path: str) -> bool:
     return path.startswith(RANGE_FACING) and not path.startswith(NOT_RANGE_FACING)
+
+
+def reaches_the_whole_unit_suite(path: str) -> bool:
+    return path in WHOLE_UNIT_SUITE or fnmatch.fnmatch(path, MIGRATIONS)
 
 
 def git(root: Path, *argv: str) -> bytes:
@@ -304,17 +311,20 @@ def requested(node: ast.AST) -> str | None:
     return said.split("?", 1)[0] if said.startswith("/") else None
 
 
-def python_links(graph: Graph, path: str, text: str, index, paths: list[str], table=()) -> None:
+def python_links(graph: Graph, path: str, text: str, index, paths: list[str], table=()) -> list[str] | None:
     try:
         tree = ast.parse(text, filename=path)
     except (SyntaxError, ValueError):
-        return
+        return None
     roots = import_roots(path)
     testing = path.startswith((UNIT_TESTS, ACCEPTANCE_TESTS))
     known = module_folders(tree)
     browses = False
     urls: set[str] = set()
+    said: list[str] = []
     for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes)):
+            said.append(node.value if isinstance(node.value, str) else node.value.decode("utf-8", errors="replace"))
         if isinstance(node, ast.Import):
             for alias in node.names:
                 for target in resolve(alias.name, roots, index):
@@ -363,6 +373,25 @@ def python_links(graph: Graph, path: str, text: str, index, paths: list[str], ta
         for view in sorted(served):
             graph.link(path, view, "calls the API")
         graph.link(path, URLCONF, "calls the API" if not served else "names")
+    return said
+
+
+def is_test_data(said: str) -> bool:
+    if "\n" not in said:
+        return False
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        try:
+            ast.parse(said)
+        except (SyntaxError, ValueError):
+            return True
+    return False
+
+
+def named_tokens(path: str, text: str, said: list[str] | None) -> set[str]:
+    if said is None or not path.startswith((UNIT_TESTS, ACCEPTANCE_TESTS)):
+        return set(TOKEN.findall(text))
+    return {token for value in said if not is_test_data(value) for token in TOKEN.findall(value)}
 
 
 def build_graph(root: Path, paths: list[str], gone: list[str] = ()) -> Graph:
@@ -377,11 +406,12 @@ def build_graph(root: Path, paths: list[str], gone: list[str] = ()) -> Graph:
         text = text_of(root, path)
         if text is None:
             continue
+        said = None
         if is_python(path, text):
             graph.code.add(path)
-            python_links(graph, path, text, index, everything, table)
+            said = python_links(graph, path, text, index, everything, table)
         testing = path.startswith((UNIT_TESTS, ACCEPTANCE_TESTS))
-        for token in set(TOKEN.findall(text)):
+        for token in named_tokens(path, text, said):
             for target in named_by(token, indexes, testing):
                 graph.link(path, target, "names")
         if is_acceptance_test(path):
@@ -462,11 +492,11 @@ def select(root: Path, changed: dict[str, str]) -> Selection:
                 chosen.unit.setdefault(test, []).append("reads every tracked file")
         for test in accepts:
             chosen.acceptance.setdefault(test, []).append(explain(reaches[test][path], graph))
-        if path in WHOLE_UNIT_SUITE:
+        if reaches_the_whole_unit_suite(path):
             chosen.unit_whole.append(path)
         if is_range_facing(path) and not accepts and status != "D":
             chosen.acceptance_whole.append(path)
-        if not units and not accepts and status != "D" and path not in WHOLE_UNIT_SUITE:
+        if not units and not accepts and status != "D" and not reaches_the_whole_unit_suite(path):
             chosen.unmapped.append(path)
             chosen.unit_whole.append(path)
     return chosen

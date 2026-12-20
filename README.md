@@ -373,8 +373,12 @@ git hook과 CI가 막는 것, `CR_FINAL_CHECK` 규칙, `main`에 올리기 전�
   내보낸 스키마를 파일에 써 두고 실패로 끝나므로, 그 파일을 바뀐 코드와 함께 커밋하고 다시 돌립니다.
 - `front/`, `strings/`, `openapi/` 아래가 바뀌면 `bin/verify`가 `front/`를 타입 검사하고 빌드한 뒤 vitest를 돌립니다.
   node가 없으면 건너뜁니다.
-- `--fast`는 `platform/tests/` 아래를 `domain`(Django 없이), `seams`, 단위별(`users`, `telemetry`, `scoring`,
-  `training`), `contract` 순서로 돌리고, 그다음 `platform/tests/test_*.py`를 돌립니다.
+- `--fast`는 `platform/tests/` 아래 테스트 파일을 모두, `--changed`는 고른 파일을 프로세스 4개에 나눠 동시에
+  돌립니다. CPU가 4개보다 적으면 CPU 수만큼 띄우고, `domain`은 Django 없이 따로 돌립니다. 파일은
+  `platform/tests/durations.json`에 적힌 파일별 실행 시간으로 나누고, 적히지 않은 파일은 적힌 시간의 중앙값으로
+  칩니다. 실패한 프로세스는 pytest 출력을 모두 보여 줍니다.
+- 테스트 파일이 많이 바뀌면 `CR_UNIT_DURATIONS=platform/tests/durations.json`을 붙여 전체를 돌린 뒤 다시 써진
+  `durations.json`을 커밋합니다.
 - 단위 테스트의 DB는 SQLite입니다. `CR_DB_HOST`가 비어 있으면 `cr/settings.py`가 SQLite를 고릅니다.
   PostgreSQL에만 있는 경로(`bin/backup`, `load_sqlite_store`)는 `platform/tests/test_store_postgres.py`가
   PostgreSQL 컨테이너를 잠깐 띄워 시험하고, Docker가 없으면 건너뜁니다. 전체를 PostgreSQL에서 돌리려면

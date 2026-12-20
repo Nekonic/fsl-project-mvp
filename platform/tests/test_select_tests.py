@@ -320,6 +320,38 @@ def test_a_docs_change_selects_a_test_that_names_that_document(repo):
     assert "platform/tests/test_topology.py" not in chosen.unit
 
 
+def test_a_document_named_only_inside_a_test_s_data_selects_no_test_and_a_script_the_test_runs_still_does(repo):
+    root = repo({**SMALL, "platform/tests/test_reply_hook.py": (
+        "REPLY = \"\"\"| doc | what changed |\n|---|---|\n| docs/STATE.md | rewritten |\n\"\"\"\n\n"
+        "def test_reply():\n    assert REPLY\n"),
+        "platform/tests/test_state_script.py": (
+            "import subprocess\nimport sys\n\nSCRIPT = \"\"\"\nfrom pathlib import Path\n"
+            "print(Path('docs/STATE.md').read_text())\n\"\"\"\n\n"
+            "def test_state_read():\n    subprocess.run([sys.executable, '-c', SCRIPT], check=True)\n")})
+
+    chosen = selector.select(root, {"docs/STATE.md": "M"})
+
+    assert "platform/tests/test_reply_hook.py" not in chosen.unit, (
+        "the test hands that text to the code under test; it never reads docs/STATE.md")
+    assert "platform/tests/test_state_script.py" in chosen.unit, (
+        "the Python script the test runs reads docs/STATE.md")
+
+
+def test_a_migration_change_runs_the_whole_unit_suite(repo):
+    root = repo({
+        **SMALL,
+        "platform/training/__init__.py": "",
+        "platform/training/migrations/__init__.py": "",
+        "platform/training/migrations/0001_initial.py": "from django.db import migrations\n",
+    })
+
+    chosen = selector.select(root, {"platform/training/migrations/0001_initial.py": "M"})
+
+    assert chosen.unit_kind == "full" and chosen.unit_whole == ["platform/training/migrations/0001_initial.py"], (
+        "every test that asks for the store runs on the database the migrations build, which no import shows")
+    assert chosen.unmapped == []
+
+
 def test_a_script_loaded_at_run_time_is_followed_like_an_import(repo):
     root = repo({
         **SMALL,

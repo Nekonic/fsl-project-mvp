@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import stat
@@ -124,7 +125,8 @@ def test_the_long_runs_refuse_to_start_unless_it_is_the_final_check(tmp_path, ch
 
 
 EXPORTED_SCHEMA = "openapi: 3.0.3\ninfo:\n  title: exported\n"
-CHANGED_PYTHON = f"""while [ "$#" -gt 0 ]; do
+CHANGED_PYTHON = f"""[ "$1" = - ] && exec "{sys.executable}" "$@"
+while [ "$#" -gt 0 ]; do
   case "$1" in
     --plan) printf 'unit some\\nunit-file tests/test_x.py\\nacceptance none\\nfront no\\n' > "$2" ;;
     --file) printf '{EXPORTED_SCHEMA.replace(chr(10), chr(92) + 'n')}' > "$2" ;;
@@ -161,9 +163,13 @@ def changed_checkout(tmp_path):
     return root
 
 
+def outside_environment():
+    return {key: value for key, value in os.environ.items() if not key.startswith("CR_UNIT_")}
+
+
 def verify_changed(tmp_path, root, *argv):
     return subprocess.run([str(root / "bin/verify"), "--changed", *argv], capture_output=True, text=True, timeout=60,
-                          cwd=root, env={**os.environ, "PATH": f"{tmp_path / 'tools'}:/usr/bin:/bin",
+                          cwd=root, env={**outside_environment(), "PATH": f"{tmp_path / 'tools'}:/usr/bin:/bin",
                                          "CR_VERIFIED_TREES": str(tmp_path / "verified-trees.txt")})
 
 
@@ -213,3 +219,99 @@ def test_a_tree_is_recorded_with_the_base_its_change_was_read_from_and_only_from
     since_origin_dev = verify_changed(tmp_path, changed_checkout)
     assert since_origin_dev.returncode == 0, since_origin_dev.stdout + since_origin_dev.stderr
     assert recorded(tmp_path) == [f"{base} {tree}"]
+
+
+POOL_PYTHON = f"""#!{sys.executable}
+import json
+import os
+import sys
+from pathlib import Path
+
+argv = sys.argv[1:]
+if argv[:1] == ["-"]:
+    os.execv("{sys.executable}", ["{sys.executable}", *argv])
+if "--plan" in argv:
+    Path(argv[argv.index("--plan") + 1]).write_text(os.environ["POOL_PLAN"])
+if "--file" in argv:
+    Path(argv[argv.index("--file") + 1]).write_text({EXPORTED_SCHEMA!r})
+if argv[:2] == ["-m", "pytest"]:
+    files = [word for word in argv if word.startswith("tests/")]
+    with open(os.environ["POOL_RUNS"], "a") as runs:
+        runs.write(json.dumps(files) + "\\n")
+    failing = [name for name in files if name in os.environ.get("POOL_FAILING", "").split()]
+    for word in argv:
+        if word.startswith("--junitxml="):
+            cases = "".join(f'<testcase classname="{{name[:-3].replace("/", ".")}}" name="t" time="1.5"/>'
+                            for name in files)
+            Path(word.split("=", 1)[1]).write_text(f"<testsuites><testsuite>{{cases}}</testsuite></testsuites>")
+    for name in failing:
+        print(f"FAILED {{name}}::test_one - assert 0")
+    print(f"{{len(failing)}} failed" if failing else f"{{len(files)}} passed in 0.01s")
+    sys.exit(1 if failing else 0)
+"""
+POOL_FILES = ("tests/domain/test_rules.py", "tests/test_heavy.py", "tests/test_b.py", "tests/test_c.py",
+              "tests/test_d.py", "tests/test_new.py")
+
+
+@pytest.fixture
+def pool_checkout(tmp_path, changed_checkout):
+    (changed_checkout / ".venv/bin/python").write_text(POOL_PYTHON)
+    (changed_checkout / "platform/tests/durations.json").write_text(json.dumps(
+        {"tests/test_heavy.py": 30, "tests/test_b.py": 10, "tests/test_c.py": 10, "tests/test_d.py": 10,
+         "tests/test_gone.py": 99}))
+    for name in POOL_FILES:
+        (changed_checkout / "platform" / name).parent.mkdir(parents=True, exist_ok=True)
+        (changed_checkout / "platform" / name).write_text("")
+    git_in(changed_checkout, "add", "-A")
+    git_in(changed_checkout, "commit", "-qm", "pool")
+    plan = "unit some\n" + "".join(f"unit-file {name}\n" for name in POOL_FILES) + "acceptance none\nfront no\n"
+    return changed_checkout, {"POOL_PLAN": plan, "POOL_RUNS": str(tmp_path / "runs"), "CR_UNIT_JOBS": "2"}
+
+
+def pool_run(tmp_path, root, environment):
+    return subprocess.run([str(root / "bin/verify"), "--changed"], capture_output=True, text=True, timeout=60,
+                          cwd=root, env={**outside_environment(), **environment,
+                                         "PATH": f"{tmp_path / 'tools'}:/usr/bin:/bin",
+                                         "CR_VERIFIED_TREES": str(tmp_path / "verified-trees.txt")})
+
+
+def test_the_unit_pool_deals_files_out_by_their_committed_durations_and_runs_the_domain_apart(tmp_path, pool_checkout):
+    root, environment = pool_checkout
+
+    done = pool_run(tmp_path, root, environment)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    runs = sorted(sorted(json.loads(line)) for line in (tmp_path / "runs").read_text().splitlines())
+    assert runs == [["tests/domain/test_rules.py"], ["tests/test_b.py", "tests/test_c.py", "tests/test_d.py"],
+                    ["tests/test_heavy.py", "tests/test_new.py"]], (
+        "each process gets 30 s of the committed durations, the heaviest file first; a file the durations do not "
+        "name weighs their median, 10 s")
+
+
+def test_a_failing_shard_fails_the_run_and_prints_its_pytest_lines_beside_the_green_ones(tmp_path, pool_checkout):
+    root, environment = pool_checkout
+
+    done = pool_run(tmp_path, root, {**environment, "POOL_FAILING": "tests/test_c.py"})
+
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "FAILED tests/test_c.py::test_one - assert 0" in done.stdout
+    assert "2 passed in 0.01s" in done.stdout and "1 passed in 0.01s" in done.stdout
+
+
+def test_a_run_asked_to_record_its_durations_writes_seconds_per_test_file(tmp_path, pool_checkout):
+    root, environment = pool_checkout
+    recorded = tmp_path / "durations.json"
+    recorded.write_text(json.dumps({"tests/test_b.py": 7, "tests/test_gone.py": 99}))
+
+    done = pool_run(tmp_path, root, {**environment, "CR_UNIT_DURATIONS": str(recorded)})
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert json.loads(recorded.read_text()) == {name: 1.5 for name in POOL_FILES}, (
+        "each file gets the seconds its test cases took, and a file no longer in the tree is dropped")
+
+
+def test_the_committed_durations_give_seconds_for_test_files_under_platform_tests():
+    durations = json.loads((ROOT / "platform/tests/durations.json").read_text())
+
+    assert durations and all(name.startswith("tests/") and name.endswith(".py") for name in durations)
+    assert all(isinstance(seconds, (int, float)) and seconds >= 0 for seconds in durations.values())

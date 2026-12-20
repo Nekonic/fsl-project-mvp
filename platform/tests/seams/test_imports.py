@@ -617,6 +617,42 @@ def test_the_checker_sees_an_import_a_path_insert_and_a_file_load_of_the_platfor
     assert "loads platform/sandbox/openstack.py" in reached
 
 
+IMPORT_CYCLE = ("training/content/checks.py", "training/round/allocation.py", "training/round/deadlines.py",
+                "training/round/debrief.py", "training/round/lifecycle.py", "training/round/records.py",
+                "training/round/retention.py")
+
+
+def import_cycles(graph: dict[str, frozenset[str]]) -> list[tuple[str, ...]]:
+    reached = {}
+    for start in graph:
+        seen, waiting = set(), [start]
+        while waiting:
+            for target in graph.get(waiting.pop(), ()):
+                if target not in seen:
+                    seen.add(target)
+                    waiting.append(target)
+        reached[start] = seen
+    return sorted({tuple(sorted(other for other in graph if other in reached[path] and path in reached[other]))
+                   for path in graph if path in reached[path]})
+
+
+def test_the_one_import_cycle_is_the_seven_round_modules_and_it_only_shrinks():
+    everything = set(modules())
+
+    found = import_cycles({path: targets(path) & everything for path in modules()})
+
+    assert found == [IMPORT_CYCLE], (
+        "a module joined the round modules' import cycle or a new cycle formed: break it instead. "
+        "When a module leaves the cycle, take it off IMPORT_CYCLE so the list can only shrink")
+
+
+def test_the_cycle_checker_sees_a_cycle_and_what_only_points_into_it():
+    graph = {"a.py": frozenset({"b.py"}), "b.py": frozenset({"a.py"}), "c.py": frozenset({"a.py"}),
+             "d.py": frozenset({"d.py"})}
+
+    assert import_cycles(graph) == [("a.py", "b.py"), ("d.py",)]
+
+
 ARCHITECTURE = REPO / "docs/ARCHITECTURE.md"
 QUOTED = re.compile(r"`([^`]+)`")
 MODEL_CLASS = re.compile(r"^class (\w+)\(models\.Model\):", re.MULTILINE)
