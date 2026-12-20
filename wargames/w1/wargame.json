@@ -5,7 +5,7 @@
     "about": "회원들이 글을 읽고 검색하고 댓글을 다는 동네 커뮤니티 게시판입니다. Django와 MySQL로 만들었습니다."
   },
   "document": {
-    "image": "5323c2dc-dae9-4278-8110-af3c6d99d919",
+    "image": "2e3909fe-5ce9-421d-a6a0-e1bd3e141419",
     "port": 80,
     "judge_files": [
       "reset"

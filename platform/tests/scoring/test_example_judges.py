@@ -236,12 +236,12 @@ def unit_of(path: Path) -> dict[str, list[str]]:
     return found
 
 
-@pytest.mark.parametrize("wargame, unit, folder, web, database", [
-    ("w1", "board-up.service", "/opt/board", "board", "board-db"),
-    ("w2", "corp-up.service", "/opt/corp", "corp-wp", "corp-db"),
+@pytest.mark.parametrize("wargame, unit, web, database", [
+    ("w1", "board-up.service", "board", "board-db"),
+    ("w2", "corp-up.service", "corp-wp", "corp-db"),
 ])
-def test_the_example_image_starts_its_site_once_from_a_unit_that_ends_before_cloud_final_and_waits_for_health(
-        wargame, unit, folder, web, database):
+def test_the_example_image_starts_its_site_once_from_a_unit_that_ends_before_cloud_final(
+        wargame, unit, web, database):
     image = REPO / "wargames" / wargame / "image"
     services = yaml.safe_load((image / "compose.yaml").read_text())["services"]
     declared = unit_of(image / "boot" / unit)
@@ -249,10 +249,69 @@ def test_the_example_image_starts_its_site_once_from_a_unit_that_ends_before_clo
     assert not any("restart" in service for service in services.values())
     assert services[web]["depends_on"] == {database: {"condition": "service_healthy"}}
     assert all("healthcheck" in service for service in services.values())
-    assert declared["Type"] == ["oneshot"] and declared["WorkingDirectory"] == [folder]
-    assert declared["ExecStart"][:6] == ["/usr/bin/docker", "compose", "up", "-d", "--wait", "--wait-timeout"]
+    assert declared["Type"] == ["oneshot"]
     assert "docker.service" in declared["After"] and declared["Before"] == ["cloud-final.service"]
     assert declared["WantedBy"] == ["multi-user.target"]
+
+
+def test_the_w2_image_starts_its_site_with_compose_waiting_for_health():
+    declared = unit_of(REPO / "wargames" / "w2" / "image" / "boot" / "corp-up.service")
+
+    assert declared["WorkingDirectory"] == ["/opt/corp"]
+    assert declared["ExecStart"][:6] == ["/usr/bin/docker", "compose", "up", "-d", "--wait", "--wait-timeout"]
+
+
+BOARD_UP = REPO / "wargames" / "w1" / "image" / "boot" / "board-up"
+FAKE_DOCKER = """#!/bin/sh
+echo "$*" >> "$CALLS"
+if [ "$1" = inspect ]; then
+  for last; do :; done
+  states="$STATES/$last"
+  head -n1 "$states"
+  [ "$(wc -l < "$states")" -gt 1 ] && sed -i 1d "$states"
+fi
+exit 0
+"""
+
+
+def board_up_with(tmp_path: Path, states: dict[str, list[str]]):
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "states").mkdir()
+    docker = tmp_path / "bin" / "docker"
+    docker.write_text(FAKE_DOCKER)
+    docker.chmod(0o755)
+    for container, seen in states.items():
+        (tmp_path / "states" / container).write_text("".join(f"{state}\n" for state in seen))
+    calls = tmp_path / "calls"
+    calls.touch()
+    environment = {"PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin", "CALLS": str(calls),
+                   "STATES": str(tmp_path / "states")}
+    done = subprocess.run(["sh", str(BOARD_UP)], env=environment, capture_output=True, text=True, timeout=60)
+    return done, [line.split()[0] + " " + line.split()[-1] for line in calls.read_text().splitlines()]
+
+
+def test_the_w1_unit_starts_the_baked_containers_from_its_own_script_with_no_compose():
+    declared = unit_of(REPO / "wargames" / "w1" / "image" / "boot" / "board-up.service")
+
+    assert declared["ExecStart"] == ["/usr/local/sbin/board-up"]
+    assert BOARD_UP.read_text().startswith("#!/bin/sh\n") and "compose" not in BOARD_UP.read_text()
+
+
+def test_the_w1_board_starts_only_once_board_db_answers_healthy_and_the_unit_ends_when_the_board_does(tmp_path):
+    done, calls = board_up_with(tmp_path, {"board-db": ["running starting", "running starting", "running healthy"],
+                                           "board": ["running starting", "running healthy"]})
+
+    assert done.returncode == 0, done.stderr
+    assert calls == ["start board-db", "inspect board-db", "inspect board-db", "inspect board-db",
+                     "start board", "inspect board", "inspect board"]
+
+
+@pytest.mark.parametrize("state", ["exited ", "running unhealthy", "dead "])
+def test_the_w1_unit_fails_without_starting_the_board_when_board_db_stops_or_turns_unhealthy(tmp_path, state):
+    done, calls = board_up_with(tmp_path, {"board-db": ["running starting", state], "board": ["running healthy"]})
+
+    assert done.returncode != 0
+    assert "start board" not in calls and state.split()[0] in done.stderr
 
 
 def test_the_w2_warm_up_runs_after_the_w2_site_is_started():
