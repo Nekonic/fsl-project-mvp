@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import requests
+import yaml
 
 from bots import calls, cli, launcher, play, rest, shell, tools, watch
 from bots.pace import Pace, counted, pace_wait
@@ -430,6 +431,12 @@ def test_the_claude_code_prompt_adds_the_cli_to_the_side_prompt_and_the_prompt_c
     assert "python -m bots.cli" not in play.system_prompt("defence")
     code, printed = run_cli(["prompt", "--side", "attack"])
     assert code == 0 and "python -m bots.cli <tool> --json" in printed and "bots.cli call" not in printed
+
+
+def test_the_schema_reads_through_libyaml_where_it_is_built_in_and_the_same_as_the_pure_python_loader():
+    if yaml.__with_libyaml__:
+        assert tools.SAFE_LOADER is yaml.CSafeLoader
+    assert tools.contract() == yaml.load(tools.SCHEMA.read_text(), Loader=yaml.SafeLoader)
 
 
 def test_every_tool_and_code_the_prompts_and_readme_name_exists():

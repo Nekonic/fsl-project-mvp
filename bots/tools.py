@@ -133,9 +133,12 @@ class SchemaMismatch(RuntimeError):
     pass
 
 
+SAFE_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
 @cache
 def contract(path: Path = SCHEMA) -> dict:
-    return yaml.safe_load(path.read_text())
+    return yaml.load(path.read_text(), Loader=SAFE_LOADER)
 
 
 def side_of(operation: dict) -> str | None:
