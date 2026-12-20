@@ -5,7 +5,6 @@ from domain.round_rules import (
     ALL_OBJECTIVES_LOST,
     AUTOMATIC_REASONS,
     DEFENDER_FAILED,
-    MISTAKES_ALLOWED,
     ORIGINS_SPENT,
     TIME_LIMIT,
     Phase,
@@ -16,6 +15,7 @@ from domain.round_rules import (
 
 ZERO = datetime(2026, 12, 20, tzinfo=timezone.utc)
 LIMIT_S = 10
+THIRD_MISTAKE = 3
 
 
 def at(seconds):
@@ -41,7 +41,7 @@ def limit_reached(state):
 
 
 def third_mistake_counts(state):
-    return state.defender_counted and state.defender_mistakes >= MISTAKES_ALLOWED
+    return state.defender_counted and state.defender_mistakes >= THIRD_MISTAKE
 
 
 def reached(reason, state):
