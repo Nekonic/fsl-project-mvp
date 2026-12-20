@@ -18201,3 +18201,47 @@ again with GRUB's environment empty. `w1-board-v6` and `w2-corp-v5` were deleted
 w2's version 4 name images that are gone; `w1-board-v3` and `w2-corp-v4` stay, and a rollback saves them as new
 versions and checks them. The 3+1 timed presses ran on `w1-board-v6` and `w2-corp-v5`; the configured images have one
 press each. Not run: acceptance on the new images, and the HTTPS example's reset and boot files on a builder.
+
+## 2026-12-20 — A slot build waits on the target's ready file over one held ssh command, configured before it (user-orders #226)
+
+The target sends no ready notice. Until now, once kali, the WAF and the infra had said ready, the slot's timer ran
+`ensure_slot` every second, and each pass read Heat and Nova twice with an ssh `SET_UP` check of each server not yet
+set up (0.9-1.4 s a read). Only after a pass found the target's `/var/lib/cr/ready` did the build run
+`configure_slot`: the Suricata baseline and the site certificate, both on the infra, 0.75-1.0 s. In loop 3 the
+target's file came 1.56-4.70 s before the allocation read ready.
+
+Now the step the last of the three ready notices runs configures the slot first, then holds one ssh command on each
+server still `SETTING_UP`, normally the target only. The command looks for its `ready` or `failed` file every 0.2 s
+for up to 30 s (`TARGET_WAIT_SECONDS`, `settled` and `set_up_within` in `sandbox/openstack.py`). The file ends the
+step and the build turns idle with no other read; a server that says failed fails the build. When the 30 s run out,
+the build waits, and the timer holds the command again a second later. The configuration is not repeated:
+`slot_builds.configured_ahead` holds the stack it was done for, in memory only, so a restart configures once more at
+the end, and the slot file keeps its fields. If the infra is unreachable for the configuration before the target is
+up, the build configures after the target as before; a configuration that fails (`Drifted`) fails the build at once.
+
+Measured as before: r49-joiner pressed with no range kept ready and nothing else on the cloud, 3 w1 and 1 w2, each
+range closed before the next. The segment is the target's ready-file mtime to the 0.25 s allocation read that
+found it ready; the allocation's write is the slot file's mtime in `cr-platform`.
+
+| | loop 3, before (t1-t4, then c1-c2) | P1 (t1-t4, then c1-c4) |
+|---|---|---|
+| press to ready, s | 122.86, 118.15, 121.82, 126.13; 115.02, 121.32 | 122.72, 126.46, 126.53, 121.45; 114.01, 115.02, 113.24, 116.36 |
+| median, first four | 122.34 | 124.59 |
+| median, all | 121.57 (6) | 118.91 (8) |
+| target file to allocation ready, s | 4.39, 4.25, 1.56, 3.33; 4.07, 4.70 | 0.37, 0.34, 0.36, 0.31; 0.26, 0.38, 0.29, 0.15 |
+| its median | 3.79 (first four), 4.16 (all) | 0.35 (first four), 0.33 (all) |
+| target file to the idle write, platform clock, s | — | 0.27, 0.29, 0.25, 0.13; 0.04, 0.18, 0.10, 0.05 |
+
+Kept: the segment fell 3.44 s in the median of the first four, and the median of all eight presses, 118.91 s, is
+under the 122.34 s before. The first four alone were 2.25 s slower, in steps this change does not reach: the target
+booted 37.9 s after the press against 34.9 s (medians of `btime`), and its user data's `runcmd` took 6.68-10.90 s on
+all four against 2.00-9.65 s before. Its multi-user target came at the same time (72.7-79.2 s against 74.0-75.2 s).
+The second four ran the same held command and took 1.94-2.38 s in the target's `runcmd`, each target's
+`/var/lib/cr/clock` reading `clock -0.000 s off`. The first four's clock files were not read, so why their
+`runcmd` was slow is not known. The last of the three ready notices came 5.4-14.1 s before the target's file (the
+WAF's in seven presses, kali's in t4), so the configuration was done before the hold began; the baseline rules on
+the infra had the same digest as in loop 3, for w1 and for w2.
+
+Not exercised: a close during the hold. The delete itself is asked by the close; the slot's step that follows it
+waits for the held command, up to its 30 s, and when the target is deleted under it, until ssh's keepalive (3 × 15 s)
+or the command's 60 s timeout ends it.
