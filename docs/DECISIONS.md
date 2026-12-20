@@ -18631,3 +18631,66 @@ so the gap between the first runs came from the runners, and on CI the four samp
 stores from the models. The run before the first part, on the commit it was pushed onto: job 231 s, `bin/verify`
 211 s, the layers one after another 121.5 s and the top-level files 60.4 s, 5,231 passed; the eleven are the new
 tests. Wave 1's baseline run (50627161638) took 592 s.
+
+## 2026-12-21 — A slot build's ready notices, steps and next step are in the platform's log; run 2's 67 s gap did not come back in nine presses (user-orders #226)
+
+In run 2 of the return check (pressed 2026-12-20 23:44 UTC+9) the slot's configuration started 164.6 s after the
+press, against 109.6-112.1 s for the first press of runs 3, 4 and 5. Its record (`loopR/r2/release.log` in the session's scratch)
+shows the status checks to kali, the WAF and the infra ending at 97.7 s and no platform command to the range until
+then. The cause is still not known. What the code and the remaining records settle:
+
+- Once the stack stands, a step starts only from a box's `ready` or `failed` notice, a timer, or the startup sweep.
+  The one timer a stood build holds before all three ready notices is its 30-minute deadline (`build_due`; the new
+  log reads `next step in 1736.0 s, building, stood, ready said by none`), and the configuration runs only in a step
+  that started after kali, the WAF and the infra all said ready, or once the target is set up. So either the last
+  ready notice reached the platform at about 160-164 s, or a step that started earlier ran until then with the
+  notice queued behind it.
+- No timer of about 60 s is in the build: `deadlines.py` and `slot_builds.py` hold 1, 3, 5, 30, 120, 300, 600 and
+  1800 s. A building slot's next step is due 5 s on before the stack stands, 1 s on once all three said ready, 5 s
+  on for a build the platform's restart may have lost notices of, and otherwise at its deadline; the 120 s start
+  hold is for state `starting` only, and the slot file read `building` from 6.1 s.
+- No call was dropped: a call that comes during a step runs once after it (`slot_steps`), `said_ready` is emptied
+  only for a build that is not running, and the slot file read `building` from 6.1 s to the close.
+- No ssh check stalled: the watcher listed the platform's processes every 0.27 s, so an ssh command that ran longer
+  shows in at least one list, and none ran between 97.7 and 164.6 s. It cannot see a shorter command over the
+  shared connection, nor an OpenStack read, which may take up to 30 s before it fails.
+- Nothing else recorded it: the platform logged no step then, its container was recreated at 00:39 and 01:41 so its
+  log of that night is gone, and Elasticsearch holds only kali's audit lines for that range (auditd started 66.0 s
+  after the press, kali's heartbeat lines are stamped 92.8, 122.8 and 153.8 s and each reached Elasticsearch about
+  1 s later)
+  and no WAF, edge or sensor line.
+
+Not ruled out, then: a box whose ready came late (the WAF says ready once the target's site answers 2 s in a row,
+and was the last box in seven of the eight presses below), a notice the boxes' rsyslog held back, and a step held up
+in an OpenStack read.
+
+The platform now logs, at INFO: each `ready` or `failed` notice it hears (`slot 1: the waf said ready`), each step's
+start with the build's state, the boxes heard from and its hold on the target (`slot 1: a step starts, building,
+stood, ready said by infra, kali, waf, holding up to 30 s on the target`), its end with its seconds and the state it
+left, the next step's due time each time the slot's timer is armed, the first time the platform finds a box set up
+(`cr-waf is set up`), and any OpenStack call that took 5 s or more, with its verb, path and seconds
+(`sandbox/openstack.py`, `SLOW_CALL_SECONDS`). A repeat of run 2 shows in `docker logs cr-platform` which of the
+three it was. `tests/training/round/test_notices.py` holds the lines of one build from the press to idle, and
+`tests/seams/test_openstack_connect.py` a slow read and a timed-out one.
+
+Measured after the refresh of 2026-12-21 03:12 (UTC+9): r49-joiner pressed w1 eight times in a row and w2 once, with
+no range kept ready and nothing else building on com01, each range closed after it was ready (allocations
+2070-2078, slot 1). Each box's notice time is its own journal's `cr_notice` line; the heard time is the platform's
+new line.
+
+| | p1 | p2 | p3 | p4 | p5 | p6 | p7 | p8 | w2 |
+|---|---|---|---|---|---|---|---|---|---|
+| press to ready, s | 109.39 | 105.88 | 109.12 | 111.06 | 107.75 | 109.82 | 108.62 | 107.54 | 112.72 |
+| last ready notice heard, s | 103.81 | 99.95 | 103.66 | 103.03 | 101.71 | 102.38 | 102.28 | 100.96 | 107.65 |
+| its box | WAF | WAF | WAF | WAF | WAF | kali | WAF | WAF | kali |
+| target's ready file, s | 109.14 | 105.74 | 108.88 | 110.69 | 107.37 | 108.66 | 108.18 | 106.24 | 111.32 |
+
+The w1 median is 108.87 s (105.88-111.06), against 108.06 s for the three w1 presses before the logging; w2 took
+112.72 s against 111.19 s. Every one of the 27 notices was
+heard 0.00-0.10 s after its box logged it. The longest step of each press, 12.6-23.0 s, is the one that first finds
+the stack standing, while the boxes' ssh checks still time out after 10 s. No OpenStack call took 5 s. The target's file
+came 5.2-7.7 s after the last notice. In p6 and p8 the last notice came while a step with no target hold was
+running; that step finished its two slot reads, and the held step that ran after it read the slot twice more and
+configured it before looking for the target's file, so the range was ready 1.16 and 1.30 s after the file against
+0.14-0.44 s in the other six w1 presses. Stacks left Heat's list 16.1-19.6 s after each close, and the platform's
+log since the refresh holds no warning or error line.
