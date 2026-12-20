@@ -229,9 +229,13 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
 - `bin/platform-rebuild` does not carry `/opt/cr/claude-oauth-token` to the new VM, so after a
   replace the bots claim no run until the token is written again by hand. Fixed in wave 8a, shown
   on the first replace after it.
-- The nightly backup (`bin/backup`) leaves out `/data/jump`, `/data/secret-key` and the range key
-  `id_ed25519` that a replace carries, so a restore after a lost disk changes the jump host's key
-  and the session secret. Fixed in wave 8a.
+- The nightly backup (`bin/backup`) leaves out the jump host's keys in `/data/jump` and the range
+  key `id_ed25519`, which a replace carries, and `/data/secret-key`, which a replace does not carry
+  either: `CARRIED_FILES` in `bin/platform-rebuild` holds only the jump host's keys and
+  `known_hosts`, and the new VM's entrypoint writes a new secret key. So a restore after a lost
+  disk changes the jump host's key, the range key and the session secret, and every replace
+  changes the session secret, which ends every signed-in session. Fixed in wave 8a, the replace
+  included.
 - The platform VM has had a reboot pending since 2026-12-15 (a new kernel, libc and dbus installed
   and not running); the nightly upgrade window never reboots it, by the 2026-12-10 rule. Taken by
   hand in wave 8a, as that wave's check.
