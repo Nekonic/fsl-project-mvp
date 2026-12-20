@@ -487,6 +487,7 @@ def test_a_refused_dev_push_keeps_the_whole_verify_output_in_a_file_and_names_th
     assert "FAILED tests/test_x.py::test_y - assert 1 == 2" in named
     assert "FAIL  src/wording.test.ts > one name each" in named
     assert "FAIL front/ vitest" in named
+    assert refused.stdout.splitlines()[-1] == f"pre-push: the whole output of bin/verify is in {kept[0]}"
 
     kept[0].unlink()
     passed = pushes("0")

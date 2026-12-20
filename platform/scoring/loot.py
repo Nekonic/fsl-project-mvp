@@ -31,13 +31,17 @@ def tail(ran) -> str:
     return ran.output[-OUTPUT_TAIL:]
 
 
+def reached(inside, argv: list[str], timeout: float):
+    try:
+        return inside(argv, timeout=timeout)
+    except OSError as exc:
+        raise Unavailable(f"could not reach the target to run {argv[-1]}: {exc}", code="range_unavailable") from exc
+
+
 def stat_of(path: str, inside) -> FileStat:
     if inside is None:
         raise GroundTruthUnavailable(f"{path} can only be looked at from inside the target")
-    try:
-        ran = inside([*STAT, path], timeout=TIMEOUT + 30)
-    except (Unavailable, OSError) as exc:
-        raise GroundTruthUnavailable(f"could not reach the target to look at {path}: {exc}") from exc
+    ran = reached(inside, [*STAT, path], TIMEOUT + 30)
     said = ran.output.split()
     if not ran.ok or len(said) != 2:
         raise GroundTruthUnavailable(f"could not look at {path} (exit {ran.exit_code}): {tail(ran)}")
@@ -56,10 +60,7 @@ def refuse_unguarded(path: str, inside) -> None:
 
 def run_judge(path: str, inside) -> tuple[Any, Any]:
     refuse_unguarded(path, inside)
-    try:
-        ran = inside(["timeout", str(JUDGE_SECONDS), path], timeout=JUDGE_SECONDS + 30)
-    except (Unavailable, OSError) as exc:
-        raise GroundTruthUnavailable(f"could not run {path}: {exc}") from exc
+    ran = reached(inside, ["timeout", str(JUDGE_SECONDS), path], JUDGE_SECONDS + 30)
     if ran.exit_code == 124:
         raise GroundTruthUnavailable(f"{path} did not finish within {JUDGE_SECONDS} s: {tail(ran)}")
     if not ran.ok:

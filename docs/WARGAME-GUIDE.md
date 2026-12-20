@@ -209,8 +209,7 @@ ssh -i "$KEY" ubuntu@$ADDR "ls /tmp/board"
 서비스는 부팅만으로, 인터넷 없이 떠야 합니다. 띄우는 방식은 다음과 같습니다.
 
 - compose 방식. 예제 2개가 이 방식입니다. 서비스에 `restart:`를 두지 않고, 부팅 때 systemd 유닛 하나가
-  DB가 healthy가 된 뒤에 웹 서비스를 띄웁니다. 워게임 2의 유닛은 `docker compose up -d --wait`를 돌리고, 워게임 1의
-  유닛은 굽는 동안 만든 컨테이너를 `docker start`로 띄웁니다. Docker의 재시작 정책으로 띄우면
+  `docker compose up -d --wait`로 DB가 healthy가 된 뒤에 웹 서비스를 띄웁니다. Docker의 재시작 정책으로 띄우면
   Docker가 `depends_on`을 보지 않고 모든 컨테이너를 한꺼번에 띄워, 웹 서비스가 DB를 못 찾고 죽었다가 다시 뜨기를
   되풀이합니다(워게임 1에서 30~55초). `pull_policy: never`로 부팅 때 이미지를 받으러 나가지 않습니다.
 - VM 설치 방식. apt나 설치 스크립트로 깔고 `sudo systemctl enable <서비스>`로 부팅 때 뜨게 합니다. 2.2,
@@ -298,17 +297,14 @@ echo "CR_IMAGE_TAG=$TAG" | sudo tee /opt/board/.env
 cd /opt/board
 sudo docker compose config --images | xargs -r -n1 sudo docker pull
 sudo docker compose up -d --wait --wait-timeout 600
-sudo install -m 0755 /tmp/$W/boot/board-up /usr/local/sbin/board-up
 sudo install -m 0644 /tmp/$W/boot/board-up.service /etc/systemd/system/board-up.service
 sudo systemctl daemon-reload
 sudo systemctl enable board-up.service
 ```
 
-`board-up.service`는 부팅 때 `/usr/local/sbin/board-up`을 한 번 돌립니다. 이 스크립트는 위의 `compose up`이 만든
-컨테이너를 `docker start board-db`로 띄우고, `docker inspect`가 healthy를 찍으면 `docker start board`를 돌린 뒤
-`board`까지 healthy가 되면 끝납니다. 컨테이너가 멈추거나 unhealthy가 되면 실패합니다. range에서 compose는 DB를
-띄우기 전에만 10~13초를 썼습니다(2026-12-19, 12-20 측정). `Before=cloud-final.service`라 range는 이 유닛이 끝난
-뒤에 준비 완료가 됩니다.
+`board-up.service`는 부팅 때 `/opt/board`에서 `docker compose up -d --wait`를 한 번 돌립니다. `board-db`가
+healthy가 된 뒤에 `board`를 띄우고, `board`까지 healthy가 되면 끝납니다. `Before=cloud-final.service`라 range는
+이 유닛이 끝난 뒤에 준비 완료가 됩니다.
 
 `pull_policy: never`인 서비스는 `docker compose pull`이 건너뛰므로(`Skipped`) 이미지를 하나씩 `docker pull`로
 받습니다. 자기 서비스도 같은 방법으로 받습니다.
