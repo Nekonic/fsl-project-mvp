@@ -157,11 +157,16 @@ def files():
     return scanned()
 
 
+@pytest.fixture(scope="module")
+def known(files):
+    return {seam: frozenset(knowing(files, seam)) for seam in SEAMS}
+
+
 @pytest.mark.parametrize("seam", sorted(SEAMS))
-def test_only_the_seam_s_own_files_and_the_listed_exceptions_know_it(files, seam):
+def test_only_the_seam_s_own_files_and_the_listed_exceptions_know_it(known, seam):
     owned, _ = SEAMS[seam]
     allowed = {name for name, seams in EXCEPTIONS.items() if seam in seams}
-    found = knowing(files, seam)
+    found = known[seam]
 
     assert found <= owned | allowed, (
         f"{sorted(found - owned - allowed)} know {seam}; CLAUDE.md keeps that to "
@@ -169,8 +174,8 @@ def test_only_the_seam_s_own_files_and_the_listed_exceptions_know_it(files, seam
     assert owned <= found, f"the pattern for {seam} no longer finds {sorted(owned - found)}, so it guards nothing"
 
 
-def test_every_exception_still_knows_exactly_what_it_is_allowed_to(files):
-    stale = {name: sorted(seams - {seam for seam in SEAMS if name in knowing(files, seam)})
+def test_every_exception_still_knows_exactly_what_it_is_allowed_to(files, known):
+    stale = {name: sorted(seams - {seam for seam in SEAMS if name in known[seam]})
              for name, seams in EXCEPTIONS.items() if name in files}
 
     assert {name: gone for name, gone in stale.items() if gone} == {}

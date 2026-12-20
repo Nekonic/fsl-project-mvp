@@ -1,5 +1,6 @@
 import re
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -60,8 +61,8 @@ def lines_of(path: str) -> list[str]:
     return raw.decode("utf-8", errors="replace").splitlines()
 
 
-def still_written(forms: list[Replaced], paths: list[str]) -> dict[str, list[str]]:
-    found: dict[str, list[str]] = {}
+def still_written(forms: list[Replaced], paths: list[str]) -> dict[Replaced, list[str]]:
+    found: dict[Replaced, list[str]] = {}
     for path in paths:
         reaching = [form for form in forms if form.covers(path)]
         if not reaching:
@@ -69,7 +70,7 @@ def still_written(forms: list[Replaced], paths: list[str]) -> dict[str, list[str
         for number, line in enumerate(lines_of(path), 1):
             for form in reaching:
                 if form.pattern.search(line):
-                    found.setdefault(form.pattern.pattern, []).append(f"{path}:{number}: {line.strip()[:120]}")
+                    found.setdefault(form, []).append(f"{path}:{number}: {line.strip()[:120]}")
     return found
 
 
@@ -105,9 +106,23 @@ def test_every_decisions_replaces_line_compiles():
 FORMS = replaced_forms(DECISIONS.read_text(encoding="utf-8"))
 
 
+@pytest.fixture(scope="module")
+def written():
+    return still_written(FORMS, scanned_files())
+
+
+def test_two_forms_with_one_pattern_are_held_each_to_its_own_paths(tmp_path, monkeypatch):
+    forms = replaced_forms("Replaces: `twice` in `docs/`\nReplaces: `twice` in `bin/`\n")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs/a.md").write_text("twice\n")
+    monkeypatch.setattr(sys.modules[__name__], "REPO", tmp_path)
+
+    assert still_written(forms, ["docs/a.md"]) == {forms[0]: ["docs/a.md:1: twice"]}
+
+
 @pytest.mark.parametrize("form", FORMS, ids=[f"replaces-{number}" for number in range(1, len(FORMS) + 1)])
-def test_no_replaced_form_is_still_written(form):
-    found = still_written([form], scanned_files()).get(form.pattern.pattern, [])
+def test_no_replaced_form_is_still_written(written, form):
+    found = written.get(form, [])
 
     assert not found, (
         f"docs/DECISIONS.md '{form.heading}' replaced `{form.pattern.pattern}`, "

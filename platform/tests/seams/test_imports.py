@@ -1,4 +1,5 @@
 import ast
+import functools
 import re
 import sys
 from fnmatch import fnmatch
@@ -40,11 +41,12 @@ FRAMEWORKS = ("django", "rest_framework", "drf_spectacular")
 L1_THIRD_PARTY = ("requests", "yaml")
 
 
-def modules() -> list[str]:
-    return sorted(
+@functools.cache
+def modules() -> tuple[str, ...]:
+    return tuple(sorted(
         str(path.relative_to(PLATFORM)) for path in PLATFORM.rglob("*.py")
         if not set(path.relative_to(PLATFORM).parts) & set(SKIPPED)
-    )
+    ))
 
 
 def layer_of(path: str) -> int | None:
@@ -56,11 +58,13 @@ def placed(path: str) -> int:
     return 99 if layer is None else layer
 
 
-def first_party() -> set[str]:
-    return {path.name.removesuffix(".py") for path in PLATFORM.iterdir()
-            if (path.is_dir() and path.name not in SKIPPED and any(path.rglob("*.py"))) or path.suffix == ".py"}
+@functools.cache
+def first_party() -> frozenset[str]:
+    return frozenset(path.name.removesuffix(".py") for path in PLATFORM.iterdir()
+                     if (path.is_dir() and path.name not in SKIPPED and any(path.rglob("*.py"))) or path.suffix == ".py")
 
 
+@functools.cache
 def resolved(dotted: str) -> str | None:
     parts = dotted.split(".")
     for end in range(len(parts), 0, -1):
@@ -91,8 +95,9 @@ def imports_in(source: str, path: str) -> list[str]:
     return found
 
 
-def imports(path: str) -> list[str]:
-    return imports_in((PLATFORM / path).read_text(), path)
+@functools.cache
+def imports(path: str) -> tuple[str, ...]:
+    return tuple(imports_in((PLATFORM / path).read_text(), path))
 
 
 def own(dotted: str) -> bool:
@@ -103,8 +108,9 @@ def standard(dotted: str) -> bool:
     return dotted.split(".")[0] in sys.stdlib_module_names or dotted == "__future__"
 
 
-def targets(path: str) -> set[str]:
-    return {target for dotted in imports(path) if own(dotted) and (target := resolved(dotted))}
+@functools.cache
+def targets(path: str) -> frozenset[str]:
+    return frozenset(target for dotted in imports(path) if own(dotted) and (target := resolved(dotted)))
 
 
 def in_layer(layer: int) -> list[str]:
