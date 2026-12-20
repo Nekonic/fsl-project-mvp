@@ -143,6 +143,28 @@ def test_every_node_restarts_timesyncd_after_cloud_init_wrote_its_drop_in_so_it_
 
 
 @pytest.mark.parametrize("role", ["kali", "waf", "infra", "target"])
+def test_every_node_follows_the_platform_s_clock_from_a_boot_command_so_its_slew_is_over_before_its_last_stage(
+        role, tmp_path):
+    [node] = [one for one in planned().nodes if one.role == role]
+    [_, [shell, flag, command], *_] = yaml.safe_load(node.user_data)["bootcmd"]
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    (stubs / "systemctl").write_text(f'#!/bin/sh\necho "$*" >> {tmp_path}/restarted\n')
+    (stubs / "systemctl").chmod(0o755)
+    drop_in = tmp_path / stack_plan.TIMESYNCD.lstrip("/")
+    moved = command.replace(stack_plan.TIMESYNCD, str(drop_in))
+
+    for _ in range(2):
+        subprocess.run(["sh", "-c", moved], check=True, env={"PATH": f"{stubs}:/usr/bin:/bin"})
+
+    assert (shell, flag) == ("sh", "-c")
+    assert drop_in.read_text() == f"[Time]\nNTP={COLLECTOR}\n" and drop_in.stat().st_mode & 0o777 == 0o644
+    assert (tmp_path / "restarted").read_text() == "restart --no-block systemd-timesyncd\n" * 2, (
+        "press-to-ready loop, 2026-12-20: on four presses the target's last stage waited 6.7-10.9 s for timesyncd "
+        "to slew a clock it was told to follow only there; bootcmd runs before write_files and on every boot")
+
+
+@pytest.mark.parametrize("role", ["kali", "waf", "infra", "target"])
 def test_every_node_is_ready_only_once_its_clock_follows_the_platform_within_the_score_s_clock_slack(role):
     [node] = [one for one in planned("w2").nodes if one.role == role]
     config = yaml.safe_load(node.user_data)
@@ -291,7 +313,7 @@ def test_every_node_drops_the_login_motd_so_the_platform_s_first_ssh_does_not_wa
 
 
 def boot_commands(node):
-    return [line for _, flag, line in yaml.safe_load(node.user_data)["bootcmd"][1:] if flag == "-c"]
+    return [line for _, flag, line in yaml.safe_load(node.user_data)["bootcmd"][2:] if flag == "-c"]
 
 
 def run_against(command, tmp_path, *moved):

@@ -105,6 +105,11 @@ def timesyncd(server: str) -> str:
     return f"[Time]\nNTP={server}\n"
 
 
+def time_followed(server: str) -> str:
+    return (f"printf %s {shlex.quote(timesyncd(server))} | install -D -m 0644 /dev/stdin {TIMESYNCD} "
+            f"&& systemctl restart --no-block systemd-timesyncd")
+
+
 def clock_synced(server: str) -> str:
     return (f"python3 {CLOCK_CHECK} {server} {CLOCK_WAIT} {CLOCK_SKEW.total_seconds()} {CLOCK_RESTART} "
             f"> {CLOCK_SAID} 2>&1")
@@ -455,7 +460,8 @@ def user_data(node: str, role: str, env: dict[str, str], collector: str, manager
               answers: str = "", named: list[str] | tuple[str, ...] = (), boot: str = "") -> str:
     document = {"users": managed_by(*manager)} if all(manager) else {}
     document["hostname"] = node.removeprefix("cr-")
-    document["bootcmd"] = [["sed", "-i", r"/pam_motd\.so/d", SSHD_PAM], *(["sh", "-c", line] for line in named)]
+    document["bootcmd"] = [["sed", "-i", r"/pam_motd\.so/d", SSHD_PAM], ["sh", "-c", time_followed(collector)],
+                           *(["sh", "-c", line] for line in named)]
     document["write_files"] = [
         {"path": SLOT_ENV, "permissions": "0644", "content": slot_env(env)},
         {"path": TIMESYNCD, "permissions": "0644", "content": timesyncd(collector)},
