@@ -30,6 +30,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Nothing outside a round asks on a timer for state either: the console follows a range's build, its close and a check's lines on the allocation's event stream, the staff range page on the range's, and each reads its own resource again on every state; the end chain closes a round's web terminals after it revokes their grants; a bot run whose closing never came is told on a timer when `CLOSING_WAIT` runs out. The only fixed-interval reads left are where the other side tells nothing: Heat's status while it stands a stack, Heat's delete inside a close, and a staff check's or try's Elasticsearch reads for at most 15 s after one probe. (2026-12-13)
 - A wargame whose judge files include `reset` sets its values again at every round start, so its allocation can start another scored round after a loss; one judged only by `check` refuses one. (2026-11-30, 2026-12-09)
 - Every wargame names `judge_files`: the platform runs `/opt/range/reset` (the values taken loot is matched against, set again every round) and `/opt/range/check` (the objectives lost, each with its time and evidence) on the target as root, with no input, inside 120 s, only when root owns the file and no one else may write it; each objective names one judge (`values_any`, `values_account`, `values_all`, `check`) and falls by that judge only; output outside the contract leaves the ground truth unavailable and loses nothing; the platform reads no target database itself. (2026-12-09)
+- A fault on the way to the target (an address that does not resolve, an ssh timeout, a command that never reported finishing, a stack that changed) keeps its own code, `range_unavailable` or `range_drifted`; `ground_truth_unavailable` is a judge file that ran on the target and gave an answer outside the contract, its own 120 s `timeout` (exit 124) included. (2026-12-20)
 
 ### Defence
 
@@ -177,7 +178,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - A version reaches `main` only through the `release` skill, without a pull request or force-push. (2026-11-30)
 - Every known defect is fixed before v1.0.0 unless the user defers it. (2026-11-30)
 - The harness enforces the checks: `dev` stays green, `Replaces:` lines, briefs from `bin/facts`, done rows checked, questions with their context, long runs only at the end. (2026-11-28)
-- A push to `dev` the pre-push hook refuses leaves `bin/verify --changed`'s whole output in `~/.cache/fsl-work/pre-push/` and names the failing tests. (2026-12-20)
+- A push to `dev` the pre-push hook refuses leaves `bin/verify --changed`'s whole output in `~/.cache/fsl-work/pre-push/`, names the failing tests and ends with the file's path; no push's output is cut with `tail` or `head`. (2026-12-20)
 - Seven more checks: the release record, every user ruling an order row, no check on rewritten files, no chown under `/opt/cr`, no process match by command line, questions the user can answer, secrets keep their owner. (2026-11-30)
 - A failed request or an item an agent returned unchecked holds the reply until a command looks at it (`.claude/hooks/open-checks.py`, `.claude/bin/probe`). (2026-12-05)
 - The same open items hold a stop once in a row and are checked again at the next reply. (2026-12-06)
@@ -17913,10 +17914,14 @@ the staff raises it.
 ## 2026-12-20 — A refused push keeps bin/verify's whole output in a file and names the failing tests (user-orders #240)
 
 User-orders #240. On 2026-12-19 the first push of #236 to `dev` was refused by `.githooks/pre-push` (row 1 of the
-2026-11-28 table), and only the tail of `bin/verify --changed` was left on screen, so the failing test could not be
-named without running the check again. Two things can cut it: a long output shown by the tool that ran the push keeps
-only its end, and `bin/verify` itself printed only the last 40 lines of a failing front build, vitest run or layer suite
-(a failing unit shard was already printed whole).
+2026-11-28 table), and only the tail of `bin/verify --changed` was left, so the failing test could not be named. The
+agent that pushed cut it: it ran `git push origin HEAD:dev 2>&1 | tail -5`, and its own report says so ("출력을 tail -5로
+줄여 저장해서 원인이 적힌 줄이 남지 않았습니다"). `bin/verify` itself also printed only the last 40 lines of a failing front
+build, vitest run or layer suite (a failing unit shard was already printed whole). On 2026-12-20 the 12-19 state was run
+again (a worktree at the 12-19 base of `dev`, the refused commit merged into it, `bin/verify --changed`) and it exited
+0: the 12-19 failure does not reproduce, so it was flaky or depended on the host's load, and which test failed is no
+longer known. (Corrected on 2026-12-20: this entry first said the tool that showed the push keeps only the end of a
+long output.)
 
 - The hook tees the whole run into `~/.cache/fsl-work/pre-push/verify-<UTC time>-<commit>.log` (`CR_WORK_DIR` moves
   it, as for `bin/orders-check`). When the run fails it prints the file's path and, under "what failed:", every
@@ -17925,6 +17930,40 @@ only its end, and `bin/verify` itself printed only the last 40 lines of a failin
   the file from the top. A passing run leaves no file, and the folder keeps the 20 newest.
 - `bin/verify` prints a failing front build, vitest run or layer suite whole, as it already did a failing unit shard.
 - What the hook refuses is unchanged; row 1 of the table stands.
+- The hook's last line, after its refusal line, names the file again, so a push piped through `tail -2` still shows
+  it (git's own `error: failed to push some refs` is the line after it), and a push's output is never cut with `tail`
+  or `head` (`.claude/skills/orchestrate/reference.md`). Checked by hand: a refused push to a scratch bare
+  repository, `git push origin HEAD:dev 2>&1 | tail -2`, printed the path and git's error line.
 
 Test: `test_a_refused_dev_push_keeps_the_whole_verify_output_in_a_file_and_names_the_failing_tests` in
-`platform/tests/test_guardrails.py` (fails on the hook before this change: no file is written).
+`platform/tests/test_guardrails.py` (fails on the hook before this change: no file is written; the assertion on the
+last line fails on the hook before the path was printed again).
+
+## 2026-12-20 — A fault reaching the target is a range fault, not unreadable ground truth (user-orders #70)
+
+User-orders #70 asked why round 406 (11-27) ended with `ground_truth_unavailable`. That code path is gone: on 2026-12-09
+the platform's own reads of the board's database were replaced by `/opt/range/reset` and `/opt/range/check` run over
+ssh. On 2026-12-20, 27 round starts in a row (w1 16, w2 11) all started and none gave `ground_truth_unavailable`.
+Reading the replacement found a mislabel: `scoring/loot.py` caught every `Unavailable` and `OSError` the runner raised
+around `stat` and the judge run and raised `GroundTruthUnavailable` instead. A range fault (`RangeUnavailable`: an
+address that does not resolve, the platform's own ssh timeout, a command that never reported finishing; `Drifted`) was
+therefore shown to the learner as 대상 사이트의 데이터를 읽을 수 없습니다 instead of the range's own message. The
+2026-12-11 acceptance run in `docs/STATE.md` shows it: round starts refused within 15 s of a `systemd-networkd`
+restart came back as both `range_unavailable` and `ground_truth_unavailable`.
+
+- `loot.py` lets the runner's own error through, so its caller (a round start, a read of the target during or after
+  the round) gets `range_unavailable` or `range_drifted`. An `OSError` from a runner that does not wrap it becomes `range_unavailable`.
+- `ground_truth_unavailable` stays for a judge that ran and answered badly: no file or a bad `stat`, an owner other
+  than root or a mode others may write, a non-zero exit, no JSON, no values or an entry outside the contract.
+- A judge that runs past 120 s (exit 124) stays `ground_truth_unavailable`. The 124 comes from `timeout` on the target:
+  ssh connected, the shell ran, and the exit mark came back, so the range carried the command and the target's judge
+  is what hung. The platform's own deadline is 30 s longer (`JUDGE_SECONDS + 30`); when it passes, `sandbox/runner.py`
+  raises `RangeUnavailable` and no exit code comes back.
+- `scoring/effect.py` reads `/opt/range/check` through the same `run_judge`, so the fix covers it; its
+  `StateUnavailable` is raised only on an answer outside the contract.
+
+Tests in `platform/tests/scoring/test_judge_files.py`:
+`test_a_fault_on_the_way_to_the_target_keeps_its_own_code_and_is_never_the_ground_truth` (the fault on `stat`, on
+the reset run, a `Drifted` and an `OSError`) and `test_a_check_the_range_drops_mid_round_is_a_range_fault_and_never_a_loss`,
+with a `FakeRunner` that raises on a matching command (`FakeRunner.fail`); all 5 failed before the fix with
+`'ground_truth_unavailable' == 'range_unavailable'`.

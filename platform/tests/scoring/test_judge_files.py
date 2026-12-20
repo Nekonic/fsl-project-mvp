@@ -9,6 +9,7 @@ from scoring import losses
 from scoring.models import ObjectiveLoss
 from telemetry import events as log
 from telemetry.events import Viewer
+from sandbox.runner import Drifted, RangeUnavailable
 from testing.fakes import FakeRunner, FakeTarget
 from tests import examples, rounds
 from tests.training.content.conftest import copied_source
@@ -335,3 +336,34 @@ def test_a_site_the_range_cannot_reach_is_a_range_fault(judged):
         baselines.take_baseline(rounds.opened(rounds.problem("w2")), FakeTarget({}))
 
     assert refused.value.code == "range_unavailable"
+
+
+@pytest.mark.parametrize("dropped, fault, code", [
+    ("stat -c", RangeUnavailable("the target at 10.0.0.5 never reported the command finishing"), "range_unavailable"),
+    (RUN_RESET, RangeUnavailable("cr-target did not finish within 150s and may still be running it"),
+     "range_unavailable"),
+    (RUN_RESET, Drifted("the stack changed under the round"), "range_drifted"),
+    (RUN_RESET, OSError("No route to host"), "range_unavailable"),
+])
+def test_a_fault_on_the_way_to_the_target_keeps_its_own_code_and_is_never_the_ground_truth(judged, dropped, fault,
+                                                                                         code):
+    found = rounds.opened(rounds.problem("w2"))
+
+    with pytest.raises(errors.Unavailable) as refused:
+        baselines.take_baseline(found, FakeTarget({"site": site().fail(dropped, fault)}))
+
+    found.refresh_from_db()
+    assert refused.value.code == code and found.baseline is None
+
+
+def test_a_check_the_range_drops_mid_round_is_a_range_fault_and_never_a_loss(judged):
+    runner = site()
+    target = FakeTarget({"site": runner})
+    found = opened(target)
+    runner.fail(RUN_CHECK, RangeUnavailable("cr-target never reported the command finishing"))
+
+    with pytest.raises(errors.Unavailable) as refused:
+        losses.observe_effects(found, target, [rounds.action("act-1", AT)])
+
+    assert refused.value.code == "range_unavailable"
+    assert not ObjectiveLoss.objects.filter(round=found).exists()

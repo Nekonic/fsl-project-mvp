@@ -7,6 +7,7 @@ remote="$1"
 zero=0000000000000000000000000000000000000000
 root="$(git rev-parse --show-toplevel)"
 refused=0
+kept_log=""
 
 verify_log() {
   local logs="${CR_WORK_DIR:-$HOME/.cache/fsl-work}/pre-push"
@@ -17,6 +18,7 @@ verify_log() {
 
 name_failures() {
   local log="$1" failures
+  kept_log="$log"
   failures="$(sed 's/\x1b\[[0-9;]*m//g' "$log" | grep -E '^(FAILED|ERROR) |^ *FAIL ' | sed 's/^ *//' | sort -u)"
   echo
   echo "pre-push: the whole output of bin/verify is in $log"
@@ -121,6 +123,9 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   fi
   if ! check_dev_push "$local_sha"; then
     echo "pre-push: refused - dev stays green; fix the change, then push again"
+    if [ -n "$kept_log" ]; then
+      echo "pre-push: the whole output of bin/verify is in $kept_log"
+    fi
     refused=1
   fi
 done

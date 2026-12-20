@@ -20,6 +20,10 @@ Without `CR_FINAL_CHECK=1`, `bin/verify --fast`, the full `bin/verify` and
 `~/.cache/fsl-work/pre-push/` and naming the failing tests; it also refuses a push to `dev`
 or `main` that is not a fast-forward, and a push to `main` without a released
 `v*` tag.
+A push's output, in this session and in every brief that pushes, is kept whole:
+never pipe `git push` through `tail` or `head`. On 2026-12-19 a `git push origin
+HEAD:dev 2>&1 | tail -5` dropped the hook's failure lines (user-orders #240); the
+hook's last line names the log file, so read that file when a push is refused.
 
 The live modes run where the `cr-platform` container was brought up from the
 same checkout (the platform VM's `/opt/cr`), refuse while a session is open,

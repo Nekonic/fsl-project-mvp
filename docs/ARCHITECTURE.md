@@ -1155,7 +1155,9 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
     탈취 데이터로 잃지 않고, `values_account` 목표는 그 id가 맞을 때만 잃음.
   - JSON이 아니거나 위 형식에 맞지 않는 출력, 0이 아닌 종료 코드, 120초 초과, 어떤 목표도 적지 않은 이름, 시간대 없는
     시각은 정답 데이터를 읽지 못한 것(`ground_truth_unavailable`)으로 남기고 출력 끝 500자를 붙이며, 어떤 목표도
-    잃지 않음. w1은 `judge_files: [reset]`, w2는 `judge_files: [check]`로 판정함(`tests/scoring/test_judge_files.py`).
+    잃지 않음. 대상에 닿지 못하면(주소를 못 찾음, ssh 시간 초과, 명령이 끝났다는 보고가 없음, stack이 바뀜) range 쪽
+    오류(`range_unavailable`, `range_drifted`)로 남김. w1은 `judge_files: [reset]`, w2는 `judge_files: [check]`로
+    판정함(`tests/scoring/test_judge_files.py`).
 - `deploy/roles/waf/probe.conf`, `probe-upstream.py`: CRS 임시 인스턴스의 설정 틀과 loopback 스텁.
   `/usr/local/share/cr/`에 설치되고 임시 prefix는 `/var/lib/cr-crstest` 아래임.
 - `deploy/roles/waf/analyst.sh`: 방어 쪽 계정 `analyst`. nginx와 CRS 설정과 로그(`adm` 그룹)를 읽고, 방어 파일

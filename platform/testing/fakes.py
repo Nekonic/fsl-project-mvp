@@ -37,15 +37,23 @@ class FakeRunner:
     answers: list[tuple[str, str | bytes, int]] = field(default_factory=list)
     sent: list[Sent] = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock)
+    faults: list[tuple[str, Exception]] = field(default_factory=list)
 
     def answer(self, matching: str, output: str | bytes = "", exit_code: int = 0) -> "FakeRunner":
         self.answers.insert(0, (matching, output, exit_code))
+        return self
+
+    def fail(self, matching: str, raised: Exception) -> "FakeRunner":
+        self.faults.insert(0, (matching, raised))
         return self
 
     def __call__(self, argv: list[str], stdin: str | None = None, timeout: float = 60.0) -> Ran:
         one = Sent(list(argv), stdin, timeout)
         with self.lock:
             self.sent.append(one)
+            raised = next((fault for matching, fault in self.faults if matching in one.text), None)
+            if raised is not None:
+                raise raised
             output, code = next(((said, code) for matching, said, code in self.answers if matching in one.text),
                                 ("", 0))
         raw = output if isinstance(output, bytes) else output.encode()
