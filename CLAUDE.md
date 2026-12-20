@@ -423,11 +423,12 @@ runs after every small fix took whole days (the user, 2026-11-27: "제일 느린
   The product runs only on OpenStack: the range is one Heat stack per allocation
   (`cr-slot-<n>`: the VMs kali, waf, infra and target on the stack's own
   Neutron LANs; kali, waf and infra boot from role images baked from
-  `deploy/roles/` into Glance, the target from the wargame's own image,
+  `deploy/roles/` into Glance by `bin/bake`, the target from the wargame's own image,
   `image` in its stored document, baked by `docs/WARGAME-GUIDE.md`), built when a learner presses a wargame with no ready range of it
-  and deleted when the allocation closes; `compute.pool` keeps that many
-  ready per wargame (0 by default), built again after a close only for a
-  wargame short of its count (`docs/DECISIONS.md` 2026-12-09); `<n>` is
+  and deleted when the allocation closes; the wargame row's `ready_ranges`,
+  which staff set on 워게임 관리, keeps that many ready per wargame (0 by
+  default), built again after a close only for a wargame short of its count
+  (`docs/DECISIONS.md` 2026-12-09, 2026-12-19, user-orders #239); `<n>` is
   the reused stack number (`docs/ARCHITECTURE.md` glossary), and the platform
   VM runs the shared control plane from `compose.yaml`. Bring-up
   pulls prebuilt images from GHCR (built by `.github/workflows/images.yml` on
