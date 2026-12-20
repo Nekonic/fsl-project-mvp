@@ -18249,7 +18249,9 @@ or the command's 60 s timeout ends it.
 ## 2026-12-20 — Slot VMs follow the platform's clock from a boot command, so the slew is over before their last stage (user-orders #226)
 
 **Traced.** On all four of the first presses of 2026-12-20's held-wait measurement the target's `runcmd` took
-6.68-10.90 s, and the entry above left that unexplained. A VM boots with its clock off the platform's, and until its
+6.68-10.90 s, and the entry above left that unexplained. Those four boots left no clock file and no
+`systemd-timesyncd` journal, so their cause is inferred from their durations and from the slew measured on other VMs
+below. A VM boots with its clock off the platform's, and until its
 first `runcmd` restarted `systemd-timesyncd` it followed no server it could reach. `systemd-timesyncd` steps an offset of
 0.4 s or more and slews a smaller one, and the clock check (`cr-clock-synced`) waits until the offset is within 0.1 s.
 The first offset can be read after the fact: the time in `systemd-timesyncd`'s `Initial clock synchronization to`
@@ -18289,5 +18291,6 @@ its last stage; its `runcmd` took 1.44 s where the same offset held the check ab
 0.108 s off at its `runcmd` 5.7 s later, and took 1.50 s. By the decay measured above the old order would have
 held t1 about 8.5 s and t3 about 1.5 s longer, so this change accounts for about 1.3 s of the set's median, and the
 rest is the spread between sets (the held-wait entry's second four, with no slewed target, had a median of 114.52 s).
-The target's `runcmd` median fell 2.6 s, less than the 3 s gate, because only some boots slew; on a slewed boot it
+The target's `runcmd` median fell 2.6 s in monotonic time, less than the 3 s gate, because only some boots slew (3.04 s in
+the wall time `blame` reports, the measure this measurement's rule named before the steps were found); on a slewed boot it
 fell 5-9 s. No slot error in `cr-platform`'s log; every clock file within 0.090 s.
