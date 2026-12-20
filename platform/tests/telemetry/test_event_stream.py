@@ -160,6 +160,16 @@ def test_the_attacker_s_stream_reads_commands_and_mission_steps_each_time_it_wak
     assert read[:4] == [lifecycle.COMMANDS_READ, lifecycle.MISSIONS_NOTED] * 2
 
 
+def test_forgetting_a_round_drops_its_change_count_and_leaves_the_other_rounds(db):
+    log.tell(43)
+    log.tell(44)
+
+    log.forget([43])
+
+    assert log.generation(43) == 0 and log.generation(44) == 1
+    log.forget([44])
+
+
 def test_an_append_tells_the_round_s_streams_only_once_it_is_committed(db, django_capture_on_commit_callbacks):
     seen = log.generation(41)
 

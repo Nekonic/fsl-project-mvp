@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import threading
 from dataclasses import dataclass, field
 from functools import partial
 
 from django.db import transaction
 
+from cr.changes import Changes
 from telemetry.models import Event
 
 ATTACK = "attack"
@@ -127,32 +127,19 @@ def checked(round_id: int, kind: str, body: dict | None = None, player_side: str
     return Event(round_id=round_id, kind=kind, player_side=player_side, body=given)
 
 
-changes_held = threading.Lock()
-changes: dict[int, threading.Condition] = {}
-generations: dict[int, int] = {}
-
-
-def change_of(round_id: int) -> threading.Condition:
-    with changes_held:
-        return changes.setdefault(round_id, threading.Condition())
+round_changes = Changes()
 
 
 def generation(round_id: int) -> int:
-    with change_of(round_id):
-        return generations.get(round_id, 0)
+    return round_changes.seen(round_id)
 
 
 def tell(round_id: int) -> None:
-    changed = change_of(round_id)
-    with changed:
-        generations[round_id] = generations.get(round_id, 0) + 1
-        changed.notify_all()
+    round_changes.tell(round_id)
 
 
 def wait_for_change(round_id: int, seen: int, seconds: float) -> bool:
-    changed = change_of(round_id)
-    with changed:
-        return changed.wait_for(lambda: generations.get(round_id, 0) != seen, max(0.0, seconds))
+    return round_changes.wait(round_id, seen, seconds)
 
 
 def told_once_committed(round_id: int) -> None:
@@ -182,10 +169,7 @@ def last_body(round_id: int, kind: str) -> dict | None:
 
 def forget(round_ids: list[int]) -> int:
     deleted, _ = Event.objects.filter(round_id__in=list(round_ids)).delete()
-    with changes_held:
-        for round_id in round_ids:
-            changes.pop(round_id, None)
-            generations.pop(round_id, None)
+    round_changes.forget(round_ids)
     return deleted
 
 
