@@ -323,7 +323,8 @@ def test_each_timer_work_reconnects_after_postgresql_drops_its_connection(store,
     pg = {**environ, "CR_DB_HOST": "127.0.0.1", "CR_DB_PORT": port, "CR_DB_NAME": database,
           "CR_DB_PASSWORD": PASSWORD, "DJANGO_SETTINGS_MODULE": "cr.settings", "CR_SLOT_BUILD_DIR": str(tmp_path)}
     drop = ["docker", "exec", name, "psql", "-X", "-q", "-At", "-U", "cr", "-d", "cr", "-c",
-            f"SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = '{database}'"]
+            f"SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = '{database}' "
+            "AND backend_type = 'client backend'"]
 
     done = subprocess.run([sys.executable, "-c", TIMER_WORKS_ACROSS_A_DROPPED_CONNECTION, *drop], cwd=PLATFORM,
                           env=pg, capture_output=True, text=True)
