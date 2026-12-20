@@ -60,17 +60,14 @@ ATTACH_TRIES = 3
 ATTACH_PAUSE = 30
 SERVER_POLL = 5
 START_PAUSE = 60
-STORE_DIRECTORY = "/var/lib/docker/volumes/cr_platformdata/_data"
 POSTGRES_DIRECTORY = "/var/lib/docker/volumes/cr_storedata/_data"
-POSTGRES, SQLITE = "postgres", "sqlite"
+POSTGRES = "postgres"
 STORE_PROBE = (
     "command -v docker >/dev/null || exit 0; "
     "sudo docker ps -q --filter 'name=^cr-platform$' --filter status=running || exit 3; "
-    f"sudo test -d {POSTGRES_DIRECTORY} && echo {POSTGRES}; "
-    f"sudo test -e {STORE_DIRECTORY}/db.sqlite3 && echo stored; exit 0"
+    f"sudo test -d {POSTGRES_DIRECTORY} && echo {POSTGRES}; exit 0"
 )
 STORE_EXEC = "sudo docker exec -i cr-postgres bash -s"
-PLATFORM_EXEC = "sudo docker exec -i cr-platform python -"
 PROBES_EXEC = (f"sudo docker compose -f {CHECKOUT}/compose.yaml run --rm --no-deps -T --user cr "
                "--entrypoint bash platform -s")
 CERTIFICATES_EXEC = "sudo bash -s"
@@ -500,19 +497,14 @@ def holds_store(old: Host) -> str | None:
     said = asked.stdout.decode(errors="replace").split()
     if not said:
         return None
-    return POSTGRES if POSTGRES in said else SQLITE
+    return POSTGRES
 
 
-def back_up(old: Host, keep: int = 1, kind: str = POSTGRES) -> Path | None:
-    if kind == SQLITE:
-        environ = {**os.environ, "CR_PLATFORM_EXEC": shlex.join(["ssh", *old.options, old.target, PLATFORM_EXEC])}
-        asked = ["--sqlite"]
-    else:
-        environ = {**os.environ, "CR_STORE_EXEC": shlex.join(["ssh", *old.options, old.target, STORE_EXEC]),
-                   "CR_PROBES_EXEC": shlex.join(["ssh", *old.options, old.target, PROBES_EXEC]),
-                   "CR_CERTIFICATES_EXEC": shlex.join(["ssh", *old.options, old.target, CERTIFICATES_EXEC])}
-        asked = []
-    done = subprocess.run([str(ROOT / "bin/backup"), "--keep", str(keep), *asked],
+def back_up(old: Host, keep: int = 1) -> Path | None:
+    environ = {**os.environ, "CR_STORE_EXEC": shlex.join(["ssh", *old.options, old.target, STORE_EXEC]),
+               "CR_PROBES_EXEC": shlex.join(["ssh", *old.options, old.target, PROBES_EXEC]),
+               "CR_CERTIFICATES_EXEC": shlex.join(["ssh", *old.options, old.target, CERTIFICATES_EXEC])}
+    done = subprocess.run([str(ROOT / "bin/backup"), "--keep", str(keep)],
                           env=environ, capture_output=True, text=True)
     if done.returncode != 0:
         raise Refused(f"platform-rebuild: no backup, so nothing was deleted: {done.stderr.strip()}")
@@ -530,9 +522,7 @@ def backup_module():
 
 def holds_rows(kept: Path, backup) -> bool:
     try:
-        if backup.STAMPED.fullmatch(kept.name):
-            return backup.is_archive(kept.resolve())
-        return backup.worth_keeping(backup.check(kept.resolve()))
+        return bool(backup.STAMPED.fullmatch(kept.name)) and backup.is_archive(kept.resolve())
     except (SystemExit, OSError):
         return False
 
@@ -922,11 +912,7 @@ def print_what_the_restore_said(restored: subprocess.CompletedProcess) -> None:
 def restore_command(store: Path) -> str:
     backup = backup_module()
     kept = shlex.quote(f"{CHECKOUT}/backups/{store.name}")
-    if backup.STAMPED.fullmatch(store.name):
-        return f"{{ printf '%s' {shlex.quote(backup.RESTORE)}; cat {kept}; }} | {STORE_EXEC}"
-    return (f"sudo docker compose -f {CHECKOUT}/compose.yaml run --rm --no-deps -T "
-            f"-v {CHECKOUT}/backups:/backups:ro --entrypoint gosu platform "
-            f"cr python manage.py load_sqlite_store {shlex.quote(f'/backups/{store.name}')}")
+    return f"{{ printf '%s' {shlex.quote(backup.RESTORE)}; cat {kept}; }} | {STORE_EXEC}"
 
 
 def probes_beside(store: Path) -> Path | None:
@@ -1039,7 +1025,7 @@ def resume(cloud, environment: dict[str, str], address: str, sideload_pairs: lis
             if holding:
                 start_platform(host)
             keep_range_key(range_key, host if holding else None, first=not holding)
-            empty = not holding or (holding == POSTGRES and back_up(host, cloud.backups_keep, POSTGRES) is None)
+            empty = not holding or back_up(host, cloud.backups_keep) is None
             hand_over(host, cloud.signed_in.password, range_key, store_to_restore(None) if empty else None)
         carry_range_settings(host, cloud)
     wait_for_api(address)
@@ -1161,11 +1147,11 @@ def rebuild(cloud, environment: dict[str, str], sideload_pairs: list[str] = ()) 
             print(f"{old.target} has no cr-platform container and no store, so there is nothing to back up")
         keep_range_key(range_key, old if holding else None, first=status is None or old is not None)
         carried = carried_files(old if holding else None)
-        quiet = old if holding == POSTGRES else None
+        quiet = old if holding else None
         if quiet:
             stop_writers(quiet)
         try:
-            store = store_to_restore(back_up(old, cloud.backups_keep, holding) if holding else None)
+            store = store_to_restore(back_up(old, cloud.backups_keep) if holding else None)
             floating = reserved_floating_ip(cloud.address)
             parameters = stack_arguments(cloud, floating=floating)
             made = beside(cloud.stack, current) if status is not None else current

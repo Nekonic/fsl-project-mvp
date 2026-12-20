@@ -348,8 +348,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                mistakes.py    사람 방어자의 실수(deny가 고객 주소를 덮음, 막을 수 있는 버전의 replay가 정상 요청을 막음)
                               기록과 남은 기회
                terminal.py    방어 쪽 점프 권한 2개(WAF, IDS)    kibana_gate.py  views_kibana.py  Kibana 게이트
-    management/commands/  prune  load_sqlite_store(SQLite 백업을 PostgreSQL로 한 번 옮김)
-                          remove_scratch_wargame(연습으로 만든 워게임을 통째로 지우고 번호를 돌려줌)
+    management/commands/  prune  remove_scratch_wargame(연습으로 만든 워게임을 통째로 지우고 번호를 돌려줌)
   scoring/     ObjectiveLoss. 대상의 정답 데이터를 읽는 유일한 단위
                loot.py      경계: 판정 파일 /opt/range/reset 실행(소유자와 권한 확인, 120초), 제출한 loot 읽기와 값 맞추기
                effect.py    경계: 판정 파일 /opt/range/check 실행과 그 출력 읽기
@@ -1331,31 +1330,13 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
   적용은 프로세스 안의 잠금(`training/defence/rules.py`의 `engine_held`)으로 차례를 지킴.
 - 백업은 `bin/backup`(`pg_dump -Fc`, `backups/store-<UTC+9 시각>.pgdump`), 복원은 `bin/backup --restore`임.
   플랫폼 VM의 `cr-backup.timer`가 매일 04:00(UTC+9) VM 안에서 `bin/backup --into /var/backups/cr --keep 14`를 돌림.
-  `bin/cloud up --replace`는 이전 VM을 백업하고 새 VM에 복원함. 이전 VM이 아직 SQLite면 `db-<UTC+9 시각>.sqlite3`로
-  받고, 새 VM에서 `manage.py load_sqlite_store`가 PostgreSQL로 옮김. 새 VM은 이전 VM 옆에 다른 stack 이름으로
+  `bin/cloud up --replace`는 이전 VM을 백업하고 새 VM에 복원함. 새 VM은 이전 VM 옆에 다른 stack 이름으로
   만들고, API가 응답한 뒤에 이전 stack을 지움(`docs/OPENSTACK.md` §5.3). 백업은 `auth_user` 밖의 행이나 첫
   마이그레이션이 만드는 계정 하나보다 많은 계정이 있을 때만 남김.
 - 단위 테스트는 SQLite에서 실행됨(`CR_DB_HOST`가 비면 `cr/settings.py`가 SQLite를 고름). 테스트 DB는 마이그레이션 없이 모델에서
   만듦(`platform/pytest.ini`의 `--no-migrations`). 마이그레이션은 `test_store_postgres.py`, `test_migrations_complete.py`,
   `users/test_first_account.py`가 시험하고, 마이그레이션 하나씩은 `test_*_migration.py` 7개와
   `training/test_names_kept_as_text.py`가 하위 프로세스의 SQLite DB에서 시험함.
-
-SQLite 백업을 손으로 PostgreSQL에 옮기는 순서입니다. `up --replace`는 이 일을 함께 합니다.
-
-```bash
-scp -i ~/.ssh/fsl_claude backups/db-20261125T042248Z.sqlite3 ubuntu@ADDRESS:/opt/cr/backups/
-ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS
-cd /opt/cr
-sudo docker compose stop platform
-sudo docker compose run --rm --no-deps -T -v /opt/cr/backups:/backups:ro --entrypoint gosu platform \
-  cr python manage.py load_sqlite_store /backups/db-20261125T042248Z.sqlite3
-sudo docker compose start platform
-```
-
-- `load_sqlite_store`는 백업 파일을 읽기만 함.
-- 복사본을 지금 코드의 마이그레이션까지 올리고, PostgreSQL을 비우고, 테이블마다 행을 옮긴 뒤 행 수를 맞춰 봄.
-- 한 트랜잭션이라 중간에 실패하면 아무것도 들어가지 않음.
-- PostgreSQL 텍스트는 NUL 문자를 담지 못해 그 문자만 빼고 옮기고, 그런 값이 있으면 테이블별 개수를 알려 줌.
 
 ### 시각
 

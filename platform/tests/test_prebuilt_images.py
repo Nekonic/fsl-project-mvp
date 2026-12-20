@@ -5,7 +5,6 @@ import os
 import re
 import shlex
 import signal
-import sqlite3
 import stat
 import subprocess
 import sys
@@ -13,7 +12,6 @@ import tarfile
 import termios
 import time
 from argparse import Namespace
-from contextlib import closing
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
@@ -524,27 +522,10 @@ def restoring(ran):
     return restore
 
 
-def test_a_sqlite_backup_is_loaded_into_postgresql_by_the_platform_image_once(tmp_path):
-    module = rebuild()
-    store = tmp_path / "db-20261125T042248Z.sqlite3"
-    store.write_bytes(b"SQLite format 3\x00")
-    key = tmp_path / "range-key"
-    key.write_bytes(b"-----BEGIN OPENSSH PRIVATE KEY-----\n")
-    platform = NewPlatform()
-
-    module.hand_over(platform, "secret", key, store)
-
-    restore = restoring(platform.ran)
-    assert f"copy {store} /opt/cr/backups/{store.name}" in platform.ran
-    assert ("compose.yaml run --rm --no-deps -T -v /opt/cr/backups:/backups:ro --entrypoint gosu platform "
-            f"cr python manage.py load_sqlite_store /backups/{store.name}") in restore, (
-        "the first replace after the move to PostgreSQL backs the old VM up as SQLite; the new VM must load it")
-
-
 def test_the_row_counts_the_restore_writes_are_printed_so_the_operator_can_hold_them_against_the_backup(tmp_path, capsys):
     module = rebuild()
-    store = tmp_path / "db-20261125T042248Z.sqlite3"
-    store.write_bytes(b"SQLite format 3\x00")
+    store = tmp_path / "store-20261125T042248Z.pgdump"
+    store.write_bytes(b"PGDMP archive")
     key = tmp_path / "range-key"
     key.write_bytes(b"-----BEGIN OPENSSH PRIVATE KEY-----\n")
 
@@ -553,7 +534,7 @@ def test_the_row_counts_the_restore_writes_are_printed_so_the_operator_can_hold_
 
         def ssh(self, command, stdin=None, check=True):
             done = super().ssh(command, stdin, check)
-            if "load_sqlite_store" in command:
+            if "cr-postgres" in command:
                 return subprocess.CompletedProcess([], 0, b"auth_user    7\n", b"rows training_round 5\n")
             return done
 
@@ -719,7 +700,7 @@ def test_a_commit_missing_here_stops_the_sideload():
 
 def test_a_sideloaded_rebuild_checks_head_out_and_loads_only_the_named_images(tmp_path):
     module = rebuild()
-    store = tmp_path / "store.sqlite3"
+    store = tmp_path / "store-20261201T000000Z.pgdump"
     store.write_bytes(b"")
     key = tmp_path / "range-key"
     key.write_bytes(b"-----BEGIN OPENSSH PRIVATE KEY-----\n")
@@ -758,8 +739,8 @@ def test_the_restore_stops_every_service_that_holds_the_store_and_starts_them_ag
     module = rebuild()
     key = tmp_path / "range-key"
     key.write_bytes(b"-----BEGIN OPENSSH PRIVATE KEY-----\n")
-    store = tmp_path / "db-20261124T003326Z.sqlite3"
-    store.write_bytes(b"SQLite format 3\x00")
+    store = tmp_path / "store-20261124T003326Z.pgdump"
+    store.write_bytes(b"PGDMP archive")
     platform = NewPlatform()
 
     module.hand_over(platform, "secret", key, store)
@@ -805,8 +786,7 @@ def test_a_vm_that_answers_with_nothing_holds_no_store_and_one_that_says_stored_
     module = rebuild()
 
     assert module.holds_store(Probed(0, b"")) is None
-    assert module.holds_store(Probed(0, b"stored\n")) == module.SQLITE
-    assert module.holds_store(Probed(0, b"abc123\n")) == module.SQLITE
+    assert module.holds_store(Probed(0, b"abc123\n")) == module.POSTGRES
     assert module.holds_store(Probed(0, b"abc123\npostgres\n")) == module.POSTGRES
 
 
@@ -827,20 +807,14 @@ def probe(tmp_path):
     (bin_dir / "test").write_text('#!/bin/sh\n[ "$@" ]\n')
     for name in ("sudo", "test"):
         (bin_dir / name).chmod(0o755)
-    volume = tmp_path / "volume"
-    volume.mkdir()
     postgres = tmp_path / "storedata"
-    script = module.STORE_PROBE.replace(module.STORE_DIRECTORY, str(volume)).replace(
-        module.POSTGRES_DIRECTORY, str(postgres))
+    script = module.STORE_PROBE.replace(module.POSTGRES_DIRECTORY, str(postgres))
 
-    def run(docker=None, stored=False, pg=False):
+    def run(docker=None, pg=False):
         (bin_dir / "docker").unlink(missing_ok=True)
         if docker is not None:
             (bin_dir / "docker").write_text(f"#!/bin/sh\n{docker}\n")
             (bin_dir / "docker").chmod(0o755)
-        (volume / "db.sqlite3").unlink(missing_ok=True)
-        if stored:
-            (volume / "db.sqlite3").write_bytes(b"")
         if pg:
             postgres.mkdir(exist_ok=True)
         elif postgres.exists():
@@ -857,9 +831,8 @@ def test_the_store_probe_finds_nothing_only_where_docker_is_absent_or_never_ran_
     assert probe(docker="exit 0") == (0, ""), "Docker with no platform container and no store file"
 
 
-@pytest.mark.parametrize("docker, stored", [("echo abc123", False), ("exit 0", True), ("echo abc123", True)])
-def test_the_store_probe_reports_a_running_platform_or_a_store_file_as_something_to_keep(probe, docker, stored):
-    code, out = probe(docker=docker, stored=stored)
+def test_the_store_probe_reports_a_running_platform_as_something_to_keep(probe):
+    code, out = probe(docker="echo abc123")
 
     assert code == 0 and out
 
@@ -871,7 +844,7 @@ def test_the_store_probe_names_a_postgresql_store_so_it_is_dumped_not_copied(pro
 
 
 def test_the_store_probe_cannot_tell_when_docker_does_not_answer(probe):
-    code, out = probe(docker="exit 1", stored=True)
+    code, out = probe(docker="exit 1")
 
     assert code == 3 and not out
 
@@ -977,7 +950,7 @@ def test_a_platform_container_that_will_not_start_stops_the_hand_over_before_any
 
 def test_the_password_that_marks_a_finished_hand_over_is_written_after_the_store_is_restored(tmp_path):
     module = rebuild()
-    store = tmp_path / "store.sqlite3"
+    store = tmp_path / "store-20261201T000000Z.pgdump"
     store.write_bytes(b"")
     key = tmp_path / "range-key"
     key.write_bytes(b"-----BEGIN OPENSSH PRIVATE KEY-----\n")
@@ -1033,10 +1006,7 @@ def test_the_hand_over_check_reads_a_missing_or_empty_password_file_as_not_done(
 def stamped_backup(directory, name, rows):
     directory.mkdir(exist_ok=True)
     path = directory / name
-    with closing(sqlite3.connect(path)) as db:
-        db.execute("CREATE TABLE training_allocation (id INTEGER PRIMARY KEY)")
-        db.executemany("INSERT INTO training_allocation DEFAULT VALUES", [()] * rows)
-        db.commit()
+    path.write_bytes(b"PGDMP archive" if rows else b"not an archive")
     return path
 
 
@@ -1045,11 +1015,11 @@ def test_the_newest_backup_that_holds_rows_is_the_one_restored(monkeypatch, tmp_
     backups = tmp_path / "backups"
     monkeypatch.setattr(module, "BACKUPS", backups)
     assert module.newest_backup() is None
-    stamped_backup(backups, "db-20261001T000000Z.sqlite3", 3)
-    wanted = stamped_backup(backups, "db-20261002T000000Z.sqlite3", 2)
-    stamped_backup(backups, "db-20261003T000000Z.sqlite3", 0)
-    stamped_backup(backups, "db-20261004-pre-p6.sqlite3", 5)
-    (backups / "db-20261005T000000Z.sqlite3").write_bytes(b"not a store")
+    stamped_backup(backups, "store-20261001T000000Z.pgdump", 3)
+    wanted = stamped_backup(backups, "store-20261002T000000Z.pgdump", 2)
+    stamped_backup(backups, "store-20261003T000000Z.pgdump", 0)
+    stamped_backup(backups, "store-before-the-move.pgdump", 5)
+    (backups / "store-20261005T000000Z.pgdump").write_bytes(b"not a store")
 
     assert module.newest_backup() == wanted, (
         "an empty backup or one that is not a store is skipped, and a file named by hand is never "
@@ -1129,13 +1099,6 @@ def test_a_hand_over_redone_on_a_vm_that_holds_a_store_takes_the_key_from_it(mon
     )
 
 
-def test_a_hand_over_redone_on_a_vm_that_holds_a_sqlite_store_keeps_it_without_a_backup(monkeypatch, tmp_path):
-    module = rebuild()
-    calls = Resumed(module, monkeypatch, tmp_path, done=False, holds=module.SQLITE).resume()
-
-    assert calls == ["ssh", "start", ("key", True, False), ("hand_over", None), "range", "api"]
-
-
 def test_a_hand_over_redone_on_a_vm_whose_postgresql_store_holds_no_rows_restores_the_newest_backup(
         monkeypatch, tmp_path, capsys):
     module = rebuild()
@@ -1156,7 +1119,7 @@ def test_a_hand_over_redone_on_a_vm_whose_postgresql_store_holds_no_rows_restore
 
 def test_a_hand_over_redone_on_a_vm_that_holds_no_store_restores_the_newest_backup(monkeypatch, tmp_path, capsys):
     resumed = Resumed(rebuild(), monkeypatch, tmp_path, done=False, holds=False)
-    newest = stamped_backup(resumed.backups, "db-20261019T033253Z.sqlite3", 4)
+    newest = stamped_backup(resumed.backups, "store-20261019T033253Z.pgdump", 4)
 
     assert ("hand_over", newest) in resumed.resume()
     assert f"restoring {newest}" in capsys.readouterr().out
@@ -1250,7 +1213,7 @@ class Replacing:
 
         def back_up(old, keep, kind=None):
             self.calls.append("back_up")
-            self.kept = stamped_backup(self.backups, "db-20261020T120000Z.sqlite3", kept_rows)
+            self.kept = stamped_backup(self.backups, "store-20261020T120000Z.pgdump", kept_rows)
             return self.kept
 
         monkeypatch.setattr(module, "back_up", back_up)
@@ -1295,7 +1258,7 @@ def test_replacing_a_platform_that_holds_a_store_still_backs_it_up_first(monkeyp
                          ids=["vm-that-never-took-its-hand-over", "failed-stack", "no-stack-after-down"])
 def test_a_platform_made_where_no_store_stands_gets_the_newest_backup(monkeypatch, tmp_path, capsys, status):
     replacing = Replacing(rebuild(), monkeypatch, tmp_path, holds=False, status=status)
-    newest = stamped_backup(replacing.backups, "db-20261019T033253Z.sqlite3", 4)
+    newest = stamped_backup(replacing.backups, "store-20261019T033253Z.pgdump", 4)
 
     calls = replacing.run()
 
@@ -1308,7 +1271,7 @@ def test_a_platform_made_where_no_store_stands_gets_the_newest_backup(monkeypatc
 
 def test_a_replaced_vm_whose_store_is_empty_hands_on_the_older_backup_that_holds_rows(monkeypatch, tmp_path):
     replacing = Replacing(rebuild(), monkeypatch, tmp_path, holds=True, kept_rows=0)
-    older = stamped_backup(replacing.backups, "db-20261019T033253Z.sqlite3", 4)
+    older = stamped_backup(replacing.backups, "store-20261019T033253Z.pgdump", 4)
 
     calls = replacing.run()
 

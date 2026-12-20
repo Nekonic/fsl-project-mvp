@@ -1,24 +1,21 @@
 #!/usr/bin/env python3
 
 import argparse
-import inspect
 import os
 import re
 import selectors
 import shlex
 import shutil
-import sqlite3
 import subprocess
 import tarfile
 import tempfile
-from contextlib import closing, suppress
+from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BACKUPS = ROOT / "backups"
 STORE_EXEC = "docker exec -i cr-postgres bash -s"
-PLATFORM_EXEC = "docker exec -i cr-platform python -"
 PROBES_EXEC = shlex.join(["docker", "compose", "-f", str(ROOT / "compose.yaml"), "run", "--rm", "--no-deps", "-T",
                           "--user", "cr", "--entrypoint", "bash", "platform", "-s"])
 TAKE_PROBES = b"mkdir -p /data/probes && tar -C /data -cf - probes\n"
@@ -54,7 +51,6 @@ STAMP = r"\d{8}T\d{6}(?:Z|[+-]\d{4})"
 STAMPED = re.compile(rf"store-({STAMP})\.pgdump")
 PROBES = re.compile(rf"probes-({STAMP})\.tar")
 CERTIFICATES = re.compile(rf"certificates-({STAMP})\.tar")
-LEGACY = re.compile(rf"db-({STAMP})\.sqlite3")
 UTC9 = timezone(timedelta(hours=9))
 ROWS_SAID = "rows "
 
@@ -107,31 +103,6 @@ psql {IN_STORE} --single-transaction -c "SET lock_timeout = '{TIMEOUT // 2}s'" -
 psql {IN_STORE} -At -F ' ' -c {shlex.quote(COUNTED)} | sed 's/^/{ROWS_SAID}/' >&2
 }}
 """
-
-IMPORTS = """
-import os, shutil, sqlite3, sys, tempfile
-from pathlib import Path
-"""
-
-WRITE_THE_STORE = """
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "cr.settings")
-from django.conf import settings
-snapshot(settings.DATABASES["default"]["NAME"], sys.stdout.buffer)
-"""
-
-
-def snapshot(path, out):
-    source = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=rw", uri=True)
-    with tempfile.TemporaryDirectory() as scratch:
-        taken = Path(scratch) / "snapshot.sqlite3"
-        try:
-            source.execute("VACUUM INTO ?", (str(taken),))
-        finally:
-            source.close()
-        with open(taken, "rb") as image:
-            shutil.copyfileobj(image, out, 1 << 20)
-    out.flush()
-
 
 def way_in(variable, default):
     chosen = os.environ.get(variable, "").strip() or default
@@ -211,33 +182,8 @@ def is_archive(path):
         return image.read(len(ARCHIVE_MAGIC)) == ARCHIVE_MAGIC
 
 
-def check(path):
-    try:
-        read_only = path.as_uri() + "?mode=ro&immutable=1"
-        with closing(sqlite3.connect(read_only, uri=True)) as db:
-            verdict = [row[0] for row in db.execute("PRAGMA integrity_check")]
-            if verdict != ["ok"]:
-                raise SystemExit(
-                    "backup: the snapshot fails integrity_check:\n" + "\n".join(verdict)
-                )
-            present = {
-                name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
-            }
-            if not present & {table for _, table in TABLES}:
-                raise SystemExit(
-                    "backup: the snapshot is not the platform's store: it holds none of its tables"
-                )
-            return {
-                table: db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
-                if table in present else None
-                for _, table in TABLES
-            }
-    except sqlite3.Error as error:
-        raise SystemExit(f"backup: the snapshot is not the platform's store: {error}")
-
-
 def stamp_of(path):
-    named = STAMPED.fullmatch(path.name) or LEGACY.fullmatch(path.name)
+    named = STAMPED.fullmatch(path.name)
     return instant(named.group(1)) if named else None
 
 
@@ -266,7 +212,6 @@ def kept_as(name, take, into):
             size, rows = take(out, partial)
             out.flush()
             os.fsync(out.fileno())
-        rows = rows if rows is not None else check(partial)
         if not worth_keeping(rows):
             return None, size, rows
         kept = into / name
@@ -284,17 +229,9 @@ def take_archive(out, partial):
     return size, counted(said)
 
 
-def take_sqlite(out, partial):
-    program = (IMPORTS + inspect.getsource(snapshot) + WRITE_THE_STORE).encode()
-    size, _ = fetch(out, program, "CR_PLATFORM_EXEC", PLATFORM_EXEC)
-    return size, None
-
-
-def keep(legacy=False, into=None):
+def keep(into=None):
     stamp = stamp_now()
     into = into or BACKUPS
-    if legacy:
-        return kept_as(f"db-{stamp}.sqlite3", take_sqlite, into)
     return kept_as(f"store-{stamp}.pgdump", take_archive, into)
 
 
@@ -440,9 +377,6 @@ def main():
                              "daily cr-backup.timer keeps its own in /var/backups/cr")
     parser.add_argument("--restore", type=Path, metavar="ARCHIVE",
                         help="restore this store-<UTC+9 stamp>.pgdump into the store, in one transaction")
-    parser.add_argument("--sqlite", action="store_true",
-                        help="back up a platform that still runs the SQLite store, into db-<UTC+9 stamp>.sqlite3 "
-                             f"(CR_PLATFORM_EXEC, default: {PLATFORM_EXEC})")
     args = parser.parse_args()
     if args.keep < 1:
         parser.error("--keep must be at least 1: the backup just taken is always kept")
@@ -458,7 +392,7 @@ def main():
             print(f"restored {certificates} into /etc/letsencrypt")
         return
 
-    kept, size, rows = keep(args.sqlite, args.into)
+    kept, size, rows = keep(args.into)
     if kept is None:
         print("no backup kept: the store holds no round data, only what a new store's migrations make, "
               "so no older backup was removed")
@@ -466,8 +400,8 @@ def main():
         return
     probes = None
     try:
-        probes = None if args.sqlite else take_probes(kept)
-        certificates = None if args.sqlite else take_certificates(kept)
+        probes = take_probes(kept)
+        certificates = take_certificates(kept)
     except BaseException:
         if probes is not None:
             probes[0].unlink(missing_ok=True)
@@ -475,7 +409,7 @@ def main():
         raise
     gone = thin(kept, args.keep)
     print(kept)
-    print(f"  {size} bytes, " + ("integrity_check ok" if args.sqlite else "pg_restore --list ok"))
+    print(f"  {size} bytes, pg_restore --list ok")
     printed_rows(rows)
     if probes is not None:
         print(f"{probes[0]}\n  {probes[1]} bytes, the recorded probes of every checked wargame version")

@@ -4,19 +4,15 @@ import os
 import re
 import shlex
 import shutil
-import sqlite3
 import subprocess
 import sys
 import time
 import uuid
-from contextlib import closing
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
 import pytest
 import yaml
-
-from training.management.commands.load_sqlite_store import converted
 
 ROOT = Path(__file__).resolve().parents[2]
 PLATFORM = ROOT / "platform"
@@ -171,65 +167,6 @@ def test_a_restore_blocked_by_a_lock_gives_up_inside_the_store_before_bin_backup
         "0", "staff,learner,after"), (
         "bin/backup said the restore failed while psql inside cr-postgres still waited on the lock and replaced "
         "the store once the lock was released")
-
-
-def platform_store(path, environ):
-    done = subprocess.run([sys.executable, "manage.py", "migrate", "--noinput"], cwd=PLATFORM,
-                          env={**environ, "CR_DB_HOST": "", "DJANGO_DB_PATH": str(path)},
-                          capture_output=True, text=True)
-    assert done.returncode == 0, done.stderr[-2000:]
-    with closing(sqlite3.connect(path)) as db:
-        db.execute("INSERT INTO auth_user (password, is_superuser, username, first_name, last_name, email, "
-                   "is_staff, is_active, date_joined) VALUES ('x', 1, 'staff', '', '', '', 1, 1, "
-                   "'2026-11-25 04:22:48.123456')")
-        db.execute("INSERT INTO django_session (session_key, session_data, expire_date) "
-                   "VALUES ('k', ?, '2026-11-26 00:00:00')", ("a\x00b",))
-        db.commit()
-        return {table: db.execute(f'SELECT count(*) FROM "{table}"').fetchone()[0]
-                for (table,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table' "
-                                           "AND name NOT LIKE 'sqlite_%' AND name != 'django_migrations'")}
-
-
-def test_the_sqlite_store_is_loaded_into_postgresql_row_for_row_and_the_backup_is_not_touched(store, tmp_path):
-    name, port = store
-    database = fresh_database(name)
-    environ = {key: value for key, value in os.environ.items() if not key.startswith("CR_DB_")}
-    backup = tmp_path / "db-20261125T042248Z.sqlite3"
-    counts = platform_store(backup, environ)
-    before = backup.read_bytes()
-    pg = {**environ, "CR_DB_HOST": "127.0.0.1", "CR_DB_PORT": port, "CR_DB_NAME": database,
-          "CR_DB_PASSWORD": PASSWORD}
-
-    done = subprocess.run([sys.executable, "manage.py", "load_sqlite_store", str(backup)], cwd=PLATFORM, env=pg,
-                          capture_output=True, text=True)
-
-    assert done.returncode == 0, done.stderr[-2000:]
-    assert backup.read_bytes() == before
-    for table, rows in counts.items():
-        assert psql(name, f'SELECT count(*) FROM "{table}"', database) == str(rows), table
-    assert psql(name, "SELECT is_superuser, date_joined FROM auth_user WHERE username = 'staff'", database) == (
-        "t|2026-11-25 04:22:48.123456+00")
-    assert psql(name, "SELECT session_data FROM django_session", database) == "ab", (
-        "PostgreSQL text holds no NUL; the load drops the character and says so")
-    assert "lost a NUL character" in done.stdout
-    assert psql(name, "INSERT INTO auth_user (password, is_superuser, username, first_name, last_name, email, "
-                      "is_staff, is_active, date_joined) VALUES ('x', false, 'next', '', '', '', false, true, now()) "
-                      "RETURNING id", database) == str(counts["auth_user"] + 1)
-
-
-@pytest.mark.parametrize(("stored", "loaded"), [
-    ('{"body": "x=\\\\u0000.jpg"}', '{"body": "x=\\\\u0000.jpg"}'),
-    ('{"body": "a\\\\u0000"}', '{"body": "a\\\\u0000"}'),
-    ('{"body": "x=\\\\u0000n"}', '{"body": "x=\\\\u0000n"}'),
-    ('{"body": "x=\\u0000.jpg"}', '{"body": "x=.jpg"}'),
-    ('{"a\\u0000": ["b\\u0000", 1]}', '{"a": ["b", 1]}'),
-])
-def test_a_json_value_loses_only_real_nul_characters_and_keeps_an_escaped_backslash(stored, loaded):
-    cleaned = [0]
-    result = converted(stored, "jsonb", cleaned)
-
-    assert json.loads(result) == json.loads(loaded)
-    assert cleaned[0] == (stored != loaded)
 
 
 BOT_VS_BOT_ROUND_BEFORE_THE_BASELINE_WENT = """

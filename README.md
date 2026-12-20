@@ -256,8 +256,6 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 5. 템플릿, 이미지, flavor가 같은 range stack은 그대로 씁니다. 다른 stack은 그 워게임이
    미리 켜 둘 range 수보다 모자라면 다시 만들고 아니면 지웁니다(기본 0이면 모두 지움).
 
-- 이전 VM이 아직 SQLite를 쓰면 `--replace`가 PostgreSQL로 옮깁니다. 손으로 옮기는 법은
-  [ARCHITECTURE.md](docs/ARCHITECTURE.md) "DB"에 있습니다.
 - push하지 않은 이미지를 올릴 때는 `--sideload NAME=TARBALL`을 씁니다. 절차는
   [재구축과 삭제](docs/OPENSTACK.md#53-rebuild-and-delete--lossless)에 있습니다.
 - 워게임마다 미리 켜 둘 range 수(기본 0)는 워게임 관리 화면에서 바꾸며 바로 적용됩니다. 모자란 만큼
@@ -321,8 +319,8 @@ CR_CERTIFICATES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo bash -s" \
   probes나 인증서가 빠진 store가 가장 새 백업으로 남지 않습니다.
 - 컨테이너 안에서 `pg_restore --list`로 읽히는지 확인한 뒤에만 이 이름을 붙입니다.
 - 첫 계정 하나와 워게임, 워게임 버전 말고 아무 행도 없는 DB는 백업하지 않고, 이전 백업도 지우지 않습니다.
-- `--keep`(기본 1)보다 많은 이전 백업은 지웁니다. 예전 SQLite 백업(`db-<시각>.sqlite3`)과 예전 UTC 이름
-  (`...Z.pgdump`)도 시각 순서로 함께 셉니다. 손으로 이름 붙인 파일은 지우지 않습니다.
+- `--keep`(기본 1)보다 많은 이전 백업은 지웁니다. 예전 UTC 이름(`...Z.pgdump`)도 시각 순서로 함께 셉니다.
+  손으로 이름 붙인 파일과 예전 SQLite 백업(`db-<시각>.sqlite3`)은 지우지 않습니다.
 
 ### 복원
 
@@ -380,7 +378,7 @@ git hook과 CI가 막는 것, `CR_FINAL_CHECK` 규칙, `main`에 올리기 전�
 - 테스트 파일이 많이 바뀌면 `CR_UNIT_DURATIONS=platform/tests/durations.json`을 붙여 전체를 돌린 뒤 다시 써진
   `durations.json`을 커밋합니다.
 - 단위 테스트의 DB는 SQLite입니다. `CR_DB_HOST`가 비어 있으면 `cr/settings.py`가 SQLite를 고릅니다.
-  PostgreSQL에만 있는 경로(`bin/backup`, `load_sqlite_store`)는 `platform/tests/test_store_postgres.py`가
+  PostgreSQL에만 있는 경로(`bin/backup`)는 `platform/tests/test_store_postgres.py`가
   PostgreSQL 컨테이너를 잠깐 띄워 시험하고, Docker가 없으면 건너뜁니다. 전체를 PostgreSQL에서 돌리려면
   `CR_DB_HOST`, `CR_DB_PORT`, `CR_DB_PASSWORD`를 주고 pytest를 실행합니다.
 - `platform/pytest.ini`가 `--no-migrations`를 주므로 pytest-django는 단위 테스트의 DB를 마이그레이션 없이 모델에서
