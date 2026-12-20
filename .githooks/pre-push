@@ -8,8 +8,28 @@ zero=0000000000000000000000000000000000000000
 root="$(git rev-parse --show-toplevel)"
 refused=0
 
+verify_log() {
+  local logs="${CR_WORK_DIR:-$HOME/.cache/fsl-work}/pre-push"
+  mkdir -p "$logs"
+  ls -1t "$logs"/verify-*.log 2>/dev/null | tail -n +20 | xargs -r rm -f
+  echo "$logs/verify-$(date -u +%Y%m%dT%H%M%SZ)-${1:0:12}.log"
+}
+
+name_failures() {
+  local log="$1" failures
+  failures="$(sed 's/\x1b\[[0-9;]*m//g' "$log" | grep -E '^(FAILED|ERROR) |^ *FAIL ' | sed 's/^ *//' | sort -u)"
+  echo
+  echo "pre-push: the whole output of bin/verify is in $log"
+  if [ -n "$failures" ]; then
+    echo "pre-push: what failed:"
+    printf '%s\n' "$failures" | sed 's/^/  /'
+  else
+    echo "pre-push: no test name in it; read the file from the top"
+  fi
+}
+
 check_dev_push() {
-  local pushed="$1" base scratch code
+  local pushed="$1" base scratch code log
   git fetch -q "$remote" dev || { echo "pre-push: could not fetch $remote dev"; return 1; }
   base="$(git rev-parse FETCH_HEAD)"
   [ "$pushed" = "$base" ] && return 0
@@ -25,9 +45,15 @@ check_dev_push() {
     code=0
   else
     echo "pre-push: bin/verify --changed on the merge of $remote/dev and the pushed commit"
-    (cd "$scratch/tree" && timeout 3600 bin/verify --changed "$base..HEAD")
-    code=$?
-    [ "$code" = 124 ] && echo "1시간 초과: 오류로 보고 원인을 찾을 것"
+    log="$(verify_log "$pushed")"
+    (cd "$scratch/tree" && timeout 3600 bin/verify --changed "$base..HEAD") 2>&1 | tee "$log"
+    code="${PIPESTATUS[0]}"
+    [ "$code" = 124 ] && echo "1시간 초과: 오류로 보고 원인을 찾을 것" | tee -a "$log"
+    if [ "$code" = 0 ]; then
+      rm -f "$log"
+    else
+      name_failures "$log"
+    fi
   fi
   git worktree remove --force "$scratch/tree" >/dev/null 2>&1
   rm -rf "$scratch"

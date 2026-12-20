@@ -435,6 +435,64 @@ def test_pre_push_skips_bin_verify_only_for_a_tree_recorded_against_the_fetched_
     assert not pushes(f"{base} {tree}")
 
 
+
+def test_a_refused_dev_push_keeps_the_whole_verify_output_in_a_file_and_names_the_failing_tests(tmp_path):
+    origin, work, cache = tmp_path / "origin.git", tmp_path / "work", tmp_path / "cache"
+    subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
+    work.mkdir()
+
+    def git(*arguments):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", *arguments], cwd=work,
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    verdict = tmp_path / "verdict"
+    git("init", "-q")
+    (work / ".githooks").mkdir()
+    (work / ".githooks/pre-push").write_bytes((ROOT / ".githooks/pre-push").read_bytes())
+    (work / "bin").mkdir()
+    (work / "bin/verify").write_text(
+        "#!/bin/sh\n"
+        "echo first line of the run\n"
+        "seq 1 500\n"
+        "echo 'FAILED tests/test_x.py::test_y - assert 1 == 2'\n"
+        "printf ' FAIL  src/wording.test.ts > one name each\\n'\n"
+        "printf '\\033[31mFAIL\\033[0m front/ vitest\\n'\n"
+        "seq 501 900\n"
+        f'exit "$(cat "{verdict}")"\n')
+    for path in (".githooks/pre-push", "bin/verify"):
+        (work / path).chmod(0o755)
+    git("add", "-A")
+    git("commit", "-qm", "one")
+    git("remote", "add", "origin", str(origin))
+    git("push", "-q", "origin", "HEAD:refs/heads/dev")
+    base = git("rev-parse", "HEAD")
+    git("commit", "-qm", "two", "--allow-empty")
+    pushed = git("rev-parse", "HEAD")
+
+    def pushes(code):
+        verdict.write_text(code)
+        return subprocess.run([str(work / ".githooks/pre-push"), "origin", str(origin)], cwd=work, text=True,
+                              input=f"refs/heads/dev {pushed} refs/heads/dev {base}\n", capture_output=True,
+                              timeout=60, env={**os.environ, "CR_WORK_DIR": str(cache),
+                                               "CR_VERIFIED_TREES": str(tmp_path / "none")})
+
+    refused = pushes("1")
+    assert refused.returncode == 1, refused.stdout + refused.stderr
+    kept = list((cache / "pre-push").glob("verify-*.log"))
+    assert len(kept) == 1
+    assert f"the whole output of bin/verify is in {kept[0]}" in refused.stdout
+    whole = kept[0].read_text()
+    assert whole.splitlines()[0] == "first line of the run" and whole.splitlines()[-1] == "900"
+    named = refused.stdout.split("what failed:", 1)[1]
+    assert "FAILED tests/test_x.py::test_y - assert 1 == 2" in named
+    assert "FAIL  src/wording.test.ts > one name each" in named
+    assert "FAIL front/ vitest" in named
+
+    kept[0].unlink()
+    passed = pushes("0")
+    assert passed.returncode == 0, passed.stdout + passed.stderr
+    assert list((cache / "pre-push").glob("verify-*.log")) == []
+
 def test_a_commit_message_with_an_attribution_line_is_refused(tmp_path):
     def refused(message):
         (tmp_path / "message").write_text(message)

@@ -133,7 +133,7 @@ for layer in domain seams users telemetry scoring training contract; do
     echo "$layer_log" | tail -1
     ok "platform/tests/$layer"
   else
-    echo "$layer_log" | tail -40
+    echo "$layer_log"
     fail "platform/tests/$layer"
   fi
 done
@@ -184,14 +184,14 @@ else
   if front_log="$(cd front && npm run --silent types 2>&1 && npm run --silent build 2>&1)"; then
     ok "front/ type-checked and built into front/dist"
   else
-    echo "$front_log" | tail -40
+    echo "$front_log"
     fail "front/ build"
   fi
   if front_log="$(cd front && npx vitest run 2>&1)"; then
     echo "$front_log" | grep -E '^ +Tests ' | tail -1
     ok "front/ vitest"
   else
-    echo "$front_log" | tail -40
+    echo "$front_log"
     fail "front/ vitest"
   fi
 fi

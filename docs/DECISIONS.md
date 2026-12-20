@@ -177,6 +177,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - A version reaches `main` only through the `release` skill, without a pull request or force-push. (2026-11-30)
 - Every known defect is fixed before v1.0.0 unless the user defers it. (2026-11-30)
 - The harness enforces the checks: `dev` stays green, `Replaces:` lines, briefs from `bin/facts`, done rows checked, questions with their context, long runs only at the end. (2026-11-28)
+- A push to `dev` the pre-push hook refuses leaves `bin/verify --changed`'s whole output in `~/.cache/fsl-work/pre-push/` and names the failing tests. (2026-12-20)
 - Seven more checks: the release record, every user ruling an order row, no check on rewritten files, no chown under `/opt/cr`, no process match by command line, questions the user can answer, secrets keep their owner. (2026-11-30)
 - A failed request or an item an agent returned unchecked holds the reply until a command looks at it (`.claude/hooks/open-checks.py`, `.claude/bin/probe`). (2026-12-05)
 - The same open items hold a stop once in a row and are checked again at the next reply. (2026-12-06)
@@ -17909,3 +17910,21 @@ the staff raises it.
   - a build the platform restarted in the middle of is looked at every 5 s instead of waiting up to 30 minutes for
     ready notices sent while the platform was down.
 
+## 2026-12-20 — A refused push keeps bin/verify's whole output in a file and names the failing tests (user-orders #240)
+
+User-orders #240. On 2026-12-19 the first push of #236 to `dev` was refused by `.githooks/pre-push` (row 1 of the
+2026-11-28 table), and only the tail of `bin/verify --changed` was left on screen, so the failing test could not be
+named without running the check again. Two things can cut it: a long output shown by the tool that ran the push keeps
+only its end, and `bin/verify` itself printed only the last 40 lines of a failing front build, vitest run or layer suite
+(a failing unit shard was already printed whole).
+
+- The hook tees the whole run into `~/.cache/fsl-work/pre-push/verify-<UTC time>-<commit>.log` (`CR_WORK_DIR` moves
+  it, as for `bin/orders-check`). When the run fails it prints the file's path and, under "what failed:", every
+  pytest `FAILED` and `ERROR` summary line, vitest's `FAIL  <file> > <test>` lines and `bin/verify`'s own
+  `FAIL <section>` lines; a failure with no test name in it (uv sync, the schema export, `bin/select-tests`) says to read
+  the file from the top. A passing run leaves no file, and the folder keeps the 20 newest.
+- `bin/verify` prints a failing front build, vitest run or layer suite whole, as it already did a failing unit shard.
+- What the hook refuses is unchanged; row 1 of the table stands.
+
+Test: `test_a_refused_dev_push_keeps_the_whole_verify_output_in_a_file_and_names_the_failing_tests` in
+`platform/tests/test_guardrails.py` (fails on the hook before this change: no file is written).

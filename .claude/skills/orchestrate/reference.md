@@ -16,7 +16,8 @@ The final check before `main` is the `release` skill's step 4; follow it there.
 Without `CR_FINAL_CHECK=1`, `bin/verify --fast`, the full `bin/verify` and
 `bin/acceptance` without `--only` refuse to start. `.githooks/pre-push` runs
 `bin/verify --changed` on the merge of `origin/dev` and a commit pushed to
-`dev`, and refuses the push when it is red; it also refuses a push to `dev`
+`dev`, and refuses the push when it is red, keeping the run's whole output in
+`~/.cache/fsl-work/pre-push/` and naming the failing tests; it also refuses a push to `dev`
 or `main` that is not a fast-forward, and a push to `main` without a released
 `v*` tag.
 
