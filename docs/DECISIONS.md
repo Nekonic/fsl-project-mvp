@@ -17967,3 +17967,73 @@ Tests in `platform/tests/scoring/test_judge_files.py`:
 the reset run, a `Drifted` and an `OSError`) and `test_a_check_the_range_drops_mid_round_is_a_range_fault_and_never_a_loss`,
 with a `FakeRunner` that raises on a matching command (`FakeRunner.fail`); all 5 failed before the fix with
 `'ground_truth_unavailable' == 'range_unavailable'`.
+
+## 2026-12-20 — The WAF and infra images boot with a trimmed cloud-init, their own name in /etc/hosts and a quiet kernel without the initramfs (user-orders #226)
+
+How short a VM's own boot on this cloud can be made was measured on a plain Ubuntu 24.04 image first, then the
+steps that would also serve a range VM went into `deploy/roles/waf/` and `deploy/roles/infra/`. The images of this
+change are not baked yet; the loop that owns the role bakes bakes them.
+
+How it was measured. One Heat stack per boot (its own network, one `dba.small` server, `config_drive: true`, user
+data with the keys a slot's has: `users`, `hostname`, `bootcmd`, `write_files`, `runcmd`); the first `runcmd`
+writes `/proc/uptime` to the serial console, which is the ready mark, then a check line (hostname, the sudo user,
+the written file, the bootcmd mark, host keys, datasource), `cloud-init status --long`, `systemd-analyze` blame and
+critical chain and `cloud-init analyze blame`. The images were built off the cloud, on the development VM: the
+stock `ubuntu-24.04` qcow2 grown to 30 GB, changed in a chroot, sealed like `install.sh` seals, uploaded
+compressed. A builder VM snapshot, the role bakes' way, failed twice (`compute_snapshot_instance: Error`, the image
+gone from Glance about a minute into `saving`) while a 625 MB upload passed, and a fourth plain image of 695 MB was
+refused with `413 Request Entity Too Large`: Glance had room for about three such images beside the role images.
+The other loop built ranges on the same compute host the whole time, so each step was booted at the same moment as
+the step before it (two stacks at once) and judged by those pairs: one cold boot of the new image, then three or
+four pairs.
+
+| step | change | guest uptime at ready, median of the warm boots | the step before, same moments | kept |
+|---|---|---|---|---|
+| 0 | stock image, its disk grown at boot | 96.9 s (5 boots, 68.6-108.2) | - | - |
+| 1 | 30 GB disk and today's role recipe (snapd and ModemManager purged, idle units masked, first-boot updates done) | 64.6 s | 76.4 s | - |
+| 2 | 37 more packages no range VM uses purged (`UNUSED_PACKAGES`: pollinate 11-12 s, unattended-upgrades, ubuntu-pro-client and the rest) and the console-setup units masked | 53.5 s | 59.0 s | roles |
+| 3 | cloud-init reads the config drive only and runs only the modules the user data needs: no `apt_configure` (29.7 s: it resolves Ubuntu mirror names and a range LAN reaches no DNS), ed25519 host key only, output to its log only | 26.6 s | 53.6 s | roles |
+| 4 | kernel line `console=ttyS0 quiet`, initrdless boot (`GRUB_FORCE_PARTUUID`) | 25.9 s, kernel 2.2 s | 27.0 s, kernel 3.8 s | roles, with `fsck.mode=skip` for step 5 |
+| 5 | fsck off in fstab, `/boot` mounted on first use | not resolved (pairs -0.7, -8.4, +0.7 s) | | as `fsck.mode=skip` only |
+| 6 | `manage_etc_hosts: localhost`: the node's own name on 127.0.1.1 (its lookup took 3.2-6.2 s, and rsyslog 6.9 s to start) | 24.5 s | 32.6 s (pairs -4.9, -6.5, -5.4) | roles |
+| 7 | AppArmor policy cache at the bake, journald volatile | not resolved (+5.5, +1.6 s); apparmor.service 3.5 -> 1.9 s | | plain only: a booted builder has the cache |
+| 8 | cloud-init in one process (`--all-stages`, upstream 26.1's unit layout for Ubuntu) | 22.8 s | 26.1 s (pairs -4.0, -0.5, -3.2, -3.4) | roles |
+| 9 | grub-common, systemd-pstore, dmesg masked; no growpart or resizefs | 19.6 s | 22.6 s (pairs -1.9, -2.8, -4.7) | roles |
+| 10 | systemd-resolved off | no gain (+8.8, -0.6, +3.1 s) | | no |
+| 11 | the default user made at the bake | 26.4 s under load (pairs -8.5, -3.1, -4.1 s) | 30.4 s | plain only: a role image has it |
+| 12, 13 | probes: journald back to persistent; apparmor.service masked | no gain (-0.4, -0.3, +1.7 s; -5.3, +1.5, +2.1 s) | | no; the loop stopped here |
+
+The medians above come from different loads, so they do not add up. The best plain image against the stock image
+at the same moments (three pairs): guest uptime 16.4, 16.6 and 21.4 s against 80.3, 81.7 and 82.8 s; create to
+the ready mark 39.8, 42.7 and 48.3 s against 110.6, 107.8 and 108.7 s; ACTIVE 21.5-25.5 s for both. Alone on the
+cloud it booted in 10.5 and 13.7 s (create to ready mark 33.8 and 37.4 s) and once in 31.0 s while the host's
+disk was busy. On the cr-dev network with the same user data, ssh with the key worked as `ubuntu` and as the sudo
+user, and `sudo -n true` passed for both.
+
+The config drive against the metadata service on the step 6 image: the metadata service was 4.8-12.0 s slower in
+every pair; the range already boots with the config drive. Three NICs on the step 9 image (DHCP with and without a
+gateway, and a static subnet with DHCP off) all came up with their addresses. A cold boot, the first of a new
+30 GB image, waited 237-372 s for ACTIVE while com01 copied and converted it, and a fresh copy of the stock image
+(3.5 GB virtual) waited 263.8 s, so the wait is the copy into com01's cache, not the virtual size; the boots after
+it waited 21-27 s.
+The fastest boot of the loop, step 11's cold one, ran nearly alone on the host: guest uptime 10.65 s (kernel 1.33 s,
+userspace 9.36 s), ACTIVE 271 s. A raw image in Glance was not tried: a 30 GB raw upload would take the room the
+role bakes need.
+
+What a range VM could lose. cloud-init now runs `bootcmd`, `write_files`, `set_hostname`, `update_hostname`,
+`update_etc_hosts`, `users_groups`, `ssh`, `runcmd` and the scripts only; user data with another key (for example
+`packages`, `ntp`, `mounts`, `ca_certs`) would be ignored, and `test_roles.py` fails when the slot's user data
+gains one. A flavor with more than 30 GB of disk leaves the rest unused, since growpart no longer runs. Host keys
+are ed25519 only. The `/etc/hosts` line names the node's Nova name (`<server>.novalocal`) and its hostname; the
+logs the infra relays carry the sender the relay sets, not the hostname. A reboot of the same VM boots with the
+initramfs, since `grub-initrd-fallback` stays masked. The one-process units replace the package's own unit files
+under `/etc/systemd/system/` with the same names, so `slot-boot`'s `After=cloud-init.service` still holds; a
+cloud-init that drops `--all-stages` would leave every stage unit failing. The serial console now holds under
+100 lines (no kernel messages, no cloud-init output), so a VM that hangs is read from its journal or
+`/var/log/cloud-init-output.log`, not from `openstack console log show`. A builder rebooted after `install.sh` and
+before its snapshot would keep `initrdfail=1` in GRUB's environment, and every slot would then boot with the
+initramfs; the bake powers off and snapshots without a reboot, as before.
+
+Not measured on any boot: `fsck.mode=skip`, which the roles take in place of step 5's fstab change
+(systemd-fsck@.service(8) skips every check with it), and that a role image, whose builder booted, already holds
+the AppArmor cache. The first bake of these roles has to show ssh, `slot-boot` and the ready mark on a range.
