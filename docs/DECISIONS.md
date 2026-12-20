@@ -18939,19 +18939,22 @@ screen. A later migration may drop the two columns.
 What only the debrief showed, and is now on no screen: the staff table of each bot run (model, exit, cost, turns,
 refusals), the rule-version rows (`rule.applied`, `rule.refused`) with the mistake each version counted, the line saying which rule
 timed a loot fall (`timed_by`), each typed command line with its requests and alerts, and the bot's intent lines.
-The events stay in the round's event log (`round_events`), and the WAF and IDS logs in the defender's Kibana.
+The events stay in the round's event log (`round_events`) only until retention deletes the closed allocation,
+`CR_RETAIN_CLOSED_MINUTES` (60) after it closes; the round's record, kept 90 days, held the debrief's timeline and
+now holds the score only. The WAF and IDS logs stay in Elasticsearch for its 30 days.
 `docs/WARGAME-GUIDE.md`'s trial step and its 대응 X row now compare the result's 탈취 시각 with the reload time.
 
 The backlog item 6b (the debrief correlated without the cases) went with the debrief: `correlate.py`, which passes
 the cases, is the one caller of `DetectionIndex.of` left.
 
 Lines removed and added, by `git diff --numstat` against the wave's base: platform code -1,245 +6, platform tests
--2,291 +85, bots code -400 +27, bot prompts -76 +7, front code -628 +12, front tests and mock -813 +18, strings
--92, schema -80, docs -87 +110 with this entry; 5,712 lines removed and 265 added in all.
+-2,291 +85, bots code -400 +27, bot prompts -76 +7, front code -628 +12, front tests and mock -813 +27, strings
+-92, schema -80, docs -87 +113 with this entry; 5,712 lines removed and 277 added in all.
 
-Tests: `bin/verify --changed` ran 4,080 platform tests in four shards (443, 843, 863, 1,931), all passed, the
-exported schema matched, and `front/` built with 538 vitest tests passed. A new test holds that an error result
-answering the end message is no closing and still ends the run. Mutations, each alone: taking the bot's last answer
+Tests: before the last two tests below were added, `bin/verify --changed` ran 4,080 platform tests in four shards
+(443, 843, 863, 1,931), all passed, the exported schema matched, and `front/` built with 538 vitest tests passed.
+Two new tests: an error result answering the end message is no closing and still ends the run, and the record page
+shows the kept score's tables with the response seconds (deleting the page's score line fails it). Mutations, each alone: taking the bot's last answer
 as the closing whether or not it answered the end message fails 2 tests, keeping an error result as the closing 1,
 dropping the attack watch's end message 4, dropping the defence watch's last feed 4. Not run live: `bin/verify
 --changed --live` names all 35 acceptance files (94 tests); `test_bot_rounds` and `test_score_reveal` are the ones

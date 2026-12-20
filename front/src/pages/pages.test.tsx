@@ -1260,6 +1260,15 @@ describe("Record page", () => {
     expect(page.container.querySelector(".hero-title")?.textContent).toBe("p");
     expect(page.container.querySelector(".hero .badge")).toBeNull();
   });
+
+  it("shows the kept score with the result page's tables, response seconds included", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ record: 42, round_number: 813, wargame: "w1", problem: null, problem_title: "p", matchup: "pvp", steps: {},
+      started: null, ended: "2026-01-01T00:00:00Z", end_reason: "time_up", incomplete: false, score: { ...score, pending: false } })));
+    const page = render(<RecordPage params={{ record: "42" }} />);
+    expect(await screen.findByText("Accounts, partial")).toBeTruthy();
+    expect(screen.getByText(t("result.seconds", { seconds: "43" }))).toBeTruthy();
+    expect(page.container.querySelectorAll(".page-body table").length).toBeGreaterThan(0);
+  });
 });
 
 describe("RoundLobby slot", () => {
