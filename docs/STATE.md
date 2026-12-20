@@ -257,6 +257,12 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
 - `empty_pool` closes on the request thread: the staff call `DELETE /api/staff/range/pool/` closes
   every open allocation with `close_allocation` on its own thread, so it can wait up to 330 s on
   each round's logs. Fixed in wave 7a, a failing test first.
+- `tests/test_store_postgres.py::test_each_timer_work_reconnects_after_postgresql_drops_its_connection`
+  is flaky under load: it asserts that terminating the test database's backends drops exactly one,
+  and in one of four whole-suite runs on 2026-12-20 (wave 1 of user-orders #242, four shards at once
+  on the development VM beside another workflow) it dropped 2; run alone it passed 5 of 5. Not
+  fixed, and the second backend is not identified: a timer work thread still connected, or a
+  backend already closed that `pg_stat_activity` still lists. No wave of the restructure names it.
 
 ## Closed on 2026-12-01
 
