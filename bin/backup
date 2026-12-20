@@ -8,7 +8,6 @@ import shlex
 import shutil
 import subprocess
 import tarfile
-import tempfile
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from pathlib import Path

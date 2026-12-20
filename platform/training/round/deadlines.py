@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from django.conf import settings
 from django.db import connection
 
-from cr import clock, errors
+from cr import clock
 from cr.changes import Changes
 from sandbox import slot_builds
 from sandbox import service as sandbox
@@ -485,8 +485,6 @@ def fill_soon() -> None:
 def filled() -> None:
     try:
         allocations.fill_pool()
-    except errors.Conflict:
-        return
     except RangeUnavailable as unreached:
         logger.warning("the pool fill did not reach the cloud: %s", unreached)
 
