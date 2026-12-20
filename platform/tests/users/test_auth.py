@@ -219,7 +219,7 @@ def test_passwords_are_stored_as_owasp_s_minimum_argon2id_and_older_pbkdf2_hashe
         browser, learner, settings):
     settings.PASSWORD_HASHERS = settings.PASSWORD_HASHERS[1:]
     accounts = get_user_model().objects.filter(username="learner")
-    accounts.update(password=PBKDF2PasswordHasher().encode(PASSWORD, "oldsaltoldsalt", 600_000))
+    accounts.update(password=PBKDF2PasswordHasher().encode(PASSWORD, "oldsaltoldsalt", 1_500_000))
 
     assert sign_in(browser, "learner").status_code == 200
     assert accounts.get().password.startswith("argon2$argon2id$v=19$m=19456,t=2,p=1$")
