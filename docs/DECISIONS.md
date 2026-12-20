@@ -18104,3 +18104,16 @@ audisp process ran, and 50 runs of `/bin/echo alpha beta gamma delta epsilon <to
 account, 0.05 s apart, reached `commands-1` whole, each with its `SYSCALL`; over that range and the four after it
 146 `EXECVE` records arrived and none lacked its `SYSCALL`. 50 of 50 alone would also pass on the old image more
 often than not (3 of 400 lost); the 0 of 146 and the absent plugin are what tell the two apart.
+
+## 2026-12-20 — No suspended ranges: a press builds a range or takes one the staff keeps running (user-orders #226)
+
+The press-to-ready loop of 2026-12-19 and 12-20 brought a fresh build from a median of 158.5 s (w1) and 151.3 s (w2)
+to 138.5 s and 136.9 s, and named one path under 30 s that keeps no range running: build a range nobody has used,
+suspend it the moment it is ready, and resume it at the press (23.6 s once by hand, the guest clock behind by the whole
+suspend until timesyncd restarts). Asked whether to build that path, the user chose 만들지 않음 (2026-12-20, the
+question 꺼 둔 range). So a press still builds a range, or takes one of the running ranges the staff keeps per
+wargame (user-orders #239), and the work on #226 goes on cutting the fresh build.
+
+- Rejected: suspended ranges per wargame. They hold no CPU or RAM while they wait, but they need the clock put right
+  after a resume, the staff screen to show a suspended range as waiting rather than down, the edge's certificate
+  handed to a range that is not suspended, and a record of the server ids handed over.
