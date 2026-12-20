@@ -671,10 +671,15 @@ The range has no Internet, so the platform is its only time source.
 - Every range VM takes its time from the platform's `cr-mgmt` address through
   a `systemd-timesyncd` drop-in (`/etc/systemd/timesyncd.conf.d/60-cr.conf`,
   `NTP=<platform mgmt>`) in its user data. `systemd-timesyncd` has already
-  started when cloud-init writes the drop-in, so the first `runcmd` restarts
-  it; before 2026-12-01 nothing did, and every slot VM stayed on
-  `ntp.ubuntu.com`, which the range cannot reach, unsynchronised and up to
-  0.5 s behind the platform. A VM marks itself ready only once
+  started when cloud-init runs, so a boot command, in cloud-init's network
+  stage on every boot, writes the drop-in and restarts it, and the first
+  `runcmd` restarts it once more; before 2026-12-01 nothing did, and every
+  slot VM stayed on `ntp.ubuntu.com`, which the range cannot reach,
+  unsynchronised and up to 0.5 s behind the platform. A VM booted up to
+  1.2 s off the platform's clock in the measurement; `systemd-timesyncd` steps 0.4 s or more and
+  slews less, and the boot command gives the slew the target's minute of
+  starting its site rather than holding its last stage (`docs/DECISIONS.md`
+  2026-12-20). A VM marks itself ready only once
   `systemd-timesyncd` follows the platform and an NTP query to the platform
   (`/usr/local/sbin/cr-clock-synced`, written by the user data) measures its
   clock within 100 ms; it restarts `systemd-timesyncd` every 10 s while it

@@ -92,7 +92,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - While reviewing, a deploy refreshes the standing platform VM in place (`bin/cloud up --refresh`): the checkout moves to the ref, the ref's images are pulled and the platform's containers recreated, with the store, the volumes and every file's owner kept. (2026-12-02)
 - The store is PostgreSQL. (2026-11-25)
 - The platform VM is the range's time source. (2026-10-15)
-- Every slot VM restarts `systemd-timesyncd` once cloud-init has written its drop-in, so it syncs to the platform at boot, and marks itself ready only once `systemd-timesyncd` follows the platform and an NTP query to it measures the VM's clock within `CLOCK_SKEW` (100 ms). (2026-12-01, 2026-12-16)
+- Every slot VM writes its `systemd-timesyncd` drop-in and restarts `systemd-timesyncd` from a boot command, in cloud-init's network stage on every boot, and restarts it once more at its first `runcmd`, so it follows the platform's clock early in its boot; it marks itself ready only once `systemd-timesyncd` follows the platform and an NTP query to it measures the VM's clock within `CLOCK_SKEW` (100 ms). (2026-12-01, 2026-12-16, 2026-12-20)
 - Benign traffic runs on the infra VM from customer addresses. (2026-11-21)
 - Every crawler reads from an address its operator publishes; Censys comes once a round at a random moment. (2026-11-30)
 - At every round start the attacker's origin addresses, the customers' addresses and the crawlers' addresses are drawn at random among the hosts of each declared block, whatever its size, never twice in a round and never kali's fixed next hop; a block with no more hosts than it needs keeps them all. (2026-12-06)
@@ -18245,3 +18245,49 @@ the infra had the same digest as in loop 3, for w1 and for w2.
 Not exercised: a close during the hold. The delete itself is asked by the close; the slot's step that follows it
 waits for the held command, up to its 30 s, and when the target is deleted under it, until ssh's keepalive (3 × 15 s)
 or the command's 60 s timeout ends it.
+
+## 2026-12-20 — Slot VMs follow the platform's clock from a boot command, so the slew is over before their last stage (user-orders #226)
+
+**Traced.** On all four of the first presses of 2026-12-20's held-wait measurement the target's `runcmd` took
+6.68-10.90 s, and the entry above left that unexplained. A VM boots with its clock off the platform's, and until its
+first `runcmd` restarted `systemd-timesyncd` it followed no server it could reach. `systemd-timesyncd` steps an offset of
+0.4 s or more and slews a smaller one, and the clock check (`cr-clock-synced`) waits until the offset is within 0.1 s.
+The first offset can be read after the fact: the time in `systemd-timesyncd`'s `Initial clock synchronization to`
+line minus that line's own journal stamp. It agrees with the clock files: the infra read +0.102 s at its first sync
+and `/var/lib/cr/clock` +0.037 s 7.6 s later; another infra read +0.322 s and +0.081 s 11.3 s later; a kali read +0.091 s
+and +0.091 s 0.3 s later. The slew takes off about an eighth of what is left each second, so an offset of 0.3 s holds
+the check about 8 s. The four presses after them
+had no slow `runcmd` because their offsets were stepped: the wall time of the target's `runcmd` (what
+`cloud-init analyze blame` reports, 1.94-2.38 s) exceeded cloud-init's own monotonic `took` (1.41-1.49 s) by 0.45-0.97 s,
+and three of the four kalis' by 1.06-1.17 s, the size of each step.
+
+**Changed.** The second boot command (`stack_plan.time_followed`) writes `/etc/systemd/timesyncd.conf.d/60-cr.conf`
+itself (`printf … | install -D -m 0644 /dev/stdin …`, since cloud-init runs `bootcmd` before `write_files`) and runs
+`systemctl restart --no-block systemd-timesyncd`, on every boot. The `write_files` entry, the first `runcmd`'s restart
+and the 100 ms check stay: the second restart costs the target about 0.1 s inside its 1 s site probe, and without it a
+first exchange lost early would wait for the check's own restart 10 s later. This takes what the 2026-12-16 entry
+listed as not taken ("writing the drop-in from `bootcmd`"), for time; the check is still what makes the clock right.
+
+**Measured** as before: r49-joiner, no range kept ready, nothing else on the cloud, 3 w1 and 1 w2, each closed before
+the next, after one untimed w1 press that checked the boot command. On that press every VM's first contact with the
+platform's NTP came 0.2-1.4 s after its boot command: the target's 14.0 s after its kernel's boot time, the WAF's
+20.0 s, the infra's 22.3 s and kali's 53.1 s (kali's network stage starts 49-53 s after boot, 4-6 s before its
+`runcmd`).
+
+| | before (the held-wait entry's 8 presses) | after (t1-t3 w1, t4 w2) |
+|---|---|---|
+| press to ready, s | 122.72, 126.46, 126.53, 121.45; 114.01, 115.02, 113.24, 116.36 | 115.16, 113.28, 114.72, 116.28 |
+| median, s | 118.91 | 114.94 |
+| target `runcmd`, s (monotonic `took`; `blame` where no `took` was recorded) | 6.68, 10.90, 10.85, 9.87; 1.49, 1.43, 1.48, 1.41 | 1.44, 1.51, 1.51, 1.48 |
+| its median, s | 4.09 | 1.49 |
+| first-sync offset, target / kali, s | not recorded; stepped on the second four | +0.340 / -0.002, -0.000 / -0.001, +0.139 / -0.001, -0.001 / +0.201 |
+| kali `runcmd`, s | 1.26, 1.21, 1.68, 7.78; 0.48, 2.24, 0.51, 0.59 | 0.51, 0.47, 0.48, 1.50 |
+| largest clock file, s | 0.091 (second four; the first four were not read) | 0.090 |
+
+Kept. The median fell 3.97 s. t1's target slewed 0.340 s from 19.3 s after its boot and its clock file read -0.001 s at
+its last stage; its `runcmd` took 1.44 s where the same offset held the check about 9 s. t4's kali slewed 0.201 s, was still
+0.108 s off at its `runcmd` 5.7 s later, and took 1.50 s. By the decay measured above the old order would have
+held t1 about 8.5 s and t3 about 1.5 s longer, so this change accounts for about 1.3 s of the set's median, and the
+rest is the spread between sets (the held-wait entry's second four, with no slewed target, had a median of 114.52 s).
+The target's `runcmd` median fell 2.6 s, less than the 3 s gate, because only some boots slew; on a slewed boot it
+fell 5-9 s. No slot error in `cr-platform`'s log; every clock file within 0.090 s.
