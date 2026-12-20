@@ -2,7 +2,8 @@
 set -eu
 cd "$(dirname "$0")"
 
-IDLE_AT_BOOT="apport.service apport-autoreport.path apport-forward.socket udisks2.service multipathd.service multipathd.socket lvm2-monitor.service ubuntu-fan.service e2scrub_reap.service grub-initrd-fallback.service dpkg-db-backup.timer logrotate.timer apt-daily.timer apt-daily-upgrade.timer e2scrub_all.timer man-db.timer motd-news.timer update-notifier-download.timer update-notifier-motd.timer fwupd-refresh.timer"
+UNUSED_PACKAGES="pollinate unattended-upgrades ubuntu-pro-client ubuntu-pro-client-l10n open-vm-tools open-iscsi lxd-installer lxd-agent-loader sysstat secureboot-db ufw apport apport-symptoms apport-core-dump-handler python3-apport fwupd fwupd-signed landscape-common plymouth plymouth-theme-ubuntu-text multipath-tools udisks2 lvm2 mdadm thin-provisioning-tools btrfs-progs xfsprogs cryptsetup cryptsetup-initramfs update-notifier-common motd-news-config needrestart byobu ubuntu-release-upgrader-core networkd-dispatcher tpm-udev finalrd"
+IDLE_AT_BOOT="apport.service apport-autoreport.path apport-forward.socket udisks2.service multipathd.service multipathd.socket lvm2-monitor.service ubuntu-fan.service e2scrub_reap.service grub-initrd-fallback.service dpkg-db-backup.timer logrotate.timer apt-daily.timer apt-daily-upgrade.timer e2scrub_all.timer man-db.timer motd-news.timer update-notifier-download.timer update-notifier-motd.timer fwupd-refresh.timer console-setup.service keyboard-setup.service setvtrgb.service grub-common.service systemd-pstore.service dmesg.service"
 SENSOR_IMAGE=jasonish/suricata@sha256:7ca2546f7f2735f621b981b6a5ec84fb962984636f7629a1a2fa6a324d4b6840
 EVE_DIR=/var/log/suricata
 RULES_DIR=/var/lib/suricata/rules
@@ -29,7 +30,7 @@ installed() {
 
 ubuntu_trimmed() {
   sed -i -e 's/^Components:.*/Components: main restricted universe/' -e 's#^URIs:.*#URIs: http://mirror.kakao.com/ubuntu/#' /etc/apt/sources.list.d/ubuntu.sources
-  $APT purge snapd modemmanager
+  $APT purge snapd modemmanager $UNUSED_PACKAGES
   printf 'Package: snapd modemmanager\nPin: release *\nPin-Priority: -1\n' > /etc/apt/preferences.d/no-snapd-modemmanager
 }
 
@@ -72,6 +73,22 @@ customers_installed() {
   install -m 0644 cr-customers.service /etc/systemd/system/
 }
 
+kernel_line_trimmed() {
+  printf 'GRUB_CMDLINE_LINUX_DEFAULT="console=ttyS0 quiet fsck.mode=skip"\nGRUB_FORCE_PARTUUID=%s\n' \
+    "$(blkid -s PARTUUID -o value "$(findmnt -no SOURCE /)")" > /etc/default/grub.d/60-boot-time.cfg
+  update-grub
+}
+
+cloud_init_trimmed() {
+  install -m 0644 cloud-init.cfg /etc/cloud/cloud.cfg.d/90-boot-time.cfg
+}
+
+cloud_init_in_one_process() {
+  install -m 0644 cloud-init-main.service cloud-init-local.service cloud-init.service cloud-config.service cloud-final.service /etc/systemd/system/
+  install -d -m 0755 /etc/systemd/system/cloud-init.target.wants
+  ln -sfn /etc/systemd/system/cloud-init-main.service /etc/systemd/system/cloud-init.target.wants/cloud-init-main.service
+}
+
 idle_units_masked() {
   install -d -m 0755 /etc/systemd/system
   for unit in $IDLE_AT_BOOT; do
@@ -92,7 +109,7 @@ sealed_for_snapshot() {
 }
 
 ubuntu_trimmed
-installed nftables conntrack tcpdump iproute2 ethtool rsyslog docker.io python3 curl acl nginx openssl ca-certificates
+installed netcat-openbsd nftables conntrack tcpdump iproute2 ethtool rsyslog docker.io python3 curl acl nginx openssl ca-certificates
 
 printf 'net.ipv4.ip_forward = 1\nnet.ipv4.conf.all.rp_filter = 0\nnet.ipv4.conf.default.rp_filter = 0\n' > /etc/sysctl.d/60-edge.conf
 sysctl --system >/dev/null
@@ -127,6 +144,9 @@ customers_installed
 systemctl daemon-reload
 systemctl enable rsyslog.service slot-boot.service sensor.service nginx.service
 
+kernel_line_trimmed
+cloud_init_trimmed
+cloud_init_in_one_process
 idle_units_masked
 first_boot_updates_done
 sealed_for_snapshot
