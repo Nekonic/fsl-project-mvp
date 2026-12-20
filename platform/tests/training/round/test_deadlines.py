@@ -460,7 +460,9 @@ def heartbeat(when) -> dict:
 
 
 @pytest.fixture
-def relayed(monkeypatch, settings):
+def relayed(request, monkeypatch, settings):
+    assert request.node.get_closest_marker("waits_for_the_range_s_logs"), (
+        "a test that relays the range's logs is marked waits_for_the_range_s_logs, or the judge never asks for them")
     settings.LOGS_WAIT_SECONDS = 300
     held = FakeElastic()
     monkeypatch.setattr("telemetry.elastic.requests.post", held.post)
@@ -471,6 +473,7 @@ def judged_body(found):
     return Event.objects.filter(round_id=found.pk, kind="round.judged").values_list("body", flat=True).first()
 
 
+@pytest.mark.waits_for_the_range_s_logs
 def test_the_judge_waits_while_the_range_s_logs_are_behind_the_end_and_judges_once_they_reach_it(
         monkeypatch, running, relayed):
     service.end_round(running, "ended_by_operator")
@@ -493,6 +496,7 @@ def test_the_judge_waits_while_the_range_s_logs_are_behind_the_end_and_judges_on
     assert judged_body(running) == {"logs_caught_up": True}
 
 
+@pytest.mark.waits_for_the_range_s_logs
 def test_the_judge_judges_anyway_at_the_cap_and_records_that_the_range_s_logs_never_reached_the_end(
         monkeypatch, running, relayed):
     service.end_round(running, "ended_by_operator")
@@ -512,6 +516,7 @@ def test_the_judge_judges_anyway_at_the_cap_and_records_that_the_range_s_logs_ne
     assert judged_body(running) == {"logs_caught_up": False}
 
 
+@pytest.mark.waits_for_the_range_s_logs
 def test_the_judge_waits_while_elasticsearch_cannot_be_asked(monkeypatch, running, relayed):
     service.end_round(running, "ended_by_operator")
     running.refresh_from_db()
@@ -527,6 +532,7 @@ def test_the_judge_waits_while_elasticsearch_cannot_be_asked(monkeypatch, runnin
     assert running.judged_at is None
 
 
+@pytest.mark.waits_for_the_range_s_logs
 def test_a_close_keeps_the_range_until_its_ended_round_s_logs_reach_the_end(monkeypatch, running, relayed):
     service.end_round(running, "ended_by_operator")
     running.refresh_from_db()
@@ -547,6 +553,30 @@ def test_a_close_keeps_the_range_until_its_ended_round_s_logs_reach_the_end(monk
     assert Allocation.objects.get(pk=running.allocation_id).closed is not None
 
 
+@pytest.mark.waits_for_the_range_s_logs
+def test_a_close_returns_the_range_at_the_cap_when_its_ended_round_s_logs_never_reach_the_end(
+        monkeypatch, running, relayed):
+    service.end_round(running, "ended_by_operator")
+    running.refresh_from_db()
+    cap = judged_after(running) + service.logs_waited()
+    pauses, returned = [], []
+
+    def paused():
+        pauses.append(1)
+        assert len(pauses) < 5, "the close kept waiting for the range's logs past the cap"
+        if len(pauses) == 2:
+            monkeypatch.setattr(service.timezone, "now", lambda: cap)
+
+    held_return = allocations.sandbox.return_slot
+    monkeypatch.setattr(service, "pause_for_logs", paused)
+    monkeypatch.setattr(allocations.sandbox, "return_slot",
+                        lambda *given, **named: returned.append(len(pauses)) or held_return(*given, **named))
+    allocations.close_allocation(running.allocation)
+
+    assert returned == [2], "the stack stayed past the cap on the range's logs"
+    assert Allocation.objects.get(pk=running.allocation_id).closed is not None
+
+
 def test_the_end_s_reads_mark_kali_s_command_record_once_the_round_has_ended(running, cloud):
     kali = cloud.in_slot(running.allocation.slot).box
     before = len(kali.matching(attacker.HEARTBEAT_PROGRAM))
@@ -556,3 +586,24 @@ def test_the_end_s_reads_mark_kali_s_command_record_once_the_round_has_ended(run
     assert running.read_at is not None
     assert len(kali.matching(attacker.HEARTBEAT_PROGRAM)) == before + 1, (
         "a line kali's record takes after the end is what tells the judge the range's logs reached it")
+
+
+def test_the_judge_never_judges_inside_the_judge_delay_whatever_asks(monkeypatch, settings, running):
+    settings.JUDGE_AFTER_SECONDS = 30
+    at(monkeypatch, running.ends_at + timedelta(seconds=1))
+    deadlines.timers.run_due()
+    running.refresh_from_db()
+    floor = running.ended + timedelta(seconds=30)
+
+    deadlines.arm_judge(running, floor - timedelta(seconds=1))
+    at(monkeypatch, floor - timedelta(seconds=1))
+    deadlines.timers.run_due()
+    assert service.judge_late(running, floor - timedelta(seconds=1)) is False
+    running.refresh_from_db()
+    assert running.judged_at is None
+    assert deadlines.timers.armed_at(deadlines.judge(running.pk)) == floor.timestamp()
+
+    at(monkeypatch, floor + timedelta(seconds=1))
+    deadlines.timers.run_due()
+    running.refresh_from_db()
+    assert running.judged_at is not None

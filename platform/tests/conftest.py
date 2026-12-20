@@ -95,8 +95,12 @@ def forget_armed_timers():
 
 
 @pytest.fixture(autouse=True)
-def judge_with_no_wait_for_the_range_s_logs(settings):
+def judge_with_no_wait_for_the_range_s_logs(request, settings, monkeypatch):
     settings.LOGS_WAIT_SECONDS = 0
+    if uses_the_store(request) and request.node.get_closest_marker("waits_for_the_range_s_logs") is None:
+        from training.round import lifecycle
+
+        monkeypatch.setattr(lifecycle, "logs_caught_up", lambda found: True)
 
 
 @pytest.fixture(autouse=True)
