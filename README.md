@@ -383,6 +383,9 @@ git hook과 CI가 막는 것, `CR_FINAL_CHECK` 규칙, `main`에 올리기 전�
   PostgreSQL에만 있는 경로(`bin/backup`, `load_sqlite_store`)는 `platform/tests/test_store_postgres.py`가
   PostgreSQL 컨테이너를 잠깐 띄워 시험하고, Docker가 없으면 건너뜁니다. 전체를 PostgreSQL에서 돌리려면
   `CR_DB_HOST`, `CR_DB_PORT`, `CR_DB_PASSWORD`를 주고 pytest를 실행합니다.
+- `platform/pytest.ini`가 `--no-migrations`를 주므로 pytest-django는 단위 테스트의 DB를 마이그레이션 없이 모델에서
+  바로 만듭니다. 마이그레이션은 `test_store_postgres.py`, `test_migrations_complete.py`, `users/test_first_account.py`가
+  따로 돌려 시험하고, 모델이나 마이그레이션이 바뀌면 `bin/select-tests`가 이 테스트 파일들을 고릅니다.
 
 한 계층만 돌릴 때:
 

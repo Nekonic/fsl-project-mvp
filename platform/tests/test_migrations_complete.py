@@ -6,7 +6,8 @@ from django.core.management import call_command
 
 
 @pytest.mark.django_db
-def test_every_model_change_has_its_migration(capsys):
+def test_every_model_change_has_its_migration(capsys, settings):
+    settings.MIGRATION_MODULES = {}
     try:
         call_command("makemigrations", check=True, dry_run=True)
     except SystemExit:

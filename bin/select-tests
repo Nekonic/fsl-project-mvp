@@ -24,8 +24,11 @@ DOCS_PREFIXES = ("docs/", ".claude/")
 DOCS_SUFFIXES = (".md",)
 EVERY_FILE_READERS = ("platform/tests/seams/test_replaced_forms.py", "platform/tests/test_file_map.py",
                       "platform/tests/test_old_tree_gone.py")
+MIGRATED = ("platform/*/models.py", "platform/*/migrations/*.py")
 PATTERN_READERS = {
-    "platform/tests/test_migrations_complete.py": ("platform/*/models.py", "platform/*/migrations/*.py"),
+    "platform/tests/test_migrations_complete.py": MIGRATED,
+    "platform/tests/test_store_postgres.py": MIGRATED,
+    "platform/tests/users/test_first_account.py": MIGRATED,
 }
 MIGRATIONS = "platform/*/migrations/*.py"
 

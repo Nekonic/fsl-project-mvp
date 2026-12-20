@@ -18588,3 +18588,39 @@ the failure test; every multi-line string taken as data fails the script half of
 `sandbox/slot_builds.py` fails the cycle test (it and `sandbox/service.py` join the cycle); round's `notices.py`
 row taken out of the map fails the file-map test, as do the two plants inside it (sandbox's `notices.py` row
 renamed, a `ghost.py` named under `round/`).
+
+## 2026-12-21 — Unit test databases are built from the models; three tests keep running the migrations (user-orders #242)
+
+Wave 2 of the restructure, second part; no product file changes.
+
+- `platform/pytest.ini` gives pytest `--no-migrations`, so pytest-django builds each process's test database from
+  the models, as `migrate --run-syncdb` with every app's migrations turned off, and no longer runs the 56
+  migrations: `users/0002_first_account` (the `admin` seed) and the `RunPython` data migrations no longer run
+  there. No migration uses `RunSQL`, so the tables match the ones the migrations build.
+- The migrations stay under test in three files, which `bin/select-tests` now selects on any change to a
+  `models.py` or a migration (a migration change also runs the whole suite): `test_store_postgres.py` migrates
+  PostgreSQL in subprocesses; `users/test_first_account.py` migrates a fresh SQLite store in a subprocess once per
+  module, and its two tests read `admin` there (active staff whose hash checks against `123456`, and the only
+  row); `test_migrations_complete.py` runs `makemigrations --check`. The seven `test_*_migration.py` files and
+  `training/test_names_kept_as_text.py` already migrated their own store in a subprocess.
+- pytest-django turns the migrations off by setting `MIGRATION_MODULES` for the rest of the process once a test
+  database is set up, so an in-process migration loader then reads nothing. `test_migrations_complete.py` and
+  rule 15 in `test_imports.py` set `MIGRATION_MODULES = {}` through the `settings` fixture for their own test, and
+  rule 15 asserts that the loader read `users/0002_first_account`. Without the override, a model field with no
+  migration passed `test_migrations_complete.py` after a test of `users/test_blocks.py` in the same process, and
+  rule 15's loader read no migration.
+
+Measured on the development VM, the whole unit suite through `bin/verify --changed`: 5,242 passed, as before the
+change, in 181.2 s (slowest process 167.1 s) against 205.4 s (190.7 s). One store test alone
+(`test_blocks.py`'s first) took 7.64-8.31 s with the migrations and 2.93-3.14 s without, three runs each.
+
+Plants, each alone: a migration whose `RunPython` raises fails three tests of `test_store_postgres.py` and
+errors both of `users/test_first_account.py`, while `training/round/test_records.py` passes on the store built
+from the models; a model field with no migration fails `test_migrations_complete.py` after a store test in the
+same process, and passes it with the override taken out; rule 15 with its override taken out fails its new
+assertion after a store test.
+
+CI, the `tests` run of the first part (one pool, the selection fixes): job 123 s, `bin/verify` 108 s, the unit
+pool 82.8 s with the slowest process 81.3 s, 5,242 passed. The run before it, on the commit it was pushed onto:
+job 231 s, `bin/verify` 211 s, the layers one after another 121.5 s and the top-level files 60.4 s, 5,231 passed;
+the eleven are the new tests. Wave 1's baseline run (50627161638) took 592 s.

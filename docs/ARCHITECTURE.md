@@ -1335,7 +1335,9 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
   받고, 새 VM에서 `manage.py load_sqlite_store`가 PostgreSQL로 옮김. 새 VM은 이전 VM 옆에 다른 stack 이름으로
   만들고, API가 응답한 뒤에 이전 stack을 지움(`docs/OPENSTACK.md` §5.3). 백업은 `auth_user` 밖의 행이나 첫
   마이그레이션이 만드는 계정 하나보다 많은 계정이 있을 때만 남김.
-- 단위 테스트는 SQLite에서 실행됨(`CR_DB_HOST`가 비면 `cr/settings.py`가 SQLite를 고름).
+- 단위 테스트는 SQLite에서 실행됨(`CR_DB_HOST`가 비면 `cr/settings.py`가 SQLite를 고름). 테스트 DB는 마이그레이션 없이 모델에서
+  만듦(`platform/pytest.ini`의 `--no-migrations`). 마이그레이션은 `test_store_postgres.py`, `test_migrations_complete.py`,
+  `users/test_first_account.py`가 시험함.
 
 SQLite 백업을 손으로 PostgreSQL에 옮기는 순서입니다. `up --replace`는 이 일을 함께 합니다.
 

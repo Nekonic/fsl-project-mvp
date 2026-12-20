@@ -300,13 +300,14 @@ def upward_relations(models, migrations, user_app: str) -> list[str]:
     return found
 
 
-def test_rule_15_model_relations_and_migrations_point_to_the_same_app_or_lower():
+def test_rule_15_model_relations_and_migrations_point_to_the_same_app_or_lower(settings):
     from django.apps import apps
-    from django.conf import settings
     from django.db.migrations.loader import MigrationLoader
 
+    settings.MIGRATION_MODULES = {}
     migrations = MigrationLoader(None, ignore_no_migrations=True).disk_migrations
 
+    assert ("users", "0002_first_account") in migrations, "the loader read no migration from disk"
     assert upward_relations(apps.get_models(), migrations, settings.AUTH_USER_MODEL.split(".")[0]) == []
 
 
