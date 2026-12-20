@@ -316,6 +316,16 @@ def prepare_kibana(found: Round) -> None:
         kibana_gate.prepare_kibana(found)
     except (errors.DomainError, OSError) as failed:
         logger.warning("round %s: the Kibana space was not prepared: %s", found.pk, failed)
+    finally:
+        if settings.READ_IN_BACKGROUND:
+            connection.close()
+
+
+def prepare_kibana_apart(found: Round) -> None:
+    if not settings.READ_IN_BACKGROUND:
+        prepare_kibana(found)
+        return
+    threading.Thread(target=prepare_kibana, args=(found,), name=f"kibana-{found.pk}", daemon=True).start()
 
 
 def start_round(found: Round) -> Round:
@@ -369,7 +379,7 @@ def start_round(found: Round) -> Round:
     log.append(found.pk, "round.started", {"ends_at": found.ends_at.isoformat() if found.ends_at else None})
     deadlines.round_running(found)
     bot_runs.queue(found)
-    threading.Thread(target=prepare_kibana, args=(found,), name=f"kibana-{found.pk}", daemon=True).start()
+    prepare_kibana_apart(found)
     return found
 
 

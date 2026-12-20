@@ -999,9 +999,10 @@ def test_a_start_that_failed_after_the_draw_keeps_the_same_origins_when_pressed_
 
 
 def test_a_start_opens_the_slot_s_connections_first_and_answers_running_without_waiting_for_kibana(
-        monkeypatch, cloud, allocation, problem, learner):
+        monkeypatch, settings, cloud, allocation, problem, learner):
     import threading
 
+    settings.READ_IN_BACKGROUND = True
     found = driven(allocation, problem, learner)
     order, kibana_may_finish = [], threading.Event()
     monkeypatch.setattr(sandbox, "connect_ahead", lambda held: order.append(("connect", held.slot)) or [])
