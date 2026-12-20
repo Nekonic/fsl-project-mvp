@@ -205,9 +205,10 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
   expired allocation with `close_allocation` on the press's own request thread, and its
   `finish_closing` runs `lifecycle.wait_for_logs`, up to `CR_JUDGE_AFTER_SECONDS` plus
   `CR_LOGS_WAIT_SECONDS` (330 s) when that allocation's round ended within that time and its logs
-  are late. `test_lifecycle.py`'s test that a slot ask closes an allocation past its limit waits
-  30.56 s on it today; wave 1 stubs `logs_caught_up` in the unit tests, so from then on the test
-  times no longer show this wait. Fixed in wave 4, a failing test first.
+  are late. `test_lifecycle.py`'s test that a slot ask closes an allocation past its limit waited
+  30.56 s on it; since wave 1 the unit tests stub `logs_caught_up` unless a test is marked
+  `waits_for_the_range_s_logs`, so the test times no longer show this wait. Fixed in wave 4, a
+  failing test first.
 - 6d, a WAF version replayed twice: `rules.replay_waf_versions` reads its list of untested versions
   once; when it waits for the scratch instance (`wait_until_free`) and another replay tests the same
   version meanwhile, it tests that version again without reading `tested` again. Seen in the code,
@@ -216,13 +217,6 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
   and judges whatever happened, and `versions_replayed` answers True even when the replay raised
   (it only logs it), so the round is judged with no replay result for those versions, they cannot
   earn a response, and nothing judges it again. Fixed in wave 4, a failing test first.
-- 6f, an unpinned boundary: `read_commands` (`training/attack/actions.py`) keeps a kali command
-  stamped after its cursor (`command.at > seen`); with `>=` every test still passes. Fixed in
-  wave 1 by a test that pins it.
-- 6g, the judge's 30 s floor unpinned: with both guards removed (`judge_late`'s
-  `at < found.ended + judge_after()` and `deadlines.judge_when_due`'s re-arm before
-  `ended + judge_after()`), the 209 tests of the six files that reach them still passed.
-  Fixed in wave 1 by a floor test.
 - 6h, a target clock tens of ms behind drops the attack request from a check-judged loss: a
   request's Action row is written only after its answer returns (`training/attack/actions.py`),
   and when the target's check sees the change while the request is still in flight,

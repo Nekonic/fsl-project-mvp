@@ -18416,3 +18416,55 @@ configuration, one `configure_slot` call of 0.9-1.2 s, still finishes when a ret
 to the infra, which Nova removed 10.8 s or more after each close in the middle of a build. Not run: the acceptance
 modules, all 35 of which `bin/select-tests` names for `slot_builds.py`; the four presses of runs 4 and 5 went
 through the changed wait.
+
+## 2026-12-20 — Unit tests stop sleeping out the judge delay, and the three scan tests read the tree once (user-orders #242)
+
+Wave 1 of the restructure, tests only; no product file changes.
+
+- `platform/tests/conftest.py` stubs `lifecycle.logs_caught_up` as true for every test that uses the store, unless
+  the test is marked `waits_for_the_range_s_logs` (registered in `platform/pytest.ini`). Eleven tests in
+  `tests/training/round` closed an allocation or judged a round with no Elasticsearch to ask, so each slept the 30 s
+  judge delay out in 5 s steps. The five tests in `test_deadlines.py` that relay the range's logs through a fake
+  Elasticsearch carry the marker, and their fixture `relayed` refuses to run in a test without it. A marker rather
+  than the fixture's name, because `platform/tests/test_bots.py` defines another fixture called `relayed`.
+- New tests: the judge never judges inside the judge delay, whatever asks (`judge_late` and `judge_when_due`, two
+  guards no test held: docs/STATE.md 6g); a close returns the range at the cap when its round's logs never reach
+  the end (the eleven tests had been the only ones to reach that give-up); a kali command stamped exactly at the
+  last read's cursor is written once (`command.at > seen`, 6f); two `Replaces:` forms with one pattern are each held
+  to their own paths.
+- `test_imports.py` caches its file walk, import parse and resolution with `functools.cache`, returning tuples and
+  frozensets so no test can change what another reads; `test_isolation_seams.py` scans each seam once in a module
+  fixture `known`; `test_replaced_forms.py` finds every form in one pass (module fixture `written`) keyed by the form
+  itself, not its pattern.
+- Passwords hash with MD5 first in the unit tests (an autouse fixture puts Django's `MD5PasswordHasher` before the
+  production list). The upgrade test takes the production hashers back with `PASSWORD_HASHERS[1:]` and keeps only
+  the 600,000-iteration PBKDF2 hash; the 1,500,000-iteration case is gone. Production keeps Argon2id, then PBKDF2.
+- Every test HTTP server polls for shutdown every 0.05 s (`serve_forever(0.05)`), not the default 0.5 s.
+- Junk sign-in failures for random usernames are 5, not 500: 500 was sized to overflow the 300 entries of the LocMemCache the counts lived in, and they
+  have been stored rows since 2026-12-08, which `test_the_counts_are_stored_rows_that_outlive_the_process_cache`
+  holds and keeps holding. The banner grab's random
+  moment is drawn for 30 seeds, not 200, with more than 25 distinct moments and the first and last quarter still
+  required.
+
+Measured on the development VM (4 vCPU, shared with another workflow), the whole unit suite as five pytest
+processes run at once (four shards and the domain layer) over the same file lists, back to back: on `dev` 414.8 s
+wall, 1,225 s of process time, 5,220 passed (load average 0.91 at the start); with this wave 192.7 s wall, 681 s,
+5,223 passed (load 1.59 at the start). The count is three more: four new tests, less the dropped PBKDF2 case. The
+eleven sleeping tests took 30.27-30.67 s each (334.5 s); now each takes under 0.6 s at the shards' load. Each
+changed file alone, four at a time, before and after: `test_imports.py` 31.2 → 8.4 s, `test_isolation_seams.py`
+20.3 → 2.5 s, `test_replaced_forms.py` 16.6 → 7.1 s, `test_bots.py` 29.8 → 12.0 s, `test_blocks.py` 21.9 → 8.5 s,
+`test_auth.py` 15.0 → 8.1 s, `test_bot_relay.py` 9.1 → 4.9 s, `seams/test_openstack.py` 6.0 → 1.1 s,
+`test_waf_scratch.py` 4.4 → 1.3 s, `test_customer_flows.py` 5.1 → 2.8 s.
+
+Ten mutations, each alone, each fail a test: `judge_late`'s floor removed and `judge_when_due`'s re-arm removed
+(the floor test); the stub also in marked tests and `logs_wait_over` always true (the four relayed tests and the cap
+test); the close's give-up at the cap removed and `>=` turned into `>` in `logs_wait_over` (the cap test);
+`command.at >= seen` (the cursor test); PBKDF2 put before Argon2id in production and the upgrade test left with MD5
+first (the upgrade test); the username count ignoring the username (two `test_blocks.py` tests). Plants on this
+tree: a `domain/` module importing `lifecycle` fails two `test_imports.py` tests; `"/_search"` in
+`training/round/records.py` fails the Elasticsearch seam; replaced forms written in and out of their scope fail
+only the in-scope two; a stale exception fails the exception test and the CLAUDE.md naming test; `still_written`
+keyed by the pattern again fails the one-pattern test. A bare "Elasticsearch" in `records.py` fails nothing before
+or after: the seam's pattern looks for Elasticsearch's API paths, and the word only for CLAUDE.md's naming.
+
+Not done here: `bots/relay.py`'s own `serve_forever` poll is product code and waits for wave 3.
