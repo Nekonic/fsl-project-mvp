@@ -772,6 +772,14 @@ def test_the_answer_to_the_end_is_the_closing_in_any_language_and_ends_the_run_w
     assert transcript.finish(0, False, gate.note)["closing"] == text
 
 
+def test_an_error_result_answering_the_end_is_no_closing_and_still_ends_the_run():
+    gate, said, closed = closing_gate()
+
+    gate.answered({**result_of("API Error: 401 OAuth token has been revoked"), "is_error": True})
+
+    assert closed == [True] and said == ["opening"] and gate.note == ""
+
+
 def test_a_progress_note_written_before_the_end_is_announced_is_not_the_closing_and_nothing_more_is_asked():
     said, closed = [], []
     gate = launcher.Closing(say=said.append, close=lambda: closed.append(True))
