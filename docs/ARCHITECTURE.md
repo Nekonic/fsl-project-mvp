@@ -1337,7 +1337,8 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
   마이그레이션이 만드는 계정 하나보다 많은 계정이 있을 때만 남김.
 - 단위 테스트는 SQLite에서 실행됨(`CR_DB_HOST`가 비면 `cr/settings.py`가 SQLite를 고름). 테스트 DB는 마이그레이션 없이 모델에서
   만듦(`platform/pytest.ini`의 `--no-migrations`). 마이그레이션은 `test_store_postgres.py`, `test_migrations_complete.py`,
-  `users/test_first_account.py`가 시험함.
+  `users/test_first_account.py`가 시험하고, 마이그레이션 하나씩은 `test_*_migration.py` 7개와
+  `training/test_names_kept_as_text.py`가 하위 프로세스의 SQLite DB에서 시험함.
 
 SQLite 백업을 손으로 PostgreSQL에 옮기는 순서입니다. `up --replace`는 이 일을 함께 합니다.
 

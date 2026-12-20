@@ -51,6 +51,8 @@ DJANGO_CLIENT = {"client", "Client"}
 GLOB_CALLS = {"glob", "rglob", "iglob"}
 FILE_LOADERS = {"SourceFileLoader", "spec_from_file_location"}
 RUNS = {"imports", "loads", "calls the API", "is collected with"}
+SCRIPT_FLAGS = {"-c"}
+REPLACEMENT_FIELD = "_"
 NOT_A_MODULE = {"py", "yaml", "yml", "html", "json", "txt", "sh", "conf", "md", "css", "js", "com", "org", "net", "io"}
 
 TOKEN = re.compile(r"[A-Za-z0-9_./-]+")
@@ -324,10 +326,8 @@ def python_links(graph: Graph, path: str, text: str, index, paths: list[str], ta
     known = module_folders(tree)
     browses = False
     urls: set[str] = set()
-    said: list[str] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes)):
-            said.append(node.value if isinstance(node.value, str) else node.value.decode("utf-8", errors="replace"))
+    nodes = list(ast.walk(tree))
+    for node in nodes:
         if isinstance(node, ast.Import):
             for alias in node.names:
                 for target in resolve(alias.name, roots, index):
@@ -376,7 +376,7 @@ def python_links(graph: Graph, path: str, text: str, index, paths: list[str], ta
         for view in sorted(served):
             graph.link(path, view, "calls the API")
         graph.link(path, URLCONF, "calls the API" if not served else "names")
-    return said
+    return linking_strings(nodes) if testing else []
 
 
 def is_test_data(said: str) -> bool:
@@ -391,10 +391,64 @@ def is_test_data(said: str) -> bool:
     return False
 
 
+def handed_to_an_interpreter(nodes: list[ast.AST]) -> set[int]:
+    assigned: dict[str, list[ast.AST]] = {}
+    waiting: list[ast.AST] = []
+    for node in nodes:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    assigned.setdefault(target.id, []).append(node.value)
+        elif isinstance(node, (ast.AugAssign, ast.AnnAssign)) and isinstance(node.target, ast.Name) and node.value:
+            assigned.setdefault(node.target.id, []).append(node.value)
+        elif isinstance(node, (ast.Call, ast.List, ast.Tuple)):
+            waiting += after_a_script_flag(node)
+    handed: set[int] = set()
+    followed: set[str] = set()
+    while waiting:
+        node = waiting.pop()
+        if isinstance(node, (ast.Constant, ast.JoinedStr)):
+            handed.add(id(node))
+        elif isinstance(node, ast.BinOp):
+            waiting += [node.left, node.right]
+        elif isinstance(node, ast.Call):
+            waiting += [*node.args, *([node.func.value] if isinstance(node.func, ast.Attribute) else [])]
+        elif isinstance(node, ast.Name) and node.id not in followed:
+            followed.add(node.id)
+            waiting += assigned.get(node.id, [])
+    return handed
+
+
+def after_a_script_flag(node: ast.Call | ast.List | ast.Tuple) -> list[ast.AST]:
+    listed = node.args if isinstance(node, ast.Call) else node.elts
+    return [script for flag, script in zip(listed, listed[1:])
+            if isinstance(flag, ast.Constant) and flag.value in SCRIPT_FLAGS]
+
+
+def as_script(node: ast.JoinedStr) -> str:
+    return "".join(part.value if isinstance(part, ast.Constant) else REPLACEMENT_FIELD for part in node.values)
+
+
+def linking_strings(nodes: list[ast.AST]) -> list[str]:
+    handed = handed_to_an_interpreter(nodes)
+    formatted = [node for node in nodes if isinstance(node, ast.JoinedStr)]
+    pieces = {id(part) for node in formatted for part in node.values}
+    said: list[str] = []
+    for node in formatted:
+        if id(node) in handed or not is_test_data(as_script(node)):
+            said += [part.value for part in node.values if isinstance(part, ast.Constant)]
+    for node in nodes:
+        if isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes)) and id(node) not in pieces:
+            value = node.value if isinstance(node.value, str) else node.value.decode("utf-8", errors="replace")
+            if id(node) in handed or not is_test_data(value):
+                said.append(value)
+    return said
+
+
 def named_tokens(path: str, text: str, said: list[str] | None) -> set[str]:
     if said is None or not path.startswith((UNIT_TESTS, ACCEPTANCE_TESTS)):
         return set(TOKEN.findall(text))
-    return {token for value in said if not is_test_data(value) for token in TOKEN.findall(value)}
+    return {token for value in said for token in TOKEN.findall(value)}
 
 
 def build_graph(root: Path, paths: list[str], gone: list[str] = ()) -> Graph:

@@ -348,8 +348,63 @@ def test_a_migration_change_runs_the_whole_unit_suite(repo):
     chosen = selector.select(root, {"platform/training/migrations/0001_initial.py": "M"})
 
     assert chosen.unit_kind == "full" and chosen.unit_whole == ["platform/training/migrations/0001_initial.py"], (
-        "every test that asks for the store runs on the database the migrations build, which no import shows")
+        "a test that runs a migration names it by its app and number ('training', '0028_wargame_versions') or "
+        "imports it with import_module, and neither names the migration's file")
     assert chosen.unmapped == []
+
+
+def test_a_script_a_test_runs_keeps_its_links_written_as_an_f_string_or_in_shell_and_an_f_string_reply_does_not(repo):
+    root = repo({
+        **SMALL,
+        "bin/show-state": "#!/bin/sh\ncat docs/STATE.md\n",
+        "platform/tests/test_fstring_script.py": (
+            "import subprocess\nimport sys\nfrom pathlib import Path\n\nROOT = Path(__file__).resolve().parents[2]\n"
+            "SCRIPT = f\"\"\"\nfrom pathlib import Path\nprint(Path('{ROOT}/docs/STATE.md').read_text())\n\"\"\"\n\n\n"
+            "def test_state_read():\n    subprocess.run([sys.executable, '-c', SCRIPT], check=True)\n"
+        ),
+        "platform/tests/test_written_script.py": (
+            "import subprocess\nimport sys\nfrom pathlib import Path\n\n"
+            "PLATFORM = Path(__file__).resolve().parents[1]\nEXPECTED = {}\n"
+            "SCRIPT = f\"\"\"\nimport sys\nsys.path.insert(0, '{PLATFORM}')\n"
+            "exec(open('{PLATFORM}/scoreboard.py').read())\nassert standings() == {EXPECTED}\n\"\"\"\n\n\n"
+            "def test_standings_in_a_child(tmp_path):\n    (tmp_path / 'run.py').write_text(SCRIPT)\n"
+            "    subprocess.run([sys.executable, str(tmp_path / 'run.py')], check=True)\n"
+        ),
+        "platform/tests/test_shell_script.py": (
+            "import subprocess\n\nSTEPS = \"\"\"set -e\ncd \"$1\"\nbin/show-state\n\"\"\"\n\n\n"
+            "def test_state_shown():\n"
+            "    subprocess.run([\"bash\", \"-c\", \"set -u\\n\" + STEPS, \"-\", \".\"], check=True)\n"
+        ),
+        "platform/tests/test_fstring_reply.py": (
+            "CHANGE = 'rewritten'\n"
+            "REPLY = f\"\"\"| doc | what changed |\n|---|---|\n| docs/STATE.md | {CHANGE} |\n\"\"\"\n\n\n"
+            "def test_reply():\n    assert REPLY\n"
+        ),
+    })
+
+    documented = selected(selector.select(root, {"docs/STATE.md": "M"}))
+    scored = selected(selector.select(root, {"platform/scoreboard.py": "M"}))
+    shown = selector.select(root, {"bin/show-state": "M"})
+
+    assert "test_fstring_script.py" in documented, (
+        "the f-string's pieces do not parse alone, but the script they make with each placeholder as a name does")
+    assert "test_written_script.py" in scored, (
+        "the f-string script the test writes and runs execs scoreboard.py; a placeholder where code goes must "
+        "become a name for the script to parse")
+    assert "test_shell_script.py" in documented and "test_shell_script.py" in selected(shown), (
+        "the shell script handed to bash -c runs bin/show-state, which reads docs/STATE.md")
+    assert shown.unit_whole == []
+    assert "test_fstring_reply.py" not in documented, "the reply's table stays data with its placeholder filled in"
+
+
+def test_a_change_to_the_unit_tests_pytest_settings_runs_the_whole_unit_suite_and_no_acceptance_test(repo):
+    root = repo({**SMALL, "platform/pytest.ini": "[pytest]\naddopts = --no-migrations\n",
+                 "test/test_sample.py": "def test_sample():\n    pass\n"})
+
+    chosen = selector.select(root, {"platform/pytest.ini": "M"})
+
+    assert chosen.unit_kind == "full" and chosen.acceptance_kind == "none", (
+        "platform/pytest.ini sets how the unit tests run; the acceptance tests in test/ read their own settings")
 
 
 def test_a_script_loaded_at_run_time_is_followed_like_an_import(repo):

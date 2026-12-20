@@ -288,6 +288,23 @@ def test_the_unit_pool_deals_files_out_by_their_committed_durations_and_runs_the
         "name weighs their median, 10 s")
 
 
+def test_a_file_the_durations_do_not_name_is_dealt_as_their_median(tmp_path, pool_checkout):
+    root, environment = pool_checkout
+    (root / "platform/tests/durations.json").write_text(json.dumps(
+        {"tests/test_heavy.py": 30, "tests/test_b.py": 10, "tests/test_c.py": 10, "tests/test_d.py": 8,
+         "tests/test_gone.py": 99}))
+    git_in(root, "commit", "-qam", "a lighter test_d")
+
+    done = pool_run(tmp_path, root, environment)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    runs = sorted(sorted(json.loads(line)) for line in (tmp_path / "runs").read_text().splitlines())
+    assert runs == [["tests/domain/test_rules.py"], ["tests/test_b.py", "tests/test_c.py", "tests/test_new.py"],
+                    ["tests/test_d.py", "tests/test_heavy.py"]], (
+        "test_new.py weighs the median of 30, 10, 10, 8 and 99, 10 s, so it is dealt before test_d.py's 8 s and "
+        "fills the second process to 30 s; weighed 0, 1, the mean or the largest, it lands elsewhere")
+
+
 def test_a_failing_shard_fails_the_run_and_prints_its_pytest_lines_beside_the_green_ones(tmp_path, pool_checkout):
     root, environment = pool_checkout
 
@@ -308,6 +325,21 @@ def test_a_run_asked_to_record_its_durations_writes_seconds_per_test_file(tmp_pa
     assert done.returncode == 0, done.stdout + done.stderr
     assert json.loads(recorded.read_text()) == {name: 1.5 for name in POOL_FILES}, (
         "each file gets the seconds its test cases took, and a file no longer in the tree is dropped")
+
+
+def test_a_run_of_some_files_records_their_seconds_and_keeps_the_entries_of_the_files_it_did_not_run(
+        tmp_path, pool_checkout):
+    root, environment = pool_checkout
+    recorded = tmp_path / "durations.json"
+    recorded.write_text(json.dumps({"tests/test_b.py": 7, "tests/test_c.py": 4, "tests/test_gone.py": 99}))
+    plan = "unit some\nunit-file tests/test_b.py\nunit-file tests/test_new.py\nacceptance none\nfront no\n"
+
+    done = pool_run(tmp_path, root, {**environment, "POOL_PLAN": plan, "CR_UNIT_DURATIONS": str(recorded)})
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert json.loads(recorded.read_text()) == {
+        "tests/test_b.py": 1.5, "tests/test_c.py": 4, "tests/test_new.py": 1.5,
+    }, "test_c.py did not run, so its 4 s stays; test_gone.py is no longer in the tree"
 
 
 def test_the_committed_durations_give_seconds_for_test_files_under_platform_tests():

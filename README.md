@@ -386,6 +386,9 @@ git hook과 CI가 막는 것, `CR_FINAL_CHECK` 규칙, `main`에 올리기 전�
 - `platform/pytest.ini`가 `--no-migrations`를 주므로 pytest-django는 단위 테스트의 DB를 마이그레이션 없이 모델에서
   바로 만듭니다. 마이그레이션은 `test_store_postgres.py`, `test_migrations_complete.py`, `users/test_first_account.py`가
   따로 돌려 시험하고, 모델이나 마이그레이션이 바뀌면 `bin/select-tests`가 이 테스트 파일들을 고릅니다.
+  마이그레이션 하나를 시험하는 `test_*_migration.py` 7개와 `training/test_names_kept_as_text.py`도 하위 프로세스에서
+  자기 SQLite DB를 마이그레이션합니다. 이 파일들은 마이그레이션을 이름(`0028_wargame_versions`)으로 부르므로
+  `bin/select-tests`가 파일까지 따라가지 못하고, 마이그레이션이 바뀌면 단위 테스트 전체를 돌려 이 파일들도 돌립니다.
 
 한 계층만 돌릴 때:
 

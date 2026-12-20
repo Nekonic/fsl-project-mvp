@@ -18701,3 +18701,45 @@ log since the refresh holds no warning or error line. One w1 press after the 04:
 112.25 s, and the three lines read kali 0.01 s, infra 0.00 s and WAF 0.02 s after the box stamped it, the same as
 its journal against the platform's log. The controller's API logs of run 2's window were not read: this work had
 no route to the controller.
+
+## 2026-12-21 — Review of wave 2: a script a test runs keeps its links as an f-string or in shell, and the pool's median, its kept entries, the `pytest.ini` rule and the map's `bin/` rows have tests (user-orders #242)
+
+- `bin/select-tests` judges an f-string as one string, each replacement field read as the name `_`, so an f-string
+  script that parses keeps its links. Wave 2 judged each literal piece alone, and a multi-line script with
+  placeholders named nothing: in the review's probes, a test that runs `exec(open('{PLATFORM}/thing.py').read())`
+  through `python -c` was not selected on a change to `thing.py` (1 of 2 files), and one that prints
+  `{ROOT}/docs/STATE.md` was not selected on that document.
+- A string handed to an interpreter after `-c` is a script whatever it parses as: directly in a call's arguments or
+  an argv list, joined with `+`, through a call made on it or through a name the file assigns. A `bash -c` script that
+  runs `bin/show-state` now selects its test on a change to that script, which before fell back to the whole unit
+  suite, and on a change to the document the script reads, which before selected nothing. A script a helper function
+  returns, or one fed on standard input (`bash -s`), is still data unless it parses as Python.
+- Over every tracked file, every unit and acceptance test reaches the same files as under wave 2's selector, so
+  today's selections do not change. Building the graph takes 5.31-5.55 s against 5.04-5.29 s, four runs each.
+- The file map's reverse check also reads the scripts each `bin/` row starts with (names two spaces apart, before a
+  wider gap); today's map gives exactly the 13 tracked `bin/` files. Before, it read only `.py` names, so a
+  `ghost-script` row under `bin/` passed.
+- The first part's entry gave as the reason a migration change runs the whole unit suite that every test asking for
+  the store runs on the database the migrations build; since the second part none does. The rule stays: the seven
+  `test_*_migration.py` files, `training/test_names_kept_as_text.py` and `training/round/test_records.py` name a
+  migration by its app and number or import it with `import_module`, which names no file, and the graph links
+  `test_allocation_checks_migration.py` to neither `0028` nor `0029`, `test_wargame_versions_migration.py` not to
+  `0028`, `test_names_kept_as_text.py` not to `0012` and `test_records.py` not to `0022`. `README.md` and
+  `docs/ARCHITECTURE.md` now name the eight files that migrate a store of their own beside the three.
+
+New tests, each failing before the fix or under the review's mutation: the script test (an f-string script run
+through `-c`, an f-string script written to a file and run, a `bash -c` script, and an f-string reply table that
+stays data); `platform/pytest.ini` selecting the whole unit suite and no acceptance test; an unnamed file dealt as
+the median (durations 30, 10, 10, 8 and 99); a record over two of the six files keeping the third file's entry; and
+the `bin/` rows read as the tracked scripts.
+
+Mutations, each alone:
+- Selector: no string taken as handed; replacement fields read as nothing (the script's `== {EXPECTED}` then does
+  not parse); no f-string linking; every f-string linking (the reply table then selects its test); a name not
+  followed to its value; a `+` not followed; a handed constant judged by parsing alone. Each fails the script test.
+  `NOT_RANGE_FACING` without `platform/pytest.ini` fails the `pytest.ini` test.
+- `bin/verify`: the fallback weight as 0, 1, the smallest entry, the mean or the largest fails the median test;
+  wave 2's tests passed 0, 1 and the smallest. Starting the record from nothing fails the subset test and passed
+  wave 2's tests; keeping files no longer in the tree fails both record tests.
+- File map: reading no scripts fails two tests; one script per row (the `backup  prune` row then gives none) fails
+  the `bin/` test; the reverse check ignoring scripts fails the plant test.
