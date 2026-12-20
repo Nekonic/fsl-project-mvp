@@ -60,6 +60,26 @@ def test_commands_shipped_in_the_round_become_command_events_once_at_the_time_th
             if event["kind"] == "commands.stopped"] == []
 
 
+def test_a_command_stamped_at_the_last_read_s_cursor_is_written_once(shipped, monkeypatch):
+    found, held = shipped
+    start = found.started
+    ran = start + timedelta(seconds=30)
+    held += [*shipped_exec(start - timedelta(minutes=6), 0, 5, 1, "/usr/bin/dash",
+                           ["/bin/sh", "/usr/local/libexec/command-mark", "typed", "1"], key="mark"),
+             *shipped_exec(ran, 1, 11, 1, "/usr/bin/curl", ["curl", "https://w1.range.fsl.aps.or.kr/"]),
+             *beats(start, range(0, 600, 30))]
+    clock = [ran + service.command_log.SETTLE]
+    monkeypatch.setattr(service.timezone, "now", lambda: clock[0])
+
+    first = service.read_commands(found)
+    clock[0] = ran + service.command_log.SETTLE + timedelta(seconds=30)
+    again = service.read_commands(found)
+
+    assert (first, again) == (1, 0), "the read after the cursor wrote the command stamped at the cursor again"
+    assert [event["body"]["command"] for event in log.after(found.pk, 0, Viewer(staff=True)).events
+            if event["kind"] == "command.run"] == ["curl https://w1.range.fsl.aps.or.kr/"]
+
+
 def test_a_silent_record_shows_as_stopped_with_its_time_once_and_an_unended_one_only_after_the_round(shipped):
     found, held = shipped
     start = found.started
