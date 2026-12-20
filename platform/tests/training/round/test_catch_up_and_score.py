@@ -283,11 +283,13 @@ def test_an_unexpected_failure_in_one_read_does_not_stop_the_others(monkeypatch,
     def broken(found):
         raise RuntimeError("a bug in one step")
 
+    kept = []
     monkeypatch.setattr(alert_feed, "ingest_alerts", broken)
+    monkeypatch.setattr(origins, "keep_edge", lambda found: kept.append(found.pk))
 
     service.read_logs(running)
 
-    assert customers.passes(running) == 1
+    assert kept == [running.pk]
     assert service.end_if_due(running, running.started + timedelta(seconds=901)).end_reason == "time_limit"
 
 

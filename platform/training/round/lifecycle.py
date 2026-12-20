@@ -804,12 +804,11 @@ READS = (
     (MISSIONS_NOTED, lambda found: attack.note_missions(found)),
     ("ending the tool runs that finished", lambda found: attack.finished_runs(found)),
     (TERMINAL_RELOAD, lambda found: terminal_reloads(found)),
-    ("the customers", lambda found: customers.catch_up(found)),
     (EDGE_KEPT, lambda found: origins.keep_edge(found)),
     ("settling the objectives", settle),
 )
 WAITING_READS = {OBSERVING: lambda found: observe(found, wait=True)}
-FINAL_READS = tuple((what, WAITING_READS.get(what, step)) for what, step in READS if what not in ("the customers", EDGE_KEPT))
+FINAL_READS = tuple((what, WAITING_READS.get(what, step)) for what, step in READS if what != EDGE_KEPT)
 STARTUP_READS = tuple((what, step) for what, step in READS
                       if what in (TERMINAL_RELOAD, "ending the tool runs that finished", EDGE_KEPT))
 
