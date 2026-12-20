@@ -1055,10 +1055,12 @@ both halves are then dropped or kept on kali itself.
    4MiB`), the `kali_audit` processors and the parser pass the line whole.
 
 Measured on one w1 range (allocation 2010, slot 1), the `kali` account running
-`/bin/echo alpha beta gamma delta epsilon <n>` 400 times, 0.05 s apart:
+`/bin/echo alpha beta gamma delta epsilon r241-` (`argc=7`) 400 times, 0.05 s apart:
 `/var/log/audit/audit.log` held all 400 `EXECVE` records whole; audisp-syslog's
-journal held 9394 records of which 49 were cut (34 `SYSCALL`, 11 `PROCTITLE`,
-2 `PATH`, 2 `USER_START`) and 63 lines with no `type=`. In `commands-1` all 400
+journal held 9394 records, of which at least 49 were cut (34 `SYSCALL`, 11
+`PROCTITLE`, 2 `PATH`, 2 `USER_START`; a record cut inside its own header,
+such as the 4 `SYSCA` lines, is not counted), and 63 lines with no `type=`;
+the 1689 `EOE` records the journal holds are not in audit.log. In `commands-1` all 400
 `EXECVE` documents were whole and 3 had no `SYSCALL`; `attacker.shipped` gave
 397 of the 400 commands. For one of them, serial `1797736223.000:235`,
 audit.log has the whole `SYSCALL` (`comm="echo" ... key="commands"`), the
@@ -1066,7 +1068,7 @@ journal has it ending at `comm="` and a separate line starting `echo"
 exe="/usr/bin/echo" ... key="commands"`, and Elasticsearch has only its
 `EXECVE`. In the store's `commands-*` since 2026-12-15, 56 of 2589 heartbeat
 events have an `EXECVE` with no `SYSCALL` (serial 145 nine times and 187 seven
-times, the same place in each boot's record stream), one `EXECVE` is cut at
+times, which suggests the same place in each boot's record stream; not checked), one `EXECVE` is cut at
 `a0="/bi` and one at `msg=audit(17`; none of the 580 other commands lost its
 `SYSCALL`.
 
@@ -1074,7 +1076,7 @@ The fix reads auditd's own log instead: rsyslog's `imfile` takes
 `/var/log/audit/audit.log` under the tag `audisp-syslog`, so the shipper's
 filter, the infra relay and Filebeat stay as they are, and the syslog plugin is
 set `active = no`. Applied by hand on the same kali (plugin off, `kill -HUP`
-auditd, rsyslog restarted) the same 400 commands gave 400 whole `SYSCALL` and
+auditd, rsyslog restarted) the same 400 commands (numbered this time) gave 400 whole `SYSCALL` and
 `EXECVE` pairs in `commands-1` and 400 commands from `attacker.shipped`; the
 enrichment separator arrived as `#035`, which `ENRICHMENT` splits; a heartbeat
 was stamped 5-9 ms after its exec and ingested 0.07-1.1 s later; after `kill
