@@ -366,7 +366,7 @@ test/          라이브 acceptance. plays.py가 bots/rest.py로 할당과 라�
 apps/<app>/    대상 앱(`apps/board`: w1의 Django 게시판, `apps/corp`: w2의 WordPress와 `corp/db`. 디렉터리 이름은 이미지 이름임). 버전과 취약한 설정은 Dockerfile의 ARG이고 워게임이 정함
 wargames/w<n>/  예제 w1, w2만: wargame.json(내보낸 워게임 문서, bin/cloud up이 워게임을 담은 적 없는 저장소에 가져옴)
                REQUESTS.md(문서의 요청마다 붙은 설명. JSON에는 주석이 없음)  compose.yaml(apps/<app> 빌드와 그 build args)
-               image/(그 워게임의 target 이미지에 넣는 파일. w1: compose.yaml, range/reset, boot/board-up(board-db, board 순서로 docker start)과 그 유닛.
+               image/(그 워게임의 target 이미지에 넣는 파일. w1: compose.yaml, range/reset, boot/board-up.service(시작 유닛).
                w2: compose.yaml, range/check, boot/corp-up.service(시작 유닛), boot/corp-warm-up과 그 유닛. 굽는 법은 docs/WARGAME-GUIDE.md, 시험은 tests/scoring/test_example_judges.py)
 deploy/        roles/<kali|waf|infra>/(역할 이미지의 원본 파일)  range/topology.yaml(모든 워게임의 공용 range)
                openstack/  suricata/  filebeat/
