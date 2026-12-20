@@ -79,9 +79,7 @@ put back.
 5. The platform's background replay of each version against the attacker's requests of this round is what the
    response mark reads. Read alerts and refusals in `defence_alerts`, `defence_traffic` and the logs.
 6. Follow `round_events` for `alert.seen`, `rule.applied`, `rule.refused`, `objective.lost` and `round.ended`.
-7. When the round has ended (phase `ended`, or `409 round_closed`), read `round_score` until `pending`
-   is false (the platform judges once the range's logs have caught up, which can take a few minutes), then stop. Your player stays readable
-   for 15 minutes after the end.
+7. When the round has ended (phase `ended`, or `409 round_closed`), stop.
 
 ## Watching the round
 
@@ -90,7 +88,7 @@ and, when something is new, sends you one message: the alerts since its last mes
 how many more and the `next` cursor of `defence_alerts`), the requests and refusals per source address since
 then, addresses not seen before, and a change of phase. Act on each message, then end your turn. Ending a turn
 does not end the round or your run: the next message comes when something new happens. When the round ends you
-get a last message saying so; read `round_score` as step 7 says, then stop. The run also ends when your step's
+get a last message saying so; then stop. The run also ends when your step's
 budget or turns are spent.
 
 ## Errors

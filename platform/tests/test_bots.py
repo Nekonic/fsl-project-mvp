@@ -368,59 +368,15 @@ def test_the_bot_prompt_counts_only_a_deny_spend_as_a_response_and_says_a_limit_
             and re.search(r"spends? nothing|does not spend", sentence)], "the prompt says a limit_req spends nothing"
 
 
-def test_the_bot_prompt_says_a_penalty_loss_is_not_the_attacker_s_achievement_and_the_note_grades_no_score():
-    prompt = play.system_prompt("attack")
-
-    assert "`penalty`" in prompt and "방어 실패로 잃음" in prompt and "Never claim such an objective" in prompt
-    assert "Do not describe the score at all" in prompt
-
-
-@pytest.mark.parametrize("side", ["attack", "defence"])
-def test_the_bot_prompt_gives_the_screen_s_words_one_register_and_no_claim_about_the_score(side):
-    prompt = " ".join(play.system_prompt(side).split())
-
-    for screen_word in ("SQL 인젝션", "정상 요청", "공격 요청", "실수 1회", "남은 기회 2/3", "탈취됨", "달성했습니다"):
-        assert screen_word in prompt, screen_word
-    for dropped in ("SQL 삽입", "정상 케이스", "공격 케이스", "benign"):
-        assert f"never {dropped}" in prompt or f", {dropped}" in prompt or f"or {dropped}" in prompt, dropped
-    assert "SQL 삽입 요청" not in prompt
-    assert "do not use both words in one sentence" in prompt
-    assert "ends every sentence in -습니다 or -니다" in prompt and "never end a sentence in the plain -다" in prompt
-    assert "never 나" in prompt and "never 제, 저 or 저희" not in prompt
-    assert "Never write that you checked, saw or confirmed the score" in prompt
-
-
-@pytest.mark.parametrize("side", ["attack", "defence"])
-def test_the_bot_note_is_one_line_per_row_it_names_by_id_and_leaves_out_what_the_row_shows(side):
-    from bots import watch
-
-    prompt = " ".join(play.system_prompt(side).split())
-
-    assert "beside the row whose `id` it names" in prompt and "a line that names no row you were given is dropped" in (
-        prompt), "review r24 A1: free prose let an orphan 그래서 sentence and an invented 500 응답 through"
-    assert "the line names none of them" in prompt and "`<row id>: <item>`" in prompt
-    assert "never on -다 or -습니다" in prompt and "never a thing" in prompt
-    assert "차단된 IP로 차단되었습니다" in prompt and "never 잃은 IP" in prompt and "never apologize" in prompt
-    assert "never 공격 면" in prompt and "never 공격 측" in prompt and "레드팀" in prompt
-    assert "one line per timeline row below" in watch.INTENT_LINES and "never quotes the row's title" in (
-        watch.INTENT_LINES)
-
-
-def test_the_claude_code_prompt_says_the_learner_reads_only_the_intent_lines_and_a_cli_call_gets_the_grant_already_issued(
-        tmp_path):
+def test_a_cli_call_gets_the_grant_already_issued_while_the_box_s_address_is_unchanged(tmp_path):
     from cr.config import JumpConfig
     from sandbox import jump
-    from training.round import debrief
 
     config = JumpConfig(directory=str(tmp_path / "jump"), port=2222, host="range.example")
-    timeline = [{"kind": "bot_note", "text": "note"}, {"kind": "request", "intents": [{"side": "attack", "text": "x"}]}]
     prompt = " ".join(play.system_prompt("attack").split())
     readme = " ".join((REPO / "bots" / "README.md").read_text(encoding="utf-8").split())
 
     assert jump.issue(7, "10.20.0.5", config) == jump.issue(7, "10.20.0.5", config)
-    assert [row["kind"] for row in debrief.seen_by({"timeline": timeline}, staff=False)["timeline"]] == ["request"]
-    assert "The learner reads only your intent lines" in prompt and "for staff only" in prompt
-    assert "Every message you write is shown to the learner" not in prompt and "notes the learner reads" not in readme
     assert [name for name, text in {"prompt": prompt, "README": readme}.items()
             if "replaces the one before" in text or "the one already issued while the box's address is unchanged" not in text
             ] == []
@@ -778,7 +734,7 @@ def test_the_launcher_profile_is_the_prompt_hashes_and_the_claude_code_version_a
     assert launcher.launcher_profile(environment)["prompts"] != before["prompts"]
 
 
-def test_the_launcher_s_own_lines_go_to_its_log_and_never_to_the_learner_s_notes(capsys):
+def test_the_launcher_s_own_lines_go_to_its_log_and_never_to_the_run_s_notes(capsys):
     transcript = launcher.Transcript(hidden=())
 
     transcript.take({"type": "system", "subtype": "init", "model": "claude-sonnet-5-5"})
@@ -804,92 +760,26 @@ def closing_gate():
     return gate, said, closed
 
 
-def test_an_english_closing_is_asked_for_once_more_in_korean_and_left_out_when_it_stays_english(capsys):
+@pytest.mark.parametrize("text", [ENGLISH_CLOSING, KOREAN_CLOSING])
+def test_the_answer_to_the_end_is_the_closing_in_any_language_and_ends_the_run_with_no_second_ask(text):
     gate, said, closed = closing_gate()
     transcript = launcher.Transcript(hidden=())
 
-    gate.answered(result_of(ENGLISH_CLOSING))
-    assert len(said) == 2 and "Korean" in said[1] and not closed
-    gate.answered(result_of(ENGLISH_CLOSING))
-    transcript.take(result_of(ENGLISH_CLOSING))
-
-    assert closed == [True] and len(said) == 2
-    assert transcript.finish(0, False, gate.note)["closing"] == ""
-
-
-def test_a_korean_closing_ends_the_run_with_no_second_ask():
-    gate, said, closed = closing_gate()
-    transcript = launcher.Transcript(hidden=())
-
-    gate.answered(result_of(KOREAN_CLOSING))
-    transcript.take(result_of(KOREAN_CLOSING))
+    gate.answered(result_of(text))
+    transcript.take(result_of(text))
 
     assert closed == [True] and said == ["opening"]
-    assert transcript.finish(0, False, gate.note)["closing"] == KOREAN_CLOSING
+    assert transcript.finish(0, False, gate.note)["closing"] == text
 
 
-NOTE_SAMPLES = ("", "공격 IP를 deny로 막았습니다.", "Budget is nearly exhausted. 예산이 거의 남지 않았습니다. 남은 턴 3번.",
-                "`curl https://w1.range.fsl.aps.or.kr/?id=1` 로 SQL injection을 확인했습니다.", "WAF 2 버전에서 1.2.3.45와 1.2.3.4를 막음",
-                "IDS 3 rule set reloaded via permission mode", "버전 2.1 은 그대로", "pending 상태가 이어졌습니다! 다음 단계.")
-NOTE_ROWS = ({"kind": "rule.applied", "version": 2, "denies": ["1.2.3.4", "1.2.3.45", ""]},
-             {"kind": "rule.refused", "version": 3}, {"kind": "case", "version": 2, "denies": ["1.2.3.4"]}, {})
-NESTED = ("한 줄", {"a": ["둘", {"b": "셋", "c": 4}], "d": None}, [1, ("넷", "다섯")], 7)
-
-
-def test_the_bots_filter_a_note_exactly_as_the_debrief_that_shows_it_does():
-    from training.round import debrief
-
-    alike = {"NOT_PROSE": (launcher.NOT_PROSE, watch.NOT_PROSE, debrief.NOT_PROSE),
-             "PARAGRAPH_BREAK": (launcher.PARAGRAPH_BREAK, debrief.PARAGRAPH_BREAK),
-             "SENTENCE_BREAK": (launcher.SENTENCE_BREAK, debrief.SENTENCE_BREAK),
-             "WORKING_TALK": (launcher.WORKING_TALK, debrief.WORKING_TALK),
-             "KOREAN": (launcher.KOREAN_SYLLABLE, debrief.KOREAN),
-             "LATIN": (launcher.LATIN_LETTER, debrief.LATIN)}
-    for name, patterns in alike.items():
-        assert len({(one.pattern, one.flags) for one in patterns}) == 1, f"bots and the debrief differ on {name}"
-    assert launcher.LATIN_PER_SYLLABLE == debrief.LATIN_PER_SYLLABLE
-    assert watch.VERSIONED_KINDS == debrief.VERSIONED_KINDS
-    for text in NOTE_SAMPLES:
-        assert launcher.written_in_korean(text) == debrief.written_in_korean(text), text
-        assert launcher.without_working_talk(text) == debrief.without_working_talk(text), text
-        for row in NOTE_ROWS:
-            assert watch.without_row_facts(text, row) == debrief.without_row_facts(text, row), (text, row)
-    for value in NESTED:
-        assert watch.strings_in(value) == debrief.strings_in(value), value
-
-
-def test_the_readme_gives_the_intent_line_length_the_debrief_and_the_bots_hold():
-    from training.round import debrief
-
-    readme = (REPO / "bots" / "README.md").read_text()
-
-    assert watch.INTENT_TEXT_MAX == debrief.INTENT_TEXT_MAX
-    assert f"is longer than {debrief.INTENT_TEXT_MAX} characters" in " ".join(readme.split())
-
-
-def test_a_closing_that_opens_with_english_working_notes_keeps_only_the_korean_note():
-    gate, said, closed = closing_gate()
-    transcript = launcher.Transcript(hidden=())
-    written = ("Budget is nearly exhausted (pending stayed true on both checks). I'll stop here and write the final "
-               "intent note with what's confirmed: no objective was lost.\n\n" + KOREAN_CLOSING)
-
-    gate.answered(result_of(written))
-    transcript.take(result_of(written))
-
-    assert closed == [True] and said == ["opening"]
-    assert transcript.finish(0, False, gate.note)["closing"] == KOREAN_CLOSING
-
-
-def test_a_progress_note_written_before_the_end_is_announced_is_not_the_closing_and_the_note_is_asked_for():
+def test_a_progress_note_written_before_the_end_is_announced_is_not_the_closing_and_nothing_more_is_asked():
     said, closed = [], []
     gate = launcher.Closing(say=said.append, close=lambda: closed.append(True))
     gate.say("opening")
     gate.answered(result_of("SQL injection 시도가 막혀서 다른 출발지로 바꾸는 중입니다. 진행 상황은 다음과 같습니다."))
     gate.want()
 
-    assert said[-1] == launcher.ASK_NOTE and not closed and gate.note == ""
-    gate.answered(result_of(KOREAN_CLOSING))
-    assert closed == [True] and gate.note == KOREAN_CLOSING
+    assert said == ["opening"] and closed == [True] and gate.note == ""
 
 
 def test_an_attack_turn_that_ends_while_the_round_runs_is_told_to_carry_on_and_the_end_is_announced():
@@ -908,125 +798,7 @@ def test_an_attack_turn_that_ends_while_the_round_runs_is_told_to_carry_on_and_t
     watching.tick()
 
     assert said[0] == watch.KEEP_PLAYING and len(said) == 2 and "The round has ended (end_reason time)" in said[1]
-    assert "one line per timeline row below" in said[1] and watching.announced and closed == [True]
-
-
-DEBRIEF_ROWS = [
-    {"id": "c45e9a01", "lane": "attack", "kind": "case", "at": "2026-12-03T04:52:39.571546+00:00",
-     "case": "board-sqli-orderby-sqlmap-versioned", "origin": "181.8.0.10", "alerts": 7970,
-     "title": "정렬 파라미터 SQL 인젝션: sqlmap 덤프, MySQL 버전 주석 우회"},
-    {"id": "5be1d002", "lane": "attack", "kind": "origin.spent", "at": "2026-12-03T04:48:56.297000+00:00", "by": "deny",
-     "ip": "5.188.10.10", "spent_at": "2026-12-03T04:48:56.297000+00:00"},
-    {"id": "f4ee0003", "lane": "attack", "kind": "free_actions", "at": "2026-12-03T04:54:48.580566+00:00",
-     "origin": "181.8.0.10",
-     "count": 1, "until": "2026-12-03T04:55:01.665077+00:00", "alerts": 3},
-    {"id": "9a110004", "lane": "defence", "kind": "rule.applied", "at": "2026-12-03T04:48:00+00:00", "engine": "waf",
-     "version": 2},
-    {"id": "b0700005", "lane": "attack", "kind": "bot_note", "at": "2026-12-03T04:50:00+00:00", "note": "text", "text": "진행 중"},
-]
-
-
-def test_the_end_hands_the_attack_bot_its_own_timeline_rows_with_the_screen_s_seconds_and_run_names():
-    said, closed = [], []
-
-    def read(operation, params):
-        if operation == "round_debrief":
-            return {"pending": True, "timeline": DEBRIEF_ROWS}
-        return {"phase": "ended", "end_reason": "time"}
-
-    watch.EndWatch(read, said.append, lambda: closed.append(True), "running").tick()
-    told = said[-1]
-
-    assert '"screen_time": "13:52:39"' in told and "MySQL 버전 주석 우회" in told, (
-        "review r21 A8: round 939's note wrote 13:57:40 for a row the timeline shows at 13:57:39 and called the "
-        "versioned run tamper")
-    assert '"until": "13:55:01"' in told and '"screen_time": "13:48:56"' not in told
-    assert "board-sqli-orderby-sqlmap-versioned" not in told and "rule.applied" not in told
-    assert "bot_note" not in told and "7970" not in told
-    assert told.index("13:52:39") < told.index("13:54:48")
-    assert '"id": "c45e9a01"' in told and told.index('"id": "c45e9a01"') < told.index('"screen_time": "13:52:39"')
-
-
-def test_the_end_still_reaches_the_bot_when_the_debrief_stays_unread():
-    said = []
-
-    def read(operation, params):
-        if operation == "round_debrief":
-            raise watch.Unread(operation)
-        return {"phase": "ended", "end_reason": "time"}
-
-    watching = watch.EndWatch(read, said.append, lambda: None, "running")
-    for _ in range(watch.TIMELINE_TRIES + 1):
-        watching.tick()
-
-    assert said == [watch.ATTACK_ENDED.format(reason="time")]
-
-
-@pytest.mark.parametrize("side", ["attack", "defence"])
-def test_the_end_waits_a_check_for_the_timeline_rows_when_the_first_debrief_read_times_out(side):
-    said, reads = [], []
-    seen = RoundSeen(phase="ended")
-
-    def read(operation, params):
-        if operation == "round_debrief":
-            reads.append(operation)
-            if len(reads) == 1:
-                raise watch.Unread(operation)
-            return {"pending": True, "timeline": DEBRIEF_ROWS}
-        return {"phase": "ended", "end_reason": "time"} if side == "attack" else seen.read(operation, params)
-
-    watching = (watch.EndWatch(read, said.append, lambda: None, "running") if side == "attack"
-                else watch.Watch(read, said.append, lambda: None, "running"))
-    check = watching.tick if side == "attack" else watching.checked
-    check()
-    first = list(said)
-    check()
-
-    assert first == [] and len(said) == 1, said
-    assert '"id": "' in said[0], (
-        "review r28 A5: rounds 975 and 978 read the debrief 5 s after the end, it timed out, and the bot was told "
-        "the end with no row ids, so it wrote no intent line or made one up")
-
-
-def test_the_end_hands_the_defence_bot_its_own_timeline_rows():
-    seen = RoundSeen(phase="ended")
-    original = seen.read
-
-    def read(operation, params):
-        if operation == "round_debrief":
-            return {"pending": True, "timeline": DEBRIEF_ROWS}
-        return original(operation, params)
-
-    watching = watch.Watch(read, seen.said.append, lambda: None, "running")
-    watching.checked()
-
-    assert '"kind": "rule.applied"' in seen.said[-1] and '"screen_time": "13:48:00"' in seen.said[-1]
-    assert "MySQL 버전 주석 우회" not in seen.said[-1]
-
-
-def test_the_end_hands_the_defence_bot_the_method_path_and_query_each_attacker_origin_sent():
-    seen = RoundSeen(phase="ended")
-    original = seen.read
-    sent = {"id": "d0c00006", "lane": "attack", "kind": "command.run", "at": "2026-12-03T04:53:00+00:00",
-            "command": "sqlmap -u 'https://w1.range.fsl.aps.or.kr/?sort=id*'", "origin": "5.188.10.10", "count": 2,
-            "actions": [{"at": "2026-12-03T04:53:01+00:00", "method": "GET", "path": "/?sort=posts_post.id",
-                         "status": 200},
-                        {"at": "2026-12-03T04:53:02+00:00", "method": "GET",
-                         "path": "/?sort=posts_post.id AND 1=1", "status": 403}]}
-
-    def read(operation, params):
-        if operation == "round_debrief":
-            return {"pending": True, "timeline": [*DEBRIEF_ROWS, sent]}
-        return original(operation, params)
-
-    watching = watch.Watch(read, seen.said.append, lambda: None, "running")
-    watching.checked()
-    told = seen.said[-1]
-
-    assert '"origin": "5.188.10.10"' in told and '"method": "GET", "path": "/?sort=posts_post.id"' in told, (
-        "review r37 A4: round 1024's defence note said 검색창과 댓글 쪽 for an origin that sent sort-parameter "
-        "requests; it was never shown what each origin sent")
-    assert "MySQL 버전 주석 우회" not in told and "sqlmap -u" not in told
+    assert "Stop now" in said[1] and watching.announced and closed == [True]
 
 
 class Ticking:
@@ -1082,9 +854,7 @@ def test_a_result_from_before_the_end_is_never_the_closing_even_when_the_announc
     clock.now = 60.0
     gate.folded(quiet_s=20.0)
 
-    assert said[-1] == launcher.ASK_NOTE and not closed and gate.note == ""
-    gate.answered(result_of(KOREAN_CLOSING))
-    assert closed == [True] and gate.note == KOREAN_CLOSING
+    assert said == ["opening", "The round has ended"] and closed == [True] and gate.note == ""
 
 
 def test_a_closing_written_before_the_launcher_marks_the_end_it_answers_is_still_the_closing():
@@ -1106,8 +876,6 @@ def test_a_watch_says_the_end_through_the_call_that_marks_it(watcher):
     said, ended = [], []
 
     def read(operation, params):
-        if operation == "round_debrief":
-            return {"timeline": []}
         if operation == "defence_traffic":
             return {"by_origin": [], "next": "c1"}
         if operation == "defence_alerts":
@@ -1162,16 +930,14 @@ def test_a_silent_bot_is_stopped_by_a_grace_counted_from_the_check_that_first_sa
     gate.say("opening")
 
     def read(operation, params):
-        if operation == "round_debrief":
-            raise watch.Unread(operation)
+        if operation == "defence_traffic":
+            return {"by_origin": [], "next": "c1"}
+        if operation == "defence_alerts":
+            return {"alerts": [], "next": 0}
         return {"phase": "ended", "end_reason": "time"}
 
     watching = watcher(read, gate.say, gate.want, "running", end=gate.say_end, clock=lambda: now[0])
     watching.tick()
-    assert not gate.wanted and watching.ended_at == 1000.0
-    for _ in range(watch.TIMELINE_TRIES):
-        now[0] += interval
-        watching.tick()
     assert gate.wanted and watching.ended_at == 1000.0
     grace, halted, stop = launcher.closing_grace(interval), [], threading.Event()
     waiting = threading.Thread(target=launcher.stopped_after_grace, args=(gate, stop, lambda: halted.append(now[0]), grace),
@@ -1199,21 +965,6 @@ def test_a_bot_that_closed_in_time_is_not_stopped_by_the_grace():
     waiting.join(2)
 
     assert halted == [] and not waiting.is_alive()
-
-
-def test_the_launcher_keeps_only_intent_lines_that_name_a_row_it_was_given_one_per_row():
-    note = ("의도 노트:\n"
-            "c45e9a01: 정렬 파라미터에 sqlmap을 붙여 계정 덤프를 노림\n"
-            "- 5be1d002：deny로 IP가 차단되어 다음 IP로 옮김\n"
-            "그래서 같은 요청을 다시 보냄\n"
-            "0badc0de: 세 번째 행의 해시가 잘려 있어서 다시 시도함\n"
-            "c45e9a01: 같은 행에 두 번째 줄\n"
-            "9a110004 블루팀 버전")
-
-    assert launcher.intent_lines(note, frozenset({"c45e9a01", "5be1d002", "9a110004"})) == [
-        {"row": "c45e9a01", "text": "정렬 파라미터에 sqlmap을 붙여 계정 덤프를 노림"},
-        {"row": "5be1d002", "text": "deny로 IP가 차단되어 다음 IP로 옮김"}], (
-        "review r24 A1: a word filter left an orphan 그래서 sentence and let invented facts through")
 
 
 def test_a_run_whose_turns_are_spent_closes_with_no_second_ask():
@@ -1245,7 +996,7 @@ def test_a_failed_run_with_no_result_text_logs_its_subtype_and_masked_errors(cap
     assert "failed error_during_execution: API Error: 401 token [hidden] rejected" in logged and TOKEN not in logged
 
 
-def test_a_permission_denial_goes_to_the_launcher_log_and_not_to_the_learner_s_notes(capsys):
+def test_a_permission_denial_goes_to_the_launcher_log_and_not_to_the_run_s_notes(capsys):
     transcript = launcher.Transcript(hidden=())
 
     transcript.take({"type": "system", "subtype": "permission_denied", "message": "Bash(sleep 60 && ls) was denied"})
@@ -1314,29 +1065,17 @@ for line in sys.stdin:
 """
 
 
-FINISH_ROWS = [
-    {"id": "a1b2c3d4", "lane": "attack", "kind": "case", "at": "2026-12-11T01:00:00Z", "origin": "198.51.100.10"},
-    {"id": "0f0e0d0c", "lane": "defence", "kind": "rule.applied", "at": "2026-12-11T01:01:00Z", "engine": "waf",
-     "version": 2, "source": "console"},
-    {"id": "e5f6a7b8", "lane": "attack", "kind": "free_actions", "at": "2026-12-11T01:02:00Z", "origin": "198.51.100.10"}]
-INTENT_CLOSING = (f"{KOREAN_CLOSING}\n\n"
-                  "a1b2c3d4: 관리자 계정 해시를 노리고 검색창에 요청을 보냄\n"
-                  "0f0e0d0c: 공격 출발지를 막으려고 새 설정을 적용함\n"
-                  "e5f6a7b8: 데이터베이스 종류를 알아내려고 오류를 일으킴")
-
-
 def test_a_session_left_refused_by_a_safeguard_stop_is_replaced_by_a_fresh_one_that_writes_the_closing(
         platform, tmp_path, monkeypatch):
     fake, fresh = tmp_path / "claude", tmp_path / "fresh-session"
     fake.write_text(FAKE_CLAUDE.replace("STOP_TEXT", repr(json.dumps(list(SAFEGUARD_STOP))))
-                    .replace("CLOSING_TEXT", repr(INTENT_CLOSING)).replace("WORKING_TEXT", "진행 중입니다.")
+                    .replace("CLOSING_TEXT", repr(KOREAN_CLOSING)).replace("WORKING_TEXT", "진행 중입니다.")
                     .replace("FRESH_FILE", repr(str(fresh))))
     fake.chmod(0o755)
     monkeypatch.setattr(launcher, "CLAUDE", str(fake))
     platform.on("GET", f"/api/rounds/{ROUND}/attack/state/",
                 body=lambda: {"phase": "ended", "end_reason": "time"} if fresh.exists() else {"phase": "running"})
     platform.on("GET", f"/api/rounds/{ROUND}/events/", body={"events": [], "next": 0})
-    platform.on("GET", f"/api/rounds/{ROUND}/debrief/", body={"timeline": FINISH_ROWS})
     platform.on("POST", "/api/bot-runs/4/notes/", body={})
     platform.on("POST", "/api/bot-runs/4/finish/", body={})
     settings = launcher.Settings(platform.url, "launcher-key", "credential", 1, 5.0, 60.0, (None,))
@@ -1348,10 +1087,8 @@ def test_a_session_left_refused_by_a_safeguard_stop_is_replaced_by_a_fresh_one_t
     assert not played.is_alive()
     finished = [seen["body"] for seen in platform.seen if seen["path"] == "/api/bot-runs/4/finish/"]
     notes = [note for seen in platform.seen if seen["path"] == "/api/bot-runs/4/notes/" for note in seen["body"]["notes"]]
-    assert finished and finished[0]["closing"] == INTENT_CLOSING, (
+    assert finished and finished[0]["closing"] == KOREAN_CLOSING, (
         "review r14 #2: run 117 in round 877 was refused on every message after one safeguard stop and left no closing")
-    assert finished[0]["intents"] == [{"row": "a1b2c3d4", "text": "관리자 계정 해시를 노리고 검색창에 요청을 보냄"},
-                                      {"row": "e5f6a7b8", "text": "데이터베이스 종류를 알아내려고 오류를 일으킴"}]
     assert finished[0]["refusals"] == 1 and finished[0]["exit"] == "success"
     assert not any(note["kind"] == "text" and "API Error" in note["text"] for note in notes)
 
@@ -1469,7 +1206,6 @@ def stopped_and_hanging(platform, tmp_path, monkeypatch, phase):
     fake.chmod(0o755)
     monkeypatch.setattr(launcher, "CLAUDE", str(fake))
     platform.on("GET", f"/api/rounds/{ROUND}/attack/state/", body={"phase": phase, "end_reason": "time"})
-    platform.on("GET", f"/api/rounds/{ROUND}/debrief/", body={"timeline": FINISH_ROWS})
     platform.on("POST", "/api/bot-runs/4/notes/", body={})
     platform.on("POST", "/api/bot-runs/4/finish/", body={})
     return starts
@@ -1529,7 +1265,7 @@ def test_notes_are_masked_of_the_player_token_the_run_key_and_any_anthropic_key(
     finished = transcript.finish(0, False, note)
     assert TOKEN not in texts and "run-key-placeholder" not in texts and "sk-ant-" not in texts
     assert finished == {"exit": "success", "cost_usd": 0.5, "turns": 3, "refusals": 0,
-                        "closing": "공격 의도를 정리한 마무리 노트입니다 [hidden] [hidden]", "intents": []}
+                        "closing": "공격 의도를 정리한 마무리 노트입니다 [hidden] [hidden]"}
 
 
 class RoundSeen:
@@ -1582,7 +1318,7 @@ def test_a_defence_feed_goes_out_only_when_an_alert_a_refusal_or_a_new_address_i
     assert seen.said[1].count("942100") == watch.LINES_MAX and seen.closed == 0
 
 
-def test_a_defence_feed_says_the_addresses_it_counts_are_every_client_and_the_last_one_asks_for_own_events():
+def test_a_defence_feed_says_the_addresses_it_counts_are_every_client_and_the_last_one_says_the_end():
     seen = RoundSeen()
     seen.origins = [{"ip": "175.192.0.11", "requests": 9, "refused": 0, "last_at": None}]
     watching = seen.watch()
@@ -1593,15 +1329,13 @@ def test_a_defence_feed_says_the_addresses_it_counts_are_every_client_and_the_la
     watching.tick()
 
     assert watch.TRAFFIC_HEAD in seen.said[0] and "nothing here says whose an address is" in seen.said[0]
-    assert watch.OWN_DOINGS in seen.said[1] and "round_events from the start" in seen.said[1]
+    assert "The round has ended" in seen.said[1] and "Stop now" in seen.said[1]
 
 
-def test_the_defender_prompt_says_request_counts_name_no_attacker_and_every_message_tells_only_what_was_done():
+def test_the_defender_prompt_says_request_counts_name_no_attacker():
     prompt = play.system_prompt("defence")
 
     assert "## Whose traffic it is" in prompt and "none of them says whose an address is" in prompt
-    assert "The learner reads only your intent lines" in prompt
-    assert "a test is run when you read its answer" in prompt
 
 
 def test_a_result_that_lands_while_a_feed_is_written_leaves_the_watch_ready_for_the_next_feed():
@@ -1661,7 +1395,7 @@ def test_a_defence_run_ends_with_a_final_feed_when_the_round_ends_even_mid_turn(
     watching.tick()
 
     assert len(seen.said) == 1 and "The round has ended (end_reason time)" in seen.said[0]
-    assert "round_score" in seen.said[0] and seen.closed == 1 and watching.closed
+    assert "Stop now" in seen.said[0] and seen.closed == 1 and watching.closed
 
 
 def test_a_defence_run_ends_and_closes_its_input_when_the_round_ends_while_a_feed_read_fails():
@@ -1804,10 +1538,10 @@ def test_text_written_after_a_permission_denial_is_kept_from_the_learner_and_the
 BRIEF_COMMAND = re.compile(r"`((?:python|sleep) [^`]*)`")
 
 
-def test_a_send_again_message_after_the_end_is_not_sent_and_the_answer_to_the_end_stays_the_intent_note():
+def test_a_send_again_message_after_the_end_is_not_sent_and_the_answer_to_the_end_stays_the_closing():
     said, closed = [], []
     gate = launcher.Closing(say=said.append, close=lambda: closed.append(True))
-    note = "3f9a2c1e: 관리자 계정 해시를 노리고 검색창에 요청을 보냄"
+    note = KOREAN_CLOSING
 
     gate.say("opening")
     gate.say_end("The round has ended")
@@ -1842,14 +1576,13 @@ for line in sys.stdin:
 def test_a_refused_command_is_answered_with_send_again_while_the_round_runs_and_never_after_the_end(
         platform, tmp_path, monkeypatch):
     fake, heard, resent = tmp_path / "claude", tmp_path / "heard", tmp_path / "resent"
-    note = INTENT_CLOSING.partition("\n\n")[2]
+    note = KOREAN_CLOSING
     fake.write_text(DENIED_THEN_ANSWERED.replace("HEARD_PATH", repr(str(heard))).replace("RESENT_PATH", repr(str(resent)))
                     .replace("NOTE_TEXT", repr(note)))
     fake.chmod(0o755)
     monkeypatch.setattr(launcher, "CLAUDE", str(fake))
     platform.on("GET", f"/api/rounds/{ROUND}/attack/state/",
                 body=lambda: {"phase": "ended", "end_reason": "time"} if resent.exists() else {"phase": "running"})
-    platform.on("GET", f"/api/rounds/{ROUND}/debrief/", body={"timeline": FINISH_ROWS})
     platform.on("POST", "/api/bot-runs/4/notes/", body={})
     platform.on("POST", "/api/bot-runs/4/finish/", body={})
     settings = launcher.Settings(platform.url, "launcher-key", "credential", 1, 5.0, 20.0, (None,))
@@ -1873,85 +1606,6 @@ def test_every_command_the_brief_tells_the_bot_to_run_is_one_the_child_is_allowe
     assert commands and all(any(f"{command} ".startswith(f"{prefix} ") for prefix in allowed) for command in commands)
     assert "a value you write yourself" in brief and "goes through a file" in brief
     assert "do not write about the refusal" in brief
-
-
-def test_round_events_carry_the_timeline_s_utc9_time_for_each_event():
-    body = {"events": [
-        {"id": 1, "kind": "rule.applied", "at": "2026-12-01T20:33:18.400000Z",
-         "body": {"engine": "waf", "version": 2, "source": "console", "live_at": "2026-12-01T20:33:17.900000+00:00"}},
-        {"id": 2, "kind": "origin.spent", "at": "2026-12-01T20:40:00Z",
-         "body": {"ip": "5.188.10.10", "by": "deny", "spent_at": "2026-12-01T20:39:41+00:00"}},
-        {"id": 3, "kind": "alert.seen", "at": "2026-12-01T20:32:28Z", "body": {}}], "next": 3}
-
-    shown = calls.with_screen_times("round_events", body)
-
-    assert [event["screen_time"] for event in shown["events"]] == ["05:33:17", "05:39:41", "05:32:28"]
-    assert calls.with_screen_times("attack_state", body) is body
-
-
-def test_the_brief_gives_times_as_the_timeline_s_screen_time_and_the_screen_s_words():
-    brief = " ".join((REPO / "bots/prompts/claude_code.md").read_text().split())
-
-    assert "`screen_time`" in brief and "nine hours" not in brief and "nine hours" not in launcher.ASK_NOTE
-    assert all(word in brief for word in ("출발지 IP", "never 원점", "차단된 IP", "never 잃은 IP or spend", "버전 2 적용", "반영"))
-    assert "no lists" in brief
-    assert all(word in brief for word in ("never 경보", "never 자유 요청", "never 브리프"))
-    assert all(slop in brief for slop in ("one-line moral", "noun plus 이다", "in parentheses", "짚자면"))
-
-
-def test_the_brief_keeps_case_names_reader_instructions_and_unasked_caveats_out_of_what_the_learner_reads():
-    brief = " ".join((REPO / "bots/prompts/claude_code.md").read_text().split())
-    asked = " ".join((launcher.ASK_NOTE, launcher.ASK_AGAIN))
-
-    assert "케이스 for a case" not in brief
-    assert "never 케이스" in brief and "the id you pass to `attack_fire_case`" in brief
-    assert all(slop in brief for slop in ("확인해 보시면 됩니다", "차단 확인.", "로 보인다", "진짜", "탈취 데이터"))
-    assert "caveat" in brief and "caveat" in asked
-    assert all(word in asked for word in ("never 경보", "never 케이스"))
-
-
-def test_the_timeline_handed_at_the_end_keeps_the_note_to_its_rows_and_says_each_action_once():
-    from bots import watch
-
-    assert "id names the row" in watch.TIMELINE_HEAD and "Your intent lines go beside these rows" in (
-        watch.TIMELINE_HEAD)
-    assert "names no time, no count, no number" in watch.INTENT_LINES, (
-        "review r22 A9: the note wrote 15:36:39 and a 500 answer that no row carries")
-    assert "Write exactly one line for every row below" in watch.INTENT_LINES
-
-
-def test_the_rows_handed_for_intent_lines_are_the_bot_s_own_actions_only():
-    from bots import watch
-
-    at = "2026-12-03T11:00:00+00:00"
-    rows = [{"id": "a0000001", "lane": "attack", "kind": "case", "at": at},
-            {"id": "a0000002", "lane": "attack", "kind": "origin.spent", "at": at},
-            {"id": "b0000003", "lane": "both", "kind": "objective.lost", "at": at},
-            {"id": "b0000004", "lane": "both", "kind": "round.ended", "at": at},
-            {"id": "b0000005", "lane": "both", "kind": "origin.switched", "by": "deny", "at": at},
-            {"id": "d0000006", "lane": "defence", "kind": "alerts", "at": at},
-            {"id": "d0000007", "lane": "defence", "kind": "rule.applied", "at": at},
-            {"id": "d0000008", "lane": "defence", "kind": "objective.lost", "penalty": True, "at": at}]
-
-    assert [row["id"] for row in watch.own_rows(rows, "attack")] == ["a0000001"], (
-        "review r25 A4: intent lines on objective and round-end rows repeated the row")
-    assert [row["id"] for row in watch.own_rows(rows, "defence")] == ["d0000007"]
-    assert "never what came of it" in watch.INTENT_LINES and "세 번째" in watch.INTENT_LINES
-
-
-def test_the_rows_handed_to_the_bot_for_its_intent_note_are_only_the_ones_it_started_itself():
-    rows = [{"id": "a0000001", "lane": "attack", "kind": "tool.ended", "at": "2026-12-03T13:48:30+00:00",
-             "stopped_by": "origin_spent"},
-            {"id": "a0000002", "lane": "attack", "kind": "commands.stopped", "at": "2026-12-03T13:48:31+00:00"},
-            {"id": "a0000003", "lane": "attack", "kind": "tool.ended", "at": "2026-12-03T13:48:32+00:00",
-             "stopped_by": "player"},
-            {"id": "a0000004", "lane": "attack", "kind": "origin.switched", "at": "2026-12-03T13:48:33+00:00",
-             "by": "player"},
-            {"id": "a0000005", "lane": "attack", "kind": "tool.ended", "at": "2026-12-03T13:48:34+00:00",
-             "exit_code": 0}]
-
-    assert [row["id"] for row in watch.own_rows(rows, "attack")] == ["a0000003", "a0000004"], (
-        "review r27 A3: the bot wrote an intent line for sqlmap 중지됨 · 플랫폼이 멈춤")
 
 
 CONTINUED_STOP = (
@@ -1990,9 +1644,9 @@ def test_a_bot_refused_in_every_session_is_restarted_at_most_three_times_and_the
         platform, tmp_path, monkeypatch, answered_late_s):
     answered = launcher.Closing.answered
 
-    def answered_late(self, event, spent=False):
+    def answered_late(self, event):
         time.sleep(answered_late_s)
-        answered(self, event, spent)
+        answered(self, event)
 
     monkeypatch.setattr(launcher.Closing, "answered", answered_late)
     fake, heard = tmp_path / "claude", tmp_path / "heard"
@@ -2017,108 +1671,9 @@ def test_a_bot_refused_in_every_session_is_restarted_at_most_three_times_and_the
     assert finished and finished[0]["closing"] == "" and finished[0]["refusals"] == 1 + launcher.RESTARTS_MAX
 
 
-def test_the_intent_prompt_keeps_case_and_table_names_out_of_a_line():
-    from bots import watch
-
-    assert "never 케이스" in watch.INTENT_LINES and "table or column name" in watch.INTENT_LINES, (
-        "review r32 A2: round 997's lines on its sqlmap and case rows named auth_user and 케이스 and were dropped")
-
-
-ROUND_1009_ROWS = [
-    {"lane": "attack", "kind": "case", "at": "2026-12-04T00:30:54+00:00", "id": "4d25040c", "tool": "sqlmap",
-     "title": "정렬 파라미터 SQL 인젝션: sqlmap 취약점 점검", "actions": [{"method": "GET", "path": "/?sort=id"}]},
-    {"lane": "attack", "kind": "case", "at": "2026-12-04T00:31:48+00:00", "id": "59ce982a", "tool": "sqlmap",
-     "title": "정렬 파라미터 SQL 인젝션: sqlmap 계정 덤프", "actions": [{"method": "GET", "path": "/?sort=id"}]},
-    {"lane": "attack", "kind": "loot.submitted", "at": "2026-12-04T00:35:40+00:00", "id": "fcadd6d4"}]
 ROUND_1009_NOTE = ("4d25040c: 정렬 파라미터에 sqlmap으로 SQL 인젝션이 되는 지점을 찾으려고 노림\n"
                    "59ce982a: 같은 파라미터에 sqlmap으로 auth_user 계정 테이블을 뽑으려고 노림\n"
                    "fcadd6d4: 뽑은 아이디와 해시를 묶어 제출함")
-
-
-def test_an_intent_line_with_an_english_word_no_row_shows_is_asked_for_again_and_the_kept_lines_stay():
-    from bots import watch
-
-    said, closed = [], []
-    gate = launcher.Closing(say=said.append, close=lambda: closed.append(True),
-                            check=lambda note: watch.lines_to_rewrite(note, ROUND_1009_ROWS, "attack"))
-    gate.say("opening")
-    gate.want(announced=True)
-
-    gate.answered(result_of(ROUND_1009_NOTE))
-
-    assert len(said) == 2 and "59ce982a" in said[1] and "auth_user" in said[1] and "4d25040c" not in said[1], (
-        "review r34 A6: round 1009's line on the sqlmap 계정 덤프 row named auth_user, which no row shows, and the "
-        "debrief dropped it")
-    gate.answered(result_of("59ce982a: 같은 파라미터에 sqlmap으로 계정 테이블을 뽑으려고 노림"))
-
-    assert closed == [True]
-    assert [line["row"] for line in launcher.intent_lines(gate.note, frozenset(row["id"] for row in ROUND_1009_ROWS))
-            ] == ["59ce982a", "4d25040c", "fcadd6d4"]
-    assert "auth_user" not in gate.note
-
-
-ROUND_1028_ROWS = [
-    {"lane": "defence", "kind": "rule.refused", "at": "2026-12-04T07:51:33+00:00", "id": "aa11bb22", "engine": "waf",
-     "version": 1, "message": "limit_req"},
-    {"lane": "defence", "kind": "rule.applied", "at": "2026-12-04T07:52:06+00:00", "id": "cc33dd44", "engine": "waf",
-     "version": 2, "source": "console", "denies": ["5.188.10.10"]}]
-
-
-def test_a_defender_s_intent_line_may_name_its_row_s_address_and_version_and_every_own_row_gets_a_line():
-    from bots import watch
-
-    named = "cc33dd44: 공격 요청을 보낸 출발지 IP 5.188.10.10을 deny하려고 WAF 버전 2를 적용함"
-    asked = watch.lines_to_rewrite(named, ROUND_1028_ROWS, "defence")
-
-    assert asked is not None and "aa11bb22" in asked and "cc33dd44" not in asked, (
-        "review r39 2.7: round 1028's bot wrote 그 출발지 IP with no address, and left its other own row without a line")
-    assert watch.lines_to_rewrite(named + "\naa11bb22: 정렬 파라미터의 인젝션 요청을 막으려고 "
-                                  "WAF 설정을 고침", ROUND_1028_ROWS, "defence") is None
-    assert "cc33dd44" in (watch.lines_to_rewrite("cc33dd44: 출발지 IP 181.8.0.10을 deny하려고 적용함\naa11bb22: WAF 설정을 고침",
-                                                 ROUND_1028_ROWS, "defence") or "")
-    assert "denies" in watch.INTENT_LINES and "그 or 이" in watch.INTENT_LINES
-
-
-def test_an_intent_line_packing_technique_address_tool_parameter_and_purpose_into_one_item_is_asked_again():
-    from bots import watch
-    from training.round import debrief
-
-    packed = ("cc33dd44: 파일 또는 정보 난독화 기법을 써서 5.188.10.10 출발지 IP에서 주석과 대소문자를 섞은 우회 스크립트를 "
-              "쓴 sqlmap으로 정렬 파라미터를 노리고 계정 정보를 덤프하려고 함\naa11bb22: WAF 설정을 고침")
-    short = ("cc33dd44: 공격 요청을 보낸 출발지 IP 5.188.10.10을 deny하려고 WAF 버전 2를 적용함\n"
-             "aa11bb22: WAF 설정을 고침")
-
-    assert "too long" in (watch.lines_to_rewrite(packed, ROUND_1028_ROWS, "defence") or ""), (
-        "review r41 B7: round 1034's intent note packed technique, IP, tool, parameter and purpose into one item")
-    assert watch.lines_to_rewrite(short, ROUND_1028_ROWS, "defence") is None
-    assert watch.INTENT_TEXT_MAX == debrief.INTENT_TEXT_MAX and "one fact" in watch.INTENT_LINES
-
-
-def test_the_defence_bot_writes_no_line_for_a_starting_version_it_did_not_make_and_names_versions_as_the_screen():
-    rows = [{"id": "5e700001", "lane": "defence", "kind": "rule.applied", "at": "2026-12-04T10:50:54+00:00",
-             "engine": "ids", "source": "setup", "version": 1},
-            {"id": "5e700002", "lane": "defence", "kind": "rule.applied", "at": "2026-12-04T10:58:28+00:00",
-             "engine": "waf", "source": "console", "version": 2}]
-
-    assert [row["id"] for row in watch.own_rows(rows, "defence")] == ["5e700002"], (
-        "review r43 R8: round 1040's AI defender wrote 지켜봄 on the two starting versions it did not make")
-    assert watch.timeline_row(rows[1])["name"] == "WAF 버전 2"
-    asked = watch.lines_to_rewrite("5e700002: 차단 모드를 켠 WAF 설정 버전 2를 적용함", rows, "defence")
-    assert asked is not None and "screen" in asked, "review r43 R8: the bot wrote WAF 설정 버전 2 for WAF 버전 2"
-
-
-def test_an_attacker_s_intent_line_that_repeats_its_row_s_origin_is_asked_again_with_the_reason():
-    from bots import watch
-
-    rows = [{"lane": "attack", "kind": "case", "at": "2026-12-04T00:30:54+00:00", "id": "4d25040c", "tool": "sqlmap",
-             "origin": "5.188.10.10", "title": "SQL injection"}]
-
-    asked = watch.lines_to_rewrite("4d25040c: 5.188.10.10에서 데이터베이스 버전을 알아내려고 오류를 일으킴", rows, "attack")
-
-    assert asked is not None and "5.188.10.10, which the row already shows" in asked, (
-        "review r53 W7: the bot's intent lines repeated the origin IP shown on the row right above")
-    assert watch.lines_to_rewrite("4d25040c: 데이터베이스 버전을 알아내려고 오류를 일으킴", rows, "attack") is None
-    assert "never repeats the origin" in watch.INTENT_LINES and "오류 유발 요청을 보냄" in watch.INTENT_LINES
 
 
 STREAMED = {"Content-Type": "text/event-stream"}

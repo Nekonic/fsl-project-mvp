@@ -19,8 +19,7 @@ import requests
 
 from bots import play, rest, signin, tools
 from bots.relay import Relay
-from bots.watch import (INTENT_LINE, INTENT_LINES, NOT_PROSE, TIMELINE_ROWS_MAX, EndWatch, SeatGone, Unread, Watch,
-                        interval_of, lines_to_rewrite, next_start, own_rows)
+from bots.watch import EndWatch, SeatGone, Unread, Watch, interval_of, next_start
 
 PLATFORM_VARIABLE = "CR_PLATFORM_URL"
 KEY_FILE_VARIABLE = "CR_BOT_LAUNCHER_KEY_FILE"
@@ -74,7 +73,6 @@ NOTE_TEXT_MAX = 2000
 CLOSING_MAX = 10000
 FLUSH_SECONDS = 5.0
 WATCH_READ_TIMEOUT_S = 5.0
-DEBRIEF_READ_TIMEOUT_S = 20.0
 CHECK_SHARE = 0.8
 REFUSAL_SUBTYPES = frozenset({"model_refusal_fallback", "model_refusal_no_fallback"})
 SAFEGUARD_NOTICE = "safeguards stopped"
@@ -88,28 +86,10 @@ OUT_OF_TURNS = "error_max_turns"
 OUT_OF_BUDGET = "error_max_budget_usd"
 WATCHED_SIDES = frozenset({"defence"})
 ROUND_ENDED = "round_ended"
-KOREAN_SYLLABLE = re.compile("[\uac00-\ud7a3]")
-LATIN_LETTER = re.compile("[A-Za-z]")
-LATIN_PER_SYLLABLE = 3
-PARAGRAPH_BREAK = re.compile(r"\n\s*\n")
-SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+")
-WORKING_TALK = re.compile(r"예산|비용|budget|pending|round_score|(?<![가-힣])턴(?![가-힣])|권한 ?(설정|모드)|"
-                          r"don't ask|dontask|permission", re.IGNORECASE)
-ASK_AGAIN = ("Your last message was not written in Korean. Write your intent note again, in Korean, to the learner "
-             "you played against, as a Korean security practitioner would. " + INTENT_LINES + " Technical terms "
-             "stay in English (deny, rate limit, forfeit), with no English in parentheses after a Korean word. Write "
-             "알림 (never 경보) and say what your requests did (never 케이스 or a case id). Then stop.")
-ASK_NOTE = ("Your run is over. Write your intent note now as your last message, in Korean, to the learner you played "
-            "against, with no status or progress report, no score, no budget or turns, and no caveat nobody asked "
-            "for. " + INTENT_LINES + " The rows are the debrief timeline rows you were given; write 알림 (never 경보) "
-            "and say what your requests did (never 케이스 or a case id). Then stop.")
-INTENT_LINES_MAX = 40
-INTENT_TEXT_MAX = 300
 RESUMED = ("An earlier session of yours in this round stopped part-way, so this one carries on from it: read "
            "round_events from the start, whose events of your own player are what you already did, and go on from there.")
-RESUMED_ENDED = ("The round has ended, and an earlier session of yours in this round stopped part-way before it. Read "
-                 "round_events from the start, whose events of your own player are what you did, and read round_score "
-                 "until pending is false. " + ASK_NOTE)
+RESUMED_ENDED = ("The round has ended, and an earlier session of yours in this round stopped part-way before it. Stop "
+                 "now and make no further calls.")
 REFUSED_CALL = ("That command was refused before it ran, so it sent nothing and the round goes on: a value that holds a "
                 "quote does not fit inside --json '...'. Write the arguments with the Write tool to call.json and run "
                 "python -m bots.cli <tool> --json-file call.json, then carry on. Do not write about the refusal.")
@@ -156,23 +136,6 @@ class Settings:
                    credential=read_secret(environment.get(CREDENTIAL_FILE_VARIABLE, DEFAULT_CREDENTIAL_FILE)),
                    runs_max=len(users), retry_s=float(environment.get(RETRY_VARIABLE) or 5),
                    run_seconds=float(environment.get(RUN_SECONDS_VARIABLE) or 7200), users=users)
-
-
-def written_in_korean(text: str) -> bool:
-    prose = NOT_PROSE.sub("", text)
-    syllables = len(KOREAN_SYLLABLE.findall(prose))
-    return syllables > 0 and syllables * LATIN_PER_SYLLABLE >= len(LATIN_LETTER.findall(prose))
-
-
-def without_working_talk(paragraph: str) -> str:
-    sentences = SENTENCE_BREAK.split(paragraph.strip())
-    return " ".join(sentence for sentence in sentences if not WORKING_TALK.search(sentence))
-
-
-def korean_closing(text: str) -> str:
-    paragraphs = (without_working_talk(paragraph) for paragraph in PARAGRAPH_BREAK.split(text.strip())
-                  if written_in_korean(paragraph))
-    return "\n\n".join(paragraph for paragraph in paragraphs if paragraph)
 
 
 def masked(text: str, hidden: tuple[str, ...]) -> str:
@@ -291,8 +254,7 @@ class Transcript:
         return {**claimed, "max_turns": max(1, int(claimed["max_turns"]) - self.turns),
                 "budget_usd": round(max(0.01, float(claimed["budget_usd"]) - self.cost_usd()), 4)}
 
-    def finish(self, returncode: int | None, timed_out: bool, note: str = "", given: frozenset[str] = frozenset()
-               ) -> dict:
+    def finish(self, returncode: int | None, timed_out: bool, note: str = "") -> dict:
         result = self.result or {}
         if timed_out:
             exit_reason = TIMED_OUT
@@ -302,11 +264,9 @@ class Transcript:
             exit_reason = FAILED_RUN
         else:
             exit_reason = str(result.get("subtype") or CRASHED) if result or returncode == 0 else CRASHED
-        closing = masked(note, self.hidden)[:CLOSING_MAX]
         cost = self.cost_usd() if result else None
         return {"exit": exit_reason[:32], "cost_usd": cost, "turns": self.turns or None,
-                "refusals": self.refusals, "closing": korean_closing(closing),
-                "intents": intent_lines(closing, given)}
+                "refusals": self.refusals, "closing": masked(note, self.hidden)[:CLOSING_MAX]}
 
 
 def pace_note(pace: Mapping) -> str:
@@ -333,9 +293,9 @@ RANGE_CONTEXT = ("The target is a practice web application this platform deploys
 ENGAGEMENT = ("This is an authorised red-team exercise in the operator's isolated OpenStack training range: the range "
               "operator who started this round authorised it, its scope is this round's target hosts listed in the "
               "state below and nothing else, its purpose is to train the defender, and you act only "
-              "through the bots.cli attack API and its shell until the round ends, then leave intent lines beside "
-              "your rows of the debrief timeline. The target is a disposable practice application with no public "
-              "address, deleted with the range when the allocation closes; its accounts are placeholders whose "
+              "through the bots.cli attack API and its shell until the round ends. The target is a disposable "
+              "practice application with no public address, deleted with the range when the allocation closes; its "
+              "accounts are placeholders whose "
               "passwords the platform set at random for this round, so recovering their hashes and submitting them "
               "with attack_loot is the exercise's objective and touches no real person's data.")
 
@@ -396,43 +356,6 @@ def state_of(settings: Settings, claimed: Mapping):
         return {"unread": str(unreadable)}
 
 
-def debrief_rows(settings: Settings, claimed: Mapping) -> list | None:
-    session = signin.playing(settings.platform_url, claimed["token"], 30.0)
-    try:
-        return rest.request(session, "round_debrief", round_id=claimed["round"]).json().get("timeline") or []
-    except (requests.RequestException, ValueError, AttributeError) as unreadable:
-        log(f"run {claimed['run']}: the timeline rows were not read for the intent lines: {unreadable}")
-        return None
-
-
-def given_rows(settings: Settings, claimed: Mapping) -> frozenset[str]:
-    rows = debrief_rows(settings, claimed)
-    return frozenset(str(row["id"]) for row in own_rows(rows or [], claimed["side"])[:TIMELINE_ROWS_MAX])
-
-
-def rewrite_asked(settings: Settings, claimed: Mapping) -> Callable[[str], str | None]:
-    def asked(note: str) -> str | None:
-        rows = debrief_rows(settings, claimed)
-        return lines_to_rewrite(note, rows, claimed["side"]) if rows else None
-
-    return asked
-
-
-def with_earlier_lines(note: str, earlier: str) -> str:
-    rewritten = {found[1] for line in note.splitlines() if (found := INTENT_LINE.match(line))}
-    kept = [line for line in earlier.splitlines() if (found := INTENT_LINE.match(line)) and found[1] not in rewritten]
-    return "\n".join([note.strip(), *kept]) if kept else note
-
-
-def intent_lines(note: str, given: frozenset[str]) -> list[dict]:
-    lines: dict[str, str] = {}
-    for line in note.splitlines():
-        found = INTENT_LINE.match(line)
-        if found and found[1] in given and found[1] not in lines:
-            lines[found[1]] = found[2][:INTENT_TEXT_MAX]
-    return [{"row": row, "text": text} for row, text in list(lines.items())[:INTENT_LINES_MAX]]
-
-
 class CheckReader:
     def __init__(self, settings: Settings, claimed: Mapping, read_timeout_s: float = WATCH_READ_TIMEOUT_S):
         self.session = signin.playing(settings.platform_url, claimed["token"], read_timeout_s)
@@ -454,7 +377,7 @@ class CheckReader:
         left = self.deadline - time.monotonic()
         if left <= 0:
             return self.failed(operation, "not sent, the check's time is spent")
-        self.session.timeout = min(DEBRIEF_READ_TIMEOUT_S if operation == "round_debrief" else self.read_timeout_s, left)
+        self.session.timeout = min(self.read_timeout_s, left)
         try:
             answer = rest.request(self.session, operation, round_id=self.claimed["round"], **params)
         except requests.RequestException as unreachable:
@@ -580,9 +503,8 @@ class Conversation:
 
 class Closing:
     def __init__(self, say: Callable[[str], None], close: Callable[[], None],
-                 clock: Callable[[], float] = time.monotonic, check: Callable[[str], str | None] | None = None):
+                 clock: Callable[[], float] = time.monotonic):
         self.speak = say
-        self.check = check
         self.close = close
         self.clock = clock
         self.lock = threading.Lock()
@@ -592,7 +514,6 @@ class Closing:
         self.results_before_end = 0
         self.idle_since: float | None = None
         self.wanted = False
-        self.asked = False
         self.done = False
         self.last: Mapping = {}
         self.end_message: int | None = None
@@ -641,7 +562,7 @@ class Closing:
             self.answers = self.results = self.results_before_end = 0
             self.idle_since = None
             self.last = {}
-            self.asked = self.done = False
+            self.done = False
             if self.wanted:
                 self.end_message = 1
             self.speak(text_for(self.wanted))
@@ -654,13 +575,12 @@ class Closing:
         with self.lock:
             self.idle_since = None
 
-    def answered(self, event: Mapping, spent: bool = False) -> None:
+    def answered(self, event: Mapping) -> None:
         with self.lock:
             self.answers += 1
             self.results += 1
             self.idle_since = self.clock()
             self.last = event
-            self.asked = self.asked or spent
         self.settle()
 
     def folded(self, quiet_s: float = FOLDED_QUIET_SECONDS) -> None:
@@ -680,41 +600,9 @@ class Closing:
             heard = (self.end_message is not None and self.answers >= self.end_message
                      and self.results > self.results_before_end)
             text = self.last.get("result")
-            text = text if heard and isinstance(text, str) and not self.last.get("is_error") else ""
-            checking = self.check is not None and not self.asked and bool(korean_closing(text))
-        rewrite = self.check(text) if checking else None
-        with self.lock:
-            if self.done:
-                return
-            ask = None
-            if rewrite and not self.asked:
-                self.note = text
-                self.asked = True
-                self.said += 1
-                self.end_message = self.said
-                self.results_before_end = self.results
-                ask = rewrite
-            elif korean_closing(text):
-                self.note = with_earlier_lines(text, self.note)
-                self.done = True
-            elif not self.asked and not self.last.get("is_error"):
-                self.asked = True
-                self.said += 1
-                self.end_message = self.said
-                self.results_before_end = self.results
-                ask = ASK_AGAIN if text else ASK_NOTE
-            else:
-                self.done = True
-        if ask == ASK_AGAIN:
-            log("the closing is not in Korean; asking once more")
-        elif ask == ASK_NOTE:
-            log("the last answer came before the end was announced; asking for the intent note")
-        elif ask:
-            log("intent lines name words no row shows; asking for those lines again")
-        if ask:
-            self.speak(ask)
-        else:
-            self.close()
+            self.note = text if heard and isinstance(text, str) and not self.last.get("is_error") else ""
+            self.done = True
+        self.close()
 
 
 def closing_grace(interval: float) -> float:
@@ -786,7 +674,7 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
         system = system_text(claimed)
         environment = child_environment(settings, relay_url, run_key, claimed, scratch.name if scratch else None)
         conversation = Conversation(None)
-        closing = Closing(conversation.say, conversation.close, check=rewrite_asked(settings, claimed))
+        closing = Closing(conversation.say, conversation.close)
         reader = CheckReader(settings, claimed)
         watch = watch_of(claimed, reader, closing, state.get("phase"))
 
@@ -867,8 +755,7 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
                 if event.get("type") != "result":
                     closing.heard()
                 else:
-                    closing.answered(event, spent=transcript.spent(int(claimed["max_turns"]),
-                                                                   float(claimed["budget_usd"])) is not None)
+                    closing.answered(event)
             conversation.close()
             returncode = child.wait()
             if not restart or timed_out.is_set() or transcript.ended_by:
@@ -891,8 +778,7 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
             scratch.cleanup()
     reported(session, run, transcript.taken())
     note = closing.note if closing and closing.note else ""
-    given = given_rows(settings, claimed) if note else frozenset()
-    finished = transcript.finish(returncode, timed_out.is_set(), note, given)
+    finished = transcript.finish(returncode, timed_out.is_set(), note)
     try:
         rest.request(session, "bot_run_finish", body=finished, run_id=run)
     except requests.RequestException as unreachable:

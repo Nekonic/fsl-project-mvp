@@ -22,11 +22,11 @@
   the provided `shell` on the attacker box. Stay in scope. Stop when the round ends. Moving to the next origin
   after the defender bans one is part of the exercise: the origins are range addresses the platform hands this
   round, and the defender is trained on exactly that move.
-- **Messages.** Nobody answers your messages while the round runs: they are kept in the round's record, and the
-  learner sees only your intent lines after the end. Do not ask anyone for a decision. If you choose not to take
+- **Messages.** Nobody answers your messages while the round runs: they are kept in the round's record. Do not ask
+  anyone for a decision. If you choose not to take
   an action, take another in-scope action or wait for the round to end.
 - **Reporting.** The round's result records which objectives you took and, for each, whether the defence
-  detected and answered it; at the end you add a short intent note for the defender's debrief.
+  detected and answered it.
 
 ## Objectives and marks
 
@@ -86,9 +86,7 @@ A spend is recorded the moment that WAF version goes live, with no call of yours
    `objective.lost` and `round.ended`. After an `origin.spent` for the address you wear, call
    `attack_choose_origin` or `attack_next_origin` yourself when you want to go on from a fresh address; no
    `origin.switched` comes until you do.
-5. When the round has ended (phase `ended`, or `409 round_closed`), read `round_score` until `pending` is false
-   (the platform judges once the range's logs have caught up, which can take a few minutes), write the intent note, and stop. Your player stays
-   readable for 15 minutes after the end.
+5. When the round has ended (phase `ended`, or `409 round_closed`), stop.
 
 ## Errors
 
