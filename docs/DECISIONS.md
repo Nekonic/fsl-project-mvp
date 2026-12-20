@@ -17967,3 +17967,16 @@ Tests in `platform/tests/scoring/test_judge_files.py`:
 the reset run, a `Drifted` and an `OSError`) and `test_a_check_the_range_drops_mid_round_is_a_range_fault_and_never_a_loss`,
 with a `FakeRunner` that raises on a matching command (`FakeRunner.fail`); all 5 failed before the fix with
 `'ground_truth_unavailable' == 'range_unavailable'`.
+
+## 2026-12-20 — No suspended ranges: a press builds a range or takes one the staff keeps running (user-orders #226)
+
+The press-to-ready loop of 2026-12-19 and 12-20 brought a fresh build from a median of 158.5 s (w1) and 151.3 s (w2)
+to 138.5 s and 136.9 s, and named one path under 30 s that keeps no range running: build a range nobody has used,
+suspend it the moment it is ready, and resume it at the press (23.6 s once by hand, the guest clock behind by the whole
+suspend until timesyncd restarts). Asked whether to build that path, the user chose 만들지 않음 (2026-12-20, the
+question 꺼 둔 range). So a press still builds a range, or takes one of the running ranges the staff keeps per
+wargame (user-orders #239), and the work on #226 goes on cutting the fresh build.
+
+- Rejected: suspended ranges per wargame. They hold no CPU or RAM while they wait, but they need the clock put right
+  after a resume, the staff screen to show a suspended range as waiting rather than down, the edge's certificate
+  handed to a range that is not suspended, and a record of the server ids handed over.
