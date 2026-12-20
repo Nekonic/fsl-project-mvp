@@ -1081,5 +1081,7 @@ auditd, rsyslog restarted) the same 400 commands (numbered this time) gave 400 w
 `EXECVE` pairs in `commands-1` and 400 commands from `attacker.shipped`; the
 enrichment separator arrived as `#035`, which `ENRICHMENT` splits; a heartbeat
 was stamped 5-9 ms after its exec and ingested 0.07-1.1 s later; after `kill
--USR1` rotated the log, 5 more commands arrived. The change is on branch
-`r241` (`deploy/roles/kali/`), waiting for a kali rebake.
+-USR1` rotated the log, 5 more commands arrived. The change is in
+`deploy/roles/kali/` since `cr-kali-bake16` (the range's since 2026-12-20
+17:11 UTC+9): on its first slot 50 of 50 commands kept their `SYSCALL`, and
+over five ranges 146 `EXECVE` records arrived, none without it.

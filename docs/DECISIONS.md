@@ -17971,8 +17971,9 @@ with a `FakeRunner` that raises on a matching command (`FakeRunner.fail`); all 5
 ## 2026-12-20 — The WAF and infra images boot with a trimmed cloud-init, their own name in /etc/hosts and a quiet kernel without the initramfs (user-orders #226)
 
 How short a VM's own boot on this cloud can be made was measured on a plain Ubuntu 24.04 image first, then the
-steps that would also serve a range VM went into `deploy/roles/waf/` and `deploy/roles/infra/`. The images of this
-change are not baked yet; the loop that owns the role bakes bakes them.
+steps that would also serve a range VM went into `deploy/roles/waf/` and `deploy/roles/infra/`, and the parts that
+fit Kali into `deploy/roles/kali/`. The images were baked as `cr-waf-bake21`, `cr-infra-bake17` and `cr-kali-bake16`;
+the range runs them since 2026-12-20 17:11 UTC+9 (on a range, at the end of this entry).
 
 How it was measured. One Heat stack per boot (its own network, one `dba.small` server, `config_drive: true`, user
 data with the keys a slot's has: `users`, `hostname`, `bootcmd`, `write_files`, `runcmd`); the first `runcmd`
@@ -18034,9 +18035,44 @@ cloud-init that drops `--all-stages` would leave every stage unit failing. The s
 before its snapshot would keep `initrdfail=1` in GRUB's environment, and every slot would then boot with the
 initramfs; the bake powers off and snapshots without a reboot, as before.
 
-Not measured on any boot: `fsck.mode=skip`, which the roles take in place of step 5's fstab change
+Not measured on its own: `fsck.mode=skip`, which the roles take in place of step 5's fstab change
 (systemd-fsck@.service(8) skips every check with it), and that a role image, whose builder booted, already holds
-the AppArmor cache. The first bake of these roles has to show ssh, `slot-boot` and the ready mark on a range.
+the AppArmor cache.
+
+Kali takes the parts that fit it: the same `cloud-init.cfg` (the modules the user data needs, the config drive
+first, an ed25519 host key, `manage_etc_hosts: localhost`) and `quiet` on its kernel line. It keeps its initramfs:
+Kali's cloud kernels 7.1.5 and 7.2.15+kali-cloud-amd64 build the root disk's driver as a module
+(`CONFIG_VIRTIO_BLK=m`, `/boot/config-*` on the builder) and Kali's GRUB 2.14-2+kali1 has no `GRUB_FORCE_PARTUUID`
+and no `initrdfail` fallback in `/etc/grub.d/10_linux`. Kali's cloud-init 26.2 already runs in one process
+(`cloud-init-main.service`), and no package purge was tried on Kali.
+
+On a range. On the first range of the new images every VM answered the platform's ssh, `slot-boot` succeeded and
+kali, the WAF and infra sent their ready notice; `ds-identify` found ConfigDrive alone on each (Ubuntu's own
+`90_dpkg.cfg` sorts after `90-boot-time.cfg` and names a longer `datasource_list`, which a config drive leaves at
+ConfigDrive), each held only an ed25519 host key and its node name on 127.0.1.1 in `/etc/hosts`, and kali kept the
+site's line beside it. The WAF and infra booted `root=PARTUUID=... console=ttyS0 quiet fsck.mode=skip panic=-1`
+with no initrd segment in `systemd-analyze` (the WAF of the first range, the last of its four VMs to boot: 2.2 s
+kernel, 22.7 s userspace, its ready notice 25.3 s after boot). Then four presses as r49-joiner with no range kept ready and nothing
+else on com01, against the six of 2026-12-20 on `cr-kali-bake15`, `cr-waf-bake20` and `cr-infra-bake16` (medians;
+"boot" is the guest's boot time, read as `btime`):
+
+| | these images (w1 144.5, 131.9, 135.7 s; w2 130.7 s) | before (w1 138.5, 153.4, 135.6, 138.5 s; w2 135.5, 139.3 s) |
+|---|---|---|
+| press to ready | 133.8 s | 137.1 s (the first four) |
+| infra boot to ready | 56.1 s | 65.9 s |
+| infra `multi-user.target` | 39.1 s | 48.3 s |
+| WAF `multi-user.target` | 23.9 s | 32.0 s |
+| WAF boot to ready (it waits for the target's site) | 82.3 s | 80.9 s |
+| kali kernel | 0.81-0.91 s | 1.72-1.79 s |
+| kali boot to ready | 50.9 s | 49.2 s |
+| target boot to ready | 99.5 s | 99.0 s |
+| target boot after the press | 34.5 s | 37.5 s |
+
+The target still ends every build, and its own boot did not move, so the 3.3 s of the total is the target booting
+earlier after the press, not anything these images do. What the images changed shows in the infra, about 10 s
+sooner, and in the WAF's own boot, about 8 s sooner, whose ready mark waits for the target's site. Kali's boot did
+not move beyond its kernel segment; alone after its first copy to com01 it booted in 28.1 s (3.9 s of it the
+initramfs). Kept for the infra's step with the total not worse; a shorter total needs the target's own boot.
 
 ## 2026-12-20 — Kali ships auditd's own log, not audisp-syslog's lines
 
@@ -18055,12 +18091,16 @@ the entry of 2026-12-20, has the measurements).
   shipped on after auditd rotated the log.
 - **The syslog plugin is written `active = no`**, so no record comes twice, once whole and once cut.
 - **The image holds no audit log and no `imfile` place.** `sealed_for_snapshot` removes both, so a slot's first boot
-  should read its new `audit.log` from the start and send auditd's start and rule loads as before. Not measured: the
-  hand test ran on a booted kali with `freshStartTail="on"`; the first slot of the new image is the check.
+  reads its new `audit.log` from the start and sends auditd's start and rule loads as before: on the first slot of
+  `cr-kali-bake16` (2026-12-20 17:19 UTC+9) the `DAEMON_START` of that boot reached `commands-1` 12 s after it, and
+  each of the five boots that day sent one `DAEMON_START` and 9 `CONFIG_CHANGE`.
 - Rejected: auditd 4.2.2 from Debian forky or sid, which mixes a foreign suite into the Kali bake; `audisp-af_unix` or
   `audisp-remote`, which read their input with the same `auplugin_fgets`. When Kali ships 4.2.2 the plugin could
   come back; nothing needs it.
 
 Test: `test_kali_ships_auditd_s_own_log_and_not_its_syslog_plugin_s_lines` in `platform/tests/test_roles.py` (fails
-on the role files before this change). Images baked before this change keep the plugin; the cut stays until kali is
-rebaked.
+on the role files before this change). Images before `cr-kali-bake16` keep the plugin. On that image's first slot no
+audisp process ran, and 50 runs of `/bin/echo alpha beta gamma delta epsilon <token>-<n>` (`argc=7`) by the `kali`
+account, 0.05 s apart, reached `commands-1` whole, each with its `SYSCALL`; over that range and the four after it
+146 `EXECVE` records arrived and none lacked its `SYSCALL`. 50 of 50 alone would also pass on the old image more
+often than not (3 of 400 lost); the 0 of 146 and the absent plugin are what tell the two apart.
