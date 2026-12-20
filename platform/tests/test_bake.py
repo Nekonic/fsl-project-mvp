@@ -154,6 +154,7 @@ def test_every_role_s_checks_follow_its_own_install_sh(role):
     assert idle and {f"{unit} masked" for unit in idle} <= set(names)
     assert ("GRUB boots without the initramfs" in names) == ("GRUB_FORCE_PARTUUID" in install)
     assert ("GRUB boots with the initramfs" in names) != ("GRUB_FORCE_PARTUUID" in install)
+    assert ("rsyslog's configuration is valid" in names) == ("rsyslogd -N1" in install)
     assert "cloud-init reads the role's cloud-init.cfg" in names and len(names) == len(set(names))
 
 

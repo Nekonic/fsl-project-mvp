@@ -18303,19 +18303,23 @@ scripts in the session's scratch folder, which a reboot clears. They read the bu
 script wrote, signed in with a fixed `clouds.yaml` entry and printed their checks without asserting them, and
 `docs/OPENSTACK.md` §3.6 held a hand procedure marked unverified that set none of them.
 
-`bin/bake <role> <image> --base --network --group` (249 lines, Python, the openstack CLI as `bin/platform-rebuild`
+`bin/bake <role> <image> --base --network --group` (250 lines, Python, the openstack CLI as `bin/platform-rebuild`
 calls it) does the whole bake: it refuses an image name Glance holds, boots `bake-<image>` with
 `cr_image=<image>` (three tries), waits for ssh and cloud-init, copies `deploy/roles/<role>/` with the links resolved,
 runs `install.sh`, runs its checks, stops the builder, snapshots it and deletes it once the image is `active`. The
 checks come from the role's own files: every `IDLE_AT_BOOT` unit masked, no `ConditionNeedsUpdate` left for `/etc` and
 `/var`, `90-boot-time.cfg` with the digest of the role's `cloud-init.cfg`, `cloud-init-main` enabled, `quiet` on the
 kernel line, GRUB without the initramfs when `install.sh` sets `GRUB_FORCE_PARTUUID` and with it otherwise,
-`rsyslogd -N1`, an empty machine id and no cloud-init instance: 35 checks for infra, 34 for the WAF, 16 for kali. A
-check line that fails or does not come back stops the bake with the builder kept. `platform/tests/test_bake.py`
+`rsyslogd -N1` where `install.sh` runs it (kali), an empty machine id and no cloud-init instance: 34 checks for
+infra, 33 for the WAF, 16 for kali. A check line that fails or does not come back stops the bake with the builder
+kept. `platform/tests/test_bake.py`
 drives it against an injected `run` (14 tests, 0.5 s); six mutations of `bin/bake` (no `cr_image`, a missing check
 line taken as passed, the builder deleted with the image not `active`, failures ignored, links copied as links, the
 initramfs expectation not read from `install.sh`) each fail a test. The checks' script ran on the development VM,
-an Ubuntu host never baked: 3 of the WAF's 34 passed, so it runs and refuses what was not baked.
+an Ubuntu host never baked: 2 of the WAF's 33 passed, so it runs and refuses what was not baked. The printed
+outputs of the 2026-12-20 scripts show, on the baked builders, the values these checks expect for the masked units,
+the conditions, the kernel line, the initramfs, `cloud-init-main` and `90-boot-time.cfg`; the machine id and the
+cloud-init instance were not printed then.
 
 Why `cr_image` on purpose: `plan_leftovers` finds builders by it, so a bake cut short leaves nothing after the next
 `bin/cloud up`. The cost is that a `bin/cloud up` during a bake deletes that bake's builder; §3.6 says so. The old

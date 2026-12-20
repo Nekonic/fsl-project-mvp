@@ -836,7 +836,7 @@ with the links resolved and runs its `install.sh` as root. Then it checks what
 - `/etc/cloud/cloud.cfg.d/90-boot-time.cfg` equal to the role's `cloud-init.cfg`, and `cloud-init-main` enabled;
 - `quiet` on the kernel line;
 - GRUB booting without the initramfs when `install.sh` sets `GRUB_FORCE_PARTUUID`, with it otherwise (kali);
-- `rsyslogd -N1` passing;
+- `rsyslogd -N1` passing, for a role whose `install.sh` runs it (kali);
 - an empty machine id and no cloud-init instance left.
 
 Once every check passed it stops the builder, snapshots it, and deletes it

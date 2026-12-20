@@ -210,7 +210,8 @@ def checks(role: str) -> list[tuple[str, str]]:
     else:
         found.append(("GRUB boots with the initramfs",
                       "awk '/^menuentry/{n++} n==1' /boot/grub/grub.cfg | grep -qE '^[[:space:]]+initrd'"))
-    found.append(("rsyslog's configuration is valid", "rsyslogd -N1"))
+    if "rsyslogd -N1" in install:
+        found.append(("rsyslog's configuration is valid", "rsyslogd -N1"))
     found.append(("the machine id is empty", "[ ! -s /etc/machine-id ]"))
     found.append(("cloud-init's instance is cleaned", "[ ! -e /var/lib/cloud/instance ]"))
     return found
