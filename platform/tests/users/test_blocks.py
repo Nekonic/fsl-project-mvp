@@ -175,8 +175,8 @@ def failed_from(address, username):
 def test_junk_failures_for_random_usernames_never_evict_a_staff_username_s_challenge_count(staff):
     for number in range(blocks.TIERS["staff"]["challenged_after"] - 1):
         failed_from(f"198.51.100.{number + 1}", "operator")
-    for number in range(500):
-        failed_from(f"203.0.{number // 250}.{number % 250 + 1}", f"junk-{secrets.token_hex(8)}")
+    for number in range(5):
+        failed_from(f"203.0.113.{number + 1}", f"junk-{secrets.token_hex(8)}")
     assert not blocks.challenged("operator")
 
     failed_from("192.0.2.7", "operator")

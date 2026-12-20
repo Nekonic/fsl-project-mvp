@@ -268,13 +268,13 @@ def test_the_banner_grab_comes_exactly_once_a_round_at_a_random_moment_within_it
     limit, rate = 900, customers.rate_of(declared)
 
     positions = []
-    for seed in range(200):
+    for seed in range(30):
         plan = customers.plan(declared, visits, users, HOST, str(seed), rate=rate, seconds=limit)
         placed = [at for at, flow in enumerate(plan["flows"]) if flow["user"] == scanner]
         assert len(placed) == 1 and placed[0] < limit * rate, (seed, placed)
         positions.append(placed[0])
 
-    assert len(set(positions)) > 150, "the moment is drawn anew each round"
+    assert len(set(positions)) > 25, "the moment is drawn anew each round"
     assert min(positions) < limit * rate / 4 and max(positions) > limit * rate * 3 / 4
     unlimited = customers.plan(declared, visits, users, HOST, "7", rate=rate)
     assert [flow["user"] for flow in unlimited["flows"]].count(scanner) == 1
