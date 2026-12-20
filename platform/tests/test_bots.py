@@ -918,6 +918,36 @@ def test_a_restart_chooses_its_message_under_the_lock_the_end_is_marked_under():
     assert closed == [True] and gate.note == KOREAN_CLOSING
 
 
+@pytest.mark.parametrize("side", ["attack", "defence"])
+def test_a_session_restarted_after_the_end_is_told_to_stop_and_one_restarted_before_it_to_carry_on(side):
+    state = {"phase": "running"}
+    ended = launcher.resumed_text(claimed_run(side), state, True)
+    running = launcher.resumed_text(claimed_run(side), state, False)
+
+    assert ended.startswith(launcher.opening_text(claimed_run(side), state)), ended
+    told = ended.split("\n\n")[-1]
+    assert "The round has ended" in told and told.endswith("Stop now and make no further calls."), told
+    assert not re.search(r"round_\w+|note|intent|pending", told), told
+    assert running.split("\n\n")[-1] == launcher.RESUMED and "round_events" in launcher.RESUMED
+
+
+def test_a_session_restarted_after_the_end_answers_the_stop_with_its_closing():
+    said, closed, chosen = [], [], []
+    gate = launcher.Closing(say=said.append, close=lambda: closed.append(True))
+    gate.say("opening")
+    gate.say_end(watch.ATTACK_ENDED.format(reason="time"))
+
+    def text_for(ended):
+        chosen.append(ended)
+        return launcher.resumed_text(claimed_run("attack"), {"phase": "ended"}, ended)
+
+    gate.restart(text_for)
+    gate.answered(result_of(KOREAN_CLOSING))
+
+    assert chosen == [True] and said[-1].endswith(launcher.RESUMED_ENDED)
+    assert closed == [True] and gate.note == KOREAN_CLOSING
+
+
 def test_a_bot_that_writes_no_closing_after_its_run_is_over_is_stopped_once_the_grace_passes():
     gate, said, closed = closing_gate()
     stop, halted = threading.Event(), []

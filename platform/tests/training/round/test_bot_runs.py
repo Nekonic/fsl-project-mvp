@@ -124,6 +124,23 @@ def test_a_bot_whose_round_ended_is_writing_its_closing_until_the_launcher_repor
     assert (bot_runs.writing(written, timezone.now()), written.turns, written.cost_usd) == (False, 64, 1.07)
 
 
+CLOSING = "  Aimed at the account table through the search parameter.\n\nSwitched origins after the block.  "
+
+
+@pytest.mark.parametrize("round_ended_first", [False, True])
+def test_a_finish_keeps_the_bot_s_closing_in_the_store_as_it_came(started, launcher, round_ended_first):
+    run = claim(launcher).json()["run"]
+    if round_ended_first:
+        service.end_round(started, "forfeit_attack")
+
+    answer = launcher.post(f"/api/bot-runs/{run}/finish/", {"exit": "forfeit_attack", "turns": 3, "cost_usd": 0.1,
+                                                            "closing": CLOSING},
+                           format="json", HTTP_AUTHORIZATION=f"Bearer {KEY}")
+
+    assert answer.status_code < 300, answer.content
+    assert BotRun.objects.get(pk=run).closing == CLOSING
+
+
 def test_a_bot_that_never_reports_its_closing_stops_being_shown_as_writing(started, launcher):
     claim(launcher)
     service.end_round(started, "forfeit_attack")
