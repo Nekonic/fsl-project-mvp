@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import time
 
 from sandbox import notices as wire
 from telemetry import events as log
@@ -69,7 +70,11 @@ def slot_work(slot: int, kind: str) -> None:
 
 def handled(notice: wire.Notice) -> None:
     if notice.kind in (wire.READY, wire.FAILED):
-        logger.info("slot %s: the %s said %s", notice.slot, notice.role, notice.kind)
+        if notice.stamped is None:
+            logger.info("slot %s: the %s said %s", notice.slot, notice.role, notice.kind)
+        else:
+            logger.info("slot %s: the %s said %s, %.2f s after its box stamped it", notice.slot, notice.role,
+                        notice.kind, time.time() - notice.stamped)
     if notice.kind == wire.READY:
         deadlines.slot_said_ready(notice.slot, notice.role)
     jobs.run((notice.slot, notice.kind), lambda: slot_work(notice.slot, notice.kind))

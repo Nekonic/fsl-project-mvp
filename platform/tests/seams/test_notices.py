@@ -1,5 +1,6 @@
 import socket
 import threading
+from datetime import datetime, timezone
 
 import pytest
 
@@ -15,6 +16,13 @@ def test_a_relayed_line_names_its_role_slot_kind_and_argument():
     assert notices.parsed(relayed("kali-12", "run-exited 4071")) == notices.Notice("kali", 12, notices.RUN_EXITED,
                                                                                    "4071")
     assert notices.parsed(relayed("infra-1", "request-done")) == notices.Notice("infra", 1, notices.REQUEST_DONE)
+
+
+def test_a_relayed_line_carries_the_time_its_box_stamped_it_and_a_line_with_no_time_carries_none():
+    stamped = notices.parsed(relayed("waf-3", notices.READY)).stamped
+    assert stamped == datetime(2026, 12, 13, 2, 20, 1, 123456, tzinfo=timezone.utc).timestamp()
+    nil = notices.parsed(f"<14>1 - waf-3 cr_notice - - - {notices.READY}\n")
+    assert nil == notices.Notice("waf", 3, notices.READY) and nil.stamped is None
 
 
 @pytest.mark.parametrize("line", [

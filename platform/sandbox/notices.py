@@ -5,7 +5,8 @@ import re
 import socketserver
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 
 TAG = "cr_notice"
 PORT = 5141
@@ -25,8 +26,8 @@ SENT_BY = {
 }
 KINDS = frozenset().union(*SENT_BY.values())
 ARGUMENT = re.compile(r"[A-Za-z0-9._:-]{1,64}")
-RELAYED = re.compile(r"<\d{1,3}>1 \S+ (?P<role>[a-z]+)-(?P<slot>[1-9]\d{0,3}) (?P<app>\S+) \S+ \S+ "
-                     r"(?:-|(?:\[[^\]]*\])+)(?: (?P<message>.*))?")
+RELAYED = re.compile(r"<\d{1,3}>1 (?P<stamped>\S+) (?P<role>[a-z]+)-(?P<slot>[1-9]\d{0,3}) "
+                     r"(?P<app>\S+) \S+ \S+ (?:-|(?:\[[^\]]*\])+)(?: (?P<message>.*))?")
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,7 @@ class Notice:
     slot: int
     kind: str
     argument: str = ""
+    stamped: float | None = field(default=None, compare=False)
 
 
 def command(kind: str, argument: str = "") -> str:
@@ -45,6 +47,13 @@ def command(kind: str, argument: str = "") -> str:
     if argument and not ARGUMENT.fullmatch(argument):
         raise ValueError(f"a notice argument is a plain word, not {argument!r}")
     return " ".join(("logger", "-t", TAG, kind, *((argument,) if argument else ())))
+
+
+def stamp_of(text: str) -> float | None:
+    try:
+        return datetime.fromisoformat(text).timestamp()
+    except ValueError:
+        return None
 
 
 def parsed(line: str) -> Notice | None:
@@ -57,7 +66,8 @@ def parsed(line: str) -> Notice | None:
     kind, argument = words[0], words[1] if len(words) == 2 else ""
     if kind not in SENT_BY.get(found["role"], ()) or (argument and not ARGUMENT.fullmatch(argument)):
         return None
-    return Notice(role=found["role"], slot=int(found["slot"]), kind=kind, argument=argument)
+    return Notice(role=found["role"], slot=int(found["slot"]), kind=kind, argument=argument,
+                  stamped=stamp_of(found["stamped"]))
 
 
 class _Lines(socketserver.StreamRequestHandler):

@@ -1,6 +1,7 @@
 import json
 import logging
 import re
+import time
 from contextlib import contextmanager
 from datetime import timedelta
 
@@ -188,7 +189,7 @@ def test_a_build_logs_each_ready_notice_heard_each_step_s_start_and_end_and_when
     deadlines.advance_slot_build(number)
     for role in ("kali", "waf", "infra"):
         slot.setup[role] = pool.ACTIVE
-        heard(role, number, wire.READY)
+        notices.heard(wire.Notice(role, number, wire.READY, stamped=time.time() - 2.5 if role == "waf" else None))
 
     told = [message.removeprefix(f"slot {number}: ") for message in caplog.messages
             if message.startswith(f"slot {number}: ")]
@@ -200,7 +201,7 @@ def test_a_build_logs_each_ready_notice_heard_each_step_s_start_and_end_and_when
         "the kali said ready",
         r"a step starts, building, stood, ready said by kali, holding up to 0 s on the target",
         step + "building, stood, ready said by kali", later + "ready said by kali",
-        "the waf said ready",
+        r"the waf said ready, 2\.[5-9]\d s after its box stamped it",
         r"a step starts, building, stood, ready said by kali, waf, holding up to 0 s on the target",
         step + "building, stood, ready said by kali, waf", later + "ready said by kali, waf",
         "the infra said ready",
