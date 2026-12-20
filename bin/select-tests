@@ -392,8 +392,13 @@ def is_test_data(said: str) -> bool:
 
 
 def handed_to_an_interpreter(nodes: list[ast.AST]) -> set[int]:
+    waiting = [script for node in nodes if isinstance(node, (ast.Call, ast.List, ast.Tuple))
+               for script in after_a_script_flag(node)]
+    if not waiting:
+        return set()
     assigned: dict[str, list[ast.AST]] = {}
-    waiting: list[ast.AST] = []
+    parameters: dict[str, list[tuple[str, int | None]]] = {}
+    calls: dict[str, list[ast.Call]] = {}
     for node in nodes:
         if isinstance(node, ast.Assign):
             for target in node.targets:
@@ -401,8 +406,13 @@ def handed_to_an_interpreter(nodes: list[ast.AST]) -> set[int]:
                     assigned.setdefault(target.id, []).append(node.value)
         elif isinstance(node, (ast.AugAssign, ast.AnnAssign)) and isinstance(node.target, ast.Name) and node.value:
             assigned.setdefault(node.target.id, []).append(node.value)
-        elif isinstance(node, (ast.Call, ast.List, ast.Tuple)):
-            waiting += after_a_script_flag(node)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for position, parameter in enumerate(node.args.posonlyargs + node.args.args):
+                parameters.setdefault(parameter.arg, []).append((node.name, position))
+            for parameter in node.args.kwonlyargs:
+                parameters.setdefault(parameter.arg, []).append((node.name, None))
+        elif isinstance(node, ast.Call):
+            calls.setdefault(called_name(node), []).append(node)
     handed: set[int] = set()
     followed: set[str] = set()
     while waiting:
@@ -416,7 +426,15 @@ def handed_to_an_interpreter(nodes: list[ast.AST]) -> set[int]:
         elif isinstance(node, ast.Name) and node.id not in followed:
             followed.add(node.id)
             waiting += assigned.get(node.id, [])
+            for function, position in parameters.get(node.id, []):
+                for call in calls.get(function, []):
+                    waiting += [] if position is None else call.args[position:position + 1]
+                    waiting += [keyword.value for keyword in call.keywords if keyword.arg == node.id]
     return handed
+
+
+def called_name(node: ast.Call) -> str:
+    return node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
 
 
 def after_a_script_flag(node: ast.Call | ast.List | ast.Tuple) -> list[ast.AST]:

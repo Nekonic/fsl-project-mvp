@@ -18710,12 +18710,15 @@ no route to the controller.
   through `python -c` was not selected on a change to `thing.py` (1 of 2 files), and one that prints
   `{ROOT}/docs/STATE.md` was not selected on that document.
 - A string handed to an interpreter after `-c` is a script whatever it parses as: directly in a call's arguments or
-  an argv list, joined with `+`, through a call made on it or through a name the file assigns. A `bash -c` script that
-  runs `bin/show-state` now selects its test on a change to that script, which before fell back to the whole unit
-  suite, and on a change to the document the script reads, which before selected nothing. A script a helper function
-  returns, or one fed on standard input (`bash -s`), is still data unless it parses as Python.
+  an argv list, joined with `+`, through a call made on it, through a name the file assigns, or through a parameter
+  of a function in the same file to what its calls pass there by position or by name. A `bash -c` script that runs
+  `bin/show-state` now selects its test on a change to that script, which before fell back to the whole unit suite,
+  and on a change to the document the script reads, which before selected nothing. A script a helper function
+  returns, one fed on standard input (`bash -s`) and one run with `shell=True` are still data unless they parse as
+  Python.
 - Over every tracked file, every unit and acceptance test reaches the same files as under wave 2's selector, so
-  today's selections do not change. Building the graph takes 5.31-5.55 s against 5.04-5.29 s, four runs each.
+  today's selections do not change. Building the graph takes 5.24-5.30 s against 4.99-5.07 s, four runs each; a
+  file with no `-c` skips the tracing.
 - The file map's reverse check also reads the scripts each `bin/` row starts with (names two spaces apart, before a
   wider gap); today's map gives exactly the 13 tracked `bin/` files. Before, it read only `.py` names, so a
   `ghost-script` row under `bin/` passed.
@@ -18728,15 +18731,16 @@ no route to the controller.
   `docs/ARCHITECTURE.md` now name the eight files that migrate a store of their own beside the three.
 
 New tests, each failing before the fix or under the review's mutation: the script test (an f-string script run
-through `-c`, an f-string script written to a file and run, a `bash -c` script, and an f-string reply table that
-stays data); `platform/pytest.ini` selecting the whole unit suite and no acceptance test; an unnamed file dealt as
+through `-c`, an f-string script written to a file and run, a `bash -c` script, a helper handing its parameter to
+`sh -c` and called by position and by name, and an f-string reply table that stays data); `platform/pytest.ini` selecting the whole unit suite and no acceptance test; an unnamed file dealt as
 the median (durations 30, 10, 10, 8 and 99); a record over two of the six files keeping the third file's entry; and
 the `bin/` rows read as the tracked scripts.
 
 Mutations, each alone:
 - Selector: no string taken as handed; replacement fields read as nothing (the script's `== {EXPECTED}` then does
   not parse); no f-string linking; every f-string linking (the reply table then selects its test); a name not
-  followed to its value; a `+` not followed; a handed constant judged by parsing alone. Each fails the script test.
+  followed to its value; a `+` not followed; a handed constant judged by parsing alone; a parameter not followed,
+  or followed by position only or by name only. Each fails the script test.
   `NOT_RANGE_FACING` without `platform/pytest.ini` fails the `pytest.ini` test.
 - `bin/verify`: the fallback weight as 0, 1, the smallest entry, the mean or the largest fails the median test;
   wave 2's tests passed 0, 1 and the smallest. Starting the record from nothing fails the subset test and passed

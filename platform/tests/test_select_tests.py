@@ -375,6 +375,13 @@ def test_a_script_a_test_runs_keeps_its_links_written_as_an_f_string_or_in_shell
             "def test_state_shown():\n"
             "    subprocess.run([\"bash\", \"-c\", \"set -u\\n\" + STEPS, \"-\", \".\"], check=True)\n"
         ),
+        "platform/tests/test_shell_helper.py": (
+            "import subprocess\n\nSHOWN = 'set -e\\ncd \"$1\"\\nbin/show-state\\n'\n"
+            "SCORED = 'set -e\\npython3 platform/scoreboard.py\\n'\n\n\n"
+            "def shell(script, folder='.'):\n    subprocess.run(['sh', '-c', script, '-', folder], check=True)\n\n\n"
+            "def test_state_shown():\n    shell(SHOWN)\n\n\n"
+            "def test_scoreboard_run():\n    shell(folder='.', script=SCORED)\n"
+        ),
         "platform/tests/test_fstring_reply.py": (
             "CHANGE = 'rewritten'\n"
             "REPLY = f\"\"\"| doc | what changed |\n|---|---|\n| docs/STATE.md | {CHANGE} |\n\"\"\"\n\n\n"
@@ -394,6 +401,9 @@ def test_a_script_a_test_runs_keeps_its_links_written_as_an_f_string_or_in_shell
     assert "test_shell_script.py" in documented and "test_shell_script.py" in selected(shown), (
         "the shell script handed to bash -c runs bin/show-state, which reads docs/STATE.md")
     assert shown.unit_whole == []
+    assert "test_shell_helper.py" in selected(shown) and "test_shell_helper.py" in scored, (
+        "the helper hands its script parameter to sh -c, and the test calls it with SHOWN by position and with "
+        "SCORED by name")
     assert "test_fstring_reply.py" not in documented, "the reply's table stays data with its placeholder filled in"
 
 
