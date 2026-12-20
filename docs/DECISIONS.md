@@ -109,6 +109,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - There is no `refill` service: the platform process carries the follow-up work on timers of its own (`cr/clock.py`, `training/round/deadlines.py`), armed again from the store when it starts. A slot's timer carries on every build a press or a close started (asking Heat until it stands the stack, then waiting for the boxes' `ready` or `failed` notices, and once kali, the WAF and the infra have said ready, configuring the slot and then holding one command on the target that looks for its ready file every 0.2 s for up to 30 s, held again a second after it runs out, since the target sends no notice) and every delete (watching Heat's delete, then asking again on a backoff), and finishes a return whose closing process stopped (10 minutes after its hold); an allocation's timer closes it at its expiry; a range that did not build closes its allocation; a check's timer ends a wargame check whose range stopped; a retention timer drops the live data of allocations closed longer than `CR_RETAIN_CLOSED_MINUTES` once their records are kept. The pool fill (`allocation.fill_pool`, one at a time) builds each wargame's ready count and replaces a stale, broken or earlier-day ready stack; it runs after a learner takes a range, after a close, a count change, a passed check, a build or delete ending, at startup and every 10 minutes, and `POST /api/staff/range/pool/` (`staff_pool_fill`, which `bin/cloud up` sends) runs it too. A build the platform restarted in the middle of is looked at every 5 s, since its ready notices may be lost. (2026-11-30, 2026-12-09, 2026-12-13, 2026-12-19, 2026-12-20)
 - GeoLite2-City is fetched again every week. (2026-11-30)
 - The hosts install from mirror.kakao.com. (2026-11-17)
+- A role image is baked by `bin/bake`: its builder carries the `cr_image` property, so `DELETE /leftovers/` deletes one a failed bake left, and the snapshot is taken only once every boot check derived from the role's `install.sh` passed and deleted only once Glance holds it `active`. (2026-12-20)
 - The platform VM installs its security updates only in a nightly window, 05:00 UTC+9, never at a random hour of the day, and never reboots itself for them. (2026-12-10)
 - The platform VM dumps its store, its probes and its certificates every night at 04:00 UTC+9 with `bin/backup --into /var/backups/cr --keep 14` (`cr-backup.timer`, root, a directory only root reads); `bin/backup --restore` reads those files on the VM. (2026-12-15)
 - Elasticsearch deletes a log index 30 days after it rolled over (ILM policy `logs-retention`, a stream rolls over after 7 days; `retention_days` in `platform/cr/config.py`), on every `logs-*` and `commands-*` data stream; no result or debrief reads Elasticsearch once its round's live rows are dropped. (2026-12-15)
@@ -18294,3 +18295,45 @@ rest is the spread between sets (the held-wait entry's second four, with no slew
 The target's `runcmd` median fell 2.6 s in monotonic time, less than the 3 s gate, because only some boots slew (3.04 s in
 the wall time `blame` reports, the measure this measurement's rule named before the steps were found); on a slewed boot it
 fell 5-9 s. No slot error in `cr-platform`'s log; every clock file within 0.090 s.
+
+## 2026-12-20 — Role images are baked by `bin/bake`; the round-end, fall and response rules are checked over grids (user-orders #242)
+
+The role images in use since 2026-12-20 (`cr-kali-bake16`, `cr-waf-bake21`, `cr-infra-bake17`) came from two
+scripts in the session's scratch folder, which a reboot clears. They read the builder's address from a file a third
+script wrote, signed in with a fixed `clouds.yaml` entry and printed their checks without asserting them, and
+`docs/OPENSTACK.md` §3.6 held a hand procedure marked unverified that set none of them.
+
+`bin/bake <role> <image> --base --network --group` (249 lines, Python, the openstack CLI as `bin/platform-rebuild`
+calls it) does the whole bake: it refuses an image name Glance holds, boots `bake-<image>` with
+`cr_image=<image>` (three tries), waits for ssh and cloud-init, copies `deploy/roles/<role>/` with the links resolved,
+runs `install.sh`, runs its checks, stops the builder, snapshots it and deletes it once the image is `active`. The
+checks come from the role's own files: every `IDLE_AT_BOOT` unit masked, no `ConditionNeedsUpdate` left for `/etc` and
+`/var`, `90-boot-time.cfg` with the digest of the role's `cloud-init.cfg`, `cloud-init-main` enabled, `quiet` on the
+kernel line, GRUB without the initramfs when `install.sh` sets `GRUB_FORCE_PARTUUID` and with it otherwise,
+`rsyslogd -N1`, an empty machine id and no cloud-init instance: 35 checks for infra, 34 for the WAF, 16 for kali. A
+check line that fails or does not come back stops the bake with the builder kept. `platform/tests/test_bake.py`
+drives it against an injected `run` (14 tests, 0.5 s); six mutations of `bin/bake` (no `cr_image`, a missing check
+line taken as passed, the builder deleted with the image not `active`, failures ignored, links copied as links, the
+initramfs expectation not read from `install.sh`) each fail a test. The checks' script ran on the development VM,
+an Ubuntu host never baked: 3 of the WAF's 34 passed, so it runs and refuses what was not baked.
+
+Why `cr_image` on purpose: `plan_leftovers` finds builders by it, so a bake cut short leaves nothing after the next
+`bin/cloud up`. The cost is that a `bin/cloud up` during a bake deletes that bake's builder; §3.6 says so. The old
+line that `bin/cloud down` deletes such builders was wrong: only `DELETE /leftovers/` does, from `bin/cloud up` and
+`--replace`.
+
+The rules a lost objective's marks rest on gain plain property tests over small grids in `platform/tests/domain`,
+named for the rule each checks: `test_round_end_grid.py` (`ended`, `final_reason`; 15,552 running and 46,656 other
+states), `test_fall_grid.py` (`fall_of`; 18,030 answer lists, submissions, credited actions and five monotone judges)
+and `test_response_grid.py` (`first_response`, `seconds_to_answer`; 20,736 single records and 46,656 record pairs).
+24 tests; the domain layer went from 353 tests in 2.6-2.8 s to 377 in 5.6-5.7 s on the development VM. 22
+mutations of `round_rules.py`, `fall.py` and `objectives.py`, each alone: the grids fail on all 22, the example tests
+of the domain layer on 20; the two they miss are a response at the fall moment counted and a version live at the
+first alert left out. Left out: the stored `missed` reasons, which gate 1 of user-orders #242 deletes, and the
+three-mistake ledger, which lives in `training/defence/mistakes.py` outside the domain layer.
+
+The defects the same review found went to the `docs/STATE.md` known gaps, 14 items, each naming the wave of
+user-orders #242 that fixes it or what it waits on; `bin/release-check` lists 15 undeferred backlog items, 1 before.
+
+Not run: a bake by `bin/bake` (no cloud during this work). Its live check is one infra bake, after which
+`DELETE /leftovers/` finds no builder.

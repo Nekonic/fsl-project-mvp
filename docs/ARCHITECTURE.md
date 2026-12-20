@@ -247,6 +247,7 @@ bin/
   acceptance                  test/ 실행
   cloud                       클라우드 전체. 관리자 range API를 bots/rest.py로 호출
   platform-rebuild            플랫폼 VM 재구축. 준비 확인만 urllib로 /api/auth/csrf/를 직접 찌름(bots/rest.py 안 거침)
+  bake                        역할 이미지 하나를 구움. `cr_image` property를 단 빌더 VM에서 deploy/roles/<역할>/install.sh를 돌리고 부팅 설정을 확인한 뒤 Glance 이미지를 만들고 빌더를 지움. 실패하면 빌더를 남기고, 남은 빌더는 DELETE /leftovers/가 지움
   backup  prune               DB 백업(pg_dump custom format), 복원(--restore), 닫힌 할당 정리
   facts                       origin/dev, 플랫폼 VM, API에서 지금 상태를 읽어 ~/.cache/fsl-work/facts.txt에 씀
   orders-check                user-orders.md의 끝남 줄마다 적힌 검사를 돌림

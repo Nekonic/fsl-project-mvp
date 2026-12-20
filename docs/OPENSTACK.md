@@ -707,7 +707,7 @@ Glance holds three kinds of image:
 |---|---|---|
 | `compute.base_image` (e.g. `ubuntu-24.04`) | the stock `noble-server-cloudimg-amd64.img`, checksum verified, uploaded as is (below) | `bin/cloud init`, once |
 | the Kali base | Kali's Generic Cloud image (`kali-linux-<ver>-cloud-genericcloud-amd64.tar.xz`), converted and uploaded once **[unverified]** | by hand, once |
-| `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1` (**(this cloud)** since 2026-12-20 `cr-kali-bake16`, `cr-waf-bake21`, `cr-infra-bake17`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot (below) | by hand, once per bake |
+| `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1` (**(this cloud)** since 2026-12-20 `cr-kali-bake16`, `cr-waf-bake21`, `cr-infra-bake17`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot, by `bin/bake` (below) | `bin/bake`, once per bake |
 | each wargame's target image (**(this cloud)** `w1-board-v7`, `w2-corp-v6`) | baked by `docs/WARGAME-GUIDE.md` on a builder VM, then a Nova snapshot; its id goes in `image` of the wargame's document (a new version through the staff API) | by hand, once per bake |
 
 The platform VM installs or writes every package, tool, key and setting at
@@ -815,19 +815,48 @@ larger than the range VMs' flavor's, 30 GB for `dba.small`. **(this cloud)**
 `m1.medium` (2 vCPU, 4 GB, 30 GB) fits and has more vCPU for the source builds
 than `dba.small`.
 
-A bake by hand, for one role, goes like this; the builder needs a network with
-a router (the platform stack's `cr-platform`) and a way in for ssh, here the
-group `cr-platform` and a floating IP. As a procedure it is **[unverified]**:
+`bin/bake` bakes one role. The builder needs a network with egress that the
+machine running `bin/bake` reaches by ssh at the builder's own address, and a
+security group that takes that ssh:
 
 ```bash
-openstack server create --image ubuntu-24.04 --flavor m1.medium --network cr-platform \
-  --security-group cr-platform --key-name fsl-claude --wait cr-bake-waf2
-openstack floating ip create provider; openstack server add floating ip cr-bake-waf2 <address>
-scp -r deploy/roles/waf ubuntu@<address>:/tmp/waf          # scp -r follows the links
-ssh ubuntu@<address> 'sudo sh /tmp/waf/install.sh'
-openstack server stop cr-bake-waf2
-openstack server image create --wait --name cr-waf-bake2 cr-bake-waf2
-openstack server delete cr-bake-waf2; openstack floating ip delete <address>
+uv run bin/bake <role> <image> --base <builder image> --network <network> --group <group> \
+  [--flavor m1.medium] [--user ubuntu]
+```
+
+It refuses an image name Glance already holds. It boots the builder
+`bake-<image>` with the `cr_image` property set to the image's name (up to
+three tries), waits for ssh and for cloud-init, copies `deploy/roles/<role>/`
+with the links resolved and runs its `install.sh` as root. Then it checks what
+`install.sh` leaves for the range's boot, each check a line `ok <name>` or
+`failed <name>`:
+
+- every unit of the role's `IDLE_AT_BOOT` masked;
+- `ConditionNeedsUpdate` false for `/etc` and `/var`, so no first-boot update runs;
+- `/etc/cloud/cloud.cfg.d/90-boot-time.cfg` equal to the role's `cloud-init.cfg`, and `cloud-init-main` enabled;
+- `quiet` on the kernel line;
+- GRUB booting without the initramfs when `install.sh` sets `GRUB_FORCE_PARTUUID`, with it otherwise (kali);
+- `rsyslogd -N1` passing;
+- an empty machine id and no cloud-init instance left.
+
+Once every check passed it stops the builder, snapshots it, and deletes it
+when Glance says the image is `active`. A failed `install.sh`, a failed or
+missing check line, or a snapshot that is not `active` stops it there with the
+builder kept. The key, its private file and the `clouds.yaml` entry come from
+`cloud.yaml` (`keys.key_name`, `keys.key_file`, `cloud`) unless given as
+`--key-name`, `--key` and `--cloud`. Its own lines start with the time in UTC+9.
+
+**[unverified]** `bin/bake` has not baked on the cloud yet. The bakes of
+2026-12-20 ran the same steps from scripts outside the repo, which printed
+the checks without asserting them: the WAF and the infra from `ubuntu-24.04`
+on `dba.small`, kali from `cr-kali-base` on `m1.medium` as `kali`, each on
+the network `cr-dev` with the group `cr-bake`. **(this cloud)** With
+`bin/bake` the same bakes read:
+
+```bash
+uv run bin/bake waf cr-waf-bake22 --base ubuntu-24.04 --flavor dba.small --network cr-dev --group cr-bake
+uv run bin/bake infra cr-infra-bake18 --base ubuntu-24.04 --flavor dba.small --network cr-dev --group cr-bake
+uv run bin/bake kali cr-kali-bake17 --base cr-kali-base --user kali --network cr-dev --group cr-bake
 ```
 
 The builder needs no floating IP when ssh reaches it through the platform VM,
@@ -840,8 +869,9 @@ bake of 2026-11-24 used its own group `cr-bake` (ingress tcp 22 from the
 development VM's network, default egress), made outside every stack, on the
 development VM's network.
 
-Check that the snapshot is `active` in Glance (`openstack image show`) before
-the builder is deleted: `server image create --wait` can end with no image.
+`bin/bake` checks that the snapshot is `active` in Glance (`openstack image
+show`) before it deletes the builder, because `server image create --wait` can
+end with no image.
 On 2026-11-23 the kali snapshot `cr-kali-bake3` ended so, with Nova's instance
 action `createImage` showing `compute_snapshot_instance: Error` and no
 traceback a member user can see; the builder was deleted after it, so the
@@ -876,9 +906,15 @@ one, or one range stack is deleted for the bake. Four builders at once need
 four instances and their cores: on 2026-11-23 all four slot stacks were
 deleted for the bakes, and `bin/cloud up` built them again afterwards.
 
-A builder named `cr-build-<...>` or carrying the `cr_image` property would be
-deleted by `DELETE leftovers/` and `bin/cloud down` as a builder of the VM
-range; name it otherwise.
+A server carrying the `cr_image` property is a builder to `DELETE leftovers/`,
+which deletes it; `bin/cloud up` and `bin/cloud up --replace` call it on every
+run (`prepare`), `--refresh` and `bin/cloud down` do not. `bin/bake` sets that
+property, so a builder a failed or interrupted bake left goes at the next
+`bin/cloud up`, and a `bin/cloud up` run during a bake deletes its builder; do
+not run one while a bake runs. A builder named `cr-build-<...>` with that
+property on the platform stack's network counts as the stack's own to
+`bin/platform-rebuild`, which deletes it; `bake-<image>` does not, so on that
+network it makes `bin/platform-rebuild` refuse (§5.3).
 
 **(this cloud)** The four images `bake1` were baked by hand on 2026-11-18
 (`docs/DECISIONS.md`). `cr-waf-bake1` was baked on a builder with a 40 GB disk,

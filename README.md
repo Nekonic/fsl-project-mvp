@@ -242,6 +242,7 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 | `uv run bin/cloud up --replace` | 플랫폼 VM을 새로 만들고 range stack까지 맞춤. DB는 백업 후 복원 |
 | `uv run bin/cloud down` | DB 백업 후 range stack, `cr-mgmt`, 플랫폼 VM 삭제 |
 | `uv run bin/platform-rebuild` | 플랫폼 VM만 교체. range는 맞추지 않음 |
+| `uv run bin/bake <역할> <이미지 이름> --base <빌더 이미지> --network <네트워크> --group <보안 그룹>` | 역할 이미지 하나를 구움. 빌더 VM에서 `install.sh`를 돌리고 부팅 설정을 확인한 뒤 Glance 이미지를 만들고 빌더를 지움([이미지](docs/OPENSTACK.md#36-images)) |
 
 `--replace`는 다음 순서로 진행합니다.
 
