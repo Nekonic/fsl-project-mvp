@@ -104,6 +104,11 @@ def judge_with_no_wait_for_the_range_s_logs(request, settings, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def passwords_hashed_with_md5_first(settings):
+    settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher", *settings.PASSWORD_HASHERS]
+
+
+@pytest.fixture(autouse=True)
 def forget_settled_reads():
     yield
     lifecycle = sys.modules.get("training.round.lifecycle")

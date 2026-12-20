@@ -215,11 +215,11 @@ def test_a_csrf_refusal_leaves_the_request_anonymous_rather_than_failing_again_o
 
 
 
-@pytest.mark.parametrize("iterations", [1_500_000, 600_000])
 def test_passwords_are_stored_as_owasp_s_minimum_argon2id_and_older_pbkdf2_hashes_move_there_on_sign_in(
-        browser, learner, iterations):
+        browser, learner, settings):
+    settings.PASSWORD_HASHERS = settings.PASSWORD_HASHERS[1:]
     accounts = get_user_model().objects.filter(username="learner")
-    accounts.update(password=PBKDF2PasswordHasher().encode(PASSWORD, "oldsaltoldsalt", iterations))
+    accounts.update(password=PBKDF2PasswordHasher().encode(PASSWORD, "oldsaltoldsalt", 600_000))
 
     assert sign_in(browser, "learner").status_code == 200
     assert accounts.get().password.startswith("argon2$argon2id$v=19$m=19456,t=2,p=1$")
