@@ -141,7 +141,7 @@ def main(argv: list[str] | None = None, stdin: TextIO | None = None, out: TextIO
             print(json.dumps(tools.specs(arguments.side), indent=2), file=out)
             return 0
         if arguments.command == "prompt":
-            print(play.system_prompt(arguments.side, driving_the_cli=True), file=out)
+            print(play.system_prompt(arguments.side), file=out)
             return 0
         player = player_from(arguments, arguments.side, environment)
         name, given = parsed_call(stdin.read())

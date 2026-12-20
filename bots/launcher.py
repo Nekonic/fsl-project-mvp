@@ -320,7 +320,7 @@ def watch_note(claimed: Mapping) -> str:
 
 def system_text(claimed: Mapping) -> str:
     side = claimed["side"]
-    parts = [play.system_prompt(side, driving_the_cli=True), pace_note(claimed["pace"])]
+    parts = [play.system_prompt(side), pace_note(claimed["pace"])]
     if side in WATCHED_SIDES:
         parts.append(watch_note(claimed))
     return "\n\n".join(parts)

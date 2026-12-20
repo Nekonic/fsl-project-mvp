@@ -369,7 +369,7 @@ def test_the_bot_prompt_counts_only_a_deny_spend_as_a_response_and_says_a_limit_
 
 
 def test_the_bot_prompt_says_a_penalty_loss_is_not_the_attacker_s_achievement_and_the_note_grades_no_score():
-    prompt = play.system_prompt("attack", driving_the_cli=True)
+    prompt = play.system_prompt("attack")
 
     assert "`penalty`" in prompt and "방어 실패로 잃음" in prompt and "Never claim such an objective" in prompt
     assert "Do not describe the score at all" in prompt
@@ -377,7 +377,7 @@ def test_the_bot_prompt_says_a_penalty_loss_is_not_the_attacker_s_achievement_an
 
 @pytest.mark.parametrize("side", ["attack", "defence"])
 def test_the_bot_prompt_gives_the_screen_s_words_one_register_and_no_claim_about_the_score(side):
-    prompt = " ".join(play.system_prompt(side, driving_the_cli=True).split())
+    prompt = " ".join(play.system_prompt(side).split())
 
     for screen_word in ("SQL 인젝션", "정상 요청", "공격 요청", "실수 1회", "남은 기회 2/3", "탈취됨", "달성했습니다"):
         assert screen_word in prompt, screen_word
@@ -394,7 +394,7 @@ def test_the_bot_prompt_gives_the_screen_s_words_one_register_and_no_claim_about
 def test_the_bot_note_is_one_line_per_row_it_names_by_id_and_leaves_out_what_the_row_shows(side):
     from bots import watch
 
-    prompt = " ".join(play.system_prompt(side, driving_the_cli=True).split())
+    prompt = " ".join(play.system_prompt(side).split())
 
     assert "beside the row whose `id` it names" in prompt and "a line that names no row you were given is dropped" in (
         prompt), "review r24 A1: free prose let an orphan 그래서 sentence and an invented 500 응답 through"
@@ -414,7 +414,7 @@ def test_the_claude_code_prompt_says_the_learner_reads_only_the_intent_lines_and
 
     config = JumpConfig(directory=str(tmp_path / "jump"), port=2222, host="range.example")
     timeline = [{"kind": "bot_note", "text": "note"}, {"kind": "request", "intents": [{"side": "attack", "text": "x"}]}]
-    prompt = " ".join(play.system_prompt("attack", driving_the_cli=True).split())
+    prompt = " ".join(play.system_prompt("attack").split())
     readme = " ".join((REPO / "bots" / "README.md").read_text(encoding="utf-8").split())
 
     assert jump.issue(7, "10.20.0.5", config) == jump.issue(7, "10.20.0.5", config)
@@ -427,8 +427,8 @@ def test_the_claude_code_prompt_says_the_learner_reads_only_the_intent_lines_and
 
 
 def test_the_claude_code_prompt_adds_the_cli_to_the_side_prompt_and_the_prompt_command_prints_it():
-    assert "python -m bots.cli" in play.system_prompt("defence", driving_the_cli=True)
-    assert "python -m bots.cli" not in play.system_prompt("defence")
+    side_alone = (play.PROMPTS / play.SIDE_PROMPTS["defence"]).read_text()
+    assert "python -m bots.cli" in play.system_prompt("defence") and "python -m bots.cli" not in side_alone
     code, printed = run_cli(["prompt", "--side", "attack"])
     assert code == 0 and "python -m bots.cli <tool> --json" in printed and "bots.cli call" not in printed
 
@@ -1597,7 +1597,7 @@ def test_a_defence_feed_says_the_addresses_it_counts_are_every_client_and_the_la
 
 
 def test_the_defender_prompt_says_request_counts_name_no_attacker_and_every_message_tells_only_what_was_done():
-    prompt = play.system_prompt("defence", driving_the_cli=True)
+    prompt = play.system_prompt("defence")
 
     assert "## Whose traffic it is" in prompt and "none of them says whose an address is" in prompt
     assert "The learner reads only your intent lines" in prompt
