@@ -57,7 +57,6 @@ CREATE_PORT = "POST {neutron}/v2.0/ports"
 DELETE_PORT = "DELETE {neutron}/v2.0/ports/{port}"
 ATTACH = "POST {nova}/servers/{server}/os-interface"
 STACKS = "GET {heat}/stacks?tags=" + "cr-range"
-LAN_STACKS = "GET {heat}/stacks?tags=" + "cr-lans"
 CREATE_STACK = "POST {heat}/stacks"
 DELETE_STACK = "DELETE {heat}/stacks/{name}/{stack}"
 
@@ -77,8 +76,6 @@ SLOT_KEY = "cr_slot"
 NODE_KEY = "cr_node"
 IMAGE = "cr-{role}-bake1"
 STACK_TIMEOUT_MINUTES = 30
-LANS_WAIT = 300
-LANS_POLL = 1.0
 QUOTA_READ_FOR = 300.0
 UNLIMITED_RANGES = 10
 
@@ -137,9 +134,6 @@ class EndpointGone(RangeUnavailable):
 HOT_VERSION = "2021-04-16"
 STACK = "cr-slot-{slot}"
 STACK_TAG = "cr-range"
-LAN_STACK = "cr-slot-{slot}-lans"
-LAN_STACK_TAG = "cr-lans"
-STANDING_KINDS = ("OS::Neutron::Net", "OS::Neutron::Subnet")
 SLOT_TAG = "cr.slot={slot}"
 WARGAME_TAG = "cr.wargame="
 DIGEST_TAG = "cr.digest="
@@ -230,47 +224,6 @@ def template(plan: stack_plan.Plan, availability_zone: str = "") -> dict:
         resources[f"server_{node.name}"] = {"type": "OS::Nova::Server", "properties": server}
     return {"heat_template_version": HOT_VERSION, "description": f"{prefix}: {plan.wargame}",
             "parameters": parameters, "resources": resources}
-
-
-def _stands(resource: dict) -> bool:
-    if resource["type"] in STANDING_KINDS:
-        return True
-    return resource["type"] == "OS::Neutron::Port" and "get_resource" in resource["properties"]["network"]
-
-
-def standing_ports(whole: dict) -> list[str]:
-    return sorted(name for name, resource in whole["resources"].items()
-                  if resource["type"] == "OS::Neutron::Port" and _stands(resource))
-
-
-def lans_template(plan: stack_plan.Plan, whole: dict) -> dict:
-    return {"heat_template_version": HOT_VERSION, "description": f"{stack_name(plan.slot)}: lans",
-            "parameters": {name: kind for name, kind in whole["parameters"].items() if name.startswith("group_")},
-            "resources": {name: resource for name, resource in whole["resources"].items() if _stands(resource)}}
-
-
-def _on_standing_ports(resource: dict, standing: set[str]) -> dict:
-    if resource["type"] != "OS::Nova::Server":
-        return resource
-    networks = [{"port": {"get_param": entry["port"]["get_resource"]}}
-                if entry["port"].get("get_resource") in standing else entry
-                for entry in resource["properties"]["networks"]]
-    return {**resource, "properties": {**resource["properties"], "networks": networks}}
-
-
-def servers_template(whole: dict) -> dict:
-    standing = {name for name, resource in whole["resources"].items() if _stands(resource)}
-    parameters = {name: kind for name, kind in whole["parameters"].items() if not name.startswith("group_")}
-    parameters.update({name: {"type": "string"} for name in standing_ports(whole)})
-    return {**whole, "parameters": parameters,
-            "resources": {name: _on_standing_ports(resource, standing)
-                          for name, resource in whole["resources"].items() if name not in standing}}
-
-
-def lans_body(plan: stack_plan.Plan, rendered: dict, parameters: dict, digest: str, timeout_minutes: int) -> dict:
-    return {"stack_name": LAN_STACK.format(slot=plan.slot), "template": rendered, "parameters": parameters,
-            "tags": ",".join([LAN_STACK_TAG, SLOT_TAG.format(slot=plan.slot), DIGEST_TAG + digest]),
-            "timeout_mins": timeout_minutes, "disable_rollback": True}
 
 
 def stack_digest(rendered: dict, parameters: dict) -> str:
@@ -1043,15 +996,11 @@ class OpenStack:
                     f"{len(standing)} server port(s) still stand on "
                     f"{network['name']}; delete those servers first"
                 )
-        standing_lans = self._lan_stacks()
-        for number, stack in standing_lans.items():
-            self.in_slot(number)._take_lans_down(stack)
-        lans = [("stack", str(stack["id"])) for stack in standing_lans.values()]
         steps = own + fabric.teardown(self.declared, standing_networks, subnets, keypairs, groups)
         for kind, ident in steps:
             self.get(self._call(DELETES[kind], **{kind: ident}))
         self._shape = None
-        return lans + steps
+        return steps
 
     def _make_network(self, segment: str) -> str:
         created = self.get(self._call(CREATE_NETWORK), {
@@ -1125,8 +1074,8 @@ class OpenStack:
 
     def _rendered(self, wargame: str, collector: str) -> tuple[stack_plan.Plan, dict, str]:
         plan = self._sandbox(wargame, collector)
-        whole = template(plan, self.build.availability_zone)
-        return plan, whole, stack_digest(servers_template(whole), self._chosen(plan))
+        rendered = template(plan, self.build.availability_zone)
+        return plan, rendered, stack_digest(rendered, self._chosen(plan))
 
     def _provisioned_all(self, servers: list[dict], status: str) -> list[str]:
         if status != pool.COMPLETE or not servers:
@@ -1270,55 +1219,9 @@ class OpenStack:
     def _create(self, wargame: str) -> None:
         _held.pop(self._key, None)
         servers = self._all(SERVERS, "servers")
-        plan, whole, digest = self._rendered(wargame, self._collector(servers))
-        parameters = {**self._chosen(plan), **self._fabric_ids(), **self._standing_ports(plan, whole)}
-        self.get(self._call(CREATE_STACK), stack_body(plan, servers_template(whole), parameters, digest,
-                                                      STACK_TIMEOUT_MINUTES))
-
-    def _lan_stacks(self) -> dict[int, dict]:
-        return {_slot_of(stack): stack for stack in self._all(LAN_STACKS, "stacks")
-                if stack.get("stack_status") != "DELETE_COMPLETE"}
-
-    def _standing_ports(self, plan: stack_plan.Plan, whole: dict) -> dict[str, str]:
-        lans = lans_template(plan, whole)
-        digest = stack_digest(lans, {lan: name for lan, (name, _) in lan_groups(plan).items()})
-        stack = self._lan_stacks().get(self.slot)
-        if stack is not None and (_tag(stack, DIGEST_TAG) != digest
-                                  or pool.stack_state(str(stack.get("stack_status") or "")) in (pool.FAILED,
-                                                                                                pool.DELETING)):
-            self._take_lans_down(stack)
-            stack = None
-        if stack is None:
-            self.get(self._call(CREATE_STACK), lans_body(plan, lans, self._lan_group_ids(plan), digest,
-                                                         STACK_TIMEOUT_MINUTES))
-        self._lans_until(lambda found: found is not None and found.get("stack_status") == pool.COMPLETE,
-                         "built")
-        named = {port.get("name"): port["id"] for port in
-                 self._all(SLOT_PORTS, "ports", tags=quote(SLOT_TAG.format(slot=self.slot)))}
-        wanted = {name: lans["resources"][name]["properties"]["name"] for name in standing_ports(whole)}
-        missing = sorted(port for port in wanted.values() if port not in named)
-        if missing:
-            raise Drifted(f"{LAN_STACK.format(slot=self.slot)} stands without the ports {', '.join(missing)}")
-        return {name: named[port] for name, port in wanted.items()}
-
-    def _take_lans_down(self, stack: dict) -> None:
-        if not str(stack.get("stack_status") or "").startswith("DELETE_IN"):
-            self.get(self._call(DELETE_STACK, name=LAN_STACK.format(slot=self.slot), stack=stack["id"]))
-        self._lans_until(lambda found: found is None, "deleted")
-
-    def _lans_until(self, done, what: str) -> dict | None:
-        name = LAN_STACK.format(slot=self.slot)
-        deadline = time.monotonic() + LANS_WAIT
-        while True:
-            stack = self._lan_stacks().get(self.slot)
-            if done(stack):
-                return stack
-            status = str((stack or {}).get("stack_status") or "")
-            if status.endswith("_FAILED"):
-                raise Drifted(f"{name} is {status}: {stack.get('stack_status_reason') or 'Heat gave no reason'}")
-            if time.monotonic() > deadline:
-                raise Drifted(f"Heat had not {what} {name} within {LANS_WAIT}s; it is {status or 'gone'}")
-            time.sleep(LANS_POLL)
+        plan, rendered, digest = self._rendered(wargame, self._collector(servers))
+        parameters = {**self._chosen(plan), **self._fabric_ids(), **self._lan_group_ids(plan)}
+        self.get(self._call(CREATE_STACK), stack_body(plan, rendered, parameters, digest, STACK_TIMEOUT_MINUTES))
 
     def _lan_group_ids(self, plan: stack_plan.Plan) -> dict[str, str]:
         with _lan_groups_made:
@@ -1403,10 +1306,6 @@ class OpenStack:
                                               f"cloud settings ask for")
                  for number, stack in sorted(self._stacks().items())
                  if self.build.slots and not 1 <= number <= self.build.slots]
-        found += [("stack", str(stack["id"]), f"{stack.get('stack_name')}: the networks of a slot beyond the "
-                                              f"{self.build.slots} the cloud settings ask for")
-                  for number, stack in sorted(self._lan_stacks().items())
-                  if self.build.slots and not 1 <= number <= self.build.slots]
         servers = self._all(SERVERS, "servers")
         found += [("server", server["id"], f"{server['name']}: the range host or a VM of the range before it")
                   for server in servers if _metadata(server, OLD_HOST)]

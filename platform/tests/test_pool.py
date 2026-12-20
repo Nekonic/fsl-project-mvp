@@ -30,11 +30,7 @@ def cloud(monkeypatch):
 
 
 def stacks(cloud):
-    return {stack["stack_name"]: stack for stack in cloud.stacks if openstack.STACK_TAG in stack["tags"]}
-
-
-def lans(cloud):
-    return {stack["stack_name"]: stack for stack in cloud.stacks if openstack.LAN_STACK_TAG in stack["tags"]}
+    return {stack["stack_name"]: stack for stack in cloud.stacks}
 
 
 def test_each_slot_is_one_stack_tagged_with_the_wargame_it_was_built_for(cloud):
@@ -176,10 +172,10 @@ def test_what_earlier_ranges_left_and_slots_beyond_the_pool_are_listed_and_remov
     narrow = fakecloud.adapter(cloud, slots=1)
 
     listed = {(kind, why.split(":")[0]) for kind, _, why in narrow.plan_leftovers()}
-    assert listed == {("stack", "cr-slot-2"), ("stack", "cr-slot-2-lans"), ("server", "cr-range")}
+    assert listed == {("stack", "cr-slot-2"), ("server", "cr-range")}
     removed = narrow.clean_leftovers()
-    assert [kind for kind, _ in removed] == ["stack", "stack", "server"]
-    assert set(stacks(cloud)) == {"cr-slot-1"} and set(lans(cloud)) == {"cr-slot-1-lans"}
+    assert [kind for kind, _ in removed] == ["stack", "server"]
+    assert set(stacks(cloud)) == {"cr-slot-1"}
 
 
 def test_a_slot_whose_role_image_glance_does_not_hold_is_blocked_naming_it(cloud):
@@ -313,18 +309,18 @@ def test_a_range_is_built_only_while_nova_has_room_for_its_four_vms(cloud):
 def test_a_stack_whose_delete_failed_is_deleted_again_and_one_being_deleted_is_left_to_finish(cloud):
     slot = fakecloud.adapter(cloud, slots=2).in_slot(1, "w1")
     made = slot.ensure_slot(wargame="w1")
-    [stack] = stacks(cloud).values()
+    [stack] = cloud.stacks
     stack["stack_status"] = "DELETE_FAILED"
 
     assert slot.teardown_slot() == [("stack", made.stack_id)], "fourth review r190: a DELETE_FAILED stack was never retried"
     assert stack["stack_status"] == fakecloud.DELETING
-    assert slot.teardown_slot() == [] and stacks(cloud) == {}
+    assert slot.teardown_slot() == [] and cloud.stacks == []
 
 
 def test_a_build_on_a_number_whose_stack_failed_to_delete_deletes_it_again_before_it_creates(cloud):
     slot = fakecloud.adapter(cloud, slots=2).in_slot(1, "w1")
     first = slot.ensure_slot(wargame="w1")
-    stacks(cloud)["cr-slot-1"]["stack_status"] = "DELETE_FAILED"
+    cloud.stacks[0]["stack_status"] = "DELETE_FAILED"
 
     slot.ensure_slot(wargame="w1")
     again = slot.ensure_slot(wargame="w1")
@@ -439,78 +435,3 @@ def test_a_slot_configured_with_no_held_certificate_keeps_the_edge_s_placeholder
     assert not [command for _, command in cloud.runner.ran if edge.CERTIFICATE_TOOL in command]
     assert any("serves its boot placeholder" in said for _, lines in done for said in lines), (
         "a range whose sites answer with the placeholder says so where the build's steps are read")
-
-
-def ports_of_slot(cloud, slot=1):
-    return {port["name"]: port for port in cloud.ports if f"cr.slot={slot}" in port.get("tags", ())}
-
-
-def test_a_slot_s_lans_stand_across_allocations_with_the_same_ports_detached_between_them(cloud):
-    slot = fakecloud.adapter(cloud, slots=1).in_slot(1, "w1")
-    first = slot.ensure_slot(wargame="w1")
-    [standing] = lans(cloud).values()
-    lan_ports = {name: port["id"] for name, port in ports_of_slot(cloud).items() if not name.endswith("-control")}
-
-    slot.teardown_slot()
-    slot.plan_slot()
-    between = ports_of_slot(cloud)
-    assert set(between) == set(lan_ports), "the control ports go with the servers; the LAN ports stay"
-    assert all(port["device_id"] == "" and port["device_owner"] == "" for port in between.values())
-
-    again = fakecloud.adapter(cloud, slots=1).in_slot(1, "w2").ensure_slot(wargame="w2")
-    assert again.active and again.stack_id != first.stack_id and again.wargame == "w2"
-    assert [stack["id"] for stack in lans(cloud).values()] == [standing["id"]]
-    bound = ports_of_slot(cloud)
-    assert {name: bound[name]["id"] for name in lan_ports} == lan_ports
-    servers = {server["id"] for server in cloud.servers if server["metadata"].get(openstack.SLOT_KEY) == "1"}
-    assert {bound[name]["device_id"] for name in lan_ports} <= servers
-
-
-def test_a_press_on_a_slot_whose_lans_stand_creates_only_the_servers_stack(cloud):
-    slot = fakecloud.adapter(cloud, slots=1).in_slot(1, "w1")
-    slot.ensure_slot(wargame="w1")
-    slot.teardown_slot()
-    slot.plan_slot()
-    asked = len(cloud.calls)
-
-    slot.ensure_slot(wargame="w1")
-    written = [(verb, path) for verb, path, _, _ in cloud.calls[asked:] if verb != "GET" and path != "/v3/auth/tokens"]
-    assert written == [("POST", "/stacks")]
-
-
-def test_lans_of_another_layout_or_a_failed_build_are_replaced_before_the_servers_boot(cloud):
-    slot = fakecloud.adapter(cloud, slots=1).in_slot(1, "w1")
-    slot.ensure_slot(wargame="w1")
-    slot.teardown_slot()
-    slot.plan_slot()
-    [older] = lans(cloud).values()
-    older["tags"] = [tag if not tag.startswith("cr.digest=") else "cr.digest=other" for tag in older["tags"]]
-
-    assert slot.ensure_slot(wargame="w1").active
-    [newer] = lans(cloud).values()
-    assert newer["id"] != older["id"]
-
-    slot.teardown_slot()
-    slot.plan_slot()
-    newer["stack_status"] = "CREATE_FAILED"
-    assert slot.ensure_slot(wargame="w1").active
-    assert [stack["id"] for stack in lans(cloud).values()] != [newer["id"]]
-
-
-def test_the_fabric_teardown_takes_every_slot_s_lans_down_once_no_server_stands(cloud):
-    adapter = fakecloud.adapter(cloud, slots=2)
-    for one in fakecloud.every_slot(adapter):
-        one.ensure_slot()
-
-    with pytest.raises(openstack.RangeUnavailable, match="delete those servers first"):
-        adapter.teardown_fabric()
-    assert len(lans(cloud)) == 2
-    for one in fakecloud.every_slot(adapter):
-        one.teardown_slot()
-    adapter.plan_slots()
-
-    removed = adapter.teardown_fabric()
-    assert lans(cloud) == {} and stacks(cloud) == {}
-    assert [kind for kind, _ in removed[:2]] == ["stack", "stack"]
-    assert not [group for group in cloud.groups if group["name"].startswith(fabric.LAN_GROUP_PREFIX)]
-    assert not [network for network in cloud.networks if "cr.slot=1" in network.get("tags", ())]

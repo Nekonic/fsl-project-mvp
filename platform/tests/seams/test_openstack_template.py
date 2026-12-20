@@ -163,37 +163,3 @@ def test_an_availability_zone_is_rendered_only_when_one_is_set():
     assert not [server for server in of_type(rendered(), "OS::Nova::Server").values() if "availability_zone" in server]
     assert {server["availability_zone"] for server in of_type(rendered(zone="nova"), "OS::Nova::Server").values()} == {
         "nova"}
-
-
-def test_a_slot_s_lans_stand_apart_from_its_servers_which_boot_on_their_ports_by_parameter(stack):
-    plan = planned(stack["description"].split(": ")[1])
-    lans, servers = openstack.lans_template(plan, stack), openstack.servers_template(stack)
-
-    assert {resource["type"] for resource in lans["resources"].values()} == {
-        "OS::Neutron::Net", "OS::Neutron::Subnet", "OS::Neutron::Port"}
-    assert set(lans["resources"]) == {
-        name for name, port in of_type(stack, "OS::Neutron::Port").items() if lan_of(port) != "control"
-    } | {name for name in stack["resources"] if name.startswith(("net_", "subnet_"))}
-    assert sorted(servers["resources"]) == sorted(
-        [f"port_{node}_control" for node in ("cr-infra", "cr-kali", "cr-target", "cr-waf")]
-        + [f"server_{node}" for node in ("cr-infra", "cr-kali", "cr-target", "cr-waf")])
-    for name, server in of_type(servers, "OS::Nova::Server").items():
-        node = name.removeprefix("server_")
-        assert server["networks"] == [{"port": {"get_resource": f"port_{node}_control"}}] + [
-            {"port": {"get_param": f"port_{node}_{port.lan}"}} for port in plan.node(node).ports]
-    assert set(openstack.standing_ports(stack)) <= set(servers["parameters"])
-    assert not [name for name in servers["parameters"] if name.startswith("group_")]
-    assert set(lans["parameters"]) == {f"group_{lan}" for lan in ("internet", "dmz", "web", "mgmt")}
-
-
-def lans_digest(wargame, slot):
-    plan = planned(wargame, slot)
-    names = {lan: name for lan, (name, _) in openstack.lan_groups(plan).items()}
-    return openstack.stack_digest(openstack.lans_template(plan, openstack.template(plan)), names)
-
-
-def test_a_slot_s_lans_are_the_same_for_every_wargame_so_a_slot_keeps_them_when_it_changes_wargame():
-    assert lans_digest("w1", 2) == lans_digest("w2", 2)
-    assert lans_digest("w1", 2) != lans_digest("w1", 3)
-    body = openstack.lans_body(planned(slot=2), {}, {}, "d", 30)
-    assert body["stack_name"] == "cr-slot-2-lans" and body["tags"].split(",") == ["cr-lans", "cr.slot=2", "cr.digest=d"]
