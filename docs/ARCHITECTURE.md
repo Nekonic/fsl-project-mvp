@@ -561,8 +561,9 @@ sequenceDiagram
   pool 채우기가 시작한 stack 만들기는 slot마다 거는 타이머(`deadlines.follow_slot`)가 이어서 함: 누른 프로세스가
   죽은 시작은 `START_HOLD`(120초) 뒤, Heat가 stack을 다 세우기 전에는 5초마다(Heat는 알려 주지 않음), 다 세운
   뒤에는 박스의 `ready`나 `failed` 알림이 올 때만 `WAIT`(30분)까지(플랫폼이 다시 뜰 때 만드는 중이던 slot은 알림을 놓쳤을 수 있으므로 5초마다), 지우는 중에는 3초마다 300초까지, 그 뒤는 다시
-  묻는 간격(30초부터 600초까지 늘어남)마다. kali, waf, infra가 모두 `ready`를 보냈는데도 아직 준비되지 않았으면
-  5초 뒤 다시 봄. 박스 하나가 `failed`면 그 할당을 닫음. 플랫폼이 뜰 때 만드는 중인 slot마다 한 번 다시 봄. 점검 할당은 만료 120초 뒤 타이머가 끝나지 않은 점검을
+  묻는 간격(30초부터 600초까지 늘어남)마다. kali, waf, infra가 모두 `ready`를 보내면 slot을 설정하고,
+  알림을 보내지 않는 target에 ssh 명령 하나를 걸어 ready 파일을 0.2초마다 최대 30초 봄(`deadlines.TARGET_WAIT_SECONDS`).
+  그 안에 파일이 생기지 않으면 1초 뒤 다시 걺. 박스 하나가 `failed`면 그 할당을 닫음. 플랫폼이 뜰 때 만드는 중인 slot마다 한 번 다시 봄. 점검 할당은 만료 120초 뒤 타이머가 끝나지 않은 점검을
   실패로 정리함(`checks.settle`), 닫힌 할당은 `CR_RETAIN_CLOSED_MINUTES` 뒤 타이머가 지움(`deadlines.prune_due`).
 - 화면과 터미널도 아는 쪽이 알림. 할당 스트림(`/api/allocations/<a>/stream/`)과 관리자 range 스트림
   (`/api/staff/range/stream/`)은 slot의 만들기와 지우기 단계, 할당 열기와 닫기, 점검 줄 저장, 작성용 range 워게임의 새

@@ -107,6 +107,14 @@ def forget_settled_reads():
         lifecycle.settled.clear()
 
 
+@pytest.fixture(autouse=True)
+def forget_slots_configured_ahead():
+    yield
+    slot_builds = sys.modules.get("sandbox.slot_builds")
+    if slot_builds is not None:
+        slot_builds.configured_ahead.clear()
+
+
 @pytest.fixture
 def forget_counts():
     from django.core.cache import cache

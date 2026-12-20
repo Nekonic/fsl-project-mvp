@@ -57,6 +57,15 @@ class Plan:
         )
 
     @property
+    def setting_up(self) -> bool:
+        return (
+            self.clean
+            and not self.failures
+            and any(status == SETTING_UP for _, _, status in self.standing)
+            and all(status in (ACTIVE, SETTING_UP) for _, _, status in self.standing)
+        )
+
+    @property
     def broken(self) -> bool:
         return bool(self.failures) or any(status in DOWN for _, _, status in self.standing)
 

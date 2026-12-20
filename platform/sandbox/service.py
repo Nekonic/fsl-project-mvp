@@ -565,10 +565,10 @@ def hand_out_certificate() -> list[int]:
     return handed
 
 
-def advance_slot(number: int) -> slot_builds.SlotBuild:
+def advance_slot(number: int, wait: float = 0.0) -> slot_builds.SlotBuild:
     kept = store()
     owed = slot_builds.standing(kept, number)
     whole = substrate.whole_range()
     reached = whole.in_slot(number, owed.wargame) if hasattr(whole, "in_slot") else whole
-    return slot_builds.advance(kept, clock, reached)
+    return slot_builds.advance(kept, clock, reached, wait)
 

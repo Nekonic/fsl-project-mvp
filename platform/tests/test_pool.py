@@ -92,6 +92,31 @@ def test_the_servers_of_one_slot_are_checked_side_by_side_so_a_cold_read_waits_f
         "one after another over SSH")
 
 
+def test_a_wait_on_the_servers_still_setting_up_asks_the_cloud_nothing_and_ends_at_their_ready_file(cloud):
+    cloud.runner.answer(stack_plan.READY, "setting-up\n")
+    slot = fakecloud.adapter(cloud, slots=1)
+    plan = slot.ensure_slot()
+    assert plan.setting_up and not plan.active
+    cloud.runner.answer(f"sleep {openstack.SET_UP_EVERY}", "ready\n")
+    asked, ran = len(cloud.calls), len(cloud.runner.ran)
+
+    settled = slot.settled(plan, 2.0)
+
+    assert settled.active and settled.stack_id == plan.stack_id
+    assert len(cloud.calls) == asked, "the target's ready file was followed by another read of the cloud"
+    held = [sent for _, sent in cloud.runner.ran[ran:]]
+    assert len(held) == len(plan.standing) and all(
+        f"seq {int(2.0 / openstack.SET_UP_EVERY)}" in sent and stack_plan.FAILED in sent for sent in held)
+    assert openstack._held, "the set-up slot's node addresses are held as after a read that found them all set up"
+    assert slot.settled(settled, 2.0) == settled and len(cloud.runner.ran) == ran + len(held)
+
+
+def test_a_wait_holds_nothing_on_a_slot_with_a_server_not_yet_up(cloud):
+    plan = pool.Plan(standing=(("cr-kali", "s1", pool.ACTIVE), ("cr-target", "s2", pool.BUILDING)), stack_id="x")
+
+    assert fakecloud.adapter(cloud, slots=1).settled(plan, 2.0) == plan and cloud.runner.ran == []
+
+
 def test_the_slots_share_three_lan_security_groups_and_the_fabric_teardown_removes_them(cloud):
     adapter = fakecloud.adapter(cloud, slots=3)
     for one in fakecloud.every_slot(adapter):

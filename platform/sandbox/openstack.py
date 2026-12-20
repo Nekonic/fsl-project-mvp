@@ -10,7 +10,7 @@ import threading
 import time
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from urllib.parse import quote
 
@@ -97,6 +97,8 @@ GONE_POLL = 3
 ELEVATED = ("sudo",)
 SET_UP = ["sh", "-c", f"if [ -f {stack_plan.READY} ]; then echo ready; elif [ -f {stack_plan.FAILED} ]; then echo failed; "
                       f"else echo setting-up; fi"]
+SET_UP_EVERY = 0.2
+SET_UP_ANSWERS = 30
 MANAGER = "ubuntu"
 
 SETTINGS = {
@@ -495,6 +497,13 @@ def _metadata(server: dict, key: str) -> str:
     return str((server.get("metadata") or {}).get(key) or "")
 
 
+def set_up_within(seconds: float) -> list[str]:
+    looks = max(1, int(seconds / SET_UP_EVERY))
+    return ["sh", "-c", f"for _ in $(seq {looks}); do if [ -f {stack_plan.READY} ]; then echo ready; exit; "
+                        f"elif [ -f {stack_plan.FAILED} ]; then echo failed; exit; fi; sleep {SET_UP_EVERY}; done; "
+                        f"echo setting-up"]
+
+
 def known_as(server: dict) -> str:
     return _metadata(server, NODE_KEY) or server["name"]
 
@@ -577,6 +586,7 @@ class OpenStack:
         self._shape: Shape | None = None
         self._generations: dict[str, str] = {}
         self._held_stack_checked = False
+        self._read_servers: list[dict] = []
 
     @property
     def cloud(self) -> Cloud:
@@ -1083,7 +1093,7 @@ class OpenStack:
         with ThreadPoolExecutor(max_workers=len(servers)) as checking:
             return list(checking.map(self._provisioned, servers))
 
-    def _provisioned(self, server: dict) -> str:
+    def _provisioned(self, server: dict, within: float = 0.0) -> str:
         if server["id"] in _set_up:
             return pool.ACTIVE
         address = next((entry["addr"] for entry in
@@ -1092,8 +1102,9 @@ class OpenStack:
         if not address:
             return pool.SETTING_UP
         self._generations.update(_generations([server]))
+        asked = set_up_within(within) if within else SET_UP
         try:
-            said = self._shell(known_as(server), address=address)(SET_UP, timeout=30).output
+            said = self._shell(known_as(server), address=address)(asked, timeout=within + SET_UP_ANSWERS).output
         except RangeUnavailable:
             return pool.SETTING_UP
         if said.startswith("ready"):
@@ -1154,6 +1165,7 @@ class OpenStack:
         status = str(stack.get("stack_status") or "")
         mine = sorted((server for server in servers if _metadata(server, SLOT_KEY) == str(self.slot)),
                       key=known_as)
+        self._read_servers = mine if status == pool.COMPLETE else []
         standing = tuple((known_as(server), server["id"],
                           pool.server_status(status, str(server.get("status") or ""), provisioned))
                          for server, provisioned in zip(mine, self._provisioned_all(mine, status))
@@ -1168,6 +1180,19 @@ class OpenStack:
                 _tag(stack, DIGEST_TAG) != self._rendered(wargame, collector)[2]) else ()
         return pool.Plan(standing=standing, slot=self.slot, stale=stale, wargame=wargame, stack=status,
                          stack_id=str(stack["id"]), failures=failures, created=str(stack.get("creation_time") or ""))
+
+    def settled(self, plan: pool.Plan, seconds: float) -> pool.Plan:
+        servers = {server["id"]: server for server in self._read_servers}
+        unset = [ident for _, ident, status in plan.standing if status == pool.SETTING_UP and ident in servers]
+        if not plan.setting_up or not unset:
+            return plan
+        with ThreadPoolExecutor(max_workers=len(unset)) as waiting:
+            said = dict(zip(unset, waiting.map(lambda ident: self._provisioned(servers[ident], seconds), unset)))
+        settled = replace(plan, standing=tuple((name, ident, said.get(ident, status))
+                                               for name, ident, status in plan.standing))
+        if settled.active:
+            self._hold(plan.stack_id, list(servers.values()))
+        return settled
 
     def _hold(self, stack: str, servers: list[dict]) -> None:
         held = _held.get(self._key)

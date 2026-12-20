@@ -328,7 +328,8 @@ def test_a_slot_s_build_is_followed_until_it_settles_and_a_delete_heat_keeps_run
         deadlines.slot_said_ready(3, role)
     assert armed(slot_builds.SlotBuild(slot=3, state=slot_builds.BUILDING, deadline=2800.0, stood=True)) == (
         1000.0 + deadlines.TARGET_POLL_SECONDS), (
-        "the target sends no ready notice, so once the other boxes said ready it is looked at every second")
+        "the target sends no ready notice, so once the other boxes said ready a wait on it that ran out is "
+        "held again a second later")
     assert deadlines.TARGET_POLL_SECONDS <= 1.0
     assert armed(slot_builds.SlotBuild(slot=3, state=slot_builds.BUILDING, deadline=1000.5, stood=True)) == 1000.5
     assert armed(slot_builds.SlotBuild(slot=3, state=slot_builds.CONFIGURING, deadline=2800.0, stood=True)) == (
@@ -342,12 +343,35 @@ def test_a_slot_s_build_is_followed_until_it_settles_and_a_delete_heat_keeps_run
     assert armed(slot_builds.SlotBuild(slot=3)) is None and 3 not in deadlines.deleting_since
 
 
+def test_a_slot_s_step_holds_a_wait_on_the_target_only_once_kali_the_waf_and_the_infra_said_ready(monkeypatch):
+    waits = []
+
+    def advance(number, wait=0.0):
+        waits.append(wait)
+        return slot_builds.SlotBuild(slot=number, state=slot_builds.BUILDING, deadline=9e9, stood=True)
+
+    monkeypatch.setattr(deadlines.sandbox, "advance_slot", advance)
+    monkeypatch.setattr(deadlines, "followed", lambda done: None)
+    *first, last = sorted(deadlines.READY_ROLES)
+    deadlines.stepped(3)
+    for role in first:
+        deadlines.slot_said_ready(3, role)
+    deadlines.stepped(3)
+    deadlines.slot_said_ready(3, last)
+    deadlines.stepped(3)
+
+    assert waits == [0.0, 0.0, deadlines.TARGET_WAIT_SECONDS], (
+        "the target sends no ready notice; once the others said ready the step waits on its ready file")
+    assert 0 < deadlines.TARGET_WAIT_SECONDS <= 30, (
+        "a close's delete is followed only after the step's wait ends, and a deleted target answers nothing")
+
+
 def test_a_slot_s_build_takes_one_step_at_a_time_and_a_call_during_a_step_runs_once_after_it(monkeypatch, settings):
     settings.READ_IN_BACKGROUND = True
     entered, release, held = threading.Event(), threading.Event(), threading.Lock()
     inside, most, calls = [0], [0], []
 
-    def advance(number):
+    def advance(number, wait=0.0):
         with held:
             inside[0] += 1
             most[0] = max(most[0], inside[0])
@@ -394,7 +418,7 @@ def test_a_follow_that_lands_during_a_step_leaves_one_chain_with_its_gap_between
     def building():
         return slot_builds.SlotBuild(slot=5, state=slot_builds.BUILDING, deadline=time.time() + 60, stood=True)
 
-    def advance(number):
+    def advance(number, wait=0.0):
         with held:
             inside[0] += 1
             most[0] = max(most[0], inside[0])

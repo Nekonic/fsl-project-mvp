@@ -124,6 +124,7 @@ class FakeSlot(AttackRange):
     nova: str = "ACTIVE"
     created: str = ""
     stale: bool = False
+    waited: list[float] = field(default_factory=list)
 
     def __post_init__(self):
         super().__post_init__()
@@ -175,6 +176,10 @@ class FakeSlot(AttackRange):
     def configure_slot(self):
         self.configured += 1
         return []
+
+    def settled(self, plan: Plan, seconds: float) -> Plan:
+        self.waited.append(seconds)
+        return plan
 
     def teardown_slot(self):
         if self.stood is None:

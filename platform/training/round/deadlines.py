@@ -22,6 +22,7 @@ from training.traffic import customers
 BUILD_FOLLOW_SECONDS = 5.0
 READY_RETRY_SECONDS = 5.0
 TARGET_POLL_SECONDS = 1.0
+TARGET_WAIT_SECONDS = 30.0
 GONE_POLL_SECONDS = 3.0
 GONE_WAIT_SECONDS = 300.0
 READY_ROLES = frozenset({"kali", "waf", "infra"})
@@ -445,7 +446,7 @@ def stepped_and_told(number: int) -> None:
 
 def stepped(number: int) -> None:
     try:
-        done = sandbox.advance_slot(number)
+        done = sandbox.advance_slot(number, TARGET_WAIT_SECONDS if all_said_ready(number) else 0.0)
     except Exception:
         logger.exception("advancing the build of slot %s failed", number)
         done = slot_builds.standing(sandbox.store(), number)

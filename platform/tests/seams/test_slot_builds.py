@@ -1,7 +1,7 @@
 import pytest
 
 from sandbox import slot_builds
-from sandbox.pool import Plan
+from sandbox.pool import COMPLETE, Plan
 from sandbox.runner import Drifted, RangeUnavailable
 from testing.fakes import MemoryStore
 
@@ -15,14 +15,16 @@ class Clock:
 
 
 class Slot:
-    def __init__(self, slot=1, plans=(), configure=()):
+    def __init__(self, slot=1, plans=(), configure=(), settles=()):
         self.slot = slot
         self.plans = list(plans)
         self.configure = list(configure)
-        self.ensured, self.configured = [], 0
+        self.settles = list(settles)
+        self.ensured, self.configured, self.held, self.done = [], 0, [], []
 
     def ensure_slot(self, wargame=""):
         self.ensured.append(wargame)
+        self.done.append("read")
         step = self.plans.pop(0) if len(self.plans) > 1 else self.plans[0]
         if isinstance(step, Exception):
             raise step
@@ -30,15 +32,30 @@ class Slot:
 
     def configure_slot(self):
         self.configured += 1
+        self.done.append("configure")
         step = self.configure.pop(0) if self.configure else None
         if isinstance(step, Exception):
             raise step
         return []
 
+    def settled(self, plan, seconds):
+        self.held.append(seconds)
+        self.done.append("wait")
+        return self.settles.pop(0) if self.settles else plan
+
 
 ACTIVE = Plan(standing=(("cr-slot-1-kali", "s1", "ACTIVE"),), stack_id="new")
 OLD = Plan(standing=(("cr-slot-1-kali", "s0", "ACTIVE"),), stack_id="old")
 BUILDING = Plan(standing=(("cr-slot-1-kali", "s1", "BUILD"),), stack_id="new")
+
+
+def target(status, stack="ahead"):
+    return Plan(standing=(("cr-slot-1-kali", "s1", "ACTIVE"), ("cr-slot-1-target", "s2", status)), stack_id=stack,
+                stack=COMPLETE)
+
+
+SETTING_UP = target("SETTING_UP")
+SET_UP = target("ACTIVE")
 
 
 @pytest.fixture(params=["memory", "files"])
@@ -105,6 +122,76 @@ def test_configure_is_retried_while_the_slot_is_unreachable_then_succeeds(store)
 
     assert slot_builds.advance(store, clock, slot).state == slot_builds.CONFIGURING
     assert slot_builds.advance(store, clock, slot).state == slot_builds.IDLE
+    assert slot.configured == 2
+
+
+def test_once_the_other_boxes_said_ready_the_slot_is_configured_then_a_wait_on_the_target_ends_the_build_with_no_read_after_it(
+        store):
+    clock, slot = Clock(), Slot(plans=[SETTING_UP], settles=[SET_UP])
+    build_started(store, clock, 1, "w1")
+
+    done = slot_builds.advance(store, clock, slot, wait=30.0)
+
+    assert done.state == slot_builds.IDLE and slot_builds.standing(store, 1).state == slot_builds.IDLE
+    assert slot.done == ["read", "configure", "wait"], (
+        "the target's ready file was followed by OpenStack reads and the configuration, 1.56-4.70 s in loop 3")
+    assert slot.held == [30.0]
+
+
+def test_a_wait_that_ends_with_the_target_still_setting_up_leaves_the_build_waiting_configured_once(store):
+    clock, slot = Clock(), Slot(plans=[SETTING_UP], settles=[SETTING_UP, SET_UP])
+    build_started(store, clock, 1, "w1")
+
+    first = slot_builds.advance(store, clock, slot, wait=30.0)
+    second = slot_builds.advance(store, clock, slot, wait=30.0)
+
+    assert first.state == slot_builds.BUILDING and first.stood
+    assert second.state == slot_builds.IDLE
+    assert slot.configured == 1 and slot.held == [30.0, 30.0]
+
+
+def test_nothing_is_configured_or_waited_on_before_the_other_boxes_said_ready(store):
+    clock, slot = Clock(), Slot(plans=[SETTING_UP])
+    build_started(store, clock, 1, "w1")
+
+    assert slot_builds.advance(store, clock, slot).state == slot_builds.BUILDING
+    assert slot.configured == 0 and slot.held == []
+
+
+def test_a_target_that_says_failed_during_the_wait_fails_the_build(store):
+    clock, slot = Clock(), Slot(plans=[SETTING_UP], settles=[target("SETUP_FAILED")])
+    build_started(store, clock, 1, "w1")
+
+    failed = slot_builds.advance(store, clock, slot, wait=30.0)
+
+    assert failed.state == slot_builds.FAILED and "cr-slot-1-target did not set up" in failed.reason
+
+
+def test_a_slot_unreachable_for_its_configuration_before_the_target_is_set_up_is_configured_after_it(store):
+    clock = Clock()
+    slot = Slot(plans=[SETTING_UP], configure=[RangeUnavailable("ssh refused")], settles=[SET_UP])
+    build_started(store, clock, 1, "w1")
+
+    assert slot_builds.advance(store, clock, slot, wait=30.0).state == slot_builds.IDLE
+    assert slot.done == ["read", "configure", "wait", "configure"]
+
+
+def test_a_configuration_that_fails_before_the_target_is_set_up_fails_the_build_with_no_wait(store):
+    clock = Clock()
+    slot = Slot(plans=[SETTING_UP], configure=[Drifted("baseline rules did not load")], settles=[SET_UP])
+    build_started(store, clock, 1, "w1")
+
+    failed = slot_builds.advance(store, clock, slot, wait=30.0)
+
+    assert failed.state == slot_builds.FAILED and "baseline rules" in failed.reason and slot.held == []
+
+
+def test_a_stack_other_than_the_one_configured_ahead_is_configured_again(store):
+    clock, slot = Clock(), Slot(plans=[SETTING_UP, target("ACTIVE", stack="newer")], settles=[SETTING_UP])
+    build_started(store, clock, 1, "w1")
+
+    assert slot_builds.advance(store, clock, slot, wait=30.0).state == slot_builds.BUILDING
+    assert slot_builds.advance(store, clock, slot, wait=30.0).state == slot_builds.IDLE
     assert slot.configured == 2
 
 

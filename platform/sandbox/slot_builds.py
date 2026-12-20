@@ -100,6 +100,7 @@ class FileStore:
 
 
 _claiming = threading.Lock()
+configured_ahead: dict[int, str] = {}
 
 
 def across_processes(store: Store, name: str):
@@ -204,14 +205,14 @@ def release(store: Store, slot: int) -> None:
         store.put(SlotBuild(slot=slot))
 
 
-def advance(store: Store, clock: Clock, adapter) -> SlotBuild:
+def advance(store: Store, clock: Clock, adapter, wait: float = 0.0) -> SlotBuild:
     started = standing(store, adapter.slot)
     if started.state not in OWED:
         return started
     try:
         build = _deleted(started, clock, adapter) if started.state == DELETING else _stepped(
             replace(started, state=BUILDING, deadline=clock() + WAIT) if started.state == STARTING else started,
-            clock, adapter)
+            clock, adapter, wait)
     except Exception as exc:
         said = str(exc) or type(exc).__name__
         build = retried(started, clock, said) if started.state == DELETING else replace(
@@ -224,13 +225,18 @@ def advance(store: Store, clock: Clock, adapter) -> SlotBuild:
     return build
 
 
-def _stepped(build: SlotBuild, clock: Clock, adapter) -> SlotBuild:
+def _stepped(build: SlotBuild, clock: Clock, adapter, wait: float = 0.0) -> SlotBuild:
     if build.state == BUILDING:
         plan = _planned(build, adapter)
+        if wait and plan is not None and plan.setting_up:
+            _configured_ahead(build.slot, plan.stack_id, adapter)
+            plan = _set_up_or_refused(adapter.settled(plan, wait))
         if plan is None or not plan.active:
             stood = plan is not None and plan.stack == pool.COMPLETE
             return _waiting(replace(build, stood=stood), clock,
                             f"slot {build.slot}'s stack was not created and set up in time")
+        if configured_ahead.pop(build.slot, None) == plan.stack_id:
+            return SlotBuild(slot=build.slot, wargame=build.wargame)
         build = replace(build, state=CONFIGURING, stood=True)
     try:
         adapter.configure_slot()
@@ -247,6 +253,16 @@ def _deleted(build: SlotBuild, clock: Clock, adapter) -> SlotBuild:
     return build
 
 
+def _configured_ahead(slot: int, stack_id: str, adapter) -> None:
+    if configured_ahead.get(slot) == stack_id:
+        return
+    try:
+        adapter.configure_slot()
+    except RangeUnavailable:
+        return
+    configured_ahead[slot] = stack_id
+
+
 def _planned(build: SlotBuild, adapter) -> pool.Plan | None:
     try:
         plan = adapter.ensure_slot(wargame=build.wargame)
@@ -256,6 +272,10 @@ def _planned(build: SlotBuild, adapter) -> pool.Plan | None:
         raise Drifted("; ".join(plan.failures))
     if plan.stack_id in build.replaced:
         return None
+    return _set_up_or_refused(plan)
+
+
+def _set_up_or_refused(plan: pool.Plan) -> pool.Plan:
     unset = [name for name, _, status in plan.standing if status == pool.SETUP_FAILED]
     if unset:
         raise Drifted("; ".join(f"{name} did not set up" for name in unset))
