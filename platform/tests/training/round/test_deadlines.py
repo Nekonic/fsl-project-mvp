@@ -530,6 +530,8 @@ def test_the_judge_waits_while_elasticsearch_cannot_be_asked(monkeypatch, runnin
     running.refresh_from_db()
 
     assert running.judged_at is None
+    assert deadlines.timers.armed_at(deadlines.judge(running.pk)) == (
+        judged_after(running) + service.LOGS_POLL).timestamp()
 
 
 @pytest.mark.waits_for_the_range_s_logs
