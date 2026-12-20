@@ -72,7 +72,6 @@ in the same commit. Below it the entries are append-only, newest last.
 - The attack prompt says what the round is, not how to get past the defender. (2026-11-26)
 - The attack prompt names no wargame: it tells the round's objectives as `attack_state` gives them, taken values going to `attack_loot` when `takes_loot` is true and a change to the target's data counting when it is made, with nothing to submit. (2026-12-15)
 - A round with a launched bot does not start while the bot runs at once (`CR_BOT_RUNS_MAX`, the launcher's bounds) are held: the start answers `409 bot_runs_full` and nothing of the round starts. (2026-12-15)
-- A bot's notes reach the learner in Korean, judged per paragraph, with English terms in English and no English in parentheses. (2026-11-29)
 - A bot's own messages (its text, calls and refusals) and its closing are kept in the store and shown on no screen. (2026-12-03, 2026-12-20)
 - After a safeguard stop the bot's session is replaced by a fresh one, whether or not that session carried on, at most three times a run; a bot refused in every session gets no more messages and the round runs to its end. (2026-12-03)
 - Kali's command record: auditd records every program of the learner's sessions except each shell's own start-up and ships it off the box at once; a shell that does not mark its prompt shows as `commands.unmarked`; a process is a boot, a session and a pid. The commands enter no score. (2026-12-01) kali's rsyslog reads auditd's own `audit.log` with `imfile`; auditd's syslog plugin is off. (2026-12-20)
@@ -18942,7 +18941,8 @@ timed a loot fall (`timed_by`), each typed command line with its requests and al
 The events stay in the round's event log (`round_events`) only until retention deletes the closed allocation,
 `CR_RETAIN_CLOSED_MINUTES` (60) after it closes; the round's record, kept 90 days, held the debrief's timeline and
 now holds the score only. The WAF and IDS logs stay in Elasticsearch for its 30 days.
-`docs/WARGAME-GUIDE.md`'s trial step and its 대응 X row now compare the result's 탈취 시각 with the reload time.
+`docs/WARGAME-GUIDE.md`'s trial step and its 대응 X row now compare the result's 탈취 시각 with the reload time,
+which the trial step prints with `date +%T` right after the reload, since no screen shows it.
 
 The backlog item 6b (the debrief correlated without the cases) went with the debrief: `correlate.py`, which passes
 the cases, is the one caller of `DetectionIndex.of` left.
@@ -18959,3 +18959,38 @@ as the closing whether or not it answered the end message fails 2 tests, keeping
 dropping the attack watch's end message 4, dropping the defence watch's last feed 4. Not run live: `bin/verify
 --changed --live` names all 35 acceptance files (94 tests); `test_bot_rounds` and `test_score_reveal` are the ones
 this change reaches most.
+
+## 2026-12-21 — Wave 3b review fixes: the docs, a fixture and two tests catch up with the removed debrief (user-orders #242)
+
+The review of wave 3b found nine defects, two of them wording; each was read against the code before it was fixed.
+
+- `CLAUDE.md` lines 7, 138 and 281-282 and the two messages of `.claude/hooks/before-question.py` at lines 110 and
+  323 still name the debrief. A delegated agent may not edit them, so `docs/STATE.md`'s Known gaps carries the item
+  with the wording to use, and it holds a tag until the orchestrating session makes the edit.
+- The rule in force that a bot's notes reach the learner in Korean, judged per paragraph, is gone: its filter
+  (`korean_closing`, `written_in_korean`, `without_working_talk`) went in wave 3b and the next rule says a bot's
+  messages reach no screen.
+- `docs/TROUBLESHOOTING.md`'s 729-against-737 entry dated the removal of that debrief to user-orders #242; it went
+  with its engine on 2026-11-19.
+- `docs/WARGAME-GUIDE.md`'s 대응 X row compared 탈취 시각 with a reload time no screen shows, and the WAF's
+  `error_log ... warn` keeps nginx's reload notice out of Kibana. The trial step now prints the time with
+  `date +%T` after `sudo nginx -s reload`, and the row points at it. The WAF terminal's shell runs with
+  `TZ='<+09>-9'` (`platform/vm-terminal.sh`), a POSIX zone that needs no tzdata, so `date` reads in UTC+9 as the
+  result shows 탈취 시각; `test_vm_terminal.py` holds it for a box with no zone database (`TZ=Asia/Seoul` read as UTC
+  on the WAF of 2026-11-15, item 15 of that day's walk). Not run on a range.
+- No test held the end message a session restarted after the end gets (`RESUMED_ENDED`). Two new tests: on both
+  sides the resumed message ends "Stop now and make no further calls." and names no `round_*` operation, note,
+  intent or pending, while one restarted before the end carries `RESUMED`; and a session restarted after the end
+  answers the stop with its closing. Putting the old ask back (read `round_events` and `round_score` until pending
+  is false, then write the intent note) fails 2 of the 133 tests of `test_bots.py` and `test_bot_relay.py`;
+  dropping the restart's end marker (`Closing.restart` no longer sets `end_message` once the end is wanted) fails 1,
+  the second new test alone.
+- No test held that `bot_run_finish` keeps the closing. A new test posts a closing with leading and trailing
+  spaces and a blank line, once while the run still runs and once after the round ended it, and reads
+  `BotRun.closing` back unchanged. Dropping `closing` from `finish`'s tally fails 2 of the 34 tests of
+  `test_bot_runs.py` and `test_records.py`.
+- `platform/tests/fixtures/rounds-947-951-closing-and-rows.json` (186 lines), read only by the deleted
+  `test_debrief.py`, is deleted.
+- Wording: `docs/state/now.md`'s 복기 row dates the removal 12-21 and says a past round's result is read again on 내
+  기록; `test_elastic_reads.py`'s assert message no longer names a debrief, and two test names that said the
+  debrief sees or counts something drop it (`test_loot.py`, `test_panes.py`).

@@ -1151,10 +1151,12 @@ range를 열고 range 화면(`/allocations/<번호>?problem=<문제 번호>`)으
    grep -n '^SecRuleEngine' /etc/nginx/modsecurity/crs/crs-setup.conf
    sudo nginx -t
    sudo nginx -s reload
+   date +%T
    ```
 
-   `grep`이 `SecRuleEngine On` 한 줄을, `nginx -t`가 `syntax is ok`와 `test is successful`을 찍으면 됩니다. 기권하거나
-   제한 시간이 지나면 끝납니다.
+   `grep`이 `SecRuleEngine On` 한 줄을, `nginx -t`가 `syntax is ok`와 `test is successful`을 찍으면 됩니다. 마지막
+   `date`는 reload한 시각을 결과 화면과 같은 UTC+9로 찍습니다. 결과 화면에는 이 시각이 나오지 않으므로 적어 둡니다.
+   기권하거나 제한 시간이 지나면 끝납니다.
 6. 결과 화면에서 목표마다 탈취, 탐지, 대응, 대응 시간을 봅니다. 판정은 끝나고 30초 뒤, range 로그가 끝까지 들어온 뒤에 나옵니다. 로그가 늦으면 5분까지 더 걸립니다. 털린 목표에 탈취
    O가 있고, 공격 Agent가 보낸 공격에 알림이 났으면 탐지 O인지 봅니다. 대응은 둘 가운데 하나면 O입니다.
 
@@ -1224,6 +1226,6 @@ ssh -i "$KEY" ubuntu@$PLATFORM 'sudo docker exec -u cr cr-platform ls /data/prob
 | range 줄에 `이전 버전 range` | 이미지, 포트, 시작 IDS 룰을 바꿔 저장함 | 보내 보기를 누르면 range를 다시 띄움. 다시 열기로 바로 띄워도 됨 |
 | 직접 해보기로 연 range 화면의 문제 칸에 그 문제가 없음 | range 화면을 떠났다가 메인이나 메뉴 range에서 돌아옴. 공개하지 않은 문제는 직접 해보기로 들어간 화면에만 나옴 | 문제 편집기에서 직접 해보기를 다시 누름. 열린 그 range로 감 |
 | WAF 터미널의 명령이 `[sudo] password for analyst:`에서 멈춤 | WAF 터미널의 sudo는 nginx 명령에만 비밀번호 없이 됨 | Ctrl-C로 끊음. 설정 파일은 sudo 없이 고침(9.2) |
-| WAF를 `SecRuleEngine On`으로 바꿨는데 대응이 X | 적용이 데이터가 나간 뒤(결과 화면의 탈취 시각 뒤)였거나 첫 알림보다 앞섬. 공격이 sqlmap 같은 도구 실행뿐이면 WAF 버전은 대응으로 세지 않음 | 결과 화면의 탈취 시각과 reload한 시각을 비교함. 데이터가 나가기 전에 막아야 함. 도구 공격은 출발지 IP를 `deny`로 막아야 대응 O(9.2) |
+| WAF를 `SecRuleEngine On`으로 바꿨는데 대응이 X | 적용이 데이터가 나간 뒤(결과 화면의 탈취 시각 뒤)였거나 첫 알림보다 앞섬. 공격이 sqlmap 같은 도구 실행뿐이면 WAF 버전은 대응으로 세지 않음 | 결과 화면의 탈취 시각과 reload 뒤 `date +%T`가 찍은 시각을 비교함(9.2 5단계). 데이터가 나가기 전에 막아야 함. 도구 공격은 출발지 IP를 `deny`로 막아야 대응 O(9.2) |
 | 문제 관리의 추가에 "점검을 통과한 워게임이 있어야 문제를 만들 수 있습니다." | 통과한 버전이 있는 워게임이 없음 | 8단계 점검 |
 | 삭제하면 "이 워게임을 쓰는 문제나 열린 range가 있어 지울 수 없습니다." | 문제가 이 워게임을 씀, 열린 range가 있음 | 문제를 지우거나 range를 반납. 관리자 계정과 Agent만 한 판 한 연습용이면 9.3 |

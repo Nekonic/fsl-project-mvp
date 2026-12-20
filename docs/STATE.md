@@ -272,6 +272,13 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
 - `empty_pool` closes on the request thread: the staff call `DELETE /api/staff/range/pool/` closes
   every open allocation with `close_allocation` on its own thread, so it can wait up to 330 s on
   each round's logs. Fixed in wave 7a, a failing test first.
+- `CLAUDE.md` still names the debrief wave 3b removed: line 7 ("The marks are feedback for the
+  debrief, not an evaluation:"), line 138 ("on the result and the debrief;") and lines 281-282
+  ("the score and debrief say so."). `.claude/hooks/before-question.py` still calls the marks the
+  복기's feedback in the messages at lines 110 (`점수 없는 복기의 피드백`) and 323
+  (`점수 없는 게임의 복기 표시`). A delegated agent may not edit either file, so the orchestrating
+  session does: line 7 becomes "The marks are feedback for the learner, not an evaluation:", line
+  138 "on the result;", lines 281-282 "and the score says so.", and the two hook messages drop 복기.
 
 ## Closed on 2026-12-01
 
