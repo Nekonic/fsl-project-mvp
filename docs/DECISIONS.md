@@ -18425,8 +18425,8 @@ Wave 1 of the restructure, tests only; no product file changes.
   the test is marked `waits_for_the_range_s_logs` (registered by the conftest's `pytest_configure`, not in
   `platform/pytest.ini`, which `bin/select-tests` counts as range-facing: there it named all 35 acceptance modules
   for this change, which reaches none). Eleven tests in
-  `tests/training/round` closed an allocation or judged a round with no Elasticsearch to ask, so each slept the 30 s
-  judge delay out in 5 s steps. The five tests in `test_deadlines.py` that relay the range's logs through a fake
+  `tests/training/round` closed an allocation or judged a round against an empty fake Elasticsearch, whose answer
+  never showed the range's logs reaching the end, so each slept the 30 s judge delay out in 5 s steps. The five tests in `test_deadlines.py` that relay the range's logs through a fake
   Elasticsearch carry the marker, and their fixture `relayed` refuses to run in a test without it. A marker rather
   than the fixture's name, because `platform/tests/test_bots.py` defines another fixture called `relayed`.
 - New tests: the judge never judges inside the judge delay, whatever asks (`judge_late` and `judge_when_due`, two
@@ -18440,7 +18440,8 @@ Wave 1 of the restructure, tests only; no product file changes.
   itself, not its pattern.
 - Passwords hash with MD5 first in the unit tests (an autouse fixture puts Django's `MD5PasswordHasher` before the
   production list). The upgrade test takes the production hashers back with `PASSWORD_HASHERS[1:]` and keeps only
-  the 600,000-iteration PBKDF2 hash; the 1,500,000-iteration case is gone. Production keeps Argon2id, then PBKDF2.
+  the 600,000-iteration PBKDF2 hash; the 1,500,000-iteration case is gone (back the same day, in the next entry:
+  it is the case the store's older accounts hold). Production keeps Argon2id, then PBKDF2.
 - Every test HTTP server polls for shutdown every 0.05 s (`serve_forever(0.05)`), not the default 0.5 s.
 - Junk sign-in failures for random usernames are 5, not 500: 500 was sized to overflow the 300 entries of the LocMemCache the counts lived in, and they
   have been stored rows since 2026-12-08, which `test_the_counts_are_stored_rows_that_outlive_the_process_cache`
@@ -18523,3 +18524,22 @@ and 26-37 s after the service first started, read an offset of 0.240 and 0.387 s
 so the clock check waited for the slew (0.173 and 0.221 s were left at the next sync 4.2 and 5.1 s later); on t1 and
 t2 it read -0.003 and -0.001 s. Stack gone after a close stayed inside
 the 14.2-18.1 s of the ten closes of user-orders #226. No error line in `cr-platform`'s log.
+
+## 2026-12-21 — Review of wave 1: the upgrade test holds the 1,500,000-iteration hash, the store test counts client backends, and the unreachable-Elasticsearch test holds the judge's re-arm (user-orders #242)
+
+- The upgrade test's PBKDF2 hash is 1,500,000 iterations again, not 600,000. New hashes were PBKDF2 at 600,000 only
+  from 2026-12-04 08:36 to 09:56 UTC, between the commit that lowered Django's 1,500,000 and the one that put
+  Argon2id first, so an account made before that which has not signed in since still holds a 1,500,000-iteration
+  hash. A `verify` that ignores the count stored in the hash and uses the class's 600,000 fails the test (401 at
+  sign-in); wave 1's test passed it. The test's call takes 3.8 s against 1.7 s. PBKDF2 put before Argon2id in
+  production, and the test left with MD5 first, still fail it.
+- `test_store_postgres.py`'s drop counts only backends whose `backend_type` is `client backend`. Wave 1's flaky run
+  had dropped an autovacuum worker as well: in 60 runs of the test's script beside the whole unit suite in four
+  shards, one drop listed an `autovacuum worker` (`autovacuum: ANALYZE pg_catalog.pg_class`, 0.116 s old) beside
+  the main thread's connection, and the other 59 dropped that connection alone. Two containers with a slowed
+  autovacuum (naptime 1 s, cost delay 100 ms, cost limit 1) did not bring a worker into the drop on demand. The
+  count stays exact: with the timers' `after_each` close removed, a work thread's connection stays open and the
+  test fails with 2.
+- `test_the_judge_waits_while_elasticsearch_cannot_be_asked` also asserts that the judge is armed again
+  `LOGS_POLL` later. With the `try`/`except` in `lifecycle.logs_caught_up` removed, the timer's work fails, nothing
+  arms the judge again and the round would stay pending: the test passed that before and fails it now.
