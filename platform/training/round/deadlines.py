@@ -361,6 +361,20 @@ def all_said_ready(number: int) -> bool:
         return READY_ROLES <= said_ready.get(number, set())
 
 
+def said_by(number: int) -> str:
+    with said_held:
+        return ", ".join(sorted(said_ready.get(number, set()))) or "none"
+
+
+def build_shown(held: slot_builds.SlotBuild) -> str:
+    return f"{held.state}{', stood' if held.stood else ''}, ready said by {said_by(held.slot)}"
+
+
+def arm_step(held: slot_builds.SlotBuild, due: float, at: float) -> None:
+    timers.arm(slot_build_timer(held.slot), due, lambda: advance_slot_build(held.slot))
+    logger.info("slot %s: next step in %.1f s, %s", held.slot, due - at, build_shown(held))
+
+
 def slot_generation(number: int) -> int:
     return range_changes.seen(slot_changes_key(number))
 
@@ -416,16 +430,16 @@ def followed(held: slot_builds.SlotBuild) -> None:
             said_ready.pop(held.slot, None)
             notices_missed.discard(held.slot)
     if held.state == slot_builds.STARTING:
-        timers.arm(key, held.deadline, lambda: advance_slot_build(held.slot))
+        arm_step(held, held.deadline, at)
     elif held.running:
-        timers.arm(key, build_due(held, at), lambda: advance_slot_build(held.slot))
+        arm_step(held, build_due(held, at), at)
     elif held.state == slot_builds.DELETING:
         since = deleting_since.setdefault(held.slot, at)
         if at - since < GONE_WAIT_SECONDS:
             soon = min(at + GONE_POLL_SECONDS, held.deadline) if held.deadline > at else at + GONE_POLL_SECONDS
         else:
             soon = max(held.deadline, at + slot_builds.DELETE_RETRY_FIRST)
-        timers.arm(key, soon, lambda: advance_slot_build(held.slot))
+        arm_step(held, soon, at)
     else:
         timers.cancel(key)
         if held.state == slot_builds.REFILLING:
@@ -445,15 +459,18 @@ def stepped_and_told(number: int) -> None:
 
 
 def stepped(number: int) -> None:
+    wait, began = TARGET_WAIT_SECONDS if all_said_ready(number) else 0.0, timers.now()
+    logger.info("slot %s: a step starts, %s, holding up to %.0f s on the target", number,
+                build_shown(slot_builds.standing(sandbox.store(), number)), wait)
     try:
-        done = sandbox.advance_slot(number, TARGET_WAIT_SECONDS if all_said_ready(number) else 0.0)
+        done = sandbox.advance_slot(number, wait)
     except Exception:
-        logger.exception("advancing the build of slot %s failed", number)
+        logger.exception("advancing the build of slot %s failed after %.2f s", number, timers.now() - began)
         done = slot_builds.standing(sandbox.store(), number)
         if done.running or done.state == slot_builds.DELETING:
-            timers.arm(slot_build_timer(number), timers.now() + BUILD_FOLLOW_SECONDS,
-                       lambda: advance_slot_build(number))
+            arm_step(done, timers.now() + BUILD_FOLLOW_SECONDS, timers.now())
         return
+    logger.info("slot %s: the step ended after %.2f s, %s", number, timers.now() - began, build_shown(done))
     if done.state == slot_builds.FAILED:
         allocations.close_failed_builds()
     followed(done)

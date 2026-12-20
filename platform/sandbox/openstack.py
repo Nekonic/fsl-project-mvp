@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import json
+import logging
 import shlex
 import subprocess
 import tempfile
@@ -127,6 +128,8 @@ _lan_groups_made = threading.Lock()
 _held: dict[tuple[str, int], "Held"] = {}
 _booting = threading.Lock()
 _ranges_read: dict[str, tuple[float, int]] = {}
+SLOW_CALL_SECONDS = 5.0
+logger = logging.getLogger(__name__)
 
 
 class EndpointGone(RangeUnavailable):
@@ -459,12 +462,17 @@ def _send(verb: str, url: str, token: str | None, body, timeout: float):
     headers = {"X-OpenStack-Nova-API-Version": NOVA_MICROVERSION}
     if token:
         headers["X-Auth-Token"] = token
+    began = time.monotonic()
     try:
         return getattr(requests, verb)(
             url, headers=headers, json=body, timeout=timeout
         )
     except requests.RequestException as exc:
         raise EndpointGone(f"could not reach {url}: {exc}") from exc
+    finally:
+        took = time.monotonic() - began
+        if took >= SLOW_CALL_SECONDS:
+            logger.info("%s %s took %.1f s", verb.upper(), url.split("?", 1)[0], took)
 
 
 def _subnet_body(subnet: "fabric.Subnet", network_id: str) -> dict:
@@ -1121,6 +1129,7 @@ class OpenStack:
             return pool.SETTING_UP
         if said.startswith("ready"):
             _set_up.add(server["id"])
+            logger.info("%s is set up", known_as(server))
             return pool.ACTIVE
         return pool.SETUP_FAILED if said.startswith("failed") else pool.SETTING_UP
 

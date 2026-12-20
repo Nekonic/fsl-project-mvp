@@ -1,11 +1,13 @@
 import dataclasses
 import ipaddress
 import json
+import logging
 import pathlib
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
+import requests
 
 from cr import config as config_module
 from cr.config import OpenStackConfig, RangeConfig
@@ -227,3 +229,25 @@ def test_the_config_hands_the_openstack_substrate_its_credentials_from_the_envir
     assert built.range.openstack.password == "s3cret"
     assert "s3cret" not in repr(built.range.openstack)
     assert set(config_module.OPENSTACK_VARIABLES) <= {f.name for f in dataclasses.fields(OpenStackConfig)}
+
+
+def test_an_openstack_call_slower_than_five_seconds_is_logged_with_its_verb_path_and_seconds(monkeypatch, caplog):
+    ticks = iter([100.0, 106.5, 200.0, 201.0, 300.0, 330.2])
+
+    def get(url, **given):
+        if "flavors" in url:
+            raise requests.Timeout("read timed out")
+        return "answered"
+
+    monkeypatch.setattr(openstack.time, "monotonic", lambda: next(ticks))
+    monkeypatch.setattr(openstack.requests, "get", get)
+    caplog.set_level(logging.INFO, logger="sandbox.openstack")
+
+    openstack._send("get", "http://nova:8774/v2.1/servers/detail?project_id=p", "token", None, 30)
+    openstack._send("get", "http://heat:8004/v1/p/stacks?tags=cr-range", "token", None, 30)
+    with pytest.raises(openstack.EndpointGone):
+        openstack._send("get", "http://nova:8774/v2.1/flavors/detail", "token", None, 30)
+
+    assert caplog.messages == ["GET http://nova:8774/v2.1/servers/detail took 6.5 s",
+                               "GET http://nova:8774/v2.1/flavors/detail took 30.2 s"], (
+        "a slot step that stalls on a slow or timed-out OpenStack read says which read it was")

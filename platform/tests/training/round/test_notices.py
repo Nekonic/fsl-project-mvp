@@ -1,4 +1,6 @@
 import json
+import logging
+import re
 from contextlib import contextmanager
 from datetime import timedelta
 
@@ -170,6 +172,44 @@ def test_the_last_ready_before_the_slot_stands_retries_shortly_until_it_does(mon
     deadlines.timers.run_due()
     assert slot_builds.standing(sandbox.store(), number).state == slot_builds.IDLE
     assert slot.configured == 1, "a slot configured while its target set up is not configured again"
+
+
+def test_a_build_logs_each_ready_notice_heard_each_step_s_start_and_end_and_when_its_next_step_is_due(
+        as_learner, cloud, caplog):
+    keep_ready({})
+    cloud.standing_from_the_start = False
+    number = as_learner.post("/api/allocations/", {"wargame": "w2"}, format="json").json()["slot"]
+    slot = cloud.in_slot(number)
+    slot.setup = {"kali": pool.SETTING_UP, "waf": pool.SETTING_UP, "infra": pool.SETTING_UP}
+    for name in ("training.round.deadlines", "training.round.notices"):
+        caplog.set_level(logging.INFO, logger=name)
+    caplog.clear()
+
+    deadlines.advance_slot_build(number)
+    for role in ("kali", "waf", "infra"):
+        slot.setup[role] = pool.ACTIVE
+        heard(role, number, wire.READY)
+
+    told = [message.removeprefix(f"slot {number}: ") for message in caplog.messages
+            if message.startswith(f"slot {number}: ")]
+    step = r"the step ended after \d+\.\d\d s, "
+    later = r"next step in 1[78]\d\d\.\d s, building, stood, "
+    expected = [
+        r"a step starts, building, ready said by none, holding up to 0 s on the target",
+        step + "building, stood, ready said by none", later + "ready said by none",
+        "the kali said ready",
+        r"a step starts, building, stood, ready said by kali, holding up to 0 s on the target",
+        step + "building, stood, ready said by kali", later + "ready said by kali",
+        "the waf said ready",
+        r"a step starts, building, stood, ready said by kali, waf, holding up to 0 s on the target",
+        step + "building, stood, ready said by kali, waf", later + "ready said by kali, waf",
+        "the infra said ready",
+        r"a step starts, building, stood, ready said by infra, kali, waf, holding up to 30 s on the target",
+        step + "idle, ready said by infra, kali, waf",
+    ]
+    assert len(told) == len(expected) and all(re.fullmatch(pattern, line) for pattern, line in zip(expected, told)), (
+        "a gap between a box's ready notice and the step it starts, a step that runs long, or a next step armed "
+        f"far ahead shows in the platform's log: {told}")
 
 
 def test_a_request_done_notice_observes_and_ends_the_round_when_the_last_check_objective_fell(

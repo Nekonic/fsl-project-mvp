@@ -68,6 +68,8 @@ def slot_work(slot: int, kind: str) -> None:
 
 
 def handled(notice: wire.Notice) -> None:
+    if notice.kind in (wire.READY, wire.FAILED):
+        logger.info("slot %s: the %s said %s", notice.slot, notice.role, notice.kind)
     if notice.kind == wire.READY:
         deadlines.slot_said_ready(notice.slot, notice.role)
     jobs.run((notice.slot, notice.kind), lambda: slot_work(notice.slot, notice.kind))
