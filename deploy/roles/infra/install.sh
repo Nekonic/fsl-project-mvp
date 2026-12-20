@@ -2,7 +2,8 @@
 set -eu
 cd "$(dirname "$0")"
 
-IDLE_AT_BOOT="apport.service apport-autoreport.path apport-forward.socket udisks2.service multipathd.service multipathd.socket lvm2-monitor.service ubuntu-fan.service e2scrub_reap.service grub-initrd-fallback.service dpkg-db-backup.timer logrotate.timer apt-daily.timer apt-daily-upgrade.timer e2scrub_all.timer man-db.timer motd-news.timer update-notifier-download.timer update-notifier-motd.timer fwupd-refresh.timer"
+UNUSED_PACKAGES="pollinate unattended-upgrades ubuntu-pro-client ubuntu-pro-client-l10n open-vm-tools open-iscsi lxd-installer lxd-agent-loader sysstat secureboot-db ufw apport apport-symptoms apport-core-dump-handler python3-apport fwupd fwupd-signed landscape-common plymouth plymouth-theme-ubuntu-text multipath-tools udisks2 lvm2 mdadm thin-provisioning-tools btrfs-progs xfsprogs cryptsetup cryptsetup-initramfs update-notifier-common motd-news-config needrestart byobu ubuntu-release-upgrader-core networkd-dispatcher tpm-udev finalrd"
+IDLE_AT_BOOT="apport.service apport-autoreport.path apport-forward.socket udisks2.service multipathd.service multipathd.socket lvm2-monitor.service ubuntu-fan.service e2scrub_reap.service grub-initrd-fallback.service dpkg-db-backup.timer logrotate.timer apt-daily.timer apt-daily-upgrade.timer e2scrub_all.timer man-db.timer motd-news.timer update-notifier-download.timer update-notifier-motd.timer fwupd-refresh.timer console-setup.service keyboard-setup.service setvtrgb.service"
 SENSOR_IMAGE=jasonish/suricata@sha256:7ca2546f7f2735f621b981b6a5ec84fb962984636f7629a1a2fa6a324d4b6840
 EVE_DIR=/var/log/suricata
 RULES_DIR=/var/lib/suricata/rules
@@ -29,7 +30,7 @@ installed() {
 
 ubuntu_trimmed() {
   sed -i -e 's/^Components:.*/Components: main restricted universe/' -e 's#^URIs:.*#URIs: http://mirror.kakao.com/ubuntu/#' /etc/apt/sources.list.d/ubuntu.sources
-  $APT purge snapd modemmanager
+  $APT purge snapd modemmanager $UNUSED_PACKAGES
   printf 'Package: snapd modemmanager\nPin: release *\nPin-Priority: -1\n' > /etc/apt/preferences.d/no-snapd-modemmanager
 }
 
@@ -70,6 +71,16 @@ customers_installed() {
   install -m 0644 customers.py "$CUSTOMERS_PROGRAM_DIR/customers.py"
   python3 -m py_compile "$CUSTOMERS_PROGRAM_DIR/customers.py"
   install -m 0644 cr-customers.service /etc/systemd/system/
+}
+
+kernel_line_trimmed() {
+  printf 'GRUB_CMDLINE_LINUX_DEFAULT="console=ttyS0 quiet fsck.mode=skip"\nGRUB_FORCE_PARTUUID=%s\n' \
+    "$(blkid -s PARTUUID -o value "$(findmnt -no SOURCE /)")" > /etc/default/grub.d/60-boot-time.cfg
+  update-grub
+}
+
+cloud_init_trimmed() {
+  install -m 0644 cloud-init.cfg /etc/cloud/cloud.cfg.d/90-boot-time.cfg
 }
 
 idle_units_masked() {
@@ -127,6 +138,8 @@ customers_installed
 systemctl daemon-reload
 systemctl enable rsyslog.service slot-boot.service sensor.service nginx.service
 
+kernel_line_trimmed
+cloud_init_trimmed
 idle_units_masked
 first_boot_updates_done
 sealed_for_snapshot

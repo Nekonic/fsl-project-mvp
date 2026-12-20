@@ -177,6 +177,42 @@ def test_each_image_boots_with_the_first_boot_updates_already_done(role):
             f"{step}: kali's first boot spent 44-48 s in ldconfig.service because /etc/.updated was older than /usr")
 
 
+MODULE_OF_USER_DATA_KEY = {"users": "users_groups", "hostname": "set_hostname", "bootcmd": "bootcmd",
+                           "write_files": "write_files", "runcmd": "runcmd"}
+
+
+@pytest.mark.parametrize("role", ("waf", "infra"))
+def test_each_ubuntu_image_runs_the_cloud_init_modules_its_slot_user_data_needs_and_no_mirror_lookup(role):
+    trimmed = yaml.safe_load(text(f"{role}/cloud-init.cfg"))
+    modules = set(trimmed["cloud_init_modules"] + trimmed["cloud_config_modules"] + trimmed["cloud_final_modules"])
+    keys = {key for wargame in WARGAMES for node in planned(wargame).nodes if node.role == role
+            for key in yaml.safe_load(node.user_data)}
+
+    assert keys and keys <= set(MODULE_OF_USER_DATA_KEY), keys - set(MODULE_OF_USER_DATA_KEY)
+    assert {MODULE_OF_USER_DATA_KEY[key] for key in keys} | {"scripts_user", "ssh"} <= modules
+    assert "apt_configure" not in modules, (
+        "apt_configure spent 29.7 s at every boot looking up Ubuntu mirrors by DNS a range LAN cannot reach "
+        "(plain-min loop, 2026-12-20)")
+    assert trimmed["datasource_list"][0] == "ConfigDrive"
+    assert trimmed["manage_etc_hosts"] == "localhost", (
+        "with the node's own name missing from /etc/hosts, looking it up took 6.2 s and rsyslog waited that long "
+        "at every start (plain-min loop, 2026-12-20)")
+    assert '"config_drive": True' in (ROOT / "platform/sandbox/openstack.py").read_text()
+    assert "install -m 0644 cloud-init.cfg /etc/cloud/cloud.cfg.d/90-boot-time.cfg" in text(f"{role}/install.sh")
+
+
+@pytest.mark.parametrize("role", ("waf", "infra"))
+def test_each_ubuntu_image_boots_its_kernel_quietly_without_the_initramfs_and_with_no_fsck(role):
+    script = text(f"{role}/install.sh")
+    trimmed = function_body(script, "kernel_line_trimmed")
+    order = script.rstrip().splitlines()
+
+    assert 'GRUB_CMDLINE_LINUX_DEFAULT="console=ttyS0 quiet fsck.mode=skip"' in trimmed
+    assert "GRUB_FORCE_PARTUUID=%s" in trimmed and 'findmnt -no SOURCE /' in trimmed
+    assert "update-grub" in trimmed
+    assert order.index("kernel_line_trimmed") < order.index("first_boot_updates_done")
+
+
 @pytest.mark.parametrize("role", sorted(stack_plan.BOOTS))
 def test_every_unit_a_node_waits_on_before_it_reports_ready_is_one_its_image_installs_and_enables(role):
     script = text(f"{role}/install.sh")

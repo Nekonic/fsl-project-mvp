@@ -776,8 +776,21 @@ before deploying these commits. The 5141 rule of `cr-reach` is made by
 `bin/cloud up` and `bin/cloud up --replace` (`prepare` posts `/fabric/`), not
 by `--refresh`.
 
-The Ubuntu roles point apt at the Kakao mirror, purge `snapd` and
-`modemmanager`, and retry `apt-get` up to ten times (§2.6).
+The Ubuntu roles point apt at the Kakao mirror, purge `snapd`,
+`modemmanager` and the packages of `UNUSED_PACKAGES` in their `install.sh`
+(pollinate, unattended-upgrades, ubuntu-pro-client, apport, lvm2, mdadm,
+multipath-tools and the rest no range VM uses), and retry `apt-get` up to ten
+times (§2.6). Their cloud-init reads only the config drive and runs only the
+modules a slot's user data needs (`cloud-init.cfg`, installed as
+`/etc/cloud/cloud.cfg.d/90-boot-time.cfg`): no `apt_configure`, which spent
+about 30 s at every boot looking up Ubuntu mirrors by DNS, an ed25519 host
+key only, and the node's own name on 127.0.1.1 in `/etc/hosts`, without
+which rsyslog waited 3-6 s for that lookup at every start. GRUB boots the
+kernel with `console=ttyS0 quiet fsck.mode=skip` and without the initramfs
+(`GRUB_FORCE_PARTUUID`; after a panic, and at every reboot of the same VM,
+since `grub-initrd-fallback` stays masked, it boots with the initramfs).
+`docs/DECISIONS.md` 2026-12-20 "The WAF and infra images boot with a trimmed
+cloud-init" has the measurements.
 
 The builder's flavor sets the image's disk. A Nova snapshot takes the
 builder's root disk as the image's virtual size and `min_disk`, and Heat
