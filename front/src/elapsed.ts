@@ -30,15 +30,6 @@ export function localNow(): number {
   return Date.now();
 }
 
-export function useSecondsSince(since: number): number {
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => setTick((was) => was + 1), ELAPSED_TICK_MS);
-    return () => clearInterval(timer);
-  }, [since]);
-  return Math.max(0, Math.floor((Date.now() - since) / 1000));
-}
-
 export function useSecondsWhile(active: boolean): number {
   const since = useRef<number | null>(null);
   const [, setTick] = useState(0);

@@ -12,7 +12,7 @@ import { useOriginsSpent } from "../panes/Origins";
 import { api, type ApiError } from "../api/client";
 import { serverNow, useServerNow } from "../api/serverClock";
 import { endedReason } from "../pages/roundText";
-import { rememberAllocation, rememberEndReason, rememberLootTaken, rememberObjectives, rememberRound, rememberScore, rememberedEndReason, rememberedRound, roundGlimpse } from "../roundMemory";
+import { rememberAllocation, rememberEndReason, rememberLootTaken, rememberRound, rememberScore, rememberedEndReason, rememberedRound, roundGlimpse } from "../roundMemory";
 import { ROUND_ENDING, useEndReasonHeard } from "./roundOver";
 
 const FORFEIT_PATH = {
@@ -113,7 +113,6 @@ export function readRoundAhead(round: number, again = false, side?: Side): Promi
     .then(async (shown) => {
       rememberRound(shown);
       const state = await sideState;
-      rememberObjectives(shown.wargame, state?.objectives);
       if (state && "takes_loot" in state) rememberLootTaken(shown.wargame, state.takes_loot);
     })
     .catch(() => undefined)

@@ -1,5 +1,5 @@
 import type { Schemas } from "../../api/client";
-import { t, tFor, type ShownError, type StringKey } from "../../strings";
+import { t, tFor, type StringKey } from "../../strings";
 import type { MissionStep } from "./MissionsEditor";
 
 export type StoredWargame = Schemas["StoredWargame"];
@@ -429,6 +429,3 @@ export function checkFinding(line: CheckLine, document: WargameDocument): CheckF
   }
 }
 
-export function errorsOfWargame(errors: ShownError[], prefix: string): ShownError[] {
-  return errors.filter((error) => error.path === prefix || error.path.startsWith(`${prefix}.`) || error.path.startsWith(`${prefix}[`));
-}

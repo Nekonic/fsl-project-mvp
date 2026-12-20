@@ -175,10 +175,6 @@ export function AsideCard({ title, meta, lost, children }: AsideCardProps) {
   );
 }
 
-export function RowLine({ children }: { children: ComponentChildren }) {
-  return <div class="row-line">{children}</div>;
-}
-
 export interface FrameEmptyProps {
   dark?: boolean;
   children?: ComponentChildren;

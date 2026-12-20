@@ -181,7 +181,7 @@ export function judgeAtOf(...said: Array<JudgeTime | null | undefined>): string 
 export function ScoreReport({ score, side, pendingShownAbove = false, judgeAt = null }: { score: ScoreShown; side?: Side; pendingShownAbove?: boolean; judgeAt?: string | null }) {
   return (
     <Stack gap="sm">
-      {score.pending && !pendingShownAbove && <JudgeWait judgeAt={judgeAtOf(score as ScoreShown & JudgeTime) ?? judgeAt} />}
+      {score.pending && !pendingShownAbove && <JudgeWait judgeAt={judgeAt} />}
       <DefenceMistakes score={score} />
       <Objectives score={score} />
       <FreeActions score={score} />

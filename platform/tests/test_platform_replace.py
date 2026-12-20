@@ -206,14 +206,14 @@ def test_a_management_port_that_never_settles_still_starts_the_old_platform_and_
     assert commands(cloud, ("stack", "delete")) == [["stack", "delete", "--yes", "--wait", "cr-platform-b"]]
 
 
-def test_the_old_vm_s_writers_stop_and_start_with_the_refill_its_older_checkout_still_runs():
+def test_the_old_vm_s_writer_the_platform_stops_and_starts_by_the_services_its_checkout_lists():
     rebuild = rebuild_module()
     compose = "sudo docker compose -f /opt/cr/compose.yaml"
 
     for action in ("stop", "start"):
         assert rebuild.standing_writers(action) == (
-            f"{compose} {action} $({compose} config --services | grep -xE 'platform|refill')"), (
-            "a replace from a checkout without the refill service left the old VM's refill writing the store")
+            f"{compose} {action} $({compose} config --services | grep -xE 'platform')"), (
+            "the platform is the one service that writes the store since the refill service went on 2026-12-13")
 
 
 def test_an_old_vm_left_shut_off_is_started_and_brings_every_container_up_again():

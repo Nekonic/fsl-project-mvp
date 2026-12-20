@@ -88,27 +88,8 @@ export function Label({ children }: { children: ComponentChildren }) {
   return <span class="label">{children}</span>;
 }
 
-export function Subhead({ children }: { children: ComponentChildren }) {
-  return <h3 class="subhead">{children}</h3>;
-}
-
 export function Code({ wrap, children }: { wrap?: boolean; children: ComponentChildren }) {
   return <pre class={cx("code", wrap && "code-wrap")}>{children}</pre>;
-}
-
-export interface ProgressProps {
-  value: number;
-  max: number;
-  label?: string;
-}
-
-export function Progress({ value, max, label }: ProgressProps) {
-  const share = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
-  return (
-    <div class="progress" role="progressbar" aria-valuemin={0} aria-valuemax={max} aria-valuenow={value} aria-label={label}>
-      <i style={{ width: `${share}%` }} />
-    </div>
-  );
 }
 
 export interface KeyValueProps {

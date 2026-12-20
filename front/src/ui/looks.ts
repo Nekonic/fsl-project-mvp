@@ -1,4 +1,3 @@
-import type { BadgeTone } from "./Badge";
 import type { IconName } from "./Icon";
 import type { TextTone } from "./Text";
 import type { TileTone } from "./Tiles";
@@ -22,12 +21,6 @@ export const pvpTileLook: TileLook = { icon: "flag", tone: "red" };
 
 export function sideTileLook(side: string): TileLook {
   return SIDE_TILE_LOOKS[side] ?? roundTileLook;
-}
-
-const PHASE_TONE: Record<string, BadgeTone> = { running: "ok", ended: "neutral" };
-
-export function phaseTone(phase: string): BadgeTone {
-  return PHASE_TONE[phase] ?? "warn";
 }
 
 const PHASE_WORD_TONE: Record<string, TextTone | undefined> = { running: "ok", ended: undefined };

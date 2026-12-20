@@ -328,8 +328,7 @@ def build(environ: Mapping[str, str] = os.environ, source: Path | str | None = N
                         host=environ.get("CR_JUMP_HOST", "")),
         vpn=VpnConfig(directory=environ.get("CR_VPN_DIR") or VpnConfig.directory, host=environ.get("CR_JUMP_HOST", "")),
         kibana=KibanaConfig(url=environ.get("KIBANA_URL", ""), objects=str(root / "deploy/kibana/objects.ndjson")),
-        slot_builds=SlotBuildConfig(directory=environ.get("CR_SLOT_BUILD_DIR") or environ.get("CR_REFILL_DIR")
-                                    or SlotBuildConfig.directory),
+        slot_builds=SlotBuildConfig(directory=environ.get("CR_SLOT_BUILD_DIR") or SlotBuildConfig.directory),
     )
 
 

@@ -88,35 +88,6 @@ export interface NamedObjective {
   name: string;
 }
 
-function objectivesKey(wargame: string): string {
-  return `cr.wargame.objectives.${wargame}`;
-}
-
-const objectiveNames = new Map<string, string>();
-
-export function rememberObjectives(wargame: string | undefined, objectives: NamedObjective[] | undefined): void {
-  if (!wargame || !objectives?.length) return;
-  const shown = JSON.stringify(objectives.map(({ key, name }) => ({ key, name })));
-  if (objectiveNames.get(wargame) === shown) return;
-  objectiveNames.set(wargame, shown);
-  try {
-    globalThis.localStorage?.setItem(objectivesKey(wargame), shown);
-  } catch {
-    return;
-  }
-}
-
-export function rememberedObjectives(wargame: string | undefined): NamedObjective[] {
-  if (!wargame) return [];
-  try {
-    const stored = objectiveNames.get(wargame) ?? globalThis.localStorage?.getItem(objectivesKey(wargame)) ?? "[]";
-    const read = JSON.parse(stored) as unknown;
-    return Array.isArray(read) ? read.filter((one): one is NamedObjective => typeof one?.key === "string" && typeof one?.name === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
 function matchupKey(round: number): string {
   return `cr.round.matchup.${round}`;
 }
@@ -166,7 +137,6 @@ export function rememberedEndReason(round: number): string | undefined {
 export function rememberAllocation(shown: (AllocationShown & { objectives?: NamedObjective[] }) | undefined): void {
   if (!shown) return;
   allocations.set(shown.allocation, shown);
-  rememberObjectives(shown.wargame, shown.objectives);
 }
 
 export function rememberedAllocation(allocation: number | null | undefined): AllocationShown | undefined {
@@ -188,5 +158,4 @@ export function forgetRounds(): void {
   endReasons.clear();
   matchups.clear();
   glimpses.clear();
-  objectiveNames.clear();
 }

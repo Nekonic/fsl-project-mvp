@@ -65,7 +65,6 @@ img, svg, iframe, canvas { display: block; vertical-align: middle; }
 .section-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
 .section-head .section-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
 .section-sub { color: var(--text); font-size: var(--text-md); }
-.subhead { font-size: var(--text-lg); font-weight: 700; color: var(--text); }
 
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); }
 .card-pad { padding: 24px; }
@@ -252,20 +251,12 @@ textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: ver
 .notice-ok { background: var(--success-soft); color: var(--success-text); }
 .notice-info { background: var(--primary-soft); color: var(--primary-text); }
 .notice-inline { padding: 0; background: transparent; }
-.banner { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; background: var(--subdued); border-bottom: 1px solid var(--border); font-size: var(--text-md); }
-.banner-title { color: var(--text); font-weight: 600; }
-.banner-detail { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.banner .banner-action { margin-left: auto; }
-.banner-danger { background: var(--danger-soft); color: var(--danger-text); }
-@media (min-width: 640px) { .banner { padding: 10px 24px; } }
 
 .code { background: var(--code); color: var(--code-text); font-family: var(--font-mono); font-size: var(--text-md); line-height: 1.55; padding: 10px 12px; border-radius: var(--radius-md); white-space: pre; overflow-x: auto; user-select: text; }
 .code-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
 .token { display: flex; align-items: center; gap: 8px; }
 .token .code { flex: 1; min-width: 0; }
 
-.progress { height: 8px; border-radius: var(--radius-pill); background: var(--border); overflow: hidden; }
-.progress > i { display: block; height: 100%; border-radius: inherit; background: var(--lime); }
 .facts-inline { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; font-size: var(--text-md); }
 .facts-inline > div { display: flex; gap: 6px; white-space: nowrap; }
 .facts-inline dt { color: var(--text); }
@@ -323,10 +314,6 @@ textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: ver
 .confirm-held { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .confirm-warning { color: var(--danger-text); font-size: var(--text-sm); }
 td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; align-items: flex-start; }
-.row-line { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border-subdued); }
-.row-line:first-child { border-top: 0; }
-.row-line > :first-child { flex: 1; min-width: 0; }
-.row-line-time { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .action-nested { display: flex; flex-direction: column; padding-left: 16px; min-width: 0; }
 .choice-lines { display: flex; flex-direction: column; gap: 2px; }
 .choice-lines > :last-child { font-weight: 400; }
@@ -483,15 +470,6 @@ td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; al
 .debrief-timeline table { table-layout: fixed; }
 .debrief-timeline th:first-child { width: 88px; }
 .is-reserved { visibility: hidden; }
-.objective-list { display: flex; flex-direction: column; }
-.objective-line { display: flex; flex-direction: column; gap: 6px; padding: 8px 0 8px 10px; border-top: 1px solid var(--border-subdued); border-left: 3px solid transparent; }
-.objective-line:first-child { border-top: 0; }
-.objective-line.is-lost { border-left-color: var(--danger); }
-.objective-head { display: flex; align-items: center; gap: 8px; }
-.objective-head > :first-child { flex: 1; min-width: 0; color: var(--text); }
-.objective-marks { flex-wrap: nowrap; align-items: center; gap: 12px; min-height: 22px; }
-.objective-line:not(:has(> .objective-marks > :not(.is-reserved))) > .objective-head { transform: translateY(calc((22px + 6px) / 2)); }
-.objective-line:not(:has(> .objective-marks > :not(.is-reserved))) > .objective-marks { visibility: hidden; }
 .score-objectives table { table-layout: fixed; width: 100%; }
 .score-objectives th:nth-child(n+2) { width: 128px; }
 .score-origins table { table-layout: fixed; width: 100%; }

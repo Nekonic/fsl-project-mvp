@@ -9,11 +9,11 @@ export { Task } from "./Task";
 export { InView } from "./InView";
 export { Table, type Column, type CellKind } from "./Table";
 export { Field, Input, TextArea, Select, Checkbox, Switch, Choices, Form, FormGrid, FormActions, type Option } from "./Field";
-export { Notice, ErrorNotice, ErrorList, Banner, type NoticeTone } from "./Notice";
-export { Text, Parts, Prose, Linked, Written, writtenBlocks, Label, Subhead, Code, Progress, KeyValue, Loading, type TextTone } from "./Text";
+export { Notice, ErrorNotice, ErrorList, type NoticeTone } from "./Notice";
+export { Text, Parts, Prose, Linked, Written, writtenBlocks, Label, Code, KeyValue, Loading, type TextTone } from "./Text";
 export { TopNav, PageShell, PageBody, type Crumb, type NavLink } from "./Shell";
 export {
-  RoundBar, Rail, ConsoleLayout, KeptPane, Pane, PaneHeader, PaneSection, AsideCard, RowLine, FrameEmpty,
+  RoundBar, Rail, ConsoleLayout, KeptPane, Pane, PaneHeader, PaneSection, AsideCard, FrameEmpty,
   type RailItem, type RailGroup, type RoundFact, type SideMark,
 } from "./Console";
 export { SiteSplit, SideList, SiteBar, SiteAddress, SiteFrame, PaneColumn } from "./Site";
@@ -24,4 +24,4 @@ export {
   WithUnit, PublishRow, FilePick, EditorFoot, FilePane,
   type PickItem, type PickGroup, type FileChoice,
 } from "./EditorParts";
-export { pvpTileLook, roundTileLook, sideTileLook, phaseTone, phaseWordTone, type TileLook } from "./looks";
+export { pvpTileLook, roundTileLook, sideTileLook, phaseWordTone, type TileLook } from "./looks";

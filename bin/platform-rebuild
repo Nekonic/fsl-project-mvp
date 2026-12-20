@@ -37,7 +37,7 @@ PLATFORM_KEY = "/data/ssh/id_ed25519"
 PLATFORM_UID = 10001
 CHECKOUT = "/opt/cr"
 STORE_SERVICES = "platform"
-STANDING_WRITERS = ("platform", "refill")
+STANDING_WRITERS = ("platform",)
 REFRESHED_SERVICES = "platform bots collector"
 REFRESHED_SETTINGS = ("CR_IMAGE_TAG", "CR_PUBLIC_URL", "CR_TRUSTED_PROXIES", "CR_BOT_RUNS_MAX")
 SECOND_STACK = "-b"
@@ -369,7 +369,7 @@ def standing_name(stack: str, run=run) -> str:
             f"took its hand-over (sudo test -s {password_file()} exits 0 there): set the floating IP on its port "
             f"and delete the older stack with openstack stack delete. Otherwise the older VM holds the store: "
             f"point the floating IP back at its port, give it its {MANAGEMENT_PORT} port back, start its "
-            f"platform (and its refill, on a checkout that still has one), then delete the newer stack. Run again after either (docs/OPENSTACK.md §5.3)"
+            f"platform, then delete the newer stack. Run again after either (docs/OPENSTACK.md §5.3)"
         )
     return standing[0] if standing else stack
 

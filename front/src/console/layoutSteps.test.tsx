@@ -4,7 +4,7 @@ import { sendToRound } from "../testing/fakeEventSource";
 import { forgetServerClock } from "../api/serverClock";
 import { RoundAttack } from "../pages/RoundAttack";
 import { RoundDefence } from "../pages/RoundDefence";
-import { forgetRounds, rememberAllocation, rememberLootTaken, rememberObjectives, rememberRound, rememberRoundLine } from "../roundMemory";
+import { forgetRounds, rememberAllocation, rememberLootTaken, rememberRound, rememberRoundLine } from "../roundMemory";
 
 type Step = "waiting" | "running" | "last_minute" | "ending" | "ended_pending" | "judged";
 type Seat = "opener" | "joiner";
@@ -125,7 +125,6 @@ function primeAsTheAppDoes(round: number, seat: Seat): void {
   }
   rememberRoundLine({ round, phase: "created", matchup: "pvp", wargame: "w1", ending: false, players: PLAYERS as never });
   rememberRound(roundOf(round, "waiting", seat) as never);
-  rememberObjectives("w1", OBJECTIVES);
 }
 
 interface Slots {

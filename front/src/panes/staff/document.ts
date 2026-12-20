@@ -125,15 +125,6 @@ export function textUnder(errors: ShownError[], prefix: string): string | undefi
   return found.length ? found.map(errorLine).join(" ") : undefined;
 }
 
-export function asShownErrors(errors: Array<Record<string, unknown>>): ShownError[] {
-  return errors.map((error) => ({
-    path: typeof error.path === "string" ? error.path : "",
-    code: typeof error.code === "string" ? error.code : "invalid",
-    line: typeof error.line === "number" ? error.line : undefined,
-    params: error.params && typeof error.params === "object" ? (error.params as Record<string, unknown>) : undefined,
-  }));
-}
-
 export function grouped<Item>(items: Item[], wargameOf: (item: Item) => string, wargames: Wargame[]): Array<{ wargame: string; items: Item[] }> {
   const order = wargames.map((wargame) => wargame.id);
   const ids = [...new Set(items.map(wargameOf))].sort((one, two) => {

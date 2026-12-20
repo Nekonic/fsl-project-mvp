@@ -1757,8 +1757,7 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
    `compute.max_ranges`, `compute.images` and the range roles of
    `compute.flavors` in `cloud.yaml`. When they differ it writes them in
    place (the file keeps its other lines, its owner and mode 0600),
-   recreates the `platform` container (and `refill`, on a checkout from
-   before 2026-12-13 that still has it), which reads the file at
+   recreates the `platform` container, which reads the file at
    start, and prints the lines it changed. Every other line of the file,
    the identity, `compute.availability_zone` and the subnets among them,
    stays what the VM's first boot wrote; a change there takes
@@ -1880,8 +1879,9 @@ This command replaces the platform VM without losing data. It does these steps:
    VM has neither a running `cr-platform` container nor a store file, it says so,
    skips the backup and makes the range key if it is missing. If ssh to the old VM
    does not answer, it refuses.
-4. Before the backup of step 3 it stops the old VM's `platform` (and its `refill`, on a
-   checkout from before 2026-12-13), the services that write the store, so nothing is written after the dump. Then
+4. Before the backup of step 3 it stops the old VM's `platform`, the one service that writes the store, so
+   nothing is written after the dump (a checkout from before 2026-12-13 also ran `refill`, which a replace no
+   longer stops: the VM runs no such checkout since the replace of 2026-12-16). Then
    it makes the new stack beside the old one, under the other of two names:
    `platform.stack` and `platform.stack` with `-b` added (`cr-platform`,
    `cr-platform-b`). `up`, `down` and the replace each find the one that
@@ -1891,8 +1891,7 @@ This command replaces the platform VM without losing data. It does these steps:
    0 there): set the floating IP on its port and delete the older stack.
    Otherwise the older VM holds the store, whichever port the floating IP is
    on: point the floating IP back at the older VM's port, give it its
-   `cr-platform.mgmt` port back, start its `platform` (and its `refill`, on a
-   checkout that still has one), then
+   `cr-platform.mgmt` port back, start its `platform`, then
    delete the newer stack (the commands are in `docs/TROUBLESHOOTING.md`, "A
    replace's give-back got a 504 from Nova", Recovery by hand). The template
    neither owns nor associates the reserved floating IP. If `stack create` fails, for
@@ -2917,7 +2916,7 @@ id and lacks the file the last learner wrote.
 A restart of the platform does not lose a refill: its state
 (`starting` while the press asks Heat, `building`, `configuring`, `deleting`,
 `idle` with the wargame it built, `failed`) is a file per slot under
-`CR_SLOT_BUILD_DIR` (`/data/refill`, `slot-N.json`; `CR_REFILL_DIR` is still read when it is unset), and the startup sweep arms a
+`CR_SLOT_BUILD_DIR` (`/data/refill`, `slot-N.json`), and the startup sweep arms a
 timer for every running one; a `starting` one fires only after 120 s, when
 the press that claimed it is gone. A close holds its number `refilling` from
 the moment it is decided until its stack is deleted or rebuilt; if the process
