@@ -18815,3 +18815,32 @@ a draft takes no place from w1's 2 under 3 slots; `w10` comes after `w2`; the mi
 
 On the cloud the next deploy of this state runs the migration: w1 and w2 then keep 1 range each, so the platform
 builds 2 stacks (8 VMs) at start on its 4 slots.
+
+## 2026-12-21 — Wave 3 review fixes: the debrief rule and the ready-range docs say what the code does (user-orders #242, #244)
+
+The review of wave 3 found five defects and six nits; each was read against the code before it was fixed.
+
+- The debrief's blocked-after line was on a learner screen: under 대응 X an objective's row named the first WAF
+  version or `deny` after the data left (`debrief.blocked_after.*`), read from the stored `missed` reasons. The
+  gate-1 option the user chose, "3가지 모두 삭제 (추천)", said no screen read those reasons, and the wave 3 entry
+  above says no learner screen changed; both were wrong. The line stays gone, since the user's answer to the scope
+  question, "복기제거", is to remove the debrief it sat on. The Scoring rule on the debrief drops its 대응 X clause.
+- One wargame opens at most the slots less the ranges the other wargames keep ready. A press takes another
+  wargame's idle ready range only when that wargame's count is 0 (the rule "One Heat stack per allocation",
+  unchanged since 2026-12-09), so with w1 and w2 at the default 1 on 4 slots the 4th w1 press answers
+  `range_quota_full` while w2's ready range stands idle; with both at 0 it built on slot 4. The entry "Every
+  wargame keeps 1 range ready" above put the refusal only past as many passed wargames as slots, and cites
+  user-orders #242 where the order is #244. A new test holds both sides (w2 at 1: 503; w2 at 0: slot 2), and
+  letting a press build over any other wargame's idle stack fails it. `bin/acceptance` runs one worker per slot,
+  so a 4th w1 worker waits in `test/plays.py`'s room loop until a w1 range closes. Whether a press with no slot
+  left may take another wargame's ready range waits for the user (`docs/STATE.md` 3r).
+- The staff cap's refusal (`error.ready_ranges_over_slots`) and `docs/ARCHITECTURE.md` said every wargame counts
+  toward the slots less one; only the wargames that passed their check count, and a new wargame's default of 1 is
+  not held to it.
+- The kibana thread's connection close had no test. The new one fails when the `finally` does nothing (the wait
+  for the close runs out at 5 s) and when it closes without the background guard (an in-line prepare then closes
+  the caller's connection).
+- Nits: `deadlines.filled` no longer catches a `Conflict`, which nothing on the fill path raises since
+  `range_not_cloud` went; `bin/backup` drops `import tempfile`; the mock result, the mock round sequence and the
+  score pane test drop `missed`; a staff range page test shows the pool's refusal beside the slots and fails when
+  the notice is deleted; `play.system_prompt` loses its `driving_the_cli` flag, which both product callers set.
