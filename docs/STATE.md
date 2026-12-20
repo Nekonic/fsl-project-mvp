@@ -185,6 +185,67 @@ Moving a version to `main` follows the `release` skill (user-orders #28).
 
 - A defender can write WAF text that turns off the platform's own records of their range (a ModSecurity `Include` after another directive on the same line, a `#` line inside a multi-line `msg`, `SecRemoteRules`, a second `map` redefining `$refused`); only that learner's own debrief is wrong. The user, 2026-12-08: "그런건 야 학습자가 정상적인 학습자라고 했을때 안되고 뭐 이걸 일부러 망치려는 사람들이나 그렇게 하는거잖아 그냥 놔둬" (user-orders #181).
 
+Found by the restructure review of 2026-12-20 (user-orders #242). Each item below names the wave of
+that restructure which fixes it, and holds a tag until it is fixed or deferred:
+
+- 6a, a loot fall timed outside its own attack actions: `losses.attempt_of` builds the attempts with
+  no `source_ip`, so `attribute()` at the submission ignores origins and can credit a free request
+  another origin sent after the objective's attack. On a copy of `losses.py` (a case from one origin
+  at 1-2 s, a free request from another at 3-4 s, the submission at 10 s with no kept answer) the
+  fall comes from the free request at 4 s while the attack actions hold only the case, so a response
+  between 2 and 4 s counts. Not run live. A fix moves fall times, and two Scoring rules in
+  `docs/DECISIONS.md` read two ways on it, so it waits for the user's ruling; a wave-4 commit
+  carries the fix once ruled.
+- 6b, the debrief correlates without the cases: `training/round/debrief.py` calls
+  `DetectionIndex.of(detections)` with no cases, so on the review's case the score marks two
+  actions detected and the debrief one. Fixed in wave 4 (`DetectionIndex.of(detections, cases)`,
+  a failing test first), unless removing the debrief (gate 1 of user-orders #242) takes it first.
+- 6c, a press waits on another round's logs: `allocation.opened` calls `expire`, which closes an
+  expired allocation with `close_allocation` on the press's own request thread, and its
+  `finish_closing` runs `lifecycle.wait_for_logs`, up to `CR_JUDGE_AFTER_SECONDS` plus
+  `CR_LOGS_WAIT_SECONDS` (330 s) when that allocation's round ended within that time and its logs
+  are late. `test_lifecycle.py`'s test that a slot ask closes an allocation past its limit waits
+  30.56 s on it today; wave 1 stubs `logs_caught_up` in the unit tests, so from then on the test
+  times no longer show this wait. Fixed in wave 4, a failing test first.
+- 6d, a WAF version replayed twice: `rules.replay_waf_versions` reads its list of untested versions
+  once; when it waits for the scratch instance (`wait_until_free`) and another replay tests the same
+  version meanwhile, it tests that version again without reading `tested` again. Seen in the code,
+  not live. Fixed in wave 4, a failing test first.
+- 6e, the judge ignores a failed replay: `lifecycle.judge_late` calls `defence.versions_replayed`
+  and judges whatever happened, and `versions_replayed` answers True even when the replay raised
+  (it only logs it), so the round is judged with no replay result for those versions, they cannot
+  earn a response, and nothing judges it again. Fixed in wave 4, a failing test first.
+- 6f, an unpinned boundary: `read_commands` (`training/attack/actions.py`) keeps a kali command
+  stamped after its cursor (`command.at > seen`); with `>=` every test still passes. Fixed in
+  wave 1 by a test that pins it.
+- 6g, the judge's 30 s floor unpinned: with both guards removed (`judge_late`'s
+  `at < found.ended + judge_after()` and `deadlines.judge_when_due`'s re-arm before
+  `ended + judge_after()`), the 209 tests of the six files that reach them still passed.
+  Fixed in wave 1 by a floor test.
+- The platform VM's containers do not come back by themselves: none of the six compose services
+  sets `restart:` (`RestartPolicy=no` on the VM), and the startup sweep that arms every timer from
+  the store runs once (`deadlines.start` and `swept` log "the startup sweep failed" and never try
+  again), so a platform that starts before PostgreSQL answers arms no timer. Fixed in wave 8a.
+- `bin/platform-rebuild` does not carry `/opt/cr/claude-oauth-token` to the new VM, so after a
+  replace the bots claim no run until the token is written again by hand. Fixed in wave 8a, shown
+  on the first replace after it.
+- The nightly backup (`bin/backup`) leaves out `/data/jump`, `/data/secret-key` and the range key
+  `id_ed25519` that a replace carries, so a restore after a lost disk changes the jump host's key
+  and the session secret. Fixed in wave 8a.
+- The platform VM has had a reboot pending since 2026-12-15 (a new kernel, libc and dbus installed
+  and not running); the nightly upgrade window never reboots it, by the 2026-12-10 rule. Taken by
+  hand in wave 8a, as that wave's check.
+- The release gates read files outside the repo: `bin/release-check` reads the order list and the
+  release record from `~/.cache/fsl-work` (`CR_WORK_DIR`), and the pre-push hook keeps its verified
+  trees there, so an operator without the building session's home directory cannot tag. No wave of
+  the restructure fixes it; it needs a fix or the user's deferral before a tag.
+- `npm run layout` (`front/layout/check.mjs`) fails 2 of its 29 checks: on the red opener's and the
+  red joiner's console the third rail button's label appears after the first paint while the round
+  waits to start. Nothing runs it. Fixed in wave 6.
+- `empty_pool` closes on the request thread: the staff call `DELETE /api/staff/range/pool/` closes
+  every open allocation with `close_allocation` on its own thread, so it can wait up to 330 s on
+  each round's logs. Fixed in wave 7a, a failing test first.
+
 ## Closed on 2026-12-01
 
 | Item | What was wrong | Fix or ruling | Live check |
