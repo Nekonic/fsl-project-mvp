@@ -999,3 +999,31 @@ def test_the_waf_takes_the_client_from_the_edge_s_x_forwarded_for_and_from_no_ot
     assert "proxy_set_header X-Forwarded-For $forwarded_for;" in sites
     assert "proxy_set_header X-Forwarded-Proto $forwarded_proto;" in sites
     assert "$forwarded_proto" in placeholder and "$forwarded_for" in placeholder, "nginx -t passes in the bake"
+
+
+def guide_commands() -> list[str]:
+    blocks = re.findall(r"^```bash\n(.*?)^```", GUIDE.read_text(encoding="utf-8"), re.M | re.S)
+    return [line for block in blocks for line in block.replace("\\\n", " ").splitlines()]
+
+
+def test_the_guide_boots_a_target_with_the_waf_s_boot_files_checked_on_the_builder_s_reboot_before_the_seal():
+    commands = guide_commands()
+    grub = next(i for i, line in enumerate(commands) if line.endswith("| sudo tee /etc/default/grub.d/60-boot-time.cfg"))
+    pinned = commands.index("sudo install -m 0644 /tmp/boot-time/cloud-init.cfg /etc/cloud/cloud.cfg.d/91-boot-time.cfg")
+    one_process = commands.index("sudo ln -sfn /etc/systemd/system/cloud-init-main.service "
+                                 "/etc/systemd/system/cloud-init.target.wants/cloud-init-main.service")
+    updates = [commands.index(f"sudo {step}") for step in
+               ("ldconfig", "systemd-sysusers", "journalctl --update-catalog", "/usr/lib/systemd/systemd-update-done")]
+    kernel_line = re.search(r'GRUB_CMDLINE_LINUX_DEFAULT="[^"]*"', function_body(text("waf/install.sh"),
+                                                                             "kernel_line_trimmed"))[0]
+
+    assert 'scp -i "$KEY" deploy/roles/waf/cloud-init.cfg deploy/roles/waf/cloud-*.service ubuntu@$ADDR:/tmp/boot-time/' in commands
+    assert kernel_line in commands[grub] and "GRUB_FORCE_PARTUUID=%s" in commands[grub]
+    assert "sudo install -m 0644 /tmp/boot-time/cloud-*.service /etc/systemd/system/" in commands
+    assert grub < pinned < one_process < commands.index("sudo reboot") < min(updates)
+    assert updates == sorted(updates) and updates[-1] < commands.index("sudo cloud-init clean --logs")
+    assert commands.index("sudo reboot") < commands.index("sudo sed -i '/^127\\.0\\.1\\.1[[:space:]]/d' /etc/hosts") < (
+        commands.index("sudo cloud-init clean --logs")), (
+        "manage_etc_hosts wrote the builder's own name on 127.0.1.1 at its reboot, and every range kept that line")
+    assert "91-boot-time.cfg" > "90_dpkg.cfg", (
+        "cloud-init lets the last file in cloud.cfg.d win; Ubuntu's 90_dpkg.cfg carries its own datasource_list")

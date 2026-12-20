@@ -150,9 +150,36 @@ def test_the_w1_reset_keeps_the_customers_seed_passwords_and_prints_every_accoun
     assert json.loads(ran.stdout) == {"values": {"admin": "pbkdf2_sha256$1$a$x", "jiwoo": "pbkdf2_sha256$1$b$y",
                                                  "minseo": "pbkdf2_sha256$1$c$z"}}
     made = [json.loads(line) for line in calls.read_text().splitlines()]
-    assert made[0]["argv"] == ["exec", "-i", "board", "python", "manage.py", "set_passwords"]
-    assert json.loads(made[0]["stdin"]) == {"jiwoo": "jiwoo1234", "minseo": "minseo1234"}
-    assert made[1]["argv"][:4] == ["exec", "-e", "MYSQL_PWD=board", "board-db"]
+    assert made[1]["argv"] == ["exec", "-i", "board", "python", "manage.py", "set_passwords"]
+    assert json.loads(made[1]["stdin"]) == {"jiwoo": "jiwoo1234", "minseo": "minseo1234"}
+    assert made[2]["argv"][:4] == ["exec", "-e", "MYSQL_PWD=board", "board-db"]
+
+
+def test_the_w1_reset_brings_the_newest_post_to_yesterday_in_the_board_s_time_zone_before_the_passwords(tmp_path):
+    calls = stub_docker(tmp_path)
+    moved = loaded(RESET).NEWEST_POST_TO_YESTERDAY_IN_SEOUL
+    guide = (REPO / "docs" / "WARGAME-GUIDE.md").read_text(encoding="utf-8")
+
+    reset_run(tmp_path)
+
+    made = [json.loads(line) for line in calls.read_text().splitlines()]
+    assert made[0]["argv"][:4] == ["exec", "-e", "MYSQL_PWD=board", "board-db"] and made[0]["argv"][-1] == moved
+    assert 'TIME_ZONE = "Asia/Seoul"' in (REPO / "apps" / "board" / "board" / "settings.py").read_text()
+    assert moved.count("INTERVAL 9 HOUR") == 2 and "UPDATE posts_post " in moved and "UPDATE posts_comment " in moved
+    assert all(line in guide for line in RESET.read_text().splitlines()
+               if line.startswith(("NEWEST_POST_TO_YESTERDAY_IN_SEOUL", '    "SET', '    " FROM', '    " UPDATE'))), (
+        "the HTTPS example's reset does what the w1 reset does")
+
+
+def test_the_w1_image_starts_the_board_without_the_migrate_and_seed_its_bake_ran_once():
+    board = yaml.safe_load((REPO / "wargames" / "w1" / "image" / "compose.yaml").read_text())["services"]["board"]
+    entrypoint = (REPO / "apps" / "board" / "entrypoint.sh").read_text().splitlines()
+    guide = (REPO / "docs" / "WARGAME-GUIDE.md").read_text(encoding="utf-8")
+    seeded = "sudo docker compose run --rm board sh -c 'python manage.py migrate --noinput && python manage.py seed'\n"
+
+    assert board["command"] == next(line for line in entrypoint if line.startswith("exec gunicorn ")).split()[1:]
+    assert {"python manage.py migrate --noinput", "python manage.py seed"} <= set(entrypoint)
+    assert guide.index(seeded) < guide.index("sudo docker compose up -d --wait --wait-timeout 600", guide.index(seeded))
 
 
 def test_the_w1_reset_keeps_the_seed_password_of_every_account_it_names():

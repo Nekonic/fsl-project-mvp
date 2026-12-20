@@ -18117,3 +18117,87 @@ wargame (user-orders #239), and the work on #226 goes on cutting the fresh build
 - Rejected: suspended ranges per wargame. They hold no CPU or RAM while they wait, but they need the clock put right
   after a resume, the staff screen to show a suspended range as waiting rather than down, the edge's certificate
   handed to a range that is not suspended, and a record of the server ids handed over.
+
+## 2026-12-20 — The w1 and w2 target images boot with the role images' boot files, and w1's board starts without migrate and seed (user-orders #226)
+
+The target was the last VM of every build, and its own boot had not moved in the loops before (99.5 s from boot to
+ready in the median of the last four presses). Its images took the parts of the WAF and infra recipe that
+`docs/WARGAME-GUIDE.md` can give a wargame author, and w1's board stopped running `migrate` and `seed` at every boot.
+The guide's steps 1, 2.3, 3, 4.1, 4.3 and 5 now say how; the images are `w1-board-v7` and `w2-corp-v6`, which w1's
+version 8 and w2's version 5 name.
+
+- **Boot files, both images.** `/etc/default/grub.d/60-boot-time.cfg` with the WAF's kernel line
+  (`console=ttyS0 quiet fsck.mode=skip`) and `GRUB_FORCE_PARTUUID`, so the kernel boots without the initramfs; the
+  WAF's `cloud-init.cfg` as `/etc/cloud/cloud.cfg.d/91-boot-time.cfg`; the WAF's one-process units
+  (`cloud-init --all-stages`); the first-boot updates (`ldconfig`, `systemd-sysusers`, the journal catalog,
+  `systemd-update-done`) after the builder's last reboot and before `cloud-init clean`. The cfg is named 91 so that it
+  sorts after Ubuntu's `90_dpkg.cfg`, which carries its own `datasource_list` and outranks the roles' `90-boot-time.cfg`
+  (the entry above; the roles' module lists still apply). The images keep `grub-initrd-fallback.service`, so the
+  guide's reboot check clears `initrdfail` itself (`grub-editenv /boot/grub/grubenv list` empty on both builders before
+  the snapshot) and a target that reboots tries the initrd-less boot again. The stock targets already booted
+  `root=LABEL=cloudimg-rootfs` through Ubuntu's initramfs; `systemd-analyze` shows no initrd segment either way, since
+  that initramfs runs no systemd, so the guide checks `dmesg` for `initramfs` instead (0 lines on the new images).
+  The reboot check also left the builder's own name on 127.0.1.1 in `/etc/hosts` (`manage_etc_hosts: localhost`), and
+  every range of the first bake (`w1-board-v6`, `w2-corp-v5`) kept that line beside its own; the guide's seal deletes
+  127.0.1.1 lines, and `w1-board-v7` and `w2-corp-v6` are those images with the line deleted, nothing else.
+- **w1's board.** `w1-board-v3` already held a migrated, seeded database (the `board_board-db` volume was created
+  2026-12-09T14:49:23Z, and `migrate` printed `No migrations to apply`), yet `apps/board/entrypoint.sh` ran `migrate`
+  and `seed` at every start: 6.8 s and 4.6 s of the 17.0 s from the board's start to its first answer on a builder.
+  `wargames/w1/image/compose.yaml` now gives `board` the entrypoint's own gunicorn line as its `command`, and the
+  guide runs `migrate` and `seed` once with `docker compose run` before `up` (tried on a fresh volume: 16 posts, 3
+  users, the board healthy). `seed` did two things at each start: it set the three passwords again, which `reset`
+  does at every round start anyway, and it moved the posts' dates to today, which `reset` now does in SQL before the
+  passwords (the newest post to yesterday in Seoul, posts and comments by the same days; the HTTPS example's reset in
+  4.3 does the same). The board answers through gunicorn's workers loading Django on its first request, so the
+  import's disk reads moved rather than vanished. In two same-moment pairs the board container's start to healthy fell
+  from 18.2 and 18.5 s to 13.0 and 12.4 s, but the database's start to healthy rose from 11.8 and 15.2 s to 20.3 and
+  18.4 s, and `board-up.service` did not fall (35.4 and 40.0 s against 37.3 and 41.9 s); over the presses its median
+  went from 36.3 to 32.8 s, three runs each spread over 30-38 s. What the measurements resolve is the boot files; the
+  board change's own share is not resolved.
+- **w2.** Boot files only; its compose, entrypoint, `check` and warm-up are untouched (user-orders #197).
+- **Secrets.** `seed` no longer salts the passwords again at each boot, so every range of an image starts with the
+  bake's three hashes (the same digest of them on the timed ranges t1-t3 and the confirming one), where the ranges of
+  earlier images each had their own. The difference between ranges now rests on `reset`, which every round runs before
+  any learner reaches the site: `start_round` in `training/round/lifecycle.py` takes the baseline before the round turns
+  `running`; the attack terminal with its jump grant and the attack requests (`phase_allows_writes` in
+  `training/attack/actions.py`), the site pane (`refuse_write` in `training/round/auth.py`) and the defence terminals
+  refuse a round that is not running, and the WireGuard profile is attached after it is. Two VMs from `w1-board-v6`: two resets on each printed 12 hashes, all different and none the
+  image's; `django_session` 0 rows; machine ids and ed25519 host keys differ; the newest post yesterday after a reset
+  that found it 5 days older. `test_w1_db_ephemeral.py` now copies the baked database and runs `set_passwords` without
+  `seed`, and still needs every hash to differ from the bake's and from the other copy's. On the timed ranges the host
+  keys and machine ids differ again, and the board held 3 users and 16 posts.
+  The guide's seal deletes `django_session`, since step 3 has the author log in and a baked session would sign in on
+  every range under the board's fixed `SECRET_KEY`.
+
+Old against new booted side by side on com01 with a config drive (`cloud-final.service` active, seconds after the
+kernel's start; `sysinit.target` in brackets): w1 78.6 (26.2) against 62.5 (10.5), 85.5 (26.0) against 67.9 (14.5);
+w2 79.5 (25.5) against 65.4 (11.1). Checks of the first bake: w1 version 7 passed in 1091 s (31 lines), w2 version 4
+in 207 s. Then four presses as r49-joiner with no range kept ready and nothing else on the cloud, against the four of
+the entry above (medians; "boot" is the guest's `btime`):
+
+| | `w1-board-v6`, `w2-corp-v5` (w1 122.9, 118.2, 121.8 s; w2 126.1 s) | `w1-board-v3`, `w2-corp-v4` (w1 144.5, 131.9, 135.7 s; w2 130.7 s) |
+|---|---|---|
+| press to ready | 122.3 s | 133.8 s |
+| target boot to ready | 83.9 s | 99.5 s |
+| target ready after the press | 119.4 s | 131.9 s |
+| target boot after the press | 34.9 s | 34.5 s |
+| target `sysinit.target` | 20.7 s | 35.1 s |
+| w1 `board-up.service` | 32.8 s | 36.3 s |
+| target kernel | 1.6-2.1 s (w1), 4.3 s (w2) | 3.8-5.6 s |
+
+Kept: the median fell 11.4 s and the target's own step about 15.7 s. The WAF's ready mark, which waits for a TCP
+answer on the site's port, came 5.9-12.8 s before the target's (105.7, 108.0, 108.0, 111.6 s after the press): Docker
+publishes the port when the container starts, before the board answers. Not measured on its
+own: which of the boot files gives how much on the target; the pairs and presses measured them together with the board
+change.
+
+The configured images `w1-board-v7` and `w2-corp-v6` were sealed from builders booted off `w1-board-v6` and
+`w2-corp-v5`, with the 127.0.1.1 lines deleted and nothing else. w1's version 8 passed its check in 1293 s (31
+lines) and w2's version 5 in 368 s (17 lines). One press each on them with nothing else on the cloud: w1 115.0 s
+(target boot to ready 79.0 s), w2 121.3 s (84.2 s); each target's `/etc/hosts` held one 127.0.1.1 line, its own
+(`cr-slot-1-target.novalocal target`). A VM of `w1-board-v7` booted without a config drive, as the guide's builder
+does, found the OpenStack datasource, took the key and started the board, and its reboot booted without the initramfs
+again with GRUB's environment empty. `w1-board-v6` and `w2-corp-v5` were deleted from Glance, so w1's version 7 and
+w2's version 4 name images that are gone; `w1-board-v3` and `w2-corp-v4` stay, and a rollback saves them as new
+versions and checks them. The 3+1 timed presses ran on `w1-board-v6` and `w2-corp-v5`; the configured images have one
+press each. Not run: acceptance on the new images, and the HTTPS example's reset and boot files on a builder.

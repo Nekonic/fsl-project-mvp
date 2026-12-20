@@ -6,6 +6,7 @@ services:
     container_name: board
     hostname: board
     pull_policy: never
+    command: ["gunicorn", "board.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--access-logfile", "-"]
     depends_on:
       board-db: {condition: service_healthy}
     networks: [front, backend]

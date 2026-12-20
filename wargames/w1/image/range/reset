@@ -7,6 +7,11 @@ BOARD = "board"
 DATABASE = "board-db"
 CUSTOMERS = {"jiwoo": "jiwoo1234", "minseo": "minseo1234"}
 ACCOUNTS = "SELECT username, password FROM auth_user ORDER BY username"
+NEWEST_POST_TO_YESTERDAY_IN_SEOUL = (
+    "SET @behind = (SELECT DATEDIFF(DATE(UTC_TIMESTAMP() + INTERVAL 9 HOUR), DATE(MAX(created_at) + INTERVAL 9 HOUR)) - 1"
+    " FROM posts_post);"
+    " UPDATE posts_post SET created_at = created_at + INTERVAL @behind DAY WHERE @behind > 0;"
+    " UPDATE posts_comment SET created_at = created_at + INTERVAL @behind DAY WHERE @behind > 0;")
 STEP_SECONDS = 50
 
 
@@ -22,14 +27,22 @@ def passwords_set() -> None:
     ran(["docker", "exec", "-i", BOARD, "python", "manage.py", "set_passwords"], json.dumps(CUSTOMERS))
 
 
+def queried(sql: str) -> str:
+    return ran(["docker", "exec", "-e", "MYSQL_PWD=board", DATABASE, "mysql", "-N", "-B", "-uboard", "board", "-e", sql])
+
+
+def dates_moved_to_yesterday() -> None:
+    queried(NEWEST_POST_TO_YESTERDAY_IN_SEOUL)
+
+
 def accounts() -> dict[str, str]:
-    printed = ran(["docker", "exec", "-e", "MYSQL_PWD=board", DATABASE,
-                   "mysql", "-N", "-B", "-uboard", "board", "-e", ACCOUNTS])
+    printed = queried(ACCOUNTS)
     rows = [line.split("\t") for line in printed.splitlines() if line.strip()]
     return {row[0]: row[1] for row in rows if len(row) == 2 and row[0] and row[1]}
 
 
 def main() -> None:
+    dates_moved_to_yesterday()
     passwords_set()
     values = accounts()
     if not values:

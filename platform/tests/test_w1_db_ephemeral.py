@@ -56,7 +56,7 @@ def copied_w1(tmp_path):
     return app
 
 
-def test_each_restore_of_the_pristine_w1_site_salts_the_seeded_accounts_afresh(tmp_path):
+def test_each_range_of_the_baked_w1_site_salts_the_seeded_accounts_afresh_with_the_round_start_reset_alone(tmp_path):
     manage = managing(copied_w1(tmp_path))
 
     pristine = tmp_path / "pristine.sqlite3"
@@ -67,7 +67,6 @@ def test_each_restore_of_the_pristine_w1_site_salts_the_seeded_accounts_afresh(t
     for session in ("first", "second"):
         restored = tmp_path / f"{session}.sqlite3"
         shutil.copyfile(pristine, restored)
-        manage(restored, "seed")
         manage(restored, "set_passwords", stdin=json.dumps({"jiwoo": f"{session}-round-secret"}))
         restores.append(json.loads(manage(restored, "shell", "-c", READ).splitlines()[-1]))
 

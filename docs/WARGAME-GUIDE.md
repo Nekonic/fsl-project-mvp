@@ -204,6 +204,17 @@ scp -i "$KEY" -r apps/board ubuntu@$ADDR:/tmp/board
 ssh -i "$KEY" ubuntu@$ADDR "ls /tmp/board"
 ```
 
+어느 방식이든 5단계에서 넣을 부팅 설정 파일을 올립니다. range의 WAF와 infra 역할 이미지가 쓰는 cloud-init 설정과
+유닛 파일입니다.
+
+```bash
+ssh -i "$KEY" ubuntu@$ADDR 'mkdir -p /tmp/boot-time'
+scp -i "$KEY" deploy/roles/waf/cloud-init.cfg deploy/roles/waf/cloud-*.service ubuntu@$ADDR:/tmp/boot-time/
+ssh -i "$KEY" ubuntu@$ADDR 'ls /tmp/boot-time'
+```
+
+`cloud-init.cfg`와 `cloud-`로 시작하는 `.service` 파일 5개가 나오면 됩니다.
+
 ## 2. 서비스 올리기
 
 서비스는 부팅만으로, 인터넷 없이 떠야 합니다. 띄우는 방식은 다음과 같습니다.
@@ -296,11 +307,17 @@ sudo install -m 0644 /tmp/$W/compose.yaml /opt/board/compose.yaml
 echo "CR_IMAGE_TAG=$TAG" | sudo tee /opt/board/.env
 cd /opt/board
 sudo docker compose config --images | xargs -r -n1 sudo docker pull
+sudo docker compose run --rm board sh -c 'python manage.py migrate --noinput && python manage.py seed'
 sudo docker compose up -d --wait --wait-timeout 600
 sudo install -m 0644 /tmp/$W/boot/board-up.service /etc/systemd/system/board-up.service
 sudo systemctl daemon-reload
 sudo systemctl enable board-up.service
 ```
+
+게시판 이미지의 `entrypoint.sh`는 컨테이너가 뜰 때마다 `migrate`와 `seed`를 돌립니다. 워게임 1의 `compose.yaml`은
+`board`의 `command`를 gunicorn으로 바꿔 이 둘을 건너뜁니다. `migrate`와 `seed`는 위의 `docker compose run`으로
+여기서 한 번만 돌리고, 그 결과는 `board-db` 볼륨에 남아 이미지에 들어갑니다. range의 부팅에서는 컨테이너를 시작만
+합니다.
 
 `board-up.service`는 부팅 때 `/opt/board`에서 `docker compose up -d --wait`를 한 번 돌립니다. `board-db`가
 healthy가 된 뒤에 `board`를 띄우고, `board`까지 healthy가 되면 끝납니다. `Before=cloud-final.service`라 range는
@@ -447,8 +464,8 @@ ss -ltn | grep -E ':(80|443|8000|3306) '
 ## 3. 처음 데이터 확인
 
 학습자가 라운드를 시작할 때 보게 될 상태입니다. 회원, 글, 상품처럼 공격자가 노릴 데이터가 있어야 목표가
-생깁니다. 예제는 컨테이너가 처음 뜰 때 데이터를 넣습니다. 워게임 1은 `apps/board/entrypoint.sh`의
-`manage.py seed`가 회원(admin, jiwoo, minseo)과 글, 댓글을 넣고, 워게임 2는 `apps/corp/entrypoint.sh`가
+생깁니다. 예제는 2단계에서 데이터를 넣었습니다. 워게임 1은 2.3의 `docker compose run`이 돌린 `manage.py seed`가
+회원(admin, jiwoo, minseo)과 글, 댓글을 넣고, 워게임 2는 컨테이너가 처음 뜰 때 `apps/corp/entrypoint.sh`가
 WordPress 설치와 플러그인, 회원가입 폼을 만듭니다. 자기 서비스는 관리자 화면이나 SQL로 넣습니다.
 
 확인, 워게임 1:
@@ -525,6 +542,9 @@ ssh -i "$KEY" -L 8080:127.0.0.1:80 ubuntu@$ADDR
 jiwoo, minseo는 정상 고객이 로그인에 쓰므로 처음 비밀번호를 바꾸지 않고, 나머지 계정은 무작위 비밀번호로 바꿉니다. 해시는 salt가 새로 붙으므로
 비밀번호가 같아도 라운드마다 다릅니다. 앞 라운드에서 가져간 해시로는 목표를 잃지 않습니다.
 
+비밀번호를 바꾸기 전에 가장 최근 글이 어제 날짜가 되도록 글과 댓글의 날짜를 모두 같은 날수만큼 미룹니다. range의
+부팅은 `seed`를 돌리지 않으므로(2.3), 이미지를 만든 지 오래돼도 글 날짜는 라운드 날에 맞춰집니다.
+
 ```bash
 sudo install -d -m 0755 /opt/range
 sudo install -o root -g root -m 0700 /tmp/$W/range/reset /opt/range/reset
@@ -536,9 +556,10 @@ sudo install -o root -g root -m 0700 /tmp/$W/range/reset /opt/range/reset
 sudo stat -c '%U %a' /opt/range/reset
 sudo /opt/range/reset < /dev/null | python3 -c 'import json,sys; v=json.load(sys.stdin)["values"]; print(len(v), sorted(v))'
 sudo /opt/range/reset < /dev/null | sha256sum; sudo /opt/range/reset < /dev/null | sha256sum
+sudo docker exec -e MYSQL_PWD=board board-db mysql -N -uboard board -e 'SELECT DATE(MAX(created_at) + INTERVAL 9 HOUR) FROM posts_post'
 ```
 
-`root 700`, `3 ['admin', 'jiwoo', 'minseo']`, 서로 다른 해시 2줄이 나오면 됩니다.
+`root 700`, `3 ['admin', 'jiwoo', 'minseo']`, 서로 다른 해시 2줄, 어제 날짜가 나오면 됩니다.
 
 ### 4.2 워게임 2: check와 부팅 유닛
 
@@ -589,6 +610,11 @@ import sys
 
 CUSTOMERS = {"jiwoo": "jiwoo1234", "minseo": "minseo1234"}
 ACCOUNTS = "SELECT username, password FROM auth_user ORDER BY username"
+NEWEST_POST_TO_YESTERDAY_IN_SEOUL = (
+    "SET @behind = (SELECT DATEDIFF(DATE(UTC_TIMESTAMP() + INTERVAL 9 HOUR), DATE(MAX(created_at) + INTERVAL 9 HOUR)) - 1"
+    " FROM posts_post);"
+    " UPDATE posts_post SET created_at = created_at + INTERVAL @behind DAY WHERE @behind > 0;"
+    " UPDATE posts_comment SET created_at = created_at + INTERVAL @behind DAY WHERE @behind > 0;")
 
 
 def ran(argv, given=None):
@@ -600,6 +626,7 @@ def ran(argv, given=None):
     return done.stdout
 
 
+ran(["mysql", "-N", "-B", "board", "-e", NEWEST_POST_TO_YESTERDAY_IN_SEOUL])
 ran(["/opt/board/venv/bin/python", "manage.py", "set_passwords"], json.dumps(CUSTOMERS))
 rows = [line.split("\t") for line in ran(["mysql", "-N", "-B", "board", "-e", ACCOUNTS]).splitlines()]
 values = {row[0]: row[1] for row in rows if len(row) == 2 and row[0] and row[1]}
@@ -612,11 +639,35 @@ sudo chown root:root /opt/range/reset
 sudo chmod 700 /opt/range/reset
 ```
 
-확인은 4.1과 같습니다. `root 700`, `3 ['admin', 'jiwoo', 'minseo']`, 서로 다른 해시 2줄이 나오면 됩니다.
+확인은 4.1과 같고 날짜는 `sudo mysql -N board -e 'SELECT DATE(MAX(created_at) + INTERVAL 9 HOUR) FROM posts_post'`로
+봅니다. `root 700`, `3 ['admin', 'jiwoo', 'minseo']`, 서로 다른 해시 2줄, 어제 날짜가 나오면 됩니다.
 
 ## 5. 재부팅 확인과 정리
 
 range에서는 아무도 서비스를 켜 주지 않습니다. 재부팅만으로 뜨는지 봅니다.
+
+재부팅하기 전에 range의 WAF와 infra 역할 이미지(`deploy/roles/waf/install.sh`)와 같은 부팅 설정을 넣습니다. 아래
+재부팅으로 이 설정까지 확인합니다.
+
+```bash
+printf 'GRUB_CMDLINE_LINUX_DEFAULT="console=ttyS0 quiet fsck.mode=skip"\nGRUB_FORCE_PARTUUID=%s\n' \
+  "$(sudo blkid -s PARTUUID -o value "$(findmnt -no SOURCE /)")" | sudo tee /etc/default/grub.d/60-boot-time.cfg
+sudo update-grub
+sudo install -m 0644 /tmp/boot-time/cloud-init.cfg /etc/cloud/cloud.cfg.d/91-boot-time.cfg
+sudo install -m 0644 /tmp/boot-time/cloud-*.service /etc/systemd/system/
+sudo install -d -m 0755 /etc/systemd/system/cloud-init.target.wants
+sudo ln -sfn /etc/systemd/system/cloud-init-main.service /etc/systemd/system/cloud-init.target.wants/cloud-init-main.service
+sudo systemctl daemon-reload
+```
+
+| 파일 | 하는 일 |
+|---|---|
+| `/etc/default/grub.d/60-boot-time.cfg` | 커널을 initramfs 없이 root 파티션(`PARTUUID`)에서 바로 올림. 콘솔은 직렬 하나만 쓰고, 부팅 메시지를 찍지 않고(`quiet`), 부팅 때 fsck를 건너뜀. initramfs 없이 뜨지 못하면 Ubuntu의 GRUB이 다음 부팅을 initramfs로 함 |
+| `/etc/cloud/cloud.cfg.d/91-boot-time.cfg` | cloud-init이 config drive를 먼저 보고, slot의 user data가 쓰는 모듈만 돌리고, 호스트 키는 ed25519만 만듦. 이름이 Ubuntu의 `90_dpkg.cfg`보다 뒤에 와야 그 파일의 `datasource_list`를 덮음 |
+| `/etc/systemd/system/cloud-*.service` | cloud-init의 4단계를 프로세스 하나(`cloud-init --all-stages`)로 돌림 |
+
+이 cloud-init 설정은 디스크를 늘리는 모듈(`growpart`)을 돌리지 않습니다. 작업용 VM을 0.1의 `FLAVOR`로 띄웠으면
+디스크가 이미 range의 target과 같은 크기입니다.
 
 ```bash
 sudo reboot
@@ -652,7 +703,19 @@ curl -sk -o /dev/null -w '%{http_code}\n' https://127.0.0.1/
 
 `active` 3줄과 `200`이 나오면 됩니다.
 
-어느 방식이든 cloud-init의 마지막 단계가 무엇을 기다렸는지 봅니다.
+어느 방식이든 부팅 설정을 봅니다.
+
+```bash
+cat /proc/cmdline
+sudo dmesg | grep -ci initramfs
+systemctl show cloud-init-main.service -p Result --value
+```
+
+`root=PARTUUID=... quiet fsck.mode=skip panic=-1`, `0`, `success`가 나오면 됩니다. 둘째 줄이 `0`이 아니면 커널이
+initramfs 없이 뜨지 못한 것입니다. 그때는 `sudo rm /etc/default/grub.d/60-boot-time.cfg`와 `sudo update-grub`을
+돌리고 다시 재부팅합니다.
+
+cloud-init의 마지막 단계가 무엇을 기다렸는지도 봅니다.
 
 ```bash
 systemd-analyze critical-chain cloud-final.service | head -6
@@ -674,12 +737,31 @@ sudo /opt/range/check < /dev/null
 
 `active`, `answered a registration with ...`, `{"lost": []}`가 나오면 됩니다.
 
-이제 작업용 VM의 흔적을 지웁니다. `cloud-init clean`을 빼면 range에서 cloud-init이 다시 돌지 않아 플랫폼이 이
+이제 첫 부팅에 할 일을 미리 끝내고 작업용 VM의 흔적을 지웁니다. `ldconfig`부터 `systemd-update-done`까지는
+패키지를 깐 뒤 첫 부팅에서 systemd가 하는 갱신(`ConditionNeedsUpdate`)입니다. 빠뜨리면 range VM마다 첫 부팅에서
+이 일을 합니다. kali 역할 이미지는 이것이 빠져 range마다 `ldconfig.service`에 44~48초를 썼습니다(2026-12-20).
+재부팅 때 cloud-init이 `/etc/hosts`에 작업용 VM의 이름을 127.0.1.1로 적었으므로 그 줄도 지웁니다. range에서는
+cloud-init이 그 VM의 이름으로 다시 적습니다.
+`cloud-init clean`을 빼면 range에서 cloud-init이 다시 돌지 않아 플랫폼이 이
 VM에 ssh로 들어가지 못하고 판정도 하지 못합니다. `/etc/machine-id`를 비우면 range VM마다 새 machine id를 받습니다.
 `authorized_keys`를 지우면 이미지에 내 키가 남지 않습니다. 지금 열린 ssh 연결은 끊기지 않습니다.
 
+워게임 1은 3단계에서 로그인한 세션(`django_session`)을 먼저 지웁니다. 세션이 이미지에 남으면 range마다 같은 세션
+쿠키로 로그인됩니다. HTTPS 예제는 `sudo mysql board -e 'DELETE FROM django_session'`로 지웁니다.
+
+```bash
+sudo docker exec -e MYSQL_PWD=board board-db mysql -uboard board -e 'DELETE FROM django_session'
+```
+
+모든 방식에서 다음을 돌립니다.
+
 ```bash
 sudo rm -f /var/lib/range/corp-baseline.json
+sudo sed -i '/^127\.0\.1\.1[[:space:]]/d' /etc/hosts
+sudo ldconfig
+sudo systemd-sysusers
+sudo journalctl --update-catalog
+sudo /usr/lib/systemd/systemd-update-done
 sudo cloud-init clean --logs
 sudo truncate -s 0 /etc/machine-id
 sudo rm -f /root/.bash_history
@@ -689,12 +771,14 @@ rm -f ~/.bash_history ~/.ssh/authorized_keys
 확인:
 
 ```bash
+systemd-analyze condition 'ConditionNeedsUpdate=/etc' | tail -1
+grep -c '^127\.0\.1\.1' /etc/hosts
 sudo cloud-init status
 wc -c < /etc/machine-id
 ls ~/.ssh
 ```
 
-`status: not started` 또는 `status: not run`, `0`이 나오고 `authorized_keys`가 없으면 됩니다. 확인이 끝나면 끕니다.
+`Conditions failed.`, `0`, `status: not started` 또는 `status: not run`, `0`이 나오고 `authorized_keys`가 없으면 됩니다. 확인이 끝나면 끕니다.
 
 ```bash
 sudo poweroff
@@ -772,7 +856,7 @@ openstack image show "$NAME" -c id -f value
 | 이름 | 학습자가 문제 목록에서 보는 이름. 꼭 씀 | 커뮤니티 게시판 | 기업 사이트 | 커뮤니티 게시판 HTTPS |
 | 사용 기술 | 이름과 같이 보이는 한 줄. 비워도 됨 | Django, MySQL | WordPress, MySQL | Django, MySQL, nginx |
 | 설명 | 학습자가 읽는 사이트 소개. 비워도 됨 | 동네 커뮤니티 게시판 소개 2문장 | 기업 사이트와 플러그인 소개 | 비움 |
-| 이미지 | 6단계에서 만든 이미지. 클라우드의 `active` 이미지 목록에서 고름 | `w1-board-v3` | `w2-corp-v4` | `w3-board-v1` |
+| 이미지 | 6단계에서 만든 이미지. 클라우드의 `active` 이미지 목록에서 고름 | `w1-board-v7` | `w2-corp-v6` | `w3-board-v1` |
 | 포트 | WAF가 요청을 넘길 target의 포트. 2단계에서 서비스가 받는 포트 | 80 | 80 | 443 |
 | 사이트 주소 | 입력칸 없음. 번호로 정해짐. 저장 전에는 받을 번호로 보임 | `w1.range.fsl.aps.or.kr` | `w2.range.fsl.aps.or.kr` | `w3.range.fsl.aps.or.kr` |
 | 시작 IDS 룰 | 라운드가 시작할 때 IDS 센서가 가진 Suricata 룰. 한 줄에 룰 하나. 새 워게임은 비어 있음 | SQL 인젝션, XSS, 경로 트래버설 룰 4개 | WordPress 공격 룰 | 비움 |

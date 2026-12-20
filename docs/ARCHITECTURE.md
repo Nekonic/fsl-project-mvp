@@ -1131,7 +1131,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   그 주소와 포트가 2초 연달아 TCP 연결을 받고(최대 600초 기다림) 시계가 플랫폼과 100 ms 안이면 `/var/lib/cr/ready`를 만듦. 그러지 못하면 `failed`.
   target은 infra로 가는 길이 없어 알림을 보내지 않고, WAF가 같은 검사를 upstream에 돌린 뒤 `ready`를 보냄. 이 검사는 cloud-init의 마지막 단계에서 돌고, 예제 이미지는 서비스를 `Before=cloud-final.service`인 시작 유닛(`docker compose up -d --wait`)으로 띄우므로 DB가 healthy가 된 뒤 웹 서비스까지 뜬 다음에 봄(`docs/WARGAME-GUIDE.md` 2.3). slot을 만들기 전에
   이미지가 Glance에 active로 있는지, `min_disk`가 target flavor의 디스크보다 크지 않은지 확인하고 아니면 막힘
-  사유로 남김(`tests/seams/test_target_image.py`). w1, w2는 자기 이미지(`w1-board-v3`, `w2-corp-v4`)로 뜸. 학습자 구성도는
+  사유로 남김(`tests/seams/test_target_image.py`). w1, w2는 자기 이미지(`w1-board-v7`, `w2-corp-v6`)로 뜸. 학습자 구성도는
   `site` 장치를 사이트 이름으로 그리고, 이미지 안의 DB는 그리지 않음.
 - 판정 파일: 워게임 문서마다 `judge_files`(`reset`, `check` 중 하나 또는 둘)를 적고(없으면 문서 검사가
   거부함), 플랫폼은 target VM의 `/opt/range/reset`, `/opt/range/check`를 root로, 입력 없이, 120초 안에
