@@ -1,6 +1,5 @@
 import type { FunctionComponent } from "preact";
 import { Access as AccessPage } from "./pages/Access";
-import { Debrief } from "./pages/Debrief";
 import { Home } from "./pages/Home";
 import { Login } from "./pages/Login";
 import { Password } from "./pages/Password";
@@ -40,7 +39,6 @@ export const routes: Route[] = [
   { path: "/rounds/:round/attack", page: RoundAttack, access: "member" },
   { path: "/rounds/:round/defence", page: RoundDefence, access: "member" },
   { path: "/rounds/:round/result", page: Result, access: "member", readAhead: readResultAhead },
-  { path: "/rounds/:round/debrief", page: Debrief, access: "member" },
   { path: "/records", page: Records, access: "member" },
   { path: "/records/:record", page: RecordPage, access: "member" },
   { path: "/staff/wargames", page: Wargames, access: "staff" },

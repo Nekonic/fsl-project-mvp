@@ -178,10 +178,10 @@ export function judgeAtOf(...said: Array<JudgeTime | null | undefined>): string 
   return null;
 }
 
-export function ScoreReport({ score, side, pendingShownAbove = false, judgeAt = null }: { score: ScoreShown; side?: Side; pendingShownAbove?: boolean; judgeAt?: string | null }) {
+export function ScoreReport({ score, side, judgeAt = null }: { score: ScoreShown; side?: Side; judgeAt?: string | null }) {
   return (
     <Stack gap="sm">
-      {score.pending && !pendingShownAbove && <JudgeWait judgeAt={judgeAt} />}
+      {score.pending && <JudgeWait judgeAt={judgeAt} />}
       <DefenceMistakes score={score} />
       <Objectives score={score} />
       <FreeActions score={score} />

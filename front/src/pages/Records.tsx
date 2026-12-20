@@ -1,4 +1,3 @@
-import { useEffect, useState } from "preact/hooks";
 import type { Schemas } from "../api/client";
 import { useResource, useSession } from "../api/hooks";
 import { clock, day } from "../format";
@@ -9,13 +8,17 @@ import { AppPage } from "../shell/AppPage";
 import { navigate, usePlace } from "../router";
 import { t, tFor } from "../strings";
 import { Button, ErrorNotice, Hero, Loading, PageBody, Parts, Row, Stack, Table, Text, type Column } from "../ui";
-import { DEBRIEF_EVENTS, DebriefReport, readsAgain, stepsLine } from "./Debrief";
-import { endReasonText, endedByText, problemOrNone } from "./roundText";
+import { endReasonText, problemOrNone } from "./roundText";
 import { wargameName } from "../wargame";
 
 type RecordLine = Schemas["RecordLine"];
-type DebriefShown = Schemas["Debrief"];
 type ScoreShown = Schemas["Score"];
+
+const SIDES = ["attack", "defence"] as const;
+
+function stepsLine(steps: Record<string, string | null | undefined>): string {
+  return SIDES.filter((side) => steps[side]).map((side) => `${tFor("side", side)} ${tFor("bot_step", steps[side] as string)}`).join(", ");
+}
 
 function problemTitle(line: { problem_title: string | null; wargame: string | null }): string {
   return line.problem_title ?? (line.wargame ? wargameName(line.wargame) : "");
@@ -95,18 +98,10 @@ export function Records(_props: PageProps) {
   );
 }
 
-function debriefOf(value: unknown): DebriefShown | null {
-  return value && typeof value === "object" && "timeline" in value ? (value as DebriefShown) : null;
-}
-
 export function RecordPage({ params }: PageProps) {
   const id = Number(params.record);
-  const [round, setRound] = useState<number | null>(null);
-  const shown = useResource("/api/records/{record_id}/", { params: { record_id: id } }, { refreshOn: round ? { round, kinds: DEBRIEF_EVENTS } : undefined });
+  const shown = useResource("/api/records/{record_id}/", { params: { record_id: id } });
   const record = shown.data;
-  const debrief = debriefOf(record?.debrief);
-  const writing = readsAgain(debrief ? { ...debrief, pending: false } : null);
-  useEffect(() => setRound(writing && record ? record.round_number : null), [writing, record?.round_number]);
   const title = record ? t("round.name", { round: record.round_number }) : t("page.record");
   const listTitle = t(useSession().me?.is_staff ? "nav.records.staff" : "page.records");
   const heading = record ? problemTitle(record) || title : t("page.record");
@@ -118,8 +113,7 @@ export function RecordPage({ params }: PageProps) {
       <PageBody>
         {shown.error && <ErrorNotice error={shown.error} />}
         {!record && !shown.error && <Loading>{t("common.loading")}</Loading>}
-        {record && debrief && <DebriefReport debrief={{ ...debrief, pending: false }} endedBy={endedByText(record)} />}
-        {record && !debrief && record.score ? <ScoreReport score={record.score as ScoreShown} /> : null}
+        {record?.score ? <ScoreReport score={record.score as ScoreShown} /> : null}
       </PageBody>
     </AppPage>
   );

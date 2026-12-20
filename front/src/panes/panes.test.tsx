@@ -188,11 +188,6 @@ describe("objective loss words", () => {
     render(<ScoreReport score={{ ...score, pending: false, objectives: { ...score.objectives, lost: score.objectives.lost.map((objective) => ({ ...objective, penalty: true })) } } as never} />);
     expect(screen.getAllByText(objectiveLossLabel({ state: "lost", penalty: true }) ?? "").length).toBe(score.objectives.lost.length);
   });
-
-  it("names the marks with the result's column words", () => {
-    expect(t("objective.detected", { mark: "O" })).toBe(`${t("result.detected")} O`);
-    expect(t("objective.responded", { mark: "X" })).toBe(`${t("result.responded")} X`);
-  });
 });
 
 describe("problem memo text", () => {

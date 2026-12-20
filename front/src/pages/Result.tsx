@@ -100,7 +100,6 @@ export function Result({ params }: PageProps) {
           lead={over && endReasonOfResult(shown, round) ? [endReasonOfResult(shown, round)] : []}
           actions={<>
             {over && allocationAnswered && nextRound}
-            {over && <Button tone="ghost" href={to.debrief(round, side)}>{t("result.debrief")}</Button>}
             <Button tone="ghost" href={to.home()}>{t("common.to_home")}</Button>
           </>}
         />

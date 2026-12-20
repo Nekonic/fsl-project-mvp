@@ -27,7 +27,6 @@ export const to = {
   access: () => "/access",
   records: () => "/records",
   record: (record: number) => `/records/${record}`,
-  debrief: (round: number, side?: string) => `/rounds/${round}/debrief${side ? `?side=${side}` : ""}`,
   allocation: (allocation: number, ask: RoundAsk = {}) => `/allocations/${allocation}${askQuery(ask)}`,
   player: (round: number, side: Side) => `/rounds/${round}/${side}`,
   result: (round: number, side?: string) => `/rounds/${round}/result${side ? `?side=${side}` : ""}`,

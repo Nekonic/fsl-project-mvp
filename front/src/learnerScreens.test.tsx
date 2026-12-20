@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { cleanup, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import table from "@strings/console.json";
-import { Debrief } from "./pages/Debrief";
 import { Result } from "./pages/Result";
 import { RoundLobby } from "./pages/RoundLobby";
 import { endReasonText } from "./pages/roundText";
@@ -86,14 +85,13 @@ describe("no hero icon and one breadcrumb pattern", () => {
       if (url.includes("/events/")) return json({ events: [], next: 0 });
       if (url === "/api/rounds/71/") return json(endedRound(71, matchup));
       if (url === "/api/rounds/71/score/") return json(pendingEmptyScore);
-      if (url === "/api/rounds/71/debrief/") return json({ round: 71, matchup, pending: true, steps: {}, bots: [], objectives: [], timeline: [], score: null });
       if (url === "/api/allocations/967/") return json({ allocation: 967, wargame: "w2", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 1, rounds: [{ ...endedRound(71, matchup), problem_title: null }] });
       if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
       return notFound();
     }));
   }
 
-  it.each(["pvp", "def_vs_bot", "atk_vs_bot", "sandbox"])("shows %s with no icon beside the title on the range and the result, and no hero on the debrief", async (matchup) => {
+  it.each(["pvp", "def_vs_bot", "atk_vs_bot", "sandbox"])("shows %s with no icon beside the title on the range and the result", async (matchup) => {
     answering(matchup);
     const seen: number[] = [];
     history.replaceState(null, "", `/allocations/967?matchup=${matchup}`);
@@ -105,10 +103,6 @@ describe("no hero icon and one breadcrumb pattern", () => {
     await waitFor(() => expect(document.querySelector(".hero-title")).toBeTruthy());
     seen.push(heroIcons());
     expect(crumbs()).toEqual([t(homeCrumb), t("allocation.name", { allocation: 967 }), t("result.crumb")]);
-    cleanup();
-    render(<Debrief params={{ round: "71" }} />);
-    await waitFor(() => expect(crumbs()).toEqual([t(homeCrumb), t("allocation.name", { allocation: 967 }), t("result.crumb"), t("page.debrief")]));
-    expect(document.querySelector(".hero")).toBeNull();
     expect(seen).toEqual([0, 0]);
   });
 });

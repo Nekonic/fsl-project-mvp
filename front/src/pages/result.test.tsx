@@ -127,7 +127,6 @@ describe("result right after a forfeit", () => {
     render(<Result params={{ round: "107" }} />);
     expect(document.querySelector(".hero")?.textContent).toContain(t("end_reason.forfeit_attack"));
     expect(screen.getByText(t("result.next_round"))).toBeTruthy();
-    expect(screen.getByText(t("result.debrief"))).toBeTruthy();
     expect(screen.getByText(t("score.pending"))).toBeTruthy();
     expect(document.querySelectorAll(".page-body table")).toHaveLength(2);
   });

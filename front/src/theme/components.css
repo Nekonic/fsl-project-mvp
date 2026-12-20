@@ -314,7 +314,6 @@ textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: ver
 .confirm-held { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .confirm-warning { color: var(--danger-text); font-size: var(--text-sm); }
 td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; align-items: flex-start; }
-.action-nested { display: flex; flex-direction: column; padding-left: 16px; min-width: 0; }
 .choice-lines { display: flex; flex-direction: column; gap: 2px; }
 .choice-lines > :last-child { font-weight: 400; }
 @media (max-width: 1023px) {
@@ -466,9 +465,6 @@ td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; al
 .editor.is-bad { border-color: var(--danger); }
 .split-main { min-width: 0; }
 
-.bot-note { display: flex; flex-direction: column; gap: 2px; margin-left: 16px; padding-left: 10px; border-left: 2px solid var(--accent-line); }
-.debrief-timeline table { table-layout: fixed; }
-.debrief-timeline th:first-child { width: 88px; }
 .is-reserved { visibility: hidden; }
 .score-objectives table { table-layout: fixed; width: 100%; }
 .score-objectives th:nth-child(n+2) { width: 128px; }

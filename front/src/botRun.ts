@@ -1,4 +1,4 @@
-import { hasString, t, tFor } from "./strings";
+import { t, tFor } from "./strings";
 
 export interface BotRunLine {
   bot_run: string | null;
@@ -15,8 +15,4 @@ export function botRunShown(botRun: string, roundPhase?: string): string {
 
 export function botRunText(line: BotRunLine, roundPhase?: string): string {
   return line.bot_run ? withStoppedEarly(line, tFor("bot_run", botRunShown(line.bot_run, roundPhase))) : "";
-}
-
-export function botExitText(exit: string): string {
-  return hasString(`bot_exit.${exit}`) ? tFor("bot_exit", exit) : tFor("end_reason", exit, undefined, "bot_exit.crashed");
 }

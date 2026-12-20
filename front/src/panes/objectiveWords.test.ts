@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { t, type StringKey } from "../strings";
 
 const SENTENCES_OF_THE_ATTACKER_S_GOAL: StringKey[] = [
-  "debrief.row.objective.lost", "error.objective_fallen", "loot.no_match",
+  "error.objective_fallen", "loot.no_match",
 ];
 
 describe("objective wording", () => {

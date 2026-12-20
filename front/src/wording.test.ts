@@ -50,19 +50,9 @@ describe("console wording", () => {
     expect(t("access.vpn.replace_warning")).toContain("더 접속할 수 없습니다");
   });
 
-  it("names deny as what the origin hit in the debrief", () => {
-    expect(t("debrief.row.origin.spent_by.deny", { ip: "10.0.0.1", ga: "이" })).toBe("출발지 IP 10.0.0.1이 deny로 차단됨");
-  });
-
   it("calls a spent origin 차단된 IP, never 잃은 IP (user-orders #138)", () => {
     expect(t("origins.spent")).toBe("차단된 IP");
     expect(allEntries().filter(([, text]) => /IP[^,.]*잃|잃은 IP/.test(text)).map(([key]) => key)).toEqual([]);
-  });
-
-  it("writes an origin change one way in the debrief: handed over or lost, then the next IP", () => {
-    expect(t("debrief.row.origin.given_up", { ip: "x" })).toContain("다음 IP로 넘김");
-    expect(t("debrief.row.origin.switched", { ip: "181.8.0.10", ro: "으로" })).toBe("출발지 IP를 181.8.0.10으로 바꿈");
-    expect(allEntries().filter(([key, text]) => key.includes("debrief.row.origin") && /배정$/.test(text)).map(([key]) => key)).toEqual([]);
   });
 
   it("names the bot speed Agent 난이도 on the create form, the problem editor and the records alike (user-orders #224, #238)", () => {
@@ -73,11 +63,10 @@ describe("console wording", () => {
     expect(t("staff.round.bot_step.defence")).toBe("방어 Agent 난이도");
   });
 
-  it("calls the AI opponent Agent on the lobby seat card and the debrief, as the matchup names do (user-orders #238)", () => {
+  it("calls the AI opponent Agent on the lobby seat card, as the matchup names do (user-orders #238)", () => {
     expect(t("lobby.player.bot")).toBe("Agent");
     expect(t("lobby.player.step", { step: "2단계" })).toBe("2단계 Agent");
     expect(t("lobby.bot_name")).toBe("Agent 이름");
-    expect(t("debrief.bots")).toBe("상대 Agent");
   });
 
   it("puts 로 after Agent and 으로 after a word ending in a final consonant in the screen word refusal (user-orders #238)", () => {
@@ -105,12 +94,11 @@ describe("console wording", () => {
 const HANGUL_GLOSS_IN_PARENS = /\S\s*\([가-힣\s]+\)/;
 const HANGUL_SPELLED_ENGLISH = /디브리핑|워드프레스|페이로드|프로브|와프|트래버설|콜레이션|브루트포스|레이트 ?리밋|시그니처/;
 const SPACE_BEFORE_PARTICLE = /[A-Za-z0-9\])}] (은|는|이|가|을|를|에|에서|로|으로|와|과|의)(?=[ .,]|$)/;
-const LEARNER_ONLY = ["result.free_title",
-  "debrief.row.free_actions", "debrief.row.free_actions_span"] as const;
+const LEARNER_ONLY = ["result.free_title"] as const;
 const GLOSS_AFTER_NUMBER = /(\d|\})(점|건|회|개|분|초)\s*\(/;
 const POLITE = /(니다|세요)\.?$/;
 const POLITE_OR_ASKING = /(니다|세요|요)[.?]?$|[…?!]$/;
-const SHORT_ITEM_PREFIXES = ["missed.", "debrief.row.", "responded_by.", "ended_by."];
+const SHORT_ITEM_PREFIXES = ["missed.", "responded_by.", "ended_by."];
 const SHORT_ITEM_KEYS = ["loot.blank_rows", "loot.wrong_rows", "loot.wrong_count"];
 const PROSE_FAMILY = /(^error\.|\.lead$|\.lead\.|\.notice$|_notice$)/;
 const PROSE_LABELS = ["error.at_line"];
@@ -214,9 +202,9 @@ describe("console wording slop", () => {
     expect(PLAIN_DA.test("룰 테스트에서 이 공격을 막지 못했습니다.")).toBe(false);
   });
 
-  it("writes the short reason lines and timeline rows as 개조식, never in 합니다체", () => {
+  it("writes the short reason lines as 개조식, never in 합니다체", () => {
     const short = entries.filter(([key]) => SHORT_ITEM_PREFIXES.some((prefix) => key.startsWith(prefix)) || SHORT_ITEM_KEYS.includes(key));
-    expect(short.length).toBeGreaterThan(20);
+    expect(short.length).toBeGreaterThan(10);
     expect(short.filter(([, text]) => sentencesOf(text).some((sentence) => POLITE.test(sentence))).map(([key]) => key)).toEqual([]);
   });
 
@@ -256,7 +244,6 @@ describe("console wording slop", () => {
 
   it("frames no line as a short Korean label, a colon and the value", () => {
     expect(allEntries().filter(([, text]) => LABEL_FRAME.test(text)).map(([key]) => key)).toEqual([]);
-    expect(allEntries().filter(([key, text]) => key.startsWith("debrief.row.") && text.includes(": ")).map(([key]) => key)).toEqual([]);
     expect(LABEL_FRAME.test("공격 실행: x")).toBe(true);
     expect(LABEL_FRAME.test("실패. 정상 요청을 차단했습니다: x")).toBe(false);
   });
@@ -359,7 +346,7 @@ const BUTTON_KEYS = [
   "lobby.end", "lobby.end_confirm", "lobby.start", "loot.submit", "memo.open", "memo.grow", "memo.shrink", "memo.close",
   "page.attack", "page.defence", "lobby.discard", "lobby.discard_confirm",
   "range.op.fill", "range.op.empty", "range.op.leftovers", "range.op.fabric_build", "range.op.fabric_remove",
-  "home.range_held.go", "records.open", "records.page_previous", "records.page_next", "result.debrief", "result.next_round", "round.forfeit", "round.forfeit_confirm", "round.see_result",
+  "home.range_held.go", "records.open", "records.page_previous", "records.page_next", "result.next_round", "round.forfeit", "round.forfeit_confirm", "round.see_result",
   "signup.submit", "signup.to_login", "site.reload",
   "staff.delete", "staff.delete_confirm", "staff.export", "staff.import", "staff.postures.new", "staff.posture.copy", "staff.problems.new",
   "staff.remove", "users.reset", "users.reset_confirm", "staff.save", "staff.ready.apply",
@@ -370,16 +357,12 @@ const BUTTON_KEYS = [
 ] as const;
 
 describe("r32 wording", () => {
-  it("writes no middle-dot chain in any debrief row", () => {
-    expect(allEntries().filter(([key, text]) => (key.startsWith("debrief.") || key.startsWith("ended_by.")) && text.includes("·")).map(([key]) => key)).toEqual([]);
+  it("writes no middle-dot chain in an end line", () => {
+    expect(allEntries().filter(([key, text]) => key.startsWith("ended_by.") && text.includes("·")).map(([key]) => key)).toEqual([]);
   });
 
   it("writes every count with a thousands comma", () => {
-    expect(t("debrief.fact.times", { count: 1111 })).toBe("1,111건");
-  });
-
-  it("names a rule version as the engine and its number in the debrief", () => {
-    expect(t("debrief.row.rule.applied", { engine: "WAF", version: 1 })).toContain("WAF 버전 1");
+    expect(t("home.held_range.ended", { count: 1111 })).toBe("끝난 라운드 1,111개");
   });
 
   it("counts down to the judge", () => {
