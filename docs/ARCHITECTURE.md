@@ -168,8 +168,7 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 ### 사람과 Agent가 쓰는 API
 
 공격 API는 `/api/rounds/<id>/attack/`, 방어 API는 `/api/rounds/<id>/defence/` 하나씩입니다. Agent는 사람과 같은 endpoint를 같은
-권한으로 부르고, 터미널도 같습니다. 지금은 Claude Code가 Agent를 맡고(`bots/cli.py`), 다른 모델은 `bots/provider.py`
-인터페이스로 붙입니다.
+권한으로 부르고, 터미널도 같습니다. Agent는 Claude Code가 맡고 `bots/cli.py`로 API를 부릅니다.
 
 ## 단위
 
@@ -359,7 +358,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
   tests/       domain/  seams/  users/  telemetry/  scoring/  training/{content,round,attack,defence}/  contract/
                test_*.py(배포 파일, compose, 역할 이미지, 경계 검사 등)  durations.json(bin/verify가 파일을 나눌 때 읽는 파일별 실행 시간)
   entrypoint.sh  nginx.conf  nginx-tls.sh(인증서가 있으면 443 listen과 TLS 설정을 씀)  nginx-proxies.sh(`CR_TRUSTED_PROXIES`의 주소마다 `set_real_ip_from`과 신뢰 목록을 씀)  vm-terminal.sh  terminal_shell.py(vm-terminal.sh가 실행 중인 플랫폼에 셸 주소를 물음)  tmux.conf  Dockerfile
-bots/          tools.py  rest.py  calls.py  shell.py  cli.py  play.py  provider.py  signin.py  prompts/
+bots/          tools.py  rest.py  calls.py  shell.py  cli.py  play.py(쪽별 시스템 프롬프트)  signin.py  prompts/
                launcher.py(bots compose 서비스)  watch.py(방어 실행에 보낼 새 소식)  relay.py(실행별 프록시. 속도와 허용 동작을 제한)
                pace.py  Dockerfile
 test/          라이브 acceptance. plays.py가 bots/rest.py로 할당과 라운드를 돌림
@@ -1024,7 +1023,6 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - `calls.py`는 그 쪽에 없는 도구(상대 쪽 도구 포함)를 `unknown_tool`로 거부하고, 도구 명세로 인자를 검사한 뒤
   `rest.py`로 한 번 호출함. `cli.py`도 어느 쪽에도 없는 도구와 `--side`로 고른 쪽에 없는 도구는 부르기 전에 거부함.
 - `rest.py`는 스키마의 `operationId`에서 메서드, 경로, 쿼리를 찾아 보냄. 생성 클라이언트는 없음.
-- `play.py`의 턴 루프에 `provider.py` 인터페이스로 모델을 붙임.
 - `shell`은 사람 플레이어와 같은 셸임. `attack_terminal`이나 `defence_waf_terminal`이 주는 SSH 권한으로 점프
   호스트를 거쳐, 공격 박스나 WAF(`analyst`)에서 명령 하나를 실행함(`shell.py`).
 - 방어 Agent에는 `ids_shell`도 있음. `defence_ids_terminal`로 센서 호스트(`analyst`)에서 실행함. IDS 룰은

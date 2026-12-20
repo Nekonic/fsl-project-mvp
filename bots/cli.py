@@ -7,12 +7,12 @@ import sys
 from pathlib import Path
 from typing import TextIO
 
-from bots import calls, play, provider, tools
+from bots import calls, play, tools
 
 TOKEN_VARIABLE = "CR_PLAYER_TOKEN"
 PLATFORM_VARIABLE = "CR_PLATFORM_URL"
 ROUND_VARIABLE = "CR_ROUND"
-COMMANDS = ("tools", "prompt", "call", "run")
+COMMANDS = ("tools", "prompt", "call")
 USAGE_ERROR = 2
 UNREACHABLE = 3
 
@@ -39,15 +39,9 @@ def parser() -> argparse.ArgumentParser:
     side_argument(commands.add_parser("tools", help="print the tool specs of a side as JSON"))
     prompt = commands.add_parser("prompt", help="print the system prompt of a side")
     side_argument(prompt)
-    prompt.add_argument("--loop", action="store_true", help="the prompt a provider loop gets, without the CLI part")
     call = commands.add_parser("call", help="read {name, arguments} as JSON on stdin and make that one call")
     side_argument(call)
     player_arguments(call)
-    run = commands.add_parser("run", help="let a provider play as the player until it stops or runs out of turns")
-    side_argument(run)
-    player_arguments(run)
-    run.add_argument("--provider", required=True, help="package.module:factory returning a provider")
-    run.add_argument("--turns", type=int, default=play.DEFAULT_TURNS)
     return made
 
 
@@ -134,21 +128,6 @@ def operation_mode(argv: list[str], out: TextIO, environment: dict) -> int:
     return made_call(player, name, given, out)
 
 
-def run(arguments: argparse.Namespace, out: TextIO, environment: dict) -> int:
-    player = player_from(arguments, arguments.side, environment)
-    try:
-        chosen = provider.load(arguments.provider)
-    except provider.ProviderNotFound as missing:
-        raise Unusable(str(missing)) from missing
-
-    def report(entry: dict) -> None:
-        print(json.dumps(entry, ensure_ascii=False), file=out, flush=True)
-
-    played = play.play(player, chosen, turns=arguments.turns, report=report)
-    report({"role": "end", "reason": played.reason, "turns": played.turns})
-    return 0
-
-
 def main(argv: list[str] | None = None, stdin: TextIO | None = None, out: TextIO | None = None,
          environment: dict | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -162,13 +141,11 @@ def main(argv: list[str] | None = None, stdin: TextIO | None = None, out: TextIO
             print(json.dumps(tools.specs(arguments.side), indent=2), file=out)
             return 0
         if arguments.command == "prompt":
-            print(play.system_prompt(arguments.side, driving_the_cli=not arguments.loop), file=out)
+            print(play.system_prompt(arguments.side, driving_the_cli=True), file=out)
             return 0
-        if arguments.command == "call":
-            player = player_from(arguments, arguments.side, environment)
-            name, given = parsed_call(stdin.read())
-            return made_call(player, name, given, out)
-        return run(arguments, out, environment)
+        player = player_from(arguments, arguments.side, environment)
+        name, given = parsed_call(stdin.read())
+        return made_call(player, name, given, out)
     except Unusable as unusable:
         print(f"bots.cli: {unusable}", file=sys.stderr)
         return USAGE_ERROR

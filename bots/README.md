@@ -11,9 +11,8 @@ only the launcher names a program, Claude Code, and the model of each difficulty
 | `rest.py` | Sends one operation by its `operationId`: method, path and query from the schema, the body as JSON |
 | `calls.py` | Checks a tool call against its spec, makes it and reports `{operation, ok, status, body, headers?}` |
 | `shell.py` | Runs one `shell` command over the player's terminal SSH grant |
-| `cli.py` | The command line: tool specs, prompts, one call, or a provider playing as the player |
-| `play.py` | The turn loop a provider plays in |
-| `provider.py` | The provider interface: `turn(system, tools, transcript) -> Turn(text, calls)` |
+| `cli.py` | The command line: tool specs, prompts, or one call |
+| `play.py` | A side's system prompt, from `prompts/` |
 | `prompts/` | `attacker.md` (the engagement brief), `defender.md` (rules of play) and `claude_code.md` (the CLI) |
 | `signin.py` | Signed-in and playing sessions (`requests`), shared with `test/` and `bin/` |
 | `launcher.py` | The `bots` compose service: claims bot runs, starts one relay and one Claude Code child per run, reports notes and the finish |
@@ -42,7 +41,6 @@ echo '{"name": "attack_state", "arguments": {}}' | python -m bots.cli call --sid
 python -m bots.cli attack_fire_case --json '{"case": "board-sqli-search"}'
 python -m bots.cli shell --side defence --json '{"command": "sudo nginx -t"}'
 python -m bots.cli attack_send --json-file call.json
-python -m bots.cli run --side defence --provider mypackage.mymodule:make_provider
 ```
 
 `call` and the one-line form print one JSON answer. A refusal the platform made is printed with its status and
@@ -62,7 +60,7 @@ account on the attacker box or `analyst` on the WAF or the sensor's host. The an
 the command outlasts `timeout` (default 120 seconds). Each command is a new login, so `cd` and variables do
 not carry over.
 
-The grant is kept for the run (`run`), and dropped when ssh itself fails (exit 255) so the next command asks
+The grant is kept for the process, and dropped when ssh itself fails (exit 255) so the next command asks
 for a new one. `call` and the one-line form are one process each, so each of them asks for the grant again and
 gets back the one already issued while the box's address is unchanged. The bot needs `ssh` on its path and a route to the jump host; without `ssh`
 the answer is local, with the code `ssh_unavailable`.
@@ -82,19 +80,6 @@ check, the rule reload, packet capture on the capture interface and `suricata -r
 (`sudo -l` lists them); the IDS rules have no write API. The reload refuses rules that carry `config: logging`,
 goes live otherwise with no other output; a reload is recorded as the next IDS version as soon as the sensor's
 `ids-reload` notice reaches the platform.
-
-## Plugging in a model
-
-`run` takes `--provider package.module:factory`. The factory takes no arguments and returns an object with
-`turn(system, tools, transcript) -> bots.provider.Turn`. `tools` is the side's tool spec list
-(`{name, description, input_schema}`), and `transcript` is a list of plain entries:
-
-- `{"role": "user", "text"}`: the opening, which carries the player's state;
-- `{"role": "assistant", "text", "calls": [{"id", "name", "arguments"}]}`: what the provider answered;
-- `{"role": "tool", "call_id", "name", "result"}`: the answer of each call.
-
-The provider turns these into its model's own message format. A `Turn` with no calls ends the run; so does
-`--turns`. Each entry is printed as one JSON line as it happens.
 
 ## Origins
 

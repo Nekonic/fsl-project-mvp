@@ -16,7 +16,6 @@ import requests
 from bots import calls, cli, launcher, play, rest, shell, tools, watch
 from bots.pace import Pace, counted, pace_wait
 from bots.relay import Relay
-from bots.provider import ProviderNotFound, ToolCall, Turn, load
 from scoring import loot
 
 REPO = Path(__file__).resolve().parents[2]
@@ -426,7 +425,7 @@ def test_the_claude_code_prompt_says_the_learner_reads_only_the_intent_lines_and
             ] == []
 
 
-def test_the_claude_code_prompt_adds_the_cli_and_the_loop_prompt_leaves_it_out():
+def test_the_claude_code_prompt_adds_the_cli_to_the_side_prompt_and_the_prompt_command_prints_it():
     assert "python -m bots.cli" in play.system_prompt("defence", driving_the_cli=True)
     assert "python -m bots.cli" not in play.system_prompt("defence")
     code, printed = run_cli(["prompt", "--side", "attack"])
@@ -468,74 +467,6 @@ def test_each_side_prompt_and_the_readme_name_every_error_code_the_design_gives_
 
     assert codes - errors_named(REPO / "bots" / "prompts" / prompt) == set()
     assert codes - errors_named(REPO / "bots" / "README.md") == set()
-
-
-class Scripted:
-    def __init__(self, turns):
-        self.turns = list(turns)
-        self.seen = []
-
-    def turn(self, system, tool_specs, transcript):
-        self.seen.append({"system": system, "tools": [spec["name"] for spec in tool_specs],
-                          "transcript": list(transcript)})
-        return self.turns.pop(0) if self.turns else Turn(text="done")
-
-
-def scripted_attacker():
-    return Scripted([
-        Turn(text="looking", calls=(ToolCall("c1", "attack_next_origin", {}),)),
-        Turn(text="peeking", calls=(ToolCall("c2", "defence_alerts", {}),)),
-    ])
-
-
-def test_a_provider_plays_the_player_with_the_side_prompt_and_tools_until_it_stops(platform):
-    platform.on("GET", f"/api/rounds/{ROUND}/attack/state/", body={"phase": "running", "remaining": REMAINING})
-    platform.on("POST", f"/api/rounds/{ROUND}/attack/origins/next/", body={"origin": "o2", "remaining": REMAINING})
-    scripted = scripted_attacker()
-
-    played = play.play(attack_player(platform), scripted, turns=10)
-
-    assert played.reason == "finished" and played.turns == 3
-    assert scripted.seen[0]["system"] == play.system_prompt("attack")
-    assert scripted.seen[0]["tools"] == [spec["name"] for spec in tools.specs("attack")]
-    assert '"phase": "running"' in scripted.seen[0]["transcript"][0]["text"]
-    results = [entry["result"] for entry in played.transcript if entry["role"] == "tool"]
-    assert results[0]["status"] == 200 and results[0]["body"]["origin"] == "o2"
-    assert results[1]["local"] is True and results[1]["errors"][0]["code"] == "unknown_tool"
-    assert [seen["path"] for seen in platform.seen] == [f"/api/rounds/{ROUND}/attack/state/",
-                                                        f"/api/rounds/{ROUND}/attack/origins/next/"]
-
-
-def test_a_provider_that_never_stops_runs_out_of_turns(platform):
-    platform.on("GET", f"/api/rounds/{ROUND}/attack/state/", body={"phase": "running", "remaining": REMAINING})
-    endless = Scripted([Turn(calls=(ToolCall(str(n), "attack_state", {}),)) for n in range(5)])
-
-    played = play.play(attack_player(platform), endless, turns=2)
-
-    assert played.reason == "out_of_turns" and played.turns == 2
-
-
-def test_the_run_command_loads_the_provider_by_name_and_reports_each_step_as_a_json_line(platform):
-    platform.on("GET", f"/api/rounds/{ROUND}/attack/state/", body={"phase": "running", "remaining": REMAINING})
-    platform.on("POST", f"/api/rounds/{ROUND}/attack/origins/next/", body={"origin": "o2", "remaining": REMAINING})
-
-    code, printed = run_cli(["run", "--side", "attack", "--provider", "tests.test_bots:scripted_attacker"],
-                            platform)
-
-    lines = [json.loads(line) for line in printed.splitlines()]
-    assert code == 0
-    assert lines[0]["role"] == "user" and lines[-1] == {"role": "end", "reason": "finished", "turns": 3}
-
-
-@pytest.mark.parametrize("reference", ["no_colon", "tests.no_such_module:x", "tests.test_bots:ROUND",
-                                       "tests.test_bots:attack_player_without_turn"])
-def test_a_provider_reference_that_does_not_give_a_provider_is_refused(reference):
-    with pytest.raises(ProviderNotFound):
-        load(reference)
-
-
-def attack_player_without_turn():
-    return object()
 
 
 SSH_GRANT = {"host": "jump.example", "port": 2222, "user": "jump", "private_key": "-----KEY-----",
