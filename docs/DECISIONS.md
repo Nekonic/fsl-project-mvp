@@ -17563,6 +17563,32 @@ ended later (its ready file came 142.1-152.4 s after the press). The fresh state
 the infra's `/var/log/nginx/error.log` still holds one line nginx wrote at the bake on 2026-12-15, which is not
 shipped to Elasticsearch.
 
+The kali, WAF and infra images boot with their first-boot updates already done and with the units a slot's boot ran
+for nobody masked (`first_boot_updates_done` and `idle_units_masked` in each role's `install.sh`; images
+`cr-kali-bake15`, `cr-waf-bake20`, `cr-infra-bake16`). On every range kali had spent 44-48 s in `ldconfig.service`
+before `sysinit.target`: the bake installs packages and never boots again, so `/etc/.updated` stayed older than
+`/usr` and `ConditionNeedsUpdate` held at each slot's first boot (`systemctl show ldconfig -p ConditionResult` →
+`yes`, `systemd-journal-catalog-update` ran too). The bake now runs `ldconfig`, `systemd-sysusers` and
+`journalctl --update-catalog` itself and stamps with `systemd-update-done` as its last write under `/usr`; the
+builder's `systemd-analyze condition 'ConditionNeedsUpdate=/etc'` printed `Conditions failed.` on all three. The
+masked units are the ones `systemd-analyze blame` and `systemctl list-timers` showed running at a slot's boot with
+no use on a range VM that has no egress: on the WAF and infra apport, udisks2, multipathd, lvm2-monitor,
+`e2scrub_reap` (7-10 s), `grub-initrd-fallback`, ubuntu-fan (infra) and the apt, dpkg-db-backup, logrotate,
+e2scrub_all, man-db, motd-news, update-notifier and fwupd timers (`apt-daily-upgrade` ran 6.2 s at the infra's
+boot); on kali the plocate-updatedb (a full disk scan 20 s after boot), phpsessionclean, dpkg-db-backup,
+e2scrub_all, logrotate and apt timers. None of those VMs was the last to be ready, so the cut works through the
+compute host the four VMs share: measured on 2026-12-20 with no ready range kept (r49-joiner, slot 1, ready count 0,
+after one untimed press that put the new images in com01's cache, 699.6 s): press to ready w1 138.5, 153.4,
+135.6 s and w2 135.5 s, median 137.05 s against 148.53 s; two more presses gave w1 138.5 s and w2 139.3 s. kali was
+ready 77.8-94.8 s after the press (109.8-124.2 s before), the infra 110.7-116.5 s (119.0-125.5), the WAF
+122.0-135.2 s (134.0-141.0), and the target's own boot shortened with no change to its image: `systemd-analyze
+time` userspace 89.8-102.1 s (97.3-105.5 s before), `containerd.service` 5.8-8.9 s (7.9-15.8 s), its ready file
+132.3-148.7 s after the press (139.5-152.4 s). The fresh state held on all six ranges: no WAF, edge or IDS log
+lines, no packet capture, an empty kali shell history, the wargame's IDS rules, no reloaded version, and board
+password hashes, host keys and machine-ids differing per range; the infra's `/var/log/nginx/error.log` holds one
+line nginx wrote at this bake, as before. The Suricata wait in the infra's boot script was left alone: it polls
+every second and waits on the sensor container's own start (8.6-10.8 s to `Engine started`).
+
 ## 2026-12-19 — Staff labels say what practitioners say; a problem's text holds only the situation and saving refuses the slop classes (user-orders #224, #225)
 
 The user, looking at the staff problem editor: "학습자 자리 / 시작 방어 설정 / 방어 봇 단계 / 야 이건 뭐말하는거야 /
