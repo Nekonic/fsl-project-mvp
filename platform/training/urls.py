@@ -72,7 +72,6 @@ round_urls = [
     re_path(r"^rounds/(?P<round_id>[0-9]+)/terminal-auth/attack/?$", rounds.AttackTerminalAuth.as_view()),
     re_path(r"^rounds/(?P<round_id>[0-9]+)/terminal-auth/defence/?$", rounds.DefenceTerminalAuth.as_view()),
     re_path(r"^rounds/(?P<round_id>[0-9]+)/terminal-auth/ids/?$", rounds.IdsTerminalAuth.as_view()),
-    path(f"{ROUND}debrief/", rounds.Debrief.as_view()),
     path("bot-steps/", rounds.BotSteps.as_view()),
     path("records/", rounds.Records.as_view()),
     path("records/<int:record_id>/", rounds.Record.as_view()),

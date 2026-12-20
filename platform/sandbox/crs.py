@@ -354,14 +354,7 @@ NGINX_TOKEN = re.compile(
     r"|(?P<stray>[\s\S])")
 NGINX_ESCAPE = re.compile(r"\\([\"'\\trn])")
 NGINX_ESCAPED = {"t": "\t", "r": "\r", "n": "\n"}
-PER_CLIENT_KEY = re.compile(r"\$(?:binary_)?remote_addr\b")
 LARGEST_NGINX_COUNT = (2 ** 63 - 1) // 1000
-
-
-@dataclass(frozen=True)
-class LimitZones:
-    rates: dict[str, int]
-    shared: frozenset[str]
 
 
 def _unescaped(word: str) -> str:
@@ -432,19 +425,6 @@ def _zone_rate_rpm(arguments: Sequence[str]) -> int | None:
     if not number:
         return None
     return number if per_minute else number * 60
-
-
-def limit_zones_in(text: str) -> LimitZones:
-    rates, shared = {}, set()
-    for arguments in _directive_arguments(text, "limit_req_zone"):
-        name, rate = _zone_name(arguments), _zone_rate_rpm(arguments)
-        if not name:
-            continue
-        if not PER_CLIENT_KEY.search(arguments[0]):
-            shared.add(name)
-        elif rate is not None:
-            rates[name] = rate
-    return LimitZones(rates=rates, shared=frozenset(shared))
 
 
 @dataclass(frozen=True)

@@ -72,7 +72,7 @@ def test_a_step_is_noted_once(sandbox, logged):
 
     assert actions.note_missions(sandbox) == 1
     assert actions.note_missions(sandbox) == 0
-    assert [event["body"]["key"] for event in log.every(sandbox.pk, log.Viewer(staff=True), frozenset({"mission.done"}))] \
+    assert [event["body"]["key"] for event in log.after(sandbox.pk, 0, log.Viewer(staff=True), kinds=frozenset({"mission.done"})).events] \
         == ["visit"]
 
 

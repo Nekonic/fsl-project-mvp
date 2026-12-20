@@ -314,7 +314,7 @@ def test_a_snapshot_from_before_the_versions_reads_its_requests_from_its_wargame
     kept = {"wargame": {"id": "w2", "name": "Corporate site", "hosts": ["w2.range.fsl.aps.or.kr"]}}
 
     assert [case["name"] for case in problems.snapshot_cases(kept)] == [case["name"] for case in examples.cases("w2")]
-    assert problems.case_titles(kept)["corp-rogue-admin"] == next(
+    assert next(case["title"] for case in problems.snapshot_cases(kept) if case["name"] == "corp-rogue-admin") == next(
         case["title"] for case in examples.cases("w2") if case["name"] == "corp-rogue-admin")
 
 

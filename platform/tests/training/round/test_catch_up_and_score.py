@@ -459,9 +459,8 @@ def test_an_ended_round_s_score_is_worked_out_once_until_a_read_or_the_judge_cha
     assert first is second and len(worked) == 2
 
 
-def test_the_background_read_works_the_pending_score_and_debrief_out_before_the_result_page_asks(monkeypatch,
-                                                                                                running):
-    from training.round import debrief, records
+def test_the_background_read_works_the_pending_score_out_before_the_result_page_asks(monkeypatch, running):
+    from training.round import records
 
     service.end_round(running, "ended_by_operator")
     ended = Round.objects.get(pk=running.pk)
@@ -470,7 +469,6 @@ def test_the_background_read_works_the_pending_score_and_debrief_out_before_the_
     monkeypatch.setattr(service, "score_over", lambda *given, **named: worked.append(1))
 
     service.score(Round.objects.get(pk=running.pk))
-    debrief.compose(Round.objects.get(pk=running.pk))
 
     assert ended.judged_at is None and worked == []
 
@@ -489,7 +487,7 @@ def test_a_score_asked_while_the_judge_reads_is_worked_out_once(monkeypatch, run
 
 
 def test_the_background_read_works_the_judged_score_out_before_the_result_page_asks(monkeypatch, running):
-    from training.round import debrief, records
+    from training.round import records
 
     service.end_round(running, "ended_by_operator")
     Round.objects.filter(pk=running.pk).update(judged_at=timezone.now())
@@ -498,24 +496,8 @@ def test_the_background_read_works_the_judged_score_out_before_the_result_page_a
     monkeypatch.setattr(service, "score_over", lambda *given, **named: worked.append(1))
 
     service.score(Round.objects.get(pk=running.pk))
-    debrief.compose(Round.objects.get(pk=running.pk))
 
     assert worked == [], "review r20: the first result open after the judge took 9.9 s"
-
-
-def test_the_score_and_the_debrief_read_the_alerts_once(monkeypatch, running):
-    from telemetry import alerts as alert_feed
-    from training.round import debrief
-
-    service.end_round(running, "ended_by_operator")
-    read = []
-    real = alert_feed.detections
-    monkeypatch.setattr(alert_feed, "detections", lambda found: read.append(1) or real(found))
-
-    service.score(Round.objects.get(pk=running.pk))
-    debrief.compose(Round.objects.get(pk=running.pk))
-
-    assert len(read) == 1
 
 
 def test_a_read_still_running_when_the_round_ends_stops_and_leaves_the_customers_stopped(monkeypatch, running):
@@ -820,19 +802,17 @@ def difficulty_shown(score):
     return set(objectives) != {"lost", "kept"} or any("difficulty" in one for part in ("lost", "kept") for one in objectives[part])
 
 
-def test_a_player_and_staff_read_the_score_the_debrief_and_the_record_with_no_difficulty_or_sum(
+def test_a_player_and_staff_read_the_score_and_the_record_with_no_difficulty_or_sum(
         browser, running, learner, staff):
     from training.round import records
 
     service.end_round(running, "ended_by_operator")
     browser.force_authenticate(learner)
-    live = [browser.get(url(running, "score/")).json(), browser.get(url(running, "debrief/")).json()["score"]]
+    live = [browser.get(url(running, "score/")).json()]
     kept = records.keep(Round.objects.get(pk=running.pk))
-    read = [browser.get(url(running, "score/")).json(), browser.get(url(running, "debrief/")).json()["score"],
-            browser.get(f"/api/records/{kept.pk}/").json()["score"]]
+    read = [browser.get(url(running, "score/")).json(), browser.get(f"/api/records/{kept.pk}/").json()["score"]]
     browser.force_authenticate(staff)
-    for_staff = [browser.get(url(running, "score/")).json(), browser.get(url(running, "debrief/")).json()["score"],
-                 browser.get(f"/api/records/{kept.pk}/").json()["score"]]
+    for_staff = [browser.get(url(running, "score/")).json(), browser.get(f"/api/records/{kept.pk}/").json()["score"]]
 
     assert all(score["objectives"]["kept"] for score in live + read)
     assert not any(difficulty_shown(score) for score in live + read + for_staff), (

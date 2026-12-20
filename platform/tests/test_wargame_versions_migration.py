@@ -53,7 +53,8 @@ WargameVersion.objects.update(check_state="passed")
 wargames.forget()
 read = {}
 for found in Round.objects.all():
-    read[found.matchup] = {"titles": problems.case_titles(found.snapshot), "benign": customers.benign_cases(found),
+    read[found.matchup] = {"titles": {case["name"]: case.get("title") or case["name"] for case in problems.snapshot_cases(found.snapshot)},
+                           "benign": customers.benign_cases(found),
                            "objectives": [one.key for one in losses.objectives(found)]}
 call_command("migrate", "training", BEFORE[0][1], verbosity=0)
 print(json.dumps({"after": after, "read": read, "back": stored(BEFORE)}))

@@ -1003,10 +1003,6 @@ def wargame_objectives(held: Allocation) -> list[dict[str, str]]:
     return content.wargame_objectives(held.wargame_id)
 
 
-def case_titles(found: Round) -> dict[str, str]:
-    return content.case_titles(found.snapshot)
-
-
 def shown_score(found: Round, scored: referee.RoundScore) -> dict:
     return scored.shown()
 

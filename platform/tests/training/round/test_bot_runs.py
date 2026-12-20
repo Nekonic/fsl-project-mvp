@@ -1,4 +1,5 @@
 import pytest
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from tests.shape import refused
@@ -6,7 +7,7 @@ from tests.training.round.conftest import bot_round, pvp, url
 from training.models import BotRun, Player, Round
 from telemetry.models import Event
 from training.round import allocation as allocations
-from training.round import bot_runs, debrief
+from training.round import bot_runs
 from training.round import lifecycle as service
 from training.round.serializers import PlayerLine
 
@@ -78,13 +79,13 @@ def test_the_server_treats_a_bot_seat_as_a_human_seat(started, launcher, allocat
     assert len(as_bot[1].json()) == len(as_human[1].json())
 
 
-def test_a_run_that_finished_with_an_error_is_failed_in_the_debrief(started, launcher):
+def test_a_run_that_finished_with_an_error_is_failed(started, launcher):
     run = claim(launcher).json()["run"]
 
     launcher.post(f"/api/bot-runs/{run}/finish/", {"exit": "error"}, format="json",
                   HTTP_AUTHORIZATION=f"Bearer {KEY}")
 
-    assert [(line["status"], line["exit"]) for line in debrief.bot_lines(started)] == [("failed", "error")]
+    assert [(one.status, one.exit) for one in bot_runs.runs_of(started)] == [("failed", "error")]
 
 
 def test_a_run_that_stopped_while_its_round_ran_on_says_how_much_of_the_round_was_left(started, launcher):
@@ -93,11 +94,11 @@ def test_a_run_that_stopped_while_its_round_ran_on_says_how_much_of_the_round_wa
     launcher.post(f"/api/bot-runs/{run}/finish/", {"exit": "success"}, format="json",
                   HTTP_AUTHORIZATION=f"Bearer {KEY}")
 
-    [line] = debrief.bot_lines(started)
-    left = (started.ends_at - BotRun.objects.get(pk=run).finished).total_seconds()
+    [finished] = bot_runs.runs_of(started)
+    left = (started.ends_at - finished.finished).total_seconds()
     [player] = PlayerLine(started.players.filter(client="bot"), many=True).data
-    assert line["status"] == "finished" and line["left_of_round_s"] == int(left) > 60
-    assert player["left_of_round_s"] == line["left_of_round_s"]
+    assert finished.status == "finished" and bot_runs.left_of_round(finished, started) == int(left) > 60
+    assert player["left_of_round_s"] == int(left)
 
 
 def test_a_bot_that_forfeits_its_round_ends_with_the_round_s_own_end_reason(started, launcher):
@@ -106,34 +107,32 @@ def test_a_bot_that_forfeits_its_round_ends_with_the_round_s_own_end_reason(star
 
     service.forfeit(started, bot)
 
-    assert [line["exit"] for line in debrief.bot_lines(started)] == ["forfeit_attack"]
+    assert [one.exit for one in bot_runs.runs_of(started)] == ["forfeit_attack"]
 
 
 def test_a_bot_whose_round_ended_is_writing_its_closing_until_the_launcher_reports_it(started, launcher):
     run = claim(launcher).json()["run"]
     service.end_round(started, "forfeit_attack")
 
-    [waiting] = debrief.bot_lines(started)
+    waiting = bot_runs.writing(BotRun.objects.get(pk=run), timezone.now())
     launcher.post(f"/api/bot-runs/{run}/finish/", {"exit": "forfeit_attack", "turns": 64, "cost_usd": 1.07,
-                                                   "closing": "3f9a2c1e: 포기함",
-                                                   "intents": [{"row": "3f9a2c1e", "text": "포기함"}]},
+                                                   "closing": "포기함"},
                   format="json", HTTP_AUTHORIZATION=f"Bearer {KEY}")
-    [written] = debrief.bot_lines(started)
+    written = BotRun.objects.get(pk=run)
 
-    assert (waiting["writing"], waiting["intents"]) == (True, [])
-    assert (written["writing"], written["intents"]) == (False, [{"row": "3f9a2c1e", "text": "포기함"}])
+    assert waiting is True
+    assert (bot_runs.writing(written, timezone.now()), written.turns, written.cost_usd) == (False, 64, 1.07)
 
 
 def test_a_bot_that_never_reports_its_closing_stops_being_shown_as_writing(started, launcher):
     claim(launcher)
     service.end_round(started, "forfeit_attack")
-    BotRun.objects.update(finished=started.ended - debrief.bot_runs.CLOSING_WAIT)
+    BotRun.objects.update(finished=started.ended - bot_runs.CLOSING_WAIT)
 
-    [line] = debrief.bot_lines(started)
-    kept = debrief.cleaned({"bots": [{**line, "writing": True}], "timeline": []})
+    [run] = bot_runs.runs_of(started)
 
-    assert line["writing"] is False
-    assert kept["bots"][0]["writing"] is False
+    assert bot_runs.writing(run, timezone.now()) is False
+    assert bot_runs.closing_missed(run, timezone.now()) is True
 
 
 def second_bot_round(cloud, problem, make_user):
@@ -253,7 +252,7 @@ def test_queueing_a_round_s_runs_tells_the_waiting_claims_once_committed(started
 def test_a_claim_and_a_finish_each_tell_the_round_the_bot_s_run_status(started, launcher):
     run = claim(launcher).json()["run"]
     launcher.post(f"/api/bot-runs/{run}/finish/", {"exit": "error_max_turns", "cost_usd": 0.1, "turns": 3,
-                                                   "refusals": 0, "closing": "", "intents": []},
+                                                   "refusals": 0, "closing": ""},
                   format="json", HTTP_AUTHORIZATION=f"Bearer {KEY}")
 
     told = [event.body for event in Event.objects.filter(round_id=started.pk, kind="player.bot_run").order_by("id")]

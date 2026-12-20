@@ -13,7 +13,6 @@ from cr import errors
 from domain.round_rules import Phase, one_player_holds_both_seats
 from training.models import Player, Round, RoundRecord
 from training.round import bot_runs
-from training.round import debrief
 from training.round import lifecycle
 
 logger = logging.getLogger(__name__)
@@ -55,9 +54,7 @@ def keep(found: Round) -> RoundRecord | None:
                 steps={side: player.step for side, player in players.items() if player.step},
                 started=found.started,
                 ended=found.ended, end_reason=found.end_reason, ended_by=found.ended_by,
-                ended_by_role=found.ended_by_role, score=score,
-                debrief=frozen(found, "the debrief", debrief.compose) or {}, bot=bot_summary(found),
-                incomplete=incomplete)
+                ended_by_role=found.ended_by_role, score=score, bot=bot_summary(found), incomplete=incomplete)
     except IntegrityError:
         return None
     return made
@@ -71,16 +68,12 @@ def work_out_ahead(found: Round) -> None:
     if lifecycle.settled_key(found, "score") is None:
         return
     frozen(found, "the score worked out ahead", lifecycle.score)
-    frozen(found, "the debrief worked out ahead",
-           lambda one: lifecycle.kept_while_settled(one, "debrief", lambda: debrief.scored_reads(one)))
 
 
 def restate_bots(found: Round) -> None:
     for kept in RoundRecord.objects.filter(round_number=found.pk):
         kept.bot = bot_summary(found)
-        if kept.debrief:
-            kept.debrief = {**kept.debrief, "bots": debrief.bot_lines(found)}
-        kept.save(update_fields=["bot", "debrief"])
+        kept.save(update_fields=["bot"])
 
 
 def prune(now: datetime | None = None) -> int:
@@ -126,8 +119,6 @@ def record(record_id: int, user) -> RoundRecord:
         raise errors.NotFound(code="unknown_record")
     if not user.is_staff and user.pk not in (found.attack_user_id, found.defence_user_id):
         raise errors.NotAPlayer()
-    if found.debrief:
-        found.debrief = debrief.seen_by(debrief.cleaned(found.debrief), bool(user.is_staff))
     return as_forfeit(found)
 
 

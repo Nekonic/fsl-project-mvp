@@ -1092,33 +1092,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errors'
-  /api/rounds/{round_id}/debrief/:
-    get:
-      operationId: round_debrief
-      parameters:
-      - in: path
-        name: round_id
-        schema:
-          type: integer
-        required: true
-      tags:
-      - match
-      security:
-      - player_token: []
-      - cr_session: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Debrief'
-          description: ''
-        default:
-          description: refused
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Errors'
   /api/rounds/{round_id}/defence/alerts/:
     get:
       operationId: defence_alerts
@@ -3664,39 +3637,6 @@ components:
           type: boolean
       required:
       - ok
-    Debrief:
-      type: object
-      properties:
-        round:
-          type: integer
-        matchup:
-          type: string
-        pending:
-          type: boolean
-        steps:
-          type: object
-          additionalProperties:
-            type: string
-            nullable: true
-        bots:
-          type: array
-          items: {}
-        objectives:
-          type: array
-          items: {}
-        timeline:
-          type: array
-          items: {}
-        score: {}
-      required:
-      - bots
-      - matchup
-      - objectives
-      - pending
-      - round
-      - score
-      - steps
-      - timeline
     DefenceBrief:
       type: object
       properties:
@@ -3932,10 +3872,6 @@ components:
         closing:
           type: string
           default: ''
-        intents:
-          type: array
-          items:
-            $ref: '#/components/schemas/IntentLineRequest'
       required:
       - exit
     FireCaseRequest:
@@ -4058,20 +3994,6 @@ components:
       required:
       - name
       - waf_files
-    IntentLineRequest:
-      type: object
-      properties:
-        row:
-          type: string
-          minLength: 1
-          maxLength: 32
-        text:
-          type: string
-          minLength: 1
-          maxLength: 500
-      required:
-      - row
-      - text
     Joined:
       type: object
       properties:
@@ -5065,11 +4987,9 @@ components:
           type: boolean
         score:
           nullable: true
-        debrief: {}
         bot: {}
       required:
       - bot
-      - debrief
       - end_reason
       - ended
       - ended_by

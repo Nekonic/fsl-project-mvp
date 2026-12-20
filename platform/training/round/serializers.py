@@ -436,35 +436,18 @@ class NotesKept(serializers.Serializer):
     kept = serializers.IntegerField()
 
 
-class IntentLine(serializers.Serializer):
-    row = serializers.CharField(max_length=32)
-    text = serializers.CharField(max_length=500)
-
-
 class FinishAsk(serializers.Serializer):
     exit = serializers.CharField(max_length=32)
     cost_usd = serializers.FloatField(required=False, allow_null=True, default=None)
     turns = serializers.IntegerField(required=False, allow_null=True, default=None, min_value=0)
     refusals = serializers.IntegerField(required=False, default=0, min_value=0)
     closing = serializers.CharField(required=False, default="", allow_blank=True, trim_whitespace=False)
-    intents = IntentLine(many=True, required=False, default=list)
 
 
 class RunShown(serializers.Serializer):
     run = serializers.IntegerField(source="pk")
     status = serializers.ChoiceField(choices=RUN_STATES)
     exit = serializers.CharField()
-
-
-class Debrief(serializers.Serializer):
-    round = serializers.IntegerField()
-    matchup = serializers.CharField()
-    pending = serializers.BooleanField()
-    steps = serializers.DictField(child=serializers.CharField(allow_null=True))
-    bots = serializers.ListField(child=serializers.JSONField())
-    objectives = serializers.ListField(child=serializers.JSONField())
-    timeline = serializers.ListField(child=serializers.JSONField())
-    score = serializers.JSONField()
 
 
 class RecordsQuery(serializers.Serializer):
@@ -493,5 +476,4 @@ class RecordLine(serializers.Serializer):
 
 class RecordShown(RecordLine):
     score = serializers.JSONField(allow_null=True)
-    debrief = serializers.JSONField()
     bot = serializers.JSONField()

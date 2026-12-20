@@ -5,11 +5,9 @@ import pytest
 from domain.round_rules import BOT, PLAYERS, Side
 from testing import factories
 from tests.shape import refused
-from tests.training.round.conftest import bot_round, published, url
+from tests.training.round.conftest import bot_round, published
 from training.content import problems as content
-from training.models import BotNote, BotRun, Player, Round, RoundRecord
-from training.round import lifecycle as service
-from training.round import records
+from training.models import Player
 
 ROOT = Path(__file__).resolve().parents[4]
 
@@ -69,32 +67,6 @@ def test_staff_still_seat_any_account_in_the_human_seat_of_a_bot_round(as_staff,
 
     assert answer.status_code == 201, answer.content
     assert Player.objects.get(round_id=answer.json()["round"], side="defence").user == other
-
-
-def test_the_bot_s_own_output_rows_are_for_staff_only_and_a_learner_reads_the_debrief_without_them(
-        as_learner, allocation, bot_problem, learner, staff, settings):
-    settings.JUDGE_AFTER_SECONDS = 0
-    found = service.start_round(Round.objects.get(pk=bot_round(as_learner, allocation, bot_problem, learner,
-                                                               {"step": "1"}).json()["round"]))
-    run = BotRun.objects.create(player=Player.objects.get(round=found, side="attack"), model="claude-haiku-5-5")
-    BotNote.objects.create(run=run, at=found.started, kind="text",
-                           text="라운드를 포기할지, 다른 경로를 시도할지는 운영자께서 정해 주셔야 합니다.")
-    service.end_round(found, "ended_by_operator")
-    found.refresh_from_db()
-    service.judge_late(found)
-
-    learner_sees = as_learner.get(url(found, "debrief/")).json()["timeline"]
-    as_learner.force_authenticate(staff)
-    staff_sees = as_learner.get(url(found, "debrief/")).json()["timeline"]
-    records.keep(Round.objects.get(pk=found.pk))
-    kept = RoundRecord.objects.get(round_number=found.pk)
-    staff_record = as_learner.get(f"/api/records/{kept.pk}/").json()["debrief"]["timeline"]
-    as_learner.force_authenticate(learner)
-    learner_record = as_learner.get(f"/api/records/{kept.pk}/").json()["debrief"]["timeline"]
-
-    assert [row for row in learner_sees + learner_record if row["kind"] == "bot_note"] == [], (
-        "review r27 A2: the learner's debrief showed about 45 봇 출력 rows")
-    assert [row["kind"] for row in staff_sees + staff_record].count("bot_note") == 2
 
 
 BOT_SEAT_SAID = {Side.ATTACK: "공격 Agent", Side.DEFENCE: "방어 Agent"}

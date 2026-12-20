@@ -178,8 +178,6 @@
  "tests/training/round/test_bot_seats.py": 1.6,
  "tests/training/round/test_catch_up_and_score.py": 24.01,
  "tests/training/round/test_deadlines.py": 12.22,
- "tests/training/round/test_debrief.py": 7.06,
- "tests/training/round/test_debrief_meaning.py": 0.63,
  "tests/training/round/test_lifecycle.py": 21.92,
  "tests/training/round/test_notices.py": 4.25,
  "tests/training/round/test_panes.py": 4.45,

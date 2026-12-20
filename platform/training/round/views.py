@@ -12,11 +12,9 @@ from rest_framework.views import APIView
 
 from cr import errors
 from sandbox import service as sandbox
-from training.models import RoundRecord
 from training.round import auth
 from training.round import allocation as allocations
 from training.round import bot_runs
-from training.round import debrief as debriefs
 from training.round import lifecycle as service
 from training.round import records
 from training.round import serializers
@@ -288,19 +286,6 @@ class DefenceForfeit(Forfeit):
         return super().post(request, round_id)
 
 
-class Debrief(MatchView):
-    permission_classes = [auth.InRound]
-
-    @extend_schema(tags=TAGS, responses=serializers.Debrief, operation_id="round_debrief")
-    def get(self, request, round_id: int):
-        found = request.round
-        if found.phase != service.ENDED:
-            raise errors.Conflict(code="round_running")
-        kept = RoundRecord.objects.filter(round_number=found.pk).first()
-        shown = debriefs.cleaned(kept.debrief) if kept and kept.debrief else debriefs.compose(found)
-        return Response(serializers.Debrief(debriefs.seen_by(shown, bool(request.user.is_staff))).data)
-
-
 class BotSteps(MatchView):
     permission_classes = [auth.Approved]
 
@@ -358,7 +343,7 @@ class BotRunFinish(LauncherView):
     def post(self, request, run_id: int):
         asked = given(serializers.FinishAsk, request.data)
         run = bot_runs.finish(bot_runs.run_of(run_id), asked["exit"], asked["cost_usd"], asked["turns"],
-                              asked["refusals"], asked["closing"], asked["intents"])
+                              asked["refusals"], asked["closing"])
         found = run.player.round
         found.refresh_from_db()
         if records.keep_when_due(found) is None:

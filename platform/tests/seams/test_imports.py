@@ -18,7 +18,7 @@ COORDINATORS = ("training/round/lifecycle.py", "training/round/allocation.py",
                 "training/round/site.py", "training/round/retention.py", "training/traffic/customers.py",
                 "training/content/checks.py", "training/content/trials.py", "training/content/scratch.py",
                 "training/round/bot_runs.py", "training/round/records.py",
-                "training/round/debrief.py", "training/round/deadlines.py", "training/round/notices.py",
+                "training/round/deadlines.py", "training/round/notices.py",
                 "training/round/reloads.py", "training/round/watch.py")
 LAYERS = (
     (HTTP_LAYER, HTTP),
@@ -619,8 +619,7 @@ def test_the_checker_sees_an_import_a_path_insert_and_a_file_load_of_the_platfor
 
 
 IMPORT_CYCLE = ("training/content/checks.py", "training/round/allocation.py", "training/round/deadlines.py",
-                "training/round/debrief.py", "training/round/lifecycle.py", "training/round/records.py",
-                "training/round/retention.py")
+                "training/round/lifecycle.py", "training/round/records.py", "training/round/retention.py")
 
 
 def import_cycles(graph: dict[str, frozenset[str]]) -> list[tuple[str, ...]]:
@@ -637,7 +636,7 @@ def import_cycles(graph: dict[str, frozenset[str]]) -> list[tuple[str, ...]]:
                    for path in graph if path in reached[path]})
 
 
-def test_the_one_import_cycle_is_the_seven_round_modules_and_it_only_shrinks():
+def test_the_one_import_cycle_is_the_six_round_modules_and_it_only_shrinks():
     everything = set(modules())
 
     found = import_cycles({path: targets(path) & everything for path in modules()})

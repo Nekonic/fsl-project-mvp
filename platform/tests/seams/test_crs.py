@@ -342,21 +342,17 @@ def test_an_unfinished_chain_is_named_at_the_end_of_the_shown_file_before_the_on
     assert "/var/lib/cr-crstest" not in found["message"]
 
 
+def zone_rates(text: str, *zones: str) -> dict:
+    limiting = "".join(f"limit_req zone={zone};\n" for zone in zones)
+    return {limit.zone: limit.rate_rpm for limit in crs.limits_in({HTTP: text, SERVER: limiting})}
+
+
 def test_the_limit_rates_are_read_from_the_waf_files_in_requests_per_minute():
     files = ("#limit_req_zone $binary_remote_addr zone=old:10m rate=1r/s;\n"
              "limit_req_zone $binary_remote_addr zone=perip:10m rate=2r/s;\n"
-             "limit_req_zone $binary_remote_addr rate=30r/m zone=slow:1m;\n"
-             "server { location / { limit_req zone=perip burst=5; } }\n")
+             "limit_req_zone $binary_remote_addr rate=30r/m zone=slow:1m;\n")
 
-    assert crs.limit_zones_in(files).rates == {"perip": 120, "slow": 30}
-
-
-def test_a_zone_not_keyed_by_the_client_s_address_is_shared_and_has_no_rate():
-    dumped = ("limit_req_zone $server_name zone=all:1m rate=90r/m;\n"
-              "limit_req_zone \"constant\" zone=one:1m rate=90r/m;\n"
-              "limit_req_zone $binary_remote_addr$uri zone=perpage:1m rate=90r/m;\n")
-
-    assert crs.limit_zones_in(dumped) == crs.LimitZones(rates={"perpage": 90}, shared=frozenset({"all", "one"}))
+    assert zone_rates(files, "old", "perip", "slow") == {"old": None, "perip": 120, "slow": 30}
 
 
 def test_reading_the_limit_zones_stays_linear_over_200_kb_of_repeated_directive_names_a_defender_wrote():
@@ -366,9 +362,9 @@ def test_reading_the_limit_zones_stays_linear_over_200_kb_of_repeated_directive_
 
     for name, text in texts.items():
         started = time.monotonic()
-        found = crs.limit_zones_in(text)
+        found = zone_rates(text, "perip")
         assert time.monotonic() - started < 1, name
-        assert found == crs.LimitZones(rates={"perip": 120}, shared=frozenset()), name
+        assert found == {"perip": 120}, name
 
 
 def test_reading_the_limit_req_lines_stays_linear_over_200_kb_of_repeated_directive_names():
@@ -392,10 +388,9 @@ def test_reading_the_limit_zones_stays_linear_over_a_200_kb_run_of_zone_equals_i
 
     for name, text in runs.items():
         started = time.monotonic()
-        found = crs.limit_zones_in(text)
+        found = zone_rates(text, "perip")
         assert time.monotonic() - started < 1, name
-        assert found.rates["perip"] == 120, name
-        assert set(found.rates) <= {"perip", "zone=" * 39_999}, name
+        assert found == {"perip": 120}, name
 
 
 def test_reading_the_limit_req_lines_stays_linear_over_a_200_kb_run_of_zone_equals():
@@ -416,7 +411,7 @@ def test_a_zone_name_is_read_from_its_own_quoted_or_unquoted_argument_up_to_the_
             "limit_req_zone $binary_remote_addr zone=nosize rate=1r/s;\n"
             "limit_req_zone $binary_remote_addr zone=:10m rate=1r/s;\n")
 
-    assert crs.limit_zones_in(text) == crs.LimitZones(rates={"quoted": 120, "a=b": 30}, shared=frozenset())
+    assert zone_rates(text, "quoted", "a=b", "nosize") == {"quoted": 120, "a=b": 30, "nosize": None}
 
 
 def test_a_deny_counts_against_a_customer_address_only_where_it_reaches_the_whole_site():
@@ -530,7 +525,7 @@ def test_a_repeated_limit_req_zone_parameter_defines_the_last_zone_at_nginx_s_de
             "limit_req_zone zone=key:1m zone=other:1m zone=perip:1m;\n"
             "limit_req_zone $server_name zone=one:1m zone=all:1m;\n")
 
-    assert crs.limit_zones_in(text) == crs.LimitZones(rates={"last": 60}, shared=frozenset({"all", "perip"}))
+    assert zone_rates(text, "first", "last") == {"first": None, "last": 60}
     assert crs.limits_below({HTTP: text, SERVER: "limit_req zone=last burst=10;\n"}, 90, 4) == [
         crs.Limit("last", 60, 10)]
 
@@ -544,12 +539,12 @@ def test_reading_the_last_limit_req_parameter_stays_linear_over_200_kb_of_repeat
     found = crs.limits_below(files, 90, 4)
     assert time.monotonic() - started < 1
     assert found == [crs.Limit("perip", 120, 3)]
-    assert crs.limit_zones_in(files[HTTP]).rates == {"perip": 120, "b": 60}
+    assert zone_rates(files[HTTP], "perip", "b") == {"perip": 120, "b": 60}
 
 
 def test_a_rate_with_no_unit_is_read_as_requests_per_second_as_nginx_reads_it():
     def rates(rate: str) -> dict:
-        return crs.limit_zones_in(f"limit_req_zone $binary_remote_addr zone=perip:10m {rate};\n").rates
+        return zone_rates(f"limit_req_zone $binary_remote_addr zone=perip:10m {rate};\n", "perip")
 
     assert rates("rate=1") == {"perip": 60}, "nginx:1.27: rate=1 ran 200 503 503, then 200 after 1.2 s, as 1r/s"
     assert rates("rate=2") == {"perip": 120}
@@ -568,7 +563,6 @@ def test_a_rate_the_reader_cannot_read_refuses_the_limit_that_uses_it(rate):
 
     assert crs.limits_below(files, 90, 4) == [crs.Limit("perip", None, 20, unreadable_rate=True)], (
         "nginx:1.27: rate=18446744073709552r/s passes nginx -t and throttles as 1r/s or slower")
-    assert crs.limit_zones_in(files[HTTP]).rates == {}
 
 
 def test_a_burst_too_long_to_be_a_number_reads_as_no_burst():
@@ -587,8 +581,7 @@ def test_a_quoted_directive_name_is_read_like_a_bare_one_as_nginx_reads_it():
                              SERVER: "limit_req zone=slow burst=4 nodelay;\n"}, 90, 4) == [crs.Limit("slow", 1, 4)]
     assert crs.limits_below({HTTP: "'limit_req_zone' $binary_remote_addr zone=slow:1m rate=1r/m;\n",
                              SERVER: "'limit_req' 'zone=slow' burst=4;\n"}, 90, 4) == [crs.Limit("slow", 1, 4)]
-    assert crs.limit_zones_in('"limit_req_zone" "$binary_remote_addr" zone=slow:1m "rate=1r/m";\n').rates == {
-        "slow": 1}
+    assert zone_rates('"limit_req_zone" "$binary_remote_addr" zone=slow:1m "rate=1r/m";\n', "slow") == {"slow": 1}
     assert crs.limits_in({HTTP: zones, SERVER: '"limit\\_req" zone=slow;\nlimit_req_zone2 zone=slow;\n'}) == []
 
 

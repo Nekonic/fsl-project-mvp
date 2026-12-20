@@ -570,13 +570,10 @@ def a_third_mistake_found_by_the_judge(found, cyber_range, third_minutes_ago, *s
 
 def test_a_third_mistake_before_the_last_origin_was_spent_found_by_the_judge_ends_the_round_as_defender_failed(
         w1_round, defender, cyber_range, es):
-    from training.round import debrief
-
     ended = a_third_mistake_found_by_the_judge(w1_round, cyber_range, 1, 120, 3)
 
-    [shown_end] = [row for row in debrief.event_rows(ended) if row["kind"] == "round.ended"]
     assert Mistake.objects.filter(round=w1_round).count() == 3
-    assert (ended.end_reason, shown_end["reason"]) == ("defender_failed", "defender_failed")
+    assert ended.end_reason == "defender_failed"
     assert ObjectiveLoss.objects.get(round=w1_round).penalty is True
 
 
