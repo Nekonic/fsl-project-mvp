@@ -203,7 +203,7 @@ range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`,
 | L5 | `scoring/*` |
 | L6 | `training/round/auth.py`, `training/content/catalog.py`, `training/content/problems.py`, `training/content/bot_catalog.py`, `training/content/wargames.py` |
 | L7 양쪽 | `training/attack/actions.py`, `training/attack/origins.py`, `training/attack/missions.py`, `training/defence/*` |
-| L8 조정 | `training/round/lifecycle.py`, `training/round/allocation.py`, `training/round/site.py`, `training/round/retention.py`, `training/traffic/customers.py`, `training/content/checks.py`, `training/content/trials.py`, `training/content/scratch.py`, `training/round/bot_runs.py`, `training/round/records.py`, `training/round/debrief.py`, `training/round/deadlines.py`, `training/round/notices.py`, `training/round/reloads.py`, `training/round/watch.py` |
+| L8 조정 | `training/round/lifecycle.py`, `training/round/allocation.py`, `training/round/site.py`, `training/round/retention.py`, `training/traffic/customers.py`, `training/content/checks.py`, `training/content/trials.py`, `training/content/scratch.py`, `training/round/bot_runs.py`, `training/round/records.py`, `training/round/deadlines.py`, `training/round/notices.py`, `training/round/reloads.py`, `training/round/watch.py` |
 | HTTP | `views*.py`, `serializers.py`, `urls.py`, `cr/urls.py`, `cr/handler.py`, `cr/schema.py`, `cr/settings.py`, `cr/strings.py`, `cr/wsgi.py`, `cr/slow_requests.py`, `cr/secure_cookies.py`, `cr/passwords.py`, `terminal_shell.py`, `manage.py`, `management/commands/*`, `apps.py`, 마이그레이션 |
 
 주요 규칙(번호는 테스트 이름의 번호):
@@ -333,8 +333,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                               지우기 전에 시작한 라운드마다 RoundRecord를 남김. 할당이 닫힐 때 거는 타이머(deadlines.prune_due,
                               90일 지난 RoundRecord도 지움)와 manage.py prune(drop)이 부름
                bot_runs.py    Agent 실행: 시작 때 Agent 플레이어마다 BotRun, 실행기의 수령(토큰 발급), 메모, 종료
-               records.py     라운드 기록(점수와 복기 고정, 90일 보관)
-               debrief.py     끝난 라운드의 복기: Agent 의도, 두 갈래 타임라인
+               records.py     라운드 기록(점수 고정, 90일 보관)
     traffic/   customers.py   정상 케이스와 고객 트래픽(사람은 정상 요청 중 GET과 미리 받는 페이지를 읽고, 쓰는 요청은 계획마다 한 번)
                customers.yaml  모든 워게임에 같은 고객: 사람 수, 출발지 가중치, 브라우저, 크롤러와 스캐너, 초당 요청 수
     attack/    actions.py     공격 API의 모든 동작, 고객 전송, 명령 기록, 공격 쪽 터미널
@@ -390,7 +389,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                        wargameDocument.ts(워게임 문서 타입, 요청을 HTTP 원문으로 읽고 쓰기, 목표에서 판정 파일 계산)
                        document.ts(문제와 posture 문서의 타입, 빈 라운드 설정, 분과 초, 학습자 역할에 맞춘 Agent 난이도 이름, 워게임별 묶기)
   src/pages/   얇은 배치: 어떤 패널을 어디에 둘지. Login  Signup  Home  RoundLobby(대전 방식, Agent 난이도)
-               RoundAttack(sandbox 라운드면 두 경로 모두 SandboxConsole)  RoundDefence  Result(복기 링크)  Debrief(복기: 상대 Agent, 의도, 타임라인, 점수)
+               RoundAttack(sandbox 라운드면 두 경로 모두 SandboxConsole)  RoundDefence  Result
                Records(내 기록 목록과 기록 한 건)  Access(VPN 프로필, 워게임별 공격 대상 주소, kali SSH 설정)
                Password(비밀번호 바꾸기. 바꿔야 하는 계정은 바꾸기 전까지 대부분의 API가 `password_change_required`로 거부됨)
                staff/(Wargames  Problems  Postures  Users  Range)
@@ -505,7 +504,7 @@ sequenceDiagram
 - 종료 이유: `time_limit`, `defender_failed`(사람 방어자의 실수 3회), `all_objectives_lost`, `origins_spent`(정상
   케이스가 한 바퀴 돈 뒤에만, 정상 요청이 없는 라운드는 바로), `ended_by_operator`, `forfeit_attack`, `forfeit_defence`, `allocation_expired`.
   `defender_failed`로 끝나면 `scoring/losses.py`가 아직 잃지 않은 목표를 `penalty`로 잃은 것으로 적음. 게임 규칙으로
-  잃은 것이라 점수와 복기에 따로 표시함. loot 제출로 마지막 목표를 잃으면
+  잃은 것이라 점수에 따로 표시함. loot 제출로 마지막 목표를 잃으면
   그 요청이 `lifecycle.end_if_due`를 불러 바로 `all_objectives_lost`로 끝냄(공격자 끊기와 끝난 뒤 읽기는 별도
   스레드에서). 그 사이 센 실수로 `defender_failed`가 되지 않음.
 - 할당은 range가 준비된 뒤에는 `CR_ALLOCATION_IDLE_MINUTES`(기본 30분), range를 만드는 동안에는
@@ -525,8 +524,7 @@ sequenceDiagram
   제한 시간으로 남김. 세 번째 실수가 제한 시간 전에 났으면 제한 시간 뒤에 읽었어도 `defender_failed`로 끝남. 그 실수를
   마지막 읽기가 처음 셌으면 마지막 읽기가 종료 이유를 `defender_failed`로 바꾸고 남은 목표를 penalty로 적음.
   `origins_spent`도 같음: 세 번째 실수가 마지막 출발지가 소진된 시각(`Origin.spent_at` 중 가장 늦은 것)보다 먼저면
-  마지막 읽기가 `defender_failed`로 바꿈. `all_objectives_lost`는 바뀌지 않음(penalty로 적을 목표가 남지 않음). 복기의
-  종료 줄은 라운드의 종료 이유를 보여 줌. 점수는 종료 시각까지의 동작, 알림, 목표만 셈.
+  마지막 읽기가 `defender_failed`로 바꿈. `all_objectives_lost`는 바뀌지 않음(penalty로 적을 목표가 남지 않음). 점수는 종료 시각까지의 동작, 알림, 목표만 셈.
 - 운영자 종료, 기권, 할당 만료로 끝나는 라운드와 플랫폼이 끝낸 라운드(제한 시간, 방어 실패, 목표 모두 잃음, origin 소진)는
   `lifecycle.close_round`가 공격자를 끊은(edge의
   origin 비움, 도구 실행 중지) 바로 뒤 `ended`로 바꿈. 종료 시각은 이 시각이고, 이때부터 점수에 들어갈 수 있는
@@ -546,7 +544,7 @@ sequenceDiagram
   그래야 수집기가 멈춘 동안 infra 큐에 쌓인 줄이 stack과 함께 사라지지 않음. 판정은 터미널에서 reload한 WAF 버전 중 replay하지 않은 것을 먼저 replay하고, 다른 replay가 scratch를 쥐고
   있으면 끝날 때까지 기다림. 그다음 라운드를 잡고 세 번째 실수가 먼저였는지 다시 보고(`fail_if_failed_first`, penalty),
   알림을 한 번 더 수집해 목표를 정하고 edge 기록, 명령 기록, 임무 단계를 다시 읽은 뒤 `Round.judged_at`을 적고 `round.judged`를 남기고, 라운드 기록
-  (`records.keep_when_due`)과 점수와 복기 미리 계산을 함. 그래서 종료
+  (`records.keep_when_due`)과 점수 미리 계산을 함. 그래서 종료
   직전에 찍혔지만 늦게 도착한 알림도 점수에 들어가고, 그때까지 점수는 `pending: true`임. 시작 전에 끝난 라운드는
   바로 `judged_at`을 적음. 다른 쪽이 읽는 중이면
   그 읽기가 끝나거나 버려질 때까지 기다렸다가 읽음. 판정 타이머가 울렸을 때 다른 쪽이 라운드를 쥐고 있으면(판정
@@ -573,7 +571,7 @@ sequenceDiagram
   `settled`를 보내고 끊음. 라운드가 끝나면 플랫폼이 터미널 권한을 거둔 뒤 그 라운드의 웹 터미널 tmux 서버
   (`-L <쪽>-<라운드>`)를 닫음(`sandbox/terminals.py`, `lifecycle.close_terminals`). 열린 셸을 주기적으로 다시 묻지
   않음. 라운드가 끝나 멈춘 Agent 실행의 마감 소감이 660초(`bot_runs.CLOSING_WAIT`) 안에 오지 않으면 그때 울리는
-  타이머가 `player.bot_run`을 남겨, 열린 복기 화면이 '쓰는 중'을 지움.
+  타이머가 `player.bot_run`을 남겨, 라운드의 이벤트 스트림이 판정 뒤 쓰는 중인 실행 없이 `settled`를 보내고 끊게 함.
 - 아직 묻는 곳은 셋이고 모두 상대가 알려 주지 않는 곳임. Heat가 stack을 다 세우기 전 상태 읽기(5초마다), Heat의
   stack 지우기 기다림(3초마다 300초까지, 그 뒤 다시 묻는 간격마다), 관리자의 워게임 점검과 보내 보기가 요청 하나를
   보낸 뒤 그 알림을 Elasticsearch에서 찾는 읽기(1초마다 최대 15초, `checks.LIVE_WAIT_SECONDS`,
@@ -617,8 +615,8 @@ sequenceDiagram
 | `attack` | `/api/rounds/<r>/attack/{state,cases,requests,tools,tools/<run>,loot,origins/next,origins/choose,terminal}/` | 공격 API. 성공 응답에 `remaining`, 모든 응답에 `X-Origin`, `X-Origins-Left` |
 | `defence` | `/api/rounds/<r>/defence/{state,alerts,traffic,ids/rules/versions,ids/rules/versions/<n>,ids/terminal,waf/versions,waf/versions/<n>,waf/terminal,kibana}/` | 방어 API. 룰을 읽고 검사하고 테스트하고 쓰는 경로는 없음(룰은 터미널에서 바꿈). `alerts`, `traffic`은 `telemetry/views.py`, 나머지는 `training/defence`. `alerts`는 `after`면 오래된 것부터 커서 뒤를, `before`(0이면 맨 앞)면 최신부터 그 id 앞을 돌려주고, 둘 다 필터에 맞는 전체 수 `total`과 남은 것이 있는지 `more`를 붙임 |
 | `catalog`, `staff` | `/api/wargames/`, `/api/problems/`, `/api/staff/problems/…`, `/api/staff/postures/…`, `/api/staff/wargames/` | 학습자 워게임 목록(`pvp`를 여는 곳), 문제 읽기와 작성. 학습자 문제 목록에 허용 대전 방식과 Agent 난이도 |
-| `match` | `/api/bot-steps/`, `/api/rounds/<r>/debrief/` | Agent 난이도 표(로비), 끝난 라운드의 복기(진행 중이면 `409 round_running`) |
-| `records` | `/api/records/`, `/api/records/<id>/` | 자기 라운드 기록(점수, 복기). 관리자는 모두 |
+| `match` | `/api/bot-steps/` | Agent 난이도 표(로비) |
+| `records` | `/api/records/`, `/api/records/<id>/` | 자기 라운드 기록(점수). 관리자는 모두 |
 | `bots` | `/api/bot-runs/claim/`, `/api/bot-runs/<id>/{notes,finish}/` | 실행기 전용(실행기 키). 플레이어 토큰으로는 못 부름 |
 
 권한:
@@ -667,8 +665,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 3. `telemetry/command_log.py`가 그 인덱스를 읽음. kali에 남은 파일은 읽지 않음.
 4. `sandbox/attacker.py`가 fork와 `execve` 기록으로 프로세스 계보를 이음. 학습자가 입력한 한 줄이 한
    행(`command.run`)이고, 그 줄에서 성공한 `execve`를 아래처럼 ` | `와 `; `로 이음. 셸이 표시에 입력한 줄을 남겼으면
-   그 줄을 행의 글로 씀. 그 셸의 다음 표시 전에 읽힌 줄은 첫 파이프라인과 나머지 프로그램이 따로 행이 되고, 복기가
-   같은 줄의 행을 한 줄로 묶음(`debrief.command_lines`). 입력한 줄에 묶이지 않는 프로그램(표시를 남기지 않는 셸에서
+   그 줄을 행의 글로 씀. 그 셸의 다음 표시 전에 읽힌 줄은 첫 파이프라인과 나머지 프로그램이 따로 행이 됨. 입력한 줄에 묶이지 않는 프로그램(표시를 남기지 않는 셸에서
    실행한 것 등)은 프로그램마다 한 행임.
 
 입력한 줄의 경계는 셸이 남기는 표시로 압니다.
@@ -698,7 +695,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 표시를 남기지 않는 셸(`zsh`, `bash --norc`, `exec sh`)에서 실행한 프로그램도 들어갑니다.
 
 - 한 번도 표시를 남기지 않은 세션(ssh 명령줄 실행 같은 비대화형 세션)과, 표시를 남기지 않는 대화형 셸이
-  시작된 시각은 공격 쪽 이벤트 `commands.unmarked`(세션, 시각)로 남음. 복기에는 나오지 않음.
+  시작된 시각은 공격 쪽 이벤트 `commands.unmarked`(세션, 시각)로 남음.
 - 학습자가 시작 파일(`~/.bashrc`)을 고쳐도, 첫 표시 전에 빠지는 것은 `LOGIN_START`와 똑같은 프로그램뿐임.
 - `sudo -i`나 `sudo su` 뒤의 root 셸도 auid가 학습자 그대로라 같은 방식으로 기록됨.
 - 남은 구멍은 sudo로 얻는 root 권한임. root는 auditd 규칙이나 `command-mark` 자체를 바꿀 수 있음.
@@ -711,7 +708,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - 라운드 중 읽기는 지금까지 받은 기록을 모두 가져와 15초 전(`SETTLE`)까지 실행된 프로그램만 정함. 다음
   읽기는 그 시각 뒤부터 이어 감. 그래서 몇 번에 나눠 읽어도 라운드가 끝난 뒤 한 번에 읽은 것과 같은 줄이
   나옴.
-- 30초마다 도는 `command-heartbeat`의 실행 기록이 90초 넘게 끊기면, 복기 화면에 `commands.stopped`(기록 중단,
+- 30초마다 도는 `command-heartbeat`의 실행 기록이 90초 넘게 끊기면, 공격 쪽 이벤트 `commands.stopped`(기록 중단,
   시작과 재개 시각)를 남김.
 - 학습자는 sudo로 auditd나 rsyslog를 멈출 수 있음. 그래서 기록은 `command.run` 이벤트에만 쓰고 점수
   근거로 쓰지 않음.
@@ -895,11 +892,10 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   워게임 문서의 `objectives`에 적힌 순서임. `response_seconds`는 목표의 첫 공격 행동부터 첫 대응까지 걸린 시간을 초 단위로 올림한 정수이고 가장 작은 값은 1임(대응이 첫 행동보다 먼저 있었어도 1).
   대응이 없으면 비어 있음. `ObjectiveLoss.seen`과 방어 상태의 `seen`은 `detected`를 그대로 담음.
 - `window_actions`: 그 목표의 공격 행동 수, `window_origins`: 그 행동들의 출발지(`penalty` 손실은 0과 빈 목록, 이 값이
-  생기기 전에 저장된 점수는 null). 콘솔은 이 두 값을 쓰지 않음. 복기 타임라인은 판정 대기 동안 목표 행에 탐지와 대응 O/X 대신 판정 대기라고 씀.
+  생기기 전에 저장된 점수는 null). 콘솔은 이 두 값을 쓰지 않음.
 - `fell_at`, `submitted_at`, `timed_by`: 목표를 잃은 시각(데이터가 나간 시각), loot 제출 시각, 그 시각을 정한 규칙
   (`answer`, `action`, `submission`, `check`; 이 값이 생기기 전에 저장된 점수와 손실, penalty 손실은 null). 결과 표는
-  `fell_at`을 탈취 시각 열에 보임. 복기는 목표 행을 `fell_at`에, 탈취 데이터 제출 행을 `submitted_at`에 두고, loot 목표 행
-  아래에 그 시각이 무엇인지 씀.
+  `fell_at`을 탈취 시각 열에 보임.
 - `free_actions`: 자유 행동을 출발지별로.
 - 케이스마다 TP, FP, FN, TN으로 나누는 점수는 없음(2026-11-29). 정상 케이스는 룰 테스트의 통과 조건으로만 씀.
 - 출발지 요청: edge 요청 기록에서 라운드 시작부터 끝까지 이 라운드의 공격 출발지(현재 출발지와 소진된 출발지 모두, `Origin` 행)에서 온
@@ -999,7 +995,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 | 종류 | 보는 쪽 |
 |---|---|
-| `round.starting`(시작 준비에 들어감, 시작을 누른 시각을 담음), `round.started`, `round.ending`(끝내기 시작, 이유를 담음), `round.ended`, `round.judged`, `player.joined`, `player.bot_run`(Agent 실행의 상태가 바뀜: 가져감, 멈춤, 끝냄. 콘솔 머리줄과 로비, 복기와 기록이 다시 읽음) | 양쪽 |
+| `round.starting`(시작 준비에 들어감, 시작을 누른 시각을 담음), `round.started`, `round.ending`(끝내기 시작, 이유를 담음), `round.ended`, `round.judged`, `player.joined`, `player.bot_run`(Agent 실행의 상태가 바뀜: 가져감, 멈춤, 끝냄. 콘솔 머리줄과 로비가 다시 읽음) | 양쪽 |
 | `action.sent`, `tool.started`, `tool.ended`, `command.run`, `commands.stopped`, `commands.unmarked`, `origin.spent`, `origin.switched`, `origins.spent`, `loot.refused`, `mission.done`(미션 단계 하나가 끝남. 단계가 보이는 라운드, 곧 sandbox 라운드와 문제가 단계를 정한 라운드에서만 남김. 레드팀 메모가 읽음) | 공격, 관리자 |
 | `alert.seen`, `rule.applied`, `rule.refused`, `rule.rolled_back`(실수가 나온 버전을 플랫폼이 직전 버전으로 되돌림), `defence.mistake`, `origin.refused`(deny로 공격자 IP 하나를 막음) | 방어, 관리자 |
 | `objective.lost` | 양쪽(누구 행동인지는 관리자만, 방어 실패로 잃은 목표는 `penalty: true`) |
@@ -1060,13 +1056,12 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 - 공격 Agent도 라운드가 끝날 때까지 세션을 닫지 않음. 실행기가 30초(`watch.DEFAULT_WATCH_S`)마다 `attack_state`를
   읽어(`watch.EndWatch`), 턴이 끝났는데 라운드가 아직 돌면 계속하라는 메시지(`KEEP_PLAYING`)를 보내고, 단계가
-  `ended`가 되면 `round_score`를 읽고 의도 메모를 쓰라는 마지막 메시지에 복기 타임라인의 자기 줄을 붙여 보낸 뒤
-  입력을 닫음.
+  `ended`가 되면 라운드가 끝났으니 멈추라는 마지막 메시지를 보내고, Agent가 답하면 입력을 닫음.
 - 방어 Agent는 라운드가 끝날 때까지 세션을 닫지 않음. 턴이 끝나도 실행은 이어짐.
 - 실행기는 Agent 난이도의 `watch_s`(1~3단계 75, 30, 10초)마다 플레이어 토큰으로 `defence_state`, `defence_alerts`,
   `defence_traffic`를 커서를 이어 읽음. 새 알림, 거부, 처음 보는 출발지 주소, 단계 변화가 있으면 그것을 담은
   메시지를 하나 더 보냄(`watch.py`). 알림과 주소는 20개까지 보이고 나머지는 개수만 보임.
-- 단계가 `ended`가 되면 `round_score`를 읽으라는 마지막 메시지를 보내고 입력을 닫음. 그 확인의 알림과 트래픽
+- 단계가 `ended`가 되면 라운드가 끝났으니 멈추라는 마지막 메시지를 보내고, Agent가 답하면 입력을 닫음. 그 확인의 알림과 트래픽
   읽기가 실패해도 그렇게 함.
 - `defence_state`가 `401`(실행 토큰 폐기)로 답하면 바로 입력을 닫음.
 - Agent 난이도의 턴 수(메시지를 합쳐 셈)나 예산을 다 써도 끝남.

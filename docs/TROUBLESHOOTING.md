@@ -402,8 +402,9 @@ run yet is never a wrong try.
 Session 2490 (3.1): the final check was judged at 20:14:02, the customers were
 stopped at 20:14:13, and 7 requests were sent after the judgment. The report
 the console read at the judgment counted what had been pulled by then; the
-result page read later counted everything. Fix: the debrief now
-counts requests sent before the end of the last final check.
+result page read later counted everything. Fix: the debrief
+counted requests sent before the end of the last final check (the debrief is gone
+since user-orders #242).
 
 ### "4xx-5xx responses not from the WAF" in 3.2 and 3.3
 

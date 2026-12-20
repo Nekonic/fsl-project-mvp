@@ -187,7 +187,7 @@ Moving a version to `main` follows the `release` skill (user-orders #28).
 
 ## Known gaps
 
-- A defender can write WAF text that turns off the platform's own records of their range (a ModSecurity `Include` after another directive on the same line, a `#` line inside a multi-line `msg`, `SecRemoteRules`, a second `map` redefining `$refused`); only that learner's own debrief is wrong. The user, 2026-12-08: "그런건 야 학습자가 정상적인 학습자라고 했을때 안되고 뭐 이걸 일부러 망치려는 사람들이나 그렇게 하는거잖아 그냥 놔둬" (user-orders #181).
+- A defender can write WAF text that turns off the platform's own records of their range (a ModSecurity `Include` after another directive on the same line, a `#` line inside a multi-line `msg`, `SecRemoteRules`, a second `map` redefining `$refused`); only that learner's own result is wrong. The user, 2026-12-08: "그런건 야 학습자가 정상적인 학습자라고 했을때 안되고 뭐 이걸 일부러 망치려는 사람들이나 그렇게 하는거잖아 그냥 놔둬" (user-orders #181).
 
 Found by the restructure review of 2026-12-20 (user-orders #242). Each item below names the wave of
 that restructure which fixes it, and holds a tag until it is fixed or deferred:
@@ -200,10 +200,9 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
   between 2 and 4 s counts. Not run live. A fix moves fall times, and two Scoring rules in
   `docs/DECISIONS.md` read two ways on it, so it waits for the user's ruling; a wave-4 commit
   carries the fix once ruled.
-- 6b, the debrief correlates without the cases: `training/round/debrief.py` calls
-  `DetectionIndex.of(detections)` with no cases, so on the review's case the score marks two
-  actions detected and the debrief one. Fixed in wave 4 (`DetectionIndex.of(detections, cases)`,
-  a failing test first), unless removing the debrief (gate 1 of user-orders #242) takes it first.
+- 6b, the debrief correlated without the cases, went with the debrief in wave 3b: the user at
+  gate 1 ("복기제거") had `training/round/debrief.py` deleted, and the score's
+  `correlate.py`, which passes the cases, is the one caller of `DetectionIndex.of` left.
 - 6c, a press waits on another round's logs: `allocation.opened` calls `expire`, which closes an
   expired allocation with `close_allocation` on the press's own request thread, and its
   `finish_closing` runs `lifecycle.wait_for_logs`, up to `CR_JUDGE_AFTER_SECONDS` plus

@@ -390,7 +390,7 @@ same seat.
   shipped at once through the slot's log-server to Elasticsearch, where the
   platform reads them into the round's events (`telemetry/command_log.py`,
   parsed in `sandbox/attacker.py`); a learner with sudo can stop the
-  recording, and the gap shows in the debrief as `commands.stopped`.
+  recording, and the gap is kept in the round's events as `commands.stopped`.
 - A request in the edge's record (every request the edge passed or answered
   itself, `logs-edge-<slot>`) from one of the round's attacker origins that no
   marker names is reported as a free action, never scored as a case. The

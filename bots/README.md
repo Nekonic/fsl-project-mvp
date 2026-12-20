@@ -44,9 +44,7 @@ python -m bots.cli attack_send --json-file call.json
 ```
 
 `call` and the one-line form print one JSON answer. A refusal the platform made is printed with its status and
-the exit code is 0. `round_events` adds `screen_time` to each event: the time the debrief's timeline shows for it
-(`spent_at`, `ran_at`, `since` or a `rule.applied`'s `live_at` when the event has one, else `at`), in UTC+9 as
-HH:MM:SS, the only times the brief lets a bot write. A refusal made before anything was sent (`"local": true`: unknown tool, an argument the
+the exit code is 0. A refusal made before anything was sent (`"local": true`: unknown tool, an argument the
 spec does not take, a value of the wrong type or outside its enum) exits 2, an unreachable platform exits 3.
 
 ## The shell
@@ -139,14 +137,7 @@ once the round is settled. The paced checks below read nothing while the model i
 down, when they read as before. An attack run stays open until the round ends too: at the same interval (30 s when
 the step names none), while the model is between turns, the launcher reads `attack_state`; when a turn has ended
 while the phase is `running` it sends one message saying the round still runs and to carry on, and when the phase
-is `ended` it sends a last message asking for the intent note after `round_score` stops being `pending`. That last message, for either side, carries the
-debrief's timeline rows of the bot's own actions (at most 60, read by the launcher; for attack its runs, requests,
-commands, hand switches of origin, runs it stopped itself and refused loot (never a run the platform stopped), for defence its applies and refusals; never an
-objective, the round's end, an alert line or the other side's row), each with its `id`, `screen_time`
-(and `until`) cut to the second in UTC+9 as the timeline shows them and a run's `title`, with the case id and alert
-counts left out. The intent note is no free text: it is one line per row the bot acted in, `<row id>: <item>`, a
-short Korean item ending in ~함, ~음 or ~됨 on what the bot meant that action to do, never what came of it, naming no
-time, count, counted word or status code (the row's denied address and version may be named). A defence
+is `ended` it sends a last message saying the round has ended, with its end reason, and to stop. A defence
 run stays open until the round ends: every `watch_s` seconds of its step (75, 30 and 10 at steps 1 to 3), while
 the model is between turns, the launcher reads `defence_state`, `defence_alerts` and `defence_traffic` with the
 player token and its own cursors and, when there is a new alert, a refusal, a source address not fed before or a
@@ -155,8 +146,8 @@ more). Each check is timed from the start of the one before, so the cadence hold
 for its reads, each read at most 5 s and no longer than what is left, and a read past that time is not sent.
 A read that fails or is not sent ends that check without moving the cursors, so the next check reads the same
 alerts again. Every check writes one line to the launcher log (`run <n>: watch check <s> s of <budget> s:` then
-each read with `200` or `failed (<why>)`, secrets masked). A turn's end does not end the run. When the phase is `ended` it sends a last message saying to read
-`round_score` and closes stdin, even when that check's alert or traffic read fails; when `defence_state` answers `401` (the run's token is revoked) it closes stdin at once. `defence_traffic`'s `next` names one timestamp, so it stays short however busy the round; the read hands the edge's record of the requests only up to 15 s before now, so a line Elasticsearch indexes late is still counted once. The run also ends when the step's turns (counted across messages) or budget are
+each read with `200` or `failed (<why>)`, secrets masked). A turn's end does not end the run. When the phase is `ended` it sends a last message saying the
+round has ended and to stop, even when that check's alert or traffic read fails, and closes stdin once the bot answers it; when `defence_state` answers `401` (the run's token is revoked) it closes stdin at once. `defence_traffic`'s `next` names one timestamp, so it stays short however busy the round; the read hands the edge's record of the requests only up to 15 s before now, so a line Elasticsearch indexes late is still counted once. The run also ends when the step's turns (counted across messages) or budget are
 spent (`error_max_turns`, `error_max_budget_usd`).
 
 Claude Code has Bash and Write as its only tools. Bash is allowed only `python -m bots.cli` and
@@ -167,7 +158,7 @@ the CLI through `--json-file` and never through the shell's quoting (a raw `'` i
 leaves the command unparsed, and Claude Code refuses it). The brief tells the bot to put every value it writes
 itself (a request, a payload, a shell command, loot) through `call.json`, and `--json '...'` only for values it
 copies. After a permission denial, the text the bot writes before its next tool call is reported as a `denied`
-note, which the debrief never shows, and when that turn ends the launcher tells the bot the call sent nothing and to
+note, and when that turn ends the launcher tells the bot the call sent nothing and to
 send it again through `call.json`. It runs with the read-only commands that could reach a
 file or the environment denied, in `--safe-mode` with no setting sources,
 from an empty working directory and a configuration directory of its own. One setting is passed on the command
@@ -191,37 +182,26 @@ turns), and when the session carries on the model declines every later message i
 45 notes asking the operator for a decision). So when a turn with a stop ends, in error or not, the launcher closes
 that child and starts a fresh Claude Code session with the
 turns and budget left, at most three times a run, whose opening is the engagement state and says to read
-`round_events` from the start for what the bot already did, or, once the round has ended, asks for the intent note.
+`round_events` from the start for what the bot already did, or, once the round has ended, says so and to stop.
 After the third restart a session that is stopped again is closed and gets no more messages, so the round runs to
 its end with no word from that bot.
 The model Claude Code started on, each result line and a failed child's error text go to the
 launcher's log only, never to the run's notes. A child whose result says `is_error` (a revoked OAuth
-token, say) finishes as exit `error`, no closing text, and the platform marks the run `failed`. The closing must be
-Korean prose, judged per paragraph: a paragraph with fewer than one Hangul syllable per three Latin letters (code
-spans and URLs left out) is dropped, and so is a sentence of the bot's own working talk (budget, turns, cost,
-`pending`). Only an answer to the launcher's end message (or to its ask that follows) is the closing: a status or
-progress note the bot ended a turn with before that never is. When the run is over with no such answer, the launcher
-asks once for the intent note (a run whose turns or budget are spent, or whose token answers 401, gets no ask: its
-input is closed); when nothing Korean is left of the
-answer, it asks once more for the intent note in Korean before closing its input, and a closing still not Korean is
-sent empty. Before `bot_run_finish` the launcher reads the debrief again and sends as `intents` only the lines that
-name one of the row ids it handed the bot, the first line per row (at most 40); the raw closing is kept in the store
-and for `writing`. The debrief shows each line beside its row (`timeline[].intents`, `{side, text}`, one per side),
-and drops a line that is not Korean, is longer than 80 characters, names a Latin word no row shows, holds
-a digit other than the row's denied address or its version number, a counted word (세 번째, 세 계정, 전체) or a result word (확보, 탈취, 덤프함, 잡음, 막힘), sits on a row that
-is not one of that bot's own actions, says on an apply or refusal row that the step was started (시작함), or is the bot's working talk; it never shows the closing as text, and a bot text
-note made of such lines is not shown as a note. A bot that writes no closing
+token, say) finishes as exit `error`, no closing text, and the platform marks the run `failed`. The closing is the bot's
+answer to the launcher's end message: a status or progress note the bot ended a turn with before that never is, and
+a run that is over with no such answer sends an empty closing. The platform keeps the closing in the store and shows
+it on no screen. A bot that writes no closing
 in time is stopped as at `CR_BOT_RUN_SECONDS` below, its exit the round's end: the launcher counts from the watch check
-that first read the round ended (before any retry of the debrief read), or from the 401 or the spent turns that ended
+that first read the round ended, or from the 401 or the spent turns that ended
 the run, and stops the bot 660 s (`CLOSING_WAIT`) less the watch interval, the 15 s a stop may take and 15 s for the
 finish after that, so the finish lands within `CLOSING_WAIT` of the round's end (555 s for a 75 s watch, 600 s for the
 attack's 30 s). The bot's own
-notes (text, calls, refusals) are shown to staff only; a learner's debrief and record carry none of them. The debrief applies the same paragraph test
-to each bot text note, removes a lowercase English gloss in parentheses after a Korean word and
-writes the known Hangul spellings of English terms (디브리핑, 워드프레스, ...) in English. A run still going when its
-round ends takes the round's end reason as its exit (`forfeit_attack`, `time_limit`, ...); until the launcher reports that run's finish (at most 660 s,
-`CLOSING_WAIT`) its debrief line has `writing: true`, the debrief says the bot is still writing, and the debrief and
-record pages read again when the round's event stream tells the run's status (`player.bot_run`, at the claim, a stop and the finish, and once more when `CLOSING_WAIT` runs out with no closing, from a timer the round's end arms, so a launcher that died does not leave the debrief writing) until the closing lands (round 901 opened with no closing for 90 s); the stream stays open until the round is judged and no run is still writing. A run that outlasts `CR_BOT_RUN_SECONDS` (two hours) is stopped as `timed_out`: SIGTERM, which
+notes (text, calls, refusals) are kept in the store and shown on no screen; a learner's record carries none of them.
+A run still going when its round ends takes the round's end reason as its exit (`forfeit_attack`, `time_limit`, ...);
+until the launcher reports that run's finish (at most 660 s, `CLOSING_WAIT`) the run is still writing, and the
+round's event stream tells the run's status (`player.bot_run`, at the claim, a stop and the finish, and once more when
+`CLOSING_WAIT` runs out with no closing, from a timer the round's end arms, so a launcher that died does not leave the
+run writing); the stream stays open until the round is judged and no run is still writing. A run that outlasts `CR_BOT_RUN_SECONDS` (two hours) is stopped as `timed_out`: SIGTERM, which
 `sudo` passes on, then after 15 s SIGKILL to every process of the run's `botN` uid; a launcher that
 restarts marks the runs it held `launcher_restarted`. `CR_BOT_RUNS_MAX` runs at once: 2 in `compose.yaml`, and on the cloud `platform.bot_runs` of `cloud.yaml`, which a rebuild and `up --refresh` write into `/opt/cr/.env`. Each run at once plays as one of the image's eight bot users (`bot0` to `bot7`), so 8 is the most: `cloud.yaml` refuses more, and the launcher logs a value above its users (it plays as many as it has) or below 1 (it plays the default 2). The platform reads the same `CR_BOT_RUNS_MAX` with the same bounds and refuses a round's start with `409 bot_runs_full`, starting nothing, while the runs queued or running for running rounds, the runs still writing their closing and the bot seats of other rounds being started already fill it together with the new round's bot seats.
 

@@ -2150,7 +2150,7 @@ fires `CR_RETAIN_CLOSED_MINUTES` later (`prune_due` in
 `platform/training/round/deadlines.py`, armed again at every start) and deletes
 allocations that were closed more than `CR_RETAIN_CLOSED_MINUTES` ago, with their rounds,
 events and alerts, one per transaction, after it keeps a `RoundRecord` (the
-score and the debrief) of each round that started, and deletes the records
+score) of each round that started, and deletes the records
 kept more than 90 days ago (`RETAIN_RECORDS_DAYS`;
 `platform/training/round/retention.py` and `records.py`); `manage.py prune`
 deletes the closed allocations by hand the same way. The default is 60
@@ -2183,7 +2183,7 @@ stream under that policy, and the policy on every `logs-*` and `commands-*`
 data stream that stands already; Filebeat's own template names the policy for
 `logs-*` (`setup.template.settings` in `deploy/filebeat/filebeat.yml`). The
 index being written is never deleted, so a round being played keeps its
-records; a result or debrief read later is the round's record in the store
+records; a result read later is the round's record in the store
 (`RoundRecord`), never Elasticsearch. A store from before 2026-12-15 whose
 `commands-N` is a plain index keeps it, unmanaged, until a replace starts
 Elasticsearch empty (`docs/DECISIONS.md` 2026-12-15 "Elasticsearch deletes
