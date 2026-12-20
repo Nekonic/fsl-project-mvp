@@ -336,6 +336,25 @@ describe("Range", () => {
   });
 
 
+  it("shows the pool's refusal beside the slots it could still read", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/staff/range/pool/") {
+        return new Response(JSON.stringify({ errors: [{ path: "", code: "range_unavailable", params: { retry_after: 5 } }] }),
+          { status: 503, headers: { "Content-Type": "application/json" } });
+      }
+      if (url === "/api/staff/range/") {
+        return json({ slots: [{ slot: 1, wargame: "w1", allocation: 7, refill: { state: "idle", reason: "" } }] });
+      }
+      if (url === "/api/staff/wargames/") return json([]);
+      return new Promise<Response>(() => undefined);
+    }));
+    const page = render(<Range params={{}} />);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("error.range_unavailable")));
+    expect(page.container.textContent).toContain(t("allocation.name", { allocation: 7 }));
+    expect(page.container.textContent).not.toContain(t("range.servers_reading"));
+  });
+
   it("links a slot's allocation to its range page", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
