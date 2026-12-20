@@ -24,6 +24,11 @@ def example_targets() -> dict[str, dict]:
     return {wargame: document["document"] for wargame, document in example_documents()}
 
 
+def pytest_configure(config):
+    config.addinivalue_line("markers", "waits_for_the_range_s_logs: the judge and a close ask Elasticsearch whether "
+                            "the range's logs reached the end, as live")
+
+
 def pytest_sessionstart(session):
     from sandbox import targets
 

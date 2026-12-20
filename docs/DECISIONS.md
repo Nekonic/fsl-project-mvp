@@ -18422,7 +18422,9 @@ through the changed wait.
 Wave 1 of the restructure, tests only; no product file changes.
 
 - `platform/tests/conftest.py` stubs `lifecycle.logs_caught_up` as true for every test that uses the store, unless
-  the test is marked `waits_for_the_range_s_logs` (registered in `platform/pytest.ini`). Eleven tests in
+  the test is marked `waits_for_the_range_s_logs` (registered by the conftest's `pytest_configure`, not in
+  `platform/pytest.ini`, which `bin/select-tests` counts as range-facing: there it named all 35 acceptance modules
+  for this change, which reaches none). Eleven tests in
   `tests/training/round` closed an allocation or judged a round with no Elasticsearch to ask, so each slept the 30 s
   judge delay out in 5 s steps. The five tests in `test_deadlines.py` that relay the range's logs through a fake
   Elasticsearch carry the marker, and their fixture `relayed` refuses to run in a test without it. A marker rather
