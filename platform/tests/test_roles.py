@@ -299,6 +299,22 @@ def test_kali_audits_the_learner_s_execs_and_keeps_no_command_log_of_its_own():
     assert "ExecStart=/usr/local/libexec/command-heartbeat" in text("kali/command-heartbeat.service")
 
 
+def test_kali_ships_auditd_s_own_log_and_not_its_syslog_plugin_s_lines():
+    script = text("kali/install.sh")
+    shipper = text("kali/command-shipper.conf")
+    sealed = script.split("sealed_for_snapshot() {", 1)[1].split("\n}", 1)[0]
+
+    assert shipper.splitlines()[:2] == [
+        'module(load="imfile")',
+        'input(type="imfile" File="/var/log/audit/audit.log" Tag="audisp-syslog" Facility="user" Severity="info")'], (
+        "user-orders #241: audisp-syslog 4.2.1 cuts a record that crosses its 16 KiB buffer's end in two, and the "
+        "shipper's filter drops both halves, so 3 of 400 commands lost their SYSCALL; auditd's log keeps each whole")
+    assert "freshStartTail" not in shipper, "a slot's first boot reads its new audit.log from the start"
+    assert "printf 'active = no\\n" in script, "the plugin's lines would come again beside the log's, some cut"
+    assert "rm -f /var/log/audit/audit.log /var/log/audit/audit.log.* /var/spool/rsyslog/imfile-state:*" in sealed, (
+        "the image keeps neither the bake's audit log nor imfile's place in it")
+
+
 def test_architecture_names_every_audit_key_kali_ships():
     lines = (ROOT / "docs/ARCHITECTURE.md").read_text(encoding="utf-8").splitlines()
     start = next(at for at, line in enumerate(lines) if line.startswith("- auditd가 남기는 키는"))

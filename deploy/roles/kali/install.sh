@@ -52,7 +52,7 @@ commands_audited_for() {
   install -d -m 0755 /usr/local/libexec
   install -m 0755 command-heartbeat /usr/local/libexec/command-heartbeat
   install -m 0755 command-mark /usr/local/libexec/command-mark
-  printf 'active = yes\ndirection = out\npath = %s\ntype = always\nargs = LOG_INFO\nformat = string\n' \
+  printf 'active = no\ndirection = out\npath = %s\ntype = always\nargs = LOG_INFO\nformat = string\n' \
     "$(command -v audisp-syslog)" > /etc/audit/plugins.d/syslog.conf
   sed "s/@router@/$ROUTER/" command-shipper.conf > /etc/rsyslog.d/60-commands.conf
   sed -i 's/^\$RepeatedMsgReduction on$/$RepeatedMsgReduction off/' /etc/rsyslog.conf
@@ -81,6 +81,7 @@ first_boot_updates_done() {
 
 sealed_for_snapshot() {
   cloud-init clean --logs
+  rm -f /var/log/audit/audit.log /var/log/audit/audit.log.* /var/spool/rsyslog/imfile-state:*
   : > /etc/machine-id
 }
 
