@@ -961,9 +961,9 @@ platform's follow-ups onto timers and box notices (rounds 1764-1782, w1).
   of 81.9 ms (51.5 ms before), `round_read` took 51 ms (median 49 ms before)
   and the defence alert read 188 ms.
 - In the same runs 2 of kali's 487 EXECVE records arrived cut after `argc=2`,
-  so a login shell's `id -u` showed as a command `'' ''`. Where they are cut
-  was not found; `sandbox/attacker.py` drops a record that lost its arguments
-  when its program is a login start program.
+  so a login shell's `id -u` showed as a command `'' ''`. `sandbox/attacker.py`
+  drops a record that lost its arguments when its program is a login start
+  program. The cause is kali's audisp-syslog, below.
 
 ## The infra sent lines out of order after a collector outage (2026-12-16)
 
@@ -1030,3 +1030,53 @@ target `-0.000 s` (first sync 22:15:01.56Z, ready 22:15:02.98Z). Asked
 straight against the platform's chrony at 22:16:17Z: kali -1.9 ms, waf
 -0.8 ms, infra -0.8 ms, target -0.8 ms, all 4 following 10.31.0.12 (the
 platform's `cr-mgmt`) with `NTPSynchronized=yes`.
+
+## Kali's command record lost records audisp-syslog cut in two (2026-12-20)
+
+user-orders #241. A record is not cut at an argument: it is cut at a byte, and
+both halves are then dropped or kept on kali itself.
+
+1. **audisp-syslog splits a record into two syslog messages.** Kali's auditd
+   is 1:4.2.1-1.3 (`dpkg -l auditd libauplugin1`; `apt-cache policy auditd`
+   offers nothing newer from `kali-last-snapshot`). Its `auplugin_fgets`
+   compacts its 16 KiB buffer only when the buffer is already full on entry; a
+   read that fills the tail mid-line hands out the start of the line as a whole
+   record and the rest as the next one. Upstream fixed it in v4.2.2 ("Fix
+   auplugin_fgets partial-line boundary handling", 2026-09-26); Debian sid has
+   1:4.2.2-1, Kali and Debian forky still 4.2.1. Built locally from Debian's
+   4.2.1-1.3 source with audisp-syslog's loop, 8000 records written to a pipe
+   came out as 8029, 29 of them cut; the 4.2.2 file gave 8000 and none.
+2. **kali's rsyslog filter drops what was cut.** `command-shipper.conf` sends a
+   line only if it holds `type=EXECVE`, or `type=SYSCALL` with one of the keys.
+   A `SYSCALL` cut before its `key=` and the tail of any cut record (no
+   `type=` at all) stay on kali. So a cut `SYSCALL` loses the whole command,
+   and a cut `EXECVE` keeps `argc=` and loses the arguments after the cut.
+   Nothing after kali cuts: the infra relay, Filebeat (`max_message_size:
+   4MiB`), the `kali_audit` processors and the parser pass the line whole.
+
+Measured on one w1 range (allocation 2010, slot 1), the `kali` account running
+`/bin/echo alpha beta gamma delta epsilon <n>` 400 times, 0.05 s apart:
+`/var/log/audit/audit.log` held all 400 `EXECVE` records whole; audisp-syslog's
+journal held 9394 records of which 49 were cut (34 `SYSCALL`, 11 `PROCTITLE`,
+2 `PATH`, 2 `USER_START`) and 63 lines with no `type=`. In `commands-1` all 400
+`EXECVE` documents were whole and 3 had no `SYSCALL`; `attacker.shipped` gave
+397 of the 400 commands. For one of them, serial `1797736223.000:235`,
+audit.log has the whole `SYSCALL` (`comm="echo" ... key="commands"`), the
+journal has it ending at `comm="` and a separate line starting `echo"
+exe="/usr/bin/echo" ... key="commands"`, and Elasticsearch has only its
+`EXECVE`. In the store's `commands-*` since 2026-12-15, 56 of 2589 heartbeat
+events have an `EXECVE` with no `SYSCALL` (serial 145 nine times and 187 seven
+times, the same place in each boot's record stream), one `EXECVE` is cut at
+`a0="/bi` and one at `msg=audit(17`; none of the 580 other commands lost its
+`SYSCALL`.
+
+The fix reads auditd's own log instead: rsyslog's `imfile` takes
+`/var/log/audit/audit.log` under the tag `audisp-syslog`, so the shipper's
+filter, the infra relay and Filebeat stay as they are, and the syslog plugin is
+set `active = no`. Applied by hand on the same kali (plugin off, `kill -HUP`
+auditd, rsyslog restarted) the same 400 commands gave 400 whole `SYSCALL` and
+`EXECVE` pairs in `commands-1` and 400 commands from `attacker.shipped`; the
+enrichment separator arrived as `#035`, which `ENRICHMENT` splits; a heartbeat
+was stamped 5-9 ms after its exec and ingested 0.07-1.1 s later; after `kill
+-USR1` rotated the log, 5 more commands arrived. The change is on branch
+`r241` (`deploy/roles/kali/`), waiting for a kali rebake.
