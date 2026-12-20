@@ -1022,6 +1022,29 @@ def test_a_start_opens_the_slot_s_connections_first_and_answers_running_without_
     kibana_may_finish.set()
 
 
+def test_the_kibana_thread_closes_its_own_database_connection_and_an_in_line_prepare_leaves_the_caller_s_open(
+        monkeypatch, settings):
+    from types import SimpleNamespace
+
+    prepared, closed, finished = [], [], threading.Event()
+    monkeypatch.setattr(service.kibana_gate, "prepare_kibana",
+                        lambda one, again=True: prepared.append((one.pk, threading.current_thread().name)))
+
+    def close():
+        closed.append(threading.current_thread().name)
+        finished.set()
+
+    monkeypatch.setattr(service, "connection", SimpleNamespace(close=close))
+    settings.READ_IN_BACKGROUND = False
+    service.prepare_kibana_apart(SimpleNamespace(pk=7))
+    settings.READ_IN_BACKGROUND = True
+    service.prepare_kibana_apart(SimpleNamespace(pk=8))
+
+    assert finished.wait(5), "the kibana thread left its database connection open"
+    assert prepared == [(7, threading.current_thread().name), (8, "kibana-8")]
+    assert closed == ["kibana-8"]
+
+
 def test_the_round_clock_starts_once_the_range_is_set_up_not_at_the_start_request(
         monkeypatch, cloud, allocation, problem, learner):
     from scoring import baseline as referee
