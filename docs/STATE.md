@@ -233,13 +233,19 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
   is worked out at judge time from every recorded action, the loss time unchanged. The boot clock
   check (`sandbox/stack_plan.py`) allows the score's whole 100 ms slack, so two VMs can sit 200 ms
   apart; tightening it below the slack follows the range work of user-orders #226.
-- 3r, the default of 1 ready range is not cut at the slots less one: the staff raise stops there, but a
-  new wargame takes 1 unchecked, so once the wargames with a passed version at 1 number as many as the
-  slots the pool takes every slot, and with more a press of one with no ready range answers
-  `range_quota_full` while idle ready ranges of the others stand. Cutting the counts in the fill was
-  built and taken out (`docs/DECISIONS.md` 2026-12-21, "Every wargame keeps 1 range ready"): the unit
-  fixture of 2 slots with w1 and w2 ready is over that cut. Today 2 wargames stand on 4 slots. Which
-  wargames keep a range when they outnumber the slots waits for the user's rule.
+- 3r, a press never takes the idle ready range of another wargame whose count is above 0 (the
+  "One Heat stack per allocation" rule in `docs/DECISIONS.md`), so one wargame opens at most the slots
+  less the ranges the other wargames keep ready. With w1 and w2 at the default 1 on 4 slots, a 4th
+  w1 press answers `range_quota_full` while w2's ready range stands idle; with w2 at 0 it builds over
+  that stack (`test_a_wargame_opens_at_most_the_slots_less_the_ranges_the_other_wargames_keep_ready`).
+  `bin/acceptance` runs one worker per slot, so a 4th w1 worker waits in `test/plays.py`'s room loop
+  (up to `ROOM_WAIT`, 3600 s) until a w1 range closes. The default of 1 is also not cut at the slots
+  less one: the staff raise stops there, but a new wargame takes 1 unchecked, so once the wargames with
+  a passed version at 1 number as many as the slots the pool takes every slot. Cutting the counts in
+  the fill was built and taken out (`docs/DECISIONS.md` 2026-12-21, "Every wargame keeps 1 range
+  ready"): the unit fixture of 2 slots with w1 and w2 ready is over that cut. Today 2 wargames stand on
+  4 slots. Whether a press with no slot left may take another wargame's ready range, and which
+  wargames keep a range when they outnumber the slots, wait for the user's rule.
 - The platform VM's containers do not come back by themselves: none of the six compose services
   sets `restart:` (`RestartPolicy=no` on the VM), and the startup sweep that arms every timer from
   the store runs once (`deadlines.start` and `swept` log "the startup sweep failed" and never try

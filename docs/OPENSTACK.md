@@ -3007,6 +3007,9 @@ at the slots less one when staff raise one, so a taken range always has a place
 for its refill; only a wargame with a passed version counts. A new wargame's
 default of 1 is not checked against that cap: once the passed wargames at 1
 number as many as the slots, the pool takes every slot (`docs/STATE.md` backlog).
+A press never takes the idle ready range of another wargame whose count is
+above 0, so one wargame opens at most the slots less the ranges the others keep
+ready: 3 on this cloud's 4 slots with w1 and w2 at 1.
 Taking a ready range starts its refill at once (after the response); the
 pool is filled one fill at a time, also after a close, a count change, a passed
 check (an imported version reaches the pool only once its check passes), a build or delete ending, a platform start and every

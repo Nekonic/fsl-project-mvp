@@ -120,6 +120,15 @@ def test_the_ready_counts_come_in_wargame_number_order_so_w10_comes_after_w2(db,
     assert list(wargames.ready_counts()) == ["w2", "w10"]
 
 
+def test_a_wargame_opens_at_most_the_slots_less_the_ranges_the_other_wargames_keep_ready(
+        as_learner, cloud, make_user):
+    cloud.slots, cloud.missing = 4, {3, 4}
+    opened = [allocations.open_allocation(make_user(f"pressed{one}"), "w1") for one in range(3)]
+
+    refused(as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json"), 503, "range_quota_full")
+    assert sorted(one.slot for one in opened) == [1, 3, 4] and cloud.in_slot(2).stood == "w2"
+    keep_ready({"w1": 1})
+    assert pressed(as_learner, "w1")["slot"] == 2, "a wargame keeping no range ready gives its idle stack up"
 
 
 def test_taking_a_ready_range_starts_its_refill_at_once(as_learner, cloud):
