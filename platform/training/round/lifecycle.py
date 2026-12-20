@@ -19,7 +19,6 @@ from cr.changes import Changes
 from cr.config import configured, site_name
 from domain import round_rules
 from domain.scoring.fall import TIMED_BY
-from domain.scoring.objectives import MISSED_REASONS
 from domain.round_rules import BOT, HUMAN, AllocationState, Matchup, Phase, RoundState
 from sandbox import service as sandbox
 from sandbox import terminals

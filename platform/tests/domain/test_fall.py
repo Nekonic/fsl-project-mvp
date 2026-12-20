@@ -11,12 +11,7 @@ from domain.scoring.fall import (
     fall_of,
     values_held,
 )
-from domain.scoring.objectives import (
-    ORIGIN_SPENT_AFTER_LOSS,
-    VERSION_AFTER_LOSS,
-    Attempt,
-    breaches,
-)
+from domain.scoring.objectives import Attempt, breaches
 from domain.types import RESPONSE_ORIGIN, RESPONSE_VERSION, ActionRecord, ObjectiveRecord, ResponseRecord, SentRequest
 
 UTC9 = timezone(timedelta(hours=9))
@@ -121,8 +116,7 @@ def test_round_1628_a_block_after_the_data_left_is_no_response():
     fall, breach = round_1628([waf_on, denied])
 
     assert fall.at == clock(0, 35, 12)
-    assert (breach.responded, breach.response_seconds) == (False, None)
-    assert [one.why for one in breach.missed] == [VERSION_AFTER_LOSS, ORIGIN_SPENT_AFTER_LOSS]
+    assert (breach.responded, breach.response_seconds, breach.response) == (False, None, None)
 
 
 def test_round_1628_turned_around_a_deny_before_the_data_left_is_a_response():

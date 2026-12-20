@@ -5,7 +5,6 @@ from training.models import ENDED_BY_ROLES, MATCHUPS, MISTAKE_KINDS, NOTE_KINDS,
 from training.round import bot_runs, lifecycle
 
 STATES = [("", ""), ("open", "open"), ("joinable", "joinable")]
-MISSED_REASONS = [(why, why) for why in lifecycle.MISSED_REASONS]
 TIMED_BY = [(rule, rule) for rule in lifecycle.TIMED_BY]
 RESPONSE_KINDS = [(kind, kind) for kind in lifecycle.RESPONSE_KINDS]
 SPENT_BY = [(by, by) for by in lifecycle.SPENT_BY]
@@ -205,18 +204,6 @@ class ScoreQuery(serializers.Serializer):
     correlation = serializers.ChoiceField(choices=CORRELATIONS, required=False)
 
 
-class MissedResponse(serializers.Serializer):
-    why = serializers.ChoiceField(choices=MISSED_REASONS)
-    at = serializers.DateTimeField(allow_null=True)
-    ip = serializers.CharField(allow_null=True)
-    version = serializers.IntegerField(allow_null=True)
-    by = serializers.ChoiceField(choices=SPENT_BY, allow_null=True, default=None)
-    refused_attack = serializers.BooleanField(allow_null=True, default=None)
-    attacks = serializers.IntegerField(allow_null=True, default=None)
-    attacks_refused = serializers.IntegerField(allow_null=True, default=None)
-    version_at = serializers.DateTimeField(allow_null=True, default=None)
-
-
 class ResponseEarned(serializers.Serializer):
     kind = serializers.ChoiceField(choices=RESPONSE_KINDS)
     at = serializers.DateTimeField()
@@ -238,7 +225,6 @@ class LostObjective(serializers.Serializer):
     detected_by = serializers.CharField(allow_null=True, default=None)
     detected_by_rule = serializers.CharField(allow_null=True, default=None)
     window_origins = serializers.ListField(child=serializers.CharField(), default=list)
-    missed = MissedResponse(many=True, default=list)
     responded_by = ResponseEarned(allow_null=True, default=None)
     first_action_at = serializers.DateTimeField(allow_null=True, default=None)
     fell_at = serializers.DateTimeField(allow_null=True, default=None)

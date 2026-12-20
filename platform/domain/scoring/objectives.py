@@ -19,17 +19,6 @@ from domain.types import (
 )
 
 SHORTEST_RESPONSE_SECONDS = 1
-NO_ACTIONS = "no_actions"
-ORIGIN_SPENT_AFTER_LOSS = "origin_spent_after_loss"
-OTHER_ORIGIN_SPENT = "other_origin_spent"
-VERSION_BEFORE_ALERT = "version_before_alert"
-VERSION_BEFORE_ATTACK = "version_before_attack"
-VERSION_DID_NOT_REFUSE = "version_did_not_refuse"
-VERSION_DENY_NOT_MET = "version_deny_not_met"
-VERSION_NOT_REPLAYED = "version_not_replayed"
-VERSION_AFTER_LOSS = "version_after_loss"
-MISSED_REASONS = (NO_ACTIONS, ORIGIN_SPENT_AFTER_LOSS, OTHER_ORIGIN_SPENT, VERSION_BEFORE_ALERT, VERSION_BEFORE_ATTACK,
-                  VERSION_DID_NOT_REFUSE, VERSION_DENY_NOT_MET, VERSION_NOT_REPLAYED, VERSION_AFTER_LOSS)
 CLOCK_SKEW = timedelta(milliseconds=100)
 NO_SLACK = timedelta(0)
 
@@ -49,19 +38,6 @@ class Attempt:
 
 
 @dataclass(frozen=True)
-class Missed:
-    why: str
-    at: datetime | None = None
-    ip: str | None = None
-    version: int | None = None
-    by: str | None = None
-    refused_attack: bool | None = None
-    attacks: int | None = None
-    attacks_refused: int | None = None
-    version_at: datetime | None = None
-
-
-@dataclass(frozen=True)
 class Breach:
     key: str
     name: str
@@ -73,7 +49,6 @@ class Breach:
     penalty: bool = False
     window_actions: int = 0
     window_origins: tuple[str, ...] = ()
-    missed: tuple[Missed, ...] = ()
     response: ResponseRecord | None = None
     first_action_at: datetime | None = None
 
@@ -183,11 +158,6 @@ def attack_markers(inside: Sequence[Attempt], replayed: frozenset[str]) -> set[s
     return {attempt.marker for attempt in inside if attempt.malicious and attempt.marker in replayed}
 
 
-def the_attack(inside: Sequence[Attempt]) -> set[str]:
-    alerted = {attempt.marker for attempt in inside if attempt.detected and attempt.marker}
-    return alerted or {attempt.marker for attempt in inside if attempt.malicious and attempt.marker}
-
-
 def refused_the_attack(response: ResponseRecord, inside: Sequence[Attempt]) -> bool:
     needed = attack_markers(inside, response.replayed)
     if needed:
@@ -215,77 +185,10 @@ def window_origins(inside: Sequence[Attempt]) -> tuple[str, ...]:
     return tuple(sorted({attempt.source_ip for attempt in inside if attempt.source_ip}))
 
 
-def missed_version(response: ResponseRecord, achieved_at: datetime, after: datetime,
-                   inside: Sequence[Attempt]) -> str | None:
-    if response.at >= achieved_at:
-        return VERSION_AFTER_LOSS
-    if response.at < inside[0].started_at:
-        return VERSION_BEFORE_ATTACK
-    refused = refused_the_attack(response, inside)
-    if response.at < after and refused:
-        return VERSION_BEFORE_ALERT
-    if refused:
-        return None
-    if response.denies & {attempt.source_ip for attempt in inside}:
-        return VERSION_DENY_NOT_MET
-    attack = the_attack(inside)
-    return VERSION_NOT_REPLAYED if attack and not attack & response.replayed else VERSION_DID_NOT_REFUSE
-
-
-def missed_origin(response: ResponseRecord, achieved_at: datetime, origins: set[str | None]) -> str | None:
-    if response.source_ip in origins:
-        return ORIGIN_SPENT_AFTER_LOSS if response.at >= achieved_at else None
-    return OTHER_ORIGIN_SPENT if response.at < achieved_at else None
-
-
-def attacks_passed(response: ResponseRecord, inside: Sequence[Attempt]) -> dict[str, int]:
-    needed = attack_markers(inside, response.replayed)
-    return {"attacks": len(needed), "attacks_refused": len(needed & response.refused)}
-
-
-def missed_responses(achieved_at: datetime, inside: Sequence[Attempt],
-                     responses: Sequence[ResponseRecord], answered_at: datetime | None = None) -> tuple[Missed, ...]:
-    if not inside:
-        return (Missed(NO_ACTIONS),)
-    origins = {attempt.source_ip for attempt in inside if attempt.source_ip}
-    after = first_alert(inside) or inside[0].started_at
-    found: list[Missed] = []
-    for response in sorted(responses, key=lambda one: one.at):
-        if answered_at is not None and response.at >= answered_at:
-            break
-        if a_deny(response):
-            why = missed_origin(response, achieved_at, origins)
-        elif response.kind == RESPONSE_VERSION:
-            why = missed_version(response, achieved_at, after, inside)
-        else:
-            why = None
-        if why is None or (why == ORIGIN_SPENT_AFTER_LOSS and any(one.why == why for one in found)):
-            continue
-        spent = response.kind == RESPONSE_ORIGIN
-        deny = deny_of(response, responses) if spent else None
-        found.append(Missed(why, response.at, response.source_ip if spent else None,
-                            (deny.version if deny else None) if spent else response.version,
-                            response.by if spent else None,
-                            refused_the_attack(response, inside) if why == VERSION_BEFORE_ATTACK else None,
-                            **({} if spent else attacks_passed(response, inside)),
-                            version_at=deny.at if deny else None))
-    return one_line_per_deny(found, responses)
-
-
 def deny_of(spend: ResponseRecord, responses: Sequence[ResponseRecord]) -> ResponseRecord | None:
     setting = [response for response in responses if response.kind == RESPONSE_VERSION
                and spend.source_ip in response.denies and response.at <= spend.at + CLOCK_SKEW]
     return max(setting, key=lambda response: response.at, default=None)
-
-
-def only_a_deny(response: ResponseRecord) -> bool:
-    return response.kind == RESPONSE_VERSION and bool(response.denies) and not response.refused
-
-
-def one_line_per_deny(found: list[Missed], responses: Sequence[ResponseRecord]) -> tuple[Missed, ...]:
-    spent_by_version = {one.version for one in found if one.ip is not None and one.version is not None}
-    folded = {response.version for response in responses if only_a_deny(response)} & spent_by_version
-    return tuple(one for one in found if one.ip is not None or one.version not in folded)
 
 
 def seconds_to_answer(inside: Sequence[Attempt], answered: ResponseRecord | None) -> int | None:
@@ -317,8 +220,6 @@ def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt
                 detection_ids=tuple(one for attempt in inside for one in attempt.detection_ids),
                 window_actions=len(inside),
                 window_origins=window_origins(inside),
-                missed=missed_responses(objective.achieved_at, inside, responses,
-                                        answered.at if answered is not None else None),
                 response=answered,
                 first_action_at=inside[0].started_at if inside else None,
             )

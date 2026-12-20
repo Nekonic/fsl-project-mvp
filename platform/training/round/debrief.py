@@ -20,7 +20,6 @@ from cr.config import configured
 from domain import missions
 from domain.scoring.correlate import DetectionIndex
 from domain.scoring.metrics import access_refusal, alerted_requests, request_cells, request_of, sent_to, waf_entry
-from domain.scoring.objectives import ORIGIN_SPENT_AFTER_LOSS, VERSION_AFTER_LOSS
 from domain.traffic import readable_path
 from domain.types import ACTION_ORIGIN_REQUEST, ENGINE_IDS, ENGINE_WAF, ActionRecord, DetectionRecord, SentRequest
 from sandbox import crs
@@ -1106,20 +1105,11 @@ def bot_lines(found: Round) -> list[dict]:
     return lines
 
 
-BLOCKED_AFTER_THE_FALL = frozenset({VERSION_AFTER_LOSS, ORIGIN_SPENT_AFTER_LOSS})
-
-
-def blocked_after(objective: dict) -> dict | None:
-    if objective.get("responded"):
-        return None
-    return next((one for one in objective.get("missed") or () if one.get("why") in BLOCKED_AFTER_THE_FALL), None)
-
-
 def objective_marks(score: dict) -> list[dict]:
     return [{"key": one["key"], "name": one["name"], "detected": one["detected"], "responded": one["responded"],
              "response_seconds": one["response_seconds"], "penalty": one["penalty"],
              "first_action_at": one.get("first_action_at"), "fell_at": one.get("fell_at"),
-             "timed_by": one.get("timed_by"), "blocked_after": blocked_after(one)}
+             "timed_by": one.get("timed_by")}
             for one in score["objectives"]["lost"]]
 
 

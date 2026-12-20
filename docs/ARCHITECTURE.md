@@ -779,9 +779,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   (WAF 임시 설정의 `nginx -t`) 라운드의 정상 케이스를 빠짐없이 시험해 하나도 막지 않아야 통과임(`passed`, 걸린
   케이스는 `failed_benign`, probes가 없는 정상 케이스는 `untested_benign`). 정상 요청이 없는 라운드는 막으면 안 되는 요청이 없으므로 받아들여지기만
   하면 통과임. 결과(`RuleTest.result`)는 저장만 하고
-  이벤트로는 내보내지 않음. API로 나가는 것은 점수의 잃은 목표마다 `missed`(복기는 그중 하나를 `blocked_after`로)가
-  대응으로 세지 않은 WAF 버전마다 싣는, 재생에서 다시 보낸 공격 수와 막은 수(`attacks`, `attacks_refused`)뿐이고 화면은
-  이 수를 보이지 않음. 버전의 `tested`와 `same_as_tested`(저장만 함, 버전 목록 API에 없음), 대응 O의 근거(`rules.applied`)가 이것을 씀.
+  이벤트로도 API로도 내보내지 않음. 잃은 목표마다 대응으로 세지 않은 응답과 그 이유(`missed`)는 2026-12-21에 판정에서
+  삭제함(user-orders #242). 그 전에 저장된 기록은 그 값을 그대로 담고 있지만 API와 화면은 읽지 않음. 버전의 `tested`와 `same_as_tested`(저장만 함, 버전 목록 API에 없음), 대응 O의 근거(`rules.applied`)가 이것을 씀.
   예전 테스트는 그 뒤에 온 공격을 재생하지 않았으므로 버전마다 새로 돌림.
   reload를 받은 라운드 작업(`reloads.waf_reloaded`)은 replay를 라운드마다 하나씩 돌리고 scratch가 바쁘면 기다림.
   최종 판정(`lifecycle.judge_late`)은 아직 테스트가 없는 터미널 버전을 먼저 돌리고(`rules.versions_replayed`), 다른
@@ -901,8 +900,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - `fell_at`, `submitted_at`, `timed_by`: 목표를 잃은 시각(데이터가 나간 시각), loot 제출 시각, 그 시각을 정한 규칙
   (`answer`, `action`, `submission`, `check`; 이 값이 생기기 전에 저장된 점수와 손실, penalty 손실은 null). 결과 표는
   `fell_at`을 탈취 시각 열에 보임. 복기는 목표 행을 `fell_at`에, 탈취 데이터 제출 행을 `submitted_at`에 두고, loot 목표 행
-  아래에 그 시각이 무엇인지와, 대응 X일 때 데이터가 나간 뒤에 온 첫 WAF 버전이나 deny(`missed`의 `version_after_loss`,
-  `origin_spent_after_loss`, 복기 `objectives[].blocked_after`)를 씀.
+  아래에 그 시각이 무엇인지 씀.
 - `free_actions`: 자유 행동을 출발지별로.
 - 케이스마다 TP, FP, FN, TN으로 나누는 점수는 없음(2026-11-29). 정상 케이스는 룰 테스트의 통과 조건으로만 씀.
 - 출발지 요청: edge 요청 기록에서 라운드 시작부터 끝까지 이 라운드의 공격 출발지(현재 출발지와 소진된 출발지 모두, `Origin` 행)에서 온

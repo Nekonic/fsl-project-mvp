@@ -1492,7 +1492,7 @@ def test_a_loss_sits_at_the_moment_its_data_left_and_the_submission_at_its_own_t
     assert (mark["fell_at"], mark["timed_by"]) == (dumped.isoformat(), "answer")
 
 
-def test_a_mark_names_the_first_block_that_came_after_the_data_left():
+def test_a_mark_from_a_score_that_still_carries_missed_reasons_keeps_its_marks_and_names_no_reason():
     score = {"objectives": {"lost": [
         {"key": "a", "name": "A", "detected": True, "responded": False, "response_seconds": None, "penalty": False,
          "fell_at": AT.isoformat(), "timed_by": "answer",
@@ -1505,6 +1505,6 @@ def test_a_mark_names_the_first_block_that_came_after_the_data_left():
 
     marks = {one["key"]: one for one in debrief.objective_marks(score)}
 
-    assert marks["a"]["blocked_after"] == {"why": "version_after_loss", "at": (AT + timedelta(seconds=38)).isoformat(),
-                                           "version": 2}
-    assert marks["b"]["blocked_after"] is None
+    assert [(one["key"], one["detected"], one["responded"], one["response_seconds"]) for one in marks.values()] == [
+        ("a", True, False, None), ("b", True, True, 4)]
+    assert not any("blocked_after" in one or "missed" in one for one in marks.values())

@@ -138,6 +138,29 @@ def test_the_score_of_a_kept_round_is_read_from_its_record_without_scoring_the_a
                                            for one in kept.score["objectives"]["kept"]] != []
 
 
+def test_a_record_kept_before_the_missed_reasons_went_shows_its_marks_without_them(
+        as_learner, allocation, learner, other, monkeypatch):
+    found = service.start_round(pvp(allocation, other, learner))
+    service.end_round(found, "ended_by_operator")
+    kept = records.keep(Round.objects.get(pk=found.pk))
+    lost = {"key": "board-auth-user-admin", "name": "A", "detected": True, "responded": False,
+            "response_seconds": None, "attributed_marker": None, "penalty": False, "window_origins": ["5.188.10.10"],
+            "missed": [{"why": "version_after_loss", "at": "2026-12-04T13:36:40+00:00", "ip": None, "version": 2,
+                        "by": None}]}
+    RoundRecord.objects.filter(pk=kept.pk).update(score={**kept.score, "objectives": {
+        **kept.score["objectives"], "lost": [lost]}})
+    monkeypatch.setattr(service, "score", lambda *given, **named: pytest.fail("scored again"))
+
+    answered = as_learner.get(f"/api/rounds/{found.pk}/score/")
+
+    assert answered.status_code == 200, answered.content
+    [shown] = answered.json()["objectives"]["lost"]
+    assert (shown["key"], shown["detected"], shown["responded"], shown["window_origins"]) == (
+        "board-auth-user-admin", True, False, ["5.188.10.10"])
+    assert "missed" not in shown
+    assert RoundRecord.objects.get(pk=kept.pk).score["objectives"]["lost"][0]["missed"][0]["why"] == "version_after_loss"
+
+
 def test_the_record_list_leaves_the_kept_score_and_debrief_unread(allocation, learner, other):
     found = service.start_round(pvp(allocation, other, learner))
     service.end_round(found, "ended_by_operator")

@@ -59,8 +59,8 @@ def test_round_1628_a_waf_version_and_a_deny_after_the_data_left_are_no_response
 
     [lost] = service.score(found, [run, refused], [], responses=responses).shown()["objectives"]["lost"]
 
-    assert (lost["responded"], lost["response_seconds"]) == (False, None)
-    assert [one["why"] for one in lost["missed"]] == ["version_after_loss", "origin_spent_after_loss"]
+    assert (lost["responded"], lost["response_seconds"], lost["responded_by"]) == (False, None, None)
+    assert "missed" not in lost
     assert (datetime.fromisoformat(lost["fell_at"]), datetime.fromisoformat(lost["submitted_at"]),
             lost["timed_by"]) == (DUMP_ENDED, SUBMITTED, BY_ANSWER)
 

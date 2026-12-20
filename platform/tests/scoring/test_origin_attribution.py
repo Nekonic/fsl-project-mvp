@@ -65,8 +65,8 @@ def test_a_limit_req_spend_of_the_attacking_origin_earns_no_response(w1_target):
 
     lost = service.score(found, actions, [], responses=spent).shown()["objectives"]["lost"]
 
-    assert [(one["key"], one["responded"], one["responded_by"], one["missed"]) for one in lost] == [
-        ("board-auth-user-admin", False, None, [])], "user 2026-12-08 \"deny만 대응 O (추천)\""
+    assert [(one["key"], one["responded"], one["responded_by"]) for one in lost] == [
+        ("board-auth-user-admin", False, None)], "user 2026-12-08 \"deny만 대응 O (추천)\""
 
 
 def test_loot_submitted_from_a_new_origin_minutes_after_the_dumping_origin_was_denied_is_answered(w1_target):
@@ -84,8 +84,7 @@ def test_loot_submitted_from_a_new_origin_minutes_after_the_dumping_origin_was_d
     [lost] = service.score(found, dump + browse, alerts, correlation="window",
                            responses=denied).shown()["objectives"]["lost"]
 
-    assert (lost["detected"], lost["responded"], lost["window_origins"], lost["missed"]) == (
-        True, True, [ORIGIN], [])
+    assert (lost["detected"], lost["responded"], lost["window_origins"]) == (True, True, [ORIGIN])
     assert lost["response_seconds"] == 120.0
 
 

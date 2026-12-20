@@ -8,7 +8,7 @@ from typing import Any
 from domain.scoring.correlate import correlate
 from domain.scoring.fall import BY_ACTION, BY_ANSWER, BY_SUBMISSION, capped, fall_of
 from domain.scoring.metrics import OriginActivity, folded_into_page_loads, free_actions
-from domain.scoring.objectives import Missed, attempts, attribute, breaches, deny_of
+from domain.scoring.objectives import attempts, attribute, breaches, deny_of
 from domain.types import RESPONSE_ORIGIN, ActionRecord, DetectionRecord, ObjectiveRecord, ResponseRecord
 from scoring.baseline import by_loot, declared, values_of
 from scoring.baseline import tiers as loot_tiers
@@ -36,7 +36,6 @@ class LostObjective:
     detected_by: str | None = None
     detected_by_rule: str | None = None
     window_origins: tuple[str, ...] = ()
-    missed: tuple[dict[str, Any], ...] = ()
     responded_by: dict[str, Any] | None = None
     first_action_at: datetime | None = None
     fell_at: datetime | None = None
@@ -59,7 +58,7 @@ class RoundScore:
     def shown(self) -> dict[str, Any]:
         return {
             "objectives": {"lost": [{**vars(one), "window_origins": list(one.window_origins),
-                                     "missed": list(one.missed), **{name: stamp(getattr(one, name)) for name in STAMPS}}
+                                     **{name: stamp(getattr(one, name)) for name in STAMPS}}
                                     for one in self.lost], "kept": [vars(one) for one in self.kept]},
             "free_actions": {"by_origin": [{**vars(origin), "spent_at": origin.spent_at.isoformat()
                                             if origin.spent_at else None} for origin in self.free_actions]},
@@ -107,13 +106,6 @@ def first_detection(detection_ids: Sequence[str], detections: Sequence[Detection
     return min((one for one in detections if one.detection_id in counted), key=lambda one: one.timestamp, default=None)
 
 
-def missed_shown(missed: Missed) -> dict[str, Any]:
-    return {"why": missed.why, "at": missed.at.isoformat() if missed.at else None, "ip": missed.ip,
-            "version": missed.version, "by": missed.by, "refused_attack": missed.refused_attack,
-            "attacks": missed.attacks, "attacks_refused": missed.attacks_refused,
-            "version_at": missed.version_at.isoformat() if missed.version_at else None}
-
-
 def response_shown(response: ResponseRecord | None, responses: Sequence[ResponseRecord] = ()) -> dict[str, Any] | None:
     if response is None:
         return None
@@ -144,7 +136,6 @@ def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[De
                                  detected_by=firsts[breach.key].signature if firsts[breach.key] else None,
                                  detected_by_rule=firsts[breach.key].rule or None if firsts[breach.key] else None,
                                  window_origins=breach.window_origins,
-                                 missed=tuple(missed_shown(one) for one in breach.missed),
                                  responded_by=response_shown(breach.response, responses),
                                  first_action_at=breach.first_action_at, fell_at=fell_at(rows[breach.key]),
                                  submitted_at=rows[breach.key].submitted_at,

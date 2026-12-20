@@ -44,7 +44,7 @@ def test_the_score_is_what_was_taken_and_the_free_actions(w1_target):
         "lost": [{"key": "board-auth-user-admin", "name": "게시판 관리자 계정 탈취", "detected": True,
                   "responded": True, "response_seconds": 10.0, "attributed_marker": SQLI,
                   "penalty": False, "window_actions": 1, "detected_by": "ET WEB SQL Injection",
-                  "detected_by_rule": "1", "window_origins": [rounds.ATTACKER_IP], "missed": [],
+                  "detected_by_rule": "1", "window_origins": [rounds.ATTACKER_IP],
                   "responded_by": {"kind": "waf_version", "at": (AT - timedelta(seconds=10)).isoformat(),
                                    "ip": None, "by": None, "version": 2, "version_at": None},
                   "first_action_at": (AT - timedelta(seconds=20)).isoformat(), "fell_at": AT.isoformat(),
@@ -69,7 +69,7 @@ def test_an_objective_lost_with_no_response_is_marked_detected_and_unanswered(w1
     assert (unanswered.lost[0].detected, unanswered.lost[0].responded) == (True, False)
 
 
-def test_an_unanswered_loss_names_the_waf_version_whose_test_did_not_refuse_the_attack(w1_target):
+def test_a_waf_version_whose_test_did_not_refuse_the_attack_is_no_response_on_the_result(w1_target):
     actions = attack_and_customer()
     found = lost_admin(w1_target)
     alerts = [rounds.detection("d1", AT - timedelta(seconds=19), marker=SQLI, signature="ET WEB SQL Injection")]
@@ -78,9 +78,7 @@ def test_an_unanswered_loss_names_the_waf_version_whose_test_did_not_refuse_the_
 
     [lost] = service.score(found, actions, alerts, responses=let_through).shown()["objectives"]["lost"]
 
-    assert lost["missed"] == [{"why": "version_did_not_refuse", "at": (AT - timedelta(seconds=10)).isoformat(),
-                               "ip": None, "version": 2, "by": None, "refused_attack": None,
-                               "attacks": 1, "attacks_refused": 0, "version_at": None}]
+    assert (lost["responded"], lost["response_seconds"], lost["responded_by"]) == (False, None, None)
 
 
 def test_an_objective_lost_unseen_and_unanswered_is_marked_neither(w1_target):
@@ -212,7 +210,7 @@ def test_a_detected_loss_names_the_first_alert_that_counted_for_it(w1_target):
     assert (unseen.detected, unseen.detected_by) == (False, None)
 
 
-def test_a_version_live_before_the_attack_says_on_the_result_that_it_did_not_stop_the_attack(w1_target):
+def test_a_version_live_before_the_attack_is_no_response_on_the_result(w1_target):
     actions = attack_and_customer()
     found = lost_admin(w1_target)
     alerts = [rounds.detection("d1", AT - timedelta(seconds=19), marker=SQLI, signature="ET WEB SQL Injection")]
@@ -220,10 +218,8 @@ def test_a_version_live_before_the_attack_says_on_the_result_that_it_did_not_sto
 
     [lost] = service.score(found, actions, alerts, responses=earlier).shown()["objectives"]["lost"]
 
-    assert lost["missed"] == [{"why": "version_before_attack", "at": (AT - timedelta(seconds=40)).isoformat(),
-                               "ip": None, "version": 2, "by": None, "refused_attack": False,
-                               "attacks": 0, "attacks_refused": 0, "version_at": None}], (
-        "review r22 A3: round 946 said only that version 2 came before the attack")
+    assert (lost["responded"], lost["response_seconds"], lost["responded_by"]) == (False, None, None), (
+        "review r22 A3: round 946: version 2 went live before the attack")
 
 
 def test_a_loss_answered_by_a_deny_names_the_version_that_set_it_and_when_it_went_live(w1_target):

@@ -39,20 +39,12 @@ export interface TimelineRow {
   [field: string]: unknown;
 }
 
-interface BlockedAfter {
-  why: string;
-  at?: string | null;
-  version?: number | null;
-  ip?: string | null;
-}
-
 interface ObjectiveMark {
   key: string;
   detected: boolean;
   responded: boolean;
   response_seconds?: number | null;
   timed_by?: string | null;
-  blocked_after?: BlockedAfter | null;
 }
 
 const TIMED_BY_LOOT = new Set(["answer", "action", "submission"]);
@@ -60,12 +52,6 @@ const TIMED_BY_LOOT = new Set(["answer", "action", "submission"]);
 function timedByLines(row: TimelineRow): string[] {
   const timed = text(row, "timed_by");
   return TIMED_BY_LOOT.has(timed) ? [tFor("debrief.timed_by", timed)] : [];
-}
-
-export function blockedAfterText(objective: ObjectiveMark): string {
-  const late = objective.blocked_after;
-  if (objective.responded || !late || !TIMED_BY_LOOT.has(objective.timed_by ?? "")) return "";
-  return tFor("debrief.blocked_after", late.why, { at: clockSeconds(late.at), version: late.version ?? "", ip: late.ip ?? "" });
 }
 
 const LANES = ["attack", "defence"] as const;
@@ -426,15 +412,11 @@ export function respondedText(objective: ObjectiveMark): string {
 
 function ObjectiveMarks({ mark: objective, pending }: { mark: ObjectiveMark | undefined; pending: boolean }) {
   if (!objective || pending) return null;
-  const late = blockedAfterText(objective);
   return (
-    <>
-      <Parts items={[
-        <Text tone={objective.detected ? "info" : undefined}>{t("objective.detected", { mark: mark(objective.detected) })}</Text>,
-        <Text tone={objective.responded ? "info" : undefined}>{respondedText(objective)}</Text>,
-      ]} />
-      {late && <Text small>{late}</Text>}
-    </>
+    <Parts items={[
+      <Text tone={objective.detected ? "info" : undefined}>{t("objective.detected", { mark: mark(objective.detected) })}</Text>,
+      <Text tone={objective.responded ? "info" : undefined}>{respondedText(objective)}</Text>,
+    ]} />
   );
 }
 

@@ -731,8 +731,6 @@
   "debrief.timed_by.answer": "제출한 값을 가져온 공격에서 막히지 않은 마지막 요청이 끝난 시각",
   "debrief.timed_by.action": "제출 전 막히지 않은 마지막 공격 요청이 끝난 시각",
   "debrief.timed_by.submission": "탈취 데이터를 제출한 시각",
-  "debrief.blocked_after.version_after_loss": "데이터가 나간 뒤 {at}에 WAF 버전 {version} 적용함",
-  "debrief.blocked_after.origin_spent_after_loss": "데이터가 나간 뒤 {at}에 출발지 IP {ip} deny함",
   "debrief.fact.tool": "도구",
   "debrief.fact.times": "{count}건",
   "debrief.fact.status": "응답 코드",
