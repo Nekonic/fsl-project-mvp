@@ -140,6 +140,7 @@ SLOT_TAG = "cr.slot={slot}"
 WARGAME_TAG = "cr.wargame="
 DIGEST_TAG = "cr.digest="
 CONTROL = "control"
+BUILT_FIRST = "target"
 STACK_PARAMETERS = ("key_name", "control_network", "control_group", "senders_group")
 
 
@@ -187,9 +188,17 @@ def template(plan: stack_plan.Plan, availability_zone: str = "") -> dict:
     parameters.update({f"{kind}_{role}": {"type": "string"} for kind in ("image", "flavor") for role in roles})
     parameters.update({f"group_{lan.name}": {"type": "string"} for lan in plan.lans})
     resources: dict[str, dict] = {}
+    leading = [node for node in plan.nodes if node.role == BUILT_FIRST]
+    leading_lans = {port.lan for node in leading for port in node.ports}
+    leading_ports = [_port_name(port) for node in leading for port in node.ports]
+    leading_subnets = [f"subnet_{lan.name}_{at}" for lan in plan.lans if lan.name in leading_lans
+                       for at in range(len(lan.cidrs))]
+    after_leading_ports = {"depends_on": leading_ports} if leading_ports else {}
+    after_leading_subnets = {"depends_on": leading_subnets} if leading_subnets else {}
     for lan in plan.lans:
         resources[f"net_{lan.name}"] = {"type": "OS::Neutron::Net", "properties": {
-            "name": f"{prefix}-{lan.name}", "tags": _tags(plan, lan=lan.name)}}
+            "name": f"{prefix}-{lan.name}", "tags": _tags(plan, lan=lan.name)},
+            **({} if lan.name in leading_lans else after_leading_subnets)}
         for at, cidr in enumerate(lan.cidrs):
             resources[f"subnet_{lan.name}_{at}"] = {"type": "OS::Neutron::Subnet", "properties": {
                 "name": f"{prefix}-{lan.name}-{at}", "network": {"get_resource": f"net_{lan.name}"},
@@ -200,7 +209,8 @@ def template(plan: stack_plan.Plan, availability_zone: str = "") -> dict:
             control_groups.append({"get_param": "senders_group"})
         resources[f"port_{node.name}_{CONTROL}"] = {"type": "OS::Neutron::Port", "properties": {
             "name": f"{prefix}-{node.name}-{CONTROL}", "network": {"get_param": "control_network"},
-            "security_groups": control_groups, "tags": _tags(plan, node=node.name, lan=CONTROL)}}
+            "security_groups": control_groups, "tags": _tags(plan, node=node.name, lan=CONTROL)},
+            **({} if node in leading else after_leading_ports)}
         for port in node.ports:
             properties = {
                 "name": f"{prefix}-{node.name}-{port.lan}", "network": {"get_resource": f"net_{port.lan}"},
@@ -216,8 +226,10 @@ def template(plan: stack_plan.Plan, availability_zone: str = "") -> dict:
             "name": f"{prefix}-{node.name.removeprefix('cr-')}",
             "image": {"get_param": f"image_{node.role}"}, "flavor": {"get_param": f"flavor_{node.role}"},
             "key_name": {"get_param": "key_name"}, "config_drive": True,
-            "networks": [{"port": {"get_resource": f"port_{node.name}_{CONTROL}"}}]
-            + [{"port": {"get_resource": _port_name(port)}} for port in node.ports],
+            "networks": [{"network": {"get_param": "control_network"},
+                          "port": {"get_resource": f"port_{node.name}_{CONTROL}"}}]
+            + [{"network": {"get_resource": f"net_{port.lan}"}, "port": {"get_resource": _port_name(port)}}
+               for port in node.ports],
             "user_data_format": "RAW", "user_data": node.user_data,
             "metadata": {"cr_slot": str(plan.slot), "cr_node": node.name, "cr_wargame": plan.wargame},
         }

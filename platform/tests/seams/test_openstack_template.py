@@ -130,9 +130,96 @@ def test_every_server_boots_its_role_s_image_and_flavor_from_parameters_with_a_c
         role = planned().node(name.removeprefix("server_")).role
         assert server["image"] == {"get_param": f"image_{role}"} and server["flavor"] == {"get_param": f"flavor_{role}"}
         assert server["config_drive"] is True and server["user_data_format"] == "RAW"
-        assert server["networks"][0] == {"port": {"get_resource": f"port_{name.removeprefix('server_')}_control"}}
+        assert server["networks"][0] == {"network": {"get_param": "control_network"},
+                                         "port": {"get_resource": f"port_{name.removeprefix('server_')}_control"}}
         assert server["metadata"]["cr_slot"] == "3"
     assert set(stack["parameters"]) >= {f"image_{role}" for role in stack_plan.ROLES}
+
+
+def references(value):
+    if isinstance(value, dict):
+        if "get_resource" in value:
+            yield value["get_resource"]
+        for inner in value.values():
+            yield from references(inner)
+    elif isinstance(value, list):
+        for inner in value:
+            yield from references(inner)
+
+
+def closure(direct, name):
+    waited, pending = set(), [name]
+    while pending:
+        for found in direct(pending.pop()) - waited:
+            waited.add(found)
+            pending.append(found)
+    return waited
+
+
+def named(resource):
+    return set(references(resource["properties"])) | set(resource.get("depends_on") or ())
+
+
+def heat_creates_after(stack, name):
+    resources = stack["resources"]
+    subnets = {subnet: properties["network"] for subnet, properties in of_type(stack, "OS::Neutron::Subnet").items()}
+
+    def direct(held):
+        resource = resources[held]
+        found = named(resource)
+        if resource["type"] == "OS::Nova::Server":
+            for entry in resource["properties"]["networks"]:
+                found |= {subnet for subnet, network in subnets.items() if entry.get("network") in (None, network)}
+        if resource["type"] == "OS::Neutron::Port":
+            found |= {subnet for subnet, network in subnets.items() if network == resource["properties"]["network"]}
+        return found
+
+    return closure(direct, name)
+
+
+def heat_validates_after(stack, name):
+    resources = stack["resources"]
+    subnets = set(of_type(stack, "OS::Neutron::Subnet"))
+
+    def direct(held):
+        resource = resources[held]
+        found = named(resource)
+        if resource["type"] == "OS::Nova::Server" or (
+                resource["type"] == "OS::Neutron::Port" and "get_resource" in resource["properties"]["network"]):
+            found |= subnets
+        return found
+
+    return closure(direct, name)
+
+
+def test_every_server_names_the_network_of_each_port_so_heat_holds_it_only_for_its_own_subnets(stack):
+    ports = of_type(stack, "OS::Neutron::Port")
+    for name, server in of_type(stack, "OS::Nova::Server").items():
+        for entry in server["networks"]:
+            assert entry["network"] == ports[entry["port"]["get_resource"]]["network"], name
+
+
+def test_heat_builds_the_target_s_server_from_its_own_lan_alone_and_everything_else_after_it(stack):
+    plan = planned(stack["description"].split(": ")[1])
+    [target] = [node for node in plan.nodes if node.role == "target"]
+    lans = {port.lan for port in target.ports}
+    own_ports = {f"port_{target.name}_{lan}" for lan in lans}
+    subnets = {name for name, subnet in of_type(stack, "OS::Neutron::Subnet").items()
+               if subnet["network"]["get_resource"].removeprefix("net_") in lans}
+
+    assert heat_creates_after(stack, f"server_{target.name}") == (
+        own_ports | {f"port_{target.name}_control"} | {f"net_{lan}" for lan in lans} | subnets)
+    for name in of_type(stack, "OS::Nova::Server"):
+        if name != f"server_{target.name}":
+            assert own_ports <= heat_creates_after(stack, name), name
+    for lan in plan.lans:
+        if lan.name not in lans:
+            assert subnets <= heat_creates_after(stack, f"net_{lan.name}"), lan.name
+
+
+def test_heat_s_validation_finds_no_cycle_where_it_counts_every_lan_port_and_server_as_needing_every_subnet(stack):
+    for name in stack["resources"]:
+        assert name not in heat_validates_after(stack, name), name
 
 
 def test_every_port_and_network_carries_its_slot_and_each_lan_port_its_fixed_ip(stack):
