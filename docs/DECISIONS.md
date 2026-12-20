@@ -75,7 +75,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - A bot's own messages (its text, calls and refusals) are shown to staff only; the learner's debrief shows the bot's actions and its intent lines. An intent line sits only on a row the bot started itself, never on a stop the platform made. (2026-12-03)
 - After a safeguard stop the bot's session is replaced by a fresh one, whether or not that session carried on, at most three times a run; a bot refused in every session gets no more messages and the round runs to its end. (2026-12-03)
 - A bot's intent note is no free text: one line per debrief row of its own actions, named by the row's id, on what it meant that action to do; the launcher hands and keeps only its own action rows (never an objective, the round's end or an alert line), and the debrief shows each line beside its row, dropping one that holds a digit, a counted word, a result word or a word no row shows. (2026-12-03)
-- Kali's command record: auditd records every program of the learner's sessions except each shell's own start-up and ships it off the box at once; a shell that does not mark its prompt shows as `commands.unmarked`; a process is a boot, a session and a pid. The commands enter no score. (2026-12-01)
+- Kali's command record: auditd records every program of the learner's sessions except each shell's own start-up and ships it off the box at once; a shell that does not mark its prompt shows as `commands.unmarked`; a process is a boot, a session and a pid. The commands enter no score. (2026-12-01) kali's rsyslog reads auditd's own `audit.log` with `imfile`; auditd's syslog plugin is off. (2026-12-20)
 - A learner's own PC reaches the range only through the round's kali, by the account's WireGuard profile or by the SSH config the access page shows (a jump through the platform to kali with a SOCKS forward), and that traffic leaves under kali's current origin. (2026-11-24)
 - The access page gives the target as an address, not a hosts line. (2026-11-25)
 - The attack console has no attack case list, for a learner or for staff; the attack case API (`attack_cases`, `attack_fire_case`) stays for the bots and the acceptance checks. (2026-12-13)
@@ -17928,3 +17928,28 @@ only its end, and `bin/verify` itself printed only the last 40 lines of a failin
 
 Test: `test_a_refused_dev_push_keeps_the_whole_verify_output_in_a_file_and_names_the_failing_tests` in
 `platform/tests/test_guardrails.py` (fails on the hook before this change: no file is written).
+
+## 2026-12-20 — Kali ships auditd's own log, not audisp-syslog's lines
+
+user-orders #241: "kali EXECVE 기록이 argc=2 뒤에서 잘리는 곳을 못 찾음". The cut is in audisp-syslog 1:4.2.1-1.3,
+the version Kali ships: its `auplugin_fgets` hands out a record that crosses the end of its 16 KiB buffer as two
+lines, and kali's rsyslog filter drops the half with no `type=` and a `SYSCALL` half with no `key=`. On a w1 range 3
+of 400 commands of the `kali` account lost their `SYSCALL` and so the whole command; in the store since 2026-12-15,
+56 of 2589 heartbeats. Upstream fixed it in v4.2.2, which only Debian sid has (`docs/TROUBLESHOOTING.md`, the entry of
+2026-12-20, has the measurements).
+
+- **rsyslog reads `/var/log/audit/audit.log` with `imfile`, tagged `audisp-syslog`.** auditd writes the file line
+  buffered, so each line reaches rsyslog whole. The tag keeps the shipper's filter, the infra relay's
+  `$programname` test and Filebeat as they are, so only the kali image changes. Measured by hand on the same kali:
+  400 of 400 commands, a heartbeat stamped 5-9 ms after its exec, the enrichment separator as `#035`, records
+  shipped on after auditd rotated the log.
+- **The syslog plugin is written `active = no`**, so no record comes twice, once whole and once cut.
+- **The image holds no audit log and no `imfile` place.** `sealed_for_snapshot` removes both; a slot's first boot
+  reads its new `audit.log` from the start, so auditd's start and rule loads arrive as before.
+- Rejected: auditd 4.2.2 from Debian sid, which mixes a foreign suite into the Kali bake; `audisp-af_unix` or
+  `audisp-remote`, which read their input with the same `auplugin_fgets`. When Kali ships 4.2.2 the plugin could
+  come back; nothing needs it.
+
+Test: `test_kali_ships_auditd_s_own_log_and_not_its_syslog_plugin_s_lines` in `platform/tests/test_roles.py` (fails
+on the role files before this change). Images baked before this change keep the plugin; the cut stays until kali is
+rebaked.
