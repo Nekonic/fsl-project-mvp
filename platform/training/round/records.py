@@ -132,5 +132,5 @@ def record(record_id: int, user) -> RoundRecord:
 
 
 def kept_score(found: Round) -> dict | None:
-    kept = RoundRecord.objects.filter(round_number=found.pk).exclude(score=None).values_list("score", flat=True).first()
+    kept = RoundRecord.objects.filter(round_number=found.pk, score__isnull=False).values_list("score", flat=True).first()
     return kept or None

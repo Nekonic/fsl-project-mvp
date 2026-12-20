@@ -138,6 +138,21 @@ def test_the_score_of_a_kept_round_is_read_from_its_record_without_scoring_the_a
                                            for one in kept.score["objectives"]["kept"]] != []
 
 
+def test_a_record_kept_with_no_score_gives_no_kept_score_and_asks_django_for_no_json_null(allocation, learner, other):
+    import warnings
+
+    found = service.start_round(pvp(allocation, other, learner))
+    service.end_round(found, "ended_by_operator")
+    kept = records.keep(Round.objects.get(pk=found.pk))
+    RoundRecord.objects.filter(pk=kept.pk).update(score=None)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert records.kept_score(found) is None
+    RoundRecord.objects.filter(pk=kept.pk).update(score={"objectives": {"lost": [], "kept": []}})
+    assert records.kept_score(found) == {"objectives": {"lost": [], "kept": []}}
+
+
 def test_a_record_kept_before_the_missed_reasons_went_shows_its_marks_without_them(
         as_learner, allocation, learner, other, monkeypatch):
     found = service.start_round(pvp(allocation, other, learner))
