@@ -18669,9 +18669,13 @@ start with the build's state, the boxes heard from and its hold on the target (`
 stood, ready said by infra, kali, waf, holding up to 30 s on the target`), its end with its seconds and the state it
 left, the next step's due time each time the slot's timer is armed, the first time the platform finds a box set up
 (`cr-waf is set up`), and any OpenStack call that took 5 s or more, with its verb, path and seconds
-(`sandbox/openstack.py`, `SLOW_CALL_SECONDS`). A repeat of run 2 shows in `docker logs cr-platform` which of the
-three it was. `tests/training/round/test_notices.py` holds the lines of one build from the press to idle, and
-`tests/seams/test_openstack_connect.py` a slow read and a timed-out one.
+(`sandbox/openstack.py`, `SLOW_CALL_SECONDS`). Since the refresh of 04:06 the notice line also gives how long after
+its box stamped it the platform heard it (`slot 1: the waf said ready, 0.02 s after its box stamped it`): the relay
+on the infra keeps the RFC 5424 time each box's rsyslog put on the line, so a notice held on the way shows apart from
+a box that said ready late. A repeat of run 2 shows in `docker logs cr-platform` which of the three it was, as long
+as the box clocks agree. `tests/training/round/test_notices.py` holds the lines of one build from the press to idle,
+`tests/seams/test_notices.py` the stamp a relayed line carries, and `tests/seams/test_openstack_connect.py` a slow
+read and a timed-out one.
 
 Measured after the refresh of 2026-12-21 03:12 (UTC+9): r49-joiner pressed w1 eight times in a row and w2 once, with
 no range kept ready and nothing else building on com01, each range closed after it was ready (allocations
@@ -18693,4 +18697,7 @@ came 5.2-7.7 s after the last notice. In p6 and p8 the last notice came while a 
 running; that step finished its two slot reads, and the held step that ran after it read the slot twice more and
 configured it before looking for the target's file, so the range was ready 1.16 and 1.30 s after the file against
 0.14-0.44 s in the other six w1 presses. Stacks left Heat's list 16.1-19.6 s after each close, and the platform's
-log since the refresh holds no warning or error line.
+log since the refresh holds no warning or error line. One w1 press after the 04:06 refresh (allocation 2079): ready in
+112.25 s, and the three lines read kali 0.01 s, infra 0.00 s and WAF 0.02 s after the box stamped it, the same as
+its journal against the platform's log. The controller's API logs of run 2's window were not read: this work had
+no route to the controller.
