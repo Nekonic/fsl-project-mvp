@@ -708,7 +708,7 @@ Glance holds three kinds of image:
 | `compute.base_image` (e.g. `ubuntu-24.04`) | the stock `noble-server-cloudimg-amd64.img`, checksum verified, uploaded as is (below) | `bin/cloud init`, once |
 | the Kali base | Kali's Generic Cloud image (`kali-linux-<ver>-cloud-genericcloud-amd64.tar.xz`), converted and uploaded once **[unverified]** | by hand, once |
 | `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1` (**(this cloud)** since 2026-12-20 `cr-kali-bake16`, `cr-waf-bake21`, `cr-infra-bake17`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot, by `bin/bake` (below) | `bin/bake`, once per bake |
-| each wargame's target image (**(this cloud)** `w1-board-v7`, `w2-corp-v6`) | baked by `docs/WARGAME-GUIDE.md` on a builder VM, then a Nova snapshot; its id goes in `image` of the wargame's document (a new version through the staff API) | by hand, once per bake |
+| each wargame's target image (**(this cloud)** `w1-board-v8`, `w2-corp-v6`) | baked by `docs/WARGAME-GUIDE.md` on a builder VM, then a Nova snapshot; its id goes in `image` of the wargame's document (a new version through the staff API) | by hand, once per bake |
 
 The platform VM installs or writes every package, tool, key and setting at
 boot from the base image. The range VMs boot from the baked images with no
@@ -2716,7 +2716,7 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
 | `kali` | `cr-kali-bake1` (**(this cloud)** see §3.6): Kali with `kali-linux-headless` and the tools | `kali` with passwordless sudo, by the attack player's web terminal and its jump grant (§3.5) |
 | `waf` | `cr-waf-bake1` (**(this cloud)** see §3.6): Ubuntu, nginx 1.24, ModSecurity 3.0.16, CRS 4.25.1 | the defence player as `analyst`, by web terminal and its jump grant (§3.7) |
 | `infra` | `cr-infra-bake1` (**(this cloud)** see §3.6): Ubuntu, nginx (the sites' TLS edge), nftables, Suricata (`jasonish/suricata`, pinned by digest), rsyslog, the customers program (§3.8) | the defence player as `analyst`, by the IDS terminal and its jump grant (§3.10) |
-| `target` | the wargame's own image, `image` in its stored document (**(this cloud)** `w1-board-v7`, `w2-corp-v6`), baked by `docs/WARGAME-GUIDE.md` | none |
+| `target` | the wargame's own image, `image` in its stored document (**(this cloud)** `w1-board-v8`, `w2-corp-v6`), baked by `docs/WARGAME-GUIDE.md` | none |
 
 - The subnets have DHCP off and no gateway, and no Neutron router stands on any
   of the stack's LANs. Every port has a fixed IP and keeps port security; the VMs boot with a config drive, whose

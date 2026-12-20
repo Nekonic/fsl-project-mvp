@@ -175,11 +175,34 @@ def test_the_w1_image_starts_the_board_without_the_migrate_and_seed_its_bake_ran
     board = yaml.safe_load((REPO / "wargames" / "w1" / "image" / "compose.yaml").read_text())["services"]["board"]
     entrypoint = (REPO / "apps" / "board" / "entrypoint.sh").read_text().splitlines()
     guide = (REPO / "docs" / "WARGAME-GUIDE.md").read_text(encoding="utf-8")
+    initialised = "sudo docker compose -f compose.yaml -f compose.init.yaml up -d --wait --wait-timeout 600 board-db\n"
     seeded = "sudo docker compose run --rm board sh -c 'python manage.py migrate --noinput && python manage.py seed'\n"
 
     assert board["command"] == next(line for line in entrypoint if line.startswith("exec gunicorn ")).split()[1:]
     assert {"python manage.py migrate --noinput", "python manage.py seed"} <= set(entrypoint)
-    assert guide.index(seeded) < guide.index("sudo docker compose up -d --wait --wait-timeout 600", guide.index(seeded))
+    assert guide.index(initialised) < guide.index(seeded) < guide.index(
+        "sudo docker compose up -d --wait --wait-timeout 600\n", guide.index(seeded))
+
+
+def test_the_w1_database_starts_mysqld_without_the_image_entrypoint_which_only_the_bake_s_first_start_runs():
+    image = REPO / "wargames" / "w1" / "image"
+    database = yaml.safe_load((image / "compose.yaml").read_text())["services"]["board-db"]
+    initial = yaml.safe_load((image / "compose.init.yaml").read_text())["services"]["board-db"]
+
+    assert database["user"] == "mysql" and database["entrypoint"] == ["mysqld"] and "environment" not in database
+    assert "--skip-log-bin" in database["command"]
+    assert initial["entrypoint"] == ["docker-entrypoint.sh"] and initial["command"] == ["mysqld", *database["command"]]
+    assert {"MYSQL_DATABASE", "MYSQL_USER", "MYSQL_PASSWORD"} <= set(initial["environment"])
+
+
+def test_the_w1_board_answers_its_health_check_through_curl_which_its_image_installs():
+    board = yaml.safe_load((REPO / "wargames" / "w1" / "image" / "compose.yaml").read_text())["services"]["board"]
+    installed = (REPO / "apps" / "board" / "Dockerfile").read_text()
+
+    assert board["healthcheck"]["test"][0] == "CMD-SHELL"
+    assert "curl -s -o /dev/null -w '%{http_code}'" in board["healthcheck"]["test"][1]
+    assert board["healthcheck"]["test"][1].endswith('" = 200 ]')
+    assert re.search(r"apt-get install[^&]*\bcurl\b", installed) and "purge" not in installed
 
 
 def test_the_w1_reset_keeps_the_seed_password_of_every_account_it_names():
@@ -263,18 +286,18 @@ def unit_of(path: Path) -> dict[str, list[str]]:
     return found
 
 
-@pytest.mark.parametrize("wargame, unit, folder, web, database", [
-    ("w1", "board-up.service", "/opt/board", "board", "board-db"),
-    ("w2", "corp-up.service", "/opt/corp", "corp-wp", "corp-db"),
+@pytest.mark.parametrize("wargame, unit, folder, web, database, waited", [
+    ("w1", "board-up.service", "/opt/board", "board", "board-db", None),
+    ("w2", "corp-up.service", "/opt/corp", "corp-wp", "corp-db", {"corp-db": {"condition": "service_healthy"}}),
 ])
 def test_the_example_image_starts_its_site_once_from_a_unit_that_ends_before_cloud_final_and_waits_for_health(
-        wargame, unit, folder, web, database):
+        wargame, unit, folder, web, database, waited):
     image = REPO / "wargames" / wargame / "image"
     services = yaml.safe_load((image / "compose.yaml").read_text())["services"]
     declared = unit_of(image / "boot" / unit)
 
     assert not any("restart" in service for service in services.values())
-    assert services[web]["depends_on"] == {database: {"condition": "service_healthy"}}
+    assert services[web].get("depends_on") == waited and database in services
     assert all("healthcheck" in service for service in services.values())
     assert declared["Type"] == ["oneshot"] and declared["WorkingDirectory"] == [folder]
     assert declared["ExecStart"][:6] == ["/usr/bin/docker", "compose", "up", "-d", "--wait", "--wait-timeout"]

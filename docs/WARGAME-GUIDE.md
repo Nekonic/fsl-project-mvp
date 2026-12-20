@@ -220,9 +220,11 @@ ssh -i "$KEY" ubuntu@$ADDR 'ls /tmp/boot-time'
 서비스는 부팅만으로, 인터넷 없이 떠야 합니다. 띄우는 방식은 다음과 같습니다.
 
 - compose 방식. 예제 2개가 이 방식입니다. 서비스에 `restart:`를 두지 않고, 부팅 때 systemd 유닛 하나가
-  `docker compose up -d --wait`로 DB가 healthy가 된 뒤에 웹 서비스를 띄웁니다. Docker의 재시작 정책으로 띄우면
-  Docker가 `depends_on`을 보지 않고 모든 컨테이너를 한꺼번에 띄워, 웹 서비스가 DB를 못 찾고 죽었다가 다시 뜨기를
-  되풀이합니다(워게임 1에서 30~55초). `pull_policy: never`로 부팅 때 이미지를 받으러 나가지 않습니다.
+  `docker compose up -d --wait`로 컨테이너를 띄우고 모두 healthy가 될 때까지 기다립니다. 워게임 2는 DB가 healthy가
+  된 뒤에 웹 서비스를 띄우고(`depends_on`), 워게임 1은 둘을 함께 띄웁니다(2.3). Docker의 재시작 정책으로 띄우면
+  Docker가 `depends_on`을 보지 않고 모든 컨테이너를 한꺼번에 띄워, 시작할 때 DB가 있어야 하는 웹 서비스는 DB를 못
+  찾고 죽었다가 다시 뜨기를 되풀이합니다(게시판이 시작할 때마다 `migrate`를 돌리던 워게임 1에서 30~55초).
+  `pull_policy: never`로 부팅 때 이미지를 받으러 나가지 않습니다.
 - VM 설치 방식. apt나 설치 스크립트로 깔고 `sudo systemctl enable <서비스>`로 부팅 때 뜨게 합니다. 2.2,
   2.3을 건너뛰고 2.4로 갑니다.
 
@@ -303,10 +305,11 @@ cat /sys/class/net/$(ip route show default | awk '{ print $5; exit }')/mtu
 
 ```bash
 sudo install -d -m 0755 /opt/board
-sudo install -m 0644 /tmp/$W/compose.yaml /opt/board/compose.yaml
+sudo install -m 0644 /tmp/$W/compose.yaml /tmp/$W/compose.init.yaml /opt/board/
 echo "CR_IMAGE_TAG=$TAG" | sudo tee /opt/board/.env
 cd /opt/board
 sudo docker compose config --images | xargs -r -n1 sudo docker pull
+sudo docker compose -f compose.yaml -f compose.init.yaml up -d --wait --wait-timeout 600 board-db
 sudo docker compose run --rm board sh -c 'python manage.py migrate --noinput && python manage.py seed'
 sudo docker compose up -d --wait --wait-timeout 600
 sudo install -m 0644 /tmp/$W/boot/board-up.service /etc/systemd/system/board-up.service
@@ -319,9 +322,18 @@ sudo systemctl enable board-up.service
 여기서 한 번만 돌리고, 그 결과는 `board-db` 볼륨에 남아 이미지에 들어갑니다. range의 부팅에서는 컨테이너를 시작만
 합니다.
 
-`board-up.service`는 부팅 때 `/opt/board`에서 `docker compose up -d --wait`를 한 번 돌립니다. `board-db`가
-healthy가 된 뒤에 `board`를 띄우고, `board`까지 healthy가 되면 끝납니다. `Before=cloud-final.service`라 range는
-이 유닛이 끝난 뒤에 준비 완료가 됩니다.
+`board-db`도 MySQL 이미지의 entrypoint(`docker-entrypoint.sh`)를 건너뛰고 `mysqld`를 `mysql` 계정으로 바로
+띄웁니다. entrypoint는 볼륨이 비어 있을 때 DB와 `board` 계정을 만들고, 볼륨에 DB가 있어도 시작할 때마다 설정을
+확인하느라 `mysqld`를 띄우기 전에 2.7~5.2초를 씁니다(2026-12-21 작업용 VM의 재부팅 8번). 그래서 빈 볼륨에 DB를
+만드는 첫 시작만 `compose.init.yaml`을 겹쳐 entrypoint로 띄웁니다. 그 뒤의 `docker compose up`이 `board-db`를
+`compose.yaml`대로 다시 만들고, 볼륨의 DB는 그대로 씁니다. `--skip-log-bin`은 워게임 1이 쓰지 않는 binary log를
+끕니다.
+
+`board-up.service`는 부팅 때 `/opt/board`에서 `docker compose up -d --wait`를 한 번 돌립니다. `board-db`와
+`board`를 함께 띄우고, 둘 다 healthy가 되면 끝납니다. 게시판은 요청을 받을 때 DB에 붙으므로 DB보다 먼저 떠도
+죽지 않고, DB가 받기 전까지 health check만 실패합니다. `board`의 health check는 `curl`로 `/`가 200을 주는지
+봅니다. python으로 보면 확인할 때마다 인터프리터를 띄워, 부팅하는 동안 DB와 CPU를 나눠 씁니다.
+`Before=cloud-final.service`라 range는 이 유닛이 끝난 뒤에 준비 완료가 됩니다.
 
 `pull_policy: never`인 서비스는 `docker compose pull`이 건너뛰므로(`Skipped`) 이미지를 하나씩 `docker pull`로
 받습니다. 자기 서비스도 같은 방법으로 받습니다.
@@ -856,7 +868,7 @@ openstack image show "$NAME" -c id -f value
 | 이름 | 학습자가 문제 목록에서 보는 이름. 꼭 씀 | 커뮤니티 게시판 | 기업 사이트 | 커뮤니티 게시판 HTTPS |
 | 사용 기술 | 이름과 같이 보이는 한 줄. 비워도 됨 | Django, MySQL | WordPress, MySQL | Django, MySQL, nginx |
 | 설명 | 학습자가 읽는 사이트 소개. 비워도 됨 | 동네 커뮤니티 게시판 소개 2문장 | 기업 사이트와 플러그인 소개 | 비움 |
-| 이미지 | 6단계에서 만든 이미지. 클라우드의 `active` 이미지 목록에서 고름 | `w1-board-v7` | `w2-corp-v6` | `w3-board-v1` |
+| 이미지 | 6단계에서 만든 이미지. 클라우드의 `active` 이미지 목록에서 고름 | `w1-board-v8` | `w2-corp-v6` | `w3-board-v1` |
 | 포트 | WAF가 요청을 넘길 target의 포트. 2단계에서 서비스가 받는 포트 | 80 | 80 | 443 |
 | 사이트 주소 | 입력칸 없음. 번호로 정해짐. 저장 전에는 받을 번호로 보임 | `w1.range.fsl.aps.or.kr` | `w2.range.fsl.aps.or.kr` | `w3.range.fsl.aps.or.kr` |
 | 시작 IDS 룰 | 라운드가 시작할 때 IDS 센서가 가진 Suricata 룰. 한 줄에 룰 하나. 새 워게임은 비어 있음 | SQL 인젝션, XSS, 경로 트래버설 룰 4개 | WordPress 공격 룰 | 비움 |

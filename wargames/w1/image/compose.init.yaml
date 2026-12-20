@@ -1,0 +1,9 @@
+services:
+  board-db:
+    entrypoint: ["docker-entrypoint.sh"]
+    command: ["mysqld", "--innodb-rollback-segments=1", "--skip-log-bin"]
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: "board"
+      MYSQL_USER: "board"
+      MYSQL_PASSWORD: "board"

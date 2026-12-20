@@ -18844,3 +18844,66 @@ The review of wave 3 found five defects and six nits; each was read against the 
   `range_not_cloud` went; `bin/backup` drops `import tempfile`; the mock result, the mock round sequence and the
   score pane test drop `missed`; a staff range page test shows the pool's refusal beside the slots and fails when
   the notice is deleted; `play.system_prompt` loses its `driving_the_cli` flag, which both product callers set.
+
+## 2026-12-21 — w1's board-db and board start together, and board-db runs mysqld without the image's entrypoint (user-orders #226)
+
+**Changed.** `wargames/w1/image/compose.yaml` drops the board's `depends_on` on board-db's health, so `board-up.service`
+starts both containers at once and still waits until both answer healthy. The board connects to the database per
+request and nothing at import touches it (`apps/board/posts/apps.py`, `board/wsgi.py`), so started first it only fails
+its health checks until mysqld answers; it restarted 0 times on every boot below. board-db runs `mysqld` as `mysql`
+with `--skip-log-bin`: MySQL's `docker-entrypoint.sh` spent 2.7-5.2 s before mysqld started on each of eight builder
+reboots, though the volume already held the database, and w1 reads no binary log. The
+entrypoint now runs only on an empty volume, through `compose.init.yaml`, which the guide's step 2.3 lays over
+`compose.yaml` for board-db's first start before `migrate` and `seed`; the MYSQL_* variables moved there. The board's
+health check asks `curl` for a 200 on `/` instead of starting Python each second (0.19 s against 0.78 s a check on a
+warm builder). The image is `w1-board-v8`, sealed from a builder booted off `w1-board-v7` with only these files
+changed and the containers recreated; w1's version 9 names it and passed its check in 1072 s (31 lines).
+The from-scratch path ran once on that builder in a separate compose project with a fresh volume: 3 users, 16 posts,
+`@@log_bin` 0, `/` 200.
+
+**Builder, one VM alone, `board-up.service` from start to finished over two reboots each (s):**
+
+| files | board-up |
+|---|---|
+| `w1-board-v7` | 23.31, 23.18 |
+| started together | 20.44, 19.80 |
+| and gunicorn `--preload` | 21.34, 18.68 |
+| and mysqld without the entrypoint, `--skip-log-bin` | 17.69, 16.00 |
+| and the curl health check | 15.06, 14.80 |
+| the same without `--preload` | 16.14, 15.97 |
+| that with the entrypoint kept | 17.53, 17.17 |
+| the files committed (no `--preload`) | 16.30, 16.05 |
+
+`--preload` was left out: it bought about 1 s, but gunicorn then listens only once Django is imported (10.0-10.2 s after
+the container started, against 4.4-5.6 s), and the WAF's ready mark waits for the site's port. Two same-moment pairs on com01
+after a warm-up pair: board-up 39.36 against 23.48 s and 37.33 against 25.03 s, `cloud-final.service` active 69.6
+against 60.1 s and 70.1 against 59.2 s after the kernel's start; containerd and docker together took 2.0-3.1 s longer
+on the new image in both pairs.
+
+**Measured** by the rule: r49-joiner, no range kept ready for w1 or w2, nothing else on the cloud, slot 1, each closed
+before the next. Before is the last set on `w1-board-v7` (loop 4's disk-stats presses, product unchanged).
+
+| | before (12-21 04:45-06:26 UTC+9) | after (12-21 07:34-07:48 UTC+9) |
+|---|---|---|
+| w1 press to ready, s | 109.69, 111.56, 110.57 (median 110.57) | 109.91, 108.37, 108.22 (median 108.37) |
+| w2 press to ready, s (image unchanged) | 116.33, 116.82 | 111.18 |
+| w1 `board-up.service`, s | 35.72, 35.73, 38.77 | 28.49, 29.73, 28.93 |
+| w1 target containerd, s | 11.34, 11.56, 8.99 | 15.84, 15.31, 14.09 |
+| w1 target `board-up.service` starts, s after boot | 39.79, 41.42, 38.65 | 47.31, 45.17, 46.51 |
+| w1 target boot to its ready file, s | 80.2, 82.2, 81.4 | 80.4, 79.3, 79.3 |
+| w2 target boot to its ready file, s | 84.3, 86.3 | 84.2 |
+| w1 kali ready after the press, s | 90.7, 91.7, 92.7 | 84.0, 80.4, 81.2 |
+| w1 infra ready after the press, s | 95.1, 94.9, 93.3 | 101.8, 101.9, 99.6 |
+| w1 WAF ready after the press, s | 104.3, 105.7, 104.4 | 100.0, 98.4, 99.2 |
+| stack gone after the close, s | 17.65, 17.70, 16.29, 17.75, 19.11 | 16.17, 16.02, 16.31, 17.18 |
+
+Kept: the step it targets, w1's `board-up.service`, fell 6.8 s in the median and the press-to-ready median 2.2 s, so
+the total is not worse. The target's own boot fell only 2.1 s, about what the unchanged w2 target moved (0.1 and
+2.1 s): its containerd took 2.5-6.9 s longer, so board-up started 3.8-8.7 s later in the boot. Why is not known; the image
+holds the same Docker state as before (two containers, the two compose networks, 263 files under `/var/lib/docker`
+against 257), and the one VM of each booted side by side spent 5.0 against 3.3 s from containerd's start to its
+first log line, the binary's load. The WAF's ready mark, which waits for the site's port, came 4.3-7.3 s earlier;
+infra's came 4.5-8.6 s later, its docker taking 10.2-11.3 s against 5.5-6.5 s while the target's two containers
+start in the same seconds. The target is still the last VM: infra 6.0-8.4 s, the WAF 8.8-9.6 s and kali 25.7-27.5 s
+before it. `w1-board-v7` stays in Glance for a rollback (a new version naming it, then its check). Not run:
+acceptance on the new image.
