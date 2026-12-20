@@ -213,6 +213,27 @@ def test_each_ubuntu_image_boots_its_kernel_quietly_without_the_initramfs_and_wi
     assert order.index("kernel_line_trimmed") < order.index("first_boot_updates_done")
 
 
+CLOUD_INIT_STAGES = {"cloud-init-local.service": "local", "cloud-init.service": "network",
+                     "cloud-config.service": "config", "cloud-final.service": "final"}
+
+
+@pytest.mark.parametrize("role", ("waf", "infra"))
+def test_each_ubuntu_image_runs_cloud_init_in_one_process_behind_the_stage_units_the_slot_units_order_on(role):
+    script = text(f"{role}/install.sh")
+    body = function_body(script, "cloud_init_in_one_process")
+
+    assert "ExecStart=/usr/bin/cloud-init --all-stages" in text(f"{role}/cloud-init-main.service")
+    for unit, stage in CLOUD_INIT_STAGES.items():
+        assert f"ExecStart=sh -c 'echo \"start\" | nc -U /run/cloud-init/share/{stage}.sock | sh'" in text(f"{role}/{unit}")
+        assert unit in body
+    assert "systemd-networkd-wait-online" not in text(f"{role}/cloud-init.service"), (
+        "the network stage needs no network on a config drive; waiting for it cost 1.2-2.0 s on the ready path")
+    assert "After=network-online.target" in text(f"{role}/cloud-final.service")
+    assert "cloud-init.target.wants/cloud-init-main.service" in body
+    assert re.search(r"^installed [^\n]*\bnetcat-openbsd\b", script, re.M)
+    assert "After=network-online.target cloud-init.service" in text(f"{role}/slot-boot.service")
+
+
 @pytest.mark.parametrize("role", sorted(stack_plan.BOOTS))
 def test_every_unit_a_node_waits_on_before_it_reports_ready_is_one_its_image_installs_and_enables(role):
     script = text(f"{role}/install.sh")

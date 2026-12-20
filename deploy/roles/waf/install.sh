@@ -133,6 +133,12 @@ cloud_init_trimmed() {
   install -m 0644 cloud-init.cfg /etc/cloud/cloud.cfg.d/90-boot-time.cfg
 }
 
+cloud_init_in_one_process() {
+  install -m 0644 cloud-init-main.service cloud-init-local.service cloud-init.service cloud-config.service cloud-final.service /etc/systemd/system/
+  install -d -m 0755 /etc/systemd/system/cloud-init.target.wants
+  ln -sfn /etc/systemd/system/cloud-init-main.service /etc/systemd/system/cloud-init.target.wants/cloud-init-main.service
+}
+
 idle_units_masked() {
   install -d -m 0755 /etc/systemd/system
   for unit in $IDLE_AT_BOOT; do
@@ -153,7 +159,7 @@ sealed_for_snapshot() {
 }
 
 ubuntu_trimmed
-installed ca-certificates curl python3 nftables iproute2 nano less nginx rsyslog build-essential pkg-config libpcre2-dev zlib1g-dev libxml2-dev \
+installed ca-certificates curl python3 netcat-openbsd nftables iproute2 nano less nginx rsyslog build-essential pkg-config libpcre2-dev zlib1g-dev libxml2-dev \
   libyajl-dev libcurl4-openssl-dev liblmdb-dev libmaxminddb-dev
 nginx -V 2>&1 | grep -q "nginx/$NGINX "
 nginx -V 2>&1 | grep -q -- "--with-compat"
@@ -200,6 +206,7 @@ logs_emptied
 
 kernel_line_trimmed
 cloud_init_trimmed
+cloud_init_in_one_process
 idle_units_masked
 first_boot_updates_done
 sealed_for_snapshot

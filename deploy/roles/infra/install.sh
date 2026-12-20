@@ -83,6 +83,12 @@ cloud_init_trimmed() {
   install -m 0644 cloud-init.cfg /etc/cloud/cloud.cfg.d/90-boot-time.cfg
 }
 
+cloud_init_in_one_process() {
+  install -m 0644 cloud-init-main.service cloud-init-local.service cloud-init.service cloud-config.service cloud-final.service /etc/systemd/system/
+  install -d -m 0755 /etc/systemd/system/cloud-init.target.wants
+  ln -sfn /etc/systemd/system/cloud-init-main.service /etc/systemd/system/cloud-init.target.wants/cloud-init-main.service
+}
+
 idle_units_masked() {
   install -d -m 0755 /etc/systemd/system
   for unit in $IDLE_AT_BOOT; do
@@ -103,7 +109,7 @@ sealed_for_snapshot() {
 }
 
 ubuntu_trimmed
-installed nftables conntrack tcpdump iproute2 ethtool rsyslog docker.io python3 curl acl nginx openssl ca-certificates
+installed netcat-openbsd nftables conntrack tcpdump iproute2 ethtool rsyslog docker.io python3 curl acl nginx openssl ca-certificates
 
 printf 'net.ipv4.ip_forward = 1\nnet.ipv4.conf.all.rp_filter = 0\nnet.ipv4.conf.default.rp_filter = 0\n' > /etc/sysctl.d/60-edge.conf
 sysctl --system >/dev/null
@@ -140,6 +146,7 @@ systemctl enable rsyslog.service slot-boot.service sensor.service nginx.service
 
 kernel_line_trimmed
 cloud_init_trimmed
+cloud_init_in_one_process
 idle_units_masked
 first_boot_updates_done
 sealed_for_snapshot

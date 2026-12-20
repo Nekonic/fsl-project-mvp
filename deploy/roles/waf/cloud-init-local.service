@@ -1,0 +1,22 @@
+[Unit]
+Description=Cloud-init: Local Stage (pre-network)
+DefaultDependencies=no
+Wants=network-pre.target
+After=hv_kvp_daemon.service
+Before=network-pre.target
+Before=shutdown.target
+Before=sysinit.target
+Conflicts=shutdown.target
+ConditionPathExists=!/etc/cloud/cloud-init.disabled
+ConditionKernelCommandLine=!cloud-init=disabled
+ConditionEnvironment=!KERNEL_CMDLINE=cloud-init=disabled
+
+[Service]
+Type=oneshot
+ExecStart=sh -c 'echo "start" | nc -U /run/cloud-init/share/local.sock | sh'
+RemainAfterExit=yes
+TimeoutSec=0
+StandardOutput=journal+console
+
+[Install]
+WantedBy=cloud-init.target
