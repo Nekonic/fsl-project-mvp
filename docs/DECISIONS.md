@@ -18440,8 +18440,8 @@ Wave 1 of the restructure, tests only; no product file changes.
   itself, not its pattern.
 - Passwords hash with MD5 first in the unit tests (an autouse fixture puts Django's `MD5PasswordHasher` before the
   production list). The upgrade test takes the production hashers back with `PASSWORD_HASHERS[1:]` and keeps only
-  the 600,000-iteration PBKDF2 hash; the 1,500,000-iteration case is gone (back the same day, in the next entry:
-  it is the case the store's older accounts hold). Production keeps Argon2id, then PBKDF2.
+  the 600,000-iteration PBKDF2 hash; the 1,500,000-iteration case is gone (back since the 2026-12-21 entry "Review
+  of wave 1": it is the case the store's older accounts hold). Production keeps Argon2id, then PBKDF2.
 - Every test HTTP server polls for shutdown every 0.05 s (`serve_forever(0.05)`), not the default 0.5 s.
 - Junk sign-in failures for random usernames are 5, not 500: 500 was sized to overflow the 300 entries of the LocMemCache the counts lived in, and they
   have been stored rows since 2026-12-08, which `test_the_counts_are_stored_rows_that_outlive_the_process_cache`
@@ -18534,12 +18534,13 @@ the 14.2-18.1 s of the ten closes of user-orders #226. No error line in `cr-plat
   sign-in); wave 1's test passed it. The test's call takes 3.8 s against 1.7 s. PBKDF2 put before Argon2id in
   production, and the test left with MD5 first, still fail it.
 - `test_store_postgres.py`'s drop counts only backends whose `backend_type` is `client backend`. Wave 1's flaky run
-  had dropped an autovacuum worker as well: in 60 runs of the test's script beside the whole unit suite in four
-  shards, one drop listed an `autovacuum worker` (`autovacuum: ANALYZE pg_catalog.pg_class`, 0.116 s old) beside
-  the main thread's connection, and the other 59 dropped that connection alone. Two containers with a slowed
-  autovacuum (naptime 1 s, cost delay 100 ms, cost limit 1) did not bring a worker into the drop on demand. The
-  count stays exact: with the timers' `after_each` close removed, a work thread's connection stays open and the
-  test fails with 2.
+  did not record what its second backend was. The only second backend seen since was an autovacuum worker: in 60
+  runs of the test's script beside the whole unit suite in four shards, one drop listed an `autovacuum worker`
+  (`autovacuum: ANALYZE pg_catalog.pg_class`, 0.116 s old) beside the main thread's connection, and the other 59
+  dropped that connection alone. Two containers with a slowed autovacuum (naptime 1 s, cost delay 100 ms, cost
+  limit 1) did not bring a worker into the drop on demand, so no run shows the filter acting on one. The count
+  stays exact: with the timers' `after_each` close removed, a work thread's connection stays open and the test
+  fails with 2.
 - `test_the_judge_waits_while_elasticsearch_cannot_be_asked` also asserts that the judge is armed again
   `LOGS_POLL` later. With the `try`/`except` in `lifecycle.logs_caught_up` removed, the timer's work fails, nothing
   arms the judge again and the round would stay pending: the test passed that before and fails it now.
