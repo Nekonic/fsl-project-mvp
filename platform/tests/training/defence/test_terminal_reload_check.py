@@ -731,3 +731,25 @@ def test_the_judge_replays_nothing_on_a_closed_range_s_slot_and_judges_at_once_s
     assert Event.objects.get(round_id=found.pk, kind="round.judged").body == {
         "logs_caught_up": True, "versions_replayed": False}
 
+
+
+def test_a_replay_that_waited_for_the_scratch_while_the_range_closed_tests_nothing_on_the_returned_slot(
+        w1_round, defender, cyber_range, monkeypatch):
+    service.record_live_waf(w1_round, service.SETUP)
+    held = ruletest.scratch_lock(w1_round.allocation_id, "waf")
+    held.acquire()
+    head = reloaded(w1_round, cyber_range, SETUP, ON)
+    found = Round.objects.select_related("allocation").get(pk=w1_round.pk)
+    tests_before = RuleTest.objects.filter(round=w1_round).count()
+
+    def the_other_replay_finishes_as_the_range_closes(allocation_id, engine):
+        Allocation.objects.filter(pk=allocation_id).update(closed=timezone.now(), closed_reason="ended_by_operator")
+        held.release()
+
+    monkeypatch.setattr(ruletest, "wait_until_free", the_other_replay_finishes_as_the_range_closes)
+
+    assert service.versions_replayed(found) is False
+    assert (RuleTest.objects.filter(round=w1_round).count(), RuleSet.objects.get(pk=head.pk).tested) == (
+        tests_before, None), (
+        "review of wave 4 fixes: the judge saw the range held, waited for the scratch while the close let it go and "
+        "returned the slot, then replayed on the next range in that slot")

@@ -576,11 +576,16 @@ def kept_as_tested(rule_set: RuleSet, made: RuleTest) -> None:
     RuleSet.objects.filter(pk=rule_set.pk).update(tested=made, same_as_tested=made.sha == rule_set.sha)
 
 
+def untested_on_a_held_range(found: Round, rule_set: RuleSet) -> bool:
+    return still_untested(rule_set) and range_held(found)
+
+
 def replayed_once(found: Round, rule_set: RuleSet, waiting: bool) -> tuple[bool, RuleTest | None]:
+    wanted = partial(untested_on_a_held_range, found, rule_set) if waiting else partial(still_untested, rule_set)
     while True:
         try:
             return True, tested(found, defence_player(found), rule_set.files, recordings(found),
-                                partial(still_untested, rule_set), partial(kept_as_tested, rule_set))
+                                wanted, partial(kept_as_tested, rule_set))
         except errors.Conflict:
             if not waiting:
                 return False, None
@@ -610,9 +615,9 @@ def scratch_let_go(allocation_id: int) -> None:
 
 def versions_replayed(found: Round) -> bool:
     try:
-        replayed = replay_waf_versions(found, waiting=True) if range_held(found) else not untested(found)
+        replay_waf_versions(found, waiting=True)
         versions_checked(found, denies=False)
-        return replayed
+        return not untested(found)
     except Exception:
         logger.exception("round %s: replaying the WAF versions before the judge failed", found.pk)
         return False
