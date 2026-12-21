@@ -19362,3 +19362,57 @@ the docs -12 +40 before this entry and the 6a test's message -2 +2. In all, befo
 Tests: `bin/verify --changed` ran 3,883 platform tests in four shards (631, 789, 1,887, 576) and 315 domain tests,
 all passed, and the exported schema matched; no file under `front/` changed. Not run live: `bin/verify --changed
 --live` names all 35 acceptance files (94 tests).
+
+## 2026-12-21 — Wave 5: the contract drops allocation_free and the side schemas, and the record, the map and the events carry types (user-orders #242)
+
+Two parts of the contract go, each with no caller left in `bots/`, `test/`, `bin/` or `front/src`, by operationId
+or by path:
+
+- `GET /api/allocations/free/` (`allocation_free`): the view, `FreeRange`, `FreeRangeQuery` and
+  `allocation.range_free`, with its test (review r37 A6) and the two mock fixtures. The console stopped waiting on it
+  on 2026-12-09, when a press began building the range; the 2026-12-04 entry's A6 stays as history.
+- The side schemas `/api/schema/attack/` and `/api/schema/defence/`: `cr/urls.SideSchema` and `cr/schema.tagged`,
+  `attack_only`, `defence_only` and `side_settings`, with the test that read them. Every client builds its calls from
+  the committed `openapi/schema.yaml`, which carries both sides; `/api/schema/` stays, and so does the test that each
+  attack or defence operation carries its one side tag.
+
+Five answered values that the schema left untyped now carry types, schema only. Each field is a `JSONField` or
+`ListField` subclass under `extend_schema_field`, never a nested serializer, so the answer is the stored or drawn
+JSON as it is:
+
+- `RecordShown.score` is `RecordedScore` (`objectives` and `free_actions`, what `records.keep` writes; it holds no
+  `pending`, so the record page passes `{ pending: false, ...record.score }` to the score report instead of a cast),
+  and `bot` is `RecordedBots`, an optional `RecordedBotRun` per side. A record kept before a field existed, such as
+  `penalty` before 2026-11-29, or with one since removed, such as `missed` or a `waf_version` response, reads back as
+  it was kept.
+- `Topology.zones`, `nodes` and `edges` are `MapZone`, `MapNode` and `MapEdge`, as `sandbox/topology.py` draws them
+  (an address label's `zone` may be null; `box` holds 4 numbers, `route`, `start` and `end` points of 2).
+- `Event.kind` is a ChoiceField over `telemetry.events.KINDS` (`EventKindEnum`) and `PlayerLine.client` one over
+  `training.models.CLIENTS` (`ClientEnum`), both named in `ENUM_NAME_OVERRIDES`. A ChoiceField answers the value it is
+  given, so an event of a kind no longer declared still reads.
+
+The front: `npm run types` passes `--array-length`, so the fixed-length arrays come out as tuples; on today's schema
+it changes no other type (the one other bounded array, a tool run's `args` with at most 64, stays an array). Deleted:
+the hand-written `MapZone`, `MapNode`, `MapEdge` and `LearnerMap`, `asMap`'s `Partial` and `Array.isArray` checks (it
+keeps the empty map and the internet-side filter), `node.x ?? 0` and `zone.shift ?? 0`, the record page's
+`as ScoreShown` and `playerOf`'s cast, `"human" | "bot"` in `PLAYERS_FOR` and `kind: string` in the sequence mock.
+The two mock maps are typed `Topology`, so `tsc` holds them to the declared shape; mock and test literals of `client`
+and `kind` got `as const`.
+
+The schema diff is the deleted path and `FreeRange`, the two enums and the two fields that name them, and the six new
+components and the five fields that point at them; nothing else moved. Two tests are new:
+`test_a_stored_record_reads_back_byte_for_byte_as_it_was_kept_whatever_shape_its_score_was_kept_in` passed before any
+change and fails when `score` is a nested `RecordedScore`; `test_every_value_an_answer_carries_has_a_type` fails when
+any one of the five fields is untyped again (5 mutations, each alone). Bytes rendered before and after the change
+are identical: the record (1,157), the two mock maps through `Topology` (4,244 and 3,711), an event page with a kind
+outside `KINDS` (523) and a round's player lines (239).
+
+Lines removed and added against `origin/dev`, by `git diff --numstat`: platform code -84 +94, platform tests -24 +59,
+front code -49 +13, front tests and mocks -26 +27, `openapi/schema.yaml` -45 +212, docs -5 +3 before this entry.
+
+Tests: `bin/verify --changed` ran the whole unit suite, as `platform/cr/settings.py` changed: 4,713 platform tests
+in four shards (790, 1,029, 1,964, 930) and 362 domain tests, all passed, the exported schema matched, and `front/`
+type-checked, built and passed 538 vitest tests. Not run live: `bin/verify --changed --live` names all 35 acceptance
+files (94 tests). The map and the events are read live by `test/shared_rounds.py` (`plays.topology`, which
+`test_topology.py` checks, and `plays.events`) and a round's player lines by `test/test_bot_rounds.py` (`plays.round_shown`); no acceptance module
+reads a record or calls what went.
