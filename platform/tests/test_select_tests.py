@@ -176,6 +176,74 @@ def test_every_front_test_that_reads_files_reads_the_sources_as_text_or_only_wha
     assert not set(selector.FRONT_READS_SOURCE) & set(selector.FRONT_READS_IMPORTS_OR_DATA)
 
 
+FRONT_FILE_READ = re.compile(r"\b(readFileSync|readdirSync|existsSync|statSync)\(")
+LITERAL_PATH = re.compile(r"""\s*(?:"([^"\\]*)"|`([^`\\]*)`)\s*[,)]""")
+TEMPLATE_HOLE = re.compile(r"\$\{[^}]*\}")
+RELATIVE_IMPORT = re.compile(r"""^import\b[^;]*?["'](\.{1,2}/[^"'?]+)["'];""", re.M)
+
+
+def imported_by(test, text):
+    found = set()
+    for spec in RELATIVE_IMPORT.findall(text):
+        base = os.path.normpath(test.parent / spec)
+        found.update(str(Path(base + suffix).relative_to(ROOT)) for suffix in ("", ".ts", ".tsx", "/index.ts", "/index.tsx")
+                     if Path(base + suffix).is_file())
+    return found
+
+
+def files_read_by(text):
+    if "import.meta.glob" in text or "?raw" in text:
+        return None
+    read = []
+    for call in FRONT_FILE_READ.finditer(text):
+        literal = LITERAL_PATH.match(text, call.end())
+        if literal is None:
+            return None
+        pattern = os.path.normpath("front/" + TEMPLATE_HOLE.sub("*", literal.group(1) or literal.group(2) or ""))
+        if call.group(1) == "readdirSync":
+            pattern += "/*"
+        matched = [str(path.relative_to(ROOT)) for path in ROOT.glob(pattern) if path.is_file()]
+        if not matched:
+            return None
+        read += matched
+    return read
+
+
+def reads_the_sources(test, text):
+    read = files_read_by(text)
+    if read is None:
+        return True
+    imported = imported_by(test, text)
+    return any(path not in imported and (selector.FRONT_IMPORTED.fullmatch(path) or not selector.reaches_front(path))
+               for path in read)
+
+
+def test_a_front_test_is_listed_as_reading_the_sources_unless_every_file_it_reads_is_one_it_imports_or_one_that_runs_every_front_test():
+    listed = [ROOT / path for path in selector.FRONT_READS_SOURCE + selector.FRONT_READS_IMPORTS_OR_DATA]
+
+    assert sorted(str(test.relative_to(ROOT)) for test in listed if reads_the_sources(test, test.read_text())) == sorted(
+        selector.FRONT_READS_SOURCE), (
+        "vitest related runs a test only when the change reaches what it imports: a test that reads a file by a path "
+        "that is not a string literal, through import.meta.glob or ?raw, or reads a .ts or .tsx file under front/src "
+        "it does not import, runs on every related run (FRONT_READS_SOURCE)")
+
+
+def test_a_read_of_a_source_the_test_does_not_import_or_by_a_path_built_at_run_time_counts_as_reading_the_sources():
+    planted = ROOT / "front/src/panes/staff/planted.test.tsx"
+
+    def reads(*lines):
+        return reads_the_sources(planted, "\n".join(lines))
+
+    assert not reads('import { readFileSync } from "node:fs";', 'import { WargameEditor } from "./WargameEditor";',
+                     'readFileSync("src/panes/staff/WargameEditor.tsx", "utf-8");',
+                     'readFileSync(`../wargames/${name}/wargame.json`, "utf-8");', 'readFileSync("src/theme/tokens.css", "utf-8");')
+    assert reads('import { readFileSync } from "node:fs";', 'readFileSync("src/pages/staff/Range.tsx", "utf-8");')
+    assert reads('import { readdirSync } from "node:fs";', 'readdirSync("src/pages/staff");')
+    assert reads('import { readFileSync } from "node:fs";', 'readFileSync(join(SRC, "wargame.ts"), "utf-8");')
+    assert reads('import { readFileSync } from "node:fs";', 'readFileSync("../platform/cr/urls.py", "utf-8");')
+    assert reads('const sources = import.meta.glob("./**/*.ts");')
+
+
 def test_every_file_outside_front_that_a_front_test_reads_reaches_the_front_run():
     read = re.compile(r"""readFileSync\(\s*[`"']\.\./([^`"']+)[`"']""")
     paths = sorted({re.sub(r"\$\{[^}]+\}", wargame, found) for test in (ROOT / "front/src").rglob("*.test.ts*")

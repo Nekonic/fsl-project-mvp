@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { forgetServerClock } from "../api/serverClock";
@@ -25,7 +24,7 @@ afterEach(() => {
 
 describe("the home tiles", () => {
   it("lifts only a home tile that opens a range on click", () => {
-    const css = readFileSync(join(__dirname, "../theme/components.css"), "utf8");
+    const css = readFileSync("src/theme/components.css", "utf8");
     expect(css).not.toMatch(/\.tile:hover/);
     expect(css).toMatch(/\.tile-opens:hover/);
   });
