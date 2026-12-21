@@ -73,6 +73,11 @@ range는 학습자 1명에게 주는 kali, waf, infra, target VM 4대이고, Ope
 
 ## 확인 결과
 
+- 2026-12-22 07:48-08:26 user-orders #242 wave 7의 남은 확인: w1 라운드 2019-2023. 라운드는 모두 끝나고 판정됐고, 판정 때 range 로그가 끝까지 들어와 있었음.
+  - 사이트가 스스로 403을 준 공격 요청(라운드 2020): 시작 설정의 `crs-setup.conf`가 `SecRuleEngine DetectionOnly`라서 방어 터미널에서 `SecRuleEngine On`을 덧붙여 WAF 버전 2로 적용함. CSRF 토큰 없이 `/search/`에 `q=' OR 1=1--`를 POST함. 시작 설정이 `/search/`에서 949110을 빼므로 WAF는 이 요청을 통과시켰고 Django가 403을 줌. 이 요청의 ModSecurity 알림 942100은 판정 뒤 알림 목록에서 `blocked` false임. 같은 라운드에서 WAF가 403으로 막은 `board-sqli-login-bypass`의 알림 2개는 `blocked` true이고, 결과와 기록 2013의 `rule_refused`는 1임.
+  - 라운드 2021이 진행되는 동안 인증서 훅이 돌리는 `hand_out_certificate`와 `/opt/cr/bin/prune`을 돌림. 훅 명령은 10.47초 걸렸고, 모든 edge가 이미 같은 인증서를 갖고 있어 인증서를 건넨 slot은 없었음. `prune`은 `--apply` 없이 돌리면 지울 allocation이 0개였고, 닫힌 allocation 2213을 `--ids`로 지정해 `--apply`로 돌리자 1개를 지움. 라운드는 제한 시간에 끝나고 판정됨(기록 2014).
+  - 라운드 2022가 끝나고 판정을 기다리는 동안 pool을 비움(`DELETE /api/staff/range/pool/`). API는 3.67초 만에 답하고 미리 만든 range 2개의 stack을 지움. 라운드의 range는 그 allocation의 반납이 지웠는데, 로그가 이미 끝까지 들어와 있어 반납이 기다리지 않았음. 판정은 그 뒤 07:58:26에 됨(기록 2015). 비운 지 30.8초 뒤에 slot 4개가 모두 비었음. 플랫폼은 그 뒤 11분 40초 동안 range를 다시 만들지 않았고, 08:10에 `POST /api/staff/range/pool/`로 pool을 채우자 89.3초 뒤 w1, w2 range가 준비됨.
+  - 반납이 로그를 기다리는 경우를 보려고 라운드 2023에서 끝난 뒤 `cr-elasticsearch`를 멈추고 pool을 다시 비움. API는 3.83초 만에 답하고 미리 만든 range 2개의 stack을 지웠고, 라운드의 range는 VM 4대가 ACTIVE인 채 남음. 비운 지 71초 뒤 Elasticsearch를 다시 띄우자 판정이 08:23:27에 됐고(기록 2016), 반납은 로그를 134.08초 기다린 뒤 그 range를 지움. 비운 지 152.1초 뒤에 slot 4개가 모두 비었고, 다시 채우자 89.8초 뒤 w1, w2 range가 준비됨.
 - 2026-12-22 06:28-07:35 user-orders #242 wave 7, 8a: w1 라운드 2009-2016, 2018에서는 SQL 인젝션 공격 1개를 보내고 관리자가 아닌 계정 1개를 제출해 "게시판 계정 일부 탈취"를 잃게 함. 라운드 2009-2018은 모두 끝나고 판정됐고, 판정 때 range 로그가 끝까지 들어와 있었으며 잃은 목표는 모두 탐지 O임. 작업별 결과는 다음과 같음.
   - `docker restart cr-platform`: 라운드 진행 중(2009), 끝나는 중(2010, 2011), 판정만 남았을 때(2012). 끝나는 중에 재시작하면 새 프로세스가 5분 뒤에 종료 처리를 이어받아 판정함.
   - `sudo systemctl restart docker`: 진행 중(2013), 판정만 남았을 때(2014). 컨테이너 6개를 Docker가 모두 다시 띄움.
