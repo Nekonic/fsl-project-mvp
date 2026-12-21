@@ -20778,6 +20778,10 @@ slot builds, not a row, because the slot-build directory is already the fill's o
 neither `bin/backup` nor a replace carries it (the `platformdata` volume is the VM's own), so a new VM starts with no
 hold, and `bin/cloud up` sends `POST pool/` anyway.
 
+**Cost.** Nothing shows the hold but the done line of 비우기: `GET /api/staff/range/places/` and 워게임 관리 answer the
+counts as set, a restart keeps the mark (`/data` is the `platformdata` volume), `bin/cloud up --refresh` sends no
+`POST pool/` and so keeps it too, and while it holds every learner's press builds its range from nothing.
+
 **Tests.** Failing first: `test_an_emptied_pool_stays_empty_through_every_later_fill_until_staff_fill_it` (the pool
 check, a queued fill and the slot timers after the empty; slots 1 and 2 stood again before) and
 `test_a_ready_count_set_after_the_pool_was_emptied_lets_the_fill_build_again`, both in
