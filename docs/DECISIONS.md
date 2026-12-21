@@ -19691,21 +19691,36 @@ fails on the break the review made.
    `origin/dev` the review replaced the bodies of seven forgets with `return;` and dropped `roundsRead.clear()` and
    `allocationsRead.clear()` from `forgetRoundReads`, and every test passed. The setup test now reads each module with
    the TypeScript AST (`typescript` was already a dev dependency) and holds that every value it keeps (point 2) is
-   reset by a `clear()` or an assignment in a top-level statement, before any `return`, of a forget setup calls. The
-   marks now reach every module through its own functions, and the next test's probe finds none: a read ahead, a
-   round and an allocation read ahead, the CSRF renewal, a signed-out listener, a held allocation (its heartbeat is
-   sent again), a followed round (its stream is closed), a settled round (a new follower opens a stream), Turnstile's
-   script and global, the router's copy of the address (a refused back navigation returns to `/`) and a `path=/`
-   cookie. Two tests call a forget on what a test left running: `forgetFollowing` stops a held allocation's heartbeat
-   (one beat in two minutes of fake time) and `forgetRangeOpening` aborts an opening left out on the home page (its
-   answer then moves no address). Dropping each of the 38 statements of the 12 forgets, emptying each body and
-   putting a `return` first in each, 62 mutants, each fails the setup test run alone. Dropping each of the 26 lines of
-   setup's reset fails it too, except the `throw` that reports a cookie outliving the reset, which only fires when the
-   reset is broken. Two lines of `forgetReads` were deleted, the aborts of the reads still out: `cleanup()` runs first
-   and unmounts every reader, which aborts and drops its read, and with both lines gone every test passed in file
-   order and shuffled with seeds 5 and 6. The `path=/` line of `forgetCookies` had no mark: happy-dom deletes a cookie
-   only by an expiry with the same path given or not given, so a cookie set with `path=/` outlives an expiry with no
-   path, and wave 6's "happy-dom gives a cookie set with no path the path `/`" holds for reading it only.
+   reset by a `clear()` or an assignment in a top-level statement, before any `return`, of a forget setup calls.
+
+   The marks now reach every module through its own functions, and the next test's probe finds none: a read ahead,
+   a round and an allocation read ahead, the CSRF renewal, a signed-out listener, a held allocation (a new hold sends
+   its heartbeat), a followed round (its stream is closed and its listener hears nothing more), a settled round (a new
+   follower opens a stream), the server clock (a date noted with a 20 s window gives that window's middle, so a bound
+   left from the mark moves it), the round, end reason, matchup, glimpse and allocation the round memory keeps, the
+   most seconds shown since a press, Turnstile's loader (a new widget appends its script), script and global, the
+   router's copy of the address (a refused back navigation returns to `/`, and one to `/` asks nothing) and a `path=/`
+   cookie. The probe runs its calls under fake timers, so the 90 s request timeouts of the reads it leaves out die
+   with the reset. Three tests call a forget on what a test left running: `forgetFollowing` stops a held allocation's
+   heartbeat (one beat in two minutes of fake time), `forgetRangeOpening` ends an opening left out on the home page (a
+   new opening starts before the old request settles, and the old answer then moves no address), and
+   `forgetSubmittedLoot` drops a submission (the next loot pane of that round shows no results).
+
+   Mutants of the 12 forgets: dropping each of their 38 statements, emptying each body, putting a `return` first in
+   each, and turning each of the 8 resets of a `let` into `x = x`, 70 in all. Run against the setup test alone, every
+   one of the 70 fails it; the first run left `readsAsked = readsAsked`, so a name assigned to itself no longer counts
+   as a reset. Run against the marks and the three tests alone, with the AST tests filtered out, 61 fail;
+   the 9 that pass are held by the AST check alone: the clears of `readsThisPass`, `readsOut`, `answeredReaders`,
+   `rangeOpeningSeen`, Loot's `watchers` and the router's `listeners` and `leaveGuards`, which only mounted components
+   fill and `cleanup()` empties before the forget runs, and the drop and the `x = x` of `readsAsked = 0`, an order
+   counter that each reader compares only with its own reads. Dropping each of the 26 lines of setup's reset fails
+   the setup test too, except the `throw` that reports a cookie outliving the reset, which only fires when the reset
+   is broken. Two lines of `forgetReads` were deleted, the aborts of the reads still out: a read is held only by a
+   mounted reader, and while every test mounts through testing-library, `cleanup()` runs first and unmounts every
+   reader, which aborts and drops its read; with both lines gone every test passed in file order and shuffled with
+   seeds 5 and 6. The `path=/` line of `forgetCookies` had no mark: happy-dom deletes a cookie only by an expiry with
+   the same path given or not given, so a cookie set with `path=/` outlives an expiry with no path, and wave 6's
+   "happy-dom gives a cookie set with no path the path `/`" holds for reading it only.
 
 2. The guard missed common forms of module-level state, against README's "a module-level `let` or `new Map()`":
    its pattern could not cross a type argument holding `(`, and `new Set<() => void>()` matched only on the `()` in
@@ -19718,8 +19733,9 @@ fails on the break the review made.
    `cache.last`. A seeded object nobody writes into is left as a constant on purpose: `front/src` holds 39 module-level
    object literals, 45 array literals and 9 seeded Sets that are constants (`FORFEIT_PATH`, `layouts`, `STOPPING`,
    `CSV_USERNAME` and the rest), and a rule by shape alone would need each marked read-only. On today's tree the AST
-   finds the 33 values of the same 12 modules and nothing else. A value made by a function call (`createContext()`)
-   is not found; README says so. The detector and the reset finder each have a table test of these forms.
+   finds the 33 values of the same 12 modules and nothing else. Not found, and README says so: a value made by a
+   function call (`createContext()`), and a seeded value whose module never writes into it, even when another module
+   does. The detector and the reset finder each have a table test of these forms.
 
 3. A file-reading front test could be filed in the wrong list. Wave 6's entry said "serverClock or fonts left off the
    list" fails a test; that held for deleting it, not for moving it to `FRONT_READS_IMPORTS_OR_DATA`, which the review
@@ -19731,15 +19747,15 @@ fails on the break the review made.
    `wargameEditor.test.tsx` and dropping `panes.test.tsx`'s import of `./Map`, whose source it reads. `mockFixtures`
    and the home tiles test read by literal paths from `front/` instead of `join(…)`. Running all 14 file-reading tests
    on every related run was measured and dropped: a related run of `pages/staff/Range.tsx` took 15.3 and 16.2 s wall
-   with the 14 against 11.0 and 11.1 s with the 7, about the whole run's 17.1 s.
+   with the 14 against 11.0 and 11.1 s with the 7; the whole run took 16.0 to 17.1 s wall.
 
 4. No test held that a reload joins a read still out (`sharedRead`, "joins a pass read only while it is still out"):
    with the join limited to first reads, 542 of 542 passed. A hooks test mounts two readers of one round with the
    fetch held, reloads one inside `act` and expects one fetch; with the mutant it fails ("expected 1 times, but got 2
    times").
 
-The whole vitest run on the final tree: 546 tests and 2 skipped with no `dist` in 14.2 s (16.0 s wall), against 15.2 s
-on `origin/dev`; shuffled with seeds 21 to 24 on 1, 2, 4 and 2 workers, and `--sequence.shuffle.tests
+The whole vitest run on the final tree: 547 tests and 2 skipped with no `dist` in 14.5 s (16.6 s wall), against 15.2 s
+on `origin/dev`; shuffled with seeds 31 to 34 on 1, 2, 4 and 2 workers, and `--sequence.shuffle.tests
 --sequence.seed=1`, all passed. Lines
 removed and added against `origin/dev`, by `git diff --numstat`: front code -2, front tests -21 +279, platform tests
 +68, docs -3 +9 before this entry.

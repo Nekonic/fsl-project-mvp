@@ -382,8 +382,8 @@ git hook과 CI가 막는 것, `CR_FINAL_CHECK` 규칙, `main`에 올리기 전�
   `let`이나 `var`, 빈 Map, Set, 배열, 객체(`new Map()`, `[]`, `{}`)를 두거나, 값을 담아 만든 Map, Set, 배열, 객체에
   그 파일이 값을 쓰면(`set`, `add`, `push`, 대입, `delete`) 그 파일에 `forget…` 함수를 만들어 setup에서 부릅니다.
   `src/testing/setup.test.ts`는 TypeScript AST로 이런 값을 찾고, `forget…` 함수가 `return`보다 앞의 맨 위 문장에서
-  값마다 `clear()`나 대입으로 비우지 않으면 실패합니다. 함수를 불러 만든 값(`createContext()`)과 값을 담아 만든 뒤
-  아무도 바꾸지 않는 객체는 찾지 않습니다.
+  값마다 `clear()`나 대입으로 비우지 않으면 실패합니다. 함수를 불러 만든 값(`createContext()`)과, 값을 담아 만든 뒤
+  그 파일 안에서는 바꾸지 않는 Map, Set, 배열, 객체는 다른 파일이 바꾸더라도 찾지 않습니다.
 - `npm run layout`은 vite 개발 서버와 가짜 응답으로 콘솔을 Chromium에 띄워 배치 검사 29개를 돌립니다.
   `bin/verify`와 CI는 돌리지 않으므로 콘솔 배치를 바꾸면 직접 돌립니다.
 - `--fast`는 `platform/tests/` 아래 테스트 파일을 모두, `--changed`는 고른 파일을 프로세스 4개에 나눠 동시에
