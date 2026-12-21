@@ -60,10 +60,12 @@ tag. Nothing from this record goes into the repo's documents with its hash.
    done now (its `검사` passes, state `끝남`) or carries the user's own words
    deferring it, quoted in its row as `미룸: 사용자 MM-DD "<the words>"`;
    `bin/release-check` refuses the tag while a `진행` or `남음` row has no such
-   text (DECISIONS 2026-12-06). A deferral the user did not say is not
-   written. A `검사` never reads `~/.cache/fsl-work/pvp-check/` (rewritten on
+   text, where the order list exists (DECISIONS 2026-12-06). A deferral the
+   user did not say is not written. A `검사` never reads `~/.cache/fsl-work/pvp-check/` (rewritten on
    every run; `bin/orders-check` refuses it). Where there is no order list, the
-   `orders` line says so and the open work is the backlog of step 3.
+   `orders` line says so and the gate sees only what the backlog of step 3
+   holds: an open row the backlog does not name is not checked, so every known
+   defect goes in that backlog as well as in its row.
 
 3. **Defects.** Every known defect is fixed or carries a quoted user deferral:
    `bin/release-check <tag> --rev origin/dev` lists the `docs/STATE.md` backlog
