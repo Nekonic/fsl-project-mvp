@@ -500,6 +500,21 @@ def test_the_background_read_works_the_judged_score_out_before_the_result_page_a
     assert worked == [], "review r20: the first result open after the judge took 9.9 s"
 
 
+def test_the_score_and_the_kept_log_read_the_alerts_once(monkeypatch, running):
+    from telemetry import alerts as alert_feed
+    from training.round import records
+
+    service.end_round(running, "ended_by_operator")
+    read = []
+    real = alert_feed.detections
+    monkeypatch.setattr(alert_feed, "detections", lambda found: read.append(1) or real(found))
+
+    service.score(Round.objects.get(pk=running.pk))
+    kept = records.keep(Round.objects.get(pk=running.pk))
+
+    assert kept.debrief["timeline"] and len(read) == 1
+
+
 def test_a_read_still_running_when_the_round_ends_stops_and_leaves_the_customers_stopped(monkeypatch, running):
     from telemetry import alerts as alert_feed
 

@@ -1193,8 +1193,9 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   상태, WAF가 준 상태(`waf_status`, edge가 스스로 답했으면 빈 값), WAF가 붙인 `X-Upstream-Status`(`site_status`, WAF가
   스스로 답했으면 빈 값), 마커. edge는 그 헤더를 클라이언트에 넘기지 않음(`proxy_hide_header`). infra가 `edge-<slot> edge-record`로
   넘기고 filebeat가 `event.module: edge_record`로 `logs-edge-<slot>`에 넣음. `refused`는 400이나 403이면서 `site_status`가 그
-  상태가 아닌 것(WAF나 edge가 스스로 답한 것, 응답 단계의 ModSecurity 차단 포함)이고, 판정이 남기는 요청 기록
-  (`KeptRequests`)에 `waf_refusal`로 같이 남음.
+  상태가 아닌 것(WAF나 edge가 스스로 답한 것, 응답 단계의 ModSecurity 차단 포함)임. 이 값이 참인 줄은 알림을
+  읽을 때 `nginx` 알림이 되고(`elastic._normalize_access`), 방어 API `traffic`(`edge_log.traffic`)이 출발지마다
+  그 수를 셈.
   443의 요청마다 `request-done` 알림 줄을 syslog로 보냄. `slot-boot`가 `/etc/nginx/edge-customers.conf`에 적는 고객 주소의
   요청은 보내지 않음. 인증서와 키는 `/etc/nginx/edge-tls`(root 0700, 키 0600)에 있고, 부팅 때는 7일짜리 자체 서명 임시 인증서를 씀.
   `edge-certificate`가 표준 입력으로 체인과 키를 받아 키가 맞는지, `nginx -t`가 통과하는지 확인한 뒤 바꾸고

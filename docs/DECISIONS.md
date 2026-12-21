@@ -20119,12 +20119,16 @@ case's `objectives`; w1's four sqlmap cases name the three account objectives), 
 submission by the last action the WAF did not refuse, as before. Reason: the case that names the objective is
 the one that took it, so another origin's later free request no longer times the fall, while a human attacker's
 loot still falls at their last request before the submission. Cost: a bot's later free request that took the
-values with no kept answer does not time the fall. Tests in `platform/tests/domain/test_objective_rules.py`:
+values with no kept answer does not time the fall, and it then starts after the fall, outside the objective's
+attack actions, so its alert no longer counts for detection. Tests in `platform/tests/domain/test_objective_rules.py`:
 `test_6a_the_action_that_times_a_loot_fall_is_always_one_of_the_objective_s_attack_actions` (the objective's own
 case from 1 to 2 s, another origin's free request at 3 s: the fall is at 2 s, the case's end), the bot attacker
 `test_a_bot_attacker_s_loot_fall_is_timed_by_the_last_case_that_names_the_objective` and the human attacker
 `test_a_human_attacker_s_loot_fall_is_still_timed_by_the_last_request_before_the_submission`. Taking the rule out
-(`chosen = inside`) fails the first two; keeping only the cases (`chosen = own`) fails the third. In `test/`, the
+(`chosen = inside`) fails the first two; keeping only the cases (`chosen = own`) fails the third. Where the rule
+runs, `tests/scoring/test_fall_time.py`'s
+`test_the_submission_and_the_judge_time_a_loot_fall_by_the_objective_s_own_case_not_a_later_free_request` holds it
+through `losses.submit_loot` and `score.settle`: dropping `aimed_at(...)` from either call fails it. In `test/`, the
 `w1_round` loot is still timed by its answered `GET /`: `board-sqli-search` names no objective.
 
 **The round's log.** `records.keep` writes `RoundRecord.debrief` again from `training/round/debrief.py`, the
@@ -20157,7 +20161,9 @@ unread keys is gone with the keys), `wording.test.ts` (a response line is refuse
 goes from 8 to 5 with 3 of its lines deleted), and in `test/` `test_score_reveal.py`, `test_objectives.py` and the
 `w1_round` key `refusing_version`, not run here: no acceptance run while user-orders #226 measures the cloud. Of
 the 12-20 log tests, 12 in `test_debrief.py` and 3 in `test_debrief_meaning.py` stay deleted (the read side and
-the intent lines); the rest are back with their calls through `records.log_of`, and
+the intent lines); the rest are back with their calls through `records.log_of`, so are the three the 12-20
+deletion took with the helpers (`test_crs.py`'s shared-zone test, `test_log.py`'s one-read `every` test and, as
+`test_the_score_and_the_kept_log_read_the_alerts_once`, the one-alert-read test), and
 `test_records.py` adds `test_the_kept_record_holds_the_round_s_log_in_time_order_with_the_score_and_no_response`
 and `test_a_late_bot_report_restates_the_bots_of_the_kept_log`. Found while checking, before this change as after
 it: no unit test fails when `attributed_marker` keeps a refused loot attempt; only `test/test_objectives.py`
@@ -20229,3 +20235,132 @@ number with no room in Nova's limits and no stack to take is refused too, as bef
 say so again. The take needs no room, since it deletes the 4 VMs it replaces:
 `test_with_no_room_in_nova_a_press_still_takes_another_wargame_s_ready_range` (3 slots, slot 3 empty, no room, the
 press takes w2's slot 2). Making the take need room fails that test alone over the five files of the press.
+
+## 2026-12-21 — Not kept: the infra image reads its boot disk ahead in 4 MiB; infra's boot to its ready file moved 0.35 s and the w1 median 0.39 s (user-orders #226)
+
+**Read.** Candidate 2 of the fifth press-time loop was `w1-board-v9`'s 4 MiB read-ahead rule in the three role images.
+On the w1 range of 20:37 UTC+9 (`/sys/block/vda/queue/read_ahead_kb`) kali already reads ahead 8192 KiB with no rule of
+its own: its kernel, 7.2.15+kali-cloud-amd64, shows `max_sectors_kb` 4096, where the WAF's 6.8.0-138-generic shows 1280
+and reads 128 KiB, so the rule would halve kali's. The WAF's own units are done long before its ready file, which waits
+for the target's site: `multi-user.target` at uptime 9.1-10.3 s on `f2`, `f3` and `g1` of the entry before, about 44 s
+after the press, against the target's ready at 52.9-85.1 s, so no change in the WAF's own boot can move the range's.
+Only infra was baked. The disks are not the ones loop 4 read: user-orders #253 records that the user put
+`disk_cachemodes = file=writethrough` in com01's Nova configuration and ran the nova reconfigure at 19:36 UTC+9, the
+change the entry before found between 18:05 and 20:11 UTC+9 without reading its cause. With the host's page cache in
+front of the images, infra's iowait to its ready file was 3.1 and 1.9 s on `f2` and `f3`, where loop 4 had 34.1-36.4 s
+of its 48.6-51.8 s.
+
+**Changed and baked.** `deploy/roles/infra/60-vda-read-ahead.rules`, w1's rule byte for byte, which `install.sh`
+installed as `/etc/udev/rules.d/60-vda-read-ahead.rules`, and a `bin/bake` check of the installed rule's digest, whose
+test failed on the code before. `bin/bake` baked two images from the same `dev` at 21:03-21:12 UTC+9, the first infra
+bakes through it, so the comparison holds the one change: `cr-infra-bake18` without the rule (`install.sh` 271 s, 34
+checks `ok`, snapshot 103 s, 3,146,842,112 bytes) and `cr-infra-bake19` with it (313 s, 35 checks, 82 s, 3,149,135,872
+bytes). Both hold the range's `cr-infra-bake17` packages: 626, the same digest, kernel 6.8.0-138-generic.
+
+**Measured** by the rule: r49-joiner, no range kept ready for w1 or w2, nothing else on the cloud, no pytest on the
+development VM before a press (load average 0.19-0.96), slot 1, each closed before the next (stack gone 14.88-16.97 s
+after). A plain `bin/cloud up` naming the image began each block (99-179 s; the first warm-up of `cr-infra-bake18` 106 s,
+of `cr-infra-bake19` 94 s). The first w1 press on each new image (`a0` 63.91 s, `b0` 57.80 s) read infra's image cold,
+iowait 5.1 and 4.9 s, and is left out. Order: 128 KiB at 21:28-21:32 UTC+9, 4 MiB at 21:55-22:05, 128 KiB at 22:09-22:11.
+
+| | 128 KiB (`cr-infra-bake18`) | 4 MiB (`cr-infra-bake19`) |
+|---|---|---|
+| w1 press to ready, s | 57.60, 56.47, 59.46, 57.13 (median 57.37) | 58.12, 57.05, 58.18, 57.39 (median 57.76) |
+| w2 press to ready, s | 59.66 | 59.01 |
+| w1 infra boot to its ready file, s (targeted) | 16.7, 16.9, 20.6, 15.6 (median 16.80) | 15.6, 17.5, 17.6, 16.8 (median 17.15) |
+| w2 infra boot to its ready file, s | 16.2 | 15.2 |
+| w1 target boot to its ready file, s (control) | 26.7, 29.4, 26.6, 25.6 (median 26.65) | 25.7, 27.1, 28.9, 28.1 (median 27.60) |
+| w1 kali boot to its ready file, s | 16.5, 19.9, 18.1, 17.1 (median 17.60) | 16.8, 17.0, 16.6, 22.1 (median 16.90) |
+| w1 infra reads to its ready file | 5,627-5,637, 285-286 MiB | 3,775-3,820, 342-344 MiB |
+| w1 infra iowait to its ready file, s | 3.1, 2.7, 2.2, 1.9 | 2.1, 2.6, 2.8, 2.5 |
+| w1 infra boot after the press, s | 36.3, 37.5, 37.5, 38.0 | 38.4, 37.0, 37.3, 37.4 |
+| w1 target boot after the press, s | 27.3, 23.5, 25.5, 27.0 | 27.4, 27.0, 26.3, 25.4 |
+| w1 last VM to be ready | infra 3, target 1 | infra 3, WAF 1 |
+
+Not kept: infra's boot to its ready file grew 0.35 s in the median where the rule asks for a fall of more than 3 s, and
+the w1 median grew 0.39 s. The rule did what it does to the disk, a third fewer reads for a fifth more bytes, but with
+the host's page cache those reads waited 1.9-3.1 s in all, about what was left to take. Infra ends w1 because it
+boots 9.0-14.0 s after the target; its own boot to its ready file, 15.6-20.6 s, is shorter than the target's,
+25.6-29.4 s. Candidate 5, the reverted "Heat asks Nova for the WAF last", was to be measured again only if this one made
+kali or infra finish earlier; it did not. `up` put the range back on `cr-infra-bake17` at 22:13 UTC+9 (101 s), w1 and
+w2 went back to 1 range kept ready at 22:15 and both were ready by 22:17:02; `cr-infra-bake18` and `cr-infra-bake19` are
+deleted. `dev` never held the change; its patch is `~/.cache/fsl-work/backup-safe/loop5/c2-infra-read-ahead.patch`.
+No warning, error, exception or traceback line is in `cr-platform`'s log of any block (saved before each `up`) or in
+`cr-platform`, `cr-bots` or `cr-collector` since the last `up`.
+
+## 2026-12-21 — Review of user-orders #257 and #258: the loot fall's rule is held where the submission and the judge run it, and the log's helpers have their tests back (user-orders #257, #258)
+
+The review found four things, none of which changes the score.
+
+1. `CLAUDE.md` still names the response in its first paragraph and in "The score". Not changed here: a delegated
+   agent does not edit `CLAUDE.md`, so the main session applies the wording.
+2. The 6a rule was held only by `attribute()`'s own tests. With `aimed_at(...)` dropped at both places it runs
+   (`losses.lose_by_loot` at the submission, `score.timed_again` at the judge), `tests/scoring`, `tests/training`
+   and `test_loot_fall.py` stayed green, and `test/`'s `w1_round` cannot catch it, as `board-sqli-search` names no
+   objective. `tests/scoring/test_fall_time.py`'s
+   `test_the_submission_and_the_judge_time_a_loot_fall_by_the_objective_s_own_case_not_a_later_free_request`
+   submits the loot after the objective's own case (`board-sqli-orderby-sqlmap`, 2 s) and another origin's free
+   request 12 s after the case started, with no kept answer, then settles: the submission and the judge both time
+   the fall at the case's end. Dropping `aimed_at(...)` from `losses.py` fails its first assertion (the submission
+   credits the free request), from `score.py` its second.
+3. ARCHITECTURE said the edge record's `refused` is kept in `KeptRequests` as `waf_refusal`, which #257 removed. It
+   now says where the value is read: the alert read makes a refused row an `nginx` alert, and the defence `traffic`
+   read counts them per origin.
+4. Three tests deleted with the log's helpers on 12-20 had not come back with the helpers. Each is back and fails on
+   the break it covers: without the shared-zone branch of `crs.limit_zones_in`, `test_crs.py`'s shared-zone test
+   reads `all` and `one` as rated zones; with `events.every` reading once per kind, `test_log.py`'s one-read test
+   counts 3 queries; with `records.log_of` reading the actions and alerts itself instead of
+   `lifecycle.settled_reads`, `test_the_score_and_the_kept_log_read_the_alerts_once` counts 2 alert reads.
+
+The #257 entry's cost sentence now also says that a later free request after a fall a case timed starts outside the
+objective's attack actions, so its alert no longer counts for detection; the rules at the top already say every
+"before it fell" reads the fall. No product code changed.
+
+## 2026-12-21 — Not kept: w2's image reads its boot disk ahead in 4 MiB; the w2 target's boot to its ready file fell 2.95 s in the median, under the 3 s gate (user-orders #226)
+
+**Read.** Candidate 3 of the fifth press-time loop was `w1-board-v9`'s 4 MiB read-ahead rule in w2's image, boot only:
+w2's compose, `check`, warm-up and data stay as they are (user-orders #197; the 12-20 entry above changed w2's boot
+files the same way under #226). The target is w2's last VM to be ready; on candidate 2's two w2 presses its boot to its
+ready file was 33.3 and 33.1 s, with 7.6 and 8.9 s of iowait.
+
+**Baked.** `w2-corp-v7` was sealed from a builder booted off `w2-corp-v6` (`dba.small`, `cr-dev`, config drive) with
+only `/etc/udev/rules.d/60-vda-read-ahead.rules` added, w1's file byte for byte, and the guide's step-5 seal run. The
+builder's security group let ssh in from the development VM and nothing out past `cr-dev` except DHCP, so WordPress
+could not update itself; booted first with no egress rule at all, it answered no ssh, and it was rebooted hard once the
+`cr-dev` and DHCP egress rules were in. The image's `check`, `corp-warm-up`, `compose.yaml`, `corp-up.service` and `corp-warm-up.service` have the
+repository's digests, as on the w2 range target before the bake. The builder's three boots registered three
+`sitecheck-` accounts through the warm-up; they were deleted before the seal, so the image holds `w2-corp-v6`'s
+accounts (admin and four `sitecheck-` subscribers), WordPress 6.6.2 with the same plugin versions,
+`users_can_register` 0 and the one post. Its reboot check read `read_ahead_kb` 4096, both units `active`, both
+containers healthy, 200, `root=PARTUUID` with no initramfs line, `{"lost": []}` and an empty GRUB environment. The
+snapshot was `active` 202 s after the request, 5,047,582,720 bytes (`w2-corp-v6` 5,019,402,240).
+
+**Measured** by the rule, switching the image through the staff API: each switch is a new w2 version naming the image,
+which a press takes only once it passes its check. Version 6 (`w2-corp-v7`) passed in 227 s, with the image's first
+boot on com01; version 7 (`w2-corp-v6`) in 87 s, version 8 (`w2-corp-v7`) in 88 s and version 9 (`w2-corp-v6`) in
+87 s, each 17 lines. r49-joiner, no range kept ready, nothing else on the cloud, slot 1, each closed before the next.
+Blocks from 22:57 to 23:54 UTC+9: A1 on `w2-corp-v6`, B1 on `w2-corp-v7`, A2, B2, each of the last three opened by a w2
+press left out (`b0` 63.88 s, `a6` 60.97 s, `b6` 59.92 s).
+
+| | 128 KiB (`w2-corp-v6`) | 4 MiB (`w2-corp-v7`) |
+|---|---|---|
+| w2 press to ready, s | 65.79, 63.58, 60.94, 65.45, 61.51, 61.51 (median 62.55) | 59.97, 61.24, 59.52, 59.78, 62.94, 59.46 (median 59.88) |
+| w2 target boot to its ready file, s (targeted) | 40.1, 38.8, 36.0, 37.9, 34.0, 34.5 (median 36.95) | 35.5, 31.8, 34.9, 33.5, 34.5, 33.5 (median 34.00) |
+| the same, median of each block | A1 38.8, A2 34.5 | B1 34.9, B2 33.5 |
+| w1 target boot to its ready file, s (control) | 38.0, 29.3, 26.6, 26.4 (median 27.95) | 24.9, 26.6, 27.6, 26.1 (median 26.35) |
+| w1 press to ready, s | 70.89, 58.11, 58.27, 56.41 (median 58.19) | 54.85, 59.36, 55.72, 59.31 (median 57.52) |
+| w2 target reads to its ready file | 9,822-9,911, 488-492 MiB | 6,706-6,813, 632-635 MiB |
+| w2 target iowait to its ready file, s | 8.9-12.8 (median 11.35) | 7.8-9.9 (median 8.70) |
+| w2 `corp-up.service`, s | 16.1-21.8 (median 19.00) | 16.0-18.2 (median 17.65) |
+| w2 last VM to be ready | target in 6 of 6 | target in 6 of 6 |
+
+Not kept: the targeted step fell 2.95 s in the median where the rule asks for more than 3 s, with the control moving
+1.6 s. Most of the 2.95 s is A1's, the first block after the builder and its snapshot ran on com01: on the same image the
+block median fell 4.3 s from A1 to A2, while B1 lay 0.4 s above A2 and B2 1.0 s below it. The rule did what it does on
+the disk, a third fewer reads and 2.65 s less iowait in the median, but with the host's page cache of user-orders #253
+little was left to take: `containerd` and `dockerd` reached their first line 0.3-1.2 s after their start on either
+image. w2 is back on `w2-corp-v6` as version 9, and `w2-corp-v7` is deleted, so versions 6 and 8 name an image that is
+gone. w1 and w2 went back to 1 range kept ready at 23:57 UTC+9; w1's (slot 2, `w1-board-v9`) was ready at 23:58:46 and
+w2's (slot 3, `w2-corp-v6`) at 23:58:53. No warning, error, exception or traceback line is in `cr-platform`, `cr-bots`
+or `cr-collector` since 22:55. `dev` never held the change; its patch, the rule file and the w1 read-ahead test
+widened to w2 (which failed on the missing file first), is `~/.cache/fsl-work/backup-safe/loop5/c3-w2-read-ahead.patch`.
