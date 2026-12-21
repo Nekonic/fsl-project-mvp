@@ -20001,7 +20001,8 @@ check of user-orders #256 no longer refuses a push of these docs to `main`.
 **Read.** Loop 4's three first ranges on a newly baked kali image were ready 440.55, 452.55 and 423.29 s after the
 press, against 97.95-101.90 s on the same image after. Nova's own record of the last one (`openstack server event
 show`, `compute__do_build_and_run_instance`) ran 385 s, 06:56:42-07:03:07 UTC, 375 s of it in the task state
-`spawning`, while the target, WAF and infra of the same stack were `ACTIVE` 17-33 s after the press; the same event
+`spawning` (from 06:56:52 UTC), while Nova launched the target, WAF and infra of the same stack 18, 30 and 32 s after
+it created them; the same event
 for the kali of a range on the same image at 09:03 UTC ran 20 s. `cr-kali-bake19` is qcow2, 12.1 GiB, virtual size
 30 GiB. The libvirt driver copies an image from Glance into the compute node's image cache at its first boot there,
 and with `force_raw_images` ("Force conversion of backing images to raw format.", True by default, Nova configuration
@@ -20064,13 +20065,15 @@ at 20:33 UTC+9 (101 s) put the range back on `cr-kali-bake19`, whose cached warm
 **The disks changed under these presses.** The press times above are not comparable with loop 4's. The `f3` target
 sees its disk as write-through (`/sys/block/vda/queue/write_cache`), where the development VM (booted 12-09) and the
 platform VM (booted 12-15) still see write-back, and none of the 16 VMs of `f1`-`g1` issued a flush from its boot to
-its ready file, against 33-461 per VM in loop 4's `u1`-`u3` and `v1` (16:40 UTC+9 and after). The same reads took a
+its ready file, against 33-461 per VM in loop 4's `u1`-`u3` and `v1` (ready 16:09-16:42 UTC+9). The same reads took a
 fraction of the time: the w1 target read 6,184-6,295 times (501-504 MiB) in each, in 81.1-99.5 s on `u1`-`u3`, 72.9 s on
 `f1` (its image's first read in these presses) and 7.7 and 14.1 s on `f2` and `f3`; kali's boot to its ready file was
 50.8-56.3 s on `u1`-`u3` and 16.0-24.4 s on `f1`-`f3`, infra's 48.9-54.3 s and 16.1-28.7 s. What changed was not read:
-a member account cannot read com01's configuration, and this work changed nothing on com01. The `createImage` cut at
-10:30:17 UTC fits a restart of nova-compute at that moment. A press time taken before 19:30 UTC+9 on 12-21 is a
-baseline of the earlier disks, not of these.
+a member account cannot read com01's configuration, and this work changed nothing on com01. It changed between 18:05
+and 20:11 UTC+9: slot 4's kali of the 18:03 refill said ready 62 s after Nova launched it (09:03:47-09:04:49 UTC), as
+on the earlier disks, where `f1`'s did 26 s after. The `createImage` cut at 10:30:17 UTC (19:30 UTC+9) fits a restart
+of nova-compute in that window. A press time taken before 18:05 UTC+9 on 12-21 is a baseline of the earlier disks, not
+of these, and one between 18:05 and 20:11 belongs to neither.
 
 **Left.** A press still pays the copy for an image no server on com01 used for a day: a role image when no range
 stood for a day, a wargame's target image when it keeps no range ready and no one pressed it for a day (`w1-board-v9`,
