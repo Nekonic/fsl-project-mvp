@@ -20816,3 +20816,15 @@ person's run of the skill.
 an annotated tag, its record in the git directory, the hook run with an empty `HOME` and no `CR_*` variable; refused
 before for the missing order list). `test_a_dev_push_whose_verified_tree_list_is_missing_runs_bin_verify` passed
 before as after: it holds the cache behaviour. The tests that pass a record path or an order list are unchanged.
+
+## 2026-12-22 — The acceptance tests user-orders #257 changed passed live (user-orders #257)
+
+The entry "The score drops the response mark, and the round's log is written again" (2026-12-21) says the changes to
+`test/test_score_reveal.py`, `test/test_objectives.py` and the `w1_round` key `refusing_version` were not run, since
+no acceptance ran while user-orders #226 measured the cloud. They ran on 2026-12-22 at 01:48 (UTC+9) against the
+platform of the 12-22 00:58 refresh, which carries user-orders #257: `bin/acceptance` with the two modules in one
+group, 8 passed in 594.55 s, 3 in `test_objectives` and 5 in `test_score_reveal`, among them
+`test_each_lost_objective_is_one_the_wargame_declares_and_carries_no_response_mark` for `w1_round`, whose first
+assertion is that the version `refusing_version` names went live, and for `rogue_admin_round`. `test_objectives` is
+the module that entry names as the only cover of a refused loot attempt kept out of `attributed_marker`. The
+platform's log saved with the run has no traceback and judges rounds 1997 to 2001. Which checkout's `test/` ran is not in the run's logs.

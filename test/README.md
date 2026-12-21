@@ -58,7 +58,7 @@ acceptance check reads as "passed".
    at the top of `docs/DECISIONS.md`). An IDS reload goes live with no test
    (`plays.said_nothing_more`).
 5. The score is read as the operator (`GET /api/rounds/<id>/score/`): the lost
-   objectives with their detection and response marks, and the free actions by
+   objectives with their detection marks, and the free actions by
    origin. A running round's score stays `pending` until the judge, so
    `plays.live_score` reads it once and `plays.score_when_ready` reads it once a
    turn until its condition holds; `plays.score` reads an ended round's score
@@ -106,12 +106,12 @@ pass in any order.
 | Fixture | Tests it serves |
 |---|---|
 | `full_run` (every malicious case, one sqlmap run; it waits until every fired case's alerts name its `expect`) | `test_acceptance`, `test_w1_alerts`, `test_objectives`, `test_topology` |
-| `w1_round` | loot (one digest changed, the round's own, then the previous round's in the next), objectives and the score kept from a player while the round runs; a tested WAF rule refusing the SQLi goes live before the loot, so its losses are answered (`test_score_reveal`); after it a request the WAF answers and, a second later, the SQLi case it refuses, so each breach is credited to the answered request: the platform counts an action started within 100 ms after a loss as before it (`CLOCK_SKEW`), and the second keeps the refused case out of that allowance |
+| `w1_round` | loot (one digest changed, the round's own, then the previous round's in the next), objectives and the score kept from a player while the round runs; a tested WAF rule refusing the SQLi goes live before the loot, and the lost objectives carry no response mark (`test_score_reveal`); after it a request the WAF answers and, a second later, the SQLi case it refuses, so each breach is credited to the answered request: the platform counts an action started within 100 ms after a loss as before it (`CLOCK_SKEW`), and the second keeps the refused case out of that allowance |
 | `origins_round` | origins (the next origin's traffic arrives from it) and the tool case |
 | `rules_round` | three rounds, each on its own allocation: the invalid and the buffer-less rule; the noisy and the ported rule, where benign alerts show where benign traffic comes from and the reload of the noisy rule prints nothing more; the catch-all rule of `test_indiscriminate_defence` with the WAF's rule engine off, then an IDS reload of it that prints nothing about the normal requests |
 | `terminal_round` | the attacker box, the command feed and the front door |
 | `terminal_windows` | `test_window_correlation` (a free tool attributed by source and time) |
-| `rogue_admin_round`, `option_flip_round` | `test_w2_authz`, two w2 allocations side by side; `rogue_admin_round` also serves `test_score_reveal` (the objective score, a detected but unanswered loss) |
+| `rogue_admin_round`, `option_flip_round` | `test_w2_authz`, two w2 allocations side by side; `rogue_admin_round` also serves `test_score_reveal` (the objective score, a detected loss with no response mark) |
 
 The red-team run fires every attack request of w1 (`attack_requests` in
 `wargames/w1/wargame.json`)
