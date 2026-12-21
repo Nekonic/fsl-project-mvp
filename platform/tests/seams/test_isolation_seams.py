@@ -42,7 +42,7 @@ SEAMS = {
         r"\btcpdump\b|\bdumpcap\b|\btshark\b"),
     CRS: (
         {"platform/sandbox/crs.py"},
-        r"nginx -s reload|REQUEST-9\d\d|modsecurity\.conf|SecRule|/etc/nginx/modsecurity|audit\.log"),
+        r"nginx -s reload|REQUEST-9\d\d|modsecurity\.conf|SecRule(?!Engine\b)|/etc/nginx/modsecurity|audit\.log"),
     KIBANA: (
         {"platform/sandbox/kibana.py"},
         r"/api/saved_objects|kbn-xsrf|/api/spaces|/api/data_views|/api/index_patterns|/kibana/(?:api|internal)\b"

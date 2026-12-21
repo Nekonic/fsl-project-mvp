@@ -44,7 +44,7 @@ limit_req limit spend nothing. A rate limit below the round's floor (twice the b
 burst the flows a customer keeps open) is refused at the reload, which prints the floor. A refusal of benign
 traffic is a false positive.
 
-The WAF starts the round in `DetectionOnly` unless the problem's starting WAF files set the rule engine mode
+The WAF starts the round in `DetectionOnly` unless the problem's starting WAF files set `SecRuleEngine`
 themselves; the rule engine line at the end of `crs-setup.conf` says the mode. In `DetectionOnly` CRS logs and
 alerts but refuses nothing. To make CRS refuse requests, change it from `DetectionOnly`
 to `On` and reload. nginx `deny` and `limit_req` refuse in either mode.
