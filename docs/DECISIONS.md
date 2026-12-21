@@ -11813,7 +11813,7 @@ viewer's browser zone. Kibana's spaces already carry `dateFormat:tz: Asia/Seoul`
 zone as UTC+9. The debrief (`training/round/debrief.py`) strips a zone note such as `(KST)` that a bot
 writes after a time, so it names the old form only to remove it.
 
-Replaces: `\bKST\b|KST-9` except `platform/training/round/debrief.py`
+Replaces: `\bKST\b|KST-9` except `platform/domain/notes.py`
 
 ## 2026-11-28 — Benign passes stay counted per pass
 
@@ -20429,3 +20429,33 @@ fails, and with `run_on_role` entering `allocation.choosing` its run fails.
 **Cost.** A new second process, or one that starts taking one of these locks, fails the test and needs this line
 changed first. Not run live: the owed check is the hand restart of `cr-platform` named in the 7a entry, and a
 certificate renewal or a `bin/prune` while a round runs.
+
+## 2026-12-21 — Restructure wave 7c: the round log's shell parser and its note text move to `domain/` (user-orders #242)
+
+**Re-scoped.** `training/round/debrief.py` was deleted in wave 3b and came back as the round log's writer only by
+user-orders #258, so the plan's line numbers no longer hold. Read today, every one of its 90 functions is reached from
+`compose` or `bot_lines`, and those that read the store, Elasticsearch, the clock or the configuration (anything taking
+a `Round`, an `Action` or an `edge_log.OriginRequest`, or calling `timezone`, `configured`, `log`, `crs`, `edge_log`,
+`bot_runs`, `losses` or the score) stay.
+
+**Moved, unchanged.** `domain/shell.py`: `names_a_target`, `shell_commands`, `redirects`, `command_words`,
+`program_words`, `tool_of`, `substitutions`, `outside_of`, `program_of`, `double_quoted` and `as_typed`, with the
+shell constants they read. `domain/notes.py`: `plain`, `written_in_korean`, `in_practitioners_words`, `apart`,
+`on_screen_clock`, `written_at`, `without_working_talk`, `korean_paragraphs`, `shown_closing`, `shown_note`,
+`intent_note`, `strings_in`, `row_words`, `row_clocks`, `on_the_rows` and `kept_to_the_rows`, with their constants.
+`debrief.py` calls them as `shell.x` and `notes.x`; nothing is re-exported. `domain/*` already places both in layer 0,
+and `tests/domain/test_stdlib_only.py` holds them to the standard library. The file map names both.
+
+**Not moved.** The plan's `training/round/reads.py` (`READS`, `observe`, `settled_reads` from `lifecycle.py`): each
+takes a `Round` and reads the range, Elasticsearch or the store, so none is pure. `command_lines`, `target_names` and
+`note_rows` read a `Round`. `first_commands` and `shown_line` are pure but build the log's row with the log's own
+`COMMANDS_SHOWN`, and the rest of `debrief.py`'s pure row builders (`alert_rows`, `request_spans`, `with_taking_rows`,
+`to_the_rows` and the like) were not in the plan's move.
+
+**Tests.** `tests/domain/test_shell.py` and `tests/domain/test_notes.py` failed first on the missing modules; they hold
+the pure tests that called these helpers through `debrief` (three from `test_debrief_meaning.py`, seven from
+`test_debrief.py`), unchanged but for the module, and run without Django. A function made to raise at its first line
+failed a test for each of the 27, but `on_the_rows` and `kept_to_the_rows` failed none: no test reached a bot note
+through `to_the_rows`. `test_a_note_keeps_only_the_sentences_whose_latin_words_and_clock_times_are_on_the_rows` now
+does, and fails on both. The 2026-11-28 entry's `Replaces:` line for `KST` now excepts `platform/domain/notes.py`,
+where the zone note it strips is named, in place of `debrief.py`.

@@ -2,14 +2,10 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
-import shlex
 from bisect import bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import UTC, datetime, timedelta
-from datetime import timezone as fixed_offset
-from pathlib import PurePosixPath
+from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import urlencode
 
@@ -17,7 +13,7 @@ from django.utils import timezone
 
 from cr import errors
 from cr.config import configured
-from domain import missions
+from domain import notes, shell
 from domain.scoring.correlate import DetectionIndex
 from domain.scoring.metrics import access_refusal, alerted_requests, request_cells, request_of, sent_to, waf_entry
 from domain.traffic import readable_path
@@ -51,34 +47,6 @@ LOOT_SUBMITTED = "loot.submitted"
 CAUSES = frozenset({"case", "free_actions", "tool.started", "command.run", "origin.switched", "rule.applied",
                     LOOT_SUBMITTED})
 BOTH_SIDES = log.Viewer(sides=log.SIDES)
-SHOWN_NOTES = frozenset({"text"})
-KOREAN = re.compile("[\uac00-\ud7a3]")
-LATIN = re.compile("[A-Za-z]")
-NOT_PROSE = re.compile(r"`[^`\n]*`|https?://\S+")
-LATIN_PER_SYLLABLE = 3
-CODE_SPAN = re.compile(r"`([^`\n]+)`")
-EMPHASIS = re.compile(r"(?<![A-Za-z0-9/*])(\*\*|__)(?=\S)(.+?)(?<=\S)\1(?![A-Za-z0-9/*])")
-HEADING = re.compile(r"(?m)^\s{0,3}#{1,6}\s+")
-LEAD_IN_END = (":", "：")
-PARAGRAPH_BREAK = re.compile(r"\n\s*\n")
-SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+")
-WORKING_TALK = re.compile(r"예산|비용|budget|pending|round_score|(?<![가-힣])턴(?![가-힣])|권한 ?(설정|모드)|"
-                          r"don't ask|dontask|permission", re.IGNORECASE)
-ENGLISH_GLOSS = re.compile(r"(?<=[가-힣])\s?\([a-z][a-z \-]*\)")
-SCREEN_ZONE = fixed_offset(timedelta(hours=9))
-CLOCK = re.compile(r"(?<![\d:])([01]\d|2[0-3]):([0-5]\d):([0-5]\d)(?![\d:])")
-CLOCK_NEAR = timedelta(hours=3)
-DAY = timedelta(days=1)
-ZONE_GLOSS = re.compile(r"\s?\((?:Korean time|KST|UTC\+?9?|UTC\+09:00)\s*[\d:]*\)|(?<=\d)\s?UTC\b", re.IGNORECASE)
-WENT_LIVE = re.compile(r"라이브(?:가|로)?\s?(?=되|된|됨)")
-LATIN_WORD = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
-CLOCK_MINUTE = re.compile(r"(?<![\d:])([01]\d|2[0-3]):([0-5]\d)(?![\d:])")
-OFF_THE_SCREEN = re.compile(r"케이스|브리프|브리핑|(?:탐지 ?룰|룰셋|설정|정책|규칙)\s?버전")
-SCREEN_TERMS = frozenset({"waf", "ids", "ip", "deny", "limit_req", "rate", "limit", "kibana", "crs", "debrief",
-                          "forfeit", "signature", "range", "http", "https", "url"})
-SHOWN_KEYS = ("title", "tool", "args", "origin", "ip", "signature", "rule", "engine", "name", "command", "matched",
-              "actions")
-TIMED_KEYS = ("at", "until", "spent_at")
 ROW_ID_KEYS = ("kind", "lane", "at", "case", "origin", "ip", "engine", "rule", "version", "run", "key", "command",
                "session", "note", "text", "via")
 SITE_PANE = "site"
@@ -93,21 +61,6 @@ COMMAND_QUIET = timedelta(seconds=10)
 COMMAND_STARTUP = timedelta(seconds=30)
 COMMANDS_SHOWN = 8
 TYPED_TOGETHER = timedelta(seconds=1)
-SEPARATORS = frozenset("|;&\n")
-DOUBLED_SEPARATORS = frozenset({"||", "&&", ";;"})
-ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-WRAPPERS = frozenset({"sudo", "env", "time", "nohup", "timeout", "nice", "stdbuf", "proxychains", "proxychains4",
-                      "torsocks", "exec", "xargs", "watch", "bash", "sh", "dash", "zsh"})
-SHELLS = frozenset({"bash", "sh", "dash", "zsh"})
-SHELL_KEYWORDS = missions.SHELL_KEYWORDS | {"("}
-OPENING_QUOTES = "'\"({`$"
-ESCAPED_QUOTE = "'\"'\"'"
-SINGLE_QUOTED_WITH_QUOTES = re.compile("'([^']*(?:" + re.escape(ESCAPED_QUOTE) + "[^']*)+)'")
-EXPANDS_IN_DOUBLE_QUOTES = frozenset('"$`\\!')
-INTENT_LINE = re.compile(r"(?m)^\s*(?:[-*\u2022]\s*)?`?\[?[0-9a-f]{8}\]?`?\s*[:\uff1a]")
-HANGUL_SPELLINGS = {"디브리핑": "debrief", "디버리핑": "debrief", "워드프레스": "WordPress", "페이로드": "payload",
-                    "브루트포스": "brute force", "레이트 리밋": "rate limit", "레이트리밋": "rate limit",
-                    "로봇 배제 파일": "robots.txt"}
 
 
 def when(at: datetime | None) -> str | None:
@@ -159,133 +112,6 @@ def target_names(found: Round) -> tuple[str, ...]:
     return tuple(name for name in (found.snapshot.get("wargame") or {}).get("hosts") or () if name)
 
 
-def names_a_target(part: str, names: Sequence[str]) -> bool:
-    return any(re.search(r"(?:://|^|[\s'\"@])" + re.escape(name) + r"(?![\w.-])", part) for name in names)
-
-
-def shell_commands(text: str) -> list[tuple[int, int]]:
-    spans, start, depth, quote, at = [], 0, 0, "", 0
-    while at < len(text):
-        char = text[at]
-        if quote == "'":
-            quote = "" if char == "'" else quote
-        elif char == "\\":
-            at += 1
-        elif quote == '"':
-            quote = "" if char == '"' else quote
-        elif char in "'\"":
-            quote = char
-        elif char == "(":
-            depth += 1
-        elif char == ")":
-            depth = max(0, depth - 1)
-        elif depth == 0 and char in SEPARATORS and not redirects(text, at):
-            spans.append((start, at))
-            at += 2 if text[at:at + 2] in DOUBLED_SEPARATORS else 1
-            start = at
-            continue
-        at += 1
-    spans.append((start, len(text)))
-    return [(begin + len(text[begin:end]) - len(text[begin:end].lstrip()), begin + len(text[begin:end].rstrip()))
-            for begin, end in spans if text[begin:end].strip()]
-
-
-def redirects(text: str, at: int) -> bool:
-    return text[at] == "&" and ((at > 0 and text[at - 1] in "<>") or text[at + 1:at + 2] == ">")
-
-
-def command_words(command: str) -> list[str]:
-    try:
-        words = shlex.split(command)
-    except ValueError:
-        words = [word.lstrip(OPENING_QUOTES) for word in command.split()]
-    return [word for word in words if word and not ASSIGNMENT.match(word)]
-
-
-def program_words(command: str) -> list[str]:
-    words = command_words(command)
-    wrapper = ""
-    while words and (PurePosixPath(words[0]).name in WRAPPERS or words[0] in SHELL_KEYWORDS
-                     or words[0].startswith("-") or words[0].isdigit() or words[0] in missions.KEYWORDS_BEFORE_WORDS):
-        if words[0] in missions.KEYWORDS_BEFORE_WORDS:
-            return []
-        if PurePosixPath(words[0]).name in SHELLS and "-c" in words[1:-1]:
-            return ["-c", words[words.index("-c", 1) + 1]]
-        if words[0] in missions.OPTION_VALUES.get(wrapper, ()):
-            words = words[2:]
-            continue
-        wrapper = PurePosixPath(words[0]).name if PurePosixPath(words[0]).name in WRAPPERS else wrapper
-        words = words[1:]
-    return words
-
-
-def tool_of(text: str, names: Sequence[str]) -> str | None:
-    for start, end in shell_commands(text):
-        part = text[start:end]
-        if not names_a_target(part, names):
-            continue
-        words = program_words(part)
-        if words[:1] == ["-c"]:
-            inner = tool_of(words[1], names)
-            if inner:
-                return inner
-            continue
-        inside = substitutions(part)
-        if inside and not names_a_target(outside_of(part, inside), names):
-            inner = next((tool for start, end in inside if (tool := tool_of(part[start:end], names))), None)
-            if inner:
-                return inner
-        return PurePosixPath(words[0]).name if words else None
-    return None
-
-
-def substitutions(text: str) -> list[tuple[int, int]]:
-    spans, opened, quote, at = [], [], "", 0
-    while at < len(text):
-        char = text[at]
-        if quote == "'":
-            quote = "" if char == "'" else quote
-        elif char == "\\":
-            at += 1
-        elif char == "'" and not quote and not opened:
-            quote = char
-        elif text[at:at + 2] == "$(":
-            opened.append(at + 2)
-            at += 1
-        elif char == "(" and opened:
-            opened.append(-1)
-        elif char == ")" and opened:
-            start = opened.pop()
-            if start >= 0 and not opened:
-                spans.append((start, at))
-        elif char == "`" and not opened:
-            close = text.find("`", at + 1)
-            if close < 0:
-                break
-            spans.append((at + 1, close))
-            at = close
-        at += 1
-    return spans
-
-
-def outside_of(text: str, spans: Sequence[tuple[int, int]]) -> str:
-    kept, last = [], 0
-    for start, end in spans:
-        kept.append(text[last:start])
-        last = end
-    return "".join(kept) + text[last:]
-
-
-def program_of(text: str) -> str | None:
-    for start, end in shell_commands(text):
-        words = program_words(text[start:end])
-        if words[:1] == ["-c"]:
-            return program_of(words[1])
-        if words:
-            return PurePosixPath(words[0]).name
-    return None
-
-
 def command_lines(found: Round) -> list[dict]:
     events = sorted(log.every(found.pk, BOTH_SIDES, frozenset({COMMAND_RUN})), key=lambda one: fired_at(one, None))
     lines: list[dict] = []
@@ -311,29 +137,20 @@ def command_lines(found: Round) -> list[dict]:
 
 
 def shown_line(line: dict, names: Sequence[str]) -> dict:
-    reaching = [part for part in line["parts"] if tool_of(part, names)]
-    shown = line["typed"] or as_typed(line["whole"] or (line["parts"][0] if len(line["parts"]) == 1
+    reaching = [part for part in line["parts"] if shell.tool_of(part, names)]
+    shown = line["typed"] or shell.as_typed(line["whole"] or (line["parts"][0] if len(line["parts"]) == 1
                                                          else reaching[0] if reaching else "; ".join(line["parts"])))
     line["command"], line["command_rest"] = first_commands(shown)
-    line["tool"] = tool_of(line["typed"] or line["whole"], names) if line["typed"] or line["whole"] else None
-    line["tool"] = line["tool"] or next((tool_of(part, names) for part in reaching), None)
+    line["tool"] = shell.tool_of(line["typed"] or line["whole"], names) if line["typed"] or line["whole"] else None
+    line["tool"] = line["tool"] or next((shell.tool_of(part, names) for part in reaching), None)
     return line
 
 
 def first_commands(shown: str) -> tuple[str, int]:
-    commands = shell_commands(shown)
+    commands = shell.shell_commands(shown)
     if len(commands) <= COMMANDS_SHOWN:
         return shown, 0
     return shown[:commands[COMMANDS_SHOWN - 1][1]], len(commands) - COMMANDS_SHOWN
-
-
-def double_quoted(found: re.Match) -> str:
-    argument = found[1].replace(ESCAPED_QUOTE, "'")
-    return found[0] if EXPANDS_IN_DOUBLE_QUOTES & set(argument) else f'"{argument}"'
-
-
-def as_typed(command: str) -> str:
-    return SINGLE_QUOTED_WITH_QUOTES.sub(double_quoted, command)
 
 
 def opens_a_burst(ran_at: datetime, ordered: Sequence[ActionRecord]) -> bool:
@@ -432,7 +249,7 @@ def command_rows(lines: Sequence[dict], requests: Sequence[ActionRecord], sent: 
         went = by_line.get(index)
         if went:
             alerts, refusals = alerts_on([one.marker for one in went], matches)
-            row = with_requests({**row, "tool": line["tool"] or program_of(line["command"]),
+            row = with_requests({**row, "tool": line["tool"] or shell.program_of(line["command"]),
                                  "origin": went[0].source_ip, **origins_of(went), "alerted_requests": alerts,
                                  **refusals, SENT: tuple(one.as_sent() for one in went)},
                                 [request_detail(one) for one in went])
@@ -844,129 +661,19 @@ def event_rows(found: Round, marked: Mapping[str, Sequence[edge_log.OriginReques
 
 
 def in_order(row: dict) -> tuple:
-    at = written_at(row.get("at"))
+    at = notes.written_at(row.get("at"))
     if at is None:
         return (0, None, 0, None)
     rank = 2 if row.get("kind") == ROUND_END else 0 if row.get("kind") in CAUSES else 1
     return (1, at.replace(microsecond=0), rank, at)
 
 
-def plain(text: str) -> str:
-    spans = CODE_SPAN.split(text)
-    kept = [span if odd else HEADING.sub("", EMPHASIS.sub(r"\2", span)) for odd, span in
-            ((index % 2 == 1, span) for index, span in enumerate(spans))]
-    return "".join(kept).strip()
-
-
-def written_in_korean(text: str) -> bool:
-    prose = NOT_PROSE.sub("", text)
-    syllables = len(KOREAN.findall(prose))
-    return syllables > 0 and syllables * LATIN_PER_SYLLABLE >= len(LATIN.findall(prose))
-
-
-def in_practitioners_words(text: str) -> str:
-    for spelled, term in HANGUL_SPELLINGS.items():
-        text = text.replace(spelled, term)
-    return ENGLISH_GLOSS.sub("", WENT_LIVE.sub("적용", text))
-
-
-def apart(clock: timedelta, other: timedelta) -> timedelta:
-    gap = (clock - other) % DAY
-    return min(gap, DAY - gap)
-
-
-def on_screen_clock(text: str, at: datetime | None) -> str:
-    if at is None:
-        return text
-    written_at = at.astimezone(UTC)
-    utc = timedelta(hours=written_at.hour, minutes=written_at.minute, seconds=written_at.second)
-    shown = (utc + timedelta(hours=9)) % DAY
-
-    def moved(found: re.Match) -> str:
-        clock = timedelta(hours=int(found[1]), minutes=int(found[2]), seconds=int(found[3]))
-        if apart(clock, shown) <= CLOCK_NEAR or apart(clock, utc) > CLOCK_NEAR:
-            return found[0]
-        seconds = int(((clock + timedelta(hours=9)) % DAY).total_seconds())
-        return f"{seconds // 3600:02d}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
-
-    return CLOCK.sub(moved, ZONE_GLOSS.sub("", text))
-
-
-def written_at(value: Any) -> datetime | None:
-    if isinstance(value, datetime):
-        return value
-    try:
-        return datetime.fromisoformat(str(value)) if value else None
-    except ValueError:
-        return None
-
-
-def without_working_talk(paragraph: str) -> str:
-    sentences = SENTENCE_BREAK.split(paragraph.strip())
-    return " ".join(sentence for sentence in sentences if not WORKING_TALK.search(sentence))
-
-
-def korean_paragraphs(text: str) -> str:
-    kept = (without_working_talk(paragraph) for paragraph in PARAGRAPH_BREAK.split(text)
-            if written_in_korean(paragraph) and not paragraph.strip().endswith(LEAD_IN_END))
-    return "\n\n".join(paragraph for paragraph in kept if paragraph)
-
-
-def shown_closing(text: str, at: datetime | None = None) -> str:
-    return on_screen_clock(in_practitioners_words(korean_paragraphs(plain(text))), at)
-
-
-def shown_note(kind: str, text: str, at: datetime | None = None) -> str | None:
-    if kind not in SHOWN_NOTES:
-        return None
-    return shown_closing(text, at) or None
-
-
-def intent_note(text: str) -> bool:
-    return bool(INTENT_LINE.search(text))
-
-
 def note_rows(found: Round) -> list[dict]:
     rows = [{"lane": note.run.player.side, "kind": "bot_note", "at": when(note.at), "note": note.kind,
-             "text": shown_note(note.kind, note.text, note.at), "closing": note.run.closing.strip()}
-            for note in bot_runs.notes_of(found) if not intent_note(note.text)]
+             "text": notes.shown_note(note.kind, note.text, note.at), "closing": note.run.closing.strip()}
+            for note in bot_runs.notes_of(found) if not notes.intent_note(note.text)]
     return [{key: value for key, value in row.items() if key != "closing"} for row in rows
-            if row["text"] and row["text"] != shown_closing(row["closing"])]
-
-
-def strings_in(value: Any) -> list[str]:
-    if isinstance(value, str):
-        return [value]
-    if isinstance(value, Mapping):
-        return [text for one in value.values() for text in strings_in(one)]
-    if isinstance(value, (list, tuple)):
-        return [text for one in value for text in strings_in(one)]
-    return []
-
-
-def row_words(rows: Sequence[Mapping[str, Any]]) -> frozenset[str]:
-    shown = [text for row in rows for key in SHOWN_KEYS for text in strings_in(row.get(key))]
-    return frozenset(word.lower() for text in shown for word in LATIN_WORD.findall(text)) | SCREEN_TERMS
-
-
-def row_clocks(rows: Sequence[Mapping[str, Any]]) -> frozenset[str]:
-    times = (written_at(row.get(key)) for row in rows for key in TIMED_KEYS)
-    return frozenset(at.astimezone(SCREEN_ZONE).strftime("%H:%M:%S") for at in times if at is not None)
-
-
-def on_the_rows(sentence: str, words: frozenset[str], clocks: frozenset[str]) -> bool:
-    minutes = {clock[:5] for clock in clocks}
-    return (not OFF_THE_SCREEN.search(sentence)
-            and all(word.lower() in words for word in LATIN_WORD.findall(NOT_PROSE.sub("", sentence)))
-            and all(found[0] in clocks for found in CLOCK.finditer(sentence))
-            and all(found[0] in minutes for found in CLOCK_MINUTE.finditer(sentence)))
-
-
-def kept_to_the_rows(text: str, words: frozenset[str], clocks: frozenset[str]) -> str:
-    paragraphs = (" ".join(sentence for sentence in SENTENCE_BREAK.split(paragraph.strip())
-                           if on_the_rows(sentence, words, clocks))
-                  for paragraph in PARAGRAPH_BREAK.split(text))
-    return "\n\n".join(paragraph for paragraph in paragraphs if paragraph)
+            if row["text"] and row["text"] != notes.shown_closing(row["closing"])]
 
 
 def row_id(row: Mapping[str, Any]) -> str:
@@ -976,12 +683,12 @@ def row_id(row: Mapping[str, Any]) -> str:
 
 def to_the_rows(composed: dict[str, Any]) -> dict[str, Any]:
     rows = [row for row in composed.get("timeline") or [] if row.get("kind") != "bot_note"]
-    words, clocks = row_words(rows), row_clocks(rows)
+    words, clocks = notes.row_words(rows), notes.row_clocks(rows)
     timeline = []
     for row in composed.get("timeline") or []:
         if row.get("kind") != "bot_note":
             timeline.append(row)
-        elif text := kept_to_the_rows(str(row.get("text") or ""), words, clocks):
+        elif text := notes.kept_to_the_rows(str(row.get("text") or ""), words, clocks):
             timeline.append({**row, "text": text})
     return {**composed, "timeline": [{**row, "id": row.get("id") or row_id(row)} for row in timeline]}
 

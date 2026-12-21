@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from domain import shell
 from domain.types import DetectionRecord
 from telemetry import alerts as alert_feed
 from telemetry import events as log
@@ -49,42 +50,6 @@ def test_the_learner_sees_only_the_bot_s_korean_notes_without_markdown_and_not_i
     bot_notes_of(found)
 
     assert [(row["note"], row["text"]) for row in debrief.note_rows(found)] == SHOWN_NOTES
-
-
-def test_markdown_comes_off_a_note_but_a_payload_s_own_asterisks_stay():
-    assert debrief.plain("**주입** `id=1 UNION/**/SELECT 1` 로 확인, 2**3 도 그대로") == (
-        "주입 id=1 UNION/**/SELECT 1 로 확인, 2**3 도 그대로")
-
-
-ENGLISH_QUOTING_KOREAN = ('Origin "러시아" got banned (defender response). Moved to "아르헨티나". '
-                          "Let's check events and continue.")
-
-
-def test_english_narration_that_quotes_a_korean_country_name_is_not_shown_as_a_bot_note():
-    assert debrief.shown_note("text", ENGLISH_QUOTING_KOREAN) is None
-    assert debrief.shown_note("text", "sqlmap으로 w1.range.fsl.aps.or.kr 로그인 폼의 SQL injection을 다시 시도한다") is not None
-
-
-def test_a_closing_in_english_is_shown_as_no_closing_rather_than_in_english():
-    assert debrief.shown_closing("Final result confirmed: pending is false, 12/12 malicious cases detected. "
-                                 'Origins "러시아" and "브라질" were spent.') == ""
-
-
-WORKING_NOTES_THEN_NOTE = ("Budget is nearly exhausted (pending stayed true on both checks). I'll stop here and write "
-                           "the final intent note with what's confirmed: no objective was lost.\n\n"
-                           "로그인 폼의 SQL injection으로 관리자 계정을 노렸습니다. 예산 제약으로 라운드를 일찍 마쳤습니다. "
-                           "출발지가 막힌 뒤에는 다음 IP로 옮겨 다시 시도했습니다.")
-
-
-def test_a_closing_that_opens_with_english_working_notes_shows_only_its_korean_note_without_the_budget_talk():
-    assert debrief.shown_closing(WORKING_NOTES_THEN_NOTE) == ("로그인 폼의 SQL injection으로 관리자 계정을 노렸습니다. "
-                                                              "출발지가 막힌 뒤에는 다음 IP로 옮겨 다시 시도했습니다.")
-
-
-def test_english_in_parentheses_after_a_korean_word_and_hangul_spellings_of_english_terms_are_not_shown():
-    written = "출발지가 차단(deny)되자 요청 속도 제한(rate limiting)이 없는 로그인을 노렸고, 디버리핑에서 워드프레스를 다뤘습니다."
-
-    assert debrief.shown_closing(written) == "출발지가 차단되자 요청 속도 제한이 없는 로그인을 노렸고, debrief에서 WordPress를 다뤘습니다."
 
 
 def test_an_origin_spend_is_placed_at_the_refusal_that_spent_it_not_when_the_log_was_read():
@@ -328,13 +293,6 @@ def test_the_debrief_s_score_reads_the_same_judged_flag_as_the_debrief_and_the_r
     assert shown["score"]["pending"] is shown["pending"]
 
 
-def test_a_bot_s_talk_about_its_permission_settings_is_not_shown_to_the_learner():
-    text = ("공격 요청 전송이 권한 설정으로 거부되어 여기서 멈춥니다. Bash 실행이 \"don't ask\" 모드 때문에 거부되었습니다. "
-            "검색창 UNION 케이스는 한 번 실행했습니다.")
-
-    assert debrief.shown_note("text", text) == "검색창 UNION 케이스는 한 번 실행했습니다."
-
-
 def test_an_alert_line_never_counts_a_block_from_after_a_waf_version_went_live_before_that_version():
     went_live = AT + timedelta(seconds=3)
     seen = [DetectionRecord(detection_id=f"a{n}", timestamp=AT + timedelta(seconds=n), src_ip=ORIGIN, marker="case-1",
@@ -443,10 +401,6 @@ def test_a_note_stored_with_utc_clock_times_shows_them_in_utc9_and_leaves_times_
     BotNote.objects.create(run=run, at=NOTED_AT, kind="text", text=STORED_IN_UTC.replace("다시 왔다", "또 왔다"))
 
     assert [row["text"] for row in debrief.note_rows(found)] == [SHOWN_IN_UTC9.replace("다시 왔다", "또 왔다")]
-
-def test_a_clock_time_far_from_the_note_in_both_zones_is_left_as_written():
-    assert debrief.shown_closing("12:00:00 에 점검을 시작했다.", NOTED_AT) == "12:00:00 에 점검을 시작했다."
-
 
 def test_a_forfeit_ends_the_timeline_with_a_row_in_both_lanes_naming_why_the_round_ended():
     end = AT + timedelta(minutes=10)
@@ -1207,7 +1161,7 @@ def test_a_semicolon_inside_a_quoted_program_neither_splits_the_line_nor_names_i
     typed = ("python3 -c 'import urllib.request as u;[print(u.urlopen('\"'\"'https://w1.range.fsl.aps.or.kr/?sort=title&p=%d'"
              "\"'\"'%i).status) for i in range(3)]'")
 
-    assert debrief.tool_of(typed, ("w1.range.fsl.aps.or.kr",)) == "python3"
+    assert shell.tool_of(typed, ("w1.range.fsl.aps.or.kr",)) == "python3"
     assert debrief.first_commands(typed) == (typed, 0), (
         "review r45 D3: round 1044's python3 line named its tool ?sort=title")
 
