@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 
 import json
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from wording_rules import MOST_ENGLISH_WORDS, QUOTED, SHOWN_ALREADY, asked_words, unexplained_words, word_counts
+from wording_rules import (MASKED_WHY, MOST_ENGLISH_WORDS, QUOTED, SHOWN_ALREADY, asked_words, holds_masked, masked,
+                           masked_names, unexplained_words, word_counts)
 
 TAIL_BYTES = 400_000
 CODE = re.compile(r"```.*?```|`[^`\n]*`", re.S)
@@ -32,6 +35,24 @@ TOO_MANY = (
     "답장이 한 번에 {count}가지를 묻습니다. 한 답장에서 묻는 결정은 {most}개까지입니다. 직접 정할 수 있는 것은 정해서 "
     "진행하고, 지금 막히는 {most}개만 물으세요."
 )
+MASKED_REPLY = "답장에 가릴 이름이 들어 있습니다. " + MASKED_WHY
+MASKED_MEMORY = "메모리 파일 {files}에 가릴 이름이 들어 있습니다. 그 이름을 지우거나 '컨트롤러'로 바꿉니다. " + MASKED_WHY
+FENCED = re.compile(r"```[^\n]*\n(.*?)```", re.S)
+BEFORE_OR = re.compile(r"&&|;|\||\(|\{|\$\(")
+AFTER_OR = re.compile(r"&&|;|\||\)|\}")
+GUESSED = (
+    "답장의 코드 블록이 같은 명령을 ||로 잇습니다(`{verb} … || {verb} …`). 경로나 계정을 모를 때 두 곳을 다 넣은 추측입니다. "
+    "사용자가 돌릴 명령은 확인한 경로 하나만 쓰고, 모르면 그 경로를 찾는 명령을 먼저 드립니다. 어느 계정으로 돌릴지는 사용자가 "
+    "정합니다. 사용자 12-21: \"야 개판으로 자꾸 할래?\", \"아니 그리고 root 에서 돌릴껀데 니가 뭔데\"."
+)
+MEMORY_FILES, MEMORY_WORDS = 17, 2_982
+OVER_BUDGET = (
+    "메모리가 user-orders #245의 예산을 넘었습니다: {over}. 메모리는 대화마다 읽혀 토큰을 씁니다. 상식, 이미 CLAUDE.md나 "
+    "DECISIONS나 훅이 지키는 규칙은 넣지 않고, 넘친 만큼 지웁니다. 사용자 12-21: \"메모리에 넣는게 맞아? 야 너 그거 메모리에 "
+    "넣어두면 그냥 공간만 차지하고 토큰만 나가는거아니야?\"."
+)
+MEMORY_ONLY = " 이 답장은 이미 사용자 화면에 나갔으니 다시 보내지 않습니다. 메모리만 고칩니다."
+HOOK_CHECKOUT = Path(__file__).resolve().parents[2]
 UNEXPLAINED = (
     "답장이 사용자가 뜻을 물었던 말 {words}을(를) 풀이 없이 씁니다(~/.cache/fsl-work/asked-words.txt). 그 말 대신 뜻을 "
     "쓰거나, 같은 답장 안에서 무엇을 가리키는지 풀어 쓰세요."
@@ -117,7 +138,27 @@ def questions(prose: str) -> int:
     return sum(1 for sentence in SENTENCE_END.split(prose) if sentence.strip() and asks(sentence))
 
 
-def verdict(reply: str, words: list[str], opened: str | None = None) -> str:
+def leading_word(command: str) -> str:
+    words = command.split()
+    while words and (words[0] in ("sudo", "!") or re.match(r"^[A-Za-z_]\w*=", words[0])):
+        words = words[1:]
+    return words[0] if words else ""
+
+
+def guessed_verb(reply: str) -> str:
+    for block in FENCED.findall(reply):
+        for line in block.splitlines():
+            parts = line.split("||")
+            for left, right in zip(parts, parts[1:]):
+                verb = leading_word(BEFORE_OR.split(left)[-1])
+                if verb and verb == leading_word(AFTER_OR.split(right)[0]):
+                    return verb
+    return ""
+
+
+def verdict(reply: str, words: list[str], opened: str | None = None, names: list[str] | None = None) -> str:
+    if holds_masked(reply, masked_names() if names is None else names):
+        return MASKED_REPLY
     prose = CODE.sub("", reply)
     english, korean = word_counts(QUOTED.sub(" ", prose))
     if english > MOST_ENGLISH_WORDS and english > korean:
@@ -131,19 +172,71 @@ def verdict(reply: str, words: list[str], opened: str | None = None) -> str:
     unexplained = unexplained_words(prose, words)
     if unexplained:
         return UNEXPLAINED.format(words=", ".join(f"'{word}'" for word in unexplained))
+    verb = guessed_verb(reply)
+    if verb:
+        return GUESSED.format(verb=verb)
     return ""
+
+
+def memory_dir(payload: dict) -> Path | None:
+    if os.environ.get("CR_MEMORY_DIR"):
+        return Path(os.environ["CR_MEMORY_DIR"])
+    transcript = payload.get("transcript_path")
+    return Path(transcript).parent / "memory" if payload.get("hook_event_name") == "Stop" and transcript else None
+
+
+def memory_verdict(directory: Path | None, names: list[str]) -> str:
+    if directory is None or not directory.is_dir():
+        return ""
+    notes = {path.name: path.read_text(encoding="utf-8", errors="replace")
+             for path in sorted(directory.iterdir()) if path.is_file()}
+    holding = [masked(name, names) for name, text in notes.items() if holds_masked(name + "\n" + text, names)]
+    if holding:
+        return MASKED_MEMORY.format(files=", ".join(holding))
+    words = sum(len(text.split()) for text in notes.values())
+    over = [f"{what} {count:,}개, 예산 {most:,}개" for what, count, most in
+            (("파일", len(notes), MEMORY_FILES), ("낱말", words, MEMORY_WORDS)) if count > most]
+    return OVER_BUDGET.format(over=", ".join(over)) if over else ""
+
+
+def catch_up(root: Path) -> None:
+    def git(*arguments: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", "-C", str(root), *arguments], capture_output=True, text=True, timeout=4)
+
+    try:
+        if git("symbolic-ref", "-q", "--short", "HEAD").stdout.strip() != "dev":
+            return
+        head, ahead = (git("rev-parse", "-q", "--verify", ref).stdout.strip()
+                       for ref in ("HEAD^{commit}", "refs/remotes/origin/dev^{commit}"))
+        if not head or not ahead or head == ahead or git("merge-base", "--is-ancestor", head, ahead).returncode:
+            return
+        if git("status", "--porcelain", "--untracked-files=no").stdout.strip():
+            return
+        git("merge", "--ff-only", "-q", ahead)
+    except (OSError, subprocess.SubprocessError):
+        return
 
 
 def main() -> int:
     try:
         payload = json.loads(sys.stdin.read() or "{}")
+    except Exception:
+        return 0
+    if payload.get("hook_event_name") == "Stop":
+        catch_up(HOOK_CHECKOUT)
+    try:
         if payload.get("stop_hook_active"):
             return 0
-        reason = verdict(last_reply(payload), asked_words(), turn_tool_inputs(payload))
+        names = masked_names()
+        reason = verdict(last_reply(payload), asked_words(), turn_tool_inputs(payload), names)
+        reason = reason and reason + SHOWN_ALREADY
+        if not reason:
+            reason = memory_verdict(memory_dir(payload), names)
+            reason = reason and reason + MEMORY_ONLY
     except Exception:
         return 0
     if reason:
-        print(json.dumps({"decision": "block", "reason": reason + SHOWN_ALREADY}, ensure_ascii=False))
+        print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False))
     return 0
 
 

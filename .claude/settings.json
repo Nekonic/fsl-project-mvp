@@ -62,6 +62,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "mcp__claude_ai_Notion__.*|mcp__claude_ai_Google_Drive__create_file|mcp__claude_ai_Google_Drive__update_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/before-publish.py\"; [ ! -f \"$f\" ] || python3 \"$f\" || true",
+            "timeout": 10
+          }
+        ]
       }
     ]
   },

@@ -954,3 +954,289 @@ def test_a_decisions_entry_that_reverses_a_ruling_quotes_the_users_words_approvi
     assert reversals_without_user_words((ROOT / "docs/DECISIONS.md").read_text(encoding="utf-8")) == []
 
 
+
+
+MADE_UP_NAME = "Zelkova"
+
+
+def masked_list(work, *lines):
+    path = work / "masked-names.txt"
+    path.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+    return path
+
+
+def holds_made_up_name(text):
+    return MADE_UP_NAME.lower() in text.lower()
+
+
+def test_a_reply_holding_a_masked_name_is_sent_back_without_echoing_it(tmp_path):
+    assert "컨트롤러라 하고 마스킹 해라" in reply.verdict("zelkova에서 kolla-ansible을 돌립니다.", [], names=[MADE_UP_NAME])
+    assert reply.verdict("컨트롤러에서 kolla-ansible을 돌립니다.", [], names=[MADE_UP_NAME]) == ""
+    assert reply.verdict("컨트롤러에서 kolla-ansible을 돌립니다.", [], names=["", "  "]) == ""
+    listed = masked_list(tmp_path, MADE_UP_NAME, "")
+    said = hook(".claude/hooks/reply-check.py", json.dumps({"last_assistant_message": "ssh ZELKOVA@10.0.0.11 로 들어갑니다."}),
+                CR_WORK_DIR=str(tmp_path), CR_MASKED_NAMES=str(listed)).stdout
+    assert json.loads(said)["decision"] == "block" and not holds_made_up_name(said)
+    blank = masked_list(tmp_path, "", "   ")
+    assert hook(".claude/hooks/reply-check.py", json.dumps({"last_assistant_message": "dev에 올렸습니다."}),
+                CR_WORK_DIR=str(tmp_path), CR_MASKED_NAMES=str(blank)).stdout == ""
+
+
+def test_a_brief_holding_a_masked_name_is_denied_without_echoing_it(tmp_path):
+    (tmp_path / "facts.txt").write_text("facts")
+    listed = masked_list(tmp_path, MADE_UP_NAME)
+
+    def said(prompt, names=listed):
+        return hook(".claude/hooks/before-delegate.sh", json.dumps({"tool_input": {"prompt": prompt}}),
+                    CR_WORK_DIR=str(tmp_path), CR_MASKED_NAMES=str(names)).stdout
+
+    refused = said("from facts.txt: log in to zelkova and run kolla-ansible")
+    assert json.loads(refused)["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert "컨트롤러" in refused and not holds_made_up_name(refused)
+    assert said("from facts.txt: log in to the controller") == ""
+    assert said("from facts.txt: log in to the controller", masked_list(tmp_path, "", " ")) == ""
+    assert said("from facts.txt: log in to zelkova", tmp_path / "none.txt") == ""
+
+
+def test_a_push_to_dev_or_main_adding_a_masked_name_is_refused_without_echoing_it(tmp_path):
+    origin, work, cache = tmp_path / "origin.git", tmp_path / "work", tmp_path / "cache"
+    subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
+    work.mkdir()
+    cache.mkdir()
+
+    def git(*arguments):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", *arguments], cwd=work,
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q")
+    (work / ".githooks").mkdir()
+    (work / ".githooks/pre-push").write_bytes((ROOT / ".githooks/pre-push").read_bytes())
+    (work / "bin").mkdir()
+    (work / "bin/verify").write_text("#!/bin/sh\n")
+    (work / "bin/release-check").write_text("#!/bin/sh\n")
+    for path in (".githooks/pre-push", "bin/verify", "bin/release-check"):
+        (work / path).chmod(0o755)
+    (work / "notes.md").write_text("the controller\n")
+    git("add", "-A")
+    git("commit", "-qm", "one")
+    git("remote", "add", "origin", str(origin))
+    git("push", "-q", "origin", "HEAD:refs/heads/dev")
+    base = git("rev-parse", "HEAD")
+    listed = masked_list(cache, MADE_UP_NAME, "")
+
+    def pushes(branch, sha, names=listed):
+        return subprocess.run([str(work / ".githooks/pre-push"), "origin", str(origin)], cwd=work, text=True,
+                              input=f"refs/heads/x {sha} refs/heads/{branch} {base}\n", capture_output=True,
+                              timeout=60, env={**os.environ, "CR_WORK_DIR": str(cache), "CR_MASKED_NAMES": str(names),
+                                               "CR_VERIFIED_TREES": str(tmp_path / "none")})
+
+    (work / "notes.md").write_text("the controller\nssh ZELKOVA@10.0.0.11\n")
+    git("commit", "-qam", "two")
+    in_a_line = git("rev-parse", "HEAD")
+    git("reset", "-q", "--hard", base)
+    git("commit", "-qm", "log in to zelkova", "--allow-empty")
+    in_a_message = git("rev-parse", "HEAD")
+    git("reset", "-q", "--hard", base)
+    (work / "zelkova-notes.md").write_text("plain\n")
+    git("add", "-A")
+    git("commit", "-qm", "three")
+    in_a_path = git("rev-parse", "HEAD")
+    git("reset", "-q", "--hard", base)
+    (work / "notes.md").write_text("the controller\nmore\n")
+    git("commit", "-qam", "four")
+    clean = git("rev-parse", "HEAD")
+
+    for branch in ("dev", "main"):
+        for sha in (in_a_line, in_a_message, in_a_path):
+            refused = pushes(branch, sha)
+            assert refused.returncode == 1 and "컨트롤러" in refused.stdout, (branch, refused.stdout + refused.stderr)
+            assert not holds_made_up_name(refused.stdout + refused.stderr), branch
+    assert pushes("dev", clean).returncode == 0
+    assert pushes("dev", in_a_line, masked_list(cache, "", " ")).returncode == 0
+    assert pushes("dev", in_a_line, cache / "none.txt").returncode == 0
+
+
+def publish_refusal(given, tool="mcp__claude-artifacts__publish_version", **environment):
+    said = hook(".claude/hooks/before-publish.py", json.dumps({"tool_name": tool, "tool_input": given}),
+                **environment).stdout
+    return json.loads(said)["hookSpecificOutput"]["permissionDecisionReason"] if said.strip() else ""
+
+
+def test_a_page_or_drive_file_holding_a_masked_name_is_not_sent_out(tmp_path):
+    import base64
+    import gzip
+    import hashlib
+
+    listed = masked_list(tmp_path, MADE_UP_NAME)
+    environment = {"CR_WORK_DIR": str(tmp_path), "CR_MASKED_NAMES": str(listed)}
+    page = tmp_path / "index.html"
+    page.write_text("<!DOCTYPE html><html><body><p>zelkova 노드</p></body></html>", encoding="utf-8")
+    picture = tmp_path / "shot.svg"
+    picture.write_text("<svg><text>root@Zelkova</text></svg>", encoding="utf-8")
+    backup = tmp_path / "conversation.jsonl.gz"
+    backup.write_bytes(gzip.compress(b'{"text": "ssh zelkova"}\n'))
+    reference = f"sha256:{hashlib.sha256(backup.read_bytes()).hexdigest()}:{backup}"
+    drive = "mcp__claude_ai_Google_Drive__"
+    for tool, given in (
+        ("mcp__claude-artifacts__publish_version", {"content": "<!DOCTYPE html><p>ZELKOVA</p>", "title": "x"}),
+        ("mcp__claude-artifacts__publish_version", {"content": "<!DOCTYPE html><p>컨트롤러</p>", "title": "zelkova"}),
+        ("mcp__claude-artifacts__edit_version", {"slug": "s", "edits": [{"old_text": "a", "new_text": "zelkova"}]}),
+        ("mcp__claude-artifacts__publish_files", {"files": [{"as": "index.html", "path": str(page)}]}),
+        ("mcp__claude-artifacts__publish_files", {"files": [{"as": "shot.svg", "path": str(picture)}]}),
+        (drive + "create_file", {"title": "백업", "textContent": "root@zelkova"}),
+        (drive + "create_file", {"title": "백업", "base64Content": base64.b64encode(b"zelkova").decode()}),
+        (drive + "create_file", {"title": "백업", "base64Content": reference}),
+        (drive + "update_file", {"fileId": "f", "title": "zelkova 백업"}),
+    ):
+        said = publish_refusal(given, tool, **environment)
+        assert "컨트롤러라 하고 마스킹 해라" in said and not holds_made_up_name(said), (tool, given)
+    clean = tmp_path / "clean.jsonl.gz"
+    clean.write_bytes(gzip.compress(b'{"text": "ssh controller"}\n'))
+    for tool, given in (
+        ("mcp__claude-artifacts__publish_version", {"content": "<!DOCTYPE html><p>컨트롤러</p>", "title": "x"}),
+        (drive + "create_file", {"title": "백업", "textContent": "root@controller"}),
+        (drive + "create_file", {"title": "백업", "base64Content":
+                                 f"sha256:{hashlib.sha256(clean.read_bytes()).hexdigest()}:{clean}"}),
+    ):
+        assert publish_refusal(given, tool, **environment) == "", (tool, given)
+    assert publish_refusal({"title": "백업", "textContent": "root@zelkova"}, drive + "create_file",
+                           CR_WORK_DIR=str(tmp_path), CR_MASKED_NAMES=str(tmp_path / "none.txt")) == ""
+
+
+def wired_to(tool):
+    entries = json.loads((ROOT / ".claude/settings.json").read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
+    return [one["command"] for entry in entries if re.fullmatch(entry["matcher"], tool) for one in entry["hooks"]]
+
+
+def test_the_drive_and_notion_tools_are_wired_to_the_publish_hook():
+    for tool in ("mcp__claude_ai_Google_Drive__create_file", "mcp__claude_ai_Google_Drive__update_file",
+                 "mcp__claude_ai_Notion__notion-search", "mcp__claude_ai_Notion__notion-get-context",
+                 "mcp__claude-artifacts__publish_files"):
+        assert any("before-publish.py" in command for command in wired_to(tool)), tool
+
+
+def transcript_of(path, *entries):
+    path.write_text("\n".join(json.dumps(entry, ensure_ascii=False) for entry in entries) + "\n", encoding="utf-8")
+    return path
+
+
+def typed(text):
+    return {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": text}}
+
+
+def test_a_notion_call_is_denied_unless_the_latest_user_message_names_notion(tmp_path):
+    def notion(transcript, tool="mcp__claude_ai_Notion__notion-search"):
+        given = {"tool_name": tool, "tool_input": {"query": "x"}, "transcript_path": str(transcript)}
+        said = hook(".claude/hooks/before-publish.py", json.dumps(given), CR_WORK_DIR=str(tmp_path)).stdout
+        return json.loads(said)["hookSpecificOutput"]["permissionDecisionReason"] if said.strip() else ""
+
+    noise = [
+        {"type": "user", "isMeta": True, "message": {"role": "user", "content": "Stop hook feedback:\nNotion 노션"}},
+        {"type": "user", "isMeta": True, "message": {"role": "user", "content": "<system-reminder>Notion</system-reminder>"}},
+        {"type": "user", "origin": {"kind": "task-notification"}, "message": {"role": "user",
+                                                                          "content": "<task-notification>노션"}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "노션"}]}},
+    ]
+    asked = transcript_of(tmp_path / "asked.jsonl", typed("이 결정 노션 페이지에 정리해 줘"), *noise)
+    assert notion(asked) == ""
+    assert notion(asked, "mcp__claude_ai_Notion__notion-get-context") == ""
+    assert notion(transcript_of(tmp_path / "english.jsonl", typed("put it on notion"))) == ""
+    later = transcript_of(tmp_path / "later.jsonl", typed("이 결정 노션 페이지에 정리해 줘"), typed("로컬 백업 지워"), *noise)
+    refused = notion(later)
+    assert "노션 왜 지우냐고" in refused and "12-21" in refused
+    assert "노션 왜 지우냐고" in notion(transcript_of(tmp_path / "none.jsonl", *noise))
+    assert "노션 왜 지우냐고" in notion(tmp_path / "missing.jsonl")
+
+
+def test_a_memory_file_holding_a_masked_name_sends_the_reply_back_without_echoing_it(tmp_path):
+    memory = tmp_path / "memory"
+    memory.mkdir()
+    (memory / "MEMORY.md").write_text("- [클라우드](cloud.md)\n", encoding="utf-8")
+    (memory / "cloud.md").write_text("컨트롤러 10.0.0.11\n", encoding="utf-8")
+    listed = masked_list(tmp_path, MADE_UP_NAME)
+
+    def stopped():
+        return hook(".claude/hooks/reply-check.py", json.dumps({"last_assistant_message": "dev에 올렸습니다."}),
+                    CR_WORK_DIR=str(tmp_path), CR_MASKED_NAMES=str(listed), CR_MEMORY_DIR=str(memory)).stdout
+
+    assert stopped() == ""
+    with (memory / "cloud.md").open("a", encoding="utf-8") as note:
+        note.write("- root@Zelkova 에서 돌림\n")
+    said = stopped()
+    assert json.loads(said)["decision"] == "block" and "cloud.md" in said and "컨트롤러" in said
+    assert not holds_made_up_name(said)
+
+
+def test_memory_past_the_budget_of_user_orders_245_sends_the_reply_back(tmp_path):
+    memory = tmp_path / "memory"
+    memory.mkdir()
+
+    def stopped():
+        said = hook(".claude/hooks/reply-check.py", json.dumps({"last_assistant_message": "dev에 올렸습니다."}),
+                    CR_WORK_DIR=str(tmp_path), CR_MEMORY_DIR=str(memory)).stdout
+        return json.loads(said)["reason"] if said.strip() else ""
+
+    for number in range(17):
+        (memory / f"note-{number}.md").write_text("한 줄\n", encoding="utf-8")
+    assert stopped() == ""
+    (memory / "note-17.md").write_text("상식 한 줄\n", encoding="utf-8")
+    too_many = stopped()
+    assert "파일 18개" in too_many and "17개" in too_many and "토큰만 나가는거아니야" in too_many
+    (memory / "note-17.md").unlink()
+    (memory / "note-0.md").write_text("낱말 " * 2_990, encoding="utf-8")
+    too_long = stopped()
+    assert "낱말" in too_long and "2,982" in too_long and "토큰만 나가는거아니야" in too_long
+    assert "고친 문장만" not in too_long
+
+
+GUESSED_PATH = "```\nsource ~/kolla-venv/bin/activate || source /opt/kolla-venv/bin/activate\nkolla-ansible reconfigure\n```"
+
+
+def test_a_reply_whose_code_block_joins_the_same_command_by_or_is_sent_back():
+    for said in (GUESSED_PATH, "명령입니다.\n```bash\ncd /etc/kolla || cd /opt/kolla\n```",
+                 "```\nsudo systemctl restart a || sudo systemctl restart b\n```"):
+        assert "root 에서 돌릴껀데" in reply.verdict(said, [], names=[]), said
+    for fine in ("규칙은 `source a || source b` 같은 줄을 돌려보냅니다.",
+                 "```\ntest -f x || touch x\nmake || exit 1\ngrep -q a f || echo missing\n```",
+                 "```ts\nconst name = props.name || props.title;\n```"):
+        assert reply.verdict(fine, [], names=[]) == "", fine
+
+
+def test_the_stop_hook_fast_forwards_a_clean_main_checkout_on_dev_and_nothing_else(tmp_path):
+    def git(*arguments):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", *arguments], cwd=tmp_path,
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q", "-b", "dev")
+    (tmp_path / ".claude/hooks").mkdir(parents=True)
+    for name in ("reply-check.py", "wording_rules.py"):
+        (tmp_path / ".claude/hooks" / name).write_bytes((ROOT / ".claude/hooks" / name).read_bytes())
+    (tmp_path / "notes.md").write_text("one\n")
+    git("add", "-A")
+    git("commit", "-qm", "one")
+    behind = git("rev-parse", "HEAD")
+    (tmp_path / "notes.md").write_text("two\n")
+    git("commit", "-qam", "two")
+    ahead = git("rev-parse", "HEAD")
+    git("reset", "-q", "--hard", behind)
+    git("update-ref", "refs/remotes/origin/dev", ahead)
+
+    def stops(event="Stop"):
+        subprocess.run(["python3", str(tmp_path / ".claude/hooks/reply-check.py")], text=True, capture_output=True,
+                       timeout=20, input=json.dumps({"hook_event_name": event, "stop_hook_active": True,
+                                                     "last_assistant_message": "dev에 올렸습니다."}),
+                       env={**os.environ, "CR_WORK_DIR": str(tmp_path)})
+        return git("rev-parse", "HEAD")
+
+    (tmp_path / "notes.md").write_text("edited\n")
+    assert stops() == behind
+    git("checkout", "-q", "--", "notes.md")
+    git("checkout", "-q", "-b", "work")
+    assert stops() == behind
+    git("checkout", "-q", "dev")
+    assert stops("PreToolUse") == behind
+    assert stops() == ahead and (tmp_path / "notes.md").read_text() == "two\n"
+    git("reset", "-q", "--hard", behind)
+    git("commit", "-qm", "local", "--allow-empty")
+    local = git("rev-parse", "HEAD")
+    assert stops() == local

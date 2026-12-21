@@ -4,6 +4,11 @@ from pathlib import Path
 
 WORK = Path(os.environ.get("CR_WORK_DIR") or Path.home() / ".cache/fsl-work")
 ASKED_WORDS = WORK / "asked-words.txt"
+MASKED_NAMES = Path(os.environ.get("CR_MASKED_NAMES") or WORK / "masked-names.txt")
+CONTROLLER = "컨트롤러"
+MASKED_WHY = ("컨트롤러 노드의 실제 호스트 이름과 계정 이름은 개인정보라 '컨트롤러'로 씁니다(사용자 12-21 \"개인정보니까 학습에도 쳐 "
+              "쓰지 말고\", \"앞으로 그거 본명 말고 컨트롤러라 하고 마스킹 해라\"). 가릴 이름은 ~/.cache/fsl-work/"
+              "masked-names.txt에 있고, 그 파일은 읽거나 옮겨 적지 않습니다.")
 QUOTED = re.compile(r"\"[^\"\n]*\"|“[^”\n]*”|「[^」\n]*」")
 THING_LABEL = re.compile(r"(?:^|\|)\s*(?:[-*]\s+)?\**((?:[가-힣]+ )?[가-힣]+) 것\**\s*(?:\||:|$)", re.M)
 ADNOMINAL_FINALS = (4, 8)
@@ -53,6 +58,24 @@ def asked_words(path: Path = ASKED_WORDS) -> list[str]:
         return [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     except OSError:
         return []
+
+
+def masked_names(path: Path = MASKED_NAMES) -> list[str]:
+    try:
+        return [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    except OSError:
+        return []
+
+
+def holds_masked(text: str, names: list[str]) -> bool:
+    lowered = text.lower()
+    return any(name.strip() and name.strip().lower() in lowered for name in names)
+
+
+def masked(text: str, names: list[str]) -> str:
+    for name in filter(None, (name.strip() for name in names)):
+        text = re.sub(re.escape(name), CONTROLLER, text, flags=re.I)
+    return text
 
 
 def joins(prose: str) -> list[str]:

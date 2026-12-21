@@ -91,6 +91,52 @@ check_dev_push() {
   return "$code"
 }
 
+masked_lines() {
+  LC_ALL=C awk -v list="$1" '
+    function holds(text,   lowered, name) {
+      lowered = tolower(text)
+      for (name in names) if (index(lowered, name)) return 1
+      return 0
+    }
+    function hidden(text,   lowered, name, at) {
+      for (name in names) {
+        lowered = tolower(text)
+        while ((at = index(lowered, name)) > 0) {
+          text = substr(text, 1, at - 1) "***" substr(text, at + length(name))
+          lowered = tolower(text)
+        }
+      }
+      return text
+    }
+    BEGIN {
+      while ((getline line < list) > 0) {
+        gsub(/^[ \t\r]+|[ \t\r]+$/, "", line)
+        if (line != "") names[tolower(line)] = 1
+      }
+    }
+    /^\+\+\+ / { place = substr($0, 5); sub(/^b\//, "", place); if (holds(place)) found[place]++; next }
+    /^\+/ { if (holds(substr($0, 2))) found[place]++ }
+    END { for (place in found) printf "%s: %d\n", hidden(place), found[place] }'
+}
+
+no_masked_names() {
+  local was="$1" now="$2" from messages found
+  local list="${CR_MASKED_NAMES:-${CR_WORK_DIR:-$HOME/.cache/fsl-work}/masked-names.txt}"
+  [ -s "$list" ] || return 0
+  if [ "$was" = "$zero" ]; then
+    from="$(git hash-object -t tree /dev/null)"
+    messages="$now"
+  else
+    from="$was"
+    messages="$was..$now"
+  fi
+  found="$({ git diff --no-color --no-ext-diff -U0 "$from" "$now"; echo "+++ b/(commit messages)"; git log --format=%B "$messages" | sed 's/^/+/'; } | masked_lines "$list")"
+  [ -z "$found" ] && return 0
+  echo "pre-push: refused - the push adds lines holding a name listed in $list; write 컨트롤러 instead (the user, 12-21: \"앞으로 그거 본명 말고 컨트롤러라 하고 마스킹 해라\"):"
+  printf '%s\n' "$found" | sed 's/^/  /'
+  return 1
+}
+
 check_version_tag() {
   local tag="$1" pushed="$2"
   "$root/bin/release-check" "$tag" --rev "$pushed"
@@ -140,6 +186,10 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   esac
   if ! fast_forward "${remote_ref#refs/heads/}" "$remote_sha" "$local_sha"; then
     echo "pre-push: refused - ${remote_ref#refs/heads/} moves only as a fast-forward; rebase on $remote/${remote_ref#refs/heads/} and push again, never force"
+    refused=1
+    continue
+  fi
+  if ! no_masked_names "$remote_sha" "$local_sha"; then
     refused=1
     continue
   fi

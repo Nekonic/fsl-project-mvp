@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 
+import base64
+import binascii
 import colorsys
 import functools
+import gzip
 import html
+import io
 import json
 import os
 import re
@@ -349,13 +353,123 @@ def wording_verdict(payload: dict) -> str:
     return ""
 
 
+NOTION = "mcp__claude_ai_Notion__"
+DRIVE = "mcp__claude_ai_Google_Drive__"
+FILE_REFERENCE = re.compile(r"sha256:[0-9a-f]{64}:(/.+)")
+MOST_READ = 64 * 1024 * 1024
+BACK_BYTES = 64 * 1024 * 1024
+CHUNK = 1024 * 1024
+NAMES_NOTION = re.compile(r"노션|notion", re.I)
+MASKED_OUT = "내보내려는 {where}에 가릴 이름이 들어 있습니다. " + wording_rules.MASKED_WHY
+UNASKED_NOTION = (
+    "Notion 도구는 사용자의 마지막 메시지가 노션을 말할 때만 씁니다. 노션 검색이나 notion-get-context도 작업 설명을 노션으로 "
+    "보냅니다. 12-21에 로컬 파일을 지우는 중 노션 검색을 한 번 하자 사용자는 노션 페이지를 지우는 줄 알았습니다: \"노션 왜 "
+    "지우냐고\", \"왜 니 메모리나 로컬, 이런걸 안건들고 왜 지랄이야?\"."
+)
+
+
+def file_bytes(path: Path) -> bytes:
+    with path.open("rb") as given:
+        data = given.read(MOST_READ)
+    if data[:2] == b"\x1f\x8b":
+        try:
+            with gzip.GzipFile(fileobj=io.BytesIO(data)) as unpacked:
+                data = unpacked.read(MOST_READ)
+        except (OSError, EOFError):
+            pass
+    return data
+
+
+def outgoing(value, found: list[tuple[str, bytes]]) -> None:
+    if isinstance(value, dict):
+        for inner in value.values():
+            outgoing(inner, found)
+        if isinstance(value.get("path"), str) and Path(value["path"]).is_file():
+            found.append((f"파일 {value['path']}", file_bytes(Path(value["path"]))))
+    elif isinstance(value, list):
+        for inner in value:
+            outgoing(inner, found)
+    elif isinstance(value, str):
+        found.append(("글", value.encode("utf-8", errors="replace")))
+        reference = FILE_REFERENCE.fullmatch(value)
+        if reference and Path(reference.group(1)).is_file():
+            found.append((f"파일 {reference.group(1)}", file_bytes(Path(reference.group(1)))))
+        elif len(value) >= 8 and re.fullmatch(r"[A-Za-z0-9+/=\s]+", value):
+            try:
+                found.append(("base64 내용", base64.b64decode(value, validate=False)))
+            except (binascii.Error, ValueError):
+                pass
+
+
+def masked_verdict(payload: dict) -> str:
+    names = wording_rules.masked_names()
+    if not names:
+        return ""
+    found = []
+    outgoing(payload.get("tool_input") or {}, found)
+    needles = [name.lower().encode("utf-8") for name in names]
+    for where, data in found:
+        lowered = data.lower()
+        if any(needle in lowered for needle in needles):
+            return MASKED_OUT.format(where=wording_rules.masked(where, names))
+    return ""
+
+
+def human_text(line: bytes) -> str | None:
+    try:
+        entry = json.loads(line)
+    except ValueError:
+        return None
+    origin = entry.get("origin")
+    if entry.get("type") != "user" or entry.get("isMeta") or not isinstance(origin, dict) or origin.get("kind") != "human":
+        return None
+    content = (entry.get("message") or {}).get("content")
+    text = content if isinstance(content, str) else "\n".join(
+        block.get("text", "") for block in content or [] if isinstance(block, dict) and block.get("type") == "text")
+    return text if text.strip() else None
+
+
+def latest_user_message(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    size = path.stat().st_size
+    with path.open("rb") as transcript:
+        end, carry = size, b""
+        while end > 0 and size - end < BACK_BYTES:
+            start = max(0, end - CHUNK)
+            transcript.seek(start)
+            lines = (transcript.read(end - start) + carry).split(b"\n")
+            carry = lines.pop(0) if start > 0 else b""
+            for line in reversed(lines):
+                text = human_text(line) if b'"human"' in line else None
+                if text is not None:
+                    return text
+            end = start
+    return None
+
+
+def notion_verdict(payload: dict) -> str:
+    try:
+        said = latest_user_message(Path(str(payload.get("transcript_path") or "")))
+    except (OSError, ValueError):
+        said = None
+    return "" if said and NAMES_NOTION.search(said) else UNASKED_NOTION
+
+
 def main() -> int:
     try:
         payload = json.loads(sys.stdin.read() or "{}")
     except Exception:
         return 0
+    tool = str(payload.get("tool_name") or "")
+    if tool.startswith(NOTION):
+        checks = (notion_verdict, masked_verdict)
+    elif tool.startswith(DRIVE):
+        checks = (masked_verdict,)
+    else:
+        checks = (masked_verdict, colour_verdict, wording_verdict)
     reasons = []
-    for check in (colour_verdict, wording_verdict):
+    for check in checks:
         try:
             reasons.append(check(payload))
         except Exception:
