@@ -215,6 +215,14 @@ def test_a_backlog_item_without_a_quoted_user_deferral_is_listed():
     assert len(items) == 4
 
 
+def test_the_state_file_s_backlog_holds_no_standing_pointer_that_refuses_every_tag():
+    items = release.backlog_items(release.at("", release.STATE))
+
+    assert [item for item in items if "`release` skill" in item] == [], (
+        "the pointer to the release skill sat under Next steps, so the gate counted it as open work and "
+        "refused every tag")
+
+
 def test_a_release_record_names_its_tag_its_commit_and_every_step():
     commit = "a" * 40
     record = f"tag: v1.2.3\ncommit: {commit}\n" + "".join(f"- [x] {step}: done\n" for step in release.STEPS)

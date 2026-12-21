@@ -10,6 +10,7 @@ Other facts live elsewhere, each in one place:
 | What the cloud runs right now | `docs/state/now.md` |
 | Open work, one row per item | `~/.cache/fsl-work/user-orders.md` (documents call a row "user-orders #n") |
 | Rules in force and why they were made | `docs/DECISIONS.md` (rules in force at the top) |
+| How a version reaches `main` | the `release` skill (user-orders #28) |
 | How the product is built | `docs/ARCHITECTURE.md` |
 | Problems and their measurements | `docs/TROUBLESHOOTING.md` |
 | The design of 2026-11-19 (cited as "spec §n") | `docs/specs/2026-11-19-side-split-design.md` |
@@ -198,10 +199,6 @@ Rounds 801, 802 and 805 on one board slot; 813 to 816 on all four slots
 | 10. Background reads under four sqlmap runs | Rounds 813 to 816 at once, four reads every 2 s per round for 240 s. | Medians 0.27 to 0.49 s, slowest 2.45 s, 9 of 940 reads over 1.5 s, none over 5 s. |
 | 11. The front end's first build and the page fallback under sign-in rate limits | `docker build --no-cache --pull`; eight sign-ins at once; paths that do not exist. | The build passed in 273 s. Sign-ins past the limit got 429 with the JSON `too_many`. `/rounds/123` gave `index.html`, `/api/no-such-thing/` a JSON 404, `/assets/no-such.js` a 404. |
 
-## Next steps, in order
-
-Moving a version to `main` follows the `release` skill (user-orders #28).
-
 ## Known gaps
 
 - A defender can write WAF text that turns off the platform's own records of their range (a ModSecurity `Include` after another directive on the same line, a `#` line inside a multi-line `msg`, `SecRemoteRules`, a second `map` redefining `$refused`); only that learner's own result is wrong. The user, 2026-12-08: "그런건 야 학습자가 정상적인 학습자라고 했을때 안되고 뭐 이걸 일부러 망치려는 사람들이나 그렇게 하는거잖아 그냥 놔둬" (user-orders #181).
@@ -230,6 +227,12 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
   with w1 and w2 ready is over that cut. Since user-orders #259 a press no longer answers
   `range_quota_full` while another wargame's ready range stands idle. Today 2 wargames stand on 4
   slots. Which wargames keep a range when they outnumber the slots waits for the user's rule.
+
+## Closed on 2026-12-22 (pre-tag fixes)
+
+| Item | What was wrong | Fix or ruling | Live check |
+|---|---|---|---|
+| The tag gate counts the pointer to the release skill as open work | "Next steps, in order" held only "Moving a version to `main` follows the `release` skill (user-orders #28)", and `bin/release-check` reads that section as backlog, so it refused every tag. | The line is a row of the table at the top of this file, in no section the gate reads, and the empty heading is gone; the gate is unchanged (DECISIONS 2026-12-22, "The pointer to the release skill leaves the backlog the tag gate reads"). A failing test first (`test_the_state_file_s_backlog_holds_no_standing_pointer_that_refuses_every_tag`). | Not run live: no tag pushed. |
 
 ## Closed on 2026-12-22 (the review of the fixes of waves 7 and 8a, user-orders #242)
 

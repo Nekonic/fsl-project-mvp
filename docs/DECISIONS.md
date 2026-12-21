@@ -20884,3 +20884,19 @@ not run live) was in no backlog item and is now under Known gaps, beside the lin
 first. Step 6 of `docs/WARGAME-GUIDE.md` gives the wait after an Elasticsearch outage and the record kept before the
 judge 60 minutes after the range is returned. `docs/STATE.md` counts four ways to fail in the alert-read test, as
 `pytest --collect-only` lists.
+
+## 2026-12-22 — The pointer to the release skill leaves the backlog the tag gate reads
+
+**Wrong.** `docs/STATE.md` held one line under "Next steps, in order": "Moving a version to `main` follows the
+`release` skill (user-orders #28)." `bin/release-check` reads "Next steps" as backlog and counts every item there
+without a quoted user deferral, so this line, which names no open work, refused every `v*` tag and every `main` push.
+
+**Now.** The line is a row of the table at the top of `docs/STATE.md` ("How a version reaches `main`"), which lies in
+no section, and the empty "Next steps, in order" heading is gone. The gate is unchanged: it still reads "Next steps"
+when that section holds open work. Making the gate skip the section was the other way; it is larger and would
+weaken `test_a_backlog_item_without_a_quoted_user_deferral_is_listed`, whose fixture counts a "Next steps" item as
+open.
+
+**Tests.** Failing first, in `platform/tests/test_guardrails.py`:
+`test_the_state_file_s_backlog_holds_no_standing_pointer_that_refuses_every_tag` reads the repo's own
+`docs/STATE.md` through `release.backlog_items` and finds no item naming the `release` skill. No tag was pushed.
