@@ -19995,3 +19995,85 @@ it be called the controller and masked ("여기까지 하고 앞으로 그거 �
 `docs/TROUBLESHOOTING.md` now say `controller` in its 8 places; the admin's Heat backup path is written from `~`.
 Earlier commits keep the old text: rewriting history needs a force-push the user did not order. The masked-name push
 check of user-orders #256 no longer refuses a push of these docs to `main`.
+
+## 2026-12-21 — The first range on a new role image no longer copies it to com01: `bin/cloud up` boots each role image once before the platform takes it (user-orders #226)
+
+**Read.** Loop 4's three first ranges on a newly baked kali image were ready 440.55, 452.55 and 423.29 s after the
+press, against 97.95-101.90 s on the same image after. Nova's own record of the last one (`openstack server event
+show`, `compute__do_build_and_run_instance`) ran 385 s, 06:56:42-07:03:07 UTC, 375 s of it in the task state
+`spawning`, while the target, WAF and infra of the same stack were `ACTIVE` 17-33 s after the press; the same event
+for the kali of a range on the same image at 09:03 UTC ran 20 s. `cr-kali-bake19` is qcow2, 12.1 GiB, virtual size
+30 GiB. The libvirt driver copies an image from Glance into the compute node's image cache at its first boot there,
+and with `force_raw_images` ("Force conversion of backing images to raw format.", True by default, Nova configuration
+reference) converts it to raw; a member account cannot read com01's `nova.conf`, so the copy and the conversion were
+not timed apart. Throwaway servers (`dba.small`, `--nic none`, one at a time, two ready ranges standing, 18:19-18:32
+UTC+9):
+
+| image | size | last used on com01 | first build, s | second build, s |
+|---|---|---|---|---|
+| `cr-target-bake6` | 5.30 GiB | before 2026-12-08 | 160 (09:19:29-09:22:09 UTC) | 14 |
+| `cr-infra-bake16` | 2.89 GiB | 12-20 16:40 UTC+9, about 25.8 h before | 82 | — |
+| `cr-kali-bake19` (the press above) | 12.1 GiB | new | 385, with the other three VMs booting | 20 |
+
+So a first boot costs about 30 s per GiB on com01, and an image no server used for about a day is copied again: the
+cache manager removes an unused base image older than `[image_cache] remove_unused_original_minimum_age_seconds`
+("Unused unresized base images younger than this will not be removed.", 86400 by default), checking every
+`[image_cache] manager_interval` (2400 s by default); com01's own values were not read.
+
+**Not chosen: a smaller image.** The running kali uses 11,635 of its 29,939 MB (`df /`), 8,898 MB of it `/usr`. At
+30 s per GiB the image would have to be about 2.5 GiB for its first range to stay under the user's 150 s.
+
+**Changed.** `warm_role_images` in `bin/platform-rebuild` boots one server from each role image of `compute.images`
+(`cr-warm-<role>`, the role's flavor, `compute.availability_zone` when named, no network, the `cr_image` property so
+`DELETE /leftovers/` removes one an interrupted run left), reads `server list` every 10 s until each is `ACTIVE`,
+prints how long each took after it was asked for, and deletes them; servers an earlier run left are deleted first. One
+that goes to `ERROR` stops the run with Nova's fault, and one still building after 1800 s stops it too, in both cases
+before anything is switched. `resume` (a plain `bin/cloud up` on a standing VM) runs it before `openstack.env` changes,
+and `rebuild` (`up --replace`, `bin/platform-rebuild`, a first `up`) once it has read the standing stack's address and
+before the old VM stops. It runs on every such run, not only when an image changed, because an image idle for a day
+is gone from the cache: on cached images it took 41.3 s (17 s each, 18:43 UTC+9) and 43 s (20:34 UTC+9) in all.
+`platform/tests/test_prebuilt_images.py` holds each server's image, flavor, `--nic none` and property, the zone when
+named, that the servers go only after every image booted, that an `ERROR` (with its fault) and the 1800 s wait each
+stop it with every server deleted, that an earlier run's are deleted first, and that `resume` and `rebuild` call it
+before the switch; `test_platform_replace.py` that a replace runs it before the old VM's writer stops. On the code
+before, 30 of the 182 tests in `test_prebuilt_images.py`, `test_platform_replace.py` and `test_cloud_command.py` fail:
+the 5 new ones and the 25 whose fixtures stub `warm_role_images`.
+
+**Measured.** A fresh bake: `bin/bake kali cr-kali-bake20` from this branch (`deploy/roles/kali/` as for
+`cr-kali-bake19`): `install.sh` 2164 s, 19 checks `ok`. Its snapshot sat `queued` for 1913 s: Nova's `createImage`
+action held `compute_snapshot_instance` from 10:23:08 UTC with no finish, and the builder's task state went back to
+none at 10:30:17 UTC with nothing uploaded; why was not read. A second snapshot of the kept builder by hand was `queued`
+5 min, `saving` 2 min and `active` at 11:02:48 UTC, 13,000,245,248 bytes; its kali holds the same 1914 packages with
+the same package digest as `cr-kali-bake19`. Then, with w1 and w2 at 0 ranges kept ready and both stacks gone, a plain
+`bin/cloud up` naming it (440 s in all, 20:03:48-20:11:08 UTC+9): `cr-warm-kali` printed 364 s, Nova's build event
+349 s (11:04:15-11:10:04 UTC); the WAF's and infra's cached images printed 20 and 27 s (10 and 12 s in Nova). Then
+r49-joiner pressed, slot 1, each closed before the next (stack gone 15.28-16.89 s after the close):
+
+| press (12-21 UTC+9) | press to ready, s | kali's Nova build, s |
+|---|---|---|
+| w1 `f1` 20:11, the first range on `cr-kali-bake20` | 77.46 | 20 (11:12:08-11:12:28 UTC) |
+| w1 `f2` 20:22 | 57.23 | — |
+| w1 `f3` 20:25 | 57.52 | — |
+| w2 `g1` 20:27 | 85.51 | — |
+
+Kept: the first press on a newly baked image is under 150 s, and kali's build in it took 20 s where loop 4's first
+press spent 385 s; without the warm-up it would have carried the 349 s the warm-up server spent. A plain `bin/cloud up`
+at 20:33 UTC+9 (101 s) put the range back on `cr-kali-bake19`, whose cached warm-up took 14, 24 and 20 s, and
+`cr-kali-bake20` is deleted; w1 and w2 were set back to 1 range kept ready at 20:35 UTC+9.
+
+**The disks changed under these presses.** The press times above are not comparable with loop 4's. The `f3` target
+sees its disk as write-through (`/sys/block/vda/queue/write_cache`), where the development VM (booted 12-09) and the
+platform VM (booted 12-15) still see write-back, and none of the 16 VMs of `f1`-`g1` issued a flush from its boot to
+its ready file, against 33-461 per VM in loop 4's `u1`-`u3` and `v1` (16:40 UTC+9 and after). The same reads took a
+fraction of the time: the w1 target read 6,184-6,295 times (501-504 MiB) in each, in 81.1-99.5 s on `u1`-`u3`, 72.9 s on
+`f1` (its image's first read in these presses) and 7.7 and 14.1 s on `f2` and `f3`; kali's boot to its ready file was
+50.8-56.3 s on `u1`-`u3` and 16.0-24.4 s on `f1`-`f3`, infra's 48.9-54.3 s and 16.1-28.7 s. What changed was not read:
+a member account cannot read com01's configuration, and this work changed nothing on com01. The `createImage` cut at
+10:30:17 UTC fits a restart of nova-compute at that moment. A press time taken before 19:30 UTC+9 on 12-21 is a
+baseline of the earlier disks, not of these.
+
+**Left.** A press still pays the copy for an image no server on com01 used for a day: a role image when no range
+stood for a day, a wargame's target image when it keeps no range ready and no one pressed it for a day (`w1-board-v9`,
+4.52 GiB, about 2 min more). One range kept ready per wargame, the default since migration 0037, keeps each in use.
+`bin/verify --changed` ran the test files the change reaches; not run live: acceptance on `cr-kali-bake20`, which no
+range runs.

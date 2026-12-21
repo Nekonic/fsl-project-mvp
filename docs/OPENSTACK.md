@@ -1259,6 +1259,19 @@ the snapshot 551, 546 and 558 s, 12,976,783,360, 12,954,959,872 and
 `cr-kali-bake18` were deleted after the range went back to `cr-kali-bake16`,
 which stays in Glance.
 
+On 2026-12-21 (UTC+9) `bin/bake kali cr-kali-bake20` baked from `cr-kali-base`
+on `m1.medium` (candidate 1 of the press-time loop, DECISIONS 2026-12-21 "The
+first range on a new role image no longer copies it to com01"): ssh and
+cloud-init answered after 323 s, `install.sh` took 2164 s (exit 0), the 19
+checks were `ok`. Its snapshot was still `queued` 1913 s after it started, with
+the builder's task state back to none and nothing uploaded, and `bin/bake` kept
+the builder. The queued image was deleted and the kept builder snapshotted
+again by hand (`openstack server image create --name cr-kali-bake20
+bake-cr-kali-bake20`), `active` 435 s later, 13,000,245,248 bytes. The range ran
+it from 20:10 to 20:35 UTC+9 for four presses, then went back to
+`cr-kali-bake19`; `cr-kali-bake20` is deleted, and `cr-kali-bake16` and
+`cr-kali-bake19` stay in Glance.
+
 ### 3.7 The side split's rebake (infra and WAF)
 
 The side split changes two role images; kali and target are unchanged. Until
