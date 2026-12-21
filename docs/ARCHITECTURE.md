@@ -793,7 +793,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   테스트가 돌고 있으면 끝날 때까지 기다림. replay가 예외로 끝나면 판정하지 않고 5초 뒤(`LOGS_POLL`) 다시 보며, 로그
   대기 상한(`logs_wait_over`)이 지나면 판정하고 `round.judged`에 `versions_replayed: false`를 남김(관리자만 봄).
   allocation이 닫혔으면(`rules.range_held`가 거짓) 그 slot에 다음 range가 서 있을 수 있으므로 replay를 하지 않고, 테스트가
-  없는 버전이 남았으면 바로 `versions_replayed: false`로 판정함. 이미 테스트한 버전의 실수 검사는 저장소만 읽으므로
+  없는 버전이 남았으면 바로 `versions_replayed: false`로 판정함. scratch를 기다린 replay(판정과 reload 뒤의 replay)는
+  scratch를 잡은 뒤 allocation이 아직 열려 있는지 다시 봄(`rules.untested_on_a_held_range`). 이미 테스트한 버전의 실수 검사는 저장소만 읽으므로
   그대로 함. allocation을 닫는 쪽(`allocation.finish_closing`)은 slot을 돌려주기 전에 그 range의 scratch를 쓰는 replay가
   끝나기를 기다림(`rules.scratch_let_go`).
   라운드가 도는 동안 `defence_state`의 `mistakes.made`는 비어 있고 남은 기회만 나감.
@@ -892,7 +893,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   적용된 시각에 소진되고, 2026-12-13 전에 저장한 라운드의 `limit_req` 소진은 대응이 아님). 다른 하나는 WAF가 그 행동들의
   요청을 라이브에서 막은 것임. 판정은 그 행동의 요청마다 edge가 남긴 기록을 읽음(`domain.scoring.metrics.refused_live`):
   WAF가 스스로 답한 403(`X-Upstream-Status`가 사이트의 403을 가리키지 않는 줄, `SentRequest.waf_refusal`), 또는 WAF가
-  스스로 답한 400 가운데 같은 요청의 시간 안에 ModSecurity 감사 기록이 막았다고 남긴 것. 사이트가 스스로 답한 400과
+  스스로 답한 400 가운데 그 요청에 짝지어진 ModSecurity 감사 기록이 막았다고 남긴 것. 짝은 알림과 같은 색인으로
+  지음(`metrics.sent_to`: 출발지, 마커, 경로, 감사 기록은 요청 시작 기준). 사이트가 스스로 답한 400과
   403은 ModSecurity 감사 기록이 막았다고 적어도 세지 않음. 시각은 edge 기록의 밀리초(`msec`)이고 감사 기록의 초 단위
   시각은 쓰지 않음. 다른 행동의 요청이나 다른 출발지의 감사 기록은 이 행동의 거부가 아님. `limit_req`의 429와 503,
   nginx의 400, IDS 알림은 세지 않음(`Attempt.refused_at`). WAF 버전 자체는 대응이 아니고,
