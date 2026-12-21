@@ -172,7 +172,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - A running workflow's agents take no SendMessage: the message starts a second copy from the transcript, and on 2026-11-25 the two copies raced on the platform VM; to change one, stop the workflow and run it again. (2026-12-21)
 - Drive backups go under the `FSL` folder (`FSL/대화 기록/`, `FSL/라운드 기록 백업 (2026-12-11)`) and nothing is made at the Drive root. (2026-12-15)
 - An earlier ruling is weighed by the problem it answered, not kept as a filter, and no option is closed as impossible or unavoidable: the reply says what it would take and its cost. (2026-12-15, 2026-12-19)
-- The harness holds these checks, each refusing one narrow thing, and no others (2026-12-21, user-orders #245): `.githooks/pre-push` (`dev` and `main` move only as fast-forwards and are never deleted; a `dev` push runs `bin/verify --changed` on its merge with `origin/dev`, then the `fast` checks of the done rows of `~/.cache/fsl-work/user-orders.md` and its archive `user-orders-archive.md`, reading `origin/dev` in them as the pushed commit, and refuses a row that passes at `origin/dev` and fails at the pushed commit; a row that does not finish in its 10 s at either commit, or whose check `bin/orders-check` refuses (one that reads `~/.cache/fsl-work/pvp-check/`, `/tmp`, a scratchpad, or the checkout's working tree by `cd <checkout>` or `<checkout>/<file>`), is named on the hook's line and does not hold the push, and a missing ledger or an unreadable file lets the push through with a line saying so; a `v*` tag and `main` go out only past `bin/release-check`), `.githooks/commit-msg` (no attribution line), `.claude/hooks/before-delegate.sh` (an Agent or Workflow brief names `~/.cache/fsl-work/facts.txt`, written by `bin/facts` in the last 30 minutes), `.claude/hooks/before-question.py` (at most three questions, the recommended option first, no problem called by its database number), `.claude/hooks/reply-check.py` (a reply mostly in English, a `file:line` cited from a file the turn never opened, more than three questions, a word of `~/.cache/fsl-work/asked-words.txt` without its meaning; `.claude/bin/draft-check` runs it on a draft) and `.claude/hooks/before-publish.py` (below). `Replaces:` lines are held by `platform/tests/seams/test_replaced_forms.py`. (2026-11-28, 2026-12-21)
+- The harness holds these checks, each refusing one narrow thing, and no others (2026-12-21, user-orders #245, #256): `.githooks/pre-push` (`dev` and `main` move only as fast-forwards and are never deleted; a `dev` push runs `bin/verify --changed` on its merge with `origin/dev`, then the `fast` checks of the done rows of `~/.cache/fsl-work/user-orders.md` and its archive `user-orders-archive.md`, reading `origin/dev` in them as the pushed commit, and refuses a row that passes at `origin/dev` and fails at the pushed commit; a row that does not finish in its 10 s at either commit, or whose check `bin/orders-check` refuses (one that reads `~/.cache/fsl-work/pvp-check/`, `/tmp`, a scratchpad, or the checkout's working tree by `cd <checkout>` or `<checkout>/<file>`), is named on the hook's line and does not hold the push, and a missing ledger or an unreadable file lets the push through with a line saying so; a `v*` tag and `main` go out only past `bin/release-check`; a `dev` or `main` push whose added lines, file paths or commit messages hold a name of `~/.cache/fsl-work/masked-names.txt` is refused), `.githooks/commit-msg` (no attribution line), `.claude/hooks/before-delegate.sh` (an Agent or Workflow brief names `~/.cache/fsl-work/facts.txt`, written by `bin/facts` in the last 30 minutes, and holds no masked name), `.claude/hooks/before-question.py` (at most three questions, the recommended option first, no problem called by its database number), `.claude/hooks/reply-check.py` (a reply mostly in English, a `file:line` cited from a file the turn never opened, more than three questions, a word of `~/.cache/fsl-work/asked-words.txt` without its meaning, a masked name, a fenced code block joining two commands with the same leading word by `||`; `.claude/bin/draft-check` runs these on a draft; at Stop also a memory file holding a masked name and memory past 17 files or 2,982 words, and before any check it fast-forwards the checkout it runs from to the local `origin/dev` when that checkout is clean, on `dev` and behind) and `.claude/hooks/before-publish.py` (below; also an artifact, a Drive create or update, or a Notion call holding a masked name, and any Notion tool unless the latest message the user typed names 노션 or Notion). `Replaces:` lines are held by `platform/tests/seams/test_replaced_forms.py`. (2026-11-28, 2026-12-21)
 - A push to `dev` the pre-push hook refuses leaves `bin/verify --changed`'s whole output in `~/.cache/fsl-work/pre-push/`, names the failing tests and ends with the file's path; no push's output is cut with `tail` or `head`. (2026-12-20)
 - No hook, brief or rule adds a generic "verify" or "double-check" step: the model verifies its own work unasked (Prompting Claude Opus 5). Every check the harness holds is a named command with a pass condition. (2026-12-12)
 - A `v*` tag is refused while an order row is `진행` or `남음` without `미룸: 사용자 MM-DD "<quote>"`; `dev` and `main` are never deleted. (2026-12-06)
@@ -19930,3 +19930,54 @@ all passed, and the exported schema matched, and on the commit that names refuse
 has not run. `bin/orders-check --fast --rev <the pushed tip>` with no `--against`, on the edited ledger, gives 206
 done rows and 0 defects. `bin/verify --changed --live` names no
 acceptance module, as nothing changed reaches the range.
+
+## 2026-12-21 — The harness refuses masked names, Notion calls the user did not ask for, memory past its budget and guessed `||` commands, and keeps the main checkout current (user-orders #256)
+
+User-orders #256. The user ordered it on 2026-12-21 with "여기까지 백업하고 하네스 강화", after five mistakes of that
+afternoon (UTC+9). Each refusal quotes the user's words of that day.
+
+Reverses: the #245 rule of the same day that the harness holds six checks "and no others"; the hook files stay the five
+of #245, and the user ordered the new refusals with "여기까지 백업하고 하네스 강화".
+
+| Mistake, with the user's words | Refusal | File |
+|---|---|---|
+| The real host and account name of the controller node was in memory, in work notes and in three docs of this repo: "백업하고 [그 이름] 이거 다 지워라 개인정보니까 학습에도 쳐 쓰지 말고", "앞으로 그거 본명 말고 컨트롤러라 하고 마스킹 해라" | A name of `~/.cache/fsl-work/masked-names.txt` (mode 600, outside the repo; `CR_MASKED_NAMES` names another list), matched without regard to case, in a reply; in a delegation brief (the whole tool input); in the added lines, file paths or commit messages of a push to `dev` or `main`; in an artifact publish or edit (its text and every file it lists, a gzip file unpacked), a Drive create or update (its text, its base64 content, or the file a `sha256:…:<path>` reference names) or a Notion call; and, at Stop, in any file of the memory directory. No refusal prints the name: a path holding it is printed with the name replaced. A missing or blank list masks nothing | `reply-check.py`, `before-delegate.sh`, `.githooks/pre-push`, `before-publish.py`, `wording_rules.py` |
+| During a local delete the session ran one Notion search, and the user took it for deleting Notion pages: "노션 왜 지우냐고", "왜 니 메모리나 로컬, 이런걸 안건들고 왜 지랄이야?". The session's log also holds dozens of `notion-get-context` calls, each sending the task's description to Notion | Every `mcp__claude_ai_Notion__` tool unless the latest message the user typed names 노션 or Notion. A typed message is a transcript entry of type `user` with `origin.kind` `human` and no `isMeta`, so hook feedback, reminders, task notifications, scheduled prompts and compact summaries never count; with no such message in the transcript's last 64 MiB, or no transcript, the call is denied | `before-publish.py` |
+| The session appended a common-sense line to a memory file: "메모리에 넣는게 맞아? 야 너 그거 메모리에 넣어두면 그냥 공간만 차지하고 토큰만 나가는거아니야?" | At Stop, a memory directory past 17 files or 2,982 words sends the reply back and names the number passed. The #245 entry above recorded 17 files and 2,950 words; the directory held 17 files and 2,982 words when this was written, the lines added after the trim included, and a limit of 2,950 would have sent back every reply from the first, so the budget is the larger count | `reply-check.py` |
+| The main checkout the hooks run from was 31 commits behind `origin/dev` after the trim, so the old ledger check, which did not read `user-orders-archive.md`, reported 70 user rulings missing that were not missing | At every Stop, before any other check, the checkout that holds the hook is fast-forwarded (`git merge --ff-only`) to the local `origin/dev` ref, with no fetch, when it is on `dev`, has no change to a tracked file and `origin/dev` is ahead of it; anything else is skipped without a word | `reply-check.py` |
+| The session handed the user controller commands with a guessed venv path joined by `||` (`source ~/kolla-venv/bin/activate \|\| source /opt/kolla-venv/bin/activate`) and told the user which account to run them as: "야 개판으로 자꾸 할래?", "아니 그리고 root 에서 돌릴껀데 니가 뭔데" | A reply whose fenced code block joins two commands with the same leading word by `||` (the word after `sudo`, `!` and variable assignments); inline code and other uses of `||` (`test -f x \|\| touch x`, `make \|\| exit 1`) pass | `reply-check.py` |
+
+**Replays.** Over the 1,990 replies of this project's six transcripts (`~/.claude/projects/-home-ubuntu-fsl-project-mvp/*.jsonl`;
+a reply is the last assistant text before each user entry that is not a tool result, the text the Stop hook reads),
+the masked-name check sends back 34: 9 of 11-24, 7 of 11-25, 5 of 11-30, 1 of 12-09 and 12 of 12-21, every one naming
+the controller node or its account. The `||` check sends back 1, the 12-21 reply above. Counting inline code too added
+one more, a reply quoting the rule as `source a || source b`, so only fenced blocks are read. Of the 591 messages the
+user typed in these transcripts, one names Notion: "노션 왜 지우냐고 …" itself. Under the rule as ordered such a message
+lets the next Notion call through; the hook does not read what the message says about Notion.
+
+**Wiring.** `.claude/settings.json` gains one PreToolUse entry,
+`mcp__claude_ai_Notion__.*|mcp__claude_ai_Google_Drive__create_file|mcp__claude_ai_Google_Drive__update_file`, running
+`before-publish.py`, which branches on the tool name: a Notion tool gets the Notion and masked-name checks, a Drive tool
+the masked-name check, an artifact tool the masked-name, colour and wording checks (the Drive colour and wording checks
+of `before-drive.py` stay gone, as #245 left them). The hook commands go from 6 to 7; the hook files stay 5 and
+`wording_rules.py`. Claude Code reads its hook wiring when a session starts, so the new entry acts after a restart or a
+review in /hooks; the checks added inside existing files act as soon as the main checkout holds them, and the first
+fast-forward that brings them there is done by hand.
+
+**Not changed.** The three docs of this repo that still hold the name (`docs/DECISIONS.md`, `docs/OPENSTACK.md`,
+`docs/TROUBLESHOOTING.md`): the user has not ordered them cleaned. `origin/main` shares no commit with `dev`, and a diff
+from it to `dev` adds 8 lines holding the name, so a push that brings those docs to `main` is refused until they are
+cleaned.
+
+**Tests.** Ten in `platform/tests/test_guardrails.py`; on `origin/dev`'s hooks all ten fail (10 failed, 46 passed) and
+with the change all pass (56 passed): `test_a_reply_holding_a_masked_name_is_sent_back_without_echoing_it`,
+`test_a_brief_holding_a_masked_name_is_denied_without_echoing_it`,
+`test_a_push_to_dev_or_main_adding_a_masked_name_is_refused_without_echoing_it`,
+`test_a_page_or_drive_file_holding_a_masked_name_is_not_sent_out`,
+`test_the_drive_and_notion_tools_are_wired_to_the_publish_hook`,
+`test_a_notion_call_is_denied_unless_the_latest_user_message_names_notion`,
+`test_a_memory_file_holding_a_masked_name_sends_the_reply_back_without_echoing_it`,
+`test_memory_past_the_budget_of_user_orders_245_sends_the_reply_back`,
+`test_a_reply_whose_code_block_joins_the_same_command_by_or_is_sent_back` and
+`test_the_stop_hook_fast_forwards_a_clean_main_checkout_on_dev_and_nothing_else`. They use the made-up name Zelkova in
+a temporary list; no test, code line or commit holds a masked name.
