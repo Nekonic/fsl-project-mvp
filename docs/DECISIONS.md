@@ -19601,3 +19601,8 @@ test whatever the plan says.
 
 Lines removed and added against `origin/dev`, by `git diff --numstat`: front code -7 +74, front tests -2 +189, `bin/`
 -6 +43, platform tests +70, docs -5 +16 before this entry.
+
+Tests: `bin/verify --changed` ran the platform test files the change reaches, 2,347 tests in four shards (6, 460,
+1,586, 295), all passed, the exported schema matched, and `front/` type-checked, built and passed 542 vitest tests in
+37 files (the whole run, as `vite.config.ts` and the setup changed). Not run live: `bin/verify --changed --live` names
+no acceptance module, as nothing changed reaches the range.
