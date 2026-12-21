@@ -1313,6 +1313,10 @@ flowchart TB
    - pool 채우기(`allocation.fill_pool`)는 한 번에 하나만 돌고(`filling` 잠금), 뒤에서 도는 채우기는 겹치면 한 번 더
      돌림(`deadlines.fill_soon`). 채우기를 부르는 때는 다음과 같음: 학습자가 range를 받은 직후(응답 뒤), 할당을 닫은 뒤,
      수를 바꾼 때, 워게임 버전의 점검이 통과한 때(가져온 버전도 점검을 통과해야 pool에 들어감), stack 만들기나 지우기가 끝난 때, 플랫폼이 뜰 때, 10분마다.
+   - pool을 비우면(`DELETE /api/staff/range/pool/`: range 화면의 비우기, `bin/cloud down`) 채우기 잠금 안에서
+     slot-build 디렉터리(`CR_SLOT_BUILD_DIR`)에 `pool-emptied` 파일을 남김. 이 파일이 있는 동안에는 채우기, 반납 뒤
+     다시 만들기, 누르기의 번호 고르기가 모두 켜 둘 수를 0으로 보므로 pool에 range를 만들지 않음. 채우기
+     (`POST /api/staff/range/pool/`, `bin/cloud up`이 보냄)나 켜 둘 수 변경이 이 파일을 지움. 플랫폼을 다시 띄워도 남음.
    - 채우기는 준비된 stack 가운데 낡은 것(digest가 다름), 망가진 것(Heat `*_FAILED`, Nova `SHUTOFF`나 `ERROR`), UTC+9
      기준 전날 만든 것을 지운 뒤 다시 만듦. SSH가 답하지 않는 것(`SETTING_UP`)은 망가진 것으로 보지 않음. 만들다
      실패한 slot에 남은 stack도 지운 뒤 다시 만듦.

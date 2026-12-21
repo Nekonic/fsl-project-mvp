@@ -1892,7 +1892,8 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
    deletes nothing, when the container does not start.
 5. It keeps the range key and backs up the store (`bin/backup --keep`,
    `backups.keep`).
-6. It waits for the API. Then it runs `DELETE pool/`, which drops the owed
+6. It waits for the API. Then it runs `DELETE pool/`, which holds the pool
+   empty so no fill builds a range again (§6.2), drops the owed
    refills and deletes every slot stack, waits until `GET pool/` lists no
    slot with a server (up to 30 min), because each range VM's control port
    holds `cr-mgmt`, and runs `DELETE fabric/`.
@@ -3065,7 +3066,10 @@ finished at 151 s).
 
 ### 6.2 Teardown order
 
-Delete the range stacks, then the fabric. `DELETE $P/pool/` first closes every
+Delete the range stacks, then the fabric. `DELETE $P/pool/` first holds the
+pool empty (the mark `pool-emptied` in `CR_SLOT_BUILD_DIR`, which a restart
+keeps), so no fill, close or press builds a range for the pool until
+`POST $P/pool/` or a ready count change takes the mark away. It then closes every
 open allocation that holds a slot as `ended_by_operator`, its rounds ended and
 read before its stack goes as at any close and no stack built again for the
 pool, then drops every owed refill and deletes every slot stack; the staff API

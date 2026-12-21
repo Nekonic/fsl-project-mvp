@@ -7,9 +7,9 @@ from telemetry import command_log
 from testing import fakerange
 from tests.shape import refused
 from tests.training.round.conftest import pvp, slot_build_timers_fired, keep_ready
-from training.models import Allocation, Round
+from training.models import Allocation, Round, Wargame
 from training.round import allocation as allocations
-from training.round import lifecycle
+from training.round import due, lifecycle
 
 
 def build_state(number: int) -> str:
@@ -135,6 +135,42 @@ def test_emptying_the_pool_drops_owed_builds_and_deletes_every_slot_s_stack(as_s
     assert gone == [{"kind": "stack", "id": "stack-1"}, {"kind": "stack", "id": "stack-2"}]
     slot_build_timers_fired()
     assert slot_builds.owed(service.store()) == [] and [cloud.in_slot(number).stood for number in (1, 2)] == [None, None]
+
+
+def test_an_emptied_pool_stays_empty_through_every_later_fill_until_staff_fill_it(as_staff, cloud):
+    as_staff.post("/api/staff/range/pool/")
+    slot_build_timers_fired()
+    assert [cloud.in_slot(number).stood for number in (1, 2)] == ["w1", "w2"]
+
+    as_staff.delete("/api/staff/range/pool/")
+    slot_build_timers_fired()
+    due.pool_checked()
+    due.filled()
+    slot_build_timers_fired()
+
+    assert [cloud.in_slot(number).stood for number in (1, 2)] == [None, None], (
+        "the pool fill built each wargame's ready ranges again after the pool was emptied, so bin/cloud down "
+        "waited its 1800 s for slot stacks the fill kept building")
+    assert slot_builds.owed(service.store()) == []
+    assert dict(Wargame.objects.values_list("pk", "ready_ranges")) == {"w1": 1, "w2": 1}
+
+    as_staff.post("/api/staff/range/pool/")
+    slot_build_timers_fired()
+
+    assert [cloud.in_slot(number).stood for number in (1, 2)] == ["w1", "w2"]
+
+
+def test_a_ready_count_set_after_the_pool_was_emptied_lets_the_fill_build_again(as_staff, cloud):
+    as_staff.delete("/api/staff/range/pool/")
+    slot_build_timers_fired()
+    due.filled()
+    slot_build_timers_fired()
+    assert [cloud.in_slot(number).stood for number in (1, 2)] == [None, None]
+
+    as_staff.put("/api/staff/wargames/w2/ready-ranges/", {"count": 1}, format="json")
+    slot_build_timers_fired()
+
+    assert sorted(stood for stood in (cloud.in_slot(number).stood for number in (1, 2)) if stood) == ["w1", "w2"]
 
 
 def test_emptying_the_pool_closes_every_open_allocation_before_it_deletes_the_stacks_and_rebuilds_none(

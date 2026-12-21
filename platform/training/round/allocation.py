@@ -311,6 +311,11 @@ def filled_again() -> None:
             return
 
 
+def fill_pool_asked() -> list[sandbox.SlotLine]:
+    sandbox.let_pool_fill()
+    return fill_pool()
+
+
 def refill_soon() -> None:
     deadlines.fill_soon()
 
@@ -325,11 +330,13 @@ def keep_ready(wargame_id: str, count: int) -> sandbox.Places:
     if count > found.ready_ranges and wargames.kept_ready(leaving=found.pk) + count > most:
         raise errors.Invalid(code="ready_ranges_over_slots", path="count", params={"most": most})
     Wargame.objects.filter(pk=found.pk).update(ready_ranges=count)
+    sandbox.let_pool_fill()
     refill_soon()
     return places()
 
 
 def empty_pool(by=None) -> list[sandbox.Removed]:
+    while_filling(sandbox.hold_pool_empty)
     for held in Allocation.objects.filter(closed=None).exclude(slot=None).order_by("pk"):
         close_allocation(held, by=by, behind=True, rebuild=False)
     return sandbox.empty_pool()

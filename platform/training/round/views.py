@@ -424,7 +424,7 @@ class StaffPool(MatchView):
 
     @extend_schema(tags=STAFF_TAGS, request=None, responses=serializers.Range, operation_id="staff_pool_fill")
     def post(self, request):
-        return Response(serializers.Range({"slots": [asdict(one) for one in allocations.fill_pool()]}).data)
+        return Response(serializers.Range({"slots": [asdict(one) for one in allocations.fill_pool_asked()]}).data)
 
     @extend_schema(tags=STAFF_TAGS, responses=serializers.RemovedList, operation_id="staff_pool_empty")
     def delete(self, request):

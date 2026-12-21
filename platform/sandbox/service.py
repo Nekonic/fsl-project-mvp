@@ -7,6 +7,7 @@ from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -116,7 +117,27 @@ def count_by(provider: Counts) -> Counts:
 
 
 def shares() -> dict[str, int]:
+    if pool_held_empty():
+        return {}
     return {wargame: int(count) for wargame, count in counted[0]().items() if count}
+
+
+def emptied_mark() -> Path:
+    return Path(configured().slot_builds.directory) / "pool-emptied"
+
+
+def pool_held_empty() -> bool:
+    return emptied_mark().exists()
+
+
+def hold_pool_empty() -> None:
+    mark = emptied_mark()
+    mark.parent.mkdir(parents=True, exist_ok=True)
+    mark.touch()
+
+
+def let_pool_fill() -> None:
+    emptied_mark().unlink(missing_ok=True)
 
 
 def built_on(created: str) -> datetime | None:
