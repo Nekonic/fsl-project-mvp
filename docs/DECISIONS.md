@@ -20374,7 +20374,7 @@ widened to w2 (which failed on the missing file first), is `~/.cache/fsl-work/ba
 `allocation`, `deadlines`, `lifecycle`, `records`, `retention`), held by a ratchet that only let the list
 shrink. `deadlines.py` armed the timers and also ran their work, so it imported the modules that arm them. The
 work now lives in `training/round/due.py` (layer 8, above `deadlines.py`), which registers one handler per kind of
-timer when it is imported; `notices.py` registers the trailing ready notice. A timer's key starts with its kind, and
+timer when it is imported; `notices.py` registers the one for a request-done notice, which it handles `TRAILING_SECONDS` (1 s) after it is heard (every other kind, ready included, is handled when it is heard). A timer's key starts with its kind, and
 `deadlines.arm` calls `handler_of(kind)` when it arms, so a kind that no imported module handles raises
 `LookupError` at the arm, not at the fire minutes later. The values the work read at arm time are passed in:
 `START_ABANDONED`, `END_ABANDONED`, `checks.CLOSE_GRACE` (by `checks.start` through `allocation.open_check`), and
