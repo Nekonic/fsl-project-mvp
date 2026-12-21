@@ -188,7 +188,7 @@ def test_a_trusted_proxy_that_could_carry_an_nginx_directive_stops_the_start(tmp
     assert proxy_files(tmp_path, "192.0.2.10; allow all")[0] != 0
 
 
-def served_as_cr(tmp_path, migrated):
+def served_as_cr(tmp_path, failing=None):
     steps = ENTRYPOINT.read_text()
     head = "exec gosu cr sh -c '"
     assert steps.count(head) == 1
@@ -197,7 +197,7 @@ def served_as_cr(tmp_path, migrated):
     stubs.mkdir()
     ran = tmp_path / "ran"
     (stubs / "python").write_text(
-        f'#!/bin/sh\necho "python $*" >> {ran}\n[ "$1 $2" = "manage.py migrate" ] && exit {0 if migrated else 1}\nexit 0\n')
+        f'#!/bin/sh\necho "python $*" >> {ran}\n[ "$1 $2" = "manage.py {failing}" ] && exit 1\nexit 0\n')
     (stubs / "waitress-serve").write_text(f'#!/bin/sh\necho waitress-serve >> {ran}\n')
     for stub in stubs.iterdir():
         stub.chmod(0o755)
@@ -207,15 +207,25 @@ def served_as_cr(tmp_path, migrated):
 
 
 def test_a_platform_whose_migrate_fails_exits_before_it_serves_or_starts_a_second_process(tmp_path):
-    code, ran = served_as_cr(tmp_path, migrated=False)
+    code, ran = served_as_cr(tmp_path, failing="migrate")
 
     assert code != 0, "an exit is what the restart policy sees, so the platform starts again until the store answers"
     assert ran == ["python manage.py migrate --noinput"], (
         "the startup sweep and vpn_relay read the store once at start; begun before it answered, they never try again")
 
 
-def test_a_platform_whose_migrate_passes_starts_its_second_processes_and_serves(tmp_path):
-    code, ran = served_as_cr(tmp_path, migrated=True)
+def test_a_platform_whose_elasticsearch_set_up_fails_exits_before_it_serves_or_starts_a_second_process(tmp_path):
+    code, ran = served_as_cr(tmp_path, failing="set_up_elasticsearch")
+
+    assert code != 0, (
+        "after a Docker restart the restart policy starts every container at once, with no depends_on order, so "
+        "the platform waits here for Elasticsearch as compose up waits for its health check")
+    assert ran == ["python manage.py migrate --noinput", "python manage.py set_up_elasticsearch"], (
+        "the startup sweep reads a round's alerts, its edge and its command record from Elasticsearch")
+
+
+def test_a_platform_whose_migrate_and_elasticsearch_set_up_pass_starts_its_second_processes_and_serves(tmp_path):
+    code, ran = served_as_cr(tmp_path)
 
     assert code == 0
     assert ran == ["python -m sandbox.kibana", "python manage.py migrate --noinput",

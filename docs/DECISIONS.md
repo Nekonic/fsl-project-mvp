@@ -102,6 +102,8 @@ in the same commit. Below it the entries are append-only, newest last.
 - `bin/cloud up` (not `--refresh`) and `bin/platform-rebuild` boot one server from each role image of `compute.images` on Nova (`cr-warm-<role>`, no network, the `cr_image` property) and wait until each is `ACTIVE` before the platform takes the images or an old platform VM stops, then delete them, so the compute node's image cache holds every role image before a press needs it; one that goes to `ERROR` or still builds after 30 min stops the run with nothing switched. (2026-12-21)
 - The platform VM installs its security updates only in a nightly window, 05:00 UTC+9, never at a random hour of the day, and never reboots itself for them. (2026-12-10)
 - The platform VM dumps its store, its probes, its keys (`/data/jump`, `/data/secret-key`, `/data/ssh`) and its certificates every night at 04:00 UTC+9 with `bin/backup --into /var/backups/cr --keep 14` (`cr-backup.timer`, root, a directory only root reads); `bin/backup --restore` reads those files on the VM. (2026-12-15, 2026-12-22)
+- Every service in `compose.yaml` starts again by itself unless it was stopped by hand (`restart: unless-stopped`; `cr-platform.service` starts every one at the next boot or daemon restart), and the platform's container exits when `migrate` or `set_up_elasticsearch` fails, so nothing in it starts before PostgreSQL and Elasticsearch answer. (2026-12-22)
+- A replace carries the jump host's keys, the slot VMs' `known_hosts`, the session secret and the bots' Claude token from the old VM (from the backup's `keys-*.tar` when no old platform stands, the token excepted), and the range key from `keys.range`; nothing under `/opt/cr` is chowned. (2026-12-22)
 - Elasticsearch deletes a log index 30 days after it rolled over (ILM policy `logs-retention`, a stream rolls over after 7 days; `retention_days` in `platform/cr/config.py`), on every `logs-*` and `commands-*` data stream; no result reads Elasticsearch once its round's live rows are dropped. (2026-12-15)
 - Every rsyslog forwarding action on kali, the WAF and the infra has its own in-memory `LinkedList` queue and retries without end every 5 s; on the infra every line bound for the collector goes through one action, so the lines reach the collector in the order the infra took them. (2026-12-15, 2026-12-16)
 - Python environments are made with uv from `pyproject.toml` and `uv.lock`. (2026-11-15)
@@ -20497,21 +20499,28 @@ already handed out as refused can turn not refused once its edge record comes, a
 An objective's attributed action and the actions that can time a loot fall (`domain/scoring/objectives.py`) still treat an action as refused when the edge answered every request of it 403, 429 or 503, the site's own 403 included, by the rule at the top on an objective's attack actions; this change does not touch that rule. Not run live: the owed check is a round on a range where the site answers
 an attack request 403 with the engine On, read in the alert list and the result.
 
-## 2026-12-22 — Restructure wave 8a: the platform container stops when `migrate` fails, so nothing in it starts before the store answers (user-orders #242)
+## 2026-12-22 — Restructure wave 8a: the platform container stops when `migrate` or the Elasticsearch set-up fails, so nothing in it starts before the store and Elasticsearch answer (user-orders #242)
 
 **Wrong.** `platform/entrypoint.sh` ran its inner shell (`gosu cr sh -c`) without `set -e`, so a `migrate` that could
 not reach PostgreSQL was followed by the second processes and waitress. Two of them read the store once at start and
 never again: the startup sweep that arms every timer from the store (`due.swept` logs "the startup sweep failed" and
 stops; `guarded` swallows the first store error, and the first unguarded `Round` query raises) and `vpn_relay`, whose
 `vpn.write_map` reads the learners' tunnels before it relays, and which nothing starts again once it dies. Waitress also
-served on a schema `migrate` had not moved. `docker compose up` holds the platform until PostgreSQL is healthy
-(`depends_on`), but under the restart policy of the next entry the Docker daemon starts the containers itself after a
-daemon restart or a reboot, in no compose order, so a platform before its store becomes the normal race there.
+served on a schema `migrate` had not moved. `docker compose up` holds the platform until PostgreSQL
+and Elasticsearch are healthy (`depends_on`), but under the restart policy of the next entry the Docker daemon starts
+the containers itself after a daemon restart or a reboot, in no compose order, so a platform before its store becomes
+the normal race there. Elasticsearch takes longer to answer than PostgreSQL, and `set_up_elasticsearch` ran beside
+waitress, so the startup sweep would also start before Elasticsearch answered: for a round whose end reads are owed it
+reads the round's alerts (`alerts.ingest_alerts`) and kali's commands (`command_log`) from Elasticsearch, and
+`read_logs` runs each read once and keeps the ones that failed in `unavailable_reads`.
 
 **Now.** The inner shell sets `-e`: a failed `migrate` ends the container before the sweep, the relay, the Elasticsearch
 setup, the Kibana gate or waitress starts, and the restart policy starts it again until `migrate` passes. Docker restarts
 an exited container with a delay that doubles each time: on this host's Docker 29.1.3 a container under
-`unless-stopped` that exits 1 s after it starts was started 7 times in 25 s.
+`unless-stopped` that exits 1 s after it starts was started 7 times in 25 s. `set_up_elasticsearch` now runs after
+`migrate` and before everything else, not beside waitress: it tries 150 times 2 s apart (`PIPELINE_TRIES`, five
+minutes) until Elasticsearch takes the ingest pipeline, and when it gives up the container ends and the policy starts it
+again. So the platform waits for Elasticsearch as `compose up` waits for its health check.
 
 **Chosen over** a startup sweep that retries until the store answers (the other way the plan named): that leaves
 `vpn_relay` dead and waitress serving an unmigrated store, and the sweep is not safe to run again after a partial pass,
@@ -20520,12 +20529,14 @@ gate, every reader of the store in the container starts after the store answered
 
 **Tests.** `test_a_platform_whose_migrate_fails_exits_before_it_serves_or_starts_a_second_process` runs the inner
 program with a stub `python` whose `manage.py migrate` fails and a stub `waitress-serve`; it failed first (exit 0, every
-process started). `test_a_platform_whose_migrate_passes_starts_its_second_processes_and_serves` holds the passing run.
-No command was added, so the closed list of second processes (wave 7b) is unchanged.
+process started). `test_a_platform_whose_elasticsearch_set_up_fails_exits_before_it_serves_or_starts_a_second_process`
+failed first in the same way (exit 0). `test_a_platform_whose_migrate_and_elasticsearch_set_up_pass_starts_its_second_processes_and_serves`
+holds the passing run. No command was added, so the closed list of second processes (wave 7b) is unchanged.
 
 **Cost.** A migration that fails for any other reason restarts the container in a loop (`Restarting` in `docker ps`)
-instead of serving without it. A store that goes away in the seconds between `migrate` and the sweep's first query
-still loses the sweep. Not run live.
+instead of serving without it, and so does an Elasticsearch that does not answer for five minutes at start, though
+sign-in and the pages that do not read it would work. A store or an Elasticsearch that goes away in the seconds before
+the sweep's first query still loses the sweep's reads. Not run live.
 
 ## 2026-12-22 — Restructure wave 8a: every compose service starts again by itself unless it was stopped by hand, and the `./platform:/app` mount stays (user-orders #242)
 
@@ -20537,10 +20548,12 @@ unit "will be stopped (or restarted) if one of the other units is explicitly sto
 
 **Now.** All six carry `restart: unless-stopped`. Docker's page on restart policies: "Similar to `always`, except that
 when the container is stopped (manually or otherwise), it isn't restarted even after Docker daemon restarts." So a
-container `docker compose stop` stopped stays stopped (a replace stops the old platform before its backup, a restore
-stops it first), and the daemon starts every other one again. After a daemon restart or a boot the daemon now starts
-them itself, ahead of `cr-platform.service`'s `compose up` and in no `depends_on` order; the previous entry makes a
-platform that starts before its store exit until `migrate` passes, and that entry's commit goes first. `docker compose
+container `docker compose stop` stopped is not started by the daemon (a replace stops the old platform before its
+backup, a restore stops it first), and the daemon starts every other one again. That holds only until the next boot or
+daemon restart: `cr-platform.service` then runs `docker compose up -d`, which starts every service, one stopped by hand
+included. After a daemon restart or a boot the daemon now starts the containers itself, ahead of `cr-platform.service`'s
+`compose up` and in no `depends_on` order; the previous entry makes a platform that starts before its store or
+Elasticsearch exit until both answer, and that entry's commit goes first. `docker compose
 run --rm` of a service with the policy, the way `bin/backup` reaches the probes, still runs and leaves no container
 (this host, Docker Compose 2.40.3). No healthcheck is added to the platform: nothing would read it, since `bots`, the
 one service that waits on the platform, waits for `service_started`. The bots launcher with no token waits without
@@ -20560,8 +20573,11 @@ six services, each `unless-stopped`. It failed first.
 
 **Deploy.** A refresh brings it. `docker compose config --hash '*'` changes for all six services, so the refresh's
 second `compose up -d --remove-orphans` recreates `postgres`, `elasticsearch` and `kibana` too, after it recreated the
-platform; it runs with no round running, and the platform is restarted once after it so its sweep and `vpn_relay` start
-on the new store. Not run live: the owed check is `sudo systemctl restart docker` on the platform VM while a round runs
+platform. Compose does not restart a service when one it depends on is recreated: on this host (Compose 2.40.3) a second
+`up -d` that recreated a dependency left its dependent's container and start time as they were. So the platform's
+startup sweep and `vpn_relay` ran against the PostgreSQL container the refresh then replaced; whether they come through
+that was not checked. The refresh runs with no round running, and the operator restarts the platform once after it
+(`docker compose restart platform`) so both start again on the new container. Not run live: the owed check is `sudo systemctl restart docker` on the platform VM while a round runs
 and again while its judge is armed, each round ending and judged, then the reboot pending since 2026-12-15.
 
 ## 2026-12-22 — Restructure wave 8a: a replace carries the bots' Claude token and starts the bots again (user-orders #242)

@@ -266,4 +266,5 @@ def test_every_compose_service_starts_again_by_itself_unless_it_was_stopped_by_h
     assert {name: service.get("restart") for name, service in services.items()} == dict.fromkeys(
         services, "unless-stopped"), (
         "a container that exits stays down without a policy; with always, the platform a replace stopped before "
-        "its backup would start again when the daemon restarts")
+        "its backup would start again when the daemon restarts, while cr-platform.service's compose up starts "
+        "every service at the next boot or daemon restart either way")

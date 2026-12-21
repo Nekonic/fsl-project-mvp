@@ -1674,9 +1674,12 @@ The server's cloud-init does these steps:
    Every service in `compose.yaml` carries `restart: unless-stopped`: the
    daemon starts again a container that exits and, after a boot or a daemon
    restart, starts them itself before `cr-platform.service` does, in no
-   `depends_on` order; one stopped by hand (`docker compose stop`) stays
-   stopped. The platform's container exits when `migrate` fails, so it starts
-   again until PostgreSQL answers (`docs/DECISIONS.md` 2026-12-22, wave 8a).
+   `depends_on` order. The daemon does not start one stopped by hand
+   (`docker compose stop`), but `cr-platform.service`'s `compose up -d` at the
+   next boot or daemon restart does. The platform's container exits when
+   `migrate` or `set_up_elasticsearch` fails, so it starts again until
+   PostgreSQL and Elasticsearch answer (`docs/DECISIONS.md` 2026-12-22,
+   wave 8a).
 8. Installs uv from its GitHub release tarball, pinned to one version and
    checked against that tarball's SHA-256, into `/usr/local/bin/uv` [U2].
 9. Makes `/opt/cr/.venv` in the background (the unit `cr-venv`):
@@ -2264,8 +2267,8 @@ or copied to the dev host's `backups/` (`scp`, then `sudo` on the VM to read
 it), where `bin/platform-rebuild` takes the newest that holds rows.
 
 Elasticsearch keeps the logs 30 days (`retention_days` of `ElasticConfig` in
-`platform/cr/config.py`). At every start the platform's `set_up_elasticsearch`
-command puts, after the ingest pipeline, the ILM policy `logs-retention`
+`platform/cr/config.py`). At every start, before it serves, the platform's
+`set_up_elasticsearch` command puts, after the ingest pipeline, the ILM policy `logs-retention`
 (roll a stream's write index over after 7 days, delete a rolled-over index 30
 days after its rollover), an index template that makes `commands-*` a data
 stream under that policy, and the policy on every `logs-*` and `commands-*`
