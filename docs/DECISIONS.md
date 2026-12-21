@@ -19225,3 +19225,56 @@ on `wording.test.ts`, which still named two deleted `missed.*` strings. The scor
 assertions and lowers that file's floor of short reason lines from more than 10 to more than 8, as four are deleted.
 Not run live: `bin/verify --changed --live` names all 35 acceptance files (94 tests); `test/test_objectives.py`,
 `test_score_reveal.py`, `test_rule_test_isolation.py` and `test_w2_authz.py` are the ones this change reaches most.
+
+## 2026-12-21 — Not kept: Heat asks Nova for the WAF's server last; infra went third into Nova and was ready 2.7 s sooner, and the w1 median rose 0.6 s (user-orders #226)
+
+**Read.** Candidate 6 of the press-time loop was to ask Nova for infra second. After the target, Nova starts
+`networking` for one server every 2.4-4.4 s (by polls about 1.3 s apart), in the order the servers were asked for. Infra has four ports against
+kali's two and the WAF's four, and it went in fourth on 6 of the 7 presses of the set before (third on one). On w1 the
+last VM to be ready was infra on 4 of 5 presses and kali on 1. Kali's boot to its ready file is 56.0-57.7 s and
+infra's 48.5-49.7 s, so asking for infra ahead of kali would put kali, the longer boot, a queue place later. The change
+tried kept kali second and put infra ahead of the WAF, whose ready on w1 came 19.0-21.8 s before the range's.
+
+**Tried.** `openstack.template` gave the WAF's control port a `depends_on` on kali's and infra's LAN ports as well as on
+the target's, so Heat asks Nova for the WAF's server after the others. A new template test, which failed on the
+template before, held that the WAF's server waits for every other node's LAN ports and that no other server waits for
+a WAF port. `bin/verify --changed` was green. Heat accepted it on an inert stack (the template with no user data or
+tags, current images): Nova created the WAF 1 s after kali and infra and started `networking` for the target, kali and the WAF at
+12.6, 16.1 and 22.1 s after the create call, and for infra between two polls at 18.1 and 20.2 s. The stack was deleted in 13.3 s.
+
+**Measured** by the rule from the working branch `loop4-c6` (refresh 12-21 10:55 UTC+9, 76 s): r49-joiner, no range
+kept ready for w1 or w2, nothing else on the cloud, no pytest on the development VM (load average 0.20-1.15 before each
+press), slot 1, each closed before the next. The control press `x1` ran on the same platform code without the change,
+after a refresh to `dev` at 10:47 UTC+9 (77 s); `e1`-`e3` are the last kept set and `k1` the control of candidate 5.
+Times are from the press; Nova's are the first poll that saw the state, the boot is the VM's kernel boot time.
+
+| | before (`e1`-`e3` 09:01-09:10, `k1` 10:21, `x1` 10:49 UTC+9) | after (10:56-11:08 UTC+9) |
+|---|---|---|
+| w1 press to ready, s | 96.06, 97.09, 96.51, 98.42, 96.72 (median 96.72; `e1`-`e3` 96.51) | 97.28, 100.10, 95.88 (median 97.28) |
+| w2 press to ready, s | 110.96, 112.00 | 112.78 |
+| infra's place into Nova's `networking` | 4th on 6 of 7, 3rd on 1 | 3rd on 4 of 4 |
+| w1 infra into `networking`, s | 26.8, 23.5, 27.1, 27.8, 26.8 (median 26.8) | 23.1, 22.6, 22.0 (median 22.6) |
+| w1 infra ACTIVE, s | 43.0, 43.2, 44.7, 45.2, 45.4 (median 44.7) | 42.2, 40.3, 40.2 (median 40.3) |
+| w1 infra boot, s | 43.4, 43.8, 45.6, 45.9, 45.2 (median 45.2) | 42.5, 41.2, 39.6 (median 41.2) |
+| w1 infra boot to ready file, s | 49.7, 48.9, 49.1, 49.2, 48.5 (median 49.1) | 50.9, 49.8, 51.1 (median 50.9) |
+| w1 infra ready, s | 93.1, 92.6, 94.8, 95.1, 93.7 (median 93.7) | 93.4, 91.0, 90.7 (median 91.0) |
+| w1 kali ready, s | 90.4, 94.5, 91.4, 93.0, 91.4 | 92.4, 96.4, 91.6 |
+| w1 WAF ACTIVE, s | 41.5, 44.4, 41.9, 43.6, 40.8 | 43.5, 44.6, 47.3 |
+| w1 WAF ready, s | 75.4, 77.1, 77.5, 76.6, 74.9 | 76.6, 77.1, 77.8 |
+| w1 last VM to be ready | infra 4, kali 1 | infra 1, kali 2 |
+| w2 infra ready, s | 89.4, 91.6 | 86.9 |
+| stack gone after the close, s | 17.07 (`x1`) | 15.36, 15.33, 17.07, 16.93 |
+
+Not kept. The w1 median rose 0.56 s against the five presses before and 0.77 s against the last kept set, so the
+total is not better. Infra went in third on every press and its ACTIVE moved 4.4 s and its boot 4.0 s sooner, but its
+boot to ready file grew 1.8 s in the median, and its ready, the step that can end a range, moved 2.7 s, under the
+rule's 3 s. Kali, whose own boot to ready file was 63.2 s on `m2`, then ended 2 of the 3 w1 presses. The VM went back
+to `dev` without the change (refresh 11:12 UTC+9, 72 s). `dev` never held the change; the branch is deleted and its
+patch is kept in `~/.cache/fsl-work/backup-safe/`.
+
+The 10:47 refresh was the first to take user-orders #242's wave 4 to the VM (the score as three facts per objective, no
+attack request replayed for the response, a press that closes an expired allocation answering at once). No round was
+played on it; the five presses above and the two kept-ready builds after them are its only live use. No error,
+exception or traceback line is in the platform log of any press, and no warning, error, exception or traceback line
+in the whole log of `cr-platform`, `cr-bots` or `cr-collector` since the 11:12 refresh. w1 and w2 were set to 0 ranges kept ready at 10:41 for the measurement and back to 1 at 11:14; both were ready
+again by 11:17:18.
