@@ -53,6 +53,7 @@ class Outcome:
     order: Order
     result: str
     detail: str = ""
+    refused: bool = False
 
     @property
     def defect(self) -> bool:
@@ -100,12 +101,12 @@ def checked(order: Order, seconds: float, rev: str = "") -> Outcome:
     if not order.check:
         return Outcome(order, "검사 없음")
     if REWRITTEN_DURING_RUNS.search(order.check):
-        return Outcome(order, "fail", REWRITTEN_REFUSAL)
+        return Outcome(order, "fail", REWRITTEN_REFUSAL, refused=True)
     if GONE_AFTER_REBOOT.search(order.check):
-        return Outcome(order, "fail", GONE_AFTER_REBOOT_REFUSAL)
+        return Outcome(order, "fail", GONE_AFTER_REBOOT_REFUSAL, refused=True)
     reads_checkout = checkout_read(ROOT)
     if reads_checkout and reads_checkout.search(order.check):
-        return Outcome(order, "fail", CHECKOUT_REFUSAL)
+        return Outcome(order, "fail", CHECKOUT_REFUSAL, refused=True)
     try:
         command = order.check.replace(DEV, rev) if rev else order.check
         done = subprocess.run(["bash", "-c", command], cwd=ROOT, capture_output=True, text=True,
@@ -123,7 +124,7 @@ def within(pool: ThreadPoolExecutor, orders: list[Order], seconds: float, rev: s
 
 
 def compared(now: Outcome, before: Outcome | None) -> Outcome:
-    if now.result == TIMED_OUT:
+    if now.result == TIMED_OUT or now.refused:
         return Outcome(now.order, NOT_COMPARED, now.detail)
     if before is None:
         return now
@@ -140,7 +141,8 @@ def check_all(orders: list[Order], fast_only: bool, rev: str = "", against: str 
     with ThreadPoolExecutor(max_workers=8) as pool:
         outcomes = within(pool, runnable, seconds, rev)
         if against:
-            failing = [index for index, outcome in enumerate(outcomes) if outcome.defect and outcome.result != TIMED_OUT]
+            failing = [index for index, outcome in enumerate(outcomes)
+                       if outcome.defect and outcome.result != TIMED_OUT and not outcome.refused]
             before = dict(zip(failing, within(pool, [outcomes[index].order for index in failing], seconds, against)))
             outcomes = [compared(outcome, before.get(index)) for index, outcome in enumerate(outcomes)]
     return sorted(outcomes + skipped, key=lambda outcome: int(outcome.order.number or 0)
@@ -189,7 +191,7 @@ def main(argv: list[str]) -> int:
         return 1
     not_compared = [outcome for outcome in outcomes if outcome.result == NOT_COMPARED]
     if not_compared:
-        print(f"\n끝남 {len(outcomes)}건, 결함 0건, 시간 안에 끝나지 않아 비교 못 함 {len(not_compared)}건 - "
+        print(f"\n끝남 {len(outcomes)}건, 결함 0건, 시간 안에 끝나지 않았거나 검사를 거부해 비교 못 함 {len(not_compared)}건 - "
               + ", ".join(f"#{outcome.order.number}" for outcome in not_compared))
         return NOT_COMPARED_EXIT
     print(f"\n끝남 {len(outcomes)}건, 결함 0건")

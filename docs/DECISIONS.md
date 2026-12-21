@@ -166,12 +166,13 @@ in the same commit. Below it the entries are append-only, newest last.
 - The learners are newcomers who have finished the club's lessons; the range is where they play attack and defence as in real operation, not their first step, and the learner review plays such a newcomer. (2026-12-08)
 - A version reaches `main` only through the `release` skill, without a pull request or force-push. (2026-11-30)
 - Every known defect is fixed before v1.0.0 unless the user defers it. (2026-11-30)
-- Nothing under `/opt/cr` on the platform VM is chowned: its secret files belong to uid 10001, and the chown of 2026-11-30 stopped the platform reading them; `bin/facts` warns when one has another owner. (2026-11-30)
-- A process is stopped by its PID, never by `pgrep -f`, `pkill -f` or its name: other sessions' processes share the host, and on 2026-11-30 a `pkill -f` matched its own shell. (2026-11-30)
+- Nothing under `/opt/cr` on the platform VM is chowned: its secret files belong to uid 10001, and a chown there took them from the platform, one of the mistakes behind the 2026-11-30 checks; `bin/facts` warns when one has another owner. (2026-11-30)
+- A process is stopped by its PID, never by `pgrep -f`, `pkill -f` or its name: other sessions' processes share the host, and a `pkill -f` matched its own shell, another of those mistakes. (2026-11-30)
+- A failed request is sent again with `.claude/bin/probe` before its cause is written; no hook holds the reply for it since 2026-12-21. (2026-12-05, 2026-12-21)
 - A running workflow's agents take no SendMessage: the message starts a second copy from the transcript, and on 2026-11-25 the two copies raced on the platform VM; to change one, stop the workflow and run it again. (2026-12-21)
 - Drive backups go under the `FSL` folder (`FSL/대화 기록/`, `FSL/라운드 기록 백업 (2026-12-11)`) and nothing is made at the Drive root. (2026-12-15)
 - An earlier ruling is weighed by the problem it answered, not kept as a filter, and no option is closed as impossible or unavoidable: the reply says what it would take and its cost. (2026-12-15, 2026-12-19)
-- The harness holds these checks, each refusing one narrow thing, and no others (2026-12-21, user-orders #245): `.githooks/pre-push` (`dev` and `main` move only as fast-forwards and are never deleted; a `dev` push runs `bin/verify --changed` on its merge with `origin/dev`, then the `fast` checks of the done rows of `~/.cache/fsl-work/user-orders.md` and its archive `user-orders-archive.md`, reading `origin/dev` in them as the pushed commit, and refuses a row that passes at `origin/dev` and fails at the pushed commit; a row that does not finish in its 10 s at either commit, a missing ledger or an unreadable file lets the push through with a line naming what was not checked, and `bin/orders-check` refuses a check that reads the checkout's working tree by `cd <checkout>` or `<checkout>/<file>`; a `v*` tag and `main` go out only past `bin/release-check`), `.githooks/commit-msg` (no attribution line), `.claude/hooks/before-delegate.sh` (an Agent or Workflow brief names `~/.cache/fsl-work/facts.txt`, written by `bin/facts` in the last 30 minutes), `.claude/hooks/before-question.py` (at most three questions, the recommended option first, no problem called by its database number), `.claude/hooks/reply-check.py` (a reply mostly in English, a `file:line` cited from a file the turn never opened, more than three questions, a word of `~/.cache/fsl-work/asked-words.txt` without its meaning; `.claude/bin/draft-check` runs it on a draft) and `.claude/hooks/before-publish.py` (below). `Replaces:` lines are held by `platform/tests/seams/test_replaced_forms.py`. (2026-11-28, 2026-12-21)
+- The harness holds these checks, each refusing one narrow thing, and no others (2026-12-21, user-orders #245): `.githooks/pre-push` (`dev` and `main` move only as fast-forwards and are never deleted; a `dev` push runs `bin/verify --changed` on its merge with `origin/dev`, then the `fast` checks of the done rows of `~/.cache/fsl-work/user-orders.md` and its archive `user-orders-archive.md`, reading `origin/dev` in them as the pushed commit, and refuses a row that passes at `origin/dev` and fails at the pushed commit; a row that does not finish in its 10 s at either commit, or whose check `bin/orders-check` refuses (one that reads `~/.cache/fsl-work/pvp-check/`, `/tmp`, a scratchpad, or the checkout's working tree by `cd <checkout>` or `<checkout>/<file>`), is named on the hook's line and does not hold the push, and a missing ledger or an unreadable file lets the push through with a line saying so; a `v*` tag and `main` go out only past `bin/release-check`), `.githooks/commit-msg` (no attribution line), `.claude/hooks/before-delegate.sh` (an Agent or Workflow brief names `~/.cache/fsl-work/facts.txt`, written by `bin/facts` in the last 30 minutes), `.claude/hooks/before-question.py` (at most three questions, the recommended option first, no problem called by its database number), `.claude/hooks/reply-check.py` (a reply mostly in English, a `file:line` cited from a file the turn never opened, more than three questions, a word of `~/.cache/fsl-work/asked-words.txt` without its meaning; `.claude/bin/draft-check` runs it on a draft) and `.claude/hooks/before-publish.py` (below). `Replaces:` lines are held by `platform/tests/seams/test_replaced_forms.py`. (2026-11-28, 2026-12-21)
 - A push to `dev` the pre-push hook refuses leaves `bin/verify --changed`'s whole output in `~/.cache/fsl-work/pre-push/`, names the failing tests and ends with the file's path; no push's output is cut with `tail` or `head`. (2026-12-20)
 - No hook, brief or rule adds a generic "verify" or "double-check" step: the model verifies its own work unasked (Prompting Claude Opus 5). Every check the harness holds is a named command with a pass condition. (2026-12-12)
 - A `v*` tag is refused while an order row is `진행` or `남음` without `미룸: 사용자 MM-DD "<quote>"`; `dev` and `main` are never deleted. (2026-12-06)
@@ -19865,8 +19866,11 @@ before it.
    `bin/orders-check --fast --rev <it> --against origin/dev` reports 결함 2건, #172 and #177. Row 252 drops its `cd`
    and `git fetch`. `bin/orders-check` now refuses a check that names the checkout by `cd <checkout>` or
    `<checkout>/<file>`, the checkout taken from `git rev-parse --git-common-dir`, so the pre-push hook's scratch tree
-   finds the same one; on the ledger before these edits it refuses 9 rows (the seven, 169 and 252). `git -C
-   <checkout>` stays allowed: 67 done rows read `origin/dev` that way. Not caught: a relative path, or a `git grep`
+   finds the same one; on the ledger before these edits it refuses 9 rows (the seven, 169 and 252). A plain run counts
+   a refused check as a defect; under `--against` it is not rerun (it would fail at both commits and pass as
+   전에도 실패, as a run on the review's commit with the old ledger showed for the nine) but named with the rows out of time, and does not hold
+   the push. The two older refusals (`pvp-check`, `/tmp` and scratchpads) take the same path. `git -C <checkout>`
+   stays allowed: 65 done rows read `origin/dev` that way, and rows 49 and 58 ask the remote. Not caught: a relative path, or a `git grep`
    with no commit, read in the directory the check runs in; the ledger's header says to read `origin/dev`. Rows 58
    (the last CI run on GitHub) and 169 (problem texts on the platform VM, signed in as admin) lose `fast`: they read
    no commit, and every dev push ran them, workflow agents' pushes included. Release step 2 still runs them.
@@ -19876,10 +19880,12 @@ before it.
    전에도 실패, and so did a 1 s row broken by the push beside a `sleep 20` row, with no line from the hook. Now a row
    that times out at the pushed commit is not rerun, the rerun gets its own 10 s, and a row that times out at either
    commit is 비교 못 함: not a defect, and `bin/orders-check` exits 3 naming the rows on its last line, which the hook
-   prints. Without `--against` a timeout is still a defect. The hook also prints a line when there is no ledger. The
+   prints. The out-of-time test sets a 3 s budget: a 0.8 s row the push broke, beside a `sleep 30` row, must still
+   be rerun and refuse the push. Without `--against` a timeout is still a defect. The hook also prints a line when there is no ledger. The
    harness trim entry's "A missing ledger, a timeout or an unreadable file lets the push through with a line saying
    the rows were not checked" held only for an unreadable file; it holds for all three now. Changing the 10 s budget
-   to 1,000 s still passes every test: the tests set a 1.5 s budget, and a test of the real one would wait 10 s.
+   to 1,000 s still passes every test (run with the other mutants below): the tests set their own budget, and a test
+   of the real one would wait 10 s.
 
 3. The Stop hook rule named `platform/tests/test_guardrails.py` for four clauses, and the trim had removed the checks
    of two of them: a reply that says the user decided something quotes the user's words of that day, and a problem
@@ -19888,7 +19894,8 @@ before it.
 
 4. Rules still in force had no line at the top: no chown under `/opt/cr`, a process stopped by its PID, no SendMessage
    to a running workflow's agents, nothing at the Drive root, an earlier ruling weighed by its reason with no option
-   closed as impossible, and no grey text on a published page. The trim deleted their lines with the hooks that held
+   closed as impossible, no grey text on a published page, and a failed request sent again with `.claude/bin/probe`
+   before its cause is written. The trim deleted their lines with the hooks that held
    them, while `CLAUDE.md`, the korean-slop skill and the memory still state them. Each has its line again.
 
 5. korean-slop §5 credited the publish hook with 회색 글 없음, which the trim removed from the hook; the credit now
@@ -19901,8 +19908,8 @@ before it.
 7. From before the trim: deleting `reply-check.py`'s `stop_hook_active` guard passed every test. A test now has the
    hook send a reply back, then let the same reply through with `stop_hook_active` set.
 
-Ten mutants, each alone, fail a test: the timeout at the pushed commit not set aside, the rerun's timeout read as
-broken before, the rerun sharing the first pass's budget, the checkout refusal removed, the checkout taken from
+Eleven mutants, each alone, fail a test: the timeout at the pushed commit not set aside, a refused check read as
+broken before, the rerun's timeout read as broken before, the rerun sharing the first pass's budget, the checkout refusal removed, the checkout taken from
 `--git-dir` instead of the common directory, a timeout no defect in a plain run, exit 0 with rows not compared, the
 hook's exit-3 branch gone, the hook silent without a ledger, and the `stop_hook_active` guard gone. With
 `origin/dev`'s `bin/orders-check` and `.githooks/pre-push`, four tests fail: the three new ones on the two files and
@@ -19917,7 +19924,9 @@ the end (whole days of full runs after small fixes, 2026-11-27) and why the sess
 itself (2026-10-04).
 
 `bin/verify --changed` ran the platform test files the change reaches in four shards (50, 300, 1,290 and 133 tests),
-all passed, and the exported schema matched; nothing under `front/`, `strings/` or `openapi/` changed. Not run:
-`bin/orders-check` without `--fast`, as rows 58 and 169 reach GitHub and the platform VM; `--fast` on the edited
-ledger with `origin/dev` bound to its hash gives 206 done rows and 0 defects. `bin/verify --changed --live` names no
+all passed, and the exported schema matched, and on the commit that names refused checks at the push in four (50,
+1,184, 111 and 110), all passed; nothing under `front/`, `strings/` or `openapi/` changed. Not run:
+`bin/orders-check` without `--fast`, as rows 58 and 169 reach GitHub and the platform VM, so row 169's edited check
+has not run. `bin/orders-check --fast --rev <the pushed tip>` with no `--against`, on the edited ledger, gives 206
+done rows and 0 defects. `bin/verify --changed --live` names no
 acceptance module, as nothing changed reaches the range.

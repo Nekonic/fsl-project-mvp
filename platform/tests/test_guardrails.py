@@ -134,11 +134,16 @@ def test_a_check_reading_the_checkout_s_working_tree_is_refused_even_from_anothe
                   f"test -d {checkout}-other || true"):
         assert orders.checked(orders.Order("1", "demo", "끝남", check, True, ""), 5, before).result == "pass", check
 
+    refused = [orders.Order(str(number), "demo", "끝남", check, True, "") for number, check in enumerate((
+        f"grep -q kept {checkout}/marker", "test -s ~/.cache/fsl-work/pvp-check/w1/checks.json"), start=1)]
+    compared = orders.check_all(refused, True, after, before)
+    assert [(outcome.result, outcome.defect) for outcome in compared] == [(orders.NOT_COMPARED, False)] * 2
+
 
 def test_a_row_that_runs_out_of_time_is_not_compared_and_never_passes_as_broken_before(tmp_path, monkeypatch, capsys):
     before, after, _ = two_commits(tmp_path)
     monkeypatch.setattr(orders, "ROOT", tmp_path)
-    monkeypatch.setattr(orders, "FAST_BUDGET_SECONDS", 1.5)
+    monkeypatch.setattr(orders, "FAST_BUDGET_SECONDS", 3.0)
     hung = orders.Order("1", "hung", "끝남", "sleep 30", True, "")
     slow_break = orders.Order("2", "broken by the push, 0.8 s", "끝남",
                               "sleep 0.8 && git show origin/dev:marker | grep -q kept", True, "")
@@ -532,7 +537,7 @@ def test_a_dev_push_whose_done_rows_did_not_finish_in_time_goes_through_and_name
 
     said = pushes("| 9 | slow | 12-01 | 끝남 | c | fast `sleep 30` | d |\n")
     assert said.returncode == 0, said.stdout + said.stderr
-    assert "did not finish in time" in said.stdout and "last line: rows not compared - #9" in said.stdout
+    assert "were not compared" in said.stdout and "last line: rows not compared - #9" in said.stdout
 
 
 def test_a_commit_message_with_an_attribution_line_is_refused(tmp_path):

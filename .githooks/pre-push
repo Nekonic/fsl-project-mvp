@@ -48,7 +48,7 @@ check_orders() {
       echo "pre-push: fix the change, or the row's check if the order itself changed"
       return 1 ;;
     3)
-      echo "pre-push: some done rows did not finish in time, so this push was not compared on them: $(printf '%s\n' "$said" | tail -1)"
+      echo "pre-push: some done rows were not compared, being out of time or a check bin/orders-check refuses, and do not hold this push: $(printf '%s\n' "$said" | tail -1)"
       return 0 ;;
     *)
       echo "pre-push: bin/orders-check --fast stopped with code $code, so the done rows were not checked: $(printf '%s\n' "$said" | tail -1)"
