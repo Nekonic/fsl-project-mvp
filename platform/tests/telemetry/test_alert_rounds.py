@@ -160,6 +160,8 @@ def refused(*args, **kwargs):
 FAILED_READS = {
     "unreachable": refused,
     "an error answer": lambda *args, **kwargs: FakeResponse(status_code=500, text="internal error"),
+    "a 404, which a search with ignore_unavailable never answers for a missing index": lambda *args, **kwargs: (
+        FakeResponse(status_code=404, text="no handler found")),
     "a shard not started": lambda *args, **kwargs: FakeResponse(
         status_code=503, text="Search rejected due to missing shards [[.ds-logs-1-sensors-000001][0]]"),
 }
