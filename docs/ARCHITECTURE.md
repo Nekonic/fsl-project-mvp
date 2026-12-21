@@ -255,7 +255,7 @@ bin/
   bake                        역할 이미지 하나를 구움. `cr_image` property를 단 빌더 VM에서 deploy/roles/<역할>/install.sh를 돌리고 부팅 설정을 확인한 뒤 Glance 이미지를 만들고 빌더를 지움. 실패하면 빌더를 남기고, 남은 빌더는 DELETE /leftovers/가 지움
   backup  prune               DB 백업(pg_dump custom format), 복원(--restore), 닫힌 할당 정리
   facts                       origin/dev, 플랫폼 VM, API에서 지금 상태를 읽어 ~/.cache/fsl-work/facts.txt에 씀
-  orders-check                user-orders.md의 끝남 줄마다 적힌 검사를 돌림
+  orders-check                user-orders.md와 user-orders-archive.md의 끝남 줄마다 적힌 검사를 돌림
   release-check               release 스킬을 거치지 않은 버전 태그를 거부함
   fetch-geoip                 Elasticsearch ingest-geoip DB(GeoLite2-City)를 deploy/elastic/ingest-geoip/에 받음
   pick-origins                platform/sandbox/declaration.yaml의 internet origins 블록 중 ranking 줄과 나라별 출발지 줄을 Cloudflare Radar 비율로 다시 만들어 출력. 크롤러와 스캐너 운영사 줄(`operator`가 있는 줄)은 만들지 않으므로 붙여 넣을 때 declaration.yaml에 있는 그 줄은 지우지 않음. 비율을 새로 받을 때만 돌리고 출력은 손으로 붙여 넣음
