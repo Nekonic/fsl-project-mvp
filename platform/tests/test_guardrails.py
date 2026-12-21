@@ -251,6 +251,17 @@ def test_a_word_the_user_asked_about_needs_its_meaning_in_the_same_reply():
     assert reply.verdict("대본(룰 테스트가 다시 보내는 요청)를 다시 만들었습니다.", ["대본"]) == ""
 
 
+def test_a_sentence_that_says_what_an_asked_word_was_called_explains_it():
+    words = ["증거", "시간표"]
+    defined = ('"증거"는 발표 안내에 있는 "테스트 검증 결과(탐지율·성능 등 정량 지표 포함)" 장을 제가 임의로 바꿔 부른 '
+               '말입니다. "시간표"는 한 판에서 일어난 일을 시각 순서대로 그린 그림을 가리키려고 제가 지어낸 말입니다. '
+               '둘 다 잘못 썼습니다.')
+    assert reply.verdict(defined, words) == ""
+    used = ("3. 증거는 비율 대신 한 판으로 보여 줍니다. 공격이 들어온 시각, 첫 알림, 공격을 막은 reload, "
+            "목표마다 탈취와 탐지·대응 O/X를 시간표 하나로 그립니다.")
+    assert "'증거', '시간표'" in reply.verdict(used, words)
+
+
 def hook(script, payload, **environment):
     return subprocess.run([str(ROOT / script)], input=payload, capture_output=True, text=True, timeout=20,
                           env={**os.environ, **environment})

@@ -63,7 +63,7 @@ def explained(word: str, prose: str) -> bool:
     quoted = re.escape(word)
     return bool(re.search(
         rf"{quoted}['\"”’]?\s*(\(|:|—|=)"
-        rf"|{quoted}['\"”’]?(이?란|이라는 것은|은|는|이라 함은)\s[^.\n]{{0,80}}(뜻|말합니다|가리킵니다|의미|것입니다|것이다)",
+        rf"|{quoted}['\"”’]?(이?란|이라는 것은|은|는|이라 함은)\s[^.\n]{{0,80}}(뜻|말합니다|말입니다|가리킵니다|의미|것입니다|것이다)",
         prose))
 
 
