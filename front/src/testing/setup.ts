@@ -45,7 +45,6 @@ afterEach(() => {
   FakeEventSource.opened = [];
   localStorage.clear();
   sessionStorage.clear();
-  forgetCookies();
   history.replaceState(null, "", "/");
   forgetCookies();
   if (document.cookie) throw new Error(`a cookie outlived the reset after the test: ${document.cookie}`);
