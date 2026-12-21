@@ -19110,9 +19110,11 @@ target in `scheduling`.
 Not kept: the w1 median fell 0.66 s and press to Heat's stack 1.31 s in the median, both under the rule's 3 s. A w1
 range still ends on kali or the infra, and kali's ready spread over 4.1 s in the set before and 8.4 s in the set
 after, so 1-2 s at the start does not show at the end. The VM went back to `dev` without the change (refresh 10:20, 70 s), and one w1 press there was
-ready in 98.42 s, with the 201 at 6.17 s and Heat's stack at 4.88 s. `dev` never held the change; the branch is
+ready in 98.42 s, with the 201 at 6.17 s and Heat's stack at 4.88 s. The before set ran the platform of the 04:06
+refresh, 42 commits behind the branch; this press is the one on the same platform code without the change, and against
+it the w1 median is 2.57 s lower and Heat's stack 1.80 s sooner, both under 3 s. `dev` never held the change; the branch is
 deleted and its patch is kept in `~/.cache/fsl-work/backup-safe/`.
 
 The 09:57 refresh was the first to run migration 0037 (user-orders #244): it raised w1 and w2 from 0 to 1 range kept
-ready, the platform began building both at its start, and after both were set to 0 at 09:57 the pool finished the two builds and deleted them by 10:00. After
+ready, the platform began building both at its start, and after both were set to 0 at 09:57 the pool finished the two builds and deleted them by 10:00:40. After
 the measurement both were set back to 1 at 10:25 and the pool built them again.
