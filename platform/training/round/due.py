@@ -51,7 +51,7 @@ def judge_when_due(round_id: int) -> None:
         deadlines.arm_judge(found)
         return
     caught_up = lifecycle.logs_caught_up(found)
-    if not caught_up and not lifecycle.logs_wait_over(found, deadlines.now()):
+    if not caught_up and not lifecycle.judge_wait_over(found, deadlines.now()):
         deadlines.arm_judge(found, deadlines.now() + lifecycle.LOGS_POLL)
         return
     if lifecycle.judge_late(found, deadlines.now(), logs_caught_up=caught_up):
@@ -161,6 +161,7 @@ def guarded(what: str, work) -> None:
 
 
 def arm_from_store() -> None:
+    lifecycle.logs_unseen()
     guarded("giving back the abandoned starts", lifecycle.give_back_abandoned_starts)
     for found in Round.objects.select_related("allocation").filter(phase=lifecycle.STARTING):
         since = lifecycle.starting_since(found)

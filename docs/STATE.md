@@ -172,7 +172,7 @@ unless they start with another folder.
 | Score marks | Each lost objective carries two facts: lost (the target's judge files) and detected (an attack action of the round before the fall drew an alert that survives `expect`), by the Scoring rules at the top of `docs/DECISIONS.md` (user-orders #242, #257). There is no response mark: a WAF that stopped the attack before the fall shows as the objective kept, and a record kept with the mark keeps its values in the database while every read drops them. A WAF test replays the benign recordings and no attack request. | `domain/test_objectives.py`, `domain/test_objective_rules.py`, `training/defence/test_response_proof.py`, `scoring/test_score.py`, `training/round/test_kept_record_shapes.py` |
 | Round log | `records.keep` writes the round's log into the record (`RoundRecord.debrief`): commands, requests, alerts, applied rule versions, mistakes and bot notes in time order, with the score; no screen or endpoint reads it (user-orders #258). | `training/round/test_debrief.py`, `training/round/test_debrief_meaning.py`, `training/round/test_records.py` |
 | Request record | The edge on the infra VM records every request it passes or answers, with the WAF's answer, in `logs-edge-<slot>`; the judge reads the attacker's requests (free actions, the fall time, mission steps, the traffic view) there, and the platform reads no WAF access or error log. | `test_edge_record.py`, `seams/test_waf_log_unread.py`, `seams/test_elastic.py` |
-| Late judge | The score is `pending` until the judge's timer fires `CR_JUDGE_AFTER_SECONDS` after the round ends, once the end reads are done, the range's logs have reached the end (a line of kali's command record stamped after it is in Elasticsearch, or `CR_LOGS_WAIT_SECONDS` more have passed) and every terminal WAF version is replayed for the mistakes; a replay that raised holds the judge until that wait is over, and `round.judged` then says `versions_replayed: false`. | `training/round/test_catch_up_and_score.py`, `training/round/test_deadlines.py` |
+| Late judge | The score is `pending` until the judge's timer fires `CR_JUDGE_AFTER_SECONDS` after the round ends, once the end reads are done, the range's logs have reached the end (a line of kali's command record stamped after it is in Elasticsearch, or `CR_LOGS_WAIT_SECONDS` more have passed, counted again from the last ask Elasticsearch did not answer and from the platform's start) and every terminal WAF version is replayed for the mistakes; a replay that raised holds the judge until that wait is over, and `round.judged` then says `versions_replayed: false`. | `training/round/test_catch_up_and_score.py`, `training/round/test_deadlines.py` |
 | Customers on the infra VM | Benign traffic leaves from the infra VM, never from kali. | `seams/test_customers.py`, `seams/test_stack_plan.py`, `test_roles.py` |
 | New target secret each round | Each round starts by running the wargame's own `reset` file as root on the target; w1's sets new passwords for every account but the customers' and prints every account's hash, and that output is the snapshot the loot is compared with. The platform sets no password itself. | `scoring/test_judge_files.py`, `scoring/test_example_judges.py`, `test_w1_db_ephemeral.py`, `test/test_w1_loot.py` |
 | No per-case score | The per-case TP, FP, FN, TN score is gone (2026-11-29). | `domain/test_verdicts.py`, `scoring/test_score.py`, `front/` vitest |
@@ -204,6 +204,13 @@ Moving a version to `main` follows the `release` skill (user-orders #28).
 ## Known gaps
 
 - A defender can write WAF text that turns off the platform's own records of their range (a ModSecurity `Include` after another directive on the same line, a `#` line inside a multi-line `msg`, `SecRemoteRules`, a second `map` redefining `$refused`); only that learner's own result is wrong. The user, 2026-12-08: "그런건 야 학습자가 정상적인 학습자라고 했을때 안되고 뭐 이걸 일부러 망치려는 사람들이나 그렇게 하는거잖아 그냥 놔둬" (user-orders #181).
+- Lines still queued on a range's VMs while Elasticsearch is down are lost when its stack goes first, and a
+  detected loss of that round can then show 탐지 X: a close holds the stack for a round's logs only until
+  `CR_LOGS_WAIT_SECONDS` after the judge's first time, so an outage holds no slot (DECISIONS 2026-12-22, "A
+  judge whose alert read fails"), and the rsyslog queues of the range's VMs are in memory
+  (`queue.type="LinkedList"`). Filebeat's queue on the platform VM is in memory too (`queue.mem`); what a
+  restart of its container drops was not measured. Found by the review of the judge's logs wait (user-orders
+  #242).
 
 Found by the restructure review of 2026-12-20 (user-orders #242). Each item below names the wave of
 that restructure which fixes it, and holds a tag until it is fixed or deferred:
@@ -219,6 +226,12 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
 - The platform VM has had a reboot pending since 2026-12-15 (a new kernel, libc and dbus installed
   and not running); the nightly upgrade window never reboots it, by the 2026-12-10 rule. Taken by
   hand in wave 8a, as that wave's check.
+
+## Closed on 2026-12-22 (the review of the fixes of waves 7 and 8a, user-orders #242)
+
+| Item | What was wrong | Fix or ruling | Live check |
+|---|---|---|---|
+| The judge judges on Elasticsearch's first answer after a long outage | The logs' wait was counted from the round's end alone, so an outage that ran past it ended the wait unseen: the first 5 s ask that Elasticsearch answered judged the round before the lines the range queued meanwhile arrived, and their alerts were never read. A platform start did the same: its sweep waits for Elasticsearch, so a judge due at start never saw it down. | The judge's wait is counted again from the last ask Elasticsearch did not answer and from the platform's start (`lifecycle.judge_wait_over`); a close's wait is unchanged (DECISIONS 2026-12-22, "The judge's logs wait counts again from Elasticsearch's last silence and the platform's start"). Failing tests first: `test_the_judge_gives_the_range_s_logs_their_whole_wait_once_elasticsearch_answers_again`, `test_the_judge_judges_anyway_a_whole_logs_wait_after_elasticsearch_last_did_not_answer`, `test_a_judge_due_when_the_platform_starts_gives_the_range_s_logs_their_whole_wait_from_the_start`. Lines lost with a stack that went first stay in Known gaps. | Not run live. |
 
 ## Closed on 2026-12-22 (the review of restructure waves 7 and 8a, user-orders #242)
 

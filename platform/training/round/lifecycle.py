@@ -459,11 +459,24 @@ def logs_wait_over(found: Round, at: datetime) -> bool:
     return at >= found.ended + deadlines.judge_after() + logs_waited()
 
 
+logs_unseen_at: datetime | None = None
+
+
+def logs_unseen() -> None:
+    global logs_unseen_at
+    logs_unseen_at = deadlines.now()
+
+
+def judge_wait_over(found: Round, at: datetime) -> bool:
+    return logs_wait_over(found, at) and (logs_unseen_at is None or at >= logs_unseen_at + logs_waited())
+
+
 def logs_caught_up(found: Round) -> bool:
     try:
         return command_log.relayed_since(found.allocation.slot or 0, found.ended)
     except (errors.DomainError, OSError) as failed:
         logger.warning("round %s: asking whether its range's logs reached the end failed: %s", found.pk, failed)
+        logs_unseen()
         return False
 
 

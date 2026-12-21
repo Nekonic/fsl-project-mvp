@@ -8,7 +8,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from sandbox import attacker, slot_builds
-from telemetry.models import Event
+from telemetry.models import Detection, Event
 from testing.fakes import W1_TRUTH, FakeElastic
 from tests.shape import refused
 from tests.training.round.conftest import bot_round, pvp, url, keep_ready
@@ -560,6 +560,106 @@ def test_the_judge_waits_while_elasticsearch_cannot_be_asked(monkeypatch, runnin
     assert running.judged_at is None
     assert deadlines.timers.armed_at(deadlines.judge(running.pk)) == (
         judged_after(running) + service.LOGS_POLL).timestamp()
+
+
+def unanswered(*given, **named):
+    raise requests.ConnectionError("refused")
+
+
+def ids_alert(when):
+    stamp = when.isoformat()
+    return {"@timestamp": stamp, "timestamp": stamp, "event": {"module": "suricata"}, "event_type": "alert",
+            "src_ip": "198.51.100.9", "alert": {"signature_id": 1001, "signature": "SQL injection in search"},
+            "http": {"url": "/search/?q=x", "request_headers": [{"name": "X-Request-ID", "value": "queued"}]}}
+
+
+def kept_alerts(found):
+    return sorted(Detection.objects.filter(round=found).values_list("detection_id", flat=True))
+
+
+def queued_lines_arrive(relayed, found):
+    relayed.add("queued-alert", ids_alert(found.ended - timedelta(seconds=5)))
+    relayed.add("after-the-end", heartbeat(found.ended + timedelta(seconds=10)))
+
+
+@pytest.mark.waits_for_the_range_s_logs
+def test_the_judge_gives_the_range_s_logs_their_whole_wait_once_elasticsearch_answers_again(
+        monkeypatch, running, relayed):
+    service.end_round(running, "ended_by_operator")
+    running.refresh_from_db()
+    outage_ends = judged_after(running) + service.logs_waited() + timedelta(seconds=30)
+    monkeypatch.setattr("telemetry.elastic.requests.post", unanswered)
+    for when in (judged_after(running), outage_ends):
+        at(monkeypatch, when)
+        deadlines.timers.run_due()
+    monkeypatch.setattr("telemetry.elastic.requests.post", relayed.post)
+    at(monkeypatch, outage_ends + service.LOGS_POLL)
+    deadlines.timers.run_due()
+    running.refresh_from_db()
+
+    assert running.judged_at is None, (
+        "the judge judged on Elasticsearch's first answer after an outage longer than the logs' wait, before the "
+        "lines the range queued during it arrived, so their alerts were never read")
+
+    queued_lines_arrive(relayed, running)
+    at(monkeypatch, outage_ends + timedelta(seconds=60))
+    deadlines.timers.run_due()
+    running.refresh_from_db()
+
+    assert running.judged_at is not None
+    assert judged_body(running) == {"logs_caught_up": True, "versions_replayed": True}
+    assert kept_alerts(running) == ["queued-alert"]
+
+
+@pytest.mark.waits_for_the_range_s_logs
+def test_the_judge_judges_anyway_a_whole_logs_wait_after_elasticsearch_last_did_not_answer(
+        monkeypatch, running, relayed):
+    service.end_round(running, "ended_by_operator")
+    running.refresh_from_db()
+    outage_ends = judged_after(running) + service.logs_waited() + timedelta(seconds=30)
+    monkeypatch.setattr("telemetry.elastic.requests.post", unanswered)
+    at(monkeypatch, outage_ends)
+    deadlines.timers.run_due()
+    monkeypatch.setattr("telemetry.elastic.requests.post", relayed.post)
+
+    for when in (outage_ends + service.LOGS_POLL, outage_ends + service.logs_waited() - timedelta(seconds=1)):
+        at(monkeypatch, when)
+        deadlines.timers.run_due()
+        running.refresh_from_db()
+        assert running.judged_at is None
+    at(monkeypatch, outage_ends + service.logs_waited() + service.LOGS_POLL)
+    deadlines.timers.run_due()
+    running.refresh_from_db()
+
+    assert running.judged_at is not None
+    assert judged_body(running) == {"logs_caught_up": False, "versions_replayed": True}
+
+
+@pytest.mark.waits_for_the_range_s_logs
+def test_a_judge_due_when_the_platform_starts_gives_the_range_s_logs_their_whole_wait_from_the_start(
+        monkeypatch, running, relayed):
+    service.end_round(running, "ended_by_operator")
+    running.refresh_from_db()
+    started = judged_after(running) + service.logs_waited() + timedelta(seconds=30)
+    deadlines.timers.clear()
+    at(monkeypatch, started)
+
+    due.arm_from_store()
+    deadlines.timers.run_due()
+    running.refresh_from_db()
+
+    assert running.judged_at is None, (
+        "a judge due when the platform started judged on Elasticsearch's first answer, before the lines the range "
+        "queued while the platform VM was down arrived")
+
+    queued_lines_arrive(relayed, running)
+    at(monkeypatch, started + timedelta(seconds=30))
+    deadlines.timers.run_due()
+    running.refresh_from_db()
+
+    assert running.judged_at is not None
+    assert judged_body(running) == {"logs_caught_up": True, "versions_replayed": True}
+    assert kept_alerts(running) == ["queued-alert"]
 
 
 @pytest.mark.waits_for_the_range_s_logs

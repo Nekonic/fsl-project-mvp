@@ -122,6 +122,7 @@ def forget_settled_reads():
     lifecycle = sys.modules.get("training.round.lifecycle")
     if lifecycle is not None:
         lifecycle.settled.clear()
+        lifecycle.logs_unseen_at = None
 
 
 @pytest.fixture(autouse=True)
