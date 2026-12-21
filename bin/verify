@@ -218,8 +218,16 @@ else
     echo "$front_log"
     fail "front/ build"
   fi
-  if front_log="$(cd front && npx vitest run 2>&1)"; then
-    echo "$front_log" | grep -E '^ +Tests ' | tail -1
+  front_related=()
+  [ "$CHANGED" = 1 ] && mapfile -t front_related < <(sed -n 's/^front-related front\///p' "$PLAN")
+  if [ "${#front_related[@]}" -gt 0 ]; then
+    front_tests=(vitest related --run --passWithNoTests "${front_related[@]}")
+    echo "vitest related: the ${#front_related[@]} files of the plan, the changed sources and the tests that read sources as text"
+  else
+    front_tests=(vitest run)
+  fi
+  if front_log="$(cd front && npx "${front_tests[@]}" 2>&1)"; then
+    echo "$front_log" | grep -E '^ +(Test Files|Tests) ' | tail -2
     ok "front/ vitest"
   else
     echo "$front_log"

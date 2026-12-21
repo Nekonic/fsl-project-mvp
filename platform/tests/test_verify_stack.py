@@ -347,3 +347,22 @@ def test_the_committed_durations_give_seconds_for_test_files_under_platform_test
 
     assert durations and all(name.startswith("tests/") and name.endswith(".py") for name in durations)
     assert all(isinstance(seconds, (int, float)) and seconds >= 0 for seconds in durations.values())
+
+
+@pytest.mark.parametrize("front", [
+    ("front-related front/src/strings.test.ts\nfront-related front/src/wargame.ts\nfront yes\n",
+     "vitest related --run --passWithNoTests src/strings.test.ts src/wargame.ts"),
+    ("front yes\n", "vitest run"),
+])
+def test_a_plan_naming_front_files_runs_vitest_related_to_them_and_any_other_front_change_every_test(
+        tmp_path, pool_checkout, front):
+    root, environment = pool_checkout
+    plan, expected = front
+    asked = tmp_path / "npx-calls"
+    executable(tmp_path / "tools/npx", f'echo "$*" >> "{asked}"\necho "      Tests  3 passed (3)"\n')
+
+    done = pool_run(tmp_path, root, {**environment, "POOL_PLAN": f"unit none\nacceptance none\n{plan}"})
+
+    assert done.returncode == 0 and "front/ vitest" in done.stdout and "FAIL" not in done.stdout, done.stdout
+    assert asked.read_text().splitlines() == [expected], (
+        "bin/verify --changed hands vitest related the files bin/select-tests names, and runs every test otherwise")

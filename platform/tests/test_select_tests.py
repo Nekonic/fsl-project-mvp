@@ -1,5 +1,6 @@
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -132,6 +133,56 @@ def test_a_committed_front_change_since_the_default_base_tells_bin_verify_to_run
     assert selector.plan_lines(chosen)[-1] == "front yes"
     assert selector.plan_lines(selector.select(root, {"platform/topology.py": "M"}))[-1] == "front no"
     assert 'grep -qx "front yes" "$PLAN"' in (ROOT / "bin/verify").read_text()
+
+
+def front_plan(root, changed):
+    return [line for line in selector.plan_lines(selector.select(root, changed)) if line.startswith("front")]
+
+
+def test_a_change_to_front_sources_alone_runs_vitest_related_and_any_other_front_change_the_whole_run(repo):
+    root = repo(SMALL)
+
+    changed = {"front/src/panes/Score.tsx": "M", "front/src/panes/score.test.tsx": "A"}
+    assert front_plan(root, changed) == [
+        f"front-related {path}" for path in sorted({*changed, *selector.FRONT_READS_SOURCE})] + ["front yes"], (
+        "vitest related runs the tests importing the changed files and the tests that read the sources as text")
+    for whole in ({"front/src/panes/Score.tsx": "D"}, {"front/src/testing/setup.ts": "M"},
+                  {"front/src/theme/tokens.css": "M"}, {"front/src/panes/map-symbols/kali.svg": "M"},
+                  {"front/package-lock.json": "M"}, {"front/vite.config.ts": "M"}, {"front/mock/fixtures/home.ts": "M"},
+                  {"front/src/api/schema.d.ts": "M"}, {"strings/console.json": "M"}, {"openapi/schema.yaml": "M"},
+                  {"front/src/panes/Score.tsx": "M", "front/src/theme/tokens.css": "M"}):
+        assert front_plan(root, whole) == ["front yes"], (
+            f"vitest related follows imports only, so {whole} needs every front test")
+    assert front_plan(root, {"platform/topology.py": "M"}) == ["front no"]
+
+
+def test_a_file_outside_front_that_a_front_test_reads_runs_the_front_tests(repo):
+    root = repo(SMALL)
+
+    for read in ("wargames/w1/wargame.json", "wargames/w2/wargame.json", "platform/cr/config.py"):
+        assert front_plan(root, {read: "M"}) == ["front yes"], read
+    assert front_plan(root, {"wargames/w1/target/app.py": "M"}) == ["front no"]
+
+
+def test_every_front_test_that_reads_files_reads_the_sources_as_text_or_only_what_it_imports_or_sends_to_the_whole_run():
+    reading = re.compile(r"readFileSync|readdirSync|existsSync|statSync|import\.meta\.glob")
+    readers = sorted(str(test.relative_to(ROOT)) for test in (ROOT / "front/src").rglob("*.test.ts*")
+                     if reading.search(test.read_text()))
+
+    assert sorted(selector.FRONT_READS_SOURCE + selector.FRONT_READS_IMPORTS_OR_DATA) == readers, (
+        "vitest related follows imports only: a front test that reads files is listed in FRONT_READS_SOURCE when it "
+        "reads a .ts or .tsx file it does not import, so it runs on every related run, or in "
+        "FRONT_READS_IMPORTS_OR_DATA when it reads only what it imports or a file that sends a change to the whole run")
+    assert not set(selector.FRONT_READS_SOURCE) & set(selector.FRONT_READS_IMPORTS_OR_DATA)
+
+
+def test_every_file_outside_front_that_a_front_test_reads_reaches_the_front_run():
+    read = re.compile(r"""readFileSync\(\s*[`"']\.\./([^`"']+)[`"']""")
+    paths = sorted({re.sub(r"\$\{[^}]+\}", wargame, found) for test in (ROOT / "front/src").rglob("*.test.ts*")
+                    for found in read.findall(test.read_text()) for wargame in ("w1", "w2")})
+
+    assert "platform/cr/config.py" in paths and "wargames/w2/wargame.json" in paths
+    assert [path for path in paths if not selector.reaches_front(path)] == []
 
 
 def test_a_data_file_a_requested_view_reads_selects_the_test_requesting_it(repo):

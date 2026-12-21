@@ -61,6 +61,19 @@ IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
 
 
 FRONT_FOLDERS = ("front/", "strings/", "openapi/")
+FRONT_READS = ("platform/cr/config.py",)
+FRONT_READ_WARGAME = re.compile(r"wargames/[^/]+/wargame\.json")
+FRONT_IMPORTED = re.compile(r"front/src/(?!testing/setup\.ts$)(?!.*\.d\.ts$).+\.tsx?")
+FRONT_READS_SOURCE = (
+    "front/src/api/serverClock.test.ts", "front/src/bundle.test.ts", "front/src/fonts.test.ts",
+    "front/src/learnerScreens.test.tsx", "front/src/strings.test.ts", "front/src/testing/setup.test.ts",
+    "front/src/wording.test.ts",
+)
+FRONT_READS_IMPORTS_OR_DATA = (
+    "front/src/mockFixtures.test.ts", "front/src/pages/home.test.tsx", "front/src/pages/pages.test.tsx",
+    "front/src/panes/panes.test.tsx", "front/src/panes/staff/wargameDocument.test.ts",
+    "front/src/panes/staff/wargameEditor.test.tsx", "front/src/staffScreens.test.tsx",
+)
 
 
 def is_docs(path: str) -> bool:
@@ -632,23 +645,39 @@ def report(chosen: Selection, root: Path, out=sys.stdout) -> None:
                 + (f" (+{len(reasons) - 1} more)" if len(reasons) > 1 else ""))
     else:
         say("\nacceptance: none — nothing changed reaches the range")
+    if front_related(chosen):
+        say("\nfront: vitest related to the changed .ts and .tsx files, with the tests that read the sources as text")
+    elif front_reached(chosen):
+        say("\nfront: the whole vitest run")
+
+
+def reaches_front(path: str) -> bool:
+    return path.startswith(FRONT_FOLDERS) or path in FRONT_READS or FRONT_READ_WARGAME.fullmatch(path) is not None
 
 
 def front_reached(chosen: Selection) -> bool:
-    return any(path.startswith(FRONT_FOLDERS) for path in chosen.changed)
+    return any(reaches_front(path) for path in chosen.changed)
+
+
+def front_related(chosen: Selection) -> list[str]:
+    reached = {path: status for path, status in chosen.changed.items() if reaches_front(path)}
+    if not reached or any(status == "D" or not FRONT_IMPORTED.fullmatch(path) for path, status in reached.items()):
+        return []
+    return sorted({*reached, *FRONT_READS_SOURCE})
 
 
 def plan_lines(chosen: Selection) -> list[str]:
-    front = f"front {'yes' if front_reached(chosen) else 'no'}"
+    front = [f"front-related {path}" for path in front_related(chosen)]
+    front.append(f"front {'yes' if front_reached(chosen) else 'no'}")
     if chosen.docs_only or not chosen.changed:
-        return ["unit none", "acceptance none", front]
+        return ["unit none", "acceptance none", *front]
     lines = [f"unit {chosen.unit_kind}"]
     if chosen.unit_kind == "some":
         lines += [f"unit-file {test.removeprefix('platform/')}" for test in sorted(chosen.unit)]
     lines.append(f"acceptance {chosen.acceptance_kind}")
     if chosen.acceptance_kind == "some":
         lines += [f"acceptance-module {PurePosixPath(test).stem}" for test in sorted(chosen.acceptance)]
-    return lines + [front]
+    return lines + front
 
 
 def main(argv: list[str] | None = None) -> int:
