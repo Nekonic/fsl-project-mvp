@@ -19757,10 +19757,10 @@ fails on the break the review made.
 The whole vitest run on the final tree: 547 tests and 2 skipped with no `dist` in 14.5 s (16.6 s wall), against 15.2 s
 on `origin/dev`; shuffled with seeds 31 to 34 on 1, 2, 4 and 2 workers, and `--sequence.shuffle.tests
 --sequence.seed=1`, all passed. Lines
-removed and added against `origin/dev`, by `git diff --numstat`: front code -2, front tests -21 +279, platform tests
+removed and added against `origin/dev`, by `git diff --numstat`: front code -2, front tests -25 +362, platform tests
 +68, docs -3 +9 before this entry.
 
 Tests: `bin/verify --changed` ran the platform test files the change reaches in four shards (114, 282, 184 and 1,488
-tests), all passed, the exported schema matched, and `front/` type-checked, built and passed 548 vitest tests in 37
+tests), all passed, the exported schema matched, and `front/` type-checked, built and passed 549 vitest tests in 37
 files (the whole run, as `src/testing/` changed). Not run live: `bin/verify --changed --live` names no acceptance
 module, as nothing changed reaches the range.
