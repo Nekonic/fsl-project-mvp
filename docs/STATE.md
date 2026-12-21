@@ -197,6 +197,24 @@ Moving a version to `main` follows the `release` skill (user-orders #28).
 Found by the restructure review of 2026-12-20 (user-orders #242). Each item below names the wave of
 that restructure which fixes it, and holds a tag until it is fixed or deferred:
 
+- 6a, a loot fall timed by an action from another origin, as found and waiting for the user's ruling:
+  `attribute()` at the submission does not look at origins, so it can time a loot fall by another
+  origin's later free request. In `platform/tests/domain/test_objective_rules.py`
+  (`test_6a_the_action_that_times_a_loot_fall_is_always_one_of_the_objective_s_attack_actions`) the
+  objective's own case runs at 1 s, another origin's free request at 3 s, the submission at 10 s, and the
+  fall is timed at 4 s by that free request, so a `deny` at 2.5 s reads response O with 2 s. Fixing it
+  moves fall times, and the Scoring rules on the loot fall and on the attack actions can be read both
+  ways; `CLAUDE.md` times it "else the end of the last attack before the submission", which supports
+  timing it only by attacks. Wave 4 listed it as closed, not fixed, with no ruling on fall times asked;
+  the review of wave 4 reopened it. The fall times are unchanged, and it holds the tag until the user rules.
+- A problem whose staff posture sets `SecRuleEngine On` earns response O with no defender action: since
+  wave 4 a live refusal counts whichever WAF version made it, so CRS refusing an attack under the starting
+  files answers the objective. Before wave 4 the response needed a version the defender reloaded
+  (`rules.applied` left out `source=SETUP`). The repo's wargames set no `SecRuleEngine`
+  (`deploy/roles/waf/modsecurity.conf` ships `On` and the round start writes `DetectionOnly` into
+  `crs-setup.conf` unless the posture names a mode); postures are database rows, so whether a problem
+  sets `On` is read on the platform, not here. Found by the review of wave 4; whether a refusal by the
+  starting files is a response waits for the user's ruling and holds the tag.
 - A heartbeat or a staff try that finds its own allocation past its limit closes it on the request thread
   (`allocation.close_if_expired`, called by `allocation.heartbeat` and `trials.still_open`), so that request
   can wait up to `CR_JUDGE_AFTER_SECONDS` plus `CR_LOGS_WAIT_SECONDS` (330 s) on the allocation's own ended
@@ -270,8 +288,10 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
   > - Detected: one of them drew an alert that survives `expect`. The sensor reads the leg in front of the
   >   WAF, so an IDS alert on a refused request counts; the edge's record of the WAF's own 403 is no alert.
   > - Responded: before the fall, a `deny` in a WAF version the defender reloaded spent an origin those
-  >   actions came from, at the moment it went live, or the WAF refused one of their requests live
-  >   (ModSecurity with the engine On, or nginx `deny`). `limit_req` and the IDS never count. The time from
+  >   actions came from, at the moment it went live, or the WAF refused one of their own requests live: the
+  >   edge's record of that request holds a 403 the WAF made, or a 400 ModSecurity's audit record of it says
+  >   it refused, timed to the millisecond. A 400 or 403 the site answered itself refuses nothing.
+  >   `limit_req` and the IDS never count. The time from
   >   the first attack action to the first response is shown in whole seconds, rounded up, never under 1.
   >
   > The mistakes are unchanged: the platform replays the round's benign requests against each WAF version a
@@ -285,11 +305,10 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
 
 | Item | What was wrong | Fix or ruling | Live check |
 |---|---|---|---|
-| 6a loot fall outside its attack actions | `attribute()` at the submission ignored origins and could time a loot fall by another origin's later free request while the attack actions held only the objective's own case, so a response between the two counted. | Closed, not fixed: the per-objective origin set it rested on is gone with the three-fact score (the user's answer "1 어" to that proposal). The attack actions are every action from any attacker origin before the fall, so the action that times a fall is always among them and a response between the two counts by the new rule. The fall itself is unchanged: in `domain/test_objective_rules.py`'s case it still comes from the other origin's free request at 4 s, and a `deny` at 2.5 s reads O with 2 s. No ruling on fall times was asked. | Not run live. |
 | 6b debrief correlated without the cases | | Went with the debrief in wave 3b (the user at gate 1: "복기제거"). | |
 | 6c a press waits on another round's logs | `allocation.expire` closed an expired allocation on the press's own request thread and could wait up to 330 s on that round's logs. | `expire` closes with `behind=True`: the wait runs on its own thread, the press answers at once and the slot stays held while it closes. A failing test first (`test_a_press_closes_an_expired_allocation_without_waiting_for_its_round_s_late_logs`). | Not run live. |
-| 6d a WAF version replayed twice | `rules.replay_waf_versions` read its untested list once and tested a version again when another replay tested it while this one waited for the scratch. | It reads `tested` again after each wait (`rules.still_untested`). A failing test first. | Not run live. |
-| 6e the judge ignores a failed replay | `versions_replayed` answered True when the replay raised, and the judge judged with no replay result. | `versions_replayed` answers False when the replay raised; the judge then waits and asks again every 5 s until the logs wait is over, and judges with `round.judged` saying `versions_replayed: false`. A failing test first. | Not run live. |
+| 6d a WAF version replayed twice | `rules.replay_waf_versions` read its untested list once and tested a version again when another replay tested it while this one waited for the scratch. | It asks again whether the version is untested once it holds the scratch (`ruletest.run`'s `wanted`), and keeps the result on the version before it lets the scratch go (`rules.kept_as_tested`); wave 4's check outside the scratch left a gap the review of wave 4 found. A failing test first (`test_a_version_another_replay_tested_is_not_tested_again_by_a_replay_that_wakes_as_the_scratch_is_let_go`). | Not run live. |
+| 6e the judge ignores a failed replay | `versions_replayed` answered True when the replay raised, and the judge judged with no replay result. | `versions_replayed` answers False when the replay raised; the judge then waits and asks again every 5 s until the logs wait is over, and judges with `round.judged` saying `versions_replayed: false`. Once the allocation is closed the judge replays nothing and judges at once, and a close waits for a replay on its range before it returns the slot, so no try runs on the next range in that slot (review of wave 4). Failing tests first. | Not run live. |
 | 6h a target clock behind drops the request from a `check` loss | The stored window of a `check` loss left out a request that started a few ms after the target's commit stamp (record 1948, 5-32 ms). | A `check` loss's attack actions are read at judge time from every action that started up to 100 ms after the change, the slack the boot clock check allows; the stored `earliest` and `latest` are no longer read. Records 555 and 1540 had a larger lag that was never measured; a clock past the boot check is the clock work of user-orders #226. | Not run live. |
 
 ## Closed on 2026-12-01

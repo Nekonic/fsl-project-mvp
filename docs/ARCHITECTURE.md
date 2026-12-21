@@ -787,10 +787,15 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   다시 보내지 않음: 대응은 라이브 기록만 읽음(아래 "점수", user-orders #242). 2026-12-21 전에 저장된 결과의
   `actions`는 읽지 않음.
   reload를 받은 라운드 작업(`reloads.waf_reloaded`)은 replay를 라운드마다 하나씩 돌리고 scratch가 바쁘면 기다림.
-  기다리는 동안 다른 replay가 테스트한 버전은 다시 테스트하지 않음(`rules.still_untested`).
+  scratch를 잡은 뒤 그 버전에 테스트가 아직 없는지 다시 보고, 다른 replay가 테스트한 버전은 다시 테스트하지
+  않음(`rules.still_untested`). 테스트 결과는 scratch를 놓기 전에 버전에 적음(`rules.kept_as_tested`).
   최종 판정(`lifecycle.judge_late`)은 아직 테스트가 없는 터미널 버전을 먼저 돌리고(`rules.versions_replayed`), 다른
   테스트가 돌고 있으면 끝날 때까지 기다림. replay가 예외로 끝나면 판정하지 않고 5초 뒤(`LOGS_POLL`) 다시 보며, 로그
   대기 상한(`logs_wait_over`)이 지나면 판정하고 `round.judged`에 `versions_replayed: false`를 남김(관리자만 봄).
+  allocation이 닫혔으면(`rules.range_held`가 거짓) 그 slot에 다음 range가 서 있을 수 있으므로 replay를 하지 않고, 테스트가
+  없는 버전이 남았으면 바로 `versions_replayed: false`로 판정함. 이미 테스트한 버전의 실수 검사는 저장소만 읽으므로
+  그대로 함. allocation을 닫는 쪽(`allocation.finish_closing`)은 slot을 돌려주기 전에 그 range의 scratch를 쓰는 replay가
+  끝나기를 기다림(`rules.scratch_let_go`).
   라운드가 도는 동안 `defence_state`의 `mistakes.made`는 비어 있고 남은 기회만 나감.
 - 플랫폼이 직접 불러오는 것(posture, 되돌리기, 점검의 DetectionOnly)만 `crs.apply`가 reload하는 동안 그
   해시(`crs.loaded_sha`, 방어 파일 5개를 정해진 순서로 `sha256  경로` 줄로 늘어놓은 목록의 sha256)를
@@ -885,9 +890,12 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   센서는 WAF 앞에 있으므로 WAF가 막은 요청에 낸 IDS 알림도 탐지로 셈. `responded`는 목표를 잃기 전에 둘 가운데 하나가
   있었는지임. 하나는 그 행동들의 출발지가 `deny`로 소진된 것(`Origin.spent_by`가 `deny`. 그 `deny`를 담은 WAF 버전이
   적용된 시각에 소진되고, 2026-12-13 전에 저장한 라운드의 `limit_req` 소진은 대응이 아님). 다른 하나는 WAF가 그 행동들의
-  요청을 라이브에서 막은 것(`domain.scoring.metrics.waf_refused`: 엔진이 On일 때 400이나 403으로 막은 ModSecurity 감사
-  기록, 또는 edge 기록에서 WAF가 스스로 403으로 답한 줄. 사이트가 403으로 답한 것은 `X-Upstream-Status`로 가려 빼고,
-  `limit_req`의 429와 503, nginx의 400, IDS 알림은 세지 않음. `Attempt.refused_at`). WAF 버전 자체는 대응이 아니고,
+  요청을 라이브에서 막은 것임. 판정은 그 행동의 요청마다 edge가 남긴 기록을 읽음(`domain.scoring.metrics.refused_live`):
+  WAF가 스스로 답한 403(`X-Upstream-Status`가 사이트의 403을 가리키지 않는 줄, `SentRequest.waf_refusal`), 또는 WAF가
+  스스로 답한 400 가운데 같은 요청의 시간 안에 ModSecurity 감사 기록이 막았다고 남긴 것. 사이트가 스스로 답한 400과
+  403은 ModSecurity 감사 기록이 막았다고 적어도 세지 않음. 시각은 edge 기록의 밀리초(`msec`)이고 감사 기록의 초 단위
+  시각은 쓰지 않음. 다른 행동의 요청이나 다른 출발지의 감사 기록은 이 행동의 거부가 아님. `limit_req`의 429와 503,
+  nginx의 400, IDS 알림은 세지 않음(`Attempt.refused_at`). WAF 버전 자체는 대응이 아니고,
   실수가 나온 버전도 그 버전이 라이브에서 막은 요청은 대응으로 셈. `lifecycle.responses`가 `deny` 소진과 터미널 WAF 버전을
   `ResponseRecord`로 모으고, 버전은 결과의 `responded_by`가 소진을 만든 버전 번호와 시각을 보이는 데만 씀
   (`objectives.deny_of`). 라이브 거부는 `responded_by.kind`가 `waf_refused`임. 목표에는 난이도가 없고 합도 없음(2026-12-08); 목록은
@@ -1183,7 +1191,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   상태, WAF가 준 상태(`waf_status`, edge가 스스로 답했으면 빈 값), WAF가 붙인 `X-Upstream-Status`(`site_status`, WAF가
   스스로 답했으면 빈 값), 마커. edge는 그 헤더를 클라이언트에 넘기지 않음(`proxy_hide_header`). infra가 `edge-<slot> edge-record`로
   넘기고 filebeat가 `event.module: edge_record`로 `logs-edge-<slot>`에 넣음. `refused`는 400이나 403이면서 `site_status`가 그
-  상태가 아닌 것(WAF나 edge가 스스로 답한 것, 응답 단계의 ModSecurity 차단 포함), `upstream`은 `site_status`가 있는 것임.
+  상태가 아닌 것(WAF나 edge가 스스로 답한 것, 응답 단계의 ModSecurity 차단 포함)이고, 판정이 남기는 요청 기록
+  (`KeptRequests`)에 `waf_refusal`로 같이 남음.
   443의 요청마다 `request-done` 알림 줄을 syslog로 보냄. `slot-boot`가 `/etc/nginx/edge-customers.conf`에 적는 고객 주소의
   요청은 보내지 않음. 인증서와 키는 `/etc/nginx/edge-tls`(root 0700, 키 0600)에 있고, 부팅 때는 7일짜리 자체 서명 임시 인증서를 씀.
   `edge-certificate`가 표준 입력으로 체인과 키를 받아 키가 맞는지, `nginx -t`가 통과하는지 확인한 뒤 바꾸고

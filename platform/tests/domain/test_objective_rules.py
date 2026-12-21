@@ -95,5 +95,5 @@ def test_6a_the_action_that_times_a_loot_fall_is_always_one_of_the_objective_s_a
     assert (fall.at, fall.by, fall.marker) == (at(4), BY_ACTION, "m-free"), "the fall time is unchanged"
     assert (lost.window_actions, lost.window_origins, lost.attributed_marker) == (2, (OTHER, ATTACKER), "m-free")
     assert (lost.responded, lost.response_seconds) == (True, 2), (
-        "STATE 6a: the fall came from another origin's free request at 4 s while the attack actions held only the "
-        "case; the round-wide set holds both, so the deny at 2.5 s is before the fall of an action it holds")
+        "STATE 6a, as found and waiting for the user's ruling: another origin's free request times the fall at 4 s, "
+        "so the deny at 2.5 s reads O today; a ruling that times a loot fall only by attacks changes this line")
