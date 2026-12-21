@@ -19228,9 +19228,11 @@ Not run live: `bin/verify --changed --live` names all 35 acceptance files (94 te
 
 ## 2026-12-21 — Not kept: Heat asks Nova for the WAF's server last; infra went third into Nova and was ready 2.7 s sooner, and the w1 median rose 0.6 s (user-orders #226)
 
-**Read.** Candidate 6 of the press-time loop was to ask Nova for infra second. After the target, Nova starts
-`networking` for one server every 2.4-4.4 s (by polls about 1.3 s apart), in the order the servers were asked for. Infra has four ports against
-kali's two and the WAF's four, and it went in fourth on 6 of the 7 presses of the set before (third on one). On w1 the
+**Read.** Candidate 6 of the press-time loop was to ask Nova for infra second. After the target, Nova started
+`networking` for one server every 2.4-4.4 s (by polls about 1.3 s apart), and kali was second on all 7 presses of the
+set before, also where Heat's whole-second stamps put the WAF or infra in an earlier second. Infra has four
+ports against kali's two and the WAF's four; Nova's creation stamp of the WAF was at or before infra's on all 7, and
+infra went in fourth on 6 of them (third on one). On w1 the
 last VM to be ready was infra on 4 of 5 presses and kali on 1. Kali's boot to its ready file is 56.0-57.7 s and
 infra's 48.5-49.7 s, so asking for infra ahead of kali would put kali, the longer boot, a queue place later. The change
 tried kept kali second and put infra ahead of the WAF, whose ready on w1 came 19.0-21.8 s before the range's.
@@ -19262,13 +19264,23 @@ Times are from the press; Nova's are the first poll that saw the state, the boot
 | w1 WAF ACTIVE, s | 41.5, 44.4, 41.9, 43.6, 40.8 | 43.5, 44.6, 47.3 |
 | w1 WAF ready, s | 75.4, 77.1, 77.5, 76.6, 74.9 | 76.6, 77.1, 77.8 |
 | w1 last VM to be ready | infra 4, kali 1 | infra 1, kali 2 |
+| Nova's creation stamp of the WAF against infra's | same second or before on 7 of 7 | 1 s after on 4 of 4 |
+| w1 gap between the last two ready notices, s | 2.64, 1.89, 3.25, 1.97, 2.29 | 0.94, 5.51, 0.97 |
+| w1 last ready notice to ready, s | 2.98, 2.56, 1.74, 3.36, 2.95 (median 2.95) | 3.90, 3.61, 4.20 (median 3.90) |
 | w2 infra ready, s | 89.4, 91.6 | 86.9 |
 | stack gone after the close, s | 17.07 (`x1`) | 15.36, 15.33, 17.07, 16.93 |
 
-Not kept. The w1 median rose 0.56 s against the five presses before and 0.77 s against the last kept set, so the
-total is not better. Infra went in third on every press and its ACTIVE moved 4.4 s and its boot 4.0 s sooner, but its
-boot to ready file grew 1.8 s in the median, and its ready, the step that can end a range, moved 2.7 s, under the
-rule's 3 s. Kali, whose own boot to ready file was 63.2 s on `m2`, then ended 2 of the 3 w1 presses. The VM went back
+Not kept. The step the candidate targets, press to infra ACTIVE, fell 4.4 s in the median (its boot 4.0 s), so that
+half of the rule's second clause is met; the other half is not: the w1 median rose 0.56 s against the five presses
+before and 0.77 s against the last kept set, so the total is worse, though by less than the 2-5 s two sets have
+drifted apart with no change. The median did not fall by more than 3 s either. Infra's boot to ready file grew 1.8 s
+in the median, so its ready moved 2.7 s, and kali, whose own boot to ready file was 63.2 s on `m2`, ended 2 of the 3
+w1 presses. The time from the last ready notice to ready grew by about 1 s, more than the median did. On `m1` and
+`m3` kali's and infra's notices came 0.94 and 0.97 s apart, so the last one came early in the slot step started on
+the one before, which ran 4.63 and 4.94 s; on `m2` they came 5.51 s apart and the last notice had a step of its own,
+3.48 s. Before, the last notice came 1.89-3.25 s into a step of 4.37-5.42 s. Which command of the step took that time
+was not traced. If kali's boot is cut (candidate 7), infra is left as the last VM on w1, and this change is worth
+measuring again; its patch is kept for that. The VM went back
 to `dev` without the change (refresh 11:12 UTC+9, 72 s). `dev` never held the change; the branch is deleted and its
 patch is kept in `~/.cache/fsl-work/backup-safe/`.
 
