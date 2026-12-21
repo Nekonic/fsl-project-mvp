@@ -217,6 +217,9 @@ def checks(role: str) -> list[tuple[str, str]]:
         digest = hashlib.sha256((folder / "cloud-init.cfg").read_bytes()).hexdigest()
         found.append(("cloud-init reads the role's cloud-init.cfg",
                       f"sha256sum {on_builder('/etc/cloud/cloud.cfg.d/90-boot-time.cfg')} | grep -q ^{digest}"))
+    if (folder / "dhcpcd-boot-time.conf").is_file():
+        found += [(f"dhcpcd.conf holds {line}", f"grep -qxF {shlex.quote(line)} {on_builder('/etc/dhcpcd.conf')}")
+                  for line in (folder / "dhcpcd-boot-time.conf").read_text(encoding="utf-8").splitlines() if line]
     found.append(("cloud-init-main is enabled", '[ "$(systemctl is-enabled cloud-init-main.service)" = enabled ]'))
     found.append(("the kernel line is quiet", f"grep -qw quiet {on_builder('/etc/default/grub.d/60-boot-time.cfg')}"))
     if "GRUB_FORCE_PARTUUID" in install:

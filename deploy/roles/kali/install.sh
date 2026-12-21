@@ -74,6 +74,12 @@ cloud_init_trimmed() {
   install -m 0644 cloud-init.cfg /etc/cloud/cloud.cfg.d/90-boot-time.cfg
 }
 
+dhcp_lease_without_waits() {
+  while IFS= read -r line; do
+    grep -qxF "$line" /etc/dhcpcd.conf || printf '%s\n' "$line" >> /etc/dhcpcd.conf
+  done < dhcpcd-boot-time.conf
+}
+
 idle_units_masked() {
   install -d -m 0755 /etc/systemd/system
   for unit in $IDLE_AT_BOOT; do
@@ -131,6 +137,7 @@ cloud_init_on_every_boot
 
 kernel_line_quiet
 cloud_init_trimmed
+dhcp_lease_without_waits
 idle_units_masked
 first_boot_updates_done
 sealed_for_snapshot

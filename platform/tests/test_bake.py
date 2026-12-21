@@ -54,10 +54,16 @@ def install_of(role):
     return (ROOT / f"deploy/roles/{role}/install.sh").read_text(encoding="utf-8")
 
 
+def dhcpcd_lines(role):
+    held = ROOT / f"deploy/roles/{role}/dhcpcd-boot-time.conf"
+    return [line for line in held.read_text(encoding="utf-8").splitlines() if line] if held.is_file() else []
+
+
 def baked_state(role):
     idle = bake.IDLE_AT_BOOT.search(install_of(role))["units"].split()
     forced = "GRUB_FORCE_PARTUUID" in install_of(role)
     return {"needs update": set(), "units": {**{unit: "masked" for unit in idle}, "cloud-init-main.service": "enabled"},
+            "dhcpcd.conf": ("hostname", *dhcpcd_lines(role), "slaac private"),
             "90-boot-time.cfg": (ROOT / f"deploy/roles/{role}/cloud-init.cfg").read_bytes(),
             "60-boot-time.cfg": 'GRUB_CMDLINE_LINUX_DEFAULT="console=ttyS0 quiet fsck.mode=skip"\n',
             "grub.cfg": GRUB_FORCED_PARTUUID if forced else GRUB_WITH_INITRAMFS, "rsyslog valid": True,
@@ -72,6 +78,9 @@ def spoiled(state, name):
         changed["units"][name.removesuffix(" masked")] = "enabled"
     elif name == "cloud-init reads the role's cloud-init.cfg":
         changed["90-boot-time.cfg"] += b"\n"
+    elif name.startswith("dhcpcd.conf holds "):
+        held = name.removeprefix("dhcpcd.conf holds ")
+        changed["dhcpcd.conf"] = tuple(f"#{line}" if line == held else line for line in changed["dhcpcd.conf"])
     elif name == "cloud-init-main is enabled":
         changed["units"]["cloud-init-main.service"] = "disabled"
     elif name == "the kernel line is quiet":
@@ -100,6 +109,7 @@ def written(base, state):
     (root / "etc/default/grub.d/60-boot-time.cfg").write_text(state["60-boot-time.cfg"])
     (root / "boot/grub/grub.cfg").write_text(state["grub.cfg"])
     (root / "etc/machine-id").write_text(state["machine-id"])
+    (root / "etc/dhcpcd.conf").write_text("".join(f"{line}\n" for line in state["dhcpcd.conf"]))
     if state["instance"]:
         (root / "var/lib/cloud/instance").mkdir()
     for unit, enabled in state["units"].items():
@@ -442,6 +452,9 @@ def test_every_role_s_checks_follow_its_own_install_sh(role):
     assert ("GRUB boots without the initramfs" in names) == ("GRUB_FORCE_PARTUUID" in install)
     assert ("GRUB boots with the initramfs" in names) != ("GRUB_FORCE_PARTUUID" in install)
     assert ("rsyslog's configuration is valid" in names) == ("rsyslogd -N1" in install)
+    assert [name for name in names if name.startswith("dhcpcd.conf holds ")] == [
+        f"dhcpcd.conf holds {line}" for line in dhcpcd_lines(role)]
+    assert bool(dhcpcd_lines(role)) == ("dhcpcd-boot-time.conf" in install)
     assert "cloud-init reads the role's cloud-init.cfg" in names and len(names) == len(set(names))
 
 
