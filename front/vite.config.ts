@@ -23,5 +23,6 @@ export default defineConfig({
     environmentOptions: { happyDOM: { url: "http://localhost:5173/" } },
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     setupFiles: ["src/testing/setup.ts"],
+    isolate: false,
   },
 });
