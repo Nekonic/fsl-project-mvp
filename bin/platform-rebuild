@@ -47,6 +47,7 @@ CARRIED_FILES = (
     ("/data/jump/ssh_host_ed25519_key", "root"),
     ("/data/jump/ssh_host_ed25519_key.pub", "root"),
     ("/data/ssh/known_hosts", "cr"),
+    ("/data/secret-key", "cr"),
 )
 VENV_COMMAND = (
     "exec 9>/tmp/cr-venv.lock && flock 9 && "
@@ -71,6 +72,8 @@ STORE_PROBE = (
 STORE_EXEC = "sudo docker exec -i cr-postgres bash -s"
 PROBES_EXEC = (f"sudo docker compose -f {CHECKOUT}/compose.yaml run --rm --no-deps -T --user cr "
                "--entrypoint bash platform -s")
+KEYS_EXEC = (f"sudo docker compose -f {CHECKOUT}/compose.yaml run --rm --no-deps -T --user root "
+             "--entrypoint bash platform -s")
 CERTIFICATES_EXEC = "sudo bash -s"
 REGISTRY = "ghcr.io"
 OWNER = "nekonic"
@@ -495,6 +498,22 @@ def put_carried_files(new: Host, carried: dict[str, bytes]) -> None:
         new.ssh("sudo sh -c " + shlex.quote(f"[ -f {BOTS_TOKEN} ] && cat > {BOTS_TOKEN}"), carried[BOTS_TOKEN])
 
 
+def carried_from_backup(store: Path | None) -> dict[str, bytes]:
+    keys = backup_module().keys_beside(store) if store is not None else None
+    if keys is None or not keys.is_file():
+        return {}
+    kept = {}
+    with tarfile.open(keys) as archive:
+        for path, _ in CARRIED_FILES:
+            try:
+                member = archive.extractfile(path.removeprefix("/data/"))
+            except KeyError:
+                continue
+            if member is not None:
+                kept[path] = member.read()
+    return kept
+
+
 def holds_store(old: Host) -> str | None:
     asked = old.ssh(STORE_PROBE, check=False)
     if asked.returncode != 0:
@@ -512,6 +531,7 @@ def holds_store(old: Host) -> str | None:
 def back_up(old: Host, keep: int = 1) -> Path | None:
     environ = {**os.environ, "CR_STORE_EXEC": shlex.join(["ssh", *old.options, old.target, STORE_EXEC]),
                "CR_PROBES_EXEC": shlex.join(["ssh", *old.options, old.target, PROBES_EXEC]),
+               "CR_KEYS_EXEC": shlex.join(["ssh", *old.options, old.target, KEYS_EXEC]),
                "CR_CERTIFICATES_EXEC": shlex.join(["ssh", *old.options, old.target, CERTIFICATES_EXEC])}
     done = subprocess.run([str(ROOT / "bin/backup"), "--keep", str(keep)],
                           env=environ, capture_output=True, text=True)
@@ -1214,6 +1234,7 @@ def rebuild(cloud, environment: dict[str, str], sideload_pairs: list[str] = ()) 
             stop_writers(quiet)
         try:
             store = store_to_restore(back_up(old, cloud.backups_keep) if holding else None)
+            carried = carried or carried_from_backup(store)
             floating = reserved_floating_ip(cloud.address)
             parameters = stack_arguments(cloud, floating=floating)
             made = beside(cloud.stack, current) if status is not None else current

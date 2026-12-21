@@ -101,7 +101,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - A role image is baked by `bin/bake`: its builder carries the `cr_image` property, so `DELETE /leftovers/` deletes one a failed bake left, and the snapshot is taken only once every boot check derived from the role's `install.sh` passed and deleted only once Glance holds it `active`. (2026-12-20)
 - `bin/cloud up` (not `--refresh`) and `bin/platform-rebuild` boot one server from each role image of `compute.images` on Nova (`cr-warm-<role>`, no network, the `cr_image` property) and wait until each is `ACTIVE` before the platform takes the images or an old platform VM stops, then delete them, so the compute node's image cache holds every role image before a press needs it; one that goes to `ERROR` or still builds after 30 min stops the run with nothing switched. (2026-12-21)
 - The platform VM installs its security updates only in a nightly window, 05:00 UTC+9, never at a random hour of the day, and never reboots itself for them. (2026-12-10)
-- The platform VM dumps its store, its probes and its certificates every night at 04:00 UTC+9 with `bin/backup --into /var/backups/cr --keep 14` (`cr-backup.timer`, root, a directory only root reads); `bin/backup --restore` reads those files on the VM. (2026-12-15)
+- The platform VM dumps its store, its probes, its keys (`/data/jump`, `/data/secret-key`, `/data/ssh`) and its certificates every night at 04:00 UTC+9 with `bin/backup --into /var/backups/cr --keep 14` (`cr-backup.timer`, root, a directory only root reads); `bin/backup --restore` reads those files on the VM. (2026-12-15, 2026-12-22)
 - Elasticsearch deletes a log index 30 days after it rolled over (ILM policy `logs-retention`, a stream rolls over after 7 days; `retention_days` in `platform/cr/config.py`), on every `logs-*` and `commands-*` data stream; no result reads Elasticsearch once its round's live rows are dropped. (2026-12-15)
 - Every rsyslog forwarding action on kali, the WAF and the infra has its own in-memory `LinkedList` queue and retries without end every 5 s; on the infra every line bound for the collector goes through one action, so the lines reach the collector in the order the infra took them. (2026-12-15, 2026-12-16)
 - Python environments are made with uv from `pyproject.toml` and `uv.lock`. (2026-11-15)
@@ -20587,3 +20587,46 @@ holds the empty case.
 **Cost.** A VM made where no platform stood (a lost VM, restored from a backup in `backups/`) still starts with the file
 empty: the token is kept on the dev host, not in a backup. No deploy carries this: `bin/platform-rebuild` runs from the
 dev host. Not run live: shown on the first `--replace` after it, a bot round claimed with no `arm.sh`.
+
+## 2026-12-22 — Restructure wave 8a: the backup keeps the jump host's keys, the session secret and the range key, and a replace carries the session secret (user-orders #242)
+
+**Wrong.** `bin/backup` took the store, the probes and the certificates, but not `/data/jump` (the jump host's keys
+and `authorized_keys`), `/data/secret-key` (the Django key every session cookie is signed with) or `/data/ssh` (the
+range key `id_ed25519`, its `.pub` and the slot VMs' `known_hosts`). A replace carried the jump host's keys and
+`known_hosts` from the old container and the range key from `keys.range`, but not `/data/secret-key`, so the new VM's
+entrypoint made a new one: every replace ended every signed-in session, and a restore after a lost disk also changed
+the jump host's key a learner's `known_hosts` holds (STATE "Known gaps").
+
+**Now.**
+- `bin/backup` takes `/data/jump`, `/data/secret-key` and `/data/ssh` whole into `keys-<the same stamp>.tar`, mode
+  0600, after the probes (`TAKE_KEYS`, `tar --numeric-owner`). The jump host's key is root's, mode 0600, so the way
+  in (`CR_KEYS_EXEC`) is the probes' way, a new container of the `platform` service, as `--user root`; it works with
+  the platform stopped, as a replace stops it, and on the VM by default, so `cr-backup.service` needs no new line
+  and `deploy/openstack/platform.yaml` is unchanged.
+- When the archive is not taken, the store and probes archives just kept are removed and the backup fails, as for
+  the probes and certificates. `--keep` removes it with its store.
+- `--restore` puts the three back whole (`PUT_KEYS`: unpack into `/data/keys.restoring`, then replace each one), after
+  the probes; GNU tar run as root keeps the owners and modes it recorded. With no archive beside the store it says the
+  keys were left as they were.
+- `bin/platform-rebuild` passes `CR_KEYS_EXEC` over ssh to the old VM, carries `/data/secret-key` as `cr` with the
+  other carried files before the platform is recreated, and, when no old platform stood to read them from, carries the
+  jump host's keys, `known_hosts` and the secret from the `keys-*.tar` beside the store it restores; the range key
+  still comes from `keys.range`.
+
+Checked as root in the platform image on this host (Docker 29.1.3, GNU tar 1.35): the take listed `jump/`,
+`secret-key` and `ssh/` with their files, and after the put `/data/jump` was uid 10001 0755, its host key uid 0 0600,
+`authorized_keys`, `secret-key`, `/data/ssh` and `id_ed25519` uid 10001 0600 (0700 for the directory), and no
+staging directory was left.
+
+**Tests.** Failing first: in `test_backup.py`, the archive beside the store readable by its owner alone, the root way
+in and what `TAKE_KEYS` reads, `PUT_KEYS` read by bash from stdin, thinning, a failed take that keeps nothing, and a
+restore that hands the archive over or says it is not there; in `test_prebuilt_images.py`, the backup's `CR_KEYS_EXEC`
+over ssh, the session secret written as `cr` before the recreate, and a platform made where none stands taking the
+keys from its backup. The `backup` fixture and `test_store_postgres.py`'s `backed_up` now set `CR_KEYS_EXEC` to a stub
+that answers a tar, as they did for the probes, so no test reaches the host's Docker; the PostgreSQL round trip now
+finds the keys archive beside the store and the probes.
+
+**Cost.** The archive holds private keys, like the certificates archive beside it. The hand-over `up` redoes on a VM
+that never took one restores the newest store without the keys archive, as before. Not run live: the owed checks are
+the nightly backup writing `keys-<stamp>.tar` on the VM, and on the first `--replace` a signed-in session and the jump
+host's key surviving it.

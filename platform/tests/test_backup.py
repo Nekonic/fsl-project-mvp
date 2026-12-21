@@ -40,6 +40,7 @@ def backup(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("CR_STORE_EXEC", raising=False)
     monkeypatch.delenv("CR_PROBES_EXEC", raising=False)
     monkeypatch.delenv("CR_CERTIFICATES_EXEC", raising=False)
+    keys_answering(monkeypatch, tmp_path)
 
     def invoke(*asked):
         monkeypatch.setattr(sys, "argv", ["backup", *asked])
@@ -68,6 +69,22 @@ def no_probes(monkeypatch, tmp_path):
     (tmp_path / "probes").mkdir(exist_ok=True)
     monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(
         ["sh", "-c", f"cat > /dev/null; tar -C {shlex.quote(str(tmp_path))} -cf - probes"]))
+
+
+def platform_data(folder):
+    for name, text in (("jump/ssh_host_ed25519_key", "jump key"), ("jump/ssh_host_ed25519_key.pub", "jump public key"),
+                       ("jump/authorized_keys", ""), ("secret-key", "session secret"), ("ssh/id_ed25519", "range key"),
+                       ("ssh/id_ed25519.pub", "range public key"), ("ssh/known_hosts", "10.0.0.5 ssh-ed25519 AAAA\n")):
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    return folder
+
+
+def keys_answering(monkeypatch, tmp_path):
+    data = platform_data(tmp_path / "platform-data")
+    monkeypatch.setenv("CR_KEYS_EXEC", shlex.join(
+        ["sh", "-c", f"cat > /dev/null; tar -C {shlex.quote(str(data))} -cf - jump secret-key ssh"]))
 
 
 def failure(backup):
@@ -558,3 +575,115 @@ def test_a_backup_whose_certificates_archive_fails_keeps_no_store_or_probes_arch
     assert backup.kept() == older, (
         f"the failed backup left {backup.kept()}; a later replace restores the newest store archive with no "
         "certificate beside it and asks Let's Encrypt for a new one")
+
+
+def test_a_backup_keeps_the_jump_host_keys_the_session_secret_and_the_range_key_beside_the_store_for_root_alone(
+        backup, monkeypatch, tmp_path):
+    archive_answering(monkeypatch, tmp_path)
+
+    printed = backup()
+
+    [store] = [name for name in backup.kept() if name.startswith("store-")]
+    keys = backup.module.BACKUPS / store.replace("store-", "keys-").replace(".pgdump", ".tar")
+    assert str(keys) in printed and keys.stat().st_mode & 0o077 == 0, (
+        "the archive holds the jump host's private key, the key that signs every session and the range key")
+    with tarfile.open(keys) as archive:
+        assert {"jump/ssh_host_ed25519_key", "secret-key", "ssh/id_ed25519"} <= set(archive.getnames())
+
+
+def test_the_keys_are_taken_as_root_through_a_new_container_of_the_platform_service(backup, tmp_path):
+    command = shlex.split(backup.module.KEYS_EXEC)
+    data = platform_data(tmp_path / "data")
+    program = backup.module.TAKE_KEYS.replace(b"/data", str(data).encode())
+
+    done = subprocess.run(["bash", "-s"], input=program, capture_output=True, timeout=30)
+
+    assert command[:4] == ["docker", "compose", "-f", str(ROOT / "compose.yaml")]
+    assert command[4:] == ["run", "--rm", "--no-deps", "-T", "--user", "root", "--entrypoint", "bash", "platform", "-s"], (
+        "the jump host's key is root's, mode 0600, and a replace stops the platform before its backup")
+    assert done.returncode == 0, done.stderr.decode()
+    (tmp_path / "taken.tar").write_bytes(done.stdout)
+    with tarfile.open(tmp_path / "taken.tar") as archive:
+        assert {"jump/ssh_host_ed25519_key", "jump/authorized_keys", "secret-key", "ssh/id_ed25519",
+                "ssh/known_hosts"} <= set(archive.getnames())
+
+
+def test_the_keys_program_read_by_bash_from_stdin_puts_the_three_back_whole(backup, tmp_path):
+    data = tmp_path / "volume"
+    (data / "jump").mkdir(parents=True)
+    (data / "jump" / "stale").write_text("stale")
+    (data / "secret-key").write_text("the new VM's secret")
+    (data / "probes").mkdir()
+    given = platform_data(tmp_path / "given")
+    archive = tmp_path / "keys.tar"
+    with tarfile.open(archive, "w") as kept:
+        for name in ("jump", "secret-key", "ssh"):
+            kept.add(given / name, arcname=name)
+    program = backup.module.PUT_KEYS.replace(b"/data", str(data).encode())
+
+    done = subprocess.run(["bash", "-s"], input=program + archive.read_bytes(), capture_output=True, timeout=30)
+
+    assert done.returncode == 0, done.stderr.decode()
+    assert (data / "secret-key").read_text() == "session secret"
+    assert (data / "jump" / "ssh_host_ed25519_key").read_text() == "jump key" and not (data / "jump" / "stale").exists()
+    assert (data / "ssh" / "id_ed25519").read_text() == "range key"
+    assert (data / "probes").is_dir() and not (data / "keys.restoring").exists()
+
+
+def test_thinning_removes_the_keys_of_every_store_backup_it_removes(backup):
+    backups = backup.module.BACKUPS
+    backups.mkdir()
+    for stamp in ("20261209T000000+0900", "20261210T000000+0900"):
+        (backups / f"store-{stamp}.pgdump").write_bytes(b"PGDMP")
+        (backups / f"keys-{stamp}.tar").write_bytes(b"tar")
+
+    backup.module.thin(backups / "store-20261210T000000+0900.pgdump", 1)
+
+    assert backup.kept() == ["keys-20261210T000000+0900.tar", "store-20261210T000000+0900.pgdump"]
+
+
+def test_a_backup_whose_keys_archive_fails_keeps_no_store_or_probes_archive_and_removes_no_older_set(
+        backup, monkeypatch, tmp_path):
+    store_answering(monkeypatch, tmp_path)
+    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(["sh", "-c", f"cat > /dev/null; cat {probes_tar(tmp_path / 'p.tar')}"]))
+    monkeypatch.setenv("CR_KEYS_EXEC", shlex.join(["sh", "-c", "cat > /dev/null; echo 'no such service: platform' >&2; exit 1"]))
+    backups = backup.module.BACKUPS
+    backups.mkdir()
+    older = ["keys-20261201T000000+0900.tar", "probes-20261201T000000+0900.tar", "store-20261201T000000+0900.pgdump"]
+    for name in older:
+        (backups / name).write_bytes(b"PGDMP")
+
+    with pytest.raises(SystemExit, match="no such service"):
+        backup("--keep", "1")
+
+    assert backup.kept() == older, (
+        f"the failed backup left {backup.kept()}; a later restore would bring the store back with a new jump host "
+        "key and a new session secret")
+
+
+def test_a_restore_hands_the_keys_archive_beside_the_store_to_the_platform_and_says_when_there_is_none(
+        backup, monkeypatch, tmp_path):
+    received = tmp_path / "received"
+    store_answering(monkeypatch, tmp_path)
+    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(["sh", "-c", "cat > /dev/null; exit 1"]))
+    monkeypatch.setenv("CR_KEYS_EXEC", shlex.join(["sh", "-c", f"cat > {received}"]))
+    backups = backup.module.BACKUPS
+    backups.mkdir()
+    archive = backups / "store-20261210T090000+0900.pgdump"
+    archive.write_bytes(b"PGDMP")
+    keys = backups / "keys-20261210T090000+0900.tar"
+    with tarfile.open(keys, "w") as kept:
+        kept.add(platform_data(tmp_path / "given") / "secret-key", arcname="secret-key")
+    alone = backups / "store-20261101T000000+0900.pgdump"
+    alone.write_bytes(b"PGDMP")
+
+    printed = backup("--restore", str(archive))
+
+    sent = received.read_bytes()
+    assert sent.startswith(backup.module.PUT_KEYS) and sent[len(backup.module.PUT_KEYS):] == keys.read_bytes()
+    assert f"restored {keys} into /data/jump, /data/secret-key and /data/ssh" in printed
+    received.unlink()
+    printed = backup("--restore", str(alone))
+    assert not received.exists()
+    assert (f"no keys archive beside {alone}, so the jump host's keys, the session secret and the range key were "
+            "left as they were") in printed

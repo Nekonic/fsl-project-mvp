@@ -641,6 +641,58 @@ def test_a_postgresql_backup_takes_the_probes_from_the_old_vm_over_ssh(monkeypat
         "bin/backup runs on the operator's host, where no cr-platform runs, and the old VM's platform is stopped")
 
 
+def test_a_postgresql_backup_takes_the_keys_from_the_old_vm_over_ssh_as_root(monkeypatch, tmp_path):
+    module = rebuild()
+    old = module.Host("ubuntu", "203.0.113.7", tmp_path / "known_hosts", tmp_path / "id")
+    given = []
+    monkeypatch.setattr(module.subprocess, "run", lambda argv, env, **kw: given.append(env) or subprocess.CompletedProcess(
+        argv, 0, stdout=f"{tmp_path}/store-20261210T090000+0900.pgdump\n", stderr=""))
+
+    module.back_up(old)
+
+    reached = shlex.split(given[0]["CR_KEYS_EXEC"])
+    assert reached[0] == "ssh" and reached[-2] == old.target and reached[-1] == module.KEYS_EXEC
+    assert module.KEYS_EXEC == module.PROBES_EXEC.replace("--user cr ", "--user root "), (
+        "without it bin/backup would run docker compose on the operator's host; the jump host's key is root's")
+
+
+def test_a_replace_carries_the_session_secret_so_signed_in_sessions_survive_it(tmp_path):
+    module = rebuild()
+    platform, recreate = handed_over_with(module, tmp_path, {"/data/secret-key": b"secret of the old platform"})
+
+    assert ("/data/secret-key", "cr") in module.CARRIED_FILES
+    [written] = [command for command in platform.ran if "/data/secret-key" in command]
+    assert "-u cr cr-platform" in written and "umask 077" in written
+    assert platform.fed[written] == b"secret of the old platform" and platform.ran.index(written) < recreate, (
+        "the entrypoint keeps a /data/secret-key it finds, so the recreated platform signs with the old key")
+
+
+def test_a_platform_made_where_none_stands_takes_the_jump_host_keys_and_the_session_secret_from_its_backup(
+        monkeypatch, tmp_path):
+    replacing = Replacing(rebuild(), monkeypatch, tmp_path, holds=False, status=None)
+    newest = stamped_backup(replacing.backups, "store-20261219T040000+0900.pgdump", 4)
+    data = tmp_path / "data"
+    files = {"jump/ssh_host_ed25519_key": b"jump key", "jump/ssh_host_ed25519_key.pub": b"jump public key",
+             "jump/authorized_keys": b"", "secret-key": b"session secret", "ssh/id_ed25519": b"range key",
+             "ssh/known_hosts": b"10.0.0.5 ssh-ed25519 AAAA\n"}
+    for name, held in files.items():
+        (data / name).parent.mkdir(parents=True, exist_ok=True)
+        (data / name).write_bytes(held)
+    with tarfile.open(replacing.backups / "keys-20261219T040000+0900.tar", "w") as archive:
+        for name in ("jump", "secret-key", "ssh"):
+            archive.add(data / name, arcname=name)
+
+    calls = replacing.run()
+
+    assert calls[-1] == ("hand_over", newest)
+    assert replacing.carried == {"/data/jump/ssh_host_ed25519_key": b"jump key",
+                                 "/data/jump/ssh_host_ed25519_key.pub": b"jump public key",
+                                 "/data/ssh/known_hosts": b"10.0.0.5 ssh-ed25519 AAAA\n",
+                                 "/data/secret-key": b"session secret"}, (
+        "a lost VM comes back with the jump host's key a learner's known_hosts holds and the secret that signs "
+        "their sessions; the range key comes from keys.range")
+
+
 def test_the_probes_archive_beside_the_store_is_restored_on_the_new_vm_after_the_store(tmp_path):
     module = rebuild()
     store = tmp_path / "store-20261210T090000+0900.pgdump"

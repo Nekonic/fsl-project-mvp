@@ -1666,8 +1666,8 @@ The server's cloud-init does these steps:
    UTC+9 (`Persistent=true`, so a night the VM was off is caught up at the
    next boot): as root with `UMask=0077`, `/usr/bin/python3
    /opt/cr/bin/backup --into /var/backups/cr --keep 14` with
-   `CR_CERTIFICATES_EXEC="bash -s"`, the same store, probes and certificates
-   archives the dev host takes over ssh, kept in a directory only root reads,
+   `CR_CERTIFICATES_EXEC="bash -s"`, the same store, probes, keys and
+   certificates archives the dev host takes over ssh, kept in a directory only root reads,
    the newest 14 (`docs/DECISIONS.md` 2026-12-15 "The platform VM dumps its
    store every night"). A platform VM booted before 2026-12-15 gets the timer
    at its next `bin/cloud up --replace`.
@@ -1940,7 +1940,8 @@ This command replaces the platform VM without losing data. It does these steps:
    platform, and reads the jump host's key (`/data/jump/ssh_host_ed25519_key`
    and its `.pub`) and the slot VMs' host keys (`/data/ssh/known_hosts`) from
    the running container, so a learner's saved `known_hosts` still takes the
-   jump and the platform does not trust the slots' keys anew. It reads the
+   jump and the platform does not trust the slots' keys anew, and the session
+   secret (`/data/secret-key`), so a signed-in session survives. It reads the
    bots' Claude token (`/opt/cr/claude-oauth-token`) from the VM with `sudo
    cat`; an empty file carries nothing.
 3. It backs up the store with `bin/backup`. If the old VM holds a store but its
@@ -2029,7 +2030,11 @@ There may be no store to carry over: there may be no stack, the stack may have
 failed, or the VM may hold none. The backup just taken may also hold no rows. In
 these cases the command restores the newest backup by its stamp, a
 `backups/store-<UTC+9 time>.pgdump` that holds rows, and names it. If there is none, the platform starts empty and says
-so. The hand-over that `up` redoes (§5.2) does the same when the VM holds no
+so. With no old platform to read them from, it carries the jump host's keys,
+the slot VMs' `known_hosts` and the session secret from the
+`keys-<the same stamp>.tar` beside the restored store; the range key still
+comes from `keys.range`. The hand-over that `up` redoes (§5.2) restores the
+store the same way, without the keys archive, when the VM holds no
 store, and when its PostgreSQL store holds no rows: a new VM's first boot
 starts the platform, which makes an empty store, so a replace whose hand-over
 was cut short leaves one there. `up` runs `bin/backup` on that store first:
@@ -2199,6 +2204,16 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
   the probes were archived on 2026-12-10, or a file named by hand) it says so
   and leaves `/data/probes` as it was, and so does a replace's restore. `--keep` removes a probes archive
   together with its store.
+- After the probes it archives `/data/jump` (the jump host's keys and its
+  `authorized_keys`), `/data/secret-key` (the key that signs every session)
+  and `/data/ssh` (the range key `id_ed25519`, its `.pub` and the slot VMs'
+  `known_hosts`) as `backups/keys-<the same stamp>.tar`, 0600
+  (`CR_KEYS_EXEC`, default the probes' way in as `--user root`, since the
+  jump host's key is root's). When that archive is not taken, the store and
+  probes archives just kept are removed too and the backup fails. `--restore`
+  puts the three back whole after the probes, with their owners and modes
+  (GNU tar as root); with none beside the store it says so and leaves them.
+  `--keep` removes it with its store (since 2026-12-22, wave 8a).
 - When `CR_CERTIFICATES_EXEC` names a way into the platform VM as root
   (`ssh ... ubuntu@ADDRESS sudo bash -s`), it also archives the VM's
   `/etc/letsencrypt` (the ACME account, the renewal settings and every

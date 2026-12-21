@@ -17,7 +17,23 @@ BACKUPS = ROOT / "backups"
 STORE_EXEC = "docker exec -i cr-postgres bash -s"
 PROBES_EXEC = shlex.join(["docker", "compose", "-f", str(ROOT / "compose.yaml"), "run", "--rm", "--no-deps", "-T",
                           "--user", "cr", "--entrypoint", "bash", "platform", "-s"])
+KEYS_EXEC = shlex.join(["docker", "compose", "-f", str(ROOT / "compose.yaml"), "run", "--rm", "--no-deps", "-T",
+                        "--user", "root", "--entrypoint", "bash", "platform", "-s"])
 TAKE_PROBES = b"mkdir -p /data/probes && tar -C /data -cf - probes\n"
+KEPT_KEYS = ("jump", "secret-key", "ssh")
+TAKE_KEYS = f"tar -C /data --numeric-owner -cf - {' '.join(KEPT_KEYS)}\n".encode()
+PUT_KEYS = f"""{{
+set -e
+rm -rf /data/keys.restoring
+mkdir -m 0700 /data/keys.restoring
+tar -C /data/keys.restoring --numeric-owner -xpf -
+for kept in {' '.join(KEPT_KEYS)}; do
+  rm -rf "/data/$kept"
+  mv "/data/keys.restoring/$kept" "/data/$kept"
+done
+rmdir /data/keys.restoring
+}}
+""".encode()
 TAKE_CERTIFICATES = b"[ -d /etc/letsencrypt ] || exit 0\ntar -C /etc -cf - letsencrypt\n"
 PUT_CERTIFICATES = b"""{
 set -e
@@ -50,6 +66,7 @@ STAMP = r"\d{8}T\d{6}(?:Z|[+-]\d{4})"
 STAMPED = re.compile(rf"store-({STAMP})\.pgdump")
 PROBES = re.compile(rf"probes-({STAMP})\.tar")
 CERTIFICATES = re.compile(rf"certificates-({STAMP})\.tar")
+KEYS = re.compile(rf"keys-({STAMP})\.tar")
 UTC9 = timezone(timedelta(hours=9))
 ROWS_SAID = "rows "
 
@@ -261,6 +278,40 @@ def take_probes(kept):
         partial.unlink(missing_ok=True)
 
 
+def keys_beside(archive):
+    named = STAMPED.fullmatch(archive.name)
+    return archive.with_name(f"keys-{named.group(1)}.tar") if named else None
+
+
+def take_keys(kept):
+    beside = keys_beside(kept)
+    partial = beside.with_name(f"{beside.name}.partial")
+    try:
+        with open(os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as out:
+            size, _ = fetch(out, TAKE_KEYS, "CR_KEYS_EXEC", KEYS_EXEC)
+        if not tarfile.is_tarfile(partial):
+            raise SystemExit("backup: the keys answer is not a tar archive")
+        os.replace(partial, beside)
+        return beside, size
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+def put_keys(archive):
+    beside = keys_beside(archive)
+    if beside is None or not beside.is_file():
+        return None
+    chosen, command = way_in("CR_KEYS_EXEC", KEYS_EXEC)
+    running = started(command, "CR_KEYS_EXEC", KEYS_EXEC)
+    with running, open(beside, "rb") as data:
+        hand_over(running.stdin, PUT_KEYS, data)
+        said = drain(running, open(os.devnull, "wb"), chosen)
+    if running.returncode != 0:
+        said = said.decode(errors="replace").strip() or "(nothing on stderr)"
+        raise SystemExit(f"backup: {beside} was not restored; {chosen!r} exited {running.returncode}:\n{said}")
+    return beside
+
+
 def certificates_beside(archive):
     named = STAMPED.fullmatch(archive.name)
     return archive.with_name(f"certificates-{named.group(1)}.tar") if named else None
@@ -329,7 +380,7 @@ def thin(kept, newest):
         path.unlink()
     stores = {STAMPED.fullmatch(path.name).group(1) for path in kept.parent.iterdir() if STAMPED.fullmatch(path.name)}
     for path in sorted(kept.parent.iterdir()):
-        named = PROBES.fullmatch(path.name) or CERTIFICATES.fullmatch(path.name)
+        named = PROBES.fullmatch(path.name) or CERTIFICATES.fullmatch(path.name) or KEYS.fullmatch(path.name)
         if named and named.group(1) not in stores:
             path.unlink()
             gone.append(path)
@@ -361,13 +412,16 @@ def main():
         description="Dump the platform's PostgreSQL store into backups/store-<UTC+9 stamp>.pgdump (pg_dump "
                     "custom format) while it keeps serving, then remove the older stamped backups beyond "
                     "--keep, and the recorded probes under /data/probes into probes-<the same stamp>.tar "
-                    f"(CR_PROBES_EXEC, default: {PROBES_EXEC}), and, when CR_CERTIFICATES_EXEC names a way into "
+                    f"(CR_PROBES_EXEC, default: {PROBES_EXEC}), and /data/jump, /data/secret-key and /data/ssh (the "
+                    "jump host's keys, the session secret and the range key) into keys-<the same stamp>.tar, 0600 "
+                    f"(CR_KEYS_EXEC, default: {KEYS_EXEC}), and, when CR_CERTIFICATES_EXEC names a way into "
                     "the platform VM as root (ssh ubuntu@ADDRESS sudo bash -s), its /etc/letsencrypt into "
                     "certificates-<the same stamp>.tar (none when the VM holds no certificate), so a rebuild "
                     "takes no new certificate. "
                     f"CR_STORE_EXEC chooses how to reach the store (default: {STORE_EXEC}). With --restore, "
                     "load such an archive into the store instead, replacing what it holds, the probes archive "
-                    "beside it into /data/probes and the certificates beside it into /etc/letsencrypt.",
+                    "beside it into /data/probes, the keys archive beside it into /data and the certificates "
+                    "beside it into /etc/letsencrypt.",
     )
     parser.add_argument("--keep", type=int, default=1,
                         help="how many backups to leave in backups/ (or --into), this one included (default 1)")
@@ -386,6 +440,10 @@ def main():
         printed_rows(rows)
         probes = put_probes(args.restore)
         print(no_probes_said(args.restore) if probes is None else f"restored {probes} into /data/probes")
+        keys = put_keys(args.restore)
+        print(f"no keys archive beside {args.restore}, so the jump host's keys, the session secret and the range key "
+              f"were left as they were" if keys is None
+              else f"restored {keys} into /data/jump, /data/secret-key and /data/ssh")
         certificates = put_certificates(args.restore)
         if certificates is not None:
             print(f"restored {certificates} into /etc/letsencrypt")
@@ -397,13 +455,15 @@ def main():
               "so no older backup was removed")
         printed_rows(rows)
         return
-    probes = None
+    probes = keys = None
     try:
         probes = take_probes(kept)
+        keys = take_keys(kept)
         certificates = take_certificates(kept)
     except BaseException:
-        if probes is not None:
-            probes[0].unlink(missing_ok=True)
+        for taken in (probes, keys):
+            if taken is not None:
+                taken[0].unlink(missing_ok=True)
         kept.unlink(missing_ok=True)
         raise
     gone = thin(kept, args.keep)
@@ -412,6 +472,7 @@ def main():
     printed_rows(rows)
     if probes is not None:
         print(f"{probes[0]}\n  {probes[1]} bytes, the recorded probes of every checked wargame version")
+    print(f"{keys[0]}\n  {keys[1]} bytes, /data/jump, /data/secret-key and /data/ssh with the range key")
     if certificates is not None:
         print(f"{certificates[0]}\n  {certificates[1]} bytes, /etc/letsencrypt with its account, renewals and keys")
     for path in gone:
