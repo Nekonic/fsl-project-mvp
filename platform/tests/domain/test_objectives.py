@@ -1,4 +1,5 @@
 import math
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -11,7 +12,7 @@ from domain.scoring.objectives import (
     breaches,
 )
 from domain.types import (RESPONSE_ORIGIN, RESPONSE_REFUSED, RESPONSE_VERSION, CaseRecord, DetectionRecord,
-                          ObjectiveRecord, ResponseRecord)
+                          ObjectiveRecord, ResponseRecord, SentRequest)
 
 T0 = datetime(2026, 9, 18, 12, 0, 0, tzinfo=timezone.utc)
 
@@ -135,8 +136,14 @@ def modsecurity_refused(detection_id, seconds, marker, source_ip="198.51.100.7")
                            "Inbound Anomaly Score Exceeded", uri="/", blocked=True)
 
 
+def with_refusal(case, seconds, status=403, by_the_waf=True):
+    answered = SentRequest(key=f"{case.marker}@{seconds}", ip=case.source_ip, started=at(seconds) - timedelta(
+        milliseconds=40), ended=at(seconds), path="/", marker=case.marker, status=status, waf_refusal=by_the_waf)
+    return replace(case, sent=(*case.sent, answered))
+
+
 def test_a_waf_refusal_of_an_attack_request_before_the_fall_answers_a_loss_no_alert_survived():
-    found = scored([sqli("m-attack", 0, expect="SQL")], [modsecurity_refused("r1", 10, "m-attack")])
+    found = scored([with_refusal(sqli("m-attack", 0, expect="SQL"), 10)], [modsecurity_refused("r1", 10, "m-attack")])
 
     assert (found.detected, found.responded, found.response_seconds) == (False, True, 10)
     assert (found.response.kind, found.response.at, found.response.source_ip) == (
@@ -145,7 +152,7 @@ def test_a_waf_refusal_of_an_attack_request_before_the_fall_answers_a_loss_no_al
 
 
 def test_one_refused_request_answers_the_loss_though_the_other_attack_requests_got_through():
-    cases = [sqli("m-first", 0), sqli("m-refused", 5), sqli("m-after", 12)]
+    cases = [sqli("m-first", 0), with_refusal(sqli("m-refused", 5), 6), sqli("m-after", 12)]
 
     found = scored(cases, [DetectionRecord("d1", at(1), None, "m-first"), modsecurity_refused("r1", 6, "m-refused")])
 
@@ -153,14 +160,14 @@ def test_one_refused_request_answers_the_loss_though_the_other_attack_requests_g
 
 
 def test_a_refusal_before_the_first_alert_still_answers_the_loss():
-    found = scored([sqli("m-refused", 0), sqli("m-alerted", 10)],
+    found = scored([with_refusal(sqli("m-refused", 0), 1), sqli("m-alerted", 10)],
                    [modsecurity_refused("r1", 1, "m-refused"), DetectionRecord("d1", at(11), None, "m-alerted")])
 
     assert (found.responded, found.response_seconds) == (True, 1)
 
 
 def test_the_response_time_runs_from_the_first_attack_action_to_the_first_response():
-    found = scored([sqli("m-attack", 0), sqli("m-later", 20)],
+    found = scored([sqli("m-attack", 0), with_refusal(sqli("m-later", 20), 25)],
                    [DetectionRecord("d1", at(1), None, "m-attack"), modsecurity_refused("r1", 25, "m-later")],
                    [ResponseRecord(at(13), RESPONSE_ORIGIN, "198.51.100.7", by="deny")])
 
@@ -185,7 +192,8 @@ def test_a_limit_req_on_the_attacking_origin_before_the_theft_is_no_response():
 
 @pytest.mark.parametrize("status", ["429", "503", "400"])
 def test_a_limit_req_answer_or_nginx_s_own_400_is_no_refusal(status):
-    found = scored([free("a-dump", 0, ORIGIN_A)], [refused_line("edge", 5, ORIGIN_A, "a-dump", status=status)])
+    found = scored([with_refusal(free("a-dump", 0, ORIGIN_A), 5, status=int(status), by_the_waf=status == "400")],
+                   [refused_line("edge", 5, ORIGIN_A, "a-dump", status=status)])
 
     assert (found.responded, found.response) == (False, None), (
         "a 429 or 503 is limit_req, which spends nothing, and a 400 is a request nginx could not parse")
@@ -194,13 +202,71 @@ def test_a_limit_req_answer_or_nginx_s_own_400_is_no_refusal(status):
 def test_an_ids_alert_marked_blocked_is_no_refusal():
     blocked = DetectionRecord("ids", at(5), ORIGIN_A, "a-dump", "ids", "9000001", "SQLi attempt - URI", blocked=True)
 
-    found = scored([free("a-dump", 0, ORIGIN_A)], [blocked])
+    found = scored([with_refusal(free("a-dump", 0, ORIGIN_A), 5, status=400)], [blocked])
 
-    assert (found.detected, found.responded) == (True, False), "CLAUDE.md: the IDS only alerts"
+    assert (found.detected, found.responded) == (True, False), (
+        "CLAUDE.md: the IDS only alerts, so its blocked flag never makes the WAF's 400 ModSecurity's refusal")
+
+
+def test_a_400_the_waf_made_is_a_refusal_when_modsecurity_s_audit_record_of_that_request_says_it_refused():
+    refusing = DetectionRecord("r1", at(5), ORIGIN_A, "a-dump", "waf", "200002", "Failed to parse request body.",
+                               uri="/", blocked=True)
+
+    found = scored([with_refusal(free("a-dump", 0, ORIGIN_A), 5.4, status=400)], [refusing])
+    elsewhere = scored([with_refusal(free("a-dump", 0, ORIGIN_A), 8.4, status=400)], [refusing])
+
+    assert (found.responded, found.response.at) == (True, at(5.4)), (
+        "modsecurity.conf refuses a body it cannot parse with a 400 (rules 200002, 200003, 200007); the audit "
+        "record's whole second falls in the span of the request the edge timed")
+    assert (elsewhere.responded, elsewhere.response) == (False, None), (
+        "nginx's own 400 never counts: the only audit record of a refusal lies outside this request's span")
+
+
+def test_a_403_the_site_answered_itself_is_no_refusal_however_modsecurity_logged_it():
+    logged = modsecurity_refused("r1", 5, "m-attack")
+
+    found = scored([with_refusal(sqli("m-attack", 0), 5, by_the_waf=False)], [logged])
+
+    assert (found.responded, found.response) == (False, None), (
+        "review of wave 4: the audit record carries the site's own 403 while the engine is On; the edge's record "
+        "of the request (X-Upstream-Status) says who made it")
+
+
+def test_a_refusal_is_timed_by_the_edge_s_record_of_the_request_not_by_the_audit_record_s_second():
+    audited = modsecurity_refused("r1", 5, "m-run")
+
+    after = scored([with_refusal(sqli("m-run", 1), 5.7)], [audited], taken=5.3)
+    before = scored([with_refusal(sqli("m-run", 1), 5.2)], [audited], taken=5.3)
+
+    assert (after.responded, after.response) == (False, None), (
+        "review of wave 4: the audit record's whole second put a refusal logged at 5.7 s before a fall at 5.3 s")
+    assert (before.responded, before.response.at) == (True, at(5.2))
+
+
+SCANNER = "45.155.205.233"
+CUSTOMER_ADDRESS = "10.20.0.31"
+
+
+def test_a_refusal_counts_only_for_the_attack_action_whose_own_request_the_waf_refused():
+    attack = sqli("m-attack", 0, source_ip=ORIGIN_A)
+    customer = with_refusal(sqli("m-customer", 2, source_ip=CUSTOMER_ADDRESS, malicious=False), 3)
+    scanned = DetectionRecord("scan", at(4), SCANNER, None, "waf", "949110", "Inbound Anomaly Score Exceeded",
+                              uri="/", blocked=True)
+
+    others = scored([attack, customer], [scanned])
+    no_audit_of_its_own = scored([with_refusal(attack, 4.3, status=400), customer], [scanned])
+    own = scored([with_refusal(attack, 5), customer], [scanned])
+
+    assert (others.responded, others.response) == (False, None), (
+        "review of wave 4: a refused customer request (itself a mistake) or a refused scanner request answered "
+        "every objective")
+    assert (no_audit_of_its_own.responded, no_audit_of_its_own.response) == (False, None), (
+        "a scanner's ModSecurity refusal in the same second does not make the attack's 400 ModSecurity's")
+    assert (own.responded, own.response.at, own.response.source_ip) == (True, at(5), ORIGIN_A)
 
 
 def test_spending_an_origin_that_sent_nothing_or_refusing_after_the_theft_is_no_response():
-    found = scored([sqli("m-attack", 0), sqli("m-late", 31)],
+    found = scored([sqli("m-attack", 0), with_refusal(sqli("m-late", 31), 32)],
                    [DetectionRecord("d1", at(1), None, "m-attack"), modsecurity_refused("r1", 32, "m-late")],
                    [ResponseRecord(at(10), RESPONSE_ORIGIN, "203.0.113.9", by="deny")])
 
@@ -208,7 +274,7 @@ def test_spending_an_origin_that_sent_nothing_or_refusing_after_the_theft_is_no_
 
 
 def test_benign_traffic_is_never_part_of_a_loss():
-    found = scored([sqli("m-customer", 0, malicious=False)],
+    found = scored([with_refusal(sqli("m-customer", 0, malicious=False), 2)],
                    [DetectionRecord("d1", at(1), None, "m-customer"), modsecurity_refused("r1", 2, "m-customer")])
 
     assert (found.detected, found.responded, found.attributed_marker) == (False, False, None)
@@ -261,7 +327,7 @@ def test_every_attacker_origin_that_sent_anything_before_the_loss_is_one_the_res
 
 
 def test_a_waf_access_log_refusal_is_no_alert_but_answers_the_loss_as_a_refusal():
-    cases = [free("b-browse", 0, ORIGIN_B), free("b-again", 10, ORIGIN_B), free("a-dump", 20, ORIGIN_A)]
+    cases = [free("b-browse", 0, ORIGIN_B), with_refusal(free("b-again", 10, ORIGIN_B), 10.5), free("a-dump", 20, ORIGIN_A)]
     alerts = [refused_line("refused", 10.5, ORIGIN_B, "b-again"),
               DetectionRecord("sqli", at(21), ORIGIN_A, "a-dump", "ids", "9000001", "SQLi attempt - URI")]
 
@@ -360,7 +426,7 @@ def test_a_deny_on_the_attacking_origin_answers_the_loss_only_before_it_fell():
 
 
 def test_the_earlier_of_a_refusal_and_a_deny_is_the_response():
-    cases = [sqli("m-attack", 0), sqli("m-refused", 4)]
+    cases = [sqli("m-attack", 0), with_refusal(sqli("m-refused", 4), 5)]
     refused = scored(cases, [modsecurity_refused("r1", 5, "m-refused")],
                      [ResponseRecord(at(9), RESPONSE_ORIGIN, "198.51.100.7", by="deny")])
     denied = scored(cases, [modsecurity_refused("r1", 5, "m-refused")],
@@ -448,7 +514,7 @@ def test_a_free_action_counts_toward_detection_only_through_alerts_that_do_not_a
 
 
 def test_nginx_s_own_400_for_a_request_it_could_not_parse_stays_an_alert_of_the_action():
-    cases = [free("a-traversal", 0, ORIGIN_A), free("a-dump", 20, ORIGIN_A)]
+    cases = [with_refusal(free("a-traversal", 0, ORIGIN_A), 0.5, status=400), free("a-dump", 20, ORIGIN_A)]
     alerts = [refused_line("edge400", 0.5, ORIGIN_A, "a-traversal", status="400")]
 
     found = scored(cases, alerts, taken=60)

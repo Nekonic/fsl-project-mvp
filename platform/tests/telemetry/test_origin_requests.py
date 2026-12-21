@@ -110,6 +110,25 @@ def test_an_origin_request_keeps_how_long_nginx_took_so_it_starts_when_the_reque
     assert edge_log.from_kept(edge_log.kept(request)) == request
 
 
+def test_the_kept_requests_keep_which_400_or_403_the_waf_made_itself():
+    found = rounds.opened(rounds.problem(), started=START, ended=START + timedelta(minutes=10))
+    player = rounds.playing(found, "attack", bot_name="attack-bot")
+    Origin.objects.create(round=found, origin_id="o1", ip=CURRENT, label="current")
+    Action.objects.create(round=found, player=player, kind="tool", marker="m1", correlation="marker",
+                          source_ip=CURRENT, started=START, ended=START + timedelta(seconds=60))
+    es = FakeElastic()
+    es.add("waf-made", {**logged(10, CURRENT), "status": 403, "site_status": ""})
+    es.add("site-made", {**logged(20, CURRENT), "status": 403, "site_status": "403"})
+    es.add("run-refused", {**logged(30, CURRENT, marker="m1"), "status": 400, "site_status": "-"})
+    with patch("telemetry.elastic.requests.post", es.post):
+        edge_log.keep_requests(found)
+
+    with patch("telemetry.elastic.requests.post", FakeElastic().post):
+        assert [(one.id, one.waf_refusal) for one in edge_log.origin_requests(found)] == [
+            ("waf-made", True), ("site-made", False)]
+        assert [(one.id, one.waf_refusal) for one in edge_log.marked_requests(found)["m1"]] == [("run-refused", True)]
+
+
 @pytest.mark.parametrize(("line", "method", "path"), [
     ("POST /register/ HTTP/1.1", "POST", "/register/"),
     ("POST https://w2.range.fsl.aps.or.kr/register/ HTTP/1.1", "POST", "/register/"),

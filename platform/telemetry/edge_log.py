@@ -33,6 +33,7 @@ class OriginRequest:
     took: float = 0.0
     status: int = 0
     logged: datetime | None = None
+    waf_refusal: bool = False
 
     @property
     def started(self) -> datetime:
@@ -146,6 +147,7 @@ def kept(request: OriginRequest, marker: str | None = None) -> dict:
     return {"id": request.id, "at": request.at.isoformat(), "ip": request.ip, "method": request.method,
             "host": request.host, "path": request.path, "took": request.took, "status": request.status,
             **({"logged": request.logged.isoformat()} if request.logged else {}),
+            **({"waf_refusal": True} if request.waf_refusal else {}),
             **({"marker": marker} if marker else {})}
 
 
@@ -153,7 +155,8 @@ def from_kept(row: Mapping[str, Any]) -> OriginRequest:
     return OriginRequest(id=row["id"], at=datetime.fromisoformat(row["at"]), ip=row["ip"], method=row["method"],
                          host=row.get("host"), path=row["path"], took=float(row.get("took") or 0),
                          status=int(row.get("status") or 0),
-                         logged=datetime.fromisoformat(row["logged"]) if row.get("logged") else None)
+                         logged=datetime.fromisoformat(row["logged"]) if row.get("logged") else None,
+                         waf_refusal=bool(row.get("waf_refusal")))
 
 
 def keep_requests(found: Round) -> None:
@@ -216,7 +219,7 @@ def logged_requests(found: Round) -> tuple[tuple[OriginRequest, ...], dict[str, 
             continue
         request = OriginRequest(id=row["id"], at=at, ip=row["source_ip"], method=line[0], host=row.get("host"),
                                 path=line[1], took=row.get("took") or 0.0, status=row.get("status") or 0,
-                                logged=row.get("logged"))
+                                logged=row.get("logged"), waf_refusal=bool(row.get("refused")))
         if sent_by_its_action(row, known):
             marked.setdefault(row["marker"], []).append(request)
         else:

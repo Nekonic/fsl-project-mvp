@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from domain.scoring.corroborate import indiscriminate_signatures, survives
-from domain.scoring.metrics import denied_line, waf_refused
+from domain.scoring.metrics import denied_line, modsecurity_refused, refused_live
 from domain.types import (
     RESPONSE_ORIGIN,
     RESPONSE_REFUSED,
@@ -58,7 +58,7 @@ def attempts(cases: Sequence[CaseRecord], result: CorrelationResult,
              detections: Sequence[DetectionRecord]) -> tuple[Attempt, ...]:
     alerts = {detection.detection_id: detection for detection in detections if not denied_line(detection)}
     noise = indiscriminate_signatures(result, {key: alert.signature for key, alert in alerts.items()})
-    refusals = {detection.detection_id: detection.timestamp for detection in detections if waf_refused(detection)}
+    refusals = {detection.detection_id: detection for detection in detections if modsecurity_refused(detection)}
     made = []
     for case, match in zip(cases, result.matches, strict=True):
         surviving = tuple(one for one in match.detection_ids
@@ -73,7 +73,7 @@ def attempts(cases: Sequence[CaseRecord], result: CorrelationResult,
             detection_ids=surviving,
             source_ip=case.source_ip,
             refused=case.refused,
-            refused_at=min((refusals[one] for one in match.detection_ids if one in refusals), default=None),
+            refused_at=refused_live(case.sent, [refusals[one] for one in match.detection_ids if one in refusals]),
         ))
     return tuple(made)
 

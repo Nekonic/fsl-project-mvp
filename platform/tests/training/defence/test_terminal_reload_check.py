@@ -1,10 +1,11 @@
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
 from django.utils import timezone
 
 from cr import errors
-from domain.types import DetectionRecord
+from domain.types import DetectionRecord, SentRequest
 from sandbox import crs
 from scoring.models import ObjectiveLoss
 from telemetry.models import Event
@@ -174,8 +175,11 @@ def test_a_version_that_counted_a_mistake_still_earns_a_response_when_the_waf_re
     head = reloaded(w1_round, cyber_range)
     assert Mistake.objects.filter(round=w1_round, version=head.version).exists()
     sent = head.took_effect + timedelta(seconds=2)
-    attack = rounds.case("board-sqli-search", sent, malicious=True, source_ip=ATTACKER)
-    refused = DetectionRecord("r1", sent + timedelta(milliseconds=20), ATTACKER, "board-sqli-search", "waf", "949110",
+    answered = sent + timedelta(milliseconds=20)
+    attack = replace(rounds.case("board-sqli-search", sent, malicious=True, source_ip=ATTACKER), sent=(
+        SentRequest(key="edge-1", ip=ATTACKER, started=sent, ended=answered, marker="board-sqli-search", status=403,
+                    waf_refusal=True),))
+    refused = DetectionRecord("r1", answered, ATTACKER, "board-sqli-search", "waf", "949110",
                               "Inbound Anomaly Score Exceeded", blocked=True)
     ObjectiveLoss.objects.create(round=w1_round, key="board-auth-user-admin", achieved_at=sent + timedelta(seconds=30))
 

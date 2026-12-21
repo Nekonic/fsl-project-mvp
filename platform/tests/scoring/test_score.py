@@ -1,8 +1,9 @@
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from domain.types import RESPONSE_ORIGIN, RESPONSE_VERSION, DetectionRecord, ResponseRecord
+from domain.types import RESPONSE_ORIGIN, RESPONSE_VERSION, DetectionRecord, ResponseRecord, SentRequest
 from scoring import baseline as baselines
 from scoring import losses
 from scoring import score as service
@@ -36,8 +37,17 @@ def attack_and_customer():
             rounds.case(BENIGN, AT - timedelta(seconds=10), malicious=False)]
 
 
+def let_through_then_refused(action, at):
+    return replace(action, requests=2, sent=(
+        SentRequest(key=f"{action.marker}@1", ip=action.source_ip, started=action.started_at,
+                    ended=action.started_at + timedelta(milliseconds=80), marker=action.marker, status=200),
+        SentRequest(key=f"{action.marker}@2", ip=action.source_ip, started=at - timedelta(milliseconds=30), ended=at,
+                    marker=action.marker, status=403, waf_refusal=True)))
+
+
 def test_the_score_is_what_was_taken_and_the_free_actions(w1_target):
-    actions = attack_and_customer()
+    attack, customer = attack_and_customer()
+    actions = [let_through_then_refused(attack, AT - timedelta(seconds=10)), customer]
     found = lost_admin(w1_target)
     alerts = [rounds.detection("d1", AT - timedelta(seconds=19), marker=SQLI, signature="ET WEB SQL Injection"),
               waf_refusal("r1", AT - timedelta(seconds=10))]
@@ -57,7 +67,7 @@ def test_the_score_is_what_was_taken_and_the_free_actions(w1_target):
     }
     assert scored["free_actions"] == {"by_origin": [{"ip": rounds.ATTACKER_IP, "actions": 0, "alerts": 0, "refused": 0,
                                                      "cases": 1, "case_alerts": 2, "case_refused": 1,
-                                                     "requests": 1, "all_alerts": 2, "alerted_requests": 1, "rule_refused": 1,
+                                                     "requests": 2, "all_alerts": 2, "alerted_requests": 2, "rule_refused": 1,
                                                      "denied": 0, "limited": 0,
                                                      "spent_at": None, "spent_by": None}]}
     assert set(scored) == {"objectives", "free_actions"}
