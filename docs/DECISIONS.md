@@ -109,7 +109,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The target boots the wargame's own image (`image` in its document); the WAF proxies to it over HTTPS without verifying its certificate when the wargame's port is 443 or 8443, over plain HTTP otherwise. (2026-12-09)
 - Every client reaches a range's sites only over HTTPS at the edge: nginx on cr-infra ends TLS on the router's internet address (port 80 answers a redirect) and passes plain HTTP to the WAF's DMZ address with the client appended to `X-Forwarded-For`; the Suricata sensor reads that plain leg on the router's `dmz` NIC, so it sees every request the edge passed, the ones the WAF then refuses included; the edge logs every request it answered without the WAF (a 400, a 414, the 301 on port 80), in the WAF's access format, for Kibana, and records every request it passes or answers, with the WAF's answer and the site's status the WAF names in `X-Upstream-Status` (hidden from the client), in `logs-edge-<slot>`, which the judge reads and the defender's Kibana does not. (2026-12-11, 2026-12-13)
 - `X-Forwarded-For` names the client only when the edge's DMZ address sent the request: the WAF's `set_real_ip_from` names that one address with no recursive search, and the ingest pipeline and `telemetry/elastic.py` credit an alert to `xff` only from it. (2026-12-11)
-- The platform reads no WAF access or error log: the attacker's requests the judge keeps (free actions, the fall time, the limit-refused actions, mission steps, the defender's traffic view), the deny 403 line and nginx's own 400 come from the edge's record, and ModSecurity's audit records and Suricata's eve stay the alert source; a status with no `X-Upstream-Status` is the WAF's own answer, or the edge's when the edge passed nothing. Whether a ModSecurity alert's request was refused is the edge's record when the reader has it: a 400 or 403 the site answered itself is no refusal, whatever the audit record's status and engine say. (2026-12-13, 2026-12-21)
+- The platform reads no WAF access or error log: the attacker's requests the judge keeps (free actions, the fall time, the limit-refused actions, mission steps, the defender's traffic view), the deny 403 line and nginx's own 400 come from the edge's record, and ModSecurity's audit records and Suricata's eve stay the alert source; a status with no `X-Upstream-Status` is the WAF's own answer, or the edge's when the edge passed nothing. Whether a ModSecurity alert's request was refused is the edge's record when the reader has it: a 400 or 403 the site answered itself is no refusal, whatever the audit record's status and engine say, unless an edge refusal holds the same request key (the marker, else the address and path within 2 s), where the audit record's reading stands. (2026-12-13, 2026-12-21)
 - The platform's cursor reads of the range's logs (alerts and the edge's record the judge keeps) go in the order Elasticsearch took the documents in (`event.ingested`, stamped by the ingest pipeline), looking back 30 s for documents not yet searchable; `@timestamp` stays the event's own time for Kibana, the round window and the score. (2026-12-12, 2026-12-13)
 - The range sites' certificate is a Let's Encrypt wildcard the platform VM takes with certbot by DNS-01 through Cloudflare (`cr-range-certificate`, staging in every test) and renews with `cr-certbot.timer`; its deploy hook runs `manage.py hand_out_certificate` in `cr-platform` to hand it to every ready range's edge when it changes, and a slot build hands it at configuration; the edge keeps the key root-only, and `bin/backup` keeps `/etc/letsencrypt` beside the store so a rebuild takes no new one. (2026-12-11, 2026-12-13)
 - A wargame is a store row with numbered versions, each one JSON document; problems, learners and the range use its latest passed version, a round its snapshot. Staff create, update from a base revision, delete one no problem or open range holds, export and import through the staff API; the examples w1 and w2 are export documents in the repo (`wargames/w<n>/wargame.json`) that `bin/cloud up` imports into a store that holds no wargame version, live or deleted (deleting a wargame never used leaves no row). (2026-12-10)
@@ -20418,7 +20418,9 @@ gate, the jump config, `terminal_shell.py` and `remove_scratch_wargame`); the ot
 `run_on_role` by slot and by allocation, `prune` of a closed allocation with an ended round, `changepassword`,
 `spectacular`) run in the test with `Choosing.__enter__`, `engine_held` and `_guarded` made to fail, and enter none.
 The platform registers no Django signal handler, so a second process reaches those locks only through code it
-imports.
+imports. The five also run with no timer handler registered, as in their own process, where nothing imports
+`training/round/due.py`, and arm no timer. `compose.yaml` runs the platform image in the `platform` service only, with
+the image's own entrypoint, and the test holds that too.
 
 **Tests.** `test_the_slot_choice_and_the_slot_build_file_hold_this_process_only_and_leave_no_lock_file` and
 `test_an_engine_is_held_within_the_process_and_asks_the_store_nothing` failed first. The second replaces
@@ -20443,8 +20445,8 @@ a `Round`, an `Action` or an `edge_log.OriginRequest`, or calling `timezone`, `c
 shell constants they read. `domain/notes.py`: `plain`, `written_in_korean`, `in_practitioners_words`, `apart`,
 `on_screen_clock`, `written_at`, `without_working_talk`, `korean_paragraphs`, `shown_closing`, `shown_note`,
 `intent_note`, `strings_in`, `row_words`, `row_clocks`, `on_the_rows` and `kept_to_the_rows`, with their constants.
-`debrief.py` calls them as `shell.x` and `notes.x`; nothing is re-exported. `domain/*` already places both in layer 0,
-and `tests/domain/test_stdlib_only.py` holds them to the standard library. The file map names both.
+`debrief.py` calls them as `shell.x` and `notes.x`; nothing is re-exported. `domain/*` already places both in layer 0, so
+`test_imports.py` is unchanged, and `tests/domain/test_stdlib_only.py` holds them to the standard library. The file map names both.
 
 **Not moved.** The plan's `training/round/reads.py` (`READS`, `observe`, `settled_reads` from `lifecycle.py`): each
 takes a `Round` and reads the range, Elasticsearch or the store, so none is pure. `command_lines`, `target_names` and
@@ -20452,11 +20454,12 @@ takes a `Round` and reads the range, Elasticsearch or the store, so none is pure
 `COMMANDS_SHOWN`, and the rest of `debrief.py`'s pure row builders (`alert_rows`, `request_spans`, `with_taking_rows`,
 `to_the_rows` and the like) were not in the plan's move.
 
-**Tests.** `tests/domain/test_shell.py` and `tests/domain/test_notes.py` failed first on the missing modules; they hold
+**Tests.** `tests/domain/test_shell.py` and `tests/domain/test_notes.py` failed first with an `ImportError` at
+collection, the modules not yet there; they hold
 the pure tests that called these helpers through `debrief` (three from `test_debrief_meaning.py`, seven from
-`test_debrief.py`), unchanged but for the module, and run without Django. A function made to raise at its first line
-failed a test for each of the 27, but `on_the_rows` and `kept_to_the_rows` failed none: no test reached a bot note
-through `to_the_rows`. `test_a_note_keeps_only_the_sentences_whose_latin_words_and_clock_times_are_on_the_rows` now
+`test_debrief.py`), unchanged but for the module, and run without Django. Made to raise at its first line, 25 of the 27
+functions failed a test; `on_the_rows` and `kept_to_the_rows` failed none, since no test reached a bot note through
+`to_the_rows`. `test_a_note_keeps_only_the_sentences_whose_latin_words_and_clock_times_are_on_the_rows` now
 does, and fails on both. The 2026-11-28 entry's `Replaces:` line for `KST` now excepts `platform/domain/notes.py`,
 where the zone note it strips is named, in place of `debrief.py`.
 
@@ -20471,19 +20474,25 @@ and the attributed action already read the edge's record (STATE "Known gaps", fo
 request whose status is 400 or 403 and equals the site's own status (`X-Upstream-Status`) is the site's refusal
 (`elastic.refused_by_the_site`). `alerts.stored_all` stores a ModSecurity alert of such a request as not refused, and
 when that edge record comes in a later read than the audit record it sets the alerts already stored for the request
-back to not refused (`answered_by_the_site`). The round's cursor keeps the last 2000 such edge records
-(`site_refusals`, beside `joins`), so an audit record read after its edge record is judged the same. An alert whose
-request the WAF refused stays one refused alert with its nginx double dropped, whichever record comes first, and an
-audit record whose edge record has not come keeps the audit's reading. `normalize` is unchanged, so the ModSecurity
-detection still keeps only its message and request.
+back to not refused (`answered_by_the_site`). The edge record and the audit record share no per-request id: they meet on
+the request key the alert store already uses, the marker, else the address and the path within 2 s, and an action's
+requests share a marker. So a site's answer clears no alert whose key an edge refusal also holds, and an alert it
+cleared is refused again when such an edge refusal comes later (`refused_after_all`); there, the audit record's reading
+stands for every alert of the key. The round's cursor keeps the last 2000 of the site's refusals, of the edge refusals
+and of the cleared alerts (`site_refusals`, `edge_refusals`, `answered_by_the_site`, beside `joins`), so the order the
+records are read in does not change the result. An audit record whose edge record has not come keeps the audit's
+reading. `normalize` is unchanged, so the ModSecurity detection still keeps only its message and request.
 
 **Tests.** `test_a_site_s_own_403_while_the_engine_is_on_is_an_alert_the_rules_did_not_refuse` failed first in all
 three orders (the two records in one read, the audit first, the edge first): the stored alert read refused and
 `rule_refused` read 1. Beside it, a WAF refusal stays one refused alert with `rule_refused` 1, a site's own 403 under
-`DetectionOnly` stays not refused, and a site's own 403 of another request leaves a refusal alone. No existing test
-changed.
+`DetectionOnly` stays not refused, a site's own 403 of another request leaves a refusal alone, and
+`test_a_waf_refusal_that_shares_its_request_key_with_a_site_s_own_403_stays_refused` holds both alerts refused for a
+marked and an unmarked pair in four orders; a first version that cleared by the key alone failed 8 of those 8. No
+existing test changed.
 
-**Cost and what stays.** An alert the defence API already handed out as refused can turn not refused once its edge
-record comes, and a reader going forward by id does not see the change. Rows stored before this change keep their flag.
+**Cost and what stays.** Where an action's requests got both a site's own 403 and a WAF refusal, every alert of
+that marker keeps the audit's reading, so the site's 403 there still counts in `rule_refused`. An alert the defence API
+already handed out as refused can turn not refused once its edge record comes, and a reader going forward by id does not see the change. Rows stored before this change keep their flag.
 An objective's attributed action and the actions that can time a loot fall (`domain/scoring/objectives.py`) still treat an action as refused when the edge answered every request of it 403, 429 or 503, the site's own 403 included, by the rule at the top on an objective's attack actions; this change does not touch that rule. Not run live: the owed check is a round on a range where the site answers
 an attack request 403 with the engine On, read in the alert list and the result.

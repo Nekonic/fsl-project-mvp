@@ -6,6 +6,7 @@ from io import StringIO
 from pathlib import Path
 
 import pytest
+import yaml
 from django.contrib.auth.management.commands import changepassword
 from django.core.management import call_command
 from django.utils import timezone
@@ -17,6 +18,7 @@ from tests.training.round.conftest import pvp
 from training.defence import rules
 from training.models import Allocation
 from training.round import allocation as allocations
+from training.round import deadlines
 from training.round import lifecycle
 
 REPO = Path(__file__).resolve().parents[4]
@@ -44,6 +46,7 @@ HISTORY = ("docs/DECISIONS.md", "docs/STATE.md")
 
 def launchers() -> list[Path]:
     return sorted({*PLATFORM.glob("*.sh"), REPO / "deploy/openstack/platform.yaml", REPO / "test/range.py",
+                   REPO / "compose.yaml",
                    *(path for path in (REPO / "bin").iterdir() if path.is_file()),
                    *(path for path in (REPO / "docs").glob("*.md") if str(path.relative_to(REPO)) not in HISTORY)})
 
@@ -78,6 +81,14 @@ def test_every_process_beside_the_serving_one_is_on_the_closed_list():
         "slot-build file's guard are locks of the serving process only, so check that the new one takes none of "
         "them, add it to SECOND_PROCESSES and to the DECISIONS line, and test it below")
     assert {name: where for name, where in SECOND_PROCESSES.items() if where not in found[name]} == {}
+
+
+def test_only_the_platform_service_runs_the_platform_image_and_with_the_image_s_own_entrypoint():
+    services = yaml.safe_load((REPO / "compose.yaml").read_text(encoding="utf-8"))["services"]
+    running = {name: service for name, service in services.items() if "/cr-platform:" in str(service.get("image"))}
+
+    assert list(running) == ["platform"], "a second container of the platform image is a second process: list it"
+    assert not {"command", "entrypoint"} & set(running["platform"])
 
 
 def test_the_launch_scan_sees_each_way_a_process_is_started(tmp_path):
@@ -135,6 +146,7 @@ def tripwires(monkeypatch) -> list[str]:
     monkeypatch.setattr(sandbox.Choosing, "__enter__", tripped("the slot choice"))
     monkeypatch.setattr(rules, "engine_held", tripped("an engine's hold"))
     monkeypatch.setattr(slot_builds, "_guarded", tripped("the slot-build file's guard"))
+    monkeypatch.setattr(deadlines, "handlers", {})
     return entered
 
 
