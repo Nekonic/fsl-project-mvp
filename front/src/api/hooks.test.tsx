@@ -144,6 +144,30 @@ describe("useResource reload", () => {
     expect(reads).toHaveBeenCalledTimes(2);
     expect([shown.getByTestId("first").textContent, shown.getByTestId("second").textContent]).toEqual(["running", "running"]);
   });
+
+  it("joins the pass's read still out for a reload asked before it answered, and sends no second request", async () => {
+    const answers: Array<() => void> = [];
+    const reads = vi.fn(() => new Promise<Response>((done) => answers.push(() => done(json({ round: 76, phase: "running" })))));
+    vi.stubGlobal("fetch", reads);
+    let reloadFirst = () => undefined as void;
+    function First() {
+      const read = useResource("/api/rounds/{round_id}/", { params: { round_id: 76 } });
+      reloadFirst = read.reload;
+      return <p data-testid="first">{read.data?.phase}</p>;
+    }
+    function Second() {
+      const read = useResource("/api/rounds/{round_id}/", { params: { round_id: 76 } });
+      return <p data-testid="second">{read.data?.phase}</p>;
+    }
+    const shown = render(<><First /><Second /></>);
+    await settle();
+    act(() => reloadFirst());
+    await settle();
+    expect(reads).toHaveBeenCalledTimes(1);
+    answers.splice(0).forEach((answer) => answer());
+    await settle();
+    expect([shown.getByTestId("first").textContent, shown.getByTestId("second").textContent]).toEqual(["running", "running"]);
+  });
 });
 
 interface Seen {
