@@ -20921,3 +20921,23 @@ is in the container's environment, from the container's last start.
 `git` and `sudo` stand-ins: `test_facts_reads_the_settings_from_the_running_platform_container_where_compose_sets_them`
 (the container's environment holds `CR_READ_IN_BACKGROUND=1` and a variable not named; only the named one is shown)
 and `test_facts_says_the_settings_are_unknown_when_the_platform_container_cannot_be_read`. Not run against the VM.
+
+## 2026-12-22 — The schema says what the three staff removals answer
+
+**Wrong.** `openapi/schema.yaml` said `staff_pool_empty` (`DELETE /api/staff/range/pool/`), `staff_fabric_remove`
+(`DELETE /api/staff/range/fabric/`) and `staff_leftovers_remove` (`DELETE /api/staff/range/leftovers/`) answer 204
+with no body, while their views answer 200 with `{"removed": [{"kind", "id"}, ...]}` (`views.shown_removed`). Each
+gave `responses=serializers.RemovedList`, and drf-spectacular writes a DELETE whose responses are one serializer as a
+204 with no body, so the front's generated types knew no body and a client written from the schema read none.
+`docs/STATE.md` listed it under Known gaps after emptying the pool answered 200 live.
+
+**Now.** The three give `responses={200: serializers.RemovedList}`, as `users/views.py` writes its 201 and 204, so
+the schema documents a 200 with the `RemovedList` body (new components `Removed` and `RemovedList`) and
+`npm run types` generates it; the dev server's mock (`front/mock/fixtures/staff-ops.ts`), typed from the schema, now answers the three with a body. The views answer as before; `bin/cloud` and the staff range page do not read the status
+of these three.
+
+**Tests.** Failing first, in `platform/tests/training/round/test_range_ops.py`:
+`test_a_staff_removal_answers_the_status_and_the_body_its_schema_documents`, one case per operation, calls it as staff
+on the fake range and finds the answered status among the generated schema's responses with the `RemovedList` body
+(each answered 200 against `['204', 'default']` before). The front's mock in `staff.test.tsx` that answers the fabric
+removal 204 is left as it is: the page reads no body from it.

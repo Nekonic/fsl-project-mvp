@@ -382,7 +382,7 @@ class StaffFabric(MatchView):
     def post(self, request):
         return Response(serializers.Fabric(asdict(sandbox.build_fabric())).data)
 
-    @extend_schema(tags=STAFF_TAGS, responses=serializers.RemovedList, operation_id="staff_fabric_remove")
+    @extend_schema(tags=STAFF_TAGS, responses={200: serializers.RemovedList}, operation_id="staff_fabric_remove")
     def delete(self, request):
         return shown_removed(sandbox.remove_fabric())
 
@@ -390,7 +390,7 @@ class StaffFabric(MatchView):
 class StaffLeftovers(MatchView):
     permission_classes = [permissions.IsStaff]
 
-    @extend_schema(tags=STAFF_TAGS, responses=serializers.RemovedList, operation_id="staff_leftovers_remove")
+    @extend_schema(tags=STAFF_TAGS, responses={200: serializers.RemovedList}, operation_id="staff_leftovers_remove")
     def delete(self, request):
         return shown_removed(sandbox.remove_leftovers())
 
@@ -426,7 +426,7 @@ class StaffPool(MatchView):
     def post(self, request):
         return Response(serializers.Range({"slots": [asdict(one) for one in allocations.fill_pool_asked()]}).data)
 
-    @extend_schema(tags=STAFF_TAGS, responses=serializers.RemovedList, operation_id="staff_pool_empty")
+    @extend_schema(tags=STAFF_TAGS, responses={200: serializers.RemovedList}, operation_id="staff_pool_empty")
     def delete(self, request):
         return shown_removed(allocations.empty_pool(request.user))
 

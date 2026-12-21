@@ -2196,8 +2196,12 @@ paths:
       - player_token: []
       - cr_session: []
       responses:
-        '204':
-          description: No response body
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemovedList'
+          description: ''
         default:
           description: refused
           content:
@@ -2213,8 +2217,12 @@ paths:
       - player_token: []
       - cr_session: []
       responses:
-        '204':
-          description: No response body
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemovedList'
+          description: ''
         default:
           description: refused
           content:
@@ -2291,8 +2299,12 @@ paths:
       - player_token: []
       - cr_session: []
       responses:
-        '204':
-          description: No response body
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemovedList'
+          description: ''
         default:
           description: refused
           content:
@@ -5194,6 +5206,25 @@ components:
       - origin_spent
       - spent
       - total
+    Removed:
+      type: object
+      properties:
+        kind:
+          type: string
+        id:
+          type: string
+      required:
+      - id
+      - kind
+    RemovedList:
+      type: object
+      properties:
+        removed:
+          type: array
+          items:
+            $ref: '#/components/schemas/Removed'
+      required:
+      - removed
     RevisedDocumentRequest:
       type: object
       properties:
