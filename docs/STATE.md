@@ -257,9 +257,6 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
   release record from `~/.cache/fsl-work` (`CR_WORK_DIR`), and the pre-push hook keeps its verified
   trees there, so an operator without the building session's home directory cannot tag. No wave of
   the restructure fixes it; it needs a fix or the user's deferral before a tag.
-- `npm run layout` (`front/layout/check.mjs`) fails 2 of its 29 checks: on the red opener's and the
-  red joiner's console the third rail button's label appears after the first paint while the round
-  waits to start. Nothing runs it. Fixed in wave 6.
 - `empty_pool` closes on the request thread: the staff call `DELETE /api/staff/range/pool/` closes
   every open allocation with `close_allocation` on its own thread, so it can wait up to 330 s on
   each round's logs. Fixed in wave 7a, a failing test first.

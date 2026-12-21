@@ -8,6 +8,7 @@ import { chromium } from "playwright-core";
 const FRONT = fileURLToPath(new URL("..", import.meta.url));
 const VIEWPORT = { width: 1366, height: 768 };
 const ROUND = 41;
+const WARGAME = "w1";
 const STEPS = ["waiting", "starting", "running", "ip-lost", "last-minute", "ending", "pending", "judged"];
 const DWELL_MS = { waiting: 2_500, starting: 6_500, running: 5_000, "ip-lost": 5_000, "last-minute": 5_000, ending: 7_000, pending: 5_000, judged: 5_000 };
 const RESULT_DWELL_MS = 5_000;
@@ -117,10 +118,10 @@ function signedIn() {
   localStorage.setItem("cr_signed_in", "1");
 }
 
-function cameFromTheRangePage(round) {
-  localStorage.setItem(`cr.round.glimpse.${round}`, JSON.stringify({ round, phase: "created", matchup: "pvp", wargame: "w1", allocation: 12, operated: true }));
+function cameFromTheRangePage({ round, wargame }) {
+  localStorage.setItem(`cr.round.glimpse.${round}`, JSON.stringify({ round, phase: "created", matchup: "pvp", wargame, allocation: 12, operated: true }));
   localStorage.setItem(`cr.round.matchup.${round}`, "pvp");
-  localStorage.setItem("cr.wargame.takes_loot.board", "1");
+  localStorage.setItem(`cr.wargame.takes_loot.${wargame}`, "1");
 }
 
 const FIRST_READS = [/\/(attack|defence)\/state\/$/, /\/versions\/$/, /\/score\/$/, /\/api\/allocations\/\d+\/$/];
@@ -144,7 +145,7 @@ async function contextFor(browser, base, variant, sampled = true) {
   const context = await browser.newContext({ viewport: VIEWPORT });
   await context.addCookies([{ name: "mock_variant", value: variant, url: base }]);
   await context.addInitScript(signedIn);
-  await context.addInitScript(cameFromTheRangePage, ROUND);
+  await context.addInitScript(cameFromTheRangePage, { round: ROUND, wargame: WARGAME });
   if (sampled) await context.addInitScript(sampler);
   return context;
 }
