@@ -20496,3 +20496,33 @@ that marker keeps the audit's reading, so the site's 403 there still counts in `
 already handed out as refused can turn not refused once its edge record comes, and a reader going forward by id does not see the change. Rows stored before this change keep their flag.
 An objective's attributed action and the actions that can time a loot fall (`domain/scoring/objectives.py`) still treat an action as refused when the edge answered every request of it 403, 429 or 503, the site's own 403 included, by the rule at the top on an objective's attack actions; this change does not touch that rule. Not run live: the owed check is a round on a range where the site answers
 an attack request 403 with the engine On, read in the alert list and the result.
+
+## 2026-12-22 — Restructure wave 8a: the platform container stops when `migrate` fails, so nothing in it starts before the store answers (user-orders #242)
+
+**Wrong.** `platform/entrypoint.sh` ran its inner shell (`gosu cr sh -c`) without `set -e`, so a `migrate` that could
+not reach PostgreSQL was followed by the second processes and waitress. Two of them read the store once at start and
+never again: the startup sweep that arms every timer from the store (`due.swept` logs "the startup sweep failed" and
+stops; `guarded` swallows the first store error, and the first unguarded `Round` query raises) and `vpn_relay`, whose
+`vpn.write_map` reads the learners' tunnels before it relays, and which nothing starts again once it dies. Waitress also
+served on a schema `migrate` had not moved. `docker compose up` holds the platform until PostgreSQL is healthy
+(`depends_on`), but under the restart policy of the next entry the Docker daemon starts the containers itself after a
+daemon restart or a reboot, in no compose order, so a platform before its store becomes the normal race there.
+
+**Now.** The inner shell sets `-e`: a failed `migrate` ends the container before the sweep, the relay, the Elasticsearch
+setup, the Kibana gate or waitress starts, and the restart policy starts it again until `migrate` passes. Docker restarts
+an exited container with a delay that doubles each time: on this host's Docker 29.1.3 a container under
+`unless-stopped` that exits 1 s after it starts was started 7 times in 25 s.
+
+**Chosen over** a startup sweep that retries until the store answers (the other way the plan named): that leaves
+`vpn_relay` dead and waitress serving an unmigrated store, and the sweep is not safe to run again after a partial pass,
+since `lifecycle.apart` starts one more read thread per running round each time it is called. With `migrate` as the
+gate, every reader of the store in the container starts after the store answered.
+
+**Tests.** `test_a_platform_whose_migrate_fails_exits_before_it_serves_or_starts_a_second_process` runs the inner
+program with a stub `python` whose `manage.py migrate` fails and a stub `waitress-serve`; it failed first (exit 0, every
+process started). `test_a_platform_whose_migrate_passes_starts_its_second_processes_and_serves` holds the passing run.
+No command was added, so the closed list of second processes (wave 7b) is unchanged.
+
+**Cost.** A migration that fails for any other reason restarts the container in a loop (`Restarting` in `docker ps`)
+instead of serving without it. A store that goes away in the seconds between `migrate` and the sweep's first query
+still loses the sweep. Not run live.

@@ -188,6 +188,40 @@ def test_a_trusted_proxy_that_could_carry_an_nginx_directive_stops_the_start(tmp
     assert proxy_files(tmp_path, "192.0.2.10; allow all")[0] != 0
 
 
+def served_as_cr(tmp_path, migrated):
+    steps = ENTRYPOINT.read_text()
+    head = "exec gosu cr sh -c '"
+    assert steps.count(head) == 1
+    program = steps.split(head, 1)[1].rsplit("'", 1)[0]
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    ran = tmp_path / "ran"
+    (stubs / "python").write_text(
+        f'#!/bin/sh\necho "python $*" >> {ran}\n[ "$1 $2" = "manage.py migrate" ] && exit {0 if migrated else 1}\nexit 0\n')
+    (stubs / "waitress-serve").write_text(f'#!/bin/sh\necho waitress-serve >> {ran}\n')
+    for stub in stubs.iterdir():
+        stub.chmod(0o755)
+    done = subprocess.run(["sh", "-c", program], env={"PATH": f"{stubs}:/usr/bin:/bin", "DJANGO_SECRET_KEY": "given"},
+                          capture_output=True, text=True, timeout=30)
+    return done.returncode, sorted(ran.read_text().splitlines()) if ran.exists() else []
+
+
+def test_a_platform_whose_migrate_fails_exits_before_it_serves_or_starts_a_second_process(tmp_path):
+    code, ran = served_as_cr(tmp_path, migrated=False)
+
+    assert code != 0, "an exit is what the restart policy sees, so the platform starts again until the store answers"
+    assert ran == ["python manage.py migrate --noinput"], (
+        "the startup sweep and vpn_relay read the store once at start; begun before it answered, they never try again")
+
+
+def test_a_platform_whose_migrate_passes_starts_its_second_processes_and_serves(tmp_path):
+    code, ran = served_as_cr(tmp_path, migrated=True)
+
+    assert code == 0
+    assert ran == ["python -m sandbox.kibana", "python manage.py migrate --noinput",
+                   "python manage.py set_up_elasticsearch", "python manage.py vpn_relay", "waitress-serve"]
+
+
 def test_the_entrypoint_writes_the_trusted_proxies_before_nginx_checks_its_config():
     steps = ENTRYPOINT.read_text()
 

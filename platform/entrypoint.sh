@@ -31,6 +31,7 @@ gosu cr env TERMINAL_KEEP=1 ttyd -W -a -O -b /vm-terminal/defence -t disableResi
 gosu cr env TERMINAL_KEEP=1 ttyd -W -a -O -b /vm-terminal/ids -t disableResizeOverlay=true -t disableLeaveAlert=true -i 127.0.0.1 -p 7693 /app/vm-terminal.sh cr-infra ids &
 
 exec gosu cr sh -c '
+  set -e
   if [ -z "${DJANGO_SECRET_KEY:-}" ]; then
     [ -s /data/secret-key ] || (umask 077 && python -c "import secrets; print(secrets.token_urlsafe(50))" > /data/secret-key)
     DJANGO_SECRET_KEY="$(cat /data/secret-key)"
