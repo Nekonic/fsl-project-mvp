@@ -19198,3 +19198,24 @@ Three defects the restructure review found are fixed in the same wave, each with
   `test_a_press_closes_an_expired_allocation_without_waiting_for_its_round_s_late_logs` failed (the wait ran on
   `MainThread`); with `behind` dropped it fails again. The same wait on the request thread is left in
   `allocation.close_if_expired` (a heartbeat or a staff try on its own expired allocation); `docs/STATE.md` lists it.
+
+The wave also adds two guards. `platform/tests/seams/test_reexports.py` fails when product code reads a name
+through a module that only imported it, or when a test patches a name where its module neither defines nor calls
+it: product code now imports `Origin`, `ENGINE_IDS` and `TIMED_BY` from where they are defined. Putting
+`defence.ENGINE_IDS` back in `training/round/notices.py` fails 1 of its 4 tests, and a patch of a name `lifecycle`
+does not bind fails 1 once the test reads nested imports (it passed before that). The CRS seam pattern in
+`tests/seams/test_isolation_seams.py` is `SecRule(?!Engine\b)`, so `bots/prompts/defender.md` names
+`SecRuleEngine` again; planting `SecRuleRemoveById` in the prompt fails 1 of the 25 seam tests, and the old pattern
+fails 1 on the restored prompt.
+
+Lines removed and added, by `git diff --numstat` against the wave's base: the scoring commit platform code -205 +62
+(the domain and `scoring/` -102 +39), platform tests -671 +294, acceptance code -3 +9, strings -5 +1, schema -2 +2,
+front tests -8 +3, bot prompts and README -17 +16, other docs -102 +161; the 6d and 6e commit platform code -9 +18,
+tests -2 +83 and docs -12 +24; the 6c commit code -1 +1, tests +41 and docs -11 +18; the guards code -5 +7, tests
+-2 +228 and docs -1 +6; these closing paragraphs +21. In all 1,049 lines removed and 988 added.
+
+Tests: `bin/verify --changed` ran 4,246 platform tests in four shards (482, 847, 941, 1,976) and 310 domain tests, all
+passed, the exported schema matched, and `front/` built with 536 vitest tests passed and 2 skipped; the first run
+failed `front/` on `wording.test.ts`, which still named two deleted `missed.*` strings, fixed in the scoring commit.
+Not run live: `bin/verify --changed --live` names all 35 acceptance files (94 tests); `test/test_objectives.py`,
+`test_score_reveal.py`, `test_rule_test_isolation.py` and `test_w2_authz.py` are the ones this change reaches most.
