@@ -430,7 +430,7 @@
   "range.op.fabric_remove": "삭제",
   "range.op_done.fill": "slot {count}개를 다시 만들도록 요청했습니다.",
   "range.op_done.fill_none": "다시 만들 slot이 없습니다.",
-  "range.op_done.empty": "slot stack 삭제를 요청했습니다. 판정을 기다리는 라운드가 있는 slot은 range 반납이 끝난 뒤 삭제합니다.",
+  "range.op_done.empty": "slot stack 삭제를 요청했습니다. 반납 중인 range의 slot은 반납이 끝나면 삭제합니다.",
   "range.op_done.leftovers": "남은 자원을 정리했습니다.",
   "range.op_done.fabric_build": "공유 네트워크를 만들었습니다.",
   "range.op_done.fabric_present": "공유 네트워크가 이미 있어 새로 만들지 않았습니다.",

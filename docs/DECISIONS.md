@@ -20520,8 +20520,9 @@ an exited container with a delay that doubles each time: on this host's Docker 2
 `unless-stopped` that exits 1 s after it starts was started 7 times in 25 s. `set_up_elasticsearch` now runs after
 `migrate` and before everything else, not beside waitress: it tries each call 150 times 2 s apart (`PIPELINE_TRIES`,
 five minutes) until Elasticsearch takes it, and the container goes on to the sweep, the relay, the Kibana gate and
-waitress once every call is taken or one call has given up (`|| true`; Django prints the `CommandError`, which names the
-call). That gate is weaker than the health check `compose up` waits for (cluster health green or yellow): a pipeline
+waitress once every call is taken or one call has given up (`|| true`; Django prints the `CommandError`, which says
+whether Elasticsearch did not take the ingest pipeline or the retention policy, the latter covering the ILM policy, the
+index template, the `_data_streams` read and the data-stream settings). That gate is weaker than the health check `compose up` waits for (cluster health green or yellow): a pipeline
 is cluster state, which an elected master takes before the indices' shards have started, so the sweep's first searches
 can still meet unstarted shards; `_search` waits 0.25, 0.5 and 1 s for them (`SHARD_WAITS`) and then fails the read.
 Whether that happens after a daemon restart was not checked. The gate goes beyond the plan's item, which named the
@@ -20534,8 +20535,8 @@ loop with sign-in and every page down; with the set-up beside waitress the platf
 of wave 8a found it. The wait itself stays, because a judge due at start reads the round's last alerts once: an ad-hoc
 test (not kept) judged with `due.judge_when_due` a round that had ended 10 minutes before, past
 `CR_JUDGE_AFTER_SECONDS` and `CR_LOGS_WAIT_SECONDS` (330 s), while Elasticsearch refused every request; the round was
-judged with no detection, and the same call once Elasticsearch answered judged nothing again, so the round never got
-the IDS alert Elasticsearch held. End reads that fail at start lose nothing: the same test with Elasticsearch refusing
+judged with no detection, and calling it again once Elasticsearch answered did not judge the round again, so the
+round never got the IDS alert Elasticsearch held. End reads that fail at start lose nothing: the same test with Elasticsearch refusing
 during `lifecycle.end_reads` and answering at `judge_late` stored the alert, as it did with Elasticsearch up throughout.
 Taking the wait back to a set-up beside waitress would leave that loss open after every daemon restart or boot, since
 the daemon starts the platform before Elasticsearch answers; ending the container left sign-in down. The give-up now
