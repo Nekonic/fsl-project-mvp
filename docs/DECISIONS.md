@@ -20134,8 +20134,8 @@ fields: the round, matchup, steps, bots, each lost objective's marks (detected, 
 versions with the addresses a WAF version newly denies, mistakes, origin spends and switches, bot notes, losses,
 the end) and the score as kept. `records.restate_bots` puts a late bot report into its bots. `keep` passes it the
 round's reads, score and pending flag, so it sits at layer 8 outside the round's import cycle. No screen and no
-endpoint reads it: `record_read` serves `score` and `bot` only and staff have no read; 1,767 records hold a log
-written before 12-20 (the last kept 2026-12-20 03:06 UTC), read from the database only (`psql` or
+endpoint reads it: `record_read` serves `score` and `bot` only and staff have no read; 1,767 records hold a log,
+the last kept 2026-12-20 03:06 UTC, read from the database only (`psql` or
 `manage.py shell` on the platform VM). It reads the `BotNote` and `BotRun` rows the launcher's `bot_run_report`
 still writes, so the bots image need not deploy with the platform for it. Restored with it:
 `telemetry/events.every`, `sandbox/crs.limit_zones_in`, `content.case_titles`, `bot_runs.notes_of`.
