@@ -282,26 +282,15 @@ def build_wait() -> float:
 
 
 class Choosing:
-    def __init__(self, name: str = "choosing"):
-        self.name = name
+    def __init__(self):
         self.within = threading.Lock()
-        self.across = None
 
     def __enter__(self) -> Choosing:
         self.within.acquire()
-        try:
-            self.across = slot_builds.across_processes(store(), self.name)
-            self.across.__enter__()
-        except BaseException:
-            self.within.release()
-            raise
         return self
 
     def __exit__(self, *raised) -> None:
-        try:
-            self.across.__exit__(*raised)
-        finally:
-            self.within.release()
+        self.within.release()
 
 
 def hold_for_close(slot: int | None) -> Hold | None:

@@ -95,6 +95,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Staff delete any account but their own (`DELETE /api/staff/users/{username}/`, `staff_user_delete`) unless it sits in a round not yet ended or holds a range not yet returned (409 `account_in_play`); its past rounds, records and problems keep its username as text. Acceptance deletes the accounts it signs up at teardown. (2026-12-05)
 - A learner holds at most one open range, with or without a round under way: opening the same wargame again gives that range back, and another wargame answers `range_held` (409) until it is returned; staff are not limited. (2026-12-03)
 - There is no `refill` service: the platform process carries the follow-up work on timers of its own (`cr/clock.py`, `training/round/deadlines.py`), armed again from the store when it starts. A timer's key names its kind; `training/round/due.py` and `training/round/notices.py` give each kind its work, and arming a kind that nothing handles raises, so `deadlines.py` imports none of the modules whose work it runs. A slot's timer carries on every build a press or a close started (asking Heat until it stands the stack, then waiting for the boxes' `ready` or `failed` notices, and once kali, the WAF and the infra have said ready, configuring the slot and then holding commands of up to 5 s on the target that look for its ready file every 0.2 s, up to 30 s in all, each held only while the slot's file still holds the build, so a range returned meanwhile is waited on no more, and held again a second after the 30 s run out, since the target sends no notice) and every delete (watching Heat's delete, then asking again on a backoff), and finishes a return whose closing process stopped (10 minutes after its hold); an allocation's timer closes it at its expiry; a range that did not build closes its allocation; a check's timer ends a wargame check whose range stopped; a retention timer drops the live data of allocations closed longer than `CR_RETAIN_CLOSED_MINUTES` once their records are kept. The pool fill (`allocation.fill_pool`, one at a time) builds each wargame's ready count and replaces a stale, broken or earlier-day ready stack; it runs after a learner takes a range, after a close, a count change, a passed check, a build or delete ending, at startup and every 10 minutes, and `POST /api/staff/range/pool/` (`staff_pool_fill`, which `bin/cloud up` sends) runs it too. A build the platform restarted in the middle of is looked at every 5 s, since its ready notices may be lost. (2026-11-30, 2026-12-09, 2026-12-13, 2026-12-19, 2026-12-20)
+- The slot choice and the pool fill (`sandbox.Choosing`), a round's engine hold (`rules.engine_held`) and the slot-build file's guard (`slot_builds._guarded`) are thread locks of the platform's one serving process, with no file or PostgreSQL lock behind them. The processes beside it are a closed list, and none of them takes one of those locks: `migrate`, `vpn_relay`, `set_up_elasticsearch`, `python -m sandbox.kibana` and `python -m sandbox.jump` (`platform/entrypoint.sh`), `terminal_shell.py` (`platform/vm-terminal.sh`), `hand_out_certificate` (the certbot hook in `deploy/openstack/platform.yaml`), `run_on_role` (`test/range.py`), `prune` (`bin/prune`), `remove_scratch_wargame` (`docs/WARGAME-GUIDE.md`), `changepassword` (`docs/OPENSTACK.md`) and `spectacular` (`bin/verify`, on the development machine). `platform/tests/training/round/test_second_processes.py` finds every process the launchers and the docs start and every management command, and either reads that its imports reach none of the three modules or runs it with each lock made to fail. (2026-12-21, user-orders #242)
 - GeoLite2-City is fetched again every week. (2026-11-30)
 - The hosts install from mirror.kakao.com. (2026-11-17)
 - A role image is baked by `bin/bake`: its builder carries the `cr_image` property, so `DELETE /leftovers/` deletes one a failed bake left, and the snapshot is taken only once every boot check derived from the role's `install.sh` passed and deleted only once Glance holds it `active`. (2026-12-20)
@@ -20396,3 +20397,35 @@ teardown now reads `REFILLING` there and `DELETING` once the held close has run.
 otherwise. Not run live: the owed check is a hand restart of `cr-platform` while a round runs, while it is ending and
 while its judge is armed, each round then ending and judged, and an emptied pool with an ended round waiting on its
 logs.
+
+## 2026-12-21 — Restructure wave 7b: the slot choice, the slot-build file and an engine's hold are locks of the serving process only, beside a closed list of second processes (user-orders #242)
+
+**Removed.** `rules.across_processes` (a PostgreSQL advisory lock per round and engine, taken inside `engine_held`
+since the 2026-11-30 entry "An engine is held across processes"), `slot_builds.across_processes` with
+`FileStore.locked` (a `flock` on `.choosing.lock`, `.filling.lock` and `.slot-builds.lock` in the slot-build
+directory), and the `across` half of `sandbox.Choosing`. Each was taken for a second process that applied rules or
+chose slots: the `refill` container of 2026-11-30, gone since the platform process carries that work on its own
+timers. The `flock` on the boxes (`crs.py`, `suricata.py`) is another lock, on the WAF and the sensor, and stays.
+`Choosing` lost its name, which only named the lock file.
+
+**Re-checked** against `platform/entrypoint.sh`, `platform/vm-terminal.sh`, `deploy/openstack/platform.yaml`,
+`test/range.py`, `bin/` and the docs that run a command in `cr-platform`. The plan's list had nine; today's has twelve.
+`python -m sandbox.jump` (the jump host's sshd config), `terminal_shell.py` (the terminal's round lookup, an HTTP
+client of the platform with no Django), `changepassword` (`docs/OPENSTACK.md`) and `spectacular` (`bin/verify`) are
+added; `load_sqlite_store` no longer exists. Seven import none of `sandbox/service.py`, `training/defence/rules.py`
+and `sandbox/slot_builds.py` (`migrate`, read over every migration, `vpn_relay`, `set_up_elasticsearch`, the Kibana
+gate, the jump config, `terminal_shell.py` and `remove_scratch_wargame`); the other five (`hand_out_certificate`,
+`run_on_role` by slot and by allocation, `prune` of a closed allocation with an ended round, `changepassword`,
+`spectacular`) run in the test with `Choosing.__enter__`, `engine_held` and `_guarded` made to fail, and enter none.
+The platform registers no Django signal handler, so a second process reaches those locks only through code it
+imports.
+
+**Tests.** `test_the_slot_choice_and_the_slot_build_file_hold_this_process_only_and_leave_no_lock_file` and
+`test_an_engine_is_held_within_the_process_and_asks_the_store_nothing` failed first. The second replaces
+`test_engine_lock_across_processes.py`; it keeps that file's in-process check (re-entrant in one thread, a second
+thread waits, the other engine apart). With a `manage.py fill_now` line added to `entrypoint.sh` the closed-list test
+fails, and with `run_on_role` entering `allocation.choosing` its run fails.
+
+**Cost.** A new second process, or one that starts taking one of these locks, fails the test and needs this line
+changed first. Not run live: the owed check is the hand restart of `cr-platform` named in the 7a entry, and a
+certificate renewal or a `bin/prune` while a round runs.

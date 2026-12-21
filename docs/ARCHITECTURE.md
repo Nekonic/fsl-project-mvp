@@ -300,7 +300,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                cloud_config.py  stack_plan.py  declaration.py(+declaration.yaml)  fabric.py
                targets.py(워게임 문서의 image, port, ids_rules로 워게임마다 공용 range 템플릿을 계획에 넣음)
                wiring.py(배선 파싱)  topology.py(학습자용 이름, 쪽별 필터)  pool.py
-               slot_builds.py  slot 빌드와 삭제의 상태 기계(slot마다 JSON 파일 하나, flock). slot의 타이머가 진행함
+               slot_builds.py  slot 빌드와 삭제의 상태 기계(slot마다 JSON 파일 하나, 프로세스 안의 잠금). slot의 타이머가 진행함
                runner.py  substrate.py(runner 묶음. 범위는 range 전체, slot별, 할당별)
                service.py   다른 단위가 쓰는 pool, fabric, slot 호출
                management/commands/  hand_out_certificate(certbot이 인증서를 바꾼 뒤 준비된 range의 edge에 넘김)  run_on_role

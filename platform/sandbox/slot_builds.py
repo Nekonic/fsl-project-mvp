@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import threading
 import time
 import uuid
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Protocol
@@ -92,25 +91,14 @@ class FileStore:
             return []
         return sorted(int(path.stem.removeprefix("slot-")) for path in self.directory.glob("slot-*.json"))
 
-    @contextmanager
-    def locked(self, name: str) -> Iterator[None]:
-        self.directory.mkdir(parents=True, exist_ok=True)
-        with open(self.directory / f".{name}.lock", "a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            yield
-
 
 _claiming = threading.Lock()
 configured_ahead: dict[int, str] = {}
 
 
-def across_processes(store: Store, name: str):
-    return store.locked(name) if hasattr(store, "locked") else nullcontext()
-
-
 @contextmanager
 def _guarded(store: Store) -> Iterator[None]:
-    with _claiming, across_processes(store, "slot-builds"):
+    with _claiming:
         yield
 
 

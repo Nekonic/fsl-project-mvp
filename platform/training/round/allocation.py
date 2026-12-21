@@ -32,7 +32,7 @@ BUILD_FAILED = "range_build_failed"
 
 logger = logging.getLogger(__name__)
 choosing = sandbox.Choosing()
-filling = sandbox.Choosing("filling")
+filling = sandbox.Choosing()
 filling_here = threading.local()
 kept_open: set[int] = set()
 
