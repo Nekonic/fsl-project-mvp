@@ -132,8 +132,8 @@ prints "1시간 초과: 오류로 보고 원인을 찾을 것".
   `platform/__init__.py`. Run Python with `platform/` as the working
   directory (same for `test/`).
 - No comments or docstrings in code under `platform/`, `front/src`, `bots/`,
-  `bin/`, `test/`, `deploy/` and `wargames/`: an AI reading a comment guesses
-  the logic from it instead of reading the code. Exceptions:
+  `bin/`, `test/`, `deploy/` and `wargames/`: an AI reading a comment
+  guesses the logic from it instead of reading the code. Exceptions:
   `deploy/suricata/rules/`, Django's migration header, a shebang, YAML
   comments (`platform/tests/seams/test_no_comments.py`).
 - `platform/domain/` is the pure core: the game rules as functions over
