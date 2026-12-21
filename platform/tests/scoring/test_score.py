@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from domain.types import RESPONSE_ORIGIN, RESPONSE_VERSION, ResponseRecord
+from domain.types import RESPONSE_ORIGIN, RESPONSE_VERSION, DetectionRecord, ResponseRecord
 from scoring import baseline as baselines
 from scoring import losses
 from scoring import score as service
@@ -26,6 +26,11 @@ def lost_admin(w1_target):
     return found
 
 
+def waf_refusal(detection_id, at):
+    return DetectionRecord(detection_id=detection_id, timestamp=at, src_ip=rounds.ATTACKER_IP, marker=SQLI,
+                           engine="waf", rule="949110", signature="Inbound Anomaly Score Exceeded", blocked=True)
+
+
 def attack_and_customer():
     return [rounds.case(SQLI, AT - timedelta(seconds=20), malicious=True, expect="sql injection"),
             rounds.case(BENIGN, AT - timedelta(seconds=10), malicious=False)]
@@ -34,26 +39,25 @@ def attack_and_customer():
 def test_the_score_is_what_was_taken_and_the_free_actions(w1_target):
     actions = attack_and_customer()
     found = lost_admin(w1_target)
-    alerts = [rounds.detection("d1", AT - timedelta(seconds=19), marker=SQLI, signature="ET WEB SQL Injection")]
-    reloaded = [ResponseRecord(at=AT - timedelta(seconds=10), kind=RESPONSE_VERSION, replayed=frozenset({SQLI}),
-                               refused=frozenset({SQLI}), version=2)]
+    alerts = [rounds.detection("d1", AT - timedelta(seconds=19), marker=SQLI, signature="ET WEB SQL Injection"),
+              waf_refusal("r1", AT - timedelta(seconds=10))]
 
-    scored = service.score(found, actions, alerts, responses=reloaded).shown()
+    scored = service.score(found, actions, alerts).shown()
 
     assert scored["objectives"] == {
         "lost": [{"key": "board-auth-user-admin", "name": "게시판 관리자 계정 탈취", "detected": True,
                   "responded": True, "response_seconds": 10.0, "attributed_marker": SQLI,
                   "penalty": False, "window_actions": 1, "detected_by": "ET WEB SQL Injection",
                   "detected_by_rule": "1", "window_origins": [rounds.ATTACKER_IP],
-                  "responded_by": {"kind": "waf_version", "at": (AT - timedelta(seconds=10)).isoformat(),
-                                   "ip": None, "by": None, "version": 2, "version_at": None},
+                  "responded_by": {"kind": "waf_refused", "at": (AT - timedelta(seconds=10)).isoformat(),
+                                   "ip": rounds.ATTACKER_IP, "by": None, "version": None, "version_at": None},
                   "first_action_at": (AT - timedelta(seconds=20)).isoformat(), "fell_at": AT.isoformat(),
                   "submitted_at": AT.isoformat(), "timed_by": "submission"}],
         "kept": [{"key": "board-auth-user-full", "name": "게시판 전체 계정 탈취"}],
     }
     assert scored["free_actions"] == {"by_origin": [{"ip": rounds.ATTACKER_IP, "actions": 0, "alerts": 0, "refused": 0,
-                                                     "cases": 1, "case_alerts": 1, "case_refused": 0,
-                                                     "requests": 1, "all_alerts": 1, "alerted_requests": 1, "rule_refused": 0,
+                                                     "cases": 1, "case_alerts": 2, "case_refused": 1,
+                                                     "requests": 1, "all_alerts": 2, "alerted_requests": 1, "rule_refused": 1,
                                                      "denied": 0, "limited": 0,
                                                      "spent_at": None, "spent_by": None}]}
     assert set(scored) == {"objectives", "free_actions"}
@@ -69,16 +73,18 @@ def test_an_objective_lost_with_no_response_is_marked_detected_and_unanswered(w1
     assert (unanswered.lost[0].detected, unanswered.lost[0].responded) == (True, False)
 
 
-def test_a_waf_version_whose_test_did_not_refuse_the_attack_is_no_response_on_the_result(w1_target):
+def test_a_waf_version_live_before_the_fall_is_no_response_on_the_result_unless_the_waf_refused_or_a_deny_spent(
+        w1_target):
     actions = attack_and_customer()
     found = lost_admin(w1_target)
     alerts = [rounds.detection("d1", AT - timedelta(seconds=19), marker=SQLI, signature="ET WEB SQL Injection")]
-    let_through = [ResponseRecord(at=AT - timedelta(seconds=10), kind=RESPONSE_VERSION, replayed=frozenset({SQLI}),
-                                  version=2)]
+    reloaded = [ResponseRecord(at=AT - timedelta(seconds=15), kind=RESPONSE_VERSION, version=2)]
 
-    [lost] = service.score(found, actions, alerts, responses=let_through).shown()["objectives"]["lost"]
+    [lost] = service.score(found, actions, alerts, responses=reloaded).shown()["objectives"]["lost"]
 
-    assert (lost["responded"], lost["response_seconds"], lost["responded_by"]) == (False, None, None)
+    assert (lost["responded"], lost["response_seconds"], lost["responded_by"]) == (False, None, None), (
+        "user-orders #242: a reloaded version answers only through a deny that spent an origin or a request the WAF "
+        "refused live; the replay of the attack requests is gone")
 
 
 def test_an_objective_lost_unseen_and_unanswered_is_marked_neither(w1_target):
@@ -93,10 +99,10 @@ def test_an_objective_lost_unseen_and_unanswered_is_marked_neither(w1_target):
 def test_a_lost_objective_stays_lost_whether_or_not_it_was_answered(w1_target):
     actions = attack_and_customer()
     found = lost_admin(w1_target)
-    reloaded = [ResponseRecord(at=AT - timedelta(seconds=10), kind=RESPONSE_VERSION, replayed=frozenset({SQLI}),
-                               refused=frozenset({SQLI}))]
+    denied = [ResponseRecord(at=AT - timedelta(seconds=10), kind=RESPONSE_ORIGIN, source_ip=rounds.ATTACKER_IP,
+                             by="deny")]
 
-    for responses, responded in (((), False), (reloaded, True)):
+    for responses, responded in (((), False), (denied, True)):
         scored = service.score(found, actions, [], responses=responses)
         assert [(one.key, one.responded) for one in scored.lost] == [("board-auth-user-admin", responded)]
 

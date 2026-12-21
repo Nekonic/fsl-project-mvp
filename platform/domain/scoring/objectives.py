@@ -6,9 +6,10 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from domain.scoring.corroborate import indiscriminate_signatures, survives
-from domain.scoring.metrics import denied_line
+from domain.scoring.metrics import denied_line, waf_refused
 from domain.types import (
     RESPONSE_ORIGIN,
+    RESPONSE_REFUSED,
     RESPONSE_VERSION,
     SPENT_BY_DENY,
     CaseRecord,
@@ -33,8 +34,8 @@ class Attempt:
     detected: bool
     detection_ids: tuple[str, ...]
     source_ip: str | None = None
-    first_alert_at: datetime | None = None
     refused: bool = False
+    refused_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -57,128 +58,66 @@ def attempts(cases: Sequence[CaseRecord], result: CorrelationResult,
              detections: Sequence[DetectionRecord]) -> tuple[Attempt, ...]:
     alerts = {detection.detection_id: detection for detection in detections if not denied_line(detection)}
     noise = indiscriminate_signatures(result, {key: alert.signature for key, alert in alerts.items()})
+    refusals = {detection.detection_id: detection.timestamp for detection in detections if waf_refused(detection)}
     made = []
     for case, match in zip(cases, result.matches, strict=True):
-        alerting = [one for one in match.detection_ids if one in alerts]
-        surviving = tuple(one for one in alerting if survives(case.expect, alerts[one].signature, noise))
-        detected = bool(surviving)
+        surviving = tuple(one for one in match.detection_ids
+                          if one in alerts and survives(case.expect, alerts[one].signature, noise))
         made.append(Attempt(
             case_id=case.case_id,
             marker=case.marker,
             started_at=case.started_at,
             ended_at=case.ended_at,
             malicious=case.malicious,
-            detected=detected,
+            detected=bool(surviving),
             detection_ids=surviving,
             source_ip=case.source_ip,
-            first_alert_at=min((alerts[one].timestamp for one in alerting), default=None),
             refused=case.refused,
+            refused_at=min((refusals[one] for one in match.detection_ids if one in refusals), default=None),
         ))
     return tuple(made)
 
 
-def in_window(candidates: Sequence[Attempt], earliest: datetime, latest: datetime) -> tuple[Attempt, ...]:
-    return tuple(sorted(
-        (attempt for attempt in candidates
-         if attempt.malicious is not False and attempt.started_at <= latest and earliest <= attempt.ended_at),
-        key=lambda attempt: attempt.started_at))
-
-
 def before_loss(achieved_at: datetime, candidates: Sequence[Attempt], slack: timedelta = CLOCK_SKEW,
                 taken_by: str | None = None) -> tuple[Attempt, ...]:
-    return tuple(attempt for attempt in candidates if attempt.malicious is not False and (
-        attempt.started_at <= achieved_at + slack or (taken_by is not None and attempt.marker == taken_by)))
-
-
-def attacking_origins(before: Sequence[Attempt]) -> set[str | None]:
-    attacked = {attempt.source_ip for attempt in before if attempt.detected or attempt.malicious}
-    return attacked or {attempt.source_ip for attempt in before}
-
-
-def by_origin(achieved_at: datetime, candidates: Sequence[Attempt], slack: timedelta = CLOCK_SKEW,
-              taken_by: str | None = None) -> tuple[Attempt, ...]:
-    before = before_loss(achieved_at, candidates, slack, taken_by)
-    origins = attacking_origins(before)
-    return tuple(sorted((attempt for attempt in before if attempt.source_ip in origins),
-                        key=lambda attempt: attempt.started_at))
-
-
-def overlapping(at: datetime, candidates: Sequence[Attempt]) -> tuple[Attempt, ...]:
-    return in_window(candidates, at - CLOCK_SKEW, at + CLOCK_SKEW)
-
-
-def its_own(objective: ObjectiveRecord, objectives: Sequence[ObjectiveRecord],
-            candidates: Sequence[Attempt]) -> tuple[Attempt, ...]:
-    others = {case for other in objectives if other.key != objective.key for case in other.cases} - set(objective.cases)
-    return tuple(attempt for attempt in candidates if attempt.case_id not in others)
-
-
-def same_attack_before(objective: ObjectiveRecord, candidates: Sequence[Attempt]) -> tuple[Attempt, ...]:
-    return tuple(attempt for attempt in before_loss(objective.achieved_at, candidates)
-                 if attempt.case_id in objective.cases)
+    return tuple(sorted((attempt for attempt in candidates if attempt.malicious is not False and (
+        attempt.started_at <= achieved_at + slack or (taken_by is not None and attempt.marker == taken_by))),
+        key=lambda attempt: attempt.started_at))
 
 
 def attack_actions(objective: ObjectiveRecord, candidates: Sequence[Attempt]) -> tuple[Attempt, ...]:
     if objective.by_loot:
-        return by_origin(objective.achieved_at, candidates, NO_SLACK, objective.timed_marker)
-    if objective.earliest is not None and objective.latest is not None:
-        span = before_loss(objective.achieved_at, in_window(candidates, objective.earliest, objective.latest))
-    else:
-        span = overlapping(objective.achieved_at, candidates)
-        if not span:
-            return by_origin(objective.achieved_at, candidates)
-    joined = dict.fromkeys(span + same_attack_before(objective, candidates))
-    return tuple(sorted(joined, key=lambda attempt: attempt.started_at))
+        return before_loss(objective.achieved_at, candidates, NO_SLACK, objective.timed_marker)
+    return before_loss(objective.achieved_at, candidates)
 
 
-def attribute(
-    achieved_at: datetime,
-    candidates: Sequence[Attempt],
-    earliest: datetime | None = None,
-    latest: datetime | None = None,
-) -> Attempt | None:
-    inside = (in_window(candidates, earliest, latest) if earliest and latest
-              else by_origin(achieved_at, candidates, NO_SLACK))
+def attribute(achieved_at: datetime, candidates: Sequence[Attempt]) -> Attempt | None:
+    inside = before_loss(achieved_at, candidates, NO_SLACK)
     return inside[-1] if inside else None
 
 
 def attributed_marker(objective: ObjectiveRecord, inside: Sequence[Attempt]) -> str | None:
+    if objective.timed_marker and any(attempt.marker == objective.timed_marker for attempt in inside):
+        return objective.timed_marker
     brought = [attempt for attempt in inside if not (objective.by_loot and attempt.refused)]
     return brought[-1].marker if brought else None
 
 
-def first_alert(inside: Sequence[Attempt]) -> datetime | None:
-    return min((attempt.first_alert_at for attempt in inside if attempt.first_alert_at), default=None)
+def a_deny(response: ResponseRecord) -> bool:
+    return response.kind == RESPONSE_ORIGIN and response.by == SPENT_BY_DENY
 
 
-def attack_markers(inside: Sequence[Attempt], replayed: frozenset[str]) -> set[str]:
-    alerted = {attempt.marker for attempt in inside if attempt.detected and attempt.marker in replayed}
-    if alerted:
-        return alerted
-    return {attempt.marker for attempt in inside if attempt.malicious and attempt.marker in replayed}
-
-
-def refused_the_attack(response: ResponseRecord, inside: Sequence[Attempt]) -> bool:
-    needed = attack_markers(inside, response.replayed)
-    if needed:
-        return needed <= response.refused
-    return any(attempt.marker in response.refused for attempt in inside if attempt.marker)
+def refusals_of(inside: Sequence[Attempt]) -> list[ResponseRecord]:
+    return [ResponseRecord(at=attempt.refused_at, kind=RESPONSE_REFUSED, source_ip=attempt.source_ip)
+            for attempt in inside if attempt.refused_at is not None]
 
 
 def first_response(achieved_at: datetime, inside: Sequence[Attempt],
                    responses: Sequence[ResponseRecord]) -> ResponseRecord | None:
-    if not inside:
-        return None
     origins = {attempt.source_ip for attempt in inside if attempt.source_ip}
-    after = first_alert(inside) or inside[0].started_at
-    taken = [response for response in responses if response.at < achieved_at and (
-        (a_deny(response) and response.source_ip in origins)
-        or (response.kind == RESPONSE_VERSION and after <= response.at and refused_the_attack(response, inside)))]
-    return min(taken, key=lambda response: response.at, default=None)
-
-
-def a_deny(response: ResponseRecord) -> bool:
-    return response.kind == RESPONSE_ORIGIN and response.by == SPENT_BY_DENY
+    denied = [response for response in responses if a_deny(response) and response.source_ip in origins]
+    return min((response for response in denied + refusals_of(inside) if response.at < achieved_at),
+               key=lambda response: response.at, default=None)
 
 
 def window_origins(inside: Sequence[Attempt]) -> tuple[str, ...]:
@@ -207,7 +146,7 @@ def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt
             found.append(Breach(key=objective.key, name=objective.name, detected=False, responded=False,
                                 response_seconds=None, attributed_marker=None, detection_ids=(), penalty=True))
             continue
-        inside = attack_actions(objective, its_own(objective, objectives, candidates))
+        inside = attack_actions(objective, candidates)
         answered = first_response(objective.achieved_at, inside, responses)
         found.append(
             Breach(

@@ -84,11 +84,11 @@ def test_loot_submitted_from_a_new_origin_minutes_after_the_dumping_origin_was_d
     [lost] = service.score(found, dump + browse, alerts, correlation="window",
                            responses=denied).shown()["objectives"]["lost"]
 
-    assert (lost["detected"], lost["responded"], lost["window_origins"]) == (True, True, [ORIGIN])
-    assert lost["response_seconds"] == 120.0
+    assert (lost["detected"], lost["responded"], lost["window_origins"]) == (True, True, [new_origin, ORIGIN])
+    assert lost["response_seconds"] == 120
 
 
-def test_a_w2_effect_without_an_action_at_its_moment_takes_the_attacking_origins(w2_target):
+def test_a_w2_effect_without_an_action_at_its_moment_takes_every_attacker_origin_before_it(w2_target):
     found = rounds.opened(rounds.problem("w2"), started=ROGUE_ADMIN_AT - timedelta(minutes=5))
     baselines.take_baseline(found, w2_target)
     earlier = rounds.case("corp-rogue-admin", ROGUE_ADMIN_AT - timedelta(minutes=3), malicious=True, source_ip=ORIGIN)
@@ -102,7 +102,9 @@ def test_a_w2_effect_without_an_action_at_its_moment_takes_the_attacking_origins
     stored = ObjectiveLoss.objects.get(round=found)
     assert (stored.earliest, stored.latest, stored.attributed_marker) == (None, None, None)
     assert (lost["responded"], lost["window_origins"], lost["attributed_marker"]) == (
-        True, [ORIGIN], "corp-rogue-admin"), "another objective's case is not this objective's attack"
+        True, ["181.8.0.10", ORIGIN], "corp-option-flip"), (
+        "user-orders #242 drops review r21 A1: another objective's case before the change is one of the round's "
+        "attack actions, and the last of them is the one named")
 
 
 def test_a_w2_loss_is_marked_by_the_attack_that_took_it_in_the_same_second(w2_target):
@@ -123,7 +125,8 @@ def test_a_w2_loss_is_marked_by_the_attack_that_took_it_in_the_same_second(w2_ta
     lost = service.score(found, [earlier, taker], alerts, responses=spent).shown()["objectives"]["lost"]
 
     assert [(one["key"], one["detected"], one["responded"], one["attributed_marker"]) for one in lost] == [
-        ("corp-rogue-admin", True, False, "corp-rogue-admin")]
+        ("corp-rogue-admin", True, True, "corp-rogue-admin")], (
+        "user-orders #242: the deny spent an attacker origin that sent an attack before the change")
 
 
 def test_a_slow_request_s_alert_logged_at_its_start_belongs_to_it_though_the_access_log_writes_its_end():

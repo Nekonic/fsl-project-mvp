@@ -17,20 +17,17 @@ from cr.config import configured
 from domain import addresses as drawing
 from domain import verdicts
 from domain.round_rules import Phase
-from domain.types import (ACTION_CASE, ENGINE_IDS, ENGINE_WAF, ENGINES, RESPONSE_VERSION, DetectionRecord,
-                          ResponseRecord)
+from domain.types import ENGINE_IDS, ENGINE_WAF, ENGINES, RESPONSE_VERSION, DetectionRecord, ResponseRecord
 from sandbox import crs, customers, substrate, suricata
 from scoring import losses as referee
-from telemetry import edge_log
 from telemetry import events as log
 from telemetry.models import Detection
 from training.content import problems as content
 from training.defence import mistakes, ruletest, terminal
-from training.models import Action, Allocation, Mistake, Player, Round, RuleSet, RuleTest
+from training.models import Allocation, Mistake, Player, Round, RuleSet, RuleTest
 
 DEFENCE = "defence"
 IDS_FILE = ruletest.IDS_FILE
-BODY_METHODS = ("POST", "PUT", "PATCH")
 SETUP, TERMINAL = "setup", "terminal"
 ROLLED_BACK = "rule.rolled_back"
 
@@ -189,54 +186,11 @@ def versions(found: Round, engine: str) -> list[RuleSet]:
                 .order_by("version"))
 
 
-def applied(found: Round, attacker_addresses: Sequence[str] = ()) -> list[ResponseRecord]:
+def deny_versions(found: Round, attacker_addresses: Sequence[str] = ()) -> list[ResponseRecord]:
     waf = configured().waf
-    failed = mistakes.failed_versions(found)
-    made = []
-    for rule_set in (RuleSet.objects.filter(round=found, engine=ENGINE_WAF, same_as_tested=True)
-                     .exclude(source=SETUP).select_related("tested")):
-        if rule_set.tested is None or not rule_set.tested.result.get("passed") or rule_set.version in failed:
-            continue
-        actions = rule_set.tested.result.get("actions") or []
-        made.append(ResponseRecord(at=rule_set.took_effect, kind=RESPONSE_VERSION,
-                                   replayed=frozenset(one["marker"] for one in actions),
-                                   refused=frozenset(one["marker"] for one in actions if one["refused"]),
-                                   version=rule_set.version,
-                                   denies=frozenset(crs.denied_addresses(rule_set.files, attacker_addresses, waf))))
-    return made
-
-
-def attack_requests(found: Round) -> list[dict]:
-    sent = list(Action.objects.filter(round=found).exclude(malicious=False).order_by("id"))
-    fired = sorted({action.case_id for action in sent if action.kind == ACTION_CASE and action.case_id})
-    recorded = {one.case: one for one in (recordings(found, fired) if fired else ())
-                if one.malicious and one.recorded_for(ENGINE_WAF) and not one.tool_case}
-    limited = edge_log.limited_markers(found)
-    made = []
-    for action in sent:
-        if action.marker in limited:
-            continue
-        if action.kind == ACTION_CASE and action.case_id in recorded:
-            made.append({**ruletest.probe_request(recorded[action.case_id]), "marker": action.marker})
-        elif action.kind != ACTION_CASE and "method" in action.meta and "path" in action.meta:
-            made.append(ruletest.sent_request(action.marker, action.meta))
-    return made + origin_lines(found)
-
-
-def origin_lines(found: Round) -> list[dict]:
-    lines: dict[tuple[str, str | None, str], dict] = {}
-    host = list(found.snapshot["wargame"]["hosts"])[0]
-    for request in edge_log.origin_requests(found):
-        if request.limited:
-            continue
-        line = (request.method, host, request.path)
-        if line in lines:
-            lines[line]["markers"].append(request.marker)
-            continue
-        sent = ruletest.sent_request(request.marker, {"method": request.method, "host": host,
-                                                      "path": request.path})
-        lines[line] = {**sent, "markers": [request.marker], "body_missing": request.method in BODY_METHODS}
-    return list(lines.values())
+    return [ResponseRecord(at=rule_set.took_effect, kind=RESPONSE_VERSION, version=rule_set.version,
+                           denies=frozenset(crs.denied_addresses(rule_set.files, attacker_addresses, waf)))
+            for rule_set in terminal_versions(found)]
 
 
 def version(found: Round, engine: str, number: int) -> RuleSet:
@@ -247,7 +201,7 @@ def version(found: Round, engine: str, number: int) -> RuleSet:
 
 
 def tested(found: Round, player: Player | None, given: Any, chosen: Sequence[ruletest.Recording]) -> RuleTest:
-    return ruletest.run(found, player, given, chosen, wired(found), attack_requests(found))
+    return ruletest.run(found, player, given, chosen, wired(found))
 
 
 def refused_while_writing(sensors: Sequence[dict], refused: errors.DomainError) -> errors.EngineRefused:

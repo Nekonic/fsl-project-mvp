@@ -155,10 +155,10 @@ unless they start with another folder.
 | Lost IPs | There are no hit points. An attacker IP is spent the moment a WAF version the defender reloaded goes live with an nginx `deny` that covers it; `limit_req` spends nothing and no WAF log is read for it. | `training/attack/test_origin_loss.py`, `training/attack/test_spend.py`, `domain/test_traffic.py` |
 | WAF as files | The defender edits the five WAF files in the WAF terminal; the console has no rule pane. A reload there is recorded as a new WAF version. | `seams/test_crs.py`, `seams/test_crs_scratch.py`, `training/defence/`, `test_analyst.py`, `test_roles.py` |
 | IDS on the sensor | The defender edits Suricata rules in a terminal on the infra VM as the `analyst` account. A reload there is recorded as a new IDS version. | `test_ids_analyst.py`, `training/defence/test_ids_terminal_reload.py`, `training/defence/test_terminal.py`, `training/defence/test_apply.py`, `seams/test_jump.py`, `test_vm_terminal.py` |
-| Reload | A WAF or IDS reload goes live as nginx or Suricata reloads it and the box tells the platform at once (a notice over the log path); the platform replays each WAF version in the background, and the wrappers refuse only a `limit_req` below the floor and a change that would blind the platform's records, by the rules in `CLAUDE.md` "How the score works". A human defender's WAF version whose `deny` covers a customer address, or that can refuse and whose replay refused a benign request, counts one mistake and is put back to the version before it. | `training/defence/test_required_test.py`, `training/defence/test_terminal_reload_check.py`, `training/round/test_notices.py`, `test_reload_wrappers.py`, `test_analyst.py` |
-| Response proof | Detection and response are marked O or X for each lost objective, by the rules in `CLAUDE.md` "How the score works". | `domain/test_objectives.py`, `training/defence/test_response_proof.py`, `scoring/test_score.py` |
-| Request record | The edge on the infra VM records every request it passes or answers, with the WAF's answer, in `logs-edge-<slot>`; the judge reads the attacker's requests (free actions, the fall time, the replay's list, mission steps, the traffic view) there, and the platform reads no WAF access or error log. | `test_edge_record.py`, `seams/test_waf_log_unread.py`, `seams/test_elastic.py` |
-| Late judge | The score is `pending` until the judge's timer fires `CR_JUDGE_AFTER_SECONDS` after the round ends, once the end reads are done, the range's logs have reached the end (a line of kali's command record stamped after it is in Elasticsearch, or `CR_LOGS_WAIT_SECONDS` more have passed) and every terminal WAF version is replayed. | `training/round/test_catch_up_and_score.py`, `training/round/test_deadlines.py` |
+| Reload | A WAF or IDS reload goes live as nginx or Suricata reloads it and the box tells the platform at once (a notice over the log path); the platform replays the round's benign requests against each WAF version in the background for the mistakes, and the wrappers refuse only a `limit_req` below the floor and a change that would blind the platform's records, by the rules in `CLAUDE.md` "How the score works". A human defender's WAF version whose `deny` covers a customer address, or that can refuse and whose replay refused a benign request, counts one mistake and is put back to the version before it. | `training/defence/test_required_test.py`, `training/defence/test_terminal_reload_check.py`, `training/round/test_notices.py`, `test_reload_wrappers.py`, `test_analyst.py` |
+| Response proof | Each lost objective carries three facts: lost (the target's judge files), detected (an attack action of the round before the fall drew an alert that survives `expect`) and responded (before the fall a `deny` spent an origin those actions came from, or the WAF refused one of their requests live), by the Scoring rules at the top of `docs/DECISIONS.md` (user-orders #242). No attack request is replayed for it. | `domain/test_objectives.py`, `domain/test_objective_rules.py`, `domain/test_response_grid.py`, `training/defence/test_response_proof.py`, `scoring/test_score.py` |
+| Request record | The edge on the infra VM records every request it passes or answers, with the WAF's answer, in `logs-edge-<slot>`; the judge reads the attacker's requests (free actions, the fall time, the WAF's live refusals, mission steps, the traffic view) there, and the platform reads no WAF access or error log. | `test_edge_record.py`, `seams/test_waf_log_unread.py`, `seams/test_elastic.py` |
+| Late judge | The score is `pending` until the judge's timer fires `CR_JUDGE_AFTER_SECONDS` after the round ends, once the end reads are done, the range's logs have reached the end (a line of kali's command record stamped after it is in Elasticsearch, or `CR_LOGS_WAIT_SECONDS` more have passed) and every terminal WAF version is replayed for the mistakes. | `training/round/test_catch_up_and_score.py`, `training/round/test_deadlines.py` |
 | Customers on the infra VM | Benign traffic leaves from the infra VM, never from kali. | `seams/test_customers.py`, `seams/test_stack_plan.py`, `test_roles.py` |
 | New target secret each round | Each round starts by running the wargame's own `reset` file as root on the target; w1's sets new passwords for every account but the customers' and prints every account's hash, and that output is the snapshot the loot is compared with. The platform sets no password itself. | `scoring/test_judge_files.py`, `scoring/test_example_judges.py`, `test_w1_db_ephemeral.py`, `test/test_w1_loot.py` |
 | No per-case score | The per-case TP, FP, FN, TN score is gone (2026-11-29). | `domain/test_verdicts.py`, `scoring/test_score.py`, `front/` vitest |
@@ -194,17 +194,6 @@ Moving a version to `main` follows the `release` skill (user-orders #28).
 Found by the restructure review of 2026-12-20 (user-orders #242). Each item below names the wave of
 that restructure which fixes it, and holds a tag until it is fixed or deferred:
 
-- 6a, a loot fall timed outside its own attack actions: `losses.attempt_of` builds the attempts with
-  no `source_ip`, so `attribute()` at the submission ignores origins and can credit a free request
-  another origin sent after the objective's attack. On a copy of `losses.py` (a case from one origin
-  at 1-2 s, a free request from another at 3-4 s, the submission at 10 s with no kept answer) the
-  fall comes from the free request at 4 s while the attack actions hold only the case, so a response
-  between 2 and 4 s counts. Not run live. A fix moves fall times, and two Scoring rules in
-  `docs/DECISIONS.md` read two ways on it, so it waits for the user's ruling; a wave-4 commit
-  carries the fix once ruled.
-- 6b, the debrief correlated without the cases, went with the debrief in wave 3b: the user at
-  gate 1 ("복기제거") had `training/round/debrief.py` deleted, and the score's
-  `correlate.py`, which passes the cases, is the one caller of `DetectionIndex.of` left.
 - 6c, a press waits on another round's logs: `allocation.opened` calls `expire`, which closes an
   expired allocation with `close_allocation` on the press's own request thread, and its
   `finish_closing` runs `lifecycle.wait_for_logs`, up to `CR_JUDGE_AFTER_SECONDS` plus
@@ -219,21 +208,8 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
   not live. Fixed in wave 4, a failing test first.
 - 6e, the judge ignores a failed replay: `lifecycle.judge_late` calls `defence.versions_replayed`
   and judges whatever happened, and `versions_replayed` answers True even when the replay raised
-  (it only logs it), so the round is judged with no replay result for those versions, they cannot
-  earn a response, and nothing judges it again. Fixed in wave 4, a failing test first.
-- 6h, a target clock tens of ms behind drops the attack request from a check-judged loss: a
-  request's Action row is written only after its answer returns (`training/attack/actions.py`),
-  and when the target's check sees the change while the request is still in flight,
-  `scoring/losses.py` `lose_in_window` stores the loss's window around the earlier request, and
-  `domain/scoring/objectives.py` `attack_actions` trusts that stored window, so the request that
-  made the change and its alert are left out and detection reads X. Seen after the 12-16 clock
-  check in record 1948 (the target's commit 5-32 ms before the request's start in records 1888,
-  1922 and 1948); records 555 and 1540 lost w2's rogue-admin objective with no action credited for
-  the same reason with a larger lag (an IDS 9000201 alert fired on the real attack in both). A
-  scratch test on that record's timings reproduces it. Fixed in wave 4: a check-judged loss's span
-  is worked out at judge time from every recorded action, the loss time unchanged. The boot clock
-  check (`sandbox/stack_plan.py`) allows the score's whole 100 ms slack, so two VMs can sit 200 ms
-  apart; tightening it below the slack follows the range work of user-orders #226.
+  (it only logs it), so the round is judged with no replay result for those versions, they count
+  no mistake from it, and nothing judges it again. Fixed in wave 4, a failing test first.
 - 3r, a press never takes the idle ready range of another wargame whose count is above 0 (the
   "One Heat stack per allocation" rule in `docs/DECISIONS.md`), so one wargame opens at most the slots
   less the ranges the other wargames keep ready. With w1 and w2 at the default 1 on 4 slots, a 4th
@@ -281,6 +257,45 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
   (`점수 없는 게임의 복기 표시`). A delegated agent may not edit either file, so the orchestrating
   session does: line 7 becomes "The marks are feedback for the learner, not an evaluation:", line
   138 "on the result;", lines 281-282 "and the score says so.", and the two hook messages drop 복기.
+- `CLAUDE.md` "How the score works" still states the score before wave 4 (the replay of the attacker's
+  requests for the response mark, the per-objective attacking origins, r19 A1 and r21 A1). A delegated
+  agent may not edit `CLAUDE.md`, so the orchestrating session replaces that section, about 1,830
+  words, with the text below, which states the Scoring rules at the top of `docs/DECISIONS.md` as of
+  2026-12-21:
+
+  > ## How the score works
+  >
+  > The score is three facts for each objective the red team took, shown on the result with no points and no
+  > sum (2026-12-03, 2026-12-08, user-orders #242): lost, detected, responded. The result lists the lost
+  > objectives first, then the kept ones, in the order the wargame's document writes them.
+  >
+  > - Lost: the target's own judge files decide, never the platform. A looted objective falls when its data
+  >   left: the end of the attack request or tool run whose kept answer held the submitted values, else the
+  >   end of the last attack before the submission the WAF did not refuse with a 403, 429 or 503, else the
+  >   submission. A `check` objective falls at its commit time.
+  > - The attack actions are one set for the round: every action from an attacker origin that started before
+  >   the fall (100 ms after it for a `check` loss).
+  > - Detected: one of them drew an alert that survives `expect`. The sensor reads the leg in front of the
+  >   WAF, so an IDS alert on a refused request counts; the edge's record of the WAF's own 403 is no alert.
+  > - Responded: before the fall, a `deny` in a WAF version the defender reloaded spent an origin those
+  >   actions came from, at the moment it went live, or the WAF refused one of their requests live
+  >   (ModSecurity with the engine On, or nginx `deny`). `limit_req` and the IDS never count. The time from
+  >   the first attack action to the first response is shown in whole seconds, rounded up, never under 1.
+  >
+  > The mistakes are unchanged: the platform replays the round's benign requests against each WAF version a
+  > human defender reloads; a version whose `deny` covers a customer, or that can refuse and refused a benign
+  > request, counts one mistake and is put back. The third ends the round as `defender_failed`, and every
+  > objective not yet lost is lost as a `penalty`, shown as the platform's rule. Until the judge has waited
+  > `CR_JUDGE_AFTER_SECONDS` and for the range's logs, the score is `pending`. The rules in full are the Scoring
+  > and Defence rules at the top of `docs/DECISIONS.md`.
+
+## Closed on 2026-12-21 (restructure wave 4, user-orders #242)
+
+| Item | What was wrong | Fix or ruling | Live check |
+|---|---|---|---|
+| 6a loot fall outside its attack actions | `attribute()` at the submission ignored origins and could time a loot fall by another origin's later free request while the attack actions held only the objective's own case, so a response between the two counted. | The attack actions are now every action from any attacker origin before the fall (the user's answer "1 어" to the three-fact proposal), so the action that times a fall is always among them; fall times are unchanged. `domain/test_objective_rules.py` holds the case (a fall at 4 s from another origin's free request; a `deny` at 2.5 s is O, 2 s). | Not run live. |
+| 6b debrief correlated without the cases | | Went with the debrief in wave 3b (the user at gate 1: "복기제거"). | |
+| 6h a target clock behind drops the request from a `check` loss | The stored window of a `check` loss left out a request that started a few ms after the target's commit stamp (record 1948, 5-32 ms). | A `check` loss's attack actions are read at judge time from every action that started up to 100 ms after the change, the slack the boot clock check allows; the stored `earliest` and `latest` are no longer read. Records 555 and 1540 had a larger lag that was never measured; a clock past the boot check is the clock work of user-orders #226. | Not run live. |
 
 ## Closed on 2026-12-01
 

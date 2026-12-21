@@ -9,7 +9,7 @@ import yaml
 
 from cr.config import ElasticConfig
 from sandbox import crs
-from telemetry import edge_log, elastic
+from telemetry import elastic
 
 ROOT = Path(__file__).resolve().parents[2]
 EDGE = ROOT / "deploy/roles/infra/edge.conf"
@@ -120,27 +120,23 @@ def test_the_edge_records_the_waf_s_upstream_header_and_keeps_it_from_the_client
         "the edge takes the address the connection came from, the origin kali sent from, never a header")
 
 
-@pytest.mark.parametrize(("status", "waf", "site", "refused", "upstream", "limited"), [
-    (200, "200", "200", False, True, False),
-    (403, "403", "403", False, True, False),
-    (403, "403", "", True, False, False),
-    (403, "403", "200", True, True, False),
-    (400, "400", "", True, False, False),
-    (400, "", "", True, False, False),
-    (429, "429", "", False, False, True),
-    (503, "503", "", False, False, True),
-    (503, "503", "503", False, True, False),
-    (301, "", "", False, False, False),
+@pytest.mark.parametrize(("status", "waf", "site", "refused"), [
+    (200, "200", "200", False),
+    (403, "403", "403", False),
+    (403, "403", "", True),
+    (403, "403", "200", True),
+    (400, "400", "", True),
+    (400, "", "", True),
+    (429, "429", "", False),
+    (503, "503", "", False),
+    (503, "503", "503", False),
+    (301, "", "", False),
 ])
-def test_an_edge_record_tells_the_waf_s_and_the_edge_s_own_answers_from_the_site_s(status, waf, site, refused,
-                                                                                    upstream, limited):
+def test_an_edge_record_tells_the_waf_s_and_the_edge_s_own_answers_from_the_site_s(status, waf, site, refused):
     document = recorded(status, waf=waf, site=site)
     record = elastic.access_record("e1", document)
-    request = edge_log.OriginRequest(id="e1", at=record["at"], ip=ORIGIN, method="GET", host=record["host"],
-                                     path="/posts/?q=1", status=record["status"], upstream=record["upstream"])
 
-    assert (record["status"], record["refused"], record["upstream"], request.limited) == (
-        status, refused, upstream, limited)
+    assert (record["status"], record["refused"]) == (status, refused)
     assert record["refused"] == crs.refused_by_waf(status, site), "the live record and the replay judge alike"
     assert bool(elastic.normalize("e1", document)) is refused
 

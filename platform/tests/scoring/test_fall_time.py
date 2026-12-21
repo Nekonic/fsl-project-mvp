@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from domain.scoring.fall import BY_ACTION, BY_ANSWER, BY_SUBMISSION, Answer
-from domain.types import RESPONSE_ORIGIN, RESPONSE_VERSION, ResponseRecord, SentRequest
+from domain.types import RESPONSE_ORIGIN, RESPONSE_VERSION, DetectionRecord, ResponseRecord, SentRequest
 from scoring import baseline as baselines
 from scoring import losses
 from scoring import score as service
@@ -48,16 +48,17 @@ def test_the_loss_is_timed_by_the_tool_run_whose_output_held_the_values(w1_targe
         DUMP_ENDED, SUBMITTED, BY_ANSWER, "run-1")
 
 
-def test_round_1628_a_waf_version_and_a_deny_after_the_data_left_are_no_response(w1_target):
+def test_round_1628_a_waf_refusal_and_a_deny_after_the_data_left_are_no_response(w1_target):
     run = sqlmap()
     refused = rounds.action("refused", WAF_ON + timedelta(seconds=5), source_ip=ORIGIN)
     found, _ = looted(w1_target, [Answer(run.marker, DUMP_ENDED, frozenset({"admin"}))], [run, refused])
-    responses = [ResponseRecord(at=WAF_ON, kind=RESPONSE_VERSION, version=2, replayed=frozenset({"run-1"}),
-                                refused=frozenset({"run-1"})),
+    responses = [ResponseRecord(at=WAF_ON, kind=RESPONSE_VERSION, version=2),
                  ResponseRecord(at=WAF_ON + timedelta(seconds=20), kind=RESPONSE_ORIGIN, source_ip=ORIGIN,
                                 by="deny")]
+    refusal = DetectionRecord("r1", WAF_ON + timedelta(seconds=5), ORIGIN, "refused", "waf", "949110",
+                              "Inbound Anomaly Score Exceeded", blocked=True)
 
-    [lost] = service.score(found, [run, refused], [], responses=responses).shown()["objectives"]["lost"]
+    [lost] = service.score(found, [run, refused], [refusal], responses=responses).shown()["objectives"]["lost"]
 
     assert (lost["responded"], lost["response_seconds"], lost["responded_by"]) == (False, None, None)
     assert "missed" not in lost

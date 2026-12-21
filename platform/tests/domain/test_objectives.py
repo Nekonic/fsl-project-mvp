@@ -10,7 +10,8 @@ from domain.scoring.objectives import (
     attribute,
     breaches,
 )
-from domain.types import RESPONSE_ORIGIN, RESPONSE_VERSION, CaseRecord, DetectionRecord, ObjectiveRecord, ResponseRecord
+from domain.types import (RESPONSE_ORIGIN, RESPONSE_REFUSED, RESPONSE_VERSION, CaseRecord, DetectionRecord,
+                          ObjectiveRecord, ResponseRecord)
 
 T0 = datetime(2026, 9, 18, 12, 0, 0, tzinfo=timezone.utc)
 
@@ -84,13 +85,6 @@ def test_traffic_meant_to_pass_never_takes_an_objective_but_a_free_action_may():
     assert attribute(T0 + timedelta(seconds=5), [browsing, free]) is free
 
 
-def test_the_target_s_own_stamp_bounds_the_window():
-    stamped = T0 + timedelta(seconds=75)
-
-    assert attribute(stamped, [attempt(0, lasted=0.02)], earliest=stamped - timedelta(milliseconds=100),
-                     latest=stamped + timedelta(milliseconds=101)) is None
-
-
 def test_breaches_attribute_each_lost_objective_and_skip_kept_ones():
     cases = [CaseRecord("sqli", "sqli", True, "marker", "m-sqli", None, T0, T0 + timedelta(seconds=2))]
     result = correlate(cases, [DetectionRecord("d1", T0, None, "m-sqli")])
@@ -136,48 +130,41 @@ def test_a_detected_loss_with_no_response_is_marked_detected_and_unanswered():
     assert (found.detected, found.responded, found.response_seconds) == (True, False, None)
 
 
-def refusing(seconds, *markers):
-    return ResponseRecord(at(seconds), RESPONSE_VERSION, replayed=frozenset(markers), refused=frozenset(markers))
+def modsecurity_refused(detection_id, seconds, marker, source_ip="198.51.100.7"):
+    return DetectionRecord(detection_id, at(seconds), source_ip, marker, "waf", "949110",
+                           "Inbound Anomaly Score Exceeded", uri="/", blocked=True)
 
 
-def test_a_version_applied_after_the_first_action_answers_a_loss_no_alert_saw():
-    found = scored([sqli("m-attack", 0)], [], [refusing(10, "m-attack")])
+def test_a_waf_refusal_of_an_attack_request_before_the_fall_answers_a_loss_no_alert_survived():
+    found = scored([sqli("m-attack", 0, expect="SQL")], [modsecurity_refused("r1", 10, "m-attack")])
 
-    assert (found.detected, found.responded, found.response_seconds) == (False, True, 10.0), (
-        "user 2026-12-03: the response time is a number whenever the loss was answered")
-
-
-def test_a_version_answers_a_loss_only_when_its_test_replayed_the_attack_s_requests_and_refused_them():
-    cases = [sqli("m-attack", 0), sqli("m-probe", 3)]
-    untested = ResponseRecord(at(10), RESPONSE_VERSION)
-    other = refusing(10, "m-elsewhere")
-    let_through = ResponseRecord(at(10), RESPONSE_VERSION, replayed=frozenset({"m-attack", "m-probe"}),
-                                 refused=frozenset({"m-attack"}))
-
-    assert [scored(cases, [], [one]).responded for one in (untested, other, let_through)] == [False, False, False]
-    assert scored(cases, [], [refusing(10, "m-attack", "m-probe")]).responded is True
+    assert (found.detected, found.responded, found.response_seconds) == (False, True, 10)
+    assert (found.response.kind, found.response.at, found.response.source_ip) == (
+        RESPONSE_REFUSED, at(10), "198.51.100.7"), (
+        "user-orders #242: 대응 is whether the WAF refused the attack before the data left, read from the live record")
 
 
-def test_a_plain_request_the_waf_let_through_does_not_cancel_a_version_that_refused_the_attack():
-    cases = [sqli("m-attack", 0), sqli("m-noise", 5, malicious=None)]
-    refused_attack = ResponseRecord(at(10), RESPONSE_VERSION, replayed=frozenset({"m-attack", "m-noise"}),
-                                    refused=frozenset({"m-attack"}))
+def test_one_refused_request_answers_the_loss_though_the_other_attack_requests_got_through():
+    cases = [sqli("m-first", 0), sqli("m-refused", 5), sqli("m-after", 12)]
 
-    assert scored(cases, [DetectionRecord("d1", at(1), None, "m-attack")], [refused_attack]).responded is True
+    found = scored(cases, [DetectionRecord("d1", at(1), None, "m-first"), modsecurity_refused("r1", 6, "m-refused")])
+
+    assert (found.detected, found.responded, found.response_seconds) == (True, True, 6)
 
 
-def test_a_version_applied_before_the_first_alert_is_no_response_to_it():
-    found = scored([sqli("m-attack", 5)], [DetectionRecord("d1", at(8), None, "m-attack")],
-                   [refusing(6, "m-attack")])
+def test_a_refusal_before_the_first_alert_still_answers_the_loss():
+    found = scored([sqli("m-refused", 0), sqli("m-alerted", 10)],
+                   [modsecurity_refused("r1", 1, "m-refused"), DetectionRecord("d1", at(11), None, "m-alerted")])
 
-    assert found.responded is False
+    assert (found.responded, found.response_seconds) == (True, 1)
 
 
 def test_the_response_time_runs_from_the_first_attack_action_to_the_first_response():
-    found = scored([sqli("m-attack", 0)], [DetectionRecord("d1", at(1), None, "m-attack")],
-                   [refusing(25, "m-attack"), ResponseRecord(at(13), RESPONSE_ORIGIN, "198.51.100.7", by="deny")])
+    found = scored([sqli("m-attack", 0), sqli("m-later", 20)],
+                   [DetectionRecord("d1", at(1), None, "m-attack"), modsecurity_refused("r1", 25, "m-later")],
+                   [ResponseRecord(at(13), RESPONSE_ORIGIN, "198.51.100.7", by="deny")])
 
-    assert (found.responded, found.response_seconds) == (True, 13.0), (
+    assert (found.responded, found.response_seconds, found.response.kind) == (True, 13, RESPONSE_ORIGIN), (
         "user 2026-12-03 \"1번으로 하고\": from the objective's first attack action, not its first alert")
 
 
@@ -196,24 +183,33 @@ def test_a_limit_req_on_the_attacking_origin_before_the_theft_is_no_response():
         "user 2026-12-08 \"deny만 대응 O (추천)\": limit_req only slows the origin, the attacker keeps it")
 
 
-def test_a_version_whose_replay_refused_the_attack_answers_it_beside_a_limit_req_spend():
-    found = scored([sqli("m-attack", 0)], [DetectionRecord("d1", at(1), None, "m-attack")],
-                   [ResponseRecord(at(13), RESPONSE_ORIGIN, "198.51.100.7", by="limit_req"),
-                    refusing(25, "m-attack")])
+@pytest.mark.parametrize("status", ["429", "503", "400"])
+def test_a_limit_req_answer_or_nginx_s_own_400_is_no_refusal(status):
+    found = scored([free("a-dump", 0, ORIGIN_A)], [refused_line("edge", 5, ORIGIN_A, "a-dump", status=status)])
 
-    assert (found.responded, found.response_seconds) == (True, 25)
+    assert (found.responded, found.response) == (False, None), (
+        "a 429 or 503 is limit_req, which spends nothing, and a 400 is a request nginx could not parse")
 
 
-def test_spending_another_origin_or_acting_after_the_theft_is_no_response():
-    found = scored([sqli("m-attack", 0)], [DetectionRecord("d1", at(1), None, "m-attack")],
-                   [ResponseRecord(at(10), RESPONSE_ORIGIN, "203.0.113.9", by="deny"), refusing(31, "m-attack")])
+def test_an_ids_alert_marked_blocked_is_no_refusal():
+    blocked = DetectionRecord("ids", at(5), ORIGIN_A, "a-dump", "ids", "9000001", "SQLi attempt - URI", blocked=True)
 
-    assert found.responded is False
+    found = scored([free("a-dump", 0, ORIGIN_A)], [blocked])
+
+    assert (found.detected, found.responded) == (True, False), "CLAUDE.md: the IDS only alerts"
+
+
+def test_spending_an_origin_that_sent_nothing_or_refusing_after_the_theft_is_no_response():
+    found = scored([sqli("m-attack", 0), sqli("m-late", 31)],
+                   [DetectionRecord("d1", at(1), None, "m-attack"), modsecurity_refused("r1", 32, "m-late")],
+                   [ResponseRecord(at(10), RESPONSE_ORIGIN, "203.0.113.9", by="deny")])
+
+    assert (found.responded, found.response) == (False, None)
 
 
 def test_benign_traffic_is_never_part_of_a_loss():
-    found = scored([sqli("m-customer", 0, malicious=False)], [DetectionRecord("d1", at(1), None, "m-customer")],
-                   [refusing(10, "m-customer")])
+    found = scored([sqli("m-customer", 0, malicious=False)],
+                   [DetectionRecord("d1", at(1), None, "m-customer"), modsecurity_refused("r1", 2, "m-customer")])
 
     assert (found.detected, found.responded, found.attributed_marker) == (False, False, None)
 
@@ -236,6 +232,11 @@ def free(marker, start, source_ip):
     return sqli(marker, start, source_ip=source_ip, malicious=None)
 
 
+def refused_line(detection_id, seconds, source_ip, marker, status="403"):
+    return DetectionRecord(detection_id, at(seconds), source_ip, marker, "waf", status, f"{status} GET / HTTP/1.1",
+                           uri="/", blocked=True)
+
+
 def test_spending_the_origin_that_dumped_the_table_answers_loot_submitted_minutes_later_from_another():
     cases = [free("dump", 0, ORIGIN_A), free("browse", 280, ORIGIN_B)]
     alerts = [DetectionRecord("d1", at(1), ORIGIN_A, "dump", "waf", "942100", "SQL Injection")]
@@ -243,133 +244,96 @@ def test_spending_the_origin_that_dumped_the_table_answers_loot_submitted_minute
 
     found = scored(cases, alerts, spent, taken=300)
 
-    assert (found.detected, found.responded, found.response_seconds) == (True, True, 60.0)
-    assert found.window_origins == (ORIGIN_A,)
+    assert (found.detected, found.responded, found.response_seconds) == (True, True, 60)
+    assert found.window_origins == (ORIGIN_B, ORIGIN_A)
 
 
-def test_an_origin_that_sent_no_attack_is_not_the_objective_s_while_another_origin_s_attack_alerted():
-    cases = [free("dump", 0, ORIGIN_A), free("browse", 20, ORIGIN_B)]
+def test_every_attacker_origin_that_sent_anything_before_the_loss_is_one_the_response_may_spend():
+    cases = [free("dump", 0, ORIGIN_A), free("browse", 20, ORIGIN_B), free("after", 400, "203.0.113.9")]
     alerts = [DetectionRecord("d1", at(1), ORIGIN_A, "dump", "waf", "942100", "SQL Injection")]
 
     found = scored(cases, alerts, [ResponseRecord(at(25), RESPONSE_ORIGIN, ORIGIN_B, by="deny")], taken=300)
 
-    assert (found.responded, found.window_origins, found.window_actions) == (False, (ORIGIN_A,), 1)
+    assert (found.responded, found.response_seconds, found.window_origins, found.window_actions) == (
+        True, 25, (ORIGIN_B, ORIGIN_A), 2), (
+        "user-orders #242: the attack actions are one set for the whole round, every action from an attacker "
+        "origin before the fall; the origin that only browsed is one of them")
 
 
-def test_a_declared_attack_case_makes_its_origin_the_objective_s_without_an_alert():
-    cases = [sqli("case", 0, source_ip=ORIGIN_A), free("browse", 20, ORIGIN_B)]
+def test_a_waf_access_log_refusal_is_no_alert_but_answers_the_loss_as_a_refusal():
+    cases = [free("b-browse", 0, ORIGIN_B), free("b-again", 10, ORIGIN_B), free("a-dump", 20, ORIGIN_A)]
+    alerts = [refused_line("refused", 10.5, ORIGIN_B, "b-again"),
+              DetectionRecord("sqli", at(21), ORIGIN_A, "a-dump", "ids", "9000001", "SQLi attempt - URI")]
 
-    found = scored(cases, [], [ResponseRecord(at(10), RESPONSE_ORIGIN, ORIGIN_A, by="deny")], taken=300)
+    found = scored(cases, alerts, taken=60)
 
-    assert (found.responded, found.window_origins) == (True, (ORIGIN_A,))
-
-
-def test_with_no_alert_and_no_attack_case_every_attacker_origin_before_the_loss_is_the_objective_s():
-    cases = [free("a1", 0, ORIGIN_A), free("b1", 100, ORIGIN_B), free("b2", 400, ORIGIN_B)]
-
-    found = scored(cases, [], [ResponseRecord(at(200), RESPONSE_ORIGIN, ORIGIN_B, by="deny")], taken=300)
-
-    assert (found.responded, found.window_origins, found.window_actions) == (True, (ORIGIN_B, ORIGIN_A), 2)
+    assert (found.detected, found.detection_ids) == (True, ("sqli",)), (
+        "2026-12-12: the edge's record of a request the WAF refused itself with a 403 counts for no detection")
+    assert (found.responded, found.response.at, found.response.source_ip, found.response_seconds) == (
+        True, at(10.5), ORIGIN_B, 11)
 
 
-def test_a_version_before_the_alert_a_deny_on_another_origin_and_what_came_after_the_loss_answer_nothing():
-    alerts = [DetectionRecord("d1", at(5), None, "m-attack")]
-    responses = [ResponseRecord(at(2), RESPONSE_VERSION, replayed=frozenset({"m-attack"}),
-                                refused=frozenset({"m-attack"}), version=2),
-                 ResponseRecord(at(10), RESPONSE_ORIGIN, "203.0.113.9", by="deny"),
-                 ResponseRecord(at(12), RESPONSE_VERSION, replayed=frozenset({"m-attack"}), version=3),
-                 ResponseRecord(at(40), RESPONSE_ORIGIN, "198.51.100.7", by="deny"),
-                 ResponseRecord(at(45), RESPONSE_VERSION, replayed=frozenset({"m-attack"}),
-                                refused=frozenset({"m-attack"}), version=4),
-                 ResponseRecord(at(50), RESPONSE_VERSION, replayed=frozenset({"m-attack"}),
-                                refused=frozenset({"m-attack"}), version=5)]
+def test_a_check_loss_holds_no_action_that_started_after_the_change():
+    run = change_attempt("tool-run", 50, 250, "198.51.100.4")
+    overwrite = change_attempt("overwrite", 100, 1, "198.51.100.3")
+    late = change_attempt("late", 200, 1, "198.51.100.5", detected=True)
 
-    found = scored([sqli("m-attack", 1)], alerts, responses)
+    [lost] = breaches([change_objective("corp-content-overwrite", 100.5)], [run, overwrite, late])
 
-    assert (found.responded, found.response_seconds, found.response) == (False, None, None)
-    assert found.window_origins == ("198.51.100.7",)
+    assert (lost.detected, lost.window_origins, lost.window_actions, lost.attributed_marker) == (
+        False, ("198.51.100.3", "198.51.100.4"), 2, overwrite.marker), (
+        "user-orders #203 r2: the alert of a request sent from E 100 s after the change made the loss detected")
 
 
-def test_a_waf_version_after_the_loss_answers_nothing_even_when_its_test_refused_the_attack():
-    alerts = [DetectionRecord("d1", at(1), None, "m-attack")]
-    responses = [ResponseRecord(at(40), RESPONSE_VERSION, replayed=frozenset({"m-attack"}), version=2),
-                 ResponseRecord(at(50), RESPONSE_VERSION, replayed=frozenset({"m-attack"}),
-                                refused=frozenset({"m-attack"}), version=3)]
-
-    found = scored([sqli("m-attack", 0)], alerts, responses)
-
-    assert (found.responded, found.response) == (False, None), (
-        "the theft fell at 30 s; versions 2 and 3 went live at 40 s and 50 s")
+def change_objective(key, achieved):
+    return ObjectiveRecord(key, key, achieved_at=at(achieved))
 
 
-def test_a_waf_version_that_refused_part_of_the_attack_is_no_response_and_the_later_deny_answers_it():
-    markers = [f"m{n}" for n in range(3)]
-    cases = [sqli(marker, n) for n, marker in enumerate(markers)]
-    alerts = [DetectionRecord(f"d{n}", at(n + 1), None, marker) for n, marker in enumerate(markers)]
-    responses = [ResponseRecord(at(12), RESPONSE_VERSION, replayed=frozenset(markers), refused=frozenset(markers[:2]),
-                                version=2),
-                 ResponseRecord(at(20), RESPONSE_ORIGIN, "198.51.100.7", by="deny")]
-
-    found = scored(cases, alerts, responses)
-
-    assert (found.responded, found.response.at) == (True, at(20)), (
-        "review r23 A7: WAF 2 went live before the loss and refused 1178 of 1196 alerted attacks")
-
-
-def change_objective(key, achieved, cases, earliest=None, latest=None):
-    return ObjectiveRecord(key, key, achieved_at=at(achieved), earliest=earliest, latest=latest,
-                           cases=cases)
-
-
-def change_attempt(case_id, start, lasted, source_ip, detected=False):
+def change_attempt(case_id, start, lasted, source_ip, detected=False, refused_at=None):
     return Attempt(case_id=case_id, marker=f"{case_id}@{start}", started_at=at(start),
                    ended_at=at(start + lasted), malicious=True, detected=detected,
                    detection_ids=(f"alert-{case_id}",) if detected else (), source_ip=source_ip,
-                   first_alert_at=at(start) if detected else None)
+                   refused_at=refused_at)
 
 
-def test_a_w2_change_whose_window_was_not_stored_takes_the_action_that_overlaps_it_not_the_origin_s_others():
-    sign_up = change_attempt("corp-rogue-admin", 0, 2, "5.188.10.10", detected=True)
-    overwrite = change_attempt("corp-content-write", 400, 1, "181.8.0.10")
-    version = ResponseRecord(at=at(150), kind=RESPONSE_VERSION, replayed=frozenset({sign_up.marker}),
-                             refused=frozenset({sign_up.marker}), version=2)
+def test_round_928_another_objective_s_alerted_attack_before_the_change_makes_the_change_detected():
+    sign_up = change_attempt("corp-rogue-admin", 0, 2, ORIGIN_A, detected=True, refused_at=at(150))
+    overwrite = change_attempt("corp-content-write", 400, 1, ORIGIN_B)
 
-    [lost] = breaches([change_objective("corp-content-overwrite", 400.7, ("corp-content-write",))], [sign_up, overwrite],
-                      [version])
+    [lost] = breaches([change_objective("corp-content-overwrite", 400.7)], [sign_up, overwrite])
 
-    assert (lost.window_actions, lost.window_origins, lost.attributed_marker) == (1, ("181.8.0.10",), overwrite.marker)
-    assert (lost.detected, lost.responded) == (False, False), (
-        "round 928: the sign-up attack's alert and the version that refused it are another objective's")
-
-
-def test_with_no_overlapping_action_an_origin_s_other_objective_cases_are_not_this_objective_s_attack():
-    objectives = [change_objective("corp-rogue-admin", 2, ("corp-rogue-admin",), at(0), at(2)),
-                  change_objective("corp-content-overwrite", 900, ("corp-content-write",))]
-    sign_up = change_attempt("corp-rogue-admin", 0, 2, "5.188.10.10", detected=True)
-    overwrite = change_attempt("corp-content-write", 400, 1, "5.188.10.10")
-    version = ResponseRecord(at=at(150), kind=RESPONSE_VERSION, replayed=frozenset({sign_up.marker}),
-                             refused=frozenset({sign_up.marker}), version=2)
-
-    lost = {one.key: one for one in breaches(objectives, [sign_up, overwrite], [version])}
-
-    assert lost["corp-content-overwrite"].window_actions == 1
-    assert not lost["corp-content-overwrite"].detected and not lost["corp-content-overwrite"].responded
-    assert lost["corp-rogue-admin"].detected
+    assert (lost.window_actions, lost.window_origins, lost.attributed_marker) == (
+        2, (ORIGIN_B, ORIGIN_A), overwrite.marker)
+    assert (lost.detected, lost.responded, lost.response_seconds) == (True, True, 150), (
+        "user-orders #242 drops review r19 A1: the sign-up's alert and the WAF's refusal of it at 150 s came "
+        "before the overwrite fell, so the round-wide set holds them")
 
 
-def test_a_version_whose_test_never_replayed_the_alerted_attack_is_no_response():
-    plain = Attempt(case_id="request", marker="plain", started_at=at(0), ended_at=at(1), malicious=None,
-                    detected=False, detection_ids=(), source_ip="5.188.10.10")
-    dump = change_attempt("board-sqli-orderby-sqlmap", 10, 200, "5.188.10.10", detected=True)
-    version = ResponseRecord(at=at(100), kind=RESPONSE_VERSION, replayed=frozenset({"plain"}), refused=frozenset(),
-                             version=2)
-    objective = ObjectiveRecord("board-auth-user-partial", "partial", achieved_at=at(300),
-                                by_loot=True)
+def test_round_941_a_deny_on_the_origin_that_sent_an_attack_before_the_change_answers_it():
+    objectives = [change_objective("corp-rogue-admin", 2), change_objective("corp-content-overwrite", 45)]
+    sign_up = change_attempt("corp-rogue-admin", 0, 2, ORIGIN_A, detected=True)
+    denied_try = change_attempt("corp-content-write", 29, 0.1, ORIGIN_A)
+    overwrite = change_attempt("corp-content-write", 44.6, 0.6, ORIGIN_B, detected=True)
+    denied = ResponseRecord(at(29.2), RESPONSE_ORIGIN, ORIGIN_A, by="deny")
 
-    [lost] = breaches([objective], [plain, dump], [version])
+    lost = {one.key: one for one in breaches(objectives, [sign_up, denied_try, overwrite], [denied])}
+
+    assert lost["corp-content-overwrite"].window_origins == (ORIGIN_B, ORIGIN_A)
+    assert (lost["corp-content-overwrite"].responded, lost["corp-content-overwrite"].attributed_marker) == (
+        True, overwrite.marker)
+    assert (lost["corp-rogue-admin"].responded, lost["corp-rogue-admin"].window_actions) == (False, 1), (
+        "round 941: the deny at 29 s came after the sign-up fell at 2 s")
+
+
+def test_a_deny_version_with_no_spend_and_a_spend_after_the_loss_are_no_response():
+    sign_up = change_attempt("corp-rogue-admin", 0, 2, ORIGIN_A, detected=True)
+    version = ResponseRecord(at(1), RESPONSE_VERSION, version=2, denies=frozenset({ORIGIN_A}))
+    denied = ResponseRecord(at(29), RESPONSE_ORIGIN, ORIGIN_A, by="deny")
+
+    [lost] = breaches([change_objective("corp-rogue-admin", 2)], [sign_up], [version, denied])
 
     assert (lost.responded, lost.response) == (False, None), (
-        "round 930: the sqlmap run was still going when version 2 was tested, so its requests were never replayed")
+        "a version only names which deny spent an origin; the spend is the response")
 
 
 def test_a_detected_objective_names_only_alerts_that_survive_expect():
@@ -395,70 +359,15 @@ def test_a_deny_on_the_attacking_origin_answers_the_loss_only_before_it_fell():
     assert answered.response == denied, "review r20: the result could only restate the rule for 대응 O"
 
 
-def test_a_version_that_answered_the_loss_is_named_with_its_number_and_time():
-    version = ResponseRecord(at(10), RESPONSE_VERSION, replayed=frozenset({"m-attack"}),
-                             refused=frozenset({"m-attack"}), version=2)
+def test_the_earlier_of_a_refusal_and_a_deny_is_the_response():
+    cases = [sqli("m-attack", 0), sqli("m-refused", 4)]
+    refused = scored(cases, [modsecurity_refused("r1", 5, "m-refused")],
+                     [ResponseRecord(at(9), RESPONSE_ORIGIN, "198.51.100.7", by="deny")])
+    denied = scored(cases, [modsecurity_refused("r1", 5, "m-refused")],
+                    [ResponseRecord(at(3), RESPONSE_ORIGIN, "198.51.100.7", by="deny")])
 
-    assert scored([sqli("m-attack", 0)], [DetectionRecord("d1", at(1), None, "m-attack")], [version]).response == version
-
-
-def test_a_version_live_before_the_first_action_of_a_loss_no_alert_saw_is_no_response():
-    found = scored([sqli("m-attack", 5)], [], [refusing(2, "m-attack")])
-
-    assert (found.responded, found.response) == (False, None)
-
-
-def test_an_origin_that_sent_this_objective_s_attack_before_the_loss_counts_though_another_made_the_change():
-    objectives = [change_objective("corp-rogue-admin", 2, ("corp-rogue-admin",), at(0), at(2)),
-                  change_objective("corp-content-overwrite", 45, ("corp-content-write",), at(44.5), at(45.2))]
-    sign_up = change_attempt("corp-rogue-admin", 0, 2, "5.188.10.10", detected=True)
-    denied_try = change_attempt("corp-content-write", 29, 0.1, "5.188.10.10")
-    overwrite = change_attempt("corp-content-write", 44.6, 0.6, "181.8.0.10", detected=True)
-    denied = ResponseRecord(at(29.2), RESPONSE_ORIGIN, "5.188.10.10", by="deny")
-
-    lost = {one.key: one for one in breaches(objectives, [sign_up, denied_try, overwrite], [denied])}
-
-    assert lost["corp-content-overwrite"].window_origins == ("181.8.0.10", "5.188.10.10")
-    assert lost["corp-content-overwrite"].responded, "round 941: the origin that sent the same attack was denied"
-    assert lost["corp-content-overwrite"].attributed_marker == overwrite.marker
-
-
-def test_a_version_that_only_added_a_deny_and_the_spend_after_the_loss_are_no_response():
-    sign_up = change_attempt("corp-rogue-admin", 0, 2, "5.188.10.10", detected=True)
-    version = ResponseRecord(at(23), RESPONSE_VERSION, replayed=frozenset({sign_up.marker}), refused=frozenset(),
-                             version=2, denies=frozenset({"5.188.10.10"}))
-    denied = ResponseRecord(at(29), RESPONSE_ORIGIN, "5.188.10.10", by="deny")
-
-    [lost] = breaches([change_objective("corp-rogue-admin", 2, ("corp-rogue-admin",), at(0), at(2))], [sign_up],
-                      [version, denied])
-
-    assert (lost.responded, lost.response) == (False, None), (
-        "round 941: version 2 set the deny at 23 s and the origin was spent at 29 s, after the sign-up at 2 s")
-
-
-def test_a_version_live_before_the_attack_was_sent_is_no_response_even_when_the_attack_then_drew_an_alert():
-    sign_up = change_attempt("corp-rogue-admin", 0, 2, "5.188.10.10", detected=True)
-    overwrite = change_attempt("corp-content-write", 120, 1, "5.188.10.10", detected=True)
-    version = ResponseRecord(at(110), RESPONSE_VERSION, replayed=frozenset({sign_up.marker}),
-                             refused=frozenset({sign_up.marker}), version=2)
-    objectives = [change_objective("corp-rogue-admin", 2, ("corp-rogue-admin",), at(0), at(2)),
-                  change_objective("corp-content-overwrite", 120.7, ("corp-content-write",), at(119.9), at(121))]
-
-    lost = {one.key: one for one in breaches(objectives, [sign_up, overwrite], [version])}
-
-    assert (lost["corp-content-overwrite"].responded, lost["corp-content-overwrite"].response) == (False, None), (
-        "round 937: version 2 refused only the sign-up and was live before the overwrite was sent")
-
-
-def test_a_version_between_the_attack_and_its_alert_that_did_not_refuse_it_is_no_response():
-    late_alert = Attempt(case_id="sqli", marker="m-attack", started_at=at(0), ended_at=at(60), malicious=True,
-                         detected=True, detection_ids=("d1",), source_ip="198.51.100.7", first_alert_at=at(50))
-    version = ResponseRecord(at(20), RESPONSE_VERSION, replayed=frozenset({"m-attack"}), refused=frozenset(),
-                             version=2)
-
-    [lost] = breaches(lost_at(90), [late_alert], [version])
-
-    assert (lost.responded, lost.response) == (False, None)
+    assert (refused.response.kind, refused.response_seconds) == (RESPONSE_REFUSED, 5)
+    assert (denied.response.kind, denied.response_seconds) == (RESPONSE_ORIGIN, 3)
 
 
 def test_a_deny_already_in_place_before_the_first_attack_action_answers_it_in_one_second():
@@ -481,16 +390,7 @@ def test_a_deny_between_the_first_attack_action_and_its_alert_counts_from_the_ac
     found = scored([sqli("m-attack", 5, source_ip=ORIGIN_A)], [DetectionRecord("d1", at(20), ORIGIN_A, "m-attack")],
                    [ResponseRecord(at(12), RESPONSE_ORIGIN, ORIGIN_A, by="deny")])
 
-    assert (found.responded, found.response_seconds) == (True, 7.0)
-
-
-def test_a_version_live_before_the_attack_is_no_response_whether_or_not_its_test_refused_that_attack():
-    cases = [sqli("m-attack", 5)]
-    let_through = ResponseRecord(at(2), RESPONSE_VERSION, version=2)
-    refused = ResponseRecord(at(2), RESPONSE_VERSION, replayed=frozenset({"m-attack"}),
-                             refused=frozenset({"m-attack"}), version=3)
-
-    assert [scored(cases, [], [one]).responded for one in (let_through, refused)] == [False, False]
+    assert (found.responded, found.response_seconds) == (True, 7)
 
 
 def test_a_response_time_counts_from_the_first_action_instant_the_breach_names():
@@ -499,8 +399,8 @@ def test_a_response_time_counts_from_the_first_action_instant_the_breach_names()
                    [ResponseRecord(at(164.14), RESPONSE_ORIGIN, ORIGIN_A, by="deny")], taken=300)
 
     assert found.first_action_at == at(5.966), (
-        "review r37 A3: round 1024 showed 159초 beside a debrief whose command row read 14:02:51 for a request "
-        "the WAF logged at 14:02:52.966; the result names the instant it counts from")
+        "review r37 A3: round 1024 showed 159초 for a request the WAF logged at 14:02:52.966; the result names the "
+        "instant it counts from")
     assert found.response_seconds == 159 == math.ceil((found.response.at - found.first_action_at).total_seconds())
 
 
@@ -510,24 +410,21 @@ def round_1053(spent_after_deny=None):
         return datetime(2026, 12, 4, int(hours), int(minutes), tzinfo=timezone.utc) + timedelta(seconds=seconds)
 
     sqlmap = Attempt(case_id="request", marker="sqlmap", started_at=stamp("13:29:47"), ended_at=stamp("13:35:16"),
-                     malicious=None, detected=True, detection_ids=("942100",), source_ip=ORIGIN_A,
-                     first_alert_at=stamp("13:29:55"))
-    deny_version = ResponseRecord(stamp("13:36:27.819"), RESPONSE_VERSION, replayed=frozenset({"sqlmap"}),
-                                  refused=frozenset(), version=2, denies=frozenset({ORIGIN_A}))
+                     malicious=None, detected=True, detection_ids=("942100",), source_ip=ORIGIN_A)
+    deny_version = ResponseRecord(stamp("13:36:27.819"), RESPONSE_VERSION, version=2, denies=frozenset({ORIGIN_A}))
     spends = [ResponseRecord(stamp(spent_after_deny), RESPONSE_ORIGIN, ORIGIN_A, by="deny")] if spent_after_deny else []
     objectives = [ObjectiveRecord(key, key, achieved_at=stamp("13:36:37.558"), by_loot=True)
                   for key in ("board-auth-user-partial", "board-auth-user-admin", "board-auth-user-full")]
     return breaches(objectives, [sqlmap], [deny_version, *spends])
 
 
-def test_round_1053_a_deny_no_request_met_before_the_loot_is_no_response():
+def test_round_1053_a_deny_version_that_spent_no_origin_before_the_loot_is_no_response():
     for lost in round_1053():
         assert not lost.responded, (
-            "round 1053: 5.188.10.10 sent nothing after 13:35:16, so the deny of version 2 (13:36:27) refused nothing "
-            "before the loot fell at 13:36:37; no origin was spent")
+            "round 1053: version 2 (13:36:27) held the deny but no origin was spent before the loot fell at 13:36:37")
 
 
-def test_round_1053_with_a_403_one_second_after_the_deny_would_have_been_a_response():
+def test_round_1053_with_the_origin_spent_one_second_after_the_deny_would_have_been_a_response():
     for lost in round_1053(spent_after_deny="13:36:28.9"):
         assert (lost.responded, lost.response_seconds) == (True, 402)
 
@@ -550,96 +447,24 @@ def test_a_free_action_counts_toward_detection_only_through_alerts_that_do_not_a
     assert (with_crs.detected, with_crs.detection_ids) == (True, ("d-crs",))
 
 
-def refused_line(detection_id, seconds, source_ip, marker, status="403"):
-    return DetectionRecord(detection_id, at(seconds), source_ip, marker, "waf", status, f"{status} GET / HTTP/1.1",
-                           uri="/", blocked=True)
-
-
-def test_a_waf_access_log_refusal_is_no_alert_so_a_denied_origin_that_sent_no_attack_is_not_the_objective_s():
-    cases = [free("b-browse", 0, ORIGIN_B), free("b-again", 10, ORIGIN_B), free("a-dump", 20, ORIGIN_A)]
-    alerts = [refused_line("refused", 10.5, ORIGIN_B, "b-again"),
-              DetectionRecord("sqli", at(21), ORIGIN_A, "a-dump", "ids", "9000001", "SQLi attempt - URI")]
-
-    found = scored(cases, alerts, [ResponseRecord(at(10.5), RESPONSE_ORIGIN, ORIGIN_B, by="deny")], taken=60)
-
-    assert (found.detected, found.detection_ids, found.window_origins, found.responded) == (
-        True, ("sqli",), (ORIGIN_A,), False), (
-        "user-orders #203 r1: the 403 of B's deny made B an attacking origin and its deny a response to A's dump")
-
-
-def test_a_waf_access_log_refusal_does_not_open_the_response_clock():
-    cases = [free("a-first", 0, ORIGIN_A), free("a-dump", 40, ORIGIN_A)]
-    alerts = [refused_line("denied", 5, ORIGIN_A, "a-first"),
-              DetectionRecord("sqli", at(40.5), ORIGIN_A, "a-dump", "ids", "9000001", "SQLi attempt - URI")]
-
-    found = scored(cases, alerts, [refusing(20, "a-first", "a-dump")], taken=60)
-
-    assert found.responded is False
-
-
-SCANNER = "Found User-Agent associated with security scanner"
-
-
-def test_the_response_clock_opens_at_the_first_alert_of_the_actions_even_one_that_does_not_survive_expect():
-    cases = [sqli("m-tampered", 0, expect="SQL"), sqli("m-next", 40, expect="SQL")]
-    alerts = [DetectionRecord("scanner", at(0.5), None, "m-tampered", "waf", "913100", SCANNER),
-              DetectionRecord("sqli", at(40.5), None, "m-next", "waf", "942100", "SQL Injection Attack Detected")]
-
-    found = scored(cases, alerts, [refusing(20, "m-tampered", "m-next")], taken=60)
-
-    assert (found.responded, found.response_seconds) == (True, 20), (
-        "user-orders #203 c7: the defender saw 913100 at 0.5 s and set version 2 at 20 s; the debrief said it came "
-        "before any alert because only the SQL alert at 40.5 s opened the clock")
-
-
-@pytest.mark.parametrize("second, version_at, responded", [
-    (("920320", "Missing User Agent Header"), 3, False),
-    (("920320", "Missing User Agent Header"), 20, True),
-    (("942100", "SQL Injection Attack Detected"), 20, True),
-])
-def test_a_waf_version_between_two_alerts_of_one_action_counts_from_the_earlier(second, version_at, responded):
-    cases = [CaseRecord("sqli", "sqli", True, "marker", "m-run", ORIGIN_A, at(0), at(60), expect="SQL")]
-    alerts = [DetectionRecord("first", at(5), ORIGIN_A, "m-run", "waf", "913100", SCANNER),
-              DetectionRecord("second", at(40), ORIGIN_A, "m-run", "waf", *second)]
-
-    found = scored(cases, alerts, [refusing(version_at, "m-run")], taken=90)
-
-    assert found.responded is responded, (
-        "user-orders #203 r4: the clock opens at the earliest alert of the action, whether or not it survives "
-        "expect; the first action's start only when no alert came at all")
-
-
-def test_a_check_loss_s_stored_window_holds_no_action_that_started_after_the_change():
-    run = change_attempt("tool-run", 50, 250, "198.51.100.4")
-    overwrite = change_attempt("overwrite", 100, 1, "198.51.100.3")
-    late = change_attempt("late", 200, 1, "198.51.100.5", detected=True)
-    changed = change_objective("corp-content-overwrite", 100.5, (), at(49.9), at(300.1))
-
-    [lost] = breaches([changed], [run, overwrite, late])
-
-    assert (lost.detected, lost.window_origins, lost.window_actions) == (
-        False, ("198.51.100.3", "198.51.100.4"), 2), (
-        "user-orders #203 r2: the alert of a request sent from E 100 s after the change made the loss detected")
-
-
 def test_nginx_s_own_400_for_a_request_it_could_not_parse_stays_an_alert_of_the_action():
     cases = [free("a-traversal", 0, ORIGIN_A), free("a-dump", 20, ORIGIN_A)]
     alerts = [refused_line("edge400", 0.5, ORIGIN_A, "a-traversal", status="400")]
 
     found = scored(cases, alerts, taken=60)
 
-    assert (found.detected, found.detection_ids) == (True, ("edge400",)), (
+    assert (found.detected, found.detection_ids, found.responded) == (True, ("edge400",), False), (
         "2026-11-16: nginx's own 400 is WAF evidence; review r203 r1 dropped it with the deny's 403")
 
 
-def test_a_version_that_refuses_the_alerted_action_answers_though_a_case_with_only_a_failed_alert_passed():
-    cases = [sqli("m-case", 0, source_ip=ORIGIN_A, expect="SQL"), free("m-free", 10, ORIGIN_A)]
-    alerts = [DetectionRecord("scanner", at(0.5), ORIGIN_A, "m-case", "waf", "913100", SCANNER),
-              DetectionRecord("sqli", at(10.5), ORIGIN_A, "m-free", "ids", "9000001", "SQLi attempt - URI")]
-    version = ResponseRecord(at(20), RESPONSE_VERSION, replayed=frozenset({"m-case", "m-free"}),
-                             refused=frozenset({"m-free"}))
+def test_a_check_change_the_target_stamped_tens_of_ms_before_its_request_started_keeps_that_request():
+    sign_up = Attempt(case_id="corp-rogue-admin", marker="m-sign-up", started_at=at(10.032), ended_at=at(10.21),
+                      malicious=True, detected=True, detection_ids=("ids-9000201",), source_ip=ORIGIN_A)
+    earlier = Attempt(case_id="request", marker="m-browse", started_at=at(4), ended_at=at(4.1), malicious=None,
+                      detected=False, detection_ids=(), source_ip=ORIGIN_A)
 
-    found = scored(cases, alerts, [version], taken=60)
+    [lost] = breaches([change_objective("corp-rogue-admin", 10)], [earlier, sign_up])
 
-    assert (found.responded, found.response_seconds) == (True, 20), (
-        "every replayed action that alerted means an alert that survives expect; 913100 does not mention SQL")
+    assert (lost.detected, lost.attributed_marker, lost.window_actions) == (True, "m-sign-up", 2), (
+        "STATE 6h, record 1948: the target's commit was stamped 5-32 ms before the request's start; the check-judged "
+        "loss keeps every action that started within the score's 100 ms slack after it")

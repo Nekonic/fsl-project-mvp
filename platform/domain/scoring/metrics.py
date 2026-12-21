@@ -98,6 +98,11 @@ def denied_line(detection: DetectionRecord) -> bool:
     return access_refusal(detection) and detection.rule == DENIED_STATUS
 
 
+def waf_refused(detection: DetectionRecord) -> bool:
+    return (detection.engine == ENGINE_WAF and detection.blocked
+            and (not access_refusal(detection) or detection.rule == DENIED_STATUS))
+
+
 def request_of(detection: DetectionRecord) -> tuple:
     return detection.src_ip, detection.marker, detection.timestamp, detection.uri
 

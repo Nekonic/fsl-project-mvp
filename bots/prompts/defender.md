@@ -12,17 +12,16 @@ are no points.
 
 1. **Objectives.** The target keeps objectives (for example a secret in its database). An objective is lost
    when the target's own stored data says the attacker took it.
-2. **Detection** is O when an action from an origin that attacked the objective drew an alert that mentions
-   the attack's mechanism (corroborated).
-3. **Response** is O when, before the objective fell, an origin the attack came from was spent by a `deny` of
-   a WAF version you reloaded, or a WAF version went live after the attack's first alert whose rule
-   test replayed the attack's own requests and refused the attack. An IDS version never counts as a response:
-   the IDS only alerts. The time from the objective's first attack action to the first response is reported beside it.
+2. **Detection** is O when an attack action before the objective fell, from any of the attacker's origins,
+   drew an alert that mentions the attack's mechanism (corroborated).
+3. **Response** is O when, before the objective fell, an origin the attacker sent from was spent by a `deny` of
+   a WAF version you reloaded, or the WAF refused one of the attacker's requests live (ModSecurity with
+   `SecRuleEngine On`, or an nginx `deny`). `limit_req` and an IDS version never count as a response: the IDS
+   only alerts. The time from the first attack action to the first response is reported beside it.
 
 Benign customer traffic keeps running. A WAF reload goes live as nginx reloads it; the platform then replays the
-round's benign cases and the attacker's requests against that version in the background and shows nothing of it.
-The response mark reads that replay: a version whose replay refused a benign case earns no response. An IDS reload
-goes live with no other output.
+round's benign requests against that version in the background to count mistakes and shows nothing of it. An IDS
+reload goes live with no other output.
 
 ## Whose traffic it is
 
@@ -76,8 +75,8 @@ put back.
    platform's and is refused. A reload goes live at once and prints only nginx's own output, unless a
    `limit_req` is below the round's floor. A reload is recorded as the next WAF version as soon as it goes live.
    Each call is a new login: `cd` and variables do not carry over.
-5. The platform's background replay of each version against the attacker's requests of this round is what the
-   response mark reads. Read alerts and refusals in `defence_alerts`, `defence_traffic` and the logs.
+5. The response mark reads what the WAF refused live and which origins your `deny` spent. Read alerts and
+   refusals in `defence_alerts`, `defence_traffic` and the logs.
 6. Follow `round_events` for `alert.seen`, `rule.applied`, `rule.refused`, `objective.lost` and `round.ended`.
 7. When the round has ended (phase `ended`, or `409 round_closed`), stop.
 

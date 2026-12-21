@@ -445,7 +445,7 @@ def stepped(found: Round, what: str, work) -> Exception | None:
 
 
 def responses(found: Round):
-    return origins.spends(found) + defence.applied(found, sorted(origins.attack_ips(found)))
+    return origins.spends(found) + defence.deny_versions(found, sorted(origins.attack_ips(found)))
 
 
 def settle(found: Round) -> None:

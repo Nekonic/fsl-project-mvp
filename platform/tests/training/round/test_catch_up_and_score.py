@@ -689,18 +689,15 @@ def test_a_dump_holding_the_hash_and_an_alert_on_it_lose_nothing_until_the_loot_
     assert ObjectiveLoss.objects.filter(round=running, key="board-auth-user-admin").exists()
 
 
-def test_a_response_is_an_origin_the_waf_spent_or_a_tested_version_the_defence_applied_never_a_give_up_or_the_setup(
+def test_the_responses_are_the_origins_a_deny_spent_and_every_terminal_waf_version_never_a_give_up_or_the_setup(
         running):
     denied, given_up = list(running.origins.all())[:2]
     at = timezone.now()
     Origin.objects.filter(pk=denied.pk).update(spent_at=at, spent_by="deny")
     Origin.objects.filter(pk=given_up.pk).update(spent_at=at, spent_by="player")
     head = RuleSet.objects.filter(round=running, engine="waf").order_by("-version").first()
-    passed = RuleTest.objects.create(round=running, engine="waf", sha="x", syntax_ok=True,
-                                     result={"passed": True, "actions": [{"marker": "m", "refused": True}]})
     RuleSet.objects.create(round=running, engine="waf", version=head.version + 1, files=head.files, sha="x",
-                           source="terminal", applied_at=at, reloaded=at.timestamp() - 5, tested=passed,
-                           same_as_tested=True)
+                           source="terminal", applied_at=at, reloaded=at.timestamp() - 5)
 
     shown = service.responses(running)
 
@@ -708,15 +705,14 @@ def test_a_response_is_an_origin_the_waf_spent_or_a_tested_version_the_defence_a
     assert [one.at for one in shown if one.kind == "version"] == [at - timedelta(seconds=5)]
 
 
-def test_a_tested_version_names_the_attacker_origins_its_files_deny(running):
+def test_a_terminal_version_names_the_attacker_origins_its_files_deny_whatever_its_replay_found(running):
     denied = list(running.origins.all())[0]
     head = RuleSet.objects.filter(round=running, engine="waf").order_by("-version").first()
-    passed = RuleTest.objects.create(round=running, engine="waf", sha="x", syntax_ok=True,
-                                     result={"passed": True, "actions": []})
+    failed = RuleTest.objects.create(round=running, engine="waf", sha="x", syntax_ok=True, result={"passed": False})
     files = {**head.files, "/etc/nginx/defence/http.conf": f"deny {denied.ip};\n"}
     at = timezone.now()
     RuleSet.objects.create(round=running, engine="waf", version=head.version + 1, files=files, sha="x",
-                           source="console", applied_at=at, tested=passed, same_as_tested=True)
+                           source="terminal", applied_at=at, tested=failed, same_as_tested=True)
 
     [version] = [one for one in service.responses(running) if one.kind == "version"]
 

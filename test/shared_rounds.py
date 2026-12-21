@@ -161,6 +161,7 @@ def w1_round(stack_is_up):
             plays.alerts_until(played, lambda listed: bool(plays.marked(listed, seen["marker"]))), seen["marker"])
         seen["response"] = plays.tune_waf(played, plays.appended(played, plays.CRS_EXCLUSIONS, plays.BOT_SEARCH_RULE,
                                                                    plays.RULE_ENGINE_ON))
+        seen["refused_before"] = plays.fired(played, CONTROL)
         seen["answered"] = plays.send(played, "GET", "/")
         time.sleep(REFUSED_AFTER_THE_ANSWER_S)
         seen["refused_after"] = plays.fired(played, CONTROL)

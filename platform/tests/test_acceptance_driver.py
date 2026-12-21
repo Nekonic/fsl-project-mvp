@@ -278,7 +278,7 @@ def isolation_round(*new_alerts) -> dict:
     return {"before_alerts": [], "after_alerts": [live, *new_alerts], "live": "0f3c9a"}
 
 
-@pytest.mark.parametrize("request_id", ["replay-41-0123456789abcdef", "check-0123456789ab"])
+@pytest.mark.parametrize("request_id", ["check-0123456789ab"])
 def test_rule_test_isolation_fails_when_a_reload_check_s_replayed_request_reaches_the_round_s_alerts(
         monkeypatch, driver, request_id):
     isolation = loaded(monkeypatch, RULE_TEST_ISOLATION)

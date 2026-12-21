@@ -50,8 +50,8 @@ acceptance check reads as "passed".
    comes from the customers' program, never from the attack player. A WAF
    reload in the terminal goes live and prints only nginx's own output
    (`plays.nginx_said_only`); the platform replays the round's benign cases
-   and the attacker's requests against that version in the background, and
-   the replay decides only whether the version earns a response. The one
+   against that version in the background, and the replay decides only
+   whether the version counts a mistake. The one
    refusal for what the files would block is a `limit_req` below the
    wargame's floor, refused before it goes live; apart from it the wrappers
    refuse a change that would blind the platform's records (`CLAUDE.md`, "How

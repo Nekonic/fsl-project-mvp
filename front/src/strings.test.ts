@@ -13,8 +13,8 @@ const FRONT_ONLY_ERRORS = [
   "timeout", "network", "unknown", "choices", "at_line",
 ];
 const UNREAD_UNTIL_DECIDED = [
-  "missed.origin_spent_after_loss", "missed.other_origin_spent", "missed.version_before_alert", "missed.version_after_loss", "missed.version_not_replayed",
-  "responded_by.origin_spent", "responded_by.waf_version",
+  "missed.origin_spent_after_loss",
+  "responded_by.origin_spent", "responded_by.waf_refused",
   "r23.responded_by.origin_spent.deny",
 ];
 

@@ -68,8 +68,8 @@ On the WAF, `analyst` can write the WAF files and run `sudo nginx -t`, `sudo ngi
 refusal for what the files would block is a `limit_req` below the round's floor, and a file that changes the
 platform's logging, includes another file or is not a regular file is refused too. It is recorded as the next WAF
 version as soon as the WAF's `waf-reload` notice reaches the platform, like a human's reload in the terminal. The
-platform then replays the round's benign cases and the attacker's requests against that version in the background,
-for the response mark, and shows nothing of it. A human defender's mistake is a WAF version of theirs whose `deny`
+platform then replays the round's benign requests against that version in the background, for the mistakes, and
+shows nothing of it. A human defender's mistake is a WAF version of theirs whose `deny`
 covers a customer's address, or that can refuse and whose replay refused a benign request; the platform puts that
 version back to the one before it. An AI defender is never counted and nothing of its is put back.
 

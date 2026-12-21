@@ -7,7 +7,7 @@ CANDIDATE = (
     'alert http any any -> any any (msg:"candidate catch-all"; '
     'flow:established,to_server; http.uri; content:"/"; sid:9009981; rev:1;)\n'
 )
-REPLAYED_MARKERS = ("check-", "replay-")
+REPLAYED_MARKERS = ("check-",)
 SETUP = plays.Setup(wargame="w1", title="Acceptance rule test isolation w1")
 
 

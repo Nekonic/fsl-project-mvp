@@ -5081,11 +5081,11 @@ components:
     ResponseEarnedKindEnum:
       enum:
       - origin_spent
-      - waf_version
+      - waf_refused
       type: string
       description: |-
         * `origin_spent` - origin_spent
-        * `waf_version` - waf_version
+        * `waf_refused` - waf_refused
     RevisedDocumentRequest:
       type: object
       properties:

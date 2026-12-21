@@ -17,6 +17,7 @@ ENGINES = (ENGINE_IDS, ENGINE_WAF)
 
 RESPONSE_ORIGIN = "origin"
 RESPONSE_VERSION = "version"
+RESPONSE_REFUSED = "refused"
 SPENT_BY_DENY = "deny"
 REFUSED_STATUSES = frozenset({403, 429, 503})
 
@@ -128,8 +129,6 @@ class ResponseRecord:
     at: datetime
     kind: str
     source_ip: str | None = None
-    replayed: frozenset[str] = frozenset()
-    refused: frozenset[str] = frozenset()
     version: int | None = None
     by: str | None = None
     denies: frozenset[str] = frozenset()
@@ -140,11 +139,8 @@ class ObjectiveRecord:
     key: str
     name: str
     achieved_at: datetime | None = None
-    earliest: datetime | None = None
-    latest: datetime | None = None
     by_loot: bool = False
     penalty: bool = False
-    cases: tuple[str, ...] = ()
     timed_marker: str | None = None
 
     @property

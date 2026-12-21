@@ -3,6 +3,7 @@ from datetime import timedelta
 import pytest
 from django.utils import timezone
 
+from domain.types import DetectionRecord
 from sandbox import crs
 from scoring.models import ObjectiveLoss
 from telemetry.models import Event
@@ -125,8 +126,7 @@ def test_a_reload_asked_for_with_a_defence_file_over_the_cap_is_answered_too_lar
     assert answer(cyber_range) == ["too_large", "most 200000", f"file {HTTP}"]
 
 
-def test_a_terminal_version_is_replayed_behind_and_carries_its_test_for_the_response_mark(w1_round, defender,
-                                                                                         cyber_range):
+def test_a_terminal_version_is_replayed_behind_and_carries_its_test(w1_round, defender, cyber_range):
     service.record_live_waf(w1_round, service.SETUP)
 
     head = reloaded(w1_round, cyber_range)
@@ -134,8 +134,7 @@ def test_a_terminal_version_is_replayed_behind_and_carries_its_test_for_the_resp
     head.refresh_from_db()
     made = RuleTest.objects.get(round=w1_round)
     assert (head.tested_id, head.same_as_tested, made.result["passed"]) == (made.pk, True, True)
-    [response] = service.applied(w1_round)
-    assert response.version == head.version, "response O still reads the version's replay test"
+    assert [one.version for one in service.deny_versions(w1_round)] == [head.version]
 
 
 def test_a_detection_only_version_whose_deny_covers_a_customer_counts_one_mistake_at_its_took_effect_without_reading_the_waf_log(
@@ -165,7 +164,26 @@ def test_a_blocking_version_whose_replay_refuses_a_benign_recording_counts_one_m
     assert (made.kind, made.version, made.addresses, made.at) == ("replay_refused", head.version, [], head.took_effect)
     assert made.cases == [{"case": "board-normal-search", "request": "GET /search/?q=hello"}], (
         "user-orders #210: 바로 차단하는 모드에서는 목업 날린거에서 죽으면 바로 깎이고")
-    assert service.applied(w1_round) == [], "the version that refused a customer's request earns no response"
+
+
+def test_a_version_that_counted_a_mistake_still_earns_a_response_when_the_waf_refused_an_attack_live(
+        w1_round, defender, cyber_range):
+    service.record_live_waf(w1_round, service.SETUP)
+    cyber_range.gateway.blocks = {NORMAL_SEARCH: "Inbound Anomaly Score Exceeded"}
+    head = reloaded(w1_round, cyber_range)
+    assert Mistake.objects.filter(round=w1_round, version=head.version).exists()
+    sent = head.took_effect + timedelta(seconds=2)
+    attack = rounds.case("board-sqli-search", sent, malicious=True, source_ip=ATTACKER)
+    refused = DetectionRecord("r1", sent + timedelta(milliseconds=20), ATTACKER, "board-sqli-search", "waf", "949110",
+                              "Inbound Anomaly Score Exceeded", blocked=True)
+    ObjectiveLoss.objects.create(round=w1_round, key="board-auth-user-admin", achieved_at=sent + timedelta(seconds=30))
+
+    [lost] = lifecycle.score_over(w1_round, [attack], [refused]).lost
+
+    assert (lost.key, lost.responded, lost.responded_by["kind"], lost.response_seconds) == (
+        "board-auth-user-admin", True, "waf_refused", 1), (
+        "user-orders #242: 대응 is whether the WAF refused the attack before the data left; the mistake the version "
+        "counted stays apart and does not take the response away")
 
 
 def test_a_detection_only_version_whose_replay_refuses_a_benign_recording_counts_nothing(w1_round, defender,
@@ -606,4 +624,5 @@ def test_the_judge_waits_for_a_busy_scratch_and_replays_every_terminal_version_b
 
     assert lifecycle.judge_late(found) is True
     assert waited == [(None, None)], "the judge dropped a replay that met a busy scratch"
-    assert RuleSet.objects.get(pk=head.pk).tested is not None, "response O reads the replay; the judge waits for it"
+    assert RuleSet.objects.get(pk=head.pk).tested is not None, "the mistakes read the replay; the judge waits for it"
+

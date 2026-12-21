@@ -1,25 +1,23 @@
 from datetime import datetime, timedelta, timezone
 
-from domain.scoring.objectives import Attempt, breaches
-from domain.types import RESPONSE_ORIGIN, RESPONSE_VERSION, ObjectiveRecord, ResponseRecord
+from domain.scoring.fall import BY_ACTION, fall_of
+from domain.scoring.objectives import Attempt, attribute, breaches
+from domain.types import RESPONSE_ORIGIN, ObjectiveRecord, ResponseRecord
 
 T0 = datetime(2026, 12, 11, 9, 0, 0, tzinfo=timezone.utc)
 ATTACKER = "5.188.10.10"
+OTHER = "181.8.0.10"
 
 
 def at(seconds):
     return T0 + timedelta(seconds=seconds)
 
 
-def action(marker, start, case_id="request", malicious=None, alerted=False, source_ip=ATTACKER, lasted=1.0):
+def action(marker, start, case_id="request", malicious=None, alerted=False, source_ip=ATTACKER, lasted=1.0,
+           refused_at=None):
     return Attempt(case_id=case_id, marker=marker, started_at=at(start), ended_at=at(start + lasted),
                    malicious=malicious, detected=alerted, detection_ids=(f"alert-{marker}",) if alerted else (),
-                   source_ip=source_ip, first_alert_at=at(start) if alerted else None)
-
-
-def version(seconds, number, replayed=(), refused=(), denies=()):
-    return ResponseRecord(at(seconds), RESPONSE_VERSION, replayed=frozenset(replayed), refused=frozenset(refused),
-                          version=number, denies=frozenset(denies))
+                   source_ip=source_ip, refused_at=refused_at)
 
 
 def deny(seconds, source_ip=ATTACKER):
@@ -27,10 +25,10 @@ def deny(seconds, source_ip=ATTACKER):
 
 
 def test_a_defender_failed_penalty_loss_is_neither_detected_nor_answered_whatever_the_round_held():
-    sqli = action("m-sqli", 0, case_id="sqli", malicious=True, alerted=True)
-    penalty = ObjectiveRecord("db", "db", achieved_at=at(30), penalty=True, cases=("sqli",))
+    sqli = action("m-sqli", 0, case_id="sqli", malicious=True, alerted=True, refused_at=at(12))
+    penalty = ObjectiveRecord("db", "db", achieved_at=at(30), penalty=True)
 
-    [lost] = breaches([penalty], [sqli], [deny(10), version(12, 2, {"m-sqli"}, {"m-sqli"})])
+    [lost] = breaches([penalty], [sqli], [deny(10)])
 
     assert lost.penalty
     assert (lost.detected, lost.responded, lost.response_seconds, lost.response) == (False, False, None, None), (
@@ -40,52 +38,24 @@ def test_a_defender_failed_penalty_loss_is_neither_detected_nor_answered_whateve
             lost.first_action_at) == (0, (), None, (), None)
 
 
-def loot(key="board-auth-user-partial", fell=30, cases=()):
-    return ObjectiveRecord(key, key, achieved_at=at(fell), by_loot=True, cases=cases)
+def loot(key="board-auth-user-partial", fell=30, timed_marker=None):
+    return ObjectiveRecord(key, key, achieved_at=at(fell), by_loot=True, timed_marker=timed_marker)
 
 
-def test_a_waf_version_whose_replay_held_only_free_requests_answers_the_loss_when_it_refused_any_one_of_them():
-    requests = [action("m-free-1", 0), action("m-free-2", 5)]
-
-    refusing_one = version(10, 2, {"m-free-1", "m-free-2"}, {"m-free-2"})
-
-    [refused_one] = breaches([loot()], requests, [refusing_one])
-    [refused_none] = breaches([loot()], requests, [version(10, 2, {"m-free-1", "m-free-2"})])
-
-    assert (refused_one.responded, refused_one.response_seconds, refused_one.response) == (True, 10, refusing_one), (
-        "CLAUDE.md: the WAF refused the attack among the replayed requests: any one when only free requests "
-        "were replayed")
-    assert refused_none.responded is False
-
-
-def test_with_no_alert_a_waf_version_answers_when_it_refused_every_replayed_case_attack_though_a_free_request_passed():
-    case = action("m-case", 0, case_id="board-sqli-orderby-sqlmap", malicious=True)
-    browse = action("m-free", 5)
-    refusing_the_case = version(10, 2, {"m-case", "m-free"}, {"m-case"})
-
-    [answered] = breaches([loot()], [case, browse], [refusing_the_case])
-    [let_through] = breaches([loot()], [case, browse], [version(10, 2, {"m-case", "m-free"}, {"m-free"})])
-
-    assert (answered.detected, answered.responded, answered.response) == (False, True, refusing_the_case), (
-        "CLAUDE.md: when none alerted, the WAF refused the attack when it refused every replayed case attack")
-    assert let_through.responded is False
-
-
-def test_a_case_several_objectives_name_stays_in_each_one_s_attack_actions_and_one_only_another_names_does_not():
-    sqlmap_case = ("board-sqli-orderby-sqlmap",)
-    objectives = [loot("board-auth-user-partial", cases=sqlmap_case), loot("board-auth-user-admin", cases=sqlmap_case),
-                  loot("board-auth-user-full", cases=sqlmap_case),
-                  ObjectiveRecord("board-xss-session", "board-xss-session", cases=("board-xss-script-tag-in-search",))]
+def test_every_loot_objective_holds_the_round_s_attack_actions_before_it_fell_and_names_the_one_that_took_it():
+    objectives = [loot("board-auth-user-partial", timed_marker="m-sqlmap"),
+                  loot("board-auth-user-admin", timed_marker="m-sqlmap"),
+                  loot("board-auth-user-full", timed_marker="m-sqlmap")]
     sqlmap = action("m-sqlmap", 0, case_id="board-sqli-orderby-sqlmap", malicious=True, alerted=True)
     xss = action("m-xss", 5, case_id="board-xss-script-tag-in-search", malicious=True)
 
     lost = breaches(objectives, [sqlmap, xss])
 
     assert [(one.key, one.window_actions, one.attributed_marker, one.detected) for one in lost] == [
-        ("board-auth-user-partial", 1, "m-sqlmap", True), ("board-auth-user-admin", 1, "m-sqlmap", True),
-        ("board-auth-user-full", 1, "m-sqlmap", True)], (
-        "review r19 A1: an action is never this objective's when another objective names its case and this one "
-        "does not; w1 names its four sqlmap cases under all three loot objectives")
+        ("board-auth-user-partial", 2, "m-sqlmap", True), ("board-auth-user-admin", 2, "m-sqlmap", True),
+        ("board-auth-user-full", 2, "m-sqlmap", True)], (
+        "user-orders #242 drops review r19 A1: the xss case another objective names is one of the round's attack "
+        "actions before the fall; the sqlmap run whose answer took the loot stays the one named")
 
 
 CUSTOMER = "10.20.0.31"
@@ -94,33 +64,36 @@ CUSTOMER = "10.20.0.31"
 def test_a_benign_request_overlapping_a_change_is_not_one_of_its_attack_actions():
     overwrite = action("m-overwrite", 44.6, case_id="corp-content-write", malicious=True, lasted=0.6)
     customer = action("m-customer", 44.95, case_id="corp-normal-read-post", malicious=False, alerted=True,
-                      source_ip=CUSTOMER, lasted=0.1)
-    change = ObjectiveRecord("corp-content-overwrite", "corp-content-overwrite", achieved_at=at(45),
-                             cases=("corp-content-write",))
+                      source_ip=CUSTOMER, lasted=0.1, refused_at=at(45))
+    change = ObjectiveRecord("corp-content-overwrite", "corp-content-overwrite", achieved_at=at(45))
 
     [lost] = breaches([change], [overwrite, customer])
 
-    assert (lost.window_actions, lost.window_origins, lost.attributed_marker, lost.detected) == (
-        1, (ATTACKER,), "m-overwrite", False), (
+    assert (lost.window_actions, lost.window_origins, lost.attributed_marker, lost.detected, lost.responded) == (
+        1, (ATTACKER,), "m-overwrite", False, False), (
         "CLAUDE.md: an objective's attack actions come from the round's attacker origins; a customer's benign "
-        "request and its alert are never one of them, even when it lands on the change")
+        "request, its alert and its refusal are never one of them, even when it lands on the change")
 
 
-def test_with_no_alert_a_version_whose_test_replayed_only_a_free_request_is_no_response():
-    case = action("m-case", 0, case_id="board-sqli-orderby-sqlmap", malicious=True)
-    browse = action("m-free", 5)
+def test_a_deny_no_origin_spent_before_the_loss_is_no_response():
+    sqli = action("m-sqli", 0, case_id="sqli", malicious=True, alerted=True, refused_at=at(31))
 
-    [lost] = breaches([loot()], [case, browse], [version(10, 2, {"m-free"})])
-
-    assert (lost.responded, lost.response) == (False, None), (
-        "with no alert the attack is the case attack, which version 2's test never replayed")
-
-
-def test_a_deny_no_request_met_a_version_that_refused_nothing_and_a_spend_after_the_loss_are_no_response():
-    sqli = action("m-sqli", 0, case_id="sqli", malicious=True, alerted=True)
-    responses = [version(5, 2, {"m-sqli"}, denies={ATTACKER}), version(10, 3, {"m-sqli"}),
-                 version(20, 4, {"m-sqli"}, denies={ATTACKER}), deny(40)]
-
-    [lost] = breaches([loot()], [sqli], responses)
+    [lost] = breaches([loot()], [sqli], [deny(40), deny(5, OTHER)])
 
     assert (lost.responded, lost.response_seconds, lost.response) == (False, None, None)
+
+
+def test_6a_the_action_that_times_a_loot_fall_is_always_one_of_the_objective_s_attack_actions():
+    case = action("m-case", 1, case_id="board-sqli-orderby-sqlmap", malicious=True)
+    other = action("m-free", 3, source_ip=OTHER)
+    submitted = at(10)
+
+    fall = fall_of(lambda held: True, frozenset({"admin"}), [], submitted, attribute(submitted, [case, other]))
+    [lost] = breaches([loot(fell=(fall.at - T0).total_seconds(), timed_marker=fall.marker)], [case, other],
+                      [deny(2.5)])
+
+    assert (fall.at, fall.by, fall.marker) == (at(4), BY_ACTION, "m-free"), "the fall time is unchanged"
+    assert (lost.window_actions, lost.window_origins, lost.attributed_marker) == (2, (OTHER, ATTACKER), "m-free")
+    assert (lost.responded, lost.response_seconds) == (True, 2), (
+        "STATE 6a: the fall came from another origin's free request at 4 s while the attack actions held only the "
+        "case; the round-wide set holds both, so the deny at 2.5 s is before the fall of an action it holds")

@@ -26,14 +26,9 @@ describe("console wording", () => {
     expect(allEntries().filter(([, text]) => text.includes("확인하지 않습니다") || text.includes("reload할 수 있습니다") || text.includes("reload로 적용")).map(([key]) => key)).toEqual([]);
   });
 
-  it("gives a missed response only what happened, with no rule clause about another case", () => {
-    expect(t("missed.version_before_alert", { at: "x", version: "1", eul: "을" })).not.toContain("기준으로");
-  });
-
   it("names a response O by what happened, with no rule restated, and a missed spend by the one mechanism it used", () => {
     expect(allEntries().filter(([, text]) => text.includes("막았거나")).map(([key]) => key)).toEqual([]);
     expect(t("missed.origin_spent_after_loss")).not.toContain("deny나 limit_req");
-    expect(t("missed.other_origin_spent")).not.toContain("deny나 limit_req");
   });
 
   it("explains no mechanism and points no sentence back at the screen being read", () => {
@@ -204,7 +199,7 @@ describe("console wording slop", () => {
 
   it("writes the short reason lines as 개조식, never in 합니다체", () => {
     const short = entries.filter(([key]) => SHORT_ITEM_PREFIXES.some((prefix) => key.startsWith(prefix)) || SHORT_ITEM_KEYS.includes(key));
-    expect(short.length).toBeGreaterThan(10);
+    expect(short.length).toBeGreaterThan(8);
     expect(short.filter(([, text]) => sentencesOf(text).some((sentence) => POLITE.test(sentence))).map(([key]) => key)).toEqual([]);
   });
 

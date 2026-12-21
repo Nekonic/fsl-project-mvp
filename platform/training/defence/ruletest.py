@@ -4,7 +4,6 @@ import base64
 import hashlib
 import io
 import json
-import secrets
 import logging
 import tarfile
 import threading
@@ -14,7 +13,6 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode
 
 from cr import errors
 from cr.config import SensorConfig, WafConfig
@@ -199,23 +197,12 @@ def probe_request(recording: Recording) -> dict:
     return {"marker": recording.marker, **request, "response": answered}
 
 
-def sent_request(marker: str, meta: Mapping[str, Any]) -> dict:
-    query = meta.get("query") or {}
-    path = meta["path"] + (("&" if "?" in meta["path"] else "?") + urlencode(dict(query)) if query else "")
-    return {"marker": marker, "method": meta["method"], "host": meta.get("host"), "path": path,
-            "headers": dict(meta.get("headers") or {}), "body": meta.get("body"), "response": None}
-
-
-def unseen_markers(attacks: Sequence[dict], test_id: int) -> dict[str, str]:
-    return {attack["marker"]: f"replay-{test_id}-{secrets.token_hex(8)}" for attack in attacks}
-
-
-def waf_replayed(files: Mapping[str, str], wired: Wired, recordings: Sequence[Recording], test_id: int,
-                 attacks: Sequence[dict] = ()) -> dict[str, dict]:
-    if not recordings and not attacks:
+def waf_replayed(files: Mapping[str, str], wired: Wired, recordings: Sequence[Recording],
+                 test_id: int) -> dict[str, dict]:
+    if not recordings:
         return {}
     return crs.scratch_test(dict(files), wired.gateway, wired.waf, test_id,
-                            [probe_request(recording) for recording in recordings] + list(attacks))
+                            [probe_request(recording) for recording in recordings])
 
 
 def waf_alerts(found: Mapping[str, dict]) -> list[DetectionRecord]:
@@ -241,12 +228,12 @@ def shown(table: verdicts.VerdictTable, requests: Mapping[str, dict] | None = No
 
 
 def failed(found: Sequence[dict]) -> dict:
-    return {"ok": False, "passed": False, "failed_benign": [], "untested_benign": [], "actions": [],
-            "errors": list(found), "cases": []}
+    return {"ok": False, "passed": False, "failed_benign": [], "untested_benign": [], "errors": list(found),
+            "cases": []}
 
 
 def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording], test_id: int,
-           round_id: int, attacks: Sequence[dict] = (), live: Sequence[DetectionRecord] = ()) -> dict:
+           round_id: int, live: Sequence[DetectionRecord] = ()) -> dict:
     tested = [recording for recording in recordings
               if verdicts.untested_reason(recording.probe(engine), engine) is None]
     benign = [recording for recording in tested if not recording.malicious]
@@ -257,15 +244,12 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
             alerts = ids_alerts(given, wired.sensors[0], tested, test_id)
         alerted = {alert.marker for alert in alerts}
         failed_benign = [recording.case for recording in benign if recording.marker in alerted]
-        actions = []
         refused = frozenset()
         requests = {}
     else:
-        unseen = unseen_markers(attacks, test_id)
         replaying = [recording for recording in tested if not recording.tool_case]
         with timed(round_id, engine, "replaying the recordings"):
-            replayed = waf_replayed(given, wired, replaying, test_id,
-                                    [{**attack, "marker": unseen[attack["marker"]]} for attack in attacks])
+            replayed = waf_replayed(given, wired, replaying, test_id)
         probed = {recording.marker for recording in replaying}
         read_live = {recording.marker for recording in tested if recording.tool_case}
         alerts = waf_alerts({marker: answer for marker, answer in replayed.items() if marker in probed}) + [
@@ -273,25 +257,22 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
         refused = frozenset(marker for marker in probed if replayed.get(marker, {}).get("refused"))
         failed_benign = [recording.case for recording in benign
                          if replayed.get(recording.marker, {}).get("refused")]
-        actions = [{"marker": marker, "refused": bool(replayed.get(unseen[attack["marker"]], {}).get("refused"))}
-                   for attack in attacks if not attack.get("body_missing")
-                   for marker in attack.get("markers") or [attack["marker"]]]
         requests = {recording.case: refused_request(recording) for recording in tested
                     if recording.marker in refused and recording.request.is_file()}
     table = verdicts.table([recording.probe(engine) for recording in recordings], alerts, engine, refused)
     return {"ok": True, "passed": not failed_benign and not untested_benign,
-            "failed_benign": failed_benign, "untested_benign": untested_benign, "actions": actions, "errors": [],
+            "failed_benign": failed_benign, "untested_benign": untested_benign, "errors": [],
             **shown(table, requests)}
 
 
 def outcome(files: Mapping[str, str], wired: Wired, recordings: Sequence[Recording], test_id: int,
-            round_id: int, attacks: Sequence[dict] = ()) -> dict:
+            round_id: int) -> dict:
     with timed(round_id, ENGINE_WAF, "checking the syntax"):
         found_errors = waf_errors(files, wired, test_id)
     if found_errors:
         return failed(found_errors)
     try:
-        return judged(ENGINE_WAF, files, wired, recordings, test_id, round_id, attacks)
+        return judged(ENGINE_WAF, files, wired, recordings, test_id, round_id)
     except crs.WafRefused as refused:
         return failed(refused_files(refused))
 
@@ -301,14 +282,13 @@ def forget_passed(wired: Wired) -> None:
     crs.forget_asked(wired.gateway, wired.waf)
 
 
-def run(found, player, given: Any, recordings: Sequence[Recording], wired: Wired,
-        attacks: Sequence[dict] = ()) -> RuleTest:
+def run(found, player, given: Any, recordings: Sequence[Recording], wired: Wired) -> RuleTest:
     with busy(found.allocation_id, ENGINE_WAF):
         files = files_of(given, wired)
         made = RuleTest.objects.create(round=found, player=player, engine=ENGINE_WAF, sha=files_sha(files),
                                        files=files)
         try:
-            result = outcome(files, wired, recordings, made.pk, found.pk, attacks)
+            result = outcome(files, wired, recordings, made.pk, found.pk)
         except BaseException:
             made.delete()
             raise

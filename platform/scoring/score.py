@@ -17,9 +17,9 @@ from scoring.models import ObjectiveLoss
 from training.models import Round
 
 ORIGIN_SPENT = "origin_spent"
-WAF_VERSION = "waf_version"
+WAF_REFUSED = "waf_refused"
 ORIGIN_GIVEN_UP = "player"
-RESPONSE_KINDS = (ORIGIN_SPENT, WAF_VERSION)
+RESPONSE_KINDS = (ORIGIN_SPENT, WAF_REFUSED)
 REFUSING_SPENDS = frozenset({"deny", "limit_req"})
 
 
@@ -78,9 +78,7 @@ def fell_at(objective: ObjectiveLoss) -> datetime | None:
 
 def record_of(tier: Mapping[str, Any], row: ObjectiveLoss | None, by_loot: bool) -> ObjectiveRecord:
     return ObjectiveRecord(key=tier["key"], name=tier["name"], achieved_at=row.achieved_at if row else None,
-                           earliest=row.earliest if row else None, latest=row.latest if row else None,
                            by_loot=by_loot, penalty=bool(row and row.penalty),
-                           cases=tuple((tier.get("rule") or {}).get("cases") or ()),
                            timed_marker=row.timed_marker if row else None)
 
 
@@ -111,10 +109,9 @@ def response_shown(response: ResponseRecord | None, responses: Sequence[Response
         return None
     spent = response.kind == RESPONSE_ORIGIN
     deny = deny_of(response, responses) if spent else None
-    return {"kind": ORIGIN_SPENT if spent else WAF_VERSION, "at": response.at.isoformat(),
-            "ip": response.source_ip if spent else None, "by": response.by if spent else None,
-            "version": (deny.version if deny else None) if spent else response.version,
-            "version_at": deny.at.isoformat() if deny else None}
+    return {"kind": ORIGIN_SPENT if spent else WAF_REFUSED, "at": response.at.isoformat(),
+            "ip": response.source_ip, "by": response.by if spent else None,
+            "version": deny.version if deny else None, "version_at": deny.at.isoformat() if deny else None}
 
 
 def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[DetectionRecord],

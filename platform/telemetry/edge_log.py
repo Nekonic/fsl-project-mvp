@@ -19,7 +19,6 @@ DENY = "deny"
 LIMIT_REQ = "limit_req"
 ORIGIN_MARKER = "log:"
 WHOLE_LOG_PAGE = 5000
-LIMITED_STATUSES = (429, 503)
 TAKEN_IN_OUT_OF_ORDER = timedelta(seconds=elastic.LATE_SECONDS)
 
 
@@ -34,11 +33,6 @@ class OriginRequest:
     took: float = 0.0
     status: int = 0
     logged: datetime | None = None
-    upstream: bool = True
-
-    @property
-    def limited(self) -> bool:
-        return self.status in LIMITED_STATUSES and not self.upstream
 
     @property
     def started(self) -> datetime:
@@ -151,7 +145,6 @@ def logged_rows(found: Round):
 def kept(request: OriginRequest, marker: str | None = None) -> dict:
     return {"id": request.id, "at": request.at.isoformat(), "ip": request.ip, "method": request.method,
             "host": request.host, "path": request.path, "took": request.took, "status": request.status,
-            "upstream": request.upstream,
             **({"logged": request.logged.isoformat()} if request.logged else {}),
             **({"marker": marker} if marker else {})}
 
@@ -160,8 +153,7 @@ def from_kept(row: Mapping[str, Any]) -> OriginRequest:
     return OriginRequest(id=row["id"], at=datetime.fromisoformat(row["at"]), ip=row["ip"], method=row["method"],
                          host=row.get("host"), path=row["path"], took=float(row.get("took") or 0),
                          status=int(row.get("status") or 0),
-                         logged=datetime.fromisoformat(row["logged"]) if row.get("logged") else None,
-                         upstream=bool(row.get("upstream", True)))
+                         logged=datetime.fromisoformat(row["logged"]) if row.get("logged") else None)
 
 
 def keep_requests(found: Round) -> None:
@@ -189,11 +181,6 @@ def marked_requests(found: Round) -> dict[str, tuple[OriginRequest, ...]]:
     if not Action.objects.filter(round=found).exclude(marker=None).exists():
         return {}
     return logged_requests(found)[1]
-
-
-def limited_markers(found: Round) -> frozenset[str]:
-    return frozenset(marker for marker, sent in marked_requests(found).items()
-                     if sent and all(request.limited for request in sent))
 
 
 def sent_by_its_action(row: Mapping[str, Any], known: Mapping[str, str | None]) -> bool:
@@ -229,7 +216,7 @@ def logged_requests(found: Round) -> tuple[tuple[OriginRequest, ...], dict[str, 
             continue
         request = OriginRequest(id=row["id"], at=at, ip=row["source_ip"], method=line[0], host=row.get("host"),
                                 path=line[1], took=row.get("took") or 0.0, status=row.get("status") or 0,
-                                logged=row.get("logged"), upstream=bool(row.get("upstream")))
+                                logged=row.get("logged"))
         if sent_by_its_action(row, known):
             marked.setdefault(row["marker"], []).append(request)
         else:

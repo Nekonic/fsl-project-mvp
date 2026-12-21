@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 from domain.scoring.fall import (
@@ -12,7 +13,7 @@ from domain.scoring.fall import (
     values_held,
 )
 from domain.scoring.objectives import Attempt, breaches
-from domain.types import RESPONSE_ORIGIN, RESPONSE_VERSION, ActionRecord, ObjectiveRecord, ResponseRecord, SentRequest
+from domain.types import RESPONSE_ORIGIN, ActionRecord, ObjectiveRecord, ResponseRecord, SentRequest
 
 UTC9 = timezone(timedelta(hours=9))
 ORIGIN = "5.188.10.108"
@@ -103,17 +104,15 @@ def round_1628(responses):
     run = sqlmap_run(clock(0, 33, 33), clock(0, 35, 12))
     answers = [Answer(run.marker, run.ended_at, frozenset({"admin", "jiwoo"}))]
     fall = fall_of(any_one, frozenset({"admin", "jiwoo"}), answers, clock(0, 36, 47))
-    refused = [sqlmap_run(clock(0, 35, 55), clock(0, 36, 40), "refused")]
+    refused = [replace(sqlmap_run(clock(0, 35, 55), clock(0, 36, 40), "refused"), refused_at=clock(0, 35, 56))]
     lost = ObjectiveRecord("board-auth-user-partial", "partial", achieved_at=fall.at, by_loot=True)
     return fall, breaches([lost], [run, *refused], responses)[0]
 
 
 def test_round_1628_a_block_after_the_data_left_is_no_response():
-    waf_on = ResponseRecord(at=clock(0, 35, 50), kind=RESPONSE_VERSION, version=2,
-                            replayed=frozenset({"run-1"}), refused=frozenset({"run-1"}))
     denied = ResponseRecord(at=clock(0, 36, 10), kind=RESPONSE_ORIGIN, source_ip=ORIGIN, by="deny")
 
-    fall, breach = round_1628([waf_on, denied])
+    fall, breach = round_1628([denied])
 
     assert fall.at == clock(0, 35, 12)
     assert (breach.responded, breach.response_seconds, breach.response) == (False, None, None)

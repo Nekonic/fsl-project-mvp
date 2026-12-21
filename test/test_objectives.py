@@ -26,14 +26,19 @@ def test_a_breach_is_scored_and_attributed_to_the_attack_that_took_it(w1_round):
     assert answered.status == 200 and answered.body["status"] not in (403, 429, 503), (
         f"the request sent after the WAF version was refused, so no attack after the version brought anything back: "
         f"{answered.text}")
+    assert w1_round["refused_before"]["status"] == 403, (
+        f"the SQLi case fired after the WAF version went live and before the answered request was not refused, so "
+        f"the response mark of a live refusal before the fall goes unchecked: {w1_round['refused_before']}")
     assert w1_round["refused_after"]["status"] == 403, (
         f"the SQLi case fired after the WAF version went through, so skipping a refused request goes unchecked: "
         f"{w1_round['refused_after']}")
     for breach in lost:
-        assert (breach["attributed_marker"], breach["detected"]) == (answered.body["marker"], True), (
+        assert (breach["attributed_marker"], breach["detected"], breach["responded"]) == (
+            answered.body["marker"], True, True), (
             f"after the WAF version the driver sent a request the WAF answered and then the SQLi case it refused, so "
             f"each breach must be tied to the answered request, the last attack before the loot that brought "
-            f"anything back, and detected through the first SQLi case's alerts; {breach['key']} carried {breach}"
+            f"anything back, detected through the first SQLi case's alerts and answered by the WAF's refusal of the "
+            f"SQLi case fired before it; {breach['key']} carried {breach}"
         )
         fell, submitted = (datetime.fromisoformat(breach[name]) for name in ("fell_at", "submitted_at"))
         assert breach["timed_by"] == "action" and fell < submitted, (

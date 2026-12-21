@@ -128,12 +128,3 @@ def test_a_request_from_an_origin_is_a_free_action_whatever_form_its_target_take
         found_requests = edge_log.origin_requests(found)
 
     assert [(one.method, one.path) for one in found_requests] == [(method, path)]
-
-
-def test_a_kept_request_keeps_whether_nginx_answered_it_itself_and_an_older_row_counts_as_answered_upstream():
-    limited = edge_log.OriginRequest(id="a1", at=START, ip=CURRENT, method="GET", host=None, path="/", status=429,
-                                    upstream=False)
-
-    assert edge_log.from_kept(edge_log.kept(limited)).limited
-    older = {key: value for key, value in edge_log.kept(limited).items() if key != "upstream"}
-    assert not edge_log.from_kept(older).limited, "a row kept before the flag existed is never left out of a replay"
