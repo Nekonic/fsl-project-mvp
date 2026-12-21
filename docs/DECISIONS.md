@@ -20900,3 +20900,24 @@ open.
 **Tests.** Failing first, in `platform/tests/test_guardrails.py`:
 `test_the_state_file_s_backlog_holds_no_standing_pointer_that_refuses_every_tag` reads the repo's own
 `docs/STATE.md` through `release.backlog_items` and finds no item naming the `release` skill. No tag was pushed.
+
+## 2026-12-22 — `bin/facts` reads the settings from the running platform container
+
+**Wrong.** `bin/facts` printed "none of CR_PVP_TIME_LIMIT_SECONDS, CR_JUDGE_AFTER_SECONDS, CR_LOGS_WAIT_SECONDS,
+CR_READ_IN_BACKGROUND set" while the platform ran with `CR_READ_IN_BACKGROUND=1`. It grepped the four names in
+`/opt/cr/openstack.env` and `/opt/cr/.env` on the VM, but `compose.yaml` sets `CR_READ_IN_BACKGROUND: "1"` in the
+platform service's own `environment:`, which neither file holds; and a name in `/opt/cr/.env` reaches the container
+only where `compose.yaml` writes `${NAME}`, which none of the other three has, so that file could show a setting the
+platform never had.
+
+**Now.** Over the same ssh call `bin/facts` reads the environment of the running `cr-platform` container with
+`sudo -n docker inspect` (as `bin/platform-rebuild` runs docker there), filters it on the VM to the four names, so no
+other variable leaves the VM, and prints each as `NAME=value (cr-platform)`. When the container cannot be read
+(stopped, or `sudo` asks for a password) it prints `unknown (the cr-platform container's environment was not read)`
+instead of claiming that none is set. The env files are no longer read: whatever they set that reaches the platform
+is in the container's environment, from the container's last start.
+
+**Tests.** Failing first, in `platform/tests/test_guardrails.py`, each running the remote command in a local `sh` with
+`git` and `sudo` stand-ins: `test_facts_reads_the_settings_from_the_running_platform_container_where_compose_sets_them`
+(the container's environment holds `CR_READ_IN_BACKGROUND=1` and a variable not named; only the named one is shown)
+and `test_facts_says_the_settings_are_unknown_when_the_platform_container_cannot_be_read`. Not run against the VM.
