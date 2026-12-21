@@ -271,7 +271,7 @@ class Replace:
             "create_beside": None, "hand_over": None, "wait_for_api": None, "retire": None,
             "takeover_of": rebuild.Takeover("old-server", "old-port", "new-port", "fip-1", "mgmt-port"),
             "take_over": None, "point_floating_ip": None, "reattach": None, "bring_back": False,
-            "wake_writers": None, "delete_stack": None,
+            "wake_writers": None, "delete_stack": None, "warm_role_images": None,
         }.items():
             monkeypatch.setattr(rebuild, name, step(name, result))
         monkeypatch.setattr(rebuild, "standing_name", lambda stack, run=None: "cr-platform")
@@ -290,6 +290,8 @@ def test_a_replace_backs_up_a_quiet_store_makes_the_new_vm_beside_the_old_and_de
 
     replace.run()
 
+    assert replace.steps.index("warm_role_images") < replace.steps.index("stop_writers"), (
+        "the old platform keeps serving while the role images boot on Nova")
     assert replace.steps[replace.steps.index("stop_writers"):] == [
         "stop_writers", "back_up", "store_to_restore", "reserved_floating_ip", "stack_arguments", "create_beside",
         "takeover_of", "take_over", "wait", "hand_over", "wait_for_api", "retire"]

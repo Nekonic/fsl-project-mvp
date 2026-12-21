@@ -1049,6 +1049,7 @@ class Resumed:
                             lambda host, password, key, store, sideload=None: self.calls.append(("hand_over", store)))
         monkeypatch.setattr(module, "wait_for_api", lambda address: self.calls.append("api"))
         monkeypatch.setattr(module, "carry_range_settings", lambda host, cloud: self.calls.append("range"))
+        monkeypatch.setattr(module, "warm_role_images", lambda cloud: self.calls.append("warm"))
         monkeypatch.setattr(module, "back_up",
                             lambda host, keep=1, kind=module.POSTGRES: self.calls.append(("back_up", kind)) or kept)
 
@@ -1058,7 +1059,7 @@ class Resumed:
 
 
 def test_a_platform_that_answers_and_took_its_hand_over_is_left_alone(monkeypatch, tmp_path):
-    assert Resumed(rebuild(), monkeypatch, tmp_path, answers=True, done=True).resume() == ["ssh", "range", "api"]
+    assert Resumed(rebuild(), monkeypatch, tmp_path, answers=True, done=True).resume() == ["ssh", "warm", "range", "api"]
 
 
 def test_a_platform_that_answers_without_its_password_line_gets_the_hand_over_again(monkeypatch, tmp_path):
@@ -1068,8 +1069,8 @@ def test_a_platform_that_answers_without_its_password_line_gets_the_hand_over_ag
     kept.write_bytes(b"PGDMP the store this VM holds")
     calls = Resumed(module, monkeypatch, tmp_path, answers=True, done=False, holds=module.POSTGRES, kept=kept).resume()
 
-    assert calls == ["ssh", "start", ("key", True, False), ("back_up", "postgres"), ("hand_over", None), "range",
-                     "api"], (
+    assert calls == ["ssh", "start", ("key", True, False), ("back_up", "postgres"), ("hand_over", None), "warm",
+                     "range", "api"], (
         "a container started before the password line went away still answers; the range build "
         "then fails, so the answer alone does not mean the hand-over was taken")
 
@@ -1078,11 +1079,11 @@ def test_a_stack_whose_platform_never_took_its_hand_over_gets_it_instead_of_a_tw
         monkeypatch, tmp_path):
     calls = Resumed(rebuild(), monkeypatch, tmp_path, done=False).resume()
 
-    assert calls == ["ssh", ("key", False, True), ("hand_over", None), "range", "api"]
+    assert calls == ["ssh", ("key", False, True), ("hand_over", None), "warm", "range", "api"]
 
 
 def test_a_platform_that_took_its_hand_over_and_is_still_booting_is_waited_for(monkeypatch, tmp_path):
-    assert Resumed(rebuild(), monkeypatch, tmp_path, done=True).resume() == ["ssh", "range", "api"]
+    assert Resumed(rebuild(), monkeypatch, tmp_path, done=True).resume() == ["ssh", "warm", "range", "api"]
 
 
 def test_a_hand_over_redone_on_a_vm_that_holds_a_store_takes_the_key_from_it(monkeypatch, tmp_path):
@@ -1092,8 +1093,8 @@ def test_a_hand_over_redone_on_a_vm_that_holds_a_store_takes_the_key_from_it(mon
     kept.write_bytes(b"PGDMP the store this VM holds")
     calls = Resumed(module, monkeypatch, tmp_path, done=False, holds=module.POSTGRES, kept=kept).resume()
 
-    assert calls == ["ssh", "start", ("key", True, False), ("back_up", "postgres"), ("hand_over", None), "range",
-                     "api"], (
+    assert calls == ["ssh", "start", ("key", True, False), ("back_up", "postgres"), ("hand_over", None), "warm",
+                     "range", "api"], (
         "the store's container may be stopped; the key is taken from it with docker exec, and a store that "
         "holds rows stays where it is"
     )
@@ -1110,8 +1111,8 @@ def test_a_hand_over_redone_on_a_vm_whose_postgresql_store_holds_no_rows_restore
 
     calls = resumed.resume()
 
-    assert calls == ["ssh", "start", ("key", True, False), ("back_up", "postgres"), ("hand_over", newest), "range",
-                     "api"], (
+    assert calls == ["ssh", "start", ("key", True, False), ("back_up", "postgres"), ("hand_over", newest), "warm",
+                     "range", "api"], (
         "a new VM's first boot ran compose up, so its PostgreSQL store exists and holds only what migrations make; "
         "the hand-over cut short left it there, and the backup taken before the replace is the only copy")
     assert f"restoring {newest}" in capsys.readouterr().out
@@ -1192,6 +1193,123 @@ def test_a_plain_up_whose_cloud_yaml_matches_the_platform_recreates_nothing(monk
     assert settings.read_text() == before and platform.recreated == []
 
 
+WARMED = {"kali": "cr-kali-bake7", "waf": "cr-waf-bake9", "infra": "cr-infra-bake4"}
+
+
+class Nova:
+    def __init__(self, polls, left=(), faults=None):
+        self.ran, self.polls, self.left, self.faults, self.made = [], iter(polls), list(left), faults or {}, {}
+
+    def __call__(self, argv, stdin=None, check=True):
+        self.ran.append(argv)
+        if argv[1:3] == ["server", "create"]:
+            ident = f"id-{argv[-1]}"
+            self.made[argv[-1].rsplit("-", 1)[1]] = ident
+            return subprocess.CompletedProcess(argv, 0, f"{ident}\n".encode(), b"")
+        if argv[1:3] == ["server", "list"]:
+            if not self.made:
+                rows = [{"ID": ident, "Name": name, "Status": "ACTIVE"} for ident, name in self.left]
+            else:
+                states = next(self.polls)
+                rows = [{"ID": self.made[role], "Name": f"cr-warm-{role}", "Status": state}
+                        for role, state in states.items()]
+            return subprocess.CompletedProcess(argv, 0, json.dumps(rows).encode(), b"")
+        if argv[1:3] == ["server", "show"]:
+            return subprocess.CompletedProcess(argv, 0, self.faults.get(argv[3], "").encode(), b"")
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
+
+    def deletes(self):
+        return [argv for argv in self.ran if argv[1:3] == ["server", "delete"]]
+
+
+def warm_cloud(tmp_path, zone=""):
+    module = rebuild()
+    cloud, _ = module.load(written_cloud(tmp_path, compute__images=WARMED, compute__availability_zone=zone),
+                           clouds(tmp_path), lambda _: "/bin/openstack")
+    return module, cloud
+
+
+class Ticking:
+    def __init__(self, step=10.0):
+        self.now, self.step, self.slept = 0.0, step, 0
+
+    def clock(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.slept += 1
+        self.now += self.step
+
+
+def test_up_boots_a_server_from_each_role_image_and_deletes_them_once_each_is_active(tmp_path, capsys):
+    module, cloud = warm_cloud(tmp_path)
+    nova = Nova([{"kali": "BUILD", "waf": "ACTIVE", "infra": "BUILD"},
+                 {"kali": "BUILD", "waf": "ACTIVE", "infra": "ACTIVE"},
+                 {"kali": "ACTIVE", "waf": "ACTIVE", "infra": "ACTIVE"}])
+    ticking = Ticking()
+
+    module.warm_role_images(cloud, run=nova, sleep=ticking.sleep, clock=ticking.clock)
+
+    creates = [argv for argv in nova.ran if argv[1:3] == ["server", "create"]]
+    assert sorted(argv[-1] for argv in creates) == ["cr-warm-infra", "cr-warm-kali", "cr-warm-waf"]
+    for argv in creates:
+        role = argv[-1].rsplit("-", 1)[1]
+        asked = " ".join(argv)
+        assert f"--image {WARMED[role]} " in asked and f"--flavor {cloud.flavors[role]} " in asked
+        assert "--nic none" in asked, "the server needs no network to put its image in the compute node's cache"
+        assert f"--property cr_image={WARMED[role]}" in asked, "DELETE /leftovers/ removes one an interrupted up left"
+        assert "--availability-zone" not in asked
+    assert ticking.slept == 2
+    assert nova.deletes() == [["openstack", "server", "delete", "--wait", *sorted(nova.made.values())]]
+    assert nova.ran[-1] == nova.deletes()[0], "the servers go only once every image has booted"
+    out = capsys.readouterr().out
+    assert all(image in out for image in WARMED.values())
+
+
+def test_a_named_availability_zone_is_where_the_role_images_boot(tmp_path):
+    module, cloud = warm_cloud(tmp_path, zone="nova:com01")
+    nova = Nova([{"kali": "ACTIVE", "waf": "ACTIVE", "infra": "ACTIVE"}])
+
+    module.warm_role_images(cloud, run=nova, sleep=lambda seconds: None, clock=lambda: 0.0)
+
+    creates = [" ".join(argv) for argv in nova.ran if argv[1:3] == ["server", "create"]]
+    assert len(creates) == 3 and all("--availability-zone nova:com01 " in asked for asked in creates)
+
+
+def test_a_role_image_whose_server_fails_stops_up_and_every_server_it_asked_for_is_deleted(tmp_path):
+    module, cloud = warm_cloud(tmp_path)
+    nova = Nova([{"kali": "BUILD", "waf": "ACTIVE", "infra": "BUILD"},
+                 {"kali": "ERROR", "waf": "ACTIVE", "infra": "BUILD"}],
+                faults={"id-cr-warm-kali": "{'code': 500, 'message': 'No valid host was found.'}"})
+
+    with pytest.raises(module.Refused, match=r"cr-kali-bake7.*No valid host was found"):
+        module.warm_role_images(cloud, run=nova, sleep=lambda seconds: None, clock=lambda: 0.0)
+
+    assert nova.deletes() == [["openstack", "server", "delete", "--wait", *sorted(nova.made.values())]]
+
+
+def test_a_role_image_still_booting_when_the_wait_runs_out_stops_up_and_its_servers_are_deleted(tmp_path):
+    module, cloud = warm_cloud(tmp_path)
+    nova = Nova(iter(lambda: {"kali": "BUILD", "waf": "ACTIVE", "infra": "ACTIVE"}, None))
+    ticking = Ticking(step=module.WARM_WAIT / 3)
+
+    with pytest.raises(module.Refused, match=r"cr-kali-bake7"):
+        module.warm_role_images(cloud, run=nova, sleep=ticking.sleep, clock=ticking.clock)
+
+    assert ticking.slept == 4
+    assert nova.deletes() == [["openstack", "server", "delete", "--wait", *sorted(nova.made.values())]]
+
+
+def test_servers_an_earlier_up_left_booting_its_images_are_deleted_before_any_is_asked_for(tmp_path):
+    module, cloud = warm_cloud(tmp_path)
+    nova = Nova([{"kali": "ACTIVE", "waf": "ACTIVE", "infra": "ACTIVE"}], left=[("old-1", "cr-warm-kali")])
+
+    module.warm_role_images(cloud, run=nova, sleep=lambda seconds: None, clock=lambda: 0.0)
+
+    first_create = next(index for index, argv in enumerate(nova.ran) if argv[1:3] == ["server", "create"])
+    assert ["openstack", "server", "delete", "--wait", "old-1"] in nova.ran[:first_create]
+
+
 class Replacing:
     def __init__(self, module, monkeypatch, tmp_path, holds, status="CREATE_COMPLETE", kept_rows=1,
                  address="203.0.113.7"):
@@ -1232,6 +1350,7 @@ class Replacing:
                             lambda host, password, key, store, sideload=None, carried=None:
                             self.calls.append(("hand_over", store)) or setattr(self, "carried", carried))
         monkeypatch.setattr(module, "wait_for_api", lambda address: None)
+        monkeypatch.setattr(module, "warm_role_images", lambda cloud: self.calls.append("warm"))
         self.module = module
 
     def run(self):
@@ -1242,7 +1361,8 @@ class Replacing:
 def test_replacing_a_platform_that_never_stored_anything_needs_no_backup(monkeypatch, tmp_path, capsys):
     calls = Replacing(rebuild(), monkeypatch, tmp_path, holds=False).run()
 
-    assert calls == [("key", False, True), "replace_stack", ("hand_over", None)]
+    assert calls == ["warm", ("key", False, True), "replace_stack", ("hand_over", None)], (
+        "the new role images are in the compute node's cache before the old platform stops")
     assert "starts with an empty store" in capsys.readouterr().out
 
 
@@ -1250,7 +1370,7 @@ def test_replacing_a_platform_that_holds_a_store_still_backs_it_up_first(monkeyp
     replacing = Replacing(rebuild(), monkeypatch, tmp_path, holds=True)
     calls = replacing.run()
 
-    assert calls == ["start", ("key", True, True), "back_up", "replace_stack", ("hand_over", replacing.kept)]
+    assert calls == ["warm", "start", ("key", True, True), "back_up", "replace_stack", ("hand_over", replacing.kept)]
     assert replacing.carried == {"/data/ssh/known_hosts": b"kept"}, "the old platform's carried files reach the new one"
 
 

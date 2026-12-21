@@ -75,6 +75,9 @@ REGISTRY = "ghcr.io"
 OWNER = "nekonic"
 BUILDER = "cr-build-"
 BUILDS = "cr_image"
+WARMER = "cr-warm-"
+WARM_WAIT = 1800
+WARM_POLL = 10
 IMAGES = ("platform", "bots")
 MANIFESTS = ", ".join((
     "application/vnd.oci.image.index.v1+json",
@@ -677,6 +680,56 @@ def bring_back(server: str, host, run=run, sleep=time.sleep, clock=time.monotoni
         sleep(SERVER_POLL)
 
 
+def warmers(run=run) -> dict[str, str]:
+    done = run(["openstack", "server", "list", "--name", f"^{WARMER}", "-f", "json", "-c", "ID", "-c", "Status"])
+    return {row["ID"]: row["Status"] for row in json.loads(done.stdout or b"[]")}
+
+
+def warm_fault(server: str, run=run) -> str:
+    return run(["openstack", "server", "show", server, "-f", "value", "-c", "fault"],
+               check=False).stdout.decode(errors="replace").strip()
+
+
+def warm_role_images(cloud, run=run, sleep=time.sleep, clock=time.monotonic) -> None:
+    left = sorted(warmers(run))
+    if left:
+        run(["openstack", "server", "delete", "--wait", *left])
+    zone = ["--availability-zone", cloud.availability_zone] if cloud.availability_zone else []
+    made: dict[str, str] = {}
+    asked_at: dict[str, float] = {}
+    started = clock()
+    try:
+        for role, image in sorted(cloud.images.items()):
+            asked = clock()
+            created = run(["openstack", "server", "create", "--image", image, "--flavor", cloud.flavors[role],
+                           "--nic", "none", "--property", f"{BUILDS}={image}", *zone, "-f", "value", "-c", "id",
+                           f"{WARMER}{role}"])
+            server = created.stdout.decode().strip()
+            made[server], asked_at[server] = image, asked
+        booted: dict[str, float] = {}
+        while True:
+            states = warmers(run)
+            for server, image in made.items():
+                if states.get(server) == "ERROR":
+                    raise Refused(f"cloud: the role image {image} did not boot on Nova "
+                                  f"({warm_fault(server, run) or 'no fault given'}), so the platform still runs "
+                                  f"the images it ran")
+                if states.get(server) == "ACTIVE" and server not in booted:
+                    booted[server] = clock() - asked_at[server]
+                    print(f"role image {image} booted on Nova {booted[server]:.0f}s after it was asked for, "
+                          f"so the compute node holds it in its image cache", flush=True)
+            if len(booted) == len(made):
+                return
+            if clock() - started > WARM_WAIT:
+                waiting = ", ".join(image for server, image in made.items() if server not in booted)
+                raise Refused(f"cloud: the role image {waiting} did not boot on Nova within {WARM_WAIT}s, so the "
+                              f"platform still runs the images it ran")
+            sleep(WARM_POLL)
+    finally:
+        if made:
+            run(["openstack", "server", "delete", "--wait", *sorted(made)], check=False)
+
+
 def standing_writers(action: str) -> str:
     compose = f"sudo docker compose -f {CHECKOUT}/compose.yaml"
     return f"{compose} {action} $({compose} config --services | grep -xE '{'|'.join(STANDING_WRITERS)}')"
@@ -1027,6 +1080,7 @@ def resume(cloud, environment: dict[str, str], address: str, sideload_pairs: lis
             keep_range_key(range_key, host if holding else None, first=not holding)
             empty = not holding or back_up(host, cloud.backups_keep) is None
             hand_over(host, cloud.signed_in.password, range_key, store_to_restore(None) if empty else None)
+        warm_role_images(cloud)
         carry_range_settings(host, cloud)
     wait_for_api(address)
 
@@ -1139,6 +1193,7 @@ def rebuild(cloud, environment: dict[str, str], sideload_pairs: list[str] = ()) 
         if status is not None:
             refuse_if_held(current, run)
         old_address = standing_address(current, status)
+        warm_role_images(cloud)
         old = Host("ubuntu", old_address, known_hosts, identity) if old_address else None
         holding = holds_store(old) if old else False
         if holding:

@@ -1769,6 +1769,22 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
    `openstack.env`, `CR_SIDELOADED` included. `up` without `--replace`
    refuses a `--sideload` on any standing VM before it asks the VM anything,
    because a sideload applies only to a new VM. Then, hand-over redone or not, it
+   boots one server from each role image `compute.images` names
+   (`cr-warm-<role>`, on that role's flavor and in
+   `compute.availability_zone`, with no network and the `cr_image` property,
+   so `DELETE leftovers/` removes one an interrupted run left, and an earlier
+   run's are deleted first), waits until each is `ACTIVE` (asked every 10 s,
+   at most 30 min), prints how long each took and deletes them. Nova copies an
+   image from Glance into the compute node's image cache, and converts it to
+   raw unless `force_raw_images` is off, at the first boot of that image on
+   that node, and the cache manager removes it once no server on the node has
+   used it for `[image_cache] remove_unused_original_minimum_age_seconds`
+   (86400 s by default; com01's own value is not readable to a member). This
+   step pays that copy before a learner's press does (DECISIONS 2026-12-21
+   「The first range on a new role image no longer copies it to com01」). A
+   server that goes to `ERROR`, or still builds after 30 min, stops `up`
+   with Nova's fault before `openstack.env` changes, so the platform keeps the
+   images it ran. Then it
    reads the range lines of `/opt/cr/openstack.env`,
    `CR_OPENSTACK_MAX_RANGES`, `CR_OPENSTACK_IMAGES` and
    `CR_OPENSTACK_FLAVORS`, and compares them with
@@ -1886,7 +1902,9 @@ This command replaces the platform VM without losing data. It does these steps:
    (`docs/WARGAME-GUIDE.md`) and not asked for. `images.yml` runs on a push to
    `dev` only; for another ref, start it by hand (`gh workflow run images.yml
    --ref <branch>`), which tags the images with that commit and leaves the
-   `dev` tag alone.
+   `dev` tag alone. Once it knows which stack stands and its address, and
+   while the old VM still serves, it boots each role image of
+   `compute.images` once on Nova as `up` does (§5.2, step 4).
 2. It keeps the range key (`keys.range`), which it takes once from the running
    platform, and reads the jump host's key (`/data/jump/ssh_host_ed25519_key`
    and its `.pub`) and the slot VMs' host keys (`/data/ssh/known_hosts`) from
@@ -2236,7 +2254,8 @@ names it (a target image once `image` in its wargame's passed version does): the
 stacks' digest changes, so every stack is stale: `POST pool/` rebuilds a free
 stale stack from the new images while its wargame is short of its
 ready count, then seeds its sensor, and deletes it otherwise (§6). A stack an allocation holds is deleted at
-its close and built again only while its wargame is short of its count. `bin/cloud up` on a standing VM first writes the new
+its close and built again only while its wargame is short of its count. `bin/cloud up` on a standing VM first boots each role image once on Nova,
+so the compute node holds it in its image cache, then writes the new
 `compute.images` into `/opt/cr/openstack.env` and
 recreates `platform` (§5.2, step 4), then sends `POST pool/` and
 waits; `up --replace` writes them into the new VM's file at its first boot.
