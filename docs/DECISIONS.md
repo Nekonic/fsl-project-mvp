@@ -20630,3 +20630,15 @@ finds the keys archive beside the store and the probes.
 that never took one restores the newest store without the keys archive, as before. Not run live: the owed checks are
 the nightly backup writing `keys-<stamp>.tar` on the VM, and on the first `--replace` a signed-in session and the jump
 host's key surviving it.
+
+## 2026-12-22 — `bin/cloud down` backs up a store again: its call to `back_up` lost an argument the function no longer takes (user-orders #242)
+
+**Wrong.** Restructure wave 3 removed the SQLite store and with it the third parameter of `platform-rebuild`'s
+`back_up` (the store's kind), but `bin/cloud down` still called `rebuild.back_up(old, cloud.backups_keep, holding)`.
+On a platform that holds a store, `down` started its container, kept the range key, then raised `TypeError` before the
+backup, so nothing was backed up and nothing was taken down. The test of `down` replaced `back_up` with a stub that
+still took a third argument, so it passed.
+
+**Now.** `down` calls `back_up(old, cloud.backups_keep)`, and the stub takes the real parameters (`old, keep=1`); with
+the stub alone changed, `test_down_on_a_platform_that_holds_a_store_backs_it_up_before_anything_is_deleted` failed with
+the `TypeError` first. Found while wave 8a added the keys archive to the backup. Not run live.

@@ -365,7 +365,7 @@ def down(args: argparse.Namespace) -> None:
             return
         rebuild.start_platform(old)
         rebuild.keep_range_key(Path(cloud.range_key).expanduser(), old)
-        rebuild.back_up(old, cloud.backups_keep, holding)
+        rebuild.back_up(old, cloud.backups_keep)
     rebuild.wait_for_api(address)
     take_down(Platform(address), stack, rebuild.run)
     print("the platform and the range are gone")
