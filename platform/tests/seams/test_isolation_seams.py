@@ -92,6 +92,8 @@ EXCEPTIONS = {
     "test/test_origin_placement.py": {ELASTICSEARCH},
     "test/test_waf_geolocation.py": {ELASTICSEARCH},
 }
+CODE_ONLY = {CRS: r"\bSecRuleEngine\b"}
+PROSE = ".md"
 OUTSIDE_THE_SCAN = {"deploy/range/topology.yaml", "deploy/roles/infra/edge.nft"}
 SEAM_WORDS = {
     ELASTICSEARCH: r"Elasticsearch",
@@ -134,7 +136,9 @@ def scanned() -> dict[str, str]:
 
 def knowing(files: dict[str, str], seam: str) -> set[str]:
     pattern = SEAMS[seam][1]
-    return {name for name, text in files.items() if re.search(pattern, text, re.M)}
+    in_code = CODE_ONLY.get(seam)
+    return {name for name, text in files.items() if re.search(pattern, text, re.M)
+            or (in_code is not None and not name.endswith(PROSE) and re.search(in_code, text, re.M))}
 
 
 def owners() -> set[str]:
@@ -225,6 +229,18 @@ def test_the_suricata_pattern_finds_a_config_test_in_a_shell_string_as_well_as_i
     pattern = SEAMS[SURICATA][1]
 
     assert re.search(pattern, 'f"suricata -T -c {settings} -S {rules}"') and re.search(pattern, '["suricata", "-T"]')
+
+
+def test_code_outside_the_crs_seam_may_not_read_the_engine_mode_while_a_prompt_may_name_it():
+    planted = {
+        "platform/training/defence/mistakes.py":
+            'def blocking(files):\n    return "SecRuleEngine On" in files.get("crs-setup.conf", "")\n',
+        "bots/prompts/defender.md": "To make CRS refuse requests, set `SecRuleEngine On` and reload.\n",
+        "bots/prompts/attacker.md": "The defender may write `SecRuleRemoveById 942100`.\n",
+    }
+
+    assert knowing(planted, CRS) == {"platform/training/defence/mistakes.py", "bots/prompts/attacker.md"}, (
+        "review of wave 4: SecRule(?!Engine) let product code read the engine mode outside sandbox/crs.py")
 
 
 def test_the_ground_truth_pattern_finds_the_judge_files_by_their_folder():
