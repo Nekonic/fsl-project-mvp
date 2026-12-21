@@ -19837,3 +19837,8 @@ a problem by its database number is denied, every hook file is wired and every w
 refused only for a done row it breaks (and not without a ledger or with an unreadable archive). Each of 8 mutations
 fails at least one test: the archive read, the `--against` rerun, the `--rev` binding, the pre-push call, and the three
 question checks and the brief check, each removed alone.
+
+`bin/verify --changed` against `origin/dev` ran the platform test files the change reaches in five shards (60, 339,
+1,316, 325 and 58 tests), all passed, and the exported schema matched; nothing under `front/`, `strings/` or
+`openapi/` changed. Not run live: `bin/verify --changed --live` names no acceptance module, as nothing changed reaches
+the range.
