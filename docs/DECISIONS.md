@@ -19759,3 +19759,81 @@ Tests: `bin/verify --changed` ran the platform test files the change reaches in 
 tests), all passed, the exported schema matched, and `front/` type-checked, built and passed 549 vitest tests in 37
 files (the whole run, as `src/testing/` changed). Not run live: `bin/verify --changed --live` names no acceptance
 module, as nothing changed reaches the range.
+
+## 2026-12-21 — The harness keeps six checks, CLAUDE.md 1,420 words and memory 16 files (user-orders #245)
+
+User-orders #245. The user approved it on 2026-12-20 with "3 어", the answer to question 3: "저를 움직이는 규칙을 3분의
+1로 줄입니다. CLAUDE.md의 판정 설명은 DECISIONS로 옮깁니다. 훅은 push 검사, 커밋 검사, facts 확인, 답장의 핵심 검사만
+남기고, 메모리는 약 15개로 합칩니다. 추천은 예입니다". The audit behind the question counted 7,061 words loaded at
+every session start and three hooks at the end of every reply.
+
+Reverses: the 2026-12-06 ruling that open checks hold a stop once in a row (the user's "한 번만 막기 (추천)"), and the
+harness rules of 2026-11-28 to 2026-12-19 that named the deleted hooks; the user approved the trim with "3 어".
+
+**CLAUDE.md** went from 460 lines and 4,808 words to 158 and 1,420. Its score section, about 1,830 words that still
+stated the response before wave 4, is one paragraph pointing at the Scoring and Defence rules at the top of this file.
+The seam list and its closed list of exceptions live only in the 격리 경계 table of `docs/ARCHITECTURE.md`, which
+`platform/tests/seams/test_isolation_seams.py` now reads: one row per seam naming its owners, and each exception named
+only on the rows of the seams it may know (dropping `test/plays.py` from the table fails 3 tests, adding it to the
+공격 박스 row fails 2). The dated quotes stay in their entries here. New gotchas: `ready_ranges` is 1 by default and 0
+allowed, no chown under `/opt/cr`, processes are stopped by PID, no SendMessage to a running workflow agent. The two
+`docs/STATE.md` known gaps on CLAUDE.md's debrief wording and its score section are closed.
+
+**Hooks** went from 11 files and 2,770 lines to 5 and 700, and the hook commands in `.claude/settings.json` from 15 in
+7 events to 6 in 3 (SessionStart, Stop, PreToolUse). Deleted: `on-user-message.sh`, `open-checks.py`,
+`before-bash.sh`, `before-drive.py`, `orders-stop.sh` and `asked_back.py`. Trimmed:
+
+| File | Lines | What it still refuses |
+|---|---|---|
+| `before-delegate.sh` | 58 → 27 | an Agent or Workflow brief that does not name `facts.txt`, or a `facts.txt` missing or over 30 minutes old |
+| `before-question.py` | 508 → 67 | more than three questions, a first option without "추천" (unless multiSelect), a problem called by its database number |
+| `reply-check.py` | 407 → 151 | a reply mostly in English, a `file:line` from a file the turn never opened, more than three questions, an asked word unexplained |
+| `before-publish.py` | 605 → 371 | colours outside the declared palette, the page wording checks |
+| `wording_rules.py` | 122 → 84 | (shared patterns) |
+
+Gone from them: the checklist, chown line and SendMessage branch of the brief check; the `questions.md` record; the
+label-fragment, dated-approval, earlier-decision, closed-as-impossible, secret-reassurance, "~것" label,
+question-context and recommendation-basis checks on replies; the wall-of-prose, gradient, accent, grey-text,
+contrast, glow and shadow checks on pages. `~/.cache/fsl-work/asked-words.txt` drops 그룹 and 그대로 둠 (10 words to
+8): in the 12-19 to 12-21 span 그대로 둠 caused 2 of the 3 asked-word refusals, and 보안 그룹 4 false positives
+across all replies.
+
+**Done rows are checked at the push.** The `fast` checks of done order rows ran at the end of every reply, so a row a
+push broke surfaced only at the main session's next reply (wave 3b's break, 43 min after its push). Now
+`.githooks/pre-push`, once `bin/verify --changed` passes on a `dev` push, runs `bin/orders-check --fast --rev
+<merged> --against <origin/dev>` in its scratch tree: `origin/dev` in each check reads as the pushed commit, and a
+failing row refuses the push only when it passes at `origin/dev`. A missing ledger, a timeout or an unreadable file
+lets the push through with a line saying the rows were not checked; CI has no ledger. `bin/orders-check` also reads
+`~/.cache/fsl-work/user-orders-archive.md`, which now holds the closed rows (끝남, 대체됨, 제거됨): the ledger went from
+270 lines and 23,902 words to 45 and 3,227 (25 open and standing rows), and the archive holds 226 rows. The mirror
+check that every entry here quoting the user has a row naming it is gone from `bin/orders-check` and
+`bin/release-check`. Rows 127, 133, 134 and 157, whose checks grep deleted hooks, are `대체됨(#245)`; rows 20 and 33
+check `orders-check` in pre-push instead of `orders-stop` in settings, row 159 the korean-slop line instead of a
+deleted memory file, row 250 the merged memory file. All 206 done rows pass at the pushed commit, fast and full.
+
+**Output style** went from 59 lines and 801 words to 33 and 282; the Mermaid paragraph that contradicted the
+no-Mermaid rule and the draft-check and hook references are gone.
+
+**Memory** went from 74 files and 22,112 words (an index of 1,281) to 17 and 2,901 (an index of 210). The facts kept:
+never touch 192.168.0.100, never chown under `/opt/cr`, no attribution in commits, the bot token file, backups to
+backup-safe, Opus 5.5 at most and never Fable, the cloud addresses, and the 12-29 presentation (three files merged).
+Writing rules that repeated the korean-slop skill and process rules that repeated CLAUDE.md or this file are gone;
+korean-slop gains the end-to-end guide line from `guides-end-to-end`. The old files are kept in
+`~/.cache/fsl-work/backup-safe/wave-h-harness-20261221/memory/`.
+
+**Skills and rules.** Release step 2 reads the ledger and its archive with no mirror line; orchestrate drops "or `git
+reset --hard`", shortens Scope discipline and says where closed rows go; korean-slop §4 names only the hooks that
+remain. The Process rules at the top of this file that only described deleted hooks (open checks, the same items held
+once, the `questions.md` record, the 12-15 and 12-19 harness lists, the seven checks, the palette heuristics, the
+Drive check) give way to one rule listing the six checks.
+
+Left as they were: `docs/state/now.md` keeps its length, as another workflow rewrites it; user-orders #117 (every rule
+in AI-read documents carries why, scope and if-unclear) stays standing, the user's call, and the new memory files carry
+a Why where one was recorded.
+
+Tests: `platform/tests/test_guardrails.py` went from 1,875 lines and 114 tests to 871 and 46. New: the archive's done
+rows run, a check reads `origin/dev` as the commit given and one that failed before is not counted, a question naming
+a problem by its database number is denied, every hook file is wired and every wired file exists, and a dev push is
+refused only for a done row it breaks (and not without a ledger or with an unreadable archive). Each of 8 mutations
+fails at least one test: the archive read, the `--against` rerun, the `--rev` binding, the pre-push call, and the three
+question checks and the brief check, each removed alone.

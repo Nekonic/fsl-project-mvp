@@ -178,7 +178,9 @@ lines of plain language, then the evidence.
   `docs/STATE.md`.
 - `~/.cache/fsl-work/user-orders.md` — the one place for open work: every
   order, backlog item and open point is a row; documents name it as
-  "user-orders #n" and do not repeat it.
+  "user-orders #n" and do not repeat it. Closed rows (`끝남`, `대체됨`,
+  `제거됨`) move to `~/.cache/fsl-work/user-orders-archive.md`, whose done
+  rows `bin/orders-check` still runs.
 - `docs/STATE.md` — the product record: "Past deploys", one row per deploy,
   "What the product has, and the tests that prove it", the backlog sections as one-line pointers to order rows
   (with the user's quoted deferral beside a deferred one, which
