@@ -107,7 +107,7 @@ def commit_of(rev: str) -> str:
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
-def problems_of(tag: str, record: Path, state: str, orders: str, commit: str) -> list[str]:
+def problems_of(tag: str, record: Path, state: str, orders: str | None, commit: str) -> list[str]:
     try:
         written = record.read_text(encoding="utf-8")
     except OSError:
@@ -117,10 +117,20 @@ def problems_of(tag: str, record: Path, state: str, orders: str, commit: str) ->
     for item in undeferred(backlog_items(state)):
         first = item.splitlines()[0].strip()[:100]
         problems.append(f"{STATE}: a backlog item without a quoted user deferral: {first}")
+    if orders is None:
+        return problems
     checker = orders_check()
     for number, said in open_orders_undeferred(checker, orders):
         problems.append(f"user-orders #{number} is open without '미룸: 사용자 MM-DD \"<quote>\"': {said[:80]}")
     return problems
+
+
+def records_home() -> Path:
+    done = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
+                          capture_output=True, text=True)
+    if done.returncode != 0:
+        raise OSError(done.stderr.strip() or "not a git repository")
+    return Path(done.stdout.strip())
 
 
 def main(argv: list[str]) -> int:
@@ -131,13 +141,16 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--record", type=Path)
     parser.add_argument("--orders", type=Path, default=WORK / "user-orders.md")
     args = parser.parse_args(argv)
-    record = args.record or WORK / f"release-{args.tag}.md"
     try:
+        record = args.record or records_home() / f"release-{args.tag}.md"
         state = at(args.rev, STATE)
-        orders = args.orders.read_text(encoding="utf-8")
+        orders = args.orders.read_text(encoding="utf-8") if args.orders.exists() else None
     except OSError as error:
         print(f"release-check: could not read: {error}")
         return 1
+    if orders is None:
+        print(f"release-check: no order list at {args.orders}, so its open rows were not checked; "
+              f"{STATE}'s backlog was")
     problems = problems_of(args.tag, record, state, orders, commit_of(args.rev))
     for problem in problems:
         print(f"release-check: {problem}")

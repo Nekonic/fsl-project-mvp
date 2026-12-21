@@ -218,10 +218,6 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
 - The platform VM has had a reboot pending since 2026-12-15 (a new kernel, libc and dbus installed
   and not running); the nightly upgrade window never reboots it, by the 2026-12-10 rule. Taken by
   hand in wave 8a, as that wave's check.
-- The release gates read files outside the repo: `bin/release-check` reads the order list and the
-  release record from `~/.cache/fsl-work` (`CR_WORK_DIR`), and the pre-push hook keeps its verified
-  trees there, so an operator without the building session's home directory cannot tag. No wave of
-  the restructure fixes it; it needs a fix or the user's deferral before a tag.
 
 ## Closed on 2026-12-22 (the review of restructure waves 7 and 8a, user-orders #242)
 
@@ -229,6 +225,7 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
 |---|---|---|---|
 | A judge with Elasticsearch down judges with the alerts it has | A judge that ran while Elasticsearch did not answer, or answered an error or a shard not started, judged the round with the alerts already stored and never read them again, so a detected loss could show 탐지 X for good. | The judge reads the alerts first; a read that fails judges nothing, logs a warning and is asked again every 5 s until it answers, past `CR_LOGS_WAIT_SECONDS`; retention still drops a round 60 minutes after its close, kept as an incomplete record (DECISIONS 2026-12-22, "A judge whose alert read fails"). A failing test first (`test_a_judge_whose_alert_read_fails_judges_nothing_and_asks_again_until_elasticsearch_answers`, three ways to fail); four replay tests that judged with no Elasticsearch now take one that answers with no alert. | Not run live. |
 | The pool fill builds an emptied pool again | `DELETE /api/staff/range/pool/` deleted every slot stack, but the next fill (every 10 minutes, after a build or delete ended, after a close) built each wargame's ready ranges again, so `bin/cloud down` could wait its full 1800 s for stacks the fill kept building, and the range page's 비우기 did not stay empty. | Emptying the pool leaves the mark `pool-emptied` under the fill's lock, and while it is there every pool decision reads no ready count, until 채우기 (`POST /api/staff/range/pool/`, which `bin/cloud up` sends) or a ready count change takes it away; the counts stay as set (DECISIONS 2026-12-22, "An emptied pool stays empty"). Failing tests first (`test_an_emptied_pool_stays_empty_through_every_later_fill_until_staff_fill_it`, `test_a_ready_count_set_after_the_pool_was_emptied_lets_the_fill_build_again`). | Not run live. |
+| The release gates read files outside the repo | `bin/release-check` exited 1 when it could not read the order list in `~/.cache/fsl-work`, and read the release record from there, so an operator without the building session's home directory could not tag or move `main`. | The order list is read where it exists and its absence is said; `docs/STATE.md`'s backlog is always read; the record lives in the clone's git directory (`git rev-parse --git-common-dir`), where the release skill writes it; the verified-tree list stays a cache whose absence runs `bin/verify` again (DECISIONS 2026-12-22, "The release gates work without the building session's home directory"). Failing tests first (`test_a_tag_checked_where_no_ledger_exists_still_reads_the_backlog_and_says_the_open_rows_were_not_checked`, `test_a_version_tag_push_finds_its_release_record_in_the_repository_s_git_directory_not_the_home`). | No tag pushed. |
 
 ## Closed on 2026-12-22 (restructure wave 8a, user-orders #242)
 

@@ -252,6 +252,93 @@ def test_a_version_tag_push_without_its_release_record_is_refused(tmp_path):
     assert done.returncode == 1 and "no release record" in done.stdout
 
 
+def full_record(tag, commit):
+    return f"tag: {tag}\ncommit: {commit}\n" + "".join(f"- [x] {step}: done\n" for step in release.STEPS)
+
+
+def test_a_tag_checked_where_no_ledger_exists_still_reads_the_backlog_and_says_the_open_rows_were_not_checked(
+        tmp_path, monkeypatch, capsys):
+    record = tmp_path / "release-v1.2.3.md"
+    record.write_text(full_record("v1.2.3", "a" * 40), encoding="utf-8")
+    argv = ["v1.2.3", "--record", str(record), "--orders", str(tmp_path / "no-ledger" / "user-orders.md")]
+    monkeypatch.setattr(release, "at", lambda rev, path: '## Known gaps\n\n- Kibana is English. 사용자 11-30: "나중에"\n')
+
+    assert release.main(argv) == 0, (
+        "an operator who took over the repo without the building session's ~/.cache/fsl-work could not tag")
+    assert "were not checked" in capsys.readouterr().out
+    monkeypatch.setattr(release, "at", lambda rev, path: "## Known gaps\n\n- The jump key changes on every rebuild.\n")
+    assert release.main(argv) == 1, "the backlog the repo holds is read with or without the ledger"
+
+
+def test_a_version_tag_push_finds_its_release_record_in_the_repository_s_git_directory_not_the_home(tmp_path):
+    work, home = tmp_path / "work", tmp_path / "home"
+    work.mkdir()
+    home.mkdir()
+
+    def git(*arguments):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", *arguments], cwd=work,
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q")
+    for path in (".githooks/pre-push", "bin/release-check", "bin/orders-check"):
+        (work / path).parent.mkdir(parents=True, exist_ok=True)
+        (work / path).write_bytes((ROOT / path).read_bytes())
+        (work / path).chmod(0o755)
+    (work / "docs").mkdir()
+    (work / "docs/STATE.md").write_text('# State\n\n## Known gaps\n\n- Kibana is English. 사용자 11-30: "나중에"\n',
+                                        encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-qm", "one")
+    commit = git("rev-parse", "HEAD")
+    git("tag", "-a", "v1.0.0", "-m", "v1.0.0")
+    tagged = git("rev-parse", "v1.0.0")
+    common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir"))
+    (common / "release-v1.0.0.md").write_text(full_record("v1.0.0", commit), encoding="utf-8")
+    environment = {name: value for name, value in os.environ.items() if not name.startswith("CR_")}
+
+    done = subprocess.run([str(work / ".githooks/pre-push"), "origin", "unused"], cwd=work, text=True,
+                          input=f"refs/tags/v1.0.0 {tagged} refs/tags/v1.0.0 {'0' * 40}\n", capture_output=True,
+                          timeout=60, env={**environment, "HOME": str(home)})
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert not (home / ".cache").exists() or not any((home / ".cache").rglob("release-*"))
+
+
+def test_a_dev_push_whose_verified_tree_list_is_missing_runs_bin_verify(tmp_path):
+    origin, work = tmp_path / "origin.git", tmp_path / "work"
+    subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
+    work.mkdir()
+
+    def git(*arguments):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", *arguments], cwd=work,
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    ran = tmp_path / "verify-ran"
+    git("init", "-q")
+    (work / ".githooks").mkdir()
+    (work / ".githooks/pre-push").write_bytes((ROOT / ".githooks/pre-push").read_bytes())
+    (work / "bin").mkdir()
+    (work / "bin/verify").write_text(f'#!/bin/sh\ntouch "{ran}"\n')
+    for path in (".githooks/pre-push", "bin/verify"):
+        (work / path).chmod(0o755)
+    git("add", "-A")
+    git("commit", "-qm", "one")
+    git("remote", "add", "origin", str(origin))
+    git("push", "-q", "origin", "HEAD:refs/heads/dev")
+    base = git("rev-parse", "HEAD")
+    git("commit", "-qm", "two", "--allow-empty")
+    pushed = git("rev-parse", "HEAD")
+    environment = {name: value for name, value in os.environ.items() if not name.startswith("CR_")}
+
+    done = subprocess.run([str(work / ".githooks/pre-push"), "origin", str(origin)], cwd=work, text=True,
+                          input=f"refs/heads/dev {pushed} refs/heads/dev {base}\n", capture_output=True, timeout=60,
+                          env={**environment, "HOME": str(tmp_path / "home"),
+                               "CR_VERIFIED_TREES": str(tmp_path / "no-cache" / "verified-trees.txt")})
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert ran.exists(), "with no list of verified trees the hook runs bin/verify"
+
+
 def test_facts_lists_the_rows_not_done(tmp_path):
     written = tmp_path / "user-orders.md"
     written.write_text(ORDERS, encoding="utf-8")

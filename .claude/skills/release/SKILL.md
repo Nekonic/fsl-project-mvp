@@ -1,6 +1,6 @@
 ---
 name: release
-description: The steps from a version candidate on dev to main in this repo. Use when a state on dev is to become a version (vMAJOR.MINOR.PATCH), before gate 2, before pushing a v* tag, and before moving main. Writes the release record ~/.cache/fsl-work/release-<tag>.md that the pre-push hook checks.
+description: The steps from a version candidate on dev to main in this repo. Use when a state on dev is to become a version (vMAJOR.MINOR.PATCH), before gate 2, before pushing a v* tag, and before moving main. Writes the release record release-<tag>.md in the clone's git directory (git rev-parse --git-common-dir) that the pre-push hook checks.
 ---
 
 # Release
@@ -12,8 +12,11 @@ runs `bin/release-check` on every `v*` tag push, and on a push to `main` for the
 `v*` tag on the pushed commit (or on its first parent when the commit is the
 `merge -s ours` of step 7, with the same tree), and refuses it while the record
 lacks a step, names another commit, `docs/STATE.md` holds a backlog item with
-no quoted user deferral, a `진행` or `남음` row of
-`~/.cache/fsl-work/user-orders.md` carries no `미룸: 사용자 MM-DD "<quote>"`.
+no quoted user deferral, or, where the order list
+`~/.cache/fsl-work/user-orders.md` (`CR_WORK_DIR`) exists, a `진행` or `남음`
+row carries no `미룸: 사용자 MM-DD "<quote>"`. With no order list, as for a club
+member who took the repo over, the check says its rows were not checked and
+reads the backlog alone.
 Why: on 2026-11-30 a version was readied for `main` with known defects neither
 fixed nor deferred (the user: "왜 자꾸 안고치고 내려고해?"). The steps are for a
 version going to `main`; pushes to `dev` and working branches need none of
@@ -22,7 +25,11 @@ defect is fixed or deferred in their own words.
 
 ## The record
 
-`~/.cache/fsl-work/release-<tag>.md`, written as the steps land:
+`release-<tag>.md` in the clone's git directory, written as the steps land:
+`"$(git rev-parse --path-format=absolute --git-common-dir)/release-<tag>.md"`
+(the `.git` of the checkout, which every worktree of it shares and no push
+carries). Tag and push the tag and `main` from that clone; another clone has
+no record and its hook refuses them.
 
 ```
 tag: v1.0.0
@@ -36,9 +43,9 @@ commit: <the 40-hex commit the tag will point at>
 - [x] main: moved by fast-forward (or: merge -s ours, see step 7)
 ```
 
-The commit line is the one place a hash is written: the record is a local
-file, not a document, and the hook compares it with the tag. Nothing from this
-record goes into the repo's documents with its hash.
+The commit line is the one place a hash is written: the record is a file of
+the clone's git directory, not a document, and the hook compares it with the
+tag. Nothing from this record goes into the repo's documents with its hash.
 
 ## Steps
 
@@ -55,7 +62,8 @@ record goes into the repo's documents with its hash.
    `bin/release-check` refuses the tag while a `진행` or `남음` row has no such
    text (DECISIONS 2026-12-06). A deferral the user did not say is not
    written. A `검사` never reads `~/.cache/fsl-work/pvp-check/` (rewritten on
-   every run; `bin/orders-check` refuses it).
+   every run; `bin/orders-check` refuses it). Where there is no order list, the
+   `orders` line says so and the open work is the backlog of step 3.
 
 3. **Defects.** Every known defect is fixed or carries a quoted user deferral:
    `bin/release-check <tag> --rev origin/dev` lists the `docs/STATE.md` backlog
@@ -102,6 +110,7 @@ record goes into the repo's documents with its hash.
      main"` makes a commit with the tag's tree and both histories; push it to
      `dev` as a fast-forward, then to `main` as a fast-forward. Check
      `git diff <tag> origin/main` is empty.
-   Then the user-orders row of the release goes to `끝남` with a `검사` such as
-   `git merge-base --is-ancestor <tag> origin/main`, and the working branches
-   are deleted (their hashes in `~/.cache/fsl-work/backup-safe/`).
+   Then, where the order list exists, the user-orders row of the release goes
+   to `끝남` with a `검사` such as `git merge-base --is-ancestor <tag>
+   origin/main`, and the working branches are deleted (their hashes in
+   `~/.cache/fsl-work/backup-safe/` where it exists).
