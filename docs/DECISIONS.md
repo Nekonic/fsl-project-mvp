@@ -18994,3 +18994,75 @@ The review of wave 3b found nine defects, two of them wording; each was read aga
 - Wording: `docs/state/now.md`'s 복기 row dates the removal 12-21 and says a past round's result is read again on 내
   기록; `test_elastic_reads.py`'s assert message no longer names a debrief, and two test names that said the
   debrief sees or counts something drop it (`test_loot.py`, `test_panes.py`).
+
+## 2026-12-21 — w1's image reads its boot disk ahead in 4 MiB, and the target is no longer the last VM to be ready (user-orders #226)
+
+**Read.** Candidate 4 of the press-time loop asked how the target's containerd and docker start. The journal of a w1
+range target (`w1-board-v8`, pressed 12-21 08:10 UTC+9, 109.80 s to ready) answers that the start order is not
+the cost:
+
+| step, s of uptime | start | first line of the program | ready |
+|---|---|---|---|
+| containerd.service | 19.44 | 32.13 | 35.05 ("successfully booted in 2.94s") |
+| docker.service | 35.07 | 44.81 ("Starting up") | 49.15 |
+| board-up.service | 49.17 | 60.95 (first "Container ... Starting") | 77.69 |
+
+So 12.5, 9.7 and 11.8 s went by before each program printed anything. containerd had read 62.5 MB and dockerd 82.8 MB
+by then (`/proc/<pid>/io`), against binaries of 47.9 and 83.9 MB; the docker CLI and its compose plugin are 31.4 and
+66.5 MB. The units are the ones the infra VM runs, where the same gaps were 3.4 and 8.3 s on the same press. Once the
+boot was over, `cat` read the four binaries (230 MB) in 1.36 s and a cold `docker compose version` took 2.92 s:
+during the boot the programs were loaded by page faults of the kernel's default read-ahead, 128 KiB
+(`/sys/block/vda/queue/read_ahead_kb`), while the other three VMs booted on the same compute node.
+
+**Builder screen.** Two VMs off `w1-board-v8`, rebooted at the same moment each round; uptime at
+`board-up.service` finished, s:
+
+| VM a | VM b |
+|---|---|
+| 128 KiB: 42.3 | 128 KiB: 42.1 |
+| 128 KiB: 41.5 | 128 KiB: 41.5 |
+| 128 KiB: 47.5 | 4 MiB: 37.2 |
+| 128 KiB: 51.6 | a unit that `cat`s the seven Docker binaries after `local-fs.target`: 41.0 |
+| 128 KiB: 46.3 | that unit and 4 MiB: 36.9 |
+| 4 MiB: 37.3 | 4 MiB: 35.3 |
+| 1 MiB: 35.8 | 1 MiB: 35.2 |
+| 1 MiB: 39.3 | 4 MiB: 38.6 |
+| 4 MiB: 38.7 | 1 MiB: 40.3 |
+
+With both VMs at 4 MiB they finished at 37.3 and 35.3 s, against 41.5-42.3 s with both at 128 KiB, so the larger read-ahead is a gain
+for the disk they share and not only time taken from the other VM. The prefetch unit added nothing measurable on top
+of it and was left out. In the two swapped pairs 4 MiB reached the first container 3.0 and 3.1 s before 1 MiB.
+
+**Changed.** `wargames/w1/image/boot/60-vda-read-ahead.rules` sets vda's `read_ahead_kb` to 4096 when udev adds the
+disk; the guide's step 5 installs it before the reboot and checks that it reads 4096. The image is `w1-board-v9`,
+sealed from a builder booted off `w1-board-v8` with only this file added and the guide's step-5 cleanup run; w1's
+version 10 names it and passed its check in 1233 s (31 lines). The board's data is the same (3 users, 16 posts, the
+same password hash digest on every press). w2's image is not changed (user-orders #197), and the role images keep
+128 KiB.
+
+**Measured** by the rule: r49-joiner, no range kept ready for w1 or w2, nothing else on the cloud, slot 1, each closed
+before the next. Before is the last set on `w1-board-v8` and the read press above.
+
+| | before (12-21 07:34-08:10 UTC+9) | after (12-21 09:01-09:15 UTC+9) |
+|---|---|---|
+| w1 press to ready, s | 109.91, 108.37, 108.22 (median 108.37), 109.80 | 96.06, 97.09, 96.51 (median 96.51) |
+| w2 press to ready, s (image unchanged) | 111.18 | 110.96 |
+| w1 target, containerd's start to its first line, s | 12.69 | 1.4, 1.1, 1.6 |
+| w1 target, containerd ready to dockerd's first line, s | 9.76 | 1.4, 1.4, 1.6 |
+| w1 target, board-up's start to its first container, s | 10.78, 11.22, 10.87, 11.78 | 2.2, 2.7, 2.4 |
+| w1 target boot to its ready file, s | 80.4, 79.3, 79.3, 80.3 | 59.7, 62.2, 61.3 |
+| w1 target reads to its ready file | 8915-8927, 429-430 MiB | 6183-6198, 501-502 MiB |
+| w1 target iowait to its ready file, s | 52.0-53.8 | 31.6-35.6 |
+| w1 target ready after the press, s | 109.6, 107.9, 108.0, 109.4 | 89.1, 90.0, 90.9 |
+| w1 kali ready after the press, s | 84.0, 80.4, 81.2, 83.1 | 90.4, 94.5, 91.4 |
+| w1 infra ready after the press, s | 101.8, 101.9, 99.6, 100.5 | 93.1, 92.6, 94.8 |
+| w1 WAF ready after the press, s | 100.0, 98.4, 99.2, 100.1 | 75.4, 77.1, 77.5 |
+| stack gone after the close, s | 16.17, 16.02, 16.31, 17.74 | 15.42, 16.87, 17.10, 16.82 |
+
+Kept: the w1 median fell 11.9 s, past the 3 s gate, while the w2 press with its image unchanged moved 0.2 s. The
+target is no longer the last VM: kali was ready 0.5-4.6 s and infra 2.7-4.0 s after the target's ready file, so a
+further cut inside the target buys nothing until infra and kali come earlier (candidates 6 and 7). Kali's later ready
+is not the read-ahead's doing: the w2 press had kali at 95.1 s against 84.5 s on 12-21 07:46, and loop 4's first set
+on `w1-board-v7` had 90.7-92.7 s. The WAF's ready mark, which waits for the site's port, came 22.5 s earlier in the median.
+`w1-board-v8` and `w1-board-v7` stay in Glance for a rollback (a new version naming one, then its check). Not run:
+acceptance on the new image; the same rule in the role images and in w2's image.

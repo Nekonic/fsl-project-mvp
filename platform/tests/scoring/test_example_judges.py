@@ -205,6 +205,16 @@ def test_the_w1_board_answers_its_health_check_through_curl_which_its_image_inst
     assert re.search(r"apt-get install[^&]*\bcurl\b", installed) and "purge" not in installed
 
 
+def test_the_w1_image_reads_its_boot_disk_ahead_in_4_mib_from_a_rule_the_guide_installs_before_the_reboot():
+    rule = (REPO / "wargames" / "w1" / "image" / "boot" / "60-vda-read-ahead.rules").read_text()
+    guide = (REPO / "docs" / "WARGAME-GUIDE.md").read_text(encoding="utf-8")
+    installed = "sudo install -m 0644 /tmp/$W/boot/60-vda-read-ahead.rules /etc/udev/rules.d/60-vda-read-ahead.rules\n"
+
+    assert rule == 'ACTION=="add|change", SUBSYSTEM=="block", KERNEL=="vda", ATTR{queue/read_ahead_kb}="4096"\n'
+    assert guide.index("## 5. ") < guide.index(installed) < guide.index("sudo reboot\n", guide.index("## 5. "))
+    assert "cat /sys/block/vda/queue/read_ahead_kb\n" in guide
+
+
 def test_the_w1_reset_keeps_the_seed_password_of_every_account_it_names():
     seed = (REPO / "apps" / "board" / "posts" / "management" / "commands" / "seed.py").read_text()
     kept = loaded(RESET).CUSTOMERS

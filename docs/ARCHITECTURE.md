@@ -364,8 +364,8 @@ test/          라이브 acceptance. plays.py가 bots/rest.py로 할당과 라�
 apps/<app>/    대상 앱(`apps/board`: w1의 Django 게시판, `apps/corp`: w2의 WordPress와 `corp/db`. 디렉터리 이름은 이미지 이름임). 버전과 취약한 설정은 Dockerfile의 ARG이고 워게임이 정함
 wargames/w<n>/  예제 w1, w2만: wargame.json(내보낸 워게임 문서, bin/cloud up이 워게임을 담은 적 없는 저장소에 가져옴)
                REQUESTS.md(문서의 요청마다 붙은 설명. JSON에는 주석이 없음)  compose.yaml(apps/<app> 빌드와 그 build args)
-               image/(그 워게임의 target 이미지에 넣는 파일. w1: compose.yaml, compose.init.yaml(빈 볼륨에 DB를 만드는 첫 시작), range/reset, boot/board-up.service(시작 유닛).
-               w2: compose.yaml, range/check, boot/corp-up.service(시작 유닛), boot/corp-warm-up과 그 유닛. 굽는 법은 docs/WARGAME-GUIDE.md, 시험은 tests/scoring/test_example_judges.py)
+               image/(그 워게임의 target 이미지에 넣는 파일. w1: compose.yaml, compose.init.yaml(빈 볼륨에 DB를 만드는 첫 시작), range/reset, boot/board-up.service(시작 유닛),
+               boot/60-vda-read-ahead.rules(부팅 디스크 read-ahead 4 MiB). w2: compose.yaml, range/check, boot/corp-up.service(시작 유닛), boot/corp-warm-up과 그 유닛. 굽는 법은 docs/WARGAME-GUIDE.md, 시험은 tests/scoring/test_example_judges.py)
 deploy/        roles/<kali|waf|infra>/(역할 이미지의 원본 파일)  range/topology.yaml(모든 워게임의 공용 range)
                openstack/  suricata/  filebeat/
                elastic/(ingest pipeline, ingest-geoip/)  kibana/
@@ -1124,7 +1124,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   그 주소와 포트가 2초 연달아 TCP 연결을 받고(최대 600초 기다림) 시계가 플랫폼과 100 ms 안이면 `/var/lib/cr/ready`를 만듦. 그러지 못하면 `failed`.
   target은 infra로 가는 길이 없어 알림을 보내지 않고, WAF가 같은 검사를 upstream에 돌린 뒤 `ready`를 보냄. 이 검사는 cloud-init의 마지막 단계에서 돌고, 예제 이미지는 서비스를 `Before=cloud-final.service`인 시작 유닛(`docker compose up -d --wait`)으로 띄우므로 DB와 웹 서비스가 모두 healthy가 된 다음에 봄(`docs/WARGAME-GUIDE.md` 2.3). slot을 만들기 전에
   이미지가 Glance에 active로 있는지, `min_disk`가 target flavor의 디스크보다 크지 않은지 확인하고 아니면 막힘
-  사유로 남김(`tests/seams/test_target_image.py`). w1, w2는 자기 이미지(`w1-board-v8`, `w2-corp-v6`)로 뜸. 학습자 구성도는
+  사유로 남김(`tests/seams/test_target_image.py`). w1, w2는 자기 이미지(`w1-board-v9`, `w2-corp-v6`)로 뜸. 학습자 구성도는
   `site` 장치를 사이트 이름으로 그리고, 이미지 안의 DB는 그리지 않음.
 - 판정 파일: 워게임 문서마다 `judge_files`(`reset`, `check` 중 하나 또는 둘)를 적고(없으면 문서 검사가
   거부함), 플랫폼은 target VM의 `/opt/range/reset`, `/opt/range/check`를 root로, 입력 없이, 120초 안에
