@@ -1,4 +1,4 @@
-import { cleanup, render } from "@testing-library/preact";
+import { act, cleanup, render } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useResource } from "./hooks";
 import { FakeEventSource, sendToRound } from "../testing/fakeEventSource";
@@ -117,6 +117,32 @@ describe("useResource refreshOn", () => {
     await vi.advanceTimersByTimeAsync(10);
     await settle();
     expect(first.getAllByText("read").length + second.getAllByText("read").length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("useResource reload", () => {
+  it("reads again for a reload asked after the read answered, though the pass that read first has not ended", async () => {
+    let phase = "starting";
+    const reads = vi.fn(async () => json({ round: 75, phase }));
+    vi.stubGlobal("fetch", reads);
+    let reloadFirst = () => undefined as void;
+    function First() {
+      const read = useResource("/api/rounds/{round_id}/", { params: { round_id: 75 } });
+      reloadFirst = read.reload;
+      return <p data-testid="first">{read.data?.phase}</p>;
+    }
+    function Second() {
+      const read = useResource("/api/rounds/{round_id}/", { params: { round_id: 75 } });
+      return <p data-testid="second">{read.data?.phase}</p>;
+    }
+    const shown = render(<><First /><Second /></>);
+    await settle();
+    expect(shown.getByTestId("second").textContent).toBe("starting");
+    phase = "running";
+    act(() => reloadFirst());
+    await settle();
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect([shown.getByTestId("first").textContent, shown.getByTestId("second").textContent]).toEqual(["running", "running"]);
   });
 });
 

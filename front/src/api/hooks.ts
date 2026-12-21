@@ -73,6 +73,7 @@ interface SharedRead {
   said: Promise<unknown>;
   abort: AbortController;
   holders: number;
+  answered: boolean;
 }
 
 const readsThisPass = new Map<string, SharedRead>();
@@ -100,16 +101,18 @@ function takenAhead(key: string): Promise<unknown> | undefined {
 }
 
 function sharedRead(key: string, read: (signal: AbortSignal) => Promise<unknown>, signal: AbortSignal, firstRead: boolean): Promise<unknown> {
-  let shared = readsThisPass.get(key) ?? (firstRead ? readsOut.get(key) : undefined);
+  const thisPass = readsThisPass.get(key);
+  let shared = thisPass && (firstRead || !thisPass.answered) ? thisPass : firstRead ? readsOut.get(key) : undefined;
   if (!shared) {
     const abort = new AbortController();
-    const made: SharedRead = { said: takenAhead(key) ?? read(abort.signal), abort, holders: 0 };
+    const made: SharedRead = { said: takenAhead(key) ?? read(abort.signal), abort, holders: 0, answered: false };
     readsThisPass.set(key, made);
     readsOut.set(key, made);
     setTimeout(() => {
       if (readsThisPass.get(key) === made) readsThisPass.delete(key);
     }, 0);
     const answered = () => {
+      made.answered = true;
       if (readsOut.get(key) === made) readsOut.delete(key);
     };
     made.said.then(answered, answered);
