@@ -609,10 +609,8 @@ def scratch_let_go(allocation_id: int) -> None:
 
 
 def versions_replayed(found: Round) -> bool:
-    if not range_held(found):
-        return not untested(found)
     try:
-        replayed = replay_waf_versions(found, waiting=True)
+        replayed = replay_waf_versions(found, waiting=True) if range_held(found) else not untested(found)
         versions_checked(found, denies=False)
         return replayed
     except Exception:
