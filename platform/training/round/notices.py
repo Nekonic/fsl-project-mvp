@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import time
 
+from domain.types import ENGINE_IDS
 from sandbox import notices as wire
 from telemetry import events as log
 from training.attack import actions as attack
@@ -25,7 +26,7 @@ def running_round(slot: int) -> Round | None:
 
 
 def ids_reloaded(found: Round) -> None:
-    with defence.engine_held(found, defence.ENGINE_IDS):
+    with defence.engine_held(found, ENGINE_IDS):
         defence.record_ids_terminal_reload(found)
 
 

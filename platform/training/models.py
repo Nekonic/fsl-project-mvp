@@ -6,6 +6,7 @@ from django.db import models
 from cr.config import check_range
 from domain.round_rules import (BOT, CUSTOMER_DENIED, CUSTOMER_REFUSED, END_REASONS, HUMAN, REPLAY_REFUSED, Matchup,
                                 Phase)
+from domain.scoring.fall import TIMED_BY as FALL_TIMINGS
 from domain.types import ACTION_KINDS, CORRELATION_STRATEGIES, ENGINES
 
 PROBLEM_SIDES = [("attack", "attack"), ("defence", "defence"), ("both", "both")]
@@ -104,6 +105,7 @@ PLAYER_SIDES = [(side, side) for side in ("attack", "defence")]
 CLIENTS = [(client, client) for client in (HUMAN, BOT)]
 REASONS = [(reason, reason) for reason in END_REASONS]
 ENDED_BY_ROLES = [(role, role) for role in ("opener", "staff")]
+TIMED_BY = [(rule, rule) for rule in FALL_TIMINGS]
 
 
 class Allocation(models.Model):

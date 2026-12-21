@@ -1,11 +1,11 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from training.models import ENDED_BY_ROLES, MATCHUPS, MISTAKE_KINDS, NOTE_KINDS, PHASES, PLAYER_SIDES, REASONS, RUN_STATES
+from training.models import (ENDED_BY_ROLES, MATCHUPS, MISTAKE_KINDS, NOTE_KINDS, PHASES, PLAYER_SIDES, REASONS,
+                             RUN_STATES, TIMED_BY)
 from training.round import bot_runs, lifecycle
 
 STATES = [("", ""), ("open", "open"), ("joinable", "joinable")]
-TIMED_BY = [(rule, rule) for rule in lifecycle.TIMED_BY]
 RESPONSE_KINDS = [(kind, kind) for kind in lifecycle.RESPONSE_KINDS]
 SPENT_BY = [(by, by) for by in lifecycle.SPENT_BY]
 SERVER_STATE_CHOICES = [(state, state) for state in lifecycle.SERVER_STATES]

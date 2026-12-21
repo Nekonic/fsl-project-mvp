@@ -264,7 +264,7 @@ def choose_origin(found: Round, player: Player, ip: str) -> origins.Remaining:
     return wear_instead(found, leaving, chosen.ip)
 
 
-def wear_instead(found: Round, leaving: origins.Origin, ip: str) -> origins.Remaining:
+def wear_instead(found: Round, leaving: Origin, ip: str) -> origins.Remaining:
     reached = range_of(found)
     moved, refused = origins.switch(found, reached, leaving, ip)
     if moved:
