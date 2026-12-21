@@ -20520,7 +20520,15 @@ an exited container with a delay that doubles each time: on this host's Docker 2
 `unless-stopped` that exits 1 s after it starts was started 7 times in 25 s. `set_up_elasticsearch` now runs after
 `migrate` and before everything else, not beside waitress: it tries 150 times 2 s apart (`PIPELINE_TRIES`, five
 minutes) until Elasticsearch takes the ingest pipeline, and when it gives up the container ends and the policy starts it
-again. So the platform waits for Elasticsearch as `compose up` waits for its health check.
+again. That gate is weaker than the health check `compose up` waits for (cluster health green or yellow): a pipeline
+is cluster state, which an elected master takes before the indices' shards have started, so the sweep's first searches
+can still meet unstarted shards; `_search` waits 0.25, 0.5 and 1 s for them (`SHARD_WAITS`) and then fails the read.
+Whether that happens after a daemon restart was not checked. The gate goes beyond the plan's item, which named the
+store alone; it is one entrypoint line (`set_up_elasticsearch` without `&`) and one test to take back.
+
+On the first refresh that carries this, the refresh's first `up -d` recreates the platform and its second recreates
+PostgreSQL and Elasticsearch at once (the next entry), so the platform is likely caught in `migrate` or in this set-up;
+it exits and starts again until both answer, within the 1200 s the replace and refresh give the API (`API_WAIT`).
 
 **Chosen over** a startup sweep that retries until the store answers (the other way the plan named): that leaves
 `vpn_relay` dead and waitress serving an unmigrated store, and the sweep is not safe to run again after a partial pass,

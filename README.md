@@ -316,7 +316,7 @@ CR_CERTIFICATES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo bash -s" \
   볼륨을 읽으므로 `platform`이 멈춰 있어도 됩니다.
 - 다음으로 jump host 키가 든 `/data/jump`, 로그인 세션에 서명하는 키 `/data/secret-key`, range 키 `id_ed25519`와
   slot VM의 `known_hosts`가 든 `/data/ssh`를 root로 받아 `backups/keys-<같은 시각>.tar`(0600)에 저장합니다.
-  jump host 키는 root만 읽을 수 있어서 `CR_KEYS_EXEC`는 `--user root`로 들어갑니다. 셋 가운데 없는 것은 빼고 받고, 받은 것의
+  jump host 키는 root만 읽을 수 있어서 `CR_KEYS_EXEC`는 `--user root`로 들어갑니다. 3개 가운데 없는 것은 빼고 받고, 받은 것의
   경로를 출력합니다.
 - `CR_CERTIFICATES_EXEC`가 있으면 플랫폼 VM의 `/etc/letsencrypt`를 tar로 받아 `backups/certificates-<같은 시각>.tar`(0600)에
   저장합니다. 계정 키와 인증서 키가 들어 있습니다. 인증서가 없는 VM이면 만들지 않습니다.

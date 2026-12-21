@@ -219,7 +219,7 @@ def test_a_platform_whose_elasticsearch_set_up_fails_exits_before_it_serves_or_s
 
     assert code != 0, (
         "after a Docker restart the restart policy starts every container at once, with no depends_on order, so "
-        "the platform waits here for Elasticsearch as compose up waits for its health check")
+        "the platform waits here until Elasticsearch takes the ingest pipeline")
     assert ran == ["python manage.py migrate --noinput", "python manage.py set_up_elasticsearch"], (
         "the startup sweep reads a round's alerts, its edge and its command record from Elasticsearch")
 

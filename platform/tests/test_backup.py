@@ -106,7 +106,7 @@ def test_a_database_holding_none_of_the_platform_s_tables_is_not_kept(backup, mo
     assert backup.kept() == []
 
 
-@pytest.mark.parametrize("name", ["store-20261126T000000Z.pgdump"])
+@pytest.mark.parametrize("name", ["store-20261126T000000Z.pgdump", "keys-20261222T040000+0900.tar"])
 def test_backups_stay_out_of_git(name):
     listed = load_backup().BACKUPS / name
 
