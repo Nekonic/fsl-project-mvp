@@ -103,6 +103,65 @@ def test_a_check_reads_origin_dev_as_the_commit_it_is_given_and_one_that_failed_
             if outcome.defect] == ["1"]
 
 
+def two_commits(repository):
+    def git(*arguments):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", *arguments], cwd=repository,
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q")
+    (repository / "marker").write_text("kept\n")
+    git("add", "-A")
+    git("commit", "-qm", "one")
+    before = git("rev-parse", "HEAD")
+    (repository / "marker").write_text("gone\n")
+    git("commit", "-qam", "two")
+    return before, git("rev-parse", "HEAD"), git
+
+
+def test_a_check_reading_the_checkout_s_working_tree_is_refused_even_from_another_worktree(tmp_path, monkeypatch):
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    before, after, git = two_commits(checkout)
+    git("worktree", "add", "-q", "--detach", str(tmp_path / "scratch"), after)
+    monkeypatch.setattr(orders, "ROOT", tmp_path / "scratch")
+    monkeypatch.setattr(orders, "GONE_AFTER_REBOOT", re.compile(r"(?!)"))
+
+    for check in (f"cd {checkout} && grep -q gone marker", f"grep -q gone {checkout}/marker",
+                  f"cd {checkout}/ && true"):
+        outcome = orders.checked(orders.Order("1", "demo", "끝남", check, True, ""), 5, before)
+        assert outcome.result == "fail" and outcome.defect and "작업 트리" in outcome.detail, check
+    for check in ("git show origin/dev:marker | grep -q kept", f"git -C {checkout} show origin/dev:marker | grep -q kept",
+                  f"test -d {checkout}-other || true"):
+        assert orders.checked(orders.Order("1", "demo", "끝남", check, True, ""), 5, before).result == "pass", check
+
+
+def test_a_row_that_runs_out_of_time_is_not_compared_and_never_passes_as_broken_before(tmp_path, monkeypatch, capsys):
+    before, after, _ = two_commits(tmp_path)
+    monkeypatch.setattr(orders, "ROOT", tmp_path)
+    monkeypatch.setattr(orders, "FAST_BUDGET_SECONDS", 1.5)
+    hung = orders.Order("1", "hung", "끝남", "sleep 30", True, "")
+    slow_break = orders.Order("2", "broken by the push, 0.8 s", "끝남",
+                              "sleep 0.8 && git show origin/dev:marker | grep -q kept", True, "")
+    hung_before = orders.Order("3", "fails now, hangs before", "끝남",
+                               "git show origin/dev:marker | grep -q gone && exit 1; sleep 30", True, "")
+
+    found = {outcome.order.number: outcome for outcome in orders.check_all([hung, slow_break, hung_before], True,
+                                                                           after, before)}
+    assert {number: outcome.result for number, outcome in found.items()} == {
+        "1": orders.NOT_COMPARED, "2": "fail", "3": orders.NOT_COMPARED}
+    assert [number for number, outcome in found.items() if outcome.defect] == ["2"]
+    assert orders.checked(hung, 0.2).defect, "without --against a check that did not finish still fails the run"
+
+    header = ORDERS.splitlines()[0] + "\n|---|\n"
+    (tmp_path / "rows.md").write_text(header + "| 1 | hung | 12-21 | 끝남 | c | fast `sleep 30` | d |\n"
+                                      "| 4 | fine | 12-21 | 끝남 | c | fast `true` | d |\n", encoding="utf-8")
+    argv = ["--fast", "--orders", str(tmp_path / "rows.md"), "--archive", str(tmp_path / "none.md")]
+    assert orders.main(argv + ["--rev", after, "--against", before]) == orders.NOT_COMPARED_EXIT
+    last = capsys.readouterr().out.strip().splitlines()[-1]
+    assert "비교 못 함 1건" in last and last.endswith("#1")
+    assert orders.main(argv) == 1
+
+
 def test_a_check_reading_the_pvp_check_files_is_refused():
     order = orders.Order("1", "demo", "끝남", "test -s ~/.cache/fsl-work/pvp-check/w1/checks.json", True, "")
     outcome = orders.checked(order, 5)
@@ -410,7 +469,7 @@ def test_a_refused_dev_push_keeps_the_whole_verify_output_in_a_file_and_names_th
     assert passed.returncode == 0, passed.stdout + passed.stderr
     assert list((cache / "pre-push").glob("verify-*.log")) == []
 
-def test_a_dev_push_is_refused_only_for_a_done_row_it_breaks(tmp_path):
+def dev_push_with(tmp_path, orders_check):
     origin, work, cache = tmp_path / "origin.git", tmp_path / "work", tmp_path / "cache"
     subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
     work.mkdir()
@@ -425,7 +484,7 @@ def test_a_dev_push_is_refused_only_for_a_done_row_it_breaks(tmp_path):
     (work / ".githooks/pre-push").write_bytes((ROOT / ".githooks/pre-push").read_bytes())
     (work / "bin").mkdir()
     (work / "bin/verify").write_text("#!/bin/sh\n")
-    (work / "bin/orders-check").write_bytes((ROOT / "bin/orders-check").read_bytes())
+    (work / "bin/orders-check").write_bytes(orders_check)
     (work / "marker").write_text("kept\n")
     for path in (".githooks/pre-push", "bin/verify", "bin/orders-check"):
         (work / path).chmod(0o755)
@@ -440,11 +499,18 @@ def test_a_dev_push_is_refused_only_for_a_done_row_it_breaks(tmp_path):
     header = ORDERS.splitlines()[0] + "\n|---|\n"
 
     def pushes(rows):
-        (cache / "user-orders.md").write_text(header + rows, encoding="utf-8")
+        if rows is not None:
+            (cache / "user-orders.md").write_text(header + rows, encoding="utf-8")
         return subprocess.run([str(work / ".githooks/pre-push"), "origin", str(origin)], cwd=work, text=True,
                               input=f"refs/heads/dev {pushed} refs/heads/dev {base}\n", capture_output=True,
                               timeout=60, env={**os.environ, "CR_WORK_DIR": str(cache),
                                                "CR_VERIFIED_TREES": str(tmp_path / "none")})
+
+    return pushes, cache
+
+
+def test_a_dev_push_is_refused_only_for_a_done_row_it_breaks(tmp_path):
+    pushes, cache = dev_push_with(tmp_path, (ROOT / "bin/orders-check").read_bytes())
 
     broken = pushes("| 13 | marker kept | 12-01 | 끝남 | c | fast `git show origin/dev:marker \\| grep -q kept` | d |\n")
     assert broken.returncode == 1 and "| 13 " in broken.stdout, broken.stdout + broken.stderr
@@ -456,10 +522,17 @@ def test_a_dev_push_is_refused_only_for_a_done_row_it_breaks(tmp_path):
     assert unread.returncode == 0 and "were not checked" in unread.stdout, unread.stdout
     (cache / "user-orders-archive.md").rmdir()
     (cache / "user-orders.md").unlink()
-    assert subprocess.run([str(work / ".githooks/pre-push"), "origin", str(origin)], cwd=work, text=True,
-                          input=f"refs/heads/dev {pushed} refs/heads/dev {base}\n", capture_output=True, timeout=60,
-                          env={**os.environ, "CR_WORK_DIR": str(cache),
-                               "CR_VERIFIED_TREES": str(tmp_path / "none")}).returncode == 0
+    no_ledger = pushes(None)
+    assert no_ledger.returncode == 0 and "were not checked" in no_ledger.stdout, no_ledger.stdout
+
+
+def test_a_dev_push_whose_done_rows_did_not_finish_in_time_goes_through_and_names_them(tmp_path):
+    pushes, _ = dev_push_with(tmp_path, b"import sys\nprint('| 9 | slow | fast | x |')\n"
+                                        b"print('last line: rows not compared - #9')\nsys.exit(3)\n")
+
+    said = pushes("| 9 | slow | 12-01 | 끝남 | c | fast `sleep 30` | d |\n")
+    assert said.returncode == 0, said.stdout + said.stderr
+    assert "did not finish in time" in said.stdout and "last line: rows not compared - #9" in said.stdout
 
 
 def test_a_commit_message_with_an_attribution_line_is_refused(tmp_path):
@@ -807,6 +880,13 @@ def test_every_reply_the_stop_hook_sends_back_asks_for_the_corrected_sentences_o
         assert said["decision"] == "block", reply_text[:20]
         assert "고친 문장만" in said["reason"] and "2번 말하는거" in said["reason"] and "draft-check" in said["reason"]
     assert hook(".claude/hooks/reply-check.py", json.dumps({"last_assistant_message": "dev에 올렸습니다."}),
+                CR_WORK_DIR=str(tmp_path)).stdout == ""
+
+
+def test_a_reply_the_stop_hook_already_sent_back_once_is_let_through(tmp_path):
+    payload = {"last_assistant_message": ENGLISH_REPLY_ASKED}
+    assert hook(".claude/hooks/reply-check.py", json.dumps(payload), CR_WORK_DIR=str(tmp_path)).stdout
+    assert hook(".claude/hooks/reply-check.py", json.dumps({**payload, "stop_hook_active": True}),
                 CR_WORK_DIR=str(tmp_path)).stdout == ""
 
 

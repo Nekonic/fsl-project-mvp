@@ -10,6 +10,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -20,15 +21,21 @@ DONE = "끝남"
 CHECK = "검사"
 UNSEEN = "미확인"
 FAST_BUDGET_SECONDS = 10.0
+FLOOR_SECONDS = 0.5
 SLOW_SECONDS = 300.0
 CELL_BREAK = re.compile(r"(?<!\\)\|")
 COMMAND = re.compile(r"^(?P<fast>fast\s+)?`(?P<command>.+)`$")
 DEV = "origin/dev"
 BROKEN_BEFORE = "전에도 실패"
+TIMED_OUT = "시간 초과"
+NOT_COMPARED = "비교 못 함"
+NOT_COMPARED_EXIT = 3
 REWRITTEN_DURING_RUNS = re.compile(r"fsl-work/pvp-check")
 REWRITTEN_REFUSAL = "검사 거부: pvp-check 아래 파일은 확인이 돌 때마다 다시 쓰여 끝남의 근거가 못 됨"
 GONE_AFTER_REBOOT = re.compile(r"(?:^|[\s'\"=:(<>])/tmp(?:/|\b)|/scratchpad\b|\$\{?TMPDIR\b|/run/user/")
 GONE_AFTER_REBOOT_REFUSAL = "검사 거부: /tmp·scratchpad 아래 파일은 재부팅이나 정리 때 사라져 끝남의 근거가 못 됨"
+CHECKOUT_REFUSAL = ("검사 거부: 체크아웃의 작업 트리에는 push하는 커밋이 아니라 거기 꺼내 둔 브랜치가 있어 끝남의 근거가 못 됨. "
+                    "레포 내용은 git grep이나 git cat-file로 origin/dev에서 읽을 것")
 
 
 @dataclass(frozen=True)
@@ -49,7 +56,7 @@ class Outcome:
 
     @property
     def defect(self) -> bool:
-        return self.order.state == DONE and self.result in ("fail", "검사 없음")
+        return self.order.state == DONE and self.result in ("fail", "검사 없음", TIMED_OUT)
 
 
 def plain(text: str) -> str:
@@ -79,6 +86,16 @@ def orders_in(text: str) -> list[Order]:
     return found
 
 
+@cache
+def checkout_read(root: Path) -> re.Pattern | None:
+    found = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=root,
+                           capture_output=True, text=True)
+    if found.returncode != 0:
+        return None
+    checkout = re.escape(str(Path(found.stdout.strip()).parent))
+    return re.compile(rf"\bcd\s+{checkout}/?(?=$|[\s;&|)])|{checkout}/")
+
+
 def checked(order: Order, seconds: float, rev: str = "") -> Outcome:
     if not order.check:
         return Outcome(order, "검사 없음")
@@ -86,15 +103,33 @@ def checked(order: Order, seconds: float, rev: str = "") -> Outcome:
         return Outcome(order, "fail", REWRITTEN_REFUSAL)
     if GONE_AFTER_REBOOT.search(order.check):
         return Outcome(order, "fail", GONE_AFTER_REBOOT_REFUSAL)
+    reads_checkout = checkout_read(ROOT)
+    if reads_checkout and reads_checkout.search(order.check):
+        return Outcome(order, "fail", CHECKOUT_REFUSAL)
     try:
         command = order.check.replace(DEV, rev) if rev else order.check
         done = subprocess.run(["bash", "-c", command], cwd=ROOT, capture_output=True, text=True,
-                              timeout=max(seconds, 0.5))
+                              timeout=max(seconds, FLOOR_SECONDS))
     except subprocess.TimeoutExpired:
-        return Outcome(order, "fail", f"{seconds:.0f}s 안에 끝나지 않음")
+        return Outcome(order, TIMED_OUT, f"{max(seconds, FLOOR_SECONDS):.1f}s 안에 끝나지 않음")
     said = (done.stdout + done.stderr).strip().splitlines()
     return Outcome(order, "pass" if done.returncode == 0 else "fail",
                    " / ".join(said[-3:])[:200].replace("|", "\\|"))
+
+
+def within(pool: ThreadPoolExecutor, orders: list[Order], seconds: float, rev: str) -> list[Outcome]:
+    began = time.monotonic()
+    return list(pool.map(lambda order: checked(order, seconds - (time.monotonic() - began), rev), orders))
+
+
+def compared(now: Outcome, before: Outcome | None) -> Outcome:
+    if now.result == TIMED_OUT:
+        return Outcome(now.order, NOT_COMPARED, now.detail)
+    if before is None:
+        return now
+    if before.result == TIMED_OUT:
+        return Outcome(now.order, NOT_COMPARED, f"{DEV}에서 {before.detail}")
+    return Outcome(now.order, BROKEN_BEFORE, now.detail) if before.defect else now
 
 
 def check_all(orders: list[Order], fast_only: bool, rev: str = "", against: str = "") -> list[Outcome]:
@@ -102,16 +137,12 @@ def check_all(orders: list[Order], fast_only: bool, rev: str = "", against: str 
     skipped = [Outcome(order, "건너뜀 (fast 아님)") for order in finished if fast_only and order.check and not order.fast]
     runnable = [order for order in finished if not (fast_only and order.check and not order.fast)]
     seconds = FAST_BUDGET_SECONDS if fast_only else SLOW_SECONDS
-    began = time.monotonic()
     with ThreadPoolExecutor(max_workers=8) as pool:
-        outcomes = list(pool.map(lambda order: checked(order, seconds - (time.monotonic() - began), rev), runnable))
+        outcomes = within(pool, runnable, seconds, rev)
         if against:
-            failing = [outcome for outcome in outcomes if outcome.defect]
-            before = dict(zip([outcome.order.number for outcome in failing], pool.map(
-                lambda outcome: checked(outcome.order, seconds - (time.monotonic() - began), against), failing)))
-            outcomes = [Outcome(outcome.order, BROKEN_BEFORE, outcome.detail)
-                        if outcome.order.number in before and before[outcome.order.number].defect else outcome
-                        for outcome in outcomes]
+            failing = [index for index, outcome in enumerate(outcomes) if outcome.defect and outcome.result != TIMED_OUT]
+            before = dict(zip(failing, within(pool, [outcomes[index].order for index in failing], seconds, against)))
+            outcomes = [compared(outcome, before.get(index)) for index, outcome in enumerate(outcomes)]
     return sorted(outcomes + skipped, key=lambda outcome: int(outcome.order.number or 0)
                   if outcome.order.number.isdigit() else 0)
 
@@ -119,7 +150,8 @@ def check_all(orders: list[Order], fast_only: bool, rev: str = "", against: str 
 def table(outcomes: list[Outcome]) -> str:
     lines = ["| # | 지시 | 검사 | 결과 | 미확인 |", "|---|---|---|---|---|"]
     for outcome in outcomes:
-        result = outcome.result + (f": {outcome.detail}" if outcome.result == "fail" and outcome.detail else "")
+        result = outcome.result + (f": {outcome.detail}" if outcome.result in ("fail", TIMED_OUT, NOT_COMPARED)
+                                   and outcome.detail else "")
         lines.append(f"| {outcome.order.number} | {outcome.order.said[:50]} | "
                      f"{'fast' if outcome.order.fast else 'slow' if outcome.order.check else '-'} | {result} | "
                      f"{outcome.order.unseen[:80]} |")
@@ -155,6 +187,11 @@ def main(argv: list[str]) -> int:
         print(f"\n결함 {len(defects)}건: 끝남이라 적었지만 검사가 통과하지 않음 - "
               + ", ".join(f"#{outcome.order.number}" for outcome in defects))
         return 1
+    not_compared = [outcome for outcome in outcomes if outcome.result == NOT_COMPARED]
+    if not_compared:
+        print(f"\n끝남 {len(outcomes)}건, 결함 0건, 시간 안에 끝나지 않아 비교 못 함 {len(not_compared)}건 - "
+              + ", ".join(f"#{outcome.order.number}" for outcome in not_compared))
+        return NOT_COMPARED_EXIT
     print(f"\n끝남 {len(outcomes)}건, 결함 0건")
     return 0
 
