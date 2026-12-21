@@ -19416,3 +19416,38 @@ type-checked, built and passed 538 vitest tests. Not run live: `bin/verify --cha
 files (94 tests). The map and the events are read live by `test/shared_rounds.py` (`plays.topology`, which
 `test_topology.py` checks, and `plays.events`) and a round's player lines by `test/test_bot_rounds.py` (`plays.round_shown`); no acceptance module
 reads a record or calls what went.
+
+## 2026-12-21 — A sentence saying what an asked word was called explains it; the other send-backs of 12-19 to 12-21 are left to the harness trim (user-orders #252)
+
+User-orders #252. The user, 12-21: "메세지 백업하고 하네스 뭐 고칠꺼 있으면 고치고". The main session's transcript from
+2026-12-19 13:31 to 2026-12-21 04:33 (UTC) was read for every hook refusal and every place the user corrected or
+repeated himself.
+
+The one false positive fixed: on 12-21 the user asked about two words of the deck report ("증거가 뭔데 / 시간표? 뭔
+개소리야"). The next reply defined both ("\"증거\"는 … 제가 임의로 바꿔 부른 말입니다. \"시간표\"는 … 가리키려고 제가
+지어낸 말입니다.") and `reply-check.py` sent it back as using them unexplained: `explained()` in
+`.claude/hooks/wording_rules.py` took 뜻, 말합니다, 가리킵니다, 의미, 것입니다 and 것이다 as the end of a definition, not
+말입니다. It now takes 말입니다 too. Over the 2,252 replies of 11-23 to 12-21, with today's asked-words list, replies
+holding an unexplained asked word go from 131 to 130; the one that changes is this reply. In the span, asked-word
+send-backs go from 3 to 2 (the two left are "그대로 둠" in table cells, which the trim plan drops from the list).
+`before-question.py` and `before-publish.py` share the function. Test:
+`test_a_sentence_that_says_what_an_asked_word_was_called_explains_it` (fails before the change; the deck report's own
+"증거는 비율 대신 한 판으로 보여 줍니다 … 시간표 하나로 그립니다" is still sent back).
+
+Not changed: a quoted mention (a reply at 04:35 wrote "\"증거\", \"시간표\"가 무슨 뜻인지 설명한 답장을") is still sent
+back. 24 of the 131 replies hold an asked word only inside quotes, and a quote is not always a mention: on 11-28 a
+reply wrote "\"그대로 둠\"으로 정리해 두겠습니다" and the user asked "그리고 그대로 둠은 뭐야?" 31 s later.
+
+Refusals in the span, main session: reply-check 8 (English reply 3, each answered with the corrected sentences only;
+question parts 1, on a gate-1 plan; "~것" label 1; asked word 3), before-question 8 (mostly the `questions.md`
+record), before-delegate 10 (`facts.txt` stale 9, eight of them one batch of briefs; not named 1), open-checks 2 (one
+agent item whose only anchor was `plan.txt`, so a re-run with another plan file never cleared it), orders-stop 1 (a
+rename by #238 broke row 224's check); before-bash, before-publish, before-drive, pre-push and commit-msg 0. The
+question-parts, label, open-checks and `questions.md` checks are ones the harness trim plan of 12-20 deletes, so they
+were not narrowed here.
+
+Wave 3b of #242 deleted the debrief files at 23:05 UTC on 12-20 and the done checks of rows 13, 72 and 238 failed; the
+session found it with `bin/orders-check --fast` at 23:48, before its next reply. Their checks read `origin/dev` by
+name, so run in pre-push they would have passed: at the wave's parent all three pass, at its last commit all three
+fail. A pre-push run needs `origin/dev` read as the pushed commit, and row 224 broke on a changed string, not a
+removed file; this is left to the trim's move of orders-stop into pre-push or release.
