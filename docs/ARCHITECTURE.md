@@ -80,7 +80,7 @@
 | posture | 라운드 시작 때의 Suricata 룰과 WAF 파일 텍스트. 관리자가 `Posture` 행으로 작성 |
 | probes | 룰 테스트에 쓰는 케이스별 요청, 응답, pcap. 워게임 버전의 점검이 `/data/probes/<id>/v<n>/`에 남기고 `bin/backup`이 함께 보관함 |
 | 점검 | 워게임 버전 하나로 range를 새로 띄워 정상 요청, 공격 알림, 목표 탈취를 확인하는 관리자 작업. 기준마다 한 줄(`code`, `subject`, `passed`, `detail`)을 남기고 모든 줄이 통과해야 그 버전이 `passed`가 됨(DECISIONS 2026-12-10 「A wargame version passes only its own check」) |
-| 탐지, 대응 | 잃은 목표마다 붙는 두 표시(O/X). 정의는 `docs/DECISIONS.md` 맨 위의 Scoring 규칙과 아래 "점수" 절 |
+| 탐지 | 잃은 목표마다 붙는 표시(O/X). 정의는 `docs/DECISIONS.md` 맨 위의 Scoring 규칙과 아래 "점수" 절 |
 
 ## 매치업과 문제
 
@@ -340,6 +340,8 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                               90일 지난 RoundRecord도 지움)와 manage.py prune(drop)이 부름
                bot_runs.py    Agent 실행: 시작 때 Agent 플레이어마다 BotRun, 실행기의 수령(토큰 발급), 메모, 종료
                records.py     라운드 기록(점수 고정, 90일 보관)
+               debrief.py     라운드 로그: records.keep이 기록의 debrief에 씀. 명령, 요청, 알림, 적용된 룰 버전, 실수,
+                              Agent 메모를 시각 순으로 점수와 함께 담음. 읽는 화면과 API는 없음(user-orders #258)
     traffic/   customers.py   정상 케이스와 고객 트래픽(사람은 정상 요청 중 GET과 미리 받는 페이지를 읽고, 쓰는 요청은 계획마다 한 번)
                customers.yaml  모든 워게임에 같은 고객: 사람 수, 출발지 가중치, 브라우저, 크롤러와 스캐너, 초당 요청 수
     attack/    actions.py     공격 API의 모든 동작, 고객 전송, 명령 기록, 공격 쪽 터미널
@@ -778,8 +780,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   버전으로 적어 다시 검사하고 되돌리며, 플랫폼이 거절한 reload 뒤에도 그 파일을 다시 씀. 되돌린 버전이 나중에 자기
   replay에서 실수가 나오면 그 버전도 다시 되돌림. 그 사이 방어자가 다른 버전을 reload했으면(기록 전이라 알림이 오는
   중이어도: 마지막으로 본 것보다 새 snapshot이 다른 파일을 담음) 실수만 세고 되돌리지 않음. 되돌리기는 플랫폼이 쓰는
-  것이라 방어자 버전도, 실수도, 대응도 아님. 그 버전이 `took_effect`에 소진한 출발지는 그대로 소진되고, 그 소진은
-  다른 `deny` 소진처럼 대응에 셈. 실수가 난 버전이 라이브에서 막은 공격 요청도 대응에 셈(user-orders #242).
+  것이라 방어자 버전도 실수도 아님. 그 버전이 `took_effect`에 소진한 출발지는 그대로 소진됨(user-orders #242).
 - 세 번째 실수로 라운드는 방어 실패(`defender_failed`)로 끝남. 끝내기는 reload를 받은 작업
   (`training/round/reloads.py`)이 아닌 다른 스레드에서 함(`lifecycle.apart` → `end_if_due`). 늦게 찾은 실수도
   `took_effect`에 셈: 끝난 뒤 읽기(`lifecycle.terminal_reloads`)가 터미널 버전을 다시 검사하고, 판정이 replay를 마친 뒤
@@ -788,10 +789,10 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   (WAF 임시 설정의 `nginx -t`) 라운드의 정상 케이스를 빠짐없이 시험해 하나도 막지 않아야 통과임(`passed`, 걸린
   케이스는 `failed_benign`, probes가 없는 정상 케이스는 `untested_benign`). 정상 요청이 없는 라운드는 막으면 안 되는 요청이 없으므로 받아들여지기만
   하면 통과임. 결과(`RuleTest.result`)는 저장만 하고
-  이벤트로도 API로도 내보내지 않음. 잃은 목표마다 대응으로 세지 않은 응답과 그 이유(`missed`)는 2026-12-21에 판정에서
+  이벤트로도 API로도 내보내지 않음. 잃은 목표마다 붙던 이유 목록(`missed`)은 2026-12-21에 판정에서
   삭제함(user-orders #242). 그 전에 저장된 라운드 기록의 값은 마이그레이션 `training/0038`이 삭제함. 버전의 `tested`와
   `same_as_tested`(저장만 함, 버전 목록 API에 없음)와 실수 검사(`rules.replay_checked`)가 이것을 씀. 공격 요청은
-  다시 보내지 않음: 대응은 라이브 기록만 읽음(아래 "점수", user-orders #242). 2026-12-21 전에 저장된 결과의
+  다시 보내지 않음(user-orders #242). 2026-12-21 전에 저장된 결과의
   `actions`는 읽지 않음.
   reload를 받은 라운드 작업(`reloads.waf_reloaded`)은 replay를 라운드마다 하나씩 돌리고 scratch가 바쁘면 기다림.
   scratch를 잡은 뒤 그 버전에 테스트가 아직 없는지 다시 보고, 다른 replay가 테스트한 버전은 다시 테스트하지
@@ -865,14 +866,17 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 `Score`(`round_score`)이고, 아래는 그 칸의 뜻입니다.
 
 - `penalty: true`인 잃은 목표는 게임 규칙으로 잃은 것임. 방어 실패(`defender_failed`)로
-  끝난 라운드에서 남은 목표를 모두 대응 없이 잃은 것으로 세며(`scoring.losses.penalise_kept`), 귀속(`attributed_marker`)이
+  끝난 라운드에서 남은 목표를 모두 잃은 것으로 세며(`scoring.losses.penalise_kept`), 귀속(`attributed_marker`)이
   없고 가중치도 없음.
 - `objectives`: 대상의 정답 데이터로만 정함(`penalty` 손실은 위의 예외). board는 loot가 라운드 시작 때 무작위 비밀번호로 새로 정한 뒤 읽은 해시와 정확히 같을 때, corp는
   라운드 시간 안에 바이너리 로그에 변경이 남았을 때 잃은 것임. 잃은 여부는 이렇게 대상 데이터로 정하고, 잃은 시각(`fell_at`,
   `ObjectiveLoss.achieved_at`)은 데이터가 나간 시각임(DECISIONS 2026-12-11). loot로 잃은 목표는 제출한 값 가운데 맞은 값이
   처음으로 그 목표를 잃게 할 만큼 담긴 공격 행동의 응답이 끝난 시각이고(`timed_by: answer`,
   `domain.scoring.fall.fall_of`), 그런 응답이 없으면 `attribute()`가 고른 행동이 끝난 시각(`action`), 그것도 없으면
-  제출 시각(`submission`)임. 제출 시각은 `submitted_at`에 따로 둠. 플랫폼이 보관하는 응답: 자유 요청과 사이트 창 요청은
+  제출 시각(`submission`)임. `attribute()`는 그 목표를 적은 선언 케이스(공격 요청의 `objectives`, 라운드 스냅샷의
+  `cases`) 가운데 WAF가 막지 않은 마지막 행동을 고르고, 제출 전에 그런 케이스가 없으면 WAF가 막지 않은 마지막 공격
+  행동을 고름. 사람 공격자가 kali에서 보낸 요청에는 케이스가 없으므로 그 마지막 요청이 시각을 정함(DECISIONS
+  2026-12-21, user-orders #257). 제출 시각은 `submitted_at`에 따로 둠. 플랫폼이 보관하는 응답: 자유 요청과 사이트 창 요청은
   응답 본문에서, HTTP 케이스는 curl 출력에서 그 자리에서 어떤 reset 값이 보였는지만 `Action.meta.values_held`(계정 이름)에
   적음. 도구 실행은 제출 때 kali의 `/var/lib/cr-runs/<run>/output`을 읽고(`sandbox/attacker.run_answers`, 실행마다
   2 MiB까지) `exit` 파일이 쓰인 시각을 끝난 시각으로 씀. 끝난 실행은 `values_held`, `answered_at`을 적어 두고 다시 읽지 않음.
@@ -887,30 +891,18 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   다시 고름. 대상의 `check`가 판정하는 변경 목표(`timed_by: check`)는 아래의 트랜잭션 시각임. 그 시각은 트랜잭션의 `original_commit_timestamp`(마이크로초)이고,
   초 단위인 `SET TIMESTAMP`는 그 값이 없을 때만 씀. 끝을 누른 뒤 공격자를 끊기 전에 commit된 변경은 라운드 끝 시각(`ended`)으로
   저장하고(끝을 누르기 전에 시작한 읽기도 check를 읽은 뒤 DB에서 끝 시각을 다시 읽음, `lifecycle.end_so_far`), 시간 제한보다 100 ms 넘게 늦은 변경은 버림(`scoring.losses.in_the_round`).
-  정상 케이스는 `attributed_marker`가 되지 않음. 점수는 목표마다 세 가지 사실임: 잃었는지(위), 잃기 전에 알림이 났는지,
-  잃기 전에 막았는지(user-orders #242, DECISIONS 2026-12-21). 목표의 공격 행동(`domain.scoring.objectives.attack_actions`)은
-  라운드 전체에서 한 묶음임: 공격자 출발지에서 보낸 행동 가운데 목표를 잃기 전에 시작한 것 모두. loot 손실은 데이터가 나간 시각(`achieved_at`)이나 그 전에 시작한 행동과, 그 시각을 정한 행동(`timed_marker`: 값이 담긴 응답을 받은 행동이나 `attribute()`가 고른 행동)이고 시계 오차 허용을 두지 않음. 그 행동은 시작이 플랫폼 시계, 끝이 edge 로그 시계라 몇 ms 뒤에 시작한 것으로 찍힐 수 있어 따로 넣음. 변경 목표 손실은 변경 시각에서 100 ms(`CLOCK_SKEW`) 뒤까지 시작한 행동을 넣음. 대상 시계와 플랫폼 시계를 견주는 곳은 여기와 deny를 넣은 WAF 버전을 고르는 곳뿐임. `attributed_marker`는 그 시각을 정한 행동이고, 그런 행동이 없으면 공격 행동 가운데 WAF가 막지 않은 마지막 행동임: edge 기록에 있는 요청이 모두 403, 429, 503이거나 edge 기록에 요청이 없고 행동의 상태가 그 셋 가운데 하나인 행동(`ActionRecord.refused`)은 공격 행동으로 탐지와 대응에는 들어가도 `attributed_marker`가 되지 않음. 저장된 `earliest`, `latest`는 더 읽지 않음. `detected`는 그 공격 행동 가운데 하나라도 `expect`를
+  정상 케이스는 `attributed_marker`가 되지 않음. 점수는 목표마다 두 가지 사실임: 잃었는지(위)와 잃기 전에 알림이 났는지
+  (user-orders #242, #257, DECISIONS 2026-12-21). WAF가 목표를 잃기 전에 막은 공격은 결과에 잃지 않은 목표로만 남음. 목표의 공격 행동(`domain.scoring.objectives.attack_actions`)은
+  라운드 전체에서 한 묶음임: 공격자 출발지에서 보낸 행동 가운데 목표를 잃기 전에 시작한 것 모두. loot 손실은 데이터가 나간 시각(`achieved_at`)이나 그 전에 시작한 행동과, 그 시각을 정한 행동(`timed_marker`: 값이 담긴 응답을 받은 행동이나 `attribute()`가 고른 행동)이고 시계 오차 허용을 두지 않음. 그 행동은 시작이 플랫폼 시계, 끝이 edge 로그 시계라 몇 ms 뒤에 시작한 것으로 찍힐 수 있어 따로 넣음. 변경 목표 손실은 변경 시각에서 100 ms(`CLOCK_SKEW`) 뒤까지 시작한 행동을 넣음. 대상 시계와 플랫폼 시계를 견주는 곳은 여기뿐임. `attributed_marker`는 그 시각을 정한 행동이고, 그런 행동이 없으면 공격 행동 가운데 WAF가 막지 않은 마지막 행동임: edge 기록에 있는 요청이 모두 403, 429, 503이거나 edge 기록에 요청이 없고 행동의 상태가 그 셋 가운데 하나인 행동(`ActionRecord.refused`)은 공격 행동으로 탐지에는 들어가도 `attributed_marker`가 되지 않음. 저장된 `earliest`, `latest`는 더 읽지 않음. `detected`는 그 공격 행동 가운데 하나라도 `expect`를
   통과한 알림을 받았는지임. 알림이 `expect`를 통과하려면 그 signature가 정상 요청에 뜬 적이 없고, 행동에 `expect`가
   있으면 그 글을 담아야 함(`domain.scoring.corroborate.survives`). 그래서 `expect`가 없는 행동(자유 행동 포함)은 정상
   요청에 뜨지 않은 signature의 알림으로만 탐지됨. edge 기록에서 WAF가 스스로 403으로 답한 줄(`deny`,
   `metrics.denied_line`; ModSecurity가 막은 요청은 그 감사 기록이 알림임)은 알림이 아니어서 탐지에 들어가지
   않고, 알림 목록에는 남음(WAF 접근 로그의 그 줄은 Kibana에 남음). nginx가 요청을 읽지 못해 스스로 답한 400(WAF나 edge)은 알림임(2026-11-16).
-  센서는 WAF 앞에 있으므로 WAF가 막은 요청에 낸 IDS 알림도 탐지로 셈. `responded`는 목표를 잃기 전에 둘 가운데 하나가
-  있었는지임. 하나는 그 행동들의 출발지가 `deny`로 소진된 것(`Origin.spent_by`가 `deny`. 그 `deny`를 담은 WAF 버전이
-  적용된 시각에 소진되고, 2026-12-13 전에 저장한 라운드의 `limit_req` 소진은 대응이 아님). 다른 하나는 WAF가 그 행동들의
-  요청을 라이브에서 막은 것임. 판정은 그 행동의 요청마다 edge가 남긴 기록을 읽음(`domain.scoring.metrics.refused_live`):
-  WAF가 스스로 답한 403(`X-Upstream-Status`가 사이트의 403을 가리키지 않는 줄, `SentRequest.waf_refusal`), 또는 WAF가
-  스스로 답한 400 가운데 그 요청에 짝지어진 ModSecurity 감사 기록이 막았다고 남긴 것. 짝은 알림과 같은 색인으로
-  지음(`metrics.sent_to`: 출발지, 마커, 경로, 감사 기록은 요청 시작 기준). 사이트가 스스로 답한 400과
-  403은 ModSecurity 감사 기록이 막았다고 적어도 세지 않음. 시각은 edge 기록의 밀리초(`msec`)이고 감사 기록의 초 단위
-  시각은 쓰지 않음. 다른 행동의 요청이나 다른 출발지의 감사 기록은 이 행동의 거부가 아님. `limit_req`의 429와 503,
-  nginx의 400, IDS 알림은 세지 않음(`Attempt.refused_at`). WAF 버전 자체는 대응이 아니고,
-  실수가 나온 버전도 그 버전이 라이브에서 막은 요청은 대응으로 셈. `lifecycle.responses`가 `deny` 소진과 터미널 WAF 버전을
-  `ResponseRecord`로 모으고, 버전은 결과의 `responded_by`가 소진을 만든 버전 번호와 시각을 보이는 데만 씀
-  (`objectives.deny_of`). 라이브 거부는 `responded_by.kind`가 `waf_refused`임. 2026-12-21 전에 저장된 라운드 기록에는
-  WAF 버전을 replay해 공격을 막은 대응 `waf_version`이 남아 있어 enum에도 있음. 목표에는 난이도가 없고 합도 없음(2026-12-08); 목록은
-  워게임 문서의 `objectives`에 적힌 순서임. `response_seconds`는 목표의 첫 공격 행동부터 첫 대응까지 걸린 시간을 초 단위로 올림한 정수이고 가장 작은 값은 1임(대응이 첫 행동보다 먼저 있었어도 1).
-  대응이 없으면 비어 있음. `ObjectiveLoss.seen`과 방어 상태의 `seen`은 `detected`를 그대로 담음.
+  센서는 WAF 앞에 있으므로 WAF가 막은 요청에 낸 IDS 알림도 탐지로 셈. 목표에는 난이도가 없고 합도 없음(2026-12-08);
+  목록은 워게임 문서의 `objectives`에 적힌 순서임. `ObjectiveLoss.seen`과 방어 상태의 `seen`은 `detected`를 그대로 담음.
+  2026-12-21 전에 저장된 라운드 기록의 점수에 남은 `responded`, `response_seconds`, `responded_by`는 DB에 그대로 두고,
+  `record_read`는 `records.without_response`로, `round_score`는 serializer로 빼고 내보냄(user-orders #257).
 - `window_actions`: 그 목표의 공격 행동 수, `window_origins`: 그 행동들의 출발지(`penalty` 손실은 0과 빈 목록, 이 값이
   생기기 전에 저장된 점수는 null). 콘솔은 이 두 값을 쓰지 않음.
 - `fell_at`, `submitted_at`, `timed_by`: 목표를 잃은 시각(데이터가 나간 시각), loot 제출 시각, 그 시각을 정한 규칙
@@ -922,8 +914,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   요청 가운데 플랫폼이 보낸 행동의 마커가 없는 줄은 그 공격자의 행동임(`telemetry/edge_log.origin_requests`,
   `elastic.access_record`의 `host`는 nginx `vhost`). SOCKS나 VPN 터널로 보낸 요청과 kali 셸의 `curl`이 여기에 들어감.
   `training/attack/actions.actions`가 한 줄마다 `origin_request` 행동(마커 `log:<문서 id>`, 시각 상관)을 덧붙이고,
-  선언된 케이스가 아니므로 `free_actions`로만 셈. 목표를 잃기 전에 보낸 요청이면 목표의 공격 행동에 들어가고(위),
-  그 출발지를 목표를 잃기 전에 `deny`로 소진하면 대응 O임(`limit_req`는 소진하지 않음). 점수는 판정 때 edge
+  선언된 케이스가 아니므로 `free_actions`로만 셈. 목표를 잃기 전에 보낸 요청이면 목표의 공격 행동에 들어감(위).
+  점수는 판정 때 edge
   기록을 읽으므로 기록이 늦게 들어와도 됨. loot 제출과 `check` 변경 관찰은 DB의 행동만 보고, 판정이 loot 손실의
   시각을 edge 기록의 요청까지 넣어 다시 정함(위). URI가 있는 알림은 요청 대상이 로그의 요청 대상과 같은 출발지 요청에만 붙음.
 - 플레이어는 라운드가 끝난 뒤에만 읽음(진행 중은 `409 round_running`). `?correlation=marker|window`는 관리자만 씀.

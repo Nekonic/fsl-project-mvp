@@ -165,8 +165,9 @@ unless they start with another folder.
 | WAF as files | The defender edits the five WAF files in the WAF terminal; the console has no rule pane. A reload there is recorded as a new WAF version. | `seams/test_crs.py`, `seams/test_crs_scratch.py`, `training/defence/`, `test_analyst.py`, `test_roles.py` |
 | IDS on the sensor | The defender edits Suricata rules in a terminal on the infra VM as the `analyst` account. A reload there is recorded as a new IDS version. | `test_ids_analyst.py`, `training/defence/test_ids_terminal_reload.py`, `training/defence/test_terminal.py`, `training/defence/test_apply.py`, `seams/test_jump.py`, `test_vm_terminal.py` |
 | Reload | A WAF or IDS reload goes live as nginx or Suricata reloads it and the box tells the platform at once (a notice over the log path); the platform replays the round's benign requests against each WAF version in the background for the mistakes, and the wrappers refuse only a `limit_req` below the floor and a change that would blind the platform's records, by the Defence rules at the top of `docs/DECISIONS.md`. A human defender's WAF version whose `deny` covers a customer address, or that can refuse and whose replay refused a benign request, counts one mistake and is put back to the version before it. | `training/defence/test_required_test.py`, `training/defence/test_terminal_reload_check.py`, `training/round/test_notices.py`, `test_reload_wrappers.py`, `test_analyst.py` |
-| Response proof | Each lost objective carries three facts: lost (the target's judge files), detected (an attack action of the round before the fall drew an alert that survives `expect`) and responded (before the fall a `deny` spent an origin those actions came from, or the WAF refused one of their requests live), by the Scoring rules at the top of `docs/DECISIONS.md` (user-orders #242). No attack request is replayed for it. | `domain/test_objectives.py`, `domain/test_objective_rules.py`, `domain/test_response_grid.py`, `training/defence/test_response_proof.py`, `scoring/test_score.py` |
-| Request record | The edge on the infra VM records every request it passes or answers, with the WAF's answer, in `logs-edge-<slot>`; the judge reads the attacker's requests (free actions, the fall time, the WAF's live refusals, mission steps, the traffic view) there, and the platform reads no WAF access or error log. | `test_edge_record.py`, `seams/test_waf_log_unread.py`, `seams/test_elastic.py` |
+| Score marks | Each lost objective carries two facts: lost (the target's judge files) and detected (an attack action of the round before the fall drew an alert that survives `expect`), by the Scoring rules at the top of `docs/DECISIONS.md` (user-orders #242, #257). There is no response mark: a WAF that stopped the attack before the fall shows as the objective kept, and a record kept with the mark keeps its values in the database while every read drops them. A WAF test replays the benign recordings and no attack request. | `domain/test_objectives.py`, `domain/test_objective_rules.py`, `training/defence/test_response_proof.py`, `scoring/test_score.py`, `training/round/test_kept_record_shapes.py` |
+| Round log | `records.keep` writes the round's log into the record (`RoundRecord.debrief`): commands, requests, alerts, applied rule versions, mistakes and bot notes in time order, with the score; no screen or endpoint reads it (user-orders #258). | `training/round/test_debrief.py`, `training/round/test_debrief_meaning.py`, `training/round/test_records.py` |
+| Request record | The edge on the infra VM records every request it passes or answers, with the WAF's answer, in `logs-edge-<slot>`; the judge reads the attacker's requests (free actions, the fall time, mission steps, the traffic view) there, and the platform reads no WAF access or error log. | `test_edge_record.py`, `seams/test_waf_log_unread.py`, `seams/test_elastic.py` |
 | Late judge | The score is `pending` until the judge's timer fires `CR_JUDGE_AFTER_SECONDS` after the round ends, once the end reads are done, the range's logs have reached the end (a line of kali's command record stamped after it is in Elasticsearch, or `CR_LOGS_WAIT_SECONDS` more have passed) and every terminal WAF version is replayed for the mistakes; a replay that raised holds the judge until that wait is over, and `round.judged` then says `versions_replayed: false`. | `training/round/test_catch_up_and_score.py`, `training/round/test_deadlines.py` |
 | Customers on the infra VM | Benign traffic leaves from the infra VM, never from kali. | `seams/test_customers.py`, `seams/test_stack_plan.py`, `test_roles.py` |
 | New target secret each round | Each round starts by running the wargame's own `reset` file as root on the target; w1's sets new passwords for every account but the customers' and prints every account's hash, and that output is the snapshot the loot is compared with. The platform sets no password itself. | `scoring/test_judge_files.py`, `scoring/test_example_judges.py`, `test_w1_db_ephemeral.py`, `test/test_w1_loot.py` |
@@ -203,27 +204,11 @@ Moving a version to `main` follows the `release` skill (user-orders #28).
 Found by the restructure review of 2026-12-20 (user-orders #242). Each item below names the wave of
 that restructure which fixes it, and holds a tag until it is fixed or deferred:
 
-- 6a, a loot fall timed by an action from another origin, as found and waiting for the user's ruling:
-  `attribute()` at the submission does not look at origins, so it can time a loot fall by another
-  origin's later free request. In `platform/tests/domain/test_objective_rules.py`
-  (`test_6a_the_action_that_times_a_loot_fall_is_always_one_of_the_objective_s_attack_actions`) the
-  objective's own case runs at 1 s, another origin's free request at 3 s, the submission at 10 s, and the
-  fall is timed at 4 s by that free request, so a `deny` at 2.5 s reads response O with 2 s. Fixing it
-  moves fall times, and the Scoring rules on the loot fall and on the attack actions can be read both
-  ways; `CLAUDE.md` timed it "else the end of the last attack before the submission" (its score
-  section until 2026-12-21, since moved to those rules), which supports timing it only by attacks. Wave 4 listed it as closed, not fixed, with no ruling on fall times asked;
-  the review of wave 4 reopened it. The fall times are unchanged, and it holds the tag until the user rules.
-- A problem whose staff posture sets `SecRuleEngine On` earns response O with no defender action: since
-  wave 4 a live refusal counts whichever WAF version made it, so CRS refusing an attack under the starting
-  files answers the objective. Before wave 4 the response needed a version the defender reloaded
-  (`rules.applied` left out `source=SETUP`). The repo's wargames set no `SecRuleEngine`
-  (`deploy/roles/waf/modsecurity.conf` ships `On` and the round start writes `DetectionOnly` into
-  `crs-setup.conf` unless the posture names a mode); postures are database rows, so whether a problem
-  sets `On` is read on the platform, not here. Found by the review of wave 4; whether a refusal by the
-  starting files is a response waits for the user's ruling and holds the tag.
 - The result's `free_actions` counts (`rule_refused`) and the alert list still read a refusal from ModSecurity's
   audit record marked blocked, which carries the site's own 400 or 403 while the engine is On, so a site's own 403
-  shows there as refused though the response mark no longer counts it. Found by the review of wave 4; not fixed.
+  shows there as refused, while the fall time and the attributed action read the edge's record. The result shows
+  `rule_refused` as its own column, so this reading did not only feed the response mark and stays with it gone
+  (user-orders #257). Found by the review of wave 4; not fixed.
 - A heartbeat or a staff try that finds its own allocation past its limit closes it on the request thread
   (`allocation.close_if_expired`, called by `allocation.heartbeat` and `trials.still_open`), so that request
   can wait up to `CR_JUDGE_AFTER_SECONDS` plus `CR_LOGS_WAIT_SECONDS` (330 s) on the allocation's own ended
@@ -266,6 +251,16 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
 - `empty_pool` closes on the request thread: the staff call `DELETE /api/staff/range/pool/` closes
   every open allocation with `close_allocation` on its own thread, so it can wait up to 330 s on
   each round's logs. Fixed in wave 7a, a failing test first.
+
+## Closed on 2026-12-21 (user-orders #257)
+
+The user removed the response mark: "야 그리고 상식적으로 생각을 해봐 임마 공격을 당하고 뭐 다 털리고 대응하면
+그게 의미가 있냐? 그리고 대응을 굳이 넣어야해?", then "대응 제거해버려".
+
+| Item | What was wrong | Fix or ruling | Live check |
+|---|---|---|---|
+| 6a a loot fall timed by an action from another origin | `attribute()` at the submission did not look at origins, so another origin's later free request could time a loot fall and a `deny` before it read response O. | The response mark is gone, and a loot fall with no kept answer is timed by the last un-refused declared case that names the objective, else by the last un-refused attack action as before (DECISIONS 2026-12-21, `test_6a_the_action_that_times_a_loot_fall_is_always_one_of_the_objective_s_attack_actions`). | Not deployed |
+| A posture with `SecRuleEngine On` earns response O with no defender action | Since wave 4 a live refusal by the starting files answered the objective. | No response mark is left to earn; a refusal by the starting files shows only as the objective kept. | Not deployed |
 
 ## Closed on 2026-12-21 (restructure wave 4, user-orders #242)
 
