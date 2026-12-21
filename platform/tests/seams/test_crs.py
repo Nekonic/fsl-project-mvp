@@ -355,6 +355,14 @@ def test_the_limit_rates_are_read_from_the_waf_files_in_requests_per_minute():
     assert zone_rates(files, "old", "perip", "slow") == {"old": None, "perip": 120, "slow": 30}
 
 
+def test_a_zone_not_keyed_by_the_client_s_address_is_shared_and_has_no_rate():
+    dumped = ("limit_req_zone $server_name zone=all:1m rate=90r/m;\n"
+              "limit_req_zone \"constant\" zone=one:1m rate=90r/m;\n"
+              "limit_req_zone $binary_remote_addr$uri zone=perpage:1m rate=90r/m;\n")
+
+    assert crs.limit_zones_in(dumped) == crs.LimitZones(rates={"perpage": 90}, shared=frozenset({"all", "one"}))
+
+
 def test_reading_the_limit_zones_stays_linear_over_200_kb_of_repeated_directive_names_a_defender_wrote():
     flood = "limit_req_zone " * (200_000 // len("limit_req_zone "))
     zone = "limit_req_zone $binary_remote_addr zone=perip:10m rate=2r/s;\n"

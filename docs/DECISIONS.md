@@ -20119,12 +20119,16 @@ case's `objectives`; w1's four sqlmap cases name the three account objectives), 
 submission by the last action the WAF did not refuse, as before. Reason: the case that names the objective is
 the one that took it, so another origin's later free request no longer times the fall, while a human attacker's
 loot still falls at their last request before the submission. Cost: a bot's later free request that took the
-values with no kept answer does not time the fall. Tests in `platform/tests/domain/test_objective_rules.py`:
+values with no kept answer does not time the fall, and it then starts after the fall, outside the objective's
+attack actions, so its alert no longer counts for detection. Tests in `platform/tests/domain/test_objective_rules.py`:
 `test_6a_the_action_that_times_a_loot_fall_is_always_one_of_the_objective_s_attack_actions` (the objective's own
 case from 1 to 2 s, another origin's free request at 3 s: the fall is at 2 s, the case's end), the bot attacker
 `test_a_bot_attacker_s_loot_fall_is_timed_by_the_last_case_that_names_the_objective` and the human attacker
 `test_a_human_attacker_s_loot_fall_is_still_timed_by_the_last_request_before_the_submission`. Taking the rule out
-(`chosen = inside`) fails the first two; keeping only the cases (`chosen = own`) fails the third. In `test/`, the
+(`chosen = inside`) fails the first two; keeping only the cases (`chosen = own`) fails the third. Where the rule
+runs, `tests/scoring/test_fall_time.py`'s
+`test_the_submission_and_the_judge_time_a_loot_fall_by_the_objective_s_own_case_not_a_later_free_request` holds it
+through `losses.submit_loot` and `score.settle`: dropping `aimed_at(...)` from either call fails it. In `test/`, the
 `w1_round` loot is still timed by its answered `GET /`: `board-sqli-search` names no objective.
 
 **The round's log.** `records.keep` writes `RoundRecord.debrief` again from `training/round/debrief.py`, the
@@ -20157,7 +20161,9 @@ unread keys is gone with the keys), `wording.test.ts` (a response line is refuse
 goes from 8 to 5 with 3 of its lines deleted), and in `test/` `test_score_reveal.py`, `test_objectives.py` and the
 `w1_round` key `refusing_version`, not run here: no acceptance run while user-orders #226 measures the cloud. Of
 the 12-20 log tests, 12 in `test_debrief.py` and 3 in `test_debrief_meaning.py` stay deleted (the read side and
-the intent lines); the rest are back with their calls through `records.log_of`, and
+the intent lines); the rest are back with their calls through `records.log_of`, so are the three the 12-20
+deletion took with the helpers (`test_crs.py`'s shared-zone test, `test_log.py`'s one-read `every` test and, as
+`test_the_score_and_the_kept_log_read_the_alerts_once`, the one-alert-read test), and
 `test_records.py` adds `test_the_kept_record_holds_the_round_s_log_in_time_order_with_the_score_and_no_response`
 and `test_a_late_bot_report_restates_the_bots_of_the_kept_log`. Found while checking, before this change as after
 it: no unit test fails when `attributed_marker` keeps a refused loot attempt; only `test/test_objectives.py`
@@ -20219,3 +20225,31 @@ w2 went back to 1 range kept ready at 22:15 and both were ready by 22:17:02; `cr
 deleted. `dev` never held the change; its patch is `~/.cache/fsl-work/backup-safe/loop5/c2-infra-read-ahead.patch`.
 No warning, error, exception or traceback line is in `cr-platform`'s log of any block (saved before each `up`) or in
 `cr-platform`, `cr-bots` or `cr-collector` since the last `up`.
+
+## 2026-12-21 — Review of user-orders #257 and #258: the loot fall's rule is held where the submission and the judge run it, and the log's helpers have their tests back (user-orders #257, #258)
+
+The review found four things, none of which changes the score.
+
+1. `CLAUDE.md` still names the response in its first paragraph and in "The score". Not changed here: a delegated
+   agent does not edit `CLAUDE.md`, so the main session applies the wording.
+2. The 6a rule was held only by `attribute()`'s own tests. With `aimed_at(...)` dropped at both places it runs
+   (`losses.lose_by_loot` at the submission, `score.timed_again` at the judge), `tests/scoring`, `tests/training`
+   and `test_loot_fall.py` stayed green, and `test/`'s `w1_round` cannot catch it, as `board-sqli-search` names no
+   objective. `tests/scoring/test_fall_time.py`'s
+   `test_the_submission_and_the_judge_time_a_loot_fall_by_the_objective_s_own_case_not_a_later_free_request`
+   submits the loot after the objective's own case (`board-sqli-orderby-sqlmap`, 2 s) and another origin's free
+   request 12 s after the case started, with no kept answer, then settles: the submission and the judge both time
+   the fall at the case's end. Dropping `aimed_at(...)` from `losses.py` fails its first assertion (the submission
+   credits the free request), from `score.py` its second.
+3. ARCHITECTURE said the edge record's `refused` is kept in `KeptRequests` as `waf_refusal`, which #257 removed. It
+   now says where the value is read: the alert read makes a refused row an `nginx` alert, and the defence `traffic`
+   read counts them per origin.
+4. Three tests deleted with the log's helpers on 12-20 had not come back with the helpers. Each is back and fails on
+   the break it covers: without the shared-zone branch of `crs.limit_zones_in`, `test_crs.py`'s shared-zone test
+   reads `all` and `one` as rated zones; with `events.every` reading once per kind, `test_log.py`'s one-read test
+   counts 3 queries; with `records.log_of` reading the actions and alerts itself instead of
+   `lifecycle.settled_reads`, `test_the_score_and_the_kept_log_read_the_alerts_once` counts 2 alert reads.
+
+The #257 entry's cost sentence now also says that a later free request after a fall a case timed starts outside the
+objective's attack actions, so its alert no longer counts for detection; the rules at the top already say every
+"before it fell" reads the fall. No product code changed.

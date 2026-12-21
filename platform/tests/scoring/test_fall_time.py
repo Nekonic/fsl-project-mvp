@@ -127,6 +127,21 @@ def test_the_judge_leaves_a_loss_an_answer_timed(w1_target):
     assert ObjectiveLoss.objects.get(round=found).achieved_at == DUMP_ENDED
 
 
+def test_the_submission_and_the_judge_time_a_loot_fall_by_the_objective_s_own_case_not_a_later_free_request(
+        w1_target):
+    own = rounds.action("m-case", DUMP_STARTED, malicious=True, kind="case", case_id="board-sqli-orderby-sqlmap",
+                        source_ip=ORIGIN, seconds=2)
+    free = rounds.action("m-free", DUMP_STARTED + timedelta(seconds=12), source_ip="203.0.113.77")
+    found, _ = looted(w1_target, [], [own, free])
+    submitted = ObjectiveLoss.objects.get(round=found)
+
+    service.settle(found, [own, free], [])
+
+    judged = ObjectiveLoss.objects.get(round=found)
+    assert (submitted.achieved_at, submitted.timed_by, submitted.timed_marker) == (own.ended_at, BY_ACTION, "m-case")
+    assert (judged.achieved_at, judged.timed_by, judged.timed_marker) == (own.ended_at, BY_ACTION, "m-case")
+
+
 HOST = "w1.range.fsl.aps.or.kr"
 READ = datetime(2026, 12, 11, 0, 34, 10, tzinfo=UTC9)
 LET_THROUGH_LAST = datetime(2026, 12, 11, 0, 35, 49, tzinfo=UTC9)

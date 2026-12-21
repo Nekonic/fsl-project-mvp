@@ -260,7 +260,7 @@ The user removed the response mark: "야 그리고 상식적으로 생각을 해
 
 | Item | What was wrong | Fix or ruling | Live check |
 |---|---|---|---|
-| 6a a loot fall timed by an action from another origin | `attribute()` at the submission did not look at origins, so another origin's later free request could time a loot fall and a `deny` before it read response O. | The response mark is gone, and a loot fall with no kept answer is timed by the last un-refused declared case that names the objective, else by the last un-refused attack action as before (DECISIONS 2026-12-21, `test_6a_the_action_that_times_a_loot_fall_is_always_one_of_the_objective_s_attack_actions`). | Not deployed |
+| 6a a loot fall timed by an action from another origin | `attribute()` at the submission did not look at origins, so another origin's later free request could time a loot fall and a `deny` before it read response O. | The response mark is gone, and a loot fall with no kept answer is timed by the last un-refused declared case that names the objective, else by the last un-refused attack action as before (DECISIONS 2026-12-21, `test_6a_the_action_that_times_a_loot_fall_is_always_one_of_the_objective_s_attack_actions`, and at the submission and the judge `test_the_submission_and_the_judge_time_a_loot_fall_by_the_objective_s_own_case_not_a_later_free_request`). | Not deployed |
 | A posture with `SecRuleEngine On` earns response O with no defender action | Since wave 4 a live refusal by the starting files answered the objective. | No response mark is left to earn; a refusal by the starting files shows only as the objective kept. | Not deployed |
 
 ## Closed on 2026-12-21 (restructure wave 4, user-orders #242)
