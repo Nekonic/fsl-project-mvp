@@ -19421,7 +19421,7 @@ reads a record or calls what went.
 
 User-orders #252. The user, 12-21: "메세지 백업하고 하네스 뭐 고칠꺼 있으면 고치고". The main session's transcript from
 2026-12-19 13:31 to 2026-12-21 04:33 (UTC) was read for every hook refusal and every place the user corrected or
-repeated himself.
+repeated an order.
 
 The one false positive fixed: on 12-21 the user asked about two words of the deck report ("증거가 뭔데 / 시간표? 뭔
 개소리야"). The next reply defined both ("\"증거\"는 … 제가 임의로 바꿔 부른 말입니다. \"시간표\"는 … 가리키려고 제가
