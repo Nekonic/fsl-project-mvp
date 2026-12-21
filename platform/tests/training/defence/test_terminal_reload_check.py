@@ -295,7 +295,7 @@ def test_the_third_mistake_ends_the_round_as_defender_failed_and_no_fourth_is_co
 
 
 def test_a_replay_finished_after_a_timed_end_still_ends_the_round_as_defender_failed_at_the_judge(
-        w1_round, defender, cyber_range):
+        w1_round, defender, cyber_range, es):
     service.record_live_waf(w1_round, service.SETUP)
     for n in range(2):
         reloaded(w1_round, cyber_range, HTTP, f"deny {CUSTOMER};\n# {n}\n")
@@ -584,7 +584,7 @@ def test_a_third_mistake_after_the_last_origin_was_spent_leaves_the_round_ended_
 
 
 def test_the_judge_waits_for_a_busy_scratch_and_replays_every_terminal_version_before_it_judges(
-        w1_round, defender, cyber_range, monkeypatch):
+        w1_round, defender, cyber_range, monkeypatch, es):
     service.record_live_waf(w1_round, service.SETUP)
     head = reloaded(w1_round, cyber_range)
     RuleSet.objects.filter(pk=head.pk).update(tested=None, same_as_tested=False)
@@ -656,7 +656,7 @@ def test_a_version_another_replay_tested_is_not_tested_again_by_a_replay_that_wa
 
 
 def test_the_judge_does_not_judge_on_a_replay_that_failed_until_the_logs_wait_is_over_and_then_says_so(
-        w1_round, defender, cyber_range, monkeypatch, settings):
+        w1_round, defender, cyber_range, monkeypatch, settings, es):
     settings.LOGS_WAIT_SECONDS = 300
     service.record_live_waf(w1_round, service.SETUP)
     head = reloaded(w1_round, cyber_range)
@@ -681,7 +681,7 @@ def test_the_judge_does_not_judge_on_a_replay_that_failed_until_the_logs_wait_is
 
 
 def test_the_judge_replays_nothing_on_a_closed_range_s_slot_and_judges_at_once_saying_so(w1_round, defender,
-                                                                                         cyber_range, settings):
+                                                                                         cyber_range, settings, es):
     settings.LOGS_WAIT_SECONDS = 300
     service.record_live_waf(w1_round, service.SETUP)
     cyber_range.gateway.blocks = {NORMAL_SEARCH: "Inbound Anomaly Score Exceeded"}

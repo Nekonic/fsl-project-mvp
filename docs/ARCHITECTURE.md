@@ -51,7 +51,8 @@
    마지막으로 한 번 더 읽음(`end_reads`).
 7. 종료 뒤 `CR_JUDGE_AFTER_SECONDS`(기본 30초)가 지나고, 그 range의 로그가 종료 시각까지 Elasticsearch에
    들어온 뒤에 판정 타이머가 판정함. 로그가 늦으면 5초마다 다시 보고, `CR_LOGS_WAIT_SECONDS`(기본 300초)를 더
-   기다려도 안 들어오면 로그 없이 판정함. 그 전까지 점수는 `pending`임.
+   기다려도 안 들어오면 로그 없이 판정함. 판정 때 알림을 읽지 못하면 판정하지 않고 5초마다 다시 읽으며, 이
+   기다림에는 `CR_LOGS_WAIT_SECONDS` 상한이 없음. 그 전까지 점수는 `pending`임.
 8. 할당이 닫히거나 만료되면 그 range의 stack을 뒤에서 지움. 판정을 기다리는 라운드가 있으면 그 라운드의 로그가
    종료 시각까지 들어올 때까지(위와 같은 상한) stack을 남겨 둠. 워게임이 미리 켜 둘 range 수보다 모자랄 때만 다시 만듦.
 
@@ -564,8 +565,10 @@ sequenceDiagram
   그래야 수집기가 멈춘 동안 infra 큐에 쌓인 줄이 stack과 함께 사라지지 않음. 워게임을 누른 요청이 만료된 할당을 닫으면
   (`allocation.expire`) 이 기다림은 따로 띄운 스레드가 하고 누른 요청은 바로 답함. 그동안 그 slot은 닫는 중으로
   잡혀 있음. 판정은 터미널에서 reload한 WAF 버전 중 replay하지 않은 것을 먼저 replay하고(실수를 세려고), 다른 replay가 scratch를 쥐고
-  있으면 끝날 때까지 기다림. 그다음 라운드를 잡고 세 번째 실수가 먼저였는지 다시 보고(`fail_if_failed_first`, penalty),
-  알림을 한 번 더 수집해 목표를 정하고 edge 기록, 명령 기록, 임무 단계를 다시 읽은 뒤 `Round.judged_at`을 적고 `round.judged`를 남기고, 라운드 기록
+  있으면 끝날 때까지 기다림. 그다음 라운드를 잡고 알림을 한 번 더 수집함. 수집이
+  실패하면(Elasticsearch에 닿지 않음, 오류 응답, 기다린 뒤에도 시작하지 않은 shard) 판정하지 않고 경고 한 줄을 남긴 뒤
+  라운드를 놓고, 판정 타이머가 5초 뒤(`LOGS_POLL`) 다시 함. 알림이 없다는 응답은 수집한 것으로 셈. 수집이 되면 세 번째
+  실수가 먼저였는지 다시 보고(`fail_if_failed_first`, penalty) 목표를 정하고 edge 기록, 명령 기록, 임무 단계를 다시 읽은 뒤 `Round.judged_at`을 적고 `round.judged`를 남기고, 라운드 기록
   (`records.keep_when_due`)과 점수 미리 계산을 함. 그래서 종료
   직전에 찍혔지만 늦게 도착한 알림도 점수에 들어가고, 그때까지 점수는 `pending: true`임. 시작 전에 끝난 라운드는
   바로 `judged_at`을 적음. 다른 쪽이 읽는 중이면

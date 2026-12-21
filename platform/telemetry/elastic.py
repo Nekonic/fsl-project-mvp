@@ -356,7 +356,7 @@ def _search(url: str, index: str, filters: list[dict], size: int, must_not: list
 
 
 def fetch_after(url: str, index: str, cursor: dict | None = None, size: int = PAGE, *,
-                modules: Sequence[str]) -> tuple[list[tuple[str, dict[str, Any]]], dict]:
+                modules: Sequence[str], last: bool = False) -> tuple[list[tuple[str, dict[str, Any]]], dict]:
     previous = dict(cursor or {})
     lowest = _lower_bound(previous.get("at"))
     filters = [{"exists": {"field": INGESTED}}, *([_range(INGESTED, {"gte": lowest})] if lowest else []),
@@ -364,6 +364,8 @@ def fetch_after(url: str, index: str, cursor: dict | None = None, size: int = PA
     try:
         hits = _search(url, index, filters, size, [{"ids": {"values": sorted(_seen_of(previous))}}], by=INGESTED)
     except ShardsNotStarted:
+        if last:
+            raise
         return [], previous
     if not hits:
         return [], previous

@@ -223,6 +223,12 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
   trees there, so an operator without the building session's home directory cannot tag. No wave of
   the restructure fixes it; it needs a fix or the user's deferral before a tag.
 
+## Closed on 2026-12-22 (the review of restructure waves 7 and 8a, user-orders #242)
+
+| Item | What was wrong | Fix or ruling | Live check |
+|---|---|---|---|
+| A judge with Elasticsearch down judges with the alerts it has | A judge that ran while Elasticsearch did not answer, or answered an error or a shard not started, judged the round with the alerts already stored and never read them again, so a detected loss could show 탐지 X for good. | The judge reads the alerts first; a read that fails judges nothing, logs a warning and is asked again every 5 s until it answers, past `CR_LOGS_WAIT_SECONDS`; retention still drops a round 60 minutes after its close, kept as an incomplete record (DECISIONS 2026-12-22, "A judge whose alert read fails"). A failing test first (`test_a_judge_whose_alert_read_fails_judges_nothing_and_asks_again_until_elasticsearch_answers`, three ways to fail); four replay tests that judged with no Elasticsearch now take one that answers with no alert. | Not run live. |
+
 ## Closed on 2026-12-22 (restructure wave 8a, user-orders #242)
 
 | Item | What was wrong | Fix or ruling | Live check |

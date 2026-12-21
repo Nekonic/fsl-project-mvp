@@ -723,23 +723,38 @@ def judge_late(found: Round, at: datetime | None = None, logs_caught_up: bool = 
     if not Round.objects.filter(not_being_read(claimed_at), pk=found.pk, phase=ENDED, judged_at=None,
                                 ending_since=None).update(reading_since=claimed_at):
         return False
+    unread = None
     try:
         found.refresh_from_db()
+        unread = last_alerts_unread(found)
+        if unread is not None:
+            return False
         guarded(found, "ending as a defender failure a round whose third mistake came first", fail_if_failed_first)
         guarded(found, "penalising the objectives kept", penalise_if_failed)
-        stepped(found, ALERTS_READ, lambda one: timed(one, f"judging: {ALERTS_READ}", alert_feed.ingest_alerts))
         guarded(found, "settling the objectives", lambda one: timed(one, "judging: settling the objectives", settle))
         guarded(found, "keeping the origins' requests",
                 lambda one: timed(one, "judging: keeping the origins' requests", edge_log.keep_requests))
         guarded(found, COMMANDS_READ, lambda one: timed(one, f"judging: {COMMANDS_READ}", attack.read_commands))
         guarded(found, MISSIONS_NOTED, lambda one: timed(one, f"judging: {MISSIONS_NOTED}", attack.note_missions))
     finally:
-        Round.objects.filter(pk=found.pk, reading_since=claimed_at).update(reading_since=None,
-                                                                           judged_at=timezone.now())
+        judged = {} if unread is not None else {"judged_at": timezone.now()}
+        Round.objects.filter(pk=found.pk, reading_since=claimed_at).update(reading_since=None, **judged)
         changes.tell(found.pk)
     log.append(found.pk, "round.judged", {"logs_caught_up": logs_caught_up, "versions_replayed": replayed})
     found.refresh_from_db()
     return True
+
+
+def last_alerts_unread(found: Round) -> errors.Unavailable | None:
+    try:
+        timed(found, f"judging: {ALERTS_READ}", alert_feed.ingest_alerts)
+    except errors.Unavailable as unread:
+        logger.warning("round %s: the judge read no alerts and asks again in %.0f s: %s", found.pk,
+                       LOGS_POLL.total_seconds(), unread)
+        return unread
+    except Exception:
+        logger.exception("round %s: %s failed", found.pk, ALERTS_READ)
+    return None
 
 
 def pending(found: Round) -> bool:

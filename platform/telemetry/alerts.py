@@ -249,7 +249,7 @@ def cursor_of(found: Round, lower: datetime) -> AlertCursor:
     return held
 
 
-def ingest(found, config: ElasticConfig) -> list[Detection]:
+def ingest(found, config: ElasticConfig, last: bool = False) -> list[Detection]:
     bounds = window(found)
     if bounds is None:
         return []
@@ -262,7 +262,8 @@ def ingest(found, config: ElasticConfig) -> list[Detection]:
     pages = 0
     while True:
         pages += 1
-        documents, moved = elastic.fetch_after(config.url, index, held.cursor, modules=elastic.ALERT_MODULES)
+        documents, moved = elastic.fetch_after(config.url, index, held.cursor, modules=elastic.ALERT_MODULES,
+                                               last=last)
         page = elastic.transaction_joins(documents)
         joins = elastic.joined_with(joins, page)
         site = [site_request(record) for record in elastic.refused_by_the_site(documents)
@@ -346,7 +347,11 @@ def detections(found: Round) -> tuple[DetectionRecord, ...]:
 
 
 def ingest_alerts(found: Round) -> list[Detection]:
-    return ingest(found, configured().elastic)
+    return ingest(found, configured().elastic, last=last_read(found))
+
+
+def last_read(found: Round) -> bool:
+    return found.ended is not None and found.ending_since is None
 
 
 class Marked:

@@ -2,10 +2,11 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import pytest
+import requests
 
 from telemetry import alerts
 from telemetry.models import Detection
-from testing.fakes import FakeElastic
+from testing.fakes import FakeElastic, FakeResponse
 from tests import rounds
 from training.models import Allocation, Round
 
@@ -150,3 +151,58 @@ def test_an_ended_round_stops_reading_once_its_reads_pass_its_end():
         alerts.ingest_alerts(found)
 
     assert (stored(found), len(es.posted)) == (["in-round"], 1)
+
+
+def refused(*args, **kwargs):
+    raise requests.ConnectionError("refused")
+
+
+FAILED_READS = {
+    "unreachable": refused,
+    "an error answer": lambda *args, **kwargs: FakeResponse(status_code=500, text="internal error"),
+    "a shard not started": lambda *args, **kwargs: FakeResponse(
+        status_code=503, text="Search rejected due to missing shards [[.ds-logs-1-sensors-000001][0]]"),
+}
+
+
+@pytest.mark.parametrize("failure", sorted(FAILED_READS))
+def test_a_judge_whose_alert_read_fails_judges_nothing_and_asks_again_until_elasticsearch_answers(
+        monkeypatch, caplog, failure):
+    from training.round import deadlines, due, lifecycle
+
+    monkeypatch.setattr("telemetry.elastic.SHARD_WAITS", ())
+    now = datetime.now(timezone.utc)
+    found = ended_round(now, timedelta(minutes=50), timedelta(minutes=10))
+    es = FakeElastic().add("sqli", suricata(now - timedelta(minutes=12), "m1"))
+    with caplog.at_level("WARNING", logger=lifecycle.logger.name), \
+            patch("telemetry.elastic.requests.post", FAILED_READS[failure]):
+        due.judge_when_due(found.pk)
+        due.judge_when_due(found.pk)
+    found.refresh_from_db()
+    asked_again = deadlines.timers.armed_at(deadlines.judge(found.pk))
+    held_back = [record.getMessage() for record in caplog.records
+                 if record.name == lifecycle.logger.name and "asks again" in record.getMessage()]
+
+    assert (found.judged_at, stored(found)) == (None, []), (
+        "a judge due at start while Elasticsearch did not answer judged the round with no alert and never read "
+        "them again")
+    assert asked_again is not None and asked_again <= deadlines.timers.now() + lifecycle.LOGS_POLL.total_seconds()
+    assert len(held_back) == 2 and all(f"round {found.pk}:" in line for line in held_back)
+
+    with patch("telemetry.elastic.requests.post", es.post):
+        due.judge_when_due(found.pk)
+    found.refresh_from_db()
+
+    assert found.judged_at is not None and stored(found) == ["sqli"]
+
+
+def test_a_judge_whose_alert_read_answers_with_no_alert_judges_at_once():
+    from training.round import due
+
+    now = datetime.now(timezone.utc)
+    found = ended_round(now, timedelta(minutes=50), timedelta(minutes=10))
+    with patch("telemetry.elastic.requests.post", FakeElastic().post):
+        due.judge_when_due(found.pk)
+    found.refresh_from_db()
+
+    assert found.judged_at is not None and stored(found) == []
