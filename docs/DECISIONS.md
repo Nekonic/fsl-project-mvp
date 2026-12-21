@@ -19606,3 +19606,77 @@ Tests: `bin/verify --changed` ran the platform test files the change reaches, 2,
 1,586, 295), all passed, the exported schema matched, and `front/` type-checked, built and passed 542 vitest tests in
 37 files (the whole run, as `vite.config.ts` and the setup changed). Not run live: `bin/verify --changed --live` names
 no acceptance module, as nothing changed reaches the range.
+
+## 2026-12-21 — Kali's dhcpcd takes its lease at once: `networking.service` fell 5.5 s in the w1 median and the w1 total 1.3 s (user-orders #226)
+
+**Read.** Candidate 7 of the press-time loop, the last of loop 3's list, was kali's `networking.service`, 12.1-14.3 s
+on nine kali boots from 2026-12-20 22:26 UTC+9. `ifup` runs dhcpcd 10.5.2 for eth0, kali's control port on `cr-mgmt`.
+On seven presses of 2026-12-21 11:32-14:17 UTC+9 on `cr-kali-bake16` it took 6.96-9.34 s: 0.6-2.0 s from its start to
+dhcpcd's, 0.7-2.7 s from dhcpcd's start to its first solicit, and 4.4-5.7 s from probing the offered address by ARP to
+the lease. dhcpcd.conf(5) on the image: "noarp — Don't send any ARP requests. This also disables IPv4LL."; "nodelay —
+Don't delay for an initial randomised time when starting protocols."; "reboot seconds — Allow reboot seconds before
+moving to the DISCOVER phase if we have an old lease to use … The default is 5 seconds. A setting of 0 seconds causes
+dhcpcd to skip the reboot phase and go straight into DISCOVER." On a VM booted from `cr-kali-bake16` on `cr-dev` and
+rebooted warm, `networking` took 6.19, 7.47 and 7.18 s as baked, 0.78, 0.72 and 0.95 s with `nodelay` and `noarp`,
+1.81 s with `noarp` alone and 5.51 s with `nodelay` alone.
+
+**A lease left in the image.** A kali image holds its builder's dhcpcd lease (`/var/lib/dhcpcd/eth0.lease`, 43,200 s).
+For 12 h after a bake, a range's kali asks for the builder's address, logs `rebinding lease of <builder address>`,
+rejects the NAK of 10.31.0.1 twice, logs `DHCP lease expired` 5 s later and only then solicits. `cr-kali-bake17` (the
+two lines alone) kept that wait: `networking` 7.29 and 6.60 s on its presses `e1` and `e2`, 5.3-5.7 s of it before the
+solicit. `cr-kali-bake18` also removed the leases at the seal, with a `bin/bake` check that none was left, which
+passed; its first range still logged `rebinding lease of 10.20.0.111` (`networking` 5.93 s), so dhcpcd, still running
+on the builder, wrote the lease again between the check and the snapshot (when was not traced). On a VM given another
+VM's lease and hard-rebooted, `networking` took 5.81 and 5.96 s with the reboot phase and 0.97 and 1.10 s with
+`reboot 0`, which logged no rebinding line. Loop 3's 12.1-14.3 s were measured within 12 h of `cr-kali-bake16`'s bake;
+the records kept from them hold no dhcpcd line, so whether they had this wait is not known.
+
+**Changed.** `deploy/roles/kali/dhcpcd-boot-time.conf` holds `nodelay`, `noarp` and `reboot 0`; kali's `install.sh`
+appends each line `/etc/dhcpcd.conf` does not already hold, and `bin/bake` checks each on the builder
+(`dhcpcd.conf holds <line>`). `platform/tests/test_bake.py` holds that a role's checks name every line of its file, and
+that a role has the file exactly when its `install.sh` reads it. Baked as `cr-kali-bake19` by `bin/bake` (19 checks
+`ok`; `docs/OPENSTACK.md` §3.6); `cr-kali-bake17` and `cr-kali-bake18` are deleted. The ARP probe dhcpcd skips checks
+that no other host holds the offered address; on `cr-mgmt` Neutron hands out every address, and kali's port there has
+port security on and no allowed address pairs (`openstack port show`, 17:10 UTC+9).
+
+**Measured** by the rule, interleaved: plain `bin/cloud up` between `cr-kali-bake16` (A) and `cr-kali-bake19` (B),
+r49-joiner, no range kept ready for w1 or w2, nothing else building on com01, each press after the development VM had
+no pytest and a 1-minute load under 1.0, slot 1, each closed before the next (stack gone 15.25-18.46 s after the
+close). `u0`, the first range on B (423.29 s, its 13 GB copy to com01), is the warm-up: 50 of 50 commands in the
+command record, no rebinding line, `networking` 0.88 s. Times are from the press; `networking` is from its start to
+its end in kali's journal.
+
+| | A, `cr-kali-bake16` (15:50-16:45 UTC+9) | B, `cr-kali-bake19` (16:07-16:40 UTC+9) |
+|---|---|---|
+| w1 press to ready, s | `x13` 101.37, `x14` 97.92, `x15` 103.24 (median 101.37) | `u1` 101.90, `u2` 97.95, `u3` 100.07 (median 100.07) |
+| w2 press to ready, s | `y2` 116.55 | `v1` 118.55 |
+| median of the 4 presses, s | 102.31 | 100.99 |
+| w1 kali `networking`, s | 7.22, 7.08, 6.78 (median 7.08) | 1.20, 2.00, 1.56 (median 1.56) |
+| w2 kali `networking`, s | 8.03 | 3.13 |
+| w1 dhcpcd start to first solicit, s | 0.90, 1.00, 1.38 | 0.21, 0.58, 0.39 |
+| w1 ARP probe to lease, s | 4.86, 4.52, 4.33 | none |
+| w1 kali boot to ready file, s | 56.0, 57.6, 53.8 (median 56.0) | 55.6, 56.3, 50.8 (median 55.6) |
+| w1 kali boot to `cloud-init-main` start, s | 35.4, 40.1, 36.3 | 48.1, 42.6, 39.3 |
+| w1 kali `initrd-switch-root`, s | 7.1, 8.5, 9.2 | 20.8, 14.2, 14.4 |
+| w1 kali ready, s | 91.1, 91.5, 90.5 (median 91.1) | 96.2, 89.2, 83.8 (median 89.2) |
+| w1 infra ready, s | 97.7, 95.3, 99.3 | 98.5, 94.1, 96.2 |
+| w1 last VM to be ready | infra 3 | infra 3 |
+| development VM during the press, cores busy | 0.88, 1.50, 1.45; 1.24 | 0.22, 1.02, 0.09; 1.30 |
+
+The same day on A, before: `x7`-`x9` 96.27, 93.47, 95.49 s and w2 `y1` 111.25 s (11:32-11:53 UTC+9); `x10`-`x12`
+104.03, 100.48, 103.11 s (14:06-14:17 UTC+9, `x10` with 3.18 cores of another session's pytest). On `cr-kali-bake17`,
+`e1` 100.81 and `e2` 99.90 s (13:05-13:09 UTC+9), with the lease wait.
+
+Kept, by the rule's second clause: the step the change targets, kali's `networking`, fell 5.52 s in the w1 median
+(4.90 s on the w2 pair), and the total is not worse: the w1 median fell 1.30 s and the median of the four presses
+1.32 s, read as candidate 6 read it, on the w1 median. The w2 pair is one press each and B's was 2.00 s longer; on
+both, kali was ready 26.8-27.2 s before the target, so kali did not set either. The median did not fall by more than
+3 s. Kali's boot to its ready file fell only 0.4 s in the median, as the time from its boot to `cloud-init-main` grew on
+every B press, and `initrd-switch-root` with it (20.8 and 17.5 s on `cr-kali-bake17`'s `e1` and `e2` as well; 7.1-17.1 s
+on A over the day); the cause was not traced. Infra was the last VM on all six w1 presses, so a shorter kali boot
+would not move the w1 total until infra's does; candidate 6, kept as a patch for when kali's boot is cut, is not met
+by this change.
+
+The range runs `cr-kali-bake19` since a plain `bin/cloud up` at 16:51 UTC+9. On it `test/test_attacker_box.py` passed
+on the platform VM (2 tests, 325.76 s). `bin/verify --changed --live` names all 35 acceptance files, as no acceptance
+test names the role files. w1 and w2 were set to 0 ranges kept ready at 11:31 UTC+9 and back to 1 at 17:06 UTC+9.
