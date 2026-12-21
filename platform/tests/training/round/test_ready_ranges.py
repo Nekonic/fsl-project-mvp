@@ -135,6 +135,7 @@ def test_a_press_with_no_slot_left_deletes_another_wargame_s_idle_ready_range_an
 
 def test_the_slot_a_press_frees_by_deleting_another_wargame_s_ready_range_goes_to_the_press_not_to_the_refill(
         as_learner, cloud, make_user, monkeypatch):
+    keep_ready({"w2": 1})
     allocations.open_allocation(make_user("first"), "w1")
     taken = cloud.in_slot(2)
     deleting, seen_by_the_refill = taken.reset_slot, []
