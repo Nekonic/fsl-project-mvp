@@ -29,7 +29,7 @@ DESCRIPTIONS = {
                     "get only new events; you see only the kinds your side may see.",
     "round_topology": "Read the learner map of the range as your side may see it.",
     "round_score": "Read the score once the round has ended: the objectives the attacker took, each with its "
-                   "detection and response marks, and free actions by origin. "
+                   "detection mark, and free actions by origin. "
                    "Refused with round_running while the round runs. `pending` is true until the platform has "
                    "waited for late alerts and judged the round once more; read again until it is false.",
     "allocation_heartbeat": "Keep the round's allocation alive; `allocation_id` is the `allocation` field of round_read.",

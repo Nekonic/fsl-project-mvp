@@ -224,3 +224,7 @@ def finish(run: BotRun, exit_reason: str, cost_usd: float | None, turns: int | N
     run.refresh_from_db()
     told_status(run, run.status)
     return run
+
+
+def notes_of(found: Round) -> list[BotNote]:
+    return list(BotNote.objects.filter(run__player__round=found).select_related("run__player").order_by("at", "id"))

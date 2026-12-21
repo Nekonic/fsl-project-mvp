@@ -25,7 +25,6 @@ PAGE_ASSETS = frozenset({".css", ".js", ".mjs", ".map", ".png", ".jpg", ".jpeg",
 PAGE_LOAD_SPAN = timedelta(seconds=10)
 WAF_LOG_SECOND_OFFSETS = (0, -1, 1)
 DENIED_STATUS = "403"
-NGINX_OR_MODSECURITY_STATUS = 400
 REQUEST_SLACK = timedelta(seconds=2)
 AUDITED_AT_START = "audit"
 SEEN_AT_END = "seen"
@@ -97,16 +96,6 @@ def access_refusal(detection: DetectionRecord) -> bool:
 
 def denied_line(detection: DetectionRecord) -> bool:
     return access_refusal(detection) and detection.rule == DENIED_STATUS
-
-
-def modsecurity_refused(detection: DetectionRecord) -> bool:
-    return detection.engine == ENGINE_WAF and detection.blocked and not access_refusal(detection)
-
-
-def refused_live(sent: Sequence[SentRequest], refusals: Sequence[DetectionRecord]) -> datetime | None:
-    audited = set(sent_to(sent, refusals).values())
-    return min((one.ended for one in sent if one.waf_refusal
-                and (one.status != NGINX_OR_MODSECURITY_STATUS or one.key in audited)), default=None)
 
 
 def request_of(detection: DetectionRecord) -> tuple:

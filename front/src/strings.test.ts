@@ -12,11 +12,6 @@ const FRONT_ONLY_ERRORS = [
   "not_a_problem_file", "not_a_problem_document", "not_a_wargame_file", "not_a_wargame_document", "range_build_failed",
   "timeout", "network", "unknown", "choices", "at_line",
 ];
-const UNREAD_UNTIL_DECIDED = [
-  "missed.origin_spent_after_loss",
-  "responded_by.origin_spent", "responded_by.waf_refused",
-  "r23.responded_by.origin_spent.deny",
-];
 
 function sourceFiles(folder: string): string[] {
   return readdirSync(folder).flatMap((name) => {
@@ -75,7 +70,7 @@ describe("console strings", () => {
       .filter((parts) => parts.some((part) => /[a-z_]\.|\.[a-z_]/.test(part)))
       .map((parts) => new RegExp(`^${parts.map((part) => part.replace(/\./g, "\\.")).join("[\\w.-]+")}$`));
     const read = (key: string) => literals.has(key) || referred.has(key) || prefixes.some((prefix) => key.startsWith(prefix)) || templates.some((template) => template.test(key));
-    expect(Object.keys(table).filter((key) => !read(key) && !UNREAD_UNTIL_DECIDED.includes(key))).toEqual([]);
+    expect(Object.keys(table).filter((key) => !read(key))).toEqual([]);
   });
 
   it("names every error code of the schema", () => {

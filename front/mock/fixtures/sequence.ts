@@ -140,9 +140,8 @@ function eventPage(step: SequenceStep, query: URLSearchParams) {
 }
 
 const LOST_JUDGED = {
-  key: OBJECTIVES[0]!.key, name: OBJECTIVES[0]!.name, detected: true, responded: true, response_seconds: 42, attributed_marker: "m-7f3a", penalty: false,
+  key: OBJECTIVES[0]!.key, name: OBJECTIVES[0]!.name, detected: true, attributed_marker: "m-7f3a", penalty: false,
   window_actions: 6, detected_by: "ET WEB_SERVER SQL Injection", detected_by_rule: "2006446", window_origins: ["5.188.10.10"],
-  responded_by: { kind: "origin_spent" as const, at: minutesFromNow(-3), ip: "5.188.10.10", by: "deny" as const, version: null },
 };
 
 function scoreOf(step: SequenceStep) {
@@ -151,7 +150,7 @@ function scoreOf(step: SequenceStep) {
     pending: !judged,
     judge_at: judgeAtOf(step),
     objectives: {
-      lost: [judged ? LOST_JUDGED : { ...LOST_JUDGED, detected: false, responded: false, response_seconds: null, responded_by: null }],
+      lost: [judged ? LOST_JUDGED : { ...LOST_JUDGED, detected: false }],
       kept: OBJECTIVES.slice(1),
     },
     free_actions: {

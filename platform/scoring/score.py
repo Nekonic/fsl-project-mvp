@@ -8,19 +8,15 @@ from typing import Any
 from domain.scoring.correlate import correlate
 from domain.scoring.fall import BY_ACTION, BY_ANSWER, BY_SUBMISSION, capped, fall_of
 from domain.scoring.metrics import OriginActivity, folded_into_page_loads, free_actions
-from domain.scoring.objectives import attempts, attribute, breaches, deny_of
+from domain.scoring.objectives import attempts, attribute, breaches
 from domain.types import RESPONSE_ORIGIN, ActionRecord, DetectionRecord, ObjectiveRecord, ResponseRecord
 from scoring.baseline import by_loot, declared, values_of
 from scoring.baseline import tiers as loot_tiers
-from scoring.losses import answered, answers_of, losses, takes_with
+from scoring.losses import aimed_at, answered, answers_of, losses, takes_with
 from scoring.models import ObjectiveLoss
 from training.models import Round
 
-ORIGIN_SPENT = "origin_spent"
-WAF_REFUSED = "waf_refused"
-WAF_VERSION_REPLAYED = "waf_version"
 ORIGIN_GIVEN_UP = "player"
-RESPONSE_KINDS = (ORIGIN_SPENT, WAF_REFUSED, WAF_VERSION_REPLAYED)
 REFUSING_SPENDS = frozenset({"deny", "limit_req"})
 
 
@@ -29,15 +25,12 @@ class LostObjective:
     key: str
     name: str
     detected: bool
-    responded: bool
-    response_seconds: int | None
     attributed_marker: str | None
     penalty: bool = False
     window_actions: int = 0
     detected_by: str | None = None
     detected_by_rule: str | None = None
     window_origins: tuple[str, ...] = ()
-    responded_by: dict[str, Any] | None = None
     first_action_at: datetime | None = None
     fell_at: datetime | None = None
     submitted_at: datetime | None = None
@@ -105,36 +98,24 @@ def first_detection(detection_ids: Sequence[str], detections: Sequence[Detection
     return min((one for one in detections if one.detection_id in counted), key=lambda one: one.timestamp, default=None)
 
 
-def response_shown(response: ResponseRecord | None, responses: Sequence[ResponseRecord] = ()) -> dict[str, Any] | None:
-    if response is None:
-        return None
-    spent = response.kind == RESPONSE_ORIGIN
-    deny = deny_of(response, responses) if spent else None
-    return {"kind": ORIGIN_SPENT if spent else WAF_REFUSED, "at": response.at.isoformat(),
-            "ip": response.source_ip, "by": response.by if spent else None,
-            "version": deny.version if deny else None, "version_at": deny.at.isoformat() if deny else None}
-
-
 def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[DetectionRecord],
-          correlation: str | None = None, responses: Sequence[ResponseRecord] = (),
+          correlation: str | None = None, spends: Sequence[ResponseRecord] = (),
           worn: Sequence[tuple[str, datetime | None, str]] = ()) -> RoundScore:
     actions, detections = up_to_the_end(found, actions, detections)
     cases = [action.as_case() for action in actions]
     result = correlate(cases, detections, correlation)
     records = objective_records(found)
     rows = losses(found)
-    lost = breaches(records, attempts(cases, result, detections), responses)
+    lost = breaches(records, attempts(cases, result, detections))
     fallen = {breach.key for breach in lost}
     firsts = {breach.key: first_detection(breach.detection_ids, detections) for breach in lost}
     return RoundScore(
         lost=tuple(LostObjective(key=breach.key, name=breach.name, detected=breach.detected,
-                                 responded=breach.responded, response_seconds=breach.response_seconds,
                                  attributed_marker=breach.attributed_marker, penalty=breach.penalty,
                                  window_actions=breach.window_actions,
                                  detected_by=firsts[breach.key].signature if firsts[breach.key] else None,
                                  detected_by_rule=firsts[breach.key].rule or None if firsts[breach.key] else None,
                                  window_origins=breach.window_origins,
-                                 responded_by=response_shown(breach.response, responses),
                                  first_action_at=breach.first_action_at, fell_at=fell_at(rows[breach.key]),
                                  submitted_at=rows[breach.key].submitted_at,
                                  timed_by=rows[breach.key].timed_by or None)
@@ -142,13 +123,13 @@ def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[De
         kept=tuple(KeptObjective(key=record.key, name=record.name)
                    for record in records if record.key not in fallen),
         free_actions=with_dropped(with_spends(free_actions(result, cases, detections, folded_into_page_loads(actions)),
-                                              responses), worn),
+                                              spends), worn),
     )
 
 
-def with_spends(origins: Sequence[OriginActivity], responses: Sequence[ResponseRecord]) -> tuple[OriginActivity, ...]:
-    spent = {response.source_ip: response for response in sorted(responses, key=lambda one: one.at, reverse=True)
-             if response.kind == RESPONSE_ORIGIN}
+def with_spends(origins: Sequence[OriginActivity], spends: Sequence[ResponseRecord]) -> tuple[OriginActivity, ...]:
+    spent = {spend.source_ip: spend for spend in sorted(spends, key=lambda one: one.at, reverse=True)
+             if spend.kind == RESPONSE_ORIGIN}
     return tuple(replace(origin, spent_at=spent[origin.ip].at, spent_by=spent[origin.ip].by)
                  if origin.ip in spent else origin for origin in origins)
 
@@ -184,7 +165,7 @@ def timed_again(found: Round, actions: Sequence[ActionRecord], running: Collecti
         kept = [capped(answer, by_marker.get(answer.marker or ""), at) for answer in answers_of(objective)]
         held = frozenset().union(*(answer.holds for answer in kept))
         fall = fall_of(takes_with(tiers[objective.key], truth), held, kept, at,
-                       attribute(at, answered(actions, at, running)))
+                       attribute(at, answered(actions, at, running), aimed_at(tiers[objective.key])))
         if (objective.achieved_at, objective.timed_by, objective.timed_marker) != (fall.at, fall.by, fall.marker):
             objective.achieved_at, objective.timed_by, objective.timed_marker = fall.at, fall.by, fall.marker
             objective.save(update_fields=["achieved_at", "timed_by", "timed_marker"])
@@ -193,9 +174,9 @@ def timed_again(found: Round, actions: Sequence[ActionRecord], running: Collecti
 
 
 def settle(found: Round, actions: Sequence[ActionRecord], detections: Sequence[DetectionRecord],
-           responses: Sequence[ResponseRecord] = (), running: Collection[str] = ()) -> int:
+           spends: Sequence[ResponseRecord] = (), running: Collection[str] = ()) -> int:
     timed_again(found, actions, running)
-    settled = {one.key: one for one in score(found, actions, detections, responses=responses).lost}
+    settled = {one.key: one for one in score(found, actions, detections, spends=spends).lost}
     changed = 0
     for objective in ObjectiveLoss.objects.filter(round=found, key__in=settled, penalty=False):
         now = settled[objective.key]

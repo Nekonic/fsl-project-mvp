@@ -209,7 +209,7 @@ range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`,
 | L5 | `scoring/*` |
 | L6 | `training/round/auth.py`, `training/content/catalog.py`, `training/content/problems.py`, `training/content/bot_catalog.py`, `training/content/wargames.py` |
 | L7 양쪽 | `training/attack/actions.py`, `training/attack/origins.py`, `training/attack/missions.py`, `training/defence/*` |
-| L8 조정 | `training/round/lifecycle.py`, `training/round/allocation.py`, `training/round/site.py`, `training/round/retention.py`, `training/traffic/customers.py`, `training/content/checks.py`, `training/content/trials.py`, `training/content/scratch.py`, `training/round/bot_runs.py`, `training/round/records.py`, `training/round/deadlines.py`, `training/round/notices.py`, `training/round/reloads.py`, `training/round/watch.py` |
+| L8 조정 | `training/round/lifecycle.py`, `training/round/allocation.py`, `training/round/site.py`, `training/round/retention.py`, `training/traffic/customers.py`, `training/content/checks.py`, `training/content/trials.py`, `training/content/scratch.py`, `training/round/bot_runs.py`, `training/round/records.py`, `training/round/debrief.py`, `training/round/deadlines.py`, `training/round/notices.py`, `training/round/reloads.py`, `training/round/watch.py` |
 | HTTP | `views*.py`, `serializers.py`, `urls.py`, `cr/urls.py`, `cr/handler.py`, `cr/schema.py`, `cr/settings.py`, `cr/strings.py`, `cr/wsgi.py`, `cr/slow_requests.py`, `cr/secure_cookies.py`, `cr/passwords.py`, `terminal_shell.py`, `manage.py`, `management/commands/*`, `apps.py`, 마이그레이션 |
 
 주요 규칙(번호는 테스트 이름의 번호):

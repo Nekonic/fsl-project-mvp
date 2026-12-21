@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from domain.scoring.fall import BY_ACTION, BY_ANSWER, BY_SUBMISSION, Answer
-from domain.types import RESPONSE_ORIGIN, RESPONSE_VERSION, DetectionRecord, ResponseRecord, SentRequest
+from domain.types import RESPONSE_ORIGIN, DetectionRecord, ResponseRecord, SentRequest
 from scoring import baseline as baselines
 from scoring import losses
 from scoring import score as service
@@ -48,33 +48,19 @@ def test_the_loss_is_timed_by_the_tool_run_whose_output_held_the_values(w1_targe
         DUMP_ENDED, SUBMITTED, BY_ANSWER, "run-1")
 
 
-def test_round_1628_a_waf_refusal_and_a_deny_after_the_data_left_are_no_response(w1_target):
+def test_round_1628_a_waf_refusal_and_a_deny_after_the_data_left_leave_the_fall_at_the_answer(w1_target):
     run = sqlmap()
     refused = rounds.action("refused", WAF_ON + timedelta(seconds=5), source_ip=ORIGIN)
     found, _ = looted(w1_target, [Answer(run.marker, DUMP_ENDED, frozenset({"admin"}))], [run, refused])
-    responses = [ResponseRecord(at=WAF_ON, kind=RESPONSE_VERSION, version=2),
-                 ResponseRecord(at=WAF_ON + timedelta(seconds=20), kind=RESPONSE_ORIGIN, source_ip=ORIGIN,
-                                by="deny")]
+    spends = [ResponseRecord(at=WAF_ON + timedelta(seconds=20), kind=RESPONSE_ORIGIN, source_ip=ORIGIN, by="deny")]
     refusal = DetectionRecord("r1", WAF_ON + timedelta(seconds=5), ORIGIN, "refused", "waf", "949110",
                               "Inbound Anomaly Score Exceeded", blocked=True)
 
-    [lost] = service.score(found, [run, refused], [refusal], responses=responses).shown()["objectives"]["lost"]
+    [lost] = service.score(found, [run, refused], [refusal], spends=spends).shown()["objectives"]["lost"]
 
-    assert (lost["responded"], lost["response_seconds"], lost["responded_by"]) == (False, None, None)
     assert "missed" not in lost
     assert (datetime.fromisoformat(lost["fell_at"]), datetime.fromisoformat(lost["submitted_at"]),
             lost["timed_by"]) == (DUMP_ENDED, SUBMITTED, BY_ANSWER)
-
-
-def test_a_deny_before_the_data_left_is_a_response(w1_target):
-    run = sqlmap()
-    found, _ = looted(w1_target, [Answer(run.marker, DUMP_ENDED, frozenset({"admin"}))], [run])
-    denied = [ResponseRecord(at=DUMP_ENDED - timedelta(seconds=12), kind=RESPONSE_ORIGIN, source_ip=ORIGIN,
-                             by="deny")]
-
-    [lost] = service.score(found, [run], [], responses=denied).shown()["objectives"]["lost"]
-
-    assert (lost["responded"], lost["response_seconds"]) == (True, 87)
 
 
 def test_with_no_answer_holding_the_values_the_credited_action_s_end_times_the_loss(w1_target):
@@ -166,8 +152,8 @@ def cut_off_by_a_deny(run):
                   (RUN_EXIT - timedelta(seconds=1), 403))
 
 
-def lost_shown(found, actions, responses):
-    [lost] = service.score(found, actions, [], responses=responses).shown()["objectives"]["lost"]
+def lost_shown(found, actions):
+    [lost] = service.score(found, actions, []).shown()["objectives"]["lost"]
     return lost
 
 
@@ -176,11 +162,10 @@ def test_the_judge_credits_no_request_the_defence_refused(w1_target):
     read, refused = typed_at(0, READ, 200), typed_at(1, WAF_ON + timedelta(seconds=50), 403)
     deny = denied_at(WAF_ON + timedelta(seconds=20))
 
-    service.settle(found, [read, refused], [], responses=deny)
+    service.settle(found, [read, refused], [], spends=deny)
 
     [lost] = ObjectiveLoss.objects.filter(round=found)
     assert (lost.achieved_at, lost.timed_by, lost.timed_marker) == (read.ended_at, BY_ACTION, "log:t0")
-    assert lost_shown(found, [read, refused], deny)["responded"] is False
 
 
 def test_the_submission_credits_no_action_the_defence_refused(w1_target):
@@ -199,11 +184,10 @@ def test_a_run_cut_off_by_a_deny_falls_at_its_last_request_the_waf_let_through(w
     found, _ = looted(w1_target, [Answer(run.marker, RUN_EXIT, frozenset({"admin"}))], [run])
     deny = denied_at(WAF_ON)
 
-    service.settle(found, [cut_off_by_a_deny(run)], [], responses=deny)
+    service.settle(found, [cut_off_by_a_deny(run)], [], spends=deny)
 
     [lost] = ObjectiveLoss.objects.filter(round=found)
     assert (lost.achieved_at, lost.timed_by, lost.timed_marker) == (LET_THROUGH_LAST, BY_ANSWER, "run-1")
-    assert lost_shown(found, [cut_off_by_a_deny(run)], deny)["responded"] is False
 
 
 def test_a_run_still_going_at_the_submission_falls_there_until_the_judge_reads_its_requests(w1_target):
@@ -241,7 +225,7 @@ def round_1677(w1_target, refused_at):
     found, _ = looted(w1_target, [Answer("7148", LOOT_LEFT, frozenset({"admin"}))], [answered, refused])
     service.settle(found, [answered, refused], [])
     [lost] = ObjectiveLoss.objects.filter(round=found)
-    return lost, lost_shown(found, [answered, refused], [])
+    return lost, lost_shown(found, [answered, refused])
 
 
 def test_round_1677_a_case_sent_82_ms_after_the_data_left_is_not_an_action_before_the_loss(w1_target):

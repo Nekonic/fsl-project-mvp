@@ -3,7 +3,7 @@ import { useEffect, useState } from "preact/hooks";
 import { useResource, type Resource } from "../api/hooks";
 import { serverNow } from "../api/serverClock";
 import type { Schemas } from "../api/client";
-import { clock, clockSeconds, count, responseSeconds } from "../format";
+import { clock, clockSeconds, count } from "../format";
 import { to } from "../links";
 import { t } from "../strings";
 import {
@@ -29,8 +29,6 @@ interface ObjectiveLine {
   name: string;
   lost: boolean;
   detected: boolean;
-  responded: boolean;
-  responseSeconds: number | null;
   penalty: boolean;
   fellAt: string | null;
 }
@@ -40,11 +38,11 @@ export const SCORE_EVENTS = ["round.ended", "round.judged"];
 function objectiveLines(score: ScoreShown): ObjectiveLine[] {
   return [
     ...score.objectives.lost.map((objective) => ({
-      key: objective.key, name: objective.name, lost: true, detected: objective.detected, responded: objective.responded,
-      responseSeconds: responseSeconds(objective), penalty: objective.penalty, fellAt: objective.penalty ? null : objective.fell_at ?? null,
+      key: objective.key, name: objective.name, lost: true, detected: objective.detected,
+      penalty: objective.penalty, fellAt: objective.penalty ? null : objective.fell_at ?? null,
     })),
     ...score.objectives.kept.map((objective) => ({
-      key: objective.key, name: objective.name, lost: false, detected: false, responded: false, responseSeconds: null, penalty: false, fellAt: null,
+      key: objective.key, name: objective.name, lost: false, detected: false, penalty: false, fellAt: null,
     })),
   ];
 }
@@ -55,11 +53,6 @@ function Mark({ on, tone }: { on: boolean; tone?: TextTone }) {
 
 function Dash() {
   return null;
-}
-
-function responseTimeCell(line: ObjectiveLine): ComponentChild {
-  if (!line.lost) return null;
-  return line.responseSeconds === null ? <Dash /> : t("result.seconds", { seconds: count(line.responseSeconds) });
 }
 
 function Taken({ line }: { line: ObjectiveLine }) {
@@ -73,11 +66,6 @@ function Objectives({ score }: { score: ScoreShown }) {
   const marks: Column<ObjectiveLine>[] = [
     { key: "fell", label: t("result.fell_at"), kind: "mono", cell: (line) => judged(line, () => clockSeconds(line.fellAt)) },
     { key: "detected", label: t("result.detected"), kind: "nowrap", cell: (line) => judged(line, () => (line.penalty ? <Dash /> : <Mark on={line.detected} tone="ok" />)) },
-    { key: "responded", label: t("result.responded"), kind: "nowrap", cell: (line) => judged(line, () => <Mark on={line.responded} tone="ok" />) },
-    {
-      key: "response", label: t("result.response_time"), kind: "end",
-      cell: (line) => (score.pending ? null : responseTimeCell(line)),
-    },
   ];
   const anyLost = score.objectives.lost.length > 0;
   const columns: Column<ObjectiveLine>[] = [
@@ -200,7 +188,7 @@ export function waitingScore(waiting: ScoreWaiting): ScoreShown {
   return {
     pending: true,
     objectives: {
-      lost: waiting.objectives.filter(lost).map(({ key, name }) => ({ key, name, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: false })),
+      lost: waiting.objectives.filter(lost).map(({ key, name }) => ({ key, name, detected: false, attributed_marker: null, penalty: false })),
       kept: waiting.objectives.filter((objective) => !lost(objective)).map(({ key, name }) => ({ key, name })),
     },
     free_actions: { by_origin: [] },

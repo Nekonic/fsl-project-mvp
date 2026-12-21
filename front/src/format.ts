@@ -55,15 +55,3 @@ export function ga(word: string): string {
   if (code >= HANGUL_FIRST && code <= HANGUL_LAST) return (code - HANGUL_FIRST) % 28 === 0 ? "가" : "이";
   return DIGITS_TAKING_EUL.has(last) ? "이" : "가";
 }
-
-export interface ResponseTiming {
-  responded: boolean;
-  response_seconds?: number | null;
-  first_action_at?: string | null;
-  responded_by?: { at?: string | null } | null;
-}
-
-export function responseSeconds(timing: ResponseTiming): number | null {
-  if (!timing.responded) return null;
-  return timing.response_seconds ?? null;
-}

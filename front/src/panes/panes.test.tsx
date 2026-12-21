@@ -176,11 +176,10 @@ describe("TerminalDefence", () => {
 });
 
 describe("objective loss words", () => {
-  it("leaves out the detection and response columns and says why in one line when no objective fell", () => {
+  it("leaves out the detection column and says why in one line when no objective fell", () => {
     const kept = [...score.objectives.lost, ...score.objectives.kept].map((objective) => ({ key: objective.key, name: objective.name }));
     render(<ScoreReport score={{ ...score, pending: false, objectives: { ...score.objectives, lost: [], kept } } as never} />);
     expect(screen.queryByRole("columnheader", { name: t("result.detected") })).toBeNull();
-    expect(screen.queryByRole("columnheader", { name: t("result.responded") })).toBeNull();
     expect(document.body.textContent).not.toContain("매기지 않음");
   });
 
@@ -299,13 +298,13 @@ describe("Score while the final judge is pending", () => {
 });
 
 describe("ScoreReport", () => {
-  it("marks each objective taken or not with detection, response and response time, and shows no score or points", () => {
+  it("marks each objective taken or not with detection only, and shows no response, score or points", () => {
     render(<ScoreReport score={score} />);
-    expect(cellsOf("Accounts, partial")).toEqual(["Accounts, partial", t("mark.yes"), clockSeconds("2026-01-01T03:04:12Z"), t("mark.yes"), t("mark.yes"), t("result.seconds", { seconds: "43" })]);
-    expect(cellsOf("Admin account")).toEqual(["Admin account", "", "", "", "", ""]);
+    expect(cellsOf("Accounts, partial")).toEqual(["Accounts, partial", t("mark.yes"), clockSeconds("2026-01-01T03:04:12Z"), t("mark.yes")]);
+    expect(cellsOf("Admin account")).toEqual(["Admin account", "", "", ""]);
     expect(screen.getByText(t("result.fell_at"))).toBeTruthy();
     expect(document.body.textContent).not.toContain("deny함");
-    expect(document.body.textContent).not.toContain("대응 O인");
+    expect(document.body.textContent).not.toContain("대응");
     expect(document.body.textContent).not.toContain("막았거나");
     expect(document.body.textContent).not.toMatch(/점수|\d점|난이도/);
     expect(document.body.textContent).not.toMatch(/정탐|미탐|오탐|정상 통과/);
@@ -314,7 +313,7 @@ describe("ScoreReport", () => {
   it("keeps every mark column empty until the judge and counts down to it", () => {
     const judgeAt = new Date(Date.now() + 95_000).toISOString();
     render(<ScoreReport score={{ ...score, pending: true }} judgeAt={judgeAt} />);
-    expect(cellsOf("Accounts, partial")).toEqual(["Accounts, partial", "", "", "", "", ""]);
+    expect(cellsOf("Accounts, partial")).toEqual(["Accounts, partial", "", "", ""]);
     expect(document.body.textContent).not.toContain(t("score.pending"));
     expect(document.body.textContent).toMatch(/판정까지 9[45]초/);
   });
@@ -326,13 +325,13 @@ describe("ScoreReport", () => {
   });
 
   it("shows no detection mark for an objective lost under the penalty rule, which judged no detection", () => {
-    const lost = [{ key: "board-auth-user-admin", name: "Admin account", detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: true }];
+    const lost = [{ key: "board-auth-user-admin", name: "Admin account", detected: false, attributed_marker: null, penalty: true }];
     render(<ScoreReport score={{ ...score, objectives: { lost, kept: [] } }} />);
     expect(cellsOf("Admin account").slice(1, 4)).toEqual([t("objective.lost_by_penalty"), "", ""]);
   });
 
   it("keeps the objectives table with no reason line or penalty note under it, and no card title repeating its 목표 column", () => {
-    const base = { detected: true, responded: false, response_seconds: null, attributed_marker: null, window_actions: 2, window_origins: ["5.188.10.10"], detected_by: "SQLi", detected_by_rule: "942100" };
+    const base = { detected: true, attributed_marker: null, window_actions: 2, window_origins: ["5.188.10.10"], detected_by: "SQLi", detected_by_rule: "942100" };
     const lost = [
       { ...base, key: "a", name: "A", penalty: false },
       { ...base, key: "b", name: "B", penalty: true },
@@ -590,13 +589,6 @@ describe("Site pane", () => {
 
 describe("r26 console and result fixes", () => {
   const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-
-  it("puts at least one second in the response time cell when the deny was already in place before the first attack action", () => {
-    const lost = [{ key: "a", name: "A", detected: true, responded: true, response_seconds: 1, attributed_marker: null, penalty: false,
-      responded_by: { kind: "origin_spent" as const, at: "2026-01-01T03:04:00Z", ip: "5.188.10.10", by: "deny" as const, version: null } }];
-    render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [] } }} />);
-    expect(screen.getByText(t("result.seconds", { seconds: "1" }))).toBeTruthy();
-  });
 
   it("makes every web address in a problem text a link that opens a new tab", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 }

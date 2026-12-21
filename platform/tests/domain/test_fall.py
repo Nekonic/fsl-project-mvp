@@ -1,4 +1,3 @@
-from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 from domain.scoring.fall import (
@@ -12,8 +11,8 @@ from domain.scoring.fall import (
     fall_of,
     values_held,
 )
-from domain.scoring.objectives import Attempt, breaches
-from domain.types import RESPONSE_ORIGIN, ActionRecord, ObjectiveRecord, ResponseRecord, SentRequest
+from domain.scoring.objectives import Attempt
+from domain.types import ActionRecord, SentRequest
 
 UTC9 = timezone(timedelta(hours=9))
 ORIGIN = "5.188.10.108"
@@ -100,32 +99,13 @@ def test_with_neither_the_submission_times_the_fall():
     assert (fall.at, fall.by, fall.marker) == (clock(0, 36, 47), BY_SUBMISSION, None)
 
 
-def round_1628(responses):
+def test_round_1628_the_loot_fell_when_the_answer_that_held_it_ended():
     run = sqlmap_run(clock(0, 33, 33), clock(0, 35, 12))
     answers = [Answer(run.marker, run.ended_at, frozenset({"admin", "jiwoo"}))]
+
     fall = fall_of(any_one, frozenset({"admin", "jiwoo"}), answers, clock(0, 36, 47))
-    refused = [replace(sqlmap_run(clock(0, 35, 55), clock(0, 36, 40), "refused"), refused_at=clock(0, 35, 56))]
-    lost = ObjectiveRecord("board-auth-user-partial", "partial", achieved_at=fall.at, by_loot=True)
-    return fall, breaches([lost], [run, *refused], responses)[0]
-
-
-def test_round_1628_a_block_after_the_data_left_is_no_response():
-    denied = ResponseRecord(at=clock(0, 36, 10), kind=RESPONSE_ORIGIN, source_ip=ORIGIN, by="deny")
-
-    fall, breach = round_1628([denied])
 
     assert fall.at == clock(0, 35, 12)
-    assert (breach.responded, breach.response_seconds, breach.response) == (False, None, None)
-
-
-def test_round_1628_turned_around_a_deny_before_the_data_left_is_a_response():
-    denied = ResponseRecord(at=clock(0, 35, 0), kind=RESPONSE_ORIGIN, source_ip=ORIGIN, by="deny")
-
-    fall, breach = round_1628([denied])
-
-    assert breach.responded is True
-    assert breach.response_seconds == 87
-    assert breach.response.at == clock(0, 35, 0) < fall.at
 
 
 def typed_request(at, status):

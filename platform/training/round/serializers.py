@@ -6,8 +6,6 @@ from training.models import (CLIENTS, ENDED_BY_ROLES, MATCHUPS, MISTAKE_KINDS, N
 from training.round import bot_runs, lifecycle
 
 STATES = [("", ""), ("open", "open"), ("joinable", "joinable")]
-RESPONSE_KINDS = [(kind, kind) for kind in lifecycle.RESPONSE_KINDS]
-SPENT_BY = [(by, by) for by in lifecycle.SPENT_BY]
 SERVER_STATE_CHOICES = [(state, state) for state in lifecycle.SERVER_STATES]
 CORRELATIONS = [("marker", "marker"), ("window", "window")]
 CLAIM_WAIT_MAX_S = 55
@@ -195,28 +193,16 @@ class ScoreQuery(serializers.Serializer):
     correlation = serializers.ChoiceField(choices=CORRELATIONS, required=False)
 
 
-class ResponseEarned(serializers.Serializer):
-    kind = serializers.ChoiceField(choices=RESPONSE_KINDS)
-    at = serializers.DateTimeField()
-    ip = serializers.CharField(allow_null=True)
-    by = serializers.ChoiceField(choices=SPENT_BY, allow_null=True)
-    version = serializers.IntegerField(allow_null=True)
-    version_at = serializers.DateTimeField(allow_null=True, default=None)
-
-
 class LostObjective(serializers.Serializer):
     key = serializers.CharField()
     name = serializers.CharField()
     detected = serializers.BooleanField()
-    responded = serializers.BooleanField()
-    response_seconds = serializers.IntegerField(allow_null=True)
     attributed_marker = serializers.CharField(allow_null=True)
     penalty = serializers.BooleanField()
     window_actions = serializers.IntegerField(allow_null=True, default=None)
     detected_by = serializers.CharField(allow_null=True, default=None)
     detected_by_rule = serializers.CharField(allow_null=True, default=None)
     window_origins = serializers.ListField(child=serializers.CharField(), default=list)
-    responded_by = ResponseEarned(allow_null=True, default=None)
     first_action_at = serializers.DateTimeField(allow_null=True, default=None)
     fell_at = serializers.DateTimeField(allow_null=True, default=None)
     submitted_at = serializers.DateTimeField(allow_null=True, default=None)

@@ -263,7 +263,7 @@ describe("the result of a round the defender lost by mistakes", () => {
 
   it("lists each mistake without a note on why it was counted, and restates no penalty rule, with no note on what its dash means", () => {
     const same = (at: string, address: string) => ({ kinds: ["customer_refused" as const], engine: "waf" as const, at, addresses: [address], requests: [] });
-    const lost = score.objectives.lost.map((objective) => ({ ...objective, penalty: true, detected: false, responded: false }));
+    const lost = score.objectives.lost.map((objective) => ({ ...objective, penalty: true, detected: false }));
     render(<ScoreReport score={{ ...score, pending: false, objectives: { ...score.objectives, lost }, mistakes: [same("2026-12-02T18:50:00Z", "73.0.0.11"), same("2026-12-02T18:51:00Z", "73.0.0.12"), same("2026-12-02T18:52:00Z", "175.192.0.11")], mistakes_allowed: MISTAKES_ALLOWED }} />);
     const said = document.body.textContent ?? "";
     expect(said).not.toContain("따로 셌습니다");

@@ -16,9 +16,6 @@ ENGINE_WAF = "waf"
 ENGINES = (ENGINE_IDS, ENGINE_WAF)
 
 RESPONSE_ORIGIN = "origin"
-RESPONSE_VERSION = "version"
-RESPONSE_REFUSED = "refused"
-SPENT_BY_DENY = "deny"
 REFUSED_STATUSES = frozenset({403, 429, 503})
 
 
@@ -31,7 +28,6 @@ class SentRequest:
     path: str | None = None
     marker: str | None = None
     status: int | None = None
-    waf_refusal: bool = False
 
 
 @dataclass(frozen=True)
@@ -74,7 +70,6 @@ class ActionRecord:
     logged_at: datetime | None = None
     took: float = 0.0
     sent: tuple[SentRequest, ...] = ()
-    waf_refusal: bool = False
 
     @property
     def logged_order(self) -> datetime:
@@ -111,7 +106,7 @@ class ActionRecord:
         return SentRequest(key=self.marker, ip=self.source_ip, started=self.sent_at, ended=self.logged_order,
                            path=self.path if self.kind == ACTION_ORIGIN_REQUEST else None,
                            marker=None if self.kind == ACTION_ORIGIN_REQUEST else self.marker,
-                           status=self.status, waf_refusal=self.waf_refusal)
+                           status=self.status)
 
 
 @dataclass(frozen=True)
@@ -132,9 +127,7 @@ class ResponseRecord:
     at: datetime
     kind: str
     source_ip: str | None = None
-    version: int | None = None
     by: str | None = None
-    denies: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)

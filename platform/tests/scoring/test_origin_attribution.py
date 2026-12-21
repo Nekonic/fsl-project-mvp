@@ -43,33 +43,18 @@ def test_an_origin_request_is_a_free_action():
          "spent_at": None, "spent_by": None}]}
 
 
-def test_a_loss_through_origin_requests_can_earn_response_by_spend(w1_target):
+def test_a_loss_through_origin_requests_names_the_last_of_them(w1_target):
     found = rounds.opened(rounds.problem(objectives=["board-auth-user-admin"]), started=AT - timedelta(minutes=30))
     baselines.take_baseline(found, w1_target)
     losses.submit_loot(found, {"admin": TRUTH["admin"]}, actions=(), at=AT)
     actions = [tunnelled("a1", AT - timedelta(seconds=90)), tunnelled("a2", AT - timedelta(seconds=60))]
-    spent = [ResponseRecord(at=AT - timedelta(seconds=30), kind=RESPONSE_ORIGIN, source_ip=ORIGIN, by="deny")]
 
-    lost = service.score(found, actions, [], responses=spent).shown()["objectives"]["lost"]
+    lost = service.score(found, actions, []).shown()["objectives"]["lost"]
 
-    assert [(one["key"], one["responded"], one["attributed_marker"]) for one in lost] == [
-        ("board-auth-user-admin", True, "log:a2")]
+    assert [(one["key"], one["attributed_marker"]) for one in lost] == [("board-auth-user-admin", "log:a2")]
 
 
-def test_a_limit_req_spend_of_the_attacking_origin_earns_no_response(w1_target):
-    found = rounds.opened(rounds.problem(objectives=["board-auth-user-admin"]), started=AT - timedelta(minutes=30))
-    baselines.take_baseline(found, w1_target)
-    losses.submit_loot(found, {"admin": TRUTH["admin"]}, actions=(), at=AT)
-    actions = [tunnelled("a1", AT - timedelta(seconds=90)), tunnelled("a2", AT - timedelta(seconds=60))]
-    spent = [ResponseRecord(at=AT - timedelta(seconds=30), kind=RESPONSE_ORIGIN, source_ip=ORIGIN, by="limit_req")]
-
-    lost = service.score(found, actions, [], responses=spent).shown()["objectives"]["lost"]
-
-    assert [(one["key"], one["responded"], one["responded_by"]) for one in lost] == [
-        ("board-auth-user-admin", False, None)], "user 2026-12-08 \"deny만 대응 O (추천)\""
-
-
-def test_loot_submitted_from_a_new_origin_minutes_after_the_dumping_origin_was_denied_is_answered(w1_target):
+def test_loot_submitted_from_a_new_origin_minutes_after_the_dumping_origin_was_denied_holds_both_origins(w1_target):
     found = rounds.opened(rounds.problem(objectives=["board-auth-user-admin"]), started=AT - timedelta(minutes=30))
     baselines.take_baseline(found, w1_target)
     new_origin = "181.8.0.10"
@@ -82,10 +67,9 @@ def test_loot_submitted_from_a_new_origin_minutes_after_the_dumping_origin_was_d
     losses.submit_loot(found, {"admin": TRUTH["admin"]}, actions=dump + browse, at=AT)
 
     [lost] = service.score(found, dump + browse, alerts, correlation="window",
-                           responses=denied).shown()["objectives"]["lost"]
+                           spends=denied).shown()["objectives"]["lost"]
 
-    assert (lost["detected"], lost["responded"], lost["window_origins"]) == (True, True, [new_origin, ORIGIN])
-    assert lost["response_seconds"] == 120
+    assert (lost["detected"], lost["window_origins"]) == (True, [new_origin, ORIGIN])
 
 
 def test_a_w2_effect_without_an_action_at_its_moment_takes_every_attacker_origin_before_it(w2_target):
@@ -94,15 +78,12 @@ def test_a_w2_effect_without_an_action_at_its_moment_takes_every_attacker_origin
     earlier = rounds.case("corp-rogue-admin", ROGUE_ADMIN_AT - timedelta(minutes=3), malicious=True, source_ip=ORIGIN)
     other = rounds.case("corp-option-flip", ROGUE_ADMIN_AT - timedelta(minutes=2), malicious=True,
                         source_ip="181.8.0.10")
-    spent = [ResponseRecord(at=ROGUE_ADMIN_AT - timedelta(seconds=30), kind=RESPONSE_ORIGIN, source_ip=ORIGIN, by="deny")]
-
     losses.observe_effects(found, targets.rogue_admin_lost(w2_target), [earlier, other])
-    [lost] = service.score(found, [earlier, other], [], responses=spent).shown()["objectives"]["lost"]
+    [lost] = service.score(found, [earlier, other], []).shown()["objectives"]["lost"]
 
     stored = ObjectiveLoss.objects.get(round=found)
     assert (stored.earliest, stored.latest, stored.attributed_marker) == (None, None, None)
-    assert (lost["responded"], lost["window_origins"], lost["attributed_marker"]) == (
-        True, ["181.8.0.10", ORIGIN], "corp-option-flip"), (
+    assert (lost["window_origins"], lost["attributed_marker"]) == (["181.8.0.10", ORIGIN], "corp-option-flip"), (
         "user-orders #242 drops review r21 A1: another objective's case before the change is one of the round's "
         "attack actions, and the last of them is the one named")
 
@@ -119,14 +100,11 @@ def test_a_w2_loss_is_marked_by_the_attack_that_took_it_in_the_same_second(w2_ta
                                signature="ET SCAN generic", src_ip=ORIGIN),
               rounds.detection("d2", taker.started_at + timedelta(milliseconds=200), marker="corp-rogue-admin",
                                signature="CR user registration admin role", src_ip="181.8.0.10")]
-    spent = [ResponseRecord(at=ROGUE_ADMIN_AT - timedelta(seconds=30), kind=RESPONSE_ORIGIN, source_ip=ORIGIN, by="deny")]
-
     losses.observe_effects(found, targets.rogue_admin_lost(w2_target), [earlier, taker])
-    lost = service.score(found, [earlier, taker], alerts, responses=spent).shown()["objectives"]["lost"]
+    lost = service.score(found, [earlier, taker], alerts).shown()["objectives"]["lost"]
 
-    assert [(one["key"], one["detected"], one["responded"], one["attributed_marker"]) for one in lost] == [
-        ("corp-rogue-admin", True, True, "corp-rogue-admin")], (
-        "user-orders #242: the deny spent an attacker origin that sent an attack before the change")
+    assert [(one["key"], one["detected"], one["attributed_marker"]) for one in lost] == [
+        ("corp-rogue-admin", True, "corp-rogue-admin")]
 
 
 def test_a_slow_request_s_alert_logged_at_its_start_belongs_to_it_though_the_access_log_writes_its_end():
@@ -148,7 +126,7 @@ def test_an_origin_the_attacker_dropped_by_hand_says_so_and_one_that_sent_nothin
     worn = [(ORIGIN, denied_at, "deny"), ("181.8.0.10", dropped_at, "player"), ("1.128.0.10", None, ""),
             ("90.0.0.10", dropped_at, "limit_req")]
 
-    by_origin = service.score(found, actions, [], responses=spent, worn=worn).shown()["free_actions"]["by_origin"]
+    by_origin = service.score(found, actions, [], spends=spent, worn=worn).shown()["free_actions"]["by_origin"]
 
     assert [(one["ip"], one["actions"], one["spent_by"]) for one in by_origin] == [
         (ORIGIN, 1, "deny"), ("90.0.0.10", 0, "limit_req")], (
