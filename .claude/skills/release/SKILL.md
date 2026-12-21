@@ -13,9 +13,8 @@ runs `bin/release-check` on every `v*` tag push, and on a push to `main` for the
 `merge -s ours` of step 7, with the same tree), and refuses it while the record
 lacks a step, names another commit, `docs/STATE.md` holds a backlog item with
 no quoted user deferral, a `진행` or `남음` row of
-`~/.cache/fsl-work/user-orders.md` carries no `미룸: 사용자 MM-DD "<quote>"`, or a user ruling in `docs/DECISIONS.md` has no row in
-`~/.cache/fsl-work/user-orders.md`. Why: on 2026-11-30 a version was readied
-for `main` with rulings missing from the order list and known defects neither
+`~/.cache/fsl-work/user-orders.md` carries no `미룸: 사용자 MM-DD "<quote>"`.
+Why: on 2026-11-30 a version was readied for `main` with known defects neither
 fixed nor deferred (the user: "왜 자꾸 안고치고 내려고해?"). The steps are for a
 version going to `main`; pushes to `dev` and working branches need none of
 them. When unsure, the user wants `main` to hold a version whose every known
@@ -29,7 +28,7 @@ defect is fixed or deferred in their own words.
 tag: v1.0.0
 commit: <the 40-hex commit the tag will point at>
 
-- [x] orders: bin/orders-check 0 defects, 0 rulings missing; open rows 27, 41, 44 deferred (quotes on the gate-2 page)
+- [x] orders: bin/orders-check 0 defects; open rows 27, 41, 44 deferred (quotes on the gate-2 page)
 - [x] defects: STATE backlog 0 without a deferral; review round r10 0 score and 0 broken findings, wording fixed; fix-all inventory 60 of 60
 - [x] final-check: up --replace of the candidate (52 min); bin/verify --fast exit 0 (2740 passed); acceptance groups A 62/62 (39 min), B 36/36 (41 min)
 - [x] docs-review: reviewer found 0 documents out of step (docs-review-3.json)
@@ -47,8 +46,10 @@ record goes into the repo's documents with its hash.
    and write `tag:` and `commit:`. Anything pushed to `dev` after this starts
    the record again.
 
-2. **Orders.** Run `bin/orders-check` (all rows, not `--fast`). It must print
-   0 defects and no `빠진 지시` line. Every row still `남음` or `진행` is either
+2. **Orders.** Run `bin/orders-check` (all rows of the ledger and its archive
+   `~/.cache/fsl-work/user-orders-archive.md`, not `--fast`; the pre-push hook
+   runs only the `fast` ones on each dev push). It must print 0 defects. Every
+   row still `남음` or `진행` is either
    done now (its `검사` passes, state `끝남`) or carries the user's own words
    deferring it, quoted in its row as `미룸: 사용자 MM-DD "<the words>"`;
    `bin/release-check` refuses the tag while a `진행` or `남음` row has no such

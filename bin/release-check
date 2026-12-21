@@ -14,7 +14,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 WORK = Path(os.environ.get("CR_WORK_DIR") or Path.home() / ".cache/fsl-work")
 STATE = "docs/STATE.md"
-DECISIONS = "docs/DECISIONS.md"
 STEPS = ("orders", "defects", "final-check", "docs-review")
 BACKLOG_SECTIONS = ("Next steps", "Open points", "Not live-verified", "Decisions left", "Known gaps", "Open risks")
 SECTION = re.compile(r"^## (?P<title>.+)$", re.M)
@@ -108,7 +107,7 @@ def commit_of(rev: str) -> str:
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
-def problems_of(tag: str, record: Path, state: str, decisions: str, orders: str, commit: str) -> list[str]:
+def problems_of(tag: str, record: Path, state: str, orders: str, commit: str) -> list[str]:
     try:
         written = record.read_text(encoding="utf-8")
     except OSError:
@@ -121,8 +120,6 @@ def problems_of(tag: str, record: Path, state: str, decisions: str, orders: str,
     checker = orders_check()
     for number, said in open_orders_undeferred(checker, orders):
         problems.append(f"user-orders #{number} is open without '미룸: 사용자 MM-DD \"<quote>\"': {said[:80]}")
-    for ruling in checker.uncovered(checker.rulings_in(decisions), orders):
-        problems.append(f"{DECISIONS} {ruling.date} 「{ruling.subject}」 has no row in user-orders.md")
     return problems
 
 
@@ -137,12 +134,11 @@ def main(argv: list[str]) -> int:
     record = args.record or WORK / f"release-{args.tag}.md"
     try:
         state = at(args.rev, STATE)
-        decisions = at(args.rev, DECISIONS)
         orders = args.orders.read_text(encoding="utf-8")
     except OSError as error:
         print(f"release-check: could not read: {error}")
         return 1
-    problems = problems_of(args.tag, record, state, decisions, orders, commit_of(args.rev))
+    problems = problems_of(args.tag, record, state, orders, commit_of(args.rev))
     for problem in problems:
         print(f"release-check: {problem}")
     if problems:

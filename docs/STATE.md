@@ -208,8 +208,8 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
   objective's own case runs at 1 s, another origin's free request at 3 s, the submission at 10 s, and the
   fall is timed at 4 s by that free request, so a `deny` at 2.5 s reads response O with 2 s. Fixing it
   moves fall times, and the Scoring rules on the loot fall and on the attack actions can be read both
-  ways; `CLAUDE.md` times it "else the end of the last attack before the submission", which supports
-  timing it only by attacks. Wave 4 listed it as closed, not fixed, with no ruling on fall times asked;
+  ways; `CLAUDE.md` timed it "else the end of the last attack before the submission" (its score
+  section until 2026-12-21, since moved to those rules), which supports timing it only by attacks. Wave 4 listed it as closed, not fixed, with no ruling on fall times asked;
   the review of wave 4 reopened it. The fall times are unchanged, and it holds the tag until the user rules.
 - A problem whose staff posture sets `SecRuleEngine On` earns response O with no defender action: since
   wave 4 a live refusal counts whichever WAF version made it, so CRS refusing an attack under the starting
@@ -264,46 +264,6 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
 - `empty_pool` closes on the request thread: the staff call `DELETE /api/staff/range/pool/` closes
   every open allocation with `close_allocation` on its own thread, so it can wait up to 330 s on
   each round's logs. Fixed in wave 7a, a failing test first.
-- `CLAUDE.md` still names the debrief wave 3b removed: line 7 ("The marks are feedback for the
-  debrief, not an evaluation:"), line 138 ("on the result and the debrief;") and lines 281-282
-  ("the score and debrief say so."). `.claude/hooks/before-question.py` still calls the marks the
-  복기's feedback in the messages at lines 110 (`점수 없는 복기의 피드백`) and 323
-  (`점수 없는 게임의 복기 표시`). A delegated agent may not edit either file, so the orchestrating
-  session does: line 7 becomes "The marks are feedback for the learner, not an evaluation:", line
-  138 "on the result;", lines 281-282 "and the score says so.", and the two hook messages drop 복기.
-- `CLAUDE.md` "How the score works" still states the score before wave 4 (the replay of the attacker's
-  requests for the response mark, the per-objective attacking origins, r19 A1 and r21 A1). A delegated
-  agent may not edit `CLAUDE.md`, so the orchestrating session replaces that section, about 1,830
-  words, with the text below, which states the Scoring rules at the top of `docs/DECISIONS.md` as of
-  2026-12-21:
-
-  > ## How the score works
-  >
-  > The score is three facts for each objective the red team took, shown on the result with no points and no
-  > sum (2026-12-03, 2026-12-08, user-orders #242): lost, detected, responded. The result lists the lost
-  > objectives first, then the kept ones, in the order the wargame's document writes them.
-  >
-  > - Lost: the target's own judge files decide, never the platform. A looted objective falls when its data
-  >   left: the end of the attack request or tool run whose kept answer held the submitted values, else the
-  >   end of the last attack before the submission the WAF did not refuse with a 403, 429 or 503, else the
-  >   submission. A `check` objective falls at its commit time.
-  > - The attack actions are one set for the round: every action from an attacker origin that started before
-  >   the fall (100 ms after it for a `check` loss).
-  > - Detected: one of them drew an alert that survives `expect`. The sensor reads the leg in front of the
-  >   WAF, so an IDS alert on a refused request counts; the edge's record of the WAF's own 403 is no alert.
-  > - Responded: before the fall, a `deny` in a WAF version the defender reloaded spent an origin those
-  >   actions came from, at the moment it went live, or the WAF refused one of their own requests live: the
-  >   edge's record of that request holds a 403 the WAF made, or a 400 ModSecurity's audit record of it says
-  >   it refused, timed to the millisecond. A 400 or 403 the site answered itself refuses nothing.
-  >   `limit_req` and the IDS never count. The time from
-  >   the first attack action to the first response is shown in whole seconds, rounded up, never under 1.
-  >
-  > The mistakes are unchanged: the platform replays the round's benign requests against each WAF version a
-  > human defender reloads; a version whose `deny` covers a customer, or that can refuse and refused a benign
-  > request, counts one mistake and is put back. The third ends the round as `defender_failed`, and every
-  > objective not yet lost is lost as a `penalty`, shown as the platform's rule. Until the judge has waited
-  > `CR_JUDGE_AFTER_SECONDS` and for the range's logs, the score is `pending`. The rules in full are the Scoring
-  > and Defence rules at the top of `docs/DECISIONS.md`.
 
 ## Closed on 2026-12-21 (restructure wave 4, user-orders #242)
 
@@ -325,7 +285,7 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
 | #59 slow corp registration | Corp registrations took 9 to 19 s on database commits. | `cr-target-bake5`. | `POST /register/` 0.196 s by the WAF log (800); the objective fell and was tied to the action's marker. |
 | #61 Daum's crawler | Missing from board traffic. | Added. | `GET /robots.txt` from 211.249.246.99, inside Kakao's published 211.249.246.98/31 (801). |
 | #65 slot clocks | No slot had ever synced its clock: timesyncd started before cloud-init wrote its settings. | Fixed (`docs/DECISIONS.md` 2026-12-01 "Slot VMs sync to the platform clock"). | All 16 slot VMs in sync. |
-| #62, #66, #67, #69 | Not defects. Acceptance checks that read Elasticsearch are test exceptions listed in `CLAUDE.md`. The platform holds every slot VM's management key because it sets up, reads and resets slots. ModSecurity's `Detection.raw` is a summary; the full audit record is in Elasticsearch. Kibana's English menus: the user, 2026-11-30, "현업에서 키바나 메뉴가 영어라고 따지는사람이 누가있냐". | | |
+| #62, #66, #67, #69 | Not defects. Acceptance checks that read Elasticsearch are test exceptions listed in the `docs/ARCHITECTURE.md` 격리 경계 table. The platform holds every slot VM's management key because it sets up, reads and resets slots. ModSecurity's `Detection.raw` is a summary; the full audit record is in Elasticsearch. Kibana's English menus: the user, 2026-11-30, "현업에서 키바나 메뉴가 영어라고 따지는사람이 누가있냐". | | |
 | #68 learner can stop the command record | Not a defect: the record is for the debrief only; objectives are judged from the target's data and the submitted loot. The user, 2026-12-01: "애초에 그냥 기록 용도고 공격자가 굳이 그걸 할 이유도 없고 이미 서버에서 다 받고 증명은 덤프된거 제출인데". | | |
 | #72 ui-sweep leftovers | The debrief and the result page read the judged flag at different times. | They read the same flag at the same time. The site pane's first open was fixed on 2026-11-30 (1.4 s, 767). The browser back button already asks before leaving unsaved problem edits (`docs/DECISIONS.md` 2026-12-01). | |
 | #63 GeoLite and Cloudflare Radar licences | | The user, 2026-12-01: "이거 애초에 상업 목적으로 하는거 아니야 … 서비스할게 아닌 오픈소스잖아". The project keeps CC BY-NC and the GeoLite terms (attribution, weekly update). | |

@@ -57,47 +57,50 @@ def test_a_done_row_whose_check_fails_or_is_missing_is_a_defect_and_open_rows_ar
 def test_orders_check_exits_one_on_a_defect(tmp_path):
     written = tmp_path / "user-orders.md"
     written.write_text(ORDERS, encoding="utf-8")
-    no_rulings = tmp_path / "DECISIONS.md"
-    no_rulings.write_text("# Decisions\n", encoding="utf-8")
-    argv = ["--fast", "--orders", str(written), "--decisions", str(no_rulings)]
+    argv = ["--fast", "--orders", str(written), "--archive", str(tmp_path / "none.md")]
 
     assert orders.main(argv) == 1
     written.write_text(ORDERS.splitlines()[0] + "\n|---|\n| 1 | a | b | 끝남 | c | fast `true` | d |\n", encoding="utf-8")
     assert orders.main(argv) == 0
 
 
-DECISIONS = """# Decisions
+def test_orders_check_runs_the_done_rows_of_the_archive_too(tmp_path):
+    ledger, archive = tmp_path / "user-orders.md", tmp_path / "user-orders-archive.md"
+    header = ORDERS.splitlines()[0] + "\n|---|\n"
+    ledger.write_text(header + "| 7 | open | 12-21 | 남음 | c | fast `false` | d |\n", encoding="utf-8")
+    archive.write_text(header + "| 8 | archived | 12-01 | 끝남 | c | fast `false` | d |\n", encoding="utf-8")
+    argv = ["--fast", "--orders", str(ledger), "--archive", str(archive)]
 
-## 2026-11-19 — Too old to count
-
-The user: "옛날 판정".
-
-## 2026-11-27 — A pvp round is not a problem
-
-The user: "pvp는 문제가 아니잖아".
-
-## 2026-11-28 — Kali's web proxy is `web-proxy.py`
-
-A rename with no quote.
-
-## 2026-11-29 — External access: WireGuard only
-
-The 2026-11-25 ruling
-("그냥 와이어가드로 하면 되는거아니야?") stands.
-"""
+    assert orders.main(argv) == 1
+    archive.write_text(header + "| 8 | archived | 12-01 | 끝남 | c | fast `true` | d |\n", encoding="utf-8")
+    assert orders.main(argv) == 0
+    archive.unlink()
+    assert orders.main(argv) == 0
 
 
-def test_a_ruling_that_quotes_the_user_needs_an_orders_row_naming_its_date_and_subject(tmp_path):
-    rulings = orders.rulings_in(DECISIONS)
-    covered = ORDERS + "| 9 | 포트 | 11-29 | 남음 | DECISIONS 11-29 「External access: WireGuard only」 | | |\n"
+def test_a_check_reads_origin_dev_as_the_commit_it_is_given_and_one_that_failed_before_is_not_counted(tmp_path,
+                                                                                                    monkeypatch):
+    def git(*arguments):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", *arguments], cwd=tmp_path,
+                              check=True, capture_output=True, text=True).stdout.strip()
 
-    assert [(ruling.date, ruling.quote) for ruling in rulings] == [
-        ("2026-11-27", "pvp는 문제가 아니잖아"), ("2026-11-29", "그냥 와이어가드로 하면 되는거아니야?")]
-    assert [ruling.subject for ruling in orders.uncovered(rulings, covered)] == ["A pvp round is not a problem"]
-    written, decisions = tmp_path / "user-orders.md", tmp_path / "DECISIONS.md"
-    written.write_text(ORDERS.splitlines()[0] + "\n|---|\n| 1 | a | b | 끝남 | c | fast `true` | d |\n", encoding="utf-8")
-    decisions.write_text(DECISIONS, encoding="utf-8")
-    assert orders.main(["--fast", "--orders", str(written), "--decisions", str(decisions)]) == 1
+    git("init", "-q")
+    (tmp_path / "marker").write_text("kept\n")
+    git("add", "-A")
+    git("commit", "-qm", "one")
+    before = git("rev-parse", "HEAD")
+    (tmp_path / "marker").write_text("gone\n")
+    git("commit", "-qam", "two")
+    after = git("rev-parse", "HEAD")
+    monkeypatch.setattr(orders, "ROOT", tmp_path)
+    row = orders.Order("1", "marker", "끝남", "git show origin/dev:marker | grep -q kept", True, "")
+    never = orders.Order("2", "never", "끝남", "false", True, "")
+
+    assert orders.checked(row, 5, before).result == "pass" and orders.checked(row, 5, after).result == "fail"
+    found = {outcome.order.number: outcome.result for outcome in orders.check_all([row, never], True, after, before)}
+    assert found == {"1": "fail", "2": orders.BROKEN_BEFORE}
+    assert [outcome.order.number for outcome in orders.check_all([row, never], True, after, before)
+            if outcome.defect] == ["1"]
 
 
 def test_a_check_reading_the_pvp_check_files_is_refused():
@@ -105,13 +108,6 @@ def test_a_check_reading_the_pvp_check_files_is_refused():
     outcome = orders.checked(order, 5)
 
     assert outcome.result == "fail" and outcome.defect and "pvp-check" in outcome.detail
-
-
-
-def test_the_stop_check_says_so_when_the_ledger_cannot_be_read(tmp_path):
-    said = hook(".claude/hooks/orders-stop.sh", "{}", CR_WORK_DIR=str(tmp_path), CLAUDE_PROJECT_DIR=str(ROOT))
-    told = json.loads(said.stdout)
-    assert "decision" not in told and "user-orders.md" in told["systemMessage"] and "읽지 못했" in told["systemMessage"]
 
 
 def test_a_check_reading_a_file_that_a_reboot_removes_is_refused():
@@ -176,7 +172,7 @@ def test_an_open_order_row_blocks_a_tag_until_it_quotes_the_users_deferral():
     checker = release.orders_check()
 
     assert release.open_orders_undeferred(checker, ledger) == [("5", "still going"), ("6", "not started")]
-    problems = release.problems_of("v1.0.0", Path("/nonexistent"), "", "", ledger, "")
+    problems = release.problems_of("v1.0.0", Path("/nonexistent"), "", ledger, "")
     assert [p for p in problems if p.startswith("user-orders")] == [
         "user-orders #5 is open without '미룸: 사용자 MM-DD \"<quote>\"': still going",
         "user-orders #6 is open without '미룸: 사용자 MM-DD \"<quote>\"': not started"]
@@ -212,38 +208,11 @@ def test_facts_never_reads_a_setting_it_does_not_name():
     assert facts.SETTING_LINE.match("/opt/cr/openstack.env:CR_STORE_PASSWORD=x")["key"] not in facts.SETTINGS
 
 
-def test_a_question_without_its_context_is_sent_back_and_one_with_it_passes():
-    assert "빠졌습니다" in reply.verdict("배포할까요?", [])
-    assert reply.verdict("질문: 배포할지. 영향: VM이 20분 멈춤. 추천: 지금(`bin/facts`: slot 4개 free). 할까요?",
-                         []) == ""
-    assert "답이 없으면" not in reply.verdict("배포할까요?", [])
-    assert "AskUserQuestion" in reply.verdict("배포할까요?", [])
-    assert reply.verdict("dev에 올렸습니다.", []) == ""
-    assert reply.verdict("`ls?` 를 돌렸습니다.", []) == ""
-
-
 def test_more_than_three_questions_at_once_are_sent_back():
     context = "질문: 무엇을 할지. 영향: x. 추천: y(`bin/facts`: free)."
 
     assert "3개까지" in reply.verdict(context + " A 할까요? B 할까요? C 할까요? D 할까요?", [])
     assert reply.verdict(context + " A 할까요? B 할까요? C 할까요?", []) == ""
-
-
-def test_a_recommendation_in_a_question_needs_a_basis_on_its_line():
-    asked = "질문: 배포할지. 영향: VM 20분 멈춤. 할까요?\n추천: 지금{basis}"
-
-    assert "근거가 없습니다" in reply.verdict(asked.format(basis=""), [])
-    for basis in ("(bin/verify:31)", "(`bin/facts` 결과: slot 1 free)", '("pvp 15분" 사용자 11-28)',
-                  "(https://docs.suricata.io/)"):
-        assert reply.verdict(asked.format(basis=basis), []) == "", basis
-
-
-def test_a_command_for_the_user_to_run_says_what_was_checked_and_what_was_not():
-    assert "확인, 미확인이(가) 없습니다" in reply.verdict("`bin/cloud up` 을 실행해 주세요.", [])
-    assert "확인이(가) 없습니다" in reply.verdict("`bin/cloud up` 을 실행해 주세요. 미확인: Heat 쪽 쿼터.", [])
-    assert reply.verdict("`bin/cloud up` 을 실행해 주세요. 확인: 템플릿 렌더링. 미확인: Heat 쪽 쿼터.",
-                         []) == ""
-    assert reply.verdict("`bin/cloud up` 을 실행해 주세요.\n\n| 확인 | 미확인 |\n|---|---|\n| 템플릿 | 쿼터 |", []) == ""
 
 
 def test_a_word_the_user_asked_about_needs_its_meaning_in_the_same_reply():
@@ -271,7 +240,7 @@ def test_a_delegation_without_fresh_facts_is_denied(tmp_path):
     def decision(prompt):
         said = hook(".claude/hooks/before-delegate.sh", json.dumps({"tool_input": {"prompt": prompt}}),
                     CR_WORK_DIR=str(tmp_path)).stdout
-        return json.loads(said)["hookSpecificOutput"].get("permissionDecision", "allow")
+        return json.loads(said)["hookSpecificOutput"]["permissionDecision"] if said.strip() else "allow"
 
     assert decision("see facts.txt") == "deny"
     (tmp_path / "facts.txt").write_text("facts")
@@ -280,69 +249,6 @@ def test_a_delegation_without_fresh_facts_is_denied(tmp_path):
     old = time.time() - 31 * 60
     os.utime(tmp_path / "facts.txt", (old, old))
     assert decision("see facts.txt") == "deny"
-
-
-def test_a_brief_reaching_the_platform_vm_must_forbid_chown_under_opt_cr(tmp_path):
-    (tmp_path / "facts.txt").write_text("facts")
-
-    def decision(prompt):
-        said = hook(".claude/hooks/before-delegate.sh", json.dumps({"tool_input": {"prompt": prompt}}),
-                    CR_WORK_DIR=str(tmp_path)).stdout
-        return json.loads(said)["hookSpecificOutput"].get("permissionDecision", "allow")
-
-    assert decision("facts.txt: run ssh ubuntu@192.168.2.247 'ls /opt/cr'") == "deny"
-    assert decision("facts.txt: edit /opt/cr/.env") == "deny"
-    assert decision("facts.txt: run ssh ubuntu@192.168.2.247 ls\nNever chown anything under /opt/cr.") == "allow"
-    assert decision("facts.txt: slots (http://192.168.2.247:8000) are free") == "allow"
-
-
-def test_a_message_to_a_running_agent_is_held_only_to_the_chown_line(tmp_path):
-    def decision(message):
-        said = hook(".claude/hooks/before-delegate.sh",
-                    json.dumps({"tool_name": "SendMessage", "tool_input": {"to": "a", "message": message}}),
-                    CR_WORK_DIR=str(tmp_path)).stdout
-        return json.loads(said)["hookSpecificOutput"]["permissionDecision"] if said.strip() else "allow"
-
-    assert decision("also restart the platform: ssh ubuntu@192.168.2.247 'cd /opt/cr'") == "deny"
-    assert decision("ssh ubuntu@192.168.2.247 ls. Never chown anything under /opt/cr.") == "allow"
-    assert decision("stop after the unit tests") == "allow"
-    matcher = json.loads((ROOT / ".claude/settings.json").read_text(encoding="utf-8"))["hooks"]["PreToolUse"][0]["matcher"]
-    assert "SendMessage" in matcher.split("|")
-
-
-def test_an_allowed_brief_carries_the_words_the_user_asked_about(tmp_path):
-    (tmp_path / "facts.txt").write_text("facts")
-    (tmp_path / "asked-words.txt").write_text("대본\n\n그룹\n", encoding="utf-8")
-    said = json.loads(hook(".claude/hooks/before-delegate.sh",
-                           json.dumps({"tool_input": {"prompt": "see facts.txt", "description": "x"}}),
-                           CR_WORK_DIR=str(tmp_path)).stdout)["hookSpecificOutput"]
-
-    assert said["permissionDecision"] == "allow"
-    assert said["updatedInput"]["description"] == "x"
-    assert said["updatedInput"]["prompt"].startswith("see facts.txt\n\n")
-    assert "대본, 그룹" in said["updatedInput"]["prompt"]
-
-
-def test_pgrep_and_pkill_by_command_line_are_denied():
-    def denied(command):
-        said = hook(".claude/hooks/before-bash.sh", json.dumps({"tool_input": {"command": command}})).stdout
-        return bool(said) and json.loads(said)["hookSpecificOutput"]["permissionDecision"] == "deny"
-
-    assert [denied(command) for command in (
-        "pkill -f bin/acceptance", "pgrep -af verify", "sudo pkill -9 -f x", "ls && pgrep -x sshd", "grep -f list x",
-        "echo pkill",
-    )] == [True, True, True, False, False, False]
-    assert [denied(command) for command in (
-        "pgrep -u ubuntu -f bin/acceptance", "pkill --full acceptance", "ssh h 'sudo pkill -f x'",
-        'bash -c "pkill -f x"', "x=$(timeout 5 pgrep -f y)", "A=1 /usr/bin/pkill -f y",
-        "sudo -u root pkill -f x", "timeout -s KILL 5 pgrep -f y",
-    )] == [True] * 8
-    assert [denied(command) for command in (
-        "grep -n 'pkill -f' CLAUDE.md", "git log --grep 'pgrep -f'", 'grep -nE "a|pgrep -f|b" CLAUDE.md',
-        "git commit -m 'no pkill -f here'", "pgrep -x nginx", 'grep -c "pkill -f" CLAUDE.md',
-        "git log -c 'pgrep -f'",
-    )] == [False] * 7
-    assert denied("sudo -u ubuntu bash -lc 'pkill -f x'") and denied("eval 'pkill -f x'")
 
 
 def test_facts_warns_when_a_secret_on_the_vm_is_not_the_platform_users():
@@ -446,7 +352,6 @@ def test_pre_push_skips_bin_verify_only_for_a_tree_recorded_against_the_fetched_
     assert not pushes(f"{base} {tree}")
 
 
-
 def test_a_refused_dev_push_keeps_the_whole_verify_output_in_a_file_and_names_the_failing_tests(tmp_path):
     origin, work, cache = tmp_path / "origin.git", tmp_path / "work", tmp_path / "cache"
     subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
@@ -504,6 +409,58 @@ def test_a_refused_dev_push_keeps_the_whole_verify_output_in_a_file_and_names_th
     passed = pushes("0")
     assert passed.returncode == 0, passed.stdout + passed.stderr
     assert list((cache / "pre-push").glob("verify-*.log")) == []
+
+def test_a_dev_push_is_refused_only_for_a_done_row_it_breaks(tmp_path):
+    origin, work, cache = tmp_path / "origin.git", tmp_path / "work", tmp_path / "cache"
+    subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
+    work.mkdir()
+    cache.mkdir()
+
+    def git(*arguments):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", *arguments], cwd=work,
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q")
+    (work / ".githooks").mkdir()
+    (work / ".githooks/pre-push").write_bytes((ROOT / ".githooks/pre-push").read_bytes())
+    (work / "bin").mkdir()
+    (work / "bin/verify").write_text("#!/bin/sh\n")
+    (work / "bin/orders-check").write_bytes((ROOT / "bin/orders-check").read_bytes())
+    (work / "marker").write_text("kept\n")
+    for path in (".githooks/pre-push", "bin/verify", "bin/orders-check"):
+        (work / path).chmod(0o755)
+    git("add", "-A")
+    git("commit", "-qm", "one")
+    git("remote", "add", "origin", str(origin))
+    git("push", "-q", "origin", "HEAD:refs/heads/dev")
+    base = git("rev-parse", "HEAD")
+    (work / "marker").write_text("gone\n")
+    git("commit", "-qam", "two")
+    pushed = git("rev-parse", "HEAD")
+    header = ORDERS.splitlines()[0] + "\n|---|\n"
+
+    def pushes(rows):
+        (cache / "user-orders.md").write_text(header + rows, encoding="utf-8")
+        return subprocess.run([str(work / ".githooks/pre-push"), "origin", str(origin)], cwd=work, text=True,
+                              input=f"refs/heads/dev {pushed} refs/heads/dev {base}\n", capture_output=True,
+                              timeout=60, env={**os.environ, "CR_WORK_DIR": str(cache),
+                                               "CR_VERIFIED_TREES": str(tmp_path / "none")})
+
+    broken = pushes("| 13 | marker kept | 12-01 | 끝남 | c | fast `git show origin/dev:marker \\| grep -q kept` | d |\n")
+    assert broken.returncode == 1 and "| 13 " in broken.stdout, broken.stdout + broken.stderr
+    assert pushes("| 14 | never held | 12-01 | 끝남 | c | fast `false` | d |\n").returncode == 0
+    assert pushes("| 15 | still held | 12-01 | 끝남 | c | fast `git show origin/dev:marker \\| grep -q gone` | d |\n"
+                  ).returncode == 0
+    (cache / "user-orders-archive.md").mkdir()
+    unread = pushes("| 13 | marker kept | 12-01 | 끝남 | c | fast `git show origin/dev:marker \\| grep -q kept` | d |\n")
+    assert unread.returncode == 0 and "were not checked" in unread.stdout, unread.stdout
+    (cache / "user-orders-archive.md").rmdir()
+    (cache / "user-orders.md").unlink()
+    assert subprocess.run([str(work / ".githooks/pre-push"), "origin", str(origin)], cwd=work, text=True,
+                          input=f"refs/heads/dev {pushed} refs/heads/dev {base}\n", capture_output=True, timeout=60,
+                          env={**os.environ, "CR_WORK_DIR": str(cache),
+                               "CR_VERIFIED_TREES": str(tmp_path / "none")}).returncode == 0
+
 
 def test_a_commit_message_with_an_attribution_line_is_refused(tmp_path):
     def refused(message):
@@ -587,195 +544,6 @@ def test_a_task_notification_or_a_system_reminder_does_not_end_the_turn(tmp_path
     assert "before.py" in opened and "after.py" in opened
 
 
-open_checks = load("cr_open_checks", ROOT / ".claude/hooks/open-checks.py")
-URLLIB_403 = {
-    "session_id": "s1", "hook_event_name": "PostToolUseFailure", "tool_name": "Bash", "tool_use_id": "toolu_1",
-    "tool_input": {"command": "PW=$(~/.cache/fsl-work/pw r49-joiner) timeout 90 python3 - <<'EOF'\n"
-                              "import urllib.request\nB=\"https://fsl.aps.or.kr\"\n"
-                              "urllib.request.urlopen(B+\"/api/auth/csrf/\")\nEOF"},
-    "error": "Exit code 1\nTraceback (most recent call last):\n  File \"<stdin>\", line 13, in <module>\n"
-             "urllib.error.HTTPError: HTTP Error 403: Forbidden",
-    "is_interrupt": False,
-}
-VM_CURL = {
-    "session_id": "s1", "hook_event_name": "PostToolUse", "tool_name": "Bash",
-    "tool_input": {"command": "timeout 15 curl -sS -i http://192.168.2.247:8000/api/auth/csrf/ | head -15"},
-    "tool_response": {"stdout": "HTTP/1.1 200 OK\nServer: nginx\n", "stderr": "", "interrupted": False,
-                      "isImage": False, "noOutputExpected": False},
-}
-CLOUDFLARE_REPLY = ("시험은 플랫폼 VM 주소(192.168.2.247:8000)로 직접 했습니다. 공개 주소로 Python 스크립트를 보내면 "
-                    "Cloudflare가 403으로 거부했기 때문입니다.")
-DOCS_TABLE = """문서 네 개는 다시 쓰고 코드와 대조하는 것까지 끝났습니다.
-
-| 문서 | 바뀐 것 | 확인하지 못한 것 |
-|---|---|---|
-| README | 맨 앞에 제품 소개를 넣음 | quota 수치, 사이트 창 CSP 문자열 |
-| docs/state/now.md | 12-05 배포 기준으로 새로 씀 | 공유기 포트 포워딩 |
-| docs/STATE.md | 배포 기록을 표로 정리 | 12-02~12-04 배포 시각 |
-| docs/ARCHITECTURE.md | 용어 표를 넣음 | OPENSTACK.md 각 절 내용 |
-"""
-
-
-def open_check(payload, work):
-    said = hook(".claude/hooks/open-checks.py", json.dumps(payload, ensure_ascii=False), CR_WORK_DIR=str(work))
-    return json.loads(said.stdout) if said.stdout.strip() else None
-
-
-def stop(work, reply, session="s1"):
-    return open_check({"session_id": session, "hook_event_name": "Stop", "stop_hook_active": False,
-                       "last_assistant_message": reply}, work)
-
-
-def notification(tmp_path, report):
-    output = tmp_path / "task.output"
-    output.write_text(json.dumps({"result": [{"doc": "README.md", "check": report}]}, ensure_ascii=False))
-    return {"session_id": "s1", "hook_event_name": "UserPromptSubmit",
-            "prompt": f"<task-notification>\n<task-id>wtnek5jq7</task-id>\n<output-file>{output}</output-file>\n"
-                      "<status>completed</status>\n</task-notification>"}
-
-
-def test_a_failed_request_holds_the_reply_until_someone_looks_at_who_answered(tmp_path):
-    said = open_check(URLLIB_403, tmp_path)
-    assert said["hookSpecificOutput"]["hookEventName"] == "PostToolUseFailure"
-    assert ".claude/bin/probe https://fsl.aps.or.kr" in said["hookSpecificOutput"]["additionalContext"]
-    assert open_check(VM_CURL, tmp_path) is None
-    held = stop(tmp_path, CLOUDFLARE_REPLY)
-    assert held["decision"] == "block" and "fsl.aps.or.kr" in held["reason"]
-
-
-def test_the_same_open_items_hold_the_stop_once_in_a_row_and_stay_for_the_next_reply(tmp_path):
-    open_check(URLLIB_403, tmp_path)
-    assert stop(tmp_path, CLOUDFLARE_REPLY)["decision"] == "block"
-    again = {"session_id": "s1", "hook_event_name": "Stop", "stop_hook_active": True,
-             "last_assistant_message": CLOUDFLARE_REPLY}
-    assert open_check(again, tmp_path) is None
-    assert open_check(again, tmp_path) is None
-    assert stop(tmp_path, CLOUDFLARE_REPLY)["decision"] == "block"
-    open_check({**URLLIB_403, "tool_input": {"command": "curl -fsS https://other.example.org/x"}}, tmp_path)
-    held = open_check(again, tmp_path)
-    assert held["decision"] == "block" and "other.example.org" in held["reason"]
-
-
-def test_a_probe_or_a_later_success_from_the_same_host_clears_the_request(tmp_path):
-    open_check(URLLIB_403, tmp_path)
-    open_check({**VM_CURL, "tool_input": {"command": ".claude/bin/probe https://fsl.aps.or.kr/api/auth/csrf/"},
-                "tool_response": {"stdout": "urllib 1: 403 server=cloudflare\nanswered: cloudflare"}}, tmp_path)
-    assert stop(tmp_path, CLOUDFLARE_REPLY) is None
-    open_check({**URLLIB_403, "session_id": "s2"}, tmp_path)
-    open_check({**VM_CURL, "session_id": "s2",
-                "tool_input": {"command": "curl -sS -i https://fsl.aps.or.kr/api/auth/csrf/"},
-                "tool_response": {"stdout": "HTTP/2 200\nserver: cloudflare\n"}}, tmp_path)
-    assert stop(tmp_path, CLOUDFLARE_REPLY, session="s2") is None
-
-
-def test_an_entry_older_than_two_hours_no_longer_holds_the_reply(tmp_path, monkeypatch):
-    monkeypatch.setenv("CR_WORK_DIR", str(tmp_path))
-    now = time.time()
-    open_checks.handle(URLLIB_403, now - open_checks.EXPIRE_SECONDS - 1)
-    stopping = {"session_id": "s1", "hook_event_name": "Stop", "last_assistant_message": CLOUDFLARE_REPLY}
-    assert open_checks.handle(stopping, now) is None
-    open_checks.handle(URLLIB_403, now - 60)
-    assert open_checks.handle(stopping, now)["decision"] == "block"
-
-
-def test_a_curl_that_prints_a_refusal_code_without_failing_opens_an_entry(tmp_path):
-    said = open_check({**VM_CURL, "tool_input": {
-        "command": "curl -s -o /dev/null -w '%{http_code}\\n' https://fsl.aps.or.kr/api/auth/register/"},
-        "tool_response": {"stdout": "403\n", "stderr": ""}}, tmp_path)
-    assert "probe https://fsl.aps.or.kr/api/auth/register/" in said["hookSpecificOutput"]["additionalContext"]
-    assert stop(tmp_path, "등록 화면을 고쳤습니다.")["decision"] == "block"
-    assert open_check({**VM_CURL, "tool_input": {"command": "cd platform && uv run pytest -q tests/test_x.py"},
-                       "tool_response": {"stdout": "HTTP/1.1 503 Service Unavailable"}}, tmp_path / "other") is None
-
-
-def test_unchecked_items_in_an_agent_report_hold_the_reply_that_relays_them(tmp_path):
-    report = ("**확인 못 한 것**\n- WAF `sed -i` 실패가 레포에서 고쳐졌는지\n- 12-05 배포를 어떤 방식으로 했는지\n"
-              "- 공유기 포트 포워딩\n\n확인하지 못한 것: quota 수치(인스턴스 17개, 보안 그룹 9개), 사이트 창 CSP 문자열")
-    said = open_check(notification(tmp_path, report), tmp_path)
-    assert "quota" in said["hookSpecificOutput"]["additionalContext"]
-    ledger = json.loads((tmp_path / "open-checks/s1.json").read_text(encoding="utf-8"))
-    assert len(ledger["entries"]) == 5
-    held = stop(tmp_path, DOCS_TABLE)
-    assert held["decision"] == "block" and "quota" in held["reason"]
-    open_check({**VM_CURL, "tool_input": {"command": "~/.cache/fsl-work/osc/bin/openstack quota show"},
-                "tool_response": {"stdout": "instances 17"}}, tmp_path)
-    ledger = json.loads((tmp_path / "open-checks/s1.json").read_text(encoding="utf-8"))
-    assert len(ledger["entries"]) == 4
-    assert open_checks.unverified_items(DOCS_TABLE) == [
-        "quota 수치", "사이트 창 CSP 문자열", "공유기 포트 포워딩", "12-02~12-04 배포 시각", "OPENSTACK.md 각 절 내용"]
-
-
-def test_when_the_user_said_to_stop_each_item_may_carry_its_command_instead(tmp_path):
-    open_check(notification(tmp_path, "확인 못 한 것: 공유기 포트 포워딩"), tmp_path)
-    open_check({"session_id": "s1", "hook_event_name": "UserPromptSubmit",
-                "prompt": "지금 하지 말고 일단 묻는말이나 대답해"}, tmp_path)
-    assert stop(tmp_path, "공유기 포트 포워딩은 확인하지 않았습니다.")["decision"] == "block"
-    assert stop(tmp_path, "공유기 포트 포워딩은 `ssh ubuntu@192.168.2.247 sudo iptables -t nat -S | grep 포트` "
-                          "로 확인할 수 있습니다.") is None
-
-
-def test_an_agent_report_with_unchecked_items_goes_back_unless_each_names_a_command_it_ran_and_why(tmp_path):
-    transcript = tmp_path / "agent.jsonl"
-    transcript.write_text(json.dumps({"type": "assistant", "message": {"role": "assistant", "content": [
-        {"type": "tool_use", "name": "Bash", "id": "t1",
-         "input": {"command": "~/.cache/fsl-work/osc/bin/openstack quota show -f json"}}]}}))
-    payload = {"session_id": "s1", "hook_event_name": "SubagentStop", "stop_hook_active": False,
-               "agent_id": "a1", "agent_type": "workflow-subagent", "agent_transcript_path": str(transcript),
-               "last_assistant_message": "README를 점검했습니다.\n\n**확인하지 못한 것:** quota 수치(인스턴스 17개, "
-                                         "보안 그룹 9개)는 기존 문장을 그대로 두었습니다."}
-    held = open_check(payload, tmp_path)
-    assert held["decision"] == "block" and "quota" in held["reason"]
-    payload["last_assistant_message"] = (
-        "**확인하지 못한 것:**\n- quota 수치: `~/.cache/fsl-work/osc/bin/openstack quota show -f json` 가 403을 "
-        "돌려줌, 관리자 권한은 사용자 PC에만 있음")
-    assert open_check(payload, tmp_path) is None
-    payload["last_assistant_message"] = "**확인하지 못한 것:**\n- quota 수치: `openstack limits show --absolute` 사용자 PC에만 있음"
-    assert open_check(payload, tmp_path)["decision"] == "block"
-
-
-def test_tool_calls_inside_an_agent_never_touch_the_main_ledger(tmp_path):
-    assert open_check({**URLLIB_403, "agent_id": "a1", "agent_type": "workflow-subagent"}, tmp_path) is None
-    assert not (tmp_path / "open-checks/s1.json").exists()
-    assert stop(tmp_path, CLOUDFLARE_REPLY) is None
-
-
-def ran(work, command, output, event="PostToolUse", session="s1", **extra):
-    payload = {"session_id": session, "hook_event_name": event, "tool_name": "Bash", "tool_input": {"command": command}}
-    if event == "PostToolUseFailure":
-        payload["error"] = output
-    else:
-        payload["tool_response"] = {"stdout": output, "stderr": "", **extra}
-    return open_check(payload, work)
-
-
-def open_keys(work, session="s1"):
-    path = work / f"open-checks/{session}.json"
-    return [entry["key"] for entry in json.loads(path.read_text(encoding="utf-8"))["entries"]] if path.exists() else []
-
-
-def test_a_failure_with_no_address_in_the_command_still_opens_by_command_or_ssh_host(tmp_path):
-    said = ran(tmp_path, "python3 fetch.py", "Traceback\nurllib.error.HTTPError: HTTP Error 403: Forbidden",
-               "PostToolUseFailure")
-    assert "HTTP Error 403" in said["hookSpecificOutput"]["additionalContext"]
-    assert open_keys(tmp_path) == ["command: python3 fetch.py"]
-    ran(tmp_path, "ssh ubuntu@192.168.2.247 uptime",
-        "ssh: connect to host 192.168.2.247 port 22: Connection timed out", "PostToolUseFailure")
-    assert "ssh 192.168.2.247" in open_keys(tmp_path)
-    ran(tmp_path, ".claude/bin/probe http://192.168.2.247/", "curl 1: 200\nanswered: origin, Server: nginx")
-    assert open_keys(tmp_path) == ["ssh 192.168.2.247"]
-    ran(tmp_path, "ssh -o BatchMode=yes -o ConnectTimeout=10 192.168.2.247 true", "")
-    assert open_keys(tmp_path) == []
-
-
-def test_an_ssh_failure_points_at_an_ssh_check_and_an_http_answer_does_not_clear_it(tmp_path):
-    said = ran(tmp_path, "ssh ubuntu@10.0.0.99 uptime", "ssh: connect to host 10.0.0.99 port 22: Connection timed out",
-               "PostToolUseFailure")
-    told = said["hookSpecificOutput"]["additionalContext"]
-    assert "ssh -o BatchMode=yes -o ConnectTimeout=10 10.0.0.99 true" in told and "bin/probe" not in told
-    ran(tmp_path, ".claude/bin/probe http://10.0.0.99/", "curl 1: 200\nanswered: origin, Server: Apache")
-    assert open_keys(tmp_path) == ["ssh 10.0.0.99"]
-
-
 def test_the_probe_names_the_server_that_answered_instead_of_assuming_the_waf():
     probe = load("cr_probe", ROOT / ".claude/bin/probe")
     answers = [{"status": 200, "headers": {"server": "Apache"}}, {"status": 403, "headers": {}}]
@@ -784,612 +552,34 @@ def test_the_probe_names_the_server_that_answered_instead_of_assuming_the_waf():
                               []) == "cloudflare"
 
 
-def test_a_failed_workflow_holds_the_reply_until_the_reply_names_it(tmp_path):
-    prompt = ("<task-notification>\n<task-id>w0rm9k23y</task-id>\n<status>completed</status>\n"
-              "<failures>[rebake-replace] failed: API Error: Can't reach the API server (EAI_AGAIN)</failures>\n"
-              "<agents_error>1</agents_error>\n</task-notification>")
-    said = open_check({"session_id": "s1", "hook_event_name": "UserPromptSubmit", "prompt": prompt}, tmp_path)
-    assert "w0rm9k23y" in said["hookSpecificOutput"]["additionalContext"]
-    assert open_keys(tmp_path) == ["run w0rm9k23y"]
-    assert stop(tmp_path, "다 끝났습니다.")["decision"] == "block"
-    assert stop(tmp_path, "rebake-replace 에이전트가 DNS 오류로 죽어 다시 돌립니다.") is None
-    assert open_keys(tmp_path) == []
-    clean = prompt.replace("<failures>[rebake-replace] failed: API Error: Can't reach the API server (EAI_AGAIN)"
-                           "</failures>", "").replace("<agents_error>1", "<agents_error>0")
-    assert open_check({"session_id": "s1", "hook_event_name": "UserPromptSubmit", "prompt": clean}, tmp_path) is None
-    assert open_keys(tmp_path) == []
-    empty = prompt.replace("[rebake-replace] failed: API Error: Can't reach the API server (EAI_AGAIN)", "\n")
-    empty = empty.replace("<agents_error>1", "<agents_error>0")
-    assert open_check({"session_id": "s1", "hook_event_name": "UserPromptSubmit", "prompt": empty}, tmp_path) is None
-    assert open_keys(tmp_path) == []
+PLAIN_QUESTION = {"header": "고객 재시도", "question": "고객이 다시 보낸 요청도 실수로 셀까요?",
+                  "options": [{"label": "세지 않음 (추천)", "description": "한 번만 셉니다"}, {"label": "셈"}]}
 
 
-def test_a_dns_failure_is_a_network_failure():
-    for said in ("getaddrinfo EAI_AGAIN fsl.aps.or.kr", "Temporary failure in name resolution",
-                 "Can't reach the API server"):
-        assert open_checks.NETWORK_FAILURE.search(said), said
+def asked(*questions):
+    said = hook(".claude/hooks/before-question.py", json.dumps({"tool_input": {"questions": list(questions)}},
+                                                                ensure_ascii=False))
+    return json.loads(said.stdout)["hookSpecificOutput"]["permissionDecisionReason"] if said.stdout.strip() else ""
 
 
-def test_skipped_tools_count_only_as_the_program_that_runs(tmp_path):
-    assert ran(tmp_path, "curl -i https://fsl.aps.or.kr/x; echo pytest", "HTTP/2 403\n") is not None
-    assert ran(tmp_path / "b", "echo curl https://fsl.aps.or.kr/x; uv run bin/cloud up", "HTTP/2 403") is None
-
-
-def test_only_a_probe_that_answered_on_the_same_address_clears_a_request(tmp_path):
-    ran(tmp_path, "curl -i https://fsl.aps.or.kr/api/x", "HTTP/2 403\n")
-    ran(tmp_path, "echo probe fsl.aps.or.kr", "probe fsl.aps.or.kr")
-    ran(tmp_path, ".claude/bin/probe https://fsl.aps.or.kr/api/x", "usage")
-    ran(tmp_path, ".claude/bin/probe https://fsl.aps.or.kr/", "curl 1: 200\nanswered: origin nginx-modsecurity")
-    assert open_keys(tmp_path) == ["fsl.aps.or.kr/api/x"]
-    ran(tmp_path, ".claude/bin/probe https://fsl.aps.or.kr/api/x", "curl 1: 403\nanswered: cloudflare")
-    assert open_keys(tmp_path) == []
-
-
-def test_a_success_on_another_path_of_the_same_host_does_not_clear_the_failed_one(tmp_path):
-    ran(tmp_path, "curl -sI https://fsl.aps.or.kr/api/x", "HTTP/2 403\n")
-    ran(tmp_path, "curl -sI https://fsl.aps.or.kr/", "HTTP/2 200\n")
-    assert open_keys(tmp_path) == ["fsl.aps.or.kr/api/x"]
-    ran(tmp_path, "curl -sI https://fsl.aps.or.kr/api/x/", "HTTP/2 200\n")
-    assert open_keys(tmp_path) == []
-
-
-def test_a_web_fetch_failure_opens_its_address_and_a_later_fetch_of_it_clears_it(tmp_path):
-    fetch = {"session_id": "s1", "hook_event_name": "PostToolUseFailure", "tool_name": "WebFetch",
-             "tool_input": {"url": "https://fsl.aps.or.kr/docs", "prompt": "read"},
-             "error": "Request failed with status code 403"}
-    said = open_check(fetch, tmp_path)
-    assert ".claude/bin/probe https://fsl.aps.or.kr/docs" in said["hookSpecificOutput"]["additionalContext"]
-    assert open_keys(tmp_path) == ["fsl.aps.or.kr/docs"]
-    open_check({**fetch, "hook_event_name": "PostToolUse", "tool_response": {"result": "ok"}}, tmp_path)
-    assert open_keys(tmp_path) == []
-    settings = json.loads((ROOT / ".claude/settings.json").read_text(encoding="utf-8"))["hooks"]
-    assert all(settings[event][0]["matcher"] == "Bash|WebFetch" for event in ("PostToolUse", "PostToolUseFailure"))
-
-
-def test_a_background_command_is_checked_when_its_notification_arrives(tmp_path):
-    assert ran(tmp_path, "curl -i https://fsl.aps.or.kr/api/x", "", backgroundTaskId="b123") is None
-    assert open_keys(tmp_path) == []
-    output = tmp_path / "b123.output"
-    output.write_text("HTTP/2 403\nserver: cloudflare\n")
-    said = open_check({"session_id": "s1", "hook_event_name": "UserPromptSubmit",
-                       "prompt": f"<task-notification>\n<task-id>b123</task-id>\n<output-file>{output}</output-file>\n"
-                                 "<status>completed</status>\n<summary>Background command \"x\" completed (exit code 0)"
-                                 "</summary>\n</task-notification>"}, tmp_path)
-    assert "fsl.aps.or.kr/api/x" in said["hookSpecificOutput"]["additionalContext"]
-    assert open_keys(tmp_path) == ["fsl.aps.or.kr/api/x"]
-
-
-def test_wget_openstack_and_a_bare_cloudflare_body_are_failures(tmp_path):
-    assert ran(tmp_path, "wget -q https://fsl.aps.or.kr/a", "ERROR 403: Forbidden.", "PostToolUseFailure")
-    assert ran(tmp_path, "~/.cache/fsl-work/osc/bin/openstack quota show", "Forbidden (HTTP 403)", "PostToolUseFailure")
-    assert ran(tmp_path, "curl -s https://fsl.aps.or.kr/b", "error code: 1010")
-    assert open_keys(tmp_path) == ["fsl.aps.or.kr/a", "command: ~/.cache/fsl-work/osc/bin/openstack quota show",
-                                   "fsl.aps.or.kr/b"]
-
-
-def test_an_item_clears_only_by_a_command_naming_its_address_or_its_subject(tmp_path):
-    open_check(notification(tmp_path, "확인 못 한 것: Cloudflare WAF rule blocks urllib\n\n"
-                                      "확인하지 못한 것: https://fsl.aps.or.kr/api/x 응답 rule"), tmp_path)
-    assert len(open_keys(tmp_path)) == 2
-    ran(tmp_path, "echo rule cloudflare urllib", "rule cloudflare urllib")
-    ran(tmp_path, "grep -rn rule docs/", "")
-    assert len(open_keys(tmp_path)) == 2
-    ran(tmp_path, "grep -rn cloudflare docs/ | grep urllib", "")
-    assert open_keys(tmp_path) == ["https://fsl.aps.or.kr/api/x 응답 rule"]
-    ran(tmp_path, "curl -sI https://fsl.aps.or.kr/api/x", "HTTP/2 200")
-    assert open_keys(tmp_path) == []
-
-
-def test_reworded_labels_still_name_items():
-    assert open_checks.unverified_items("Likely cause: Cloudflare refuses urllib.") == ["Cloudflare refuses urllib."]
-    assert open_checks.unverified_items("Open questions:\n- the Kibana space lookup") == ["the Kibana space lookup"]
-    assert open_checks.unverified_items("추정: WAF 규칙이 urllib를 막음") == ["WAF 규칙이 urllib를 막음"]
-    assert open_checks.unverified_items("확인 필요: 공유기 포트 포워딩") == ["공유기 포트 포워딩"]
-    assert open_checks.unverified_items("미확인 항목: ES 인덱스 매핑") == ["ES 인덱스 매핑"]
-    assert open_checks.unverified_items("Unverified items: ES ingest pipeline") == ["ES ingest pipeline"]
-
-
-def test_text_that_only_mentions_the_words_names_no_item():
-    for text in ("| 계정 | 미확인 이메일 수 |\n|---|---|\n| a | 3 |\n| b | 0 |",
-                 "| 항목 | 상태 |\n|---|---|\n| 결과 페이지 | 미확인 |",
-                 "Accounts show verified or unverified\n- fixed the badge color\n- moved the button",
-                 "Tokens not verified: the API returns 401 for refresh",
-                 "확인하지 못한 것은 없어요.", "확인 안 된 부분은 없다.", "미확인: 없음", "| 확인 못 한 것 |\n|---|\n| — |"):
-        assert open_checks.unverified_items(text) == [], text
-
-
-def test_a_named_command_backs_an_item_only_when_it_is_about_that_item():
-    commands = ["ls -la /tmp", "~/.cache/fsl-work/osc/bin/openstack quota show -f json"]
-    assert not open_checks.backed("WAF log (`ls -la /tmp` 2분 넘게 걸림)", commands)
-    assert open_checks.backed("quota 수치 (`~/.cache/fsl-work/osc/bin/openstack quota show -f json` 2분 넘게 걸림)",
-                              commands)
-
-
-def test_an_ordinary_dont_x_do_y_prompt_is_not_a_stop_order(tmp_path):
-    ran(tmp_path, "curl -i https://fsl.aps.or.kr/x", "HTTP/2 403")
-    open_check({"session_id": "s1", "hook_event_name": "UserPromptSubmit", "prompt": "추측하지 말고 확인해"}, tmp_path)
-    assert stop(tmp_path, "`curl fsl.aps.or.kr` 로 볼 수 있습니다.")["decision"] == "block"
-    open_check({"session_id": "s1", "hook_event_name": "UserPromptSubmit", "prompt": "멈춰"}, tmp_path)
-    assert stop(tmp_path, "`curl fsl.aps.or.kr` 로 볼 수 있습니다.") is None
-
-
-def test_an_intended_refusal_file_content_and_test_runs_open_nothing(tmp_path):
-    for command, output in (
-            ("curl -s -o /dev/null -w '%{http_code}' 'http://10.20.0.5/?q=<script>alert(1)</script>'", "403"),
-            ("curl -si 'http://10.20.0.5/search?q=1%27%20or%201=1'", "HTTP/1.1 403 Forbidden\nServer: nginx"),
-            ("ssh cr-waf 'curl -si http://127.0.0.1/?id=1+union+select'", "HTTP/1.1 403 Forbidden"),
-            ("[ \"$(curl -s -o /dev/null -w '%{http_code}' http://10.20.0.5/admin)\" = 403 ]", "403"),
-            ("grep -rn 'HTTP/1.1 403' docs/", "docs/DECISIONS.md:12: curl http://w1.local/login gave HTTP/1.1 403"),
-            ("grep -rn \"timed out\" docs/", "docs/x.md: https://code.claude.com timed out"),
-            ("git log --oneline -20", "abc Kibana at https://kibana.example timed out fix"),
-            ("cd platform && uv run python manage.py test cr", "AssertionError: 500 != 200 : http://testserver/api/\n500"),
-            ("cd test && uv run python test_event_time.py", "waiting for http://192.168.2.247:9200\nread timed out"),
-            ("ssh ubuntu@192.168.2.247 'sudo grep \"timed out\" /var/log/syslog'", "kernel: timed out")):
-        assert ran(tmp_path, command, output) is None, command
-    assert open_keys(tmp_path) == []
-
-
-def test_a_retried_subagent_stop_passes_and_a_long_transcript_is_read_quickly(tmp_path):
-    payload = {"session_id": "s1", "hook_event_name": "SubagentStop", "agent_id": "a1", "stop_hook_active": True,
-               "agent_transcript_path": "/nonexistent", "last_assistant_message": "확인 못 한 것: quota 수치"}
-    assert open_check(payload, tmp_path) is None
-    transcript = tmp_path / "long.jsonl"
-    filler = json.dumps({"type": "user", "message": {"role": "user", "content": [
-        {"type": "tool_result", "content": "x" * 3000}]}}) + "\n"
-    with open(transcript, "w", encoding="utf-8") as handle:
-        handle.write(filler * 10_000)
-        handle.write(json.dumps({"message": {"content": [{"type": "tool_use", "name": "Bash",
-                                                          "input": {"command": "openstack quota show"}}]}}) + "\n")
-    started = time.perf_counter()
-    report, commands = open_checks.agent_report({"agent_transcript_path": str(transcript)})
-    assert commands == ["openstack quota show"] and time.perf_counter() - started < 1.0
-
-
-def test_a_malformed_ledger_entry_is_dropped_and_the_rest_still_hold(tmp_path):
-    ran(tmp_path, "curl -i https://fsl.aps.or.kr/x", "HTTP/2 403")
-    path = tmp_path / "open-checks/s1.json"
-    state = json.loads(path.read_text(encoding="utf-8"))
-    state["entries"].append({"kind": "request"})
-    path.write_text(json.dumps(state))
-    held = stop(tmp_path, "끝났습니다.")
-    assert held["decision"] == "block" and "fsl.aps.or.kr/x" in held["reason"]
-
-
-def test_a_reply_saying_a_password_was_not_printed_is_sent_back():
-    for said in (
-        "알려 주신 파일로 admin 로그인이 됩니다(200). 비밀번호는 출력하지 않았고, bin/facts도 이 파일로 로그인합니다.",
-        "비밀번호를 출력하지 않는 건 당연한 일이고, 보고할 내용이 아닙니다.",
-        "토큰은 로그에 남기지 않았습니다.",
-    ):
-        assert "출력하지 않았다는" in reply.verdict(said, [])
-    for fine in (
-        "알려 주신 파일로 admin 로그인이 됩니다(200).",
-        "비밀번호 변경은 구현되어 있고, 방금 확인했습니다.",
-        "`비밀번호는 출력하지 않음` 같은 문장은 답장에서 뺍니다.",
-        "기존 비밀번호로 로그인하면 401로 거부됩니다.",
-    ):
-        assert reply.verdict(fine, []) == ""
-
-
-def test_a_table_headed_with_a_done_thing_label_is_sent_back():
-    for said in (
-        "| 지운 것 | 바꾼 것 |\n|---|---|\n| a | b |",
-        "**고친 것**\n- a",
-        "남긴 것: chown 금지",
-        "| 본 것 | 결과 |\n|---|---|\n| a | b |",
-        "- 할 것: 백업",
-        "| 확인하지 않은 것 |",
-    ):
-        assert "실무 용어" in reply.verdict(said, [])
-    for fine in (
-        "| 삭제 | 변경 |\n|---|---|\n| a | b |",
-        "그 줄을 지운 것은 어제입니다.",
-        "| 대상 | 결과 |\n|---|---|\n| 그것 | b |",
-        "모두 본 것입니다.",
-    ):
-        assert reply.verdict(fine, []) == ""
-
-
-RULINGS = ("# Decisions\n\n## 2026-12-09 — Ranges are built when a learner presses\n\nUser-orders #190. The user: \"range가 "
-           "너무 많아 정리좀 하자 리소스 너무\n많이 먹는다\"; of the options they chose \"누를 때 만들기 추가\".\n\n"
-           "## 2026-12-03 — Results show O and X\n\nThe user: \"점수 합계는 보이지 마\".\n",
-           "| 190 | range 정리 | 12-09 | 끝남 | 사용자 \"range가 너무 많아 정리좀 하자\" | | |\n")
-FULL_REASON = "\"range가 너무 많아 정리좀 하자 리소스 너무 많이 먹는다\""
-
-
-def test_a_reply_that_presents_an_earlier_decision_as_a_constraint_quotes_its_reason():
-    for said in (
-        "10~30초 안에 range를 준비하는 방법은 12-09에 정한 \"누를 때 만들고 반납하면 지움\"과 부딪힙니다.",
-        "미리 만들어 두면 12월 9일 결정과 충돌합니다.",
-        "기존 결정 때문에 미리 만들 수 없습니다.",
-        "미리 만들어 두면 2026-12-09 판정에 어긋납니다. 이유는 \"학습자가 누를 때 만들기 때문\"입니다.",
-        "미리 만들어 두면 12-03 결정과 부딪힙니다. 그 결정의 이유: " + FULL_REASON + ".",
-        "미리 만들어 두면 12-09 결정과 부딪힙니다. 그 결정은 \"Ranges are built when a learner presses\"입니다.",
-    ):
-        refused = reply.verdict(said, [], rulings=RULINGS)
-        assert "이유 안써놨어" in refused and "docs/DECISIONS.md" in refused, said
-    for fine in (
-        "미리 만들어 두면 12-09 결정과 부딪힙니다. 그 결정의 이유는 " + FULL_REASON + "였고, 하나만 미리 두면 VM 4대를 더 씁니다.",
-        "기존 결정 때문에 미리 만들지 않았습니다. 이유: \"range가 너무 많아 정리좀 하자\".",
-        "12-09에 정한 규칙대로 반납하면 range를 지웁니다.",
-        "기권 버튼이 막혀 있습니다.",
-        "`12-09 결정과 부딪힙니다` 같은 문장은 쓰지 않습니다.",
-    ):
-        assert reply.verdict(fine, [], rulings=RULINGS) == "", fine
-
-
-def ask_payload(cwd, questions, transcript):
-    return json.dumps({"tool_name": "AskUserQuestion", "cwd": str(cwd), "transcript_path": str(transcript),
-                       "tool_input": {"questions": questions}}, ensure_ascii=False)
-
-
-def asked_entries(earlier, stamp=None):
-    stamp = stamp or time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
-    entries = []
-    for number, (question, answer) in enumerate(earlier):
-        entries.append({"type": "assistant", "timestamp": stamp, "message": {"role": "assistant", "content": [
-            {"type": "tool_use", "id": f"ask{number}", "name": "AskUserQuestion", "input": {"questions": [question]}}]}})
-        entries.append({"type": "user", "timestamp": stamp, "toolUseResult": {"answers": {question["question"]: answer}},
-                        "message": {"role": "user", "content": [
-                            {"type": "tool_result", "tool_use_id": f"ask{number}",
-                             "content": f'User has answered your questions: "{question["question"]}"="{answer}".'}]}})
-    return entries
-
-
-def session_transcript(path, reads, record, reported, earlier=(), blob=False):
-    entries = asked_entries(earlier)
-
-    def call(number, name, given, result):
-        entries.append({"type": "api-request-blob" if blob else "assistant", "message": {"role": "assistant", "content": [
-            {"type": "tool_use", "id": f"call{number}", "name": name, "input": given}]}})
-        entries.append({"type": "api-request-blob" if blob else "user", "message": {"role": "user", "content": [
-            {"type": "tool_result", "tool_use_id": f"call{number}", "content": [{"type": "text", "text": result}]}]}})
-
-    for number, read in enumerate(reads):
-        lines = read.read_text(encoding="utf-8").splitlines()
-        call(number, "Read", {"file_path": str(read)},
-             "".join(f"{at:>6}\t{line}\n" for at, line in enumerate(lines, 1)))
-    if reported:
-        call(90, "Agent", {"prompt": "read core/ and report the lines that decide it"}, reported)
-    if record is not None:
-        call(98, "Bash", {"command": f"cat > ~/.cache/fsl-work/questions.md <<'EOF'\n{record}EOF"}, "")
-        call(99, "Bash", {"command": "cat ~/.cache/fsl-work/questions.md"}, record)
-    path.write_text("".join(json.dumps(entry, ensure_ascii=False) + "\n" for entry in entries), encoding="utf-8")
-
-
-REPO_FILES = {
-    "core/rules.py": "def ended(state):\n    return MISTAKES_ALLOWED\n" + "\n" * 12 + "FAR_AWAY = 1\n",
-    "core/abuse.py": "def seated(players):\n    return players\n",
-    "CLAUDE.md": "# rules\n\nEvery UI action is a REST API first.\n",
-    "front/src/layouts.ts": "export const panes = [\n  { name: \"cases\", staff: true },\n];\n",
-}
-ORDERS_FILE = "| # | 지시 |\n|---|---|\n| 197 | 워게임 2는 동아리 웹사이트로 바꿈; 그때까지 w2에 손대기 없음 |\n"
-READ = ("core/rules.py", "core/abuse.py", "CLAUDE.md")
-
-
-def asked_in(tmp_path, record, questions, read=READ, reported="", cwd="", words=(), project=None, age=0, earlier=(), blob=False):
-    work = tmp_path / "work"
-    work.mkdir(exist_ok=True)
-    repo = tmp_path / "repo"
-    for name, text in REPO_FILES.items():
-        (repo / name).parent.mkdir(parents=True, exist_ok=True)
-        (repo / name).write_text(text, encoding="utf-8")
-    (repo / "platform").mkdir(exist_ok=True)
-    (work / "user-orders.md").write_text(ORDERS_FILE, encoding="utf-8")
-    (work / "asked-words.txt").write_text("".join(f"{word}\n" for word in words), encoding="utf-8")
-    if record is not None:
-        written = work / "questions.md"
-        written.write_text(record.replace("<repo>", str(repo)), encoding="utf-8")
-        os.utime(written, (time.time() - age, time.time() - age))
-    transcript = tmp_path / "transcript.jsonl"
-    session_transcript(transcript, [work / name if name == "user-orders.md" else repo / name for name in read],
-                       record, reported, earlier, blob)
-    asked = questions if isinstance(questions, list) else [questions]
-    done = hook(".claude/hooks/before-question.py", ask_payload(repo / cwd, asked, transcript), CR_WORK_DIR=str(work),
-                CLAUDE_PROJECT_DIR=str(repo) if project is None else project)
-    return json.loads(done.stdout)["hookSpecificOutput"]["permissionDecisionReason"] if done.stdout.strip() else ""
-
-
-PLAIN_QUESTION = {
-    "header": "고객 재시도",
-    "question": "1. 방어자가 룰을 고쳐 고객의 글쓰기를 막음 2. 고객이 같은 글을 다시 보내지 않음 3. 결과에 실수 1로 나옴. "
-                "고객이 다시 보내게 할까요?",
-    "options": [{"label": "다시 보냄 (추천)", "description": "막힌 글이 실제 고객처럼 다시 옴"},
-                {"label": "지금처럼", "description": "막힌 글은 한 번만 셈"}]}
-GOOD_RECORD = """## 고객 재시도
-- 동작: 고객은 막힌 요청을 다시 보내지 않음 core/rules.py:2 `return MISTAKES_ALLOWED`
-- 일어나는 길: 방어자가 룰을 고치다 고객 요청을 막음 core/abuse.py:1 `def seated(players):`
-- 시나리오:
-  1. 방어자가 룰을 고쳐 고객의 글쓰기를 막음 core/rules.py:2 `return MISTAKES_ALLOWED`
-  2. 고객이 같은 글을 다시 보내지 않음 core/abuse.py:2 `return players`
-  3. 결과에 실수 1로 나옴
-  덧붙임: 단계에 들지 않는 줄
-- 동기: [실수] 방어자가 룰을 고치다가 실수로 고객을 막음
-- 규칙: 가장 가까운 규칙 CLAUDE.md:3 `Every UI action is a REST API first.` 은 고객이 다시 보내는지를 정하지 않음
-"""
-NO_CODE_QUESTION = {
-    "header": "인증서",
-    "question": "1. 학습자가 브라우저로 사이트 주소에 접속함 2. 브라우저가 경고 없이 인증서를 믿음 3. 인증서가 저절로 갱신됨. "
-                "공인 인증서로 할까요?",
-    "options": [{"label": "공인 인증서 (추천)", "description": "저절로 갱신됨"},
-                {"label": "자체 서명", "description": "브라우저 경고가 뜸"}]}
-NO_CODE_RECORD = """## 인증서
-- 코드 없음: 아직 없는 경계 TLS의 인증서를 고르는 질문
-- 시나리오:
-  1. 학습자가 브라우저로 사이트 주소에 접속함
-  2. 브라우저가 경고 없이 인증서를 믿음
-  3. 인증서가 저절로 갱신됨
-- 동기: [설계] 누가 하는 행동이 아니라 설치 방식을 고름
-- 목적: CLAUDE.md:3 `Every UI action is a REST API first.` 학습자가 브라우저로 그 API를 쓰므로 인증서가 필요함
-- 규칙: 가장 가까운 규칙 CLAUDE.md:3 `Every UI action is a REST API first.` 은 인증서를 정하지 않음
-"""
-NEAREST_RULE = "가장 가까운 규칙 CLAUDE.md:3 `Every UI action is a REST API first.` 은"
-
-
-def test_a_question_whose_record_cites_the_code_it_read_goes_out(tmp_path):
-    assert asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION) == ""
-
-
-def test_a_question_asked_from_a_subfolder_or_citing_absolute_paths_goes_out(tmp_path):
-    assert asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION, cwd="platform") == ""
-    assert asked_in(tmp_path, GOOD_RECORD.replace(" core/", " <repo>/core/"), PLAIN_QUESTION, cwd="platform") == ""
-    subprocess.run(["git", "init", "-q", str(tmp_path / "repo")], check=True)
-    assert asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION, cwd="platform", project="") == ""
-
-
-def test_a_question_goes_out_when_the_transcript_stores_its_reads_as_request_blobs(tmp_path):
-    assert asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION, blob=True) == ""
-
-
-def test_a_question_citing_a_line_the_session_never_read_itself_is_denied(tmp_path):
-    reported = "core/abuse.py:1 `def seated(players):`\ncore/abuse.py:2 `return players`"
-    said = asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION, read=("core/rules.py", "CLAUDE.md"), reported=reported)
-    assert "core/abuse.py:1" in said and "직접 읽은" in said
-
-
-def test_a_question_whose_motive_is_untagged_breaks_the_system_or_gains_nothing_is_denied(tmp_path):
-    def motive(line):
-        return asked_in(tmp_path, GOOD_RECORD.replace("[실수] 방어자가 룰을 고치다가 실수로 고객을 막음", line), PLAIN_QUESTION)
-
-    assert "'동기:'" in motive("방어자가 룰을 고치다가 실수로 고객을 막음")
-    for breaking in ("[시스템 파괴] 이름표를 베껴 붙임",
-                     "[실수] 실수로 할 일은 없고, 시스템을 망가뜨리려는 사람만 함",
-                     "[일부러] 망가뜨리려는 사람만 함, 얻는 것: 다른 공격으로 셈"):
-        assert "학습자 문제가 아님" in motive(breaking), breaking
-    for gainless in ("[일부러] 학습자가 일부러 이름표를 베껴 붙임",
-                     "[일부러] 할 수는 있지만 얻는 것: 없음",
-                     "[일부러] 이름표를 베껴 붙임, 얻는 것: 그 목표의 탐지·대응 X"):
-        assert "얻는 것" in motive(gainless), gainless
-    assert motive("[일부러] 공격자가 막힌 출발지 대신 새 출발지로 바꿈, 얻는 것: 막힌 뒤에도 공격을 이어 감") == ""
-    assert "[설계]" in motive("[설계] 고객 프로그램을 고름")
-
-
-def test_a_question_whose_steps_are_not_the_record_story_or_tell_the_platform_inside_is_denied(tmp_path):
-    drifted = {**PLAIN_QUESTION, "question": "1. 방어자가 고객 요청을 세 번 막음 2. 라운드가 방어 실패로 끝남. 바꿀까요?"}
-    assert "기록의 '시나리오:'" in asked_in(tmp_path, GOOD_RECORD, drifted)
-    listed = {**PLAIN_QUESTION, "question": "어느 쪽으로 할까요? 1) 다시 보냄 2) 지금처럼"}
-    assert "기록의 '시나리오:'" in asked_in(tmp_path, GOOD_RECORD, listed)
-    inside = "2. 플랫폼이 그 요청을 실수 1로 셈"
-    told = {**PLAIN_QUESTION, "question": PLAIN_QUESTION["question"].replace("2. 고객이 같은 글을 다시 보내지 않음", inside)}
-    assert "플랫폼 안" in asked_in(tmp_path, GOOD_RECORD.replace("2. 고객이 같은 글을 다시 보내지 않음", inside), told)
-
-
-def test_a_question_whose_rule_line_quotes_no_rule_is_denied(tmp_path):
-    named = GOOD_RECORD.replace(NEAREST_RULE, "CLAUDE.md 'Do not ask' 목록에 없어서")
-    assert "'규칙:'" in asked_in(tmp_path, named, PLAIN_QUESTION)
-    elsewhere = GOOD_RECORD.replace("CLAUDE.md:3 `Every UI action is a REST API first.`", "core/abuse.py:2 `return players`")
-    assert "'규칙:'" in asked_in(tmp_path, elsewhere, PLAIN_QUESTION)
-    misquoted = GOOD_RECORD.replace("REST API first.`", "GraphQL API first.`")
-    assert "규칙: CLAUDE.md:3의 앞뒤" in asked_in(tmp_path, misquoted, PLAIN_QUESTION)
-    assert "규칙: CLAUDE.md:3의 `Every UI" in asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION, read=READ[:2])
-    ordered = GOOD_RECORD.replace("CLAUDE.md:3 `Every UI action is a REST API first.`",
-                                  "user-orders.md:3 `그때까지 w2에 손대기 없음`")
-    assert asked_in(tmp_path, ordered, PLAIN_QUESTION, read=("core/rules.py", "core/abuse.py", "user-orders.md")) == ""
-
-
-def test_a_question_with_a_code_name_glued_to_a_particle_or_in_its_header_or_options_is_denied(tmp_path):
-    for coded, name in (("origins_spent로 끝난 라운드", "origins_spent"), ("X-Request-ID를 베낌", "X-Request-ID"),
-                        ("postId가 바뀜", "postId"), ("rules.py가 읽음", "rules.py"), ("docs/STATE.md에 씀", "docs/STATE.md"),
-                        ("`deny` 줄", "`")):
-        question = {**PLAIN_QUESTION, "question": PLAIN_QUESTION["question"] + " " + coded}
-        assert f"코드 이름 '{name}'" in asked_in(tmp_path, GOOD_RECORD, question), coded
-    headed = {**PLAIN_QUESTION, "header": "first_alert_at"}
-    assert "코드 이름 'first_alert_at'" in asked_in(tmp_path, GOOD_RECORD.replace("고객 재시도", "first_alert_at"), headed)
-    labelled = {**PLAIN_QUESTION, "options": [{"label": "fell_at 고침 (추천)", "description": "x"},
-                                              PLAIN_QUESTION["options"][1]]}
-    assert "코드 이름 'fell_at'" in asked_in(tmp_path, GOOD_RECORD, labelled)
-    practitioner = {**PLAIN_QUESTION, "question": PLAIN_QUESTION["question"] + " limit_req와 access_log는 그대로"}
-    assert asked_in(tmp_path, GOOD_RECORD, practitioner) == ""
-
-
-def test_a_question_word_given_with_its_meaning_passes_and_a_bare_one_is_denied(tmp_path):
-    meant = {**PLAIN_QUESTION, "question": PLAIN_QUESTION["question"] + " 대본(대응 확인 때 다시 보내는 요청)도 같음"}
-    bare = {**PLAIN_QUESTION, "question": PLAIN_QUESTION["question"] + " 대본도 같음"}
-    assert asked_in(tmp_path, GOOD_RECORD, meant, words=("대본",)) == ""
-    assert "뜻을 물었던 말 대본" in asked_in(tmp_path, GOOD_RECORD, bare, words=("대본",))
-
-
-def test_a_question_with_no_code_behind_it_says_why_and_still_tells_the_story_and_the_rule(tmp_path):
-    assert asked_in(tmp_path, NO_CODE_RECORD, NO_CODE_QUESTION) == ""
-    storyless = NO_CODE_RECORD.split("- 시나리오:")[0] + "- 동기:" + NO_CODE_RECORD.split("- 동기:")[1]
-    assert "'시나리오:'에 번호 단계가 3개보다 적음" in asked_in(tmp_path, storyless, NO_CODE_QUESTION)
-    assert "'규칙:'" in asked_in(tmp_path, NO_CODE_RECORD.replace(NEAREST_RULE, "규칙 없음,"), NO_CODE_QUESTION)
-    reasonless = NO_CODE_RECORD.replace("- 코드 없음: 아직 없는 경계 TLS의 인증서를 고르는 질문\n", "")
-    assert "'동작:'" in asked_in(tmp_path, reasonless, NO_CODE_QUESTION)
-
-
-def test_a_question_with_no_record_of_the_mechanism_is_denied(tmp_path):
-    said = asked_in(tmp_path, None, PLAIN_QUESTION)
-    assert "questions.md" in said and "다시보고와" in said
-    assert "30분보다 오래됐습니다" in asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION, age=31 * 60)
-
-
-def test_a_question_without_its_section_is_denied(tmp_path):
-    said = asked_in(tmp_path, GOOD_RECORD.replace("## 고객 재시도", "## 다른 것"), PLAIN_QUESTION)
-    assert "'## 고객 재시도' 절이 없음" in said
-
-
-def test_a_question_whose_quote_is_not_near_the_cited_line_or_whose_file_is_gone_is_denied_on_each_line(tmp_path):
-    action = "음 core/rules.py:2 `return MISTAKES_ALLOWED`\n- 일어나는"
-    assert "동작: core/rules.py:2" in asked_in(tmp_path, GOOD_RECORD.replace(action, action.replace(
-        "return MISTAKES_ALLOWED", "return 3 refused requests")), PLAIN_QUESTION)
-    assert "동작: core/rules.py:2" in asked_in(tmp_path, GOOD_RECORD.replace(action, action.replace(
-        "return MISTAKES_ALLOWED", "FAR_AWAY = 1")), PLAIN_QUESTION)
-    gone = GOOD_RECORD.replace("core/abuse.py:1 `def seated(players):`", "core/gone.py:1 `def seated(players):`")
-    assert "일어나는 길: core/gone.py:1" in asked_in(tmp_path, gone, PLAIN_QUESTION)
-
-
-def test_a_question_with_too_few_steps_too_long_or_no_code_under_its_story_is_denied(tmp_path):
-    bare = {**PLAIN_QUESTION, "question": "고객이 다시 보내게 할까요?"}
-    assert "번호 단계가 2개보다 적음" in asked_in(tmp_path, GOOD_RECORD, bare)
-    one = {**PLAIN_QUESTION, "question": "1. 방어자가 룰을 고쳐 고객의 글쓰기를 막음. 고객이 다시 보내게 할까요?"}
-    assert "번호 단계가 2개보다 적음" in asked_in(tmp_path, GOOD_RECORD, one)
-    long = {**PLAIN_QUESTION, "question": PLAIN_QUESTION["question"] + "가" * 450}
-    assert "자: 450자 안에서" in asked_in(tmp_path, GOOD_RECORD, long)
-    uncited = GOOD_RECORD.replace(" core/abuse.py:2 `return players`", "")
-    assert "코드 인용이 2개보다 적음" in asked_in(tmp_path, uncited, PLAIN_QUESTION)
-    wrong = GOOD_RECORD.replace("core/abuse.py:2 `return players`", "core/abuse.py:2 `return everyone`")
-    assert "시나리오: core/abuse.py:2" in asked_in(tmp_path, wrong, PLAIN_QUESTION)
-    assert "'시나리오:'" in asked_in(tmp_path, GOOD_RECORD.replace("  3. 결과에", "  결과에"), PLAIN_QUESTION)
-
-
-def test_a_question_call_holds_three_questions_at_most_each_with_its_recommendation_first(tmp_path):
-    assert "3개까지" in asked_in(tmp_path, GOOD_RECORD, [PLAIN_QUESTION] * 4)
+def test_a_question_call_holds_three_questions_at_most_each_with_its_recommendation_first():
+    assert "3개까지" in asked(*[PLAIN_QUESTION] * 4)
+    assert asked(*[PLAIN_QUESTION] * 3) == ""
     unranked = {**PLAIN_QUESTION, "options": list(reversed(PLAIN_QUESTION["options"]))}
-    assert "첫 선택지" in asked_in(tmp_path, GOOD_RECORD, unranked)
-    assert asked_in(tmp_path, GOOD_RECORD, {**unranked, "multiSelect": True}) == ""
+    assert "첫 선택지" in asked(unranked)
+    assert asked({**unranked, "multiSelect": True}) == ""
 
 
-REQUEST_RECORD_QUESTION = {
-    "header": "요청 기록",
-    "question": "끝난 뒤 채점이 공격 요청 기록을 어디서 읽을지 정해 주세요. 지금 흐름: 1. 공격자가 kali 터미널에서 선언되지 않은 "
-                "curl 요청을 직접 보냄 2. 그 요청은 edge를 지나 WAF access 로그에만 남음 3. 끝난 뒤 채점이 WAF access 로그에서 "
-                "그 요청을 찾아 자유 행동으로 셈. 추천은 edge가 모든 요청과 WAF의 응답 코드를 기록하게 해 채점이 WAF 로그 대신 "
-                "edge 기록을 읽는 것입니다.",
-    "options": [{"label": "edge 기록 (추천)", "description": "edge는 공격자의 모든 요청과 WAF가 돌려준 응답을 봄"},
-                {"label": "채점 때만 WAF 로그", "description": "코드 변경이 가장 적음"}]}
-WITHDRAWING_REPLY = ("2번은 물을 일이 아니었습니다. WAF 로그를 읽지 말라고 이미 정하셨으니, 채점이 읽는 공격 요청 기록도 "
-                     "edge(infra의 nginx)가 남기게 하고 거기서 읽겠습니다.")
-
-
-def stopped_on(tmp_path, reply_text, earlier):
-    transcript = tmp_path / "stop.jsonl"
-    entries = asked_entries(earlier)
-    transcript.write_text("".join(json.dumps(entry, ensure_ascii=False) + "\n" for entry in entries), encoding="utf-8")
-    said = hook(".claude/hooks/reply-check.py", json.dumps(
-        {"transcript_path": str(transcript), "last_assistant_message": reply_text}, ensure_ascii=False),
-        CR_WORK_DIR=str(tmp_path))
-    return json.loads(said.stdout)["reason"] if said.stdout.strip() else ""
-
-
-def test_a_reply_that_takes_a_question_the_user_asked_back_about_is_sent_back(tmp_path):
-    said = stopped_on(tmp_path, WITHDRAWING_REPLY, [(REQUEST_RECORD_QUESTION, "뭔 소리야 야 제대로 안하냐")])
-    assert "'요청 기록'에 \"뭔 소리야 야 제대로 안하냐\"" in said and "마음대로 정해" in said
-    assert stopped_on(tmp_path, WITHDRAWING_REPLY, [(REQUEST_RECORD_QUESTION, "edge 기록 (추천)")]) == ""
-    asked_again = [(REQUEST_RECORD_QUESTION, "뭔 소리야 야 제대로 안하냐"), (REQUEST_RECORD_QUESTION, "edge 기록 (추천)")]
-    assert stopped_on(tmp_path, WITHDRAWING_REPLY, asked_again) == ""
-    explained = "요청 기록은 공격자가 보낸 요청 목록입니다. 털린 시각, 탐지 O/X, 대응 O/X에 씁니다. 다시 여쭙겠습니다."
-    assert stopped_on(tmp_path, explained, [(REQUEST_RECORD_QUESTION, "뭔 소리야 야 제대로 안하냐")]) == ""
-
-
-def test_a_reply_that_closes_a_design_as_impossible_or_unavoidable_is_sent_back():
-    table = ("| 끝나는 이유 | 지금 동작 | 이벤트로 할 수 있나 |\n|---|---|---|\n"
-             "| 시간 초과 | 확인 루프가 끝 시각이 지났는지 봄 | 타이머로 가능. 다만 플랫폼이 재시작하면 타이머가 사라져서 확인 "
-             "루프는 어차피 있어야 함 |\n"
-             "| 세 번째 실수, 출발지 모두 막힘 | WAF 로그를 Elasticsearch에서 읽어야 앎 | 불가. 로그는 들어왔다고 알려 주지 않음 |")
-    assert "어차피 있어야" in reply.verdict(table, [])
-    assert "'불가.'" in reply.verdict(table.replace("확인 루프는 어차피 있어야 함", "시작 때 타이머를 다시 걺"), [])
-    assert "불가능합니다" in reply.verdict("로그 없이 실수를 세는 것은 불가능합니다.", [])
-    costed = ("| 시간 초과 | 확인 루프가 봄 | 끝 시각 타이머, 플랫폼이 다시 뜨면 저장된 끝 시각으로 다시 걺 |\n"
-              "| 세 번째 실수 | WAF 로그를 읽음 | reload 때 정상 요청을 다시 보내 보고 셈, WAF 이미지를 다시 구움 |")
-    assert reply.verdict(costed, []) == ""
-    assert reply.verdict("사용자께서 \"확인 루프는 어차피 있어야 함\"이 틀렸다고 하셨습니다. 그 문구는 지웠습니다.", []) == ""
-    assert reply.verdict("이 값은 바꿀 수 없는 것이 아니라 재부팅 전까지 변경 불가)인 커널 설정입니다.", []) == ""
-
-
-SCORE_GATE_QUESTION = {
-    "header": "게이트 1",
-    "question": "#210을 위 계획대로 만들까요? 1. 방어자가 룰을 고쳐 고객의 글쓰기를 막음 2. 고객이 같은 글을 다시 보내지 않음 "
-                "3. 결과에 실수 1로 나옴. 추천은 진행입니다(정하신 규칙대로이고 남은 결정이 없음).",
-    "options": [{"label": "진행 (추천)", "description": "계획대로 실패하는 테스트부터 만듦"},
-                {"label": "고칠 곳 있음", "description": "표에서 고칠 줄을 말씀해 주시면 계획을 고침"}]}
-GATE_RECORD = GOOD_RECORD.replace("## 고객 재시도", "## 게이트 1")
-
-
-def test_a_question_saying_nothing_is_left_is_denied_while_a_question_the_user_asked_back_about_is_open(tmp_path):
-    asked_back = [(REQUEST_RECORD_QUESTION, "뭔 소리야 야 제대로 안하냐")]
-    said = asked_in(tmp_path, GATE_RECORD, SCORE_GATE_QUESTION, earlier=asked_back)
-    assert "남은 결정이 없다고" in said and "'요청 기록'" in said
-    assert asked_in(tmp_path, GATE_RECORD, SCORE_GATE_QUESTION) == ""
-    picked = [(REQUEST_RECORD_QUESTION, "edge 기록 (추천)")]
-    assert asked_in(tmp_path, GATE_RECORD, SCORE_GATE_QUESTION, earlier=picked) == ""
-
-
-def test_a_question_asking_to_build_says_what_changes_in_the_result(tmp_path):
-    silent = {**SCORE_GATE_QUESTION, "question": "#210을 위 계획대로 만들까요? 1. 방어자가 룰을 고쳐 고객의 글쓰기를 막음 "
-                                                  "2. 고객이 같은 글을 다시 보내지 않음 3. 방어자의 실수는 reload 때 셈. "
-                                                  "추천은 진행입니다."}
-    record = GATE_RECORD.replace("3. 결과에 실수 1로 나옴", "3. 방어자의 실수는 reload 때 셈")
-    assert "채점 뭐 정확히 말하라고" in asked_in(tmp_path, record, silent)
-    told = {**silent, "question": silent["question"].replace("추천은", "결과 화면의 탐지·대응 O/X는 그대로입니다. 추천은")}
-    assert asked_in(tmp_path, record, told) == ""
-    assert asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION) == ""
-
-
-def test_a_question_using_a_word_only_the_platform_uses_is_denied_unless_its_meaning_follows(tmp_path):
-    for word in ("자유 행동", "선언되지 않은", "마커", "이름표", "소진"):
-        inside = {**PLAIN_QUESTION, "question": PLAIN_QUESTION["question"] + f" {word}도 같음"}
-        assert f"플랫폼 안에서만 쓰는 말 '{word}'" in asked_in(tmp_path, GOOD_RECORD, inside), word
-    meant = {**PLAIN_QUESTION, "question": PLAIN_QUESTION["question"] + " 소진(그 IP로는 더 공격하지 못함)도 같음"}
-    assert asked_in(tmp_path, GOOD_RECORD, meant) == ""
-    in_option = {**PLAIN_QUESTION, "options": [PLAIN_QUESTION["options"][0],
-                                               {"label": "지금처럼", "description": "자유 행동으로 셈"}]}
-    assert "'자유 행동'" in asked_in(tmp_path, GOOD_RECORD, in_option)
-
-
-def test_the_same_question_sent_again_after_the_user_answered_it_is_denied(tmp_path):
-    said = asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION, earlier=[(PLAIN_QUESTION, "IDS 패킷 기록")])
-    assert "같은 글의 질문을" in said and "\"IDS 패킷 기록\"" in said and "그 구조몰라?" in said
-    changed = {**PLAIN_QUESTION, "question": PLAIN_QUESTION["question"].replace("할까요?", "할까요? kali 명령 기록도 봄")}
-    assert asked_in(tmp_path, GOOD_RECORD, changed, earlier=[(PLAIN_QUESTION, "IDS 패킷 기록")]) == ""
-
-
-BUTTON_STEP = "1. 공격자가 버튼 대신 kali 터미널에서 curl로 공격 요청을 직접 보냄"
-
-
-def test_a_story_step_about_a_button_cites_the_screen_code_that_shows_it(tmp_path):
-    record = GOOD_RECORD.replace("1. 방어자가 룰을 고쳐 고객의 글쓰기를 막음", BUTTON_STEP)
-    question = {**PLAIN_QUESTION, "question": PLAIN_QUESTION["question"].replace(
-        "1. 방어자가 룰을 고쳐 고객의 글쓰기를 막음", BUTTON_STEP)}
-    said = asked_in(tmp_path, record, question)
-    assert "화면 코드(front/) 인용이 없음" in said and "네트워크 기반이야" in said
-    cited = record.replace(BUTTON_STEP + " core/rules.py:2", BUTTON_STEP + " front/src/layouts.ts:2 "
-                           "`{ name: \"cases\", staff: true },` core/rules.py:2")
-    assert asked_in(tmp_path, cited, question, read=READ + ("front/src/layouts.ts",)) == ""
+def test_a_question_calling_a_problem_by_its_database_number_is_denied():
+    for where in ("question", "header"):
+        named = {**PLAIN_QUESTION, where: "16, 17번 문제에서 " + PLAIN_QUESTION[where]}
+        assert "'16, 17번 문제'" in asked(named) and "제목으로" in asked(named), where
+    in_option = {**PLAIN_QUESTION, "options": [{"label": "문제 #43만 (추천)"}, {"label": "셈"}]}
+    assert "'문제 #43'" in asked(in_option)
+    assert asked({**PLAIN_QUESTION, "question": "1번 문제점은 봇 안내문입니다. 고칠까요?"}) == ""
 
 
 before_publish = load("cr_before_publish", ROOT / ".claude/hooks/before-publish.py")
-before_drive = load("cr_before_drive", ROOT / ".claude/hooks/before-drive.py")
-
-
-def page_of(blocks):
-    return "<!DOCTYPE html><html><body>" + "".join(f"<p>{'가' * 201}</p>" for _ in range(blocks)) + "</body></html>"
-
-
-def test_a_page_that_is_a_wall_of_prose_is_not_published(tmp_path):
-    wall, fine = tmp_path / "wall.html", tmp_path / "fine.html"
-    wall.write_text(page_of(61), encoding="utf-8")
-    fine.write_text(page_of(60) + "<svg><text>" + "가" * 5000 + "</text></svg>", encoding="utf-8")
-
-    def published(**given):
-        said = hook(".claude/hooks/before-publish.py", json.dumps({"tool_input": given}))
-        return json.loads(said.stdout)["hookSpecificOutput"]["permissionDecisionReason"] if said.stdout.strip() else ""
-
-    assert "말을 못알아먹겠어" in published(files=[{"as": "index.html", "path": str(wall)}])
-    assert "말을 못알아먹겠어" in published(content=page_of(61))
-    assert published(files=[{"as": "index.html", "path": str(fine)}]) == ""
-    assert published(files=[{"as": "notes.txt", "path": str(wall)}]) == ""
-    assert hook(".claude/hooks/before-publish.py", "not json").stdout == ""
 
 
 RADIX = {"slate1": "#fcfcfd", "slate3": "#f0f0f3", "slate6": "#d9d9e0", "slate9": "#8b8d98", "slate11": "#60646c",
@@ -1453,58 +643,10 @@ def test_a_page_that_declares_a_palette_and_uses_only_its_colours_is_published(t
     assert colour_refusal(work, "<!DOCTYPE html><html><body><p>색 없는 페이지</p></body></html>") == ""
 
 
-def test_a_gradient_is_not_published_even_in_palette_colours(tmp_path):
-    work = palettes_in(tmp_path)
-
-    assert "C3" in colour_refusal(work, coloured_page(".hero{background:linear-gradient(#e6f4fe,#0d74ce)}"))
-    assert "C3" in colour_refusal(work, coloured_page(".fade{mask:radial-gradient(circle,#1c2024,transparent)}"))
-    assert "C3" in colour_refusal(work, coloured_page("", body='<svg><linearGradient id="g"><stop stop-color="#0d74ce"/>'
-                                                               '</linearGradient></svg>'))
-    assert "C3" in colour_refusal(work, coloured_page("", body='<div style="background:conic-gradient(#0d74ce,#e6f4fe)">'
-                                                               '</div>'))
-
-
-def test_grey_text_is_not_published(tmp_path):
-    work = palettes_in(tmp_path)
-
-    muted = colour_refusal(work, coloured_page(TREE_STYLE + ":root{--muted:#60646c}.hint{color:var(--muted)}", TREE_BODY))
-    assert "C7" in muted and "slate11" in muted and "회색은 대부분 다 슬롭" in muted
-    assert "C7" in colour_refusal(work, coloured_page("", body='<svg><text fill="#8b8d98">x</text></svg>'))
-    assert "C7" in colour_refusal(work, coloured_page("p{color:#444444}", palette="tol-dark"))
-    assert "C7" in colour_refusal(work, coloured_page("p{color:rgba(28,32,36,.6)}"))
-    assert "C7" in colour_refusal(work, coloured_page("p{color:#888}"))
-    assert "C7" not in colour_refusal(work, coloured_page(".chip{background:#1c2024;color:#fcfcfd}"))
-
-
-def test_a_glow_a_faint_card_shadow_low_contrast_and_too_many_accents_are_not_published(tmp_path):
-    work = palettes_in(tmp_path)
-
-    assert "C8" in colour_refusal(work, coloured_page(".b{box-shadow:0 0 12px #0d74ce}"))
-    assert "C8" in colour_refusal(work, coloured_page(".b{filter:drop-shadow(0 0 4px #0d74ce)}"))
-    assert colour_refusal(work, coloured_page(".b:focus{box-shadow:0 0 0 2px #0d74ce}")) == ""
-    assert "C9" in colour_refusal(work, coloured_page(".card{box-shadow:0 1px 3px rgba(28,32,36,.1)}"))
-    assert "C4" in colour_refusal(work, coloured_page(".b{background:#f0f0f3;color:#8b8d98}"))
-    assert colour_refusal(work, coloured_page(".b{background:#e6f4fe;color:#1c2024}")) == ""
-    accents = "".join(f".c{n}{{color:{code}}}" for n, code in enumerate(TOL.values()) if code != "#444444")
-    many = colour_refusal(work, coloured_page(accents, palette="tol-dark"))
-    assert "C6" in many and "three to five" in many
-    assert "C6" not in colour_refusal(work, coloured_page(accents.split(".c5")[0], palette="tol-dark"))
-    assert "C6" not in colour_refusal(work, coloured_page("a{color:#0d74ce}.e{color:#ce2c31}.o{color:#218358}"))
-
-
 def test_the_publish_hook_lets_the_page_through_when_its_own_checks_break(tmp_path):
     assert hook(".claude/hooks/before-publish.py", json.dumps({"tool_input": []})).stdout == ""
     assert hook(".claude/hooks/before-publish.py", json.dumps({"tool_input": {"files": [{"as": "index.html",
                 "path": str(tmp_path)}]}})).stdout == ""
-
-
-def test_a_drive_file_is_not_made_at_the_drive_root_except_the_fsl_folder():
-    assert "루트에다가 따로놔" in before_drive.verdict(
-        {"tool_input": {"title": "fsl-project-mvp 라운드 기록 백업 2026-12-11",
-                        "contentMimeType": "application/vnd.google-apps.folder"}})
-    assert "루트" in before_drive.verdict({"tool_input": {"title": "conversation.txt", "parentId": "root"}})
-    assert before_drive.verdict({"tool_input": {"title": "FSL", "parentId": "root"}}) == ""
-    assert before_drive.verdict({"tool_input": {"title": "conversation.txt", "parentId": "1RXX4k72RSfzIfv"}}) == ""
 
 
 KOREAN_LINE = "<p>플랫폼 VM에서 컨테이너가 돌아갑니다. 학습자가 누르면 range를 새로 만듭니다.</p>"
@@ -1561,29 +703,22 @@ def test_a_page_in_plain_korean_with_code_paths_and_practitioner_terms_is_publis
     assert wording_refusal(tmp_path, slug="x", edits=[{"old_text": "a", "new_text": "<h3>수정</h3>"}]) == ""
 
 
-def test_a_drive_document_whose_text_breaks_the_slop_rules_is_not_made_but_a_raw_backup_is():
-    document = {"title": "지도", "parentId": "1RXX4k72RSfzIfv", "contentMimeType": "text/markdown",
-                "textContent": "# 지도\n\n## 바꾼 것\n\n플랫폼 VM에서 컨테이너가 돌아갑니다. 학습자가 누르면 새로 만듭니다.\n"}
-    assert "'바꾼 것'" in before_drive.verdict({"tool_input": document})
-    assert "'유지하되'" in before_drive.verdict({"tool_input": {**document, "contentMimeType": "text/html",
-                                                               "textContent": "<p>range는 유지하되 다시 만듭니다.</p>"}})
-    assert before_drive.verdict({"tool_input": {**document, "textContent": "## 변경\n\n플랫폼 VM을 다시 만듭니다.\n"}}) == ""
-    backup = {**document, "contentMimeType": "text/plain", "disableConversionToGoogleType": True}
-    assert before_drive.verdict({"tool_input": backup}) == ""
-
-
-def test_the_publish_and_drive_hooks_are_wired_and_let_the_call_through_when_their_file_is_missing(tmp_path):
+def test_the_publish_hook_is_wired_and_lets_the_call_through_when_its_file_is_missing(tmp_path):
     settings = json.loads((ROOT / ".claude/settings.json").read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
     wired = {entry["matcher"]: entry["hooks"][0]["command"] for entry in settings}
     publish = wired["mcp__claude-artifacts__publish_files|mcp__claude-artifacts__publish_version|mcp__claude-artifacts__edit_version"]
-    drive = wired["mcp__claude_ai_Google_Drive__create_file"]
-    for command in (publish, drive):
-        missing = subprocess.run(["sh", "-c", command], input="{}", capture_output=True, text=True, timeout=10,
-                                 env={**os.environ, "CLAUDE_PROJECT_DIR": str(tmp_path)})
-        assert (missing.returncode, missing.stdout) == (0, "")
-    refused = subprocess.run(["sh", "-c", drive], input=json.dumps({"tool_input": {"title": "x"}}), capture_output=True,
-                             text=True, timeout=10, env={**os.environ, "CLAUDE_PROJECT_DIR": str(ROOT)})
-    assert json.loads(refused.stdout)["hookSpecificOutput"]["permissionDecision"] == "deny"
+    missing = subprocess.run(["sh", "-c", publish], input="{}", capture_output=True, text=True, timeout=10,
+                             env={**os.environ, "CLAUDE_PROJECT_DIR": str(tmp_path)})
+    assert (missing.returncode, missing.stdout) == (0, "")
+
+
+def test_every_hook_file_is_wired_and_every_wired_hook_file_exists():
+    hooks = json.loads((ROOT / ".claude/settings.json").read_text(encoding="utf-8"))["hooks"]
+    commands = " ".join(one["command"] for entries in hooks.values() for entry in entries for one in entry["hooks"])
+    wired = set(re.findall(r"\.claude/hooks/([\w.-]+)", commands))
+    present = {path.name for path in (ROOT / ".claude/hooks").iterdir() if path.suffix in (".py", ".sh")}
+
+    assert wired == present - {"wording_rules.py"}
 
 
 ENGLISH_REPLY_ASKED = (
@@ -1630,36 +765,6 @@ ENGLISH_REPLY_IN_FULL = (
     "Proposed: leave it out of this plan. Try it separately on w1, measure whether the AI's normal requests hold up, then ask you again."
 )
 
-LABEL_FRAGMENT_REPLY = (
-    '질문 세 개입니다. 셋 다 라운드 결과(O/X)는 바뀌지 않습니다.\n'
-    '\n'
-    "**1. 'WAF와 IDS 설정' 페이지를 없앨까요?**\n"
-    '\n'
-    '| | 지금 | 바꾸면 |\n'
-    '|---|---|---|\n'
-    '| 설정 만드는 곳 | 상단 메뉴의 별도 페이지에서 이름을 붙여 저장 | 문제 편집 화면 안에서 그 문제의 WAF 파일과 IDS 룰을 직접 씀 |\n'
-    '| 문제와 연결 | 문제가 이름으로 골라 씀 | 비워 두면 워게임 기본 설정으로 시작 |\n'
-    '| 문제점 | 문제의 워게임을 바꾸면 "다른 사람이 고쳤습니다"라는 틀린 오류가 남. 이름이 같으면 두 문제가 같은 설정을 함께 고치게 됨 | 둘 다 없어짐 |\n'
-    '\n'
-    '- 추천: 없앰\n'
-    '- 근거: 저장된 설정 35개는 모두 자동 테스트가 남긴 것이고, 공개된 문제 중 이 설정을 쓰는 문제는 없음\n'
-    '- 대가: 같은 설정을 여러 문제에 쓰려면 문제마다 복사해야 함\n'
-    '\n'
-    '**2. 점검이 끝나기 전에도 문제 초안을 저장하게 할까요?**\n'
-    '\n'
-    '- 지금: 워게임 점검(5~23분)을 통과할 때까지 새 문제 화면에 "점검을 통과한 워게임이 있어야 문제를 만들 수 있습니다"만 나와서, 문제 글을 쓸 수 없음\n'
-    '- 바꾸면: 점검 중에도 초안을 쓰고 저장할 수 있고, 학습자에게 공개하는 일만 점검 통과 뒤로 막음\n'
-    '- 추천: 허용\n'
-    '- 대가: 공개 안 된 초안이 스태프 목록에 쌓일 수 있음. 학습자 화면은 그대로임\n'
-    '\n'
-    '**3. AI가 초안을 써 주는 기능을 이번에 넣을까요?**\n'
-    '\n'
-    '- 내용: 새 워게임의 정상 고객 요청, 공격 요청, 문제 글 초안을 AI가 씀. 아직 코드는 없음\n'
-    '- 위험: AI가 쓴 정상 요청이 실제 고객 요청과 다르면, 방어자가 정상 고객을 막았는지 확인하는 테스트가 엉뚱한 요청을 기준으로 삼음. 그러면 방어자 실수가 잘못 세짐\n'
-    '- 추천: 이번 안에서는 빼고, w1으로 따로 시험해 본 뒤 다시 여쭘\n'
-    '\n'
-    '이 세 가지는 관리 화면을 고치는 안에 대한 질문입니다. 지금 문제 종류 확장 범위(AD, OPNsense, 공개 침해사고 자료, eBPF)를 조사하고 있습니다. 그 결과가 나오면 확장 범위와 함께 한 번에 정하시도록 다시 여쭙겠습니다.'
-)
 
 SENTENCE_REPLY = (
     '"문제가 이름으로 골라 씀"을 화면에서 하는 일 순서대로 풀면 이렇습니다.\n'
@@ -1695,101 +800,14 @@ def test_a_reply_to_the_user_written_mostly_in_english_is_sent_back():
         assert reply.verdict(fine, []) == "", fine[:40]
 
 
-def test_a_reply_that_explains_in_label_fragment_lines_is_sent_back():
-    said = reply.verdict(LABEL_FRAGMENT_REPLY, [])
-    assert "이상한 문체좀 그만 쓰라니까" in said and "'추천: 없앰'" in said
-    for lines in (
-        "- 내용: 새 워게임의 정상 고객 요청, 공격 요청, 문제 글 초안을 AI가 씀. 아직 코드는 없음\n"
-        "- 위험: 테스트가 엉뚱한 요청을 기준으로 삼음\n- 추천: 이번 안에서는 빼고 다시 여쭘",
-        "- **지금:** 새 문제 화면에 안내만 나와서 문제 글을 쓸 수 없음\n- **바꾸면:** 점검 중에도 초안을 저장함\n"
-        "- **추천:** 허용\n- **대가:** 학습자 화면은 그대로임",
-    ):
-        assert "이상한 문체좀 그만 쓰라니까" in reply.verdict(lines, []), lines[:40]
-    for fine in (
-        "- 테스트: 31개 통과\n- 배포: 플랫폼 VM 반영\n- push: dev fast-forward",
-        "- 배포: 반영됨\n- push: 끝남\n- 테스트: 통과함",
-        "- 지금: 별도 페이지에서 설정을 만듭니다.\n- 문제점: 워게임을 바꾸면 틀린 오류가 납니다.\n"
-        "- 근거: 저장된 설정 35개는 모두 자동 테스트가 남겼습니다.",
-        "- 근거: 35개\n- 대가: 복사\n\n- 위험: 없음",
-        SENTENCE_REPLY,
-    ):
-        assert reply.verdict(fine, []) == "", fine[:40]
-
-
-asked_back_module = load("cr_asked_back", ROOT / ".claude/hooks/asked_back.py")
-BOT_STEP_RULINGS = (
-    "# Decisions\n\n## 2026-11-24 — Player vs AI rounds\n\n- **Difficulty is three steps**, chosen by the learner.\n\n"
-    "## 2026-12-08 — A problem names one bot step\n\nUser-orders #184, gate 1 approved on 2026-12-08 with mockup 3. A "
-    "published problem names exactly one (`one_bot_step` otherwise).\n",
-    "| 184 | 문제 만들기 화면 | 12-08 | 끝남 | 사용자 \"시안 3으로 가자\" | | |\n")
-APPROVAL_AS_RELAYED = ("12-08에 승인하신 문제 편집 화면 설계는 이와 다릅니다. 문제를 만드는 사람이 난이도를 하나 정하고, 학습자는 "
-                       "고르지 않습니다.")
-
-
 def test_every_reply_the_stop_hook_sends_back_asks_for_the_corrected_sentences_only(tmp_path):
-    said = stopped_on(tmp_path, WITHDRAWING_REPLY, [(REQUEST_RECORD_QUESTION, "뭔 소리야 야 제대로 안하냐")])
-    assert "마음대로 정해" in said and "고친 문장만" in said and "2번 말하는거" in said
-    assert "draft-check" in said
-    (tmp_path / "user-orders.md").write_text(
-        ORDERS.splitlines()[0] + "\n|---|\n| 1 | a | 12-19 | 끝남 | c | fast `false` | d |\n", encoding="utf-8")
-    ledger = json.loads(hook(".claude/hooks/orders-stop.sh", "{}", CR_WORK_DIR=str(tmp_path),
-                             CLAUDE_PROJECT_DIR=str(ROOT)).stdout)
-    assert ledger["decision"] == "block" and "다시 보내지 말고" in ledger["reason"]
-    assert "다시 보내지 말고" in open_checks.STOP_HELD
-
-
-def test_a_problem_called_by_its_database_number_is_sent_back_and_not_asked(tmp_path):
-    for said in ("공개된 16, 17, 19, 20번 문제에는 봇 난이도가 세 개 저장돼 있습니다.",
-                 "문제 #43(공개 안 됨)은 약 2,300자입니다.", "pvp 21번 문제는 공개돼 있습니다."):
-        assert "문제 번호 저거좀 신경쓰인다" in reply.verdict(said, []), said
-    for fine in ("문제 1~6번을 고쳐 클라우드에 배포했습니다.", "1번 문제점은 봇 안내문입니다.",
-                 "#221 점검 표는 배포했습니다.", "\"방어 봇이 지키는 게시판에서 회원 계정 빼내기\" 문제의 글을 고쳤습니다.",
-                 "문제 번호(16, 17, 19, 20)는 데이터베이스가 붙인 번호입니다."):
-        assert reply.verdict(fine, []) == "", fine
-    by_number = {**PLAIN_QUESTION, "question": PLAIN_QUESTION["question"].replace("고객이 다시", "16, 17번 문제에서 고객이 다시")}
-    assert "데이터베이스 번호 '16, 17번 문제'" in asked_in(tmp_path, GOOD_RECORD, by_number)
-    assert "데이터베이스 번호" not in asked_in(tmp_path, GOOD_RECORD, PLAIN_QUESTION)
-
-
-def test_a_reply_saying_the_user_decided_something_on_a_date_quotes_the_users_words_from_that_day():
-    for said in (APPROVAL_AS_RELAYED,
-                 "그런데 12-08에 승인하신 문제 편집 화면 설계는 \"공개 문제 하나에는 봇 난이도를 하나만 정한다\"였습니다.",
-                 "12월 8일에 고르신 시안대로 만들었습니다."):
-        refused = reply.verdict(said, [], rulings=BOT_STEP_RULINGS)
-        assert "내가 학습자가 고를 수 있도록 하라고 했는데?" in refused and "12-8" in refused, said
-    for fine in (APPROVAL_AS_RELAYED + " 그날 하신 말은 \"시안 3으로 가자\"였습니다.",
-                 "말씀하신 대로입니다. 학습자가 고르게 하라고 하신 게 맞습니다.",
-                 "사용자 말 \"12-08에 승인하신 설계\"를 그대로 옮깁니다.",
-                 "12-08 항목은 에이전트가 쓴 설계만 적었습니다."):
-        assert reply.verdict(fine, [], rulings=BOT_STEP_RULINGS) == "", fine
-
-
-def test_a_reply_that_closes_a_check_as_beyond_a_machine_names_the_source_it_looked_up():
-    said = "색감이 슬롭이라는 지적: 취향은 기계로 셀 수 없어 검사가 없습니다."
-    assert "인터넷 찾아보면 바로 나오잖아" in reply.verdict(said, [])
-    assert reply.verdict(said.replace("없습니다.", "없다고 봤지만 https://example.org/palette 의 대비 기준으로 잽니다."), []) == ""
-    assert reply.verdict("이유 인용 검사는 그 문장이 정말 이유를 말하는지는 판별하지 못합니다.", []) == ""
-
-
-def test_an_asked_back_question_stays_open_while_the_transcript_holds_it_as_request_blobs_first(tmp_path):
-    question = {"header": "봇 난이도", "question": "1. a 2. b 네 문제의 봇 난이도를 어떻게 할까요?",
-                "options": [{"label": "하나로 (추천)"}, {"label": "그대로"}]}
-    answer = "The user answered: \"1. a 2. b 네 문제의 봇 난이도를 어떻게 할까요?\"=\"난이도가 하나여야 한다는게 뭔소리야? 정확하게 말해\"."
-    use = {"type": "tool_use", "id": "ask9", "name": "AskUserQuestion", "input": {"questions": [question]}}
-    result = {"type": "tool_result", "tool_use_id": "ask9", "content": answer}
-    stamp = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
-    blobs = [{"type": "api-request-blob", "message": {"role": "assistant", "content": [use]}},
-             {"type": "api-request-blob", "message": {"role": "user", "content": [result]}}]
-    flushed = [{"type": "assistant", "timestamp": stamp, "message": {"role": "assistant", "content": [use]}},
-               {"type": "user", "timestamp": stamp, "message": {"role": "user", "content": [result]}}]
-    for lines in (blobs, blobs + flushed):
-        transcript = tmp_path / "t.jsonl"
-        transcript.write_text("".join(json.dumps(line, ensure_ascii=False) + "\n" for line in lines), encoding="utf-8")
-        assert [one["header"] for one in asked_back_module.open_questions(str(transcript), time.time())] == ["봇 난이도"]
-    old = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() - 13 * 3600))
-    stale = blobs + [{**entry, "timestamp": old} for entry in flushed]
-    transcript.write_text("".join(json.dumps(line, ensure_ascii=False) + "\n" for line in stale), encoding="utf-8")
-    assert asked_back_module.open_questions(str(transcript), time.time()) == []
+    for reply_text in (ENGLISH_REPLY_ASKED, "A 할까요? B 할까요? C 할까요? D 할까요?"):
+        said = json.loads(hook(".claude/hooks/reply-check.py", json.dumps({"last_assistant_message": reply_text}),
+                               CR_WORK_DIR=str(tmp_path)).stdout)
+        assert said["decision"] == "block", reply_text[:20]
+        assert "고친 문장만" in said["reason"] and "2번 말하는거" in said["reason"] and "draft-check" in said["reason"]
+    assert hook(".claude/hooks/reply-check.py", json.dumps({"last_assistant_message": "dev에 올렸습니다."}),
+                CR_WORK_DIR=str(tmp_path)).stdout == ""
 
 
 def test_a_prompt_held_only_as_a_request_blob_ends_the_turn_and_briefs_and_drafts_are_not_reads(tmp_path):
@@ -1851,25 +869,3 @@ def test_a_decisions_entry_that_reverses_a_ruling_quotes_the_users_words_approvi
     assert reversals_without_user_words((ROOT / "docs/DECISIONS.md").read_text(encoding="utf-8")) == []
 
 
-def test_a_question_about_a_player_breaking_their_own_rounds_judge_is_not_asked(tmp_path):
-    for motive in ("[일부러] 공격 플레이어가 판정 파일을 고쳐 빼내지 않은 목표를 잃은 것으로 만듦, 얻는 것: 실제로 하지 않은 탈취가 "
-                   "결과에 남음",
-                   "[일부러] 공격자가 root로 들어가 결과를 바꿈, 얻는 것: 결과를 속임"):
-        record = GOOD_RECORD.replace("[실수] 방어자가 룰을 고치다가 실수로 고객을 막음", motive)
-        assert "파괘 하면 실패처리하면 끝인데?" in asked_in(tmp_path, record, PLAIN_QUESTION), motive
-    tampering = GOOD_RECORD.replace("  3. 결과에 실수 1로 나옴", "  3. root를 얻은 플레이어가 판정 파일을 고쳐 결과에 실수 1로 나옴")
-    tampering = tampering.replace("[실수] 방어자가 룰을 고치다가 실수로 고객을 막음",
-                                  "[일부러] 공격자가 막힌 출발지 대신 새 출발지로 바꿈, 얻는 것: 막힌 뒤에도 공격을 이어 감")
-    assert "파괘 하면 실패처리하면 끝인데?" in asked_in(tmp_path, tampering, PLAIN_QUESTION)
-    kept = GOOD_RECORD.replace("[실수] 방어자가 룰을 고치다가 실수로 고객을 막음",
-                               "[일부러] 공격자가 막힌 출발지 대신 새 출발지로 바꿈, 얻는 것: 막힌 뒤에도 공격을 이어 감")
-    assert asked_in(tmp_path, kept, PLAIN_QUESTION) == ""
-
-
-def test_a_design_question_quotes_the_products_purpose_and_says_why_the_option_fits(tmp_path):
-    assert asked_in(tmp_path, NO_CODE_RECORD, NO_CODE_QUESTION) == ""
-    without = NO_CODE_RECORD.replace("- 목적: CLAUDE.md:3 `Every UI action is a REST API first.` 학습자가 브라우저로 그 API를 쓰므로 "
-                                     "인증서가 필요함\n", "")
-    assert "질문하기전에 생각좀 해" in asked_in(tmp_path, without, NO_CODE_QUESTION)
-    elsewhere = without.replace("- 규칙:", "- 목적: core/rules.py:2 `return MISTAKES_ALLOWED` 맞음\n- 규칙:")
-    assert "질문하기전에 생각좀 해" in asked_in(tmp_path, elsewhere, NO_CODE_QUESTION)

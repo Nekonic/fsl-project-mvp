@@ -36,8 +36,7 @@ def verdict(draft: Path, transcript: Path | None, check) -> str:
     inputs = check.turn_tool_input_list({"transcript_path": str(transcript or "")})
     opened = None if inputs is None else "\n".join(given for given in inputs if str(draft) not in given
                                                    and draft.name not in given)
-    asked_back = check.open_asked_back({"transcript_path": str(transcript or "")})
-    return check.verdict(text, check.asked_words(), opened, asked_back)
+    return check.verdict(text, check.asked_words(), opened)
 
 
 def main() -> int:

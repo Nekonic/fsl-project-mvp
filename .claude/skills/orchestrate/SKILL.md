@@ -56,8 +56,8 @@ session, and you do not make the user say "continue".
    loop a push to `dev` needs no replace and a deploy is `--refresh`
    (DECISIONS 2026-12-02); a step finished by hand does not count, and
    a path a doc marks "not checked live" blocks the push until it has run.
-   Show the command and its output, not a claim that it passed. If it is red, fix it or `git reset --hard`
-   and say what you learned — a reported failure beats a half-finished success.
+   Show the command and its output, not a claim that it passed. If it is red, fix it and say what you learned
+   — a reported failure beats a half-finished success.
    Why the order matters: on 2026-11-18 and 2026-11-27 full runs after every
    small fix took the day (the user: "제일 느린걸 왜 계속 조그마한 일에도
    하는거냐"); the paths a change cannot affect need no run.
@@ -98,20 +98,12 @@ For work that touches files in parallel, give each agent its own git worktree
 
 ## Scope discipline
 
-The model drifts toward doing more than asked, and that is the bulk of the
-slop. Hold the line:
-
-- Implement the most direct reading of the goal. A pre-existing bug you notice
-  is a follow-up you report, not a fix you fold in.
-- Commit roughly one focused test per behaviour the goal states. Do not turn a
-  scratch check into a committed test, and do not add tests for behaviour
-  nobody asked about.
-- Do not add defensive layers, configuration, or abstractions for cases the
-  goal does not name.
-
-This limits what nobody asked for. It does not let an ordered fix stop half
-way, and every known defect is still fixed before a release unless the user
-deferred it (2026-11-30: "19건 말고도 다 고처").
+Implement the most direct reading of the goal. A pre-existing bug you notice is
+a follow-up you report, not a fix you fold in; commit about one focused test
+per behaviour the goal states; add no defensive layer, configuration or
+abstraction for a case the goal does not name. This does not let an ordered
+fix stop half way: every known defect is fixed before a release unless the
+user deferred it (`docs/DECISIONS.md`, the rules in force at the top).
 
 ## Verification, and not gaming it
 

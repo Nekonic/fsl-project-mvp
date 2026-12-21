@@ -30,6 +30,26 @@ name_failures() {
   fi
 }
 
+check_orders() {
+  local tree="$1" base="$2" merged said code
+  local orders="${CR_WORK_DIR:-$HOME/.cache/fsl-work}/user-orders.md"
+  [ -f "$orders" ] && [ -f "$tree/bin/orders-check" ] || return 0
+  merged="$(git -C "$tree" rev-parse HEAD)"
+  said="$(cd "$tree" && timeout 60 python3 bin/orders-check --fast --rev "$merged" --against "$base" 2>&1)"
+  code=$?
+  case "$code" in
+    0) return 0 ;;
+    1)
+      echo "pre-push: a done row of $orders (or its archive) passes at $remote/dev and fails at the pushed commit:"
+      printf '%s\n' "$said" | grep -E '^\| [0-9]+ .*\| fail' | sed 's/^/  /'
+      echo "pre-push: fix the change, or the row's check if the order itself changed"
+      return 1 ;;
+    *)
+      echo "pre-push: bin/orders-check --fast stopped with code $code, so the done rows were not checked: $(printf '%s\n' "$said" | tail -1)"
+      return 0 ;;
+  esac
+}
+
 check_dev_push() {
   local pushed="$1" base scratch code log
   git fetch -q "$remote" dev || { echo "pre-push: could not fetch $remote dev"; return 1; }
@@ -56,6 +76,9 @@ check_dev_push() {
     else
       name_failures "$log"
     fi
+  fi
+  if [ "$code" = 0 ]; then
+    check_orders "$scratch/tree" "$base" || code=1
   fi
   git worktree remove --force "$scratch/tree" >/dev/null 2>&1
   rm -rf "$scratch"
