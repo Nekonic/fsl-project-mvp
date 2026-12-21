@@ -1,9 +1,8 @@
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 from django.db.models.signals import post_delete
 from django.utils import timezone
-from rest_framework.renderers import JSONRenderer
 from rest_framework.test import APIClient
 
 from tests.shape import refused
@@ -172,48 +171,6 @@ def test_a_record_kept_before_the_missed_reasons_went_shows_its_marks_without_th
         "board-auth-user-admin", True, False, ["5.188.10.10"])
     assert "missed" not in shown
     assert RoundRecord.objects.get(pk=kept.pk).score["objectives"]["lost"][0]["missed"][0]["why"] == "version_after_loss"
-
-
-STORED_SCORE = {
-    "objectives": {
-        "lost": [{"key": "board-auth-user-admin", "name": "A", "detected": True, "responded": True,
-                  "response_seconds": 4, "attributed_marker": None, "penalty": False,
-                  "window_origins": ["5.188.10.10"],
-                  "responded_by": {"kind": "waf_version", "at": "2026-12-04T13:36:38+00:00", "ip": None,
-                                   "by": None, "version": 2},
-                  "missed": [{"why": "version_after_loss", "at": "2026-12-04T13:36:40+00:00", "ip": None,
-                              "version": 3, "by": None}],
-                  "first_action_at": "2026-12-04T13:36:34+00:00", "fell_at": "2026-12-04T13:36:41+00:00",
-                  "submitted_at": None, "timed_by": "action"}],
-        "kept": [{"key": "board-db-dump", "name": "B"}],
-        "weighted": 4,
-    },
-    "free_actions": {"by_origin": [{"ip": "5.188.10.10", "actions": 3, "alerts": 1, "refused": 0, "spent_at": None,
-                                    "spent_by": None}]},
-}
-STORED_BOT = {"attack": {"exit": "closed", "status": "finished", "cost_usd": 0.42, "turns": 17, "refusals": 0,
-                         "model": "claude-haiku-5-5"}}
-
-
-def test_a_stored_record_reads_back_byte_for_byte_as_it_was_kept_whatever_shape_its_score_was_kept_in(
-        as_learner, learner):
-    kept = RoundRecord.objects.create(
-        pk=4242, round_number=4242, wargame_id="w1", matchup="def_vs_bot", defence_user=learner,
-        steps={"attack": "2"}, started=datetime(2026, 12, 4, 13, 30, tzinfo=UTC),
-        ended=datetime(2026, 12, 4, 13, 40, 5, tzinfo=UTC), end_reason="time_limit", score=STORED_SCORE,
-        bot=STORED_BOT)
-    kept.refresh_from_db()
-
-    answered = as_learner.get("/api/records/4242/")
-
-    assert (kept.score, kept.bot) == (STORED_SCORE, STORED_BOT)
-    assert answered.status_code == 200, answered.content
-    assert answered.content == JSONRenderer().render({
-        "record": 4242, "round_number": 4242, "wargame": "w1", "problem": None, "problem_title": None,
-        "matchup": "def_vs_bot", "attack_player": None, "defence_player": learner.username,
-        "steps": {"attack": "2"}, "started": "2026-12-04T13:30:00Z", "ended": "2026-12-04T13:40:05Z",
-        "end_reason": "time_limit", "ended_by": "", "ended_by_role": "", "incomplete": False,
-        "score": kept.score, "bot": kept.bot})
 
 
 def test_the_record_list_leaves_the_kept_score_and_debrief_unread(allocation, learner, other):

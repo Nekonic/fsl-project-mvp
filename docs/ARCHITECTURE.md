@@ -782,7 +782,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   케이스는 `failed_benign`, probes가 없는 정상 케이스는 `untested_benign`). 정상 요청이 없는 라운드는 막으면 안 되는 요청이 없으므로 받아들여지기만
   하면 통과임. 결과(`RuleTest.result`)는 저장만 하고
   이벤트로도 API로도 내보내지 않음. 잃은 목표마다 대응으로 세지 않은 응답과 그 이유(`missed`)는 2026-12-21에 판정에서
-  삭제함(user-orders #242). 그 전에 저장된 기록은 그 값을 그대로 담고 있지만 API와 화면은 읽지 않음. 버전의 `tested`와
+  삭제함(user-orders #242). 그 전에 저장된 라운드 기록의 값은 마이그레이션 `training/0038`이 삭제함. 버전의 `tested`와
   `same_as_tested`(저장만 함, 버전 목록 API에 없음)와 실수 검사(`rules.replay_checked`)가 이것을 씀. 공격 요청은
   다시 보내지 않음: 대응은 라이브 기록만 읽음(아래 "점수", user-orders #242). 2026-12-21 전에 저장된 결과의
   `actions`는 읽지 않음.
@@ -900,7 +900,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   nginx의 400, IDS 알림은 세지 않음(`Attempt.refused_at`). WAF 버전 자체는 대응이 아니고,
   실수가 나온 버전도 그 버전이 라이브에서 막은 요청은 대응으로 셈. `lifecycle.responses`가 `deny` 소진과 터미널 WAF 버전을
   `ResponseRecord`로 모으고, 버전은 결과의 `responded_by`가 소진을 만든 버전 번호와 시각을 보이는 데만 씀
-  (`objectives.deny_of`). 라이브 거부는 `responded_by.kind`가 `waf_refused`임. 목표에는 난이도가 없고 합도 없음(2026-12-08); 목록은
+  (`objectives.deny_of`). 라이브 거부는 `responded_by.kind`가 `waf_refused`임. 2026-12-21 전에 저장된 라운드 기록에는
+  WAF 버전을 replay해 공격을 막은 대응 `waf_version`이 남아 있어 enum에도 있음. 목표에는 난이도가 없고 합도 없음(2026-12-08); 목록은
   워게임 문서의 `objectives`에 적힌 순서임. `response_seconds`는 목표의 첫 공격 행동부터 첫 대응까지 걸린 시간을 초 단위로 올림한 정수이고 가장 작은 값은 1임(대응이 첫 행동보다 먼저 있었어도 1).
   대응이 없으면 비어 있음. `ObjectiveLoss.seen`과 방어 상태의 `seen`은 `detected`를 그대로 담음.
 - `window_actions`: 그 목표의 공격 행동 수, `window_origins`: 그 행동들의 출발지(`penalty` 손실은 0과 빈 목록, 이 값이

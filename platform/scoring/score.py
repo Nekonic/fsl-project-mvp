@@ -18,8 +18,9 @@ from training.models import Round
 
 ORIGIN_SPENT = "origin_spent"
 WAF_REFUSED = "waf_refused"
+WAF_VERSION_REPLAYED = "waf_version"
 ORIGIN_GIVEN_UP = "player"
-RESPONSE_KINDS = (ORIGIN_SPENT, WAF_REFUSED)
+RESPONSE_KINDS = (ORIGIN_SPENT, WAF_REFUSED, WAF_VERSION_REPLAYED)
 REFUSING_SPENDS = frozenset({"deny", "limit_req"})
 
 
