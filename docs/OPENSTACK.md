@@ -2913,10 +2913,11 @@ takes, in this order:
 5. a free stack another wargame keeps ready (user-orders #259): it is
    deleted and built for the pressed wargame, and the fill builds that
    wargame's ready range again on the next number left empty. Only a
-   learner's press takes this step; a staff check or try range stops at
-   step 4. The number is held for the press, its build marked and its
-   allocation written under the lock, before Heat is asked to delete the
-   stack, so a fill that runs meanwhile cannot build on it.
+   press for rounds (`POST /api/allocations/`) takes this step; a staff
+   check or try range stops at step 4. The number is held for the press,
+   its build marked and its allocation written under the lock, before Heat
+   is asked to delete the stack, so a fill that runs meanwhile cannot
+   build on it.
 
 When none is left it answers `503 range_quota_full` at once; `range_unavailable`
 stays for a short failure (the cloud not answering). Heat and Nova are read
@@ -3063,7 +3064,7 @@ at the slots less one when staff raise one, so a taken range always has a place
 for its refill; only a wargame with a passed version counts. A new wargame's
 default of 1 is not checked against that cap: once the passed wargames at 1
 number as many as the slots, the pool takes every slot (`docs/STATE.md` backlog).
-A learner's press with no number left takes the idle ready range of another
+A press for rounds with no number left takes the idle ready range of another
 wargame (step 5 of §6.1), so one wargame can hold every slot: 4 on this cloud's
 4 slots with w1 and w2 at 1, the fourth after Heat deletes w2's ready stack.
 Taking a ready range starts its refill at once (after the response); the

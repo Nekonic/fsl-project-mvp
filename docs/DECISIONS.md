@@ -75,7 +75,7 @@ in the same commit. Below it the entries are append-only, newest last.
 ### Range and cloud
 
 - The product runs only on OpenStack; KVM is recommended, QEMU allowed. (2026-11-15)
-- One Heat stack per allocation, booted from role images and built when a learner presses a wargame with no ready range of it and none building: the allocation opens with `ready: false` on the lowest free number (no stack, none deleting, no allocation, no refill running) and the press itself asks Heat; when no such number can be built under `compute.max_ranges` (0: Nova's instances left after the platform and other servers, divided by 4) and Nova's limits, the press builds over a number whose build failed or an idle stack that is stale, broken or built on an earlier UTC+9 day or runs a wargame that keeps no range ready; with none of these a learner's press deletes another wargame's idle ready range and builds its own there, holding the number under the press lock before Heat deletes the stack (2026-12-21, user-orders #259; a staff check or try range takes no ready range), and only when every number is held, closing, building or deleting is it refused at once with `range_quota_full`. A close deletes the stack in the background, asking Heat again until it lists no stack, and builds it again only for a wargame short of its ready count, counted under the fill's lock (each wargame's `ready_ranges`, set on 워게임 관리, 1 by default and 0 allowed; a staff raise stops at the slots less one over the wargames with a passed version; 2026-12-19, 2026-12-21); a wargame whose ready range a press took gets it back from the fill on the next number left empty; leaving while it builds deletes it; a failed build closes the allocation as `range_build_failed`; an allocation not yet ready expires after 5 minutes without a heartbeat. A slot number belongs to no wargame; a stack's `cr.wargame` tag says what it runs. (2026-12-09)
+- One Heat stack per allocation, booted from role images and built when a learner presses a wargame with no ready range of it and none building: the allocation opens with `ready: false` on the lowest free number (no stack, none deleting, no allocation, no refill running) and the press itself asks Heat; when no such number can be built under `compute.max_ranges` (0: Nova's instances left after the platform and other servers, divided by 4) and Nova's limits, the press builds over a number whose build failed or an idle stack that is stale, broken or built on an earlier UTC+9 day or runs a wargame that keeps no range ready; with none of these a press for rounds deletes another wargame's idle ready range and builds its own there, holding the number under the press lock before Heat deletes the stack (2026-12-21, user-orders #259; a staff check or try range takes no ready range), and only when every number is held, closing, building or deleting is it refused at once with `range_quota_full`. A close deletes the stack in the background, asking Heat again until it lists no stack, and builds it again only for a wargame short of its ready count, counted under the fill's lock (each wargame's `ready_ranges`, set on 워게임 관리, 1 by default and 0 allowed; a staff raise stops at the slots less one over the wargames with a passed version; 2026-12-19, 2026-12-21); a wargame whose ready range a press took gets it back from the fill on the next number left empty; leaving while it builds deletes it; a failed build closes the allocation as `range_build_failed`; an allocation not yet ready expires after 5 minutes without a heartbeat. A slot number belongs to no wargame; a stack's `cr.wargame` tag says what it runs. (2026-12-09)
 - Images come prebuilt from GHCR; the platform VM pulls, never builds. (2026-10-11)
 - The platform VM is replaced for the deploy that goes to gate 2 and for a change of `deploy/openstack/platform.yaml` or the platform flavor: the replace makes the new stack beside the old one, moves the address, and deletes the old stack last; a backup is kept only when it holds round data. A changed role image, range flavor or `compute.max_ranges` goes by a plain `bin/cloud up`, which writes them to the platform VM's `/opt/cr/openstack.env` and recreates `platform`; an idle slot stack built from other images or flavors is built again. (2026-12-01, 2026-12-08, 2026-12-13)
 - While reviewing, a deploy refreshes the standing platform VM in place (`bin/cloud up --refresh`): the checkout moves to the ref, the ref's images are pulled and the platform's containers recreated, with the store, the volumes and every file's owner kept. (2026-12-02)
@@ -20081,19 +20081,19 @@ stood for a day, a wargame's target image when it keeps no range ready and no on
 `bin/verify --changed` ran the test files the change reaches; not run live: acceptance on `cr-kali-bake20`, which no
 range runs.
 
-## 2026-12-21 — A learner's press with no slot left deletes another wargame's idle ready range and builds there (user-orders #259)
+## 2026-12-21 — A press with no slot left deletes another wargame's idle ready range and builds there (user-orders #259)
 
 The user, 2026-12-21, on whether a press with no slot left may take another wargame's ready range (`docs/STATE.md`
-3r): "지금 최대인원 2명으로만 생각하고 대기 range 지우고 받는거로". Before, a press took another wargame's idle stack
-only when that wargame kept no range ready, so with w1 and w2 at 1 on 4 slots the 4th w1 press answered
-`range_quota_full` while w2's ready range stood idle.
+3r): "지금 최대인원 2명으로만 생각하고 대기 range 지우고 받는거로". Before, a press took another wargame's idle stack only when that wargame
+kept no range ready, so with w1 and w2 at 1 on 4 slots the 4th w1 press answered `range_quota_full` while w2's ready
+range stood idle.
 
 - `service.opening` gains one last step, after the failed numbers, the stale stacks of the pressed wargame and the
-  idle stacks of a wargame that keeps none ready: with `take_others` it chooses the lowest idle number holding
-  another wargame's stack and builds over it. Before that step a press still takes its own wargame's ready stack,
-  then its own refill being built, then an empty number. `allocation.opened` sets `take_others` only for a learner's
-  round press; a staff check or try range (`<wargame>.check<n>`) stops before it and still answers
-  `range_quota_full`, so a check never deletes a ready range.
+  idle stacks of a wargame that keeps none ready: with `take_others` it chooses the lowest idle number holding another
+  wargame's stack and builds over it. Before that step a press still takes its own wargame's ready stack, then its own
+  refill being built, then an empty number. `allocation.opened` sets `take_others` only for a press for rounds (`POST
+  /api/allocations/`, purpose `round`, a learner's or staff's); a staff check or try range (`<wargame>.check<n>`)
+  stops before it and still answers `range_quota_full`, so a check never deletes a ready range.
 - The freed number goes to the press, not to the refill. The choice, the slot file's `starting` (`begin_build`) and
   the allocation row are written under the `choosing` lock before `build` asks Heat to delete the stack. A fill that
   runs meanwhile leaves the held number out, counts `starting` as owed so the number is neither empty nor under the
@@ -20101,21 +20101,22 @@ only when that wargame kept no range ready, so with w1 and w2 at 1 on 4 slots th
   inside the delete, with w2 short of its range and slot 2 empty in the cloud, and checks the refill found the slot
   `starting` for w1. Changing the press to delete the stack first and then read the cloud again fails it: the refill
   builds w2 on slot 2 and the press answers 503.
-- The taken wargame's range comes back through what was there: the fill builds a short wargame on an empty number,
-  and a close builds its own wargame again in place when that one is short (`short_of_share`). After a take the
-  pressed wargame is usually short too, so the first number its closes free goes back to it, and the taken wargame's
-  range comes back on the next number left empty. In the 2-person test on 2 slots, the first close builds w1 again on
-  slot 1 and the second leaves slot 2 empty, where the fill builds w2.
+- The taken wargame's range comes back through what was there: the fill builds a short wargame on an empty number, and
+  a close builds its own wargame again in place when that one is short (`short_of_share`). After a take the pressed
+  wargame is usually short too, so the first number its closes free goes back to it, and the taken wargame's range
+  comes back on the next number left empty. In the 2-person test on 2 slots, the first close builds w1 again on slot 1
+  and the second leaves slot 2 empty, where the fill builds w2.
 - Not changed: the fill, the counts and the staff cap of the slots less one. The entry "Every wargame keeps 1 range
   ready" built a cut of the counts in the fill and took it out (20 round tests and 6 fixtures failed on the 2-slot
   fixture, and a 3-slot fixture ran the round suite past 900 s); that reason holds, and this change cuts no count:
-  only a press takes a range, and the fill builds only on empty numbers, so a fill never deletes a ready range.
+  only a press takes a range, and the fill deletes no range to make room for another wargame.
 - Sized for 2 people at once, as the user said: no queue, no order between wargames beyond the lowest number, and no
   record of which wargame lost its range.
 - Time: the press answers at once with `ready: false`. Heat deletes the old stack inside the slot build, and the new
-  stack is asked for once Heat lists the old one no more, so the press waits for a delete and then a build. The user
-  forbids a press-to-ready time past 150 s ("150초 이상 걸리는건 금지"). The press that deletes and then builds is
-  measured live after loop 5 of user-orders #226, which is measuring the press path now; no time is claimed here.
+  stack is asked for once Heat lists the old one no more (the slot build looks every 5 s, `BUILD_FOLLOW_SECONDS`,
+  while its stack has not stood), so the press waits for a delete and then a build. The user forbids a press-to-ready
+  time past 150 s ("150초 이상 걸리는건 금지"). The press that deletes and then builds is measured live after loop 5 of
+  user-orders #226, which is measuring the press path now; no time is claimed here.
 
 Tests: changed, since the order removes the rule each held: the 3r test
 `test_a_wargame_opens_at_most_the_slots_less_the_ranges_the_other_wargames_keep_ready` is rewritten as
@@ -20124,8 +20125,11 @@ w1 presses, the 4th takes slot 2 from w2); `test_a_press_with_every_range_taken_
 holds both numbers with allocations before the press, since its second w1 press now takes w2's ready range; and
 `test_a_press_closes_an_expired_allocation_without_waiting_for_its_round_s_late_logs` holds slot 2 with a w2
 allocation so the press still finds no number, what it proves unchanged. New: the race test above, the rebuild test,
-an empty number before a take, and a failed number before a take. The staff check and try tests that answer
-`range_quota_full` are unchanged. Mutations, each alone: no take step fails 3 tests; the take before the pressed
-wargame's own ready range 46; the take before an empty number 3; the take before a failed or stale number 2; a take for
-staff checks and tries 2 (`test_a_check_with_no_range_left_to_build_answers_range_quota_full`,
+an empty number before a take, a failed number before a take, and another wargame's range still building is not taken
+(503 `range_quota_full`). The staff check and try tests that answer `range_quota_full` are unchanged. Mutations, each
+alone, over the five test files of the press (`test_ready_ranges.py`, `test_lifecycle.py`, `test_wargame_checks.py`,
+`test_wargame_tries.py`, `test_pool.py`): no take step fails 3 tests; the take before the pressed wargame's own ready
+range 46; the take before an empty number 3; the take before a failed or stale number 2; a take of a free number whose
+build is still running 1; a take for staff checks and tries 2
+(`test_a_check_with_no_range_left_to_build_answers_range_quota_full`,
 `test_no_room_for_another_range_answers_range_quota_full`).

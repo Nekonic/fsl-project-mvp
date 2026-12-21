@@ -193,6 +193,18 @@ def test_a_press_builds_over_a_failed_build_before_it_deletes_another_wargame_s_
     assert shown["slot"] == 3 and cloud.in_slot(2).resets == 0 and cloud.in_slot(2).stood == "w2"
 
 
+def test_a_press_does_not_take_another_wargame_s_ready_range_while_it_is_still_built(as_learner, cloud, make_user):
+    keep_ready({"w2": 1})
+    cloud.missing = {2}
+    allocations.open_allocation(make_user("first"), "w1")
+    assert (state(2).state, state(2).wargame) == (slot_builds.BUILDING, "w2")
+    cloud.missing.clear()
+    cloud.in_slot(2).stood, cloud.in_slot(2).stack_state = "w2", "BUILDING"
+
+    refused(as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json"), 503, "range_quota_full")
+    assert (state(2).state, state(2).wargame) == (slot_builds.BUILDING, "w2") and cloud.in_slot(2).resets == 0
+
+
 def test_taking_a_ready_range_starts_its_refill_at_once(as_learner, cloud):
     keep_ready({"w1": 1})
     cloud.slots, cloud.missing = 3, {2, 3}
