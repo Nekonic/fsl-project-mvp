@@ -215,6 +215,9 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
   `crs-setup.conf` unless the posture names a mode); postures are database rows, so whether a problem
   sets `On` is read on the platform, not here. Found by the review of wave 4; whether a refusal by the
   starting files is a response waits for the user's ruling and holds the tag.
+- The result's `free_actions` counts (`rule_refused`) and the alert list still read a refusal from ModSecurity's
+  audit record marked blocked, which carries the site's own 400 or 403 while the engine is On, so a site's own 403
+  shows there as refused though the response mark no longer counts it. Found by the review of wave 4; not fixed.
 - A heartbeat or a staff try that finds its own allocation past its limit closes it on the request thread
   (`allocation.close_if_expired`, called by `allocation.heartbeat` and `trials.still_open`), so that request
   can wait up to `CR_JUDGE_AFTER_SECONDS` plus `CR_LOGS_WAIT_SECONDS` (330 s) on the allocation's own ended

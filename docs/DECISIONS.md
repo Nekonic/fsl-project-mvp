@@ -19290,3 +19290,71 @@ played on it; the five presses above and the two kept-ready builds after them ar
 exception or traceback line is in the platform log of any press, and no warning, error, exception or traceback line
 in the whole log of `cr-platform`, `cr-bots` or `cr-collector` since the 11:12 refresh. w1 and w2 were set to 0 ranges kept ready at 10:41 for the measurement and back to 1 at 11:14; both were ready
 again by 11:17:18.
+
+## 2026-12-21 — Review fixes of wave 4: a live refusal is read from the edge's record of the action's own request, the judge replays nothing on a closed range, and 6a is open again (user-orders #242)
+
+The review of wave 4 found 8 items. Six are fixed here, each with a test that failed before its fix; two wait for the
+user.
+
+- The site's own 400 or 403 counted as the WAF's refusal: ModSecurity's audit record is marked blocked from its
+  `http_code` while the engine is On, whoever made the answer. A refusal stamped in whole seconds (the audit
+  record's `time_stamp`, the edge's `time`) could read as before a fall up to 1 s later. A live refusal is now read
+  from the edge's record of each request of the action (`metrics.refused_live`, `SentRequest.waf_refusal`, kept in
+  `KeptRequests` as `waf_refusal`): a 403 the WAF made (`X-Upstream-Status` is not the site's 403), or a 400 the WAF
+  made that ModSecurity's audit record of that same request says it refused, paired by the index the alerts use
+  (`metrics.sent_to`: origin, marker, path, the audit record anchored at the request's start). It is timed by the
+  edge's `msec`. `metrics.waf_refused`, which the wave 4 entry names, is gone; `metrics.modsecurity_refused` keeps
+  the audit side. `tests/scoring/test_live_refusal.py` runs edge rows through `edge_log` and `actions.actions` into
+  the score: a site's 403 with a blocked audit record read O and now reads X, a refusal logged at 5.7 s against a fall
+  at 5.3 s read O (stamped 5 s) and now reads X, and one at 5.2 s reads O at 5.2 s. A second fix pairs the 400 with
+  its own audit record: with nginx's own 400 at 5.1 s and ModSecurity's 403 at 5.8 s stamped 5 s, a fall at 5.5 s
+  read O and now reads X.
+- No test tied a refusal to the objective's own attack actions. `test_objectives.py` now holds a refused customer
+  request and a scanner's refusal answering nothing, and the attack's own refusal answering it; the review's mutant
+  (the round's earliest refusal for every action) fails 6 domain and 4 scoring tests.
+- The judge's tries every 5 s could replay an ended round's WAF version on the next range built in the same slot,
+  since a close returns the slot after the logs only. Once the round's allocation is closed (`rules.range_held`) a
+  replay that waited for the scratch asks again under it and tests nothing, `versions_replayed` answers whether any
+  terminal version is left untested, `judge_late` judges at once on a closed range (`versions_replayed: false` when
+  one is), and `allocation.finish_closing` waits for the scratch (`rules.scratch_let_go`) before `return_slot`. The
+  wave 4 entry's "a range already returned with a version untested among them, keeps its score pending until the
+  cap" no longer holds: such a round is judged at once. The mistake check of versions already tested still runs on
+  a closed range; it reads only the store, and `put_previous_back` writes nothing on an ended round.
+- 6d was narrowed, not closed: `ruletest.run` let the scratch go before the caller wrote `tested`. `ruletest.run`
+  now takes `wanted` and `keep` and runs both while it holds the scratch. The wave's test that patched
+  `service.tested` is replaced by
+  `test_a_version_another_replay_tested_is_not_tested_again_by_a_replay_that_wakes_as_the_scratch_is_let_go`, which
+  hooks the lock's release; before the fix version 1 was tested twice.
+- The CRS seam guard `SecRule(?!Engine\b)` let code outside `sandbox/crs.py` read the engine mode. A code file that
+  names `SecRuleEngine` now fails the seam test while a Markdown prompt may name it: the review's line planted in
+  `training/defence/mistakes.py` fails 1 of 26 seam tests, and `SecRuleRemoveById` in `bots/prompts/defender.md`
+  still fails 1.
+
+Waiting for the user, both in `docs/STATE.md` Known gaps and holding the tag:
+
+- 6a is open again, as found. The wave 4 entry called it closed, not fixed, with no ruling on fall times asked;
+  fixing it moves fall times. The fall times are unchanged, and `domain/test_objective_rules.py` keeps the case
+  with its message saying it waits for the ruling.
+- A problem whose staff posture sets `SecRuleEngine On` earns response O with no defender action, since a live
+  refusal counts whichever version made it; before wave 4 the response needed a version the defender reloaded.
+
+What changes in a round: a WAF version left untested when the range closed (the end reads' replay met a busy
+scratch) is never tested now, so a mistake it would have counted is not counted. Rounds judged since wave 4 reached
+the platform VM have kept requests with no `waf_refusal`, so their result page, while it lives (60 minutes after the
+close), reads no live refusal; the round record keeps the score it stored. The result's `free_actions` counts and
+the alert list still read a refusal from the audit record's blocked flag, so a site's own 403 still shows there as
+refused; `docs/STATE.md` lists it.
+
+Mutations, each alone, against the domain tests and the scoring, telemetry and reload tests named above: the site's
+own 403 counting fails 1 domain and 1 other test; the edge forgetting who answered fails 2 others; timing by the
+audit record's second fails 5 domain and 3 others; dropping the edge's `msec` fails 3 others; pooling the requests of
+every action fails 1 domain test; nginx's own 400 counting fails 6 domain tests; any audit record of the action making
+a 400 ModSecurity's fails 2; the kept requests dropping the flag fails 1. Pooling every audit record of the round
+fails none: the pairing by origin, marker and path already keeps another action's record off this action's
+requests. For the closed range: a waiting replay not asking about the range under the scratch fails 2, reading
+every version as replayed 2, `judge_late` waiting for the logs on a closed range 1, the close not waiting for the
+scratch 1. For 6d, checking `wanted` outside the lock fails 1 and keeping the result after the lock 1.
+
+Lines removed and added against `origin/dev`, by `git diff --numstat`: the seam guard tests -1 +17; 6d code -14 +38
+and tests -16 +36; the closed range code -7 +22 and tests -2 +73; the live refusal code -17 +31 and tests -19 +233;
+the docs -12 +40 before this entry and the 6a test's message -2 +2. In all, before this entry, 80 lines removed and 482 added.
