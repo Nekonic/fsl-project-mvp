@@ -1302,7 +1302,7 @@ flowchart TB
    (`PUT /api/staff/wargames/<id>/ready-ranges/`, `staff_wargame_ready_ranges`) 바꾸면 바로 채우기를 돌림: 올리면
    만들고, 내리면 아무도 잡은 적 없는 준비된 stack부터 지움. 관리자가 올릴 때는 점검을 통과한 워게임마다 켜 둘
    수를 모두 합쳐 slot 수 빼기 1까지(`400 ready_ranges_over_slots`), 그래야 하나를 받았을 때 보충할 자리가 남음.
-   새 워게임이 받는 기본값 1은 이 한도를 보지 않음(`docs/STATE.md` 3r). 같은 화면이
+   새 워게임이 받는 기본값 1은 이 한도를 보지 않음(`docs/STATE.md` Known gaps). 같은 화면이
    `GET /api/staff/range/places/`(`staff_range_places`)로 stack이 선 slot 수, 전체 slot 수, 켜 둔 range가 쓰는 vCPU와
    RAM(역할 flavor의 합)을 보여 줌. 점검을 통과한 버전이 없는 워게임은 켜 두지 않음.
    - pool 채우기(`allocation.fill_pool`)는 한 번에 하나만 돌고(`filling` 잠금), 뒤에서 도는 채우기는 겹치면 한 번 더
@@ -1316,9 +1316,13 @@ flowchart TB
    pool 수에도 세지 않음. 망가진 stack과 UTC+9 기준 전날 만든 stack도 같음. 준비된 stack이 없으면 stack도 할당도 없고
    지우는 중도 아닌 가장 낮은 번호에 그 요청 안에서 stack을 만들기 시작하고, 할당은 `ready: false`로 열림.
    번호가 없거나, 서 있는 stack(만드는 중, 지우는 중, 그 수보다 높은 번호에 남은 것 포함)이 이미 그 수이거나,
-   Nova limits에 VM 4대 자리가 없으면 바로 `503 range_quota_full`. pool을 채울 때도 같은 수를 넘겨 만들지 않음.
-   다른 워게임의 준비된 stack은 그 워게임이 미리 켜 둘 수가 0일 때만 지우고 다시 만듦. 그래서 한 워게임이 한꺼번에
-   여는 range는 slot 수에서 다른 워게임이 미리 켜 둔 수를 뺀 만큼까지임(slot 4개에 w1과 w2가 1이면 3개).
+   Nova limits에 VM 4대 자리가 없으면 새로 만들지 않고, 만들다 실패한 번호나 미리 켜 둘 수가 0인 워게임의 할당
+   없는 stack을 지운 뒤 그 번호에 만듦. pool을 채울 때도 같은 수를 넘겨 만들지 않음. 그런 번호도 없으면 다른 워게임의
+   준비된 stack을 지우고 그 번호에 누른 워게임의 stack을 만듦(user-orders #259). 지우기 전에 할당이 그
+   번호를 잡으므로 그사이 채우기가 그 번호에 다른 stack을 만들지 않음. 스태프의 점검과 작업용 range는 이 단계 없이
+   `503 range_quota_full`을 받음. 지운 워게임의 stack은 빈 번호가 생기면 채우기가 다시 만듦. 반납한 range의
+   워게임도 미리 켜 둘 수보다 모자라면 반납한 번호는 그 워게임이 먼저 받음. 모든 번호를 할당이 잡고 있거나
+   반납하는 중이거나 만들거나 지우는 중이면 바로 `503 range_quota_full`.
    - 학습자는 라운드가 있든 없든 열린 할당을 하나만 잡음(DECISIONS 2026-12-03). 같은 워게임을 다시 열면 `200`과 잡고 있는 할당을, 다른 워게임은 반납할 때까지 `409 range_held`를 받음. 관리자는 제한이 없음.
 3. 할당 하나에서 라운드를 여러 번 열 수 있음.
    - corp는 목표를 하나라도 잃은 할당에서 새 라운드를 시작하지 않음(`409 objective_fallen`). board는 라운드마다 비밀번호를 새로 정하므로 이 제한이 없음.

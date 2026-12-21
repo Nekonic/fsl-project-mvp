@@ -229,19 +229,14 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
   can wait up to `CR_JUDGE_AFTER_SECONDS` plus `CR_LOGS_WAIT_SECONDS` (330 s) on the allocation's own ended
   round's logs, as a press did before 6c was fixed. It needs the allocation's expiry timer not to have closed
   it first. Found in wave 4 while fixing 6c, read in the code, not run; not fixed.
-- 3r, a press never takes the idle ready range of another wargame whose count is above 0 (the
-  "One Heat stack per allocation" rule in `docs/DECISIONS.md`), so one wargame opens at most the slots
-  less the ranges the other wargames keep ready. With w1 and w2 at the default 1 on 4 slots, a 4th
-  w1 press answers `range_quota_full` while w2's ready range stands idle; with w2 at 0 it builds over
-  that stack (`test_a_wargame_opens_at_most_the_slots_less_the_ranges_the_other_wargames_keep_ready`).
-  `bin/acceptance` runs one worker per slot, so a 4th w1 worker waits in `test/plays.py`'s room loop
-  (up to `ROOM_WAIT`, 3600 s) until a w1 range closes. The default of 1 is also not cut at the slots
-  less one: the staff raise stops there, but a new wargame takes 1 unchecked, so once the wargames with
-  a passed version at 1 number as many as the slots the pool takes every slot. Cutting the counts in
-  the fill was built and taken out (`docs/DECISIONS.md` 2026-12-21, "Every wargame keeps 1 range
-  ready"): the unit fixture of 2 slots with w1 and w2 ready is over that cut. Today 2 wargames stand on
-  4 slots. Whether a press with no slot left may take another wargame's ready range, and which
-  wargames keep a range when they outnumber the slots, wait for the user's rule.
+- Left from 3r (closed below): the default of 1 is not cut at the slots less one. The staff raise stops
+  there, but a new wargame takes 1 unchecked, so once the wargames with a passed version at 1 number as
+  many as the slots the pool takes every slot, and with more of them than slots the fill builds on the
+  empty numbers in wargame number order. Cutting the counts in the fill was built and taken out
+  (`docs/DECISIONS.md` 2026-12-21, "Every wargame keeps 1 range ready"): the unit fixture of 2 slots
+  with w1 and w2 ready is over that cut. Since user-orders #259 a press no longer answers
+  `range_quota_full` while another wargame's ready range stands idle. Today 2 wargames stand on 4
+  slots. Which wargames keep a range when they outnumber the slots waits for the user's rule.
 - The platform VM's containers do not come back by themselves: none of the six compose services
   sets `restart:` (`RestartPolicy=no` on the VM), and the startup sweep that arms every timer from
   the store runs once (`deadlines.start` and `swept` log "the startup sweep failed" and never try
@@ -266,6 +261,12 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
 - `empty_pool` closes on the request thread: the staff call `DELETE /api/staff/range/pool/` closes
   every open allocation with `close_allocation` on its own thread, so it can wait up to 330 s on
   each round's logs. Fixed in wave 7a, a failing test first.
+
+## Closed on 2026-12-21 (user-orders #259)
+
+| Item | What was wrong | Fix or ruling | Live check |
+|---|---|---|---|
+| 3r a press never took another wargame's ready range | A press took another wargame's idle stack only when that wargame kept no range ready, so with w1 and w2 at the default 1 on 4 slots a 4th w1 press answered `range_quota_full` while w2's ready range stood idle, and `bin/acceptance`'s 4th w1 worker waited in `test/plays.py`'s room loop. | The user, 2026-12-21: "지금 최대인원 2명으로만 생각하고 대기 range 지우고 받는거로". A learner's press with no number left deletes another wargame's idle ready range and builds its own range there; it still takes its own ready or building range, an empty number, a failed number, a stale stack of its own or the stack of a wargame that keeps none ready first, and staff checks and tries do not take one. The number is held for the press before Heat deletes the stack, so a fill meanwhile does not build on it. That wargame's ready range is built again on the next number left empty. The 3r test is rewritten as `test_a_press_with_no_slot_left_deletes_another_wargame_s_idle_ready_range_and_builds_its_own_there`, with four new tests beside it in `test_ready_ranges.py`. | Not run live: the press that deletes a stack and then builds is measured after loop 5 of user-orders #226. |
 
 ## Closed on 2026-12-21 (restructure wave 4, user-orders #242)
 
