@@ -1671,6 +1671,12 @@ The server's cloud-init does these steps:
    the newest 14 (`docs/DECISIONS.md` 2026-12-15 "The platform VM dumps its
    store every night"). A platform VM booted before 2026-12-15 gets the timer
    at its next `bin/cloud up --replace`.
+   Every service in `compose.yaml` carries `restart: unless-stopped`: the
+   daemon starts again a container that exits and, after a boot or a daemon
+   restart, starts them itself before `cr-platform.service` does, in no
+   `depends_on` order; one stopped by hand (`docker compose stop`) stays
+   stopped. The platform's container exits when `migrate` fails, so it starts
+   again until PostgreSQL answers (`docs/DECISIONS.md` 2026-12-22, wave 8a).
 8. Installs uv from its GitHub release tarball, pinned to one version and
    checked against that tarball's SHA-256, into `/usr/local/bin/uv` [U2].
 9. Makes `/opt/cr/.venv` in the background (the unit `cr-venv`):

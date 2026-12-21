@@ -258,3 +258,12 @@ def test_the_platform_vm_dumps_its_store_every_night_into_a_directory_only_root_
     assert ["systemctl", "enable", "--now", "cr-backup.timer"] in commands
     assert commands.index(["systemctl", "enable", "--now", "cr-backup.timer"]) > commands.index(
         ["systemctl", "daemon-reload"])
+
+def test_every_compose_service_starts_again_by_itself_unless_it_was_stopped_by_hand():
+    services = yaml.safe_load(COMPOSE.read_text())["services"]
+
+    assert sorted(services) == ["bots", "collector", "elasticsearch", "kibana", "platform", "postgres"]
+    assert {name: service.get("restart") for name, service in services.items()} == dict.fromkeys(
+        services, "unless-stopped"), (
+        "a container that exits stays down without a policy; with always, the platform a replace stopped before "
+        "its backup would start again when the daemon restarts")

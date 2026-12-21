@@ -20526,3 +20526,40 @@ No command was added, so the closed list of second processes (wave 7b) is unchan
 **Cost.** A migration that fails for any other reason restarts the container in a loop (`Restarting` in `docker ps`)
 instead of serving without it. A store that goes away in the seconds between `migrate` and the sweep's first query
 still loses the sweep. Not run live.
+
+## 2026-12-22 — Restructure wave 8a: every compose service starts again by itself unless it was stopped by hand, and the `./platform:/app` mount stays (user-orders #242)
+
+**Wrong.** None of the six services in `compose.yaml` set `restart:` (`RestartPolicy=no` on the VM), so a container
+that exited on its own (a crash, an out-of-memory kill) stayed down until someone ran `docker compose up` (STATE
+"Known gaps"). A boot and a daemon restart already came back through `cr-platform.service`, which runs
+`docker compose up -d` at boot and is restarted with the daemon by its `Requires=docker.service` (systemd.unit(5): the
+unit "will be stopped (or restarted) if one of the other units is explicitly stopped (or restarted)").
+
+**Now.** All six carry `restart: unless-stopped`. Docker's page on restart policies: "Similar to `always`, except that
+when the container is stopped (manually or otherwise), it isn't restarted even after Docker daemon restarts." So a
+container `docker compose stop` stopped stays stopped (a replace stops the old platform before its backup, a restore
+stops it first), and the daemon starts every other one again. After a daemon restart or a boot the daemon now starts
+them itself, ahead of `cr-platform.service`'s `compose up` and in no `depends_on` order; the previous entry makes a
+platform that starts before its store exit until `migrate` passes, and that entry's commit goes first. `docker compose
+run --rm` of a service with the policy, the way `bin/backup` reaches the probes, still runs and leaves no container
+(this host, Docker Compose 2.40.3). No healthcheck is added to the platform: nothing would read it, since `bots`, the
+one service that waits on the platform, waits for `service_started`. The bots launcher with no token waits without
+exiting (`launcher.serve`), so the policy does not start it in a loop.
+
+**The `./platform:/app` mount stays.** The plan removed it only once a check showed nothing writes `/app`. Root
+Python in the container writes its bytecode caches there, into the VM's checkout: with the checkout's `platform/`
+mounted at `/app` on this host, `python -m sandbox.jump` run as root (the entrypoint runs it before it drops to `cr`)
+wrote 6 `.pyc` files owned by root, and `python manage.py help prune` run as root (how `docker exec cr-platform python
+manage.py ...` runs `run_on_role` for `test/range.py` and `prune` for `bin/prune`) wrote 102; run as uid 10001 (`cr`,
+which serves) on a checkout owned by another user, it wrote none. The writes found are bytecode caches, and the
+image's `/app` holds the same files, since a refresh pulls the image built from the commit it checks out; the mount
+stays until those writes are moved off `/app` or ruled harmless.
+
+**Tests.** `test_every_compose_service_starts_again_by_itself_unless_it_was_stopped_by_hand` reads `compose.yaml` alone:
+six services, each `unless-stopped`. It failed first.
+
+**Deploy.** A refresh brings it. `docker compose config --hash '*'` changes for all six services, so the refresh's
+second `compose up -d --remove-orphans` recreates `postgres`, `elasticsearch` and `kibana` too, after it recreated the
+platform; it runs with no round running, and the platform is restarted once after it so its sweep and `vpn_relay` start
+on the new store. Not run live: the owed check is `sudo systemctl restart docker` on the platform VM while a round runs
+and again while its judge is armed, each round ending and judged, then the reboot pending since 2026-12-15.

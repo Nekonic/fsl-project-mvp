@@ -28,6 +28,7 @@ secrets:
 services:
   postgres:
     platform: linux/amd64
+    restart: unless-stopped
     image: postgres:18.4
     container_name: cr-postgres
     networks: [store]
@@ -46,6 +47,7 @@ services:
 
   elasticsearch:
     platform: linux/amd64
+    restart: unless-stopped
     image: docker.elastic.co/elasticsearch/elasticsearch:8.19.26
     container_name: cr-elasticsearch
     networks: [mgmt]
@@ -67,6 +69,7 @@ services:
 
   collector:
     platform: linux/amd64
+    restart: unless-stopped
     image: docker.elastic.co/beats/filebeat:8.19.26
     container_name: cr-collector
     user: root
@@ -91,6 +94,7 @@ services:
 
   kibana:
     platform: linux/amd64
+    restart: unless-stopped
     image: docker.elastic.co/kibana/kibana:8.19.26
     container_name: cr-kibana
     depends_on:
@@ -116,6 +120,7 @@ services:
 
   platform:
     platform: linux/amd64
+    restart: unless-stopped
     build: {context: ., dockerfile: platform/Dockerfile}
     image: ghcr.io/nekonic/cr-platform:${CR_IMAGE_TAG:-dev}
     container_name: cr-platform
@@ -161,6 +166,7 @@ services:
 
   bots:
     platform: linux/amd64
+    restart: unless-stopped
     build: {context: ., dockerfile: bots/Dockerfile}
     image: ghcr.io/nekonic/cr-bots:${CR_IMAGE_TAG:-dev}
     container_name: cr-bots

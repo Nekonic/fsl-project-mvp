@@ -215,10 +215,6 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
   with w1 and w2 ready is over that cut. Since user-orders #259 a press no longer answers
   `range_quota_full` while another wargame's ready range stands idle. Today 2 wargames stand on 4
   slots. Which wargames keep a range when they outnumber the slots waits for the user's rule.
-- The platform VM's containers do not come back by themselves: none of the six compose services
-  sets `restart:` (`RestartPolicy=no` on the VM), and the startup sweep that arms every timer from
-  the store runs once (`due.start` and `swept` log "the startup sweep failed" and never try
-  again), so a platform that starts before PostgreSQL answers arms no timer. Fixed in wave 8a.
 - `bin/platform-rebuild` does not carry `/opt/cr/claude-oauth-token` to the new VM, so after a
   replace the bots claim no run until the token is written again by hand. Fixed in wave 8a, shown
   on the first replace after it.
@@ -236,6 +232,12 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
   release record from `~/.cache/fsl-work` (`CR_WORK_DIR`), and the pre-push hook keeps its verified
   trees there, so an operator without the building session's home directory cannot tag. No wave of
   the restructure fixes it; it needs a fix or the user's deferral before a tag.
+
+## Closed on 2026-12-22 (restructure wave 8a, user-orders #242)
+
+| Item | What was wrong | Fix or ruling | Live check |
+|---|---|---|---|
+| The containers do not come back, and the startup sweep runs once | No compose service set `restart:`, so a container that exited stayed down; the entrypoint's inner shell had no `set -e`, so a `migrate` that could not reach PostgreSQL was followed by the startup sweep and `vpn_relay`, which read the store once and never again, and by waitress on an unmigrated store. | The inner shell sets `-e`, so a failed `migrate` ends the container before anything else starts (chosen over a sweep that retries: that leaves `vpn_relay` dead, and a second pass starts each running round's read again), and all six services carry `restart: unless-stopped` (DECISIONS 2026-12-22, the two wave 8a entries). Failing tests first (`test_a_platform_whose_migrate_fails_exits_before_it_serves_or_starts_a_second_process`, `test_every_compose_service_starts_again_by_itself_unless_it_was_stopped_by_hand`). The `./platform:/app` mount stays: root Python writes its bytecode caches there. | Not run live. |
 
 ## Closed on 2026-12-21 (restructure wave 7, user-orders #242)
 
