@@ -356,13 +356,12 @@ def test_the_attacker_prompt_tells_how_an_origin_is_spent_and_how_to_switch_orig
 
 
 @pytest.mark.parametrize("side", ["attack", "defence"])
-def test_the_bot_prompt_counts_only_a_deny_spend_as_a_response_and_says_a_limit_req_spends_nothing(side):
+def test_the_bot_prompt_says_a_limit_req_spends_nothing_and_names_no_response_mark(side):
     prompt = " ".join(play.system_prompt(side).split())
     sentences = re.split(r"(?<=\.) (?=[A-Z0-9*`])", prompt)
-    defined = [sentence for sentence in sentences if re.search(r"\b[Rr]esponse\b\** is\b", sentence) and "spen" in sentence]
 
-    assert defined, "each side's prompt defines a response by an origin spend"
-    assert [sentence for sentence in defined if "`deny`" not in sentence] == []
+    assert not re.search(r"\b[Rr]esponse\b\** (?:is|mark)|detection and response", prompt), (
+        "user-orders #257: 대응 제거해버려")
     assert not re.search(r"`?limit_req`? spends the origin", prompt), "owner 2026-12-13: limit_req spends are dropped"
     assert [sentence for sentence in sentences if "limit_req" in sentence
             and re.search(r"spends? nothing|does not spend", sentence)], "the prompt says a limit_req spends nothing"

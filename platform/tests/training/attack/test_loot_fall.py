@@ -151,7 +151,7 @@ def test_settling_keeps_a_loss_credited_to_a_run_still_going_at_the_submission_t
     cloud.box.answer("cr.run=", tool_answer(run.pk, None, "[INFO] testing connection to the target URL\n"))
     submitted(as_attacker, looted_round)
     monkeypatch.setattr(lifecycle.alert_feed, "detections", lambda found: [])
-    monkeypatch.setattr(lifecycle, "responses", lambda found: ())
+    monkeypatch.setattr(lifecycle, "spends", lambda found: ())
     monkeypatch.setattr(edge_log, "marked_requests", lambda found: {})
     monkeypatch.setattr(edge_log, "origin_requests", lambda found: ())
 

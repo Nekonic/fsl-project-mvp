@@ -26,9 +26,8 @@ describe("console wording", () => {
     expect(allEntries().filter(([, text]) => text.includes("확인하지 않습니다") || text.includes("reload할 수 있습니다") || text.includes("reload로 적용")).map(([key]) => key)).toEqual([]);
   });
 
-  it("names a response O by what happened, with no rule restated, and a missed spend by the one mechanism it used", () => {
-    expect(allEntries().filter(([, text]) => text.includes("막았거나")).map(([key]) => key)).toEqual([]);
-    expect(t("missed.origin_spent_after_loss")).not.toContain("deny나 limit_req");
+  it("names no response mark anywhere in the console", () => {
+    expect(allEntries().filter(([, text]) => text.includes("막았거나") || text.includes("대응")).map(([key]) => key)).toEqual([]);
   });
 
   it("explains no mechanism and points no sentence back at the screen being read", () => {
@@ -93,7 +92,7 @@ const LEARNER_ONLY = ["result.free_title"] as const;
 const GLOSS_AFTER_NUMBER = /(\d|\})(점|건|회|개|분|초)\s*\(/;
 const POLITE = /(니다|세요)\.?$/;
 const POLITE_OR_ASKING = /(니다|세요|요)[.?]?$|[…?!]$/;
-const SHORT_ITEM_PREFIXES = ["missed.", "responded_by.", "ended_by."];
+const SHORT_ITEM_PREFIXES = ["ended_by."];
 const SHORT_ITEM_KEYS = ["loot.blank_rows", "loot.wrong_rows", "loot.wrong_count"];
 const PROSE_FAMILY = /(^error\.|\.lead$|\.lead\.|\.notice$|_notice$)/;
 const PROSE_LABELS = ["error.at_line"];
@@ -199,7 +198,7 @@ describe("console wording slop", () => {
 
   it("writes the short reason lines as 개조식, never in 합니다체", () => {
     const short = entries.filter(([key]) => SHORT_ITEM_PREFIXES.some((prefix) => key.startsWith(prefix)) || SHORT_ITEM_KEYS.includes(key));
-    expect(short.length).toBeGreaterThan(8);
+    expect(short.length).toBeGreaterThan(5);
     expect(short.filter(([, text]) => sentencesOf(text).some((sentence) => POLITE.test(sentence))).map(([key]) => key)).toEqual([]);
   });
 

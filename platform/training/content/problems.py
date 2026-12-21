@@ -69,6 +69,10 @@ def snapshot_case_rows(snapshot: Mapping[str, Any]) -> tuple[catalog.Case, ...]:
     return tuple(catalog.case_of(case) for case in snapshot_cases(snapshot))
 
 
+def case_titles(snapshot: Mapping[str, Any]) -> dict[str, str]:
+    return {case["name"]: str(case.get("title") or case["name"]) for case in snapshot_cases(snapshot)}
+
+
 def wargame_objectives(wargame_id: str) -> list[dict[str, str]]:
     return [{"key": tier.key, "name": tier.name} for tier in read_wargame(wargame_id).objectives]
 

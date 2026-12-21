@@ -11,6 +11,7 @@ from training.models import RoundRecord
 
 CURRENT_SHAPE = import_module("training.migrations.0038_kept_scores_in_the_current_shape")
 DELETED_KEYS = {"missed", "outcomes"}
+RESPONSE_KEYS = {"responded", "response_seconds", "responded_by"}
 
 MISSED = [{"why": "version_after_loss", "at": "2026-12-03T10:02:40+00:00", "ip": None, "version": 3, "by": None}]
 KEPT_SINCE_RECORDS_BEGAN = {
@@ -134,6 +135,9 @@ def test_a_record_kept_in_any_shape_since_records_began_answers_the_record_contr
     assert answered.status_code == 200, answered.content
     assert sorted({line for wrong in record_shown.iter_errors(answered.json()) for line in leaves(wrong)}) == []
     assert keys_in(answered.json()["score"]) & DELETED_KEYS == set()
+    assert keys_in(answered.json()["score"]) & RESPONSE_KEYS == set(), "user-orders #257: 대응 제거해버려"
+    assert keys_in(RoundRecord.objects.get(pk=4300).score) & RESPONSE_KEYS == keys_in(
+        KEPT_SINCE_RECORDS_BEGAN[era]) & RESPONSE_KEYS, "user-orders #257: the kept values stay in the database"
 
 
 def test_a_kept_score_in_the_current_shape_drops_what_was_deleted_and_fills_only_what_was_always_so():
@@ -190,11 +194,15 @@ def test_a_record_already_in_the_current_shape_is_not_written(learner, django_as
         CURRENT_SHAPE.kept_scores_in_the_current_shape(apps, None)
 
 
+def without_response(lost):
+    return [{name: value for name, value in one.items() if name not in RESPONSE_KEYS} for one in lost]
+
+
 def test_a_record_in_the_current_shape_reads_back_byte_for_byte_as_it_was_kept(as_learner, learner):
     current = {era: CURRENT_SHAPE.in_the_current_shape(score) for era, score in KEPT_SINCE_RECORDS_BEGAN.items()}
-    stored = {"objectives": {"lost": [*current["2026-11-25"]["objectives"]["lost"][:1],
-                                      *current["2026-12-15"]["objectives"]["lost"][:1],
-                                      *current["2026-12-21"]["objectives"]["lost"]],
+    stored = {"objectives": {"lost": without_response([*current["2026-11-25"]["objectives"]["lost"][:1],
+                                                       *current["2026-12-15"]["objectives"]["lost"][:1],
+                                                       *current["2026-12-21"]["objectives"]["lost"]]),
                              "kept": current["2026-12-21"]["objectives"]["kept"]},
               "free_actions": current["2026-12-03"]["free_actions"]}
     record = kept(4242, stored, learner)

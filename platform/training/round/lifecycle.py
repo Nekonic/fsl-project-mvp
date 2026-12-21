@@ -59,9 +59,7 @@ START_ABANDONED = timedelta(minutes=15)
 LOGS_POLL = timedelta(seconds=5)
 
 logger = logging.getLogger(__name__)
-RESPONSE_KINDS = referee.RESPONSE_KINDS
 SERVER_STATES = sandbox.SERVER_STATES
-SPENT_BY = (edge_log.DENY, edge_log.LIMIT_REQ)
 
 
 @dataclass(frozen=True)
@@ -444,12 +442,12 @@ def stepped(found: Round, what: str, work) -> Exception | None:
     return None
 
 
-def responses(found: Round):
-    return origins.spends(found) + defence.deny_versions(found, sorted(origins.attack_ips(found)))
+def spends(found: Round):
+    return origins.spends(found)
 
 
 def settle(found: Round) -> None:
-    referee.settle(found, actions(found), alert_feed.detections(found), responses(found),
+    referee.settle(found, actions(found), alert_feed.detections(found), spends(found),
                    running=attack.running(found))
 
 
@@ -996,7 +994,7 @@ def made_once(key: tuple, make, keep: bool):
 
 def score_over(found: Round, acted, seen, correlation: str | None = None) -> referee.RoundScore:
     held = origins.rows(found)
-    return referee.score(found, acted, seen, correlation, responses(found),
+    return referee.score(found, acted, seen, correlation, spends(found),
                          [(line.ip, line.spent_at, line.spent_by) for line in origins.lines(held)])
 
 

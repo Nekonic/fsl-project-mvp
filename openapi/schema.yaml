@@ -3353,14 +3353,6 @@ components:
         * `running` - running
         * `finished` - finished
         * `failed` - failed
-    ByEnum:
-      enum:
-      - deny
-      - limit_req
-      type: string
-      description: |-
-        * `deny` - deny
-        * `limit_req` - limit_req
     CaseEntry:
       type: object
       properties:
@@ -4228,11 +4220,6 @@ components:
           type: string
         detected:
           type: boolean
-        responded:
-          type: boolean
-        response_seconds:
-          type: integer
-          nullable: true
         attributed_marker:
           type: string
           nullable: true
@@ -4251,10 +4238,6 @@ components:
           type: array
           items:
             type: string
-        responded_by:
-          allOf:
-          - $ref: '#/components/schemas/ResponseEarned'
-          nullable: true
         first_action_at:
           type: string
           format: date-time
@@ -4278,8 +4261,6 @@ components:
       - key
       - name
       - penalty
-      - responded
-      - response_seconds
     MapEdge:
       type: object
       properties:
@@ -5213,45 +5194,6 @@ components:
       - origin_spent
       - spent
       - total
-    ResponseEarned:
-      type: object
-      properties:
-        kind:
-          $ref: '#/components/schemas/ResponseEarnedKindEnum'
-        at:
-          type: string
-          format: date-time
-        ip:
-          type: string
-          nullable: true
-        by:
-          nullable: true
-          oneOf:
-          - $ref: '#/components/schemas/ByEnum'
-          - $ref: '#/components/schemas/NullEnum'
-        version:
-          type: integer
-          nullable: true
-        version_at:
-          type: string
-          format: date-time
-          nullable: true
-      required:
-      - at
-      - by
-      - ip
-      - kind
-      - version
-    ResponseEarnedKindEnum:
-      enum:
-      - origin_spent
-      - waf_refused
-      - waf_version
-      type: string
-      description: |-
-        * `origin_spent` - origin_spent
-        * `waf_refused` - waf_refused
-        * `waf_version` - waf_version
     RevisedDocumentRequest:
       type: object
       properties:

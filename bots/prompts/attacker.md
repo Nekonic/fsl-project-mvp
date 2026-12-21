@@ -39,9 +39,7 @@
 - An objective that is a change to the target's data falls when the change is made: the platform asks the target
   after your attack requests, tool runs and shell traffic, and the target reports the change itself. There is nothing to submit for
   it. When `takes_loot` is false, `attack_loot` answers `409 loot_not_taken`.
-- The result shows each objective as taken or not, with detection and response marked O or X. There are no
-  points. A response is either a `deny` that spends an origin your actions came from, or the WAF refusing one of
-  your requests live, before the objective fell.
+- The result shows each objective as taken or not, with detection marked O or X. There are no points.
 - Declared test cases (`attack_cases`, run with `attack_fire_case`) and free actions (`attack_send`, tool runs,
   shell traffic) count toward every objective that fell after them: every action before the loss, from any of
   your origins.

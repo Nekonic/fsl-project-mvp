@@ -18,7 +18,7 @@ from cr.config import configured
 from domain import addresses as drawing
 from domain import verdicts
 from domain.round_rules import Phase
-from domain.types import ENGINE_IDS, ENGINE_WAF, ENGINES, RESPONSE_VERSION, DetectionRecord, ResponseRecord
+from domain.types import ENGINE_IDS, ENGINE_WAF, ENGINES, DetectionRecord
 from sandbox import crs, customers, substrate, suricata
 from scoring import losses as referee
 from telemetry import events as log
@@ -185,13 +185,6 @@ def start_behind(work) -> None:
 def versions(found: Round, engine: str) -> list[RuleSet]:
     return list(RuleSet.objects.filter(round=found, engine=engine_given(engine)).select_related("round")
                 .order_by("version"))
-
-
-def deny_versions(found: Round, attacker_addresses: Sequence[str] = ()) -> list[ResponseRecord]:
-    waf = configured().waf
-    return [ResponseRecord(at=rule_set.took_effect, kind=RESPONSE_VERSION, version=rule_set.version,
-                           denies=frozenset(crs.denied_addresses(rule_set.files, attacker_addresses, waf)))
-            for rule_set in terminal_versions(found)]
 
 
 def version(found: Round, engine: str, number: int) -> RuleSet:

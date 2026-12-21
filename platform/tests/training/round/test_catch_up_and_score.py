@@ -689,34 +689,15 @@ def test_a_dump_holding_the_hash_and_an_alert_on_it_lose_nothing_until_the_loot_
     assert ObjectiveLoss.objects.filter(round=running, key="board-auth-user-admin").exists()
 
 
-def test_the_responses_are_the_origins_a_deny_spent_and_every_terminal_waf_version_never_a_give_up_or_the_setup(
-        running):
+def test_the_spends_are_the_origins_a_deny_spent_never_a_give_up(running):
     denied, given_up = list(running.origins.all())[:2]
     at = timezone.now()
     Origin.objects.filter(pk=denied.pk).update(spent_at=at, spent_by="deny")
     Origin.objects.filter(pk=given_up.pk).update(spent_at=at, spent_by="player")
-    head = RuleSet.objects.filter(round=running, engine="waf").order_by("-version").first()
-    RuleSet.objects.create(round=running, engine="waf", version=head.version + 1, files=head.files, sha="x",
-                           source="terminal", applied_at=at, reloaded=at.timestamp() - 5)
 
-    shown = service.responses(running)
+    shown = service.spends(running)
 
-    assert {(one.kind, one.source_ip) for one in shown} == {("origin", denied.ip), ("version", None)}
-    assert [one.at for one in shown if one.kind == "version"] == [at - timedelta(seconds=5)]
-
-
-def test_a_terminal_version_names_the_attacker_origins_its_files_deny_whatever_its_replay_found(running):
-    denied = list(running.origins.all())[0]
-    head = RuleSet.objects.filter(round=running, engine="waf").order_by("-version").first()
-    failed = RuleTest.objects.create(round=running, engine="waf", sha="x", syntax_ok=True, result={"passed": False})
-    files = {**head.files, "/etc/nginx/defence/http.conf": f"deny {denied.ip};\n"}
-    at = timezone.now()
-    RuleSet.objects.create(round=running, engine="waf", version=head.version + 1, files=files, sha="x",
-                           source="terminal", applied_at=at, tested=failed, same_as_tested=True)
-
-    [version] = [one for one in service.responses(running) if one.kind == "version"]
-
-    assert version.denies == frozenset({denied.ip}), "round 941: version 2 only added a deny and was listed twice"
+    assert {(one.kind, one.source_ip) for one in shown} == {("origin", denied.ip)}
 
 
 def test_the_round_end_timer_ends_a_round_past_its_limit_so_the_lobby_offers_a_new_one(as_operator, running):

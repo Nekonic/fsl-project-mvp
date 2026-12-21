@@ -586,16 +586,14 @@ def own_status(meta: Mapping[str, Any]) -> int | None:
 
 def sent_request(request: edge_log.OriginRequest, marker: str | None = None) -> SentRequest:
     return SentRequest(key=request.id if marker else request.marker, ip=request.ip, started=request.sent,
-                       ended=request.logged_order, path=request.path, marker=marker, status=request.status or None,
-                       waf_refusal=request.waf_refusal)
+                       ended=request.logged_order, path=request.path, marker=marker, status=request.status or None)
 
 
 def origin_record(request: edge_log.OriginRequest) -> ActionRecord:
     return ActionRecord(action_id=request.marker, kind=ACTION_ORIGIN_REQUEST, marker=request.marker,
                         correlation=CORRELATION_WINDOW, source_ip=request.ip, started_at=request.started,
                         ended_at=request.at, method=request.method, path=request.path,
-                        status=request.status or None, logged_at=request.logged, took=request.took,
-                        waf_refusal=request.waf_refusal)
+                        status=request.status or None, logged_at=request.logged, took=request.took)
 
 
 def logged_actions(found: Round) -> tuple[ActionRecord, ...]:

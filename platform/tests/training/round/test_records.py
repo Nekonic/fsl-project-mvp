@@ -150,7 +150,7 @@ def test_a_record_kept_with_no_score_gives_no_kept_score_and_asks_django_for_no_
     assert records.kept_score(found) == {"objectives": {"lost": [], "kept": []}}
 
 
-def test_a_record_kept_before_the_missed_reasons_went_shows_its_marks_without_them(
+def test_a_record_kept_before_the_missed_reasons_and_the_response_went_shows_its_marks_without_them(
         as_learner, allocation, learner, other, monkeypatch):
     found = service.start_round(pvp(allocation, other, learner))
     service.end_round(found, "ended_by_operator")
@@ -167,10 +167,44 @@ def test_a_record_kept_before_the_missed_reasons_went_shows_its_marks_without_th
 
     assert answered.status_code == 200, answered.content
     [shown] = answered.json()["objectives"]["lost"]
-    assert (shown["key"], shown["detected"], shown["responded"], shown["window_origins"]) == (
-        "board-auth-user-admin", True, False, ["5.188.10.10"])
-    assert "missed" not in shown
-    assert RoundRecord.objects.get(pk=kept.pk).score["objectives"]["lost"][0]["missed"][0]["why"] == "version_after_loss"
+    assert (shown["key"], shown["detected"], shown["window_origins"]) == ("board-auth-user-admin", True, ["5.188.10.10"])
+    assert {"missed", "responded", "response_seconds"} & set(shown) == set(), "user-orders #257: 대응 제거해버려"
+    [stored] = RoundRecord.objects.get(pk=kept.pk).score["objectives"]["lost"]
+    assert (stored["missed"][0]["why"], stored["responded"], stored["response_seconds"]) == (
+        "version_after_loss", False, None), "user-orders #257: the kept values stay in the database"
+
+
+def test_the_kept_record_holds_the_round_s_log_in_time_order_with_the_score_and_no_response(
+        allocation, learner, other):
+    found = service.start_round(pvp(allocation, other, learner))
+    service.end_round(found, "ended_by_operator")
+
+    kept = records.keep(Round.objects.get(pk=found.pk))
+
+    log = RoundRecord.objects.get(pk=kept.pk).debrief
+    assert (log["round"], log["matchup"]) == (found.pk, found.matchup), (
+        "user-orders #258: 로그를 지우지 말고 복기화면을 지우라는건데?")
+    assert log["score"] == {"pending": log["pending"], **kept.score}
+    assert [row["kind"] for row in log["timeline"]][-1] == "round.ended"
+    assert all(row["id"] for row in log["timeline"])
+    assert all({"responded", "response_seconds", "responded_by"} & set(one) == set() for one in log["objectives"])
+
+
+def test_a_late_bot_report_restates_the_bots_of_the_kept_log(
+        as_learner, allocation, bot_problem, learner, launcher, settings):
+    settings.JUDGE_AFTER_SECONDS = 0
+    found = service.start_round(Round.objects.get(pk=bot_round(as_learner, allocation, bot_problem, learner,
+                                                               {"step": "1"}).json()["round"]))
+    run = launcher.post("/api/bot-runs/claim/", {}, format="json").json()["run"]
+    service.end_round(found, "ended_by_operator")
+    service.judge_late(Round.objects.get(pk=found.pk))
+    records.keep_when_due(Round.objects.get(pk=found.pk))
+
+    launcher.post(f"/api/bot-runs/{run}/finish/", {"exit": "timed_out", "cost_usd": 0.4, "turns": 12,
+                                                   "closing": "계정 덤프를 노림"}, format="json")
+
+    [bot] = RoundRecord.objects.get(round_number=found.pk).debrief["bots"]
+    assert (bot["side"], bot["cost_usd"], bot["turns"]) == ("attack", 0.4, 12)
 
 
 def test_the_record_list_leaves_the_kept_score_and_debrief_unread(allocation, learner, other):

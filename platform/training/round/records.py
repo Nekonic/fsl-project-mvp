@@ -13,6 +13,7 @@ from cr import errors
 from domain.round_rules import Phase, one_player_holds_both_seats
 from training.models import Player, Round, RoundRecord
 from training.round import bot_runs
+from training.round import debrief
 from training.round import lifecycle
 
 logger = logging.getLogger(__name__)
@@ -36,12 +37,19 @@ def bot_summary(found: Round) -> dict[str, dict]:
                               "refusals": run.refusals, "model": run.model} for run in bot_runs.runs_of(found)}
 
 
+def log_of(found: Round, score: dict | None = None) -> dict[str, Any]:
+    acted, seen = lifecycle.settled_reads(found)
+    shown = score if score is not None else lifecycle.shown_score(found, lifecycle.score(found))
+    return debrief.compose(found, acted, seen, shown, lifecycle.pending(found))
+
+
 def keep(found: Round) -> RoundRecord | None:
     if RoundRecord.objects.filter(round_number=found.pk).exists():
         return None
     incomplete = found.judged_at is None or not bot_runs.runs_over(found)
     players = {player.side: player for player in Player.objects.filter(round=found)}
     score = frozen(found, "the score", lambda one: lifecycle.shown_score(one, lifecycle.score(one)))
+    log = frozen(found, "the round's log", lambda one: log_of(one, score)) or {}
     try:
         with transaction.atomic():
             made = RoundRecord.objects.create(
@@ -54,7 +62,8 @@ def keep(found: Round) -> RoundRecord | None:
                 steps={side: player.step for side, player in players.items() if player.step},
                 started=found.started,
                 ended=found.ended, end_reason=found.end_reason, ended_by=found.ended_by,
-                ended_by_role=found.ended_by_role, score=score, bot=bot_summary(found), incomplete=incomplete)
+                ended_by_role=found.ended_by_role, score=score,
+                debrief=log, bot=bot_summary(found), incomplete=incomplete)
     except IntegrityError:
         return None
     return made
@@ -73,7 +82,9 @@ def work_out_ahead(found: Round) -> None:
 def restate_bots(found: Round) -> None:
     for kept in RoundRecord.objects.filter(round_number=found.pk):
         kept.bot = bot_summary(found)
-        kept.save(update_fields=["bot"])
+        if kept.debrief:
+            kept.debrief = {**kept.debrief, "bots": debrief.bot_lines(found)}
+        kept.save(update_fields=["bot", "debrief"])
 
 
 def prune(now: datetime | None = None) -> int:
@@ -113,12 +124,25 @@ def listed_for(user, problem_id: int | None = None, limit: int | None = None, of
     return [as_forfeit(one) for one in found[offset:offset + min(limit or LISTED_AT_MOST, LISTED_AT_MOST)]]
 
 
+RESPONSE_KEPT = ("responded", "response_seconds", "responded_by")
+
+
+def without_response(score: Any) -> Any:
+    objectives = score.get("objectives") if isinstance(score, dict) else None
+    if not isinstance(objectives, dict) or not isinstance(objectives.get("lost"), list):
+        return score
+    lost = [{name: value for name, value in one.items() if name not in RESPONSE_KEPT} if isinstance(one, dict) else one
+            for one in objectives["lost"]]
+    return {**score, "objectives": {**objectives, "lost": lost}}
+
+
 def record(record_id: int, user) -> RoundRecord:
     found = RoundRecord.objects.filter(pk=record_id).first()
     if found is None:
         raise errors.NotFound(code="unknown_record")
     if not user.is_staff and user.pk not in (found.attack_user_id, found.defence_user_id):
         raise errors.NotAPlayer()
+    found.score = without_response(found.score)
     return as_forfeit(found)
 
 

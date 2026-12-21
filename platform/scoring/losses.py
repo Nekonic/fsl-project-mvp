@@ -121,6 +121,10 @@ def loot_keys(found: Round) -> frozenset[str]:
     return frozenset(tier["key"] for tier in declared(found) if baselines.by_loot(found, tier))
 
 
+def aimed_at(tier: Mapping[str, Any]) -> frozenset[str]:
+    return frozenset(str(case) for case in tier.get("cases") or ())
+
+
 def takes_with(tier: Mapping[str, Any], truth: Mapping[str, str]):
     def takes(held: frozenset[str]) -> bool:
         return bool(loot.tiers_fired({"tiers": [dict(tier)]}, set(held), dict(truth))[0])
@@ -143,12 +147,13 @@ def bearing(answers: Sequence[Answer], matched: frozenset[str], at: datetime) ->
 
 
 def lose_by_loot(found: Round, fired: Sequence[Mapping[str, Any]], matched: frozenset[str], truth: Mapping[str, str],
-                 answers: Callable[[], Sequence[Answer]], at: datetime, credited: Attempt | None) -> tuple[Fallen, ...]:
+                 answers: Callable[[], Sequence[Answer]], at: datetime, candidates: Sequence[Attempt]) -> tuple[Fallen, ...]:
     fresh = [tier for tier in fired if not ObjectiveLoss.objects.filter(round=found, key=tier["key"]).exists()]
     kept = bearing(answers(), matched, at) if fresh else []
     fell: list[Fallen] = []
     with transaction.atomic():
         for tier in fresh:
+            credited = attribute(at, candidates, aimed_at(tier))
             fall = fall_of(takes_with(tier, truth), matched, kept, at, credited)
             fell += lose(found, [tier], fall.at, None, None, credited.marker if credited else None,
                          timed_by=fall.by, timed_marker=fall.marker, submitted_at=at, answers=kept)
@@ -177,8 +182,7 @@ def submit_loot(found: Round, value: Any, actions: Sequence[ActionRecord] = (),
                            rows=tuple(loot.unjudged(rows)))
     matched = {row.username for row in rows if row.verdict == loot.ROW_MATCHED}
     fired, _ = loot.tiers_fired(tiers(found), matched, truth)
-    credited = attribute(at, answered(actions, at))
-    fell = lose_by_loot(found, fired, frozenset(matched), truth, answers, at, credited)
+    fell = lose_by_loot(found, fired, frozenset(matched), truth, answers, at, answered(actions, at))
     if fell:
         return LootVerdict(fell=fell, matched=len(matched), rows=tuple(rows))
     reason = "already_lost" if matched else "no_match"
