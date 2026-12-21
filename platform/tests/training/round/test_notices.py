@@ -17,6 +17,7 @@ from tests.training.round.conftest import pvp, url, keep_ready
 from training.models import Allocation, Round, RuleSet, ToolRun
 from training.round import allocation as allocations
 from training.round import deadlines
+from training.round import due
 from training.round import lifecycle as service
 from training.round import notices
 
@@ -182,7 +183,7 @@ def test_a_build_logs_each_ready_notice_heard_each_step_s_start_and_end_and_when
     number = as_learner.post("/api/allocations/", {"wargame": "w2"}, format="json").json()["slot"]
     slot = cloud.in_slot(number)
     slot.setup = {"kali": pool.SETTING_UP, "waf": pool.SETTING_UP, "infra": pool.SETTING_UP}
-    for name in ("training.round.deadlines", "training.round.notices"):
+    for name in ("training.round.deadlines", "training.round.due", "training.round.notices"):
         caplog.set_level(logging.INFO, logger=name)
     caplog.clear()
 
@@ -307,7 +308,7 @@ def test_the_startup_sweep_advances_every_owed_build_once(cloud, as_learner):
     assert slot_builds.standing(sandbox.store(), number).state == slot_builds.BUILDING
     deadlines.timers.clear()
 
-    deadlines.arm_from_store()
+    due.arm_from_store()
 
     assert slot_builds.standing(sandbox.store(), number).state == slot_builds.IDLE, (
         "the boxes said ready while the platform was down, and no notice comes again")

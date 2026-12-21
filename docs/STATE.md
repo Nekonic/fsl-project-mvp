@@ -212,11 +212,6 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
   shows there as refused, while the fall time and the attributed action read the edge's record. The result shows
   `rule_refused` as its own column, so this reading did not only feed the response mark and stays with it gone
   (user-orders #257). Found by the review of wave 4; not fixed.
-- A heartbeat or a staff try that finds its own allocation past its limit closes it on the request thread
-  (`allocation.close_if_expired`, called by `allocation.heartbeat` and `trials.still_open`), so that request
-  can wait up to `CR_JUDGE_AFTER_SECONDS` plus `CR_LOGS_WAIT_SECONDS` (330 s) on the allocation's own ended
-  round's logs, as a press did before 6c was fixed. It needs the allocation's expiry timer not to have closed
-  it first. Found in wave 4 while fixing 6c, read in the code, not run; not fixed.
 - Left from 3r (closed below): the default of 1 is not cut at the slots less one. The staff raise stops
   there, but a new wargame takes 1 unchecked, so once the wargames with a passed version at 1 number as
   many as the slots the pool takes every slot, and with more of them than slots the fill builds on the
@@ -227,7 +222,7 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
   slots. Which wargames keep a range when they outnumber the slots waits for the user's rule.
 - The platform VM's containers do not come back by themselves: none of the six compose services
   sets `restart:` (`RestartPolicy=no` on the VM), and the startup sweep that arms every timer from
-  the store runs once (`deadlines.start` and `swept` log "the startup sweep failed" and never try
+  the store runs once (`due.start` and `swept` log "the startup sweep failed" and never try
   again), so a platform that starts before PostgreSQL answers arms no timer. Fixed in wave 8a.
 - `bin/platform-rebuild` does not carry `/opt/cr/claude-oauth-token` to the new VM, so after a
   replace the bots claim no run until the token is written again by hand. Fixed in wave 8a, shown
@@ -246,9 +241,14 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
   release record from `~/.cache/fsl-work` (`CR_WORK_DIR`), and the pre-push hook keeps its verified
   trees there, so an operator without the building session's home directory cannot tag. No wave of
   the restructure fixes it; it needs a fix or the user's deferral before a tag.
-- `empty_pool` closes on the request thread: the staff call `DELETE /api/staff/range/pool/` closes
-  every open allocation with `close_allocation` on its own thread, so it can wait up to 330 s on
-  each round's logs. Fixed in wave 7a, a failing test first.
+
+## Closed on 2026-12-21 (restructure wave 7, user-orders #242)
+
+| Item | What was wrong | Fix or ruling | Live check |
+|---|---|---|---|
+| 7a the round modules' import cycle | Six round modules imported each other through `training/round/deadlines.py`, which armed the timers and ran their work. | The work moved to `training/round/due.py`, which registers a handler per kind of timer; arming a kind nothing handles raises, and a test imports what `cr/wsgi.py` imports and finds every kind handled. `test_imports.py` now finds no cycle (DECISIONS 2026-12-21, wave 7a). Failing tests first (`test_timer_kinds.py`, `test_no_module_under_platform_imports_itself_through_others`). | Not run live. |
+| 7a a heartbeat or a staff try closes an expired range on the request thread | `allocation.close_if_expired` (from `allocation.heartbeat` and `trials.still_open`) closed on the request thread and could wait up to 330 s on the allocation's ended round's logs. | It closes with `behind=True`, as 6c's press does: the wait runs on its own thread and the slot stays held until the close ends. Failing tests first (`test_a_heartbeat_closes_its_expired_allocation_without_waiting_for_its_round_s_late_logs`, `test_a_staff_try_that_finds_its_range_expired_closes_it_without_waiting_for_its_round_s_late_logs`). | Not run live. |
+| 7a `empty_pool` closes on the request thread | `DELETE /api/staff/range/pool/` closed every open allocation on its own thread, up to 330 s on each round's logs. | Each close runs behind with no rebuild, and the teardown leaves a slot held so to its own close, which deletes the stack; `bin/cloud take_down` already waits for every slot's servers to go. A failing test first (`test_emptying_the_pool_closes_each_allocation_without_waiting_for_its_round_s_late_logs`). | Not run live. |
 
 ## Closed on 2026-12-21 (user-orders #259)
 

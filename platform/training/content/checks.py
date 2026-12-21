@@ -131,7 +131,7 @@ def start(wargame_id: str, user) -> Allocation:
         raise errors.NotFound(code="not_found", path="wargame")
     if running(wargame_id) is not None:
         raise errors.Conflict(code="check_running")
-    held = allocations.open_check(user, wargame_id, version.number, held_alone)
+    held = allocations.open_check(user, wargame_id, version.number, held_alone, CLOSE_GRACE)
     WargameVersion.objects.filter(pk=version.pk).update(check_result={
         "state": RUNNING, "allocation": held.pk, "started": timezone.now().isoformat(), "finished": None,
         "lines": []})

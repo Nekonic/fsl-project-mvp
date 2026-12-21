@@ -226,6 +226,7 @@ django.setup()
 from django.core.management import call_command
 from training.models import Round
 from training.round import deadlines
+from training.round import due
 
 call_command("migrate", verbosity=0)
 failed = []
@@ -238,7 +239,7 @@ class Kept(logging.Handler):
 
 
 def fired():
-    work = threading.Thread(target=deadlines.timers.ran_apart, args=(deadlines.arm_from_store,))
+    work = threading.Thread(target=deadlines.timers.ran_apart, args=(due.arm_from_store,))
     work.start()
     work.join()
 

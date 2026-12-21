@@ -11,6 +11,7 @@ from training.content import wargames as stored
 from training.models import Allocation, WargameVersion
 from training.round import allocation as allocations
 from training.round import deadlines
+from training.round import watch
 from tests.training.round.conftest import keep_ready
 
 STREAM = "text/event-stream"
@@ -89,7 +90,7 @@ def test_a_stored_check_line_tells_its_allocation_and_a_closed_check_allocation_
         staff, cloud):
     keep_ready({})
     version = stored.latest(stored.stored_wargame("w1"))
-    held = allocations.open_check(staff, "w1", version.number, lambda wargame: None)
+    held = allocations.open_check(staff, "w1", version.number, lambda wargame: None, checks.CLOSE_GRACE)
     WargameVersion.objects.filter(pk=version.pk).update(check_result={
         "state": checks.RUNNING, "allocation": held.pk, "started": timezone.now().isoformat(), "finished": None,
         "lines": []})
@@ -100,11 +101,11 @@ def test_a_stored_check_line_tells_its_allocation_and_a_closed_check_allocation_
     told = deadlines.allocation_seen(held)
     Allocation.objects.filter(pk=held.pk).update(closed=timezone.now())
     held.refresh_from_db()
-    while_running = deadlines.allocation_settled(held)
+    while_running = watch.allocation_settled(held)
     lines.finish()
 
     assert told != seen
-    assert while_running is False and deadlines.allocation_settled(held) is True
+    assert while_running is False and watch.allocation_settled(held) is True
     assert deadlines.allocation_seen(held) != told
 
 

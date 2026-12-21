@@ -86,9 +86,13 @@ def heard(notice: wire.Notice) -> None:
     if notice.kind != wire.REQUEST_DONE:
         handled(notice)
         return
-    key = ("notice", notice.slot, notice.kind)
+    key = (deadlines.NOTICE, notice.slot, notice.kind)
     if deadlines.timers.armed_at(key) is None:
-        deadlines.timers.arm(key, deadlines.timers.now() + TRAILING_SECONDS, lambda: handled(notice))
+        deadlines.arm(key, deadlines.timers.now() + TRAILING_SECONDS)
+
+
+def trailing(slot: int, kind: str) -> None:
+    handled(wire.Notice(role="", slot=slot, kind=kind))
 
 
 def hear() -> None:
@@ -97,3 +101,6 @@ def hear() -> None:
         listener = wire.hearing(heard)
     except OSError:
         logger.exception("the boxes' notices cannot be heard on port %s", wire.PORT)
+
+
+deadlines.handles(deadlines.NOTICE, lambda slot, kind: trailing(slot, kind))

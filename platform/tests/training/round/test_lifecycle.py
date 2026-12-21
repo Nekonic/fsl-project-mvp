@@ -18,12 +18,13 @@ from testing.fakes import JUDGE_CHECK, check_runner
 from tests.shape import refused
 from tests.training.round.conftest import build_failed, driven, published, pvp, slot_build_timers_fired, url, keep_ready
 from training.content import problems as content
+from training.content import trials
 from training.defence import rules, ruletest
 from training.attack import origins
 from training.models import Allocation, Origin, Player, Round
 from training.round import allocation as allocations
 from training.round import lifecycle as service
-from training.round import deadlines, player_tokens
+from training.round import deadlines, due, player_tokens
 
 
 CRS_SETUP = "/etc/nginx/modsecurity/crs/crs-setup.conf"
@@ -381,7 +382,7 @@ def test_a_close_whose_closer_died_is_finished_at_its_hold_deadline_and_rebuilt_
     keep_ready({"w1": 1})
     deadlines.timers.clear()
 
-    deadlines.arm_from_store()
+    due.arm_from_store()
     deadlines.timers.run_due()
     assert on_demand.in_slot(1).resets == 1 and slot_builds.standing(sandbox.store(), 1).state == slot_builds.BUILDING
     slot_build_timers_fired()
@@ -395,7 +396,7 @@ def test_a_close_still_within_its_hold_is_left_to_its_closer(on_demand, make_use
     left_by_a_closer_that_died(make_user, monkeypatch, run_out=False)
 
     allocations.fill_pool()
-    deadlines.arm_from_store()
+    due.arm_from_store()
     deadlines.timers.run_due()
 
     assert slot_builds.standing(sandbox.store(), 1).state == slot_builds.REFILLING
@@ -632,7 +633,7 @@ def test_a_press_whose_allocation_is_not_saved_leaves_no_build_behind(on_demand,
         allocations.open_allocation(make_user("first"), "w1")
     monkeypatch.setattr(Allocation.objects, "create", creating)
     seconds_later(monkeypatch, slot_builds.START_HOLD + 80)
-    deadlines.arm_from_store()
+    due.arm_from_store()
     for _ in range(3):
         slot_build_timers_fired()
 
@@ -827,6 +828,69 @@ def test_a_press_closes_an_expired_allocation_without_waiting_for_its_round_s_la
         args for target, args in behind if target is allocations.finish_closing_behind]
     allocations.finish_closing(Allocation.objects.get(pk=allocation_id), closed, holding, rebuild)
     assert paused == [threading.current_thread().name], "the close still waits for the logs, off the press"
+
+
+class HeldThread:
+    def __init__(self, target, args, daemon, **named):
+        self.target, self.args = target, args
+        HeldThread.started.append(self)
+
+    def start(self):
+        pass
+
+
+def an_expired_allocation_whose_round_waits_for_late_logs(allocation, other, learner, settings, monkeypatch):
+    found = pvp(allocation, other, learner)
+    service.start_round(found)
+    service.end_round(Round.objects.get(pk=found.pk), "time_limit")
+    Allocation.objects.filter(pk=allocation.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
+    settings.READ_IN_BACKGROUND, settings.LOGS_WAIT_SECONDS = True, 300
+    caught_up, paused = [False], []
+    monkeypatch.setattr(command_log, "relayed_since", lambda slot, since: caught_up[0])
+
+    def the_logs_arrive():
+        paused.append(threading.current_thread().name)
+        caught_up[0] = True
+
+    monkeypatch.setattr(service, "pause_for_logs", the_logs_arrive)
+    HeldThread.started = []
+    monkeypatch.setattr(allocations.threading, "Thread", HeldThread)
+    return paused
+
+
+def finished_behind(paused) -> None:
+    [held] = [one for one in HeldThread.started if one.target is allocations.finish_closing_behind]
+    allocation_id, closed, holding, rebuild = held.args
+    allocations.finish_closing(Allocation.objects.get(pk=allocation_id), closed, holding, rebuild)
+    assert paused == [threading.current_thread().name], "the close still waits for the logs, off the request"
+
+
+@pytest.mark.waits_for_the_range_s_logs
+def test_a_heartbeat_closes_its_expired_allocation_without_waiting_for_its_round_s_late_logs(
+        as_operator, cloud, allocation, learner, other, settings, monkeypatch):
+    paused = an_expired_allocation_whose_round_waits_for_late_logs(allocation, other, learner, settings, monkeypatch)
+
+    refused(as_operator.post(f"/api/allocations/{allocation.pk}/heartbeat/"), 409, "allocation_closed")
+
+    assert Allocation.objects.get(pk=allocation.pk).closed is not None
+    assert slot_builds.held_while_closing(sandbox.store(), allocation.slot), (
+        "the expired allocation's slot stays held until its close has waited for the logs behind the heartbeat")
+    assert paused == [], (
+        "a heartbeat closed its expired allocation on its own request thread and waited there for the ended round's "
+        "logs, up to CR_JUDGE_AFTER_SECONDS plus CR_LOGS_WAIT_SECONDS")
+    finished_behind(paused)
+
+
+@pytest.mark.waits_for_the_range_s_logs
+def test_a_staff_try_that_finds_its_range_expired_closes_it_without_waiting_for_its_round_s_late_logs(
+        cloud, allocation, learner, other, settings, monkeypatch):
+    paused = an_expired_allocation_whose_round_waits_for_late_logs(allocation, other, learner, settings, monkeypatch)
+
+    assert trials.still_open(Allocation.objects.get(pk=allocation.pk)) is False
+
+    assert slot_builds.held_while_closing(sandbox.store(), allocation.slot)
+    assert paused == [], "trials.still_open closed the expired range on the request thread and waited for its logs"
+    finished_behind(paused)
 
 
 def test_staff_create_a_bot_round_and_see_the_token_once(as_staff, allocation, problem, learner):
@@ -1149,7 +1213,7 @@ def test_the_round_end_timer_ends_a_round_at_its_limit_when_no_request_reads_it(
     Round.objects.filter(pk=found.pk).update(started=timezone.now() - timedelta(seconds=901),
                                              ends_at=timezone.now() - timedelta(seconds=1))
 
-    deadlines.arm_from_store()
+    due.arm_from_store()
     deadlines.timers.run_due()
     found.refresh_from_db()
 
@@ -1172,7 +1236,7 @@ def test_a_second_ender_of_a_round_past_its_limit_leaves_the_ending_to_the_first
         cut_off(one)
 
     monkeypatch.setattr(service, "cut_attacker", another_ender_meanwhile)
-    deadlines.end_at_limit(found.pk)
+    due.end_at_limit(found.pk)
     found.refresh_from_db()
 
     assert (second, found.phase, found.end_reason) == (["running"], "ended", "time_limit")
@@ -1530,7 +1594,7 @@ def test_the_next_allocation_request_closes_an_expired_one_and_leaves_pruning_to
 
     assert Allocation.objects.get(pk=expired.pk).closed is not None
     assert Allocation.objects.filter(pk=old.pk).exists()
-    deadlines.arm_from_store()
+    due.arm_from_store()
     deadlines.timers.run_due()
     assert not Allocation.objects.filter(pk=old.pk).exists()
 

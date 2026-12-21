@@ -31,8 +31,11 @@ def pytest_configure(config):
 
 def pytest_sessionstart(session):
     from sandbox import targets
+    from training.round import deadlines, due, notices
 
     targets.provide(example_targets)
+    assert set(deadlines.handlers) == set(deadlines.KINDS), (
+        f"{due.__name__} and {notices.__name__} handle every kind of timer the platform arms, as in cr/wsgi.py")
 
 
 @pytest.fixture(autouse=True)

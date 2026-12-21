@@ -531,7 +531,7 @@ def fill_pool(held: set[int], unheld: Callable[[int, Callable[[], bool]], bool] 
 
 def empty_pool() -> list[Removed]:
     whole, kept = cloud_range(), store()
-    listed = numbers(whole)
+    listed = [number for number in numbers(whole) if not slot_builds.held_while_closing(kept, number, clock)]
     for number in listed:
         slot_builds.release(kept, number)
     return [one for number in listed for one in removed(whole.in_slot(number).teardown_slot())]

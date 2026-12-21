@@ -67,8 +67,10 @@ def opened_or_held(user, wargame_id: str, purpose: str = ROUND, keep_held: bool 
     return opened(user, wargame_id, purpose, wargame_id, keep_held, content.wargame_held_until_commit)
 
 
-def open_check(user, wargame_id: str, number: int, held_until_commit: Callable[[str], None]) -> Allocation:
-    return opened(user, wargame_id, CHECK, check_range(wargame_id, number), False, held_until_commit, number)[0]
+def open_check(user, wargame_id: str, number: int, held_until_commit: Callable[[str], None],
+               settles_after: timedelta) -> Allocation:
+    return opened(user, wargame_id, CHECK, check_range(wargame_id, number), False, held_until_commit, number,
+                  settles_after)[0]
 
 
 def open_try(user, wargame_id: str, number: int, held_until_commit: Callable[[str], None]) -> Allocation:
@@ -76,7 +78,8 @@ def open_try(user, wargame_id: str, number: int, held_until_commit: Callable[[st
 
 
 def opened(user, wargame_id: str, purpose: str, built_as: str, keep_held: bool,
-           held_until_commit: Callable[[str], None], checked_version: int | None = None) -> tuple[Allocation, bool]:
+           held_until_commit: Callable[[str], None], checked_version: int | None = None,
+           settles_after: timedelta | None = None) -> tuple[Allocation, bool]:
     expire()
     with choosing:
         if keep_held and (held := already_held(user, wargame_id)) is not None:
@@ -104,7 +107,7 @@ def opened(user, wargame_id: str, purpose: str, built_as: str, keep_held: bool,
                 sandbox.unbegin_build(begun)
                 raise
         break
-    deadlines.allocation_opened(made)
+    deadlines.allocation_opened(made, settles_after)
     if checked_version is not None:
         content.forget_wargames()
     if chosen.build:
@@ -254,7 +257,7 @@ def close_failed_builds() -> list[int]:
 def close_if_expired(held: Allocation) -> bool:
     if held.closed is not None or held.expires_at >= timezone.now() or held.pk in kept_open:
         return False
-    close_allocation(held, "allocation_expired")
+    close_allocation(held, "allocation_expired", behind=True)
     return True
 
 
@@ -328,5 +331,5 @@ def keep_ready(wargame_id: str, count: int) -> sandbox.Places:
 
 def empty_pool(by=None) -> list[sandbox.Removed]:
     for held in Allocation.objects.filter(closed=None).exclude(slot=None).order_by("pk"):
-        close_allocation(held, by=by, rebuild=False)
+        close_allocation(held, by=by, behind=True, rebuild=False)
     return sandbox.empty_pool()

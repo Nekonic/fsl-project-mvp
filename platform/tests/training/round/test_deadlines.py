@@ -17,6 +17,7 @@ from training.defence import rules as defence_rules
 from training.round import allocation as allocations
 from training.round import bot_runs
 from training.round import deadlines
+from training.round import due
 from training.round import lifecycle as service
 from training.traffic import customers
 
@@ -62,7 +63,7 @@ def test_startup_rearms_every_owed_timer_and_ends_a_round_past_its_limit(running
     service.end_round(ended, "ended_by_operator")
     deadlines.timers.clear()
 
-    deadlines.arm_from_store()
+    due.arm_from_store()
 
     assert deadlines.timers.armed_at(deadlines.expiry(running.allocation_id)) is not None
     assert deadlines.timers.armed_at(deadlines.judge(ended.pk)) is not None
@@ -79,7 +80,7 @@ def test_a_judge_cut_short_by_a_restart_is_still_judged(monkeypatch, running):
                                                reading_since=now - timedelta(seconds=30), judged_at=None)
     deadlines.timers.clear()
 
-    deadlines.arm_from_store()
+    due.arm_from_store()
     deadlines.timers.run_due()
     later = timezone.now() + service.READ_ABANDONED
     at(monkeypatch, later)
@@ -96,7 +97,7 @@ def test_a_round_whose_ender_died_before_it_said_why_still_ends_at_its_limit(mon
     Round.objects.filter(pk=running.pk).update(ending_since=timezone.now() - timedelta(minutes=10))
     deadlines.timers.clear()
 
-    deadlines.arm_from_store()
+    due.arm_from_store()
 
     running.refresh_from_db()
     assert running.phase == service.RUNNING
@@ -117,7 +118,7 @@ def test_a_round_whose_ender_is_still_within_its_wait_is_taken_over_and_then_end
     Round.objects.filter(pk=running.pk).update(ending_since=marked)
     deadlines.timers.clear()
 
-    deadlines.arm_from_store()
+    due.arm_from_store()
     assert deadlines.timers.armed_at(deadlines.round_end(running.pk)) == (marked + service.END_ABANDONED).timestamp()
 
     at(monkeypatch, marked + service.END_ABANDONED + timedelta(seconds=1))
@@ -354,12 +355,12 @@ def test_a_slot_s_step_holds_a_wait_on_the_target_only_once_kali_the_waf_and_the
     monkeypatch.setattr(deadlines.sandbox, "advance_slot", advance)
     monkeypatch.setattr(deadlines, "followed", lambda done: None)
     *first, last = sorted(deadlines.READY_ROLES)
-    deadlines.stepped(3)
+    due.stepped(3)
     for role in first:
         deadlines.slot_said_ready(3, role)
-    deadlines.stepped(3)
+    due.stepped(3)
     deadlines.slot_said_ready(3, last)
-    deadlines.stepped(3)
+    due.stepped(3)
 
     assert waits == [0.0, 0.0, deadlines.TARGET_WAIT_SECONDS], (
         "the target sends no ready notice; once the others said ready the step waits on its ready file")

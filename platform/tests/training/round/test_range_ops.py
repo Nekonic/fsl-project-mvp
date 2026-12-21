@@ -1,9 +1,15 @@
+import threading
+
+import pytest
+
 from sandbox import service, slot_builds
+from telemetry import command_log
 from testing import fakerange
 from tests.shape import refused
 from tests.training.round.conftest import pvp, slot_build_timers_fired, keep_ready
 from training.models import Allocation, Round
 from training.round import allocation as allocations
+from training.round import lifecycle
 
 
 def build_state(number: int) -> str:
@@ -146,17 +152,76 @@ def test_emptying_the_pool_closes_every_open_allocation_before_it_deletes_the_st
         return emptying()
 
     monkeypatch.setattr(service, "empty_pool", looked_before_the_teardown)
+    behind = []
+
+    class HeldThread:
+        def __init__(self, target, args, daemon, **named):
+            self.target, self.args = target, args
+
+        def start(self):
+            behind.append((self.target, self.args))
+
+    monkeypatch.setattr(allocations.threading, "Thread", HeldThread)
 
     as_staff.delete("/api/staff/range/pool/")
     allocation.refresh_from_db()
 
-    assert before_the_teardown == [(True, slot_builds.DELETING)], (
-        "the stacks were deleted under open allocations, or their closes owed a rebuild the teardown then raced")
+    assert before_the_teardown == [(True, slot_builds.REFILLING)], (
+        "the stacks were deleted under open allocations, or the teardown took a slot its close still holds")
     assert allocation.closed_reason == "ended_by_operator" and not allocations.ready(allocation)
     ended = Round.objects.get(pk=found.pk)
     assert (ended.phase, ended.end_reason, ended.ended_by) == ("ended", "ended_by_operator", staff.username)
+    [(allocation_id, closed, holding, rebuild)] = [
+        args for target, args in behind if target is allocations.finish_closing_behind]
+    allocations.finish_closing(Allocation.objects.get(pk=allocation_id), closed, holding, rebuild)
+    assert build_state(allocation.slot) == slot_builds.DELETING, "the close returned the slot for deletion, not a rebuild"
     slot_build_timers_fired()
     assert cloud.in_slot(allocation.slot).stood is None and slot_builds.owed(service.store()) == []
+
+
+@pytest.mark.waits_for_the_range_s_logs
+def test_emptying_the_pool_closes_each_allocation_without_waiting_for_its_round_s_late_logs(
+        as_staff, cloud, allocation, learner, other, settings, monkeypatch):
+    keep_ready({})
+    found = pvp(allocation, other, learner)
+    lifecycle.start_round(found)
+    lifecycle.end_round(Round.objects.get(pk=found.pk), "time_limit")
+    settings.READ_IN_BACKGROUND, settings.LOGS_WAIT_SECONDS = True, 300
+    caught_up, paused, behind = [False], [], []
+    monkeypatch.setattr(command_log, "relayed_since", lambda slot, since: caught_up[0])
+
+    def the_logs_arrive():
+        paused.append(threading.current_thread().name)
+        caught_up[0] = True
+
+    class HeldThread:
+        def __init__(self, target, args, daemon, **named):
+            self.target, self.args = target, args
+
+        def start(self):
+            behind.append((self.target, self.args))
+
+    monkeypatch.setattr(lifecycle, "pause_for_logs", the_logs_arrive)
+    monkeypatch.setattr(allocations.threading, "Thread", HeldThread)
+
+    emptied = as_staff.delete("/api/staff/range/pool/")
+
+    assert emptied.status_code == 200, emptied.content
+    assert Allocation.objects.get(pk=allocation.pk).closed is not None
+    assert paused == [], (
+        "user-orders #242 7a: emptying the pool closed each open allocation on its own request thread and waited "
+        "there for its ended round's logs, up to CR_JUDGE_AFTER_SECONDS plus CR_LOGS_WAIT_SECONDS each")
+    assert slot_builds.held_while_closing(service.store(), allocation.slot), (
+        "the slot stays held until its close has read the round's logs")
+    assert cloud.in_slot(allocation.slot).stood is not None, "the stack was deleted before its round's logs were read"
+    [(allocation_id, closed, holding, rebuild)] = [
+        args for target, args in behind if target is allocations.finish_closing_behind]
+    allocations.finish_closing(Allocation.objects.get(pk=allocation_id), closed, holding, rebuild)
+    assert paused == [threading.current_thread().name], "the close still waits for the logs, off the request"
+    assert build_state(allocation.slot) == slot_builds.DELETING
+    slot_build_timers_fired()
+    assert cloud.in_slot(allocation.slot).stood is None and slot_builds.owed(service.store()) == [], (
+        "the close returned the slot and its stack was deleted with no rebuild")
 
 
 def test_a_learner_reaches_none_of_the_range_operations(as_learner, cloud):

@@ -14,7 +14,7 @@ if not settings.DEBUG and not os.environ.get("DJANGO_SECRET_KEY"):
 
 application = get_wsgi_application()
 
-from training.round import deadlines, notices
+from training.round import due, notices
 
-deadlines.start()
+due.start()
 notices.hear()

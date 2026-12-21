@@ -347,7 +347,7 @@ def start_round(found: Round) -> Round:
         Round.objects.filter(pk=found.pk, phase=STARTING).update(phase=CREATED)
         raise
     log.append(found.pk, "round.starting", {"started": pressed.isoformat()})
-    deadlines.arm_start_abandoned(found, pressed)
+    deadlines.arm_start_abandoned(found, pressed + START_ABANDONED)
     sandbox.connect_ahead(found.allocation)
     try:
         frozen = content.round_snapshot(found.problem, found.allocation.wargame_id)
@@ -451,16 +451,12 @@ def settle(found: Round) -> None:
                    running=attack.running(found))
 
 
-def judge_after() -> timedelta:
-    return timedelta(seconds=settings.JUDGE_AFTER_SECONDS)
-
-
 def logs_waited() -> timedelta:
     return timedelta(seconds=settings.LOGS_WAIT_SECONDS)
 
 
 def logs_wait_over(found: Round, at: datetime) -> bool:
-    return at >= found.ended + judge_after() + logs_waited()
+    return at >= found.ended + deadlines.judge_after() + logs_waited()
 
 
 def logs_caught_up(found: Round) -> bool:
@@ -485,9 +481,9 @@ def pause_for_logs() -> None:
 
 def judge_at(found: Round) -> datetime | None:
     if found.ended:
-        return found.ended + judge_after()
+        return found.ended + deadlines.judge_after()
     if found.phase == RUNNING and (is_ending(found) or (found.ends_at and found.ends_at <= timezone.now())):
-        return end_time(found) + judge_after()
+        return end_time(found) + deadlines.judge_after()
     return None
 
 
@@ -718,7 +714,7 @@ def end_reads(found: Round, wait: bool = False) -> bool:
 def judge_late(found: Round, at: datetime | None = None, logs_caught_up: bool = True) -> bool:
     at = at or timezone.now()
     if (found.ended is None or found.judged_at is not None or found.ending_since is not None
-            or at < found.ended + judge_after()):
+            or at < found.ended + deadlines.judge_after()):
         return False
     replayed = defence.versions_replayed(found)
     if not replayed and defence.range_held(found) and not logs_wait_over(found, at):

@@ -12,11 +12,8 @@ from cr import clock
 from cr.changes import Changes
 from sandbox import slot_builds
 from sandbox import service as sandbox
-from sandbox.runner import RangeUnavailable
-from training.content import checks
 from training.models import Allocation, BotRun, Round
-from training.round import allocation as allocations
-from training.round import bot_runs, lifecycle, records, retention
+from training.round import bot_runs
 from training.traffic import customers
 
 BUILD_FOLLOW_SECONDS = 5.0
@@ -27,8 +24,25 @@ GONE_POLL_SECONDS = 3.0
 GONE_WAIT_SECONDS = 300.0
 READY_ROLES = frozenset({"kali", "waf", "infra"})
 POOL_CHECK_SECONDS = 600.0
-POOL_CHECK = ("pool-check", 0)
-POOL_FILL = ("pool-fill", 0)
+ROUND_END = "round-end"
+END_LEFT = "end-left"
+BENIGN_PASS = "benign-pass"
+JUDGE = "judge"
+ABANDONED_START = "start-abandoned"
+EXPIRY = "expiry"
+RETAINED = "retention"
+CHECK_SETTLED = "check"
+CLOSE_HOLD = "close-hold"
+SLOT_BUILD = "slot-build"
+SLOT_STEP = "slot-step"
+BOT_CLOSING = "bot-closing"
+POOL_CHECKED = "pool-check"
+POOL_FILLED = "pool-fill"
+NOTICE = "notice"
+KINDS = (ROUND_END, END_LEFT, BENIGN_PASS, JUDGE, ABANDONED_START, EXPIRY, RETAINED, CHECK_SETTLED, CLOSE_HOLD,
+         SLOT_BUILD, SLOT_STEP, BOT_CLOSING, POOL_CHECKED, POOL_FILLED, NOTICE)
+POOL_CHECK = (POOL_CHECKED, 0)
+POOL_FILL = (POOL_FILLED, 0)
 
 logger = logging.getLogger(__name__)
 timers = clock.Timers(after_each=lambda: connection.close())
@@ -38,7 +52,7 @@ said_held = threading.Lock()
 notices_missed: set[int] = set()
 range_changes = Changes()
 RANGE_CHANGED = ("range",)
-SLOT_BUILD = "slot-build"
+handlers: dict[str, Callable[..., None]] = {}
 
 
 class Coalesced:
@@ -107,34 +121,34 @@ pool_fills = Coalesced("pool-fill")
 
 
 def round_end(round_id: int) -> tuple:
-    return ("round-end", round_id)
+    return (ROUND_END, round_id)
 
 
 def benign_pass(round_id: int) -> tuple:
-    return ("benign-pass", round_id)
+    return (BENIGN_PASS, round_id)
 
 
 def judge(round_id: int) -> tuple:
-    return ("judge", round_id)
+    return (JUDGE, round_id)
 
 
 def start_abandoned(round_id: int) -> tuple:
-    return ("start-abandoned", round_id)
+    return (ABANDONED_START, round_id)
 
 
 def expiry(allocation_id: int) -> tuple:
-    return ("expiry", allocation_id)
+    return (EXPIRY, allocation_id)
 
 
-RETENTION = ("retention",)
+RETENTION = (RETAINED,)
 
 
 def check_settled(allocation_id: int) -> tuple:
-    return ("check", allocation_id)
+    return (CHECK_SETTLED, allocation_id)
 
 
 def close_hold(slot: int) -> tuple:
-    return ("close-hold", slot)
+    return (CLOSE_HOLD, slot)
 
 
 def slot_build_timer(slot: int) -> tuple:
@@ -142,7 +156,7 @@ def slot_build_timer(slot: int) -> tuple:
 
 
 def bot_closing(run_id: int) -> tuple:
-    return ("bot-closing", run_id)
+    return (BOT_CLOSING, run_id)
 
 
 def slot_changes_key(slot: int | None) -> tuple:
@@ -161,12 +175,31 @@ def now() -> datetime:
     return datetime.fromtimestamp(timers.now(), UTC)
 
 
-def arm_at(key: tuple, when: datetime, work) -> None:
-    timers.arm(key, when.timestamp(), work)
+def handles(kind: str, handler: Callable[..., None]) -> None:
+    if kind not in KINDS:
+        raise LookupError(f"no timer is armed with the kind {kind!r}")
+    handlers[kind] = handler
 
 
-def stored_round(round_id: int) -> Round | None:
-    return Round.objects.select_related("allocation").filter(pk=round_id).first()
+def handler_of(kind: str) -> Callable[..., None]:
+    found = handlers.get(kind)
+    if found is None:
+        raise LookupError(f"nothing handles the kind {kind!r}: the module that does is not imported")
+    return found
+
+
+def arm(key: tuple, at: float, kind: str | None = None) -> None:
+    named = kind or key[0]
+    handler_of(named)
+    timers.arm(key, at, lambda: handler_of(named)(*key[1:]))
+
+
+def arm_at(key: tuple, when: datetime, kind: str | None = None) -> None:
+    arm(key, when.timestamp(), kind)
+
+
+def judge_after() -> timedelta:
+    return timedelta(seconds=settings.JUDGE_AFTER_SECONDS)
 
 
 def round_running(found: Round) -> None:
@@ -188,8 +221,7 @@ def arm_bot_closings(runs) -> None:
     at = now()
     for run in runs:
         if bot_runs.writing(run, at):
-            arm_at(bot_closing(run.pk), run.finished + bot_runs.CLOSING_WAIT,
-                   lambda run_id=run.pk: tell_missed_closing(run_id))
+            arm_at(bot_closing(run.pk), run.finished + bot_runs.CLOSING_WAIT)
 
 
 def tell_missed_closing(run_id: int) -> None:
@@ -202,84 +234,34 @@ def arm_round_end(found: Round) -> None:
     if found.ends_at is None:
         timers.cancel(round_end(found.pk))
         return
-    arm_at(round_end(found.pk), found.ends_at, lambda: end_at_limit(found.pk))
+    arm_at(round_end(found.pk), found.ends_at)
 
 
-def end_at_limit(round_id: int) -> None:
-    found = stored_round(round_id)
-    if found is None or found.phase != lifecycle.RUNNING or found.ends_at is None:
-        return
-    if found.ends_at > now():
-        arm_round_end(found)
-        return
-    still_running(lifecycle.end_if_due(found, at=found.ends_at))
+def arm_end_left(found: Round, at: datetime) -> None:
+    arm_at(round_end(found.pk), at, END_LEFT)
 
 
 def arm_benign_pass(found: Round, when: datetime | None = None) -> None:
     if not customers.benign_cases(found):
         return
-    arm_at(benign_pass(found.pk), when or customers.next_pass_at(found), lambda: pass_benign(found.pk))
-
-
-def pass_benign(round_id: int) -> None:
-    found = stored_round(round_id)
-    if found is None or found.phase != lifecycle.RUNNING or lifecycle.is_ending(found):
-        return
-    passed_at = now()
-    customers.catch_up(found, passed_at)
-    found = lifecycle.end_if_due(found)
-    if found.phase == lifecycle.RUNNING and not lifecycle.is_ending(found):
-        arm_benign_pass(found, max(customers.next_pass_at(found), passed_at + customers.pass_interval()))
+    arm_at(benign_pass(found.pk), when or customers.next_pass_at(found))
 
 
 def arm_judge(found: Round, when: datetime | None = None) -> None:
     if found.ended is None or found.judged_at is not None:
         return
-    arm_at(judge(found.pk), when or found.ended + lifecycle.judge_after(), lambda: judge_when_due(found.pk))
+    arm_at(judge(found.pk), when or found.ended + judge_after())
 
 
-def judge_when_due(round_id: int) -> None:
-    found = stored_round(round_id)
-    if found is None or found.ended is None or found.judged_at is not None or found.ending_since is not None:
-        return
-    if found.ended + lifecycle.judge_after() > now():
-        arm_judge(found)
-        return
-    caught_up = lifecycle.logs_caught_up(found)
-    if not caught_up and not lifecycle.logs_wait_over(found, now()):
-        arm_judge(found, now() + lifecycle.LOGS_POLL)
-        return
-    if lifecycle.judge_late(found, now(), logs_caught_up=caught_up):
-        records.keep_when_due(found)
-        records.work_out_ahead(found)
-        return
-    held = stored_round(round_id)
-    if held is None or held.judged_at is not None or held.ending_since is not None:
-        return
-    arm_judge(held, held.reading_since + lifecycle.READ_ABANDONED if held.reading_since is not None
-              else now() + lifecycle.LOGS_POLL)
-
-
-def arm_start_abandoned(found: Round, pressed: datetime) -> None:
-    arm_at(start_abandoned(found.pk), pressed + lifecycle.START_ABANDONED,
-           lambda: lifecycle.give_back_abandoned_starts(now()))
+def arm_start_abandoned(found: Round, at: datetime) -> None:
+    arm_at(start_abandoned(found.pk), at)
 
 
 def arm_expiry(held: Allocation) -> None:
     if held.closed is not None:
         timers.cancel(expiry(held.pk))
         return
-    arm_at(expiry(held.pk), held.expires_at, lambda: expire_when_due(held.pk))
-
-
-def expire_when_due(allocation_id: int) -> None:
-    held = Allocation.objects.filter(pk=allocation_id).first()
-    if held is None or held.closed is not None or held.pk in allocations.kept_open:
-        return
-    if held.expires_at > now():
-        arm_expiry(held)
-        return
-    allocations.close_allocation(held, "allocation_expired")
+    arm_at(expiry(held.pk), held.expires_at)
 
 
 def kept_open_left(allocation_id: int) -> None:
@@ -288,9 +270,10 @@ def kept_open_left(allocation_id: int) -> None:
         arm_expiry(held)
 
 
-def allocation_opened(held: Allocation) -> None:
+def allocation_opened(held: Allocation, check_grace: timedelta | None = None) -> None:
     arm_expiry(held)
-    arm_check(held)
+    if check_grace is not None:
+        arm_check(held.pk, (held.closed or held.expires_at) + check_grace)
     allocation_changed(held.pk)
 
 
@@ -300,7 +283,7 @@ def allocation_closed(held: Allocation, hold: slot_builds.SlotBuild | None) -> N
     if held.closed is not None:
         arm_retention(held.closed + retained_for())
     if hold is not None:
-        timers.arm(close_hold(hold.slot), hold.deadline, take_over_closes)
+        arm(close_hold(hold.slot), hold.deadline)
 
 
 def retained_for() -> timedelta:
@@ -310,33 +293,11 @@ def retained_for() -> timedelta:
 def arm_retention(due: datetime) -> None:
     armed = timers.armed_at(RETENTION)
     if armed is None or due.timestamp() < armed:
-        arm_at(RETENTION, due, prune_due)
+        arm_at(RETENTION, due)
 
 
-def prune_due() -> None:
-    retention.prune(now())
-    left = Allocation.objects.exclude(closed=None).order_by("closed").values_list("closed", flat=True).first()
-    if left is not None:
-        arm_retention(max(left + retained_for(), now() + timedelta(minutes=1)))
-
-
-def take_over_closes() -> None:
-    allocations.take_over_closes()
-    follow_slot_builds()
-
-
-def arm_check(held: Allocation) -> None:
-    if held.purpose != allocations.CHECK:
-        return
-    base = held.closed or held.expires_at
-    arm_at(check_settled(held.pk), base + checks.CLOSE_GRACE, lambda: settle_check(held.pk))
-
-
-def settle_check(allocation_id: int) -> None:
-    checks.settle(now())
-    held = Allocation.objects.filter(pk=allocation_id).first()
-    if held is not None and held.pk not in allocations.kept_open and checks.still_running(held.pk):
-        arm_check(held)
+def arm_check(allocation_id: int, at: datetime) -> None:
+    arm_at(check_settled(allocation_id), at)
 
 
 def follow_slot_builds() -> None:
@@ -372,7 +333,7 @@ def build_shown(held: slot_builds.SlotBuild) -> str:
 
 
 def arm_step(held: slot_builds.SlotBuild, due: float, at: float) -> None:
-    timers.arm(slot_build_timer(held.slot), due, lambda: advance_slot_build(held.slot))
+    arm(slot_build_timer(held.slot), due)
     logger.info("slot %s: next step in %.1f s, %s", held.slot, due - at, build_shown(held))
 
 
@@ -398,10 +359,6 @@ def allocation_seen(held: Allocation) -> tuple[int, ...]:
 
 def wait_for_allocation(held: Allocation, since: tuple[int, ...], seconds: float) -> bool:
     return range_changes.wait_any(allocation_keys(held), since, seconds)
-
-
-def allocation_settled(held: Allocation) -> bool:
-    return held.closed is not None and not checks.still_running(held.pk)
 
 
 def range_seen() -> int:
@@ -444,104 +401,20 @@ def followed(held: slot_builds.SlotBuild) -> None:
     else:
         timers.cancel(key)
         if held.state == slot_builds.REFILLING:
-            timers.arm(close_hold(held.slot), held.deadline, take_over_closes)
+            arm(close_hold(held.slot), held.deadline)
 
 
 def advance_slot_build(number: int) -> None:
-    slot_steps.run_here(slot_build_timer(number), lambda: stepped_and_told(number))
-
-
-def stepped_and_told(number: int) -> None:
-    timers.cancel(slot_build_timer(number))
-    try:
-        stepped(number)
-    finally:
-        slot_changed(number)
-
-
-def stepped(number: int) -> None:
-    wait, began = TARGET_WAIT_SECONDS if all_said_ready(number) else 0.0, timers.now()
-    logger.info("slot %s: a step starts, %s, holding up to %.0f s on the target", number,
-                build_shown(slot_builds.standing(sandbox.store(), number)), wait)
-    try:
-        done = sandbox.advance_slot(number, wait)
-    except Exception:
-        logger.exception("advancing the build of slot %s failed after %.2f s", number, timers.now() - began)
-        done = slot_builds.standing(sandbox.store(), number)
-        if done.running or done.state == slot_builds.DELETING:
-            arm_step(done, timers.now() + BUILD_FOLLOW_SECONDS, timers.now())
-        return
-    logger.info("slot %s: the step ended after %.2f s, %s", number, timers.now() - began, build_shown(done))
-    if done.state == slot_builds.FAILED:
-        allocations.close_failed_builds()
-    followed(done)
-    if done.state == slot_builds.IDLE:
-        fill_soon()
+    step = handler_of(SLOT_STEP)
+    slot_steps.run_here(slot_build_timer(number), lambda: step(number))
 
 
 def fill_soon() -> None:
-    pool_fills.run(POOL_FILL, filled)
-
-
-def filled() -> None:
-    try:
-        allocations.fill_pool()
-    except RangeUnavailable as unreached:
-        logger.warning("the pool fill did not reach the cloud: %s", unreached)
+    pool_fills.run(POOL_FILL, handler_of(POOL_FILLED))
 
 
 def arm_pool_check() -> None:
-    timers.arm(POOL_CHECK, timers.now() + POOL_CHECK_SECONDS, pool_checked)
-
-
-def pool_checked() -> None:
-    try:
-        filled()
-    finally:
-        arm_pool_check()
-
-
-def advance_owed() -> None:
-    for owed in slot_builds.owed(sandbox.store(), timers.now):
-        advance_slot_build(owed.slot)
-
-
-def guarded(what: str, work) -> None:
-    try:
-        work()
-    except Exception:
-        logger.exception("the startup sweep: %s failed", what)
-
-
-def arm_from_store() -> None:
-    guarded("giving back the abandoned starts", lifecycle.give_back_abandoned_starts)
-    for found in Round.objects.select_related("allocation").filter(phase=lifecycle.STARTING):
-        since = lifecycle.starting_since(found)
-        if since is not None:
-            arm_start_abandoned(found, since)
-    for found in Round.objects.select_related("allocation").filter(phase=lifecycle.RUNNING):
-        guarded(f"arming round {found.pk}", lambda found=found: arm_running(found))
-    for found in Round.objects.select_related("allocation").filter(lifecycle.reads_owed()):
-        guarded(f"reading round {found.pk} after its end",
-                lambda found=found: lifecycle.apart(found, "reading the round after its end",
-                                                    lambda one: lifecycle.end_reads(one, wait=True)))
-    for found in Round.objects.select_related("allocation").filter(phase=lifecycle.ENDED, judged_at=None,
-                                                                    ending_since=None):
-        arm_judge(found)
-    for held in Allocation.objects.filter(closed=None):
-        allocation_opened(held)
-    for held in Allocation.objects.exclude(closed=None):
-        allocation_closed(held, None)
-        arm_check(held)
-    guarded("arming the bot closings", lambda: arm_bot_closings(
-        BotRun.objects.filter(status=bot_runs.FINISHED, finished__gt=now() - bot_runs.CLOSING_WAIT)))
-    guarded("settling the checks", lambda: checks.settle(now()))
-    guarded("marking the builds whose ready notices a restart may have lost", mark_notices_missed)
-    guarded("following the slot builds", follow_slot_builds)
-    guarded("advancing the owed slot builds", advance_owed)
-    guarded("handing out the site certificate", sandbox.hand_out_certificate)
-    guarded("filling the pool", fill_soon)
-    arm_pool_check()
+    arm(POOL_CHECK, timers.now() + POOL_CHECK_SECONDS)
 
 
 def mark_notices_missed() -> None:
@@ -551,39 +424,5 @@ def mark_notices_missed() -> None:
         notices_missed.update(running)
 
 
-def arm_running(found: Round) -> None:
-    if found.ending_since is not None and not still_running(lifecycle.take_over_end(found)):
-        return
-    arm_round_end(found)
-    arm_benign_pass(found)
-    lifecycle.apart(found, "reading the round at startup", lifecycle.read_at_startup)
-
-
-def still_running(taken: Round) -> bool:
-    if taken.phase != lifecycle.RUNNING:
-        return False
-    if lifecycle.is_ending(taken):
-        arm_at(round_end(taken.pk), taken.ending_since + lifecycle.END_ABANDONED, lambda: end_left(taken.pk))
-        return False
-    return True
-
-
-def end_left(round_id: int) -> None:
-    found = stored_round(round_id)
-    if found is not None and still_running(lifecycle.take_over_end(found)):
-        arm_round_end(found)
-        arm_benign_pass(found)
-
-
-def start() -> None:
-    timers.start()
-    threading.Thread(target=swept, name="cr-startup-sweep", daemon=True).start()
-
-
-def swept() -> None:
-    try:
-        arm_from_store()
-    except Exception:
-        logger.exception("the startup sweep failed")
-    finally:
-        connection.close()
+handles(SLOT_BUILD, lambda number: advance_slot_build(number))
+handles(BOT_CLOSING, lambda run_id: tell_missed_closing(run_id))

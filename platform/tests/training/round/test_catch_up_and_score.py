@@ -12,6 +12,7 @@ from training.attack import actions as attack
 from training.attack import origins
 from training.models import Action, CustomerRequest, Origin, Round, RuleSet, RuleTest
 from training.round import deadlines
+from training.round import due
 from training.round import lifecycle as service
 from training.traffic import customers
 
@@ -49,7 +50,7 @@ def test_a_silent_attacker_still_ends_with_the_benign_schedule_fired_and_nothing
 
 def test_every_benign_case_goes_out_once_from_the_infra_box_on_a_customer_address_never_an_attack_origin(cloud,
                                                                                                          running):
-    deadlines.pass_benign(running.pk)
+    due.pass_benign(running.pk)
 
     sent = CustomerRequest.objects.filter(round=running).exclude(benign_case=None)
     attack_ips = {origin.ip for origin in running.origins.all()}
@@ -66,8 +67,8 @@ def test_every_benign_case_goes_out_once_from_the_infra_box_on_a_customer_addres
 
 
 def test_the_benign_pass_waits_its_interval(running):
-    deadlines.pass_benign(running.pk)
-    deadlines.pass_benign(running.pk)
+    due.pass_benign(running.pk)
+    due.pass_benign(running.pk)
     later = timezone.now() + timedelta(seconds=customers.BENIGN_EVERY_S + 1)
     customers.catch_up(running, later)
 
@@ -83,7 +84,7 @@ def test_spent_origins_end_the_round_only_after_one_full_benign_pass(running):
     state = service.state_of(running, timezone.now())
 
     assert state.benign_passes == 0
-    deadlines.pass_benign(running.pk)
+    due.pass_benign(running.pk)
     running.refresh_from_db()
     assert (running.phase, running.end_reason) == ("ended", "origins_spent") and customers.passes(running) == 1
 
@@ -107,7 +108,7 @@ def test_a_reload_whose_deny_covers_every_origin_spends_them_at_its_time_and_end
     from training.round import notices
 
     http = crs.WafConfig().files[3]
-    deadlines.pass_benign(running.pk)
+    due.pass_benign(running.pk)
     gateway = cloud.in_slot(running.allocation.slot).defence.gateway
     gateway.edited(http, "".join(f"deny {origin.ip};\n" for origin in running.origins.all()), reloaded=True)
 
@@ -298,7 +299,7 @@ def test_the_round_end_timer_past_the_time_limit_ends_the_round_at_its_end_time(
     Round.objects.filter(pk=running.pk).update(started=running.started - late, ends_at=running.ends_at - late)
     ends_at = Round.objects.get(pk=running.pk).ends_at
 
-    deadlines.end_at_limit(running.pk)
+    due.end_at_limit(running.pk)
     shown = as_operator.get(url(running)).json()
 
     ended = Round.objects.get(pk=running.pk)
@@ -543,7 +544,7 @@ def test_a_round_past_its_time_on_an_idle_allocation_ends_on_its_time_limit_befo
     Round.objects.filter(pk=running.pk).update(started=running.started - late, ends_at=running.ends_at - late)
     Allocation.objects.filter(pk=running.allocation_id).update(expires_at=timezone.now() - timedelta(seconds=1))
 
-    deadlines.arm_from_store()
+    due.arm_from_store()
     deadlines.timers.run_due()
 
     ended = Round.objects.get(pk=running.pk)
@@ -665,7 +666,7 @@ def test_the_startup_sweep_puts_the_round_s_addresses_back_into_an_edge_that_reb
     held = {name: set(addresses) for name, addresses in edge.sets.items()}
     edge.rebooted()
 
-    deadlines.arm_from_store()
+    due.arm_from_store()
 
     assert held["pool"] and held["spent"]
     assert edge.sets == held
@@ -675,7 +676,7 @@ def test_the_startup_sweep_after_the_round_ended_loads_nothing_into_the_edge(clo
     service.end_round(running, "ended_by_operator")
     emptied = edge_loads(cloud)
 
-    deadlines.arm_from_store()
+    due.arm_from_store()
 
     assert edge_loads(cloud) == emptied
 
@@ -719,7 +720,7 @@ def test_the_round_end_timer_ends_a_round_past_its_limit_so_the_lobby_offers_a_n
     late = running.ends_at - running.started + timedelta(minutes=5)
     Round.objects.filter(pk=running.pk).update(started=running.started - late, ends_at=running.ends_at - late)
 
-    deadlines.end_at_limit(running.pk)
+    due.end_at_limit(running.pk)
     shown = as_operator.get(f"/api/allocations/{running.allocation_id}/").json()
 
     assert [(line["round"], line["phase"]) for line in shown["rounds"]] == [(running.pk, "ended")]

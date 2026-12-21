@@ -2207,7 +2207,7 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
 
 The store stays small. A timer the platform arms when an allocation closes
 fires `CR_RETAIN_CLOSED_MINUTES` later (`prune_due` in
-`platform/training/round/deadlines.py`, armed again at every start) and deletes
+`platform/training/round/due.py`, armed again at every start) and deletes
 allocations that were closed more than `CR_RETAIN_CLOSED_MINUTES` ago, with their rounds,
 events and alerts, one per transaction, after it keeps a `RoundRecord` (the
 score) of each round that started, and deletes the records

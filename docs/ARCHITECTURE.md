@@ -209,7 +209,7 @@ range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`,
 | L5 | `scoring/*` |
 | L6 | `training/round/auth.py`, `training/content/catalog.py`, `training/content/problems.py`, `training/content/bot_catalog.py`, `training/content/wargames.py` |
 | L7 양쪽 | `training/attack/actions.py`, `training/attack/origins.py`, `training/attack/missions.py`, `training/defence/*` |
-| L8 조정 | `training/round/lifecycle.py`, `training/round/allocation.py`, `training/round/site.py`, `training/round/retention.py`, `training/traffic/customers.py`, `training/content/checks.py`, `training/content/trials.py`, `training/content/scratch.py`, `training/round/bot_runs.py`, `training/round/records.py`, `training/round/debrief.py`, `training/round/deadlines.py`, `training/round/notices.py`, `training/round/reloads.py`, `training/round/watch.py` |
+| L8 조정 | `training/round/lifecycle.py`, `training/round/allocation.py`, `training/round/site.py`, `training/round/retention.py`, `training/traffic/customers.py`, `training/content/checks.py`, `training/content/trials.py`, `training/content/scratch.py`, `training/round/bot_runs.py`, `training/round/records.py`, `training/round/debrief.py`, `training/round/deadlines.py`, `training/round/due.py`, `training/round/notices.py`, `training/round/reloads.py`, `training/round/watch.py` |
 | HTTP | `views*.py`, `serializers.py`, `urls.py`, `cr/urls.py`, `cr/handler.py`, `cr/schema.py`, `cr/settings.py`, `cr/strings.py`, `cr/wsgi.py`, `cr/slow_requests.py`, `cr/secure_cookies.py`, `cr/passwords.py`, `terminal_shell.py`, `manage.py`, `management/commands/*`, `apps.py`, 마이그레이션 |
 
 주요 규칙(번호는 테스트 이름의 번호):
@@ -326,8 +326,12 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                auth.py        PlayerTokenAuthentication, IsPlayer(side), InRound, IsOperator, OnAllocation
                player_tokens.py  플레이어 토큰 해시, 발급, 회수
                views_base.py  RoundAPIView: view마다 reads_on_demand에 적은 읽기(알림 등)만 그 요청에서 함
-               deadlines.py   타이머(cr/clock.py)를 거는 곳: 라운드 제한 시간, 정상 요청 pass, 판정, 할당 만료, 시작 버림, 닫기 보류, 점검 만료, 보관 기간, slot 만들기와 지우기, Agent 실행의 마감 소감 대기(660초). 플랫폼이 뜰 때 cr/wsgi.py가 저장소에서 다시 걺(arm_from_store).
+               deadlines.py   타이머(cr/clock.py)를 거는 곳: 라운드 제한 시간, 정상 요청 pass, 판정, 할당 만료, 시작 버림, 닫기 보류, 점검 만료, 보관 기간, slot 만들기와 지우기, Agent 실행의 마감 소감 대기(660초).
+                              타이머마다 종류(KINDS)가 있고, 그 종류를 맡은 함수가 등록되지 않았으면 걸지 않고 LookupError를 냄.
                               slot, 할당, range 전체가 바뀐 것을 알리는 곳(cr/changes.py: slot_changed, allocation_changed)
+               due.py         타이머가 울리면 하는 일: 제한 시간 종료, 정상 요청 pass, 판정, 할당 만료, 시작 버림, 닫기 보류 넘겨받기,
+                              점검 정리, 보관 기간 정리, slot 만들기 한 단계, pool 채우기. 불러올 때 종류마다 맡을 함수를 deadlines에 등록함.
+                              플랫폼이 뜰 때 cr/wsgi.py가 start()를 불러 저장소에서 타이머를 다시 걺(arm_from_store)
                watch.py       할당 스트림과 관리자 range 스트림: 바뀔 때마다 state(ready, closed, settled)를 보냄
                reloads.py     터미널 WAF reload를 받는 라운드 쪽: 버전 기록, deny 검사, 그 버전의 deny가 덮는 출발지 IP 소진,
                               정상 요청 replay(라운드마다 하나씩, scratch가 바쁘면 기다림), 실수가 나오면 이전 버전으로 되돌림
@@ -336,7 +340,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                               slot과 종류마다 하나만 돌고 하나만 기다림. 어느 알림이든 두 reload 스냅샷을 다시 읽음
                site.py(사이트 패널 프록시)  views.py(라운드, 할당, 관리자 range API)
                retention.py   닫힌 지 CR_RETAIN_CLOSED_MINUTES(기본 60분)가 지난 할당을 라운드, 이벤트, 알림과 함께 지움.
-                              지우기 전에 시작한 라운드마다 RoundRecord를 남김. 할당이 닫힐 때 거는 타이머(deadlines.prune_due,
+                              지우기 전에 시작한 라운드마다 RoundRecord를 남김. 할당이 닫힐 때 거는 타이머(due.prune_due,
                               90일 지난 RoundRecord도 지움)와 manage.py prune(drop)이 부름
                bot_runs.py    Agent 실행: 시작 때 Agent 플레이어마다 BotRun, 실행기의 수령(토큰 발급), 메모, 종료
                records.py     라운드 기록(점수 고정, 90일 보관)
@@ -531,7 +535,7 @@ sequenceDiagram
   요청은 라운드를 읽지 않음. view(`training/round/views_base.py`의 `RoundAPIView`)는 `reads_on_demand`에 적은
   읽기만 그 요청에서 함: 방어 알림과 방어 상태는 알림 수집, 공격 상태와 공격 자리의 이벤트 읽기는 명령 기록과 임무
   단계. 같은 라운드의 같은 읽기가 이미 돌고 있으면 건너뜀. 플랫폼이 뜨면 `cr/wsgi.py`가 별도 스레드에서
-  `deadlines.arm_from_store`로 진행 중인 라운드, 판정 전인 라운드, 열린 할당과 닫힌 할당, slot마다 타이머를 다시
+  `due.arm_from_store`로 진행 중인 라운드, 판정 전인 라운드, 열린 할당과 닫힌 할당, slot마다 타이머를 다시
   걸고, 그사이 시각이 지난 타이머는 바로 울림. 끝내는 쪽은 `mark_ending`(`Round.ending_since`에 대한 조건부
   `UPDATE`)으로 하나만 이기고, 다른 쪽이 끝내거나 읽는 중이면 라운드마다 받는 알림(`lifecycle.changes`)을 기다림.
 - 읽기 단계 하나가 실패해도 나머지 단계는 계속 실행됨. 제한 시간이 지난 라운드는 제한 시간 타이머가 끝내고 종료 시각은
@@ -578,7 +582,7 @@ sequenceDiagram
   알림을 보내지 않는 target에 최대 5초짜리 ssh 명령(`slot_builds.TARGET_HOLD`)을 이어 걸어 ready 파일을 0.2초마다
   모두 최대 30초 봄(`deadlines.TARGET_WAIT_SECONDS`). 명령을 걸기 전마다 slot 파일을 다시 읽고, 그사이 range가
   반납됐으면 더 기다리지 않음. 30초 안에 파일이 생기지 않으면 1초 뒤 다시 걺. 박스 하나가 `failed`면 그 할당을 닫음. 플랫폼이 뜰 때 만드는 중인 slot마다 한 번 다시 봄. 점검 할당은 만료 120초 뒤 타이머가 끝나지 않은 점검을
-  실패로 정리함(`checks.settle`), 닫힌 할당은 `CR_RETAIN_CLOSED_MINUTES` 뒤 타이머가 지움(`deadlines.prune_due`).
+  실패로 정리함(`checks.settle`), 닫힌 할당은 `CR_RETAIN_CLOSED_MINUTES` 뒤 타이머가 지움(`due.prune_due`).
 - 화면과 터미널도 아는 쪽이 알림. 할당 스트림(`/api/allocations/<a>/stream/`)과 관리자 range 스트림
   (`/api/staff/range/stream/`)은 slot의 만들기와 지우기 단계, 할당 열기와 닫기, 점검 줄 저장, 작성용 range 워게임의 새
   버전 저장이 깨움(`deadlines.slot_changed`, `deadlines.allocation_changed`, `cr/changes.py`). 로비는 range를 만드는

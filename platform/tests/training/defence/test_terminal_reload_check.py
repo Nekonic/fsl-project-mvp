@@ -14,7 +14,7 @@ from training.content import problems as content
 from training.defence import rules as service
 from training.defence import ruletest
 from training.models import Allocation, Mistake, Origin, Player, Round, RuleSet, RuleTest
-from training.round import lifecycle, reloads
+from training.round import deadlines, lifecycle, reloads
 
 SETUP, EXCLUSIONS, AFTER, HTTP, SERVER = crs.WafConfig().files
 CUSTOMER, OTHER_CUSTOMER = "73.0.0.11", "73.0.0.12"
@@ -661,7 +661,7 @@ def test_the_judge_does_not_judge_on_a_replay_that_failed_until_the_logs_wait_is
     service.record_live_waf(w1_round, service.SETUP)
     head = reloaded(w1_round, cyber_range)
     RuleSet.objects.filter(pk=head.pk).update(tested=None, same_as_tested=False)
-    ended = timezone.now() - lifecycle.judge_after() - timedelta(seconds=1)
+    ended = timezone.now() - deadlines.judge_after() - timedelta(seconds=1)
     Round.objects.filter(pk=w1_round.pk).update(phase="ended", ended=ended, ending_since=None,
                                                    end_reason="time_limit")
 
@@ -674,7 +674,7 @@ def test_the_judge_does_not_judge_on_a_replay_that_failed_until_the_logs_wait_is
     assert lifecycle.judge_late(found, timezone.now()) is False, (
         "user-orders #242 6e: versions_replayed answered True when the replay raised and the round was judged without it")
     assert Round.objects.get(pk=found.pk).judged_at is None
-    late = ended + lifecycle.judge_after() + lifecycle.logs_waited()
+    late = ended + deadlines.judge_after() + lifecycle.logs_waited()
     assert lifecycle.judge_late(found, late) is True
     assert Event.objects.get(round_id=found.pk, kind="round.judged").body == {
         "logs_caught_up": True, "versions_replayed": False}
@@ -689,7 +689,7 @@ def test_the_judge_replays_nothing_on_a_closed_range_s_slot_and_judges_at_once_s
     held.acquire()
     head = reloaded(w1_round, cyber_range, SETUP, ON)
     held.release()
-    ended = timezone.now() - lifecycle.judge_after() - timedelta(seconds=1)
+    ended = timezone.now() - deadlines.judge_after() - timedelta(seconds=1)
     Round.objects.filter(pk=w1_round.pk).update(phase="ended", ended=ended, ending_since=None,
                                                    end_reason="time_limit")
     Allocation.objects.filter(pk=w1_round.allocation_id).update(closed=timezone.now(),

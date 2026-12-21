@@ -10,6 +10,7 @@ from training.content import wargames
 from training.models import Wargame, WargameVersion
 from training.round import allocation as allocations
 from training.round import deadlines
+from training.round import due
 
 READY_RANGES = "/api/staff/wargames/{}/ready-ranges/"
 
@@ -97,7 +98,7 @@ def test_a_new_wargame_keeps_one_range_ready_once_it_passes_and_staff_can_set_it
     assert Wargame.objects.get(pk=made).ready_ranges == 1 and wargames.ready_counts()[made] == 1
     assert as_staff.put(READY_RANGES.format(made), {"count": 0}, format="json").status_code == 200
     as_staff.post("/api/staff/range/pool/")
-    deadlines.arm_from_store()
+    due.arm_from_store()
 
     assert Wargame.objects.get(pk=made).ready_ranges == 0 and made not in wargames.ready_counts()
 
@@ -322,7 +323,7 @@ def test_startup_fills_the_pool_and_arms_a_check_that_replaces_a_stale_range(db,
     keep_ready({"w1": 1})
     cloud.slots, cloud.missing = 2, {1, 2}
 
-    deadlines.arm_from_store()
+    due.arm_from_store()
 
     assert [state(number).wargame for number in (1, 2)].count("w1") == 1
     assert deadlines.timers.armed_at(deadlines.POOL_CHECK) is not None
@@ -358,7 +359,7 @@ def test_a_build_the_platform_restarted_in_the_middle_of_is_looked_at_again_soon
     service.store().put(slot_builds.SlotBuild(slot=2, state=slot_builds.BUILDING, wargame="w1",
                                               deadline=now + slot_builds.WAIT, stood=True))
 
-    deadlines.arm_from_store()
+    due.arm_from_store()
 
     assert state(2).state == slot_builds.BUILDING
     assert deadlines.timers.armed_at(deadlines.slot_build_timer(2)) == now + deadlines.READY_RETRY_SECONDS, (

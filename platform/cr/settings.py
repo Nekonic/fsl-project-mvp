@@ -137,6 +137,7 @@ LOGGING = {
     "root": {"handlers": ["stderr"], "level": "WARNING"},
     "loggers": {"training.round.lifecycle": {"level": "INFO"}, "cr.slow_requests": {"level": "INFO"},
                 "training.round.site": {"level": "INFO"}, "training.round.deadlines": {"level": "INFO"},
+                "training.round.due": {"level": "INFO"},
                 "training.round.notices": {"level": "INFO"}, "sandbox.openstack": {"level": "INFO"}},
 }
 
