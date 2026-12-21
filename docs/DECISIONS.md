@@ -19007,10 +19007,11 @@ the cost:
 | docker.service | 35.07 | 44.81 ("Starting up") | 49.15 |
 | board-up.service | 49.17 | 60.95 (first "Container ... Starting") | 77.69 |
 
-So 12.5, 9.7 and 11.8 s went by before each program printed anything. containerd had read 62.5 MB and dockerd 82.8 MB
-by then (`/proc/<pid>/io`), against binaries of 47.9 and 83.9 MB; the docker CLI and its compose plugin are 31.4 and
+So 12.7, 9.7 and 11.8 s went by between each unit's start and its program's first line. By uptime 184 s containerd had
+read 62.5 MB and dockerd 82.8 MB in all (`/proc/<pid>/io`), against binaries of 47.9 and 83.9 MB; the docker CLI and its compose plugin are 31.4 and
 66.5 MB. The units are the ones the infra VM runs, where the same gaps were 3.4 and 8.3 s on the same press. Once the
-boot was over, `cat` read the four binaries (230 MB) in 1.36 s and a cold `docker compose version` took 2.92 s:
+boot was over, with the page cache dropped, `cat` read the compose plugin (66.5 MB, 68 MiB from the disk) in 0.72 s
+and a cold `docker compose version` took 2.92 s:
 during the boot the programs were loaded by page faults of the kernel's default read-ahead, 128 KiB
 (`/sys/block/vda/queue/read_ahead_kb`), while the other three VMs booted on the same compute node.
 

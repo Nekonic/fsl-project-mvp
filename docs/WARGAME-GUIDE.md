@@ -682,7 +682,7 @@ sudo systemctl daemon-reload
 디스크가 이미 range의 target과 같은 크기입니다.
 
 워게임 1은 부팅 디스크의 read-ahead도 커널 기본값 128 KiB에서 4 MiB로 늘립니다. 128 KiB로는 range의 target이
-containerd, dockerd, docker compose 프로그램을 조금씩 나눠 읽어, 셋이 시작한 뒤 첫 로그를 찍기까지 12.5, 9.7,
+containerd, dockerd, docker compose 프로그램을 조금씩 나눠 읽어, 셋이 시작한 뒤 첫 로그를 찍기까지 12.7, 9.7,
 11.8초가 걸렸습니다. 늘린 뒤에는 1.1~1.6, 1.4~1.6, 2.2~2.7초였고, target의 부팅부터 ready 파일까지가 79~80초에서
 60~62초로 줄었습니다(2026-12-21). 워게임 2의 `w2-corp-v6`은 이 규칙 없이 구웠습니다.
 
