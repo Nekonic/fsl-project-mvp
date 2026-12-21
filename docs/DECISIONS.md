@@ -19760,7 +19760,7 @@ tests), all passed, the exported schema matched, and `front/` type-checked, buil
 files (the whole run, as `src/testing/` changed). Not run live: `bin/verify --changed --live` names no acceptance
 module, as nothing changed reaches the range.
 
-## 2026-12-21 — The harness keeps six checks, CLAUDE.md 1,420 words and memory 16 files (user-orders #245)
+## 2026-12-21 — The harness keeps six checks, CLAUDE.md 1,420 words and memory 17 files (user-orders #245)
 
 User-orders #245. The user approved it on 2026-12-20 with "3 어", the answer to question 3: "저를 움직이는 규칙을 3분의
 1로 줄입니다. CLAUDE.md의 판정 설명은 DECISIONS로 옮깁니다. 훅은 push 검사, 커밋 검사, facts 확인, 답장의 핵심 검사만
@@ -19807,14 +19807,17 @@ lets the push through with a line saying the rows were not checked; CI has no le
 `~/.cache/fsl-work/user-orders-archive.md`, which now holds the closed rows (끝남, 대체됨, 제거됨): the ledger went from
 270 lines and 23,902 words to 45 and 3,227 (25 open and standing rows), and the archive holds 226 rows. The mirror
 check that every entry here quoting the user has a row naming it is gone from `bin/orders-check` and
-`bin/release-check`. Rows 127, 133, 134 and 157, whose checks grep deleted hooks, are `대체됨(#245)`; rows 20 and 33
-check `orders-check` in pre-push instead of `orders-stop` in settings, row 159 the korean-slop line instead of a
-deleted memory file, row 250 the merged memory file. All 206 done rows pass at the pushed commit, fast and full.
+`bin/release-check`. Rows 127, 133, 134, 157 and 214, whose checks grep only deleted hook code, are `대체됨(#245)`;
+rows 204, 228 and 232 keep the clauses on what remains and say what went; rows 20 and 33 check `orders-check` in
+pre-push instead of `orders-stop` in settings, row 159 the korean-slop line instead of a deleted memory file, row 250
+the merged memory file. All 205 done rows pass with `origin/dev` read as the pushed commit's hash, fast and full; a
+dry run that passed `HEAD` instead missed rows 204, 214, 228 and 232, whose checks run `git -C` in the main checkout.
 
 **Output style** went from 59 lines and 801 words to 33 and 282; the Mermaid paragraph that contradicted the
 no-Mermaid rule and the draft-check and hook references are gone.
 
-**Memory** went from 74 files and 22,112 words (an index of 1,281) to 17 and 2,901 (an index of 210). The facts kept:
+**Memory** went from 74 files and 22,112 words (an index of 1,281) to 17, 16 notes and the index, and 2,950 words
+(an index of 210). The facts kept:
 never touch 192.168.0.100, never chown under `/opt/cr`, no attribution in commits, the bot token file, backups to
 backup-safe, Opus 5.5 at most and never Fable, the cloud addresses, and the 12-29 presentation (three files merged).
 Writing rules that repeated the korean-slop skill and process rules that repeated CLAUDE.md or this file are gone;
