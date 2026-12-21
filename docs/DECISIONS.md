@@ -19067,3 +19067,52 @@ is not the read-ahead's doing: the w2 press had kali at 95.1 s against 84.5 s on
 on `w1-board-v7` had 90.7-92.7 s. The WAF's ready mark, which waits for the site's port, came 22.5 s earlier in the median.
 `w1-board-v8` and `w1-board-v7` stay in Glance for a rollback (a new version naming one, then its check). Not run:
 acceptance on the new image; the same rule in the role images and in w2's image.
+
+## 2026-12-21 — Not kept: a press's OpenStack reads run together and once; Heat got the stack 1.3 s sooner and the w1 median moved 0.7 s (user-orders #226)
+
+**Read.** Candidate 5 of the press-time loop asked what a press reads from OpenStack before it asks Heat for the
+stack. Timed inside `cr-platform` on 12-21 09:38 UTC+9, call by call, the reads ran one after another:
+
+| step | s | calls |
+|---|---|---|
+| `seen`, before the allocation is written | 0.59-0.65 | Heat's stack list 0.52, Nova's limits and flavors |
+| `plan_slot` on a slot with no stack | 1.28-1.47 | servers 0.46-0.71, Heat's stack list 0.52, Glance's image list 0.14-0.16, the target image, the flavors |
+| `_create` | 0.84-1.11 | servers again 0.49-0.65, networks, subnets, key pairs, security groups twice |
+
+Heat answers its stack list in 0.52 s whatever the filter (tags, name or none), and Nova its server detail in
+0.32-0.62 s for 2 servers. The allocation is written 0.74-0.90 s after the press.
+
+**Tried.** `plan_slot` read the stacks and the servers together, the image check read Glance's list beside the target
+image and flavor check, `ensure_slot` handed the collector address it had read to `_create`, and `_create` read only the
+networks and the security groups, together, since the stack's parameters name no subnet and no key pair id; the LAN
+groups were read again under their lock only when one was missing. In the container, over six interleaved rounds, the
+reads of `plan_slot` and `_create` took 1.62-2.41 s (median 2.12) the old way and 0.76-0.87 s (median 0.84) the new
+way. `bin/verify --changed` was green, and a new pool test, whose fake cloud holds the stacks and servers reads until
+both have arrived, failed on the old code.
+
+**Measured** by the rule from the working branch `loop4-c5` (refresh 12-21 09:57 UTC+9, 79 s): r49-joiner, no range
+kept ready for w1 or w2, nothing else on the cloud, slot 1, each closed before the next. Before is the last set, on
+the same `w1-board-v9`. Heat's stack time is its whole-second stamp; the Nova time is the first poll that saw the
+target in `scheduling`.
+
+| | before (12-21 09:01-09:13 UTC+9) | after (12-21 10:01-10:12 UTC+9) |
+|---|---|---|
+| w1 press to ready, s | 96.06, 97.09, 96.51 (median 96.51) | 95.85, 95.16, 99.79 (median 95.85) |
+| w2 press to ready, s | 110.96 | 112.00 |
+| press to Heat's stack, s | w1 4.39, 3.77, 4.62; w2 3.67 | w1 2.70, 3.08, 3.26; w2 3.27 |
+| press to the 201, s | 6.22, 5.53, 6.37, 5.60 | 4.75, 4.80, 4.15, 4.65 |
+| press to the target in Nova's `scheduling`, s | 11.11, 10.31, 11.20, 9.60 | 10.04, 9.05, 8.91, 9.76 |
+| w1 kali ready after the press, s | 90.4, 94.5, 91.4 | 93.5, 88.6, 97.0 |
+| w1 infra ready after the press, s | 93.1, 92.6, 94.8 | 91.3, 92.4, 89.0 |
+| w1 last ready notice to ready, s | 2.97, 2.55, 1.74 | 2.27, 2.72, 2.65 |
+| stack gone after the close, s | 15.42, 16.87, 17.10, 16.82 | 16.36, 16.64, 17.33, 15.51 |
+
+Not kept: the w1 median fell 0.66 s and press to Heat's stack 1.31 s in the median, both under the rule's 3 s. A w1
+range still ends on kali or the infra, and kali's ready spread over 4.1 s in the set before and 8.4 s in the set
+after, so 1-2 s at the start does not show at the end. The VM went back to `dev` without the change (refresh 10:20, 70 s), and one w1 press there was
+ready in 98.42 s, with the 201 at 6.17 s and Heat's stack at 4.88 s. `dev` never held the change; the branch is
+deleted and its patch is kept in `~/.cache/fsl-work/backup-safe/`.
+
+The 09:57 refresh was the first to run migration 0037 (user-orders #244): it raised w1 and w2 from 0 to 1 range kept
+ready, the platform began building both at its start, and after both were set to 0 at 09:57 the pool finished the two builds and deleted them by 10:00. After
+the measurement both were set back to 1 at 10:25 and the pool built them again.
