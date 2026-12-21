@@ -123,6 +123,12 @@ interface RangeOpening {
 let rangeOpening: RangeOpening | null = null;
 const rangeOpeningSeen = new Set<() => void>();
 
+export function forgetRangeOpening(): void {
+  rangeOpening?.stop.abort();
+  rangeOpening = null;
+  rangeOpeningSeen.clear();
+}
+
 function currentOpening(): RangeOpening | null {
   return rangeOpening;
 }

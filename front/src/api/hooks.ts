@@ -132,6 +132,16 @@ type Answered = (said: unknown, asked: number) => void;
 const answeredReaders = new Map<string, Set<Answered>>();
 let readsAsked = 0;
 
+export function forgetReads(): void {
+  readsOut.forEach((read) => read.abort.abort());
+  readsThisPass.forEach((read) => read.abort.abort());
+  readsThisPass.clear();
+  readsOut.clear();
+  readsAhead.clear();
+  answeredReaders.clear();
+  readsAsked = 0;
+}
+
 function tellReaders(key: string, said: unknown, asked: number): void {
   answeredReaders.get(key)?.forEach((reader) => reader(said, asked));
 }

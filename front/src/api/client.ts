@@ -74,6 +74,11 @@ export const CSRF_HEADER = "X-CSRFToken";
 type SignedOutListener = () => void;
 const signedOutListeners = new Set<SignedOutListener>();
 
+export function forgetClientWaits(): void {
+  signedOutListeners.clear();
+  csrfRenewal = null;
+}
+
 export function onSignedOut(listener: SignedOutListener): () => void {
   signedOutListeners.add(listener);
   return () => signedOutListeners.delete(listener);

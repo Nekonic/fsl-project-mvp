@@ -141,6 +141,13 @@ export function forgetPressed(round: number): void {
   mostShown.delete(round);
 }
 
+export function forgetRoundReads(): void {
+  allocationsRead.clear();
+  roundsRead.clear();
+  pressedAt.clear();
+  mostShown.clear();
+}
+
 export function startingFrom(round: number, since?: string | null): number | null {
   const told = since ? Date.parse(since) : Number.NaN;
   const known = [told, pressedAt.get(round) ?? Number.NaN].filter((value) => !Number.isNaN(value));

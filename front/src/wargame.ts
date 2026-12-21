@@ -11,6 +11,10 @@ interface Listed {
 
 const known = new Map<string, Listed>();
 
+export function forgetWargames(): void {
+  known.clear();
+}
+
 export function wargameName(wargame: string): string {
   const name = known.get(wargame)?.name;
   return name ? `${wargame} ${name}` : wargame;

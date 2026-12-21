@@ -31,6 +31,11 @@ export interface LootRow {
 const submitted = new Map<number, LootSubmission[]>();
 const watchers = new Set<() => void>();
 
+export function forgetSubmittedLoot(): void {
+  submitted.clear();
+  watchers.clear();
+}
+
 function remember(round: number, submission: LootSubmission): void {
   submitted.set(round, [submission, ...(submitted.get(round) ?? [])]);
   watchers.forEach((watcher) => watcher());

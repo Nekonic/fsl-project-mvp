@@ -36,6 +36,13 @@ function wentBack(): void {
 
 if (typeof window !== "undefined") window.addEventListener("popstate", wentBack);
 
+export function forgetRouting(): void {
+  listeners.clear();
+  leaveGuards.clear();
+  shown = address();
+  shownPath = location.pathname;
+}
+
 export function mayLeave(): boolean {
   for (const guard of leaveGuards) {
     const warning = guard();

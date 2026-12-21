@@ -238,7 +238,7 @@ describe("Postures", () => {
   function serve(): void {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url === "/api/staff/wargames/") return json([{ id: "w1", title: "Brief title", waf_files: FILES, objectives: [] }]);
+      if (url === "/api/staff/wargames/") return json([{ id: "w1", name: "First wargame", title: "Brief title", waf_files: FILES, objectives: [] }]);
       if (url === "/api/staff/postures/") return json(stored);
       const one = new RegExp("^/api/staff/postures/(\\d+)/$").exec(url);
       if (one) return json(stored.find((posture) => posture.id === Number(one[1])));

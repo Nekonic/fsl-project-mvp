@@ -18,6 +18,12 @@ declare global {
 
 let loading: Promise<TurnstileApi> | null = null;
 
+export function forgetTurnstile(): void {
+  loading = null;
+  delete window.turnstile;
+  document.head.querySelectorAll(`script[src="${TURNSTILE_SCRIPT}"]`).forEach((script) => script.remove());
+}
+
 function loadTurnstile(): Promise<TurnstileApi> {
   if (window.turnstile) return Promise.resolve(window.turnstile);
   if (loading) return loading;

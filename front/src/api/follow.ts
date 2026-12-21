@@ -116,7 +116,7 @@ class Follower {
     if (this.heardBy()) this.open();
   }
 
-  private close(): void {
+  close(): void {
     this.source?.close();
     this.source = null;
     if (this.reopening) clearTimeout(this.reopening);
@@ -132,6 +132,14 @@ class Follower {
 
 const followers = new Map<number, Follower>();
 const settledRounds = new Set<number>();
+
+export function forgetFollowing(): void {
+  followers.forEach((follower) => follower.close());
+  followers.clear();
+  settledRounds.clear();
+  heldAllocations.forEach((held) => clearInterval(held.timer));
+  heldAllocations.clear();
+}
 
 export function settleRound(round: number): void {
   settledRounds.add(round);

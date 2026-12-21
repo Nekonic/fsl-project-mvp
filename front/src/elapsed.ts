@@ -14,6 +14,10 @@ export function forgetElapsed(key: string): void {
   firstSeen.delete(key);
 }
 
+export function forgetEveryElapsed(): void {
+  firstSeen.clear();
+}
+
 export function useElapsedSeconds(key: string | null): number {
   const [, setTick] = useState(0);
   useEffect(() => {
