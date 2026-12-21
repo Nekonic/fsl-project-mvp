@@ -1,460 +1,158 @@
 # fsl-project-mvp
 
 A training range for club members about to run the club's servers, which AI
-agents and bots attack all the time: an AI agent attacks a web app, the learner
-defends it with Suricata and ModSecurity while normal customers keep using it,
-and the platform marks, for each objective lost, whether the defence detected
-and responded. The marks are feedback for the debrief, not an evaluation:
-there is no pass or fail (2026-12-07, the user's ruling). Newcomers are the
-learners, after they have finished the club's lessons: the range is where they
-play attack and defence as in real operation, not where a newcomer starts
-(2026-12-08, the user's ruling); existing members write problems, read results and play the other
-side. A learner may take the attack seat to see how attacks come in; the
-centre is defence. The range covers web attacks. This repo is the product. It is submitted to FSL as a finished version first,
-then runs stably for a year, and after that moves, with more people, to a
-private repository (2026-11-29, the user's ruling). Work stays fast — build it,
-measure it, keep what survives, write down what did not; a Django replacement
-was built in full, measured and discarded in a day — and stable operation is
-part of the goal: what is built must keep running for a year without the
-session that built it. Scale: 1 person at once at the submission, up to 3
-before it; after it, more servers for about 10 (2026-11-29, the user's ruling).
-AI writes the code, so what was built wrong, and the structure itself, must
-stay quick to replace (the same day).
+agents and bots attack all the time: an AI agent attacks a web app, the
+learner defends it with Suricata and ModSecurity while normal customers keep
+using it, and the platform marks, for each objective lost, whether the defence
+detected and responded. The marks are feedback for the learner, not an
+evaluation: there is no pass or fail. The learners are newcomers who have
+finished the club's lessons and play attack and defence here as in real
+operation; existing members write problems, read results and play the other
+side. A learner may take the attack seat; the centre is defence. The range
+covers web attacks.
+
+This repo is the product: submitted to FSL as a finished version, run stably
+for a year, then moved to a private repository. Scale: 1 person at once at the
+submission, about 10 after it. AI writes the code, so what was built wrong
+must stay quick to replace: build it, measure it, keep what survives, write
+down what did not.
 
 ## How work runs here
 
-This session is the orchestrator. You state a goal in plain language; the
-session scopes it, runs the stages (workflows, subagents), keeps docs matching
-the code, and reports. The procedure is the `orchestrate` skill; invoke it when
-work starts.
+The session orchestrates: the user states a goal, the session scopes it, runs
+it (the `orchestrate` skill) and reports. Two review gates stop the run:
 
-Two review gates, and only these two stop the run:
+1. Before building: a short plan, and wait for approval.
+2. Before a version goes to `main`: what changed, as a table or diagram, with
+   the verification evidence, and wait for approval.
 
-1. Before building — present a short plan or spec and wait for approval.
-2. Before a version goes to `main` — present what changed, visually
-   (diagram, table, not walls of prose), with the verification evidence, and
-   wait for approval.
+Between them the session works on its own and never asks "continue?"; it stops
+only for a real blocker or a decision that changes what the product does, and
+asks about a real ambiguity in the user's own order. Deploys, test scope,
+internal names, doc tidying, slot cleanup and test accounts are decided and
+reported. A decision that is the user's goes to the chat as a choice
+(AskUserQuestion): at most three questions, each saying what is decided and
+its effect, the recommended option first with its basis. Work that does not
+wait on the answer keeps running. An Esc refuses one action, not the work:
+what it killed is started again unless the user said to stop.
 
-Between the gates the session works on its own: report progress, do not ask
-"continue?". Stop early only for a real blocker or a decision that changes what
-the product does. The code may be replaced at any time, so commits, branches,
-tags and pushes to `dev` and to working branches need no gate: push a verified
-state to `dev` as a fast-forward, keep as many branches as the work needs, and
-tag a version (`vMAJOR.MINOR.PATCH`) when a verified state is worth keeping.
-`main` holds only the best version: a tagged state that passed the final
-check of the `release` skill (its step 4), a live review round with no score
-finding and no broken finding, and a docs review that found no document out of
-step with the code, moved there as a fast-forward after gate 2. Never
-force-push `dev` or `main`. A wording finding goes to the backlog and does not
-keep the review loop going (2026-11-29). Before the tag, every known defect, wording included, is
-fixed or carries the user's own deferral quoted in the `docs/STATE.md`
-backlog; `bin/release-check` refuses the tag otherwise (2026-11-30).
+Commits, branches, tags and pushes to `dev` need no gate. `dev` moves only as
+a fast-forward that passes `bin/verify --changed`; `main` holds only the best
+version, a tag that passed the `release` skill, moved as a fast-forward after
+gate 2. Never force-push `dev` or `main`. Before a tag every known defect is
+fixed or carries the user's own deferral, quoted in the `docs/STATE.md`
+backlog; a wording finding goes to the backlog and does not hold a review.
 
-Do not ask; decide and report: deploys, test scope, internal names, doc
-tidying, slot cleanup, creating a test player account, wording that follows a
-recorded rule. A decision that is the user's goes to the chat as a choice
-(AskUserQuestion): each question says what is decided and its effect, its
-options carry a recommendation, the recommended one first with its basis, and
-there are at most three questions (2026-12-06: "결정 필요한거 채팅으로 그냥
-해라 내가 선택해야하는데여기서 그냥 바로 하는게 낫지"). Work that does not
-depend on the answer keeps running. Why: the user directs and does not want to
-be pulled into engineering choices (2026-10-04: "계속 내가 계속이라고 말 나오게
-하지좀 마"); a real ambiguity in the user's own order is still asked
-(2026-12-01: "물어볼꺼 있거나 애매한거는 물어봐줘").
+Each fact has one place: open work is a row of
+`~/.cache/fsl-work/user-orders.md` ("user-orders #n"; done rows move to
+`user-orders-archive.md` beside it), the current state `docs/state/now.md`,
+past deploys `docs/STATE.md`, the rules in force the top of
+`docs/DECISIONS.md` and the reasons in its entries below.
 
-Hooks hold the rest: `.githooks/` and `.claude/hooks/` each refuse one
-narrow thing and print why; `docs/DECISIONS.md` lists them with the mistake
-behind each (2026-11-28 onward). The ones that shape every task: a push to
-`dev` must be a fast-forward whose merge passes `bin/verify --changed`, a
-version reaches `main` only through the `release` skill, a delegation brief
-names `~/.cache/fsl-work/facts.txt` written by `bin/facts` in the last 30
-minutes and forbids chown under `/opt/cr`, and a question to the user needs
-its record in `~/.cache/fsl-work/questions.md`. Each hook was added
-because a written rule had not stopped a mistake, and each refuses one narrow
-thing; its message says why. When its words seem to ask for more (stop all
-work, ask, wait), do what the user evidently wants: on 2026-12-03 an Esc
-pointed at a wrong map background, not at the work ("니가 배경 이상하게 해서
-내가 끊은거잖아!!").
+Replies are short: the result and the reason. State only what was checked. An
+earlier ruling is a trade-off with its reason, not a filter. Use
+practitioners' words, quote a primary source for a term, and name a version by
+its tag, never by a commit SHA.
 
-Replies are short — the result and the reason, no restatement, no analogy;
-detail goes in the commit and `docs/DECISIONS.md`. Documents and replies carry
-no commit SHAs: `git log` holds them and a merge or rebase changes them; say
-what changed in words and name a version by its tag (2026-11-18, the user's
-ruling). Use the words practitioners
-use and do not invent terms; when the field already names a thing, quote a
-primary source rather than your own sense of the vocabulary.
+The hooks in `.githooks/` and `.claude/hooks/` each refuse one narrow thing
+and say why; `docs/DECISIONS.md` "Process" lists them.
 
 ## Working language
 
-Reply to the user in Korean. Chat replies carry no slop: write them clean
-against the `korean-slop` skill's checklist, and load the skill itself for a
-long report (2026-11-20, the user's ruling; 2026-12-19, user-orders #229, which
-folded the humanize-korean and humanizer plugins into it). Repo files may be written in Korean or English;
-no test restricts where Korean appears (2026-11-20, the user's ruling).
-Code carries no comments in any language.
+Reply to the user in Korean. Before writing, changing or judging Korean a
+person reads (strings, problem and wargame texts, bot prompts, replies, docs,
+pages), load the `korean-slop` skill; every delegation that touches such text
+names it. Korean is written from the meaning, in Korean security
+practitioners' usage. Repo files may be Korean or English.
 
-The product itself is Korean-only: everything a learner or operator sees in
-the console and on the learner map is Korean, and there is no English version
-or language switch. This is about the product, not the working language.
+The product is Korean-only. The console's Korean is in `strings/console.json`
+(the API sends English codes, the front end maps them) and
+`strings/server.json`. Problem and wargame texts live only in database rows
+written through the staff API; the two example wargames are export documents
+(`wargames/w<n>/wargame.json`) that `bin/cloud up` and the database tests
+(`example_wargames`) import. Test fixtures are English placeholders.
 
-The Korean the console shows lives in `strings/console.json` (bundled into
-`front/`; the API sends stable English codes and the front end maps them
-here) and `strings/server.json` (the Kibana gate page, read only by
-`cr/strings.py`). Leave them unread unless you are editing them.
-Problem text is Korean too, but it lives only in database rows,
-written through the staff API and moved between stores by its export and
-import; no seed, fixture or migration carries it, and test fixtures are English
-placeholders (`platform/testing/factories.py`). Wargame text follows the same
-rule: a wargame and its versions are database rows written through the staff
-API, and the two examples reach a store as export documents in the repo
-(`wargames/w1/wargame.json`, `wargames/w2/wargame.json`), imported by
-`bin/cloud up` into a store that holds no wargame version, live or deleted,
-and checked there; every
-database test imports the same two documents and marks them passed
-(`example_wargames` in `platform/tests/conftest.py`), so those tests read
-their Korean names and no fixture writes its own.
+## The score
 
-The committed contract is `openapi/schema.yaml`, which `bin/verify` exports
-with `manage.py spectacular`. `bots/`, `test/` and `bin/` call it by
-operationId through `bots/rest.py`, with no generated client
-(the readiness probes on `/api/auth/csrf/`, plain urllib in
-`bin/platform-rebuild` and curl in `bin/verify`, are the exceptions). Only
-`front/src/api/schema.d.ts` is generated from it (`npm run types`, in
-`bin/verify` and in the platform Dockerfile's node stage before it builds
-`front/`), and it is not committed, because the generator writes comments and
-the no-comments rule has no exception for them.
-
-Before writing, changing or judging Korean a person reads (strings, problem and wargame texts, bot prompts, chat reports, docs, artifact pages, review briefs that judge wording), load the `korean-slop` skill (`.claude/skills/korean-slop/`); every delegation that touches such text names it.
-
-Korean text is written Korean-first: from the meaning, not translated from the
-English sentence, in the usage of Korean security practitioners rather than the
-National Institute of Korean Language's norms.
-
-## How the score works
-
-The score is what the red team took: the target flips its own ground truth when an objective
-falls — for a loot objective, loot that exactly matches the round-start snapshot of
-its secret — and the result is which objectives were lost, each with two
-marks, detection and response, each O or X, on the result and the debrief; no
-learner screen shows points or a sum (2026-12-03, the user's ruling), and objectives
-carry no difficulty: the numbers are deleted from the data, the API and every
-screen (2026-12-08, user-orders #186). 판정 is whether the DB was taken; 대응 is
-whether the defence blocked it before the data left (2026-12-11, user-orders
-#193: "게임에서의 승패 판정은 DB를 털었냐가 판정이고"). So a looted objective falls
-when its data left: the end of the attack request or tool run whose kept answer
-held the submitted values, a run ending with its last request the WAF let
-through (else the end of the last attack before the submission that the WAF did
-not refuse with a 403, 429 or 503, else the submission, which is kept apart),
-and "before it fell" below means before that moment. The result lists the lost
-objectives first and then the kept ones, each in the order the wargame's
-document writes them (`objectives`). An objective's attack actions
-are every action, before it fell, from each attacker origin that sent an
-attack before it fell: a declared attack case, or an action whose alert
-survives `expect`; when no origin did, every attacker origin that sent
-anything before it fell (2026-12-03). An objective the target's `check` judges (a change
-on the target) whose change overlaps
-an action keeps that action's span instead, less the actions that started
-after the change (2026-12-12), together with every send of the
-objective's own declared case before it fell, refused or not, so the origins
-that sent its attack are its own (review r21 A1), and an action that is another
-objective's declared case (an attack request of the wargame's document whose
-`objectives` names that other objective and not this one) is never this
-objective's (review r19 A1). Detection is O when any of those
-actions drew an alert that survives `expect`; the sensor reads the plain leg
-between the range's TLS edge and the WAF, so an IDS alert on a request the WAF
-then refused counts (2026-12-11, the user's ruling: "탐지 맞지"). Response is O when, before the
-objective fell, an origin those actions came from was spent by a `deny` (a WAF
-version the defender reloaded holds an nginx `deny` that covers it, and the
-origin is spent the moment that version went live, whether or not a request
-met the deny; `limit_req` spends nothing, 2026-12-13, user-orders #210:
-"reload 순간 (추천)"), or a WAF version went live after the first
-alert of those actions, whether or not it survives `expect` (after the first
-action when none drew an alert, 2026-12-12), whose
-replay test refused none of the round's benign cases and that counted no
-mistake (2026-12-13), replayed those actions'
-own requests under fresh markers, and the WAF refused the attack among them: every replayed action with an
-alert that survives `expect`, or every replayed case attack when none has
-one, or any one when only free requests were replayed. An action `limit_req` refused live (every
-request of it the edge recorded a 429 or 503 with no upstream answer) is not replayed
-(2026-12-11); a tool run or a declared tool case is not replayed either
-(2026-11-22), and a free POST, PUT or PATCH from the edge's record is
-replayed without its body and left out of the judgement (2026-11-25). An IDS version never counts: the IDS only
-alerts. The time from the objective's first attack action to the first
-response is reported beside the marks, a number whenever response is O, in
-whole seconds rounded up and never under 1 (2026-12-03). The platform never decides whether an attack succeeded — the
-target's own stored data does. The final judge runs on a timer the end arms
-once its last reads are done, `CR_JUDGE_AFTER_SECONDS` after the end, and
-judges only once the range's logs have reached the end: a line of kali's
-command record stamped at or after the end is in Elasticsearch (the end's
-reads mark it at once, kali every 30 s, and the infra sends every line to
-the collector through one queue in the order it took them), asked again every 5 s and judged anyway
-`CR_LOGS_WAIT_SECONDS` (300) later, its `round.judged` then saying
-`logs_caught_up: false`; a range close keeps the stack as long (2026-12-16,
-user-orders #217). It first replays every WAF version reloaded in the
-terminal not yet replayed (waiting while another replay holds the scratch
-instead), checks again whether a third mistake came first, and then judges;
-until then the score is `pending` (2026-12-13). The attacker's requests it uses (the fall time, the
-free actions, the replay's list and the actions `limit_req` refused, the
-mission steps and the traffic view) come from the edge's record: the edge on
-the infra VM ends the sites' TLS and passes every request to the WAF, so it
-sees each one with the WAF's answer, and it records every request it passes
-or answers itself with that answer and the site's own status, which the WAF
-names in `X-Upstream-Status`, in `logs-edge-<slot>`, an index the defender's
-Kibana does not show. Nothing in the platform reads the WAF's access or error
-log; they reach the defender's Kibana. ModSecurity's audit records and
-Suricata's alerts stay the alerts (2026-12-13, user-orders #210: "WAF로그를
-왜읽어? 읽으면 안돼", and after the capture-point map "edge 로그 (추천)").
-
-An alert survives `expect` when its signature does not also fire on benign
-traffic and, where the case names a substring its signature should match,
-mentions it; so an action with no `expect`, a free action among them, is
-detected only by an alert whose signature no benign request drew. The
-edge's record of a request the WAF refused itself with a 403 (a `deny`; a
-request ModSecurity refused has its audit record) is no alert: it stays in
-the alert list, and the WAF's access line of it in Kibana, but counts neither
-for detection nor as the first alert (2026-12-12); nginx's own 400 for a
-request it could not parse, at the WAF or the edge, is one (2026-11-16). A
-free action (a request, tool run, command or site-pane request with no
-declared case, or a request in the edge's record from one of the round's
-attacker origins, current or spent, that no marker of an action sent from
-that same origin names) is attributed to objectives by its origin like a case, and
-the result page counts it apart under `free_actions`.
-
-There is no per-case TP, FP, FN, TN score and no screen shows one (2026-11-29, the
-user's ruling). The benign cases still matter: after each WAF version the
-defender reloads goes live, the platform replays every benign case of the
-round and the attacker's requests against it in the background, and a
-version whose replay refused a benign case (or a benign case with no
-recording) earns no response. The reload itself is plain nginx: it goes live
-and the terminal prints only nginx's own output, no list of requests and no
-mistake count; the defender learns what it refused from the logs, as in real
-operation (2026-12-06, the user's ruling: "실전에서 뭐뭐떄문에 안됐다는건 나중에
-전화오고 로그로 그때 아는거지"). The platform then tests the live version by
-the mistake rule below, and when the test counts a mistake it puts the
-previous version's files back on the WAF and reloads nginx, as long as the
-WAF still runs the failed version's files, the defender has not reloaded
-since and the round runs, logged as `rule.rolled_back`; the put-back is the platform's own write, never a
-defender version, a mistake or a response, and the terminal shows nothing of
-it (2026-12-13, user-orders #210: "reload를 해서 실패하면 자동으로 이전 꺼로
-백업"). nginx's own `nginx -t` in the wrapper keeps files it rejects from going
-live, so nothing is put back for those. The one refusal for what the files would
-block is a `limit_req` below the wargame's floor, refused before it goes live,
-naming the floor, counting nothing. Apart from it the reload wrappers refuse,
-counting nothing, a change that would blind the platform's own records: on the
-WAF a defence file that sets what nginx or ModSecurity logs or the client
-address they log (`access_log`, `log_format`, `error_log`, `set_real_ip_from`,
-`SecAuditLog`, `ctl:audit` and the like), includes another file, or is not a
-regular file; on the sensor a rule with `config: logging`. A reloaded version
-that holds such a change anyway is put back to the previous one and logged as
-`rule.refused` (2026-11-22). Otherwise an IDS reload goes live with no test, no
-replay and no warning. The
-console has no rule pane and the API no rule test call; the terminal and
-Kibana are where the defender works (2026-12-06).
-
-Every round's WAF starts in `DetectionOnly`, unless the problem's staff posture
-sets `SecRuleEngine` itself: CRS logs and alerts, so detection works, but
-refuses nothing until the defender sets `SecRuleEngine On` in
-`crs-setup.conf`; nginx `deny` and `limit_req` refuse in either mode. A human
-defender's mistakes are counted (2026-11-29, the user's ruling) when a WAF
-version of theirs reloaded in the terminal goes live, never read from the WAF
-log (2026-12-13, user-orders #210: "WAF로그를 왜읽어? 읽으면 안돼"): the
-version counts one when its nginx `deny`, or its ModSecurity `@ipMatch` while
-the engine is On, covers a customer address (the customers' program,
-`sandbox/customers.py`), checked as soon as the version is recorded, or when
-it can refuse (the last `SecRuleEngine` On or none named, `ctl:ruleEngine=On`,
-or an nginx `deny`, `limit_req`, `limit_conn` or `return`) and its replay of
-the round's benign recordings got a 400 or 403 the WAF made (a 429 or 503
-counts nothing); one per version, at the moment it went live (the user,
-2026-12-13: "바로 차단하는 모드에서는 WAF에서 테스트 전에 목업 날린거에서 죽으면
-바로 깎이고, … 바로 차단 아니면 deny IP 기준이지"); the round's starting
-version, the platform's own writes, a reload that leaves the files as they
-were, attackers, crawlers and an IDS change never count (2026-12-06, "실제
-고객이 막혔을 때"). A mistake found late still counts at that moment: the end's
-reads check every terminal version again and the judge checks again after
-its replays. The customers replay the round's benign requests (`benign_requests` in
-the wargame's data), so a wargame that lists none has no customers and counts
-no mistakes (2026-12-09, user-orders #187); w1 and w2 both list theirs, w2
-its seven `corp-normal-*` (user-orders #189). The third mistake ends
-the round as `defender_failed` (방어 실패), and `scoring/` records every
-objective not yet lost as lost without a response, marked `penalty`, with
-no weight. A penalty loss is the platform's rule, not
-the target's ground truth, and the score and
-debrief say so. An AI defender is never counted.
+For each objective the result shows three facts as O/X, with no points and no
+sum: lost, detected, responded. Lost is decided by the target's own judge
+files, never by the platform's belief about an attack. Detected: an attack
+action before the fall drew an alert that survives `expect`. Responded: before
+the fall, a `deny` in a WAF version the defender reloaded spent an origin
+those actions came from, or the WAF refused one of their requests live, read
+from the edge's record. An IDS version never responds. A human defender's WAF
+version that refuses a customer counts a mistake and is put back; the third
+ends the round as `defender_failed`, and every objective not yet lost is a
+`penalty` loss, shown as the platform's rule. The rules in full are "Scoring"
+and "Defence" at the top of `docs/DECISIONS.md`.
 
 ## What must not break
 
-- `test/` stays green, in particular attack cases draw alerts that survive
-  `expect`, and benign cases pass the rule test of the round's own rules —
-  attacks detected, benign traffic passes. That is the hypothesis.
-- The benign requests of the example wargames stay (`benign_requests` in
-  `wargames/w1/wargame.json` and `wargames/w2/wargame.json`, held by
-  `test_every_example_wargame_keeps_its_benign_cases`); deleting them lets a
-  rule that blocks everything pass its rule test and makes the platform
-  pointless.
-- The target decides whether it was beaten; never mark an objective from the
-  platform's own belief about an attack. The one exception is the
-  `defender_failed` penalty, a rule of the game recorded with `penalty` set and
-  shown as such, never as the attacker's achievement. The objective layer's value is that
-  its ground truth is orthogonal to the detector.
-- The isolation seams hold (paths under `platform/`):
-  `telemetry/elastic.py` is the only file that knows Elasticsearch, the
-  ingest pipeline and the edge's request record (`logs-edge-<slot>`, the
-  attacker requests the judge keeps) included, and nothing in the platform
-  reads the WAF's access or error log: only `sandbox/kibana.py` names them,
-  for the defender's Kibana views (`platform/tests/seams/test_waf_log_unread.py`);
-  `sandbox/suricata.py` the only one that knows the
-  Suricata process (rule file, `-T`, the offline `-r` run, reload, packet
-  capture); `sandbox/crs.py` the only one that knows the CRS/ModSecurity
-  configuration, the nginx reload and the scratch test instance;
-  `sandbox/kibana.py` the only one that knows the Kibana API;
-  `sandbox/openstack.py` the only one that knows the OpenStack API and the
-  only one that reads the stack's live wiring the learner map draws from
-  Neutron (`sandbox/wiring.py` parses it,
-  `sandbox/topology.py` names it for the learner, filtered by side);
-  `sandbox/edge.py` the only one that writes the infra router's nftables
-  `pool` and `spent` sets and hands its edge the sites' certificate
-  (`edge-certificate`); `sandbox/jump.py` the only one that knows the
-  platform sshd's jump grants and the per-player key in a box account's
-  `authorized_keys`; `sandbox/attacker.py` the only one that knows the
-  attacker box (origins, `set-origin`, `set-peer`, the audit records of its commands, the tool
-  image, stopping runs); `sandbox/vpn.py` the only one that knows WireGuard
-  (key pairs, the profile text, the UDP relay's port map);
-  `sandbox/customers.py` the only one that knows the
-  customers' box (`cr-customers.service`, the `cr-users` account, the
-  customer addresses); `sandbox/notices.py` the only one that knows the
-  boxes' notice line (`cr_notice`, its form and the port 5141 it arrives
-  on); and `scoring/loot.py` (the judge file
-  `/opt/range/reset`) and `scoring/effect.py` (`/opt/range/check`) the only
-  ones that read the target's ground truth. Keep them the only ones, so one part can be replaced the same day. `platform/tests/seams/test_isolation_seams.py`
-  holds one pattern per seam (packet capture, the nftables sets, the node
-  names `cr-kali`, `cr-waf`, `cr-infra`, `cr-target` and the log index
-  patterns among them), scans `platform/`, `front/src`, `bots/`, `test/` and
-  `bin/`, and holds the closed list of exceptions below; it fails when the
-  two lists differ.
-  Known exceptions in code today; do not add more:
-  `cr/config.py` holds the defaults the seams are handed (the CRS exclusion
-  files and the nginx reload for `sandbox/crs.py`, the node names for
-  `sandbox/attacker.py`, the log index pattern); the
-  acceptance driver `test/plays.py` writes CRS rule text into the WAF
-  files over the WAF terminal; the acceptance
-  checks of Elasticsearch's own set-up, `test/test_event_time.py`,
-  `test/test_geoip_durable.py`, `test/test_origin_placement.py` and
-  `test/test_waf_geolocation.py`, read Elasticsearch directly, and
-  `test/test_event_time.py` searches the log index pattern; the
-  acceptance check of the objectives, `test/shared_rounds.py`, reads the
-  target's ground truth to hold the score against it; in the common range
-  `deploy/range/topology.yaml` the sensor device
-  `cr-ids` names the rule file and reload command `sandbox/suricata.py` is
-  handed, and the WAF device `cr-waf` the `files:` and nginx reload
-  `sandbox/crs.py` is handed; `platform/nginx.conf` names the Kibana API
-  routes it refuses, hands every other API call inside a space to the
-  `kibana-gate` view and answers Kibana's `api/spaces/space` lookup itself;
-  `platform/entrypoint.sh` starts `vm-terminal.sh cr-kali attack`,
-  `vm-terminal.sh cr-waf defence` and `vm-terminal.sh cr-infra ids` and
-  creates the jump host's `authorized_keys`;
-  `deploy/roles/infra/edge.nft` declares the `pool` and `spent` sets
-  `sandbox/edge.py` fills; `front/src/panes/Kibana.tsx`
-  presets Kibana's localStorage keys. `docs/ARCHITECTURE.md` keeps the table.
-- The dependency graph holds: `platform/tests/seams/test_imports.py` checks
-  the layers and import rules of the design (`domain/` imports only the
-  standard library; a seam imports no Django and no unit; `attack` and
-  `defence` never import each other; only `scoring/` appends
-  `objective.lost`; across a unit or training-part boundary only that part's
-  surface modules (`SURFACES` there) or a lower layer's models), by AST and
-  over model foreign keys and migration dependencies. A new module under
-  `platform/` must be given a layer there.
+- `test/` stays green: attack cases draw alerts that survive `expect`, and
+  benign cases pass the rule test of the round's own rules.
+- The example wargames keep their `benign_requests`
+  (`test_every_example_wargame_keeps_its_benign_cases`); without them a rule
+  that blocks everything passes.
+- The target decides whether it was beaten; the `defender_failed` penalty is
+  the one exception, recorded with `penalty` set.
+- Tests and benign cases are read-only: a change that seems to need one
+  weakened is a finding to report, not a step to take.
+- The isolation seams hold: each outside system is known by one file, so
+  one part can be replaced the same day. The owners and the closed list of
+  exceptions are the 격리 경계 table of `docs/ARCHITECTURE.md`, which
+  `platform/tests/seams/test_isolation_seams.py` reads; add no exception.
+  Nothing in the platform reads the WAF's access or error log
+  (`platform/tests/seams/test_waf_log_unread.py`).
+- The dependency graph holds (`platform/tests/seams/test_imports.py`); a new
+  module under `platform/` is given a layer there.
 - Fixed by the user: OpenStack, Docker, Suricata, nginx, Elasticsearch.
   Everything else may be replaced if it shrinks the project without breaking
   the above.
-- Every UI action is a REST API first: there is one attack API and one
-  defence API, and every client builds its calls from the committed
-  `openapi/schema.yaml`: `bots/`, `test/` and `bin/` through `bots/rest.py`,
-  `front/` through the types generated from it. A bot
-  player reaches exactly what a human player reaches, under the same permission
-  class — this is what lets an agent take the human's place. `front/`,
+- Every UI action is a REST API first: one attack API and one defence API in
+  `openapi/schema.yaml`, called by operationId through `bots/rest.py` or the
+  front's generated types, and a bot player reaches exactly what a human
+  reaches under the same permission class. `front/`,
   `bots/`, `test/` and `bin/` never import `platform/`, except that
   `bin/platform-rebuild` loads `platform/sandbox/cloud_config.py` by its path
   (`PLATFORM_LOADS_ALLOWED` in `platform/tests/seams/test_imports.py`).
 
 ## Verifying
 
-Run only what a change needs: `bin/verify --changed` (the tests the change
-reaches, `--live` for the acceptance modules it reaches) while working and
-before a push. The final check is the `release` skill's step 4
-(`bin/verify --fast`, then acceptance in groups under an hour each).
-`bin/verify --fast`, the full `bin/verify` and `bin/acceptance` without
-`--only` refuse to start unless `CR_FINAL_CHECK=1`, set by hand only after a
-review round found nothing; the CI workflow `tests` sets it for its own
-`bin/verify --fast` on every push to `dev`. A run past an
-hour stops and prints "1시간 초과: 오류로 보고 원인을 찾을 것". Why: full
-runs after every small fix took whole days (the user, 2026-11-27: "제일 느린걸
-왜 계속 조그마한 일에도 하는거냐"); a change that reaches no test needs no run.
+Run only what a change needs: `bin/verify --changed` while working and before
+a push (`--live` adds the acceptance modules it reaches). The final check is
+the `release` skill's step 4. `bin/verify --fast`, the full `bin/verify` and
+`bin/acceptance` without `--only` refuse to start unless `CR_FINAL_CHECK=1`,
+set by hand only after a review round found nothing; CI sets it for its own
+`bin/verify --fast` on every push to `dev`. A run past an hour stops and
+prints "1시간 초과: 오류로 보고 원인을 찾을 것".
 
 ## Gotchas
 
-- `platform/` is not a package — `platform` is a stdlib name; never add
-  `platform/__init__.py`. Run Python with `platform/` as the working directory
-  (same for `test/`).
-- No comments or docstrings in code (Python, shell, TS/TSX/JS), in
-  `platform/`, `front/src`, `bots/`, `bin/`, `test/`, `deploy/` and
-  `wargames/` alike; name things so the code says what it does. Why: an
-  AI reading a comment guesses the logic from it or passes over the part
-  that matters, instead of reading the code (the user, 2026-12-04).
-  Exceptions: `deploy/suricata/rules/`, where a commented-out rule is how a
-  rule is disabled, the header Django writes into generated migrations, and
-  a script's shebang. YAML data and config files may carry comments
-  (`platform/training/traffic/customers.yaml`,
-  `deploy/openstack/cloud.example.yaml`).
-  `platform/tests/seams/test_no_comments.py` scans Python (comment tokens
-  and docstrings), shell (trailing comments and Python fed to a heredoc
-  included) and TS/TSX/JS.
+- `platform/` is not a package (`platform` is a stdlib name); never add
+  `platform/__init__.py`. Run Python with `platform/` as the working
+  directory (same for `test/`).
+- No comments or docstrings in code under `platform/`, `front/src`, `bots/`,
+  `bin/`, `test/`, `deploy/` and `wargames/`: an AI reading a comment guesses
+  the logic from it instead of reading the code. Exceptions:
+  `deploy/suricata/rules/`, Django's migration header, a shebang, YAML
+  comments (`platform/tests/seams/test_no_comments.py`).
 - `platform/domain/` is the pure core: the game rules as functions over
-  frozen dataclasses, tested by `platform/tests/domain/` with no Django in the
-  process. Services raise `cr/errors.py` domain errors and never build
-  responses; `cr/handler.py` maps them to the one error shape.
-- The target has no public address and no published port; attack cases are
-  fired from the attacker box inside the range (`training/attack/cases.py`),
-  benign cases from the customers' program on the infra VM
-  (`sandbox/customers.py`). A learner reaches the target site from their own PC only
-  through the round's kali: the account's WireGuard profile, attached to the
-  human attack seat while its round runs, or the SSH config the access page
-  shows; that traffic leaves kali under its current origin and is counted as
-  the attacker's (DECISIONS 2026-11-24).
-  The product runs only on OpenStack: the range is one Heat stack per allocation
-  (`cr-slot-<n>`: the VMs kali, waf, infra and target on the stack's own
-  Neutron LANs; kali, waf and infra boot from role images baked from
-  `deploy/roles/` into Glance by `bin/bake`, the target from the wargame's own image,
-  `image` in its stored document, baked by `docs/WARGAME-GUIDE.md`), built when a learner presses a wargame with no ready range of it
-  and deleted when the allocation closes; the wargame row's `ready_ranges`,
-  which staff set on 워게임 관리, keeps that many ready per wargame (0 by
-  default), built again after a close only for a wargame short of its count
-  (`docs/DECISIONS.md` 2026-12-09, 2026-12-19, user-orders #239); `<n>` is
-  the reused stack number (`docs/ARCHITECTURE.md` glossary), and the platform
-  VM runs the shared control plane from `compose.yaml`. Bring-up
-  pulls prebuilt images from GHCR (built by `.github/workflows/images.yml` on
-  push to `dev`): `docker compose pull && docker compose up -d` starts the
-  control plane (it registers the Elasticsearch ingest pipeline; no service
-  holds the Docker socket; the `bots` service claims bot runs over the REST
-  API and launches one Claude Code child per run, `bots/README.md`). The
-  `platform` container's one process holds every timer (`cr/clock.py`, armed
-  by `training/round/deadlines.py` and armed again from the store at start:
-  round ends, the benign passes, the judge, allocation expiry, slot builds and
-  deletes) and hears the boxes' notices; there is no `refill` service and no
-  loop that reads the rounds (2026-12-13, user-orders #210). Local development runs the unit tests, not
-  the range. The `build:` keys stay because the CI build test checks them.
-  How to deploy (refresh, plain `up`, `--replace`) is the `deploy` skill;
-  the whole cloud side comes up with `uv run bin/cloud init` (admin, once)
-  and `uv run bin/cloud up` from `deploy/openstack/cloud.yaml`, the one file
-  of cloud-specific values (no secrets; init writes it from
-  `cloud.example.yaml`), signing in with the `~/.config/openstack/clouds.yaml`
-  entry it names; the cloud holds the stock Ubuntu 24.04 cloud image, uploaded
-  as is, and the three role images `compute.images` names (`cr-<role>-bake1`
-  by default). OpenStack procedures are in
-  `docs/OPENSTACK.md`.
-  `README.md` has the ports, `docs/ARCHITECTURE.md` the file map and the isolation seams,
-  `docs/specs/` the historical 2026-11-19 design. Each fact has one place:
-  open work is a row of `~/.cache/fsl-work/user-orders.md` (documents name it
-  "user-orders #n"), the current state `docs/state/now.md`, past deploys the
-  table in `docs/STATE.md`, the rules in force the top of `docs/DECISIONS.md`;
-  `README.md` and `docs/ARCHITECTURE.md` point to a rule there rather than
-  restate it.
+  frozen dataclasses, tested with no Django in the process. Services raise
+  `cr/errors.py` errors; `cr/handler.py` maps them to the one error shape.
+- The target has no public address. Attack cases go from the attacker box,
+  benign cases from the customers' program on the infra VM; a learner reaches
+  the target only through the round's kali (WireGuard or SSH), and that
+  traffic counts as the attacker's.
+- The product runs only on OpenStack: one Heat stack per allocation
+  (`cr-slot-<n>`: kali, waf, infra, target), built when a learner presses a
+  wargame with no ready range; a wargame's `ready_ranges` (1 by default, 0
+  allowed) keeps that many ready. The platform VM runs `compose.yaml`; its one
+  `platform` process holds every timer. Deploying is the `deploy` skill, the
+  cloud `docs/OPENSTACK.md`, the layout `docs/ARCHITECTURE.md`. Local
+  development runs the unit tests, not the range.
+- The secret files under `/opt/cr` on the platform VM belong to uid 10001; a
+  chown there stops the platform reading them.
+- Stop a process by its PID, never by `pgrep -f`, `pkill -f` or its name:
+  other sessions' processes share this host.
+- A running workflow's agents take no SendMessage (a copy starts and races
+  the first); to change one, stop the workflow and run it again.

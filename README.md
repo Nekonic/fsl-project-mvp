@@ -364,8 +364,8 @@ git config core.hooksPath .githooks
 | `CR_FINAL_CHECK=1 bin/verify --fast` | 단위 테스트와 API 테스트 전체. 리뷰에서 결함이 0건일 때 한 번 |
 | `CR_FINAL_CHECK=1 bin/acceptance --only <group>` | 플랫폼 VM에서 acceptance(`test/`)를 1시간 안에 끝나는 묶음으로 나눠 돌림. 주소 기본값은 `http://localhost:8000`([test/README.md](test/README.md)) |
 
-git hook과 CI가 막는 것, `CR_FINAL_CHECK` 규칙, `main`에 올리기 전의 최종 검사는 [CLAUDE.md](CLAUDE.md)의
-"How work runs here"와 "Verifying"에 있습니다.
+`CR_FINAL_CHECK` 규칙과 `main`에 올리기 전의 최종 검사는 [CLAUDE.md](CLAUDE.md) "Verifying"에, git hook이 막는 것은
+[docs/DECISIONS.md](docs/DECISIONS.md) 맨 위 "Process"에 있습니다.
 
 - `bin/verify`는 먼저 `openapi/schema.yaml`을 다시 내보내(`manage.py spectacular`) 저장된 파일과 비교합니다. 다르면
   내보낸 스키마를 파일에 써 두고 실패로 끝나므로, 그 파일을 바뀐 코드와 함께 커밋하고 다시 돌립니다.
@@ -424,7 +424,7 @@ npm run layout
 ## 문서
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): 구성, 라운드 흐름, 매치업과 문제, API, 점수, 출발지 IP 소진, 보안, 코드 구조
-- [CLAUDE.md](CLAUDE.md): 점수 정의("How the score works")와 작업 규칙
+- [CLAUDE.md](CLAUDE.md): 지켜야 할 것과 작업 규칙. 점수 정의는 [docs/DECISIONS.md](docs/DECISIONS.md) 맨 위 "Scoring"과 "Defence"
 - [docs/OPENSTACK.md](docs/OPENSTACK.md): 클라우드 준비, 역할 이미지 굽기, 플랫폼 VM 운영
 - [docs/WARGAME-GUIDE.md](docs/WARGAME-GUIDE.md): 워게임 만들기. target 이미지부터 워게임 관리 화면, 점검, 문제, 직접 해보기, 막힐 때까지
 - [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md): 테스트 케이스가 흉내 내는 공격자와 range의 한계

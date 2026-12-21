@@ -71,7 +71,7 @@ def test_no_platform_code_writes_an_alert_s_engine_code_into_one_line_with_its_s
     assert joined == {}, (
         "user-orders #221: the check sent 'ids 9000201 WordPress …' as one string, so the console printed the API's "
         "lowercase engine code. An alert leaves the platform as engine, rule, signature and count, and the front end "
-        "names the engine (CLAUDE.md: the API sends stable English codes and the front end maps them)")
+        "names the engine (CLAUDE.md: the API sends English codes and the front end maps them)")
 
 
 def test_the_scan_finds_the_line_that_once_sent_the_engine_code_as_display_text():

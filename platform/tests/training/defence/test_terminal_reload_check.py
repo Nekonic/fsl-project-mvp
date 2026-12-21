@@ -299,7 +299,7 @@ def test_a_version_that_goes_back_to_earlier_files_counts_its_own_mistake(w1_rou
 
     assert (first.version, middle.version, back.version, first.sha) == (2, 3, 4, back.sha)
     assert [made.version for made in Mistake.objects.filter(round=w1_round)] == [first.version, back.version], (
-        "CLAUDE.md: one per version")
+        "DECISIONS Defence: a version counts one mistake at most")
 
 
 def test_the_third_mistake_ends_the_round_as_defender_failed_and_no_fourth_is_counted(as_defender, w1_round,

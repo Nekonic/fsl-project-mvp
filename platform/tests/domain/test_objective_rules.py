@@ -32,7 +32,7 @@ def test_a_defender_failed_penalty_loss_is_neither_detected_nor_answered_whateve
 
     assert lost.penalty
     assert (lost.detected, lost.responded, lost.response_seconds, lost.response) == (False, False, None, None), (
-        "CLAUDE.md: the third mistake records every objective not yet lost as lost without a response, marked "
+        "DECISIONS Scoring: the third mistake records every objective not yet lost as lost without a response, marked "
         "penalty; it is the platform's rule, not the attacker's achievement")
     assert (lost.window_actions, lost.window_origins, lost.attributed_marker, lost.detection_ids,
             lost.first_action_at) == (0, (), None, (), None)
@@ -71,7 +71,7 @@ def test_a_benign_request_overlapping_a_change_is_not_one_of_its_attack_actions(
 
     assert (lost.window_actions, lost.window_origins, lost.attributed_marker, lost.detected, lost.responded) == (
         1, (ATTACKER,), "m-overwrite", False, False), (
-        "CLAUDE.md: an objective's attack actions come from the round's attacker origins; a customer's benign "
+        "DECISIONS Scoring: an objective's attack actions come from the round's attacker origins; a customer's benign "
         "request, its alert and its refusal are never one of them, even when it lands on the change")
 
 

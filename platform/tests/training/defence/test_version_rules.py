@@ -13,4 +13,4 @@ def test_a_staff_posture_that_sets_secruleengine_on_keeps_it_on(w1_round, cyber_
     [first] = service.versions(w1_round, "waf")
     assert (first.source, first.files[SETUP]) == ("setup", turned_on)
     assert crs.rule_engine(cyber_range.gateway.files) == "On", (
-        "CLAUDE.md: every round's WAF starts in DetectionOnly, unless the staff posture sets SecRuleEngine itself")
+        "DECISIONS Defence: every round's WAF starts in DetectionOnly unless the problem's staff posture sets the mode")

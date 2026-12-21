@@ -1,6 +1,6 @@
 # Orchestrate reference
 
-Detail pulled out of `CLAUDE.md` and this skill's hot path. Read it when a
+Detail kept out of `CLAUDE.md` and this skill's hot path. Read it when a
 change touches the verify modes or the substrate seams.
 
 ## The verify modes
@@ -51,14 +51,9 @@ change to `bin/`, `deploy/`, a template or a test selects a handful.
 Each is the only file allowed to know its thing; keeping them the only ones is
 what lets a piece be swapped without touching the rest.
 
-The list of seams and their owners is in `CLAUDE.md` ("What must not break")
-and in the 격리 경계 table of `docs/ARCHITECTURE.md`; it is not copied here,
-so it cannot drift.
-
-Known exceptions in code today are listed in `CLAUDE.md` and in the isolation
-seams table of `docs/ARCHITECTURE.md`, which also has the declaration/substrate
-seam. `platform/tests/seams/test_isolation_seams.py` scans `platform/`, `front/src`, `bots/`, `test/` and `bin/` for each
-seam's marker strings and fails on a file outside the owner and its listed
-exceptions; the wiring read has no row there.
-The `expect`/`corroborated` rule is in `CLAUDE.md` ("How the score works");
-it is not copied here, so it cannot drift.
+The seams, their owners and the closed list of exceptions are the 격리 경계
+table of `docs/ARCHITECTURE.md`; it is not copied here, so it cannot drift.
+`platform/tests/seams/test_isolation_seams.py` reads that table and scans
+`platform/`, `front/src`, `bots/`, `test/` and `bin/` for each seam's marker
+strings, failing on a file outside the owner and its listed exceptions.
+The `expect` rule is in the Scoring rules at the top of `docs/DECISIONS.md`.

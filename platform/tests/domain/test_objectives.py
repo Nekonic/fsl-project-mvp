@@ -205,7 +205,8 @@ def test_an_ids_alert_marked_blocked_is_no_refusal():
     found = scored([with_refusal(free("a-dump", 0, ORIGIN_A), 5, status=400)], [blocked])
 
     assert (found.detected, found.responded) == (True, False), (
-        "CLAUDE.md: the IDS only alerts, so its blocked flag never makes the WAF's 400 ModSecurity's refusal")
+        "DECISIONS Scoring: an IDS alert never counts as a response, so its blocked flag never makes the WAF's "
+        "400 ModSecurity's refusal")
 
 
 def test_a_400_the_waf_made_is_a_refusal_when_modsecurity_s_audit_record_of_that_request_says_it_refused():

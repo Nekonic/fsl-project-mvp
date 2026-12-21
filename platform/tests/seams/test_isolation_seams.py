@@ -95,27 +95,28 @@ EXCEPTIONS = {
 CODE_ONLY = {CRS: r"\bSecRuleEngine\b"}
 PROSE = ".md"
 OUTSIDE_THE_SCAN = {"deploy/range/topology.yaml", "deploy/roles/infra/edge.nft"}
-SEAM_WORDS = {
-    ELASTICSEARCH: r"Elasticsearch",
-    SURICATA: r"Suricata|suricatasc|rule file",
-    CAPTURE: r"packet capture|tcpdump",
-    CRS: r"\bCRS\b|ModSecurity|nginx reload",
-    KIBANA: r"Kibana",
-    INDEX_PATTERNS: r"index pattern",
-    BOX: r"attacker box|set-origin|set-peer",
-    CUSTOMERS: r"customers' box|cr-customers",
-    NODE_NAMES: r"node names?|\bcr-(?:kali|waf|infra|target)\b",
-    JUMP: r"authorized_keys|jump",
-    EDGE: r"nftables|`pool` and `spent`",
-    OPENSTACK: r"OpenStack|Neutron|Heat",
-    GROUND_TRUTH: r"ground truth",
-    VPN: r"WireGuard",
-    NOTICES: r"notice",
+TABLE_ROWS = {
+    ELASTICSEARCH: r"^Elasticsearch",
+    SURICATA: r"^Suricata",
+    CAPTURE: r"^패킷 캡처",
+    CRS: r"^CRS/ModSecurity",
+    KIBANA: r"^Kibana API",
+    INDEX_PATTERNS: r"^로그 인덱스 패턴",
+    BOX: r"^공격 박스",
+    CUSTOMERS: r"^고객 박스",
+    NODE_NAMES: r"^range 노드 이름",
+    JUMP: r"^플랫폼 점프 호스트",
+    EDGE: r"^infra 라우터",
+    OPENSTACK: r"^OpenStack API",
+    GROUND_TRUTH: r"^대상의 정답 데이터",
+    VPN: r"^WireGuard",
+    NOTICES: r"^박스 알림 줄",
 }
 NOT_WRITTEN_YET: set[str] = set()
 
-CLAUDE_MD = REPO / "CLAUDE.md"
-EXCEPTION_PARAGRAPH = re.compile(r"Known exceptions in code today.*?(?=\n- |\n## )", re.S)
+ARCHITECTURE = REPO / "docs/ARCHITECTURE.md"
+SEAM_SECTION = re.compile(r"^## 격리 경계\n(.*?)(?=^## )", re.M | re.S)
+TABLE_CELL = re.compile(r"(?<!\\)\|")
 NAMED_FILE = re.compile(r"`([\w<>./-]+\.(?:py|sh|conf|yaml|nft|tsx|ts|js|html))`")
 TOP_LEVELS = ("platform/", "front/", "bots/", "test/", "bin/", "deploy/", "apps/", "wargames/", "docs/")
 
@@ -149,11 +150,44 @@ def repo_path(named: str) -> str:
     return named if named.startswith(TOP_LEVELS) else f"platform/{named}"
 
 
-def named_in_claude_md() -> set[str]:
-    paragraph = EXCEPTION_PARAGRAPH.search(CLAUDE_MD.read_text())
-    assert paragraph, "CLAUDE.md has no 'Known exceptions in code today' paragraph to hold the list against"
-    named = {repo_path(found) for found in NAMED_FILE.findall(paragraph.group(0))}
+def seam_table(text: str) -> list[tuple[str, str, str]]:
+    section = SEAM_SECTION.search(text)
+    assert section, "docs/ARCHITECTURE.md has no '## 격리 경계' section to hold the list against"
+    rows = []
+    for line in section.group(1).splitlines():
+        if not line.startswith("|") or set(line) <= set("|-: "):
+            continue
+        cells = [cell.strip() for cell in TABLE_CELL.split(line.strip().strip("|"))]
+        if len(cells) == 3 and cells[0] != "대상":
+            rows.append((cells[0], cells[1], cells[2]))
+    return rows
+
+
+def files_in(cell: str) -> set[str]:
+    return {repo_path(found) for found in NAMED_FILE.findall(cell)}
+
+
+def seams_by_row(rows: list[tuple[str, str, str]]) -> dict[str, list[tuple[str, str, str]]]:
+    return {seam: [row for row in rows if re.search(pattern, row[0])] for seam, pattern in TABLE_ROWS.items()}
+
+
+def named_in_the_table(rows: list[tuple[str, str, str]]) -> set[str]:
+    named = {name for _, _, exceptions in rows for name in files_in(exceptions)}
     return {name for name in named if not name.startswith("docs/")} - owners()
+
+
+def exceptions_by_file(rows: list[tuple[str, str, str]]) -> dict[str, set[str]]:
+    named: dict[str, set[str]] = {}
+    for seam, found in seams_by_row(rows).items():
+        for _, _, exceptions in found:
+            for name in files_in(exceptions):
+                named.setdefault(name, set()).add(seam)
+    return named
+
+
+@pytest.fixture(scope="module")
+def table():
+    return seam_table(ARCHITECTURE.read_text(encoding="utf-8"))
 
 
 @pytest.fixture(scope="module")
@@ -173,7 +207,7 @@ def test_only_the_seam_s_own_files_and_the_listed_exceptions_know_it(known, seam
     found = known[seam]
 
     assert found <= owned | allowed, (
-        f"{sorted(found - owned - allowed)} know {seam}; CLAUDE.md keeps that to "
+        f"{sorted(found - owned - allowed)} know {seam}; the 격리 경계 table of docs/ARCHITECTURE.md keeps that to "
         f"{sorted(owned)} and the exceptions it lists, {sorted(allowed)}")
     assert owned <= found, f"the pattern for {seam} no longer finds {sorted(owned - found)}, so it guards nothing"
 
@@ -199,30 +233,34 @@ def test_every_folder_the_scan_skips_is_there():
     assert [folder for folder in SKIPPED_FOLDERS if not (REPO / folder).is_dir()] == []
 
 
-def test_the_exception_list_is_the_one_claude_md_gives():
-    assert named_in_claude_md() == set(EXCEPTIONS) | OUTSIDE_THE_SCAN
+def test_the_exception_list_is_the_one_the_architecture_table_gives(table):
+    assert named_in_the_table(table) == set(EXCEPTIONS) | OUTSIDE_THE_SCAN
 
 
-def clauses_naming(paragraph: str) -> dict[str, str]:
-    named: dict[str, str] = {}
-    for clause in paragraph.split(";"):
-        for found in NAMED_FILE.findall(clause):
-            named[repo_path(found)] = named.get(repo_path(found), "") + clause
-    return named
+def test_every_seam_has_exactly_one_row_in_the_architecture_table_naming_its_owners(table):
+    assert set(TABLE_ROWS) == set(SEAMS)
+    found = seams_by_row(table)
+
+    assert {seam: len(rows) for seam, rows in found.items() if len(rows) != 1} == {}
+    assert {seam: sorted(SEAMS[seam][0] - files_in(rows[0][1])) for seam, rows in found.items()
+            if SEAMS[seam][0] - files_in(rows[0][1])} == {}
 
 
-def test_every_seam_has_the_words_claude_md_names_it_by():
-    assert set(SEAM_WORDS) == set(SEAMS)
+def test_the_architecture_table_names_each_exception_on_exactly_the_seams_it_is_allowed_to_know(table):
+    named = exceptions_by_file(table)
+
+    assert {name: (sorted(named.get(name, set())), sorted(seams)) for name, seams in EXCEPTIONS.items()
+            if named.get(name, set()) != seams} == {}
 
 
-def test_claude_md_names_every_seam_each_exception_is_allowed_to_know():
-    paragraph = EXCEPTION_PARAGRAPH.search(CLAUDE_MD.read_text())
-    assert paragraph, "CLAUDE.md has no 'Known exceptions in code today' paragraph to hold the list against"
-    said = clauses_naming(paragraph.group(0))
-    unsaid = {name: sorted(seam for seam in seams if not re.search(SEAM_WORDS[seam], said.get(name, "")))
-              for name, seams in EXCEPTIONS.items()}
+def test_the_table_check_fails_on_an_exception_added_or_dropped_in_the_document():
+    text = ARCHITECTURE.read_text(encoding="utf-8")
+    added = text.replace("`test/shared_rounds.py` |", "`test/shared_rounds.py`, `bots/ghost.py` |")
+    dropped = text.replace("`test/plays.py`가", "acceptance 드라이버가")
 
-    assert {name: seams for name, seams in unsaid.items() if seams} == {}
+    assert added != text and dropped != text
+    assert named_in_the_table(seam_table(added)) != set(EXCEPTIONS) | OUTSIDE_THE_SCAN
+    assert exceptions_by_file(seam_table(dropped)).get("test/plays.py") is None
 
 
 def test_the_suricata_pattern_finds_a_config_test_in_a_shell_string_as_well_as_in_an_argv_list():
