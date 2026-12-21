@@ -38,7 +38,7 @@ exec gosu cr sh -c '
     export DJANGO_SECRET_KEY
   fi
   python manage.py migrate --noinput
-  python manage.py set_up_elasticsearch
+  python manage.py set_up_elasticsearch || true
   python manage.py vpn_relay &
   python -m sandbox.kibana &
   exec waitress-serve --listen=127.0.0.1:8001 --threads=48 \

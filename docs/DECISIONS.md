@@ -102,7 +102,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - `bin/cloud up` (not `--refresh`) and `bin/platform-rebuild` boot one server from each role image of `compute.images` on Nova (`cr-warm-<role>`, no network, the `cr_image` property) and wait until each is `ACTIVE` before the platform takes the images or an old platform VM stops, then delete them, so the compute node's image cache holds every role image before a press needs it; one that goes to `ERROR` or still builds after 30 min stops the run with nothing switched. (2026-12-21)
 - The platform VM installs its security updates only in a nightly window, 05:00 UTC+9, never at a random hour of the day, and never reboots itself for them. (2026-12-10)
 - The platform VM dumps its store, its probes, its keys (`/data/jump`, `/data/secret-key`, `/data/ssh`) and its certificates every night at 04:00 UTC+9 with `bin/backup --into /var/backups/cr --keep 14` (`cr-backup.timer`, root, a directory only root reads); `bin/backup --restore` reads those files on the VM. (2026-12-15, 2026-12-22)
-- Every service in `compose.yaml` starts again by itself unless it was stopped by hand (`restart: unless-stopped`; `cr-platform.service` starts every one at the next boot or daemon restart), and the platform's container exits when `migrate` or `set_up_elasticsearch` fails, so nothing in it starts before PostgreSQL and Elasticsearch answer. (2026-12-22)
+- Every service in `compose.yaml` starts again by itself unless it was stopped by hand (`restart: unless-stopped`; `cr-platform.service` starts every one at the next boot or daemon restart), and the platform's container exits when `migrate` fails, so nothing in it starts before PostgreSQL answers; its sweep and waitress start once `set_up_elasticsearch` is done or has given up, so they wait for Elasticsearch without ending the container. (2026-12-22)
 - A replace carries the jump host's keys, the slot VMs' `known_hosts`, the session secret and the bots' Claude token from the old VM (from the backup's `keys-*.tar` when no old platform stands, the token excepted), and the range key from `keys.range`; nothing under `/opt/cr` is chowned. (2026-12-22)
 - Elasticsearch deletes a log index 30 days after it rolled over (ILM policy `logs-retention`, a stream rolls over after 7 days; `retention_days` in `platform/cr/config.py`), on every `logs-*` and `commands-*` data stream; no result reads Elasticsearch once its round's live rows are dropped. (2026-12-15)
 - Every rsyslog forwarding action on kali, the WAF and the infra has its own in-memory `LinkedList` queue and retries without end every 5 s; on the infra every line bound for the collector goes through one action, so the lines reach the collector in the order the infra took them. (2026-12-15, 2026-12-16)
@@ -20499,7 +20499,7 @@ already handed out as refused can turn not refused once its edge record comes, a
 An objective's attributed action and the actions that can time a loot fall (`domain/scoring/objectives.py`) still treat an action as refused when the edge answered every request of it 403, 429 or 503, the site's own 403 included, by the rule at the top on an objective's attack actions; this change does not touch that rule. Not run live: the owed check is a round on a range where the site answers
 an attack request 403 with the engine On, read in the alert list and the result.
 
-## 2026-12-22 — Restructure wave 8a: the platform container stops when `migrate` or the Elasticsearch set-up fails, so nothing in it starts before the store and Elasticsearch answer (user-orders #242)
+## 2026-12-22 — Restructure wave 8a: the platform container stops when `migrate` fails, so nothing in it starts before the store answers, and starts its sweep and waitress once the Elasticsearch set-up is done or has given up (user-orders #242)
 
 **Wrong.** `platform/entrypoint.sh` ran its inner shell (`gosu cr sh -c`) without `set -e`, so a `migrate` that could
 not reach PostgreSQL was followed by the second processes and waitress. Two of them read the store once at start and
@@ -20518,17 +20518,33 @@ reads the round's alerts (`alerts.ingest_alerts`) and kali's commands (`command_
 setup, the Kibana gate or waitress starts, and the restart policy starts it again until `migrate` passes. Docker restarts
 an exited container with a delay that doubles each time: on this host's Docker 29.1.3 a container under
 `unless-stopped` that exits 1 s after it starts was started 7 times in 25 s. `set_up_elasticsearch` now runs after
-`migrate` and before everything else, not beside waitress: it tries 150 times 2 s apart (`PIPELINE_TRIES`, five
-minutes) until Elasticsearch takes the ingest pipeline, and when it gives up the container ends and the policy starts it
-again. That gate is weaker than the health check `compose up` waits for (cluster health green or yellow): a pipeline
+`migrate` and before everything else, not beside waitress: it tries each call 150 times 2 s apart (`PIPELINE_TRIES`,
+five minutes) until Elasticsearch takes it, and the container goes on to the sweep, the relay, the Kibana gate and
+waitress once every call is taken or one call has given up (`|| true`; Django prints the `CommandError`, which names the
+call). That gate is weaker than the health check `compose up` waits for (cluster health green or yellow): a pipeline
 is cluster state, which an elected master takes before the indices' shards have started, so the sweep's first searches
 can still meet unstarted shards; `_search` waits 0.25, 0.5 and 1 s for them (`SHARD_WAITS`) and then fails the read.
 Whether that happens after a daemon restart was not checked. The gate goes beyond the plan's item, which named the
-store alone; it is one entrypoint line (`set_up_elasticsearch` without `&`) and one test to take back.
+store alone.
+
+**Review: the give-up no longer ends the container.** The first version ended the container when the set-up gave up,
+so an Elasticsearch that did not answer, or a set-up call it kept refusing (the pipeline, the ILM policy, the index
+template, the data-stream settings, or the one `_data_streams` read, which is not retried), restarted the platform in a
+loop with sign-in and every page down; with the set-up beside waitress the platform served in that state. The review
+of wave 8a found it. The wait itself stays, because a judge due at start reads the round's last alerts once: an ad-hoc
+test (not kept) judged with `due.judge_when_due` a round that had ended 10 minutes before, past
+`CR_JUDGE_AFTER_SECONDS` and `CR_LOGS_WAIT_SECONDS` (330 s), while Elasticsearch refused every request; the round was
+judged with no detection, and the same call once Elasticsearch answered judged nothing again, so the round never got
+the IDS alert Elasticsearch held. End reads that fail at start lose nothing: the same test with Elasticsearch refusing
+during `lifecycle.end_reads` and answering at `judge_late` stored the alert, as it did with Elasticsearch up throughout.
+Taking the wait back to a set-up beside waitress would leave that loss open after every daemon restart or boot, since
+the daemon starts the platform before Elasticsearch answers; ending the container left sign-in down. The give-up now
+falls through to serving.
 
 On the first refresh that carries this, the refresh's first `up -d` recreates the platform and its second recreates
-PostgreSQL and Elasticsearch at once (the next entry), so the platform is likely caught in `migrate` or in this set-up;
-it exits and starts again until both answer, within the 1200 s the replace and refresh give the API (`API_WAIT`).
+PostgreSQL and Elasticsearch at once (the next entry), so the platform may be caught in `migrate`, which ends it until
+PostgreSQL answers, or in this set-up, which waits for Elasticsearch, within the 1200 s the replace and refresh give
+the API (`API_WAIT`).
 
 **Chosen over** a startup sweep that retries until the store answers (the other way the plan named): that leaves
 `vpn_relay` dead and waitress serving an unmigrated store, and the sweep is not safe to run again after a partial pass,
@@ -20537,14 +20553,18 @@ gate, every reader of the store in the container starts after the store answered
 
 **Tests.** `test_a_platform_whose_migrate_fails_exits_before_it_serves_or_starts_a_second_process` runs the inner
 program with a stub `python` whose `manage.py migrate` fails and a stub `waitress-serve`; it failed first (exit 0, every
-process started). `test_a_platform_whose_elasticsearch_set_up_fails_exits_before_it_serves_or_starts_a_second_process`
-failed first in the same way (exit 0). `test_a_platform_whose_migrate_and_elasticsearch_set_up_pass_starts_its_second_processes_and_serves`
-holds the passing run. No command was added, so the closed list of second processes (wave 7b) is unchanged.
+process started). `test_a_platform_whose_elasticsearch_set_up_gives_up_serves_after_it` holds the give-up: exit 0,
+every process started, and `migrate` and the set-up first; it failed first on the version that ended the container
+(exit 1), and replaces the test that pinned that version. `test_a_platform_whose_migrate_and_elasticsearch_set_up_pass_starts_its_second_processes_and_serves`
+holds the passing run, the set-up before the rest. No command was added, so the closed list of second processes (wave 7b) is unchanged.
 
 **Cost.** A migration that fails for any other reason restarts the container in a loop (`Restarting` in `docker ps`)
-instead of serving without it, and so does an Elasticsearch that does not answer for five minutes at start, though
-sign-in and the pages that do not read it would work. A store or an Elasticsearch that goes away in the seconds before
-the sweep's first query still loses the sweep's reads. Not run live.
+instead of serving without it. An Elasticsearch that does not answer at start, or refuses a set-up call, holds sign-in
+and every page back until the set-up gives up: five minutes when it refuses at once, and up to 30 when every try waits
+its full 10 s for an answer (`FETCH_TIMEOUT`). The platform then serves without it, and a judge due before
+Elasticsearch answers judges with the alerts already read, as it did before this change whenever Elasticsearch was down
+at a judge. A store or an Elasticsearch that goes away in the seconds before the sweep's first query still loses the
+sweep's reads. Not run live.
 
 ## 2026-12-22 — Restructure wave 8a: every compose service starts again by itself unless it was stopped by hand, and the `./platform:/app` mount stays (user-orders #242)
 
@@ -20560,8 +20580,9 @@ container `docker compose stop` stopped is not started by the daemon (a replace 
 backup, a restore stops it first), and the daemon starts every other one again. That holds only until the next boot or
 daemon restart: `cr-platform.service` then runs `docker compose up -d`, which starts every service, one stopped by hand
 included. After a daemon restart or a boot the daemon now starts the containers itself, ahead of `cr-platform.service`'s
-`compose up` and in no `depends_on` order; the previous entry makes a platform that starts before its store or
-Elasticsearch exit until both answer, and that entry's commit goes first. `docker compose
+`compose up` and in no `depends_on` order; the previous entry makes a platform that starts before its store exit
+until the store answers, and one that starts before Elasticsearch wait for it before its sweep, and that entry's commit
+goes first. `docker compose
 run --rm` of a service with the policy, the way `bin/backup` reaches the probes, still runs and leaves no container
 (this host, Docker Compose 2.40.3). No healthcheck is added to the platform: nothing would read it, since `bots`, the
 one service that waits on the platform, waits for `service_started`. The bots launcher with no token waits without

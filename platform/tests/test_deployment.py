@@ -203,7 +203,7 @@ def served_as_cr(tmp_path, failing=None):
         stub.chmod(0o755)
     done = subprocess.run(["sh", "-c", program], env={"PATH": f"{stubs}:/usr/bin:/bin", "DJANGO_SECRET_KEY": "given"},
                           capture_output=True, text=True, timeout=30)
-    return done.returncode, sorted(ran.read_text().splitlines()) if ran.exists() else []
+    return done.returncode, ran.read_text().splitlines() if ran.exists() else []
 
 
 def test_a_platform_whose_migrate_fails_exits_before_it_serves_or_starts_a_second_process(tmp_path):
@@ -214,22 +214,27 @@ def test_a_platform_whose_migrate_fails_exits_before_it_serves_or_starts_a_secon
         "the startup sweep and vpn_relay read the store once at start; begun before it answered, they never try again")
 
 
-def test_a_platform_whose_elasticsearch_set_up_fails_exits_before_it_serves_or_starts_a_second_process(tmp_path):
+SERVED = ["python -m sandbox.kibana", "python manage.py migrate --noinput",
+          "python manage.py set_up_elasticsearch", "python manage.py vpn_relay", "waitress-serve"]
+
+
+def test_a_platform_whose_elasticsearch_set_up_gives_up_serves_after_it(tmp_path):
     code, ran = served_as_cr(tmp_path, failing="set_up_elasticsearch")
 
-    assert code != 0, (
-        "after a Docker restart the restart policy starts every container at once, with no depends_on order, so "
-        "the platform waits here until Elasticsearch takes the ingest pipeline")
-    assert ran == ["python manage.py migrate --noinput", "python manage.py set_up_elasticsearch"], (
-        "the startup sweep reads a round's alerts, its edge and its command record from Elasticsearch")
+    assert code == 0 and sorted(ran) == SERVED, (
+        "an Elasticsearch that does not answer, or refuses a set-up call, leaves sign-in and every page that does "
+        "not read it working, as before the restart policy; ending the container would restart it in a loop")
+    assert ran[:2] == ["python manage.py migrate --noinput", "python manage.py set_up_elasticsearch"], (
+        "after a Docker restart the daemon starts every container at once, with no depends_on order, and a judge "
+        "due at start reads the round's last alerts once: the sweep waits until Elasticsearch takes the pipeline")
 
 
 def test_a_platform_whose_migrate_and_elasticsearch_set_up_pass_starts_its_second_processes_and_serves(tmp_path):
     code, ran = served_as_cr(tmp_path)
 
     assert code == 0
-    assert ran == ["python -m sandbox.kibana", "python manage.py migrate --noinput",
-                   "python manage.py set_up_elasticsearch", "python manage.py vpn_relay", "waitress-serve"]
+    assert sorted(ran) == SERVED
+    assert ran[:2] == ["python manage.py migrate --noinput", "python manage.py set_up_elasticsearch"]
 
 
 def test_the_entrypoint_writes_the_trusted_proxies_before_nginx_checks_its_config():
