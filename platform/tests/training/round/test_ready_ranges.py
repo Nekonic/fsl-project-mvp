@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from sandbox import service, slot_builds
 from tests.shape import refused
 from tests.training.content.conftest import example
-from tests.training.round.conftest import keep_ready, slot_build_timers_fired
+from tests.training.round.conftest import build_failed, keep_ready, slot_build_timers_fired
 from training.content import wargames
 from training.models import Wargame, WargameVersion
 from training.round import allocation as allocations
@@ -120,15 +120,76 @@ def test_the_ready_counts_come_in_wargame_number_order_so_w10_comes_after_w2(db,
     assert list(wargames.ready_counts()) == ["w2", "w10"]
 
 
-def test_a_wargame_opens_at_most_the_slots_less_the_ranges_the_other_wargames_keep_ready(
+def test_a_press_with_no_slot_left_deletes_another_wargame_s_idle_ready_range_and_builds_its_own_there(
         as_learner, cloud, make_user):
     cloud.slots, cloud.missing = 4, {3, 4}
     opened = [allocations.open_allocation(make_user(f"pressed{one}"), "w1") for one in range(3)]
-
-    refused(as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json"), 503, "range_quota_full")
     assert sorted(one.slot for one in opened) == [1, 3, 4] and cloud.in_slot(2).stood == "w2"
-    keep_ready({"w1": 1})
-    assert pressed(as_learner, "w1")["slot"] == 2, "a wargame keeping no range ready gives its idle stack up"
+
+    shown = pressed(as_learner, "w1")
+
+    assert shown["slot"] == 2 and shown["ready"] is False
+    assert cloud.in_slot(2).resets == 1 and cloud.in_slot(2).ensured == ["w1"] and cloud.in_slot(2).stood == "w1"
+    assert (state(2).state, state(2).wargame) == (slot_builds.BUILDING, "w1") and state(2).replaced
+
+
+def test_the_slot_a_press_frees_by_deleting_another_wargame_s_ready_range_goes_to_the_press_not_to_the_refill(
+        as_learner, cloud, make_user, monkeypatch):
+    allocations.open_allocation(make_user("first"), "w1")
+    taken = cloud.in_slot(2)
+    deleting, seen_by_the_refill = taken.reset_slot, []
+
+    def the_refill_runs_once_the_stack_is_gone():
+        gone = deleting()
+        deadlines.fill_soon()
+        seen_by_the_refill.append((taken.stood, state(2).state, state(2).wargame))
+        return gone
+
+    monkeypatch.setattr(taken, "reset_slot", the_refill_runs_once_the_stack_is_gone)
+
+    shown = pressed(as_learner, "w1")
+
+    assert seen_by_the_refill == [(None, slot_builds.STARTING, "w1")], (
+        "w2 was short of its ready range and slot 2 stood empty while the press deleted it")
+    assert shown["slot"] == 2 and taken.ensured == ["w1"]
+    assert (state(2).state, state(2).wargame) == (slot_builds.BUILDING, "w1")
+
+
+def test_the_wargame_whose_ready_range_a_press_deleted_gets_it_back_on_the_next_slot_left_empty(
+        cloud, make_user, learner):
+    first = allocations.open_allocation(make_user("first"), "w1")
+    second = allocations.open_allocation(learner, "w1")
+    assert (first.slot, second.slot) == (1, 2)
+
+    allocations.close_allocation(first)
+    slot_build_timers_fired()
+    assert (cloud.in_slot(1).stood, state(1).state) == ("w1", slot_builds.IDLE), (
+        "w1, the closing range's wargame, is short of its ready range too and keeps its own slot")
+    allocations.close_allocation(second)
+    slot_build_timers_fired()
+    slot_build_timers_fired()
+
+    assert (cloud.in_slot(2).stood, state(2).state) == ("w2", slot_builds.IDLE)
+
+
+def test_a_press_builds_on_an_empty_slot_before_it_deletes_another_wargame_s_ready_range(as_learner, cloud):
+    cloud.missing = {1}
+
+    shown = pressed(as_learner, "w1")
+
+    assert shown["slot"] == 1 and cloud.in_slot(2).resets == 0 and cloud.in_slot(2).stood == "w2"
+
+
+def test_a_press_builds_over_a_failed_build_before_it_deletes_another_wargame_s_ready_range(
+        as_learner, cloud, make_user):
+    cloud.slots, cloud.missing = 3, {3}
+    allocations.open_allocation(make_user("first"), "w1")
+    assert state(3).state == slot_builds.BUILDING
+    build_failed(3, "slot 3's stack was not created and set up in time")
+
+    shown = pressed(as_learner, "w1")
+
+    assert shown["slot"] == 3 and cloud.in_slot(2).resets == 0 and cloud.in_slot(2).stood == "w2"
 
 
 def test_taking_a_ready_range_starts_its_refill_at_once(as_learner, cloud):

@@ -135,12 +135,10 @@ def test_my_held_allocations_say_how_many_of_their_rounds_have_ended(as_learner,
 
 def test_a_press_with_every_range_taken_answers_range_quota_full_at_once(as_learner, cloud, make_user):
     allocations.open_allocation(make_user("first"), "w1")
+    assert allocations.open_allocation(make_user("second"), "w2").slot == 2
 
-    second = as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json")
-    other = as_learner.post("/api/allocations/", {"wargame": "w2"}, format="json")
-
-    refused(second, 503, "range_quota_full")
-    assert other.status_code == 201 and other.json()["slot"] == 2
+    refused(as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json"), 503, "range_quota_full")
+    assert Allocation.objects.count() == 2 and cloud.in_slot(1).resets == cloud.in_slot(2).resets == 0
 
 
 @pytest.fixture
@@ -792,7 +790,8 @@ def test_asking_for_a_slot_closes_an_allocation_past_its_limit_and_starts_buildi
 
 @pytest.mark.waits_for_the_range_s_logs
 def test_a_press_closes_an_expired_allocation_without_waiting_for_its_round_s_late_logs(
-        as_learner, cloud, allocation, learner, other, settings, monkeypatch):
+        as_learner, cloud, allocation, learner, other, settings, monkeypatch, make_user):
+    allocations.open_allocation(make_user("holder"), "w2")
     found = pvp(allocation, other, learner)
     service.start_round(found)
     service.end_round(Round.objects.get(pk=found.pk), "time_limit")

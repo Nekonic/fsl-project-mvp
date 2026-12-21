@@ -87,7 +87,7 @@ def opened(user, wargame_id: str, purpose: str, built_as: str, keep_held: bool,
             if keep_held and (held := already_held(user, wargame_id)) is not None:
                 return held, False
             try:
-                chosen = sandbox.opening(looked, built_as, held_slots())
+                chosen = sandbox.opening(looked, built_as, held_slots(), take_others=purpose == ROUND)
             except sandbox.RoomUnread:
                 if rereads_left:
                     continue
