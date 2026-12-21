@@ -4,7 +4,7 @@ from drf_spectacular.openapi import AutoSchema
 
 from cr import errors
 
-SCHEMA_ROUTES = {"/api/schema/", "/api/schema/attack/", "/api/schema/defence/"}
+SCHEMA_ROUTES = {"/api/schema/"}
 BODY_METHODS = {"post", "put", "patch"}
 SIDES = ("attack", "defence")
 
@@ -112,15 +112,3 @@ def test_every_domain_error_code_is_in_the_error_code_enum(schema):
 
     assert sorted(errors.CODES - exported) == []
     assert sorted(exported - errors.CODES) == []
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize("side", SIDES)
-def test_each_side_reads_a_schema_of_its_own_operations_only(browser, side):
-    served = browser.get(f"/api/schema/{side}/", HTTP_ACCEPT="application/vnd.oai.openapi+json")
-
-    assert served.status_code == 200
-    tags = {tag for item in served.json()["paths"].values() for operation in item.values()
-            for tag in operation["tags"]}
-    assert tags == {side}
-    assert "ErrorCodeEnum" in served.json()["components"]["schemas"]

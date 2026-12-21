@@ -1,17 +1,7 @@
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView
 
-from cr import schema
 from training import urls as training
-
-
-class SideSchema(SpectacularAPIView):
-    side = ""
-
-    @property
-    def custom_settings(self):
-        return schema.side_settings(self.side)
-
 
 urlpatterns = [
     path("api/", include("users.urls")),
@@ -23,8 +13,6 @@ urlpatterns = [
     path("", include(training.gate)),
     path("", include(training.site)),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
-    path("api/schema/attack/", SideSchema.as_view(side="attack"), name="schema-attack"),
-    path("api/schema/defence/", SideSchema.as_view(side="defence"), name="schema-defence"),
 ]
 
 handler400 = "cr.handler.bad_request"

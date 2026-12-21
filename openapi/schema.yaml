@@ -221,35 +221,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errors'
-  /api/allocations/free/:
-    get:
-      operationId: allocation_free
-      parameters:
-      - in: query
-        name: wargame
-        schema:
-          type: string
-          minLength: 1
-          maxLength: 64
-        required: true
-      tags:
-      - match
-      security:
-      - player_token: []
-      - cr_session: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FreeRange'
-          description: ''
-        default:
-          description: refused
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Errors'
   /api/auth/csrf/:
     get:
       operationId: auth_csrf
@@ -3925,16 +3896,6 @@ components:
             $ref: '#/components/schemas/OriginActivity'
       required:
       - by_origin
-    FreeRange:
-      type: object
-      properties:
-        free:
-          type: boolean
-        retry_after:
-          type: integer
-      required:
-      - free
-      - retry_after
     GroupEnum:
       enum:
       - step

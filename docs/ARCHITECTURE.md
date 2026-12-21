@@ -259,7 +259,7 @@ bin/
   fetch-geoip                 Elasticsearch ingest-geoip DB(GeoLite2-City)를 deploy/elastic/ingest-geoip/에 받음
   pick-origins                platform/sandbox/declaration.yaml의 internet origins 블록 중 ranking 줄과 나라별 출발지 줄을 Cloudflare Radar 비율로 다시 만들어 출력. 크롤러와 스캐너 운영사 줄(`operator`가 있는 줄)은 만들지 않으므로 붙여 넣을 때 declaration.yaml에 있는 그 줄은 지우지 않음. 비율을 새로 받을 때만 돌리고 출력은 손으로 붙여 넣음
 platform/                     패키지 아님. manage.py와 pytest의 작업 디렉터리
-  cr/          settings.py(CR_DB_HOST가 있으면 PostgreSQL, 없으면 SQLite)  logtime.py(로그 시각 UTC+9)  slow_requests.py(3초 넘은 요청을 로그에 남김)  passwords.py(비밀번호 해시, OWASP 최소 설정 Argon2id; 예전 PBKDF2 해시는 다음 로그인 때 바꿈)  urls.py  wsgi.py  schema.py(쪽별 스키마)
+  cr/          settings.py(CR_DB_HOST가 있으면 PostgreSQL, 없으면 SQLite)  logtime.py(로그 시각 UTC+9)  slow_requests.py(3초 넘은 요청을 로그에 남김)  passwords.py(비밀번호 해시, OWASP 최소 설정 Argon2id; 예전 PBKDF2 해시는 다음 로그인 때 바꿈)  urls.py  wsgi.py  schema.py(모든 API의 오류 응답 형태)
                secure_cookies.py(HTTPS 요청의 응답 쿠키에 secure를 붙임)
                clock.py     타이머 스레드 하나(heap). 같은 키를 다시 걸면 바뀌고, 지난 시각은 바로 울림. wsgi.py가 띄움
                changes.py   키마다 바뀐 횟수와 condition 하나. 알리는 쪽이 tell, 기다리는 쪽은 본 횟수가 바뀔 때까지 wait(라운드, slot, 할당)
@@ -614,7 +614,7 @@ sequenceDiagram
 | `accounts` | `/api/vpn/profile/` (POST 발급, GET 조회, DELETE 폐기) | 자기 계정의 VPN 프로필. 개인 키는 발급 응답에 한 번만 |
 | `staff` | `/api/vpn/profiles/`, `/api/staff/users/<username>/vpn/` (DELETE) | 모든 계정의 프로필, 다른 계정 프로필 폐기 |
 | `staff` | `/api/staff/range/{,fabric/,leftovers/,pool/}`, `/api/staff/wargames/<id>/check/` | pool 운영(`training/round`), 워게임 점검(`training/content`) |
-| `match` | `/api/allocations/`(내가 잡고 있는 열린 할당 목록, 열기), `/api/allocations/free/`(지금 누르면 열리는지), `/api/allocations/<a>/`(읽기), `/api/allocations/<a>/{heartbeat,close,rounds}/`, `/api/rounds/`, `/api/rounds/<r>/{players/<side>/join,start,discard,end,score,topology,site/requests,terminal-auth/{attack,defence,ids},attack/forfeit,defence/forfeit}/` | 할당, 라운드(`discard`는 시작 전 라운드 지우기), 점수, 구성도, 사이트 패널, 터미널 인증(`training/round`). 학습자는 라운드가 있든 없든 열린 할당을 하나만 잡음: 같은 워게임을 다시 열면 `200`과 그 할당, 다른 워게임은 `409 range_held`. 관리자는 제한 없음 |
+| `match` | `/api/allocations/`(내가 잡고 있는 열린 할당 목록, 열기), `/api/allocations/<a>/`(읽기), `/api/allocations/<a>/{heartbeat,close,rounds}/`, `/api/rounds/`, `/api/rounds/<r>/{players/<side>/join,start,discard,end,score,topology,site/requests,terminal-auth/{attack,defence,ids},attack/forfeit,defence/forfeit}/` | 할당, 라운드(`discard`는 시작 전 라운드 지우기), 점수, 구성도, 사이트 패널, 터미널 인증(`training/round`). 학습자는 라운드가 있든 없든 열린 할당을 하나만 잡음: 같은 워게임을 다시 열면 `200`과 그 할당, 다른 워게임은 `409 range_held`. 관리자는 제한 없음 |
 | `match` | `/api/allocations/<a>/stream/` | 할당의 SSE 스트림(`allocation_event_stream`, `training/round/watch.py`). 운영자(연 사람이나 관리자)만. 열 때와 그 할당이나 slot이 바뀔 때마다 `state`(`ready`, `closed`, `settled`)를 보내고, 30초마다 keep-alive 주석. 닫히고 점검도 끝나면 `settled`를 보내고 끝냄 |
 | `staff` | `/api/staff/range/stream/` | 관리자 range의 SSE 스트림(`staff_range_stream`). 어느 slot이나 할당이 바뀌어도 `state`를 보냄. 끝나지 않음 |
 | `match` | `/api/rounds/<r>/events/?after=&kinds=` | 커서 피드(`telemetry/views.py`). 종류마다 보는 쪽이 정해짐. `kinds`를 주면 그 종류만 돌려주고 커서는 건너뛴 이벤트 뒤로 옮김 |

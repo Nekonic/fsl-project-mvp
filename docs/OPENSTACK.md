@@ -2884,7 +2884,6 @@ same wargame again answers `200` with that allocation, another wargame
 after the OpenStack read. `GET /api/allocations/` lists every open range the
 learner holds, with its rounds. Staff may hold several (`docs/DECISIONS.md`
 2026-11-30 "One idle range per learner", 2026-12-04 "Review r31").
-`GET /api/allocations/free/?wargame=` says whether a press would open now.
 
 Closing an allocation, by its operator or because no heartbeat came for
 `CR_ALLOCATION_IDLE_MINUTES` (30; `CR_BUILDING_IDLE_MINUTES`, 5, while it is

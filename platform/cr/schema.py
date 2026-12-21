@@ -38,26 +38,3 @@ def error_shape(result, generator, request, public):
         for operation in item.values():
             operation.setdefault("responses", {})["default"] = REFUSED
     return result
-
-
-def tagged(result: dict, side: str) -> dict:
-    paths = {}
-    for path, item in result.get("paths", {}).items():
-        operations = {method: operation for method, operation in item.items() if side in operation.get("tags", ())}
-        if operations:
-            paths[path] = operations
-    result["paths"] = paths
-    return result
-
-
-def attack_only(result, generator, request, public):
-    return tagged(result, "attack")
-
-
-def defence_only(result, generator, request, public):
-    return tagged(result, "defence")
-
-
-def side_settings(side: str) -> dict:
-    return {"POSTPROCESSING_HOOKS": ["drf_spectacular.hooks.postprocess_schema_enums", "cr.schema.error_shape",
-                                     f"cr.schema.{side}_only"]}

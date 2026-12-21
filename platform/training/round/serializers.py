@@ -17,15 +17,6 @@ class OpenAllocation(serializers.Serializer):
     wargame = serializers.CharField(max_length=64)
 
 
-class FreeRangeQuery(serializers.Serializer):
-    wargame = serializers.CharField(max_length=64)
-
-
-class FreeRange(serializers.Serializer):
-    free = serializers.BooleanField()
-    retry_after = serializers.IntegerField()
-
-
 class PlayerLine(serializers.Serializer):
     side = serializers.ChoiceField(choices=PLAYER_SIDES)
     client = serializers.CharField()

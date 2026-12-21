@@ -284,8 +284,7 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
   그 주소에는 range 안과 WireGuard 터널로만 닿습니다. 사이트는 `https://`로만 받고 80은 https로 넘깁니다. 공격 플레이어가 사이트 창에서 보낸 요청은 공격 API와 같은 길로 나갑니다. 방어 플레이어의 요청은 infra
   VM에서 고객 주소로 나가고, 공격 행동으로 세지 않습니다.
 - 사이트 창이 붙이는 보안 헤더는 [ARCHITECTURE.md](docs/ARCHITECTURE.md) "보안"에 있습니다.
-- API 계약은 `openapi/schema.yaml`입니다. 공격 쪽과 방어 쪽 스키마는 `/api/schema/attack/`, `/api/schema/defence/`에
-  있습니다.
+- API 계약은 `openapi/schema.yaml`입니다.
 
 ## 백업과 복원
 

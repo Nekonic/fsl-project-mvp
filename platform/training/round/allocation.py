@@ -119,26 +119,6 @@ def opened(user, wargame_id: str, purpose: str, built_as: str, keep_held: bool,
     return made, True
 
 
-def range_free(user, wargame_id: str) -> bool:
-    if wargame_id not in content.wargame_ids():
-        raise content.wargame_refusal(wargame_id)
-    expire()
-    if any(one.wargame_id == wargame_id for one in held_open(user)) and not getattr(user, "is_staff", False):
-        return True
-    for rereads_left in range(sandbox.ROOM_REREADS, -1, -1):
-        looked = sandbox.seen(substrate.whole_range(), wargame_id, held_slots())
-        with choosing:
-            try:
-                sandbox.opening(looked, wargame_id, held_slots())
-            except sandbox.RoomUnread:
-                if rereads_left:
-                    continue
-                return False
-            except errors.Unavailable:
-                return False
-            return True
-
-
 def held_open(user) -> list[Allocation]:
     if not getattr(user, "pk", None):
         return []

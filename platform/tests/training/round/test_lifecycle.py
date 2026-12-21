@@ -643,19 +643,6 @@ def test_a_press_whose_allocation_is_not_saved_leaves_no_build_behind(on_demand,
     assert slot_builds.standing(sandbox.store(), 1).state == slot_builds.IDLE and not Allocation.objects.exists()
 
 
-def test_waiting_for_a_free_range_reads_200_with_a_waiting_state_and_no_error(as_learner, cloud, make_user):
-    allocations.open_allocation(make_user("first"), "w1")
-
-    waiting = as_learner.get("/api/allocations/free/", {"wargame": "w1"})
-    free = as_learner.get("/api/allocations/free/", {"wargame": "w2"})
-
-    assert waiting.status_code == 200, (
-        "review r37 A6: waiting for a free range logged 503 in the console three times")
-    assert waiting.json()["free"] is False and waiting.json()["retry_after"] > 0
-    assert free.status_code == 200 and free.json()["free"] is True
-    refused(as_learner.get("/api/allocations/free/", {"wargame": "nowhere"}), 400, "unknown_wargame", path="wargame")
-
-
 def test_an_unknown_wargame_is_refused_by_path(as_learner, cloud):
     refused(as_learner.post("/api/allocations/", {"wargame": "nowhere"}, format="json"), 400, "unknown_wargame",
             path="wargame")
