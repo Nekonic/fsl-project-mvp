@@ -237,7 +237,7 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 
 | 명령 | 하는 일 |
 |---|---|
-| `uv run bin/cloud up` | 없는 것만 만들고 미리 띄울 stack을 맞춤 |
+| `uv run bin/cloud up` | 역할 이미지마다 서버를 하나 띄워 compute 노드의 이미지 캐시에 올리고 지운 뒤, 없는 것만 만들고 미리 띄울 stack을 맞춤 |
 | `uv run bin/cloud up --refresh --ref <ref>` | 플랫폼 VM을 그대로 두고 checkout을 ref로 옮겨 이미지를 받고 컨테이너만 다시 만듦. DB, 볼륨, range는 그대로. 역할 이미지, flavor, stack 템플릿이 바뀌었을 때는 쓸 수 없음 |
 | `uv run bin/cloud up --replace` | 플랫폼 VM을 새로 만들고 range stack까지 맞춤. DB는 백업 후 복원 |
 | `uv run bin/cloud down` | DB 백업 후 range stack, `cr-mgmt`, 플랫폼 VM 삭제 |
