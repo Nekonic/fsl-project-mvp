@@ -19452,3 +19452,87 @@ session found it with `bin/orders-check --fast` at 23:48, before its next reply.
 name, so run in pre-push they would have passed: at the wave's parent all three pass, at its last commit all three
 fail. A pre-push run needs `origin/dev` read as the pushed commit, and row 224 broke on a changed string, not a
 removed file; this is left to the trim's move of orders-stop into pre-push or release.
+
+## 2026-12-21 — Review of wave 5: every round record answers the record contract, the stored `missed` reasons are deleted, and the type check reads a map's values (user-orders #242)
+
+The review of wave 5 found three defects. Each is fixed with a test that failed first.
+
+1. Records already in the store broke `RecordShown`. Wave 5's `RecordedScore` reuses the live `Objectives` and
+   `FreeActions` components, and the scores `records.keep` wrote since records began on 2026-11-24 differ from today's
+   in five ways, read from every commit since then that changed `scoring/score.py`, `domain/scoring/metrics.py` or
+   `training/round/records.py`: no `penalty` before the three-mistakes rule (2026-11-29); `response_seconds` a float
+   before 2026-12-03 (`max(0.0, …)`, so 0.0 too); no `all_alerts` in an origin row before 2026-12-04;
+   `responded_by.kind` `waf_version` from 2026-12-03 until wave 4 reached the platform VM (2026-12-21 10:47 UTC+9);
+   and keys since deleted: `missed` (2026-12-02 to 2026-12-20), `responded_before_alert` (part of 2026-12-03) and the
+   per-case `outcomes` (2026-11-24 to 2026-11-29). The values of `by`, `timed_by`, `spent_by` and a bot run's
+   `status` did not change in that time. Wave 5's entry named `penalty` and `missed` and said such a record "reads
+   back as it was kept"; the review found `waf_version` and the missing `all_alerts` in wave 5's own captured record.
+
+   Migration `training/0038_kept_scores_in_the_current_shape` puts every kept score in the shape the score is kept in
+   today, and the `score` inside a kept debrief too, as `0022` did. It keeps only the keys today's score writes; it
+   sets `penalty: false` where the key is missing, since no loss was a penalty before the rule existed; it sets
+   `all_alerts` to `alerts + case_alerts` where it is missing, the rule `OriginActivity.get_all_alerts` already
+   applies to such a row in the round score API; and it rounds a float response time up to whole seconds, never under
+   1, the 2026-12-03 rule. A score that is not an object, or a part not in the shape it expects, is left as it was.
+   A record is written only when its JSON text changes, so a response time kept as 4.0 is written as 4, and a record
+   already in the shape is not written. `waf_version` is not rewritten: a version replay that refused the
+   attack is not a live refusal, so `scoring/score.py` keeps the kind in `RESPONSE_KINDS` (`WAF_VERSION_REPLAYED`) and
+   `ResponseEarnedKindEnum` admits it, which leaves the record page's `{ pending: false, ...record.score }` typed with
+   no cast. The record still answers the stored JSON (`StoredScore`), as wave 5 made it; the rule at the top says a
+   later change to the kept shape carries its own migration.
+
+2. The record API answered the deleted `missed` reasons. Wave 3's entry said records kept before keep the field and
+   "the serializer drops it and nothing reads it"; that held for `/api/rounds/<r>/score/` only, while
+   `/api/records/<id>/` answered the stored JSON with the field, and wave 5's byte test asserted it. Migration 0038
+   deletes the stored reasons, as the user's "3가지 모두 삭제 (추천)" said of the stored `missed` reasons of a
+   response, so both wave 3's sentence and wave 5's "reads back as it was kept" give way to this: after 0038 a record
+   of any shape since 2026-11-24 answers the contract, with no `missed`, `outcomes` or `responded_before_alert`.
+
+3. The type check did not look inside a map. `untyped_at` walked `properties` and `items` only, so a `DictField`'s
+   values went unchecked, and the test skipped every component whose name ends in `Request`. It now walks
+   `additionalProperties` (and `true`), flags a bare `type: object`, and walks each part of `allOf`, `anyOf` and
+   `oneOf`; it checks the components the responses reach by `$ref`, which takes in a response part named `…Request`
+   and leaves out request bodies. The seven values untyped today are named with their reason in `ANSWERED_UNTYPED`,
+   and what the check finds must equal that list: `CheckLine.params` and `FieldError.params` (the values their text
+   is written with), `Event.body` (a body per event kind), `StoredWargame.document` and `WargameExport.document` (the
+   wargame document, held by the document check), `ToolSpec.args_schema` (a JSON Schema) and
+   `WargameVersion.check_result`. Wave 5's "no answered value is left untyped" holds for every value but these seven.
+
+Wave 5's third known limit is no defect: the front's event-kind lists are `string[]`, and every literal in them is
+one of the 25 kinds of `EventKindEnum` today.
+
+Tests that failed first. `test_a_record_kept_in_any_shape_since_records_began_answers_the_record_contract_once_its_score_is_current`
+keeps one record per shape (2026-11-25, 2026-12-03, 2026-12-15, 2026-12-21) and validates the record API's answer
+with jsonschema against `RecordShown` as drf-spectacular generates it. With a migration that changed nothing, three
+failed: 2026-11-25 (`penalty` missing twice, `all_alerts` missing, 3.2 not an integer), 2026-12-03 (`all_alerts`,
+12.4, `waf_version`) and 2026-12-15 (`waf_version`, then `missed` in the answer). With wave 5's check,
+`RecordShown.bot` as `serializers.DictField()` passed its 10 tests; the new check fails it, and fails a
+`DictField(child=JSONField())` and `MapZone.shift` as a `JSONField` too. The byte test moved to the new file: a record in the
+current shape, its objectives taken from three of the shapes after 0038, reads back byte for byte.
+`test_a_response_time_kept_as_a_whole_number_float_is_written_as_an_integer` failed while the migration compared
+scores with `!=`, as 4.0 equals 4.
+
+Mutations, each alone, against the new file, `test_records.py` and `test_schema_complete.py` (47 tests): `penalty`
+not filled fails 2; `all_alerts` not filled 3; a float response time kept 4, rounded down 1, with no 1 s floor 1;
+`missed` kept 4; `outcomes` kept 3; the debrief's score left 1; an unchanged score written again 1; `waf_version` out
+of the enum 2; `score` as a nested `RecordedScore` 1 (a nested serializer adds the optional keys an older record
+lacks); `bot` as a `DictField` 1.
+
+On real records: the pure function, after `0022`'s, over the 1,391 records in four store dumps in
+`~/.cache/fsl-work/backup-safe/` (2026-11-27 to 2026-12-10) changes 794 scores and leaves 595; against
+`RecordedScore` they held 863 violations before and 0 after (590 a missing `all_alerts`, 189 a missing `penalty`,
+84 a float response time), and the only keys it drops are `missed`, `responded_before_alert` and `outcomes`.
+The review's own `validate.py` gives 0 violations on wave 5's captured record after 0038 and on a record kept by
+today's code, which 0038 leaves unchanged.
+
+Lines removed and added against `origin/dev`, by `git diff --numstat`: platform code -1 +85 (the migration +83),
+platform tests -51 +291, `openapi/schema.yaml` +2, docs -2 +4 before this entry (`ARCHITECTURE.md` on the stored
+`missed` reasons and `waf_version`, and the rule at the top).
+
+Tests: `bin/verify --changed` ran the whole unit suite, as a migration changed: 4,738 platform tests in four shards
+(650, 1,040, 2,002, 1,046) and 362 domain tests, all passed, the exported schema matched, and `front/` type-checked,
+built and passed 538 vitest tests. The first run failed 3 seam tests: the new test wrote `difficulty`, `weighted` and
+`responded_before_alert`, which earlier entries' `Replaces:` lines forbid in `platform/`; the test no longer names
+them, and the migration still drops them as keys today's score does not write. Not run live: `bin/verify --changed
+--live` names all 35 acceptance files (94 tests); no acceptance module reads a record, and the migration runs on the
+platform VM's records at the next refresh.
