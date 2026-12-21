@@ -19,6 +19,7 @@ from sandbox import substrate
 from sandbox import service as sandbox
 from training.content import problems as content
 from training.content import wargames
+from training.defence import rules as defence
 from training.models import Allocation, Round, Wargame
 from training.round import deadlines
 from training.round import lifecycle
@@ -227,6 +228,7 @@ def finish_closing(held: Allocation, closed: bool, holding: sandbox.Hold | None,
     finally:
         try:
             if closed:
+                defence.scratch_let_go(held.pk)
                 while_filling(lambda: sandbox.return_slot(holding, held.range_wargame, held_slots(),
                                                           written_unless_held, rebuild))
             elif holding is not None:

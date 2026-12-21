@@ -18,7 +18,7 @@ from testing.fakes import JUDGE_CHECK, check_runner
 from tests.shape import refused
 from tests.training.round.conftest import build_failed, driven, published, pvp, slot_build_timers_fired, url, keep_ready
 from training.content import problems as content
-from training.defence import rules
+from training.defence import rules, ruletest
 from training.attack import origins
 from training.models import Allocation, Origin, Player, Round
 from training.round import allocation as allocations
@@ -686,6 +686,28 @@ def test_a_slot_is_not_offered_while_its_stack_is_being_torn_down(db, cloud, mon
 
     assert ready_meanwhile == [False]
     assert slot_builds.standing(sandbox.store(), 1).state == slot_builds.BUILDING
+
+
+def test_a_close_lets_a_waf_replay_on_its_range_finish_before_it_returns_the_slot(db, cloud, monkeypatch):
+    allocation = allocations.open_allocation(None, "w1")
+    slot = cloud.in_slot(1)
+    tearing_down = slot.reset_slot
+    order = []
+
+    def the_replay_holding_the_scratch_finishes(allocation_id, engine):
+        order.append(("scratch let go", allocation_id, engine))
+
+    def torn_down():
+        order.append(("slot returned",))
+        return tearing_down()
+
+    monkeypatch.setattr(ruletest, "wait_until_free", the_replay_holding_the_scratch_finishes)
+    monkeypatch.setattr(slot, "reset_slot", torn_down)
+    allocations.close_allocation(allocation)
+
+    assert order == [("scratch let go", allocation.pk, "waf"), ("slot returned",)], (
+        "review of wave 4: a replay still running on the range when its slot is returned may test on the next "
+        "range built in that slot")
 
 
 def test_closing_an_allocation_ends_its_rounds_and_the_slot_s_build_timer_builds_it_again(

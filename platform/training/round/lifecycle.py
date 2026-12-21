@@ -723,7 +723,7 @@ def judge_late(found: Round, at: datetime | None = None, logs_caught_up: bool = 
             or at < found.ended + judge_after()):
         return False
     replayed = defence.versions_replayed(found)
-    if not replayed and not logs_wait_over(found, at):
+    if not replayed and defence.range_held(found) and not logs_wait_over(found, at):
         return False
     claimed_at = timezone.now()
     if not Round.objects.filter(not_being_read(claimed_at), pk=found.pk, phase=ENDED, judged_at=None,

@@ -14,7 +14,7 @@ from tests.training.defence.conftest import SEARCH_RULE
 from training.content import problems as content
 from training.defence import rules as service
 from training.defence import ruletest
-from training.models import Mistake, Origin, Player, Round, RuleSet, RuleTest
+from training.models import Allocation, Mistake, Origin, Player, Round, RuleSet, RuleTest
 from training.round import lifecycle, reloads
 
 SETUP, EXCLUSIONS, AFTER, HTTP, SERVER = crs.WafConfig().files
@@ -700,3 +700,30 @@ def test_the_judge_does_not_judge_on_a_replay_that_failed_until_the_logs_wait_is
     assert lifecycle.judge_late(found, late) is True
     assert Event.objects.get(round_id=found.pk, kind="round.judged").body == {
         "logs_caught_up": True, "versions_replayed": False}
+
+
+def test_the_judge_replays_nothing_on_a_closed_range_s_slot_and_judges_at_once_saying_so(w1_round, defender,
+                                                                                         cyber_range, settings):
+    settings.LOGS_WAIT_SECONDS = 300
+    service.record_live_waf(w1_round, service.SETUP)
+    cyber_range.gateway.blocks = {NORMAL_SEARCH: "Inbound Anomaly Score Exceeded"}
+    held = ruletest.scratch_lock(w1_round.allocation_id, "waf")
+    held.acquire()
+    head = reloaded(w1_round, cyber_range, SETUP, ON)
+    held.release()
+    ended = timezone.now() - lifecycle.judge_after() - timedelta(seconds=1)
+    Round.objects.filter(pk=w1_round.pk).update(phase="ended", ended=ended, ending_since=None,
+                                                   end_reason="time_limit")
+    Allocation.objects.filter(pk=w1_round.allocation_id).update(closed=timezone.now(),
+                                                                closed_reason="ended_by_operator")
+    found = Round.objects.select_related("allocation").get(pk=w1_round.pk)
+    tests_before = RuleTest.objects.filter(round=w1_round).count()
+
+    assert lifecycle.judge_late(found, timezone.now()) is True
+    assert (RuleTest.objects.filter(round=w1_round).count(), RuleSet.objects.get(pk=head.pk).tested,
+            Mistake.objects.filter(round=w1_round).count()) == (tests_before, None, 0), (
+        "review of wave 4: once the range is closed its slot may hold the next learner's range, so the judge "
+        "replayed the old round's version on that cr-waf and counted its mistake")
+    assert Event.objects.get(round_id=found.pk, kind="round.judged").body == {
+        "logs_caught_up": True, "versions_replayed": False}
+

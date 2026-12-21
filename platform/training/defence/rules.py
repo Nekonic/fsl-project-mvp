@@ -600,7 +600,17 @@ def replay_waf_versions(found: Round, waiting: bool = False) -> bool:
     return True
 
 
+def range_held(found: Round) -> bool:
+    return Allocation.objects.filter(pk=found.allocation_id, closed=None).exists()
+
+
+def scratch_let_go(allocation_id: int) -> None:
+    ruletest.wait_until_free(allocation_id, ENGINE_WAF)
+
+
 def versions_replayed(found: Round) -> bool:
+    if not range_held(found):
+        return not untested(found)
     try:
         replayed = replay_waf_versions(found, waiting=True)
         versions_checked(found, denies=False)
