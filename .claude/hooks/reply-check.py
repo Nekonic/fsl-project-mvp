@@ -200,8 +200,9 @@ def memory_verdict(directory: Path | None, names: list[str]) -> str:
 
 
 def catch_up(root: Path) -> None:
-    def git(*arguments: str) -> subprocess.CompletedProcess:
-        return subprocess.run(["git", "-C", str(root), *arguments], capture_output=True, text=True, timeout=4)
+    def git(*arguments: str, timeout: float | None = 3) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", "--no-optional-locks", "-C", str(root), *arguments], capture_output=True,
+                              text=True, timeout=timeout)
 
     try:
         if git("symbolic-ref", "-q", "--short", "HEAD").stdout.strip() != "dev":
@@ -212,7 +213,7 @@ def catch_up(root: Path) -> None:
             return
         if git("status", "--porcelain", "--untracked-files=no").stdout.strip():
             return
-        git("merge", "--ff-only", "-q", ahead)
+        git("merge", "--ff-only", "-q", ahead, timeout=None)
     except (OSError, subprocess.SubprocessError):
         return
 
