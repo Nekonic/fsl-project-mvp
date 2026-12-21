@@ -1076,6 +1076,8 @@ def test_a_page_or_drive_file_holding_a_masked_name_is_not_sent_out(tmp_path):
     backup = tmp_path / "conversation.jsonl.gz"
     backup.write_bytes(gzip.compress(b'{"text": "ssh zelkova"}\n'))
     reference = f"sha256:{hashlib.sha256(backup.read_bytes()).hexdigest()}:{backup}"
+    large = tmp_path / "large.jsonl.gz"
+    large.write_bytes(gzip.compress(b" " * (80 * 1024 * 1024) + b"ssh zelkova\n", compresslevel=1))
     drive = "mcp__claude_ai_Google_Drive__"
     for tool, given in (
         ("mcp__claude-artifacts__publish_version", {"content": "<!DOCTYPE html><p>ZELKOVA</p>", "title": "x"}),
@@ -1086,6 +1088,9 @@ def test_a_page_or_drive_file_holding_a_masked_name_is_not_sent_out(tmp_path):
         (drive + "create_file", {"title": "백업", "textContent": "root@zelkova"}),
         (drive + "create_file", {"title": "백업", "base64Content": base64.b64encode(b"zelkova").decode()}),
         (drive + "create_file", {"title": "백업", "base64Content": reference}),
+        (drive + "create_file", {"title": "백업", "base64Content":
+                                 f"sha256:{hashlib.sha256(large.read_bytes()).hexdigest()}:{large}"}),
+        (drive + "create_file", {"title": "백업", "base64Content": base64.b64encode(gzip.compress(b"zelkova")).decode()}),
         (drive + "update_file", {"fileId": "f", "title": "zelkova 백업"}),
     ):
         said = publish_refusal(given, tool, **environment)

@@ -356,7 +356,6 @@ def wording_verdict(payload: dict) -> str:
 NOTION = "mcp__claude_ai_Notion__"
 DRIVE = "mcp__claude_ai_Google_Drive__"
 FILE_REFERENCE = re.compile(r"sha256:[0-9a-f]{64}:(/.+)")
-MOST_READ = 64 * 1024 * 1024
 BACK_BYTES = 64 * 1024 * 1024
 CHUNK = 1024 * 1024
 NAMES_NOTION = re.compile(r"노션|notion", re.I)
@@ -368,37 +367,52 @@ UNASKED_NOTION = (
 )
 
 
-def file_bytes(path: Path) -> bytes:
-    with path.open("rb") as given:
-        data = given.read(MOST_READ)
-    if data[:2] == b"\x1f\x8b":
-        try:
-            with gzip.GzipFile(fileobj=io.BytesIO(data)) as unpacked:
-                data = unpacked.read(MOST_READ)
-        except (OSError, EOFError):
-            pass
-    return data
+def stream_holds(stream, needles: list[bytes]) -> bool:
+    overlap = max(len(needle) for needle in needles) - 1
+    tail = b""
+    while chunk := stream.read(CHUNK):
+        block = tail + chunk.lower()
+        if any(needle in block for needle in needles):
+            return True
+        tail = block[-overlap:] if overlap else b""
+    return False
 
 
-def outgoing(value, found: list[tuple[str, bytes]]) -> None:
+def opened_holds(opened, needles: list[bytes]) -> bool:
+    with opened() as stream:
+        if stream_holds(stream, needles):
+            return True
+    with opened() as stream:
+        if stream.read(2) != b"\x1f\x8b":
+            return False
+    try:
+        with opened() as stream, gzip.GzipFile(fileobj=stream) as unpacked:
+            return stream_holds(unpacked, needles)
+    except (OSError, EOFError):
+        return False
+
+
+def outgoing(value, found: list) -> None:
     if isinstance(value, dict):
         for inner in value.values():
             outgoing(inner, found)
         if isinstance(value.get("path"), str) and Path(value["path"]).is_file():
-            found.append((f"파일 {value['path']}", file_bytes(Path(value["path"]))))
+            found.append((f"파일 {value['path']}", functools.partial(Path(value["path"]).open, "rb")))
     elif isinstance(value, list):
         for inner in value:
             outgoing(inner, found)
     elif isinstance(value, str):
-        found.append(("글", value.encode("utf-8", errors="replace")))
+        text = value.encode("utf-8", errors="replace")
+        found.append(("글", lambda: io.BytesIO(text)))
         reference = FILE_REFERENCE.fullmatch(value)
         if reference and Path(reference.group(1)).is_file():
-            found.append((f"파일 {reference.group(1)}", file_bytes(Path(reference.group(1)))))
+            found.append((f"파일 {reference.group(1)}", functools.partial(Path(reference.group(1)).open, "rb")))
         elif len(value) >= 8 and re.fullmatch(r"[A-Za-z0-9+/=\s]+", value):
             try:
-                found.append(("base64 내용", base64.b64decode(value, validate=False)))
+                decoded = base64.b64decode(value, validate=False)
             except (binascii.Error, ValueError):
-                pass
+                return
+            found.append(("base64 내용", lambda: io.BytesIO(decoded)))
 
 
 def masked_verdict(payload: dict) -> str:
@@ -408,9 +422,8 @@ def masked_verdict(payload: dict) -> str:
     found = []
     outgoing(payload.get("tool_input") or {}, found)
     needles = [name.lower().encode("utf-8") for name in names]
-    for where, data in found:
-        lowered = data.lower()
-        if any(needle in lowered for needle in needles):
+    for where, opened in found:
+        if opened_holds(opened, needles):
             return MASKED_OUT.format(where=wording_rules.masked(where, names))
     return ""
 
