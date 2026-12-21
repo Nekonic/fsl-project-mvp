@@ -546,7 +546,9 @@ sequenceDiagram
   (`LOGS_POLL`) 다시 보고, 종료 시각에서 `CR_JUDGE_AFTER_SECONDS`와 `CR_LOGS_WAIT_SECONDS`(기본 300초)가 지나면
   로그를 더 기다리지 않고 판정하며 `round.judged`에 `logs_caught_up: false`를 남김(관리자만 봄). Elasticsearch에 묻지 못해도 아직으로
   셈. 할당을 닫을 때도(`allocation.finish_closing`) 판정 전인 라운드는 같은 조건과 상한으로 기다린 뒤 slot을 돌려줌.
-  그래야 수집기가 멈춘 동안 infra 큐에 쌓인 줄이 stack과 함께 사라지지 않음. 판정은 터미널에서 reload한 WAF 버전 중 replay하지 않은 것을 먼저 replay하고(실수를 세려고), 다른 replay가 scratch를 쥐고
+  그래야 수집기가 멈춘 동안 infra 큐에 쌓인 줄이 stack과 함께 사라지지 않음. 워게임을 누른 요청이 만료된 할당을 닫으면
+  (`allocation.expire`) 이 기다림은 따로 띄운 스레드가 하고 누른 요청은 바로 답함. 그동안 그 slot은 닫는 중으로
+  잡혀 있음. 판정은 터미널에서 reload한 WAF 버전 중 replay하지 않은 것을 먼저 replay하고(실수를 세려고), 다른 replay가 scratch를 쥐고
   있으면 끝날 때까지 기다림. 그다음 라운드를 잡고 세 번째 실수가 먼저였는지 다시 보고(`fail_if_failed_first`, penalty),
   알림을 한 번 더 수집해 목표를 정하고 edge 기록, 명령 기록, 임무 단계를 다시 읽은 뒤 `Round.judged_at`을 적고 `round.judged`를 남기고, 라운드 기록
   (`records.keep_when_due`)과 점수 미리 계산을 함. 그래서 종료

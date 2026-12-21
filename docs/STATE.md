@@ -194,14 +194,11 @@ Moving a version to `main` follows the `release` skill (user-orders #28).
 Found by the restructure review of 2026-12-20 (user-orders #242). Each item below names the wave of
 that restructure which fixes it, and holds a tag until it is fixed or deferred:
 
-- 6c, a press waits on another round's logs: `allocation.opened` calls `expire`, which closes an
-  expired allocation with `close_allocation` on the press's own request thread, and its
-  `finish_closing` runs `lifecycle.wait_for_logs`, up to `CR_JUDGE_AFTER_SECONDS` plus
-  `CR_LOGS_WAIT_SECONDS` (330 s) when that allocation's round ended within that time and its logs
-  are late. `test_lifecycle.py`'s test that a slot ask closes an allocation past its limit waited
-  30.56 s on it; since wave 1 the unit tests stub `logs_caught_up` unless a test is marked
-  `waits_for_the_range_s_logs`, so the test times no longer show this wait. Fixed in wave 4, a
-  failing test first.
+- A heartbeat or a staff try that finds its own allocation past its limit closes it on the request thread
+  (`allocation.close_if_expired`, called by `allocation.heartbeat` and `trials.still_open`), so that request
+  can wait up to `CR_JUDGE_AFTER_SECONDS` plus `CR_LOGS_WAIT_SECONDS` (330 s) on the allocation's own ended
+  round's logs, as a press did before 6c was fixed. It needs the allocation's expiry timer not to have closed
+  it first. Found in wave 4 while fixing 6c, read in the code, not run; not fixed.
 - 3r, a press never takes the idle ready range of another wargame whose count is above 0 (the
   "One Heat stack per allocation" rule in `docs/DECISIONS.md`), so one wargame opens at most the slots
   less the ranges the other wargames keep ready. With w1 and w2 at the default 1 on 4 slots, a 4th
@@ -287,6 +284,7 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
 |---|---|---|---|
 | 6a loot fall outside its attack actions | `attribute()` at the submission ignored origins and could time a loot fall by another origin's later free request while the attack actions held only the objective's own case, so a response between the two counted. | The attack actions are now every action from any attacker origin before the fall (the user's answer "1 어" to the three-fact proposal), so the action that times a fall is always among them; fall times are unchanged. `domain/test_objective_rules.py` holds the case (a fall at 4 s from another origin's free request; a `deny` at 2.5 s is O, 2 s). | Not run live. |
 | 6b debrief correlated without the cases | | Went with the debrief in wave 3b (the user at gate 1: "복기제거"). | |
+| 6c a press waits on another round's logs | `allocation.expire` closed an expired allocation on the press's own request thread and could wait up to 330 s on that round's logs. | `expire` closes with `behind=True`: the wait runs on its own thread, the press answers at once and the slot stays held while it closes. A failing test first (`test_a_press_closes_an_expired_allocation_without_waiting_for_its_round_s_late_logs`). | Not run live. |
 | 6d a WAF version replayed twice | `rules.replay_waf_versions` read its untested list once and tested a version again when another replay tested it while this one waited for the scratch. | It reads `tested` again after each wait (`rules.still_untested`). A failing test first. | Not run live. |
 | 6e the judge ignores a failed replay | `versions_replayed` answered True when the replay raised, and the judge judged with no replay result. | `versions_replayed` answers False when the replay raised; the judge then waits and asks again every 5 s until the logs wait is over, and judges with `round.judged` saying `versions_replayed: false`. A failing test first. | Not run live. |
 | 6h a target clock behind drops the request from a `check` loss | The stored window of a `check` loss left out a request that started a few ms after the target's commit stamp (record 1948, 5-32 ms). | A `check` loss's attack actions are read at judge time from every action that started up to 100 ms after the change, the slack the boot clock check allows; the stored `earliest` and `latest` are no longer read. Records 555 and 1540 had a larger lag that was never measured; a clock past the boot check is the clock work of user-orders #226. | Not run live. |

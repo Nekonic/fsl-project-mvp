@@ -11,6 +11,7 @@ from cr import errors
 from sandbox import slot_builds
 from sandbox import service as sandbox
 from sandbox.runner import RangeUnavailable
+from telemetry import command_log
 from telemetry import events as log
 from testing import factories, fakerange
 from testing.fakes import JUDGE_CHECK, check_runner
@@ -778,6 +779,46 @@ def test_asking_for_a_slot_closes_an_allocation_past_its_limit_and_starts_buildi
     found.refresh_from_db()
     assert Allocation.objects.get(pk=allocation.pk).closed is not None and found.end_reason == "allocation_expired"
     assert slot_builds.standing(sandbox.store(), allocation.slot).state == slot_builds.BUILDING
+
+
+@pytest.mark.waits_for_the_range_s_logs
+def test_a_press_closes_an_expired_allocation_without_waiting_for_its_round_s_late_logs(
+        as_learner, cloud, allocation, learner, other, settings, monkeypatch):
+    found = pvp(allocation, other, learner)
+    service.start_round(found)
+    service.end_round(Round.objects.get(pk=found.pk), "time_limit")
+    Allocation.objects.filter(pk=allocation.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
+    settings.READ_IN_BACKGROUND, settings.LOGS_WAIT_SECONDS = True, 300
+    caught_up, paused, behind = [False], [], []
+    monkeypatch.setattr(command_log, "relayed_since", lambda slot, since: caught_up[0])
+
+    def the_logs_arrive():
+        paused.append(threading.current_thread().name)
+        caught_up[0] = True
+
+    class HeldThread:
+        def __init__(self, target, args, daemon, **named):
+            self.target, self.args = target, args
+
+        def start(self):
+            behind.append((self.target, self.args))
+
+    monkeypatch.setattr(service, "pause_for_logs", the_logs_arrive)
+    monkeypatch.setattr(allocations.threading, "Thread", HeldThread)
+
+    pressed = as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json")
+
+    refused(pressed, 503, "range_quota_full")
+    assert Allocation.objects.get(pk=allocation.pk).closed is not None
+    assert slot_builds.held_while_closing(sandbox.store(), allocation.slot), (
+        "the expired allocation's slot stays held until its close has waited for the logs behind the press")
+    assert paused == [], (
+        "user-orders #242 6c: the press closed the expired allocation on its own request thread and waited there for the "
+        "ended round's logs, up to CR_JUDGE_AFTER_SECONDS plus CR_LOGS_WAIT_SECONDS")
+    [(allocation_id, closed, holding, rebuild)] = [
+        args for target, args in behind if target is allocations.finish_closing_behind]
+    allocations.finish_closing(Allocation.objects.get(pk=allocation_id), closed, holding, rebuild)
+    assert paused == [threading.current_thread().name], "the close still waits for the logs, off the press"
 
 
 def test_staff_create_a_bot_round_and_see_the_token_once(as_staff, allocation, problem, learner):

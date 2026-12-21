@@ -251,7 +251,7 @@ def finish_closing_behind(allocation_id: int, closed: bool, holding: sandbox.Hol
 def expire(at: datetime | None = None) -> list[int]:
     due = list(Allocation.objects.filter(closed=None, expires_at__lt=at or timezone.now()).exclude(pk__in=kept_open))
     for held in due:
-        close_allocation(held, "allocation_expired")
+        close_allocation(held, "allocation_expired", behind=True)
     return [held.pk for held in due] + close_failed_builds()
 
 
