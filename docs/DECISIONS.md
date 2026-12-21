@@ -20563,3 +20563,27 @@ second `compose up -d --remove-orphans` recreates `postgres`, `elasticsearch` an
 platform; it runs with no round running, and the platform is restarted once after it so its sweep and `vpn_relay` start
 on the new store. Not run live: the owed check is `sudo systemctl restart docker` on the platform VM while a round runs
 and again while its judge is armed, each round ending and judged, then the reboot pending since 2026-12-15.
+
+## 2026-12-22 — Restructure wave 8a: a replace carries the bots' Claude token and starts the bots again (user-orders #242)
+
+**Wrong.** `bin/platform-rebuild` carried the jump host's keys and the slot host keys from the old VM, but not
+`/opt/cr/claude-oauth-token`, the one secret an operator writes by hand. The new VM's cloud-init makes that file empty
+(mode 0600, uid 10001), and the bots' launcher, started with it empty, logs "claiming nothing" and waits without ever
+reading it again (`launcher.serve`), so after every replace a bot round stayed queued until the token was written and
+`bots` restarted by hand (STATE "Known gaps").
+
+**Now.** `carried_files` reads the old VM's token with `sudo cat` (an empty file carries nothing), and the hand-over
+writes it with `sudo sh -c '[ -f <file> ] && cat > <file>'`: the file is the one the new VM's cloud-init made, and a
+shell redirection into an existing file truncates and writes it in place, so it keeps uid 10001 and mode 0600; nothing
+under `/opt/cr` is chowned or made again, and a file that is not there fails the hand-over rather than being made by
+root. The token goes over ssh on stdin, never in a command line `run` prints or an error quotes. The final recreate then
+names `platform bots` instead of `platform`, so the launcher starts on the token; with no token carried it stays
+`platform`. It goes in the `carried` map beside the container files, so `rebuild()` keeps its order.
+
+**Tests.** `test_a_replace_carries_the_bots_claude_token_into_the_file_the_new_vm_made_and_starts_the_bots_again` failed
+first (nothing carried); `test_an_old_platform_with_an_empty_bots_token_carries_none_and_leaves_the_bots_as_they_are`
+holds the empty case.
+
+**Cost.** A VM made where no platform stood (a lost VM, restored from a backup in `backups/`) still starts with the file
+empty: the token is kept on the dev host, not in a backup. No deploy carries this: `bin/platform-rebuild` runs from the
+dev host. Not run live: shown on the first `--replace` after it, a bot round claimed with no `arm.sh`.

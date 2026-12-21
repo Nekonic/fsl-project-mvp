@@ -384,6 +384,55 @@ def test_the_new_platform_gets_the_carried_files_before_it_is_recreated_so_its_j
     assert platform.ran.index(jump) < recreate and platform.ran.index(hosts) < recreate
 
 
+def handed_over_with(module, tmp_path, carried):
+    key = tmp_path / "range-key"
+    key.write_bytes(b"-----BEGIN OPENSSH PRIVATE KEY-----\n")
+    platform = NewPlatform()
+    module.hand_over(platform, "secret", key, None, carried=carried)
+    recreate = next(index for index, command in enumerate(platform.ran) if "--force-recreate" in command)
+    return platform, recreate
+
+
+def test_a_replace_carries_the_bots_claude_token_into_the_file_the_new_vm_made_and_starts_the_bots_again(
+        tmp_path, capsys):
+    module = rebuild()
+    token = b"token-of-the-old-platform"
+
+    class Old:
+        def ssh(self, command, check=True):
+            assert not check
+            held = token if command == "sudo cat /opt/cr/claude-oauth-token" else b""
+            return subprocess.CompletedProcess([], 0 if held else 1, held)
+
+    carried = module.carried_files(Old())
+    platform, recreate = handed_over_with(module, tmp_path, carried)
+
+    assert carried == {"/opt/cr/claude-oauth-token": token}
+    [written] = [command for command in platform.ran if "claude-oauth-token" in command]
+    assert platform.fed[written] == token and token.decode() not in "".join(platform.ran) + capsys.readouterr().out, (
+        "the token goes over ssh on stdin alone and is never printed")
+    assert written == "sudo sh -c '[ -f /opt/cr/claude-oauth-token ] && cat > /opt/cr/claude-oauth-token'", (
+        "the token goes into the file the new VM's cloud-init made for uid 10001, which keeps its owner and mode; "
+        "nothing under /opt/cr is chowned or made again")
+    assert platform.ran.index(written) < recreate and platform.ran[recreate].endswith("--force-recreate platform bots"), (
+        "the bots' launcher reads the token only when it starts, and the new VM started it with the empty file")
+
+
+def test_an_old_platform_with_an_empty_bots_token_carries_none_and_leaves_the_bots_as_they_are(tmp_path):
+    module = rebuild()
+
+    class Old:
+        def ssh(self, command, check=True):
+            return subprocess.CompletedProcess([], 0, b"\n" if "claude-oauth-token" in command else b"")
+
+    carried = module.carried_files(Old())
+    platform, recreate = handed_over_with(module, tmp_path, carried)
+
+    assert carried == {}
+    assert not [command for command in platform.ran if "claude-oauth-token" in command]
+    assert platform.ran[recreate].endswith("--force-recreate platform")
+
+
 def test_the_first_bring_up_makes_the_range_key_and_a_replace_still_refuses_without_one(tmp_path):
     module = rebuild()
     key = tmp_path / "ssh" / "range-key"

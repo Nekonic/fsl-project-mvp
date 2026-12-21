@@ -1726,8 +1726,9 @@ The Claude Code credential is the one value an operator writes by hand: the
 token goes into `/opt/cr/claude-oauth-token` on the platform VM (one line, the
 file keeps mode 0600 and uid 10001), then `docker compose restart bots`. With
 the file empty the launcher claims nothing, so a round with a launched bot
-stays with its runs queued. `bin/platform-rebuild` does not carry this file
-over: a rebuilt VM starts with it empty again. The token is the user's own login; every approved account may open a round
+stays with its runs queued. `bin/platform-rebuild` carries this file to the
+new VM and recreates `bots` (§5.3, steps 2 and 7, since 2026-12-22); a VM
+made where no platform stood starts with it empty. The token is the user's own login; every approved account may open a round
 with a launched bot (DECISIONS 2026-12-03). How many bot runs play at once
 (a bot round takes one run) is `platform.bot_runs` in `cloud.yaml` (5 in
 `cloud.example.yaml`, 2 when left out, at most 8, the bot users of the bots
@@ -1939,7 +1940,9 @@ This command replaces the platform VM without losing data. It does these steps:
    platform, and reads the jump host's key (`/data/jump/ssh_host_ed25519_key`
    and its `.pub`) and the slot VMs' host keys (`/data/ssh/known_hosts`) from
    the running container, so a learner's saved `known_hosts` still takes the
-   jump and the platform does not trust the slots' keys anew.
+   jump and the platform does not trust the slots' keys anew. It reads the
+   bots' Claude token (`/opt/cr/claude-oauth-token`) from the VM with `sudo
+   cat`; an empty file carries nothing.
 3. It backs up the store with `bin/backup`. If the old VM holds a store but its
    `cr-platform` container is stopped, it starts the container first. If the old
    VM has neither a running `cr-platform` container nor a store file, it says so,
@@ -1990,7 +1993,11 @@ This command replaces the platform VM without losing data. It does these steps:
 7. It starts the `cr-platform` container on the new VM if it is stopped, then
    writes the kept key to `/data/ssh/id_ed25519` and the files read in step 2
    to the same paths through `docker exec`; the recreate at the end starts the
-   jump's sshd on the kept key.
+   jump's sshd on the kept key. It writes the token read in step 2 into
+   `/opt/cr/claude-oauth-token`, which the new VM's cloud-init made (mode 0600,
+   uid 10001), in place with `sudo sh -c 'cat > ...'`, so the file keeps its
+   owner and mode; nothing under `/opt/cr` is chowned. The token goes over ssh
+   on stdin and is never printed.
 8. It restores the store with the service that opens it, `platform`, stopped
    (before 2026-12-13 `refill` opened it too and was stopped with it). On 2026-11-24 only `platform` was stopped: `cr-rebuild` (the refill container's old name)
    kept its WAL connection to the store the restore replaced, its lock on the
@@ -2008,7 +2015,8 @@ This command replaces the platform VM without losing data. It does these steps:
    an older hand-over left in `/opt/cr/openstack.env` and writes the
    `CR_SIDELOADED` line there when the run sideloads; that file keeps every
    other line and mode 0600. It recreates the `platform` container, which
-   reads the password file at start.
+   reads the password file at start, and `bots` too when a token was carried,
+   since the launcher reads the token only at start.
 10. It waits for `/api/auth/csrf/`, which answers before anyone signs in.
 11. It deletes the old stack, then sets the floating IP on the new stack's port
     again: a stack made before 2026-12-01 associated the address itself, and

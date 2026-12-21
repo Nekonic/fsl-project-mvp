@@ -36,6 +36,7 @@ TURNSTILE_NAMES = {"site": "CR_TURNSTILE_SITE_KEY", "secret": "CR_TURNSTILE_SECR
 PLATFORM_KEY = "/data/ssh/id_ed25519"
 PLATFORM_UID = 10001
 CHECKOUT = "/opt/cr"
+BOTS_TOKEN = f"{CHECKOUT}/claude-oauth-token"
 STORE_SERVICES = "platform"
 STANDING_WRITERS = ("platform",)
 REFRESHED_SERVICES = "platform bots collector"
@@ -476,6 +477,9 @@ def carried_files(old: Host | None) -> dict[str, bytes]:
         read = old.ssh(f"sudo docker exec cr-platform cat {path}", check=False)
         if read.returncode == 0 and read.stdout:
             kept[path] = read.stdout
+    token = old.ssh(f"sudo cat {BOTS_TOKEN}", check=False)
+    if token.returncode == 0 and token.stdout.strip():
+        kept[BOTS_TOKEN] = token.stdout
     return kept
 
 
@@ -487,6 +491,8 @@ def put_carried_files(new: Host, carried: dict[str, bytes]) -> None:
                 + shlex.quote(f"umask 077 && mkdir -p {Path(path).parent} && cat > {path}"),
                 carried[path],
             )
+    if carried.get(BOTS_TOKEN):
+        new.ssh("sudo sh -c " + shlex.quote(f"[ -f {BOTS_TOKEN} ] && cat > {BOTS_TOKEN}"), carried[BOTS_TOKEN])
 
 
 def holds_store(old: Host) -> str | None:
@@ -947,7 +953,8 @@ def hand_over(new: Host, password: str, range_key: Path, store: Path | None,
         turnstile_off_said()
     new.ssh(settings_rewrite(sideload), (platform_settings(sideload) + turnstile).encode())
     new.ssh(password_write(), password.encode())
-    new.ssh(f"cd {CHECKOUT} && {compose} up -d --force-recreate" + ("" if sideload else f" {STORE_SERVICES}"))
+    recreated = "" if sideload else f" {STORE_SERVICES}" + (" bots" if (carried or {}).get(BOTS_TOKEN) else "")
+    new.ssh(f"cd {CHECKOUT} && {compose} up -d --force-recreate{recreated}")
     cloudflare_handed(new)
     certificates = certificates_beside(store) if store is not None else None
     if certificates is not None:
