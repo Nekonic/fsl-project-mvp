@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -24,6 +24,8 @@ NUL = "\x00"
 SAME_REQUEST_WITHIN = timedelta(seconds=2)
 LATE = timedelta(seconds=elastic.LATE_SECONDS)
 MODSECURITY_KEY = "details"
+SITE_REFUSALS = "site_refusals"
+MOST_SITE_REFUSALS = 2000
 
 
 def rule_of(detection: Mapping[str, Any]) -> str:
@@ -115,8 +117,32 @@ def refused_by_modsecurity(detection: Mapping[str, Any]) -> bool:
     return detection["source"] == "modsecurity" and blocked(detection)
 
 
-def stored_all(found, detections: list[Mapping[str, Any]]) -> list[Detection]:
-    fresh = not_yet_stored(found, detections)
+def site_request(record: Mapping[str, Any]) -> dict[str, Any]:
+    line = edge_log.request_line(str(record.get("request") or ""))
+    return {"marker": record.get("marker") or None, "src_ip": record.get("source_ip") or None,
+            "uri": line[1] if line else "", "timestamp": record.get("at") or timezone.now()}
+
+
+def kept_site_request(kept: Mapping[str, Any]) -> dict[str, Any]:
+    return {**kept, "timestamp": datetime.fromisoformat(kept["timestamp"])}
+
+
+def site_request_kept(request: Mapping[str, Any]) -> dict[str, Any]:
+    return {**request, "timestamp": request["timestamp"].isoformat()}
+
+
+def answered_by_the_site(found, site: list[Mapping[str, Any]]) -> None:
+    rows = [row["pk"] for row in stored_blocked_near(found, site, from_modsecurity=True) if matching_any(row, site)]
+    if rows:
+        Detection.objects.filter(pk__in=rows).update(blocked=False)
+
+
+def stored_all(found, detections: list[Mapping[str, Any]], site_refused: Sequence[Mapping[str, Any]] = (),
+               site_refused_before: Sequence[Mapping[str, Any]] = ()) -> list[Detection]:
+    answered_by_the_site(found, list(site_refused))
+    site = [*site_refused, *site_refused_before]
+    fresh = [dict(one, blocked=False) if refused_by_modsecurity(one) and matching_any(as_request(one), site) else one
+             for one in not_yet_stored(found, detections)]
     refusals = [as_request(one) for one in fresh if refused_by_modsecurity(one)]
     access = [one for one in fresh if one["source"] == "nginx"]
     refused = refusals + stored_blocked_near(found, [as_request(one) for one in access], from_modsecurity=True)
@@ -178,6 +204,7 @@ def ingest(found, config: ElasticConfig) -> list[Detection]:
     held = cursor_of(found, lower)
     index = alert_sources(config, found.allocation.slot or 0)
     joins = dict(held.cursor.get("joins") or {})
+    site_before = [kept_site_request(one) for one in held.cursor.get(SITE_REFUSALS) or []]
     made: list[Detection] = []
     pages = 0
     while True:
@@ -185,10 +212,14 @@ def ingest(found, config: ElasticConfig) -> list[Detection]:
         documents, moved = elastic.fetch_after(config.url, index, held.cursor, modules=elastic.ALERT_MODULES)
         page = elastic.transaction_joins(documents)
         joins = elastic.joined_with(joins, page)
+        site = [site_request(record) for record in elastic.refused_by_the_site(documents)
+                if within(record["at"], lower, upper)]
         made += stored_all(found, [one for one in elastic.normalize_all(documents, joins)
-                                  if within(one.get("timestamp"), lower, upper)])
+                                  if within(one.get("timestamp"), lower, upper)], site, site_before)
         joined_later(found, page)
-        held.cursor = {**moved, "joins": dict(list(joins.items())[-MOST_JOINS:])}
+        site_before = [*site_before, *site][-MOST_SITE_REFUSALS:]
+        held.cursor = {**moved, "joins": dict(list(joins.items())[-MOST_JOINS:]),
+                       SITE_REFUSALS: [site_request_kept(one) for one in site_before]}
         held.save(update_fields=["cursor"])
         if len(documents) < elastic.PAGE or read_enough(found, pages, moved, upper):
             break

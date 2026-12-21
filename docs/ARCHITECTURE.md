@@ -905,6 +905,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   요청에 뜨지 않은 signature의 알림으로만 탐지됨. edge 기록에서 WAF가 스스로 403으로 답한 줄(`deny`,
   `metrics.denied_line`; ModSecurity가 막은 요청은 그 감사 기록이 알림임)은 알림이 아니어서 탐지에 들어가지
   않고, 알림 목록에는 남음(WAF 접근 로그의 그 줄은 Kibana에 남음). nginx가 요청을 읽지 못해 스스로 답한 400(WAF나 edge)은 알림임(2026-11-16).
+  ModSecurity 알림의 요청이 막혔는지는 edge 기록으로 정함. 사이트가 스스로 400이나 403으로 답한 요청의 알림은 감사 기록의
+  상태 코드와 엔진 모드와 상관없이 막지 않은 알림임(`alerts.stored_all`, 2026-12-21).
   센서는 WAF 앞에 있으므로 WAF가 막은 요청에 낸 IDS 알림도 탐지로 셈. 목표에는 난이도가 없고 합도 없음(2026-12-08);
   목록은 워게임 문서의 `objectives`에 적힌 순서임. `ObjectiveLoss.seen`과 방어 상태의 `seen`은 `detected`를 그대로 담음.
   2026-12-21 전에 저장된 라운드 기록의 점수에 남은 `responded`, `response_seconds`, `responded_by`는 DB에 그대로 두고,

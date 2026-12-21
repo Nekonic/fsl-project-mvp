@@ -207,11 +207,6 @@ Moving a version to `main` follows the `release` skill (user-orders #28).
 Found by the restructure review of 2026-12-20 (user-orders #242). Each item below names the wave of
 that restructure which fixes it, and holds a tag until it is fixed or deferred:
 
-- The result's `free_actions` counts (`rule_refused`) and the alert list still read a refusal from ModSecurity's
-  audit record marked blocked, which carries the site's own 400 or 403 while the engine is On, so a site's own 403
-  shows there as refused, while the fall time and the attributed action read the edge's record. The result shows
-  `rule_refused` as its own column, so this reading did not only feed the response mark and stays with it gone
-  (user-orders #257). Found by the review of wave 4; not fixed.
 - Left from 3r (closed below): the default of 1 is not cut at the slots less one. The staff raise stops
   there, but a new wargame takes 1 unchecked, so once the wargames with a passed version at 1 number as
   many as the slots the pool takes every slot, and with more of them than slots the fill builds on the
@@ -249,6 +244,7 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
 | 7a the round modules' import cycle | Six round modules imported each other through `training/round/deadlines.py`, which armed the timers and ran their work. | The work moved to `training/round/due.py`, which registers a handler per kind of timer; arming a kind nothing handles raises, and a test imports what `cr/wsgi.py` imports and finds every kind handled. `test_imports.py` now finds no cycle (DECISIONS 2026-12-21, wave 7a). Failing tests first (`test_timer_kinds.py`, `test_no_module_under_platform_imports_itself_through_others`). | Not run live. |
 | 7a a heartbeat or a staff try closes an expired range on the request thread | `allocation.close_if_expired` (from `allocation.heartbeat` and `trials.still_open`) closed on the request thread and could wait up to 330 s on the allocation's ended round's logs. | It closes with `behind=True`, as 6c's press does: the wait runs on its own thread and the slot stays held until the close ends. Failing tests first (`test_a_heartbeat_closes_its_expired_allocation_without_waiting_for_its_round_s_late_logs`, `test_a_staff_try_that_finds_its_range_expired_closes_it_without_waiting_for_its_round_s_late_logs`). | Not run live. |
 | 7a `empty_pool` closes on the request thread | `DELETE /api/staff/range/pool/` closed every open allocation on its own thread, up to 330 s on each round's logs. | Each close runs behind with no rebuild, and the teardown leaves a slot held so to its own close, which deletes the stack; `bin/cloud take_down` already waits for every slot's servers to go. A failing test first (`test_emptying_the_pool_closes_each_allocation_without_waiting_for_its_round_s_late_logs`). | Not run live. |
+| A site's own 403 read as a refusal by the rules | The result's `rule_refused` and the alert list read a refusal from ModSecurity's audit record, which carries the site's own 400 or 403 while the engine is On. | The alert store reads it from the edge's record: a ModSecurity alert whose request the site answered 400 or 403 itself is stored not refused, in either order of the two records (the round's alert cursor keeps the last 2000 such edge records). Rows stored before keep their flag. A failing test first (`test_a_site_s_own_403_while_the_engine_is_on_is_an_alert_the_rules_did_not_refuse`). An action the edge answered 403 still counts as refused for the attributed action, by the rule in force (DECISIONS 2026-12-21). | Not run live. |
 
 ## Closed on 2026-12-21 (user-orders #259)
 

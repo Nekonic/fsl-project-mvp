@@ -153,6 +153,12 @@ def access_record(doc_id: str, doc: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def refused_by_the_site(documents: Sequence[tuple[str, dict[str, Any]]]) -> list[dict[str, Any]]:
+    records = [access_record(doc_id, doc) for doc_id, doc in documents
+               if (doc.get("event") or {}).get("module") == EDGE_MODULE]
+    return [record for record in records if record["status"] in REFUSED_STATUSES and not record["refused"]]
+
+
 def _normalize_access(doc_id: str, doc: dict[str, Any]) -> list[dict[str, Any]]:
     record = access_record(doc_id, doc)
     if not record["refused"]:
