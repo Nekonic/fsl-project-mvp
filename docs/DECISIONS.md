@@ -19358,3 +19358,7 @@ scratch 1. For 6d, checking `wanted` outside the lock fails 1 and keeping the re
 Lines removed and added against `origin/dev`, by `git diff --numstat`: the seam guard tests -1 +17; 6d code -14 +38
 and tests -16 +36; the closed range code -7 +22 and tests -2 +73; the live refusal code -17 +31 and tests -19 +233;
 the docs -12 +40 before this entry and the 6a test's message -2 +2. In all, before this entry, 80 lines removed and 482 added.
+
+Tests: `bin/verify --changed` ran 3,883 platform tests in four shards (631, 789, 1,887, 576) and 315 domain tests,
+all passed, and the exported schema matched; no file under `front/` changed. Not run live: `bin/verify --changed
+--live` names all 35 acceptance files (94 tests).
