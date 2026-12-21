@@ -26,7 +26,6 @@ PAGE_LOAD_SPAN = timedelta(seconds=10)
 WAF_LOG_SECOND_OFFSETS = (0, -1, 1)
 DENIED_STATUS = "403"
 NGINX_OR_MODSECURITY_STATUS = 400
-AUDIT_SECOND = timedelta(seconds=1)
 REQUEST_SLACK = timedelta(seconds=2)
 AUDITED_AT_START = "audit"
 SEEN_AT_END = "seen"
@@ -104,13 +103,10 @@ def modsecurity_refused(detection: DetectionRecord) -> bool:
     return detection.engine == ENGINE_WAF and detection.blocked and not access_refusal(detection)
 
 
-def audited_in(request: SentRequest, refusals: Sequence[DetectionRecord]) -> bool:
-    return any(request.started - AUDIT_SECOND <= one.timestamp <= request.ended for one in refusals)
-
-
 def refused_live(sent: Sequence[SentRequest], refusals: Sequence[DetectionRecord]) -> datetime | None:
+    audited = set(sent_to(sent, refusals).values())
     return min((one.ended for one in sent if one.waf_refusal
-                and (one.status != NGINX_OR_MODSECURITY_STATUS or audited_in(one, refusals))), default=None)
+                and (one.status != NGINX_OR_MODSECURITY_STATUS or one.key in audited)), default=None)
 
 
 def request_of(detection: DetectionRecord) -> tuple:

@@ -243,6 +243,17 @@ def test_a_refusal_is_timed_by_the_edge_s_record_of_the_request_not_by_the_audit
     assert (before.responded, before.response.at) == (True, at(5.2))
 
 
+def test_nginx_s_own_400_is_no_refusal_though_modsecurity_refused_another_request_of_the_action_in_that_second():
+    run = with_refusal(with_refusal(sqli("m-run", 1), 5.1, status=400), 5.8)
+    audited = modsecurity_refused("r1", 5, "m-run")
+
+    found = scored([run], [audited], taken=5.5)
+
+    assert (found.responded, found.response) == (False, None), (
+        "review of wave 4 fixes: the audit record's whole second (5 s) lies within 1 s of nginx's own 400 at 5.1 s, "
+        "but it is the record of the 403 at 5.8 s, after the fall at 5.5 s")
+
+
 SCANNER = "45.155.205.233"
 CUSTOMER_ADDRESS = "10.20.0.31"
 
