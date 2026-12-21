@@ -205,6 +205,17 @@ def test_a_press_does_not_take_another_wargame_s_ready_range_while_it_is_still_b
     assert (state(2).state, state(2).wargame) == (slot_builds.BUILDING, "w2") and cloud.in_slot(2).resets == 0
 
 
+def test_with_no_room_in_nova_a_press_still_takes_another_wargame_s_ready_range(as_learner, cloud, make_user):
+    keep_ready({"w2": 1})
+    cloud.slots, cloud.missing, cloud.room = 3, {3}, False
+    assert allocations.open_allocation(make_user("first"), "w1").slot == 1
+
+    shown = pressed(as_learner, "w1")
+
+    assert shown["slot"] == 2 and cloud.in_slot(2).resets == 1 and cloud.in_slot(2).ensured == ["w1"], (
+        "slot 3 stands empty, but Nova has no room for 4 more VMs; deleting w2's stack makes the room")
+
+
 def test_taking_a_ready_range_starts_its_refill_at_once(as_learner, cloud):
     keep_ready({"w1": 1})
     cloud.slots, cloud.missing = 3, {2, 3}
