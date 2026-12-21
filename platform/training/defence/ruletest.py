@@ -8,7 +8,7 @@ import logging
 import tarfile
 import threading
 import time
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -282,8 +282,19 @@ def forget_passed(wired: Wired) -> None:
     crs.forget_asked(wired.gateway, wired.waf)
 
 
-def run(found, player, given: Any, recordings: Sequence[Recording], wired: Wired) -> RuleTest:
+def always() -> bool:
+    return True
+
+
+def kept_nowhere(made: RuleTest) -> None:
+    return None
+
+
+def run(found, player, given: Any, recordings: Sequence[Recording], wired: Wired,
+        wanted: Callable[[], bool] = always, keep: Callable[[RuleTest], None] = kept_nowhere) -> RuleTest | None:
     with busy(found.allocation_id, ENGINE_WAF):
+        if not wanted():
+            return None
         files = files_of(given, wired)
         made = RuleTest.objects.create(round=found, player=player, engine=ENGINE_WAF, sha=files_sha(files),
                                        files=files)
@@ -294,6 +305,7 @@ def run(found, player, given: Any, recordings: Sequence[Recording], wired: Wired
             raise
         made.syntax_ok, made.result = result["ok"], result
         made.save(update_fields=["syntax_ok", "result"])
+        keep(made)
     return made
 
 

@@ -628,7 +628,28 @@ def test_the_judge_waits_for_a_busy_scratch_and_replays_every_terminal_version_b
     assert RuleSet.objects.get(pk=head.pk).tested is not None, "the mistakes read the replay; the judge waits for it"
 
 
-def test_a_version_another_replay_tested_while_this_one_waited_for_the_scratch_is_not_tested_again(
+class ThenOnRelease:
+    def __init__(self, lock, then):
+        self.lock, self.then = lock, then
+
+    def acquire(self, blocking=True):
+        return self.lock.acquire(blocking)
+
+    def release(self):
+        self.lock.release()
+        then, self.then = self.then, None
+        if then is not None:
+            then()
+
+    def __enter__(self):
+        self.acquire()
+        return self
+
+    def __exit__(self, *raised):
+        self.release()
+
+
+def test_a_version_another_replay_tested_is_not_tested_again_by_a_replay_that_wakes_as_the_scratch_is_let_go(
         w1_round, defender, cyber_range, monkeypatch):
     service.record_live_waf(w1_round, service.SETUP)
     held = ruletest.scratch_lock(w1_round.allocation_id, "waf")
@@ -636,25 +657,24 @@ def test_a_version_another_replay_tested_while_this_one_waited_for_the_scratch_i
     first = reloaded(w1_round, cyber_range, SETUP, DETECTION_ONLY + "# one\n")
     second = reloaded(w1_round, cyber_range, SETUP, DETECTION_ONLY + "# two\n")
     held.release()
-    real, asked = service.tested, []
+    found = Round.objects.select_related("allocation").get(pk=w1_round.pk)
+    real_outcome, replayed = ruletest.outcome, []
 
-    def busy_once(found, player, files, chosen):
-        asked.append(files)
-        if len(asked) == 1:
-            raise errors.Conflict()
-        return real(found, player, files, chosen)
+    def counted(files, *given):
+        replayed.append(files[SETUP])
+        return real_outcome(files, *given)
 
-    def the_other_replay_tests_the_first(allocation_id, engine):
-        other = real(w1_round, defender, first.files, service.recordings(w1_round))
-        RuleSet.objects.filter(pk=first.pk).update(tested=other, same_as_tested=True)
+    def the_waiting_replay_wakes():
+        service.replay_waf_versions(found, waiting=True)
 
-    monkeypatch.setattr(service, "tested", busy_once)
-    monkeypatch.setattr(ruletest, "wait_until_free", the_other_replay_tests_the_first)
+    hooked = ThenOnRelease(held, the_waiting_replay_wakes)
+    monkeypatch.setattr(ruletest, "outcome", counted)
+    monkeypatch.setattr(ruletest, "scratch_lock", lambda allocation_id, engine: hooked)
 
-    assert service.replay_waf_versions(Round.objects.select_related("allocation").get(pk=w1_round.pk),
-                                       waiting=True) is True
-    assert asked == [first.files, second.files], (
-        "user-orders #242 6d: the replay read its list of untested versions once and tested version 1 again after the wait")
+    assert service.replay_waf_versions(found, waiting=True) is True
+    assert replayed == [first.files[SETUP], second.files[SETUP]], (
+        "review of wave 4: a replay waiting for the scratch woke as it was let go, before the replay that held it "
+        "wrote tested, and tested version 1 again")
 
 
 def test_the_judge_does_not_judge_on_a_replay_that_failed_until_the_logs_wait_is_over_and_then_says_so(

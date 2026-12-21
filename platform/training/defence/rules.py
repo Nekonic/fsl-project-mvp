@@ -3,9 +3,10 @@ from __future__ import annotations
 import json
 import logging
 import threading
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from django.conf import settings
@@ -200,8 +201,10 @@ def version(found: Round, engine: str, number: int) -> RuleSet:
     return made
 
 
-def tested(found: Round, player: Player | None, given: Any, chosen: Sequence[ruletest.Recording]) -> RuleTest:
-    return ruletest.run(found, player, given, chosen, wired(found))
+def tested(found: Round, player: Player | None, given: Any, chosen: Sequence[ruletest.Recording],
+           wanted: Callable[[], bool] = ruletest.always,
+           keep: Callable[[RuleTest], None] = ruletest.kept_nowhere) -> RuleTest | None:
+    return ruletest.run(found, player, given, chosen, wired(found), wanted, keep)
 
 
 def refused_while_writing(sensors: Sequence[dict], refused: errors.DomainError) -> errors.EngineRefused:
@@ -569,20 +572,29 @@ def still_untested(rule_set: RuleSet) -> bool:
     return RuleSet.objects.filter(pk=rule_set.pk, tested=None).exists()
 
 
+def kept_as_tested(rule_set: RuleSet, made: RuleTest) -> None:
+    RuleSet.objects.filter(pk=rule_set.pk).update(tested=made, same_as_tested=made.sha == rule_set.sha)
+
+
+def replayed_once(found: Round, rule_set: RuleSet, waiting: bool) -> tuple[bool, RuleTest | None]:
+    while True:
+        try:
+            return True, tested(found, defence_player(found), rule_set.files, recordings(found),
+                                partial(still_untested, rule_set), partial(kept_as_tested, rule_set))
+        except errors.Conflict:
+            if not waiting:
+                return False, None
+            ruletest.wait_until_free(found.allocation_id, ENGINE_WAF)
+
+
 def replay_waf_versions(found: Round, waiting: bool = False) -> bool:
     for rule_set in RuleSet.objects.filter(round=found, engine=ENGINE_WAF, source=TERMINAL,
                                            tested=None).order_by("version"):
-        made = None
-        while made is None and still_untested(rule_set):
-            try:
-                made = tested(found, defence_player(found), rule_set.files, recordings(found))
-            except errors.Conflict:
-                if not waiting:
-                    return False
-                ruletest.wait_until_free(found.allocation_id, ENGINE_WAF)
+        free, made = replayed_once(found, rule_set, waiting)
+        if not free:
+            return False
         if made is None:
             continue
-        RuleSet.objects.filter(pk=rule_set.pk).update(tested=made, same_as_tested=made.sha == rule_set.sha)
         rule_set.refresh_from_db()
         replay_checked(found, rule_set)
     return True
