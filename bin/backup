@@ -21,13 +21,20 @@ KEYS_EXEC = shlex.join(["docker", "compose", "-f", str(ROOT / "compose.yaml"), "
                         "--user", "root", "--entrypoint", "bash", "platform", "-s"])
 TAKE_PROBES = b"mkdir -p /data/probes && tar -C /data -cf - probes\n"
 KEPT_KEYS = ("jump", "secret-key", "ssh")
-TAKE_KEYS = f"tar -C /data --numeric-owner -cf - {' '.join(KEPT_KEYS)}\n".encode()
+TAKE_KEYS = f"""cd /data
+set --
+for kept in {' '.join(KEPT_KEYS)}; do
+  if [ -e "$kept" ]; then set -- "$@" "$kept"; fi
+done
+tar --numeric-owner -cf - "$@"
+""".encode()
 PUT_KEYS = f"""{{
 set -e
 rm -rf /data/keys.restoring
 mkdir -m 0700 /data/keys.restoring
 tar -C /data/keys.restoring --numeric-owner -xpf -
 for kept in {' '.join(KEPT_KEYS)}; do
+  [ -e "/data/keys.restoring/$kept" ] || continue
   rm -rf "/data/$kept"
   mv "/data/keys.restoring/$kept" "/data/$kept"
 done
@@ -291,8 +298,10 @@ def take_keys(kept):
             size, _ = fetch(out, TAKE_KEYS, "CR_KEYS_EXEC", KEYS_EXEC)
         if not tarfile.is_tarfile(partial):
             raise SystemExit("backup: the keys answer is not a tar archive")
+        with tarfile.open(partial) as taken:
+            held = sorted({name.split("/")[0] for name in taken.getnames()})
         os.replace(partial, beside)
-        return beside, size
+        return beside, size, held
     finally:
         partial.unlink(missing_ok=True)
 
@@ -472,7 +481,7 @@ def main():
     printed_rows(rows)
     if probes is not None:
         print(f"{probes[0]}\n  {probes[1]} bytes, the recorded probes of every checked wargame version")
-    print(f"{keys[0]}\n  {keys[1]} bytes, /data/jump, /data/secret-key and /data/ssh with the range key")
+    print(f"{keys[0]}\n  {keys[1]} bytes, " + ", ".join(f"/data/{name}" for name in keys[2]))
     if certificates is not None:
         print(f"{certificates[0]}\n  {certificates[1]} bytes, /etc/letsencrypt with its account, renewals and keys")
     for path in gone:

@@ -316,7 +316,8 @@ CR_CERTIFICATES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo bash -s" \
   볼륨을 읽으므로 `platform`이 멈춰 있어도 됩니다.
 - 다음으로 jump host 키가 든 `/data/jump`, 로그인 세션에 서명하는 키 `/data/secret-key`, range 키 `id_ed25519`와
   slot VM의 `known_hosts`가 든 `/data/ssh`를 root로 받아 `backups/keys-<같은 시각>.tar`(0600)에 저장합니다.
-  jump host 키는 root만 읽을 수 있어서 `CR_KEYS_EXEC`는 `--user root`로 들어갑니다.
+  jump host 키는 root만 읽을 수 있어서 `CR_KEYS_EXEC`는 `--user root`로 들어갑니다. 셋 가운데 없는 것은 빼고 받고, 받은 것의
+  경로를 출력합니다.
 - `CR_CERTIFICATES_EXEC`가 있으면 플랫폼 VM의 `/etc/letsencrypt`를 tar로 받아 `backups/certificates-<같은 시각>.tar`(0600)에
   저장합니다. 계정 키와 인증서 키가 들어 있습니다. 인증서가 없는 VM이면 만들지 않습니다.
 - tar를 하나라도 받지 못하면 방금 받은 `store-<시각>.pgdump`, `probes-<시각>.tar`, `keys-<시각>.tar`도 지우고 실패로
@@ -330,8 +331,8 @@ CR_CERTIFICATES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo bash -s" \
 
 DB 내용 전체를 한 트랜잭션으로 바꾸고, 같은 시각의 `probes-<시각>.tar`가 옆에 있으면 `/data/probes`도 그것으로 바꿉니다.
 옆에 없으면 그 파일 이름과 `/data/probes`를 그대로 두었다는 줄을 출력합니다. `bin/cloud up --replace`의 복원도 같은 줄을 출력합니다.
-같은 시각의 `keys-<시각>.tar`가 옆에 있으면 `/data/jump`, `/data/secret-key`, `/data/ssh`를 통째로 바꾸고 파일 주인과 권한은
-백업한 그대로 둡니다. 옆에 없으면 키를 그대로 두었다는 줄을 출력합니다.
+같은 시각의 `keys-<시각>.tar`가 옆에 있으면 `/data/jump`, `/data/secret-key`, `/data/ssh` 가운데 그 tar에 든 것을 통째로
+바꾸고 파일 주인과 권한은 백업한 그대로 둡니다. 옆에 없으면 키를 그대로 두었다는 줄을 출력합니다.
 `certificates-<시각>.tar`가 옆에 있고 `CR_CERTIFICATES_EXEC`가 있으면 `/etc/letsencrypt`도 바꾸고 인증서마다 deploy hook을 다시 돌립니다.
 
 ```bash

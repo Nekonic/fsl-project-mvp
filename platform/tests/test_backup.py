@@ -630,6 +630,52 @@ def test_the_keys_program_read_by_bash_from_stdin_puts_the_three_back_whole(back
     assert (data / "probes").is_dir() and not (data / "keys.restoring").exists()
 
 
+def test_a_platform_without_one_of_the_three_still_gets_its_store_and_keys_kept_with_the_others(backup, tmp_path):
+    data = platform_data(tmp_path / "data")
+    (data / "secret-key").unlink()
+    program = backup.module.TAKE_KEYS.replace(b"/data", str(data).encode())
+
+    done = subprocess.run(["bash", "-s"], input=program, capture_output=True, timeout=30)
+
+    assert done.returncode == 0, (
+        "a missing file fails no nightly backup, as a VM with no probes or no certificate fails none: "
+        + done.stderr.decode())
+    (tmp_path / "taken.tar").write_bytes(done.stdout)
+    with tarfile.open(tmp_path / "taken.tar") as archive:
+        assert {name.split("/")[0] for name in archive.getnames()} == {"jump", "ssh"}
+
+
+def test_a_restore_from_a_keys_archive_without_one_of_the_three_leaves_that_one_as_it_was(backup, tmp_path):
+    data = tmp_path / "volume"
+    data.mkdir()
+    (data / "secret-key").write_text("the running secret")
+    given = platform_data(tmp_path / "given")
+    archive = tmp_path / "keys.tar"
+    with tarfile.open(archive, "w") as kept:
+        for name in ("jump", "ssh"):
+            kept.add(given / name, arcname=name)
+    program = backup.module.PUT_KEYS.replace(b"/data", str(data).encode())
+
+    done = subprocess.run(["bash", "-s"], input=program + archive.read_bytes(), capture_output=True, timeout=30)
+
+    assert done.returncode == 0, done.stderr.decode()
+    assert (data / "secret-key").read_text() == "the running secret"
+    assert (data / "jump" / "ssh_host_ed25519_key").read_text() == "jump key"
+    assert not (data / "keys.restoring").exists()
+
+
+def test_a_backup_names_what_its_keys_archive_holds(backup, monkeypatch, tmp_path):
+    archive_answering(monkeypatch, tmp_path)
+    data = platform_data(tmp_path / "held")
+    (data / "secret-key").unlink()
+    monkeypatch.setenv("CR_KEYS_EXEC", shlex.join(
+        ["sh", "-c", f"cat > /dev/null; tar -C {shlex.quote(str(data))} -cf - jump ssh"]))
+
+    printed = backup()
+
+    assert "/data/jump, /data/ssh" in printed and "/data/secret-key" not in printed
+
+
 def test_thinning_removes_the_keys_of_every_store_backup_it_removes(backup):
     backups = backup.module.BACKUPS
     backups.mkdir()

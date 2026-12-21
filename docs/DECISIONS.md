@@ -20619,24 +20619,37 @@ the jump host's key a learner's `known_hosts` holds (STATE "Known gaps").
   in (`CR_KEYS_EXEC`) is the probes' way, a new container of the `platform` service, as `--user root`; it works with
   the platform stopped, as a replace stops it, and on the VM by default, so `cr-backup.service` needs no new line
   and `deploy/openstack/platform.yaml` is unchanged.
+- One of the three that is not there is left out, and the backup names the ones its archive holds: a VM with no
+  probes or no certificate fails no backup either, and a missing file must not cost the night's store. None of them
+  there cannot pass the store check first: the entrypoint makes `/data/jump` at the platform's first start, and a store
+  that holds rows has had one; tar then refuses an empty archive.
 - When the archive is not taken, the store and probes archives just kept are removed and the backup fails, as for
   the probes and certificates. `--keep` removes it with its store.
-- `--restore` puts the three back whole (`PUT_KEYS`: unpack into `/data/keys.restoring`, then replace each one), after
-  the probes; GNU tar run as root keeps the owners and modes it recorded. With no archive beside the store it says the
-  keys were left as they were.
+- `--restore` puts back whole the ones the archive holds (`PUT_KEYS`: unpack into `/data/keys.restoring`, then replace
+  each one found there), after the probes, and leaves one it does not hold as it was; GNU tar run as root keeps the
+  owners and modes it recorded. With no archive beside the store it says the keys were left as they were.
 - `bin/platform-rebuild` passes `CR_KEYS_EXEC` over ssh to the old VM, carries `/data/secret-key` as `cr` with the
   other carried files before the platform is recreated, and, when no old platform stood to read them from, carries the
   jump host's keys, `known_hosts` and the secret from the `keys-*.tar` beside the store it restores; the range key
   still comes from `keys.range`.
 
 Checked as root in the platform image on this host (Docker 29.1.3, GNU tar 1.35): the take listed `jump/`,
-`secret-key` and `ssh/` with their files, and after the put `/data/jump` was uid 10001 0755, its host key uid 0 0600,
-`authorized_keys`, `secret-key`, `/data/ssh` and `id_ed25519` uid 10001 0600 (0700 for the directory), and no
-staging directory was left.
+`secret-key` and `ssh/` with their files, and without `secret-key` the other two; after the put `/data/jump` was uid
+10001 0755, its host key uid 0 0600, `authorized_keys`, `secret-key`, `/data/ssh` and `id_ed25519` uid 10001 0600
+(0700 for the directory), a put from the archive without `secret-key` left the running one in place, and no staging
+directory was left.
+
+`known_hosts` goes with `/data/ssh`, so a restore puts back the night's copy, older than the live one. The platform
+names each slot VM's host key by the server's ID and its launch time (`HostKeyAlias`, `_generations` in
+`sandbox/openstack.py`) under `StrictHostKeyChecking accept-new`, so an entry the older copy lacks is learnt again at
+the next connection, and no alias of a server built since can meet an older key under the same name. A replace already
+carried `known_hosts` for the same reason as the jump host's keys.
 
 **Tests.** Failing first: in `test_backup.py`, the archive beside the store readable by its owner alone, the root way
 in and what `TAKE_KEYS` reads, `PUT_KEYS` read by bash from stdin, thinning, a failed take that keeps nothing, and a
-restore that hands the archive over or says it is not there; in `test_prebuilt_images.py`, the backup's `CR_KEYS_EXEC`
+restore that hands the archive over or says it is not there, then a take with `secret-key` missing that keeps the
+other two, a put from such an archive that leaves the running secret, and the output naming what the archive holds; in
+`test_prebuilt_images.py`, the backup's `CR_KEYS_EXEC`
 over ssh, the session secret written as `cr` before the recreate, and a platform made where none stands taking the
 keys from its backup. The `backup` fixture and `test_store_postgres.py`'s `backed_up` now set `CR_KEYS_EXEC` to a stub
 that answers a tar, as they did for the probes, so no test reaches the host's Docker; the PostgreSQL round trip now

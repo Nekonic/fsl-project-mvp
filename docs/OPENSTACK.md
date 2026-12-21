@@ -2212,10 +2212,12 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
   and `/data/ssh` (the range key `id_ed25519`, its `.pub` and the slot VMs'
   `known_hosts`) as `backups/keys-<the same stamp>.tar`, 0600
   (`CR_KEYS_EXEC`, default the probes' way in as `--user root`, since the
-  jump host's key is root's). When that archive is not taken, the store and
-  probes archives just kept are removed too and the backup fails. `--restore`
-  puts the three back whole after the probes, with their owners and modes
-  (GNU tar as root); with none beside the store it says so and leaves them.
+  jump host's key is root's). One of the three that is not there is left
+  out, and the backup prints the ones the archive holds. When that archive is
+  not taken, the store and probes archives just kept are removed too and the
+  backup fails. `--restore` puts back whole the ones the archive holds, after
+  the probes, with their owners and modes (GNU tar as root), and leaves the
+  others; with no archive beside the store it says so and leaves all three.
   `--keep` removes it with its store (since 2026-12-22, wave 8a).
 - When `CR_CERTIFICATES_EXEC` names a way into the platform VM as root
   (`ssh ... ubuntu@ADDRESS sudo bash -s`), it also archives the VM's
