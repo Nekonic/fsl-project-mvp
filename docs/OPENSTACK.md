@@ -851,7 +851,8 @@ its private file and the `clouds.yaml` entry come from `cloud.yaml`
 `--key` and `--cloud`. Its own lines start with the time in UTC+9.
 
 `bin/bake` first baked on the cloud on 2026-12-21 (UTC+9): kali's
-`cr-kali-bake17`, `cr-kali-bake18` and `cr-kali-bake19` (§3.6). The bakes of
+`cr-kali-bake17`, `cr-kali-bake18` and `cr-kali-bake19` (§3.6), and infra's
+`cr-infra-bake18` and `cr-infra-bake19` (below). The bakes of
 2026-12-20 ran the same steps from scripts outside the repo, which printed the
 checks without asserting them: the WAF and the infra from `ubuntu-24.04` on
 `dba.small`, kali from `cr-kali-base` on `m1.medium` as `kali`, each on the
@@ -860,8 +861,8 @@ read:
 
 ```bash
 uv run bin/bake waf cr-waf-bake22 --base ubuntu-24.04 --flavor dba.small --network cr-dev --group cr-bake
-uv run bin/bake infra cr-infra-bake18 --base ubuntu-24.04 --flavor dba.small --network cr-dev --group cr-bake
-uv run bin/bake kali cr-kali-bake20 --base cr-kali-base --user kali --network cr-dev --group cr-bake
+uv run bin/bake infra cr-infra-bake20 --base ubuntu-24.04 --flavor dba.small --network cr-dev --group cr-bake
+uv run bin/bake kali cr-kali-bake21 --base cr-kali-base --user kali --network cr-dev --group cr-bake
 ```
 
 The builder needs no floating IP when ssh reaches it through the platform VM,
@@ -1271,6 +1272,16 @@ bake-cr-kali-bake20`), `active` 435 s later, 13,000,245,248 bytes. The range ran
 it from 20:10 to 20:35 UTC+9 for four presses, then went back to
 `cr-kali-bake19`; `cr-kali-bake20` is deleted, and `cr-kali-bake16` and
 `cr-kali-bake19` stay in Glance.
+
+On 2026-12-21 (UTC+9) `bin/bake infra` baked `cr-infra-bake18` and
+`cr-infra-bake19` from `ubuntu-24.04` on `dba.small` at once (candidate 2 of
+the fifth press-time loop, DECISIONS 2026-12-21 "Not kept: the infra image
+reads its boot disk ahead in 4 MiB"): the first without a change, `install.sh`
+271 s, 34 checks `ok`, snapshot 103 s, 3,146,842,112 bytes; the second with
+the 4 MiB read-ahead rule, 313 s, 35 checks, 82 s, 3,149,135,872 bytes. Both
+hold the same 626 packages as `cr-infra-bake17`. The range ran them from 21:13
+to 22:13 UTC+9, then went back to `cr-infra-bake17`; both are deleted, and
+`cr-infra-bake16` and `cr-infra-bake17` stay in Glance.
 
 ### 3.7 The side split's rebake (infra and WAF)
 

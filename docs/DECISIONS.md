@@ -20167,3 +20167,55 @@ covers it, while taking the refused requests out of `answered_until` fails
 
 **Not done here.** `CLAUDE.md` still names the response in its first paragraph and "The score": a delegated agent
 does not edit it, so the main session applies the wording. The cloud does not run this yet.
+
+## 2026-12-21 — Not kept: the infra image reads its boot disk ahead in 4 MiB; infra's boot to its ready file moved 0.35 s and the w1 median 0.39 s (user-orders #226)
+
+**Read.** Candidate 2 of the fifth press-time loop was `w1-board-v9`'s 4 MiB read-ahead rule in the three role images.
+On the w1 range of 20:37 UTC+9 (`/sys/block/vda/queue/read_ahead_kb`) kali already reads ahead 8192 KiB with no rule of
+its own: its kernel, 7.2.15+kali-cloud-amd64, shows `max_sectors_kb` 4096, where the WAF's 6.8.0-138-generic shows 1280
+and reads 128 KiB, so the rule would halve kali's. The WAF's own units are done long before its ready file, which waits
+for the target's site: `multi-user.target` at uptime 9.1-10.3 s on `f2`, `f3` and `g1` of the entry before, about 44 s
+after the press, against the target's ready at 52.9-85.1 s, so no change in the WAF's own boot can move the range's.
+Only infra was baked. The disks are not the ones loop 4 read: user-orders #253 records that the user put
+`disk_cachemodes = file=writethrough` in com01's Nova configuration and ran the nova reconfigure at 19:36 UTC+9, the
+change the entry before found between 18:05 and 20:11 UTC+9 without reading its cause. With the host's page cache in
+front of the images, infra's iowait to its ready file was 3.1 and 1.9 s on `f2` and `f3`, where loop 4 had 34.1-36.4 s
+of its 48.6-51.8 s.
+
+**Changed and baked.** `deploy/roles/infra/60-vda-read-ahead.rules`, w1's rule byte for byte, which `install.sh`
+installed as `/etc/udev/rules.d/60-vda-read-ahead.rules`, and a `bin/bake` check of the installed rule's digest, whose
+test failed on the code before. `bin/bake` baked two images from the same `dev` at 21:03-21:12 UTC+9, the first infra
+bakes through it, so the comparison holds the one change: `cr-infra-bake18` without the rule (`install.sh` 271 s, 34
+checks `ok`, snapshot 103 s, 3,146,842,112 bytes) and `cr-infra-bake19` with it (313 s, 35 checks, 82 s, 3,149,135,872
+bytes). Both hold the range's `cr-infra-bake17` packages: 626, the same digest, kernel 6.8.0-138-generic.
+
+**Measured** by the rule: r49-joiner, no range kept ready for w1 or w2, nothing else on the cloud, no pytest on the
+development VM before a press (load average 0.19-0.96), slot 1, each closed before the next (stack gone 14.88-16.97 s
+after). A plain `bin/cloud up` naming the image began each block (99-179 s; the first warm-up of `cr-infra-bake18` 106 s,
+of `cr-infra-bake19` 94 s). The first w1 press on each new image (`a0` 63.91 s, `b0` 57.80 s) read infra's image cold,
+iowait 5.1 and 4.9 s, and is left out. Order: 128 KiB at 21:28-21:32 UTC+9, 4 MiB at 21:55-22:05, 128 KiB at 22:09-22:11.
+
+| | 128 KiB (`cr-infra-bake18`) | 4 MiB (`cr-infra-bake19`) |
+|---|---|---|
+| w1 press to ready, s | 57.60, 56.47, 59.46, 57.13 (median 57.37) | 58.12, 57.05, 58.18, 57.39 (median 57.76) |
+| w2 press to ready, s | 59.66 | 59.01 |
+| w1 infra boot to its ready file, s (targeted) | 16.7, 16.9, 20.6, 15.6 (median 16.80) | 15.6, 17.5, 17.6, 16.8 (median 17.15) |
+| w2 infra boot to its ready file, s | 16.2 | 15.2 |
+| w1 target boot to its ready file, s (control) | 26.7, 29.4, 26.6, 25.6 (median 26.65) | 25.7, 27.1, 28.9, 28.1 (median 27.60) |
+| w1 kali boot to its ready file, s | 16.5, 19.9, 18.1, 17.1 (median 17.60) | 16.8, 17.0, 16.6, 22.1 (median 16.90) |
+| w1 infra reads to its ready file | 5,627-5,637, 285-286 MiB | 3,775-3,820, 342-344 MiB |
+| w1 infra iowait to its ready file, s | 3.1, 2.7, 2.2, 1.9 | 2.1, 2.6, 2.8, 2.5 |
+| w1 infra boot after the press, s | 36.3, 37.5, 37.5, 38.0 | 38.4, 37.0, 37.3, 37.4 |
+| w1 target boot after the press, s | 27.3, 23.5, 25.5, 27.0 | 27.4, 27.0, 26.3, 25.4 |
+| w1 last VM to be ready | infra 3, target 1 | infra 3, WAF 1 |
+
+Not kept: infra's boot to its ready file grew 0.35 s in the median where the rule asks for a fall of more than 3 s, and
+the w1 median grew 0.39 s. The rule did what it does to the disk, a third fewer reads for a fifth more bytes, but with
+the host's page cache those reads waited 1.9-3.1 s in all, about what was left to take. Infra ends w1 because it
+boots 9.0-14.0 s after the target; its own boot to its ready file, 15.6-20.6 s, is shorter than the target's,
+25.6-29.4 s. Candidate 5, the reverted "Heat asks Nova for the WAF last", was to be measured again only if this one made
+kali or infra finish earlier; it did not. `up` put the range back on `cr-infra-bake17` at 22:13 UTC+9 (101 s), w1 and
+w2 went back to 1 range kept ready at 22:15 and both were ready by 22:17:02; `cr-infra-bake18` and `cr-infra-bake19` are
+deleted. `dev` never held the change; its patch is `~/.cache/fsl-work/backup-safe/loop5/c2-infra-read-ahead.patch`.
+No warning, error, exception or traceback line is in `cr-platform`'s log of any block (saved before each `up`) or in
+`cr-platform`, `cr-bots` or `cr-collector` since the last `up`.
