@@ -1,48 +1,16 @@
 import type cytoscapeFactory from "cytoscape";
 import type { Core, ElementDefinition, NodeSingular, StylesheetJson } from "cytoscape";
 import { useEffect, useRef, useState } from "preact/hooks";
+import type { Schemas } from "../api/client";
 import { useResource } from "../api/hooks";
 import { usePaneShownAgain } from "../router";
 import { errorText, hasString, t } from "../strings";
 import { MapFrame, Pane } from "../ui";
 import type { PaneProps } from "./types";
 
-export interface MapZone {
-  id: string;
-  caption: string;
-  subnet: string;
-  owner?: string;
-  box: [number, number, number, number];
-  shift?: number;
-}
-
-export interface MapNode {
-  id: string;
-  kind: string;
-  name?: string;
-  zone?: string;
-  x?: number;
-  y?: number;
-  label?: string;
-  text?: string;
-  more?: number;
-}
-
-export interface MapEdge {
-  id: string;
-  kind: string;
-  source: string;
-  target: string;
-  route?: Array<[number, number]>;
-  start?: [number, number];
-  end?: [number, number];
-}
-
-export interface LearnerMap {
-  zones: MapZone[];
-  nodes: MapNode[];
-  edges: MapEdge[];
-}
+type MapZone = Schemas["MapZone"];
+type MapNode = Schemas["MapNode"];
+type LearnerMap = Schemas["Topology"];
 
 const SYMBOL_FILES = import.meta.glob<string>("./map-symbols/node-*.svg", { query: "?raw", import: "default" });
 const MARGIN = 48;
@@ -177,12 +145,12 @@ function bends(route: Array<[number, number]>, from: { x: number; y: number }, t
 }
 
 export function elementsOf(map: LearnerMap, palette: Palette): ElementDefinition[] {
-  const at = Object.fromEntries(map.nodes.map((node) => [node.id, { x: node.x ?? 0, y: node.y ?? 0 }]));
+  const at = Object.fromEntries(map.nodes.map((node) => [node.id, { x: node.x, y: node.y }]));
   const zones: ElementDefinition[] = map.zones.map((zone) => {
     const [x1, y1, x2, y2] = zone.box;
     return {
       group: "nodes", classes: "zone", position: { x: (x1 + x2) / 2, y: (y1 + y2) / 2 },
-      data: { id: `zone:${zone.id}`, label: zoneCaption(zone), colour: palette.zones[zone.caption] || palette.logs, shift: zone.shift ?? 0, width: x2 - x1, height: y2 - y1 },
+      data: { id: `zone:${zone.id}`, label: zoneCaption(zone), colour: palette.zones[zone.caption] || palette.logs, shift: zone.shift, width: x2 - x1, height: y2 - y1 },
     };
   });
   const nodes: ElementDefinition[] = map.nodes.map((node) => ({
@@ -256,11 +224,9 @@ function onInternetSide(node: MapNode): boolean {
   return node.kind === "address" && (node.id.startsWith(ATTACKER_ADDRESS) || node.id.endsWith(INTERNET_SIDE));
 }
 
-export function asMap(said: unknown): LearnerMap | null {
-  const map = said as Partial<LearnerMap> | undefined;
-  if (!map || !Array.isArray(map.nodes) || !Array.isArray(map.zones) || !Array.isArray(map.edges) || !map.nodes.length) return null;
-  const whole = map as LearnerMap;
-  return { ...whole, nodes: whole.nodes.filter((node) => !onInternetSide(node)) };
+export function asMap(map: LearnerMap | undefined): LearnerMap | null {
+  if (!map?.nodes.length) return null;
+  return { ...map, nodes: map.nodes.filter((node) => !onInternetSide(node)) };
 }
 
 export const READABLE_TEXT_PX = 12;

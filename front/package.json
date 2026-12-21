@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "types": "openapi-typescript ../openapi/schema.yaml --output src/api/schema.d.ts",
+    "types": "openapi-typescript ../openapi/schema.yaml --array-length --output src/api/schema.d.ts",
     "dev": "vite --port 5173 --strictPort",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",

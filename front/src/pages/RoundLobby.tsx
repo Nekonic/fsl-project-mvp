@@ -35,7 +35,7 @@ type StepLine = Schemas["StepLine"];
 type Problem = Schemas["LearnerProblemSummary"];
 
 const SIDES: Side[] = ["attack", "defence"];
-const PLAYERS_FOR: Record<Matchup, Record<Side, "human" | "bot">> = {
+const PLAYERS_FOR: Record<Matchup, Record<Side, PlayerLine["client"]>> = {
   pvp: { attack: "human", defence: "human" },
   sandbox: { attack: "human", defence: "human" },
   def_vs_bot: { attack: "bot", defence: "human" },

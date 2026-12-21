@@ -3523,6 +3523,14 @@ components:
       - step
       - token
       - watch_s
+    ClientEnum:
+      enum:
+      - human
+      - bot
+      type: string
+      description: |-
+        * `human` - human
+        * `bot` - bot
     Closed:
       type: object
       properties:
@@ -3778,7 +3786,7 @@ components:
         id:
           type: integer
         kind:
-          type: string
+          $ref: '#/components/schemas/EventKindEnum'
         at:
           type: string
           format: date-time
@@ -3796,6 +3804,60 @@ components:
       - id
       - kind
       - player_side
+    EventKindEnum:
+      enum:
+      - action.sent
+      - alert.seen
+      - command.run
+      - commands.stopped
+      - commands.unmarked
+      - defence.mistake
+      - loot.refused
+      - mission.done
+      - objective.lost
+      - origin.refused
+      - origin.spent
+      - origin.switched
+      - origins.spent
+      - player.bot_run
+      - player.joined
+      - round.ended
+      - round.ending
+      - round.judged
+      - round.started
+      - round.starting
+      - rule.applied
+      - rule.refused
+      - rule.rolled_back
+      - tool.ended
+      - tool.started
+      type: string
+      description: |-
+        * `action.sent` - action.sent
+        * `alert.seen` - alert.seen
+        * `command.run` - command.run
+        * `commands.stopped` - commands.stopped
+        * `commands.unmarked` - commands.unmarked
+        * `defence.mistake` - defence.mistake
+        * `loot.refused` - loot.refused
+        * `mission.done` - mission.done
+        * `objective.lost` - objective.lost
+        * `origin.refused` - origin.refused
+        * `origin.spent` - origin.spent
+        * `origin.switched` - origin.switched
+        * `origins.spent` - origins.spent
+        * `player.bot_run` - player.bot_run
+        * `player.joined` - player.joined
+        * `round.ended` - round.ended
+        * `round.ending` - round.ending
+        * `round.judged` - round.judged
+        * `round.started` - round.started
+        * `round.starting` - round.starting
+        * `rule.applied` - rule.applied
+        * `rule.refused` - rule.refused
+        * `rule.rolled_back` - rule.rolled_back
+        * `tool.ended` - tool.ended
+        * `tool.started` - tool.started
     Expiry:
       type: object
       properties:
@@ -4218,6 +4280,102 @@ components:
       - penalty
       - responded
       - response_seconds
+    MapEdge:
+      type: object
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+        source:
+          type: string
+        target:
+          type: string
+        address:
+          type: string
+        more:
+          type: integer
+        route:
+          type: array
+          items:
+            type: array
+            items:
+              type: integer
+            maxItems: 2
+            minItems: 2
+        start:
+          type: array
+          items:
+            type: integer
+          maxItems: 2
+          minItems: 2
+        end:
+          type: array
+          items:
+            type: integer
+          maxItems: 2
+          minItems: 2
+      required:
+      - id
+      - kind
+      - source
+      - target
+    MapNode:
+      type: object
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+        name:
+          type: string
+        zone:
+          type: string
+          nullable: true
+        zones:
+          type: array
+          items:
+            type: string
+        x:
+          type: integer
+        y:
+          type: integer
+        label:
+          type: string
+        text:
+          type: string
+        more:
+          type: integer
+      required:
+      - id
+      - kind
+      - x
+      - y
+    MapZone:
+      type: object
+      properties:
+        id:
+          type: string
+        caption:
+          type: string
+        subnet:
+          type: string
+        owner:
+          type: string
+        box:
+          type: array
+          items:
+            type: integer
+          maxItems: 4
+          minItems: 4
+        shift:
+          type: integer
+      required:
+      - box
+      - caption
+      - id
+      - shift
+      - subnet
     MatchupEnum:
       enum:
       - pvp
@@ -4652,7 +4810,7 @@ components:
         side:
           $ref: '#/components/schemas/PlayerSideEnum'
         client:
-          type: string
+          $ref: '#/components/schemas/ClientEnum'
         username:
           type: string
           readOnly: true
@@ -4947,8 +5105,11 @@ components:
         incomplete:
           type: boolean
         score:
+          allOf:
+          - $ref: '#/components/schemas/RecordedScore'
           nullable: true
-        bot: {}
+        bot:
+          $ref: '#/components/schemas/RecordedBots'
       required:
       - bot
       - end_reason
@@ -4965,6 +5126,48 @@ components:
       - started
       - steps
       - wargame
+    RecordedBotRun:
+      type: object
+      properties:
+        exit:
+          type: string
+        status:
+          $ref: '#/components/schemas/BotRunStatusEnum'
+        cost_usd:
+          type: number
+          format: double
+          nullable: true
+        turns:
+          type: integer
+          nullable: true
+        refusals:
+          type: integer
+        model:
+          type: string
+      required:
+      - cost_usd
+      - exit
+      - model
+      - refusals
+      - status
+      - turns
+    RecordedBots:
+      type: object
+      properties:
+        attack:
+          $ref: '#/components/schemas/RecordedBotRun'
+        defence:
+          $ref: '#/components/schemas/RecordedBotRun'
+    RecordedScore:
+      type: object
+      properties:
+        objectives:
+          $ref: '#/components/schemas/Objectives'
+        free_actions:
+          $ref: '#/components/schemas/FreeActions'
+      required:
+      - free_actions
+      - objectives
     Refill:
       type: object
       properties:
@@ -5881,13 +6084,16 @@ components:
       properties:
         zones:
           type: array
-          items: {}
+          items:
+            $ref: '#/components/schemas/MapZone'
         nodes:
           type: array
-          items: {}
+          items:
+            $ref: '#/components/schemas/MapNode'
         edges:
           type: array
-          items: {}
+          items:
+            $ref: '#/components/schemas/MapEdge'
       required:
       - edges
       - nodes

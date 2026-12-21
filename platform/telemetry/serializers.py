@@ -3,6 +3,8 @@ from rest_framework import serializers
 from telemetry.events import KINDS
 from telemetry.models import ENGINE_CHOICES
 
+EVENT_KINDS = [(kind, kind) for kind in sorted(KINDS)]
+
 
 class Cursor(serializers.Serializer):
     after = serializers.IntegerField(min_value=0, default=0)
@@ -28,7 +30,7 @@ def last_event_id(given: str | None) -> int | None:
 
 class Event(serializers.Serializer):
     id = serializers.IntegerField()
-    kind = serializers.CharField()
+    kind = serializers.ChoiceField(choices=EVENT_KINDS)
     at = serializers.DateTimeField()
     player_side = serializers.ChoiceField(choices=["attack", "defence"], allow_null=True)
     body = serializers.DictField()

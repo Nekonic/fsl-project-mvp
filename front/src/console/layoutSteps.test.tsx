@@ -1,5 +1,6 @@
 import { act, cleanup, render, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { RoundEvent } from "../api/follow";
 import { sendToRound } from "../testing/fakeEventSource";
 import { forgetServerClock } from "../api/serverClock";
 import { RoundAttack } from "../pages/RoundAttack";
@@ -13,7 +14,7 @@ const STEPS: Step[] = ["waiting", "running", "last_minute", "ending", "ended_pen
 const SEATS: Seat[] = ["opener", "joiner"];
 const PAGES = [["red", RoundAttack], ["blue", RoundDefence]] as const;
 
-const STEP_EVENTS: Record<Step, string[]> = {
+const STEP_EVENTS: Record<Step, RoundEvent["kind"][]> = {
   waiting: [],
   running: ["round.started", "rule.applied", "player.joined"],
   last_minute: ["objective.lost", "player.joined"],
@@ -95,7 +96,7 @@ function versionsOf(step: Step) {
 
 interface Range {
   step: Step;
-  queued: Array<{ id: number; kind: string; at: string; player_side: null; body: Record<string, unknown> }>;
+  queued: Array<{ id: number; kind: RoundEvent["kind"]; at: string; player_side: null; body: Record<string, unknown> }>;
   next: number;
 }
 

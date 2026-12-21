@@ -5,8 +5,8 @@ export const problems = [
   { id: 8, wargame: "w2", side: "both", title: "Second wargame", summary: "Placeholder summary for the second match", matchups: ["def_vs_bot"], bot_steps: ["1", "2"] },
 ];
 
-const human = (side: "attack" | "defence", username: string | null) => ({ side, client: "human", username, bot_name: "", step: "", bot_run: null, left_of_round_s: null });
-const bot = (side: "attack" | "defence", name: string) => ({ side, client: "bot", username: null, bot_name: name, step: "", bot_run: null, left_of_round_s: null });
+const human = (side: "attack" | "defence", username: string | null) => ({ side, client: "human" as const, username, bot_name: "", step: "", bot_run: null, left_of_round_s: null });
+const bot = (side: "attack" | "defence", name: string) => ({ side, client: "bot" as const, username: null, bot_name: name, step: "", bot_run: null, left_of_round_s: null });
 
 const mine = [
   { round: 41, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "running" as const, ending: false, starting_since: null, players: [human("attack", "learner-two"), human("defence", "learner-one")] },

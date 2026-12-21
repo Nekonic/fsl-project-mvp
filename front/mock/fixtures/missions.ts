@@ -19,10 +19,10 @@ const objectiveLines = OBJECTIVES.map((one) => ({ key: one.key, name: one.name, 
 const stepLines = STEPS.map((one) => ({ key: one.key, name: one.name, group: "step" as const, done: one.done }));
 
 const players = (matchup: string) => [
-  { side: "attack" as const, client: "human", username: "learner-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
+  { side: "attack" as const, client: "human" as const, username: "learner-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
   matchup === "sandbox"
-    ? { side: "defence" as const, client: "human", username: "learner-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null }
-    : { side: "defence" as const, client: "bot", username: null, bot_name: "defender", step: "1", bot_run: "running" as const, left_of_round_s: null },
+    ? { side: "defence" as const, client: "human" as const, username: "learner-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null }
+    : { side: "defence" as const, client: "bot" as const, username: null, bot_name: "defender", step: "1", bot_run: "running" as const, left_of_round_s: null },
 ];
 
 const round = (id: number, matchup: string) => ({

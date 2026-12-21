@@ -1,8 +1,8 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from training.models import (ENDED_BY_ROLES, MATCHUPS, MISTAKE_KINDS, NOTE_KINDS, PHASES, PLAYER_SIDES, REASONS,
-                             RUN_STATES, TIMED_BY)
+from training.models import (CLIENTS, ENDED_BY_ROLES, MATCHUPS, MISTAKE_KINDS, NOTE_KINDS, PHASES, PLAYER_SIDES,
+                             REASONS, RUN_STATES, TIMED_BY)
 from training.round import bot_runs, lifecycle
 
 STATES = [("", ""), ("open", "open"), ("joinable", "joinable")]
@@ -19,7 +19,7 @@ class OpenAllocation(serializers.Serializer):
 
 class PlayerLine(serializers.Serializer):
     side = serializers.ChoiceField(choices=PLAYER_SIDES)
-    client = serializers.CharField()
+    client = serializers.ChoiceField(choices=CLIENTS)
     username = serializers.CharField(source="seated_username", allow_null=True, read_only=True, default=None)
     bot_name = serializers.CharField()
     step = serializers.CharField()
@@ -275,10 +275,63 @@ class Score(serializers.Serializer):
     mistakes_allowed = serializers.IntegerField(required=False)
 
 
+def point(**given) -> serializers.ListField:
+    return serializers.ListField(child=serializers.IntegerField(), min_length=2, max_length=2, **given)
+
+
+class MapZone(serializers.Serializer):
+    id = serializers.CharField()
+    caption = serializers.CharField()
+    subnet = serializers.CharField(allow_blank=True)
+    owner = serializers.CharField(required=False)
+    box = serializers.ListField(child=serializers.IntegerField(), min_length=4, max_length=4)
+    shift = serializers.IntegerField()
+
+
+class MapNode(serializers.Serializer):
+    id = serializers.CharField()
+    kind = serializers.CharField()
+    name = serializers.CharField(required=False)
+    zone = serializers.CharField(required=False, allow_null=True)
+    zones = serializers.ListField(child=serializers.CharField(), required=False)
+    x = serializers.IntegerField()
+    y = serializers.IntegerField()
+    label = serializers.CharField(required=False)
+    text = serializers.CharField(required=False, allow_blank=True)
+    more = serializers.IntegerField(required=False)
+
+
+class MapEdge(serializers.Serializer):
+    id = serializers.CharField()
+    kind = serializers.CharField()
+    source = serializers.CharField()
+    target = serializers.CharField()
+    address = serializers.CharField(required=False, allow_blank=True)
+    more = serializers.IntegerField(required=False)
+    route = serializers.ListField(child=point(), required=False)
+    start = point(required=False)
+    end = point(required=False)
+
+
+@extend_schema_field(MapZone(many=True))
+class DrawnZones(serializers.ListField):
+    pass
+
+
+@extend_schema_field(MapNode(many=True))
+class DrawnNodes(serializers.ListField):
+    pass
+
+
+@extend_schema_field(MapEdge(many=True))
+class DrawnEdges(serializers.ListField):
+    pass
+
+
 class Topology(serializers.Serializer):
-    zones = serializers.ListField(child=serializers.JSONField())
-    nodes = serializers.ListField(child=serializers.JSONField())
-    edges = serializers.ListField(child=serializers.JSONField())
+    zones = DrawnZones(child=serializers.JSONField())
+    nodes = DrawnNodes(child=serializers.JSONField())
+    edges = DrawnEdges(child=serializers.JSONField())
 
 
 class SiteQuery(serializers.Serializer):
@@ -465,6 +518,35 @@ class RecordLine(serializers.Serializer):
     incomplete = serializers.BooleanField()
 
 
+class RecordedScore(serializers.Serializer):
+    objectives = Objectives()
+    free_actions = FreeActions()
+
+
+class RecordedBotRun(serializers.Serializer):
+    exit = serializers.CharField(allow_blank=True)
+    status = serializers.ChoiceField(choices=RUN_STATES)
+    cost_usd = serializers.FloatField(allow_null=True)
+    turns = serializers.IntegerField(allow_null=True)
+    refusals = serializers.IntegerField()
+    model = serializers.CharField()
+
+
+class RecordedBots(serializers.Serializer):
+    attack = RecordedBotRun(required=False)
+    defence = RecordedBotRun(required=False)
+
+
+@extend_schema_field(RecordedScore)
+class StoredScore(serializers.JSONField):
+    pass
+
+
+@extend_schema_field(RecordedBots)
+class StoredBots(serializers.JSONField):
+    pass
+
+
 class RecordShown(RecordLine):
-    score = serializers.JSONField(allow_null=True)
-    bot = serializers.JSONField()
+    score = StoredScore(allow_null=True)
+    bot = StoredBots()

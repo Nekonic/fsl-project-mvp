@@ -7,6 +7,7 @@ from cr import errors
 SCHEMA_ROUTES = {"/api/schema/"}
 BODY_METHODS = {"post", "put", "patch"}
 SIDES = ("attack", "defence")
+TYPED = {"type", "$ref", "allOf", "oneOf", "anyOf", "enum"}
 
 
 def generated(monkeypatch=None):
@@ -112,3 +113,19 @@ def test_every_domain_error_code_is_in_the_error_code_enum(schema):
 
     assert sorted(errors.CODES - exported) == []
     assert sorted(exported - errors.CODES) == []
+
+
+def untyped_at(shape: dict, where: str):
+    if not TYPED & shape.keys():
+        yield where
+    for name, inner in shape.get("properties", {}).items():
+        yield from untyped_at(inner, f"{where}.{name}")
+    if isinstance(shape.get("items"), dict):
+        yield from untyped_at(shape["items"], f"{where}[]")
+
+
+def test_every_value_an_answer_carries_has_a_type(schema):
+    loose = [where for name, component in schema["components"]["schemas"].items() if not name.endswith("Request")
+             for where in untyped_at(component, name)]
+
+    assert loose == []

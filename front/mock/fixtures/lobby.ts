@@ -1,8 +1,8 @@
 import { minutesFromNow, refuse, reply } from "../fixture";
 
-const human = (side: "attack" | "defence", username: string | null) => ({ side, client: "human", username, bot_name: "", step: "", bot_run: null, left_of_round_s: null });
+const human = (side: "attack" | "defence", username: string | null) => ({ side, client: "human" as const, username, bot_name: "", step: "", bot_run: null, left_of_round_s: null });
 const bot = (side: "attack" | "defence", name: string, step = "") => ({
-  side, client: "bot", username: null, bot_name: name, step, bot_run: step ? ("queued" as const) : null, left_of_round_s: null,
+  side, client: "bot" as const, username: null, bot_name: name, step, bot_run: step ? ("queued" as const) : null, left_of_round_s: null,
 });
 
 const waiting = { round: 43, wargame: "w1", problem: 7 as number | null, problem_title: "First wargame" as string | null, matchup: "def_vs_bot", phase: "created" as const, ending: false, starting_since: null, players: [bot("attack", "bot_step.2", "2"), human("defence", "learner-one")] };

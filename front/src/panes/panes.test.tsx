@@ -418,10 +418,10 @@ describe("Loot results", () => {
 
 describe("Map labels", () => {
   it("names zones and devices through the string table", () => {
-    expect(zoneCaption({ id: "w1", caption: "database", owner: "w1", subnet: "172.18.0.0/24", box: [0, 0, 1, 1] })).toBe(`${t("topology.zone.database", { owner: "w1" })} 172.18.0.0/24`);
-    expect(nodeLabel({ id: "router", kind: "router", name: "router" })).toBe(t("topology.name.router"));
-    expect(nodeLabel({ id: "w1.range.fsl.aps.or.kr", kind: "server", name: "w1.range.fsl.aps.or.kr" })).toBe("w1.range.fsl.aps.or.kr");
-    expect(nodeLabel({ id: "a", kind: "address", text: "10.0.0.1", more: 2 })).toBe(t("topology.address_more", { address: "10.0.0.1", more: 2 }));
+    expect(zoneCaption({ id: "w1", caption: "database", owner: "w1", subnet: "172.18.0.0/24", box: [0, 0, 1, 1], shift: 0 })).toBe(`${t("topology.zone.database", { owner: "w1" })} 172.18.0.0/24`);
+    expect(nodeLabel({ id: "router", kind: "router", name: "router", x: 0, y: 0 })).toBe(t("topology.name.router"));
+    expect(nodeLabel({ id: "w1.range.fsl.aps.or.kr", kind: "server", name: "w1.range.fsl.aps.or.kr", x: 0, y: 0 })).toBe("w1.range.fsl.aps.or.kr");
+    expect(nodeLabel({ id: "a", kind: "address", text: "10.0.0.1", more: 2, x: 0, y: 0 })).toBe(t("topology.address_more", { address: "10.0.0.1", more: 2 }));
   });
 });
 
@@ -447,8 +447,8 @@ describe("Map sizes", () => {
   });
 
   it("shows no address between Kali and the router, so no address there is read as the attacker's origin", () => {
-    const map = { zones: [], edges: [], nodes: [{ id: "kali", kind: "kali", name: "kali" }, { id: "address:kali:switch:internet", kind: "address", text: "5.188.10.10" },
-      { id: "address:router:switch:internet", kind: "address", text: "121.134.88.42" }, { id: "address:router:switch:dmz", kind: "address", text: "10.30.0.1" }] };
+    const map = { zones: [], edges: [], nodes: [{ id: "kali", kind: "kali", name: "kali", x: 0, y: 0 }, { id: "address:kali:switch:internet", kind: "address", text: "5.188.10.10", x: 0, y: 0 },
+      { id: "address:router:switch:internet", kind: "address", text: "121.134.88.42", x: 0, y: 0 }, { id: "address:router:switch:dmz", kind: "address", text: "10.30.0.1", x: 0, y: 0 }] };
     expect(asMap(map)!.nodes.map((node) => node.id)).toEqual(["kali", "address:router:switch:dmz"]);
   });
 

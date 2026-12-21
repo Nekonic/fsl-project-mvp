@@ -12,7 +12,6 @@ import { endReasonText, problemOrNone } from "./roundText";
 import { wargameName } from "../wargame";
 
 type RecordLine = Schemas["RecordLine"];
-type ScoreShown = Schemas["Score"];
 
 const SIDES = ["attack", "defence"] as const;
 
@@ -33,8 +32,7 @@ function endedAt(line: RecordLine): string {
 }
 
 export function playerOf(line: RecordLine, side: "attack" | "defence"): string {
-  const named = (line as RecordLine & { attack_player?: string | null; defence_player?: string | null })[`${side}_player`];
-  return typeof named === "string" ? named : "";
+  return line[`${side}_player`] ?? "";
 }
 
 export function byEndDescending(lines: RecordLine[]): RecordLine[] {
@@ -113,7 +111,7 @@ export function RecordPage({ params }: PageProps) {
       <PageBody>
         {shown.error && <ErrorNotice error={shown.error} />}
         {!record && !shown.error && <Loading>{t("common.loading")}</Loading>}
-        {record?.score ? <ScoreReport score={record.score as ScoreShown} /> : null}
+        {record?.score ? <ScoreReport score={{ pending: false, ...record.score }} /> : null}
       </PageBody>
     </AppPage>
   );

@@ -1,3 +1,4 @@
+import type { components } from "../../src/api/schema";
 import { minutesFromNow, reply, type Fixture } from "../fixture";
 
 export const SEQUENCE_STEPS = ["waiting", "starting", "running", "ip-lost", "last-minute", "ending", "pending", "judged"] as const;
@@ -47,8 +48,8 @@ function roundOf(round: number, seat: SequenceSeat, step: SequenceStep) {
   return {
     round, allocation: 12, wargame: "w1", problem: null, matchup: "pvp", phase: phaseOf(step), ending: step === "ending",
     players: [
-      { side: "attack" as const, client: "human", username: "learner-two", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
-      { side: "defence" as const, client: "human", username: "learner-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
+      { side: "attack" as const, client: "human" as const, username: "learner-two", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
+      { side: "defence" as const, client: "human" as const, username: "learner-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
     ],
     started: reached(step, "starting") ? STARTED_AT : null, starting_since: step === "starting" ? STARTED_AT : null, ends_at: endsAtOf(step), ended: ended ? minutesFromNow(-1) : null,
     end_reason: ended ? "time_limit" : "", ended_by: "", ended_by_role: "" as const, operated: seat === "opener", judge_at: judgeAtOf(step),
@@ -111,7 +112,7 @@ function versionsOf(step: SequenceStep, engine: "ids" | "waf") {
   return [{ version: 1, applied_at: STARTED_AT, sha: engine === "ids" ? "a03c9e1d22f84b10" : "17ac5e0b9d3f6a21", source: "setup" as const }];
 }
 
-const TIMELINE: Array<{ kind: string; from: SequenceStep }> = [
+const TIMELINE: Array<{ kind: components["schemas"]["EventKindEnum"]; from: SequenceStep }> = [
   { kind: "round.started", from: "running" },
   { kind: "rule.applied", from: "running" },
   { kind: "origin.spent", from: "ip-lost" },
