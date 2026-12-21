@@ -37,7 +37,7 @@ Kibana space `soc-logs-N` and the index `logs-N-*` carry (see the glossary in
 
 Closing a session reset its range. On the cloud the
 product ran on until 2026-10-20 (an all-in-one host), close to READY took
-60-66 s. On the cloud it moved to (`con01`, `com01`, `stg01`, Kolla-Ansible
+60-66 s. On the cloud it moved to (`controller`, `com01`, `stg01`, Kolla-Ansible
 2025.2), the same code took 272-314 s. The full `bin/verify` opens about 20
 sessions, so its acceptance stage grew to 4038 s, past the 60 minutes the
 platform keeps a closed session (`CR_RETAIN_CLOSED_MINUTES`).

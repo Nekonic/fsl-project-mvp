@@ -6171,7 +6171,7 @@ is now in other use. The product no longer runs there, and we did not touch it.
 entries in this file keep the old addresses, because they record what happened
 then.
 
-The new cloud: Kolla-Ansible, ML2/OVN with Geneve, KVM. `con01`
+The new cloud: Kolla-Ansible, ML2/OVN with Geneve, KVM. `controller`
 (10.0.0.11) is the controller, with the API address 10.0.0.10. `com01`
 (10.0.0.31) is the one compute node. `stg01` (10.0.0.41) holds Cinder. The
 operator reaches 10.0.0.0/24 and the provider network (192.168.2.0/24) through a
@@ -6723,7 +6723,7 @@ Not yet measured live.
 The user ruled that the product supports OpenStack deployed with Kolla-Ansible
 2025.1 or later; later releases are much the same.
 
-The cloud the product runs on now (`con01`, `com01`, `stg01`, Keystone
+The cloud the product runs on now (`controller`, `com01`, `stg01`, Keystone
 10.0.0.10) runs Kolla images tagged 2025.2: `stg01` runs
 `quay.io/openstack.kolla/cinder-backup:2025.2-ubuntu-noble`. The earlier docs
 named 2026.1 because the previous cloud (192.168.0.100) ran kolla-ansible
@@ -19985,3 +19985,12 @@ no other: 11 removals (the reply, brief, push, artifact, Drive and memory-file n
 and Drive wiring, the memory budget, the fast-forward and the `||` check), one test failed each. A first version read
 at most 64 MiB of a file; a gzip of 80 MiB unpacked with the name at its end passed it, and the test now holds that
 case and gzip content sent inline as base64.
+
+## 2026-12-21 — The docs call the cloud's controller node `controller` (user-orders #254)
+
+The controller node's real host and account name is personal information to the user, who asked on 2026-12-21 that
+it be called the controller and masked ("여기까지 하고 앞으로 그거 본명 말고 컨트롤러라 하고 마스킹 해라"), and chose
+"문서만 바꿈 (추천)" for the three docs that still held it. `docs/DECISIONS.md`, `docs/OPENSTACK.md` and
+`docs/TROUBLESHOOTING.md` now say `controller` in its 8 places; the admin's Heat backup path is written from `~`.
+Earlier commits keep the old text: rewriting history needs a force-push the user did not order. The masked-name push
+check of user-orders #256 no longer refuses a push of these docs to `main`.

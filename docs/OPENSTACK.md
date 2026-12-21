@@ -43,7 +43,7 @@ Words used in this file:
   `sandbox.openstack.connect`, which only tests replace.
 
 Facts marked **(this cloud)** come from the cloud the product has run on since
-2026-10-20: Kolla-Ansible on three nodes, `con01` (10.0.0.11), `com01`
+2026-10-20: Kolla-Ansible on three nodes, `controller` (10.0.0.11), `com01`
 (10.0.0.31) and `stg01` (10.0.0.41). We read them from that cloud on 2026-10-20.
 The operator reaches 10.0.0.0/24 and the provider network through a VPN. From
 2026-10-11 to 2026-10-20 the product ran on an earlier cloud (an all-in-one host
@@ -181,7 +181,7 @@ marked as coming from it are about 2026.1.
 **(this cloud)** kolla-ansible (Nova reports microversion 2.100), Ubuntu images, ML2/OVN
 with Geneve tenant networks, and `nova_compute_virt_type: "kvm"`. The nodes are:
 
-- `con01` (10.0.0.11) is the controller. The API address
+- The controller node (10.0.0.11). The API address
   (`kolla_internal_vip_address`) is 10.0.0.10, and every public endpoint is
   `http://10.0.0.10:<port>`.
 - `com01` (10.0.0.31) is the one compute node. Its root logical volume was
@@ -886,7 +886,7 @@ Glance after 10 min 39 s, `compute_snapshot_instance: Error`, no traceback;
 this time the builder was kept until the image was gone. Both kali snapshots
 ended at about 10 minutes, while every role image of 5.7 GB or less went
 through and the same 14 GB kali snapshot passed on 2026-11-18. The admin then
-found that Glance's file store on con01 had 7.9 GB free for the 14.1 GB
+found that Glance's file store on the controller had 7.9 GB free for the 14.1 GB
 image, and deleted five unused images. A third kali bake the same day passed:
 `install.sh` about 43 min, the snapshot `cr-kali-bake3` (the name the first
 failed snapshot had left free) `queued` for about 16 min, then `saving`
@@ -2023,8 +2023,8 @@ record's `network` resource is `cr-dev`'s network, and the guard above names
 `cr-dev`. That stop is right: `stack delete cr-platform` would have Heat try
 the four resources it still records, which are `cr-dev`'s. Moving the
 platform back to the name `cr-platform` needs an admin to remove that stack
-record from Heat's database. On 2026-11-30 an admin on con01 first backed
-up Heat's database (`mariadb-dump` to `/home/con01/heat-backup-20261130.sql`),
+record from Heat's database. On 2026-11-30 an admin on the controller first backed
+up Heat's database (`mariadb-dump` to `~/heat-backup-20261130.sql`),
 then marked the record deleted: `update stack set deleted_at=now() where
 id='5d281d5d-5054-48f4-a376-c1cb87eb5556' and name='cr-platform' and
 deleted_at is null` (1 row). Since then Heat's `find_stack('cr-platform')`
