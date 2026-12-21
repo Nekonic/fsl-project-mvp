@@ -20606,7 +20606,8 @@ platform. Compose does not restart a service when one it depends on is recreated
 `up -d` that recreated a dependency left its dependent's container and start time as they were. So the platform's
 startup sweep and `vpn_relay` ran against the PostgreSQL container the refresh then replaced; whether they come through
 that was not checked. The refresh runs with no round running, and the operator restarts the platform once after it
-(`docker compose restart platform`) so both start again on the new container. Not run live: the owed check is `sudo systemctl restart docker` on the platform VM while a round runs
+(`docker compose restart platform`) so both start again on the new container; `docs/OPENSTACK.md` (the `up --refresh`
+paragraph) and the deploy skill give the step, and the review of wave 8a moved it there from this entry alone. Not run live: the owed check is `sudo systemctl restart docker` on the platform VM while a round runs
 and again while its judge is armed, each round ending and judged, then the reboot pending since 2026-12-15.
 
 ## 2026-12-22 — Restructure wave 8a: a replace carries the bots' Claude token and starts the bots again (user-orders #242)

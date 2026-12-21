@@ -18,3 +18,15 @@ platform flavor, rebuilds the VM: `bin/cloud up --replace`
 (`bin/platform-rebuild`, then the pool converges; a slot stack rendered from
 the same template, images and flavors stands through) (2026-12-02, the
 user's ruling; 2026-12-08).
+
+After a refresh, check whether its second `docker compose up -d` recreated
+`postgres` or `elasticsearch`: the first refresh that carries the restart
+policy of 2026-12-22 does, and so does any refresh that changes their part of
+`compose.yaml`. Why: the refresh recreates the platform first, and Compose
+does not restart it when a service it depends on is recreated after it, so
+its startup sweep and `vpn_relay` ran against the old store. How far: it is
+one restart of the platform with no round running, `sudo docker compose -f
+/opt/cr/compose.yaml restart platform` on the VM; the check and its command
+are in `docs/OPENSTACK.md` (the `up --refresh` paragraph). When unsure
+whether they were recreated, restart it; what goes wrong when it is skipped
+was not checked.

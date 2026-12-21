@@ -1781,6 +1781,22 @@ and 7 below); a changed `deploy/openstack/platform.yaml` or platform flavor
 (`compute.flavors.platform`), and the deploy that goes to gate 2, need
 `--replace` (DECISIONS 2026-12-08).
 
+The refresh's second `up -d` recreates any other service whose part of
+`compose.yaml` changed, after the platform started, and Compose does not
+restart a service when one it depends on is recreated. When that second
+`up -d` recreated `postgres` or `elasticsearch` (the first refresh that
+carries the restart policy of 2026-12-22 recreates both), the platform's
+startup sweep, its Elasticsearch set-up and `vpn_relay` ran against the
+containers it then replaced. The refresh does not print Compose's output;
+on the VM, `sudo docker inspect -f '{{.Name}} {{.State.StartedAt}}'
+cr-platform cr-postgres cr-elasticsearch` shows whether either started after
+the platform. If one did, or the times cannot be read, restart the platform
+once with no round running: `sudo docker compose -f /opt/cr/compose.yaml
+restart platform`, which runs `migrate`, the set-up and the sweep again on
+the new containers. What goes wrong when this is skipped was not checked
+(DECISIONS 2026-12-22, wave 8a, "every compose service starts again by
+itself").
+
 Every line `bin/cloud` prints, its own and `bin/platform-rebuild`'s, starts
 with the time in UTC+9 (`HH:MM:SS`), whatever the host's zone, so a run's log shows how long each step took.
 It asks the platform's API every 5 s while it waits (`POLL`), and
