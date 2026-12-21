@@ -20253,3 +20253,52 @@ The review found four things, none of which changes the score.
 The #257 entry's cost sentence now also says that a later free request after a fall a case timed starts outside the
 objective's attack actions, so its alert no longer counts for detection; the rules at the top already say every
 "before it fell" reads the fall. No product code changed.
+
+## 2026-12-21 — Not kept: w2's image reads its boot disk ahead in 4 MiB; the w2 target's boot to its ready file fell 2.95 s in the median, under the 3 s gate (user-orders #226)
+
+**Read.** Candidate 3 of the fifth press-time loop was `w1-board-v9`'s 4 MiB read-ahead rule in w2's image, boot only:
+w2's compose, `check`, warm-up and data stay as they are (user-orders #197; the 12-20 entry above changed w2's boot
+files the same way under #226). The target is w2's last VM to be ready; on candidate 2's two w2 presses its boot to its
+ready file was 33.3 and 33.1 s, with 7.6 and 8.9 s of iowait.
+
+**Baked.** `w2-corp-v7` was sealed from a builder booted off `w2-corp-v6` (`dba.small`, `cr-dev`, config drive) with
+only `/etc/udev/rules.d/60-vda-read-ahead.rules` added, w1's file byte for byte, and the guide's step-5 seal run. The
+builder's security group let ssh in from the development VM and nothing out past `cr-dev` except DHCP, so WordPress
+could not update itself; booted first with no egress rule at all, it answered no ssh, and it was rebooted hard once the
+`cr-dev` and DHCP egress rules were in. The image's `check`, `corp-warm-up`, `compose.yaml`, `corp-up.service` and `corp-warm-up.service` have the
+repository's digests, as on the w2 range target before the bake. The builder's three boots registered three
+`sitecheck-` accounts through the warm-up; they were deleted before the seal, so the image holds `w2-corp-v6`'s
+accounts (admin and four `sitecheck-` subscribers), WordPress 6.6.2 with the same plugin versions,
+`users_can_register` 0 and the one post. Its reboot check read `read_ahead_kb` 4096, both units `active`, both
+containers healthy, 200, `root=PARTUUID` with no initramfs line, `{"lost": []}` and an empty GRUB environment. The
+snapshot was `active` 202 s after the request, 5,047,582,720 bytes (`w2-corp-v6` 5,019,402,240).
+
+**Measured** by the rule, switching the image through the staff API: each switch is a new w2 version naming the image,
+which a press takes only once it passes its check. Version 6 (`w2-corp-v7`) passed in 227 s, with the image's first
+boot on com01; version 7 (`w2-corp-v6`) in 87 s, version 8 (`w2-corp-v7`) in 88 s and version 9 (`w2-corp-v6`) in
+87 s, each 17 lines. r49-joiner, no range kept ready, nothing else on the cloud, slot 1, each closed before the next.
+Blocks from 22:57 to 23:54 UTC+9: A1 on `w2-corp-v6`, B1 on `w2-corp-v7`, A2, B2, each of the last three opened by a w2
+press left out (`b0` 63.88 s, `a6` 60.97 s, `b6` 59.92 s).
+
+| | 128 KiB (`w2-corp-v6`) | 4 MiB (`w2-corp-v7`) |
+|---|---|---|
+| w2 press to ready, s | 65.79, 63.58, 60.94, 65.45, 61.51, 61.51 (median 62.55) | 59.97, 61.24, 59.52, 59.78, 62.94, 59.46 (median 59.88) |
+| w2 target boot to its ready file, s (targeted) | 40.1, 38.8, 36.0, 37.9, 34.0, 34.5 (median 36.95) | 35.5, 31.8, 34.9, 33.5, 34.5, 33.5 (median 34.00) |
+| the same, median of each block | A1 38.8, A2 34.5 | B1 34.9, B2 33.5 |
+| w1 target boot to its ready file, s (control) | 38.0, 29.3, 26.6, 26.4 (median 27.95) | 24.9, 26.6, 27.6, 26.1 (median 26.35) |
+| w1 press to ready, s | 70.89, 58.11, 58.27, 56.41 (median 58.19) | 54.85, 59.36, 55.72, 59.31 (median 57.52) |
+| w2 target reads to its ready file | 9,822-9,911, 488-492 MiB | 6,706-6,813, 632-635 MiB |
+| w2 target iowait to its ready file, s | 8.9-12.8 (median 11.35) | 7.8-9.9 (median 8.70) |
+| w2 `corp-up.service`, s | 16.1-21.8 (median 19.00) | 16.0-18.2 (median 17.65) |
+| w2 last VM to be ready | target in 6 of 6 | target in 6 of 6 |
+
+Not kept: the targeted step fell 2.95 s in the median where the rule asks for more than 3 s, with the control moving
+1.6 s. Most of the 2.95 s is A1's, the first block after the builder and its snapshot ran on com01: on the same image the
+block median fell 4.3 s from A1 to A2, while B1 lay 0.4 s above A2 and B2 1.0 s below it. The rule did what it does on
+the disk, a third fewer reads and 2.65 s less iowait in the median, but with the host's page cache of user-orders #253
+little was left to take: `containerd` and `dockerd` reached their first line 0.3-1.2 s after their start on either
+image. w2 is back on `w2-corp-v6` as version 9, and `w2-corp-v7` is deleted, so versions 6 and 8 name an image that is
+gone. w1 and w2 went back to 1 range kept ready at 23:57 UTC+9; w1's (slot 2, `w1-board-v9`) was ready at 23:58:46 and
+w2's (slot 3, `w2-corp-v6`) at 23:58:53. No warning, error, exception or traceback line is in `cr-platform`, `cr-bots`
+or `cr-collector` since 22:55. `dev` never held the change; its patch, the rule file and the w1 read-ahead test
+widened to w2 (which failed on the missing file first), is `~/.cache/fsl-work/backup-safe/loop5/c3-w2-read-ahead.patch`.
