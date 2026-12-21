@@ -369,8 +369,17 @@ git hook과 CI가 막는 것, `CR_FINAL_CHECK` 규칙, `main`에 올리기 전�
 
 - `bin/verify`는 먼저 `openapi/schema.yaml`을 다시 내보내(`manage.py spectacular`) 저장된 파일과 비교합니다. 다르면
   내보낸 스키마를 파일에 써 두고 실패로 끝나므로, 그 파일을 바뀐 코드와 함께 커밋하고 다시 돌립니다.
-- `front/`, `strings/`, `openapi/` 아래가 바뀌면 `bin/verify`가 `front/`를 타입 검사하고 빌드한 뒤 vitest를 돌립니다.
-  node가 없으면 건너뜁니다.
+- `front/`, `strings/`, `openapi/` 아래나 front 테스트가 읽는 `wargames/<번호>/wargame.json`, `platform/cr/config.py`가
+  바뀌면 `bin/verify`가 `front/`를 타입 검사하고 빌드한 뒤 vitest를 돌립니다. node가 없으면 건너뜁니다.
+- `--changed`에서 바뀐 front 파일이 `front/src` 아래 `.ts`, `.tsx`뿐이면 `vitest related`가 그 파일을 import하는
+  테스트와 소스를 글로 읽는 테스트 7개(`bin/select-tests`의 `FRONT_READS_SOURCE`)만 돌립니다. 지운 파일,
+  `src/testing/setup.ts`, css, svg, `mock/`, 패키지 파일, vite 설정, `strings/`, `openapi/`가 바뀌면 전부 돌립니다.
+- vitest 설정의 `isolate: false`로 한 worker의 테스트 파일들이 모듈과 happy-dom 창을 함께 씁니다.
+  `src/testing/setup.ts`가 테스트가 끝날 때마다 모듈에 남은 값, storage, 쿠키, 주소, 화면을 지웁니다. 모듈 수준에
+  `let`이나 `new Map()`을 두는 파일을 더하면 그 파일에 `forget…` 함수를 만들고 setup에서 부릅니다. 빠뜨리면
+  `src/testing/setup.test.ts`가 실패합니다.
+- `npm run layout`은 vite 개발 서버와 가짜 응답으로 콘솔을 Chromium에 띄워 배치 검사 29개를 돌립니다.
+  `bin/verify`와 CI는 돌리지 않으므로 콘솔 배치를 바꾸면 직접 돌립니다.
 - `--fast`는 `platform/tests/` 아래 테스트 파일을 모두, `--changed`는 고른 파일을 프로세스 4개에 나눠 동시에
   돌립니다. CPU가 4개보다 적으면 CPU 수만큼 띄우고, `domain`은 Django 없이 따로 돌립니다. 파일은
   `platform/tests/durations.json`에 적힌 파일별 실행 시간으로 나누고, 적히지 않은 파일은 적힌 시간의 중앙값으로
@@ -400,6 +409,7 @@ cd platform && ../.venv/bin/python -m pytest tests/domain -q
 ```bash
 cd front && npm ci && npm run types && npm run dev
 npm run build && npx vitest run
+npm run layout
 ```
 
 워게임을 더하는 순서는 [docs/WARGAME-GUIDE.md](docs/WARGAME-GUIDE.md)에 있고, 화면 없이 API로 넣는 법은

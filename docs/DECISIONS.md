@@ -19536,3 +19536,68 @@ built and passed 538 vitest tests. The first run failed 3 seam tests: the new te
 them, and the migration still drops them as keys today's score does not write. Not run live: `bin/verify --changed
 --live` names all 35 acceptance files (94 tests); no acceptance module reads a record, and the migration runs on the
 platform VM's records at the next refresh.
+
+## 2026-12-21 — Wave 6: the front tests share one module scope per worker, `bin/verify --changed` runs vitest related, and `npm run layout` passes again (user-orders #242)
+
+`npm run layout` failed 2 of its 29 checks since the 2026-12-15 rename of the example wargames: on the red opener's
+and the red joiner's consoles the loot rail waited, because `front/layout/check.mjs` set the glimpse's wargame to `w1`
+and the loot flag `cr.wargame.takes_loot.board`. The checker names the wargame once and sets both from it; the real
+path writes the flag through `readRoundAhead` (`Home.tsx`, `RoundLobby.tsx`). All 29 pass, also after the read change
+below (84 s). Nothing runs it: `bin/verify` and CI do not, which is how it stayed red; it needs Chromium and starts
+the vite dev server, and README says to run it by hand when the console layout changes.
+
+Every front test now starts from the state a fresh file would. `src/testing/setup.ts`, after each test, calls a
+`forget…` function in each of the 12 modules that keep a value at module level (10 are new: the reads out and their
+abort, the followers and the held allocations, the CSRF renewal, the round reads, the elapsed counters, the range
+opening, the submitted loot, the wargame names, the Turnstile script, the router's listeners and address) and clears
+storage, cookies, the address, the title and the body. `src/testing/setup.test.ts` holds it two ways: the files under
+`src` with a module-level `let` or `new Map()`/`Set()` are exactly the files setup takes a `forget…` from, each called;
+and two tests each find a clean state and leave marks in 15 places (a mounted component, both storages, a cookie, the
+address, the title, the body, an event stream, a stubbed global, a spy, fake timers, a wargame name, a score, the
+server clock, a press and a wait), so whichever runs second proves the reset. Each of the 24 lines of the reset was
+dropped alone and the whole run ran in file order and shuffled (seed 7): 22 drops failed the setup test in both
+orders; dropping either of the two cookie resets passed, since happy-dom gives a cookie set with no path the path `/`,
+so the one before the address reset went and dropping the one left fails. One test had passed only by order:
+`staff.test.tsx`'s Postures stub now answers the wargame's name, which it had read from the Problems test before it.
+
+One test failed about 1 run in 5 with the files sharing one module scope, and the cause was in the product:
+`sharedRead` in `src/api/hooks.ts` kept a read joinable as the current pass's until a `setTimeout(0)` ran, so a reload
+whose effect ran before that timer was handed the answer that had just come instead of reading again (roundConsole's
+"gives a newer read of a round to every reader of it": fetch called once, every reader kept `starting`). A reload or an
+event's read now joins a pass read only while it is still out; a first read in the same pass joins it as before. In
+the browser this changes one thing: a reload or an event's read right after another pane's first read answered sends
+its own request. It is not range-facing and adds no acceptance module. Ending the pass when its read answered was
+tried first; the home page then read `/api/wargames/` twice and App's sign-out test counted 7 reads against its 6. A
+hooks test that reloads inside `act` before the timer runs failed first (fetch called 1 time, not 2), and letting a
+reload join an answered pass read fails it again.
+
+`front/vite.config.ts` sets `isolate: false`. Before the resets, `--no-isolate --sequence.shuffle` failed 2 tests
+with seeds 1 and 2. After them and the read change, with no edit between runs: seeds 101 to 105 with 4 workers and 201
+to 205 with 1 worker passed; then 20 plain runs and 10 runs of `--sequence.shuffle.tests --sequence.seed=1`, the order
+that had shown the flake, passed at load 3.9 to 7.6 with a mutation scan running beside them; after the cookie change,
+seeds 301 to 305 passed. `npx vitest run`, three runs each, dist built: on `origin/dev` 538 tests in 29.6, 30.2 and
+30.1 s (wall 31.6, 32.1, 32.3 s; import 18.9 to 19.8 s), with this change 540 tests in 13.4, 13.5 and 13.6 s (wall
+15.4, 15.6, 15.5 s). The 2026-12-21 critic measured vitest at 13.6 s on CI; the CI run of this push shows its share.
+
+`bin/verify --changed` runs `vitest related` when the front files changed are `.ts` and `.tsx` under `front/src`
+alone, other than `src/testing/setup.ts` and `.d.ts` files; anything else that reaches the front (a deleted file, the
+setup, css, svg, `mock/`, the package or vite files, `strings/`, `openapi/`) runs every test. `vitest related` follows
+imports only, so 7 tests that read the sources as text without importing them run with every related run
+(`FRONT_READS_SOURCE` in `bin/select-tests`: strings, learnerScreens, serverClock, the setup test, fonts, bundle and
+wording); the other 7 tests that read files read only what they import or data whose change runs every test, and a
+test holds that every front test reading files is in one list or the other. The critic's always-run list named
+staffScreens and mockFixtures; they import what they read and run when related reaches them. Wall time of a related
+run against 15.4 to 15.6 s for the whole run: `pages/staff/Range.tsx` 12 files in 10.6 s,
+`panes/staff/WargameEditor.tsx` 12 in 13.6 s, `panes/Loot.tsx` 17 in 13.0 s, `elapsed.ts` 25 in 17.0 s and
+`wargame.ts` 29 in 17.1 s. A leaf change saves 2 to 5 s and a module most screens import costs 1.5 s more than the
+whole run. The front run now also starts for `wargames/<n>/wargame.json` and `platform/cr/config.py`, which front tests
+read; before, a change to them alone ran no front test before CI. Planted through `bin/verify --changed`: a
+`Date.now()` in `pages/staff/Range.tsx` failed serverClock's test, and a module-level `new Map()` there failed the
+setup test (12 files, 161 tests, each run). Each of these mutations alone fails a test of `test_select_tests.py` or
+`test_verify_stack.py`: related never chosen, no whole-run fallback, a deleted file taken as related, `config.py` or
+the wargame documents not reaching the front, the setup or `schema.d.ts` taken as related, serverClock or fonts left
+off the list, the always-run list dropped, the plan's files not read by `bin/verify`, and `bin/verify` running every
+test whatever the plan says.
+
+Lines removed and added against `origin/dev`, by `git diff --numstat`: front code -7 +74, front tests -2 +189, `bin/`
+-6 +43, platform tests +70, docs -5 +16 before this entry.

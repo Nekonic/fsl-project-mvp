@@ -410,6 +410,10 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                wargame.ts(워게임 이름과 설명)  matchups.ts(대전 방식 목록, 타입은 스키마의 enum)
                roundMemory.ts(페이지 사이에 넘기는 라운드 정보: 라운드 줄, 목표, 대전 방식, 끝난 이유, 점수)  elapsed.ts(기다린 초 세기)
                botRun.ts(Agent 실행 상태 문구)  App.tsx  main.tsx
+  src/testing/ setup.ts(테스트가 끝날 때마다 모듈마다 forget… 함수를 부르고 storage, 쿠키, 주소, 화면을 지움)
+               setup.test.ts(모듈 수준 값을 두는 파일마다 setup이 그 forget… 함수를 부르는지, 다음 테스트에 남는 값이 없는지)
+               fakeEventSource.ts  slop.ts(문구 검사가 쓰는 패턴)
+  layout/      check.mjs(npm run layout: 가짜 응답으로 띄운 콘솔의 화면 배치를 Chromium으로 확인)
   mock/        개발 서버(npm run dev)에서만 쓰는 가짜 /api/ 응답. fixtures/에 화면별 응답, 영어 자리표시.
                data/에 fixtures가 읽는 JSON(images.json, w1과 w2의 점검 결과: 실제 플랫폼에서 받은 한국어 결과를 지금 줄 모양으로 옮긴 것)
 ```
