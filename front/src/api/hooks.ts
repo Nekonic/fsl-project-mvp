@@ -136,8 +136,6 @@ const answeredReaders = new Map<string, Set<Answered>>();
 let readsAsked = 0;
 
 export function forgetReads(): void {
-  readsOut.forEach((read) => read.abort.abort());
-  readsThisPass.forEach((read) => read.abort.abort());
   readsThisPass.clear();
   readsOut.clear();
   readsAhead.clear();
