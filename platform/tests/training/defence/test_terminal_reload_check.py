@@ -3,6 +3,7 @@ from datetime import timedelta
 import pytest
 from django.utils import timezone
 
+from cr import errors
 from domain.types import DetectionRecord
 from sandbox import crs
 from scoring.models import ObjectiveLoss
@@ -626,3 +627,56 @@ def test_the_judge_waits_for_a_busy_scratch_and_replays_every_terminal_version_b
     assert waited == [(None, None)], "the judge dropped a replay that met a busy scratch"
     assert RuleSet.objects.get(pk=head.pk).tested is not None, "the mistakes read the replay; the judge waits for it"
 
+
+def test_a_version_another_replay_tested_while_this_one_waited_for_the_scratch_is_not_tested_again(
+        w1_round, defender, cyber_range, monkeypatch):
+    service.record_live_waf(w1_round, service.SETUP)
+    held = ruletest.scratch_lock(w1_round.allocation_id, "waf")
+    held.acquire()
+    first = reloaded(w1_round, cyber_range, SETUP, DETECTION_ONLY + "# one\n")
+    second = reloaded(w1_round, cyber_range, SETUP, DETECTION_ONLY + "# two\n")
+    held.release()
+    real, asked = service.tested, []
+
+    def busy_once(found, player, files, chosen):
+        asked.append(files)
+        if len(asked) == 1:
+            raise errors.Conflict()
+        return real(found, player, files, chosen)
+
+    def the_other_replay_tests_the_first(allocation_id, engine):
+        other = real(w1_round, defender, first.files, service.recordings(w1_round))
+        RuleSet.objects.filter(pk=first.pk).update(tested=other, same_as_tested=True)
+
+    monkeypatch.setattr(service, "tested", busy_once)
+    monkeypatch.setattr(ruletest, "wait_until_free", the_other_replay_tests_the_first)
+
+    assert service.replay_waf_versions(Round.objects.select_related("allocation").get(pk=w1_round.pk),
+                                       waiting=True) is True
+    assert asked == [first.files, second.files], (
+        "user-orders #242 6d: the replay read its list of untested versions once and tested version 1 again after the wait")
+
+
+def test_the_judge_does_not_judge_on_a_replay_that_failed_until_the_logs_wait_is_over_and_then_says_so(
+        w1_round, defender, cyber_range, monkeypatch, settings):
+    settings.LOGS_WAIT_SECONDS = 300
+    service.record_live_waf(w1_round, service.SETUP)
+    head = reloaded(w1_round, cyber_range)
+    RuleSet.objects.filter(pk=head.pk).update(tested=None, same_as_tested=False)
+    ended = timezone.now() - lifecycle.judge_after() - timedelta(seconds=1)
+    Round.objects.filter(pk=w1_round.pk).update(phase="ended", ended=ended, ending_since=None,
+                                                   end_reason="time_limit")
+
+    def scratch_gone(*given):
+        raise crs.WafUnreadable("the scratch instance did not answer")
+
+    monkeypatch.setattr(service, "tested", scratch_gone)
+    found = Round.objects.select_related("allocation").get(pk=w1_round.pk)
+
+    assert lifecycle.judge_late(found, timezone.now()) is False, (
+        "user-orders #242 6e: versions_replayed answered True when the replay raised and the round was judged without it")
+    assert Round.objects.get(pk=found.pk).judged_at is None
+    late = ended + lifecycle.judge_after() + lifecycle.logs_waited()
+    assert lifecycle.judge_late(found, late) is True
+    assert Event.objects.get(round_id=found.pk, kind="round.judged").body == {
+        "logs_caught_up": True, "versions_replayed": False}

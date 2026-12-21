@@ -254,9 +254,10 @@ def judge_when_due(round_id: int) -> None:
         records.work_out_ahead(found)
         return
     held = stored_round(round_id)
-    if (held is not None and held.judged_at is None and held.ending_since is None
-            and held.reading_since is not None):
-        arm_judge(held, held.reading_since + lifecycle.READ_ABANDONED)
+    if held is None or held.judged_at is not None or held.ending_since is not None:
+        return
+    arm_judge(held, held.reading_since + lifecycle.READ_ABANDONED if held.reading_since is not None
+              else now() + lifecycle.LOGS_POLL)
 
 
 def arm_start_abandoned(found: Round, pressed: datetime) -> None:

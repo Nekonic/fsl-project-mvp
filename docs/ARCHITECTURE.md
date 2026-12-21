@@ -785,9 +785,11 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   다시 보내지 않음: 대응은 라이브 기록만 읽음(아래 "점수", user-orders #242). 2026-12-21 전에 저장된 결과의
   `actions`는 읽지 않음.
   reload를 받은 라운드 작업(`reloads.waf_reloaded`)은 replay를 라운드마다 하나씩 돌리고 scratch가 바쁘면 기다림.
+  기다리는 동안 다른 replay가 테스트한 버전은 다시 테스트하지 않음(`rules.still_untested`).
   최종 판정(`lifecycle.judge_late`)은 아직 테스트가 없는 터미널 버전을 먼저 돌리고(`rules.versions_replayed`), 다른
-  테스트가 돌고 있으면 끝날 때까지 기다림. 라운드가 도는 동안 `defence_state`의 `mistakes.made`는 비어 있고 남은
-  기회만 나감.
+  테스트가 돌고 있으면 끝날 때까지 기다림. replay가 예외로 끝나면 판정하지 않고 5초 뒤(`LOGS_POLL`) 다시 보며, 로그
+  대기 상한(`logs_wait_over`)이 지나면 판정하고 `round.judged`에 `versions_replayed: false`를 남김(관리자만 봄).
+  라운드가 도는 동안 `defence_state`의 `mistakes.made`는 비어 있고 남은 기회만 나감.
 - 플랫폼이 직접 불러오는 것(posture, 되돌리기, 점검의 DetectionOnly)만 `crs.apply`가 reload하는 동안 그
   해시(`crs.loaded_sha`, 방어 파일 5개를 정해진 순서로 `sha256  경로` 줄로 늘어놓은 목록의 sha256)를
   `/var/lib/cr-reloaded/waf.passed`에 넣었다 뺌. posture를 적용할 때 목록을 비움(`ruletest.forget_passed`).

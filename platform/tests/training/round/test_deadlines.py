@@ -13,6 +13,7 @@ from testing.fakes import W1_TRUTH, FakeElastic
 from tests.shape import refused
 from tests.training.round.conftest import bot_round, pvp, url, keep_ready
 from training.models import Allocation, BotRun, Round, RoundRecord
+from training.defence import rules as defence_rules
 from training.round import allocation as allocations
 from training.round import bot_runs
 from training.round import deadlines
@@ -493,7 +494,7 @@ def test_the_judge_waits_while_the_range_s_logs_are_behind_the_end_and_judges_on
     running.refresh_from_db()
 
     assert running.judged_at is not None
-    assert judged_body(running) == {"logs_caught_up": True}
+    assert judged_body(running) == {"logs_caught_up": True, "versions_replayed": True}
 
 
 @pytest.mark.waits_for_the_range_s_logs
@@ -513,7 +514,33 @@ def test_the_judge_judges_anyway_at_the_cap_and_records_that_the_range_s_logs_ne
     running.refresh_from_db()
 
     assert running.judged_at is not None
-    assert judged_body(running) == {"logs_caught_up": False}
+    assert judged_body(running) == {"logs_caught_up": False, "versions_replayed": True}
+
+
+def test_the_judge_timer_asks_again_while_a_replay_raised_and_judges_at_the_logs_cap_saying_so(
+        monkeypatch, settings, running):
+    settings.LOGS_WAIT_SECONDS = 300
+    service.end_round(running, "ended_by_operator")
+    running.refresh_from_db()
+
+    def scratch_gone(*given, **named):
+        raise RuntimeError("the scratch instance did not answer")
+
+    monkeypatch.setattr(defence_rules, "replay_waf_versions", scratch_gone)
+    at(monkeypatch, judged_after(running))
+    deadlines.timers.run_due()
+    running.refresh_from_db()
+    assert running.judged_at is None
+    assert deadlines.timers.armed_at(deadlines.judge(running.pk)) == (
+        judged_after(running) + service.LOGS_POLL).timestamp(), (
+        "user-orders #242 6e: the judge returned on a failed replay and no timer was left to judge the round")
+
+    at(monkeypatch, judged_after(running) + service.logs_waited())
+    deadlines.timers.run_due()
+    running.refresh_from_db()
+
+    assert running.judged_at is not None
+    assert judged_body(running) == {"logs_caught_up": True, "versions_replayed": False}
 
 
 @pytest.mark.waits_for_the_range_s_logs

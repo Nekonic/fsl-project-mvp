@@ -722,7 +722,9 @@ def judge_late(found: Round, at: datetime | None = None, logs_caught_up: bool = 
     if (found.ended is None or found.judged_at is not None or found.ending_since is not None
             or at < found.ended + judge_after()):
         return False
-    defence.versions_replayed(found)
+    replayed = defence.versions_replayed(found)
+    if not replayed and not logs_wait_over(found, at):
+        return False
     claimed_at = timezone.now()
     if not Round.objects.filter(not_being_read(claimed_at), pk=found.pk, phase=ENDED, judged_at=None,
                                 ending_since=None).update(reading_since=claimed_at):
@@ -741,7 +743,7 @@ def judge_late(found: Round, at: datetime | None = None, logs_caught_up: bool = 
         Round.objects.filter(pk=found.pk, reading_since=claimed_at).update(reading_since=None,
                                                                            judged_at=timezone.now())
         changes.tell(found.pk)
-    log.append(found.pk, "round.judged", {"logs_caught_up": logs_caught_up})
+    log.append(found.pk, "round.judged", {"logs_caught_up": logs_caught_up, "versions_replayed": replayed})
     found.refresh_from_db()
     return True
 
