@@ -63,7 +63,7 @@ IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
 FRONT_FOLDERS = ("front/", "strings/", "openapi/")
 FRONT_READS = ("platform/cr/config.py",)
 FRONT_READ_WARGAME = re.compile(r"wargames/[^/]+/wargame\.json")
-FRONT_IMPORTED = re.compile(r"front/src/(?!testing/setup\.ts$)(?!.*\.d\.ts$).+\.tsx?")
+FRONT_IMPORTED = re.compile(r"front/src/(?!testing/)(?!.*\.d\.ts$).+\.tsx?")
 FRONT_READS_SOURCE = (
     "front/src/api/serverClock.test.ts", "front/src/bundle.test.ts", "front/src/fonts.test.ts",
     "front/src/learnerScreens.test.tsx", "front/src/strings.test.ts", "front/src/testing/setup.test.ts",

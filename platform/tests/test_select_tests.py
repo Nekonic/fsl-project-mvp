@@ -147,7 +147,7 @@ def test_a_change_to_front_sources_alone_runs_vitest_related_and_any_other_front
         f"front-related {path}" for path in sorted({*changed, *selector.FRONT_READS_SOURCE})] + ["front yes"], (
         "vitest related runs the tests importing the changed files and the tests that read the sources as text")
     for whole in ({"front/src/panes/Score.tsx": "D"}, {"front/src/testing/setup.ts": "M"},
-                  {"front/src/theme/tokens.css": "M"}, {"front/src/panes/map-symbols/kali.svg": "M"},
+                  {"front/src/testing/fakeEventSource.ts": "M"}, {"front/src/theme/tokens.css": "M"}, {"front/src/panes/map-symbols/kali.svg": "M"},
                   {"front/package-lock.json": "M"}, {"front/vite.config.ts": "M"}, {"front/mock/fixtures/home.ts": "M"},
                   {"front/src/api/schema.d.ts": "M"}, {"strings/console.json": "M"}, {"openapi/schema.yaml": "M"},
                   {"front/src/panes/Score.tsx": "M", "front/src/theme/tokens.css": "M"}):

@@ -19580,8 +19580,8 @@ seeds 301 to 305 passed. `npx vitest run`, three runs each, dist built: on `orig
 15.4, 15.6, 15.5 s). The 2026-12-21 critic measured vitest at 13.6 s on CI; the CI run of this push shows its share.
 
 `bin/verify --changed` runs `vitest related` when the front files changed are `.ts` and `.tsx` under `front/src`
-alone, other than `src/testing/setup.ts` and `.d.ts` files; anything else that reaches the front (a deleted file, the
-setup, css, svg, `mock/`, the package or vite files, `strings/`, `openapi/`) runs every test. `vitest related` follows
+alone, other than the files under `src/testing/` and `.d.ts` files; anything else that reaches the front (a deleted
+file, the setup or the fake event stream every test is given, css, svg, `mock/`, the package or vite files, `strings/`, `openapi/`) runs every test. `vitest related` follows
 imports only, so 7 tests that read the sources as text without importing them run with every related run
 (`FRONT_READS_SOURCE` in `bin/select-tests`: strings, learnerScreens, serverClock, the setup test, fonts, bundle and
 wording); the other 7 tests that read files read only what they import or data whose change runs every test, and a
@@ -19595,7 +19595,7 @@ read; before, a change to them alone ran no front test before CI. Planted throug
 `Date.now()` in `pages/staff/Range.tsx` failed serverClock's test, and a module-level `new Map()` there failed the
 setup test (12 files, 161 tests, each run). Each of these mutations alone fails a test of `test_select_tests.py` or
 `test_verify_stack.py`: related never chosen, no whole-run fallback, a deleted file taken as related, `config.py` or
-the wargame documents not reaching the front, the setup or `schema.d.ts` taken as related, serverClock or fonts left
+the wargame documents not reaching the front, a file under `src/testing/` or `schema.d.ts` taken as related, serverClock or fonts left
 off the list, the always-run list dropped, the plan's files not read by `bin/verify`, and `bin/verify` running every
 test whatever the plan says.
 

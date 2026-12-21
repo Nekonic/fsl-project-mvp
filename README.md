@@ -373,7 +373,7 @@ git hook과 CI가 막는 것, `CR_FINAL_CHECK` 규칙, `main`에 올리기 전�
   바뀌면 `bin/verify`가 `front/`를 타입 검사하고 빌드한 뒤 vitest를 돌립니다. node가 없으면 건너뜁니다.
 - `--changed`에서 바뀐 front 파일이 `front/src` 아래 `.ts`, `.tsx`뿐이면 `vitest related`가 그 파일을 import하는
   테스트와 소스를 글로 읽는 테스트 7개(`bin/select-tests`의 `FRONT_READS_SOURCE`)만 돌립니다. 지운 파일,
-  `src/testing/setup.ts`, css, svg, `mock/`, 패키지 파일, vite 설정, `strings/`, `openapi/`가 바뀌면 전부 돌립니다.
+  `src/testing/` 아래 파일, css, svg, `mock/`, 패키지 파일, vite 설정, `strings/`, `openapi/`가 바뀌면 전부 돌립니다.
 - vitest 설정의 `isolate: false`로 한 worker의 테스트 파일들이 모듈과 happy-dom 창을 함께 씁니다.
   `src/testing/setup.ts`가 테스트가 끝날 때마다 모듈에 남은 값, storage, 쿠키, 주소, 화면을 지웁니다. 모듈 수준에
   `let`이나 `new Map()`을 두는 파일을 더하면 그 파일에 `forget…` 함수를 만들고 setup에서 부릅니다. 빠뜨리면
