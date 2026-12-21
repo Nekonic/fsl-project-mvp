@@ -79,7 +79,7 @@
 | posture | 라운드 시작 때의 Suricata 룰과 WAF 파일 텍스트. 관리자가 `Posture` 행으로 작성 |
 | probes | 룰 테스트에 쓰는 케이스별 요청, 응답, pcap. 워게임 버전의 점검이 `/data/probes/<id>/v<n>/`에 남기고 `bin/backup`이 함께 보관함 |
 | 점검 | 워게임 버전 하나로 range를 새로 띄워 정상 요청, 공격 알림, 목표 탈취를 확인하는 관리자 작업. 기준마다 한 줄(`code`, `subject`, `passed`, `detail`)을 남기고 모든 줄이 통과해야 그 버전이 `passed`가 됨(DECISIONS 2026-12-10 「A wargame version passes only its own check」) |
-| 탐지, 대응 | 잃은 목표마다 붙는 두 표시(O/X). 정의는 `CLAUDE.md`의 "How the score works"와 아래 "점수" 절 |
+| 탐지, 대응 | 잃은 목표마다 붙는 두 표시(O/X). 정의는 `docs/DECISIONS.md` 맨 위의 Scoring 규칙과 아래 "점수" 절 |
 
 ## 매치업과 문제
 

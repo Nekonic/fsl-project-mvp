@@ -54,8 +54,8 @@ acceptance check reads as "passed".
    whether the version counts a mistake. The one
    refusal for what the files would block is a `limit_req` below the
    wargame's floor, refused before it goes live; apart from it the wrappers
-   refuse a change that would blind the platform's records (`CLAUDE.md`, "How
-   the score works"). An IDS reload goes live with no test
+   refuse a change that would blind the platform's records (the Defence rules
+   at the top of `docs/DECISIONS.md`). An IDS reload goes live with no test
    (`plays.said_nothing_more`).
 5. The score is read as the operator (`GET /api/rounds/<id>/score/`): the lost
    objectives with their detection and response marks, and the free actions by
