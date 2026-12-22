@@ -106,7 +106,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Every service in `compose.yaml` starts again by itself unless it was stopped by hand (`restart: unless-stopped`; `cr-platform.service` starts every one at the next boot or daemon restart), and the platform's container exits when `migrate` fails, so nothing in it starts before PostgreSQL answers; its sweep and waitress start once `set_up_elasticsearch` is done or has given up, so they wait for Elasticsearch without ending the container. (2026-12-22)
 - A replace carries the jump host's keys, the slot VMs' `known_hosts`, the session secret and the bots' Claude token from the old VM (from the backup's `keys-*.tar` when no old platform stands, the token excepted), and the range key from `keys.range`; nothing under `/opt/cr` is chowned. (2026-12-22)
 - Elasticsearch deletes a log index 30 days after it rolled over (ILM policy `logs-retention`, a stream rolls over after 7 days; `retention_days` in `platform/cr/config.py`), on every `logs-*` and `commands-*` data stream; no result reads Elasticsearch once its round's live rows are dropped. (2026-12-15)
-- Every rsyslog forwarding action on kali, the WAF and the infra has its own in-memory `LinkedList` queue and retries without end every 5 s; on the infra every line bound for the collector goes through one action, so the lines reach the collector in the order the infra took them. (2026-12-15, 2026-12-16)
+- Every rsyslog forwarding action on kali, the WAF and the infra has its own in-memory `LinkedList` queue and retries without end every 5 s; on the infra every line bound for the collector goes through one action, so the lines reach the collector in the order the infra took them. Kali and the WAF touch their ready file and then wait, up to 120 s in 0.2 s steps, until the infra's relay on 514 answers before they send their `ready` notice, so the notice does not wait out a refused connection's 5 s retry. (2026-12-15, 2026-12-16, 2026-12-22)
 - Python environments are made with uv from `pyproject.toml` and `uv.lock`. (2026-11-15)
 - Wargames are numbered `w1` to `w50`, a new one taking the lowest free number; deleting one that no problem, round record or round allocation ever named removes its row and gives the number back, and one that was used keeps its row and number (2026-12-10); one that only staff accounts and bots played is removed whole, rounds and records included, by `manage.py remove_scratch_wargame <id>`, which gives its number back too (2026-12-10), each a recipe over a reusable app; a range's site is `w<n>.range.fsl.aps.or.kr` under one DNS-only wildcard at the edge's internet address, served over HTTPS by the edge and then by the WAF's one default server, defended in `server.conf`. (2026-12-07, 2026-12-11)
 - The target boots the wargame's own image (`image` in its document); the WAF proxies to it over HTTPS without verifying its certificate when the wargame's port is 443 or 8443, over plain HTTP otherwise. (2026-12-09)
@@ -20978,3 +20978,29 @@ in `platform/tests/training/round/test_bot_runs.py`,
 `test_a_run_that_fails_after_its_round_ended_leaves_the_round_its_own_end_reason` for a working Agent;
 `test_debrief.py`'s `test_a_failed_bot_run_s_line_keeps_its_error_lines_once_each_and_a_run_that_did_not_fail_keeps_none`;
 and in the front, the result page, the record page and the round header cases for `bot_failed`.
+
+## 2026-12-22 — Kali and the WAF say ready once the infra's relay answers
+
+**Wrong.** Kali and the WAF send `logger -t cr_notice ready` through the infra's rsyslog relay on port 514. When
+they say it before the infra's `slot-boot` starts the relay, rsyslog's connection is refused, the action is suspended
+and resumes after `action.resumeInterval="5"`, so the notice reaches the platform 5-10 s late and twice. Of 28 builds
+on 2026-12-21, 20 had at least one late notice (kali up to 10.12 s, the WAF up to 8.12 s), and the press lost at most
+0.02 s, because the infra's own ready came later still
+(`~/.cache/fsl-work/backup-safe/notice-agent-20261222/notice-cost-1222.txt`; the refusals in the
+`press-p*-{kali,waf}-journal.log` there and the captures in `press-p*-cap514.txt`). Once the infra boots faster the
+retry would cost up to 5 s of each press.
+
+**Now.** `stack_plan.booted` gives kali and the WAF a wait after `touch /var/lib/cr/ready` and before the ready
+`logger`: until `answering()` reaches the relay (kali: the edge's internet address, the WAF: the log server's mgmt
+address, both on `SHIPPED_PORT`) or 120 s have passed, it probes every 0.2 s; past 120 s it sends the notice anyway,
+and rsyslog's queue keeps it as before. The ready file is still touched first, so a look
+over ssh finds the box ready while it waits. The infra relays locally and the target sends no notice, so neither waits. The
+failed notice is unchanged. No image changes: the wait is in the user data.
+
+**Tests.** Failing first, in `platform/tests/seams/test_stack_plan.py`:
+`test_kali_and_the_waf_wait_for_the_infra_s_relay_before_they_say_ready_so_rsyslog_does_not_hold_the_notice` (one
+case each) and `test_the_ready_notice_goes_once_the_relay_answers_or_once_the_wait_is_over` (runs the script with a
+relay that answers on the fourth probe and one that never answers within a 1 s bound);
+`test_the_infra_and_the_target_probe_no_relay_before_they_are_ready` holds what stays.
+`test_each_node_marks_itself_ready_or_failed_once_its_role_s_boot_has_run` now expects the relay wait between the
+ready file and the notice for kali and the WAF, still as one exact string.

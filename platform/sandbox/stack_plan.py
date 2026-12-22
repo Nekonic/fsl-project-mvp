@@ -22,6 +22,8 @@ STATE = "/var/lib/cr"
 READY = f"{STATE}/ready"
 FAILED = f"{STATE}/failed"
 SHIPPED_PORT = 514
+RELAY_WAIT = 120
+RELAY_STEP = 0.2
 USER_DATA_LIMIT = 65535
 BOOTS = {"kali": ("slot-boot.service",), "waf": ("slot-boot.service", "nginx.service"),
          "infra": ("slot-boot.service", "sensor.service", "nginx.service")}
@@ -416,14 +418,16 @@ def slot_env(values: dict[str, str]) -> str:
     return "".join(f"{key}={shlex.quote(value)}\n" for key, value in values.items())
 
 
-def booted(role: str, clock: str, answers: str = "", site: tuple[str, int] | None = None) -> str:
+def booted(role: str, clock: str, answers: str = "", site: tuple[str, int] | None = None,
+           relay: tuple[str, int] | None = None) -> str:
     units = " ".join(BOOTS[role])
     answered = (f" && for _ in $(seq {ANSWER_WAIT}); do {answers} >/dev/null 2>&1 && break; sleep 1; done"
                 f" && {answers}" if answers else "")
     upstream = f" && {{ {steadily(*site)}; [ $steady -ge {SITE_STEADY} ]; }}" if site else ""
     silent = f" [ \"${{steady:-0}}\" -ge {SITE_STEADY} ] || echo '{silence(*site)}';" if site else ""
+    relayed = f"{relay_answered(*relay)}; " if relay else ""
     return (f"install -d -m 0755 {STATE}; if systemctl start {units}{answered}{upstream} && {clock}; "
-            f"then touch {READY}; {notices.command(notices.READY)}; "
+            f"then touch {READY}; {relayed}{notices.command(notices.READY)}; "
             f"else {{ cat {CLOCK_SAID} 2>/dev/null; systemctl --no-pager --lines=20 status {units};{silent} }} "
             f"> {FAILED} 2>&1; touch {FAILED}; "
             f"{notices.command(notices.FAILED)}; fi")
@@ -431,6 +435,11 @@ def booted(role: str, clock: str, answers: str = "", site: tuple[str, int] | Non
 
 def answering(address: str, port: int) -> str:
     return f"timeout 2 bash -c '</dev/tcp/{address}/{port}'"
+
+
+def relay_answered(address: str, port: int) -> str:
+    return (f"end=$(($(date +%s) + {RELAY_WAIT})); "
+            f"until {answering(address, port)} >/dev/null 2>&1 || [ $(date +%s) -ge $end ]; do sleep {RELAY_STEP}; done")
 
 
 def steadily(address: str, port: int) -> str:
@@ -480,7 +489,17 @@ def boot_of(definition: Definition, role: str, collector: str, answers: str = ""
     if role == "target":
         return site_booted(definition.site_address, definition.target.port, clock_synced(collector))
     upstream = UPSTREAM.fullmatch(definition.filling("waf").upstream) if role == "waf" else None
-    return booted(role, clock_synced(collector), answers, (upstream[1], int(upstream[2])) if upstream else None)
+    return booted(role, clock_synced(collector), answers, (upstream[1], int(upstream[2])) if upstream else None,
+                  relay_of(definition, role))
+
+
+def relay_of(definition: Definition, role: str) -> tuple[str, int] | None:
+    wired = _Wired(definition, definition.ports)
+    if role == "kali":
+        return wired.facing("attacker", "edge"), SHIPPED_PORT
+    if role == "waf":
+        return wired.of("log-server")[0].address, SHIPPED_PORT
+    return None
 
 
 def plan(definition: Definition, slot: int, origins, chosen_origin: str, collector: str,
