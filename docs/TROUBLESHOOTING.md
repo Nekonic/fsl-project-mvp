@@ -1,8 +1,9 @@
 # Troubleshooting
 
 Problems the range has had, how each was measured, what caused it and what
-fixed it. Each case keeps the numbers it was decided on. The rulings are in
-`docs/DECISIONS.md`; this file is the path from symptom to fix.
+fixed it. Each case keeps the numbers it was decided on and names the tests of
+its day, many of which went later. The rulings are in `docs/DECISIONS.md`; this
+file is the path from symptom to fix.
 
 The range these cases ran on changed twice. Until 2026-11-13 each session's
 range was four VMs (an OPNsense edge, Kali, the WAF and a wargame host) and a

@@ -1396,7 +1396,8 @@ sudo tail -1 /var/log/nginx/access.json            # on the WAF after one reques
   tested and reloaded, leaves an `access forbidden by rule` line that reaches
   Elasticsearch as module `nginx_error` and spends that origin
   (`X-Origins-Left` on the next attack answer is one lower); not run by hand
-  on 2026-11-23, `test/test_origin_spend.py` passed in the acceptance run;
+  on 2026-11-23, `test/test_origin_spend.py` passed in the acceptance run
+  (since 2026-12-22 `test/test_reload_mistakes.py` holds the spent origin);
 - as `analyst`, `nohup sleep 9999 &` and a crontab line are gone once the
   round ends (`pgrep -u analyst` and `sudo crontab -l -u analyst` on the WAF
   show nothing);
@@ -3277,10 +3278,10 @@ We did not check whether that OPNsense edge survived an OPNsense update.
   declares on the platform VM or any other stack. The platform reaches Kali only
   over Kali's control port on `cr-mgmt`, with ssh.
 - The edge router holds no address on `web` and forwards nothing from `wan`
-  (§6), so Kali reaches no target past the edge's nginx and the WAF, by address
-  or by name, as `test/test_range_isolation.py` asserts. By name Kali reaches
-  only the site names, the router's public IP, whose 443 the edge's nginx
-  answers.
+  (§6), so Kali reaches no target past the edge's nginx and the WAF by address,
+  as `test/test_range_isolation.py` asserts. By name Kali reaches only its
+  range's site, whose name the same test finds to be the router's public IP; the
+  edge's nginx answers its 443.
 - Fixed 2026-10-12 on the VM range of that time, after we measured it first.
   Kali had a `mgmt` port, and while every range port sat in one group an nmap
   from Kali found these open ports on `mgmt`:
@@ -3299,8 +3300,8 @@ We did not check whether that OPNsense edge survived an OPNsense update.
   that nothing on `cr-mgmt` (every range VM's control port and the platform's)
   takes a connection, and that a frame from a MAC address Neutron did not give
   Kali's port is dropped (the pair `0.0.0.0/0` admits any source address; port
-  security still binds the MAC); and that after a close the stack's WAF is a new
-  VM, with another boot id, without the file the last learner wrote.
+  security still binds the MAC); and that after a close the file the last learner
+  wrote on the WAF can no longer be read on that slot.
 - Names on the range VMs come from the image and from `/etc/slot.env`, not from
   Neutron: Kali's user data names the range's one site `w<n>.<site domain>` as
   the router's public IP (in `/etc/hosts` and cloud-init's hosts template), and

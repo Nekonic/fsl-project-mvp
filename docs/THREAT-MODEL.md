@@ -351,14 +351,13 @@ What is tested:
   the fabric confines the egress of `cr-mgmt` and `cr-senders`.
 - `test/test_range_isolation.py` checks a live stack from kali, the WAF and the
   target's app container: none reaches the platform, the Internet or the metadata service;
-  kali reaches its range's site `w<n>.range.fsl.aps.or.kr` (the router's public address) and neither target
-  past it, nor the WAF's private address (a SYN scan, which runs as root,
+  kali reaches its range's site `w<n>.range.fsl.aps.or.kr` (the router's public address) and neither the target
+  behind it nor the WAF's private address (a SYN scan, which runs as root,
   reads it filtered); ping and traceroute to 121.134.88.42 answer; kali finds
   no open service port on the control network of its own or any other slot;
   a frame from a MAC Neutron did not give kali's port does not reach the
   router. Its last test writes a file on the WAF, closes the allocation and
-  checks that the next allocation's WAF is a new VM (another boot id) without
-  the file.
+  checks that the file can no longer be read on that slot.
 
 **Accounts are staff or learner.** Staff (`admin` and any account made staff
 in Django) manage accounts, change the range and operate every allocation; a
