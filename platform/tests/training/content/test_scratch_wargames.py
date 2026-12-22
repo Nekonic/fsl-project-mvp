@@ -76,25 +76,20 @@ def test_a_wargame_only_staff_and_bots_played_is_removed_whole_and_gives_its_num
     assert as_staff.post("/api/staff/wargames/", example("w2"), format="json").json()["id"] == scratch
 
 
-def its_seat_left(found, learner):
-    RoundRecord.objects.filter(round_number=found.pk).delete()
-
-
-def its_record_left_without_the_account(found, learner):
-    found.delete()
-    learner.delete()
-
-
-@pytest.mark.parametrize("since", [its_seat_left, its_record_left_without_the_account])
-def test_a_wargame_a_learner_played_is_kept_and_the_round_is_named(staff, learner, scratch, since):
-    by_staff, by_learner = played(scratch, attack=staff), played(scratch, attack=staff, defence=learner)
+@pytest.mark.parametrize("gone", [
+    lambda number: RoundRecord.objects.filter(round_number=number), lambda number: Round.objects.filter(pk=number)],
+    ids=["its seat left", "its record left"])
+def test_a_wargame_a_learner_played_is_kept_and_the_round_is_named_once_the_account_is_deleted(
+        staff, learner, scratch, gone):
+    by_staff, by_learner = played(scratch, attack=staff), played(scratch, attack=learner, defence=staff)
     numbers = by_staff.pk, by_learner.pk
-    since(by_learner, learner)
+    gone(by_learner.pk).delete()
+    learner.delete()
 
     with pytest.raises(CommandError) as refused:
         removed(scratch)
 
-    assert f"round {numbers[1]}: defence learner" in str(refused.value)
+    assert f"round {numbers[1]}: attack learner (account deleted)" in str(refused.value)
     assert f"round {numbers[0]}" not in str(refused.value)
     assert Wargame.objects.filter(pk=scratch).exists() and Round.objects.filter(pk=numbers[0]).exists()
     assert RoundRecord.objects.filter(round_number=numbers[0]).exists()
