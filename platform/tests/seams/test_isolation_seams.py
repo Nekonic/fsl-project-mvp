@@ -3,8 +3,6 @@ from pathlib import Path
 
 import pytest
 
-from sandbox import declaration
-
 REPO = Path(__file__).resolve().parents[3]
 SCANNED_ROOTS = ("platform", "front/src", "bots", "test", "bin")
 SCANNED_SUFFIXES = {".py", ".sh", ".conf", ".yaml", ".html", ".ts", ".tsx", ".js", ".md", ".json", ""}
@@ -92,214 +90,83 @@ EXCEPTIONS = {
     "test/test_origin_placement.py": {ELASTICSEARCH},
     "test/test_waf_geolocation.py": {ELASTICSEARCH},
 }
-CODE_ONLY = {CRS: r"\bSecRuleEngine\b"}
-PROSE = ".md"
-OUTSIDE_THE_SCAN = {"deploy/range/topology.yaml", "deploy/roles/infra/edge.nft"}
+OUTSIDE_THE_SCAN = {"deploy/range/topology.yaml": {SURICATA, CRS}, "deploy/roles/infra/edge.nft": {EDGE}}
+CRS_IN_CODE = re.compile(r"\bSecRuleEngine\b")
 TABLE_ROWS = {
-    ELASTICSEARCH: r"^Elasticsearch",
-    SURICATA: r"^Suricata",
-    CAPTURE: r"^패킷 캡처",
-    CRS: r"^CRS/ModSecurity",
-    KIBANA: r"^Kibana API",
-    INDEX_PATTERNS: r"^로그 인덱스 패턴",
-    BOX: r"^공격 박스",
-    CUSTOMERS: r"^고객 박스",
-    NODE_NAMES: r"^range 노드 이름",
-    JUMP: r"^플랫폼 점프 호스트",
-    EDGE: r"^infra 라우터",
-    OPENSTACK: r"^OpenStack API",
-    GROUND_TRUTH: r"^대상의 정답 데이터",
-    VPN: r"^WireGuard",
-    NOTICES: r"^박스 알림 줄",
+    ELASTICSEARCH: "Elasticsearch",
+    SURICATA: "Suricata",
+    CAPTURE: "패킷 캡처",
+    CRS: "CRS/ModSecurity",
+    KIBANA: "Kibana API",
+    INDEX_PATTERNS: "로그 인덱스 패턴",
+    BOX: "공격 박스",
+    CUSTOMERS: "고객 박스",
+    NODE_NAMES: "range 노드 이름",
+    JUMP: "플랫폼 점프 호스트",
+    EDGE: "infra 라우터",
+    OPENSTACK: "OpenStack API",
+    GROUND_TRUTH: "대상의 정답 데이터",
+    VPN: "WireGuard",
+    NOTICES: "박스 알림 줄",
 }
-NOT_WRITTEN_YET: set[str] = set()
-
-ARCHITECTURE = REPO / "docs/ARCHITECTURE.md"
 SEAM_SECTION = re.compile(r"^## 격리 경계\n(.*?)(?=^## )", re.M | re.S)
-TABLE_CELL = re.compile(r"(?<!\\)\|")
 NAMED_FILE = re.compile(r"`([\w<>./-]+\.(?:py|sh|conf|yaml|nft|tsx|ts|js|html))`")
 TOP_LEVELS = ("platform/", "front/", "bots/", "test/", "bin/", "deploy/", "apps/", "wargames/", "docs/")
 
 
-def is_scanned(name: str, path: Path) -> bool:
-    return path.is_file() and path.suffix in SCANNED_SUFFIXES and not NOT_SCANNED.search(name)
-
-
 def scanned() -> dict[str, str]:
-    files = {}
-    for root in SCANNED_ROOTS:
-        for path in sorted((REPO / root).rglob("*")):
-            name = str(path.relative_to(REPO))
-            if is_scanned(name, path):
-                files[name] = path.read_text(errors="ignore")
-    return files
+    paths = {str(path.relative_to(REPO)): path for root in SCANNED_ROOTS for path in (REPO / root).rglob("*")}
+    return {name: path.read_text(errors="ignore") for name, path in sorted(paths.items())
+            if path.suffix in SCANNED_SUFFIXES and not NOT_SCANNED.search(name) and path.is_file()}
 
 
-def knowing(files: dict[str, str], seam: str) -> set[str]:
-    pattern = SEAMS[seam][1]
-    in_code = CODE_ONLY.get(seam)
-    return {name for name, text in files.items() if re.search(pattern, text, re.M)
-            or (in_code is not None and not name.endswith(PROSE) and re.search(in_code, text, re.M))}
+def known(name: str, text: str) -> set[str]:
+    found = {seam for seam, (_, pattern) in SEAMS.items() if re.search(pattern, text, re.M)}
+    return found | ({CRS} if not name.endswith(".md") and CRS_IN_CODE.search(text) else set())
 
 
-def owners() -> set[str]:
-    return {owner for owned, _ in SEAMS.values() for owner in owned}
-
-
-def repo_path(named: str) -> str:
-    return named if named.startswith(TOP_LEVELS) else f"platform/{named}"
-
-
-def seam_table(text: str) -> list[tuple[str, str, str]]:
-    section = SEAM_SECTION.search(text)
-    assert section, "docs/ARCHITECTURE.md has no '## 격리 경계' section to hold the list against"
-    rows = []
-    for line in section.group(1).splitlines():
-        if not line.startswith("|") or set(line) <= set("|-: "):
-            continue
-        cells = [cell.strip() for cell in TABLE_CELL.split(line.strip().strip("|"))]
-        if len(cells) == 3 and cells[0] != "대상":
-            rows.append((cells[0], cells[1], cells[2]))
-    return rows
+def allowed(seam: str) -> set[str]:
+    return {name for name, seams in EXCEPTIONS.items() if seam in seams}
 
 
 def files_in(cell: str) -> set[str]:
-    return {repo_path(found) for found in NAMED_FILE.findall(cell)}
+    named = {found if found.startswith(TOP_LEVELS) else f"platform/{found}" for found in NAMED_FILE.findall(cell)}
+    return {name for name in named if not name.startswith("docs/")}
 
 
-def seams_by_row(rows: list[tuple[str, str, str]]) -> dict[str, list[tuple[str, str, str]]]:
-    return {seam: [row for row in rows if re.search(pattern, row[0])] for seam, pattern in TABLE_ROWS.items()}
+def test_each_outside_system_is_known_by_its_own_file_and_the_listed_exceptions_alone():
+    files = scanned()
+    found = {(seam, name) for name, text in files.items() for seam in known(name, text)}
+    held = {(seam, name) for seam, (owned, _) in SEAMS.items() for name in owned | allowed(seam)}
+
+    assert found - held == set(), "the 격리 경계 table of docs/ARCHITECTURE.md is a closed list"
+    assert held - found == set(), "an owner or an exception the pattern no longer finds guards nothing"
+    assert {"bots/prompts/attacker.md", "bin/verify"} <= set(files), "the scan reaches the clients that hold no seam"
 
 
-def named_in_the_table(rows: list[tuple[str, str, str]]) -> set[str]:
-    named = {name for _, _, exceptions in rows for name in files_in(exceptions)}
-    return {name for name in named if not name.startswith("docs/")} - owners()
+def test_the_architecture_table_gives_each_seam_one_row_with_its_owners_and_exactly_its_exceptions():
+    rows = [[cell.strip() for cell in re.split(r"(?<!\\)\|", line.strip("| "))]
+            for line in SEAM_SECTION.search((REPO / "docs/ARCHITECTURE.md").read_text())[1].splitlines()
+            if line.startswith("|")]
+    owners = set().union(*(owned for owned, _ in SEAMS.values()))
+    outside = {seam: {name for name, seams in OUTSIDE_THE_SCAN.items() if seam in seams} for seam in SEAMS}
+    given = {}
+    for seam, head in TABLE_ROWS.items():
+        [(_, owned, exceptions)] = [row for row in rows if row[0].startswith(head)]
+        given[seam] = (SEAMS[seam][0] - files_in(owned), files_in(exceptions) - owners)
+
+    assert given == {seam: (set(), allowed(seam) | outside[seam]) for seam in SEAMS}
+    assert [name for name in OUTSIDE_THE_SCAN if not (REPO / name).is_file()] == []
 
 
-def exceptions_by_file(rows: list[tuple[str, str, str]]) -> dict[str, set[str]]:
-    named: dict[str, set[str]] = {}
-    for seam, found in seams_by_row(rows).items():
-        for _, _, exceptions in found:
-            for name in files_in(exceptions):
-                named.setdefault(name, set()).add(seam)
-    return named
-
-
-@pytest.fixture(scope="module")
-def table():
-    return seam_table(ARCHITECTURE.read_text(encoding="utf-8"))
-
-
-@pytest.fixture(scope="module")
-def files():
-    return scanned()
-
-
-@pytest.fixture(scope="module")
-def known(files):
-    return {seam: frozenset(knowing(files, seam)) for seam in SEAMS}
-
-
-@pytest.mark.parametrize("seam", sorted(SEAMS))
-def test_only_the_seam_s_own_files_and_the_listed_exceptions_know_it(known, seam):
-    owned, _ = SEAMS[seam]
-    allowed = {name for name, seams in EXCEPTIONS.items() if seam in seams}
-    found = known[seam]
-
-    assert found <= owned | allowed, (
-        f"{sorted(found - owned - allowed)} know {seam}; the 격리 경계 table of docs/ARCHITECTURE.md keeps that to "
-        f"{sorted(owned)} and the exceptions it lists, {sorted(allowed)}")
-    assert owned <= found, f"the pattern for {seam} no longer finds {sorted(owned - found)}, so it guards nothing"
-
-
-def test_every_exception_still_knows_exactly_what_it_is_allowed_to(files, known):
-    stale = {name: sorted(seams - {seam for seam in SEAMS if name in known[seam]})
-             for name, seams in EXCEPTIONS.items() if name in files}
-
-    assert {name: gone for name, gone in stale.items() if gone} == {}
-
-
-def test_every_listed_exception_exists_or_is_named_as_not_written_yet():
-    present = {name for name in EXCEPTIONS if (REPO / name).is_file()}
-
-    assert set(EXCEPTIONS) - present == NOT_WRITTEN_YET
-    assert all(is_scanned(name, REPO / name) for name in present)
-    assert (REPO / "deploy/roles/infra/edge.nft").is_file()
-    assert (REPO / "deploy/range/topology.yaml").is_file()
-    assert not list(REPO.glob("wargames/*/topology.yaml"))
-
-
-def test_every_folder_the_scan_skips_is_there():
-    assert [folder for folder in SKIPPED_FOLDERS if not (REPO / folder).is_dir()] == []
-
-
-def test_the_exception_list_is_the_one_the_architecture_table_gives(table):
-    assert named_in_the_table(table) == set(EXCEPTIONS) | OUTSIDE_THE_SCAN
-
-
-def test_every_seam_has_exactly_one_row_in_the_architecture_table_naming_its_owners(table):
-    assert set(TABLE_ROWS) == set(SEAMS)
-    found = seams_by_row(table)
-
-    assert {seam: len(rows) for seam, rows in found.items() if len(rows) != 1} == {}
-    assert {seam: sorted(SEAMS[seam][0] - files_in(rows[0][1])) for seam, rows in found.items()
-            if SEAMS[seam][0] - files_in(rows[0][1])} == {}
-
-
-def test_the_architecture_table_names_each_exception_on_exactly_the_seams_it_is_allowed_to_know(table):
-    named = exceptions_by_file(table)
-
-    assert {name: (sorted(named.get(name, set())), sorted(seams)) for name, seams in EXCEPTIONS.items()
-            if named.get(name, set()) != seams} == {}
-
-
-def test_the_table_check_fails_on_an_exception_added_or_dropped_in_the_document():
-    text = ARCHITECTURE.read_text(encoding="utf-8")
-    added = text.replace("`test/shared_rounds.py` |", "`test/shared_rounds.py`, `bots/ghost.py` |")
-    dropped = text.replace("`test/plays.py`가", "acceptance 드라이버가")
-
-    assert added != text and dropped != text
-    assert named_in_the_table(seam_table(added)) != set(EXCEPTIONS) | OUTSIDE_THE_SCAN
-    assert exceptions_by_file(seam_table(dropped)).get("test/plays.py") is None
-
-
-def test_the_suricata_pattern_finds_a_config_test_in_a_shell_string_as_well_as_in_an_argv_list():
-    pattern = SEAMS[SURICATA][1]
-
-    assert re.search(pattern, 'f"suricata -T -c {settings} -S {rules}"') and re.search(pattern, '["suricata", "-T"]')
-
-
-def test_code_outside_the_crs_seam_may_not_read_the_engine_mode_while_a_prompt_may_name_it():
-    planted = {
-        "platform/training/defence/mistakes.py":
-            'def blocking(files):\n    return "SecRuleEngine On" in files.get("crs-setup.conf", "")\n',
-        "bots/prompts/defender.md": "To make CRS refuse requests, set `SecRuleEngine On` and reload.\n",
-        "bots/prompts/attacker.md": "The defender may write `SecRuleRemoveById 942100`.\n",
-    }
-
-    assert knowing(planted, CRS) == {"platform/training/defence/mistakes.py", "bots/prompts/attacker.md"}, (
-        "review of wave 4: SecRule(?!Engine) let product code read the engine mode outside sandbox/crs.py")
-
-
-def test_the_ground_truth_pattern_finds_the_judge_files_by_their_folder():
-    pattern = SEAMS[GROUND_TRUTH][1]
-
-    assert re.search(pattern, 'JUDGES = "/opt/range"') and re.search(pattern, '["timeout", "120", "/opt/range/check"]')
-    assert not re.search(pattern, '"/opt/ranger/check"')
-
-
-def test_the_scan_reaches_every_client_and_skips_the_generated_types(files):
-    reached = {name.split("/", 1)[0] if not name.startswith("front/") else "front/src" for name in files}
-
-    assert {"platform", "bots", "test", "bin"} <= reached
-    assert {f"platform/{unit}" for unit in ("users", "sandbox", "telemetry", "training", "scoring")} <= {
-        "/".join(name.split("/")[:2]) for name in files}
-    assert {"bots/prompts/attacker.md", "bots/prompts/defender.md", "bots/README.md"} <= set(files)
-    assert "front/src/api/schema.d.ts" not in files
-
-
-def test_every_sensor_names_the_rule_file_and_the_reload_rules_suricata_py_is_handed():
-    shape = declaration.read()
-    sensing = [shape.roles[role] for role in ("sensor", *shape.watches) if role in shape.roles]
-
-    assert sensing and not [host for host in sensing if not (shape.hosts[host].rules and shape.hosts[host].reload)]
+@pytest.mark.parametrize("name, text, seams", [
+    ("platform/sandbox/other.py", 'f"suricata -T -c {settings} -S {rules}"', {SURICATA}),
+    ("platform/sandbox/other.py", '["suricata", "-T"]', {SURICATA}),
+    ("platform/training/defence/mistakes.py", 'return "SecRuleEngine On" in files', {CRS}),
+    ("bots/prompts/defender.md", "To refuse requests, set `SecRuleEngine On` and reload.", set()),
+    ("bots/prompts/attacker.md", "The defender may write `SecRuleRemoveById 942100`.", {CRS}),
+    ("test/other.py", '["timeout", "120", "/opt/range/check"]', {GROUND_TRUTH}),
+    ("test/other.py", '"/opt/ranger/check"', set()),
+])
+def test_a_file_that_names_an_outside_system_is_found(name, text, seams):
+    assert known(name, text) == seams

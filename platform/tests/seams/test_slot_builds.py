@@ -15,362 +15,217 @@ class Clock:
 
 
 class Slot:
-    def __init__(self, slot=1, plans=(), configure=(), settles=()):
-        self.slot = slot
-        self.plans = list(plans)
-        self.configure = list(configure)
-        self.settles = list(settles)
-        self.ensured, self.configured, self.held, self.done = [], 0, [], []
+    slot = 1
 
-    def ensure_slot(self, wargame=""):
-        self.ensured.append(wargame)
-        self.done.append("read")
-        step = self.plans.pop(0) if len(self.plans) > 1 else self.plans[0]
+    def __init__(self, plans, configure=(), settles=()):
+        self.plans, self.configures, self.settles, self.done = list(plans), list(configure), list(settles), []
+
+    def step(self, name, steps, otherwise=None):
+        self.done.append(name)
+        step = steps.pop(0) if steps else otherwise
         if isinstance(step, Exception):
             raise step
         return step
 
+    def ensure_slot(self, wargame=""):
+        return self.step(f"read {wargame}", self.plans if len(self.plans) > 1 else self.plans[:1])
+
     def configure_slot(self):
-        self.configured += 1
-        self.done.append("configure")
-        step = self.configure.pop(0) if self.configure else None
-        if isinstance(step, Exception):
-            raise step
-        return []
+        return self.step("configure", self.configures)
 
     def settled(self, plan, seconds):
-        self.held.append(seconds)
-        self.done.append("wait")
-        return self.settles.pop(0) if self.settles else plan
+        assert seconds == slot_builds.TARGET_HOLD <= 5.0, "a slot returned meanwhile waits for at most one short hold"
+        return self.step("wait", self.settles, plan)
 
 
-ACTIVE = Plan(standing=(("cr-slot-1-kali", "s1", "ACTIVE"),), stack_id="new")
-OLD = Plan(standing=(("cr-slot-1-kali", "s0", "ACTIVE"),), stack_id="old")
-BUILDING = Plan(standing=(("cr-slot-1-kali", "s1", "BUILD"),), stack_id="new")
-
-
-def target(status, stack="ahead"):
+def plan(status, stack="new", **given):
     return Plan(standing=(("cr-slot-1-kali", "s1", "ACTIVE"), ("cr-slot-1-target", "s2", status)), stack_id=stack,
-                stack=COMPLETE)
+                stack=COMPLETE, **given)
 
 
-SETTING_UP = target("SETTING_UP")
-SET_UP = target("ACTIVE")
+SET_UP, SETTING_UP = plan("ACTIVE"), plan("SETTING_UP")
+READ, CONFIGURE, HOLD = "read w1", "configure", "wait"
+
+
+@pytest.fixture
+def clock():
+    return Clock()
 
 
 @pytest.fixture(params=["memory", "files"])
-def store(request, tmp_path):
-    return MemoryStore() if request.param == "memory" else slot_builds.FileStore(tmp_path / "slot-builds")
+def store(request, tmp_path, clock):
+    held = MemoryStore() if request.param == "memory" else slot_builds.FileStore(tmp_path / "slot-builds")
+    held.put(slot_builds.SlotBuild(slot=2, state=slot_builds.CONFIGURING, wargame="w2", deadline=clock.now + 1800))
+    yield held
+    assert held.get(2).state == slot_builds.CONFIGURING and held.get(2).wargame == "w2", "slot 2's build is its own"
 
 
-def build_started(store, clock, slot: int = 1, wargame: str = "", replaced: tuple[str, ...] = (),
-                  wait: float = slot_builds.WAIT) -> None:
-    assert slot_builds.start(store, clock, slot, wargame, replaced)
-    slot_builds.started(store, clock, slot, wait=wait)
+def building(store, clock, **given):
+    assert slot_builds.start(store, clock, 1, "w1", given.pop("replaced", ()))
+    slot_builds.started(store, clock, 1, **given)
 
 
-def test_a_slot_being_built_is_built_one_advance_at_a_time_until_its_new_stack_is_set_up(store):
-    clock, slot = Clock(), Slot(plans=[OLD, BUILDING, ACTIVE])
+def test_a_build_goes_on_one_step_at_a_time_until_its_new_stack_not_the_replaced_one_is_configured(store, clock):
+    slot = Slot([plan("ACTIVE", "old"), plan("BUILD"), SET_UP], configure=[RangeUnavailable("ssh refused")])
+    building(store, clock, replaced=("old",))
 
-    build_started(store, clock, 1, "w1", replaced=("old",))
-    assert slot_builds.advance(store, clock, slot).state == slot_builds.BUILDING
-    assert slot_builds.advance(store, clock, slot).state == slot_builds.BUILDING
-    done = slot_builds.advance(store, clock, slot)
+    states = [slot_builds.advance(store, clock, slot).state for _ in range(4)]
 
-    assert done.state == slot_builds.IDLE and slot.configured == 1
-    assert slot.ensured == ["w1", "w1", "w1"]
-    assert slot_builds.owed(store) == []
+    assert states == [slot_builds.BUILDING, slot_builds.BUILDING, slot_builds.CONFIGURING, slot_builds.IDLE]
+    assert slot.done == [READ, READ, READ, CONFIGURE, CONFIGURE]
+    assert [build.slot for build in slot_builds.owed(store, clock)] == [2]
+    assert slot_builds.advance(store, clock, slot) == slot_builds.SlotBuild(slot=1, wargame="w1") and len(slot.done) == 5
 
 
-@pytest.mark.parametrize("state", [slot_builds.STARTING, slot_builds.BUILDING, slot_builds.CONFIGURING, slot_builds.DELETING,
-                                   slot_builds.REFILLING])
-def test_a_build_does_not_start_on_a_slot_whose_build_is_under_way(store, state):
-    clock = Clock()
-    store.put(slot_builds.SlotBuild(slot=1, state=state, wargame="w1", replaced=("old",), deadline=clock.now + 60,
-                            reason="", hold="h1" if state == slot_builds.REFILLING else ""))
-    before = slot_builds.standing(store, 1)
+@pytest.mark.parametrize("state", [slot_builds.STARTING, slot_builds.BUILDING, slot_builds.CONFIGURING,
+                                   slot_builds.DELETING, slot_builds.REFILLING])
+def test_a_build_does_not_start_on_a_slot_whose_build_is_under_way(store, clock, state):
+    before = slot_builds.SlotBuild(slot=1, state=state, wargame="w1", deadline=clock.now + 60)
+    store.put(before)
 
-    assert slot_builds.start(store, clock, 1, "w2") is None
-    assert slot_builds.standing(store, 1) == before
+    assert slot_builds.start(store, clock, 1, "w2") is None and store.get(1) == before
 
 
-def test_a_slot_a_press_is_starting_is_owed_nothing_until_the_start_hold_runs_out(store):
-    clock = Clock()
-    assert slot_builds.start(store, clock, 1, "w1")
+def test_a_start_is_left_to_the_press_that_made_it_until_its_hold_runs_out_and_can_be_undone(store, clock):
+    before = slot_builds.SlotBuild(slot=1, state=slot_builds.FAILED, wargame="w1", reason="not set up in time")
+    store.put(before)
 
-    assert slot_builds.owed(store, clock) == []
-    clock.now += slot_builds.START_HOLD - 1
-    assert slot_builds.owed(store, clock) == []
-    clock.now += 2
-    assert [(one.slot, one.state) for one in slot_builds.owed(store, clock)] == [(1, slot_builds.STARTING)]
+    begun = slot_builds.start(store, clock, 1, "w1")
 
+    assert [build.slot for build in slot_builds.owed(store, clock)] == [2]
+    clock.now += slot_builds.START_HOLD
+    assert [build.slot for build in slot_builds.owed(store, clock)] == [1, 2]
+    assert slot_builds.unstart(store, begun) and store.get(1) == before
 
-def test_an_unreachable_cloud_is_waited_for_until_the_deadline(store):
-    clock, slot = Clock(), Slot(plans=[RangeUnavailable("keystone down")])
-    build_started(store, clock, wait=60)
 
-    assert slot_builds.advance(store, clock, slot).state == slot_builds.BUILDING
-    clock.now += 61
-    gave_up = slot_builds.advance(store, clock, slot)
+@pytest.mark.parametrize("plans, configure, settles, waits, done, state", [
+    ([SETTING_UP], [], [SET_UP], 1, [READ, CONFIGURE, HOLD], slot_builds.IDLE),
+    ([SETTING_UP], [], [SETTING_UP] * 6 + [SET_UP], 2, [READ, CONFIGURE, *[HOLD] * 6, READ, HOLD], slot_builds.IDLE),
+    ([SETTING_UP], [RangeUnavailable("ssh refused")], [SET_UP], 1, [READ, CONFIGURE, HOLD, CONFIGURE], slot_builds.IDLE),
+    ([SETTING_UP, plan("ACTIVE", "newer")], [], [], 2, [READ, CONFIGURE, *[HOLD] * 6, READ, CONFIGURE], slot_builds.IDLE),
+    ([SETTING_UP], [], [plan("SETUP_FAILED")], 1, [READ, CONFIGURE, HOLD], slot_builds.FAILED),
+    ([SETTING_UP], [Drifted("baseline rules did not load")], [], 1, [READ, CONFIGURE], slot_builds.FAILED),
+], ids=["then ready", "past one step's 30 s", "unreachable at first", "another stack", "target failed", "rules refused"])
+def test_the_other_boxes_are_configured_while_the_target_sets_up_and_the_build_ends_as_soon_as_it_has(
+        store, clock, plans, configure, settles, waits, done, state):
+    slot = Slot(plans, configure, settles)
+    building(store, clock)
 
-    assert gave_up.state == slot_builds.FAILED and "in time" in gave_up.reason
+    for _ in range(waits):
+        ended = slot_builds.advance(store, clock, slot, wait=30.0)
 
+    assert (ended.state, slot.done) == (state, done)
 
-def test_configure_is_retried_while_the_slot_is_unreachable_then_succeeds(store):
-    clock, slot = Clock(), Slot(plans=[ACTIVE], configure=[RangeUnavailable("ssh refused")])
-    build_started(store, clock)
 
-    assert slot_builds.advance(store, clock, slot).state == slot_builds.CONFIGURING
-    assert slot_builds.advance(store, clock, slot).state == slot_builds.IDLE
-    assert slot.configured == 2
+def test_a_step_that_does_not_wait_configures_nothing_before_the_target_is_set_up(store, clock):
+    slot = Slot([SETTING_UP])
+    building(store, clock)
 
+    waiting = slot_builds.advance(store, clock, slot)
 
-def test_once_the_other_boxes_said_ready_the_slot_is_configured_then_a_wait_on_the_target_ends_the_build_with_no_read_after_it(
-        store):
-    clock, slot = Clock(), Slot(plans=[SETTING_UP], settles=[SET_UP])
-    build_started(store, clock, 1, "w1")
+    assert (waiting.state, waiting.stood, slot.done) == (slot_builds.BUILDING, True, [READ])
 
-    done = slot_builds.advance(store, clock, slot, wait=30.0)
 
-    assert done.state == slot_builds.IDLE and slot_builds.standing(store, 1).state == slot_builds.IDLE
-    assert slot.done == ["read", "configure", "wait"], (
-        "the target's ready file was followed by OpenStack reads and the configuration, 1.56-4.70 s in loop 3")
-    assert slot.held == [slot_builds.TARGET_HOLD]
+def returned(store, clock):
+    slot_builds.hold_for_close(store, 1, clock)
 
 
-def test_a_wait_that_ends_with_the_target_still_setting_up_leaves_the_build_waiting_configured_once(store):
-    holds = int(30.0 / slot_builds.TARGET_HOLD)
-    clock, slot = Clock(), Slot(plans=[SETTING_UP], settles=[SETTING_UP] * holds + [SET_UP])
-    build_started(store, clock, 1, "w1")
+def emptied(store, clock):
+    slot_builds.release(store, 1)
 
-    first = slot_builds.advance(store, clock, slot, wait=30.0)
-    second = slot_builds.advance(store, clock, slot, wait=30.0)
 
-    assert first.state == slot_builds.BUILDING and first.stood
-    assert second.state == slot_builds.IDLE
-    assert slot.configured == 1 and slot.held == [slot_builds.TARGET_HOLD] * (holds + 1)
-    assert sum(slot.held[:holds]) == 30.0, "one step still waits up to its whole wait for the target"
+@pytest.mark.parametrize("during, meanwhile, state", [
+    ("ensure_slot", returned, slot_builds.REFILLING), ("configure_slot", returned, slot_builds.REFILLING),
+    ("settled", returned, slot_builds.REFILLING), ("ensure_slot", emptied, slot_builds.IDLE)])
+def test_a_slot_returned_or_emptied_while_its_build_steps_stays_so_and_is_waited_on_no_more(
+        store, clock, monkeypatch, during, meanwhile, state):
+    slot = Slot([SETTING_UP], settles=[SETTING_UP])
+    stepped = getattr(slot, during)
+    monkeypatch.setattr(slot, during, lambda *given, **named: (
+        meanwhile(store, clock), stepped(*given, **named))[1])
+    building(store, clock)
 
+    assert slot_builds.advance(store, clock, slot, wait=30.0).state == state == store.get(1).state
+    assert slot.done.count(HOLD) == (during == "settled")
 
-def test_a_range_returned_while_its_build_configures_ahead_has_its_target_waited_on_no_more(store):
-    clock = Clock()
 
-    class ReturnedWhileConfiguring(Slot):
-        def configure_slot(self):
-            assert slot_builds.hold_for_close(store, 1, clock)
-            return super().configure_slot()
+@pytest.mark.parametrize("plans, configure, late, said", [
+    ([plan("ACTIVE", failures=("cr-slot-1-target failed its setup",))], [], 0, "failed its setup"),
+    ([SET_UP], [Drifted("baseline rules did not load")], 0, "baseline rules"), ([SET_UP], [KeyError("rules")], 0, "rules"),
+    ([RangeUnavailable("keystone down")], [], 61, "in time"), ([plan("BUILD")], [], 61, "in time"),
+    ([SET_UP], [RangeUnavailable("ssh refused")] * 2, 61, "ssh refused")])
+def test_a_build_that_cannot_finish_or_runs_out_of_time_fails_with_the_reason_staff_see(
+        store, clock, plans, configure, late, said):
+    slot = Slot(plans, configure)
+    building(store, clock, wait=60)
+    if late:
+        assert slot_builds.advance(store, clock, slot).running
+        clock.now += late
 
-    build_started(store, clock, 1, "w1")
-    slot = ReturnedWhileConfiguring(plans=[SETTING_UP], settles=[SET_UP])
+    failed = slot_builds.advance(store, clock, slot)
 
-    done = slot_builds.advance(store, clock, slot, wait=30.0)
+    assert said in failed.reason and store.get(1).shown() == {"state": "failed", "reason": failed.reason}
 
-    assert done.state == slot_builds.REFILLING and slot_builds.standing(store, 1) == done
-    assert slot.held == [], (
-        "on 12-20 a range returned while its build configured ahead had its target waited on 0.75 s after the close")
 
-
-def test_a_range_returned_during_a_wait_on_its_target_is_waited_on_one_short_hold_at_most(store):
-    clock = Clock()
-
-    class ReturnedWhileWaiting(Slot):
-        def settled(self, plan, seconds):
-            slot_builds.hold_for_close(store, 1, clock)
-            return super().settled(plan, seconds)
-
-    build_started(store, clock, 1, "w1")
-    slot = ReturnedWhileWaiting(plans=[SETTING_UP])
-
-    done = slot_builds.advance(store, clock, slot, wait=30.0)
-
-    assert done.state == slot_builds.REFILLING
-    assert slot.held == [slot_builds.TARGET_HOLD] and slot_builds.TARGET_HOLD <= 5.0, (
-        "a wait held through the return keeps the slot's next step, its delete, queued behind it")
-
-
-def test_nothing_is_configured_or_waited_on_before_the_other_boxes_said_ready(store):
-    clock, slot = Clock(), Slot(plans=[SETTING_UP])
-    build_started(store, clock, 1, "w1")
-
-    assert slot_builds.advance(store, clock, slot).state == slot_builds.BUILDING
-    assert slot.configured == 0 and slot.held == []
-
-
-def test_a_target_that_says_failed_during_the_wait_fails_the_build(store):
-    clock, slot = Clock(), Slot(plans=[SETTING_UP], settles=[target("SETUP_FAILED")])
-    build_started(store, clock, 1, "w1")
-
-    failed = slot_builds.advance(store, clock, slot, wait=30.0)
-
-    assert failed.state == slot_builds.FAILED and "cr-slot-1-target did not set up" in failed.reason
-
-
-def test_a_slot_unreachable_for_its_configuration_before_the_target_is_set_up_is_configured_after_it(store):
-    clock = Clock()
-    slot = Slot(plans=[SETTING_UP], configure=[RangeUnavailable("ssh refused")], settles=[SET_UP])
-    build_started(store, clock, 1, "w1")
-
-    assert slot_builds.advance(store, clock, slot, wait=30.0).state == slot_builds.IDLE
-    assert slot.done == ["read", "configure", "wait", "configure"]
-
-
-def test_a_configuration_that_fails_before_the_target_is_set_up_fails_the_build_with_no_wait(store):
-    clock = Clock()
-    slot = Slot(plans=[SETTING_UP], configure=[Drifted("baseline rules did not load")], settles=[SET_UP])
-    build_started(store, clock, 1, "w1")
-
-    failed = slot_builds.advance(store, clock, slot, wait=30.0)
-
-    assert failed.state == slot_builds.FAILED and "baseline rules" in failed.reason and slot.held == []
-
-
-def test_a_stack_other_than_the_one_configured_ahead_is_configured_again(store):
-    clock, slot = Clock(), Slot(plans=[SETTING_UP, target("ACTIVE", stack="newer")], settles=[SETTING_UP])
-    build_started(store, clock, 1, "w1")
-
-    assert slot_builds.advance(store, clock, slot, wait=30.0).state == slot_builds.BUILDING
-    assert slot_builds.advance(store, clock, slot, wait=30.0).state == slot_builds.IDLE
-    assert slot.configured == 2
-
-
-@pytest.mark.parametrize("plan, configure, said", [
-    (Plan(standing=(("k", "s", "ACTIVE"),), failures=("cr-slot-1-target failed its setup",)), [], "failed its setup"),
-    (ACTIVE, [Drifted("baseline rules did not load")], "baseline rules"),
-    (ACTIVE, [KeyError("rules")], "rules"),
-])
-def test_a_slot_that_cannot_be_built_fails_with_the_reason(store, plan, configure, said):
-    clock = Clock()
-    build_started(store, clock)
-
-    failed = slot_builds.advance(store, clock, Slot(plans=[plan], configure=configure))
-
-    assert failed.state == slot_builds.FAILED and said in failed.reason
-    assert slot_builds.standing(store, 1).shown() == {"state": "failed", "reason": failed.reason}
-
-
-def test_an_idle_slot_advances_to_nothing(store):
-    slot = Slot(plans=[ACTIVE])
-
-    assert slot_builds.advance(store, Clock(), slot) == slot_builds.SlotBuild(slot=1)
-    assert slot.ensured == []
-
-
-def test_the_file_store_survives_a_restart(tmp_path):
-    clock = Clock()
-    build_started(slot_builds.FileStore(tmp_path), clock, 3, "w2", replaced=("a", "b"))
-
-    again = slot_builds.FileStore(tmp_path)
-
-    assert again.slots() == [3]
-    assert slot_builds.standing(again, 3) == slot_builds.SlotBuild(slot=3, state=slot_builds.BUILDING, wargame="w2",
-                                                      replaced=("a", "b"), deadline=clock.now + slot_builds.WAIT)
-
-
-def test_a_slot_emptied_while_its_build_step_runs_stays_empty(store):
-    clock = Clock()
-
-    class EmptiedMeanwhile(Slot):
-        def ensure_slot(self, wargame=""):
-            slot_builds.release(store, 1)
-            return super().ensure_slot(wargame)
-
-    build_started(store, clock, 1, "w1", replaced=("old",))
-
-    assert slot_builds.advance(store, clock, EmptiedMeanwhile(plans=[BUILDING])).state == slot_builds.IDLE
-    assert slot_builds.owed(store) == []
-
-
-def test_a_slot_held_while_its_range_is_returned_is_held_only_until_the_hold_runs_out(store):
-    clock = Clock()
-    assert slot_builds.hold_for_close(store, 1, clock)
-
-    assert slot_builds.held_while_closing(store, 1, clock)
-    clock.now += slot_builds.CLOSING_HOLD + 1
-    assert not slot_builds.held_while_closing(store, 1, clock)
-    assert not slot_builds.held_while_closing(store, 2, clock)
-
-
-def test_a_hold_taken_over_is_let_go_only_by_its_new_holder(store):
-    clock = Clock()
+def test_a_slot_held_while_its_range_is_returned_is_nobody_else_s_until_the_hold_runs_out(store, clock):
     first = slot_builds.hold_for_close(store, 1, clock)
+    assert slot_builds.held_while_closing(store, 1, clock) and not slot_builds.held_while_closing(store, 2, clock)
+    assert slot_builds.hold_for_close(store, 1, clock) is None and store.get(1).shown()["state"] == "running"
+    assert [build.slot for build in slot_builds.owed(store, clock)] == [2]
+
+    clock.now += slot_builds.CLOSING_HOLD
+    assert not slot_builds.held_while_closing(store, 1, clock)
     taken = slot_builds.renewed(clock, first)
-    assert slot_builds.swap(store, first, taken) and taken.hold != first.hold
-
-    assert slot_builds.let_go_of_close_hold(store, first) is False and slot_builds.standing(store, 1) == taken
-    assert slot_builds.let_go_of_close_hold(store, taken) and slot_builds.standing(store, 1).state == slot_builds.IDLE
-
-
-def test_a_slot_held_for_its_reset_is_not_ready_not_rebuilt_and_shown_running(store):
-    assert slot_builds.hold_for_close(store, 1)
-    assert slot_builds.hold_for_close(store, 1) is None
-
-    assert slot_builds.standing(store, 1).state == slot_builds.REFILLING and slot_builds.owed(store) == []
-    assert slot_builds.standing(store, 1).shown()["state"] == "running"
+    assert slot_builds.swap(store, first, taken)
+    assert not slot_builds.let_go_of_close_hold(store, first) and store.get(1) == taken
+    assert slot_builds.let_go_of_close_hold(store, taken) and store.get(1).state == slot_builds.IDLE
 
 
 class Deleting:
-    def __init__(self, deletes=()):
-        self.slot = 1
-        self.deletes = list(deletes)
-        self.stands = True
+    slot, stands = 1, True
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
 
     def teardown_slot(self):
-        step = self.deletes.pop(0) if self.deletes else []
-        if isinstance(step, Exception):
-            raise step
-        return step
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
 
     def has_stack(self):
         return self.stands
 
 
-ASKED = [("stack", "s1")]
-
-
-def test_a_delete_that_does_not_finish_is_asked_again_with_a_growing_wait_until_heat_shows_no_stack(store):
-    clock, slot = Clock(), Deleting(deletes=[ASKED, RangeUnavailable("heat timed out"), ASKED])
+def test_a_delete_is_asked_again_with_a_growing_wait_until_heat_shows_no_stack(store, clock):
+    first, asked = slot_builds.DELETE_RETRY_FIRST, [("stack", "s1")]
+    slot = Deleting(asked, RangeUnavailable("heat timed out"), [])
     store.put(slot_builds.removing(clock, 1))
 
-    first = slot_builds.advance(store, clock, slot)
-    assert first.state == slot_builds.DELETING and first.deadline == clock.now + slot_builds.DELETE_RETRY_FIRST
-    clock.now += slot_builds.DELETE_RETRY_FIRST - 1
-    assert slot_builds.advance(store, clock, slot) == first and len(slot.deletes) == 2
-    clock.now += 1
-    unanswered = slot_builds.advance(store, clock, slot)
-    assert unanswered.state == slot_builds.DELETING and unanswered.reason == "heat timed out"
-    assert unanswered.deadline == clock.now + 2 * slot_builds.DELETE_RETRY_FIRST
-    clock.now = unanswered.deadline
-    again = slot_builds.advance(store, clock, slot)
-    assert again.state == slot_builds.DELETING and again.deadline == clock.now + 4 * slot_builds.DELETE_RETRY_FIRST
-    assert [one.slot for one in slot_builds.owed(store, clock)] == [1]
+    waits = []
+    for _ in range(2):
+        held = slot_builds.advance(store, clock, slot)
+        waits.append(held.deadline - clock.now)
+        clock.now = held.deadline - 1
+        assert slot_builds.advance(store, clock, slot) == held, "not asked again before its time"
+        clock.now = held.deadline
+    assert waits == [first, 2 * first] and held.reason == "heat timed out"
+    assert slot_builds.advance(store, clock, slot) == held, "a delete Heat is running is watched, not counted as a try"
+    assert 1 in [build.slot for build in slot_builds.owed(store, clock)]
 
     slot.stands = False
+    clock.now -= 1
     assert slot_builds.advance(store, clock, slot) == slot_builds.SlotBuild(slot=1)
-
-
-def test_a_delete_heat_is_still_running_is_watched_at_each_advance_without_asking_again(store):
-    clock, slot = Clock(), Deleting(deletes=[[], []])
-    store.put(slot_builds.removing(clock, 1))
-
-    watched = slot_builds.advance(store, clock, slot)
-
-    assert watched == slot_builds.removing(clock, 1) and watched.tries == 0
-    slot.stands = False
-    assert slot_builds.advance(store, clock, slot).state == slot_builds.IDLE
-
-
-def test_the_wait_between_delete_retries_stops_growing_at_its_ceiling():
-    assert [slot_builds.retry_after(tries) for tries in (1, 2, 3)] == [
-        slot_builds.DELETE_RETRY_FIRST, 2 * slot_builds.DELETE_RETRY_FIRST, 4 * slot_builds.DELETE_RETRY_FIRST]
     assert slot_builds.retry_after(40) == slot_builds.DELETE_RETRY_MOST
 
 
-def test_a_start_whose_allocation_was_not_saved_is_undone_to_what_stood_before(store):
-    clock = Clock()
-    store.put(slot_builds.SlotBuild(slot=1, state=slot_builds.FAILED, wargame="w1", reason="slot 1 was not set up in time"))
-    before = slot_builds.standing(store, 1)
+def test_builds_survive_a_restart_of_the_platform(tmp_path, clock):
+    for slot, wargame in ((3, "w2"), (4, "w1")):
+        slot_builds.start(slot_builds.FileStore(tmp_path), clock, slot, wargame, ("a", "b"))
+        slot_builds.started(slot_builds.FileStore(tmp_path), clock, slot, replaced=("c",))
 
-    begun = slot_builds.start(store, clock, 1, "w1")
-    assert slot_builds.standing(store, 1).state == slot_builds.STARTING
+    again = slot_builds.FileStore(tmp_path)
 
-    assert slot_builds.unstart(store, begun) and slot_builds.standing(store, 1) == before
+    assert again.slots() == [3, 4]
+    assert again.get(3) == slot_builds.SlotBuild(slot=3, state=slot_builds.BUILDING, wargame="w2",
+                                                 replaced=("a", "b", "c"), deadline=clock.now + slot_builds.WAIT)

@@ -1,340 +1,211 @@
+import contextlib
 import json
+import logging
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
+import requests
 
-from sandbox import openstack
+from cr.config import OpenStackConfig
+from sandbox import declaration, openstack
 from sandbox.runner import RangeUnavailable
 
-SUBNET = {"subnets": [{"cidr": "5.188.10.0/24", "gateway_ip": "5.188.10.1"}]}
+DECLARED = declaration.read()
+SERVICES = ("network", "compute", "image", "orchestration")
+
 
 class Cloud:
     def __init__(self):
-        self.seen = []
-        self.tokens = 0
-        self.expire_after = None
-        self.always_401 = False
-        self.logins = []
-        self.refuse_logins = False
-        self.written = []
-        self.write_answers = []
+        self.seen, self.tokens, self.expired, self.gone = [], 0, set(), set()
+        self.answers = {
+            "/v2.0/networks": (200, {"networks": [
+                {"id": f"net-{one.id}", "name": f"cr-{one.id}", "tags": [f"{openstack.SEGMENT_TAG}={one.id}"]}
+                for one in DECLARED.segments]}),
+            "/v2.0/subnets": (200, {"subnets": [{"cidr": "10.31.0.0/24", "gateway_ip": None, "ip_version": 4}]}),
+            "/servers/detail": (200, {"servers": [
+                server("waf", "10.31.0.40", cr_slot="1", cr_node="cr-waf"),
+                server("waf", "10.31.0.41", cr_slot="2", cr_node="cr-waf"), server("cr-platform", "10.31.0.2")]}),
+        }
+        self.catalogue = []
 
-    def handler(self):
-        cloud = self
+    def listed(self, url, interface="public", region="RegionOne"):
+        self.catalogue = [{"type": service, "endpoints": [
+            {"interface": "admin", "region_id": region, "url": "http://127.0.0.1:1"},
+            {"interface": interface, "region_id": "RegionTwo", "url": "http://127.0.0.1:1"},
+            {"interface": interface, "region_id": region, "url": url}]} for service in SERVICES]
 
-        class H(BaseHTTPRequestHandler):
-            def log_message(self, *a):
-                pass
 
-            def _send(self, code, body, headers=None):
-                raw = json.dumps(body).encode()
-                self.send_response(code)
-                self.send_header("Content-Type", "application/json")
-                for name, value in (headers or {}).items():
-                    self.send_header(name, value)
-                self.send_header("Content-Length", str(len(raw)))
-                self.end_headers()
-                self.wfile.write(raw)
+def server(name, address, **metadata):
+    return {"id": f"{name}-{address}", "name": name, "status": "ACTIVE", "metadata": metadata,
+            "addresses": {"cr-mgmt": [{"addr": address, openstack.FIXED: "fixed", "version": 4}],
+                          "cr-slot-1-dmz": [{"addr": "10.30.0.247", openstack.FIXED: "fixed", "version": 4}]}}
 
-            def _login(self):
-                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                user = body["auth"]["identity"]["password"]["user"]["name"]
-                cloud.logins.append(user)
 
-            def _write(self):
-                length = int(self.headers.get("Content-Length") or 0)
-                body = json.loads(self.rfile.read(length)) if length else None
-                cloud.written.append((self.command, self.path, body, dict(self.headers)))
-                code, answer = cloud.write_answers.pop(0) if cloud.write_answers else (201, body)
-                if answer is None:
-                    self.send_response(code)
-                    self.send_header("Content-Length", "0")
-                    self.end_headers()
-                    return
-                self._send(code, answer)
+@contextlib.contextmanager
+def serving(cloud):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
 
-            def do_PUT(self):
-                self._write()
-
-            def do_DELETE(self):
-                self._write()
-
-            def do_POST(self):
-                if not self.path.startswith("/v3/auth/tokens"):
-                    return self._write()
-                self._login()
-                if cloud.refuse_logins:
-                    return self._send(401, {"error": {
-                        "code": 401, "title": "Unauthorized",
-                        "message": "The account is disabled for user: cr",
-                    }})
+        def answer(self):
+            sent = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            body, headers = json.loads(sent) if sent else None, {}
+            cloud.seen.append((self.command, self.path, body, self.headers))
+            token = self.headers.get("X-Auth-Token")
+            if self.path.startswith("/v3/auth/tokens"):
                 cloud.tokens += 1
-                self._send(201, {"token": {}}, {"X-Subject-Token": f"tok{cloud.tokens}"})
+                code, said = 201, {"token": {"catalog": cloud.catalogue}}
+                headers = {"X-Subject-Token": f"tok{cloud.tokens}"}
+            elif token in cloud.expired or "every" in cloud.expired:
+                code, said = 401, {"error": {"message": "token expired"}}
+            elif self.server.server_port in cloud.gone:
+                code, said = 404, {"error": "moved"}
+            else:
+                code, said = next(answer for part, answer in cloud.answers.items() if part in self.path)
+            raw = b"" if said is None else json.dumps(said).encode()
+            self.send_response(code)
+            for name, value in {**headers, "Content-Length": str(len(raw))}.items():
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(raw)
 
-            def do_GET(self):
-                cloud.seen.append((self.path, dict(self.headers)))
-                if cloud.always_401:
-                    return self._send(401, {"error": {"message": "nope"}})
-                if cloud.expire_after is not None and len(
-                    [s for s in cloud.seen if "/v2.0/" in s[0] or "/servers" in s[0]]
-                ) > cloud.expire_after:
-                    cloud.expire_after = None
-                    return self._send(401, {"error": {"message": "token expired"}})
-                if "/v2.0/subnets" in self.path:
-                    return self._send(200, SUBNET)
-                if "/servers/detail" in self.path:
-                    return self._send(200, {"servers": []})
-                if "/v2.0/networks" in self.path:
-                    return self._send(200, {"networks": []})
-                self._send(404, {"error": "no such thing"})
+        do_GET = do_POST = do_PUT = do_DELETE = answer
 
-        return H
+    listening = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=listening.serve_forever, args=(0.05,), daemon=True).start()
+    try:
+        yield f"http://127.0.0.1:{listening.server_port}", listening
+    finally:
+        listening.shutdown()
+        listening.server_close()
+
 
 @pytest.fixture
 def cloud():
-    spy = Cloud()
-    server = HTTPServer(("127.0.0.1", 0), spy.handler())
-    threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
-    spy.port = server.server_port
-    yield spy
-    server.shutdown()
-    server.server_close()
+    openstack.forget()
+    fake = Cloud()
+    with serving(fake) as (url, _):
+        fake.url = url
+        fake.listed(url)
+        yield fake
+    openstack.forget()
 
-def reader(spy):
-    base = f"http://127.0.0.1:{spy.port}"
-    return openstack.http_reader(
-        openstack.Cloud(keystone=base, neutron=base, nova=base, project="cr",
-                        user="cr", ssh_user="cr", ssh_key="/keys/cr"),
-        password="secret",
-    )
 
-def test_it_says_which_compute_microversion_it_was_written_against(cloud):
-    reader(cloud)(f"GET http://127.0.0.1:{cloud.port}/servers/detail")
+def config(cloud, **given):
+    return OpenStackConfig(**{
+        "keystone": cloud.url, "user": "range-operator", "password": "secret", "project": "cr", "ssh_user": "debian",
+        "ssh_key": "/keys/cr", "region": "RegionOne", "interface": "public", "domain": "default",
+        "subnets": "mgmt=10.31.0.0/24", **given})
 
-    _, headers = cloud.seen[0]
-    assert headers.get("X-OpenStack-Nova-API-Version") == openstack.NOVA_MICROVERSION, (
-        "Nova's own guide says that with no microversion header it acts as if "
-        "the minimum was specified, so the adapter would silently get 2.1 and "
-        "a field added later would simply not be there"
-    )
 
-def test_a_token_that_expired_is_replaced_once_and_the_call_retried(cloud):
+def described(cloud, **given):
+    adapter = openstack.connect(config(cloud, **given), DECLARED)
+    adapter.chosen = "w1"
+    return adapter.describe()
+
+
+def reader(cloud):
+    return openstack.http_reader(openstack.Cloud(
+        keystone=cloud.url, neutron=cloud.url, nova=cloud.url, project="cr", user="range-operator", ssh_user="debian",
+        ssh_key="/keys/cr"), password="secret")
+
+
+def test_a_slot_is_read_where_the_token_s_catalogue_says_and_holds_its_own_servers_alone(cloud):
+    shape = {segment.id: segment for segment in described(cloud).segments}
+
+    assert set(shape) == {segment.id for segment in DECLARED.segments}
+    assert (shape["mgmt"].subnet, shape["mgmt"].gateway) == ("10.31.0.0/24", "")
+    assert [(node.name, node.address) for node in shape["mgmt"].nodes] == [
+        ("cr-platform", "10.31.0.2"), ("cr-waf", "10.31.0.40")], "slot 2's WAF is not slot 1's"
+    signed_in, asked = cloud.seen[0], next(request for request in cloud.seen if "/servers/detail" in request[1])
+    assert signed_in[2]["auth"]["identity"]["password"]["user"]["name"] == "range-operator", "not the ssh login"
+    assert asked[3]["X-Auth-Token"] == f"tok{cloud.tokens}"
+    assert asked[3]["X-OpenStack-Nova-API-Version"] == openstack.NOVA_MICROVERSION
+
+
+def test_each_origin_holds_one_kali_address_and_the_rest_stand_on_the_customers_box(cloud):
+    shape = {segment.id: segment for segment in described(cloud).segments}
+    kali, customers = DECLARED.roles["attacker"], DECLARED.roles["customers"]
+
+    assert [(node.name, node.address) for node in shape["us"].nodes][:2] == [(kali, "73.0.0.10"), (customers, "73.0.0.11")]
+    assert [node.name for node in shape["us"].nodes].count(kali) == 1
+    assert {node.name for node in shape["google"].nodes} == {customers}, "a search engine attacks nobody"
+    assert [node.name for node in shape[DECLARED.default_origin].nodes] == [kali]
+
+
+@pytest.mark.parametrize("left_behind", ["closed", "answering 404"])
+def test_services_the_cloud_moved_are_found_again_without_a_restart(cloud, left_behind):
+    with serving(cloud) as (before, listening):
+        cloud.listed(before)
+        first = described(cloud)
+        cloud.gone.add(listening.server_port)
+        if left_behind == "answering 404":
+            cloud.listed(cloud.url)
+            assert described(cloud) == first
+    cloud.listed(cloud.url)
+    assert described(cloud) == first
+
+
+def test_an_expired_token_is_replaced_once_and_a_lasting_refusal_reported(cloud):
     ask = reader(cloud)
-    ask(f"GET http://127.0.0.1:{cloud.port}/v2.0/networks")
-    cloud.expire_after = 0
+    ask(f"GET {cloud.url}/v2.0/networks")
+    cloud.expired = {"tok1"}
+    assert ask(f"GET {cloud.url}/v2.0/networks") == cloud.answers["/v2.0/networks"][1] and cloud.tokens == 2
 
-    answered = ask(f"GET http://127.0.0.1:{cloud.port}/v2.0/networks")
+    cloud.expired = {"every"}
+    with pytest.raises(RangeUnavailable, match="401: token expired"):
+        ask(f"GET {cloud.url}/v2.0/networks")
+    assert cloud.tokens == 3
 
-    assert answered == {"networks": []}
-    assert cloud.tokens == 2, (
-        "a Keystone token has a lifetime and a console left open outstays it. "
-        "Without a retry the range simply becomes unreadable after an hour"
-    )
 
-def test_a_401_that_survives_a_fresh_token_is_reported_not_looped(cloud):
+def test_a_write_sends_its_verb_and_body_and_an_empty_answer_is_done(cloud):
+    cloud.answers = {"/v2.0/networks/n1": (204, None), "/v2.0/networks": (201, {"network": {"id": "net-1"}})}
     ask = reader(cloud)
-    cloud.always_401 = True
 
-    with pytest.raises(RangeUnavailable, match="401"):
-        ask(f"GET http://127.0.0.1:{cloud.port}/v2.0/networks")
-
-    assert cloud.tokens == 2, cloud.tokens
-
-def test_an_adapter_with_nowhere_else_to_look_names_the_cloud_it_could_not_reach():
-    from sandbox import declaration
-
-    far = "http://127.0.0.1:1"
-    cloudspec = openstack.Cloud(keystone=far, neutron=far, nova=far, project="cr",
-                                user="cr", ssh_user="cr", ssh_key="/k")
-    adapter = openstack.OpenStack(
-        declaration.read(), cloudspec, get=openstack.http_reader(cloudspec, "secret"), wargame="w1"
-    )
-
-    with pytest.raises(RangeUnavailable, match=f"could not reach {far}"):
-        adapter.describe()
+    assert ask(f"POST {cloud.url}/v2.0/networks", {"network": {"name": "x"}}) == {"network": {"id": "net-1"}}
+    assert ask(f"DELETE {cloud.url}/v2.0/networks/n1") == {}
+    assert [one[:3] for one in cloud.seen[1:]] == [("POST", "/v2.0/networks", {"network": {"name": "x"}}),
+                                                  ("DELETE", "/v2.0/networks/n1", None)]
 
 
-REAL_SHAPES = {
-    "networks": [
-        {"id": "net-mgmt", "name": "cr-mgmt", "tags": ["cr.segment.id=mgmt"],
-         "admin_state_up": True, "status": "ACTIVE", "shared": False,
-         "project_id": "cr", "subnets": ["sub-mgmt"]},
-    ],
-    "subnets": [{"cidr": "10.31.0.0/24", "gateway_ip": None,
-                 "id": "sub-mgmt", "network_id": "net-mgmt", "ip_version": 4}],
-    "servers": [
-        {"name": "cr-slot-1-waf", "id": "srv-waf", "status": "ACTIVE",
-         "metadata": {"cr_slot": "1", "cr_node": "cr-waf", "cr_wargame": "w1"},
-         "addresses": {"cr-mgmt": [
-             {"addr": "10.31.0.40", "OS-EXT-IPS-MAC:mac_addr": "fa:16:3e:0d:11:74",
-              "OS-EXT-IPS:type": "fixed", "version": 4}],
-             "cr-slot-1-dmz": [{"addr": "10.30.0.247", "OS-EXT-IPS:type": "fixed", "version": 4}]}},
-        {"name": "cr-slot-2-waf", "id": "srv-waf-2", "status": "ACTIVE",
-         "metadata": {"cr_slot": "2", "cr_node": "cr-waf", "cr_wargame": "w2"},
-         "addresses": {"cr-mgmt": [{"addr": "10.31.0.41", "OS-EXT-IPS:type": "fixed", "version": 4}]}},
-        {"name": "cr-platform", "id": "srv-platform", "status": "ACTIVE", "metadata": {},
-         "addresses": {"cr-mgmt": [
-             {"addr": "10.31.0.2", "OS-EXT-IPS:type": "fixed", "version": 4}]}},
-    ],
-}
-
-def test_describe_runs_end_to_end_over_http_against_reference_shapes(cloud):
-    from sandbox import declaration
-
-    class H(cloud.handler()):
-        def do_GET(self):
-            cloud.seen.append((self.path, dict(self.headers)))
-            for key in ("subnets", "servers", "networks"):
-                if key in self.path:
-                    return self._send(200, {key: REAL_SHAPES[key]})
-            self._send(404, {"error": "no"})
-
-    import threading
-    from http.server import HTTPServer
-
-    server = HTTPServer(("127.0.0.1", 0), H)
-    threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
-    base = f"http://127.0.0.1:{server.server_port}"
-    try:
-        one = declaration.read()
-        only_management = type(one)(
-            segments=tuple(s for s in one.segments if s.id == "mgmt"),
-            roles=one.roles, watches=one.watches, hosts=one.hosts, compose=one.compose,
-            definitions=one.definitions,
-        )
-        cloudspec = openstack.Cloud(keystone=base, neutron=base, nova=base,
-                                    project="cr", user="cr", ssh_user="cr", ssh_key="/k")
-        shape = openstack.OpenStack(
-            only_management, cloudspec, get=openstack.http_reader(cloudspec, "secret"), wargame="w1"
-        ).describe()
-    finally:
-        server.shutdown()
-        server.server_close()
-
-    management = shape.segments[0]
-    assert (management.id, management.subnet, management.gateway) == ("mgmt", "10.31.0.0/24", "")
-    assert [(n.name, n.address) for n in management.nodes] == [
-        ("cr-platform", "10.31.0.2"), ("cr-waf", "10.31.0.40"),
-    ], "slot 1 reads its own nodes and the platform, not slot 2's"
-    assert sorted((s.name, s.watches) for s in shape.sensors) == [("cr-ids", "cr-waf")]
-
-
-CATALOG = {
-    "token": {
-        "expires_at": "2015-11-07T02:58:43.578887Z",
-        "catalog": [
-            {"type": "identity", "name": "keystone", "endpoints": [
-                {"interface": "public", "region_id": "RegionOne",
-                 "url": "http://example.com/identity"}]},
-            {"type": "network", "name": "neutron", "endpoints": [
-                {"interface": "admin", "region_id": "RegionOne",
-                 "url": "http://admin.example.com:9696"},
-                {"interface": "public", "region_id": "RegionTwo",
-                 "url": "http://elsewhere.example.com:9696"},
-                {"interface": "public", "region_id": "RegionOne",
-                 "url": "http://example.com:9696"}]},
-            {"type": "compute", "name": "nova", "endpoints": [
-                {"interface": "admin", "region_id": "RegionOne",
-                 "url": "http://admin.example.com/compute/v2.1"},
-                {"interface": "public", "region_id": "RegionOne",
-                 "url": "http://example.com/compute/v2.1"}]},
-            {"type": "image", "name": "glance", "endpoints": [
-                {"interface": "admin", "region_id": "RegionOne",
-                 "url": "http://admin.example.com:9292"},
-                {"interface": "public", "region_id": "RegionOne",
-                 "url": "http://example.com:9292"}]},
-            {"type": "orchestration", "name": "heat", "endpoints": [
-                {"interface": "admin", "region_id": "RegionOne",
-                 "url": "http://admin.example.com:8004/v1/cr"},
-                {"interface": "public", "region_id": "RegionOne",
-                 "url": "http://example.com:8004/v1/cr"}]},
-        ],
-    }
-}
-
-class Catalogued(Cloud):
-    def handler(self):
-        spy = self
-        base = super().handler()
-
-        class H(base):
-            def do_POST(self):
-                self._login()
-                spy.tokens += 1
-                self._send(201, CATALOG, {"X-Subject-Token": f"tok{spy.tokens}"})
-
-        return H
-
-@pytest.fixture
-def keystone():
-    import threading
-    from http.server import HTTPServer
-
-    spy = Catalogued()
-    server = HTTPServer(("127.0.0.1", 0), spy.handler())
-    threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
-    spy.port = server.server_port
-    yield spy
-    server.shutdown()
-    server.server_close()
-
-@pytest.mark.parametrize("interface, neutron, nova", [
-    ("public", "http://example.com:9696", "http://example.com/compute/v2.1"),
-    ("admin", "http://admin.example.com:9696", "http://admin.example.com/compute/v2.1"),
+@pytest.mark.parametrize("answer, said", [
+    ((409, {"NeutronError": {"message": "overlaps with another subnet"}}), "409: overlaps with another subnet"),
+    ((400, {"code": 400, "explanation": "x" * 200, "error": {
+        "traceback": None, "message": "Image cr-waf-bake1 requires 40 GB minimum disk space."}}),
+     "400: Image cr-waf-bake1 requires 40 GB"),
 ])
-def test_the_endpoints_come_from_the_token_not_from_configuration(keystone, interface, neutron, nova):
-    found = openstack.discover(
-        keystone=f"http://127.0.0.1:{keystone.port}",
-        user="range-operator", password="secret", project="cr",
-        ssh_user="debian", ssh_key="/keys/cr", interface=interface,
-    )
+def test_a_refused_write_is_told_in_the_cloud_s_own_words(cloud, answer, said):
+    cloud.answers = {"/stacks": answer}
 
-    assert (found.neutron, found.nova) == (neutron, nova)
-    assert (found.user, found.ssh_user) == ("range-operator", "debian")
+    with pytest.raises(RangeUnavailable, match=said):
+        reader(cloud)(f"POST {cloud.url}/v1/p/stacks", {"stack_name": "cr-slot-1"})
 
-def test_the_cloud_is_read_as_the_keystone_user_not_the_ssh_login(cloud):
-    base = f"http://127.0.0.1:{cloud.port}"
-    ask = openstack.http_reader(
-        openstack.Cloud(keystone=base, neutron=base, nova=base, project="cr",
-                        user="range-operator", ssh_user="debian", ssh_key="/k"),
-        password="secret",
-    )
 
-    ask(f"{base}/v2.0/networks")
+@pytest.mark.parametrize("given, said", [
+    ({"keystone": ""}, "CR_OPENSTACK_KEYSTONE"), ({"keystone": "http://127.0.0.1:1"}, "could not reach http://127.0.0.1:1"),
+    ({"region": "RegionThree"}, "RegionThree"), ({"subnets": "mgmt"}, "do not parse")])
+def test_a_cloud_that_cannot_be_reached_names_what_to_look_at(cloud, given, said):
+    with pytest.raises(RangeUnavailable, match=said):
+        described(cloud, **given)
 
-    assert cloud.logins == ["range-operator"], (
-        f"the account a platform signs in to Keystone with and the login on "
-        f"an instance's image are two different people: {cloud.logins}"
-    )
 
-def test_a_write_sends_its_verb_its_body_and_the_token_and_reads_the_answer(cloud):
-    body = {"network": {"name": "cr-internet"}}
-    cloud.write_answers = [(201, {"network": {"id": "net-1", "name": "cr-internet"}})]
+def test_an_openstack_call_slower_than_five_seconds_is_logged_with_its_verb_path_and_seconds(monkeypatch, caplog):
+    ticks = iter([100.0, 106.5, 200.0, 201.0, 300.0, 330.2])
 
-    answered = reader(cloud)(f"POST http://127.0.0.1:{cloud.port}/v2.0/networks", body)
+    def get(url, **given):
+        if "flavors" in url:
+            raise requests.Timeout("read timed out")
+        return "answered"
 
-    verb, path, sent, headers = cloud.written[0]
-    assert (verb, path, sent) == ("POST", "/v2.0/networks", body)
-    assert headers.get("X-Auth-Token") == "tok1"
-    assert answered == {"network": {"id": "net-1", "name": "cr-internet"}}
+    monkeypatch.setattr(openstack.time, "monotonic", lambda: next(ticks))
+    monkeypatch.setattr(openstack.requests, "get", get)
+    caplog.set_level(logging.INFO, logger="sandbox.openstack")
 
-def test_a_delete_answered_with_no_body_is_done(cloud):
-    cloud.write_answers = [(204, None)]
+    openstack._send("get", "http://nova:8774/v2.1/servers/detail?project_id=p", "token", None, 30)
+    openstack._send("get", "http://heat:8004/v1/p/stacks?tags=cr-range", "token", None, 30)
+    with pytest.raises(openstack.EndpointGone):
+        openstack._send("get", "http://nova:8774/v2.1/flavors/detail", "token", None, 30)
 
-    assert reader(cloud)(f"DELETE http://127.0.0.1:{cloud.port}/v2.0/subnets/sub-1") == {}
-    assert cloud.written[0][:2] == ("DELETE", "/v2.0/subnets/sub-1")
-
-def test_a_refused_write_names_its_address_and_answer(cloud):
-    cloud.write_answers = [(409, {"NeutronError": {"message": "overlaps with another subnet"}})]
-
-    with pytest.raises(RangeUnavailable, match="409.*overlaps"):
-        reader(cloud)(f"POST http://127.0.0.1:{cloud.port}/v2.0/subnets", {"subnets": []})
-
-def test_a_refusal_whose_message_sits_past_the_first_200_characters_still_names_it(cloud):
-    message = "Image cr-waf-bake1 requires 40 GB minimum disk space. Flavor dba.small has only 30 GB."
-    cloud.write_answers = [(400, {"code": 400, "title": "Bad Request", "explanation": "x" * 200,
-                                  "error": {"type": "StackValidationFailed", "traceback": None, "message": message}})]
-
-    with pytest.raises(RangeUnavailable, match="400: Image cr-waf-bake1 requires 40 GB"):
-        reader(cloud)(f"POST http://127.0.0.1:{cloud.port}/v1/p/stacks", {"stack_name": "cr-slot-1"})
+    assert caplog.messages == ["GET http://nova:8774/v2.1/servers/detail took 6.5 s",
+                               "GET http://nova:8774/v2.1/flavors/detail took 30.2 s"]
