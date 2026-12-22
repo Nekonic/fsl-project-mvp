@@ -1,5 +1,6 @@
 import json
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -8,34 +9,47 @@ import yaml
 from sandbox import crs
 from telemetry import elastic
 from tests import nginx_container
+from tests.shimmed import Host
 
 ROOT = Path(__file__).resolve().parents[2]
+ROLES = ROOT / "deploy/roles"
 SITE = 'server { listen 127.0.0.1:81; access_log off; if ($arg_site) { rewrite ^ /$arg_site last; } location / { return 200; }\n' \
        'location = /400 { return 400; } location = /403 { return 403; } location = /404 { return 404; } location = /418 { return 418; } }\n'
 
 
 @pytest.fixture(scope="module")
 def waf(tmp_path_factory):
-    sites = (ROOT / "deploy/roles/waf/sites.conf").read_text()
+    box = Host(tmp_path_factory.mktemp("box"), ip="", rsyslogd="", systemctl="")
+    box.write("etc/slot.env", "GATEWAY=127.0.0.1\nLOG_SERVER=\nSITE=w1.range.test\nSITE_UPSTREAM=127.0.0.1:81\n")
+    box.write("usr/local/share/slot/log-shipper.conf")
+    box.at("etc/rsyslog.d").mkdir()
+    booted = box.run((ROLES / "waf/slot-boot").read_text())
+    assert booted.returncode == 0, booted.stderr
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
+                    "-subj", "/CN=edge", "-keyout", box.at("privkey.pem"), "-out", box.at("fullchain.pem")],
+                   capture_output=True, check=True)
+    edge = (ROLES / "infra/edge.conf").read_text().replace("@router@:443", "443").replace(
+        "@router@:80", "127.0.0.1:8080").replace("@waf@", "127.0.0.1")
     files = {
-        "conf.d/sites.conf": re.sub(r"(?m)^modsecurity\S* .*;$", "", sites),
-        "slot/edge.conf": "map $host $forwarded_for { default $remote_addr; }\nmap $host $forwarded_proto { default http; }\n",
-        "slot/upstream.conf": SITE,
-        "slot/server_name.conf": "",
-        "slot/proxy.conf": "proxy_pass http://127.0.0.1:81;\n",
-        "defence/http.conf": "",
+        "conf.d/default.conf": re.sub(r"(?m)^modsecurity\S* .*;$", "", (ROLES / "waf/sites.conf").read_text()),
+        "edge.conf": f"pid /run/edge.pid;\nevents {{}}\nhttp {{\n{edge}\n}}\n",
+        **{f"edge-tls/{name}": box.at(name).read_text() for name in ("fullchain.pem", "privkey.pem")},
+        **{f"slot/{one.name}": one.read_text() for one in box.at("etc/nginx/slot").iterdir()},
+        "edge-customers.conf": "",
+        "defence/http.conf": SITE,
         "defence/server.conf": 'if ($arg_waf) { return 403; }\nproxy_intercept_errors on;\nerror_page 418 =403 /other;\n',
     }
-    start = ("cp -r /given/slot /given/defence /etc/nginx/; cp /given/conf.d/sites.conf /etc/nginx/conf.d/default.conf\n"
-             "exec nginx -g 'daemon off;'")
-    with nginx_container.running(tmp_path_factory.mktemp("waf"), files, start, [80]) as served:
+    start = "cp -r /given/* /etc/nginx/\nnginx -c /etc/nginx/edge.conf\nexec nginx -g 'daemon off;'"
+    with nginx_container.running(tmp_path_factory.mktemp("waf"), files, start, [80, 443]) as served:
         yield served
 
 
+def last_line(waf, log):
+    return json.loads(nginx_container.docker("exec", waf.name, "tail", "-n1", f"/var/log/nginx/{log}.json"))
+
+
 def logged(waf, path, **headers):
-    status = waf.read(path, port=80, **headers).status
-    line = nginx_container.docker("exec", waf.name, "tail", "-n1", "/var/log/nginx/access.json")
-    return status, json.loads(line)
+    return waf.read(path, port=80, **headers).status, last_line(waf, "access")
 
 
 @pytest.mark.parametrize("path,status,upstream", [
@@ -56,6 +70,18 @@ def test_the_waf_s_access_log_calls_refused_only_what_the_waf_refused_as_the_pla
 ])
 def test_a_marker_the_platform_could_not_have_made_is_left_out_of_the_waf_s_access_line(waf, sent, kept):
     assert logged(waf, "/", X_Request_ID=sent)[1]["request_id"] == (sent if kept else "")
+
+
+@pytest.mark.parametrize("path, status, site_status", [("/", 200, "200"), ("/?site=403", 403, "403"), ("/?waf=1", 403, "")])
+def test_the_edge_names_the_address_a_request_came_from_and_keeps_from_its_client_whether_the_waf_refused_it(
+        waf, path, status, site_status):
+    answer = waf.read(path, port=443, X_Forwarded_For="203.0.113.9")
+    record, line = last_line(waf, "edge-record"), last_line(waf, "access")
+
+    assert (answer.status, record["status"], record["site_status"]) == (status, status, site_status)
+    assert record["client_ip"] == line["client_ip"] not in ("203.0.113.9", "127.0.0.1")
+    assert crs.UPSTREAM_HEADER not in answer.headers
+    assert waf.read(path, port=80).headers.get(crs.UPSTREAM_HEADER, "") == site_status
 
 
 def test_x_forwarded_for_names_the_client_only_when_the_range_s_edge_proxy_sent_the_request():

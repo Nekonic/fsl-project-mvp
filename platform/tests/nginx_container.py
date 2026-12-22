@@ -1,5 +1,6 @@
 import http.client
 import shutil
+import ssl
 import subprocess
 import time
 import uuid
@@ -14,7 +15,7 @@ IMAGE = "nginx:1.27"
 def docker(*arguments, check=True):
     done = subprocess.run(["docker", *arguments], capture_output=True, text=True)
     assert done.returncode == 0 or not check, done.stdout + done.stderr
-    return done.stdout.strip()
+    return (done.stdout if check else done.stdout + done.stderr).strip()
 
 
 class Nginx:
@@ -23,7 +24,9 @@ class Nginx:
         self.ports = {port: docker("port", name, f"{port}/tcp").split()[0].rsplit(":", 1)[1] for port in ports}
 
     def ask(self, path, method="GET", port=8000, body=None, **headers):
-        asked = http.client.HTTPConnection("127.0.0.1", int(self.ports[port]), timeout=5)
+        asked = http.client.HTTPConnection("127.0.0.1", int(self.ports[port]), timeout=5) if port != 443 else (
+            http.client.HTTPSConnection("127.0.0.1", int(self.ports[port]), timeout=5,
+                                        context=ssl._create_unverified_context()))
         asked.request(method, path, body=body, headers={name.replace("_", "-"): value for name, value in headers.items()})
         answer = asked.getresponse()
         return SimpleNamespace(status=answer.status, headers=answer.headers, answer=answer, connection=asked)
