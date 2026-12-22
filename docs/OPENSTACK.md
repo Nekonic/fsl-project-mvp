@@ -3044,7 +3044,7 @@ the press that claimed it is gone. A close holds its number `refilling` from
 the moment it is decided until its stack is deleted or rebuilt; if the process
 closing it stops in between, the timer armed at the hold's end (again at
 startup) and `POST pool/` take the number over once the hold is 10 minutes old and no open allocation
-holds it, and delete the stack or build it again as the close would have. Only
+holds it, and delete the stack or build it again as the close would have; a close that waits for a round's logs renews the hold while it waits, so a wait past 10 minutes (an Elasticsearch outage, up to 60 minutes after the round's end) is not taken over. Only
 one of them returns the number: a return acts only while the number still holds
 the very hold it was given, so a slow closer that finishes after a takeover does
 nothing. A

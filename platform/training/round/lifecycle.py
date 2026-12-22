@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -480,10 +481,15 @@ def logs_caught_up(found: Round) -> bool:
         return False
 
 
-def wait_for_logs(found: Round) -> bool:
+def close_wait_over(found: Round, at: datetime) -> bool:
+    return judge_wait_over(found, at) or at >= found.ended + deadlines.retained_for()
+
+
+def wait_for_logs(found: Round, still: Callable[[], None] = lambda: None) -> bool:
     while not logs_caught_up(found):
-        if logs_wait_over(found, timezone.now()):
+        if close_wait_over(found, timezone.now()):
             return False
+        still()
         pause_for_logs()
     return True
 

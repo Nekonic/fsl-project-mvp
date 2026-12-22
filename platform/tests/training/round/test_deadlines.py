@@ -1,4 +1,5 @@
 import threading
+import time
 from datetime import timedelta
 
 import pytest
@@ -705,6 +706,103 @@ def test_a_close_returns_the_range_at_the_cap_when_its_ended_round_s_logs_never_
 
     assert returned == [2], "the stack stayed past the cap on the range's logs"
     assert Allocation.objects.get(pk=running.allocation_id).closed is not None
+
+
+def close_watched(monkeypatch, running, steps):
+    pauses, returned = [], []
+
+    def paused():
+        pauses.append(1)
+        assert len(pauses) < 12, "the close kept waiting for the range's logs"
+        steps.get(len(pauses), lambda: None)()
+
+    held_return = allocations.sandbox.return_slot
+    monkeypatch.setattr(service, "pause_for_logs", paused)
+    monkeypatch.setattr(allocations.sandbox, "return_slot",
+                        lambda *given, **named: returned.append(len(pauses)) or held_return(*given, **named))
+    allocations.close_allocation(running.allocation)
+    return returned
+
+
+def moved_to(monkeypatch, when):
+    monkeypatch.setattr(service.timezone, "now", lambda: when)
+    at(monkeypatch, when)
+
+
+@pytest.mark.waits_for_the_range_s_logs
+def test_a_close_keeps_the_range_while_elasticsearch_does_not_answer_and_returns_it_once_the_queued_lines_arrive(
+        monkeypatch, running, relayed):
+    service.end_round(running, "ended_by_operator")
+    running.refresh_from_db()
+    past_cap = judged_after(running) + service.logs_waited() + timedelta(seconds=30)
+
+    returned = close_watched(monkeypatch, running, {
+        1: lambda: monkeypatch.setattr("telemetry.elastic.requests.post", unanswered),
+        2: lambda: moved_to(monkeypatch, past_cap),
+        4: lambda: (monkeypatch.setattr("telemetry.elastic.requests.post", relayed.post),
+                    moved_to(monkeypatch, past_cap + service.logs_waited() - timedelta(seconds=1))),
+        6: lambda: queued_lines_arrive(relayed, running),
+    })
+
+    assert returned == [6], (
+        "the stack went while Elasticsearch did not answer, and the lines its VMs held in memory went with it")
+    assert Allocation.objects.get(pk=running.allocation_id).closed is not None
+
+
+@pytest.mark.waits_for_the_range_s_logs
+def test_a_close_returns_the_range_a_whole_logs_wait_after_elasticsearch_last_did_not_answer(
+        monkeypatch, running, relayed):
+    service.end_round(running, "ended_by_operator")
+    running.refresh_from_db()
+    past_cap = judged_after(running) + service.logs_waited() + timedelta(seconds=30)
+
+    returned = close_watched(monkeypatch, running, {
+        1: lambda: (monkeypatch.setattr("telemetry.elastic.requests.post", unanswered),
+                    moved_to(monkeypatch, past_cap)),
+        3: lambda: (monkeypatch.setattr("telemetry.elastic.requests.post", relayed.post),
+                    moved_to(monkeypatch, past_cap + service.logs_waited() - timedelta(seconds=1))),
+        4: lambda: moved_to(monkeypatch, past_cap + service.logs_waited()),
+    })
+
+    assert returned == [4]
+
+
+@pytest.mark.waits_for_the_range_s_logs
+def test_a_close_returns_the_range_once_retention_s_minutes_have_passed_since_the_end_while_elasticsearch_stays_down(
+        monkeypatch, running, relayed):
+    service.end_round(running, "ended_by_operator")
+    running.refresh_from_db()
+    kept_until = running.ended + deadlines.retained_for()
+
+    returned = close_watched(monkeypatch, running, {
+        1: lambda: monkeypatch.setattr("telemetry.elastic.requests.post", unanswered),
+        2: lambda: moved_to(monkeypatch, kept_until - timedelta(seconds=1)),
+        3: lambda: moved_to(monkeypatch, kept_until),
+    })
+
+    assert returned == [3], "an outage holds a slot no longer than retention keeps a closed range's data"
+
+
+@pytest.mark.waits_for_the_range_s_logs
+def test_a_close_that_waits_past_its_hold_s_ten_minutes_keeps_the_slot_from_the_takeover(
+        monkeypatch, running, relayed):
+    service.end_round(running, "ended_by_operator")
+    running.refresh_from_db()
+    started, taken = time.time(), []
+
+    def later(seconds):
+        monkeypatch.setattr(allocations.sandbox, "clock", lambda: started + seconds)
+
+    returned = close_watched(monkeypatch, running, {
+        1: lambda: monkeypatch.setattr("telemetry.elastic.requests.post", unanswered),
+        2: lambda: later(slot_builds.CLOSING_HOLD + 100),
+        3: lambda: taken.extend(allocations.take_over_closes()),
+        4: lambda: queued_lines_arrive(relayed, running) or monkeypatch.setattr(
+            "telemetry.elastic.requests.post", relayed.post),
+    })
+
+    assert taken == [], "the takeover returned the slot while its close still waited for the range's logs"
+    assert returned == [4]
 
 
 def test_the_end_s_reads_mark_kali_s_command_record_once_the_round_has_ended(running, cloud):

@@ -318,6 +318,13 @@ def hold_for_close(slot: int | None) -> Hold | None:
     return slot_builds.hold_for_close(store(), slot, clock) if slot else None
 
 
+def keep_close_hold(hold: Hold | None) -> Hold | None:
+    if hold is None or hold.deadline - clock() > slot_builds.CLOSING_HOLD / 2:
+        return hold
+    kept = slot_builds.renewed(clock, hold)
+    return kept if slot_builds.swap(store(), hold, kept) else hold
+
+
 def let_go_of_close_hold(hold: Hold | None) -> None:
     if hold is not None:
         slot_builds.let_go_of_close_hold(store(), hold)

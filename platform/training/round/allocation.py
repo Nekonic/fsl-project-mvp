@@ -200,6 +200,11 @@ def close_allocation(held: Allocation, reason: str = "ended_by_operator", by=Non
 
 
 def finish_closing(held: Allocation, closed: bool, holding: sandbox.Hold | None, rebuild: bool = True) -> None:
+    kept = [holding]
+
+    def still() -> None:
+        kept[0] = sandbox.keep_close_hold(kept[0])
+
     try:
         for found in Round.objects.filter(lifecycle.reads_owed(), allocation=held):
             lifecycle.timed(found, "reading the round before its range is returned",
@@ -207,8 +212,9 @@ def finish_closing(held: Allocation, closed: bool, holding: sandbox.Hold | None,
         for found in Round.objects.select_related("allocation").filter(allocation=held, phase=ENDED, judged_at=None,
                                                                          ended__isnull=False):
             lifecycle.timed(found, "waiting for the range's logs to reach the round's end before it is returned",
-                            lifecycle.wait_for_logs)
+                            lambda one: lifecycle.wait_for_logs(one, still))
     finally:
+        holding = kept[0]
         try:
             if closed:
                 defence.scratch_let_go(held.pk)
