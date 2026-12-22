@@ -155,14 +155,14 @@ in the same commit. Below it the entries are append-only, newest last.
 - A spent origin is 차단된 IP on every screen (출발지 IP 5.188.10.10이 deny로 차단됨, 출발지 IP가 모두 차단됨), never 잃은 IP or IP를 잃음; an objective the attacker took keeps its own words. (2026-12-06)
 - A badge marks only something in progress; a finished state is a coloured word, and no title carries a count, an engine name or a tag the list or editor below it already shows. (2026-12-06)
 - Staff screens are held to the learner screens' wording rules as rendered, not only string by string: no word repeated across a group's title, button and badge, no table column that repeats one value, a condition (not a noun) beside every O/X, no lowercase engine code, no English sentence outside `code`, no word broken in the middle, one primary button a card; the API sends an alert as engine, rule, signature and count and the front end names it; `front/src/staffScreens.test.tsx` holds it. (2026-12-19)
-- Korean a person reads (screens, problem and wargame texts, bot prompts that produce learner text, replies, docs, pages) is written and checked with the one repo skill `korean-slop` (`.claude/skills/korean-slop/`), which holds the user's catches, the product's words and the humanize-korean and humanizer patterns that fit; the two plugins are off. (2026-12-19, user-orders #229)
+- Korean a person reads (screens, problem and wargame texts, bot prompts that produce learner text, docs, pages, long reports and replies that explain a decision) is written and checked with the one repo skill `korean-slop` (`.claude/skills/korean-slop/`), which holds the user's catches, the product's words and the humanize-korean and humanizer patterns that fit; the two plugins are off. (2026-12-19, user-orders #229)
 - The matchups are named as the user wrote them: 1:1 (`pvp`), sandbox (`sandbox`), 공격 Agent (`def_vs_bot`) and 방어 Agent (`atk_vs_bot`). A count is written as a digit (3개, never 세 개), and a sentence that opens a list says 다음과 같습니다 instead of the count; saving a problem refuses a Korean number word with a counter (`text_number_word`) and the wording test refuses it in console strings. (2026-12-19, user-orders #236, #237)
 - The AI player a learner faces is Agent on every screen, as in the matchup names: the lobby seat card (Agent, 2단계 Agent, Agent 이름), Agent 난이도, 공격 Agent 난이도 and 방어 Agent 난이도 on the problem editor; no console string says 봇, and saving a problem refuses 공격 봇 and 방어 봇 (`text_screen_word`). Code names (`bot`, `bots/`, `bot_steps`) keep 봇's English. (2026-12-19, user-orders #238)
 
 ### Process
 
 - Two review gates: a plan before building, and the change with its evidence before `main`. (2026-10-05)
-- A finished reply leads with the result; while work runs, one Korean sentence says what is starting (the first tool call, a major part, a changed plan, something slow). Small work is done in the session, and an agent gets the sizeable independent piece. (2026-12-22)
+- A finished reply leads with the result; while work runs, one Korean sentence says what is starting (the first tool call, a major part, a changed plan, something slow), and a report sent while other work runs names it. Small work is done in the session; a large piece goes to one agent, and work that fans out to a workflow. (2026-12-22)
 - Code carries no comments or docstrings, because an AI reading a comment guesses the logic from it or passes over the part that matters; it reads the code. (2026-12-04)
 - Gate 2 passes a live review round with no score finding and no broken finding; wording findings do not hold it. (2026-11-29)
 - v1.0.0 is the version submitted to FSL, tagged at gate 2; the repo then runs for a year. (2026-11-29)
@@ -20902,15 +20902,35 @@ one of them, or that another harness file contradicted, was changed.
 |---|---|---|---|
 | output style, first paragraph | step-by-step narration left out of every message | left out of a finished reply; while work runs, one sentence says what is starting | "In agentic coding, Claude Opus 5.6 can start calling tools before it tells the user its plan"; the user asked "뭐하고있어" on 11-25, 12-02 and twice on 12-21 |
 | `korean-slop`, replies | no announcement of coming work anywhere | none in the report of finished work | contradicted the line above |
-| `korean-slop`, "쓰는 순서" | when unsure, the wording with fewer letters, in any text | fewer letters on product screens; a reply or a document keeps its subjects and particles | the page: remove "rules that tell the model to drop grammar for brevity"; the audit guide says 5.6 follows such a rule literally where 5.5 mostly did not |
-| `orchestrate`, "When to run a workflow" | "otherwise do it yourself", with no measure | names the small work the session does itself, and why | the memory note said the session reads no code and edits nothing, against this skill |
+| output style and `korean-slop`, order of a reply | every reply that explains opens with the current state | only one that asks for a decision; any other opens with the answer | contradicted "lead with the result" in the same file |
+| `korean-slop`, time | no estimate of how long work takes | a measured time, or one said to be an estimate | the user asked "언제까지걸려?" on 12-21; no user words were behind the ban |
+| `korean-slop`, "쓰는 순서" | when unsure, the wording with fewer letters, in any text | fewer letters on product screens; a reply or a document keeps its subjects and particles | the page: remove "rules that tell the model to drop grammar for brevity"; the audit guide says 5.6 follows such a rule literally where 5.5 mostly did not (not seen here: 0 of the first 6 replies on 5.6) |
+| `orchestrate`, "When to run a workflow", and the `researcher` description | "otherwise do it yourself", and an agent for any question, with no measure | small work in the session, one large piece to one agent, a fan-out to a workflow | the memory note said the session reads no code and edits nothing, against this skill |
+| `orchestrate`, scope | a recorded ruling is applied, not raised; the plan reads a "living-doc artifact" | a ruling is weighed by the problem it answered, and a user's is reversed only with the user's words; the plan reads the current rules and the entries on its subject | the rule of 2026-12-11 and 2026-12-19 above; no document names that artifact |
+| `orchestrate`, documents | a separate reviewer for documents on any change of two files | the `reviewer` before gate 2 does it | that agent's brief already holds the check |
+| `release`, step 3 | an open wording finding sends every course back for a walk | it goes to the backlog and is fixed or deferred before the tag | the rules of 2026-11-29 and 2026-12-06 |
+| `CLAUDE.md`, Korean | the skill loaded before every reply | before a long report or a reply that explains a decision | the output style said so already |
 | memory, delegation note | top model Opus 5.5; the session reads no code | top model the current Opus, Fable still never; small work done in the session | the user's switch; the contradiction above |
 
+**Facts that had gone stale**, found in the same reading and corrected: two lines of `docs/state/now.md` on what the VM
+shows and logs, the range-facing list of `reference.md`, the first-refresh clause of the `deploy` skill and
+`docs/OPENSTACK.md`, two missing words in `korean-slop`'s list, three hints of `bin/verify` that named a command it
+refuses to start, and four memory notes (the admin password, the bots' token on a replace, the backup's file name, the
+response mark on the result screen).
+
+**How it was checked.** Three agents on Opus 5.6 read the harness for its fit to the page, for contradictions and stale
+facts, and for the page's behaviors in this session's transcript; one more agent per lane tried to refute the findings.
+Of 38, 33 stood and are in the changes above, but for the setting named below.
+
 **Left as it is.** The agent definitions say `model: inherit`, so they follow the session. The rule against
-"double-check" steps (2026-12-12) stands: the audit guide gives the same for 5.6. The page's check-in, slow-command and
-research texts were not added: it offers each for a behavior seen, and none was seen on 5.6 here yet. The effort level
+"double-check" steps (2026-12-12) stands: the audit guide gives the same for 5.6. The page's check-in and
+research texts were not added: it offers each for a behavior seen, and neither was seen in the 23 minutes of 5.6 the
+review read. Its slow-command reminder was not added either: Claude Code sent that text by itself on 2026-12-22. The
+effort level
 is the user's own setting (`high`) and was not changed; the page says a level does not mean the same amount of thinking
-as on 5.5 and to start from `medium` and compare. The range's Agents keep the models of
+as on 5.5 and to start from `medium` and compare. The user's settings also turn `ultracode` on, which tells the session
+to use a workflow for every substantive task; it pulls against doing small work in the session and is the user's to
+keep or turn off. The range's Agents keep the models of
 `platform/training/content/steps.yaml`, Opus 5.5 at step 3: that is the product's difficulty, not the harness.
 
 **Not measured.** No task was run before and after these edits to compare them.

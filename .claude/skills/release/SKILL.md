@@ -78,8 +78,9 @@ tag. Nothing from this record goes into the repo's documents with its hash.
    deferred one keeps `사용자 MM-DD: "<quote>"` (or `the user, 2026-MM-DD:
    "<quote>"`) in its text. Then the live review round of the `orchestrate`
    skill, answer-blind, every course in full: no score finding and no broken
-   finding, and every wording finding fixed or carrying a quoted user
-   deferral; otherwise fix and walk again. Asking the user to defer is a chat
+   finding; otherwise fix and walk again. A wording finding brings no new walk:
+   it goes to the backlog, and before the tag it is fixed or carries a quoted
+   user deferral like every other item. Asking the user to defer is a chat
    choice (AskUserQuestion, CLAUDE.md): at most three questions, options with
    the recommended one first and its basis.
 

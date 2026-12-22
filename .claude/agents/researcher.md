@@ -1,6 +1,6 @@
 ---
 name: researcher
-description: Researches a bounded question — the web, the codebase, or both — and returns condensed, source-backed findings. Dispatch for one question with a clear output shape; for several, dispatch one per question in parallel.
+description: Researches a bounded question — the web, the codebase, or both — and returns condensed, source-backed findings. Dispatch for a question that takes many fetches or files and has a clear output shape, and for several such independent questions one agent each, in parallel. A lookup of one or two fetches the session does itself.
 tools: Read, Glob, Grep, Bash, WebSearch, WebFetch
 model: inherit
 omitClaudeMd: true

@@ -39,12 +39,10 @@ globs the changed file; reading a Python file as text does not pull in what it
 imports. Docs (`*.md`, `docs/`, `.claude/`) select nothing.
 The unit `conftest.py` and `__init__.py`, `pytest.ini`, `pyproject.toml`,
 `uv.lock` and `cr/settings.py` run the whole unit suite, and so does any
-changed file no test reaches. A range-facing change (`platform/` outside
-`tests/` and `console/`, `wargames/`, `deploy/`, `test/` but
-`test/durations.json`, `compose.yaml`, `bin/acceptance`) that no acceptance
-test names needs all of acceptance. Because `api/views.py` imports
-most of `platform/`, a change there still selects most of the API tests; a
-change to `bin/`, `deploy/`, a template or a test selects a handful.
+changed file no test reaches. A range-facing change (`RANGE_FACING` less
+`NOT_RANGE_FACING` in `bin/select-tests`: `apps/`, `wargames/`, `deploy/`,
+`platform/` outside its tests, `test/`, `bots/`, `openapi/`, `compose.yaml`,
+`bin/acceptance`) that no acceptance test names needs all of acceptance.
 
 ## The substrate seams
 

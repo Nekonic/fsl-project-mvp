@@ -1,6 +1,6 @@
 ---
 name: korean-slop
-description: Load before writing, changing or judging any Korean a person reads in this repo — product screens (strings/console.json, strings/server.json, front/), problem and wargame texts (staff API rows), bot prompts that produce learner-visible text, chat replies and reports to the user, docs, artifact pages and Drive files, and review briefs that judge wording. Holds the slop the user caught (with dates), the words the product uses, the Korean AI-tell patterns of humanize-korean and the Wikipedia "Signs of AI writing" patterns of humanizer that fit short technical Korean, and one checklist. Replaces korean-ui-wording.
+description: Load before writing, changing or judging any Korean a person reads in this repo — product screens (strings/console.json, strings/server.json, front/), problem and wargame texts (staff API rows), bot prompts that produce learner-visible text, long reports to the user and replies that explain a decision, docs, artifact pages and Drive files, and review briefs that judge wording. Holds the slop the user caught (with dates), the words the product uses, the Korean AI-tell patterns of humanize-korean and the Wikipedia "Signs of AI writing" patterns of humanizer that fit short technical Korean, and one checklist. Replaces korean-ui-wording.
 ---
 
 # 한국어 슬롭 빼기
@@ -17,7 +17,7 @@ description: Load before writing, changing or judging any Korean a person reads 
 4. 고침: 걸린 줄은 먼저 지워 봄. 지워도 할 일을 알면 지움. 남길 줄만 다시 씀.
 5. 남이 쓴 글을 다듬을 때는 그 사람의 문장과 말투를 두고 틀린 곳만 고침 [사용자 11-21].
 
-애매하면 처음 읽는 동아리 신입이 멈추지 않고 읽는 쪽을 고릅니다. 제품 화면에서는 글자가 적은 쪽을 고르고, 답장과 문서에서는 글자 수를 줄이려고 주어나 조사를 빼지 않습니다.
+애매하면 처음 읽는 동아리 신입이 멈추지 않고 읽는 쪽을 고릅니다. 제품 화면에서는 글자가 적은 쪽을 고르고, 문제와 워게임 글, 답장, 문서와 페이지에서는 글자 수를 줄이려고 주어나 조사를 빼지 않습니다.
 
 ## 1. 어디서나
 
@@ -43,7 +43,7 @@ description: Load before writing, changing or judging any Korean a person reads 
 | 한 문장에 항목 몰아넣기, 습관적인 셋 나열 금지 | NIC 드라이버, boot.wim, 응답 파일, 포트에서 막혔다 → 하나씩 또는 표 | 블로그, WP 10 |
 | 정리나 교훈 한 줄로 끝내지 않음 | ~라는 점이 핵심입니다, 결국 ~로 이어집니다, ~하는 이유입니다 → 사실이나 다음 할 일로 끝냄 | 블로그, HK D-1, D-8, D-9, D-10, WP 25 |
 | 헤지와 지어낸 강조 금지 | ~로 보입니다, ~으로 추정, 꽤, 진짜, 솔직히 → 확인해서 단정, 못 하면 무엇을 못 봤는지 | 블로그, HK G-1, F-1, WP 24 |
-| 비유 금지 | 뼈대, 덫을 놓는 식, 관문 → 무엇이 무엇을 하는지 | CLAUDE.md, HK D-14 |
+| 비유 금지 | 뼈대, 덫을 놓는 식, 관문 → 무엇이 무엇을 하는지 | 출력 스타일, HK D-14 |
 | 의의 부풀리기, 범용 정책 동사 금지 | 매우 중요합니다, 보안을 강화합니다, 기반을 마련합니다 → 무엇을 막는지 | HK D-2, F-7, WP 1 |
 
 끝맺음은 놓이는 자리로 정합니다 [사용자 12-03 "목표를 잃기 전에 적용한 버전 2가 이 공격을 막지 못했다" → "…막지 못함"].
@@ -92,20 +92,20 @@ description: Load before writing, changing or judging any Korean a person reads 
 ## 4. 답장과 보고
 
 - 사용자에게는 한국어로만 씁니다. 영어는 파일 이름, 명령, 현업 용어(WAF, IDS, nginx)에만 씁니다. 에이전트 보고가 영어로 와도 줄여 옮기지 않고, 사용자가 읽을 한국어 문장으로 처음부터 다시 씁니다 [사용자 12-19 "지금 나랑 대화하는데 야 내가 에이젼트냐? 에이젼트는 영어로 해도되는데 왜 나한테 영어로 해"]. 훅 `reply-check.py`가 영어 낱말이 한국어 낱말보다 많은 답장을 돌려보냅니다.
-- 설명하거나 묻는 답장은 합니다체 완결 문장으로, 사용자가 필요한 순서대로 씁니다: 지금 어떻게 되는지 → 무엇이 문제인지 → 무엇을 바꾸자는지 → 추천과 그 근거. 문장마다 누가 무엇을 하는지 주어를 씁니다. 줄 수를 맞추려고 문장을 조각으로 줄이지 않습니다.
+- 설명하거나 묻는 답장은 합니다체 완결 문장으로 씁니다. 사용자의 결정을 받으려는 답장은 지금 어떻게 되는지 → 무엇이 문제인지 → 무엇을 바꾸자는지 → 추천과 그 근거 순서로 쓰고, 그 밖의 설명은 첫 문장에 답을 씁니다. 문장마다 누가 무엇을 하는지 주어를 씁니다. 줄 수를 맞추려고 문장을 조각으로 줄이지 않습니다.
 - "항목 이름: 끊은 말" 줄 금지: "내용: …초안을 AI가 씀. 아직 코드는 없음", "추천: 없앰", "대가: 문제마다 복사해야 함" → 문장으로 [사용자 12-19, `references/caught.md`].
 - 표는 칸에 숫자, 이름, O/X만 담을 때 씁니다. "설정 만드는 곳 | 상단 메뉴의 별도 페이지에서 이름을 붙여 저장", "문제가 이름으로 골라 씀" 같은 설명 칸은 문장으로 풀어 씁니다 [사용자 12-19 "뭔야 야 제대로 설명하라고"].
 - 문제는 제목으로 부릅니다. 데이터베이스 번호("16, 17, 19, 20번 문제", "문제 #43")는 사용자가 모르는 번호입니다 [사용자 12-19 "저거 ID로 내부에서만 쓰는거 맞지?"]. 질문 창에 쓰면 훅 `before-question.py`가 돌려보냅니다.
 - 사용자가 정한 것을 말할 때는 그날 기록의 사용자 말을 따옴표로 옮깁니다. 에이전트가 "승인된 설계"라고 적어 온 것을 그대로 쓰지 않습니다 [사용자 12-19 "내가 학습자가 고를 수 있도록 하라고 했는데?"].
 - 고르는 데 필요 없는 개발 쪽 사정은 뺍니다: "아직 코드는 없음", 어느 에이전트가 무엇을 조사했는지.
-- 결과 먼저. 끝난 일의 보고는 5줄 안팎이고, 설명과 질문은 필요한 문장을 다 씁니다. 끝난 일의 보고에 요청 되풀이, 앞으로 할 일 예고("살펴보겠습니다"), 끝의 요약 금지. 일을 시작하거나 크게 바뀔 때 무엇을 하는지 알리는 한 문장은 씁니다 [출력 스타일, WP 28].
+- 결과 먼저. 끝난 일의 보고는 5줄 안팎이고, 설명과 질문은 필요한 문장을 다 씁니다. 요청 되풀이와 끝의 요약 금지. 앞으로 할 일 예고("살펴보겠습니다")는 끝난 일의 보고에 쓰지 않습니다. 일을 시작하거나 크게 바뀔 때는 무엇을 하는지 한 문장으로 알립니다 [출력 스타일, WP 28].
 - 챗봇 말버릇 금지: "좋은 질문입니다", "도움이 되었으면 합니다", "필요하면 말씀해 주세요" [WP 20, 22].
 - 하지 않은 작업, 제외한 항목 목록 금지. 사용자가 손대야 할 때만 씀. 게이트 2 검토의 손대지 않은 범위는 씀 [사용자 11-18].
 - 내부 이름(seam, slot, allocation)은 무엇인지 풀어 쓰거나 뺌. 문서에서는 그대로 씀(DECISIONS 2026-12-06).
-- "어디", "뭐야"에는 위치, 링크, 한 줄 정의만.
+- "어디", "뭐야"로 물으면 위치, 링크, 뜻부터 쓰고 묻지 않은 기능 소개는 붙이지 않음. 설명해 달라는 말이면 필요한 문장을 다 씀.
 - 미확인은 돌릴 수 없는 명령(사용자 PC에서만 되는 명령, 상태를 바꾸는 명령, 2분 넘는 명령)만, 그 명령과 이유를 함께. 실패한 요청은 `.claude/bin/probe`로 다시 보내 본 뒤에 원인을 씀.
 - 뭉뚱그린 말 금지: "그냥 됨", "공짜", "전부 정리" → 어떤 명령이 어디서 무엇을 하는지, 얼마나 걸리는지 [사용자 10-02, 11-15].
-- 그림은 표나 번호 목록. Mermaid는 휴대폰에서 글자로 보임 [사용자 12-01]. 답장 표의 빈 칸은 "—", 제품 화면의 빈 칸은 비워 둠. 커밋 SHA, 기간 추정, "불가"로 닫는 문장은 쓰지 않음.
+- 그림은 표나 번호 목록. Mermaid는 휴대폰에서 글자로 보임 [사용자 12-01]. 답장 표의 빈 칸은 "—", 제품 화면의 빈 칸은 비워 둠. 커밋 SHA와 "불가"로 닫는 문장은 쓰지 않음. 걸리는 시간은 재 본 값이 있으면 그 값으로, 없으면 어림이라고 밝히고 씀 [사용자 12-21 "언제까지걸려?"].
 
 ## 5. 문서와 아티팩트 페이지
 
@@ -129,5 +129,5 @@ description: Load before writing, changing or judging any Korean a person reads 
 8. 영어 용어를 한글 발음으로 쓰지 않았는가? 영어 문장을 한국어 칸에 붓지 않았는가?
 9. 화면이면 렌더링한 모양으로 봤는가? 빈 행, 회색 글, 같은 값만 이어지는 열, 묶음 제목, 버튼, 배지의 같은 말, 명사 옆 O/X, 소문자 엔진 코드, 낱말 중간 줄바꿈, 한 카드의 강조 버튼 둘 이상은 없는가? 버튼은 낱말 2개 이하, 한글 6자 이하인가?
 10. 문제 글이면: 상황만인가? 요약 60자, 본문 500자 이하인가? 소제목과 규칙 설명은 없는가?
-11. 답장이면: 한국어인가? 첫 줄이 결과인가? 설명은 지금 → 문제 → 바꿀 점 → 추천과 근거 순서의 문장인가? 미확인에는 명령과 이유가 있는가?
+11. 답장이면: 한국어인가? 끝난 일의 보고와 물음에 대한 답은 첫 줄이 결과나 답인가? 결정을 받으려는 설명은 지금 → 문제 → 바꿀 점 → 추천과 근거 순서의 문장인가? 미확인에는 명령과 이유가 있는가?
 12. `front/src/wording.test.ts`나 훅이 잡을 수 있는 규칙이면 검사도 고쳤는가?

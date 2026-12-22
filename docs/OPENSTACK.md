@@ -1784,10 +1784,9 @@ and 7 below); a changed `deploy/openstack/platform.yaml` or platform flavor
 The refresh's second `up -d` recreates any other service whose part of
 `compose.yaml` changed, after the platform started, and Compose does not
 restart a service when one it depends on is recreated. When that second
-`up -d` recreated `postgres` or `elasticsearch` (the first refresh that
-carries the restart policy of 2026-12-22 recreates both), the platform's
-startup sweep, its Elasticsearch set-up and `vpn_relay` ran against the
-containers it then replaced. The refresh does not print Compose's output;
+`up -d` recreated `postgres` or `elasticsearch`, the platform's startup
+sweep, its Elasticsearch set-up and `vpn_relay` ran against the containers it
+then replaced. The refresh does not print Compose's output;
 on the VM, `sudo docker inspect -f '{{.Name}} {{.State.StartedAt}}'
 cr-platform cr-postgres cr-elasticsearch` shows whether either started after
 the platform. If one did, or the times cannot be read, restart the platform
