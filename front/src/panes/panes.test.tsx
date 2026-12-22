@@ -15,7 +15,7 @@ import { addressX, asMap, freeSpan, READABLE_TEXT_PX, readableSizes } from "./Ma
 import { Origins } from "./Origins";
 import { Score, ScoreReport } from "./Score";
 import { Site } from "./Site";
-import { shellStateOf, TerminalDefence } from "./Terminal";
+import { ShellFrame, shellStateOf, TerminalDefence } from "./Terminal";
 
 type Report = Parameters<typeof ScoreReport>[0]["score"];
 
@@ -101,6 +101,27 @@ describe("the defence terminal", () => {
     await waitFor(() => expect(screen.getAllByText(t("terminal.closed"))).toHaveLength(2));
   });
 
+  it("counts one wait for a shell, also when its pane is opened again, and holds the keys until the shell is there", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const first = render(<ShellFrame src="about:blank#kali" title="kali" />);
+    expect(screen.getByRole("status").textContent).toBe(t("terminal.connecting", { seconds: 0 }));
+    const page = () => document.querySelector("iframe")!.contentDocument!;
+    const held = () => {
+      const key = new KeyboardEvent("keydown", { key: "c", cancelable: true, bubbles: true });
+      page().body.dispatchEvent(key);
+      return key.defaultPrevented;
+    };
+    await waitFor(() => expect(held()).toBe(true));
+    first.unmount();
+    vi.setSystemTime(Date.now() + 3_000);
+    render(<ShellFrame src="about:blank#kali" title="kali" />);
+    expect(screen.getByRole("status").textContent).toBe(t("terminal.connecting", { seconds: 3 }));
+    await waitFor(() => expect(held()).toBe(true));
+    page().body.innerHTML = '<div class="xterm"><div class="xterm-rows">kali@range:~$</div></div>';
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    expect(held()).toBe(false);
+  });
+
   const XTERM = '<div class="xterm"></div>';
 
   it.each([
@@ -148,6 +169,15 @@ describe("the Kibana pane", () => {
     await waitFor(() => expect(line()).toBe(said));
     expect(frame()).toBeNull();
     expect(served.calls.map(({ call }) => call)).not.toContain("GET defence/kibana/");
+  });
+
+  it("is covered with the seconds of its opening until Kibana has drawn its page", async () => {
+    serveRound({ answers: SPACE });
+    render(<Kibana round={ROUND} side="defence" />);
+    await waitFor(() => expect(frame()).toBeTruthy());
+    expect(screen.getByRole("status").textContent).toBe(t("kibana.opening_for", { seconds: 0 }));
+    frame()!.contentDocument!.body.innerHTML = '<header class="euiHeader"></header>';
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
   });
 
   it("turns from Kibana to the judge's countdown when the round's end is told", async () => {
@@ -268,6 +298,12 @@ describe("the site pane", () => {
     await openSite();
     expect(frame().getAttribute("src")).toBe(`/site/${ROUND}/${HOST}/`);
     expect(frame().getAttribute("sandbox")?.split(" ").sort()).toEqual(["allow-forms", "allow-same-origin"]);
+  });
+
+  it("counts the seconds of its opening while the target's address is still read", async () => {
+    serveRound({ answers: { "GET attack/state/": () => new Promise(() => undefined) } });
+    render(<SignedIn user="red-player"><Site round={ROUND} side="attack" /></SignedIn>);
+    expect(await screen.findByText(t("site.opening_for", { seconds: 0 }))).toBeTruthy();
   });
 
   it("goes where the learner types, and shows the address the page went to as a browser does", async () => {

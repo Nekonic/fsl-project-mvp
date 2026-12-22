@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SessionContext } from "../api/hooks";
 import type { PageProps } from "../routes";
 import { t, tFor } from "../strings";
+import { downloads } from "../testing/page";
 import { json, refusal } from "../testing/serve";
 import { rememberWargames } from "../wargame";
 import { Access } from "./Access";
@@ -177,15 +178,7 @@ describe("the VPN profile", () => {
 
   it("is issued on one press to a learner who holds none, and saved as a file WireGuard takes", async () => {
     const { calls } = vpn(false);
-    const saved: Array<{ name: string; blob: Blob }> = [];
-    let made = new Blob();
-    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
-      made = blob as Blob;
-      return "blob:profile";
-    });
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-      saved.push({ name: this.download, blob: made });
-    });
+    const saved = downloads();
     open(Access);
     await vi.waitFor(() => expect(document.querySelector(".loading")).toBeNull());
     expect(screen.queryByText(t("access.vpn.revoke"))).toBeNull();
@@ -193,7 +186,7 @@ describe("the VPN profile", () => {
     fireEvent.click(await screen.findByText(t("access.vpn.download")));
     expect(screen.getByText(t("access.vpn.once"))).toBeTruthy();
     expect(saved.map((file) => file.name)).toEqual(["cr-kimab.conf"]);
-    expect(await saved[0]!.blob.text()).toBe(ISSUED);
+    expect(await saved[0]!.text).toBe(ISSUED);
     await vi.waitFor(() => expect(vpnCalls(calls)).toEqual(["GET", "POST", "GET"]));
   });
 

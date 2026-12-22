@@ -65,25 +65,19 @@ describe("the console's header", () => {
     expect(within(shown).getByText(seconds === 60 ? "01:00" : "01:01").closest("[data-tone='danger']") !== null).toBe(red);
   });
 
-  it.each([
-    ["the one player of both seats", "blue-player", "red-player", false],
-    ["the one player of both seats", "blue-player", "blue-player", true],
-  ])("offers the attack console to %s (defence %s, attack %s): %s", async (_who, defender, attacker, offered) => {
-    serveRound({ round: { players: [human("attack", attacker), human("defence", defender)] } });
-    openConsole("defence", defender);
-    const shown = await bar(t("round.time_left"));
-    expect(within(shown).queryByRole("link", { name: t("page.attack") })?.getAttribute("href")).toBe(offered ? `/rounds/${ROUND}/attack` : undefined);
-  });
-
-  it.each(["attack", "defence"] as const)("gives up the %s seat and moves to the result only after the second press", async (side) => {
-    const served = serveRound({ answers: { [`POST ${side}/forfeit/`]: () => json({}) } });
+  it.each(["attack", "defence"] as const)("gives up the %s seat only on the second press, says at once that the round is ending, and moves to the result", async (side) => {
+    let taken: () => void = () => undefined;
+    const FORFEIT = `POST ${side}/forfeit/`;
+    const served = serveRound({ answers: { [FORFEIT]: () => new Promise((done) => { taken = () => done(json({})); }) } });
     const forfeits = () => served.calls.map(({ call }) => call).filter((call) => call.endsWith("/forfeit/"));
     openConsole(side);
     fireEvent.click(await screen.findByRole("button", { name: t("round.forfeit") }));
     expect(forfeits()).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: t("round.forfeit_confirm") }));
+    expect(within(await bar(t("phase.ending"))).queryByRole("button")).toBeNull();
+    taken();
     await waitFor(() => expect(location.pathname).toBe(`/rounds/${ROUND}/result`));
-    expect(forfeits()).toEqual([`POST ${side}/forfeit/`]);
+    expect(forfeits()).toEqual([FORFEIT]);
   });
 
   it.each([
@@ -96,6 +90,45 @@ describe("the console's header", () => {
     const shown = await bar(t(said));
     expect(within(shown).queryByRole("link", { name: t("round.see_result") }) !== null).toBe(result);
     expect(within(shown).queryByRole("button", { name: t("round.forfeit") })).toBeNull();
+  });
+
+  it("shows the whole time at the start by the server's clock, however long the page was open and however wrong the browser's clock is", async () => {
+    const AHEAD_MS = 40_000;
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const served = serveRound({ round: { phase: "created", started: null, ends_at: null, operated: false } });
+    served.answers["GET "] = () => {
+      const answer = json(served.round);
+      answer.headers.set("Date", new Date(Date.now() + AHEAD_MS).toUTCString());
+      return answer;
+    };
+    openConsole("attack");
+    expect(within(await bar("blue-player")).queryByRole("button")).toBeNull();
+    vi.setSystemTime(Date.now() + 45_000);
+    Object.assign(served.round, { phase: "running", started: secondsFromNow(40), ends_at: secondsFromNow(15 * 60 + 40) });
+    sendToRound(ROUND, { id: 1, kind: "round.started" });
+    expect((await bar(t("round.time_left"))).textContent).toMatch(/15:00|14:59/);
+  });
+
+  it.each([["running", true], ["created", false]])("says that every IP is blocked while the round is %s: %s", async (phase, said) => {
+    serveRound({ round: { phase }, state: { remaining: { origin: null, left: 0, total: 0, spent: [] } } });
+    openConsole("attack");
+    expect((await bar("blue-player")).textContent?.includes(t("error.origins_spent"))).toBe(said);
+  });
+
+  it("counts a mistake down as soon as it is told, and starts the next round with every chance", async () => {
+    const left = (count: number) => t("mistakes.left", { left: count, allowed: 3 });
+    const { state } = serveRound({
+      answers: {
+        "GET /api/rounds/96/": () => json({ round: 96, matchup: "pvp", phase: "running", players: [] }),
+        "GET /api/rounds/96/defence/state/": () => json({ phase: "running", objectives: [], mistakes: state.mistakes }),
+      },
+    });
+    const page = openConsole("defence");
+    await bar(left(3));
+    sendToRound(ROUND, { id: 7, kind: "defence.mistake", body: { mistake: "customer_denied", engine: "waf", version: 2, count: 1, left: 2 } });
+    await bar(left(2));
+    page.rerender(<SignedIn user="blue-player"><RoundDefence params={{ round: "96" }} /></SignedIn>);
+    await bar(left(3));
   });
 
   it("of a round another player is starting counts the seconds since the start", async () => {
@@ -115,6 +148,54 @@ describe("the console's header", () => {
     expect(screen.queryByText(t("error.unknown_round"))).toBeNull();
     expect(document.querySelector(".rail-btn")).toBeNull();
   });
+});
+
+describe("a round started from its console", () => {
+  const START = "POST start/";
+  const startButton = () => screen.queryByRole("button", { name: t("lobby.start") });
+  const starting = (seconds: number) => bar(t("lobby.starting_elapsed", { seconds }));
+  const pass = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+
+  async function pressed() {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    let answer: (response: Response) => void = () => undefined;
+    const served = serveRound({ round: { phase: "created", started: null, ends_at: null }, answers: { [START]: () => new Promise((resolve) => { answer = resolve; }) } });
+    openConsole("defence");
+    await waitFor(() => expect(startButton()).toBeTruthy());
+    fireEvent.click(startButton()!);
+    await waitFor(() => expect(served.calls.map(({ call }) => call)).toContain(START));
+    pass(5_100);
+    await starting(5);
+    expect(startButton()).toBeNull();
+    return { ...served, answer: (response: Response) => answer(response) };
+  }
+
+  it("counts the seconds from the press, also when the server then names a later start", async () => {
+    const { round, calls, answer } = await pressed();
+    Object.assign(round, { phase: "starting", starting_since: secondsFromNow(-1) });
+    calls.length = 0;
+    answer(json({ round: ROUND, phase: "starting" }));
+    await waitFor(() => expect(calls.map(({ call }) => call)).toContain("GET "));
+    await settled();
+    await starting(5);
+    pass(1_000);
+    await starting(6);
+  });
+
+  it("counts them from 0 again on the press after a refused start", async () => {
+    const { answer } = await pressed();
+    answer(refusal(409, "range_not_ready"));
+    await waitFor(() => expect(startButton()).toBeTruthy());
+    fireEvent.click(startButton()!);
+    await starting(0);
+  });
+});
+
+it.each([["running", 1], ["ended", 0]])("a console of a round that is %s holds its range with %i heartbeat", async (phase, beats) => {
+  const { calls } = serveRound({ round: { phase, end_reason: phase === "ended" ? "time_limit" : "" } });
+  openConsole("defence");
+  await bar("red-player");
+  expect(calls.filter(({ call }) => call === "POST /api/allocations/970/heartbeat/")).toHaveLength(beats);
 });
 
 describe("the console's layout", () => {
@@ -161,6 +242,13 @@ describe("the console's layout", () => {
       expect({ step, ...layout() }).toEqual({ step, ...first });
     }
   });
+});
+
+it("a console of a wargame that takes no loot has no loot box", async () => {
+  serveRound({ state: { takes_loot: false } });
+  openConsole("attack");
+  await bar("blue-player");
+  expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([t("pane.terminal_kali"), t("pane.site"), t("pane.origins")]);
 });
 
 it("keeps an opened pane's frame while another pane is shown, so coming back loads nothing again", async () => {

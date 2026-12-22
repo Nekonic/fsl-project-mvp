@@ -31,7 +31,9 @@ export function type(control: Element, value: string): void {
 }
 
 export async function settled(): Promise<void> {
-  await act(() => new Promise((done) => setTimeout(done, PREACT_EFFECTS_BY_MS + 5)));
+  await act(async () => {
+    for (const wait of [PREACT_EFFECTS_BY_MS, 5]) await new Promise((done) => setTimeout(done, wait));
+  });
 }
 
 export function downloads(): Array<{ name: string; text: Promise<string> }> {

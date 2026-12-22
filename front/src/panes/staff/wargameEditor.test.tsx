@@ -6,7 +6,6 @@ import { button, buttons, downloads, field, press, settled, type } from "../../t
 import { bodiesOf, json, refusal, serve, type Answer } from "../../testing/serve";
 import type { WargameBody, WargameDocument } from "./wargameDocument";
 import { WargameEditor } from "./WargameEditor";
-import { WargameList } from "./WargameList";
 
 type Stored = Record<string, unknown> & { revision: number };
 type Saved = WargameBody & { base_revision: number; document: WargameDocument };
@@ -26,10 +25,6 @@ const STORED = {
   id: "w1", name: "First", lead: "Django", about: "A board", site: "w1.range.example.org", revision: 4, passed_version: 1, ready_ranges: 0, document: DOCUMENT,
   version: { number: 1, saved: AT, author: "admin", check_state: "passed", check_result: null },
 };
-const LISTED = [
-  { ...STORED, version: { ...STORED.version, number: 2, check_state: "failed" } },
-  { ...STORED, id: "w2", name: "Second", site: "w2.range.example.org", passed_version: null, version: { ...STORED.version, check_state: "unchecked" } },
-];
 const READY = { wargame: "w1", version: 1, allocation: 1488, outdated: false, state: "ready", site: "https://w1.range.example.org", opened: AT, expires_at: "2099-01-01T00:00:00Z", closed: null, closed_reason: "" };
 const BUILDING = { ...READY, state: "building" };
 const CLOSED = { ...READY, state: "closed", closed: AT, closed_reason: "ended_by_operator" };
@@ -50,7 +45,7 @@ async function opened(answers: Record<string, Answer> = {}, given: { stored?: St
       world.stored = { ...world.stored, ...wargame, document, revision: world.stored.revision + 1 };
       return json(world.stored);
     },
-    "GET /api/staff/wargames/": () => json(LISTED),
+    "GET /api/staff/wargames/": () => json([STORED]),
     "GET /api/staff/images/": () => json([{ id: "img-2", name: "shop" }]),
     "GET range/": () => (world.range ? json(world.range) : refusal(404, "not_found", "range")),
     "DELETE range/": () => {
@@ -463,20 +458,5 @@ describe("a wargame's page", () => {
     press(root, t("staff.export"));
     await waitFor(() => expect(files.map((file) => file.name)).toEqual(["wargame-w1.json"]));
     expect(JSON.parse(await files[0]!.text)).toEqual({ document: DOCUMENT });
-  });
-});
-
-describe("the wargame list", () => {
-  it("shows each wargame's latest version with the state of its check, and the version that passed when that is another", async () => {
-    const running = { ...STORED, id: "w3", name: "Third", passed_version: 1, version: { ...STORED.version, check_state: "unchecked", check_result: { state: "running" } } };
-    serve({ "GET /api/staff/wargames/": () => json([...LISTED, running]), "GET /api/staff/problems/": () => json([]) });
-    const { container: root } = render(<WargameList at={{ wargame: "w1", tab: "site", problem: null }} version={0} actions={null} />);
-    await waitFor(() => expect(root.querySelectorAll(".pick-row")).toHaveLength(3));
-    const version = (number: number) => t("staff.wargame.version", { number });
-    expect([...root.querySelectorAll(".pick-row")].map((row) => row.textContent)).toEqual([
-      `w1 First${version(2)} ${t("staff.wargame.check_state.failed")}${t("staff.wargame.passed_version", { number: 1 })}`,
-      `w2 Second${version(1)}`,
-      `w3 Third${version(1)} ${t("staff.wargame.check_state.running")}`,
-    ]);
   });
 });

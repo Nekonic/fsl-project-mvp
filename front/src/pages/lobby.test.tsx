@@ -172,6 +172,7 @@ describe("a round on the range page", () => {
   });
 
   it("is shown starting from the press on, also while the range still says it waits", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     const started = later<Response>();
     const { calls } = openRange({ me: STAFF, range: { rounds: [round()] }, answers: { "POST /api/rounds/81/start/": () => started.answer } });
     await press(t("lobby.start"));
@@ -322,6 +323,7 @@ describe("the form that makes a round", () => {
   });
 
   it("counts the seconds from the press, and stays off until the range shows the round", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     const created = later<Response>();
     const { calls, shown, given } = openRange({ answers: { [CREATE]: () => created.answer } });
     const creating = () => button(t("lobby.creating_elapsed", { seconds: 0 }));

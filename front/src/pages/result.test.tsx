@@ -200,12 +200,17 @@ it("opens from the console's 결과 보기 with one read each of the round, its 
   shown = { ...shown, ending: true };
   sendToRound(ROUND, { id: 7, kind: "round.ended", body: { reason: "time_limit" } });
   const seeResult = await screen.findByText(t("round.see_result"));
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  const quiet = () => vi.waitFor(async () => {
+    const asked = calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(calls).toHaveLength(asked);
+  });
+  await quiet();
   const before = calls.length;
   fireEvent.click(seeResult);
   await screen.findByText("Accounts, partial");
   expect(location.pathname).toBe(`/rounds/${ROUND}/result`);
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await quiet();
   const after = calls.slice(before);
   expect([`/api/rounds/${ROUND}/`, `/api/rounds/${ROUND}/score/`, `/api/rounds/${ROUND}/attack/state/`, "/api/allocations/9/"].map((path) => after.filter((call) => call === `GET ${path}`).length)).toEqual([1, 1, 1, 1]);
 });

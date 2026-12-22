@@ -2,7 +2,7 @@ import { act, fireEvent, render } from "@testing-library/preact";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { matched, navigate, usePlace } from "../../router";
 import { routes } from "../../routes";
-import { t } from "../../strings";
+import { t, tFor } from "../../strings";
 import { field, type } from "../../testing/page";
 import { json, refusal } from "../../testing/serve";
 import { SignedIn } from "../../testing/signedIn";
@@ -13,10 +13,10 @@ const W1 = "/staff/wargames/w1";
 interface Sent { method: string; url: string; body: any }
 interface Problem { id: number; wargame: string; title: string; published: boolean }
 
-function line(id: string, name: string) {
+function line(id: string, name: string, version = {}, passed_version: number | null = 1) {
   return {
-    id, name, lead: "", about: "", site: `${id}.range.example.org`, revision: 4, passed_version: 1, deleted: null, ready_ranges: 0, waf_files: [],
-    version: { number: 1, saved: SAVED, author: "admin", check_state: "passed", check_result: null },
+    id, name, lead: "", about: "", site: `${id}.range.example.org`, revision: 4, passed_version, deleted: null, ready_ranges: 0, waf_files: [],
+    version: { number: 1, saved: SAVED, author: "admin", check_state: "passed", check_result: null, ...version },
   };
 }
 
@@ -30,8 +30,7 @@ const PROBLEMS: Problem[] = [
 
 function serve(answers: (method: string, url: string, body: any) => Response | Promise<Response> | undefined = () => undefined, problems: Problem[] = PROBLEMS) {
   const sent: Sent[] = [];
-  const second = line("w2", "Second");
-  const lines = [line("w10", "Tenth"), { ...second, version: { ...second.version, number: 2, check_state: "failed" } }, line("w1", "First")];
+  const lines = [line("w1", "First"), line("w2", "Second"), line("w10", "Tenth")];
   let held = [...problems];
   let ready = 0;
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -154,15 +153,19 @@ describe("the staff area", () => {
     expect(texts(root, ".topnav-links [aria-current=page]")).toEqual(["관리자"]);
   });
 
-  it("lists the wargames by number, each with its last version, its problems in the order they were made, which are unpublished, and a way to add one", async () => {
-    serve(undefined, [{ id: 33, wargame: "w1", title: "Second round", published: false }, ...PROBLEMS]);
+  it("lists the wargames by number, each with its last version and check, the version that passed when that is another, its problems in the order they were made, which are unpublished, and a way to add one", async () => {
+    const lines = [line("w10", "Tenth", { check_state: "unchecked", check_result: { state: "running" } }), line("w2", "Second", { number: 2, check_state: "failed" }), line("w3", "Third", { check_state: "unchecked" }, null), line("w1", "First")];
+    serve((_method, url) => (url === "/api/staff/wargames/" ? json(lines) : undefined), [{ id: 33, wargame: "w1", title: "Second round", published: false }, ...PROBLEMS]);
     const root = open("/staff/wargames");
-    await vi.waitFor(() => expect(root.querySelectorAll(".pick-group")).toHaveLength(3));
+    await vi.waitFor(() => expect(root.querySelectorAll(".pick-group")).toHaveLength(4));
     const groups = [...root.querySelectorAll(".pick-group")];
-    expect(groups.map((group) => texts(group, ".pick-title"))).toEqual([["w1 First", "First round", "Second round", "Second round"], ["w2 Second", "Other round"], ["w10 Tenth"]]);
-    expect(groups.map((group) => texts(group, ".pick-sub"))).toEqual([["버전 1 통과"], ["버전 2 실패", "버전 1 통과"], ["버전 1 통과"]]);
+    expect(groups.map((group) => texts(group, ".pick-title"))).toEqual([["w1 First", "First round", "Second round", "Second round"], ["w2 Second", "Other round"], ["w3 Third"], ["w10 Tenth"]]);
+    const [version, state] = [(number: number) => t("staff.wargame.version", { number }), (name: string) => tFor("staff.wargame.check_state", name)];
+    expect(groups.map((group) => texts(group, ".pick-sub"))).toEqual([
+      [`${version(1)} ${state("passed")}`], [`${version(2)} ${state("failed")}`, t("staff.wargame.passed_version", { number: 1 })], [version(1)], [`${version(1)} ${state("running")}`],
+    ]);
     expect([listed(root, "First round").textContent, listed(root, "Second round").textContent]).toEqual(["First round", `Second round${t("staff.unpublished")}`]);
-    expect(groups.map((group) => group.querySelector(".list-group a")?.getAttribute("href"))).toEqual(["w1", "w2", "w10"].map((id) => `/staff/wargames/${id}?tab=problems&problem=new`));
+    expect(groups.map((group) => group.querySelector(".list-group a")?.getAttribute("href"))).toEqual(["w1", "w2", "w3", "w10"].map((id) => `/staff/wargames/${id}?tab=problems&problem=new`));
     expect(linkNamed(root, ".is-beside .pick-actions", t("staff.wargames.new")).getAttribute("href")).toBe("/staff/wargames/new");
   });
 
@@ -501,7 +504,7 @@ describe("saving and deleting on the wargame page", () => {
     await vi.waitFor(() => expect(at()).toBe(`${W1}?tab=problems&problem=40`));
     expect(sent[0]!.body.problem.wargame).toBe("w1");
     await vi.waitFor(() => expect(listed(root, "Third round").getAttribute("aria-current")).toBeTruthy());
-    expect(texts(root, ".editor-strip-ok")).toEqual([t("staff.saved")]);
+    await vi.waitFor(() => expect(texts(root, ".editor-strip-ok")).toEqual([t("staff.saved")]));
     press(root, t("staff.delete"));
     expect(headButtons(root)).toEqual([t("staff.delete_confirm"), t("common.cancel")]);
     press(root, t("staff.delete_confirm"));
@@ -523,7 +526,6 @@ describe("saving and deleting on the wargame page", () => {
     await vi.waitFor(() => expect(answer).toBeDefined());
     fireEvent.click(tab(root, "점검"));
     answer!();
-    await vi.waitFor(() => expect(at()).toBe(saved));
-    expect(shownTab(root)).toBe("점검");
+    await vi.waitFor(() => expect([at(), shownTab(root)]).toEqual([saved, "점검"]));
   });
 });
