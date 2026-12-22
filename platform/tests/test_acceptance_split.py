@@ -61,7 +61,7 @@ def test_the_run_is_green_only_when_every_process_passed(acceptance, monkeypatch
     monkeypatch.setattr(acceptance, "open_rounds", lambda platform: [])
     monkeypatch.setattr(acceptance, "tidied", lambda *asked: tidied.append(asked) or "tidied")
     monkeypatch.setattr(acceptance, "plan", lambda workers, only: (
-        [], [acceptance.Process(name, "worker", [name]) for name in ("test_first", "test_second")]))
+        [], [acceptance.Process(name, [name]) for name in ("test_first", "test_second")]))
 
     assert (acceptance.main(["--workers", "2", "--only", "test_rule_changes"]) == 0) is passed
     assert bool(tidied) is passed

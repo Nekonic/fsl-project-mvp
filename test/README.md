@@ -23,6 +23,21 @@ allocation.
 `CR_PLATFORM_URL` is the platform's address (default `http://localhost:8000`).
 The suite signs in as `CR_ADMIN_USER` / `CR_ADMIN_PASSWORD`, a staff account.
 
+`bin/acceptance` also runs from another host that reaches the platform and the
+ranges' terminals. The suite calls `docker exec` on the platform's container and
+reads `localhost:9200`, so forward the platform VM's Docker socket and that port
+over ssh and name the socket in `DOCKER_HOST`:
+
+```bash
+ssh -N -L /tmp/cr-docker.sock:/var/run/docker.sock -L 127.0.0.1:9200:127.0.0.1:9200 ubuntu@<address> &
+DOCKER_HOST=unix:///tmp/cr-docker.sock CR_PLATFORM_URL=http://<address>:8000 bin/acceptance --only <modules>
+```
+
+From there the platform takes six sign-ins at once and then five a minute
+(`platform/nginx.conf`; its own host has no limit). `bin/acceptance` and each of
+its processes sign in once or twice, so sign in nowhere else in the minute before a run;
+a refused one answers `429 too_many`.
+
 If the range is down, these tests fail. They do not skip, because a skipped
 acceptance check reads as "passed".
 
@@ -49,35 +64,34 @@ acceptance check reads as "passed".
    and `play` waits and opens again.
 3. The attack bot fires declared cases through `POST cases/`, sends free
    requests through `POST requests/` and runs tools through `POST tools/`.
-   Every answer carries the action's marker, and `plays.marked` ties the alerts
-   in `GET defence/alerts/` to it by `request_id`.
+   Every answer carries the action's marker, and `plays.drawn_by` finds the
+   alerts of `GET defence/alerts/` that marker drew, by `request_id` or, for a
+   token the test put into a URL itself, by the URL; `plays.signatures` gives
+   their signatures.
 4. The customers fire the benign cases, once a minute, so benign traffic
    comes from the customers' program, never from the attack player. A WAF
-   reload in the terminal goes live and prints only nginx's own output
-   (`plays.nginx_said_only`); the platform replays the round's benign cases
-   against that version in the background, and the replay decides only
+   reload in the terminal goes live, and the platform replays the round's
+   benign cases against that version in the background; the replay decides only
    whether the version counts a mistake. The one
    refusal for what the files would block is a `limit_req` below the
    wargame's floor, refused before it goes live; apart from it the wrappers
    refuse a change that would blind the platform's records (the Defence rules
-   at the top of `docs/DECISIONS.md`). An IDS reload goes live with no test
-   (`plays.said_nothing_more`).
+   at the top of `docs/DECISIONS.md`). An IDS reload goes live with no test.
 5. The score is read as the operator (`GET /api/rounds/<id>/score/`): the lost
    objectives with their detection marks, and the free actions by
-   origin. A running round's score stays `pending` until the judge, so
-   `plays.live_score` reads it once and `plays.score_when_ready` reads it once a
-   turn until its condition holds; `plays.score` reads an ended round's score
-   until the judge has run and fails naming the round when it is still pending
-   after `plays.JUDGE_WAIT`. There is no per-case TP, FP, FN, TN; a test that needs to know
-   whether a case was detected reads the alerts by marker (`plays.marked`,
-   `plays.naming` for the case's `expect`, `plays.silent_cases` for the fired
-   cases whose alerts do not name it).
+   origin. `plays.score` reads an ended round's score until the judge has run
+   and fails naming the round when it is still pending after
+   `plays.JUDGE_WAIT`; `plays.lost_in` gives each lost objective's marker and
+   detection mark. There is no per-case TP, FP, FN, TN; a test that needs to know
+   whether a case was detected compares the case's `expect` with
+   `plays.signatures`.
 6. `plays.close` ends the round and closes the allocation, which deletes the slot's
    stack; the platform builds a new one only for a wargame short of its
-   `compute.pool` count (0 by default). It stops the allocation's heartbeat whatever the
+   `ready_ranges` (1 by default). It stops the allocation's heartbeat whatever the
    answer; `plays.Round` fails naming the allocation when the close is refused,
-   and the run's last teardown fails once naming every allocation that would not
-   close (`plays.unclosed`).
+   and the run's last teardown (`the_run_leaves_no_allocation_open` in
+   `conftest.py`) closes what is still open and fails once naming every
+   allocation that would not close.
 
 A test that needs another problem passes a `plays.Setup` (its own title,
 posture and learner seat `side`) to `plays.play` or
@@ -89,39 +103,33 @@ deleted at teardown, or disabled when its round still runs and the delete is ref
 terminal (`attack`, `defence` for the WAF, `ids` for the sensor) over the SSH
 grant a human's terminal uses (`bots/shell.py`); `plays.apply_ids` writes the
 sensor's rule file there, runs `sudo suricata -T` and the topology's reload,
-and waits for the next IDS version (`plays.ids_reloaded` only reloads and
-returns the shell's answer). WAF
-postures are file edits: `plays.appended` adds lines to the recorded WAF file
-(`plays.paranoia`, `plays.RULE_ENGINE_OFF` for `crs-setup.conf`) and
-`plays.tune_waf` writes the changed files in the WAF terminal, reloads nginx,
-puts the old files back when the reload is refused, and waits for the next WAF
-version.
+puts the old file back when either is refused, and waits for the next IDS
+version. WAF postures are file edits: `plays.waf_files` reads the recorded
+files of the newest version, and `plays.tune_waf(played, base, added)` writes
+those files with the added lines in the WAF terminal, reloads nginx, puts the
+old files back when the reload is refused, and waits for the next WAF version.
 
-## Shared rounds
+## The rounds
 
 Opening an allocation is the slow part of the suite: a close deletes its slot's
 stack, and the next allocation of a wargame with no ready range waits while the
-platform builds one. Tests whose
-claims hold on the same traffic therefore share one round. `shared_rounds.py`
-holds these as session-scoped fixtures; each one plays its round, does every
-write the tests need and every live read, closes the allocation, and gives the tests
-the recorded answers. No test body writes into a shared round, so the tests
-pass in any order.
+platform builds one. Tests whose claims hold on the same traffic therefore share
+one round, and a new check goes into a round that is played anyway. Each fixture
+plays its round, does every write the tests need and gives the tests the
+recorded answers; no test body writes into a round, except in
+`test_range_isolation`, whose last test closes the range.
 
-| Fixture | Tests it serves |
-|---|---|
-| `full_run` (every malicious case, one sqlmap run; it waits until every fired case's alerts name its `expect`) | `test_acceptance`, `test_w1_alerts`, `test_objectives`, `test_topology` |
-| `w1_round` | loot (one digest changed, the round's own, then the previous round's in the next), objectives and the score kept from a player while the round runs; a tested WAF rule refusing the SQLi goes live before the loot, and the lost objectives carry no response mark (`test_score_reveal`); after it a request the WAF answers and, a second later, the SQLi case it refuses, so each breach is credited to the answered request: the platform counts an action started within 100 ms after a loss as before it (`CLOCK_SKEW`), and the second keeps the refused case out of that allowance |
-| `origins_round` | origins (the next origin's traffic arrives from it) and the tool case |
-| `rules_round` | three rounds, each on its own allocation: the invalid and the buffer-less rule; the noisy and the ported rule, where benign alerts show where benign traffic comes from and the reload of the noisy rule prints nothing more; the catch-all rule of `test_indiscriminate_defence` with the WAF's rule engine off, then an IDS reload of it that prints nothing about the normal requests |
-| `terminal_round` | the attacker box, the command feed and the front door |
-| `terminal_windows` | `test_window_correlation` (a free tool attributed by source and time) |
-| `rogue_admin_round`, `option_flip_round` | `test_w2_authz`, two w2 allocations side by side; `rogue_admin_round` also serves `test_score_reveal` (the objective score, a detected loss with no response mark) |
+| Allocation | Rounds on it | Modules |
+|---|---|---|
+| `full_run` in `shared_rounds.py`, session-scoped, w1 | two: every case of `attack_requests` with no `tool`, one sqlmap run (`board-sqli-orderby-sqlmap`), a case and a terminal request before and after a move to the next origin, a tool after it, the loot; then one with a 120 s limit nobody asks about | `test_w1_alerts`, `test_origins`, `test_objectives` |
+| `test_rule_changes`, w1 | one, `atk_vs_bot`: the defence Agent's terminal changes the IDS rules and the WAF files | itself |
+| `test_reload_mistakes`, w1 | one: a human defender denies an attack origin, then makes three mistakes | itself |
+| `test_range_isolation`, w1 | one: probes from kali, the WAF and the board container, then the close | itself |
+| `test_concurrent_rounds`, two of w2 | one on each, side by side, the second `pvp` | itself |
 
-The red-team run fires every attack request of w1 (`attack_requests` in
-`wargames/w1/wargame.json`)
-except the sqlmap variants other than `board-sqli-orderby-sqlmap`.
-`CR_SQLMAP_VARIANTS=1` fires them all.
+`test_wargame_try` opens the staff's writing range of w2, which has no round. It
+closes one it finds open, so see first that no author is working on w2.
+`test_origin_placement` opens nothing: it asks Elasticsearch's ingest pipeline.
 
 ## Running in parallel
 
@@ -138,20 +146,16 @@ and prints one summary line with the totals of all of them.
 
 The split follows these rules:
 
-- **No slot.** `test_geoip_durable`, `test_origin_placement` and
-  `test_waf_geolocation` read only Elasticsearch and repo files and run in a
-  process of their own from the start.
-- **Groups.** For N > 1, the modules that share a session-scoped fixture are
-  one group and run in one process. Every other module is a group of its own.
+- **No slot.** `NO_ALLOCATION` in `bin/acceptance` (`test_origin_placement`)
+  reads only Elasticsearch and repo files and runs in a process of its own from
+  the start.
+- **Groups.** For N > 1, the modules that share a session-scoped fixture of
+  `shared_rounds.py` are one group and run in one process. Every other module is
+  a group of its own.
 - **Queue.** A group that holds two allocations at once (`TWO_ALLOCATIONS`:
-  `test_concurrent_rounds`, `test_w2_authz`) takes two slots; every other
-  group takes one. Two-slot groups go first, then the rest heaviest first by
-  the seconds in `durations.json`.
-- **Standing stack.** Some modules need a slot but play no round of their own
-  (`STANDING_STACK` in `bin/acceptance`). Beside another process they share one
-  allocation the group holds; `range.py` sends a call that names no allocation to it. The
-  last containment test writes a file on that allocation's WAF, closes the allocation and
-  checks that the slot's WAF is a new VM without the file.
+  `test_concurrent_rounds`) takes two slots; every other group takes one.
+  Two-slot groups go first, then the rest heaviest first by the seconds in
+  `durations.json`, which `--save-durations` writes.
 
 ## How the suite reaches the range's hosts
 

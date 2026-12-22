@@ -31,11 +31,12 @@ def commands_in_the_feed(played: plays.Played) -> list[str]:
     return [event["body"]["command"] for event in plays.events(played, "command.run")]
 
 
-def sent_from_the_terminal(played: plays.Played) -> str:
+def sent_from_the_terminal(played: plays.Played) -> tuple[str, list[float]]:
     token = new_token()
-    ran = plays.in_shell(played, "attack", f"curl -s -o /dev/null --max-time 20 '{SQLI_URL.format(token=token)}'")
+    ran = plays.in_shell(played, "attack", "date +%s.%N && curl -s -o /dev/null --max-time 20 "
+                                           f"'{SQLI_URL.format(token=token)}' && date +%s.%N")
     assert ran["ok"], ran
-    return token
+    return token, [float(stamp) for stamp in ran["stdout"].split()]
 
 
 def sent_by_a_tool(played: plays.Played) -> str:
@@ -70,12 +71,14 @@ def full_run():
         seen["commands"] = plays.eventually(lambda: commands_in_the_feed(played), lambda told: len(told) > 1,
                                             plays.ALERT_WAIT)
 
-        sent = {"a case": (first, markers[SQLI]), "the terminal": (first, sent_from_the_terminal(played))}
+        from_first, between = sent_from_the_terminal(played)
+        sent = {"a case": (first, markers[SQLI]), "the terminal": (first, from_first)}
         moved = plays.done("attack_next_origin", played.attack, round_id=played.round)["origin"]["ip"]
-        sent |= {"a case after the move": (moved, plays.fired(played, SQLI)["marker"]),
-                 "the terminal after the move": (moved, sent_from_the_terminal(played)),
+        fired_again = plays.fired(played, SQLI)["marker"]
+        from_moved, later = sent_from_the_terminal(played)
+        sent |= {"a case after the move": (moved, fired_again), "the terminal after the move": (moved, from_moved),
                  "a tool after the move": (moved, sent_by_a_tool(played))}
-        seen |= {"first": first, "moved": moved, "sent": sent}
+        seen |= {"first": first, "moved": moved, "sent": sent, "typed": {from_first: between, from_moved: later}}
 
         table = ran["output"].rpartition("Table: auth_user")[2]
         seen["loot"] = plays.ask("attack_loot", played.attack, {"value": table}, round_id=played.round)
