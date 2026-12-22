@@ -561,6 +561,10 @@ export function minutesUntil(at: string, now: number): number {
   return Math.max(0, Math.ceil((Date.parse(at) - now) / 60_000));
 }
 
+function laterOf(read: string, heard: string | null): string {
+  return heard && Date.parse(heard) > Date.parse(read) ? heard : read;
+}
+
 function useMinutesLeft(at: string | null | undefined): number | null {
   const now = useServerNow(Boolean(at), EXPIRY_TICK_MS);
   return at ? minutesUntil(at, now) : null;
@@ -608,7 +612,8 @@ export function RoundLobby({ params }: PageProps) {
   const open = shown !== undefined && shown.closed === null;
 
   useEffect(() => setLiveRound(live), [live]);
-  useEffect(() => (open ? holdAllocation(allocationId) : undefined), [open, allocationId]);
+  const [held, setHeld] = useState<{ allocation: number; until: string } | null>(null);
+  useEffect(() => (open ? holdAllocation(allocationId, (until) => setHeld({ allocation: allocationId, until })) : undefined), [open, shown?.ready, allocationId]);
 
   const [returning, setReturning] = useState(false);
   useEffect(() => {
@@ -623,7 +628,8 @@ export function RoundLobby({ params }: PageProps) {
     if (await close.run({ params: { allocation_id: allocationId } })) navigate(to.home(), true);
     else allocation.reload();
   };
-  const minutesLeft = useMinutesLeft(shown?.closed === null ? shown.expires_at : null);
+  const heldUntil = held?.allocation === allocationId ? held.until : null;
+  const minutesLeft = useMinutesLeft(shown?.closed === null ? laterOf(shown.expires_at, heldUntil) : null);
 
   const name = t("allocation.name", { allocation: allocationId });
   const closing = close.busy && shown?.closed === null;

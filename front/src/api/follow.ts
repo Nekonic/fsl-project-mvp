@@ -163,8 +163,11 @@ export function followReconnects(round: number, listener: ReconnectListener): ()
   return followerOf(round).onReconnect(listener);
 }
 
+type HeldListener = (expiresAt: string) => void;
+
 interface HeldAllocation {
   holders: number;
+  told: Set<HeldListener>;
   timer: ReturnType<typeof setInterval>;
 }
 
@@ -183,33 +186,35 @@ function allocationGone(error: unknown): boolean {
 }
 
 function beat(allocation: number): void {
-  api.post("/api/allocations/{allocation_id}/heartbeat/", { params: { allocation_id: allocation } }).catch((error: unknown) => {
-    if (allocationGone(error)) dropAllocation(allocation);
-  });
+  api.post("/api/allocations/{allocation_id}/heartbeat/", { params: { allocation_id: allocation } }).then(
+    (said) => heldAllocations.get(allocation)?.told.forEach((listener) => listener(said.expires_at)),
+    (error: unknown) => {
+      if (allocationGone(error)) dropAllocation(allocation);
+    },
+  );
 }
 
 function nothingHeld(): void {
   return undefined;
 }
 
-export function holdAllocation(allocation: number | null | undefined): () => void;
-export function holdAllocation(round: number | null | undefined, allocation: number | null | undefined): () => void;
-export function holdAllocation(...given: Array<number | null | undefined>): () => void {
-  const allocation = given[given.length - 1];
+export function holdAllocation(allocation: number | null | undefined, listener?: HeldListener): () => void {
   if (!allocation) return nothingHeld;
   let held = heldAllocations.get(allocation);
   if (held) {
     held.holders += 1;
   } else {
-    held = { holders: 1, timer: setInterval(() => beat(allocation), HEARTBEAT_EVERY_MS) };
+    held = { holders: 1, told: new Set(), timer: setInterval(() => beat(allocation), HEARTBEAT_EVERY_MS) };
     heldAllocations.set(allocation, held);
     beat(allocation);
   }
   const mine = held;
+  if (listener) mine.told.add(listener);
   let released = false;
   return () => {
     if (released || heldAllocations.get(allocation) !== mine) return;
     released = true;
+    if (listener) mine.told.delete(listener);
     mine.holders -= 1;
     if (mine.holders <= 0) dropAllocation(allocation);
   };

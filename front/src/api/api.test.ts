@@ -127,7 +127,7 @@ describe("an open page's hold on its range", () => {
   it("sends one heartbeat a minute however many hold it, from the first hold to the last release", async () => {
     vi.useFakeTimers();
     const asked = answering(() => json({ expires_at: "2026-01-01T00:30:00Z" }));
-    const releases = [holdAllocation(77), holdAllocation(5, 77)];
+    const releases = [holdAllocation(77), holdAllocation(77)];
     expect(asked.map(({ url, method }) => `${method} ${url}`)).toEqual(["POST /api/allocations/77/heartbeat/"]);
     releases[0]!();
     releases[0]!();

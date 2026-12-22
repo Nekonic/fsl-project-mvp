@@ -53,7 +53,7 @@ export function useRound(round: number) {
   rememberRound(shown.data);
   const problem = useResource("/api/problems/{problem_id}/", problemId ? { params: { problem_id: problemId } } : null);
   const roundOver = shown.data?.phase === "ended";
-  useEffect(() => (roundOver ? undefined : holdAllocation(round, shown.data?.allocation)), [round, shown.data?.allocation, roundOver]);
+  useEffect(() => (roundOver ? undefined : holdAllocation(shown.data?.allocation)), [shown.data?.allocation, roundOver]);
   const now = useServerNow(shown.data?.phase === "running" && Boolean(shown.data.ends_at), PAST_LIMIT_CHECK_EVERY_MS);
   return { round: shown.data, problem: problem.data, error: shown.error, reload: shown.reload, now };
 }

@@ -21415,3 +21415,11 @@ the wrapper stays. A role image moved to 26.04 has to pass these tests on 26.04 
 
 The test of the store's PostgreSQL left an anonymous Docker volume at every run; 299 of them held 27 GB of the development
 VM's disk. It removes its container with `-v` now.
+
+## 2026-12-23 — The range page counts down to the deadline that holds (user-orders #264)
+
+The walk of the deployed range page showed 반납까지 5분 on a range that had just been built. An open page sends a heartbeat
+every minute and the platform moves the return to 30 minutes from it (5 while the range is being built), but the page
+counted down to the deadline it read when it opened: it would have reached 0분 on a range nobody was about to take back. The
+heartbeat's answer carries the new deadline and the page shows the later of the two. A range that comes ready is sent a
+heartbeat at once, not up to a minute later.

@@ -86,6 +86,22 @@ describe("a range", () => {
     expect(text()).not.toContain("03:12");
   });
 
+  it("counts down to the deadline its last heartbeat moved, which is sent at once when the range is ready", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    const { shown } = openRange({ range: { ready: false, expires_at: secondsFromNow(300) }, answers: {
+      "POST /api/allocations/70/heartbeat/": () => json({ expires_at: secondsFromNow(shown.ready ? 1_800 : 300) }),
+    } });
+    await screen.findByText(t("lobby.expires_in", { minutes: 5 }));
+    shown.ready = true;
+    sayOn(allocationStream(70), { ready: true, closed: false, settled: false });
+    await screen.findByText(t("lobby.expires_in", { minutes: 30 }));
+    for (let minute = 0; minute < 10; minute += 1) {
+      vi.advanceTimersByTime(HEARTBEAT_EVERY_MS);
+      await settled();
+    }
+    expect(text()).toContain(t("lobby.expires_in", { minutes: 30 }));
+  });
+
   it("says that it could not be built, and is held no more", async () => {
     const { called } = openRange({ range: { ready: false, closed: "2026-01-01T00:05:00Z", closed_reason: "range_build_failed" } });
     expect(await screen.findByText(t("lobby.build_failed"))).toBeTruthy();
