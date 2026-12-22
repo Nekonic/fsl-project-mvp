@@ -23,7 +23,8 @@ export function serve(answers: Record<string, Answer>, under = ""): Served {
     const body = init?.body ? JSON.parse(String(init.body)) as unknown : undefined;
     served.calls.push({ call, body });
     const answer = served.answers[call];
-    return answer ? answer(body) : refusal(404, "not_found");
+    const aborted = new Promise<never>((_, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
+    return answer ? Promise.race([answer(body), aborted]) : refusal(404, "not_found");
   }));
   return served;
 }
