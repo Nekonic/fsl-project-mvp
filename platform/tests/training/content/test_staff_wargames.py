@@ -136,12 +136,11 @@ def closed_allocation(wargame: str, purpose: str):
 
 @pytest.mark.parametrize("purpose", ["check", "try"])
 def test_a_deleted_wargame_that_was_never_used_gives_its_number_back(source, as_staff, settings, tmp_path, purpose):
-    from training.models import Allocation, Posture
+    from training.models import Allocation
 
     settings.CR_PROBES = tmp_path / "probes"
     created(as_staff)
     closed_allocation("w3", purpose)
-    Posture.objects.create(wargame_id="w3", name="start")
     (settings.CR_PROBES / "w3" / "v1").mkdir(parents=True)
 
     assert as_staff.delete("/api/staff/wargames/w3/").status_code == 204
@@ -151,7 +150,6 @@ def test_a_deleted_wargame_that_was_never_used_gives_its_number_back(source, as_
         "w1", "w2"]
     assert not WargameVersion.objects.filter(wargame_id="w3").exists()
     assert not Allocation.objects.filter(wargame_id="w3").exists()
-    assert not Posture.objects.filter(wargame_id="w3").exists()
     assert not (settings.CR_PROBES / "w3").exists()
     assert created(as_staff)["id"] == "w3"
 

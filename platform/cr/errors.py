@@ -51,7 +51,7 @@ class Invalid(DomainError):
         "not_an_object", "not_a_choice", "not_a_text", "not_a_boolean", "not_a_text_list", "not_a_positive_integer",
         "unknown_field", "unknown_wargame", "wargame_not_checked",
         "matchup_not_allowed", "missions_need_attack_seat",
-        "name_taken", "unknown_step", "step_not_allowed",
+        "unknown_step", "step_not_allowed",
         "problem_not_allowed", "text_heading", "text_bare_geot", "text_hadoe", "text_middle_dot", "text_number_word", "text_screen_word", "text_too_long", "not_a_check", "not_a_key", "duplicate_key", "loot_format", "loot_not_accounts", "same_account", "creator_unseated", "wrong_password",
         "ready_ranges_over_slots",
     })
@@ -74,7 +74,7 @@ class NotFound(DomainError):
     code = "not_found"
     status = 404
     codes = frozenset({"not_found", "unknown_case", "unknown_tool", "unknown_run", "unknown_origin", "unknown_user",
-                       "unknown_block", "unknown_round", "unknown_allocation", "unknown_problem", "unknown_posture",
+                       "unknown_block", "unknown_round", "unknown_allocation", "unknown_problem",
                        "unknown_bot_run", "unknown_record"})
 
 

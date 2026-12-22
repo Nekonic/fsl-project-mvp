@@ -9,7 +9,6 @@ import { RoundAttack } from "./pages/RoundAttack";
 import { RoundDefence } from "./pages/RoundDefence";
 import { RoundLobby } from "./pages/RoundLobby";
 import { Signup } from "./pages/Signup";
-import { Postures } from "./pages/staff/Postures";
 import { Problems } from "./pages/staff/Problems";
 import { Range } from "./pages/staff/Range";
 import { Users } from "./pages/staff/Users";
@@ -45,7 +44,6 @@ export const routes: Route[] = [
   { path: "/staff/wargames/:id", page: Wargames, access: "staff" },
   { path: "/staff/problems", page: Problems, access: "staff" },
   { path: "/staff/problems/:id", page: Problems, access: "staff" },
-  { path: "/staff/postures", page: Postures, access: "staff" },
   { path: "/staff/users", page: Users, access: "staff" },
   { path: "/staff/range", page: Range, access: "staff" },
 ];

@@ -6,9 +6,8 @@ import { errorLine, errorText, t, tFor, type ShownError } from "../../strings";
 import { Button, Checkbox, ErrorList, ErrorNotice, Field, FieldNote, FormGrid, Input, Loading, Notice, Select, Stack, Switch, Text, TextArea, type Option, Chips, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, PublishRow, WithUnit } from "../../ui";
 import { rememberWargames, wargameName } from "../../wargame";
 import { navigate, useLeaveGuard } from "../../router";
-import { leftByAcceptance } from "./PostureList";
 import { MissionsEditor } from "./MissionsEditor";
-import { blankDraft, botStepLabel, built, downloadJson, draftOf, fieldName, minutesOf, postureInline, seatsAttack, secondsOf, SIDES, textUnder, type Draft, type ProblemSide } from "./document";
+import { blankDraft, botStepLabel, built, downloadJson, draftOf, fieldName, minutesOf, seatsAttack, secondsOf, SIDES, textUnder, type Draft, type ProblemSide } from "./document";
 
 export interface ProblemEditorProps {
   problemId: number | null;
@@ -25,7 +24,6 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
   const listedWargames = wargameList.data ?? [];
   rememberWargames(listedWargames);
   const wargames = listedWargames.filter((wargame) => wargame.passed_version !== null);
-  const postures = useResource("/api/staff/postures/", {});
   const steps = useResource("/api/bot-steps/", {});
   const [draft, setDraft] = useState<Draft | null>(null);
   const [baseline, setBaseline] = useState<string | null>(null);
@@ -73,18 +71,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
     setSaved(false);
   };
   const changeProblem = (patch: Partial<Draft["problem"]>) => change({ problem: { ...draft.problem, ...patch } });
-  const stale = update.error?.errors.some((error) => error.code === "stale_revision" && error.path !== "start_posture") ? update.error : undefined;
-  const postureStale = saveError?.errors.some((error) => error.code === "stale_revision" && error.path === "start_posture");
-
-  const reloadPosture = async () => {
-    const listed = await api.get("/api/staff/postures/", {});
-    postures.setData(listed);
-    const fresh = listed.find((posture) => posture.wargame === draft.problem.wargame && posture.name === draft.start_posture?.name);
-    update.reset();
-    create.reset();
-    setErrors([]);
-    change({ start_posture: fresh ? postureInline(fresh) : null });
-  };
+  const stale = update.error?.errors.some((error) => error.code === "stale_revision") ? update.error : undefined;
 
   const runSave = async () => {
     const body = built(draft);
@@ -144,13 +131,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
 
   const wargameOptions: Option[] = wargames.map((wargame) => ({ value: wargame.id, label: wargameName(wargame.id) }));
   if (!wargames.some((wargame) => wargame.id === draft.problem.wargame)) wargameOptions.push({ value: draft.problem.wargame, label: wargameName(draft.problem.wargame) });
-  const ownPostures = (postures.data ?? []).filter((posture) => posture.wargame === draft.problem.wargame);
-  const postureOptions: Option[] = ownPostures.filter((posture) => !leftByAcceptance(posture)).map((posture) => ({ value: posture.name, label: posture.name }));
-  const startName = draft.round.posture ?? draft.start_posture?.name ?? "";
-  const startOptions: Option[] = [{ value: "", label: t("staff.problem.posture_stock") }, ...postureOptions];
-  if (startName && !postureOptions.some((option) => option.value === startName)) startOptions.push({ value: startName, label: startName });
   const pathed = errors.map((error) => ({ path: fieldName(error.path), text: errorLine(error) }));
-  const startError = [textUnder(errors, "start_posture"), textUnder(errors, "round.posture")].filter(Boolean).join(" ") || undefined;
   const changeRound = (patch: Partial<Draft["round"]>) => change({ round: { ...draft.round, ...patch } });
   const chosenSteps = draft.round.bot_steps ?? [];
   const stepOptions: Option[] = (steps.data ?? []).map((step) => ({ value: step.id, label: tFor("bot_step", step.id) }));
@@ -191,10 +172,6 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
             <Text>{t("staff.stale_now", { revision: String(stale.param("current_revision") ?? "") })}</Text>
           </EditorStrip>
         )}
-        {postureStale && (
-          <EditorStrip tone="danger" title={t("staff.problem.posture_stale")}
-            action={<Button small onClick={() => void reloadPosture()}>{t("common.reload")}</Button>} />
-        )}
         {exportError && <EditorStrip tone="danger" title={errorText(exportError)} />}
         {playError && <EditorStrip tone="danger" title={errorText(playError)} />}
         {pathed.length > 0 && (
@@ -222,14 +199,6 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
               </div>
               <FieldNote>{textUnder(errors, "round.bot_steps")}</FieldNote>
             </EditorGroup>
-            <Field label={t("staff.problem.start_posture")} error={startError}>
-              <Select value={startName} options={startOptions} bad={Boolean(startError)}
-                onValue={(name) => {
-                  const picked = ownPostures.find((posture) => posture.name === name);
-                  const kept = draft.start_posture?.name === name ? draft.start_posture : null;
-                  change({ start_posture: picked ? postureInline(picked) : kept, round: { ...draft.round, posture: picked || kept || !name ? null : name } });
-                }} />
-            </Field>
             <Field label={t("staff.round.time_limit")} error={textUnder(errors, "round.time_limit_s")}>
               <WithUnit unit={t("staff.minutes")}>
                 <MinutesInput seconds={draft.round.time_limit_s} bad={bad("round.time_limit_s")}

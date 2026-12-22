@@ -13,7 +13,6 @@ export const topNav: NavEntry[] = [
   { href: to.access(), label: "nav.access", staff: false },
   { href: to.staffWargames(), label: "nav.staff.wargames", staff: true },
   { href: to.staffProblems(), label: "nav.staff.problems", staff: true },
-  { href: to.staffPostures(), label: "nav.staff.postures", staff: true },
   { href: to.staffUsers(), label: "nav.staff.users", staff: true },
   { href: to.staffRange(), label: "nav.staff.range", staff: true },
   { href: to.password(), label: "nav.password", staff: false },

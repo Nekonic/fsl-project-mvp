@@ -552,7 +552,7 @@ describe("problem editor wargames", () => {
 
   it("offers only wargames a version of which passed its check, and plays a saved problem from its own range", async () => {
     serve((method, url) => {
-      if (url.startsWith("/api/staff/problems/12/")) return json({ problem: { id: 12, revision: 1, wargame: "w1", side: "defence", title: "Round", summary: "", body: "", published: false }, round: { posture: null, time_limit_s: 900, bot_steps: ["1"], missions: null }, start_posture: null });
+      if (url.startsWith("/api/staff/problems/12/")) return json({ problem: { id: 12, revision: 1, wargame: "w1", side: "defence", title: "Round", summary: "", body: "", published: false }, round: { time_limit_s: 900, bot_steps: ["1"], missions: null }, start_posture: null });
       if (url === "/api/allocations/" && method === "POST") return json({ allocation: 77 }, 201);
       return undefined;
     });
@@ -567,7 +567,7 @@ describe("problem editor wargames", () => {
 
   it("plays from the open range of the problem's wargame instead of opening another", async () => {
     const sent = serve((method, url) => {
-      if (url.startsWith("/api/staff/problems/12/")) return json({ problem: { id: 12, revision: 1, wargame: "w1", side: "defence", title: "Round", summary: "", body: "", published: false }, round: { posture: null, time_limit_s: 900, bot_steps: ["1"], missions: null }, start_posture: null });
+      if (url.startsWith("/api/staff/problems/12/")) return json({ problem: { id: 12, revision: 1, wargame: "w1", side: "defence", title: "Round", summary: "", body: "", published: false }, round: { time_limit_s: 900, bot_steps: ["1"], missions: null }, start_posture: null });
       if (url === "/api/allocations/" && method === "GET") return json([
         { allocation: 65, wargame: "w2", slot: 1, ready: true, objective_fallen: false, opened: SAVED, expires_at: "2099-01-01T00:00:00Z", closed: null, closed_reason: "" },
         { allocation: 66, wargame: "w1", slot: 2, ready: false, objective_fallen: false, opened: SAVED, expires_at: "2099-01-01T00:00:00Z", closed: null, closed_reason: "" },

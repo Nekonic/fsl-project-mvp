@@ -18,8 +18,6 @@ content_urls = [
     path("staff/problems/import/", content.Import.as_view()),
     path("staff/problems/<int:problem_id>/", content.StaffProblem.as_view()),
     path("staff/problems/<int:problem_id>/export/", content.Export.as_view()),
-    path("staff/postures/", content.Postures.as_view()),
-    path("staff/postures/<int:posture_id>/", content.OnePosture.as_view()),
     path("staff/wargames/", content.Wargames.as_view()),
     path("staff/wargames/import/", content.WargameImport.as_view()),
     path("staff/wargames/<str:wargame_id>/", content.OneWargame.as_view()),

@@ -18,17 +18,14 @@ class MissionStep(serializers.Serializer):
 
 
 class RoundSetup(serializers.Serializer):
-    posture = serializers.CharField(allow_null=True, required=False)
     time_limit_s = serializers.IntegerField(allow_null=True, required=False)
     bot_steps = serializers.ListField(child=serializers.CharField(), required=False)
     missions = MissionStep(many=True, allow_null=True, required=False)
 
 
-class InlinePosture(serializers.Serializer):
-    name = serializers.CharField()
+class StartPosture(serializers.Serializer):
     suricata_rules = serializers.CharField(allow_blank=True, default="")
     waf_files = serializers.DictField(child=serializers.CharField(allow_blank=True, trim_whitespace=False))
-    revision = serializers.IntegerField(required=False)
 
 
 class ProblemFields(serializers.Serializer):
@@ -50,7 +47,7 @@ class StoredProblemFields(ProblemFields):
 class Document(serializers.Serializer):
     problem = ProblemFields()
     round = RoundSetup(allow_null=True, required=False)
-    start_posture = InlinePosture(allow_null=True, required=False)
+    start_posture = StartPosture(allow_null=True, required=False)
 
 
 class StoredDocument(Document):
@@ -69,19 +66,6 @@ class StaffProblem(serializers.Serializer):
     published = serializers.BooleanField()
     revision = serializers.IntegerField()
     updated = serializers.DateTimeField()
-
-
-class Posture(serializers.Serializer):
-    id = serializers.IntegerField(read_only=True)
-    wargame = serializers.CharField(source="wargame_id")
-    name = serializers.CharField()
-    suricata_rules = serializers.CharField(allow_blank=True, default="")
-    waf_files = serializers.DictField(child=serializers.CharField(allow_blank=True, trim_whitespace=False))
-    revision = serializers.IntegerField(read_only=True)
-
-
-class RevisedPosture(Posture):
-    base_revision = serializers.IntegerField(write_only=True)
 
 
 class WargameFields(serializers.Serializer):

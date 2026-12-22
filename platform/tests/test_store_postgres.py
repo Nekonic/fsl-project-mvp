@@ -14,6 +14,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.test_problem_settings_migration import every_problem_keeps_the_settings_its_rounds_started_with
+
 ROOT = Path(__file__).resolve().parents[2]
 PLATFORM = ROOT / "platform"
 PASSWORD = "store-test"
@@ -218,6 +220,15 @@ def test_the_migrations_drop_a_running_bot_vs_bot_round_with_its_rows_on_postgre
     assert psql(name, "SELECT count(*) FROM training_round", database) == "0"
     assert psql(name, "SELECT count(*) FROM telemetry_detection", database) == "0"
     assert psql(name, "SELECT to_regclass('training_botbaseline') IS NULL", database) == "t"
+
+
+def test_a_problem_holds_the_settings_its_rounds_started_with_on_postgresql(store):
+    name, port = store
+    environ = {key: value for key, value in os.environ.items() if not key.startswith("CR_DB_")}
+
+    every_problem_keeps_the_settings_its_rounds_started_with(
+        {**environ, "CR_DB_HOST": "127.0.0.1", "CR_DB_PORT": port, "CR_DB_NAME": fresh_database(name),
+         "CR_DB_PASSWORD": PASSWORD, "DJANGO_SETTINGS_MODULE": "cr.settings"})
 
 
 TIMER_WORKS_ACROSS_A_DROPPED_CONNECTION = """

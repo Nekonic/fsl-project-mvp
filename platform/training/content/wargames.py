@@ -17,7 +17,7 @@ from cr import errors
 from cr.config import SITE_PORTS, WARGAME_ID, in_number_order, numbered, site_name
 from domain.wargames import export_errors
 from training.content import catalog
-from training.models import Allocation, Posture, Problem, RoundRecord, Wargame, WargameVersion
+from training.models import Allocation, Problem, RoundRecord, Wargame, WargameVersion
 
 UNCHECKED, PASSED, FAILED = "unchecked", "passed", "failed"
 CHECK = "check"
@@ -198,7 +198,6 @@ def ever_used(found: Wargame) -> bool:
 
 def removed(found: Wargame) -> None:
     Allocation.objects.filter(wargame=found, purpose__in=BUILT_FROM_A_VERSION).delete()
-    Posture.objects.filter(wargame=found).delete()
     found.delete()
 
 

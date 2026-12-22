@@ -5,7 +5,6 @@ import { errorLine, t } from "../../strings";
 import { botStepLabel, built, draftOf, fieldName, minutesOf, secondsOf } from "./document";
 import { ProblemEditor } from "./ProblemEditor";
 import { importRefusal, ImportErrors } from "./ProblemImport";
-import { leftByAcceptance, leftByTests } from "./PostureList";
 
 function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -13,7 +12,7 @@ function json(body: unknown): Response {
 
 const STORED = {
   problem: { id: 12, revision: 3, wargame: "w1", side: "defence", title: "Placeholder round", summary: "", body: "", published: false },
-  round: { posture: null, time_limit_s: 900, bot_steps: ["1"], missions: null },
+  round: { time_limit_s: 900, bot_steps: ["1"], missions: null },
   start_posture: null,
 };
 
@@ -49,7 +48,6 @@ describe("problem editor field names", () => {
   it("names a field in Korean rather than by its document path", () => {
     expect(fieldName("problem.title")).toBe(t("staff.problem.title"));
     expect(fieldName("round.bot_steps[1]")).toBe(t("staff.field.nth", { field: t("staff.round.bot_steps"), n: 2 }));
-    expect(fieldName("round.posture")).toBe(t("staff.problem.start_posture"));
   });
 });
 
@@ -95,17 +93,16 @@ describe("every path a problem import can refuse", () => {
     ["problem.summary", t("staff.problem.summary")],
     ["problem.body", t("staff.problem.body")],
     ["problem.published", t("staff.publish")],
-    ["round.posture", t("staff.problem.start_posture")],
     ["round.missions", t("staff.round.missions")],
     ["round.time_limit_s", t("staff.round.time_limit")],
     ["round.bot_steps", t("staff.round.bot_steps")],
     ["round.bot_steps[0]", t("staff.field.nth", { field: t("staff.round.bot_steps"), n: 1 })],
-    ["start_posture.name", `${t("staff.problem.start_posture")} / ${t("staff.posture.name")}`],
     ["start_posture.suricata_rules", `${t("staff.problem.start_posture")} / ${t("pane.ids_rules")}`],
     ["start_posture.waf_files", `${t("staff.problem.start_posture")} / ${t("pane.waf")}`],
     ["colour", `${t("staff.field.document")} / colour`],
     ["problem.colour", `${t("staff.field.problem")} / colour`],
     ["round.speed", `${t("staff.round.title")} / speed`],
+    ["round.posture", `${t("staff.round.title")} / posture`],
     ["start_posture.owner", `${t("staff.problem.start_posture")} / owner`],
   ];
 
@@ -116,7 +113,6 @@ describe("every path a problem import can refuse", () => {
   it("never repeats the field's name in the message of an unknown value", () => {
     const repeated: Array<[string, string, string]> = [
       ["problem.wargame", "unknown_wargame", "워게임"],
-      ["round.posture", "unknown_posture", "WAF와 IDS 설정"],
       ["round.bot_steps[0]", "unknown_step", "Agent 난이도"],
     ];
     for (const [path, code, noun] of repeated) {
@@ -176,47 +172,6 @@ describe("ProblemEditor", () => {
     fireEvent.click(buttonNamed(page.container, t("staff.save")));
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.save_errors_title")));
     expect([...page.container.querySelectorAll("button")].map((button) => button.textContent)).not.toContain("검사");
-  });
-
-  it("refreshes only the start defence setting when it changed since it was read, keeping the problem's edits", async () => {
-    const sent: Array<Record<string, any>> = [];
-    const start = { name: "baseline", suricata_rules: "", waf_files: {}, revision: 1 };
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url === "/api/staff/problems/12/" && init?.method === "PUT") {
-        const body = JSON.parse(String(init.body));
-        sent.push(body);
-        return body.start_posture.revision === 1
-          ? new Response(JSON.stringify({ errors: [{ path: "start_posture", code: "stale_revision", params: { current_revision: 2 } }] }),
-            { status: 409, headers: { "Content-Type": "application/json" } })
-          : json({ ...STORED, problem: { ...STORED.problem, ...body.problem, revision: 4 }, start_posture: body.start_posture });
-      }
-      if (url.startsWith("/api/staff/problems/12/")) return json({ ...STORED, start_posture: start });
-      if (url.startsWith("/api/staff/postures/")) return json([{ id: 1, wargame: "w1", ...start, suricata_rules: "changed", revision: 2 }]);
-      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", name: "First wargame" }]);
-      if (url.startsWith("/api/bot-steps/")) return json([{ id: "1" }]);
-      return json([]);
-    }));
-    const page = await editor();
-    fireEvent.input(page.getByDisplayValue("Placeholder round"), { target: { value: "Retitled" } });
-    fireEvent.click(buttonNamed(page.container, t("staff.save")));
-
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.problem.posture_stale")));
-    expect(page.container.textContent).not.toContain(t("error.stale_revision"));
-    fireEvent.click(buttonNamed(page.container, t("common.reload")));
-    await vi.waitFor(() => expect(page.container.textContent).not.toContain(t("staff.problem.posture_stale")));
-    fireEvent.click(buttonNamed(page.container, t("staff.save")));
-    await vi.waitFor(() => expect(sent).toHaveLength(2));
-    expect(sent[1]!.problem.title).toBe("Retitled");
-    expect(sent[1]!.start_posture).toEqual({ name: "baseline", suricata_rules: "changed", waf_files: {}, revision: 2 });
-  });
-
-  it("shows the start defence setting once", async () => {
-    editorServer();
-    const page = await editor();
-    const labels = [...page.container.querySelectorAll(".field-label, .label")]
-      .filter((node) => node.textContent?.trim() === t("staff.problem.start_posture"));
-    expect(labels.length).toBe(1);
   });
 
   it("labels the bot step by the seat the bot takes and offers mission steps only with an attack seat", async () => {
@@ -353,19 +308,5 @@ describe("ProblemEditor", () => {
     window.dispatchEvent(new PopStateEvent("popstate"));
     expect(asked).toHaveBeenCalledWith(t("staff.unsaved"));
     expect(location.pathname).toBe("/staff/problems/12");
-  });
-});
-
-describe("PostureList", () => {
-  it("sets apart the postures the acceptance driver leaves behind", () => {
-    expect(leftByAcceptance({ name: "posture for Acceptance block everything w1" })).toBe(true);
-    expect(leftByAcceptance({ name: "w1 default" })).toBe(false);
-    expect(leftByAcceptance({ name: "Cloud check w1 방어 설정" })).toBe(true);
-    expect(leftByAcceptance({ name: "Live w2 bare address 방어 설정" })).toBe(true);
-    expect(leftByAcceptance({ name: "봇 라운드 w1 방어 설정" })).toBe(true);
-    expect(leftByTests("Acceptance pvp w1")).toBe(true);
-    expect(leftByTests("게이트2 r10 새 문제 주소 점검")).toBe(true);
-    expect(leftByTests("r15 URL 점검")).toBe(true);
-    expect(leftByTests("커뮤니티 게시판 방어: Django SQL 인젝션 공격 대응")).toBe(false);
   });
 });

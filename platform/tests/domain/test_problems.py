@@ -9,7 +9,7 @@ CATALOG = {"w1": WargameCatalog(steps=frozenset({"1", "2", "3"}), takes_loot=Tru
 ROUND = {
     "problem": {"wargame": "w1", "side": "defence", "title": "Hold the site",
                 "summary": "s", "body": "b", "published": False},
-    "round": {"posture": None, "time_limit_s": None, "bot_steps": ["1"], "missions": None},
+    "round": {"time_limit_s": None, "bot_steps": ["1"], "missions": None},
 }
 
 MISSION = [{"key": "step-1", "name": "Find the login", "check": "request /accounts/login/"}]
@@ -44,6 +44,7 @@ def test_the_document_must_carry_a_problem():
     (lambda d: d["round"].update(hp={"budget": 100}), ("round.hp", "unknown_field")),
     (lambda d: d["round"].update(matchups=["def_vs_bot"]), ("round.matchups", "unknown_field")),
     (lambda d: d["round"].update(objectives=["db-dump"]), ("round.objectives", "unknown_field")),
+    (lambda d: d["round"].update(posture="start"), ("round.posture", "unknown_field")),
     (lambda d: d["round"].update(time_limit_s=-1), ("round.time_limit_s", "not_a_positive_integer")),
     (lambda d: d["round"].update(bot_steps=["9"]), ("round.bot_steps[0]", "unknown_step")),
     (lambda d: d["round"].update(bot_steps="1"), ("round.bot_steps", "not_a_text_list")),
@@ -107,7 +108,7 @@ def test_every_closed_set_error_names_the_values_it_allows():
 
     assert choices(doc) == {
         "problem.colour": ("wargame", "side", "title", "summary", "body", "published"),
-        "round.speed": ("posture", "time_limit_s", "bot_steps", "missions"),
+        "round.speed": ("time_limit_s", "bot_steps", "missions"),
         "round.bot_steps[0]": ("1", "2", "3"),
     }
 

@@ -34,7 +34,6 @@ export const to = {
   staffProblem: (id: number) => `/staff/problems/${id}`,
   staffWargames: () => "/staff/wargames",
   staffWargame: (id: string) => `/staff/wargames/${id}`,
-  staffPostures: () => "/staff/postures",
   staffUsers: () => "/staff/users",
   staffRange: () => "/staff/range",
 };

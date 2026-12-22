@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionContext } from "../../api/hooks";
 import { t } from "../../strings";
-import { Postures } from "./Postures";
 import { Problems } from "./Problems";
 import { FakeEventSource, sayOn } from "../../testing/fakeEventSource";
 import { Range } from "./Range";
@@ -223,100 +222,6 @@ describe("Wargames", () => {
     await vi.waitFor(() => expect(page.container.querySelector(".error-list")).not.toBeNull());
     expect(page.container.querySelector(".error-list")!.textContent)
       .toBe(`${t("staff.field.nth", { field: t("staff.wargame.objectives"), n: 1 })} ${t("error.not_a_key")}`);
-  });
-});
-
-describe("Postures", () => {
-  const FILES = ["/etc/crs/crs-setup.conf", "/etc/crs/rules/before-crs.conf", "/etc/defence/http.conf"];
-  const RULE = "alert http any any -> any any (msg:\"probe\"; sid:1;)";
-  const stored = [
-    { id: 1, wargame: "w1", name: "baseline", suricata_rules: `${RULE}\n${RULE}`, waf_files: { "/etc/crs/crs-setup.conf": "one\ntwo\n" } },
-    { id: 2, wargame: "w1", name: "stock", suricata_rules: "", waf_files: {} },
-    { id: 3, wargame: "w1", name: "posture for Acceptance w1", suricata_rules: "", waf_files: {} },
-  ];
-
-  function serve(): void {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/staff/wargames/") return json([{ id: "w1", name: "First wargame", title: "Brief title", waf_files: FILES, objectives: [] }]);
-      if (url === "/api/staff/postures/") return json(stored);
-      const one = new RegExp("^/api/staff/postures/(\\d+)/$").exec(url);
-      if (one) return json(stored.find((posture) => posture.id === Number(one[1])));
-      return new Promise<Response>(() => undefined);
-    }));
-  }
-
-  function at(path: string) {
-    history.replaceState(null, "", path);
-    return render(<Postures params={{}} />);
-  }
-
-  afterEach(() => history.replaceState(null, "", "/"));
-
-  it("lists every kept posture across the page with its IDS rule count and changed WAF files, under its 추가 button alone", async () => {
-    serve();
-    const page = at("/staff/postures");
-    await vi.waitFor(() => expect(page.container.querySelectorAll("tbody tr")).toHaveLength(2));
-    const rows = [...page.container.querySelectorAll("tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
-    expect(rows).toEqual([
-      ["baseline", "w1 First wargame", "2", "crs-setup.conf"],
-      ["stock", "w1 First wargame", "", ""],
-    ]);
-    expect(page.container.querySelector("section")!.textContent).toBe(t("staff.postures.new"));
-    expect(page.container.querySelector("h1, h2.section-title-lg")).toBeNull();
-    expect(page.container.querySelector(".split")).toBeNull();
-  });
-
-  it("opens one posture across the page with its fields first, every WAF file listed, and save at the end", async () => {
-    serve();
-    const page = at("/staff/postures?id=1");
-    expect([...page.container.querySelectorAll(".topnav-crumbs span, .topnav-crumbs a")].every((crumb) => crumb.textContent?.trim())).toBe(true);
-    await vi.waitFor(() => expect(page.container.querySelectorAll(".file-choice")).toHaveLength(3));
-    const names = [...page.container.querySelectorAll(".file-choice")].map((choice) => choice.textContent);
-    expect(names).toEqual(["crs-setup.conf", "before-crs.conf", "http.conf"]);
-    expect(page.container.querySelector(".editor-head")).toBeNull();
-    expect(page.container.querySelectorAll(".editor-band .badge")).toHaveLength(0);
-    const name = page.container.querySelector("input")!;
-    const save = [...page.container.querySelectorAll("button")].find((button) => button.textContent === t("staff.save"))!;
-    const list = page.container.querySelector(".file-choices")!;
-    expect(name.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(list.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(page.container.querySelector(".topnav-crumbs [aria-current]")!.textContent).toBe("baseline");
-    fireEvent.click(page.container.querySelectorAll(".file-choice")[2]!);
-    expect(page.container.textContent).toContain("/etc/defence/http.conf");
-  });
-
-  it("saves with the revision it read and shows a stale revision with a reload", async () => {
-    const sent: { method: string; body: unknown }[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (init?.method === "PUT") {
-        sent.push({ method: "PUT", body: JSON.parse(String(init.body)) });
-        return new Response(JSON.stringify({ errors: [{ path: "", code: "stale_revision", params: { current_revision: 4 } }] }),
-          { status: 409, headers: { "Content-Type": "application/json" } });
-      }
-      if (url === "/api/staff/wargames/") return json([{ id: "w1", title: "Brief title", waf_files: FILES, objectives: [] }]);
-      if (url === "/api/auth/csrf/") return json({});
-      if (url === "/api/staff/postures/1/") return json({ ...stored[0], revision: 3 });
-      return new Promise<Response>(() => undefined);
-    }));
-    const page = at("/staff/postures?id=1");
-    await vi.waitFor(() => expect(page.container.querySelector("input")!.value).toBe("baseline"));
-    fireEvent.input(page.container.querySelector("input")!, { target: { value: "baseline 2" } });
-    fireEvent.click([...page.container.querySelectorAll("button")].find((button) => button.textContent === t("staff.save"))!);
-
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.posture.stale")));
-    expect((sent[0]!.body as { base_revision: number }).base_revision).toBe(3);
-    expect([...page.container.querySelectorAll("button")].filter((button) => button.textContent === t("common.reload"))).toHaveLength(1);
-  });
-
-  it("starts a copy with the source's rules and files and an empty name", async () => {
-    serve();
-    const page = at("/staff/postures?id=new&from=1");
-    await vi.waitFor(() => expect(page.container.querySelector("textarea")?.value).toBe(`${RULE}\n${RULE}`));
-    expect(page.container.querySelector("input")!.value).toBe("");
-    expect(page.container.textContent).toContain(t("staff.posture.new_title"));
-    expect(page.container.textContent).toContain(t("staff.posture.unsaved"));
   });
 });
 

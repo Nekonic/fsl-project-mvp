@@ -10,18 +10,17 @@ def stored(as_staff, document):
     return answer.json()["problem"]["id"]
 
 
-def test_a_snapshot_freezes_the_problem_with_its_revision_posture_and_benign_cases(source, as_staff):
+def test_a_snapshot_freezes_the_problem_with_its_revision_settings_and_benign_cases(source, as_staff):
     problem_id = stored(as_staff, factories.round_problem())
 
     frozen = service.snapshot(service.problem(problem_id))
 
     assert frozen["problem"]["revision"] == 1
     assert frozen["wargame"]["public_url"] == "https://w1.range.fsl.aps.or.kr"
-    assert frozen["round"]["posture"] == {"name": "placeholder start", "suricata_rules": "",
-                                          "waf_files": factories.WAF_FILES}
+    assert frozen["start_posture"] == {"suricata_rules": "", "waf_files": factories.WAF_FILES}
     assert (frozen["round"]["limit_floor_rpm"], frozen["round"]["limit_floor_burst"]) == (90, 4)
     assert frozen["round"]["matchups"] == ["def_vs_bot"]
-    assert set(frozen["round"]) == {"posture", "time_limit_s", "bot_steps", "missions", "matchups", "benign_cases",
+    assert set(frozen["round"]) == {"time_limit_s", "bot_steps", "missions", "matchups", "benign_cases",
                                     "limit_floor_rpm", "limit_floor_burst"}
     assert "board-normal-search-with-apostrophe" in frozen["round"]["benign_cases"]
     assert not any(name.startswith("board-sqli") for name in frozen["round"]["benign_cases"])

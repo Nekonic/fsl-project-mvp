@@ -305,9 +305,9 @@ def test_writes_before_the_round_started_are_refused(as_defender, w1_round):
 
 
 def test_the_round_start_posture_is_applied_to_both_engines(w1_round, cyber_range):
-    w1_round.snapshot["round"]["posture"] = {"name": "start", "suricata_rules": SEARCH_RULE,
-                                                "waf_files": {HTTP: "limit_req_zone $binary_remote_addr "
-                                                                    "zone=ip:10m rate=5r/s;\n"}}
+    w1_round.snapshot["start_posture"] = {
+        "suricata_rules": SEARCH_RULE,
+        "waf_files": {HTTP: "limit_req_zone $binary_remote_addr zone=ip:10m rate=5r/s;\n"}}
     w1_round.save()
 
     service.apply_posture(w1_round)
@@ -319,7 +319,7 @@ def test_the_round_start_posture_is_applied_to_both_engines(w1_round, cyber_rang
 
 
 def test_a_start_posture_with_no_waf_files_starts_the_stock_files_in_detection_only(w1_round, cyber_range):
-    w1_round.snapshot["round"]["posture"] = {"name": "start", "suricata_rules": "", "waf_files": {}}
+    w1_round.snapshot["start_posture"] = {"suricata_rules": "", "waf_files": {}}
     w1_round.save()
     cyber_range.gateway.files[HTTP] = "deny 192.0.2.1;\n"
     cyber_range.gateway.files[SETUP] = cyber_range.gateway.stock_setup + "SecRuleEngine On\n"
@@ -349,7 +349,7 @@ def test_a_new_round_on_the_same_allocation_starts_from_the_baseline_not_the_las
 
 
 def test_a_posture_naming_some_waf_files_starts_the_rest_from_stock(w1_round, cyber_range):
-    w1_round.snapshot["round"]["posture"] = {"name": "start", "waf_files": {HTTP: "deny 192.0.2.7;\n"}}
+    w1_round.snapshot["start_posture"] = {"waf_files": {HTTP: "deny 192.0.2.7;\n"}}
     w1_round.save()
     cyber_range.gateway.files[SERVER_CONF] = "location /search/ { deny all; }\n"
 

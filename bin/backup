@@ -95,7 +95,6 @@ TABLES = (
     ("wargames", "training_wargame"),
     ("wargame versions", "training_wargameversion"),
     ("problems", "training_problem"),
-    ("postures", "training_posture"),
 )
 
 IN_STORE = '-X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'

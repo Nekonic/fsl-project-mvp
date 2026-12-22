@@ -5,7 +5,6 @@ import { SessionContext } from "../api/hooks";
 import { t } from "../strings";
 import { Access } from "./Access";
 import { Records } from "./Records";
-import { Postures } from "./staff/Postures";
 import { Problems } from "./staff/Problems";
 import { Range } from "./staff/Range";
 import { Users } from "./staff/Users";
@@ -26,7 +25,6 @@ afterEach(() => {
 const PAGES: Array<[string, ComponentType<PageProps>, string, string[]]> = [
   ["users", Users, "/staff/users", []],
   ["problems", Problems, "/staff/problems", ["staff.import", "staff.problems.new"]],
-  ["postures", Postures, "/staff/postures", ["staff.postures.new"]],
   ["range", Range, "/staff/range", []],
   ["records", Records, "/records", []],
   ["access", Access, "/access", []],

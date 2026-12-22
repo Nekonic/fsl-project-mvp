@@ -10,13 +10,12 @@ from domain.types import FieldError
 
 PROBLEM_FIELDS = ("wargame", "side", "title", "summary", "body", "published")
 STORED_STAMPS = ("id", "revision", "author", "updated")
-ROUND_FIELDS = ("posture", "time_limit_s", "bot_steps", "missions")
+ROUND_FIELDS = ("time_limit_s", "bot_steps", "missions")
 ATTACK_SEATS = frozenset({Side.ATTACK, Side.BOTH})
 SEAT_OF_ONE_MATCHUP = {Matchup.ATK_VS_BOT.value: Side.ATTACK.value, Matchup.DEF_VS_BOT.value: Side.DEFENCE.value}
 TITLE_MAX = 200
 SUMMARY_MAX = 60
 BODY_MAX = 500
-POSTURE_NAME_MAX = 100
 TEXT_FIELDS = ("title", "summary", "body")
 TEXT_MAX = {"summary": SUMMARY_MAX, "body": BODY_MAX}
 SCREEN_WORDS = (

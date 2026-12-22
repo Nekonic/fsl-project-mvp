@@ -5,7 +5,12 @@ import { ErrorNotice, Loading, PickList } from "../../ui";
 import { rememberWargames, wargameName } from "../../wargame";
 import { grouped } from "./document";
 import { t, tFor } from "../../strings";
-import { leftByTests } from "./PostureList";
+
+const LEFT_BY_TESTS = /^(Cloud check |Live |Acceptance |봇 라운드 |게이트2 r\d+ |r\d+ )/;
+
+export function leftByTests(title: string): boolean {
+  return LEFT_BY_TESTS.test(title);
+}
 
 export interface ProblemListProps {
   current: number | null;

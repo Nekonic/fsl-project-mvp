@@ -351,7 +351,7 @@ def record_live_ids(found: Round, source: str, live: str | None = None,
 
 def apply_posture(found: Round) -> None:
     ruletest.forget_passed(wired(found))
-    posture = (found.snapshot.get("round") or {}).get("posture") or found.snapshot.get("start_posture") or {}
+    posture = found.snapshot.get("start_posture") or {}
     if posture.get("suricata_rules"):
         apply_ids(found, posture["suricata_rules"], version_of(found, ENGINE_IDS), source=SETUP)
     else:
