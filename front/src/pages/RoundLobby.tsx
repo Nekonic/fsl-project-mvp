@@ -52,7 +52,7 @@ export function seatOfUser(line: RoundLine, username: string | undefined): Side 
   return seatsOfUser(line, username)[0];
 }
 
-export function seatsOfUser(line: RoundLine, username: string | undefined): Side[] {
+function seatsOfUser(line: RoundLine, username: string | undefined): Side[] {
   if (!username) return [];
   return line.players.filter((player) => player.client !== "bot" && player.username === username).map((player) => player.side);
 }
@@ -71,7 +71,7 @@ interface PlayerCellProps {
   onJoin: (round: number, side: Side) => void;
 }
 
-export function openSeat(line: RoundLine): boolean {
+function openSeat(line: RoundLine): boolean {
   return line.players.some((player) => player.client === "human" && player.username === null);
 }
 
@@ -465,7 +465,6 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
     const username = choice.edited ? choice.username : (choice.username || fallback);
     return { ...choice, kind: username ? "user" : "open", step, username };
   };
-  const unended = allocation.rounds.some((line) => line.phase !== "ended");
   const closed = allocation.closed !== null;
   const errors = fieldErrors(create.error);
 
@@ -489,7 +488,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
   };
   const stepless = SIDES.some((side) => seats[side].kind === "bot" && !seats[side].step);
   const fallen = allocation.objective_fallen;
-  const blocked = closed || !allocation.ready || unended || fallen || (!pvp && !chosen) || stepless;
+  const blocked = closed || !allocation.ready || fallen || (!pvp && !chosen) || stepless;
 
   const submit = async () => {
     if (blocked) return;

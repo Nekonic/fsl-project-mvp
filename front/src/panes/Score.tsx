@@ -14,7 +14,7 @@ import type { PaneProps, Side } from "./types";
 
 type ScoreShown = Schemas["Score"];
 
-export function objectiveLossLabel(objective: { state: "kept" | "lost"; penalty?: boolean }): string | null {
+function objectiveLossLabel(objective: { state: "kept" | "lost"; penalty?: boolean }): string | null {
   if (objective.state !== "lost") return null;
   return t(objective.penalty ? "objective.lost_by_penalty" : "objective.lost");
 }
@@ -82,7 +82,7 @@ function Objectives({ score }: { score: ScoreShown }) {
   );
 }
 
-export function spentText(origin: Pick<OriginActivity, "spent_at" | "spent_by">): string {
+function spentText(origin: Pick<OriginActivity, "spent_at" | "spent_by">): string {
   if (!origin.spent_at) return "";
   const by = origin.spent_by === "player" ? t("result.spent_by.player") : origin.spent_by ?? "";
   return [clock(origin.spent_at), by].filter(Boolean).join(" ");
@@ -133,7 +133,7 @@ export function secondsToJudge(judgeAt: string | null | undefined, now: number):
   return Math.max(0, Math.ceil((at - now) / 1000));
 }
 
-export function judgeWaitText(judgeAt: string | null | undefined, now: number): string {
+function judgeWaitText(judgeAt: string | null | undefined, now: number): string {
   const left = secondsToJudge(judgeAt, now);
   if (left === null) return t("score.pending");
   if (left > 0) return t("score.judge_in", { seconds: left });
@@ -151,7 +151,7 @@ export function useJudgeLine(judgeAt: string | null | undefined, asked = true): 
   return secondsToJudge(judgeAt, serverNow()) === 0 ? null : judgeWaitText(judgeAt, serverNow());
 }
 
-export function JudgeWait({ judgeAt }: { judgeAt?: string | null }) {
+function JudgeWait({ judgeAt }: { judgeAt?: string | null }) {
   const [, setTicks] = useState(0);
   useEffect(() => {
     if (!judgeAt) return undefined;

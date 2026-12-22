@@ -101,7 +101,7 @@ export function wargameDraftOf(stored: StoredWargame): WargameDraft {
   };
 }
 
-export function judgeFilesOf(objectives: Objective[]): string[] {
+function judgeFilesOf(objectives: Objective[]): string[] {
   const used = new Set(objectives.map((objective) => JUDGE_FILE[objective.judge]).filter(Boolean));
   return JUDGE_FILES.filter((file) => used.has(file));
 }

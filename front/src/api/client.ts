@@ -68,7 +68,7 @@ export class ApiError extends Error {
 }
 
 export const REQUEST_TIMEOUT_MS = 90_000;
-export const CSRF_COOKIE = "cr_csrf";
+const CSRF_COOKIE = "cr_csrf";
 export const CSRF_HEADER = "X-CSRFToken";
 
 type SignedOutListener = () => void;
@@ -111,7 +111,7 @@ export function urlOf(path: string, params?: unknown, query?: unknown): string {
 
 let csrfRenewal: Promise<void> | null = null;
 
-export function renewCsrf(): Promise<void> {
+function renewCsrf(): Promise<void> {
   if (!csrfRenewal) {
     const timeout = new AbortController();
     const timer = setTimeout(() => timeout.abort(), REQUEST_TIMEOUT_MS);

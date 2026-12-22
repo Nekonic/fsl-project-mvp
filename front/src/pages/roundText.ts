@@ -27,7 +27,7 @@ export interface EndedLine {
   ended_by_role?: string;
 }
 
-export function endedByText(line: EndedLine): string {
+function endedByText(line: EndedLine): string {
   return line.ended_by ? tFor("ended_by", line.ended_by_role || "none", { name: line.ended_by }, "ended_by.none") : "";
 }
 

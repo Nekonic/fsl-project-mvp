@@ -27,14 +27,14 @@ const ROUND_EVENTS = [ROUND_STARTING, "round.start_refused", "round.started", RO
 export const PAST_LIMIT_CHECK_EVERY_MS = 1_000;
 export const LAST_MINUTE_MS = 60_000;
 
-export function timeLeft(endsAt: string, now: number, started?: string | null): string {
+function timeLeft(endsAt: string, now: number, started?: string | null): string {
   const from = started ? Math.max(now, Date.parse(started)) : now;
   const seconds = Math.max(0, Math.ceil((Date.parse(endsAt) - from) / 1000));
   const minutes = Math.floor(seconds / 60);
   return `${String(minutes).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-export function inLastMinute(endsAt: string | null | undefined, now: number): boolean {
+function inLastMinute(endsAt: string | null | undefined, now: number): boolean {
   if (!endsAt) return false;
   const left = Date.parse(endsAt) - now;
   return left > 0 && left <= LAST_MINUTE_MS;
@@ -74,14 +74,14 @@ export function holdsOtherSeat(players: PlayerLine[] | undefined, side: Side, us
   return Boolean(username) && (players ?? []).some((player) => player.side === other && player.client === "human" && player.username === username);
 }
 
-export function opponentFacts(players: PlayerLine[], side: Side) {
+function opponentFacts(players: PlayerLine[], side: Side) {
   return players.filter((player) => player.side !== side)
     .map((player) => ({ label: t("round.opponent"), value: playerWho(player), mono: player.client !== "bot" && player.username !== null }));
 }
 
 const allocationsRead = new Set<number>();
 
-export function readAllocationAhead(allocation: number | null | undefined): Promise<void> {
+function readAllocationAhead(allocation: number | null | undefined): Promise<void> {
   if (!allocation || allocationsRead.has(allocation)) return Promise.resolve();
   allocationsRead.add(allocation);
   return api.get("/api/allocations/{allocation_id}/", { params: { allocation_id: allocation } })
@@ -119,12 +119,12 @@ export function readRoundAhead(round: number, again = false, side?: Side): Promi
     .finally(() => roundsRead.delete(round));
 }
 
-export function endFact(reason: string): Array<{ label: string; value: string }> {
+function endFact(reason: string): Array<{ label: string; value: string }> {
   const said = reason ? endedReason(reason, "") : "";
   return said ? [{ label: "", value: said }] : [];
 }
 
-export function startingSeconds(since: string | number, now: number): number {
+function startingSeconds(since: string | number, now: number): number {
   const from = typeof since === "number" ? since : Date.parse(since);
   return Math.max(0, Math.floor((now - from) / 1000));
 }
@@ -150,13 +150,13 @@ export function forgetRoundReads(): void {
   mostShown.clear();
 }
 
-export function startingFrom(round: number, since?: string | null): number | null {
+function startingFrom(round: number, since?: string | null): number | null {
   const told = since ? Date.parse(since) : Number.NaN;
   const known = [told, pressedAt.get(round) ?? Number.NaN].filter((value) => !Number.isNaN(value));
   return known.length ? Math.min(...known) : null;
 }
 
-export function shownStartingSeconds(round: number, since: string | null | undefined, now: number): number {
+function shownStartingSeconds(round: number, since: string | null | undefined, now: number): number {
   const from = startingFrom(round, since);
   const counted = from === null ? 0 : startingSeconds(from, now);
   const shown = Math.max(counted, mostShown.get(round) ?? 0);
@@ -185,7 +185,7 @@ const MISTAKE_EVENTS = ["defence.mistake", "round.ended"];
 
 const MISTAKE_HEARD = ["defence.mistake"];
 
-export function leftHeard(events: Array<{ body: Record<string, unknown> }>): number | undefined {
+function leftHeard(events: Array<{ body: Record<string, unknown> }>): number | undefined {
   const lefts = events.map((event) => event.body.left).filter((left): left is number => typeof left === "number");
   return lefts.length ? Math.min(...lefts) : undefined;
 }

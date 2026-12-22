@@ -14,17 +14,17 @@ const KIND_LABELS = {
   loot: "staff.round.mission.loot",
 } as const;
 
-export function checkParts(check: string): { kind: CheckKind; value: string } {
+function checkParts(check: string): { kind: CheckKind; value: string } {
   const [head = "", ...rest] = check.trim().split(" ");
   const kind = CHECK_KINDS.find((one) => one === head) ?? "request";
   return { kind, value: rest.join(" ").trim() };
 }
 
-export function checkText(kind: CheckKind, value: string): string {
+function checkText(kind: CheckKind, value: string): string {
   return kind === "loot" ? "loot" : `${kind} ${value.trim()}`;
 }
 
-export function freshKey(steps: MissionStep[]): string {
+function freshKey(steps: MissionStep[]): string {
   const taken = new Set(steps.map((step) => step.key));
   let number = steps.length + 1;
   while (taken.has(`step-${number}`)) number += 1;

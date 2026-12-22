@@ -38,7 +38,7 @@ function catalogueOf(wargames: Wargame[] | undefined, problems: Problem[] | unde
   };
 }
 
-export function mySides(line: RoundLine, username: string | undefined): Side[] {
+function mySides(line: RoundLine, username: string | undefined): Side[] {
   if (!username) return [];
   return line.players.filter((player) => player.client === "human" && player.username === username).map((player) => player.side);
 }
@@ -52,12 +52,12 @@ export function seatedNames(line: RoundLine): string {
     .map((player) => `${sideLabel(player.side)} ${player.username}`).join(", ");
 }
 
-export function heldRangeLine(range: HeldRange): string {
+function heldRangeLine(range: HeldRange): string {
   if (range.ended_rounds > 0) return t("home.held_range.ended", { count: range.ended_rounds });
   return (range.rounds ?? []).some((line) => line.phase !== "ended") ? "" : t("home.held_range");
 }
 
-export function heldRangeOf(error: ApiError | undefined): number | null {
+function heldRangeOf(error: ApiError | undefined): number | null {
   if (!error?.has("range_held")) return null;
   const held = Number(error.param("allocation"));
   return Number.isInteger(held) && held > 0 ? held : null;
@@ -164,7 +164,7 @@ async function rangeMadeFor(wargame: string): Promise<number | null> {
   }
 }
 
-export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
+function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
   const under = useRangeOpening();
   const opening = under?.key ?? null;
   const [openError, setOpenError] = useState<{ wargame: string; error: ApiError } | undefined>(undefined);
@@ -230,7 +230,7 @@ type RecordLine = Schemas["RecordLine"];
 
 export const HOME_PAST_RECORDS = 10;
 
-export function latestFirst(records: RecordLine[]): RecordLine[] {
+function latestFirst(records: RecordLine[]): RecordLine[] {
   return [...records].sort((one, other) => other.round_number - one.round_number);
 }
 

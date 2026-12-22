@@ -14,7 +14,7 @@ export interface Imported {
   problem: number | null;
 }
 
-export function importRefusal(read: Read): string | null {
+function importRefusal(read: Read): string | null {
   if (!read) return "not_a_problem_file";
   const { parsed } = read;
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return "not_a_problem_document";
@@ -60,7 +60,7 @@ export function useImports(onImported: (made: Imported) => void) {
   return { button, errors: refused && <ImportErrors errors={refused.errors} nameOf={refused.kind === "wargame" ? wargameFieldName : fieldName} /> };
 }
 
-export function ImportErrors({ errors, nameOf = fieldName }: { errors: ShownError[]; nameOf?: (path: string) => string }) {
+function ImportErrors({ errors, nameOf = fieldName }: { errors: ShownError[]; nameOf?: (path: string) => string }) {
   if (!errors.length) return null;
   return (
     <Notice tone="danger" title={t("staff.import_errors_title")}>

@@ -35,14 +35,14 @@ export function playerOf(line: RecordLine, side: "attack" | "defence"): string {
   return line[`${side}_player`] ?? "";
 }
 
-export function byEndDescending(lines: RecordLine[]): RecordLine[] {
+function byEndDescending(lines: RecordLine[]): RecordLine[] {
   const at = (line: RecordLine) => (line.ended ? Date.parse(line.ended) : Number.NEGATIVE_INFINITY);
   return [...lines].sort((one, two) => at(two) - at(one));
 }
 
 export const RECORDS_PER_PAGE = 50;
 
-export function pageOf(search: URLSearchParams): number {
+function pageOf(search: URLSearchParams): number {
   const asked = Number(search.get("page"));
   return Number.isInteger(asked) && asked > 1 ? asked : 1;
 }

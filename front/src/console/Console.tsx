@@ -26,7 +26,7 @@ export interface ConsoleProps {
 
 const TEAM = { attack: "side.attack.team", defence: "side.defence.team" } as const;
 
-export function railItems(rail: RailEntry[]): RailItem[] {
+function railItems(rail: RailEntry[]): RailItem[] {
   return rail.map((entry) => ({
     id: entry.pane, label: t(entry.label), icon: entry.icon, reserved: entry.reserved,
     group: entry.side ? { label: t(TEAM[entry.side]), side: entry.side } : undefined,

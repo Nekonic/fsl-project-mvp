@@ -9,23 +9,13 @@ import { PAST_LIMIT_CHECK_EVERY_MS } from "../console/RoundHeader";
 import { attackWritesOpen, useAttackState, type AttackState } from "./Origins";
 import type { PaneProps } from "./types";
 
-export interface LootSubmission {
+type CheckedRow = Schemas["LootRow"];
+
+interface LootSubmission {
   at: string;
   lost: boolean;
   objectives: string[];
-  matched?: number;
-  refused?: string | null;
-  blank?: number;
-  blankUsernames?: number;
-  rows?: LootRow[];
-  checked?: CheckedRow[];
-}
-
-export type CheckedRow = Schemas["LootRow"];
-
-export interface LootRow {
-  username: string;
-  hash: string;
+  rows: CheckedRow[];
 }
 
 const submitted = new Map<number, LootSubmission[]>();
@@ -60,47 +50,7 @@ function isPair(row: unknown): boolean {
   return typeof username === "string" && typeof (hash ?? password) === "string";
 }
 
-const CSV_USERNAME = ["username", "user_login"];
-const CSV_HASH = ["password", "user_pass", "hash"];
-
-function csvCells(line: string): string[] {
-  const cells: string[] = [];
-  let cell = "";
-  let quoted = false;
-  for (let at = 0; at < line.length; at += 1) {
-    const char = line[at];
-    if (quoted && char === '"' && line[at + 1] === '"') {
-      cell += '"';
-      at += 1;
-    } else if (char === '"') {
-      quoted = !quoted;
-    } else if (char === "," && !quoted) {
-      cells.push(cell.trim());
-      cell = "";
-    } else {
-      cell += char;
-    }
-  }
-  cells.push(cell.trim());
-  return cells;
-}
-
-export function csvLootOf(text: string): Array<{ username: string; password: string }> | undefined {
-  const [head, ...body] = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  if (head === undefined || !body.length) return undefined;
-  const header = csvCells(head).map((name) => name.toLowerCase());
-  const user = header.findIndex((name) => CSV_USERNAME.includes(name));
-  const hash = header.findIndex((name) => CSV_HASH.includes(name));
-  if (user < 0 || hash < 0) return undefined;
-  const rows = body.map(csvCells).flatMap((cells) => {
-    const username = cells[user];
-    const password = cells[hash];
-    return username && password ? [{ username, password }] : [];
-  });
-  return rows.length ? rows : undefined;
-}
-
-export function lootOf(text: string): unknown {
+function lootOf(text: string): unknown {
   let value: unknown;
   try {
     value = JSON.parse(text) as unknown;
@@ -112,30 +62,7 @@ export function lootOf(text: string): unknown {
   return undefined;
 }
 
-function rowOf(row: unknown): LootRow | null {
-  if (Array.isArray(row)) return row.length === 2 && typeof row[0] === "string" && typeof row[1] === "string" ? { username: row[0], hash: row[1] } : null;
-  if (!row || typeof row !== "object") return null;
-  const { username, hash, password } = row as Record<string, unknown>;
-  const digest = hash ?? password;
-  return typeof username === "string" && typeof digest === "string" ? { username, hash: digest } : null;
-}
-
-export function lootRows(value: unknown): LootRow[] {
-  if (typeof value === "string") return (csvLootOf(value) ?? []).map(({ username, password }) => ({ username, hash: password }));
-  if (Array.isArray(value)) return value.map(rowOf).filter((row): row is LootRow => row !== null);
-  if (value && typeof value === "object") {
-    return Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string").map(([username, hash]) => ({ username, hash }));
-  }
-  return [];
-}
-
-const BLANK_HASHES = new Set(["", "<blank>", "null", "none"]);
-
-export function isBlankHash(hash: string): boolean {
-  return BLANK_HASHES.has(hash.trim().toLowerCase());
-}
-
-function checkedLines(submission: LootSubmission, checked: CheckedRow[]): string[] {
+function checkedLines(checked: CheckedRow[]): string[] {
   const named = (verdict: CheckedRow["verdict"]) => checked.filter((row) => row.verdict === verdict);
   const blankNames = named("blank_username").length;
   const blankHashes = named("blank_hash");
@@ -148,52 +75,25 @@ function checkedLines(submission: LootSubmission, checked: CheckedRow[]): string
   if (unchecked) lines.push(t("loot.unchecked_count", { count: unchecked }));
   if (wrong.length) lines.push(matched ? t("loot.wrong_count", { count: wrong.length }) : t("loot.wrong_rows", { names: wrong.map((row) => row.username).join(", ") }));
   if (matched) lines.push(t("loot.already_lost", { matched }));
-  return lines.length ? lines : [noNewObjective(submission)];
+  return lines;
 }
 
-export function submissionLines(submission: LootSubmission): string[] {
-  if (submission.checked?.length) return checkedLines(submission, submission.checked);
-  if (submission.refused === "blank_usernames") return [blankUsernamesLine(submission)];
-  const rows = submission.rows ?? [];
-  if (!rows.length) return [noNewObjective(submission)];
-  const matched = submission.matched ?? 0;
-  const blank = rows.filter((row) => isBlankHash(row.hash));
-  const filled = rows.filter((row) => !isBlankHash(row.hash));
-  const wrong = filled.length - matched;
-  const lines: string[] = [];
-  if (blank.length) lines.push(t("loot.blank_rows", { names: blank.map((row) => row.username).join(", ") }));
-  if (wrong > 0) lines.push(matched ? t("loot.wrong_count", { count: wrong }) : t("loot.wrong_rows", { names: filled.map((row) => row.username).join(", ") }));
-  if (matched) lines.push(t("loot.already_lost", { matched }));
-  return lines.length ? lines : [noNewObjective(submission)];
-}
-
-export function fallenNames(said: { objective: { name: string } | null; objectives?: Array<{ name: string }> }): string[] {
+function fallenNames(said: { objective: { name: string } | null; objectives?: Array<{ name: string }> }): string[] {
   if (said.objectives?.length) return said.objectives.map((objective) => objective.name);
   return said.objective ? [said.objective.name] : [];
 }
 
-function blankUsernamesLine(submission: LootSubmission): string {
-  return t("loot.blank_usernames", { count: submission.blankUsernames ?? (submission.rows ?? []).filter((row) => !row.username.trim()).length });
-}
-
-export function noNewObjective(submission: LootSubmission): string {
-  if (submission.refused === "blank_usernames") return blankUsernamesLine(submission);
-  if (submission.refused === "blank_hashes") return t("loot.blank_hashes", { blank: submission.blank ?? 0 });
-  if (submission.refused === "no_match") return t("loot.no_match");
-  return submission.matched ? t("loot.already_lost", { matched: submission.matched }) : t("loot.no_match");
-}
-
-export function SubmissionRow({ submission }: { submission: LootSubmission }) {
+function SubmissionRow({ submission }: { submission: LootSubmission }) {
   return (
     <ListRow
       id={<Text mono>{clock(submission.at)}</Text>}
-      main={submission.lost ? <Text strong>{submission.objectives.join(", ")}</Text> : <Stack gap="sm">{submissionLines(submission).map((line) => <Text key={line}>{line}</Text>)}</Stack>}
+      main={submission.lost ? <Text strong>{submission.objectives.join(", ")}</Text> : <Stack gap="sm">{checkedLines(submission.rows).map((line) => <Text key={line}>{line}</Text>)}</Stack>}
       side={submission.lost ? <Text tone="danger" strong>{t("objective.lost")}</Text> : undefined}
     />
   );
 }
 
-export function lootClosedText(state: AttackState | undefined, now: number): string | null {
+function lootClosedText(state: AttackState | undefined, now: number): string | null {
   if (!state) return null;
   if (state.phase === "created" || state.phase === "starting") return t("loot.closed.not_started");
   if (state.phase === "ended") return null;
@@ -219,7 +119,7 @@ function LootForm({ round }: { round: number }) {
     if (value === undefined) return;
     const said = await loot.run({ params: { round_id: round }, body: { value } });
     if (!said) return;
-    remember(round, { at: new Date().toISOString(), lost: said.lost, objectives: fallenNames(said), matched: said.matched, refused: said.refused, blank: said.blank, blankUsernames: said.blank_usernames, rows: lootRows(value), checked: said.rows });
+    remember(round, { at: new Date().toISOString(), lost: said.lost, objectives: fallenNames(said), rows: said.rows ?? [] });
     if (said.lost) state.reload();
   };
 

@@ -92,7 +92,7 @@ interface Operation {
   send: () => Promise<unknown>;
 }
 
-export function doneText(done: Operation["id"], built: Fabric | undefined, refilling: number): string {
+function doneText(done: Operation["id"], built: Fabric | undefined, refilling: number): string {
   if (done === "fill") return refilling ? t("range.op_done.fill", { count: refilling }) : t("range.op_done.fill_none");
   return tFor("range.op_done", done === "fabric_build" && built?.clean ? "fabric_present" : done);
 }
