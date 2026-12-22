@@ -43,10 +43,11 @@ REFRESHED_SERVICES = "platform bots collector"
 REFRESHED_SETTINGS = ("CR_IMAGE_TAG", "CR_PUBLIC_URL", "CR_TRUSTED_PROXIES", "CR_BOT_RUNS_MAX")
 SECOND_STACK = "-b"
 MANAGEMENT_PORT = "cr-platform.mgmt"
+KNOWN_HOSTS = "/data/ssh/known_hosts"
 CARRIED_FILES = (
     ("/data/jump/ssh_host_ed25519_key", "root"),
     ("/data/jump/ssh_host_ed25519_key.pub", "root"),
-    ("/data/ssh/known_hosts", "cr"),
+    (KNOWN_HOSTS, "cr"),
     ("/data/secret-key", "cr"),
 )
 VENV_COMMAND = (
@@ -512,6 +513,13 @@ def carried_from_backup(store: Path | None) -> dict[str, bytes]:
             if member is not None:
                 kept[path] = member.read()
     return kept
+
+
+def carried_with(store: Path | None, standing: dict[str, bytes]) -> dict[str, bytes]:
+    beside = carried_from_backup(store)
+    if KNOWN_HOSTS in standing:
+        beside.pop(KNOWN_HOSTS, None)
+    return {**standing, **beside}
 
 
 def holds_store(old: Host) -> str | None:
@@ -1105,8 +1113,11 @@ def resume(cloud, environment: dict[str, str], address: str, sideload_pairs: lis
             if holding:
                 start_platform(host)
             keep_range_key(range_key, host if holding else None, first=not holding)
-            empty = not holding or back_up(host, cloud.backups_keep) is None
-            hand_over(host, cloud.signed_in.password, range_key, store_to_restore(None) if empty else None)
+            store = carried = None
+            if not holding or back_up(host, cloud.backups_keep) is None:
+                store = store_to_restore(None)
+                carried = carried_with(store, carried_files(host if holding else None))
+            hand_over(host, cloud.signed_in.password, range_key, store, carried=carried)
         warm_role_images(cloud)
         carry_range_settings(host, cloud)
     wait_for_api(address)
@@ -1234,7 +1245,7 @@ def rebuild(cloud, environment: dict[str, str], sideload_pairs: list[str] = ()) 
             stop_writers(quiet)
         try:
             store = store_to_restore(back_up(old, cloud.backups_keep) if holding else None)
-            carried = carried or carried_from_backup(store)
+            carried = carried_with(store, carried)
             floating = reserved_floating_ip(cloud.address)
             parameters = stack_arguments(cloud, floating=floating)
             made = beside(cloud.stack, current) if status is not None else current

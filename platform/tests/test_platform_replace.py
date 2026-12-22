@@ -576,6 +576,9 @@ def test_a_replace_stopped_from_outside_gives_the_old_platform_its_place_back(tm
 
 
 NOTHING_STORED = {name: held for name, held in SERVING.items() if name.startswith("opt/")}
+KEYS_MADE_ANEW = {"data/jump/ssh_host_ed25519_key": "a jump key made anew", "data/secret-key": "a secret made anew",
+                  "data/jump/ssh_host_ed25519_key.pub": "ssh-ed25519 BBBB jump\n"}
+MADE_ANEW = {**SERVING, **KEYS_MADE_ANEW, "data/ssh/known_hosts": "10.31.0.9 ssh-ed25519 BBBB\n"}
 
 
 @pytest.mark.parametrize("standing", [
@@ -583,9 +586,9 @@ NOTHING_STORED = {name: held for name, held in SERVING.items() if name.startswit
     {"status": "CREATE_FAILED", "files": FIRST_BOOT, "stored": False, "running": False},
     {"files": FIRST_BOOT, "stored": False, "running": False, "docker": False},
     {"files": NOTHING_STORED, "stored": False, "running": False},
-    {"files": SERVING},
+    {"files": MADE_ANEW},
 ], ids=["no-stack", "failed-stack", "no-docker", "no-container", "empty-store"])
-def test_a_platform_made_where_no_rounds_are_kept_gets_the_newest_backup_that_holds_some(world, standing):
+def test_a_platform_made_where_no_rounds_are_kept_gets_the_newest_backup_that_holds_some_with_its_own_keys(world, standing):
     if standing is not None:
         world.stand(**standing)
         world.troubles = {"empty store"} if standing.get("stored", True) else set()
@@ -598,7 +601,9 @@ def test_a_platform_made_where_no_rounds_are_kept_gets_the_newest_backup_that_ho
     [(name, new)] = world.vms.items()
     started = new.files("started")
     assert new.read("restored").endswith(newest) and world.stacks == {name: WHOLE}
-    assert {held: started.get(held) for held in CARRIED[1:]} == {held: SERVING[held] for held in CARRIED[1:]}
+    ranges = MADE_ANEW if standing and standing["files"] is MADE_ANEW else SERVING
+    assert {held: started.get(held) for held in CARRIED} == {
+        **{held: SERVING[held] for held in CARRIED}, "data/ssh/known_hosts": ranges["data/ssh/known_hosts"]}
     assert started["data/probes/w1.json"] == "the recorded probe" and started["opt/cr/openstack-password"] == PASSWORD
 
 
@@ -614,7 +619,7 @@ def test_the_first_up_of_a_project_makes_the_vm_its_keypair_and_a_range_key_and_
 
 
 def test_an_up_whose_hand_over_broke_before_its_store_was_in_place_is_finished_by_the_next_up(world):
-    vm = world.stand(files=FIRST_BOOT)
+    vm = world.stand(files={**FIRST_BOOT, **KEYS_MADE_ANEW})
     world.troubles = {"empty store"}
     newest = world.back_up("20261219T040000+0900", SERVING, "PGDMP the store backed up before the replace")
     vm.write("unrestorable")
@@ -624,7 +629,9 @@ def test_an_up_whose_hand_over_broke_before_its_store_was_in_place_is_finished_b
 
     world.cloud("up")
 
-    assert vm.read("restored").endswith(newest) and vm.files("started")["opt/cr/openstack-password"] == PASSWORD
+    started = vm.files("started")
+    assert vm.read("restored").endswith(newest) and started["opt/cr/openstack-password"] == PASSWORD
+    assert {held: started.get(held) for held in CARRIED} == {held: SERVING[held] for held in CARRIED}
 
 
 def test_a_hand_over_done_again_on_a_vm_that_holds_rounds_leaves_its_store_alone(world):
