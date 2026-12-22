@@ -299,9 +299,9 @@ FLOODS = {
 
 @pytest.mark.parametrize("flood", FLOODS.values(), ids=FLOODS)
 def test_reading_200_kb_a_defender_wrote_to_stall_the_reader_takes_under_a_second(flood):
-    started = time.monotonic()
+    started = time.process_time()
     crs.refusals({SERVER: flood}, WAF)
     found = crs.limits_below({HTTP: ZONE + flood, SERVER: "limit_req zone=perip burst=3;\n"}, 90, 4)
 
-    assert time.monotonic() - started < 1
+    assert time.process_time() - started < 1
     assert found == [crs.Limit("perip", 120, 3)]

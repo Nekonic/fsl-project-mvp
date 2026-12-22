@@ -93,12 +93,12 @@ def test_loot_that_holds_no_account_is_refused_by_what_it_is(value, code, reason
     pytest.param("|" + "-" * 65_533 + "x|", "loot_format", id="just under")])
 def test_a_paste_past_64_kib_is_refused_and_one_just_under_is_read_in_linear_time(value, code):
     found = started()
-    began = time.monotonic()
+    began = time.process_time()
 
     with pytest.raises(errors.Invalid) as refused:
         losses.submit_loot(found, value, at=AT)
 
-    assert refused.value.code == code and time.monotonic() - began < 1
+    assert refused.value.code == code and time.process_time() - began < 1
 
 
 def test_a_sqlmap_dump_of_a_hundred_accounts_is_taken_whole():
