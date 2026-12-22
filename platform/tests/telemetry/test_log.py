@@ -50,6 +50,7 @@ def test_each_viewer_reads_its_round_s_events_in_order_and_only_staff_whose_atta
 def test_a_page_says_whether_more_wait_and_the_next_goes_on_from_it_past_events_the_reader_did_not_ask_for(kinds):
     for version in range(5):
         rule_applied(version)
+        log.append(OTHER, "rule.applied", {"engine": "ids", "version": 9, "source": "console"}, player_side="defence")
         log.append(ROUND, "tool.started", {"run": version, "tool": "sqlmap"}, player_side="attack")
 
     first = log.after(ROUND, 0, DEFENDER, limit=3, kinds=kinds)

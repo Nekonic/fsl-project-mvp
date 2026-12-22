@@ -192,20 +192,23 @@ def test_a_reload_that_denies_every_origin_spends_them_then_and_ends_the_round_a
 
 
 def test_an_expiry_timer_closes_its_range_at_the_expiry_a_heartbeat_moved_and_not_while_a_check_keeps_it_open(
-        allocation, moved_to):
-    first, moved = allocation.expires_at, allocation.expires_at + timedelta(minutes=10)
-    Allocation.objects.filter(pk=allocation.pk).update(expires_at=moved)
+        allocation, make_user, moved_to):
+    held = allocations.open_allocation(make_user("second"), "w2")
+    first, moved = held.expires_at, held.expires_at + timedelta(minutes=10)
+    Allocation.objects.filter(pk=held.pk).update(expires_at=moved)
+    Allocation.objects.filter(pk=allocation.pk).update(expires_at=moved + timedelta(hours=1))
 
     moved_to(first + timedelta(seconds=1))
-    early = Allocation.objects.get(pk=allocation.pk).closed, armed(deadlines.expiry(allocation.pk))
-    with allocations.keeping_open(allocation):
+    early = Allocation.objects.get(pk=held.pk).closed, armed(deadlines.expiry(held.pk))
+    with allocations.keeping_open(held):
         moved_to(moved + timedelta(seconds=1))
-        kept_open = Allocation.objects.get(pk=allocation.pk).closed
+        kept_open = Allocation.objects.get(pk=held.pk).closed
     deadlines.timers.run_due()
-    allocation.refresh_from_db()
+    held.refresh_from_db()
 
     assert early == (None, moved.timestamp()) and kept_open is None
-    assert allocation.closed is not None and allocation.closed_reason == "allocation_expired"
+    assert held.closed is not None and held.closed_reason == "allocation_expired"
+    assert Allocation.objects.get(pk=allocation.pk).closed is None
 
 
 def test_closed_ranges_share_one_retention_timer_that_prunes_each_in_its_turn(allocation, make_user, moved_to):

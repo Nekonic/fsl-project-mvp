@@ -175,9 +175,12 @@ def pruned(*argv: str) -> str:
 
 
 def test_only_closed_allocations_past_the_retention_or_listed_by_hand_are_deleted_with_their_rounds(
-        running, beside, learner, other, settings):
+        cloud, running, beside, learner, other, settings, make_user):
+    cloud.slots = 3
     lifecycle.end_round(running, "ended_by_operator")
-    allocations.close_allocation(running.allocation)
+    returned = allocations.open_allocation(make_user("returned"), "w1")
+    for one in (running.allocation, returned):
+        allocations.close_allocation(one)
     held, listed = running.allocation_id, (str(running.allocation_id), str(beside.allocation_id))
     since = timedelta(minutes=settings.RETAIN_CLOSED_MINUTES)
     Allocation.objects.filter(pk=held).update(closed=timezone.now() - since + timedelta(minutes=1))
@@ -195,7 +198,7 @@ def test_only_closed_allocations_past_the_retention_or_listed_by_hand_are_delete
     finally:
         post_delete.disconnect(stored_late, sender=Round)
 
-    assert within_the_retention == "pruned 0 closed allocation(s)" and before == {held, beside.allocation_id}
+    assert within_the_retention == "pruned 0 closed allocation(s)" and before == {held, beside.allocation_id, returned.pk}
     assert named == f"would prune 1 closed allocation(s): [{held}]"
     assert by_the_retention == "pruned 1 closed allocation(s)" and pruned("--allocations", *listed) == (
         "pruned 0 closed allocation(s)")

@@ -5,6 +5,7 @@ from scoring import baseline as referee
 from scoring import losses
 from telemetry import edge_log
 from telemetry import events as log
+from tests import rounds
 from tests.scoring.targets import TRUTH, w1_target
 from training.attack import actions, missions
 from training.models import Round
@@ -44,11 +45,12 @@ def shown(press) -> dict[str, bool]:
     return {line["key"]: line["done"] for line in press("state/", method="get").json()["missions"]}
 
 
-def test_a_sandbox_round_ticks_each_step_the_attacker_s_own_trail_did_and_notes_it_once(press, sandbox, logged):
+def test_a_sandbox_round_ticks_each_step_the_attacker_s_own_trail_did_and_notes_it_once(press, sandbox, logged, make_user):
     for other in Round.objects.exclude(pk=sandbox.pk):
         log.append(other.pk, "command.run", {"command": "sqlmap -u x"}, player_side="attack")
         log.append(other.pk, "mission.done", {"key": "visit"}, player_side="attack")
-    assert shown(press) == dict.fromkeys(STEPS + OBJECTIVES, False)
+        actions.start_tool(other, rounds.playing(other, "attack", make_user(f"player-{other.pk}")), "nmap", ["-sV", "w1"])
+    assert actions.note_missions(sandbox) == 0 and shown(press) == dict.fromkeys(STEPS + OBJECTIVES, False)
     assert list(shown(press)) == STEPS + OBJECTIVES
 
     logged.append("/search/?q=x")

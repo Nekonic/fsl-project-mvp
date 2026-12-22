@@ -209,7 +209,8 @@ def test_a_deleted_wargame_no_round_used_goes_with_its_checks_and_gives_its_numb
     created(as_staff)
     created(as_staff)
     (probes / "w3" / "v1").mkdir(parents=True)
-    kept = [allocated("w4", "check"), allocated("w1", "try", timezone.now())]
+    kept = [allocated("w4", "check"), allocated("w1", "try", timezone.now()), allocated("w1", "round")]
+    RoundRecord.objects.create(round_number=901, wargame=rounds.problem("w1").wargame, matchup="pvp")
     for purpose in ("check", "try"):
         allocated("w3", purpose, timezone.now())
 

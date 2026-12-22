@@ -129,6 +129,7 @@ def test_a_save_that_changes_what_the_range_is_built_from_marks_it_outdated_and_
 def test_a_writing_range_stays_open_while_it_builds_or_is_tried_and_closes_after_its_idle_time(as_staff, trying,
                                                                                               monkeypatch):
     held = Allocation.objects.filter(pk=opened(as_staff)["allocation"])
+    beside = Allocation.objects.get(pk=opened(as_staff, "w2")["allocation"])
 
     def expiring(seconds: int):
         held.update(expires_at=timezone.now() + timedelta(seconds=seconds))
@@ -159,6 +160,7 @@ def test_a_writing_range_stays_open_while_it_builds_or_is_tried_and_closes_after
     allocations.expire()
 
     assert read_when_ready == soon and read_while_building > renewed
+    assert Allocation.objects.get(pk=beside.pk).expires_at == beside.expires_at
     assert meanwhile[0] > renewed and after_the_try.closed is None and after_the_try.expires_at > renewed
     assert as_staff.get(RANGE.format("w1")).json()["closed_reason"] == "allocation_expired"
 

@@ -108,7 +108,7 @@ def test_an_address_is_counted_the_same_however_it_is_written(given, counted):
 def test_a_success_forgives_the_failures_of_its_own_account_and_no_other(browser, make_user, success):
     make_user("other")
     browser.login(username="learner", password=PASSWORD)
-    fail(browser, "learner", 5)
+    fail(browser, "learner", 2)
     fail(browser, "other", 4)
     fail(browser, "operator", 2)
 
@@ -116,6 +116,8 @@ def test_a_success_forgives_the_failures_of_its_own_account_and_no_other(browser
 
     fail(browser, "other", 5)
     refused(attempt(browser, "operator"), 429, "sign_in_blocked")
+    fail(browser, "other", 1, address="198.51.100.8")
+    assert blocks.challenged("other")
 
 
 @pytest.mark.parametrize("username, _, __, failures", TIERS)

@@ -54,7 +54,8 @@ def removed(wargame: str) -> str:
 
 def test_a_wargame_only_staff_and_bots_played_is_removed_whole_and_gives_its_number_back(
         as_staff, staff, make_user, settings, scratch):
-    kept = played("w1", attack=staff)
+    kept = played("w1", attack=make_user("a-learner"))
+    Allocation.objects.filter(pk=kept.allocation_id).update(closed=None)
     played(scratch, attack=staff, defence=make_user("second-operator", staff=True))
     played(scratch)
     left_open = played(scratch, attack=staff)
@@ -64,7 +65,7 @@ def test_a_wargame_only_staff_and_bots_played_is_removed_whole_and_gives_its_num
 
     said = removed(scratch)
 
-    assert f"removed {scratch} (" in said and "rounds 3," in said and "round records 3," in said
+    assert said.startswith(f"removed {scratch} (versions 1, problems 3, allocations 4, rounds 3, round records 3, events 3)")
     assert list(Wargame.objects.values_list("pk", flat=True)) == ["w1", "w2"]
     assert list(Round.objects.all()) == [kept] and list(Allocation.objects.all()) == [kept.allocation]
     assert set(Problem.objects.values_list("wargame", flat=True)) == {"w1"}

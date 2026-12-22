@@ -71,17 +71,18 @@ def test_a_player_reads_a_round_before_it_runs_and_writes_nothing_to_it(browser,
 
 def test_a_round_is_read_by_its_players_its_range_s_opener_and_staff_and_played_by_its_players_alone(
         browser, running, beside, learner, other, staff, make_user):
-    reads = {"round": url(running), "attack": url(running, "attack/state/"), "defence": url(running, "defence/state/"),
-             "operate": f"/api/allocations/{running.allocation_id}/rounds/"}
+    routes = {"round": url(running), "attack": url(running, "attack/state/"), "defence": url(running, "defence/state/"),
+              "operate": f"/api/allocations/{running.allocation_id}/rounds/",
+              "keep": f"/api/allocations/{running.allocation_id}/heartbeat/"}
 
     def reached(user) -> set[str]:
         browser.force_authenticate(user)
-        answers = {name: browser.post(path, {}, format="json") if name == "operate" else browser.get(path)
-                   for name, path in reads.items()}
+        answers = {name: browser.post(path, {}, format="json") if name in ("operate", "keep") else browser.get(path)
+                   for name, path in routes.items()}
         return {name for name, answer in answers.items() if answer.status_code not in (401, 403)}
 
-    assert reached(learner) == {"round", "defence", "operate"} and reached(other) == {"round", "attack"}
-    assert reached(staff) == {"round", "operate"}
+    assert reached(learner) == {"round", "defence", "operate", "keep"} and reached(other) == {"round", "attack", "keep"}
+    assert reached(staff) == {"round", "operate", "keep"}
     assert reached(beside.allocation.opened_by) == reached(make_user("outsider")) == reached(None) == set()
     browser.force_authenticate(learner)
     refused(browser.get("/api/rounds/999999/attack/state/"), 404, "unknown_round")

@@ -142,7 +142,9 @@ def test_a_failed_run_is_answered_before_its_round_s_end_is_read(playing, launch
 
 
 def test_a_run_its_round_ended_keeps_the_round_s_end_and_takes_the_bot_s_last_report_into_the_kept_record(
-        playing, launcher, settings, moved_to):
+        playing, opened, launcher, settings, moved_to):
+    beside = lifecycle.start_round(opened("beside"))
+    lifecycle.end_round(beside, "forfeit_attack")
     claimed(launcher)
     run = run_of(playing)
     lifecycle.forfeit(playing, playing.players.get(side="attack"))
@@ -155,6 +157,7 @@ def test_a_run_its_round_ended_keeps_the_round_s_end_and_takes_the_bot_s_last_re
     run.refresh_from_db()
     kept = RoundRecord.objects.get(pk=before.pk)
     assert (run.status, run.exit, run.finished, run.closing) == ("finished", "forfeit_attack", playing.ended, CLOSING)
+    assert (run_of(beside).exit, run_of(beside).cost_usd) == ("forfeit_attack", None)
     assert (before.bot["attack"]["cost_usd"], kept.bot["attack"]["cost_usd"], kept.bot["attack"]["turns"]) == (None, 1.07, 64)
     assert [(one["side"], one["cost_usd"], one["exit"]) for one in kept.debrief["bots"]] == [
         ("attack", 1.07, "forfeit_attack")]
@@ -200,20 +203,22 @@ def test_a_run_whose_round_ended_before_the_launcher_took_it_holds_no_place_and_
 
 
 @pytest.mark.parametrize("closing_came", [False, True])
-def test_a_closing_that_never_came_is_told_to_the_round_once_its_wait_runs_out(playing, launcher, moved_to,
-                                                                              closing_came):
+def test_a_closing_that_never_came_is_told_to_the_round_once_its_wait_runs_out(playing, opened, launcher,
+                                                                              moved_to, closing_came):
+    found = lifecycle.start_round(opened("later"))
     claimed(launcher)
-    lifecycle.end_round(playing, "ended_by_operator")
-    run = run_of(playing)
+    claimed(launcher)
+    lifecycle.end_round(found, "ended_by_operator")
+    run = run_of(found)
     if closing_came:
         finished(launcher, run.pk, "ended_by_operator", turns=12, cost_usd=0.4)
-    before = told(playing)
+    before = told(found)
 
     moved_to(run.finished + bot_runs.CLOSING_WAIT - timedelta(seconds=1))
-    early = told(playing)
+    early = told(found)
     moved_to(run.finished + bot_runs.CLOSING_WAIT)
 
-    assert early == before and told(playing) == before + ([] if closing_came else ["finished"])
+    assert early == before and told(found) == before + ([] if closing_came else ["finished"])
     assert deadlines.timers.armed_at(deadlines.bot_closing(run.pk)) is None
 
 

@@ -109,8 +109,9 @@ def test_a_round_without_a_problem_takes_its_objectives_cases_and_time_from_its_
 
 
 def test_a_start_that_failed_can_be_pressed_again_and_keeps_the_addresses_it_drew(as_learner, cloud, allocation,
-                                                                                 problem, learner, monkeypatch):
+                                                                                 problem, learner, beside, monkeypatch):
     found = driven(allocation, problem, learner)
+    Round.objects.filter(pk=beside.pk).update(phase="starting")
     filling = origins.fill_pool
 
     def filled_then_failed(one):
@@ -127,6 +128,7 @@ def test_a_start_that_failed_can_be_pressed_again_and_keeps_the_addresses_it_dre
     found.refresh_from_db()
 
     assert after_the_failure == ("created", None, "round.start_refused")
+    assert Round.objects.get(pk=beside.pk).phase == "starting"
     assert again.json() == {"phase": "running"} and found.traffic["addresses"]["attacker"] == drawn
     assert sorted(Origin.objects.filter(round=found).values_list("ip", flat=True)) == sorted(drawn.values())
 

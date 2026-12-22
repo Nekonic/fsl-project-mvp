@@ -61,6 +61,7 @@ def read_in(found, reads):
     pytest.param({"audit": audit(marker="m1", engine="DetectionOnly"), "edge": edge("403", marker="m1")}, [("audit", False)],
                  id="refused by the site while the WAF only detects"),
     pytest.param({"audit": audit(marker="m1"), "edge": edge("403", marker="m2")}, REFUSED_ONCE, id="another request refused by the site"),
+    pytest.param({"edge": edge("-"), "edge:again": edge("-", 1)}, [("edge", True)] * 2, id="two requests a deny refused"),
     *(pytest.param({"audit": audit(marker=marker), "edge": other}, [*REFUSED_ONCE, ("edge", True)], id=f"two requests, {apart}")
       for marker, other, apart in (("m1", edge("-", marker="m2"), "two markers"), (None, edge("-", ip="198.51.100.10"), "two addresses"),
                                    (None, edge("-", 3), "three seconds apart"),
@@ -68,20 +69,24 @@ def read_in(found, reads):
 ])
 def test_a_request_is_one_alert_refused_only_when_the_waf_refused_it_in_whatever_order_its_records_come(records, stored):
     other = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=5))
-    kept = read_in(other, [[("edge", edge("-"))]])
+    kept = read_in(other, [[("edge", edge("-")), ("ids", ids("m1"))]])
 
     for reads in ([list(records.items())], *([[one] for one in order] for order in permutations(records.items()))):
         found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=5))
         assert read_in(found, reads) == stored, [[name for name, _ in read] for read in reads]
 
-    assert sorted(Detection.objects.filter(round=other).values_list("detection_id", "blocked")) == kept == [("edge", True)]
+    assert sorted(Detection.objects.filter(round=other).values_list("detection_id", "blocked")) == kept == [
+        ("edge", True), ("ids", False)]
 
 
 @pytest.mark.parametrize("marker, apart", [("m1", 0.5), (None, 1)])
 def test_a_waf_refusal_that_cannot_be_told_from_a_refusal_of_the_site_stays_refused(marker, apart):
     a1, e1 = ("a1", audit(marker=marker)), ("e1", edge("403", marker=marker))
     a2, e2 = ("a2", audit(apart, marker)), ("e2", edge("-", apart + 0.04, marker))
+    other = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=5))
+    read_in(other, [[("ids", ids(marker or "m1"))]])
 
     for reads in ([[a1, e1, a2, e2]], [[a1, a2], [e1], [e2]], [[e1], [a1, a2], [e2]], [[e2], [e1], [a1, a2]]):
         found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=5))
         assert read_in(found, reads) == [("a1", True), ("a2", True)], [[name for name, _ in read] for read in reads]
+        assert not other.detections.filter(blocked=True).exists()

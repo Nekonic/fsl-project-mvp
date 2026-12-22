@@ -4,6 +4,7 @@ import time
 from datetime import timedelta
 
 import pytest
+from django.utils import timezone
 
 from sandbox.runner import Ran
 from telemetry.elastic import ElasticUnavailable
@@ -249,11 +250,12 @@ def test_one_check_of_a_wargame_runs_at_a_time_and_only_while_a_range_can_be_bui
     assert first.status_code == 202
     refused(as_staff.post(CHECK.format("w1")), 409, "check_running")
     refused(as_staff.post(CHECK.format("w2")), 503, "range_quota_full")
-    assert as_staff.get(CHECK.format("w1")).json()["state"] == "running"
+    assert [as_staff.get(CHECK.format(wargame)).json()["state"] for wargame in ("w1", "w2")] == ["running", None]
 
 
 @pytest.mark.parametrize("stopped_by", ["its range expiring", "its range being closed"])
 def test_a_check_nothing_runs_any_more_ends_as_interrupted_and_gives_its_range_back(as_staff, left, stopped_by):
+    Allocation.objects.create(wargame_id="w2", purpose="round", slot=9, expires_at=timezone.now() + timedelta(days=1))
     held = Allocation.objects.get(pk=as_staff.post(CHECK.format("w1")).json()["allocation"])
     if stopped_by == "its range being closed":
         checks.allocations.close_allocation(held, "allocation_expired")

@@ -68,7 +68,7 @@ def test_the_defence_state_answers_before_its_alert_read_and_the_alert_list_wait
     assert answered == (200, []) and read == [(running.pk, "ingest_alerts")] * 2
 
 
-def test_a_store_that_does_not_answer_is_told_where_it_matters_and_the_rest_still_answers(as_learner, running,
+def test_a_store_that_does_not_answer_is_told_where_it_matters_and_the_rest_still_answers(as_learner, running, beside,
                                                                                          monkeypatch):
     monkeypatch.setattr(attack, "read_commands", unavailable("attacker_unavailable"))
     assert as_learner.get(url(running, "defence/alerts/")).status_code == 200
@@ -76,6 +76,10 @@ def test_a_store_that_does_not_answer_is_told_where_it_matters_and_the_rest_stil
 
     refused(as_learner.get(url(running, "defence/alerts/")), 503, "elastic_unavailable")
     assert as_learner.get(url(running, "defence/state/")).status_code == 200
+    on_demand = Round.objects.get(pk=running.pk).unavailable_reads
+    lifecycle.read_logs(running)
+    assert on_demand and Round.objects.get(pk=running.pk).unavailable_reads != on_demand
+    assert Round.objects.get(pk=beside.pk).unavailable_reads == {}
 
 
 def test_one_read_that_fails_stops_no_other_and_a_round_that_ends_meanwhile_stops_them_all(running, monkeypatch):

@@ -151,7 +151,7 @@ def test_an_edge_loaded_notice_keeps_the_edge_s_addresses_of_the_round_running_o
 
 @pytest.mark.parametrize("found_by", ["its deny", "its replay"])
 def test_a_terminal_reload_found_to_refuse_a_customer_for_the_third_time_ends_the_round_apart_from_the_reload(
-        monkeypatch, cloud, running, found_by):
+        monkeypatch, cloud, beside, running, found_by):
     customer, gateway = defence.customer_addresses(running)[0], cloud.in_slot(running.allocation.slot).defence.gateway
     apart, replays = [], []
 

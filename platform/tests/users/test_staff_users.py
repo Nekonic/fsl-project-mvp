@@ -45,8 +45,10 @@ def test_a_disabled_account_loses_its_session_at_once_until_staff_approve_it_aga
     assert listed(as_staff) == [("waiting", False, False), ("learner", False, True), ("operator", True, False)]
     refused(browser.get("/api/me/"), 401, "not_signed_in")
     assert desk.get("/api/me/").status_code == 200
+    as_staff.post("/api/staff/users/waiting/approve/")
+    assert listed(as_staff) == [("learner", False, True), ("waiting", True, False), ("operator", True, False)]
     as_staff.post("/api/staff/users/learner/approve/")
-    assert listed(as_staff) == [("waiting", False, False), ("learner", True, False), ("operator", True, False)]
+    assert ("learner", True, False) in listed(as_staff)
     assert browser.login(username="learner", password=PASSWORD)
 
 

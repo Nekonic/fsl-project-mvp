@@ -2,6 +2,7 @@ import pytest
 
 from cr import errors
 from testing import factories
+from tests import rounds
 from tests.shape import refused
 from tests.training.round.conftest import pvp, url
 from training.content import problems as content
@@ -132,8 +133,8 @@ def test_a_range_takes_one_open_round_even_when_a_create_or_a_close_lands_meanwh
 
 def test_an_open_seat_is_taken_once_by_an_account_with_no_seat_in_that_round(browser, allocation, elsewhere, learner,
                                                                             other, make_user):
+    beside = lifecycle.create_round(elsewhere, None, "pvp", {"attack": OPEN, "defence": OTHER}).round
     found = lifecycle.create_round(allocation, None, "pvp", {"attack": OPEN, "defence": ME}).round
-    beside = lifecycle.create_round(elsewhere, None, "pvp", {"attack": OPEN, "defence": OPEN}).round
     answers = []
     for user in (learner, other, other, make_user("late")):
         browser.force_authenticate(user)
@@ -143,7 +144,7 @@ def test_an_open_seat_is_taken_once_by_an_account_with_no_seat_in_that_round(bro
     assert [one.status_code for one in answers[1:3]] == [200, 200]
     refused(answers[3], 409, "player_taken")
     assert seats(found) == {"attack": other.username, "defence": learner.username}
-    assert seats(beside) == {"attack": None, "defence": None}
+    assert seats(beside) == {"attack": None, "defence": other.username}
 
 
 def test_a_draft_problem_is_unknown_to_learners_and_plays_for_staff(browser, allocation, either_side, learner, other,
@@ -189,7 +190,7 @@ def test_an_account_playing_in_a_running_round_takes_no_seat_in_another_until_it
 def test_a_tunnel_belongs_to_one_running_round_whose_target_alone_it_lists(cloud, allocation, elsewhere, learner, other,
                                                                          staff, monkeypatch, tmp_path):
     monkeypatch.setenv("CR_VPN_DIR", str(tmp_path / "vpn"))
-    attacker, defender = (vpn.issue(user, "192.0.2.10").profile for user in (other, learner))
+    defender, attacker = (vpn.issue(user, "192.0.2.10").profile for user in (learner, other))
     first, second = pvp(allocation, other, learner), pvp(elsewhere, other, elsewhere.opened_by)
     here, there = (cloud.in_slot(one.slot).box for one in (allocation, elsewhere))
 
@@ -198,11 +199,13 @@ def test_a_tunnel_belongs_to_one_running_round_whose_target_alone_it_lists(cloud
         return found.attached_round, found.attached_slot
 
     lifecycle.start_round(first)
+    starting = rounds.opened(rounds.problem(), phase="starting")
     with pytest.raises(errors.Conflict) as raised:
         lifecycle.start_round(lifecycle.round_of(second.pk))
 
     assert (raised.value.code, raised.value.errors[0].path) == ("playing_elsewhere", "players.attack.username")
-    assert Round.objects.get(pk=second.pk).phase == "created" and there.matching("set-peer") == []
+    assert [Round.objects.get(pk=one.pk).phase for one in (second, starting)] == ["created", "starting"]
+    assert there.matching("set-peer") == []
     assert (held(attacker), held(defender)) == ((first.pk, allocation.slot), (None, None))
     [attached] = here.matching("set-peer")
     assert attached.argv[2:4] == [attacker.public_key, f"{attacker.address}/32"]
@@ -210,6 +213,8 @@ def test_a_tunnel_belongs_to_one_running_round_whose_target_alone_it_lists(cloud
 
     lifecycle.end_round(lifecycle.round_of(first.pk), "ended_by_operator")
     assert held(attacker) == (None, None) and len(here.matching("set-peer")) == 2
+    lifecycle.start_round(pvp(allocation, learner, staff))
+    VpnProfile.objects.filter(pk=attacker.pk).update(attached_round=first.pk)
     assert lifecycle.start_round(lifecycle.round_of(second.pk)).phase == "running"
     assert held(attacker) == (second.pk, elsewhere.slot) and len(there.matching("set-peer")) == 1
 

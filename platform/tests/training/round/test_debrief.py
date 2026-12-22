@@ -43,6 +43,7 @@ def found():
     beside.allocation.save()
     acted(beside, "request", "beside", 1, meta={"method": "GET", "path": "/beside/"})
     waf_version(beside, 1, 1, f"deny {ORIGIN};\n", engine_on=True)
+    waf_version(beside, 7, 90.5)
     kept_requests(beside, sent("beside", 1, "/beside/"))
     alert(beside, "beside", 1, *SQL, uri=SQLI)
     log.append(beside.pk, "origin.switched", {"ip": ORIGIN, "by": "deny"}, player_side="attack")

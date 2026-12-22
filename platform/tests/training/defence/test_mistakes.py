@@ -245,10 +245,14 @@ def test_a_third_mistake_the_judge_finds_fails_the_defender_only_when_it_came_be
     Round.objects.filter(pk=started.pk).update(
         started=now - timedelta(minutes=10), ends_at=now - timedelta(minutes=1), phase="ended", end_reason=reason,
         ended=now - timedelta(minutes=1), ending_since=None)
+    others = Round.objects.exclude(pk=started.pk)
+    others.update(phase="ended", end_reason=reason)
+    Mistake.objects.filter(round__in=others).update(at=now - timedelta(minutes=9))
 
     assert lifecycle.judge_late(current(started), now + timedelta(hours=1)) is True
 
     assert mistaken(started) == [2, 3, 4] and current(started).end_reason == final
+    assert set(others.values_list("end_reason", flat=True)) == {reason}
     assert ObjectiveLoss.objects.filter(round=started, penalty=True).exists() is (final == "defender_failed")
 
 
