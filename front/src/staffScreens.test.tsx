@@ -223,7 +223,7 @@ describe("staff screens as rendered", () => {
   it("shows the problem editor with no slop and one primary button", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.startsWith("/api/staff/problems/12/")) return json({ problem: { id: 12, revision: 1, wargame: "w2", side: "defence", title: "Round", summary: "", body: "", published: false }, round: { posture: null, time_limit_s: 900, bot_steps: ["1"], missions: null }, start_posture: null });
+      if (url.startsWith("/api/staff/problems/12/")) return json({ problem: { id: 12, revision: 1, wargame: "w2", side: "defence", title: "Round", summary: "", body: "", published: false }, round: { time_limit_s: 900, bot_steps: ["1"], missions: null }, start_posture: null });
       if (url.startsWith("/api/staff/wargames/")) return json(LISTED);
       if (url.startsWith("/api/bot-steps/")) return json([{ id: "1" }, { id: "2" }]);
       return json([]);

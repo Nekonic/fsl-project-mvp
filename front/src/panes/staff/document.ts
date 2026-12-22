@@ -5,8 +5,7 @@ export type StoredDocument = Schemas["StoredDocument"];
 export type DocumentBody = Schemas["DocumentRequest"];
 export type ProblemBody = Schemas["ProblemFieldsRequest"];
 export type SetupBody = Schemas["RoundSetupRequest"];
-export type InlinePosture = Schemas["InlinePostureRequest"];
-export type Posture = Schemas["Posture"];
+export type StartPosture = Schemas["StartPostureRequest"];
 export type ProblemSide = Schemas["ProblemSideEnum"];
 
 export const SIDES: ProblemSide[] = ["defence", "attack", "both"];
@@ -14,7 +13,7 @@ export const SIDES: ProblemSide[] = ["defence", "attack", "both"];
 export interface Draft {
   problem: ProblemBody;
   round: SetupBody;
-  start_posture: InlinePosture | null;
+  start_posture: StartPosture | null;
 }
 
 export function blankSetup(steps: string[] = []): SetupBody {
@@ -70,7 +69,6 @@ const FIELD_NAMES: Array<[string, StringKey]> = [
   ["problem.summary", "staff.problem.summary"],
   ["problem.body", "staff.problem.body"],
   ["problem.published", "staff.publish"],
-  ["round.posture", "staff.problem.start_posture"],
   ["round.bot_steps", "staff.round.bot_steps"],
   ["round.missions", "staff.round.missions"],
   ["round.time_limit_s", "staff.round.time_limit"],
@@ -83,7 +81,6 @@ const SECTIONS: Array<[string, StringKey]> = [
 ];
 
 const POSTURE_PARTS: Array<[string, StringKey]> = [
-  ["name", "staff.posture.name"],
   ["suricata_rules", "pane.ids_rules"],
   ["waf_files", "pane.waf"],
 ];
@@ -123,14 +120,10 @@ export function textUnder(errors: ShownError[], prefix: string): string | undefi
   return found.length ? found.map(errorLine).join(" ") : undefined;
 }
 
-const LEFT_BY_TESTS = /^(posture for |Cloud check |Live |Acceptance |봇 라운드 |게이트2 r\d+ |r\d+ )/;
+const LEFT_BY_TESTS = /^(Cloud check |Live |Acceptance |봇 라운드 |게이트2 r\d+ |r\d+ )/;
 
-export function leftByTests(name: string): boolean {
-  return LEFT_BY_TESTS.test(name);
-}
-
-export function postureInline(posture: Posture): InlinePosture {
-  return { name: posture.name, suricata_rules: posture.suricata_rules, waf_files: posture.waf_files, revision: posture.revision };
+export function leftByTests(title: string): boolean {
+  return LEFT_BY_TESTS.test(title);
 }
 
 export function downloadJson(name: string, value: unknown): void {

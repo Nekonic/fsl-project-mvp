@@ -11,18 +11,17 @@ from django.db import transaction
 from django.db.models import F, ProtectedError
 
 from cr import errors
-from domain.problems import (POSTURE_NAME_MAX, ROUND_FIELDS, matchups_for, seat_before_matchups_removed,
-                             validate_problem)
+from domain.problems import ROUND_FIELDS, WargameCatalog, matchups_for, seat_before_matchups_removed, validate_problem
 from domain.round_rules import WARGAME_MATCHUPS
+from domain.wargames import ids_rule_errors
 from sandbox.crs import editable, refusals
 from training.content import bot_catalog, catalog
 from training.content import wargames as stored_wargames
-from training.models import Posture, Problem, RoundSetup
+from training.models import Problem, RoundSetup
 
 DOCUMENT_KEYS = ("problem", "round", "start_posture")
 PROBLEM_DEFAULTS = {"summary": "", "body": "", "published": False}
-POSTURE_KEYS = ("name", "suricata_rules", "waf_files")
-INLINE_POSTURE_KEYS = (*POSTURE_KEYS, "revision")
+START_POSTURE_KEYS = ("suricata_rules", "waf_files")
 
 
 def read_catalog() -> dict[str, catalog.Wargame]:
@@ -113,17 +112,10 @@ def problem(problem_id: int) -> Problem:
     return found
 
 
-def posture_document(posture: Posture | None) -> dict | None:
-    if posture is None:
-        return None
-    return {"name": posture.name, "suricata_rules": posture.suricata_rules, "waf_files": posture.waf_files}
-
-
 def setup_document(setup: RoundSetup | None) -> dict | None:
     if setup is None:
         return None
-    return {"posture": setup.posture.name if setup.posture else None, "time_limit_s": setup.time_limit_s,
-            "bot_steps": setup.bot_steps, "missions": setup.missions}
+    return {"time_limit_s": setup.time_limit_s, "bot_steps": setup.bot_steps, "missions": setup.missions}
 
 
 def matchups_of(found: Problem) -> list[str]:
@@ -131,7 +123,7 @@ def matchups_of(found: Problem) -> list[str]:
 
 
 def setup_of(found: Problem) -> RoundSetup | None:
-    return RoundSetup.objects.filter(problem=found).select_related("posture").first()
+    return RoundSetup.objects.filter(problem=found).first()
 
 
 def exported(found: Problem) -> dict:
@@ -139,7 +131,7 @@ def exported(found: Problem) -> dict:
         "problem": {"wargame": found.wargame_id, "side": found.side, "title": found.title,
                     "summary": found.summary, "body": found.body, "published": found.published},
         "round": setup_document(setup_of(found)),
-        "start_posture": posture_document(found.start_posture),
+        "start_posture": found.start_posture,
     }
 
 
@@ -148,8 +140,6 @@ def document(found: Problem) -> dict:
     shown["problem"] = {"id": found.pk, **shown["problem"], "revision": found.revision,
                         "author": found.author.username if found.author else (found.author_name or None),
                         "updated": found.updated}
-    if found.start_posture is not None:
-        shown["start_posture"]["revision"] = found.start_posture.revision
     return shown
 
 
@@ -157,26 +147,20 @@ def export(problem_id: int) -> dict:
     return exported(problem(problem_id))
 
 
-def shown_errors(found) -> tuple[errors.FieldError, ...]:
-    return tuple(errors.FieldError(path=error.path, code=error.code,
-                                   params={name: list(value) if isinstance(value, tuple) else value
-                                           for name, value in error.params}) for error in found)
+def known_wargames(unchecked: frozenset[str]) -> dict[str, WargameCatalog]:
+    steps = bot_catalog.step_ids()
+    return {**{key: WargameCatalog(steps=steps, takes_loot=True) for key in unchecked},
+            **{key: replace(value.for_validation(), steps=steps) for key, value in read_catalog().items()}}
 
 
 def validate(doc: object) -> list[errors.FieldError]:
     if not isinstance(doc, Mapping):
         return [errors.FieldError(path="", code="not_an_object")]
-    declared = read_catalog()
-    found = list(shown_errors(validate_problem(doc, {
-        key: replace(value.for_validation(), steps=bot_catalog.step_ids())
-        for key, value in declared.items()}, stored_wargames.unchecked_ids())))
+    unchecked = stored_wargames.unchecked_ids()
+    found = list(stored_wargames.shown_errors(validate_problem(doc, known_wargames(unchecked), unchecked)))
     found += [errors.FieldError(path=key, code="unknown_field", params={"choices": list(DOCUMENT_KEYS)})
               for key in doc if key not in DOCUMENT_KEYS]
-    problem_part = doc.get("problem")
-    wargame = declared.get(problem_part.get("wargame")) if isinstance(problem_part, Mapping) else None
-    found += start_posture_errors(doc.get("start_posture"))
-    found += setup_errors(doc.get("round"), doc.get("start_posture"), wargame)
-    return found
+    return found + start_posture_errors(doc.get("start_posture"))
 
 
 def start_posture_errors(given: object) -> list[errors.FieldError]:
@@ -185,38 +169,13 @@ def start_posture_errors(given: object) -> list[errors.FieldError]:
     if not isinstance(given, Mapping):
         return [errors.FieldError(path="start_posture", code="not_an_object")]
     found = [errors.FieldError(path=f"start_posture.{key}", code="unknown_field",
-                               params={"choices": list(INLINE_POSTURE_KEYS)})
-             for key in given if key not in INLINE_POSTURE_KEYS]
-    revision = given.get("revision")
-    if "revision" in given and (type(revision) is not int or revision < 1):
-        found.append(errors.FieldError(path="start_posture.revision", code="not_a_positive_integer"))
-    return found + posture_errors(given, "start_posture.")
-
-
-def posture_errors(given: Mapping, at: str) -> list[errors.FieldError]:
-    found = []
-    if not isinstance(given.get("name"), str) or not given["name"].strip():
-        found.append(errors.FieldError(path=f"{at}name", code="required"))
-    elif len(given["name"]) > POSTURE_NAME_MAX:
-        found.append(errors.FieldError(path=f"{at}name", code="max_length", params={"max": POSTURE_NAME_MAX}))
-    if not isinstance(given.get("suricata_rules", ""), str):
-        found.append(errors.FieldError(path=f"{at}suricata_rules", code="not_a_text"))
-    found += [errors.FieldError(path=f"{at}waf_files" + (f".{one['file']}" if one["file"] else ""), code="crs_refused",
-                                line=one["line"], params={"message": one["message"]})
+                               params={"choices": list(START_POSTURE_KEYS)})
+             for key in given if key not in START_POSTURE_KEYS]
+    found += stored_wargames.shown_errors(ids_rule_errors(given.get("suricata_rules", ""),
+                                                          "start_posture.suricata_rules"))
+    found += [errors.FieldError(path="start_posture.waf_files" + (f".{one['file']}" if one["file"] else ""),
+                                code="crs_refused", line=one["line"], params={"message": one["message"]})
               for one in refusals(given.get("waf_files", {}))]
-    return found
-
-
-def setup_errors(setup: object, start: object, wargame: catalog.Wargame | None) -> list[errors.FieldError]:
-    if not isinstance(setup, Mapping) or wargame is None:
-        return []
-    found = []
-    named = setup.get("posture")
-    inline = start.get("name") if isinstance(start, Mapping) else None
-    stored = sorted(Posture.objects.filter(wargame_id=wargame.id).values_list("name", flat=True))
-    if named is not None and named != inline and named not in stored:
-        offered = sorted({*stored, inline}) if isinstance(inline, str) and inline.strip() else stored
-        found.append(errors.FieldError(path="round.posture", code="unknown_posture", params={"choices": offered}))
     return found
 
 
@@ -226,13 +185,14 @@ def validated(doc: object) -> None:
         raise errors.Invalid(errors=tuple(found))
 
 
-def save_document(doc: Mapping, base_revision: object = None, *, problem_id: int | None = None, author=None,
-                  by_name: bool = False) -> Problem:
+def save_document(doc: Mapping, base_revision: object = None, *, problem_id: int | None = None,
+                  author=None) -> Problem:
     doc = {key: value for key, value in doc.items() if key != "base_revision"} if isinstance(doc, Mapping) else doc
     expected = stored_wargames.revision_given(base_revision) if problem_id is not None else None
     validated(doc)
     with transaction.atomic():
-        stored_wargames.held_until_commit(doc["problem"]["wargame"], "problem.wargame")
+        stored_wargames.held_until_commit(doc["problem"]["wargame"], "problem.wargame",
+                                          needs_passed=doc["problem"].get("published", False))
         if problem_id is None:
             found = Problem(author=author, author_name=author.username if author else "")
         else:
@@ -242,12 +202,13 @@ def save_document(doc: Mapping, base_revision: object = None, *, problem_id: int
                 raise errors.NotFound(code="unknown_problem")
             if not moved:
                 raise errors.Conflict(code="stale_revision", params={"current_revision": found.revision})
-        written(found, doc, by_name)
+        written(found, doc)
     return found
 
 
 def import_document(doc: Mapping, author=None) -> Problem:
-    return save_document(unpublished(without_removed_round_keys(without_kind(doc))), author=author, by_name=True)
+    return save_document(unpublished(without_removed_round_keys(without_posture_names(without_kind(doc)))),
+                         author=author)
 
 
 def unpublished(doc: Mapping) -> Mapping:
@@ -262,11 +223,24 @@ def without_kind(doc: Mapping) -> Mapping:
     return {**doc, "problem": {key: value for key, value in doc["problem"].items() if key != "kind"}}
 
 
+def without_posture_names(doc: Mapping) -> Mapping:
+    if not isinstance(doc, Mapping):
+        return doc
+    start, setup = doc.get("start_posture"), doc.get("round")
+    named = start.get("name") if isinstance(start, Mapping) else None
+    kept = dict(doc)
+    if isinstance(start, Mapping):
+        kept["start_posture"] = {key: value for key, value in start.items() if key != "name"}
+    if isinstance(setup, Mapping) and setup.get("posture") in (None, named):
+        kept["round"] = {key: value for key, value in setup.items() if key != "posture"}
+    return kept
+
+
 def without_removed_round_keys(doc: Mapping) -> Mapping:
     if not isinstance(doc, Mapping) or not isinstance(doc.get("round"), Mapping):
         return doc
     setup = doc["round"]
-    kept = {key: value for key, value in setup.items() if key in ROUND_FIELDS}
+    kept = {key: value for key, value in setup.items() if key in (*ROUND_FIELDS, "posture")}
     if kept.keys() == setup.keys() or not isinstance(doc.get("problem"), Mapping):
         return {**doc, "round": kept}
     side, missions = seat_before_matchups_removed(doc["problem"].get("side"), setup.get("matchups"), setup.get("missions"))
@@ -275,43 +249,24 @@ def without_removed_round_keys(doc: Mapping) -> Mapping:
     return {**doc, "problem": {**doc["problem"], "side": side}, "round": kept}
 
 
-def written(found: Problem, doc: Mapping, by_name: bool = False) -> None:
+def written(found: Problem, doc: Mapping) -> None:
     given = {**PROBLEM_DEFAULTS, **doc["problem"]}
     found.side, found.title = given["side"], given["title"]
     found.summary, found.body, found.published = given["summary"], given["body"], given["published"]
     found.wargame_id = given["wargame"]
     start = doc.get("start_posture")
-    read_at = None if by_name or not isinstance(start, Mapping) else start.get("revision")
-    found.start_posture = kept_posture(given["wargame"], start, read_at)
+    found.start_posture = None if start is None else {
+        "suricata_rules": start.get("suricata_rules", ""), "waf_files": dict(start.get("waf_files", {}))}
     found.save()
     setup = doc.get("round")
     if setup is None:
         RoundSetup.objects.filter(problem=found).delete()
         return
-    named = setup.get("posture")
     RoundSetup.objects.update_or_create(problem=found, defaults={
-        "posture": Posture.objects.get(wargame_id=found.wargame_id, name=named) if named else None,
         "time_limit_s": setup.get("time_limit_s"),
         "bot_steps": setup.get("bot_steps", []),
         "missions": setup.get("missions"),
     })
-
-
-def kept_posture(wargame_id: str, given: Mapping | None, read_at: int | None = None) -> Posture | None:
-    if given is None:
-        return None
-    contents = {"suricata_rules": given.get("suricata_rules", ""), "waf_files": dict(given.get("waf_files") or {})}
-    kept = Posture.objects.select_for_update().filter(wargame_id=wargame_id, name=given["name"]).first()
-    if kept is None:
-        if read_at is not None:
-            raise errors.Conflict(code="stale_revision", path="start_posture")
-        return Posture.objects.create(wargame_id=wargame_id, name=given["name"], **contents)
-    if read_at is not None and kept.revision != read_at:
-        raise errors.Conflict(code="stale_revision", path="start_posture", params={"current_revision": kept.revision})
-    if {"suricata_rules": kept.suricata_rules, "waf_files": kept.waf_files} != contents:
-        Posture.objects.filter(pk=kept.pk).update(**contents, revision=F("revision") + 1)
-        kept.refresh_from_db()
-    return kept
 
 
 def delete_problem(problem_id: int) -> None:
@@ -351,7 +306,7 @@ def snapshot(found: Problem) -> dict[str, Any]:
         "problem": {"id": found.pk, "side": found.side, "title": found.title,
                     "summary": found.summary, "body": found.body, "revision": found.revision},
         "wargame": wargame_part(declared),
-        "start_posture": posture_document(found.start_posture),
+        "start_posture": found.start_posture,
         "objectives": objectives_part(declared),
         "cases": declared.round_cases,
         "missions": missions_part(declared, setup),
@@ -361,7 +316,6 @@ def snapshot(found: Problem) -> dict[str, Any]:
         frozen["round"] = {
             **setup_document(setup),
             "matchups": matchups_of(found),
-            "posture": posture_document(setup.posture or found.start_posture),
             **declared_round_part(declared),
         }
     return json.loads(json.dumps(frozen))
@@ -376,7 +330,7 @@ def wargame_snapshot(wargame_id: str) -> dict[str, Any]:
         "objectives": objectives_part(declared),
         "cases": declared.round_cases,
         "missions": missions_part(declared, None),
-        "round": {"matchups": [matchup.value for matchup in WARGAME_MATCHUPS], "posture": None,
+        "round": {"matchups": [matchup.value for matchup in WARGAME_MATCHUPS],
                   "time_limit_s": settings.PVP_TIME_LIMIT_SECONDS, "bot_steps": [],
                   **declared_round_part(declared)},
     }
@@ -385,42 +339,3 @@ def wargame_snapshot(wargame_id: str) -> dict[str, Any]:
 
 def round_snapshot(found: Problem | None, wargame_id: str) -> dict[str, Any]:
     return snapshot(found) if found is not None else wargame_snapshot(wargame_id)
-
-
-def postures():
-    return Posture.objects.all()
-
-
-def posture(posture_id: int) -> Posture:
-    found = Posture.objects.filter(pk=posture_id).first()
-    if found is None:
-        raise errors.NotFound(code="unknown_posture")
-    return found
-
-
-def save_posture(given: object, posture_id: int | None = None) -> Posture:
-    if not isinstance(given, Mapping):
-        raise errors.Invalid(code="not_an_object")
-    expected = stored_wargames.revision_given(given.get("base_revision")) if posture_id is not None else None
-    found = [errors.FieldError(path=key, code="unknown_field") for key in given
-             if key not in (*POSTURE_KEYS, "wargame", "base_revision")]
-    if not stored_wargames.stored().filter(pk=str(given.get("wargame"))).exists():
-        found.append(errors.FieldError(path="wargame", code="unknown_wargame"))
-    found += posture_errors(given, "")
-    if not found and Posture.objects.filter(wargame_id=given["wargame"], name=given["name"]).exclude(
-            pk=posture_id).exists():
-        found.append(errors.FieldError(path="name", code="name_taken"))
-    if found:
-        raise errors.Invalid(errors=tuple(found))
-    kept = Posture() if posture_id is None else posture(posture_id)
-    if posture_id is not None and kept.wargame_id != given["wargame"]:
-        raise errors.Invalid(errors=(errors.FieldError(path="wargame", code="invalid"),))
-    with transaction.atomic():
-        if posture_id is not None:
-            if not Posture.objects.filter(pk=posture_id, revision=expected).update(revision=F("revision") + 1):
-                raise errors.Conflict(code="stale_revision", params={"current_revision": posture(posture_id).revision})
-            kept.refresh_from_db(fields=["revision"])
-        kept.wargame_id, kept.name = given["wargame"], given["name"]
-        kept.suricata_rules, kept.waf_files = given.get("suricata_rules", ""), dict(given.get("waf_files") or {})
-        kept.save()
-    return kept

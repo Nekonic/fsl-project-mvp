@@ -81,7 +81,7 @@ def document_errors(doc: object, ports: Sequence[int], at: str = "") -> list[Fie
     errors += text_errors(doc, "image", at, required=True)
     errors += port_errors(doc.get("port", DEFAULT_PORT), ports, at)
     errors += judge_file_errors(doc.get("judge_files"), at)
-    errors += ids_rule_errors(doc.get("ids_rules", ""), at)
+    errors += ids_rule_errors(doc.get("ids_rules", ""), f"{at}ids_rules")
     errors += objective_errors(doc.get("objectives"), judged if judge_files_hold else JUDGE_FILES, at)
     names: set[str] = set()
     errors += request_errors(doc.get("benign_requests", []), f"{at}benign_requests", names, BENIGN_KEYS, set())
@@ -113,13 +113,13 @@ def judge_file_errors(given: object, at: str) -> list[FieldError]:
     return errors
 
 
-def ids_rule_errors(given: object, at: str) -> list[FieldError]:
+def ids_rule_errors(given: object, path: str) -> list[FieldError]:
     if not isinstance(given, str):
-        return [FieldError(f"{at}ids_rules", "not_a_text")]
+        return [FieldError(path, "not_a_text")]
     for number, line in enumerate(given.splitlines(), start=1):
         kept = line.strip()
         if kept and not kept.startswith("#") and kept.split(None, 1)[0] not in RULE_ACTIONS:
-            return [FieldError(f"{at}ids_rules", "invalid", (("line", number),))]
+            return [FieldError(path, "invalid", (("line", number),))]
     return []
 
 

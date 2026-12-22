@@ -15,10 +15,12 @@ from telemetry import command_log
 from telemetry import events as log
 from testing import factories, fakerange
 from testing.fakes import JUDGE_CHECK, check_runner
+from tests import examples
 from tests.shape import refused
 from tests.training.round.conftest import build_failed, driven, published, pvp, slot_build_timers_fired, url, keep_ready
 from training.content import problems as content
 from training.content import trials
+from training.content import wargames as stored_wargames
 from training.defence import rules, ruletest
 from training.attack import origins
 from training.models import Allocation, Origin, Player, Round
@@ -1051,6 +1053,17 @@ def test_a_round_whose_allocation_was_closed_under_it_does_not_start(allocation,
         service.start_round(service.round_of(found.pk))
 
     assert raised.value.code == "allocation_closed"
+    assert Round.objects.get(pk=found.pk).phase == "created"
+
+
+def test_a_start_whose_problem_moved_to_an_unchecked_wargame_is_refused_and_the_round_stays_created(
+        as_operator, allocation, problem, learner):
+    found = driven(allocation, problem, learner)
+    unchecked = stored_wargames.create(examples.exported("w2"))
+    content.save_document(factories.round_problem({"wargame": unchecked.pk}), problem.revision, problem_id=problem.pk)
+
+    refused(as_operator.post(url(found, "start/")), 400, "wargame_not_checked")
+
     assert Round.objects.get(pk=found.pk).phase == "created"
 
 

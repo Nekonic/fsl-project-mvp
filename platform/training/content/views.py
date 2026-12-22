@@ -86,32 +86,6 @@ class Import(APIView):
         return Response(stored(problem), status=status.HTTP_201_CREATED)
 
 
-class Postures(APIView):
-    permission_classes = [permissions.IsStaff]
-
-    @extend_schema(tags=STAFF, responses=serializers.Posture(many=True), operation_id="staff_postures")
-    def get(self, request):
-        return Response(serializers.Posture(service.postures(), many=True).data)
-
-    @extend_schema(tags=STAFF, request=serializers.Posture, responses={201: serializers.Posture},
-                   operation_id="staff_posture_create")
-    def post(self, request):
-        return Response(serializers.Posture(service.save_posture(request.data)).data, status=status.HTTP_201_CREATED)
-
-
-class OnePosture(APIView):
-    permission_classes = [permissions.IsStaff]
-
-    @extend_schema(tags=STAFF, responses=serializers.Posture, operation_id="staff_posture")
-    def get(self, request, posture_id: int):
-        return Response(serializers.Posture(service.posture(posture_id)).data)
-
-    @extend_schema(tags=STAFF, request=serializers.RevisedPosture, responses=serializers.Posture,
-                   operation_id="staff_posture_update")
-    def put(self, request, posture_id: int):
-        return Response(serializers.Posture(service.save_posture(request.data, posture_id)).data)
-
-
 def stored_wargame(found) -> dict:
     return serializers.StoredWargame(wargames.document(found)).data
 

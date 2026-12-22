@@ -59,18 +59,6 @@ class WargameVersion(models.Model):
         constraints = [models.UniqueConstraint(fields=["wargame", "number"], name="one_version_number_per_wargame")]
 
 
-class Posture(models.Model):
-    wargame = models.ForeignKey(Wargame, on_delete=models.PROTECT, related_name="postures")
-    name = models.CharField(max_length=100)
-    suricata_rules = models.TextField(blank=True, default="")
-    waf_files = models.JSONField(default=dict)
-    revision = models.PositiveIntegerField(default=1)
-
-    class Meta:
-        ordering = ["wargame_id", "name"]
-        constraints = [models.UniqueConstraint(fields=["wargame", "name"], name="one_posture_name_per_wargame")]
-
-
 class Problem(models.Model):
     wargame = models.ForeignKey(Wargame, on_delete=models.PROTECT, related_name="problems")
     side = models.CharField(max_length=8, choices=PROBLEM_SIDES)
@@ -83,7 +71,7 @@ class Problem(models.Model):
                                related_name="+")
     author_name = models.CharField(max_length=150, blank=True, default="")
     updated = models.DateTimeField(auto_now=True)
-    start_posture = models.ForeignKey(Posture, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    start_posture = models.JSONField(null=True, blank=True, default=None)
 
     class Meta:
         ordering = ["id"]
@@ -91,7 +79,6 @@ class Problem(models.Model):
 
 class RoundSetup(models.Model):
     problem = models.OneToOneField(Problem, on_delete=models.CASCADE, related_name="setup")
-    posture = models.ForeignKey(Posture, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     time_limit_s = models.PositiveIntegerField(null=True, blank=True)
     bot_steps = models.JSONField(default=list)
     missions = models.JSONField(null=True, blank=True, default=None)

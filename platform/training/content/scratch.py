@@ -11,7 +11,7 @@ from telemetry import alerts
 from telemetry import events as log
 from telemetry.models import Event
 from training.content import wargames
-from training.models import Allocation, Player, Posture, Problem, Round, RoundRecord, Wargame, WargameVersion
+from training.models import Allocation, Player, Problem, Round, RoundRecord, Wargame, WargameVersion
 
 
 def rounds_of(found: Wargame):
@@ -73,7 +73,6 @@ def remove(wargame_id: str) -> dict[str, int]:
         counted = {
             "versions": WargameVersion.objects.filter(wargame=found).count(),
             "problems": Problem.objects.filter(wargame=found).count(),
-            "postures": Posture.objects.filter(wargame=found).count(),
             "allocations": Allocation.objects.filter(wargame=found).count(),
             "rounds": len(set(round_ids) | set(records.values_list("round_number", flat=True))),
             "round records": records.count(),
@@ -85,7 +84,6 @@ def remove(wargame_id: str) -> dict[str, int]:
         Round.objects.filter(pk__in=round_ids).delete()
         Allocation.objects.filter(wargame=found).delete()
         Problem.objects.filter(wargame=found).delete()
-        Posture.objects.filter(wargame=found).delete()
         found.delete()
     wargames.probes_cleared(wargame_id)
     wargames.forget()

@@ -7,8 +7,8 @@ WAF_FILES = {"/etc/nginx/modsecurity/crs/crs-setup.conf": "SecDefaultAction \"ph
 ROUND = {
     "problem": {"wargame": "w1", "side": "defence", "title": "Placeholder round",
                 "summary": "Placeholder summary", "body": "Placeholder body", "published": False},
-    "round": {"posture": "placeholder start", "time_limit_s": 900, "bot_steps": ["1"], "missions": None},
-    "start_posture": {"name": "placeholder start", "suricata_rules": "", "waf_files": WAF_FILES},
+    "round": {"time_limit_s": 900, "bot_steps": ["1"], "missions": None},
+    "start_posture": {"suricata_rules": "", "waf_files": WAF_FILES},
 }
 
 
@@ -17,8 +17,3 @@ def round_problem(problem: dict | None = None, **setup) -> dict:
     made["problem"].update(problem or {})
     made["round"].update(setup)
     return made
-
-
-def posture(**fields) -> dict:
-    return {"wargame": "w1", "name": "placeholder posture", "suricata_rules": "",
-            "waf_files": copy.deepcopy(WAF_FILES), **fields}

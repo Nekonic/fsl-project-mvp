@@ -2,29 +2,21 @@ import type { components } from "../../src/api/schema";
 import { refuse, reply } from "../fixture";
 
 type Stored = components["schemas"]["StoredDocument"];
-type Posture = components["schemas"]["Posture"];
 type DocumentBody = components["schemas"]["DocumentRequest"];
 
 const UPDATED = "2026-11-19T05:30:00Z";
 const FILES = { "/etc/nginx/modsecurity/crs/crs-setup.conf": "SecDefaultAction \"phase:1,log,auditlog,pass\"\n" };
-const WIDE_FILES = { ...FILES, "/etc/nginx/modsecurity/crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf": "SecRule REQUEST_FILENAME \"@beginsWith /\" \"id:10001,phase:1,pass,nolog,ctl:ruleRemoveTargetByTag=attack-sqli;ARGS:sort\"\n" };
 const RULES = [
   "alert http $EXTERNAL_NET any -> $HOME_NET any (msg:\"SQLi attempt - URI\"; flow:established,to_server; http.uri; pcre:\"/union[\\s+]+select/i\"; classtype:web-application-attack; sid:9000001; rev:2;)",
   "",
   "alert http $EXTERNAL_NET any -> $HOME_NET any (msg:\"XSS attempt\"; flow:established,to_server; http.uri; pcre:\"/<script/i\"; classtype:web-application-attack; sid:9000003; rev:2;)",
 ].join("\n");
 
-const postures: Posture[] = [
-  { id: 1, wargame: "w1", name: "default", suricata_rules: RULES, waf_files: FILES, revision: 1 },
-  { id: 2, wargame: "w1", name: "wide-sort-exclusion", suricata_rules: RULES, waf_files: WIDE_FILES, revision: 1 },
-  { id: 3, wargame: "w2", name: "default", suricata_rules: RULES, waf_files: FILES, revision: 1 },
-];
-
 function wargameRound(id: number, wargame: string, title: string): Stored {
   return {
     problem: { id, wargame, side: "both", title, summary: "Placeholder summary for the match.", body: "", published: true, revision: 3, author: "staff-one", updated: UPDATED },
-    round: { posture: "default", time_limit_s: 1800, bot_steps: ["1"] },
-    start_posture: null,
+    round: { time_limit_s: 1800, bot_steps: ["1"] },
+    start_posture: id === 7 ? { suricata_rules: RULES, waf_files: FILES } : null,
   };
 }
 
@@ -90,5 +82,4 @@ export const fixtures = [
     return { problem: fields, round, start_posture };
   }),
   reply("post", "/api/staff/problems/import/", (asked) => stored(nextProblem++, asked.body as DocumentBody, 1), { status: 201 }),
-  reply("get", "/api/staff/postures/", () => postures),
 ];

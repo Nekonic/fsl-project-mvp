@@ -564,7 +564,7 @@ describe("wargame list", () => {
 });
 
 describe("the problem editor of a wargame", () => {
-  const PROBLEM = { problem: { id: 12, revision: 1, wargame: "w1", side: "defence", title: "Round", summary: "", body: "", published: false }, round: { posture: null, time_limit_s: 900, bot_steps: ["1"], missions: null }, start_posture: null };
+  const PROBLEM = { problem: { id: 12, revision: 1, wargame: "w1", side: "defence", title: "Round", summary: "", body: "", published: false }, round: { time_limit_s: 900, bot_steps: ["1"], missions: null }, start_posture: null };
 
   it("makes a problem of the wargame it is opened under, with no wargame to pick, and shows the server's refusal when no version passed", async () => {
     const sent = serve((method, url) => (method === "POST" && url === "/api/staff/problems/"

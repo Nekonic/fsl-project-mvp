@@ -166,7 +166,7 @@ def test_a_check_records_the_probes_of_its_version_with_the_target_s_values_hidd
     assert [path.name for path in folder.parent.iterdir()] == ["v2"]
 
 
-def test_a_failing_criterion_fails_the_version_and_the_wargame_stays_out_of_problems(as_staff, checking):
+def test_a_failing_criterion_fails_the_version_and_the_wargame_stays_out_of_published_problems(as_staff, checking):
     made = as_staff.post("/api/staff/wargames/import/", examples.exported("w2"), format="json").json()
     for one in checking.held.values():
         one.target.answer("stat -c", "app 755")
@@ -177,8 +177,8 @@ def test_a_failing_criterion_fails_the_version_and_the_wargame_stays_out_of_prob
     assert progress["state"] == "failed" and progress["check_state"] == "failed"
     assert ("judge_file", "check", False) in codes(progress)
     assert next(one for one in progress["lines"] if one["code"] == "judge_file")["detail"] == "app 755"
-    refused(as_staff.post("/api/staff/problems/", factories.round_problem({"wargame": made["id"]}), format="json"), 400,
-            "wargame_not_checked", "problem.wargame")
+    refused(as_staff.post("/api/staff/problems/", factories.round_problem({"wargame": made["id"], "published": True}),
+                          format="json"), 400, "wargame_not_checked", "problem.wargame")
 
 
 def test_an_attack_whose_chosen_alert_was_not_raised_fails_its_line(as_staff, checking, monkeypatch):

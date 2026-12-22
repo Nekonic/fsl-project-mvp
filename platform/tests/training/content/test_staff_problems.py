@@ -18,8 +18,6 @@ def without_stamps(document):
     shown = {**document, "problem": dict(document["problem"])}
     for name in ("id", "revision", "author", "updated"):
         shown["problem"].pop(name, None)
-    if shown.get("start_posture"):
-        shown["start_posture"] = {key: value for key, value in shown["start_posture"].items() if key != "revision"}
     return shown
 
 
@@ -28,8 +26,7 @@ def test_a_new_problem_is_stored_whole_at_revision_one(saved, as_staff):
 
     assert stored == saved
     assert stored["problem"]["revision"] == 1 and stored["problem"]["author"] == "operator"
-    assert stored["start_posture"] == {"name": "placeholder start", "suricata_rules": "",
-                                       "waf_files": factories.WAF_FILES, "revision": 1}
+    assert stored["start_posture"] == {"suricata_rules": "", "waf_files": factories.WAF_FILES}
     assert without_stamps(stored) == factories.ROUND
 
 
@@ -38,6 +35,9 @@ def test_staff_list_problems_with_their_revision(saved, as_staff):
 
     assert [(row["id"], row["title"], row["revision"]) for row in listed] == [
         (saved["problem"]["id"], "Placeholder round", 1)]
+
+
+HTTP = "/etc/nginx/defence/http.conf"
 
 
 def broken(edit):
@@ -50,6 +50,13 @@ def broken(edit):
     (lambda doc: doc["problem"].update(wargame="bank"), "problem.wargame", "unknown_wargame"),
     (lambda doc: doc["start_posture"]["waf_files"].update({"/etc/nginx/nginx.conf": ""}),
      "start_posture.waf_files./etc/nginx/nginx.conf", "crs_refused"),
+    (lambda doc: doc["start_posture"]["waf_files"].update({HTTP: "access_log off;\n"}),
+     f"start_posture.waf_files.{HTTP}", "crs_refused"),
+    (lambda doc: doc["start_posture"].update(waf_files=["not", "a", "map"]), "start_posture.waf_files", "crs_refused"),
+    (lambda doc: doc["start_posture"].update(suricata_rules=7), "start_posture.suricata_rules", "not_a_text"),
+    (lambda doc: doc["start_posture"].update(name="start"), "start_posture.name", "unknown_field"),
+    (lambda doc: doc["start_posture"].update(revision=1), "start_posture.revision", "unknown_field"),
+    (lambda doc: doc.update(start_posture=["rules"]), "start_posture", "not_an_object"),
     (lambda doc: doc["start_posture"].update(crs_tuning={"paranoia": 2}), "start_posture.crs_tuning", "unknown_field"),
     (lambda doc: doc.update(notes={}), "notes", "unknown_field"),
     (lambda doc: doc["problem"].update(difficulty=3), "problem.difficulty", "unknown_field"),
@@ -62,7 +69,8 @@ def test_validator_errors_come_back_by_path_and_nothing_is_saved(source, as_staf
 
 
 @pytest.mark.parametrize("setup, path, code", [
-    ({"posture": "nowhere"}, "round.posture", "unknown_posture"),
+    ({"posture": "nowhere"}, "round.posture", "unknown_field"),
+    ({"posture": None}, "round.posture", "unknown_field"),
     ({"matchups": ["def_vs_bot"]}, "round.matchups", "unknown_field"),
     ({"objectives": ["board-auth-user-admin"]}, "round.objectives", "unknown_field"),
     ({"bot_steps": ["9"]}, "round.bot_steps[0]", "unknown_step"),
@@ -74,13 +82,49 @@ def test_round_setup_errors_come_back_by_path(source, as_staff, setup, path, cod
     refused(as_staff.post("/api/staff/problems/", factories.round_problem(**setup), format="json"), 400, code, path)
 
 
-def test_a_round_problem_stores_its_seat_step_posture_and_time_limit(source, as_staff):
+def test_a_round_problem_stores_its_seat_step_and_time_limit(source, as_staff):
     answer = as_staff.post("/api/staff/problems/", factories.round_problem({"side": "both"}, bot_steps=["2"],
                                                                            time_limit_s=1200), format="json")
 
     assert answer.status_code == 201, answer.content
     assert answer.json()["problem"]["side"] == "both"
     assert answer.json()["round"] == {**factories.ROUND["round"], "bot_steps": ["2"], "time_limit_s": 1200}
+
+
+def test_a_broken_line_of_a_problem_s_ids_rules_is_refused_with_its_number(source, as_staff):
+    document = factories.round_problem()
+    document["start_posture"]["suricata_rules"] = (
+        "# starting rules\nalert http any any -> any any (sid:1;)\n\nalerts http any any -> any any (sid:2;)\n")
+
+    found = refused(as_staff.post("/api/staff/problems/", document, format="json"), 400, "invalid",
+                    "start_posture.suricata_rules")
+
+    assert found["line"] == 4 and "params" not in found
+    assert Problem.objects.count() == 0
+
+
+@pytest.mark.parametrize("start", [None, {"suricata_rules": "", "waf_files": {}},
+                                   {"suricata_rules": "alert http any any -> any any (sid:1;)\n", "waf_files": {}}])
+def test_the_settings_a_problem_holds_are_saved_read_back_and_frozen_as_given(source, as_staff, start):
+    answer = as_staff.post("/api/staff/problems/", {**factories.round_problem(), "start_posture": start}, format="json")
+
+    assert answer.status_code == 201, answer.content
+    problem_id = answer.json()["problem"]["id"]
+    assert answer.json()["start_posture"] == start
+    assert as_staff.get(f"/api/staff/problems/{problem_id}/export/").json()["start_posture"] == start
+    assert problems.snapshot(problems.problem(problem_id))["start_posture"] == start
+
+
+def test_a_problem_s_revision_guards_its_settings(saved, as_staff):
+    problem_id = saved["problem"]["id"]
+    changed = {**factories.round_problem(), "start_posture": {"suricata_rules": "", "waf_files": {HTTP: "deny all;\n"}}}
+    kept = as_staff.put(f"/api/staff/problems/{problem_id}/", {**changed, "base_revision": 1}, format="json")
+
+    refused(as_staff.put(f"/api/staff/problems/{problem_id}/", {**factories.round_problem(), "base_revision": 1},
+                         format="json"), 409, "stale_revision")
+
+    assert kept.status_code == 200 and kept.json()["start_posture"] == changed["start_posture"]
+    assert as_staff.get(f"/api/staff/problems/{problem_id}/").json() == kept.json()
 
 
 def test_a_published_problem_keeps_the_three_levels_the_learner_picks_from(source, as_staff):
@@ -198,6 +242,34 @@ def test_an_import_of_a_document_exported_before_the_learner_seat_loads_without_
     assert imported.json()["round"] == factories.ROUND["round"]
 
 
+def exported_with_names(name, of_round) -> dict:
+    document = factories.round_problem(posture=of_round)
+    document["start_posture"] = {"name": name, **document["start_posture"]}
+    return document
+
+
+@pytest.mark.parametrize("of_round", [None, "placeholder start"])
+def test_an_import_of_a_document_exported_with_a_posture_s_name_loads_without_it(source, as_staff, of_round):
+    imported = as_staff.post("/api/staff/problems/import/", exported_with_names("placeholder start", of_round),
+                             format="json")
+
+    assert imported.status_code == 201, imported.content
+    assert without_stamps(imported.json()) == factories.ROUND
+
+
+@pytest.mark.parametrize("old_keys", [{}, {"matchups": ["def_vs_bot"], "objectives": []}])
+def test_an_import_whose_round_names_settings_the_file_does_not_hold_is_refused(source, as_staff, old_keys):
+    document = exported_with_names("placeholder start", "hardened")
+    document["round"].update(old_keys)
+    without_start = {**document, "start_posture": None}
+
+    for given in (document, without_start):
+        found = refused(as_staff.post("/api/staff/problems/import/", given, format="json"), 400, "unknown_field",
+                        "round.posture")
+        assert found["params"]["choices"] == ["time_limit_s", "bot_steps", "missions"]
+    assert Problem.objects.count() == 0
+
+
 OLD_STEPS = [{"key": "visit", "name": "Visit", "check": "request /"}]
 
 
@@ -247,9 +319,9 @@ def test_an_import_error_on_a_closed_set_names_the_values_it_allows(source, as_s
     assert answer.status_code == 400
     allowed = {error["path"]: error.get("params", {}).get("choices") for error in answer.json()["errors"]}
     assert allowed["colour"] == ["problem", "round", "start_posture"]
-    assert allowed["start_posture.owner"] == ["name", "suricata_rules", "waf_files", "revision"]
+    assert allowed["start_posture.owner"] == ["suricata_rules", "waf_files"]
     assert allowed["round.bot_steps[0]"] == ["1", "2", "3"]
-    assert "placeholder start" in allowed["round.posture"]
+    assert allowed["round.posture"] == ["time_limit_s", "bot_steps", "missions"]
 
 
 def test_an_import_with_no_round_and_an_unknown_wargame_names_both(source, as_staff):

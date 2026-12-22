@@ -17,7 +17,7 @@ from cr import errors
 from cr.config import SITE_PORTS, WARGAME_ID, in_number_order, numbered, site_name
 from domain.wargames import export_errors
 from training.content import catalog
-from training.models import Allocation, Posture, Problem, RoundRecord, Wargame, WargameVersion
+from training.models import Allocation, Problem, RoundRecord, Wargame, WargameVersion
 
 UNCHECKED, PASSED, FAILED = "unchecked", "passed", "failed"
 CHECK = "check"
@@ -198,7 +198,6 @@ def ever_used(found: Wargame) -> bool:
 
 def removed(found: Wargame) -> None:
     Allocation.objects.filter(wargame=found, purpose__in=BUILT_FROM_A_VERSION).delete()
-    Posture.objects.filter(wargame=found).delete()
     found.delete()
 
 
@@ -287,9 +286,9 @@ def delete(wargame_id: str) -> None:
     forget()
 
 
-def held_until_commit(wargame_id: str, path: str) -> Wargame:
+def held_until_commit(wargame_id: str, path: str, needs_passed: bool = True) -> Wargame:
     found = stored().select_for_update().filter(pk=wargame_id).first()
-    if found is None or latest_passed(found) is None:
+    if found is None or (needs_passed and latest_passed(found) is None):
         raise refusal(wargame_id, path)
     return found
 

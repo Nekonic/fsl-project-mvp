@@ -5,7 +5,7 @@ from training.content import scratch
 
 
 class Command(BaseCommand):
-    help = ("Remove a wargame that only staff accounts and bots played, whole: its versions, problems, postures, "
+    help = ("Remove a wargame that only staff accounts and bots played, whole: its versions, problems, "
             "allocations, rounds, round records, events and probes, so the next new wargame takes its number. "
             "A wargame a learner played, or one whose range is open, is kept and its rounds or ranges are named.")
 

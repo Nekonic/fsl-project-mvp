@@ -5,7 +5,7 @@ from training.defence import rules as service
 
 def test_a_staff_posture_that_sets_secruleengine_on_keeps_it_on(w1_round, cyber_range):
     turned_on = cyber_range.gateway.stock_setup + "SecRuleEngine On\n"
-    w1_round.snapshot["round"]["posture"] = {"name": "start", "suricata_rules": "", "waf_files": {SETUP: turned_on}}
+    w1_round.snapshot["start_posture"] = {"suricata_rules": "", "waf_files": {SETUP: turned_on}}
     w1_round.save()
 
     service.apply_posture(w1_round)

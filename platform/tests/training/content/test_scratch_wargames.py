@@ -10,8 +10,7 @@ from scoring.models import ObjectiveLoss
 from telemetry.models import Detection, Event
 from tests import rounds
 from tests.training.content.conftest import example
-from training.models import (Action, Allocation, Player, Posture, Problem, Round, RoundRecord, RoundSetup, Wargame,
-                             WargameVersion)
+from training.models import (Action, Allocation, Player, Problem, Round, RoundRecord, RoundSetup, Wargame, WargameVersion)
 
 SCRATCH = {"name": "Scratch shop", "lead": "nginx", "about": "A shop made to try the screen."}
 AT = datetime(2026, 12, 10, 9, 0, tzinfo=timezone.utc)
@@ -67,7 +66,6 @@ def nothing_names(wargame: str, round_ids: list[int]) -> None:
     assert not WargameVersion.objects.filter(wargame_id=wargame).exists()
     assert not Problem.objects.filter(wargame_id=wargame).exists()
     assert not RoundSetup.objects.filter(problem__wargame_id=wargame).exists()
-    assert not Posture.objects.filter(wargame_id=wargame).exists()
     assert not Allocation.objects.filter(wargame_id=wargame).exists()
     assert not RoundRecord.objects.filter(wargame_id=wargame).exists()
     assert not RoundRecord.objects.filter(round_number__in=round_ids).exists()

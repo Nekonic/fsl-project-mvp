@@ -1845,110 +1845,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errors'
-  /api/staff/postures/:
-    get:
-      operationId: staff_postures
-      tags:
-      - staff
-      security:
-      - cr_session: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Posture'
-          description: ''
-        default:
-          description: refused
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Errors'
-    post:
-      operationId: staff_posture_create
-      tags:
-      - staff
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PostureRequest'
-        required: true
-      security:
-      - cr_session: []
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Posture'
-          description: ''
-        default:
-          description: refused
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Errors'
-  /api/staff/postures/{posture_id}/:
-    get:
-      operationId: staff_posture
-      parameters:
-      - in: path
-        name: posture_id
-        schema:
-          type: integer
-        required: true
-      tags:
-      - staff
-      security:
-      - cr_session: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Posture'
-          description: ''
-        default:
-          description: refused
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Errors'
-    put:
-      operationId: staff_posture_update
-      parameters:
-      - in: path
-        name: posture_id
-        schema:
-          type: integer
-        required: true
-      tags:
-      - staff
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RevisedPostureRequest'
-        required: true
-      security:
-      - cr_session: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Posture'
-          description: ''
-        default:
-          description: refused
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Errors'
   /api/staff/problems/:
     get:
       operationId: staff_problems
@@ -3706,7 +3602,7 @@ components:
           nullable: true
         start_posture:
           allOf:
-          - $ref: '#/components/schemas/InlinePosture'
+          - $ref: '#/components/schemas/StartPosture'
           nullable: true
       required:
       - problem
@@ -3721,7 +3617,7 @@ components:
           nullable: true
         start_posture:
           allOf:
-          - $ref: '#/components/schemas/InlinePostureRequest'
+          - $ref: '#/components/schemas/StartPostureRequest'
           nullable: true
       required:
       - problem
@@ -3974,41 +3870,6 @@ components:
       - min_disk
       - name
       - size
-    InlinePosture:
-      type: object
-      properties:
-        name:
-          type: string
-        suricata_rules:
-          type: string
-          default: ''
-        waf_files:
-          type: object
-          additionalProperties:
-            type: string
-        revision:
-          type: integer
-      required:
-      - name
-      - waf_files
-    InlinePostureRequest:
-      type: object
-      properties:
-        name:
-          type: string
-          minLength: 1
-        suricata_rules:
-          type: string
-          default: ''
-        waf_files:
-          type: object
-          additionalProperties:
-            type: string
-        revision:
-          type: integer
-      required:
-      - name
-      - waf_files
     Joined:
       type: object
       properties:
@@ -4842,52 +4703,6 @@ components:
             $ref: '#/components/schemas/SlotStanding'
       required:
       - slots
-    Posture:
-      type: object
-      properties:
-        id:
-          type: integer
-          readOnly: true
-        wargame:
-          type: string
-        name:
-          type: string
-        suricata_rules:
-          type: string
-          default: ''
-        waf_files:
-          type: object
-          additionalProperties:
-            type: string
-        revision:
-          type: integer
-          readOnly: true
-      required:
-      - id
-      - name
-      - revision
-      - waf_files
-      - wargame
-    PostureRequest:
-      type: object
-      properties:
-        wargame:
-          type: string
-          minLength: 1
-        name:
-          type: string
-          minLength: 1
-        suricata_rules:
-          type: string
-          default: ''
-        waf_files:
-          type: object
-          additionalProperties:
-            type: string
-      required:
-      - name
-      - waf_files
-      - wargame
     ProblemFields:
       type: object
       properties:
@@ -5205,37 +5020,13 @@ components:
           nullable: true
         start_posture:
           allOf:
-          - $ref: '#/components/schemas/InlinePostureRequest'
+          - $ref: '#/components/schemas/StartPostureRequest'
           nullable: true
         base_revision:
           type: integer
       required:
       - base_revision
       - problem
-    RevisedPostureRequest:
-      type: object
-      properties:
-        wargame:
-          type: string
-          minLength: 1
-        name:
-          type: string
-          minLength: 1
-        suricata_rules:
-          type: string
-          default: ''
-        waf_files:
-          type: object
-          additionalProperties:
-            type: string
-        base_revision:
-          type: integer
-          writeOnly: true
-      required:
-      - base_revision
-      - name
-      - waf_files
-      - wargame
     RevisedWargameRequest:
       type: object
       properties:
@@ -5304,9 +5095,6 @@ components:
     RoundSetup:
       type: object
       properties:
-        posture:
-          type: string
-          nullable: true
         time_limit_s:
           type: integer
           nullable: true
@@ -5322,10 +5110,6 @@ components:
     RoundSetupRequest:
       type: object
       properties:
-        posture:
-          type: string
-          nullable: true
-          minLength: 1
         time_limit_s:
           type: integer
           nullable: true
@@ -5828,6 +5612,30 @@ components:
       - site
       - version
       - waf_files
+    StartPosture:
+      type: object
+      properties:
+        suricata_rules:
+          type: string
+          default: ''
+        waf_files:
+          type: object
+          additionalProperties:
+            type: string
+      required:
+      - waf_files
+    StartPostureRequest:
+      type: object
+      properties:
+        suricata_rules:
+          type: string
+          default: ''
+        waf_files:
+          type: object
+          additionalProperties:
+            type: string
+      required:
+      - waf_files
     StartToolRequest:
       type: object
       properties:
@@ -5904,7 +5712,7 @@ components:
           nullable: true
         start_posture:
           allOf:
-          - $ref: '#/components/schemas/InlinePosture'
+          - $ref: '#/components/schemas/StartPosture'
           nullable: true
       required:
       - problem
@@ -6557,7 +6365,6 @@ components:
       - min_length
       - min_value
       - missions_need_attack_seat
-      - name_taken
       - not_a_boolean
       - not_a_check
       - not_a_choice
@@ -6632,7 +6439,6 @@ components:
       - unknown_case
       - unknown_field
       - unknown_origin
-      - unknown_posture
       - unknown_problem
       - unknown_record
       - unknown_round

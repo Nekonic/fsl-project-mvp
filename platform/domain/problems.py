@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Container, Mapping
 from dataclasses import dataclass
 
 from domain.missions import own_steps, step_errors
@@ -10,13 +10,12 @@ from domain.types import FieldError
 
 PROBLEM_FIELDS = ("wargame", "side", "title", "summary", "body", "published")
 STORED_STAMPS = ("id", "revision", "author", "updated")
-ROUND_FIELDS = ("posture", "time_limit_s", "bot_steps", "missions")
+ROUND_FIELDS = ("time_limit_s", "bot_steps", "missions")
 ATTACK_SEATS = frozenset({Side.ATTACK, Side.BOTH})
 SEAT_OF_ONE_MATCHUP = {Matchup.ATK_VS_BOT.value: Side.ATTACK.value, Matchup.DEF_VS_BOT.value: Side.DEFENCE.value}
 TITLE_MAX = 200
 SUMMARY_MAX = 60
 BODY_MAX = 500
-POSTURE_NAME_MAX = 100
 TEXT_FIELDS = ("title", "summary", "body")
 TEXT_MAX = {"summary": SUMMARY_MAX, "body": BODY_MAX}
 SCREEN_WORDS = (
@@ -95,9 +94,10 @@ def _problem(problem: Mapping, catalog: Mapping[str, WargameCatalog], unchecked:
     errors = unknown_fields(problem, PROBLEM_FIELDS + STORED_STAMPS, "problem", PROBLEM_FIELDS)
     if problem.get("side") not in tuple(Side):
         errors.append(FieldError("problem.side", "not_a_choice", (("choices", tuple(Side)),)))
-    if not _named_in(problem.get("wargame"), catalog):
-        refused = "wargame_not_checked" if _named_in(problem.get("wargame"), dict.fromkeys(unchecked)) else "unknown_wargame"
-        errors.append(FieldError("problem.wargame", refused, allowed(catalog)))
+    offered = catalog.keys() - unchecked if problem.get("published") is True else catalog.keys()
+    if not _named_in(problem.get("wargame"), offered):
+        refused = "wargame_not_checked" if _named_in(problem.get("wargame"), unchecked) else "unknown_wargame"
+        errors.append(FieldError("problem.wargame", refused, allowed(offered)))
     if not _text(problem.get("title")):
         errors.append(FieldError("problem.title", "required"))
     elif len(problem["title"]) > TITLE_MAX:
@@ -149,7 +149,7 @@ def _bot_steps(setup: Mapping, wargame: WargameCatalog | None, published: bool) 
     return errors
 
 
-def _named_in(value: object, names: Mapping) -> bool:
+def _named_in(value: object, names: Container[str]) -> bool:
     return isinstance(value, str) and value in names
 
 

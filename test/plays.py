@@ -150,13 +150,12 @@ class Setup:
 
 
 def round_document(setup: Setup) -> dict:
-    posture = f"posture for {setup.title}"
     return {
         "problem": {"wargame": setup.wargame, "side": setup.side, "title": setup.title,
                     "summary": "Live acceptance round", "body": "Driven by test/ through the schema",
                     "published": False},
-        "round": {"posture": posture, "time_limit_s": setup.time_limit_s},
-        "start_posture": {"name": posture, "suricata_rules": setup.suricata_rules or declared_rules(setup.wargame),
+        "round": {"time_limit_s": setup.time_limit_s},
+        "start_posture": {"suricata_rules": setup.suricata_rules or declared_rules(setup.wargame),
                           "waf_files": setup.waf_files},
     }
 
