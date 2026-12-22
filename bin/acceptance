@@ -354,6 +354,26 @@ def held_lock(modules: str, platform: str, lock: Path | None = None):
         lock.unlink(missing_ok=True)
 
 
+def ids_in(listed: Path) -> list[int]:
+    return sorted({int(line) for line in listed.read_text().split()}) if listed.is_file() else []
+
+
+def tidied(platform: str, allocations: Path, problems: Path) -> str:
+    if ids_in(allocations):
+        subprocess.run([sys.executable, str(ROOT / "bin/prune"), "--ids", str(allocations), "--apply"],
+                       stdout=subprocess.DEVNULL)
+    played = ids_in(problems)
+    if not played:
+        return "the tests played no problem"
+    try:
+        operator = signin.signed_in(platform, 30)
+        left = [number for number in played
+                if rest.request(operator, "staff_problem_delete", problem_id=number).status_code not in (204, 404)]
+    except (OSError, requests.RequestException, signin.Refused) as refused:
+        return f"the problems the tests played may still be there: {played} ({refused})"
+    return f"problems the tests played: {len(played) - len(left)} deleted, still there {left}"
+
+
 def save_durations(measured: dict[str, float], path: Path = DURATIONS) -> None:
     kept = measured_durations(path)
     kept.update({module: round(seconds) for module, seconds in measured.items() if module})
@@ -393,8 +413,11 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     began = time.monotonic()
     logs = Path(tempfile.mkdtemp(prefix="cr-acceptance-"))
+    allocations = Path(os.environ.setdefault("CR_ACCEPTANCE_ALLOCATIONS", str(logs / "allocations")))
+    problems = Path(os.environ.setdefault("CR_ACCEPTANCE_PROBLEMS", str(logs / "problems")))
     with held_lock(args.only or "all", platform):
         codes, totals = run_all(alongside, waiting, workers, logs, extra)
+        print(tidied(platform, allocations, problems))
     if args.save_durations:
         save_durations(totals.per_module)
     print(f"\n== acceptance: {totals.line(time.monotonic() - began, len(codes))}")

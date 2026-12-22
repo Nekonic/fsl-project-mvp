@@ -30,11 +30,15 @@ acceptance check reads as "passed".
 
 `plays.py` holds every call the suite makes:
 
-1. It keeps one staff problem per wargame, `Acceptance <wargame>`, written
+1. It writes one staff problem per wargame, `Acceptance <wargame>`,
    through the staff API on first use: a round problem whose posture is the
    wargame's starting rules (`ids_rules` in `wargames/<id>/wargame.json`) and a CRS
    exclusion file that detects without blocking
-   `/search/`, and every objective of the wargame.
+   `/search/`, and every objective of the wargame. After its last process
+   `bin/acceptance` prunes the allocations the run closed, since a round keeps
+   its problem from being deleted, and deletes the problems the run played.
+   One it could not delete is named on its line, and the next run that plays it
+   tries again. A bare `pytest test/` deletes none.
 2. `plays.play(wargame)` opens an allocation (`POST /api/allocations/`), creates a
    `def_vs_bot` round on it and starts it. The attack player is a bot whose token
    `plays` keeps; the defence player is the signed-in operator. With no ready

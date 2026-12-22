@@ -2,22 +2,32 @@ import importlib.util
 import sys
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.fixture
-def plays(monkeypatch):
+def loaded(monkeypatch, name, path):
     for place in (ROOT, ROOT / "test"):
         monkeypatch.syspath_prepend(str(place))
-    loader = SourceFileLoader("acceptance_plays", str(ROOT / "test/plays.py"))
-    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("acceptance_plays", loader))
-    sys.modules["acceptance_plays"] = module
+    loader = SourceFileLoader(name, str(ROOT / path))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
+    sys.modules[name] = module
     loader.exec_module(module)
     yield module
-    sys.modules.pop("acceptance_plays", None)
+    sys.modules.pop(name, None)
+
+
+@pytest.fixture
+def plays(monkeypatch):
+    yield from loaded(monkeypatch, "acceptance_plays", "test/plays.py")
+
+
+@pytest.fixture
+def acceptance(monkeypatch):
+    yield from loaded(monkeypatch, "acceptance_run", "bin/acceptance")
 
 
 class Desk:
@@ -84,3 +94,28 @@ def test_an_account_still_seated_in_a_running_round_is_disabled_when_its_delete_
         pass
 
     assert desk.asked[-2:] == ["staff_user_delete", "staff_user_disable"] and desk.deleted == set()
+
+
+def test_the_run_deletes_the_problems_it_played_once_their_rounds_are_pruned(monkeypatch, tmp_path, plays, acceptance):
+    allocations, problems, asked = tmp_path / "allocations", tmp_path / "problems", []
+    allocations.write_text("5\n")
+    monkeypatch.setenv("CR_ACCEPTANCE_PROBLEMS", str(problems))
+    monkeypatch.setattr(plays, "operator", lambda: "operator")
+    standing = {"id": 8, "wargame": "w2", "title": "Acceptance w2"}
+    answers = {"staff_problems": [standing, {**standing, "id": 9, "title": "Somebody's"}],
+               "staff_problem_create": {"problem": {"id": 7}}, "staff_problem": {"problem": {"revision": 3}}}
+    monkeypatch.setattr(plays, "ask", lambda operation, client, body=None, **named: plays.Answer(
+        200, answers.get(operation, {}), {}))
+    monkeypatch.setattr(acceptance.subprocess, "run", lambda argv, **options: asked.append(argv[1:]))
+    monkeypatch.setattr(acceptance.signin, "signed_in", lambda url, timeout: "operator")
+    monkeypatch.setattr(acceptance.rest, "request", lambda session, operation, **named: (
+        asked.append((operation, named)) or SimpleNamespace(status_code=409 if named == {"problem_id": 8} else 204)))
+    for wargame in ("w1", "w2", "w1"):
+        plays.problem_of(plays.acceptance_setup(wargame))
+
+    said = acceptance.tidied("http://platform", allocations, problems)
+
+    assert asked == [[str(ROOT / "bin/prune"), "--ids", str(allocations), "--apply"],
+                     ("staff_problem_delete", {"problem_id": 7}), ("staff_problem_delete", {"problem_id": 8})], (
+        "a problem a round still points at is refused as in_use, so the run's rounds go first")
+    assert said == "problems the tests played: 1 deleted, still there [8]"

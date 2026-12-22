@@ -166,14 +166,25 @@ def acceptance_setup(wargame: str) -> Setup:
 
 def problem_of(setup: Setup) -> int:
     key = f"problem:{setup.wargame}:{setup.title}"
-    if key in KNOWN:
-        return KNOWN[key]
+    if key not in KNOWN:
+        KNOWN[key] = problem_written(setup)
+        listed_for_deletion(KNOWN[key])
+    return KNOWN[key]
+
+
+def listed_for_deletion(problem: int) -> None:
+    listed = os.environ.get("CR_ACCEPTANCE_PROBLEMS")
+    if listed:
+        with open(listed, "a", encoding="utf-8") as ids:
+            ids.write(f"{problem}\n")
+
+
+def problem_written(setup: Setup) -> int:
     document = round_document(setup)
     standing = next((row for row in done("staff_problems", operator())
                      if row["title"] == setup.title and row["wargame"] == setup.wargame), None)
     if standing is None:
-        KNOWN[key] = done("staff_problem_create", operator(), document)["problem"]["id"]
-        return KNOWN[key]
+        return done("staff_problem_create", operator(), document)["problem"]["id"]
     for _ in range(PROBLEM_UPDATE_ATTEMPTS):
         revision = done("staff_problem", operator(), problem_id=standing["id"])["problem"]["revision"]
         updated = ask("staff_problem_update", operator(), {**document, "base_revision": revision},
@@ -181,8 +192,7 @@ def problem_of(setup: Setup) -> int:
         if "stale_revision" not in updated.codes:
             break
     assert updated.ok, f"staff_problem_update answered {updated.status}: {updated.text}"
-    KNOWN[key] = standing["id"]
-    return KNOWN[key]
+    return standing["id"]
 
 
 def slots() -> list[dict]:
