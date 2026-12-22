@@ -166,7 +166,9 @@ describe("the Kibana pane", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const served = serveRound({ round: { phase, judge_at: judgeIn === null ? null : secondsFromNow(judgeIn) }, answers: SPACE });
     render(<Kibana round={ROUND} side="defence" />);
-    await waitFor(() => expect(line()).toBe(said));
+    await waitFor(() => expect(served.calls.map(({ call }) => call)).toContain("GET "));
+    await settled();
+    expect(line()).toBe(said);
     expect(frame()).toBeNull();
     expect(served.calls.map(({ call }) => call)).not.toContain("GET defence/kibana/");
   });
