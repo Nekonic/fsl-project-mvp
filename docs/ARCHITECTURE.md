@@ -159,7 +159,8 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
   가져오기(`/api/staff/problems/import/`)만 씀.
 - 관리자 화면(`/staff`)이 아래 API를 그대로 씀. 상단 메뉴의 관리자로 들어가고, 왼쪽 메뉴에 워게임, 계정, range가 있음.
   워게임 화면은 왼쪽 목록에 워게임과 그 문제를 두고, 연 워게임을 사이트, 목표, 요청, IDS 룰, 미션, 점검, 문제 탭으로
-  나눔. 연 탭과 문제는 주소에 있음(`/staff/wargames/w1?tab=problems&problem=12`). 저장하지 않은 변경은 탭을 옮길 때는
+  나눔. 연 탭과 문제는 주소에 있음(`/staff/wargames/w1?tab=problems&problem=12`). 문제를 고르지 않고 문제
+  탭을 열면 그 워게임의 첫 문제가, 문제가 없으면 새 문제가 열림. 문제 가져오기는 왼쪽 목록의 문제 줄에 있음. 저장하지 않은 변경은 탭을 옮길 때는
   남고, 다른 문제, 워게임, 화면으로 갈 때는 물어봄(`staff.unsaved`, `router.ts`의 `useLeaveGuard`). 직접 해보기, 워게임 삭제,
   로그아웃은 요청을 보내기 전에 먼저 물어봄(`askToLeave`). 저장하는 동안에는 칸을 고칠 수 없음(`Fields`).
 - 문제 편집기는 연 워게임의 문제를 고침. WAF와 IDS 설정은 문제에 값이 없으면 워게임 목록의 `ids_rules`를 읽기 전용으로
@@ -168,11 +169,12 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 - 비공개 문제는 워게임에 통과한 버전이 없어도 저장됨. `published: true`는 `problem.wargame`에 `wargame_not_checked`로
   거절되고, 화면이 워게임 이름과 점검 탭 링크를 보여 줌.
 - 저장한 문제의 직접 해보기는 그 관리자가 연 그 워게임의 range가 있으면 그 대기실로, 없으면 range를 열어 대기실로 감.
+  대전 방식은 문제의 학습자 역할로 정하고, 그 역할의 플레이어로 그 관리자를 골라 둠.
   `GET /api/problems/<id>/`는 관리자에게 공개 전 문제도 답함.
 
 | 관리자 API | 용도 |
 |---|---|
-| `GET\|POST /api/staff/problems/`, `GET\|PUT\|DELETE /api/staff/problems/<id>/` | 문제, 라운드 설정, 시작 posture(`start_posture`: `suricata_rules`, `waf_files`)를 한 문서로 저장. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`이고, 문제의 `revision` 하나가 세 부분을 모두 지킴. IDS 룰은 워게임의 룰과 같은 줄 검사(`ids_rule_errors`)를, WAF 파일은 `crs.refusals`를 거치고 거절되면 `line`을 답함 |
+| `GET\|POST /api/staff/problems/`, `GET\|PUT\|DELETE /api/staff/problems/<id>/` | 문제, 라운드 설정, 시작 posture(`start_posture`: `suricata_rules`, `waf_files`)를 한 문서로 저장. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`이고, 문제의 `revision` 하나가 세 부분을 모두 지킴. IDS 룰은 워게임의 룰과 같은 형식 검사(`ids_rule_errors`)를, WAF 파일은 `crs.refusals`를 거치고 거절되면 `line`을 답함. IDS 룰의 `line`은 잘못된 룰이 시작하는 줄 |
 | `GET /api/staff/problems/<id>/export/`, `POST /api/staff/problems/import/` | 문제 내보내기와 가져오기. 2026-12-22 전에 내보낸 파일이면 `start_posture`의 `name`을 버리고, `round.posture`는 비었거나 같은 파일의 `start_posture.name`과 같을 때만 버림. 다르면 그 이름의 설정이 파일에 없으므로 `unknown_field`로 거절함 |
 | `GET\|POST /api/staff/wargames/`, `GET\|PUT\|DELETE /api/staff/wargames/<id>/` | 워게임 목록(`include_deleted=true`면 지운 것도, `deleted`에 지운 시각, 사이트 주소 `site`, 라운드가 시작할 때의 IDS 룰 `ids_rules`, 방어자가 고치는 WAF 파일 `waf_files`), 만들기, 읽기, 고치기, 지우기. 만들거나 문서를 바꾸면 버전이 하나 늘고 그 버전은 `unchecked`. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`. 문제나 열린 할당(점검 중인 것 포함)이 쓰는 워게임은 `409 in_use`로 지우지 않음. 라운드 기록도 라운드용 할당도 없던 워게임은 버전, 닫힌 점검 할당, `/data/probes/<id>/`와 함께 행을 지워 번호를 돌려주고, 쓰인 적 있는 워게임은 `deleted`에 시각만 찍음 |
 | `GET /api/staff/wargames/<id>/export/`, `POST /api/staff/wargames/import/` | 워게임 내보내기와 가져오기. 가져온 문서는 다음 번호를 받고 `unchecked` 버전으로 저장됨. `?into=<id>`는 버전이 없는 워게임에 첫 버전을 넣음 |
@@ -281,7 +283,8 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                errors.py    DomainError와 하위 클래스, 오류 코드
                handler.py   DRF 예외 처리기. 오류 형태 하나
                strings.py   strings/server.json 읽기
-  domain/      types.py  traffic.py(공용 고객 파일 검사, 고객 배분, limit_req 하한)  verdicts.py(룰 테스트 결과표, 저장만 함)  wargames.py(워게임 문서와 내보내기 형식 검사)
+  domain/      types.py  traffic.py(공용 고객 파일 검사, 고객 배분, limit_req 하한)  verdicts.py(룰 테스트 결과표, 저장만 함)  ids_rules.py(Suricata 룰 형식 검사, 이어지는 줄 합치기)
+               wargames.py(워게임 문서와 내보내기 형식 검사)
                problems.py(문제 검증)  round_rules.py(매치업, 단계, 종료 조건)
                missions.py(미션 단계의 검사 형식, 기록으로 단계 완료 판정, 워게임 기본 단계는 sandbox에서만, 문제가 정한 단계는 모든 대전 방식에서 보임)
                addresses.py(라운드마다 출발지 주소와 고객 주소를 무작위로 뽑음)
@@ -339,7 +342,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                lifecycle.py   라운드 만들기, 참가, 시작, end_if_due(끝낼 조건을 보고 끝냄), 종료와 끝난 뒤 읽기(FINAL_READS), 판정, 기권, 점수
                auth.py        PlayerTokenAuthentication, IsPlayer(side), InRound, IsOperator, OnAllocation
                player_tokens.py  플레이어 토큰 해시, 발급, 회수
-               views_base.py  RoundAPIView: view마다 reads_on_demand에 적은 읽기(알림 등)만 그 요청에서 함
+               views_base.py  RoundAPIView: view마다 reads_on_demand에 적은 읽기(알림 등)만 그 요청에서 하고, reads_behind에 적은 읽기는 별도 스레드에서 함
                deadlines.py   타이머(cr/clock.py)를 거는 곳: 라운드 제한 시간, 정상 요청 pass, 판정, 할당 만료, 시작 버림, 닫기 보류, 점검 만료, 보관 기간, slot 만들기와 지우기, Agent 실행의 마감 소감 대기(660초).
                               타이머마다 종류(KINDS)가 있고, 그 종류를 맡은 함수가 등록되지 않았으면 걸지 않고 LookupError를 냄.
                               slot, 할당, range 전체가 바뀐 것을 알리는 곳(cr/changes.py: slot_changed, allocation_changed)
@@ -407,10 +410,10 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                Missions(레드팀 메모의 단계와 목표, AttackState.missions)
                Brief(useRoundBrief: 메모에 보일 라운드 문제나 워게임 설명, 대기실의 ProblemText)  Mistakes(사람 방어자의 실수 줄을 만드는 addressList, mistakeText, mistakeLines. 결과 화면의 Score가 씀)
                registry.ts  패널 id → 컴포넌트 표
-               staff/  WargameProblems(워게임의 문제 탭)  ProblemList  ProblemEditor(직접 해보기, 공개 포함)  ProblemImport(문제 JSON 가져오기)
+               staff/  WargameProblems(워게임의 문제 탭: 고른 문제, 없으면 첫 문제나 새 문제)  ProblemEditor(직접 해보기, 공개 포함)  ProblemImport(문제와 워게임 JSON 가져오기)
                        StartPosture(문제의 WAF와 IDS 설정: 워게임의 설정을 읽기 전용으로 보이거나 그 자리에서 고침)
                        MissionsEditor(문제의 미션 단계는 학습자 역할에 공격이 있을 때만, 워게임의 sandbox 단계)
-                       WargameList(워게임과 그 문제 목록, 워게임 JSON 가져오기)  WargameEditor(워게임 문서 한 장을 나눈 탭과 점검)
+                       WargameList(워게임과 그 문제 목록)  WargameEditor(워게임 문서 한 장을 나눈 탭과 점검)
                        wargamePlace.ts(주소에서 워게임, 탭, 문제 읽기)  ReadyRanges(미리 켜 둘 range 수)
                        WargameRequests(정상 요청, 공격 요청, 보내 보기 응답)  wargameRange.ts(작성용 range와 점검 읽기)
                        CheckPanel(점검의 실행 버튼과 결과: 묶음 4개, 실패한 묶음만 펼침, 알림은 엔진 이름과 룰 번호)
@@ -550,8 +553,10 @@ sequenceDiagram
   시작 때 바로 한 번, 그 뒤 60초마다 거는 타이머로 pass마다 고객 기록을 읽고 종료 조건을 봄. loot 제출, 공격 요청과 케이스,
   edge의 `request-done` 알림과 kali의 `run-exited` 알림 뒤의 관찰, WAF reload 알림과 그 replay도 같은 함수를 부름. `ends_at`이 지난 뒤의 쓰기 요청은 409 `round_closed`로 거절함(`auth.refuse_write`).
   요청은 라운드를 읽지 않음. view(`training/round/views_base.py`의 `RoundAPIView`)는 `reads_on_demand`에 적은
-  읽기만 그 요청에서 함: 방어 알림과 방어 상태는 알림 수집, 공격 상태와 공격 자리의 이벤트 읽기는 명령 기록과 임무
-  단계. 같은 라운드의 같은 읽기가 이미 돌고 있으면 건너뜀. 플랫폼이 뜨면 `cr/wsgi.py`가 별도 스레드에서
+  읽기만 그 요청에서 함: 방어 알림은 알림 수집, 공격 상태와 공격 자리의 이벤트 읽기는 명령 기록과 임무 단계. 방어
+  상태는 `reads_behind`에 적은 알림 수집을 별도 스레드에서 시작하고 바로 답하므로 `alerts_total`은 앞선 읽기까지의
+  건수임. 같은 라운드의 같은 읽기가 이미 돌고 있으면 건너뛰고, 방어 알림 요청만 그 읽기가 끝나기를 기다렸다가 이어서
+  읽음. 플랫폼이 뜨면 `cr/wsgi.py`가 별도 스레드에서
   `due.arm_from_store`로 진행 중인 라운드, 판정 전인 라운드, 열린 할당과 닫힌 할당, slot마다 타이머를 다시
   걸고, 그사이 시각이 지난 타이머는 바로 울림. 끝내는 쪽은 `mark_ending`(`Round.ending_since`에 대한 조건부
   `UPDATE`)으로 하나만 이기고, 다른 쪽이 끝내거나 읽는 중이면 라운드마다 받는 알림(`lifecycle.changes`)을 기다림.

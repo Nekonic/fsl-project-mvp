@@ -178,9 +178,8 @@ describe("a staff member playing an unpublished problem", () => {
 
 describe("a start the server refuses", () => {
   const REFUSED = [
-    { path: "text", code: "suricata_syntax", params: { message: "E: detect-parse: Signature missing required value \"sid\".", sensor: "cr-ids" } },
-    { path: "text", code: "suricata_syntax", line: 11, params: { message: "E: detect: error parsing signature \"alert http any any -> any any (msg:\"x\";\" from file local.rules at line 11", sensor: "cr-ids" } },
-    { path: "text", code: "suricata_syntax", params: { message: "E: suricata: Loading signatures failed.", sensor: "cr-ids" } },
+    { path: "text", code: "suricata_syntax", line: 11, params: { message: "detect-parse: Signature missing required value \"sid\".", sensor: "cr-ids" } },
+    { path: "text", code: "suricata_syntax", line: 14, params: { message: "detect-parse: unknown rule keyword 'contnt'.", sensor: "cr-ids" } },
   ];
 
   it("puts the round's line back to 시작 and 삭제 at once, and the refusal goes with the round it was about", async () => {
@@ -223,10 +222,10 @@ describe("a start the server refuses", () => {
     expect(document.body.textContent).not.toContain(t("error.suricata_syntax"));
   });
 
-  it("says once what a tool refused, with the line, and gives the tool's own words as code", () => {
+  it("says each rule a tool refused with its line and the tool's own words as code", () => {
     render(<ErrorNotice error={{ errors: REFUSED }} />);
-    const told = screen.getByRole("alert");
-    expect(told.querySelector("code")!.textContent).toBe(REFUSED.map((one) => one.params.message).join("\n"));
-    expect(told.textContent!.replace(told.querySelector("code")!.textContent!, "")).toBe(t("error.at_line", { line: 11, message: t("error.suricata_syntax") }));
+    expect(screen.getByRole("alert").textContent).toBe(REFUSED
+      .map((one) => t("error.at_line", { line: one.line, message: t("error.suricata_syntax") }) + one.params.message).join(""));
+    expect([...document.querySelectorAll("code")].map((one) => one.textContent)).toEqual(REFUSED.map((one) => one.params.message));
   });
 });

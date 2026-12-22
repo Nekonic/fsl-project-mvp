@@ -21276,3 +21276,52 @@ says to end the turn; it now says these are two things.
 
 **The result page called every 403 that no rule caused "deny로 막힘".** The round had no `deny`, only `return 403`. The
 column is now "nginx 403으로 막힘".
+
+## 2026-12-22 — What the live staff area and rounds 2027 and 2028 showed (user-orders #263)
+
+The staff area and the fixes of #262 were deployed at 12:10 and walked as an operator and in two rounds against Agents
+(`docs/STATE.md` "Past deploys"). What entries above call not measured on the range is measured there: the migration
+kept the settings of all 38 problems, a round started from a problem's own IDS rule and WAF file, no event stream broke,
+and every Agent note is in the kept log. This is what was wrong.
+
+**An IDS rule Suricata cannot read was saved.** `ids_rule_errors` read the first word of each line, so a rule with no
+closing parenthesis was stored and refused only when a round started. `domain/ids_rules.py` now checks a rule's form as
+Suricata documents it: action, header, options in parentheses that each end with a semicolon, and a `sid` above 0. It
+does not stand in for Suricata: an unknown keyword or a `sid` used twice is still refused at the start. Of the 71,478
+rules of ET Open it refuses none; the first version refused 15 for a bare quote inside a value, which Suricata 8.0.7
+loads.
+
+**A refused start left other pages counting.** The server put the round back to created and told nobody, so the page
+showed 시작하는 중 until a reload. It now sends `round.start_refused` to both sides, and the presser's page reads the round
+again with the refusal. One broken rule is one error with its line and Suricata's own reason, not three.
+
+**`GET defence/state/` waited for the alerts.** The request read the new alerts itself before it answered: a median of
+1.17 s and up to 4.48 s in 48 reads during sqlmap. It now starts that read on a thread and answers, and an alerts request
+waits for a read already going. Round 2028's documents replayed into a scratch PostgreSQL: the state's median fell from
+0.654 to 0.041 s and its longest from 1.520 to 0.089 s, while the alerts request, which now carries the read, rose from
+0.159 to 0.818 s in the median and from 0.587 to 1.700 s at the longest. `alerts_total` can be one read behind; only the
+defence Agent reads it, and it reads the alerts next.
+
+**The staff list hid problems.** It left out an unpublished problem with a newer one of the same title, and every title
+that began with "Live " or "Acceptance ", both to keep the acceptance suite's leftovers out of sight. The 32 leftovers
+were deleted on 12-22, `bin/acceptance` deletes what a green run made, and the list shows every problem. The 문제 tab
+repeated that list beside it, so it now opens the wargame's first problem, which replaces the 12-22 plan's "with none
+picked it lists the problems".
+
+**The learner's Kibana opened with "Unable to load rule types".** The gate refused `/api/alerting/rule_types`; it now
+answers an empty list.
+
+**A signed-out request behind the public address went to `http://fsl.aps.or.kr:8000/login/`,** which nothing answers:
+nginx made the redirect absolute with its own port. It is relative now.
+
+**Not kept: a benign case for w2's story form.** Round 2027's WAF version 3 refused every story submission, and no
+benign case noticed. The case was written and tried on a range, and taken out again: w2's judge counts any story sent
+through that form as a tampered post, so with the case a defender would either be marked for a mistake or lose the
+objective to a plain submission. The judge is not changed, because w2 waits for the club's website (user-orders #197).
+
+**Not kept: the menu and the account table wrapped in a narrow window.** At 390 px that was the two-row menu and the
+stacked table the user removed on 2026-12-03, and at 1280 px a long email ran over the next column.
+
+**Left as it is: the step 1 defence Agent waits for an alert before it defends an objective still kept.** It never read
+the IDS rules, one of which names the request that took the last objective. Step 1 is the easiest opponent, and pointing
+it at the rules would hand it the answer.

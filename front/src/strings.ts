@@ -72,15 +72,11 @@ function choicesOf(error: ShownError): string[] {
   return Array.isArray(choices) ? choices.map(String) : [];
 }
 
-function saidAt(error: ShownError, lines: number[]): string {
+export function errorLine(error: ShownError): string {
   const choices = choicesOf(error);
   const told = tFor("error", error.code, asParams(error.params), "error.unknown");
   const said = choices.length ? `${told} ${t("error.choices", { choices: choices.join(", ") })}` : told;
-  return lines.length ? t("error.at_line", { line: lines.join(", "), message: said }) : said;
-}
-
-export function errorLine(error: ShownError): string {
-  return saidAt(error, error.line ? [error.line] : []);
+  return error.line ? t("error.at_line", { line: error.line, message: said }) : said;
 }
 
 function toolWords(error: ShownError): string {
@@ -94,19 +90,11 @@ export interface ToldError {
 }
 
 export function errorsTold(shape: ErrorShape | null | undefined): ToldError[] {
-  const groups = new Map<string, ShownError[]>();
-  (shape?.errors ?? []).forEach((error, index) => {
-    const key = toolWords(error) ? `${error.path} ${error.code}` : String(index);
-    groups.set(key, [...(groups.get(key) ?? []), error]);
-  });
-  return [...groups.values()].map((errors) => ({
-    text: saidAt(errors[0]!, [...new Set(errors.flatMap((error) => error.line ?? []))]),
-    tool: errors.map(toolWords).filter(Boolean).join("\n"),
-  }));
+  return (shape?.errors ?? []).map((error) => ({ text: errorLine(error), tool: toolWords(error) }));
 }
 
 export function errorLines(shape: ErrorShape | null | undefined): string[] {
-  return errorsTold(shape).map((told) => told.text);
+  return (shape?.errors ?? []).map(errorLine);
 }
 
 export function errorText(shape: ErrorShape | null | undefined): string {

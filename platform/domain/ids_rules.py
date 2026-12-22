@@ -6,7 +6,7 @@ ACTIONS = ("alert", "pass", "drop", "reject", "rejectsrc", "rejectdst", "rejectb
 DIRECTIONS = ("->", "=>", "<>")
 ACTION, DIRECTION, HEADER_FIELDS = 0, 4, 7
 OPTION = re.compile(r'\s*(?P<name>[\w.-]+)\s*'
-                    r'(?::(?P<value>\s*(?:!\s*)?"(?:[^"\\;]|\\.)*"\s*|(?:[^"\\;]|\\.)*))?;\s*')
+                    r'(?::(?P<value>\s*(?:!\s*)?"(?:[^\\;]|\\.)*"\s*|(?!\s*(?:!\s*)?")(?:[^\\;]|\\.)*))?;\s*')
 SID = re.compile(r"\s*0*[1-9]\d*\s*")
 
 

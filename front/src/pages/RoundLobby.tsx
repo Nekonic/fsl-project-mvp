@@ -42,7 +42,7 @@ const PLAYERS_FOR: Record<Matchup, Record<Side, PlayerLine["client"]>> = {
   atk_vs_bot: { attack: "human", defence: "bot" },
 };
 const INLINE_PATHS = ["problem", "matchup", ...SIDES.flatMap((side) => [`players.${side}`, `players.${side}.username`, `players.${side}.bot.name`, `players.${side}.bot.step`, `players.${side}.bot`])];
-const ROUND_KINDS_THAT_CHANGE = ["player.joined", "round.starting", "round.started", "round.ended", BOT_RUN_TOLD];
+const ROUND_KINDS_THAT_CHANGE = ["player.joined", "round.starting", "round.start_refused", "round.started", "round.ended", BOT_RUN_TOLD];
 
 function playerOf(line: RoundLine, side: Side): PlayerLine | undefined {
   return line.players.find((player) => player.side === side);

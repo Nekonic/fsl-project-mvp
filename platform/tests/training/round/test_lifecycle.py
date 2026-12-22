@@ -1314,6 +1314,8 @@ def test_a_failed_start_leaves_the_round_created_to_try_again(monkeypatch, alloc
     found.refresh_from_db()
 
     assert found.phase == "created" and found.started is None
+    assert log.last_body(found.pk, "round.start_refused") == {}, (
+        "the other player's page went on counting the seconds of a start that was refused")
 
 
 def test_a_w1_allocation_where_an_objective_fell_starts_another_scored_round(as_learner, allocation, learner, other):

@@ -22,7 +22,7 @@ const FORFEIT_PATH = {
 
 export const ROUND_STARTING = "round.starting";
 export const BOT_RUN_TOLD = "player.bot_run";
-const ROUND_EVENTS = [ROUND_STARTING, "round.started", ROUND_ENDING, "round.ended", "player.joined", BOT_RUN_TOLD, "objective.lost"];
+const ROUND_EVENTS = [ROUND_STARTING, "round.start_refused", "round.started", ROUND_ENDING, "round.ended", "player.joined", BOT_RUN_TOLD, "objective.lost"];
 
 export const PAST_LIMIT_CHECK_EVERY_MS = 1_000;
 export const LAST_MINUTE_MS = 60_000;

@@ -34,9 +34,10 @@ acceptance check reads as "passed".
    through the staff API on first use: a round problem whose posture is the
    wargame's starting rules (`ids_rules` in `wargames/<id>/wargame.json`) and a CRS
    exclusion file that detects without blocking
-   `/search/`, and every objective of the wargame. After its last process
+   `/search/`, and every objective of the wargame. After a green run
    `bin/acceptance` prunes the allocations the run closed, since a round keeps
-   its problem from being deleted, and deletes the problems the run played.
+   its problem from being deleted, and deletes the problems the run played; a
+   red run keeps both, so its rounds can be read.
    One it could not delete is named on its line, and the next run that plays it
    tries again. A bare `pytest test/` deletes none.
 2. `plays.play(wargame)` opens an allocation (`POST /api/allocations/`), creates a

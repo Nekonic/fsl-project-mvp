@@ -20,7 +20,7 @@ class RoundAPIView(APIView):
         for what in self.reads_on_demand:
             lifecycle.read_on_demand(request.round, what, wait=what in self.needs_reads)
         for what in self.reads_behind:
-            lifecycle.read_behind(request.round, what)
+            lifecycle.start_reading(request.round, what)
         for what in self.needs_reads:
             lifecycle.refuse_if_unread(request.round, what)
 

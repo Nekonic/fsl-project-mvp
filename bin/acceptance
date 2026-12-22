@@ -417,11 +417,13 @@ def main(argv: list[str] | None = None) -> int:
     problems = Path(os.environ.setdefault("CR_ACCEPTANCE_PROBLEMS", str(logs / "problems")))
     with held_lock(args.only or "all", platform):
         codes, totals = run_all(alongside, waiting, workers, logs, extra)
-        print(tidied(platform, allocations, problems))
+        green = bool(codes) and all(code == 0 for code in codes)
+        print(tidied(platform, allocations, problems) if green
+              else f"kept for a look into the failure: the rounds of {allocations} and the problems of {problems}")
     if args.save_durations:
         save_durations(totals.per_module)
     print(f"\n== acceptance: {totals.line(time.monotonic() - began, len(codes))}")
-    return 0 if codes and all(code == 0 for code in codes) else 1
+    return 0 if green else 1
 
 
 if __name__ == "__main__":

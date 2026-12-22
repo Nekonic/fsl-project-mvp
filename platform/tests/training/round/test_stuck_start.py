@@ -3,6 +3,7 @@ from datetime import timedelta
 import pytest
 from django.utils import timezone
 
+from telemetry.models import Event
 from tests.training.round.conftest import pvp
 from training.models import Allocation, Round
 from training.round import deadlines
@@ -42,6 +43,7 @@ def test_a_start_cut_by_a_process_death_goes_back_to_created_and_starts_again(al
 
     back = Round.objects.get(pk=found.pk)
     assert (back.phase, back.started, back.ends_at) == ("created", None, None)
+    assert Event.objects.filter(round_id=back.pk).order_by("pk").last().kind == "round.start_refused"
     assert service.start_round(back).phase == "running"
 
 

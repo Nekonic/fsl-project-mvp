@@ -10,6 +10,7 @@ HEADER = "alert tcp any any -> any any"
     GOOD,
     f"{HEADER} (sid:1;)",
     r'alert http any any -> any any (msg:"a semicolon\; a quote\" and a backslash\\"; pcre:"/(\x27[\s+]*|\))/i"; nocase; sid: 2 ; )',
+    r'alert http any any -> any any (msg:"quoted"; pcre:"/id\x3d["\x27]?[0-9]+/i"; reference:url,a.com/?q="x"; sid:5;)',
     'drop tcp ![10.0.0.0/8, 192.168.0.0/16] [80, 81:90] <> [$HOME_NET, ![10.1.1.1, 10.1.1.2]] !22 (content:!"x"; sid:3;)',
     'alert http1:request_line any any => any any (http.uri; content:"/a"; http.stat_code; content:"200"; sid:4;)',
 ])

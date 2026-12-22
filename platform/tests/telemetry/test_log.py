@@ -12,7 +12,7 @@ OPERATOR = Viewer(operator=True)
 STAFF = Viewer(staff=True)
 
 SPEC_VISIBILITY = {
-    "round.starting": "both", "round.started": "both", "round.ending": "both", "round.ended": "both", "round.judged": "both", "player.joined": "both",
+    "round.starting": "both", "round.start_refused": "both", "round.started": "both", "round.ending": "both", "round.ended": "both", "round.judged": "both", "player.joined": "both",
     "player.bot_run": "both",
     "action.sent": "attack", "tool.started": "attack", "tool.ended": "attack", "command.run": "attack", "commands.stopped": "attack",
     "commands.unmarked": "attack",

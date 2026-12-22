@@ -363,7 +363,8 @@ def start_round(found: Round) -> Round:
         origins.fill_pool(found)
     except Exception as failed:
         logger.warning("round %s on slot %s did not start: %s", found.pk, found.allocation.slot, failed)
-        Round.objects.filter(pk=found.pk, phase=STARTING).update(phase=CREATED, started=None, ends_at=None)
+        if back_to_created(found):
+            log.append(found.pk, "round.start_refused", {})
         found.refresh_from_db()
         raise
     running_from(found, timezone.now())
@@ -391,13 +392,18 @@ def starting_since(found: Round) -> datetime | None:
         return None
 
 
+def back_to_created(found: Round) -> int:
+    return Round.objects.filter(pk=found.pk, phase=STARTING).update(phase=CREATED, started=None, ends_at=None)
+
+
 def give_back_abandoned_starts(at: datetime | None = None) -> list[int]:
     now, given_back = at or timezone.now(), []
     for found in Round.objects.filter(phase=STARTING):
         since = starting_since(found)
         if since is None or now - since < START_ABANDONED:
             continue
-        if Round.objects.filter(pk=found.pk, phase=STARTING).update(phase=CREATED, started=None, ends_at=None):
+        if back_to_created(found):
+            log.append(found.pk, "round.start_refused", {})
             logger.warning("round %s was still starting %s after its press; it is back to created", found.pk,
                            now - since)
             given_back.append(found.pk)
@@ -928,7 +934,7 @@ def read_on_demand(found: Round, what: str, wait: bool = False) -> None:
     Round.objects.filter(pk=found.pk).update(unavailable_reads=unavailable)
 
 
-def read_behind(found: Round, what: str) -> None:
+def start_reading(found: Round, what: str) -> None:
     if found.phase == RUNNING:
         apart(found, what, lambda one: read_on_demand(one, what))
 

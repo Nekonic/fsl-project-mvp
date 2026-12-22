@@ -3726,6 +3726,7 @@ components:
       - round.ended
       - round.ending
       - round.judged
+      - round.start_refused
       - round.started
       - round.starting
       - rule.applied
@@ -3753,6 +3754,7 @@ components:
         * `round.ended` - round.ended
         * `round.ending` - round.ending
         * `round.judged` - round.judged
+        * `round.start_refused` - round.start_refused
         * `round.started` - round.started
         * `round.starting` - round.starting
         * `rule.applied` - rule.applied
