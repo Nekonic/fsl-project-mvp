@@ -1316,7 +1316,7 @@ flowchart TB
    (`PUT /api/staff/wargames/<id>/ready-ranges/`, `staff_wargame_ready_ranges`) 바꾸면 바로 채우기를 돌림: 올리면
    만들고, 내리면 아무도 잡은 적 없는 준비된 stack부터 지움. 관리자가 올릴 때는 점검을 통과한 워게임마다 켜 둘
    수를 모두 합쳐 slot 수 빼기 1까지(`400 ready_ranges_over_slots`), 그래야 하나를 받았을 때 보충할 자리가 남음.
-   새 워게임이 받는 기본값 1은 이 한도를 보지 않음(`docs/STATE.md` Known gaps). 같은 화면이
+   새 워게임의 기본값 1도 첫 버전이 점검을 통과할 때 이 한도를 봄: 켜 둘 수를 모두 합쳐 한도 안이면 1로 두고, 넘으면 0으로 바꿈. 같은 화면이
    `GET /api/staff/range/places/`(`staff_range_places`)로 stack이 선 slot 수, 전체 slot 수, 켜 둔 range가 쓰는 vCPU와
    RAM(역할 flavor의 합)을 보여 줌. 점검을 통과한 버전이 없는 워게임은 켜 두지 않음.
    - pool 채우기(`allocation.fill_pool`)는 한 번에 하나만 돌고(`filling` 잠금), 뒤에서 도는 채우기는 겹치면 한 번 더

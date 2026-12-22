@@ -190,8 +190,11 @@ class Lines:
 
     def finish(self) -> None:
         passed = self.passed
+        counted = stored.first_to_pass(self.version_id) if passed else ""
         if self.stored(PASSED if passed else FAILED):
             stored.forget()
+            if counted:
+                allocations.within_the_slots(counted)
             if passed:
                 allocations.refill_soon()
 

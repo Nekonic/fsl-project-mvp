@@ -203,18 +203,6 @@ Rounds 801, 802 and 805 on one board slot; 813 to 816 on all four slots
 
 - A defender can write WAF text that turns off the platform's own records of their range (a ModSecurity `Include` after another directive on the same line, a `#` line inside a multi-line `msg`, `SecRemoteRules`, a second `map` redefining `$refused`); only that learner's own result is wrong. The user, 2026-12-08: "그런건 야 학습자가 정상적인 학습자라고 했을때 안되고 뭐 이걸 일부러 망치려는 사람들이나 그렇게 하는거잖아 그냥 놔둬" (user-orders #181).
 
-Found by the restructure review of 2026-12-20 (user-orders #242). Each item below names the wave of
-that restructure which fixes it, and holds a tag until it is fixed or deferred:
-
-- Left from 3r (closed below): the default of 1 is not cut at the slots less one. The staff raise stops
-  there, but a new wargame takes 1 unchecked, so once the wargames with a passed version at 1 number as
-  many as the slots the pool takes every slot, and with more of them than slots the fill builds on the
-  empty numbers in wargame number order. Cutting the counts in the fill was built and taken out
-  (`docs/DECISIONS.md` 2026-12-21, "Every wargame keeps 1 range ready"): the unit fixture of 2 slots
-  with w1 and w2 ready is over that cut. Since user-orders #259 a press no longer answers
-  `range_quota_full` while another wargame's ready range stands idle. Today 2 wargames stand on 4
-  slots. Which wargames keep a range when they outnumber the slots waits for the user's rule.
-
 ## Closed on 2026-12-22 (pre-tag fixes)
 
 | Item | What was wrong | Fix or ruling | Live check |
@@ -226,6 +214,7 @@ that restructure which fixes it, and holds a tag until it is fixed or deferred:
 | Kali's and the WAF's ready notices come 5-10 s late and twice | They said ready before the infra's `slot-boot` started the relay on 514; rsyslog was refused and resumed after its 5 s `action.resumeInterval`. 20 of 28 builds on 2026-12-21 had a late notice, at a cost of at most 0.02 s since the infra's own ready came later (`notice-cost-1222.txt` in `~/.cache/fsl-work/backup-safe/notice-agent-20261222/`). | Kali and the WAF touch their ready file, then probe the relay every 0.2 s for up to 120 s before the ready `logger` (DECISIONS 2026-12-22, "Kali and the WAF say ready once the infra's relay answers"). Failing tests first (`test_kali_and_the_waf_wait_for_the_infra_s_relay_before_they_say_ready_so_rsyslog_does_not_hold_the_notice`, `test_the_ready_notice_goes_once_the_relay_answers_or_once_the_wait_is_over`). | Not run live: no slot was built with it. |
 | A `check` loss can still show 탐지 X when the target's clock falls behind (user-orders #247) | The loss read actions up to 100 ms after the change, but the target and the infra that stamps an origin request may each be 100 ms off the platform the other way, and `systemd-timesyncd`'s 34-minute poll let a clock move after its boot check: slot 2's infra went from 86 ms behind at boot to 51 ms ahead (`~/.cache/fsl-work/backup-safe/clock-247-20261222/`). | A `check` loss reads actions up to 200 ms (`CHECK_SLACK`) after the change, and every box's drop-in sets `PollIntervalMaxSec=32`; the boot check stays at 100 ms (DECISIONS 2026-12-22, "A `check` loss reads 200 ms past the change"). Failing tests first (`test_a_check_loss_reads_its_attack_when_the_target_and_the_box_that_stamped_the_attack_each_sit_at_the_boot_bound`, `test_every_node_asks_the_platform_s_clock_every_32_s_so_its_clock_stays_where_the_boot_check_found_it`). | Not run live: no slot was built with the 32 s poll, so how close it holds the clocks is not measured. |
 | Lines queued on a range's VMs while Elasticsearch is down are lost when the close returns the stack first | A close held the stack only until `CR_LOGS_WAIT_SECONDS` after the judge's first time, and the range VMs' rsyslog queues are in memory; on 2026-12-22 round 2023's close returned its range after 134 s with Elasticsearch stopped. | The close waits by the judge's count, from Elasticsearch's last silence too, bounded by `CR_RETAIN_CLOSED_MINUTES` (60) after the round's end, and renews its 10-minute hold while it waits so the takeover does not return the slot under it (DECISIONS 2026-12-22, "A close holds the stack while Elasticsearch does not answer"). Failing tests first (four in `test_deadlines.py`). Filebeat's in-memory queue on the platform VM stays unmeasured. | Not run live. |
+| Left from 3r: the default of 1 ready range is not cut at the slots less one | A new wargame's default of 1 counted unchecked once its first version passed, so once the wargames at 1 numbered as many as the slots the pool took every slot, and with more of them than slots the fill built in wargame number order; cutting in the fill was taken out (DECISIONS 2026-12-21). | The counts together never pass the slots less one: when a wargame's first version passes its check its count is cut to the room the other wargames leave, 1 or else 0; the staff raise stays refused past the cap (DECISIONS 2026-12-22, "A wargame keeps its default ready range only while the counts stay within the slots less one"). A failing test first (`test_a_wargame_whose_first_version_passes_when_the_counts_fill_the_slots_less_one_keeps_none_ready`). | Not run live: no wargame was made and checked. |
 
 ## Closed on 2026-12-22 (the review of the fixes of waves 7 and 8a, user-orders #242)
 

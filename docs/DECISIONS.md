@@ -75,7 +75,7 @@ in the same commit. Below it the entries are append-only, newest last.
 ### Range and cloud
 
 - The product runs only on OpenStack; KVM is recommended, QEMU allowed. (2026-11-15)
-- One Heat stack per allocation, booted from role images and built when a learner presses a wargame with no ready range of it and none building: the allocation opens with `ready: false` on the lowest free number (no stack, none deleting, no allocation, no refill running) and the press itself asks Heat; when no such number can be built under `compute.max_ranges` (0: Nova's instances left after the platform and other servers, divided by 4) and Nova's limits, the press builds over a number whose build failed or an idle stack that is stale, broken or built on an earlier UTC+9 day or runs a wargame that keeps no range ready; with none of these a press for rounds deletes another wargame's idle ready range and builds its own there, holding the number under the press lock before Heat deletes the stack (2026-12-21, user-orders #259; a staff check or try range takes no ready range), and only with none of these is it refused at once with `range_quota_full`, also while a number stands empty that `compute.max_ranges` or Nova's limits leave no room to build on. A close deletes the stack in the background, asking Heat again until it lists no stack, and builds it again only for a wargame short of its ready count, counted under the fill's lock (each wargame's `ready_ranges`, set on 워게임 관리, 1 by default and 0 allowed; a staff raise stops at the slots less one over the wargames with a passed version; 2026-12-19, 2026-12-21); a wargame whose ready range a press took gets it back from the fill on the next number left empty; leaving while it builds deletes it; a failed build closes the allocation as `range_build_failed`; an allocation not yet ready expires after 5 minutes without a heartbeat. A slot number belongs to no wargame; a stack's `cr.wargame` tag says what it runs. (2026-12-09)
+- One Heat stack per allocation, booted from role images and built when a learner presses a wargame with no ready range of it and none building: the allocation opens with `ready: false` on the lowest free number (no stack, none deleting, no allocation, no refill running) and the press itself asks Heat; when no such number can be built under `compute.max_ranges` (0: Nova's instances left after the platform and other servers, divided by 4) and Nova's limits, the press builds over a number whose build failed or an idle stack that is stale, broken or built on an earlier UTC+9 day or runs a wargame that keeps no range ready; with none of these a press for rounds deletes another wargame's idle ready range and builds its own there, holding the number under the press lock before Heat deletes the stack (2026-12-21, user-orders #259; a staff check or try range takes no ready range), and only with none of these is it refused at once with `range_quota_full`, also while a number stands empty that `compute.max_ranges` or Nova's limits leave no room to build on. A close deletes the stack in the background, asking Heat again until it lists no stack, and builds it again only for a wargame short of its ready count, counted under the fill's lock (each wargame's `ready_ranges`, set on 워게임 관리, 1 by default and 0 allowed; a staff raise stops at the slots less one over the wargames with a passed version, and a wargame whose first version passes its check keeps its count only as far as that cap leaves room, else 0, so the counts together never pass the slots less one; 2026-12-19, 2026-12-21, 2026-12-22); a wargame whose ready range a press took gets it back from the fill on the next number left empty; leaving while it builds deletes it; a failed build closes the allocation as `range_build_failed`; an allocation not yet ready expires after 5 minutes without a heartbeat. A slot number belongs to no wargame; a stack's `cr.wargame` tag says what it runs. (2026-12-09)
 - Images come prebuilt from GHCR; the platform VM pulls, never builds. (2026-10-11)
 - The platform VM is replaced for the deploy that goes to gate 2 and for a change of `deploy/openstack/platform.yaml` or the platform flavor: the replace makes the new stack beside the old one, moves the address, and deletes the old stack last; a backup is kept only when it holds round data. A changed role image, range flavor or `compute.max_ranges` goes by a plain `bin/cloud up`, which writes them to the platform VM's `/opt/cr/openstack.env` and recreates `platform`; an idle slot stack built from other images or flavors is built again. (2026-12-01, 2026-12-08, 2026-12-13)
 - While reviewing, a deploy refreshes the standing platform VM in place (`bin/cloud up --refresh`): the checkout moves to the ref, the ref's images are pulled and the platform's containers recreated, with the store, the volumes and every file's owner kept. (2026-12-02)
@@ -21075,3 +21075,30 @@ unchanged and still unmeasured.
 (returned a second before the 60 minutes) and
 `test_a_close_that_waits_past_its_hold_s_ten_minutes_keeps_the_slot_from_the_takeover` (the takeover took slot 1).
 The two close tests that were there pass unchanged.
+
+## 2026-12-22 — A wargame keeps its default ready range only while the counts stay within the slots less one
+
+**Wrong.** Each wargame's `ready_ranges` defaults to 1 (2026-12-21, "Every wargame keeps 1 range ready"), and only a
+wargame with a passed version counts. The staff raise stopped at the slots less one (`400 ready_ranges_over_slots`),
+but a wargame's default counted from the moment its first version passed, unchecked, so once the wargames at 1
+numbered as many as the slots the pool took every slot and left no place for a refill, and with more of them than
+slots the fill built on the empty numbers in wargame number order. Cutting the counts in the fill was built and taken
+out the same day: the unit fixture of 2 slots with w1 and w2 ready is over that cut, and a cut in the fill leaves the
+stored counts saying more than the pool keeps. `docs/STATE.md` held it as "Left from 3r".
+
+**Now.** The rule: the ready counts of all wargames together never pass the slots less one. It is kept where a
+wargame gets its count. A count is stored from the wargame's creation (1 by default) but counts only once a version
+passes, so the place is the first pass: when a check passes the first version of a wargame
+(`wargames.first_to_pass`, read before the pass is stored), `allocation.within_the_slots` cuts its count to the room
+left under `most_kept_ready` by the other wargames, so a default of 1 stays 1 while there is room and becomes 0
+otherwise; staff raise it on 워게임 관리 once there is room, and the raise stays refused past the cap as before. A
+later version's pass leaves the count alone. If the slots cannot be read at that moment the count is kept and an
+exception line logged. This answers "which wargames keep a range when they outnumber the slots": they never outnumber
+the cap, since every count past it is 0. The fill is unchanged. A cap that shrinks later (fewer slots from
+`compute.max_ranges` or Nova's limits) does not cut counts already given; the counts the staff set stay as set.
+
+**Tests.** Failing first, in `platform/tests/training/round/test_ready_ranges.py`:
+`test_a_wargame_whose_first_version_passes_when_the_counts_fill_the_slots_less_one_keeps_none_ready` (kept 1 with
+w1 and w2 at 1 on 3 slots). `test_a_wargame_whose_first_version_passes_keeps_one_range_ready_while_all_counts_stay_within_the_slots_less_one`
+and `test_a_wargame_already_keeping_ranges_ready_keeps_its_count_when_a_later_version_passes` hold what stays. No
+fixture needed its counts set: the fixtures make passed versions directly, not through a check.

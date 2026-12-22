@@ -330,6 +330,22 @@ def places() -> sandbox.Places:
     return sandbox.places(wargames.kept_ready())
 
 
+def within_the_slots(wargame_id: str) -> None:
+    found = Wargame.objects.filter(pk=wargame_id).first()
+    if found is None or not found.ready_ranges:
+        return
+    try:
+        most = sandbox.places(0).most_kept_ready
+    except Exception:
+        logger.exception("%s passed its first check and its ready count was kept, since the slots could not be read",
+                         wargame_id)
+        return
+    room = max(0, most - wargames.kept_ready(leaving=wargame_id))
+    if found.ready_ranges > room:
+        Wargame.objects.filter(pk=wargame_id).update(ready_ranges=room)
+        wargames.forget()
+
+
 def keep_ready(wargame_id: str, count: int) -> sandbox.Places:
     found = wargames.stored_wargame(wargame_id)
     most = sandbox.places(0).most_kept_ready

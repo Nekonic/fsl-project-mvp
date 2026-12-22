@@ -103,6 +103,55 @@ def test_a_new_wargame_keeps_one_range_ready_once_it_passes_and_staff_can_set_it
     assert Wargame.objects.get(pk=made).ready_ranges == 0 and made not in wargames.ready_counts()
 
 
+def passed_by_its_check(wargame_id: str) -> None:
+    from training.content import checks
+
+    version = WargameVersion.objects.filter(wargame_id=wargame_id).order_by("-number").first()
+    version.check_result = {"allocation": 7, "state": checks.RUNNING}
+    version.save()
+    held = checks.Lines(version.pk, 7)
+    held.add("site_answers", True)
+    held.finish()
+    wargames.forget()
+
+
+def test_a_wargame_whose_first_version_passes_keeps_one_range_ready_while_all_counts_stay_within_the_slots_less_one(
+        as_staff, cloud):
+    keep_ready({"w1": 1})
+    made = drafted(as_staff)
+    cloud.slots = 3
+
+    passed_by_its_check(made)
+
+    assert Wargame.objects.get(pk=made).ready_ranges == 1 and wargames.ready_counts() == {"w1": 1, made: 1}
+
+
+def test_a_wargame_whose_first_version_passes_when_the_counts_fill_the_slots_less_one_keeps_none_ready(as_staff, cloud):
+    keep_ready({"w1": 1, "w2": 1})
+    made = drafted(as_staff)
+    cloud.slots = 3
+
+    passed_by_its_check(made)
+
+    assert Wargame.objects.get(pk=made).ready_ranges == 0, (
+        "3r: a new wargame took 1 unchecked, so once the wargames at 1 numbered as many as the slots the pool took "
+        "every slot")
+    assert wargames.ready_counts() == {"w1": 1, "w2": 1}
+    assert sum(wargames.ready_counts().values()) <= as_staff.get("/api/staff/range/places/").json()["most_kept_ready"]
+
+
+def test_a_wargame_already_keeping_ranges_ready_keeps_its_count_when_a_later_version_passes(as_staff, cloud):
+    keep_ready({"w1": 1, "w2": 1})
+    cloud.slots = 3
+    revised = copy.deepcopy(example("w2")["document"])
+    revised["about"] = "A shop, revised."
+    WargameVersion.objects.create(wargame_id="w2", number=2, document=revised)
+
+    passed_by_its_check("w2")
+
+    assert Wargame.objects.get(pk="w2").ready_ranges == 1
+
+
 def test_a_draft_with_no_passed_version_takes_no_place_from_the_wargames_that_keep_ranges_ready(as_staff, cloud):
     keep_ready({})
     made = drafted(as_staff)
