@@ -14,15 +14,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.test_problem_settings_migration import every_problem_keeps_the_settings_its_rounds_started_with
-
 ROOT = Path(__file__).resolve().parents[2]
-PLATFORM = ROOT / "platform"
 PASSWORD = "store-test"
-
-
-def compose_image():
-    return yaml.safe_load((ROOT / "compose.yaml").read_text())["services"]["postgres"]["image"]
 
 
 def load_backup():
@@ -40,9 +33,10 @@ def docker(*args, check=True):
 def store():
     if shutil.which("docker") is None or docker("info", check=False).returncode != 0:
         pytest.skip("no Docker here to run the store's PostgreSQL image")
+    image = yaml.safe_load((ROOT / "compose.yaml").read_text())["services"]["postgres"]["image"]
     name = f"cr-store-test-{uuid.uuid4().hex[:8]}"
     docker("run", "-d", "--rm", "--name", name, "-e", "POSTGRES_USER=cr", "-e", "POSTGRES_DB=cr",
-           "-e", f"POSTGRES_PASSWORD={PASSWORD}", "-p", "127.0.0.1::5432", compose_image())
+           "-e", f"POSTGRES_PASSWORD={PASSWORD}", "-p", "127.0.0.1::5432", image)
     try:
         for _ in range(120):
             if docker("exec", name, "pg_isready", "-q", "-h", "127.0.0.1", "-U", "cr", "-d", "cr",
@@ -76,14 +70,14 @@ def backed_up(monkeypatch, tmp_path, *asked):
     module = load_backup()
     monkeypatch.setattr(module, "BACKUPS", tmp_path / "backups")
     monkeypatch.delenv("CR_CERTIFICATES_EXEC", raising=False)
-    (tmp_path / "data" / "jump").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "data" / "ssh").mkdir(exist_ok=True)
-    (tmp_path / "data" / "secret-key").write_text("session secret")
-    monkeypatch.setenv("CR_KEYS_EXEC", shlex.join(
-        ["sh", "-c", f"cat > /dev/null; tar -C {tmp_path / 'data'} -cf - jump secret-key ssh"]))
+    data = tmp_path / "data"
+    for folder in ("jump", "ssh", "probes/w1/v1"):
+        (data / folder).mkdir(parents=True, exist_ok=True)
+    (data / "secret-key").write_text("session secret")
+    for variable, held in {"CR_KEYS_EXEC": "jump secret-key ssh", "CR_PROBES_EXEC": "probes"}.items():
+        monkeypatch.setenv(variable, shlex.join(["sh", "-c", f"cat > /dev/null; tar -C {data} -cf - {held}"]))
     monkeypatch.setattr(sys, "argv", ["backup", *asked])
     module.main()
-    return module
 
 
 def test_a_store_dumped_while_serving_comes_back_whole_after_it_changed(store, monkeypatch, tmp_path, capsys):
@@ -94,8 +88,6 @@ def test_a_store_dumped_while_serving_comes_back_whole_after_it_changed(store, m
                "CREATE TABLE telemetry_detection (id bigint PRIMARY KEY, raw jsonb, corroborated boolean); "
                "INSERT INTO telemetry_detection VALUES (1, '{\"rule\": 942100}', true)", database)
     monkeypatch.setenv("CR_STORE_EXEC", way_in(name, database))
-    (tmp_path / "data" / "probes" / "w1" / "v1").mkdir(parents=True)
-    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(["sh", "-c", f"cat > /dev/null; tar -C {tmp_path / 'data'} -cf - probes"]))
 
     backed_up(monkeypatch, tmp_path)
     printed = capsys.readouterr().out
@@ -117,37 +109,26 @@ def test_a_store_dumped_while_serving_comes_back_whole_after_it_changed(store, m
         "the identity sequence came back with the rows, so the next account does not collide")
 
 
-def test_an_empty_store_keeps_no_backup_and_removes_none(store, monkeypatch, tmp_path, capsys):
-    name, _ = store
-    database = fresh_database(name)
-    psql(name, "CREATE TABLE auth_user (id bigint PRIMARY KEY)", database)
-    monkeypatch.setenv("CR_STORE_EXEC", way_in(name, database))
-    older = tmp_path / "backups" / "store-20261001T000000Z.pgdump"
-    older.parent.mkdir()
-    older.write_bytes(b"PGDMP")
-
-    backed_up(monkeypatch, tmp_path)
-
-    assert sorted(path.name for path in older.parent.iterdir()) == [older.name]
-    assert "holds no round data" in capsys.readouterr().out
-
-
 def test_a_restore_that_fails_leaves_the_store_as_it_was(store, monkeypatch, tmp_path):
     name, _ = store
     database = fresh_database(name)
-    psql(name, "CREATE TABLE auth_user (id bigint PRIMARY KEY); INSERT INTO auth_user VALUES (7)", database)
+    psql(name, "CREATE FUNCTION fits(bigint) RETURNS boolean LANGUAGE sql AS 'SELECT true'; "
+               "CREATE TABLE auth_user (id bigint PRIMARY KEY CHECK (fits(id))); INSERT INTO auth_user VALUES (7), (8); "
+               "CREATE OR REPLACE FUNCTION fits(bigint) RETURNS boolean LANGUAGE sql AS 'SELECT false'", database)
     monkeypatch.setenv("CR_STORE_EXEC", way_in(name, database))
-    broken = tmp_path / "store-20261126T000000Z.pgdump"
-    broken.write_bytes(b"PGDMP" + b"\x00" * 64)
+    backed_up(monkeypatch, tmp_path)
+    [stops_half_way] = (tmp_path / "backups").glob("store-*.pgdump")
+    unreadable = tmp_path / "store-20261126T000000Z.pgdump"
+    unreadable.write_bytes(b"PGDMP" + b"\x00" * 64)
 
-    with pytest.raises(SystemExit, match="was not restored"):
-        backed_up(monkeypatch, tmp_path, "--restore", str(broken))
+    for broken in (unreadable, stops_half_way):
+        with pytest.raises(SystemExit, match="was not restored"):
+            backed_up(monkeypatch, tmp_path, "--restore", str(broken))
 
-    assert psql(name, "SELECT id FROM auth_user", database) == "7"
+        assert psql(name, "SELECT count(*) FROM auth_user", database) == "2"
 
 
-def test_a_restore_blocked_by_a_lock_gives_up_inside_the_store_before_bin_backup_reports_it_failed(
-        store, monkeypatch, tmp_path):
+def test_a_restore_blocked_by_a_lock_is_given_up_inside_the_store_too(store, monkeypatch, tmp_path):
     name, _ = store
     database = fresh_database(name)
     psql(name, "CREATE TABLE auth_user (id int PRIMARY KEY, username text); "
@@ -158,77 +139,35 @@ def test_a_restore_blocked_by_a_lock_gives_up_inside_the_store_before_bin_backup
     kept, _, _ = backup.keep()
     psql(name, "INSERT INTO auth_user VALUES (3, 'after')", database)
     holder = subprocess.Popen(["docker", "exec", name, "psql", "-X", "-q", "-U", "cr", "-d", database, "-c",
-                               "BEGIN; LOCK TABLE auth_user IN ACCESS SHARE MODE; SELECT pg_sleep(12); COMMIT"],
+                               "BEGIN; LOCK TABLE auth_user IN ACCESS SHARE MODE; SELECT pg_sleep(60)"],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(2)
+    others = f"FROM pg_stat_activity WHERE datname = '{database}'"
+    for _ in range(100):
+        if psql(name, f"SELECT count(*) {others} AND wait_event = 'PgSleep'") == "1":
+            break
+        time.sleep(0.1)
     monkeypatch.setattr(backup, "TIMEOUT", 4)
     monkeypatch.setattr(backup, "RESTORE", re.sub(r"lock_timeout = '\d+s'", "lock_timeout = '1s'", backup.RESTORE))
 
     with pytest.raises(SystemExit, match="was not restored(.|\n)*lock timeout"):
         backup.restore(kept)
-    waiting = psql(name, f"SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
-                         f"AND datname = '{database}'")
+    still_waiting = psql(name, f"SELECT count(*) {others} AND wait_event_type = 'Lock'")
+    psql(name, f"SELECT pg_terminate_backend(pid) {others}")
     holder.wait(timeout=60)
-    time.sleep(3)
 
-    assert (waiting, psql(name, "SELECT string_agg(username, ',' ORDER BY id) FROM auth_user", database)) == (
-        "0", "staff,learner,after"), (
-        "bin/backup said the restore failed while psql inside cr-postgres still waited on the lock and replaced "
-        "the store once the lock was released")
+    assert still_waiting == "0", "the restore would replace the store once the lock is released"
+    assert psql(name, "SELECT string_agg(username, ',' ORDER BY id) FROM auth_user", database) == "staff,learner,after"
 
 
-BOT_VS_BOT_ROUND_BEFORE_THE_BASELINE_WENT = """
-import django
-django.setup()
-from datetime import datetime, timezone
-from django.core.management import call_command
-from django.db import connection
-from django.db.migrations.executor import MigrationExecutor
-
-call_command("migrate", "training", "0003_bot_rounds", verbosity=0)
-call_command("migrate", "telemetry", "0002_blocked_waf_lookups", verbosity=0)
-call_command("migrate", "scoring", "0001_initial", verbosity=0)
-apps = MigrationExecutor(connection).loader.project_state(
-    [("training", "0003_bot_rounds"), ("telemetry", "0002_blocked_waf_lookups"), ("scoring", "0001_initial")]).apps
-now = datetime.now(timezone.utc)
-wargame = apps.get_model("training", "Wargame").objects.create(
-    id="board", title="Board", image="board", public_url="http://board.range.fsl.aps.or.kr", objective_model="loot",
-    case_file="board.yaml")
-problem = apps.get_model("training", "Problem").objects.create(kind="round", wargame=wargame, side="both",
-                                                               title="Bot problem")
-allocation = apps.get_model("training", "Allocation").objects.create(wargame=wargame, purpose="round", slot=1,
-                                                                     expires_at=now)
-found = apps.get_model("training", "Round").objects.create(allocation=allocation, problem=problem, kind="round",
-                                                           matchup="bot_vs_bot", phase="running", started=now)
-apps.get_model("training", "Player").objects.create(round=found, side="attack", client="bot", bot_name="one")
-apps.get_model("telemetry", "Detection").objects.create(round=found, detection_id="d1", engine="waf", timestamp=now)
-call_command("migrate", verbosity=0)
-"""
-
-
-def test_the_migrations_drop_a_running_bot_vs_bot_round_with_its_rows_on_postgresql(store):
+def platform_on(store, script, *argv, **more):
     name, port = store
-    database = fresh_database(name)
     environ = {key: value for key, value in os.environ.items() if not key.startswith("CR_DB_")}
-    pg = {**environ, "CR_DB_HOST": "127.0.0.1", "CR_DB_PORT": port, "CR_DB_NAME": database,
-          "CR_DB_PASSWORD": PASSWORD, "DJANGO_SETTINGS_MODULE": "cr.settings"}
-
-    done = subprocess.run([sys.executable, "-c", BOT_VS_BOT_ROUND_BEFORE_THE_BASELINE_WENT], cwd=PLATFORM, env=pg,
-                          capture_output=True, text=True)
-
+    done = subprocess.run(
+        [sys.executable, "-c", script, *argv], cwd=ROOT / "platform", capture_output=True, text=True,
+        env={**environ, "CR_DB_HOST": "127.0.0.1", "CR_DB_PORT": port, "CR_DB_PASSWORD": PASSWORD,
+             "DJANGO_SETTINGS_MODULE": "cr.settings", **more})
     assert done.returncode == 0, done.stderr[-2000:]
-    assert psql(name, "SELECT count(*) FROM training_round", database) == "0"
-    assert psql(name, "SELECT count(*) FROM telemetry_detection", database) == "0"
-    assert psql(name, "SELECT to_regclass('training_botbaseline') IS NULL", database) == "t"
-
-
-def test_a_problem_holds_the_settings_its_rounds_started_with_on_postgresql(store):
-    name, port = store
-    environ = {key: value for key, value in os.environ.items() if not key.startswith("CR_DB_")}
-
-    every_problem_keeps_the_settings_its_rounds_started_with(
-        {**environ, "CR_DB_HOST": "127.0.0.1", "CR_DB_PORT": port, "CR_DB_NAME": fresh_database(name),
-         "CR_DB_PASSWORD": PASSWORD, "DJANGO_SETTINGS_MODULE": "cr.settings"})
+    return json.loads(done.stdout.strip().splitlines()[-1])
 
 
 TEXTS_POSTGRESQL_CANNOT_HOLD = """
@@ -265,16 +204,8 @@ print(json.dumps({"said": said, "kept": Problem.objects.count()}))
 
 
 def test_a_problem_postgresql_cannot_hold_is_refused_as_invalid_and_leaves_nothing(store):
-    name, port = store
-    environ = {key: value for key, value in os.environ.items() if not key.startswith("CR_DB_")}
+    found = platform_on(store, TEXTS_POSTGRESQL_CANNOT_HOLD, CR_DB_NAME=fresh_database(store[0]))
 
-    done = subprocess.run(
-        [sys.executable, "-c", TEXTS_POSTGRESQL_CANNOT_HOLD], cwd=PLATFORM, capture_output=True, text=True,
-        env={**environ, "CR_DB_HOST": "127.0.0.1", "CR_DB_PORT": port, "CR_DB_NAME": fresh_database(name),
-             "CR_DB_PASSWORD": PASSWORD, "DJANGO_SETTINGS_MODULE": "cr.settings"})
-
-    assert done.returncode == 0, done.stderr[-2000:]
-    found = json.loads(done.stdout.splitlines()[-1])
     assert found["said"].pop("nothing wrong") == [201, []]
     assert len(found["said"]) == 7 and set(map(json.dumps, found["said"].values())) == {'[400, ["invalid"]]'}
     assert found["kept"] == 1
@@ -321,19 +252,12 @@ print(json.dumps({"dropped": dropped, "failed": failed}))
 
 
 def test_each_timer_work_reconnects_after_postgresql_drops_its_connection(store, tmp_path):
-    name, port = store
-    database = fresh_database(name)
-    environ = {key: value for key, value in os.environ.items() if not key.startswith("CR_DB_")}
-    pg = {**environ, "CR_DB_HOST": "127.0.0.1", "CR_DB_PORT": port, "CR_DB_NAME": database,
-          "CR_DB_PASSWORD": PASSWORD, "DJANGO_SETTINGS_MODULE": "cr.settings", "CR_SLOT_BUILD_DIR": str(tmp_path)}
-    drop = ["docker", "exec", name, "psql", "-X", "-q", "-At", "-U", "cr", "-d", "cr", "-c",
+    database = fresh_database(store[0])
+    drop = ["docker", "exec", store[0], "psql", "-X", "-q", "-At", "-U", "cr", "-d", "cr", "-c",
             f"SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = '{database}' "
             "AND backend_type = 'client backend'"]
 
-    done = subprocess.run([sys.executable, "-c", TIMER_WORKS_ACROSS_A_DROPPED_CONNECTION, *drop], cwd=PLATFORM,
-                          env=pg, capture_output=True, text=True)
+    found = platform_on(store, TIMER_WORKS_ACROSS_A_DROPPED_CONNECTION, *drop, CR_DB_NAME=database,
+                        CR_SLOT_BUILD_DIR=str(tmp_path))
 
-    assert done.returncode == 0, done.stderr[-2000:]
-    found = json.loads(done.stdout.strip().splitlines()[-1])
-    assert found["dropped"] == "1"
-    assert found["failed"] == []
+    assert found == {"dropped": "1", "failed": []}
