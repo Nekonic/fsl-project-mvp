@@ -12,12 +12,15 @@ ATTACK_READS = lifecycle.ATTACK_READS
 
 class RoundAPIView(APIView):
     reads_on_demand: tuple[str, ...] = ()
+    reads_behind: tuple[str, ...] = ()
     needs_reads: tuple[str, ...] = ()
 
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
         for what in self.reads_on_demand:
-            lifecycle.read_on_demand(request.round, what)
+            lifecycle.read_on_demand(request.round, what, wait=what in self.needs_reads)
+        for what in self.reads_behind:
+            lifecycle.read_behind(request.round, what)
         for what in self.needs_reads:
             lifecycle.refuse_if_unread(request.round, what)
 

@@ -17,7 +17,7 @@ class DefenceView(RoundAPIView):
 
 
 class State(DefenceView):
-    reads_on_demand = (ALERTS_READ,)
+    reads_behind = (ALERTS_READ,)
 
     @extend_schema(tags=TAGS, responses=serializers.DefenceState, operation_id="defence_state")
     def get(self, request, round_id: int):

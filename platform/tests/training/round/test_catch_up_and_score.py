@@ -1,4 +1,5 @@
 import json
+import threading
 from datetime import timedelta
 
 import pytest
@@ -259,6 +260,25 @@ def test_each_alerts_or_state_request_ingests_the_alerts_while_the_round_runs_an
     as_operator.get(url(running, "defence/alerts/"))
 
     assert read == [], "an ended round's alerts are read by its end reads and its judge, not by a request"
+
+
+def test_the_defence_state_answers_before_the_alert_read_it_starts_and_an_alerts_request_waits_for_that_read(
+        settings, monkeypatch, as_operator, running):
+    read, behind = alerts_read(monkeypatch), []
+    settings.READ_IN_BACKGROUND = True
+    monkeypatch.setattr(service, "apart", lambda found, what, work: behind.append(work))
+
+    assert as_operator.get(url(running, "defence/state/")).status_code == 200
+    assert read == [], "during sqlmap the state took 1.17 s in the middle and 4.48 s at most for its alert read"
+    [work] = behind
+    work(running)
+    assert read == [running.pk]
+
+    going = service.on_demand_locks[running.pk, service.ALERTS_READ]
+    going.acquire()
+    threading.Timer(0.2, going.release).start()
+    assert as_operator.get(url(running, "defence/alerts/")).status_code == 200
+    assert read == [running.pk] * 2, "an alerts request beside a read already going answered the alerts of before it"
 
 
 def test_the_attack_state_and_the_attacker_s_event_reads_read_commands_and_note_mission_steps_and_no_other_does(

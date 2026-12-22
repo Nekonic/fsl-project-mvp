@@ -910,12 +910,12 @@ ATTACK_READS = (COMMANDS_READ, MISSIONS_NOTED)
 on_demand_locks: dict[tuple[int, str], threading.Lock] = {}
 
 
-def read_on_demand(found: Round, what: str) -> None:
+def read_on_demand(found: Round, what: str, wait: bool = False) -> None:
     if found.phase != RUNNING:
         return
     with read_locks_held:
         lock = on_demand_locks.setdefault((found.pk, what), threading.Lock())
-    if not lock.acquire(blocking=False):
+    if not lock.acquire(blocking=wait):
         return
     try:
         failed = stepped(found, what, ON_DEMAND[what])
@@ -926,6 +926,11 @@ def read_on_demand(found: Round, what: str) -> None:
         unavailable[what] = failed.code
     found.unavailable_reads = unavailable
     Round.objects.filter(pk=found.pk).update(unavailable_reads=unavailable)
+
+
+def read_behind(found: Round, what: str) -> None:
+    if found.phase == RUNNING:
+        apart(found, what, lambda one: read_on_demand(one, what))
 
 
 def state_of(found: Round, at: datetime) -> RoundState:
