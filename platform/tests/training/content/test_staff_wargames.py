@@ -53,13 +53,77 @@ def test_the_staff_list_names_the_site_each_wargame_answers_on(source, as_staff)
         ("w1", "w1.range.fsl.aps.or.kr"), ("w2", "w2.range.fsl.aps.or.kr")]
 
 
-def test_a_wargame_no_version_of_which_passed_is_neither_listed_for_learners_nor_offered_to_a_problem(
+def test_a_wargame_no_version_of_which_passed_is_neither_listed_for_learners_nor_offered_to_a_published_problem(
         source, as_staff, reader):
     created(as_staff)
 
     assert [one["id"] for one in reader.get("/api/wargames/").json()] == ["w1", "w2"]
+    found = refused(as_staff.post("/api/staff/problems/", factories.round_problem({"wargame": "w3", "published": True}),
+                                  format="json"), 400, "wargame_not_checked", "problem.wargame")
+    assert found["params"]["choices"] == ["w1", "w2"]
+
+
+def drafted_problem(as_staff) -> dict:
+    created(as_staff)
+    answer = as_staff.post("/api/staff/problems/", factories.round_problem({"wargame": "w3"}), format="json")
+    assert answer.status_code == 201, answer.content
+    return answer.json()
+
+
+def test_a_draft_on_a_wargame_no_version_of_which_passed_is_saved_read_back_exported_and_imported(source, as_staff):
+    draft = drafted_problem(as_staff)
+    problem = f"/api/staff/problems/{draft['problem']['id']}/"
+
+    exported = as_staff.get(f"{problem}export/").json()
+    imported = as_staff.post("/api/staff/problems/import/", exported, format="json")
+    retitled = as_staff.put(problem, {**factories.round_problem({"wargame": "w3", "title": "Second title"}),
+                                      "base_revision": 1}, format="json")
+
+    assert exported == factories.round_problem({"wargame": "w3"})
+    assert imported.status_code == 201 and imported.json()["problem"]["wargame"] == "w3"
+    assert retitled.status_code == 200 and as_staff.get(problem).json() == retitled.json()
+    assert [(one["wargame"], one["title"]) for one in as_staff.get("/api/staff/problems/").json()] == [
+        ("w3", "Second title"), ("w3", "Placeholder round")]
+
+
+def test_a_draft_is_published_only_once_a_version_of_its_wargame_passed(source, as_staff):
+    draft = drafted_problem(as_staff)
+    problem = f"/api/staff/problems/{draft['problem']['id']}/"
+    published = {**factories.round_problem({"wargame": "w3", "published": True}), "base_revision": 1}
+
+    refused(as_staff.put(problem, published, format="json"), 400, "wargame_not_checked", "problem.wargame")
+    assert as_staff.get(problem).json() == draft
+
+    WargameVersion.objects.filter(wargame_id="w3").update(check_state="passed")
+    assert as_staff.put(problem, published, format="json").json()["problem"]["published"] is True
+
+
+def test_a_draft_on_an_unchecked_wargame_shows_no_learner_anything_and_opens_no_range_or_round(
+        source, as_staff, reader):
+    from training.models import Allocation
+
+    number = drafted_problem(as_staff)["problem"]["id"]
+    tried = Allocation.objects.create(wargame_id="w3", purpose="try", slot=1, expires_at=timezone.now(),
+                                      checked_version=1)
+
+    assert reader.get("/api/problems/").json() == [] and reader.get("/api/staff/problems/").status_code == 403
+    refused(reader.get(f"/api/problems/{number}/"), 404, "unknown_problem")
+    assert as_staff.get(f"/api/problems/{number}/").json()["matchups"] == ["def_vs_bot"]
+    refused(as_staff.post("/api/allocations/", {"wargame": "w3"}, format="json"), 400, "wargame_not_checked", "wargame")
+    refused(as_staff.post(f"/api/allocations/{tried.pk}/rounds/", {
+        "problem": number, "matchup": "def_vs_bot", "players": {}}, format="json"), 400, "wargame_not_checked", "wargame")
+    assert [(one["id"], one["passed_version"]) for one in as_staff.get("/api/staff/wargames/").json()] == [
+        ("w1", 1), ("w2", 1), ("w3", None)]
+
+
+def test_a_draft_keeps_its_unchecked_wargame_from_being_deleted(source, as_staff):
+    number = drafted_problem(as_staff)["problem"]["id"]
+
+    refused(as_staff.delete("/api/staff/wargames/w3/"), 409, "in_use")
+    assert as_staff.delete(f"/api/staff/problems/{number}/").status_code == 204
+    assert as_staff.delete("/api/staff/wargames/w3/").status_code == 204
     refused(as_staff.post("/api/staff/problems/", factories.round_problem({"wargame": "w3"}), format="json"), 400,
-            "wargame_not_checked", "problem.wargame")
+            "unknown_wargame", "problem.wargame")
 
 
 def test_a_document_the_checks_refuse_is_not_stored(source, as_staff):

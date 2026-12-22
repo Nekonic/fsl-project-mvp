@@ -119,13 +119,35 @@ def test_an_unknown_wargame_names_the_values_it_allows():
     assert choices(doc) == {"problem.wargame": ("w1",)}
 
 
-def test_a_stored_wargame_with_no_passed_version_is_named_unchecked_not_unknown():
-    doc = changed(ROUND, lambda d: d["problem"].update(wargame="drafted"))
+DRAFTED = {**CATALOG, "w3": WargameCatalog(steps=frozenset({"1", "2", "3"}), takes_loot=True)}
 
-    found = validate_problem(doc, CATALOG, unchecked=frozenset({"drafted"}))
 
-    assert [(e.path, e.code) for e in found] == [("problem.wargame", "wargame_not_checked")]
-    assert dict(found[0].params) == {"choices": ("w1",)}
+def on_a_drafted_wargame(edit=lambda d: None):
+    doc = changed(ROUND, lambda d: (d["problem"].update(wargame="w3"), edit(d)))
+    return validate_problem(doc, DRAFTED, unchecked=frozenset({"w3"}))
+
+
+def test_a_draft_names_a_wargame_with_no_passed_version_and_a_published_problem_does_not():
+    published = on_a_drafted_wargame(lambda d: d["problem"].update(published=True))
+
+    assert on_a_drafted_wargame() == []
+    assert [(e.path, e.code, dict(e.params)) for e in published] == [
+        ("problem.wargame", "wargame_not_checked", {"choices": ("w1",)})]
+
+
+def test_a_draft_on_a_wargame_with_no_passed_version_is_checked_like_any_other_draft():
+    found = on_a_drafted_wargame(lambda d: d["round"].update(bot_steps=["9"]))
+
+    assert [(e.path, e.code) for e in found] == [("round.bot_steps[0]", "unknown_step")]
+
+
+def test_an_unknown_wargame_offers_a_draft_the_wargames_with_no_passed_version_too():
+    def offered(published):
+        doc = changed(ROUND, lambda d: d["problem"].update(wargame="nowhere", published=published))
+        return [(e.code, dict(e.params)["choices"]) for e in validate_problem(doc, DRAFTED, frozenset({"w3"}))]
+
+    assert (offered(False), offered(True)) == (
+        [("unknown_wargame", ("w1", "w3"))], [("unknown_wargame", ("w1",))])
 
 
 def test_a_published_problem_needs_the_summary_and_body_a_learner_reads_but_a_draft_does_not():

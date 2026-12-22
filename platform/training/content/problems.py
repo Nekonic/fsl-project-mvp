@@ -11,7 +11,7 @@ from django.db import transaction
 from django.db.models import F, ProtectedError
 
 from cr import errors
-from domain.problems import ROUND_FIELDS, matchups_for, seat_before_matchups_removed, validate_problem
+from domain.problems import ROUND_FIELDS, WargameCatalog, matchups_for, seat_before_matchups_removed, validate_problem
 from domain.round_rules import WARGAME_MATCHUPS
 from domain.wargames import ids_rule_errors
 from sandbox.crs import editable, refusals
@@ -147,12 +147,17 @@ def export(problem_id: int) -> dict:
     return exported(problem(problem_id))
 
 
+def known_wargames(unchecked: frozenset[str]) -> dict[str, WargameCatalog]:
+    steps = bot_catalog.step_ids()
+    return {**{key: WargameCatalog(steps=steps, takes_loot=True) for key in unchecked},
+            **{key: replace(value.for_validation(), steps=steps) for key, value in read_catalog().items()}}
+
+
 def validate(doc: object) -> list[errors.FieldError]:
     if not isinstance(doc, Mapping):
         return [errors.FieldError(path="", code="not_an_object")]
-    found = list(stored_wargames.shown_errors(validate_problem(doc, {
-        key: replace(value.for_validation(), steps=bot_catalog.step_ids())
-        for key, value in read_catalog().items()}, stored_wargames.unchecked_ids())))
+    unchecked = stored_wargames.unchecked_ids()
+    found = list(stored_wargames.shown_errors(validate_problem(doc, known_wargames(unchecked), unchecked)))
     found += [errors.FieldError(path=key, code="unknown_field", params={"choices": list(DOCUMENT_KEYS)})
               for key in doc if key not in DOCUMENT_KEYS]
     return found + start_posture_errors(doc.get("start_posture"))
@@ -186,7 +191,8 @@ def save_document(doc: Mapping, base_revision: object = None, *, problem_id: int
     expected = stored_wargames.revision_given(base_revision) if problem_id is not None else None
     validated(doc)
     with transaction.atomic():
-        stored_wargames.held_until_commit(doc["problem"]["wargame"], "problem.wargame")
+        stored_wargames.held_until_commit(doc["problem"]["wargame"], "problem.wargame",
+                                          needs_passed=doc["problem"].get("published", False))
         if problem_id is None:
             found = Problem(author=author, author_name=author.username if author else "")
         else:

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Container, Mapping
 from dataclasses import dataclass
 
 from domain.missions import own_steps, step_errors
@@ -94,9 +94,10 @@ def _problem(problem: Mapping, catalog: Mapping[str, WargameCatalog], unchecked:
     errors = unknown_fields(problem, PROBLEM_FIELDS + STORED_STAMPS, "problem", PROBLEM_FIELDS)
     if problem.get("side") not in tuple(Side):
         errors.append(FieldError("problem.side", "not_a_choice", (("choices", tuple(Side)),)))
-    if not _named_in(problem.get("wargame"), catalog):
-        refused = "wargame_not_checked" if _named_in(problem.get("wargame"), dict.fromkeys(unchecked)) else "unknown_wargame"
-        errors.append(FieldError("problem.wargame", refused, allowed(catalog)))
+    offered = catalog.keys() - unchecked if problem.get("published") is True else catalog.keys()
+    if not _named_in(problem.get("wargame"), offered):
+        refused = "wargame_not_checked" if _named_in(problem.get("wargame"), unchecked) else "unknown_wargame"
+        errors.append(FieldError("problem.wargame", refused, allowed(offered)))
     if not _text(problem.get("title")):
         errors.append(FieldError("problem.title", "required"))
     elif len(problem["title"]) > TITLE_MAX:
@@ -148,7 +149,7 @@ def _bot_steps(setup: Mapping, wargame: WargameCatalog | None, published: bool) 
     return errors
 
 
-def _named_in(value: object, names: Mapping) -> bool:
+def _named_in(value: object, names: Container[str]) -> bool:
     return isinstance(value, str) and value in names
 
 

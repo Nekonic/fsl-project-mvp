@@ -286,9 +286,9 @@ def delete(wargame_id: str) -> None:
     forget()
 
 
-def held_until_commit(wargame_id: str, path: str) -> Wargame:
+def held_until_commit(wargame_id: str, path: str, needs_passed: bool = True) -> Wargame:
     found = stored().select_for_update().filter(pk=wargame_id).first()
-    if found is None or latest_passed(found) is None:
+    if found is None or (needs_passed and latest_passed(found) is None):
         raise refusal(wargame_id, path)
     return found
 
