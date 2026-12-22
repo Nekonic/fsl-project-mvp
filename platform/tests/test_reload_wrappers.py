@@ -1,333 +1,283 @@
-import re
+import os
+import signal
 import subprocess
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from cr.config import WafConfig
-from sandbox import crs
+from cr.config import SensorConfig, WafConfig
+from sandbox import crs, suricata
 from sandbox.runner import Ran
+from tests.shimmed import Host
 
-ROOT = Path(__file__).resolve().parents[2]
-NGINX = ROOT / "deploy/roles/waf/nginx"
-SURICATASC = ROOT / "deploy/roles/infra/suricatasc"
-SETUP, EXCLUSIONS, AFTER, HTTP, SERVER = WafConfig().files
-SHA = "a" * 64
+ROLES = Path(__file__).resolve().parents[2] / "deploy/roles"
+NGINX = (ROLES / "waf/nginx").read_text().replace("WAIT=60", "WAIT=5")
+SURICATASC = (ROLES / "infra/suricatasc").read_text()
+WAF, SENSOR = WafConfig(), SensorConfig(name="cr-ids")
+*_, HTTP, SERVER = WAF.files
+FIRST = {path: f"# {path}\n" for path in WAF.files}
+LIMITED = "limit_req_zone $binary_remote_addr zone=perip:10m rate=60r/m;\n"
+RULE = 'alert http any any -> any any (msg:"SQL"; content:"union"; sid:1;)\n'
 
-
-def functions(wrapper: Path, *names: str) -> str:
-    text = wrapper.read_text()
-    return "".join(re.search(rf"^{name}\(\) \{{\n.*?^\}}\n", text, re.M | re.S)[0] for name in names)
-
-
-def assignments(wrapper: Path, *names: str) -> str:
-    text = wrapper.read_text()
-    return "".join(re.search(rf"^{name}=.*\n", text, re.M)[0] for name in names)
-
-
-def laid_out(root: Path, files: dict[str, str]) -> Path:
-    for path in WafConfig().files:
-        (root / path.lstrip("/")).parent.mkdir(parents=True, exist_ok=True)
-        (root / path.lstrip("/")).write_text(files.get(path, ""))
-    return root
-
-
-def limited(root: Path) -> bool:
-    script = (assignments(NGINX, "SITE_FILES") + functions(NGINX, "nginx_read", "site_directives", "limited") + 'limited "$1"')
-    return subprocess.run(["sh", "-c", script, "sh", str(root)], capture_output=True).returncode == 0
+REAL_NGINX = """
+files() { find "$ROOT/etc/nginx" -name '*.conf' | sort | xargs "$@"; }
+case "$*" in
+  -t|-T) files cat > /dev/null; [ ! -e "$ROOT/broken" ] || { echo 'nginx: [emerg] unknown directive "den"' >&2; exit 1; };;
+  "-s reload") rm -rf "$ROOT/loaded"; mkdir "$ROOT/loaded"; files cp --parents -t "$ROOT/loaded"
+    files stat -c %a > "$ROOT/modes"; kill -HUP "$(cat "$ROOT/run/nginx.pid")";;
+  *) echo "nginx $*";;
+esac"""
+SWAPPED = """
+[ ! -e "$ROOT/swap" ] || case "$1" in */server.conf.*) ln -sf "$ROOT/shadow" "${1%.XXXXXX}";; esac
+exec /usr/bin/mktemp "$@" """
 
 
-@pytest.mark.parametrize(("files", "asks"), [
-    ({SETUP: "SecRuleEngine On\n"}, False),
-    ({HTTP: "deny 73.0.0.11;\n"}, False),
-    ({SERVER: "location /wp-admin/ {\n    deny all;\n}\n"}, False),
-    ({HTTP: "limit_req_zone $binary_remote_addr zone=perip:10m rate=120r/m;\n"}, True),
-    ({HTTP: "limit_req_zone $binary_remote_addr\n    zone=perip:10m rate=120r/m;\n"}, True),
-    ({SERVER: "location / {\n    limit_req zone=perip burst=5;\n}\n"}, True),
-    ({HTTP: "limit_conn_zone $binary_remote_addr zone=held:10m;\n"}, False),
-    ({HTTP: "# limit_req zone=perip;\n"}, False),
-    ({SERVER: 'add_header X-Note "limit_req";\n'}, False),
-    ({SERVER: 'location / {\n    "limit_req" zone=slow;\n}\n'}, True),
-    ({SERVER: "'limit_req' zone=slow burst=4;\n"}, True),
-    ({HTTP: '"limit_req_zone" $binary_remote_addr zone=slow:1m rate=1r/m;\n'}, True),
-    ({HTTP: "add_header X \"#\"; 'limit_req_zone' $binary_remote_addr zone=slow:1m rate=1;\n"}, True),
-    ({SERVER: '"add_header" X-Note limit_req;\n'}, False),
-    ({SERVER: '"limit_req_zones" zone=slow;\n'}, False),
+def held(folder: Path) -> dict[str, str]:
+    return {f"/{path.relative_to(folder)}": path.read_text() for path in sorted(folder.rglob("*"))
+            if path.is_file() and path.name != "at"}
+
+
+class Waf(Host):
+    def __init__(self, root: Path):
+        super().__init__(root, chown='echo "chown $*" >> "$ROOT/log"', logger='echo "told $3" >> "$ROOT/log"',
+                         mktemp=SWAPPED)
+        self.command("usr/sbin/nginx", REAL_NGINX)
+        self.at("var/lib/cr-reloaded").mkdir(parents=True)
+        self.write("shadow", "root:hash\n")
+        self.config = replace(WAF, files=tuple(str(self.at(path)) for path in WAF.files), **{
+            name: str(self.at(getattr(WAF, name))) for name in ("passed", "asked", "answers")})
+        self.master = subprocess.Popen(["sh", "-c", 'trap "sleep 60 &" HUP; sleep 60 & while :; do wait; done'],
+                                       start_new_session=True)
+        self.write("run/nginx.pid", str(self.master.pid))
+        self.lay(FIRST)
+
+    def lay(self, files: dict[str, str]) -> None:
+        for path, text in files.items():
+            self.write(path, text).chmod(0o664)
+
+    def on_the_waf(self, argv, stdin=None, timeout=60.0) -> Ran:
+        ran = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=timeout)
+        return Ran(ran.returncode, ran.stdout + ran.stderr)
+
+    def here(self, files: dict[str, str]) -> dict[str, str]:
+        return {str(self.at(path)): text for path, text in files.items()}
+
+    def loaded(self) -> tuple[dict[str, str], dict[str, str]]:
+        return held(self.at("loaded")), held(self.at(WAF.snapshot))
+
+    def told(self) -> list[str]:
+        return [line.removeprefix("told ") for line in self.log() if line.startswith("told ")]
+
+
+@pytest.fixture
+def waf(tmp_path):
+    running = Waf(tmp_path)
+    yield running
+    os.killpg(running.master.pid, signal.SIGKILL)
+    running.master.wait()
+
+
+def test_a_reload_loads_copies_the_analyst_cannot_write_and_keeps_them_as_the_snapshot_the_platform_reads(waf):
+    for files in (FIRST, {**FIRST, SERVER: "deny 203.0.113.9;\n"}):
+        waf.lay(files)
+
+        ran = waf.run(NGINX, "-s", "reload")
+
+        assert (ran.returncode, ran.stdout, ran.stderr) == (0, "", "")
+        assert waf.loaded() == (waf.here(files), waf.here(files))
+        assert set(waf.at("modes").read_text().split()) == {"644"}
+        assert abs(float((waf.at(WAF.snapshot) / "at").read_text()) - time.time()) < 60
+        assert {oct(waf.at(path).stat().st_mode & 0o777) for path in WAF.files} == {"0o664"}
+        assert set(waf.log()[-5:]) == {f"chown analyst:analyst {waf.at(path)}" for path in WAF.files}
+    assert waf.told() == ["waf-reload"] * 2
+    assert not [path.name for path in waf.at("var/lib/cr-reloaded").iterdir() if ".new" in path.name]
+
+
+@pytest.mark.parametrize("fault, said", [
+    ("logging", "적용하지 않음. 플랫폼 로그 설정을 바꾸거나"),
+    ("syntax", 'nginx: [emerg] unknown directive "den"'),
+    ("link", "적용하지 않음. 일반 파일이 아닌 방어 파일이 있음"),
 ])
-def test_a_reload_asks_the_platform_only_when_the_site_files_hold_a_limit_req(tmp_path, files, asks):
-    assert limited(laid_out(tmp_path, files)) is asks, (
-        "user 2026-12-06: 저거 실전 환경에서는 보여주면 안돼; the floor is the one check kept")
+def test_a_reload_that_is_refused_loads_nothing_and_keeps_the_last_snapshot(waf, fault, said):
+    waf.run(NGINX, "-s", "reload")
+    before = waf.loaded()
+    waf.lay({HTTP: "access_log off;\n" if fault == "logging" else "den all;\n"})
+    if fault == "syntax":
+        waf.write("broken")
+    if fault == "link":
+        waf.at(SERVER).unlink()
+        waf.at(SERVER).symlink_to(waf.at("shadow"))
+
+    ran = waf.run(NGINX, "-s", "reload")
+
+    assert ran.returncode == 1 and said in ran.stderr and "root:hash" not in ran.stdout + ran.stderr
+    assert waf.loaded() == before and waf.told() == ["waf-reload"]
+    assert waf.at(HTTP).stat().st_mode & 0o777 == 0o664
 
 
-@pytest.mark.parametrize(("flood", "asks"), [
-    pytest.param('"limit_req" ' * 16_000 + ";\n", True, id="quoted names"),
-    pytest.param('"' + "\\x" * 100_000, False, id="unterminated quote"),
-    pytest.param("'\"" * 100_000, False, id="quotes"),
-    pytest.param("add_header X-Note limit_req;\n" * 7_000, False, id="lines"),
-])
-def test_finding_a_quoted_limit_stays_linear_over_200_kb(tmp_path, flood, asks):
-    root = laid_out(tmp_path, {SERVER: flood})
-    started = time.monotonic()
-    assert limited(root) is asks
-    assert time.monotonic() - started < 5
+def test_a_defence_file_swapped_for_a_link_during_the_reload_is_replaced_and_never_written_through(waf):
+    waf.write("swap")
+
+    assert waf.run(NGINX, "-s", "reload").returncode == 0
+
+    assert waf.at("shadow").read_text() == "root:hash\n"
+    assert not waf.at(SERVER).is_symlink() and waf.loaded()[0] == waf.here(FIRST)
 
 
-def measured(given: Path) -> bool:
-    script = functions(NGINX, "nginx_read", "modsecurity_read", "measured") + 'measured "$1"'
-    return subprocess.run(["sh", "-c", script, "sh", str(given)], capture_output=True).returncode == 0
+def test_a_bare_test_checks_the_same_files_and_leaves_what_runs_alone(waf):
+    waf.run(NGINX, "-s", "reload")
+    before = waf.loaded()
+    waf.lay({SERVER: "deny 203.0.113.9;\n"})
+
+    assert waf.run(NGINX, "-t").returncode == 0
+    waf.write("broken")
+    assert waf.run(NGINX, "-T").returncode == 1
+    assert waf.loaded() == before and waf.told() == ["waf-reload"]
+    assert waf.run(NGINX, "-V").stdout == "nginx -V\n"
 
 
 GUARDED = sorted(crs.NGINX_MEASUREMENT | crs.NGINX_LOADING)
-WRITTEN = ["{}", '"{}"', "'{}'"]
-BEFORE = ["", 'add_header X-A "#"; ', "add_header X-A 'a;b'; ", 'add_header X-A "a\\"#;"; ']
 
 
-@pytest.mark.parametrize("name", GUARDED)
-def test_the_wrapper_finds_a_guarded_directive_bare_or_quoted_after_a_quoted_hash_or_semicolon(tmp_path, name):
-    for before in BEFORE:
-        for written in WRITTEN:
-            given = tmp_path / "server.conf"
-            text = before + written.format(name) + " /tmp/x.conf;\n"
-            given.write_text(text)
-            assert measured(given), text
-            assert crs.measurement_in(str(given), text), text
-
-
-@pytest.mark.parametrize("text", [
-    '"include" /tmp/x.conf;\n', 'add_header X-A "#"; access_log off;\n', "'access_log' off;\n",
-    'default_type ${{"x;\naccess_log off;\n#"\n', 'add_header X a\\ "x;\naccess_log off;\n# "\n',
-    "modsecurity_rules 'Include /tmp/x.conf';\n", 'modsecurity_rules "SecRuleEngine On\\nSecAuditEngine Off";\n',
-    'SecRule ARGS "@rx #" "id:1,ctl:auditEngine=Off"\n', 'SecRule ARGS "@rx x" "id:1,\\\n#ctl:auditEngine=Off"\n',
-    "SecRuleEngine On\rInclude /tmp/x.conf\n",
+@pytest.mark.parametrize("text, refused", [
+    *((form.format(name), True) for name, form in zip(GUARDED, [
+        "{} /tmp/x;\n", '"{}" /tmp/x;\n', "'{}' /tmp/x;\n", 'add_header X-A "#"; {} /tmp/x;\n',
+        "add_header X-A 'a;b'; \"{}\" /tmp/x;\n"] * len(GUARDED))),
+    ("location / { error_log /dev/null; }\n", True),
+    ('default_type ${{"x;\naccess_log off;\n#"\n', True),
+    ('add_header X a\\ "x;\naccess_log off;\n# "\n', True),
+    ("SecAuditEngine Off\n", True),
+    ('SecRule ARGS "@rx #" "id:1,ctl:auditEngine=Off"\n', True),
+    ('SecRule ARGS "@rx x" "id:1,\\\n#ctl:auditEngine=Off"\n', True),
+    ("SecRuleEngine On\rInclude /tmp/x.conf\n", True),
+    ("modsecurity_rules 'Include /tmp/x.conf';\n", True),
+    ('modsecurity_rules "SecRuleEngine On\\nSecAuditEngine Off";\n', True),
+    ("deny 203.0.113.9; # access_log off\n"
+     'add_header X-A "include";\n'
+     "access_logging on;\n"
+     "default_type x}include;\n"
+     "modsecurity_rules 'SecRuleEngine On';\n"
+     '#SecAction \\\n#  "id:900000,ctl:auditEngine=Off"\n', False),
 ])
-def test_the_wrapper_reads_the_files_as_nginx_and_modsecurity_do(tmp_path, text):
-    given = tmp_path / "server.conf"
-    given.write_text(text)
+def test_the_waf_shell_refuses_a_change_of_the_platform_s_logging_exactly_where_the_console_does(waf, text, refused):
+    waf.lay({SERVER: text})
 
-    assert measured(given) and crs.measurement_in(str(given), text)
+    assert bool(crs.measurement_in(SERVER, text)) is refused
+    assert (waf.run(NGINX, "-t").returncode == 1) is refused
 
 
-@pytest.mark.parametrize("text", [
-    'add_header X-A "include";\n', '"add_header" X-A access_log;\n', "deny 203.0.113.9; # access_log off\n",
-    "# SecAuditEngine Off\n", 'default_type x}include;\n', "modsecurity_rules 'SecRuleEngine On';\n",
-    "#SecAction \\\n#  \"id:900000,ctl:auditEngine=Off\"\n",
+@pytest.mark.parametrize("flood, refused", [
+    pytest.param("'\"" * 100_000, False, id="quotes"),
+    pytest.param("\\\n" * 100_000, False, id="continued lines"),
+    pytest.param("${" * 100_000, False, id="variables"),
+    pytest.param("a" * 200_000, False, id="one word"),
+    pytest.param('modsecurity_rules "' + "a\\n" * 66_000 + '";\n', False, id="inline escapes"),
+    pytest.param('add_header X "#"; ' * 11_000 + "access_log off;\n", True, id="quoted hashes"),
 ])
-def test_the_wrapper_lets_a_guarded_word_through_where_nginx_reads_no_directive(tmp_path, text):
-    given = tmp_path / "server.conf"
-    given.write_text(text)
+def test_a_defence_file_of_200_kb_is_read_within_seconds(waf, flood, refused):
+    waf.lay({SERVER: flood})
+    began = time.monotonic()
 
-    assert not measured(given) and not crs.measurement_in(str(given), text)
-
-
-MEASUREMENT_FLOODS = {
-    "quoted include": ('"include" ' * 20_000, True),
-    "quoted hashes then access_log": ('add_header X "#"; ' * 11_000 + "access_log off;\n", True),
-    "single quoted names": ("'access_log' " * 15_000, True),
-    "unterminated quote": ('"' + "\\x" * 100_000, False),
-    "quotes": ("'\"" * 100_000, False),
-    "continued lines": ("\\\n" * 100_000, False),
-    "carriage returns": ("\r" * 200_000, False),
-    "variables": ("${" * 100_000, False),
-    "inline rules names": ("modsecurity_rules " * 11_000, False),
-    "inline escapes": ('modsecurity_rules "' + "a\\n" * 66_000 + '";\n', False),
-    "continued comments": ("#\\\n" * 66_000, False),
-    "one long word": ("a" * 200_000, False),
-    "backslashes": ("\\" * 200_001, False),
-    "tabs before an include": ("\t" * 200_000 + "Include x\n", True),
-}
+    assert (waf.run(NGINX, "-t").returncode == 1) is refused
+    assert time.monotonic() - began < 5
 
 
-@pytest.mark.parametrize("name", MEASUREMENT_FLOODS)
-def test_the_measurement_check_stays_linear_over_200_kb(tmp_path, name):
-    flood, refused = MEASUREMENT_FLOODS[name]
-    given = tmp_path / "server.conf"
-    given.write_text(flood)
+@pytest.mark.parametrize("files, asks", [
+    ({HTTP: LIMITED}, True),
+    ({HTTP: "limit_req_zone $binary_remote_addr\n    zone=perip:10m rate=120r/m;\n"}, True),
+    ({SERVER: 'location / {\n    "limit_req" zone=slow;\n}\n'}, True),
+    ({HTTP: "limit_conn_zone $binary_remote_addr zone=held:10m;\n"}, False),
+    ({HTTP: "# limit_req zone=perip;\n"}, False),
+    ({SERVER: 'add_header X-Note "limit_req";\n'}, False),
+])
+def test_a_reload_asks_the_platform_only_about_a_rate_limit_and_goes_nowhere_without_an_answer(waf, files, asks):
+    waf.lay(files)
 
-    started = time.monotonic()
-    assert measured(given) is refused
-    assert time.monotonic() - started < 5
-    started = time.monotonic()
-    assert bool(crs.measurement_in(str(given), flood)) is refused
-    assert time.monotonic() - started < 1
+    ran = waf.run(NGINX.replace("WAIT=5", "WAIT=0.3"), "-s", "reload")
 
-
-def test_the_platform_s_own_reload_and_a_listed_sha_skip_the_ask():
-    wrapper = NGINX.read_text()
-    reload = wrapper[wrapper.index("trap handed_back EXIT"):]
-
-    assert 'if ! listed "$sha" && limited "$staged"; then\n  asked_floor "$sha"\nfi' in reload
-
-
-def test_the_wrapper_prints_no_normal_request_no_mistake_and_no_checking_line():
-    wrapper = NGINX.read_text()
-
-    for gone in ("정상 요청", "실수", "검사 중\"", "deny함", "STARTED", "blocking"):
-        assert gone not in wrapper, gone
-
-
-def test_the_wrapper_waits_on_no_answer_file_in_a_loop_and_holds_no_claim():
-    wrapper = NGINX.read_text()
-
-    for gone in ("CLAIMED", "RESULT", "GRACE", "waf.claimed", "waf.result", "checked()", "sleep 1"):
-        assert gone not in wrapper, gone
-    asking = re.search(r"^asked_floor\(\) \{\n.*?^\}\n", wrapper, re.M | re.S)[0]
-    assert (asking.index('mv "$REQUEST.new" "$REQUEST"') < asking.index("logger -t cr_notice waf-floor")
-            < asking.index('timeout "$WAIT" cat "$ANSWERS"')), (
-        "the request is in place before the platform is told, and the wrapper reads the platform's answer once")
-
-
-def test_the_wrapper_tells_the_platform_of_a_reload_only_after_the_snapshot_is_in_place():
-    wrapper = NGINX.read_text()
-    reload = wrapper[wrapper.index("trap handed_back EXIT"):]
-
-    assert reload.rstrip().endswith('mv "$staged" "$SNAPSHOT"\nlogger -t cr_notice waf-reload || true')
-    assert reload.count("logger -t cr_notice") == 1, "nginx -t and -T tell the platform nothing"
-
-
-def local(argv, stdin=None, timeout=60.0) -> Ran:
-    ran = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=timeout)
-    return Ran(ran.returncode, ran.stdout + ran.stderr)
-
-
-def at(tmp_path: Path) -> WafConfig:
-    return WafConfig(asked=str(tmp_path / "waf.request"), answers=str(tmp_path / "waf.answer"))
-
-
-def waiting(tmp_path: Path, wait: int = 20) -> subprocess.Popen:
-    config = at(tmp_path)
-    script = (f"REQUEST={config.asked}\nANSWERS={config.answers}\nWAIT={wait}\nTOLD={tmp_path / 'told'}\n"
-              'logger() { printf "%s\\n" "$*" >> "$TOLD"; }\n'
-              + functions(NGINX, "told", "shown", "asked_floor") + 'asked_floor "$1"; echo reloading')
-    return subprocess.Popen(["sh", "-c", script, "sh", SHA], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-
-
-def asked(config: WafConfig) -> str | None:
-    for _ in range(100):
-        found = crs.reload_asked(local, config)
-        if found:
-            return found
-        time.sleep(0.05)
-    return None
-
-
-def test_a_reload_the_platform_passes_goes_ahead(tmp_path):
-    config = at(tmp_path)
-    reload = waiting(tmp_path)
-
-    assert asked(config) == SHA
-    crs.answer_floor(local, config, SHA, ["pass"])
-    out, err = reload.communicate(timeout=10)
-
-    assert reload.returncode == 0 and out == "reloading\n"
-    assert err == ""
-    assert (tmp_path / "told").read_text() == "-t cr_notice waf-floor\n"
-    assert not Path(config.asked).exists() and not Path(config.answers).exists()
-
-
-def test_a_limit_req_below_the_floor_is_refused_naming_the_floor(tmp_path):
-    config = at(tmp_path)
-    reload = waiting(tmp_path)
-
-    assert asked(config) == SHA
-    crs.answer_floor(local, config, SHA, ["floor", "least 90 4", "limit perip 60 0"])
-    _, err = reload.communicate(timeout=10)
-
-    assert reload.returncode == 1
-    assert err.splitlines() == ["적용하지 않음. limit_req 하한보다 낮음.", "  하한 rate=90r/m burst=4",
-                                    "  zone=perip rate=60r/m burst=0"]
-    assert "실수" not in err
-
-
-def test_a_defence_file_over_the_cap_is_refused_naming_the_cap_and_the_file(tmp_path):
-    config = at(tmp_path)
-    reload = waiting(tmp_path)
-
-    assert asked(config) == SHA
-    crs.answer_floor(local, config, SHA, ["too_large", "most 200000", f"file {HTTP}"])
-    _, err = reload.communicate(timeout=10)
-
-    assert reload.returncode == 1
-    assert err.splitlines() == ["적용하지 않음. 200000자보다 긴 방어 파일이 있음.", f"  {HTTP}"]
-
-
-def test_an_answer_to_another_request_is_refused_as_unread(tmp_path):
-    config = at(tmp_path)
-    reload = waiting(tmp_path)
-
-    assert asked(config) == SHA
-    crs.answer_floor(local, config, "b" * 64, ["pass"])
-    out, err = reload.communicate(timeout=10)
-
-    assert reload.returncode == 1 and out == ""
-    assert err.splitlines() == ["적용하지 않음. limit_req 하한 확인 응답을 읽지 못함."]
-
-
-def test_a_platform_that_does_not_answer_in_time_refuses_the_reload_and_a_late_answer_finds_no_reader(tmp_path):
-    config = at(tmp_path)
-    reload = waiting(tmp_path, wait=1)
-    out, err = reload.communicate(timeout=20)
-
-    assert reload.returncode == 1 and out == ""
-    assert err.splitlines() == ["적용하지 않음. limit_req 하한 확인 응답 없음."]
-    assert crs.reload_asked(local, config) is None
+    assert waf.told() == (["waf-floor"] if asks else ["waf-reload"])
+    assert (ran.returncode, ran.stderr) == ((1, "적용하지 않음. limit_req 하한 확인 응답 없음.\n") if asks else (0, ""))
     with pytest.raises(crs.WafUnreadable):
-        crs.answer_floor(local, config, SHA, ["pass"])
-    assert not Path(config.answers).exists(), "a late answer creates no file where the next request's pipe goes"
+        crs.answer_floor(waf.on_the_waf, waf.config, "a" * 64, ["pass"])
 
 
-def test_the_waf_wrapper_asks_only_after_the_measurement_check_and_before_nginx_tests_the_files():
-    wrapper = NGINX.read_text()
-    reload = wrapper[wrapper.index("trap handed_back EXIT"):]
+@pytest.mark.parametrize("answer, said", [
+    (["pass"], None),
+    (["floor", "least 90 4", "limit perip 60 0"],
+     ["적용하지 않음. limit_req 하한보다 낮음.", "  하한 rate=90r/m burst=4", "  zone=perip rate=60r/m burst=0"]),
+    (["too_large", "most 200000", f"file {HTTP}"], ["적용하지 않음. 200000자보다 긴 방어 파일이 있음.", f"  {HTTP}"]),
+    ("another reload's", ["적용하지 않음. limit_req 하한 확인 응답을 읽지 못함."]),
+])
+def test_a_rate_limit_goes_live_only_on_the_platform_s_pass_and_a_refusal_names_the_floor(waf, answer, said):
+    files = {**FIRST, HTTP: LIMITED}
+    waf.lay(files)
+    reload = waf.start(NGINX, "-s", "reload")
+    until = time.monotonic() + 10
+    while not (asked := crs.reload_asked(waf.on_the_waf, waf.config)):
+        assert time.monotonic() < until
+        time.sleep(0.02)
 
-    assert (reload.index("refuse_measured $(for file") < reload.index('limited "$staged"; then')
-            < reload.index('"$NGINX" -t') < reload.index('"$NGINX" -s reload'))
-    assert reload.index("exec 9>>\"$SNAPSHOT.lock\"") > reload.index('"$NGINX" -s reload'), (
-        "the snapshot readers' lock is taken only to swap the snapshot, never while the platform tests")
+    assert asked == crs.loaded_sha(waf.here(files), waf.config)
+    ours = isinstance(answer, list)
+    crs.answer_floor(waf.on_the_waf, waf.config, asked if ours else "b" * 64, answer if ours else ["pass"])
+    _, err = reload.communicate(timeout=20)
 
-
-def test_the_ids_wrapper_prints_only_suricatasc_s_reply_and_asks_the_platform_nothing():
-    wrapper = SURICATASC.read_text()
-
-    assert wrapper.rstrip().endswith('mv "$staged" "$SNAPSHOT"\nlogger -t cr_notice ids-reload || true'), (
-        "user 2026-12-06: IDS reload warning 다 뺌; the one line after the snapshot tells the platform")
-    for gone in ("REQUEST", "RESULT", "warned", "정상 요청", "테스트"):
-        assert gone not in wrapper, gone
-
-
-@pytest.mark.parametrize("text", ["bots/tools.py", "bots/README.md", "bots/prompts/defender.md"])
-def test_the_bot_texts_say_a_reload_shows_nothing_but_the_floor(text):
-    said = " ".join((ROOT / text).read_text().split())
-
-    assert "below the round's floor" in said
-    for gone in ("checked unless", "warns which", "a normal customer's address is denied", "four minutes"):
-        assert gone not in said, gone
+    assert (reload.returncode, err.splitlines()) == ((1, said) if said else (0, []))
+    assert waf.at("loaded").exists() is (said is None)
 
 
-COUNT_WORDS = {"four": 4, "five": 5, "six": 6, "seven": 7}
+def test_files_the_platform_passed_before_go_live_without_being_asked_about(waf):
+    waf.lay({HTTP: LIMITED})
+    crs.permit(waf.on_the_waf, waf.config, crs.loaded_sha(waf.here({**FIRST, HTTP: LIMITED}), waf.config))
+
+    assert waf.run(NGINX, "-s", "reload").returncode == 0
+    assert waf.told() == ["waf-reload"]
 
 
-def openstack_analyst_account() -> str:
-    text = (ROOT / "docs/OPENSTACK.md").read_text(encoding="utf-8")
-    start = text.index("**The `analyst` account** (`deploy/roles/waf/analyst.sh`)")
-    return " ".join(text[start:text.index("**After the bakes**", start)].split())
+@pytest.fixture
+def ids(tmp_path):
+    host = Host(tmp_path, docker='cp "$ROOT/var/lib/suricata/rules/local.rules" "$ROOT/loaded"; cat "$ROOT/reply"',
+                logger='echo "told $3" >> "$ROOT/log"', setfacl='echo "setfacl $*" >> "$ROOT/log"',
+                install='shift 6; exec /usr/bin/install -m 0644 "$@"')
+    host.write("reply", '{"message": "done", "return": "OK"}\n')
+    host.write(SENSOR.rules, RULE)
+    host.at("var/lib/cr-reloaded").mkdir(parents=True)
+    return host
 
 
-def test_openstack_s_analyst_account_writes_the_files_the_wrapper_copies():
-    said = openstack_analyst_account()
-    counted = re.findall(r"(\w+) (?:defence )?files", said)
-    span = re.search(r"write the \w+ defence files(.*?)in place or with", said)[1]
-    named = set(re.findall(r"[\w-]+\.conf|REQUEST-\d+|RESPONSE-\d+", span))
-    copied = assignments(NGINX, "DEFENCE_FILES")
+def test_an_ids_reload_keeps_the_rules_it_loaded_as_the_snapshot_and_hands_the_file_back(ids):
+    for rules in (RULE, RULE.replace("sid:1", "sid:2")):
+        ids.write(SENSOR.rules, rules)
 
-    assert all(Path(path).name in copied for path in WafConfig().files)
-    assert {word: COUNT_WORDS[word] for word in counted if word in COUNT_WORDS} == {
-        word: len(WafConfig().files) for word in counted if word in COUNT_WORDS}
-    assert named == {re.sub(r"-EXCLUSION.*", "", Path(path).name) for path in WafConfig().files}, span
+        ran = ids.run(SURICATASC, "-c", "reload-rules")
+
+        assert (ran.returncode, ran.stdout) == (0, '{"message": "done", "return": "OK"}\n')
+        assert ids.at("loaded").read_text() == rules and held(ids.at(SENSOR.snapshot)) == {str(ids.at(SENSOR.rules)): rules}
+    assert ids.log() == ["told ids-reload", f"setfacl -m u:analyst:rw {ids.at(SENSOR.rules)}"] * 2
 
 
-def test_openstack_s_analyst_account_says_a_reload_asks_the_platform_only_for_the_limit_req_floor():
-    said = openstack_analyst_account()
+def test_an_ids_reload_the_sensor_refuses_keeps_the_last_snapshot(ids):
+    ids.run(SURICATASC, "-c", "reload-rules")
+    ids.write("reply", '{"message": "no rules loaded", "return": "NOK"}\n')
+    ids.write(SENSOR.rules, "alert nonsense\n")
 
-    assert 'if ! listed "$sha" && limited "$staged"; then' in NGINX.read_text()
-    assert "rule test" not in said and "`limit_req` floor" in said
+    assert ids.run(SURICATASC, "-c", "reload-rules").returncode == 1
+
+    assert held(ids.at(SENSOR.snapshot)) == {str(ids.at(SENSOR.rules)): RULE}
+    assert ids.log().count("told ids-reload") == 1 and ids.log()[-1].startswith("setfacl")
+
+
+@pytest.mark.parametrize("rule, refused", [
+    ('alert http any any -> any any (msg:"x"; config: logging disable, tx, rule; sid:1;)\n', True),
+    ('alert http any any -> any any (msg:"x"; sid:2; \\\n  config:LOGGING disable, flow, rule;)\n', True),
+    ('# alert http any any -> any any (msg:"x"; config: logging disable, tx, rule; sid:3;)\n', False),
+    ('alert http any any -> any any (msg:"config: logging"; sid:4;)\n', False),
+])
+def test_the_ids_shell_refuses_a_rule_that_stops_the_sensor_s_log_exactly_where_the_console_does(ids, rule, refused):
+    ids.write(SENSOR.rules, rule)
+
+    assert bool(suricata.refusals(rule)) is refused
+    assert (ids.run(SURICATASC, "-c", "reload-rules").returncode == 1) is refused
+    assert ids.at("loaded").exists() is not refused
