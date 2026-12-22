@@ -86,7 +86,8 @@ def test_a_form_page_the_waf_refuses_is_the_case_s_own_answer():
     ({"request": {"path": "/"}}, [(7, NOT_SENT)], False),
     ({"request": WITH_TOKEN}, ["no token on this page"], False),
     ({"request": WITH_TOKEN}, [(7, "curl: (7) Failed to connect")], False),
-    ({"tool": "sqlmap", "args": []}, [(125, "timeout: failed to run")], False),
+    ({"tool": "sqlmap", "args": []}, [(127, "sh: 1: sqlmap: not found")], False),
+    ({"tool": "sqlmap", "args": []}, [(126, "sh: 1: sqlmap: Permission denied")], False),
 ])
 def test_a_case_counts_as_sent_once_its_request_went_out_whether_or_not_an_answer_came(case, answers, reached):
     ran, launched = fired(case, *answers)

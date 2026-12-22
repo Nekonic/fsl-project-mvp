@@ -39,7 +39,7 @@ class PrefetchRefused(ToolUnavailable):
 ANSWER_STATUS = re.compile(r"^HTTP/\S+ (\d{3})", re.MULTILINE)
 REFUSED_FROM = 400
 
-STARTUP_FAILURE = 125
+NEVER_RAN = (126, 127)
 
 def unavailable(case_name: str, detail: str) -> ToolUnavailable:
     return ToolUnavailable(
