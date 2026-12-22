@@ -11744,7 +11744,7 @@ The user: "별로 필요없다 그냥 문제공개해 뭐 내가 몇%인게 중�
 without a percentile against bot-vs-bot rounds. Supersedes the 2026-11-24 ruling "A bot-vs-bot
 baseline". The baseline rounds, their staff button and the publish refusal are removed.
 
-Replaces: `bot_vs_bot|bot-vs-bot|기준선` except `platform/tests/test_store_postgres.py`, `docs/TROUBLESHOOTING.md`
+Replaces: `bot_vs_bot|bot-vs-bot|기준선` except `docs/TROUBLESHOOTING.md`
 
 ## 2026-11-27 — Sign-out ends everything at once; a page follows only the events it shows
 
@@ -12362,7 +12362,7 @@ The user: "TP/FP/FN/TN 점수 완전히 제거." Then, offered to keep it on the
   `test_strategy_honesty` and `test_strategy_comparison` compared per-case counts between correlation strategies and were
   removed with them.
 
-Replaces: `정탐|미탐|오탐|정상 통과|TP/FP/FN/TN|case\.judged|outcomes\W{0,4}per_case` except `docs/STATE.md`, `front/src/panes/panes.test.tsx`
+Replaces: `정탐|미탐|오탐|정상 통과|TP/FP/FN/TN|case\.judged|outcomes\W{0,4}per_case` except `docs/STATE.md`
 
 ## 2026-11-29 — v1.0.0 is the version submitted to FSL
 
@@ -15482,8 +15482,8 @@ documents never carried an objective's difficulty, so exports import as before. 
 (`training/content/steps.yaml`) are a different thing and stay.
 
 Replaces: `^    difficulty: ` in `wargames/`
-Replaces: `\bdifficulty\b` in `platform/`, `front/src/`, `front/mock/`, `strings/` except `platform/tests/training/round/test_records.py`, `platform/tests/training/round/test_catch_up_and_score.py`, `platform/tests/training/content/test_staff_problems.py`
-Replaces: `\bweighted\b|objective_difficulties|as_a_player_sees_it|score_seen_by` in `platform/`, `front/src/`, `front/mock/`, `test/` except `platform/tests/training/round/test_records.py`
+Replaces: `\bdifficulty\b` in `platform/`, `front/src/`, `front/mock/`, `strings/`
+Replaces: `\bweighted\b|objective_difficulties|as_a_player_sees_it|score_seen_by` in `platform/`, `front/src/`, `front/mock/`, `test/`
 Replaces: `counted at its difficulty|난이도만큼 한 번|잃은 목표의 난이도` in `CLAUDE.md`, `README.md`, `docs/ARCHITECTURE.md`
 
 ## 2026-12-08 — A problem names wargame, learner seat, bot step, starting defence setting, time limit in minutes, text, and mission steps only with an attack seat; it uses every objective
@@ -15723,7 +15723,7 @@ wargame with none has no customers and counts no mistakes.
   served, so a WAF version can earn the response; and it ends as `origins_spent` once every attacker origin is spent,
   with no benign pass to wait for (`RoundState.benign_listed`).
 
-Replaces: `corp has no customers|고객이 없으므로|has_customers|declared_passwords|default_traffic` except `platform/tests/test_wargame_numbers_migration.py`
+Replaces: `corp has no customers|고객이 없으므로|has_customers|declared_passwords|default_traffic`
 Replaces: `traffic\.yaml`
 
 ## 2026-12-10 — w1's customers sign in again and read post 3; max_ranges holds what the compute node places
@@ -15774,7 +15774,7 @@ only by committing to it. Now it is a row of the store with numbered versions.
 - A new wargame starts with no IDS rules; w1 and w2 keep `board.rules` and `corp.rules` in their documents
   (#188, user 2026-12-09).
 
-Replaces: `wargame\.yaml|objectives\.yaml|missions\.yaml|cases/(board|corp)\.yaml` except `platform/tests/training/content/test_catalog.py`, `wargames/w1/REQUESTS.md`, `wargames/w2/REQUESTS.md`
+Replaces: `wargame\.yaml|objectives\.yaml|missions\.yaml|cases/(board|corp)\.yaml` except `wargames/w1/REQUESTS.md`, `wargames/w2/REQUESTS.md`
 
 ## 2026-12-10 — A wargame version passes only its own check
 
@@ -16272,7 +16272,7 @@ the guide.
   `topology.yaml`).
 
 Replaces: `web-outer|web-inner|\bbr0\b|legs_bridged|bridge-utils` except `docs/state/`, `docs/STATE.md`, `docs/TROUBLESHOOTING.md`
-Replaces: `http://(?:w\d+\.range|\{site\})` except `platform/tests/test_wargame_versions_migration.py`, `docs/state/`, `docs/STATE.md`
+Replaces: `http://(?:w\d+\.range|\{site\})` except `docs/state/`, `docs/STATE.md`
 Replaces: `http\.client\.HTTPConnection\b` in `test/`
 Replaces: `TLS만 보|IDS가 내용을 못 보|8443 워게임에서 IDS 알림|sees only TLS` except `docs/state/`, `docs/STATE.md`, `docs/TROUBLESHOOTING.md`
 
@@ -16814,7 +16814,7 @@ ModSecurity 403 without a header the WAF adds), Heat's oslo notifications over R
 judge's wait when the logs are in (a receiver replacing the collector; the wait is one timer).
 
 Replaces: `read_every_round|keep_refilling|refill_slots|REFILL_EVERY_SECONDS|READ_EVERY_SECONDS|customer_refusals|count_mistakes|spend_behind|read_behind|spent_by_log|error_events|end_if_all_objectives_lost|CatchingUpView|views_catch_up|wait_for_reader|limit\.shared_key|limit\.below_floor|LimitWarning`
-Replaces: `waf\.claimed|waf\.result|LOOK_EVERY|MAP_POLL_SECONDS` except `platform/tests/test_reload_wrappers.py`, `platform/tests/training/round/test_notices.py`, `platform/tests/test_roles.py`, `platform/tests/test_vpn_profile.py`
+Replaces: `waf\.claimed|waf\.result|LOOK_EVERY|MAP_POLL_SECONDS`
 
 Tests that failed first: in `platform/tests/training/defence/test_terminal_reload_check.py`
 `test_a_detection_only_version_whose_deny_covers_a_customer_counts_one_mistake_at_its_took_effect_without_reading_the_waf_log`,
@@ -21196,7 +21196,7 @@ problem editor offers only wargames with a passed version, and the page and the 
 `/staff/problems` and `/staff/postures` are unknown pages, `/staff/wargames` opens the area's first screen.
 
 Replaces: `staff_postures?\b|staff_posture_(?:create|update)\b|/api/staff/postures|PostureEditor|PostureList|kept_posture|save_posture|POSTURE_NAME_MAX|unknown_posture|no_checked_wargame`
-Replaces: `워게임 관리|문제 관리|계정 관리` except `docs/STATE.md`, `docs/state/now.md`, `.claude/skills/`, `platform/tests/test_guardrails.py`, `platform/tests/test_acceptance_accounts.py`
+Replaces: `워게임 관리|문제 관리|계정 관리` except `docs/STATE.md`, `docs/state/now.md`, `.claude/skills/`
 
 **Files exported before.** An import drops `start_posture.name`, and drops
 `round.posture` when it is null or names the set in the same file. A `round.posture` that names another set is refused as
