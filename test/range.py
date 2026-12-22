@@ -1,14 +1,11 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 import shlex
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
-from urllib.parse import urlsplit
 
 import yaml
 
@@ -17,14 +14,10 @@ DECLARATION = REPO_ROOT / "platform" / "sandbox" / "declaration.yaml"
 RANGE_TEMPLATE = "deploy/range/topology.yaml"
 
 ATTACKER = "attacker"
-W1_APP = "board"
 SITE = "site"
 TARGET_CONTAINERS = ("board", "board-db", "corp-wp", "corp-db")
 SENSOR = "sensor"
 SCORER = "scorer"
-LOG_SERVER = "log-server"
-LOG_RELAY = "/etc/rsyslog.d/60-log-relay.conf"
-COLLECTOR = re.compile(r'Target="([\d.]+)"')
 
 EXIT_MARK = "cr.exit="
 _REPORTED = re.compile(r"(?s)(.*)" + re.escape(EXIT_MARK) + r"(\d+)\n(.*)\Z")
@@ -136,8 +129,6 @@ class ThroughPlatform:
             slot: int | None = None) -> Ran:
         if role == SCORER:
             return self.platform.run(argv, timeout=timeout)
-        if allocation is None and slot is None:
-            allocation = _default_allocation()
         argv = as_the_terminal(list(argv)) if role in self.in_the_terminal else list(argv)
         role, argv = on_the_target(role, argv)
         done = self.platform.dispatch(
@@ -162,11 +153,6 @@ class ThroughPlatform:
         return Ran(exit_code=ran["exit_code"], stdout=stdout, stderr=stderr)
 
 RANGE = ThroughPlatform()
-_default_allocation: Callable[[], int | None] = lambda: None
-
-def default_to(allocation: Callable[[], int | None]) -> None:
-    global _default_allocation
-    _default_allocation = allocation
 
 def run(role: str, argv, timeout: float = 60.0, allocation: int | None = None, slot: int | None = None) -> Ran:
     return RANGE.run(role, argv, timeout=timeout, allocation=allocation, slot=slot)
@@ -194,18 +180,7 @@ def parts(output: str, count: int) -> list[Ran]:
         raise RangeUnavailable(f"commands {missing_parts} run side by side reported nothing", output)
     return [found[n] for n in range(count)]
 
-def log_collector(allocation: int | None = None) -> str:
-    [collector] = sorted(set(COLLECTOR.findall(run(LOG_SERVER, ["cat", LOG_RELAY], allocation=allocation).stdout)))
-    return collector
-
-def platform_addresses(collector: str) -> list[str]:
-    published = urlsplit(os.environ.get("CR_PLATFORM_URL", "")).hostname or ""
-    return sorted({published, collector} - {"", "localhost", "127.0.0.1"})
-
 def run_side_by_side(role: str, commands: dict, timeout: float = 60.0, allocation: int | None = None) -> dict:
     keys = list(commands)
     ran = run(role, side_by_side([commands[key] for key in keys]), timeout=timeout, allocation=allocation)
     return dict(zip(keys, parts(ran.stdout, len(keys))))
-
-def start_hint() -> str:
-    return "bin/cloud up, then wait for GET /api/staff/range/ to show an idle slot"

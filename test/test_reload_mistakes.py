@@ -1,162 +1,147 @@
+import json
+import shlex
 import time
-from datetime import datetime
+import uuid
 
 import pytest
 
 import plays
+from range import ATTACKER, run
 
 SETUP = plays.Setup(wargame="w1", title="Acceptance reload mistakes w1")
-CUSTOMER_WAIT = 2 * plays.BENIGN_EVERY_S + 60.0
-FEWEST_OTHERS = 2
+SITE = plays.site_name("w1")
+EVERY_S = 2
+GRACE_S = 10.0
+EVENT_WAIT = 60.0
+CUSTOMER_WAIT = 180.0
 COUNTED_WITHIN_S = 5.0
-SETTLE_S = 5.0
-REPLAY_WAIT = plays.SCORE_WAIT
-END_WAIT = 60.0
-PUT_BACK_WAIT = 60.0
-REFUSED_PATH = "/search/"
-REFUSING_RULE = 10510
+HELD_CONNECTION = f"""
+import http.client, json, ssl, sys, time
+connection = http.client.HTTPSConnection("{SITE}", 443, timeout=5, context=ssl.create_default_context())
+said = None
+while said != "cut":
+    try:
+        connection.request("GET", "/", headers={{"Connection": "keep-alive"}})
+        answered = connection.getresponse()
+        answered.read()
+        said = answered.status
+    except (OSError, http.client.HTTPException):
+        said = "cut"
+    with open(sys.argv[1], "a") as log:
+        log.write(json.dumps([time.time(), said]) + "\\n")
+    time.sleep({EVERY_S})
+"""
 
 
-def at(stamp: str) -> float:
-    return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
+def held_connection(played: plays.Played) -> str:
+    log = f"/tmp/cr-held-{uuid.uuid4().hex[:8]}.log"
+    begun = run(ATTACKER, ["sh", "-c", f"nohup timeout 300 python3 -c {shlex.quote(HELD_CONNECTION)} {log} "
+                                       ">/dev/null 2>&1 &"], allocation=played.allocation)
+    assert begun.ok, begun.output
+    time.sleep(3 * EVERY_S)
+    return log
 
 
-def starting_files(played: plays.Played) -> dict[str, str]:
-    shown = plays.done("defence_waf_version", played.defence, round_id=played.round, version=1)
-    return {one["path"]: one["text"] for one in shown["files"]}
+def told(played: plays.Played, kind: str, version: int | None = None) -> dict:
+    def heard() -> dict | None:
+        return next((event for event in plays.events(played, kind)
+                     if version is None or event["body"]["version"] == version), None)
+
+    event = plays.eventually(heard, bool, plays.ALERT_WAIT)
+    assert event, f"round {played.round} never told {kind} of version {version}"
+    return event
 
 
-def other_addresses(played: plays.Played, attack_ips: set[str]) -> list[str]:
-    deadline = time.monotonic() + CUSTOMER_WAIT
-    while True:
-        seen = sorted({line["ip"] for line in plays.traffic(played)["by_origin"] if line["ip"] not in attack_ips})
-        if len(seen) >= FEWEST_OTHERS or time.monotonic() >= deadline:
-            return seen
-        time.sleep(plays.POLL)
+def customers_since(played: plays.Played, attack_ips: set[str], since: float) -> list[str]:
+    def served() -> list[str]:
+        shown = plays.done("defence_traffic", played.defence, round_id=played.round)["by_origin"]
+        return [line["ip"] for line in shown
+                if line["ip"] not in attack_ips and line["last_at"] and plays.at(line["last_at"]) > since]
 
-
-def with_lines(base: dict[str, str], path: str, *lines: str) -> dict[str, str]:
-    return {path: base[path].rstrip("\n") + "\n" + "".join(lines)}
-
-
-def denying(base: dict[str, str], addresses: list[str], mark: str) -> dict[str, str]:
-    return with_lines(base, plays.SITE_CONF, f"# {mark}\n", *(f"deny {ip};\n" for ip in addresses))
-
-
-def chances_left(played: plays.Played) -> int:
-    return plays.defence_seen(played)["mistakes"]["left"]
-
-
-def left_at_most(played: plays.Played, wanted: int, seconds: float) -> int:
-    deadline = time.monotonic() + seconds
-    while True:
-        left = chances_left(played)
-        if left <= wanted or time.monotonic() >= deadline:
-            return left
-        time.sleep(plays.POLL)
-
-
-def put_back(played: plays.Played, version: dict | None, seconds: float) -> list[dict]:
-    deadline = time.monotonic() + seconds
-    while True:
-        found = [event for event in plays.events(played, {"rule.rolled_back"})
-                 if event["body"].get("version") == (version or {}).get("version")]
-        if found or time.monotonic() >= deadline:
-            return found
-        time.sleep(plays.POLL)
-
-
-def live_site(played: plays.Played) -> str:
-    return plays.in_shell(played, "defence", f"cat {plays.SITE_CONF}").get("stdout") or ""
-
-
-def ended(played: plays.Played) -> dict:
-    deadline = time.monotonic() + END_WAIT
-    while True:
-        shown = plays.round_shown(played).body
-        told = shown["phase"] == "ended" and plays.events(played, {"round.ended"})
-        if told or time.monotonic() >= deadline:
-            return shown
-        time.sleep(plays.POLL)
-
-
-def counted_after(events: list[dict], version: int) -> float | None:
-    applied = next((event for event in events if event["kind"] == "rule.applied"
-                    and event["body"].get("engine") == "waf" and event["body"].get("version") == version), None)
-    mistake = next((event for event in events if event["kind"] == "defence.mistake"
-                    and event["body"].get("version") == version), None)
-    if applied is None or mistake is None or not applied["body"].get("live_at"):
-        return None
-    return at(mistake["at"]) - at(applied["body"]["live_at"])
+    return plays.eventually(served, lambda ips: len(ips) > 1, CUSTOMER_WAIT)
 
 
 @pytest.fixture(scope="module")
-def mistakes_round():
+def defended():
     with plays.Round("w1", SETUP) as played:
-        state = plays.attack_seen(played)
-        attack_ips = {origin["ip"] for origin in state["origins"]}
-        attacker = state["remaining"]["origin"]["ip"]
-        base = starting_files(played)
-        others = other_addresses(played, attack_ips)
-        assert len(others) >= FEWEST_OTHERS, f"customers did not reach the site in {CUSTOMER_WAIT:.0f}s: {others}"
-        first_left = chances_left(played)
-        customers_denied = plays.tune_waf(played, denying(base, others, "acceptance customers 1"))
-        left_after_customers = left_at_most(played, first_left - 1, COUNTED_WITHIN_S)
-        put_back(played, customers_denied.version, PUT_BACK_WAIT)
-        site_after_customers = live_site(played)
-        attacker_denied = plays.tune_waf(played, with_lines(base, plays.SITE_CONF, f"deny {attacker};\n"))
-        time.sleep(SETTLE_S)
-        left_after_attacker = chances_left(played)
-        blocking = plays.tune_waf(played, {
-            **with_lines(base, plays.CRS_SETUP, plays.RULE_ENGINE_ON),
-            **with_lines(base, plays.CRS_EXCLUSIONS, plays.refusing_path(REFUSED_PATH, REFUSING_RULE))})
-        left_after_blocking = left_at_most(played, left_after_attacker - 1, REPLAY_WAIT)
-        put_back(played, blocking.version, PUT_BACK_WAIT)
-        third = plays.tune_waf(played, denying(base, others, "acceptance customers 3"))
-        shown = ended(played)
-        events = plays.events(played, {"rule.applied", "defence.mistake", "rule.rolled_back", "origin.spent",
-                                       "round.ended"})
-        yield {"others": others, "attacker": attacker, "first_left": first_left, "customers_denied": customers_denied,
-               "left_after_customers": left_after_customers, "site_after_customers": site_after_customers,
-               "attacker_denied": attacker_denied, "left_after_attacker": left_after_attacker, "blocking": blocking,
-               "left_after_blocking": left_after_blocking, "third": third, "shown": shown, "events": events}
+        origins = plays.attack_seen(played)["origins"]
+        attack_ips = {origin["ip"] for origin in origins}
+        first = plays.attack_seen(played)["remaining"]["origin"]["ip"]
+        base = plays.waf_files(played)
+        log = held_connection(played)
+
+        denied = plays.tune_waf(played, base, {plays.SITE_CONF: f"deny {first};\n"})
+        spent = told(played, "origin.spent")
+        time.sleep(GRACE_S)
+        seen = {"first": first, "denied": denied, "spent": spent, "worn": plays.attack_seen(played)["remaining"],
+                "refused": plays.sent(played, "/")}
+        chosen = [origin["ip"] for origin in origins if origin["ip"] != first][-1]
+        plays.done("attack_choose_origin", played.attack, {"ip": chosen}, round_id=played.round)
+        seen |= {"chosen": chosen, "left_at": plays.at(told(played, "origin.switched")["at"])}
+        time.sleep(GRACE_S + 2 * EVERY_S)
+        seen |= {"moved": plays.attack_seen(played)["remaining"], "answered": plays.sent(played, "/"),
+                 "held": [json.loads(line) for line in run(ATTACKER, ["cat", log],
+                                                           allocation=played.allocation).stdout.splitlines()]}
+        customers = customers_since(played, attack_ips, seen["left_at"])
+        assert len(customers) > 1, f"fewer than two customers reached the site after the spend: {customers}"
+
+        def customer_denied(ip: str) -> plays.Reloaded:
+            return plays.tune_waf(played, base, {plays.SITE_CONF: f"deny {first};\ndeny {ip};\n"})
+
+        seen["customer denied"] = customer_denied(customers[0])
+        seen["put_back"] = told(played, "rule.rolled_back", seen["customer denied"].version["version"])
+        seen["live"] = plays.in_shell(played, "defence", f"cat {plays.SITE_CONF}")["stdout"]
+        seen["page refused"] = plays.tune_waf(played, base, {plays.CRS_SETUP: plays.RULE_ENGINE_ON,
+                                                             plays.CRS_EXCLUSIONS: plays.SEARCH_PAGE_REFUSED})
+        told(played, "rule.rolled_back", seen["page refused"].version["version"])
+        seen["another customer denied"] = customer_denied(customers[1])
+        seen["ended"] = plays.eventually(lambda: plays.round_shown(played), lambda shown: shown["phase"] == "ended",
+                                         EVENT_WAIT)
+        seen["score"] = plays.score(played)
+        seen |= {"customers": customers, "mistakes": plays.events(played, "defence.mistake"),
+                 "applied": plays.events(played, "rule.applied")}
+        yield seen
 
 
-def test_a_detection_only_deny_of_customers_counts_one_mistake_at_once_and_is_put_back(mistakes_round):
-    denied = mistakes_round["customers_denied"]
+def test_only_the_versions_that_refuse_a_customer_count_a_mistake_each(defended):
+    counted = [(event["body"]["version"], event["body"]["mistake"]) for event in defended["mistakes"]]
 
-    assert denied.ok and plays.nginx_said_only(denied.shell), denied.text
-    assert mistakes_round["left_after_customers"] == mistakes_round["first_left"] - 1, (
-        f"a deny over {mistakes_round['others']} left {mistakes_round['left_after_customers']} chances")
-    lag = counted_after(mistakes_round["events"], denied.version["version"])
-    assert lag is not None and lag <= COUNTED_WITHIN_S, (
-        f"user-orders #210: the mistake is counted at the reload, not read later; it came {lag}s after the version "
-        "went live")
-    assert not [ip for ip in mistakes_round["others"] if f"deny {ip};" in mistakes_round["site_after_customers"]], (
-        "owner 12-13 \"reload를 해서 실패하면 자동으로 이전 꺼로 백업\": the customer deny stayed live: "
-        f"{mistakes_round['site_after_customers']}")
-    assert {"engine": "waf", "version": denied.version["version"], "back_to": 1,
-            "head": denied.version["version"]} in [event["body"] for event in mistakes_round["events"]
-                                                    if event["kind"] == "rule.rolled_back"]
+    assert defended["denied"].ok, defended["denied"].text
+    assert counted == [(defended["customer denied"].version["version"], "customer_denied"),
+                       (defended["page refused"].version["version"], "replay_refused"),
+                       (defended["another customer denied"].version["version"], "customer_denied")]
 
 
-def test_a_deny_of_the_attacker_s_origin_counts_no_mistake_and_spends_it(mistakes_round):
-    assert mistakes_round["attacker_denied"].ok, mistakes_round["attacker_denied"].text
-    assert mistakes_round["left_after_attacker"] == mistakes_round["left_after_customers"]
-    spent = [event["body"] for event in mistakes_round["events"] if event["kind"] == "origin.spent"]
-    assert (mistakes_round["attacker"], "deny") in {(body["ip"], body["by"]) for body in spent}, spent
+def test_a_version_that_denies_a_customer_counts_as_it_goes_live_and_the_one_before_it_is_put_back(defended):
+    version = defended["customer denied"].version["version"]
+    live_at = next(plays.at(event["body"]["live_at"]) for event in defended["applied"]
+                   if (event["body"]["engine"], event["body"]["version"]) == ("waf", version))
+
+    assert plays.at(defended["mistakes"][0]["at"]) - live_at <= COUNTED_WITHIN_S
+    assert defended["put_back"]["body"]["back_to"] == defended["denied"].version["version"]
+    assert f"deny {defended['first']};" in defended["live"]
+    assert f"deny {defended['customers'][0]};" not in defended["live"]
 
 
-def test_a_blocking_rule_that_refuses_a_benign_path_counts_one_mistake_when_its_replay_ends(mistakes_round):
-    assert mistakes_round["blocking"].ok, mistakes_round["blocking"].text
-    assert mistakes_round["left_after_blocking"] == mistakes_round["left_after_attacker"] - 1, (
-        f"the rule engine turned on with a rule refusing {REFUSED_PATH} left {mistakes_round['left_after_blocking']} chances "
-        f"{REPLAY_WAIT:.0f}s after the reload")
+def test_the_third_mistake_ends_the_round_and_takes_every_objective_as_the_platform_s_penalty(defended):
+    lost = defended["score"]["objectives"]["lost"]
+
+    assert (defended["ended"]["phase"], defended["ended"]["end_reason"]) == ("ended", "defender_failed")
+    assert {line["key"]: line["penalty"] for line in lost} == {
+        objective["key"]: True for objective in plays.example("w1")["objectives"]}
 
 
-def test_the_third_mistake_ends_the_round_as_defender_failed_with_no_request(mistakes_round):
-    shown = mistakes_round["shown"]
+def test_a_denied_origin_is_spent_and_answered_403_until_the_player_wears_another(defended):
+    body, worn = defended["spent"]["body"], defended["worn"]
 
-    assert mistakes_round["third"].ok, mistakes_round["third"].text
-    assert (shown["phase"], shown["end_reason"]) == ("ended", "defender_failed"), shown
-    assert [event for event in mistakes_round["events"] if event["kind"] == "round.ended"], mistakes_round["events"]
+    assert (body["ip"], body["by"]) == (defended["first"], "deny")
+    assert (worn["origin"]["ip"], worn["origin_spent"], defended["refused"]["status"]) == (defended["first"], True, 403)
+    assert (defended["moved"]["origin"]["ip"], defended["answered"]["status"]) == (defended["chosen"], 200)
+
+
+def test_a_connection_held_open_from_the_origin_the_player_left_is_cut(defended):
+    before = [said for when, said in defended["held"] if when < defended["left_at"]]
+    after = [said for when, said in defended["held"] if when > defended["left_at"] + GRACE_S]
+
+    assert before[0] == 200 and before[-1] == 403, defended["held"]
+    assert defended["held"][-1][1] == "cut" and not {200, 403} & set(after), defended["held"]

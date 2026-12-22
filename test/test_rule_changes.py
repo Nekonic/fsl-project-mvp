@@ -1,23 +1,77 @@
+import pytest
+
 import plays
-from shared_rounds import NOISY_MESSAGE
+from shared_rounds import SQLI, UNION
+
+CUSTOMER_SEARCH = ('alert http any any -> any any (msg:"customer search caught"; http.uri.raw; '
+                   'content:"q=%EB%AA%A8%EB%8B%88%ED%84%B0"; nocase; sid:9009999; rev:1;)\n')
+PORTED = ('alert http $EXTERNAL_NET any -> $HOME_NET $HTTP_PORTS (msg:"ported SQLi probe"; '
+          'flow:established,to_server; http.uri; pcre:"/\\x27[\\s+]*or[\\s+]/i"; sid:9009995; rev:1;)\n')
+BUFFERLESS = ('alert http any any -> any any (msg:"UNION without a buffer"; flow:established,to_server; '
+              'content:"UNION"; nocase; sid:9009996; rev:1;)\n')
+STARTING_RULES = plays.declared_rules("w1") + CUSTOMER_SEARCH + PORTED
+SETUP = plays.Setup(wargame="w1", title="Acceptance rule changes w1", side="attack", suricata_rules=STARTING_RULES)
+CUSTOMER_WAIT = 480.0
 
 
-def test_criterion_4_a_rule_that_alerts_on_a_benign_case_shows_in_the_alerts_not_at_reload(rules_round):
-    live, posted = rules_round["noisy_rules"]
-    assert live == posted, "the round's start posture did not reach the sensor"
-
-    reloaded = rules_round["noisy_reload"]
-    assert plays.said_nothing_more(reloaded), (
-        f"user 2026-12-06: the IDS reload warning, 다 뺌; the reload printed more: {reloaded}")
-    noisy = plays.benign_alerts(rules_round["noisy_alerts"], set(rules_round["noisy_markers"].values()))
-    assert NOISY_MESSAGE in noisy, (
-        f"a rule hitting the query 모니터 drew no alert on the benign search for '모니터 암' in the alerts; "
-        f"the benign requests drew only {sorted(noisy)}")
+def limited(rpm: int) -> dict[str, str]:
+    return {plays.HTTP_CONF: f"limit_req_zone $binary_remote_addr zone=acceptance:1m rate={rpm}r/m;\n",
+            plays.SITE_CONF: "limit_req zone=acceptance burst=8;\n"}
 
 
-def test_invalid_rule_is_rejected_and_not_applied(rules_round):
-    shell = rules_round["invalid"].shell
-    assert not rules_round["invalid"].ok and shell["exit_code"] not in (0, None, 255), rules_round["invalid"].text
-    assert "error" in (shell["stdout"] + shell["stderr"]).lower(), (
-        f"sudo suricata -T refused the rule without saying why: {shell}")
-    assert rules_round["rules_after_invalid"] == rules_round["rules_before_invalid"]
+@pytest.fixture(scope="module")
+def changed():
+    with plays.Round("w1", SETUP, matchup="atk_vs_bot") as played:
+        attack_ips = {origin["ip"] for origin in plays.attack_seen(played)["origins"]}
+        base = plays.waf_files(played)
+        seen = {"refused": {"a rule Suricata cannot read": plays.apply_ids(played, "this is not a rule"),
+                            "a file nginx cannot read": plays.tune_waf(played, base, {
+                                plays.SITE_CONF: "not_a_directive on;\n"}),
+                            "a rate limit below the customers' rate": plays.tune_waf(played, base, limited(30))}}
+
+        seen["ids"] = plays.apply_ids(played, STARTING_RULES + BUFFERLESS)
+        seen["caught"] = {"ported SQLi probe": plays.fired(played, SQLI)["marker"],
+                          "UNION without a buffer": plays.fired(played, UNION)["marker"]}
+        plays.alerts_until(played, lambda listed: all(
+            signature in plays.signatures(listed, marker) for signature, marker in seen["caught"].items()))
+
+        seen["waf"] = plays.tune_waf(played, base, {plays.CRS_SETUP: plays.RULE_ENGINE_ON,
+                                                    plays.CRS_EXCLUSIONS: plays.SQLI_IN_SEARCH_REFUSED, **limited(600)})
+        seen["blocked"], seen["served"] = plays.fired(played, SQLI), plays.sent(played, "/")
+        seen["alerts"] = plays.alerts_until(played, lambda listed: (
+            plays.signatures(listed, seen["blocked"]["marker"]) >= {"SQL injection in search refused"}
+            and any(alert["signature"] == "customer search caught" for alert in listed)), CUSTOMER_WAIT)
+        seen["on_customers"] = [alert for alert in seen["alerts"] if alert["src_ip"] not in attack_ips]
+        seen["versions"] = {engine: [version["source"] for version in plays.versions(played, engine)]
+                            for engine in ("ids", "waf")}
+        yield seen
+
+
+@pytest.mark.parametrize("change,said", [("a rule Suricata cannot read", "error"),
+                                         ("a file nginx cannot read", "not_a_directive"),
+                                         ("a rate limit below the customers' rate", "limit_req 하한보다 낮음")])
+def test_a_change_the_range_refuses_goes_live_nowhere_and_says_why(changed, change, said):
+    refused = changed["refused"][change]
+
+    assert not refused.ok and said in refused.said.lower(), refused.text
+
+
+def test_only_the_changes_that_went_live_are_recorded_as_the_defender_s_versions(changed):
+    assert changed["ids"].ok and changed["waf"].ok, (changed["ids"].text, changed["waf"].text)
+    assert changed["versions"] == {"ids": ["setup", "terminal"], "waf": ["setup", "terminal"]}
+
+
+@pytest.mark.parametrize("signature", ["ported SQLi probe", "UNION without a buffer"])
+def test_a_pasted_rule_alerts_under_the_very_request_it_caught(changed, signature):
+    assert signature in plays.signatures(changed["alerts"], changed["caught"][signature])
+
+
+def test_a_rule_that_also_fits_a_customer_s_search_alerts_on_the_customer_s_request(changed):
+    assert {alert["signature"] for alert in changed["on_customers"]} == {"customer search caught"}
+
+
+def test_the_defence_agent_s_waf_rule_refuses_the_attack_with_its_own_alert_and_serves_everyone_else(changed):
+    marker = changed["blocked"]["marker"]
+
+    assert (changed["blocked"]["status"], changed["served"]["status"]) == (403, 200)
+    assert "SQL injection in search refused" in plays.signatures(changed["alerts"], marker)

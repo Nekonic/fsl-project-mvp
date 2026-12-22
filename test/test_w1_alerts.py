@@ -1,26 +1,27 @@
+import pytest
+
 import plays
-from shared_rounds import CONTROL, UNION
+from shared_rounds import SQLI, UNION
 
 
-def test_an_attack_on_w1_draws_an_alert_naming_its_mechanism(full_run):
-    expect = next(case["expect"] for case in full_run["declared"] if case["name"] == CONTROL)
+def test_every_attack_case_draws_an_alert_that_names_its_mechanism(full_run):
+    expected = {case["name"]: case["expect"].lower() for case in plays.example("w1")["attack_requests"]}
+    drawn = {name: plays.signatures(full_run["alerts"], marker) for name, marker in full_run["markers"].items()}
 
-    assert plays.marked(full_run["alerts"], full_run["markers"][CONTROL]), "the w1 SQLi raised no alert"
-    assert plays.naming(full_run["alerts"], full_run["markers"][CONTROL], expect), (
-        f"the alert did not mention the attack's own mechanism {expect!r}"
-    )
-
-
-def test_each_engine_sees_w1_s_sqli(full_run):
-    seen = plays.engines(full_run["alerts"], full_run["markers"][CONTROL])
-
-    assert seen == {"ids", "waf"}, f"only {sorted(seen)} saw the w1 SQLi"
+    assert {name: sorted(signatures) for name, signatures in drawn.items()
+            if not any(expected[name] in signature.lower() for signature in signatures)} == {}
 
 
-def test_the_ids_sees_the_union_select_shape_not_only_the_control_one(full_run):
-    seen = plays.engines(full_run["alerts"], full_run["markers"][UNION])
+@pytest.mark.parametrize("case", [SQLI, UNION])
+def test_the_ids_and_the_waf_each_see_the_sql_injection(full_run, case):
+    drawn = plays.drawn_by(full_run["alerts"], full_run["markers"][case])
 
-    assert "ids" in seen, (
-        f"only {sorted(seen)} caught the union-select injection - the IDS rules match one SQLi shape rather than "
-        f"the attack, and the WAF is covering for them"
-    )
+    assert {alert["engine"] for alert in drawn} == {"ids", "waf"}
+
+
+def test_neither_the_customers_nor_the_range_itself_draws_an_alert(full_run):
+    attack = {full_run["first"], full_run["moved"]}
+    markers = {*full_run["markers"].values(), *(sent for _, sent in full_run["sent"].values())}
+
+    assert [alert for alert in full_run["alerts"]
+            if alert["src_ip"] not in attack and alert["request_id"] not in markers][:5] == []

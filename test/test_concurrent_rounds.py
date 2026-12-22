@@ -2,78 +2,83 @@ import pytest
 
 import plays
 
-CASE = "board-sqli-search"
 PROBE_PATH = "/round-isolation-probe/"
-PROBE = ('alert http any any -> any any (msg:"round isolation probe"; flow:established,to_server; '
-         f'http.uri; content:"{PROBE_PATH}"; sid:9009901; rev:1;)\n')
+PROBE_CAUGHT = "round isolation probe"
+PROBE_RULE = (f'alert http any any -> any any (msg:"{PROBE_CAUGHT}"; flow:established,to_server; '
+              f'http.uri; content:"{PROBE_PATH}"; sid:9009901; rev:1;)\n')
+PROBE_REFUSED = f'if ($uri = "{PROBE_PATH}") {{ return 403; }}\n'
+CASES = {"first": ("corp-rogue-admin", "corp-content-write"), "one to one": ("corp-option-flip",)}
+JUDGE_READ_WAIT = 180.0
 
 
-def probed(played: plays.Played) -> int:
-    sent = plays.send(played, "GET", PROBE_PATH)
-    assert sent.ok, sent.text
-    return sent.body["status"]
-
-
-def with_waf_probe(played: plays.Played) -> dict[str, str]:
-    return plays.appended(played, plays.CRS_EXCLUSIONS, plays.refusing_path(PROBE_PATH, 10077), plays.RULE_ENGINE_ON)
+def taken(played: plays.Played, wanted: int) -> None:
+    plays.eventually(lambda: list(plays.objectives(plays.defence_seen(played)).values()).count("lost"),
+                     lambda lost: lost >= wanted, JUDGE_READ_WAIT)
 
 
 @pytest.fixture(scope="module")
-def two_allocations(stack_is_up):
-    opened = [plays.play("w1")]
-    try:
-        opened.append(plays.play("w1"))
-        first, second = opened
-        marker = plays.fired(first, CASE)["marker"]
-        plays.alerts_until(first, lambda listed: bool(plays.marked(listed, marker)))
-        own = plays.fired(second, CASE)["marker"]
-        seen = {
-            "first": first.round, "second": second.round, "marker": marker, "own": own,
-            "open": {row["round"] for row in plays.open_rounds()},
-            "second_alerts": plays.alerts_until(second, lambda listed: bool(plays.marked(listed, own))),
-        }
+def side_by_side():
+    with plays.human_account() as learner, plays.Round("w2") as first, \
+            plays.Round("w2", matchup="pvp", humans={"defence": learner}) as second:
+        rounds = {"first": first, "one to one": second}
+        ids = plays.apply_ids(first, plays.declared_rules("w2") + PROBE_RULE)
+        waf = plays.tune_waf(second, plays.waf_files(second), {plays.SITE_CONF: PROBE_REFUSED})
+        assert ids.ok and waf.ok, (ids.text, waf.text)
 
-        tuned = plays.tune_waf(second, with_waf_probe(second))
-        assert tuned.ok, tuned.text
-        committed = plays.declared_rules(first.wargame)
-        seen["committed"] = committed
-        seen["applied"] = plays.apply_ids(first, committed + PROBE)
-        seen["first_tuning"] = plays.waf_files(first)[plays.CRS_EXCLUSIONS]
-        seen["second_tuning"] = plays.waf_files(second)[plays.CRS_EXCLUSIONS]
-        seen["first_rules"] = plays.ids_rules(first)
-        seen["second_rules"] = plays.ids_rules(second)
-        seen["served"] = probed(first)
-        seen["refused"] = probed(second)
-    finally:
-        for played in opened:
-            plays.close(played)
-    return seen
+        crossed = {
+            "the attacker reads the defence": plays.ask("defence_state", second.attack, round_id=second.round),
+            "the attacker opens the WAF's terminal": plays.ask("defence_waf_terminal", second.attack,
+                                                               round_id=second.round),
+            "the defender reads the attack": plays.ask("attack_state", second.defence, round_id=second.round),
+            "the defender fires a case": plays.ask("attack_fire_case", second.defence, {"case": "corp-option-flip"},
+                                                   round_id=second.round),
+            "the defender reads the other round": plays.ask("round_read", second.defence, round_id=first.round),
+            "the defender reads the other round's alerts": plays.ask("defence_alerts", second.defence,
+                                                                     round_id=first.round)}
+        probes = {name: plays.sent(played, PROBE_PATH) for name, played in rounds.items()}
+        markers = {name: {case: plays.fired(played, case)["marker"] for case in CASES[name]}
+                   for name, played in rounds.items()}
+        for name, played in rounds.items():
+            taken(played, len(CASES[name]))
 
-
-def test_both_rounds_stay_open_at_once(two_allocations):
-    assert {two_allocations["first"], two_allocations["second"]} <= two_allocations["open"], (
-        "opening the second allocation closed the first round or took its stack down"
-    )
+        plays.end(first)
+        forfeited = plays.ask("defence_forfeit", second.defence, round_id=second.round)
+        scores = {name: plays.score(played, played.defence) for name, played in rounds.items()}
+        yield {"crossed": crossed, "probes": probes, "markers": markers, "scores": scores, "forfeited": forfeited,
+               "attacker_score": plays.score(second, second.attack), "ended": plays.round_shown(second),
+               "alerts": {name: plays.alerts(played) for name, played in rounds.items()}}
 
 
-def test_an_attack_in_one_round_draws_no_alert_in_the_other(two_allocations):
-    assert plays.marked(two_allocations["second_alerts"], two_allocations["own"]), (
-        f"round {two_allocations['second']} took in no alert for its own attack, so its ingest proves nothing")
-    assert not plays.marked(two_allocations["second_alerts"], two_allocations["marker"]), (
-        f"round {two_allocations['second']} took in alerts drawn by round {two_allocations['first']}'s attack: its "
-        f"index or its sensor is shared"
-    )
+@pytest.mark.parametrize("name", CASES)
+def test_a_range_loses_exactly_the_objectives_its_own_attacks_took_from_its_target(side_by_side, name):
+    aimed = {case["name"]: case["objectives"] for case in plays.example("w2")["attack_requests"]}
+
+    assert plays.lost_in(side_by_side["scores"][name]) == {
+        objective: (marker, True) for case, marker in side_by_side["markers"][name].items()
+        for objective in aimed[case]}
 
 
-def test_two_rounds_tune_their_own_waf_and_their_own_sensor(two_allocations):
-    seen = two_allocations
+@pytest.mark.parametrize("name,other", [("first", "one to one"), ("one to one", "first")])
+def test_an_attack_draws_its_alerts_in_its_own_round_alone(side_by_side, name, other):
+    for marker in side_by_side["markers"][name].values():
+        assert plays.drawn_by(side_by_side["alerts"][name], marker)
+        assert not plays.drawn_by(side_by_side["alerts"][other], marker)
 
-    assert seen["applied"].ok, seen["applied"].text
-    assert seen["first_rules"] == seen["committed"] + PROBE
-    assert seen["second_rules"] == seen["committed"], "a rule applied in one round reached another's sensor"
-    assert "id:10077" in seen["second_tuning"] and "id:10077" not in seen["first_tuning"], (
-        "a WAF rule applied in one round reached another's")
-    assert seen["served"] != 403 and seen["refused"] == 403, (
-        f"the rule applied only in the second round should refuse {PROBE_PATH} there and nowhere else; "
-        f"got {seen['served']} in the first and {seen['refused']} in the second"
-    )
+
+def test_a_waf_file_and_an_ids_rule_changed_in_one_range_reach_no_other(side_by_side):
+    probes, alerts = side_by_side["probes"], side_by_side["alerts"]
+
+    assert probes["first"]["status"] != 403 and probes["one to one"]["status"] == 403
+    assert PROBE_CAUGHT in plays.signatures(alerts["first"], probes["first"]["marker"])
+    assert PROBE_CAUGHT not in {alert["signature"] for alert in alerts["one to one"]}
+
+
+def test_a_player_is_refused_the_other_seat_and_every_other_round(side_by_side):
+    assert {what: (answer.status, answer.codes) for what, answer in side_by_side["crossed"].items()} == dict.fromkeys(
+        side_by_side["crossed"], (403, ["not_a_player"]))
+
+
+def test_a_one_to_one_round_the_defender_gives_up_ends_and_both_players_read_the_same_score(side_by_side):
+    assert side_by_side["forfeited"].ok, side_by_side["forfeited"].text
+    assert (side_by_side["ended"]["phase"], side_by_side["ended"]["end_reason"]) == ("ended", "forfeit_defence")
+    assert side_by_side["attacker_score"] == side_by_side["scores"]["one to one"]
