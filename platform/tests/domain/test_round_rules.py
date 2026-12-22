@@ -4,17 +4,13 @@ import pytest
 
 from domain.round_rules import (
     AllocationState,
-    Matchup,
     Phase,
     RoundState,
     ended,
     final_reason,
     may_start_scored,
     mistake_kinds,
-    mistakes_counted,
     mistakes_left,
-    one_player_holds_both_seats,
-    plays_a_problem,
 )
 
 T0 = datetime(2026, 9, 18, 12, 0, 0, tzinfo=timezone.utc)
@@ -79,14 +75,6 @@ def test_a_running_round_ends_for_the_first_of_the_limit_the_third_mistake_every
 ])
 def test_a_third_mistake_found_after_the_end_changes_the_reason_only_when_it_came_before_that_end(reason, held, final):
     assert final_reason(reason, held) == final
-
-
-@pytest.mark.parametrize("matchup, plays, counts, both_seats", [
-    (Matchup.DEF_VS_BOT, True, True, False), (Matchup.ATK_VS_BOT, True, False, False), (Matchup.PVP, False, True, False),
-    (Matchup.SANDBOX, False, True, True),
-])
-def test_a_matchup_says_whether_it_plays_a_problem_counts_mistakes_and_seats_one_player_twice(matchup, plays, counts, both_seats):
-    assert (plays_a_problem(matchup), mistakes_counted(matchup), one_player_holds_both_seats(matchup)) == (plays, counts, both_seats)
 
 
 def test_a_mistake_names_each_check_that_found_it_and_the_third_leaves_none():

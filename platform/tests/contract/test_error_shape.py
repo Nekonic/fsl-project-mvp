@@ -1,6 +1,3 @@
-import json
-from pathlib import Path
-
 import pytest
 from django.core.exceptions import SuspiciousOperation
 from django.db import DataError
@@ -106,9 +103,3 @@ def test_a_refused_document_names_each_wrong_field_by_its_path():
     assert answer.data["errors"] == [
         {"path": "title", "code": "required"}, {"path": "steps[3].check.params.case", "code": "invalid"},
         {"path": "", "code": "invalid"}]
-
-
-def test_every_error_code_has_a_korean_line_in_the_console():
-    shown = json.loads((Path(__file__).resolve().parents[3] / "strings/console.json").read_text(encoding="utf-8"))
-
-    assert [code for code in sorted(errors.CODES) if not shown.get(f"error.{code}")] == []

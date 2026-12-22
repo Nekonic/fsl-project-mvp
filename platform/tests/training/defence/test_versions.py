@@ -1,6 +1,6 @@
+import contextlib
 import threading
 import time
-from types import SimpleNamespace
 
 import pytest
 
@@ -148,20 +148,22 @@ def test_a_box_the_platform_cannot_reach_records_nothing(started, cyber_range):
     assert [len(service.versions(started, engine)) for engine in ("ids", "waf")] == [1, 1]
 
 
-def test_a_read_of_one_engine_waits_for_the_other_read_of_it_and_not_for_the_other_engine_s():
-    found, order = SimpleNamespace(pk=759), []
+@pytest.mark.django_db(transaction=True)
+def test_a_reload_two_readers_find_at_once_is_one_version(started, cyber_range, monkeypatch):
+    both, reloaded, found = threading.Barrier(2), service.crs.reloaded, []
 
-    def reads(engine):
-        with service.engine_held(found, engine):
-            order.append(f"{engine} beside")
+    def read_by_both(*given):
+        snapshot = reloaded(*given)
+        with contextlib.suppress(threading.BrokenBarrierError):
+            both.wait(0.5)
+        return snapshot
 
-    with service.engine_held(found, "waf"):
-        beside = [threading.Thread(target=reads, args=(engine,)) for engine in ("waf", "ids")]
-        for one in beside:
-            one.start()
-        beside[1].join(5)
-        beside[0].join(0.2)
-        order.append("waf")
-    beside[0].join(5)
+    monkeypatch.setattr(service.crs, "reloaded", read_by_both)
+    edited(cyber_range, "waf", LIMIT)
+    readers = [threading.Thread(target=lambda: found.append(service.record_waf_reload(started))) for _ in range(2)]
+    for one in readers:
+        one.start()
+    for one in readers:
+        one.join(10)
 
-    assert order == ["ids beside", "waf", "waf beside"]
+    assert [one.version for one in service.versions(started, "waf")] == [1, 2] and found.count(None) == 1

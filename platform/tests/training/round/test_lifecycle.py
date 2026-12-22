@@ -370,34 +370,3 @@ def test_what_the_target_lost_before_the_third_mistake_stays_the_attacker_s_loss
     assert (found.phase, found.end_reason, found.ending_since) == ("ended", "defender_failed", None)
     assert dict(ObjectiveLoss.objects.filter(round=found).values_list("key", "penalty")) == {
         "corp-rogue-admin": False, "corp-self-registration": True, "corp-content-overwrite": True}
-
-
-def test_reads_of_one_score_at_once_work_it_out_once_and_share_it(monkeypatch):
-    waiting, all_waiting = [], threading.Condition()
-
-    class Counted(threading.Event):
-        def wait(self, timeout=None):
-            with all_waiting:
-                waiting.append(True)
-                all_waiting.notify_all()
-            return super().wait(timeout)
-
-    flight = lifecycle.Flight
-    monkeypatch.setattr(lifecycle, "Flight", lambda: flight(done=Counted()))
-    ended = SimpleNamespace(pk=9301, phase="ended", ending_since=None, ended=timezone.now(), read_at=None, judged_at=None)
-    made, answers = [], []
-
-    def make():
-        made.append(True)
-        with all_waiting:
-            all_waiting.wait_for(lambda: len(waiting) == 3, timeout=5)
-        return "worked out"
-
-    readers = [threading.Thread(target=lambda: answers.append(lifecycle.kept_while_settled(ended, "score", make)))
-               for _ in range(4)]
-    for reader in readers:
-        reader.start()
-    for reader in readers:
-        reader.join(10)
-
-    assert (len(made), answers) == (1, ["worked out"] * 4) and not lifecycle.making

@@ -1,7 +1,11 @@
+import contextlib
+import threading
 from datetime import timedelta
 
 import pytest
+from django.db import connection
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from scoring.models import ObjectiveLoss
 from telemetry import alerts as alert_feed
@@ -97,6 +101,33 @@ def test_what_the_attacker_dumps_is_lost_only_when_it_is_handed_in_and_the_last_
     assert {one.body["attributed_marker"] for one in Event.objects.filter(round_id=running.pk, kind="objective.lost")} == {
         run["marker"]}
     assert (running.phase, running.end_reason) == ("ended", "all_objectives_lost") and beside.phase == "running"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_result_several_pages_ask_for_at_once_is_worked_out_once(running, learner, es, monkeypatch):
+    lifecycle.end_round(running, "ended_by_operator")
+    both, worked_out, score, answers = threading.Barrier(2), [], lifecycle.referee.score, []
+
+    def read_by_both(*given):
+        worked_out.append(True)
+        with contextlib.suppress(threading.BrokenBarrierError):
+            both.wait(0.5)
+        return score(*given)
+
+    def page():
+        browser = APIClient()
+        browser.force_authenticate(learner)
+        answers.append(browser.get(url(running, "score/")).json()["objectives"])
+        connection.close()
+
+    monkeypatch.setattr(lifecycle.referee, "score", read_by_both)
+    pages = [threading.Thread(target=page) for _ in range(2)]
+    for one in pages:
+        one.start()
+    for one in pages:
+        one.join(10)
+
+    assert len(worked_out) == 1 and len(answers) == 2 and answers[0] == answers[1]
 
 
 def test_the_score_counts_this_round_s_actions_and_alerts_up_to_its_end_even_when_they_arrive_later(

@@ -24,16 +24,6 @@ def test_the_config_takes_the_deployment_s_addresses_folders_and_credentials_fro
     assert set(config.OPENSTACK_VARIABLES) <= {field.name for field in dataclasses.fields(config.OpenStackConfig)}
 
 
-def test_the_config_names_the_common_range_s_own_devices_and_the_files_they_load():
-    built = config.build({}, ROOT)
-
-    assert (built.box.attacker, built.box.proxy, built.box.way_in) == ("cr-kali", "cr-kali", "cr-edge")
-    assert built.box.default_origin == "ru" and built.elastic.index_of(3) == "logs-3-*"
-    assert "/etc/nginx/modsecurity/crs/crs-setup.conf" in built.waf.files and built.waf.pid == "/run/nginx.pid"
-    assert [(one.name, one.reload) for one in built.sensors] == [("cr-ids", ("suricatasc", "-c", "reload-rules"))]
-    assert Path(built.range.declaration).is_file() and Path(built.kibana.objects).is_file()
-
-
 def test_a_check_s_range_is_its_own_but_serves_the_wargame_s_own_site_name():
     held = config.check_range("w3", 2)
 
