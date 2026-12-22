@@ -1,3 +1,4 @@
+import json
 import os
 import pathlib
 import shutil
@@ -8,11 +9,13 @@ import pytest
 from cr import config
 from sandbox import suricata
 from sandbox.runner import Ran
+from telemetry import elastic
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 PROBES = ROOT / "platform/tests/fixtures/pcaps"
 SQLI_URI_RULE = next(line for line in (ROOT / "deploy/suricata/rules/board.rules").read_text().splitlines()
                      if "sid:9000001;" in line and not line.startswith("#"))
+NO_BUFFER_RULE = 'alert tcp any any -> any any (msg:"no buffer"; content:"OR+1%3D1"; sid:7; rev:1;)'
 CASES = ("board-sqli-search", "board-normal-search")
 
 
@@ -45,10 +48,21 @@ def staged_like_the_bundle(folder: pathlib.Path) -> dict[str, str]:
     return staged
 
 
-def test_recorded_pcaps_staged_with_the_bundles_zero_mtime_still_alert_in_one_suricata_run(sensor, tmp_path):
-    found = suricata.offline_test(SQLI_URI_RULE + "\n", local_node, sensor,
+def test_recorded_pcaps_alert_in_one_suricata_run_and_a_rule_that_names_no_buffer_is_tied_to_its_request_too(
+        sensor, tmp_path):
+    written = []
+
+    def node(argv, **given):
+        if argv[0] == "rm":
+            written.extend(map(json.loads, pathlib.Path(argv[-1], "out/eve.json").read_text().splitlines()))
+        return local_node(argv, **given)
+
+    found = suricata.offline_test(f"{SQLI_URI_RULE}\n{NO_BUFFER_RULE}\n", node, sensor,
                                   staged_like_the_bundle(tmp_path / "pcaps-staged"), "test-real")
 
-    assert [alert["rule"] for alert in found["board-sqli-search"]] == ["9000001"], (
+    assert {alert["rule"] for alert in found["board-sqli-search"]} == {"7", "9000001"}, (
         "Suricata's pcap directory mode reads no file whose mtime is 0, the mtime the staged bundle carries")
     assert found["board-normal-search"] == []
+    requests = elastic.transaction_joins([("", one) for one in written])
+    assert [requests[f"{one['flow_id']}/{one.get('tx_id')}"]["marker"] for one in written
+            if one["event_type"] == "alert"] == ["probe-f10221f2cb2e"] * 2
