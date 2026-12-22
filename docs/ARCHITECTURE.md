@@ -212,7 +212,6 @@ range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`,
 이름은 그 이름을 정의한 모듈에서 import합니다. 제품 코드는 다른 모듈이 import해 온 이름을 그 모듈을 거쳐 읽지
 않고, 테스트의 `monkeypatch.setattr`는 대상 모듈이 정의하거나 자기 코드에서 부르는 이름만 바꿉니다. 그래야 함수를
 다른 모듈로 옮겼을 때 옛 모듈에 남은 이름만 바뀌고 옮긴 코드는 그대로 도는 패치가 생기지 않습니다.
-`platform/tests/seams/test_reexports.py`가 AST로 검사합니다.
 
 | 계층 | 모듈 |
 |---|---|
@@ -227,7 +226,7 @@ range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`,
 | L8 조정 | `training/round/lifecycle.py`, `training/round/allocation.py`, `training/round/site.py`, `training/round/retention.py`, `training/traffic/customers.py`, `training/content/checks.py`, `training/content/trials.py`, `training/content/scratch.py`, `training/round/bot_runs.py`, `training/round/records.py`, `training/round/debrief.py`, `training/round/deadlines.py`, `training/round/due.py`, `training/round/notices.py`, `training/round/reloads.py`, `training/round/watch.py` |
 | HTTP | `views*.py`, `serializers.py`, `urls.py`, `cr/urls.py`, `cr/handler.py`, `cr/schema.py`, `cr/settings.py`, `cr/strings.py`, `cr/wsgi.py`, `cr/slow_requests.py`, `cr/secure_cookies.py`, `cr/passwords.py`, `terminal_shell.py`, `manage.py`, `management/commands/*`, `apps.py`, 마이그레이션 |
 
-주요 규칙(번호는 테스트 이름의 번호):
+주요 규칙(번호는 `docs/specs/2026-11-19-side-split-design.md` §2의 번호):
 
 1. `domain/`은 표준 라이브러리와 `domain`만 import함.
 2. L1은 Django, DRF, 앱을 import하지 않고 서드파티는 `requests`, `yaml`만 씀. 예외는 설정을 읽어 frozen
@@ -245,8 +244,8 @@ range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`,
    import함.
 10. view와 serializer는 자기 부분, DRF, 모델 파일 `training/models.py`, `telemetry/models.py`, 그리고 테스트의
     `SHARED_TO_VIEWS`인 `cr/errors.py`, `training/round/auth.py`, `training/round/views_base.py`,
-    `users/permissions.py`만 import함. 관리자 range view(`training/round/views.py`)만 `sandbox/service.py`를, Kibana
-    게이트 view(`training/defence/views_kibana.py`)만 테스트의 `SERVER_LINES`인 `cr/strings.py`를 씀.
+    `users/permissions.py`만 import함. 테스트의 `VIEWS_ALONE`대로 관리자 range view(`training/round/views.py`)만
+    `sandbox/service.py`를, Kibana 게이트 view(`training/defence/views_kibana.py`)만 `cr/strings.py`를 더 씀.
 11. `objective.lost` 이벤트는 `scoring/`에서만 남김(종류 선언은 `telemetry/events.py`).
 12. `bots/`, `test/`, `bin/`, `front/`는 `platform/`을 import하지 않음. `/api/`의 클라이언트임.
 15. 모델 FK와 마이그레이션 의존성은 같은 앱이나 아래로만 향함: `auth` < `users` < `training` < `telemetry` <
@@ -479,12 +478,12 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
 
 | 대상 | 주인 파일 | 코드에 남은 예외 |
 |---|---|---|
-| Elasticsearch(검색, ingest 파이프라인 등록, 판정이 읽는 edge 요청 기록 `logs-edge-<slot>`) | `telemetry/elastic.py` | Elasticsearch 설정 자체를 보는 acceptance 검사 `test/test_event_time.py`, `test/test_geoip_durable.py`, `test/test_origin_placement.py`, `test/test_waf_geolocation.py` |
+| Elasticsearch(검색, ingest 파이프라인 등록, 판정이 읽는 edge 요청 기록 `logs-edge-<slot>`) | `telemetry/elastic.py` | Elasticsearch 설정 자체를 보는 acceptance 검사 `test/test_origin_placement.py` |
 | 패킷 캡처(`tcpdump`) | `sandbox/suricata.py` | 없음 |
 | Suricata 프로세스(`-T`, `suricatasc`, reload, af-packet) | `sandbox/suricata.py` | 공용 range `deploy/range/topology.yaml`의 센서 장치 `cr-ids`가 룰 파일과 reload 명령을 적음 |
 | CRS/ModSecurity 설정과 nginx reload | `sandbox/crs.py` | `cr/config.py`의 기본값(WAF 파일 경로, reload 명령). 공용 range `deploy/range/topology.yaml`의 WAF 장치 `cr-waf`가 `files:`(방어 쪽이 고치는 WAF 파일)와 reload를 적음. acceptance 드라이버 `test/plays.py`가 WAF 터미널로 WAF 파일에 CRS 룰 텍스트를 씀 |
 | Kibana API | `sandbox/kibana.py` | `platform/nginx.conf`: 거부할 Kibana API 경로, space 안 API 호출을 `kibana-gate`로 넘기기, `api/spaces/space` 직접 응답. `front/src/panes/Kibana.tsx`가 Kibana localStorage 키를 미리 씀 |
-| 로그 인덱스 패턴(`logs-*`) | `sandbox/kibana.py` | `cr/config.py`의 기본값. `test/test_event_time.py` |
+| 로그 인덱스 패턴(`logs-*`) | `sandbox/kibana.py` | `cr/config.py`의 기본값 |
 | range 노드 이름(`cr-kali`, `cr-waf`, `cr-infra`, `cr-target`) | 없음(설정으로 넘김) | `cr/config.py`의 기본값. `platform/entrypoint.sh`가 `vm-terminal.sh cr-kali attack`, `vm-terminal.sh cr-waf defence`, `vm-terminal.sh cr-infra ids`를 띄움 |
 | OpenStack API와 실제 배선 | `sandbox/openstack.py`(파싱 `sandbox/wiring.py`, 이름 `sandbox/topology.py`) | 없음 |
 | infra 라우터의 nftables 집합과 사이트 인증서(`edge-certificate`, `/etc/nginx/edge-tls`) | `sandbox/edge.py` | `deploy/roles/infra/edge.nft`가 `pool`, `spent` 집합을 선언 |
@@ -493,7 +492,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
 | WireGuard(키, 프로필, 중계) | `sandbox/vpn.py` | 없음. kali 쪽 `deploy/roles/kali/set-peer`는 `sandbox/attacker.py`만 부름 |
 | 고객 박스(infra VM의 `cr-customers` 유닛, 계정, 기록) | `sandbox/customers.py` | 없음 |
 | 박스 알림 줄(`cr_notice`, 줄 모양과 받는 포트) | `sandbox/notices.py` | 없음. 보내는 쪽 `deploy/roles/`의 래퍼와 rsyslog 설정은 검사 범위 밖 |
-| 대상의 정답 데이터 | `scoring/loot.py`(판정 파일 `/opt/range/reset`), `scoring/effect.py`(판정 파일 `/opt/range/check`). 두 판정 파일은 target VM에서 돌림 | 점수를 정답 데이터와 맞춰 보는 acceptance 검사 `test/shared_rounds.py` |
+| 대상의 정답 데이터 | `scoring/loot.py`(판정 파일 `/opt/range/reset`), `scoring/effect.py`(판정 파일 `/opt/range/check`). 두 판정 파일은 target VM에서 돌림 | 없음 |
 
 - 플랫폼은 WAF 접근 로그와 오류 로그를 읽지 않음. 두 로그의 이름이 나오는 코드는 방어자 Kibana의 필드 스크립트를 만드는
   `sandbox/kibana.py` 하나이고, 플랫폼의 검색은 모두 읽을 모듈(`suricata`, `modsecurity`, `edge_record`, `kali_audit`)을
@@ -1382,8 +1381,7 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
   마이그레이션이 만드는 계정 하나보다 많은 계정이 있을 때만 남김.
 - 단위 테스트는 SQLite에서 실행됨(`CR_DB_HOST`가 비면 `cr/settings.py`가 SQLite를 고름). 테스트 DB는 마이그레이션 없이 모델에서
   만듦(`platform/pytest.ini`의 `--no-migrations`). 마이그레이션은 `test_store_postgres.py`, `test_migrations_complete.py`,
-  `users/test_first_account.py`가 시험하고, 마이그레이션 하나씩은 `test_*_migration.py` 8개와
-  `training/test_names_kept_as_text.py`가 하위 프로세스의 SQLite DB에서 시험함.
+  `users/test_first_account.py`가 시험함.
 
 ### 시각
 
