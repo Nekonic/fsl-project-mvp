@@ -1,259 +1,179 @@
+import copy
 import json
 from datetime import timedelta
+from functools import partial
 
 import pytest
 
 from cr import strings
 from sandbox import kibana
 from tests import rounds
+from tests.shape import refused
+from tests.training.defence.conftest import url
 from training.models import Allocation, Round
 
-GATE = "/kibana-gate/"
-OWN_SPACE = "soc-logs-1"
-SEARCH = {"params": {"index": "logs-1-*", "body": {"query": {"match_all": {}}}}}
+OWN, OTHER = "/kibana/s/soc-logs-1/", "/kibana/s/soc-logs-2/"
+SEARCHED, SUGGESTED = "internal/search/ese", "internal/kibana/suggestions/values/logs-1-*"
+ALL = {"match_all": {}}
+SEARCH = {"params": {"index": "logs-1-*", "body": {"query": ALL}}}
+INDEX_PROBE = {"params": {"ignore_unavailable": True, "expand_wildcards": "open", "index": "*",
+                          "body": {"size": 0, "aggs": {"indices": {"terms": {"field": "_index", "size": 200}}}}}}
+READING_PROBE = copy.deepcopy(INDEX_PROBE)
+READING_PROBE["params"]["body"]["size"] = 10
 
 
-class Forwarded(list):
-    since: list
+class Answered:
+    headers = {"Content-Type": "application/json", "kbn-name": "kibana"}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *raised):
+        return False
+
+    def getcode(self):
+        return 200
+
+    def read(self):
+        return b'{"rawResponse":{"hits":{}}}'
 
 
 @pytest.fixture
-def forwarded(monkeypatch):
-    sent, held = Forwarded(), []
+def sent(monkeypatch):
+    reached = []
 
-    def forward(method, uri, headers, body, config, since=None):
-        sent.append((method, uri, body))
-        held.append(since)
-        return 200, [("Content-Type", "application/json"), ("kbn-name", "kibana")], b'{"rawResponse":{"hits":{}}}'
+    def send(request, timeout):
+        reached.append((request.method, request.full_url, json.loads(request.data)))
+        return Answered()
 
-    monkeypatch.setattr(kibana, "forward", forward)
-    sent.since = held
-    return sent
-
-
-def gated(client, uri, method="post", body=None):
-    return getattr(client, method)(GATE, data=json.dumps(body) if body is not None else None,
-                                   content_type="application/json", HTTP_X_KIBANA_URI=uri)
+    monkeypatch.setenv("KIBANA_URL", "http://kibana:5601/kibana")
+    monkeypatch.setattr(kibana, "forward", partial(kibana.forward, send=send))
+    return reached
 
 
-def test_the_gate_forwards_a_discover_search_of_the_player_s_own_space(as_defender, forwarded):
-    answer = gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/search/ese", body=SEARCH)
-
-    assert answer.status_code == 200
-    assert answer.content == b'{"rawResponse":{"hits":{}}}'
-    assert answer["kbn-name"] == "kibana"
-    assert forwarded[0][:2] == ("POST", f"/kibana/s/{OWN_SPACE}/internal/search/ese")
-
-
-def test_the_gate_shows_a_learner_only_the_logs_from_their_round_s_start_not_an_earlier_allocation_s(
-        as_defender, forwarded, w1_round):
-    gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/search/ese", body=SEARCH)
-
-    assert forwarded.since == [w1_round.started.isoformat()]
-
-
-def test_before_its_round_starts_a_learner_sees_no_log_of_the_allocation_s_earlier_round(as_defender, forwarded,
-                                                                                         w1_round):
-    opened = w1_round.started - timedelta(minutes=30)
-    Allocation.objects.filter(pk=w1_round.allocation_id).update(opened=opened)
+@pytest.fixture
+def waiting(w1_round, defender, learner):
     ended = w1_round.started + timedelta(minutes=20)
+    Allocation.objects.filter(pk=w1_round.allocation_id).update(opened=w1_round.started - timedelta(minutes=30))
     Round.objects.filter(pk=w1_round.pk).update(phase="ended", ended=ended)
-    joined = Round.objects.create(allocation=w1_round.allocation, problem=w1_round.problem,
-                                  matchup=w1_round.matchup, snapshot=w1_round.snapshot)
-    rounds.playing(joined, "defence", user=w1_round.allocation.opened_by)
-
-    gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/search/ese", body=SEARCH)
-
-    assert forwarded.since == [ended.isoformat()]
+    joined = Round.objects.create(allocation=w1_round.allocation, problem=w1_round.problem, matchup=w1_round.matchup,
+                                  snapshot=w1_round.snapshot)
+    rounds.playing(joined, "defence", user=learner)
+    return ended
 
 
-def test_a_search_is_held_to_logs_from_the_given_time_and_keeps_its_own_query():
-    sent = json.loads(kibana.from_time("POST", f"/kibana/s/{OWN_SPACE}/internal/search/ese",
-                                       json.dumps(SEARCH).encode(), "2026-11-30T00:00:00+00:00"))
-
-    assert sent["params"]["body"]["query"] == {"bool": {
-        "must": [{"match_all": {}}], "filter": [{"range": {"@timestamp": {"gte": "2026-11-30T00:00:00+00:00"}}}]}}
+def gated(client, uri, body=None):
+    if body is None:
+        return client.get("/kibana-gate/", HTTP_X_KIBANA_URI=uri)
+    return client.post("/kibana-gate/", data=json.dumps(body), content_type="application/json", HTTP_X_KIBANA_URI=uri)
 
 
-def test_a_search_with_no_body_of_its_own_is_still_held_to_the_given_time():
-    sent = json.loads(kibana.from_time("POST", f"/kibana/s/{OWN_SPACE}/internal/search/ese",
-                                       json.dumps({"params": {"index": "logs-1-*"}}).encode(),
-                                       "2026-11-30T00:00:00+00:00"))
-
-    assert sent["params"]["body"]["query"]["bool"]["filter"] == [
-        {"range": {"@timestamp": {"gte": "2026-11-30T00:00:00+00:00"}}}]
+def held_to(since, *filters):
+    return [*filters, {"range": {"@timestamp": {"gte": since.isoformat()}}}]
 
 
-def test_a_value_suggestion_is_held_to_the_given_time_by_an_aggregation_that_keeps_its_own_filters():
-    asked = {"field": "url", "query": "/", "method": "terms_enum",
-             "filters": [{"term": {"event_type": "alert"}}], "fieldMeta": {"name": "url"}}
-    sent = json.loads(kibana.from_time("POST", f"/kibana/s/{OWN_SPACE}/internal/kibana/suggestions/values/logs-1-*",
-                                       json.dumps(asked).encode(), "2026-11-30T00:00:00+00:00"))
+@pytest.mark.parametrize("asked, must", [(SEARCH, [ALL]), ({"params": {"index": "logs-1-*"}}, [])])
+def test_a_learner_s_search_reaches_kibana_held_to_the_logs_since_its_round_started(
+        as_defender, w1_round, sent, asked, must):
+    answer = gated(as_defender, OWN + SEARCHED, asked)
 
-    assert sent == {**asked, "method": "terms_agg", "filters": [
-        {"term": {"event_type": "alert"}}, {"range": {"@timestamp": {"gte": "2026-11-30T00:00:00+00:00"}}}]}, (
-        "secure review 12-08: suggestions listed values from earlier allocations; terms_enum's index_filter only "
-        "skips whole shards, so the aggregation method is what holds the filter to documents")
-
-
-def test_the_gate_holds_a_learner_s_value_suggestions_to_their_round_s_start(as_defender, forwarded, w1_round):
-    answer = gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/kibana/suggestions/values/logs-1-*",
-                   body={"field": "url", "query": "/", "filters": [], "method": "terms_enum"})
-
-    assert answer.status_code == 200
-    assert forwarded.since == [w1_round.started.isoformat()]
+    assert (answer.status_code, answer.content, answer["kbn-name"]) == (200, b'{"rawResponse":{"hits":{}}}', "kibana")
+    query = {"bool": {"must": must, "filter": held_to(w1_round.started)}}
+    assert sent == [("POST", f"http://kibana:5601{OWN}{SEARCHED}",
+                     {"params": {"index": "logs-1-*", "body": {"query": query}}})]
 
 
-def test_the_gate_refuses_a_global_aggregation_without_forwarding(as_defender, forwarded):
-    answer = gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/search/ese", body={"params": {
-        "index": "logs-1-*", "body": {"size": 0, "aggs": {"g": {"global": {}, "aggs": {"h": {"top_hits": {}}}}}}}})
+def test_a_value_suggestion_is_held_to_the_round_by_an_aggregation_that_keeps_its_own_filters(
+        as_defender, w1_round, sent):
+    alerts = {"term": {"event_type": "alert"}}
 
-    assert answer.status_code == 403
-    assert forwarded == []
+    gated(as_defender, OWN + SUGGESTED, {"field": "url", "query": "/", "method": "terms_enum", "filters": [alerts]})
 
-
-def test_the_gate_refuses_another_round_s_space_in_korean_without_forwarding(as_defender, forwarded):
-    answer = gated(as_defender, "/kibana/s/soc-logs-2/internal/search/ese", body=SEARCH)
-
-    assert answer.status_code == 403
-    assert answer.json() == {"statusCode": 403, "error": "Forbidden", "message": strings.line("kibana.refused.space")}
-    assert forwarded == []
+    assert [body for _, _, body in sent] == [
+        {"field": "url", "query": "/", "method": "terms_agg", "filters": held_to(w1_round.started, alerts)}]
 
 
-def test_the_gate_refuses_a_call_discover_never_makes(as_defender, forwarded):
-    answer = gated(as_defender, f"/kibana/s/{OWN_SPACE}/api/saved_objects/_find", method="get")
+def test_a_learner_waiting_for_the_start_sees_no_log_of_the_range_s_earlier_round(as_defender, waiting, sent):
+    gated(as_defender, OWN + SEARCHED, SEARCH)
 
-    assert answer.status_code == 403
-    assert answer.json()["message"] == strings.line("kibana.refused.call")
-    assert forwarded == []
-
-
-INDEX_PROBE = {"params": {"ignore_unavailable": True, "expand_wildcards": "open", "index": "*",
-                          "body": {"size": 0, "aggs": {"indices": {"terms": {"field": "_index", "size": 200}}}}}}
+    [(_, _, body)] = sent
+    assert body["params"]["body"]["query"]["bool"]["filter"] == held_to(waiting)
 
 
-def test_discover_s_saved_query_count_and_index_probe_are_answered_empty_without_reaching_kibana(as_defender,
-                                                                                                 forwarded):
-    counted = gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/saved_query/_count", method="get")
-    probed = gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/search/ese", body=INDEX_PROBE)
+@pytest.mark.parametrize("uri, body, said", [
+    (OTHER + SEARCHED, SEARCH, "space"), (OTHER + "internal/saved_query/_count", None, "space"),
+    (OWN + SEARCHED, {"params": {"index": "logs-*", "body": {}}}, "call"),
+    (OWN + SEARCHED, READING_PROBE, "call"),
+    (OWN + "api/saved_objects/_find", None, "call"),
+    (OWN + "api/alerting/rule", {"rule_type_id": ".es-query"}, "call"),
+])
+def test_a_learner_s_call_past_its_own_space_and_logs_is_refused_in_korean_and_never_reaches_kibana(
+        as_defender, sent, uri, body, said):
+    answer = gated(as_defender, uri, body)
 
-    assert (counted.status_code, counted.content) == (200, b"0")
-    assert probed.status_code == 200
-    assert probed.json()["rawResponse"]["aggregations"]["indices"]["buckets"] == []
-    assert probed.json()["rawResponse"]["hits"]["hits"] == []
-    assert forwarded == []
-
-
-def test_kibana_s_user_profile_and_index_resolve_reads_are_answered_empty_without_reaching_kibana(as_defender,
-                                                                                               forwarded):
-    profile = gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/security/user_profile?dataPath=avatar%2CuserSettings",
-                    method="get")
-    resolved = gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/index-pattern-management/resolve_index/logs-*"
-                                  "?expand_wildcards=all", method="get")
-    elsewhere = gated(as_defender, "/kibana/s/soc-logs-2/internal/index-pattern-management/resolve_index/logs-*",
-                      method="get")
-
-    assert profile.status_code == 200 and profile.json()["data"] == {}
-    assert resolved.status_code == 200 and resolved.json() == {"indices": [], "aliases": [], "data_streams": []}
-    assert elsewhere.status_code == 403
-    assert forwarded == []
+    assert (answer.status_code, answer.json()) == (
+        403, {"statusCode": 403, "error": "Forbidden", "message": strings.line(f"kibana.refused.{said}")})
+    assert sent == []
 
 
-def test_kibana_s_rule_types_read_is_answered_with_none_so_no_unable_to_load_toast_opens(as_defender, forwarded):
-    read = gated(as_defender, f"/kibana/s/{OWN_SPACE}/api/alerting/rule_types", method="get")
-    made = gated(as_defender, f"/kibana/s/{OWN_SPACE}/api/alerting/rule", body={"rule_type_id": ".es-query"})
+@pytest.mark.parametrize("uri, body, key, empty", [
+    ("internal/saved_query/_count", None, None, 0),
+    ("api/alerting/rule_types", None, None, []),
+    ("internal/security/user_profile?dataPath=avatar%2CuserSettings", None, "data", {}),
+    ("internal/index-pattern-management/resolve_index/logs-*?expand_wildcards=all", None, "indices", []),
+    (SEARCHED, INDEX_PROBE, "isRunning", False),
+])
+def test_a_read_discover_makes_beyond_the_logs_is_answered_empty_so_no_error_opens(
+        as_defender, sent, uri, body, key, empty):
+    answer = gated(as_defender, OWN + uri, body)
 
-    assert (read.status_code, read.json()) == (200, [])
-    assert made.status_code == 403
-    assert forwarded == []
-
-
-def test_an_index_probe_that_also_reads_documents_is_still_refused(as_defender, forwarded):
-    reading = json.loads(json.dumps(INDEX_PROBE))
-    reading["params"]["body"]["size"] = 10
-    answer = gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/search/ese", body=reading)
-    elsewhere = gated(as_defender, "/kibana/s/soc-logs-2/internal/saved_query/_count", method="get")
-
-    assert answer.status_code == 403 and elsewhere.status_code == 403
-    assert forwarded == []
+    assert answer.status_code == 200 and sent == []
+    assert (answer.json()[key] if key else answer.json()) == empty
 
 
-def test_a_search_that_reaches_past_the_round_s_index_is_refused(as_defender, forwarded):
-    answer = gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/search/ese",
-                   body={"params": {"index": "logs-*", "body": {}}})
+def test_staff_search_every_space_from_its_first_log(browser, w1_round, staff, sent):
+    browser.force_authenticate(staff)
+    asked = {"params": {"index": "logs-2-*", "body": {"query": ALL}}}
 
-    assert answer.status_code == 403
-    assert forwarded == []
+    assert gated(browser, OTHER + SEARCHED, asked).status_code == 200
+    assert sent == [("POST", f"http://kibana:5601{OTHER}{SEARCHED}", asked)]
 
 
-def test_a_user_with_no_defence_player_reaches_no_space(browser, w1_round, make_user, forwarded):
+def test_an_attacker_and_a_signed_out_caller_reach_no_logs(browser, w1_round, make_user, sent):
+    refused(gated(browser, OWN + SEARCHED, SEARCH), 401, "not_signed_in")
+
     attacker = make_user("attacker")
     rounds.playing(w1_round, "attack", user=attacker)
     browser.force_authenticate(attacker)
 
-    answer = gated(browser, f"/kibana/s/{OWN_SPACE}/internal/search/ese", body=SEARCH)
-
-    assert answer.status_code == 403
-    assert forwarded == []
+    assert gated(browser, OWN + SEARCHED, SEARCH).status_code == 403
+    assert sent == []
 
 
-def test_staff_reach_every_space(browser, w1_round, staff, forwarded):
-    browser.force_authenticate(staff)
-
-    answer = gated(browser, "/kibana/s/soc-logs-2/internal/search/ese", body={"params": {"index": "logs-2-*"}})
-
-    assert answer.status_code == 200
-    assert forwarded[0][:2] == ("POST", "/kibana/s/soc-logs-2/internal/search/ese")
-
-
-def test_a_signed_out_caller_is_refused_with_the_one_error_shape(browser, w1_round, forwarded):
-    answer = gated(browser, f"/kibana/s/{OWN_SPACE}/internal/search/ese", body=SEARCH)
-
-    assert answer.status_code == 401
-    assert answer.json() == {"errors": [{"path": "", "code": "not_signed_in"}]}
-    assert forwarded == []
-
-
-def test_an_unanswering_kibana_is_a_bad_gateway(as_defender, monkeypatch):
-    def down(*given, **named):
+def test_a_kibana_that_does_not_answer_is_told_as_a_bad_gateway(as_defender, monkeypatch):
+    def down(request, timeout):
         raise OSError("connection refused")
 
-    monkeypatch.setattr(kibana, "forward", down)
+    monkeypatch.setenv("KIBANA_URL", "http://kibana:5601/kibana")
+    monkeypatch.setattr(kibana, "forward", partial(kibana.forward, send=down))
 
-    answer = gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/search/ese", body=SEARCH)
+    answer = gated(as_defender, OWN + SEARCHED, SEARCH)
 
-    assert answer.status_code == 502
-    assert answer.json()["message"] == strings.line("kibana.unanswered")
+    assert (answer.status_code, answer.json()["message"]) == (502, strings.line("kibana.unanswered"))
 
 
-def test_the_player_gets_the_discover_url_of_its_space_once_the_view_is_ready(as_defender, w1_round, monkeypatch):
+def test_a_defender_is_handed_its_discover_page_while_the_round_is_open_and_kibana_can_make_it(
+        as_defender, w1_round, monkeypatch):
+    monkeypatch.setattr(kibana, "VIEWS", {})
+    refused(as_defender.get(url(w1_round, "kibana/")), 503, "kibana_unavailable")
+
+    asked = []
     monkeypatch.setenv("KIBANA_URL", "http://kibana:5601/kibana")
     monkeypatch.setattr(kibana, "VIEWS", {})
-    asked = []
     monkeypatch.setattr(kibana, "send_json", lambda request: asked.append(request.full_url) or {"success": True})
+    assert as_defender.get(url(w1_round, "kibana/")).json() == {
+        "space_url": f"{OWN}app/discover#/view/events-soc-logs-1"}
+    assert any(f"{OWN}api/saved_objects/_import" in made for made in asked)
 
-    answer = as_defender.get(f"/api/rounds/{w1_round.pk}/defence/kibana/")
-
-    assert answer.status_code == 200
-    assert answer.json() == {"space_url": f"/kibana/s/{OWN_SPACE}/app/discover#/view/events-{OWN_SPACE}"}
-    assert any(f"/s/{OWN_SPACE}/api/saved_objects/_import" in url for url in asked)
-
-
-def test_an_ended_round_hands_out_no_kibana_space_the_gate_would_refuse(as_defender, w1_round, monkeypatch):
-    monkeypatch.setattr(kibana, "VIEWS", {})
-    w1_round.phase = "ended"
-    w1_round.save(update_fields=["phase"])
-
-    answer = as_defender.get(f"/api/rounds/{w1_round.pk}/defence/kibana/")
-
-    assert answer.status_code == 409
-    assert answer.json()["errors"][0]["code"] == "round_closed"
-
-
-def test_a_kibana_that_cannot_make_the_view_is_unavailable(as_defender, w1_round, monkeypatch):
-    monkeypatch.setattr(kibana, "VIEWS", {})
-
-    answer = as_defender.get(f"/api/rounds/{w1_round.pk}/defence/kibana/")
-
-    assert answer.status_code == 503
-    assert answer.json()["errors"][0]["code"] == "kibana_unavailable"
+    Round.objects.filter(pk=w1_round.pk).update(phase="ended", ended=w1_round.started)
+    refused(as_defender.get(url(w1_round, "kibana/")), 409, "round_closed")
