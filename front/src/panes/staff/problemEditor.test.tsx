@@ -231,6 +231,7 @@ describe("publishing a problem", () => {
     type(title, "New round");
     press(root, t("staff.publish"));
     await waitFor(() => expect(root.textContent).toContain(t("staff.problem.wargame_not_checked", { wargame: "w2 Second" })));
+    await settled();
     expect([...root.querySelectorAll("a")].map((link) => [link.textContent, link.getAttribute("href")])).toEqual([[t("staff.problem.open_check"), "/staff/wargames/w2?tab=check&problem=new"]]);
     expect(root.textContent).not.toContain(t("staff.save_errors_title"));
     expect(onSaved).not.toHaveBeenCalled();

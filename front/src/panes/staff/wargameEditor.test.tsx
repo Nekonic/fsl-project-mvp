@@ -142,9 +142,9 @@ describe("a save of a wargame", () => {
     const row = rows()[1]!;
     expect(row.querySelector("summary")!.textContent).toBe("GET /");
     type(field(row, t("staff.wargame.request_title")), "Sign in");
-    type(field(row, t("staff.wargame.request")), "POST /login/\n\nuser=a&token={token}");
     type(field(row, t("staff.wargame.prefetch_from")), "/login/");
     type(field(row, t("staff.wargame.prefetch_pattern")), "token=(?P<token>.+)");
+    type(field(row, t("staff.wargame.request")), "POST /login/\n\nuser=a&token={token}");
     type(field(row, t("staff.wargame.expected_status")), "302");
     type(field(row, t("staff.wargame.expected_text")), "Welcome");
     expect((await save()).document.benign_requests).toEqual([DOCUMENT.benign_requests[0], {
