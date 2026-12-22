@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from sandbox import crs, slot_builds
 from sandbox import notices as wire
+from scoring.models import ObjectiveLoss
 from telemetry import events as log
 from telemetry.models import Detection
 from testing.fakes import FakeElastic
@@ -232,6 +233,13 @@ def heartbeat(when) -> dict:
             "audit": {"record": 'type=SYSCALL msg=audit(1.0:1): key="heartbeat"'}}
 
 
+def queued_alert(when, marker: str, sender: str = "198.51.100.9") -> dict:
+    raised = when.isoformat()
+    return {"@timestamp": raised, "timestamp": raised, "event": {"module": "suricata"}, "event_type": "alert",
+            "src_ip": sender, "alert": {"signature_id": 1001, "signature": "SQL injection in search"},
+            "http": {"url": "/search/?q=x", "request_headers": [{"name": "X-Request-ID", "value": marker}]}}
+
+
 def unanswered(*given, **named):
     raise requests.ConnectionError("refused")
 
@@ -246,11 +254,7 @@ def logs(running, monkeypatch, settings):
 
     def arrive():
         up()
-        raised = (running.ended - timedelta(seconds=5)).isoformat()
-        held.add("queued-alert", {
-            "@timestamp": raised, "timestamp": raised, "event": {"module": "suricata"}, "event_type": "alert",
-            "src_ip": "198.51.100.9", "alert": {"signature_id": 1001, "signature": "SQL injection in search"},
-            "http": {"url": "/search/?q=x", "request_headers": [{"name": "X-Request-ID", "value": "queued"}]}})
+        held.add("queued-alert", queued_alert(running.ended - timedelta(seconds=5), "queued"))
         held.add("after-the-end", heartbeat(running.ended + timedelta(seconds=10)))
 
     up()
@@ -289,6 +293,25 @@ def test_the_judge_waits_for_the_range_s_logs_and_judges_without_them_five_minut
     assert log.last_body(running.pk, "round.judged") == {"logs_caught_up": caught_up, "versions_replayed": replayed}
     assert list(Detection.objects.filter(round=running).values_list("detection_id", flat=True)) == [
         "queued-alert"] * caught_up
+
+
+def test_an_alert_that_reaches_only_the_judge_s_read_still_shows_the_defender_its_loss_was_seen(
+        browser, running, learner, other, moved_to, monkeypatch):
+    held = FakeElastic()
+    monkeypatch.setattr("telemetry.elastic.requests.post", held.post)
+    browser.force_authenticate(other)
+    sent = browser.post(url(running, "attack/requests/"), {"method": "GET", "path": "/search/?q=x"}, format="json").json()
+    taken = timezone.now()
+    ObjectiveLoss.objects.create(round=running, key="board-auth-user-admin", name="admin", achieved_at=taken)
+    lifecycle.end_round(running, "ended_by_operator")
+    running.refresh_from_db()
+    held.add("late", queued_alert(taken - timedelta(milliseconds=1), sent["marker"], sent["remaining"]["origin"]["ip"]))
+
+    moved_to(judged_after(running))
+
+    browser.force_authenticate(learner)
+    shown = {one["key"]: one["seen"] for one in browser.get(url(running, "defence/state/")).json()["objectives"]}
+    assert shown["board-auth-user-admin"] is True and list(shown.values()).count(True) == 1
 
 
 @pytest.mark.waits_for_the_range_s_logs

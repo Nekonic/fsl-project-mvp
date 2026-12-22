@@ -192,6 +192,14 @@ def test_a_round_is_refused_its_start_while_every_bot_the_platform_runs_at_once_
     assert started(browser, waiting).json() == {"phase": "running"}
 
 
+def test_no_more_bots_play_at_once_than_the_launcher_has_users_for_whatever_the_setting_says(
+        browser, playing, opened, settings, monkeypatch):
+    settings.BOT_RUNS_MAX = 99
+    monkeypatch.setattr(bot_runs, "BOT_USERS", 1)
+
+    refused(started(browser, opened("waiting")), 409, "bot_runs_full")
+
+
 def test_a_run_whose_round_ended_before_the_launcher_took_it_holds_no_place_and_is_never_handed_out(
         browser, playing, opened, launcher, settings):
     settings.BOT_RUNS_MAX = 1

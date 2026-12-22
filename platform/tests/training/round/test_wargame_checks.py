@@ -101,6 +101,8 @@ def test_a_draft_that_meets_every_criterion_on_a_range_of_its_own_becomes_the_ve
         as_staff, checking, settings):
     drafted()
     before = stored.read("w1").version
+    for one in (checking.in_slot(1), checking.in_slot(2)):
+        one.box.answer("cr.status=", OK_PAGE.replace("hello", f"hello {W1_TRUTH['admin']}"))
 
     progress = checked(as_staff)
 
@@ -121,6 +123,7 @@ def test_a_draft_that_meets_every_criterion_on_a_range_of_its_own_becomes_the_ve
     manifest = json.loads((folder / "manifest.json").read_text())
     assert manifest["version"] == 2 and manifest["cases"]["board-sqli-search"]["malicious"] is True
     assert (folder / "board-sqli-search.pcap").read_bytes() == b"pcap"
+    assert "<p>hello " in (folder / "board-sqli-search.response.json").read_text()
     assert not any(value in one.read_text() for one in folder.glob("*.json") for value in W1_TRUTH.values())
     assert [path.name for path in folder.parent.iterdir()] == ["v2"]
 
@@ -131,6 +134,11 @@ def answered_on_the_box(asked: str, *answer):
             (one.box if asked == "sqlmap" else one.target).answer(asked, *answer)
 
     return broken
+
+
+def clock_off(cloud, monkeypatch):
+    monkeypatch.setattr(checks, "clock", lambda: 1000.0)
+    answered_on_the_box("date +%s.%N", "1002.5\n")(cloud, monkeypatch)
 
 
 def alerts_off(cloud, monkeypatch):
@@ -158,8 +166,10 @@ def benign_expecting(status: int, text: str) -> dict:
 
 @pytest.mark.parametrize("broken, changes, code, subject, note, params", [
     (answered_on_the_box("true", "", 255), {}, "range_ready", "", "ssh_exit", {"exit_code": 255}),
-    (answered_on_the_box("stat -c", "app 755"), {}, "judge_file", "reset", "owner_mode",
-     {"owner": "app", "mode": "755", "expected_owner": "root", "expected_mode": "700"}),
+    (clock_off, {}, "target_clock", "", "seconds", {"seconds": "+2.5"}),
+    *((answered_on_the_box("stat -c", f"{owner} {mode}"), {}, "judge_file", "reset", "owner_mode",
+       {"owner": owner, "mode": mode, "expected_owner": "root", "expected_mode": "700"})
+      for owner, mode in (("app", "700"), ("root", "755"))),
     (alerts_off, {}, "attack_alerted", "board-sqli-search", "alerted", {"expect": "SQL", "alerts": []}),
     (live_alerts_unread, {}, "attack_alerted", "board-sqli-orderby-sqlmap", "raw", {}),
     (answered_on_the_box("sqlmap", "no rows"), {}, "objective_lost", "board-auth-user-admin", "not_taken", {}),
