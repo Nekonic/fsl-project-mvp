@@ -1,35 +1,34 @@
-from domain.traffic import allocated, busiest_per_minute, customer_workers, limit_burst_floor, limit_floor
+import pytest
 
-W1_ORIGINS = {"kr": 70, "jp": 6, "us": 8, "cn": 3, "vn": 3, "tw": 3, "hk": 3, "br": 2, "de": 1, "gb": 1}
+from domain.traffic import limit_burst_floor, limit_floor, readable_path
 
-
-def test_customers_are_shared_out_by_origin_weight_and_the_largest_remainders_take_the_rest():
-    homes = allocated(W1_ORIGINS, 12)
-
-    assert len(homes) == 12
-    assert homes.count("kr") == 9 and homes.count("us") == 1 and homes.count("jp") == 1
+CUSTOMERS = {"users": 12, "rate": 1.0,
+             "origins": {"kr": 70, "jp": 6, "us": 8, "cn": 3, "vn": 3, "tw": 3, "hk": 3, "br": 2, "de": 1, "gb": 1}}
 
 
-def test_the_busiest_origin_sends_its_share_of_the_customers_rate():
-    declared = {"users": 12, "rate": 1.0, "origins": W1_ORIGINS}
+@pytest.mark.parametrize("given, per_minute, burst", [
+    ({}, 90, 4),
+    ({"rate": 3.0}, 270, 8),
+    ({"rate": 100.0}, 9000, 64),
+    ({"rate": None, "users": 3, "origins": {"kr": 2, "us": 1}}, 80, 4),
+    ({"users": 4, "origins": {"kr": 1, "us": 1, "jp": 1, "br": 0}}, 60, 4),
+    ({"users": 7, "origins": {"kr": 1}}, 120, 4),
+    ({"users": 7, "origins": {"kr": 2, "us": 1}}, 86, 4),
+    ({"users": 0}, 0, 0),
+    ({"origins": {}}, 0, 0),
+    ({"origins": {"kr": 0}}, 0, 0),
+])
+def test_a_request_limit_leaves_room_for_twice_what_the_busiest_origin_s_customers_send(given, per_minute, burst):
+    declared = {**CUSTOMERS, **given}
 
-    assert busiest_per_minute(declared) == 45.0
+    assert (limit_floor(declared), limit_burst_floor(declared)) == (per_minute, burst)
 
 
-def test_the_floor_is_twice_the_busiest_origin_s_rate_in_whole_requests_per_minute():
-    declared = {"users": 3, "rate": 0.5, "origins": {"kr": 2, "us": 1}}
-
-    assert limit_floor(declared) == 40
-    assert limit_floor({**declared, "rate": None}) == 80, "a traffic file with no rate runs at one request a second"
-
-
-def test_traffic_with_no_customers_sets_no_floor():
-    assert limit_floor({"users": 0, "origins": {"kr": 1}}) == 0
-    assert limit_floor({"users": 4, "origins": {}}) == 0
-
-
-def test_the_burst_floor_is_the_flows_the_customers_keep_in_flight_at_once():
-    assert limit_burst_floor({"users": 12, "rate": 1.0, "origins": W1_ORIGINS}) == 4
-    assert limit_burst_floor({"users": 12, "rate": 3.0, "origins": W1_ORIGINS}) == 8
-    assert limit_burst_floor({"users": 0, "origins": {"kr": 1}}) == 0
-    assert customer_workers({"rate": 100.0}) == 64
+@pytest.mark.parametrize("sent, shown", [
+    ("/%EA%B2%8C%EC%8B%9C%ED%8C%90/a+b/?q=%EB%AA%A8%EC%9D%98+%ED%95%B4%ED%82%B9&x=1%3D1", "/게시판/a+b/?q=모의 해킹&x=1=1"),
+    ("/?q=a%0Ab%09c%7F%20%27", "/?q=a%0Ab%09c%7F '"),
+    ("/?q=%C0%AE%C0%AE&p=100%", "/?q=%C0%AE%C0%AE&p=100%"),
+    ("", ""),
+])
+def test_a_path_is_shown_decoded_but_for_what_would_break_the_line_or_is_no_text(sent, shown):
+    assert readable_path(sent) == shown

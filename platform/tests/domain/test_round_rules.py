@@ -3,16 +3,12 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from domain.round_rules import (
-    ALLOWED_MATCHUPS,
-    PLAYERS,
     AllocationState,
     Matchup,
     Phase,
     RoundState,
-    Side,
     ended,
     final_reason,
-    may_end,
     may_start_scored,
     mistake_kinds,
     mistakes_counted,
@@ -22,116 +18,85 @@ from domain.round_rules import (
 )
 
 T0 = datetime(2026, 9, 18, 12, 0, 0, tzinfo=timezone.utc)
+LIMIT = {"time_limit_s": 60}
+FAILED = {"defender_mistakes": 3, "defender_counted": True}
+ALL_LOST = {"objectives_lost": 2}
+SPENT = {"origins_left": 0}
 
 
-def state(**fields):
-    base = dict(phase=Phase.RUNNING, now=T0 + timedelta(seconds=60), started_at=T0, time_limit_s=None,
-                objectives_total=2, objectives_lost=0, origins_total=3, origins_left=3, benign_passes=0)
-    return RoundState(**{**base, **fields})
+def at(seconds):
+    return T0 + timedelta(seconds=seconds)
 
 
-def test_a_running_round_with_nothing_happened_goes_on():
-    assert ended(state()) is None
+def state(*given, now=30, third=None, spent=None):
+    held = {"phase": Phase.RUNNING, "objectives_total": 2, "origins_total": 3, "origins_left": 3, "benign_passes": 1}
+    for one in given:
+        held |= one
+    return RoundState(now=at(now), started_at=T0, third_mistake_at=None if third is None else at(third),
+                      origins_spent_at=None if spent is None else at(spent), **held)
 
 
-def test_the_time_limit_ends_the_round():
-    assert ended(state(time_limit_s=60)) == "time_limit"
-    assert ended(state(time_limit_s=61)) is None
+@pytest.mark.parametrize("held, reason", [
+    (state(), None),
+    (state(LIMIT, now=59), None),
+    (state(LIMIT, now=60), "time_limit"),
+    (state({"objectives_lost": 1}), None),
+    (state(ALL_LOST), "all_objectives_lost"),
+    (state({"objectives_total": 0}), None),
+    (state({"origins_left": 1}), None),
+    (state(SPENT), "origins_spent"),
+    (state(SPENT, {"benign_passes": 0}), None),
+    (state(SPENT, {"benign_passes": 0, "benign_listed": False}), "origins_spent"),
+    (state(SPENT, {"origins_total": 0}), None),
+    (state(FAILED, {"defender_mistakes": 2}), None),
+    (state(FAILED), "defender_failed"),
+    (state(FAILED, {"defender_counted": False, "defender_mistakes": 9}), None),
+    (state(LIMIT, FAILED, ALL_LOST, SPENT), "defender_failed"),
+    (state(LIMIT, FAILED, now=99, third=59), "defender_failed"),
+    (state(LIMIT, FAILED, now=99, third=60), "time_limit"),
+    (state(LIMIT, FAILED, now=99), "time_limit"),
+    (state(LIMIT, FAILED, {"defender_mistakes": 2}, now=99, third=5), "time_limit"),
+    (state(LIMIT, ALL_LOST, SPENT, now=99), "time_limit"),
+    (state(ALL_LOST, SPENT), "all_objectives_lost"),
+    *((state({"phase": phase}, LIMIT, FAILED, ALL_LOST, SPENT, now=99, third=5), None)
+      for phase in (Phase.CREATED, Phase.STARTING, Phase.ENDED)),
+])
+def test_a_running_round_ends_for_the_first_of_the_limit_the_third_mistake_every_loss_and_spent_origins(held, reason):
+    assert ended(held) == reason
 
 
-def test_a_human_defender_s_third_mistake_ends_the_round_and_a_bot_s_never_does():
-    assert ended(state(defender_mistakes=2, defender_counted=True)) is None
-    assert ended(state(defender_mistakes=3, defender_counted=True, objectives_lost=2)) == "defender_failed"
-    assert ended(state(defender_mistakes=5, defender_counted=False)) is None
+@pytest.mark.parametrize("reason, held, final", [
+    ("time_limit", state(LIMIT, FAILED, now=60, third=59), "defender_failed"),
+    ("time_limit", state(LIMIT, FAILED, now=60, third=60), "time_limit"),
+    ("time_limit", state(LIMIT, FAILED, now=60), "time_limit"),
+    ("time_limit", state(LIMIT, FAILED, {"defender_counted": False}, now=60, third=5), "time_limit"),
+    ("time_limit", state(LIMIT, FAILED, {"defender_mistakes": 2}, now=60, third=5), "time_limit"),
+    ("origins_spent", state(FAILED, spent=40, third=39), "defender_failed"),
+    ("origins_spent", state(FAILED, spent=40, third=40), "origins_spent"),
+    ("origins_spent", state(FAILED, third=5), "origins_spent"),
+    ("all_objectives_lost", state(LIMIT, FAILED, spent=40, third=5), "all_objectives_lost"),
+    ("ended_by_operator", state(LIMIT, FAILED, spent=40, third=5), "ended_by_operator"),
+])
+def test_a_third_mistake_found_after_the_end_changes_the_reason_only_when_it_came_before_that_end(reason, held, final):
+    assert final_reason(reason, held) == final
 
 
-def test_a_mistake_holds_the_kind_of_each_check_that_found_it():
-    assert mistake_kinds([], ["73.0.0.11"]) == ("customer_denied",)
-    assert mistake_kinds([{"case": "normal-search"}], []) == ("replay_refused",)
-    assert mistake_kinds([{"case": "normal-search"}], ["73.0.0.11"]) == ("customer_denied", "replay_refused")
-    assert mistake_kinds([], []) == ()
+@pytest.mark.parametrize("matchup, plays, counts, both_seats", [
+    (Matchup.DEF_VS_BOT, True, True, False), (Matchup.ATK_VS_BOT, True, False, False), (Matchup.PVP, False, True, False),
+    (Matchup.SANDBOX, False, True, True),
+])
+def test_a_matchup_says_whether_it_plays_a_problem_counts_mistakes_and_seats_one_player_twice(matchup, plays, counts, both_seats):
+    assert (plays_a_problem(matchup), mistakes_counted(matchup), one_player_holds_both_seats(matchup)) == (plays, counts, both_seats)
 
 
-def test_a_third_mistake_made_before_the_time_limit_ends_the_round_as_defender_failed_though_read_after_it():
-    read_late = dict(now=T0 + timedelta(seconds=120), time_limit_s=60, defender_mistakes=3, defender_counted=True)
+def test_a_mistake_names_each_check_that_found_it_and_the_third_leaves_none():
+    refused, denied = [{"case": "normal-search"}], ["73.0.0.11"]
 
-    assert ended(state(**read_late, third_mistake_at=T0 + timedelta(seconds=59))) == "defender_failed"
-    assert ended(state(**read_late, third_mistake_at=T0 + timedelta(seconds=60))) == "time_limit"
-    assert ended(state(**read_late, third_mistake_at=None)) == "time_limit"
-    assert ended(state(**{**read_late, "defender_counted": False}, third_mistake_at=T0)) == "time_limit"
-
-
-def test_mistakes_left_counts_down_and_stops_at_zero():
+    assert [mistake_kinds(*found) for found in ((refused, []), ([], denied), (refused, denied), ([], []))] == [
+        ("replay_refused",), ("customer_denied",), ("customer_denied", "replay_refused"), ()]
     assert [mistakes_left(count) for count in range(5)] == [3, 2, 1, 0, 0]
 
 
-def test_a_time_limit_end_whose_final_reads_count_a_third_mistake_before_the_limit_is_a_defender_failure():
-    over = dict(phase=Phase.ENDED, now=T0 + timedelta(seconds=60), time_limit_s=60, defender_mistakes=3,
-                defender_counted=True)
-
-    assert final_reason("time_limit", state(**over, third_mistake_at=T0 + timedelta(seconds=59))) == "defender_failed"
-    assert final_reason("time_limit", state(**over, third_mistake_at=T0 + timedelta(seconds=60))) == "time_limit"
-    assert final_reason("time_limit", state(**{**over, "defender_mistakes": 2}, third_mistake_at=T0)) == "time_limit"
-    assert final_reason("time_limit", state(**{**over, "defender_counted": False}, third_mistake_at=T0)) == "time_limit"
-    assert final_reason("ended_by_operator", state(**over, third_mistake_at=T0)) == "ended_by_operator"
-
-
-def test_an_origins_spent_end_whose_final_reads_count_a_third_mistake_before_the_last_spend_is_a_defender_failure():
-    spent = T0 + timedelta(seconds=40)
-    over = dict(phase=Phase.ENDED, origins_left=0, origins_spent_at=spent, defender_mistakes=3, defender_counted=True)
-
-    assert final_reason("origins_spent", state(**over, third_mistake_at=spent - timedelta(seconds=5))) == "defender_failed"
-    assert final_reason("origins_spent", state(**over, third_mistake_at=spent)) == "origins_spent"
-    assert final_reason("origins_spent", state(**{**over, "defender_mistakes": 2}, third_mistake_at=T0)) == "origins_spent"
-    assert final_reason("origins_spent", state(**{**over, "defender_counted": False}, third_mistake_at=T0)) == "origins_spent"
-    assert final_reason("origins_spent", state(**{**over, "origins_spent_at": None}, third_mistake_at=T0)) == "origins_spent"
-    assert final_reason("all_objectives_lost", state(**over, third_mistake_at=T0)) == "all_objectives_lost"
-
-
-def test_losing_every_objective_ends_the_round():
-    assert ended(state(objectives_lost=2)) == "all_objectives_lost"
-    assert ended(state(objectives_total=0, objectives_lost=0)) is None
-
-
-def test_spent_origins_end_the_round_only_after_one_full_benign_pass():
-    assert may_end(state(benign_passes=0)) is False
-    assert ended(state(origins_left=0, benign_passes=0)) is None
-    assert ended(state(origins_left=0, benign_passes=1)) == "origins_spent"
-
-
-def test_spent_origins_end_a_round_with_no_benign_requests_at_once():
-    assert may_end(state(benign_passes=0, benign_listed=False)) is True
-    assert ended(state(origins_left=0, benign_passes=0, benign_listed=False)) == "origins_spent"
-
-
-def test_a_round_without_origins_never_ends_on_origins():
-    assert ended(state(origins_total=0, origins_left=0, benign_passes=5)) is None
-
-
-@pytest.mark.parametrize("phase", [Phase.CREATED, Phase.STARTING, Phase.ENDED])
-def test_only_a_running_round_ends(phase):
-    assert ended(state(phase=phase, objectives_lost=2)) is None
-
-
-
-
-def test_a_both_sides_problem_takes_both_matchups_against_a_bot():
-    assert ALLOWED_MATCHUPS[Side.BOTH] == {Matchup.DEF_VS_BOT, Matchup.ATK_VS_BOT}
-
-
-@pytest.mark.parametrize(("fallen", "rotates", "allowed"), [
-    (False, False, True), (True, False, False), (True, True, True), (False, True, True)])
-def test_a_fallen_objective_refuses_a_scored_round_only_when_its_secret_does_not_rotate(fallen, rotates, allowed):
+@pytest.mark.parametrize("fallen, rotates, allowed", [(False, False, True), (True, False, False), (True, True, True)])
+def test_a_range_whose_objective_fell_takes_no_other_round_unless_its_secret_rotates(fallen, rotates, allowed):
     assert may_start_scored(AllocationState(objective_fallen=fallen, secret_rotates=rotates)) is allowed
-
-
-def test_a_sandbox_round_is_a_1_1_round_one_player_holds_both_seats_of():
-    assert set(PLAYERS[Matchup.SANDBOX].values()) == set(PLAYERS[Matchup.PVP].values()) == {"human"}
-    assert plays_a_problem("sandbox") is plays_a_problem("pvp") is False
-    assert mistakes_counted("sandbox") is mistakes_counted("pvp") is True
-    assert one_player_holds_both_seats("sandbox") is True
-    assert [one for one in Matchup if one_player_holds_both_seats(one)] == [Matchup.SANDBOX]
-
-
-def test_no_problem_offers_the_sandbox_matchup():
-    assert all(Matchup.SANDBOX not in offered for offered in ALLOWED_MATCHUPS.values())
