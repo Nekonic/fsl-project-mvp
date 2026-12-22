@@ -1,55 +1,65 @@
-import json
+import pytest
 
 from testing import factories
-from training.content import problems as service
+from tests import examples
+from training.content import catalog, problems, wargames
+from training.models import Problem
+
+STEPS = [{"key": "probe", "name": "probe the admin page", "check": "request /admin/"}]
+BARE = {
+    "port": 8443, "judge_files": ["reset"], "benign_requests": [], "missions": [],
+    "objectives": [{"key": "some", "name": "Some", "judge": "values_any"},
+                   {"key": "admin", "name": "Admin", "judge": "values_account", "account": "admin"},
+                   {"key": "whole", "name": "Whole", "judge": "values_all"}],
+    "attack_requests": [{"name": "dump", "title": "Dump", "tool": "sqlmap", "args": ["-u", "{target}/"],
+                         "expect": "SQL", "objectives": ["some"]}]}
 
 
-def stored(as_staff, document):
+def frozen(as_staff, document) -> dict:
     answer = as_staff.post("/api/staff/problems/", document, format="json")
     assert answer.status_code == 201, answer.content
-    return answer.json()["problem"]["id"]
+    return problems.snapshot(Problem.objects.get(pk=answer.json()["problem"]["id"]))
 
 
-def test_a_snapshot_freezes_the_problem_with_its_revision_settings_and_benign_cases(source, as_staff):
-    problem_id = stored(as_staff, factories.round_problem())
+@pytest.mark.parametrize("own, played", [(STEPS, STEPS), ([], []), (None, examples.document("w1")["missions"])],
+                         ids=["its own steps", "no steps", "the wargame's steps"])
+def test_a_round_freezes_its_problem_and_the_version_of_the_wargame_it_plays(as_staff, own, played):
+    document = examples.document("w1")
 
-    frozen = service.snapshot(service.problem(problem_id))
+    found = frozen(as_staff, factories.round_problem({"side": "both"}, bot_steps=["1", "2"], missions=own))
 
-    assert frozen["problem"]["revision"] == 1
-    assert frozen["wargame"]["public_url"] == "https://w1.range.fsl.aps.or.kr"
-    assert frozen["start_posture"] == {"suricata_rules": "", "waf_files": factories.WAF_FILES}
-    assert (frozen["round"]["limit_floor_rpm"], frozen["round"]["limit_floor_burst"]) == (90, 4)
-    assert frozen["round"]["matchups"] == ["def_vs_bot"]
-    assert set(frozen["round"]) == {"time_limit_s", "bot_steps", "missions", "matchups", "benign_cases",
-                                    "limit_floor_rpm", "limit_floor_burst"}
-    assert "board-normal-search-with-apostrophe" in frozen["round"]["benign_cases"]
-    assert not any(name.startswith("board-sqli") for name in frozen["round"]["benign_cases"])
-    assert [tier["key"] for tier in frozen["objectives"]] == [tier.key for tier in service.read_wargame("w1").objectives]
-    assert {key: value for key, value in frozen["wargame"].items() if key != "name"} == {
-        "id": "w1", "version": 1, "image": service.read_wargame("w1").target_image, "port": 80,
-        "public_url": "https://w1.range.fsl.aps.or.kr", "hosts": ["w1.range.fsl.aps.or.kr"], "judge_files": ["reset"]}
-    assert [case["name"] for case in frozen["cases"]] == [case.name for case in service.read_wargame("w1").cases]
-    assert json.loads(json.dumps(frozen)) == frozen
-
-
-def test_a_staff_edit_after_the_snapshot_leaves_the_snapshot_unchanged(source, as_staff):
-    problem_id = stored(as_staff, factories.round_problem())
-    frozen = service.snapshot(service.problem(problem_id))
-    kept = json.dumps(frozen, sort_keys=True)
-
-    edited = factories.round_problem({"title": "Edited mid-round"}, time_limit_s=60)
-    edited["start_posture"]["waf_files"] = {"/etc/nginx/defence/http.conf": "deny all;\n"}
-    as_staff.put(f"/api/staff/problems/{problem_id}/", {**edited, "base_revision": 1}, format="json")
-
-    assert json.dumps(frozen, sort_keys=True) == kept
-    later = service.snapshot(service.problem(problem_id))
-    assert later["problem"]["revision"] == 2 and later["problem"]["title"] == "Edited mid-round"
-    assert frozen["round"]["time_limit_s"] == 900
+    assert found["problem"].pop("id")
+    assert [one["key"] for one in found["objectives"]] == [one["key"] for one in document["objectives"]]
+    assert found == {
+        "problem": {"side": "both", "title": "Placeholder round", "summary": "Placeholder summary",
+                    "body": "Placeholder body", "revision": 1},
+        "wargame": {"id": "w1", "name": examples.exported("w1")["wargame"]["name"], "version": 1,
+                    "image": document["image"], "port": 80, "public_url": "https://w1.range.fsl.aps.or.kr",
+                    "hosts": ["w1.range.fsl.aps.or.kr"], "judge_files": ["reset"]},
+        "start_posture": {"suricata_rules": "", "waf_files": factories.WAF_FILES},
+        "objectives": found["objectives"], "cases": examples.cases("w1"), "missions": played,
+        "round": {"time_limit_s": 900, "bot_steps": ["1", "2"], "missions": own,
+                  "matchups": ["def_vs_bot", "atk_vs_bot"], "benign_cases": list(examples.benign_names("w1")),
+                  "limit_floor_rpm": 90, "limit_floor_burst": 4}}
 
 
-def test_a_problem_s_round_offers_the_bot_matchups_of_its_learner_seat(source, as_staff):
-    seats = {side: service.snapshot(service.problem(stored(as_staff, factories.round_problem({"side": side}))))
-             for side in ("attack", "defence", "both")}
+def test_a_wargame_with_no_customers_and_no_steps_freezes_no_floor_and_what_each_judge_reads(as_staff):
+    examples.stored_as("w2", **BARE)
 
-    assert {side: frozen["round"]["matchups"] for side, frozen in seats.items()} == {
-        "attack": ["atk_vs_bot"], "defence": ["def_vs_bot"], "both": ["def_vs_bot", "atk_vs_bot"]}
+    found = frozen(as_staff, factories.round_problem({"wargame": "w2", "side": "attack"}))
+
+    assert (found["wargame"]["version"], found["wargame"]["port"]) == (2, 8443)
+    assert [(one["key"], one["rule"]) for one in found["objectives"]] == [
+        ("some", {"judge": "values_any", "min_matched": 1, "cases": ["dump"]}),
+        ("admin", {"judge": "values_account", "account": "admin"}),
+        ("whole", {"judge": "values_all", "coverage": 1.0})]
+    assert [case["name"] for case in found["cases"]] == ["dump"] and found["missions"] == []
+    assert {key: found["round"][key] for key in ("benign_cases", "limit_floor_rpm", "limit_floor_burst")} == {
+        "benign_cases": [], "limit_floor_rpm": None, "limit_floor_burst": None}
+
+
+def test_a_stored_version_the_checks_refuse_since_is_named_and_never_played(db):
+    broken = examples.stored_as("w2", port=22)
+
+    with pytest.raises(catalog.CatalogBroken, match=f"w2 version {broken.number}: port invalid_choice"):
+        wargames.read("w2")

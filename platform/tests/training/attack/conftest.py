@@ -1,13 +1,14 @@
 from dataclasses import replace
-from datetime import timedelta
 
 import pytest
+from django.utils import timezone
 
 from cr import config
-from testing.fakerange import RU, AttackRange
+from testing.fakerange import BR, RU, US, AttackRange
 from tests import rounds
 from training.attack import actions as service
 from training.attack import origins
+from training.models import Origin, Round
 
 
 @pytest.fixture
@@ -22,28 +23,31 @@ def cloud(monkeypatch, tmp_path):
     return reached
 
 
-@pytest.fixture
-def make_round(db, cloud):
-    def made(*, phase="running", objectives=(), fill=True, floor=None):
-        found = rounds.opened(rounds.problem(objectives=objectives), phase=phase)
-        if floor is not None:
-            found.snapshot["round"]["limit_floor_rpm"] = floor
-            found.save(update_fields=["snapshot"])
-        if fill and phase == "running":
-            origins.fill_pool(found)
-        return found
-
-    return made
+def another_round():
+    found = rounds.opened(rounds.problem())
+    for place, ip in (("ru", RU), ("br", BR), ("us", US)):
+        Origin.objects.create(round=found, origin_id=place, label=place, ip=ip,
+                              worn_at=timezone.now() if ip == RU else None)
+    return found
 
 
 @pytest.fixture
-def attack_round(make_round):
-    return make_round()
+def attack_round(db, cloud):
+    another_round()
+    found = rounds.opened(rounds.problem())
+    another_round()
+    origins.fill_pool(found)
+    return found
 
 
 @pytest.fixture
 def attacker(attack_round, learner):
     return rounds.playing(attack_round, "attack", learner)
+
+
+@pytest.fixture
+def other(attacker, make_user):
+    return rounds.playing(Round.objects.first(), "attack", make_user("other"))
 
 
 @pytest.fixture
@@ -56,17 +60,9 @@ def url(found, rest: str) -> str:
     return f"/api/rounds/{found.pk}/attack/{rest}"
 
 
-def codes(answer) -> list[str]:
-    return [error["code"] for error in answer.json()["errors"]]
+@pytest.fixture
+def press(as_attacker, attacker):
+    def pressed(rest: str, body: dict | None = None, method: str = "post"):
+        return getattr(as_attacker, method)(url(attacker.round, rest), body, format="json")
 
-
-SETUP, EXCLUSIONS, AFTER, HTTP, SERVER = config.WafConfig().files
-
-
-def after_start(found, seconds: float = 1.0):
-    return found.started + timedelta(seconds=seconds)
-
-
-def deny_spent(found, *ips, seconds: float = 1.0) -> int:
-    return service.spend_by_deny(found, {HTTP: "".join(f"deny {ip};\n" for ip in ips or (RU,))},
-                                 after_start(found, seconds))
+    return pressed
