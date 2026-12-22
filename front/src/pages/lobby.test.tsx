@@ -398,8 +398,7 @@ describe("the form that makes a round", () => {
     });
 
     it("offers a learner neither the choice nor a token", async () => {
-      await made(LEARNER);
-      expect(screen.queryByText(t("lobby.player_kind.driven"))).toBeNull();
+      await made(LEARNER, () => expect(screen.queryByText(t("lobby.player_kind.driven"))).toBeNull());
       expect(text()).not.toContain("token-placeholder");
     });
   });
