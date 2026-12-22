@@ -12,11 +12,25 @@ BUFFERLESS = ('alert http any any -> any any (msg:"UNION without a buffer"; flow
 STARTING_RULES = plays.declared_rules("w1") + CUSTOMER_SEARCH + PORTED
 SETUP = plays.Setup(wargame="w1", title="Acceptance rule changes w1", side="attack", suricata_rules=STARTING_RULES)
 CUSTOMER_WAIT = 480.0
+BURST = 40
+LIMIT_REFUSED = {"429", "503"}
 
 
 def limited(rpm: int) -> dict[str, str]:
     return {plays.HTTP_CONF: f"limit_req_zone $binary_remote_addr zone=acceptance:1m rate={rpm}r/m;\n",
             plays.SITE_CONF: "limit_req zone=acceptance burst=8;\n"}
+
+
+def burst(played: plays.Played) -> list[str]:
+    ran = plays.in_shell(played, "attack", f"for i in $(seq {BURST}); do curl -s -o /dev/null -w '%{{http_code}}\\n' "
+                                           f"--max-time 20 https://{plays.site_name('w1')}/ & done; wait")
+    assert ran["ok"], ran
+    return ran["stdout"].split()
+
+
+def requests_recorded(played: plays.Played, ip: str) -> int:
+    return next((line["requests"] for line in plays.done("defence_traffic", played.defence,
+                                                         round_id=played.round)["by_origin"] if line["ip"] == ip), 0)
 
 
 @pytest.fixture(scope="module")
@@ -38,16 +52,22 @@ def changed():
         seen["waf"] = plays.tune_waf(played, base, {plays.CRS_SETUP: plays.RULE_ENGINE_ON,
                                                     plays.CRS_EXCLUSIONS: plays.SQLI_IN_SEARCH_REFUSED, **limited(600)})
         seen["blocked"], seen["served"] = plays.fired(played, SQLI), plays.sent(played, "/")
+        seen["burst"] = burst(played)
+        seen["sent"] = len([*seen["caught"], seen["blocked"], seen["served"], *seen["burst"]])
+        worn = plays.attack_seen(played)["remaining"]["origin"]["ip"]
+        seen["recorded"] = plays.eventually(lambda: requests_recorded(played, worn),
+                                            lambda count: count >= seen["sent"], plays.ALERT_WAIT)
         seen["alerts"] = plays.alerts_until(played, lambda listed: (
             plays.signatures(listed, seen["blocked"]["marker"]) >= {"SQL injection in search refused"}
             and any(alert["signature"] == "customer search caught" for alert in listed)), CUSTOMER_WAIT)
         seen["on_customers"] = [alert for alert in seen["alerts"] if alert["src_ip"] not in attack_ips]
         seen["versions"] = {engine: [version["source"] for version in plays.versions(played, engine)]
                             for engine in ("ids", "waf")}
+        seen["spent"] = (plays.attack_seen(played)["remaining"]["spent"], plays.events(played, "origin.spent"))
         yield seen
 
 
-@pytest.mark.parametrize("change,said", [("a rule Suricata cannot read", "error"),
+@pytest.mark.parametrize("change,said", [("a rule Suricata cannot read", 'error parsing signature "this is not a rule"'),
                                          ("a file nginx cannot read", "not_a_directive"),
                                          ("a rate limit below the customers' rate", "limit_req 하한보다 낮음")])
 def test_a_change_the_range_refuses_goes_live_nowhere_and_says_why(changed, change, said):
@@ -75,3 +95,10 @@ def test_the_defence_agent_s_waf_rule_refuses_the_attack_with_its_own_alert_and_
 
     assert (changed["blocked"]["status"], changed["served"]["status"]) == (403, 200)
     assert "SQL injection in search refused" in plays.signatures(changed["alerts"], marker)
+
+
+def test_a_request_limit_refuses_part_of_a_burst_and_spends_no_origin(changed):
+    assert len(changed["burst"]) == BURST and set(changed["burst"]) & LIMIT_REFUSED and "200" in changed["burst"], (
+        changed["burst"])
+    assert changed["recorded"] >= changed["sent"]
+    assert changed["spent"] == ([], [])

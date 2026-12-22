@@ -1,8 +1,11 @@
 {
-  "test_concurrent_rounds": 409,
-  "test_objectives": 0,
-  "test_origin_placement": 1,
-  "test_origins": 746,
-  "test_range_isolation": 419,
-  "test_w1_alerts": 0
+  "test_concurrent_rounds": 250,
+  "test_objectives": 570,
+  "test_origin_placement": 0,
+  "test_origins": 0,
+  "test_range_isolation": 248,
+  "test_reload_mistakes": 153,
+  "test_rule_changes": 171,
+  "test_w1_alerts": 0,
+  "test_wargame_try": 312
 }
