@@ -139,6 +139,19 @@ def test_the_starting_version_costs_nothing_however_often_it_is_reloaded(w1_roun
     assert mistaken(w1_round) == []
 
 
+@pytest.mark.parametrize("live_at, counted", [(-1, []), (1, [2]), (299, [2]), (301, [])])
+def test_a_version_counts_only_when_it_went_live_between_the_start_and_the_end(started, cyber_range, live_at, counted):
+    began = timezone.now() - timedelta(minutes=10)
+    Round.objects.filter(pk=started.pk).update(
+        phase="ended", started=began, ended=began + timedelta(minutes=5), ending_since=timezone.now())
+    cyber_range.gateway.snapshot_at = began.timestamp() + live_at - 1
+    cyber_range.gateway.edited(HTTP, DENY, reloaded=True)
+
+    lifecycle.terminal_reloads(current(started))
+
+    assert [one.version for one in service.versions(started, "waf")] == [1, 2] and mistaken(started) == counted
+
+
 def test_the_files_put_back_are_no_version_and_the_failed_ones_reloaded_again_are_a_mistake_of_their_own(
         started, cyber_range):
     reloaded(started, cyber_range, HTTP, DENY)

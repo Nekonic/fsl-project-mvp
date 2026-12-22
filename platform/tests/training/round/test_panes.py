@@ -67,8 +67,9 @@ def test_each_player_s_site_pane_keeps_its_own_cookies_and_lists_its_own_pages(b
     browser.force_authenticate(beside.players.get(side="attack").user)
     browser.get(site(beside, host="w2.range.fsl.aps.or.kr"))
     browser.force_authenticate(other)
+    browser.cookies["cr_session"] = "platform-session"
     for path in ("posts/1/?q=%EB%AA%A8%EC%9D%98+%ED%95%B4%ED%82%B9", "static/bootstrap.css", "search/?q=hello"):
-        browser.get(site(running, path))
+        returned = browser.get(site(running, path))
     pages = listed(browser, running)
     since = listed(browser, running, after=pages[0]["id"])
     browser.force_authenticate(learner)
@@ -77,6 +78,8 @@ def test_each_player_s_site_pane_keeps_its_own_cookies_and_lists_its_own_pages(b
 
     carried = ["sessionid=attacker" in sent.text for sent in slot.box.matching(HOST)]
     assert carried == [False, True, True] and not any("gone=" in sent.text for sent in slot.box.matching(HOST))
+    assert not slot.box.matching("platform-session"), "the target is the attacker's, so it is given no platform session"
+    assert "Set-Cookie" not in returned.headers
     assert "sessionid" not in slot.customers.matching(running.allocation.browse_marker)[-1].text
     assert [(one["method"], one["url"], one["status"]) for one in pages] == [
         ("GET", f"https://{HOST}/posts/1/?q=모의 해킹", 200), ("GET", f"https://{HOST}/search/?q=hello", 200)]

@@ -139,6 +139,12 @@ def test_staff_search_every_space_from_its_first_log(browser, w1_round, staff, s
     assert sent == [("POST", f"http://kibana:5601{OTHER}{SEARCHED}", asked)]
 
 
+def test_a_defender_reads_no_logs_once_its_round_has_ended(as_defender, w1_round, sent):
+    Round.objects.filter(pk=w1_round.pk).update(phase="ended", ended=w1_round.started)
+
+    assert gated(as_defender, OWN + SEARCHED, SEARCH).status_code == 403 and sent == []
+
+
 def test_an_attacker_and_a_signed_out_caller_reach_no_logs(browser, w1_round, make_user, sent):
     refused(gated(browser, OWN + SEARCHED, SEARCH), 401, "not_signed_in")
 

@@ -4,6 +4,7 @@ from cr.config import BoxConfig
 from sandbox import customers
 from sandbox.runner import Node, Segment, Shape
 from testing.fakes import FakeRunner, ip_stubbed
+from tests.shimmed import Host
 
 ADDRESSES = ["103.152.220.77", "66.249.64.3"]
 
@@ -56,12 +57,15 @@ def test_a_plan_is_in_place_before_the_customers_program_is_started_or_told_to_r
     assert sent.argv[3].index(f"mv {customers.PLAN}.new {customers.PLAN}") < sent.argv[3].index(action)
 
 
-def test_stopping_takes_the_plan_away_so_a_box_that_restarts_sends_no_customer():
+def test_stopping_takes_the_plan_away_so_a_box_that_restarts_sends_no_customer(tmp_path):
+    host = Host(tmp_path, systemctl='echo "$*" >> "$ROOT/log"')
+    plan = host.write(customers.PLAN, "{}")
     box = FakeRunner()
 
     customers.stop(box)
 
-    assert box.sent[0].argv[3] == f"rm -f {customers.PLAN}; systemctl stop {customers.SERVICE}"
+    assert host.run(box.sent[0].argv[3]).returncode == 0
+    assert host.log() == [f"stop {customers.SERVICE}"] and not plan.exists()
 
 
 def test_records_are_read_between_the_markers_and_a_cut_reply_is_refused():
