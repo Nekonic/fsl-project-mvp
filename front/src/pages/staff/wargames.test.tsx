@@ -194,7 +194,7 @@ describe("the wargame list on the left", () => {
     expect(listed(root, "Second round").textContent).toBe(`Second round${t("staff.unpublished")}`);
     expect(groups.map((group) => group.querySelector(".list-group a")?.getAttribute("href")))
       .toEqual(["w1", "w2", "w10"].map((id) => `/staff/wargames/${id}?tab=problems&problem=new`));
-    expect(actionsOf(root)).toEqual([t("col.wargame"), t("staff.import"), t("staff.wargames.new")]);
+    expect(actionsOf(root)).toEqual([t("staff.import"), t("staff.wargames.new")]);
     expect(root.textContent).toContain(t("staff.ready.title"));
   });
 
@@ -221,6 +221,7 @@ describe("the wargame list on the left", () => {
     const list = () => [...root.querySelectorAll(".card:not(.is-beside)")].find((card) => card.querySelector(":scope > .pick-actions"))!;
     await vi.waitFor(() => expect([...list().querySelectorAll(".pick-title")].map((title) => title.textContent)).toEqual(["First round", "Second round"]));
     expect(actionsOf(list())).toEqual([t("staff.import"), t("staff.problems.new")]);
+    expect(actionsOf(root.querySelector(".is-beside")!)).toEqual([t("col.wargame"), t("staff.import"), t("staff.wargames.new")]);
   });
 });
 
