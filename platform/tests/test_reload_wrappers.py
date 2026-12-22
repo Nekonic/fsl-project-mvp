@@ -48,8 +48,9 @@ class Waf(Host):
         self.write("shadow", "root:hash\n")
         self.config = replace(WAF, files=tuple(str(self.at(path)) for path in WAF.files), **{
             name: str(self.at(getattr(WAF, name))) for name in ("passed", "asked", "answers")})
-        self.master = subprocess.Popen(["sh", "-c", 'trap "sleep 60 &" HUP; sleep 60 & while :; do wait; done'],
-                                       start_new_session=True)
+        self.master = subprocess.Popen(
+            ["env", "--default-signal=HUP", "sh", "-c", 'trap "sleep 60 &" HUP; sleep 60 & while :; do wait; done'],
+            start_new_session=True)
         self.write("run/nginx.pid", str(self.master.pid))
         self.lay(FIRST)
 
