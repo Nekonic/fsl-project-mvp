@@ -21243,15 +21243,17 @@ and `bin/acceptance` was not run.
 
 ## 2026-12-22 — What the first live rounds on the renewed token showed (user-orders #262)
 
-The attack Agent played round 2025 on w1 against a human defender on the renewed token (step 1, Haiku 5.5). It called only
-tools that exist, met no refusal, kept its pace, took all three objectives with the declared sqlmap case and stopped at
-the end. Four things were wrong around it.
+The attack Agent played round 2025 on w1 and the defence Agent round 2026 on w2, each against a person's seat, on the
+renewed token (step 1, Haiku 5.5). Both called only tools that exist, met no safeguard refusal and stopped at the end. The
+attack Agent took all three objectives with the declared sqlmap case. The defence Agent wrote one WAF version, which
+refused both later sends of the attack it was for and no customer in 1,023 requests. These things were wrong.
 
 **The event stream of a side fell silent while the other side was busy.** `stream.followed` sent its keep-alive only
 when nothing in the round had changed for 30 s. An alert wakes the attack side's stream too, and that side may not see
 `alert.seen`, so during sqlmap nothing was sent, the launcher's 75 s read timeout fired and it reconnected, every 78 s
-(`cr-bots`: "the round's event stream broke", 02:44:12 and 02:45:30 UTC). The keep-alive now counts from the last thing
-sent.
+(`cr-bots`: "the round's event stream broke", 02:44:12 and 02:45:30 UTC). The defence Agent's stream broke five times in
+a quieter round: every notice that customer requests were done (`notices.requests_done`) wakes the streams as well. The
+keep-alive now counts from the last thing sent.
 
 **A read of the alerts wrote each new IDS alert again, alone.** `joined_later` gives an alert the marker and the client
 address of its HTTP record when the two are read apart. It also updated every alert that already had both, one statement
@@ -21265,5 +21267,12 @@ and the Agent writes English: 0 of its 23 notes were in the log, and 57 of 1,421
 log is for no screen (2026-12-21, user-orders #258), so it now keeps every note as written, of every kind, and
 `domain/notes.py` is deleted. Records already kept stay as they are.
 
-**The attack prompt still said the result records whether the defence "detected and answered" an attack.** It says
-detected only.
+**The prompts.** The attack prompt still said the result records whether the defence "detected and answered" an attack; it
+says detected only. The defence Agent changed nothing in the last 9 min 55 s, although it was reading alerts of an attack
+that still worked and one objective was still kept; its closing says "The objective had already fallen, so this did not
+affect the score." `defender.md` now says to defend until the round ends. It lost 3 min 14 s to `sudo tee`, which analyst
+may not run; the prompt now says the files need no `sudo`. `claude_code.md` said not to end the run where `defender.md`
+says to end the turn; it now says these are two things.
+
+**The result page called every 403 that no rule caused "deny로 막힘".** The round had no `deny`, only `return 403`. The
+column is now "nginx 403으로 막힘".

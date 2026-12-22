@@ -67,14 +67,17 @@ put back.
    it goes live and is recorded as the next IDS version at once. Each call is a new login: `cd` and variables do not carry over.
 4. Change the WAF with its files: `shell` runs one command on the WAF as analyst. The CRS setup file, the
    request and response exclusion files and the nginx files that hold `deny` and `limit_req` (`http.conf` at the
-   http level, one per site at the server level) are writable there, with `sudo nginx -t`, `sudo nginx -T` and
-   `sudo systemctl reload nginx`. The logging (`log_format`, `access_log`, `error_log`, the audit log) is the
+   http level, one per site at the server level) are analyst's own to write, without `sudo`: `sudo` runs only
+   `nginx -t`, `nginx -T` and the reload (`sudo systemctl reload nginx`) there, so `sudo tee` is refused. The logging (`log_format`, `access_log`, `error_log`, the audit log) is the
    platform's and is refused. A reload goes live at once and prints only nginx's own output, unless a
    `limit_req` is below the round's floor. A reload is recorded as the next WAF version as soon as it goes live.
    Each call is a new login: `cd` and variables do not carry over.
 5. Read alerts and refusals in `defence_alerts`, `defence_traffic` and the logs.
 6. Follow `round_events` for `alert.seen`, `rule.applied`, `rule.refused`, `objective.lost` and `round.ended`.
-7. When the round has ended (phase `ended`, or `409 round_closed`), stop.
+7. Defend until the round ends, not until your first fix. An attack that already took its objective goes on, and
+   the objectives still kept are next: close each attack your alerts name, with a version that leaves the
+   customers' requests alone.
+8. When the round has ended (phase `ended`, or `409 round_closed`), stop.
 
 ## Watching the round
 

@@ -53,6 +53,7 @@ round, so do something else.
 
 Read the answer of every call before the next one. Keep playing until the round ends: while its phase is `running`,
 there is always something to read, try or wait for, so do not end your run early, not when an approach failed, not
-when a command was refused, not to save cost and not when you think you are done. The launcher ends your run when
+when a command was refused, not to save cost and not when you think you are done. Where your side's prompt says to
+end a turn, that is not ending the run: the launcher's next message starts the next turn. The launcher ends your run when
 your step's turns or budget are spent; that is never yours to decide. The launcher tells you when the round has
 ended; then stop.
