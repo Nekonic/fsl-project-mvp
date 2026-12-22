@@ -148,11 +148,17 @@ describe("the console's header", () => {
     await bar(left(3));
   });
 
-  it("of a round another player is starting counts the seconds since the start", async () => {
+  it("of a round another player is starting counts the seconds since the start, and from the new start after a refused one", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    serveRound({ round: { phase: "starting", starting_since: secondsFromNow(-12), started: null, ends_at: null } });
+    const { round } = serveRound({ round: { phase: "starting", starting_since: secondsFromNow(-12), started: null, ends_at: null, operated: false } });
     openConsole("defence");
     await bar(t("lobby.starting_elapsed", { seconds: 12 }));
+    Object.assign(round, { phase: "created", starting_since: null });
+    sendToRound(ROUND, { id: 1, kind: "round.start_refused" });
+    await waitFor(() => expect(document.querySelector(".roundbar")?.textContent).not.toContain(t("lobby.starting_elapsed", { seconds: 12 })));
+    Object.assign(round, { phase: "starting", starting_since: secondsFromNow(-2) });
+    sendToRound(ROUND, { id: 2, kind: "round.starting" });
+    await bar(t("lobby.starting_elapsed", { seconds: 2 }));
   });
 
   it("of a range that was returned says only that, with no chances, no error and no pane", async () => {

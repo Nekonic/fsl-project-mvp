@@ -115,49 +115,30 @@ function endFact(reason: string): Array<{ label: string; value: string }> {
   return said ? [{ label: "", value: said }] : [];
 }
 
-function startingSeconds(since: string | number, now: number): number {
-  const from = typeof since === "number" ? since : Date.parse(since);
-  return Math.max(0, Math.floor((now - from) / 1000));
-}
-
 const pressedAt = new Map<number, number>();
-const mostShown = new Map<number, number>();
 
 export function notePressed(round: number): void {
-  if (pressedAt.has(round)) return;
-  pressedAt.set(round, serverNow());
-  mostShown.delete(round);
+  if (!pressedAt.has(round)) pressedAt.set(round, serverNow());
 }
 
 export function forgetPressed(round: number): void {
   pressedAt.delete(round);
-  mostShown.delete(round);
 }
 
 export function forgetRoundReads(): void {
   allocationsRead.clear();
   roundsRead.clear();
   pressedAt.clear();
-  mostShown.clear();
 }
 
-function startingFrom(round: number, since?: string | null): number | null {
-  const told = since ? Date.parse(since) : Number.NaN;
-  const known = [told, pressedAt.get(round) ?? Number.NaN].filter((value) => !Number.isNaN(value));
-  return known.length ? Math.min(...known) : null;
-}
-
-function shownStartingSeconds(round: number, since: string | null | undefined, now: number): number {
-  const from = startingFrom(round, since);
-  const counted = from === null ? 0 : startingSeconds(from, now);
-  const shown = Math.max(counted, mostShown.get(round) ?? 0);
-  mostShown.set(round, shown);
-  return shown;
+function startingSeconds(round: number, since: string | null | undefined, now: number): number {
+  const from = Math.min(since ? Date.parse(since) : now, pressedAt.get(round) ?? now);
+  return Math.max(0, Math.floor((now - from) / 1000));
 }
 
 export function StartingFor({ round, since }: { round: number; since?: string | null }) {
   const now = useServerNow(true, ELAPSED_TICK_MS);
-  return <Text small>{t("lobby.starting_elapsed", { seconds: shownStartingSeconds(round, since, now) })}</Text>;
+  return <Text small>{t("lobby.starting_elapsed", { seconds: startingSeconds(round, since, now) })}</Text>;
 }
 
 export interface RoundHeaderProps {
