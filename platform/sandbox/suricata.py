@@ -13,6 +13,7 @@ from pathlib import PurePosixPath
 
 from cr.config import SensorConfig
 from cr.errors import EngineRefused, FieldError, Unavailable
+from domain.ids_rules import rules_in
 
 MARKER_HEADER = "x-request-id"
 CHECK_SCRATCH = "/tmp/cr-rule-check"
@@ -95,22 +96,6 @@ def checked(text: str, sensor, config: SensorConfig) -> list[RuleError]:
         return []
     output = ran.output.replace(candidate, config.rules)
     return parsed_errors(output) or [RuleError(line=None, message=output.strip()[-500:])]
-
-
-def rules_in(text: str) -> list[tuple[int, str]]:
-    found, start, parts = [], 0, []
-    for number, line in enumerate(text.splitlines(), start=1):
-        if not parts:
-            start = number
-        kept = line.rstrip()
-        if kept.endswith("\\") and (parts or not kept.lstrip().startswith("#")):
-            parts.append(kept[:-1])
-            continue
-        found.append((start, "".join(parts) + line))
-        parts = []
-    if parts:
-        found.append((start, "".join(parts)))
-    return found
 
 
 def refusals(text: str) -> list[RuleError]:

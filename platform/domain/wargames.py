@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 
+from domain.ids_rules import malformed_at
 from domain.missions import KEY, step_errors
 from domain.types import FieldError
 
@@ -30,7 +31,6 @@ ANSWERED_BELOW = 400
 BENIGN, ATTACK = "benign", "attack"
 TRIED_KINDS = (BENIGN, ATTACK)
 TRIED_NAME = "tried"
-RULE_ACTIONS = ("alert", "pass", "drop", "reject", "rejectsrc", "rejectdst", "rejectboth")
 EXPECT_MAX = 200
 TOOL_MAX = 32
 BOX_TOOLS = ("curl", "dirb", "ffuf", "gobuster", "hydra", "nikto", "nmap", "sqlmap", "whatweb")
@@ -116,11 +116,8 @@ def judge_file_errors(given: object, at: str) -> list[FieldError]:
 def ids_rule_errors(given: object, path: str) -> list[FieldError]:
     if not isinstance(given, str):
         return [FieldError(path, "not_a_text")]
-    for number, line in enumerate(given.splitlines(), start=1):
-        kept = line.strip()
-        if kept and not kept.startswith("#") and kept.split(None, 1)[0] not in RULE_ACTIONS:
-            return [FieldError(path, "invalid", (("line", number),))]
-    return []
+    line = malformed_at(given)
+    return [] if line is None else [FieldError(path, "invalid", (("line", line),))]
 
 
 def objective_keys(doc: Mapping) -> set[str]:

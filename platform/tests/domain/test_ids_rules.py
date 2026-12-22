@@ -1,0 +1,39 @@
+import pytest
+
+from domain.wargames import ids_rule_errors
+
+GOOD = 'alert http $EXTERNAL_NET any -> $HOME_NET any (msg:"probe"; content:"x"; sid:9000001; rev:1;)'
+HEADER = "alert tcp any any -> any any"
+
+
+@pytest.mark.parametrize("rule", [
+    GOOD,
+    f"{HEADER} (sid:1;)",
+    r'alert http any any -> any any (msg:"a semicolon\; a quote\" and a backslash\\"; pcre:"/(\x27[\s+]*|\))/i"; nocase; sid: 2 ; )',
+    'drop tcp ![10.0.0.0/8, 192.168.0.0/16] [80, 81:90] <> [$HOME_NET, ![10.1.1.1, 10.1.1.2]] !22 (content:!"x"; sid:3;)',
+    'alert http1:request_line any any => any any (http.uri; content:"/a"; http.stat_code; content:"200"; sid:4;)',
+])
+def test_a_rule_in_the_form_suricata_documents_is_kept(rule):
+    assert ids_rule_errors(f"# note\n\n{rule}\n", "ids_rules") == []
+
+
+@pytest.mark.parametrize("rule", [
+    GOOD.removesuffix(")"),
+    GOOD.replace("rev:1;", "rev:1"),
+    GOOD.replace('content:"x";', 'content:"x"'),
+    GOOD.replace("sid:9000001;", "sid:9000001"),
+    GOOD.replace('content:"x"', 'content:"x'),
+    GOOD.replace('"probe"', '"probe; again"'),
+    GOOD.replace(" sid:9000001;", ""),
+    GOOD.replace("9000001", "many"),
+    GOOD.replace("->", "<-"),
+    GOOD.replace(" any (", " ("),
+    GOOD.replace("alert", "alret"),
+    HEADER,
+])
+def test_a_rule_out_of_that_form_is_refused_at_the_line_it_starts_on(rule):
+    text = f'# note\nalert tcp any any -> any any (msg:"over two \\\nlines"; sid:1;)\n{rule}\n{GOOD}\n'
+
+    [error] = ids_rule_errors(text, "ids_rules")
+
+    assert (error.path, error.code, error.params) == ("ids_rules", "invalid", (("line", 4),))
