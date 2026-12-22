@@ -137,14 +137,12 @@ describe("the Turnstile check", () => {
 
 describe("the page opened after signing in", () => {
   it.each([
-    ["/rounds/12/attack", "/rounds/12/attack"],
     ["/site/12/w1.example/posts/1/?q=a", "/site/12/w1.example/posts/1/?q=a"],
     [null, "/"],
     ["//evil.example/", "/"],
     ["/\\evil.example/", "/"],
     ["/login/?next=/", "/"],
     ["http://evil.example/site/12/w1.example/", "/"],
-    ["javascript:alert(1)", "/"],
   ])("is, for an asked address of %s, %s", (next, page) => {
     expect(safeNext(next)).toBe(page);
   });

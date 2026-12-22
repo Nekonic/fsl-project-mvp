@@ -65,6 +65,15 @@ function later<T>() {
 }
 
 describe("a range", () => {
+  it("is read anew when its page is opened again while the read of the page before is still out", async () => {
+    const READ = "GET /api/allocations/70/";
+    const { calls, page } = openRange({ answers: { [READ]: () => new Promise(() => undefined) } });
+    await vi.waitFor(() => expect(calls).toContain(READ));
+    page.unmount();
+    openRange();
+    expect(await screen.findByText("w1", { selector: "h1" })).toBeTruthy();
+  });
+
   it("is held while its page is open, and no longer once the page is left", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const { calls, page } = openRange();
