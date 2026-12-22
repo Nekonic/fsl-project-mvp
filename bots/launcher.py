@@ -84,6 +84,7 @@ SIGNED_OUT = re.compile(r"authenticat|oauth token|\b401\b|api key", re.IGNORECAS
 TIMED_OUT = "timed_out"
 CRASHED = "crashed"
 FAILED_RUN = "error"
+REFUSED_RUN = "refused"
 OUT_OF_TURNS = "error_max_turns"
 OUT_OF_BUDGET = "error_max_budget_usd"
 WATCHED_SIDES = frozenset({"defence"})
@@ -273,6 +274,8 @@ class Transcript:
             exit_reason = TIMED_OUT
         elif self.ended_by:
             exit_reason = self.ended_by
+        elif self.poisoned:
+            exit_reason = REFUSED_RUN
         elif result.get("is_error") and result.get("subtype") not in (OUT_OF_TURNS, OUT_OF_BUDGET):
             exit_reason = FAILED_RUN
         else:

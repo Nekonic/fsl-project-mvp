@@ -524,7 +524,8 @@ def end_round(found: Round, reason: str, by=None, marked: bool = False) -> Round
 
 
 def bot_failed(found: Round) -> bool:
-    return any(run.status == bot_runs.FAILED for run in bot_runs.runs_of(found))
+    return any(run.status == bot_runs.FAILED and run.exit in bot_runs.ROUND_FAILING_EXITS
+               for run in bot_runs.runs_of(found))
 
 
 def end_if_bot_failed(found: Round) -> Round:
@@ -547,7 +548,8 @@ def end_if_bot_failed(found: Round) -> Round:
 
 
 def end_rounds_whose_bot_failed() -> list[int]:
-    failed = Round.objects.filter(phase=RUNNING, players__bot_runs__status=bot_runs.FAILED).distinct()
+    failed = Round.objects.filter(phase=RUNNING, players__bot_runs__status=bot_runs.FAILED,
+                                  players__bot_runs__exit__in=bot_runs.ROUND_FAILING_EXITS).distinct()
     return [end_if_bot_failed(found).pk for found in failed.select_related("allocation")]
 
 

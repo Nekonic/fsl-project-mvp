@@ -25,6 +25,7 @@ ERROR_NOTE = "error"
 ROUND_ENDED = "round_ended"
 ROUND_END_EXITS = (ROUND_ENDED, *END_REASONS)
 FAILED_EXITS = frozenset({"launcher_restarted", "crashed", "error", "timed_out"})
+ROUND_FAILING_EXITS = FAILED_EXITS - {"timed_out"}
 NOTE_TEXT_MAX = 2000
 EARLY_END_GRACE_S = 60
 CLOSING_WAIT = timedelta(seconds=660)

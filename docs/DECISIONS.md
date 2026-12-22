@@ -13,7 +13,7 @@ in the same commit. Below it the entries are append-only, newest last.
 
 - The score is two facts per objective: lost and detected. Lost is the target's own judge files alone (`judge_files`: `/opt/range/reset` sets the values taken loot must exactly match at every round start, `/opt/range/check` prints the objectives lost with time and evidence; run on the target as root with no input inside 120 s, only when root owns the file and no one else may write it; each objective falls by its one judge, `values_any`, `values_account`, `values_all` or `check`; output outside the contract, its own 120 s `timeout` included, is `ground_truth_unavailable` and loses nothing, while a fault on the way keeps `range_unavailable` or `range_drifted`; the platform reads no target database itself), never the platform's belief about an attack. A wargame whose judge files include `reset` can start another scored round after a loss; one judged only by `check` refuses one. (2026-11-19, 2026-11-30, 2026-12-09, 2026-12-20, 2026-12-21)
 - A looted objective falls at the end of the earliest attack request or tool run whose answer the platform kept and that held the submitted values (`timed_by: answer`; a run ends with its last request the WAF let through, one still going at the submission with no such request read ends at the submission, `submission`), else at the end of the last action the WAF did not refuse with a 403, 429 or 503 among the declared cases that name the objective (the case's `objectives`, the tier's `cases` in the round snapshot), and with none of them before the submission the last such action of any kind, a human attacker's kali requests carrying no case (`action`), else at the submission (`submission`); the submission times it from the store, the judge again with the requests in the edge's record; the submission time is kept apart (`submitted_at`). An objective the target's `check` judges falls at its transaction's commit time, to the microsecond; a change committed after the round's end time (the moment the end was asked, before the attacker is cut off) is stored at that end time, by a read already running when the end was asked too, and one more than 100 ms past the time limit is dropped. Every "before it fell" reads the fall. (2026-11-29, 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-21)
-- The result lists the lost objectives, then the kept ones, in the order the wargame's document writes them (`objectives`), with no difficulty, no sum and no per-case TP/FP/FN/TN; each lost objective carries detection O/X and no response mark: a WAF that stopped the attack before it took the objective shows as the objective kept. (2026-11-29, 2026-12-03, 2026-12-08, 2026-12-10, 2026-12-21)
+- The result lists the lost objectives, then the kept ones, in the order the wargame's document writes them (`objectives`), with no difficulty, no sum and no per-case TP/FP/FN/TN; each lost objective carries detection O/X and no response mark: a WAF that stopped the attack before it took the objective shows as the objective kept. A `bot_failed` round shows neither list and no marks, only that its opponent Agent stopped (2026-12-22). (2026-11-29, 2026-12-03, 2026-12-08, 2026-12-10, 2026-12-21)
 - An objective's attack actions are one set for the whole round: every action from one of the round's attacker origins that started before it fell; for a loot loss at or before the fall with no clock slack, plus the action that set the fall (`timed_marker`), for a `check` loss within 200 ms (`CHECK_SLACK`, twice `CLOCK_SKEW`) after the change, since the target and the infra that stamps an origin request may each sit 100 ms off the platform the other way; the one place the target's clock meets the platform's. A customer's benign request is never one. The attributed action is the one that set the fall, else the latest the WAF did not refuse (an action is refused when every request of it the edge's record holds, or with none its own status, is a 403, 429 or 503). (2026-12-12, 2026-12-13, 2026-12-21, 2026-12-22)
 - Detection O: an attack action drew an alert that survives `expect`, an IDS alert on a request the WAF then refused included. An alert survives `expect` when its signature drew no benign request and, where the action names an `expect`, mentions it, so a free action detects only by an alert no benign request drew; the edge's record of a 403 the WAF made itself (a `deny`) is no alert and stays in the alert list, while nginx's own 400 for a request it could not parse is one. (2026-11-16, 2026-12-11, 2026-12-12, 2026-12-13)
 - An objective lost under the three-mistakes rule is a penalty loss: recorded apart, no attack actions, no detection mark, with no weight. (2026-12-03, 2026-12-08, 2026-12-21)
@@ -63,7 +63,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The attack prompt names no wargame: it tells the round's objectives as `attack_state` gives them, taken values going to `attack_loot` when `takes_loot` is true and a change to the target's data counting when it is made, with nothing to submit. (2026-12-15)
 - A round with a launched bot does not start while the bot runs at once (`CR_BOT_RUNS_MAX`, the launcher's bounds) are held: the start answers `409 bot_runs_full` and nothing of the round starts. (2026-12-15)
 - A bot's own messages (its text, calls and refusals) and its closing are kept in the store and shown on no screen. (2026-12-03, 2026-12-20)
-- A round whose bot run fails ends at once as `bot_failed` (상대 Agent 멈춤): the run fails when the launcher reports `error`, `crashed` or `timed_out` while the round runs, or when a launcher restart stops the run it held (`launcher_restarted`). The launcher stops a run as `error` at the first turn that fails to authenticate (a cause naming authentication, an OAuth token, a 401 or an API key) or at the third failed turn in a row; a safeguard stop is not a failed turn. The result page and the record say "상대 Agent가 멈춰 라운드를 끝냈습니다." and show no 탈취 and 탐지 marks; the round is still judged and its record keeps the failed run's error lines (`debrief.bots[].errors`). A run that ends on its own (`success`, out of turns or budget) leaves the round running as before. (2026-12-22)
+- A round whose bot run fails ends at once as `bot_failed` (상대 Agent 멈춤): the run fails when the launcher reports `error` or `crashed` while the round runs, or when a launcher restart stops the run it held (`launcher_restarted`). The launcher stops a run as `error` at the first turn that fails to authenticate (a cause naming authentication, an OAuth token, a 401 or an API key) or at the third failed turn in a row; a safeguard stop is not a failed turn. The result page and the record say "상대 Agent가 멈춰 라운드가 끝났습니다." and show no 탈취 and 탐지 marks; the round is still judged and its record keeps the failed run's error lines (`debrief.bots[].errors`). A run that ends on its own (`success`, out of turns or budget, the launcher's run cap `timed_out`, or `refused` after a safeguard stopped its last session) leaves the round running as before. (2026-12-22)
 - After a safeguard stop the bot's session is replaced by a fresh one, whether or not that session carried on, at most three times a run; a bot refused in every session gets no more messages and the round runs to its end. (2026-12-03)
 - Kali's command record: auditd records every program of the learner's sessions except each shell's own start-up and ships it off the box at once; a shell that does not mark its prompt shows as `commands.unmarked`; a process is a boot, a session and a pid. The commands enter no score. (2026-12-01) kali's rsyslog reads auditd's own `audit.log` with `imfile`; auditd's syslog plugin is off. (2026-12-20)
 - A learner's own PC reaches the range only through the round's kali, by the account's WireGuard profile or by the SSH config the access page shows (a jump through the platform to kali with a SOCKS forward), and that traffic leaves under kali's current origin. (2026-11-24)
@@ -20914,9 +20914,10 @@ platform never had.
 **Now.** Over the same ssh call `bin/facts` reads the environment of the running `cr-platform` container with
 `sudo -n docker inspect` (as `bin/platform-rebuild` runs docker there), filters it on the VM to the four names, so no
 other variable leaves the VM, and prints each as `NAME=value (cr-platform)`. When the container cannot be read
-(stopped, or `sudo` asks for a password) it prints `unknown (the cr-platform container's environment was not read)`
-instead of claiming that none is set. The env files are no longer read: whatever they set that reaches the platform
-is in the container's environment, from the container's last start.
+(no such container, or `sudo` asks for a password) it prints `unknown (the cr-platform container's environment was not read)`
+instead of claiming that none is set. A stopped container is still read: `docker inspect` gives its settings, the
+ones it started with and starts with again, under the same `(cr-platform)` label. The env files are no longer read:
+whatever they set that reaches the platform is in the container's environment, from the container's last start.
 
 **Tests.** Failing first, in `platform/tests/test_guardrails.py`, each running the remote command in a local `sh` with
 `git` and `sudo` stand-ins: `test_facts_reads_the_settings_from_the_running_platform_container_where_compose_sets_them`
@@ -20957,16 +20958,21 @@ round whose bot stopped, so even a run reported `error` while its round ran left
 **Now.** The launcher notes each failed turn (`is_error` result that is not out of turns or budget and not a
 safeguard stop) as an `error` note with its cause, and stops the run as `error` at the first that fails to
 authenticate or at the third in a row; a turn that works starts the count again, so one passing API error ends
-nothing. When a run's finish says `error`, `crashed` or `timed_out` while its round runs, or a launcher restart fails
+nothing. When a run's finish says `error` or `crashed` while its round runs, or a launcher restart fails
 the run it held, the platform ends the round at once with the new end reason `bot_failed` (migration `training/0039`
 adds it, and the `error` note kind). With the reads in the background the finish answers once the round is marked
 ending, as a forfeit does. The round header says 상대 Agent 멈춤; the result page and the record say "상대 Agent가 멈춰
-라운드를 끝냈습니다." in place of the score tables, since marks from a round nobody attacked or defended would read
+라운드가 끝났습니다." in place of the score tables, since marks from a round nobody attacked or defended would read
 as a result. The judge still runs and the record is kept, with the failed run's distinct error lines in its
 `debrief.bots[].errors`. The safeguard rule above is unchanged: a bot refused in every session still leaves the round
-running to its end, as the refusal is the model's answer, not a failure to run.
+running to its end, as the refusal is the model's answer, not a failure to run: once the restarts are spent, a run
+whose last session a safeguard stopped finishes as `refused`, not `error` as it did before, so its round runs on.
+The launcher's run cap (`CR_BOT_RUN_SECONDS`, 7200 s by default) also leaves the round running: a run stopped there
+is still `failed` with `timed_out`, but the cap is a limit like the turns and the budget, and a problem with no time
+limit or one past 2 hours would otherwise end as `bot_failed` with no marks (review of the branch, 2026-12-22).
 
 **Tests.** Failing first: in `platform/tests/test_bots.py`,
+`test_a_run_whose_last_session_a_safeguard_stopped_finishes_as_refused_and_not_as_a_failed_run`,
 `test_a_turn_that_fails_to_authenticate_stops_the_run_at_once_as_an_error_with_its_cause_in_the_notes` and
 `test_three_failed_turns_in_a_row_stop_the_run_and_a_turn_that_worked_starts_the_count_again` (with
 `test_turns_a_safeguard_stopped_are_refusals_and_never_stop_the_run_as_failed` and
@@ -20974,7 +20980,8 @@ running to its end, as the refusal is the model's answer, not a failure to run.
 in `platform/tests/training/round/test_bot_runs.py`,
 `test_a_run_that_failed_while_its_round_ran_ends_the_round_at_once_as_its_bot_failed` (one case per exit) and
 `test_a_launcher_restart_that_fails_the_run_it_held_ends_that_round_at_once_as_its_bot_failed`, with
-`test_a_run_that_finished_on_its_own_while_its_round_ran_leaves_the_round_running` and
+`test_a_run_that_finished_on_its_own_while_its_round_ran_leaves_the_round_running` (with `refused` and `timed_out`
+among its cases) and
 `test_a_run_that_fails_after_its_round_ended_leaves_the_round_its_own_end_reason` for a working Agent;
 `test_debrief.py`'s `test_a_failed_bot_run_s_line_keeps_its_error_lines_once_each_and_a_run_that_did_not_fail_keeps_none`;
 and in the front, the result page, the record page and the round header cases for `bot_failed`.
@@ -21090,11 +21097,13 @@ stored counts saying more than the pool keeps. `docs/STATE.md` held it as "Left 
 wargame gets its count. A count is stored from the wargame's creation (1 by default) but counts only once a version
 passes, so the place is the first pass: when a check passes the first version of a wargame
 (`wargames.first_to_pass`, read before the pass is stored), `allocation.within_the_slots` cuts its count to the room
-left under `most_kept_ready` by the other wargames, so a default of 1 stays 1 while there is room and becomes 0
-otherwise; staff raise it on 워게임 관리 once there is room, and the raise stays refused past the cap as before. A
+left under `most_kept_ready` by the other wargames (a count staff set above 1 before the first pass is cut to that
+room, whatever it is, so a default of 1 stays 1 while there is room and becomes 0 otherwise); staff raise it on 워게임 관리 once there is room, and the raise stays refused past the cap as before. A
 later version's pass leaves the count alone. If the slots cannot be read at that moment the count is kept and an
 exception line logged. This answers "which wargames keep a range when they outnumber the slots": they never outnumber
-the cap, since every count past it is 0. The fill is unchanged. A cap that shrinks later (fewer slots from
+the cap, since every count past it is 0. The cut takes no lock, as `keep_ready` takes none, so two first passes
+stored at the same moment can each see the other's room and both keep their count; with one staff member checking
+at a time this is left as it is. The fill is unchanged. A cap that shrinks later (fewer slots from
 `compute.max_ranges` or Nova's limits) does not cut counts already given; the counts the staff set stay as set.
 
 **Tests.** Failing first, in `platform/tests/training/round/test_ready_ranges.py`:

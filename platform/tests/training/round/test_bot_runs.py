@@ -93,7 +93,7 @@ def finish(client, run, exit_reason, **tally):
                        HTTP_AUTHORIZATION=f"Bearer {KEY}")
 
 
-@pytest.mark.parametrize("exit_reason", ["error", "crashed", "timed_out"])
+@pytest.mark.parametrize("exit_reason", ["error", "crashed"])
 def test_a_run_that_failed_while_its_round_ran_ends_the_round_at_once_as_its_bot_failed(started, launcher,
                                                                                         exit_reason):
     run = claim(launcher).json()["run"]
@@ -134,7 +134,8 @@ def test_a_failed_run_with_the_reads_in_the_background_answers_at_once_and_its_r
     assert len(apart) == 1 and (started.phase, started.end_reason) == ("ended", "bot_failed")
 
 
-@pytest.mark.parametrize("exit_reason", ["success", "error_max_turns", "error_max_budget_usd"])
+@pytest.mark.parametrize("exit_reason", ["success", "error_max_turns", "error_max_budget_usd", "refused",
+                                         "timed_out"])
 def test_a_run_that_finished_on_its_own_while_its_round_ran_leaves_the_round_running(started, launcher, exit_reason):
     run = claim(launcher).json()["run"]
 

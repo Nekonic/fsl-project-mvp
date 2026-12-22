@@ -1096,6 +1096,20 @@ def test_turns_a_safeguard_stopped_are_refusals_and_never_stop_the_run_as_failed
     assert "error" not in [kind for kind, _ in kinds_and_texts(transcript)]
 
 
+def test_a_run_whose_last_session_a_safeguard_stopped_finishes_as_refused_and_not_as_a_failed_run():
+    watching, closed = playing_attack()
+    transcript = launcher.Transcript(hidden=())
+    for restart in range(launcher.RESTARTS_MAX + 1):
+        if restart:
+            transcript.new_session()
+        turned(transcript, watching, SAFEGUARD_STOP)
+
+    finished = transcript.finish(0, False)
+
+    assert finished["exit"] == "refused", "a bot refused in every session leaves its round running to its end"
+    assert finished["refusals"] == launcher.RESTARTS_MAX + 1
+
+
 def test_a_failed_turn_after_the_round_ended_notes_nothing_and_leaves_the_run_s_exit_to_the_round():
     watching, closed = playing_attack()
     watching.stop()
