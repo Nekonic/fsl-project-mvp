@@ -28,6 +28,7 @@ SITE = "https://w1.example/"
     (f"curl '{SITE}?q=1;2|3' -H 'unterminated", "curl"),
     (f"curl {SITE}?q=\\;ls\\' ; id", "curl"),
     (f"sudo curl -c jar.txt {SITE}", "curl"),
+    ("echo $(" * 2_000 + f"curl {SITE}" + ")" * 2_000, "echo"),
     (f"bash probe.sh {SITE}", "probe.sh"),
 ])
 def test_the_tool_is_the_program_that_sent_the_traffic_to_the_site(typed, tool):

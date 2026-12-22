@@ -18,6 +18,7 @@ SHELL_KEYWORDS = missions.SHELL_KEYWORDS | {"("}
 OPENING_QUOTES = "'\"({`$"
 ESCAPED_QUOTE = "'\"'\"'"
 SINGLE_QUOTED_WITH_QUOTES = re.compile("'([^']*(?:" + re.escape(ESCAPED_QUOTE) + "[^']*)+)'")
+DEEPEST_NESTING = 50
 EXPANDS_IN_DOUBLE_QUOTES = frozenset('"$`\\!')
 
 
@@ -99,20 +100,22 @@ def program_words(command: str) -> list[str]:
     return words
 
 
-def tool_of(text: str, names: Sequence[str]) -> str | None:
+def tool_of(text: str, names: Sequence[str], depth: int = DEEPEST_NESTING) -> str | None:
+    if not depth:
+        return None
     for start, end in shell_commands(text):
         part = text[start:end]
         if not names_a_target(part, names):
             continue
         words = program_words(part)
         if words[:1] == ["-c"]:
-            inner = tool_of(words[1], names)
+            inner = tool_of(words[1], names, depth - 1)
             if inner:
                 return inner
             continue
         inside = scanned(part)[1]
         if inside and not names_a_target(outside_of(part, inside), names):
-            inner = next((tool for start, end in inside if (tool := tool_of(part[start:end], names))), None)
+            inner = next((tool for start, end in inside if (tool := tool_of(part[start:end], names, depth - 1))), None)
             if inner:
                 return inner
         return PurePosixPath(words[0]).name if words else None

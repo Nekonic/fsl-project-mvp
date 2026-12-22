@@ -618,8 +618,9 @@ def test_the_first_up_of_a_project_makes_the_vm_its_keypair_and_a_range_key_and_
     assert "starts with an empty store" in capsys.readouterr().out
 
 
-def test_an_up_whose_hand_over_broke_before_its_store_was_in_place_is_finished_by_the_next_up(world):
-    vm = world.stand(files={**FIRST_BOOT, **KEYS_MADE_ANEW})
+@pytest.mark.parametrize("slots", [{}, {"data/ssh/known_hosts": "10.31.0.9 ssh-ed25519 BBBB\n"}], ids=["no slot known", "slots known"])
+def test_an_up_whose_hand_over_broke_before_its_store_was_in_place_is_finished_by_the_next_up(world, slots):
+    vm = world.stand(files={**FIRST_BOOT, **KEYS_MADE_ANEW, **slots})
     world.troubles = {"empty store"}
     newest = world.back_up("20261219T040000+0900", SERVING, "PGDMP the store backed up before the replace")
     vm.write("unrestorable")
@@ -631,7 +632,7 @@ def test_an_up_whose_hand_over_broke_before_its_store_was_in_place_is_finished_b
 
     started = vm.files("started")
     assert vm.read("restored").endswith(newest) and started["opt/cr/openstack-password"] == PASSWORD
-    assert {held: started.get(held) for held in CARRIED} == {held: SERVING[held] for held in CARRIED}
+    assert {held: started.get(held) for held in CARRIED} == {**{held: SERVING[held] for held in CARRIED}, **slots}
 
 
 def test_a_hand_over_done_again_on_a_vm_that_holds_rounds_leaves_its_store_alone(world):
