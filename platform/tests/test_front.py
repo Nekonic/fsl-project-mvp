@@ -512,6 +512,7 @@ def test_a_signed_out_learner_on_the_site_pane_goes_to_the_sign_in_and_comes_bac
 
     assert ["401", "=", "@sign-in"] in found.values("error_page")
     assert location(console(), "@sign-in").values("return") == [["302", "/login/?next=$request_uri"]]
+    assert location(console(), "@sign-in").values("absolute_redirect") == [["off"]]
 
 
 DISCOVER_CALLS = (
