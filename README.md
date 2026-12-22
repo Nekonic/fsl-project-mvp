@@ -382,9 +382,8 @@ git config core.hooksPath .githooks
 - `--changed`에서 바뀐 front 파일이 `front/src` 아래 `.ts`, `.tsx`뿐이면 `vitest related`가 그 파일을 import하는
   테스트와 소스를 글로 읽는 테스트 7개(`bin/select-tests`의 `FRONT_READS_SOURCE`)만 돌립니다. 지운 파일,
   `src/testing/` 아래 파일, css, svg, `mock/`, 패키지 파일, vite 설정, `strings/`, `openapi/`가 바뀌면 전부 돌립니다.
-  파일을 읽는 front 테스트는 읽는 경로를 문자열로 적고 import한 파일이나 바뀌면 전부 돌리게 하는 파일만 읽을 때
-  `FRONT_READS_IMPORTS_OR_DATA`에 두고, 아니면 `FRONT_READS_SOURCE`에 둡니다. `platform/tests/test_select_tests.py`가
-  테스트마다 읽는 경로를 보고 맞는 쪽에 있는지 확인합니다.
+  import하지 않은 소스를 글로 읽는 front 테스트를 새로 만들면 `FRONT_READS_SOURCE`에 더합니다. 빠지면
+  `platform/tests/test_select_tests.py`가 실패합니다.
 - vitest 설정의 `isolate: false`로 한 worker의 테스트 파일들이 모듈과 happy-dom 창을 함께 씁니다.
   `src/testing/setup.ts`가 테스트가 끝날 때마다 모듈에 남은 값, storage, 쿠키, 주소, 화면을 지웁니다. 값을 모듈
   수준에 두고 바꾸는 파일에는 그 값을 비우는 `forget…` 함수를 만들어 setup에서 부릅니다.
@@ -402,15 +401,25 @@ git config core.hooksPath .githooks
 - 테스트 파일이 많이 바뀌면 `CR_UNIT_DURATIONS=platform/tests/durations.json`을 붙여 전체를 돌린 뒤 다시 써진
   `durations.json`을 커밋합니다.
 - 단위 테스트의 DB는 SQLite입니다. `CR_DB_HOST`가 비어 있으면 `cr/settings.py`가 SQLite를 고릅니다.
-  PostgreSQL에만 있는 경로(`bin/backup`)는 `platform/tests/test_store_postgres.py`가
-  PostgreSQL 컨테이너를 잠깐 띄워 시험하고, Docker가 없으면 건너뜁니다. 전체를 PostgreSQL에서 돌리려면
-  `CR_DB_HOST`, `CR_DB_PORT`, `CR_DB_PASSWORD`를 주고 pytest를 실행합니다.
+  PostgreSQL에만 있는 경로(`bin/backup`)는 `platform/tests/test_store_postgres.py`가 PostgreSQL 컨테이너를 잠깐
+  띄워 시험합니다. 전체를 PostgreSQL에서 돌리려면 `CR_DB_HOST`, `CR_DB_PORT`, `CR_DB_PASSWORD`를 주고 pytest를
+  실행합니다.
+- 컨테이너를 띄우는 테스트는 다음과 같습니다. Docker나 표의 마지막 칸에 적은 것이 없으면 건너뜁니다.
+
+  | 테스트(`platform/tests/`) | 컨테이너 | Docker 말고 필요한 것 |
+  |---|---|---|
+  | `test_store_postgres.py` | PostgreSQL | |
+  | `test_front.py`, `test_access_log.py` | `nginx:1.27` | |
+  | `seams/test_edge.py` | `nginx:1.27` | 호스트의 `nft`, `ip`, `nsenter`, `unshare` |
+  | `test_log_relay.py` | `nginx:1.27` | 호스트의 `rsyslogd`, `logger`, `python3` |
+  | `seams/test_suricata_replay.py` | `platform/cr/config.py`의 `SURICATA_IMAGE` | 미리 받아 둔 그 이미지 |
+
+  `seams/test_platform_vm.py`는 호스트의 `sshd`를 쓰고, `sshd`가 없으면 실패합니다.
+
 - `platform/pytest.ini`가 `--no-migrations`를 주므로 pytest-django는 단위 테스트의 DB를 마이그레이션 없이 모델에서
   바로 만듭니다. 마이그레이션은 `test_store_postgres.py`, `test_migrations_complete.py`, `users/test_first_account.py`가
-  따로 돌려 시험하고, 모델이나 마이그레이션이 바뀌면 `bin/select-tests`가 이 테스트 파일들을 고릅니다.
-  마이그레이션 하나를 시험하는 `test_*_migration.py` 8개와 `training/test_names_kept_as_text.py`도 하위 프로세스에서
-  자기 SQLite DB를 마이그레이션합니다. 이 파일들은 마이그레이션을 이름(`0028_wargame_versions`)으로 부르므로
-  `bin/select-tests`가 파일까지 따라가지 못하고, 마이그레이션이 바뀌면 단위 테스트 전체를 돌려 이 파일들도 돌립니다.
+  따로 돌려 시험합니다. 모델이 바뀌면 `bin/select-tests`가 이 테스트 파일들을 고르고, 마이그레이션이 바뀌면 단위
+  테스트 전체를 고릅니다.
 
 한 계층만 돌릴 때:
 

@@ -26,7 +26,8 @@ jobs:
             .githooks/commit-msg "$RUNNER_TEMP/message" || { git log -1 --format='%h %s' "$commit"; exit 1; }
           done
       # the unit tests run on SQLite, as bin/verify --fast does locally;
-      # platform/tests/test_store_postgres.py starts its own PostgreSQL with Docker
+      # some start their own containers with Docker, and seams/test_edge.py and test_log_relay.py also
+      # skip when the runner lacks nft or rsyslogd (the table under "개발" in README.md)
       - uses: astral-sh/setup-uv@e92bafb6253dcd438e0484186d7669ea7a8ca1cc
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:

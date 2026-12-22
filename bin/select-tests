@@ -22,8 +22,7 @@ TEST_FILE = "test_*.py"
 
 DOCS_PREFIXES = ("docs/", ".claude/")
 DOCS_SUFFIXES = (".md",)
-EVERY_FILE_READERS = ("platform/tests/seams/test_replaced_forms.py", "platform/tests/test_file_map.py",
-                      "platform/tests/test_old_tree_gone.py")
+EVERY_FILE_READERS = ("platform/tests/seams/test_replaced_forms.py",)
 MIGRATED = ("platform/*/models.py", "platform/*/migrations/*.py")
 PATTERN_READERS = {
     "platform/tests/test_migrations_complete.py": MIGRATED,
@@ -69,7 +68,6 @@ FRONT_READS_SOURCE = (
     "front/src/staffScreens.test.tsx", "front/src/strings.test.ts", "front/src/testing/setup.test.ts",
     "front/src/wording.test.ts",
 )
-FRONT_READS_IMPORTS_OR_DATA = ("front/src/panes/panes.test.tsx", "front/src/panes/staff/wargameDocument.test.ts")
 
 
 def is_docs(path: str) -> bool:
