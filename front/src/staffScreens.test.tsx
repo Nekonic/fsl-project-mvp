@@ -1,11 +1,12 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { fireEvent, render, screen } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
 import console_ from "@strings/console.json";
 import { App, SIGNED_IN_KEY } from "./App";
 import { t } from "./strings";
+import { json, serve } from "./testing/serve";
 import { slopInRendered } from "./testing/slop";
+import { sourceFiles } from "./testing/sources";
 
 const SAVED = "2026-12-18T22:51:23Z";
 const W2 = JSON.parse(readFileSync("../wargames/w2/wargame.json", "utf-8"));
@@ -50,10 +51,7 @@ const ANSWERS: Record<string, unknown> = {
 function open(address: string): void {
   localStorage.setItem(SIGNED_IN_KEY, "1");
   history.replaceState(null, "", address);
-  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-    const answer = ANSWERS[String(input).split("?")[0]!];
-    return new Response(JSON.stringify(answer ?? { errors: [{ path: "", code: "not_found" }] }), { status: answer ? 200 : 404, headers: { "Content-Type": "application/json" } });
-  }));
+  serve(Object.fromEntries(Object.entries(ANSWERS).map(([path, body]) => [`GET ${path}`, () => json(body)])));
   render(<App />);
 }
 
@@ -127,17 +125,9 @@ describe("the staff screens as the user ruled them on 2026-12-06 and 2026-12-19"
 });
 
 describe("every screen", () => {
-  function sourcesUnder(folder: string): string[] {
-    return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
-      const path = join(folder, entry.name);
-      if (entry.isDirectory()) return entry.name === "testing" ? [] : sourcesUnder(path);
-      return /(?<!\.test)\.tsx?$/.test(entry.name) ? [path] : [];
-    });
-  }
-
   it("joins no words with a middle dot, in its strings or in its code", () => {
     expect(Object.entries(console_).filter(([, text]) => text.includes("·")).map(([key]) => key)).toEqual([]);
-    expect(sourcesUnder("src").filter((path) => readFileSync(path, "utf-8").includes("·"))).toEqual([]);
+    expect(sourceFiles().filter((path) => readFileSync(path, "utf-8").includes("·"))).toEqual([]);
   });
 
   it("breaks no word in the middle: no break-all, and no anywhere-wrap on a table cell", () => {

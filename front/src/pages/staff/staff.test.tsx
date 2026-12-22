@@ -2,26 +2,16 @@ import { fireEvent, render, screen, within } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
 import { t } from "../../strings";
 import { FakeEventSource, sayOn } from "../../testing/fakeEventSource";
-import { json, refusal } from "../../testing/serve";
+import { json, nothing, refusal, serve, type Answer } from "../../testing/serve";
 import { SignedIn } from "../../testing/signedIn";
 import { Range } from "./Range";
 import { Users } from "./Users";
 
-type Answers = Record<string, () => Response | Promise<Response>>;
+type Answers = Record<string, Answer>;
 
 const never = () => new Promise<Response>(() => undefined);
 
-function serve(answers: Answers): string[] {
-  document.cookie = "cr_csrf=token";
-  const calls: string[] = [];
-  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const call = `${init?.method ?? "GET"} ${String(input)}`;
-    calls.push(call);
-    return answers[call]?.() ?? json([]);
-  }));
-  return calls;
-}
-
+const served = (answers: Answers) => serve(answers, "", nothing).called;
 const sent = (calls: string[]) => calls.filter((call) => !call.startsWith("GET"));
 
 describe("the accounts", () => {
@@ -32,7 +22,7 @@ describe("the accounts", () => {
   ];
 
   async function openAccounts(answers: Answers = {}) {
-    const calls = serve({ "GET /api/staff/users/": () => json(ACCOUNTS), ...answers });
+    const calls = served({ "GET /api/staff/users/": () => json(ACCOUNTS), ...answers });
     render(<SignedIn user="operator" staff><Users params={{}} /></SignedIn>);
     await screen.findByText("learner-one");
     return calls;
@@ -117,7 +107,7 @@ describe("the ranges", () => {
 
   it("show what is in each slot, and leave a slot with nothing in it blank", async () => {
     const server = { host: "host-one", server: "one", status: "ACTIVE", state: "running" };
-    serve(rangeOf([slot(1, { allocation: 895 }), slot(2), slot(3, { refill: { state: "running", reason: "" } }), slot(4, { refill: { state: "failed", reason: "no host" } }), slot(5, { wargame: "" })], {
+    served(rangeOf([slot(1, { allocation: 895 }), slot(2), slot(3, { refill: { state: "running", reason: "" } }), slot(4, { refill: { state: "failed", reason: "no host" } }), slot(5, { wargame: "" })], {
       "GET /api/staff/range/pool/": () => json({ slots: [standing(1, [server]), standing(2), standing(3, [server]), { ...standing(4), blocked: ["a port is held"] }, standing(5)] }),
     }));
     render(<Range params={{}} />);
@@ -136,7 +126,7 @@ describe("the ranges", () => {
     ["are still being read", never, t("range.servers_reading"), t("error.range_unavailable")],
     ["cannot be read", () => refusal(503, "range_unavailable"), t("error.range_unavailable"), t("range.servers_reading")],
   ])("show the slots when their servers %s, and say so", async (_what, pool, said, unsaid) => {
-    serve(rangeOf([slot(1)], { "GET /api/staff/range/pool/": pool }));
+    served(rangeOf([slot(1)], { "GET /api/staff/range/pool/": pool }));
     render(<Range params={{}} />);
     await vi.waitFor(() => expect(document.body.textContent).toContain(said));
     expect(cells()[0]![1]).toBe(t("range.slot_state.idle"));
@@ -151,7 +141,7 @@ describe("the ranges", () => {
     ["fabric_remove", "DELETE /api/staff/range/fabric/", true, t("range.op_done.fabric_remove")],
   ] as const)("take the operation %s as %s, asked about first: %s", async (operation, call, asks, done) => {
     const slots = [slot(1, { refill: { state: "running", reason: "" } }), slot(2)];
-    const calls = serve(rangeOf(slots, {
+    const calls = served(rangeOf(slots, {
       [call]: () => (call.startsWith("DELETE") ? json(undefined, 204) : json(operation === "fill" ? { slots } : { clean: false, present: [], created: [] })),
     }));
     const answers = asks ? [false, true] : [];
@@ -173,7 +163,7 @@ describe("the ranges", () => {
   it("are read again when the stream tells of a change, the servers only when a slot's state changed, and not on a timer", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
     const slots = [slot(1, { refill: { state: "running", reason: "" } })];
-    const calls = serve(rangeOf(slots));
+    const calls = served(rangeOf(slots));
     const page = render(<Range params={{}} />);
     const reads = () => ["GET /api/staff/range/", "GET /api/staff/range/pool/"].map((read) => calls.filter((call) => call === read).length);
     const tell = async () => {

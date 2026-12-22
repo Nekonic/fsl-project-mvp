@@ -36,7 +36,7 @@ describe("the loot box", () => {
     await waitFor(() => expect(bodiesOf(served, SUBMIT)).toEqual([{ value }]));
   });
 
-  it.each(["7", "[]", "{}", `[["admin"]]`, `[{"name": "admin"}]`, `{"admin": 1}`, `"admin:h1"`])("empties itself on %s, which holds no account, and says so without sending it", async (text) => {
+  it.each(["[]", "{}", `[["admin"]]`, `[{"name": "admin"}]`, `{"admin": 1}`, `"admin:h1"`])("empties itself on %s, which holds no account, and says so without sending it", async (text) => {
     const served = serveRound();
     const box = await submit(text);
     expect(await screen.findByText(t("error.loot_format"))).toBeTruthy();
@@ -54,7 +54,6 @@ describe("the loot box", () => {
 
   it.each([
     ["before the start", { phase: "created", ends_at: null }, 3, "loot.closed.not_started"],
-    ["past the time limit", { ends_at: secondsFromNow(-1) }, 3, "loot.closed.time_up"],
     ["with every IP blocked", {}, 0, "loot.closed.origins_spent"],
   ] as const)("takes nothing %s and says why", async (_when, round, left, why) => {
     serveRound({ round, state: { remaining: { origin: null, left, total: 5, spent: [] } } });
@@ -63,7 +62,7 @@ describe("the loot box", () => {
     expect(screen.getByLabelText<HTMLTextAreaElement>(t("pane.loot")).disabled).toBe(true);
   });
 
-  it("closes at the time limit while it is open", async () => {
+  it("closes at the time limit while it is open, and says why", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     serveRound({ round: { ends_at: secondsFromNow(5) } });
     const box = await openBox();

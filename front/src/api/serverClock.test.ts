@@ -1,24 +1,9 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
+import { sourceFiles } from "../testing/sources";
 import { noteServerDate, serverNow } from "./serverClock";
 
-const SRC = join(process.cwd(), "src");
-const LOCAL_DURATIONS_ONLY = new Set([
-  "api/serverClock.ts",
-  "api/client.ts",
-  "api/follow.ts",
-  "elapsed.ts",
-  "panes/Terminal.tsx",
-]);
-
-function sourceFiles(folder: string): string[] {
-  return readdirSync(folder).flatMap((name) => {
-    const path = join(folder, name);
-    if (statSync(path).isDirectory()) return name === "testing" ? [] : sourceFiles(path);
-    return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) && name !== "schema.d.ts" ? [path] : [];
-  });
-}
+const LOCAL_DURATIONS_ONLY = ["src/api/client.ts", "src/api/serverClock.ts", "src/elapsed.ts", "src/panes/Terminal.tsx"];
 
 it("knows the server's time to a tenth of a second after a few answers, however wrong the browser's clock is", () => {
   const AHEAD_MS = 7 * 60_000 + 230;
@@ -31,8 +16,5 @@ it("knows the server's time to a tenth of a second after a few answers, however 
 });
 
 it("reads the browser's clock only where a local duration is measured", () => {
-  const reading = sourceFiles(SRC)
-    .map((path) => relative(SRC, path))
-    .filter((path) => readFileSync(join(SRC, path), "utf-8").includes("Date.now()"));
-  expect(reading.filter((path) => !LOCAL_DURATIONS_ONLY.has(path))).toEqual([]);
+  expect(sourceFiles().filter((path) => readFileSync(path, "utf-8").includes("Date.now()")).sort()).toEqual(LOCAL_DURATIONS_ONLY);
 });

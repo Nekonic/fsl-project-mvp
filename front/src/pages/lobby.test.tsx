@@ -3,14 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import { HEARTBEAT_EVERY_MS } from "../api/follow";
 import { t, tFor } from "../strings";
 import { allocationStream, sayOn, sendToRound } from "../testing/fakeEventSource";
-import { settled } from "../testing/page";
+import { buttons, press as pressIn, settled, type } from "../testing/page";
 import { human, secondsFromNow } from "../testing/round";
-import { json, refusal } from "../testing/serve";
+import { json, nothing, refusal, serve, type Answer } from "../testing/serve";
 import { SignedIn } from "../testing/signedIn";
 import { rememberWargames } from "../wargame";
 import { RoundLobby } from "./RoundLobby";
-
-type Answers = Record<string, (body: unknown) => Response | Promise<Response>>;
 
 const LEARNER = { user: "learner-one", staff: false };
 const STAFF = { user: "admin", staff: true };
@@ -21,35 +19,29 @@ const round = (more = {}) => ({ round: 81, wargame: "w1", problem: null, problem
 const problem = (id: number, more = {}) => ({ id, wargame: "w1", side: "defence", title: `Problem ${id}`, summary: "", matchups: ["def_vs_bot"], bot_steps: ["2", "3"], ...more });
 const step = (id: string) => ({ id, attack: { pace: { window_s: 60, per_window: Number(id) } }, defence: { pace: { window_s: 60, per_window: 1 } } });
 
-function openRange({ range = {}, answers = {}, me = LEARNER, search = "" }: { range?: object; answers?: Answers; me?: typeof LEARNER; search?: string } = {}) {
-  document.cookie = "cr_csrf=token";
+function openRange({ range = {}, answers = {}, me = LEARNER, search = "" }: { range?: object; answers?: Record<string, Answer>; me?: typeof LEARNER; search?: string } = {}) {
   history.replaceState(null, "", `/allocations/70${search}`);
-  const calls: string[] = [];
   const shown = {
     allocation: 70, wargame: "w1", slot: 4, ready: true, objective_fallen: false, opened: "2026-01-01T00:00:00Z", expires_at: secondsFromNow(1_800),
     closed: null, closed_reason: "", ended_rounds: 0, objectives: [], rounds: [] as object[], ...range,
   };
-  const given: Answers = {
+  const { answers: given, called } = serve({
     "GET /api/allocations/70/": () => json(shown),
     "POST /api/allocations/70/heartbeat/": () => json({ expires_at: shown.expires_at }),
     "GET /api/bot-steps/": () => json(["1", "2", "3"].map(step)),
     "GET /api/accounts/": () => json(["blue-one", "learner-one", "red-one"].map((username) => ({ username }))),
     "GET /api/problems/": () => json([problem(6, { side: "attack", matchups: ["atk_vs_bot"] }), problem(7)]),
     ...answers,
-  };
-  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const call = `${init?.method ?? "GET"} ${String(input)}`;
-    calls.push(call);
+  }, "", (body, call) => {
     const read = /^GET \/api\/problems\/(\d+)\/$/.exec(call);
-    if (read) return json({ ...problem(Number(read[1])), body: `Situation of ${read[1]} <b>here</b>` });
-    return given[call]?.(init?.body ? JSON.parse(String(init.body)) : undefined) ?? json([]);
-  }));
+    return read ? json({ ...problem(Number(read[1])), body: `Situation of ${read[1]} <b>here</b>` }) : nothing(body, call);
+  });
   const page = render(<SignedIn {...me}><RoundLobby params={{ allocation: "70" }} /></SignedIn>);
-  return { calls, shown, given, page };
+  return { called, shown, given, page };
 }
 
-const button = (label: string) => screen.queryByRole<HTMLButtonElement>("button", { name: label });
-const press = async (label: string) => fireEvent.click(await screen.findByRole("button", { name: label }));
+const button = (label: string) => buttons(document.body, label)[0];
+const press = (label: string) => vi.waitFor(() => pressIn(document.body, label));
 const text = () => document.body.textContent ?? "";
 
 function later<T>() {
@@ -61,8 +53,8 @@ function later<T>() {
 describe("a range", () => {
   it("is read anew when its page is opened again while the read of the page before is still out", async () => {
     const READ = "GET /api/allocations/70/";
-    const { calls, page } = openRange({ answers: { [READ]: () => new Promise(() => undefined) } });
-    await vi.waitFor(() => expect(calls).toContain(READ));
+    const { called, page } = openRange({ answers: { [READ]: () => new Promise(() => undefined) } });
+    await vi.waitFor(() => expect(called).toContain(READ));
     page.unmount();
     openRange();
     expect(await screen.findByText("w1", { selector: "h1" })).toBeTruthy();
@@ -70,13 +62,13 @@ describe("a range", () => {
 
   it("is held while its page is open but read only once, and no longer held once the page is left", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-    const { calls, page } = openRange();
-    const beats = () => calls.filter((call) => call.endsWith("/heartbeat/")).length;
+    const { called, page } = openRange();
+    const beats = () => called.filter((call) => call.endsWith("/heartbeat/")).length;
     await vi.waitFor(() => expect(beats()).toBe(1));
     vi.advanceTimersByTime(HEARTBEAT_EVERY_MS);
     await settled();
     expect(beats()).toBe(2);
-    expect(calls.filter((call) => call === "GET /api/allocations/70/")).toHaveLength(1);
+    expect(called.filter((call) => call === "GET /api/allocations/70/")).toHaveLength(1);
     page.unmount();
     vi.advanceTimersByTime(HEARTBEAT_EVERY_MS * 3);
     expect(beats()).toBe(2);
@@ -95,9 +87,9 @@ describe("a range", () => {
   });
 
   it("says that it could not be built, and is held no more", async () => {
-    const { calls } = openRange({ range: { ready: false, closed: "2026-01-01T00:05:00Z", closed_reason: "range_build_failed" } });
+    const { called } = openRange({ range: { ready: false, closed: "2026-01-01T00:05:00Z", closed_reason: "range_build_failed" } });
     expect(await screen.findByText(t("lobby.build_failed"))).toBeTruthy();
-    expect(calls).not.toContain("POST /api/allocations/70/heartbeat/");
+    expect(called).not.toContain("POST /api/allocations/70/heartbeat/");
   });
 
   it.each([["staff", STAFF, true], ["a learner", LEARNER, false]])("is named by its slot number to staff only: %s", async (_who, me, named) => {
@@ -114,7 +106,7 @@ describe("a range", () => {
     await press(t("lobby.close_confirm"));
     expect(await screen.findByText(t("lobby.closing_elapsed", { seconds: 0 }))).toBeTruthy();
     expect(screen.getByText(t("phase.ending"))).toBeTruthy();
-    expect(button(t("lobby.end"))).toBeNull();
+    expect(button(t("lobby.end"))).toBeUndefined();
     closed.settle(json({}));
     await vi.waitFor(() => expect(location.pathname).toBe("/"));
   });
@@ -143,7 +135,7 @@ describe("a round on the range page", () => {
     expect(row.textContent).toContain(tFor("matchup", (more as { matchup?: string }).matchup ?? "pvp"));
     if ("problem_title" in more) expect(row.textContent).toContain("Draft");
     expect(cells.slice(0, -1).flatMap((cell) => [...cell.querySelectorAll("button")])).toEqual([]);
-    expect(button(t("lobby.create_submit"))).toBeNull();
+    expect(button(t("lobby.create_submit"))).toBeUndefined();
   });
 
   it("says that its Agent stopped before the round ended, as soon as its stream tells", async () => {
@@ -182,11 +174,11 @@ describe("a round on the range page", () => {
   it("is shown starting from the press on, also while the range still says it waits", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const started = later<Response>();
-    const { calls } = openRange({ me: STAFF, range: { rounds: [round()] }, answers: { "POST /api/rounds/81/start/": () => started.answer } });
+    const { called } = openRange({ me: STAFF, range: { rounds: [round()] }, answers: { "POST /api/rounds/81/start/": () => started.answer } });
     await press(t("lobby.start"));
     const starting = () => [t("phase.starting"), t("lobby.starting_elapsed", { seconds: 0 })].every((one) => screen.queryByText(one)) && !button(t("lobby.start"));
     expect(starting()).toBe(true);
-    const reads = () => calls.filter((call) => call === "GET /api/allocations/70/").length;
+    const reads = () => called.filter((call) => call === "GET /api/allocations/70/").length;
     const before = reads();
     started.settle(json({ round: 81, phase: "running" }));
     await vi.waitFor(() => expect(reads()).toBeGreaterThan(before));
@@ -233,7 +225,7 @@ describe("a round on the range page", () => {
   });
 
   it("is ended on the second press", async () => {
-    const { calls, shown } = openRange({
+    const { called, shown } = openRange({
       range: { rounds: [round({ phase: "running" })] },
       answers: {
         "POST /api/rounds/81/end/": () => {
@@ -243,7 +235,7 @@ describe("a round on the range page", () => {
       },
     });
     await press(t("lobby.end"));
-    expect(calls).not.toContain("POST /api/rounds/81/end/");
+    expect(called).not.toContain("POST /api/rounds/81/end/");
     await press(t("lobby.end_confirm"));
     expect((await screen.findByText(t("round.see_result"))).closest("a")?.getAttribute("href")).toBe("/rounds/81/result");
   });
@@ -341,7 +333,7 @@ describe("the form that makes a round", () => {
   it("counts the seconds from the press, and stays off until the range shows the round", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     const created = later<Response>();
-    const { calls, shown, given } = openRange({ answers: { [CREATE]: () => created.answer } });
+    const { called, shown, given } = openRange({ answers: { [CREATE]: () => created.answer } });
     const off = (seconds: number) => button(t("lobby.creating_elapsed", { seconds }))?.disabled;
     fireEvent.click(await createButton());
     await settled();
@@ -349,7 +341,7 @@ describe("the form that makes a round", () => {
     act(() => { vi.advanceTimersByTime(3_000); });
     expect(off(3)).toBe(true);
     const reread = later<Response>();
-    const reads = () => calls.filter((call) => call === "GET /api/allocations/70/").length;
+    const reads = () => called.filter((call) => call === "GET /api/allocations/70/").length;
     const before = reads();
     given["GET /api/allocations/70/"] = () => reread.answer;
     created.settle(json({ round: 82, players: [], bot_tokens: {} }, 201));
@@ -398,7 +390,7 @@ describe("the form that makes a round", () => {
     it("lets staff name it, and gives them its token", async () => {
       const posted = await made(STAFF, () => {
         fireEvent.click(screen.getByLabelText(t("lobby.player_kind.driven")));
-        fireEvent.input(screen.getByLabelText(t("lobby.bot_name")), { target: { value: "outside-one" } });
+        type(screen.getByLabelText(t("lobby.bot_name")), "outside-one");
       });
       expect(posted).toEqual([{ matchup: "def_vs_bot", problem: 7, players: { attack: { bot: { name: "outside-one" } }, defence: OPEN } }]);
       expect(screen.getByText(t("lobby.token_once"))).toBeTruthy();

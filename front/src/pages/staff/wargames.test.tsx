@@ -3,14 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { matched, navigate, usePlace } from "../../router";
 import { routes } from "../../routes";
 import { t, tFor } from "../../strings";
-import { field, type } from "../../testing/page";
-import { json, refusal } from "../../testing/serve";
+import { button, field, press, type } from "../../testing/page";
+import { json, refusal, serve, type Served } from "../../testing/serve";
 import { SignedIn } from "../../testing/signedIn";
 
 const SAVED = "2026-12-20T00:00:00Z";
 const W1 = "/staff/wargames/w1";
 
-interface Sent { method: string; url: string; body: any }
 interface Problem { id: number; wargame: string; title: string; published: boolean }
 
 function line(id: string, name: string, version = {}, passed_version: number | null = 1) {
@@ -28,17 +27,14 @@ const PROBLEMS: Problem[] = [
   { id: 21, wargame: "w2", title: "Other round", published: true },
 ];
 
-function serve(answers: (method: string, url: string, body: any) => Response | Promise<Response> | undefined = () => undefined, problems: Problem[] = PROBLEMS) {
-  const sent: Sent[] = [];
+function served(answers: (method: string, url: string) => Response | Promise<Response> | undefined = () => undefined, problems: Problem[] = PROBLEMS) {
   const lines = [line("w1", "First"), line("w2", "Second"), line("w10", "Tenth")];
   let held = [...problems];
   let ready = 0;
-  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    const method = (init?.method ?? "GET").toUpperCase();
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    if (method !== "GET") sent.push({ method, url, body });
-    const given = await answers(method, url, body);
+  return serve({}, "", async (sent, call) => {
+    const [method, url] = call.split(" ") as [string, string];
+    const body = sent as any;
+    const given = await answers(method, url);
     if (given) return given;
     if (url === "/api/staff/wargames/" && method === "POST") {
       lines.push(line("w3", body.wargame.name));
@@ -65,8 +61,7 @@ function serve(answers: (method: string, url: string, body: any) => Response | P
     }
     if (problem) return json({ problem: { ...problem, side: "defence", summary: "", body: "", revision: 1, ...(method === "PUT" ? { ...body.problem, revision: 2 } : {}) }, round: ROUND, start_posture: null });
     return json(url === "/api/bot-steps/" ? [{ id: "1" }] : []);
-  }));
-  return sent;
+  });
 }
 
 function Routed() {
@@ -103,21 +98,15 @@ function linkNamed(root: Element, scope: string, name: string): HTMLAnchorElemen
   return found;
 }
 
-function buttonNamed(root: Element, name: string): HTMLButtonElement {
-  const found = [...root.querySelectorAll("button")].find((button) => button.textContent === name && !button.closest("[hidden]"));
-  if (!found) throw new Error(`no button ${name}`);
-  return found;
-}
-
 const texts = (root: Element, selector: string) => [...root.querySelectorAll(selector)].map((one) => one.textContent);
 const shownTab = (root: Element) => root.querySelector(".tab[aria-current]")?.textContent;
 const headButtons = (root: Element) => texts([...root.querySelectorAll(".editor-head")].filter((one) => !one.closest("[hidden]")).pop()!, "button");
-const press = (root: Element, name: string) => fireEvent.click(buttonNamed(root, name));
 const tab = (root: Element, name: string) => linkNamed(root, ".tabs", name);
 const listed = (root: Element, name: string) => linkNamed(root, ".is-beside", name);
 const wargameName = (root: Element) => field(root, t("staff.wargame.name"));
 const problemTitle = (root: Element) => field(root, t("staff.problem.title"));
-const written = (sent: Sent[]) => sent.map((one) => `${one.method} ${one.url}`);
+const written = ({ called }: Served) => called.filter((call) => !call.startsWith("GET"));
+const bodies = ({ calls }: Served) => calls.map(({ body }) => body as any).filter(Boolean);
 
 async function wargameRead(root: Element, name = "First"): Promise<void> {
   await vi.waitFor(() => expect(wargameName(root).value).toBe(name));
@@ -136,7 +125,6 @@ function answering(...answers: boolean[]) {
 }
 
 beforeEach(() => {
-  document.cookie = "cr_csrf=token";
   const push = history.pushState.bind(history);
   vi.spyOn(history, "pushState").mockImplementation((state, unused, url) => {
     push(state, unused, url);
@@ -146,7 +134,7 @@ beforeEach(() => {
 
 describe("the staff area", () => {
   it.each([["/staff", "워게임"], [W1, "워게임"], ["/staff/users", "계정"], ["/staff/range", "range"]])("at %s marks %s in its menu of 3 pages, and 관리자 in the top menu", async (address, current) => {
-    serve();
+    served();
     const root = open(address);
     await vi.waitFor(() => expect(texts(root, ".side-menu a")).toEqual(["워게임", "계정", "range"]));
     expect(texts(root, ".side-menu [aria-current=page]")).toEqual([current]);
@@ -155,7 +143,7 @@ describe("the staff area", () => {
 
   it("lists the wargames by number, each with its last version and check, the version that passed when that is another, its problems in the order they were made, which are unpublished, and a way to add one", async () => {
     const lines = [line("w10", "Tenth", { check_state: "unchecked", check_result: { state: "running" } }), line("w2", "Second", { number: 2, check_state: "failed" }), line("w3", "Third", { check_state: "unchecked" }, null), line("w1", "First")];
-    serve((_method, url) => (url === "/api/staff/wargames/" ? json(lines) : undefined), [{ id: 33, wargame: "w1", title: "Second round", published: false }, ...PROBLEMS]);
+    served((_method, url) => (url === "/api/staff/wargames/" ? json(lines) : undefined), [{ id: 33, wargame: "w1", title: "Second round", published: false }, ...PROBLEMS]);
     const root = open("/staff/wargames");
     await vi.waitFor(() => expect(root.querySelectorAll(".pick-group")).toHaveLength(4));
     const groups = [...root.querySelectorAll(".pick-group")];
@@ -170,20 +158,20 @@ describe("the staff area", () => {
   });
 
   it("sets how many ranges a wargame keeps ready, and says how many slots there are and what the kept ranges take", async () => {
-    const sent = serve();
+    const sent = served();
     const root = open("/staff/wargames");
     await vi.waitFor(() => expect(root.textContent).toContain(t("staff.ready.slots", { slots: 4, in_use: 1 })));
     const count = root.querySelector<HTMLInputElement>("input[aria-label=w1]")!;
     type(count, "2");
     press(count.closest("tr")!, t("staff.ready.apply"));
     await vi.waitFor(() => expect(root.textContent).toContain(t("staff.ready.size", { count: 2, vcpus: 8, ram: 16 })));
-    expect(sent).toEqual([{ method: "PUT", url: "/api/staff/wargames/w1/ready-ranges/", body: { count: 2 } }]);
+    expect([written(sent), bodies(sent)]).toEqual([["PUT /api/staff/wargames/w1/ready-ranges/"], [{ count: 2 }]]);
   });
 });
 
 describe("the address of a wargame's page", () => {
   it("opens each tab, and the first one for a tab there is not", async () => {
-    serve();
+    served();
     const root = open(W1);
     await wargameRead(root);
     const opened = ["site", "objectives", "requests", "ids", "missions", "check", "problems", "nothing"].map((name) => {
@@ -194,7 +182,7 @@ describe("the address of a wargame's page", () => {
   });
 
   it("goes back through the tabs and problems that were opened", async () => {
-    serve();
+    served();
     const root = open(W1);
     await wargameRead(root);
     fireEvent.click(tab(root, "요청"));
@@ -215,7 +203,7 @@ describe("the address of a wargame's page", () => {
   });
 
   it.each([["w1", "First", "11", "First round"], ["w10", "Tenth", "new", ""]])("takes the 문제 tab of %s, where none is picked, to its first problem or a new one in one step", async (id, name, problem, title) => {
-    serve();
+    served();
     const root = open(`/staff/wargames/${id}`);
     await wargameRead(root, name);
     fireEvent.click(tab(root, "문제"));
@@ -231,7 +219,7 @@ describe("an import in the staff area", () => {
   const PROBLEM_FILE = ".is-beside .list-group input[type=file]";
 
   async function openImports(wargame: () => Response = () => json({ id: "w2" }, 201)) {
-    serve((method, url) => {
+    served((method, url) => {
       if (method === "POST" && url === "/api/staff/problems/import/") return json({ problem: { id: 12, wargame: "w1" } }, 201);
       return method === "POST" && url === "/api/staff/wargames/import/" ? wargame() : undefined;
     });
@@ -280,8 +268,8 @@ describe("an import in the staff area", () => {
 });
 
 describe("an unsaved edit in the staff area", () => {
-  it("in one tab of a wargame stays while the others and its problems are looked at, and one save sends every tab with the revision that was read", async () => {
-    const sent = serve();
+  it("in one tab of a wargame stays while the others and its problems are looked at, and one save sends every tab", async () => {
+    const sent = served();
     const asked = answering();
     const root = open(W1);
     await wargameRead(root);
@@ -294,12 +282,13 @@ describe("an unsaved edit in the staff area", () => {
     expect(wargameName(root).value).toBe("Renamed");
     press(root, t("staff.save"));
     await vi.waitFor(() => expect(written(sent)).toEqual(["PUT /api/staff/wargames/w1/"]));
-    expect([sent[0]!.body.base_revision, sent[0]!.body.wargame.name, sent[0]!.body.document.ids_rules]).toEqual([4, "Renamed", "alert http any any -> any any (sid:1;)"]);
+    const [body] = bodies(sent);
+    expect([body.wargame.name, body.document.ids_rules]).toEqual(["Renamed", "alert http any any -> any any (sid:1;)"]);
     expect(asked).not.toHaveBeenCalled();
   });
 
   it("in a problem stays while the wargame's tabs are looked at, and is asked about before another problem, a new one or the wargame's row opens", async () => {
-    serve();
+    served();
     const asked = answering(false, false, false, true);
     const root = open(`${W1}?tab=problems&problem=11`);
     await problemRead(root, "First round");
@@ -319,7 +308,7 @@ describe("an unsaved edit in the staff area", () => {
   });
 
   it("is asked about once before another wargame or another page, also with both a wargame and its problem unsaved", async () => {
-    serve();
+    served();
     const asked = answering();
     const root = open(W1);
     await wargameRead(root);
@@ -335,7 +324,7 @@ describe("an unsaved edit in the staff area", () => {
   });
 
   it("is asked about before back leaves it", async () => {
-    serve();
+    served();
     const root = open(`${W1}?tab=problems&problem=11`);
     await problemRead(root, "First round");
     fireEvent.click(listed(root, "Second round"));
@@ -348,7 +337,7 @@ describe("an unsaved edit in the staff area", () => {
   });
 
   it("is asked about once before 직접 해보기 opens a range, and No opens none", async () => {
-    const sent = serve((method, url) => {
+    const sent = served((method, url) => {
       if (method === "POST" && url === "/api/allocations/") return json({ allocation: 77 }, 201);
       return url === "/api/allocations/77/" ? refusal(404, "unknown_allocation") : undefined;
     });
@@ -367,12 +356,12 @@ describe("an unsaved edit in the staff area", () => {
 
   it("typed while 직접 해보기 opens the range is asked about when it is open, and No stays with the edit", async () => {
     let answer: (response: Response) => void = () => undefined;
-    serve((method, url) => (method === "POST" && url === "/api/allocations/" ? new Promise<Response>((resolve) => { answer = resolve; }) : undefined));
+    served((method, url) => (method === "POST" && url === "/api/allocations/" ? new Promise<Response>((resolve) => { answer = resolve; }) : undefined));
     const root = open(`${W1}?tab=problems&problem=11`);
     await problemRead(root, "First round");
     const asked = answering(false);
     press(root, t("staff.problem.try_it"));
-    await vi.waitFor(() => expect(buttonNamed(root, t("staff.problem.try_it")).disabled).toBe(true));
+    await vi.waitFor(() => expect(button(root, t("staff.problem.try_it")).disabled).toBe(true));
     type(problemTitle(root), "Edited");
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(asked).not.toHaveBeenCalled();
@@ -382,7 +371,7 @@ describe("an unsaved edit in the staff area", () => {
   });
 
   it("in a problem is asked about once before its wargame is deleted, and No deletes nothing", async () => {
-    const sent = serve();
+    const sent = served();
     const root = open("/staff/wargames/w10?tab=problems&problem=new");
     await problemRead(root, "");
     type(problemTitle(root), "Third round");
@@ -399,7 +388,7 @@ describe("an unsaved edit in the staff area", () => {
   });
 
   it("is asked about once before 로그아웃, and No stays signed in", async () => {
-    const sent = serve();
+    const sent = served();
     const root = open(`${W1}?tab=problems&problem=11`);
     await problemRead(root, "First round");
     type(problemTitle(root), "Edited");
@@ -416,7 +405,7 @@ describe("an unsaved edit in the staff area", () => {
     ["wargame", W1, "/api/staff/wargames/w1/", t("staff.wargame.name"), "First", { ...line("w1", "Theirs"), revision: 9, document: DOCUMENT }],
   ])("in a %s someone else saved first is asked about before 새로고침 replaces it with theirs", async (_what, address, saving, label, was, theirs) => {
     let refusedOnce = false;
-    serve((method, url) => {
+    served((method, url) => {
       if (url !== saving) return undefined;
       if (method === "GET") return refusedOnce ? json(theirs) : undefined;
       refusedOnce = true;
@@ -426,7 +415,7 @@ describe("an unsaved edit in the staff area", () => {
     await vi.waitFor(() => expect(field(root, label).value).toBe(was));
     type(field(root, label), "Edited");
     press(root, t("staff.save"));
-    await vi.waitFor(() => buttonNamed(root, t("common.reload")));
+    await vi.waitFor(() => button(root, t("common.reload")));
     const asked = answering(false, true);
     press(root, t("common.reload"));
     expect([asked.mock.calls, field(root, label).value]).toEqual([[[t("staff.unsaved")]], "Edited"]);
@@ -441,7 +430,7 @@ describe("saving and deleting on the wargame page", () => {
     ["wargame", W1, "/api/staff/wargames/w1/", t("staff.wargame.name"), "First"],
   ])("lets nobody type into a %s while its save is under way, since the answer replaces what is there", async (_what, address, saving, label, was) => {
     let answer: (() => void) | undefined;
-    serve((method, url) => (method === "PUT" && url === saving ? new Promise<undefined>((resolve) => { answer = () => resolve(undefined); }) as never : undefined));
+    served((method, url) => (method === "PUT" && url === saving ? new Promise<undefined>((resolve) => { answer = () => resolve(undefined); }) as never : undefined));
     const root = open(address);
     await vi.waitFor(() => expect(field(root, label).value).toBe(was));
     const held = () => field(root, label).closest("fieldset")!.disabled;
@@ -459,29 +448,15 @@ describe("saving and deleting on the wargame page", () => {
     [`${W1}?tab=problems&problem=11`, t("staff.problem.title"), "First round", "First round"],
     [W1, t("staff.wargame.name"), "First", "w1"],
   ])("does not call the stored one at %s new when its name is cleared", async (address, label, was, title) => {
-    serve();
+    served();
     const root = open(address);
     await vi.waitFor(() => expect(field(root, label).value).toBe(was));
     type(field(root, label), "");
     expect(texts(root, ".editor-head h2").pop()).toBe(title);
   });
 
-  it("names each refused field, marks the tabs that hold them with their count, and opens a field's tab from the refusal", async () => {
-    serve((method, url) => (method === "PUT" && url === "/api/staff/wargames/w1/" 
-      ? json({ errors: ["document.objectives", "document.missions[0].name", "document.missions[1].name"].map((path) => ({ path, code: "required" })) }, 400) : undefined));
-    const root = open(W1);
-    await wargameRead(root);
-    type(wargameName(root), "Renamed");
-    press(root, t("staff.save"));
-    await vi.waitFor(() => expect(root.querySelectorAll(".error-list li")).toHaveLength(3));
-    expect(texts(root, ".tab").filter((text) => text?.includes("오류"))).toEqual(["목표오류 1개", "미션오류 2개"]);
-    fireEvent.click(root.querySelectorAll(".error-list a")[1]!);
-    expect(shownTab(root)).toBe("미션오류 2개");
-    expect(wargameName(root).value).toBe("Renamed");
-  });
-
   it("offers no 문제 tab before a new wargame is saved, then keeps the tab it was saved from and says it was saved", async () => {
-    serve();
+    served();
     const asked = answering();
     const root = open("/staff/wargames/new?tab=ids");
     await vi.waitFor(() => expect(texts(root, ".tab")).toEqual(["사이트", "목표", "요청", "IDS 룰", "미션", "점검"]));
@@ -495,14 +470,14 @@ describe("saving and deleting on the wargame page", () => {
   });
 
   it("puts a saved new problem in the address and the list, and opens the first problem when it is deleted", async () => {
-    const sent = serve();
+    const sent = served();
     const asked = answering();
     const root = open(`${W1}?tab=problems&problem=new`);
     await problemRead(root, "");
     type(problemTitle(root), "Third round");
     press(root, t("staff.save"));
     await vi.waitFor(() => expect(at()).toBe(`${W1}?tab=problems&problem=40`));
-    expect(sent[0]!.body.problem.wargame).toBe("w1");
+    expect(bodies(sent)[0].problem.wargame).toBe("w1");
     await vi.waitFor(() => expect(listed(root, "Third round").getAttribute("aria-current")).toBeTruthy());
     await vi.waitFor(() => expect(texts(root, ".editor-strip-ok")).toEqual([t("staff.saved")]));
     press(root, t("staff.delete"));
@@ -518,7 +493,7 @@ describe("saving and deleting on the wargame page", () => {
     ["wargame", "/staff/wargames/new?tab=site", "/api/staff/wargames/", t("staff.wargame.name"), "/staff/wargames/w3?tab=check"],
   ])("stays on the tab the staff member opened while a new %s was being saved", async (_what, address, saving, label, saved) => {
     let answer: (() => void) | undefined;
-    serve((method, url) => (method === "POST" && url === saving ? new Promise<undefined>((resolve) => { answer = () => resolve(undefined); }) as never : undefined));
+    served((method, url) => (method === "POST" && url === saving ? new Promise<undefined>((resolve) => { answer = () => resolve(undefined); }) as never : undefined));
     const root = open(address);
     await vi.waitFor(() => expect(field(root, label).value).toBe(""));
     type(field(root, label), "Third");

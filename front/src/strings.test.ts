@@ -1,8 +1,8 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import table from "@strings/console.json";
 import { errorLine, errorText, hasString, REFERENCE, t } from "./strings";
+import { sourceFiles } from "./testing/sources";
 
 const SCHEMA = readFileSync("../openapi/schema.yaml", "utf-8");
 const FRONT_ONLY_ERRORS = [
@@ -10,15 +10,7 @@ const FRONT_ONLY_ERRORS = [
   "timeout", "network", "unknown", "choices", "at_line",
 ];
 
-function sourceFiles(folder: string): string[] {
-  return readdirSync(folder).filter((name) => name !== "testing").flatMap((name) => {
-    const path = join(folder, name);
-    if (statSync(path).isDirectory()) return sourceFiles(path);
-    return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) && name !== "schema.d.ts" ? [path] : [];
-  });
-}
-
-const CODE = sourceFiles("src").map((path) => readFileSync(path, "utf-8")).join("\n");
+const CODE = sourceFiles().map((path) => readFileSync(path, "utf-8")).join("\n");
 const KEYS = Object.keys(table);
 
 function named(pattern: RegExp, text = CODE): string[] {

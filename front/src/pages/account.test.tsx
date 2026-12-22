@@ -4,32 +4,20 @@ import { describe, expect, it, vi } from "vitest";
 import { SessionContext } from "../api/hooks";
 import type { PageProps } from "../routes";
 import { t, tFor } from "../strings";
-import { downloads, settled } from "../testing/page";
-import { json, refusal } from "../testing/serve";
+import { downloads, field, settled, type } from "../testing/page";
+import { json, nothing, refusal, serve, type Answer } from "../testing/serve";
 import { rememberWargames } from "../wargame";
 import { Access } from "./Access";
 import { Login, safeNext } from "./Login";
 import { Password } from "./Password";
 import { Signup } from "./Signup";
 
-type Answers = Record<string, () => Response>;
-
 const PLAYER = "kim/a b-long-name";
 
-function serve(answers: Answers) {
-  const calls: string[] = [];
-  const sent: unknown[] = [];
-  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const call = `${init?.method ?? "GET"} ${String(input)}`;
-    calls.push(call);
-    if (init?.body) sent.push(JSON.parse(String(init.body)));
-    return answers[call]?.() ?? json([]);
-  }));
-  return { calls, sent };
-}
+const served = (answers: Record<string, Answer>) => serve(answers, "", nothing);
+const sent = ({ calls }: ReturnType<typeof served>) => calls.map(({ body }) => body).filter(Boolean);
 
 function open(Page: FunctionComponent<PageProps>, signedIn: (me: object) => void = () => undefined) {
-  document.cookie = "cr_csrf=token";
   const me = Page === Access ? { user: PLAYER, approved: true, is_staff: false, must_change_password: false } : undefined;
   return render(
     <SessionContext.Provider value={{ me, loading: false, reload: () => undefined, signedIn }}>
@@ -38,20 +26,16 @@ function open(Page: FunctionComponent<PageProps>, signedIn: (me: object) => void
   );
 }
 
-const field = (label: string) => screen.getByText(label, { selector: ".field-label" }).parentElement!;
-const errorUnder = (label: string) => field(label).querySelector(".field-error")?.textContent;
+const input = (label: string) => field(document.body, label);
+const errorUnder = (label: string) => input(label).closest("label")!.querySelector(".field-error")?.textContent;
 const submitButton = () => document.querySelector<HTMLButtonElement>("button[type=submit]")!;
-
-function type(label: string, value: string): void {
-  fireEvent.input(field(label).querySelector("input")!, { target: { value } });
-}
 
 describe("the password form", () => {
   it("says under each field why that field was refused", async () => {
-    serve({ "POST /api/auth/password/": () => json({ errors: [{ path: "current_password", code: "wrong_password" }, { path: "new_password", code: "password_too_common" }] }, 400) });
+    served({ "POST /api/auth/password/": () => json({ errors: [{ path: "current_password", code: "wrong_password" }, { path: "new_password", code: "password_too_common" }] }, 400) });
     open(Password);
-    type(t("password.current"), "old-one");
-    type(t("password.new"), "password");
+    type(input(t("password.current")), "old-one");
+    type(input(t("password.new")), "password");
     fireEvent.submit(document.querySelector("form")!);
     await vi.waitFor(() => expect(errorUnder(t("password.current"))).toBe(tFor("error", "wrong_password")));
     expect(errorUnder(t("password.new"))).toBe(tFor("error", "password_too_common"));
@@ -60,14 +44,14 @@ describe("the password form", () => {
 
 describe("the sign-up form", () => {
   it("drops a field's refusal once that field is changed, and keeps the others", async () => {
-    serve({ "POST /api/auth/signup/": () => json({ errors: [{ path: "username", code: "username_taken" }, { path: "email", code: "invalid" }] }, 400) });
+    served({ "POST /api/auth/signup/": () => json({ errors: [{ path: "username", code: "username_taken" }, { path: "email", code: "invalid" }] }, 400) });
     open(Signup);
     await vi.waitFor(() => expect(submitButton().disabled).toBe(false));
     expect(document.querySelector(".turnstile")).toBeNull();
-    type(t("auth.username"), "taken");
+    type(input(t("auth.username")), "taken");
     fireEvent.submit(document.querySelector("form")!);
     await vi.waitFor(() => expect(errorUnder(t("auth.username"))).toBe(t("error.username_taken")));
-    type(t("auth.username"), "taken2");
+    type(input(t("auth.username")), "taken2");
     expect(errorUnder(t("auth.username"))).toBeUndefined();
     expect(errorUnder(t("auth.email"))).toBe(tFor("error", "invalid"));
   });
@@ -90,10 +74,10 @@ describe("the Turnstile check", () => {
   it("holds the sign-up until it gives a token, and asks for a new one after a refusal has used it", async () => {
     const { shown, reset } = widget();
     const answers = [refusal(400, "username_taken", "username"), json({ user: "newcomer", approved: false }, 201)];
-    const { sent } = serve({ ...SITE_KEY, "POST /api/auth/signup/": () => answers.shift()! });
+    const asked = served({ ...SITE_KEY, "POST /api/auth/signup/": () => answers.shift()! });
     open(Signup);
     await vi.waitFor(() => expect(shown).toEqual([expect.objectContaining({ sitekey: "site-placeholder", action: "signup" })]));
-    type(t("auth.username"), "newcomer");
+    type(input(t("auth.username")), "newcomer");
     fireEvent.submit(document.querySelector("form")!);
     expect(submitButton().disabled).toBe(true);
     shown[0]!.callback("first");
@@ -107,21 +91,21 @@ describe("the Turnstile check", () => {
     fireEvent.submit(document.querySelector("form")!);
     expect(await screen.findByText(t("signup.pending"))).toBeTruthy();
     const typed = { email: "", username: "newcomer", password: "" };
-    expect(sent).toEqual([{ ...typed, turnstile: "first" }, { ...typed, turnstile: "second" }]);
+    expect(sent(asked)).toEqual([{ ...typed, turnstile: "first" }, { ...typed, turnstile: "second" }]);
   });
 
   it("comes into the sign-in only when the API asks for it, and its token sends the sign-in again", async () => {
     const { shown } = widget();
     const me = { user: "operator", is_staff: true, must_change_password: false, approved: true };
     const refusals = [refusal(401, "wrong_credentials"), refusal(400, "turnstile_required", "turnstile")];
-    const { calls, sent } = serve({ ...SITE_KEY, "POST /api/auth/login/": () => refusals.shift() ?? json(me) });
+    const asked = served({ ...SITE_KEY, "POST /api/auth/login/": () => refusals.shift() ?? json(me) });
     const signedIn = vi.fn();
     open(Login, signedIn);
-    type(t("auth.username"), "operator");
-    type(t("auth.password"), "long-enough-pass");
+    type(input(t("auth.username")), "operator");
+    type(input(t("auth.password")), "long-enough-pass");
     fireEvent.submit(document.querySelector("form")!);
     await screen.findByText(t("error.wrong_credentials"));
-    expect(calls).toEqual(["POST /api/auth/login/"]);
+    expect(asked.called).toEqual(["POST /api/auth/login/"]);
     fireEvent.submit(document.querySelector("form")!);
     await vi.waitFor(() => expect(shown).toEqual([expect.objectContaining({ sitekey: "site-placeholder", action: "signin" })]));
     expect(screen.getByText(t("error.turnstile_required"))).toBeTruthy();
@@ -129,7 +113,7 @@ describe("the Turnstile check", () => {
     shown[0]!.callback("token-placeholder");
     await vi.waitFor(() => expect(signedIn).toHaveBeenCalledWith(me));
     const typed = { username: "operator", password: "long-enough-pass" };
-    expect(sent).toEqual([{ ...typed, turnstile: "" }, { ...typed, turnstile: "" }, { ...typed, turnstile: "token-placeholder" }]);
+    expect(sent(asked)).toEqual([{ ...typed, turnstile: "" }, { ...typed, turnstile: "" }, { ...typed, turnstile: "token-placeholder" }]);
   });
 });
 
@@ -155,7 +139,7 @@ describe("the VPN profile", () => {
 
   function vpn(held: boolean, more: Partial<typeof HELD> | { attached_round: null } = {}) {
     let holds = held;
-    return serve({
+    return served({
       "GET /api/vpn/profile/": () => (holds ? json({ ...HELD, ...more }) : json(undefined, 204)),
       "POST /api/vpn/profile/": () => {
         holds = true;
@@ -186,7 +170,7 @@ describe("the VPN profile", () => {
   });
 
   it("is issued on one press to a learner who holds none, and saved as a file WireGuard takes", async () => {
-    const { calls } = vpn(false);
+    const { called } = vpn(false);
     const saved = downloads();
     open(Access);
     await vi.waitFor(() => expect(document.querySelector(".loading")).toBeNull());
@@ -197,26 +181,26 @@ describe("the VPN profile", () => {
     expect(screen.getByText(t("access.vpn.once"))).toBeTruthy();
     expect(saved.map((file) => file.name)).toEqual(["cr-kimab-long-n.conf"]);
     expect(await saved[0]!.text).toBe(ISSUED);
-    await vi.waitFor(() => expect(vpnCalls(calls)).toEqual(["GET", "POST", "GET"]));
+    await vi.waitFor(() => expect(vpnCalls(called)).toEqual(["GET", "POST", "GET"]));
   });
 
   it("is replaced or revoked only on the second press, and a revoked one is gone from the page", async () => {
-    const { calls } = vpn(true);
+    const { called } = vpn(true);
     open(Access);
     fireEvent.click(await screen.findByText(t("access.vpn.reissue")));
     expect(screen.getByText(t("access.vpn.replace_warning")).textContent).toContain("더 접속할 수 없습니다");
     fireEvent.click(screen.getByText(t("access.vpn.revoke")));
-    expect(vpnCalls(calls)).toEqual(["GET"]);
+    expect(vpnCalls(called)).toEqual(["GET"]);
     fireEvent.click(screen.getByText(t("access.vpn.reissue_confirm")));
     await screen.findByText(t("access.vpn.download"));
     fireEvent.click(screen.getByText(t("access.vpn.revoke_confirm")));
     expect(await screen.findByText(t("access.vpn.issue"))).toBeTruthy();
     expect(screen.queryByText(t("access.vpn.download"))).toBeNull();
-    expect(vpnCalls(calls).filter((method) => method !== "GET")).toEqual(["POST", "DELETE"]);
+    expect(vpnCalls(called).filter((method) => method !== "GET")).toEqual(["POST", "DELETE"]);
   });
 
   it("says why it was not issued", async () => {
-    serve({ "GET /api/vpn/profile/": () => json(undefined, 204), "POST /api/vpn/profile/": () => refusal(409, "vpn_ports_full") });
+    served({ "GET /api/vpn/profile/": () => json(undefined, 204), "POST /api/vpn/profile/": () => refusal(409, "vpn_ports_full") });
     open(Access);
     await vi.waitFor(() => expect(document.querySelector(".loading")).toBeNull());
     fireEvent.click(screen.getByText(t("access.vpn.issue")));
@@ -226,7 +210,7 @@ describe("the VPN profile", () => {
 
 describe("the Kali SSH settings", () => {
   function playing(ssh: object | null, side = "attack") {
-    serve({
+    served({
       "GET /api/vpn/profile/": () => json(undefined, 204),
       "GET /api/rounds/?mine=true": () => json([{ round: 70, phase: "running", players: [{ side, client: "human", username: PLAYER }] }]),
       "GET /api/rounds/70/attack/terminal/": () => json({ ws_url: null, ssh, remaining: { total: 0 } }),

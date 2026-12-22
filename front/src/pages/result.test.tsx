@@ -7,11 +7,9 @@ import { rememberAllocation, rememberEndReason, rememberRound, rememberScore } f
 import { t } from "../strings";
 import { sendToRound } from "../testing/fakeEventSource";
 import { human } from "../testing/round";
-import { json, refusal } from "../testing/serve";
+import { json, nothing, refusal, serve, type Answer } from "../testing/serve";
 import { SignedIn } from "../testing/signedIn";
 import { Result } from "./Result";
-
-type Answers = Record<string, () => Response | Promise<Response>>;
 
 const ROUND = 95;
 
@@ -24,26 +22,16 @@ const range = (more = {}) => ({ allocation: 9, wargame: "w1", slot: 1, ready: tr
 const pending = { ...score, pending: true };
 const running = () => refusal(409, "round_running");
 
-function serve(answers: Answers) {
-  document.cookie = "cr_csrf=token";
-  const calls: string[] = [];
-  const given: Answers = {
-    [`GET /api/rounds/${ROUND}/`]: () => json(round()),
-    [`GET /api/rounds/${ROUND}/score/`]: () => json(score),
-    "GET /api/allocations/9/": () => json(range()),
-    ...answers,
-  };
-  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const call = `${init?.method ?? "GET"} ${String(input).split("?")[0]}`;
-    calls.push(call);
-    return given[call]?.() ?? json([]);
-  }));
-  return calls;
-}
+const served = (answers: Record<string, Answer>) => serve({
+  [`GET /api/rounds/${ROUND}/`]: () => json(round()),
+  [`GET /api/rounds/${ROUND}/score/`]: () => json(score),
+  "GET /api/allocations/9/": () => json(range()),
+  ...answers,
+}, "", nothing).called;
 
-function openResult(answers: Answers = {}, user = "blue-one", search = "") {
+function openResult(answers: Record<string, Answer> = {}, user = "blue-one", search = "") {
   history.replaceState(null, "", `/rounds/${ROUND}/result${search}`);
-  const calls = serve(answers);
+  const calls = served(answers);
   render(<SignedIn user={user}><Result params={{ round: String(ROUND) }} /></SignedIn>);
   return calls;
 }
@@ -198,7 +186,7 @@ it("opens from the console's 결과 보기 with one read each of the round, its 
   localStorage.setItem(SIGNED_IN_KEY, "1");
   history.replaceState(null, "", `/rounds/${ROUND}/attack`);
   let shown = round({ phase: "running", ended: null, end_reason: "", ends_at: new Date(Date.now() + 600_000).toISOString() });
-  const calls = serve({
+  const calls = served({
     "GET /api/me/": () => json({ user: "red-one", is_staff: false, must_change_password: false, approved: true }),
     [`GET /api/rounds/${ROUND}/`]: () => json(shown),
     [`GET /api/rounds/${ROUND}/events/`]: () => json({ events: [], next: 0 }),

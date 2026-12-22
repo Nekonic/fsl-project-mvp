@@ -163,7 +163,7 @@ describe("a save of a wargame", () => {
     ]);
   });
 
-  it("that is refused names each field in Korean, leads to the tab that holds it and says why there, but not of the judge files no tab shows", async () => {
+  it("that is refused names each field in Korean, leads to the tab that holds it, which counts them and says why there, but not of the judge files no tab shows", async () => {
     const nth = (label: string, n: number) => t("staff.field.nth", { field: label, n });
     const refused: Array<[string, string, string]> = [
       ["wargame.name", t("staff.wargame.name"), "site"], ["wargame.lead", t("staff.wargame.tech"), "site"], ["wargame.about", t("staff.wargame.about"), "site"],
@@ -182,6 +182,7 @@ describe("a save of a wargame", () => {
     for (const tab of ["site", "objectives", "requests", "ids", "missions", "check"]) {
       const count = refused.filter(([, , holds]) => holds === tab).length;
       expect([tab, new Set([...panel(root, tab).querySelectorAll(".field-error")].map((note) => note.closest("label, details, .stack-sm"))).size]).toEqual([tab, count]);
+      expect([...root.querySelectorAll(".tab")].map((one) => one.textContent)).toContain(tFor("staff.wargame.tab", tab) + (count ? t("staff.wargame.tab_errors", { count }) : ""));
     }
     expect(name.value).toBe("New name");
   });
@@ -291,7 +292,7 @@ describe("보내 보기", () => {
       },
     }, { range: shown });
     await waitFor(() => expect(root.textContent).toContain(t("staff.wargame.range.ready")));
-    expect(buttons(root, t("staff.wargame.range_reopen"))).toHaveLength(shown.outdated ? 1 : 0);
+    expect(buttons(panel(root, "requests"), t("staff.wargame.range_reopen"))).toHaveLength(shown.outdated ? 1 : 0);
     world.range = found;
     press(rows()[0]!, t("staff.wargame.try"));
     await waitFor(() => expect(rangeCalls(served)).toEqual(calls));
@@ -353,13 +354,13 @@ describe("보내 보기", () => {
         return refusal(409, "range_open");
       },
     });
-    press(root, t("staff.wargame.range_open"));
+    press(panel(root, "requests"), t("staff.wargame.range_open"));
     await waitFor(() => expect(root.textContent).toContain(t("staff.wargame.range.ready")));
     expect(root.querySelector(".field-error")).toBeNull();
-    press(root, t("staff.wargame.range_close"));
+    press(panel(root, "requests"), t("staff.wargame.range_close"));
     await waitFor(() => expect(root.textContent).toContain(t("staff.wargame.range.closed")));
     expect(rangeCalls(served)).toEqual(["POST range/", "DELETE range/"]);
-    await waitFor(() => expect(button(root, t("staff.wargame.range_open")).disabled).toBe(false));
+    await waitFor(() => expect(button(panel(root, "requests"), t("staff.wargame.range_open")).disabled).toBe(false));
   });
 });
 
@@ -373,7 +374,7 @@ describe("the check of a wargame", () => {
         return json({}, 202);
       },
     }, { check: null });
-    const start = button(root, t("staff.wargame.check"));
+    const start = button(panel(root, "check"), t("staff.wargame.check"));
     type(name, "Edited");
     expect(start.disabled).toBe(true);
     type(name, STORED.name);
@@ -432,9 +433,9 @@ describe("a wargame's page", () => {
     const onSaved = vi.fn();
     const { container: root } = render(<WargameEditor wargameId={null} onSaved={onSaved} onChanged={() => undefined} onDeleted={() => undefined} />);
     await waitFor(() => expect(root.textContent).toContain("w2.range.example.org"));
-    expect(button(root, t("staff.wargame.check")).disabled).toBe(true);
+    expect(button(panel(root, "check"), t("staff.wargame.check")).disabled).toBe(true);
     press(panel(root, "requests"), t("staff.wargame.request_add"));
-    expect(button(root, t("staff.wargame.try")).disabled).toBe(true);
+    expect(button(panel(root, "requests"), t("staff.wargame.try")).disabled).toBe(true);
     press(root.querySelector(".entry-row")!, t("staff.remove"));
     type(field(root, t("staff.wargame.name")), "Shop");
     press(root, t("staff.save"));

@@ -2,40 +2,26 @@ import { fireEvent, render, screen } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
 import { App, SIGNED_IN_KEY } from "./App";
 import { t } from "./strings";
-import { json, refusal } from "./testing/serve";
+import { field, type } from "./testing/page";
+import { bodiesOf, json, nothing, refusal, serve, type Answer } from "./testing/serve";
 
 const LEARNER = { user: "learner", is_staff: false, must_change_password: false, approved: true };
 
-type Answers = Record<string, () => Response | Promise<Response>>;
+const LOGIN = "POST /api/auth/login/";
 
-function serve(answers: Answers = {}) {
-  const calls: string[] = [];
-  const sent: Record<string, unknown> = {};
-  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    calls.push(`${init?.method ?? "GET"} ${url}`);
-    if (init?.body) sent[url] = JSON.parse(String(init.body));
-    if (answers[url]) return answers[url]();
-    return json(url === "/api/me/" ? LEARNER : []);
-  }));
-  return { calls, sent };
-}
+const served = (answers: Record<string, Answer> = {}) => serve({ "GET /api/me/": () => json(LEARNER), ...answers }, "", nothing);
+const fill = (label: string, value: string) => type(field(document.body, label), value);
 
 async function settle(): Promise<void> {
   for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 async function open(address: string, signedInBefore = true) {
-  document.cookie = "cr_csrf=token";
   if (signedInBefore) localStorage.setItem(SIGNED_IN_KEY, "1");
   history.replaceState(null, "", address);
   const shown = render(<App />);
   await settle();
   return shown;
-}
-
-function type(label: string, value: string): void {
-  fireEvent.input(screen.getByLabelText(label), { target: { value } });
 }
 
 describe("who may open a page", () => {
@@ -44,15 +30,15 @@ describe("who may open a page", () => {
     ["/signup", "/signup", null],
     ["/rounds/483/defence#waf", "/login", "/rounds/483/defence#waf"],
   ])("takes a visitor who never signed in from %s to %s, without asking who they are", async (address, page, back) => {
-    const { calls } = serve();
+    const { called } = served();
     await open(address, false);
     expect(location.pathname).toBe(page);
     expect(new URLSearchParams(location.search).get("next")).toBe(back);
-    expect(calls).not.toContain("GET /api/me/");
+    expect(called).not.toContain("GET /api/me/");
   });
 
   it.each(["/staff", "/staff/wargames", "/staff/wargames/w1?tab=problems&problem=1", "/staff/users", "/staff/range"])("sends a learner at %s home, where the menu names no staff page", async (address) => {
-    serve();
+    served();
     await open(address);
     expect(location.pathname).toBe("/");
     expect(document.querySelector(".side-menu")).toBeNull();
@@ -64,10 +50,10 @@ describe("who may open a page", () => {
     ["keeps the sign-in of a browser whose server was down", 503, "/"],
     ["forgets the sign-in of an account that was refused", 403, "/login"],
   ])("%s, at the next visit", async (_name, status, page) => {
-    serve({ "/api/me/": () => refusal(status, "refused") });
+    served({ "GET /api/me/": () => refusal(status, "refused") });
     const first = await open("/");
     first.unmount();
-    serve();
+    served();
     history.replaceState(null, "", "/");
     render(<App />);
     await settle();
@@ -77,22 +63,23 @@ describe("who may open a page", () => {
 
 describe("a session", () => {
   it("starts with one sign-in request, and the next visit to the sign-in page goes home", async () => {
-    const { calls, sent } = serve({
-      "/api/auth/csrf/": () => {
+    const shownTo = served({
+      "GET /api/auth/csrf/": () => {
         document.cookie = "cr_csrf=token";
         return json({ ok: true });
       },
-      "/api/auth/login/": () => json(LEARNER),
+      [LOGIN]: () => json(LEARNER),
     });
+    document.cookie = "cr_csrf=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
     history.replaceState(null, "", "/login");
     const shown = render(<App />);
     await settle();
-    type(t("auth.username"), "learner");
-    type(t("auth.password"), "violet-harbour-1187");
+    fill(t("auth.username"), "learner");
+    fill(t("auth.password"), "violet-harbour-1187");
     fireEvent.submit(shown.container.querySelector("form")!);
     await vi.waitFor(() => expect(location.pathname).toBe("/"));
-    expect(calls.slice(0, 2)).toEqual(["GET /api/auth/csrf/", "POST /api/auth/login/"]);
-    expect(sent["/api/auth/login/"]).toMatchObject({ username: "learner", password: "violet-harbour-1187" });
+    expect(shownTo.called.slice(0, 2)).toEqual(["GET /api/auth/csrf/", LOGIN]);
+    expect(bodiesOf(shownTo, LOGIN)).toMatchObject([{ username: "learner", password: "violet-harbour-1187" }]);
     shown.unmount();
     history.replaceState(null, "", "/login");
     render(<App />);
@@ -102,35 +89,35 @@ describe("a session", () => {
 
   it("ends once at 로그아웃, on the sign-in page, and asks for nothing more", async () => {
     let signedIn = true;
-    const { calls } = serve({
-      "/api/auth/logout/": () => {
+    const { called } = served({
+      "POST /api/auth/logout/": () => {
         signedIn = false;
         return json(undefined, 204);
       },
-      "/api/wargames/": () => (signedIn ? json([]) : refusal(401, "not_signed_in")),
+      "GET /api/wargames/": () => (signedIn ? json([]) : refusal(401, "not_signed_in")),
     });
     await open("/");
     fireEvent.click(screen.getByText(t("auth.sign_out")));
     await settle();
     expect(location.pathname + location.search).toBe("/login");
-    expect(calls.at(-1)).toBe("POST /api/auth/logout/");
+    expect(called.at(-1)).toBe("POST /api/auth/logout/");
   });
 
   it("goes to sign in once when any call says it is gone, and asks for nothing more", async () => {
-    const { calls } = serve({ "/api/problems/": () => refusal(401, "not_signed_in") });
+    const { called } = served({ "GET /api/problems/": () => refusal(401, "not_signed_in") });
     await open("/");
     expect(location.pathname).toBe("/login");
-    const asked = calls.length;
+    const asked = called.length;
     await settle();
-    expect(calls).toHaveLength(asked);
+    expect(called).toHaveLength(asked);
   });
 
   it("holds an account with a temporary password on the password form, and lets it go home after the change", async () => {
     let mustChange = true;
     const me = () => json({ ...LEARNER, must_change_password: mustChange });
-    const { sent } = serve({
-      "/api/me/": me,
-      "/api/auth/password/": () => {
+    const shownTo = served({
+      "GET /api/me/": me,
+      "POST /api/auth/password/": () => {
         mustChange = false;
         return me();
       },
@@ -139,11 +126,11 @@ describe("a session", () => {
     expect(location.pathname).toBe("/password");
     expect(screen.queryByText(t("nav.records"))).toBeNull();
     expect(screen.getByText(t("auth.sign_out"))).toBeTruthy();
-    type(t("password.temporary"), "temporary-one");
-    type(t("password.new"), "violet-harbour-1187");
+    fill(t("password.temporary"), "temporary-one");
+    fill(t("password.new"), "violet-harbour-1187");
     fireEvent.submit(shown.container.querySelector("form")!);
     await vi.waitFor(() => expect(screen.getByText(t("password.changed"))).toBeTruthy());
-    expect(sent["/api/auth/password/"]).toEqual({ current_password: "temporary-one", new_password: "violet-harbour-1187" });
+    expect(bodiesOf(shownTo, "POST /api/auth/password/")).toEqual([{ current_password: "temporary-one", new_password: "violet-harbour-1187" }]);
     expect(screen.getByText(t("nav.records"))).toBeTruthy();
     await vi.waitFor(() => expect(location.pathname).toBe("/"), { timeout: 4000 });
   });
@@ -152,15 +139,15 @@ describe("a session", () => {
 describe("a result page opened by its address", () => {
   it("reads the round and its score once each, while it still asks who is signed in", async () => {
     let answerMe: (response: Response) => void = () => undefined;
-    const { calls } = serve({
-      "/api/me/": () => new Promise((resolve) => { answerMe = resolve; }),
-      "/api/rounds/77/": () => refusal(404, "not_found"),
-      "/api/rounds/77/score/": () => refusal(404, "not_found"),
+    const { called } = served({
+      "GET /api/me/": () => new Promise((resolve) => { answerMe = resolve; }),
+      "GET /api/rounds/77/": () => refusal(404, "not_found"),
+      "GET /api/rounds/77/score/": () => refusal(404, "not_found"),
     });
     await open("/rounds/77/result");
-    expect(calls).toEqual(expect.arrayContaining(["GET /api/me/", "GET /api/rounds/77/", "GET /api/rounds/77/score/"]));
+    expect(called).toEqual(expect.arrayContaining(["GET /api/me/", "GET /api/rounds/77/", "GET /api/rounds/77/score/"]));
     answerMe(json(LEARNER));
     await settle();
-    expect(calls.filter((call) => call === "GET /api/rounds/77/score/")).toHaveLength(1);
+    expect(called.filter((call) => call === "GET /api/rounds/77/score/")).toHaveLength(1);
   });
 });

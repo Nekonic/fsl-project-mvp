@@ -2,28 +2,20 @@ import { fireEvent, render, screen, within } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
 import { t, tFor } from "../strings";
 import { human } from "../testing/round";
-import { json, refusal } from "../testing/serve";
+import { json, nothing, refusal, serve, type Answer } from "../testing/serve";
 import { SignedIn } from "../testing/signedIn";
 import { Home, HOME_PAST_RECORDS } from "./Home";
 import { rangeAskKey, rememberRangeAsk } from "./rangeAsk";
-
-type Answers = Record<string, (signal?: AbortSignal | null) => Response | Promise<Response>>;
 
 const listed = (body: unknown) => () => json(body);
 const range = (allocation: number, more = {}) => ({ allocation, wargame: "w1", slot: 1, ready: true, closed: null, ended_rounds: 0, rounds: [], ...more });
 const problem = (id: number, more = {}) => ({ id, wargame: "w1", side: "defence", title: `Problem ${id}`, summary: `Summary ${id}`, matchups: ["def_vs_bot"], bot_steps: ["1"], ...more });
 const round = (id: number, more = {}) => ({ round: id, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "running", ending: false, players: [], ...more });
 
-function openHome(answers: Answers = {}) {
-  document.cookie = "cr_csrf=token";
-  const calls: string[] = [];
-  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const call = `${init?.method ?? "GET"} ${String(input)}`;
-    calls.push(call);
-    return answers[call]?.(init?.signal) ?? json(call === "GET /api/wargames/" ? [{ id: "w1", name: "First wargame", lead: "", about: "", host: "w1.example" }] : []);
-  }));
+function openHome(answers: Record<string, Answer> = {}) {
+  const { called } = serve({ "GET /api/wargames/": listed([{ id: "w1", name: "First wargame", lead: "", about: "", host: "w1.example" }]), ...answers }, "", nothing);
   const show = () => render(<SignedIn user="learner-one"><Home params={{}} /></SignedIn>);
-  return { calls, page: show(), show };
+  return { called, page: show(), show };
 }
 
 const tile = async (title: string) => (await screen.findByText(title, { selector: ".tile-title" })).closest<HTMLElement>(".tile")!;
@@ -56,15 +48,12 @@ describe("the problems on the home page", () => {
 describe("opening a range", () => {
   function held() {
     let answer: () => void = () => undefined;
-    const open = (signal?: AbortSignal | null) => new Promise<Response>((resolve, reject) => {
-      answer = () => resolve(json(range(888), 201));
-      signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
-    });
+    const open = () => new Promise<Response>((resolve) => { answer = () => resolve(json(range(888), 201)); });
     return { ...openHome({ "POST /api/allocations/": open }), answer: () => answer() };
   }
 
   it("asks for one range however often it is pressed, also from the page shown again, and moves to it once it is there", async () => {
-    const { calls, page, show, answer } = held();
+    const { called, page, show, answer } = held();
     fireEvent.click(await openButton(t("matchup.pvp")));
     fireEvent.click(await tile(t("matchup.pvp")));
     page.unmount();
@@ -72,7 +61,7 @@ describe("opening a range", () => {
     fireEvent.click(await openButton(t("matchup.pvp")));
     answer();
     await vi.waitFor(() => expect(address()).toBe("/allocations/888"));
-    expect(calls.filter((call) => call.startsWith("POST"))).toEqual(["POST /api/allocations/"]);
+    expect(called.filter((call) => call.startsWith("POST"))).toEqual(["POST /api/allocations/"]);
   });
 
   it("is dropped when the learner goes to another page meanwhile", async () => {
@@ -86,17 +75,17 @@ describe("opening a range", () => {
   });
 
   it("says that every range is taken and asks for nothing more", async () => {
-    const { calls } = openHome({ "POST /api/allocations/": () => refusal(503, "range_quota_full") });
+    const { called } = openHome({ "POST /api/allocations/": () => refusal(503, "range_quota_full") });
     fireEvent.click(await openButton(t("matchup.pvp")));
     expect(await screen.findByText(t("error.range_quota_full"))).toBeTruthy();
-    expect(calls.at(-1)).toBe("POST /api/allocations/");
+    expect(called.at(-1)).toBe("POST /api/allocations/");
   });
 
   it("moves to the range the platform made for the problem though the answer was lost", async () => {
-    const { calls } = openHome({
+    const { called } = openHome({
       ...PROBLEMS,
       "POST /api/allocations/": () => new Response("<html>502 Bad Gateway</html>", { status: 502, headers: { "Content-Type": "text/html" } }),
-      "GET /api/allocations/": (): Response => json(calls.includes("POST /api/allocations/") ? [range(889)] : []),
+      "GET /api/allocations/": (): Response => json(called.includes("POST /api/allocations/") ? [range(889)] : []),
     });
     fireEvent.click(await openButton("Problem 3"));
     await vi.waitFor(() => expect(address()).toBe("/allocations/889?problem=3"));
@@ -132,7 +121,7 @@ describe("the player's own ranges and rounds", () => {
 
 describe("rounds another player opened", () => {
   it("are listed latest first with their empty seat only, and taking the seat opens its console", async () => {
-    const { calls } = openHome({
+    const { called } = openHome({
       "GET /api/rounds/?mine=true": listed([round(9)]),
       "GET /api/rounds/?state=joinable": listed([9, 11, 12].map((id) => round(id, { phase: "created", players: [human("attack", null), human("defence", "rival")] }))),
       "POST /api/rounds/12/players/attack/join/": () => json(human("attack", "learner-one")),
@@ -142,16 +131,16 @@ describe("rounds another player opened", () => {
     expect(screen.queryByText(t("home.join_side", { side: t("side.defence"), ro: "로" }))).toBeNull();
     fireEvent.click(seats[0]!);
     await vi.waitFor(() => expect(address()).toBe("/rounds/12/attack"));
-    expect(calls).toContain("POST /api/rounds/12/players/attack/join/");
+    expect(called).toContain("POST /api/rounds/12/players/attack/join/");
   });
 });
 
 describe("past rounds", () => {
   it("are the latest records, newest round first, each with a link to its record", async () => {
     const record = (round_number: number) => ({ record: round_number + 100, round_number, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", steps: {}, ended: "2026-01-01T00:00:00Z", end_reason: "time_limit", incomplete: false });
-    const { calls } = openHome({ [`GET /api/records/?limit=${HOME_PAST_RECORDS}`]: listed([record(3), record(5), record(4)]) });
+    const { called } = openHome({ [`GET /api/records/?limit=${HOME_PAST_RECORDS}`]: listed([record(3), record(5), record(4)]) });
     const links = await screen.findAllByText(t("records.open"));
     expect(links.map((link) => link.closest("a")?.getAttribute("href"))).toEqual(["/records/105", "/records/104", "/records/103"]);
-    expect(calls).toContain(`GET /api/records/?limit=${HOME_PAST_RECORDS}`);
+    expect(called).toContain(`GET /api/records/?limit=${HOME_PAST_RECORDS}`);
   });
 });

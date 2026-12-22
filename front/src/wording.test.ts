@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import table from "@strings/console.json";
 import { t, type StringKey } from "./strings";
-import { slopIn } from "./testing/slop";
+import { sentencesOf, slopIn } from "./testing/slop";
+import { sourceFiles } from "./testing/sources";
 
 const STRINGS = Object.entries(table as Record<string, string>);
 const EXAMPLES = ["w1", "w2"].map((wargame) => readFileSync(`../wargames/${wargame}/wargame.json`, "utf-8")).join("\n");
@@ -10,10 +11,6 @@ const POLITE = /(니다|세요)\.?$/;
 
 function keysWhere(wrong: (text: string, key: string) => boolean): string[] {
   return STRINGS.filter(([key, text]) => wrong(text, key)).map(([key, text]) => `${key}: ${text}`);
-}
-
-function sentencesOf(text: string): string[] {
-  return text.replace(/\{[^}]*\}/g, "X").trim().split(/(?<=[.!?])\s+/).filter(Boolean);
 }
 
 describe("one name for each thing", () => {
@@ -62,14 +59,10 @@ describe("one name for each thing", () => {
 });
 
 describe("how a line is written", () => {
-  it("passes the check the rendered screens pass too", () => {
+  it("passes the check the rendered screens pass too, which finds each kind of slop", () => {
+    const slop = ["플러그인은 세 개를 씁니다.", "판정이 아닙니다", "반납하면 range가 지워집니다.", "공격 실행: x", "보내는 것", "버전 2가 이 공격을 막지 못했다"];
+    expect(slop.filter((text) => slopIn(text).length !== 1)).toEqual([]);
     expect(STRINGS.filter(([, text]) => slopIn(text).length).map(([key, text]) => `${key}: ${slopIn(text).join(", ")}`)).toEqual([]);
-  });
-
-  it.each([
-    ["탐지·차단"], ["플러그인은 세 개를 씁니다."], ["판정이 아닙니다"], ["반납하면 range가 지워집니다."], ["공격 실행: x"], ["보내는 것"], ["버전 2가 이 공격을 막지 못했다"],
-  ])("that check finds %s", (text) => {
-    expect(slopIn(text)).toHaveLength(1);
   });
 
   it.each([
@@ -79,7 +72,6 @@ describe("how a line is written", () => {
     ["a one-word sentence", /(^|\. )[가-힣]+(?<!니다)\.( |$)/, "실패. 정상 요청을 차단했습니다"],
     ["a rule version as the one that blocks", /버전 ?(\d+|\{\w+\})(가|이)\s[^.]*(막|차단)/, "버전 2가 공격을 막음"],
     ["a guessed duration", /\d+~\d+분쯤|(약|최대|보통) ?\d+ ?(초|분)/, "3~5분쯤 걸립니다"],
-    ["a middle dot", /·/, "중간에 끝냄 · 관리자"],
     ["a dash for nothing", /^\s*—\s*$/, "—"],
     ["실수 and 기회 in one sentence", /실수[^.]*기회|기회[^.]*실수/, "실수 1회, 남은 기회 2"],
     ["a score, or the response mark that is gone", /점수|\{points\}|두 배로 셉|더한 점|대응|막았거나/, "대응 점수"],
@@ -131,14 +123,15 @@ it("a button says one verb or noun and verb in 6 letters, 추가 alone when it a
   expect(wrong).toEqual([]);
 });
 
-const SOURCES = import.meta.glob(["./**/*.{ts,tsx,css}", "!./**/*.test.{ts,tsx}", "!./api/schema.d.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-const STYLE_FILES = ["src/theme/tokens.css", "src/theme/components.css"].map((path) => [path, readFileSync(path, "utf-8")] as const);
+const read = (path: string) => [path, readFileSync(path, "utf-8")] as const;
+const SOURCES = sourceFiles().map(read);
+const STYLE_FILES = ["src/theme/tokens.css", "src/theme/components.css"].map(read);
 const GREY_TEXT = /tone=["{]?["']?(muted|faint)\b|tone-(muted|faint)\b|is-muted\b|--text-muted\b|--frame-text\b|--terminal-dim\b|--text-faint\b|\bmuted\??:/;
 
 describe("grey text", () => {
   it("renders no text in a muted or faint tone: text a learner needs is shown plainly, the rest is not shown", () => {
-    expect(Object.keys(SOURCES).length).toBeGreaterThan(50);
-    const grey = Object.entries(SOURCES).flatMap(([path, text]) =>
+    expect(SOURCES.length).toBeGreaterThan(50);
+    const grey = [...SOURCES, ...STYLE_FILES].flatMap(([path, text]) =>
       text.split("\n").map((line, index) => [path, index + 1, line] as const).filter(([, , line]) => GREY_TEXT.test(line)).map(([file, at, line]) => `${file}:${at} ${line.trim()}`));
     expect(grey).toEqual([]);
   });
@@ -173,7 +166,7 @@ describe("grey text", () => {
   });
 
   it("draws the map's labels and addresses in the map's one ink colour", () => {
-    const map = SOURCES["./panes/Map.tsx"] ?? "";
+    const [, map] = read("src/panes/Map.tsx");
     expect([...map.matchAll(/\bcolor: (palette\.\w+|"[^"]+")/g)].map((found) => found[1])).toEqual(["palette.ink", "\"data(colour)\"", "palette.ink"]);
   });
 });

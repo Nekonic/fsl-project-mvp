@@ -6,7 +6,8 @@ const PREACT_EFFECTS_BY_MS = 35;
 type Control = HTMLInputElement & HTMLSelectElement & HTMLTextAreaElement;
 
 export function buttons(root: Element, name: string): HTMLButtonElement[] {
-  return [...root.querySelectorAll("button")].filter((one) => one.textContent === name);
+  const hidden = [...root.querySelectorAll("[hidden]")];
+  return [...root.querySelectorAll("button")].filter((one) => one.textContent === name && !hidden.some((part) => part.contains(one)));
 }
 
 export function button(root: Element, name: string): HTMLButtonElement {
