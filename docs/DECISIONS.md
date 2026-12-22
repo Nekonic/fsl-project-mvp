@@ -14,7 +14,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The score is two facts per objective: lost and detected. Lost is the target's own judge files alone (`judge_files`: `/opt/range/reset` sets the values taken loot must exactly match at every round start, `/opt/range/check` prints the objectives lost with time and evidence; run on the target as root with no input inside 120 s, only when root owns the file and no one else may write it; each objective falls by its one judge, `values_any`, `values_account`, `values_all` or `check`; output outside the contract, its own 120 s `timeout` included, is `ground_truth_unavailable` and loses nothing, while a fault on the way keeps `range_unavailable` or `range_drifted`; the platform reads no target database itself), never the platform's belief about an attack. A wargame whose judge files include `reset` can start another scored round after a loss; one judged only by `check` refuses one. (2026-11-19, 2026-11-30, 2026-12-09, 2026-12-20, 2026-12-21)
 - A looted objective falls at the end of the earliest attack request or tool run whose answer the platform kept and that held the submitted values (`timed_by: answer`; a run ends with its last request the WAF let through, one still going at the submission with no such request read ends at the submission, `submission`), else at the end of the last action the WAF did not refuse with a 403, 429 or 503 among the declared cases that name the objective (the case's `objectives`, the tier's `cases` in the round snapshot), and with none of them before the submission the last such action of any kind, a human attacker's kali requests carrying no case (`action`), else at the submission (`submission`); the submission times it from the store, the judge again with the requests in the edge's record; the submission time is kept apart (`submitted_at`). An objective the target's `check` judges falls at its transaction's commit time, to the microsecond; a change committed after the round's end time (the moment the end was asked, before the attacker is cut off) is stored at that end time, by a read already running when the end was asked too, and one more than 100 ms past the time limit is dropped. Every "before it fell" reads the fall. (2026-11-29, 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-21)
 - The result lists the lost objectives, then the kept ones, in the order the wargame's document writes them (`objectives`), with no difficulty, no sum and no per-case TP/FP/FN/TN; each lost objective carries detection O/X and no response mark: a WAF that stopped the attack before it took the objective shows as the objective kept. (2026-11-29, 2026-12-03, 2026-12-08, 2026-12-10, 2026-12-21)
-- An objective's attack actions are one set for the whole round: every action from one of the round's attacker origins that started before it fell; for a loot loss at or before the fall with no clock slack, plus the action that set the fall (`timed_marker`), for a `check` loss within the 100 ms `CLOCK_SKEW` after the change, the one place the target's clock meets the platform's. A customer's benign request is never one. The attributed action is the one that set the fall, else the latest the WAF did not refuse (an action is refused when every request of it the edge's record holds, or with none its own status, is a 403, 429 or 503). (2026-12-12, 2026-12-13, 2026-12-21)
+- An objective's attack actions are one set for the whole round: every action from one of the round's attacker origins that started before it fell; for a loot loss at or before the fall with no clock slack, plus the action that set the fall (`timed_marker`), for a `check` loss within 200 ms (`CHECK_SLACK`, twice `CLOCK_SKEW`) after the change, since the target and the infra that stamps an origin request may each sit 100 ms off the platform the other way; the one place the target's clock meets the platform's. A customer's benign request is never one. The attributed action is the one that set the fall, else the latest the WAF did not refuse (an action is refused when every request of it the edge's record holds, or with none its own status, is a 403, 429 or 503). (2026-12-12, 2026-12-13, 2026-12-21, 2026-12-22)
 - Detection O: an attack action drew an alert that survives `expect`, an IDS alert on a request the WAF then refused included. An alert survives `expect` when its signature drew no benign request and, where the action names an `expect`, mentions it, so a free action detects only by an alert no benign request drew; the edge's record of a 403 the WAF made itself (a `deny`) is no alert and stays in the alert list, while nginx's own 400 for a request it could not parse is one. (2026-11-16, 2026-12-11, 2026-12-12, 2026-12-13)
 - An objective lost under the three-mistakes rule is a penalty loss: recorded apart, no attack actions, no detection mark, with no weight. (2026-12-03, 2026-12-08, 2026-12-21)
 - Every request from one of the round's attacker origins is the attacker's action, and a case whose request went out is recorded, answered or not; one with no declared case is a free action, reported under `free_actions` and never scored as a case; internet scanners are neither benign nor attack, enter no score and are not replayed. A version counts from when it went live: the earlier of the reload it recorded and the moment it was stored. (2026-11-22, 2026-11-24, 2026-11-29, 2026-11-30)
@@ -81,7 +81,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - While reviewing, a deploy refreshes the standing platform VM in place (`bin/cloud up --refresh`): the checkout moves to the ref, the ref's images are pulled and the platform's containers recreated, with the store, the volumes and every file's owner kept. (2026-12-02)
 - The store is PostgreSQL. (2026-11-25)
 - The platform VM is the range's time source. (2026-10-15)
-- Every slot VM writes its `systemd-timesyncd` drop-in and restarts `systemd-timesyncd` from a boot command, in cloud-init's network stage on every boot, and restarts it once more at its first `runcmd`, so it follows the platform's clock early in its boot; it marks itself ready only once `systemd-timesyncd` follows the platform and an NTP query to it measures the VM's clock within `CLOCK_SKEW` (100 ms). (2026-12-01, 2026-12-16, 2026-12-20)
+- Every slot VM writes its `systemd-timesyncd` drop-in and restarts `systemd-timesyncd` from a boot command, in cloud-init's network stage on every boot, and restarts it once more at its first `runcmd`, so it follows the platform's clock early in its boot; it marks itself ready only once `systemd-timesyncd` follows the platform and an NTP query to it measures the VM's clock within `CLOCK_SKEW` (100 ms). Its drop-in sets `PollIntervalMaxSec=32`, so `systemd-timesyncd` asks the platform every 32 s for the box's whole life instead of backing off to 34 minutes. (2026-12-01, 2026-12-16, 2026-12-20, 2026-12-22)
 - Benign traffic runs on the infra VM from customer addresses. (2026-11-21)
 - Every crawler reads from an address its operator publishes; Censys comes once a round at a random moment. (2026-11-30)
 - At every round start the attacker's origin addresses, the customers' addresses and the crawlers' addresses are drawn at random among the hosts of each declared block, whatever its size, never twice in a round and never kali's fixed next hop; a block with no more hosts than it needs keeps them all. (2026-12-06)
@@ -21004,3 +21004,47 @@ relay that answers on the fourth probe and one that never answers within a 1 s b
 `test_the_infra_and_the_target_probe_no_relay_before_they_are_ready` holds what stays.
 `test_each_node_marks_itself_ready_or_failed_once_its_role_s_boot_has_run` now expects the relay wait between the
 ready file and the notice for kali and the WAF, still as one exact string.
+
+## 2026-12-22 — A `check` loss reads 200 ms past the change, and every box asks the platform's clock every 32 s (user-orders #247)
+
+**Wrong.** A `check` loss read its attack actions up to 100 ms (`CLOCK_SKEW`) after the change, the bound of the boot
+clock check. That bound holds each box against the platform, not the target against the box that stamps the
+action: a request through the edge is stamped by the infra's nginx log, so a target 100 ms behind and an infra 100 ms
+ahead put the change 200 ms before the request that made it, and both pass the boot check. And nothing held a clock
+after its boot check: `systemd-timesyncd` backs its poll off to 34 min 8 s, and the clocks moved.
+
+**Measured** on the two ranges standing on 2026-12-22 (slots 1 and 2, built at 08:24 UTC+9), read only, over ssh from
+`cr-platform` with the range key; the offset is the boot check's own NTP query against the platform (10.31.0.12),
+positive when the box is behind (`~/.cache/fsl-work/backup-safe/clock-247-20261222/`, `clock-run1.txt` and
+`clock-series.txt`, 12 samples 40 s apart from 09:26 to 09:36):
+
+| Box | At its boot check (`/var/lib/cr/clock`) | 1 h later | 10 min later |
+|---|---|---|---|
+| slot 1 target | -21 ms | -3 ms | -3 ms |
+| slot 2 target | -6 ms | -2 ms | -2 ms |
+| slot 1 infra | +55 ms | -23 ms | -26 ms |
+| slot 2 infra | +86 ms | -37 ms | -51 ms |
+| slot 1 kali | +97 ms | -22 ms | -25 ms |
+| slot 1 WAF | -0 ms | -9 ms | — |
+| slot 2 WAF | -12 ms | +2 ms | +3 ms |
+
+No box runs chrony; all follow the platform with `systemd-timesyncd`, poll interval 34 min 8 s, synchronized. Slot 2's
+infra moved 123 ms from its boot check to an hour later and kept moving 1.4 ms a minute ahead. The targets held within
+21 ms at boot and 4 ms after.
+
+**Ruling.** Narrowing the boot check is not what these support: kali and the infra passed it at 97 and 86 ms, so a
+narrower check makes a press wait for the slew (user-orders #226 wants it faster), and a box's offset at its boot
+check does not bound its offset in a round an hour later, so a window following the measured boot lag would not
+either. What bounds it: each box asks the platform's clock every 32 s (`PollIntervalMaxSec=32` in the drop-in the user
+data writes; no image change), so the 1.4 ms a minute is corrected each 32 s instead of growing for 34 minutes, and a
+`check` loss reads every action started up to `CHECK_SLACK`, 200 ms (twice `CLOCK_SKEW`), after the change, the sum
+of the two boxes' bounds. The boot check stays at 100 ms. A request started 100-200 ms after the change now counts as
+one of the loss's attack actions; a learner's or a bot's next request after a change comes later than that.
+
+**Tests.** Failing first: in `platform/tests/domain/test_objectives.py`,
+`test_a_check_loss_reads_its_attack_when_the_target_and_the_box_that_stamped_the_attack_each_sit_at_the_boot_bound`
+(the case of both at 100 ms failed: detected False, the earlier action named), with the two single-bound cases and
+`test_a_check_loss_does_not_read_an_attack_started_past_both_boot_bounds_after_the_change` holding what stays; in
+`platform/tests/seams/test_stack_plan.py`,
+`test_every_node_asks_the_platform_s_clock_every_32_s_so_its_clock_stays_where_the_boot_check_found_it`. The two
+exact drop-in assertions there now expect the `PollIntervalMaxSec=32` line.

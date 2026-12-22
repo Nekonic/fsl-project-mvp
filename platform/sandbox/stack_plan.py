@@ -37,6 +37,7 @@ CLOCK_CHECK = "/usr/local/sbin/cr-clock-synced"
 CLOCK_SAID = f"{STATE}/clock"
 CLOCK_WAIT = 180
 CLOCK_RESTART = 10
+CLOCK_POLL = 32
 CLOCK_PROGRAM = """import socket
 import struct
 import subprocess
@@ -104,7 +105,7 @@ UPSTREAM = re.compile(r"(\d+\.\d+\.\d+\.\d+):(\d{1,5})")
 
 
 def timesyncd(server: str) -> str:
-    return f"[Time]\nNTP={server}\n"
+    return f"[Time]\nNTP={server}\nPollIntervalMaxSec={CLOCK_POLL}\n"
 
 
 def time_followed(server: str) -> str:

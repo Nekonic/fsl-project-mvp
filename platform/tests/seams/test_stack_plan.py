@@ -130,7 +130,7 @@ def test_the_target_runs_its_own_wargame_on_its_web_address(wargame):
 
 def test_every_node_keeps_time_by_the_platform_and_fits_nova_s_user_data_limit():
     for node in planned().nodes:
-        assert written(node, "/etc/systemd/timesyncd.conf.d/60-cr.conf") == f"[Time]\nNTP={COLLECTOR}\n"
+        assert written(node, "/etc/systemd/timesyncd.conf.d/60-cr.conf") == f"[Time]\nNTP={COLLECTOR}\nPollIntervalMaxSec=32\n"
         assert len(node.user_data.encode()) * 4 // 3 < stack_plan.USER_DATA_LIMIT
 
 
@@ -158,7 +158,7 @@ def test_every_node_follows_the_platform_s_clock_from_a_boot_command_so_its_slew
         subprocess.run(["sh", "-c", moved], check=True, env={"PATH": f"{stubs}:/usr/bin:/bin"})
 
     assert (shell, flag) == ("sh", "-c")
-    assert drop_in.read_text() == f"[Time]\nNTP={COLLECTOR}\n" and drop_in.stat().st_mode & 0o777 == 0o644
+    assert drop_in.read_text() == f"[Time]\nNTP={COLLECTOR}\nPollIntervalMaxSec=32\n" and drop_in.stat().st_mode & 0o777 == 0o644
     assert (tmp_path / "restarted").read_text() == "restart --no-block systemd-timesyncd\n" * 2, (
         "press-to-ready loop, 2026-12-20: on four presses the target's last stage waited 6.7-10.9 s for timesyncd "
         "to slew a clock it was told to follow only there; bootcmd runs before write_files and on every boot")
@@ -305,6 +305,15 @@ def test_the_waf_is_ready_only_once_its_upstream_site_answers_steadily_so_its_no
                                                           "TOLD": str(tmp_path / "told")})
 
     assert (tmp_path / "cr/ready").exists() and (tmp_path / "told").read_text() == "-t cr_notice ready\n"
+
+
+def test_every_node_asks_the_platform_s_clock_every_32_s_so_its_clock_stays_where_the_boot_check_found_it():
+    for node in planned().nodes:
+        drop_in = written(node, stack_plan.TIMESYNCD)
+
+        assert "\nPollIntervalMaxSec=32\n" in drop_in, (
+            "user-orders #247, 2026-12-22: with timesyncd's poll grown to 34 min, slot 2's infra went from 86 ms "
+            "behind at its boot check to 42 ms ahead an hour later, drifting 1.4 ms a minute")
 
 
 @pytest.mark.parametrize("role, relay", [("kali", "121.134.88.42"), ("waf", "172.29.0.10")])
