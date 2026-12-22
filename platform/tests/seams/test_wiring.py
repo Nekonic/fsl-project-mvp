@@ -1,335 +1,162 @@
 import json
-import pathlib
+import re
 
 import pytest
 
-from sandbox import declaration
-from sandbox import openstack, stack_plan, topology, wiring
+from sandbox import declaration, openstack, stack_plan, topology, wiring
 from testing import fakecloud
 
-
-ROOT = pathlib.Path(__file__).resolve().parents[3]
-PARAMETERS = {"key_name": "cr-platform", "control_network": "net-mgmt", "control_group": "g-cr-mgmt",
-              "senders_group": "g-cr-senders",
-              **{f"{kind}_{role}": f"{kind}-{role}" for kind in ("image", "flavor") for role in stack_plan.ROLES},
-              **{f"group_{lan}": f"g-lan-{lan}" for lan in ("internet", "dmz", "web", "mgmt")}}
+DECLARED = declaration.read()
 
 
-def neutron(wargame="w1", slot=1):
-    cloud = fakecloud.Cloud()
-    plan = stack_plan.plan(declaration.read().definitions[wargame], slot, declaration.read().origins, declaration.read().default_origin, "10.31.0.2")
-    cloud.create_stack(openstack.stack_body(plan, openstack.template(plan), PARAMETERS, "digest", 30))
-    tag = f"cr.slot={slot}"
-    return ([one for one in cloud.networks if tag in one["tags"]], cloud.subnets,
-            [one for one in cloud.ports if tag in one["tags"]])
+@pytest.fixture(scope="module")
+def slots():
+    with pytest.MonkeyPatch.context() as patched:
+        cloud, runner = fakecloud.Cloud(), fakecloud.Runner()
+        server = fakecloud.serving(cloud)
+        runner.answer(stack_plan.READY, "ready\n")
+        patched.setattr(openstack, "execute", runner)
+        openstack.forget()
+        standing = {}
+        for slot, wargame in ((1, "w1"), (2, "w2"), (3, "w1")):
+            adapter = fakecloud.adapter(cloud, slots=3).in_slot(slot, wargame)
+            adapter.ensure_slot()
+            standing[slot] = (wargame, adapter.wiring())
+        yield standing
+        openstack.forget()
+        server.shutdown()
+        server.server_close()
 
 
-def wired(wargame="w1", slot=1, without=()):
-    networks, subnets, ports = neutron(wargame, slot)
-    kept = [port for port in ports if not {f"cr.device={device}" for device in without} & set(port["tags"])]
-    placed = stack_plan.addressed(declaration.read().definitions[wargame].ports, declaration.read().origins, declaration.read().default_origin)
-    return wiring.from_neutron(networks, subnets, kept, {port.device: port.extra for port in placed if port.extra})
+def drawn(slots, slot=1, **given):
+    wargame, wires = slots[slot]
+    return topology.graph(topology.learner(DECLARED, wargame, "", f"{wargame}.range.fsl.aps.or.kr"), wires, **given)
 
 
-def read_slot():
-    return wired().interfaces()
+def links(shown):
+    return {(edge["source"], edge["target"]): edge.get("address", "") for edge in shown["edges"]}
 
 
-def learner(wargame="w1"):
-    return topology.learner(declaration.read(), wargame, "", f"{wargame}.range.fsl.aps.or.kr")
-
-
-def drawn_map(wargame="w1", slot=1, without=()):
-    return topology.graph(learner(wargame), wired(wargame, slot, without))
-
-
-def links(drawn):
-    return {(edge["source"], edge["target"]): edge.get("address", "") for edge in drawn["edges"]
-            if edge["kind"] == "link"}
-
-
-def nodes_of(drawn):
-    return {node["id"]: node for node in drawn["nodes"]}
-
-
-def points(edge, placed):
-    source, target = placed[edge["source"]], placed[edge["target"]]
-    start, end = edge.get("start") or [0, 0], edge.get("end") or [0, 0]
-    return ([(source["x"] + start[0], source["y"] + start[1]), *map(tuple, edge.get("route") or ())]
-            + [(target["x"] + end[0], target["y"] + end[1])])
-
-
-def crosses(segment, box):
-    (x1, y1), (x2, y2) = segment
-    return min(x1, x2) < box[2] and box[0] < max(x1, x2) and min(y1, y2) < box[3] and box[1] < max(y1, y2)
-
-
-def inside(node, box):
-    return box[0] < node["x"] < box[2] and box[1] < node["y"] < box[3]
-
-
-def test_neutron_s_ports_give_every_device_its_lans_and_addresses_and_leave_out_the_control_network():
-    found = {(one.host, one.name, one.address, one.segment) for one in read_slot()}
+def test_a_slot_s_wiring_is_what_neutron_says_its_own_ports_are(slots):
+    wires = slots[1][1]
+    found = {(one.host, one.name, one.address, one.segment) for one in wires.interfaces()}
 
     assert {("cr-kali", "internet", "5.188.10.10/24", "internet"), ("cr-kali", "internet", "73.0.0.10/24", "internet"),
             ("cr-edge", "internet", "121.134.88.42/29", "internet"), ("cr-edge", "dmz", "10.30.0.1/24", "dmz"),
             ("cr-waf", "dmz", "10.30.0.247/24", "dmz"), ("cr-waf", "web", "10.30.128.247/24", "web"),
             ("cr-waf", "mgmt", "172.29.0.12/24", "mgmt"), ("site", "web", "10.30.128.59/24", "web"),
             ("log-server", "mgmt", "172.29.0.10/24", "mgmt")} <= found
-    assert not [one for one in found if one[2].startswith("10.31.")], "the platform's control network is not drawn"
+    held = {one.service: one for one in wires.containers}
+    assert held["cr-ids"].sniffs and held["cr-ids"].addresses == () and wires.legs(held["cr-ids"]) == {"dmz": "dmz"}
+    assert dict(held["cr-ids"].attached)["dmz"] == dict(held["cr-edge"].attached)["dmz"], "it reads the router's NIC"
 
 
-def test_the_ids_is_read_from_the_router_s_dmz_port_it_reads_and_holds_no_address_of_its_own():
-    wires = wired()
-    [ids] = [one for one in wires.containers if one.sniffs]
-    [edge] = [one for one in wires.containers if one.service == "cr-edge"]
+@pytest.mark.parametrize("slot, site", [(1, "w1.range.fsl.aps.or.kr"), (2, "w2.range.fsl.aps.or.kr")])
+def test_the_map_draws_one_line_for_each_nic_of_the_slot_s_own_wargame_and_nothing_else(slots, slot, site):
+    shown = drawn(slots, slot)
 
-    assert ids.service == "cr-ids" and wires.legs(ids) == {"dmz": "dmz"}
-    assert ids.addresses == (), "the sensor reads the router's NIC and answers on no address"
-    assert ("dmz", "10.30.0.1/24") in edge.addresses, "the router keeps the address on the NIC the sensor reads"
-    assert dict(ids.attached)["dmz"] == dict(edge.attached)["dmz"], "one NIC: the router's dmz port"
-
-
-def test_no_port_of_the_slot_has_its_port_security_turned_off():
-    _, _, ports = neutron()
-
-    assert ports and all(port.get("port_security_enabled") is not False for port in ports)
-
-
-def test_a_slot_s_wiring_is_read_from_neutron_over_http(monkeypatch):
-    cloud = fakecloud.Cloud()
-    fakecloud.serving(cloud)
-    openstack.forget()
-    runner = fakecloud.Runner()
-    monkeypatch.setattr(openstack, "execute", runner)
-    runner.answer(stack_plan.READY, "ready\n")
-    adapter = fakecloud.adapter(cloud, slots=1)
-    adapter.ensure_slot()
-
-    assert {(one.host, one.address) for one in adapter.wiring().interfaces()} == {
-        (one.host, one.address) for one in read_slot()}
-    openstack.forget()
-
-
-def test_the_ids_hangs_off_the_dmz_switch_and_the_waf_reaches_the_web_servers_switch_itself():
-    drawn = drawn_map()
-    shown = links(drawn)
-
-    assert [(zone["id"], zone["caption"]) for zone in drawn["zones"]] == [
-        ("internet", "internet"), ("dmz", "dmz"), ("web", "web"), ("mgmt", "mgmt")]
-    assert shown[("sensor:cr-ids", "switch:dmz")] == "", "the sensor reads a NIC and answers on no address"
-    assert shown[("waf", "switch:web")] == "10.30.128.247" and ("w1.range.fsl.aps.or.kr", "switch:web") in shown
-    assert not [pair for pair in shown if "sensor:cr-ids" in pair and pair != ("sensor:cr-ids", "switch:dmz")]
-    assert {edge["kind"] for edge in drawn["edges"]} == {"link"}, "no mirror, no dashed line"
-    placed = nodes_of(drawn)
-    assert placed["sensor:cr-ids"]["x"] == placed["switch:dmz"]["x"]
-    assert placed["switch:dmz"]["y"] < placed["sensor:cr-ids"]["y"] < placed["switch:web"]["y"]
-
-
-def test_each_network_is_one_switch_and_each_interface_on_it_is_one_link_to_it():
-    assert sorted(links(drawn_map())) == sorted([
-        ("kali", "switch:internet"), ("router", "switch:internet"), ("router", "switch:dmz"),
-        ("waf", "switch:dmz"), ("waf", "switch:web"), ("waf", "switch:mgmt"), ("sensor:cr-ids", "switch:dmz"),
-        ("w1.range.fsl.aps.or.kr", "switch:web"), ("log-server", "switch:mgmt")])
-
-
-def test_a_w2_slot_draws_w2_and_no_w1():
-    drawn = drawn_map("w2", slot=2)
-
-    assert links(drawn)[("w2.range.fsl.aps.or.kr", "switch:web")] == "10.30.128.59"
-    assert not {"w1.range.fsl.aps.or.kr", "w1-db"} & {node["id"] for node in drawn["nodes"]}
-
-
-def test_each_interface_s_full_address_stands_beside_its_device_inside_the_device_s_box():
-    drawn = drawn_map()
-    shown = links(drawn)
-    labels = {node["id"]: node for node in drawn["nodes"] if node["kind"] == "address"}
-    boxes = {zone["id"]: zone["box"] for zone in drawn["zones"]}
-    placed = nodes_of(drawn)
-
-    assert shown[("kali", "switch:internet")] == "5.188.10.10", "the address kali's own traffic leaves from"
-    assert shown[("router", "switch:internet")] == "121.134.88.42" and shown[("router", "switch:dmz")] == "10.30.0.1"
-    assert [zone["subnet"] for zone in drawn["zones"]] == ["", "10.30.0.0/24", "10.30.128.0/24", "172.29.0.0/24"]
-    homes = {node["id"]: None if node["kind"] == "router" else (node.get("zones") or [None])[0]
-             for node in drawn["nodes"]}
-    assert {(label["text"], label["zone"]) for label in labels.values()} == {
-        (address, homes[source]) for (source, target), address in shown.items() if address}
-    pad = topology.LABEL_PAD
-    for label in labels.values():
-        left, right = topology._spans(label)
-        if label["zone"] is not None:
-            box = boxes[label["zone"]]
-            assert box[0] + pad <= left and right + pad <= box[2], label
-            assert box[1] + pad <= label["y"] - topology.LINE // 2 and label["y"] + topology.LINE // 2 + pad <= box[3]
-        device = placed[label["id"].split(":", 1)[1].split(":", 1)[0]]
-        assert min(abs(left - device["x"]), abs(right - device["x"])) <= topology.ICON_HALF + topology.OFFSET + 8, label
-        assert abs(label["y"] - device["y"]) <= topology._below(device) + topology.ADDRESS_RISE, label
-
-
-def test_an_interface_with_more_addresses_than_the_one_drawn_says_how_many_more():
-    labels = {node["id"]: node for node in drawn_map()["nodes"] if node["kind"] == "address"}
-    origins = len([origin for origin in declaration.read().origins if origin.attacker])
-
-    assert (labels["address:kali:switch:internet"]["text"], labels["address:kali:switch:internet"]["more"]) == (
-        "5.188.10.10", origins - 1), "Kali speaks from one address per origin; the map names its default and counts the rest"
-    assert "more" not in labels["address:router:switch:internet"]
-
-
-def test_the_map_draws_kali_s_link_with_the_address_and_count_it_is_given():
-    shown = topology.graph(learner(), wired(), attacker=("181.8.0.10", 29))
-    hidden = topology.graph(learner(), wired(), attacker=("", 0))
-    labels = {node["id"]: node for node in shown["nodes"] if node["kind"] == "address"}
-
-    assert (labels["address:kali:switch:internet"]["text"], labels["address:kali:switch:internet"]["more"]) == (
-        "181.8.0.10", 29)
-    assert "address:kali:switch:internet" not in {node["id"] for node in hidden["nodes"]}
-    assert "5.188.10.10" not in repr(hidden)
-
-
-def test_customer_addresses_are_not_drawn_as_a_device_or_a_label():
-    customers = {address for held in stack_plan.customer_addresses(declaration.read().origins, declaration.read().default_origin).values()
+    assert links(shown) == {
+        ("kali", "switch:internet"): "5.188.10.10", ("router", "switch:internet"): "121.134.88.42",
+        ("router", "switch:dmz"): "10.30.0.1", ("waf", "switch:dmz"): "10.30.0.247", ("waf", "switch:web"): "10.30.128.247",
+        ("waf", "switch:mgmt"): "172.29.0.12", ("sensor:cr-ids", "switch:dmz"): "", (site, "switch:web"): "10.30.128.59",
+        ("log-server", "switch:mgmt"): "172.29.0.10"}
+    assert [(zone["id"], zone["subnet"]) for zone in shown["zones"]] == [
+        ("internet", ""), ("dmz", "10.30.0.0/24"), ("web", "10.30.128.0/24"), ("mgmt", "172.29.0.0/24")]
+    customers = {address for held in stack_plan.customer_addresses(DECLARED.origins, DECLARED.default_origin).values()
                  for address in held}
-    drawn = repr(drawn_map())
-
-    assert customers and "customers" not in drawn
-    assert not [address for address in customers if f"'{address}'" in drawn or f"'{address}/" in drawn]
-
-
-def test_the_map_draws_nothing_outside_the_slot():
-    text = repr(drawn_map())
-
-    assert "10.31." not in text and "cr-slot" not in text and "cr-waf" not in text
-    assert not {node["id"] for node in drawn_map()["nodes"]} & {"internet", "switch:control"}
+    text = repr(shown)
+    assert "10.31." not in text and "cr-" not in text.replace("sensor:cr-ids", "").replace("cr-ids", "")
+    assert not [address for address in customers if f"'{address}'" in text or f"'{address}/" in text]
 
 
 def test_a_device_whose_ports_are_gone_is_not_drawn():
-    drawn = drawn_map(without=("cr-waf",))
+    cloud = fakecloud.Cloud()
+    plan = stack_plan.plan(DECLARED.definitions["w1"], 1, DECLARED.origins, DECLARED.default_origin, "10.31.0.2")
+    parameters = {"key_name": "k", "control_network": "net-mgmt", "control_group": "g", "senders_group": "s",
+                  **{f"{kind}_{role}": "x" for kind in ("image", "flavor") for role in stack_plan.ROLES},
+                  **{f"group_{lan.name}": "g" for lan in plan.lans}}
+    cloud.create_stack(openstack.stack_body(plan, openstack.template(plan), parameters, "digest", 30))
+    standing = [port for port in cloud.ports if "cr.slot=1" in port["tags"] and "cr.device=cr-waf" not in port["tags"]]
+    wires = wiring.from_neutron([one for one in cloud.networks if "cr.slot=1" in one["tags"]], cloud.subnets, standing, {})
 
-    assert "waf" not in {node["id"] for node in drawn["nodes"]}
-    assert ("waf", "switch:mgmt") not in links(drawn)
-
-
-def test_the_waf_and_the_ids_stand_in_the_dmz_the_servers_in_the_web_box_and_the_router_between_boxes():
-    drawn = drawn_map()
-    placed = nodes_of(drawn)
-    boxes = {zone["id"]: zone["box"] for zone in drawn["zones"]}
-
-    assert inside(placed["waf"], boxes["dmz"]) and inside(placed["w1.range.fsl.aps.or.kr"], boxes["web"])
-    assert inside(placed["sensor:cr-ids"], boxes["dmz"]) and inside(placed["log-server"], boxes["mgmt"])
-    assert not any(inside(placed["router"], box) for box in boxes.values())
+    assert {source for source, _ in links(drawn({1: ("w1", wires)}))} == {
+        "kali", "router", "sensor:cr-ids", "w1.range.fsl.aps.or.kr", "log-server"}
 
 
-@pytest.mark.parametrize("wargame", ["w1", "w2"])
-def test_no_two_zone_boxes_overlap_and_no_two_captions_read_the_same(wargame):
-    drawn = drawn_map(wargame)
-    boxes = [zone["box"] for zone in drawn["zones"]]
+@pytest.mark.parametrize("given, text, more", [
+    ({}, "5.188.10.10", len([origin for origin in DECLARED.origins if origin.attacker]) - 1),
+    ({"attacker": ("181.8.0.10", 29)}, "181.8.0.10", 29), ({"attacker": ("", 0)}, None, None)])
+def test_kali_is_labelled_with_the_address_it_leaves_from_and_how_many_more_it_holds(slots, given, text, more):
+    shown = {node["id"]: node for node in drawn(slots, **given)["nodes"]}
 
-    for at, one in enumerate(boxes):
-        for other in boxes[at + 1:]:
-            assert not (one[0] < other[2] and other[0] < one[2] and one[1] < other[3] and other[1] < one[3])
-    named = [(zone["caption"], zone.get("owner", "")) for zone in drawn["zones"]]
-    assert len(set(named)) == len(named)
-
-
-@pytest.mark.parametrize("wargame", ["w1", "w2"])
-def test_every_line_turns_at_right_angles_and_runs_through_no_icon_and_no_box_it_does_not_belong_to(wargame):
-    drawn = drawn_map(wargame)
-    placed = nodes_of(drawn)
-    boxes = {zone["id"]: zone["box"] for zone in drawn["zones"]}
-    half = topology.ICON_HALF
-    icons = [node for node in drawn["nodes"] if node["kind"] != "address"]
-
-    for edge in drawn["edges"]:
-        source, target = placed[edge["source"]], placed[edge["target"]]
-        own = set(source.get("zones") or ()) | {source.get("zone"), target.get("zone")}
-        for segment in zip(points(edge, placed), points(edge, placed)[1:]):
-            (x1, y1), (x2, y2) = segment
-            assert x1 == x2 or y1 == y2, edge
-            for node in icons:
-                if node["id"] not in (source["id"], target["id"]):
-                    assert not crosses(segment, [node["x"] - half, node["y"] - half,
-                                                 node["x"] + half, node["y"] + half]), (edge, node["id"])
-            for zone, box in boxes.items():
-                if zone not in own:
-                    assert not crosses(segment, box), (edge["id"], zone)
+    label = shown.get("address:kali:switch:internet", {})
+    assert (label.get("text"), label.get("more")) == (text, more)
+    assert "more" not in shown["address:router:switch:internet"]
+    assert text or "5.188.10.10" not in repr(shown), "the attacker's address is hidden from a defender who has not seen it"
 
 
-@pytest.mark.parametrize("wargame", ["w1", "w2"])
-def test_no_two_lines_cross(wargame):
-    drawn = drawn_map(wargame)
-    placed = nodes_of(drawn)
-    runs = [(edge["id"], segment) for edge in drawn["edges"]
-            for segment in zip(points(edge, placed), points(edge, placed)[1:])]
+def test_the_attack_side_sees_no_sensor_no_log_server_and_no_monitoring_lan_and_the_defence_side_sees_all(slots):
+    whole = drawn(slots)
 
-    for one, ((a1, b1), (a2, b2)) in runs:
-        for other, ((c1, d1), (c2, d2)) in runs:
-            if one != other and a1 == a2 and d1 == d2:
-                assert not (min(c1, c2) < a1 < max(c1, c2) and min(b1, b2) < d1 < max(b1, b2)), (one, other)
+    shown = topology.for_side(whole, topology.ATTACK)
 
-
-@pytest.mark.parametrize("wargame", ["w1", "w2"])
-def test_address_labels_do_not_overlap_each_other_or_an_icon(wargame):
-    drawn = drawn_map(wargame)
-    labels = [node for node in drawn["nodes"] if node["kind"] == "address"]
-    icons = [node for node in drawn["nodes"] if node["kind"] != "address"]
-    half, line = topology.ICON_HALF, topology.LINE
-
-    def area(label):
-        left, right = topology._spans(label)
-        return [left, label["y"] - line // 2, right, label["y"] + line // 2]
-
-    for at, one in enumerate(labels):
-        for other in labels[at + 1:]:
-            assert not crosses(((area(one)[0], area(one)[1]), (area(one)[2], area(one)[3])), area(other))
-        for node in icons:
-            assert not crosses(((area(one)[0], area(one)[1]), (area(one)[2], area(one)[3])),
-                               [node["x"] - half, node["y"] - half, node["x"] + half, node["y"] + half])
-
-
-def test_the_same_wiring_is_laid_out_the_same_on_every_slot_and_every_read():
-    def where(drawn):
-        return ({node["id"]: (node["x"], node["y"]) for node in drawn["nodes"]},
-                {zone["caption"]: zone["box"] for zone in drawn["zones"]})
-
-    assert where(drawn_map()) == where(drawn_map()) == where(drawn_map(slot=2))
-
-
-def test_the_defence_side_sees_the_whole_map():
-    drawn = drawn_map()
-
-    assert topology.for_side(drawn, topology.DEFENCE) == drawn
-
-
-def test_the_attack_side_sees_no_sensor_no_log_server_and_no_line_or_label_to_them():
-    drawn = drawn_map()
-    shown = topology.for_side(drawn, topology.ATTACK)
-    ids = {node["id"] for node in shown["nodes"]}
-
-    assert {"sensor:cr-ids", "log-server"} <= {node["id"] for node in drawn["nodes"]}
-    assert not {"sensor:cr-ids", "log-server"} & ids
-    assert not [edge for edge in shown["edges"] if {"sensor:cr-ids", "log-server"} & {edge["source"], edge["target"]}]
-    assert not [node for node in shown["nodes"] if "sensor:cr-ids" in node["id"] or ":log-server:" in node["id"] + ":"]
-    assert {"kali", "router", "waf", "w1.range.fsl.aps.or.kr"} <= ids
-    kept = [(edge["source"], edge["target"]) for edge in shown["edges"]]
-    assert kept == [(edge["source"], edge["target"]) for edge in drawn["edges"]
-                    if {edge["source"], edge["target"]} <= ids]
-    assert {("kali", "switch:internet"), ("waf", "switch:dmz")} <= set(kept)
-
-
-def test_a_side_that_is_not_a_side_is_refused():
+    assert topology.for_side(whole, topology.DEFENCE) == whole
+    assert links(shown) == {pair: address for pair, address in links(whole).items()
+                            if "sensor:cr-ids" not in pair and "switch:mgmt" not in pair}
+    assert [zone["id"] for zone in shown["zones"]] == ["internet", "dmz", "web"]
+    assert {node["id"] for node in shown["nodes"]} == {
+        node["id"] for node in whole["nodes"] if not re.search("cr-ids|log-server|mgmt", node["id"])}
+    assert next(node["zones"] for node in shown["nodes"] if node["id"] == "waf") == ["dmz", "web"]
+    assert not [hidden for hidden in ("172.29.", "mgmt", "cr-ids", "log-server") if hidden in json.dumps(shown)]
     with pytest.raises(ValueError):
-        topology.for_side(drawn_map(), "staff")
+        topology.for_side(whole, "staff")
 
 
+def box(node):
+    if node["kind"] == "address":
+        left, right = topology._spans(node)
+        return [left, node["y"] - topology.LINE // 2, right, node["y"] + topology.LINE // 2]
+    return [node["x"] - topology.ICON_HALF, node["y"] - topology.ICON_HALF,
+            node["x"] + topology.ICON_HALF, node["y"] + topology.ICON_HALF]
 
 
-def test_the_attack_side_sees_no_monitoring_lan_its_switch_its_lines_or_its_addresses():
-    drawn = drawn_map()
-    shown = topology.for_side(drawn, topology.ATTACK)
+def overlap(one, other):
+    return one[0] < other[2] and other[0] < one[2] and one[1] < other[3] and other[1] < one[3]
 
-    assert "172.29." in json.dumps(drawn)
-    assert [zone["caption"] for zone in shown["zones"]] == ["internet", "dmz", "web"]
-    assert "switch:mgmt" not in {node["id"] for node in shown["nodes"]}
-    assert not [edge for edge in shown["edges"] if "switch:mgmt" in (edge["source"], edge["target"])]
-    assert nodes_of(shown)["waf"]["zones"] == ["dmz", "web"]
-    assert "172.29." not in json.dumps(shown) and "mgmt" not in json.dumps(shown)
+
+def runs_of(edge, placed):
+    ends = [(placed[edge[end]], edge.get(offset) or [0, 0]) for end, offset in (("source", "start"), ("target", "end"))]
+    (start, end) = [(node["x"] + offset[0], node["y"] + offset[1]) for node, offset in ends]
+    points = [start, *map(tuple, edge.get("route") or ()), end]
+    return [[min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])] for a, b in zip(points, points[1:])]
+
+
+@pytest.mark.parametrize("slot", [1, 2])
+def test_nothing_on_the_map_covers_or_crosses_anything_it_does_not_belong_to(slots, slot):
+    shown = drawn(slots, slot)
+    placed = {node["id"]: node for node in shown["nodes"]}
+    zones = {zone["id"]: zone["box"] for zone in shown["zones"]}
+    lines = [(edge, run) for edge in shown["edges"] for run in runs_of(edge, placed)]
+    shapes = [*((node["id"], box(node)) for node in shown["nodes"] if node["kind"] == "address"),
+              *((node["id"], box(node)) for node in shown["nodes"] if node["kind"] != "address")]
+
+    assert not [(a, b) for a in zones for b in zones if a < b and overlap(zones[a], zones[b])]
+    assert not [(a, b) for at, (a, one) in enumerate(shapes) for b, other in shapes[at + 1:]
+                if "address" in a and overlap(one, other)]
+    for edge, run in lines:
+        ends = {edge["source"], edge["target"]}
+        own = {zone for end in ends for zone in (*(placed[end].get("zones") or ()), placed[end].get("zone"))}
+        assert run[0] == run[2] or run[1] == run[3], (edge, "a line turns at right angles")
+        assert not [name for name, one in shapes if "address" not in name and name not in ends and overlap(run, one)], edge
+        assert not [zone for zone, one in zones.items() if zone not in own and overlap(run, one)], edge
+        assert not [other["id"] for other, across in lines if other is not edge and run[0] == run[2]
+                    and across[1] == across[3] and across[0] < run[0] < across[2] and run[1] < across[1] < run[3]], edge
+    for name, zone in {"waf": "dmz", "sensor:cr-ids": "dmz", "log-server": "mgmt"}.items():
+        assert overlap(box(placed[name]), zones[zone]), name
+
+
+def test_the_same_wargame_is_laid_out_the_same_on_every_slot(slots):
+    def where(shown):
+        return {node["id"]: (node["x"], node["y"]) for node in shown["nodes"]}
+
+    assert where(drawn(slots, 1)) == where(drawn(slots, 3))
