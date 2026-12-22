@@ -57,10 +57,11 @@ def test_every_kind_of_refusal_answers_in_the_one_error_shape(
 
 
 @pytest.mark.django_db
-def test_a_browser_s_post_without_its_csrf_token_is_refused():
+@pytest.mark.parametrize("asked", ["login", "logout", "signup"])
+def test_a_browser_s_post_without_its_csrf_token_is_refused(asked):
     client = Client(enforce_csrf_checks=True)
 
-    refused(client.post("/api/auth/login/", {"username": "operator", "password": "x"}, content_type=JSON), 403,
+    refused(client.post(f"/api/auth/{asked}/", {"username": "operator", "password": "x"}, content_type=JSON), 403,
             "csrf_failed")
 
 

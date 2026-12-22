@@ -84,6 +84,10 @@ def test_a_round_is_read_by_its_players_its_range_s_opener_and_staff_and_played_
     assert reached(learner) == {"round", "defence", "operate", "keep"} and reached(other) == {"round", "attack", "keep"}
     assert reached(staff) == {"round", "operate", "keep"}
     assert reached(beside.allocation.opened_by) == reached(make_user("outsider")) == reached(None) == set()
+    for user in (other, beside.allocation.opened_by):
+        browser.force_authenticate(user)
+        for operated in ("start/", "end/"):
+            refused(browser.post(url(running, operated)), 403, "not_operator")
     browser.force_authenticate(learner)
     refused(browser.get("/api/rounds/999999/attack/state/"), 404, "unknown_round")
     refused(browser.post("/api/allocations/999999/rounds/", {}, format="json"), 404, "unknown_allocation")

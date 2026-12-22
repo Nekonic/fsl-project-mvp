@@ -5,6 +5,7 @@ import yaml
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
+from tests import rounds
 from tests.conftest import CALLER, PASSWORD
 from tests.shape import refused
 from users.models import VpnProfile
@@ -23,17 +24,23 @@ def listed(desk):
             if account["username"] != "admin"]
 
 
-def test_every_staff_route_refuses_a_learner_and_a_stranger(learner):
-    as_learner = APIClient()
+def test_a_stranger_reaches_only_the_sign_in_and_a_learner_no_staff_route(learner):
+    as_learner, found = APIClient(), rounds.opened(rounds.problem())
     as_learner.force_authenticate(learner)
-    routes = [(method, path.format(username="learner", block_id=1, problem_id=1, wargame_id="w1"))
-              for path, item in yaml.safe_load(SCHEMA.read_text())["paths"].items()
-              for method, operation in item.items() if "staff" in operation["tags"]]
+    given = {"round_id": found.pk, "allocation_id": found.allocation_id, "side": "attack", "wargame_id": "w1",
+             "username": "learner", **dict.fromkeys(("block_id", "problem_id", "record_id", "run_id", "version"), 1)}
+    routes = [(operation, method.upper(), path.format(**given))
+              for path, item in yaml.safe_load(SCHEMA.read_text())["paths"].items() for method, operation in item.items()]
+    reached = set()
 
-    for method, path in routes:
-        refused(as_learner.generic(method.upper(), path), 403, "not_staff")
-        refused(APIClient().generic(method.upper(), path), 401, "not_signed_in")
-    assert len(routes) > 25
+    for operation, method, path in routes:
+        if (answer := APIClient().generic(method, path)).status_code != 401:
+            reached.add(operation["operationId"])
+        else:
+            refused(answer, 401, "not_signed_in")
+        if "staff" in operation["tags"]:
+            refused(as_learner.generic(method, path), 403, "not_staff")
+    assert reached == {"auth_csrf", "auth_login", "auth_logout", "auth_signup", "auth_signup_settings"}
 
 
 def test_a_disabled_account_loses_its_session_at_once_until_staff_approve_it_again(as_staff, make_user, learner):
