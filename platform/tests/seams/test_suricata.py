@@ -139,15 +139,18 @@ def test_two_checks_never_share_a_scratch_copy():
     assert first != second
 
 
-def test_suricata_errors_are_read_into_lines_and_messages():
-    output = ("i: suricata: This is Suricata version 7.0.8\n"
-              'E: detect-parse: unknown rule keyword \'nosuch\'.\n'
-              'E: detect: error parsing signature "alert http x" from file /tmp/c.rules at line 3\n')
+def test_each_rule_suricata_refuses_is_one_error_with_its_reason_and_its_line():
+    output = ("i: suricata: This is Suricata version 8.0.7 RELEASE running in SYSTEM mode\n"
+              'E: detect-parse: Signature missing required value "sid".\n'
+              'E: detect: error parsing signature "alert http x" from file /tmp/c.rules at line 3\n'
+              "E: detect-parse: unknown rule keyword 'nosuch'.\n"
+              'E: detect: error parsing signature "alert http y" from file /tmp/c.rules at line 7\n'
+              "E: suricata: Loading signatures failed.\n")
 
     assert [error.shown() for error in suricata.parsed_errors(output)] == [
-        {"line": None, "message": "E: detect-parse: unknown rule keyword 'nosuch'."},
-        {"line": 3, "message": 'E: detect: error parsing signature "alert http x" from file /tmp/c.rules at line 3'},
-    ]
+        {"line": 3, "message": 'E: detect-parse: Signature missing required value "sid".'},
+        {"line": 7, "message": "E: detect-parse: unknown rule keyword 'nosuch'."},
+    ], "POST rounds/2029/start/ answered three field errors for one broken rule"
 
 
 def test_a_refused_rule_names_the_learners_rule_file_and_never_the_scratch_copy():

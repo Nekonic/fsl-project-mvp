@@ -19,6 +19,7 @@ MARKER_HEADER = "x-request-id"
 CHECK_SCRATCH = "/tmp/cr-rule-check"
 AT_LINE = re.compile(r"\bat line (\d+)\b")
 ERROR_LINE = re.compile(r"(?:^|\s)(?:E:|<Error>|\[ERRCODE:|Error:)|error parsing signature", re.IGNORECASE)
+SUMMARY = "Loading signatures failed"
 RUN_ID = re.compile(r"[A-Za-z0-9_-]+")
 OFFLINE_TIMEOUT = 300.0
 LISTENING = "listening on"
@@ -76,13 +77,15 @@ def current(sensor, config: SensorConfig) -> str:
 
 
 def parsed_errors(output: str) -> list[RuleError]:
-    found = []
-    for line in output.splitlines():
-        if not ERROR_LINE.search(line):
-            continue
+    found, reasons = [], []
+    for line in filter(ERROR_LINE.search, output.splitlines()):
         at = AT_LINE.search(line)
-        found.append(RuleError(line=int(at.group(1)) if at else None, message=line.strip()))
-    return found
+        if at is None:
+            reasons.append(line.strip())
+            continue
+        found.append(RuleError(line=int(at.group(1)), message="\n".join(reasons) or line.strip()))
+        reasons = []
+    return found + [RuleError(line=None, message=reason) for reason in reasons if not found or SUMMARY not in reason]
 
 
 def checked(text: str, sensor, config: SensorConfig) -> list[RuleError]:
