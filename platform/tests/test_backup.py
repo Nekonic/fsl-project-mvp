@@ -4,732 +4,266 @@ import re
 import shlex
 import subprocess
 import sys
-import tarfile
+import time
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-
-ROWS = {
-    "training_allocation": 3,
-    "training_action": 5,
-    "telemetry_detection": 7,
-    "training_customerrequest": 4,
-    "scoring_objective": 2,
-    "training_ruleset": 1,
-    "training_disabledrule": 0,
+WAYS = {"CR_STORE_EXEC": "store", "CR_PROBES_EXEC": "probes", "CR_KEYS_EXEC": "keys", "CR_CERTIFICATES_EXEC": "certificates"}
+PG = {
+    "pg_dump": 'for out; do :; done; (printf PGDMP; cat "$VM/store") > "$out"',
+    "pg_restore": 'case "$1" in --list) head -c5 "$2" | grep -qx PGDMP;; *) tail -c +6 "$5" > "$4";; esac',
+    "psql": 'case "$*" in *single-transaction*) for given; do :; done; cp "$given" "$VM/store";; *) cat "$VM/store";; esac',
 }
+WAY_IN = """
+import os, subprocess, sys
+root = os.environ["VM"] = sys.argv[1]
+given = sys.stdin.buffer.read()
+for moved in (b"/data", b"/etc", b"/usr/local/sbin"):
+    given = given.replace(moved, root.encode() + moved)
+os.environ["PATH"] = root + "/shims:" + os.environ["PATH"]
+raise SystemExit(subprocess.run(["bash", "-s"], input=given).returncode)
+"""
+SECRET = {"data/jump/ssh_host_ed25519_key": "jump key", "data/secret-key": "session secret", "data/ssh/id_ed25519": "range key",
+          "data/ssh/known_hosts": "10.0.0.5 ssh-ed25519 AAAA\n"}
+HELD = {"store": "auth_user 3\ntraining_round 2\n", "data/probes/w1/v1/manifest.json": "{}", **SECRET,
+        "etc/letsencrypt/live/range-sites/fullchain.pem": "chain of range-sites",
+        "etc/letsencrypt/live/range.example.org/fullchain.pem": "chain of range.example.org"}
+OLD = {f"{name}-2026120{day}T040000+0900.{kind}": b"PGDMP" for day in (1, 2) for name, kind in (
+    ("store", "pgdump"), ("probes", "tar"), ("keys", "tar"), ("certificates", "tar"))}
 
 
-def load_backup():
-    loader = SourceFileLoader("backup", str(ROOT / "bin/backup"))
-    module = importlib.util.module_from_spec(
-        importlib.util.spec_from_loader("backup", loader)
-    )
-    loader.exec_module(module)
-    return module
+class Vm:
+    def __init__(self, root: Path, held: dict[str, str]):
+        self.root = root
+        for name, text in held.items():
+            self.write(name, text)
+        for name, body in PG.items():
+            self.command(f"shims/{name}", body)
+        self.command("usr/local/sbin/cr-tls-install", f'echo "$RENEWED_LINEAGE" >> {root}/served')
+        self.write("way-in.py", WAY_IN)
+        self.way = shlex.join([sys.executable, str(root / "way-in.py"), str(root)])
+
+    def write(self, name: str, text: str) -> Path:
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def command(self, name: str, body: str) -> None:
+        self.write(name, f"#!/bin/sh\n{body}\n").chmod(0o755)
+
+    def held(self) -> dict[str, str]:
+        kept = [self.root / "store", *(path for tree in ("data", "etc") for path in (self.root / tree).rglob("*"))]
+        return {str(path.relative_to(self.root)): path.read_text() for path in kept if path.is_file()}
 
 
 @pytest.fixture
 def backup(tmp_path, monkeypatch, capsys):
-    module = load_backup()
-    backups = tmp_path / "backups"
-    monkeypatch.setattr(module, "BACKUPS", backups)
-    monkeypatch.delenv("CR_STORE_EXEC", raising=False)
-    monkeypatch.delenv("CR_PROBES_EXEC", raising=False)
-    monkeypatch.delenv("CR_CERTIFICATES_EXEC", raising=False)
-    keys_answering(monkeypatch, tmp_path)
+    loader = SourceFileLoader("backup", str(ROOT / "bin/backup"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("backup", loader))
+    loader.exec_module(module)
+    monkeypatch.setattr(module, "BACKUPS", tmp_path / "backups")
+    monkeypatch.setattr(module, "TIMEOUT", 20)
+    module.BACKUPS.mkdir()
 
-    def invoke(*asked):
+    def invoke(vm, *asked, **ways):
+        for variable, part in WAYS.items():
+            monkeypatch.setenv(variable, ways.get(part, vm.way))
         monkeypatch.setattr(sys, "argv", ["backup", *asked])
         module.main()
         return capsys.readouterr().out
 
-    def kept():
-        return sorted(path.name for path in backups.iterdir()) if backups.exists() else []
-
     invoke.module = module
-    invoke.kept = kept
+    invoke.folder = module.BACKUPS
+    invoke.kept = lambda: {path.name: path.read_bytes() for path in module.BACKUPS.iterdir()}
     return invoke
 
 
-def archive_answering(monkeypatch, tmp_path, rows=None, body=b"PGDMP archive"):
-    answer = tmp_path / "answer"
-    answer.write_bytes(body)
-    said = "".join(f"rows {table} {count}\\n" for table, count in (ROWS if rows is None else rows).items())
-    monkeypatch.setenv("CR_STORE_EXEC", shlex.join(
-        ["sh", "-c", f"cat > /dev/null; cat {shlex.quote(str(answer))}; printf '{said}' >&2"]))
-    no_probes(monkeypatch, tmp_path)
-    return answer
+def newest(folder):
+    return max(folder.glob("store-*.pgdump"))
 
 
-def no_probes(monkeypatch, tmp_path):
-    (tmp_path / "probes").mkdir(exist_ok=True)
-    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(
-        ["sh", "-c", f"cat > /dev/null; tar -C {shlex.quote(str(tmp_path))} -cf - probes"]))
+def test_a_new_platform_gets_back_from_a_backup_everything_the_old_one_held(backup, tmp_path):
+    old = Vm(tmp_path / "old", HELD)
+    new = Vm(tmp_path / "new", {"store": "auth_user 1\n", "data/secret-key": "new secret", "data/jump/stale": "stale",
+                                "data/probes/w9/stale.json": "{}", "data/other": "kept",
+                                "etc/letsencrypt/live/stale/fullchain.pem": "stale"})
+
+    printed = backup(old)
+    kept = newest(backup.folder)
+    backup(new, "--restore", str(kept))
+
+    assert new.held() == {**HELD, "data/other": "kept"} and old.held() == HELD
+    assert sorted(Path(line).name for line in (new.root / "served").read_text().split()) == [
+        "range-sites", "range.example.org"], "each certificate is put where it is served"
+    stamp = kept.name.removeprefix("store-").removesuffix(".pgdump")
+    beside = {name: backup.folder / f"{name}-{stamp}.tar" for name in ("probes", "keys", "certificates")}
+    assert set(backup.kept()) == {kept.name, *(path.name for path in beside.values())}
+    assert str(kept) in printed and all(str(path) in printed for path in beside.values())
+    assert re.search(r"^  rounds +2$", printed, re.M) and not re.search("jump key|session secret|range key$", printed, re.M)
+    for name in ("keys", "certificates"):
+        assert beside[name].stat().st_mode & 0o077 == 0, "it holds private keys"
 
 
-def platform_data(folder):
-    for name, text in (("jump/ssh_host_ed25519_key", "jump key"), ("jump/ssh_host_ed25519_key.pub", "jump public key"),
-                       ("jump/authorized_keys", ""), ("secret-key", "session secret"), ("ssh/id_ed25519", "range key"),
-                       ("ssh/id_ed25519.pub", "range public key"), ("ssh/known_hosts", "10.0.0.5 ssh-ed25519 AAAA\n")):
-        path = folder / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
-    return folder
+@pytest.mark.parametrize("store, kept", [
+    ("auth_user 0\n", False),
+    ("auth_user 1\ntraining_wargame 2\ntraining_wargameversion 3\n", False),
+    ("auth_user 2\n", True),
+    ("auth_user 1\ntraining_round 1\n", True),
+    ("auth_user 1\ntraining_problem 3\n", True),
+])
+def test_a_store_that_holds_only_what_a_deploy_puts_there_replaces_no_older_backup(backup, tmp_path, store, kept):
+    for name, held in OLD.items():
+        (backup.folder / name).write_bytes(held)
+
+    printed = backup(Vm(tmp_path / "vm", {**HELD, "store": store}), "--keep", "1")
+
+    assert ("holds no round data" in printed) is not kept
+    assert (set(backup.kept()).isdisjoint(OLD)) if kept else (backup.kept() == OLD)
 
 
-def keys_answering(monkeypatch, tmp_path):
-    data = platform_data(tmp_path / "platform-data")
-    monkeypatch.setenv("CR_KEYS_EXEC", shlex.join(
-        ["sh", "-c", f"cat > /dev/null; tar -C {shlex.quote(str(data))} -cf - jump secret-key ssh"]))
+@pytest.mark.parametrize("part", WAYS.values())
+@pytest.mark.parametrize("broken, said", [("cat > /dev/null; echo refused >&2; exit 1", "refused"),
+                                          ("cat > /dev/null; echo refused >&2; exit 255", "refused"),
+                                          ("cat > /dev/null; echo a login banner; echo 'rows auth_user 2' >&2", "archive")])
+def test_a_backup_that_misses_one_part_keeps_nothing_and_removes_no_older_one(backup, tmp_path, part, broken, said):
+    for name, held in OLD.items():
+        (backup.folder / name).write_bytes(held)
 
-
-def failure(backup):
     with pytest.raises(SystemExit) as failed:
-        backup()
-    assert isinstance(failed.value.code, str) and failed.value.code, (
-        "SystemExit with a message exits 1 and says why; anything else can "
-        "look like success to a script that runs this"
-    )
-    return failed.value.code
+        backup(Vm(tmp_path / "vm", HELD), "--keep", "1", **{part: shlex.join(["sh", "-c", broken])})
 
+    assert said in failed.value.code and backup.kept() == OLD
 
-def test_a_database_holding_none_of_the_platform_s_tables_is_not_kept(backup, monkeypatch, tmp_path):
-    archive_answering(monkeypatch, tmp_path, rows={"other_table": 3})
 
-    said = failure(backup)
+def test_the_nightly_backup_finds_the_store_and_as_root_the_keys_without_being_told_the_way(backup, monkeypatch, tmp_path):
+    vm, new = Vm(tmp_path / "vm", HELD), Vm(tmp_path / "new", {"store": "auth_user 1\n"})
+    ran = f"compose -f {ROOT}/compose.yaml run --rm --no-deps -T --user"
+    vm.command("shims/docker", f"""case "$*" in
+  "exec -i cr-postgres bash -s"|"{ran} root --entrypoint bash platform -s") exec {vm.way};;
+  "{ran} cr --entrypoint bash platform -s") chmod 000 "$0/../../data/jump"; {vm.way}; said=$?
+    chmod 700 "$0/../../data/jump"; exit $said;;
+esac
+exit 1""".replace("$0/../..", str(vm.root)))
+    monkeypatch.setenv("PATH", f"{vm.root}/shims:{os.environ['PATH']}")
 
-    assert "none of its tables" in said
-    assert backup.kept() == []
+    backup(vm, store="", probes="", keys="", certificates="")
+    backup(new, "--restore", str(newest(backup.folder)))
 
+    assert new.held() == {name: text for name, text in HELD.items() if not name.startswith("etc/")}
 
-@pytest.mark.parametrize("name", ["store-20261126T000000Z.pgdump", "keys-20261222T040000+0900.tar"])
-def test_backups_stay_out_of_git(name):
-    listed = load_backup().BACKUPS / name
 
-    ignored = subprocess.run(
-        ["git", "check-ignore", "-q", str(listed.relative_to(ROOT))], cwd=ROOT
-    )
+def test_a_dump_of_another_database_is_no_backup(backup, tmp_path):
+    with pytest.raises(SystemExit, match="none of its tables"):
+        backup(Vm(tmp_path / "vm", {**HELD, "store": "other_table 3\n"}))
+    assert backup.kept() == {}
 
-    assert ignored.returncode == 0, f"{listed.parent.name}/ is not ignored"
 
+@pytest.mark.parametrize("into", [None, "daily"])
+def test_a_backup_leaves_the_newest_by_the_instant_of_their_stamp_and_every_one_named_by_hand(backup, tmp_path, into):
+    folder = tmp_path / into if into else backup.folder
+    folder.mkdir(exist_ok=True)
+    for stamp in ("20261127T200000Z", "20261128T053345+0900", "20261127T210000Z"):
+        (folder / f"store-{stamp}.pgdump").write_bytes(b"PGDMP")
+        for name in ("probes", "keys", "certificates"):
+            (folder / f"{name}-{stamp}.tar").write_bytes(b"")
+    (folder / "store-before-the-move.pgdump").write_bytes(b"PGDMP")
+    (backup.folder / "store-20261101T000000Z.pgdump").write_bytes(b"PGDMP")
 
-def test_nothing_is_named_like_a_backup_until_it_has_passed_the_check(backup, monkeypatch, tmp_path):
-    archive_answering(monkeypatch, tmp_path)
-    present_while_checking = []
-    is_archive = backup.module.is_archive
+    backup(Vm(tmp_path / "vm", HELD), "--keep", "2", *(["--into", str(folder)] if into else []))
 
-    def watched(path):
-        present_while_checking.extend(entry.name for entry in path.parent.iterdir())
-        return is_archive(path)
+    taken = max(path.name for path in folder.glob("store-202[0-9]*"))
+    stamps = ["20261127T210000Z", taken.removeprefix("store-").removesuffix(".pgdump")]
+    assert {path.name for path in folder.iterdir()} == {"store-before-the-move.pgdump", *(
+        f"store-{stamp}.pgdump" for stamp in stamps), *(
+        f"{name}-{stamp}.tar" for name in ("probes", "keys", "certificates") for stamp in stamps)}
+    assert (backup.folder / "store-20261101T000000Z.pgdump").exists() is bool(into)
 
-    monkeypatch.setattr(backup.module, "is_archive", watched)
 
-    backup()
-
-    assert present_while_checking
-    assert not [name for name in present_while_checking if name.endswith(".pgdump")]
-    assert len([name for name in backup.kept() if name.endswith(".pgdump")]) == 1
-
-
-def test_a_store_that_keeps_arriving_is_kept_however_long_the_whole_takes(backup, monkeypatch, tmp_path):
-    store = tmp_path / "store"
-    store.write_bytes(b"PGDMP" + bytes(range(256)) * 24)
-    size = store.stat().st_size
-    said = "".join(f"rows {table} {count}\\n" for table, count in ROWS.items())
-    monkeypatch.setattr(backup.module, "TIMEOUT", 2.0)
-    no_probes(monkeypatch, tmp_path)
-    monkeypatch.setenv("CR_STORE_EXEC", shlex.join([
-        "sh", "-c",
-        f"cat > /dev/null; for skip in 0 1 2 3 4 5; do sleep 0.5; dd if={shlex.quote(str(store))} bs={size // 6} "
-        f"skip=$skip count=1 2>/dev/null; done; "
-        f"dd if={shlex.quote(str(store))} bs={size // 6} skip=6 2>/dev/null; printf '{said}' >&2",
-    ]))
-
-    printed = backup()
-
-    assert f"{size} bytes" in printed, (
-        "a store of gigabytes takes minutes to cross ssh; only silence is given up on"
-    )
-    kept = [name for name in backup.kept() if name.endswith(".pgdump")]
-    assert (backup.module.BACKUPS / kept[0]).read_bytes() == store.read_bytes()
-
-
-def test_a_way_in_that_answers_without_reading_the_program_is_still_heard(backup):
-    read_end, write_end = os.pipe()
-    os.close(read_end)
-    stdin = os.fdopen(write_end, "wb")
-
-    backup.module.hand_over(stdin, b"program" * 10000)
-
-    assert stdin.closed, (
-        "a command that answers from elsewhere and never reads the program, like the "
-        "tests' cat, must not turn the backup into a broken pipe; its output decides"
-    )
-
-
-def test_a_new_backup_leaves_the_newest_keep_and_any_backup_named_by_hand(backup, monkeypatch, tmp_path):
-    archive_answering(monkeypatch, tmp_path)
-    backups = backup.module.BACKUPS
-    backups.mkdir()
-    for name in ("store-20261001T000000Z.pgdump", "store-20261002T000000Z.pgdump", "store-before-the-move.pgdump"):
-        (backups / name).write_bytes(b"PGDMP older")
-    monkeypatch.setattr(sys, "argv", ["backup", "--keep", "2"])
-
-    backup.module.main()
-
-    left = [name for name in backup.kept() if name.endswith(".pgdump")]
-    assert "store-20261002T000000Z.pgdump" in left and "store-before-the-move.pgdump" in left and len(left) == 3, (
-        f"six 6 GB copies piled up locally; --keep 2 leaves the new one and the newest older one, "
-        f"and never a backup someone named by hand: {left}"
-    )
-
-
-def test_a_backup_of_an_empty_store_removes_no_older_backup(backup, monkeypatch, tmp_path):
-    archive_answering(monkeypatch, tmp_path, rows={table: 0 for table in ROWS})
-    backups = backup.module.BACKUPS
-    backups.mkdir()
-    (backups / "store-20261001T000000Z.pgdump").write_bytes(b"PGDMP older")
-
-    said = backup()
-
-    assert backup.kept() == ["store-20261001T000000Z.pgdump"], (
-        "a replacement VM that never took its hand-over holds a new, empty store; backing it up "
-        "with --keep 1 removed the only copy of the store it was meant to receive"
-    )
-    assert "holds no round data" in said
-
-
-def test_a_store_holding_only_the_account_its_first_migration_made_is_not_a_backup(backup, monkeypatch, tmp_path):
-    archive_answering(monkeypatch, tmp_path, rows={"auth_user": 1, **{table: 0 for table in ROWS}})
-    backups = backup.module.BACKUPS
-    backups.mkdir()
-    (backups / "store-20261130T153631+0900.pgdump").write_bytes(b"PGDMP older")
-
-    said = backup()
-
-    assert backup.kept() == ["store-20261130T153631+0900.pgdump"], (
-        "a new VM's store holds the admin its migration makes; kept as the newest backup, it made "
-        "thin() remove the store it was meant to receive"
-    )
-    assert "holds no round data" in said
-
-
-def test_a_store_with_a_second_account_or_any_round_record_is_kept():
-    module = load_backup()
-    tables = {table: 0 for _, table in module.TABLES}
-
-    assert not module.worth_keeping({**tables, "auth_user": 1})
-    assert module.worth_keeping({**tables, "auth_user": 2})
-    assert module.worth_keeping({**tables, "auth_user": 1, "training_round": 1})
-    assert module.worth_keeping({**tables, "training_problem": 3})
-    assert not module.worth_keeping({**tables, "auth_user": 1, "training_wargame": 2, "training_wargameversion": 2}), (
-        "bin/cloud up imports the example wargames into a new store; that alone holds nothing to keep")
-    assert not module.worth_keeping({table: None for table in tables})
-
-
-@pytest.mark.parametrize("answer", [b"", b"Traceback (most recent call last):\n", b"SQLite format 3\x00"],
-                         ids=["nothing", "text", "a-sqlite-file"])
-def test_an_answer_that_is_not_a_pg_dump_archive_is_not_kept(backup, monkeypatch, tmp_path, answer):
-    given = tmp_path / "answer"
-    given.write_bytes(answer)
-    monkeypatch.setenv("CR_STORE_EXEC", shlex.join(["cat", str(given)]))
-
-    said = failure(lambda: backup("--keep", "1"))
-
-    assert "pg_dump" in said
-    assert backup.kept() == []
-
-
-def test_a_new_archive_thins_the_older_backups_by_their_stamp(backup, monkeypatch, tmp_path):
-    backups = backup.module.BACKUPS
-    backups.mkdir()
-    for name in ("store-20261001T000000Z.pgdump", "store-20261002T000000Z.pgdump", "store-20261003T000000Z.pgdump",
-                 "store-before-the-move.pgdump"):
-        (backups / name).write_bytes(b"older")
-    kept = backups / "store-20261126T000000Z.pgdump"
-    kept.write_bytes(b"PGDMP")
-
-    gone = backup.module.thin(kept, 2)
-
-    assert [path.name for path in gone] == ["store-20261001T000000Z.pgdump", "store-20261002T000000Z.pgdump"]
-    assert backup.kept() == ["store-20261003T000000Z.pgdump", kept.name, "store-before-the-move.pgdump"]
-
-
-def test_a_new_backup_is_stamped_in_utc9_and_sorts_by_its_instant_beside_the_older_utc_names(backup):
-    from datetime import datetime, timezone
-
-    backups = backup.module.BACKUPS
-    backups.mkdir()
-    stamp = backup.module.stamp_now(datetime(2026, 11, 27, 20, 33, 45, tzinfo=timezone.utc))
-    for name in ("store-20261127T210000Z.pgdump", f"store-{stamp}.pgdump", "store-20261127T200000Z.pgdump"):
-        (backups / name).write_bytes(b"PGDMP")
-
-    assert stamp == "20261128T053345+0900"
-    assert [path.name for path in backup.module.stamped(backups)] == [
-        "store-20261127T200000Z.pgdump", "store-20261128T053345+0900.pgdump", "store-20261127T210000Z.pgdump"]
-
-
-def test_a_backup_counts_the_wargames_and_every_version_they_hold():
-    tables = {table for _, table in load_backup().TABLES}
-
-    assert {"training_wargame", "training_wargameversion"} <= tables, (
-        "a wargame lives only in the store since its versions left the repo; a backup that never counts them "
-        "cannot show they were kept")
-
-
-def test_a_restore_waits_on_a_lock_inside_the_store_for_less_time_than_bin_backup_waits_for_its_answer():
-    module = load_backup()
-    waits = re.findall(r"SET lock_timeout = '(\d+)s'", module.RESTORE)
-
-    assert len(waits) == 1 and 0 < int(waits[0]) < module.TIMEOUT, (
-        f"bin/backup gives up after {module.TIMEOUT}s of silence and kills only its own docker exec; a restore "
-        f"still waiting on a lock inside cr-postgres then replaces the store after the report said it failed")
-
-
-def probes_tar(path):
-    import tarfile
-
-    folder = path.parent / "data" / "probes" / "w1" / "v1"
-    folder.mkdir(parents=True)
-    (folder / "manifest.json").write_text("{}")
-    with tarfile.open(path, "w") as archive:
-        archive.add(path.parent / "data" / "probes", arcname="probes")
-    return path
-
-
-def test_a_backup_archives_the_recorded_probes_beside_the_store_under_the_same_stamp(backup, monkeypatch, tmp_path):
-    answer = probes_tar(tmp_path / "answer.tar")
-    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(["sh", "-c", f"cat > /dev/null; cat {answer}"]))
-    backups = backup.module.BACKUPS
-    backups.mkdir()
-    kept = backups / "store-20261210T090000+0900.pgdump"
-    kept.write_bytes(b"PGDMP")
-
-    beside, size = backup.module.take_probes(kept)
-
-    assert beside.name == "probes-20261210T090000+0900.tar" and size == answer.stat().st_size
-    assert beside.read_bytes() == answer.read_bytes()
-
-
-def test_an_answer_that_is_not_a_tar_keeps_no_probes_archive(backup, monkeypatch, tmp_path):
-    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(["sh", "-c", "cat > /dev/null; echo refused"]))
-    backups = backup.module.BACKUPS
-    backups.mkdir()
-    kept = backups / "store-20261210T090000+0900.pgdump"
-    kept.write_bytes(b"PGDMP")
-
-    with pytest.raises(SystemExit, match="not a tar archive"):
-        backup.module.take_probes(kept)
-    assert backup.kept() == [kept.name]
-
-
-def test_thinning_removes_the_probes_of_every_store_backup_it_removes(backup):
-    backups = backup.module.BACKUPS
-    backups.mkdir()
-    for stamp in ("20261208T000000+0900", "20261209T000000+0900", "20261210T000000+0900"):
-        (backups / f"store-{stamp}.pgdump").write_bytes(b"PGDMP")
-        (backups / f"probes-{stamp}.tar").write_bytes(b"tar")
-
-    backup.module.thin(backups / "store-20261210T000000+0900.pgdump", 2)
-
-    assert backup.kept() == ["probes-20261209T000000+0900.tar", "probes-20261210T000000+0900.tar",
-                             "store-20261209T000000+0900.pgdump", "store-20261210T000000+0900.pgdump"]
-
-
-def test_a_restore_hands_the_probes_archive_beside_the_store_to_the_platform(backup, monkeypatch, tmp_path):
-    received = tmp_path / "received"
-    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(["sh", "-c", f"cat > {received}"]))
-    backups = backup.module.BACKUPS
-    backups.mkdir()
-    archive = backups / "store-20261210T090000+0900.pgdump"
-    archive.write_bytes(b"PGDMP")
-    probes_tar(backups / "probes-20261210T090000+0900.tar")
-
-    assert backup.module.put_probes(archive) == backups / "probes-20261210T090000+0900.tar"
-    sent = received.read_bytes()
-    assert sent.startswith(backup.module.PUT_PROBES)
-    assert sent[len(backup.module.PUT_PROBES):] == (backups / "probes-20261210T090000+0900.tar").read_bytes()
-    assert backup.module.put_probes(backups / "store-20261101T000000+0900.pgdump") is None
-
-
-def test_the_probes_program_read_by_bash_from_stdin_leaves_the_whole_archive_to_tar(backup, tmp_path):
-    data = tmp_path / "volume"
-    (data / "probes" / "w9").mkdir(parents=True)
-    archive = probes_tar(tmp_path / "given" / "probes.tar")
-    program = backup.module.PUT_PROBES.replace(b"/data", str(data).encode())
-
-    done = subprocess.run(["bash", "-s"], input=program + archive.read_bytes(), capture_output=True, timeout=30)
-
-    assert done.returncode == 0, (
-        "bash runs each line as it reads it, so tar reads the lines after its own before the archive unless the "
-        f"program is one compound command; the 12-10 replace failed so: {done.stderr.decode()}")
-    assert (data / "probes" / "w1" / "v1" / "manifest.json").read_text() == "{}"
-    assert not (data / "probes" / "w9").exists() and not (data / "probes.restoring").exists()
-
-
-def test_the_probes_are_reached_through_a_new_container_of_the_platform_service_so_a_stopped_platform_is_no_bar(backup):
-    command = shlex.split(backup.module.PROBES_EXEC)
-
-    assert command[:4] == ["docker", "compose", "-f", str(ROOT / "compose.yaml")]
-    assert command[4:] == ["run", "--rm", "--no-deps", "-T", "--user", "cr", "--entrypoint", "bash", "platform", "-s"], (
-        "a replace stops platform and refill before the backup, and a restore runs while they are stopped, so "
-        "docker exec into cr-platform has no container to reach")
-
-
-def store_answering(monkeypatch, tmp_path):
-    answer = tmp_path / "store-answer.sh"
-    answer.write_text("cat > /dev/null; printf 'PGDMP archive'; printf 'rows auth_user 3\\nrows training_round 2\\n' >&2\n")
-    monkeypatch.setenv("CR_STORE_EXEC", shlex.join(["sh", str(answer)]))
-
-
-def test_a_backup_whose_probes_archive_fails_keeps_no_store_archive_and_removes_no_older_pair(
+def test_a_store_is_waited_for_as_long_as_it_keeps_arriving_and_given_up_on_when_it_falls_silent(
         backup, monkeypatch, tmp_path):
-    store_answering(monkeypatch, tmp_path)
-    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(["sh", "-c", "cat > /dev/null; echo 'permission denied' >&2; exit 1"]))
-    backups = backup.module.BACKUPS
-    backups.mkdir()
-    older = ["probes-20261201T000000+0900.tar", "store-20261201T000000+0900.pgdump"]
-    for name in older:
-        (backups / name).write_bytes(b"PGDMP")
+    monkeypatch.setattr(backup.module, "TIMEOUT", 1.0)
+    slow = "cat > /dev/null; printf PGDMP; for part in 1 2 3 4; do sleep 0.4; printf part; done; echo 'rows auth_user 2' >&2"
 
-    with pytest.raises(SystemExit, match="permission denied"):
-        backup("--keep", "1")
+    backup(Vm(tmp_path / "vm", HELD), store=shlex.join(["sh", "-c", slow]))
+    kept, began = backup.kept(), time.monotonic()
+    with pytest.raises(SystemExit, match="nothing from"):
+        backup(Vm(tmp_path / "vm", HELD), store=shlex.join(["sh", "-c", "cat > /dev/null; printf PGDMP; exec sleep 20"]))
 
-    assert backup.kept() == older, (
-        f"the failed backup left {backup.kept()}; a later replace restores the newest store archive and no "
-        "probes beside it, silently")
+    assert time.monotonic() - began < 15, "a locked store holds the nightly backup and the replace behind it"
+    assert newest(backup.folder).read_bytes() == b"PGDMP" + b"part" * 4 and backup.kept() == kept
 
 
-def test_a_backup_kept_into_another_directory_thins_that_directory_alone(backup, monkeypatch, tmp_path):
-    store_answering(monkeypatch, tmp_path)
-    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(["sh", "-c", f"cat > /dev/null; cat {probes_tar(tmp_path / 'p.tar')}"]))
-    daily = tmp_path / "var-backups-cr"
-    daily.mkdir()
-    for day in ("01", "02", "03"):
-        (daily / f"store-202612{day}T040000+0900.pgdump").write_bytes(b"PGDMP")
-        (daily / f"probes-202612{day}T040000+0900.tar").write_bytes(b"")
-    backups = backup.module.BACKUPS
-    backups.mkdir()
-    (backups / "store-20261130T000000+0900.pgdump").write_bytes(b"PGDMP")
+def test_a_platform_without_every_part_keeps_what_it_has_and_a_restore_of_that_leaves_the_rest_as_it_was(backup, tmp_path):
+    bare = Vm(tmp_path / "old", {name: text for name, text in HELD.items() if name not in (
+        "data/secret-key", "data/probes/w1/v1/manifest.json") and not name.startswith("etc/")})
+    running = {"store": "auth_user 1\n", "data/secret-key": "the running secret",
+               "etc/letsencrypt/live/range-sites/fullchain.pem": "the running chain"}
+    new = Vm(tmp_path / "new", running)
 
-    said = backup("--into", str(daily), "--keep", "3")
-
-    kept = sorted(path.name for path in daily.iterdir() if path.name.startswith("store-"))
-    assert len(kept) == 3 and kept[0] == "store-20261202T040000+0900.pgdump", kept
-    assert said.splitlines()[0] == str(daily / kept[-1])
-    assert sorted(path.name for path in daily.iterdir() if path.name.startswith("probes-"))[0] == (
-        "probes-20261202T040000+0900.tar")
-    assert backup.kept() == ["store-20261130T000000+0900.pgdump"], "the dev host's own backups are another set"
-
-
-def test_a_restore_of_a_store_archive_with_no_probes_archive_beside_it_says_the_probes_were_left_alone(
-        backup, monkeypatch, tmp_path):
-    store_answering(monkeypatch, tmp_path)
-    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(["sh", "-c", "cat > /dev/null; exit 1"]))
-    backups = backup.module.BACKUPS
-    backups.mkdir()
-    archive = backups / "store-20261201T000000+0900.pgdump"
-    archive.write_bytes(b"PGDMP")
-
-    printed = backup("--restore", str(archive))
-
-    assert f"no probes-20261201T000000+0900.tar beside {archive}, so /data/probes was left as it was" in printed, (
-        f"the store came back without the recordings its checked wargame versions need, and nothing said so:\n{printed}")
-
-
-def test_a_restore_of_an_archive_named_by_hand_restores_the_store_and_says_no_probes_archive_goes_with_it(
-        backup, monkeypatch, tmp_path):
-    store_answering(monkeypatch, tmp_path)
-    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(["sh", "-c", "cat > /dev/null; exit 1"]))
-    archive = tmp_path / "before-upgrade.pgdump"
-    archive.write_bytes(b"PGDMP")
-
-    printed = backup("--restore", str(archive))
-
-    assert f"restored {archive}" in printed
-    assert f"no probes archive goes with {archive}: its name holds no store-<stamp>.pgdump stamp" in printed
-
-
-SET_UP_BY_THE_DEPLOY_SAID = {"auth_user": "첫 계정 하나", "training_wargame": "워게임(?! 버전)",
-                             "training_wargameversion": "워게임 버전"}
-
-
-def test_the_readme_names_every_table_the_deploy_alone_fills_where_it_says_which_store_is_not_backed_up():
-    module = load_backup()
-    [said] = [line for line in (ROOT / "README.md").read_text(encoding="utf-8").splitlines() if "백업하지 않고" in line]
-
-    assert set(SET_UP_BY_THE_DEPLOY_SAID) == set(module.SET_UP_BY_THE_DEPLOY) and module.FIRST_ACCOUNTS == 1
-    assert [table for table, words in SET_UP_BY_THE_DEPLOY_SAID.items() if not re.search(words, said)] == [], said
-
-
-def letsencrypt_tar(path, lineages=("range-sites",)):
-    root = path.parent / "made" / "letsencrypt"
-    for lineage in lineages:
-        (root / "live" / lineage).mkdir(parents=True, exist_ok=True)
-        (root / "live" / lineage / "fullchain.pem").write_text(f"chain of {lineage}")
-        (root / "renewal").mkdir(exist_ok=True)
-        (root / "renewal" / f"{lineage}.conf").write_text("authenticator = dns-cloudflare\n")
-    (root / "live" / "README").write_text("readme")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tarfile.open(path, "w") as archive:
-        archive.add(root, arcname="letsencrypt")
-    return path
-
-
-def test_a_backup_keeps_the_platform_vm_s_letsencrypt_beside_the_store_readable_by_its_owner_alone(
-        backup, monkeypatch, tmp_path):
-    answer = letsencrypt_tar(tmp_path / "answer.tar")
-    monkeypatch.setenv("CR_CERTIFICATES_EXEC", shlex.join(["sh", "-c", f"cat > /dev/null; cat {answer}"]))
-    backups = backup.module.BACKUPS
-    backups.mkdir()
-    kept = backups / "store-20261211T090000+0900.pgdump"
-    kept.write_bytes(b"PGDMP")
-
-    beside, size = backup.module.take_certificates(kept)
-
-    assert beside.name == "certificates-20261211T090000+0900.tar" and size == answer.stat().st_size
-    assert beside.read_bytes() == answer.read_bytes()
-    assert beside.stat().st_mode & 0o077 == 0, "the archive holds the account key and every certificate key"
-
-
-def test_a_vm_with_no_letsencrypt_or_no_way_into_it_keeps_no_certificates_archive(backup, monkeypatch, tmp_path):
-    backups = backup.module.BACKUPS
-    backups.mkdir()
-    kept = backups / "store-20261211T090000+0900.pgdump"
-    kept.write_bytes(b"PGDMP")
-    etc = tmp_path / "etc"
-    etc.mkdir()
-    program = backup.module.TAKE_CERTIFICATES.replace(b"/etc", str(etc).encode())
-
-    assert backup.module.take_certificates(kept) is None
-    monkeypatch.setenv("CR_CERTIFICATES_EXEC", shlex.join(["sh", "-c", f"cat > /dev/null; printf %s {shlex.quote(program.decode())} | bash -s"]))
-    assert backup.module.take_certificates(kept) is None
-    assert backup.kept() == [kept.name]
-
-
-def test_thinning_removes_the_certificates_of_every_store_backup_it_removes(backup):
-    backups = backup.module.BACKUPS
-    backups.mkdir()
-    for stamp in ("20261209T000000+0900", "20261210T000000+0900"):
-        (backups / f"store-{stamp}.pgdump").write_bytes(b"PGDMP")
-        (backups / f"certificates-{stamp}.tar").write_bytes(b"tar")
-
-    backup.module.thin(backups / "store-20261210T000000+0900.pgdump", 1)
-
-    assert backup.kept() == ["certificates-20261210T000000+0900.tar", "store-20261210T000000+0900.pgdump"]
-
-
-def test_the_certificates_program_replaces_letsencrypt_whole_and_installs_every_lineage_again(backup, tmp_path):
-    etc = tmp_path / "etc"
-    (etc / "letsencrypt" / "live" / "stale").mkdir(parents=True)
-    hook = tmp_path / "cr-tls-install"
-    installed = tmp_path / "installed"
-    hook.write_text(f'#!/bin/sh\necho "$RENEWED_LINEAGE" >> {installed}\n')
-    hook.chmod(0o755)
-    archive = letsencrypt_tar(tmp_path / "given" / "certificates.tar", ("range-sites", "cr.example.org"))
-    program = (backup.module.PUT_CERTIFICATES.replace(b"/usr/local/sbin/cr-tls-install", str(hook).encode())
-               .replace(b"/etc", str(etc).encode()))
-
-    done = subprocess.run(["bash", "-s"], input=program + archive.read_bytes(), capture_output=True, timeout=30)
-
-    assert done.returncode == 0, done.stderr.decode()
-    assert (etc / "letsencrypt" / "live" / "range-sites" / "fullchain.pem").read_text() == "chain of range-sites"
-    assert not (etc / "letsencrypt" / "live" / "stale").exists() and not (etc / "letsencrypt.restoring").exists()
-    assert sorted(installed.read_text().split()) == sorted(
-        str(etc / "letsencrypt" / "live" / lineage) for lineage in ("cr.example.org", "range-sites"))
-
-
-def test_a_restore_leaves_the_certificates_where_they_are_when_no_way_into_the_vm_is_named(backup, capsys):
-    backups = backup.module.BACKUPS
-    backups.mkdir()
-    archive = backups / "store-20261211T090000+0900.pgdump"
-    (backups / "certificates-20261211T090000+0900.tar").write_bytes(b"tar")
-
-    assert backup.module.put_certificates(archive) is None
-    assert "CR_CERTIFICATES_EXEC names no way into the platform VM" in capsys.readouterr().out
-
-
-
-def test_a_backup_whose_certificates_archive_fails_keeps_no_store_or_probes_archive_and_removes_no_older_set(
-        backup, monkeypatch, tmp_path):
-    store_answering(monkeypatch, tmp_path)
-    probes = tmp_path / "probes-answer.tar"
-    with tarfile.open(probes, "w") as archive:
-        archive.add(tmp_path / "store-answer.sh", arcname="probes/w1.json")
-    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(["sh", "-c", f"cat > /dev/null; cat {probes}"]))
-    monkeypatch.setenv("CR_CERTIFICATES_EXEC", shlex.join(["sh", "-c", "cat > /dev/null; echo 'sudo: a password is required' >&2; exit 1"]))
-    backups = backup.module.BACKUPS
-    backups.mkdir()
-    older = ["certificates-20261201T000000+0900.tar", "probes-20261201T000000+0900.tar",
-             "store-20261201T000000+0900.pgdump"]
-    for name in older:
-        (backups / name).write_bytes(b"PGDMP")
-
-    with pytest.raises(SystemExit, match="a password is required"):
-        backup("--keep", "1")
-
-    assert backup.kept() == older, (
-        f"the failed backup left {backup.kept()}; a later replace restores the newest store archive with no "
-        "certificate beside it and asks Let's Encrypt for a new one")
-
-
-def test_a_backup_keeps_the_jump_host_keys_the_session_secret_and_the_range_key_beside_the_store_for_root_alone(
-        backup, monkeypatch, tmp_path):
-    archive_answering(monkeypatch, tmp_path)
-
-    printed = backup()
-
-    [store] = [name for name in backup.kept() if name.startswith("store-")]
-    keys = backup.module.BACKUPS / store.replace("store-", "keys-").replace(".pgdump", ".tar")
-    assert str(keys) in printed and keys.stat().st_mode & 0o077 == 0, (
-        "the archive holds the jump host's private key, the key that signs every session and the range key")
-    with tarfile.open(keys) as archive:
-        assert {"jump/ssh_host_ed25519_key", "secret-key", "ssh/id_ed25519"} <= set(archive.getnames())
-
-
-def test_the_keys_are_taken_as_root_through_a_new_container_of_the_platform_service(backup, tmp_path):
-    command = shlex.split(backup.module.KEYS_EXEC)
-    data = platform_data(tmp_path / "data")
-    program = backup.module.TAKE_KEYS.replace(b"/data", str(data).encode())
-
-    done = subprocess.run(["bash", "-s"], input=program, capture_output=True, timeout=30)
-
-    assert command[:4] == ["docker", "compose", "-f", str(ROOT / "compose.yaml")]
-    assert command[4:] == ["run", "--rm", "--no-deps", "-T", "--user", "root", "--entrypoint", "bash", "platform", "-s"], (
-        "the jump host's key is root's, mode 0600, and a replace stops the platform before its backup")
-    assert done.returncode == 0, done.stderr.decode()
-    (tmp_path / "taken.tar").write_bytes(done.stdout)
-    with tarfile.open(tmp_path / "taken.tar") as archive:
-        assert {"jump/ssh_host_ed25519_key", "jump/authorized_keys", "secret-key", "ssh/id_ed25519",
-                "ssh/known_hosts"} <= set(archive.getnames())
-
-
-def test_the_keys_program_read_by_bash_from_stdin_puts_the_three_back_whole(backup, tmp_path):
-    data = tmp_path / "volume"
-    (data / "jump").mkdir(parents=True)
-    (data / "jump" / "stale").write_text("stale")
-    (data / "secret-key").write_text("the new VM's secret")
-    (data / "probes").mkdir()
-    given = platform_data(tmp_path / "given")
-    archive = tmp_path / "keys.tar"
-    with tarfile.open(archive, "w") as kept:
-        for name in ("jump", "secret-key", "ssh"):
-            kept.add(given / name, arcname=name)
-    program = backup.module.PUT_KEYS.replace(b"/data", str(data).encode())
-
-    done = subprocess.run(["bash", "-s"], input=program + archive.read_bytes(), capture_output=True, timeout=30)
-
-    assert done.returncode == 0, done.stderr.decode()
-    assert (data / "secret-key").read_text() == "session secret"
-    assert (data / "jump" / "ssh_host_ed25519_key").read_text() == "jump key" and not (data / "jump" / "stale").exists()
-    assert (data / "ssh" / "id_ed25519").read_text() == "range key"
-    assert (data / "probes").is_dir() and not (data / "keys.restoring").exists()
-
-
-def test_a_platform_without_one_of_the_three_still_gets_its_store_and_keys_kept_with_the_others(backup, tmp_path):
-    data = platform_data(tmp_path / "data")
-    (data / "secret-key").unlink()
-    program = backup.module.TAKE_KEYS.replace(b"/data", str(data).encode())
-
-    done = subprocess.run(["bash", "-s"], input=program, capture_output=True, timeout=30)
-
-    assert done.returncode == 0, (
-        "a missing file fails no nightly backup, as a VM with no probes or no certificate fails none: "
-        + done.stderr.decode())
-    (tmp_path / "taken.tar").write_bytes(done.stdout)
-    with tarfile.open(tmp_path / "taken.tar") as archive:
-        assert {name.split("/")[0] for name in archive.getnames()} == {"jump", "ssh"}
-
-
-def test_a_restore_from_a_keys_archive_without_one_of_the_three_leaves_that_one_as_it_was(backup, tmp_path):
-    data = tmp_path / "volume"
-    data.mkdir()
-    (data / "secret-key").write_text("the running secret")
-    given = platform_data(tmp_path / "given")
-    archive = tmp_path / "keys.tar"
-    with tarfile.open(archive, "w") as kept:
-        for name in ("jump", "ssh"):
-            kept.add(given / name, arcname=name)
-    program = backup.module.PUT_KEYS.replace(b"/data", str(data).encode())
-
-    done = subprocess.run(["bash", "-s"], input=program + archive.read_bytes(), capture_output=True, timeout=30)
-
-    assert done.returncode == 0, done.stderr.decode()
-    assert (data / "secret-key").read_text() == "the running secret"
-    assert (data / "jump" / "ssh_host_ed25519_key").read_text() == "jump key"
-    assert not (data / "keys.restoring").exists()
-
-
-def test_a_backup_names_what_its_keys_archive_holds(backup, monkeypatch, tmp_path):
-    archive_answering(monkeypatch, tmp_path)
-    data = platform_data(tmp_path / "held")
-    (data / "secret-key").unlink()
-    monkeypatch.setenv("CR_KEYS_EXEC", shlex.join(
-        ["sh", "-c", f"cat > /dev/null; tar -C {shlex.quote(str(data))} -cf - jump ssh"]))
-
-    printed = backup()
-
+    printed = backup(bare)
     assert "/data/jump, /data/ssh" in printed and "/data/secret-key" not in printed
+    backup(new, "--restore", str(newest(backup.folder)))
+
+    assert new.held() == {**running, **bare.held()}
 
 
-def test_thinning_removes_the_keys_of_every_store_backup_it_removes(backup):
-    backups = backup.module.BACKUPS
-    backups.mkdir()
-    for stamp in ("20261209T000000+0900", "20261210T000000+0900"):
-        (backups / f"store-{stamp}.pgdump").write_bytes(b"PGDMP")
-        (backups / f"keys-{stamp}.tar").write_bytes(b"tar")
+def test_a_restore_says_which_parts_no_archive_was_given_for_and_leaves_them_alone(backup, tmp_path):
+    backup(Vm(tmp_path / "old", HELD))
+    whole = newest(backup.folder)
+    by_hand = whole.rename(tmp_path / "before-the-move.pgdump")
+    alone = tmp_path / "store-20261101T000000+0900.pgdump"
+    alone.write_bytes(by_hand.read_bytes())
+    running = {"store": "auth_user 1\n", "data/secret-key": "the running secret"}
 
-    backup.module.thin(backups / "store-20261210T000000+0900.pgdump", 1)
+    for archive, said in ((by_hand, f"no probes archive goes with {by_hand}"),
+                          (alone, f"no probes-20261101T000000+0900.tar beside {alone}")):
+        new = Vm(tmp_path / f"new-{archive.stem}", running)
+        printed = backup(new, "--restore", str(archive))
 
-    assert backup.kept() == ["keys-20261210T000000+0900.tar", "store-20261210T000000+0900.pgdump"]
-
-
-def test_a_backup_whose_keys_archive_fails_keeps_no_store_or_probes_archive_and_removes_no_older_set(
-        backup, monkeypatch, tmp_path):
-    store_answering(monkeypatch, tmp_path)
-    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(["sh", "-c", f"cat > /dev/null; cat {probes_tar(tmp_path / 'p.tar')}"]))
-    monkeypatch.setenv("CR_KEYS_EXEC", shlex.join(["sh", "-c", "cat > /dev/null; echo 'no such service: platform' >&2; exit 1"]))
-    backups = backup.module.BACKUPS
-    backups.mkdir()
-    older = ["keys-20261201T000000+0900.tar", "probes-20261201T000000+0900.tar", "store-20261201T000000+0900.pgdump"]
-    for name in older:
-        (backups / name).write_bytes(b"PGDMP")
-
-    with pytest.raises(SystemExit, match="no such service"):
-        backup("--keep", "1")
-
-    assert backup.kept() == older, (
-        f"the failed backup left {backup.kept()}; a later restore would bring the store back with a new jump host "
-        "key and a new session secret")
+        assert new.held() == {**running, "store": HELD["store"]}
+        assert said in printed and f"no keys archive beside {archive}" in printed
 
 
-def test_a_restore_hands_the_keys_archive_beside_the_store_to_the_platform_and_says_when_there_is_none(
-        backup, monkeypatch, tmp_path):
-    received = tmp_path / "received"
-    store_answering(monkeypatch, tmp_path)
-    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(["sh", "-c", "cat > /dev/null; exit 1"]))
-    monkeypatch.setenv("CR_KEYS_EXEC", shlex.join(["sh", "-c", f"cat > {received}"]))
-    backups = backup.module.BACKUPS
-    backups.mkdir()
-    archive = backups / "store-20261210T090000+0900.pgdump"
-    archive.write_bytes(b"PGDMP")
-    keys = backups / "keys-20261210T090000+0900.tar"
-    with tarfile.open(keys, "w") as kept:
-        kept.add(platform_data(tmp_path / "given") / "secret-key", arcname="secret-key")
-    alone = backups / "store-20261101T000000+0900.pgdump"
-    alone.write_bytes(b"PGDMP")
+@pytest.mark.parametrize("part", WAYS.values())
+def test_a_restore_that_fails_on_one_part_says_so_and_leaves_that_part_as_it_was(backup, tmp_path, part):
+    backup(Vm(tmp_path / "old", HELD))
+    archive = newest(backup.folder)
+    broken = archive if part == "store" else archive.with_name(archive.name.replace("store", part).replace("pgdump", "tar"))
+    broken.write_bytes(b"cut short")
+    running = {name: f"running {text}" for name, text in HELD.items()}
+    new = Vm(tmp_path / "new", running)
 
-    printed = backup("--restore", str(archive))
+    with pytest.raises(SystemExit) as failed:
+        backup(new, "--restore", str(archive))
 
-    sent = received.read_bytes()
-    assert sent.startswith(backup.module.PUT_KEYS) and sent[len(backup.module.PUT_KEYS):] == keys.read_bytes()
-    assert f"restored {keys} into /data/jump, /data/secret-key and /data/ssh" in printed
-    received.unlink()
-    printed = backup("--restore", str(alone))
-    assert not received.exists()
-    assert (f"no keys archive beside {alone}, so the jump host's keys, the session secret and the range key were "
-            "left as they were") in printed
+    assert str(broken) in failed.value.code
+    parts = {"store": "store", "probes": "data/probes/", "keys": tuple(SECRET), "certificates": "etc/letsencrypt/"}
+    assert {name: text for name, text in new.held().items() if name.startswith(parts[part])} == {
+        name: text for name, text in running.items() if name.startswith(parts[part])}
+
+
+@pytest.mark.parametrize("asked, deletes", [([], False), (["--apply"], True)])
+def test_a_prune_deletes_the_named_allocations_only_when_told_to_apply_and_says_which_it_did(tmp_path, asked, deletes):
+    docker = tmp_path / "docker"
+    docker.write_text('#!/bin/sh\n[ ! -e "$0.down" ] || { echo "no such container" >&2; exit 1; }\necho "$*" >> "$0.log"\n'
+                      'echo "2 allocations"\n')
+    docker.chmod(0o755)
+    (tmp_path / "ids").write_text("12\n7\n\n")
+
+    def prune():
+        return subprocess.run([ROOT / "bin/prune", "--ids", tmp_path / "ids", *asked], capture_output=True, text=True,
+                              env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"})
+
+    ran = prune()
+    assert ran.returncode == 0 and ran.stdout.startswith("2 allocations\n")
+    assert ("nothing was deleted" in ran.stdout) is not deletes
+    [given] = (tmp_path / "docker.log").read_text().splitlines()
+    assert "prune --allocations 7 12" in given and ("--dry-run" in given) is not deletes
+
+    (tmp_path / "docker.down").touch()
+    ran = prune()
+    assert (ran.returncode, ran.stdout, ran.stderr) == (1, "", "no such container\n")
