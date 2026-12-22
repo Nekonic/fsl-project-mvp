@@ -319,11 +319,6 @@ def adapter(cloud: Cloud, slots: int = 2, wargame: str = "w1", **build) -> opens
                                wargame=wargame)
 
 
-def every_slot(adapter: openstack.OpenStack) -> list[openstack.OpenStack]:
-    return [adapter.in_slot(number, WARGAMES[(number - 1) % len(WARGAMES)])
-            for number in range(1, adapter.slots + 1)]
-
-
 class Runner:
     def __init__(self):
         self.ran: list[tuple[str, str]] = []

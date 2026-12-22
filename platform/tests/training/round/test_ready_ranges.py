@@ -5,8 +5,8 @@ from datetime import UTC, datetime
 import pytest
 
 from sandbox import service, slot_builds
+from tests import examples
 from tests.shape import refused
-from tests.training.content.conftest import example
 from tests.training.round.conftest import build_failed, keep_ready, slot_build_timers_fired
 from training.content import checks, wargames
 from training.models import Wargame, WargameVersion
@@ -70,13 +70,13 @@ def first_check_passed(wargame_id: str) -> None:
 def test_a_new_wargame_keeps_a_range_ready_from_its_first_passed_check_if_the_slots_leave_room(as_staff, cloud, others,
                                                                                               kept):
     keep_ready(others)
-    cloud.slots, document = 3, copy.deepcopy(example("w2")["document"])
+    cloud.slots, document = 3, copy.deepcopy(examples.exported("w2")["document"])
     made = as_staff.post("/api/staff/wargames/", {"wargame": {"name": "Shop", "lead": "Flask", "about": "A shop."},
                                                   "document": document}, format="json").json()["id"]
     before_it_passed = service.shares(), as_staff.get(PLACES).json()["kept_ready"]
 
     first_check_passed(made)
-    WargameVersion.objects.create(wargame_id="w1", number=9, document=example("w1")["document"])
+    WargameVersion.objects.create(wargame_id="w1", number=9, document=examples.exported("w1")["document"])
     first_check_passed("w1")
 
     assert before_it_passed == (others, len(others))

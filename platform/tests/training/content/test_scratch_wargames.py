@@ -7,8 +7,7 @@ from django.core.management import CommandError, call_command
 
 from scoring.models import ObjectiveLoss
 from telemetry.models import Detection, Event
-from tests import rounds
-from tests.training.content.conftest import example
+from tests import examples, rounds
 from training.models import Action, Allocation, Player, Problem, Round, RoundRecord, Wargame, WargameVersion
 
 AT = datetime(2026, 12, 10, 9, 0, tzinfo=timezone.utc)
@@ -19,7 +18,7 @@ OF_A_ROUND = (Player, Action, Event, Detection, ObjectiveLoss)
 def scratch(as_staff, settings, tmp_path) -> str:
     settings.CR_PROBES = tmp_path / "probes"
     answer = as_staff.post("/api/staff/wargames/", {"wargame": {"name": "Scratch shop", "lead": "", "about": ""},
-                                                    "document": copy.deepcopy(example("w2")["document"])},
+                                                    "document": copy.deepcopy(examples.exported("w2")["document"])},
                            format="json")
     made = answer.json()["id"]
     WargameVersion.objects.filter(wargame_id=made).update(check_state="passed")
@@ -73,7 +72,7 @@ def test_a_wargame_only_staff_and_bots_played_is_removed_whole_and_gives_its_num
     assert {model: set(model.objects.values_list("round_id", flat=True)) for model in OF_A_ROUND} == {
         model: {kept.pk} for model in OF_A_ROUND}
     assert [folder.name for folder in settings.CR_PROBES.iterdir()] == ["w1"]
-    assert as_staff.post("/api/staff/wargames/", example("w2"), format="json").json()["id"] == scratch
+    assert as_staff.post("/api/staff/wargames/", examples.exported("w2"), format="json").json()["id"] == scratch
 
 
 @pytest.mark.parametrize("gone", [

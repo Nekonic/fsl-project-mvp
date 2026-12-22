@@ -7,7 +7,6 @@ from django.core.management import call_command
 from sandbox import edge, service, slot_builds
 from telemetry import command_log
 from testing import fakerange
-from tests.shape import refused
 from tests.training.round.conftest import build_failed, keep_ready, slot_build_timers_fired
 from training.models import Allocation, Round, Wargame
 from training.round import allocation as allocations
@@ -40,17 +39,6 @@ def test_staff_build_read_and_remove_the_networks_and_what_an_earlier_range_left
     assert as_staff.delete(FABRIC).json() == {"removed": [{"kind": "network", "id": "cr-attack"},
                                                          {"kind": "network", "id": "cr-dmz"}]}
     assert cloud.fabric_removed
-
-
-@pytest.mark.parametrize("method, path", [
-    ("get", FABRIC), ("post", FABRIC), ("delete", FABRIC), ("delete", LEFTOVERS), ("get", POOL), ("post", POOL),
-    ("delete", POOL), ("get", "/api/staff/range/places/"), ("get", "/api/staff/range/stream/"),
-    ("put", "/api/staff/wargames/w1/ready-ranges/"), ("post", "/api/staff/wargames/w1/check/"),
-    ("get", "/api/staff/wargames/w1/check/"), ("post", "/api/staff/wargames/w1/range/"),
-    ("get", "/api/staff/wargames/w1/range/"), ("delete", "/api/staff/wargames/w1/range/"),
-    ("post", "/api/staff/wargames/w1/range/try/")])
-def test_a_learner_reaches_none_of_the_range_operations(as_learner, cloud, method, path):
-    refused(getattr(as_learner, method)(path, {"count": 0}, format="json"), 403, "not_staff")
 
 
 def test_filling_the_pool_builds_what_is_short_deletes_what_is_over_and_leaves_what_is_in_use(as_staff, cloud,

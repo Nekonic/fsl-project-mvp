@@ -151,3 +151,19 @@ def test_a_problem_names_its_author_after_the_account_is_deleted(as_staff, staff
     assert as_staff.delete("/api/staff/users/writer/").status_code == 204
 
     assert as_staff.get(f"{PROBLEMS}{written['problem']['id']}/").json()["problem"]["author"] == "writer"
+
+
+def test_a_learner_reads_the_published_problems_alone_and_staff_play_an_unpublished_one_first(as_staff, reader):
+    hidden, defence, both = (as_staff.post("/api/staff/problems/", factories.round_problem(problem, bot_steps=steps),
+                                           format="json").json()["problem"]["id"]
+                             for problem, steps in (({"title": "Hidden"}, ["1"]), ({"published": True}, ["2"]),
+                                                    ({"published": True, "side": "both"}, ["1", "2", "3"])))
+    line = {"wargame": "w1", "title": "Placeholder round", "summary": "Placeholder summary"}
+    shown = {"id": defence, **line, "side": "defence", "matchups": ["def_vs_bot"], "bot_steps": ["2"]}
+
+    assert reader.get("/api/problems/").json() == as_staff.get("/api/problems/").json() == [
+        shown, {"id": both, **line, "side": "both", "matchups": ["def_vs_bot", "atk_vs_bot"],
+                "bot_steps": ["1", "2", "3"]}]
+    assert reader.get(f"/api/problems/{defence}/").json() == {**shown, "body": "Placeholder body"}
+    refused(reader.get(f"/api/problems/{hidden}/"), 404, "unknown_problem")
+    assert as_staff.get(f"/api/problems/{hidden}/").json()["title"] == "Hidden"

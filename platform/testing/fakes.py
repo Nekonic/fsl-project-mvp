@@ -102,16 +102,6 @@ class FakeEdge(FakeRunner):
         self.sets.clear()
 
 
-@dataclass
-class FakeLauncher:
-    runner: FakeRunner = field(default_factory=FakeRunner)
-    images: list[str] = field(default_factory=list)
-
-    def __call__(self, image: str, argv: list[str], timeout: float = 600.0) -> Ran:
-        self.images.append(image)
-        return self.runner(argv, timeout=timeout)
-
-
 INGESTED = "event.ingested"
 
 

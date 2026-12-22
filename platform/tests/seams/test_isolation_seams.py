@@ -84,11 +84,7 @@ EXCEPTIONS = {
     "platform/entrypoint.sh": {NODE_NAMES, JUMP},
     "front/src/panes/Kibana.tsx": {KIBANA},
     "test/plays.py": {CRS},
-    "test/shared_rounds.py": {GROUND_TRUTH},
-    "test/test_event_time.py": {ELASTICSEARCH, INDEX_PATTERNS},
-    "test/test_geoip_durable.py": {ELASTICSEARCH},
     "test/test_origin_placement.py": {ELASTICSEARCH},
-    "test/test_waf_geolocation.py": {ELASTICSEARCH},
 }
 OUTSIDE_THE_SCAN = {"deploy/range/topology.yaml": {SURICATA, CRS}, "deploy/roles/infra/edge.nft": {EDGE}}
 CRS_IN_CODE = re.compile(r"\bSecRuleEngine\b")

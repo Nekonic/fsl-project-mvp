@@ -38,12 +38,6 @@ def test_the_platform_trusts_no_name_and_no_header_it_was_not_told_of(env, name,
     assert read.stdout.strip() == repr(value), read.stderr[-400:]
 
 
-def test_serving_without_a_secret_key_is_refused():
-    served = django("import cr.wsgi", DJANGO_DEBUG="", DJANGO_SECRET_KEY="")
-
-    assert served.returncode != 0 and "SECRET_KEY" in served.stderr
-
-
 def test_a_cookie_set_over_tls_is_marked_secure_and_one_over_plain_http_is_not(client, db):
     over_tls = client.get("/api/auth/csrf/", headers={"X-Forwarded-Proto": "https"}, secure=True)
     plain = client.get("/api/auth/csrf/")

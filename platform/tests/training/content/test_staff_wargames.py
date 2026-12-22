@@ -12,7 +12,6 @@ from sandbox import service as sandbox
 from testing import factories
 from tests import examples, rounds
 from tests.shape import refused
-from tests.training.content.conftest import example
 from training.content import checks, problems
 from training.content import wargames as stored
 from training.models import Action, Allocation, Problem, RoundRecord, ToolRun, Wargame, WargameVersion
@@ -23,7 +22,7 @@ SHOP = {"name": "Shop", "lead": "Flask", "about": "A shop the club runs."}
 
 
 def shop(**changes) -> dict:
-    return {"wargame": dict(SHOP), "document": {**copy.deepcopy(example("w2")["document"]), **changes}}
+    return {"wargame": dict(SHOP), "document": {**copy.deepcopy(examples.exported("w2")["document"]), **changes}}
 
 
 def created(as_staff, given=None, path=WARGAMES) -> dict:
@@ -79,7 +78,7 @@ def test_a_broken_wargame_is_refused_by_path_and_line_and_nothing_is_saved(as_st
                    as_staff.put(f"{WARGAMES}w2/", {**broken, "base_revision": 1}, format="json")):
         assert refused(answer, 400, code, path).get("line") == line
 
-    assert as_staff.get(f"{WARGAMES}w2/export/").json() == example("w2")
+    assert as_staff.get(f"{WARGAMES}w2/export/").json() == examples.exported("w2")
     assert list(Wargame.objects.values_list("pk", "revision")) == [("w1", 1), ("w2", 1)]
 
 
@@ -98,7 +97,7 @@ def test_a_save_adds_a_version_for_a_changed_document_alone_and_one_on_an_older_
     assert (moved["name"], moved["revision"], moved["version"]["number"]) == ("Shop", 3, 2)
     assert stale["params"] == {"current_revision": 3}
     assert as_staff.get(f"{one}export/").json() == shop(port=443)
-    assert as_staff.get(f"{WARGAMES}w1/export/").json() == example("w1")
+    assert as_staff.get(f"{WARGAMES}w1/export/").json() == examples.exported("w1")
     assert {line["id"]: line["revision"] for line in as_staff.get(WARGAMES).json()} == {"w1": 1, "w2": 1, "w3": 3}
 
 
@@ -106,7 +105,7 @@ def test_a_save_tells_the_page_of_the_wargame_s_open_range_that_a_newer_version_
     tried, other = allocated("w1", "try"), allocated("w2", "try")
     seen = [deadlines.allocation_seen(held) for held in (tried, other)]
 
-    as_staff.put(f"{WARGAMES}w1/", {**example("w1"), "base_revision": 1}, format="json")
+    as_staff.put(f"{WARGAMES}w1/", {**examples.exported("w1"), "base_revision": 1}, format="json")
 
     assert [deadlines.allocation_seen(held) == before for held, before in zip((tried, other), seen)] == [False, True]
 
@@ -117,14 +116,14 @@ def test_an_import_into_a_wargame_that_holds_no_version_gives_it_its_first(as_st
         Wargame.objects.create(pk=wargame)
     before = as_staff.get(f"{WARGAMES}w2/").json()
 
-    made = created(as_staff, example("w2"), f"{WARGAMES}import/?into=w2")
+    made = created(as_staff, examples.exported("w2"), f"{WARGAMES}import/?into=w2")
 
     assert before["version"] is None
     assert (made["id"], made["name"], made["revision"], made["version"]["number"], made["passed_version"]) == (
-        "w2", example("w2")["wargame"]["name"], before["revision"] + 1, 1, None)
+        "w2", examples.exported("w2")["wargame"]["name"], before["revision"] + 1, 1, None)
     assert as_staff.get(f"{WARGAMES}w1/").json()["version"] is None
     for into, status, code in (("w2", 409, "conflict"), ("w7", 404, "not_found")):
-        refused(as_staff.post(f"{WARGAMES}import/?into={into}", example("w2"), format="json"), status, code, "into")
+        refused(as_staff.post(f"{WARGAMES}import/?into={into}", examples.exported("w2"), format="json"), status, code, "into")
 
 
 def test_a_wargame_is_drafted_on_by_staff_and_reaches_learners_once_a_version_of_it_passed(as_staff, reader):
@@ -133,7 +132,7 @@ def test_a_wargame_is_drafted_on_by_staff_and_reaches_learners_once_a_version_of
     created(as_staff, shop(ids_rules=rules))
     Wargame.objects.create(pk="w10", name="Tenth", ready_ranges=0)
     stored.versioned(Wargame.objects.get(pk="w10"), shop()["document"], None, "passed")
-    shown = [{"id": wargame, **example(wargame)["wargame"], "host": f"{wargame}.range.fsl.aps.or.kr", "customers": True}
+    shown = [{"id": wargame, **examples.exported(wargame)["wargame"], "host": f"{wargame}.range.fsl.aps.or.kr", "customers": True}
              for wargame in ("w1", "w2")]
     draft = as_staff.post("/api/staff/problems/", factories.round_problem({"wargame": "w3"}), format="json").json()
     one = f"/api/staff/problems/{draft['problem']['id']}/"
@@ -170,7 +169,7 @@ def test_ranges_and_rounds_are_built_from_the_newest_version_that_passed(as_staf
         return (listed["passed_version"], listed["ids_rules"], frozen["version"], frozen["port"],
                 targets.declared()["w1"].port, targets.declared()["w1"].ids_rules)
 
-    as_staff.put(f"{WARGAMES}w1/", {**example("w1"), "document": {**example("w1")["document"], "ids_rules": second},
+    as_staff.put(f"{WARGAMES}w1/", {**examples.exported("w1"), "document": {**examples.exported("w1")["document"], "ids_rules": second},
                                     "base_revision": 1}, format="json")
     assert as_staff.get(f"{WARGAMES}w1/").json()["version"]["number"] == 3
     assert played() == (2, first, 2, 443, 443, first)
@@ -255,7 +254,7 @@ def test_an_objective_whose_judge_file_cannot_be_read_fails_its_line_of_the_chec
 
     lines = as_staff.get(f"{WARGAMES}w2/check/").json()["lines"]
     assert [(line["subject"], line["passed"]) for line in lines] == [
-        (objective["key"], False) for objective in example("w2")["document"]["objectives"]]
+        (objective["key"], False) for objective in examples.exported("w2")["document"]["objectives"]]
     assert all("no route to the target" in line["detail"] for line in lines)
 
 

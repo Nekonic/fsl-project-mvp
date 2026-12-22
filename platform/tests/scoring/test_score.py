@@ -31,6 +31,10 @@ def started(*objectives):
     return found
 
 
+def ids_alert(name, at, *, marker, signature):
+    return DetectionRecord(name, at, rounds.ATTACKER_IP, marker, "ids", "1", signature)
+
+
 def lost_admin():
     found = started(ADMIN, FULL)
     losses.submit_loot(found, {"admin": TRUTH["admin"]}, at=AT)
@@ -44,9 +48,9 @@ CUSTOMER = rounds.case("board-normal-search", after(-10), malicious=False)
 def test_the_score_shows_each_objective_with_the_first_alert_that_counted_and_the_attacker_s_requests():
     found = lost_admin()
     refusal = DetectionRecord("r1", after(-10), rounds.ATTACKER_IP, SQLI, "waf", "949110", "Anomaly Score", blocked=True)
-    alerts = [refusal, rounds.detection("d2", after(-18), marker=SQLI, signature="later sql injection"),
-              rounds.detection("d1", after(-19), marker=SQLI, signature="first sql injection"),
-              rounds.detection("d3", after(-9.5), marker=CUSTOMER.marker, signature="Anomaly Score")]
+    alerts = [refusal, ids_alert("d2", after(-18), marker=SQLI, signature="later sql injection"),
+              ids_alert("d1", after(-19), marker=SQLI, signature="first sql injection"),
+              ids_alert("d3", after(-9.5), marker=CUSTOMER.marker, signature="Anomaly Score")]
     twice = replace(ATTACK, requests=2, sent=tuple(SentRequest(key=f"r{n}", ip=ATTACK.source_ip, started=after(at), ended=after(at),
                                                                marker=SQLI, status=status) for n, at, status in ((1, -20, 200), (2, -10, 403))))
 
@@ -84,7 +88,7 @@ def test_a_forfeited_round_s_score_counts_up_to_its_end_and_lists_what_was_still
     found.save(update_fields=["ended"])
     losses.penalise_kept(found, AT)
     late = [rounds.action("late", after(5)), rounds.action("free", after(-5))]
-    alerts = [rounds.detection("d1", after(0.5), marker=SQLI, signature="sql injection")]
+    alerts = [ids_alert("d1", after(0.5), marker=SQLI, signature="sql injection")]
 
     scored = service.score(found, [ATTACK, *late], alerts)
 
@@ -104,7 +108,7 @@ def test_a_loss_kept_before_fall_times_were_recorded_shows_none():
 
 def test_settling_keeps_whether_the_defence_saw_each_loss_of_its_own_round_and_shows_it_once_judged():
     other, found = lost_admin(), lost_admin()
-    alerts = [rounds.detection("d1", after(-19), marker=SQLI, signature="sql injection")]
+    alerts = [ids_alert("d1", after(-19), marker=SQLI, signature="sql injection")]
 
     assert (service.settle(found, [ATTACK], alerts), service.settle(found, [ATTACK], alerts)) == (1, 0)
 

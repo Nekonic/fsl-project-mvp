@@ -1,25 +1,37 @@
 import ipaddress
 import re
 import subprocess
+from pathlib import Path
 
 import pytest
 import yaml
 
-from tests import composed
-
-ROOT = composed.ROOT
+ROOT = Path(__file__).resolve().parents[2]
+COMPOSE = ROOT / "compose.yaml"
+FILES = (COMPOSE, *sorted(ROOT.glob("wargames/*/compose.yaml")))
 WORKFLOWS = ROOT / ".github/workflows"
 
 
+def composed():
+    return yaml.safe_load(COMPOSE.read_text())
+
+
+def services():
+    merged = {}
+    for path in FILES:
+        merged.update(yaml.safe_load(path.read_text()).get("services") or {})
+    return merged
+
+
 def networks_of(name):
-    return set(composed.services()[name]["networks"])
+    return set(services()[name]["networks"])
 
 
 def test_ci_publishes_exactly_the_images_compose_builds():
     [job] = yaml.safe_load((WORKFLOWS / "images.yml").read_text())["jobs"].values()
     published = {(entry["name"], entry["context"]) for entry in job["strategy"]["matrix"]["include"]}
     built = set()
-    for path in composed.files():
+    for path in FILES:
         for service in yaml.safe_load(path.read_text())["services"].values():
             if "build" in service:
                 build = service["build"]
@@ -31,9 +43,8 @@ def test_ci_publishes_exactly_the_images_compose_builds():
 
 
 def test_no_image_or_ci_action_can_move_under_the_repository():
-    services = composed.services().values()
-    built = {service["image"] for service in services if "build" in service}
-    images = {service["image"] for service in services} - built
+    built = {service["image"] for service in services().values() if "build" in service}
+    images = {service["image"] for service in services().values()} - built
     actions = {step["uses"] for path in WORKFLOWS.glob("*.yml")
                for job in yaml.safe_load(path.read_text())["jobs"].values() for step in job["steps"] if "uses" in step}
 
@@ -42,28 +53,27 @@ def test_no_image_or_ci_action_can_move_under_the_repository():
 
 
 def test_only_the_platform_and_the_log_collector_answer_outside_the_host_and_only_when_the_deploy_says_so():
-    services = composed.services()
-    outside = {(name, str(entry)) for name, service in services.items() for entry in service.get("ports", ())
+    outside = {(name, str(entry)) for name, service in services().items() for entry in service.get("ports", ())
                if not str(entry).startswith("127.0.0.1:")}
 
     assert {name for name, _ in outside} == {"platform", "collector"}
     assert not [entry for _, entry in outside if not re.match(r"\$\{CR_(SYSLOG_)?PUBLISH:-127\.0\.0\.1\}:", entry)]
-    assert not [name for name, service in services.items() if "network_mode" in service]
+    assert not [name for name, service in services().items() if "network_mode" in service]
 
 
 def test_a_bot_reaches_the_platform_but_neither_its_store_nor_the_logs():
     assert networks_of("bots") & networks_of("platform")
     for closed in ("postgres", "elasticsearch", "kibana", "collector"):
         assert not networks_of("bots") & networks_of(closed), closed
-    assert [name for name, service in composed.services().items() if "store" in service.get("networks", ())] == [
+    assert [name for name, service in services().items() if "store" in service.get("networks", ())] == [
         "postgres", "platform"]
 
 
 def test_the_platform_s_default_gateway_is_the_one_its_login_limits_spare():
-    joined = composed.services()["platform"]["networks"]
+    joined, networks = services()["platform"]["networks"], composed()["networks"]
     priority = {name: (joined[name] or {}).get("gw_priority", 0) for name in joined
-                if not (composed.networks()[name] or {}).get("internal")}
-    mgmt = ipaddress.ip_network(composed.networks()["mgmt"]["ipam"]["config"][0]["subnet"])
+                if not (networks[name] or {}).get("internal")}
+    mgmt = ipaddress.ip_network(networks["mgmt"]["ipam"]["config"][0]["subnet"])
     gateway = next(mgmt.hosts())
 
     assert [name for name in priority if priority[name] == max(priority.values())] == ["mgmt"], (
@@ -73,18 +83,16 @@ def test_the_platform_s_default_gateway_is_the_one_its_login_limits_spare():
 
 
 def test_the_store_lies_in_a_volume_no_checkout_holds():
-    document = composed.document()
-
-    [(source, _)] = [entry.split(":") for entry in document["services"]["postgres"]["volumes"]]
-    assert source in document["volumes"]
+    [(source, _)] = [entry.split(":") for entry in services()["postgres"]["volumes"]]
+    assert source in composed()["volumes"]
 
 
 def test_no_service_holds_a_secret_in_its_environment_or_the_docker_socket():
-    given = {f"{service}.{name}": value for service, settings in composed.services().items()
+    given = {f"{service}.{name}": value for service, settings in services().items()
              if settings["image"].startswith(("postgres", "docker.elastic.co", "ghcr.io/nekonic/cr-platform",
                                               "ghcr.io/nekonic/cr-bots"))
              for name, value in settings.get("environment", {}).items()}
-    mounts = [str(mount) for settings in composed.services().values() for mount in settings.get("volumes", ())]
+    mounts = [str(mount) for settings in services().values() for mount in settings.get("volumes", ())]
 
     assert [name for name in given if re.search("PASSWORD|SECRET|TOKEN|DJANGO_DEBUG", name)] == [
         "postgres.POSTGRES_PASSWORD_FILE"]
@@ -92,7 +100,7 @@ def test_no_service_holds_a_secret_in_its_environment_or_the_docker_socket():
 
 
 @pytest.mark.parametrize("path", [
-    *(secret["file"].removeprefix("./") for secret in composed.document()["secrets"].values()),
+    *(secret["file"].removeprefix("./") for secret in composed()["secrets"].values()),
     "openstack.env", ".env", "backups/store-20261222T120000+0900.pgdump", "deploy/openstack/cloud.yaml"])
 def test_a_file_that_holds_a_secret_is_never_offered_to_git(path):
     assert subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT).returncode == 0
@@ -105,4 +113,4 @@ def test_every_setting_the_deploy_writes_for_compose_is_one_compose_reads():
                  if entry["path"] == "/root/compose.env"]
 
     names = re.findall(r"^(CR_\w+)=", written, re.M)
-    assert names and not [name for name in names if f"${{{name}:-" not in composed.COMPOSE.read_text()]
+    assert names and not [name for name in names if f"${{{name}:-" not in COMPOSE.read_text()]

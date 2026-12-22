@@ -20,10 +20,6 @@ def cases(wargame: str = "w1") -> list[dict]:
     return round_cases(document(wargame))
 
 
-def every_case() -> list[dict]:
-    return [case for wargame in EXAMPLES for case in cases(wargame)]
-
-
 def benign_names(wargame: str) -> tuple[str, ...]:
     return named_benign(document(wargame))
 
@@ -33,10 +29,6 @@ def aims_kept(document: dict) -> dict:
     return {**document, "attack_requests": [
         {**entry, "objectives": [key for key in entry.get("objectives") or () if key in keys]}
         for entry in document.get("attack_requests") or ()]}
-
-
-def changed(wargame: str, **changes) -> dict:
-    return aims_kept({key: value for key, value in {**document(wargame), **changes}.items() if value is not None})
 
 
 def stored_as(wargame: str, **changes):

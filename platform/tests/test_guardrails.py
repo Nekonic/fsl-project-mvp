@@ -10,7 +10,6 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-ZERO = "0" * 40
 UNKNOWN = "1" * 40
 MASKED = "Zelkova"
 

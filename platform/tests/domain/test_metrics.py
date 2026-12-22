@@ -11,7 +11,7 @@ from domain.types import ActionRecord, DetectionRecord, SentRequest
 
 T0 = datetime(2026, 9, 18, 12, 0, 0, tzinfo=timezone.utc)
 A, B, C, CUSTOMER = "5.188.10.10", "36.128.0.10", "73.0.0.10", "10.20.0.31"
-STORED = Path(__file__).resolve().parents[1] / "fixtures" / "rounds-1078-1079.json.gz"
+STORED = Path(__file__).resolve().parents[1] / "fixtures" / "round-1079.json.gz"
 
 
 def at(seconds):
@@ -146,7 +146,7 @@ def test_a_request_typed_on_kali_is_known_by_its_path_and_the_time_the_edge_logg
 
 
 def test_every_alert_of_round_1079_s_sqlmap_run_is_put_down_to_one_of_the_2187_requests_it_sent():
-    held = json.loads(gzip.decompress(STORED.read_bytes()))["1079"]
+    held = json.loads(gzip.decompress(STORED.read_bytes()))
     [(marker, logged)] = held["marked"].items()
     requests = [SentRequest(key, ip, datetime.fromisoformat(end or began) - timedelta(seconds=took),
                             datetime.fromisoformat(end or began), held["uris"][path], marker)

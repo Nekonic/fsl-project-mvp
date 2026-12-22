@@ -17,7 +17,6 @@ RU, US, BR = "5.188.10.10", "73.0.0.10", "177.54.144.10"
 US_CUSTOMERS = ("73.0.0.11", "73.0.0.12")
 BR_CUSTOMERS = ("177.54.144.11",)
 OK_PAGE = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nServer: nginx\r\n\r\n<p>hello</p>\ncr.status=200\n"
-REFUSED_PAGE = "HTTP/1.1 403 Forbidden\r\nContent-Type: text/html\r\n\r\nrefused\ncr.status=403\n"
 ASSIGNED = {1: "w1", 2: "w2", 3: "w1"}
 RECORDS = "cr.records=\n\n=cr.records\n"
 POST_PAGE = ("HTTP/1.1 200 OK\r\nSet-Cookie: csrftoken=abc123\r\n\r\n"
@@ -37,10 +36,9 @@ class DefenceRange:
     nodes: dict[str, SensorNode] = field(default_factory=dict)
     gateway: Gateway = field(default_factory=Gateway)
     slots: list[int] = field(default_factory=list)
-    baselines: dict[str, str] = field(default_factory=dict)
 
     def baseline_rules(self, role: str) -> str:
-        return self.baselines.get(role, SENSOR_BASELINE)
+        return SENSOR_BASELINE
 
     def runner(self, role: str, segment_id: str = ""):
         if role == "waf":

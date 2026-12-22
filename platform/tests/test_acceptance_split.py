@@ -25,7 +25,7 @@ def acceptance(monkeypatch):
 
 
 @pytest.mark.parametrize("workers", [1, 2, 4])
-@pytest.mark.parametrize("only", [None, {"test_w1_alerts", "test_pvp", "test_geoip_durable"}])
+@pytest.mark.parametrize("only", [None, {"test_w1_alerts", "test_rule_changes", "test_origin_placement"}])
 def test_every_asked_module_runs_once_beside_the_modules_it_shares_a_session_with(acceptance, workers, only):
     alongside, waiting = acceptance.plan(workers, only=only)
     where = [(module, process.name) for process in alongside + waiting for module in process.modules]
@@ -40,9 +40,9 @@ def test_every_asked_module_runs_once_beside_the_modules_it_shares_a_session_wit
 
 
 def test_a_module_is_named_by_its_file_or_its_name_and_an_unknown_one_stops_the_run(acceptance, capsys):
-    assert acceptance.requested_modules("test/test_pvp.py, test_w1_alerts") == {"test_pvp", "test_w1_alerts"}
+    assert acceptance.requested_modules("test/test_rule_changes.py, test_w1_alerts") == {"test_rule_changes", "test_w1_alerts"}
 
-    assert acceptance.main(["--only", "test_pvp,test_no_such_module"]) == 2
+    assert acceptance.main(["--only", "test_rule_changes,test_no_such_module"]) == 2
     assert "test_no_such_module" in capsys.readouterr().out
 
 
@@ -63,7 +63,7 @@ def test_the_run_is_green_only_when_every_process_passed(acceptance, monkeypatch
     monkeypatch.setattr(acceptance, "plan", lambda workers, only: (
         [], [acceptance.Process(name, "worker", [name]) for name in ("test_first", "test_second")]))
 
-    assert (acceptance.main(["--workers", "2", "--only", "test_pvp"]) == 0) is passed
+    assert (acceptance.main(["--workers", "2", "--only", "test_rule_changes"]) == 0) is passed
     assert bool(tidied) is passed
 
 

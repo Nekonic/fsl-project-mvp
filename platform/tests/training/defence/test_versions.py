@@ -8,11 +8,12 @@ from cr import errors
 from cr.config import WafConfig
 from sandbox.runner import Ran
 from telemetry.models import Event
-from tests.training.defence.conftest import BASELINE, DETECTION_ONLY, HTTP, LOGIN_RULE, SEARCH_RULE, SETUP, url
+from tests.training.defence.conftest import BASELINE, DETECTION_ONLY, HTTP, LOGIN_RULE, SETUP, url
 from training.defence import rules as service
 from training.models import Mistake, RuleTest
 
 SERVER = "/etc/nginx/defence/server.conf"
+SEARCH_RULE = 'alert http any any -> any any (msg:"SQL injection in search"; sid:1001; rev:1;)\n'
 LIMIT = "limit_req_zone $binary_remote_addr zone=ip:10m rate=5r/s;\n"
 NO_LOGGING = 'alert http any any -> any any (msg:"quiet"; \\\nconfig: logging disable, type tx, scope tx; sid:1003;)\n'
 
