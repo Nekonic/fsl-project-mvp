@@ -253,6 +253,7 @@ a.error-path { text-decoration: underline; }
 .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 12px; border-radius: var(--radius-md); font-size: var(--text-md); background: var(--subdued); color: var(--text); }
 .notice-title { font-weight: 700; }
 .notice-detail { flex-basis: 100%; font-family: var(--font-mono); font-size: var(--text-sm); }
+.notice-tool { display: block; margin-top: 4px; font-size: var(--text-sm); white-space: pre-wrap; }
 .notice-action { margin-left: auto; }
 .notice-danger { background: var(--danger-soft); color: var(--danger-text); }
 .notice-warn { background: var(--warning-soft); color: var(--warning-text); }

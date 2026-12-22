@@ -59,6 +59,15 @@ describe("the start count", () => {
     forgetPressed(round);
   });
 
+  it("starts at 0 on the press after a refused start, whatever the refused one had counted", () => {
+    notePressed(5504);
+    forgetPressed(5504);
+    expect(shownStartingSeconds(5504, new Date(Date.now() - 5_000).toISOString(), Date.now())).toBe(5);
+    notePressed(5504);
+    expect(shownStartingSeconds(5504, null, Date.now())).toBe(0);
+    forgetPressed(5504);
+  });
+
   it("gives the seat that did not press the same seconds from the server's press time", () => {
     const since = new Date(Date.now() - 6_000).toISOString();
     render(<StartingFor round={5502} since={since} />);

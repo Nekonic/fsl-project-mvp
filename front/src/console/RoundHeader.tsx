@@ -133,7 +133,9 @@ const pressedAt = new Map<number, number>();
 const mostShown = new Map<number, number>();
 
 export function notePressed(round: number): void {
-  if (!pressedAt.has(round)) pressedAt.set(round, serverNow());
+  if (pressedAt.has(round)) return;
+  pressedAt.set(round, serverNow());
+  mostShown.delete(round);
 }
 
 export function forgetPressed(round: number): void {

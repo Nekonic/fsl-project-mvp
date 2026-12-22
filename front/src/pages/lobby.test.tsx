@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RoundLobby } from "./RoundLobby";
 import { rangeAskKey } from "./rangeAsk";
@@ -6,6 +6,8 @@ import { t } from "../strings";
 import { forgetServerClock } from "../api/serverClock";
 import { forgetRounds } from "../roundMemory";
 import { SessionContext } from "../api/hooks";
+import { sendToRound } from "../testing/fakeEventSource";
+import { ErrorNotice } from "../ui";
 
 afterEach(() => {
   cleanup();
@@ -171,5 +173,60 @@ describe("a staff member playing an unpublished problem", () => {
     await screen.findByText(t("lobby.create_submit"));
     await waitFor(() => expect(document.body.textContent).toContain("Draft body"));
     expect(document.querySelector<HTMLInputElement>("input[name=matchup][value=def_vs_bot]")?.checked).toBe(true);
+  });
+});
+
+describe("a start the server refuses", () => {
+  const REFUSED = [
+    { path: "text", code: "suricata_syntax", params: { message: "E: detect-parse: Signature missing required value \"sid\".", sensor: "cr-ids" } },
+    { path: "text", code: "suricata_syntax", line: 11, params: { message: "E: detect: error parsing signature \"alert http any any -> any any (msg:\"x\";\" from file local.rules at line 11", sensor: "cr-ids" } },
+    { path: "text", code: "suricata_syntax", params: { message: "E: suricata: Loading signatures failed.", sensor: "cr-ids" } },
+  ];
+
+  it("puts the round's line back to 시작 and 삭제 at once, and the refusal goes with the round it was about", async () => {
+    const expires = new Date(Date.now() + 3_600_000).toISOString();
+    const line = (round: number, phase: string) => ({ round, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase, ending: false, players: HUMAN_PLAYERS,
+      starting_since: phase === "starting" ? new Date(Date.now() - 5_000).toISOString() : null });
+    let rounds = [line(3900, "ended"), line(3901, "created")];
+    let refuse: () => void = () => undefined;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/heartbeat/")) return json({ expires_at: expires });
+      if (url === "/api/rounds/3901/start/") {
+        rounds = [line(3900, "ended"), line(3901, "starting")];
+        await new Promise<void>((done) => { refuse = done; });
+        rounds = [line(3900, "ended"), line(3901, "created")];
+        return json({ errors: REFUSED }, 422);
+      }
+      if (url === "/api/rounds/3901/discard/") {
+        rounds = [line(3900, "ended")];
+        return new Response(null, { status: 204 });
+      }
+      if (url === "/api/problems/" || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
+      if (url === "/api/allocations/972/") return json({ allocation: 972, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: expires, closed: null, ended_rounds: 1, objectives: [], rounds });
+      return notFound();
+    }));
+    history.replaceState(null, "", "/allocations/972");
+    render(<RoundLobby params={{ allocation: "972" }} />);
+    fireEvent.click(await screen.findByRole("button", { name: t("lobby.start") }));
+    sendToRound(3901, { id: 1, kind: "round.starting" });
+    await screen.findByRole("button", { name: t("lobby.end") });
+    refuse();
+    await screen.findByRole("button", { name: t("lobby.start") });
+    expect(screen.getByText(t("phase.created"))).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/시작하는 중/);
+    expect(document.body.textContent).toContain(t("error.suricata_syntax"));
+    fireEvent.click(screen.getByRole("button", { name: t("lobby.discard") }));
+    fireEvent.click(screen.getByRole("button", { name: t("lobby.discard_confirm") }));
+    await waitFor(() => expect(document.body.textContent).not.toContain("3901"));
+    expect(document.body.textContent).not.toContain(t("error.suricata_syntax"));
+  });
+
+  it("says once what a tool refused, with the line, and gives the tool's own words as code", () => {
+    render(<ErrorNotice error={{ errors: REFUSED }} />);
+    const told = screen.getByRole("alert");
+    expect(told.querySelector("code")!.textContent).toBe(REFUSED.map((one) => one.params.message).join("\n"));
+    expect(told.textContent!.replace(told.querySelector("code")!.textContent!, "")).toBe(t("error.at_line", { line: 11, message: t("error.suricata_syntax") }));
   });
 });

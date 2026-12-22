@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { errorLines, type ErrorShape } from "../strings";
+import { errorsTold, type ErrorShape, type ToldError } from "../strings";
 import { Link } from "./Button";
 import { cx } from "./classes";
 
@@ -31,12 +31,16 @@ export interface ErrorNoticeProps {
   action?: ComponentChildren;
 }
 
+function Told({ text, tool }: ToldError) {
+  return <>{text}{tool && <code class="notice-tool">{tool}</code>}</>;
+}
+
 export function ErrorNotice({ error, inline, action }: ErrorNoticeProps) {
-  const lines = errorLines(error);
-  if (!lines.length) return null;
+  const told = errorsTold(error);
+  if (!told.length) return null;
   return (
     <Notice tone="danger" inline={inline} action={action}>
-      {lines.length === 1 ? lines[0] : <ul>{lines.map((line, index) => <li key={index}>{line}</li>)}</ul>}
+      {told.length === 1 ? <Told {...told[0]!} /> : <ul>{told.map((one, index) => <li key={index}><Told {...one} /></li>)}</ul>}
     </Notice>
   );
 }

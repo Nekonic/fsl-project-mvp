@@ -129,6 +129,7 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
     if (!started) {
       setStartingRound(null);
       forgetPressed(round);
+      onChanged();
       return;
     }
     const line = allocation.rounds.find((one) => one.round === round);
@@ -160,6 +161,7 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
     setDiscardError(undefined);
     try {
       await discardRound(round);
+      start.reset();
       onChanged();
     } catch (failed) {
       setDiscardError(failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]));
