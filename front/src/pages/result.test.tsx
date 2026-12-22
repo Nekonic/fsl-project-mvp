@@ -113,6 +113,23 @@ const MISTAKES_ALLOWED = 3;
 const made = (at: string, address: string) => ({ kinds: ["customer_refused" as const], engine: "waf" as const, at, addresses: [address], requests: [] });
 
 const three = [made("2026-12-02T18:50:00Z", "73.0.0.11"), made("2026-12-02T18:51:00Z", "73.0.0.12"), made("2026-12-02T18:52:00Z", "175.192.0.11")];
+describe("the result of a round whose opponent Agent stopped", () => {
+  it("says so in the header and the body and shows no taken or detected marks", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/score/")) return json(score);
+      if (url.endsWith(`/api/rounds/${ROUND}/`)) return json({ ...SHOWN, end_reason: "bot_failed", allocation: null, operated: false });
+      return notFound();
+    }));
+    render(<Result params={{ round: String(ROUND) }} />);
+    expect(await screen.findByText(t("result.bot_failed"))).toBeTruthy();
+    expect(document.querySelector(".hero")?.textContent).toContain(t("end_reason.bot_failed"));
+    expect(screen.queryByText("Accounts, partial")).toBeNull();
+    expect(document.querySelectorAll(".page-body table")).toHaveLength(0);
+  });
+});
+
 describe("result right after a forfeit", () => {
   it("shows the end reason, the wait, the tables and both buttons at the first paint, before any read answers", () => {
     rememberRound(roundDetail(107) as never);

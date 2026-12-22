@@ -88,6 +88,73 @@ def test_a_run_that_finished_with_an_error_is_failed(started, launcher):
     assert [(one.status, one.exit) for one in bot_runs.runs_of(started)] == [("failed", "error")]
 
 
+def finish(client, run, exit_reason, **tally):
+    return client.post(f"/api/bot-runs/{run}/finish/", {"exit": exit_reason, **tally}, format="json",
+                       HTTP_AUTHORIZATION=f"Bearer {KEY}")
+
+
+@pytest.mark.parametrize("exit_reason", ["error", "crashed", "timed_out"])
+def test_a_run_that_failed_while_its_round_ran_ends_the_round_at_once_as_its_bot_failed(started, launcher,
+                                                                                        exit_reason):
+    run = claim(launcher).json()["run"]
+
+    answer = finish(launcher, run, exit_reason, turns=1, cost_usd=0.0)
+
+    started.refresh_from_db()
+    assert answer.status_code == 200, answer.content
+    assert (started.phase, started.end_reason) == ("ended", "bot_failed"), (
+        "rounds 2007 and 2008: the bots' token was revoked, every turn failed, and the learner played on against no one")
+    assert [(one.status, one.exit) for one in bot_runs.runs_of(started)] == [("failed", exit_reason)]
+
+
+def test_a_launcher_restart_that_fails_the_run_it_held_ends_that_round_at_once_as_its_bot_failed(started, launcher):
+    claim(launcher)
+
+    launcher.post("/api/bot-runs/claim/", {"restarted": True, "wait_s": 0}, format="json",
+                  HTTP_AUTHORIZATION=f"Bearer {KEY}")
+
+    started.refresh_from_db()
+    assert (started.phase, started.end_reason) == ("ended", "bot_failed")
+    assert [(one.status, one.exit) for one in bot_runs.runs_of(started)] == [("failed", "launcher_restarted")]
+
+
+def test_a_failed_run_with_the_reads_in_the_background_answers_at_once_and_its_round_still_ends_as_its_bot_failed(
+        started, launcher, settings, monkeypatch):
+    settings.READ_IN_BACKGROUND = True
+    apart = []
+    monkeypatch.setattr(service, "apart", lambda found, what, work: apart.append((found, work)))
+    run = claim(launcher).json()["run"]
+
+    answer = finish(launcher, run, "error", turns=1, cost_usd=0.0)
+    for found, work in apart:
+        work(found)
+
+    started.refresh_from_db()
+    assert answer.status_code == 200, answer.content
+    assert len(apart) == 1 and (started.phase, started.end_reason) == ("ended", "bot_failed")
+
+
+@pytest.mark.parametrize("exit_reason", ["success", "error_max_turns", "error_max_budget_usd"])
+def test_a_run_that_finished_on_its_own_while_its_round_ran_leaves_the_round_running(started, launcher, exit_reason):
+    run = claim(launcher).json()["run"]
+
+    finish(launcher, run, exit_reason, turns=3, cost_usd=0.1)
+
+    started.refresh_from_db()
+    assert (started.phase, started.end_reason) == ("running", "")
+
+
+def test_a_run_that_fails_after_its_round_ended_leaves_the_round_its_own_end_reason(started, launcher):
+    run = claim(launcher).json()["run"]
+    service.end_round(started, "time_limit")
+
+    finish(launcher, run, "error", turns=61, cost_usd=0.0)
+
+    started.refresh_from_db()
+    assert started.end_reason == "time_limit"
+    assert [(one.status, one.exit, one.turns) for one in bot_runs.runs_of(started)] == [("finished", "time_limit", 61)]
+
+
 def test_a_run_that_stopped_while_its_round_ran_on_says_how_much_of_the_round_was_left(started, launcher):
     run = claim(launcher).json()["run"]
 

@@ -49,8 +49,9 @@ ALL_OBJECTIVES_LOST = "all_objectives_lost"
 ORIGINS_SPENT = "origins_spent"
 DEFENDER_FAILED = "defender_failed"
 AUTOMATIC_REASONS = (TIME_LIMIT, DEFENDER_FAILED, ALL_OBJECTIVES_LOST, ORIGINS_SPENT)
+BOT_FAILED = "bot_failed"
 MANUAL_REASONS = ("ended_by_operator", "forfeit_attack", "forfeit_defence", "allocation_expired")
-END_REASONS = AUTOMATIC_REASONS + MANUAL_REASONS
+END_REASONS = AUTOMATIC_REASONS + MANUAL_REASONS + (BOT_FAILED,)
 
 
 def plays_a_problem(matchup: str) -> bool:

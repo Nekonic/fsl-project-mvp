@@ -10,8 +10,8 @@ import { navigate, usePlace } from "../router";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { t } from "../strings";
-import { Button, ConfirmButton, ErrorNotice, Hero, Loading, PageBody, type Crumb } from "../ui";
-import { closeWarningOf, endReasonText } from "./roundText";
+import { Button, ConfirmButton, ErrorNotice, Hero, Loading, Notice, PageBody, type Crumb } from "../ui";
+import { botFailed, closeWarningOf, endReasonText } from "./roundText";
 import { useSecondsWhile } from "../elapsed";
 import { rememberAllocation, rememberRound, rememberedAllocation, rememberedEndReason, rememberedRound, rememberedScore } from "../roundMemory";
 
@@ -108,7 +108,8 @@ export function Result({ params }: PageProps) {
         {error && <ErrorNotice error={error} />}
         {close.error && <ErrorNotice error={close.error} />}
         {!error && !painted && <Loading>{t("common.loading")}</Loading>}
-        {shown && painted && <Score round={round} side={side} judgeAt={judgeAtOf(shown as RoundDetail & JudgeTime)} waiting={waiting ?? null} over={over} read={score} />}
+        {shown && painted && botFailed(shown) && <Notice tone="warn">{t("result.bot_failed")}</Notice>}
+        {shown && painted && !botFailed(shown) && <Score round={round} side={side} judgeAt={judgeAtOf(shown as RoundDetail & JudgeTime)} waiting={waiting ?? null} over={over} read={score} />}
       </PageBody>
     </AppPage>
   );

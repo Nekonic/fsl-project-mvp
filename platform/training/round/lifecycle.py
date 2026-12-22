@@ -517,6 +517,34 @@ def end_round(found: Round, reason: str, by=None, marked: bool = False) -> Round
     return ended
 
 
+def bot_failed(found: Round) -> bool:
+    return any(run.status == bot_runs.FAILED for run in bot_runs.runs_of(found))
+
+
+def end_if_bot_failed(found: Round) -> Round:
+    found.refresh_from_db()
+    if found.phase != RUNNING or is_ending(found) or not bot_failed(found):
+        return found
+    if settings.READ_IN_BACKGROUND:
+        if mark_ending(found):
+            apart(found, "ending it after its bot failed",
+                  lambda one: closed_and_read(one, round_rules.BOT_FAILED, marked=True))
+        found.refresh_from_db()
+        return found
+    try:
+        return closed_and_read(found, round_rules.BOT_FAILED)
+    except errors.Conflict as refused:
+        if refused.code != "round_closed":
+            raise
+        found.refresh_from_db()
+        return found
+
+
+def end_rounds_whose_bot_failed() -> list[int]:
+    failed = Round.objects.filter(phase=RUNNING, players__bot_runs__status=bot_runs.FAILED).distinct()
+    return [end_if_bot_failed(found).pk for found in failed.select_related("allocation")]
+
+
 def closed_and_read(found: Round, reason: str, by=None, marked: bool = False) -> Round:
     ended = close_round(found, reason, by, marked)
     end_reads(ended, wait=True)

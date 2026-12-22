@@ -187,7 +187,7 @@ class Player(models.Model):
 
 
 RUN_STATES = [(state, state) for state in ("queued", "running", "finished", "failed")]
-NOTE_KINDS = [(kind, kind) for kind in ("text", "call", "denied", "refused", "result")]
+NOTE_KINDS = [(kind, kind) for kind in ("text", "call", "denied", "refused", "result", "error")]
 
 
 class BotRun(models.Model):

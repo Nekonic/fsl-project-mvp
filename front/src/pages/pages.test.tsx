@@ -1271,6 +1271,17 @@ describe("Record page", () => {
   });
 });
 
+describe("Record page of a round whose opponent Agent stopped", () => {
+  it("says the opponent Agent stopped and shows no taken or detected marks", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ record: 43, round_number: 2007, wargame: "w1", problem: null, problem_title: "p", matchup: "def_vs_bot", steps: {},
+      started: null, ended: "2026-01-01T00:00:00Z", end_reason: "bot_failed", incomplete: false, score: { ...score, pending: false } })));
+    const page = render(<RecordPage params={{ record: "43" }} />);
+    expect(await screen.findByText(t("result.bot_failed"))).toBeTruthy();
+    expect(screen.queryByText("Accounts, partial")).toBeNull();
+    expect(page.container.querySelectorAll(".page-body table")).toHaveLength(0);
+  });
+});
+
 describe("RoundLobby slot", () => {
   it("names the range slot by its number to staff, never by the stack name", async () => {
     allocationAnswering(67, null);

@@ -63,6 +63,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The attack prompt names no wargame: it tells the round's objectives as `attack_state` gives them, taken values going to `attack_loot` when `takes_loot` is true and a change to the target's data counting when it is made, with nothing to submit. (2026-12-15)
 - A round with a launched bot does not start while the bot runs at once (`CR_BOT_RUNS_MAX`, the launcher's bounds) are held: the start answers `409 bot_runs_full` and nothing of the round starts. (2026-12-15)
 - A bot's own messages (its text, calls and refusals) and its closing are kept in the store and shown on no screen. (2026-12-03, 2026-12-20)
+- A round whose bot run fails ends at once as `bot_failed` (상대 Agent 멈춤): the run fails when the launcher reports `error`, `crashed` or `timed_out` while the round runs, or when a launcher restart stops the run it held (`launcher_restarted`). The launcher stops a run as `error` at the first turn that fails to authenticate (a cause naming authentication, an OAuth token, a 401 or an API key) or at the third failed turn in a row; a safeguard stop is not a failed turn. The result page and the record say "상대 Agent가 멈춰 라운드를 끝냈습니다." and show no 탈취 and 탐지 marks; the round is still judged and its record keeps the failed run's error lines (`debrief.bots[].errors`). A run that ends on its own (`success`, out of turns or budget) leaves the round running as before. (2026-12-22)
 - After a safeguard stop the bot's session is replaced by a fresh one, whether or not that session carried on, at most three times a run; a bot refused in every session gets no more messages and the round runs to its end. (2026-12-03)
 - Kali's command record: auditd records every program of the learner's sessions except each shell's own start-up and ships it off the box at once; a shell that does not mark its prompt shows as `commands.unmarked`; a process is a boot, a session and a pid. The commands enter no score. (2026-12-01) kali's rsyslog reads auditd's own `audit.log` with `imfile`; auditd's syslog plugin is off. (2026-12-20)
 - A learner's own PC reaches the range only through the round's kali, by the account's WireGuard profile or by the SSH config the access page shows (a jump through the platform to kali with a SOCKS forward), and that traffic leaves under kali's current origin. (2026-11-24)
@@ -20941,3 +20942,39 @@ of these three.
 on the fake range and finds the answered status among the generated schema's responses with the `RemovedList` body
 (each answered 200 against `['204', 'default']` before). The front's mock in `staff.test.tsx` that answers the fabric
 removal 204 is left as it is: the page reads no body from it.
+
+## 2026-12-22 — A round whose opponent Agent fails ends at once as `bot_failed`
+
+**Wrong.** On 2026-12-22 the bots' Claude token was revoked. Run 188 (round 2007, a learner defending w1 against the
+attack Agent) made 61 turns that each failed "Failed to authenticate: OAuth token revoked", and run 189 (round 2008)
+5 (`~/.cache/fsl-work/backup-safe/notice-agent-20261222/cr-bots-since-0355.log`). The launcher counted a failed turn
+like any other turn and fed the bot again, so run 188 was recorded `finished` with exit `time_limit`, refusals 0, and
+the learner sat the whole 30 minutes against an attacker that sent nothing; the result showed every objective kept
+as if the defence had held, and the record kept no line of the error (`db-read-2007.txt` there). Two causes: the
+launcher had no notion of a failed turn (only a failed child at the end), and the platform had no end reason for a
+round whose bot stopped, so even a run reported `error` while its round ran left the round running.
+
+**Now.** The launcher notes each failed turn (`is_error` result that is not out of turns or budget and not a
+safeguard stop) as an `error` note with its cause, and stops the run as `error` at the first that fails to
+authenticate or at the third in a row; a turn that works starts the count again, so one passing API error ends
+nothing. When a run's finish says `error`, `crashed` or `timed_out` while its round runs, or a launcher restart fails
+the run it held, the platform ends the round at once with the new end reason `bot_failed` (migration `training/0039`
+adds it, and the `error` note kind). With the reads in the background the finish answers once the round is marked
+ending, as a forfeit does. The round header says 상대 Agent 멈춤; the result page and the record say "상대 Agent가 멈춰
+라운드를 끝냈습니다." in place of the score tables, since marks from a round nobody attacked or defended would read
+as a result. The judge still runs and the record is kept, with the failed run's distinct error lines in its
+`debrief.bots[].errors`. The safeguard rule above is unchanged: a bot refused in every session still leaves the round
+running to its end, as the refusal is the model's answer, not a failure to run.
+
+**Tests.** Failing first: in `platform/tests/test_bots.py`,
+`test_a_turn_that_fails_to_authenticate_stops_the_run_at_once_as_an_error_with_its_cause_in_the_notes` and
+`test_three_failed_turns_in_a_row_stop_the_run_and_a_turn_that_worked_starts_the_count_again` (with
+`test_turns_a_safeguard_stopped_are_refusals_and_never_stop_the_run_as_failed` and
+`test_a_failed_turn_after_the_round_ended_notes_nothing_and_leaves_the_run_s_exit_to_the_round` holding what stays);
+in `platform/tests/training/round/test_bot_runs.py`,
+`test_a_run_that_failed_while_its_round_ran_ends_the_round_at_once_as_its_bot_failed` (one case per exit) and
+`test_a_launcher_restart_that_fails_the_run_it_held_ends_that_round_at_once_as_its_bot_failed`, with
+`test_a_run_that_finished_on_its_own_while_its_round_ran_leaves_the_round_running` and
+`test_a_run_that_fails_after_its_round_ended_leaves_the_round_its_own_end_reason` for a working Agent;
+`test_debrief.py`'s `test_a_failed_bot_run_s_line_keeps_its_error_lines_once_each_and_a_run_that_did_not_fail_keeps_none`;
+and in the front, the result page, the record page and the round header cases for `bot_failed`.

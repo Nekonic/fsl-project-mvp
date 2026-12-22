@@ -313,7 +313,10 @@ class BotRunClaim(LauncherView):
                    operation_id="bot_run_claim")
     def post(self, request):
         asked = given(serializers.ClaimAsk, request.data)
-        claimed = bot_runs.claim_within(asked["wait_s"], asked["restarted"], asked["launcher"])
+        if asked["restarted"]:
+            bot_runs.fail_running()
+            service.end_rounds_whose_bot_failed()
+        claimed = bot_runs.claim_within(asked["wait_s"], False, asked["launcher"])
         if claimed is None:
             return Response(status=status.HTTP_204_NO_CONTENT)
         return Response(serializers.Claimed(claimed).data)
@@ -334,8 +337,7 @@ class BotRunFinish(LauncherView):
         asked = given(serializers.FinishAsk, request.data)
         run = bot_runs.finish(bot_runs.run_of(run_id), asked["exit"], asked["cost_usd"], asked["turns"],
                               asked["refusals"], asked["closing"])
-        found = run.player.round
-        found.refresh_from_db()
+        found = service.end_if_bot_failed(run.player.round)
         if records.keep_when_due(found) is None:
             records.restate_bots(found)
         return Response(serializers.RunShown(run).data)
