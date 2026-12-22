@@ -231,6 +231,55 @@ def test_a_problem_holds_the_settings_its_rounds_started_with_on_postgresql(stor
          "CR_DB_PASSWORD": PASSWORD, "DJANGO_SETTINGS_MODULE": "cr.settings"})
 
 
+TEXTS_POSTGRESQL_CANNOT_HOLD = """
+import json
+
+import django
+django.setup()
+from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from rest_framework.test import APIClient
+from testing import factories
+from training.models import Problem, Wargame
+
+call_command("migrate", verbosity=0)
+Wargame.objects.create(id="w1")
+staff = APIClient(raise_request_exception=False, SERVER_NAME="localhost")
+staff.force_authenticate(get_user_model().objects.create_user(username="operator", password="x", is_staff=True))
+said = {}
+
+
+def sent(name, document):
+    answer = staff.post("/api/staff/problems/", json.dumps(document), content_type="application/json")
+    said[name] = [answer.status_code, [one["code"] for one in answer.json().get("errors", [])]]
+
+
+sent("nothing wrong", factories.round_problem())
+sent("time limit past an integer", factories.round_problem(time_limit_s=10 ** 12))
+for name, character in {"NUL": "\\x00", "lone surrogate": "\\ud800"}.items():
+    sent(name + " in the title", factories.round_problem({"title": "Placeholder" + character}))
+    for part in ({"suricata_rules": "# " + character}, {"waf_files": {"/etc/nginx/defence/http.conf": "# " + character}}):
+        sent(name + " in " + next(iter(part)), {**factories.round_problem(), "start_posture": part})
+print(json.dumps({"said": said, "kept": Problem.objects.count()}))
+"""
+
+
+def test_a_problem_postgresql_cannot_hold_is_refused_as_invalid_and_leaves_nothing(store):
+    name, port = store
+    environ = {key: value for key, value in os.environ.items() if not key.startswith("CR_DB_")}
+
+    done = subprocess.run(
+        [sys.executable, "-c", TEXTS_POSTGRESQL_CANNOT_HOLD], cwd=PLATFORM, capture_output=True, text=True,
+        env={**environ, "CR_DB_HOST": "127.0.0.1", "CR_DB_PORT": port, "CR_DB_NAME": fresh_database(name),
+             "CR_DB_PASSWORD": PASSWORD, "DJANGO_SETTINGS_MODULE": "cr.settings"})
+
+    assert done.returncode == 0, done.stderr[-2000:]
+    found = json.loads(done.stdout.splitlines()[-1])
+    assert found["said"].pop("nothing wrong") == [201, []]
+    assert len(found["said"]) == 7 and set(map(json.dumps, found["said"].values())) == {'[400, ["invalid"]]'}
+    assert found["kept"] == 1
+
+
 TIMER_WORKS_ACROSS_A_DROPPED_CONNECTION = """
 import json
 import logging

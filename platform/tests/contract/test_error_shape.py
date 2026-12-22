@@ -1,4 +1,5 @@
 import pytest
+from django.db import DataError
 from django.test import Client, override_settings
 from rest_framework import exceptions, serializers
 from rest_framework.test import APIClient
@@ -105,6 +106,7 @@ def test_the_handler_maps_every_domain_error_to_its_status(kind):
 
 @pytest.mark.parametrize("raised, status, code", [
     (ValueError("bad"), 400, "invalid"),
+    (DataError("unsupported Unicode escape sequence"), 400, "invalid"),
     (PermissionError("no"), 403, "not_a_player"),
     (exceptions.Throttled(wait=4.2), 429, "too_many"),
     (exceptions.PermissionDenied(code="not_staff"), 403, "not_staff"),

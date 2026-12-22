@@ -177,7 +177,7 @@ def test_staff_list_the_stored_wargames_with_their_versions(source, as_staff):
     assert {key: value for key, value in w1.items() if key != "version"} == {
         "id": "w1", **example("w1")["wargame"], "site": "w1.range.fsl.aps.or.kr", "revision": 1, "passed_version": 1, "ready_ranges": 1,
         "deleted": None,
-        "waf_files": list(WafConfig().files), "ids_rules": example("w1")["document"]["ids_rules"]}
+        "waf_files": [*WafConfig().files[1:], WafConfig().files[0]], "ids_rules": example("w1")["document"]["ids_rules"]}
     assert {key: value for key, value in w1["version"].items() if key != "saved"} == {
         "number": 1, "author": None, "check_state": "passed", "check_result": None}
 

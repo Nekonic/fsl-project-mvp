@@ -133,7 +133,8 @@ def measurement_in(path: str, text: str) -> list[dict]:
 
 
 def editable(config: WafConfig = WafConfig()) -> list[str]:
-    return list(config.files)
+    setup = setup_file(config)
+    return [path for path in config.files if path != setup] + [setup]
 
 
 def refusals(files: object, config: WafConfig = WafConfig()) -> list[dict]:

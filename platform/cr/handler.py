@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from django.db import DataError
 from django.http import Http404, JsonResponse
 from rest_framework import exceptions
 from rest_framework.response import Response
@@ -65,7 +66,7 @@ def domain_error(exc: Exception) -> errors.DomainError | None:
     for refused, kind in REFUSALS:
         if isinstance(exc, refused):
             return kind(code=refused_code(exc, kind))
-    if isinstance(exc, ValueError):
+    if isinstance(exc, (ValueError, DataError)):
         return errors.Invalid()
     if isinstance(exc, PermissionError):
         return errors.NotAPlayer()
