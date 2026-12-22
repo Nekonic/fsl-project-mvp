@@ -369,13 +369,12 @@ describe("the form that makes a round", () => {
   describe("for an Agent run from outside", () => {
     async function made(me: typeof LEARNER, choose: () => unknown = () => undefined) {
       const posted: unknown[] = [];
-      let reads = 0;
-      openRange({
+      const { shown } = openRange({
         me, search: "?problem=7",
         answers: {
-          "GET /api/allocations/70/": () => ((reads += 1) > 1 ? new Promise<Response>(() => undefined) : json({ allocation: 70, wargame: "w1", slot: 4, ready: true, closed: null, rounds: [], objectives: [] })),
           [CREATE]: (body) => {
             posted.push(body);
+            shown.rounds = [round({ round: 82, matchup: "def_vs_bot", players: [agent("attack", { step: "", bot_name: "outside-one" }), human("defence", null)] })];
             return json({ round: 82, players: [], bot_tokens: { attack: "token-placeholder" } }, 201);
           },
         },
@@ -383,17 +382,18 @@ describe("the form that makes a round", () => {
       await createButton();
       choose();
       fireEvent.click(await createButton());
-      await vi.waitFor(() => expect(reads).toBe(2));
+      expect(await screen.findByText("82")).toBeTruthy();
+      expect(button(t("lobby.create_submit"))).toBeUndefined();
       return posted;
     }
 
-    it("lets staff name it, and gives them its token", async () => {
+    it("lets staff name it, and shows them its token once beside the round that was made", async () => {
       const posted = await made(STAFF, () => {
         fireEvent.click(screen.getByLabelText(t("lobby.player_kind.driven")));
         type(screen.getByLabelText(t("lobby.bot_name")), "outside-one");
       });
       expect(posted).toEqual([{ matchup: "def_vs_bot", problem: 7, players: { attack: { bot: { name: "outside-one" } }, defence: OPEN } }]);
-      expect(screen.getByText(t("lobby.token_once"))).toBeTruthy();
+      expect(screen.getAllByText(t("lobby.token_once"))).toHaveLength(1);
       expect(screen.getByText("token-placeholder")).toBeTruthy();
     });
 

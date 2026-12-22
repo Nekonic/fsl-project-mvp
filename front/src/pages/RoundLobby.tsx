@@ -317,6 +317,37 @@ function PlayerPick({ side, alone, botSide, openable, names, me, staff, steps, c
   );
 }
 
+interface BotToken {
+  side: string;
+  token: string;
+  bot: string;
+}
+
+function BotTokens({ tokens }: { tokens: BotToken[] }) {
+  const [copied, setCopied] = useState("");
+  const copy = async (token: string) => {
+    try {
+      await navigator.clipboard.writeText(token);
+      setCopied(token);
+    } catch {
+      setCopied("");
+    }
+  };
+  return (
+    <>
+      {tokens.map((one) => (
+        <Notice key={one.side} tone="info" title={t("lobby.token_once")}
+          detail={<Parts items={[tFor("side", one.side), one.bot ? <Text mono>{one.bot}</Text> : null].filter(Boolean)} />}>
+          <Row>
+            <Code>{one.token}</Code>
+            <Button tone="ghost" small onClick={() => void copy(one.token)}>{copied === one.token ? t("lobby.copied") : t("lobby.copy")}</Button>
+          </Row>
+        </Notice>
+      ))}
+    </>
+  );
+}
+
 interface CreateRoundProps {
   allocation: Allocation;
   asked: number | null;
@@ -326,7 +357,7 @@ interface CreateRoundProps {
   problems: Problem[];
   steps: StepLine[];
   askedAgain: boolean;
-  onCreated: (round: number) => void;
+  onCreated: (round: number, tokens: BotToken[]) => void;
 }
 
 function matchupsOf(problems: Problem[]): Matchup[] {
@@ -401,8 +432,6 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
     attack: seatAsked(askedPlayers.attack, askedStep),
     defence: seatAsked(askedPlayers.defence, askedStep),
   });
-  const [tokens, setTokens] = useState<Array<{ side: string; token: string; bot: string }>>([]);
-  const [copied, setCopied] = useState("");
   const accounts = useResource("/api/accounts/", {});
   const names = (accounts.data ?? []).map((account) => account.username);
   const create = useAction("post", "/api/allocations/{allocation_id}/rounds/");
@@ -470,19 +499,9 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
     });
     if (!answered) return;
     setMade(answered.round);
-    setTokens(Object.entries(answered.bot_tokens).map(([side, token]) => ({
+    onCreated(answered.round, Object.entries(answered.bot_tokens).map(([side, token]) => ({
       side, token, bot: answered.players.find((player) => player.side === side)?.bot_name ?? "",
     })));
-    onCreated(answered.round);
-  };
-
-  const copy = async (token: string) => {
-    try {
-      await navigator.clipboard.writeText(token);
-      setCopied(token);
-    } catch {
-      setCopied("");
-    }
   };
 
   const reason = fallen ? t("error.objective_fallen") : !allocation.ready ? t("lobby.not_ready") : !pvp && !forMatchup.length ? t("lobby.no_match_problem") : "";
@@ -498,15 +517,6 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
         </InView>
       )}>
         <Stack>
-          {staff && tokens.map((one) => (
-            <Notice key={one.side} tone="info" title={t("lobby.token_once")}
-              detail={<Parts items={[tFor("side", one.side), one.bot ? <Text mono>{one.bot}</Text> : null].filter(Boolean)} />}>
-              <Row>
-                <Code>{one.token}</Code>
-                <Button tone="ghost" small onClick={() => void copy(one.token)}>{copied === one.token ? t("lobby.copied") : t("lobby.copy")}</Button>
-              </Row>
-            </Notice>
-          ))}
           <Stack gap="sm">
             <Label>{t("col.matchup")}</Label>
             <Choices name="matchup" value={matchup} onValue={(next) => pickMatchup(next as Matchup)}
@@ -560,6 +570,7 @@ export function RoundLobby({ params }: PageProps) {
   const staff = Boolean(useSession().me?.is_staff);
   const [liveRound, setLiveRound] = useState<number | null>(null);
   const [fresh, setFresh] = useState<number | null>(null);
+  const [tokens, setTokens] = useState<BotToken[]>([]);
   const allocation = useResource("/api/allocations/{allocation_id}/", { params: { allocation_id: allocationId } }, {
     refreshOn: liveRound ? { round: liveRound, kinds: ROUND_KINDS_THAT_CHANGE } : undefined,
   });
@@ -642,8 +653,9 @@ export function RoundLobby({ params }: PageProps) {
           {shown && (
             <>
               {shown.rounds.length > 0 && <Rounds allocation={shown} closing={closing} fresh={fresh} onChanged={allocation.reload} />}
+              {staff && <BotTokens tokens={tokens} />}
               {shown.closed === null && !shown.rounds.some((line) => line.phase !== "ended") && offeredProblems && <CreateRound allocation={shown} asked={asked} askedMatchup={askedMatchup} askedStep={askedStep} askedPlayers={askedPlayers} problems={offeredProblems} steps={steps.data ?? []} askedAgain={askedAgain}
-                onCreated={(round) => { setFresh(round); allocation.reload(); }} />}
+                onCreated={(round, issued) => { setFresh(round); setTokens(issued); allocation.reload(); }} />}
             </>
           )}
         </Stack>
