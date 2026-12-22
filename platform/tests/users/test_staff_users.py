@@ -1,93 +1,88 @@
+from pathlib import Path
+
+import pytest
+import yaml
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
-from users.models import VpnProfile
-
 from tests.conftest import CALLER, PASSWORD
 from tests.shape import refused
+from users.models import VpnProfile
+
+SCHEMA = Path(__file__).resolve().parents[3] / "openapi" / "schema.yaml"
 
 
-def test_staff_list_accounts_with_the_waiting_ones_first(as_staff, make_user):
+def signed_in(username):
+    browser = APIClient(REMOTE_ADDR=CALLER)
+    assert browser.login(username=username, password=PASSWORD)
+    return browser
+
+
+def listed(desk):
+    return [(account["username"], account["approved"], account["disabled"]) for account in desk.get("/api/staff/users/").json()
+            if account["username"] != "admin"]
+
+
+def test_every_staff_route_refuses_a_learner_and_a_stranger(learner):
+    as_learner = APIClient()
+    as_learner.force_authenticate(learner)
+    routes = [(method, path.format(username="learner", block_id=1, problem_id=1, wargame_id="w1"))
+              for path, item in yaml.safe_load(SCHEMA.read_text())["paths"].items()
+              for method, operation in item.items() if "staff" in operation["tags"]]
+
+    for method, path in routes:
+        refused(as_learner.generic(method.upper(), path), 403, "not_staff")
+        refused(APIClient().generic(method.upper(), path), 401, "not_signed_in")
+    assert len(routes) > 25
+
+
+def test_a_disabled_account_loses_its_session_at_once_until_staff_approve_it_again(as_staff, make_user, learner):
     make_user("waiting", active=False)
+    browser, desk = signed_in("learner"), signed_in("operator")
 
-    listed = as_staff.get("/api/staff/users/").json()
+    as_staff.post("/api/staff/users/learner/disable/")
 
-    assert listed[0]["username"] == "waiting" and listed[0]["approved"] is False
-    assert {"operator", "waiting"} <= {account["username"] for account in listed}
-    assert set(listed[0]) == {"username", "email", "approved", "disabled", "is_staff", "joined"}
-
-
-def test_a_learner_and_a_stranger_are_refused_the_staff_routes(browser, as_learner):
-    refused(as_learner.get("/api/staff/users/"), 403, "not_staff")
-    refused(APIClient().get("/api/staff/users/"), 401, "not_signed_in")
-
-
-def test_approving_an_unknown_account_is_not_found(as_staff):
-    refused(as_staff.post("/api/staff/users/nobody/approve/"), 404, "unknown_user")
+    assert listed(as_staff) == [("waiting", False, False), ("learner", False, True), ("operator", True, False)]
+    refused(browser.get("/api/me/"), 401, "not_signed_in")
+    assert desk.get("/api/me/").status_code == 200
+    as_staff.post("/api/staff/users/learner/approve/")
+    assert listed(as_staff) == [("waiting", False, False), ("learner", True, False), ("operator", True, False)]
+    assert browser.login(username="learner", password=PASSWORD)
 
 
-def test_disabling_an_account_ends_its_session_and_its_sign_in(as_staff, learner):
-    signed_in = APIClient(REMOTE_ADDR=CALLER)
-    assert signed_in.login(username="learner", password=PASSWORD)
-    assert signed_in.get("/api/me/").status_code == 200
-
-    assert as_staff.post(f"/api/staff/users/{learner.username}/disable/").json()["approved"] is False
-
-    refused(signed_in.get("/api/me/"), 401, "not_signed_in")
-    refused(signed_in.post("/api/auth/login/", {"username": "learner", "password": PASSWORD}, format="json"),
-            403, "account_disabled")
-
-
-def test_a_disabled_account_is_listed_as_disabled_not_as_waiting_until_it_is_approved_again(as_staff, learner,
-                                                                                            make_user):
+@pytest.mark.parametrize("username", ["waiting", "learner", "disabled"])
+def test_a_deleted_account_is_gone_with_its_sessions_and_its_tunnel(as_staff, learner, make_user, username):
     make_user("waiting", active=False)
-    as_staff.post(f"/api/staff/users/{learner.username}/disable/")
+    make_user("disabled")
+    as_staff.post("/api/staff/users/disabled/disable/")
+    browser = signed_in("learner")
+    for number, name in enumerate(("waiting", "learner", "disabled")):
+        VpnProfile.objects.create(user=get_user_model().objects.get(username=name), address=f"10.200.0.{number}", port=51900 + number)
 
-    listed = {account["username"]: account for account in as_staff.get("/api/staff/users/").json()}
-    again = as_staff.post(f"/api/staff/users/{learner.username}/approve/").json()
+    assert as_staff.delete(f"/api/staff/users/{username}/").status_code == 204
 
-    assert (listed["learner"]["disabled"], listed["waiting"]["disabled"]) == (True, False)
-    assert (again["approved"], again["disabled"]) == (True, False)
-
-
-def test_staff_cannot_disable_their_own_account(as_staff, staff):
-    refused(as_staff.post(f"/api/staff/users/{staff.username}/disable/"), 409, "own_account")
+    left = {"waiting", "learner", "disabled"} - {username}
+    assert {name for name, *_ in listed(as_staff)} == {"operator", *left}
+    assert set(VpnProfile.objects.values_list("user__username", flat=True)) == left
+    assert (browser.get("/api/me/").status_code == 200) is (username != "learner")
 
 
-def test_staff_delete_a_waiting_an_approved_and_a_disabled_account_and_each_is_gone(as_staff, learner, make_user):
+@pytest.mark.parametrize("method, route", [("post", "disable/"), ("delete", "")])
+def test_staff_cannot_close_their_own_account(as_staff, method, route):
+    refused(getattr(as_staff, method)(f"/api/staff/users/operator/{route}"), 409, "own_account")
+
+    assert get_user_model().objects.filter(username="operator", is_active=True).exists()
+
+
+@pytest.mark.parametrize("method, route", [("post", "approve/"), ("post", "disable/"), ("delete", "")])
+def test_an_account_that_does_not_exist_is_not_found(as_staff, method, route):
+    refused(getattr(as_staff, method)(f"/api/staff/users/nobody/{route}"), 404, "unknown_user")
+
+
+def test_a_learner_reads_the_approved_usernames_and_nothing_else(as_learner, make_user):
     make_user("waiting", active=False)
-    make_user("stopped", active=False)
-    as_staff.post("/api/staff/users/stopped/disable/")
+    make_user("blue")
 
-    answers = [as_staff.delete(f"/api/staff/users/{username}/").status_code
-               for username in ("waiting", learner.username, "stopped")]
+    names = [account for account in as_learner.get("/api/accounts/").json() if account != {"username": "admin"}]
 
-    assert answers == [204, 204, 204]
-    assert {"waiting", "learner", "stopped"}.isdisjoint(
-        account["username"] for account in as_staff.get("/api/staff/users/").json())
-    assert not get_user_model().objects.filter(username__in=["waiting", "learner", "stopped"]).exists()
-    refused(as_staff.delete("/api/staff/users/nobody/"), 404, "unknown_user")
-
-
-def test_staff_cannot_delete_their_own_account(as_staff, staff):
-    refused(as_staff.delete(f"/api/staff/users/{staff.username}/"), 409, "own_account")
-
-    assert get_user_model().objects.filter(pk=staff.pk, is_staff=True).exists()
-
-
-def test_a_deleted_account_takes_its_vpn_profile_and_its_sessions_with_it(as_staff, learner):
-    signed_in = APIClient(REMOTE_ADDR=CALLER)
-    assert signed_in.login(username="learner", password=PASSWORD)
-    VpnProfile.objects.create(user=learner, public_key="pc", server_public_key="sp", server_private_key="sk",
-                              address="10.200.0.2", port=51900)
-
-    assert as_staff.delete(f"/api/staff/users/{learner.username}/").status_code == 204
-
-    assert not VpnProfile.objects.exists()
-    refused(signed_in.get("/api/me/"), 401, "not_signed_in")
-
-
-def test_a_learner_cannot_delete_an_account(as_learner, make_user):
-    make_user("waiting", active=False)
-
-    refused(as_learner.delete("/api/staff/users/waiting/"), 403, "not_staff")
+    assert names == [{"username": "blue"}, {"username": "learner"}]

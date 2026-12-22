@@ -27,6 +27,7 @@ def test_a_rule_in_the_form_suricata_documents_is_kept(rule):
     GOOD.replace('"probe"', '"probe; again"'),
     GOOD.replace(" sid:9000001;", ""),
     GOOD.replace("9000001", "many"),
+    GOOD.replace("rev:1", "sid:many"),
     GOOD.replace("->", "<-"),
     GOOD.replace(" any (", " ("),
     GOOD.replace("alert", "alret"),
@@ -38,3 +39,9 @@ def test_a_rule_out_of_that_form_is_refused_at_the_line_it_starts_on(rule):
     [error] = ids_rule_errors(text, "ids_rules")
 
     assert (error.path, error.code, error.params) == ("ids_rules", "ids_rule_form", (("line", 4),))
+
+
+@pytest.mark.parametrize("text, line", [
+    ("alret tcp any any \\", 1), (f"{GOOD}\n# a note \\\nalret tcp", 3), (f"{HEADER} \\\n# (sid:1;) \\\n(sid:1;)\n", 1)])
+def test_a_backslash_carries_a_rule_on_to_the_next_line_but_not_a_note(text, line):
+    assert [dict(error.params) for error in ids_rule_errors(text, "ids_rules")] == [{"line": line}]

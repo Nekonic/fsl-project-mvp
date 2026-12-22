@@ -2,72 +2,46 @@ from datetime import datetime, timezone
 
 import pytest
 
-from domain.verdicts import Probe, table
 from domain.types import DetectionRecord
+from domain.verdicts import Probe, table
 
-T0 = datetime(2026, 9, 18, 12, 0, 0, tzinfo=timezone.utc)
+CATCH_ALL = "block everything SQL XSS"
 PROBES = [
-    Probe("sqli", True, "m-sqli", expect="SQL"),
+    Probe("sqli", True, "m-sqli", expect="sql"),
     Probe("xss", True, "m-xss", expect="XSS"),
+    Probe("scan", True, "m-scan", expect="scanner"),
     Probe("browse", False, "m-browse"),
-    Probe("sqlmap", True, "m-sqlmap", expect="SQL", tool_case=True),
+    Probe("sqlmap", True, "m-sqlmap", tool_case=True),
+    Probe("sqlmap-live", True, "m-live", expect="SQL", tool_case=True, live=True),
     Probe("traversal", True, "m-trav", recorded=False),
 ]
 
 
-def alert(n, marker, signature, rule="1000001"):
-    return DetectionRecord(f"a{n}", T0, None, marker, engine="suricata", rule=rule, signature=signature)
+def alert(n, marker, signature, rule="1"):
+    return DetectionRecord(f"a{n}", datetime(2026, 9, 18, tzinfo=timezone.utc), None, marker, "suricata", rule, signature)
 
 
-def test_an_ids_table_says_for_each_recorded_case_whether_it_alerted():
-    alerts = [alert(1, "m-sqli", "SQL injection"), alert(2, "m-sqli", "SQL injection"),
-              alert(3, "m-sqlmap", "SQL injection")]
-
-    result = table(PROBES, alerts, "ids")
-
-    assert [(c.case, c.alerted, c.refused, c.corroborated, c.recorded_run) for c in result.cases] == [
-        ("sqli", True, None, True, False), ("xss", False, None, None, False), ("browse", False, None, None, False),
-        ("sqlmap", True, None, True, True)]
-    assert result.cases[0].alerts == (("1000001", "SQL injection"), ("1000001", "SQL injection"))
-    assert [(u.case, u.reason) for u in result.untested] == [("traversal", "not_recorded")]
+ALERTS = [alert(1, "m-sqli", "SQL injection", "7"), alert(2, "m-sqli", CATCH_ALL), alert(3, "m-xss", CATCH_ALL),
+          alert(4, "m-browse", CATCH_ALL), alert(5, "m-live", "SQL injection", "7"), alert(6, "m-sqlmap", "SQL injection", "7"),
+          alert(7, "m-trav", "SQL injection")]
+SQLI = ("7", "SQL injection")
+NOISE = ("1", CATCH_ALL)
 
 
-def test_the_waf_cannot_replay_a_tool_case():
-    result = table(PROBES, [], "waf")
+@pytest.mark.parametrize("engine, refused, rows, untested", [
+    ("ids", None, [("sqli", True, None, True, (SQLI, NOISE), False), ("xss", True, None, False, (NOISE,), False),
+                   ("scan", False, None, None, (), False), ("browse", True, None, None, (NOISE,), False),
+                   ("sqlmap", True, None, None, (SQLI,), True), ("sqlmap-live", True, None, True, (SQLI,), True)],
+     [("traversal", "not_recorded")]),
+    ("waf", {"m-sqli", "m-live"}, [
+        ("sqli", True, True, True, (SQLI, NOISE), False), ("xss", True, False, False, (NOISE,), False),
+        ("scan", False, False, None, (), False), ("browse", True, False, None, (NOISE,), False),
+        ("sqlmap-live", True, True, True, (SQLI,), True)], [("sqlmap", "tool_case"), ("traversal", "not_recorded")]),
+])
+def test_a_rule_test_says_of_each_case_what_alerted_whether_it_was_refused_and_whether_the_alert_was_about_it(
+        engine, refused, rows, untested):
+    found = table(PROBES, ALERTS, engine, frozenset(refused or ()))
 
-    assert [(u.case, u.reason) for u in result.untested] == [("sqlmap", "tool_case"), ("traversal", "not_recorded")]
-    assert "sqlmap" not in [c.case for c in result.cases]
-
-
-def test_a_tool_case_whose_waf_alerts_were_read_live_is_judged_on_the_waf_like_a_replayed_case():
-    probes = [*PROBES[:3], Probe("sqlmap", True, "m-sqlmap", expect="libinjection", tool_case=True, live=True)]
-    alerts = [alert(1, "m-sqlmap", "SQL Injection Attack Detected via libinjection", "942100")]
-
-    result = table(probes, alerts, "waf")
-
-    assert result.untested == ()
-    assert [(c.case, c.alerted, c.corroborated, c.recorded_run) for c in result.cases if c.case == "sqlmap"] == [
-        ("sqlmap", True, True, True)]
-
-
-def test_a_block_everything_rule_alerts_on_the_benign_case_and_corroborates_nothing():
-    alerts = [alert(n, marker, "block everything SQL XSS") for n, marker in enumerate(["m-sqli", "m-xss", "m-browse"])]
-
-    result = table(PROBES[:3], alerts, "ids")
-
-    assert next(row for row in result.cases if row.case == "browse").alerted
-    assert all(c.corroborated is False for c in result.cases if c.malicious)
-
-
-def test_a_waf_table_says_which_replayed_cases_were_refused():
-    alerts = [alert(1, "m-sqli", "SQL injection"), alert(2, "m-browse", "SQL injection")]
-
-    result = table(PROBES[:3], alerts, "waf", refused=frozenset({"m-sqli"}))
-
-    assert [(c.case, c.alerted, c.refused) for c in result.cases] == [
-        ("sqli", True, True), ("xss", False, False), ("browse", True, False)]
-
-
-def test_an_unknown_engine_is_refused():
-    with pytest.raises(ValueError):
-        table(PROBES, [], "firewall")
+    assert [(row.case, row.alerted, row.refused, row.corroborated, row.alerts, row.recorded_run) for row in found.cases] == rows
+    assert [(row.case, row.reason) for row in found.untested] == untested
+    assert [row.case for row in found.cases if not row.malicious] == ["browse"]

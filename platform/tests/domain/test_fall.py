@@ -1,167 +1,98 @@
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from domain.scoring.fall import (
     BY_ACTION,
     BY_ANSWER,
     BY_SUBMISSION,
     Answer,
+    Fall,
     answered_until,
     capped,
-    encodings,
     fall_of,
     values_held,
 )
 from domain.scoring.objectives import Attempt
 from domain.types import ActionRecord, SentRequest
 
-UTC9 = timezone(timedelta(hours=9))
-ORIGIN = "5.188.10.108"
-TRUTH = {"admin": "pbkdf2_sha256$600000$salt$adminhash=", "jiwoo": "pbkdf2_sha256$600000$salt$jiwoohash=",
-         "minsu": "pbkdf2_sha256$600000$salt$minsuhash="}
+T0 = datetime(2026, 12, 11, 0, 30, 0, tzinfo=timezone.utc)
+SUBMITTED = 10
 
 
-def clock(hour, minute, second):
-    return datetime(2026, 12, 11, hour, minute, second, tzinfo=UTC9)
+def at(seconds):
+    return T0 + timedelta(seconds=seconds)
 
 
-def any_one(held):
-    return len(held) >= 1
+def answer(marker, ended, *holds, going=False):
+    return Answer(marker, at(ended), frozenset(holds), going)
 
 
-def every_one(held):
-    return held >= set(TRUTH)
+def credited(ended):
+    return Attempt(case_id="run", marker="credited", started_at=at(0), ended_at=at(ended), malicious=None, detected=False,
+                   detection_ids=())
 
 
-def sqlmap_run(started, ended, marker="run-1"):
-    return Attempt(case_id=marker, marker=marker, started_at=started, ended_at=ended, malicious=None, detected=False,
-                   detection_ids=(), source_ip=ORIGIN)
+ONE, BOTH = 1, 2
 
 
-def test_a_value_is_held_by_an_answer_that_shows_it_in_any_encoding_the_probes_hide():
-    page = '{"rows": [["admin", "pbkdf2_sha256$600000$salt$adminhash="]]}'
-    quoted = "next=pbkdf2_sha256%24600000%24salt%24jiwoohash%3D"
-
-    assert values_held(page, TRUTH) == {"admin"}
-    assert values_held(quoted, TRUTH) == {"jiwoo"}
-    assert values_held("no account here", TRUTH) == frozenset()
-    assert TRUTH["admin"] in encodings(TRUTH["admin"])
-
-
-def test_the_fall_is_the_end_of_the_first_answer_that_held_the_submitted_values():
-    answers = [Answer("probe", clock(0, 33, 12), frozenset()),
-               Answer("run-1", clock(0, 35, 12), frozenset({"admin", "jiwoo"})),
-               Answer("run-2", clock(0, 36, 30), frozenset({"admin", "jiwoo"}))]
-
-    fall = fall_of(any_one, frozenset({"admin"}), answers, clock(0, 36, 47))
-
-    assert (fall.at, fall.by, fall.marker) == (clock(0, 35, 12), BY_ANSWER, "run-1")
-
-
-def test_values_spread_over_answers_fall_when_the_last_one_needed_left():
-    answers = [Answer("first", clock(0, 31, 0), frozenset({"admin"})),
-               Answer("second", clock(0, 33, 0), frozenset({"jiwoo", "minsu"}))]
-
-    fall = fall_of(every_one, frozenset(TRUTH), answers, clock(0, 40, 0))
-
-    assert (fall.at, fall.marker) == (clock(0, 33, 0), "second")
+@pytest.mark.parametrize("needed, submitted, answers, credit, fall", [
+    pytest.param(ONE, "ab", [answer("probe", 1), answer("later", 6, "a"), answer("took", 5, "a", "b")], credited(9),
+                 Fall(at(5), BY_ANSWER, "took"), id="the first answer that held a submitted value"),
+    pytest.param(BOTH, "ab", [answer("first", 3, "a"), answer("second", 5, "b"), answer("third", 7, "a", "b")], None,
+                 Fall(at(5), BY_ANSWER, "second"), id="the answer that brought the last value it needs"),
+    pytest.param(ONE, "a", [answer("other", 3, "b"), answer("took", 5, "a")], None,
+                 Fall(at(5), BY_ANSWER, "took"), id="a value held but not submitted times nothing"),
+    pytest.param(ONE, "a", [answer("took", SUBMITTED, "a")], credited(4),
+                 Fall(at(SUBMITTED), BY_ANSWER, "took"), id="an answer that ended as it was submitted"),
+    pytest.param(ONE, "a", [answer("late", 11, "a")], credited(4),
+                 Fall(at(4), BY_ACTION, "credited"), id="no answer held it in time: the end of the credited action"),
+    pytest.param(ONE, "a", [answer("going", SUBMITTED, "a", going=True)], credited(4),
+                 Fall(at(SUBMITTED), BY_SUBMISSION, "going"), id="an answer still going at the submission"),
+    pytest.param(ONE, "a", [], credited(12),
+                 Fall(at(SUBMITTED), BY_ACTION, "credited"), id="a credited action that outlasts the submission"),
+    pytest.param(BOTH, "ab", [answer("part", 3, "a")], None,
+                 Fall(at(SUBMITTED), BY_SUBMISSION), id="neither: the submission itself"),
+])
+def test_a_looted_objective_falls_when_its_values_left(needed, submitted, answers, credit, fall):
+    assert fall_of(lambda held: len(held) >= needed, frozenset(submitted), answers, at(SUBMITTED), credit) == fall
 
 
-def test_a_value_the_attacker_did_not_submit_does_not_time_the_fall():
-    answers = [Answer("other", clock(0, 31, 0), frozenset({"minsu"})),
-               Answer("took", clock(0, 33, 0), frozenset({"admin"}))]
+def test_a_value_is_held_by_an_answer_that_shows_it_in_any_encoding():
+    truth = {"plain": "pbkdf2$plain=", "quoted": "pbkdf2$quoted/=", "plus": "a b/c", "escaped": 'q"/x', "gone": "never", "none": None,
+             "empty": ""}
+    page = 'pbkdf2$plain= next=pbkdf2%24quoted%2F%3D a+b%2Fc {"v": "q\\"\\/x"}'
 
-    assert fall_of(any_one, frozenset({"admin"}), answers, clock(0, 40, 0)).marker == "took"
-
-
-def test_an_answer_that_ended_after_the_submission_did_not_bring_the_values():
-    late = [Answer("late", clock(0, 41, 0), frozenset({"admin"}))]
-
-    assert fall_of(any_one, frozenset({"admin"}), late, clock(0, 40, 0)).by == BY_SUBMISSION
+    assert values_held(page, truth) == {"plain", "quoted", "plus", "escaped"}
+    assert values_held("", truth) == frozenset()
 
 
-def test_with_no_answer_holding_them_the_credited_action_s_end_times_the_fall():
-    credited = sqlmap_run(clock(0, 33, 33), clock(0, 35, 12), "typed")
-
-    fall = fall_of(any_one, frozenset({"admin"}), [], clock(0, 36, 47), credited)
-
-    assert (fall.at, fall.by, fall.marker) == (clock(0, 35, 12), BY_ACTION, "typed")
+def request(status, ended=4):
+    return ActionRecord("r", "origin_request", "r", "window", "5.188.10.10", at(2), at(ended), status=status)
 
 
-def test_a_credited_action_still_running_at_the_submission_falls_at_the_submission():
-    running = sqlmap_run(clock(0, 33, 33), clock(0, 37, 0))
-
-    assert fall_of(any_one, frozenset({"admin"}), [], clock(0, 36, 47), running).at == clock(0, 36, 47)
-
-
-def test_with_neither_the_submission_times_the_fall():
-    fall = fall_of(any_one, frozenset({"admin"}), [], clock(0, 36, 47))
-
-    assert (fall.at, fall.by, fall.marker) == (clock(0, 36, 47), BY_SUBMISSION, None)
+def run(*logged, ended=8):
+    return ActionRecord("7", "tool", "run", "marker", "5.188.10.10", at(2), at(ended), sent=tuple(
+        SentRequest(f"r{n}", "5.188.10.10", at(second), at(second), marker="run", status=status)
+        for n, (second, status) in enumerate(logged)))
 
 
-def test_round_1628_the_loot_fell_when_the_answer_that_held_it_ended():
-    run = sqlmap_run(clock(0, 33, 33), clock(0, 35, 12))
-    answers = [Answer(run.marker, run.ended_at, frozenset({"admin", "jiwoo"}))]
-
-    fall = fall_of(any_one, frozenset({"admin", "jiwoo"}), answers, clock(0, 36, 47))
-
-    assert fall.at == clock(0, 35, 12)
-
-
-def typed_request(at, status):
-    return ActionRecord(action_id=f"log:{at.minute}{at.second}", kind="origin_request", marker=f"log:{at.minute}{at.second}",
-                        correlation="window", source_ip=ORIGIN, started_at=at, ended_at=at, status=status)
+@pytest.mark.parametrize("action, running, until", [
+    (request(200), False, 4), (request(None), False, 4), (request(200, ended=12), False, SUBMITTED),
+    (request(403), False, None), (request(429), False, None), (request(503), False, None),
+    (request(200, ended=2), True, SUBMITTED), (run(), True, SUBMITTED),
+    (run((3, 200), (5, 200), (6, 403), (12, 200)), False, 5), (run((3, 200), (5, 200), (6, 403)), True, 5),
+    (run((SUBMITTED, 200)), False, SUBMITTED), (run((3, 403), (6, 429)), False, None),
+])
+def test_an_action_is_answered_until_the_last_request_the_defence_let_through_before_the_submission(action, running, until):
+    assert answered_until(action, at(SUBMITTED), running) == (None if until is None else at(until))
 
 
-def run_record(started, ended, logged=()):
-    return ActionRecord(action_id="7", kind="tool", marker="run-1", correlation="marker", source_ip=ORIGIN,
-                        started_at=started, ended_at=ended,
-                        sent=tuple(SentRequest(key=f"r{n}", ip=ORIGIN, started=at, ended=at, marker="run-1",
-                                               status=status) for n, (at, status) in enumerate(logged)))
+def test_an_answer_ends_no_later_than_the_last_request_of_its_run_that_was_let_through():
+    exited, going = answer("run", 8, "a"), answer("run", SUBMITTED, "a", going=True)
+    cut_off = run((3, 200), (5, 200), (6, 403))
 
-
-CUT_OFF = [(clock(0, 34, 10), 200), (clock(0, 35, 49), 200), (clock(0, 35, 51), 403), (clock(0, 36, 29), 403)]
-
-
-def test_a_request_the_defence_refused_brought_nothing_back():
-    submitted = clock(0, 36, 47)
-
-    assert [answered_until(typed_request(clock(0, 36, 40), status), submitted) for status in (403, 429, 503)] == [
-        None, None, None]
-    assert answered_until(typed_request(clock(0, 34, 10), 200), submitted) == clock(0, 34, 10)
-    assert answered_until(typed_request(clock(0, 34, 10), None), submitted) == clock(0, 34, 10)
-
-
-def test_a_run_is_answered_until_the_last_of_its_requests_the_waf_let_through_before_the_submission():
-    run = run_record(clock(0, 33, 33), clock(0, 36, 30), CUT_OFF)
-
-    assert answered_until(run, clock(0, 36, 47)) == clock(0, 35, 49)
-    assert answered_until(run, clock(0, 34, 30)) == clock(0, 34, 10)
-    assert answered_until(run_record(clock(0, 33, 33), clock(0, 36, 30), CUT_OFF[2:]), clock(0, 36, 47)) is None
-
-
-def test_a_run_still_going_is_answered_until_the_submission_not_its_start():
-    going = run_record(clock(0, 33, 33), clock(0, 33, 33))
-
-    assert answered_until(going, clock(0, 36, 47), running=True) == clock(0, 36, 47)
-    assert answered_until(run_record(clock(0, 33, 33), clock(0, 33, 33), CUT_OFF), clock(0, 36, 47),
-                          running=True) == clock(0, 35, 49)
-
-
-def test_an_answer_ends_with_the_last_request_of_its_action_the_waf_let_through():
-    run = run_record(clock(0, 33, 33), clock(0, 36, 30), CUT_OFF)
-    exited = Answer("run-1", clock(0, 36, 30), frozenset({"admin"}))
-    going = Answer("run-1", clock(0, 36, 47), frozenset({"admin"}), going=True)
-
-    assert capped(exited, run, clock(0, 36, 47)) == Answer("run-1", clock(0, 35, 49), frozenset({"admin"}))
-    assert capped(going, run, clock(0, 36, 47)) == Answer("run-1", clock(0, 35, 49), frozenset({"admin"}))
-    assert capped(exited, None, clock(0, 36, 47)) == exited
-    assert capped(going, run_record(clock(0, 33, 33), clock(0, 33, 33)), clock(0, 36, 47)) == going
-
-
-def test_an_answer_still_going_at_the_submission_times_the_fall_by_the_submission():
-    going = [Answer("run-1", clock(0, 36, 47), frozenset({"admin"}), going=True)]
-
-    fall = fall_of(any_one, frozenset({"admin"}), going, clock(0, 36, 47))
-
-    assert (fall.at, fall.by, fall.marker) == (clock(0, 36, 47), BY_SUBMISSION, "run-1")
+    assert [capped(one, cut_off, at(SUBMITTED)) for one in (exited, going)] == [answer("run", 5, "a")] * 2
+    assert [capped(one, none_sent, at(SUBMITTED)) for one in (exited, going) for none_sent in (None, run(ended=2), run((3, 403)))] == [
+        exited, exited, exited, going, going, going]
+    assert capped(answer("run", 4, "a"), cut_off, at(SUBMITTED)) == answer("run", 4, "a")

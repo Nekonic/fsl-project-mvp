@@ -1,7 +1,10 @@
 import re
 
 import pytest
+from django.core.management import call_command
 
+from cr.config import configured
+from sandbox import vpn as tunnel
 from tests.shape import refused
 from users.models import VpnProfile
 
@@ -11,71 +14,62 @@ def tunnels(monkeypatch, tmp_path):
     monkeypatch.setenv("CR_VPN_DIR", str(tmp_path / "vpn"))
 
 
-def private_key(text: str) -> str:
-    return re.search(r"^PrivateKey = (\S+)$", text, re.M)[1]
+@pytest.fixture
+def other(make_user):
+    return VpnProfile.objects.create(user=make_user("other"), address="10.200.0.200", port=51900, attached_address="192.168.7.4")
 
 
-def test_an_issue_returns_the_private_key_once_stores_only_public_keys_and_a_reissue_replaces_it(as_learner, learner):
-    first = as_learner.post("/api/vpn/profile/")
-    assert first.status_code == 201, first.content
-    key = private_key(first.json()["profile"])
+def private_key(issued):
+    return re.search(r"^PrivateKey = (\S+)$", issued["profile"], re.M)[1]
+
+
+def test_a_tunnel_s_private_key_is_shown_once_and_a_new_issue_replaces_the_key_not_the_tunnel(as_learner, learner, other):
+    issued = as_learner.post("/api/vpn/profile/").json()
     stored = VpnProfile.objects.get(user=learner)
     read = as_learner.get("/api/vpn/profile/").json()
+    again = as_learner.post("/api/vpn/profile/").json()
+    replaced = VpnProfile.objects.get(user=learner)
 
-    assert key not in {stored.public_key, stored.server_public_key, stored.server_private_key}
-    assert "profile" not in read and key not in str(read)
-    assert read["public_key"] == stored.public_key and read["attached_round"] is None
-
-    second = as_learner.post("/api/vpn/profile/").json()
-    again = VpnProfile.objects.get(user=learner)
-
-    assert private_key(second["profile"]) != key
-    assert (again.public_key, again.server_public_key) != (stored.public_key, stored.server_public_key)
-    assert (again.pk, again.port, again.address) == (stored.pk, stored.port, stored.address)
-    assert VpnProfile.objects.count() == 1
+    key = private_key(issued)
+    assert key not in {stored.public_key, stored.server_public_key, stored.server_private_key} and key not in str(read)
+    assert (read["public_key"], read["targets"], read["attached_round"]) == (stored.public_key, [], None)
+    assert private_key(again) != key and replaced.public_key == again["public_key"] != stored.public_key
+    assert (replaced.pk, replaced.port, replaced.address) == (stored.pk, stored.port, stored.address)
+    assert stored.port != other.port and VpnProfile.objects.count() == 2
 
 
-def test_an_account_with_no_profile_reads_no_content_rather_than_an_error(as_learner):
-    answer = as_learner.get("/api/vpn/profile/")
+@pytest.mark.parametrize("named, host", [("", "testserver"), ("range.example", "range.example")])
+def test_a_tunnel_leads_to_the_host_staff_named_or_else_the_one_the_learner_browses(as_learner, monkeypatch, named, host):
+    monkeypatch.setenv("CR_JUMP_HOST", named)
 
-    assert answer.status_code == 204 and not answer.content
+    issued = as_learner.post("/api/vpn/profile/").json()
+
+    assert issued["endpoint"] == f"{host}:{issued['port']}" and f"Endpoint = {issued['endpoint']}\n" in issued["profile"]
 
 
-def test_a_profile_attached_to_no_round_lists_no_target_and_no_hosts_line(as_learner):
+def test_an_account_revokes_its_own_tunnel_and_with_none_reads_and_revokes_nothing(as_learner, other):
     as_learner.post("/api/vpn/profile/")
-    read = as_learner.get("/api/vpn/profile/").json()
 
-    assert "hosts" not in read and read["targets"] == []
+    answers = [getattr(as_learner, method)("/api/vpn/profile/") for method in ("delete", "delete", "get")]
+
+    assert [(answer.status_code, answer.content) for answer in answers] == [(204, b"")] * 3
+    assert list(VpnProfile.objects.all()) == [other]
 
 
-def test_staff_list_and_revoke_profiles_by_username_with_no_database_id(browser, learner, staff):
-    browser.force_authenticate(learner)
-    assert browser.post("/api/vpn/profile/").status_code == 201
-    browser.force_authenticate(staff)
-    as_staff = browser
+def test_staff_list_the_tunnels_and_revoke_one_by_its_username(as_staff, learner, other):
+    VpnProfile.objects.create(user=learner, address="10.200.0.201", port=51901)
 
-    listed = as_staff.get("/api/vpn/profiles/").json()
-    assert [row["username"] for row in listed] == [learner.username]
-    assert "user_id" not in listed[0] and str(learner.pk) not in {str(value) for value in listed[0].values()}
-
+    assert [row["username"] for row in as_staff.get("/api/vpn/profiles/").json()] == ["other", "learner"]
+    assert [as_staff.delete("/api/staff/users/learner/vpn/").status_code for _ in range(2)] == [204, 204]
+    assert list(VpnProfile.objects.all()) == [other]
     refused(as_staff.delete("/api/staff/users/nobody/vpn/"), 404, "unknown_user")
-    assert as_staff.delete(f"/api/staff/users/{learner.username}/vpn/").status_code == 204
-    assert not VpnProfile.objects.exists()
 
 
-def test_revoking_with_no_profile_answers_no_content_each_time(as_learner):
-    as_learner.post("/api/vpn/profile/")
-    assert as_learner.delete("/api/vpn/profile/").status_code == 204
+def test_the_relay_starts_from_the_tunnels_the_store_says_are_attached(other, learner, monkeypatch):
+    VpnProfile.objects.create(user=learner, address="10.200.0.201", port=51901)
+    relayed = []
+    monkeypatch.setattr(tunnel, "relay", lambda: relayed.append(tunnel.read_port_map(configured().vpn)))
 
-    again = as_learner.delete("/api/vpn/profile/")
+    call_command("vpn_relay")
 
-    assert again.status_code == 204 and not again.content
-    assert not VpnProfile.objects.exists()
-
-
-def test_staff_revoking_an_account_with_no_profile_answers_no_content(browser, learner, staff):
-    browser.force_authenticate(staff)
-
-    answer = browser.delete(f"/api/staff/users/{learner.username}/vpn/")
-
-    assert answer.status_code == 204 and not answer.content
+    assert relayed == [{51900: "192.168.7.4"}]

@@ -2,40 +2,60 @@ import pytest
 
 from domain import shell
 
-W1_HOSTS = ("w1.range.fsl.aps.or.kr",)
+SITE = "https://w1.example/"
 
 
-@pytest.mark.parametrize(("typed", "tool"), [
-    ("bash -c 'for i in 1 2 3 4 5 6; do curl -s -o /dev/null \"https://w1.range.fsl.aps.or.kr/?sort=id\"; sleep 3; done; echo'",
-     "curl"),
-    ("bash -c 'curl -s https://w1.range.fsl.aps.or.kr/'", "curl"),
-    ("timeout 10 curl https://w1.range.fsl.aps.or.kr/", "curl"),
-    ("while true; do wget -q -O- https://w1.range.fsl.aps.or.kr/; done", "wget"),
-    ("sqlmap -u 'https://w1.range.fsl.aps.or.kr/?sort=id' --batch", "sqlmap"),
-    ("clear; bash -c 'for i in $(seq 1 90); do echo $i $(curl -s -o /dev/null -w \"%{http_code}\" "
-     "\"https://w1.range.fsl.aps.or.kr/?sort=title&page=$i\"); sleep 1; done'", "curl"),
-    ("echo `wget -qO- https://w1.range.fsl.aps.or.kr/`", "wget"),
-    ("curl \"https://w1.range.fsl.aps.or.kr/?q=$(echo x)\"", "curl"),
+@pytest.mark.parametrize("typed, tool", [
+    (f"sqlmap -u '{SITE}?sort=id' --batch", "sqlmap"),
+    (f"echo curl {SITE[:8]}other/; curl {SITE}; wget x", "curl"),
+    (f"cat a|/usr/bin/curl {SITE} 2>&1 >out", "curl"),
+    (f"curl {SITE.replace('w1', 'aw1')} && nmap w1.example.org", None),
+    ("nmap w1.example", "nmap"),
+    (f"sudo -u root FOO=1 timeout -s KILL 10 curl {SITE}", "curl"),
+    (f"while true; do wget -q -O- {SITE}; done", "wget"),
+    (f"for i in {SITE}; do echo $i; done", None),
+    (f"bash -c 'for i in 1 2 3; do curl -s \"{SITE}?sort=id\"; sleep 3; done; echo'", "curl"),
+    (f"clear; bash -c 'for i in $(seq 1 90); do echo $i $(curl -s -w \"%{{http_code}}\" \"{SITE}?page=$i\"); sleep 1; done'", "curl"),
+    (f"echo `wget -qO- {SITE}`", "wget"),
+    (f"echo \"$(curl {SITE} | (cat; id))\"", "curl"),
+    (f"curl \"{SITE}?q=$(wget -qO- {SITE})\"", "curl"),
+    (f"echo 'a' $( (id); curl {SITE} )", "curl"),
+    (f"(echo $(curl {SITE}))", "curl"),
+    (f"echo '$(curl {SITE})'", "echo"),
+    (f"curl '{SITE}?q=1;2|3' -H 'unterminated", "curl"),
+    (f"curl {SITE}?q=\\;ls\\' ; id", "curl"),
+    (f"sudo curl -c jar.txt {SITE}", "curl"),
+    (f"bash probe.sh {SITE}", "probe.sh"),
 ])
-def test_the_tool_cell_names_the_program_that_sent_the_traffic_inside_loops_and_bash_c(typed, tool):
-    assert shell.tool_of(typed, W1_HOSTS) == tool, (
-        "review r39 2.5: round 1028's debrief named the tool 'do' for a curl inside a bash -c loop")
+def test_the_tool_is_the_program_that_sent_the_traffic_to_the_site(typed, tool):
+    assert shell.tool_of(typed, ("172.16.0.9", "w1.example")) == tool
 
 
-@pytest.mark.parametrize(("typed", "tool"), [
-    ("sudo -u root sqlmap -u 'https://w1.range.fsl.aps.or.kr/?sort=id' --batch", "sqlmap"),
-    ("sudo --user root curl https://w1.range.fsl.aps.or.kr/", "curl"),
-    ("timeout -s KILL 10 curl https://w1.range.fsl.aps.or.kr/", "curl"),
-    ("nice -n 5 nmap w1.range.fsl.aps.or.kr", "nmap"),
+@pytest.mark.parametrize("typed, commands", [
+    ("a; b&&c || d|e & f ;", ["a", "b", "c", "d", "e", "f"]),
+    ("a >x 2>&1 &>y; b >&2 &", ["a >x 2>&1 &>y", "b >&2"]),
+    ("(a; b | (c; d); e) && f", ["(a; b | (c; d); e)", "f"]),
+    (")a ; b", [")a", "b"]),
+    ("'a;b' c", ["'a;b' c"]),
+    ("a&&'b;c'", ["a", "'b;c'"]),
+    (">&2 a; b", [">&2 a", "b"]),
+    ('"a\\\\"; b', ['"a\\\\"', "b"]),
+    ("a 'b;\" c' \"d;' \\\" e\" f\\;g ; h", ["a 'b;\" c' \"d;' \\\" e\" f\\;g", "h"]),
 ])
-def test_the_tool_cell_skips_the_value_a_wrapper_option_takes(typed, tool):
-    assert shell.tool_of(typed, W1_HOSTS) == tool
-    assert shell.program_of(typed) == tool
+def test_a_line_comes_apart_into_the_commands_the_shell_would_run_one_after_another(typed, commands):
+    assert [typed[begin:end] for begin, end in shell.shell_commands(typed)] == commands
 
 
-@pytest.mark.parametrize(("typed", "program"), [
-    ("for i in 1 2 3; do echo $i; done", "echo"),
-    ("sudo -u root id", "id"),
+@pytest.mark.parametrize("typed, program", [
+    ("for i in 1 2 3; do echo $i; done", "echo"), ("sudo -u root id", "id"), ("FOO=1; /usr/bin/env bash -c 'ls -l'", "ls"), ("FOO=1", None),
 ])
-def test_a_command_s_program_is_not_a_shell_keyword_or_an_option_value(typed, program):
+def test_a_command_with_no_traffic_is_named_by_its_first_program(typed, program):
     assert shell.program_of(typed) == program
+
+
+@pytest.mark.parametrize("stored, typed", [
+    ("sqlmap -u 'x' --data 'a='\"'\"'b'\"'\"''", "sqlmap -u 'x' --data \"a='b'\""),
+    ("echo 'it'\"'\"'s $HOME'", "echo 'it'\"'\"'s $HOME'"),
+])
+def test_an_argument_quoted_around_its_quotes_is_shown_as_a_person_types_it(stored, typed):
+    assert shell.as_typed(stored) == typed
