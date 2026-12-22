@@ -2,20 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, call, REQUEST_TIMEOUT_MS } from "./client";
 import { follow, holdAllocation, REOPEN_AFTER_MS, REOPEN_AT_MOST_MS } from "./follow";
 import { FakeEventSource } from "../testing/fakeEventSource";
+import { json, refusal } from "../testing/serve";
 
 interface Asked {
   url: string;
   method: string;
   csrf: string | null;
   body: unknown;
-}
-
-function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-}
-
-function refusal(status: number, code: string): Response {
-  return json(status, { errors: [{ path: "", code }] });
 }
 
 function answering(answer: (url: string) => Response): Asked[] {
@@ -45,9 +38,9 @@ describe("a write", () => {
     const asked = answering((url) => {
       if (url === "/api/auth/csrf/") {
         document.cookie = "cr_csrf=second";
-        return json(200, {});
+        return json({});
       }
-      if (refused) return json(200, {});
+      if (refused) return json({});
       refused = true;
       return refusal(403, "csrf_failed");
     });
@@ -63,9 +56,9 @@ describe("a write", () => {
   it("gives up when the renewed cookie is refused too", async () => {
     let writes = 0;
     answering((url) => {
-      if (url === "/api/auth/csrf/") return json(200, {});
+      if (url === "/api/auth/csrf/") return json({});
       writes += 1;
-      return writes < 4 ? refusal(403, "csrf_failed") : json(200, {});
+      return writes < 4 ? refusal(403, "csrf_failed") : json({});
     });
     const failed = await submit().catch((error: unknown) => error);
     expect((failed as ApiError).code).toBe("csrf_failed");
@@ -133,7 +126,7 @@ describe("an open page's hold on its range", () => {
 
   it("sends one heartbeat a minute however many hold it, from the first hold to the last release", async () => {
     vi.useFakeTimers();
-    const asked = answering(() => json(200, { expires_at: "2026-01-01T00:30:00Z" }));
+    const asked = answering(() => json({ expires_at: "2026-01-01T00:30:00Z" }));
     const releases = [holdAllocation(77), holdAllocation(5, 77)];
     expect(asked.map(({ url, method }) => `${method} ${url}`)).toEqual(["POST /api/allocations/77/heartbeat/"]);
     releases[0]!();

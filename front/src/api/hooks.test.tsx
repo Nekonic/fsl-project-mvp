@@ -2,6 +2,7 @@ import { act, render } from "@testing-library/preact";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useResource, type Resource } from "./hooks";
 import { FakeEventSource, sendToRound } from "../testing/fakeEventSource";
+import { json, refusal } from "../testing/serve";
 
 const ROUND = 71;
 const BEFORE_THE_READ = "2026-01-01T00:00:00Z";
@@ -9,10 +10,6 @@ const BEFORE_THE_READ = "2026-01-01T00:00:00Z";
 let answer: () => Response | Promise<Response>;
 let fetched: ReturnType<typeof vi.fn>;
 let shown: Record<string, Pick<Resource<{ phase: string }>, "data" | "error" | "reload">>;
-
-function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-}
 
 function Pane({ name }: { name: string }) {
   shown[name] = useResource("/api/rounds/{round_id}/", { params: { round_id: ROUND } }, { refreshOn: { round: ROUND, kinds: ["player.joined"] } });
@@ -30,7 +27,7 @@ async function settled(): Promise<void> {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   shown = {};
-  answer = () => json(200, { phase: "created" });
+  answer = () => json({ phase: "created" });
   fetched = vi.fn(async () => answer());
   vi.stubGlobal("fetch", fetched);
 });
@@ -65,7 +62,7 @@ describe("a resource several panes read", () => {
   it("is asked for once while the read is out, and again by a pane that opens after the answer", async () => {
     let arrive: () => void = () => undefined;
     answer = () => new Promise((done) => {
-      arrive = () => done(json(200, { phase: "created" }));
+      arrive = () => done(json({ phase: "created" }));
     });
     render(<><Pane name="a" /><Pane name="b" /></>);
     await settled();
@@ -86,7 +83,7 @@ describe("a resource several panes read", () => {
       for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
     });
     expect(shown.b!.data?.phase).toBe("created");
-    answer = () => json(200, { phase: "running" });
+    answer = () => json({ phase: "running" });
     act(() => shown.a!.reload());
     await settled();
     expect([shown.a!.data?.phase, shown.b!.data?.phase]).toEqual(["running", "running"]);
@@ -101,11 +98,11 @@ describe("a read that fails after an answer", () => {
   ])("with %i %s leaves the phase %s on the screen, and a reload that answers clears the error", async (status, code, left) => {
     render(<Pane name="a" />);
     await settled();
-    answer = () => json(status, { errors: [{ path: "", code }] });
+    answer = () => refusal(status, code);
     shown.a!.reload();
     await settled();
     expect([shown.a!.error?.code, shown.a!.data?.phase]).toEqual([code, left]);
-    answer = () => json(200, { phase: "running" });
+    answer = () => json({ phase: "running" });
     shown.a!.reload();
     await settled();
     expect([shown.a!.error, shown.a!.data?.phase]).toEqual([undefined, "running"]);
