@@ -54,7 +54,7 @@ describe("the loot box", () => {
 
   it.each([
     ["before the start", { phase: "created", ends_at: null }, 3, "loot.closed.not_started"],
-    ["past the time limit", { ends_at: "2026-01-01T00:20:00Z" }, 3, "loot.closed.time_up"],
+    ["past the time limit", { ends_at: secondsFromNow(-1) }, 3, "loot.closed.time_up"],
     ["with every IP blocked", {}, 0, "loot.closed.origins_spent"],
   ] as const)("takes nothing %s and says why", async (_when, round, left, why) => {
     serveRound({ round, state: { remaining: { origin: null, left, total: 5, spent: [] } } });

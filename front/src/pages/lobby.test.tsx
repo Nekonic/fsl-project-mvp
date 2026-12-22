@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { HEARTBEAT_EVERY_MS } from "../api/follow";
 import { t, tFor } from "../strings";
 import { allocationStream, sayOn, sendToRound } from "../testing/fakeEventSource";
-import { human } from "../testing/round";
+import { human, secondsFromNow } from "../testing/round";
 import { json } from "../testing/serve";
 import { SignedIn } from "../testing/signedIn";
 import { rememberWargames } from "../wargame";
@@ -25,7 +25,7 @@ function openRange({ range = {}, answers = {}, me = LEARNER, search = "" }: { ra
   history.replaceState(null, "", `/allocations/70${search}`);
   const calls: string[] = [];
   const shown = {
-    allocation: 70, wargame: "w1", slot: 4, ready: true, objective_fallen: false, opened: "2026-01-01T00:00:00Z", expires_at: "2099-01-01T00:30:00Z",
+    allocation: 70, wargame: "w1", slot: 4, ready: true, objective_fallen: false, opened: "2026-01-01T00:00:00Z", expires_at: secondsFromNow(1_800),
     closed: null, closed_reason: "", ended_rounds: 0, objectives: [], rounds: [] as object[], ...range,
   };
   const given: Answers = {
@@ -212,7 +212,7 @@ describe("a round on the range page", () => {
     expect(screen.getByRole("alert").textContent).toBe(refused.map((one) => t("error.at_line", { line: one.line, message: t("error.suricata_syntax") }) + one.params.message).join(""));
     await press(t("lobby.discard"));
     await press(t("lobby.discard_confirm"));
-    await vi.waitFor(() => expect(text()).not.toContain("81"));
+    await vi.waitFor(() => expect(screen.queryByText("81")).toBeNull());
     expect(text()).not.toContain(t("error.suricata_syntax"));
   });
 

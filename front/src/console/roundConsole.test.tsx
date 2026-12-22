@@ -81,7 +81,7 @@ describe("the console's header", () => {
   });
 
   it.each([
-    ["whose time is up by the clock", { ends_at: "2026-01-01T00:20:00Z" }, "end_reason.time_limit", true],
+    ["whose time is up by the clock", { ends_at: secondsFromNow(-1) }, "end_reason.time_limit", true],
     ["that is ending for a reason not yet told", { ending: true }, "phase.ending", false],
     ["that ended", { phase: "ended", end_reason: "forfeit_defence" }, "end_reason.forfeit_defence", true],
   ] as const)("of a round %s says so, offers the result once the reason is known and no give up", async (_case, round, said, result) => {
