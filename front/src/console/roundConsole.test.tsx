@@ -38,11 +38,13 @@ describe("the console's header", () => {
     ["attack", "blue-player", false],
     ["defence", "red-player", true],
   ] as const)("on the %s side names the opponent %s and the time left, and the remaining chances: %s", async (side, opponent, counted) => {
-    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     serveRound({ round: { ends_at: secondsFromNow(754.2) } });
     openConsole(side);
     const shown = await bar(opponent);
     expect(shown.textContent).toContain(`${t("round.time_left")}12:35`);
+    act(() => { vi.advanceTimersByTime(1_000); });
+    expect(shown.textContent).toContain(`${t("round.time_left")}12:34`);
     expect(shown.textContent?.includes(chances)).toBe(counted);
     expect(within(shown).queryByRole("link")).toBeNull();
   });
@@ -83,15 +85,23 @@ describe("the console's header", () => {
   });
 
   it.each([
-    ["whose time is up by the clock", { ends_at: secondsFromNow(-1) }, "end_reason.time_limit", true],
-    ["that is ending for a reason not yet told", { ending: true }, "phase.ending", false],
-    ["that ended", { phase: "ended", end_reason: "forfeit_defence" }, "end_reason.forfeit_defence", true],
-  ] as const)("of a round %s says so, offers the result once the reason is known and no give up", async (_case, round, said, result) => {
+    ["whose time is up by the clock", { ends_at: secondsFromNow(-1) }, "end_reason.time_limit"],
+    ["that ended", { phase: "ended", end_reason: "forfeit_defence" }, "end_reason.forfeit_defence"],
+  ] as const)("of a round %s says so and offers the result and no give up", async (_case, round, said) => {
     serveRound({ round });
     openConsole("defence");
     const shown = await bar(t(said));
-    expect(within(shown).queryByRole("link", { name: t("round.see_result") }) !== null).toBe(result);
+    expect(within(shown).getByRole("link", { name: t("round.see_result") })).toBeTruthy();
     expect(within(shown).queryByRole("button", { name: t("round.forfeit") })).toBeNull();
+  });
+
+  it("of a round that is ending offers the result as soon as the event tells the reason, before the round has ended", async () => {
+    serveRound({ round: { ending: true } });
+    openConsole("defence");
+    const shown = await bar(t("phase.ending"));
+    expect([...shown.querySelectorAll("a, button")]).toEqual([]);
+    sendToRound(ROUND, { id: 1, kind: "round.ending", body: { reason: "forfeit_attack" } });
+    expect(within(await bar(t("end_reason.forfeit_attack"))).getByRole("link", { name: t("round.see_result") })).toBeTruthy();
   });
 
   it("shows the whole time at the start by the server's clock, however long the page was open and however wrong the browser's clock is", async () => {
@@ -117,7 +127,7 @@ describe("the console's header", () => {
     expect((await bar("blue-player")).textContent?.includes(t("error.origins_spent"))).toBe(said);
   });
 
-  it("counts a mistake down as soon as it is told, and starts the next round with every chance", async () => {
+  it("counts a mistake down as soon as it is told, shows the last chance in red, and starts the next round with every chance", async () => {
     const left = (count: number) => t("mistakes.left", { left: count, allowed: 3 });
     const { state } = serveRound({
       answers: {
@@ -128,7 +138,12 @@ describe("the console's header", () => {
     const page = openConsole("defence");
     await bar(left(3));
     sendToRound(ROUND, { id: 7, kind: "defence.mistake", body: { mistake: "customer_denied", engine: "waf", version: 2, count: 1, left: 2 } });
+    const red = () => [...document.querySelectorAll(".roundbar [data-tone='danger']")].map((fact) => fact.textContent);
     await bar(left(2));
+    expect(red()).toEqual([]);
+    sendToRound(ROUND, { id: 8, kind: "defence.mistake", body: { mistake: "customer_denied", engine: "waf", version: 3, count: 2, left: 1 } });
+    await bar(left(1));
+    expect(red()).toEqual([left(1)]);
     page.rerender(<SignedIn user="blue-player"><RoundDefence params={{ round: "96" }} /></SignedIn>);
     await bar(left(3));
   });
@@ -140,12 +155,13 @@ describe("the console's header", () => {
     await bar(t("lobby.starting_elapsed", { seconds: 12 }));
   });
 
-  it("of a range that was returned says only that, with no error and no pane", async () => {
+  it("of a range that was returned says only that, with no chances, no error and no pane", async () => {
     const gone = () => refusal(404, "unknown_round");
-    const served = serveRound({ answers: { "GET ": gone, "GET defence/state/": gone, "GET events/": gone } });
+    const served = serveRound({ answers: { "GET ": gone, "GET events/": gone } });
     rememberRound(served.round as never);
     openConsole("defence");
     const shown = await bar(t("lobby.closed"));
+    expect(shown.textContent).not.toContain(chances);
     expect(within(shown).queryByRole("button")).toBeNull();
     expect(screen.queryByText(t("error.unknown_round"))).toBeNull();
     expect(document.querySelector(".rail-btn")).toBeNull();

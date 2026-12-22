@@ -117,7 +117,7 @@ describe("a save of a wargame", () => {
     expect(document.attack_requests.map((entry) => entry.objectives)).toEqual([[], ["all"]]);
   });
 
-  it("sends 0.5 typed key by key as an objective's share, which a change of the judge empties", async () => {
+  it("sends 0.5 typed key by key as an objective's share, which a change of the judge empties and nothing else", async () => {
     const { root, save } = await opened();
     const line = panel(root, "objectives").querySelectorAll(".line-grid")[1]!;
     const share = field(line, t("staff.wargame.coverage"));
@@ -129,6 +129,7 @@ describe("a save of a wargame", () => {
     type(share, "x");
     choose(field(line, t("staff.wargame.judge")), "values_any");
     expect(field(line, t("staff.wargame.min_matched")).value).toBe("");
+    expect(field(line, t("staff.wargame.objective_name")).value).toBe(DOCUMENT.objectives[1]!.name);
   });
 
   it("sends a new customer request with what is read first and what its answer must hold", async () => {

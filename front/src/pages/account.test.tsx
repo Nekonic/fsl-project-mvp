@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SessionContext } from "../api/hooks";
 import type { PageProps } from "../routes";
 import { t, tFor } from "../strings";
-import { downloads } from "../testing/page";
+import { downloads, settled } from "../testing/page";
 import { json, refusal } from "../testing/serve";
 import { rememberWargames } from "../wargame";
 import { Access } from "./Access";
@@ -13,6 +13,8 @@ import { Password } from "./Password";
 import { Signup } from "./Signup";
 
 type Answers = Record<string, () => Response>;
+
+const PLAYER = "kim/a b-long-name";
 
 function serve(answers: Answers) {
   const calls: string[] = [];
@@ -28,7 +30,7 @@ function serve(answers: Answers) {
 
 function open(Page: FunctionComponent<PageProps>, signedIn: (me: object) => void = () => undefined) {
   document.cookie = "cr_csrf=token";
-  const me = Page === Access ? { user: "kim/a b", approved: true, is_staff: false, must_change_password: false } : undefined;
+  const me = Page === Access ? { user: PLAYER, approved: true, is_staff: false, must_change_password: false } : undefined;
   return render(
     <SessionContext.Provider value={{ me, loading: false, reload: () => undefined, signedIn }}>
       <Page params={{}} />
@@ -193,7 +195,7 @@ describe("the VPN profile", () => {
     fireEvent.click(screen.getByText(t("access.vpn.issue")));
     fireEvent.click(await screen.findByText(t("access.vpn.download")));
     expect(screen.getByText(t("access.vpn.once"))).toBeTruthy();
-    expect(saved.map((file) => file.name)).toEqual(["cr-kimab.conf"]);
+    expect(saved.map((file) => file.name)).toEqual(["cr-kimab-long-n.conf"]);
     expect(await saved[0]!.text).toBe(ISSUED);
     await vi.waitFor(() => expect(vpnCalls(calls)).toEqual(["GET", "POST", "GET"]));
   });
@@ -223,14 +225,20 @@ describe("the VPN profile", () => {
 });
 
 describe("the Kali SSH settings", () => {
-  function playing(ssh: object | null) {
+  function playing(ssh: object | null, side = "attack") {
     serve({
       "GET /api/vpn/profile/": () => json(undefined, 204),
-      "GET /api/rounds/?mine=true": () => json([{ round: 70, phase: "running", players: [{ side: "attack", client: "human", username: "kim/a b" }] }]),
+      "GET /api/rounds/?mine=true": () => json([{ round: 70, phase: "running", players: [{ side, client: "human", username: PLAYER }] }]),
       "GET /api/rounds/70/attack/terminal/": () => json({ ws_url: null, ssh, remaining: { total: 0 } }),
     });
     open(Access);
   }
+
+  it("are not there for the defender of the round", async () => {
+    playing(null, "defence");
+    await settled();
+    expect(screen.queryByText(t("access.ssh.title"))).toBeNull();
+  });
 
   it("give the attacker of a running round the key and a config that jumps to the Kali", async () => {
     playing({ host: "range.example", port: 2222, user: "jump-70", target_host: "10.30.0.5", target_user: "kali", private_key: "key-placeholder" });

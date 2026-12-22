@@ -15,7 +15,7 @@ import { addressX, asMap, freeSpan, nodeLabel, READABLE_TEXT_PX, readableSizes, 
 import { Origins } from "./Origins";
 import { Score, ScoreReport } from "./Score";
 import { Site } from "./Site";
-import { ShellFrame, shellStateOf, TerminalDefence } from "./Terminal";
+import { ShellFrame, shellStateOf, TERMINAL_CHECK_EVERY_MS, TERMINAL_RETRY_AFTER_MS, TerminalDefence } from "./Terminal";
 
 type Report = Parameters<typeof ScoreReport>[0]["score"];
 
@@ -129,6 +129,16 @@ describe("the defence terminal", () => {
     await looked(1_000);
     expect(screen.queryByRole("status")).toBeNull();
     expect(held()).toBe(false);
+  });
+
+  it("asks the gateway for a shell again after its error page", () => {
+    vi.useFakeTimers();
+    render(<ShellFrame src="about:blank#kali" title="kali" />);
+    const frame = document.querySelector("iframe")!;
+    frame.contentDocument!.body.innerHTML = "<h1>503 Service Temporarily Unavailable</h1>";
+    act(() => { vi.advanceTimersByTime(TERMINAL_CHECK_EVERY_MS + TERMINAL_RETRY_AFTER_MS); });
+    expect(document.querySelector("iframe")).not.toBe(frame);
+    expect(screen.getByRole("status").textContent).toBe(t("terminal.connecting", { seconds: 2 }));
   });
 
   const XTERM = '<div class="xterm"></div>';

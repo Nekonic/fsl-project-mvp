@@ -154,6 +154,11 @@ describe("a round on the range page", () => {
     expect(await screen.findByText(`${t("bot_run.finished")}, ${t("bot.stopped_early")}`)).toBeTruthy();
   });
 
+  it("cannot be started while its range is not ready", async () => {
+    openRange({ range: { ready: false, rounds: [round()] } });
+    expect((await screen.findByRole<HTMLButtonElement>("button", { name: t("lobby.start") })).disabled).toBe(true);
+  });
+
   it("offers its empty seat to one who has none, and seats them", async () => {
     const { shown } = openRange({
       range: { rounds: [round({ players: [human("attack", "rival"), human("defence", null)] })] },
@@ -207,7 +212,7 @@ describe("a round on the range page", () => {
     });
     await press(t("lobby.start"));
     await vi.waitFor(() => sendToRound(81, { id: 1, kind: "round.starting" }));
-    await screen.findByRole("button", { name: t("lobby.end") });
+    expect((await screen.findByRole<HTMLButtonElement>("button", { name: t("lobby.end") })).disabled).toBe(true);
     shown.rounds = [before, round()];
     answered.settle(json({ errors: refused }, 422));
     await screen.findByRole("button", { name: t("lobby.start") });

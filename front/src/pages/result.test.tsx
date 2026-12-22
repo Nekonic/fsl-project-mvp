@@ -148,10 +148,12 @@ describe("the result page", () => {
     expect(screen.queryByText(t("result.next_round"))).toBeNull();
   });
 
-  it("names a few of many customers a deny covered, and says that the mistakes ended the round", () => {
+  it("has no part for mistakes where none was made, names a few of many customers a deny covered, and says that the mistakes ended the round", () => {
     const addresses = Array.from({ length: 80 }, (_, at) => `10.20.0.${at + 1}`);
     const mistake = { kinds: ["customer_denied" as const], engine: "waf" as const, at: "2026-12-05T00:00:00Z", addresses, requests: [] };
-    render(<ScoreReport score={{ ...score, mistakes: [mistake, mistake, mistake], mistakes_allowed: 3 }} />);
+    const page = render(<ScoreReport score={{ ...score, mistakes: [], mistakes_allowed: 3 }} />);
+    expect(screen.queryByText(t("result.mistakes_title"))).toBeNull();
+    page.rerender(<ScoreReport score={{ ...score, mistakes: [mistake, mistake, mistake], mistakes_allowed: 3 }} />);
     expect(screen.getByText(t("result.mistakes_ended", { allowed: 3 }))).toBeTruthy();
     expect(document.body.textContent).toContain(t("addresses.folded", { shown: "10.20.0.1, 10.20.0.2, 10.20.0.3", rest: 77 }));
     expect(document.body.textContent).not.toContain("10.20.0.4");
