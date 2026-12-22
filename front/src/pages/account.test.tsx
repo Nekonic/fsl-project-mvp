@@ -202,7 +202,7 @@ describe("the VPN profile", () => {
     const { calls } = vpn(true);
     open(Access);
     fireEvent.click(await screen.findByText(t("access.vpn.reissue")));
-    expect(screen.getByText(t("access.vpn.replace_warning"))).toBeTruthy();
+    expect(screen.getByText(t("access.vpn.replace_warning")).textContent).toContain("더 접속할 수 없습니다");
     fireEvent.click(screen.getByText(t("access.vpn.revoke")));
     expect(vpnCalls(calls)).toEqual(["GET"]);
     fireEvent.click(screen.getByText(t("access.vpn.reissue_confirm")));

@@ -63,12 +63,23 @@ describe("the console's Korean", () => {
     expect(FRONT_ONLY_ERRORS.filter((code) => !CODE.includes(`"${code}"`) && !CODE.includes(`"error.${code}"`))).toEqual([]);
   });
 
-  it("is given every value a line has room for", () => {
+  function namesOf(values: string): string[] {
+    let left = values.slice(1, -1);
+    for (let before = ""; before !== left;) {
+      before = left;
+      left = left.replace(/"[^"]*"|`[^`]*`|\([^()]*\)|\[[^[\]]*\]|\{[^{}]*\}/g, "");
+    }
+    return named(/(?:^|,)\s*(\w+)\s*(?=[:,]|$)/g, left);
+  }
+
+  it("is given every value a line has room for, and has room for every value it is given", () => {
     const calls = [...CODE.matchAll(/\bt\(\s*["'`]([^"'`$]+)["'`](?:,\s*(\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}))?\s*\)/g)];
     expect(calls.filter(([, , values]) => values).length).toBeGreaterThan(50);
     const missing = calls.flatMap(([, key, values = ""]) =>
       named(/\{(\w+)\}/g, (table as Record<string, string>)[key!]).filter((name) => !new RegExp(`\\b${name}\\b`).test(values)).map((name) => `${key} {${name}}`));
     expect(missing).toEqual([]);
+    const lost = calls.flatMap(([, key, values]) => (values ? namesOf(values) : []).filter((name) => !t(key as keyof typeof table).includes(`{${name}}`)).map((name) => `${key} {${name}}`));
+    expect(lost).toEqual([]);
   });
 
   it("resolves every {@key} a value refers to", () => {
