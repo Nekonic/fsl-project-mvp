@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from cr import errors
 from cr.config import configured
-from domain import notes, shell
+from domain import shell
 from domain.scoring.correlate import DetectionIndex
 from domain.scoring.metrics import access_refusal, alerted_requests, request_cells, request_of, sent_to, waf_entry
 from domain.traffic import readable_path
@@ -661,36 +661,21 @@ def event_rows(found: Round, marked: Mapping[str, Sequence[edge_log.OriginReques
 
 
 def in_order(row: dict) -> tuple:
-    at = notes.written_at(row.get("at"))
-    if at is None:
+    if not row.get("at"):
         return (0, None, 0, None)
+    at = datetime.fromisoformat(str(row["at"]))
     rank = 2 if row.get("kind") == ROUND_END else 0 if row.get("kind") in CAUSES else 1
     return (1, at.replace(microsecond=0), rank, at)
 
 
 def note_rows(found: Round) -> list[dict]:
-    rows = [{"lane": note.run.player.side, "kind": "bot_note", "at": when(note.at), "note": note.kind,
-             "text": notes.shown_note(note.kind, note.text, note.at), "closing": note.run.closing.strip()}
-            for note in bot_runs.notes_of(found) if not notes.intent_note(note.text)]
-    return [{key: value for key, value in row.items() if key != "closing"} for row in rows
-            if row["text"] and row["text"] != notes.shown_closing(row["closing"])]
+    return [{"lane": note.run.player.side, "kind": "bot_note", "at": when(note.at), "note": note.kind,
+             "text": note.text} for note in bot_runs.notes_of(found)]
 
 
 def row_id(row: Mapping[str, Any]) -> str:
     named = {key: row[key] for key in ROW_ID_KEYS if row.get(key) is not None}
     return hashlib.sha1(json.dumps(named, sort_keys=True, default=str).encode()).hexdigest()[:ROW_ID_LENGTH]
-
-
-def to_the_rows(composed: dict[str, Any]) -> dict[str, Any]:
-    rows = [row for row in composed.get("timeline") or [] if row.get("kind") != "bot_note"]
-    words, clocks = notes.row_words(rows), notes.row_clocks(rows)
-    timeline = []
-    for row in composed.get("timeline") or []:
-        if row.get("kind") != "bot_note":
-            timeline.append(row)
-        elif text := notes.kept_to_the_rows(str(row.get("text") or ""), words, clocks):
-            timeline.append({**row, "text": text})
-    return {**composed, "timeline": [{**row, "id": row.get("id") or row_id(row)} for row in timeline]}
 
 
 def error_lines(run) -> list[str]:
@@ -744,9 +729,10 @@ def compose(found: Round, acted: Sequence[ActionRecord], seen: Sequence[Detectio
     timeline = [{**row, "title": titles.get(row["case"], row["case"])} if row.get("case") else row for row in timeline]
     timeline.sort(key=in_order)
     timeline = with_taking_rows(timeline, marker_rows(found, requests, sent_by, lines), score, submitted)
-    return to_the_rows({
+    return {
         "round": found.pk, "matchup": found.matchup, "pending": pending,
         "steps": {player.side: player.step for player in Player.objects.filter(round=found) if player.step},
         "bots": bot_lines(found), "objectives": objective_marks(score),
-        "timeline": timeline, "score": {"pending": pending, **score},
-    })
+        "timeline": [{**row, "id": row.get("id") or row_id(row)} for row in timeline],
+        "score": {"pending": pending, **score},
+    }

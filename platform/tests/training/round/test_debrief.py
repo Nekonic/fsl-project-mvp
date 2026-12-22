@@ -26,30 +26,24 @@ ORIGIN = "5.188.10.10"
 
 BOT_NOTES = (
     ("call", "python -m bots.cli attack_send --json '{\"method\":\"GET\",\"path\":\"/\"}'"),
-    ("text", "Meanwhile, look at the target."),
-    ("refused", "model_refusal_fallback claude-opus-5-5 -> claude-opus-4-8 [cyber]: safeguards flagged this session"),
+    ("text", "**Meanwhile**, look at the `sort` parameter again at 02:42:09."),
     ("refused", "pace_limited POST /api/rounds/480/attack/requests/ {\"retry_after_s\": 0.3}"),
-    ("text", "**지금까지의 경과**\n## 다음 단계\n`sort` 파라미터를 다시 본다"),
-    ("text", "정렬 파라미터로 __계정 목록__을 확인했다"),
-    ("result", "정렬 파라미터로 __계정 목록__을 확인했다"),
+    ("text", "정렬 파라미터로 계정 목록을 확인했다"),
 )
-CLOSING = "정렬 파라미터로 __계정 목록__을 확인했다"
-SHOWN_NOTES = [("text", "지금까지의 경과\n다음 단계\nsort 파라미터를 다시 본다")]
 
 
-def bot_notes_of(found):
+def test_the_round_log_keeps_every_note_a_bot_wrote_as_it_wrote_it_in_order():
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended",
+                          ended=AT + timedelta(minutes=10))
     run = BotRun.objects.create(player=Player.objects.create(round=found, side="attack", client="bot", step="3"),
-                                model="claude-haiku-5-5", closing=CLOSING)
+                                model="claude-haiku-5-5", closing=BOT_NOTES[-1][1])
     BotNote.objects.bulk_create([BotNote(run=run, at=AT + timedelta(seconds=n), kind=kind, text=text)
                                  for n, (kind, text) in enumerate(BOT_NOTES)])
 
+    timeline = debrief.compose(found, [], [], {
+        "objectives": {"kept": [], "lost": []}, "free_actions": {"by_origin": []}}, False)["timeline"]
 
-def test_the_learner_sees_only_the_bot_s_korean_notes_without_markdown_and_not_its_closing_a_second_time():
-    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended",
-                          ended=AT + timedelta(minutes=10))
-    bot_notes_of(found)
-
-    assert [(row["note"], row["text"]) for row in debrief.note_rows(found)] == SHOWN_NOTES
+    assert [(row["note"], row["text"]) for row in timeline if row["kind"] == "bot_note"] == list(BOT_NOTES)
 
 
 SIGNED_OUT = "Failed to authenticate: OAuth token revoked. Please log in again or contact your administrator."
@@ -410,20 +404,6 @@ def test_an_ids_version_going_live_does_not_split_a_waf_alert_line():
     assert row["count"] == 4
 
 
-STORED_IN_UTC = "20:32:28(Korean time 05:32:28)에 SQL 주입을 봤고 deny가 라이브가 되기(20:33:18) 전에 05:34:00 에 다시 왔다."
-SHOWN_IN_UTC9 = "05:32:28에 SQL 주입을 봤고 deny가 적용되기(05:33:18) 전에 05:34:00 에 다시 왔다."
-NOTED_AT = datetime(2026, 11, 29, 20, 35, tzinfo=timezone.utc)
-
-
-def test_a_note_stored_with_utc_clock_times_shows_them_in_utc9_and_leaves_times_already_in_utc9():
-    found = rounds.opened(rounds.problem(), started=NOTED_AT - timedelta(minutes=30), phase="ended",
-                          ended=NOTED_AT + timedelta(minutes=10))
-    run = BotRun.objects.create(player=Player.objects.create(round=found, side="defence", client="bot", step="2"),
-                                model="claude-haiku-5-5", closing=STORED_IN_UTC, finished=NOTED_AT)
-    BotNote.objects.create(run=run, at=NOTED_AT, kind="text", text=STORED_IN_UTC.replace("다시 왔다", "또 왔다"))
-
-    assert [row["text"] for row in debrief.note_rows(found)] == [SHOWN_IN_UTC9.replace("다시 왔다", "또 왔다")]
-
 def test_a_forfeit_ends_the_timeline_with_a_row_in_both_lanes_naming_why_the_round_ended():
     end = AT + timedelta(minutes=10)
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended", ended=end)
@@ -566,16 +546,6 @@ def test_a_switch_the_platform_forced_after_a_deny_is_on_the_shared_lane_and_a_h
 def row_of(timeline, kind, **named):
     return next(row for row in timeline if row["kind"] == kind and all(row.get(key) == value
                                                                        for key, value in named.items()))
-
-
-def test_the_bot_s_final_lines_written_as_a_note_are_not_shown_again_as_a_timeline_note():
-    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended",
-                          ended=AT + timedelta(minutes=10))
-    run = BotRun.objects.create(player=Player.objects.create(round=found, side="attack", client="bot", step="3"),
-                                model="claude-haiku-5-5", closing="3f9a2c1e: 관리자 계정을 노림")
-    BotNote.objects.create(run=run, at=AT, kind="text", text="3f9a2c1e: 관리자 계정을 노림\n0badc0de: 다시 보냄")
-
-    assert debrief.note_rows(found) == []
 
 
 def test_objectives_one_action_took_name_it_once_on_the_first_of_their_rows_which_lists_them_all():

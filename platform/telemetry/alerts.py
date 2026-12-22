@@ -291,14 +291,14 @@ def joined_later(found, joins: Mapping[str, Mapping[str, Any]]) -> None:
         return
     flows = sorted({flow for flow, _ in wanted}, key=str)
     rows = Detection.objects.filter(round=found, engine=ENGINE_IDS, raw__flow_id__in=flows)
-    for pk, raw, marker in rows.values_list("pk", "raw", "marker"):
-        join = wanted.get(((raw or {}).get("flow_id"), (raw or {}).get("tx_id")))
-        if join is None:
-            continue
-        changed = {**({"marker": join["marker"]} if join.get("marker") and marker is None else {}),
-                   **({"src_ip": join["xff"]} if join.get("xff") else {})}
-        if changed:
-            Detection.objects.filter(pk=pk).update(**changed)
+    alike: dict[tuple, list[int]] = {}
+    for pk, flow_id, tx_id, marker, src_ip in rows.values_list("pk", "raw__flow_id", "raw__tx_id", "marker", "src_ip"):
+        join = wanted.get((flow_id, tx_id)) or {}
+        known = (marker or join.get("marker"), join.get("xff") or src_ip)
+        if known != (marker, src_ip):
+            alike.setdefault(known, []).append(pk)
+    for (marker, src_ip), pks in alike.items():
+        Detection.objects.filter(pk__in=pks).update(marker=marker, src_ip=src_ip)
 
 
 @dataclass(frozen=True)

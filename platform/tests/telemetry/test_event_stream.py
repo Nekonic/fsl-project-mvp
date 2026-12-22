@@ -71,6 +71,22 @@ def test_a_quiet_stream_sends_a_keep_alive_comment(as_staff, found, quick):
     assert next(chunks) == stream.KEEP_ALIVE == ": keep-alive\n\n"
 
 
+def test_a_stream_kept_awake_by_events_its_viewer_may_not_see_still_sends_its_keep_alive(as_staff, found, quick,
+                                                                                         monkeypatch):
+    woken = iter(range(100))
+
+    def changed(*_):
+        next(woken)
+        time.sleep(0.01)
+        return True
+
+    monkeypatch.setattr(log, "wait_for_change", changed)
+    answer, chunks = opened(as_staff, found)
+    next(chunks)
+
+    assert next(chunks) == stream.KEEP_ALIVE and next(chunks) == stream.KEEP_ALIVE
+
+
 @pytest.mark.django_db(transaction=True)
 def test_an_append_from_another_thread_wakes_the_waiting_stream_before_its_keep_alive(browser, staff, monkeypatch):
     assert stream.KEEP_ALIVE_SECONDS == 30.0

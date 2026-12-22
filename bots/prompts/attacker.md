@@ -26,7 +26,7 @@
   anyone for a decision. If you choose not to take
   an action, take another in-scope action or wait for the round to end.
 - **Reporting.** The round's result records which objectives you took and, for each, whether the defence
-  detected and answered it.
+  detected it.
 
 ## Objectives and marks
 

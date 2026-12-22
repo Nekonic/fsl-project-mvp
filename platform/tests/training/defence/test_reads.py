@@ -142,6 +142,22 @@ def test_an_alert_and_its_transaction_s_http_record_read_apart_still_join_marker
     assert (stored.marker, stored.src_ip) == ("m7", ATTACKER)
 
 
+def test_a_flood_of_alerts_read_with_their_http_records_is_not_written_again_one_by_one(w1_round, cyber_range, es, at):
+    for flow in range(5):
+        es.add(f"s{flow}", {**suricata(stamp(at, flow), ip="10.30.0.1"), "flow_id": flow, "tx_id": 0,
+                            "http": {"url": "/search/?q=x"}})
+        es.add(f"h{flow}", {"@timestamp": stamp(at, flow), "event": {"module": "suricata"}, "event_type": "http",
+                            "flow_id": flow, "tx_id": 0, "src_ip": "10.30.0.1", "xff": ATTACKER,
+                            "http": {"request_headers": [{"name": "X-Request-ID", "value": f"m{flow}"}]}})
+
+    with CaptureQueriesContext(connection) as asked:
+        alert_feed.ingest_alerts(w1_round)
+
+    assert {(row.marker, row.src_ip) for row in alert_feed.detections(w1_round)} == {
+        (f"m{flow}", ATTACKER) for flow in range(5)}
+    assert not [one["sql"] for one in asked.captured_queries if one["sql"].startswith('UPDATE "telemetry_detection"')]
+
+
 def test_alerts_page_by_detection_id_and_filter_by_engine_rule_and_source(as_defender, w1_round, cyber_range, es,
                                                                          at):
     es.add("s1", suricata(stamp(at))).add("w1", modsecurity(stamp(at, 1), ip=CUSTOMER))

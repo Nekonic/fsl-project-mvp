@@ -21232,8 +21232,38 @@ for additions and list `crs-setup.conf` last: it opened first and empty, and one
 setup file. The line "CRS 기본 설정, DetectionOnly" stands only in the read-only view, as the front does not read which
 engine mode a file sets. 되돌리기 is now 기본값 복원, since it also replaces settings nobody has edited. The button of
 the 점검 tab is 실행. The seat both is 공격과 방어 on staff screens too, where the editor said 둘 다. A document
-PostgreSQL cannot hold (a NUL, a lone surrogate, a number past its column) answers `400 invalid`, not a server error.
+PostgreSQL cannot hold (a NUL, a lone surrogate, a number past its column) answers `400 invalid`, not a server error. The
+last read found two more. Clearing a stored WAF file's text moved the editor to another file, so what was typed next was
+saved there; the editor now stays on the file being typed in. An edit typed while 직접 해보기 was opening the range was
+lost; the page now asks before it moves, once.
 
 **Not measured.** Nothing of it is deployed: the migration ran on test stores (SQLite and PostgreSQL) and on a copy of
 the live one, not on the live one itself; no round started from a problem's own settings on a range after the change;
 and `bin/acceptance` was not run.
+
+## 2026-12-22 — What the first live rounds on the renewed token showed (user-orders #262)
+
+The attack Agent played round 2025 on w1 against a human defender on the renewed token (step 1, Haiku 5.5). It called only
+tools that exist, met no refusal, kept its pace, took all three objectives with the declared sqlmap case and stopped at
+the end. Four things were wrong around it.
+
+**The event stream of a side fell silent while the other side was busy.** `stream.followed` sent its keep-alive only
+when nothing in the round had changed for 30 s. An alert wakes the attack side's stream too, and that side may not see
+`alert.seen`, so during sqlmap nothing was sent, the launcher's 75 s read timeout fired and it reconnected, every 78 s
+(`cr-bots`: "the round's event stream broke", 02:44:12 and 02:45:30 UTC). The keep-alive now counts from the last thing
+sent.
+
+**A read of the alerts wrote each new IDS alert again, alone.** `joined_later` gives an alert the marker and the client
+address of its HTTP record when the two are read apart. It also updated every alert that already had both, one statement
+each. In that round (17,629 alerts in 185 s) `GET defence/alerts/` took up to 6.12 s and `GET defence/state/`, which the
+learner's console reads, up to 4.50 s. It now writes only what differs, one statement per value. The round's own alerts
+replayed into a scratch PostgreSQL 18 on the development machine, 200 documents a read: 69.7 s before, 22.1 s after, and
+17,629 rows both times. Not measured on the range yet.
+
+**The round log held none of the Agent's notes.** The filter of the removed debrief screen kept only Korean paragraphs,
+and the Agent writes English: 0 of its 23 notes were in the log, and 57 of 1,421 records of Agent rounds held any. The
+log is for no screen (2026-12-21, user-orders #258), so it now keeps every note as written, of every kind, and
+`domain/notes.py` is deleted. Records already kept stay as they are.
+
+**The attack prompt still said the result records whether the defence "detected and answered" an attack.** It says
+detected only.

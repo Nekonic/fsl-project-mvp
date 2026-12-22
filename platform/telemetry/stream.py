@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Iterator, Mapping
+from time import monotonic
 
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import connection
@@ -44,22 +45,25 @@ def followed(round_id: int, cursor: int, viewer: log.Viewer, judged: Callable[[]
              settled: Callable[[], bool], shown: Callable[[dict], Mapping],
              woken: Callable[[], None]) -> Iterator[str]:
     yield f"retry: {RETRY_MS}\n" + state(cursor, judged(), False)
+    said = monotonic()
     while True:
         seen = log.generation(round_id)
         page = log.after(round_id, cursor, viewer)
         for event in page.events:
             cursor = event["id"]
             yield frame(shown(event), ident=cursor)
+            said = monotonic()
         if page.more:
             continue
         if settled():
             yield state(cursor, True, True)
             return
         resting()
-        changed = log.wait_for_change(round_id, seen, KEEP_ALIVE_SECONDS)
+        log.wait_for_change(round_id, seen, max(0.0, said + KEEP_ALIVE_SECONDS - monotonic()))
         woken()
-        if not changed:
+        if monotonic() - said >= KEEP_ALIVE_SECONDS:
             yield KEEP_ALIVE
+            said = monotonic()
 
 
 def watched(state: Callable[[], Mapping], seen: Callable[[], object],

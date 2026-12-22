@@ -287,7 +287,6 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                addresses.py(라운드마다 출발지 주소와 고객 주소를 무작위로 뽑음)
                bots.py(Agent 난이도)
                shell.py(셸 명령 줄을 명령마다 나누고 대상 주소로 요청을 보낸 프로그램을 찾음. 라운드 로그가 씀)
-               notes.py(라운드 로그에 담을 Agent 메모를 다듬음. 마크다운, 영어 문단, 예산과 권한 설정 이야기를 빼고 시각을 UTC+9로 맞추며, 로그 행에 없는 낱말이나 시각이 든 문장은 뺌)
                scoring/  correlate.py  metrics.py(케이스별 알림과 corroborated, 출발지별 자유 행동)  corroborate.py  objectives.py
                          fall.py(loot로 잃은 목표의 시각: 값이 담긴 응답, 고른 행동, 제출 순)
   users/       accounts.py(로그인, 가입, 승인, 삭제. 가입은 이메일 필수이고 `CR_SIGNUP_FROM`에 적은 대역에서 온 요청만, 사용 중지는 DisabledAccount로 승인 대기와 구분)  turnstile.py(Cloudflare Turnstile siteverify 호출 하나, 키가 없으면 꺼짐)  permissions.py(SessionAuthentication, CsrfChecked, IsStaff)
