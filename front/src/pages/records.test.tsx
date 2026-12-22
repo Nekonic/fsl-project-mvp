@@ -1,8 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
-import { SessionContext } from "../api/hooks";
 import { score } from "../../mock/fixtures/result";
 import { t } from "../strings";
+import { json } from "../testing/serve";
+import { SignedIn } from "../testing/signedIn";
 import { RecordPage, Records, RECORDS_PER_PAGE } from "./Records";
 
 const line = (record: number, more = {}) => ({
@@ -14,7 +15,7 @@ function serve(answer: (url: URL) => unknown): string[] {
   const calls: string[] = [];
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     calls.push(String(input));
-    return new Response(JSON.stringify(answer(new URL(String(input), "http://localhost"))), { status: 200, headers: { "Content-Type": "application/json" } });
+    return json(answer(new URL(String(input), "http://localhost")));
   }));
   return calls;
 }
@@ -66,13 +67,9 @@ describe("the records", () => {
     ]);
   });
 
-  it.each([["staff", true, [["red-one"], [""]]], ["a learner", false, [null, null]]])("name the players to staff only: %s", async (_who, is_staff, named) => {
+  it.each([["staff", true, [["red-one"], [""]]], ["a learner", false, [null, null]]])("name the players to staff only: %s", async (_who, staff, named) => {
     serve(() => [line(1, { attack_player: "red-one", defence_player: null })]);
-    render(
-      <SessionContext.Provider value={{ me: { user: "someone", approved: true, is_staff, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined }}>
-        <Records params={{}} />
-      </SessionContext.Provider>,
-    );
+    render(<SignedIn user="someone" staff={staff}><Records params={{}} /></SignedIn>);
     await screen.findByText("Problem");
     expect([column(t("col.attack_player")), column(t("col.defence_player"))]).toEqual(named);
   });

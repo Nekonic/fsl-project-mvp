@@ -8,7 +8,7 @@ export interface Served {
 }
 
 export function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  return new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
 export function refusal(status: number, code: string, path = "", params: object = {}): Response {

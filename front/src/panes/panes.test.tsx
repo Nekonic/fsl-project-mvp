@@ -1,11 +1,12 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { score } from "../../mock/fixtures/result";
-import { SessionContext } from "../api/hooks";
 import { sendToRound } from "../testing/fakeEventSource";
+import { settled } from "../testing/page";
 import { ROUND, secondsFromNow, serveRound } from "../testing/round";
 import { json } from "../testing/serve";
+import { SignedIn } from "../testing/signedIn";
 import { t } from "../strings";
 import { ConfirmButton } from "../ui";
 import { ProblemText } from "./Brief";
@@ -93,7 +94,7 @@ describe("the defence terminal", () => {
     const served = serveRound({ round: { phase: "created" }, answers: { "GET defence/waf/terminal/": () => json({ ws_url: null, ssh: null }) } });
     render(<TerminalDefence round={ROUND} side="defence" />);
     await waitFor(() => expect(served.calls.map(({ call }) => call)).toContain("GET "));
-    await act(() => new Promise<void>((done) => setTimeout(done, 20)));
+    await settled();
     expect(served.calls.filter(({ call }) => call.endsWith("/terminal/"))).toEqual([]);
     served.round.phase = "ended";
     sendToRound(ROUND, { id: 1, kind: "round.ended" });
@@ -258,12 +259,7 @@ describe("the site pane", () => {
 
   async function openSite(requests: () => unknown[] = () => []) {
     const served = serveRound({ answers: { "GET site/requests/": () => json(requests()) } });
-    const me = { user: "red-player", approved: true, is_staff: false, must_change_password: false };
-    render(
-      <SessionContext.Provider value={{ me, loading: false, reload: () => undefined, signedIn: () => undefined }}>
-        <Site round={ROUND} side="attack" />
-      </SessionContext.Provider>,
-    );
+    render(<SignedIn user="red-player"><Site round={ROUND} side="attack" /></SignedIn>);
     await waitFor(() => expect(frame()).toBeTruthy());
     return served;
   }

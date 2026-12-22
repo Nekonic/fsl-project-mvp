@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "./client";
 import { untilAllocation, watchAllocation } from "./watch";
 import { allocationStream, FakeEventSource, sayOn } from "../testing/fakeEventSource";
+import { refusal } from "../testing/serve";
 
 const STREAM = allocationStream(71);
 const BUILDING = { ready: false, closed: false, settled: false };
@@ -20,7 +21,7 @@ describe("a range's state stream", () => {
   it("opens again after a failure, twice as long after the next, and stays closed once the platform refuses the viewer", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     let status = 503;
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ errors: [{ path: "", code: "not_operator" }] }), { status })));
+    vi.stubGlobal("fetch", vi.fn(async () => refusal(status, "not_operator")));
     watchAllocation(71, () => undefined);
     for (const seconds of [3, 6]) {
       FakeEventSource.liveAt(STREAM)!.fail();

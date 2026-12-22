@@ -1,19 +1,15 @@
 import { fireEvent, render, screen, within } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
-import { SessionContext } from "../../api/hooks";
 import { t } from "../../strings";
 import { FakeEventSource, sayOn } from "../../testing/fakeEventSource";
+import { json, refusal } from "../../testing/serve";
+import { SignedIn } from "../../testing/signedIn";
 import { Range } from "./Range";
 import { Users } from "./Users";
 
 type Answers = Record<string, () => Response | Promise<Response>>;
 
-function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-}
-
 const never = () => new Promise<Response>(() => undefined);
-const refusal = (status: number, code: string) => json(status, { errors: [{ path: "", code, params: { retry_after: 5 } }] });
 
 function serve(answers: Answers): string[] {
   document.cookie = "cr_csrf=token";
@@ -21,7 +17,7 @@ function serve(answers: Answers): string[] {
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const call = `${init?.method ?? "GET"} ${String(input)}`;
     calls.push(call);
-    return answers[call]?.() ?? json(200, []);
+    return answers[call]?.() ?? json([]);
   }));
   return calls;
 }
@@ -36,12 +32,8 @@ describe("the accounts", () => {
   ];
 
   async function openAccounts(answers: Answers = {}) {
-    const calls = serve({ "GET /api/staff/users/": () => json(200, ACCOUNTS), ...answers });
-    render(
-      <SessionContext.Provider value={{ me: { user: "operator", approved: true, is_staff: true, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined }}>
-        <Users params={{}} />
-      </SessionContext.Provider>,
-    );
+    const calls = serve({ "GET /api/staff/users/": () => json(ACCOUNTS), ...answers });
+    render(<SignedIn user="operator" staff><Users params={{}} /></SignedIn>);
     await screen.findByText("learner-one");
     return calls;
   }
@@ -64,20 +56,20 @@ describe("the accounts", () => {
 
   it.each([["waiting-one", "users.approve"], ["disabled-one", "users.enable"]] as const)("let %s in with one press of %s", async (name, label) => {
     const call = `POST /api/staff/users/${name}/approve/`;
-    const calls = await openAccounts({ [call]: () => json(200, account(name)) });
+    const calls = await openAccounts({ [call]: () => json(account(name)) });
     fireEvent.click(row(name).getByText(t(label)));
     await vi.waitFor(() => expect(actions(name)).toEqual(ACTIVE));
     expect(sent(calls)).toEqual([call]);
   });
 
   it.each([
-    ["users.disable", "learner-one", "POST /api/staff/users/learner-one/disable/", () => json(200, account("learner-one", { approved: false, disabled: true })),
+    ["users.disable", "learner-one", "POST /api/staff/users/learner-one/disable/", () => json(account("learner-one", { approved: false, disabled: true })),
       () => expect(actions("learner-one")).toEqual([t("users.enable"), t("users.delete")])],
-    ["users.reset", "learner-one", "POST /api/staff/users/learner-one/password/", () => json(200, { username: "learner-one", temporary_password: "tmp-placeholder" }),
+    ["users.reset", "learner-one", "POST /api/staff/users/learner-one/password/", () => json({ username: "learner-one", temporary_password: "tmp-placeholder" }),
       () => expect(row("learner-one").getByText("tmp-placeholder")).toBeTruthy()],
-    ["users.delete", "learner-one", "DELETE /api/staff/users/learner-one/", () => new Response(null, { status: 204 }),
+    ["users.delete", "learner-one", "DELETE /api/staff/users/learner-one/", () => json(undefined, 204),
       () => expect(screen.queryByText("learner-one")).toBeNull()],
-    ["users.reject", "waiting-one", "DELETE /api/staff/users/waiting-one/", () => new Response(null, { status: 204 }),
+    ["users.reject", "waiting-one", "DELETE /api/staff/users/waiting-one/", () => json(undefined, 204),
       () => expect(screen.queryByText("waiting-one")).toBeNull()],
   ] as const)("take %s only on a second press, and show what came of it", async (label, name, call, answer, after) => {
     const calls = await openAccounts({ [call]: answer });
@@ -99,8 +91,8 @@ describe("the accounts", () => {
   it("list the blocked sign-ins, each lifted with one press or kept with the reason", async () => {
     const block = (id: number, value: string) => ({ id, kind: "address", value, username: "learner-one", failures: 5, until: "2026-01-02T00:10:00Z" });
     const calls = await openAccounts({
-      "GET /api/staff/blocks/": () => json(200, [block(3, "10.0.0.3"), block(4, "10.0.0.4")]),
-      "DELETE /api/staff/blocks/3/": () => new Response(null, { status: 204 }),
+      "GET /api/staff/blocks/": () => json([block(3, "10.0.0.3"), block(4, "10.0.0.4")]),
+      "DELETE /api/staff/blocks/3/": () => json(undefined, 204),
       "DELETE /api/staff/blocks/4/": () => refusal(404, "not_found"),
     });
     await screen.findByText("10.0.0.3");
@@ -116,9 +108,9 @@ describe("the ranges", () => {
   const slot = (number: number, more = {}) => ({ slot: number, wargame: "w1", allocation: null as number | null, refill: { state: "idle", reason: "" }, ...more });
   const standing = (number: number, servers: object[] = []) => ({ slot: number, wargame: "w1", servers, blocked: [] as string[], failures: [] as string[] });
   const rangeOf = (slots: object[], answers: Answers = {}) => ({
-    "GET /api/staff/range/": () => json(200, { slots }),
-    "GET /api/staff/range/pool/": () => json(200, { slots: [] }),
-    "GET /api/staff/range/fabric/": () => json(200, { clean: true, present: [], created: [] }),
+    "GET /api/staff/range/": () => json({ slots }),
+    "GET /api/staff/range/pool/": () => json({ slots: [] }),
+    "GET /api/staff/range/fabric/": () => json({ clean: true, present: [], created: [] }),
     ...answers,
   });
   const cells = () => [...document.querySelectorAll("tbody tr")].map((line) => [...line.querySelectorAll("td")].slice(1).map((cell) => cell.textContent));
@@ -126,7 +118,7 @@ describe("the ranges", () => {
   it("show what is in each slot, and leave a slot with nothing in it blank", async () => {
     const server = { host: "host-one", server: "one", status: "ACTIVE", state: "running" };
     serve(rangeOf([slot(1, { allocation: 895 }), slot(2), slot(3, { refill: { state: "running", reason: "" } }), slot(4, { refill: { state: "failed", reason: "no host" } }), slot(5, { wargame: "" })], {
-      "GET /api/staff/range/pool/": () => json(200, { slots: [standing(1, [server]), standing(2), standing(3, [server]), { ...standing(4), blocked: ["a port is held"] }, standing(5)] }),
+      "GET /api/staff/range/pool/": () => json({ slots: [standing(1, [server]), standing(2), standing(3, [server]), { ...standing(4), blocked: ["a port is held"] }, standing(5)] }),
     }));
     render(<Range params={{}} />);
     await screen.findByText("host-one");
@@ -160,7 +152,7 @@ describe("the ranges", () => {
   ] as const)("take the operation %s as %s, asked about first: %s", async (operation, call, asks, done) => {
     const slots = [slot(1, { refill: { state: "running", reason: "" } }), slot(2)];
     const calls = serve(rangeOf(slots, {
-      [call]: () => (call.startsWith("DELETE") ? new Response(null, { status: 204 }) : json(200, operation === "fill" ? { slots } : { clean: false, present: [], created: [] })),
+      [call]: () => (call.startsWith("DELETE") ? json(undefined, 204) : json(operation === "fill" ? { slots } : { clean: false, present: [], created: [] })),
     }));
     const answers = asks ? [false, true] : [];
     const asked = vi.fn((_question: string) => answers.shift()!);

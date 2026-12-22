@@ -1,26 +1,22 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { SessionContext } from "../api/hooks";
 import type { RoundEvent } from "../api/follow";
 import { RoundAttack } from "../pages/RoundAttack";
 import { RoundDefence } from "../pages/RoundDefence";
 import type { Side } from "../panes/types";
 import { rememberRound, rememberRoundLine } from "../roundMemory";
 import { t, tFor } from "../strings";
-import { sendToRound } from "../testing/fakeEventSource";
 import { rememberWargames } from "../wargame";
+import { sendToRound } from "../testing/fakeEventSource";
+import { settled } from "../testing/page";
 import { human, ROUND, secondsFromNow, serveRound } from "../testing/round";
 import { json, refusal } from "../testing/serve";
+import { SignedIn } from "../testing/signedIn";
 import { readRoundAhead } from "./RoundHeader";
 
 function openConsole(side: Side, username = side === "attack" ? "red-player" : "blue-player") {
   const Page = side === "attack" ? RoundAttack : RoundDefence;
-  const me = { user: username, approved: true, is_staff: false, must_change_password: false };
-  return render(
-    <SessionContext.Provider value={{ me, loading: false, reload: () => undefined, signedIn: () => undefined }}>
-      <Page params={{ round: String(ROUND) }} />
-    </SessionContext.Provider>,
-  );
+  return render(<SignedIn user={username}><Page params={{ round: String(ROUND) }} /></SignedIn>);
 }
 
 async function bar(text: string): Promise<HTMLElement> {
@@ -141,10 +137,6 @@ describe("the console's layout", () => {
       open: document.querySelector(".rail-btn[aria-selected='true']")?.textContent,
       crumbs: [...document.querySelectorAll(".topnav-crumbs > :not([aria-hidden])")].map((crumb) => crumb.textContent),
     };
-  }
-
-  async function settled() {
-    await act(() => new Promise<void>((done) => setTimeout(done, 40)));
   }
 
   it.each([["attack", true], ["defence", false]] as const)("of the %s side stays as first painted from the wait to the judged result, for the one who opened the range: %s", async (side, operated) => {

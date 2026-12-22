@@ -1,21 +1,17 @@
 import { act, fireEvent, render } from "@testing-library/preact";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { SessionContext } from "../../api/hooks";
 import { matched, navigate, usePlace } from "../../router";
 import { routes } from "../../routes";
 import { t } from "../../strings";
+import { field, type } from "../../testing/page";
+import { json, refusal } from "../../testing/serve";
+import { SignedIn } from "../../testing/signedIn";
 
 const SAVED = "2026-12-20T00:00:00Z";
 const W1 = "/staff/wargames/w1";
 
 interface Sent { method: string; url: string; body: any }
 interface Problem { id: number; wargame: string; title: string; published: boolean }
-
-function json(body: unknown, status = 200): Response {
-  return new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-}
-
-const refused = (status: number, ...errors: Array<{ path: string; code: string; params?: object }>) => json({ errors }, status);
 
 function line(id: string, name: string) {
   return {
@@ -55,7 +51,7 @@ function serve(answers: (method: string, url: string, body: any) => Response | P
     const stored = lines.find((one) => url === `/api/staff/wargames/${one.id}/`);
     if (stored && method === "DELETE") return json(undefined, 204);
     if (stored) return json({ ...stored, document: DOCUMENT, ...(method === "PUT" ? { ...body.wargame, document: body.document, revision: 5 } : {}) });
-    if (/^\/api\/staff\/wargames\/w\d+\/(range|check)\/$/.test(url)) return refused(404, { path: "", code: "not_found" });
+    if (/^\/api\/staff\/wargames\/w\d+\/(range|check)\/$/.test(url)) return refusal(404, "not_found");
     if (url === "/api/staff/range/" || url === "/api/staff/range/pool/") return json({ slots: [] });
     if (url === "/api/staff/range/fabric/") return json({ clean: true, present: [], created: [] });
     if (url === "/api/staff/problems/" && method === "POST") {
@@ -87,11 +83,7 @@ function open(address: string) {
   history.replaceState(null, "", address);
   window.dispatchEvent(new PopStateEvent("popstate"));
   visited = [address];
-  return render(
-    <SessionContext.Provider value={{ me: { user: "operator", approved: true, is_staff: true, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined }}>
-      <Routed />
-    </SessionContext.Provider>,
-  ).container;
+  return render(<SignedIn user="operator" staff><Routed /></SignedIn>).container;
 }
 
 let visited: string[] = [];
@@ -118,12 +110,6 @@ function buttonNamed(root: Element, name: string): HTMLButtonElement {
   return found;
 }
 
-function field(root: Element, label: string): HTMLInputElement {
-  const found = [...root.querySelectorAll("label.field")].find((one) => one.querySelector(".field-label")?.textContent === label)?.querySelector("input, textarea");
-  if (!found) throw new Error(`no field ${label}`);
-  return found as HTMLInputElement;
-}
-
 const texts = (root: Element, selector: string) => [...root.querySelectorAll(selector)].map((one) => one.textContent);
 const shownTab = (root: Element) => root.querySelector(".tab[aria-current]")?.textContent;
 const headButtons = (root: Element) => texts([...root.querySelectorAll(".editor-head")].filter((one) => !one.closest("[hidden]")).pop()!, "button");
@@ -132,7 +118,6 @@ const tab = (root: Element, name: string) => linkNamed(root, ".tabs", name);
 const listed = (root: Element, name: string) => linkNamed(root, ".is-beside", name);
 const wargameName = (root: Element) => field(root, t("staff.wargame.name"));
 const problemTitle = (root: Element) => field(root, t("staff.problem.title"));
-const type = (input: HTMLInputElement, value: string) => fireEvent.input(input, { target: { value } });
 const written = (sent: Sent[]) => sent.map((one) => `${one.method} ${one.url}`);
 
 async function wargameRead(root: Element, name = "First"): Promise<void> {
@@ -259,19 +244,19 @@ describe("an import in the staff area", () => {
   }
 
   it("says why it was refused, by the field's name, until the next attempt of either kind or a move", async () => {
-    const root = await openImports(() => refused(400, { path: "document.objectives[0].key", code: "not_a_key" }));
-    const refusal = () => root.querySelector(".notice-danger")?.textContent ?? "";
+    const root = await openImports(() => refusal(400, "not_a_key", "document.objectives[0].key"));
+    const said = () => root.querySelector(".notice-danger")?.textContent ?? "";
     pick(root, WARGAME_FILE, { problem: {} });
-    await vi.waitFor(() => expect(refusal()).toContain(t("error.not_a_wargame_document")));
+    await vi.waitFor(() => expect(said()).toContain(t("error.not_a_wargame_document")));
     pick(root, WARGAME_FILE, { document: {} });
     await vi.waitFor(() => expect(texts(root, ".error-list")).toEqual([`${t("staff.field.nth", { field: t("staff.wargame.objectives"), n: 1 })} ${t("error.not_a_key")}`]));
     pick(root, PROBLEM_FILE, { problem: {} });
     await problemRead(root, "Second round");
-    expect(refusal()).toBe("");
+    expect(said()).toBe("");
     pick(root, WARGAME_FILE, { problem: {} });
-    await vi.waitFor(() => expect(refusal()).not.toBe(""));
+    await vi.waitFor(() => expect(said()).not.toBe(""));
     fireEvent.click(tab(root, "점검"));
-    await vi.waitFor(() => expect(refusal()).toBe(""));
+    await vi.waitFor(() => expect(said()).toBe(""));
   });
 
   it.each([
@@ -299,7 +284,7 @@ describe("an unsaved edit in the staff area", () => {
     await wargameRead(root);
     type(wargameName(root), "Renamed");
     fireEvent.click(tab(root, "IDS 룰"));
-    fireEvent.input(root.querySelector(".editor-text")!, { target: { value: "alert http any any -> any any (sid:1;)" } });
+    type(root.querySelector(".editor-text")!, "alert http any any -> any any (sid:1;)");
     fireEvent.click(listed(root, "First round"));
     await problemRead(root, "First round");
     fireEvent.click(tab(root, "사이트"));
@@ -362,7 +347,7 @@ describe("an unsaved edit in the staff area", () => {
   it("is asked about once before 직접 해보기 opens a range, and No opens none", async () => {
     const sent = serve((method, url) => {
       if (method === "POST" && url === "/api/allocations/") return json({ allocation: 77 }, 201);
-      return url === "/api/allocations/77/" ? refused(404, { path: "", code: "unknown_allocation" }) : undefined;
+      return url === "/api/allocations/77/" ? refusal(404, "unknown_allocation") : undefined;
     });
     const root = open(W1);
     await wargameRead(root);
@@ -432,7 +417,7 @@ describe("an unsaved edit in the staff area", () => {
       if (url !== saving) return undefined;
       if (method === "GET") return refusedOnce ? json(theirs) : undefined;
       refusedOnce = true;
-      return refused(409, { path: "", code: "stale_revision", params: { current_revision: 9 } });
+      return refusal(409, "stale_revision", "", { current_revision: 9 });
     });
     const root = open(address);
     await vi.waitFor(() => expect(field(root, label).value).toBe(was));
@@ -479,8 +464,8 @@ describe("saving and deleting on the wargame page", () => {
   });
 
   it("names each refused field, marks the tabs that hold them with their count, and opens a field's tab from the refusal", async () => {
-    serve((method, url) => (method === "PUT" && url === "/api/staff/wargames/w1/" ? refused(400,
-      { path: "document.objectives", code: "required" }, { path: "document.missions[0].name", code: "required" }, { path: "document.missions[1].name", code: "required" }) : undefined));
+    serve((method, url) => (method === "PUT" && url === "/api/staff/wargames/w1/" 
+      ? json({ errors: ["document.objectives", "document.missions[0].name", "document.missions[1].name"].map((path) => ({ path, code: "required" })) }, 400) : undefined));
     const root = open(W1);
     await wargameRead(root);
     type(wargameName(root), "Renamed");

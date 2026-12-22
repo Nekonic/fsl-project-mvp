@@ -1,9 +1,9 @@
 import { fireEvent, render, waitFor } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
-import { SessionContext } from "../../api/hooks";
 import { errorLine, t, tFor, type StringKey } from "../../strings";
 import { button, buttons, downloads, field, press, settled, type } from "../../testing/page";
 import { bodiesOf, json, refusal, serve, type Answer } from "../../testing/serve";
+import { SignedIn } from "../../testing/signedIn";
 import type { DocumentBody, DraftPosture, SetupBody } from "./document";
 import { ProblemEditor } from "./ProblemEditor";
 import { useImports } from "./ProblemImport";
@@ -20,7 +20,6 @@ const STORED = {
   round: { time_limit_s: 900, bot_steps: ["1", "2"], missions: null as typeof STEPS | null },
   start_posture: null as DraftPosture | null,
 };
-const ADMIN = { user: "admin", approved: true, is_staff: true, must_change_password: false };
 const SAVE = "PUT /api/staff/problems/12/";
 const RULES = t("pane.ids_rules");
 
@@ -41,9 +40,9 @@ async function opened(stored = STORED, answers: Record<string, Answer> = {}, { w
     ...answers,
   });
   const { container: root } = render(
-    <SessionContext.Provider value={{ me: ADMIN, loading: false, reload: () => undefined, signedIn: () => undefined }}>
+    <SignedIn user="admin" staff>
       <ProblemEditor wargameId={wargame} problemId={problem} onSaved={onSaved} onDeleted={() => undefined} />
-    </SessionContext.Provider>);
+    </SignedIn>);
   await waitFor(() => expect(root.querySelector("fieldset")).not.toBeNull());
   await waitFor(() => expect(root.querySelector(".loading")).toBeNull());
   const saved = () => bodiesOf<Saved>(served, SAVE);

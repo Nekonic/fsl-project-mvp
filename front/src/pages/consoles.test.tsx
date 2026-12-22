@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { ShellFrame } from "../panes/Terminal";
 import { t } from "../strings";
 import { sendToRound } from "../testing/fakeEventSource";
+import { human } from "../testing/round";
+import { json, refusal } from "../testing/serve";
 import { RoundAttack } from "./RoundAttack";
 import { RoundDefence } from "./RoundDefence";
 
@@ -11,12 +13,12 @@ type Answers = Record<string, () => Response | Promise<Response>>;
 const ROUND = 95;
 const SERVER_AHEAD_MS = 40_000;
 
-function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", Date: new Date(Date.now() + SERVER_AHEAD_MS).toUTCString() } });
+function ahead(answer: Response): Response {
+  answer.headers.set("Date", new Date(Date.now() + SERVER_AHEAD_MS).toUTCString());
+  return answer;
 }
 
 const fromNow = (ms: number) => new Date(Date.now() + SERVER_AHEAD_MS + ms).toISOString();
-const human = (side: string, username: string) => ({ side, client: "human", username, bot_name: "", step: "", bot_run: null, left_of_round_s: null });
 
 function openConsole(side: "attack" | "defence", round: object = {}, state: object = {}, answers: Answers = {}) {
   document.cookie = "cr_csrf=token";
@@ -30,14 +32,14 @@ function openConsole(side: "attack" | "defence", round: object = {}, state: obje
     objectives: [], origins: [], remaining: { origin: null, left: 3, total: 5, spent: [] }, takes_loot: true, mistakes: { counted: true, allowed: 3, left: 3, made: [] }, ...state,
   });
   const given: Answers = {
-    [`GET /api/rounds/${ROUND}/`]: () => json(200, shown),
-    [`GET /api/rounds/${ROUND}/${side}/state/`]: () => json(200, sideState()),
+    [`GET /api/rounds/${ROUND}/`]: () => json(shown),
+    [`GET /api/rounds/${ROUND}/${side}/state/`]: () => json(sideState()),
     ...answers,
   };
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const call = `${init?.method ?? "GET"} ${String(input).split("?")[0]}`;
     calls.push(call);
-    return given[call]?.() ?? json(404, { errors: [{ path: "", code: "not_found" }] });
+    return ahead(await (given[call]?.() ?? refusal(404, "not_found")));
   }));
   const Page = side === "attack" ? RoundAttack : RoundDefence;
   const page = render(<Page params={{ round: String(ROUND) }} />);
@@ -90,8 +92,8 @@ describe("a round's console", () => {
   it("counts a mistake down as soon as it is told, and starts the next round with every chance", async () => {
     const chances = (left: number) => t("mistakes.left", { left, allowed: 3 });
     const { page } = openConsole("defence", {}, {}, {
-      "GET /api/rounds/96/": () => json(200, { round: 96, matchup: "pvp", phase: "running", players: [] }),
-      "GET /api/rounds/96/defence/state/": () => json(200, { phase: "running", objectives: [], mistakes: { counted: true, allowed: 3, left: 3, made: [] } }),
+      "GET /api/rounds/96/": () => json({ round: 96, matchup: "pvp", phase: "running", players: [] }),
+      "GET /api/rounds/96/defence/state/": () => json({ phase: "running", objectives: [], mistakes: { counted: true, allowed: 3, left: 3, made: [] } }),
     });
     await vi.waitFor(() => expect(bar()).toContain(chances(3)));
     sendToRound(ROUND, { id: 7, kind: "defence.mistake", body: { mistake: "customer_denied", engine: "waf", version: 2, count: 1, left: 2 } });
@@ -126,7 +128,7 @@ describe("the seconds a start takes", () => {
     const { shown, calls, answer } = await pressed();
     Object.assign(shown, { phase: "starting", starting_since: fromNow(-1_000) });
     calls.length = 0;
-    answer(json(200, { round: ROUND, phase: "starting" }));
+    answer(json({ round: ROUND, phase: "starting" }));
     await vi.waitFor(() => expect(calls).toContain(`GET /api/rounds/${ROUND}/`));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
     expect(bar()).toContain(starting(5));
@@ -136,7 +138,7 @@ describe("the seconds a start takes", () => {
 
   it("count from 0 again on the press after a refused start", async () => {
     const { answer } = await pressed();
-    answer(json(409, { errors: [{ path: "", code: "range_not_ready" }] }));
+    answer(refusal(409, "range_not_ready"));
     await vi.waitFor(() => expect(button(t("lobby.start"))).toBeTruthy());
     fireEvent.click(button(t("lobby.start"))!);
     expect(bar()).toContain(starting(0));
@@ -168,7 +170,7 @@ describe("a tool that is still opening", () => {
   });
 
   it("covers Kibana with the seconds of its opening until it has drawn its page", async () => {
-    openConsole("defence", {}, {}, { [`GET /api/rounds/${ROUND}/defence/kibana/`]: () => json(200, { space_url: "about:blank#kibana" }) });
+    openConsole("defence", {}, {}, { [`GET /api/rounds/${ROUND}/defence/kibana/`]: () => json({ space_url: "about:blank#kibana" }) });
     const frame = await screen.findByTitle<HTMLIFrameElement>(t("pane.kibana"));
     expect(overlay()).toBe(t("kibana.opening_for", { seconds: 0 }));
     frame.contentDocument!.body.innerHTML = '<header class="euiHeader"></header>';

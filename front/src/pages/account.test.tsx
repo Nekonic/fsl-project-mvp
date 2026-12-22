@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SessionContext } from "../api/hooks";
 import type { PageProps } from "../routes";
 import { t, tFor } from "../strings";
+import { json, refusal } from "../testing/serve";
 import { rememberWargames } from "../wargame";
 import { Access } from "./Access";
 import { Login, safeNext } from "./Login";
@@ -12,12 +13,6 @@ import { Signup } from "./Signup";
 
 type Answers = Record<string, () => Response>;
 
-function json(status: number, body?: unknown): Response {
-  return new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-}
-
-const refusal = (status: number, ...errors: Array<[path: string, code: string]>) => json(status, { errors: errors.map(([path, code]) => ({ path, code })) });
-
 function serve(answers: Answers) {
   const calls: string[] = [];
   const sent: unknown[] = [];
@@ -25,7 +20,7 @@ function serve(answers: Answers) {
     const call = `${init?.method ?? "GET"} ${String(input)}`;
     calls.push(call);
     if (init?.body) sent.push(JSON.parse(String(init.body)));
-    return answers[call]?.() ?? json(200, []);
+    return answers[call]?.() ?? json([]);
   }));
   return { calls, sent };
 }
@@ -50,7 +45,7 @@ function type(label: string, value: string): void {
 
 describe("the password form", () => {
   it("says under each field why that field was refused", async () => {
-    serve({ "POST /api/auth/password/": () => refusal(400, ["current_password", "wrong_password"], ["new_password", "password_too_common"]) });
+    serve({ "POST /api/auth/password/": () => json({ errors: [{ path: "current_password", code: "wrong_password" }, { path: "new_password", code: "password_too_common" }] }, 400) });
     open(Password);
     type(t("password.current"), "old-one");
     type(t("password.new"), "password");
@@ -62,7 +57,7 @@ describe("the password form", () => {
 
 describe("the sign-up form", () => {
   it("drops a field's refusal once that field is changed, and keeps the others", async () => {
-    serve({ "POST /api/auth/signup/": () => refusal(400, ["username", "username_taken"], ["email", "invalid"]) });
+    serve({ "POST /api/auth/signup/": () => json({ errors: [{ path: "username", code: "username_taken" }, { path: "email", code: "invalid" }] }, 400) });
     open(Signup);
     await vi.waitFor(() => expect(submitButton().disabled).toBe(false));
     expect(document.querySelector(".turnstile")).toBeNull();
@@ -76,7 +71,7 @@ describe("the sign-up form", () => {
 });
 
 describe("the Turnstile check", () => {
-  const SITE_KEY = { "GET /api/auth/signup/": () => json(200, { turnstile_site_key: "site-placeholder" }) };
+  const SITE_KEY = { "GET /api/auth/signup/": () => json({ turnstile_site_key: "site-placeholder" }) };
 
   function widget() {
     const shown: Array<{ sitekey: string; action: string; callback: (token: string) => void }> = [];
@@ -91,7 +86,7 @@ describe("the Turnstile check", () => {
 
   it("holds the sign-up until it gives a token, and asks for a new one after a refusal has used it", async () => {
     const { shown, reset } = widget();
-    const answers = [refusal(400, ["username", "username_taken"]), json(201, { user: "newcomer", approved: false })];
+    const answers = [refusal(400, "username_taken", "username"), json({ user: "newcomer", approved: false }, 201)];
     const { sent } = serve({ ...SITE_KEY, "POST /api/auth/signup/": () => answers.shift()! });
     open(Signup);
     await vi.waitFor(() => expect(shown).toEqual([expect.objectContaining({ sitekey: "site-placeholder", action: "signup" })]));
@@ -115,8 +110,8 @@ describe("the Turnstile check", () => {
   it("comes into the sign-in only when the API asks for it, and its token sends the sign-in again", async () => {
     const { shown } = widget();
     const me = { user: "operator", is_staff: true, must_change_password: false, approved: true };
-    const refusals = [refusal(401, ["", "wrong_credentials"]), refusal(400, ["turnstile", "turnstile_required"])];
-    const { calls, sent } = serve({ ...SITE_KEY, "POST /api/auth/login/": () => refusals.shift() ?? json(200, me) });
+    const refusals = [refusal(401, "wrong_credentials"), refusal(400, "turnstile_required", "turnstile")];
+    const { calls, sent } = serve({ ...SITE_KEY, "POST /api/auth/login/": () => refusals.shift() ?? json(me) });
     const signedIn = vi.fn();
     open(Login, signedIn);
     type(t("auth.username"), "operator");
@@ -158,14 +153,14 @@ describe("the VPN profile", () => {
   function vpn(held: boolean) {
     let holds = held;
     return serve({
-      "GET /api/vpn/profile/": () => (holds ? json(200, HELD) : json(204)),
+      "GET /api/vpn/profile/": () => (holds ? json(HELD) : json(undefined, 204)),
       "POST /api/vpn/profile/": () => {
         holds = true;
-        return json(201, { ...HELD, profile: ISSUED });
+        return json({ ...HELD, profile: ISSUED }, 201);
       },
       "DELETE /api/vpn/profile/": () => {
         holds = false;
-        return json(204);
+        return json(undefined, 204);
       },
     });
   }
@@ -218,7 +213,7 @@ describe("the VPN profile", () => {
   });
 
   it("says why it was not issued", async () => {
-    serve({ "GET /api/vpn/profile/": () => json(204), "POST /api/vpn/profile/": () => refusal(409, ["", "vpn_ports_full"]) });
+    serve({ "GET /api/vpn/profile/": () => json(undefined, 204), "POST /api/vpn/profile/": () => refusal(409, "vpn_ports_full") });
     open(Access);
     await vi.waitFor(() => expect(document.querySelector(".loading")).toBeNull());
     fireEvent.click(screen.getByText(t("access.vpn.issue")));
@@ -229,9 +224,9 @@ describe("the VPN profile", () => {
 describe("the Kali SSH settings", () => {
   function playing(ssh: object | null) {
     serve({
-      "GET /api/vpn/profile/": () => json(204),
-      "GET /api/rounds/?mine=true": () => json(200, [{ round: 70, phase: "running", players: [{ side: "attack", client: "human", username: "kim/a b" }] }]),
-      "GET /api/rounds/70/attack/terminal/": () => json(200, { ws_url: null, ssh, remaining: { total: 0 } }),
+      "GET /api/vpn/profile/": () => json(undefined, 204),
+      "GET /api/rounds/?mine=true": () => json([{ round: 70, phase: "running", players: [{ side: "attack", client: "human", username: "kim/a b" }] }]),
+      "GET /api/rounds/70/attack/terminal/": () => json({ ws_url: null, ssh, remaining: { total: 0 } }),
     });
     open(Access);
   }

@@ -1,45 +1,42 @@
 import { fireEvent, render, screen } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
 import { App, SIGNED_IN_KEY } from "../App";
-import { SessionContext } from "../api/hooks";
 import { score } from "../../mock/fixtures/result";
 import { ScoreReport } from "../panes/Score";
 import { rememberAllocation, rememberEndReason, rememberRound, rememberScore } from "../roundMemory";
 import { t } from "../strings";
 import { sendToRound } from "../testing/fakeEventSource";
+import { human } from "../testing/round";
+import { json, refusal } from "../testing/serve";
+import { SignedIn } from "../testing/signedIn";
 import { Result } from "./Result";
 
 type Answers = Record<string, () => Response | Promise<Response>>;
 
 const ROUND = 95;
 
-function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-}
-
 const never = () => new Promise<Response>(() => undefined);
-const human = (side: string, username: string) => ({ side, client: "human", username, bot_name: "", step: "", bot_run: null, left_of_round_s: null });
 const round = (more = {}) => ({
   round: ROUND, allocation: 9, wargame: "w1", problem: null, matchup: "pvp", phase: "ended", ending: false, players: [human("attack", "red-one"), human("defence", "blue-one")],
   started: "2026-01-01T00:00:00Z", ends_at: null, ended: "2026-01-01T00:10:00Z", end_reason: "time_limit", ended_by: "", ended_by_role: "", operated: true, judge_at: null, ...more,
 });
 const range = (more = {}) => ({ allocation: 9, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: "2099-01-01T00:30:00Z", closed: null, ended_rounds: 1, rounds: [], ...more });
 const pending = { ...score, pending: true };
-const running = () => json(409, { errors: [{ path: "", code: "round_running" }] });
+const running = () => refusal(409, "round_running");
 
 function serve(answers: Answers) {
   document.cookie = "cr_csrf=token";
   const calls: string[] = [];
   const given: Answers = {
-    [`GET /api/rounds/${ROUND}/`]: () => json(200, round()),
-    [`GET /api/rounds/${ROUND}/score/`]: () => json(200, score),
-    "GET /api/allocations/9/": () => json(200, range()),
+    [`GET /api/rounds/${ROUND}/`]: () => json(round()),
+    [`GET /api/rounds/${ROUND}/score/`]: () => json(score),
+    "GET /api/allocations/9/": () => json(range()),
     ...answers,
   };
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const call = `${init?.method ?? "GET"} ${String(input).split("?")[0]}`;
     calls.push(call);
-    return given[call]?.() ?? json(200, []);
+    return given[call]?.() ?? json([]);
   }));
   return calls;
 }
@@ -47,11 +44,7 @@ function serve(answers: Answers) {
 function openResult(answers: Answers = {}, user = "blue-one", search = "") {
   history.replaceState(null, "", `/rounds/${ROUND}/result${search}`);
   const calls = serve(answers);
-  render(
-    <SessionContext.Provider value={{ me: { user, approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined }}>
-      <Result params={{ round: String(ROUND) }} />
-    </SessionContext.Provider>,
-  );
+  render(<SignedIn user={user}><Result params={{ round: String(ROUND) }} /></SignedIn>);
   return calls;
 }
 
@@ -68,7 +61,7 @@ describe("the result page", () => {
     expect(await screen.findByText(t("common.loading"))).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(head()).toBeUndefined();
-    answer(json(200, score));
+    answer(json(score));
     expect(await screen.findByText("Accounts, partial")).toBeTruthy();
     expect(head()).toContain(t("end_reason.time_limit"));
     expect(screen.queryByText(t("common.loading"))).toBeNull();
@@ -95,7 +88,7 @@ describe("the result page", () => {
   ])("lists the objectives from %s side, the fallen first, while the score is not there yet", async (_whose, user, search, side, answer) => {
     openResult({
       [`GET /api/rounds/${ROUND}/score/`]: answer,
-      [`GET /api/rounds/${ROUND}/${side}/state/`]: () => json(200, { objectives: [{ key: "a", name: "Kept one", state: "kept" }, { key: "b", name: "Fallen one", state: "lost" }] }),
+      [`GET /api/rounds/${ROUND}/${side}/state/`]: () => json({ objectives: [{ key: "a", name: "Kept one", state: "kept" }, { key: "b", name: "Fallen one", state: "lost" }] }),
     }, user, search);
     await screen.findByText("Fallen one");
     expect([...document.querySelectorAll("tbody tr td:first-child")].map((cell) => cell.textContent)).toEqual(["Fallen one", "Kept one"]);
@@ -106,7 +99,7 @@ describe("the result page", () => {
   it("fills in the end reason and the marks as the round's end and its judge are told", async () => {
     let shown = round({ phase: "running", ending: true, ended: null, end_reason: "" });
     let judged = pending;
-    openResult({ [`GET /api/rounds/${ROUND}/`]: () => json(200, shown), [`GET /api/rounds/${ROUND}/score/`]: () => json(200, judged) });
+    openResult({ [`GET /api/rounds/${ROUND}/`]: () => json(shown), [`GET /api/rounds/${ROUND}/score/`]: () => json(judged) });
     expect(await screen.findByText(t("score.pending"))).toBeTruthy();
     shown = round();
     sendToRound(ROUND, { id: 1, kind: "round.ended", body: { reason: "time_limit" } });
@@ -120,7 +113,7 @@ describe("the result page", () => {
   it("counts down to the judge by the server's clock", async () => {
     const ahead = Date.now() + 3_600_000;
     const dated = (body: unknown) => {
-      const answer = json(200, body);
+      const answer = json(body);
       answer.headers.set("Date", new Date(ahead).toUTCString());
       return answer;
     };
@@ -134,14 +127,14 @@ describe("the result page", () => {
   });
 
   it("gives no marks to a round that ended because its Agent failed, and says so", async () => {
-    openResult({ [`GET /api/rounds/${ROUND}/`]: () => json(200, round({ end_reason: "bot_failed" })) });
+    openResult({ [`GET /api/rounds/${ROUND}/`]: () => json(round({ end_reason: "bot_failed" })) });
     expect(await screen.findByText(t("result.bot_failed"))).toBeTruthy();
     expect(head()).toContain(t("end_reason.bot_failed"));
     expect(document.querySelector("table")).toBeNull();
   });
 
   it("of a round that still runs says so and leads back to the viewer's console, with no next round", async () => {
-    openResult({ [`GET /api/rounds/${ROUND}/`]: () => json(200, round({ phase: "running", ended: null, end_reason: "" })), [`GET /api/rounds/${ROUND}/score/`]: running });
+    openResult({ [`GET /api/rounds/${ROUND}/`]: () => json(round({ phase: "running", ended: null, end_reason: "" })), [`GET /api/rounds/${ROUND}/score/`]: running });
     expect(await screen.findByText(t("error.round_running"))).toBeTruthy();
     expect(link(t("page.defence"))).toBe(`/rounds/${ROUND}/defence`);
     expect(screen.queryByText(t("result.next_round"))).toBeNull();
@@ -163,7 +156,7 @@ describe("after the result", () => {
     ["the problem and the level of a round against an Agent", { matchup: "def_vs_bot", problem: 7, players: [{ ...human("attack", ""), client: "bot", username: null, step: "3" }, human("defence", "blue-one")] },
       "?problem=7&matchup=def_vs_bot&step=3&defence=blue-one"],
   ])("the next round on the same range keeps %s", async (_what, more, ask) => {
-    openResult({ [`GET /api/rounds/${ROUND}/`]: () => json(200, round(more)) });
+    openResult({ [`GET /api/rounds/${ROUND}/`]: () => json(round(more)) });
     await screen.findByText(t("result.next_round"));
     expect(link(t("result.next_round"))).toBe(`/allocations/9${ask}`);
     expect([...document.querySelectorAll(".topnav-crumbs a")].map((crumb) => crumb.getAttribute("href"))).toEqual(["/", "/allocations/9"]);
@@ -172,8 +165,8 @@ describe("after the result", () => {
 
   it("a range with a fallen objective can only be returned", async () => {
     const calls = openResult({
-      "GET /api/allocations/9/": () => json(200, range({ objective_fallen: true })),
-      "POST /api/allocations/9/close/": () => json(200, range({ closed: "2026-01-01T00:11:00Z" })),
+      "GET /api/allocations/9/": () => json(range({ objective_fallen: true })),
+      "POST /api/allocations/9/close/": () => json(range({ closed: "2026-01-01T00:11:00Z" })),
     });
     fireEvent.click(await screen.findByText(t("lobby.close")));
     expect(screen.queryByText(t("result.next_round"))).toBeNull();
@@ -183,7 +176,7 @@ describe("after the result", () => {
   });
 
   it("one who only played gets no way into the range, which is not read for them", async () => {
-    const calls = openResult({ [`GET /api/rounds/${ROUND}/`]: () => json(200, round({ operated: false })) });
+    const calls = openResult({ [`GET /api/rounds/${ROUND}/`]: () => json(round({ operated: false })) });
     await screen.findByText("Accounts, partial");
     expect(screen.getByText(t("allocation.name", { allocation: 9 })).closest("a")).toBeNull();
     expect(screen.queryByText(t("result.next_round"))).toBeNull();
@@ -196,11 +189,11 @@ it("opens from the console's 결과 보기 with one read each of the round, its 
   history.replaceState(null, "", `/rounds/${ROUND}/attack`);
   let shown = round({ phase: "running", ended: null, end_reason: "", ends_at: new Date(Date.now() + 600_000).toISOString() });
   const calls = serve({
-    "GET /api/me/": () => json(200, { user: "red-one", is_staff: false, must_change_password: false, approved: true }),
-    [`GET /api/rounds/${ROUND}/`]: () => json(200, shown),
-    [`GET /api/rounds/${ROUND}/events/`]: () => json(200, { events: [], next: 0 }),
-    [`GET /api/rounds/${ROUND}/attack/state/`]: () => json(200, { round: ROUND, matchup: "pvp", phase: "running", objectives: [], origins: [], remaining: { origin: null, left: 3, total: 3, spent: [] }, takes_loot: true }),
-    [`GET /api/rounds/${ROUND}/score/`]: () => json(200, pending),
+    "GET /api/me/": () => json({ user: "red-one", is_staff: false, must_change_password: false, approved: true }),
+    [`GET /api/rounds/${ROUND}/`]: () => json(shown),
+    [`GET /api/rounds/${ROUND}/events/`]: () => json({ events: [], next: 0 }),
+    [`GET /api/rounds/${ROUND}/attack/state/`]: () => json({ round: ROUND, matchup: "pvp", phase: "running", objectives: [], origins: [], remaining: { origin: null, left: 3, total: 3, spent: [] }, takes_loot: true }),
+    [`GET /api/rounds/${ROUND}/score/`]: () => json(pending),
   });
   render(<App />);
   await screen.findByText(t("round.forfeit"));

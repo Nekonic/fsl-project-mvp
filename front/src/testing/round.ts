@@ -7,7 +7,7 @@ export interface ServedRound extends Served {
   state: Record<string, unknown>;
 }
 
-export function human(side: "attack" | "defence", username: string) {
+export function human(side: "attack" | "defence", username: string | null) {
   return { side, client: "human", username, bot_name: "", step: "", bot_run: null, left_of_round_s: null };
 }
 

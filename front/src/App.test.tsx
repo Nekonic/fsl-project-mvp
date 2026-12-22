@@ -2,16 +2,11 @@ import { fireEvent, render, screen } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
 import { App, SIGNED_IN_KEY } from "./App";
 import { t } from "./strings";
+import { json, refusal } from "./testing/serve";
 
 const LEARNER = { user: "learner", is_staff: false, must_change_password: false, approved: true };
 
 type Answers = Record<string, () => Response | Promise<Response>>;
-
-function json(status: number, body: unknown): Response {
-  return new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-}
-
-const refusal = (status: number, code: string) => json(status, { errors: [{ path: "", code }] });
 
 function serve(answers: Answers = {}) {
   const calls: string[] = [];
@@ -21,7 +16,7 @@ function serve(answers: Answers = {}) {
     calls.push(`${init?.method ?? "GET"} ${url}`);
     if (init?.body) sent[url] = JSON.parse(String(init.body));
     if (answers[url]) return answers[url]();
-    return json(200, url === "/api/me/" ? LEARNER : []);
+    return json(url === "/api/me/" ? LEARNER : []);
   }));
   return { calls, sent };
 }
@@ -85,9 +80,9 @@ describe("a session", () => {
     const { calls, sent } = serve({
       "/api/auth/csrf/": () => {
         document.cookie = "cr_csrf=token";
-        return json(200, { ok: true });
+        return json({ ok: true });
       },
-      "/api/auth/login/": () => json(200, LEARNER),
+      "/api/auth/login/": () => json(LEARNER),
     });
     history.replaceState(null, "", "/login");
     const shown = render(<App />);
@@ -110,9 +105,9 @@ describe("a session", () => {
     const { calls } = serve({
       "/api/auth/logout/": () => {
         signedIn = false;
-        return json(204, null);
+        return json(undefined, 204);
       },
-      "/api/wargames/": () => (signedIn ? json(200, []) : refusal(401, "not_signed_in")),
+      "/api/wargames/": () => (signedIn ? json([]) : refusal(401, "not_signed_in")),
     });
     await open("/");
     fireEvent.click(screen.getByText(t("auth.sign_out")));
@@ -132,7 +127,7 @@ describe("a session", () => {
 
   it("holds an account with a temporary password on the password form, and lets it go home after the change", async () => {
     let mustChange = true;
-    const me = () => json(200, { ...LEARNER, must_change_password: mustChange });
+    const me = () => json({ ...LEARNER, must_change_password: mustChange });
     const { sent } = serve({
       "/api/me/": me,
       "/api/auth/password/": () => {
@@ -164,7 +159,7 @@ describe("a result page opened by its address", () => {
     });
     await open("/rounds/77/result");
     expect(calls).toEqual(expect.arrayContaining(["GET /api/me/", "GET /api/rounds/77/", "GET /api/rounds/77/score/"]));
-    answerMe(json(200, LEARNER));
+    answerMe(json(LEARNER));
     await settle();
     expect(calls.filter((call) => call === "GET /api/rounds/77/score/")).toHaveLength(1);
   });

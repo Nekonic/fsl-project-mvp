@@ -1,22 +1,19 @@
 import { fireEvent, render, screen } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
 import { HEARTBEAT_EVERY_MS } from "../api/follow";
-import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { allocationStream, sayOn, sendToRound } from "../testing/fakeEventSource";
+import { human } from "../testing/round";
+import { json } from "../testing/serve";
+import { SignedIn } from "../testing/signedIn";
 import { rememberWargames } from "../wargame";
 import { RoundLobby } from "./RoundLobby";
 
 type Answers = Record<string, (body: unknown) => Response | Promise<Response>>;
 
-const LEARNER = { user: "learner-one", approved: true, is_staff: false, must_change_password: false };
-const STAFF = { ...LEARNER, user: "admin", is_staff: true };
+const LEARNER = { user: "learner-one", staff: false };
+const STAFF = { user: "admin", staff: true };
 
-function json(status: number, body: unknown = null): Response {
-  return new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-}
-
-const human = (side: string, username: string | null) => ({ side, client: "human", username, bot_name: "", step: "", bot_run: null, left_of_round_s: null });
 const agent = (side: string, more = {}) => ({ side, client: "bot", username: null, bot_name: "", step: "2", bot_run: "running", left_of_round_s: null, ...more });
 const MINE = [human("attack", "rival"), human("defence", "learner-one")];
 const round = (more = {}) => ({ round: 81, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "created", ending: false, starting_since: null, players: MINE, ...more });
@@ -32,25 +29,21 @@ function openRange({ range = {}, answers = {}, me = LEARNER, search = "" }: { ra
     closed: null, closed_reason: "", ended_rounds: 0, objectives: [], rounds: [] as object[], ...range,
   };
   const given: Answers = {
-    "GET /api/allocations/70/": () => json(200, shown),
-    "POST /api/allocations/70/heartbeat/": () => json(200, { expires_at: shown.expires_at }),
-    "GET /api/bot-steps/": () => json(200, ["1", "2", "3"].map(step)),
-    "GET /api/accounts/": () => json(200, ["blue-one", "learner-one", "red-one"].map((username) => ({ username }))),
-    "GET /api/problems/": () => json(200, [problem(6, { side: "attack", matchups: ["atk_vs_bot"] }), problem(7)]),
+    "GET /api/allocations/70/": () => json(shown),
+    "POST /api/allocations/70/heartbeat/": () => json({ expires_at: shown.expires_at }),
+    "GET /api/bot-steps/": () => json(["1", "2", "3"].map(step)),
+    "GET /api/accounts/": () => json(["blue-one", "learner-one", "red-one"].map((username) => ({ username }))),
+    "GET /api/problems/": () => json([problem(6, { side: "attack", matchups: ["atk_vs_bot"] }), problem(7)]),
     ...answers,
   };
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const call = `${init?.method ?? "GET"} ${String(input)}`;
     calls.push(call);
     const read = /^GET \/api\/problems\/(\d+)\/$/.exec(call);
-    if (read) return json(200, { ...problem(Number(read[1])), body: `Situation of ${read[1]} <b>here</b>` });
-    return given[call]?.(init?.body ? JSON.parse(String(init.body)) : undefined) ?? json(200, []);
+    if (read) return json({ ...problem(Number(read[1])), body: `Situation of ${read[1]} <b>here</b>` });
+    return given[call]?.(init?.body ? JSON.parse(String(init.body)) : undefined) ?? json([]);
   }));
-  const page = render(
-    <SessionContext.Provider value={{ me, loading: false, reload: () => undefined, signedIn: () => undefined }}>
-      <RoundLobby params={{ allocation: "70" }} />
-    </SessionContext.Provider>,
-  );
+  const page = render(<SignedIn {...me}><RoundLobby params={{ allocation: "70" }} /></SignedIn>);
   return { calls, shown, given, page };
 }
 
@@ -119,7 +112,7 @@ describe("a range", () => {
     expect(await screen.findByText(t("lobby.closing_elapsed", { seconds: 0 }))).toBeTruthy();
     expect(screen.getByText(t("phase.ending"))).toBeTruthy();
     expect(button(t("lobby.end"))).toBeNull();
-    closed.settle(json(200, {}));
+    closed.settle(json({}));
     await vi.waitFor(() => expect(location.pathname).toBe("/"));
   });
 });
@@ -164,7 +157,7 @@ describe("a round on the range page", () => {
       answers: {
         "POST /api/rounds/81/players/defence/join/": () => {
           shown.rounds = [round()];
-          return json(200, MINE[1]);
+          return json(MINE[1]);
         },
       },
     });
@@ -173,7 +166,7 @@ describe("a round on the range page", () => {
   });
 
   it("takes a seated learner to their console as soon as the round they started runs", async () => {
-    openRange({ range: { rounds: [round()] }, answers: { "POST /api/rounds/81/start/": () => json(200, { round: 81, phase: "running" }) } });
+    openRange({ range: { rounds: [round()] }, answers: { "POST /api/rounds/81/start/": () => json({ round: 81, phase: "running" }) } });
     await press(t("lobby.start"));
     await vi.waitFor(() => expect(location.pathname).toBe("/rounds/81/defence"));
   });
@@ -186,7 +179,7 @@ describe("a round on the range page", () => {
     expect(starting()).toBe(true);
     const reads = () => calls.filter((call) => call === "GET /api/allocations/70/").length;
     const before = reads();
-    started.settle(json(200, { round: 81, phase: "running" }));
+    started.settle(json({ round: 81, phase: "running" }));
     await vi.waitFor(() => expect(reads()).toBeGreaterThan(before));
     await vi.waitFor(() => expect(starting()).toBe(true));
   });
@@ -204,7 +197,7 @@ describe("a round on the range page", () => {
         },
         "POST /api/rounds/81/discard/": () => {
           shown.rounds = [before];
-          return json(204);
+          return json(undefined, 204);
         },
       },
     });
@@ -212,7 +205,7 @@ describe("a round on the range page", () => {
     await vi.waitFor(() => sendToRound(81, { id: 1, kind: "round.starting" }));
     await screen.findByRole("button", { name: t("lobby.end") });
     shown.rounds = [before, round()];
-    answered.settle(json(422, { errors: refused }));
+    answered.settle(json({ errors: refused }, 422));
     await screen.findByRole("button", { name: t("lobby.start") });
     expect(screen.getByText(t("phase.created"))).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toBe(refused.map((one) => t("error.at_line", { line: one.line, message: t("error.suricata_syntax") }) + one.params.message).join(""));
@@ -228,7 +221,7 @@ describe("a round on the range page", () => {
       answers: {
         "POST /api/rounds/81/end/": () => {
           shown.rounds = [round({ phase: "ended" })];
-          return json(200, {});
+          return json({});
         },
       },
     });
@@ -271,7 +264,7 @@ describe("the form that makes a round", () => {
       answers: {
         [CREATE]: (sent) => {
           posted.push(sent);
-          return json(201, { round: 82, players: [], bot_tokens: {} });
+          return json({ round: 82, players: [], bot_tokens: {} }, 201);
         },
       },
     });
@@ -296,7 +289,7 @@ describe("the form that makes a round", () => {
     openRange({ me, search, answers: { "GET /api/problems/": () => problems.answer } });
     await screen.findByText("w1", { selector: "h1" });
     expect(chosenMatchup()).toBeUndefined();
-    problems.settle(json(200, listed));
+    problems.settle(json(listed));
     expect(await screen.findByText("Situation of 7 <b>here</b>")).toBeTruthy();
     expect(chosenMatchup()).toBe("def_vs_bot");
     expect(new URLSearchParams(location.search).get("problem")).toBe("7");
@@ -338,18 +331,18 @@ describe("the form that makes a round", () => {
     const reads = () => calls.filter((call) => call === "GET /api/allocations/70/").length;
     const before = reads();
     given["GET /api/allocations/70/"] = () => reread.answer;
-    created.settle(json(201, { round: 82, players: [], bot_tokens: {} }));
+    created.settle(json({ round: 82, players: [], bot_tokens: {} }, 201));
     await vi.waitFor(() => expect(reads()).toBeGreaterThan(before));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(creating()?.disabled).toBe(true);
-    reread.settle(json(200, { ...shown, rounds: [round({ round: 82 })] }));
+    reread.settle(json({ ...shown, rounds: [round({ round: 82 })] }));
     expect(await screen.findByText("82")).toBeTruthy();
     expect(creating()).toBeNull();
   });
 
   it("says under the seat why the round was not made", async () => {
     const refused = { path: "players.defence.username", code: "playing_elsewhere", params: { username: "red-one" } };
-    openRange({ search: "?matchup=pvp&defence=red-one", answers: { [CREATE]: () => json(409, { errors: [refused] }) } });
+    openRange({ search: "?matchup=pvp&defence=red-one", answers: { [CREATE]: () => json({ errors: [refused] }, 409) } });
     fireEvent.click(await createButton());
     expect(await screen.findByText(t("error.playing_elsewhere", { username: "red-one" }))).toBeTruthy();
   });
@@ -367,10 +360,10 @@ describe("the form that makes a round", () => {
       openRange({
         me, search: "?problem=7",
         answers: {
-          "GET /api/allocations/70/": () => ((reads += 1) > 1 ? new Promise<Response>(() => undefined) : json(200, { allocation: 70, wargame: "w1", slot: 4, ready: true, closed: null, rounds: [], objectives: [] })),
+          "GET /api/allocations/70/": () => ((reads += 1) > 1 ? new Promise<Response>(() => undefined) : json({ allocation: 70, wargame: "w1", slot: 4, ready: true, closed: null, rounds: [], objectives: [] })),
           [CREATE]: (body) => {
             posted.push(body);
-            return json(201, { round: 82, players: [], bot_tokens: { attack: "token-placeholder" } });
+            return json({ round: 82, players: [], bot_tokens: { attack: "token-placeholder" } }, 201);
           },
         },
       });
