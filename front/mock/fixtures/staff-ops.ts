@@ -62,10 +62,10 @@ export const fixtures = [
   reply("post", "/api/staff/range/pool/", { slots }),
   reply("get", "/api/staff/range/places/", { slots: 4, in_use: 2, most_kept_ready: 3, kept_ready: 1, vcpus: 4, ram_mb: 8192 }),
   reply("put", "/api/staff/wargames/{wargame_id}/ready-ranges/", { slots: 4, in_use: 2, most_kept_ready: 3, kept_ready: 1, vcpus: 4, ram_mb: 8192 }),
-  reply("delete", "/api/staff/range/pool/", undefined),
-  reply("delete", "/api/staff/range/leftovers/", undefined),
+  reply("delete", "/api/staff/range/pool/", { removed: [{ kind: "stack", id: "cr-slot-3" }, { kind: "stack", id: "cr-slot-5" }] }),
+  reply("delete", "/api/staff/range/leftovers/", { removed: [] }),
   reply("get", "/api/staff/range/fabric/", { present: ["cr-fabric-net", "cr-fabric-router"], clean: true, created: [] }),
   reply("post", "/api/staff/range/fabric/", { present: ["cr-fabric-net", "cr-fabric-router"], clean: true, created: [] }),
-  reply("delete", "/api/staff/range/fabric/", undefined),
+  reply("delete", "/api/staff/range/fabric/", { removed: [{ kind: "network", id: "cr-fabric-net" }, { kind: "router", id: "cr-fabric-router" }] }),
 
 ];

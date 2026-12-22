@@ -13,12 +13,12 @@ in the same commit. Below it the entries are append-only, newest last.
 
 - The score is two facts per objective: lost and detected. Lost is the target's own judge files alone (`judge_files`: `/opt/range/reset` sets the values taken loot must exactly match at every round start, `/opt/range/check` prints the objectives lost with time and evidence; run on the target as root with no input inside 120 s, only when root owns the file and no one else may write it; each objective falls by its one judge, `values_any`, `values_account`, `values_all` or `check`; output outside the contract, its own 120 s `timeout` included, is `ground_truth_unavailable` and loses nothing, while a fault on the way keeps `range_unavailable` or `range_drifted`; the platform reads no target database itself), never the platform's belief about an attack. A wargame whose judge files include `reset` can start another scored round after a loss; one judged only by `check` refuses one. (2026-11-19, 2026-11-30, 2026-12-09, 2026-12-20, 2026-12-21)
 - A looted objective falls at the end of the earliest attack request or tool run whose answer the platform kept and that held the submitted values (`timed_by: answer`; a run ends with its last request the WAF let through, one still going at the submission with no such request read ends at the submission, `submission`), else at the end of the last action the WAF did not refuse with a 403, 429 or 503 among the declared cases that name the objective (the case's `objectives`, the tier's `cases` in the round snapshot), and with none of them before the submission the last such action of any kind, a human attacker's kali requests carrying no case (`action`), else at the submission (`submission`); the submission times it from the store, the judge again with the requests in the edge's record; the submission time is kept apart (`submitted_at`). An objective the target's `check` judges falls at its transaction's commit time, to the microsecond; a change committed after the round's end time (the moment the end was asked, before the attacker is cut off) is stored at that end time, by a read already running when the end was asked too, and one more than 100 ms past the time limit is dropped. Every "before it fell" reads the fall. (2026-11-29, 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-21)
-- The result lists the lost objectives, then the kept ones, in the order the wargame's document writes them (`objectives`), with no difficulty, no sum and no per-case TP/FP/FN/TN; each lost objective carries detection O/X and no response mark: a WAF that stopped the attack before it took the objective shows as the objective kept. (2026-11-29, 2026-12-03, 2026-12-08, 2026-12-10, 2026-12-21)
-- An objective's attack actions are one set for the whole round: every action from one of the round's attacker origins that started before it fell; for a loot loss at or before the fall with no clock slack, plus the action that set the fall (`timed_marker`), for a `check` loss within the 100 ms `CLOCK_SKEW` after the change, the one place the target's clock meets the platform's. A customer's benign request is never one. The attributed action is the one that set the fall, else the latest the WAF did not refuse (an action is refused when every request of it the edge's record holds, or with none its own status, is a 403, 429 or 503). (2026-12-12, 2026-12-13, 2026-12-21)
+- The result lists the lost objectives, then the kept ones, in the order the wargame's document writes them (`objectives`), with no difficulty, no sum and no per-case TP/FP/FN/TN; each lost objective carries detection O/X and no response mark: a WAF that stopped the attack before it took the objective shows as the objective kept. A `bot_failed` round shows neither list and no marks, only that its opponent Agent stopped (2026-12-22). (2026-11-29, 2026-12-03, 2026-12-08, 2026-12-10, 2026-12-21)
+- An objective's attack actions are one set for the whole round: every action from one of the round's attacker origins that started before it fell; for a loot loss at or before the fall with no clock slack, plus the action that set the fall (`timed_marker`), for a `check` loss within 200 ms (`CHECK_SLACK`, twice `CLOCK_SKEW`) after the change, since the target and the infra that stamps an origin request may each sit 100 ms off the platform the other way; the one place the target's clock meets the platform's. A customer's benign request is never one. The attributed action is the one that set the fall, else the latest the WAF did not refuse (an action is refused when every request of it the edge's record holds, or with none its own status, is a 403, 429 or 503). (2026-12-12, 2026-12-13, 2026-12-21, 2026-12-22)
 - Detection O: an attack action drew an alert that survives `expect`, an IDS alert on a request the WAF then refused included. An alert survives `expect` when its signature drew no benign request and, where the action names an `expect`, mentions it, so a free action detects only by an alert no benign request drew; the edge's record of a 403 the WAF made itself (a `deny`) is no alert and stays in the alert list, while nginx's own 400 for a request it could not parse is one. (2026-11-16, 2026-12-11, 2026-12-12, 2026-12-13)
 - An objective lost under the three-mistakes rule is a penalty loss: recorded apart, no attack actions, no detection mark, with no weight. (2026-12-03, 2026-12-08, 2026-12-21)
 - Every request from one of the round's attacker origins is the attacker's action, and a case whose request went out is recorded, answered or not; one with no declared case is a free action, reported under `free_actions` and never scored as a case; internet scanners are neither benign nor attack, enter no score and are not replayed. A version counts from when it went live: the earlier of the reload it recorded and the moment it was stored. (2026-11-22, 2026-11-24, 2026-11-29, 2026-11-30)
-- The final judge runs on a timer the end arms once its last reads are done, `CR_JUDGE_AFTER_SECONDS` after the end (armed again when the platform starts), and judges only once the range's logs have reached the end (a line of the slot's kali command record stamped at or after the end is in Elasticsearch; the end's reads run kali's heartbeat program at once to make one), asking again every 5 s and judging anyway `CR_LOGS_WAIT_SECONDS` (300) later with `logs_caught_up: false` on its `round.judged`, a wait counted again from the last ask Elasticsearch did not answer and from the platform's start, so lines the range queued while either was down get the whole wait once Elasticsearch answers; a range close keeps the stack while a round of it waits so, until `CR_LOGS_WAIT_SECONDS` after the judge's first time whatever Elasticsearch did, and a press, a heartbeat or a staff try that closes an expired allocation, and the staff call that empties the pool (`DELETE /api/staff/range/pool/`), leave that wait to a thread of its own and keep the slot held until the close ends; emptying the pool leaves a slot so held to its own close, which deletes its stack. It first replays every WAF version reloaded in the terminal not yet replayed, for the mistakes, waiting while another replay holds the scratch and testing no version another replay tested meanwhile (asked again once the scratch is held, and the result kept before it is let go); a replay that raised holds the judge back, asked again every 5 s, until the logs' wait is over, when it judges with `versions_replayed: false`. Once the round's allocation is closed its slot may hold the next range, so the judge replays nothing and judges at once, `versions_replayed: false` when a version is left untested, and a close waits for a replay running on its range before it returns the slot. It reads the round's alerts first: a read that fails (Elasticsearch unreachable, an error answer, or a shard still not started after the read's waits, which a running round's read takes as nothing yet) judges nothing, logs one warning line and is asked again every 5 s (while Elasticsearch answers nothing the catch-up ask fails first, logs its own line and holds the judge before the read), so the score stays pending until Elasticsearch answers or retention drops the round, which keeps its record marked incomplete with the score of the alerts already stored; an answer with no alert is a read. It then checks again whether a third mistake came first, judges (the edge's record, the commands and the mission steps read again) and keeps the round record; until then the score is pending. (2026-11-22, 2026-12-06, 2026-12-13, 2026-12-16, 2026-12-21, 2026-12-22)
+- The final judge runs on a timer the end arms once its last reads are done, `CR_JUDGE_AFTER_SECONDS` after the end (armed again when the platform starts), and judges only once the range's logs have reached the end (a line of the slot's kali command record stamped at or after the end is in Elasticsearch; the end's reads run kali's heartbeat program at once to make one), asking again every 5 s and judging anyway `CR_LOGS_WAIT_SECONDS` (300) later with `logs_caught_up: false` on its `round.judged`, a wait counted again from the last ask Elasticsearch did not answer and from the platform's start, so lines the range queued while either was down get the whole wait once Elasticsearch answers; a range close keeps the stack while a round of it waits so, by the same count (from the judge's first time, Elasticsearch's last silence and the platform's start), so an Elasticsearch outage holds the slot, but no longer than `CR_RETAIN_CLOSED_MINUTES` (60) after the round's end, and renews its 10-minute hold on the number while it waits, and a press, a heartbeat or a staff try that closes an expired allocation, and the staff call that empties the pool (`DELETE /api/staff/range/pool/`), leave that wait to a thread of its own and keep the slot held until the close ends; emptying the pool leaves a slot so held to its own close, which deletes its stack. It first replays every WAF version reloaded in the terminal not yet replayed, for the mistakes, waiting while another replay holds the scratch and testing no version another replay tested meanwhile (asked again once the scratch is held, and the result kept before it is let go); a replay that raised holds the judge back, asked again every 5 s, until the logs' wait is over, when it judges with `versions_replayed: false`. Once the round's allocation is closed its slot may hold the next range, so the judge replays nothing and judges at once, `versions_replayed: false` when a version is left untested, and a close waits for a replay running on its range before it returns the slot. It reads the round's alerts first: a read that fails (Elasticsearch unreachable, an error answer, or a shard still not started after the read's waits, which a running round's read takes as nothing yet) judges nothing, logs one warning line and is asked again every 5 s (while Elasticsearch answers nothing the catch-up ask fails first, logs its own line and holds the judge before the read), so the score stays pending until Elasticsearch answers or retention drops the round, which keeps its record marked incomplete with the score of the alerts already stored; an answer with no alert is a read. It then checks again whether a third mistake came first, judges (the edge's record, the commands and the mission steps read again) and keeps the round record; until then the score is pending. (2026-11-22, 2026-12-06, 2026-12-13, 2026-12-16, 2026-12-21, 2026-12-22)
 - Whoever knows a round should end calls the one end check (`lifecycle.end_if_due`) at once, and no loop reads the rounds: the time limit is a timer at `ends_at` (armed again when the platform starts), and a loot submission, the benign pass (at once at the start, then every 60 s), an attack's observe on a round with check objectives, a WAF reload and its replay call it; a write after `ends_at` answers `409 round_closed`. A round ends (`ended`) as soon as the attacker is cut off (edge emptied, tool runs stopped); revoking the terminals and the tunnel, stopping the customers and the last log reads come after it, and the judge waits for them. A forfeit answers once the round is marked ending; the cut and the end follow in the same process. An operator's end of a round already being ended answers `409 round_closed` as a forfeit does, and a range close waits for that end, so the reason stays the one that ended it first; an end marked more than 30 s before, whose process is gone, the close takes over. Nothing outside a round asks on a timer for state either: the console follows a range's build, its close and a check's lines on the allocation's event stream, the staff range page on the range's, and each reads its own resource again on every state; the end chain closes a round's web terminals after it revokes their grants; a bot run whose closing never came is told on a timer when `CLOSING_WAIT` runs out. The only fixed-interval reads left are where the other side tells nothing: Heat's status while it stands a stack, Heat's delete inside a close, and a staff check's or try's Elasticsearch reads for at most 15 s after one probe. (2026-12-03, 2026-12-12, 2026-12-13)
 - A round record answers the record contract (`RecordShown`) whatever shape its score was kept in: a change to the shape the score is kept in carries a data migration that puts the records already kept in the new shape (`training/0022`, `training/0038`); a record kept with the response mark (`responded`, `response_seconds`, `responded_by`) keeps those values in the store, and every read drops them (`records.without_response`) until such records are pruned, 90 days after they were kept. (2026-12-21)
 
@@ -63,6 +63,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The attack prompt names no wargame: it tells the round's objectives as `attack_state` gives them, taken values going to `attack_loot` when `takes_loot` is true and a change to the target's data counting when it is made, with nothing to submit. (2026-12-15)
 - A round with a launched bot does not start while the bot runs at once (`CR_BOT_RUNS_MAX`, the launcher's bounds) are held: the start answers `409 bot_runs_full` and nothing of the round starts. (2026-12-15)
 - A bot's own messages (its text, calls and refusals) and its closing are kept in the store and shown on no screen. (2026-12-03, 2026-12-20)
+- A round whose bot run fails ends at once as `bot_failed` (상대 Agent 멈춤): the run fails when the launcher reports `error` or `crashed` while the round runs, or when a launcher restart stops the run it held (`launcher_restarted`). The launcher stops a run as `error` at the first turn that fails to authenticate (a cause naming authentication, an OAuth token, a 401 or an API key) or at the third failed turn in a row; a safeguard stop is not a failed turn. The result page and the record say "상대 Agent가 멈춰 라운드가 끝났습니다." and show no 탈취 and 탐지 marks; the round is still judged and its record keeps the failed run's error lines (`debrief.bots[].errors`). A run that ends on its own (`success`, out of turns or budget, the launcher's run cap `timed_out`, or `refused` after a safeguard stopped its last session) leaves the round running as before. (2026-12-22)
 - After a safeguard stop the bot's session is replaced by a fresh one, whether or not that session carried on, at most three times a run; a bot refused in every session gets no more messages and the round runs to its end. (2026-12-03)
 - Kali's command record: auditd records every program of the learner's sessions except each shell's own start-up and ships it off the box at once; a shell that does not mark its prompt shows as `commands.unmarked`; a process is a boot, a session and a pid. The commands enter no score. (2026-12-01) kali's rsyslog reads auditd's own `audit.log` with `imfile`; auditd's syslog plugin is off. (2026-12-20)
 - A learner's own PC reaches the range only through the round's kali, by the account's WireGuard profile or by the SSH config the access page shows (a jump through the platform to kali with a SOCKS forward), and that traffic leaves under kali's current origin. (2026-11-24)
@@ -74,13 +75,13 @@ in the same commit. Below it the entries are append-only, newest last.
 ### Range and cloud
 
 - The product runs only on OpenStack; KVM is recommended, QEMU allowed. (2026-11-15)
-- One Heat stack per allocation, booted from role images and built when a learner presses a wargame with no ready range of it and none building: the allocation opens with `ready: false` on the lowest free number (no stack, none deleting, no allocation, no refill running) and the press itself asks Heat; when no such number can be built under `compute.max_ranges` (0: Nova's instances left after the platform and other servers, divided by 4) and Nova's limits, the press builds over a number whose build failed or an idle stack that is stale, broken or built on an earlier UTC+9 day or runs a wargame that keeps no range ready; with none of these a press for rounds deletes another wargame's idle ready range and builds its own there, holding the number under the press lock before Heat deletes the stack (2026-12-21, user-orders #259; a staff check or try range takes no ready range), and only with none of these is it refused at once with `range_quota_full`, also while a number stands empty that `compute.max_ranges` or Nova's limits leave no room to build on. A close deletes the stack in the background, asking Heat again until it lists no stack, and builds it again only for a wargame short of its ready count, counted under the fill's lock (each wargame's `ready_ranges`, set on 워게임 관리, 1 by default and 0 allowed; a staff raise stops at the slots less one over the wargames with a passed version; 2026-12-19, 2026-12-21); a wargame whose ready range a press took gets it back from the fill on the next number left empty; leaving while it builds deletes it; a failed build closes the allocation as `range_build_failed`; an allocation not yet ready expires after 5 minutes without a heartbeat. A slot number belongs to no wargame; a stack's `cr.wargame` tag says what it runs. (2026-12-09)
+- One Heat stack per allocation, booted from role images and built when a learner presses a wargame with no ready range of it and none building: the allocation opens with `ready: false` on the lowest free number (no stack, none deleting, no allocation, no refill running) and the press itself asks Heat; when no such number can be built under `compute.max_ranges` (0: Nova's instances left after the platform and other servers, divided by 4) and Nova's limits, the press builds over a number whose build failed or an idle stack that is stale, broken or built on an earlier UTC+9 day or runs a wargame that keeps no range ready; with none of these a press for rounds deletes another wargame's idle ready range and builds its own there, holding the number under the press lock before Heat deletes the stack (2026-12-21, user-orders #259; a staff check or try range takes no ready range), and only with none of these is it refused at once with `range_quota_full`, also while a number stands empty that `compute.max_ranges` or Nova's limits leave no room to build on. A close deletes the stack in the background, asking Heat again until it lists no stack, and builds it again only for a wargame short of its ready count, counted under the fill's lock (each wargame's `ready_ranges`, set on 워게임 관리, 1 by default and 0 allowed; a staff raise stops at the slots less one over the wargames with a passed version, and a wargame whose first version passes its check keeps its count only as far as that cap leaves room, else 0, so the counts together never pass the slots less one; 2026-12-19, 2026-12-21, 2026-12-22); a wargame whose ready range a press took gets it back from the fill on the next number left empty; leaving while it builds deletes it; a failed build closes the allocation as `range_build_failed`; an allocation not yet ready expires after 5 minutes without a heartbeat. A slot number belongs to no wargame; a stack's `cr.wargame` tag says what it runs. (2026-12-09)
 - Images come prebuilt from GHCR; the platform VM pulls, never builds. (2026-10-11)
 - The platform VM is replaced for the deploy that goes to gate 2 and for a change of `deploy/openstack/platform.yaml` or the platform flavor: the replace makes the new stack beside the old one, moves the address, and deletes the old stack last; a backup is kept only when it holds round data. A changed role image, range flavor or `compute.max_ranges` goes by a plain `bin/cloud up`, which writes them to the platform VM's `/opt/cr/openstack.env` and recreates `platform`; an idle slot stack built from other images or flavors is built again. (2026-12-01, 2026-12-08, 2026-12-13)
 - While reviewing, a deploy refreshes the standing platform VM in place (`bin/cloud up --refresh`): the checkout moves to the ref, the ref's images are pulled and the platform's containers recreated, with the store, the volumes and every file's owner kept. (2026-12-02)
 - The store is PostgreSQL. (2026-11-25)
 - The platform VM is the range's time source. (2026-10-15)
-- Every slot VM writes its `systemd-timesyncd` drop-in and restarts `systemd-timesyncd` from a boot command, in cloud-init's network stage on every boot, and restarts it once more at its first `runcmd`, so it follows the platform's clock early in its boot; it marks itself ready only once `systemd-timesyncd` follows the platform and an NTP query to it measures the VM's clock within `CLOCK_SKEW` (100 ms). (2026-12-01, 2026-12-16, 2026-12-20)
+- Every slot VM writes its `systemd-timesyncd` drop-in and restarts `systemd-timesyncd` from a boot command, in cloud-init's network stage on every boot, and restarts it once more at its first `runcmd`, so it follows the platform's clock early in its boot; it marks itself ready only once `systemd-timesyncd` follows the platform and an NTP query to it measures the VM's clock within `CLOCK_SKEW` (100 ms). Its drop-in sets `PollIntervalMaxSec=32`, so `systemd-timesyncd` asks the platform every 32 s for the box's whole life instead of backing off to 34 minutes. (2026-12-01, 2026-12-16, 2026-12-20, 2026-12-22)
 - Benign traffic runs on the infra VM from customer addresses. (2026-11-21)
 - Every crawler reads from an address its operator publishes; Censys comes once a round at a random moment. (2026-11-30)
 - At every round start the attacker's origin addresses, the customers' addresses and the crawlers' addresses are drawn at random among the hosts of each declared block, whatever its size, never twice in a round and never kali's fixed next hop; a block with no more hosts than it needs keeps them all. (2026-12-06)
@@ -105,7 +106,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Every service in `compose.yaml` starts again by itself unless it was stopped by hand (`restart: unless-stopped`; `cr-platform.service` starts every one at the next boot or daemon restart), and the platform's container exits when `migrate` fails, so nothing in it starts before PostgreSQL answers; its sweep and waitress start once `set_up_elasticsearch` is done or has given up, so they wait for Elasticsearch without ending the container. (2026-12-22)
 - A replace carries the jump host's keys, the slot VMs' `known_hosts`, the session secret and the bots' Claude token from the old VM (from the backup's `keys-*.tar` when no old platform stands, the token excepted), and the range key from `keys.range`; nothing under `/opt/cr` is chowned. (2026-12-22)
 - Elasticsearch deletes a log index 30 days after it rolled over (ILM policy `logs-retention`, a stream rolls over after 7 days; `retention_days` in `platform/cr/config.py`), on every `logs-*` and `commands-*` data stream; no result reads Elasticsearch once its round's live rows are dropped. (2026-12-15)
-- Every rsyslog forwarding action on kali, the WAF and the infra has its own in-memory `LinkedList` queue and retries without end every 5 s; on the infra every line bound for the collector goes through one action, so the lines reach the collector in the order the infra took them. (2026-12-15, 2026-12-16)
+- Every rsyslog forwarding action on kali, the WAF and the infra has its own in-memory `LinkedList` queue and retries without end every 5 s; on the infra every line bound for the collector goes through one action, so the lines reach the collector in the order the infra took them. Kali and the WAF touch their ready file and then wait, up to 120 s in 0.2 s steps, until the infra's relay on 514 answers before they send their `ready` notice, so the notice does not wait out a refused connection's 5 s retry. (2026-12-15, 2026-12-16, 2026-12-22)
 - Python environments are made with uv from `pyproject.toml` and `uv.lock`. (2026-11-15)
 - Wargames are numbered `w1` to `w50`, a new one taking the lowest free number; deleting one that no problem, round record or round allocation ever named removes its row and gives the number back, and one that was used keeps its row and number (2026-12-10); one that only staff accounts and bots played is removed whole, rounds and records included, by `manage.py remove_scratch_wargame <id>`, which gives its number back too (2026-12-10), each a recipe over a reusable app; a range's site is `w<n>.range.fsl.aps.or.kr` under one DNS-only wildcard at the edge's internet address, served over HTTPS by the edge and then by the WAF's one default server, defended in `server.conf`. (2026-12-07, 2026-12-11)
 - The target boots the wargame's own image (`image` in its document); the WAF proxies to it over HTTPS without verifying its certificate when the wargame's port is 443 or 8443, over plain HTTP otherwise. (2026-12-09)
@@ -20887,6 +20888,232 @@ first. Step 6 of `docs/WARGAME-GUIDE.md` gives the wait after an Elasticsearch o
 judge 60 minutes after the range is returned. `docs/STATE.md` counts four ways to fail in the alert-read test, as
 `pytest --collect-only` lists.
 
+## 2026-12-22 — The pointer to the release skill leaves the backlog the tag gate reads
+
+**Wrong.** `docs/STATE.md` held one line under "Next steps, in order": "Moving a version to `main` follows the
+`release` skill (user-orders #28)." `bin/release-check` reads "Next steps" as backlog and counts every item there
+without a quoted user deferral, so this line, which names no open work, refused every `v*` tag and every `main` push.
+
+**Now.** The line is a row of the table at the top of `docs/STATE.md` ("How a version reaches `main`"), which lies in
+no section, and the empty "Next steps, in order" heading is gone. The gate is unchanged: it still reads "Next steps"
+when that section holds open work. Making the gate skip the section was the other way; it is larger and would
+weaken `test_a_backlog_item_without_a_quoted_user_deferral_is_listed`, whose fixture counts a "Next steps" item as
+open.
+
+**Tests.** Failing first, in `platform/tests/test_guardrails.py`:
+`test_the_state_file_s_backlog_holds_no_standing_pointer_that_refuses_every_tag` reads the repo's own
+`docs/STATE.md` through `release.backlog_items` and finds no item naming the `release` skill. No tag was pushed.
+
+## 2026-12-22 — `bin/facts` reads the settings from the running platform container
+
+**Wrong.** `bin/facts` printed "none of CR_PVP_TIME_LIMIT_SECONDS, CR_JUDGE_AFTER_SECONDS, CR_LOGS_WAIT_SECONDS,
+CR_READ_IN_BACKGROUND set" while the platform ran with `CR_READ_IN_BACKGROUND=1`. It grepped the four names in
+`/opt/cr/openstack.env` and `/opt/cr/.env` on the VM, but `compose.yaml` sets `CR_READ_IN_BACKGROUND: "1"` in the
+platform service's own `environment:`, which neither file holds; and a name in `/opt/cr/.env` reaches the container
+only where `compose.yaml` writes `${NAME}`, which none of the other three has, so that file could show a setting the
+platform never had.
+
+**Now.** Over the same ssh call `bin/facts` reads the environment of the running `cr-platform` container with
+`sudo -n docker inspect` (as `bin/platform-rebuild` runs docker there), filters it on the VM to the four names, so no
+other variable leaves the VM, and prints each as `NAME=value (cr-platform)`. When the container cannot be read
+(no such container, or `sudo` asks for a password) it prints `unknown (the cr-platform container's environment was not read)`
+instead of claiming that none is set. A stopped container is still read: `docker inspect` gives its settings, the
+ones it started with and starts with again, under the same `(cr-platform)` label. The env files are no longer read:
+whatever they set that reaches the platform is in the container's environment, from the container's last start.
+
+**Tests.** Failing first, in `platform/tests/test_guardrails.py`, each running the remote command in a local `sh` with
+`git` and `sudo` stand-ins: `test_facts_reads_the_settings_from_the_running_platform_container_where_compose_sets_them`
+(the container's environment holds `CR_READ_IN_BACKGROUND=1` and a variable not named; only the named one is shown)
+and `test_facts_says_the_settings_are_unknown_when_the_platform_container_cannot_be_read`. Not run against the VM.
+
+## 2026-12-22 — The schema says what the three staff removals answer
+
+**Wrong.** `openapi/schema.yaml` said `staff_pool_empty` (`DELETE /api/staff/range/pool/`), `staff_fabric_remove`
+(`DELETE /api/staff/range/fabric/`) and `staff_leftovers_remove` (`DELETE /api/staff/range/leftovers/`) answer 204
+with no body, while their views answer 200 with `{"removed": [{"kind", "id"}, ...]}` (`views.shown_removed`). Each
+gave `responses=serializers.RemovedList`, and drf-spectacular writes a DELETE whose responses are one serializer as a
+204 with no body, so the front's generated types knew no body and a client written from the schema read none.
+`docs/STATE.md` listed it under Known gaps after emptying the pool answered 200 live.
+
+**Now.** The three give `responses={200: serializers.RemovedList}`, as `users/views.py` writes its 201 and 204, so
+the schema documents a 200 with the `RemovedList` body (new components `Removed` and `RemovedList`) and
+`npm run types` generates it; the dev server's mock (`front/mock/fixtures/staff-ops.ts`), typed from the schema, now answers the three with a body. The views answer as before; `bin/cloud` and the staff range page do not read the status
+of these three.
+
+**Tests.** Failing first, in `platform/tests/training/round/test_range_ops.py`:
+`test_a_staff_removal_answers_the_status_and_the_body_its_schema_documents`, one case per operation, calls it as staff
+on the fake range and finds the answered status among the generated schema's responses with the `RemovedList` body
+(each answered 200 against `['204', 'default']` before). The front's mock in `staff.test.tsx` that answers the fabric
+removal 204 is left as it is: the page reads no body from it.
+
+## 2026-12-22 — A round whose opponent Agent fails ends at once as `bot_failed`
+
+**Wrong.** On 2026-12-22 the bots' Claude token was revoked. Run 188 (round 2007, a learner defending w1 against the
+attack Agent) made 61 turns that each failed "Failed to authenticate: OAuth token revoked", and run 189 (round 2008)
+5 (`~/.cache/fsl-work/backup-safe/notice-agent-20261222/cr-bots-since-0355.log`). The launcher counted a failed turn
+like any other turn and fed the bot again, so run 188 was recorded `finished` with exit `time_limit`, refusals 0, and
+the learner sat the whole 30 minutes against an attacker that sent nothing; the result showed every objective kept
+as if the defence had held, and the record kept no line of the error (`db-read-2007.txt` there). Two causes: the
+launcher had no notion of a failed turn (only a failed child at the end), and the platform had no end reason for a
+round whose bot stopped, so even a run reported `error` while its round ran left the round running.
+
+**Now.** The launcher notes each failed turn (`is_error` result that is not out of turns or budget and not a
+safeguard stop) as an `error` note with its cause, and stops the run as `error` at the first that fails to
+authenticate or at the third in a row; a turn that works starts the count again, so one passing API error ends
+nothing. When a run's finish says `error` or `crashed` while its round runs, or a launcher restart fails
+the run it held, the platform ends the round at once with the new end reason `bot_failed` (migration `training/0039`
+adds it, and the `error` note kind). With the reads in the background the finish answers once the round is marked
+ending, as a forfeit does. The round header says 상대 Agent 멈춤; the result page and the record say "상대 Agent가 멈춰
+라운드가 끝났습니다." in place of the score tables, since marks from a round nobody attacked or defended would read
+as a result. The judge still runs and the record is kept, with the failed run's distinct error lines in its
+`debrief.bots[].errors`. The safeguard rule above is unchanged: a bot refused in every session still leaves the round
+running to its end, as the refusal is the model's answer, not a failure to run: once the restarts are spent, a run
+whose last session a safeguard stopped finishes as `refused`, not `error` as it did before, so its round runs on.
+The launcher's run cap (`CR_BOT_RUN_SECONDS`, 7200 s by default) also leaves the round running: a run stopped there
+is still `failed` with `timed_out`, but the cap is a limit like the turns and the budget, and a problem with no time
+limit or one past 2 hours would otherwise end as `bot_failed` with no marks (review of the branch, 2026-12-22).
+
+**Tests.** Failing first: in `platform/tests/test_bots.py`,
+`test_a_run_whose_last_session_a_safeguard_stopped_finishes_as_refused_and_not_as_a_failed_run`,
+`test_a_turn_that_fails_to_authenticate_stops_the_run_at_once_as_an_error_with_its_cause_in_the_notes` and
+`test_three_failed_turns_in_a_row_stop_the_run_and_a_turn_that_worked_starts_the_count_again` (with
+`test_turns_a_safeguard_stopped_are_refusals_and_never_stop_the_run_as_failed` and
+`test_a_failed_turn_after_the_round_ended_notes_nothing_and_leaves_the_run_s_exit_to_the_round` holding what stays);
+in `platform/tests/training/round/test_bot_runs.py`,
+`test_a_run_that_failed_while_its_round_ran_ends_the_round_at_once_as_its_bot_failed` (one case per exit) and
+`test_a_launcher_restart_that_fails_the_run_it_held_ends_that_round_at_once_as_its_bot_failed`, with
+`test_a_run_that_finished_on_its_own_while_its_round_ran_leaves_the_round_running` (with `refused` and `timed_out`
+among its cases) and
+`test_a_run_that_fails_after_its_round_ended_leaves_the_round_its_own_end_reason` for a working Agent;
+`test_debrief.py`'s `test_a_failed_bot_run_s_line_keeps_its_error_lines_once_each_and_a_run_that_did_not_fail_keeps_none`;
+and in the front, the result page, the record page and the round header cases for `bot_failed`.
+
+## 2026-12-22 — Kali and the WAF say ready once the infra's relay answers
+
+**Wrong.** Kali and the WAF send `logger -t cr_notice ready` through the infra's rsyslog relay on port 514. When
+they say it before the infra's `slot-boot` starts the relay, rsyslog's connection is refused, the action is suspended
+and resumes after `action.resumeInterval="5"`, so the notice reaches the platform 5-10 s late and twice. Of 28 builds
+on 2026-12-21, 20 had at least one late notice (kali up to 10.12 s, the WAF up to 8.12 s), and the press lost at most
+0.02 s, because the infra's own ready came later still
+(`~/.cache/fsl-work/backup-safe/notice-agent-20261222/notice-cost-1222.txt`; the refusals in the
+`press-p*-{kali,waf}-journal.log` there and the captures in `press-p*-cap514.txt`). Once the infra boots faster the
+retry would cost up to 5 s of each press.
+
+**Now.** `stack_plan.booted` gives kali and the WAF a wait after `touch /var/lib/cr/ready` and before the ready
+`logger`: until `answering()` reaches the relay (kali: the edge's internet address, the WAF: the log server's mgmt
+address, both on `SHIPPED_PORT`) or 120 s have passed, it probes every 0.2 s; past 120 s it sends the notice anyway,
+and rsyslog's queue keeps it as before. The ready file is still touched first, so a look
+over ssh finds the box ready while it waits. The infra relays locally and the target sends no notice, so neither waits. The
+failed notice is unchanged. No image changes: the wait is in the user data.
+
+**Tests.** Failing first, in `platform/tests/seams/test_stack_plan.py`:
+`test_kali_and_the_waf_wait_for_the_infra_s_relay_before_they_say_ready_so_rsyslog_does_not_hold_the_notice` (one
+case each) and `test_the_ready_notice_goes_once_the_relay_answers_or_once_the_wait_is_over` (runs the script with a
+relay that answers on the fourth probe and one that never answers within a 1 s bound);
+`test_the_infra_and_the_target_probe_no_relay_before_they_are_ready` holds what stays.
+`test_each_node_marks_itself_ready_or_failed_once_its_role_s_boot_has_run` now expects the relay wait between the
+ready file and the notice for kali and the WAF, still as one exact string.
+
+## 2026-12-22 — A `check` loss reads 200 ms past the change, and every box asks the platform's clock every 32 s (user-orders #247)
+
+**Wrong.** A `check` loss read its attack actions up to 100 ms (`CLOCK_SKEW`) after the change, the bound of the boot
+clock check. That bound holds each box against the platform, not the target against the box that stamps the
+action: a request through the edge is stamped by the infra's nginx log, so a target 100 ms behind and an infra 100 ms
+ahead put the change 200 ms before the request that made it, and both pass the boot check. And nothing held a clock
+after its boot check: `systemd-timesyncd` backs its poll off to 34 min 8 s, and the clocks moved.
+
+**Measured** on the two ranges standing on 2026-12-22 (slots 1 and 2, built at 08:24 UTC+9), read only, over ssh from
+`cr-platform` with the range key; the offset is the boot check's own NTP query against the platform (10.31.0.12),
+positive when the box is behind (`~/.cache/fsl-work/backup-safe/clock-247-20261222/`, `clock-run1.txt` and
+`clock-series.txt`, 12 samples 40 s apart from 09:26 to 09:36):
+
+| Box | At its boot check (`/var/lib/cr/clock`) | 1 h later | 10 min later |
+|---|---|---|---|
+| slot 1 target | -21 ms | -3 ms | -3 ms |
+| slot 2 target | -6 ms | -2 ms | -2 ms |
+| slot 1 infra | +55 ms | -23 ms | -26 ms |
+| slot 2 infra | +86 ms | -37 ms | -51 ms |
+| slot 1 kali | +97 ms | -22 ms | -25 ms |
+| slot 1 WAF | -0 ms | -9 ms | — |
+| slot 2 WAF | -12 ms | +2 ms | +3 ms |
+
+No box runs chrony; all follow the platform with `systemd-timesyncd`, poll interval 34 min 8 s, synchronized. Slot 2's
+infra moved 123 ms from its boot check to an hour later and kept moving 1.4 ms a minute ahead. The targets held within
+21 ms at boot and 4 ms after.
+
+**Ruling.** Narrowing the boot check is not what these support: kali and the infra passed it at 97 and 86 ms, so a
+narrower check makes a press wait for the slew (user-orders #226 wants it faster), and a box's offset at its boot
+check does not bound its offset in a round an hour later, so a window following the measured boot lag would not
+either. What bounds it: each box asks the platform's clock every 32 s (`PollIntervalMaxSec=32` in the drop-in the user
+data writes; no image change), so the 1.4 ms a minute is corrected each 32 s instead of growing for 34 minutes, and a
+`check` loss reads every action started up to `CHECK_SLACK`, 200 ms (twice `CLOCK_SKEW`), after the change, the sum
+of the two boxes' bounds. The boot check stays at 100 ms. A request started 100-200 ms after the change now counts as
+one of the loss's attack actions; a learner's or a bot's next request after a change comes later than that.
+
+**Tests.** Failing first: in `platform/tests/domain/test_objectives.py`,
+`test_a_check_loss_reads_its_attack_when_the_target_and_the_box_that_stamped_the_attack_each_sit_at_the_boot_bound`
+(the case of both at 100 ms failed: detected False, the earlier action named), with the two single-bound cases and
+`test_a_check_loss_does_not_read_an_attack_started_past_both_boot_bounds_after_the_change` holding what stays; in
+`platform/tests/seams/test_stack_plan.py`,
+`test_every_node_asks_the_platform_s_clock_every_32_s_so_its_clock_stays_where_the_boot_check_found_it`. The two
+exact drop-in assertions there now expect the `PollIntervalMaxSec=32` line.
+
+## 2026-12-22 — A close holds the stack while Elasticsearch does not answer, up to 60 minutes after the round's end (user-orders #242)
+
+**Wrong.** A close held a range's stack for an ended round's logs only until `CR_LOGS_WAIT_SECONDS` after the judge's
+first time, whatever Elasticsearch did (DECISIONS 2026-12-22, "A judge whose alert read fails": "an outage holds no
+slot"). The range VMs' rsyslog queues are in memory (`queue.type="LinkedList"`), so lines still queued there while
+Elasticsearch was down went with the stack, and a detected loss of that round could then show 탐지 X. Seen live on
+2026-12-22: with Elasticsearch stopped after round 2023's end the close returned the range after 134 s of waiting.
+The judge had already been made to count its wait again from Elasticsearch's last silence; the close had not.
+
+**Now.** The close waits by the judge's count (`lifecycle.close_wait_over`: `judge_wait_over`, so from the judge's
+first time, the last ask Elasticsearch did not answer and the platform's start), bounded by `CR_RETAIN_CLOSED_MINUTES`
+(60) after the round's end, the time retention keeps a closed range's live data. An outage therefore holds the slot,
+which the order accepts. A wait past 10 minutes would have let the close-hold takeover (`take_over_closes`, which
+finishes a return whose closer stopped once its hold is 10 minutes old) return the slot under the waiting close, so
+the close renews its hold while it waits (`sandbox.keep_close_hold`, once less than half of the 10 minutes is left);
+the return then acts on the renewed hold. The judge is unchanged. Filebeat's in-memory queue on the platform VM is
+unchanged and still unmeasured.
+
+**Tests.** Failing first, in `platform/tests/training/round/test_deadlines.py`:
+`test_a_close_keeps_the_range_while_elasticsearch_does_not_answer_and_returns_it_once_the_queued_lines_arrive`
+(returned at the 2nd pause, before the lines),
+`test_a_close_returns_the_range_a_whole_logs_wait_after_elasticsearch_last_did_not_answer` (returned at the 1st),
+`test_a_close_returns_the_range_once_retention_s_minutes_have_passed_since_the_end_while_elasticsearch_stays_down`
+(returned a second before the 60 minutes) and
+`test_a_close_that_waits_past_its_hold_s_ten_minutes_keeps_the_slot_from_the_takeover` (the takeover took slot 1).
+The two close tests that were there pass unchanged.
+
+## 2026-12-22 — A wargame keeps its default ready range only while the counts stay within the slots less one
+
+**Wrong.** Each wargame's `ready_ranges` defaults to 1 (2026-12-21, "Every wargame keeps 1 range ready"), and only a
+wargame with a passed version counts. The staff raise stopped at the slots less one (`400 ready_ranges_over_slots`),
+but a wargame's default counted from the moment its first version passed, unchecked, so once the wargames at 1
+numbered as many as the slots the pool took every slot and left no place for a refill, and with more of them than
+slots the fill built on the empty numbers in wargame number order. Cutting the counts in the fill was built and taken
+out the same day: the unit fixture of 2 slots with w1 and w2 ready is over that cut, and a cut in the fill leaves the
+stored counts saying more than the pool keeps. `docs/STATE.md` held it as "Left from 3r".
+
+**Now.** The rule: the ready counts of all wargames together never pass the slots less one. It is kept where a
+wargame gets its count. A count is stored from the wargame's creation (1 by default) but counts only once a version
+passes, so the place is the first pass: when a check passes the first version of a wargame
+(`wargames.first_to_pass`, read before the pass is stored), `allocation.within_the_slots` cuts its count to the room
+left under `most_kept_ready` by the other wargames (a count staff set above 1 before the first pass is cut to that
+room, whatever it is, so a default of 1 stays 1 while there is room and becomes 0 otherwise); staff raise it on 워게임 관리 once there is room, and the raise stays refused past the cap as before. A
+later version's pass leaves the count alone. If the slots cannot be read at that moment the count is kept and an
+exception line logged. This answers "which wargames keep a range when they outnumber the slots": they never outnumber
+the cap, since every count past it is 0. The cut takes no lock, as `keep_ready` takes none, so two first passes
+stored at the same moment can each see the other's room and both keep their count; with one staff member checking
+at a time this is left as it is. The fill is unchanged. A cap that shrinks later (fewer slots from
+`compute.max_ranges` or Nova's limits) does not cut counts already given; the counts the staff set stay as set.
+
+**Tests.** Failing first, in `platform/tests/training/round/test_ready_ranges.py`:
+`test_a_wargame_whose_first_version_passes_when_the_counts_fill_the_slots_less_one_keeps_none_ready` (kept 1 with
+w1 and w2 at 1 on 3 slots). `test_a_wargame_whose_first_version_passes_keeps_one_range_ready_while_all_counts_stay_within_the_slots_less_one`
+and `test_a_wargame_already_keeping_ranges_ready_keeps_its_count_when_a_later_version_passes` hold what stays. No
+fixture needed its counts set: the fixtures make passed versions directly, not through a check.
+
 ## 2026-12-22 — The harness is fitted to Opus 5.6
 
 The user, 2026-12-22: "이거 5.6 opus 로 바꿨으니까 5.5기반 하네스를 너에게 맞게 업데이트 해줘".
@@ -20929,9 +21156,9 @@ research texts were not added: it offers each for a behavior seen, and neither w
 review read. Its slow-command reminder was not added either: Claude Code sent that text by itself on 2026-12-22. The
 effort level
 is the user's own setting (`high`) and was not changed; the page says a level does not mean the same amount of thinking
-as on 5.5 and to start from `medium` and compare. The user's settings also turn `ultracode` on, which tells the session
-to use a workflow for every substantive task; it pulls against doing small work in the session and is the user's to
-keep or turn off. The range's Agents keep the models of
+as on 5.5 and to start from `medium` and compare. The user's settings also turn `ultracode` on: a workflow
+for every substantive task, the session alone for conversation and trivial edits. That agrees with the rule above, the
+user chose it, and it stays on; what it costs or saves in tokens was not measured. The range's Agents keep the models of
 `platform/training/content/steps.yaml`, Opus 5.5 at step 3: that is the product's difficulty, not the harness.
 
 **Not measured.** No task was run before and after these edits to compare them.

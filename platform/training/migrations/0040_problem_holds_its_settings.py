@@ -22,7 +22,7 @@ def postures_from_settings(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('training', '0038_kept_scores_in_the_current_shape'),
+        ('training', '0039_bot_failed'),
     ]
 
     operations = [

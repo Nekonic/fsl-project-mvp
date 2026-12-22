@@ -9,6 +9,7 @@ from domain.scoring.metrics import denied_line
 from domain.types import CaseRecord, CorrelationResult, DetectionRecord, ObjectiveRecord
 
 CLOCK_SKEW = timedelta(milliseconds=100)
+CHECK_SLACK = 2 * CLOCK_SKEW
 NO_SLACK = timedelta(0)
 
 
@@ -70,7 +71,7 @@ def before_loss(achieved_at: datetime, candidates: Sequence[Attempt], slack: tim
 def attack_actions(objective: ObjectiveRecord, candidates: Sequence[Attempt]) -> tuple[Attempt, ...]:
     if objective.by_loot:
         return before_loss(objective.achieved_at, candidates, NO_SLACK, objective.timed_marker)
-    return before_loss(objective.achieved_at, candidates)
+    return before_loss(objective.achieved_at, candidates, CHECK_SLACK)
 
 
 def attribute(achieved_at: datetime, candidates: Sequence[Attempt], aimed: Collection[str] = ()) -> Attempt | None:

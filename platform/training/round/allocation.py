@@ -200,6 +200,11 @@ def close_allocation(held: Allocation, reason: str = "ended_by_operator", by=Non
 
 
 def finish_closing(held: Allocation, closed: bool, holding: sandbox.Hold | None, rebuild: bool = True) -> None:
+    kept = [holding]
+
+    def still() -> None:
+        kept[0] = sandbox.keep_close_hold(kept[0])
+
     try:
         for found in Round.objects.filter(lifecycle.reads_owed(), allocation=held):
             lifecycle.timed(found, "reading the round before its range is returned",
@@ -207,8 +212,9 @@ def finish_closing(held: Allocation, closed: bool, holding: sandbox.Hold | None,
         for found in Round.objects.select_related("allocation").filter(allocation=held, phase=ENDED, judged_at=None,
                                                                          ended__isnull=False):
             lifecycle.timed(found, "waiting for the range's logs to reach the round's end before it is returned",
-                            lifecycle.wait_for_logs)
+                            lambda one: lifecycle.wait_for_logs(one, still))
     finally:
+        holding = kept[0]
         try:
             if closed:
                 defence.scratch_let_go(held.pk)
@@ -322,6 +328,22 @@ def refill_soon() -> None:
 
 def places() -> sandbox.Places:
     return sandbox.places(wargames.kept_ready())
+
+
+def within_the_slots(wargame_id: str) -> None:
+    found = Wargame.objects.filter(pk=wargame_id).first()
+    if found is None or not found.ready_ranges:
+        return
+    try:
+        most = sandbox.places(0).most_kept_ready
+    except Exception:
+        logger.exception("%s passed its first check and its ready count was kept, since the slots could not be read",
+                         wargame_id)
+        return
+    room = max(0, most - wargames.kept_ready(leaving=wargame_id))
+    if found.ready_ranges > room:
+        Wargame.objects.filter(pk=wargame_id).update(ready_ranges=room)
+        wargames.forget()
 
 
 def keep_ready(wargame_id: str, count: int) -> sandbox.Places:

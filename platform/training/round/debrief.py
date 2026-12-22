@@ -693,13 +693,19 @@ def to_the_rows(composed: dict[str, Any]) -> dict[str, Any]:
     return {**composed, "timeline": [{**row, "id": row.get("id") or row_id(row)} for row in timeline]}
 
 
+def error_lines(run) -> list[str]:
+    said = run.notes.filter(kind=bot_runs.ERROR_NOTE).order_by("at", "id").values_list("text", flat=True)
+    return list(dict.fromkeys(said))
+
+
 def bot_lines(found: Round) -> list[dict]:
     lines, now = [], timezone.now()
     for run in bot_runs.runs_of(found):
-        lines.append({"side": run.player.side, "step": run.player.step, "model": run.model, "status": run.status,
-                      "exit": run.exit, "cost_usd": run.cost_usd, "turns": run.turns, "refusals": run.refusals,
-                      "writing": bot_runs.writing(run, now), "finished": when(run.finished),
-                      "left_of_round_s": bot_runs.left_of_round(run, found)})
+        line = {"side": run.player.side, "step": run.player.step, "model": run.model, "status": run.status,
+                "exit": run.exit, "cost_usd": run.cost_usd, "turns": run.turns, "refusals": run.refusals,
+                "writing": bot_runs.writing(run, now), "finished": when(run.finished),
+                "left_of_round_s": bot_runs.left_of_round(run, found)}
+        lines.append({**line, "errors": error_lines(run)} if run.status == bot_runs.FAILED else line)
     return lines
 
 

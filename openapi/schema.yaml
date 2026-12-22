@@ -2092,8 +2092,12 @@ paths:
       - player_token: []
       - cr_session: []
       responses:
-        '204':
-          description: No response body
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemovedList'
+          description: ''
         default:
           description: refused
           content:
@@ -2109,8 +2113,12 @@ paths:
       - player_token: []
       - cr_session: []
       responses:
-        '204':
-          description: No response body
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemovedList'
+          description: ''
         default:
           description: refused
           content:
@@ -2187,8 +2195,12 @@ paths:
       - player_token: []
       - cr_session: []
       responses:
-        '204':
-          description: No response body
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemovedList'
+          description: ''
         default:
           description: refused
           content:
@@ -3650,6 +3662,7 @@ components:
       - forfeit_attack
       - forfeit_defence
       - allocation_expired
+      - bot_failed
       type: string
       description: |-
         * `time_limit` - time_limit
@@ -3660,6 +3673,7 @@ components:
         * `forfeit_attack` - forfeit_attack
         * `forfeit_defence` - forfeit_defence
         * `allocation_expired` - allocation_expired
+        * `bot_failed` - bot_failed
     EngineEnum:
       enum:
       - ids
@@ -4380,6 +4394,7 @@ components:
       - denied
       - refused
       - result
+      - error
       type: string
       description: |-
         * `text` - text
@@ -4387,6 +4402,7 @@ components:
         * `denied` - denied
         * `refused` - refused
         * `result` - result
+        * `error` - error
     NoteAskRequest:
       type: object
       properties:
@@ -5009,6 +5025,25 @@ components:
       - origin_spent
       - spent
       - total
+    Removed:
+      type: object
+      properties:
+        kind:
+          type: string
+        id:
+          type: string
+      required:
+      - id
+      - kind
+    RemovedList:
+      type: object
+      properties:
+        removed:
+          type: array
+          items:
+            $ref: '#/components/schemas/Removed'
+      required:
+      - removed
     RevisedDocumentRequest:
       type: object
       properties:

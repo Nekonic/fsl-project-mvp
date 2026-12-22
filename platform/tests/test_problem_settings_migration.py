@@ -14,8 +14,8 @@ from django.core.management import call_command
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
-BEFORE = [("training", "0038_kept_scores_in_the_current_shape")]
-AFTER = [("training", "0039_problem_holds_its_settings")]
+BEFORE = [("training", "0039_bot_failed")]
+AFTER = [("training", "0040_problem_holds_its_settings")]
 call_command("migrate", "training", BEFORE[0][1], verbosity=0)
 apps = MigrationExecutor(connection).loader.project_state(BEFORE).apps
 model = lambda name: apps.get_model("training", name).objects

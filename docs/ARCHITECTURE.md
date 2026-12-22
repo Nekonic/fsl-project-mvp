@@ -55,8 +55,10 @@
    300초를 다시 셈. 판정 때 알림을 읽지 못하면 판정하지 않고 5초마다 다시 읽으며, 이 기다림에는
    `CR_LOGS_WAIT_SECONDS` 상한이 없음. 그 전까지 점수는 `pending`임.
 8. 할당이 닫히거나 만료되면 그 range의 stack을 뒤에서 지움. 판정을 기다리는 라운드가 있으면 그 라운드의 로그가
-   종료 시각까지 들어올 때까지 stack을 남겨 둠. 이 기다림은 판정 타이머의 첫 시각에서 `CR_LOGS_WAIT_SECONDS`가
-   지나면 끝나고, Elasticsearch가 멈춰도 늘지 않음. 워게임이 미리 켜 둘 range 수보다 모자랄 때만 다시 만듦.
+   종료 시각까지 들어올 때까지 stack을 남겨 둠. 이 기다림은 판정과 같이 셈: 판정 타이머의 첫 시각, Elasticsearch가
+   마지막으로 응답하지 않은 때, 플랫폼이 시작한 때에서 모두 `CR_LOGS_WAIT_SECONDS`가 지나면 끝남. 그래서
+   Elasticsearch가 멈춘 동안에는 slot을 계속 잡지만, 종료 시각에서 `CR_RETAIN_CLOSED_MINUTES`(기본 60분)가 지나면
+   반납함. 기다리는 동안 10분 보류를 계속 다시 잡아 두므로, 멈춘 반납을 마저 하는 타이머가 이 slot을 가져가지 않음. 워게임이 미리 켜 둘 range 수보다 모자랄 때만 다시 만듦.
 
 자세한 순서와 조건은 "라운드 흐름" 절에 있습니다.
 
@@ -534,7 +536,8 @@ sequenceDiagram
   잃은 적 없는 할당이어야 함(`objective_fallen`). `judge_files`에 `reset`을 적은 워게임(reset이 라운드마다 값을
   새로 정함)은 이 조건이 없고, 할당 응답의 `objective_fallen`이 라운드 만들기 전에 이를 알려 줌.
 - 종료 이유: `time_limit`, `defender_failed`(사람 방어자의 실수 3회), `all_objectives_lost`, `origins_spent`(정상
-  케이스가 한 바퀴 돈 뒤에만, 정상 요청이 없는 라운드는 바로), `ended_by_operator`, `forfeit_attack`, `forfeit_defence`, `allocation_expired`.
+  케이스가 한 바퀴 돈 뒤에만, 정상 요청이 없는 라운드는 바로), `ended_by_operator`, `forfeit_attack`, `forfeit_defence`, `allocation_expired`,
+  `bot_failed`(라운드가 도는 중 Agent 실행이 실패함. 결과와 기록에 탈취, 탐지 표시 없음).
   `defender_failed`로 끝나면 `scoring/losses.py`가 아직 잃지 않은 목표를 `penalty`로 잃은 것으로 적음. 게임 규칙으로
   잃은 것이라 점수에 따로 표시함. loot 제출로 마지막 목표를 잃으면
   그 요청이 `lifecycle.end_if_due`를 불러 바로 `all_objectives_lost`로 끝냄(공격자 끊기와 끝난 뒤 읽기는 별도
@@ -917,7 +920,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   저장하고(끝을 누르기 전에 시작한 읽기도 check를 읽은 뒤 DB에서 끝 시각을 다시 읽음, `lifecycle.end_so_far`), 시간 제한보다 100 ms 넘게 늦은 변경은 버림(`scoring.losses.in_the_round`).
   정상 케이스는 `attributed_marker`가 되지 않음. 점수는 목표마다 두 가지 사실임: 잃었는지(위)와 잃기 전에 알림이 났는지
   (user-orders #242, #257, DECISIONS 2026-12-21). WAF가 목표를 잃기 전에 막은 공격은 결과에 잃지 않은 목표로만 남음. 목표의 공격 행동(`domain.scoring.objectives.attack_actions`)은
-  라운드 전체에서 한 묶음임: 공격자 출발지에서 보낸 행동 가운데 목표를 잃기 전에 시작한 것 모두. loot 손실은 데이터가 나간 시각(`achieved_at`)이나 그 전에 시작한 행동과, 그 시각을 정한 행동(`timed_marker`: 값이 담긴 응답을 받은 행동이나 `attribute()`가 고른 행동)이고 시계 오차 허용을 두지 않음. 그 행동은 시작이 플랫폼 시계, 끝이 edge 로그 시계라 몇 ms 뒤에 시작한 것으로 찍힐 수 있어 따로 넣음. 변경 목표 손실은 변경 시각에서 100 ms(`CLOCK_SKEW`) 뒤까지 시작한 행동을 넣음. 대상 시계와 플랫폼 시계를 견주는 곳은 여기뿐임. `attributed_marker`는 그 시각을 정한 행동이고, 그런 행동이 없으면 공격 행동 가운데 WAF가 막지 않은 마지막 행동임: edge 기록에 있는 요청이 모두 403, 429, 503이거나 edge 기록에 요청이 없고 행동의 상태가 그 셋 가운데 하나인 행동(`ActionRecord.refused`)은 공격 행동으로 탐지에는 들어가도 `attributed_marker`가 되지 않음. 저장된 `earliest`, `latest`는 더 읽지 않음. `detected`는 그 공격 행동 가운데 하나라도 `expect`를
+  라운드 전체에서 한 묶음임: 공격자 출발지에서 보낸 행동 가운데 목표를 잃기 전에 시작한 것 모두. loot 손실은 데이터가 나간 시각(`achieved_at`)이나 그 전에 시작한 행동과, 그 시각을 정한 행동(`timed_marker`: 값이 담긴 응답을 받은 행동이나 `attribute()`가 고른 행동)이고 시계 오차 허용을 두지 않음. 그 행동은 시작이 플랫폼 시계, 끝이 edge 로그 시계라 몇 ms 뒤에 시작한 것으로 찍힐 수 있어 따로 넣음. 변경 목표 손실은 변경 시각에서 200 ms(`CHECK_SLACK`) 뒤까지 시작한 행동을 넣음: target 시계와 행동 시각을 찍은 infra 시계는 각각 플랫폼 시계와 100 ms(`CLOCK_SKEW`) 안에서 서로 반대쪽으로 어긋날 수 있음. 대상 시계와 플랫폼 시계를 견주는 곳은 여기뿐임. `attributed_marker`는 그 시각을 정한 행동이고, 그런 행동이 없으면 공격 행동 가운데 WAF가 막지 않은 마지막 행동임: edge 기록에 있는 요청이 모두 403, 429, 503이거나 edge 기록에 요청이 없고 행동의 상태가 그 셋 가운데 하나인 행동(`ActionRecord.refused`)은 공격 행동으로 탐지에는 들어가도 `attributed_marker`가 되지 않음. 저장된 `earliest`, `latest`는 더 읽지 않음. `detected`는 그 공격 행동 가운데 하나라도 `expect`를
   통과한 알림을 받았는지임. 알림이 `expect`를 통과하려면 그 signature가 정상 요청에 뜬 적이 없고, 행동에 `expect`가
   있으면 그 글을 담아야 함(`domain.scoring.corroborate.survives`). 그래서 `expect`가 없는 행동(자유 행동 포함)은 정상
   요청에 뜨지 않은 signature의 알림으로만 탐지됨. edge 기록에서 WAF가 스스로 403으로 답한 줄(`deny`,
@@ -1322,7 +1325,7 @@ flowchart TB
    (`PUT /api/staff/wargames/<id>/ready-ranges/`, `staff_wargame_ready_ranges`) 바꾸면 바로 채우기를 돌림: 올리면
    만들고, 내리면 아무도 잡은 적 없는 준비된 stack부터 지움. 관리자가 올릴 때는 점검을 통과한 워게임마다 켜 둘
    수를 모두 합쳐 slot 수 빼기 1까지(`400 ready_ranges_over_slots`), 그래야 하나를 받았을 때 보충할 자리가 남음.
-   새 워게임이 받는 기본값 1은 이 한도를 보지 않음(`docs/STATE.md` Known gaps). 같은 화면이
+   새 워게임의 켜 둘 수도 첫 버전이 점검을 통과할 때 이 한도를 봄: 다른 워게임이 남긴 자리보다 크면 그 자리 수로 줄이므로 기본값 1은 자리가 있으면 1로 남고 없으면 0이 됨. 이 확인은 잠금을 잡지 않아서 두 워게임이 같은 순간 첫 점검을 통과하면 둘 다 제 수를 지킬 수 있음. 같은 화면이
    `GET /api/staff/range/places/`(`staff_range_places`)로 stack이 선 slot 수, 전체 slot 수, 켜 둔 range가 쓰는 vCPU와
    RAM(역할 flavor의 합)을 보여 줌. 점검을 통과한 버전이 없는 워게임은 켜 두지 않음.
    - pool 채우기(`allocation.fill_pool`)는 한 번에 하나만 돌고(`filling` 잠금), 뒤에서 도는 채우기는 겹치면 한 번 더

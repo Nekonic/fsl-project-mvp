@@ -1,6 +1,7 @@
 import threading
 
 import pytest
+from drf_spectacular.generators import SchemaGenerator
 
 from sandbox import service, slot_builds
 from telemetry import command_log
@@ -43,6 +44,22 @@ def test_staff_remove_what_an_earlier_range_left(as_staff, cloud):
     cloud.leftovers = [("server", "srv-old")]
 
     assert as_staff.delete("/api/staff/range/leftovers/").json() == {"removed": [{"kind": "server", "id": "srv-old"}]}
+
+
+@pytest.mark.parametrize("path, operation", [("/api/staff/range/fabric/", "staff_fabric_remove"),
+                                             ("/api/staff/range/leftovers/", "staff_leftovers_remove"),
+                                             ("/api/staff/range/pool/", "staff_pool_empty")])
+def test_a_staff_removal_answers_the_status_and_the_body_its_schema_documents(as_staff, cloud, path, operation):
+    schema = SchemaGenerator().get_schema(request=None, public=True)
+    documented = next(answer for item in schema["paths"].values() for answer in item.values()
+                      if answer["operationId"] == operation)["responses"]
+
+    answered = as_staff.delete(path)
+
+    assert str(answered.status_code) in documented, (
+        f"{operation} answered {answered.status_code} while its schema documents {sorted(documented)}")
+    body = documented[str(answered.status_code)]["content"]["application/json"]["schema"]
+    assert body == {"$ref": "#/components/schemas/RemovedList"} and "removed" in answered.json()
 
 
 def test_filling_the_pool_owes_a_build_to_every_slot_no_allocation_holds_and_no_ready_stack_stands_in(

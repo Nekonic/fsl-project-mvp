@@ -61,6 +61,29 @@ def test_a_change_the_target_stamped_just_before_its_own_attack_still_belongs_to
     assert breach.attributed_marker == "took-it"
 
 
+@pytest.mark.parametrize("target_behind, stamper_ahead", [(0.100, 0.0), (0.0, 0.100), (0.100, 0.100)])
+def test_a_check_loss_reads_its_attack_when_the_target_and_the_box_that_stamped_the_attack_each_sit_at_the_boot_bound(
+        target_behind, stamper_ahead):
+    changed = ObjectiveRecord("rogue-admin", "rogue-admin",
+                              achieved_at=at(30.004 - target_behind))
+    took_it = replace(attempt(30 + stamper_ahead, "took-it", lasted=0.01), detected=True)
+
+    [breach] = breaches([changed], [attempt(0, "before", lasted=0.2), took_it])
+
+    assert (breach.detected, breach.attributed_marker) == (True, "took-it"), (
+        "user-orders #247: each box is ready within 100 ms of the platform, so a target 100 ms behind and an infra "
+        "that stamped the request 100 ms ahead put the change up to 200 ms before the request that made it")
+
+
+def test_a_check_loss_does_not_read_an_attack_started_past_both_boot_bounds_after_the_change():
+    changed = ObjectiveRecord("rogue-admin", "rogue-admin", achieved_at=at(30))
+    later = replace(attempt(30.25, "later", lasted=0.01), detected=True)
+
+    [breach] = breaches([changed], [attempt(0, "before", lasted=0.2), later])
+
+    assert (breach.detected, breach.attributed_marker) == (False, "before")
+
+
 def test_the_action_whose_answer_took_the_loot_is_before_the_fall_though_its_own_clock_stamps_it_after():
     cases = [CaseRecord("free", "request", None, "marker", "took-it", "198.51.100.7", at(30.004), at(30.006))]
     looted = ObjectiveRecord("db", "db", achieved_at=at(30), by_loot=True, timed_marker="took-it")

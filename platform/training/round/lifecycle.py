@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -480,10 +481,15 @@ def logs_caught_up(found: Round) -> bool:
         return False
 
 
-def wait_for_logs(found: Round) -> bool:
+def close_wait_over(found: Round, at: datetime) -> bool:
+    return judge_wait_over(found, at) or at >= found.ended + deadlines.retained_for()
+
+
+def wait_for_logs(found: Round, still: Callable[[], None] = lambda: None) -> bool:
     while not logs_caught_up(found):
-        if logs_wait_over(found, timezone.now()):
+        if close_wait_over(found, timezone.now()):
             return False
+        still()
         pause_for_logs()
     return True
 
@@ -515,6 +521,36 @@ def end_round(found: Round, reason: str, by=None, marked: bool = False) -> Round
     apart(ended, "reading the round after its end", lambda one: end_reads(one, wait=True))
     ended.refresh_from_db()
     return ended
+
+
+def bot_failed(found: Round) -> bool:
+    return any(run.status == bot_runs.FAILED and run.exit in bot_runs.ROUND_FAILING_EXITS
+               for run in bot_runs.runs_of(found))
+
+
+def end_if_bot_failed(found: Round) -> Round:
+    found.refresh_from_db()
+    if found.phase != RUNNING or is_ending(found) or not bot_failed(found):
+        return found
+    if settings.READ_IN_BACKGROUND:
+        if mark_ending(found):
+            apart(found, "ending it after its bot failed",
+                  lambda one: closed_and_read(one, round_rules.BOT_FAILED, marked=True))
+        found.refresh_from_db()
+        return found
+    try:
+        return closed_and_read(found, round_rules.BOT_FAILED)
+    except errors.Conflict as refused:
+        if refused.code != "round_closed":
+            raise
+        found.refresh_from_db()
+        return found
+
+
+def end_rounds_whose_bot_failed() -> list[int]:
+    failed = Round.objects.filter(phase=RUNNING, players__bot_runs__status=bot_runs.FAILED,
+                                  players__bot_runs__exit__in=bot_runs.ROUND_FAILING_EXITS).distinct()
+    return [end_if_bot_failed(found).pk for found in failed.select_related("allocation")]
 
 
 def closed_and_read(found: Round, reason: str, by=None, marked: bool = False) -> Round:

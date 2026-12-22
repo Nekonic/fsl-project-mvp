@@ -3043,7 +3043,7 @@ the press that claimed it is gone. A close holds its number `refilling` from
 the moment it is decided until its stack is deleted or rebuilt; if the process
 closing it stops in between, the timer armed at the hold's end (again at
 startup) and `POST pool/` take the number over once the hold is 10 minutes old and no open allocation
-holds it, and delete the stack or build it again as the close would have. Only
+holds it, and delete the stack or build it again as the close would have; a close that waits for a round's logs renews the hold while it waits, so a wait past 10 minutes (an Elasticsearch outage, up to 60 minutes after the round's end) is not taken over. Only
 one of them returns the number: a return acts only while the number still holds
 the very hold it was given, so a slow closer that finishes after a takeover does
 nothing. A
@@ -3129,8 +3129,9 @@ holding a stack out of all slots and the vCPU and RAM the kept-ready ranges
 take (`GET /api/staff/range/places/`). The counts of all wargames together stop
 at the slots less one when staff raise one, so a taken range always has a place
 for its refill; only a wargame with a passed version counts. A new wargame's
-default of 1 is not checked against that cap: once the passed wargames at 1
-number as many as the slots, the pool takes every slot (`docs/STATE.md` backlog).
+default of 1 meets the same cap when its first version passes its check: it
+keeps 1 only while the counts together stay within the slots less one, else it
+drops to 0 and staff raise it when there is room.
 A press for rounds with no number left takes the idle ready range of another
 wargame (step 5 of §6.1), so one wargame can hold every slot: 4 on this cloud's
 4 slots with w1 and w2 at 1, the fourth after Heat deletes w2's ready stack.

@@ -23,7 +23,9 @@ LOCK = WORK / "acceptance.lock"
 VM = os.environ.get("CR_FACTS_VM", "ubuntu@192.168.2.247")
 VM_KEY = Path.home() / ".ssh/fsl_claude"
 VM_TREE = "/opt/cr"
-VM_ENV_FILES = ("/opt/cr/openstack.env", "/opt/cr/.env")
+CONTAINER = "cr-platform"
+CONTAINER_ENV = f"sudo -n docker inspect --format '{{{{range .Config.Env}}}}{{{{println .}}}}{{{{end}}}}' {CONTAINER}"
+CONTAINER_UNREAD = f"unread {CONTAINER}"
 VM_SECRETS = ("/opt/cr/openstack-password", "/opt/cr/bots-launcher-key", "/opt/cr/claude-oauth-token",
               "/opt/cr/store-password")
 SECRET_OWNER = "10001"
@@ -53,7 +55,8 @@ def dev_head() -> str:
 def vm_state() -> dict:
     keys = "|".join(SETTINGS)
     remote = (f"git -C {VM_TREE} log -1 --format='%h %s'; "
-              f"grep -HE '^({keys})=' {' '.join(VM_ENV_FILES)} 2>/dev/null; "
+              f"if env=$({CONTAINER_ENV} 2>/dev/null); then printf '%s\\n' \"$env\" | grep -E '^({keys})=' "
+              f"| sed 's/^/{CONTAINER}:/'; else echo '{CONTAINER_UNREAD}'; fi; "
               f"stat -c 'owner %u %n' {' '.join(VM_SECRETS)} 2>/dev/null; true")
     code, said = run(["ssh", *SSH_OPTIONS, "-i", str(VM_KEY), VM, remote])
     if code != 0:
@@ -61,6 +64,8 @@ def vm_state() -> dict:
                 "owners": ["unknown (ssh failed)"]}
     lines = said.splitlines()
     settings = []
+    if CONTAINER_UNREAD in lines[1:]:
+        settings.append(f"unknown (the {CONTAINER} container's environment was not read)")
     for line in lines[1:]:
         matched = SETTING_LINE.match(line)
         if matched and matched["key"] in SETTINGS:

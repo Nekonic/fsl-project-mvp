@@ -7,8 +7,8 @@ import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { navigate, usePlace } from "../router";
 import { t, tFor } from "../strings";
-import { Button, ErrorNotice, Hero, Loading, PageBody, Parts, Row, Stack, Table, Text, type Column } from "../ui";
-import { endReasonText, problemOrNone } from "./roundText";
+import { Button, ErrorNotice, Hero, Loading, Notice, PageBody, Parts, Row, Stack, Table, Text, type Column } from "../ui";
+import { botFailed, endReasonText, problemOrNone } from "./roundText";
 import { wargameName } from "../wargame";
 
 type RecordLine = Schemas["RecordLine"];
@@ -111,7 +111,8 @@ export function RecordPage({ params }: PageProps) {
       <PageBody>
         {shown.error && <ErrorNotice error={shown.error} />}
         {!record && !shown.error && <Loading>{t("common.loading")}</Loading>}
-        {record?.score ? <ScoreReport score={{ pending: false, ...record.score }} /> : null}
+        {record && botFailed(record) && <Notice tone="warn">{t("result.bot_failed")}</Notice>}
+        {record?.score && !botFailed(record) ? <ScoreReport score={{ pending: false, ...record.score }} /> : null}
       </PageBody>
     </AppPage>
   );

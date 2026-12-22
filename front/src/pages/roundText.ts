@@ -36,6 +36,10 @@ export function endedReason(reason: string, endedBy: string): string {
   return reason ? tFor("end_reason", reason) : endedBy;
 }
 
+export function botFailed(line: { end_reason: string } | undefined): boolean {
+  return line?.end_reason === "bot_failed";
+}
+
 export function endReasonText(line: EndedLine): string {
   return endedReason(line.end_reason, endedByText(line));
 }

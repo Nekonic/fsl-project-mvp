@@ -52,6 +52,28 @@ def test_the_learner_sees_only_the_bot_s_korean_notes_without_markdown_and_not_i
     assert [(row["note"], row["text"]) for row in debrief.note_rows(found)] == SHOWN_NOTES
 
 
+SIGNED_OUT = "Failed to authenticate: OAuth token revoked. Please log in again or contact your administrator."
+
+
+def test_a_failed_bot_run_s_line_keeps_its_error_lines_once_each_and_a_run_that_did_not_fail_keeps_none():
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended",
+                          ended=AT + timedelta(minutes=10))
+    failed = BotRun.objects.create(player=Player.objects.create(round=found, side="attack", client="bot", step="2"),
+                                   model="claude-sonnet-5-5", status="failed", exit="error")
+    finished = BotRun.objects.create(player=Player.objects.create(round=found, side="defence", client="bot", step="2"),
+                                     model="claude-sonnet-5-5", status="finished", exit="bot_failed")
+    BotNote.objects.bulk_create([BotNote(run=run, at=AT + timedelta(seconds=n), kind=kind, text=text) for n, (run, kind, text)
+                                 in enumerate([(failed, "error", SIGNED_OUT), (failed, "refused", SIGNED_OUT),
+                                               (failed, "error", "API Error: 529 Overloaded"),
+                                               (failed, "error", SIGNED_OUT), (finished, "error", SIGNED_OUT)])])
+
+    lines = {line["side"]: line for line in debrief.bot_lines(found)}
+
+    assert lines["attack"]["errors"] == [SIGNED_OUT, "API Error: 529 Overloaded"], (
+        "run 188's 61 failed turns left no line in round 2007's record")
+    assert "errors" not in lines["defence"]
+
+
 def test_an_origin_spend_is_placed_at_the_refusal_that_spent_it_not_when_the_log_was_read():
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     refused = AT + timedelta(seconds=31, milliseconds=107)

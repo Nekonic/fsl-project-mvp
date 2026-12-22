@@ -21,9 +21,11 @@ from training.round import player_tokens
 
 QUEUED, RUNNING, FINISHED, FAILED = "queued", "running", "finished", "failed"
 OVER = (FINISHED, FAILED)
+ERROR_NOTE = "error"
 ROUND_ENDED = "round_ended"
 ROUND_END_EXITS = (ROUND_ENDED, *END_REASONS)
 FAILED_EXITS = frozenset({"launcher_restarted", "crashed", "error", "timed_out"})
+ROUND_FAILING_EXITS = FAILED_EXITS - {"timed_out"}
 NOTE_TEXT_MAX = 2000
 EARLY_END_GRACE_S = 60
 CLOSING_WAIT = timedelta(seconds=660)
@@ -171,10 +173,14 @@ def end_with_round(found: Round, at: datetime) -> None:
          found.end_reason or ROUND_ENDED, at, FINISHED, revoke=False)
 
 
+def fail_running(at: datetime | None = None) -> None:
+    stop(BotRun.objects.filter(status=RUNNING).select_related("player"), "launcher_restarted", at or timezone.now())
+
+
 def claim(restarted: bool = False, launcher: Mapping | None = None) -> Claimed | None:
     at = timezone.now()
     if restarted:
-        stop(BotRun.objects.filter(status=RUNNING).select_related("player"), "launcher_restarted", at)
+        fail_running(at)
     stop(BotRun.objects.filter(status=QUEUED, player__round__phase=Phase.ENDED.value).select_related("player"),
          ROUND_ENDED, at, FINISHED)
     for run in BotRun.objects.filter(status=QUEUED, player__round__phase=Phase.RUNNING.value).order_by("queued", "id"):

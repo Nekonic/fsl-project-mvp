@@ -79,9 +79,12 @@ SAFEGUARD_NOTICE = "safeguards stopped"
 SYNTHETIC_MODEL = "<synthetic>"
 API_ERROR = "API Error"
 RESTARTS_MAX = 3
+FAILED_TURNS_MAX = 3
+SIGNED_OUT = re.compile(r"authenticat|oauth token|\b401\b|api key", re.IGNORECASE)
 TIMED_OUT = "timed_out"
 CRASHED = "crashed"
 FAILED_RUN = "error"
+REFUSED_RUN = "refused"
 OUT_OF_TURNS = "error_max_turns"
 OUT_OF_BUDGET = "error_max_budget_usd"
 WATCHED_SIDES = frozenset({"defence"})
@@ -170,6 +173,7 @@ class Transcript:
     poisoned: bool = False
     cost_before: float = 0.0
     session_cost: float = 0.0
+    failed_turns: int = 0
     lock: threading.Lock = field(default_factory=threading.Lock)
 
     def note(self, kind: str, text: str) -> None:
@@ -228,6 +232,16 @@ class Transcript:
             if event.get("is_error"):
                 log(masked(f"failed {subtype}: {failure_cause(event)}", self.hidden)[:NOTE_TEXT_MAX])
 
+    def failed_turn(self) -> bool:
+        result = self.result or {}
+        if not result.get("is_error") or result.get("subtype") in (OUT_OF_TURNS, OUT_OF_BUDGET) or self.poisoned:
+            self.failed_turns = 0
+            return False
+        cause = failure_cause(result)
+        self.failed_turns += 1
+        self.note("error", cause)
+        return bool(SIGNED_OUT.search(cause)) or self.failed_turns >= FAILED_TURNS_MAX
+
     def denial_to_answer(self) -> bool:
         unanswered, self.denial_unanswered = self.denial_unanswered, False
         return unanswered
@@ -260,6 +274,8 @@ class Transcript:
             exit_reason = TIMED_OUT
         elif self.ended_by:
             exit_reason = self.ended_by
+        elif self.poisoned:
+            exit_reason = REFUSED_RUN
         elif result.get("is_error") and result.get("subtype") not in (OUT_OF_TURNS, OUT_OF_BUDGET):
             exit_reason = FAILED_RUN
         else:
@@ -629,6 +645,10 @@ def followed(event: Mapping, transcript: Transcript, claimed: Mapping, watch: Wa
     spent = transcript.spent(int(claimed["max_turns"]), float(claimed["budget_usd"]))
     if spent and not watch.closed:
         transcript.ended_by = spent
+        watch.stop()
+    elif not watch.closed and transcript.failed_turn():
+        log(f"run {claimed['run']}: the bot's turns fail ({transcript.failed_turns} in a row); stopping it as failed")
+        transcript.ended_by = FAILED_RUN
         watch.stop()
     else:
         watch.turn_ended()

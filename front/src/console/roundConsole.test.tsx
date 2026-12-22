@@ -10,7 +10,7 @@ import { forgetServerClock } from "../api/serverClock";
 import { forgetRounds, rememberedEndReason, rememberLootTaken, rememberMatchup, rememberRound, rememberRoundLine } from "../roundMemory";
 import { useResource } from "../api/hooks";
 import { useEndReasonHeard } from "./roundOver";
-import { RoundHeader } from "./RoundHeader";
+import { endFact, RoundHeader } from "./RoundHeader";
 
 afterEach(() => {
   cleanup();
@@ -417,5 +417,12 @@ describe("round header after the time runs out", () => {
     render(<RoundHeader round={53} side="defence" />);
     await waitFor(() => expect(screen.getByText(t("round.see_result"))).toBeTruthy());
     expect(screen.queryByText(t("round.forfeit"))).toBeNull();
+  });
+});
+
+describe("the round header of a round whose opponent Agent stopped", () => {
+  it("says the opponent Agent stopped, in Korean and not as the code", () => {
+    expect(endFact("bot_failed")).toEqual([{ label: "", value: t("end_reason.bot_failed") }]);
+    expect(t("end_reason.bot_failed")).not.toContain("bot_failed");
   });
 });

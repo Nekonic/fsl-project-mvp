@@ -1033,6 +1033,93 @@ def test_a_failed_run_with_no_result_text_logs_its_subtype_and_masked_errors(cap
     assert "failed error_during_execution: API Error: 401 token [hidden] rejected" in logged and TOKEN not in logged
 
 
+SIGNED_OUT = "Failed to authenticate: OAuth token revoked. Please log in again or contact your administrator."
+
+
+def failed_result(text):
+    return {"type": "result", "subtype": "success", "is_error": True, "num_turns": 1, "total_cost_usd": 0,
+            "result": text}
+
+
+def playing_attack():
+    closed = []
+    watching = watch.EndWatch(lambda operation, params: {"phase": "running"}, lambda text: None,
+                              lambda: closed.append(True), "running")
+    return watching, closed
+
+
+def turned(transcript, watching, events):
+    for event in events if isinstance(events, tuple) else (events,):
+        transcript.take(event)
+    launcher.followed(events[-1] if isinstance(events, tuple) else events, transcript, claimed_run("attack"), watching)
+
+
+def kinds_and_texts(transcript):
+    return [(note["kind"], note["text"]) for note in transcript.taken()]
+
+
+def test_a_turn_that_fails_to_authenticate_stops_the_run_at_once_as_an_error_with_its_cause_in_the_notes():
+    watching, closed = playing_attack()
+    transcript = launcher.Transcript(hidden=(TOKEN,))
+
+    turned(transcript, watching, failed_result(f"{SIGNED_OUT} {TOKEN}"))
+
+    assert watching.closed and closed == [True], (
+        "run 188 failed 61 turns on a revoked token while round 2007 ran on for 30 minutes")
+    assert transcript.finish(0, False)["exit"] == "error"
+    assert kinds_and_texts(transcript) == [("error", f"{SIGNED_OUT} [hidden]")]
+
+
+def test_three_failed_turns_in_a_row_stop_the_run_and_a_turn_that_worked_starts_the_count_again():
+    watching, closed = playing_attack()
+    transcript = launcher.Transcript(hidden=())
+    overloaded = failed_result("API Error: 529 Overloaded")
+
+    for event in (overloaded, overloaded, result_of("Looking at the login form."), overloaded, overloaded):
+        turned(transcript, watching, event)
+    assert not watching.closed and transcript.ended_by is None, "one passing API error must not end a working round"
+
+    turned(transcript, watching, overloaded)
+
+    assert watching.closed and transcript.finish(0, False)["exit"] == "error"
+    assert [kind for kind, _ in kinds_and_texts(transcript)] == ["error"] * 5
+
+
+def test_turns_a_safeguard_stopped_are_refusals_and_never_stop_the_run_as_failed():
+    watching, closed = playing_attack()
+    transcript = launcher.Transcript(hidden=())
+
+    for _ in range(3):
+        turned(transcript, watching, SAFEGUARD_STOP)
+
+    assert not watching.closed and transcript.ended_by is None
+    assert "error" not in [kind for kind, _ in kinds_and_texts(transcript)]
+
+
+def test_a_run_whose_last_session_a_safeguard_stopped_finishes_as_refused_and_not_as_a_failed_run():
+    watching, closed = playing_attack()
+    transcript = launcher.Transcript(hidden=())
+    for restart in range(launcher.RESTARTS_MAX + 1):
+        if restart:
+            transcript.new_session()
+        turned(transcript, watching, SAFEGUARD_STOP)
+
+    finished = transcript.finish(0, False)
+
+    assert finished["exit"] == "refused", "a bot refused in every session leaves its round running to its end"
+    assert finished["refusals"] == launcher.RESTARTS_MAX + 1
+
+
+def test_a_failed_turn_after_the_round_ended_notes_nothing_and_leaves_the_run_s_exit_to_the_round():
+    watching, closed = playing_attack()
+    watching.stop()
+    transcript = launcher.Transcript(hidden=())
+
+    turned(transcript, watching, failed_result(SIGNED_OUT))
+
+    assert transcript.ended_by is None and transcript.taken() == []
+
+
 def test_a_permission_denial_goes_to_the_launcher_log_and_not_to_the_run_s_notes(capsys):
     transcript = launcher.Transcript(hidden=())
 

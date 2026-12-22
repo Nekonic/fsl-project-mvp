@@ -215,6 +215,14 @@ def test_a_backlog_item_without_a_quoted_user_deferral_is_listed():
     assert len(items) == 4
 
 
+def test_the_state_file_s_backlog_holds_no_standing_pointer_that_refuses_every_tag():
+    items = release.backlog_items(release.at("", release.STATE))
+
+    assert [item for item in items if "`release` skill" in item] == [], (
+        "the pointer to the release skill sat under Next steps, so the gate counted it as open work and "
+        "refused every tag")
+
+
 def test_a_release_record_names_its_tag_its_commit_and_every_step():
     commit = "a" * 40
     record = f"tag: v1.2.3\ncommit: {commit}\n" + "".join(f"- [x] {step}: done\n" for step in release.STEPS)
@@ -357,6 +365,41 @@ def test_facts_tells_a_running_acceptance_from_a_stale_lock(tmp_path):
 
 def test_facts_never_reads_a_setting_it_does_not_name():
     assert facts.SETTING_LINE.match("/opt/cr/openstack.env:CR_STORE_PASSWORD=x")["key"] not in facts.SETTINGS
+
+
+def vm_answering(tmp_path, monkeypatch, sudo):
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for name, script in {"git": "echo 'abc1234 deployed'\n", "sudo": sudo}.items():
+        (tools / name).write_text("#!/bin/sh\n" + script)
+        (tools / name).chmod(0o755)
+
+    def ran(argv, cwd=facts.ROOT):
+        assert argv[0] == "ssh"
+        done = subprocess.run(["sh", "-c", argv[-1]], capture_output=True, text=True,
+                              env={**os.environ, "PATH": f"{tools}:{os.environ['PATH']}"})
+        return done.returncode, (done.stdout or done.stderr).strip()
+
+    monkeypatch.setattr(facts, "run", ran)
+    return facts.vm_state()
+
+
+CONTAINER_ENV = ('case "$*" in *"docker inspect"*cr-platform*) '
+                 'printf "PATH=/usr/bin\\nCR_READ_IN_BACKGROUND=1\\nCR_STORE_PASSWORD=x\\n" ;; *) exit 1 ;; esac\n')
+
+
+def test_facts_reads_the_settings_from_the_running_platform_container_where_compose_sets_them(tmp_path, monkeypatch):
+    state = vm_answering(tmp_path, monkeypatch, CONTAINER_ENV)
+
+    assert state["commit"] == "abc1234 deployed"
+    assert state["settings"] == ["CR_READ_IN_BACKGROUND=1 (cr-platform)"], (
+        "compose.yaml sets CR_READ_IN_BACKGROUND in the container's environment, and facts read only the env files")
+
+
+def test_facts_says_the_settings_are_unknown_when_the_platform_container_cannot_be_read(tmp_path, monkeypatch):
+    state = vm_answering(tmp_path, monkeypatch, "exit 1\n")
+
+    assert state["settings"] == ["unknown (the cr-platform container's environment was not read)"]
 
 
 def test_more_than_three_questions_at_once_are_sent_back():

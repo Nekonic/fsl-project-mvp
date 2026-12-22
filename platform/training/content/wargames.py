@@ -99,6 +99,13 @@ def ready_counts() -> dict[str, int]:
     return {wargame_id: counts[wargame_id] for wargame_id in in_number_order(counts)}
 
 
+def first_to_pass(version_id: int) -> str:
+    version = WargameVersion.objects.filter(pk=version_id).first()
+    if version is None or WargameVersion.objects.filter(wargame_id=version.wargame_id, check_state=PASSED).exists():
+        return ""
+    return version.wargame_id
+
+
 def kept_ready(leaving: str = "") -> int:
     return sum(count for wargame_id, count in ready_counts().items() if wargame_id != leaving)
 
