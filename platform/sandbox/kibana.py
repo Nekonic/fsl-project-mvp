@@ -74,10 +74,12 @@ DISCOVER_READS = {
         "api/content_management/rpc/get", "api/content_management/rpc/search", "api/content_management/rpc/mSearch",
     }),
 }
-SAVED_QUERIES_COUNTED = ("GET", "internal/saved_query/_count")
-NO_SAVED_QUERIES = b"0"
-USER_PROFILE_READ = ("GET", "internal/security/user_profile")
-NO_USER_PROFILE = json.dumps({"uid": "", "enabled": False, "user": {"username": ""}, "data": {}, "labels": {}}).encode()
+EMPTY_READS = {
+    "internal/saved_query/_count": b"0",
+    "internal/security/user_profile": json.dumps({"uid": "", "enabled": False, "user": {"username": ""}, "data": {},
+                                                  "labels": {}}).encode(),
+    "api/alerting/rule_types": b"[]",
+}
 INDEX_RESOLVED = re.compile(r"internal/index-pattern-management/resolve_index/[A-Za-z0-9_*-]+")
 NO_INDEX_RESOLVED = json.dumps({"indices": [], "aliases": [], "data_streams": []}).encode()
 INDEX_PROBE_KEYS = frozenset({"index", "body", "ignore_unavailable", "expand_wildcards"})
@@ -572,10 +574,8 @@ def empty_answer(method, uri, body):
     asked = GATED.fullmatch(uri.partition("?")[0])
     if not asked:
         return None
-    if (method, asked["route"]) == SAVED_QUERIES_COUNTED and not body:
-        return NO_SAVED_QUERIES
-    if (method, asked["route"]) == USER_PROFILE_READ and not body:
-        return NO_USER_PROFILE
+    if method == "GET" and asked["route"] in EMPTY_READS and not body:
+        return EMPTY_READS[asked["route"]]
     if method == "GET" and INDEX_RESOLVED.fullmatch(asked["route"]) and not body:
         return NO_INDEX_RESOLVED
     search = SEARCH.fullmatch(asked["route"])

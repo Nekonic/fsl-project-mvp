@@ -159,6 +159,15 @@ def test_kibana_s_user_profile_and_index_resolve_reads_are_answered_empty_withou
     assert forwarded == []
 
 
+def test_kibana_s_rule_types_read_is_answered_with_none_so_no_unable_to_load_toast_opens(as_defender, forwarded):
+    read = gated(as_defender, f"/kibana/s/{OWN_SPACE}/api/alerting/rule_types", method="get")
+    made = gated(as_defender, f"/kibana/s/{OWN_SPACE}/api/alerting/rule", body={"rule_type_id": ".es-query"})
+
+    assert (read.status_code, read.json()) == (200, [])
+    assert made.status_code == 403
+    assert forwarded == []
+
+
 def test_an_index_probe_that_also_reads_documents_is_still_refused(as_defender, forwarded):
     reading = json.loads(json.dumps(INDEX_PROBE))
     reading["params"]["body"]["size"] = 10
