@@ -3,11 +3,11 @@ import shutil
 from pathlib import Path
 
 import pytest
+from rest_framework.test import APIClient
 
 from cr.config import RANGE_TEMPLATE
 
 REPO = Path(__file__).resolve().parents[4]
-IMAGE = "5323c2dc-dae9-4278-8110-af3c6d99d919"
 
 
 def copied_source(into: Path) -> Path:
@@ -21,7 +21,7 @@ def example(wargame: str) -> dict:
 
 
 @pytest.fixture
-def source(tmp_path, settings):
-    made = copied_source(tmp_path / "source")
-    settings.CR_SOURCE = made
+def reader(learner):
+    made = APIClient(REMOTE_ADDR="203.0.113.8")
+    made.force_authenticate(learner)
     return made

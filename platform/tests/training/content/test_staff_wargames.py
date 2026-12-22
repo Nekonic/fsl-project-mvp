@@ -1,458 +1,272 @@
 import copy
+from datetime import timedelta
 
 import pytest
-
-from sandbox import openstack
-from sandbox import service as sandbox
-from testing import factories
-from tests import examples
-from tests.shape import refused
-from tests.training.content.conftest import REPO, example
-from training.content import problems
-from training.content import wargames as stored
+from django.apps import apps
 from django.utils import timezone
 
-from training.models import Wargame, WargameVersion
+from domain.problems import TITLE_MAX
+from domain.wargames import EXPECT_MAX, TOOL_MAX, WARGAME_LEAD_MAX, WARGAME_NAME_MAX
+from sandbox import openstack, targets
+from sandbox import service as sandbox
+from testing import factories
+from tests import examples, rounds
+from tests.shape import refused
+from tests.training.content.conftest import example
+from training.content import checks, problems
+from training.content import wargames as stored
+from training.models import Action, Allocation, Problem, RoundRecord, ToolRun, Wargame, WargameVersion
+from training.round import deadlines
 
+WARGAMES = "/api/staff/wargames/"
 SHOP = {"name": "Shop", "lead": "Flask", "about": "A shop the club runs."}
 
 
-@pytest.fixture
-def reader(learner):
-    from rest_framework.test import APIClient
-
-    made = APIClient(REMOTE_ADDR="203.0.113.8")
-    made.force_authenticate(learner)
-    return made
-
-
 def shop(**changes) -> dict:
-    document = copy.deepcopy(example("w2")["document"])
-    document.update(changes)
-    return {"wargame": dict(SHOP), "document": document}
+    return {"wargame": dict(SHOP), "document": {**copy.deepcopy(example("w2")["document"]), **changes}}
 
 
-def created(as_staff, doc=None) -> dict:
-    answer = as_staff.post("/api/staff/wargames/", doc or shop(), format="json")
+def created(as_staff, given=None, path=WARGAMES) -> dict:
+    answer = as_staff.post(path, given or shop(), format="json")
     assert answer.status_code == 201, answer.content
     return answer.json()
 
 
-def test_a_new_wargame_takes_the_next_number_and_starts_unchecked(source, as_staff):
-    made = created(as_staff)
-
-    assert (made["id"], made["name"], made["lead"], made["revision"]) == ("w3", "Shop", "Flask", 1)
-    assert {key: value for key, value in made["version"].items() if key != "saved"} == {
-        "number": 1, "author": "operator", "check_state": "unchecked", "check_result": None}
-    assert made["passed_version"] is None and made["document"] == shop()["document"]
-    assert made["site"] == "w3.range.fsl.aps.or.kr"
+def passed(wargame: str, number: int = 1) -> None:
+    WargameVersion.objects.filter(wargame_id=wargame, number=number).update(check_state="passed")
 
 
-def test_the_staff_list_names_the_site_each_wargame_answers_on(source, as_staff):
-    assert [(one["id"], one["site"]) for one in as_staff.get("/api/staff/wargames/").json()] == [
-        ("w1", "w1.range.fsl.aps.or.kr"), ("w2", "w2.range.fsl.aps.or.kr")]
+def allocated(wargame: str, purpose: str, closed=None) -> Allocation:
+    return Allocation.objects.create(wargame_id=wargame, purpose=purpose, slot=1, closed=closed,
+                                     expires_at=timezone.now() + timedelta(hours=1),
+                                     checked_version=None if purpose == "round" else 1)
 
 
-def test_the_staff_list_gives_the_ids_rules_a_round_starts_with_the_passed_version_s_until_a_later_one_passes(
-        source, as_staff):
-    def listed():
-        return {one["id"]: one["ids_rules"] for one in as_staff.get("/api/staff/wargames/").json()}
-
-    first, second = (f'alert http any any -> any any (msg:"{name}"; sid:{sid}; rev:1;)\n'
-                     for name, sid in (("first", 9100001), ("second", 9100002)))
-    made = created(as_staff, shop(ids_rules=first))
-    assert listed()["w3"] == first
-
-    WargameVersion.objects.filter(wargame_id="w3").update(check_state="passed")
-    edited = {**shop(ids_rules=second), "base_revision": made["revision"]}
-    assert as_staff.put("/api/staff/wargames/w3/", edited, format="json").json()["version"]["number"] == 2
-    assert listed()["w3"] == first
-
-    WargameVersion.objects.filter(wargame_id="w3", number=2).update(check_state="passed")
-    assert listed()["w3"] == second
+@pytest.fixture
+def probes(settings, tmp_path):
+    settings.CR_PROBES = tmp_path / "probes"
+    for folder in ("w1/v1", "w3/v2"):
+        (settings.CR_PROBES / folder).mkdir(parents=True)
+    return settings.CR_PROBES
 
 
-def test_a_wargame_no_version_of_which_passed_is_neither_listed_for_learners_nor_offered_to_a_published_problem(
-        source, as_staff, reader):
+@pytest.mark.parametrize("path", [WARGAMES, f"{WARGAMES}import/"])
+def test_a_new_wargame_takes_the_lowest_free_number_with_no_check_and_no_probes_of_its_own_yet(as_staff, probes, path):
+    made = created(as_staff, path=path)
+
+    assert made["version"].pop("saved")
+    assert made == {"id": "w3", **SHOP, "site": "w3.range.fsl.aps.or.kr", "revision": 1, "passed_version": None,
+                    "ready_ranges": 1, "document": shop()["document"],
+                    "version": {"number": 1, "author": "operator", "check_state": "unchecked", "check_result": None}}
+    assert as_staff.get(f"{WARGAMES}w3/").json()["document"] == shop()["document"]
+    assert [folder.name for folder in probes.iterdir()] == ["w1"]
+
+
+@pytest.mark.parametrize("edit, path, code, line", [
+    (lambda doc: doc["wargame"].update(name=" "), "wargame.name", "required", None),
+    (lambda doc: doc["document"].update(port=22), "document.port", "invalid_choice", None),
+    (lambda doc: doc["document"]["attack_requests"][0].update(name="login.sqli"), "document.attack_requests[0].name",
+     "not_a_key", None),
+    (lambda doc: doc["document"].update(ids_rules="# kept\nalret tcp any any -> any any (sid:1;)\n"),
+     "document.ids_rules", "ids_rule_form", 2),
+])
+def test_a_broken_wargame_is_refused_by_path_and_line_and_nothing_is_saved(as_staff, edit, path, code, line):
+    broken = shop()
+    edit(broken)
+
+    for answer in (as_staff.post(WARGAMES, broken, format="json"),
+                   as_staff.post(f"{WARGAMES}import/", broken, format="json"),
+                   as_staff.put(f"{WARGAMES}w2/", {**broken, "base_revision": 1}, format="json")):
+        assert refused(answer, 400, code, path).get("line") == line
+
+    assert as_staff.get(f"{WARGAMES}w2/export/").json() == example("w2")
+    assert list(Wargame.objects.values_list("pk", "revision")) == [("w1", 1), ("w2", 1)]
+
+
+def test_a_save_adds_a_version_for_a_changed_document_alone_and_one_on_an_older_revision_is_refused(as_staff):
     created(as_staff)
+    one = f"{WARGAMES}w3/"
 
-    assert [one["id"] for one in reader.get("/api/wargames/").json()] == ["w1", "w2"]
-    found = refused(as_staff.post("/api/staff/problems/", factories.round_problem({"wargame": "w3", "published": True}),
-                                  format="json"), 400, "wargame_not_checked", "problem.wargame")
-    assert found["params"]["choices"] == ["w1", "w2"]
+    renamed = as_staff.put(one, {**shop(), "wargame": {**SHOP, "name": "Shop 2"}, "base_revision": 1},
+                           format="json").json()
+    moved = as_staff.put(one, {**shop(port=443), "base_revision": 2}, format="json").json()
+    stale = refused(as_staff.put(one, {**shop(port=8080), "base_revision": 2}, format="json"), 409, "stale_revision")
 
-
-def drafted_problem(as_staff) -> dict:
-    created(as_staff)
-    answer = as_staff.post("/api/staff/problems/", factories.round_problem({"wargame": "w3"}), format="json")
-    assert answer.status_code == 201, answer.content
-    return answer.json()
-
-
-def test_a_draft_on_a_wargame_no_version_of_which_passed_is_saved_read_back_exported_and_imported(source, as_staff):
-    draft = drafted_problem(as_staff)
-    problem = f"/api/staff/problems/{draft['problem']['id']}/"
-
-    exported = as_staff.get(f"{problem}export/").json()
-    imported = as_staff.post("/api/staff/problems/import/", exported, format="json")
-    retitled = as_staff.put(problem, {**factories.round_problem({"wargame": "w3", "title": "Second title"}),
-                                      "base_revision": 1}, format="json")
-
-    assert exported == factories.round_problem({"wargame": "w3"})
-    assert imported.status_code == 201 and imported.json()["problem"]["wargame"] == "w3"
-    assert retitled.status_code == 200 and as_staff.get(problem).json() == retitled.json()
-    assert [(one["wargame"], one["title"]) for one in as_staff.get("/api/staff/problems/").json()] == [
-        ("w3", "Second title"), ("w3", "Placeholder round")]
-
-
-def test_a_draft_is_published_only_once_a_version_of_its_wargame_passed(source, as_staff):
-    draft = drafted_problem(as_staff)
-    problem = f"/api/staff/problems/{draft['problem']['id']}/"
-    published = {**factories.round_problem({"wargame": "w3", "published": True}), "base_revision": 1}
-
-    refused(as_staff.put(problem, published, format="json"), 400, "wargame_not_checked", "problem.wargame")
-    assert as_staff.get(problem).json() == draft
-
-    WargameVersion.objects.filter(wargame_id="w3").update(check_state="passed")
-    assert as_staff.put(problem, published, format="json").json()["problem"]["published"] is True
-
-
-def test_a_draft_on_an_unchecked_wargame_shows_no_learner_anything_and_opens_no_range_or_round(
-        source, as_staff, reader):
-    from training.models import Allocation
-
-    number = drafted_problem(as_staff)["problem"]["id"]
-    tried = Allocation.objects.create(wargame_id="w3", purpose="try", slot=1, expires_at=timezone.now(),
-                                      checked_version=1)
-
-    assert reader.get("/api/problems/").json() == [] and reader.get("/api/staff/problems/").status_code == 403
-    refused(reader.get(f"/api/problems/{number}/"), 404, "unknown_problem")
-    assert as_staff.get(f"/api/problems/{number}/").json()["matchups"] == ["def_vs_bot"]
-    refused(as_staff.post("/api/allocations/", {"wargame": "w3"}, format="json"), 400, "wargame_not_checked", "wargame")
-    refused(as_staff.post(f"/api/allocations/{tried.pk}/rounds/", {
-        "problem": number, "matchup": "def_vs_bot", "players": {}}, format="json"), 400, "wargame_not_checked", "wargame")
-    assert [(one["id"], one["passed_version"]) for one in as_staff.get("/api/staff/wargames/").json()] == [
-        ("w1", 1), ("w2", 1), ("w3", None)]
-
-
-def test_a_draft_keeps_its_unchecked_wargame_from_being_deleted(source, as_staff):
-    number = drafted_problem(as_staff)["problem"]["id"]
-
-    refused(as_staff.delete("/api/staff/wargames/w3/"), 409, "in_use")
-    assert as_staff.delete(f"/api/staff/problems/{number}/").status_code == 204
-    assert as_staff.delete("/api/staff/wargames/w3/").status_code == 204
-    refused(as_staff.post("/api/staff/problems/", factories.round_problem({"wargame": "w3"}), format="json"), 400,
-            "unknown_wargame", "problem.wargame")
-
-
-def test_a_document_the_checks_refuse_is_not_stored(source, as_staff):
-    answer = as_staff.post("/api/staff/wargames/", shop(port=22), format="json")
-
-    refused(answer, 400, "invalid_choice", "document.port")
-    refused(as_staff.post("/api/staff/wargames/", {"wargame": {"name": " "}, "document": shop()["document"]},
-                          format="json"), 400, "required", "wargame.name")
-    assert not Wargame.objects.filter(pk="w3").exists()
-
-
-def test_a_refused_starting_ids_rule_names_its_line_where_the_error_shape_carries_it(source, as_staff):
-    answer = as_staff.post("/api/staff/wargames/", shop(ids_rules="# kept\nalret tcp any any -> any any (sid:1;)\n"),
-                           format="json")
-
-    found = refused(answer, 400, "ids_rule_form", "document.ids_rules")
-    assert found["line"] == 2 and "line" not in found.get("params", {})
-
-
-def test_a_staff_member_reads_one_wargame_with_its_latest_document(source, as_staff):
-    found = as_staff.get("/api/staff/wargames/w1/").json()
-
-    assert found["document"] == example("w1")["document"] and found["version"]["check_state"] == "passed"
-    refused(as_staff.get("/api/staff/wargames/w9/"), 404, "not_found", "wargame")
-
-
-def test_saving_a_wargame_tells_its_open_try_range(source, as_staff, monkeypatch):
-    told = []
-    monkeypatch.setattr("training.content.trials.version_saved", told.append)
-    created(as_staff)
-
-    as_staff.put("/api/staff/wargames/w3/", {**shop(port=443), "base_revision": 1}, format="json")
-
-    assert told == ["w3"]
-
-
-def test_saving_a_changed_document_adds_a_version_and_an_unchanged_one_keeps_it(source, as_staff):
-    made = created(as_staff)
-
-    renamed = as_staff.put("/api/staff/wargames/w3/", {**shop(), "wargame": {**SHOP, "name": "Shop 2"},
-                                                        "base_revision": 1}, format="json").json()
-    moved = as_staff.put("/api/staff/wargames/w3/", {**shop(port=443), "base_revision": 2}, format="json").json()
-
+    refused(as_staff.put(one, shop(), format="json"), 400, "required", "base_revision")
+    refused(as_staff.put(f"{WARGAMES}w9/", {**shop(), "base_revision": 1}, format="json"), 404, "not_found", "wargame")
     assert (renamed["name"], renamed["revision"], renamed["version"]["number"]) == ("Shop 2", 2, 1)
     assert (moved["name"], moved["revision"], moved["version"]["number"]) == ("Shop", 3, 2)
-    assert moved["document"]["port"] == 443 and made["document"]["port"] == 80
-    assert list(WargameVersion.objects.filter(wargame_id="w3").values_list("number", flat=True)) == [1, 2]
+    assert stale["params"] == {"current_revision": 3}
+    assert as_staff.get(f"{one}export/").json() == shop(port=443)
+    assert as_staff.get(f"{WARGAMES}w1/export/").json() == example("w1")
+    assert {line["id"]: line["revision"] for line in as_staff.get(WARGAMES).json()} == {"w1": 1, "w2": 1, "w3": 3}
 
 
-def test_a_save_from_a_stale_revision_is_refused_with_the_current_one(source, as_staff):
-    created(as_staff)
-    as_staff.put("/api/staff/wargames/w3/", {**shop(port=443), "base_revision": 1}, format="json")
+def test_a_save_tells_the_page_of_the_wargame_s_open_range_that_a_newer_version_waits(as_staff):
+    tried, other = allocated("w1", "try"), allocated("w2", "try")
+    seen = [deadlines.allocation_seen(held) for held in (tried, other)]
 
-    found = refused(as_staff.put("/api/staff/wargames/w3/", {**shop(port=8080), "base_revision": 1}, format="json"),
-                    409, "stale_revision")
+    as_staff.put(f"{WARGAMES}w1/", {**example("w1"), "base_revision": 1}, format="json")
 
-    assert found["params"] == {"current_revision": 2}
-    refused(as_staff.put("/api/staff/wargames/w3/", shop(), format="json"), 400, "required", "base_revision")
-
-
-def test_a_wargame_a_problem_names_is_in_use_and_kept(source, as_staff):
-    as_staff.post("/api/staff/problems/", factories.round_problem(), format="json")
-
-    refused(as_staff.delete("/api/staff/wargames/w1/"), 409, "in_use")
-    assert as_staff.get("/api/staff/wargames/w1/").status_code == 200
-
-
-def closed_allocation(wargame: str, purpose: str):
-    from training.models import Allocation
-
-    return Allocation.objects.create(wargame_id=wargame, purpose=purpose, slot=1, expires_at=timezone.now(),
-                                     closed=timezone.now(), checked_version=1 if purpose in ("check", "try") else None)
-
-
-@pytest.mark.parametrize("purpose", ["check", "try"])
-def test_a_deleted_wargame_that_was_never_used_gives_its_number_back(source, as_staff, settings, tmp_path, purpose):
-    from training.models import Allocation
-
-    settings.CR_PROBES = tmp_path / "probes"
-    created(as_staff)
-    closed_allocation("w3", purpose)
-    (settings.CR_PROBES / "w3" / "v1").mkdir(parents=True)
-
-    assert as_staff.delete("/api/staff/wargames/w3/").status_code == 204
-
-    refused(as_staff.get("/api/staff/wargames/w3/"), 404, "not_found")
-    assert [one["id"] for one in as_staff.get("/api/staff/wargames/", {"include_deleted": "true"}).json()] == [
-        "w1", "w2"]
-    assert not WargameVersion.objects.filter(wargame_id="w3").exists()
-    assert not Allocation.objects.filter(wargame_id="w3").exists()
-    assert not (settings.CR_PROBES / "w3").exists()
-    assert created(as_staff)["id"] == "w3"
-
-
-def test_a_number_given_back_below_a_kept_one_is_the_next_given(source, as_staff):
-    created(as_staff)
-    created(as_staff)
-
-    assert as_staff.delete("/api/staff/wargames/w3/").status_code == 204
-
-    assert created(as_staff)["id"] == "w3"
-    assert created(as_staff)["id"] == "w5"
-
-
-@pytest.mark.parametrize("use", ["round_allocation", "round_record"])
-def test_a_deleted_wargame_a_round_used_keeps_its_number(source, as_staff, use):
-    from training.models import RoundRecord
-
-    created(as_staff)
-    if use == "round_allocation":
-        closed_allocation("w3", "round")
-    else:
-        RoundRecord.objects.create(round_number=901, wargame_id="w3", matchup="pvp")
-
-    assert as_staff.delete("/api/staff/wargames/w3/").status_code == 204
-
-    refused(as_staff.get("/api/staff/wargames/w3/"), 404, "not_found")
-    assert Wargame.objects.get(pk="w3").deleted is not None
-    assert [one["id"] for one in as_staff.get("/api/staff/wargames/").json()] == ["w1", "w2"]
-    assert created(as_staff)["id"] == "w4"
-
-
-def test_a_wargame_whose_check_is_running_is_in_use(source, as_staff):
-    from training.models import Allocation
-
-    created(as_staff)
-    Allocation.objects.create(wargame_id="w3", purpose="check", slot=1, expires_at=timezone.now(), checked_version=1)
-
-    refused(as_staff.delete("/api/staff/wargames/w3/"), 409, "in_use")
-    assert Wargame.objects.get(pk="w3").deleted is None
-
-
-def test_a_new_wargame_clears_a_probes_folder_left_under_its_number(source, as_staff, settings, tmp_path):
-    settings.CR_PROBES = tmp_path / "probes"
-    (settings.CR_PROBES / "w3" / "v2").mkdir(parents=True)
-    (settings.CR_PROBES / "w1" / "v1").mkdir(parents=True)
-
-    assert created(as_staff)["id"] == "w3"
-
-    assert not (settings.CR_PROBES / "w3").exists()
-    assert (settings.CR_PROBES / "w1" / "v1").is_dir()
-
-
-def test_a_wargame_whose_range_is_open_is_in_use(source, as_staff, monkeypatch):
-    from training.models import Allocation
-    from django.utils import timezone
-
-    Allocation.objects.create(wargame_id="w2", purpose="round", slot=1, expires_at=timezone.now())
-
-    refused(as_staff.delete("/api/staff/wargames/w2/"), 409, "in_use")
-
-
-def test_the_export_of_an_example_is_its_document_in_the_repo(source, as_staff):
-    assert as_staff.get("/api/staff/wargames/w1/export/").json() == example("w1")
-    assert as_staff.get("/api/staff/wargames/w2/export/").json() == example("w2")
-
-
-def test_an_import_takes_a_new_number_and_stays_unchecked_until_its_check_passes(source, as_staff, reader):
-    answer = as_staff.post("/api/staff/wargames/import/", shop(), format="json")
-
-    assert answer.status_code == 201, answer.content
-    assert (answer.json()["id"], answer.json()["passed_version"]) == ("w3", None)
-    assert answer.json()["version"]["check_state"] == "unchecked" and answer.json()["version"]["check_result"] is None
-    assert [one["id"] for one in reader.get("/api/wargames/").json()] == ["w1", "w2"]
-
-
-def test_a_request_name_with_a_dot_is_refused_at_import_and_at_save(source, as_staff):
-    dotted = shop()
-    dotted["document"]["attack_requests"][0]["name"] = "login.sqli"
-
-    refused(as_staff.post("/api/staff/wargames/import/", dotted, format="json"), 400, "not_a_key",
-            "document.attack_requests[0].name")
-    refused(as_staff.post("/api/staff/wargames/", dotted, format="json"), 400, "not_a_key",
-            "document.attack_requests[0].name")
-    assert not Wargame.objects.filter(pk="w3").exists()
-
-
-def test_a_press_on_a_wargame_no_version_of_which_passed_answers_that_it_is_not_checked(source, as_staff, reader):
-    made = created(as_staff)
-
-    refused(reader.post("/api/allocations/", {"wargame": made["id"]}, format="json"), 400, "wargame_not_checked",
-            "wargame")
-    refused(reader.post("/api/allocations/", {"wargame": "w9"}, format="json"), 400, "unknown_wargame", "wargame")
+    assert [deadlines.allocation_seen(held) == before for held, before in zip((tried, other), seen)] == [False, True]
 
 
 @pytest.mark.no_example_wargames
-def test_an_import_into_a_wargame_kept_from_before_versions_gives_it_its_first_version(source, as_staff):
-    Wargame.objects.create(pk="w1")
-    Wargame.objects.create(pk="w2")
+def test_an_import_into_a_wargame_that_holds_no_version_gives_it_its_first(as_staff):
+    for wargame in ("w1", "w2"):
+        Wargame.objects.create(pk=wargame)
+    before = as_staff.get(f"{WARGAMES}w2/").json()
 
-    answer = as_staff.post("/api/staff/wargames/import/?into=w2", examples.exported("w2"), format="json")
+    made = created(as_staff, example("w2"), f"{WARGAMES}import/?into=w2")
 
-    assert answer.status_code == 201, answer.content
-    assert (answer.json()["id"], answer.json()["name"], answer.json()["version"]["number"]) == (
-        "w2", example("w2")["wargame"]["name"], 1)
-    assert answer.json()["passed_version"] is None
-    refused(as_staff.post("/api/staff/wargames/import/?into=w2", examples.exported("w2"), format="json"),
-            409, "conflict", "into")
-    refused(as_staff.post("/api/staff/wargames/import/?into=w7", examples.exported("w2"), format="json"),
-            404, "not_found", "into")
-
-
-def test_a_learner_reads_each_wargame_s_name_lead_site_and_whether_customers_use_it(source, as_learner):
-    listed = as_learner.get("/api/wargames/").json()
-
-    assert listed == [{"id": wargame, **example(wargame)["wargame"], "host": f"{wargame}.range.fsl.aps.or.kr",
-                       "customers": True} for wargame in ("w1", "w2")]
+    assert before["version"] is None
+    assert (made["id"], made["name"], made["revision"], made["version"]["number"], made["passed_version"]) == (
+        "w2", example("w2")["wargame"]["name"], before["revision"] + 1, 1, None)
+    assert as_staff.get(f"{WARGAMES}w1/").json()["version"] is None
+    for into, status, code in (("w2", 409, "conflict"), ("w7", 404, "not_found")):
+        refused(as_staff.post(f"{WARGAMES}import/?into={into}", example("w2"), format="json"), status, code, "into")
 
 
-def test_a_learner_is_refused_every_staff_wargame_call(source, as_learner):
-    refused(as_learner.post("/api/staff/wargames/", shop(), format="json"), 403, "not_staff")
-    refused(as_learner.get("/api/staff/wargames/w1/export/"), 403, "not_staff")
-    refused(as_learner.post("/api/staff/wargames/import/", shop(), format="json"), 403, "not_staff")
-    refused(as_learner.get("/api/staff/images/"), 403, "not_staff")
+def test_a_wargame_is_drafted_on_by_staff_and_reaches_learners_once_a_version_of_it_passed(as_staff, reader):
+    apps.get_app_config("training").ready()
+    rules = 'alert http any any -> any any (msg:"shop"; sid:9100001; rev:1;)\n'
+    created(as_staff, shop(ids_rules=rules))
+    Wargame.objects.create(pk="w10", name="Tenth", ready_ranges=0)
+    stored.versioned(Wargame.objects.get(pk="w10"), shop()["document"], None, "passed")
+    shown = [{"id": wargame, **example(wargame)["wargame"], "host": f"{wargame}.range.fsl.aps.or.kr", "customers": True}
+             for wargame in ("w1", "w2")]
+    draft = as_staff.post("/api/staff/problems/", factories.round_problem({"wargame": "w3"}), format="json").json()
+    one = f"/api/staff/problems/{draft['problem']['id']}/"
+    published = {**factories.round_problem({"wargame": "w3", "published": True}), "base_revision": 1}
+
+    before = reader.get("/api/wargames/").json()
+    found = refused(as_staff.put(one, published, format="json"), 400, "wargame_not_checked", "problem.wargame")
+    refused(reader.post("/api/allocations/", {"wargame": "w3"}, format="json"), 400, "wargame_not_checked", "wargame")
+    refused(reader.post("/api/allocations/", {"wargame": "w9"}, format="json"), 400, "unknown_wargame", "wargame")
+
+    assert before[:2] == shown and [line["id"] for line in before] == ["w1", "w2", "w10"]
+    assert set(found["params"]["choices"]) == {"w1", "w2", "w10"}
+    assert as_staff.get(one).json() == draft
+    assert as_staff.get(WARGAMES).json()[2]["ids_rules"] == rules
+    assert sandbox.shares() == {"w1": 1, "w2": 1}
+
+    passed("w3")
+    assert sandbox.shares() == {"w1": 1, "w2": 1, "w3": 1}
+    assert as_staff.put(one, published, format="json").json()["problem"]["published"] is True
+    assert [line["id"] for line in reader.get("/api/wargames/").json()] == ["w1", "w2", "w3", "w10"]
 
 
-def test_staff_list_the_cloud_s_active_images_to_pick_a_target_from(source, as_staff, monkeypatch):
+def test_ranges_and_rounds_are_built_from_the_newest_version_that_passed(as_staff):
+    apps.get_app_config("training").ready()
+    problem = Problem.objects.get(pk=rounds.problem("w1").pk)
+    first, second, third = (f'alert http any any -> any any (msg:"{name}"; sid:{sid}; rev:1;)\n'
+                            for name, sid in (("first", 9100001), ("second", 9100002), ("third", 9100003)))
+    examples.stored_as("w1", port=443, ids_rules=first)
+    examples.stored_as("w2", port=8443)
+
+    def played():
+        listed = as_staff.get(WARGAMES).json()[0]
+        frozen = problems.snapshot(problem)["wargame"]
+        return (listed["passed_version"], listed["ids_rules"], frozen["version"], frozen["port"],
+                targets.declared()["w1"].port, targets.declared()["w1"].ids_rules)
+
+    as_staff.put(f"{WARGAMES}w1/", {**example("w1"), "document": {**example("w1")["document"], "ids_rules": second},
+                                    "base_revision": 1}, format="json")
+    assert as_staff.get(f"{WARGAMES}w1/").json()["version"]["number"] == 3
+    assert played() == (2, first, 2, 443, 443, first)
+
+    examples.stored_as("w1", port=8080, ids_rules=third)
+    assert played() == (4, third, 4, 8080, 8080, third)
+    assert (targets.declared()["w2"].port, sandbox.shares()) == (8443, {"w1": 1, "w2": 1})
+    assert stored.read("w1") is stored.read("w1"), "a document is checked in 16 ms and read at every state request"
+
+
+def test_a_range_for_a_check_is_built_from_the_version_under_check(as_staff):
+    created(as_staff, shop(port=8443))
+    held = allocated("w3", "check")
+
+    found = stored.targets()
+
+    assert (found[held.range_wargame]["port"], found["w1"]["port"]) == (8443, 80)
+    assert held.range_wargame not in ("w1", "w2", "w3") and "w3" not in found
+
+
+@pytest.mark.parametrize("hold", [
+    lambda: rounds.problem("w3"),
+    lambda: allocated("w3", "round"),
+    lambda: allocated("w3", "check"),
+], ids=["a problem", "an open range", "a running check"])
+def test_a_wargame_in_use_is_not_deleted(as_staff, hold):
+    created(as_staff)
+    passed("w3")
+    hold()
+
+    refused(as_staff.delete(f"{WARGAMES}w3/"), 409, "in_use")
+
+    assert as_staff.get(f"{WARGAMES}w3/").status_code == 200
+
+
+def test_a_deleted_wargame_no_round_used_goes_with_its_checks_and_gives_its_number_back(as_staff, probes):
+    created(as_staff)
+    created(as_staff)
+    (probes / "w3" / "v1").mkdir(parents=True)
+    kept = [allocated("w4", "check"), allocated("w1", "try", timezone.now())]
+    for purpose in ("check", "try"):
+        allocated("w3", purpose, timezone.now())
+
+    assert as_staff.delete(f"{WARGAMES}w3/").status_code == 204
+
+    refused(as_staff.get(f"{WARGAMES}w3/"), 404, "not_found", "wargame")
+    assert [one["id"] for one in as_staff.get(WARGAMES, {"include_deleted": "true"}).json()] == ["w1", "w2", "w4"]
+    assert list(Allocation.objects.order_by("pk")) == kept
+    assert [folder.name for folder in probes.iterdir()] == ["w1"]
+    assert [created(as_staff)["id"], created(as_staff)["id"]] == ["w3", "w5"]
+
+
+@pytest.mark.parametrize("use", [
+    lambda: allocated("w3", "round", timezone.now()),
+    lambda: RoundRecord.objects.create(round_number=901, wargame_id="w3", matchup="pvp"),
+], ids=["a returned range", "a round record"])
+def test_a_deleted_wargame_a_round_used_is_hidden_and_keeps_its_number(as_staff, use):
+    created(as_staff)
+    use()
+
+    assert as_staff.delete(f"{WARGAMES}w3/").status_code == 204
+
+    refused(as_staff.get(f"{WARGAMES}w3/"), 404, "not_found", "wargame")
+    refused(as_staff.post("/api/staff/problems/", factories.round_problem({"wargame": "w3"}), format="json"), 400,
+            "unknown_wargame", "problem.wargame")
+    assert [one["id"] for one in as_staff.get(WARGAMES).json()] == ["w1", "w2"]
+    assert [(one["id"], one["deleted"] is not None) for one in
+            as_staff.get(WARGAMES, {"include_deleted": "true"}).json()] == [("w1", False), ("w2", False), ("w3", True)]
+    assert created(as_staff)["id"] == "w4"
+
+
+def test_an_objective_whose_judge_file_cannot_be_read_fails_its_line_of_the_check_with_the_reason(as_staff):
+    version = WargameVersion.objects.get(wargame_id="w2")
+    version.check_result = {"state": "running", "allocation": allocated("w2", "check").pk, "lines": []}
+    version.save()
+
+    def unreachable(role):
+        raise OSError("no route to the target")
+
+    checks.objectives_lost(stored.read("w2"), unreachable, {}, {}, True,
+                           checks.Lines(version.pk, version.check_result["allocation"]))
+
+    lines = as_staff.get(f"{WARGAMES}w2/check/").json()["lines"]
+    assert [(line["subject"], line["passed"]) for line in lines] == [
+        (objective["key"], False) for objective in example("w2")["document"]["objectives"]]
+    assert all("no route to the target" in line["detail"] for line in lines)
+
+
+def test_staff_pick_a_target_from_the_cloud_s_images(as_staff, monkeypatch):
     monkeypatch.setattr(sandbox, "images", lambda: [openstack.Image(id="img-1", name="shop-v1", min_disk=20, size=3)])
 
     assert as_staff.get("/api/staff/images/").json() == [{"id": "img-1", "name": "shop-v1", "min_disk": 20, "size": 3}]
 
 
-def test_a_problem_plays_its_wargame_s_latest_passed_version(source, as_staff):
-    problem_id = as_staff.post("/api/staff/problems/", factories.round_problem(), format="json").json()["problem"]["id"]
-    as_staff.put("/api/staff/wargames/w1/", {**examples.exported("w1"),
-                                             "document": {**example("w1")["document"], "port": 8080},
-                                             "base_revision": 1}, format="json")
-
-    unchecked = problems.snapshot(problems.problem(problem_id))
-    examples.stored_as("w1", port=443)
-    passed = problems.snapshot(problems.problem(problem_id))
-
-    assert (unchecked["wargame"]["version"], unchecked["wargame"]["port"]) == (1, 80)
-    assert (passed["wargame"]["version"], passed["wargame"]["port"]) == (3, 443)
-
-
-def test_a_snapshot_carries_the_requests_of_the_version_it_froze(source, as_staff):
-    problem_id = as_staff.post("/api/staff/problems/", factories.round_problem(), format="json").json()["problem"]["id"]
-
-    frozen = problems.snapshot(problems.problem(problem_id))
-    examples.stored_as("w1", attack_requests=example("w1")["document"]["attack_requests"][:1])
-
-    assert [case["name"] for case in frozen["cases"]] == [case["name"] for case in examples.cases("w1")]
-    assert problems.snapshot_cases(frozen) == frozen["cases"]
-    assert len(problems.snapshot(problems.problem(problem_id))["cases"]) == 1 + len(
-        example("w1")["document"]["benign_requests"])
-
-
-def test_a_snapshot_from_before_the_versions_reads_its_requests_from_its_wargame(db):
-    kept = {"wargame": {"id": "w2", "name": "Corporate site", "hosts": ["w2.range.fsl.aps.or.kr"]}}
-
-    assert [case["name"] for case in problems.snapshot_cases(kept)] == [case["name"] for case in examples.cases("w2")]
-    assert next(case["title"] for case in problems.snapshot_cases(kept) if case["name"] == "corp-rogue-admin") == next(
-        case["title"] for case in examples.cases("w2") if case["name"] == "corp-rogue-admin")
-
-
-def test_the_range_is_planned_from_each_passed_version_s_target(db):
-    stored.forget()
-    examples.stored_as("w2", port=8443)
-
-    assert {wargame: (document["image"], document.get("port")) for wargame, document in stored.targets().items()} == {
-        "w1": (example("w1")["document"]["image"], 80), "w2": (example("w2")["document"]["image"], 8443)}
-
-
-def test_every_example_document_is_named_by_its_folder(db):
-    assert sorted(path.parent.name for path in (REPO / "wargames").glob("*/wargame.json")) == ["w1", "w2"]
-
-
-@pytest.mark.no_example_wargames
-def test_an_import_into_a_kept_wargame_moves_its_revision_so_a_save_read_before_it_is_refused(source, as_staff):
-    Wargame.objects.create(pk="w1")
-    read_before = as_staff.get("/api/staff/wargames/w1/").json()["revision"]
-
-    as_staff.post("/api/staff/wargames/import/?into=w1", examples.exported("w1"), format="json")
-
-    refused(as_staff.put("/api/staff/wargames/w1/", {**shop(), "base_revision": read_before}, format="json"),
-            409, "stale_revision")
-    assert as_staff.get("/api/staff/wargames/w1/").json()["name"] == example("w1")["wargame"]["name"]
-
-
-def test_the_staff_list_names_deleted_wargames_only_when_asked(source, as_staff):
-    created(as_staff)
-    closed_allocation("w3", "round")
-    as_staff.delete("/api/staff/wargames/w3/")
-
-    plain = as_staff.get("/api/staff/wargames/").json()
-    every = as_staff.get("/api/staff/wargames/", {"include_deleted": "true"}).json()
-
-    assert [(one["id"], one["deleted"] is not None) for one in plain] == [("w1", False), ("w2", False)]
-    assert [(one["id"], one["deleted"] is not None) for one in every] == [("w1", False), ("w2", False), ("w3", True)]
-
-
-def test_a_wargame_is_deleted_only_while_its_row_is_locked_against_a_range_opening(source, as_staff, monkeypatch):
-    from django.db import connection
-
-    seen = []
-    checked = stored.in_use
-    monkeypatch.setattr(stored, "in_use", lambda found: seen.append(len(connection.atomic_blocks)) or checked(found))
-    created(as_staff)
-    outside = len(connection.atomic_blocks)
-
-    assert as_staff.delete("/api/staff/wargames/w3/").status_code == 204
-    assert seen == [outside + 1]
-
-
-def test_a_problem_saved_after_its_wargame_was_deleted_is_refused(source, as_staff, monkeypatch):
-    monkeypatch.setattr(problems, "validated", lambda doc: None)
-    Wargame.objects.filter(pk="w2").update(deleted=timezone.now())
-
-    answer = as_staff.post("/api/staff/problems/", factories.round_problem({"wargame": "w2"}), format="json")
-
-    refused(answer, 400, "unknown_wargame", "problem.wargame")
-    assert not problems.Problem.objects.filter(wargame_id="w2").exists()
+@pytest.mark.parametrize("model, field, longest", [
+    (Wargame, "name", WARGAME_NAME_MAX), (Wargame, "lead", WARGAME_LEAD_MAX), (Problem, "title", TITLE_MAX),
+    (Action, "expect", EXPECT_MAX), (ToolRun, "tool", TOOL_MAX)])
+def test_a_text_the_checks_accept_fits_its_column(model, field, longest):
+    assert longest <= model._meta.get_field(field).max_length

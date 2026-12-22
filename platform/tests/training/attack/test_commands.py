@@ -83,8 +83,8 @@ def test_a_silence_in_the_command_record_is_told_once_and_an_open_one_after_the_
 
     def silences():
         service.read_commands(found)
-        return [tuple(at and (datetime.fromisoformat(at) - start).total_seconds() for at in (one["since"], one["until"]))
-                for one in bodies(found, "commands.stopped")]
+        return [tuple(one[edge] and (datetime.fromisoformat(one[edge]) - start).total_seconds()
+                      for edge in ("since", "until")) for one in bodies(found, "commands.stopped")]
 
     assert [silences(), silences()] == [[(90, 300)], [(90, 300)]]
     found.ended = timezone.now() - timedelta(minutes=1)
