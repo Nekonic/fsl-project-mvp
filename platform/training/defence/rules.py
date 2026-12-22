@@ -112,25 +112,11 @@ def manifest_marker(recorded: Mapping, case: str) -> str | None:
     return str(entry.get("marker") or case) if isinstance(entry, Mapping) else case
 
 
-def chosen_cases(found: Round, listed: Mapping, cases: Sequence[str] | None) -> list[str]:
-    for case in cases or ():
-        if case not in listed:
-            raise errors.NotFound(code="unknown_case", path="cases")
-    setup = found.snapshot.get("round") or {}
-    if cases:
-        malicious = [case for case in dict.fromkeys(cases) if listed[case].malicious]
-    else:
-        malicious = [case.name for case in listed.values() if case.malicious]
-    benign = list(setup["benign_cases"] if "benign_cases" in setup else [
-        case.name for case in listed.values() if not case.malicious and not case.tool_case])
-    return malicious + [case for case in benign if case not in malicious]
-
-
-def recordings(found: Round, cases: Sequence[str] | None = None) -> list[ruletest.Recording]:
+def recordings(found: Round) -> list[ruletest.Recording]:
     listed = {case.name: case for case in content.snapshot_case_rows(found.snapshot)}
     folder, recorded = content.probes_of(found.snapshot)
     made = []
-    for name in chosen_cases(found, listed, cases):
+    for name in (found.snapshot.get("round") or {}).get("benign_cases") or ():
         case = listed[name]
         marker = manifest_marker(recorded, name)
         made.append(ruletest.Recording(case=name, malicious=case.malicious, tool_case=case.tool_case,

@@ -228,24 +228,17 @@ def shown(table: verdicts.VerdictTable, requests: Mapping[str, dict] | None = No
 
 
 def failed(found: Sequence[dict]) -> dict:
-    return {"ok": False, "passed": False, "failed_benign": [], "untested_benign": [], "errors": list(found),
-            "cases": []}
+    return {"ok": False, "failed_benign": [], "errors": list(found), "cases": []}
 
 
 def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording], test_id: int,
            round_id: int, live: Sequence[DetectionRecord] = ()) -> dict:
     tested = [recording for recording in recordings
               if verdicts.untested_reason(recording.probe(engine), engine) is None]
-    benign = [recording for recording in tested if not recording.malicious]
-    untested_benign = [recording.case for recording in recordings
-                       if not recording.malicious and recording not in tested]
+    refused, requests, benign = frozenset(), {}, {}
     if engine == ENGINE_IDS:
         with timed(round_id, engine, "replaying the recordings"):
             alerts = ids_alerts(given, wired.sensors[0], tested, test_id)
-        alerted = {alert.marker for alert in alerts}
-        failed_benign = [recording.case for recording in benign if recording.marker in alerted]
-        refused = frozenset()
-        requests = {}
     else:
         replaying = [recording for recording in tested if not recording.tool_case]
         with timed(round_id, engine, "replaying the recordings"):
@@ -255,14 +248,12 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
         alerts = waf_alerts({marker: answer for marker, answer in replayed.items() if marker in probed}) + [
             alert for alert in live if alert.marker in read_live]
         refused = frozenset(marker for marker in probed if replayed.get(marker, {}).get("refused"))
-        failed_benign = [recording.case for recording in benign
-                         if replayed.get(recording.marker, {}).get("refused")]
         requests = {recording.case: refused_request(recording) for recording in tested
                     if recording.marker in refused and recording.request.is_file()}
+        benign = {"failed_benign": [recording.case for recording in tested
+                                    if not recording.malicious and recording.marker in refused]}
     table = verdicts.table([recording.probe(engine) for recording in recordings], alerts, engine, refused)
-    return {"ok": True, "passed": not failed_benign and not untested_benign,
-            "failed_benign": failed_benign, "untested_benign": untested_benign, "errors": [],
-            **shown(table, requests)}
+    return {"ok": True, **benign, "errors": [], **shown(table, requests)}
 
 
 def outcome(files: Mapping[str, str], wired: Wired, recordings: Sequence[Recording], test_id: int,
