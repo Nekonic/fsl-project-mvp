@@ -1,22 +1,116 @@
 import json
 import subprocess
+from pathlib import Path
 
 import pytest
 
 from sandbox import edge
-from sandbox.runner import RangeUnavailable
+from sandbox.runner import Ran, RangeUnavailable
 from testing.fakes import FakeEdge, FakeRunner
+from tests import host_box
 
-SPENT = ["nft", "add element ip edge spent { 5.188.10.10 }"]
+ROLE = Path(__file__).resolve().parents[3] / "deploy/roles/infra"
+ROUTER, KALI, ORIGIN, LEFT, OUTSIDE = (f"198.51.100.{host}" for host in (1, 9, 10, 11, 12))
+MANAGED = "172.29.0.9"
+START = f"""
+unshare -n sleep 600 & kali=$!
+unshare -n sleep 600 & managed=$!
+for pid in $kali $managed; do
+  while [ "$(readlink /proc/$pid/ns/net)" = "$(readlink /proc/$$/ns/net)" ]; do sleep 0.01; done
+done
+ip link add wan type veth peer name eth0 netns $kali
+ip link add mgmt type veth peer name eth0 netns $managed
+ip addr add {ROUTER}/24 dev wan
+ip addr add 172.29.0.1/24 dev mgmt
+ip link set wan up
+ip link set mgmt up
+nsenter -t $kali -n sh -ec 'for ip in {KALI} {ORIGIN} {LEFT} {OUTSIDE}; do ip addr add $ip/24 dev eth0; done
+  ip link set eth0 up; ip route add default via {ROUTER}'
+nsenter -t $managed -n sh -ec 'ip addr add {MANAGED}/24 dev eth0; ip link set eth0 up; ip route add default via 172.29.0.1'
+serve.py router 443 514 &
+nsenter -t $managed -n python3 /given/serve.py managed 443 &
+echo $kali > /run/kali
+until [ -e /run/router ] && [ -e /run/managed ]; do sleep 0.05; done"""
+SERVE = """#!/usr/bin/python3
+import pathlib, socketserver, sys, threading
+
+class Echo(socketserver.BaseRequestHandler):
+    def handle(self):
+        while said := self.request.recv(1):
+            self.request.sendall(said)
+
+for port in sys.argv[2:]:
+    threading.Thread(target=socketserver.ThreadingTCPServer(("", int(port)), Echo).serve_forever).start()
+pathlib.Path("/run", sys.argv[1]).touch()
+"""
+ASK = """#!/usr/bin/python3 -u
+import json, socket, sys
+
+held = {}
+for line in sys.stdin:
+    source, address, port, patience = json.loads(line)
+    key = source, address, port
+    try:
+        if key not in held:
+            held[key] = socket.create_connection((address, port), patience, (source, 0))
+        held[key].settimeout(patience)
+        held[key].sendall(b"x")
+        print(json.dumps(held[key].recv(1) == b"x"))
+    except OSError:
+        held.pop(key, None)
+        print("false")
+"""
 
 
-@pytest.mark.parametrize("said, exit_code", [("1 flow entries have been deleted", 0), ("0 flow entries", 1)])
-def test_a_spent_origin_joins_the_spent_set_and_then_loses_its_open_connections_if_it_has_any(said, exit_code):
-    router = FakeRunner().answer("conntrack", said, exit_code)
+@pytest.fixture
+def router(tmp_path):
+    files = {"serve.py": SERVE, "ask.py": ASK, "conntrack": "#!/bin/sh\nexit 1\n"}
+    with host_box.running(tmp_path, files, START, ("nft", "ip", "nsenter", "unshare"), "--cap-add", "NET_ADMIN",
+                          "--cap-add", "SYS_ADMIN", "--sysctl", "net.ipv4.ip_forward=1") as name:
+        sent = []
 
-    edge.spend(router, "5.188.10.10")
+        def run(argv, stdin=None, timeout=60.0):
+            sent.append(argv)
+            done = subprocess.run(["docker", "exec", "-i", name, *argv], input=stdin or "", capture_output=True, text=True)
+            return Ran(done.returncode, done.stdout + done.stderr, done.stdout.encode())
 
-    assert [sent.argv for sent in router.sent] == [SPENT, ["conntrack", "-D", "-s", "5.188.10.10"]]
+        asking = subprocess.Popen(["docker", "exec", "-i", name, "sh", "-c", "nsenter -t $(cat /run/kali) -n ask.py"],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+        def reaches(source, address=ROUTER, port=443, patience=0.5):
+            asking.stdin.write(json.dumps([source, address, port, patience]) + "\n")
+            asking.stdin.flush()
+            return json.loads(asking.stdout.readline())
+
+        rules = (ROLE / "edge.nft").read_text()
+        for name_, value in {"wan": "wan", "mgmt": "mgmt", "router": ROUTER, "kali": KALI}.items():
+            rules = rules.replace(f"@{name_}@", value)
+        loaded = run(["nft", "-f", "-"], stdin=rules)
+        assert loaded.ok, loaded.output
+        yield run, reaches, sent
+        asking.stdin.close()
+        asking.wait(10)
+
+
+def test_the_router_lets_only_the_round_s_unspent_origins_in_cuts_a_spent_one_s_open_connection_and_forwards_nothing(
+        router):
+    run, reaches, sent = router
+
+    edge.refill(run, [ORIGIN, LEFT, ORIGIN], [])
+    assert (reaches(ORIGIN, patience=5), reaches(LEFT, patience=5), reaches(OUTSIDE)) == (True, True, False)
+
+    edge.spend(run, LEFT)
+    assert (reaches(ORIGIN, patience=5), reaches(LEFT), reaches(LEFT)) == (True, False, False)
+    assert (edge.listed(run, "pool"), edge.listed(run, "spent")) == ({ORIGIN, LEFT}, {LEFT})
+
+    before = len(sent)
+    edge.restart(run, [LEFT], [OUTSIDE])
+    assert len(sent) == before + 1, "between two loads every origin would be refused"
+    assert (reaches(LEFT, patience=5), reaches(ORIGIN), edge.listed(run, "spent")) == (True, False, {OUTSIDE})
+
+    assert not reaches(LEFT, MANAGED)
+    assert (reaches(KALI, port=514, patience=5), reaches(LEFT, port=514)) == (True, False), (
+        "a command record is taken from kali's own address alone")
 
 
 @pytest.mark.parametrize("command, said, exit_code", [
@@ -34,28 +128,6 @@ def test_only_a_single_ipv4_address_reaches_the_router(address):
         with pytest.raises(ValueError):
             change()
     assert router.sent == []
-
-
-@pytest.mark.parametrize("change, loads", [
-    (lambda router: edge.refill(router, ["5.188.10.10", "103.152.220.11", "5.188.10.10"], ["103.152.220.12"]),
-     ["add element ip edge pool { 5.188.10.10, 103.152.220.11 }\nadd element ip edge spent { 103.152.220.12 }\n"]),
-    (lambda router: edge.restart(router, ["5.188.10.10"], []),
-     ["flush set ip edge pool\nflush set ip edge spent\nadd element ip edge pool { 5.188.10.10 }\n"]),
-    (lambda router: edge.admit(router, ["5.188.10.10"]), ["add element ip edge pool { 5.188.10.10 }\n"]),
-    (lambda router: edge.refill(router, [], []), []),
-], ids=["refill", "restart", "admit", "nothing"])
-def test_the_round_s_addresses_reach_both_sets_in_one_load(change, loads):
-    router = FakeRunner()
-
-    change(router)
-
-    assert [(sent.argv, sent.stdin) for sent in router.sent] == [(["nft", "-f", "-"], load) for load in loads]
-
-
-def test_a_set_is_listed_from_nft_s_json_with_and_without_per_element_data():
-    listing = {"nftables": [{"metainfo": {}}, {"set": {"elem": ["5.188.10.10", {"elem": {"val": "1.128.0.10"}}]}}]}
-
-    assert edge.listed(FakeRunner().answer("list set", json.dumps(listing)), "spent") == {"5.188.10.10", "1.128.0.10"}
 
 
 @pytest.fixture

@@ -84,7 +84,7 @@ def test_moving_on_from_a_refused_origin_wears_the_next_before_the_edge_cuts_the
     assert (moved.status_code, moved.json()["remaining"]["origin"]["ip"], moved.json()["remaining"]["origin_spent"]) \
         == (200, BR, False)
     assert done == ["worn", "cut"], "round 1040's curl left on the cut address and stalled for 2 min 16 s"
-    assert cloud.edge.sets["spent"] == {RU} and cloud.edge.matching(f"conntrack -D -s {RU}")
+    assert cloud.edge.sets["spent"] == {RU} and [RU in one.argv for one in cloud.edge.matching("conntrack")] == [True]
     assert ToolRun.objects.get(pk=run).stopped_by == "origin_left"
     assert list(Action.objects.filter(round=found, kind__in=("case", "request")).values_list("source_ip", flat=True)) \
         == [RU, RU, BR, BR]

@@ -82,8 +82,7 @@ def test_a_start_sets_up_the_range_from_the_problem_as_it_is_then(as_learner, cl
     assert found.ends_at - found.started == timedelta(seconds=900)
     drawn = found.traffic["addresses"]
     pool = sorted(drawn["attacker"].values(), key=ipaddress.ip_address)
-    [loaded] = slot.edge.matching("nft -f -")
-    assert loaded.stdin.splitlines()[2] == f"add element ip edge pool {{ {', '.join(pool)} }}"
+    assert slot.edge.sets == {"pool": set(pool), "spent": set()}
     assert all(ipaddress.ip_address(drawn["attacker"][origin]) in ipaddress.ip_network(f"{fixed}/24", strict=False)
                for origin, fixed in (("ru", fakerange.RU), ("us", fakerange.US), ("br", fakerange.BR)))
     assert fakerange.RU not in pool, "the fixed next hop is never an origin"
