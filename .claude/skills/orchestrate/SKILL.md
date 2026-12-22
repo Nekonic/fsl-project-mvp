@@ -87,6 +87,10 @@ on each other: reviewing a diff across dimensions, researching several
 questions, mapping subsystems, transforming many sites. Author the script per
 the `workflow-authoring` reference.
 
+Do the rest yourself: a handful of tool calls, an edit to a file already open,
+a check you can run in one command. A fresh agent reads everything again and
+you then read its report, so it costs more than small work saves.
+
 Do not fan out writing that shares context. One agent writes a given file;
 others review it, advise, or verify. Parallel writers on the same code
 contradict each other and overwrite each other's fixes. Acceptance drives

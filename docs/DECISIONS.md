@@ -162,6 +162,7 @@ in the same commit. Below it the entries are append-only, newest last.
 ### Process
 
 - Two review gates: a plan before building, and the change with its evidence before `main`. (2026-10-05)
+- A finished reply leads with the result; while work runs, one Korean sentence says what is starting (the first tool call, a major part, a changed plan, something slow). Small work is done in the session, and an agent gets the sizeable independent piece. (2026-12-22)
 - Code carries no comments or docstrings, because an AI reading a comment guesses the logic from it or passes over the part that matters; it reads the code. (2026-12-04)
 - Gate 2 passes a live review round with no score finding and no broken finding; wording findings do not hold it. (2026-11-29)
 - v1.0.0 is the version submitted to FSL, tagged at gate 2; the repo then runs for a year. (2026-11-29)
@@ -20884,3 +20885,32 @@ not run live) was in no backlog item and is now under Known gaps, beside the lin
 first. Step 6 of `docs/WARGAME-GUIDE.md` gives the wait after an Elasticsearch outage and the record kept before the
 judge 60 minutes after the range is returned. `docs/STATE.md` counts four ways to fail in the alert-read test, as
 `pytest --collect-only` lists.
+
+## 2026-12-22 — The harness is fitted to Opus 5.6
+
+The user, 2026-12-22: "이거 5.6 opus 로 바꿨으니까 5.5기반 하네스를 너에게 맞게 업데이트 해줘".
+
+**Source.** Prompting Claude Opus 5.6
+(https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6), read on
+2026-12-22: "Keep the prompts you run on Claude Opus 5.5, and change them only where you see a behavior that this guide
+describes", and "Claude Code builds its own requests and prompts, so you don't need to add this page's prompts to
+Claude Code itself". So `CLAUDE.md`, the four skills, the two agent definitions, the output style and the memory files
+were read against that page and against the prompt-audit guide of the `claude-api` skill, and only a line that matched
+one of them, or that another harness file contradicted, was changed.
+
+| Where | Before | After | Basis |
+|---|---|---|---|
+| output style, first paragraph | step-by-step narration left out of every message | left out of a finished reply; while work runs, one sentence says what is starting | "In agentic coding, Claude Opus 5.6 can start calling tools before it tells the user its plan"; the user asked "뭐하고있어" on 11-25, 12-02 and twice on 12-21 |
+| `korean-slop`, replies | no announcement of coming work anywhere | none in the report of finished work | contradicted the line above |
+| `korean-slop`, "쓰는 순서" | when unsure, the wording with fewer letters, in any text | fewer letters on product screens; a reply or a document keeps its subjects and particles | the page: remove "rules that tell the model to drop grammar for brevity"; the audit guide says 5.6 follows such a rule literally where 5.5 mostly did not |
+| `orchestrate`, "When to run a workflow" | "otherwise do it yourself", with no measure | names the small work the session does itself, and why | the memory note said the session reads no code and edits nothing, against this skill |
+| memory, delegation note | top model Opus 5.5; the session reads no code | top model the current Opus, Fable still never; small work done in the session | the user's switch; the contradiction above |
+
+**Left as it is.** The agent definitions say `model: inherit`, so they follow the session. The rule against
+"double-check" steps (2026-12-12) stands: the audit guide gives the same for 5.6. The page's check-in, slow-command and
+research texts were not added: it offers each for a behavior seen, and none was seen on 5.6 here yet. The effort level
+is the user's own setting (`high`) and was not changed; the page says a level does not mean the same amount of thinking
+as on 5.5 and to start from `medium` and compare. The range's Agents keep the models of
+`platform/training/content/steps.yaml`, Opus 5.5 at step 3: that is the product's difficulty, not the harness.
+
+**Not measured.** No task was run before and after these edits to compare them.
