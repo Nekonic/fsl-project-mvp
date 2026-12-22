@@ -1,4 +1,5 @@
 import dataclasses
+import re
 
 import pytest
 from django.utils import timezone
@@ -78,6 +79,11 @@ def slot_build_timers_fired() -> None:
 
 def url(found, rest: str = "") -> str:
     return f"/api/rounds/{found.pk}/{rest}"
+
+
+def customers_moves(slot) -> list[str]:
+    return [move for one in slot.customers.sent
+            for move in re.findall(r"systemctl (start|stop) cr-customers\.service", one.text)]
 
 
 def pvp(allocation, attacker, defender):

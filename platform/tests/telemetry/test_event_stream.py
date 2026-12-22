@@ -1,4 +1,5 @@
 import json
+import signal
 import threading
 import time
 
@@ -33,6 +34,18 @@ def judged(db):
 @pytest.fixture
 def quick(monkeypatch):
     monkeypatch.setattr(stream, "KEEP_ALIVE_SECONDS", 0.05)
+
+
+@pytest.fixture(autouse=True)
+def no_stream_waits_for_ever():
+    def over(*given):
+        raise TimeoutError("the stream sent nothing for 20 seconds")
+
+    before = signal.signal(signal.SIGALRM, over)
+    signal.alarm(20)
+    yield
+    signal.alarm(0)
+    signal.signal(signal.SIGALRM, before)
 
 
 def feed(client, found, query=""):

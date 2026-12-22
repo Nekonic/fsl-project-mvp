@@ -125,7 +125,7 @@ def test_a_slot_s_control_ports_reach_the_platform_alone_and_the_platform_admits
         admits("udp", 123, management), admits("tcp", 5140, senders), admits("tcp", notices.PORT, senders)])
     assert cloud.held("ingress", fabric.MANAGEMENT_GROUP) == [from_the_platform]
     assert cloud.held("ingress", fabric.SENDERS_GROUP) == []
-    for group in fabric.CONFINED_GROUPS:
+    for group in (fabric.MANAGEMENT_GROUP, fabric.SENDERS_GROUP):
         assert cloud.held("egress", group) == sorted([from_the_platform, (
             ("ethertype", "IPv4"), ("port_range_max", 67), ("port_range_min", 67), ("protocol", "udp"))]), (
             "open egress lets a learner's shell reach the cloud's metadata service through the control port")

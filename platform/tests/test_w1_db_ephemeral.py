@@ -19,9 +19,9 @@ from django.core.management import call_command
 from django.db import connection
 
 def accounts():
-    words = ["first-secret", "second-secret"]
-    return {user.username: [user.password, [word for word in [user.username + "1234", *words] if user.check_password(word)]]
-            for user in User.objects.all()}
+    words = ["", "password", "first-secret", "second-secret"]
+    return {user.username: [user.password, [word for word in [user.username, user.username + "1234", *words]
+                                            if user.check_password(word)]] for user in User.objects.all()}
 
 call_command("migrate", "--noinput", stdout=io.StringIO())
 call_command("seed", stdout=io.StringIO())

@@ -123,7 +123,7 @@ def test_emptying_the_pool_closes_every_held_range_first_and_deletes_each_stack_
     behind, paused, caught_up, before_the_teardown, emptying = [], [], [False], [], service.empty_pool
 
     class HeldThread:
-        def __init__(self, target, args, daemon, **named):
+        def __init__(self, target, args=(), **named):
             self.target, self.args = target, args
 
         def start(self):
@@ -138,9 +138,7 @@ def test_emptying_the_pool_closes_every_held_range_first_and_deletes_each_stack_
     assert as_staff.delete(POOL).status_code == 200
     held = [state(one.allocation.slot) for one in (running, beside)], stood(cloud, 1, 2), paused[:]
     for one in behind:
-        if one.target is allocations.finish_closing_behind:
-            allocation_id, *rest = one.args
-            allocations.finish_closing(Allocation.objects.get(pk=allocation_id), *rest)
+        one.target(*one.args)
     built()
 
     assert None not in before_the_teardown[0]

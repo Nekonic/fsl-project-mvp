@@ -1,3 +1,4 @@
+import contextlib
 import copy
 import threading
 from datetime import UTC, datetime
@@ -191,30 +192,26 @@ def test_the_pool_check_deletes_and_rebuilds_a_kept_range_nobody_could_use(cloud
     assert states(2) == [(slot_builds.IDLE, "")] and deadlines.timers.armed_at(deadlines.POOL_CHECK) is not None
 
 
-def test_two_fills_at_once_build_one_range_for_one_place_short(cloud, db, monkeypatch, settings):
-    entered, release, order = threading.Event(), threading.Event(), []
+@pytest.mark.django_db(transaction=True)
+def test_two_fills_at_once_build_one_range_for_one_place_short(cloud, monkeypatch):
+    keep_ready({"w1": 1})
+    cloud.slots, cloud.missing = 3, {1, 2, 3}
+    both, planning = threading.Barrier(2), cloud.plan_slots
 
-    def slow(held, unheld):
-        order.append("start")
-        entered.set()
-        release.wait(5)
-        order.append("end")
+    def read_by_both(numbers=None):
+        planned = planning(numbers)
+        with contextlib.suppress(threading.BrokenBarrierError):
+            both.wait(0.5)
+        return planned
 
-    monkeypatch.setattr(service, "fill_pool", slow)
-    monkeypatch.setattr(allocations, "held_slots", set)
-    monkeypatch.setattr(allocations, "slots", list)
-    monkeypatch.setattr(deadlines, "follow_slot_builds", lambda: None)
+    monkeypatch.setattr(cloud, "plan_slots", read_by_both)
     fills = [threading.Thread(target=allocations.fill_pool) for _ in range(2)]
-    fills[0].start()
-    assert entered.wait(5)
-    entered.clear()
-    fills[1].start()
-    overlapped = entered.wait(0.3)
-    release.set()
     for one in fills:
-        one.join(5)
+        one.start()
+    for one in fills:
+        one.join(10)
 
-    assert not overlapped and order == ["start", "end", "start", "end"]
+    assert states(1, 2, 3) == [(slot_builds.BUILDING, "w1"), (slot_builds.IDLE, ""), (slot_builds.IDLE, "")]
 
 
 def test_a_build_the_platform_restarted_in_the_middle_of_is_looked_at_at_once_and_again_soon(cloud, db, monkeypatch):

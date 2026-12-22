@@ -15,7 +15,7 @@ from testing import factories, fakerange
 from testing.fakes import JUDGE_CHECK, check_runner
 from tests import examples
 from tests.shape import refused
-from tests.training.round.conftest import pvp, url
+from tests.training.round.conftest import customers_moves, pvp, url
 from training.attack import origins
 from training.content import problems as content
 from training.content import wargames
@@ -206,10 +206,7 @@ def test_a_round_ended_while_it_starts_stays_ended_with_no_customers_left_runnin
     started = lifecycle.start_round(found)
 
     assert (started.phase, started.end_reason) == ("ended", "ended_by_operator") and "round.started" not in kinds(found)
-    infra = cloud.in_slot(1).customers
-    moves = [one.text.split()[-2] for one in infra.sent if one.text.endswith("cr-customers.service")
-             and one.text.split()[-2] in ("start", "stop")]
-    assert not moves or moves[-1] == "stop"
+    assert customers_moves(cloud.in_slot(1)) == ["start", "stop"]
 
 
 def test_both_consoles_read_the_same_objectives_while_the_round_waits_to_start(browser, allocation, other, make_user):
@@ -243,8 +240,8 @@ def test_a_range_whose_secrets_never_rotate_takes_no_round_after_an_objective_fe
 
 
 @pytest.mark.parametrize("side", ["attack", "defence"])
-def test_a_player_forfeits_a_running_round_once_and_it_ends_by_their_side(browser, running, learner, other, beside,
-                                                                         side):
+def test_a_player_forfeits_a_running_round_once_and_it_ends_by_their_side_with_its_customers_stopped(
+        browser, cloud, running, learner, other, beside, side):
     browser.force_authenticate({"attack": other, "defence": learner}[side])
 
     answer = browser.post(url(running, f"{side}/forfeit/"))
@@ -256,6 +253,7 @@ def test_a_player_forfeits_a_running_round_once_and_it_ends_by_their_side(browse
     read = browser.get(url(running)).json()
     assert (read["phase"], read["end_reason"]) == ("ended", f"forfeit_{side}")
     assert log.last_body(running.pk, "round.ended") == {"reason": f"forfeit_{side}"} and beside.phase == "running"
+    assert [customers_moves(cloud.in_slot(one.allocation.slot)) for one in (running, beside)] == [["start", "stop"], ["start"]]
 
 
 def test_a_round_ended_by_hand_ends_once_and_names_who_ended_it_on_the_round_and_its_record(browser, allocation,

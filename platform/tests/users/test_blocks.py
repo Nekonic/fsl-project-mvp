@@ -138,5 +138,5 @@ def test_a_username_guessed_at_from_many_addresses_is_challenged_until_its_owner
 def test_the_platform_host_is_never_blocked_and_counts_for_nothing(browser):
     fail(browser, "operator", 12, address="127.0.0.1")
 
-    assert attempt(browser, "operator", PASSWORD, address="127.0.0.1").status_code == 200
     assert not SignInCount.objects.exists()
+    assert attempt(browser, "operator", PASSWORD, address="127.0.0.1").status_code == 200
