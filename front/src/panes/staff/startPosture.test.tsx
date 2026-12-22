@@ -151,6 +151,17 @@ describe("a problem's WAF and IDS settings", () => {
     expect(sent[0]!.start_posture).toBeNull();
   });
 
+  it("stays on a stored WAF file whose text is cleared, so what is typed next is saved in that file", async () => {
+    const sent = serve(stored({ suricata_rules: "", waf_files: { [HTTP]: "limit_req_zone x;\n", [CRS]: "SecAction x\n" } }));
+    const page = await opened();
+    page.type(HTTP, "");
+    expect(page.editors()[1]!.getAttribute("aria-label")).toBe(HTTP);
+    page.type(HTTP, "deny 192.0.2.1;\n");
+    page.press(SAVE);
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.start_posture).toEqual({ suricata_rules: "", waf_files: { [HTTP]: "deny 192.0.2.1;\n", [CRS]: "SecAction x\n" } });
+  });
+
   it("asks before the wargame's own settings replace what was typed and not saved", async () => {
     serve(stored(null));
     let answer = false;

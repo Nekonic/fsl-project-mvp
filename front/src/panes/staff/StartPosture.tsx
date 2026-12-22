@@ -61,7 +61,10 @@ export function StartPosture({ posture, wargame, unread, errors, ruled, onEdit, 
           <FilePane files={files.map((one) => ({ path: one.path, bad: Boolean(one.error) }))} current={file.path} onPick={setPicked} label={t("pane.waf")}>
             <Text small mono>{file.path}</Text>
             <CodeEditor minLines={12} value={posture.waf_files[file.path] ?? ""} label={file.path} bad={Boolean(file.error)}
-              onValue={(text) => onPosture({ ...posture, waf_files: { ...posture.waf_files, [file.path]: text } })} />
+              onValue={(text) => {
+                setPicked(file.path);
+                onPosture({ ...posture, waf_files: { ...posture.waf_files, [file.path]: text } });
+              }} />
             <FieldNote>{file.error}</FieldNote>
           </FilePane>
         )}

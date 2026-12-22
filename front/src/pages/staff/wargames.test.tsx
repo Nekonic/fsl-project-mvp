@@ -30,7 +30,7 @@ const PROBLEMS: Problem[] = [
   { id: 21, wargame: "w2", title: "Other round", published: true },
 ];
 
-function serve(problems: Problem[] = PROBLEMS, answers: (method: string, url: string, body: any) => Response | undefined = () => undefined) {
+function serve(problems: Problem[] = PROBLEMS, answers: (method: string, url: string, body: any) => Response | Promise<Response> | undefined = () => undefined) {
   const sent: Sent[] = [];
   const lines = [line("w10", "Tenth"), line("w2", "Second"), line("w1", "First")];
   let held = [...problems];
@@ -332,6 +332,27 @@ describe("an unsaved edit and a request that leaves or replaces it", () => {
     fireEvent.click(buttonNamed(root, t("staff.problem.try_it")));
     await vi.waitFor(() => expect(at()).toBe("/allocations/77?problem=11"));
     expect(asked).toHaveBeenCalledTimes(2);
+  });
+
+  it("is asked about when it was typed while 직접 해보기 was opening the range, and No stays with the edit", async () => {
+    let answered: (response: Response) => void = () => undefined;
+    serve(PROBLEMS, (method, url) => {
+      if (method === "POST" && url === "/api/allocations/") return new Promise<Response>((done) => { answered = done; });
+      return undefined;
+    });
+    const root = open(W1);
+    await wargameRead(root);
+    fireEvent.click(listed(root, "First round"));
+    await problemRead(root, "First round");
+    const asked = answering(false);
+    fireEvent.click(buttonNamed(root, t("staff.problem.try_it")));
+    expect(asked).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(buttonNamed(root, t("staff.problem.try_it")).disabled).toBe(true));
+    type(problemTitle(root), "Edited");
+    await new Promise((done) => setTimeout(done, 20));
+    answered(json({ allocation: 77 }, 201));
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
+    expect([at(), problemTitle(root).value]).toEqual([`${W1}?tab=problems&problem=11`, "Edited"]);
   });
 
   it("is asked about before the wargame of an unsaved problem is deleted, once, and No deletes nothing", async () => {

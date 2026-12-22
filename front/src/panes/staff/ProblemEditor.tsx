@@ -4,7 +4,7 @@ import { to } from "../../links";
 import { useAction, useResource } from "../../api/hooks";
 import { errorLine, errorText, t, tFor, type ShownError } from "../../strings";
 import { Button, Checkbox, ErrorList, ErrorNotice, Field, FieldNote, Fields, FormGrid, Input, Loading, Stack, Text, TextArea, type Option, Chips, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, WithUnit } from "../../ui";
-import { askToLeave, moveTo, useLeaveGuard } from "../../router";
+import { askToLeave, moveTo, navigate, useLeaveGuard, wouldAsk } from "../../router";
 import { MissionsEditor } from "./MissionsEditor";
 import { StartPosture } from "./StartPosture";
 import { blankDraft, botStepLabel, built, downloadJson, draftOf, fieldName, minutesOf, sameDraft, seatsAttack, secondsOf, SIDES, textUnder, type Draft, type ProblemSide } from "./document";
@@ -102,6 +102,7 @@ export function ProblemEditor({ wargameId, problemId, onSaved, onDeleted }: Prob
   };
 
   const runPlay = async () => {
+    const asked = wouldAsk(to.home());
     if (!problemId || !askToLeave(to.home())) return;
     setPlaying(true);
     setPlayError(undefined);
@@ -109,7 +110,7 @@ export function ProblemEditor({ wargameId, problemId, onSaved, onDeleted }: Prob
       const wargame = draft.problem.wargame;
       const held = (await api.get("/api/allocations/", {})).find((one) => one.wargame === wargame && one.closed === null);
       const allocation = held?.allocation ?? (await openAllocation(wargame)).allocation;
-      moveTo(to.allocation(allocation, { problem: problemId }));
+      (asked ? moveTo : navigate)(to.allocation(allocation, { problem: problemId }));
     } catch (failed) {
       setPlayError(failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]));
     } finally {

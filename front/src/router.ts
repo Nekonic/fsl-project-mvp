@@ -71,6 +71,10 @@ export function useLeaveGuard(warning: string | null, keptAt: (to: Place) => boo
   }, []);
 }
 
+export function wouldAsk(to: string): boolean {
+  return [...leaveGuards].some((guard) => guard(placeAt(to)));
+}
+
 export function askToLeave(to: string): boolean {
   return mayLeave(placeAt(to));
 }
