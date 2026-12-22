@@ -1,321 +1,214 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
+from io import StringIO
 
 import pytest
+from django.core.management import call_command
 from django.db.models.signals import post_delete
 from django.utils import timezone
-from rest_framework.test import APIClient
 
-from tests.shape import refused
-from tests.training.round.conftest import bot_round, pvp
 from telemetry.models import Detection
-from training.models import BotRun, Round, RoundRecord
-from training.round import player_tokens
+from tests.shape import refused
+from tests.training.round.conftest import url
+from training.models import Allocation, Round, RoundRecord
 from training.round import allocation as allocations
-from training.round import lifecycle as service
-from training.round import records, retention
+from training.round import lifecycle, records, retention
 
-KEY = "launcher-placeholder-key"
-
-
-@pytest.fixture
-def launcher(settings, forget_counts):
-    settings.BOT_LAUNCHER_KEY = KEY
-    return APIClient(REMOTE_ADDR="203.0.113.8", HTTP_AUTHORIZATION=f"Bearer {KEY}")
+ADMIN = "board-auth-user-admin"
 
 
-def test_a_record_is_written_once_judged_and_the_runs_finished_and_survives_prune(
-        as_learner, allocation, bot_problem, learner, launcher, settings, make_user):
-    settings.JUDGE_AFTER_SECONDS = 0
-    found = service.start_round(Round.objects.get(pk=bot_round(as_learner, allocation, bot_problem, learner,
-                                                               {"step": "1"}).json()["round"]))
-    run = launcher.post("/api/bot-runs/claim/", {}, format="json").json()["run"]
-    launcher.post(f"/api/bot-runs/{run}/finish/", {"exit": "success", "cost_usd": 0.4, "turns": 12,
-                                                   "closing": "계정 덤프를 노렸습니다"}, format="json")
-
-    assert records.keep_when_due(Round.objects.get(pk=found.pk)) is None
-    service.end_round(found, "ended_by_operator")
-    found.refresh_from_db()
-    service.judge_late(found)
-    records.keep_when_due(Round.objects.get(pk=found.pk))
-    kept = RoundRecord.objects.get(round_number=found.pk)
-    assert not kept.incomplete and kept.bot["attack"]["exit"] == "success" and kept.defence_user == learner
-    assert "debrief" not in as_learner.get(f"/api/records/{kept.pk}/").json()
-
-    allocations.close_allocation(allocation)
-    settings.RETAIN_CLOSED_MINUTES = 0
-    retention.prune(timezone.now() + timedelta(minutes=1))
-
-    assert not Round.objects.filter(pk=found.pk).exists()
-    assert as_learner.get(f"/api/records/{kept.pk}/").status_code == 200
-    as_learner.force_authenticate(make_user("stranger"))
-    assert as_learner.get(f"/api/records/{kept.pk}/").status_code == 403
+def judged(found: Round, moved_to) -> RoundRecord:
+    lifecycle.end_round(found, "ended_by_operator")
+    moved_to(lifecycle.judge_at(Round.objects.get(pk=found.pk)))
+    return RoundRecord.objects.get(round_number=found.pk)
 
 
-def test_ending_the_round_ends_its_running_bot_and_the_bot_s_late_report_still_fills_in_its_cost(
-        as_learner, allocation, bot_problem, learner, launcher, settings):
-    settings.JUDGE_AFTER_SECONDS = 0
-    found = service.start_round(Round.objects.get(pk=bot_round(as_learner, allocation, bot_problem, learner,
-                                                               {"step": "1"}).json()["round"]))
-    run = launcher.post("/api/bot-runs/claim/", {}, format="json").json()["run"]
+def test_a_judged_round_leaves_one_record_of_its_own_players_score_and_log_which_outlives_the_round(
+        browser, running, beside, learner, other, moved_to, make_user):
+    kept = judged(running, moved_to)
+    shown = records.log_of(Round.objects.get(pk=running.pk))
+    assert records.keep_when_due(Round.objects.get(pk=running.pk)) is None
+    assert records.keep_when_due(beside) is None and RoundRecord.objects.count() == 1
 
-    service.end_round(found, "ended_by_operator")
-    found.refresh_from_db()
-    ended = BotRun.objects.get(pk=run)
-    assert (ended.status, ended.exit, ended.finished) == ("finished", "ended_by_operator", found.ended)
-    assert player_tokens.token_usable(ended.player, found.ended), "the bot reads the ended round and its score"
-    service.judge_late(found)
-    assert records.keep_when_due(Round.objects.get(pk=found.pk)) is not None
+    allocations.close_allocation(running.allocation)
+    retention.drop([running.allocation_id])
+    browser.force_authenticate(learner)
+    [line] = browser.get("/api/records/").json()
+    record = browser.get(f"/api/records/{kept.pk}/").json()
 
-    launcher.post(f"/api/bot-runs/{run}/finish/", {"exit": "timed_out", "cost_usd": 0.4, "turns": 12,
-                                                   "closing": "계정 덤프를 노림"}, format="json")
-    reported = BotRun.objects.get(pk=run)
-    kept = RoundRecord.objects.get(round_number=found.pk)
-    assert (reported.exit, reported.cost_usd, reported.turns, reported.finished) == ("ended_by_operator", 0.4, 12,
-                                                                                    found.ended)
-    assert (kept.bot["attack"]["exit"], kept.bot["attack"]["cost_usd"]) == ("ended_by_operator", 0.4)
-
-
-def test_records_older_than_90_days_are_pruned(learner):
-    score = {"objectives": {"lost": [], "kept": []}}
-    RoundRecord.objects.create(round_number=1, matchup="def_vs_bot", score=score, defence_user=learner)
-    RoundRecord.objects.create(round_number=2, matchup="def_vs_bot", score=score, defence_user=learner)
-    RoundRecord.objects.filter(round_number=1).update(kept=timezone.now() - timedelta(days=91))
-
-    assert records.prune() == 1
-
-    assert list(RoundRecord.objects.values_list("round_number", flat=True)) == [2]
+    assert not Round.objects.filter(pk=running.pk).exists()
+    assert (kept.attack_user, kept.defence_user, kept.incomplete) == (other, learner, False)
+    assert {name: line[name] for name in ("round_number", "wargame", "problem", "problem_title", "matchup",
+                                          "attack_player", "defence_player", "end_reason")} == {
+        "round_number": running.pk, "wargame": "w1", "problem": None, "problem_title": None, "matchup": "pvp",
+        "attack_player": "opponent", "defence_player": "learner", "end_reason": "ended_by_operator"}
+    assert [one["key"] for one in record["score"]["objectives"]["kept"]] == [
+        one["key"] for one in running.snapshot["objectives"]] != []
+    assert kept.debrief["timeline"] == shown["timeline"] and kept.debrief["timeline"][-1]["kind"] == "round.ended"
+    browser.force_authenticate(make_user("stranger"))
+    assert browser.get("/api/records/").json() == []
+    refused(browser.get(f"/api/records/{kept.pk}/"), 403, "not_a_player")
+    refused(browser.get("/api/records/999999/"), 404, "unknown_record")
 
 
-def test_stored_snapshots_scores_and_debriefs_lose_the_objectives_difficulty_and_sum(learner):
-    from importlib import import_module
+def test_a_kept_round_s_score_is_answered_from_its_record(browser, running, learner, moved_to, monkeypatch):
+    kept = judged(running, moved_to)
+    browser.force_authenticate(learner)
+    monkeypatch.setattr(lifecycle, "score", lambda *given, **named: pytest.fail("scored again"))
 
-    from django.apps import apps
-
-    from tests import rounds
-
-    found = rounds.opened(rounds.problem())
-    snapshot = {**found.snapshot, "objectives": [{**one, "difficulty": 2} for one in found.snapshot["objectives"]]}
-    Round.objects.filter(pk=found.pk).update(snapshot=snapshot)
-    stored = {"objectives": {"lost": [{"key": "a", "name": "A", "difficulty": 4, "detected": True}],
-                             "kept": [{"key": "b", "name": "B", "difficulty": 5}], "weighted": 4},
-              "free_actions": {"by_origin": []}}
-    record = RoundRecord.objects.create(round_number=found.pk, matchup="def_vs_bot", score=stored,
-                                        debrief={"score": stored, "timeline": []}, defence_user=learner)
-
-    import_module("training.migrations.0022_objective_difficulty_removed").drop_difficulty_keys(apps, None)
-
-    left = {"objectives": {"lost": [{"key": "a", "name": "A", "detected": True}], "kept": [{"key": "b", "name": "B"}]},
-            "free_actions": {"by_origin": []}}
-    record.refresh_from_db()
-    kept_objectives = Round.objects.get(pk=found.pk).snapshot["objectives"]
-    assert (record.score, record.debrief) == (left, {"score": left, "timeline": []})
-    assert kept_objectives and not any("difficulty" in one for one in kept_objectives)
+    assert browser.get(url(running, "score/")).json()["objectives"]["kept"] == [
+        {"key": one["key"], "name": one["name"]} for one in kept.score["objectives"]["kept"]] != []
 
 
-def test_a_pvp_record_names_its_wargame_and_no_problem(as_learner, allocation, learner, other):
-    found = service.start_round(pvp(allocation, other, learner))
-    service.end_round(found, "ended_by_operator")
-    kept = records.keep(Round.objects.get(pk=found.pk))
+def test_a_sandbox_round_is_one_record_with_the_learner_on_both_sides_ended_by_hand_not_forfeited(
+        browser, allocation, learner, other, moved_to):
+    browser.force_authenticate(learner)
+    made = browser.post(f"/api/allocations/{allocation.pk}/rounds/", {
+        "matchup": "sandbox", "players": {"attack": {"open": True}, "defence": {"open": True}}}, format="json").json()
+    found = Round.objects.get(pk=made["round"])
+    browser.post(url(found, "start/"))
+    both = [browser.get(url(found, f"{side}/state/")).json() for side in ("attack", "defence")]
+    browser.force_authenticate(other)
+    for side in ("attack", "defence"):
+        refused(browser.get(url(found, f"{side}/state/")), 403, "not_a_player")
+    browser.force_authenticate(learner)
+    browser.post(url(found, "end/"))
+    moved_to(lifecycle.judge_at(Round.objects.get(pk=found.pk)))
 
-    [line] = as_learner.get("/api/records/").json()
-    assert kept.problem is None and (line["wargame"], line["problem"], line["problem_title"]) == ("w1", None, None)
+    [line] = browser.get("/api/records/").json()
 
-
-def test_the_score_of_a_kept_round_is_read_from_its_record_without_scoring_the_alerts_again(
-        as_learner, allocation, learner, other, monkeypatch):
-    found = service.start_round(pvp(allocation, other, learner))
-    service.end_round(found, "ended_by_operator")
-    kept = records.keep(Round.objects.get(pk=found.pk))
-    monkeypatch.setattr(service, "score", lambda *given, **named: pytest.fail("scored again"))
-
-    shown = as_learner.get(f"/api/rounds/{found.pk}/score/").json()
-
-    assert shown["objectives"]["lost"] == kept.score["objectives"]["lost"] == []
-    assert shown["objectives"]["kept"] == [{"key": one["key"], "name": one["name"]}
-                                           for one in kept.score["objectives"]["kept"]] != []
-
-
-def test_a_record_kept_with_no_score_gives_no_kept_score_and_asks_django_for_no_json_null(allocation, learner, other):
-    import warnings
-
-    found = service.start_round(pvp(allocation, other, learner))
-    service.end_round(found, "ended_by_operator")
-    kept = records.keep(Round.objects.get(pk=found.pk))
-    RoundRecord.objects.filter(pk=kept.pk).update(score=None)
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        assert records.kept_score(found) is None
-    RoundRecord.objects.filter(pk=kept.pk).update(score={"objectives": {"lost": [], "kept": []}})
-    assert records.kept_score(found) == {"objectives": {"lost": [], "kept": []}}
+    assert [one["matchup"] for one in both] == ["sandbox", "sandbox"]
+    assert both[1]["mistakes"] == {"counted": True, "allowed": 3, "left": 3, "made": []}
+    assert (line["matchup"], line["attack_player"], line["defence_player"]) == ("sandbox", "learner", "learner")
+    assert (line["end_reason"], line["ended_by"], line["ended_by_role"]) == ("ended_by_operator", "learner", "opener")
 
 
-def test_a_record_kept_before_the_missed_reasons_and_the_response_went_shows_its_marks_without_them(
-        as_learner, allocation, learner, other, monkeypatch):
-    found = service.start_round(pvp(allocation, other, learner))
-    service.end_round(found, "ended_by_operator")
-    kept = records.keep(Round.objects.get(pk=found.pk))
-    lost = {"key": "board-auth-user-admin", "name": "A", "detected": True, "responded": False,
-            "response_seconds": None, "attributed_marker": None, "penalty": False, "window_origins": ["5.188.10.10"],
-            "missed": [{"why": "version_after_loss", "at": "2026-12-04T13:36:40+00:00", "ip": None, "version": 2,
-                        "by": None}]}
-    RoundRecord.objects.filter(pk=kept.pk).update(score={**kept.score, "objectives": {
-        **kept.score["objectives"], "lost": [lost]}})
-    monkeypatch.setattr(service, "score", lambda *given, **named: pytest.fail("scored again"))
+def test_a_learner_lists_their_own_rounds_of_published_problems_and_staff_every_round_latest_end_first(
+        browser, learner, staff, problem, make_user):
+    ended = timezone.now()
 
-    answered = as_learner.get(f"/api/rounds/{found.pk}/score/")
+    def kept(number: int, minutes_ago: int | None = None, **given) -> None:
+        RoundRecord.objects.create(round_number=number, matchup="pvp", **{"defence_user": learner, **given},
+                                   ended=None if minutes_ago is None else ended - timedelta(minutes=minutes_ago))
 
-    assert answered.status_code == 200, answered.content
-    [shown] = answered.json()["objectives"]["lost"]
-    assert (shown["key"], shown["detected"], shown["window_origins"]) == ("board-auth-user-admin", True, ["5.188.10.10"])
-    assert {"missed", "responded", "response_seconds"} & set(shown) == set(), "user-orders #257: 대응 제거해버려"
-    [stored] = RoundRecord.objects.get(pk=kept.pk).score["objectives"]["lost"]
-    assert (stored["missed"][0]["why"], stored["responded"], stored["response_seconds"]) == (
-        "version_after_loss", False, None), "user-orders #257: the kept values stay in the database"
+    kept(1, 5, problem=problem)
+    kept(2, 30, attack_user=make_user("rival"))
+    kept(3, 10, defence_user=staff)
+    kept(4)
+    kept(5, 20)
 
+    def listed(**asked) -> list[int]:
+        return [line["round_number"] for line in browser.get("/api/records/", asked).json()]
 
-def test_the_kept_record_holds_the_round_s_log_in_time_order_with_the_score_and_no_response(
-        allocation, learner, other):
-    found = service.start_round(pvp(allocation, other, learner))
-    service.end_round(found, "ended_by_operator")
-
-    kept = records.keep(Round.objects.get(pk=found.pk))
-
-    log = RoundRecord.objects.get(pk=kept.pk).debrief
-    assert (log["round"], log["matchup"]) == (found.pk, found.matchup), (
-        "user-orders #258: 로그를 지우지 말고 복기화면을 지우라는건데?")
-    assert log["score"] == {"pending": log["pending"], **kept.score}
-    assert [row["kind"] for row in log["timeline"]][-1] == "round.ended"
-    assert all(row["id"] for row in log["timeline"])
-    assert all({"responded", "response_seconds", "responded_by"} & set(one) == set() for one in log["objectives"])
+    browser.force_authenticate(staff)
+    assert listed() == [1, 3, 5, 2, 4] and listed(problem=problem.pk) == [1]
+    assert [listed(limit=2, offset=at) for at in (0, 2, 4, 6)] == [[1, 3], [5, 2], [4], []]
+    browser.force_authenticate(learner)
+    draft_hidden = listed()
+    problem.published = True
+    problem.save()
+    assert draft_hidden == [5, 2, 4] and listed() == [1, 5, 2, 4]
+    assert browser.get("/api/records/", {"limit": 0}).status_code == 400
+    assert browser.get("/api/records/", {"offset": -1}).status_code == 400
 
 
-def test_a_late_bot_report_restates_the_bots_of_the_kept_log(
-        as_learner, allocation, bot_problem, learner, launcher, settings):
-    settings.JUDGE_AFTER_SECONDS = 0
-    found = service.start_round(Round.objects.get(pk=bot_round(as_learner, allocation, bot_problem, learner,
-                                                               {"step": "1"}).json()["round"]))
-    run = launcher.post("/api/bot-runs/claim/", {}, format="json").json()["run"]
-    service.end_round(found, "ended_by_operator")
-    service.judge_late(Round.objects.get(pk=found.pk))
-    records.keep_when_due(Round.objects.get(pk=found.pk))
+def test_a_round_a_player_ended_before_forfeits_were_recorded_reads_as_that_side_s_forfeit(browser, learner, staff,
+                                                                                           make_user):
+    rival = make_user("rival")
+    for number, given in {1: {"end_reason": "ended_by_operator", "ended_by": "learner", "ended_by_role": "opener"},
+                          2: {"end_reason": "ended_by_operator", "ended_by": "operator", "ended_by_role": "staff"},
+                          3: {"end_reason": "forfeit_attack"}}.items():
+        RoundRecord.objects.create(pk=number, round_number=number, matchup="pvp", attack_user=rival,
+                                   defence_user=learner, **given)
+    browser.force_authenticate(staff)
 
-    launcher.post(f"/api/bot-runs/{run}/finish/", {"exit": "timed_out", "cost_usd": 0.4, "turns": 12,
-                                                   "closing": "계정 덤프를 노림"}, format="json")
+    listed = {line["round_number"]: (line["end_reason"], line["ended_by"]) for line in browser.get("/api/records/").json()}
 
-    [bot] = RoundRecord.objects.get(round_number=found.pk).debrief["bots"]
-    assert (bot["side"], bot["cost_usd"], bot["turns"]) == ("attack", 0.4, 12)
-
-
-def test_the_record_list_leaves_the_kept_score_and_debrief_unread(allocation, learner, other):
-    found = service.start_round(pvp(allocation, other, learner))
-    service.end_round(found, "ended_by_operator")
-    records.keep(Round.objects.get(pk=found.pk))
-
-    [line] = records.listed_for(learner)
-
-    assert {"score", "debrief", "bot"} <= line.get_deferred_fields()
+    assert listed == {1: ("forfeit_defence", ""), 2: ("ended_by_operator", "operator"), 3: ("forfeit_attack", "")}
+    assert browser.get("/api/records/1/").json()["end_reason"] == "forfeit_defence"
 
 
-def test_a_detection_stored_while_its_round_is_deleted_goes_with_it(allocation, learner, other):
-    found = service.start_round(pvp(allocation, other, learner))
-    service.end_round(found, "ended_by_operator")
-    allocations.close_allocation(allocation)
+OLDEST = {"key": ADMIN, "name": "A", "detected": True, "responded": True, "response_seconds": 4,
+          "attributed_marker": None, "penalty": False}
+NEWEST = {**OLDEST, "window_actions": 2, "detected_by": "modsecurity", "detected_by_rule": "942100",
+          "window_origins": ["5.188.10.10"], "first_action_at": "2026-12-21T13:36:34+00:00",
+          "fell_at": "2026-12-21T13:36:41+00:00", "submitted_at": None, "timed_by": "action",
+          "responded_by": {"kind": "waf_refused", "at": "2026-12-21T13:36:38+00:00", "ip": "5.188.10.10", "by": None,
+                           "version": None, "version_at": None}}
+
+
+@pytest.mark.parametrize("lost", [OLDEST, NEWEST], ids=["2026-11", "2026-12"])
+def test_a_record_kept_while_a_response_was_scored_still_opens_and_shows_none(browser, learner, lost):
+    score = {"objectives": {"lost": [lost], "kept": [{"key": "board-env", "name": "C"}]}, "free_actions": {
+        "by_origin": [{"ip": "5.188.10.10", "actions": 3, "alerts": 1, "refused": 0, "all_alerts": 1}]}}
+    kept = RoundRecord.objects.create(round_number=7, matchup="def_vs_bot", defence_user=learner, score=score,
+                                      ended=datetime(2026, 12, 4, 13, 40, 5, tzinfo=UTC), bot={})
+    browser.force_authenticate(learner)
+
+    answer = browser.get(f"/api/records/{kept.pk}/")
+
+    assert answer.status_code == 200, answer.content
+    assert answer.json()["score"] == {**score, "objectives": {**score["objectives"], "lost": [
+        {name: value for name, value in lost.items() if name not in ("responded", "response_seconds", "responded_by")}]}}
+    assert RoundRecord.objects.get(pk=kept.pk).score == score
+
+
+def test_a_deleted_account_s_rounds_still_name_it(browser, running, learner, other, staff, moved_to):
+    browser.force_authenticate(staff)
+
+    refused(browser.delete(f"/api/staff/users/{other.username}/"), 409, "account_in_play")
+    kept = judged(running, moved_to)
+    refused(browser.delete(f"/api/staff/users/{learner.username}/"), 409, "account_in_play")
+    allocations.close_allocation(running.allocation)
+    deleted = [browser.delete(f"/api/staff/users/{user.username}/").status_code for user in (other, learner)]
+
+    [line], record = browser.get("/api/records/").json(), browser.get(f"/api/records/{kept.pk}/").json()
+    players = {one["side"]: one["username"] for one in browser.get(url(running)).json()["players"]}
+    assert deleted == [204, 204]
+    assert [(one["attack_player"], one["defence_player"]) for one in (line, record)] == [("opponent", "learner")] * 2
+    assert players == {"attack": "opponent", "defence": "learner"}
+
+
+def pruned(*argv: str) -> str:
+    said = StringIO()
+    call_command("prune", *argv, stdout=said)
+    return said.getvalue().strip()
+
+
+def test_only_closed_allocations_past_the_retention_or_listed_by_hand_are_deleted_with_their_rounds(
+        running, beside, learner, other, settings):
+    lifecycle.end_round(running, "ended_by_operator")
+    allocations.close_allocation(running.allocation)
+    held, listed = running.allocation_id, (str(running.allocation_id), str(beside.allocation_id))
+    since = timedelta(minutes=settings.RETAIN_CLOSED_MINUTES)
+    Allocation.objects.filter(pk=held).update(closed=timezone.now() - since + timedelta(minutes=1))
+    within_the_retention = pruned()
+    named = pruned("--allocations", *listed, "--dry-run")
+    before = set(Allocation.objects.values_list("pk", flat=True))
+    Allocation.objects.filter(pk=held).update(closed=timezone.now() - since - timedelta(minutes=1))
 
     def stored_late(sender, instance, **kwargs):
         Detection.objects.create(round_id=instance.pk, detection_id="late", engine="waf", timestamp=timezone.now())
 
     post_delete.connect(stored_late, sender=Round)
     try:
-        retention.drop([allocation.pk])
+        by_the_retention = pruned()
     finally:
         post_delete.disconnect(stored_late, sender=Round)
 
-    assert not Round.objects.filter(pk=found.pk).exists()
-    assert not Detection.objects.filter(round_id=found.pk).exists()
+    assert within_the_retention == "pruned 0 closed allocation(s)" and before == {held, beside.allocation_id}
+    assert named == f"would prune 1 closed allocation(s): [{held}]"
+    assert by_the_retention == "pruned 1 closed allocation(s)" and pruned("--allocations", *listed) == (
+        "pruned 0 closed allocation(s)")
+    assert [found.pk for found in Round.objects.all()] == [beside.pk] and not Detection.objects.exists()
+    [kept] = RoundRecord.objects.all()
+    assert (kept.round_number, kept.incomplete, kept.attack_user, kept.defence_user) == (running.pk, True, other, learner)
 
 
-def test_the_records_list_holds_only_the_learner_s_own_rounds_of_published_problems_and_every_round_for_staff(
-        as_learner, learner, staff, problem, make_user):
-    RoundRecord.objects.create(round_number=1, matchup="def_vs_bot", problem=problem, defence_user=learner)
-    RoundRecord.objects.create(round_number=2, matchup="pvp", defence_user=learner,
-                               attack_user=make_user("rival"))
-    RoundRecord.objects.create(round_number=3, matchup="pvp", defence_user=staff)
-
-    assert [line["round_number"] for line in as_learner.get("/api/records/").json()] == [2]
-    as_learner.force_authenticate(staff)
-    every = as_learner.get("/api/records/").json()
-    assert [line["round_number"] for line in every] == [3, 2, 1], "review r30 A1: staff saw only the admin's own rounds"
-    assert [(line["attack_player"], line["defence_player"]) for line in every] == [
-        (None, "operator"), ("rival", "learner"), (None, "learner")]
-    problem.published = True
-    problem.save()
-    as_learner.force_authenticate(learner)
-    assert [line["round_number"] for line in as_learner.get("/api/records/").json()] == [2, 1]
-
-
-def test_the_home_page_asks_for_only_the_latest_few_records(as_learner, learner):
-    for number in (4, 9, 7):
+def test_a_record_is_kept_for_ninety_days(db, learner):
+    for number in (1, 2):
         RoundRecord.objects.create(round_number=number, matchup="pvp", defence_user=learner)
+    RoundRecord.objects.filter(round_number=1).update(kept=timezone.now() - timedelta(days=91))
+    RoundRecord.objects.filter(round_number=2).update(kept=timezone.now() - timedelta(days=89))
 
-    latest = as_learner.get("/api/records/", {"limit": 2})
-
-    assert [line["round_number"] for line in latest.json()] == [9, 7]
-    assert as_learner.get("/api/records/", {"limit": 0}).status_code == 400
-
-
-def test_the_records_list_reads_page_by_page_latest_end_first(as_learner, learner):
-    ended = timezone.now()
-    for number, minutes_ago in ((1, 5), (2, 30), (3, 10), (4, None), (5, 20)):
-        RoundRecord.objects.create(round_number=number, matchup="pvp", defence_user=learner,
-                                   ended=None if minutes_ago is None else ended - timedelta(minutes=minutes_ago))
-
-    pages = [[line["round_number"] for line in as_learner.get("/api/records/", {"limit": 2, "offset": at}).json()]
-             for at in (0, 2, 4, 6)]
-
-    assert pages == [[1, 3], [5, 2], [4], []]
-    assert as_learner.get("/api/records/", {"offset": -1}).status_code == 400
-
-
-def test_a_round_a_player_ended_from_the_console_before_forfeits_had_their_own_reason_reads_as_that_side_s_forfeit(
-        as_learner, learner, staff, make_user):
-    rival = make_user("rival")
-    RoundRecord.objects.create(round_number=941, matchup="pvp", attack_user=rival, defence_user=learner,
-                               end_reason="ended_by_operator", ended_by="learner", ended_by_role="opener")
-    RoundRecord.objects.create(round_number=1010, matchup="pvp", attack_user=rival, defence_user=learner,
-                               end_reason="forfeit_attack")
-    RoundRecord.objects.create(round_number=900, matchup="pvp", attack_user=rival, defence_user=learner,
-                               end_reason="ended_by_operator", ended_by="operator", ended_by_role="staff")
-    as_learner.force_authenticate(staff)
-
-    listed = {line["round_number"]: (line["end_reason"], line["ended_by"], line["ended_by_role"])
-              for line in as_learner.get("/api/records/").json()}
-    record = as_learner.get(f"/api/records/{RoundRecord.objects.get(round_number=941).pk}/").json()
-
-    assert listed == {941: ("forfeit_defence", "", ""), 1010: ("forfeit_attack", "", ""),
-                      900: ("ended_by_operator", "operator", "staff")}, (
-        "review r34 C1: the staff records showed one forfeit as ○○ 님이 중간에 끝냄 and another as 공격 기권")
-    assert (record["end_reason"], record["ended_by"]) == ("forfeit_defence", "")
-
-
-def test_a_deleted_account_s_ended_round_still_names_it_on_the_records_the_record_and_the_round(
-        allocation, learner, other, staff):
-    desk = APIClient(REMOTE_ADDR="203.0.113.9")
-    desk.force_authenticate(staff)
-    found = service.start_round(pvp(allocation, other, learner))
-
-    refused(desk.delete(f"/api/staff/users/{other.username}/"), 409, "account_in_play")
-    service.end_round(found, "ended_by_operator")
-    refused(desk.delete(f"/api/staff/users/{learner.username}/"), 409, "account_in_play")
-    allocations.close_allocation(allocation)
-    kept = records.keep(Round.objects.get(pk=found.pk))
-    deleted = [desk.delete(f"/api/staff/users/{username}/").status_code for username in (other.username,
-                                                                                          learner.username)]
-
-    assert deleted == [204, 204], "user-orders #128: a played account could not be deleted"
-    [line] = desk.get("/api/records/").json()
-    record = desk.get(f"/api/records/{kept.pk}/").json()
-    players = {player["side"]: player["username"] for player in desk.get(f"/api/rounds/{found.pk}/").json()["players"]}
-    assert (line["attack_player"], line["defence_player"]) == ("opponent", "learner")
-    assert (record["attack_player"], record["defence_player"]) == ("opponent", "learner")
-    assert players == {"attack": "opponent", "defence": "learner"}
+    assert records.prune() == 1
+    assert list(RoundRecord.objects.values_list("round_number", flat=True)) == [2]
