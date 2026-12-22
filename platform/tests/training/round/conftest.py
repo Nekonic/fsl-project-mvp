@@ -1,6 +1,7 @@
 import dataclasses
 
 import pytest
+from django.utils import timezone
 
 from sandbox import slot_builds
 from sandbox import service as sandbox
@@ -56,11 +57,6 @@ def allocation(cloud, learner):
 
 
 @pytest.fixture
-def as_operator(as_learner):
-    return as_learner
-
-
-@pytest.fixture
 def other(make_user):
     return make_user("opponent")
 
@@ -85,8 +81,34 @@ def url(found, rest: str = "") -> str:
 
 
 def pvp(allocation, attacker, defender):
-    return service.create_round(allocation, None, "pvp",
-                                {"attack": {"username": attacker.username}, "defence": {"username": defender.username}}).round
+    return service.create_round(allocation, None, "pvp", {
+        "attack": {"username": attacker.username}, "defence": {"username": defender.username}}).round
+
+
+@pytest.fixture
+def running(allocation, learner, other):
+    return service.start_round(pvp(allocation, other, learner))
+
+
+@pytest.fixture
+def beside(cloud, make_user):
+    held = allocations.open_allocation(make_user("beside"), "w2")
+    return service.start_round(pvp(held, make_user("beside-attacker"), held.opened_by))
+
+
+@pytest.fixture
+def moved_to(monkeypatch):
+    def moved(when) -> None:
+        monkeypatch.setattr(timezone, "now", lambda: when)
+        monkeypatch.setattr(deadlines.timers, "now", lambda: when.timestamp())
+        deadlines.timers.run_due()
+
+    return moved
+
+
+@pytest.fixture
+def as_operator(as_learner):
+    return as_learner
 
 
 def driven(allocation, problem, defender):

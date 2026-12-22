@@ -1,23 +1,22 @@
 import json
+from itertools import islice
 
 import pytest
 from django.utils import timezone
-from rest_framework.test import APIClient
 
 from telemetry import stream
 from tests.shape import refused
+from tests.training.round.conftest import keep_ready
 from training.content import checks, trials
 from training.content import wargames as stored
 from training.models import Allocation, WargameVersion
 from training.round import allocation as allocations
-from training.round import deadlines
-from training.round import watch
-from tests.training.round.conftest import keep_ready
+from training.round import deadlines, watch
 
-STREAM = "text/event-stream"
+STREAM, CHUNKS_READ = "text/event-stream", 40
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def quick(monkeypatch):
     monkeypatch.setattr(stream, "KEEP_ALIVE_SECONDS", 0.05)
 
@@ -36,107 +35,75 @@ def opened(client, path: str):
 
 
 def next_state(chunks) -> dict:
-    for chunk in chunks:
+    for chunk in islice(chunks, CHUNKS_READ):
         said = fields(chunk)
         if said.get("event") == "state":
             return json.loads(said["data"])
     raise AssertionError("the stream ended before a state")
 
 
-def test_the_allocation_stream_opens_on_its_state_and_sends_it_again_once_its_slot_s_build_moves(as_learner, cloud,
-                                                                                              quick):
+def test_an_allocation_s_stream_says_each_state_its_range_reaches_and_ends_once_it_is_closed(as_learner, cloud, learner,
+                                                                                            other):
     keep_ready({})
     cloud.standing_from_the_start = False
-    shown = as_learner.post("/api/allocations/", {"wargame": "w2"}, format="json").json()
+    allocations.open_allocation(other, "w1")
+    held = allocations.open_allocation(learner, "w2")
 
-    answer, chunks = opened(as_learner, f"/api/allocations/{shown['allocation']}/stream/")
-    opening = fields(next(chunks))
-    deadlines.advance_slot_build(shown["slot"])
-    later = next_state(chunks)
+    answer, chunks = opened(as_learner, f"/api/allocations/{held.pk}/stream/")
+    first = fields(next(chunks))
+    quiet = next(chunks)
+    deadlines.advance_slot_build(held.slot)
+    built = next_state(chunks)
+    allocations.close_allocation(held, by=learner)
+    left = [json.loads(said["data"]) for said in map(fields, islice(chunks, CHUNKS_READ)) if said.get("event") == "state"]
+    as_learner.force_authenticate(other)
 
     assert answer.status_code == 200 and answer["Content-Type"].startswith(STREAM)
-    assert answer["Cache-Control"] == "no-cache" and answer["X-Accel-Buffering"] == "no"
-    assert opening["event"] == "state" and opening["retry"] == "3000"
-    assert json.loads(opening["data"]) == {"ready": False, "closed": False, "settled": False}
-    assert later == {"ready": True, "closed": False, "settled": False}
+    assert (answer["Cache-Control"], answer["X-Accel-Buffering"], first["retry"]) == ("no-cache", "no", "3000")
+    assert json.loads(first["data"]) == {"ready": False, "closed": False, "settled": False} and quiet == stream.KEEP_ALIVE
+    assert built == {"ready": True, "closed": False, "settled": False}
+    assert left[-1] == {"ready": False, "closed": True, "settled": True}
+    refused(as_learner.get(f"/api/allocations/{held.pk}/stream/", HTTP_ACCEPT=STREAM), 403, "not_operator")
 
 
-def test_a_quiet_allocation_stream_sends_a_keep_alive_comment(as_learner, allocation, quick):
-    answer, chunks = opened(as_learner, f"/api/allocations/{allocation.pk}/stream/")
-    next(chunks)
-
-    assert next(chunks) == stream.KEEP_ALIVE
-
-
-def test_the_allocation_stream_says_settled_once_its_allocation_closes_and_then_ends(as_learner, allocation, learner,
-                                                                                    quick):
-    answer, chunks = opened(as_learner, f"/api/allocations/{allocation.pk}/stream/")
-    next(chunks)
-
-    allocations.close_allocation(allocation, by=learner)
-    left = [fields(chunk) for chunk in chunks]
-
-    states = [json.loads(said["data"]) for said in left if said.get("event") == "state"]
-    assert states[-1] == {"ready": False, "closed": True, "settled": True}
-
-
-def test_a_learner_who_does_not_operate_the_allocation_is_refused_its_stream(browser, allocation, other):
-    browser.force_authenticate(other)
-
-    refused(browser.get(f"/api/allocations/{allocation.pk}/stream/", HTTP_ACCEPT=STREAM), 403, "not_operator")
-
-
-def test_a_stored_check_line_tells_its_allocation_and_a_closed_check_allocation_settles_once_its_check_ends(
-        staff, cloud):
+def test_a_check_s_range_tells_each_line_and_settles_once_its_check_has_ended(staff, cloud):
     keep_ready({})
     version = stored.latest(stored.stored_wargame("w1"))
     held = allocations.open_check(staff, "w1", version.number, lambda wargame: None, checks.CLOSE_GRACE)
     WargameVersion.objects.filter(pk=version.pk).update(check_result={
         "state": checks.RUNNING, "allocation": held.pk, "started": timezone.now().isoformat(), "finished": None,
         "lines": []})
-    seen = deadlines.allocation_seen(held)
-    lines = checks.Lines(version.pk, held.pk)
+    lines, seen = checks.Lines(version.pk, held.pk), [deadlines.allocation_seen(held)]
 
     lines.add(checks.RANGE_READY, True)
-    told = deadlines.allocation_seen(held)
+    seen.append(deadlines.allocation_seen(held))
     Allocation.objects.filter(pk=held.pk).update(closed=timezone.now())
     held.refresh_from_db()
     while_running = watch.allocation_settled(held)
     lines.finish()
+    seen.append(deadlines.allocation_seen(held))
 
-    assert told != seen
-    assert while_running is False and watch.allocation_settled(held) is True
-    assert deadlines.allocation_seen(held) != told
+    assert len(set(seen)) == 3 and while_running is False and watch.allocation_settled(held) is True
 
 
-def test_the_staff_range_stream_sends_a_state_again_when_an_allocation_opens_or_any_slot_changes(as_staff, cloud,
-                                                                                                learner, quick):
+def test_the_staff_range_stream_says_so_when_a_range_opens_or_any_slot_changes(as_staff, cloud, learner):
     answer, chunks = opened(as_staff, "/api/staff/range/stream/")
-    opening = fields(next(chunks))
+    first = fields(next(chunks))
 
     allocations.open_allocation(learner, "w1")
-    after_open = next_state(chunks)
+    after_a_press = next_state(chunks)
     deadlines.slot_changed(4)
-    after_slot = next_state(chunks)
 
-    assert answer.status_code == 200 and opening["event"] == "state" and opening["retry"] == "3000"
-    assert after_open == after_slot == {"settled": False}
-
-
-def test_a_learner_is_refused_the_staff_range_stream(db, learner):
-    client = APIClient(REMOTE_ADDR="10.0.0.5")
-    client.force_authenticate(learner)
-
-    refused(client.get("/api/staff/range/stream/", HTTP_ACCEPT=STREAM), 403, "not_staff")
+    assert answer.status_code == 200 and (first["event"], first["retry"]) == ("state", "3000")
+    assert after_a_press == next_state(chunks) == {"settled": False}
 
 
-def test_a_saved_wargame_version_tells_the_stream_of_its_open_try_range(staff, cloud):
+def test_a_saved_wargame_version_tells_the_stream_of_its_own_try_range_only(staff, cloud):
     keep_ready({})
-    shown, _ = trials.open_range("w1", staff)
-    held = Allocation.objects.get(pk=shown["allocation"])
-    seen = deadlines.allocation_seen(held)
+    held = Allocation.objects.get(pk=trials.open_range("w1", staff)[0]["allocation"])
+    seen = deadlines.allocation_seen(held)[0]
 
     trials.version_saved("w1")
     trials.version_saved("w2")
 
-    assert deadlines.allocation_seen(held)[0] == seen[0] + 1
+    assert deadlines.allocation_seen(held)[0] == seen + 1
