@@ -145,9 +145,9 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 
 ### 문제(관리자)
 
-문제는 워게임, 학습자 역할(방어, 공격, 둘 다), 학습자가 로비에서 고를 수 있는 Agent 난이도(공개하려면 하나 이상), WAF와 IDS 설정(posture), 제한 시간(화면은 분, 문서는
-`time_limit_s`), 제목과 설명을 정합니다. 미션 단계는 학습자 역할이 공격이나 둘 다일 때만 넣습니다. 학습자 역할에서 대전
-방식이 나오고(`domain/problems.matchups_for`: 방어는 `def_vs_bot`, 공격은 `atk_vs_bot`, 둘 다는 둘 모두), 문제는 워게임의
+문제는 워게임, 학습자 역할(방어, 공격, 공격과 방어), 학습자가 로비에서 고를 수 있는 Agent 난이도(공개하려면 하나 이상), WAF와 IDS 설정(posture), 제한 시간(화면은 분, 문서는
+`time_limit_s`), 제목과 설명을 정합니다. 미션 단계는 학습자 역할에 공격이 있을 때만 넣습니다. 학습자 역할에서 대전
+방식이 나오고(`domain/problems.matchups_for`: 방어는 `def_vs_bot`, 공격은 `atk_vs_bot`, 공격과 방어는 둘 모두), 문제는 워게임의
 목표를 모두 씁니다. 룰 테스트는 워게임의 공격 케이스를 모두 다시 보내고, 고객은 워게임의 정상 요청을 되풀이해
 보냅니다. 규칙은 `docs/DECISIONS.md` 2026-12-08 「A problem names wargame, learner seat, bot step, ...」.
 제목, 요약, 본문은 학습자가 놓인 상황만 씁니다. 목표 목록과 실수 규칙은 라운드 만들기 화면이 워게임 목록의 `customers`와
@@ -157,12 +157,13 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 - git 저장소에는 문제가 없음. 예전 레슨 F1~F6, 과정 c1, c2, 시나리오 1.1~4.1은 지웠음.
 - 문제 본문은 DB에만 있음. 다른 환경으로 옮길 때는 내보내기(`/api/staff/problems/<id>/export/`)와
   가져오기(`/api/staff/problems/import/`)만 씀.
-- 관리자 화면(`/staff`)이 아래 API를 그대로 씀. 상단 메뉴에는 관리자 하나만 있고, 왼쪽 메뉴에 워게임, 계정, range가 있음.
+- 관리자 화면(`/staff`)이 아래 API를 그대로 씀. 상단 메뉴의 관리자로 들어가고, 왼쪽 메뉴에 워게임, 계정, range가 있음.
   워게임 화면은 왼쪽 목록에 워게임과 그 문제를 두고, 연 워게임을 사이트, 목표, 요청, IDS 룰, 미션, 점검, 문제 탭으로
   나눔. 연 탭과 문제는 주소에 있음(`/staff/wargames/w1?tab=problems&problem=12`). 저장하지 않은 변경은 탭을 옮길 때는
-  남고, 다른 문제, 워게임, 화면으로 갈 때는 물어봄(`staff.unsaved`, `router.ts`의 `useLeaveGuard`).
+  남고, 다른 문제, 워게임, 화면으로 갈 때는 물어봄(`staff.unsaved`, `router.ts`의 `useLeaveGuard`). 직접 해보기, 워게임 삭제,
+  로그아웃은 요청을 보내기 전에 먼저 물어봄(`askToLeave`). 저장하는 동안에는 칸을 고칠 수 없음(`Fields`).
 - 문제 편집기는 연 워게임의 문제를 고침. WAF와 IDS 설정은 문제에 값이 없으면 워게임 목록의 `ids_rules`를 읽기 전용으로
-  보이고, 고치기를 누르면 `CodeEditor`와 `FilePane`으로 고침. 되돌리기는 `start_posture`를 `null`로 되돌림. 공개는
+  보이고, 고치기를 누르면 `CodeEditor`와 `FilePane`으로 고침. 기본값 복원은 `start_posture`를 `null`로 되돌림. 공개는
   지금 쓴 내용을 `published: true`로 한 번에 저장함.
 - 비공개 문제는 워게임에 통과한 버전이 없어도 저장됨. `published: true`는 `problem.wargame`에 `wargame_not_checked`로
   거절되고, 화면이 워게임 이름과 점검 탭 링크를 보여 줌.
@@ -172,7 +173,7 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 | 관리자 API | 용도 |
 |---|---|
 | `GET\|POST /api/staff/problems/`, `GET\|PUT\|DELETE /api/staff/problems/<id>/` | 문제, 라운드 설정, 시작 posture(`start_posture`: `suricata_rules`, `waf_files`)를 한 문서로 저장. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`이고, 문제의 `revision` 하나가 세 부분을 모두 지킴. IDS 룰은 워게임의 룰과 같은 줄 검사(`ids_rule_errors`)를, WAF 파일은 `crs.refusals`를 거치고 거절되면 `line`을 답함 |
-| `GET /api/staff/problems/<id>/export/`, `POST /api/staff/problems/import/` | 문제 내보내기와 가져오기. 2026-12-22 전에 내보낸 파일이면 `start_posture`의 `name`과 `revision`을 버리고, `round.posture`는 비었거나 같은 파일의 `start_posture.name`과 같을 때만 버림. 다르면 그 이름의 설정이 파일에 없으므로 `unknown_field`로 거절함 |
+| `GET /api/staff/problems/<id>/export/`, `POST /api/staff/problems/import/` | 문제 내보내기와 가져오기. 2026-12-22 전에 내보낸 파일이면 `start_posture`의 `name`을 버리고, `round.posture`는 비었거나 같은 파일의 `start_posture.name`과 같을 때만 버림. 다르면 그 이름의 설정이 파일에 없으므로 `unknown_field`로 거절함 |
 | `GET\|POST /api/staff/wargames/`, `GET\|PUT\|DELETE /api/staff/wargames/<id>/` | 워게임 목록(`include_deleted=true`면 지운 것도, `deleted`에 지운 시각, 사이트 주소 `site`, 라운드가 시작할 때의 IDS 룰 `ids_rules`, 방어자가 고치는 WAF 파일 `waf_files`), 만들기, 읽기, 고치기, 지우기. 만들거나 문서를 바꾸면 버전이 하나 늘고 그 버전은 `unchecked`. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`. 문제나 열린 할당(점검 중인 것 포함)이 쓰는 워게임은 `409 in_use`로 지우지 않음. 라운드 기록도 라운드용 할당도 없던 워게임은 버전, 닫힌 점검 할당, `/data/probes/<id>/`와 함께 행을 지워 번호를 돌려주고, 쓰인 적 있는 워게임은 `deleted`에 시각만 찍음 |
 | `GET /api/staff/wargames/<id>/export/`, `POST /api/staff/wargames/import/` | 워게임 내보내기와 가져오기. 가져온 문서는 다음 번호를 받고 `unchecked` 버전으로 저장됨. `?into=<id>`는 버전이 없는 워게임에 첫 버전을 넣음 |
 | `GET /api/staff/images/` | 클라우드의 active Glance 이미지(target 이미지 고르기) |
@@ -409,11 +410,11 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                registry.ts  패널 id → 컴포넌트 표
                staff/  WargameProblems(워게임의 문제 탭)  ProblemList  ProblemEditor(직접 해보기, 공개 포함)  ProblemImport(문제 JSON 가져오기)
                        StartPosture(문제의 WAF와 IDS 설정: 워게임의 설정을 읽기 전용으로 보이거나 그 자리에서 고침)
-                       MissionsEditor(문제의 미션 단계는 학습자 역할이 공격이나 둘 다일 때만, 워게임의 sandbox 미션 단계)
+                       MissionsEditor(문제의 미션 단계는 학습자 역할에 공격이 있을 때만, 워게임의 sandbox 단계)
                        WargameList(워게임과 그 문제 목록, 워게임 JSON 가져오기)  WargameEditor(워게임 문서 한 장을 나눈 탭과 점검)
                        wargamePlace.ts(주소에서 워게임, 탭, 문제 읽기)  ReadyRanges(미리 켜 둘 range 수)
                        WargameRequests(정상 요청, 공격 요청, 보내 보기 응답)  wargameRange.ts(작성용 range와 점검 읽기)
-                       CheckPanel(점검 버튼과 결과: 묶음 4개, 실패한 묶음만 펼침, 알림은 엔진 이름과 룰 번호)
+                       CheckPanel(점검의 실행 버튼과 결과: 묶음 4개, 실패한 묶음만 펼침, 알림은 엔진 이름과 룰 번호)
                        wargameDocument.ts(워게임 문서 타입, 요청을 HTTP 원문으로 읽고 쓰기, 목표에서 판정 파일 계산)
                        document.ts(문제와 posture 문서의 타입, 빈 라운드 설정, 분과 초, 학습자 역할에 맞춘 Agent 난이도 이름)
   src/pages/   얇은 배치: 어떤 패널을 어디에 둘지. Login  Signup  Home  RoundLobby(대전 방식, Agent 난이도)

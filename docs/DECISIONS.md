@@ -46,7 +46,7 @@ in the same commit. Below it the entries are append-only, newest last.
 ### Attack and bots
 
 - Two kinds of round: pvp, two people on one wargame with no problem, and Player vs AI, a problem with a difficulty step and one bot per side. (2026-11-27)
-- A problem names its wargame, the learner seat (방어, 공격 or 둘 다; its bot matchups follow from the seat), the bot steps (Agent 난이도 1단계 to 3단계) the learner may pick from in the lobby, at least one when published, the starting defence setting, a time limit the editor writes in minutes, its text, and mission steps only when the seat includes attack; it uses every objective of its wargame, its rule test replays every attack case of the wargame, and its customers replay the wargame's benign requests. (2026-11-24, 2026-12-08, 2026-12-09, 2026-12-19)
+- A problem names its wargame, the learner seat (방어, 공격 or 공격과 방어; its bot matchups follow from the seat), the bot steps (Agent 난이도 1단계 to 3단계) the learner may pick from in the lobby, at least one when published, the starting defence setting, a time limit the editor writes in minutes, its text, and mission steps only when the seat includes attack; it uses every objective of its wargame, its rule test replays every attack case of the wargame, and its customers replay the wargame's benign requests. (2026-11-24, 2026-12-08, 2026-12-09, 2026-12-19)
 - sandbox (`sandbox`) is a 1:1 round one learner plays alone, holding both seats; it plays like pvp in everything else. (2026-12-05; screen name 2026-12-19)
 - In a round against a bot a learner seats only themselves in the human seat, as the screen offers no other name: the round create API refuses another account with `creator_unseated` and seats the learner in a seat sent open; staff seat any account. (2026-12-12)
 - A sandbox round has one console for both seats: the rail holds 블루팀 (Kibana, 구성도, 터미널) above 레드팀 (Kali, 사이트, 출발지 IP, 탈취 데이터) under a rule, `/attack` opens on Kali and `/defence` on Kibana, the header has no console switch, and the memo follows the side of the open tool. Every other round shows each seat only its own side. (2026-12-07)
@@ -75,7 +75,7 @@ in the same commit. Below it the entries are append-only, newest last.
 ### Range and cloud
 
 - The product runs only on OpenStack; KVM is recommended, QEMU allowed. (2026-11-15)
-- One Heat stack per allocation, booted from role images and built when a learner presses a wargame with no ready range of it and none building: the allocation opens with `ready: false` on the lowest free number (no stack, none deleting, no allocation, no refill running) and the press itself asks Heat; when no such number can be built under `compute.max_ranges` (0: Nova's instances left after the platform and other servers, divided by 4) and Nova's limits, the press builds over a number whose build failed or an idle stack that is stale, broken or built on an earlier UTC+9 day or runs a wargame that keeps no range ready; with none of these a press for rounds deletes another wargame's idle ready range and builds its own there, holding the number under the press lock before Heat deletes the stack (2026-12-21, user-orders #259; a staff check or try range takes no ready range), and only with none of these is it refused at once with `range_quota_full`, also while a number stands empty that `compute.max_ranges` or Nova's limits leave no room to build on. A close deletes the stack in the background, asking Heat again until it lists no stack, and builds it again only for a wargame short of its ready count, counted under the fill's lock (each wargame's `ready_ranges`, set on 워게임 관리, 1 by default and 0 allowed; a staff raise stops at the slots less one over the wargames with a passed version, and a wargame whose first version passes its check keeps its count only as far as that cap leaves room, else 0, so the counts together never pass the slots less one; 2026-12-19, 2026-12-21, 2026-12-22); a wargame whose ready range a press took gets it back from the fill on the next number left empty; leaving while it builds deletes it; a failed build closes the allocation as `range_build_failed`; an allocation not yet ready expires after 5 minutes without a heartbeat. A slot number belongs to no wargame; a stack's `cr.wargame` tag says what it runs. (2026-12-09)
+- One Heat stack per allocation, booted from role images and built when a learner presses a wargame with no ready range of it and none building: the allocation opens with `ready: false` on the lowest free number (no stack, none deleting, no allocation, no refill running) and the press itself asks Heat; when no such number can be built under `compute.max_ranges` (0: Nova's instances left after the platform and other servers, divided by 4) and Nova's limits, the press builds over a number whose build failed or an idle stack that is stale, broken or built on an earlier UTC+9 day or runs a wargame that keeps no range ready; with none of these a press for rounds deletes another wargame's idle ready range and builds its own there, holding the number under the press lock before Heat deletes the stack (2026-12-21, user-orders #259; a staff check or try range takes no ready range), and only with none of these is it refused at once with `range_quota_full`, also while a number stands empty that `compute.max_ranges` or Nova's limits leave no room to build on. A close deletes the stack in the background, asking Heat again until it lists no stack, and builds it again only for a wargame short of its ready count, counted under the fill's lock (each wargame's `ready_ranges`, set at `/staff`, 1 by default and 0 allowed; a staff raise stops at the slots less one over the wargames with a passed version, and a wargame whose first version passes its check keeps its count only as far as that cap leaves room, else 0, so the counts together never pass the slots less one; 2026-12-19, 2026-12-21, 2026-12-22); a wargame whose ready range a press took gets it back from the fill on the next number left empty; leaving while it builds deletes it; a failed build closes the allocation as `range_build_failed`; an allocation not yet ready expires after 5 minutes without a heartbeat. A slot number belongs to no wargame; a stack's `cr.wargame` tag says what it runs. (2026-12-09)
 - Images come prebuilt from GHCR; the platform VM pulls, never builds. (2026-10-11)
 - The platform VM is replaced for the deploy that goes to gate 2 and for a change of `deploy/openstack/platform.yaml` or the platform flavor: the replace makes the new stack beside the old one, moves the address, and deletes the old stack last; a backup is kept only when it holds round data. A changed role image, range flavor or `compute.max_ranges` goes by a plain `bin/cloud up`, which writes them to the platform VM's `/opt/cr/openstack.env` and recreates `platform`; an idle slot stack built from other images or flavors is built again. (2026-12-01, 2026-12-08, 2026-12-13)
 - While reviewing, a deploy refreshes the standing platform VM in place (`bin/cloud up --refresh`): the checkout moves to the ref, the ref's images are pulled and the platform's containers recreated, with the store, the volumes and every file's owner kept. (2026-12-02)
@@ -137,7 +137,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - No learner screen shows a score or points, and objectives carry no difficulty anywhere (2026-12-08): an objective the attacker took shows 탈취됨 in red text (a penalty loss 방어 실패로 잃음), one not taken shows nothing, and the result table heads the column 탈취 with O or an empty cell, beside the detection mark; the result's 탈취 시각 column gives when the data left (2026-12-11). (2026-12-06, 2026-12-08, 2026-12-11, 2026-12-21)
 - Everything on a screen, a learner's or staff's, has a reason the person looking at it needs it; an item nobody can give that reason for is removed, not kept as a label (the user, 2026-12-08: "화면에는 다 이유가 있어야해", on the attack bot cards and the ATT&CK labels). (2026-12-08)
 - An imported problem lands unpublished, and the import screen says so. (2026-12-01)
-- Staff screens call a thing what practitioners call it, one name each: 학습자 역할 (the problem's `side`), Agent 난이도 (공격 Agent 난이도 and 방어 Agent 난이도 by the learner's role; values 1단계 to 3단계), WAF와 IDS 설정 (the problem field; with none of its own it shows the wargame's, read only), and 삭제 on every button that takes a row away. (2026-12-19, 2026-12-22; user-orders #238)
+- Staff screens call a thing what practitioners call it, one name each: 학습자 역할 (the problem's `side`: 방어, 공격, 공격과 방어, the same words as on the learner's screens), Agent 난이도 (공격 Agent 난이도 and 방어 Agent 난이도 by the learner's role; values 1단계 to 3단계), WAF와 IDS 설정 (the problem field; with none of its own it shows the wargame's, read only), and 삭제 on every button that takes a row away. (2026-12-19, 2026-12-22; user-orders #238)
 - A problem's title, summary and body say only the situation the learner faces; the round form shows the wargame's objectives under the text, and the mistake rule from the platform's own string when a human defends a wargame with customers, for a problem as for 1:1. Saving a problem refuses a heading line, the bound noun 것, a -하되 join, a middle dot, a word the screen does not use (정상 사용자, 정상 회원, AI 공격자, AI 방어자, AI 관제 요원, 경보, SQL 삽입), a summary over 60 and a body over 500 characters. (2026-12-19)
 - Staff read every kept round on 기록; a learner reads only their own rounds of published problems. (2026-12-04)
 - The defence console frames the real tools: Kibana is its first tab and it has no alert or traffic table of its own; the alerts and traffic APIs stay for bots, staff and tests. (2026-12-03)
@@ -21165,11 +21165,11 @@ user chose it, and it stays on; what it costs or saves in tokens was not measure
 
 ## 2026-12-22 — One staff area, and a problem holds its own WAF and IDS settings
 
-The user, on the staff screens: "이거 왜 관리자 페이지를 따로 안두고 비밀번호 초기화나 계정관리, 문제관리를 하는거야?" and
-"워게임관리와 문제관리이거 관리관련된거 통합으로 못하나? UI도 별로고 이거 문제를 만드는거도 별로야" (user-orders #222). On
-2026-12-19 the user answered the three questions of #233 with "1 추천대로 / 2 추천대로 / 3 AI는 공격방어만 허용.
-나머지는 토큰아까워. 알아서 AI쓰라해 내 토큰 쓰지말고": the two recommended data decisions below, and no AI drafting of
-problems in the product. Asked on 2026-12-22 when to build it, the user answered "전부 발표 전에".
+The user, on the staff screens: "이거 왜 관리자 페이지를 따로 안두고 비밀번호 초기화나 계정관리, 문제관리를 하는거야?"
+(user-orders #223) and "워게임관리와 문제관리이거 관리관련된거 통합으로 못하나? UI도 별로고 이거 문제를 만드는거도
+별로야" (user-orders #222). On 2026-12-19 the user answered the three questions of #233 with "1 추천대로 / 2 추천대로 /
+3 AI는 공격방어만 허용. 나머지는 토큰아까워. 알아서 AI쓰라해 내 토큰 쓰지말고": the two recommended data decisions below,
+and no AI drafting of problems in the product. Asked on 2026-12-22 when to build it, the user answered "전부 발표 전에".
 
 | Place | Before | Now |
 |---|---|---|
@@ -21185,9 +21185,10 @@ problems in the product. Asked on 2026-12-22 when to build it, the user answered
 problem that named it, and a save had to carry two revisions (2026-12-12). `Problem.start_posture` is now one JSON value,
 `{"suricata_rules", "waf_files"}`; the `Posture` table, its four operations and its revision are gone, and the problem's
 revision guards all of it. Null, or an empty part, starts the round from the wargame's own, as before. Migration
-`training/0039` copies to each problem the set its rounds started with (`setup.posture or start_posture`) and drops the
+`training/0040` copies to each problem the set its rounds started with (`setup.posture or start_posture`) and drops the
 table. The live store, read on 2026-12-22, held 35 sets and 38 problems, no problem naming two different sets; 32 of the
-problems were left by the acceptance tests.
+problems were left by the acceptance tests. On a copy of that day's 10:27 backup the migration left all 38 with the
+settings they had, and every one of them passes the line check of the IDS rules and the check of the WAF files.
 
 **What replaces what.** The rule of 2026-12-12 that a posture carries its own revision, the rule of 2026-12-10 that the
 problem editor offers only wargames with a passed version, and the page and the option 기본 of WAF와 IDS 설정
@@ -21197,7 +21198,7 @@ problem editor offers only wargames with a passed version, and the page and the 
 Replaces: `staff_postures?\b|staff_posture_(?:create|update)\b|/api/staff/postures|PostureEditor|PostureList|kept_posture|save_posture|POSTURE_NAME_MAX|unknown_posture|no_checked_wargame`
 Replaces: `워게임 관리|문제 관리|계정 관리` except `docs/STATE.md`, `docs/state/now.md`, `.claude/skills/`, `platform/tests/test_guardrails.py`, `platform/tests/test_acceptance_accounts.py`
 
-**Files exported before.** An import drops `start_posture.name` and `start_posture.revision`, and drops
+**Files exported before.** An import drops `start_posture.name`, and drops
 `round.posture` when it is null or names the set in the same file. A `round.posture` that names another set is refused as
 an unknown field: the file does not hold the rules that name meant.
 
@@ -21223,6 +21224,16 @@ From the open staff area it is 4 clicks and 5 fields. The plan the user read sai
 after: its path also held a trial round before publishing (직접 해보기, 만들기, 시작, 반납, 반납 확인), and it counted the
 fields left at their default and the lobby's seat.
 
-**Not measured.** Nothing of it is deployed: the migration ran on test stores (SQLite and PostgreSQL), not on the live
-one; no round started from a problem's own settings on a range after the change; and `bin/acceptance` was not run.
-Whether the IDS rules of the live problems pass the line check, which a save now asks of them, was not read.
+**Review of the branch (2026-12-22).** An unsaved edit was asked about only when the page moved, so 직접 해보기 had
+opened a range, 삭제 had deleted the wargame and 로그아웃 had signed out before the question. These ask first and send
+nothing on No (`askToLeave` in `front/src/router.ts`). 새로고침 after a refused stale save asks too, and the fields
+cannot be typed into while a save is under way, since its answer replaces what is there. The WAF files open on one meant
+for additions and list `crs-setup.conf` last: it opened first and empty, and one line typed there replaces the whole CRS
+setup file. The line "CRS 기본 설정, DetectionOnly" stands only in the read-only view, as the front does not read which
+engine mode a file sets. 되돌리기 is now 기본값 복원, since it also replaces settings nobody has edited. The button of
+the 점검 tab is 실행. The seat both is 공격과 방어 on staff screens too, where the editor said 둘 다. A document
+PostgreSQL cannot hold (a NUL, a lone surrogate, a number past its column) answers `400 invalid`, not a server error.
+
+**Not measured.** Nothing of it is deployed: the migration ran on test stores (SQLite and PostgreSQL) and on a copy of
+the live one, not on the live one itself; no round started from a problem's own settings on a range after the change;
+and `bin/acceptance` was not run.
