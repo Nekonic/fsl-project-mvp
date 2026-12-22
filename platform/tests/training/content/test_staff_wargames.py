@@ -227,8 +227,9 @@ def test_a_deleted_wargame_no_round_used_goes_with_its_checks_and_gives_its_numb
     lambda: allocated("w3", "round", timezone.now()),
     lambda: RoundRecord.objects.create(round_number=901, wargame_id="w3", matchup="pvp"),
 ], ids=["a returned range", "a round record"])
-def test_a_deleted_wargame_a_round_used_is_hidden_and_keeps_its_number(as_staff, use):
+def test_a_deleted_wargame_a_round_used_is_hidden_and_keeps_its_number(as_staff, reader, use):
     created(as_staff)
+    passed("w3")
     use()
 
     assert as_staff.delete(f"{WARGAMES}w3/").status_code == 204
@@ -239,6 +240,7 @@ def test_a_deleted_wargame_a_round_used_is_hidden_and_keeps_its_number(as_staff,
     assert [one["id"] for one in as_staff.get(WARGAMES).json()] == ["w1", "w2"]
     assert [(one["id"], one["deleted"] is not None) for one in
             as_staff.get(WARGAMES, {"include_deleted": "true"}).json()] == [("w1", False), ("w2", False), ("w3", True)]
+    assert [one["id"] for one in reader.get("/api/wargames/").json()] == ["w1", "w2"]
     assert created(as_staff)["id"] == "w4"
 
 

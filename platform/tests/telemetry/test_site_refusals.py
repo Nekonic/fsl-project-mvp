@@ -88,5 +88,6 @@ def test_a_waf_refusal_that_cannot_be_told_from_a_refusal_of_the_site_stays_refu
 
     for reads in ([[a1, e1, a2, e2]], [[a1, a2], [e1], [e2]], [[e1], [a1, a2], [e2]], [[e2], [e1], [a1, a2]]):
         found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=5))
-        assert read_in(found, reads) == [("a1", True), ("a2", True)], [[name for name, _ in read] for read in reads]
+        seen = read_in(found, [[("ids", ids(marker or "m1"))], *reads])
+        assert seen == [("a1", True), ("a2", True), ("ids", False)], [[name for name, _ in read] for read in reads]
         assert not other.detections.filter(blocked=True).exists()

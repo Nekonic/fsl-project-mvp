@@ -8,7 +8,7 @@ from telemetry import events as log
 from tests import rounds
 from tests.scoring.targets import TRUTH, w1_target
 from training.attack import actions, missions
-from training.models import Round
+from training.models import Action, Round
 
 pytestmark = pytest.mark.django_db
 
@@ -49,7 +49,9 @@ def test_a_sandbox_round_ticks_each_step_the_attacker_s_own_trail_did_and_notes_
     for other in Round.objects.exclude(pk=sandbox.pk):
         log.append(other.pk, "command.run", {"command": "sqlmap -u x"}, player_side="attack")
         log.append(other.pk, "mission.done", {"key": "visit"}, player_side="attack")
+        log.append(other.pk, "loot.refused", {"reason": "wrong", "matched": 0}, player_side="attack")
         actions.start_tool(other, rounds.playing(other, "attack", make_user(f"player-{other.pk}")), "nmap", ["-sV", "w1"])
+        Action.objects.filter(round=other).update(meta={"path": "/search/?q=x"})
     assert actions.note_missions(sandbox) == 0 and shown(press) == dict.fromkeys(STEPS + OBJECTIVES, False)
     assert list(shown(press)) == STEPS + OBJECTIVES
 

@@ -213,7 +213,8 @@ def test_a_tunnel_belongs_to_one_running_round_whose_target_alone_it_lists(cloud
 
     lifecycle.end_round(lifecycle.round_of(first.pk), "ended_by_operator")
     assert held(attacker) == (None, None) and len(here.matching("set-peer")) == 2
-    lifecycle.start_round(pvp(allocation, learner, staff))
+    third = lifecycle.start_round(pvp(allocation, learner, staff))
+    assert (held(attacker), held(defender)) == ((None, None), (third.pk, allocation.slot))
     VpnProfile.objects.filter(pk=attacker.pk).update(attached_round=first.pk)
     assert lifecycle.start_round(lifecycle.round_of(second.pk)).phase == "running"
     assert held(attacker) == (second.pk, elsewhere.slot) and len(there.matching("set-peer")) == 1

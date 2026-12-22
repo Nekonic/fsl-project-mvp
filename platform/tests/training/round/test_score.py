@@ -70,8 +70,9 @@ def test_an_opener_who_plays_reads_the_score_only_after_the_end(browser, allocat
 
 def test_what_the_attacker_dumps_is_lost_only_when_it_is_handed_in_and_the_last_objective_ends_the_round(
         cloud, browser, running, beside, other, es):
+    fired(browser, running, other, "board-sqli-orderby-sqlmap")
     run = fired(browser, running, other, "board-sqli-orderby-sqlmap")
-    cloud.in_slot(running.allocation.slot).box.answer("tail -c +1 ",
+    cloud.in_slot(running.allocation.slot).box.answer(f"/{run['run']}/output",
                                                       f"cr.exit=0\ncr.output=\nadmin | {W1_TRUTH['admin']}\n")
     dumped = browser.get(url(running, f"attack/tools/{run['run']}/")).json()
     Action.objects.create(round=beside, player=beside.players.get(side="attack"), kind="case", marker="another-round",

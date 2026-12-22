@@ -105,13 +105,14 @@ def test_the_alerts_are_narrowed_by_engine_rule_or_source(as_defender, w1_round,
 @pytest.mark.parametrize("record_first", [False, True])
 def test_an_alert_takes_its_marker_and_client_from_its_transaction_s_record_read_apart(
         w1_round, es, at, record_first):
+    es.add("s8", unmarked(stamp(at), 8))
     reads = [("s7", unmarked(stamp(at), 7)), ("h7", http_record(stamp(at), 7, "m7"))]
     for name, document in reversed(reads) if record_first else reads:
         es.add(name, document)
         alert_feed.ingest_alerts(w1_round)
 
-    [stored] = alert_feed.detections(w1_round)
-    assert (stored.marker, stored.src_ip) == ("m7", ATTACKER)
+    assert {(stored.detection_id, stored.marker, stored.src_ip) for stored in alert_feed.detections(w1_round)} == {
+        ("s7", "m7", ATTACKER), ("s8", None, THROUGH_THE_WAF)}
 
 
 @pytest.mark.parametrize("sent, kept", [

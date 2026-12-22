@@ -75,6 +75,7 @@ def test_a_new_wargame_keeps_a_range_ready_from_its_first_passed_check_if_the_sl
                                                   "document": document}, format="json").json()["id"]
     before_it_passed = service.shares(), as_staff.get(PLACES).json()["kept_ready"]
 
+    Wargame.objects.create(pk="w0", name="Closed", ready_ranges=0)
     first_check_passed(made)
     WargameVersion.objects.create(wargame_id="w1", number=9, document=examples.exported("w1")["document"])
     first_check_passed("w1")
