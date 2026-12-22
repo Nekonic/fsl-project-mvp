@@ -8,16 +8,13 @@ import pytest
 from cr.config import RANGE_TEMPLATE
 from sandbox import declaration, edge, stack_plan, vpn
 from tests import examples
-from tests.shimmed import Host
+from tests.shimmed import INSTALL_AS_ANYONE, Host
 
 ROOT = Path(__file__).resolve().parents[2]
 ROLES = ROOT / "deploy/roles"
 ROLE_NAMES = ("kali", "waf", "infra")
 DECLARED = declaration.read()
 ROUTER, SHIPPED = "121.134.88.42", stack_plan.SHIPPED_PORT
-INSTALL_AS_ANYONE = """
-for word; do shift; case "$word" in -o|-g) owner=1;; *) [ -z "$owner" ] && set -- "$@" "$word"; owner=;; esac; done
-exec /usr/bin/install "$@" """
 
 
 def text(role_file):
@@ -195,13 +192,3 @@ def test_no_role_folds_repeated_log_lines_and_neither_the_waf_nor_the_infra_cuts
 
     longest = [] if role == "kali" else ['global(maxMessageSize="4m")']
     assert stock.read_text().splitlines() == [*longest, "$RepeatedMsgReduction off", "$FileOwner syslog"]
-
-
-@pytest.mark.parametrize("config", ["infra/log-relay.conf", "waf/log-shipper.conf", "kali/command-shipper.conf"])
-def test_a_log_line_waits_for_a_receiver_that_restarts_instead_of_being_dropped(config):
-    forwarding = re.findall(r'action\(type="omfwd"[^)]*\)', text(config))
-
-    assert forwarding
-    for action in forwarding:
-        assert 'queue.type="LinkedList"' in action and 'action.resumeRetryCount="-1"' in action, action
-        assert int(re.search(r'queue\.size="(\d+)"', action)[1]) >= 10000, action

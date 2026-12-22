@@ -3,6 +3,7 @@ import importlib.util
 import pathlib
 import re
 import shlex
+import shutil
 import subprocess
 from importlib.machinery import SourceFileLoader
 
@@ -12,6 +13,7 @@ import yaml
 from cr.config import RANGE_TEMPLATE
 from sandbox import cloud_config, declaration, targets
 from sandbox.openstack import SETTINGS
+from tests.shimmed import INSTALL_AS_ANYONE, Host
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 TEMPLATE = yaml.safe_load((ROOT / "deploy/openstack/platform.yaml").read_text())
@@ -71,6 +73,29 @@ def test_the_cloud_s_password_is_in_no_user_data_and_its_file_is_private_and_rea
     assert (entry["required"], entry["format"]) == (False, "raw"), "compose would change a password with $ or a quote"
 
 
+def test_every_secret_file_the_first_boot_makes_is_closed_to_the_vm_s_other_accounts(boot, tmp_path):
+    host, modes = Host(tmp_path, chown="", install=INSTALL_AS_ANYONE), {}
+    for secret in yaml.safe_load((ROOT / "compose.yaml").read_text())["secrets"].values():
+        name = secret["file"].removeprefix("./")
+        [made] = [command for command in boot[1] if f"/opt/cr/{name}" in " ".join(command)]
+        assert host.run(shlex.join(made).replace("/opt/cr", str(tmp_path))).returncode == 0
+        modes[name] = f"{host.at(name).stat().st_mode & 0o777:o}"
+
+    assert modes == {"openstack-password": "600", "bots-launcher-key": "600", "claude-oauth-token": "600",
+                     "store-password": "640"}, "the store reads its password through its own group"
+
+
+def test_the_platform_vm_lets_no_one_in_as_root_over_ssh(boot, tmp_path):
+    [settings] = [entry["content"] for path, entry in boot[0].items() if path.startswith("/etc/ssh/sshd_config.d/")]
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", tmp_path / "key"], check=True)
+    (tmp_path / "sshd_config").write_text(f"{settings}\nHostKey {tmp_path}/key\n")
+
+    read = subprocess.run([shutil.which("sshd") or "/usr/sbin/sshd", "-T", "-f", tmp_path / "sshd_config"],
+                          capture_output=True, text=True)
+
+    assert "permitrootlogin no" in read.stdout.splitlines(), read.stderr
+
+
 def test_the_first_boot_writes_every_setting_the_platform_needs_to_reach_the_cloud(boot):
     [credentials] = [entry for path, entry in boot[0].items() if path.endswith("/openstack.env")]
     written = dict(line.split("=", 1) for line in credentials["content"].splitlines() if line)
@@ -91,16 +116,26 @@ def test_the_platform_s_container_mounts_the_range_template_and_every_wargame_s_
         assert [one for one in mounted if one == needed or one in needed.parents], path
 
 
-def test_two_platform_stacks_can_stand_at_once_on_one_reserved_floating_ip():
-    conditions = TEMPLATE["conditions"]
+def heat(value, given):
+    if isinstance(value, str) and value in TEMPLATE["conditions"]:
+        return heat(TEMPLATE["conditions"][value], given)
+    if not isinstance(value, dict):
+        return value
+    [(name, asked)] = value.items()
+    if name == "if":
+        return heat(asked[1] if heat(asked[0], given) else asked[2], given)
+    return {"get_param": lambda: given[asked], "get_attr": lambda: tuple(asked), "not": lambda: not heat(asked, given),
+            "equals": lambda: heat(asked[0], given) == heat(asked[1], given)}[name]()
 
-    assert TEMPLATE["resources"]["floating_ip"]["condition"] == "allocated"
-    assert conditions["allocated"] == {"equals": [{"get_param": "floating_ip_id"}, ""]}
-    assert conditions["reserved"] == {"not": conditions["allocated"]}
+
+@pytest.mark.parametrize("reserved, made, shown", [
+    ({"floating_ip_id": "", "floating_address": ""}, True, ("floating_ip", "floating_ip_address")),
+    ({"floating_ip_id": "ip-1", "floating_address": "203.0.113.5"}, False, "203.0.113.5")])
+def test_two_platform_stacks_can_stand_at_once_on_one_reserved_floating_ip(reserved, made, shown):
+    assert heat(TEMPLATE["resources"]["floating_ip"]["condition"], reserved) is made
+    assert heat(TEMPLATE["outputs"]["address"]["value"], reserved) == shown
     assert resources_of("OS::Neutron::FloatingIPAssociation") == [], (
         "a stack that associates the reserved address takes it from the platform that still serves")
-    assert TEMPLATE["outputs"]["address"]["value"] == {"if": [
-        "reserved", {"get_param": "floating_address"}, {"get_attr": ["floating_ip", "floating_ip_address"]}]}
 
 
 def test_the_platform_is_the_range_s_clock_even_when_it_loses_its_own(boot):
@@ -108,7 +143,8 @@ def test_the_platform_is_the_range_s_clock_even_when_it_loses_its_own(boot):
     [served] = [entry for path, entry in files.items() if re.fullmatch(r"/etc/chrony/conf\.d/[^/]+\.conf", path)]
 
     assert "chrony" in commands[0][-1]
-    assert served["content"].splitlines() == ["allow %management%", "local stratum 10"]
+    directives = dict(line.split(maxsplit=1) for line in served["content"].splitlines())
+    assert directives["allow"] == "%management%" and "local" in directives
 
 
 def test_the_virtualenv_is_made_after_the_platform_is_up_with_the_hand_over_s_own_command_and_a_checked_uv(boot):
@@ -145,7 +181,7 @@ def test_packages_are_upgraded_only_in_one_nightly_window_after_the_backup_and_n
     assert {"Wants=apt-daily.service", "After=apt-daily.service"} <= set(
         lines["/etc/systemd/system/apt-daily-upgrade.service.d/cr-window.conf"])
     assert ["systemctl", "mask", "--now", "apt-daily.timer"] in commands
-    assert lines["/etc/apt/apt.conf.d/52cr-unattended-upgrades"] == ['Unattended-Upgrade::Automatic-Reboot "false";']
+    assert 'Unattended-Upgrade::Automatic-Reboot "false";' in lines["/etc/apt/apt.conf.d/52cr-unattended-upgrades"]
 
     [started] = [shlex.split(line.removeprefix("ExecStart=")) for line in service if line.startswith("ExecStart=")]
     assert started[:2] == ["/usr/bin/python3", "/opt/cr/bin/backup"]

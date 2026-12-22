@@ -297,12 +297,12 @@ def test_port_80_answers_the_certificate_challenge_and_sends_the_rest_to_https(f
     assert (sent.status, sent.headers["Location"]) == (301, "https://fsl.example/play/7?x=1")
 
 
-def test_only_nginx_reaches_the_shells_and_django_and_the_address_it_names_is_the_one_believed():
+def test_only_nginx_reaches_the_shells_and_django_the_shells_run_as_no_root_and_the_address_it_names_is_believed():
     lines = (PLATFORM / "entrypoint.sh").read_text().replace("\\\n", " ").splitlines()
     hosts = {"attack": "cr-kali", "defence": "cr-waf", "ids": "cr-infra"}
     for side, port in SIDES.items():
         [words] = [re.split(r"\s+", line.rstrip(" &")) for line in lines if f"-p {port} " in line]
-        assert {"-O", "-a", "-W"} <= set(words)
+        assert {"-O", "-a", "-W"} <= set(words) and words[:2] == ["gosu", "cr"]
         assert (words[words.index("-b") + 1], words[words.index("-i") + 1]) == (f"/vm-terminal/{side}", "127.0.0.1")
         assert words[-3:] == ["/app/vm-terminal.sh", hosts[side], side]
     [served] = [line for line in lines if "waitress-serve" in line]

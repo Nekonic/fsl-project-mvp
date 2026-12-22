@@ -4,6 +4,10 @@ from pathlib import Path
 
 MOVED = re.compile(r"(?<![\w./}])/(?=(?:data|etc|home|root|run|usr|var)\b)")
 
+INSTALL_AS_ANYONE = """
+for word; do shift; case "$word" in -o|-g) owner=1;; *) [ -z "$owner" ] && set -- "$@" "$word"; owner=;; esac; done
+exec /usr/bin/install "$@" """
+
 
 class Host:
     def __init__(self, root: Path, **commands: str):

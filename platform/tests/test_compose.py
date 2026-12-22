@@ -87,7 +87,11 @@ def test_the_store_lies_in_a_volume_no_checkout_holds():
     assert source in composed()["volumes"]
 
 
-def test_no_service_holds_a_secret_in_its_environment_or_the_docker_socket():
+def test_elasticsearch_leaves_the_geoip_database_the_deploy_put_there():
+    assert services()["elasticsearch"]["environment"]["ingest.geoip.downloader.enabled"] == "false"
+
+
+def test_no_service_holds_a_secret_in_its_environment_and_the_platform_alone_is_given_the_store_s_password():
     given = {f"{service}.{name}": value for service, settings in services().items()
              if settings["image"].startswith(("postgres", "docker.elastic.co", "ghcr.io/nekonic/cr-platform",
                                               "ghcr.io/nekonic/cr-bots"))
@@ -97,6 +101,8 @@ def test_no_service_holds_a_secret_in_its_environment_or_the_docker_socket():
     assert [name for name in given if re.search("PASSWORD|SECRET|TOKEN|DJANGO_DEBUG", name)] == [
         "postgres.POSTGRES_PASSWORD_FILE"]
     assert not [mount for mount in mounts if "docker.sock" in mount]
+    assert [name for name, service in services().items() if "store_password" in service.get("secrets", ())] == [
+        "postgres", "platform"]
 
 
 @pytest.mark.parametrize("path", [

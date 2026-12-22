@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from cr.config import SensorConfig, WafConfig
-from tests.shimmed import Host
+from tests.shimmed import INSTALL_AS_ANYONE, Host
 
 ROLES = Path(__file__).resolve().parents[2] / "deploy/roles"
 WAF, SENSOR = WafConfig(), SensorConfig(name="cr-ids")
@@ -20,8 +20,7 @@ def given(tmp_path):
     before = os.umask(0o022)
     host = Host(tmp_path, **{name: LOGGED for name in ("useradd", "usermod", "chown", "visudo", "sshd", "nft", "systemctl",
                                                       "setfacl")},
-                install='for word; do shift; case "$word" in -o|-g) owner=1;; *) [ -z "$owner" ] && set -- "$@" "$word"; '
-                        'owner=;; esac; done; exec /usr/bin/install "$@"')
+                install=INSTALL_AS_ANYONE)
     account = grp.getgrgid(os.getgid()).gr_name
 
     def give(role, trees):
