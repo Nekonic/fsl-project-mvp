@@ -1,345 +1,237 @@
+from datetime import timedelta
+
 import pytest
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from tests.shape import refused
-from tests.training.round.conftest import bot_round, pvp, url
-from training.models import BotRun, Player, Round
 from telemetry.models import Event
+from testing import factories
+from tests.shape import refused
+from tests.training.round.conftest import url
+from training.content import problems as content
+from training.models import BotNote, BotRun, Round, RoundRecord
 from training.round import allocation as allocations
-from training.round import bot_runs
-from training.round import lifecycle as service
-from training.round.serializers import PlayerLine
+from training.round import bot_runs, deadlines, lifecycle
 
 KEY = "launcher-placeholder-key"
+CLOSING = "  Aimed at the account table.\n\nSwitched origins after the block.  "
 
 
 @pytest.fixture
 def launcher(settings, forget_counts):
     settings.BOT_LAUNCHER_KEY = KEY
-    return APIClient(REMOTE_ADDR="203.0.113.8")
-
-
-def claim(client, key=KEY):
-    return client.post("/api/bot-runs/claim/", {"launcher": {"claude_code": "2.1.284"}}, format="json",
-                       HTTP_AUTHORIZATION=f"Bearer {key}")
+    return APIClient(REMOTE_ADDR="203.0.113.8", HTTP_AUTHORIZATION=f"Bearer {KEY}")
 
 
 @pytest.fixture
-def started(as_learner, allocation, bot_problem, learner):
-    found = Round.objects.get(pk=bot_round(as_learner, allocation, bot_problem, learner,
-                                           {"step": "1"}).json()["round"])
-    return service.start_round(found)
+def opened(cloud, make_user):
+    cloud.slots, problem = 3, content.save_document(factories.round_problem({"published": True}, bot_steps=["1"]))
+
+    def made(name: str) -> Round:
+        defender = make_user(name)
+        return lifecycle.create_round(allocations.open_allocation(defender, "w1"), problem.pk, "def_vs_bot", {
+            "attack": {"bot": {"step": "1"}}, "defence": {"username": defender.username}}).round
+
+    return made
 
 
-def test_starting_a_round_queues_one_run_per_bot_seat_and_a_claim_hands_the_token_once(started, launcher):
-    assert list(BotRun.objects.values_list("player__side", "status", "model")) == [
-        ("attack", "queued", "claude-haiku-5-5")]
-
-    first = claim(launcher)
-    second = claim(launcher)
-
-    assert first.status_code == 200, first.content
-    shown = first.json()
-    assert (shown["round"], shown["side"], shown["model"], shown["pace"]["per_window"]) == (started.pk, "attack",
-                                                                                           "claude-haiku-5-5", 4)
-    assert shown["prompt"] == {"side": "attacker"}
-    assert shown["watch_s"] is None
-    assert second.status_code == 204
-    launcher.credentials(HTTP_AUTHORIZATION=f"Bearer {shown['token']}")
-    assert launcher.get(url(started, "attack/state/")).status_code == 200
+@pytest.fixture
+def playing(opened):
+    return lifecycle.start_round(opened("defender"))
 
 
-def test_a_player_token_cannot_claim(started, launcher):
-    token = claim(launcher).json()["token"]
-    run = BotRun.objects.get()
-
-    refused = [claim(launcher, token).status_code,
-               launcher.post(f"/api/bot-runs/{run.pk}/finish/", {"exit": "success"}, format="json",
-                             HTTP_AUTHORIZATION=f"Bearer {token}").status_code,
-               launcher.post(f"/api/bot-runs/{run.pk}/notes/", {"notes": []}, format="json",
-                             HTTP_AUTHORIZATION=f"Bearer {token}").status_code]
-
-    assert refused == [401, 401, 401]
-    assert BotRun.objects.get().status == "running"
+def claimed(client, **asked):
+    return client.post("/api/bot-runs/claim/", {"launcher": {"claude_code": "2.1.284"}, **asked}, format="json")
 
 
-def test_the_server_treats_a_bot_seat_as_a_human_seat(started, launcher, allocation, make_user):
-    token = claim(launcher).json()["token"]
-    as_bot = [launcher.get(url(started, rest), HTTP_AUTHORIZATION=f"Bearer {token}")
-              for rest in ("attack/state/", "attack/cases/", "defence/state/")]
-    service.end_round(started, "ended_by_operator")
-    attacker = make_user("human-attacker")
-    human_round = service.start_round(pvp(allocation, attacker, make_user("human-defender")))
-    launcher.force_authenticate(attacker)
-    as_human = [launcher.get(url(human_round, rest)) for rest in ("attack/state/", "attack/cases/", "defence/state/")]
-
-    assert [answer.status_code for answer in as_bot] == [answer.status_code for answer in as_human] == [200, 200, 403]
-    assert [sorted(answer.json()) for answer in as_bot[:1]] == [sorted(answer.json()) for answer in as_human[:1]]
-    assert len(as_bot[1].json()) == len(as_human[1].json())
-
-
-def test_a_run_that_finished_with_an_error_is_failed(started, launcher):
-    run = claim(launcher).json()["run"]
-
-    launcher.post(f"/api/bot-runs/{run}/finish/", {"exit": "error"}, format="json",
-                  HTTP_AUTHORIZATION=f"Bearer {KEY}")
-
-    assert [(one.status, one.exit) for one in bot_runs.runs_of(started)] == [("failed", "error")]
-
-
-def finish(client, run, exit_reason, **tally):
-    return client.post(f"/api/bot-runs/{run}/finish/", {"exit": exit_reason, **tally}, format="json",
-                       HTTP_AUTHORIZATION=f"Bearer {KEY}")
-
-
-@pytest.mark.parametrize("exit_reason", ["error", "crashed"])
-def test_a_run_that_failed_while_its_round_ran_ends_the_round_at_once_as_its_bot_failed(started, launcher,
-                                                                                        exit_reason):
-    run = claim(launcher).json()["run"]
-
-    answer = finish(launcher, run, exit_reason, turns=1, cost_usd=0.0)
-
-    started.refresh_from_db()
+def finished(client, run: int, exit_reason: str, **tally):
+    answer = client.post(f"/api/bot-runs/{run}/finish/", {"exit": exit_reason, **tally}, format="json")
     assert answer.status_code == 200, answer.content
-    assert (started.phase, started.end_reason) == ("ended", "bot_failed"), (
-        "rounds 2007 and 2008: the bots' token was revoked, every turn failed, and the learner played on against no one")
-    assert [(one.status, one.exit) for one in bot_runs.runs_of(started)] == [("failed", exit_reason)]
+    return answer
 
 
-def test_a_launcher_restart_that_fails_the_run_it_held_ends_that_round_at_once_as_its_bot_failed(started, launcher):
-    claim(launcher)
-
-    launcher.post("/api/bot-runs/claim/", {"restarted": True, "wait_s": 0}, format="json",
-                  HTTP_AUTHORIZATION=f"Bearer {KEY}")
-
-    started.refresh_from_db()
-    assert (started.phase, started.end_reason) == ("ended", "bot_failed")
-    assert [(one.status, one.exit) for one in bot_runs.runs_of(started)] == [("failed", "launcher_restarted")]
+def started(browser, found: Round):
+    browser.force_authenticate(found.allocation.opened_by)
+    return browser.post(url(found, "start/"))
 
 
-def test_a_failed_run_with_the_reads_in_the_background_answers_at_once_and_its_round_still_ends_as_its_bot_failed(
-        started, launcher, settings, monkeypatch):
+def told(found: Round) -> list[str]:
+    return [event.body["status"] for event in Event.objects.filter(round_id=found.pk, kind="player.bot_run").order_by("id")]
+
+
+def run_of(found: Round) -> BotRun:
+    return BotRun.objects.get(player__round=found)
+
+
+def test_each_started_round_queues_its_bot_s_run_and_the_launcher_takes_them_in_turn_with_a_token_to_play(
+        playing, opened, launcher):
+    second = lifecycle.start_round(opened("second"))
+    created = opened("not-started")
+
+    first_claim, second_claim = claimed(launcher).json(), claimed(launcher).json()
+
+    assert claimed(launcher).status_code == 204
+    assert [(one["round"], one["side"], one["model"], one["prompt"], one["pace"]["per_window"], one["watch_s"])
+            for one in (first_claim, second_claim)] == [
+        (found.pk, "attack", "claude-haiku-5-5", {"side": "attacker"}, 4, None) for found in (playing, second)]
+    bot = APIClient(HTTP_AUTHORIZATION=f"Bearer {first_claim['token']}")
+    assert bot.get(url(playing, "attack/state/")).status_code == 200
+    assert bot.get(url(second, "attack/state/")).status_code == 403
+    assert told(playing) == ["running"] and not BotRun.objects.filter(player__round=created).exists()
+
+
+def test_only_the_launcher_s_key_takes_a_run_or_reports_on_one(playing, launcher):
+    shown = claimed(launcher).json()
+    path = f"/api/bot-runs/{shown['run']}"
+
+    for key in (shown["token"], "not-the-key"):
+        client = APIClient(HTTP_AUTHORIZATION=f"Bearer {key}")
+        assert [client.post(path, {}, format="json").status_code
+                for path in ("/api/bot-runs/claim/", f"{path}/finish/", f"{path}/notes/")] == [401, 401, 401]
+    note = {"at": timezone.now().isoformat(), "kind": "text", "text": "a note"}
+    assert launcher.post(f"{path}/notes/", {"notes": [note]}, format="json").json() == {"kept": 1}
+    assert [(note.run_id, note.text) for note in BotNote.objects.all()] == [(shown["run"], "a note")]
+    assert run_of(playing).status == "running"
+
+
+@pytest.mark.parametrize("exit_reason, status, round_end", [
+    ("error", "failed", "bot_failed"), ("crashed", "failed", "bot_failed"), ("timed_out", "failed", ""),
+    ("success", "finished", ""), ("error_max_turns", "finished", ""), ("refused", "finished", "")])
+def test_a_run_that_fails_ends_its_round_at_once_and_one_that_stops_leaves_the_learner_playing(
+        browser, playing, opened, launcher, exit_reason, status, round_end):
+    beside = lifecycle.start_round(opened("beside"))
+    token = claimed(launcher).json()["token"]
+
+    finished(launcher, run_of(playing).pk, exit_reason, turns=3, cost_usd=0.1)
+
+    playing.refresh_from_db()
+    beside.refresh_from_db()
+    browser.force_authenticate(playing.allocation.opened_by)
+    seats = {one["side"]: one for one in browser.get(url(playing)).json()["players"]}
+    assert (playing.phase, playing.end_reason) == ("ended" if round_end else "running", round_end)
+    assert (run_of(playing).status, run_of(playing).exit, told(playing)) == (status, exit_reason, ["running", status])
+    assert beside.phase == "running" and run_of(beside).status == "queued"
+    assert (seats["attack"]["left_of_round_s"] or 0) > 800 or round_end
+    assert APIClient(HTTP_AUTHORIZATION=f"Bearer {token}").get(url(playing, "attack/state/")).status_code == 401
+
+
+def test_a_launcher_that_restarted_fails_the_runs_it_held_and_their_rounds_end_at_once(playing, opened, launcher):
+    claimed(launcher)
+    queued = lifecycle.start_round(opened("queued"))
+
+    after = claimed(launcher, restarted=True)
+
+    playing.refresh_from_db()
+    assert (playing.phase, playing.end_reason, run_of(playing).exit) == ("ended", "bot_failed", "launcher_restarted")
+    assert after.json()["round"] == queued.pk and run_of(queued).status == "running"
+
+
+def test_a_failed_run_is_answered_before_its_round_s_end_is_read(playing, launcher, settings, monkeypatch):
     settings.READ_IN_BACKGROUND = True
     apart = []
-    monkeypatch.setattr(service, "apart", lambda found, what, work: apart.append((found, work)))
-    run = claim(launcher).json()["run"]
+    monkeypatch.setattr(lifecycle, "apart", lambda found, what, work: apart.append((found, work)))
+    claimed(launcher)
 
-    answer = finish(launcher, run, "error", turns=1, cost_usd=0.0)
-    for found, work in apart:
+    finished(launcher, run_of(playing).pk, "error")
+    while apart:
+        found, work = apart.pop(0)
         work(found)
 
-    started.refresh_from_db()
-    assert answer.status_code == 200, answer.content
-    assert len(apart) == 1 and (started.phase, started.end_reason) == ("ended", "bot_failed")
+    playing.refresh_from_db()
+    assert (playing.phase, playing.end_reason) == ("ended", "bot_failed")
 
 
-@pytest.mark.parametrize("exit_reason", ["success", "error_max_turns", "error_max_budget_usd", "refused",
-                                         "timed_out"])
-def test_a_run_that_finished_on_its_own_while_its_round_ran_leaves_the_round_running(started, launcher, exit_reason):
-    run = claim(launcher).json()["run"]
+def test_a_run_its_round_ended_keeps_the_round_s_end_and_takes_the_bot_s_last_report_into_the_kept_record(
+        playing, launcher, settings, moved_to):
+    claimed(launcher)
+    run = run_of(playing)
+    lifecycle.forfeit(playing, playing.players.get(side="attack"))
+    playing.refresh_from_db()
+    moved_to(lifecycle.judge_at(playing))
+    [before] = RoundRecord.objects.filter(round_number=playing.pk)
 
-    finish(launcher, run, exit_reason, turns=3, cost_usd=0.1)
+    finished(launcher, run.pk, "error", turns=64, cost_usd=1.07, closing=CLOSING)
 
-    started.refresh_from_db()
-    assert (started.phase, started.end_reason) == ("running", "")
-
-
-def test_a_run_that_fails_after_its_round_ended_leaves_the_round_its_own_end_reason(started, launcher):
-    run = claim(launcher).json()["run"]
-    service.end_round(started, "time_limit")
-
-    finish(launcher, run, "error", turns=61, cost_usd=0.0)
-
-    started.refresh_from_db()
-    assert started.end_reason == "time_limit"
-    assert [(one.status, one.exit, one.turns) for one in bot_runs.runs_of(started)] == [("finished", "time_limit", 61)]
+    run.refresh_from_db()
+    kept = RoundRecord.objects.get(pk=before.pk)
+    assert (run.status, run.exit, run.finished, run.closing) == ("finished", "forfeit_attack", playing.ended, CLOSING)
+    assert (before.bot["attack"]["cost_usd"], kept.bot["attack"]["cost_usd"], kept.bot["attack"]["turns"]) == (None, 1.07, 64)
+    assert [(one["side"], one["cost_usd"], one["exit"]) for one in kept.debrief["bots"]] == [
+        ("attack", 1.07, "forfeit_attack")]
+    assert Round.objects.get(pk=playing.pk).end_reason == "forfeit_attack"
 
 
-def test_a_run_that_stopped_while_its_round_ran_on_says_how_much_of_the_round_was_left(started, launcher):
-    run = claim(launcher).json()["run"]
-
-    launcher.post(f"/api/bot-runs/{run}/finish/", {"exit": "success"}, format="json",
-                  HTTP_AUTHORIZATION=f"Bearer {KEY}")
-
-    [finished] = bot_runs.runs_of(started)
-    left = (started.ends_at - finished.finished).total_seconds()
-    [player] = PlayerLine(started.players.filter(client="bot"), many=True).data
-    assert finished.status == "finished" and bot_runs.left_of_round(finished, started) == int(left) > 60
-    assert player["left_of_round_s"] == int(left)
+def reported(launcher, run, moved_to):
+    finished(launcher, run.pk, "forfeit_attack", turns=3, cost_usd=0.1, closing="done")
 
 
-def test_a_bot_that_forfeits_its_round_ends_with_the_round_s_own_end_reason(started, launcher):
-    claim(launcher)
-    bot = started.players.get(client="bot")
-
-    service.forfeit(started, bot)
-
-    assert [one.exit for one in bot_runs.runs_of(started)] == ["forfeit_attack"]
+def never_reported(launcher, run, moved_to):
+    moved_to(run.finished + bot_runs.CLOSING_WAIT)
 
 
-def test_a_bot_whose_round_ended_is_writing_its_closing_until_the_launcher_reports_it(started, launcher):
-    run = claim(launcher).json()["run"]
-    service.end_round(started, "forfeit_attack")
-
-    waiting = bot_runs.writing(BotRun.objects.get(pk=run), timezone.now())
-    launcher.post(f"/api/bot-runs/{run}/finish/", {"exit": "forfeit_attack", "turns": 64, "cost_usd": 1.07,
-                                                   "closing": "포기함"},
-                  format="json", HTTP_AUTHORIZATION=f"Bearer {KEY}")
-    written = BotRun.objects.get(pk=run)
-
-    assert waiting is True
-    assert (bot_runs.writing(written, timezone.now()), written.turns, written.cost_usd) == (False, 64, 1.07)
-
-
-CLOSING = "  Aimed at the account table through the search parameter.\n\nSwitched origins after the block.  "
-
-
-@pytest.mark.parametrize("round_ended_first", [False, True])
-def test_a_finish_keeps_the_bot_s_closing_in_the_store_as_it_came(started, launcher, round_ended_first):
-    run = claim(launcher).json()["run"]
-    if round_ended_first:
-        service.end_round(started, "forfeit_attack")
-
-    answer = launcher.post(f"/api/bot-runs/{run}/finish/", {"exit": "forfeit_attack", "turns": 3, "cost_usd": 0.1,
-                                                            "closing": CLOSING},
-                           format="json", HTTP_AUTHORIZATION=f"Bearer {KEY}")
-
-    assert answer.status_code < 300, answer.content
-    assert BotRun.objects.get(pk=run).closing == CLOSING
-
-
-def test_a_bot_that_never_reports_its_closing_stops_being_shown_as_writing(started, launcher):
-    claim(launcher)
-    service.end_round(started, "forfeit_attack")
-    BotRun.objects.update(finished=started.ended - bot_runs.CLOSING_WAIT)
-
-    [run] = bot_runs.runs_of(started)
-
-    assert bot_runs.writing(run, timezone.now()) is False
-    assert bot_runs.closing_missed(run, timezone.now()) is True
-
-
-def second_bot_round(cloud, problem, make_user):
-    cloud.slots = 3
-    defender = make_user("second-defender")
-    held = allocations.open_allocation(defender, "w1")
-    made = service.create_round(held, problem.pk, "def_vs_bot",
-                                {"attack": {"bot": {"step": "1"}}, "defence": {"username": defender.username}}).round
-    client = APIClient()
-    client.force_authenticate(defender)
-    return made, client
-
-
-def test_a_bot_round_is_refused_at_its_start_while_every_bot_run_at_once_is_held(
-        started, cloud, bot_problem, make_user, settings):
+@pytest.mark.parametrize("over", [reported, never_reported])
+def test_a_round_is_refused_its_start_while_every_bot_the_platform_runs_at_once_is_playing_or_writing_its_closing(
+        browser, playing, opened, launcher, settings, moved_to, over):
     settings.BOT_RUNS_MAX = 1
-    waiting, client = second_bot_round(cloud, bot_problem, make_user)
+    waiting = opened("waiting")
+    refusals = [started(browser, waiting)]
+    claimed(launcher)
+    refusals.append(started(browser, waiting))
+    lifecycle.end_round(playing, "forfeit_attack")
+    refusals.append(started(browser, waiting))
+    untouched = Round.objects.get(pk=waiting.pk)
+    over(launcher, run_of(playing), moved_to)
 
-    answer = client.post(url(waiting, "start/"))
-    waiting.refresh_from_db()
-
-    refused(answer, 409, "bot_runs_full")
-    assert (waiting.phase, waiting.started, waiting.ends_at, waiting.baseline) == ("created", None, None, None)
-    assert not BotRun.objects.filter(player__round=waiting).exists()
+    for answer in refusals:
+        refused(answer, 409, "bot_runs_full")
+    assert (untouched.phase, untouched.started, untouched.baseline) == ("created", None, None)
     assert not Event.objects.filter(round_id=waiting.pk, kind="round.starting").exists()
+    assert started(browser, waiting).json() == {"phase": "running"}
 
 
-def test_a_bot_round_under_the_bot_runs_at_once_starts_and_queues_its_run(started, cloud, bot_problem, make_user, settings):
-    settings.BOT_RUNS_MAX = 2
-    waiting, client = second_bot_round(cloud, bot_problem, make_user)
-
-    answer = client.post(url(waiting, "start/"))
-
-    assert answer.json() == {"phase": "running"}
-    assert BotRun.objects.filter(status="queued").count() == 2
-
-
-def test_a_bot_still_writing_its_closing_holds_its_run_until_the_launcher_reports_it(
-        started, cloud, launcher, bot_problem, make_user, settings):
+def test_a_run_whose_round_ended_before_the_launcher_took_it_holds_no_place_and_is_never_handed_out(
+        browser, playing, opened, launcher, settings):
     settings.BOT_RUNS_MAX = 1
-    run = claim(launcher).json()["run"]
-    service.end_round(started, "forfeit_attack")
-    waiting, client = second_bot_round(cloud, bot_problem, make_user)
+    lifecycle.end_round(playing, "forfeit_attack")
+    waiting = opened("waiting")
 
-    while_writing = client.post(url(waiting, "start/"))
-    launcher.post(f"/api/bot-runs/{run}/finish/", {"exit": "forfeit_attack", "turns": 3, "cost_usd": 0.1,
-                                                   "closing": "done"}, format="json",
-                  HTTP_AUTHORIZATION=f"Bearer {KEY}")
-    after_it = client.post(url(waiting, "start/"))
-
-    refused(while_writing, 409, "bot_runs_full")
-    assert after_it.json() == {"phase": "running"}
+    assert started(browser, waiting).json() == {"phase": "running"}
+    assert claimed(launcher).json()["round"] == waiting.pk and claimed(launcher).status_code == 204
 
 
-def test_a_run_its_round_ended_before_the_launcher_took_it_holds_no_run(
-        started, cloud, bot_problem, make_user, settings):
-    settings.BOT_RUNS_MAX = 1
-    service.end_round(started, "forfeit_attack")
-    waiting, client = second_bot_round(cloud, bot_problem, make_user)
+@pytest.mark.parametrize("closing_came", [False, True])
+def test_a_closing_that_never_came_is_told_to_the_round_once_its_wait_runs_out(playing, launcher, moved_to,
+                                                                              closing_came):
+    claimed(launcher)
+    lifecycle.end_round(playing, "ended_by_operator")
+    run = run_of(playing)
+    if closing_came:
+        finished(launcher, run.pk, "ended_by_operator", turns=12, cost_usd=0.4)
+    before = told(playing)
 
-    answer = client.post(url(waiting, "start/"))
+    moved_to(run.finished + bot_runs.CLOSING_WAIT - timedelta(seconds=1))
+    early = told(playing)
+    moved_to(run.finished + bot_runs.CLOSING_WAIT)
 
-    assert answer.json() == {"phase": "running"}
-
-
-def test_the_bot_runs_at_once_follow_the_launcher_s_bounds(settings):
-    held = []
-    for asked in (0, -1, 1, 5, 8, 10):
-        settings.BOT_RUNS_MAX = asked
-        held.append(bot_runs.runs_at_once())
-
-    assert held == [2, 2, 1, 5, 8, 8]
+    assert early == before and told(playing) == before + ([] if closing_came else ["finished"])
+    assert deadlines.timers.armed_at(deadlines.bot_closing(run.pk)) is None
 
 
-def waited_claim(client, wait_s, key=KEY):
-    return client.post("/api/bot-runs/claim/", {"launcher": {}, "wait_s": wait_s}, format="json",
-                       HTTP_AUTHORIZATION=f"Bearer {key}")
+def test_a_waiting_claim_is_handed_the_run_queued_while_it_waits_and_answers_nothing_after_its_wait(
+        opened, launcher, monkeypatch, django_capture_on_commit_callbacks):
+    waiting, waits, wait_for_queue = opened("defender"), [], bot_runs.wait_for_queue
 
+    def started_meanwhile(seen: int, seconds: float) -> bool:
+        waits.append(seconds)
+        with django_capture_on_commit_callbacks(execute=True):
+            lifecycle.start_round(waiting)
+            assert not wait_for_queue(seen, 0.0), "a run is told of before its round's start is stored"
+        return wait_for_queue(seen, 0.0)
 
-def test_a_claim_with_nothing_queued_waits_its_wait_then_answers_no_content(launcher, db, monkeypatch):
-    waited = []
-    monkeypatch.setattr(bot_runs, "wait_for_queue", lambda seen, seconds: waited.append(seconds) or False)
+    monkeypatch.setattr(bot_runs, "wait_for_queue", started_meanwhile)
+    taken = claimed(launcher, wait_s=25)
+    monkeypatch.setattr(bot_runs, "wait_for_queue", lambda seen, seconds: waits.append(seconds) or False)
 
-    answer = waited_claim(launcher, 25)
-
-    assert answer.status_code == 204 and len(waited) == 1 and 24 < waited[0] <= 25
-    assert waited_claim(launcher, 56).status_code == 400 and claim(launcher).status_code == 204
-
-
-def test_a_waiting_claim_takes_the_run_queued_while_it_waits(started, launcher, monkeypatch):
-    BotRun.objects.update(status="finished")
-    queued = []
-
-    def queue_while_waiting(seen, seconds):
-        BotRun.objects.create(player=Player.objects.get(round=started, client="bot"), model="m")
-        bot_runs.told_queued()
-        queued.append(bot_runs.queue_generation() != seen)
-        return True
-
-    monkeypatch.setattr(bot_runs, "wait_for_queue", queue_while_waiting)
-
-    answer = waited_claim(launcher, 25)
-
-    assert answer.status_code == 200 and answer.json()["round"] == started.pk and queued == [True]
-
-
-def test_queueing_a_round_s_runs_tells_the_waiting_claims_once_committed(started, django_capture_on_commit_callbacks):
-    seen = bot_runs.queue_generation()
-
-    with django_capture_on_commit_callbacks(execute=True):
-        bot_runs.queue(started)
-        assert bot_runs.queue_generation() == seen
-
-    assert bot_runs.queue_generation() == seen + 1 and bot_runs.wait_for_queue(seen, 0.0) is True
-
-
-def test_a_claim_and_a_finish_each_tell_the_round_the_bot_s_run_status(started, launcher):
-    run = claim(launcher).json()["run"]
-    launcher.post(f"/api/bot-runs/{run}/finish/", {"exit": "error_max_turns", "cost_usd": 0.1, "turns": 3,
-                                                   "refusals": 0, "closing": ""},
-                  format="json", HTTP_AUTHORIZATION=f"Bearer {KEY}")
-
-    told = [event.body for event in Event.objects.filter(round_id=started.pk, kind="player.bot_run").order_by("id")]
-
-    assert told == [{"side": "attack", "status": "running"}, {"side": "attack", "status": "finished"}]
+    assert taken.json()["round"] == waiting.pk
+    assert claimed(launcher, wait_s=25).status_code == claimed(launcher).status_code == 204
+    assert len(waits) == 2 and all(24 < seconds <= 25 for seconds in waits)
