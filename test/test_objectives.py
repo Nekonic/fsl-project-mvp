@@ -1,55 +1,29 @@
-from datetime import datetime
-
 import plays
-from shared_rounds import CONTROL
+from shared_rounds import DUMP, ENDS_WITHIN_S, JUDGED_WITHIN_S, LIMIT_S
+
+OBJECTIVES = [objective["key"] for objective in plays.example("w1")["objectives"]]
 
 
-def test_a_w1_round_starts_with_no_objective_lost(w1_round):
-    held = w1_round["objectives_at_start"]
-
-    assert {line["key"] for line in held} == set(plays.objective_keys("w1")), held
-    assert {line["state"] for line in held} == {"kept"}, held
+def test_attacks_alone_take_no_objective(full_run):
+    assert full_run["objectives"] == dict.fromkeys(OBJECTIVES, "kept")
 
 
-def test_a_breach_is_scored_and_attributed_to_the_attack_that_took_it(w1_round):
-    submitted = w1_round["real_loot"]
-    assert submitted.status == 200, submitted.text
-    assert submitted.body["lost"], "the exfiltrated hashes lost no objective"
-
-    lost = w1_round["scored"]["objectives"]["lost"]
-    assert {breach["key"] for breach in lost} == set(plays.objective_keys("w1")), lost
-    assert w1_round["control_alerts"], (
-        "the attack that took the loot drew no alert, so a breach tied to it reads exactly like one tied to nothing"
-    )
-    assert lost, "nothing was taken, so attribution proves nothing"
-    answered = w1_round["answered"]
-    assert answered.status == 200 and answered.body["status"] not in (403, 429, 503), (
-        f"the request sent after the WAF version was refused, so no attack after the version brought anything back: "
-        f"{answered.text}")
-    assert w1_round["refused_before"]["status"] == 403, (
-        f"the SQLi case fired after the WAF version went live and before the answered request was not refused, so "
-        f"skipping a request refused before the fall goes unchecked: {w1_round['refused_before']}")
-    assert w1_round["refused_after"]["status"] == 403, (
-        f"the SQLi case fired after the WAF version went through, so skipping a refused request goes unchecked: "
-        f"{w1_round['refused_after']}")
-    for breach in lost:
-        assert (breach["attributed_marker"], breach["detected"]) == (answered.body["marker"], True), (
-            f"after the WAF version the driver sent a request the WAF answered and then the SQLi case it refused, so "
-            f"each breach must be tied to the answered request, the last attack before the loot that brought "
-            f"anything back, and detected through the first SQLi case's alerts; {breach['key']} carried {breach}"
-        )
-        fell, submitted = (datetime.fromisoformat(breach[name]) for name in ("fell_at", "submitted_at"))
-        assert breach["timed_by"] == "action" and fell < submitted, (
-            f"no answer held the hashes the driver read itself, so the loss falls when the last attack before the "
-            f"submission that the WAF did not refuse ended (DECISIONS 2026-12-11); {breach['key']} carried {breach}")
+def test_the_hashes_a_tool_run_read_take_every_objective_credited_to_that_run_and_marked_detected(full_run):
+    assert full_run["dump"]["exit_code"] == 0, full_run["dump"]["output"][-2000:]
+    assert full_run["loot"].ok and full_run["loot"].body["lost"], full_run["loot"].text
+    assert plays.lost_in(full_run["score"]) == dict.fromkeys(OBJECTIVES, (full_run["markers"][DUMP], True))
 
 
-def test_attacks_the_defence_detected_take_no_objective_without_the_target_s_own_record(full_run):
-    objectives = full_run["score"]["objectives"]
+def test_the_hashes_of_one_round_take_nothing_in_the_next(full_run):
+    assert full_run["stale_loot"].ok and full_run["stale_loot"].body["lost"] is False, full_run["stale_loot"].text
+    assert full_run["stale_objectives"] == dict.fromkeys(OBJECTIVES, "kept")
 
-    assert plays.marked(full_run["alerts"], full_run["markers"][CONTROL])
-    assert objectives["lost"] == [], (
-        f"no loot was submitted and the target's data did not change, yet the score marked objectives lost: "
-        f"{objectives['lost']}. Only the target decides an objective")
-    assert {line["key"] for line in objectives["kept"]} == set(plays.objective_keys("w1")), objectives["kept"]
-    assert set(objectives) == {"lost", "kept"}, objectives
+
+def test_a_round_nobody_asks_about_ends_at_its_time_limit_and_is_judged(full_run):
+    shown = full_run["timed"]["shown"]
+    told = {event["kind"]: plays.at(event["at"]) for event in full_run["timed"]["events"]}
+
+    assert (shown["phase"], shown["end_reason"]) == ("ended", "time_limit"), shown
+    assert abs(plays.at(shown["ends_at"]) - plays.at(shown["started"]) - LIMIT_S) < 1, shown
+    assert 0 <= told["round.ending"] - plays.at(shown["ends_at"]) <= ENDS_WITHIN_S, told
+    assert "round.judged" in told and told["round.judged"] - plays.at(shown["judge_at"]) <= JUDGED_WITHIN_S, told

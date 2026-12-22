@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import secrets
 import shlex
 import threading
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
@@ -17,60 +17,38 @@ import yaml
 
 from bots import rest, signin
 from bots import shell as bot_shell
-from opening import refused_for_room
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PLATFORM_URL = os.environ.get("CR_PLATFORM_URL", "http://localhost:8000").rstrip("/")
-WARGAMES = REPO_ROOT / "wargames"
+SITE_DOMAIN = os.environ.get("CR_SITE_DOMAIN") or "range.fsl.aps.or.kr"
 TITLE = "Acceptance {wargame}"
 BOT = "acceptance"
 CRS_SETUP = "/etc/nginx/modsecurity/crs/crs-setup.conf"
 CRS_EXCLUSIONS = "/etc/nginx/modsecurity/crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf"
-SITE_CONF = "/etc/nginx/defence/server.conf"
-SITE_DOMAIN = os.environ.get("CR_SITE_DOMAIN") or "range.fsl.aps.or.kr"
 HTTP_CONF = "/etc/nginx/defence/http.conf"
-RULE_ENGINE_OFF = "SecRuleEngine Off\n"
+SITE_CONF = "/etc/nginx/defence/server.conf"
 RULE_ENGINE_ON = "SecRuleEngine On\n"
 DETECT_WITHOUT_BLOCKING_SEARCH = {
     CRS_EXCLUSIONS: 'SecRule REQUEST_FILENAME "@beginsWith /search/" "id:10001,phase:1,pass,nolog,ctl:ruleRemoveById=949110"\n'}
+SQLI_IN_SEARCH_REFUSED = ('SecRule ARGS:q "@contains or 1=1" "id:10099,phase:2,t:none,t:lowercase,deny,status:403,log,'
+                          'msg:\'SQL injection in search refused\'"\n')
+SEARCH_PAGE_REFUSED = ('SecRule REQUEST_FILENAME "@beginsWith /search/" "id:10510,phase:1,t:none,deny,status:403,log,'
+                       'msg:\'search page refused\'"\n')
+
+ROOM_REFUSALS = {"range_unavailable", "range_quota_full"}
+ROOM_WAIT = 3600.0
+BUILD_WAIT = 1800.0
+POLL = 2
+ALERT_WAIT = 150.0
+JUDGE_WAIT = 300.0
+TOOL_WAIT = 900.0
+RELOAD_SECONDS = 300
+HEARTBEAT_EVERY = 60.0
+PROBLEM_UPDATE_ATTEMPTS = 5
 
 
 def site_name(wargame: str) -> str:
     return f"{wargame}.{SITE_DOMAIN}"
-
-
-BOT_SEARCH_RULE = ('SecRule ARGS:q "@contains or 1=1" "id:10099,phase:2,t:none,t:lowercase,deny,status:403,log,'
-                   'msg:\'bot rule for SQL injection in search\'"\n')
-STATIC_EXCLUDED = 'SecRule REQUEST_FILENAME "@beginsWith /static/" "id:10002,phase:1,pass,nolog,ctl:ruleRemoveById=930130"\n'
-
-
-def appended_and_reloaded(path: str, text: str) -> str:
-    return f"printf %s {shlex.quote(text)} >> {path} && sudo nginx -t && sudo nginx -s reload"
-
-
-def refusing_path(path: str, rule_id: int) -> str:
-    return (f'SecRule REQUEST_FILENAME "@beginsWith {path}" '
-            f'"id:{rule_id},phase:1,t:none,deny,status:403,log,msg:\'refused {path}\'"\n')
-
-
-def paranoia(level: int, inbound: int | None = None) -> str:
-    lines = (f'SecAction "id:900000,phase:1,pass,t:none,nolog,setvar:tx.blocking_paranoia_level={level}"\n'
-             f'SecAction "id:900001,phase:1,pass,t:none,nolog,setvar:tx.detection_paranoia_level={level}"\n')
-    if inbound:
-        lines += f'SecAction "id:900110,phase:1,pass,t:none,nolog,setvar:tx.inbound_anomaly_score_threshold={inbound}"\n'
-    return lines
-
-
-BENIGN_EVERY_S = 60
-ROOM_WAIT = 3600
-BUILD_WAIT = 1800
-POLL = 2
-SCORE_WAIT = 150.0
-JUDGE_WAIT = 300.0
-TOOL_WAIT = 900.0
-ALERT_PAGES = 200
-HEARTBEAT_EVERY = 60.0
-PROBLEM_UPDATE_ATTEMPTS = 5
 
 
 @dataclass(frozen=True)
@@ -100,10 +78,23 @@ def ask(operation: str, client, body: dict | None = None, **named) -> Answer:
     return Answer(int(answered.status_code), parsed, dict(answered.headers))
 
 
-def done(operation, client, body: dict | None = None, **named) -> Any:
+def done(operation: str, client, body: dict | None = None, **named) -> Any:
     answer = ask(operation, client, body, **named)
     assert answer.ok, f"{operation} answered {answer.status}: {answer.text}"
     return answer.body
+
+
+def eventually(read: Callable[[], Any], enough: Callable[[Any], bool], timeout: float) -> Any:
+    deadline = time.monotonic() + timeout
+    while True:
+        seen = read()
+        if enough(seen) or time.monotonic() >= deadline:
+            return seen
+        time.sleep(POLL)
+
+
+def at(stamp: str) -> float:
+    return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
 
 
 KNOWN: dict[str, Any] = {}
@@ -115,24 +106,8 @@ def operator():
     return KNOWN["operator"]
 
 
-def operator_username() -> str:
-    user, _ = signin.account()
-    return user
-
-
 def example(wargame: str) -> dict:
-    return json.loads((WARGAMES / wargame / "wargame.json").read_text(encoding="utf-8"))["document"]
-
-
-def objective_keys(wargame: str) -> list[str]:
-    return [objective["key"] for objective in example(wargame)["objectives"]]
-
-
-def declared_cases(wargame: str) -> list[dict]:
-    document = example(wargame)
-    attacks = [{**{name: value for name, value in entry.items() if name != "objectives"}, "malicious": True}
-               for entry in document["attack_requests"]]
-    return attacks + [{**entry, "malicious": False} for entry in document["benign_requests"]]
+    return json.loads((REPO_ROOT / "wargames" / wargame / "wargame.json").read_text(encoding="utf-8"))["document"]
 
 
 def declared_rules(wargame: str) -> str:
@@ -145,7 +120,6 @@ class Setup:
     title: str
     side: str = "defence"
     suricata_rules: str = ""
-    waf_files: dict = field(default_factory=lambda: dict(DETECT_WITHOUT_BLOCKING_SEARCH))
     time_limit_s: int | None = None
 
 
@@ -156,7 +130,7 @@ def round_document(setup: Setup) -> dict:
                     "published": False},
         "round": {"time_limit_s": setup.time_limit_s},
         "start_posture": {"suricata_rules": setup.suricata_rules or declared_rules(setup.wargame),
-                          "waf_files": setup.waf_files},
+                          "waf_files": DETECT_WITHOUT_BLOCKING_SEARCH},
     }
 
 
@@ -168,15 +142,15 @@ def problem_of(setup: Setup) -> int:
     key = f"problem:{setup.wargame}:{setup.title}"
     if key not in KNOWN:
         KNOWN[key] = problem_written(setup)
-        listed_for_deletion(KNOWN[key])
+        listed_for_tidying("CR_ACCEPTANCE_PROBLEMS", KNOWN[key])
     return KNOWN[key]
 
 
-def listed_for_deletion(problem: int) -> None:
-    listed = os.environ.get("CR_ACCEPTANCE_PROBLEMS")
+def listed_for_tidying(variable: str, number: int) -> None:
+    listed = os.environ.get(variable)
     if listed:
         with open(listed, "a", encoding="utf-8") as ids:
-            ids.write(f"{problem}\n")
+            ids.write(f"{number}\n")
 
 
 def problem_written(setup: Setup) -> int:
@@ -195,25 +169,11 @@ def problem_written(setup: Setup) -> int:
     return standing["id"]
 
 
-def slots() -> list[dict]:
-    try:
-        answer = ask("staff_range", operator())
-    except (requests.RequestException, signin.Refused):
-        return []
-    return answer.body["slots"] if answer.ok else []
-
-
-def open_rounds() -> list[dict]:
-    answer = ask("round_list", operator(), state="open")
-    return answer.body if answer.ok else []
-
-
-def retry_after(answer: Answer) -> float:
-    for item in (answer.body or {}).get("errors") or []:
-        waited = (item.get("params") or {}).get("retry_after")
-        if isinstance(waited, (int, float)):
-            return float(waited)
-    return float(POLL)
+def waited_for_room(answer: Answer, deadline: float) -> None:
+    assert answer.status == 503 and ROOM_REFUSALS & set(answer.codes) and time.monotonic() < deadline, (
+        f"no range could be opened: {answer.status} {answer.text}")
+    waits = [(error.get("params") or {}).get("retry_after") for error in answer.body["errors"]]
+    time.sleep(min(next((float(wait) for wait in waits if isinstance(wait, (int, float))), POLL), 30.0))
 
 
 @dataclass
@@ -235,28 +195,20 @@ OPENED: list[Played] = []
 LISTENERS: list[Callable[[Played], None]] = []
 
 
-def built(opened: dict, wait: float = BUILD_WAIT) -> dict:
-    deadline = time.monotonic() + wait
-    shown = opened
+def opened_allocation(wargame: str) -> dict:
+    deadline = time.monotonic() + ROOM_WAIT
+    while (answer := ask("allocation_open", operator(), {"wargame": wargame})).status != 201:
+        waited_for_room(answer, deadline)
+    shown, deadline = answer.body, time.monotonic() + BUILD_WAIT
     while not shown["ready"]:
         assert shown["closed"] is None, (
             f"allocation {shown['allocation']} closed before its range was ready: {shown.get('closed_reason')}")
-        assert time.monotonic() < deadline, f"allocation {shown['allocation']}'s range was not ready within {wait:.0f}s"
+        assert time.monotonic() < deadline, (
+            f"allocation {shown['allocation']}'s range was not ready within {BUILD_WAIT:.0f}s")
         time.sleep(POLL)
         ask("allocation_heartbeat", operator(), allocation_id=shown["allocation"])
-        shown = ask("allocation_read", operator(), allocation_id=shown["allocation"]).body
+        shown = done("allocation_read", operator(), allocation_id=shown["allocation"])
     return shown
-
-
-def opened_allocation(wargame: str, wait: float = ROOM_WAIT) -> dict:
-    deadline = time.monotonic() + wait
-    while True:
-        answer = ask("allocation_open", operator(), {"wargame": wargame})
-        if answer.status == 201:
-            return built(answer.body)
-        assert refused_for_room(answer.status, answer.codes) and time.monotonic() < deadline, (
-            f"could not open an allocation on {wargame}: {answer.status} {answer.text}")
-        time.sleep(min(retry_after(answer), 30.0))
 
 
 def kept_alive(played: Played) -> None:
@@ -270,13 +222,12 @@ def kept_alive(played: Played) -> None:
     threading.Thread(target=beat, name=f"allocation-{played.allocation}-heartbeat", daemon=True).start()
 
 
-def players_for(matchup: str, humans: dict | None = None) -> dict:
-    human = {"username": operator_username()}
-    bot = {"bot": {"name": BOT}}
-    named = {side: {"username": username} for side, (username, _) in (humans or {}).items()}
-    return {**{"def_vs_bot": {"attack": bot, "defence": human},
-               "atk_vs_bot": {"attack": human, "defence": bot},
-               "pvp": {"attack": human, "defence": human}}[matchup], **named}
+def players_for(played: Played) -> dict:
+    human, bot = {"username": signin.account()[0]}, {"bot": {"name": BOT}}
+    seats = {"def_vs_bot": {"attack": bot, "defence": human},
+             "atk_vs_bot": {"attack": human, "defence": bot},
+             "pvp": {"attack": human, "defence": human}}[played.matchup]
+    return {**seats, **{side: {"username": username} for side, (username, _) in played.humans.items()}}
 
 
 @contextmanager
@@ -292,49 +243,30 @@ def human_account() -> Iterator[tuple[str, Any]]:
         done("auth_login", session, {"username": username, "password": password})
         yield username, session
     finally:
-        account_removed(username)
-
-
-def account_removed(username: str) -> Answer:
-    deleted = ask("staff_user_delete", operator(), username=username)
-    if deleted.ok:
-        return deleted
-    return ask("staff_user_disable", operator(), username=username)
-
-
-def round_asked(played: Played) -> dict:
-    asked = {"matchup": played.matchup, "players": players_for(played.matchup, played.humans)}
-    if played.matchup == "pvp":
-        return asked
-    return {"problem": problem_of(played.setup or acceptance_setup(played.wargame)), **asked}
+        if not ask("staff_user_delete", operator(), username=username).ok:
+            ask("staff_user_disable", operator(), username=username)
 
 
 def next_round(played: Played) -> None:
-    made = done("round_create", operator(), round_asked(played), allocation_id=played.allocation)
+    problem = ({} if played.matchup == "pvp"
+               else {"problem": problem_of(played.setup or acceptance_setup(played.wargame))})
+    made = done("round_create", operator(), {**problem, "matchup": played.matchup, "players": players_for(played)},
+                allocation_id=played.allocation)
     done("round_start", operator(), round_id=made["round"])
-    tokens = made.get("bot_tokens") or {}
+    clients = {side: client for side, (_, client) in played.humans.items()}
+    clients |= {side: signin.playing(PLATFORM_URL, token) for side, token in (made.get("bot_tokens") or {}).items()}
     played.round = made["round"]
-    humans = {side: client for side, (_, client) in played.humans.items()}
-    played.attack = signin.playing(PLATFORM_URL, tokens["attack"]) if "attack" in tokens else humans.get("attack", operator())
-    played.defence = (signin.playing(PLATFORM_URL, tokens["defence"]) if "defence" in tokens
-                      else humans.get("defence", operator()))
+    played.attack, played.defence = clients.get("attack", operator()), clients.get("defence", operator())
 
 
-def play(wargame: str = "w1", setup: Setup | None = None, matchup: str = "def_vs_bot",
-         humans: dict | None = None) -> Played:
+def play(wargame: str, setup: Setup | None = None, matchup: str = "def_vs_bot", humans: dict | None = None) -> Played:
     allocation = opened_allocation(wargame)
-    played = Played(allocation=allocation["allocation"], round=0, wargame=wargame, attack=None, slot=allocation.get("slot"),
+    played = Played(allocation=allocation["allocation"], round=0, wargame=wargame, attack=None, slot=allocation["slot"],
                     setup=setup, matchup=matchup, humans=dict(humans or {}))
     OPENED.append(played)
     kept_alive(played)
     for listener in LISTENERS:
         listener(played)
-    next_round(played)
-    return played
-
-
-def replay(played: Played) -> Played:
-    end(played)
     next_round(played)
     return played
 
@@ -357,30 +289,14 @@ def close(played: Played) -> Answer:
     return closed
 
 
-def unclosed(opened: list[Played]) -> dict[int, str]:
-    left = {}
-    for played in opened:
-        try:
-            closed = close(played)
-        except requests.RequestException as failed:
-            left[played.allocation] = str(failed)
-            continue
-        if not shut(closed):
-            left[played.allocation] = f"{closed.status} {closed.text}"
-    return left
-
-
 class Round:
-    def __init__(self, wargame: str = "w1", setup: Setup | None = None, matchup: str = "def_vs_bot",
+    def __init__(self, wargame: str, setup: Setup | None = None, matchup: str = "def_vs_bot",
                  humans: dict | None = None):
-        self.wargame = wargame
-        self.setup = setup
-        self.matchup = matchup
-        self.humans = humans
+        self.asked = (wargame, setup, matchup, humans)
         self.played: Played | None = None
 
     def __enter__(self) -> Played:
-        self.played = play(self.wargame, self.setup, self.matchup, self.humans)
+        self.played = play(*self.asked)
         return self.played
 
     def __exit__(self, kind, value, trace) -> None:
@@ -389,20 +305,14 @@ class Round:
             assert shut(closed), f"allocation {self.played.allocation} would not close: {closed.status} {closed.text}"
 
 
-def fire(played: Played, case: str) -> Answer:
-    return ask("attack_fire_case", played.attack, {"case": case}, round_id=played.round)
-
-
-def fired(played: Played, case: str, wait: float = TOOL_WAIT) -> dict:
-    answer = fire(played, case)
+def fired(played: Played, case: str) -> dict:
+    answer = ask("attack_fire_case", played.attack, {"case": case}, round_id=played.round)
     assert answer.status == 202, f"firing {case} answered {answer.status}: {answer.text}"
-    if answer.body.get("run") is not None:
-        finished_run(played, answer.body["run"], wait)
     return answer.body
 
 
-def finished_run(played: Played, run: int, wait: float = TOOL_WAIT) -> dict:
-    deadline, after, output = time.monotonic() + wait, 0, ""
+def finished_run(played: Played, run: int) -> dict:
+    deadline, after, output = time.monotonic() + TOOL_WAIT, 0, ""
     while True:
         page = done("attack_tool_output", played.attack, round_id=played.round, run_id=run, after=after)
         output, after = output + page["output"], page["offset"]
@@ -411,113 +321,81 @@ def finished_run(played: Played, run: int, wait: float = TOOL_WAIT) -> dict:
         time.sleep(POLL)
 
 
-def start_tool(played: Played, tool: str, args: list[str]) -> Answer:
-    return ask("attack_start_tool", played.attack, {"tool": tool, "args": args}, round_id=played.round)
-
-
-def tools_listed(played: Played) -> dict:
-    return done("attack_tools", played.attack, round_id=played.round)
-
-
-def send(played: Played, method: str, path: str, **given) -> Answer:
-    return ask("attack_send", played.attack, {"method": method, "path": path, **given}, round_id=played.round)
+def sent(played: Played, path: str) -> dict:
+    return done("attack_send", played.attack, {"method": "GET", "path": path}, round_id=played.round)
 
 
 def attack_seen(played: Played) -> dict:
     return done("attack_state", played.attack, round_id=played.round)
 
 
-def cases_listed(played: Played) -> list[dict]:
-    return done("attack_cases", played.attack, round_id=played.round)
-
-
-def loot(played: Played, value: Any) -> Answer:
-    return ask("attack_loot", played.attack, {"value": value}, round_id=played.round)
-
-
-def next_origin(played: Played) -> dict:
-    return done("attack_next_origin", played.attack, round_id=played.round)
-
-
-def choose_origin(played: Played, ip: str) -> dict:
-    return done("attack_choose_origin", played.attack, {"ip": ip}, round_id=played.round)
-
-
 def defence_seen(played: Played) -> dict:
     return done("defence_state", played.defence, round_id=played.round)
 
 
+def objectives(shown: dict) -> dict[str, str]:
+    return {line["key"]: line["state"] for line in shown["objectives"]}
+
+
 def alerts(played: Played) -> list[dict]:
     found, after = [], 0
-    for _ in range(ALERT_PAGES):
+    while True:
         page = done("defence_alerts", played.defence, round_id=played.round, after=after)
         found += page["alerts"]
         if not page["alerts"] or page["next"] == after:
             return found
         after = page["next"]
-    return found
 
 
-def marked(listed: list[dict], marker: str) -> list[dict]:
-    return [alert for alert in listed if alert["request_id"] == marker]
+def alerts_until(played: Played, enough: Callable[[list[dict]], bool], timeout: float = ALERT_WAIT) -> list[dict]:
+    return eventually(lambda: alerts(played), enough, timeout)
 
 
-def engines(listed: list[dict], marker: str) -> set[str]:
-    return {alert["engine"] for alert in marked(listed, marker)}
+def drawn_by(listed: list[dict], sent: str) -> list[dict]:
+    return [alert for alert in listed if alert["request_id"] == sent or sent in (alert["uri"] or "")]
 
 
-def alerts_until(played: Played, until: Callable[[list[dict]], bool], timeout: float = SCORE_WAIT) -> list[dict]:
-    deadline = time.monotonic() + timeout
+def signatures(listed: list[dict], sent: str) -> set[str]:
+    return {alert["signature"] for alert in drawn_by(listed, sent)}
+
+
+def events(played: Played, *kinds: str) -> list[dict]:
+    found, after = [], 0
     while True:
-        listed = alerts(played)
-        if until(listed) or time.monotonic() >= deadline:
-            return listed
-        time.sleep(POLL)
+        page = done("round_events", operator(), round_id=played.round, after=after)
+        found += [event for event in page["events"] if event["kind"] in kinds]
+        if not page["events"] or page["next"] == after:
+            return found
+        after = page["next"]
 
 
-RELOAD_SECONDS = 300
+def round_shown(played: Played) -> dict:
+    return done("round_read", operator(), round_id=played.round)
 
 
-def versions(played: Played, engine: str) -> list[dict]:
-    return done(f"defence_{engine}_versions", played.defence, round_id=played.round)
+def score(played: Played, client=None) -> dict:
+    shown = eventually(lambda: done("round_score", client or operator(), round_id=played.round),
+                       lambda body: not body["pending"], JUDGE_WAIT)
+    assert not shown["pending"], f"round {played.round} was not judged within {JUDGE_WAIT:.0f}s of its end"
+    return shown
 
 
-def head_version(played: Played, engine: str) -> dict | None:
-    return max(versions(played, engine), key=lambda one: one["version"], default=None)
+def lost_in(scored: dict) -> dict[str, tuple[str | None, bool]]:
+    return {line["key"]: (line["attributed_marker"], line["detected"]) for line in scored["objectives"]["lost"]}
 
 
-def version_number(played: Played, engine: str) -> int:
-    head = head_version(played, engine)
-    return head["version"] if head else 0
+TERMINALS = {"attack": "attack_terminal", "defence": "defence_waf_terminal", "ids": "defence_ids_terminal"}
 
 
-def sensor_device(wargame: str) -> dict:
-    devices = yaml.safe_load((REPO_ROOT / "deploy/range/topology.yaml").read_text())["devices"]
-    return next(device for device in devices.values() if "sensor" in (device.get("roles") or []))
+def in_shell(played: Played, terminal: str, command: str, seconds: int | None = None) -> dict:
+    client = played.attack if terminal == "attack" else played.defence
 
+    def grant() -> dict:
+        answer = ask(TERMINALS[terminal], client, round_id=played.round)
+        return {"ok": answer.ok, "status": answer.status, "body": answer.body}
 
-def ids_rules(played: Played) -> str:
-    ran = in_shell(played, "ids", f"cat {sensor_device(played.wargame)['rules']}")
-    assert ran.get("ok"), json.dumps(ran)[:2000]
-    return ran["stdout"]
-
-
-def ids_written_and_reloaded(wargame: str, text: str) -> str:
-    sensor = sensor_device(wargame)
-    rules = sensor["rules"]
-    return (f"cp {rules} ~/previous.rules && printf %s {shlex.quote(text)} > {rules} && sudo suricata -T "
-            f"&& sudo {sensor['reload']} || {{ cat ~/previous.rules > {rules}; exit 1; }}")
-
-
-def waf_written_and_reloaded(files: dict[str, str]) -> str:
-    paths = list(files)
-    saved = [f"cat {path} > ~/previous.{at}" for at, path in enumerate(paths)]
-    written = [f"printf %s {shlex.quote(files[path])} > {path}" for path in paths]
-    restored = [f"cat ~/previous.{at} > {path}" for at, path in enumerate(paths)]
-    reloaded = " && ".join([*written, "sudo nginx -t", "sudo nginx -s reload"])
-    if not restored:
-        return reloaded
-    return " && ".join(saved) + f" && {{ {reloaded} || {{ {'; '.join(restored)}; exit 1; }}; }}"
+    return bot_shell.run((played.round, terminal), {"command": command, **({"timeout": seconds} if seconds else {})},
+                         grant)
 
 
 @dataclass(frozen=True)
@@ -538,41 +416,36 @@ class Reloaded:
         return json.dumps({"shell": self.shell, "version": self.version}, ensure_ascii=False)[:2000]
 
 
-def recorded_after(played: Played, engine: str, before: int, ran: dict, timeout: float) -> Reloaded:
-    deadline = time.monotonic() + timeout
-    while ran.get("ok"):
-        head = head_version(played, engine)
-        if head is not None and head["version"] > before:
-            return Reloaded(ran, head)
-        if time.monotonic() >= deadline:
-            break
-        time.sleep(POLL)
-    return Reloaded(ran, None)
+def versions(played: Played, engine: str) -> list[dict]:
+    return sorted(done(f"defence_{engine}_versions", played.defence, round_id=played.round),
+                  key=lambda one: one["version"])
 
 
-def ids_reloaded(played: Played, text: str) -> dict:
-    return in_shell(played, "ids", ids_written_and_reloaded(played.wargame, text), RELOAD_SECONDS)
+def reloaded_in(played: Played, terminal: str, engine: str, command: str) -> Reloaded:
+    before = versions(played, engine)[-1]["version"]
+    ran = in_shell(played, terminal, command, RELOAD_SECONDS)
+    if not ran.get("ok"):
+        return Reloaded(ran, None)
+    head = eventually(lambda: versions(played, engine)[-1], lambda one: one["version"] > before, ALERT_WAIT)
+    return Reloaded(ran, head if head["version"] > before else None)
 
 
-def apply_ids(played: Played, text: str, timeout: float = SCORE_WAIT) -> Reloaded:
-    before = version_number(played, "ids")
-    return recorded_after(played, "ids", before, ids_reloaded(played, text), timeout)
+def sensor() -> dict:
+    devices = yaml.safe_load((REPO_ROOT / "deploy/range/topology.yaml").read_text())["devices"]
+    return next(device for device in devices.values() if "sensor" in (device.get("roles") or []))
 
 
-def said_nothing_more(shell: dict) -> bool:
-    return bool(shell.get("ok")) and not (shell.get("stderr") or "").strip()
+def ids_rules(played: Played) -> str:
+    ran = in_shell(played, "ids", f"cat {sensor()['rules']}")
+    assert ran.get("ok"), json.dumps(ran)[:2000]
+    return ran["stdout"]
 
 
-NGINX_LINE = re.compile(r"nginx: |\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} \[\w+\] \d+#\d+: ")
-
-
-def nginx_said_only(shell: dict) -> bool:
-    return bool(shell.get("ok")) and all(NGINX_LINE.match(line)
-                                         for line in (shell.get("stderr") or "").splitlines() if line.strip())
-
-
-def benign_alerts(listed: list[dict], attack_markers: set[str]) -> set[str]:
-    return {alert["signature"] for alert in listed if alert["request_id"] and alert["request_id"] not in attack_markers}
+def apply_ids(played: Played, text: str) -> Reloaded:
+    rules, reload = sensor()["rules"], sensor()["reload"]
+    return reloaded_in(played, "ids", "ids",
+                       f"cp {rules} ~/previous.rules && printf %s {shlex.quote(text)} > {rules} && sudo suricata -T "
+                       f"&& sudo {reload} || {{ cat ~/previous.rules > {rules}; exit 1; }}")
 
 
 def sensor_runs_the_declared_rules(played: Played) -> str:
@@ -584,115 +457,15 @@ def sensor_runs_the_declared_rules(played: Played) -> str:
 
 
 def waf_files(played: Played) -> dict[str, str]:
-    head = head_version(played, "waf")
-    shown = done("defence_waf_version", played.defence, round_id=played.round, version=head["version"])
+    shown = done("defence_waf_version", played.defence, round_id=played.round,
+                 version=versions(played, "waf")[-1]["version"])
     return {one["path"]: one["text"] for one in shown["files"]}
 
 
-def appended(played: Played, path: str, *lines: str) -> dict[str, str]:
-    return {path: waf_files(played)[path].rstrip("\n") + "\n" + "".join(lines)}
-
-
-def tune_waf(played: Played, files: dict[str, str], timeout: float = SCORE_WAIT) -> Reloaded:
-    before = version_number(played, "waf")
-    current = waf_files(played)
-    changed = {path: text for path, text in files.items() if current.get(path) != text}
-    ran = in_shell(played, "defence", waf_written_and_reloaded(changed), RELOAD_SECONDS)
-    return recorded_after(played, "waf", before, ran, timeout)
-
-
-RECORDED_LINES = ("benign_answered", "attack_alerted")
-
-
-def recorded_cases(wargame: str) -> set[str]:
-    checked = done("staff_wargame_check_progress", operator(), wargame_id=wargame)
-    if checked["state"] != "passed":
-        return set()
-    return {line["subject"] for line in checked["lines"] if line["code"] in RECORDED_LINES and line["passed"]}
-
-
-def traffic(played: Played) -> dict:
-    return done("defence_traffic", played.defence, round_id=played.round)
-
-
-TERMINALS = {"attack": "attack_terminal", "defence": "defence_waf_terminal", "ids": "defence_ids_terminal"}
-
-
-def in_shell(played: Played, terminal: str, command: str, seconds: int | None = None) -> dict:
-    client = played.attack if terminal == "attack" else played.defence
-
-    def grant() -> dict:
-        answer = ask(TERMINALS[terminal], client, round_id=played.round)
-        return {"ok": answer.ok, "status": answer.status, "body": answer.body}
-
-    return bot_shell.run((played.round, terminal), {"command": command, **({"timeout": seconds} if seconds else {})},
-                         grant)
-
-
-def live_score(played: Played, correlation: str | None = None, client=None) -> Answer:
-    named = {"correlation": correlation} if correlation else {}
-    return ask("round_score", client or operator(), round_id=played.round, **named)
-
-
-def score(played: Played, correlation: str | None = None, client=None) -> Answer:
-    deadline = time.monotonic() + JUDGE_WAIT
-    while True:
-        answer = live_score(played, correlation, client)
-        if not answer.ok or not (answer.body or {}).get("pending"):
-            return answer
-        assert time.monotonic() < deadline, (
-            f"round {played.round}'s score was still pending {JUDGE_WAIT:.0f}s after it was first read once the round "
-            f"ended, so the judge never ran: {answer.text}")
-        time.sleep(POLL)
-
-
-def score_when_ready(played: Played, until: Callable[[dict], bool], timeout: float = SCORE_WAIT,
-                     correlation: str | None = None) -> dict:
-    deadline, last = time.monotonic() + timeout, {}
-    while time.monotonic() < deadline:
-        alerts(played)
-        answer = live_score(played, correlation)
-        if answer.ok:
-            last = answer.body
-            if until(last):
-                return last
-        time.sleep(POLL)
-    assert alerts(played), (
-        f"round {played.round} took in no alert at all in {timeout:.0f}s, so nothing was scored and nothing can be "
-        f"concluded about the defence. This is a pipeline failure, not a detection failure: check the platform log for failed reads, "
-        f"Filebeat and Elasticsearch.")
-    assert last, "never got a score back. Check the platform log for failed reads and Elasticsearch."
-    return last
-
-
-def naming(listed: list[dict], marker: str, expect: str) -> list[dict]:
-    return [alert for alert in marked(listed, marker) if expect.lower() in alert["signature"].lower()]
-
-
-def expecting(declared: list[dict], markers: dict[str, str]) -> dict[str, str]:
-    return {case["name"]: case["expect"] for case in declared
-            if case.get("malicious") and case.get("expect") and case["name"] in markers}
-
-
-def silent_cases(listed: list[dict], markers: dict[str, str], declared: list[dict]) -> list[str]:
-    return sorted(name for name, expect in expecting(declared, markers).items()
-                  if not naming(listed, markers[name], expect))
-
-
-def events(played: Played, kinds: set[str] | None = None) -> list[dict]:
-    found, after = [], 0
-    for _ in range(ALERT_PAGES):
-        page = done("round_events", operator(), round_id=played.round, after=after)
-        found += [event for event in page["events"] if kinds is None or event["kind"] in kinds]
-        if not page["events"] or page["next"] == after:
-            return found
-        after = page["next"]
-    return found
-
-
-def topology(played: Played) -> dict:
-    return done("round_topology", operator(), round_id=played.round)
-
-
-def round_shown(played: Played, client=None) -> Answer:
-    return ask("round_read", client or operator(), round_id=played.round)
+def tune_waf(played: Played, base: dict[str, str], added: dict[str, str]) -> Reloaded:
+    changed = {path: base[path].rstrip("\n") + "\n" + text for path, text in added.items()}
+    saved = " && ".join(f"cat {path} > ~/previous.{n}" for n, path in enumerate(changed))
+    written = " && ".join(f"printf %s {shlex.quote(text)} > {path}" for path, text in changed.items())
+    restored = "; ".join(f"cat ~/previous.{n} > {path}" for n, path in enumerate(changed))
+    return reloaded_in(played, "defence", "waf",
+                       f"{saved} && {{ {written} && sudo nginx -t && sudo nginx -s reload || {{ {restored}; exit 1; }}; }}")
