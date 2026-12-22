@@ -186,9 +186,10 @@ in the same commit. Below it the entries are append-only, newest last.
 - A decision that is the user's goes to the chat as a choice (AskUserQuestion): at most three questions, options with the recommended one first and its basis; work that does not wait on the answer keeps running. (2026-12-06)
 - A page the session publishes takes its colours from a published reference palette it declares (`<meta name="palette" content="<slug>">`, `~/.cache/fsl-work/palettes/<slug>.json` with a source URL, a quote and the colours) and uses no other colour and no grey text; `.claude/hooks/before-publish.py` refuses a colour outside the palette, a page that sets no colour passes, and no check holds grey text since 2026-12-21. (2026-12-15, 2026-12-21)
 - A page the session publishes (an edit included) carries no "~것" label, no word the user asked about without its meaning, no 가운뎃점 join or "-하되", and no unquoted English prose sentence in a Korean page (`.claude/hooks/before-publish.py`, with the patterns in `.claude/hooks/wording_rules.py`). (2026-12-19)
-- A reply the Stop hook sends back is already on screen, so only the corrected sentences follow, and a DECISIONS entry that changes an earlier user ruling names it on a `Reverses:` line and quotes the user's words approving the change (both held by `platform/tests/test_guardrails.py`); a reply that says the user decided something quotes the user's words of that day, and a problem is called by its title, which `.claude/hooks/before-question.py` holds in a question and no check holds in a reply since 2026-12-21. (2026-12-19, 2026-12-21)
+- A reply the Stop hook sends back is already on screen, so only the corrected sentences follow, and a DECISIONS entry that changes an earlier user ruling names it on a `Reverses:` line and quotes the user's words approving the change (no check holds either since 2026-12-23); a reply that says the user decided something quotes the user's words of that day, and a problem is called by its title, which `.claude/hooks/before-question.py` holds in a question and no check holds in a reply since 2026-12-21. (2026-12-19, 2026-12-21)
 - What only someone out to break the system would do (no learner gains anything by it in play) is not a learner's defect: it is not asked and not listed as a known gap of the training. When it blurs only that person's own round it is recorded as system abuse; when it harms another member's round, the platform, its store or its servers it is fixed as a security defect without asking. (2026-12-12)
 - The test count is reported, not gated. (2026-10-16)
+- A test stays when it fails once the behaviour it names is broken, that behaviour matters to a learner, staff, a round, the score, the store, a secret or the range, and no other kept test fails for the same fault. A new test is seen to fail on its fault before it is kept, and holds a second round, problem, wargame, account or version beside the one it asks about. The benign and attack cases, the isolation seams, the layers, the unread WAF logs, the ban on comments and the schema held equal to the code stay whatever a measurement says. (2026-12-23)
 - Open work is in the order list, the current state in `docs/state/now.md`, the rules in force here. (2026-12-01)
 - Passwords hash with Argon2id at OWASP's minimum (19 MiB, 2 iterations, parallelism 1); an older PBKDF2 hash moves over at its next sign-in. (2026-12-04)
 
@@ -21325,3 +21326,81 @@ stacked table the user removed on 2026-12-03, and at 1280 px a long email ran ov
 **Left as it is: the step 1 defence Agent waits for an alert before it defends an objective still kept.** It never read
 the IDS rules, one of which names the request that took the last objective. Step 1 is the easiest opponent, and pointing
 it at the rules would hand it the answer.
+
+## 2026-12-23 — The tests are cut to those that fail for a fault nothing else catches (user-orders #261)
+
+The user, 2026-12-22: "테스트 코드 줄이는거 진행하고, 테스트코드가 이게 진짜 테스트 하는지 의심하고 또 검증하고 /
+진짜 필요한 테스트만 해놔".
+
+**Measured first.** Small faults were put into the product one at a time (a condition turned, a line dropped, a value
+swapped) and each was run against the tests that reach it: 634 in the server, the roles and the scripts, 540 in the
+front. The old suites caught 439 and 289 of them. 1,138 of the 2,962 server test functions and 213 of the 601 front tests
+failed for none; 239 functions and 135 tests would have caught everything the whole suites did. The largest hole was not
+in the number of tests: 11 faults read or changed the row of another round, problem or wargame than the one asked for,
+and no test noticed, because nearly every test held only one of each.
+
+| | Before | After |
+|---|---|---|
+| `platform/tests`: functions, cases, lines | 2,959, 5,281, 50,043 | 910, 2,568, 22,548 |
+| `front/src`: tests, lines | 608, 9,286 | 478, 4,579 |
+| `test/`: functions, lines, ranges a full run opens | 94, 3,588, 27 | 37, 1,433, 7 |
+| Server faults caught, the 629 both suites could run | 435 | 465 |
+| Front faults caught, the 531 both suites could run | 285 | 374 |
+
+The server's whole suite takes 120 s over 4 processes and the front's 15 s. The nine live modules passed on the range,
+51 cases in one run of 548 s; the measured times of the old ones summed to 12,669 s.
+
+**What went.** Tests of documents' wording, of a constant or a config line repeated, of a helper only tests call, of
+migrations already applied to the one deployment, of features that are gone, and the many that failed only together with
+another. Of the 40 server faults that were caught before and are not now, each was read: they make something slower, show
+at once when the range or the image is built, or change nothing a person can see. What the front no longer catches is dead
+code or an order of events that cannot happen.
+
+**What the second reading found.** Fresh readers broke more than 700 further things, aimed at what the kept and the
+removed tests name. Eight kept tests could not fail for what they named: the one for customers stopping at a round's end
+passed with the stop removed. Twelve behaviours had lost their only test, and some had never had one. They are held now,
+and where a file for another program was compared as text, the program runs it: nft the router's rules, nginx the edge's
+configuration, rsyslog the relay's, sshd the platform's drop-in, Suricata the shipped `suricata.yaml`. One front test
+failed by the clock and would have been red from 2026-12-23 10:51 to 12-24 03:31 (UTC+9).
+
+**Not kept.** A gate on the share of faults caught: the set is a sample, a rerun takes about two hours, and the number
+says nothing about which fault matters. The sets and their runners stay outside the repo, in
+`~/.cache/fsl-work/test-cut/`.
+
+## 2026-12-23 — What the test cut showed in the product (user-orders #264)
+
+**A restored store gets its own keys.** The jump host's keys and the session secret come from the keys archive of the same
+stamp, in a replace and in the hand-over a plain `up` finishes. Before, a replace kept the pair that an empty VM's first
+boot had made, and `up` restored the store without its keys, so every learner would have been signed out and ssh would
+have warned of a changed host. `known_hosts` stays the standing VM's, because it names the slot VMs that stand. The paths
+are in `docs/OPENSTACK.md` 5.3; no real replace has run on them yet.
+
+**An outside Agent's token could not be read.** The notice stood in the form that goes away when the range is read again
+with the new round. It stands beside its round now, shown once, to staff, and not on another range.
+
+**A refusal stayed hidden behind an older one** on the range page: a refused join covered a refused start, end or delete.
+Each press clears what was said before. A start's seconds count from its own press: the rule of 2026-12-05 that they never
+show less than before carried the refused start's count into the next one (12 s in place of 2 s), and is gone.
+
+**The replay of a WAF version sent the wargame's attack cases too,** whose answers nobody read. It sends the normal
+requests alone: 12 requests in place of 18 on w1, 7 in place of 10 on w2.
+
+**A tool that never ran counted as a run.** The code knew Docker's 125; the attacker box is reached over ssh, where a
+missing program gives 127 and one that may not run 126. Neither ticks a mission step, and a wargame check says the case was
+not sent.
+
+**The round log missed a command** behind an apostrophe inside double quotes or a quoted parenthesis inside `$( )`; one scan
+reads both. A line with some 500 nested `$(` raised an error that would have stopped the round's record from being kept;
+nesting is followed 50 deep.
+
+**Smaller.** An IPv6 address with a zone no longer raises at sign-in. Dead code went. `RuleSet.same_as_tested` stays,
+because dropping the column drops data, and so does the staff-only `correlation` parameter of the score API, which is part
+of the published schema.
+
+**Left as it is: a check's `.pcap` is kept as captured,** while the request and the answer beside it are redacted. It is
+read only by the check itself, which copies it to the infra VM of its own range, and no learner is given that range; a
+round replays the recorded requests, never the capture.
+
+**Left as it is: `bin/cloud up` makes a new range key when `keys.range` is missing and no VM is there to ask,** although the
+keys archive holds the old one. It takes a machine without the key file, and the ranges built after it get the new
+key.

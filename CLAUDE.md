@@ -89,10 +89,10 @@ full are "Scoring" and "Defence" at the top of `docs/DECISIONS.md`.
 ## What must not break
 
 - `test/` stays green: attack cases draw alerts that survive `expect`, and
-  benign cases pass the rule test of the round's own rules.
+  the customers' requests draw none.
 - The example wargames keep their `benign_requests`
   (`test_every_example_wargame_keeps_its_benign_cases`); without them a rule
-  that blocks everything passes.
+  that blocks everything counts no mistake.
 - The target decides whether it was beaten; the `defender_failed` penalty is
   the one exception, recorded with `penalty` set.
 - Tests and benign cases are read-only: a change that seems to need one

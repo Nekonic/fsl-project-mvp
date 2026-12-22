@@ -943,7 +943,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   (`answer`, `action`, `submission`, `check`; 이 값이 생기기 전에 저장된 점수와 손실, penalty 손실은 null). 결과 표는
   `fell_at`을 탈취 시각 열에 보임.
 - `free_actions`: 자유 행동을 출발지별로.
-- 케이스마다 TP, FP, FN, TN으로 나누는 점수는 없음(2026-11-29). 정상 케이스는 룰 테스트의 통과 조건으로만 씀.
+- 케이스마다 TP, FP, FN, TN으로 나누는 점수는 없음(2026-11-29). 정상 케이스는 라운드 동안 정상 고객이
+  보내고, WAF 룰 테스트가 다시 보냄. WAF가 막은 정상 케이스는 실수로 셈.
 - 출발지 요청: edge 요청 기록에서 라운드 시작부터 끝까지 이 라운드의 공격 출발지(현재 출발지와 소진된 출발지 모두, `Origin` 행)에서 온
   요청 가운데 플랫폼이 보낸 행동의 마커가 없는 줄은 그 공격자의 행동임(`telemetry/edge_log.origin_requests`,
   `elastic.access_record`의 `host`는 nginx `vhost`). SOCKS나 VPN 터널로 보낸 요청과 kali 셸의 `curl`이 여기에 들어감.

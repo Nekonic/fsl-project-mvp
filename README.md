@@ -414,7 +414,7 @@ git config core.hooksPath .githooks
   | `test_log_relay.py` | `nginx:1.27` | 호스트의 `rsyslogd`, `logger`, `python3` |
   | `seams/test_suricata_replay.py` | `platform/cr/config.py`의 `SURICATA_IMAGE` | 미리 받아 둔 그 이미지 |
 
-  `seams/test_platform_vm.py`는 호스트의 `sshd`를 쓰고, `sshd`가 없으면 실패합니다.
+  `seams/test_platform_vm.py`와 `seams/test_openstack_ssh.py`는 호스트의 `sshd`를 쓰고, `sshd`가 없으면 실패합니다.
 
 - `platform/pytest.ini`가 `--no-migrations`를 주므로 pytest-django는 단위 테스트의 DB를 마이그레이션 없이 모델에서
   바로 만듭니다. 마이그레이션은 `test_store_postgres.py`, `test_migrations_complete.py`, `users/test_first_account.py`가
