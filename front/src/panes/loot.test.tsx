@@ -85,10 +85,11 @@ describe("a submission's result", () => {
       [t("loot.wrong_count", { count: 1 }), t("loot.already_lost", { matched: 1 })]],
     ["the blank field of each row and how many rows were left unchecked", { refused: "blank_hashes", rows: rows(["", "blank_username"], ["alice", "blank_hash"], ["bob", "unchecked"], ["carol", "unchecked"]) },
       [t("loot.blank_usernames_short", { count: 1 }), t("loot.blank_rows", { names: "alice" }), t("loot.unchecked_count", { count: 2 })]],
-  ])("names %s", async (_what, answer, said) => {
+  ])("names %s, over an emptied box", async (_what, answer, said) => {
     serveRound({ answers: { [SUBMIT]: () => json({ lost: false, objective: null, objectives: [], matched: 0, ...answer }) } });
-    await submit(`{"admin": "h1"}`);
+    const box = await submit(`{"admin": "h1"}`);
     const results = (await screen.findByText(t("loot.results"))).closest("section")!;
     expect(results.textContent?.replace(/\d\d:\d\d/, "")).toBe([t("loot.results"), ...said].join(""));
+    expect(box.value).toBe("");
   });
 });

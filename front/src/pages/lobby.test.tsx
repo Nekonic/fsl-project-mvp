@@ -68,13 +68,15 @@ describe("a range", () => {
     expect(await screen.findByText("w1", { selector: "h1" })).toBeTruthy();
   });
 
-  it("is held while its page is open, and no longer once the page is left", async () => {
+  it("is held while its page is open but read only once, and no longer held once the page is left", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const { calls, page } = openRange();
     const beats = () => calls.filter((call) => call.endsWith("/heartbeat/")).length;
     await vi.waitFor(() => expect(beats()).toBe(1));
     vi.advanceTimersByTime(HEARTBEAT_EVERY_MS);
+    await settled();
     expect(beats()).toBe(2);
+    expect(calls.filter((call) => call === "GET /api/allocations/70/")).toHaveLength(1);
     page.unmount();
     vi.advanceTimersByTime(HEARTBEAT_EVERY_MS * 3);
     expect(beats()).toBe(2);

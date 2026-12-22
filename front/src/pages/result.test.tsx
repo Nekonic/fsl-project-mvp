@@ -138,10 +138,13 @@ describe("the result page", () => {
     expect(document.querySelector("table")).toBeNull();
   });
 
-  it("of a round that still runs says so and leads back to the viewer's console, with no next round", async () => {
-    openResult({ [`GET /api/rounds/${ROUND}/`]: () => json(round({ phase: "running", ended: null, end_reason: "" })), [`GET /api/rounds/${ROUND}/score/`]: running });
+  it.each([
+    ["back to the console of the player", "blue-one", [`/rounds/${ROUND}/defence`]],
+    ["to no console for a reader who played no side", "admin", []],
+  ])("of a round that still runs says so and leads %s, with no next round", async (_where, user, consoles) => {
+    openResult({ [`GET /api/rounds/${ROUND}/`]: () => json(round({ phase: "running", ended: null, end_reason: "" })), [`GET /api/rounds/${ROUND}/score/`]: running }, user);
     expect(await screen.findByText(t("error.round_running"))).toBeTruthy();
-    expect(link(t("page.defence"))).toBe(`/rounds/${ROUND}/defence`);
+    expect([link(t("page.attack")), link(t("page.defence"))].filter(Boolean)).toEqual(consoles);
     expect(screen.queryByText(t("result.next_round"))).toBeNull();
   });
 

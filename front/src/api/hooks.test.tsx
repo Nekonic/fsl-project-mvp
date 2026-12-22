@@ -93,6 +93,7 @@ describe("a resource several panes read", () => {
 describe("a read that fails after an answer", () => {
   it.each([
     [403, "not_a_player", undefined],
+    [404, "unknown_round", undefined],
     [429, "too_many", "created"],
     [503, "unavailable", "created"],
   ])("with %i %s leaves the phase %s on the screen, and a reload that answers clears the error", async (status, code, left) => {

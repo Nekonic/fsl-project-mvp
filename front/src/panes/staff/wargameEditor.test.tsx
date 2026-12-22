@@ -338,10 +338,10 @@ describe("보내 보기", () => {
     await live();
     const waiting = FakeEventSource.liveAt(RANGE_STREAM)!;
     unmount();
+    expect(waiting.closed).toBe(true);
     world.range = READY;
     waiting.said({ ...MOVED, ready: true });
     await new Promise((done) => setTimeout(done, 50));
-    expect(waiting.closed).toBe(true);
     expect(rangeCalls(served)).toEqual(["POST range/"]);
   });
 

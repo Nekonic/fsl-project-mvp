@@ -11,7 +11,7 @@ import { t } from "../strings";
 import { ConfirmButton } from "../ui";
 import { ProblemText } from "./Brief";
 import { Kibana } from "./Kibana";
-import { addressX, asMap, freeSpan, READABLE_TEXT_PX, readableSizes } from "./Map";
+import { addressX, asMap, freeSpan, nodeLabel, READABLE_TEXT_PX, readableSizes, sharedScale, zoneCaption } from "./Map";
 import { Origins } from "./Origins";
 import { Score, ScoreReport } from "./Score";
 import { Site } from "./Site";
@@ -40,6 +40,7 @@ describe("the IP pane", () => {
     });
     render(<Origins round={ROUND} side="attack" />);
     await waitFor(() => expect(offered()).toEqual(["\u00a0"]));
+    expect(screen.queryByText("0 / 0")).toBeNull();
     served.round.phase = "running";
     Object.assign(served.state, { origins: [RU, BR, US], remaining: wearing(RU) });
     sendToRound(ROUND, { id: 1, kind: "round.started" });
@@ -203,11 +204,13 @@ describe("the Kibana pane", () => {
     expect(frame()).toBeNull();
   });
 
-  it("closes Kibana when the time limit passes, before the server says the round is over", async () => {
-    serveRound({ round: { ends_at: secondsFromNow(0.3) }, answers: SPACE });
+  it("closes Kibana when the time limit passes, and reads the round again for the judge's time before the server says that it is over", async () => {
+    const served = serveRound({ round: { ends_at: secondsFromNow(0.3) }, answers: SPACE });
     render(<Kibana round={ROUND} side="defence" />);
     await waitFor(() => expect(frame()).toBeTruthy());
+    served.round.judge_at = secondsFromNow(30);
     await waitFor(() => expect(frame()).toBeNull());
+    await waitFor(() => expect([countdown(30), countdown(29)]).toContain(line()));
   });
 });
 
@@ -360,6 +363,14 @@ describe("the map", () => {
     ["nowhere when it is wider than the gap", 700, 200, null],
   ])("puts an address label %s", (_where, home, width, at) => {
     expect(addressX(home, "left", width, freeSpan([{ from: 608, to: 640 }, { from: 778, to: 810 }]))).toBe(at);
+  });
+
+  it.each([
+    ["a zone in Korean with its subnet", zoneCaption({ caption: "database", owner: "w1", subnet: "10.0.3.0/24" } as never), "w1 DB존 10.0.3.0/24"],
+    ["a device in Korean", nodeLabel({ kind: "router", name: "router" } as never), "라우터"],
+    ["address labels smaller where one does not fit", sharedScale([{ width: 50, free: 80 }, { width: 100, free: 80 }]), 0.8],
+  ])("shows %s", (_what, shown, said) => {
+    expect(shown).toBe(said);
   });
 
   it("reads only sizes and colours the theme declares", () => {

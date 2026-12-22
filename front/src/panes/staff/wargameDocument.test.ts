@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { t } from "../../strings";
 import {
-  builtWargame, checkFinding, checkLineName, commandOf, commandText, requestOf, requestText, SITE_PORTS, wargameDraftOf,
+  builtWargame, checkFinding, checkLineName, commandOf, commandText, requestOf, requestText, SITE_PORTS, triedEntry, wargameDraftOf,
   type CheckLine, type HttpRequest, type StoredWargame, type WargameDocument,
 } from "./wargameDocument";
 
@@ -22,6 +22,10 @@ describe("the text an example request is edited as", () => {
   it("reads back as the same tool run", () => {
     expect(tools.length).toBeGreaterThan(3);
     for (const { tool, args = [] } of [...tools, { tool: "curl", args: ["-H", "X: it's", "a\"b\\c", ""] }]) expect(commandOf(commandText(tool, args))).toEqual({ tool, args });
+  });
+
+  it("is tried without the name and the objectives of its row, and without the expected alert while that is still empty", () => {
+    expect(triedEntry({ name: "attack-1", title: "Search", expect: "", request: { path: "/" }, objectives: ["admin"] })).toEqual({ title: "Search", request: { path: "/" } });
   });
 
   it("leaves the example as it was when it is saved", () => {

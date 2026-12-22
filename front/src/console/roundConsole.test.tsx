@@ -47,10 +47,12 @@ describe("the console's header", () => {
     expect(within(shown).queryByRole("link")).toBeNull();
   });
 
-  it("names a bot opponent by its level", async () => {
-    serveRound({ round: { matchup: "def_vs_bot", players: [{ ...human("attack", ""), client: "bot", username: null, bot_name: "claude-code", step: "2" }, human("defence", "blue-player")] } });
+  it("names a bot opponent by its level only", async () => {
+    const agent = { ...human("attack", null), client: "bot", bot_name: "claude-code", step: "2", bot_run: "running" };
+    serveRound({ round: { matchup: "def_vs_bot", players: [agent, human("defence", "blue-player")] } });
     openConsole("defence");
-    await bar(t("round.player_bot", { name: tFor("bot_step", "2") }));
+    const name = t("round.player_bot", { name: tFor("bot_step", "2") });
+    expect((await bar(name)).querySelector(".roundbar-fact")?.textContent).toBe(`${t("round.opponent")}${name}`);
   });
 
   it.each([
@@ -214,6 +216,7 @@ describe("the console's layout", () => {
     const main = document.querySelector("main.app-main");
     return {
       above: [...(main?.children ?? [])].filter((child) => !child.classList.contains("console")).map((child) => child.className),
+      memo: document.querySelector(".memo") !== null,
       rail: [...document.querySelectorAll(".rail-btn")].map((button) => button.textContent),
       open: document.querySelector(".rail-btn[aria-selected='true']")?.textContent,
       crumbs: [...document.querySelectorAll(".topnav-crumbs > :not([aria-hidden])")].map((crumb) => crumb.textContent),
@@ -229,6 +232,7 @@ describe("the console's layout", () => {
     const first = layout();
     expect(first).toEqual({
       above: ["roundbar"],
+      memo: true,
       rail: (side === "attack" ? ["pane.terminal_kali", "pane.site", "pane.origins", "pane.loot"] as const : ["pane.kibana", "pane.map", "pane.terminal_defence"] as const).map((key) => t(key)),
       open: t(side === "attack" ? "pane.terminal_kali" : "pane.kibana"),
       crumbs: expect.arrayContaining([range]),

@@ -151,10 +151,10 @@ describe("the VPN profile", () => {
   };
   const ISSUED = "[Interface]\nPrivateKey = secret\n";
 
-  function vpn(held: boolean) {
+  function vpn(held: boolean, more: Partial<typeof HELD> | { attached_round: null } = {}) {
     let holds = held;
     return serve({
-      "GET /api/vpn/profile/": () => (holds ? json(HELD) : json(undefined, 204)),
+      "GET /api/vpn/profile/": () => (holds ? json({ ...HELD, ...more }) : json(undefined, 204)),
       "POST /api/vpn/profile/": () => {
         holds = true;
         return json({ ...HELD, profile: ISSUED }, 201);
@@ -176,12 +176,20 @@ describe("the VPN profile", () => {
     }
   });
 
+  it("names no round while it is attached to none", async () => {
+    vpn(true, { attached_round: null });
+    open(Access);
+    await screen.findByText("range:51820");
+    expect(screen.queryByText(t("access.vpn.attached"))).toBeNull();
+  });
+
   it("is issued on one press to a learner who holds none, and saved as a file WireGuard takes", async () => {
     const { calls } = vpn(false);
     const saved = downloads();
     open(Access);
     await vi.waitFor(() => expect(document.querySelector(".loading")).toBeNull());
     expect(screen.queryByText(t("access.vpn.revoke"))).toBeNull();
+    expect(screen.getByText(t("access.vpn.title")).closest(".card")?.children).toHaveLength(1);
     fireEvent.click(screen.getByText(t("access.vpn.issue")));
     fireEvent.click(await screen.findByText(t("access.vpn.download")));
     expect(screen.getByText(t("access.vpn.once"))).toBeTruthy();

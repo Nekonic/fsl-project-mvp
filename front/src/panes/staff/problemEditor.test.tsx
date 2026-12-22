@@ -125,6 +125,8 @@ describe("a save of a problem", () => {
   it("that is refused names each field in Korean over the form, says why under the field and keeps what was typed", async () => {
     const refused: Array<[string, string]> = [
       ["problem.title", t("staff.problem.title")],
+      ["problem.summary", t("staff.problem.summary")],
+      ["round.time_limit_s", t("staff.round.time_limit")],
       ["round.bot_steps[0]", t("staff.field.nth", { field: t("staff.round.bot_steps"), n: 1 })],
       ["round.missions[0].name", t("staff.field.nth", { field: t("staff.round.missions"), n: 1 })],
       ["round", t("staff.round.title")],
@@ -142,7 +144,7 @@ describe("a save of a problem", () => {
     await save();
     expect(root.textContent).toContain(t("staff.save_errors_title"));
     expect([...root.querySelectorAll(".error-path")].map((one) => one.textContent)).toEqual(refused.map(([, name]) => name));
-    expect([...root.querySelectorAll("fieldset .field-error")].map((one) => one.textContent)).toEqual([1, 0, 6, 7, 2].map(at));
+    expect([...root.querySelectorAll("fieldset .field-error")].map((one) => one.textContent)).toEqual([3, 2, 0, 1, 8, 9, 4].map(at));
     expect([...root.querySelectorAll(".editor.is-bad textarea")].map((one) => one.getAttribute("aria-label"))).toEqual([RULES, HTTP]);
     expect(title.value).toBe("New title");
   });
