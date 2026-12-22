@@ -43,7 +43,7 @@ export function WargameList({ at, version, actions }: WargameListProps) {
   return (
     <Stack>
       {problems.error && <ErrorNotice error={problems.error} />}
-      <PickList beside actions={actions} groups={wargames.map((line) => ({
+      <PickList beside title={t("col.wargame")} actions={actions} groups={wargames.map((line) => ({
         head: {
           id: line.id,
           title: `${line.id} ${line.name}`,

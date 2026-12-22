@@ -101,6 +101,10 @@ export function TabPanel({ shown, label, children }: { shown: boolean; label: st
   return <section class="editor-section tab-panel" aria-label={label} hidden={!shown}>{children}</section>;
 }
 
+export function Fields({ disabled, children }: { disabled: boolean; children: ComponentChildren }) {
+  return <fieldset class="fields" disabled={disabled}>{children}</fieldset>;
+}
+
 export function FieldNote({ children }: { children?: ComponentChildren }) {
   if (!children) return null;
   return <p class="field-error">{children}</p>;
@@ -162,7 +166,7 @@ function PickRow({ item }: { item: PickItem }) {
   );
 }
 
-export function PickList({ groups, actions, beside }: { groups: PickGroup[]; actions?: ComponentChildren; beside?: boolean }) {
+export function PickList({ groups, title, actions, beside }: { groups: PickGroup[]; title?: ComponentChildren; actions?: ComponentChildren; beside?: boolean }) {
   const list = useRef<HTMLElement>(null);
   const current = groups.flatMap((group) => [group.head, ...group.items]).find((item) => item?.current)?.href;
   useEffect(() => {
@@ -175,7 +179,7 @@ export function PickList({ groups, actions, beside }: { groups: PickGroup[]; act
   }, [current]);
   return (
     <aside ref={list} class={cx("card editor-card", beside && "is-beside")}>
-      {actions && <div class="pick-actions">{actions}</div>}
+      {actions && <div class="pick-actions">{title && <span class="pick-actions-title">{title}</span>}{actions}</div>}
       {groups.map((group, index) => (
         <div key={index} class="pick-group">
           {group.head && <PickRow item={group.head} />}

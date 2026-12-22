@@ -4,7 +4,7 @@ import { announceSignedOut, api } from "../api/client";
 import { useSession } from "../api/hooks";
 import { to } from "../links";
 import { brandLabel, homeCrumb, signOutLabel, topNav } from "../nav";
-import { navigate, usePlace } from "../router";
+import { askToLeave, moveTo, usePlace } from "../router";
 import { t } from "../strings";
 import { PageShell, TopNav, type Crumb, type NavLink } from "../ui";
 
@@ -17,10 +17,11 @@ export interface AppPageProps {
 }
 
 export async function signOut(): Promise<void> {
+  if (!askToLeave(to.login())) return;
   try {
     await api.post("/api/auth/logout/");
   } finally {
-    navigate(to.login(), true);
+    moveTo(to.login(), true);
     announceSignedOut();
   }
 }

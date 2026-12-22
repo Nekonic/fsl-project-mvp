@@ -64,7 +64,7 @@ function serve(problems: Problem[] = PROBLEMS, answers: (method: string, url: st
       held = held.filter((one) => one !== problem);
       return json(undefined, 204);
     }
-    if (problem) return json({ problem: { ...problem, side: "defence", summary: "", body: "", revision: 1 }, round: { posture: null, time_limit_s: 900, bot_steps: ["1"], missions: null }, start_posture: null });
+    if (problem) return json({ problem: { ...problem, side: "defence", summary: "", body: "", revision: 1, ...(method === "PUT" ? { ...body.problem, revision: 2 } : {}) }, round: { time_limit_s: 900, bot_steps: ["1"], missions: null }, start_posture: null });
     if (url === "/api/bot-steps/") return json([{ id: "1" }]);
     return json([]);
   }));
@@ -194,7 +194,7 @@ describe("the wargame list on the left", () => {
     expect(listed(root, "Second round").textContent).toBe(`Second round${t("staff.unpublished")}`);
     expect(groups.map((group) => group.querySelector(".list-group a")?.getAttribute("href")))
       .toEqual(["w1", "w2", "w10"].map((id) => `/staff/wargames/${id}?tab=problems&problem=new`));
-    expect(actionsOf(root)).toEqual([t("staff.import"), t("staff.wargames.new")]);
+    expect(actionsOf(root)).toEqual([t("col.wargame"), t("staff.import"), t("staff.wargames.new")]);
     expect(root.textContent).toContain(t("staff.ready.title"));
   });
 
@@ -307,6 +307,140 @@ describe("an unsaved edit in the staff area", () => {
     expect(asked).toHaveBeenCalledTimes(2);
     expect(at()).toBe(`${W1}?tab=problems&problem=11`);
     expect([wargameName(root).value, problemTitle(root).value]).toEqual(["Renamed", "Edited"]);
+  });
+});
+
+describe("an unsaved edit and a request that leaves or replaces it", () => {
+  const written = (sent: Sent[]) => sent.filter((one) => one.method !== "GET").map((one) => `${one.method} ${one.url}`);
+
+  it("is asked about before 직접 해보기 opens a range, once, and No opens none", async () => {
+    const sent = serve(PROBLEMS, (method, url) => {
+      if (method === "POST" && url === "/api/allocations/") return json({ allocation: 77 }, 201);
+      return url === "/api/allocations/77/" ? json({ errors: [{ path: "", code: "unknown_allocation" }] }, 404) : undefined;
+    });
+    const root = open(W1);
+    await wargameRead(root);
+    type(wargameName(root), "Renamed");
+    fireEvent.click(listed(root, "First round"));
+    await problemRead(root, "First round");
+    const asked = answering(false, true);
+    fireEvent.click(buttonNamed(root, t("staff.problem.try_it")));
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(written(sent)).toEqual([]);
+    expect([at(), wargameName(root).value]).toEqual([`${W1}?tab=problems&problem=11`, "Renamed"]);
+    fireEvent.click(buttonNamed(root, t("staff.problem.try_it")));
+    await vi.waitFor(() => expect(at()).toBe("/allocations/77?problem=11"));
+    expect(asked).toHaveBeenCalledTimes(2);
+  });
+
+  it("is asked about before the wargame of an unsaved problem is deleted, once, and No deletes nothing", async () => {
+    const sent = serve(PROBLEMS, (method, url) => (method === "DELETE" && url === "/api/staff/wargames/w10/" ? json(undefined, 204) : undefined));
+    const root = open("/staff/wargames/w10?tab=problems&problem=new");
+    await vi.waitFor(() => expect(problemTitle(root).value).toBe(""));
+    type(problemTitle(root), "Third round");
+    fireEvent.click(tab(root, "사이트"));
+    const asked = answering(false, true);
+    const deleting = () => {
+      fireEvent.click(buttonNamed(root, t("staff.delete")));
+      fireEvent.click(buttonNamed(root, t("staff.delete_confirm")));
+    };
+    deleting();
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(written(sent)).toEqual([]);
+    expect([at(), problemTitle(root).value]).toEqual(["/staff/wargames/w10?problem=new", "Third round"]);
+    deleting();
+    await vi.waitFor(() => expect(at()).toBe("/staff/wargames"));
+    expect(asked).toHaveBeenCalledTimes(2);
+  });
+
+  it("is asked about before 로그아웃 signs out, once, and No stays signed in", async () => {
+    const sent = serve();
+    const root = open(`${W1}?tab=problems&problem=11`);
+    await problemRead(root, "First round");
+    type(problemTitle(root), "Edited");
+    const asked = answering(false, true);
+    fireEvent.click(buttonNamed(root, t("auth.sign_out")));
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(written(sent)).toEqual([]);
+    expect([at(), problemTitle(root).value]).toEqual([`${W1}?tab=problems&problem=11`, "Edited"]);
+    fireEvent.click(buttonNamed(root, t("auth.sign_out")));
+    await vi.waitFor(() => expect(root.querySelector(".side-menu")).toBeNull());
+    expect(asked).toHaveBeenCalledTimes(2);
+    expect(written(sent)).toEqual(["POST /api/auth/logout/"]);
+  });
+
+  it.each([
+    ["problem", `${W1}?tab=problems&problem=11`, "/api/staff/problems/11/", t("staff.problem.title"), "First round"],
+    ["wargame", W1, "/api/staff/wargames/w1/", t("staff.wargame.name"), "First"],
+  ])("in a %s someone else saved first is asked about before 새로고침 drops it", async (_what, address, saving, label, was) => {
+    serve(PROBLEMS, (method, url) => (method === "PUT" && url === saving ? json({ errors: [{ path: "", code: "stale_revision", params: { current_revision: 9 } }] }, 409) : undefined));
+    const root = open(address);
+    await vi.waitFor(() => expect(field(root, label).value).toBe(was));
+    type(field(root, label), "Edited");
+    fireEvent.click(buttonNamed(root, t("staff.save")));
+    await vi.waitFor(() => expect(buttonNamed(root, t("common.reload"))).toBeTruthy());
+    const asked = answering(false, true);
+    fireEvent.click(buttonNamed(root, t("common.reload")));
+    expect(asked).toHaveBeenCalledWith(t("staff.unsaved"));
+    expect(field(root, label).value).toBe("Edited");
+    fireEvent.click(buttonNamed(root, t("common.reload")));
+    await vi.waitFor(() => expect([...root.querySelectorAll("button")].some((button) => button.textContent === t("common.reload"))).toBe(false));
+    expect(asked).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["problem", `${W1}?tab=problems&problem=11`, "/api/staff/problems/11/", t("staff.problem.title"), "First round"],
+    ["new problem", `${W1}?tab=problems&problem=new`, "/api/staff/problems/", t("staff.problem.title"), ""],
+    ["wargame", W1, "/api/staff/wargames/w1/", t("staff.wargame.name"), "First"],
+  ])("cannot be typed into a %s while its save is under way, since the answer replaces what is there", async (_what, address, saving, label, was) => {
+    serve();
+    const serving = globalThis.fetch;
+    let answer: (() => void) | undefined;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== undefined && init.method !== "GET" && String(input) === saving) await new Promise<void>((done) => { answer = done; });
+      return serving(input, init);
+    }));
+    const root = open(address);
+    await vi.waitFor(() => expect(field(root, label).value).toBe(was));
+    const held = () => field(root, label).closest("fieldset")!.disabled;
+    type(field(root, label), "Edited");
+    expect(held()).toBe(false);
+    fireEvent.click(buttonNamed(root, t("staff.save")));
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    expect(held()).toBe(true);
+    answer!();
+    await vi.waitFor(() => expect(held()).toBe(false));
+    expect(field(root, label).value).toBe("Edited");
+  });
+});
+
+describe("the head of an opened wargame or problem", () => {
+  const head = (root: Element) => [...root.querySelectorAll(".editor-head")].filter((one) => !one.closest("[hidden]")).pop()!;
+
+  it.each([
+    [`${W1}?tab=problems&problem=11`, t("staff.problem.title"), "First round", "First round"],
+    [`${W1}?tab=problems&problem=new`, t("staff.problem.title"), "", t("staff.problem.new_title")],
+    [W1, t("staff.wargame.name"), "First", "w1"],
+    ["/staff/wargames/new", t("staff.wargame.name"), "", t("staff.wargame.new_title")],
+  ])("at %s with its name cleared does not call a stored one new", async (address, label, was, title) => {
+    serve();
+    const root = open(address);
+    await vi.waitFor(() => expect(field(root, label).value).toBe(was));
+    type(field(root, label), "Named");
+    type(field(root, label), "");
+    expect(head(root).querySelector("h2")!.textContent).toBe(title);
+  });
+
+  it.each([`${W1}?tab=problems&problem=11`, W1])("at %s holds only the answers to 삭제 while it asks", async (address) => {
+    serve();
+    const root = open(address);
+    await vi.waitFor(() => expect(buttonNamed(root, t("staff.delete"))).toBeTruthy());
+    const buttons = () => [...head(root).querySelectorAll("button")].map((button) => button.textContent);
+    const before = buttons();
+    fireEvent.click(buttonNamed(root, t("staff.delete")));
+    expect(buttons()).toEqual([t("staff.delete_confirm"), t("common.cancel")]);
+    fireEvent.click(buttonNamed(root, t("common.cancel")));
+    expect(buttons()).toEqual(before);
   });
 });
 

@@ -66,7 +66,7 @@ function filledFiles(files: Record<string, string>): Record<string, string> {
   return Object.fromEntries(Object.entries(files).filter(([, text]) => text.trim() !== ""));
 }
 
-export function settled(draft: Draft): Draft {
+function settled(draft: Draft): Draft {
   if (!draft.start_posture) return draft;
   const { suricata_rules } = draft.start_posture;
   const waf_files = filledFiles(draft.start_posture.waf_files);

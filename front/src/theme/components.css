@@ -266,7 +266,7 @@ a.error-path { text-decoration: underline; }
 .token .code { flex: 1; min-width: 0; }
 
 .facts-inline { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; font-size: var(--text-md); }
-.facts-inline > div { display: flex; gap: 6px; white-space: nowrap; }
+.facts-inline > div { display: flex; gap: 6px; }
 .facts-inline dt { color: var(--text); }
 .facts-inline dd { margin: 0; color: var(--text); font-weight: 600; }
 .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; }
@@ -359,9 +359,11 @@ td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; al
 @media (max-width: 1023px) { .site-split { flex-direction: column; } .side-list { width: auto; height: 40%; border-left: 0; border-top: 1px solid var(--border); } }
 
 .split { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 24px; align-items: start; }
-.is-beside { position: sticky; top: 16px; max-height: calc(100vh - var(--topnav-height) - 48px); overflow-y: auto; }
-@media (max-width: 1023px) { .split { grid-template-columns: minmax(0, 1fr); } .is-beside { position: relative; top: 0; max-height: 320px; } }
-.pick-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.split > :first-child { position: sticky; top: 16px; }
+.is-beside { position: relative; max-height: calc(100vh - var(--topnav-height) - 48px); overflow-y: auto; }
+@media (max-width: 1023px) { .split { grid-template-columns: minmax(0, 1fr); } .split > :first-child { position: static; } .is-beside { max-height: 320px; } }
+.pick-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.pick-actions-title { margin-right: auto; font-weight: 700; font-size: var(--text-base); color: var(--text); }
 .pick-group + .pick-group { border-top: 1px solid var(--border); }
 .list-group { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 16px 4px 36px; border-top: 1px solid var(--border-subdued); border-bottom: 1px solid var(--border-subdued); font-size: var(--text-sm); font-weight: 600; color: var(--text); }
 .pick-row { display: flex; align-items: baseline; gap: 10px; width: 100%; text-align: left; padding: 11px 16px; border-top: 1px solid var(--border-subdued); border-left: 4px solid transparent; }
@@ -403,6 +405,7 @@ td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; al
 .chip[aria-pressed="true"] { background: var(--primary-soft); border-color: var(--primary); color: var(--primary-text); }
 
 .editor-card { min-width: 0; }
+.fields { display: contents; }
 .editor-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--border); }
 .editor-head-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; flex: 1 1 280px; }
 .editor-heading { font-size: var(--text-2xl); font-weight: 700; color: var(--text); line-height: 1.25; margin-top: 4px; }
@@ -446,7 +449,8 @@ td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; al
 .entry-actions .entry-actions-end { margin-left: auto; }
 .try-answer { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: var(--radius-md); background: var(--raised); }
 .try-answer .code { max-height: 320px; overflow: auto; }
-.line-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1.2fr) auto; gap: 8px; align-items: center; }
+.line-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1.2fr) auto; gap: 8px; align-items: end; }
+.line-grid > .btn { margin-bottom: 2px; }
 @media (max-width: 767px) { .line-grid { grid-template-columns: minmax(0, 1fr); } }
 .writing-range { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); font-size: var(--text-md); color: var(--text); }
 .writing-range .writing-range-end { margin-left: auto; display: flex; gap: 8px; }

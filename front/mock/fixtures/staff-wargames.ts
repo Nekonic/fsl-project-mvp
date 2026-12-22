@@ -12,11 +12,11 @@ type Check = components["schemas"]["WargameCheck"];
 type TryAnswer = components["schemas"]["TryAnswer"];
 
 const WAF_FILES = [
-  "/etc/nginx/modsecurity/crs/crs-setup.conf",
   "/etc/nginx/modsecurity/crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf",
   "/etc/nginx/modsecurity/crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf",
   "/etc/nginx/defence/http.conf",
   "/etc/nginx/defence/server.conf",
+  "/etc/nginx/modsecurity/crs/crs-setup.conf",
 ];
 const SAVED = "2026-12-09T22:51:23Z";
 const DOMAIN = "range.fsl.aps.or.kr";

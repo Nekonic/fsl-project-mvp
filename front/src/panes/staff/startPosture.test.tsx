@@ -8,8 +8,9 @@ const OWN = 'alert http any any -> any any (msg:"own"; sid:9000001; rev:1;)\n';
 const ADDED = `${OWN}alert http any any -> any any (msg:"added"; sid:9000002; rev:1;)\n`;
 const HTTP = "/etc/nginx/defence/http.conf";
 const SERVER = "/etc/nginx/defence/server.conf";
+const CRS = "/etc/nginx/crs-setup.conf";
 const OPENED = "/staff/wargames/w1?tab=problems&problem=12";
-const LINE = { id: "w1", name: "First wargame", passed_version: 1, waf_files: [SERVER, HTTP], ids_rules: OWN };
+const LINE = { id: "w1", name: "First wargame", passed_version: 1, waf_files: [SERVER, HTTP, CRS], ids_rules: OWN };
 
 interface Body { base_revision: number; problem: { published: boolean; title: string }; start_posture: unknown }
 
@@ -85,7 +86,8 @@ describe("a problem's WAF and IDS settings", () => {
     vi.stubGlobal("confirm", asked);
     const page = await opened();
     page.press(EDIT);
-    expect(page.editors().map((one) => one.value)).toEqual([OWN, ""]);
+    expect(page.editors().map((one) => [one.getAttribute("aria-label"), one.value])).toEqual([[RULES, OWN], [SERVER, ""]]);
+    expect(page.root.textContent).not.toContain(t("staff.problem.start_waf"));
     expect(page.button(SAVE)!.disabled).toBe(true);
     page.type(RULES, ADDED);
     expect(page.button(SAVE)!.disabled).toBe(false);
@@ -140,9 +142,7 @@ describe("a problem's WAF and IDS settings", () => {
     const asked = vi.fn(() => false);
     vi.stubGlobal("confirm", asked);
     const page = await opened();
-    expect(page.editors()[0]!.value).toBe(ADDED);
-    page.press("http.conf");
-    expect(page.editors()[1]!.value).toBe("limit_req_zone x;\n");
+    expect(page.editors().map((one) => [one.getAttribute("aria-label"), one.value])).toEqual([[RULES, ADDED], [HTTP, "limit_req_zone x;\n"]]);
     page.press(BACK);
     expect(asked).not.toHaveBeenCalled();
     expect(page.root.querySelector("pre.code")?.textContent).toBe(OWN.trimEnd());
@@ -170,7 +170,7 @@ describe("a problem's WAF and IDS settings", () => {
   it("shows a refused IDS rule under the rules and opens the refused WAF file, each at its line", async () => {
     const rule = { path: "start_posture.suricata_rules", code: "invalid", line: 2 };
     const file = { path: `start_posture.waf_files.${HTTP}`, code: "crs_refused", line: 5, params: { message: "refused" } };
-    serve(stored({ suricata_rules: ADDED, waf_files: { [HTTP]: "x\n", [SERVER]: "y\n" } }), [rule, file]);
+    serve(stored({ suricata_rules: ADDED, waf_files: { [SERVER]: "y\n", [HTTP]: "x\n" } }), [rule, file]);
     const page = await opened();
     expect(page.root.querySelector(`.editor-text[aria-label="${HTTP}"]`)).toBeNull();
     page.type(RULES, `${OWN}broken\n`);

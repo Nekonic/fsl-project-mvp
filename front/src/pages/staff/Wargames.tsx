@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import { to } from "../../links";
 import type { PageProps } from "../../routes";
-import { here, navigate, usePlace } from "../../router";
+import { here, moveTo, navigate, usePlace } from "../../router";
 import { StaffPage } from "../../shell/StaffPage";
 import { errorLine, t } from "../../strings";
 import { Button, ErrorList, Notice, Split, Stack } from "../../ui";
@@ -20,7 +20,7 @@ export function Wargames(_props: PageProps) {
   const settledAt = (address: (now: WargamePlace) => string) => {
     changed();
     const now = wargamePlace(here());
-    if (now.wargame === at.wargame) navigate(address(now), true);
+    if (now.wargame === at.wargame) moveTo(address(now), true);
   };
   const imported = useWargameImport((id) => {
     changed();

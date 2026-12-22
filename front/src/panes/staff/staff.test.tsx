@@ -186,7 +186,7 @@ describe("ProblemEditor", () => {
     fireEvent.click(buttonNamed(page.container, t("side.attack")));
     expect(labels()).toContain(t("staff.round.bot_step.defence"));
     expect(labels()).toContain(t("staff.round.missions"));
-    fireEvent.click(buttonNamed(page.container, t("staff.problem.seat_both")));
+    fireEvent.click(buttonNamed(page.container, t("side.both")));
     expect(labels()).toContain(t("staff.round.bot_steps"));
     expect(page.getByDisplayValue("15")).toBeTruthy();
   });

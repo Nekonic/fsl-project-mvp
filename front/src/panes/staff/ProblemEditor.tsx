@@ -3,8 +3,8 @@ import { api, ApiError, openAllocation } from "../../api/client";
 import { to } from "../../links";
 import { useAction, useResource } from "../../api/hooks";
 import { errorLine, errorText, t, tFor, type ShownError } from "../../strings";
-import { Button, Checkbox, ErrorList, ErrorNotice, Field, FieldNote, FormGrid, Input, Loading, Stack, Text, TextArea, type Option, Chips, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, WithUnit } from "../../ui";
-import { navigate, useLeaveGuard } from "../../router";
+import { Button, Checkbox, ErrorList, ErrorNotice, Field, FieldNote, Fields, FormGrid, Input, Loading, Stack, Text, TextArea, type Option, Chips, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, WithUnit } from "../../ui";
+import { askToLeave, moveTo, useLeaveGuard } from "../../router";
 import { MissionsEditor } from "./MissionsEditor";
 import { StartPosture } from "./StartPosture";
 import { blankDraft, botStepLabel, built, downloadJson, draftOf, fieldName, minutesOf, sameDraft, seatsAttack, secondsOf, SIDES, textUnder, type Draft, type ProblemSide } from "./document";
@@ -17,7 +17,7 @@ export interface ProblemEditorProps {
   onDeleted: () => void;
 }
 
-const SIDE_OPTIONS: Option[] = SIDES.map((side) => ({ value: side, label: side === "both" ? t("staff.problem.seat_both") : tFor("side", side) }));
+const SIDE_OPTIONS: Option[] = SIDES.map((side) => ({ value: side, label: tFor("side", side) }));
 const NOT_CHECKED = "wargame_not_checked";
 const HELD_APART = ["stale_revision", "in_use", NOT_CHECKED];
 
@@ -57,7 +57,7 @@ export function ProblemEditor({ wargameId, problemId, onSaved, onDeleted }: Prob
     setBaseline(blank);
   }, [problemId, draft, wargameId, steps.data]);
   const unsaved = draft !== null && baseline !== null && !sameDraft(draft, baseline);
-  const release = useLeaveGuard(unsaved ? t("staff.unsaved") : null, (place) => {
+  useLeaveGuard(unsaved ? t("staff.unsaved") : null, (place) => {
     const at = wargamePlace(place);
     return at.wargame === wargameId && at.problem === (problemId ?? NEW);
   });
@@ -86,7 +86,6 @@ export function ProblemEditor({ wargameId, problemId, onSaved, onDeleted }: Prob
     if (!said) return;
     setErrors([]);
     setSaved(true);
-    release();
     setBaseline(asked);
     if (problemId) stored.setData(said);
     onSaved(said.problem.id);
@@ -103,14 +102,14 @@ export function ProblemEditor({ wargameId, problemId, onSaved, onDeleted }: Prob
   };
 
   const runPlay = async () => {
-    if (!problemId) return;
+    if (!problemId || !askToLeave(to.home())) return;
     setPlaying(true);
     setPlayError(undefined);
     try {
       const wargame = draft.problem.wargame;
       const held = (await api.get("/api/allocations/", {})).find((one) => one.wargame === wargame && one.closed === null);
       const allocation = held?.allocation ?? (await openAllocation(wargame)).allocation;
-      navigate(to.allocation(allocation, { problem: problemId }));
+      moveTo(to.allocation(allocation, { problem: problemId }));
     } catch (failed) {
       setPlayError(failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]));
     } finally {
@@ -125,7 +124,6 @@ export function ProblemEditor({ wargameId, problemId, onSaved, onDeleted }: Prob
     setDeleteError(undefined);
     try {
       await api.delete("/api/staff/problems/{problem_id}/", { params: { problem_id: problemId } });
-      release();
       onDeleted();
     } catch (failed) {
       setDeleteError(failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]));
@@ -152,29 +150,33 @@ export function ProblemEditor({ wargameId, problemId, onSaved, onDeleted }: Prob
     const edited = baseline !== null && !sameDraft({ ...baseline, start_posture: draft.start_posture }, baseline);
     if (!edited || window.confirm(t("staff.unsaved"))) change({ start_posture: null });
   };
+  const readAgain = () => {
+    if (unsaved && !window.confirm(t("staff.unsaved"))) return;
+    update.reset();
+    setErrors([]);
+    stored.reload();
+  };
 
   return (
     <Stack gap="lg">
       <EditorCard>
         <EditorHead
-          title={draft.problem.title || t("staff.problem.new_title")}
+          title={draft.problem.title || (stored.data?.problem.title ?? t("staff.problem.new_title"))}
           state={problemId && !published && <Text tone="warn">{t("staff.unpublished")}</Text>}
-          actions={<>
+          actions={confirming ? <>
+            <Button tone="danger" onClick={() => void runDelete()}>{t("staff.delete_confirm")}</Button>
+            <Button onClick={() => setConfirming(false)}>{t("common.cancel")}</Button>
+          </> : <>
             {problemId && <Button busy={playing} disabled={unsaved} onClick={() => void runPlay()}>{t("staff.problem.try_it")}</Button>}
             {problemId && <Button onClick={() => void runExport()}>{t("staff.export")}</Button>}
-            {problemId && (confirming
-              ? <>
-                <Button tone="danger" busy={deleting} onClick={() => void runDelete()}>{t("staff.delete_confirm")}</Button>
-                <Button onClick={() => setConfirming(false)}>{t("common.cancel")}</Button>
-              </>
-              : <Button busy={deleting} onClick={() => setConfirming(true)}>{t("staff.delete")}</Button>)}
+            {problemId && <Button busy={deleting} onClick={() => setConfirming(true)}>{t("staff.delete")}</Button>}
             <Button busy={saving && publishing} disabled={saving} onClick={() => void runSave(!published)}>{published ? t("staff.unpublish") : t("staff.publish")}</Button>
             <Button tone="primary" busy={saving && !publishing} disabled={saving || (problemId !== null && !unsaved)} onClick={() => void runSave(published)}>{t("staff.save")}</Button>
           </>} />
 
         {stale && (
           <EditorStrip tone="danger" title={errorText(stale)}
-            action={<Button small onClick={() => { update.reset(); setErrors([]); stored.reload(); }}>{t("common.reload")}</Button>}>
+            action={<Button small onClick={readAgain}>{t("common.reload")}</Button>}>
             <Text>{t("staff.stale_now", { revision: String(stale.param("current_revision") ?? "") })}</Text>
           </EditorStrip>
         )}
@@ -192,50 +194,52 @@ export function ProblemEditor({ wargameId, problemId, onSaved, onDeleted }: Prob
         )}
         {saved && !unsaved && <EditorStrip tone="ok" title={t("staff.saved")} />}
 
-        <EditorSection ruled>
-          <FormGrid>
-            <EditorGroup label={t("staff.problem.side")}>
-              <Chips value={draft.problem.side} options={SIDE_OPTIONS} label={t("staff.problem.side")}
-                onValue={(side) => changeProblem({ side: side as ProblemSide })} />
-            </EditorGroup>
-            <EditorGroup label={t(botStepLabel(draft.problem.side))}>
-              <div class="chips">
-                {stepOptions.map((option) => (
-                  <Checkbox key={option.value} label={option.label} checked={chosenSteps.includes(option.value)}
-                    onChecked={(checked) => toggleStep(option.value, checked)} />
-                ))}
-              </div>
-              <FieldNote>{textUnder(errors, "round.bot_steps")}</FieldNote>
-            </EditorGroup>
-            <Field label={t("staff.round.time_limit")} error={textUnder(errors, "round.time_limit_s")}>
-              <WithUnit unit={t("staff.minutes")}>
-                <MinutesInput seconds={draft.round.time_limit_s} bad={bad("round.time_limit_s")}
-                  onSeconds={(time_limit_s) => changeRound({ time_limit_s })} />
-              </WithUnit>
-            </Field>
-            <Field wide label={t("staff.problem.title")} error={textUnder(errors, "problem.title")}>
-              <Input value={draft.problem.title} bad={bad("problem.title")} onValue={(title) => changeProblem({ title })} />
-            </Field>
-            <Field wide label={t("staff.problem.summary")} error={textUnder(errors, "problem.summary")}>
-              <TextArea rows={3} value={draft.problem.summary} bad={bad("problem.summary")} onValue={(summary) => changeProblem({ summary })} />
-            </Field>
-            <Field wide label={t("staff.problem.body")} error={textUnder(errors, "problem.body")}>
-              <TextArea rows={10} value={draft.problem.body} bad={bad("problem.body")} onValue={(body) => changeProblem({ body })} />
-            </Field>
-          </FormGrid>
-        </EditorSection>
-
-        <StartPosture posture={draft.start_posture} wargame={wargame} unread={wargames.error} errors={errors} ruled={seatsAttack(draft.problem.side)}
-          onEdit={() => change({ start_posture: { suricata_rules: null, waf_files: {} } })}
-          onPosture={(start_posture) => change({ start_posture })} onOwn={ownPosture} />
-
-        {seatsAttack(draft.problem.side) && (
-          <EditorSection>
+        <Fields disabled={saving}>
+          <EditorSection ruled>
             <FormGrid>
-              <MissionsEditor missions={draft.round.missions ?? []} errors={errors} onMissions={(missions) => changeRound({ missions })} />
+              <EditorGroup label={t("staff.problem.side")}>
+                <Chips value={draft.problem.side} options={SIDE_OPTIONS} label={t("staff.problem.side")}
+                  onValue={(side) => changeProblem({ side: side as ProblemSide })} />
+              </EditorGroup>
+              <EditorGroup label={t(botStepLabel(draft.problem.side))}>
+                <div class="chips">
+                  {stepOptions.map((option) => (
+                    <Checkbox key={option.value} label={option.label} checked={chosenSteps.includes(option.value)}
+                      onChecked={(checked) => toggleStep(option.value, checked)} />
+                  ))}
+                </div>
+                <FieldNote>{textUnder(errors, "round.bot_steps")}</FieldNote>
+              </EditorGroup>
+              <Field label={t("staff.round.time_limit")} error={textUnder(errors, "round.time_limit_s")}>
+                <WithUnit unit={t("staff.minutes")}>
+                  <MinutesInput seconds={draft.round.time_limit_s} bad={bad("round.time_limit_s")}
+                    onSeconds={(time_limit_s) => changeRound({ time_limit_s })} />
+                </WithUnit>
+              </Field>
+              <Field wide label={t("staff.problem.title")} error={textUnder(errors, "problem.title")}>
+                <Input value={draft.problem.title} bad={bad("problem.title")} onValue={(title) => changeProblem({ title })} />
+              </Field>
+              <Field wide label={t("staff.problem.summary")} error={textUnder(errors, "problem.summary")}>
+                <TextArea rows={3} value={draft.problem.summary} bad={bad("problem.summary")} onValue={(summary) => changeProblem({ summary })} />
+              </Field>
+              <Field wide label={t("staff.problem.body")} error={textUnder(errors, "problem.body")}>
+                <TextArea rows={10} value={draft.problem.body} bad={bad("problem.body")} onValue={(body) => changeProblem({ body })} />
+              </Field>
             </FormGrid>
           </EditorSection>
-        )}
+
+          <StartPosture posture={draft.start_posture} wargame={wargame} unread={wargames.error} errors={errors} ruled={seatsAttack(draft.problem.side)}
+            onEdit={() => change({ start_posture: { suricata_rules: null, waf_files: {} } })}
+            onPosture={(start_posture) => change({ start_posture })} onOwn={ownPosture} />
+
+          {seatsAttack(draft.problem.side) && (
+            <EditorSection>
+              <FormGrid>
+                <MissionsEditor missions={draft.round.missions ?? []} errors={errors} onMissions={(missions) => changeRound({ missions })} />
+              </FormGrid>
+            </EditorSection>
+          )}
+        </Fields>
       </EditorCard>
     </Stack>
   );

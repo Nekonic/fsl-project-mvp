@@ -152,9 +152,10 @@ describe("wargame editor", () => {
     const held = Object.fromEntries([...page.container.querySelectorAll(".tab-panel")].map((panel) => [panel.getAttribute("aria-label"),
       [...panel.querySelectorAll(".field-label, .editor-group > .label")].map((label) => label.textContent ?? "").filter((label) => label !== t("staff.wargame.expect"))]));
     expect(held["사이트"]).toEqual([t("staff.wargame.name"), t("staff.wargame.tech"), t("staff.wargame.about"), t("staff.wargame.image"), t("staff.wargame.port"), t("staff.wargame.site")]);
-    expect(held["목표"]).toEqual([]);
+    expect(held["목표"]).toEqual([t("staff.wargame.min_matched"), t("staff.wargame.account"), t("staff.wargame.coverage")]);
     expect(held["요청"]).toEqual(expect.arrayContaining([t("staff.wargame.benign"), t("staff.wargame.attack")]));
-    expect(held["IDS 룰"]).toEqual([t("staff.wargame.ids_rules")]);
+    expect(held["IDS 룰"]).toEqual([]);
+    expect(panel(page.container, "IDS 룰").querySelector(`[aria-label="${t("staff.wargame.ids_rules")}"]`)).not.toBeNull();
     expect(held["미션"]).toEqual([t("staff.wargame.missions")]);
     expect(buttonsNamed(panel(page.container, "점검"), t("staff.wargame.check"))).toHaveLength(1);
     const shown = () => [...page.container.querySelectorAll(".tab-panel:not([hidden])")].map((one) => one.getAttribute("aria-label"));
@@ -505,9 +506,8 @@ describe("wargame editor", () => {
   it("takes 0.5 typed into the coverage box one key at a time and saves it", async () => {
     const sent = serve();
     const page = editor();
-    const label = t("staff.wargame.coverage");
-    const box = () => page.container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
-    await vi.waitFor(() => expect(box()).not.toBeNull());
+    const box = () => labelled(page.container, t("staff.wargame.coverage"));
+    await vi.waitFor(() => expect(box()).toBeTruthy());
     fireEvent.input(box(), { target: { value: "" } });
     const shown: string[] = [];
     for (const key of ["0", ".", "5"]) {
@@ -524,12 +524,12 @@ describe("wargame editor", () => {
   it("empties the number box when the judge changes, even after text that is no number", async () => {
     serve();
     const page = editor();
-    const coverage = () => page.container.querySelector<HTMLInputElement>(`input[aria-label="${t("staff.wargame.coverage")}"]`)!;
-    await vi.waitFor(() => expect(coverage()).not.toBeNull());
+    const coverage = () => labelled(page.container, t("staff.wargame.coverage"));
+    await vi.waitFor(() => expect(coverage()).toBeTruthy());
     const line = coverage().closest(".line-grid")!;
     fireEvent.input(coverage(), { target: { value: "x" } });
     fireEvent.change(line.querySelector("select")!, { target: { value: "values_any" } });
-    expect(line.querySelector<HTMLInputElement>(`input[aria-label="${t("staff.wargame.min_matched")}"]`)!.value).toBe("");
+    expect(labelled(line, t("staff.wargame.min_matched")).value).toBe("");
   });
 
   it("shows a new row by its request line until it has a title, never by its key", async () => {

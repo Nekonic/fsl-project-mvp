@@ -50,7 +50,7 @@ function mayLeave(to: Place): boolean {
   return [...warnings].every((warning) => !warning || window.confirm(warning));
 }
 
-export function useLeaveGuard(warning: string | null, keptAt: (to: Place) => boolean): () => void {
+export function useLeaveGuard(warning: string | null, keptAt: (to: Place) => boolean): void {
   const held = useRef(warning);
   held.current = warning;
   const kept = useRef(keptAt);
@@ -69,14 +69,19 @@ export function useLeaveGuard(warning: string | null, keptAt: (to: Place) => boo
       window.removeEventListener("beforeunload", unloading);
     };
   }, []);
-  return () => {
-    held.current = null;
-  };
+}
+
+export function askToLeave(to: string): boolean {
+  return mayLeave(placeAt(to));
 }
 
 export function navigate(to: string, replace = false, keepScroll = false): void {
+  if (to === address() || !askToLeave(to)) return;
+  moveTo(to, replace, keepScroll);
+}
+
+export function moveTo(to: string, replace = false, keepScroll = false): void {
   if (to === address()) return;
-  if (!mayLeave(placeAt(to))) return;
   if (replace) history.replaceState(null, "", to);
   else history.pushState(null, "", to);
   if (!keepScroll && (!to.includes("#") || to.split("#")[0] !== location.pathname)) window.scrollTo(0, 0);

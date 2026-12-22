@@ -44,7 +44,7 @@ export function StartPosture({ posture, wargame, unread, errors, ruled, onEdit, 
       </EditorSection>
     );
   }
-  const file = files.find((one) => one.path === picked) ?? files[0];
+  const file = files.find((one) => one.path === picked) ?? files.find((one) => posture.waf_files[one.path]?.trim()) ?? files[0];
   const rulesError = textAt(errors, RULES);
   return (
     <EditorSection title={t("staff.problem.start_posture")} ruled={ruled}
@@ -56,7 +56,6 @@ export function StartPosture({ posture, wargame, unread, errors, ruled, onEdit, 
         <FieldNote>{rulesError}</FieldNote>
       </EditorGroup>
       <EditorGroup label={t("pane.waf")}>
-        {!Object.values(posture.waf_files).some((text) => text.trim()) && <Text>{t("staff.problem.start_waf")}</Text>}
         <FieldNote>{textAt(errors, WAF)}</FieldNote>
         {file && (
           <FilePane files={files.map((one) => ({ path: one.path, bad: Boolean(one.error) }))} current={file.path} onPick={setPicked} label={t("pane.waf")}>

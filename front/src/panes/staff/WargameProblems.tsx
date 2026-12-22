@@ -1,5 +1,5 @@
 import { to } from "../../links";
-import { here, navigate } from "../../router";
+import { here, moveTo, navigate } from "../../router";
 import { t } from "../../strings";
 import { Button, Stack } from "../../ui";
 import { ProblemEditor } from "./ProblemEditor";
@@ -23,7 +23,7 @@ export function WargameProblems({ wargameId, problem, version, onChanged }: Warg
   const settledAt = (next: number | null) => {
     onChanged();
     const now = wargamePlace(here());
-    if (now.wargame === wargameId && now.problem === problem && next !== problem) navigate(to.staffWargame(wargameId, { tab: now.tab, problem: next }), true);
+    if (now.wargame === wargameId && now.problem === problem && next !== problem) moveTo(to.staffWargame(wargameId, { tab: now.tab, problem: next }), true);
   };
   if (problem !== null) {
     return (
