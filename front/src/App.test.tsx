@@ -80,6 +80,40 @@ describe("an anonymous visitor", () => {
   });
 });
 
+describe("the staff area", () => {
+  async function opened(address: string, isStaff: boolean) {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/me/") return json(200, { user: "member", is_staff: isStaff, must_change_password: false, approved: true, opens: [] });
+      return json(200, []);
+    }));
+    localStorage.setItem(SIGNED_IN_KEY, "1");
+    history.replaceState(null, "", address);
+    render(<App />);
+    await settle();
+  }
+
+  it.each(["/staff", "/staff/wargames/w1?tab=problems&problem=1", "/staff/users", "/staff/range"])("sends a learner at %s to the main page, with no 관리자 in the top menu", async (address) => {
+    await opened(address, false);
+    expect(location.pathname).toBe("/");
+    expect(document.querySelector(".side-menu")).toBeNull();
+    expect([...document.querySelectorAll(".topnav-links a, .topnav-links button")].map((link) => link.textContent))
+      .toEqual([t("nav.records"), t("nav.access"), t("nav.password"), t("auth.sign_out")]);
+  });
+
+  it("opens at 워게임 for staff, and keeps no old address of the 2 pages it replaced", async () => {
+    await opened("/staff", true);
+    expect(location.pathname).toBe("/staff");
+    expect(document.querySelector(".side-menu [aria-current=page]")?.textContent).toBe("워게임");
+    cleanup();
+    for (const old of ["/staff/problems", "/staff/postures"]) {
+      await opened(old, true);
+      expect(document.querySelector(".side-menu")).toBeNull();
+      cleanup();
+    }
+  });
+});
+
 describe("signing out", () => {
   it("ends the session, lands on the sign-in page once and asks for nothing more", async () => {
     const signedIn = { value: true };
