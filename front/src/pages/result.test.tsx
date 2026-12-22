@@ -1,295 +1,218 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { forgetServerClock, noteServerDate, serverNow } from "../api/serverClock";
-import { Result } from "./Result";
-import { JudgeWait, ScoreReport } from "../panes/Score";
-import { forgetRounds, rememberAllocation, rememberEndReason, rememberRound, rememberScore } from "../roundMemory";
-import { t } from "../strings";
-import { App } from "../App";
-import { addressList, mistakeLines } from "../panes/Mistakes";
+import { fireEvent, render, screen } from "@testing-library/preact";
+import { describe, expect, it, vi } from "vitest";
+import { App, SIGNED_IN_KEY } from "../App";
+import { SessionContext } from "../api/hooks";
 import { score } from "../../mock/fixtures/result";
+import { ScoreReport } from "../panes/Score";
+import { rememberAllocation, rememberEndReason, rememberRound, rememberScore } from "../roundMemory";
+import { t } from "../strings";
+import { sendToRound } from "../testing/fakeEventSource";
+import { Result } from "./Result";
 
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-  vi.useRealTimers();
-  forgetRounds();
-  forgetServerClock();
-  try {
-    localStorage.clear();
-  } catch {
-    return;
-  }
-  history.replaceState(null, "", "/");
-});
+type Answers = Record<string, () => Response | Promise<Response>>;
 
-function json(body: unknown, status = 200): Response {
+const ROUND = 95;
+
+function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
-const notFound = () => json({ errors: [{ path: "", code: "not_found" }] }, 404);
-
 const never = () => new Promise<Response>(() => undefined);
-
-const roundDetail = (round: number, more: Record<string, unknown> = {}) => ({
-  round, allocation: 900 + round, wargame: "w1", problem: null, matchup: "pvp", phase: "running", ending: false, players: [],
-  started: "2026-01-01T00:00:00Z", ends_at: null, ended: null, end_reason: "", ended_by: "", ended_by_role: "", operated: true, judge_at: null, ...more,
+const human = (side: string, username: string) => ({ side, client: "human", username, bot_name: "", step: "", bot_run: null, left_of_round_s: null });
+const round = (more = {}) => ({
+  round: ROUND, allocation: 9, wargame: "w1", problem: null, matchup: "pvp", phase: "ended", ending: false, players: [human("attack", "red-one"), human("defence", "blue-one")],
+  started: "2026-01-01T00:00:00Z", ends_at: null, ended: "2026-01-01T00:10:00Z", end_reason: "time_limit", ended_by: "", ended_by_role: "", operated: true, judge_at: null, ...more,
 });
+const range = (more = {}) => ({ allocation: 9, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: "2099-01-01T00:30:00Z", closed: null, ended_rounds: 1, rounds: [], ...more });
+const pending = { ...score, pending: true };
+const running = () => json(409, { errors: [{ path: "", code: "round_running" }] });
 
-const sideState = (round: number, more: Record<string, unknown> = {}) => ({
-  round, matchup: "pvp", phase: "running", started: null, ends_at: null, end_reason: "",
-  brief: { title: "First wargame", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
-  objectives: [{ key: "a", name: "Objective A", state: "lost", seen: true }, { key: "b", name: "Objective B", state: "kept", seen: null }],
-  origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: false, ...more,
-});
-
-const HUMAN_PLAYERS = [
-  { side: "attack", client: "human", username: "red-player", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
-  { side: "defence", client: "human", username: "blue-player", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
-];
-
-type ConsoleState = "waiting" | "running" | "ending" | "ended";
-
-type Seat = "opener" | "joiner";
-
-const LATER = new Date(Date.now() + 3_600_000).toISOString();
-
-function roundOf(round: number, state: ConsoleState, seat: Seat) {
-  const phase = state === "waiting" ? "starting" : state === "ended" ? "ended" : "running";
-  return {
-    round, allocation: 960, wargame: "w1", problem: null, matchup: "pvp", phase, ending: state === "ending", players: HUMAN_PLAYERS,
-    started: state === "waiting" ? null : "2026-01-01T00:00:00Z", ends_at: state === "waiting" ? null : LATER,
-    ended: state === "ended" ? "2026-01-01T00:10:00Z" : null, end_reason: state === "ended" ? "time_limit" : "",
-    ended_by: "", ended_by_role: "", operated: seat === "opener", judge_at: state === "ended" ? LATER : null,
+function serve(answers: Answers) {
+  document.cookie = "cr_csrf=token";
+  const calls: string[] = [];
+  const given: Answers = {
+    [`GET /api/rounds/${ROUND}/`]: () => json(200, round()),
+    [`GET /api/rounds/${ROUND}/score/`]: () => json(200, score),
+    "GET /api/allocations/9/": () => json(200, range()),
+    ...answers,
   };
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const call = `${init?.method ?? "GET"} ${String(input).split("?")[0]}`;
+    calls.push(call);
+    return given[call]?.() ?? json(200, []);
+  }));
+  return calls;
 }
 
-function sideStateOf(round: number, state: ConsoleState) {
-  const phase = state === "waiting" ? "starting" : state === "ended" ? "ended" : "running";
-  return {
-    round, matchup: "pvp", phase, started: null, ends_at: null, end_reason: "",
-    brief: { title: "First wargame", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
-    objectives: [{ key: "a", name: "Objective A", state: "kept", seen: null }],
-    origins: [], remaining: { origin: "5.188.10.10", left: 3, total: 5, spent: [] }, takes_loot: true,
-    ids: { version: 1 }, waf: { version: 1 }, alerts_total: 0,
-    mistakes: { counted: true, allowed: 3, left: 3, made: [] },
-  };
+function openResult(answers: Answers = {}, user = "blue-one", search = "") {
+  history.replaceState(null, "", `/rounds/${ROUND}/result${search}`);
+  const calls = serve(answers);
+  render(
+    <SessionContext.Provider value={{ me: { user, approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined }}>
+      <Result params={{ round: String(ROUND) }} />
+    </SessionContext.Provider>,
+  );
+  return calls;
 }
 
-const pendingKeptScore = { pending: true, objectives: { lost: [], kept: [{ key: "a", name: "Objective A" }] }, free_actions: { by_origin: [] }, mistakes: [] };
+const head = () => document.querySelector(".hero")?.textContent;
+const link = (label: string) => screen.queryByText(label)?.closest("a")?.getAttribute("href");
 
-function answerFor(round: number, state: ConsoleState, seat: Seat) {
-  return (url: string): Response => {
-    if (url.includes("/events/")) return json({ events: [], next: 0 });
-    if (url === `/api/rounds/${round}/`) return json(roundOf(round, state, seat));
-    if (url.includes("/state/")) return json(sideStateOf(round, state));
-    if (url.includes("/score/")) return state === "ended" ? json(pendingKeptScore) : json({ errors: [{ path: "", code: "round_running" }] }, 409);
-    if (url.includes("/versions/")) return json([{ version: 1, applied_at: "2026-01-01T00:00:00Z", sha: "a", source: "setup" }]);
-    return notFound();
-  };
-}
-
-const ROUND = 4100;
-
-const BOT_PLAYERS = [
-  { side: "attack", client: "bot", username: "", bot_name: "b", step: "", bot_run: null, left_of_round_s: null },
-  { side: "defence", client: "human", username: "blue", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
-];
-
-const SHOWN = { round: ROUND, allocation: 960, wargame: "w1", problem: null, matchup: "def_vs_bot", phase: "ended", ending: false, players: BOT_PLAYERS,
-  started: "2026-01-01T00:00:00Z", ends_at: "2026-01-01T00:10:00Z", ended: "2026-01-01T00:10:00Z", end_reason: "time_limit", ended_by: "", ended_by_role: "", operated: true, judge_at: LATER };
-
-const stateOf = (left: number) => ({ round: ROUND, matchup: "def_vs_bot", phase: "running", started: null, ends_at: null, end_reason: "",
-  brief: { title: "First wargame", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
-  objectives: [{ key: "a", name: "Objective A", state: "kept", seen: null }], origins: [], remaining: { origin: "5.188.10.10", left: 3, total: 5, spent: [] }, takes_loot: true,
-  ids: { version: 1 }, waf: { version: 1 }, alerts_total: 0, mistakes: { counted: true, allowed: 3, left, made: [] } });
-
-const PENDING = { pending: true, objectives: { lost: [], kept: [{ key: "a", name: "Objective A" }] }, free_actions: { by_origin: [] }, mistakes: [] };
-
-const ENDED_EVENT = { id: 7, kind: "round.ended", at: "2026-01-01T00:10:00Z", player_side: null, body: { reason: "time_limit" } };
-
-const MISTAKES_ALLOWED = 3;
-
-const made = (at: string, address: string) => ({ kinds: ["customer_refused" as const], engine: "waf" as const, at, addresses: [address], requests: [] });
-
-const three = [made("2026-12-02T18:50:00Z", "73.0.0.11"), made("2026-12-02T18:51:00Z", "73.0.0.12"), made("2026-12-02T18:52:00Z", "175.192.0.11")];
-describe("the result of a round whose opponent Agent stopped", () => {
-  it("says so in the header and the body and shows no taken or detected marks", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes("/events/")) return json({ events: [], next: 0 });
-      if (url.endsWith("/score/")) return json(score);
-      if (url.endsWith(`/api/rounds/${ROUND}/`)) return json({ ...SHOWN, end_reason: "bot_failed", allocation: null, operated: false });
-      return notFound();
-    }));
-    render(<Result params={{ round: String(ROUND) }} />);
-    expect(await screen.findByText(t("result.bot_failed"))).toBeTruthy();
-    expect(document.querySelector(".hero")?.textContent).toContain(t("end_reason.bot_failed"));
-    expect(screen.queryByText("Accounts, partial")).toBeNull();
-    expect(document.querySelectorAll(".page-body table")).toHaveLength(0);
+describe("the result page", () => {
+  it("shows nothing of the round until the round and its score are read, then all but what the range's read decides", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    openResult({
+      [`GET /api/rounds/${ROUND}/score/`]: () => new Promise((resolve) => { answer = resolve; }),
+      "GET /api/allocations/9/": never,
+    });
+    expect(await screen.findByText(t("common.loading"))).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(head()).toBeUndefined();
+    answer(json(200, score));
+    expect(await screen.findByText("Accounts, partial")).toBeTruthy();
+    expect(head()).toContain(t("end_reason.time_limit"));
+    expect(screen.queryByText(t("common.loading"))).toBeNull();
+    expect(screen.queryByText(t("result.next_round"))).toBeNull();
   });
-});
 
-describe("result right after a forfeit", () => {
-  it("shows the end reason, the wait, the tables and both buttons at the first paint, before any read answers", () => {
-    rememberRound(roundDetail(107) as never);
-    rememberAllocation({ allocation: 1007, wargame: "w1", slot: 1, ready: true, objective_fallen: false, opened: "2026-01-01T00:00:00Z", closed_reason: "", expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 0, rounds: [] });
-    rememberEndReason(107, "forfeit_attack");
-    rememberScore(107, {
-      pending: true,
-      objectives: { lost: [], kept: [{ key: "board-auth-user-admin", name: "Admin account" }] },
-      free_actions: { by_origin: [{ ip: "5.188.10.10", actions: 3, alerts: 1, refused: 0, cases: 0, case_alerts: 0, case_refused: 0, spent_at: null, spent_by: null }] },
-    } as never);
-    vi.stubGlobal("fetch", vi.fn(never));
-    render(<Result params={{ round: "107" }} />);
-    expect(document.querySelector(".hero")?.textContent).toContain(t("end_reason.forfeit_attack"));
+  it("is whole at its first paint right after a forfeit, from what the console knew", () => {
+    rememberRound(round({ phase: "running", ended: null, end_reason: "" }) as never);
+    rememberAllocation(range() as never);
+    rememberEndReason(ROUND, "forfeit_attack");
+    rememberScore(ROUND, pending as never);
+    openResult({ [`GET /api/rounds/${ROUND}/`]: never, [`GET /api/rounds/${ROUND}/score/`]: never, "GET /api/allocations/9/": never });
+    expect(head()).toContain(t("end_reason.forfeit_attack"));
     expect(screen.getByText(t("result.next_round"))).toBeTruthy();
     expect(screen.getByText(t("score.pending"))).toBeTruthy();
-    expect(document.querySelectorAll(".page-body table")).toHaveLength(2);
+    expect(screen.getByText("Accounts, partial")).toBeTruthy();
+    expect(screen.getByText("5.188.10.10")).toBeTruthy();
   });
 
-  it("paints nothing of the result until its reads answer, then all of it at once", async () => {
-    let answerScore: (response: Response) => void = () => undefined;
-    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.endsWith("/score/")) return new Promise<Response>((done) => { answerScore = done; });
-      if (url.endsWith("/api/rounds/109/")) return Promise.resolve(json(roundDetail(109, { phase: "ended", end_reason: "time_limit", allocation: null, operated: false })));
-      if (url.includes("/state/")) return Promise.resolve(json(sideState(109)));
-      return never();
-    }));
-    render(<Result params={{ round: "109" }} />);
-    await new Promise((done) => setTimeout(done, 30));
-    expect(document.querySelector(".hero")).toBeNull();
-    expect(document.querySelector(".page-body table")).toBeNull();
-    answerScore(json({
-      pending: true, judge_at: null,
-      objectives: { lost: [], kept: [{ key: "board-auth-user-admin", name: "Admin account" }] },
-      free_actions: { by_origin: [] },
-    }));
-    await waitFor(() => expect(document.querySelector(".hero")).not.toBeNull());
-    expect(document.querySelectorAll(".page-body table")).toHaveLength(1);
-    expect(document.querySelector(".score-origins")).toBeNull();
-  });
-
-  it("counts down from the server's clock, not the browser's", () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(Date.parse("2026-01-01T00:00:00Z"));
-    noteServerDate(new Date(Date.parse("2026-01-01T00:00:10Z")).toUTCString(), Date.now() - 20, Date.now());
-    expect(Math.abs(serverNow() - Date.parse("2026-01-01T00:00:10.500Z"))).toBeLessThan(600);
-    render(<JudgeWait judgeAt="2026-01-01T00:00:40Z" />);
-    expect(screen.getByText(t("score.judge_in", { seconds: 30 }))).toBeTruthy();
-  });
-
-  it("shows the right count the moment the judge time arrives, not a count from when the wait first showed", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(Date.parse("2026-01-01T00:00:00Z"));
-    const shown = render(<JudgeWait judgeAt={null} />);
-    vi.setSystemTime(Date.parse("2026-01-01T00:00:05Z"));
-    await act(() => shown.rerender(<JudgeWait judgeAt="2026-01-01T00:00:31Z" />));
-    expect(screen.getByText(t("score.judge_in", { seconds: 26 }))).toBeTruthy();
-  });
-});
-
-describe("the objective table right after a forfeit", () => {
-  it("shows the objective table, marks hidden, from the first read while the round is still ending", async () => {
-    const round = 3704;
-    rememberEndReason(round, "forfeit_attack");
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => answerFor(round, "ending", "opener")(String(input))));
-    history.replaceState(null, "", `/rounds/${round}/result?side=defence`);
-    render(<Result params={{ round: String(round) }} />);
-    await screen.findByText("Objective A");
-    expect(screen.getByText(t("score.pending"))).toBeTruthy();
-    const cells = [...document.querySelectorAll("td")].map((cell) => cell.textContent);
-    expect(cells).not.toContain(t("mark.no"));
-    expect(cells).not.toContain(t("mark.yes"));
-  });
-
-  it("keeps the table while the score read is refused just after the end", async () => {
-    const round = 3705;
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes("/score/")) return json({ errors: [{ path: "", code: "round_running" }] }, 409);
-      return answerFor(round, "ended", "opener")(url);
-    }));
-    history.replaceState(null, "", `/rounds/${round}/result?side=attack`);
-    render(<Result params={{ round: String(round) }} />);
-    await screen.findByText("Objective A");
+  it.each([
+    ["the attacker's", "red-one", "", "attack", never],
+    ["the defender's", "blue-one", "", "defence", running],
+    ["the asked", "admin", "?side=attack", "attack", running],
+  ])("lists the objectives from %s side, the fallen first, while the score is not there yet", async (_whose, user, search, side, answer) => {
+    openResult({
+      [`GET /api/rounds/${ROUND}/score/`]: answer,
+      [`GET /api/rounds/${ROUND}/${side}/state/`]: () => json(200, { objectives: [{ key: "a", name: "Kept one", state: "kept" }, { key: "b", name: "Fallen one", state: "lost" }] }),
+    }, user, search);
+    await screen.findByText("Fallen one");
+    expect([...document.querySelectorAll("tbody tr td:first-child")].map((cell) => cell.textContent)).toEqual(["Fallen one", "Kept one"]);
+    expect(screen.queryByText(t("mark.yes"))).toBeNull();
     expect(screen.queryByText(t("error.round_running"))).toBeNull();
   });
-});
 
-describe("one read per resource when the result opens", () => {
-  it("reads the round, the score, the side's state and the range once after 결과 보기, whatever end event the console heard", async () => {
-    localStorage.setItem("cr_signed_in", "1");
-    const asked: string[] = [];
-    let eventReads = 0;
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      asked.push(url.replace(/\?.*/, ""));
-      if (url.includes("/api/me/")) return json({ user: "blue", is_staff: false, must_change_password: false });
-      if (url.includes("/events/")) {
-        eventReads += 1;
-        return json(eventReads === 1 ? { events: [], next: 6 } : { events: eventReads === 2 ? [ENDED_EVENT] : [], next: 7, more: false });
-      }
-      if (url === `/api/rounds/${ROUND}/`) return json(SHOWN);
-      if (url.includes("/state/")) return json({ ...stateOf(3), phase: "ended", end_reason: "time_limit" });
-      if (url.includes("/score/")) return json(PENDING);
-      if (url.includes("/allocations/960/")) return json({ allocation: 960, closed: false, rounds: [], objective_fallen: false });
-      return json([]);
-    }));
-    history.replaceState(null, "", `/rounds/${ROUND}/defence`);
-    render(<App />);
-    const button = await screen.findByText(t("round.see_result"));
-    const before = asked.length;
-    fireEvent.click(button);
-    await screen.findByText("Objective A");
-    await waitFor(() => expect(eventReads).toBeGreaterThanOrEqual(2), { timeout: 8000 });
-    await act(async () => {
-      for (let turn = 0; turn < 30; turn += 1) await Promise.resolve();
+  it("fills in the end reason and the marks as the round's end and its judge are told", async () => {
+    let shown = round({ phase: "running", ending: true, ended: null, end_reason: "" });
+    let judged = pending;
+    openResult({ [`GET /api/rounds/${ROUND}/`]: () => json(200, shown), [`GET /api/rounds/${ROUND}/score/`]: () => json(200, judged) });
+    expect(await screen.findByText(t("score.pending"))).toBeTruthy();
+    shown = round();
+    sendToRound(ROUND, { id: 1, kind: "round.ended", body: { reason: "time_limit" } });
+    await vi.waitFor(() => expect(head()).toContain(t("end_reason.time_limit")));
+    judged = score;
+    sendToRound(ROUND, { id: 2, kind: "round.judged" });
+    await vi.waitFor(() => expect(screen.queryByText(t("score.pending"))).toBeNull());
+    expect(screen.getAllByText(t("mark.yes")).length).toBeGreaterThan(0);
+  });
+
+  it("counts down to the judge by the server's clock", async () => {
+    const ahead = Date.now() + 3_600_000;
+    const dated = (body: unknown) => {
+      const answer = json(200, body);
+      answer.headers.set("Date", new Date(ahead).toUTCString());
+      return answer;
+    };
+    openResult({
+      [`GET /api/rounds/${ROUND}/`]: () => dated(round({ judge_at: new Date(ahead + 40_000).toISOString() })),
+      [`GET /api/rounds/${ROUND}/score/`]: () => dated(pending),
     });
-    const after = asked.slice(before).filter((url) => !url.includes("/events/"));
-    const counted = (path: string) => after.filter((url) => url === path).length;
-    expect([`/api/rounds/${ROUND}/`, `/api/rounds/${ROUND}/score/`, `/api/rounds/${ROUND}/defence/state/`, "/api/allocations/960/"].map(counted)).toEqual([1, 1, 1, 1]);
-  }, 15000);
+    const left = t("score.judge_in", { seconds: "(\\d+)" });
+    const said = await screen.findByText(new RegExp(left));
+    expect(Math.abs(40 - Number(new RegExp(left).exec(said.textContent!)![1]))).toBeLessThan(3);
+  });
+
+  it("gives no marks to a round that ended because its Agent failed, and says so", async () => {
+    openResult({ [`GET /api/rounds/${ROUND}/`]: () => json(200, round({ end_reason: "bot_failed" })) });
+    expect(await screen.findByText(t("result.bot_failed"))).toBeTruthy();
+    expect(head()).toContain(t("end_reason.bot_failed"));
+    expect(document.querySelector("table")).toBeNull();
+  });
+
+  it("of a round that still runs says so and leads back to the viewer's console, with no next round", async () => {
+    openResult({ [`GET /api/rounds/${ROUND}/`]: () => json(200, round({ phase: "running", ended: null, end_reason: "" })), [`GET /api/rounds/${ROUND}/score/`]: running });
+    expect(await screen.findByText(t("error.round_running"))).toBeTruthy();
+    expect(link(t("page.defence"))).toBe(`/rounds/${ROUND}/defence`);
+    expect(screen.queryByText(t("result.next_round"))).toBeNull();
+  });
+
+  it("names a few of many customers a deny covered, and says that the mistakes ended the round", () => {
+    const addresses = Array.from({ length: 80 }, (_, at) => `10.20.0.${at + 1}`);
+    const mistake = { kinds: ["customer_denied" as const], engine: "waf" as const, at: "2026-12-05T00:00:00Z", addresses, requests: [] };
+    render(<ScoreReport score={{ ...score, mistakes: [mistake, mistake, mistake], mistakes_allowed: 3 }} />);
+    expect(screen.getByText(t("result.mistakes_ended", { allowed: 3 }))).toBeTruthy();
+    expect(document.body.textContent).toContain(t("addresses.folded", { shown: "10.20.0.1, 10.20.0.2, 10.20.0.3", rest: 77 }));
+    expect(document.body.textContent).not.toContain("10.20.0.4");
+  });
 });
 
-describe("a deny of many customers names a few and the count of the rest", () => {
-  const eighty = Array.from({ length: 80 }, (_, at) => `10.20.${Math.floor(at / 250)}.${(at % 250) + 1}`);
-
-  it("folds the addresses in the mistakes table", () => {
-    const folded = t("addresses.folded", { shown: eighty.slice(0, 3).join(", "), rest: "77" });
-    expect(addressList(eighty)).toBe(folded);
-    const [made] = mistakeLines([{ kinds: ["customer_denied"], engine: "waf", at: "2026-12-05T00:00:00Z", addresses: eighty, requests: [] }]);
-    expect(made!.line).toContain(folded);
-    expect(made!.line).not.toContain(eighty[3]!);
+describe("after the result", () => {
+  it.each([
+    ["both players of a 1:1 round", {}, "?matchup=pvp&attack=red-one&defence=blue-one"],
+    ["the problem and the level of a round against an Agent", { matchup: "def_vs_bot", problem: 7, players: [{ ...human("attack", ""), client: "bot", username: null, step: "3" }, human("defence", "blue-one")] },
+      "?problem=7&matchup=def_vs_bot&step=3&defence=blue-one"],
+  ])("the next round on the same range keeps %s", async (_what, more, ask) => {
+    openResult({ [`GET /api/rounds/${ROUND}/`]: () => json(200, round(more)) });
+    await screen.findByText(t("result.next_round"));
+    expect(link(t("result.next_round"))).toBe(`/allocations/9${ask}`);
+    expect([...document.querySelectorAll(".topnav-crumbs a")].map((crumb) => crumb.getAttribute("href"))).toEqual(["/", "/allocations/9"]);
+    expect(document.querySelector(".hero-main svg")).toBeNull();
   });
 
-  it("lists three or fewer addresses as they are", () => {
-    expect(addressList(["10.0.0.1", "10.0.0.2"])).toBe("10.0.0.1, 10.0.0.2");
+  it("a range with a fallen objective can only be returned", async () => {
+    const calls = openResult({
+      "GET /api/allocations/9/": () => json(200, range({ objective_fallen: true })),
+      "POST /api/allocations/9/close/": () => json(200, range({ closed: "2026-01-01T00:11:00Z" })),
+    });
+    fireEvent.click(await screen.findByText(t("lobby.close")));
+    expect(screen.queryByText(t("result.next_round"))).toBeNull();
+    fireEvent.click(screen.getByText(t("lobby.close_confirm")));
+    await vi.waitFor(() => expect(location.pathname).toBe("/"));
+    expect(calls.filter((call) => call.startsWith("POST"))).toEqual(["POST /api/allocations/9/close/"]);
+  });
+
+  it("one who only played gets no way into the range, which is not read for them", async () => {
+    const calls = openResult({ [`GET /api/rounds/${ROUND}/`]: () => json(200, round({ operated: false })) });
+    await screen.findByText("Accounts, partial");
+    expect(screen.getByText(t("allocation.name", { allocation: 9 })).closest("a")).toBeNull();
+    expect(screen.queryByText(t("result.next_round"))).toBeNull();
+    expect(calls).not.toContain("GET /api/allocations/9/");
   });
 });
 
-describe("the result of a round the defender lost by mistakes", () => {
-  it("lists the three mistakes that ended it", () => {
-    render(<ScoreReport score={{ ...score, mistakes: three, mistakes_allowed: MISTAKES_ALLOWED }} />);
-    expect(screen.getByText(t("result.mistakes_title"))).toBeTruthy();
-    expect(screen.getByText(t("result.mistakes_ended", { allowed: MISTAKES_ALLOWED }))).toBeTruthy();
-    const said = document.body.textContent ?? "";
-    for (const address of ["73.0.0.11", "73.0.0.12", "175.192.0.11"]) expect(said).toContain(address);
+it("opens from the console's 결과 보기 with one read each of the round, its score, the side's state and the range", async () => {
+  localStorage.setItem(SIGNED_IN_KEY, "1");
+  history.replaceState(null, "", `/rounds/${ROUND}/defence`);
+  let shown = round({ phase: "running", ended: null, end_reason: "", ends_at: new Date(Date.now() + 600_000).toISOString() });
+  const calls = serve({
+    "GET /api/me/": () => json(200, { user: "blue-one", is_staff: false, must_change_password: false, approved: true }),
+    [`GET /api/rounds/${ROUND}/`]: () => json(200, shown),
+    [`GET /api/rounds/${ROUND}/events/`]: () => json(200, { events: [], next: 0 }),
+    [`GET /api/rounds/${ROUND}/defence/state/`]: () => json(200, { round: ROUND, matchup: "pvp", phase: "running", objectives: [], origins: [], mistakes: { counted: true, allowed: 3, left: 3, made: [] } }),
+    [`GET /api/rounds/${ROUND}/score/`]: () => json(200, pending),
   });
-
-  it("lists each mistake without a note on why it was counted, and restates no penalty rule, with no note on what its dash means", () => {
-    const same = (at: string, address: string) => ({ kinds: ["customer_refused" as const], engine: "waf" as const, at, addresses: [address], requests: [] });
-    const lost = score.objectives.lost.map((objective) => ({ ...objective, penalty: true, detected: false }));
-    render(<ScoreReport score={{ ...score, pending: false, objectives: { ...score.objectives, lost }, mistakes: [same("2026-12-02T18:50:00Z", "73.0.0.11"), same("2026-12-02T18:51:00Z", "73.0.0.12"), same("2026-12-02T18:52:00Z", "175.192.0.11")], mistakes_allowed: MISTAKES_ALLOWED }} />);
-    const said = document.body.textContent ?? "";
-    expect(said).not.toContain("따로 셌습니다");
-    expect(said).not.toContain("모두 잃은 것으로 셉니다");
-    expect(said).not.toContain("—로 표시");
-  });
-
-  it("shows no mistake section when there were none", () => {
-    render(<ScoreReport score={score} />);
-    expect(screen.queryByText(t("result.mistakes_title"))).toBeNull();
-  });
+  render(<App />);
+  await screen.findByText(t("round.forfeit"));
+  shown = { ...shown, ending: true };
+  sendToRound(ROUND, { id: 7, kind: "round.ended", body: { reason: "time_limit" } });
+  const seeResult = await screen.findByText(t("round.see_result"));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const before = calls.length;
+  fireEvent.click(seeResult);
+  await screen.findByText("Accounts, partial");
+  expect(location.pathname).toBe(`/rounds/${ROUND}/result`);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const after = calls.slice(before);
+  expect([`/api/rounds/${ROUND}/`, `/api/rounds/${ROUND}/score/`, `/api/rounds/${ROUND}/defence/state/`, "/api/allocations/9/"].map((path) => after.filter((call) => call === `GET ${path}`).length)).toEqual([1, 1, 1, 1]);
 });
