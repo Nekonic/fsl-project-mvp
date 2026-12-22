@@ -453,8 +453,6 @@ td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; al
 .line-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1.2fr) auto; gap: 8px; align-items: end; }
 .line-grid > .btn { margin-bottom: 2px; }
 @media (max-width: 767px) { .line-grid { grid-template-columns: minmax(0, 1fr); } }
-.writing-range { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); font-size: var(--text-md); color: var(--text); }
-.writing-range .writing-range-end { margin-left: auto; display: flex; gap: 8px; }
 .check-groups { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-md); }
 .check-group + .check-group { border-top: 1px solid var(--border); }
 .check-group > summary { display: flex; align-items: baseline; gap: 12px; padding: 10px 12px; cursor: pointer; font-size: var(--text-md); color: var(--text); }

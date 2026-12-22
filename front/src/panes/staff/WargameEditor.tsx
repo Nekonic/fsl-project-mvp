@@ -363,19 +363,17 @@ function WritingRangeLine({ wargameId, writing }: { wargameId: string | null; wr
   if (!wargameId) return <Text>{t("staff.wargame.save_first")}</Text>;
   const sending = writing.trying !== null;
   return (
-    <Stack gap="sm">
-      <div class="writing-range">
+    <EditorGroup label={t("staff.wargame.try")}>
+      <div class="entry-actions">
         {starting
           ? <Badge tone="warn">{t("staff.wargame.range.building", { elapsed: minutesSeconds(startingFor) })}</Badge>
           : writing.range && <RangeState range={writing.range} />}
-        <span class="writing-range-end">
-          {open && writing.range?.outdated && <Button small busy={writing.busy} disabled={sending} onClick={() => void writing.reopen()}>{t("staff.wargame.range_reopen")}</Button>}
-          {open
-            ? <Button small busy={writing.busy} disabled={sending} onClick={() => void writing.close()}>{t("staff.wargame.range_close")}</Button>
-            : <Button small busy={writing.busy || starting} disabled={sending} onClick={() => void writing.open()}>{t("staff.wargame.range_open")}</Button>}
-        </span>
+        {open && writing.range?.outdated && <Button small busy={writing.busy} disabled={sending} onClick={() => void writing.reopen()}>{t("staff.wargame.range_reopen")}</Button>}
+        {open
+          ? <Button small busy={writing.busy} disabled={sending} onClick={() => void writing.close()}>{t("staff.wargame.range_close")}</Button>
+          : <Button small busy={writing.busy || starting} disabled={sending} onClick={() => void writing.open()}>{t("staff.wargame.range_open")}</Button>}
       </div>
       {writing.error && <FieldNote>{errorText(writing.error)}</FieldNote>}
-    </Stack>
+    </EditorGroup>
   );
 }

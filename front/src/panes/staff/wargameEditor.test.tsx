@@ -335,6 +335,14 @@ describe("wargame editor", () => {
     await vi.waitFor(() => expect(ranges(sent)).toContain("POST /api/staff/wargames/w1/range/try/"));
   });
 
+  it("puts range 열기 under what the range is for, 보내 보기", async () => {
+    serve((_method, url) => (url === "/api/staff/wargames/w1/range/" ? json({ errors: [{ path: "range", code: "not_found" }] }, 404) : undefined));
+    const page = editor();
+    await vi.waitFor(() => expect(buttonsNamed(page.container, t("staff.wargame.range_open"))).toHaveLength(1));
+    const group = buttonsNamed(page.container, t("staff.wargame.range_open"))[0]!.closest(".editor-group");
+    expect(group?.querySelector(".label")?.textContent).toBe(t("staff.wargame.try"));
+  });
+
   it("shows the range building at once when range 열기 is pressed", async () => {
     let made: (answer: Response) => void = () => undefined;
     let posted = false;
