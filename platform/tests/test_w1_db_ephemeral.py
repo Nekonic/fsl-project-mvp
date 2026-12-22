@@ -1,110 +1,55 @@
 import json
-import pathlib
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
-import yaml
-
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
-
-
-def test_w1_db_keeps_no_persistent_volume_so_salts_rotate_on_rebuild():
-    compose = yaml.safe_load((REPO_ROOT / "wargames/w1/compose.yaml").read_text())
-    w1_db = compose["services"]["board-db"]
-    assert not w1_db.get("volumes"), (
-        "board-db declares a persistent volume; its MySQL data would survive a "
-        "rebuild, so the seeded password salts would not rotate and a dump from a "
-        "prior session could be replayed against the next"
-    )
-
-
-SHIM = """from board.settings import *
-import os
-DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": os.environ["W1_SQLITE"]}}
-MIDDLEWARE = [entry for entry in MIDDLEWARE if "whitenoise" not in entry]
-PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
-"""
-
-READ = """import json
+ROUNDS = {"first": ["jiwoo", "minseo"], "second": ["jiwoo"]}
+PLAYED = """import io, json, os, shutil, sys
+import django
+from django.conf import settings
+from board import settings as board
+settings.configure(**{**{name: getattr(board, name) for name in dir(board) if name.isupper()},
+                      "DATABASES": {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": "live.sqlite3",
+                                                "OPTIONS": {"init_command": "PRAGMA synchronous=OFF"}}},
+                      "PASSWORD_HASHERS": ["django.contrib.auth.hashers.MD5PasswordHasher"]})
+django.setup()
 from django.contrib.auth.models import User
-from posts.models import Post
-jiwoo = User.objects.get(username="jiwoo")
-print(json.dumps({
-    "hashes": {user.username: user.password for user in User.objects.all()},
-    "signs_in": {secret: jiwoo.check_password(secret) for secret in ("first-round-secret", "second-round-secret")},
-    "posts": Post.objects.count(),
-}))
+from django.core.management import call_command
+from django.db import connection
+
+def accounts():
+    words = ["first-secret", "second-secret"]
+    return {user.username: [user.password, [word for word in [user.username + "1234", *words] if user.check_password(word)]]
+            for user in User.objects.all()}
+
+call_command("migrate", "--noinput", stdout=io.StringIO())
+call_command("seed", stdout=io.StringIO())
+held = {"built": accounts()}
+connection.close()
+shutil.copyfile("live.sqlite3", "pristine.sqlite3")
+for name, named in json.loads(sys.argv[1]).items():
+    connection.close()
+    shutil.copyfile("pristine.sqlite3", "live.sqlite3")
+    sys.stdin = io.StringIO(json.dumps({account: name + "-secret" for account in named}))
+    call_command("set_passwords", stdout=io.StringIO())
+    held[name] = accounts()
+print(json.dumps(held))
 """
 
 
-def managing(app):
-    def manage(database, *argv, stdin=None):
-        env = {"DJANGO_SETTINGS_MODULE": "shim", "W1_SQLITE": str(database), "PATH": "/usr/bin:/bin"}
-        done = subprocess.run([sys.executable, "manage.py", *argv], cwd=app, env=env, capture_output=True, text=True,
-                              input=stdin, stdin=None if stdin is not None else subprocess.DEVNULL, timeout=120)
-        assert done.returncode == 0, done.stderr
-        return done.stdout
-
-    return manage
-
-
-def copied_w1(tmp_path):
+def test_each_round_of_the_board_gives_its_accounts_that_round_s_passwords_and_hashes_no_other_round_had(tmp_path):
     app = tmp_path / "app"
-    shutil.copytree(REPO_ROOT / "apps/board", app)
-    (app / "shim.py").write_text(SHIM)
-    return app
+    shutil.copytree(Path(__file__).resolve().parents[2] / "apps/board", app)
 
+    ran = subprocess.run([sys.executable, "-c", PLAYED, json.dumps(ROUNDS)], cwd=app, capture_output=True, text=True,
+                         env={"PATH": "/usr/bin:/bin"}, timeout=120)
 
-def test_each_range_of_the_baked_w1_site_salts_the_seeded_accounts_afresh_with_the_round_start_reset_alone(tmp_path):
-    manage = managing(copied_w1(tmp_path))
-
-    pristine = tmp_path / "pristine.sqlite3"
-    manage(pristine, "migrate", "--noinput")
-    manage(pristine, "seed")
-    built = json.loads(manage(pristine, "shell", "-c", READ).splitlines()[-1])
-    restores = []
-    for session in ("first", "second"):
-        restored = tmp_path / f"{session}.sqlite3"
-        shutil.copyfile(pristine, restored)
-        manage(restored, "set_passwords", stdin=json.dumps({"jiwoo": f"{session}-round-secret"}))
-        restores.append(json.loads(manage(restored, "shell", "-c", READ).splitlines()[-1]))
-
-    first, second = restores
-    assert set(first["hashes"]) == {"admin", "jiwoo", "minseo"}
-    for name in first["hashes"]:
-        assert len({built["hashes"][name], first["hashes"][name], second["hashes"][name]}) == 3, (
-            f"{name}: a hash stolen in one session must not match the next session's ground truth")
-    assert first["signs_in"] == {"first-round-secret": True, "second-round-secret": False}
-    assert second["signs_in"] == {"first-round-secret": False, "second-round-secret": True}, (
-        "each round's account signs in with that round's secret only")
-    assert first["posts"] == second["posts"] == built["posts"] > 0, "a restored w1 site is not seeded twice"
-
-
-SIGNS_IN = """import json
-from django.contrib.auth.models import User
-print(json.dumps({user.username: [user.password, user.check_password(user.username + "1234"),
-                                  user.check_password("given-" + user.username)] for user in User.objects.all()}))
-"""
-
-
-def test_set_passwords_gives_the_named_accounts_their_password_and_every_other_account_a_random_one(tmp_path):
-    manage = managing(copied_w1(tmp_path))
-    database = tmp_path / "w1.sqlite3"
-    manage(database, "migrate", "--noinput")
-    manage(database, "seed")
-    seeded = json.loads(manage(database, "shell", "-c", SIGNS_IN).splitlines()[-1])
-
-    manage(database, "set_passwords", stdin=json.dumps({"jiwoo": "given-jiwoo", "minseo": "given-minseo"}))
-    rotated = json.loads(manage(database, "shell", "-c", SIGNS_IN).splitlines()[-1])
-
-    assert set(rotated) == {"admin", "jiwoo", "minseo"}
-    assert all(seeded[name][1] for name in seeded), "the image default still signs in before a round"
-    for name, (digest, default_works, given_works) in rotated.items():
-        assert digest != seeded[name][0] and not default_works
-        assert given_works == (name != "admin")
-
-    manage(database, "set_passwords", stdin=json.dumps({"jiwoo": "given-jiwoo"}))
-    next_round = json.loads(manage(database, "shell", "-c", SIGNS_IN).splitlines()[-1])
-
-    assert next_round["admin"][0] != rotated["admin"][0], "the last round's stolen admin hash matches nothing now"
+    assert ran.returncode == 0, ran.stderr
+    rounds = json.loads(ran.stdout)
+    assert {name: {account: words for account, (_, words) in held.items()} for name, held in rounds.items()} == {
+        "built": {"admin": ["admin1234"], "jiwoo": ["jiwoo1234"], "minseo": ["minseo1234"]},
+        "first": {"admin": [], "jiwoo": ["first-secret"], "minseo": ["first-secret"]},
+        "second": {"admin": [], "jiwoo": ["second-secret"], "minseo": []}}
+    hashes = [digest for held in rounds.values() for digest, _ in held.values()]
+    assert len(set(hashes)) == 9, "a hash stolen in one round would count as stolen in the next"

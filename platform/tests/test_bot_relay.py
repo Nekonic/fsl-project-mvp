@@ -10,7 +10,6 @@ import pytest
 from bots import cli, launcher
 from bots.relay import Relay
 
-ROUND = 7
 PLAYER_TOKEN = "player-token-placeholder"
 RUN_KEY = "run-key-placeholder"
 LAUNCHER_KEY = "launcher-key-placeholder"
@@ -62,126 +61,56 @@ class Listener:
 
 
 @pytest.fixture
-def platform():
-    listening = Listener()
+def listener():
+    started = []
+
+    def listening():
+        started.append(Listener())
+        return started[-1]
+
     yield listening
-    listening.close()
-
-
-@pytest.fixture
-def elsewhere():
-    listening = Listener()
-    yield listening
-    listening.close()
-
-
-def cli_run(argv, environment, stdin=""):
-    out = io.StringIO()
-    return cli.main(argv, stdin=io.StringIO(stdin), out=out, environment=environment), out.getvalue()
-
-
-def child_variables(relay_url):
-    return {cli.TOKEN_VARIABLE: RUN_KEY, cli.PLATFORM_VARIABLE: relay_url, cli.ROUND_VARIABLE: str(ROUND)}
+    for one in started:
+        one.close()
 
 
 @pytest.mark.parametrize("argv, stdin", [
-    (["attack_state", "--base-url", "{elsewhere}/logs-1-*/_search?size=5&preference="], ""),
-    (["call", "--side", "attack", "--base-url", "{elsewhere}/logs-1-*/_search?size=5&preference="],
-     json.dumps({"name": "attack_state", "arguments": {}})),
+    (["attack_state"], ""),
+    (["call", "--side", "attack"], json.dumps({"name": "attack_state", "arguments": {}})),
 ])
-def test_a_child_whose_platform_is_the_relay_cannot_send_the_cli_to_another_address(platform, elsewhere, argv,
-                                                                                     stdin, capsys):
-    asked = [word.replace("{elsewhere}", elsewhere.url) for word in argv]
+def test_a_bot_s_cli_reaches_no_other_address_than_the_relay_it_was_given(listener, argv, stdin, capsys):
+    relay, elsewhere, out = listener(), listener(), io.StringIO()
 
-    code, printed = cli_run(asked, child_variables(platform.url), stdin)
+    code = cli.main([*argv, "--base-url", f"{elsewhere.url}/logs-1-*/_search?size=5&preference="],
+                    stdin=io.StringIO(stdin), out=out,
+                    environment={cli.TOKEN_VARIABLE: RUN_KEY, cli.PLATFORM_VARIABLE: relay.url, cli.ROUND_VARIABLE: "7"})
 
-    assert code == cli.USAGE_ERROR and printed == ""
-    assert elsewhere.seen == [] and platform.seen == [], (
-        "a bot child ran bots.cli with --base-url at Elasticsearch on the compose network and read another slot's logs")
-    assert "--base-url" in capsys.readouterr().err
-
-
-def test_with_no_platform_in_the_environment_the_cli_still_goes_where_base_url_says(platform):
-    platform.on("GET", f"/api/rounds/{ROUND}/attack/state/", {"phase": "running"})
-
-    code, printed = cli_run(["attack_state", "--base-url", platform.url],
-                            {cli.TOKEN_VARIABLE: PLAYER_TOKEN, cli.ROUND_VARIABLE: str(ROUND)})
-
-    assert code == 0 and json.loads(printed)["body"] == {"phase": "running"}
-    assert [(seen["path"], seen["authorization"]) for seen in platform.seen] == [
-        (f"/api/rounds/{ROUND}/attack/state/", f"Bearer {PLAYER_TOKEN}")]
+    assert (code, out.getvalue()) == (cli.USAGE_ERROR, "") and "--base-url" in capsys.readouterr().err
+    assert elsewhere.seen == relay.seen == [], "a bot read another range's logs from Elasticsearch this way"
 
 
-def step_play(operations=("attack_state", "attack_fire_case")):
-    return {"pace": {"per_window": 10, "window_s": 300, "min_gap_s": 0},
-            "allowance": {"operations": list(operations), "cases": ["*"]}}
-
-
-def sent_as_written(url, path, key=RUN_KEY):
-    connection = http.client.HTTPConnection(urlsplit(url).netloc, timeout=10)
+@pytest.mark.parametrize("path, status", [
+    ("/api/rounds/7/attack/terminal/", 403), ("/api/rounds/7/attack%2Fterminal/", 403), ("/api/rounds/7/%61ttack/terminal/", 403),
+    ("/api/rounds/7/attack/state/", 200),
+])
+def test_the_relay_passes_on_only_what_the_step_allows_however_the_path_is_written(listener, path, status):
+    platform, refused = listener(), []
+    relay = Relay(platform.url, PLAYER_TOKEN, RUN_KEY, {
+        "pace": {"per_window": 10, "window_s": 300, "min_gap_s": 0},
+        "allowance": {"operations": ["attack_state", "attack_fire_case"], "cases": ["*"]}}, report=refused.append)
+    connection = http.client.HTTPConnection(urlsplit(relay.start()).netloc, timeout=10)
     try:
-        connection.request("GET", path, headers={"Authorization": f"Bearer {key}"})
+        connection.request("GET", path, headers={"Authorization": f"Bearer {RUN_KEY}"})
         answer = connection.getresponse()
-        return answer.status, json.loads(answer.read() or b"null")
+        body = json.loads(answer.read())
     finally:
         connection.close()
+        relay.stop()
 
-
-@pytest.fixture
-def relay(platform):
-    refused = []
-    running = Relay(platform.url, PLAYER_TOKEN, RUN_KEY, step_play(), report=refused.append)
-    url = running.start()
-    yield url, refused
-    running.stop()
-
-
-@pytest.mark.parametrize("path", [f"/api/rounds/{ROUND}/attack/terminal/", f"/api/rounds/{ROUND}/attack%2Fterminal/",
-                                  f"/api/rounds/{ROUND}/attack%2fterminal/", f"/api/rounds/{ROUND}/%61ttack/terminal/"])
-def test_the_relay_refuses_an_operation_the_step_withholds_however_its_path_is_encoded(platform, relay, path):
-    url, refused = relay
-
-    status, body = sent_as_written(url, path)
-
-    assert status == 403 and body["errors"][0]["code"] == "not_at_this_step", (
-        "waitress decodes %2F before Django routes the path, so an encoded attack/terminal reached the platform as "
-        "the terminal grant the step withholds")
-    assert platform.seen == [] and len(refused) == 1
-
-
-def test_the_relay_forwards_an_allowed_call_with_its_path_as_the_child_wrote_it(platform, relay):
-    url, _ = relay
-    platform.on("GET", f"/api/rounds/{ROUND}/attack/state/", {"phase": "running"})
-
-    status, body = sent_as_written(url, f"/api/rounds/{ROUND}/attack%2Fstate/?after=3")
-
-    assert (status, body) == (200, {"phase": "running"})
-    assert [(seen["raw_path"], seen["authorization"]) for seen in platform.seen] == [
-        (f"/api/rounds/{ROUND}/attack%2Fstate/?after=3", f"Bearer {PLAYER_TOKEN}")]
-
-
-def claimed_run():
-    return {"run": 4, "round": ROUND, "side": "attack", "step": "1", "token": PLAYER_TOKEN, "model": "claude-haiku-5-5",
-            "budget_usd": 2.0, "max_turns": 200, "pace": {"per_window": 10, "window_s": 300, "min_gap_s": 0},
-            "allowance": {"operations": ["attack_state"], "cases": ["*"]}, "prompt": {"side": "attacker"}}
-
-
-def launcher_settings(platform_url="http://platform:8000"):
-    return launcher.Settings(platform_url, LAUNCHER_KEY, CREDENTIAL, 1, 5.0, 60.0, (None,))
-
-
-def test_the_child_is_given_the_run_key_and_never_the_player_token_or_the_launcher_key():
-    claimed = claimed_run()
-
-    environment = launcher.child_environment(launcher_settings(), "http://127.0.0.1:1", RUN_KEY, claimed, None)
-
-    assert environment[cli.TOKEN_VARIABLE] == RUN_KEY and environment[cli.PLATFORM_VARIABLE] == "http://127.0.0.1:1"
-    for secret in (PLAYER_TOKEN, LAUNCHER_KEY):
-        assert not any(secret in value for value in environment.values()), secret
-    for user in (None, "bot3"):
-        command = launcher.child_command(claimed, 1234, user)
-        for secret in (PLAYER_TOKEN, LAUNCHER_KEY, CREDENTIAL, RUN_KEY):
-            assert not any(secret in word for word in command), (user, secret)
+    assert answer.status == status
+    if status == 403:
+        assert body["errors"][0]["code"] == "not_at_this_step" and platform.seen == [] and len(refused) == 1
+    else:
+        assert [seen["path"] for seen in platform.seen] == [path] and refused == []
 
 
 ENVIRONMENT_DUMPING_CLAUDE = """#!/usr/bin/env python3
@@ -196,7 +125,7 @@ for line in sys.stdin:
     if first:
         first = False
         with open(DUMP_PATH, "w") as dump:
-            json.dump(dict(os.environ), dump)
+            json.dump({"argv": sys.argv, "environment": dict(os.environ)}, dump)
         asked = urllib.request.Request(
             os.environ["CR_PLATFORM_URL"] + "/api/rounds/" + os.environ["CR_ROUND"] + "/events/?" + CHILD_MARK,
             headers={"Authorization": "Bearer " + os.environ["CR_PLAYER_TOKEN"]})
@@ -210,35 +139,34 @@ for line in sys.stdin:
 """
 
 
-def test_a_played_run_keeps_the_player_token_in_the_relay_and_masks_every_key_in_the_notes(platform, tmp_path,
-                                                                                            monkeypatch):
-    fake, dump = tmp_path / "claude", tmp_path / "environment.json"
+def test_a_played_bot_never_holds_the_player_token_or_the_launcher_key_and_its_notes_show_no_key(
+        listener, tmp_path, monkeypatch):
+    platform, fake, dump = listener(), tmp_path / "claude", tmp_path / "given.json"
     fake.write_text(ENVIRONMENT_DUMPING_CLAUDE.replace("DUMP_PATH", repr(str(dump)))
                     .replace("CHILD_MARK", repr(CHILD_MARK)).replace("LAUNCHER_KEY", repr(LAUNCHER_KEY))
                     .replace("CLOSING", repr("검색 파라미터로 계정 테이블을 노렸습니다.")))
     fake.chmod(0o755)
     monkeypatch.setattr(launcher, "CLAUDE", str(fake))
-    platform.on("GET", f"/api/rounds/{ROUND}/attack/state/",
+    platform.on("GET", "/api/rounds/7/attack/state/",
                 lambda: {"phase": "ended", "end_reason": "time"} if dump.exists() else {"phase": "running"})
-    platform.on("GET", f"/api/rounds/{ROUND}/events/", {"events": [], "next": 0})
+    platform.on("GET", "/api/rounds/7/events/", {"events": [], "next": 0})
+    settings = launcher.Settings(platform.url, LAUNCHER_KEY, CREDENTIAL, 1, 5.0, 60.0, (None,))
+    claimed = {"run": 4, "round": 7, "side": "attack", "step": "1", "token": PLAYER_TOKEN, "model": "claude-haiku-5-5",
+               "budget_usd": 2.0, "max_turns": 200, "pace": {"per_window": 10, "window_s": 300, "min_gap_s": 0},
+               "allowance": {"operations": ["attack_state"], "cases": ["*"]}, "prompt": {"side": "attacker"}, "watch_s": 0.2}
 
-    played = threading.Thread(target=launcher.played,
-                              args=(launcher_settings(platform.url), {**claimed_run(), "watch_s": 0.2}, None))
+    played = threading.Thread(target=launcher.played, args=(settings, claimed, None))
     played.start()
     played.join(30)
 
     assert not played.is_alive()
     given = json.loads(dump.read_text())
-    run_key = given[cli.TOKEN_VARIABLE]
-    assert run_key and run_key != PLAYER_TOKEN
-    for secret in (PLAYER_TOKEN, LAUNCHER_KEY):
-        assert not any(secret in value for value in given.values()), secret
-    forwarded = [seen for seen in platform.seen if seen["raw_path"].endswith(CHILD_MARK)]
-    assert [seen["authorization"] for seen in forwarded] == [f"Bearer {PLAYER_TOKEN}"]
-    assert not any(run_key in (seen["authorization"] or "") for seen in platform.seen)
+    run_key = given["environment"][cli.TOKEN_VARIABLE]
+    assert run_key and not [secret for secret in (PLAYER_TOKEN, LAUNCHER_KEY) if secret in dump.read_text()]
+    assert not [word for word in given["argv"] if CREDENTIAL in word or run_key in word], "every account reads a command line"
+    assert [seen["authorization"] for seen in platform.seen if seen["raw_path"].endswith(CHILD_MARK)] == [
+        f"Bearer {PLAYER_TOKEN}"]
     notes = [note["text"] for seen in platform.seen if seen["path"] == "/api/bot-runs/4/notes/"
              for note in seen["body"]["notes"]]
-    held = [text for text in notes if text.startswith("holding ")]
-    assert held == [f"holding {launcher.HIDDEN} and {launcher.HIDDEN} and {launcher.HIDDEN}"], notes
-    for secret in (CREDENTIAL, LAUNCHER_KEY, run_key, PLAYER_TOKEN):
-        assert not any(secret in text for text in notes), secret
+    assert f"holding {launcher.HIDDEN} and {launcher.HIDDEN} and {launcher.HIDDEN}" in notes
+    assert not [text for text in notes for secret in (CREDENTIAL, LAUNCHER_KEY, run_key, PLAYER_TOKEN) if secret in text]

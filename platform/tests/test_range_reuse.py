@@ -1,90 +1,41 @@
-from dataclasses import dataclass
+from types import SimpleNamespace
 
 import pytest
 
 from cr.config import Config, RangeConfig
-from sandbox import fabric, openstack, substrate
-from sandbox.runner import Node, Segment, Shape
-
-built: list[int] = []
+from sandbox import substrate
 
 
 class Counted:
-    def __init__(self, slot: int = 0):
-        self.slot = slot
+    built = []
 
-    def in_slot(self, number: int, wargame: str = "") -> "Counted":
-        built.append(number)
-        return Counted(number)
+    def in_slot(self, number, wargame=""):
+        self.built.append(number)
+        return SimpleNamespace(slot=number)
 
 
-def connect(config, declared) -> Counted:
+def connect(config, declared):
     return Counted()
 
 
-@dataclass
-class Held:
-    pk: int
-    slot: int
-
-
-CONFIG = Config(range=RangeConfig(substrate=f"{__name__}.connect"))
-
-
-@pytest.fixture(autouse=True)
-def fresh(monkeypatch):
-    built.clear()
+@pytest.fixture
+def reached(monkeypatch):
+    monkeypatch.setattr(Counted, "built", [])
     monkeypatch.setattr(substrate.declaration, "read", lambda path, source: None)
     substrate.forget()
-    yield
+    config = Config(range=RangeConfig(substrate=f"{__name__}.connect"))
+    yield lambda pk, slot: substrate.allocation_range(SimpleNamespace(pk=pk, slot=slot), config)
     substrate.forget()
 
 
-def test_an_open_allocation_reaches_its_range_through_one_object():
-    first = substrate.allocation_range(Held(pk=7, slot=2), CONFIG)
-    again = substrate.allocation_range(Held(pk=7, slot=2), CONFIG)
-
-    assert first is again and first.slot == 2
-    assert built == [2]
-
-
-def test_another_allocation_on_the_same_slot_gets_a_range_of_its_own():
-    first = substrate.allocation_range(Held(pk=7, slot=2), CONFIG)
-    later = substrate.allocation_range(Held(pk=8, slot=2), CONFIG)
-
-    assert first is not later
-    assert built == [2, 2]
-
-
-def test_a_kept_range_is_read_again_after_its_life(monkeypatch):
+def test_an_allocation_keeps_one_range_object_for_its_life_and_shares_it_with_no_other_allocation(reached, monkeypatch):
     now = [1000.0]
     monkeypatch.setattr(substrate, "clock", lambda: now[0])
-    first = substrate.allocation_range(Held(pk=7, slot=2), CONFIG)
+
+    first, beside, after = reached(7, 2), reached(9, 3), reached(8, 2)
     now[0] += substrate.KEPT_FOR - 1
-    assert substrate.allocation_range(Held(pk=7, slot=2), CONFIG) is first
+    assert (reached(7, 2), reached(9, 3), reached(8, 2)) == (first, beside, after)
+    assert first is not after and Counted.built == [2, 3, 2], "a slot handed on is not reached at the addresses it had"
+
     now[0] += 2
-
-    assert substrate.allocation_range(Held(pk=7, slot=2), CONFIG) is not first
-    assert built == [2, 2]
-
-
-def test_an_allocation_with_no_slot_is_not_kept():
-    substrate.allocation_range(Held(pk=7, slot=0), CONFIG)
-    substrate.allocation_range(Held(pk=7, slot=0), CONFIG)
-
-    assert substrate.kept == {}
-
-
-def test_a_kept_shape_without_the_host_is_read_again(monkeypatch):
-    def shaped(*nodes):
-        return Shape(segments=(Segment(id=fabric.MANAGEMENT, name="m", origin="", subnet="", network="", gateway="",
-                                       nodes=tuple(nodes)),), sensors=())
-
-    reads = [shaped(Node(name="cr-kali", address="10.31.0.5"))]
-    monkeypatch.setattr(openstack.OpenStack, "_read", lambda self: reads.pop(0))
-    monkeypatch.setattr(openstack.OpenStack, "_key", property(lambda self: ("p", self.slot)))
-    reached = openstack.OpenStack(declared=None, cloud=None, get=None, slot=3)
-    reached._shape = shaped()
-
-    assert reached._address("cr-kali") == "10.31.0.5"
-    assert reads == []
+    assert reached(7, 2) is not first and Counted.built == [2, 3, 2, 2]

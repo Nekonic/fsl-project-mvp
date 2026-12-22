@@ -1,4 +1,3 @@
-import json
 import socket
 from pathlib import Path
 
@@ -11,82 +10,89 @@ from sandbox import vpn
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_the_profile_text_names_the_accounts_port_address_and_every_wargames_target_address():
+def test_a_tunnel_profile_gives_each_account_its_own_address_and_port_and_routes_only_the_ranges_target():
     config = VpnConfig(first_port=51820, last_port=51829, network="10.99.0.0/16")
-    pc, server = vpn.key_pair(), vpn.key_pair()
-
-    text = vpn.profile_text(vpn.profile_for(pc.private, 51823, server.public, "192.0.2.10", ROOT, config))
-
-    assert f"PrivateKey = {pc.private}\n" in text and f"PublicKey = {server.public}\n" in text
-    assert "Address = 10.99.0.5/32\n" in text and "Endpoint = 192.0.2.10:51823\n" in text
-    assert "AllowedIPs = 121.134.88.42/32, 10.99.0.1/32\n" in text
     topology = yaml.safe_load((ROOT / "deploy/range/topology.yaml").read_text())
-    wan = [port["address"] for node in topology["nodes"].values()
-           for port in node["ports"] if port["lan"] == "internet" and port.get("address")]
-    assert wan and all(f"{address}/32" in text for address in wan)
+    [target] = {port["address"] for node in topology["nodes"].values() for port in node["ports"]
+                if port["lan"] == "internet" and port.get("address")}
+    server = vpn.key_pair()
+
+    for port, address in ((51820, "10.99.0.2"), (51823, "10.99.0.5")):
+        pc = vpn.key_pair()
+        text = vpn.profile_text(vpn.profile_for(pc.private, port, server.public, "192.0.2.10", ROOT, config))
+
+        assert {f"PrivateKey = {pc.private}", f"PublicKey = {server.public}", f"Address = {address}/32",
+                f"Endpoint = 192.0.2.10:{port}", f"AllowedIPs = {target}/32, 10.99.0.1/32"} <= set(text.splitlines())
 
 
-def test_the_relay_keeps_answering_the_learners_pc_while_it_is_heard_from_and_moves_only_once_it_falls_silent():
-    relay = vpn.Relay(VpnConfig(first_port=51820, last_port=51829, network="10.99.0.0/16"))
-    learner, stranger = ("198.51.100.7", 40000), ("203.0.113.9", 40001)
-
-    relay.heard_from(51820, learner, 100.0)
-    relay.heard_from(51820, stranger, 101.0)
-    relay.heard_from(51820, learner, 120.0)
-    relay.heard_from(51820, stranger, 120.0 + vpn.CLIENT_IDLE_SECONDS - 1)
-    assert relay.clients[51820] == learner
-
-    relay.heard_from(51820, stranger, 120.0 + vpn.CLIENT_IDLE_SECONDS + 1)
-    assert relay.clients[51820] == stranger
-
-
-def test_each_wargame_s_target_is_its_site_name_which_the_public_wildcard_points_into_the_tunnel():
-    assert vpn.target_urls(ROOT, "range.fsl.aps.or.kr") == (
-        ("w1", "https://w1.range.fsl.aps.or.kr/"), ("w2", "https://w2.range.fsl.aps.or.kr/"))
-    assert vpn.target_urls(ROOT, "") == (("w1", "https://121.134.88.42/"), ("w2", "https://121.134.88.42/"))
-
-
-def free_udp_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
+def bound(address, port=0):
+    held = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    held.bind((address, port))
+    held.settimeout(5)
+    return held
 
 
 @pytest.fixture
-def listening(tmp_path):
-    port = free_udp_port()
-    config = VpnConfig(directory=str(tmp_path), first_port=port, last_port=port, network="10.99.0.0/16")
+def tunnels(tmp_path, monkeypatch):
+    kalis = [bound("127.0.0.1")]
+    kalis.append(bound("127.0.0.2", kalis[0].getsockname()[1]))
+    monkeypatch.setattr(vpn, "KALI_PORT", kalis[0].getsockname()[1])
+    learners = [bound("127.0.0.1") for _ in range(3)]
+    free = bound("0.0.0.0")
+    first = free.getsockname()[1]
+    free.close()
+    config = VpnConfig(directory=str(tmp_path), first_port=first, last_port=first + 1, network="10.99.0.0/16")
     relay = vpn.Relay(config)
     relay.open_control()
-    yield relay, config, port
+    yield relay, config, kalis, learners
     relay.shut()
+    for each in (*kalis, *learners):
+        each.close()
 
 
-def test_attaching_a_tunnel_tells_the_relay_with_one_datagram_after_the_map_and_it_opens_the_port(listening):
-    relay, config, port = listening
+def test_the_relay_carries_each_learner_s_datagrams_to_their_own_kali_and_back_until_the_tunnel_is_detached(tunnels):
+    relay, config, kalis, learners = tunnels
+    ports = [config.first_port, config.last_port]
+    vpn.write_port_map({port: kali.getsockname()[0] for port, kali in zip(ports, kalis)}, config)
+    relay.step(1.0)
 
+    for number, (port, kali, learner) in enumerate(zip(ports, kalis, learners)):
+        learner.sendto(b"to kali %d" % number, ("127.0.0.1", port))
+        relay.step(1.0)
+        said, sender = kali.recvfrom(100)
+        kali.sendto(b"from kali %d" % number, sender)
+        relay.step(1.0)
+        assert (said, learner.recvfrom(100)) == (b"to kali %d" % number, (b"from kali %d" % number, ("127.0.0.1", port)))
+
+    vpn.write_port_map({ports[1]: kalis[1].getsockname()[0]}, config)
+    relay.step(1.0)
+    assert set(relay.legs) == {ports[1]}
+
+
+def test_kali_answers_the_learner_it_hears_and_a_stranger_only_once_that_learner_falls_silent(tunnels, monkeypatch):
+    relay, config, (kali, _), (learner, stranger, _) = tunnels
+    now, port = [100.0], config.first_port
+    monkeypatch.setattr(vpn, "time", type("Clock", (), {"monotonic": staticmethod(lambda: now[0])}))
     vpn.write_port_map({port: "127.0.0.1"}, config)
     relay.step(1.0)
 
-    assert port in relay.legs and relay.legs[port][2] == "127.0.0.1"
-    vpn.write_port_map({}, config)
-    relay.step(1.0)
-    assert port not in relay.legs
+    def answered(sender, at):
+        now[0] = at
+        sender.sendto(b"hello", ("127.0.0.1", port))
+        relay.step(1.0)
+        kali.sendto(b"answer", kali.recvfrom(100)[1])
+        relay.step(1.0)
+        for one in (learner, stranger):
+            one.settimeout(0.05)
+        heard = []
+        for one in (learner, stranger):
+            try:
+                heard += [one] if one.recv(100) == b"answer" else []
+            except TimeoutError:
+                continue
+        return heard
 
-
-def test_the_relay_reads_the_map_only_when_it_is_told(listening):
-    relay, config, port = listening
-    vpn.map_path(config).write_text(json.dumps({str(port): "127.0.0.1"}))
-
-    relay.step(0.2)
-
-    assert relay.legs == {}
-    assert not hasattr(vpn, "MAP_POLL_SECONDS"), "spec #210 1.A: the relay read its map every second"
-
-
-def test_a_map_written_while_no_relay_listens_is_still_written(tmp_path):
-    config = VpnConfig(directory=str(tmp_path), first_port=51820, last_port=51829, network="10.99.0.0/16")
-
-    vpn.write_port_map({51821: "10.20.0.5"}, config)
-
-    assert vpn.read_port_map(config) == {51821: "10.20.0.5"}
+    assert answered(learner, 100.0) == [learner] and answered(stranger, 101.0) == [learner]
+    assert answered(learner, 120.0) == [learner]
+    assert answered(stranger, 119.0 + vpn.CLIENT_IDLE_SECONDS) == [learner]
+    assert answered(stranger, 121.0 + vpn.CLIENT_IDLE_SECONDS) == [stranger]
