@@ -33,8 +33,8 @@ function stored(id: string): Stored {
 }
 
 function line(id: string): Line {
-  const { document: _document, ...rest } = stored(id);
-  return { ...rest, deleted: null, waf_files: WAF_FILES };
+  const { document, ...rest } = stored(id);
+  return { ...rest, deleted: null, waf_files: WAF_FILES, ids_rules: String(document?.ids_rules ?? "") };
 }
 
 const ANOMALY = "Inbound Anomaly Score Exceeded (Total Score: 5)";
@@ -108,6 +108,7 @@ const BENIGN_ANSWER: TryAnswer = {
 export const fixtures = [
   reply("get", "/api/staff/wargames/", [line("w1"), line("w2")]),
   reply("get", "/api/staff/wargames/", [line("w1"), { ...line("w2"), revision: 2, version: { number: 2, saved: SAVED, author: "admin", check_state: "failed", check_result: null } }], { variant: "check-failed" }),
+  reply("get", "/api/staff/wargames/", [line("w1"), { ...line("w2"), passed_version: null, version: { number: 1, saved: SAVED, author: "admin", check_state: "unchecked", check_result: null } }], { variant: "wargame-unchecked" }),
   reply("get", "/api/staff/images/", images),
   reply("get", "/api/staff/wargames/{wargame_id}/", ({ params }) => stored(params.wargame_id ?? "w1")),
   reply("put", "/api/staff/wargames/{wargame_id}/", ({ params, body }) => ({ ...stored(params.wargame_id ?? "w1"), ...(body?.wargame ?? {}), document: body?.document ?? null, revision: 2 })),

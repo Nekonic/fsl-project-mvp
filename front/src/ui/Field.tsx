@@ -95,17 +95,6 @@ export function Checkbox({ checked, onChecked, label, disabled }: CheckboxProps)
   );
 }
 
-export interface SwitchProps {
-  checked: boolean;
-  onChecked: (checked: boolean) => void;
-  label: string;
-  disabled?: boolean;
-}
-
-export function Switch({ checked, onChecked, label, disabled }: SwitchProps) {
-  return <button type="button" class="switch" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChecked(!checked)} />;
-}
-
 export interface ChoicesProps {
   name: string;
   value: string;

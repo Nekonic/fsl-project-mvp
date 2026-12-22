@@ -20,14 +20,16 @@ export function EditorCard({ children }: { children: ComponentChildren }) {
 
 export interface EditorHeadProps {
   title: ComponentChildren;
+  state?: ComponentChildren;
   actions?: ComponentChildren;
 }
 
-export function EditorHead({ title, actions }: EditorHeadProps) {
+export function EditorHead({ title, state, actions }: EditorHeadProps) {
   return (
     <div class="editor-head">
       <div class="editor-head-text">
         <h2 class="editor-heading">{title}</h2>
+        {state}
       </div>
       {actions && <div class="editor-actions">{actions}</div>}
     </div>
@@ -59,8 +61,20 @@ export function EditorStrip({ tone = "plain", title, action, children }: EditorS
   );
 }
 
-export function EditorSection({ ruled, children }: { ruled?: boolean; children: ComponentChildren }) {
-  return <div class={cx("editor-section", ruled && "is-ruled")}>{children}</div>;
+export interface EditorSectionProps {
+  ruled?: boolean;
+  title?: ComponentChildren;
+  action?: ComponentChildren;
+  children: ComponentChildren;
+}
+
+export function EditorSection({ ruled, title, action, children }: EditorSectionProps) {
+  return (
+    <div class={cx("editor-section", ruled && "is-ruled")}>
+      {title && <div class="editor-section-head"><h3 class="editor-section-title">{title}</h3>{action}</div>}
+      {children}
+    </div>
+  );
 }
 
 export interface TabItem {
@@ -175,23 +189,6 @@ export function PickList({ groups, actions, beside }: { groups: PickGroup[]; act
 
 export function WithUnit({ unit, children }: { unit: ComponentChildren; children: ComponentChildren }) {
   return <span class="with-unit">{children}<span>{unit}</span></span>;
-}
-
-export interface PublishRowProps {
-  ruled?: boolean;
-  children: ComponentChildren;
-  end?: ComponentChildren;
-  note?: ComponentChildren;
-}
-
-export function PublishRow({ ruled, children, end, note }: PublishRowProps) {
-  return (
-    <div class={cx("publish-row", ruled && "is-ruled")}>
-      {children}
-      {end && <span class="publish-end">{end}</span>}
-      {note && <p class="publish-note field-error">{note}</p>}
-    </div>
-  );
 }
 
 export interface FilePickProps {

@@ -232,10 +232,6 @@ img, svg, iframe, canvas { display: block; vertical-align: middle; }
 textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: vertical; }
 .check { display: inline-flex; align-items: center; gap: 8px; min-height: var(--control-height); font-size: var(--text-md); color: var(--text); }
 .check input { width: 15px; height: 15px; accent-color: var(--nav); }
-.switch { position: relative; display: inline-flex; width: 36px; height: 20px; border-radius: var(--radius-pill); background: var(--border-strong); flex-shrink: 0; }
-.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: var(--radius-pill); background: var(--panel); box-shadow: var(--shadow-card); }
-.switch[aria-checked="true"] { background: var(--success); }
-.switch[aria-checked="true"]::after { left: 18px; }
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 8px; }
 .choice { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--panel); cursor: pointer; font-size: var(--text-md); color: var(--text); font-weight: 600; }
 .choice:has(input:checked) { border-color: var(--nav); box-shadow: inset 3px 0 0 var(--lime); }
@@ -408,7 +404,7 @@ td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; al
 
 .editor-card { min-width: 0; }
 .editor-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--border); }
-.editor-head-text { min-width: 0; flex: 1 1 280px; }
+.editor-head-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; flex: 1 1 280px; }
 .editor-heading { font-size: var(--text-2xl); font-weight: 700; color: var(--text); line-height: 1.25; margin-top: 4px; }
 .editor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .editor-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 12px 20px; border-bottom: 1px solid var(--border); font-size: var(--text-md); }
@@ -419,6 +415,8 @@ td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; al
 .editor-strip-title { font-weight: 600; color: var(--text); margin-bottom: 4px; }
 .editor-section { display: flex; flex-direction: column; gap: 24px; padding: 20px; }
 .editor-section.is-ruled { border-bottom: 1px solid var(--border); }
+.editor-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.editor-section-title { font-size: var(--text-base); font-weight: 700; color: var(--text); }
 .tabs { display: flex; flex-wrap: wrap; gap: 0 4px; padding: 0 12px; }
 .tab { display: inline-flex; align-items: center; gap: 6px; padding: 12px 10px 10px; border-bottom: 3px solid transparent; font-weight: 600; font-size: var(--text-base); color: var(--text); }
 .tab:hover { border-bottom-color: var(--border-strong); }
@@ -461,13 +459,6 @@ td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; al
 .check-alerts li { display: flex; flex-wrap: wrap; column-gap: 8px; }
 .check-alert-name { white-space: nowrap; font-weight: 600; }
 .check-alert-signature, .check-raw { font-family: var(--font-mono); overflow-wrap: break-word; }
-
-.publish-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.publish-row.is-ruled { padding-top: 16px; border-top: 1px solid var(--border); }
-.publish-row .publish-end { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
-.publish-row .publish-note { flex-basis: 100%; }
-
-
 
 .with-unit { display: flex; align-items: center; gap: 8px; }
 .with-unit .input { flex: 1; min-width: 0; }

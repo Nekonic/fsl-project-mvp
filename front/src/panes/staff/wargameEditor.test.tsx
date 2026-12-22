@@ -566,17 +566,41 @@ describe("wargame list", () => {
 describe("the problem editor of a wargame", () => {
   const PROBLEM = { problem: { id: 12, revision: 1, wargame: "w1", side: "defence", title: "Round", summary: "", body: "", published: false }, round: { time_limit_s: 900, bot_steps: ["1"], missions: null }, start_posture: null };
 
-  it("makes a problem of the wargame it is opened under, with no wargame to pick, and shows the server's refusal when no version passed", async () => {
-    const sent = serve((method, url) => (method === "POST" && url === "/api/staff/problems/"
-      ? json({ errors: [{ path: "problem.wargame", code: "wargame_not_checked" }] }, 409) : undefined));
-    const page = render(<ProblemEditor wargameId="w2" problemId={null} onSaved={() => undefined} onDeleted={() => undefined} />);
+  it("saves a draft of the wargame it is opened under before any version passed, and refuses to publish it by naming the wargame and its check", async () => {
+    const saved = vi.fn();
+    const sent = serve((method, url, body) => {
+      if (method !== "POST" || url !== "/api/staff/problems/") return undefined;
+      const { problem } = body as { problem: { published: boolean } };
+      return problem.published ? json({ errors: [{ path: "problem.wargame", code: "wargame_not_checked", params: { choices: ["w1"] } }] }, 400)
+        : json({ ...(body as object), problem: { ...problem, id: 40, revision: 1 } }, 201);
+    });
+    const page = render(<ProblemEditor wargameId="w2" problemId={null} onSaved={saved} onDeleted={() => undefined} />);
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.problem.new_title")));
     expect([...page.container.querySelectorAll(".field-label")].map((label) => label.textContent)).not.toContain(t("col.wargame"));
-    expect(sent.some((one) => one.url.startsWith("/api/staff/wargames/"))).toBe(false);
     fireEvent.input(labelled(page.container, t("staff.problem.title")), { target: { value: "New round" } });
+    fireEvent.click(buttonsNamed(page.container, t("staff.publish"))[0]!);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.problem.wargame_not_checked", { wargame: "w2 Second wargame" })));
+    const check = [...page.container.querySelectorAll("a")].find((link) => link.textContent === t("staff.problem.open_check"));
+    expect(check?.getAttribute("href")).toBe("/staff/wargames/w2?tab=check&problem=new");
+    expect(page.container.textContent).not.toContain(t("staff.save_errors_title"));
+    expect(saved).not.toHaveBeenCalled();
     fireEvent.click(buttonsNamed(page.container, t("staff.save"))[0]!);
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("error.wargame_not_checked")));
-    expect((sent.find((one) => one.method === "POST" && one.url === "/api/staff/problems/")!.body as { problem: { wargame: string } }).problem.wargame).toBe("w2");
+    await vi.waitFor(() => expect(saved).toHaveBeenCalledWith(40));
+    const asked = sent.filter((one) => one.method === "POST" && one.url === "/api/staff/problems/").map((one) => (one.body as { problem: { wargame: string; published: boolean } }).problem);
+    expect(asked.map((one) => [one.wargame, one.published])).toEqual([["w2", true], ["w2", false]]);
+  });
+
+  it("says why a saved draft cannot be played before a version of its wargame passed, and where the check is", async () => {
+    serve((method, url) => {
+      if (url.startsWith("/api/staff/problems/12/")) return json({ ...PROBLEM, problem: { ...PROBLEM.problem, wargame: "w2" } });
+      if (url === "/api/allocations/" && method === "POST") return json({ errors: [{ path: "wargame", code: "wargame_not_checked" }] }, 400);
+      return undefined;
+    });
+    const page = render(<ProblemEditor wargameId="w2" problemId={12} onSaved={() => undefined} onDeleted={() => undefined} />);
+    await vi.waitFor(() => expect(buttonsNamed(page.container, t("staff.problem.try_it"))).toHaveLength(1));
+    fireEvent.click(buttonsNamed(page.container, t("staff.problem.try_it"))[0]!);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.problem.wargame_not_checked", { wargame: "w2 Second wargame" })));
+    expect([...page.container.querySelectorAll("a")].some((link) => link.getAttribute("href") === "/staff/wargames/w2?tab=check&problem=12")).toBe(true);
   });
 
   it("says a problem of another wargame is not there, so no save files it under the wrong one", async () => {

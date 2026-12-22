@@ -3,10 +3,11 @@ import { api, ApiError, openAllocation } from "../../api/client";
 import { to } from "../../links";
 import { useAction, useResource } from "../../api/hooks";
 import { errorLine, errorText, t, tFor, type ShownError } from "../../strings";
-import { Button, Checkbox, ErrorList, ErrorNotice, Field, FieldNote, FormGrid, Input, Loading, Stack, Switch, Text, TextArea, type Option, Chips, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, PublishRow, WithUnit } from "../../ui";
+import { Button, Checkbox, ErrorList, ErrorNotice, Field, FieldNote, FormGrid, Input, Loading, Stack, Text, TextArea, type Option, Chips, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, WithUnit } from "../../ui";
 import { navigate, useLeaveGuard } from "../../router";
 import { MissionsEditor } from "./MissionsEditor";
-import { blankDraft, botStepLabel, built, downloadJson, draftOf, fieldName, minutesOf, seatsAttack, secondsOf, SIDES, textUnder, type Draft, type ProblemSide } from "./document";
+import { StartPosture } from "./StartPosture";
+import { blankDraft, botStepLabel, built, downloadJson, draftOf, fieldName, minutesOf, sameDraft, seatsAttack, secondsOf, SIDES, textUnder, type Draft, type ProblemSide } from "./document";
 import { NEW, wargamePlace } from "./wargamePlace";
 
 export interface ProblemEditorProps {
@@ -17,15 +18,18 @@ export interface ProblemEditorProps {
 }
 
 const SIDE_OPTIONS: Option[] = SIDES.map((side) => ({ value: side, label: side === "both" ? t("staff.problem.seat_both") : tFor("side", side) }));
-const HELD_APART = ["stale_revision", "in_use"];
+const NOT_CHECKED = "wargame_not_checked";
+const HELD_APART = ["stale_revision", "in_use", NOT_CHECKED];
 
 export function ProblemEditor({ wargameId, problemId, onSaved, onDeleted }: ProblemEditorProps) {
   const stored = useResource("/api/staff/problems/{problem_id}/", problemId ? { params: { problem_id: problemId } } : null);
+  const wargames = useResource("/api/staff/wargames/", {});
   const steps = useResource("/api/bot-steps/", {});
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [baseline, setBaseline] = useState<string | null>(null);
+  const [baseline, setBaseline] = useState<Draft | null>(null);
   const [errors, setErrors] = useState<ShownError[]>([]);
   const [saved, setSaved] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [exportError, setExportError] = useState<ApiError | undefined>(undefined);
   const create = useAction("post", "/api/staff/problems/");
@@ -40,7 +44,7 @@ export function ProblemEditor({ wargameId, problemId, onSaved, onDeleted }: Prob
     if (!stored.data) return;
     const loaded = draftOf(stored.data);
     setDraft(loaded);
-    setBaseline(JSON.stringify(loaded));
+    setBaseline(loaded);
   }, [stored.data]);
   useEffect(() => {
     if (!saveError) return;
@@ -50,9 +54,9 @@ export function ProblemEditor({ wargameId, problemId, onSaved, onDeleted }: Prob
     if (problemId !== null || draft !== null || !steps.data) return;
     const blank = blankDraft(wargameId, steps.data.map((step) => step.id));
     setDraft(blank);
-    setBaseline(JSON.stringify(blank));
+    setBaseline(blank);
   }, [problemId, draft, wargameId, steps.data]);
-  const unsaved = draft !== null && baseline !== null && JSON.stringify(draft) !== baseline;
+  const unsaved = draft !== null && baseline !== null && !sameDraft(draft, baseline);
   const release = useLeaveGuard(unsaved ? t("staff.unsaved") : null, (place) => {
     const at = wargamePlace(place);
     return at.wargame === wargameId && at.problem === (problemId ?? NEW);
@@ -71,8 +75,11 @@ export function ProblemEditor({ wargameId, problemId, onSaved, onDeleted }: Prob
   const changeProblem = (patch: Partial<Draft["problem"]>) => change({ problem: { ...draft.problem, ...patch } });
   const stale = update.error?.errors.some((error) => error.code === "stale_revision") ? update.error : undefined;
 
-  const runSave = async () => {
-    const body = built(draft);
+  const runSave = async (published: boolean) => {
+    const asked = { ...draft, problem: { ...draft.problem, published } };
+    const body = built(asked);
+    setPublishing(published !== draft.problem.published);
+    setSaved(false);
     const said = problemId && revision !== undefined
       ? await update.run({ params: { problem_id: problemId }, body: { ...body, base_revision: revision } })
       : await create.run({ body });
@@ -80,7 +87,7 @@ export function ProblemEditor({ wargameId, problemId, onSaved, onDeleted }: Prob
     setErrors([]);
     setSaved(true);
     release();
-    setBaseline(JSON.stringify(draft));
+    setBaseline(asked);
     if (problemId) stored.setData(said);
     onSaved(said.problem.id);
   };
@@ -137,29 +144,32 @@ export function ProblemEditor({ wargameId, problemId, onSaved, onDeleted }: Prob
   });
   const bad = (path: string) => Boolean(textUnder(errors, path));
 
-  const publish = (
-    <PublishRow ruled
-      end={problemId && (confirming
-        ? <>
-          <Button small tone="danger" busy={deleting} onClick={() => void runDelete()}>{t("staff.delete_confirm")}</Button>
-          <Button small onClick={() => setConfirming(false)}>{t("common.cancel")}</Button>
-        </>
-        : <Button small busy={deleting} onClick={() => setConfirming(true)}>{t("staff.delete")}</Button>)}
-      note={deleteError ? errorText(deleteError) : undefined}>
-      <Switch checked={draft.problem.published} onChecked={(published) => changeProblem({ published })} label={t("staff.publish")} />
-      <Text strong small>{draft.problem.published ? t("staff.published") : t("staff.unpublished")}</Text>
-    </PublishRow>
-  );
+  const { published } = draft.problem;
+  const wargame = wargames.data?.find((one) => one.id === wargameId);
+  const refusedUnchecked = [saveError, playError].some((error) => error?.has(NOT_CHECKED)) && !wargame?.passed_version;
+  const saving = create.busy || update.busy;
+  const ownPosture = () => {
+    const edited = baseline !== null && !sameDraft({ ...baseline, start_posture: draft.start_posture }, baseline);
+    if (!edited || window.confirm(t("staff.unsaved"))) change({ start_posture: null });
+  };
 
   return (
     <Stack gap="lg">
       <EditorCard>
         <EditorHead
           title={draft.problem.title || t("staff.problem.new_title")}
+          state={problemId && !published && <Text tone="warn">{t("staff.unpublished")}</Text>}
           actions={<>
             {problemId && <Button busy={playing} disabled={unsaved} onClick={() => void runPlay()}>{t("staff.problem.try_it")}</Button>}
             {problemId && <Button onClick={() => void runExport()}>{t("staff.export")}</Button>}
-            <Button tone="primary" busy={create.busy || update.busy} disabled={problemId !== null && !unsaved} onClick={() => void runSave()}>{t("staff.save")}</Button>
+            {problemId && (confirming
+              ? <>
+                <Button tone="danger" busy={deleting} onClick={() => void runDelete()}>{t("staff.delete_confirm")}</Button>
+                <Button onClick={() => setConfirming(false)}>{t("common.cancel")}</Button>
+              </>
+              : <Button busy={deleting} onClick={() => setConfirming(true)}>{t("staff.delete")}</Button>)}
+            <Button busy={saving && publishing} disabled={saving} onClick={() => void runSave(!published)}>{published ? t("staff.unpublish") : t("staff.publish")}</Button>
+            <Button tone="primary" busy={saving && !publishing} disabled={saving || (problemId !== null && !unsaved)} onClick={() => void runSave(published)}>{t("staff.save")}</Button>
           </>} />
 
         {stale && (
@@ -169,7 +179,12 @@ export function ProblemEditor({ wargameId, problemId, onSaved, onDeleted }: Prob
           </EditorStrip>
         )}
         {exportError && <EditorStrip tone="danger" title={errorText(exportError)} />}
-        {playError && <EditorStrip tone="danger" title={errorText(playError)} />}
+        {deleteError && <EditorStrip tone="danger" title={errorText(deleteError)} />}
+        {playError && !playError.has(NOT_CHECKED) && <EditorStrip tone="danger" title={errorText(playError)} />}
+        {refusedUnchecked && (
+          <EditorStrip tone="danger" title={t("staff.problem.wargame_not_checked", { wargame: `${wargameId} ${wargame?.name ?? ""}`.trim() })}
+            action={<Button small href={to.staffWargame(wargameId, { tab: "check", problem: problemId ?? NEW })}>{t("staff.problem.open_check")}</Button>} />
+        )}
         {pathed.length > 0 && (
           <EditorStrip title={t("staff.save_errors_title")}>
             <ErrorList items={pathed} />
@@ -205,19 +220,22 @@ export function ProblemEditor({ wargameId, problemId, onSaved, onDeleted }: Prob
               <TextArea rows={3} value={draft.problem.summary} bad={bad("problem.summary")} onValue={(summary) => changeProblem({ summary })} />
             </Field>
             <Field wide label={t("staff.problem.body")} error={textUnder(errors, "problem.body")}>
-              <TextArea rows={24} value={draft.problem.body} bad={bad("problem.body")} onValue={(body) => changeProblem({ body })} />
+              <TextArea rows={10} value={draft.problem.body} bad={bad("problem.body")} onValue={(body) => changeProblem({ body })} />
             </Field>
           </FormGrid>
         </EditorSection>
 
-        <EditorSection>
-          {seatsAttack(draft.problem.side) && (
+        <StartPosture posture={draft.start_posture} wargame={wargame} unread={wargames.error} errors={errors} ruled={seatsAttack(draft.problem.side)}
+          onEdit={() => change({ start_posture: { suricata_rules: null, waf_files: {} } })}
+          onPosture={(start_posture) => change({ start_posture })} onOwn={ownPosture} />
+
+        {seatsAttack(draft.problem.side) && (
+          <EditorSection>
             <FormGrid>
               <MissionsEditor missions={draft.round.missions ?? []} errors={errors} onMissions={(missions) => changeRound({ missions })} />
             </FormGrid>
-          )}
-          {publish}
-        </EditorSection>
+          </EditorSection>
+        )}
       </EditorCard>
     </Stack>
   );

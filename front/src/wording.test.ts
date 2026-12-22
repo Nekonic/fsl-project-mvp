@@ -343,7 +343,7 @@ const BUTTON_KEYS = [
   "home.range_held.go", "records.open", "records.page_previous", "records.page_next", "result.next_round", "round.forfeit", "round.forfeit_confirm", "round.see_result",
   "signup.submit", "signup.to_login", "site.reload",
   "staff.delete", "staff.delete_confirm", "staff.export", "staff.import", "staff.problems.new",
-  "staff.remove", "users.reset", "users.reset_confirm", "staff.save", "staff.ready.apply",
+  "staff.remove", "staff.publish", "staff.unpublish", "staff.problem.start_posture_edit", "staff.problem.start_posture_own", "staff.problem.open_check", "users.reset", "users.reset_confirm", "staff.save", "staff.ready.apply",
   "staff.wargames.new", "staff.wargame.objective_add", "staff.wargame.request_add", "staff.wargame.try", "staff.wargame.pick", "staff.wargame.check",
   "staff.wargame.range_open", "staff.wargame.range_close", "staff.wargame.range_reopen", "staff.problem.try_it",
   "terminal.retry", "terminal.switch.waf", "terminal.switch.ids",

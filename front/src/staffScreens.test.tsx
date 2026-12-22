@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { cleanup, render } from "@testing-library/preact";
+import { cleanup, fireEvent, render } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionContext } from "./api/hooks";
 import { Range } from "./pages/staff/Range";
@@ -57,7 +57,7 @@ function json(body: unknown, status = 200): Response {
   return new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
-const LISTED = [{ id: "w2", ...W2.wargame, site: "w2.range.example.org", revision: 3, passed_version: 3, deleted: null, waf_files: [],
+const LISTED = [{ id: "w2", ...W2.wargame, site: "w2.range.example.org", revision: 3, passed_version: 3, deleted: null, waf_files: ["/etc/nginx/defence/http.conf"], ids_rules: W2.document.ids_rules,
   version: { number: 3, saved: SAVED, author: "admin", check_state: "passed", check_result: null } }];
 
 function serveWargame(failing: boolean, shape: Shape = "split") {
@@ -142,7 +142,7 @@ function primariesPerCard(root: Element): string[] {
 }
 
 function rowsOnlyForOneButton(root: Element): string[] {
-  return [...root.querySelectorAll(".publish-row")].filter((row) => row.children.length > 0 && [...row.children].every((child) => child.matches(".publish-end, .publish-note")))
+  return [...root.querySelectorAll(".editor-section")].filter((row) => row.children.length > 0 && [...row.children].every((child) => child.matches(".btn")))
     .map((row) => `a ruled row that only carries ${row.textContent}`);
 }
 
@@ -229,7 +229,10 @@ describe("staff screens as rendered", () => {
       return json([]);
     }));
     const page = render(<ProblemEditor wargameId="w2" problemId={12} onSaved={() => undefined} onDeleted={() => undefined} />);
-    await vi.waitFor(() => expect(page.container.querySelector("input")).not.toBeNull());
+    await vi.waitFor(() => expect(page.container.querySelector("pre.code")).not.toBeNull());
+    expect(findings(page.container)).toEqual([]);
+    fireEvent.click([...page.container.querySelectorAll("button")].find((button) => button.textContent === t("staff.problem.start_posture_edit"))!);
+    expect(page.container.querySelectorAll(".editor-text")).toHaveLength(2);
     expect(findings(page.container)).toEqual([]);
   });
 

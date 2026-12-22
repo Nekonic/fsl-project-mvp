@@ -34,6 +34,7 @@ function listed() {
 }
 
 const LEFT_BY_TESTS = 32;
+const NOT_CHECKED = [{ path: "problem.wargame", code: "wargame_not_checked" as const, params: { choices: ["w1"] } }];
 
 function manyListed() {
   const kept = [
@@ -74,6 +75,12 @@ export const fixtures = [
     return stored(was.problem.id, body as DocumentBody, was.problem.revision + 1);
   }),
   refuse("put", "/api/staff/problems/{problem_id}/", 409, [{ path: "", code: "stale_revision", params: { current_revision: 8 } }], { variant: "stale" }),
+  refuse("put", "/api/staff/problems/{problem_id}/", 400, NOT_CHECKED, { variant: "wargame-unchecked" }),
+  refuse("post", "/api/staff/problems/", 400, NOT_CHECKED, { variant: "wargame-unchecked" }),
+  refuse("put", "/api/staff/problems/{problem_id}/", 400, [
+    { path: "start_posture.suricata_rules", code: "invalid", line: 4 },
+    { path: "start_posture.waf_files./etc/nginx/defence/http.conf", code: "crs_refused", line: 2, params: { message: "access_log is the platform's measurement and stays as it is" } },
+  ], { variant: "settings-refused" }),
   reply("delete", "/api/staff/problems/{problem_id}/", undefined),
   refuse("delete", "/api/staff/problems/{problem_id}/", 409, [{ path: "", code: "in_use" }], { variant: "in-use" }),
   reply("get", "/api/staff/problems/{problem_id}/export/", (asked) => {

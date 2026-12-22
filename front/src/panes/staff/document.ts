@@ -5,15 +5,19 @@ export type StoredDocument = Schemas["StoredDocument"];
 export type DocumentBody = Schemas["DocumentRequest"];
 export type ProblemBody = Schemas["ProblemFieldsRequest"];
 export type SetupBody = Schemas["RoundSetupRequest"];
-export type StartPosture = Schemas["StartPostureRequest"];
 export type ProblemSide = Schemas["ProblemSideEnum"];
 
 export const SIDES: ProblemSide[] = ["defence", "attack", "both"];
 
+export interface DraftPosture {
+  suricata_rules: string | null;
+  waf_files: Record<string, string>;
+}
+
 export interface Draft {
   problem: ProblemBody;
   round: SetupBody;
-  start_posture: StartPosture | null;
+  start_posture: DraftPosture | null;
 }
 
 export function blankSetup(steps: string[] = []): SetupBody {
@@ -50,16 +54,39 @@ export function blankDraft(wargame: string, steps: string[] = []): Draft {
 
 export function draftOf(stored: StoredDocument): Draft {
   const { wargame, side, title, summary, body, published } = stored.problem;
+  const given = stored.start_posture;
   return {
     problem: { wargame, side, title, summary, body, published },
     round: stored.round ? { ...stored.round, bot_steps: stored.round.bot_steps ?? [] } : blankSetup(),
-    start_posture: stored.start_posture ?? null,
+    start_posture: given ? { suricata_rules: given.suricata_rules || null, waf_files: { ...given.waf_files } } : null,
   };
+}
+
+function filledFiles(files: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(files).filter(([, text]) => text.trim() !== ""));
+}
+
+export function settled(draft: Draft): Draft {
+  if (!draft.start_posture) return draft;
+  const { suricata_rules } = draft.start_posture;
+  const waf_files = filledFiles(draft.start_posture.waf_files);
+  const own = suricata_rules === null && !Object.keys(waf_files).length;
+  return { ...draft, start_posture: own ? null : { suricata_rules, waf_files } };
+}
+
+export function sameDraft(one: Draft, other: Draft): boolean {
+  return JSON.stringify(settled(one)) === JSON.stringify(settled(other));
 }
 
 export function built(draft: Draft): DocumentBody {
   const missions = seatsAttack(draft.problem.side) && draft.round.missions?.length ? draft.round.missions : null;
-  return { problem: draft.problem, round: { ...draft.round, missions }, start_posture: draft.start_posture };
+  const waf_files = filledFiles(draft.start_posture?.waf_files ?? {});
+  const suricata_rules = draft.start_posture?.suricata_rules?.trim() ? draft.start_posture.suricata_rules : "";
+  return {
+    problem: draft.problem,
+    round: { ...draft.round, missions },
+    start_posture: suricata_rules || Object.keys(waf_files).length ? { suricata_rules, waf_files } : null,
+  };
 }
 
 const FIELD_NAMES: Array<[string, StringKey]> = [
@@ -117,6 +144,11 @@ export function errorsUnder(errors: ShownError[], prefix: string): ShownError[] 
 
 export function textUnder(errors: ShownError[], prefix: string): string | undefined {
   const found = errorsUnder(errors, prefix);
+  return found.length ? found.map(errorLine).join(" ") : undefined;
+}
+
+export function textAt(errors: ShownError[], path: string): string | undefined {
+  const found = errors.filter((error) => error.path === path);
   return found.length ? found.map(errorLine).join(" ") : undefined;
 }
 
