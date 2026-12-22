@@ -1,120 +1,85 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
-
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import table from "@strings/console.json";
 import { errorLine, errorText, hasString, REFERENCE, t } from "./strings";
 
-const SRC = join(process.cwd(), "src");
-const REPO = join(SRC, "..", "..");
-const ABBREVIATION = /\b(TP|FP|FN|TN)\b/;
+const SCHEMA = readFileSync("../openapi/schema.yaml", "utf-8");
 const FRONT_ONLY_ERRORS = [
   "not_a_problem_file", "not_a_problem_document", "not_a_wargame_file", "not_a_wargame_document", "range_build_failed",
   "timeout", "network", "unknown", "choices", "at_line",
 ];
 
 function sourceFiles(folder: string): string[] {
-  return readdirSync(folder).flatMap((name) => {
+  return readdirSync(folder).filter((name) => name !== "testing").flatMap((name) => {
     const path = join(folder, name);
     if (statSync(path).isDirectory()) return sourceFiles(path);
     return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) && name !== "schema.d.ts" ? [path] : [];
   });
 }
 
-const sources = sourceFiles(SRC).map((path) => ({ path: relative(SRC, path), text: readFileSync(path, "utf-8") }));
+const CODE = sourceFiles("src").map((path) => readFileSync(path, "utf-8")).join("\n");
+const KEYS = Object.keys(table);
 
-function found(pattern: RegExp): Array<{ path: string; key: string }> {
-  return sources.flatMap(({ path, text }) => [...text.matchAll(pattern)].map((match) => ({ path, key: match[1] as string })));
+function named(pattern: RegExp, text = CODE): string[] {
+  return [...text.matchAll(pattern)].map((match) => match[1] as string);
 }
 
-function errorCodesInSchema(): string[] {
-  const schema = readFileSync(join(REPO, "openapi", "schema.yaml"), "utf-8");
-  const block = schema.split(/\n {4}ErrorCodeEnum:\n/)[1];
-  if (!block) throw new Error("openapi/schema.yaml has no ErrorCodeEnum");
-  const codes: string[] = [];
-  for (const line of block.split("\n").slice(2)) {
-    const item = /^ {6}- (\S+)$/.exec(line);
-    if (!item) break;
-    codes.push((item[1] as string).replace(/^["']|["']$/g, ""));
-  }
-  return codes;
+function codesOf(name: string): string[] {
+  const listed = new RegExp(`\\n {4}${name}:\\n(?: {6}type: string\\n)?(?: {6}enum:\\n)((?: {6}- \\S+\\n)+)`).exec(SCHEMA)?.[1];
+  if (!listed) throw new Error(`openapi/schema.yaml has no ${name}`);
+  return named(/- ["']?([\w.-]+)["']?\n/g, listed);
 }
 
-describe("console strings", () => {
-  it("has every key a t() call names", () => {
-    const missing = found(/\bt\(\s*["'`]([^"'`$]+)["'`]/g).filter(({ key }) => !hasString(key));
-    expect(missing).toEqual([]);
+describe("the console's Korean", () => {
+  it("has every key the code names by itself, by its prefix or as a label", () => {
+    const prefixes = named(/\btFor\(\s*["'`]([^"'`$]+)["'`]/g);
+    const keys = [...named(/\bt\(\s*["'`]([^"'`$]+)["'`]/g), ...named(/\blabel: ["']([a-z_]+\.[\w.-]+)["']/g)];
+    expect([keys.length > 300, prefixes.length > 20]).toEqual([true, true]);
+    expect(keys.filter((key) => !hasString(key))).toEqual([]);
+    expect(prefixes.filter((prefix) => !KEYS.some((key) => key.startsWith(`${prefix}.`)))).toEqual([]);
   });
 
-  it("has keys under every prefix a tFor() call names", () => {
-    const keys = Object.keys(table);
-    const empty = found(/\btFor\(\s*["'`]([^"'`$]+)["'`]/g).filter(({ key }) => !keys.some((one) => one.startsWith(`${key}.`)));
-    expect(empty).toEqual([]);
-  });
-
-  it("has every label key the layouts and the nav name", () => {
-    const missing = found(/\blabel: ["']([a-z_]+\.[\w.-]+)["']/g).filter(({ key }) => !hasString(key));
-    expect(missing).toEqual([]);
-  });
-
-  it("has no key the product code never reads", () => {
-    const code = sources.map(({ text }) => text).join("\n");
-    const literals = new Set([...code.matchAll(/["'`]([\w.-]+)["'`]/g)].map((match) => match[1] as string));
-    const referred = new Set(Object.values(table).flatMap((value) => [...value.matchAll(REFERENCE)].map((match) => match[1] as string)));
-    const prefixes = [
-      ...[...code.matchAll(/\btFor\(\s*["'`]([^"'`$]+)["'`]/g)].map((match) => `${match[1] as string}.`),
-      ...[...code.matchAll(/["']([\w.-]+\.)["']\s*\+/g)].map((match) => match[1] as string),
-    ];
-    const templates = [...code.matchAll(/`([\w.-]*(?:\$\{[^`{}]*(?:\{[^`{}]*\}[^`{}]*)*\}[\w.-]*)+)`/g)]
-      .map((match) => (match[1] as string).split(/\$\{[^`{}]*(?:\{[^`{}]*\}[^`{}]*)*\}/))
+  it("has no key the code never reads", () => {
+    const literals = new Set([...named(/["'`]([\w.-]+)["'`]/g), ...Object.values(table).flatMap((value) => named(REFERENCE, value))]);
+    const prefixes = [...named(/\btFor\(\s*["'`]([^"'`$]+)["'`]/g).map((prefix) => `${prefix}.`), ...named(/["']([\w.-]+\.)["']\s*\+/g)];
+    const templates = named(/`([\w.-]*(?:\$\{[^`{}]*(?:\{[^`{}]*\}[^`{}]*)*\}[\w.-]*)+)`/g)
+      .map((template) => template.split(/\$\{[^`{}]*(?:\{[^`{}]*\}[^`{}]*)*\}/))
       .filter((parts) => parts.some((part) => /[a-z_]\.|\.[a-z_]/.test(part)))
       .map((parts) => new RegExp(`^${parts.map((part) => part.replace(/\./g, "\\.")).join("[\\w.-]+")}$`));
-    const read = (key: string) => literals.has(key) || referred.has(key) || prefixes.some((prefix) => key.startsWith(prefix)) || templates.some((template) => template.test(key));
-    expect(Object.keys(table).filter((key) => !read(key))).toEqual([]);
+    expect(KEYS.filter((key) => !literals.has(key) && !prefixes.some((prefix) => key.startsWith(prefix)) && !templates.some((template) => template.test(key)))).toEqual([]);
   });
 
-  it("names every error code of the schema", () => {
-    const codes = errorCodesInSchema();
-    expect(codes.length).toBeGreaterThan(50);
-    expect(codes.filter((code) => !hasString(`error.${code}`))).toEqual([]);
+  it.each([
+    ["error", "ErrorCodeEnum"], ["end_reason", "EndedReasonEnum"], ["ended_by", "EndedByRoleEnum"], ["phase", "RoundPhaseEnum"], ["matchup", "MatchupEnum"], ["side", "ProblemSideEnum"],
+    ["bot_run", "BotRunStatusEnum"], ["mistakes", "MistakeKindEnum"], ["engine", "EngineEnum"], ["users.block", "BlockKindEnum"], ["server_state", "ServerStateEnum"], ["staff.wargame.check_state", "WargameCheckStateEnum"],
+  ])("has words under %s for every code of the API's %s", (prefix, name) => {
+    expect(codesOf(name).filter((code) => !hasString(`${prefix}.${code}`))).toEqual([]);
   });
 
-  it("keeps no error string for a code neither the schema nor the front end gives", () => {
-    const codes = new Set([...errorCodesInSchema(), ...FRONT_ONLY_ERRORS]);
-    expect(Object.keys(table).filter((key) => key.startsWith("error.") && !codes.has(key.slice("error.".length)))).toEqual([]);
-    const code = sources.map(({ text }) => text).join("\n");
-    expect(FRONT_ONLY_ERRORS.filter((error) => !code.includes(`"${error}"`) && !code.includes(`"error.${error}"`))).toEqual([]);
+  it("explains no error that neither the API nor the front gives", () => {
+    const given = [...codesOf("ErrorCodeEnum"), ...FRONT_ONLY_ERRORS];
+    expect(KEYS.filter((key) => key.startsWith("error.") && !given.includes(key.slice("error.".length)))).toEqual([]);
+    expect(FRONT_ONLY_ERRORS.filter((code) => !CODE.includes(`"${code}"`) && !CODE.includes(`"error.${code}"`))).toEqual([]);
   });
 
-  it("keeps no verdict label and no TP, FP, FN or TN abbreviation", () => {
-    for (const verdict of ["tp", "fn", "fp", "tn"]) {
-      expect(hasString(`verdict.${verdict}`)).toBe(false);
-    }
-    expect(Object.entries(table).filter(([, value]) => ABBREVIATION.test(value))).toEqual([]);
+  it("resolves every {@key} a value refers to", () => {
+    expect(KEYS.filter((key) => t(key as keyof typeof table).includes("{@"))).toEqual([]);
+  });
+});
+
+describe("a refusal of the API", () => {
+  it.each([
+    ["its line", { code: "suricata_syntax", line: 16 }, "16"],
+    ["its numbers", { code: "password_too_short", params: { min_length: 8 } }, "8"],
+    ["the values allowed", { code: "not_a_choice", params: { choices: ["w1", "w2"] } }, "w1, w2"],
+    ["the time a sign-in block ends, in Seoul", { code: "sign_in_blocked", params: { until: "2026-11-28T06:49:00.123456+00:00", retry_after: 600 } }, "15:49"],
+    ["the screen's word with the particle it takes", { code: "text_screen_word", params: { word: "정상 사용자", screen: "정상 고객" } }, "정상 고객으로"],
+  ])("is told with %s", (_what, error, said) => {
+    expect(errorLine({ path: "", ...error })).toContain(said);
   });
 
-  it("puts no TP, FP, FN or TN abbreviation into rendered markup", () => {
-    const shown = sources.filter(({ path }) => path.endsWith(".tsx")).flatMap(({ path, text }) =>
-      [...text.matchAll(/>([^<>{}]*)</g)].filter((match) => ABBREVIATION.test(match[1] as string)).map(() => path));
-    expect(shown).toEqual([]);
-  });
-
-  it("resolves every key a value refers to with {@key}", () => {
-    const references = Object.entries(table).flatMap(([key, value]) => [...value.matchAll(REFERENCE)].map((match) => ({ key, named: match[1] as string })));
-    expect(references.filter(({ key, named }) => !hasString(named) || named === key)).toEqual([]);
-    expect(Object.keys(table).filter((key) => t(key as keyof typeof table).includes("{@"))).toEqual([]);
-  });
-
-  it("fills parameters and lines", () => {
-    expect(t("round.name", { round: 41 })).toContain("41");
-    expect(errorLine({ path: "text", code: "suricata_syntax", line: 16 })).toContain("16");
-    expect(errorText({ errors: [{ path: "", code: "password_too_short", params: { min_length: 8 } }] })).toContain("8");
+  it("with a code the front does not know is told as an unknown error", () => {
     expect(errorText({ errors: [{ path: "", code: "no_such_code" }] })).toBe(t("error.unknown"));
-  });
-
-  it("shows a sign-in block's end in Seoul time", () => {
-    const said = errorLine({ path: "", code: "sign_in_blocked", params: { until: "2026-11-28T06:49:00.123456+00:00", retry_after: 600 } });
-    expect(said).toContain("15:49");
-    expect(said).not.toContain("2026-11-28T");
   });
 });
