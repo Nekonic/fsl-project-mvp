@@ -159,9 +159,9 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
   const discard = async (round: number) => {
     setDiscarding(round);
     setDiscardError(undefined);
+    start.reset();
     try {
       await discardRound(round);
-      start.reset();
       onChanged();
     } catch (failed) {
       setDiscardError(failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]));

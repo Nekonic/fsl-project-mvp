@@ -5,7 +5,7 @@ import { t, tFor } from "../strings";
 import { allocationStream, sayOn, sendToRound } from "../testing/fakeEventSource";
 import { settled } from "../testing/page";
 import { human, secondsFromNow } from "../testing/round";
-import { json } from "../testing/serve";
+import { json, refusal } from "../testing/serve";
 import { SignedIn } from "../testing/signedIn";
 import { rememberWargames } from "../wargame";
 import { RoundLobby } from "./RoundLobby";
@@ -193,10 +193,11 @@ describe("a round on the range page", () => {
     await vi.waitFor(() => expect(starting()).toBe(true));
   });
 
-  it("waits again after a refused start, under each line the tool refused, until it is discarded", async () => {
+  it("waits again after a refused start, under each line the tool refused, until it is discarded, which says why when it is refused too", async () => {
     const before = round({ round: 80, phase: "ended" });
     const refused = [11, 14].map((line) => ({ path: "text", code: "suricata_syntax", line, params: { message: `detect-parse: line ${line}`, sensor: "cr-ids" } }));
     const answered = later<Response>();
+    const discards = [refusal(409, "round_started")];
     const { shown } = openRange({
       range: { rounds: [before, round()] },
       answers: {
@@ -205,8 +206,9 @@ describe("a round on the range page", () => {
           return answered.answer;
         },
         "POST /api/rounds/81/discard/": () => {
-          shown.rounds = [before];
-          return json(undefined, 204);
+          const refused = discards.shift();
+          if (!refused) shown.rounds = [before];
+          return refused ?? json(undefined, 204);
         },
       },
     });
@@ -218,10 +220,16 @@ describe("a round on the range page", () => {
     await screen.findByRole("button", { name: t("lobby.start") });
     expect(screen.getByText(t("phase.created"))).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toBe(refused.map((one) => t("error.at_line", { line: one.line, message: t("error.suricata_syntax") }) + one.params.message).join(""));
-    await press(t("lobby.discard"));
-    await press(t("lobby.discard_confirm"));
+    const discard = async () => {
+      await press(t("lobby.discard"));
+      await press(t("lobby.discard_confirm"));
+    };
+    await discard();
+    await vi.waitFor(() => expect(screen.getByRole("alert").textContent).toBe(t("error.round_started")));
+    expect(screen.getByText("81")).toBeTruthy();
+    await discard();
     await vi.waitFor(() => expect(screen.queryByText("81")).toBeNull());
-    expect(text()).not.toContain(t("error.suricata_syntax"));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("is ended on the second press", async () => {
