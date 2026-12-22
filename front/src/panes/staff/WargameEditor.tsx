@@ -7,7 +7,7 @@ import { ELAPSED_TICK_MS, useSecondsWhile } from "../../elapsed";
 import { useServerNow } from "../../api/serverClock";
 import { to } from "../../links";
 import { askToLeave, useLeaveGuard, usePlace } from "../../router";
-import { errorLine, errorText, t, tFor, type ShownError } from "../../strings";
+import { errorLine, errorText, t, tFor, type ShownError, type StringKey } from "../../strings";
 import {
   Badge, Button, CodeEditor, EditorCard, EditorGroup, EditorHead, EditorStrip, ErrorList, ErrorNotice, Field, FieldNote,
   Fields, FormGrid, Input, Loading, Select, Stack, TabPanel, Tabs, Text, TextArea, type Option,
@@ -25,6 +25,7 @@ import { buildFailed, rangeOpen, useWargameCheck, useWritingRange } from "./warg
 
 export interface WargameEditorProps {
   wargameId: string | null;
+  said?: StringKey | null;
   onSaved: (id: string) => void;
   onChanged: () => void;
   onDeleted: () => void;
@@ -38,7 +39,7 @@ function shownOnScreen(error: ShownError): boolean {
   return !HELD_APART.includes(error.code) && error.path !== DERIVED && !error.path.startsWith(`${DERIVED}[`);
 }
 
-export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted, children }: WargameEditorProps) {
+export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, onChanged, onDeleted, children }: WargameEditorProps) {
   const stored = useResource("/api/staff/wargames/{wargame_id}/", wargameId ? { params: { wargame_id: wargameId } } : null);
   const listed = useResource("/api/staff/wargames/", { query: { include_deleted: true } });
   const images = useResource("/api/staff/images/", {});
@@ -47,7 +48,7 @@ export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted, childr
   const [baseline, setBaseline] = useState<string | null>(null);
   const [loadedRevision, setLoadedRevision] = useState<number | null>(null);
   const [errors, setErrors] = useState<ShownError[]>([]);
-  const [saved, setSaved] = useState(false);
+  const [done, setDone] = useState(arrivedWith);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<ApiError | undefined>(undefined);
@@ -84,7 +85,7 @@ export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted, childr
 
   const change = (patch: Partial<WargameDraft>) => {
     setDraft({ ...draft, ...patch });
-    setSaved(false);
+    setDone(null);
   };
   const changeWargame = (patch: Partial<WargameDraft["wargame"]>) => change({ wargame: { ...draft.wargame, ...patch } });
   const changeDocument = (patch: Partial<WargameDocument>) => change({ document: { ...draft.document, ...patch } });
@@ -98,7 +99,7 @@ export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted, childr
       : await create.run({ body });
     if (!said) return;
     setErrors([]);
-    setSaved(true);
+    setDone("staff.saved");
     const kept = wargameDraftOf(said);
     setDraft(kept);
     setBaseline(JSON.stringify(kept));
@@ -153,7 +154,7 @@ export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted, childr
   const site = stored.data?.site ?? (domain ? `${nextWargameId(others)}.${domain}` : "");
   const tabs = WARGAME_TABS.filter((one) => one !== "problems" || children);
   const tabLabel = (one: WargameTab) => tFor("staff.wargame.tab", one);
-  const tabHref = (one: WargameTab) => to.staffWargame(wargameId ?? NEW, { tab: one, problem: one === "problems" && tab === "problems" ? null : problem });
+  const tabHref = (one: WargameTab) => to.staffWargame(wargameId ?? NEW, { tab: one, problem });
   const errorsIn = (one: WargameTab) => errors.filter((error) => wargameFieldTab(error.path) === one).length;
   const pathed = errors.map((error) => {
     const holds = wargameFieldTab(error.path);
@@ -195,7 +196,7 @@ export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted, childr
             <ErrorList items={pathed} />
           </EditorStrip>
         )}
-        {saved && !unsaved && !onProblems && <EditorStrip tone="ok" title={t("staff.saved")} />}
+        {done && !unsaved && !onProblems && <EditorStrip tone="ok" title={t(done)} />}
 
         <Tabs label={t("col.wargame")} value={tab} items={tabs.map((one) => ({
           id: one, label: tabLabel(one), href: tabHref(one), note: errorsIn(one) ? t("staff.wargame.tab_errors", { count: errorsIn(one) }) : undefined,

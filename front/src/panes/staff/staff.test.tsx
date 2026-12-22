@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { navigate } from "../../router";
 import { errorLine, t } from "../../strings";
-import { botStepLabel, built, draftOf, fieldName, leftByTests, minutesOf, secondsOf } from "./document";
+import { botStepLabel, built, draftOf, fieldName, minutesOf, secondsOf } from "./document";
 import { ProblemEditor } from "./ProblemEditor";
 import { importRefusal, ImportErrors } from "./ProblemImport";
 
@@ -311,17 +311,5 @@ describe("ProblemEditor", () => {
     window.dispatchEvent(new PopStateEvent("popstate"));
     expect(asked).toHaveBeenCalledWith(t("staff.unsaved"));
     expect(location.pathname + location.search).toBe(OPENED);
-  });
-});
-
-describe("titles tests leave behind", () => {
-  it("sets apart the problems the acceptance driver and the reviews leave behind", () => {
-    expect(leftByTests("Cloud check w1")).toBe(true);
-    expect(leftByTests("Live w2 bare address")).toBe(true);
-    expect(leftByTests("봇 라운드 w1")).toBe(true);
-    expect(leftByTests("Acceptance pvp w1")).toBe(true);
-    expect(leftByTests("게이트2 r10 새 문제 주소 점검")).toBe(true);
-    expect(leftByTests("r15 URL 점검")).toBe(true);
-    expect(leftByTests("커뮤니티 게시판 방어: Django SQL 인젝션 공격 대응")).toBe(false);
   });
 });

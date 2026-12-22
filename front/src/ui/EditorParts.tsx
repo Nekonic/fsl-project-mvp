@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef } from "preact/hooks";
-import { Button, Link } from "./Button";
+import { Button, Link, type ButtonTone } from "./Button";
 import type { Option } from "./Field";
 import { cx } from "./classes";
 import { Text, type TextTone } from "./Text";
@@ -199,11 +199,12 @@ export interface FilePickProps {
   label: ComponentChildren;
   busy?: boolean;
   small?: boolean;
+  tone?: ButtonTone;
   accept?: string;
   onFile: (file: File) => void;
 }
 
-export function FilePick({ label, busy, small, accept = "application/json,.json", onFile }: FilePickProps) {
+export function FilePick({ label, busy, small, tone, accept = "application/json,.json", onFile }: FilePickProps) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -213,7 +214,7 @@ export function FilePick({ label, busy, small, accept = "application/json,.json"
           if (picked) onFile(picked);
           (event.currentTarget as HTMLInputElement).value = "";
         }} />
-      <Button small={small} busy={busy} onClick={() => input.current?.click()}>{label}</Button>
+      <Button small={small} tone={tone} busy={busy} onClick={() => input.current?.click()}>{label}</Button>
     </>
   );
 }

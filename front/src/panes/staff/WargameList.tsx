@@ -1,14 +1,28 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useState } from "preact/hooks";
-import { api, ApiError } from "../../api/client";
+import { useEffect } from "preact/hooks";
+import type { Schemas } from "../../api/client";
 import { useResource } from "../../api/hooks";
 import { to } from "../../links";
-import { t, type ShownError } from "../../strings";
-import { Button, ErrorNotice, Loading, PickList, Stack } from "../../ui";
-import { readJsonFile } from "./document";
-import { problemItem, problemsOf } from "./ProblemList";
-import { checkStateWord, wargameNumber, type WargameBody, type WargameLine } from "./wargameDocument";
+import { t } from "../../strings";
+import { Button, ErrorNotice, Loading, PickList, Row, Stack, type PickItem } from "../../ui";
+import { checkStateWord, wargameNumber, type WargameLine } from "./wargameDocument";
 import { NEW, type WargamePlace } from "./wargamePlace";
+
+type ProblemLine = Schemas["StaffProblem"];
+
+export function problemsOf(problems: ProblemLine[], wargame: string): ProblemLine[] {
+  return problems.filter((problem) => problem.wargame === wargame).sort((one, two) => one.id - two.id);
+}
+
+function problemItem(problem: ProblemLine, opened: number | null): PickItem {
+  return {
+    id: problem.id,
+    title: problem.title,
+    state: problem.published ? undefined : { tone: "warn", text: t("staff.unpublished") },
+    href: to.staffWargame(problem.wargame, { tab: "problems", problem: problem.id }),
+    current: problem.id === opened,
+  };
+}
 
 export function wargameLineSub(line: Pick<WargameLine, "version" | "passed_version">): string[] {
   const version = line.version;
@@ -24,9 +38,10 @@ export interface WargameListProps {
   at: WargamePlace;
   version: number;
   actions: ComponentChildren;
+  problemImport?: () => ComponentChildren;
 }
 
-export function WargameList({ at, version, actions }: WargameListProps) {
+export function WargameList({ at, version, actions, problemImport }: WargameListProps) {
   const listed = useResource("/api/staff/wargames/", {});
   const problems = useResource("/api/staff/problems/", {});
   const { reload } = listed;
@@ -52,40 +67,12 @@ export function WargameList({ at, version, actions }: WargameListProps) {
           current: line.id === at.wargame && opened === null,
         },
         title: t("col.problem"),
-        action: <Button tone="link" small icon="plus" href={to.staffWargame(line.id, { tab: "problems", problem: NEW })}>{t("staff.problems.new")}</Button>,
-        items: problemsOf(problems.data ?? [], line.id, opened).map((problem) => problemItem(problem, opened)),
+        action: <Row>
+          {problemImport?.()}
+          <Button tone="link" small icon="plus" href={to.staffWargame(line.id, { tab: "problems", problem: NEW })}>{t("staff.problems.new")}</Button>
+        </Row>,
+        items: problemsOf(problems.data ?? [], line.id).map((problem) => problemItem(problem, opened)),
       }))} />
     </Stack>
   );
-}
-
-export function wargameImportRefusal(read: { parsed: unknown } | null): string | null {
-  if (!read) return "not_a_wargame_file";
-  const { parsed } = read;
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || !("document" in parsed)) return "not_a_wargame_document";
-  return null;
-}
-
-export function useWargameImport(onImported: (id: string) => void) {
-  const [busy, setBusy] = useState(false);
-  const [errors, setErrors] = useState<ShownError[]>([]);
-  const pick = async (file: File) => {
-    setBusy(true);
-    setErrors([]);
-    try {
-      const read = await readJsonFile(file).then((parsed) => ({ parsed })).catch(() => null);
-      const refusal = wargameImportRefusal(read);
-      if (refusal || !read) {
-        setErrors([{ path: "", code: refusal ?? "not_a_wargame_file" }]);
-        return;
-      }
-      const said = await api.post("/api/staff/wargames/import/", { body: read.parsed as WargameBody });
-      onImported(said.id);
-    } catch (failed) {
-      setErrors(failed instanceof ApiError ? failed.errors : [{ path: "", code: "network" }]);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return { busy, errors, pick };
 }

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
 import { api, ApiError, openAllocation } from "../../api/client";
 import { to } from "../../links";
-import { useAction, useResource } from "../../api/hooks";
-import { errorLine, errorText, t, tFor, type ShownError } from "../../strings";
+import { useAction, useResource, useSession } from "../../api/hooks";
+import { errorLine, errorText, t, tFor, type ShownError, type StringKey } from "../../strings";
 import { Button, Checkbox, ErrorList, ErrorNotice, Field, FieldNote, Fields, FormGrid, Input, Loading, Stack, Text, TextArea, type Option, Chips, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, WithUnit } from "../../ui";
 import { askToLeave, moveTo, navigate, useLeaveGuard, wouldAsk } from "../../router";
 import { MissionsEditor } from "./MissionsEditor";
@@ -13,6 +13,7 @@ import { NEW, wargamePlace } from "./wargamePlace";
 export interface ProblemEditorProps {
   wargameId: string;
   problemId: number | null;
+  said?: StringKey | null;
   onSaved: (id: number) => void;
   onDeleted: () => void;
 }
@@ -21,14 +22,15 @@ const SIDE_OPTIONS: Option[] = SIDES.map((side) => ({ value: side, label: tFor("
 const NOT_CHECKED = "wargame_not_checked";
 const HELD_APART = ["stale_revision", "in_use", NOT_CHECKED];
 
-export function ProblemEditor({ wargameId, problemId, onSaved, onDeleted }: ProblemEditorProps) {
+export function ProblemEditor({ wargameId, problemId, said: arrivedWith = null, onSaved, onDeleted }: ProblemEditorProps) {
+  const username = useSession().me?.user;
   const stored = useResource("/api/staff/problems/{problem_id}/", problemId ? { params: { problem_id: problemId } } : null);
   const wargames = useResource("/api/staff/wargames/", {});
   const steps = useResource("/api/bot-steps/", {});
   const [draft, setDraft] = useState<Draft | null>(null);
   const [baseline, setBaseline] = useState<Draft | null>(null);
   const [errors, setErrors] = useState<ShownError[]>([]);
-  const [saved, setSaved] = useState(false);
+  const [done, setDone] = useState(arrivedWith);
   const [publishing, setPublishing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [exportError, setExportError] = useState<ApiError | undefined>(undefined);
@@ -70,7 +72,7 @@ export function ProblemEditor({ wargameId, problemId, onSaved, onDeleted }: Prob
   const revision = stored.data?.problem.revision;
   const change = (patch: Partial<Draft>) => {
     setDraft({ ...draft, ...patch });
-    setSaved(false);
+    setDone(null);
   };
   const changeProblem = (patch: Partial<Draft["problem"]>) => change({ problem: { ...draft.problem, ...patch } });
   const stale = update.error?.errors.some((error) => error.code === "stale_revision") ? update.error : undefined;
@@ -79,13 +81,13 @@ export function ProblemEditor({ wargameId, problemId, onSaved, onDeleted }: Prob
     const asked = { ...draft, problem: { ...draft.problem, published } };
     const body = built(asked);
     setPublishing(published !== draft.problem.published);
-    setSaved(false);
+    setDone(null);
     const said = problemId && revision !== undefined
       ? await update.run({ params: { problem_id: problemId }, body: { ...body, base_revision: revision } })
       : await create.run({ body });
     if (!said) return;
     setErrors([]);
-    setSaved(true);
+    setDone("staff.saved");
     setBaseline(asked);
     if (problemId) stored.setData(said);
     onSaved(said.problem.id);
@@ -110,7 +112,8 @@ export function ProblemEditor({ wargameId, problemId, onSaved, onDeleted }: Prob
       const wargame = draft.problem.wargame;
       const held = (await api.get("/api/allocations/", {})).find((one) => one.wargame === wargame && one.closed === null);
       const allocation = held?.allocation ?? (await openAllocation(wargame)).allocation;
-      (asked ? moveTo : navigate)(to.allocation(allocation, { problem: problemId }));
+      const mine = draft.problem.side === "attack" ? { matchup: "atk_vs_bot", attack: username } : { matchup: "def_vs_bot", defence: username };
+      (asked ? moveTo : navigate)(to.allocation(allocation, { problem: problemId, ...mine }));
     } catch (failed) {
       setPlayError(failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]));
     } finally {
@@ -193,7 +196,7 @@ export function ProblemEditor({ wargameId, problemId, onSaved, onDeleted }: Prob
             <ErrorList items={pathed} />
           </EditorStrip>
         )}
-        {saved && !unsaved && <EditorStrip tone="ok" title={t("staff.saved")} />}
+        {done && !unsaved && <EditorStrip tone="ok" title={t(done)} />}
 
         <Fields disabled={saving}>
           <EditorSection ruled>

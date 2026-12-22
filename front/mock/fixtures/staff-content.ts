@@ -33,18 +33,7 @@ function listed() {
   }));
 }
 
-const LEFT_BY_TESTS = 32;
 const NOT_CHECKED = [{ path: "problem.wargame", code: "wargame_not_checked" as const, params: { choices: ["w1"] } }];
-
-function manyListed() {
-  const kept = [
-    { wargame: "w1", title: "게시판 정렬 SQL 인젝션 방어", published: true }, { wargame: "w1", title: "게시판 계정 탈취 공격", published: false },
-    { wargame: "w1", title: "게시판 1:1", published: true }, { wargame: "w2", title: "회원가입 플러그인 권한 상승 방어", published: true },
-    { wargame: "w2", title: "기업 사이트 1:1", published: true }, { wargame: "w2", title: "기업 사이트 변조 공격", published: false },
-  ];
-  const left = Array.from({ length: LEFT_BY_TESTS }, (_, index) => ({ wargame: index % 2 ? "w1" : "w2", title: `Acceptance match ${index + 1}`, published: false }));
-  return [...left, ...kept].map((one, index) => ({ ...one, id: index + 1, side: "defence" as const, revision: 1, updated: UPDATED }));
-}
 
 function found(id: string | undefined): Stored {
   return documents.get(Number(id)) ?? (documents.get(7) as Stored);
@@ -62,12 +51,7 @@ function stored(id: number, body: DocumentBody, revision: number): Stored {
 
 export const fixtures = [
   reply("get", "/api/staff/problems/", () => listed()),
-  reply("get", "/api/staff/problems/", () => manyListed(), { variant: "problems-left-by-tests" }),
   reply("get", "/api/staff/problems/{problem_id}/", (asked) => found(asked.params.problem_id)),
-  reply("get", "/api/staff/problems/{problem_id}/", (asked) => {
-    const line = manyListed().find((one) => one.id === Number(asked.params.problem_id));
-    return line ? wargameRound(line.id, line.wargame, line.title) : found(asked.params.problem_id);
-  }, { variant: "problems-left-by-tests" }),
   reply("post", "/api/staff/problems/", (asked) => stored(nextProblem++, asked.body as DocumentBody, 1), { status: 201 }),
   reply("put", "/api/staff/problems/{problem_id}/", (asked) => {
     const was = found(asked.params.problem_id);

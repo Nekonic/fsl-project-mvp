@@ -1,43 +1,42 @@
+import { useEffect } from "preact/hooks";
+import { useResource } from "../../api/hooks";
 import { to } from "../../links";
-import { here, moveTo, navigate } from "../../router";
-import { t } from "../../strings";
-import { Button, Stack } from "../../ui";
+import { here, moveTo } from "../../router";
+import { t, type StringKey } from "../../strings";
+import { ErrorNotice, Loading } from "../../ui";
 import { ProblemEditor } from "./ProblemEditor";
-import { ImportButton, ImportErrors, useProblemImport } from "./ProblemImport";
-import { ProblemList } from "./ProblemList";
+import type { Imported } from "./ProblemImport";
+import { problemsOf } from "./WargameList";
 import { NEW, wargamePlace, type WargamePlace } from "./wargamePlace";
 
 export interface WargameProblemsProps {
   wargameId: string;
   problem: WargamePlace["problem"];
-  version: number;
+  said: StringKey | null;
   onChanged: () => void;
+  onMade: (made: Imported) => void;
 }
 
-export function WargameProblems({ wargameId, problem, version, onChanged }: WargameProblemsProps) {
-  const at = (opened: WargamePlace["problem"], wargame = wargameId) => to.staffWargame(wargame, { tab: "problems", problem: opened });
-  const imported = useProblemImport((made) => {
-    onChanged();
-    navigate(at(made.id, made.wargame));
-  });
+export function WargameProblems({ wargameId, problem, said, onChanged, onMade }: WargameProblemsProps) {
+  if (problem === null) return <FirstProblem wargameId={wargameId} />;
   const settledAt = (next: number | null) => {
     onChanged();
     const now = wargamePlace(here());
-    if (now.wargame === wargameId && now.problem === problem && next !== problem) moveTo(to.staffWargame(wargameId, { tab: now.tab, problem: next }), true);
+    if (now.wargame !== wargameId || now.problem !== problem || next === problem) return;
+    if (next !== null) onMade({ wargame: wargameId, problem: next });
+    moveTo(to.staffWargame(wargameId, { tab: now.tab, problem: next }), true);
   };
-  if (problem !== null) {
-    return (
-      <ProblemEditor key={problem} wargameId={wargameId} problemId={problem === NEW ? null : problem}
-        onSaved={settledAt} onDeleted={() => settledAt(null)} />
-    );
-  }
   return (
-    <Stack>
-      <ImportErrors errors={imported.errors} />
-      <ProblemList wargameId={wargameId} version={version} actions={<>
-        <ImportButton busy={imported.busy} onFile={(file) => void imported.pick(file)} />
-        <Button tone="primary" small href={at(NEW)}>{t("staff.problems.new")}</Button>
-      </>} />
-    </Stack>
+    <ProblemEditor key={problem} wargameId={wargameId} problemId={problem === NEW ? null : problem} said={said}
+      onSaved={settledAt} onDeleted={() => settledAt(null)} />
   );
+}
+
+function FirstProblem({ wargameId }: { wargameId: string }) {
+  const problems = useResource("/api/staff/problems/", {});
+  const first = problems.data && (problemsOf(problems.data, wargameId)[0]?.id ?? NEW);
+  useEffect(() => {
+    if (first) moveTo(to.staffWargame(wargameId, { tab: "problems", problem: first }), true, true);
+  }, [first, wargameId]);
+  return problems.error ? <ErrorNotice error={problems.error} /> : <Loading>{t("common.loading")}</Loading>;
 }

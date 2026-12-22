@@ -198,17 +198,15 @@ describe("the wargame list on the left", () => {
     expect(root.textContent).toContain(t("staff.ready.title"));
   });
 
-  it("stays short with 38 problems of which tests left 34, and still lists the one that is open", async () => {
-    const left = Array.from({ length: 34 }, (_, index) => ({ id: 100 + index, wargame: index % 2 ? "w1" : "w2", title: `Acceptance match ${index}`, published: false }));
-    serve([...PROBLEMS, { id: 22, wargame: "w2", title: "Another round", published: false }, ...left]);
-    const root = open(`${W1}?tab=problems&problem=101`);
-    await vi.waitFor(() => expect(root.querySelectorAll(".is-beside .pick-group")).toHaveLength(3));
-    expect([...root.querySelectorAll(".is-beside .pick-title")].map((title) => title.textContent))
-      .toEqual(["w1 First", "First round", "Second round", "Acceptance match 1", "w2 Second", "Other round", "Another round", "w10 Tenth"]);
-    expect([...root.querySelectorAll(".is-beside [aria-current]")].map((row) => row.querySelector(".pick-title")?.textContent)).toEqual(["Acceptance match 1"]);
+  it("lists every problem in the order they were made, also one titled like a test's and unpublished ones that share a title", async () => {
+    serve([{ id: 34, wargame: "w1", title: "Live check", published: false }, { id: 33, wargame: "w1", title: "Second round", published: false }, ...PROBLEMS]);
+    const root = open("/staff/wargames");
+    await vi.waitFor(() => expect(root.querySelectorAll(".pick-group")).toHaveLength(3));
+    expect([...root.querySelector(".pick-group")!.querySelectorAll(".pick-title")].map((title) => title.textContent))
+      .toEqual(["w1 First", "First round", "Second round", "Second round", "Live check"]);
   });
 
-  it("opens a picked problem on its wargame's 문제 tab, and lists that wargame's problems there when none is picked", async () => {
+  it("opens a picked problem on its wargame's 문제 tab, which a second press of the tab leaves open", async () => {
     serve();
     const root = open("/staff");
     await vi.waitFor(() => expect(root.querySelector(".is-beside .pick-row")).not.toBeNull());
@@ -217,11 +215,77 @@ describe("the wargame list on the left", () => {
     await problemRead(root, "Second round");
     expect(shownTab(root)).toBe("문제");
     fireEvent.click(tab(root, "문제"));
-    expect(at()).toBe(`${W1}?tab=problems`);
-    const list = () => [...root.querySelectorAll(".card:not(.is-beside)")].find((card) => card.querySelector(":scope > .pick-actions"))!;
-    await vi.waitFor(() => expect([...list().querySelectorAll(".pick-title")].map((title) => title.textContent)).toEqual(["First round", "Second round"]));
-    expect(actionsOf(list())).toEqual([t("staff.import"), t("staff.problems.new")]);
+    expect(at()).toBe(`${W1}?tab=problems&problem=12`);
     expect(actionsOf(root.querySelector(".is-beside")!)).toEqual([t("col.wargame"), t("staff.import"), t("staff.wargames.new")]);
+  });
+
+  it.each([
+    ["w1", "First", "11", "First round"], ["w10", "Tenth", "new", ""],
+  ])("opens %s's first problem, or a new one, when its 문제 tab is pressed with none picked, and back is one step", async (id, name, problem, title) => {
+    serve();
+    const root = open(`/staff/wargames/${id}`);
+    visited.push(at());
+    await wargameRead(root, name);
+    fireEvent.click(tab(root, "문제"));
+    await vi.waitFor(() => expect(at()).toBe(`/staff/wargames/${id}?tab=problems&problem=${problem}`));
+    await problemRead(root, title);
+    expect(root.querySelectorAll(".pick-actions")).toHaveLength(1);
+    back();
+    expect([at(), shownTab(root)]).toEqual([`/staff/wargames/${id}`, "사이트"]);
+  });
+});
+
+describe("an import in the staff area", () => {
+  const WARGAME_FILE = ".is-beside .pick-actions input[type=file]";
+  const PROBLEM_FILE = ".is-beside .list-group input[type=file]";
+  const refusal = (root: Element) => root.querySelector(".notice-danger")?.textContent ?? "";
+
+  async function pick(root: Element, scope: string, body: object): Promise<void> {
+    await vi.waitFor(() => expect(root.querySelector(scope)).not.toBeNull());
+    const input = root.querySelector(scope)!;
+    Object.defineProperty(input, "files", { value: [new File([JSON.stringify(body)], "file.json", { type: "application/json" })], configurable: true });
+    fireEvent.change(input);
+  }
+
+  function importServer() {
+    return serve(PROBLEMS, (method, url) => {
+      if (method !== "POST") return undefined;
+      if (url === "/api/staff/problems/import/") return json({ problem: { id: 12, wargame: "w1" } }, 201);
+      return url === "/api/staff/wargames/import/" ? json({ id: "w2" }, 201) : undefined;
+    });
+  }
+
+  it("drops its refusal on the next attempt of either kind and on a move", async () => {
+    importServer();
+    const root = open(W1);
+    await wargameRead(root);
+    await pick(root, WARGAME_FILE, { problem: {} });
+    await vi.waitFor(() => expect(refusal(root)).toContain(t("error.not_a_wargame_document")));
+    await pick(root, PROBLEM_FILE, { problem: {} });
+    await problemRead(root, "Second round");
+    expect(refusal(root)).toBe("");
+    await pick(root, WARGAME_FILE, { problem: {} });
+    await vi.waitFor(() => expect(refusal(root)).not.toBe(""));
+    fireEvent.click(tab(root, "점검"));
+    await vi.waitFor(() => expect(refusal(root)).toBe(""));
+  });
+
+  it.each([
+    ["problem", PROBLEM_FILE, { problem: {} }, `${W1}?tab=problems&problem=12`],
+    ["wargame", WARGAME_FILE, { document: {} }, "/staff/wargames/w2"],
+  ])("of a %s opens it and says 가져왔습니다. until the staff member moves on", async (_what, scope, body, address) => {
+    importServer();
+    const root = open(W1);
+    await wargameRead(root);
+    await pick(root, scope, body);
+    await vi.waitFor(() => expect(root.querySelector(".editor-strip-ok")?.textContent).toBe(t("staff.imported")));
+    expect(at()).toBe(address);
+    fireEvent.click(listed(root, "First round"));
+    await problemRead(root, "First round");
+    fireEvent.click(listed(root, address.includes("problem") ? "Second round" : "w2 Second"));
+    await vi.waitFor(() => expect(at()).toBe(address));
+    await vi.waitFor(() => expect(root.querySelector(".editor-head h2")).not.toBeNull());
+    expect(root.textContent).not.toContain(t("staff.imported"));
   });
 });
 
@@ -262,17 +326,16 @@ describe("an unsaved edit in the staff area", () => {
     await problemRead(root, "Second round");
   });
 
-  it("in a problem asks before its list, before a new problem and before the wargame's own row open", async () => {
+  it("in a problem asks before a new problem and before the wargame's own row open", async () => {
     serve();
     const asked = answering();
     const root = open(`${W1}?tab=problems&problem=11`);
     await problemRead(root, "First round");
     await vi.waitFor(() => expect(root.querySelector(".is-beside .pick-row")).not.toBeNull());
     type(problemTitle(root), "Edited");
-    fireEvent.click(tab(root, "문제"));
     fireEvent.click(root.querySelector(".is-beside .list-group a")!);
     fireEvent.click(listed(root, "w1 First"));
-    expect(asked).toHaveBeenCalledTimes(3);
+    expect(asked).toHaveBeenCalledTimes(2);
     expect(at()).toBe(`${W1}?tab=problems&problem=11`);
     expect(problemTitle(root).value).toBe("Edited");
   });
@@ -330,7 +393,7 @@ describe("an unsaved edit and a request that leaves or replaces it", () => {
     expect(written(sent)).toEqual([]);
     expect([at(), wargameName(root).value]).toEqual([`${W1}?tab=problems&problem=11`, "Renamed"]);
     fireEvent.click(buttonNamed(root, t("staff.problem.try_it")));
-    await vi.waitFor(() => expect(at()).toBe("/allocations/77?problem=11"));
+    await vi.waitFor(() => expect(at()).toBe("/allocations/77?problem=11&matchup=def_vs_bot&defence=operator"));
     expect(asked).toHaveBeenCalledTimes(2);
   });
 
@@ -536,7 +599,7 @@ describe("saving and deleting on the wargame page", () => {
     expect(wargameName(root).value).toBe("Renamed");
   });
 
-  it("offers no 문제 tab before a new wargame is saved, then keeps the tab it was saved from", async () => {
+  it("offers no 문제 tab before a new wargame is saved, then keeps the tab it was saved from and says it was saved", async () => {
     serve();
     const asked = answering();
     const root = open("/staff/wargames/new?tab=ids");
@@ -546,10 +609,11 @@ describe("saving and deleting on the wargame page", () => {
     fireEvent.click(buttonNamed(root, t("staff.save")));
     await vi.waitFor(() => expect(at()).toBe("/staff/wargames/w3?tab=ids"));
     await vi.waitFor(() => expect(listed(root, "w3 Shop").getAttribute("aria-current")).toBeTruthy());
+    await vi.waitFor(() => expect(root.querySelector(".editor-strip-ok")?.textContent).toBe(t("staff.saved")));
     expect(asked).not.toHaveBeenCalled();
   });
 
-  it("puts a saved new problem in the address and the list, and returns to the list when it is deleted", async () => {
+  it("puts a saved new problem in the address and the list and says it was saved, and opens the first problem when it is deleted", async () => {
     const sent = serve();
     const asked = answering();
     const root = open(`${W1}?tab=problems&problem=new`);
@@ -560,9 +624,10 @@ describe("saving and deleting on the wargame page", () => {
     expect(sent.find((one) => one.method === "POST" && one.url === "/api/staff/problems/")!.body.problem.wargame).toBe("w1");
     await vi.waitFor(() => expect(listed(root, "Third round").getAttribute("aria-current")).toBeTruthy());
     await problemRead(root, "Third round");
+    expect(root.querySelector(".editor-strip-ok")?.textContent).toBe(t("staff.saved"));
     fireEvent.click(buttonNamed(root, t("staff.delete")));
     fireEvent.click(buttonNamed(root, t("staff.delete_confirm")));
-    await vi.waitFor(() => expect(at()).toBe(`${W1}?tab=problems`));
+    await vi.waitFor(() => expect(at()).toBe(`${W1}?tab=problems&problem=11`));
     await vi.waitFor(() => expect(root.textContent).not.toContain("Third round"));
     expect(asked).not.toHaveBeenCalled();
   });

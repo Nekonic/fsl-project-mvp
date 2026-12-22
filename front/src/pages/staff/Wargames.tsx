@@ -1,50 +1,59 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { to } from "../../links";
 import type { PageProps } from "../../routes";
 import { here, moveTo, navigate, usePlace } from "../../router";
 import { StaffPage } from "../../shell/StaffPage";
-import { errorLine, t } from "../../strings";
-import { Button, ErrorList, Notice, Split, Stack } from "../../ui";
-import { ImportButton } from "../../panes/staff/ProblemImport";
+import { t, type StringKey } from "../../strings";
+import { Button, Split, Stack } from "../../ui";
+import { useImports, type Imported } from "../../panes/staff/ProblemImport";
 import { ReadyRanges } from "../../panes/staff/ReadyRanges";
 import { WargameEditor } from "../../panes/staff/WargameEditor";
-import { useWargameImport, WargameList } from "../../panes/staff/WargameList";
+import { WargameList } from "../../panes/staff/WargameList";
 import { WargameProblems } from "../../panes/staff/WargameProblems";
-import { wargameFieldName } from "../../panes/staff/wargameDocument";
 import { NEW, wargamePlace, type WargamePlace } from "../../panes/staff/wargamePlace";
+
+interface Made extends Imported {
+  said: StringKey;
+}
 
 export function Wargames(_props: PageProps) {
   const at = wargamePlace(usePlace());
   const [changes, setChanges] = useState(0);
+  const [made, setMade] = useState<Made | null>(null);
+  const said = made && made.wargame === at.wargame && made.problem === at.problem ? made.said : null;
+  useEffect(() => {
+    if (!said) setMade(null);
+  }, [at.wargame, at.problem]);
   const changed = () => setChanges((was) => was + 1);
   const settledAt = (address: (now: WargamePlace) => string) => {
     changed();
     const now = wargamePlace(here());
     if (now.wargame === at.wargame) moveTo(address(now), true);
   };
-  const imported = useWargameImport((id) => {
+  const imports = useImports((one) => {
     changed();
-    navigate(to.staffWargame(id));
+    setMade({ ...one, said: "staff.imported" });
+    navigate(to.staffWargame(one.wargame, one.problem === null ? {} : { tab: "problems", problem: one.problem }));
   });
+  const saved = (id: string) => {
+    if (id === at.wargame) return changed();
+    setMade({ wargame: id, problem: null, said: "staff.saved" });
+    settledAt((now) => to.staffWargame(id, { tab: now.tab }));
+  };
   return (
     <StaffPage section="nav.staff.wargames">
       <Stack gap="md">
-        {imported.errors.length > 0 && (
-          <Notice tone="danger" title={t("staff.import_errors_title")}>
-            <ErrorList items={imported.errors.map((error) => ({ path: wargameFieldName(error.path), text: errorLine(error) }))} />
-          </Notice>
-        )}
-        <Split list={<WargameList at={at} version={changes} actions={<>
-          <ImportButton busy={imported.busy} onFile={(file) => void imported.pick(file)} />
+        {imports.errors}
+        <Split list={<WargameList at={at} version={changes} problemImport={() => imports.button("problem", "link")} actions={<>
+          {imports.button("wargame")}
           <Button tone="primary" small href={to.staffWargame(NEW)}>{t("staff.wargames.new")}</Button>
         </>} />}>
           {at.wargame === null
             ? <ReadyRanges version={changes} onChanged={changed} />
-            : <WargameEditor key={at.wargame} wargameId={at.wargame === NEW ? null : at.wargame}
-              onSaved={(id) => (id === at.wargame ? changed() : settledAt((now) => to.staffWargame(id, { tab: now.tab })))}
-              onChanged={changed}
-              onDeleted={() => settledAt(() => to.staffWargames())}>
-              {at.wargame !== NEW && <WargameProblems wargameId={at.wargame} problem={at.problem} version={changes} onChanged={changed} />}
+            : <WargameEditor key={at.wargame} wargameId={at.wargame === NEW ? null : at.wargame} said={at.problem === null ? said : null}
+              onSaved={saved} onChanged={changed} onDeleted={() => settledAt(() => to.staffWargames())}>
+              {at.wargame !== NEW && <WargameProblems wargameId={at.wargame} problem={at.problem} said={said} onChanged={changed}
+                onMade={(one) => setMade({ ...one, said: "staff.saved" })} />}
             </WargameEditor>}
         </Split>
       </Stack>

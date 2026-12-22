@@ -620,7 +620,7 @@ describe("the problem editor of a wargame", () => {
     await vi.waitFor(() => expect(buttonsNamed(page.container, t("staff.problem.try_it"))).toHaveLength(1));
     fireEvent.click(buttonsNamed(page.container, t("staff.problem.try_it"))[0]!);
     await vi.waitFor(() => expect(location.pathname).toBe("/allocations/77"));
-    expect(location.search).toBe("?problem=12");
+    expect(location.search).toBe("?problem=12&matchup=def_vs_bot");
   });
 
   it("plays from the open range of the problem's wargame instead of opening another", async () => {
@@ -637,7 +637,7 @@ describe("the problem editor of a wargame", () => {
     await vi.waitFor(() => expect(buttonsNamed(page.container, t("staff.problem.try_it"))).toHaveLength(1));
     fireEvent.click(buttonsNamed(page.container, t("staff.problem.try_it"))[0]!);
     await vi.waitFor(() => expect(location.pathname).toBe("/allocations/66"));
-    expect(location.search).toBe("?problem=12");
+    expect(location.search).toBe("?problem=12&matchup=def_vs_bot");
     expect(sent.some((one) => one.url === "/api/allocations/" && one.method === "POST")).toBe(false);
   });
 });

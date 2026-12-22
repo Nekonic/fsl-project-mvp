@@ -152,12 +152,6 @@ export function textAt(errors: ShownError[], path: string): string | undefined {
   return found.length ? found.map(errorLine).join(" ") : undefined;
 }
 
-const LEFT_BY_TESTS = /^(Cloud check |Live |Acceptance |봇 라운드 |게이트2 r\d+ |r\d+ )/;
-
-export function leftByTests(title: string): boolean {
-  return LEFT_BY_TESTS.test(title);
-}
-
 export function downloadJson(name: string, value: unknown): void {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: "application/json" }));
