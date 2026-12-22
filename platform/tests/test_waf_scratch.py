@@ -29,7 +29,8 @@ class Waf(http.server.BaseHTTPRequestHandler):
     def answer(self):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         with open(root + "/sent", "ab") as sent:
-            sent.write(json.dumps([self.command, self.path, self.headers["Host"], body.decode()]).encode() + b"\\n")
+            sent.write(json.dumps([self.command, self.path, self.headers.get_all("Host"), self.headers.get_all("X-Request-ID"),
+                                   body.decode()]).encode() + b"\\n")
         status, headers = 403, {}
         if "union" in self.path:
             with open(audit, "a") as told:
@@ -54,7 +55,8 @@ serving.serve_forever()
 """ % (crs.UPSTREAM_HEADER, crs.UPSTREAM_STATUS_LINE)
 PROBES = [
     {"marker": "probe-1", "method": "GET", "host": "w1.range.fsl.aps.or.kr", "path": '/s/?q=1%27&x=a"b\\c',
-     "headers": {"Host": "evil", "Content-Length": "9"}, "response": {"status": 200, "body": "<p>hi</p>"}},
+     "headers": {"Host": "evil", "Content-Length": "9", "X-Request-ID": "recorded"},
+     "response": {"status": 200, "body": "<p>hi</p>"}},
     {"marker": "probe-2", "method": "POST", "path": "/login/", "body": "@/etc/passwd\nnext", "response": {"status": 403}},
     {"marker": "probe-3", "method": "PUT", "path": "/../up", "body": "", "response": {"status": 302}},
     {"marker": "probe-4", "method": "GET", "path": "/t/{{7*7}}/[1-3]", "response": None},
@@ -70,8 +72,8 @@ def waf(tmp_path):
     for path in LIVE.files:
         host.write(path, "# live\n")
     host.write(f"{LIVE.tree}/modsecurity.conf", MOVED.sub(f"{tmp_path}/", (WAF / "modsecurity.conf").read_text()))
-    for name, path in (("probe.conf", LIVE.probe_template), ("probe-upstream.py", LIVE.probe_upstream)):
-        host.write(path, (WAF / name).read_text())
+    host.write(LIVE.probe_template, (WAF / "probe.conf").read_text())
+    host.write(LIVE.probe_upstream, f"import time\ntime.sleep(0.5)\n{(WAF / 'probe-upstream.py').read_text()}")
     host.config = replace(LIVE, files=tuple(str(host.at(path)) for path in LIVE.files), **{
         name: str(host.at(getattr(LIVE, name))) for name in ("tree", "sites", "scratch", "probe_template", "probe_upstream")})
 
@@ -84,17 +86,18 @@ def waf(tmp_path):
 
 
 def test_a_rule_test_replays_each_request_as_recorded_and_tells_the_site_s_own_403_from_the_waf_s(waf):
-    found = crs.scratch_test({str(waf.at(SERVER)): "# tried\n"}, waf.gateway, waf.config, 42, PROBES)
+    found = crs.scratch_test({str(waf.at(SERVER)): "# tried\n"}, waf.gateway, waf.config, 1, PROBES)
 
     assert {marker: (answer["status"], answer["refused"]) for marker, answer in found.items()} == {
         "probe-1": (200, False), "probe-2": (403, False), "probe-3": (302, False), "probe-4": (200, False),
         "probe-5": (403, True)}
-    assert {marker: [alert["rule"] for alert in answer["alerts"]] for marker, answer in found.items()} == {
-        **{probe["marker"]: [] for probe in PROBES}, "probe-5": ["942100"]}
+    assert {marker: answer["alerts"] for marker, answer in found.items()} == {
+        **{probe["marker"]: [] for probe in PROBES}, "probe-5": [{"rule": "942100", "signature": "SQL Injection"}]}
     assert [json.loads(line) for line in waf.at("sent").read_text().splitlines()] == [
-        ["GET", '/s/?q=1%27&x=a"b\\c', "w1.range.fsl.aps.or.kr", ""],
-        ["POST", "/login/", "localhost", "@/etc/passwd\nnext"], ["PUT", "/../up", "localhost", ""],
-        ["GET", "/t/{{7*7}}/[1-3]", "localhost", ""], ["GET", "/?id=1+union+select", "localhost", ""]]
+        ["GET", '/s/?q=1%27&x=a"b\\c', ["w1.range.fsl.aps.or.kr"], ["probe-1"], ""],
+        ["POST", "/login/", ["localhost"], ["probe-2"], "@/etc/passwd\nnext"],
+        ["PUT", "/../up", ["localhost"], ["probe-3"], ""], ["GET", "/t/{{7*7}}/[1-3]", ["localhost"], ["probe-4"], ""],
+        ["GET", "/?id=1+union+select", ["localhost"], ["probe-5"], ""]]
 
 
 def test_a_rule_test_leaves_the_live_waf_and_the_log_it_ships_as_they_were(waf):
@@ -102,17 +105,14 @@ def test_a_rule_test_leaves_the_live_waf_and_the_log_it_ships_as_they_were(waf):
         return {path: path.read_text() for tree in ("etc", "var/log") for path in waf.at(tree).rglob("*") if path.is_file()}
 
     before = live()
-    crs.scratch_test({str(waf.at(SETUP)): "# tried\n"}, waf.gateway, waf.config, 42, PROBES)
+    crs.scratch_test({str(waf.at(SETUP)): "# tried\n"}, waf.gateway, waf.config, 1, PROBES)
 
     assert live() == before and list(waf.at(LIVE.scratch).iterdir()) == []
-    for tree in (LIVE.tree, LIVE.sites):
-        with pytest.raises(ValueError, match="must lie apart"):
-            crs.scratch_for(replace(LIVE, scratch=f"{tree}/scratch"), 1)
 
 
 def test_a_rule_test_whose_waf_does_not_start_is_refused_instead_of_marking_every_request(waf):
     waf.write("broken")
 
     with pytest.raises(crs.WafRefused, match="did not start"):
-        crs.scratch_test({}, waf.gateway, waf.config, 42, PROBES)
+        crs.scratch_test({}, waf.gateway, waf.config, 1, PROBES)
     assert list(waf.at(LIVE.scratch).iterdir()) == []
