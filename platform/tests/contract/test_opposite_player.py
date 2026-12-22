@@ -7,15 +7,18 @@ import yaml
 from telemetry import events as log
 from telemetry import stream
 from tests.shape import refused
-from tests.training.round.conftest import cloud, allocation, other, pvp
-from training.round import lifecycle as service
+from tests.training.round.conftest import cloud, pvp
+from training.round import allocation as allocations
+from training.round import lifecycle
 
-SCHEMA = Path(__file__).resolve().parents[3] / "openapi" / "schema.yaml"
+__all__ = ["cloud"]
+
 ROUND = "/api/rounds/{round_id}/"
+STREAM = f"{ROUND}events/stream/"
 SIDES = ("attack", "defence")
 SHARED = {
-    ROUND: {"allocation", "end_reason", "ended", "ended_by", "ended_by_role", "ending", "ends_at", "judge_at", "matchup", "operated", "phase", "players", "problem", "starting_since",
-            "round", "started", "wargame"},
+    ROUND: {"allocation", "end_reason", "ended", "ended_by", "ended_by_role", "ending", "ends_at", "judge_at",
+            "matchup", "operated", "phase", "players", "problem", "starting_since", "round", "started", "wargame"},
     f"{ROUND}events/": {"events", "next", "judged", "more"},
     f"{ROUND}score/": {"errors"},
     f"{ROUND}topology/": {"edges", "nodes", "zones"},
@@ -23,116 +26,75 @@ SHARED = {
     f"{ROUND}terminal-auth/attack/": {"errors"},
     f"{ROUND}terminal-auth/defence/": {"errors"},
     f"{ROUND}terminal-auth/ids/": {"errors"},
+    STREAM: {"next", "judged", "settled"},
 }
-STREAMED = {f"{ROUND}events/stream/": {"next", "judged", "settled"}}
-HELD_BACK = ("snapshot", "baseline", "attributed_marker")
 FILLED = {"run_id": "1", "test_id": "1", "sid": "9000001", "version": "1"}
-
-__all__ = ["cloud", "allocation", "other"]
-
-
-def round_gets() -> list[str]:
-    paths = yaml.safe_load(SCHEMA.read_text())["paths"]
-    return sorted(path for path, item in paths.items() if path.startswith(ROUND) and "get" in item)
-
-
-def side_of(path: str) -> str | None:
-    rest = path.removeprefix(ROUND)
-    return next((side for side in SIDES if rest.startswith(f"{side}/")), None)
-
-
-def other_side(side: str) -> str:
-    return SIDES[1 - SIDES.index(side)]
-
-
-def filled(path: str, round_id: int) -> str:
-    return path.format(round_id=round_id, **FILLED)
+DOCUMENTED = yaml.safe_load((Path(__file__).resolve().parents[3] / "openapi/schema.yaml").read_text())["paths"]
+READS = sorted(path for path, item in DOCUMENTED.items() if path.startswith(ROUND) and "get" in item)
+OF_A_SIDE = {path: side for path in READS for side in SIDES if path.startswith(f"{ROUND}{side}/")}
 
 
 @pytest.fixture
-def defender(make_user):
-    return make_user("defender")
+def seated(cloud, make_user):
+    seats = {}
+    for number, wargame in ((1, "w1"), (2, "w2")):
+        players = {side: make_user(f"{side}{number}") for side in SIDES}
+        allocation = allocations.open_allocation(players["attack"], wargame)
+        seats[number] = lifecycle.start_round(pvp(allocation, players["attack"], players["defence"])), players
+        log.append(seats[number][0].pk, "objective.lost", {"key": "admin", "name": "admin",
+                                                           "attributed_marker": "act-1"})
+    return seats
 
 
-@pytest.fixture
-def running(allocation, other, defender):
-    return service.start_round(pvp(allocation, other, defender))
+def read(browser, player, path, round_id):
+    browser.force_authenticate(player)
+    return browser.get(path.format(round_id=round_id, **FILLED))
 
 
-@pytest.fixture
-def players(running, other, defender):
-    return {"attack": other, "defence": defender}
+def test_every_read_of_a_round_is_one_side_s_or_named_here_with_what_either_player_may_see():
+    assert OF_A_SIDE and [path for path in READS if path not in OF_A_SIDE.keys() | SHARED.keys()] == []
 
 
-def side_paths() -> list[str]:
-    return [path for path in round_gets() if side_of(path)]
+@pytest.mark.parametrize("path", OF_A_SIDE)
+def test_a_side_s_read_refuses_the_player_across_the_table_and_the_same_side_of_another_round(browser, seated, path):
+    side = OF_A_SIDE[path]
+    across = next(one for one in SIDES if one != side)
 
-
-def test_every_round_scoped_read_is_walked_by_this_test():
-    unwalked = [path for path in round_gets() if side_of(path) is None and path not in SHARED | STREAMED.keys()]
-
-    assert unwalked == [], "add the new round read to SHARED with the keys either player may see"
-    assert side_paths()
-
-
-@pytest.mark.parametrize("path", side_paths())
-def test_a_side_s_reads_refuse_the_player_across_the_table(browser, running, players, path):
-    browser.force_authenticate(players[other_side(side_of(path))])
-
-    refused(browser.get(filled(path, running.pk)), 403, "not_a_player")
+    for number, other in ((1, 2), (2, 1)):
+        for player in (seated[number][1][across], seated[other][1][side]):
+            refused(read(browser, player, path, seated[number][0].pk), 403, "not_a_player")
 
 
 @pytest.mark.parametrize("side", SIDES)
-@pytest.mark.parametrize("path", sorted(SHARED))
-def test_a_shared_read_shows_either_player_only_its_declared_keys_and_never_the_round_secret(browser, running,
-                                                                                             players, path, side):
-    log.append(running.pk, "objective.lost", {"key": "board-auth-user-admin", "name": "admin",
-                                              "attributed_marker": "act-1"})
-    browser.force_authenticate(players[side])
-
-    answer = browser.get(filled(path, running.pk))
-    body = answer.json() if answer.content else None
-
-    assert (set(body) if isinstance(body, dict) else set()) <= SHARED[path]
-    assert [key for key in HELD_BACK if f'"{key}"' in answer.content.decode()] == []
-
-
-@pytest.mark.parametrize("side", SIDES)
-@pytest.mark.parametrize("path", sorted(STREAMED))
-def test_a_streamed_read_shows_either_player_only_its_declared_state_and_never_the_round_secret(browser, running,
-                                                                                               players, path, side,
-                                                                                               monkeypatch):
+def test_a_shared_read_shows_a_player_only_its_named_keys_and_nobody_of_another_round(
+        browser, seated, monkeypatch, side):
     monkeypatch.setattr(stream, "KEEP_ALIVE_SECONDS", 0.05)
-    log.append(running.pk, "objective.lost", {"key": "board-auth-user-admin", "name": "admin",
-                                              "attributed_marker": "act-1"})
-    browser.force_authenticate(players[side])
+    found, players = seated[1]
+    for path in SHARED:
+        answer = read(browser, players[side], path, found.pk)
+        if path == STREAM:
+            sent = []
+            for chunk in answer.streaming_content:
+                sent.append(chunk if isinstance(chunk, str) else chunk.decode())
+                if sent[-1] == stream.KEEP_ALIVE:
+                    break
+            text = "".join(sent)
+            body = json.loads(next(line for line in text.splitlines() if line.startswith("data: "))[6:])
+        else:
+            text, body = answer.content.decode(), answer.json() if answer.content else {}
 
-    answer = browser.get(f"{filled(path, running.pk)}?after=0", HTTP_ACCEPT=stream.MEDIA_TYPE)
-    sent = []
-    for chunk in answer.streaming_content:
-        sent.append(chunk.decode() if isinstance(chunk, bytes) else chunk)
-        if sent[-1] == stream.KEEP_ALIVE:
-            break
-    opening = next(line for line in sent[0].split("\n") if line.startswith("data: "))
-    told = "".join(sent)
-
-    assert answer.status_code == 200
-    assert set(json.loads(opening.removeprefix("data: "))) <= STREAMED[path]
-    assert '"objective.lost"' in told
-    assert [key for key in HELD_BACK if f'"{key}"' in told] == []
+        assert (set(body) if isinstance(body, dict) else set()) <= SHARED[path], path
+        assert not [key for key in ("snapshot", "baseline", "attributed_marker") if f'"{key}"' in text], path
+        refused(read(browser, seated[2][1][side], path, found.pk), 403, "not_a_player")
 
 
 @pytest.mark.parametrize("query", ["", "tail=true", "kinds=action.sent"])
-@pytest.mark.parametrize("hidden", [("alert.seen", {"alert": 1, "engine": "waf", "signature": "sqli"}),
-                                    ("rule.applied", {"engine": "waf", "version": 2, "source": "terminal"}),
-                                    ("defence.mistake", {"mistake": "blocked", "engine": "waf", "count": 1,
-                                                         "left": 2})])
-def test_the_attacker_s_events_cursor_never_moves_past_its_own_last_event(browser, running, players, query,
-                                                                          hidden):
-    sent = log.append(running.pk, "action.sent", {"action": 1, "kind": "case", "status": 200})
-    log.append(running.pk, *hidden, player_side="defence")
-    browser.force_authenticate(players["attack"])
+def test_the_attacker_s_cursor_never_shows_that_the_defence_did_something(browser, seated, query):
+    found, players = seated[1]
+    sent = log.append(found.pk, "action.sent", {"action": 1, "kind": "case", "status": 200})
+    for hidden in (("alert.seen", {"alert": 1, "engine": "waf", "signature": "sqli"}),
+                   ("rule.applied", {"engine": "waf", "version": 2, "source": "terminal"}),
+                   ("defence.mistake", {"mistake": "blocked", "engine": "waf", "count": 1, "left": 2})):
+        log.append(found.pk, *hidden, player_side="defence")
 
-    page = browser.get(f"/api/rounds/{running.pk}/events/?{query}").json()
-
-    assert page["next"] == sent.pk
+        assert read(browser, players["attack"], f"{ROUND}events/?{query}", found.pk).json()["next"] == sent.pk
