@@ -1,34 +1,17 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-const FRONT = process.cwd();
 const read = (path: string) => readFileSync(path, "utf-8");
 
-function importedStyles(): string[] {
-  return [...read(join(FRONT, "src/main.tsx")).matchAll(/^import "([^".][^"]*\.css)";$/gm)].map((match) => match[1] ?? "");
-}
+it("the first font of the text and of the code is bundled, so no page depends on a font installed on the viewer's PC", () => {
+  const styles = [...read("src/main.tsx").matchAll(/^import "([^".][^"]*\.css)";$/gm)].map((found) => read(`node_modules/${found[1]}`));
+  const bundled = styles.flatMap((style) => [...style.matchAll(/font-family:\s*['"]([^'"]+)['"]/g)].map((found) => found[1]));
+  const first = (token: string) => new RegExp(`${token}:\\s*['"]([^'"]+)['"]`).exec(read("src/theme/tokens.css"))?.[1];
+  expect(bundled).toEqual(expect.arrayContaining([first("--font-sans"), first("--font-mono")]));
+});
 
-function declaredFamilies(): Set<string> {
-  const families = importedStyles().flatMap((style) => [...read(join(FRONT, "node_modules", style)).matchAll(/font-family:\s*['"]([^'"]+)['"]/g)].map((match) => match[1] ?? ""));
-  return new Set(families);
-}
-
-function firstFamily(token: string): string {
-  const line = read(join(FRONT, "src/theme/tokens.css")).match(new RegExp(`${token}:\\s*['"]([^'"]+)['"]`));
-  return line?.[1] ?? "";
-}
-
-describe("console fonts", () => {
-  it("bundles the first family of each font token, so no page depends on a font installed on the viewer's PC", () => {
-    const bundled = declaredFamilies();
-    for (const token of ["--font-sans", "--font-mono"]) expect(bundled).toContain(firstFamily(token));
-  });
-
-  it("draws code text glyph by glyph: the root turns ligatures off and nothing turns them back on, so -> in a rule stays two characters", () => {
-    const css = read(join(FRONT, "src/theme/components.css"));
-    expect(css).toMatch(/^html \{[^}]*font-variant-ligatures: none;/m);
-    expect(css).not.toMatch(/font-variant-ligatures:\s*(normal|common|contextual|discretionary)/);
-    expect(css).not.toMatch(/"(liga|calt)" 1/);
-  });
+it("code is drawn without ligatures, so -> in a rule stays two characters", () => {
+  const css = read("src/theme/components.css");
+  expect(css).toMatch(/^html \{[^}]*font-variant-ligatures: none;/m);
+  expect(css).not.toMatch(/font-variant-ligatures:\s*(normal|common|contextual|discretionary)|"(liga|calt)" 1/);
 });
