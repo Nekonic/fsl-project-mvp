@@ -9,6 +9,7 @@ from domain import missions
 
 SEPARATORS = frozenset("|;&\n")
 DOUBLED_SEPARATORS = frozenset({"||", "&&", ";;"})
+QUOTED, GROUPED = -1, -2
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 WRAPPERS = frozenset({"sudo", "env", "time", "nohup", "timeout", "nice", "stdbuf", "proxychains", "proxychains4",
                       "torsocks", "exec", "xargs", "watch", "bash", "sh", "dash", "zsh"})
@@ -24,28 +25,46 @@ def names_a_target(part: str, names: Sequence[str]) -> bool:
     return any(re.search(r"(?:://|^|[\s'\"@])" + re.escape(name) + r"(?![\w.-])", part) for name in names)
 
 
-def shell_commands(text: str) -> list[tuple[int, int]]:
-    spans, start, depth, quote, at = [], 0, 0, "", 0
+def scanned(text: str) -> tuple[list[int], list[tuple[int, int]]]:
+    breaks, spans, opened, inside, at = [], [], [], 0, 0
     while at < len(text):
-        char = text[at]
-        if quote == "'":
-            quote = "" if char == "'" else quote
-        elif char == "\\":
+        char, quoted = text[at], opened[-1:] == [QUOTED]
+        if char == "\\":
             at += 1
-        elif quote == '"':
-            quote = "" if char == '"' else quote
-        elif char in "'\"":
-            quote = char
+        elif char == '"':
+            opened.pop() if quoted else opened.append(QUOTED)
+        elif text.startswith("$(", at):
+            opened.append(at + 2)
+            inside += 1
+            at += 1
+        elif char == "`" and not inside and (close := text.find("`", at + 1)) > 0:
+            spans.append((at + 1, close))
+            at = close
+        elif quoted:
+            pass
+        elif char == "'":
+            close = text.find("'", at + 1)
+            at = close if close > 0 else len(text)
         elif char == "(":
-            depth += 1
-        elif char == ")":
-            depth = max(0, depth - 1)
-        elif depth == 0 and char in SEPARATORS and not redirects(text, at):
-            spans.append((start, at))
-            at += 2 if text[at:at + 2] in DOUBLED_SEPARATORS else 1
-            start = at
-            continue
+            opened.append(GROUPED)
+        elif char == ")" and opened:
+            start = opened.pop()
+            if start != GROUPED:
+                inside -= 1
+                if not inside:
+                    spans.append((start, at))
+        elif not opened and char in SEPARATORS and not redirects(text, at):
+            breaks.append(at)
+            at += text[at:at + 2] in DOUBLED_SEPARATORS
         at += 1
+    return breaks, spans
+
+
+def shell_commands(text: str) -> list[tuple[int, int]]:
+    spans, start = [], 0
+    for at in scanned(text)[0]:
+        spans.append((start, at))
+        start = at + (2 if text[at:at + 2] in DOUBLED_SEPARATORS else 1)
     spans.append((start, len(text)))
     return [(begin + len(text[begin:end]) - len(text[begin:end].lstrip()), begin + len(text[begin:end].rstrip()))
             for begin, end in spans if text[begin:end].strip()]
@@ -91,42 +110,13 @@ def tool_of(text: str, names: Sequence[str]) -> str | None:
             if inner:
                 return inner
             continue
-        inside = substitutions(part)
+        inside = scanned(part)[1]
         if inside and not names_a_target(outside_of(part, inside), names):
             inner = next((tool for start, end in inside if (tool := tool_of(part[start:end], names))), None)
             if inner:
                 return inner
         return PurePosixPath(words[0]).name if words else None
     return None
-
-
-def substitutions(text: str) -> list[tuple[int, int]]:
-    spans, opened, quote, at = [], [], "", 0
-    while at < len(text):
-        char = text[at]
-        if quote == "'":
-            quote = "" if char == "'" else quote
-        elif char == "\\":
-            at += 1
-        elif char == "'" and not quote and not opened:
-            quote = char
-        elif text[at:at + 2] == "$(":
-            opened.append(at + 2)
-            at += 1
-        elif char == "(" and opened:
-            opened.append(-1)
-        elif char == ")" and opened:
-            start = opened.pop()
-            if start >= 0 and not opened:
-                spans.append((start, at))
-        elif char == "`" and not opened:
-            close = text.find("`", at + 1)
-            if close < 0:
-                break
-            spans.append((at + 1, close))
-            at = close
-        at += 1
-    return spans
 
 
 def outside_of(text: str, spans: Sequence[tuple[int, int]]) -> str:
