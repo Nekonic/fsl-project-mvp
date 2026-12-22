@@ -148,7 +148,7 @@ def test_max_ranges_reads_the_quota_by_default_and_an_older_pool_count_is_left_u
     found = cloud.parse(changed(compute__pool={"w1": 2, "w2": 0}, compute__max_ranges=None))
 
     assert found.max_ranges == 0
-    assert not hasattr(found, "pool"), "the ranges kept ready are each wargame's row in the store, set on 워게임 관리"
+    assert not hasattr(found, "pool"), "the ranges kept ready are each wargame's row in the store, set on the staff page"
     assert cloud.parse(changed(compute__max_ranges=3)).max_ranges == 3
 
 

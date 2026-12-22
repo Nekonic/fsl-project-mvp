@@ -30,7 +30,7 @@ OWASP CRS) 설정과 Suricata 룰을 고쳐 공격을 막습니다.
 | `w2` | `w2.range.fsl.aps.or.kr` | `apps/corp` | WordPress 회사 사이트, MySQL |
 
 워게임은 저장소(DB)에 있는 번호 붙은 문서입니다(w1~w50). 번호를 주고 돌려주는 규칙은 [ARCHITECTURE.md](docs/ARCHITECTURE.md) "용어"의 워게임에 있습니다. 관리자 계정과 Agent만 라운드를 한 연습용 워게임은 플랫폼 VM의 `manage.py remove_scratch_wargame`이
-라운드 기록까지 통째로 지우고 번호를 돌려줍니다. 관리자 메뉴 "워게임 관리"(`/staff/wargames`)나 관리자 API로 만들고
+라운드 기록까지 통째로 지우고 번호를 돌려줍니다. 상단 메뉴 "관리자"의 워게임 화면(`/staff`)이나 관리자 API로 만들고
 고치며, 고칠 때마다 버전이 하나 늘어납니다. 자기 서비스로 워게임을 만들어 학습자가 풀게 하기까지는
 [docs/WARGAME-GUIDE.md](docs/WARGAME-GUIDE.md)를 처음부터 따라 합니다. w1과 w2는 예제로, 내보낸 문서(`wargames/w1/wargame.json`, `wargames/w2/wargame.json`)를
 `uv run bin/cloud up`이 워게임 버전이 하나도 없는 저장소에 가져옵니다. `wargames/w<번호>/`에는 예제의 target 이미지를
@@ -55,7 +55,7 @@ Agent와 붙는 두 방식은 관리자가 만든 문제로 엽니다. 1:1과 sa
 
 플랫폼 VM 1대에서 콘솔과 API, Elasticsearch, Kibana가 돌아갑니다. 라운드는 range 하나에서 진행합니다. range는
 VM 4대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니다(혼자 만들 때 2분 22초~2분 39초, `docs/OPENSTACK.md` §6.1). 미리 켜 둘 range 수는 워게임마다
-관리자가 워게임 관리 화면에서 정하고 기본은 1입니다. 0으로 두면 누를 때만 만듭니다(`docs/OPENSTACK.md` §6.4).
+관리자가 관리자 화면(`/staff`)에서 정하고 기본은 1입니다. 0으로 두면 누를 때만 만듭니다(`docs/OPENSTACK.md` §6.4).
 
 | VM | 역할 |
 |---|---|
@@ -148,7 +148,7 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
 5. 공용 네트워크 `cr-mgmt`와 보안 그룹을 만들고 이전 range가 남긴 자원을 지웁니다.
 6. 가져온 예제, 통과한 버전이 없는 예제, 가져오기만 하고 점검하지 않은 워게임 버전을 점검합니다. 하나라도 통과하지
    못하면 점검 줄을 출력하고 멈춥니다.
-7. 워게임마다 워게임 관리 화면의 "미리 켜 둘 range" 수(기본 1)만큼 range stack을 만듭니다. 모든 워게임이 0이면
+7. 워게임마다 관리자 화면의 "미리 켜 둘 range" 수(기본 1)만큼 range stack을 만듭니다. 모든 워게임이 0이면
    stack을 만들지 않고, 아니면 부팅과 IDS 기본 룰 적용을 기다립니다.
 
 실패하면 원인을 출력하고 멈춥니다. 원인을 고친 뒤 같은 명령을 다시 실행하면 멈춘 곳부터 이어 갑니다.
@@ -173,9 +173,9 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
 1. 브라우저로 `http://ADDRESS:8000/`에 접속해 관리자 계정 `admin` / `123456`으로 로그인합니다. 플랫폼은 이
    비밀번호를 바꾸라고 요구하지 않으므로 상단의 "비밀번호 변경"에서 직접 바꿉니다. 바꾼 뒤에는 `bin/cloud`,
    `bin/acceptance` 같은 스크립트를 실행할 때 `CR_ADMIN_PASSWORD`에 새 비밀번호를 넣습니다.
-2. 부원은 `/signup`에서 가입합니다. 관리자가 "계정 관리"(`/staff/users`)에서 승인해야 로그인할 수 있습니다.
-3. 워게임은 관리자가 "워게임 관리"(`/staff/wargames`)에서 만들고 점검합니다. Agent와 붙는 문제는 "문제 관리"(`/staff/problems`)에서
-   만듭니다. 순서는 [docs/WARGAME-GUIDE.md](docs/WARGAME-GUIDE.md)에 있습니다.
+2. 부원은 `/signup`에서 가입합니다. 관리자가 상단 메뉴 "관리자"의 계정 화면(`/staff/users`)에서 승인해야 로그인할 수 있습니다.
+3. 워게임은 관리자가 상단 메뉴 "관리자"의 워게임 화면(`/staff`)에서 만들고 점검합니다. Agent와 붙는 문제는 그 워게임의
+   문제 탭에서 만들고 공개합니다. 순서는 [docs/WARGAME-GUIDE.md](docs/WARGAME-GUIDE.md)에 있습니다.
 4. 메인 화면의 "문제"에서 워게임이나 문제를 고르고 "range 열기"를 누르면 range 하나를 받습니다. 준비된 range가
    없으면 그때 만들고, range 화면에 "준비 중"과 누른 뒤 지난 시간이 보입니다.
 5. 대전 방식과 플레이어를 정해 라운드를 만들고 시작합니다. Agent와 붙을 때는 Agent 난이도도 고릅니다.
@@ -191,7 +191,7 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
 
 ### range 상태 확인
 
-관리자 메뉴 "range"(`/staff/range/`)에서 stack마다 워게임과 상태를 봅니다. API로 보려면 먼저 로그인합니다.
+관리자 화면의 range(`/staff/range`)에서 stack마다 워게임과 상태를 봅니다. API로 보려면 먼저 로그인합니다.
 
 ```bash
 curl -s -c jar http://ADDRESS:8000/api/auth/csrf/ >/dev/null
@@ -258,7 +258,7 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 
 - push하지 않은 이미지를 올릴 때는 `--sideload NAME=TARBALL`을 씁니다. 절차는
   [재구축과 삭제](docs/OPENSTACK.md#53-rebuild-and-delete--lossless)에 있습니다.
-- 워게임마다 미리 켜 둘 range 수(기본 1)는 워게임 관리 화면에서 바꾸며 바로 적용됩니다. 모자란 만큼
+- 워게임마다 미리 켜 둘 range 수(기본 1)는 관리자 화면(`/staff`)에서 바꾸며 바로 적용됩니다. 모자란 만큼
   새로 만들고, 넘는 만큼 아무도 쓰지 않은 range를 지웁니다. 쓰는 중이거나 만드는 중인 range는 지우지 않습니다. 0이면
   학습자가 워게임을 누를 때 range를 만듭니다. 관리자는 통과한 버전이 있는 워게임을 모두 합쳐 slot 수보다 1개
   적게까지만 올릴 수 있습니다. 새 워게임이 받는 기본값 1은 이 한도와 상관없이 붙습니다.
@@ -434,7 +434,7 @@ npm run layout
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): 구성, 라운드 흐름, 매치업과 문제, API, 점수, 출발지 IP 소진, 보안, 코드 구조
 - [CLAUDE.md](CLAUDE.md): 지켜야 할 것과 작업 규칙. 점수 정의는 [docs/DECISIONS.md](docs/DECISIONS.md) 맨 위 "Scoring"과 "Defence"
 - [docs/OPENSTACK.md](docs/OPENSTACK.md): 클라우드 준비, 역할 이미지 굽기, 플랫폼 VM 운영
-- [docs/WARGAME-GUIDE.md](docs/WARGAME-GUIDE.md): 워게임 만들기. target 이미지부터 워게임 관리 화면, 점검, 문제, 직접 해보기, 막힐 때까지
+- [docs/WARGAME-GUIDE.md](docs/WARGAME-GUIDE.md): 워게임 만들기. target 이미지부터 워게임 화면, 점검, 문제, 직접 해보기, 막힐 때까지
 - [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md): 테스트 케이스가 흉내 내는 공격자와 range의 한계
 - [bots/README.md](bots/README.md): 봇이 플레이어로 들어가는 방법
 - [test/README.md](test/README.md): acceptance 테스트

@@ -24,8 +24,8 @@ Words used in this file:
   number; see the glossary in `docs/ARCHITECTURE.md`. The code calls it the
   slot (`Allocation.slot`, `/api/staff/range/pool/`).
 - **Pool**: the stacks kept ready ahead of a press, so many per wargame
-  (`ready_ranges` on the wargame's row, set on the staff screen 워게임 관리, 1 by
-  default, 0 allowed). Taking one starts its refill at once, off the learner's path.
+  (`ready_ranges` on the wargame's row, set on the staff area's first screen,
+  `/staff`, 1 by default, 0 allowed). Taking one starts its refill at once, off the learner's path.
 - **Role image**: a Glance image a range VM boots from, baked once from
   `deploy/roles/<role>/` (`cr-<role>-bake1` by default).
 - **Range VM**: one of a range stack's four VMs.
@@ -148,7 +148,7 @@ prebuilt images from GHCR. Every acceptance test runs and passes on OpenStack
 
 The cloud therefore holds the platform VM `cr-platform` and four VMs per
 range stack standing. None stand while nobody plays only once every
-wargame's ready count on 워게임 관리 is 0: lowering a count deletes the free
+wargame's ready count on the staff screen `/staff` is 0: lowering a count deletes the free
 ready stacks above it at once. New builds stop at
 `compute.max_ranges` stacks; a stack already standing above that count, or above
 the count Nova's limits give when `max_ranges` is 0 (§6.4), stays reachable
@@ -1857,7 +1857,7 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
    left in the project (§5.5), servers first, since a leftover server holds
    quota the range VMs need, and prints what it removed.
 7. It sends `POST pool/`, which owes a refill to each wargame short of its
-   ready count (워게임 관리) and a delete to each free ready stack above it (§6,
+   ready count (set at `/staff`) and a delete to each free ready stack above it (§6,
    `sandbox/slot_builds.py`), and answers each slot's refill state. The platform
    carries each refill out on that slot's timer (`deadlines.follow_slot` in
    `platform/training/round/deadlines.py`): for a slot with no stack it
@@ -3118,7 +3118,7 @@ counts toward the count: a press or a pool fill builds a new stack only while
 fewer stacks stand, or are being built or deleted, than the count, so a
 standing slot 5 under `max_ranges: 4` leaves room for three more, not four.
 
-The staff screen 워게임 관리 sets how many ranges stand ready for each wargame
+The staff area's first screen (`/staff`) sets how many ranges stand ready for each wargame
 before anyone presses ("미리 켜 둘 range", the wargame row's `ready_ranges`,
 `PUT /api/staff/wargames/<id>/ready-ranges/`). Every count defaults to 1, a
 wargame made on screen included, and migration `0037_ready_ranges_default_one`
@@ -3147,7 +3147,7 @@ check (an imported version reaches the pool only once its check passes), a build
   apart by the sender's name (`waf-2`, `infra-2`). An allocation's rounds read their
   own stack's index.
 
-To keep ranges ready, raise a count on 워게임 관리: a wargame short of its
+To keep ranges ready, raise a count at `/staff`: a wargame short of its
 count gets the lowest free numbers built for it at once. To lower a count,
 lower it there: the fill deletes the free ready stacks above it, the lowest
 numbers kept, and never one an allocation holds or one being built, including
@@ -3320,7 +3320,7 @@ recommended; without it the cloud runs its VMs under plain QEMU, only slower
 - Ubuntu 24.04 Server with **8 vCPU, 40 GB RAM and a 250 GB disk** (allocated as
   needed). The 2026-10-20 trial used these sizes for the VM range of that time.
   The Heat range needs the platform VM and four VMs per range stack, so a
-  one-VM trial keeps one stack ready (w1 1 on 워게임 관리, §6.4); what one
+  one-VM trial keeps one stack ready (w1 1 at `/staff`, §6.4); what one
   stack takes on `dba.small` is **[unverified]**. The sizes come from these
   figures:
   - The platform VM needs 8 GB of RAM and 60 GB of disk with the example

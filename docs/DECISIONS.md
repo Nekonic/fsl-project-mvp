@@ -34,7 +34,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The blue console shows no list of the IPs the attacker lost; the red side and the result keep it. (2026-12-03)
 - The WAF is real files the defender edits on cr-waf (`crs-setup.conf`, the CRS exclusion files, the nginx defence files). (2026-11-21)
 - IDS rules are edited on the sensor itself, in `local.rules`, and reloaded there, not through a platform form. (2026-11-22)
-- Every round's WAF starts in DetectionOnly unless the problem's staff posture sets the mode; the defender turns blocking on by setting `SecRuleEngine On` and reloading. (2026-12-06)
+- Every round's WAF starts in DetectionOnly unless the problem's own WAF files set the mode; the defender turns blocking on by setting `SecRuleEngine On` and reloading. (2026-12-06)
 - A human defender's third mistake ends the round as 방어 실패. Mistakes are counted when a terminal WAF version goes live, never read from the WAF log: the version counts one when its nginx `deny`, or its ModSecurity `@ipMatch` while the engine is On, covers a customer address (the customers' program, `sandbox/customers.py` addresses), checked as soon as it is recorded, or when it can refuse (the last `SecRuleEngine` On or none named, `ctl:ruleEngine=On`, or an nginx `deny`, `limit_req`, `limit_conn` or `return`) and its replay of the round's benign recordings got a 400 or 403 the WAF made (a 429 or 503, or a benign case with no recording, counts nothing); one per version (`customer_denied`, `replay_refused` or both in one row), at the version's `took_effect`; the round's starting version, the platform's own writes, a reload that leaves the files as they were, an attacker's or crawler's address and an IDS change count nothing; a round whose snapshot has no benign requests has no customers and so no mistakes (w1 and w2 both list theirs); an AI defender is never counted. The third mistake ends the round when it came before the time limit or before the last attacker origin was spent, also when only the final reads or the judge count it; `all_objectives_lost` stays. (2026-12-06, 2026-12-09, 2026-12-12, 2026-12-13)
 - The benign cases are real customers' requests, checked by answer-blind reviews; they stay in each example wargame's `benign_requests` (`wargames/w<n>/wargame.json`). (2026-11-29, 2026-12-10)
 - Each wargame's sensor starts on its own rules, the `ids_rules` of its document; a new wargame starts with none, and the examples w1 and w2 keep theirs (user-orders #188). (2026-11-28, 2026-12-09, 2026-12-10)
@@ -115,11 +115,12 @@ in the same commit. Below it the entries are append-only, newest last.
 - The platform's cursor reads of the range's logs (alerts and the edge's record the judge keeps) go in the order Elasticsearch took the documents in (`event.ingested`, stamped by the ingest pipeline), looking back 30 s for documents not yet searchable; `@timestamp` stays the event's own time for Kibana, the round window and the score. (2026-12-12, 2026-12-13)
 - The range sites' certificate is a Let's Encrypt wildcard the platform VM takes with certbot by DNS-01 through Cloudflare (`cr-range-certificate`, staging in every test) and renews with `cr-certbot.timer`; its deploy hook runs `manage.py hand_out_certificate` in `cr-platform` to hand it to every ready range's edge when it changes, and a slot build hands it at configuration; the edge keeps the key root-only, and `bin/backup` keeps `/etc/letsencrypt` beside the store so a rebuild takes no new one. (2026-12-11, 2026-12-13)
 - A wargame is a store row with numbered versions, each one JSON document; problems, learners and the range use its latest passed version, a round its snapshot. Staff create, update from a base revision, delete one no problem or open range holds, export and import through the staff API; the examples w1 and w2 are export documents in the repo (`wargames/w<n>/wargame.json`) that `bin/cloud up` imports into a store that holds no wargame version, live or deleted (deleting a wargame never used leaves no row). (2026-12-10)
-- A wargame version passes only its own check: a check builds a range of its own from the version (its stack `cr-slot-<n>` tagged `cr.wargame=w<n>.check<v>`, serving the wargame's site name), records one line per criterion and the probes into `/data/probes/<id>/v<n>/`, and the version passes only when every line passes; a created, changed or imported version is `unchecked`, and a problem or a press on a wargame with no passed version answers `wargame_not_checked`. A round replays the probes of its own version. (2026-12-10)
+- A wargame version passes only its own check: a check builds a range of its own from the version (its stack `cr-slot-<n>` tagged `cr.wargame=w<n>.check<v>`, serving the wargame's site name), records one line per criterion and the probes into `/data/probes/<id>/v<n>/`, and the version passes only when every line passes; a created, changed or imported version is `unchecked`, and publishing a problem of a wargame with no passed version, or a press on it, answers `wargame_not_checked`, while an unpublished problem saves. A round replays the probes of its own version. (2026-12-10, 2026-12-22)
 - Staff try a wargame's requests one at a time on a writing range: one per wargame, built from its latest version passed or not (its stack tagged like a check's), kept alive by an open, a try and a read while it builds, one try at a time (another meanwhile answers `409 try_running`), closed by staff or after 15 minutes with none of these, and never left standing; a benign try goes out from the customers' box, an attack try from kali, both through the WAF in DetectionOnly, and the answer carries the alerts the request's marker raised, one line per engine, rule and signature with how many, and, for an attack, the objectives the target's own judge then reports lost. A benign request may name its expected status and text; the check passes it on those, or below 400 when it names none. (2026-12-10)
-- Staff write a wargame on the 워게임 관리 screen in the order of the gate-1 picture: name, tech, description, image, port, the site shown, starting IDS rules (empty for a new wargame), objectives, benign and attack requests (a request as raw HTTP text, a tool run as one command line), sandbox mission steps, and the check; the judge files follow from the objectives' judges; the problem editor offers only wargames a version of which passed, and staff play a saved problem before publishing it from 직접 해보기. (2026-12-10)
+- The staff screens are one area of the front at `/staff`, over the same REST API, not Django's admin: the top menu holds one entry for them, 관리자, and a left menu with no icons stands on every staff page with 워게임, 계정 and range. (2026-12-22)
+- Staff write a wargame, check it and write its problems on one screen: the list on the left holds every wargame with its problems, and an opened wargame is the tabs 사이트 (name, tech, description, image, port, the site shown), 목표, 요청 (benign and attack requests: a request as raw HTTP text, a tool run as one command line), IDS 룰 (starting rules, empty for a new wargame), 미션, 점검 and 문제; the first five are one document with one save, and the judge files follow from the objectives' judges. The tab and the open problem are in the address; an unsaved edit stays across the tabs and is asked about (`staff.unsaved`) before another problem, wargame or page. Staff play a saved problem from 직접 해보기 before they publish it. (2026-12-10, 2026-12-22)
 - A request name is lowercase letters, digits and hyphens (`[a-z0-9][a-z0-9-]{0,79}`), refused at save and import otherwise; a tool request runs `curl` or `sqlmap` only, the two programs the platform marks (`-H`, `--headers=`); an HTTP request goes out with its path exactly as written, an escape in it never decoded. (2026-12-12)
-- A posture carries a revision: the posture screen saves from a base revision and a problem save carries the revision of the starting posture it read; either one stale answers `409 stale_revision` and writes nothing. An import and a problem document with no revision write the posture by name. (2026-12-12)
+- A problem holds the WAF and IDS settings its rounds start with (`Problem.start_posture`: `suricata_rules`, `waf_files`), written in the problem editor, and the problem's one revision guards them: a save from a stale base answers `409 stale_revision` and writes nothing. A part left empty is the wargame's own: the IDS rules of its latest passed version, the WAF files of the image. The rules pass the same line check as a wargame's. (2026-12-12, 2026-12-22)
 - Example addresses are 10.10.10.0/24. (2026-11-15)
 - No gVisor and no Elasticsearch authentication: the risks they answered were invented. (2026-11-16)
 
@@ -135,12 +136,12 @@ in the same commit. Below it the entries are append-only, newest last.
 - No learner screen shows a score or points, and objectives carry no difficulty anywhere (2026-12-08): an objective the attacker took shows 탈취됨 in red text (a penalty loss 방어 실패로 잃음), one not taken shows nothing, and the result table heads the column 탈취 with O or an empty cell, beside the detection mark; the result's 탈취 시각 column gives when the data left (2026-12-11). (2026-12-06, 2026-12-08, 2026-12-11, 2026-12-21)
 - Everything on a screen, a learner's or staff's, has a reason the person looking at it needs it; an item nobody can give that reason for is removed, not kept as a label (the user, 2026-12-08: "화면에는 다 이유가 있어야해", on the attack bot cards and the ATT&CK labels). (2026-12-08)
 - An imported problem lands unpublished, and the import screen says so. (2026-12-01)
-- Staff screens call a thing what practitioners call it, one name each: 학습자 역할 (the problem's `side`), Agent 난이도 (공격 Agent 난이도 and 방어 Agent 난이도 by the learner's role; values 1단계 to 3단계), WAF와 IDS 설정 (the posture list page, the problem field and its stock option 기본), and 삭제 on every button that takes a row away. (2026-12-19; user-orders #238)
+- Staff screens call a thing what practitioners call it, one name each: 학습자 역할 (the problem's `side`), Agent 난이도 (공격 Agent 난이도 and 방어 Agent 난이도 by the learner's role; values 1단계 to 3단계), WAF와 IDS 설정 (the problem field; with none of its own it shows the wargame's, read only), and 삭제 on every button that takes a row away. (2026-12-19, 2026-12-22; user-orders #238)
 - A problem's title, summary and body say only the situation the learner faces; the round form shows the wargame's objectives under the text, and the mistake rule from the platform's own string when a human defends a wargame with customers, for a problem as for 1:1. Saving a problem refuses a heading line, the bound noun 것, a -하되 join, a middle dot, a word the screen does not use (정상 사용자, 정상 회원, AI 공격자, AI 방어자, AI 관제 요원, 경보, SQL 삽입), a summary over 60 and a body over 500 characters. (2026-12-19)
 - Staff read every kept round on 기록; a learner reads only their own rounds of published problems. (2026-12-04)
 - The defence console frames the real tools: Kibana is its first tab and it has no alert or traffic table of its own; the alerts and traffic APIs stay for bots, staff and tests. (2026-12-03)
 - The defence console has no IDS rule pane, WAF pane, rule test pane or test button: its left menu is Kibana, 구성도 and 터미널, it has no right column, and the defence API has no call that reads, checks, tests or applies rules; rules change only in the two terminals, for a human and for the AI defender alike. (2026-12-06)
-- A list page (계정 관리, 문제 관리, WAF와 IDS 설정, range, 기록, 접속 설정) carries no page title, since the top menu and the breadcrumb name it; its action buttons sit right on the first row. Only the home page's hero and tiles carry an icon. (2026-12-06, 2026-12-19)
+- A list page (계정, range, 기록, 접속 설정) carries no page title, since the menu and the breadcrumb name it; its action buttons sit right on the first row. Only the home page's hero and tiles carry an icon. (2026-12-06, 2026-12-19)
 - The home page keeps its design: the hero with the illustration, the groups 내 range와 라운드, 참여할 수 있는 라운드, 문제 and 지난 라운드 with no count in their titles, the wargame heads with their eyebrow, tiles with the colour band, icon and hover lift, and the brand mark in the top bar; only its text follows the 2026-12-03 rulings. A state badge shows only while something is in progress. (2026-12-03, 2026-12-06, 2026-12-12)
 - The learner map draws every link solid; hovering a device changes colour and width only, with nothing moving. (2026-12-03)
 - The learner map keeps the 2026-12-03 layout (dark dotted canvas, segment boxes, address chips beside the links) and wears AWS (aws4) service tiles as draw.io v32.7.4 draws them, the same on both consoles: Kali client, router router, switch transit_gateway, WAF waf, IDS network_firewall, web server traditional_server, DB generic_database, log server cloudwatch_logs. The user chose them from the draw.io sets: "AWS (aws4) 서비스 타일로 하자. 그나마 낫다"; the Cisco 2019 icons and the Toss style B redraw were rejected ("구성도 누가 이렇게 하라고 했냐"). The defender's map carries no Kali address. (2026-12-03)
@@ -20934,3 +20935,67 @@ keep or turn off. The range's Agents keep the models of
 `platform/training/content/steps.yaml`, Opus 5.5 at step 3: that is the product's difficulty, not the harness.
 
 **Not measured.** No task was run before and after these edits to compare them.
+
+## 2026-12-22 — One staff area, and a problem holds its own WAF and IDS settings
+
+The user, on the staff screens: "이거 왜 관리자 페이지를 따로 안두고 비밀번호 초기화나 계정관리, 문제관리를 하는거야?" and
+"워게임관리와 문제관리이거 관리관련된거 통합으로 못하나? UI도 별로고 이거 문제를 만드는거도 별로야" (user-orders #222). On
+2026-12-19 the user answered the three questions of #233 with "1 추천대로 / 2 추천대로 / 3 AI는 공격방어만 허용.
+나머지는 토큰아까워. 알아서 AI쓰라해 내 토큰 쓰지말고": the two recommended data decisions below, and no AI drafting of
+problems in the product. Asked on 2026-12-22 when to build it, the user answered "전부 발표 전에".
+
+| Place | Before | Now |
+|---|---|---|
+| Staff top menu | 9 entries, 5 of them staff screens | 5 entries, one of them 관리자 |
+| Staff pages | no page of their own; each screen hung on the top menu | `/staff` with a left menu: 워게임, 계정, range |
+| Wargame | one long page, its problems on another page | the tabs 사이트, 목표, 요청, IDS 룰, 미션, 점검, 문제; the wargame's problems stand under it in the list |
+| A problem's WAF and IDS settings | a named set made on a page of its own, picked by name in the problem | written in the problem; with none of its own the field shows the wargame's, read only |
+| Publishing | a switch, then a save | 공개 in the head saves what is written with `published` true in one request; 공개 취소 takes it back |
+| A problem of a wargame with no passed version | refused at every save | saves unpublished; publishing is refused with `wargame_not_checked` at `problem.wargame`, and the screen names the wargame and links its 점검 tab |
+
+**The settings are the problem's.** A named set was a row of its own with its own revision, and a problem named it twice
+(`Problem.start_posture`, `RoundSetup.posture`), so one problem was written on two pages, a set could change under a
+problem that named it, and a save had to carry two revisions (2026-12-12). `Problem.start_posture` is now one JSON value,
+`{"suricata_rules", "waf_files"}`; the `Posture` table, its four operations and its revision are gone, and the problem's
+revision guards all of it. Null, or an empty part, starts the round from the wargame's own, as before. Migration
+`training/0039` copies to each problem the set its rounds started with (`setup.posture or start_posture`) and drops the
+table. The live store, read on 2026-12-22, held 35 sets and 38 problems, no problem naming two different sets; 32 of the
+problems were left by the acceptance tests.
+
+**What replaces what.** The rule of 2026-12-12 that a posture carries its own revision, the rule of 2026-12-10 that the
+problem editor offers only wargames with a passed version, and the page and the option 기본 of WAF와 IDS 설정
+(2026-12-19) are replaced; the name WAF와 IDS 설정 stays, on the field. No old address answers:
+`/staff/problems` and `/staff/postures` are unknown pages, `/staff/wargames` opens the area's first screen.
+
+Replaces: `staff_postures?\b|staff_posture_(?:create|update)\b|/api/staff/postures|PostureEditor|PostureList|kept_posture|save_posture|POSTURE_NAME_MAX|unknown_posture|no_checked_wargame`
+Replaces: `워게임 관리|문제 관리|계정 관리` except `docs/STATE.md`, `docs/state/now.md`, `.claude/skills/`, `platform/tests/test_guardrails.py`, `platform/tests/test_acceptance_accounts.py`
+
+**Files exported before.** An import drops `start_posture.name` and `start_posture.revision`, and drops
+`round.posture` when it is null or names the set in the same file. A `round.posture` that names another set is refused as
+an unknown field: the file does not hold the rules that name meant.
+
+**The front, not Django's admin.** The area calls the same REST API as before, so a staff action stays an operation of
+`openapi/schema.yaml`; a second writer beside it would need the document checks a second time.
+
+**The rules the field shows.** The wargame list gave no IDS rules, and the wargame's own document is its latest version,
+which a round does not use until it passes. `StaffWargameLine.ids_rules` gives the rules a round starts with now: the
+latest passed version's, or the latest version's while none passed. 고치기 opens them in the editor; rules left as they
+are, and rules cleared, are saved as empty, so a later passed version of the wargame reaches the problem.
+
+**Measured** on the front's development server with its mock, in Chromium at 1440 by 900 through Playwright, from the
+main page to one published problem with its own IDS rule and one WAF file. A click is a press on a button, a link or a
+checkbox; typing into a field counts as the field, not a click.
+
+| Front | Wargame | Clicks | Selects changed | Fields typed | Addresses opened |
+|---|---|---|---|---|---|
+| before | w1 | 8 | 1 | 6 | `/`, `/staff/postures`, `/staff/problems`, `/staff/problems/new`, `/staff/problems/9` |
+| before | w2 | 8 | 3 | 6 | the same, `/staff/problems/10` at the end |
+| now | w1 or w2 | 5 | 0 | 5 | `/`, `/staff`, `/staff/wargames/w1` (or `w2`) |
+
+From the open staff area it is 4 clicks and 5 fields. The plan the user read said 15 clicks and 13 inputs before, 9 and 8
+after: its path also held a trial round before publishing (직접 해보기, 만들기, 시작, 반납, 반납 확인), and it counted the
+fields left at their default and the lobby's seat.
+
+**Not measured.** Nothing of it is deployed: the migration ran on test stores (SQLite and PostgreSQL), not on the live
+one; no round started from a problem's own settings on a range after the change; and `bin/acceptance` was not run.
+Whether the IDS rules of the live problems pass the line check, which a save now asks of them, was not read.

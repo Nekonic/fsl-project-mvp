@@ -189,7 +189,7 @@ def prepare(call) -> None:
 def fill(call, sleep=time.sleep, clock=time.monotonic) -> list[dict]:
     filled = _done(call, "POST", "/pool/")["slots"]
     if not _done(call, "GET", "/places/")["kept_ready"]:
-        print("no wargame keeps a range ready (워게임 관리 sets it); a range is built when a learner presses",
+        print("no wargame keeps a range ready (set on the staff page, /staff); a range is built when a learner presses",
               flush=True)
         return filled
     return _until("every slot built and set up", SLOT_WAIT, sleep, clock, lambda: _refilled(call))
