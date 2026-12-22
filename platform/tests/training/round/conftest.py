@@ -104,31 +104,3 @@ def moved_to(monkeypatch):
         deadlines.timers.run_due()
 
     return moved
-
-
-@pytest.fixture
-def as_operator(as_learner):
-    return as_learner
-
-
-def driven(allocation, problem, defender):
-    return service.create_round(allocation, problem.pk, "def_vs_bot",
-                                {"attack": {"bot": {"name": "driven"}}, "defence": {"username": defender.username}}).round
-
-
-@pytest.fixture
-def bot_problem(db):
-    return published(content.save_document(factories.round_problem(bot_steps=["1", "2"])))
-
-
-def published(problem):
-    problem.published = True
-    problem.save(update_fields=["published"])
-    return problem
-
-
-def bot_round(client, allocation, problem, learner, bot, matchup="def_vs_bot"):
-    bot_side, human_side = ("attack", "defence") if matchup == "def_vs_bot" else ("defence", "attack")
-    return client.post(f"/api/allocations/{allocation.pk}/rounds/", {
-        "problem": problem.pk, "matchup": matchup,
-        "players": {bot_side: {"bot": bot}, human_side: {"username": learner.username}}}, format="json")

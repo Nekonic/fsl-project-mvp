@@ -1,71 +1,36 @@
 import pytest
 
 from cr import errors
+from testing import factories
 from tests.shape import refused
 from tests.training.round.conftest import pvp, url
+from training.content import problems as content
 from training.models import Player, Round
 from training.round import allocation as allocations
-from training.round import lifecycle as service
+from training.round import lifecycle, player_tokens
 from users import vpn
 from users.models import VpnProfile
 
+OPEN, NAMED_BOT = {"open": True}, {"bot": {"name": "driven"}}
 
-def learner_bot_round(problem_id, learner):
-    return {"problem": problem_id, "matchup": "def_vs_bot",
-            "players": {"attack": {"bot": {"step": "1"}}, "defence": {"username": learner.username}}}
+
+def steps(step: str) -> dict:
+    return {"bot": {"step": step}}
+
+
+def asked(client, allocation, matchup: str, attack: dict, defence: dict, problem=None):
+    return client.post(f"/api/allocations/{allocation.pk}/rounds/", {
+        "matchup": matchup, "players": {"attack": attack, "defence": defence},
+        **({"problem": problem.pk} if problem else {})}, format="json")
+
+
+def seats(found) -> dict[str, str | None]:
+    return {one.side: one.user.username if one.user else None for one in Player.objects.filter(round=found)}
 
 
 @pytest.fixture
-def draft(bot_problem):
-    bot_problem.published = False
-    bot_problem.save(update_fields=["published"])
-    return bot_problem
-
-
-def test_a_learner_cannot_open_a_round_on_a_draft_and_hears_the_same_answer_as_for_no_problem(
-        as_learner, allocation, draft, learner):
-    rounds = f"/api/allocations/{allocation.pk}/rounds/"
-    on_draft = as_learner.post(rounds, learner_bot_round(draft.pk, learner), format="json")
-    on_nothing = as_learner.post(rounds, learner_bot_round(draft.pk + 999, learner), format="json")
-
-    refused(on_draft, 404, "unknown_problem")
-    refused(on_nothing, 404, "unknown_problem")
-    assert on_draft.json() == on_nothing.json()
-    assert not Round.objects.filter(allocation=allocation).exists()
-
-    draft.published = True
-    draft.save(update_fields=["published"])
-    opened = as_learner.post(rounds, learner_bot_round(draft.pk, learner), format="json")
-    assert opened.status_code == 201, opened.content
-
-
-def test_staff_still_open_a_test_round_on_a_draft(as_staff, allocation, draft, learner):
-    opened = as_staff.post(f"/api/allocations/{allocation.pk}/rounds/", learner_bot_round(draft.pk, learner),
-                           format="json")
-
-    assert opened.status_code == 201, opened.content
-
-
-def test_a_learner_cannot_join_a_staff_test_round_on_a_draft(browser, allocation, problem, other):
-    found = service.create_round(allocation, problem.pk, "def_vs_bot",
-                                 {"attack": {"bot": {"name": "driven"}}, "defence": {"open": True}}).round
-    browser.force_authenticate(other)
-
-    refused(browser.post(url(found, "players/defence/join/")), 404, "unknown_round")
-    refused(browser.post("/api/rounds/999999/players/defence/join/"), 404, "unknown_round")
-    assert Player.objects.get(round=found, side="defence").user is None
-
-    problem.published = True
-    problem.save()
-    assert browser.post(url(found, "players/defence/join/")).status_code == 200
-
-
-def test_staff_join_a_test_round_on_a_draft(browser, allocation, problem, staff):
-    found = service.create_round(allocation, problem.pk, "def_vs_bot",
-                                 {"attack": {"bot": {"name": "driven"}}, "defence": {"open": True}}).round
-    browser.force_authenticate(staff)
-
-    assert browser.post(url(found, "players/defence/join/")).status_code == 200
+def either_side(db):
+    return content.save_document(factories.round_problem({"side": "both", "published": True}, bot_steps=["1", "2"]))
 
 
 @pytest.fixture
@@ -73,132 +38,234 @@ def elsewhere(cloud, make_user):
     return allocations.open_allocation(make_user("third"), "w2")
 
 
-def test_a_round_cannot_seat_an_account_still_playing_in_another_round(browser, allocation, elsewhere, learner,
-                                                                     other):
-    first = service.start_round(pvp(allocation, other, learner))
-    browser.force_authenticate(elsewhere.opened_by)
-    asked = {"matchup": "pvp", "players": {"attack": {"username": other.username}, "defence": {"open": True}}}
-
-    named = refused(browser.post(f"/api/allocations/{elsewhere.pk}/rounds/", asked, format="json"),
-                    409, "playing_elsewhere", path="players.attack.username")
-    assert named["params"] == {"username": other.username}
-    assert not Round.objects.filter(allocation=elsewhere).exists()
-
-    service.end_round(first, "ended_by_operator")
-    assert browser.post(f"/api/allocations/{elsewhere.pk}/rounds/", asked, format="json").status_code == 201
+ME, OTHER, GONE, NOBODY = ({"username": name} for name in ("learner", "opponent", "left", "nobody"))
 
 
-def test_a_round_that_never_starts_does_not_hold_its_accounts(browser, allocation, elsewhere, learner, other):
-    pvp(allocation, other, learner)
+@pytest.mark.parametrize("matchup, attack, defence, about, status, code, path", [
+    ("atk_vs_bot", OPEN, NAMED_BOT, "defence only", 400, "matchup_not_allowed", "matchup"),
+    ("pvp", ME, OTHER, "both sides", 400, "problem_not_allowed", "problem"),
+    ("def_vs_bot", steps("1"), OPEN, None, 400, "required", "problem"),
+    ("def_vs_bot", steps("1"), OPEN, "another wargame", 400, "invalid_choice", "problem"),
+    ("def_vs_bot", OTHER, OPEN, "both sides", 400, "invalid_choice", "players.attack"),
+    ("def_vs_bot", steps("3"), OPEN, "both sides", 400, "step_not_allowed", "players.attack.bot.step"),
+    ("def_vs_bot", NAMED_BOT, OPEN, "both sides", 403, "not_staff", "players.attack.bot.name"),
+    ("def_vs_bot", steps("1"), OTHER, "both sides", 400, "creator_unseated", "players"),
+    ("atk_vs_bot", OTHER, steps("1"), "both sides", 400, "creator_unseated", "players"),
+    ("pvp", NOBODY, OPEN, None, 400, "unknown_account", "players.attack.username"),
+    ("pvp", GONE, OPEN, None, 400, "unknown_account", "players.attack.username"),
+    ("pvp", ME, ME, None, 400, "same_account", "players.defence.username"),
+    ("pvp", OPEN, OPEN, None, 400, "creator_unseated", "players"),
+    ("sandbox", OTHER, OPEN, None, 400, "creator_unseated", "players"),
+])
+def test_a_round_a_learner_may_not_open_is_refused_by_what_is_wrong_and_made_for_nobody(
+        as_learner, allocation, either_side, other, make_user, matchup, attack, defence, about, status, code, path):
+    make_user("left", active=False)
+    problems = {None: None, "both sides": either_side,
+                "defence only": content.save_document(factories.round_problem({"published": True})),
+                "another wargame": content.save_document(factories.round_problem({"wargame": "w2", "published": True},
+                                                                                 bot_steps=["1"]))}
 
-    service.discard_round(pvp(elsewhere, other, elsewhere.opened_by))
-    found = service.create_round(elsewhere, None, "pvp", {"attack": {"open": True},
-                                                           "defence": {"username": learner.username}}).round
-    browser.force_authenticate(other)
-    assert browser.post(url(found, "players/attack/join/")).status_code == 200
+    refused(asked(as_learner, allocation, matchup, attack, defence, problems[about]), status, code, path=path)
 
-
-def test_a_round_does_not_start_while_a_seated_account_plays_in_another_running_round(
-        cloud, allocation, elsewhere, learner, other, monkeypatch, tmp_path):
-    monkeypatch.setenv("CR_VPN_DIR", str(tmp_path / "vpn"))
-    profile = vpn.issue(other, "192.0.2.10").profile
-    first = pvp(allocation, other, learner)
-    second = pvp(elsewhere, other, elsewhere.opened_by)
-    service.start_round(first)
-    elsewhere_box = cloud.in_slot(elsewhere.slot).box
-
-    with pytest.raises(errors.Conflict) as raised:
-        service.start_round(service.round_of(second.pk))
-
-    assert raised.value.code == "playing_elsewhere"
-    assert raised.value.errors[0].path == "players.attack.username"
-    assert raised.value.params == {"username": other.username}
-    assert Round.objects.get(pk=second.pk).phase == "created"
-    kept = VpnProfile.objects.get(pk=profile.pk)
-    assert (kept.attached_round, kept.attached_slot) == (first.pk, allocation.slot)
-    assert elsewhere_box.matching("set-peer") == []
-
-    service.end_round(service.round_of(first.pk), "ended_by_operator")
-    assert service.start_round(service.round_of(second.pk)).phase == "running"
-    moved = VpnProfile.objects.get(pk=profile.pk)
-    assert (moved.attached_round, moved.attached_slot) == (second.pk, elsewhere.slot)
+    assert not Round.objects.exists()
 
 
-def test_staff_test_accounts_may_play_in_several_rounds_at_once(allocation, elsewhere, learner, staff):
-    pvp(allocation, staff, learner)
+@pytest.mark.parametrize("matchup, attack, defence, seated", [
+    ("pvp", OPEN, OTHER, {"attack": "learner", "defence": "opponent"}),
+    ("pvp", OPEN, ME, {"attack": None, "defence": "learner"}),
+    ("def_vs_bot", steps("2"), OPEN, {"attack": None, "defence": "learner"}),
+    ("atk_vs_bot", ME, steps("2"), {"attack": "learner", "defence": None}),
+    ("sandbox", OPEN, OPEN, {"attack": "learner", "defence": "learner"}),
+])
+def test_a_learner_who_opens_a_round_takes_the_seat_they_name_or_the_one_left_open_for_a_person(
+        as_learner, allocation, either_side, other, matchup, attack, defence, seated):
+    answer = asked(as_learner, allocation, matchup, attack, defence, either_side if "bot" in matchup else None)
 
-    assert pvp(elsewhere, staff, elsewhere.opened_by).pk
+    assert answer.status_code == 201, answer.content
+    assert seats(answer.json()["round"]) == seated
+    assert [one.step for one in Player.objects.filter(client="bot")] == (["2"] if "bot" in matchup else [])
 
 
-def test_an_account_still_playing_in_another_round_cannot_join_an_open_seat(browser, allocation, elsewhere, learner,
+def test_staff_seat_other_accounts_and_a_sandbox_round_still_takes_only_one(as_staff, allocation, either_side, learner,
                                                                           other):
-    first = service.start_round(pvp(allocation, other, learner))
-    found = service.create_round(elsewhere, None, "pvp", {"attack": {"open": True},
-                                                           "defence": {"username": elsewhere.opened_by.username}}).round
-    browser.force_authenticate(other)
+    refused(asked(as_staff, allocation, "sandbox", ME, OTHER), 400, "invalid_choice", path="players.defence.username")
+    alone = asked(as_staff, allocation, "sandbox", ME, OPEN).json()["round"]
+    lifecycle.discard_round(Round.objects.get(pk=alone))
+    against_a_bot = asked(as_staff, allocation, "def_vs_bot", steps("1"), OTHER, either_side).json()["round"]
 
-    refused(browser.post(url(found, "players/attack/join/")), 409, "playing_elsewhere")
-    assert Player.objects.get(round=found, side="attack").user is None
-
-    service.end_round(first, "ended_by_operator")
-    assert browser.post(url(found, "players/attack/join/")).status_code == 200
+    assert seats(against_a_bot) == {"attack": None, "defence": other.username}
 
 
-def test_the_tunnel_is_not_moved_off_a_round_still_running(cloud, allocation, elsewhere, learner, other, make_user,
-                                                          monkeypatch, tmp_path):
-    monkeypatch.setenv("CR_VPN_DIR", str(tmp_path / "vpn"))
-    profile = vpn.issue(other, "192.0.2.10").profile
-    first = service.start_round(pvp(allocation, other, learner))
-    second = pvp(elsewhere, make_user("fourth"), elsewhere.opened_by)
-    elsewhere_box = cloud.in_slot(elsewhere.slot).box
+def test_a_bot_staff_name_gets_its_token_in_the_create_answer_and_nowhere_else(as_staff, allocation, either_side,
+                                                                              learner):
+    made = asked(as_staff, allocation, "def_vs_bot", {"bot": {"name": "claude"}}, ME, either_side).json()
+    read = as_staff.get(f"/api/rounds/{made['round']}/")
 
+    seat = Player.objects.get(round_id=made["round"], side="attack")
+    token = made["bot_tokens"]["attack"]
+    assert seat.client == "bot" and seat.token_hash == player_tokens.hashed(token)
+    assert "bot_tokens" not in read.json() and token not in read.content.decode()
+    shown = {one["side"]: one for one in read.json()["players"]}
+    assert (shown["attack"]["username"], shown["defence"]["username"]) == (None, learner.username)
+    assert not any({"user", "user_id"} & set(one) for one in shown.values())
+
+
+@pytest.mark.parametrize("meanwhile, code", [
+    (lambda allocation, staff: lifecycle.create_round(allocation, None, "sandbox", {}, by=staff), "round_open"),
+    (lambda allocation, staff: allocations.close_allocation(allocation), "allocation_closed"),
+], ids=["another_create", "a_close"])
+def test_a_range_takes_one_open_round_even_when_a_create_or_a_close_lands_meanwhile(allocation, staff, monkeypatch,
+                                                                                   meanwhile, code):
+    refuse_fallen = lifecycle.refuse_fallen
+
+    def landed_meanwhile(held):
+        monkeypatch.setattr(lifecycle, "refuse_fallen", refuse_fallen)
+        meanwhile(allocation, staff)
+
+    monkeypatch.setattr(lifecycle, "refuse_fallen", landed_meanwhile)
     with pytest.raises(errors.Conflict) as raised:
-        vpn.attach(other, second.pk, elsewhere, service.round_not_ended)
+        lifecycle.create_round(allocation, None, "sandbox", {}, by=staff)
 
-    assert raised.value.code == "playing_elsewhere"
-    kept = VpnProfile.objects.get(pk=profile.pk)
-    assert (kept.attached_round, kept.attached_slot) == (first.pk, allocation.slot)
-    assert elsewhere_box.matching("set-peer") == []
-
-    Round.objects.filter(pk=first.pk).update(phase="ended")
-    assert vpn.attach(other, second.pk, elsewhere, service.round_not_ended) is True
-    moved = VpnProfile.objects.get(pk=profile.pk)
-    assert (moved.attached_round, moved.attached_slot) == (second.pk, elsewhere.slot)
+    assert raised.value.code == code
+    assert Round.objects.filter(allocation=allocation).exclude(phase="ended").count() == (code == "round_open")
 
 
-def test_the_map_follows_the_seat_and_the_operator_default_only_applies_with_no_seat():
-    attack, defence = Player(side="attack"), Player(side="defence")
+def test_an_open_seat_is_taken_once_by_an_account_with_no_seat_in_that_round(browser, allocation, elsewhere, learner,
+                                                                            other, make_user):
+    found = lifecycle.create_round(allocation, None, "pvp", {"attack": OPEN, "defence": ME}).round
+    beside = lifecycle.create_round(elsewhere, None, "pvp", {"attack": OPEN, "defence": OPEN}).round
+    answers = []
+    for user in (learner, other, other, make_user("late")):
+        browser.force_authenticate(user)
+        answers.append(browser.post(url(found, "players/attack/join/")))
 
-    assert service.shown_side([attack], operator=True) == "attack"
-    assert service.shown_side([defence], operator=False) == "defence"
-    assert service.shown_side([attack, defence], operator=False) == "defence"
-    assert service.shown_side([], operator=True) == "defence"
-    assert service.shown_side([], operator=False) == "attack"
+    refused(answers[0], 409, "already_playing")
+    assert [one.status_code for one in answers[1:3]] == [200, 200]
+    refused(answers[3], 409, "player_taken")
+    assert seats(found) == {"attack": other.username, "defence": learner.username}
+    assert seats(beside) == {"attack": None, "defence": None}
 
 
-def test_an_opener_in_the_attack_seat_reads_the_attack_map(as_learner, allocation, other, monkeypatch):
-    from sandbox import topology
+def test_a_draft_problem_is_unknown_to_learners_and_plays_for_staff(browser, allocation, either_side, learner, other,
+                                                                   staff):
+    either_side.published = False
+    either_side.save(update_fields=["published"])
+    browser.force_authenticate(learner)
+    on_draft = asked(browser, allocation, "def_vs_bot", steps("1"), ME, either_side)
+    either_side.pk += 999
+    on_nothing = asked(browser, allocation, "def_vs_bot", steps("1"), ME, either_side)
+    either_side.pk -= 999
+    found = lifecycle.create_round(allocation, either_side.pk, "def_vs_bot", {"attack": NAMED_BOT, "defence": OPEN}).round
+    join = url(found, "players/defence/join/")
 
+    refused(on_draft, 404, "unknown_problem")
+    assert on_draft.json() == on_nothing.json()
+    browser.force_authenticate(other)
+    refused(browser.post(join), 404, "unknown_round")
+    refused(browser.post("/api/rounds/999999/players/defence/join/"), 404, "unknown_round")
+    assert seats(found)["defence"] is None
+    browser.force_authenticate(staff)
+    assert browser.post(join).status_code == 200
+
+
+def test_an_account_playing_in_a_running_round_takes_no_seat_in_another_until_it_ends(browser, allocation, elsewhere,
+                                                                                    learner, other):
+    joinable = lifecycle.create_round(elsewhere, None, "pvp", {
+        "attack": OPEN, "defence": {"username": elsewhere.opened_by.username}}).round
+    first = lifecycle.start_round(pvp(allocation, other, learner))
+    browser.force_authenticate(other)
+    refused(browser.post(url(joinable, "players/attack/join/")), 409, "playing_elsewhere")
+    lifecycle.discard_round(joinable)
+    browser.force_authenticate(elsewhere.opened_by)
+
+    named = refused(asked(browser, elsewhere, "pvp", OTHER, OPEN), 409, "playing_elsewhere",
+                    path="players.attack.username")
+    lifecycle.end_round(first, "ended_by_operator")
+
+    assert named["params"] == {"username": other.username}
+    assert asked(browser, elsewhere, "pvp", OTHER, OPEN).status_code == 201
+
+
+def test_a_tunnel_belongs_to_one_running_round_whose_target_alone_it_lists(cloud, allocation, elsewhere, learner, other,
+                                                                         staff, monkeypatch, tmp_path):
+    monkeypatch.setenv("CR_VPN_DIR", str(tmp_path / "vpn"))
+    attacker, defender = (vpn.issue(user, "192.0.2.10").profile for user in (other, learner))
+    first, second = pvp(allocation, other, learner), pvp(elsewhere, other, elsewhere.opened_by)
+    here, there = (cloud.in_slot(one.slot).box for one in (allocation, elsewhere))
+
+    def held(profile):
+        found = VpnProfile.objects.get(pk=profile.pk)
+        return found.attached_round, found.attached_slot
+
+    lifecycle.start_round(first)
+    with pytest.raises(errors.Conflict) as raised:
+        lifecycle.start_round(lifecycle.round_of(second.pk))
+
+    assert (raised.value.code, raised.value.errors[0].path) == ("playing_elsewhere", "players.attack.username")
+    assert Round.objects.get(pk=second.pk).phase == "created" and there.matching("set-peer") == []
+    assert (held(attacker), held(defender)) == ((first.pk, allocation.slot), (None, None))
+    [attached] = here.matching("set-peer")
+    assert attached.argv[2:4] == [attacker.public_key, f"{attacker.address}/32"]
+    assert vpn.targets(VpnProfile.objects.get(pk=attacker.pk)) == (("w1", "https://w1.range.fsl.aps.or.kr/"),)
+
+    lifecycle.end_round(lifecycle.round_of(first.pk), "ended_by_operator")
+    assert held(attacker) == (None, None) and len(here.matching("set-peer")) == 2
+    assert lifecycle.start_round(lifecycle.round_of(second.pk)).phase == "running"
+    assert held(attacker) == (second.pk, elsewhere.slot) and len(there.matching("set-peer")) == 1
+
+
+def test_the_round_lists_show_open_seats_to_anyone_and_the_rest_to_who_holds_them(browser, allocation, elsewhere,
+                                                                                learner, other, staff, make_user,
+                                                                                either_side):
+    def listed(user, query: str) -> list[int]:
+        browser.force_authenticate(user)
+        return [one["round"] for one in browser.get(f"/api/rounds/?{query}").json()]
+
+    over = lifecycle.create_round(allocation, either_side.pk, "def_vs_bot", {"attack": NAMED_BOT, "defence": OPEN}).round
+    lifecycle.end_round(over, "ended_by_operator")
+    draft = content.save_document(factories.round_problem({"published": True}))
+    hidden = lifecycle.create_round(allocation, draft.pk, "def_vs_bot", {"attack": NAMED_BOT, "defence": OPEN}).round
+    draft.published = False
+    draft.save(update_fields=["published"])
+    waiting = lifecycle.create_round(elsewhere, None, "pvp", {"attack": OPEN, "defence": OTHER}).round
+    stranger = make_user("stranger")
+
+    assert listed(stranger, "state=joinable") == listed(staff, "state=joinable") == [waiting.pk]
+    assert listed(stranger, "state=open") == listed(stranger, "mine=1") == []
+    assert listed(other, "state=open") == listed(other, "mine=1") == [waiting.pk]
+    assert listed(learner, "mine=1") == [over.pk] and listed(learner, "state=open") == []
+    assert listed(staff, "state=open") == [waiting.pk, hidden.pk]
+
+
+def test_an_opener_in_the_attack_seat_reads_the_attack_map_and_with_no_seat_the_defence_one(as_learner, allocation,
+                                                                                          learner, other, make_user,
+                                                                                          monkeypatch):
     drawn = {"zones": [], "nodes": [{"id": "ids", "kind": "sensor"}, {"id": "web", "kind": "server"},
                                     {"id": "switch:dmz", "kind": "switch"}],
              "edges": [{"id": "e", "source": "web", "target": "ids"},
                        {"id": "f", "source": "web", "target": "switch:dmz"}]}
-    monkeypatch.setattr(topology, "graph", lambda learner, wiring, attacker=None: drawn)
-    made = as_learner.post(f"/api/allocations/{allocation.pk}/rounds/", {
-        "matchup": "pvp", "players": {"attack": {"open": True}, "defence": {"username": other.username}}}, format="json")
-    found = Round.objects.get(pk=made.json()["round"])
+    monkeypatch.setattr("sandbox.topology.graph", lambda learner, wiring, attacker=None: drawn)
 
-    shown = as_learner.get(url(found, "topology/")).json()
+    def mapped(attacker, defender) -> list[str]:
+        found = pvp(allocation, attacker, defender)
+        shown = as_learner.get(url(found, "topology/")).json()
+        lifecycle.discard_round(found)
+        return [node["id"] for node in shown["nodes"]]
 
-    assert ([node["id"] for node in shown["nodes"]], [edge["id"] for edge in shown["edges"]]) == (
-        ["web", "switch:dmz"], ["f"])
+    assert mapped(learner, other) == ["web", "switch:dmz"]
+    assert mapped(other, learner) == mapped(other, make_user("fourth")) == ["ids", "web", "switch:dmz"]
 
 
-def test_a_player_whose_round_ended_no_longer_keeps_the_allocation_alive(browser, allocation, learner, other):
-    found = pvp(allocation, other, learner)
-    browser.force_authenticate(other)
-    assert browser.post(f"/api/allocations/{allocation.pk}/heartbeat/").status_code == 200
+def test_a_round_that_never_started_is_discarded_by_who_opened_its_range_or_by_staff(browser, allocation, elsewhere,
+                                                                                   learner, other, staff):
+    beside = pvp(elsewhere, other, elsewhere.opened_by)
+    browser.force_authenticate(learner)
+    refused(browser.post(url(beside, "discard/")), 403, "not_operator")
+    first = browser.post(url(pvp(allocation, other, learner), "discard/"))
+    browser.force_authenticate(staff)
+    second = browser.post(url(pvp(allocation, other, learner), "discard/"))
+    started = lifecycle.start_round(pvp(allocation, other, learner))
 
-    service.end_round(found, "ended_by_operator")
-
-    refused(browser.post(f"/api/allocations/{allocation.pk}/heartbeat/"), 403, "not_a_player")
+    assert (first.status_code, second.status_code) == (204, 204)
+    refused(browser.post(url(started, "discard/")), 409, "round_started")
+    assert sorted(Round.objects.values_list("pk", flat=True)) == [beside.pk, started.pk]
