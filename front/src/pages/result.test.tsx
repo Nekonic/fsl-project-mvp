@@ -193,13 +193,13 @@ describe("after the result", () => {
 
 it("opens from the console's 결과 보기 with one read each of the round, its score, the side's state and the range", async () => {
   localStorage.setItem(SIGNED_IN_KEY, "1");
-  history.replaceState(null, "", `/rounds/${ROUND}/defence`);
+  history.replaceState(null, "", `/rounds/${ROUND}/attack`);
   let shown = round({ phase: "running", ended: null, end_reason: "", ends_at: new Date(Date.now() + 600_000).toISOString() });
   const calls = serve({
-    "GET /api/me/": () => json(200, { user: "blue-one", is_staff: false, must_change_password: false, approved: true }),
+    "GET /api/me/": () => json(200, { user: "red-one", is_staff: false, must_change_password: false, approved: true }),
     [`GET /api/rounds/${ROUND}/`]: () => json(200, shown),
     [`GET /api/rounds/${ROUND}/events/`]: () => json(200, { events: [], next: 0 }),
-    [`GET /api/rounds/${ROUND}/defence/state/`]: () => json(200, { round: ROUND, matchup: "pvp", phase: "running", objectives: [], origins: [], mistakes: { counted: true, allowed: 3, left: 3, made: [] } }),
+    [`GET /api/rounds/${ROUND}/attack/state/`]: () => json(200, { round: ROUND, matchup: "pvp", phase: "running", objectives: [], origins: [], remaining: { origin: null, left: 3, total: 3, spent: [] }, takes_loot: true }),
     [`GET /api/rounds/${ROUND}/score/`]: () => json(200, pending),
   });
   render(<App />);
@@ -214,5 +214,5 @@ it("opens from the console's 결과 보기 with one read each of the round, its 
   expect(location.pathname).toBe(`/rounds/${ROUND}/result`);
   await new Promise((resolve) => setTimeout(resolve, 50));
   const after = calls.slice(before);
-  expect([`/api/rounds/${ROUND}/`, `/api/rounds/${ROUND}/score/`, `/api/rounds/${ROUND}/defence/state/`, "/api/allocations/9/"].map((path) => after.filter((call) => call === `GET ${path}`).length)).toEqual([1, 1, 1, 1]);
+  expect([`/api/rounds/${ROUND}/`, `/api/rounds/${ROUND}/score/`, `/api/rounds/${ROUND}/attack/state/`, "/api/allocations/9/"].map((path) => after.filter((call) => call === `GET ${path}`).length)).toEqual([1, 1, 1, 1]);
 });

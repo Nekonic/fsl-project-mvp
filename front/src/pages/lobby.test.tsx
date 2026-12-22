@@ -5,7 +5,6 @@ import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { allocationStream, sayOn, sendToRound } from "../testing/fakeEventSource";
 import { rememberWargames } from "../wargame";
-import { rememberRangeAsk } from "./rangeAsk";
 import { RoundLobby } from "./RoundLobby";
 
 type Answers = Record<string, (body: unknown) => Response | Promise<Response>>;
@@ -52,7 +51,7 @@ function openRange({ range = {}, answers = {}, me = LEARNER, search = "" }: { ra
       <RoundLobby params={{ allocation: "70" }} />
     </SessionContext.Provider>,
   );
-  return { calls, shown, page };
+  return { calls, shown, given, page };
 }
 
 const button = (label: string) => screen.queryByRole<HTMLButtonElement>("button", { name: label });
@@ -184,17 +183,18 @@ describe("a round on the range page", () => {
   });
 
   it("waits again after a refused start, under each line the tool refused, until it is discarded", async () => {
+    const before = round({ round: 80, phase: "ended" });
     const refused = [11, 14].map((line) => ({ path: "text", code: "suricata_syntax", line, params: { message: `detect-parse: line ${line}`, sensor: "cr-ids" } }));
     const answered = later<Response>();
     const { shown } = openRange({
-      range: { rounds: [round()] },
+      range: { rounds: [before, round()] },
       answers: {
         "POST /api/rounds/81/start/": () => {
-          shown.rounds = [round({ phase: "starting" })];
+          shown.rounds = [before, round({ phase: "starting" })];
           return answered.answer;
         },
         "POST /api/rounds/81/discard/": () => {
-          shown.rounds = [];
+          shown.rounds = [before];
           return json(204);
         },
       },
@@ -202,7 +202,7 @@ describe("a round on the range page", () => {
     await press(t("lobby.start"));
     await vi.waitFor(() => sendToRound(81, { id: 1, kind: "round.starting" }));
     await screen.findByRole("button", { name: t("lobby.end") });
-    shown.rounds = [round()];
+    shown.rounds = [before, round()];
     answered.settle(json(422, { errors: refused }));
     await screen.findByRole("button", { name: t("lobby.start") });
     expect(screen.getByText(t("phase.created"))).toBeTruthy();
@@ -275,10 +275,14 @@ describe("the form that makes a round", () => {
   it.each<[string, typeof LEARNER, string, object[]]>([
     ["the problem asked for on the home page", LEARNER, "?problem=7", [problem(6, { side: "attack", matchups: ["atk_vs_bot"] }), problem(7)]],
     ["the matchup and the level of the round before", LEARNER, "?problem=7&matchup=def_vs_bot&step=3", [problem(7, { side: "attack", matchups: ["atk_vs_bot", "def_vs_bot"] })]],
-    ["what the learner chose before a reload", LEARNER, "", [problem(7)]],
+    ["what the learner chose when the range was last open", LEARNER, "", [problem(7)]],
     ["the draft that staff asked for, which the list leaves out", STAFF, "?problem=7", []],
   ])("opens with %s, and never with 1:1 first", async (name, me, search, listed) => {
-    if (name.endsWith("reload")) rememberRangeAsk(70, { problem: 7, matchup: "def_vs_bot" });
+    if (name.endsWith("last open")) {
+      const { page } = openRange({ search: "?problem=7&matchup=def_vs_bot" });
+      await screen.findByText("Situation of 7 <b>here</b>");
+      page.unmount();
+    }
     const problems = later<Response>();
     openRange({ me, search, answers: { "GET /api/problems/": () => problems.answer } });
     await screen.findByText("w1", { selector: "h1" });
@@ -288,6 +292,12 @@ describe("the form that makes a round", () => {
     expect(chosenMatchup()).toBe("def_vs_bot");
     expect(new URLSearchParams(location.search).get("problem")).toBe("7");
     await vi.waitFor(() => expect(levels().find((level) => level.checked)?.value).toBe(search.includes("step") ? "3" : "2"));
+  });
+
+  it.each([["def_vs_bot", 1], ["sandbox", 2]] as const)("names the learner on each seat of %s that nobody else can take", async (matchup, seats) => {
+    openRange({ search: `?problem=7&matchup=${matchup}` });
+    await createButton();
+    expect(screen.getAllByText("learner-one", { selector: "form *", ignore: "option" })).toHaveLength(seats);
   });
 
   it("offers the levels that the problem allows, each with the Agent's pace", async () => {
@@ -311,13 +321,21 @@ describe("the form that makes a round", () => {
 
   it("counts the seconds from the press, and stays off until the range shows the round", async () => {
     const created = later<Response>();
-    const { shown } = openRange({ answers: { [CREATE]: () => created.answer } });
+    const { calls, shown, given } = openRange({ answers: { [CREATE]: () => created.answer } });
+    const creating = () => button(t("lobby.creating_elapsed", { seconds: 0 }));
     fireEvent.click(await createButton());
-    expect((await screen.findByRole<HTMLButtonElement>("button", { name: t("lobby.creating_elapsed", { seconds: 0 }) })).disabled).toBe(true);
-    shown.rounds = [round({ round: 82 })];
+    await vi.waitFor(() => expect(creating()?.disabled).toBe(true));
+    const reread = later<Response>();
+    const reads = () => calls.filter((call) => call === "GET /api/allocations/70/").length;
+    const before = reads();
+    given["GET /api/allocations/70/"] = () => reread.answer;
     created.settle(json(201, { round: 82, players: [], bot_tokens: {} }));
+    await vi.waitFor(() => expect(reads()).toBeGreaterThan(before));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(creating()?.disabled).toBe(true);
+    reread.settle(json(200, { ...shown, rounds: [round({ round: 82 })] }));
     expect(await screen.findByText("82")).toBeTruthy();
-    expect(button(t("lobby.creating_elapsed", { seconds: 0 }))).toBeNull();
+    expect(creating()).toBeNull();
   });
 
   it("says under the seat why the round was not made", async () => {

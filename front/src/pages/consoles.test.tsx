@@ -103,7 +103,7 @@ describe("a round's console", () => {
 
 describe("the seconds a start takes", () => {
   const START = `POST /api/rounds/${ROUND}/start/`;
-  const starting = (seconds: number) => t("lobby.starting_elapsed", { seconds });
+  const starting = (seconds: number) => `시작하는 중 ${seconds}초`;
 
   function pass(ms: number) {
     act(() => { vi.advanceTimersByTime(ms); });
@@ -178,6 +178,6 @@ describe("a tool that is still opening", () => {
   it("counts the site's opening from the click, while the target's address is still read", async () => {
     openConsole("attack", {}, {}, { [`GET /api/rounds/${ROUND}/attack/state/`]: () => new Promise(() => undefined) });
     fireEvent.click(await screen.findByRole("tab", { name: t("pane.site") }));
-    expect(await screen.findByText(t("site.opening_for", { seconds: 0 }))).toBeTruthy();
+    expect(await screen.findByText("사이트 여는 중 0초")).toBeTruthy();
   });
 });
