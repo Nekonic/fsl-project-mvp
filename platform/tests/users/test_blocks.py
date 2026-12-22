@@ -95,7 +95,7 @@ def test_ipv6_failures_block_the_whole_slash_64_they_came_from(browser):
 
 @pytest.mark.parametrize("given, counted", [
     ("198.51.100.7", "198.51.100.7"), ("::ffff:198.51.100.7", "198.51.100.7"), ("2001:DB8:0:0:1::", "2001:db8::/64"),
-    ("", "")])
+    ("fe80::1%eth0", "fe80::/64"), ("", "")])
 def test_an_address_is_counted_the_same_however_it_is_written(given, counted):
     assert blocks.counted_network(given) == counted
 

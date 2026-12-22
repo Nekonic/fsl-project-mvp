@@ -33,7 +33,7 @@ def counted_network(given: str) -> str:
         return str(caller)
     if caller.ipv4_mapped is not None:
         return str(caller.ipv4_mapped)
-    return str(ipaddress.ip_network((caller.exploded.split("%")[0], IPV6_COUNTED_PREFIX), strict=False))
+    return str(ipaddress.IPv6Network((int(caller), IPV6_COUNTED_PREFIX), strict=False))
 
 
 def network(request) -> str:
@@ -158,7 +158,7 @@ def lift(block_id: int) -> bool:
 
 
 def standing_blocks():
-    return SignInBlock.objects.filter(kind="address", until__gt=timezone.now())
+    return SignInBlock.objects.filter(until__gt=timezone.now())
 
 
 def sign_ups_from(request) -> int:
