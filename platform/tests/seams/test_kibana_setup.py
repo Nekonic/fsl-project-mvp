@@ -78,7 +78,8 @@ def test_a_learner_s_data_view_fills_its_columns_and_shows_neither_the_marker_no
     shipped = [json.loads(line) for line in OBJECTS.read_text().splitlines()]
 
     assert set(kibana.SESSION_COLUMNS) - {"event_type"} <= set(runtime)
-    assert [name for name, field in runtime.items() if "emit(" not in (field["script"]["source"] or "")] == []
+    scripts = {name: str(field["script"]["source"]) for name, field in runtime.items()}
+    assert [name for name, script in scripts.items() if "emit(" not in script or "None" in script] == []
     assert {"_index", "message", "http.request_headers*", "transaction.*", "error.*"} <= hidden
     assert '"x-request-id"' in runtime["request_headers"]["script"]["source"]
     assert attributes["title"] == "logs-2-*" and not PLATFORM_NAMED.search(json.dumps(attributes))
