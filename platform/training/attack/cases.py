@@ -9,7 +9,7 @@ import requests
 
 from training.attack.tools import (
     MARKER_HEADER,
-    STARTUP_FAILURE,
+    NEVER_RAN,
     PrefetchRefused,
     ToolUnavailable,
     apply_prefetch,
@@ -116,6 +116,6 @@ def fire_http(case: dict[str, Any], prepared: requests.PreparedRequest, launch: 
 
 def fire_tool(case: dict[str, Any], target_url: str, launch: Launch, runs: str | None = None):
     result = _on_attacker(case, tool_argv(case, target_url, runs), launch)
-    if result.exit_code == STARTUP_FAILURE:
+    if result.exit_code in NEVER_RAN:
         raise unavailable(case["name"], result.output.strip()[:200])
     return result

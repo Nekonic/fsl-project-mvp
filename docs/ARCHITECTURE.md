@@ -148,7 +148,7 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 문제는 워게임, 학습자 역할(방어, 공격, 공격과 방어), 학습자가 로비에서 고를 수 있는 Agent 난이도(공개하려면 하나 이상), WAF와 IDS 설정(posture), 제한 시간(화면은 분, 문서는
 `time_limit_s`), 제목과 설명을 정합니다. 미션 단계는 학습자 역할에 공격이 있을 때만 넣습니다. 학습자 역할에서 대전
 방식이 나오고(`domain/problems.matchups_for`: 방어는 `def_vs_bot`, 공격은 `atk_vs_bot`, 공격과 방어는 둘 모두), 문제는 워게임의
-목표를 모두 씁니다. 룰 테스트는 워게임의 공격 케이스를 모두 다시 보내고, 고객은 워게임의 정상 요청을 되풀이해
+목표를 모두 씁니다. 룰 테스트는 워게임의 정상 요청만 다시 보내고, 고객은 워게임의 정상 요청을 되풀이해
 보냅니다. 규칙은 `docs/DECISIONS.md` 2026-12-08 「A problem names wargame, learner seat, bot step, ...」.
 제목, 요약, 본문은 학습자가 놓인 상황만 씁니다. 목표 목록과 실수 규칙은 라운드 만들기 화면이 워게임 목록의 `customers`와
 대전 방식을 보고 플랫폼 문구로 보여 줍니다. 저장할 때 `domain/problems.text_errors`가 제목 줄, 의존 명사 '것', '-하되',
@@ -819,14 +819,13 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   (`training/round/reloads.py`)이 아닌 다른 스레드에서 함(`lifecycle.apart` → `end_if_due`). 늦게 찾은 실수도
   `took_effect`에 셈: 끝난 뒤 읽기(`lifecycle.terminal_reloads`)가 터미널 버전을 다시 검사하고, 판정이 replay를 마친 뒤
   `fail_if_failed_first`를 다시 봄. 콘솔 머리줄의 남은 기회는 `defence.mistake`를 따라 줄어듦.
-- 룰 테스트는 터미널에서 적용된 WAF 버전마다 플랫폼이 뒤에서 돌림(`rules.replay_waf_versions`). 엔진이 받아들이고
-  (WAF 임시 설정의 `nginx -t`) 라운드의 정상 케이스를 빠짐없이 시험해 하나도 막지 않아야 통과임(`passed`, 걸린
-  케이스는 `failed_benign`, probes가 없는 정상 케이스는 `untested_benign`). 정상 요청이 없는 라운드는 막으면 안 되는 요청이 없으므로 받아들여지기만
-  하면 통과임. 결과(`RuleTest.result`)는 저장만 하고
+- 룰 테스트는 터미널에서 적용된 WAF 버전마다 플랫폼이 뒤에서 돌림(`rules.replay_waf_versions`). WAF 임시 설정의
+  `nginx -t`를 통과하면(`ok`) 라운드의 정상 케이스 가운데 probes가 있는 것을 모두 보내고, WAF가 막은 케이스를
+  `failed_benign`에 적음. 결과(`RuleTest.result`)는 저장만 하고
   이벤트로도 API로도 내보내지 않음. 잃은 목표마다 붙던 이유 목록(`missed`)은 2026-12-21에 판정에서
   삭제함(user-orders #242). 그 전에 저장된 라운드 기록의 값은 마이그레이션 `training/0038`이 삭제함. 버전의 `tested`와
-  `same_as_tested`(저장만 함, 버전 목록 API에 없음)와 실수 검사(`rules.replay_checked`)가 이것을 씀. 공격 요청은
-  다시 보내지 않음(user-orders #242). 2026-12-21 전에 저장된 결과의
+  `same_as_tested`(저장만 함, 버전 목록 API에 없음)와 실수 검사(`rules.replay_checked`)가 이것을 씀. 워게임의 공격
+  케이스와 라운드에서 공격자가 보낸 요청은 다시 보내지 않음(user-orders #242, #264). 2026-12-21 전에 저장된 결과의
   `actions`는 읽지 않음.
   reload를 받은 라운드 작업(`reloads.waf_reloaded`)은 replay를 라운드마다 하나씩 돌리고 scratch가 바쁘면 기다림.
   scratch를 잡은 뒤 그 버전에 테스트가 아직 없는지 다시 보고, 다른 replay가 테스트한 버전은 다시 테스트하지
@@ -855,9 +854,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `rule.refused`를 남김. WAF는 스냅샷 읽기와 지금 파일 읽기(`crs.read`) 모두 파일마다 800001바이트까지만 읽고,
   200000자를 넘는 파일은 `crs.refusals`가 거절함. `limit_req` 하한 문의에 답할 때도 그런 파일이 있으면
   `too_large`로 답하고, 래퍼는 `적용하지 않음. 200000자보다 긴 방어 파일이 있음.`과 그 파일을 찍음.
-- 룰 테스트의 재생: 라운드의 probe 케이스와 그 워게임의 정상 HTTP 케이스 전부를 probes로 돌림. 실제 대상,
-  실제 센서, 라운드의 알림은 건드리지 않음. 라운드의 공격 행동이 보낸 요청은 다시 보내지 않음(2026-12-21,
-  user-orders #242).
+- 룰 테스트의 재생: 워게임의 정상 HTTP 케이스를 probes로 돌림. 워게임 점검의 알림 검사는 공격 케이스도 같은 길로
+  돌림(`rules.check_alerts`). 실제 대상, 실제 센서, 라운드의 알림은 건드리지 않음.
   - IDS: 센서 노드에서 같은 고정 이미지와 `suricata.yaml`로 케이스 pcap을 모은 폴더에 `suricata -r`을 한 번 돌리고,
     `/var/log/suricata` 밖의 임시 `eve.json`에서 알림마다 `pcap_filename`으로 케이스를 가림.
   - WAF: cr-waf에 따로 띄운 nginx 마스터(자기 prefix, `127.0.0.1`의 임시 포트, 자기 audit log)가 loopback의

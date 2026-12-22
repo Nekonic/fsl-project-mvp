@@ -2051,15 +2051,23 @@ There may be no store to carry over: there may be no stack, the stack may have
 failed, or the VM may hold none. The backup just taken may also hold no rows. In
 these cases the command restores the newest backup by its stamp, a
 `backups/store-<UTC+9 time>.pgdump` that holds rows, and names it. If there is none, the platform starts empty and says
-so. With no old platform to read them from, it carries the jump host's keys,
-the slot VMs' `known_hosts` and the session secret from the
-`keys-<the same stamp>.tar` beside the restored store; the range key still
-comes from `keys.range`. The hand-over that `up` redoes (§5.2) restores the
-store the same way, without the keys archive, when the VM holds no
-store, and when its PostgreSQL store holds no rows: a new VM's first boot
-starts the platform, which makes an empty store, so a replace whose hand-over
-was cut short leaves one there. `up` runs `bin/backup` on that store first:
-a store that holds rows is backed up and stays, and an empty one, of which
+so.
+
+The jump host's keys and the session secret belong to the store: the learners
+of that store saved the jump host's public key, and the secret signs the
+sessions in it. So whenever a backup is restored they come from the
+`keys-<the same stamp>.tar` beside it, also when the VM that stands has a pair
+its first boot made. A key the archive lacks, and every key when there is no
+archive, comes from that VM. The slot VMs' `known_hosts` belongs to the ranges
+that stand, so the VM's own file is kept when it has one, and the archive's is
+used when it has none. The range key comes from `keys.range` in every case.
+
+The hand-over that `up` redoes (§5.2) restores the store and its keys the same
+way when the VM holds no store, and when its PostgreSQL store holds no rows: a
+new VM's first boot starts the platform, which makes an empty store and new
+keys, so a replace whose hand-over was cut short leaves both there. `up` runs
+`bin/backup` on that store first: a store that holds rows is backed up and
+stays with the keys beside it on the VM, and an empty one, of which
 `bin/backup` keeps nothing, is replaced by the newest backup that holds rows.
 Move a backup you do not want restored out of `backups/` first: on
 2026-11-23 the old VM held no store and the command chose the old tree's

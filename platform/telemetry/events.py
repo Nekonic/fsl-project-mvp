@@ -154,13 +154,11 @@ def append(round_id: int, kind: str, body: dict | None = None, player_side: str 
     return made
 
 
-def append_all(round_id: int, kind: str, bodies: list[dict], player_side: str | None = None) -> list[Event]:
+def append_all(round_id: int, kind: str, bodies: list[dict], player_side: str | None = None) -> None:
     made = [checked(round_id, kind, body, player_side) for body in bodies]
-    if not made:
-        return []
-    kept = Event.objects.bulk_create(made)
-    told_once_committed(round_id)
-    return kept
+    if made:
+        Event.objects.bulk_create(made)
+        told_once_committed(round_id)
 
 
 def last_body(round_id: int, kind: str) -> dict | None:

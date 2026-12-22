@@ -6,6 +6,7 @@ from scoring import losses as referee
 from telemetry import events as log
 from telemetry import edge_log
 from telemetry.models import Event
+from training.attack.tools import NEVER_RAN
 from training.models import Action, Round, ToolRun
 
 DONE = "mission.done"
@@ -57,8 +58,8 @@ def trail(found: Round, pending: tuple[rules.Step, ...]) -> Trail:
                + logged_paths(found)) if rules.REQUEST in kinds else (),
         commands=tuple(str(body.get("command", "")) for body in Event.objects.filter(
             round_id=found.pk, kind=COMMAND_RUN).values_list("body", flat=True)) if rules.COMMAND in kinds else (),
-        tools=tuple(ToolRun.objects.filter(action__round=found).values_list("tool", flat=True))
-        if rules.COMMAND in kinds else (),
+        tools=tuple(ToolRun.objects.filter(action__round=found).exclude(exit_code__in=NEVER_RAN)
+                    .values_list("tool", flat=True)) if rules.COMMAND in kinds else (),
         loot_sent=loot_sent(found) if rules.LOOT in kinds else False,
     )
 

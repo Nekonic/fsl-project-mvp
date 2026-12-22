@@ -39,7 +39,7 @@ def test_a_terminal_version_is_replayed_on_a_scratch_with_the_normal_requests_as
     replayed = {probe["marker"]: probe for probe in gateway.probes}
     normal = {f"probe-{name}" for name in examples.benign_names("w1")}
     assert version.tested.files == version.files == gateway.files and version.tested.result["failed_benign"] == []
-    assert normal & set(replayed) == normal - {f"probe-{unrecorded}"}
+    assert set(replayed) == normal - {f"probe-{unrecorded}"}, "no attack request is sent, since nobody reads its answer"
     signed_in = replayed["probe-board-normal-login-minseo"]
     assert (signed_in["method"], signed_in["path"], signed_in["body"], signed_in["response"]) == (
         "POST", "/accounts/login/", "username=minseo", {"status": 200, "body": "ok"})

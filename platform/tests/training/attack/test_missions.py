@@ -8,7 +8,7 @@ from telemetry import events as log
 from tests import rounds
 from tests.scoring.targets import TRUTH, w1_target
 from training.attack import actions, missions
-from training.models import Action, Round
+from training.models import Action, Round, ToolRun
 
 pytestmark = pytest.mark.django_db
 
@@ -58,9 +58,13 @@ def test_a_sandbox_round_ticks_each_step_the_attacker_s_own_trail_did_and_notes_
     logged.append("/search/?q=x")
     log.append(sandbox.pk, "command.run", {"command": "sudo nmap -sV w1"}, player_side="attack")
     press("loot/", {"value": [{"username": "admin", "hash": "nope"}]})
+    run = ToolRun.objects.filter(pk=actions.start_tool(sandbox, sandbox.players.get(side="attack"), "sqlmap", []).run)
+    run.update(exit_code=127)
 
     assert (actions.note_missions(sandbox), actions.note_missions(sandbox)) == (4, 0)
     assert [key for key, done in shown(press).items() if done] == ["visit", "scan", "search", "loot"]
+    run.update(exit_code=1)
+    assert actions.note_missions(sandbox) == 1 and shown(press)["sqlmap"], "a tool that ran and failed did run"
 
 
 def test_an_objective_is_done_when_the_target_says_it_fell_and_not_when_it_is_a_penalty(press, sandbox, logged):
