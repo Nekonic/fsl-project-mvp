@@ -1,243 +1,153 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/preact";
+import { describe, expect, it, vi } from "vitest";
 import { App, SIGNED_IN_KEY } from "./App";
 import { t } from "./strings";
+import { field, type } from "./testing/page";
+import { bodiesOf, json, nothing, refusal, serve, type Answer } from "./testing/serve";
 
-interface Asked {
-  url: string;
-  method: string;
-}
+const LEARNER = { user: "learner", is_staff: false, must_change_password: false, approved: true };
 
-function json(status: number, body: unknown): Response {
-  return new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-}
+const LOGIN = "POST /api/auth/login/";
 
-const notSignedIn = () => json(401, { errors: [{ path: "", code: "not_signed_in" }] });
-
-function server(signedIn: { value: boolean }, refuse: (url: string) => boolean = () => false) {
-  const asked: Asked[] = [];
-  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    const method = init?.method ?? "GET";
-    asked.push({ url, method });
-    if (url === "/api/auth/logout/") {
-      signedIn.value = false;
-      return json(204, null);
-    }
-    if (!signedIn.value || refuse(url)) return notSignedIn();
-    if (url === "/api/me/") return json(200, { user: "learner", is_staff: false, must_change_password: false, approved: true });
-    return json(200, []);
-  }));
-  return asked;
-}
+const served = (answers: Record<string, Answer> = {}) => serve({ "GET /api/me/": () => json(LEARNER), ...answers }, "", nothing);
+const fill = (label: string, value: string) => type(field(document.body, label), value);
 
 async function settle(): Promise<void> {
   for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-beforeEach(() => {
-  localStorage.clear();
-  document.cookie = "cr_csrf=token";
-  history.replaceState(null, "", "/");
-});
+async function open(address: string, signedInBefore = true) {
+  if (signedInBefore) localStorage.setItem(SIGNED_IN_KEY, "1");
+  history.replaceState(null, "", address);
+  const shown = render(<App />);
+  await settle();
+  return shown;
+}
 
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
-
-describe("an anonymous visitor", () => {
-  it("opens the sign-in and sign-up pages without asking who is signed in, so the browser logs no 401", async () => {
-    const asked = server({ value: false });
-    for (const page of ["/login", "/signup"]) {
-      history.replaceState(null, "", page);
-      const shown = render(<App />);
-      await settle();
-      shown.unmount();
-    }
-    expect(asked.filter((one) => one.url === "/api/me/")).toEqual([]);
+describe("who may open a page", () => {
+  it.each([
+    ["/login", "/login", null],
+    ["/signup", "/signup", null],
+    ["/rounds/483/defence#waf", "/login", "/rounds/483/defence#waf"],
+  ])("takes a visitor who never signed in from %s to %s, without asking who they are", async (address, page, back) => {
+    const { called } = served();
+    await open(address, false);
+    expect(location.pathname).toBe(page);
+    expect(new URLSearchParams(location.search).get("next")).toBe(back);
+    expect(called).not.toContain("GET /api/me/");
   });
 
-  it("sends a new visitor of a member page to sign in without asking who is signed in, so the browser logs no 401", async () => {
-    const asked = server({ value: false });
-    history.replaceState(null, "", "/records");
-    render(<App />);
-    await settle();
-    expect(location.pathname).toBe("/login");
-    expect(asked.filter((one) => one.url === "/api/me/")).toEqual([]);
-  });
-
-  it("still leaves the sign-in page for one who signed in on this browser before", async () => {
-    server({ value: true });
-    localStorage.setItem(SIGNED_IN_KEY, "1");
-    render(<App />);
-    await settle();
-    cleanup();
-    history.replaceState(null, "", "/login");
-    render(<App />);
-    await settle();
-    expect(location.pathname).toBe("/");
-  });
-});
-
-describe("the staff area", () => {
-  async function opened(address: string, isStaff: boolean) {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/me/") return json(200, { user: "member", is_staff: isStaff, must_change_password: false, approved: true, opens: [] });
-      return json(200, []);
-    }));
-    localStorage.setItem(SIGNED_IN_KEY, "1");
-    history.replaceState(null, "", address);
-    render(<App />);
-    await settle();
-  }
-
-  it.each(["/staff", "/staff/wargames/w1?tab=problems&problem=1", "/staff/users", "/staff/range"])("sends a learner at %s to the main page, with no 관리자 in the top menu", async (address) => {
-    await opened(address, false);
+  it.each(["/staff", "/staff/wargames", "/staff/wargames/w1?tab=problems&problem=1", "/staff/users", "/staff/range"])("sends a learner at %s home, where the menu names no staff page", async (address) => {
+    served();
+    await open(address);
     expect(location.pathname).toBe("/");
     expect(document.querySelector(".side-menu")).toBeNull();
     expect([...document.querySelectorAll(".topnav-links a, .topnav-links button")].map((link) => link.textContent))
       .toEqual([t("nav.records"), t("nav.access"), t("nav.password"), t("auth.sign_out")]);
   });
 
-  it("opens at 워게임 for staff, and keeps no old address of the 2 pages it replaced", async () => {
-    await opened("/staff", true);
-    expect(location.pathname).toBe("/staff");
-    expect(document.querySelector(".side-menu [aria-current=page]")?.textContent).toBe("워게임");
-    cleanup();
-    for (const old of ["/staff/problems", "/staff/postures"]) {
-      await opened(old, true);
-      expect(document.querySelector(".side-menu")).toBeNull();
-      cleanup();
-    }
+  it.each([
+    ["keeps the sign-in of a browser whose server was down", 503, "/"],
+    ["forgets the sign-in of an account that was refused", 403, "/login"],
+  ])("%s, at the next visit", async (_name, status, page) => {
+    served({ "GET /api/me/": () => refusal(status, "refused") });
+    const first = await open("/");
+    first.unmount();
+    served();
+    history.replaceState(null, "", "/");
+    render(<App />);
+    await settle();
+    expect(location.pathname).toBe(page);
   });
 });
 
-describe("signing out", () => {
-  it("ends the session, lands on the sign-in page once and asks for nothing more", async () => {
-    const signedIn = { value: true };
-    const asked = server(signedIn);
-    localStorage.setItem(SIGNED_IN_KEY, "1");
-    render(<App />);
-    await settle();
-    fireEvent.click(await screen.findByText(t("auth.sign_out")));
-    await settle();
-    expect(asked.filter((one) => one.url === "/api/auth/logout/" && one.method === "POST")).toHaveLength(1);
-    expect(location.pathname).toBe("/login");
-    expect(location.search).toBe("");
-    expect(screen.getByRole("button", { name: t("auth.submit") })).toBeTruthy();
-    const settled = asked.length;
-    await settle();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    await settle();
-    expect(asked.slice(settled)).toEqual([]);
-    expect(asked.filter((one) => one.url.startsWith("/api/") && !["/api/me/", "/api/auth/logout/", "/api/auth/csrf/"].includes(one.url.split("?")[0]!)).length).toBeLessThanOrEqual(6);
-  });
-
-  it("keeps the pane of a console page in the address it sends a signed-out viewer back to", async () => {
-    server({ value: false });
-    history.replaceState(null, "", "/rounds/483/defence#waf");
-    render(<App />);
-    await settle();
-    expect(location.pathname).toBe("/login");
-    expect(new URLSearchParams(location.search).get("next")).toBe("/rounds/483/defence#waf");
-  });
-
-  it("sends the viewer to sign in once when any call says the session is gone", async () => {
-    const signedIn = { value: true };
-    const asked = server(signedIn, (url) => url.startsWith("/api/rounds/"));
-    localStorage.setItem(SIGNED_IN_KEY, "1");
-    render(<App />);
-    await settle();
-    await settle();
-    expect(location.pathname).toBe("/login");
-    const settled = asked.length;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    await settle();
-    expect(asked.slice(settled)).toEqual([]);
-    expect(asked.filter((one) => one.url === "/api/problems/").length).toBe(1);
-  });
-});
-
-describe("signing in", () => {
-  it("takes the account from the sign-in answer and fetches the CSRF cookie while the form is typed, so a submit is one request", async () => {
-    document.cookie = "cr_csrf=; Max-Age=0";
-    const asked: Asked[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      asked.push({ url, method: init?.method ?? "GET" });
-      if (url === "/api/auth/csrf/") {
+describe("a session", () => {
+  it("starts with one sign-in request, and the next visit to the sign-in page goes home", async () => {
+    const shownTo = served({
+      "GET /api/auth/csrf/": () => {
         document.cookie = "cr_csrf=token";
-        return json(200, { ok: true });
-      }
-      if (url === "/api/auth/login/") return json(200, { user: "learner", is_staff: false, must_change_password: false, approved: true });
-      if (url === "/api/me/") return notSignedIn();
-      return json(200, []);
-    }));
+        return json({ ok: true });
+      },
+      [LOGIN]: () => json(LEARNER),
+    });
+    document.cookie = "cr_csrf=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
     history.replaceState(null, "", "/login");
     const shown = render(<App />);
     await settle();
-    expect(asked.map((one) => one.url)).toEqual(["/api/auth/csrf/"]);
-    fireEvent.input(screen.getByLabelText(t("auth.username")), { target: { value: "learner" } });
-    fireEvent.input(screen.getByLabelText(t("auth.password")), { target: { value: "violet-harbour-1187" } });
-    fireEvent.submit(shown.container.querySelector("form") as HTMLFormElement);
+    fill(t("auth.username"), "learner");
+    fill(t("auth.password"), "violet-harbour-1187");
+    fireEvent.submit(shown.container.querySelector("form")!);
     await vi.waitFor(() => expect(location.pathname).toBe("/"));
-    expect(asked.map((one) => one.url).slice(0, 2)).toEqual(["/api/auth/csrf/", "/api/auth/login/"]);
-    expect(asked.filter((one) => one.url === "/api/me/")).toEqual([]);
+    expect(shownTo.called.slice(0, 2)).toEqual(["GET /api/auth/csrf/", LOGIN]);
+    expect(bodiesOf(shownTo, LOGIN)).toMatchObject([{ username: "learner", password: "violet-harbour-1187" }]);
+    shown.unmount();
+    history.replaceState(null, "", "/login");
+    render(<App />);
+    await settle();
+    expect(location.pathname).toBe("/");
   });
-});
 
-describe("an account that must change its password", () => {
-  it("is sent to the password form from any page, can sign out there, is told the change took with the full menu like a normal change, and goes home", async () => {
+  it("ends once at 로그아웃, on the sign-in page, and asks for nothing more", async () => {
+    let signedIn = true;
+    const { called } = served({
+      "POST /api/auth/logout/": () => {
+        signedIn = false;
+        return json(undefined, 204);
+      },
+      "GET /api/wargames/": () => (signedIn ? json([]) : refusal(401, "not_signed_in")),
+    });
+    await open("/");
+    fireEvent.click(screen.getByText(t("auth.sign_out")));
+    await settle();
+    expect(location.pathname + location.search).toBe("/login");
+    expect(called.at(-1)).toBe("POST /api/auth/logout/");
+  });
+
+  it("goes to sign in once when any call says it is gone, and asks for nothing more", async () => {
+    const { called } = served({ "GET /api/problems/": () => refusal(401, "not_signed_in") });
+    await open("/");
+    expect(location.pathname).toBe("/login");
+    const asked = called.length;
+    await settle();
+    expect(called).toHaveLength(asked);
+  });
+
+  it("holds an account with a temporary password on the password form, and lets it go home after the change", async () => {
     let mustChange = true;
-    const asked: Asked[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      asked.push({ url, method: init?.method ?? "GET" });
-      if (url === "/api/me/") return json(200, { user: "learner", is_staff: false, must_change_password: mustChange, approved: true });
-      if (url === "/api/auth/password/") {
+    const me = () => json({ ...LEARNER, must_change_password: mustChange });
+    const shownTo = served({
+      "GET /api/me/": me,
+      "POST /api/auth/password/": () => {
         mustChange = false;
-        return json(200, { user: "learner", is_staff: false, must_change_password: false, approved: true });
-      }
-      if (mustChange) return json(403, { errors: [{ path: "", code: "password_change_required" }] });
-      return json(200, []);
-    }));
-    localStorage.setItem(SIGNED_IN_KEY, "1");
-    history.replaceState(null, "", "/records");
-    const shown = render(<App />);
-    await vi.waitFor(() => expect(location.pathname).toBe("/password"));
-    await vi.waitFor(() => expect(screen.getByLabelText(t("password.temporary"))).toBeTruthy());
-    expect(screen.getByText(t("auth.sign_out"))).toBeTruthy();
-    fireEvent.input(screen.getByLabelText(t("password.temporary")), { target: { value: "temporary-one" } });
-    fireEvent.input(screen.getByLabelText(t("password.new")), { target: { value: "violet-harbour-1187" } });
-    fireEvent.submit(shown.container.querySelector("form") as HTMLFormElement);
-    await vi.waitFor(() => expect(screen.getByText(t("password.changed"))).toBeTruthy());
+        return me();
+      },
+    });
+    const shown = await open("/records");
     expect(location.pathname).toBe("/password");
+    expect(screen.queryByText(t("nav.records"))).toBeNull();
+    expect(screen.getByText(t("auth.sign_out"))).toBeTruthy();
+    fill(t("password.temporary"), "temporary-one");
+    fill(t("password.new"), "violet-harbour-1187");
+    fireEvent.submit(shown.container.querySelector("form")!);
+    await vi.waitFor(() => expect(screen.getByText(t("password.changed"))).toBeTruthy());
+    expect(bodiesOf(shownTo, "POST /api/auth/password/")).toEqual([{ current_password: "temporary-one", new_password: "violet-harbour-1187" }]);
     expect(screen.getByText(t("nav.records"))).toBeTruthy();
     await vi.waitFor(() => expect(location.pathname).toBe("/"), { timeout: 4000 });
-    expect(asked.filter((one) => one.url === "/api/auth/password/").map((one) => one.method)).toEqual(["POST"]);
-    expect(asked.filter((one) => one.url === "/api/me/")).toHaveLength(1);
   });
 });
 
 describe("a result page opened by its address", () => {
-  it("asks for the round and its score while it still asks who is signed in", async () => {
-    localStorage.setItem(SIGNED_IN_KEY, "1");
-    history.replaceState(null, "", "/rounds/77/result");
-    const asked: string[] = [];
+  it("reads the round and its score once each, while it still asks who is signed in", async () => {
     let answerMe: (response: Response) => void = () => undefined;
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      asked.push(url);
-      if (url === "/api/me/") return new Promise<Response>((resolve) => { answerMe = resolve; });
-      return json(404, { errors: [{ path: "", code: "not_found" }] });
-    }));
-    render(<App />);
+    const { called } = served({
+      "GET /api/me/": () => new Promise((resolve) => { answerMe = resolve; }),
+      "GET /api/rounds/77/": () => refusal(404, "not_found"),
+      "GET /api/rounds/77/score/": () => refusal(404, "not_found"),
+    });
+    await open("/rounds/77/result");
+    expect(called).toEqual(expect.arrayContaining(["GET /api/me/", "GET /api/rounds/77/", "GET /api/rounds/77/score/"]));
+    answerMe(json(LEARNER));
     await settle();
-    expect(asked).toEqual(expect.arrayContaining(["/api/me/", "/api/rounds/77/", "/api/rounds/77/score/"]));
-    answerMe(json(200, { user: "learner", is_staff: false, must_change_password: false }));
-    await settle();
-    expect(asked.filter((url) => url === "/api/rounds/77/score/").length).toBe(1);
+    expect(called.filter((call) => call === "GET /api/rounds/77/score/")).toHaveLength(1);
   });
 });

@@ -1,679 +1,420 @@
-import { RoundHeader } from "../console/RoundHeader";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { score } from "../../mock/fixtures/result";
-import { clock, clockSeconds } from "../format";
-import { Memo } from "../console/Memo";
-import { t, tFor } from "../strings";
-import { ConfirmButton, KeptPane } from "../ui";
-import { inLastMinute, opponentFacts, shownPhase, timeLeft } from "../console/RoundHeader";
-import { shellStateOf, TerminalDefence } from "./Terminal";
-import { mistakeLines } from "./Mistakes";
-import { fallenNames, lootClosedText } from "./Loot";
-import { READABLE_TEXT_PX, asMap, nodeLabel, readableSizes, sharedScale, stylesOf, zoneCaption, type Palette } from "./Map";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { readdirSync, readFileSync } from "node:fs";
-import { Kibana, presetKibana } from "./Kibana";
-import { judgeWaitText, objectiveLossLabel, Score, ScoreReport, spentText } from "./Score";
+import { describe, expect, it, vi } from "vitest";
+import { score } from "../../mock/fixtures/result";
 import { sendToRound } from "../testing/fakeEventSource";
-import { rememberWargames, wargameName } from "../wargame";
-import { newestSpentFirst, Origins } from "./Origins";
-import { framedPath, siteBase } from "./Site";
-import { SiteFrame } from "../ui";
+import { settled } from "../testing/page";
+import { ROUND, secondsFromNow, serveRound } from "../testing/round";
+import { json } from "../testing/serve";
+import { SignedIn } from "../testing/signedIn";
+import { t } from "../strings";
+import { ConfirmButton } from "../ui";
+import { ProblemText } from "./Brief";
+import { Kibana } from "./Kibana";
+import { addressX, asMap, freeSpan, nodeLabel, READABLE_TEXT_PX, readableSizes, sharedScale, zoneCaption } from "./Map";
+import { Origins } from "./Origins";
+import { Score, ScoreReport } from "./Score";
+import { Site } from "./Site";
+import { ShellFrame, shellStateOf, TERMINAL_CHECK_EVERY_MS, TERMINAL_RETRY_AFTER_MS, TerminalDefence } from "./Terminal";
 
-const objectives = [
-  { key: "objective-a", name: "Objective A", state: "lost", seen: false, penalty: false },
-  { key: "objective-b", name: "Objective B", state: "kept", seen: false, penalty: false },
-];
+type Report = Parameters<typeof ScoreReport>[0]["score"];
 
-function answering(body: unknown) {
-  return vi.fn(async () => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } }));
+function cellsOf(text: string): string[] {
+  return [...screen.getByText(text).closest("tr")!.querySelectorAll("td")].map((cell) => cell.textContent ?? "");
 }
 
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-  localStorage.clear();
-});
+describe("the IP pane", () => {
+  const RU = { id: "ru-1", label: "RU", ip: "5.188.10.10", spent_at: null as string | null, spent_by: "" };
+  const BR = { id: "br-1", label: "BR", ip: "181.8.0.10", spent_at: null as string | null, spent_by: "" };
+  const US = { id: "us-1", label: "US", ip: "3.0.0.10", spent_at: "2026-01-01T00:01:00Z", spent_by: "deny" };
+  const wearing = (origin: typeof RU, more = {}) => ({ origin: { id: origin.id, label: origin.label, ip: origin.ip }, left: 2, total: 3, spent: [US.ip], ...more });
+  const select = () => screen.getByLabelText<HTMLSelectElement>(t("origins.current"));
+  const offered = () => [...select().options].map((one) => one.textContent);
 
-function roundDetailUrl(url: string): boolean {
-  const parts = url.split("?")[0]!.split("/");
-  return url.startsWith("/api/rounds/") && parts.length === 5;
-}
-
-describe("Origins", () => {
-  it("keeps each part of a lost IP's line whole, so a narrow card breaks between the parts and never inside one", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      const body = url.includes("/events/") ? { events: [], next: 0 } : {
-        round: 8, phase: "running", objectives: [], takes_loot: false,
-        origins: [{ id: "ru-1", label: "RU", ip: "5.188.10.10", spent_at: "2026-01-01T00:00:00Z", spent_by: "deny" }],
-        remaining: { left: 1, total: 2, current: null },
-      };
-      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-    }));
-    render(<Origins round={8} side="attack" />);
-    const by = await screen.findByText("5.188.10.10");
-    const parts = [...by.parentElement!.querySelectorAll(".spent-part")].map((one) => one.textContent);
-    expect(parts).toEqual(["5.188.10.10", expect.stringMatching(/^\d\d:\d\d$/), "deny"]);
-    expect(document.body.textContent).not.toMatch(/deny나 limit_req|deny에 걸림|자세히/);
-  });
-});
-
-describe("choosing an IP", () => {
-  it("lists every IP not blocked, wears the one clicked and shows the handover until the call answers", async () => {
-    document.cookie = "cr_csrf=token";
-    let answer: (value: Response) => void = () => undefined;
-    const sent: unknown[] = [];
-    const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-    const line = (id: string, label: string, ip: string, spent_at: string | null = null) => ({ id, label, ip, spent_at, spent_by: spent_at ? "deny" : "" });
-    const origins = [line("ru-1", "RU", "5.188.10.10"), line("br-1", "BR", "181.8.0.10"), line("us-1", "US", "3.0.0.10", "2026-01-01T00:01:00Z")];
-    const first = { origin: { id: "ru-1", label: "RU", ip: "5.188.10.10" }, left: 2, total: 3, spent: ["3.0.0.10"] };
-    const second = { origin: { id: "br-1", label: "BR", ip: "181.8.0.10" }, left: 2, total: 3, spent: ["3.0.0.10"] };
-    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.endsWith("/origins/choose/") && init?.method === "POST") {
-        sent.push(JSON.parse(String(init.body)));
-        return new Promise<Response>((resolve) => { answer = resolve; });
-      }
-      if (url.includes("/events/")) return Promise.resolve(reply({ events: [], next: 0 }));
-      return Promise.resolve(reply({ round: 9, phase: "running", objectives: [], takes_loot: false, origins, remaining: first }));
-    }));
-    const { container } = render(<Origins round={9} side="attack" />);
-    await screen.findByText(t("origins.current"));
-    const select = () => container.querySelector("select") as HTMLSelectElement;
-    expect(Array.from(select().options).map((one) => one.textContent)).toEqual(["5.188.10.10 러시아", "181.8.0.10 브라질"]);
-    expect(select().value).toBe("5.188.10.10");
-    select().value = "181.8.0.10";
-    fireEvent.change(select());
+  it("offers the IPs once the round has started, and wears the one chosen when the platform has switched to it", async () => {
+    let switched: () => void = () => undefined;
+    const served = serveRound({
+      round: { phase: "created" },
+      state: { origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] } },
+      answers: { "POST attack/origins/choose/": () => new Promise((done) => { switched = () => done(json({ origin: wearing(BR).origin, remaining: wearing(BR) })); }) },
+    });
+    render(<Origins round={ROUND} side="attack" />);
+    await waitFor(() => expect(offered()).toEqual(["\u00a0"]));
+    expect(screen.queryByText("0 / 0")).toBeNull();
+    served.round.phase = "running";
+    Object.assign(served.state, { origins: [RU, BR, US], remaining: wearing(RU) });
+    sendToRound(ROUND, { id: 1, kind: "round.started" });
+    await waitFor(() => expect(offered()).toEqual(["5.188.10.10 러시아", "181.8.0.10 브라질"]));
+    fireEvent.change(select(), { target: { value: BR.ip } });
     expect(await screen.findByText(t("origins.switching", { seconds: 0 }))).toBeTruthy();
     expect(select().disabled).toBe(true);
-    expect(sent).toEqual([{ ip: "181.8.0.10" }]);
-    answer(reply({ origin: second.origin, remaining: second }));
-    await waitFor(() => expect(select().value).toBe("181.8.0.10"));
+    expect(served.calls.filter(({ call }) => call.startsWith("POST")).map(({ body }) => body)).toEqual([{ ip: BR.ip }]);
+    served.answers["GET attack/state/"] = () => new Promise(() => undefined);
+    switched();
+    await waitFor(() => expect(select().value).toBe(BR.ip));
     expect(select().disabled).toBe(false);
   });
 
-  it("keeps a blocked current IP marked blocked and in the list, and leaves other blocked IPs out of it", async () => {
-    const worn = { origin: { id: "ru-1", label: "RU", ip: "5.188.10.10" }, left: 1, total: 2, spent: ["5.188.10.10"], origin_spent: true };
-    const lost = { id: "ru-1", label: "RU", ip: "5.188.10.10", spent_at: "2026-01-01T00:01:00Z", spent_by: "deny" };
-    const open = { id: "br-1", label: "BR", ip: "181.8.0.10", spent_at: null, spent_by: "" };
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const body = String(input).includes("/events/") ? { events: [], next: 0 } : { round: 10, phase: "running", objectives: [], takes_loot: false, origins: [lost, open], remaining: worn };
-      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-    }));
-    const { container } = render(<Origins round={10} side="attack" />);
+  it("marks the IP in use when it is blocked, and lists the blocked ones newest first with the time and what blocked them", async () => {
+    const served = serveRound({ state: { origins: [RU, BR, US], remaining: wearing(RU) } });
+    render(<Origins round={ROUND} side="attack" />);
+    expect(await screen.findByText("2 / 3")).toBeTruthy();
+    expect(screen.queryByText(t("origins.current_spent"))).toBeNull();
+    Object.assign(served.state, {
+      origins: [US, { ...RU, spent_at: "2026-01-01T00:02:00Z", spent_by: "limit_req" }, BR],
+      remaining: wearing(RU, { left: 1, origin_spent: true }),
+    });
+    sendToRound(ROUND, { id: 1, kind: "origin.spent" });
     expect(await screen.findByText(t("origins.current_spent"))).toBeTruthy();
-    expect(Array.from((container.querySelector("select") as HTMLSelectElement).options).map((one) => one.textContent)).toEqual(["5.188.10.10 러시아", "181.8.0.10 브라질"]);
+    expect(screen.getByText("1 / 3")).toBeTruthy();
+    expect(offered()).toEqual(["5.188.10.10 러시아", "181.8.0.10 브라질"]);
+    expect([...document.querySelectorAll(".spent-line")].map((line) => [...line.children].map((part) => part.textContent))).toEqual([
+      [RU.ip, "09:02", "limit_req"], [US.ip, "09:01", "deny"],
+    ]);
   });
 });
 
-describe("lost IP list", () => {
-  it("puts the latest lost IP first under a title with no count", async () => {
-    const lost = (ip: string, minute: number) => ({ id: ip, label: "RU", ip, spent_at: `2026-01-01T00:0${minute}:00Z`, spent_by: "deny" });
-    const origins = [lost("5.188.10.10", 1), lost("181.8.0.10", 3), lost("177.54.0.10", 2)];
-    expect(newestSpentFirst(origins as never).map((one) => one.ip)).toEqual(["181.8.0.10", "177.54.0.10", "5.188.10.10"]);
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const body = String(input).includes("/events/") ? { events: [], next: 0 } : { round: 8, phase: "running", objectives: [], takes_loot: false, origins, remaining: { left: 1, total: 4, current: null } };
-      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-    }));
-    render(<Origins round={8} side="attack" />);
-    await screen.findByText("181.8.0.10");
-    expect(screen.getByText(t("origins.spent"))).toBeTruthy();
-  });
-});
-
-describe("problem memo", () => {
-  it("names the target site's address once, in the memo, and keeps the round bar to the opponent and the time left", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      const body = url.includes("/events/") ? { events: [], next: 0 } : {
-        round: 8, phase: "running", matchup: "def_vs_bot", objectives: [], takes_loot: true, origins: [], remaining: { left: 1, total: 2, origin: { ip: "5.188.10.10", label: "RU" } },
-        brief: { title: "Problem", summary: "", body: "" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] }, players: [],
-      };
-      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-    }));
-    render(<><RoundHeader round={8} side="attack" /><Origins round={8} side="attack" /><Memo round={8} side="attack" /></>);
-    expect(await screen.findByText(t("origins.current"))).toBeTruthy();
-    await waitFor(() => expect(screen.getAllByText("https://w1.range.fsl.aps.or.kr/").length).toBe(1));
-    expect(screen.getByText("https://w1.range.fsl.aps.or.kr/").closest(".roundbar")).toBeNull();
-  });
-});
-
-describe("TerminalDefence", () => {
-  it("marks the box shown as pressed and keeps both shells open, so switching back and forth connects nothing again", async () => {
-    const asked: string[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      asked.push(url);
-      const body = url.includes("/events/") ? { events: [], next: 0 } : { phase: "running", ws_url: url.includes("/ids/") ? "about:blank#ids" : "about:blank#waf" };
-      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-    }));
-    render(<TerminalDefence round={7} side="defence" />);
-    const waf = screen.getByRole("button", { name: t("terminal.switch.waf") });
-    const ids = screen.getByRole("button", { name: t("terminal.switch.ids") });
-    expect(waf.getAttribute("aria-pressed")).toBe("true");
-    expect(ids.getAttribute("aria-pressed")).toBe("false");
-    await waitFor(() => expect(document.querySelectorAll("iframe.term-frame").length).toBe(2));
-    fireEvent.click(ids);
-    fireEvent.click(waf);
-    fireEvent.click(ids);
-    expect(ids.getAttribute("aria-pressed")).toBe("true");
+describe("the defence terminal", () => {
+  it("keeps the WAF and the IDS shell open while the other one is shown", async () => {
+    const shell = (box: string) => () => json({ ws_url: `about:blank#${box}`, ssh: null });
+    const served = serveRound({ answers: { "GET defence/waf/terminal/": shell("waf"), "GET defence/ids/terminal/": shell("ids") } });
+    render(<TerminalDefence round={ROUND} side="defence" />);
+    await waitFor(() => expect(document.querySelectorAll("iframe").length).toBe(2));
+    const frames = [...document.querySelectorAll("iframe")];
+    const shown = () => frames.filter((frame) => frame.isConnected && !frame.closest("[hidden]")).map((frame) => frame.getAttribute("src"));
+    expect(shown()).toEqual(["about:blank#waf"]);
+    fireEvent.click(screen.getByRole("button", { name: t("terminal.switch.ids") }));
+    expect(shown()).toEqual(["about:blank#ids"]);
     expect(screen.getByText(t("terminal.ids.title"))).toBeTruthy();
-    const shown = [...document.querySelectorAll<HTMLIFrameElement>("iframe.term-frame")].filter((frame) => !frame.closest("[hidden]"));
-    expect(shown.map((frame) => frame.getAttribute("src"))).toEqual(["about:blank#ids"]);
-    expect(asked.filter((url) => url.includes("/terminal/")).length).toBe(2);
+    fireEvent.click(screen.getByRole("button", { name: t("terminal.switch.waf") }));
+    expect(shown()).toEqual(["about:blank#waf"]);
+    expect(served.calls.filter(({ call }) => call.endsWith("/terminal/"))).toHaveLength(2);
   });
 
-  it("says the shell is closed when an ended round answers with no ws_url, and opens no frame", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const body = String(input).includes("/events/") ? { events: [], next: 0 } : { phase: "ended", ws_url: null, ssh: null };
-      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-    }));
-    render(<TerminalDefence round={7} side="defence" />);
-    await waitFor(() => expect(screen.getAllByText(t("terminal.closed")).length).toBe(2));
-    expect(document.querySelectorAll("iframe.term-frame").length).toBe(0);
-  });
-});
-
-describe("objective loss words", () => {
-  it("leaves out the detection column and says why in one line when no objective fell", () => {
-    const kept = [...score.objectives.lost, ...score.objectives.kept].map((objective) => ({ key: objective.key, name: objective.name }));
-    render(<ScoreReport score={{ ...score, pending: false, objectives: { ...score.objectives, lost: [], kept } } as never} />);
-    expect(screen.queryByRole("columnheader", { name: t("result.detected") })).toBeNull();
-    expect(document.body.textContent).not.toContain("매기지 않음");
+  it("opens no shell before the round runs and says the shells are closed once it has ended", async () => {
+    const served = serveRound({ round: { phase: "created" }, answers: { "GET defence/waf/terminal/": () => json({ ws_url: null, ssh: null }) } });
+    render(<TerminalDefence round={ROUND} side="defence" />);
+    await waitFor(() => expect(served.calls.map(({ call }) => call)).toContain("GET "));
+    await settled();
+    expect(served.calls.filter(({ call }) => call.endsWith("/terminal/"))).toEqual([]);
+    served.round.phase = "ended";
+    sendToRound(ROUND, { id: 1, kind: "round.ended" });
+    await waitFor(() => expect(screen.getAllByText(t("terminal.closed"))).toHaveLength(2));
   });
 
-  it("labels a penalty loss with the same words the result page uses", () => {
-    render(<ScoreReport score={{ ...score, pending: false, objectives: { ...score.objectives, lost: score.objectives.lost.map((objective) => ({ ...objective, penalty: true })) } } as never} />);
-    expect(screen.getAllByText(objectiveLossLabel({ state: "lost", penalty: true }) ?? "").length).toBe(score.objectives.lost.length);
+  it("counts one wait for a shell, also when its pane is opened again, and holds the keys until the shell is there", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    const looked = async (ms: number) => {
+      await settled();
+      act(() => { vi.advanceTimersByTime(ms); });
+    };
+    const first = render(<ShellFrame src="about:blank#kali" title="kali" />);
+    expect(screen.getByRole("status").textContent).toBe(t("terminal.connecting", { seconds: 0 }));
+    const page = () => document.querySelector("iframe")!.contentDocument!;
+    const held = () => {
+      const key = new KeyboardEvent("keydown", { key: "c", cancelable: true, bubbles: true });
+      page().body.dispatchEvent(key);
+      return key.defaultPrevented;
+    };
+    await looked(1_000);
+    expect(held()).toBe(true);
+    first.unmount();
+    vi.setSystemTime(Date.now() + 2_000);
+    render(<ShellFrame src="about:blank#kali" title="kali" />);
+    expect(screen.getByRole("status").textContent).toBe(t("terminal.connecting", { seconds: 3 }));
+    await looked(1_000);
+    expect(screen.getByRole("status").textContent).toBe(t("terminal.connecting", { seconds: 4 }));
+    expect(held()).toBe(true);
+    page().body.innerHTML = '<div class="xterm"><div class="xterm-rows">kali@range:~$</div></div>';
+    await looked(1_000);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(held()).toBe(false);
   });
-});
 
-describe("problem memo text", () => {
-  it("shows the problem's summary first and its body, headings and lists included, a click later", async () => {
-    const body = "Situation line\nRules <i>line</i>\n\n## Tools\n\n- WAF\n- IDS";
-    vi.stubGlobal("fetch", answering({ brief: { title: "Sample problem", summary: "Short summary", body }, objectives }));
-    const { container } = render(<Memo round={44} side="defence" />);
-    await waitFor(() => expect(container.querySelector(".memo-title")?.textContent).toBe("Sample problem"));
-    expect(screen.getByText("Short summary")).toBeTruthy();
-    expect(document.body.textContent).not.toContain("Objective A");
-    fireEvent.click(screen.getByRole("button", { name: t("memo.grow") }));
-    const shown = await screen.findByText((_, node) => node?.classList.contains("prose") === true && node.textContent === "Situation line\nRules <i>line</i>");
-    expect(shown.querySelector("i")).toBeNull();
-    expect(container.querySelector(".memo-scroll h4")?.textContent).toBe("Tools");
-    expect([...container.querySelectorAll(".memo-scroll li")].map((item) => item.textContent)).toEqual(["WAF", "IDS"]);
+  it("asks the gateway for a shell again after its error page", () => {
+    vi.useFakeTimers();
+    render(<ShellFrame src="about:blank#kali" title="kali" />);
+    const frame = document.querySelector("iframe")!;
+    frame.contentDocument!.body.innerHTML = "<h1>503 Service Temporarily Unavailable</h1>";
+    act(() => { vi.advanceTimersByTime(TERMINAL_CHECK_EVERY_MS + TERMINAL_RETRY_AFTER_MS); });
+    expect(document.querySelector("iframe")).not.toBe(frame);
+    expect(screen.getByRole("status").textContent).toBe(t("terminal.connecting", { seconds: 2 }));
   });
 
-  it("names the wargame in a pvp round, which has no problem, and not the 1:1 matchup", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      const body = url.endsWith("/rounds/45/") ? { round: 45, wargame: "w1", matchup: "pvp" }
-        : { matchup: "pvp", brief: { title: "Brief title", summary: "", body: "" }, objectives };
-      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-    }));
-    rememberWargames([{ id: "w1", name: "First wargame" }]);
-    const { container } = render(<Memo round={45} side="attack" />);
-    await waitFor(() => expect(container.querySelector(".memo-title")?.textContent).toBe("w1 First wargame"));
-    expect(screen.queryByText(t("matchup.pvp"))).toBeNull();
-    expect(screen.queryByText("Brief title")).toBeNull();
-  });
-});
+  const XTERM = '<div class="xterm"></div>';
 
-function cellsOf(text: string): string[] {
-  const row = screen.getByText(text).closest("tr");
-  if (!row) throw new Error(`no row holds ${text}`);
-  return [...row.querySelectorAll("td")].map((cell) => cell.textContent ?? "");
-}
-
-describe("ConfirmButton", () => {
-  it("stays armed however long the reader takes, and disarms on a press elsewhere or Escape", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const done = vi.fn();
-    render(<><ConfirmButton confirm="확인" onConfirm={done}>반납</ConfirmButton><p>밖</p></>);
-    fireEvent.click(screen.getByRole("button", { name: "반납" }));
-    await vi.advanceTimersByTimeAsync(60_000);
-    fireEvent.pointerDown(screen.getByRole("button", { name: "확인" }));
-    fireEvent.click(screen.getByRole("button", { name: "확인" }));
-    expect(done).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "반납" }));
-    fireEvent.pointerDown(screen.getByText("밖"));
-    expect(screen.getByRole("button", { name: "반납" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "반납" }));
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.getByRole("button", { name: "반납" })).toBeTruthy();
-    expect(done).toHaveBeenCalledTimes(1);
-    vi.useRealTimers();
-  });
-});
-
-describe("KeptPane", () => {
-  it("keeps a hidden pane laid out at full size so a frame in it is not torn down", () => {
-    const shown = render(<KeptPane shown={false}><iframe title="kept" /></KeptPane>);
-    const pane = shown.container.firstElementChild as HTMLElement;
-    expect(pane.hasAttribute("hidden")).toBe(false);
-    expect(pane.classList.contains("pane-kept")).toBe(true);
-    shown.rerender(<KeptPane shown><iframe title="kept" /></KeptPane>);
-    expect((shown.container.firstElementChild as HTMLElement).classList.contains("pane-kept")).toBe(false);
-  });
-});
-
-describe("shellStateOf", () => {
-  function frameWith(html: string, lines: string[] | null) {
-    const page = document.implementation.createHTMLDocument("t");
+  it.each([
+    ["connecting", "a page still loading", "<p>Loading</p>", null],
+    ["refused", "the gateway's error page", "<h1>503 Service Temporarily Unavailable</h1>", null],
+    ["connecting", "the terminal's own page with a number like an error in its script", "<script>var e={574:1,509:2};</script>", null],
+    ["connecting", "an empty screen", XTERM, ["", ""]],
+    ["output", "typed keys echoed before the prompt", XTERM, ["cat /etc", ""]],
+    ["ready", "a prompt", XTERM, ["", "analyst@kali:~$ "]],
+    ["ready", "Kali's prompt of two lines", XTERM, ["┌──(kali㉿kali)-[~]", "└─$ "]],
+  ])("reads a shell as %s from %s", (state, _what, html, lines) => {
+    const page = document.implementation.createHTMLDocument("shell");
     page.body.innerHTML = html;
-    const term = lines === null ? undefined : { buffer: { active: { length: lines.length, getLine: (row: number) => ({ translateToString: () => lines[row] ?? "" }) } } };
-    return { contentDocument: page, contentWindow: { term } } as unknown as HTMLIFrameElement;
+    const term = lines && { buffer: { active: { length: lines.length, getLine: (row: number) => ({ translateToString: () => lines[row] ?? "" }) } } };
+    expect(shellStateOf({ contentDocument: page, contentWindow: { term } } as unknown as HTMLIFrameElement)).toBe(state);
+  });
+});
+
+describe("the Kibana pane", () => {
+  const SPACE = { "GET defence/kibana/": () => json({ space_url: "about:blank#kibana" }) };
+  const frame = () => document.querySelector("iframe");
+  const line = () => document.querySelector(".frame-empty")?.textContent;
+  const countdown = (seconds: number) => t("score.judge_in", { seconds });
+
+  it("opens the round's Kibana with the last search forgotten and its first-run notices closed, and leaves the panels as the defender put them", async () => {
+    serveRound({ answers: SPACE });
+    localStorage.setItem("discover:searchText", "left over");
+    localStorage.setItem("discover:sidebarClosed", "false");
+    render(<Kibana round={ROUND} side="defence" />);
+    await waitFor(() => expect(frame()?.getAttribute("src")).toBe("about:blank#kibana"));
+    const kept = Object.entries(localStorage).filter(([key]) => !key.startsWith("cr."));
+    expect(kept).toHaveLength(4);
+    expect(kept.filter(([, value]) => value !== "true")).toEqual([["discover:sidebarClosed", "false"]]);
+    expect(localStorage.getItem("discover:searchText")).toBeNull();
+  });
+
+  it.each([
+    ["has not started", "created", null, t("kibana.before_start")],
+    ["ended, 30 s before the judge", "ended", 30, countdown(30)],
+    ["ended, once the judge's time has come", "ended", 0, ""],
+  ])("asks for no Kibana when the round %s, and says only what there is to wait for", async (_when, phase, judgeIn, said) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const served = serveRound({ round: { phase, judge_at: judgeIn === null ? null : secondsFromNow(judgeIn) }, answers: SPACE });
+    render(<Kibana round={ROUND} side="defence" />);
+    await waitFor(() => expect(served.calls.map(({ call }) => call)).toContain("GET "));
+    await settled();
+    expect(line()).toBe(said);
+    expect(frame()).toBeNull();
+    expect(served.calls.map(({ call }) => call)).not.toContain("GET defence/kibana/");
+  });
+
+  it("is covered with the seconds of its opening until Kibana has drawn its page", async () => {
+    serveRound({ answers: SPACE });
+    render(<Kibana round={ROUND} side="defence" />);
+    await waitFor(() => expect(frame()).toBeTruthy());
+    expect(screen.getByRole("status").textContent).toBe(t("kibana.opening_for", { seconds: 0 }));
+    frame()!.contentDocument!.body.innerHTML = '<header class="euiHeader"></header>';
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+  });
+
+  it("turns from Kibana to the judge's countdown when the round's end is told", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    const served = serveRound({ answers: SPACE });
+    render(<Kibana round={ROUND} side="defence" />);
+    await waitFor(() => expect(frame()).toBeTruthy());
+    Object.assign(served.round, { ending: true, judge_at: secondsFromNow(30) });
+    sendToRound(ROUND, { id: 1, kind: "round.ended" });
+    await waitFor(() => expect(line()).toBe(countdown(30)));
+    act(() => { vi.advanceTimersByTime(1_000); });
+    expect(line()).toBe(countdown(29));
+    expect(frame()).toBeNull();
+  });
+
+  it("closes Kibana when the time limit passes, and reads the round again for the judge's time before the server says that it is over", async () => {
+    const served = serveRound({ round: { ends_at: secondsFromNow(0.3) }, answers: SPACE });
+    render(<Kibana round={ROUND} side="defence" />);
+    await waitFor(() => expect(frame()).toBeTruthy());
+    served.round.judge_at = secondsFromNow(30);
+    await waitFor(() => expect(frame()).toBeNull());
+    await waitFor(() => expect([countdown(30), countdown(29)]).toContain(line()));
+  });
+});
+
+describe("the score", () => {
+  const lost = (name: string, more: object) => ({ key: name, name, detected: true, attributed_marker: null, penalty: false, fell_at: "2026-01-01T03:04:12Z", ...more });
+  const objectives = {
+    lost: [lost("Seen", {}), lost("Unseen", { detected: false }), lost("Taken by the rule", { penalty: true, detected: false })],
+    kept: [{ key: "Kept", name: "Kept" }],
+  };
+  const report = (more: object) => ({ ...score, objectives, free_actions: { by_origin: [] }, mistakes: [], pending: false, ...more }) as unknown as Report;
+
+  it("marks each objective taken with its time and detected or not, and only the penalty by its name", () => {
+    render(<ScoreReport score={report({})} />);
+    expect(["Seen", "Unseen", "Taken by the rule", "Kept"].map(cellsOf)).toEqual([
+      ["Seen", t("mark.yes"), "12:04:12", t("mark.yes")],
+      ["Unseen", t("mark.yes"), "12:04:12", t("mark.no")],
+      ["Taken by the rule", t("objective.lost_by_penalty"), "", ""],
+      ["Kept", "", "", ""],
+    ]);
+  });
+
+  it("leaves the detection column out when no objective fell", () => {
+    render(<ScoreReport score={report({ objectives: { lost: [], kept: objectives.kept } })} />);
+    expect(screen.getAllByRole("columnheader").map((head) => head.textContent)).toEqual([t("result.objective"), t("result.achieved")]);
+  });
+
+  it.each([
+    ["how long until the judge", 95, t("score.judge_in", { seconds: 95 })],
+    ["how long the judge has run", -10, t("score.judging_for", { seconds: 10 })],
+    ["only that it waits while no time is known", null, t("score.pending")],
+  ])("shows no mark before the judge and says %s", (_what, seconds, said) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    render(<ScoreReport score={report({ pending: true })} judgeAt={seconds === null ? null : secondsFromNow(seconds)} />);
+    expect(cellsOf("Seen")).toEqual(["Seen", "", "", ""]);
+    expect(screen.getByText(said)).toBeTruthy();
+  });
+
+  it("is read again when the stream says the round was judged", async () => {
+    let pending = true;
+    serveRound({ round: { phase: "ended" }, answers: { "GET score/": () => json(report({ pending })) } });
+    render(<Score round={ROUND} side="defence" />);
+    await screen.findByText(t("score.pending"));
+    pending = false;
+    sendToRound(ROUND, { id: 9, kind: "round.judged" });
+    await waitFor(() => expect(cellsOf("Seen")[1]).toBe(t("mark.yes")));
+  });
+
+  const origin = (ip: string, more: object) => ({ ip, actions: 0, alerts: 0, refused: 0, cases: 0, case_alerts: 0, case_refused: 0, requests: 9, all_alerts: 3, alerted_requests: 2, rule_refused: 4, denied: 1, limited: 0, ...more });
+
+  it("counts each origin's requests, alerts and refusals, says when and how it was lost, and guesses nothing an old record lacks", () => {
+    const by_origin = [
+      origin("5.188.10.10", { spent_at: "2026-01-01T06:30:00Z", spent_by: "deny", limited: 3 }),
+      origin("181.8.0.10", { spent_at: "2026-01-01T06:31:00Z", spent_by: "player" }),
+      origin("3.0.0.10", { requests: null, alerted_requests: null, rule_refused: null, denied: null, limited: null }),
+    ];
+    render(<ScoreReport score={report({ free_actions: { by_origin } })} />);
+    expect(by_origin.map(({ ip }) => cellsOf(ip).slice(1))).toEqual([
+      ["9", "2", "4", "1", "3", "15:30 deny"],
+      ["9", "2", "4", "1", "0", `15:31 ${t("result.spent_by.player")}`],
+      ["", "", "", "", "", ""],
+    ]);
+  });
+
+  it.each([
+    ["no limit_req column when limit_req refused nothing", [origin("5.188.10.10", {})], [t("requests.rule_refused"), t("requests.denied"), t("score.col.spent")]],
+    ["no table when no origin sent anything", [], []],
+  ])("has %s", (_what, by_origin, last) => {
+    render(<ScoreReport score={report({ free_actions: { by_origin } })} />);
+    const table = document.querySelector(".score-origins");
+    expect([...table?.querySelectorAll("th") ?? []].slice(-3).map((head) => head.textContent)).toEqual(last);
+  });
+
+  it("lists each mistake under its number with the engine and what it refused", () => {
+    const mistakes = [
+      { kinds: ["customer_refused"], engine: "waf", at: "2026-12-01T15:47:00Z", addresses: ["175.192.0.11"], requests: [] },
+      { kinds: ["customer_denied", "replay_refused"], engine: "waf", at: "2026-12-01T15:48:00Z", addresses: ["73.0.0.11"], requests: ["GET /search/?q=hello"] },
+    ];
+    render(<ScoreReport score={report({ mistakes, mistakes_allowed: 3 })} />);
+    for (const line of [
+      `1. 00:47 ${t("mistakes.customer_refused", { engine: "WAF", addresses: "175.192.0.11" })}`,
+      `2. 00:48 ${t("mistakes.customer_denied", { engine: "WAF", addresses: "73.0.0.11" })}`,
+      `2. 00:48 ${t("mistakes.replay_refused", { engine: "WAF", requests: "GET /search/?q=hello" })}`,
+    ]) expect(screen.getByText(line)).toBeTruthy();
+  });
+});
+
+describe("the site pane", () => {
+  const HOST = "w1.range.fsl.aps.or.kr";
+  const request = (id: number, path: string) => ({ id, at: "2026-01-01T00:00:00Z", method: "GET", url: `https://${HOST}${path}`, status: 200 });
+  const address = () => screen.getByLabelText<HTMLInputElement>(t("site.address"));
+  const frame = () => screen.getByTitle<HTMLIFrameElement>(t("pane.site"));
+
+  async function openSite(requests: () => unknown[] = () => []) {
+    const served = serveRound({ answers: { "GET site/requests/": () => json(requests()) } });
+    render(<SignedIn user="red-player"><Site round={ROUND} side="attack" /></SignedIn>);
+    await waitFor(() => expect(frame()).toBeTruthy());
+    return served;
   }
 
-  it("waits until the shell has printed something, and sees a gateway refusal", () => {
-    expect(shellStateOf(frameWith("<p>Loading</p>", null))).toBe("connecting");
-    expect(shellStateOf(frameWith("<h1>503 Service Temporarily Unavailable</h1>", null))).toBe("refused");
-    expect(shellStateOf(frameWith('<script>var e={574:1,509:2};</script>', null))).toBe("connecting");
-    expect(shellStateOf(frameWith('<div class="xterm"></div>', ["", ""]))).toBe("connecting");
-    expect(shellStateOf(frameWith('<div class="xterm"></div>', ["", "analyst@kali:~$ "]))).toBe("ready");
+  it("opens the target under the console's own address in a frame that runs no script", async () => {
+    await openSite();
+    expect(frame().getAttribute("src")).toBe(`/site/${ROUND}/${HOST}/`);
+    expect(frame().getAttribute("sandbox")?.split(" ").sort()).toEqual(["allow-forms", "allow-same-origin"]);
   });
 
-  it("is not ready on typed keys echoed before the shell's prompt", () => {
-    expect(shellStateOf(frameWith('<div class="xterm"></div>', ["cat /etc", ""]))).toBe("output");
-    expect(shellStateOf(frameWith('<div class="xterm"></div>', ["┌──(kali㉿kali)-[~]", "└─$ "]))).toBe("ready");
-  });
-});
-
-describe("Score while the final judge is pending", () => {
-  it("reads the score again when the stream says the round was judged, and not on a timer", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
-    let reads = 0;
-    vi.stubGlobal("fetch", vi.fn(async () => {
-      reads += 1;
-      return new Response(JSON.stringify({ ...score, pending: reads < 2 }), { status: 200, headers: { "Content-Type": "application/json" } });
-    }));
-    render(<Score round={91} side="defence" />);
-    await vi.waitFor(() => expect(reads).toBe(1));
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(reads).toBe(1);
-    sendToRound(91, { id: 9, kind: "round.judged", at: new Date().toISOString() });
-    await vi.waitFor(() => expect(reads).toBe(2));
-    vi.useRealTimers();
-  });
-});
-
-describe("ScoreReport", () => {
-  it("marks each objective taken or not with detection only, and shows no response, score or points", () => {
-    render(<ScoreReport score={score} />);
-    expect(cellsOf("Accounts, partial")).toEqual(["Accounts, partial", t("mark.yes"), clockSeconds("2026-01-01T03:04:12Z"), t("mark.yes")]);
-    expect(cellsOf("Admin account")).toEqual(["Admin account", "", "", ""]);
-    expect(screen.getByText(t("result.fell_at"))).toBeTruthy();
-    expect(document.body.textContent).not.toContain("deny함");
-    expect(document.body.textContent).not.toContain("대응");
-    expect(document.body.textContent).not.toContain("막았거나");
-    expect(document.body.textContent).not.toMatch(/점수|\d점|난이도/);
-    expect(document.body.textContent).not.toMatch(/정탐|미탐|오탐|정상 통과/);
+  it("counts the seconds of its opening while the target's address is still read", async () => {
+    serveRound({ answers: { "GET attack/state/": () => new Promise(() => undefined) } });
+    render(<SignedIn user="red-player"><Site round={ROUND} side="attack" /></SignedIn>);
+    expect(await screen.findByText(t("site.opening_for", { seconds: 0 }))).toBeTruthy();
   });
 
-  it("keeps every mark column empty until the judge and counts down to it", () => {
-    const judgeAt = new Date(Date.now() + 95_000).toISOString();
-    render(<ScoreReport score={{ ...score, pending: true }} judgeAt={judgeAt} />);
-    expect(cellsOf("Accounts, partial")).toEqual(["Accounts, partial", "", "", ""]);
-    expect(document.body.textContent).not.toContain(t("score.pending"));
-    expect(document.body.textContent).toMatch(/판정까지 9[45]초/);
+  it("goes where the learner types, and shows the address the page went to as a browser does", async () => {
+    await openSite();
+    fireEvent.input(address(), { target: { value: "search/?q=1' OR '1'='1&next=/" } });
+    fireEvent.keyDown(address(), { key: "Enter" });
+    expect(frame().getAttribute("src")).toBe(`/site/${ROUND}/${HOST}/search/?q=1%27%20OR%20%271%27=%271&next=/`);
+    expect(address().value).toBe(`https://${HOST}/search/?q=1' OR '1'='1&next=/`);
+    Object.defineProperty(frame(), "contentWindow", { value: { location: { pathname: `/site/${ROUND}/${HOST}/posts/2/`, search: "?q=%EB%AA%A8" } } });
+    fireEvent.load(frame());
+    await waitFor(() => expect(address().value).toBe(`https://${HOST}/posts/2/?q=모`));
   });
 
-  it("counts the seconds the judge has been running once its time has passed", () => {
-    expect(judgeWaitText("2026-01-01T00:00:00Z", Date.parse("2026-01-01T00:00:10Z"))).toBe(t("score.judging_for", { seconds: 10 }));
-    expect(judgeWaitText("2026-01-01T00:00:00Z", Date.parse("2026-01-01T00:00:00.400Z"))).toBe(t("score.judging_for", { seconds: 0 }));
-    expect(judgeWaitText(null, 0)).toBe(t("score.pending"));
-  });
-
-  it("shows no detection mark for an objective lost under the penalty rule, which judged no detection", () => {
-    const lost = [{ key: "board-auth-user-admin", name: "Admin account", detected: false, attributed_marker: null, penalty: true }];
-    render(<ScoreReport score={{ ...score, objectives: { lost, kept: [] } }} />);
-    expect(cellsOf("Admin account").slice(1, 4)).toEqual([t("objective.lost_by_penalty"), "", ""]);
-  });
-
-  it("keeps the objectives table with no reason line or penalty note under it, and no card title repeating its 목표 column", () => {
-    const base = { detected: true, attributed_marker: null, window_actions: 2, window_origins: ["5.188.10.10"], detected_by: "SQLi", detected_by_rule: "942100" };
-    const lost = [
-      { ...base, key: "a", name: "A", penalty: false },
-      { ...base, key: "b", name: "B", penalty: true },
-    ];
-    render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [] } } as never} />);
-    expect(screen.getAllByText(t("result.objective")).length).toBe(1);
-    expect(document.body.textContent).not.toContain("942100");
-    expect(document.body.textContent).not.toContain("A:");
-    expect(document.querySelector(".tone-muted, .tone-faint")).toBeNull();
-  });
-
-  it("names when and how each origin was lost in the origin table, and a hand-made switch as such", () => {
-    expect(spentText({ spent_at: "2026-01-01T06:30:00Z", spent_by: "deny" })).toBe(`${clock("2026-01-01T06:30:00Z")} deny`);
-    expect(spentText({ spent_at: "2026-01-01T06:30:00Z", spent_by: "player" })).toBe(`${clock("2026-01-01T06:30:00Z")} ${t("result.spent_by.player")}`);
-    expect(spentText({ spent_at: null, spent_by: null })).toBe("");
-    const counts = { requests: 3, all_alerts: 1, alerted_requests: 1, rule_refused: 0, denied: 2, limited: 0 };
-    render(<ScoreReport score={{ ...score, free_actions: { by_origin: [{ ip: "5.188.10.10", actions: 3, alerts: 1, refused: 2, cases: 0, case_alerts: 0, case_refused: 0, ...counts, spent_at: "2026-01-01T06:30:00Z", spent_by: "deny" }, { ip: "181.8.0.10", actions: 1, alerts: 0, refused: 0, cases: 0, case_alerts: 0, case_refused: 0, requests: 1, all_alerts: 0, alerted_requests: 0, rule_refused: 0, denied: 0, limited: 0 }] } }} />);
-    expect(cellsOf("5.188.10.10")).toEqual(["5.188.10.10", "3", "1", "0", "2", `${clock("2026-01-01T06:30:00Z")} deny`]);
-    expect(cellsOf("181.8.0.10")).toEqual(["181.8.0.10", "1", "0", "0", "0", ""]);
-    expect(screen.getByText(t("score.col.spent"))).toBeTruthy();
-    expect(screen.queryByText(t("origins.spent"))).toBeNull();
-  });
-
-  it("titles the free actions per origin, and leaves the table out when no origin sent anything", () => {
-    const by_origin = [{ ip: "5.188.10.10", actions: 1, alerts: 0, refused: 0, cases: 0, case_alerts: 0, case_refused: 0, requests: 1, all_alerts: 0, alerted_requests: 0, rule_refused: 0, denied: 0, limited: 0 }];
-    const { unmount } = render(<ScoreReport score={{ ...score, free_actions: { by_origin } }} />);
-    expect(screen.getByText(t("result.free_title"))).toBeTruthy();
-    unmount();
-    render(<ScoreReport score={{ ...score, free_actions: { by_origin: [] } }} />);
-    expect(screen.queryByText(t("result.free_title"))).toBeNull();
-  });
-
-  it("prints each origin's requests, alerts and refusals as the platform counts them, so a round with only case runs is no empty table", () => {
-    const by_origin = [{ ip: "5.188.10.10", actions: 0, alerts: 0, refused: 0, cases: 4, case_alerts: 3, case_refused: 2, requests: 4, all_alerts: 3, alerted_requests: 3, rule_refused: 2, denied: 0, limited: 0 }];
-    render(<ScoreReport score={{ ...score, free_actions: { by_origin } }} />);
-    expect(document.querySelector(".empty")).toBeNull();
-    expect(cellsOf("5.188.10.10").slice(1)).toEqual(["4", "3", "2", "0", ""]);
-  });
-
-  it("leaves an older record's request and refusal cells empty rather than guessing them", () => {
-    const by_origin = [{ ip: "5.188.10.10", actions: 2, alerts: 1, refused: 1, cases: 0, case_alerts: 0, case_refused: 0, requests: null, all_alerts: 1, rule_refused: null, denied: null, limited: null }];
-    render(<ScoreReport score={{ ...score, free_actions: { by_origin } }} />);
-    expect(cellsOf("5.188.10.10").slice(1)).toEqual(["", "", "", "", ""]);
-  });
-
-  it("adds a limit_req column only when some origin was refused by limit_req", () => {
-    const by_origin = [{ ip: "5.188.10.10", actions: 2, alerts: 0, refused: 3, cases: 0, case_alerts: 0, case_refused: 0, requests: 9, all_alerts: 0, alerted_requests: 0, rule_refused: 0, denied: 0, limited: 3 }];
-    render(<ScoreReport score={{ ...score, free_actions: { by_origin } }} />);
-    expect(screen.getByRole("columnheader", { name: t("requests.limited") })).toBeTruthy();
-    expect(cellsOf("5.188.10.10").slice(1)).toEqual(["9", "0", "0", "0", "3", ""]);
-  });
-
-  it("counts the requests per origin", () => {
-    render(<ScoreReport score={score} />);
-    expect(screen.getByRole("columnheader", { name: t("requests.label") })).toBeTruthy();
-    expect(cellsOf("5.188.10.10")[1]).toBe("998");
-    expect(cellsOf("181.8.0.10")[1]).toBe("12");
-    expect(document.body.textContent).not.toContain("one_case_one_decision");
+  it("lists the requests sent to the target newest first, and adds the later ones once", async () => {
+    let answer = [request(1, "/"), request(2, "/search/?q=모니터 받침대")];
+    await openSite(() => answer);
+    const listed = () => [...document.querySelectorAll("tbody tr")].map((row) => row.children[1]?.textContent);
+    await waitFor(() => expect(listed()).toEqual(["GET /search/?q=모니터 받침대", "GET /"]));
+    answer = [request(3, "/login/")];
+    sendToRound(ROUND, { id: 1, kind: "action.sent" }, { id: 2, kind: "action.sent" });
+    await waitFor(() => expect(listed()).toEqual(["GET /login/", "GET /search/?q=모니터 받침대", "GET /"]));
   });
 });
 
-describe("free actions labels", () => {
-  it("names the refusals in the rule test's words: by the rules apart from deny", () => {
-    render(<ScoreReport score={score} />);
-    expect(t("requests.label")).toBe(t("requests.label"));
-    expect(t("requests.rule_refused")).toBe(t("requests.rule_refused"));
-    expect(t("requests.denied")).toBe(t("requests.denied"));
-    expect(screen.getByRole("columnheader", { name: t("requests.rule_refused") })).toBeTruthy();
-    expect(screen.getByRole("columnheader", { name: t("requests.denied") })).toBeTruthy();
-    expect(screen.queryByRole("columnheader", { name: t("requests.limited") })).toBeNull();
+describe("the map", () => {
+  it("shows no address between Kali and the router, which would tell the defender the attacker's origin", () => {
+    const node = (id: string, kind: string) => ({ id, kind, x: 0, y: 0 });
+    const nodes = [node("kali", "kali"), node("address:kali:switch:internet", "address"), node("address:router:switch:internet", "address"), node("address:router:switch:dmz", "address")];
+    expect(asMap({ zones: [], edges: [], nodes } as never)!.nodes.map(({ id }) => id)).toEqual(["kali", "address:router:switch:dmz"]);
+  });
+
+  it("keeps every label at least 12 px on the screen however far it is zoomed out", () => {
+    const sizes = { text: 14, zoneText: 13, addressText: 12 };
+    expect(readableSizes(sizes, 1)).toEqual(sizes);
+    expect(Object.values(readableSizes(sizes, 0.5)).map((size) => size * 0.5)).toEqual([READABLE_TEXT_PX, READABLE_TEXT_PX, READABLE_TEXT_PX]);
+  });
+
+  it.each([
+    ["where it is when clear of both icons", 762, 80, 762],
+    ["in the gap between the icons when it runs over one", 700, 80, 749],
+    ["nowhere when it is wider than the gap", 700, 200, null],
+  ])("puts an address label %s", (_where, home, width, at) => {
+    expect(addressX(home, "left", width, freeSpan([{ from: 608, to: 640 }, { from: 778, to: 810 }]))).toBe(at);
+  });
+
+  it.each([
+    ["a zone in Korean with its subnet", zoneCaption({ caption: "database", owner: "w1", subnet: "10.0.3.0/24" } as never), "w1 DB존 10.0.3.0/24"],
+    ["a device in Korean", nodeLabel({ kind: "router", name: "router" } as never), "라우터"],
+    ["address labels smaller where one does not fit", sharedScale([{ width: 50, free: 80 }, { width: 100, free: 80 }]), 0.8],
+  ])("shows %s", (_what, shown, said) => {
+    expect(shown).toBe(said);
+  });
+
+  it("reads only sizes and colours the theme declares", () => {
+    const symbols = readdirSync("src/panes/map-symbols").filter((name) => name.endsWith(".svg")).map((name) => readFileSync(`src/panes/map-symbols/${name}`, "utf-8"));
+    const read = new Set([readFileSync("src/panes/Map.tsx", "utf-8"), ...symbols].flatMap((text) => text.match(/--map-[\w-]+/g) ?? []));
+    const declared = readFileSync("src/theme/tokens.css", "utf-8");
+    expect([...read].filter((name) => !declared.includes(`${name}:`))).toEqual([]);
   });
 });
 
-describe("Loot results", () => {
-  it("names every objective that fell, and the one objective when the answer predates the list", () => {
-    const admin = { key: "board-auth-user-admin", name: "Admin account" };
-    const partial = { key: "board-auth-user-partial", name: "Accounts, partial" };
-    expect(fallenNames({ objective: admin, objectives: [admin, partial] })).toEqual(["Admin account", "Accounts, partial"]);
-    expect(fallenNames({ objective: admin })).toEqual(["Admin account"]);
-    expect(fallenNames({ objective: null, objectives: [] })).toEqual([]);
-  });
+it("shows a problem's summary over its text with the headings, lists and links of it, and markup in it as text", () => {
+  const body = "First line\nRules <i>line</i>\n\n## Tools\n- WAF\n- OWASP WSTG (https://owasp.org/guide/)\nLast line\n**Reading**";
+  render(<ProblemText problem={{ title: "", summary: "The summary", body }} />);
+  expect(screen.getByText("The summary")).toBeTruthy();
+  expect([...document.querySelector(".written")!.children].map((block) => [block.tagName, block.textContent])).toEqual([
+    ["P", "First line\nRules <i>line</i>"], ["H4", "Tools"], ["UL", "WAFOWASP WSTG (https://owasp.org/guide/)"], ["P", "Last line"], ["H4", "Reading"],
+  ]);
+  const link = screen.getByRole("link");
+  expect([link.getAttribute("href"), link.getAttribute("target")]).toEqual(["https://owasp.org/guide/", "_blank"]);
 });
 
-describe("Map labels", () => {
-  it("names zones and devices through the string table", () => {
-    expect(zoneCaption({ id: "w1", caption: "database", owner: "w1", subnet: "172.18.0.0/24", box: [0, 0, 1, 1], shift: 0 })).toBe(`${t("topology.zone.database", { owner: "w1" })} 172.18.0.0/24`);
-    expect(nodeLabel({ id: "router", kind: "router", name: "router", x: 0, y: 0 })).toBe(t("topology.name.router"));
-    expect(nodeLabel({ id: "w1.range.fsl.aps.or.kr", kind: "server", name: "w1.range.fsl.aps.or.kr", x: 0, y: 0 })).toBe("w1.range.fsl.aps.or.kr");
-    expect(nodeLabel({ id: "a", kind: "address", text: "10.0.0.1", more: 2, x: 0, y: 0 })).toBe(t("topology.address_more", { address: "10.0.0.1", more: 2 }));
-  });
+it("asks a second press of a button that cannot be undone, and forgets the first on a press elsewhere or Escape", () => {
+  const done = vi.fn();
+  render(<><ConfirmButton confirm="Sure" onConfirm={done}>Return</ConfirmButton><p>Elsewhere</p></>);
+  const press = (name: string) => {
+    fireEvent.pointerDown(screen.getByRole("button", { name }));
+    fireEvent.click(screen.getByRole("button", { name }));
+  };
+  press("Return");
+  fireEvent.pointerDown(screen.getByText("Elsewhere"));
+  press("Return");
+  fireEvent.keyDown(window, { key: "Escape" });
+  press("Return");
+  expect(done).not.toHaveBeenCalled();
+  press("Sure");
+  expect(done).toHaveBeenCalledTimes(1);
 });
-
-describe("Map sizes", () => {
-  it("takes the map's sizes from the style file and declares every map token it reads", () => {
-    const tokens = readFileSync("src/theme/tokens.css", "utf-8");
-    const read = new Set(readFileSync("src/panes/Map.tsx", "utf-8").match(/--map-[\w-]+/g));
-    for (const file of readdirSync("src/panes/map-symbols").filter((name) => name.endsWith(".svg"))) {
-      const svg = readFileSync(`src/panes/map-symbols/${file}`, "utf-8");
-      expect(svg).not.toMatch(/stroke-width(=\x22|:)\d/);
-      for (const name of svg.match(/--map-[\w-]+/g) ?? []) read.add(name);
-    }
-    expect([...read].filter((name) => !tokens.includes(`${name}:`))).toEqual([]);
-    const palette = { symbolSize: 97, linkWidth: 89, litWidth: 83, labelGap: 7 } as unknown as Palette;
-    const rules = stylesOf(palette) as unknown as Array<{ selector: string; style: Record<string, unknown> }>;
-    const rule = (selector: string) => rules.find((one) => one.selector === selector)?.style ?? {};
-    expect(rule("node.device, node.switch").width).toBe(97);
-    expect(rule("edge").width).toBe(89);
-    expect(rule("edge.lit")).toMatchObject({ width: 83 });
-    expect(rules.filter((one) => "line-style" in one.style || "line-dash-pattern" in one.style)).toEqual([]);
-    expect(readFileSync("src/panes/Map.tsx", "utf-8")).not.toMatch(/setInterval|line-dash-offset/);
-    expect(rule('node.device[side = "above"]')["text-margin-y"]).toBe(-7);
-  });
-
-  it("shows no address between Kali and the router, so no address there is read as the attacker's origin", () => {
-    const map = { zones: [], edges: [], nodes: [{ id: "kali", kind: "kali", name: "kali", x: 0, y: 0 }, { id: "address:kali:switch:internet", kind: "address", text: "5.188.10.10", x: 0, y: 0 },
-      { id: "address:router:switch:internet", kind: "address", text: "121.134.88.42", x: 0, y: 0 }, { id: "address:router:switch:dmz", kind: "address", text: "10.30.0.1", x: 0, y: 0 }] };
-    expect(asMap(map)!.nodes.map((node) => node.id)).toEqual(["kali", "address:router:switch:dmz"]);
-  });
-
-  it("keeps every map label at least 12px on screen however far the map is zoomed out", () => {
-    const palette = { text: 14, zoneText: 13, addressText: 12 };
-    expect(readableSizes(palette, 1)).toEqual(palette);
-    const far = readableSizes(palette, 0.5);
-    for (const size of Object.values(far)) expect(size * 0.5).toBeGreaterThanOrEqual(READABLE_TEXT_PX);
-    expect(READABLE_TEXT_PX).toBeGreaterThanOrEqual(12);
-  });
-});
-
-describe("Kibana preset", () => {
-  it("marks Kibana's first-run callouts seen and forgets the last search", () => {
-    const kept = new Map<string, string>();
-    const store = {
-      setItem: (key: string, value: string) => void kept.set(key, value),
-      getItem: (key: string) => kept.get(key) ?? null,
-      removeItem: (key: string) => void kept.delete(key),
-    } as unknown as Storage;
-    store.setItem("discover:searchText", "left over");
-    presetKibana(store);
-    expect(kept.size).toBeGreaterThan(0);
-    expect([...kept.values()].every((value) => value === "true")).toBe(true);
-    expect(store.getItem("discover:searchText")).toBeNull();
-  });
-
-  it.each([["ended", 0], ["running", 1]])("asks for the Kibana space only while the round has not ended (%s)", async (phase, asked) => {
-    const urls: string[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      urls.push(url);
-      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-      if (url.includes("/events/")) return reply({ events: [], next: 0 });
-      if (url.includes("/defence/state/") || roundDetailUrl(url)) return reply({ phase });
-      return reply({ space_url: "/kibana/s/r7/app/discover" });
-    }));
-    render(<Kibana round={7} side="defence" />);
-    await waitFor(() => expect(urls.some(roundDetailUrl)).toBe(true));
-    await new Promise((done) => setTimeout(done, 50));
-    expect(urls.filter((url) => url.includes("/defence/kibana/")).length).toBe(asked);
-  });
-});
-
-describe("time limit", () => {
-  const ends = "2026-12-03T05:40:00Z";
-  const at = (seconds: number) => Date.parse(ends) - seconds * 1000;
-
-  it("counts the time left down to the second and warns only in the last minute", () => {
-    expect(timeLeft(ends, at(754.2))).toBe("12:35");
-    expect(timeLeft(ends, at(0))).toBe("00:00");
-    expect(timeLeft(ends, at(-5))).toBe("00:00");
-    expect(inLastMinute(ends, at(61))).toBe(false);
-    expect(inLastMinute(ends, at(60))).toBe(true);
-    expect(inLastMinute(ends, at(0))).toBe(false);
-    expect(inLastMinute(null, at(30))).toBe(false);
-  });
-
-  it("says why the loot box takes nothing", () => {
-    const state = { phase: "running", ends_at: ends, end_reason: null, remaining: { left: 2, total: 5 } };
-    expect(lootClosedText(state as never, at(30))).toBeNull();
-    expect(lootClosedText(state as never, at(-1))).toBe(t("loot.closed.time_up"));
-    expect(lootClosedText({ ...state, remaining: { left: 0, total: 5 } } as never, at(30))).toBe(t("loot.closed.origins_spent"));
-    expect(lootClosedText({ ...state, phase: "ended", end_reason: "time_limit" } as never, at(-1))).toBeNull();
-    expect(lootClosedText({ ...state, phase: "created" } as never, at(30))).toBe(t("loot.closed.not_started"));
-  });
-});
-
-describe("Mistakes", () => {
-  it("names the customer addresses the WAF refused under one counted mistake of a stored round", () => {
-    const [made] = mistakeLines([{ kinds: ["customer_refused"], engine: "waf", at: "2026-12-01T15:47:00Z", addresses: ["175.192.0.11"], requests: [] }]);
-    expect(made?.line).toContain(t("mistakes.customer_refused", { engine: "WAF", addresses: "175.192.0.11" }));
-  });
-
-  it("names the customer address a deny covered and the normal request the test refused, one line each under one number", () => {
-    const lines = mistakeLines([{ kinds: ["customer_denied", "replay_refused"], engine: "waf", at: "2026-12-13T03:00:00Z",
-      addresses: ["73.0.0.11"], requests: ["GET /search/?q=hello"] }]).map(({ line }) => line);
-    expect(lines).toHaveLength(2);
-    expect(lines[0]).toContain(t("mistakes.customer_denied", { engine: "WAF", addresses: "73.0.0.11" }));
-    expect(lines[1]).toContain(t("mistakes.replay_refused", { engine: "WAF", requests: "GET /search/?q=hello" }));
-    expect(lines.every((line) => line.startsWith("1. "))).toBe(true);
-  });
-});
-
-describe("RoundHeader past the time limit", () => {
-  it("shows a running round whose limit has passed as ending rather than running", () => {
-    const endsAt = "2026-11-21T10:00:00Z";
-    expect(shownPhase({ phase: "running", ending: false, ends_at: endsAt }, Date.parse(endsAt) - 1)).toBe("running");
-    expect(shownPhase({ phase: "running", ending: false, ends_at: endsAt }, Date.parse(endsAt) + 1)).toBe("ending");
-    expect(shownPhase({ phase: "ended", ending: false, ends_at: endsAt }, Date.parse(endsAt) + 1)).toBe("ended");
-    expect(shownPhase({ phase: "running", ending: true, ends_at: null }, 0)).toBe("ending");
-    expect(shownPhase({ phase: "ended", ending: true, ends_at: endsAt }, Date.parse(endsAt) + 1)).toBe("ended");
-  });
-});
-
-describe("RoundHeader opponent", () => {
-  it("names only the other side's player, with no run state beside the bot", () => {
-    const players = [
-      { side: "attack", client: "bot", username: null, bot_name: "claude-code", step: "2", bot_run: "failed", left_of_round_s: null },
-      { side: "defence", client: "human", username: "learner-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
-    ] as Parameters<typeof opponentFacts>[0];
-    expect(opponentFacts(players, "defence").map((fact) => fact.value)).toEqual([t("round.player_bot", { name: tFor("bot_step", "2") })]);
-    expect(opponentFacts(players, "attack").map((fact) => [fact.label, fact.value])).toEqual([[t("round.opponent"), "learner-one"]]);
-  });
-});
-
-describe("staff wargame label", () => {
-  it("names the wargame by its number and the name the wargame list gives", () => {
-    rememberWargames([{ id: "w1", name: "First wargame" }]);
-    expect(wargameName("w1")).toBe("w1 First wargame");
-    expect(wargameName("w9")).toBe("w9");
-  });
-});
-
-describe("Site pane", () => {
-  it("loads the target from the console's own /site/ path in a frame that runs no script", () => {
-    render(<SiteFrame src={`${siteBase(12, "w1.range.fsl.aps.or.kr")}/posts/1/`} title="site" frameRef={{ current: null }} onLoad={() => undefined} />);
-    const frame = screen.getByTitle("site") as HTMLIFrameElement;
-
-    expect(frame.getAttribute("src")).toBe("/site/12/w1.range.fsl.aps.or.kr/posts/1/");
-    expect(frame.getAttribute("sandbox")?.split(" ").sort()).toEqual(["allow-forms", "allow-same-origin"]);
-  });
-
-  it("says the site is opening over the frame until the frame has loaded", () => {
-    const page = render(<SiteFrame src="/site/12/w1.range.fsl.aps.or.kr/" title="site" frameRef={{ current: null }} onLoad={() => undefined} waiting={t("site.opening_for", { seconds: 3 })} />);
-    expect(screen.getByRole("status").textContent).toBe(t("site.opening_for", { seconds: 3 }));
-    page.rerender(<SiteFrame src="/site/12/w1.range.fsl.aps.or.kr/" title="site" frameRef={{ current: null }} onLoad={() => undefined} />);
-    expect(screen.queryByRole("status")).toBeNull();
-  });
-
-  it("reads the address the frame went to from the frame itself", () => {
-    const at = (pathname: string, search: string) => ({ contentWindow: { location: { pathname, search } } }) as unknown as HTMLIFrameElement;
-
-    expect(framedPath(at("/site/12/w1.range.fsl.aps.or.kr/posts/2/", "?page=3"))).toBe("/site/12/w1.range.fsl.aps.or.kr/posts/2/?page=3");
-    expect(framedPath(at("/login/", ""))).toBeNull();
-    expect(framedPath(null)).toBeNull();
-  });
-});
-
-describe("r26 console and result fixes", () => {
-  const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-
-  it("makes every web address in a problem text a link that opens a new tab", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 }
-      : { phase: "running", matchup: "def_vs_bot", brief: { title: "P", summary: "", body: "- OWASP WSTG (https://owasp.org/www-project-web-security-testing-guide/)" } })));
-    render(<Memo round={1} side="attack" />);
-    fireEvent.click(await screen.findByRole("button", { name: t("memo.grow") }));
-    return waitFor(() => {
-      const link = document.querySelector("a[href='https://owasp.org/www-project-web-security-testing-guide/']");
-      expect(link?.getAttribute("target")).toBe("_blank");
-    });
-  });
-
-  it("shows no current IP and leaves the IPs left empty before the round has given one", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 }
-      : { phase: "created", origins: [], remaining: { left: 0, total: 0, origin: null } })));
-    render(<Origins round={9} side="attack" />);
-    await screen.findByText(t("origins.left"));
-    expect(screen.queryByText(t("origins.current"))).toBeNull();
-    expect(document.body.textContent).not.toMatch(/배정|0 \/ 0/);
-  });
-
-  it("shows no Kibana frame once the round has ended, with no sentence about it", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 } : { phase: "ended" })));
-    render(<Kibana round={9} side="defence" />);
-    await waitFor(() => expect(document.querySelector("iframe")).toBeNull());
-    expect(document.body.textContent).not.toContain("Kibana 접속");
-  });
-
-  it("says the round has not started in the Kibana pane while the opponent has not started it", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 } : { phase: "created" })));
-    render(<Kibana round={11} side="defence" />);
-    expect(await screen.findByText(t("kibana.before_start"))).toBeTruthy();
-  });
-
-  it("counts down to the judge in the ended Kibana pane and drops the line once the judge time has come", async () => {
-    const judgeAt = new Date(Date.now() + 30_000).toISOString();
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 }
-      : { phase: "ended", ended: new Date().toISOString(), judge_at: judgeAt })));
-    const page = render(<Kibana round={12} side="defence" />);
-    const [before, after] = t("score.judge_in", { seconds: 0 }).split("0");
-    await waitFor(() => expect(page.container.querySelector(".frame-empty")?.textContent).toMatch(new RegExp(`^${before}\\d+${after}$`)));
-    page.unmount();
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 }
-      : { phase: "ended", ended: new Date().toISOString(), judge_at: new Date(Date.now() - 1_000).toISOString() })));
-    const judged = render(<Kibana round={13} side="defence" />);
-    await waitFor(() => expect(document.querySelector(".frame-empty")).not.toBeNull());
-    await new Promise((done) => setTimeout(done, 20));
-    expect(judged.container.querySelector(".frame-empty")?.textContent).toBe("");
-    expect(judged.container.textContent).toBe(t("pane.kibana"));
-  });
-
-  it("reads the round again at its time limit so the judge countdown starts there", async () => {
-    const endsAt = new Date(Date.now() + 300).toISOString();
-    const judgeAt = new Date(Date.now() + 30_300).toISOString();
-    let reads = 0;
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      if (String(input).includes("/events/")) return reply({ events: [], next: 0 });
-      if (String(input).includes("/kibana/")) return reply({ space_url: "about:blank#kibana" });
-      reads += 1;
-      return reply(reads === 1 ? { phase: "running", ends_at: endsAt, judge_at: null } : { phase: "running", ends_at: endsAt, judge_at: judgeAt });
-    }));
-    const page = render(<Kibana round={14} side="defence" />);
-    const [before, after] = t("score.judge_in", { seconds: 0 }).split("0");
-    await waitFor(() => expect(page.container.querySelector(".frame-empty")?.textContent).toMatch(new RegExp(`^${before}\\d+${after}$`)), { timeout: 2000 });
-    expect(reads).toBe(2);
-  });
-
-  it("asks for no Kibana space and no shell before the round runs", async () => {
-    const asked: string[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      asked.push(String(input));
-      return reply(String(input).includes("/events/") ? { events: [], next: 0 } : { phase: "created" });
-    }));
-    render(<><Kibana round={9} side="defence" /><TerminalDefence round={9} side="defence" /></>);
-    await waitFor(() => expect(asked.some((url) => url.endsWith("/api/rounds/9/"))).toBe(true));
-    await new Promise((done) => setTimeout(done, 20));
-    expect(asked.filter((url) => url.includes("/kibana/") || url.includes("/terminal/"))).toEqual([]);
-  });
-});
-
-describe("r31 one-line checks", () => {
-
-  it("shrinks every address label by the one scale the tightest needs", () => {
-    expect(sharedScale([{ width: 100, free: 80 }, { width: 0, free: 10 }, { width: 50, free: 45 }])).toBe(0.8);
-    expect(sharedScale([{ width: 0, free: 10 }])).toBe(1);
-  });
-});
-

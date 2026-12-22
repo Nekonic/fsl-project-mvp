@@ -20,7 +20,7 @@ const ZOOM_OUT = 0.8;
 
 type Symbols = Record<string, string>;
 
-export interface Palette {
+interface Palette {
   zones: Record<string, string>;
   symbols: Symbols;
   link: string;
@@ -183,7 +183,7 @@ function labelSides(palette: Palette): Record<string, Record<string, string | nu
   };
 }
 
-export function stylesOf(palette: Palette): StylesheetJson {
+function stylesOf(palette: Palette): StylesheetJson {
   return [
     { selector: "node", style: { "font-family": palette.sans, "font-size": palette.text, color: palette.ink } },
     { selector: "node.zone", style: {
@@ -248,7 +248,7 @@ function keepReadable(cy: Core, palette: Palette): void {
 const ADDRESS_PREFIX = "address:";
 const ADDRESS_ROOM = 4;
 
-export function addressEnds(id: string): [string, string] | null {
+function addressEnds(id: string): [string, string] | null {
   if (!id.startsWith(ADDRESS_PREFIX)) return null;
   const rest = id.slice(ADDRESS_PREFIX.length);
   const device = rest.split(":")[0] ?? "";

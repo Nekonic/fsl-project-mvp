@@ -11,10 +11,10 @@ type Account = Schemas["Account"];
 type Block = Schemas["Block"];
 type Standing = "pending" | "active" | "disabled";
 
-export const RESET_COLUMN_WIDTH = "16rem";
+const RESET_COLUMN_WIDTH = "16rem";
 export const MANAGE_COLUMN_WIDTH = "17rem";
 
-export function standingOf(account: Account): Standing {
+function standingOf(account: Account): Standing {
   if (account.approved) return "active";
   return account.disabled ? "disabled" : "pending";
 }

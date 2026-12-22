@@ -17,7 +17,7 @@ const KIBANA_ROOM_FOR_ROWS: Record<string, string> = {
 };
 const KIBANA_LEFT_FROM_BEFORE = ["discover:searchText"];
 
-export function presetKibana(store: Storage | undefined = globalThis.localStorage): void {
+function presetKibana(store: Storage | undefined = globalThis.localStorage): void {
   try {
     if (!store) return;
     Object.entries(KIBANA_ALREADY_SEEN).forEach(([key, value]) => store.setItem(key, value));

@@ -19,7 +19,7 @@ const ROUND_EVENTS = ["round.ended"];
 
 type RoundDetail = Schemas["RoundShown"];
 
-export function viewerSide(asked: string | null, shown: RoundDetail | undefined, username: string | undefined): Side | undefined {
+function viewerSide(asked: string | null, shown: RoundDetail | undefined, username: string | undefined): Side | undefined {
   if (asked === "attack" || asked === "defence") return asked;
   const seated = shown?.players.find((player) => player.client === "human" && username && player.username === username);
   return seated?.side === "attack" || seated?.side === "defence" ? seated.side : undefined;

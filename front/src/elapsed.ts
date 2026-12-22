@@ -4,7 +4,7 @@ export const ELAPSED_TICK_MS = 1_000;
 
 const firstSeen = new Map<string, number>();
 
-export function elapsedSince(key: string, now = Date.now()): number {
+function elapsedSince(key: string, now = Date.now()): number {
   const since = firstSeen.get(key) ?? now;
   if (!firstSeen.has(key)) firstSeen.set(key, since);
   return Math.max(0, Math.round((now - since) / 1000));

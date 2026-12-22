@@ -386,12 +386,13 @@ git config core.hooksPath .githooks
   `FRONT_READS_IMPORTS_OR_DATA`에 두고, 아니면 `FRONT_READS_SOURCE`에 둡니다. `platform/tests/test_select_tests.py`가
   테스트마다 읽는 경로를 보고 맞는 쪽에 있는지 확인합니다.
 - vitest 설정의 `isolate: false`로 한 worker의 테스트 파일들이 모듈과 happy-dom 창을 함께 씁니다.
-  `src/testing/setup.ts`가 테스트가 끝날 때마다 모듈에 남은 값, storage, 쿠키, 주소, 화면을 지웁니다. 모듈 수준에
-  `let`이나 `var`, 빈 Map, Set, 배열, 객체(`new Map()`, `[]`, `{}`)를 두거나, 값을 담아 만든 Map, Set, 배열, 객체에
-  그 파일이 값을 쓰면(`set`, `add`, `push`, 대입, `delete`) 그 파일에 `forget…` 함수를 만들어 setup에서 부릅니다.
-  `src/testing/setup.test.ts`는 TypeScript AST로 이런 값을 찾고, `forget…` 함수가 `return`보다 앞의 맨 위 문장에서
-  값마다 `clear()`나 대입으로 비우지 않으면 실패합니다. 함수를 불러 만든 값(`createContext()`)과, 값을 담아 만든 뒤
-  그 파일 안에서는 바꾸지 않는 Map, Set, 배열, 객체는 다른 파일이 바꾸더라도 찾지 않습니다.
+  `src/testing/setup.ts`가 테스트가 끝날 때마다 모듈에 남은 값, storage, 쿠키, 주소, 화면을 지웁니다. 값을 모듈
+  수준에 두고 바꾸는 파일에는 그 값을 비우는 `forget…` 함수를 만들어 setup에서 부릅니다.
+  `src/testing/setup.test.ts`는 모듈 수준에 `let`이나 빈 Map, Set(`new Map()`)을 둔 파일 가운데 setup이 `forget…`
+  함수를 부르지 않는 파일이 있으면 실패합니다. 모듈 수준의 배열과 객체는 찾지 않고, 함수가 값을 모두 비우는지도
+  보지 않습니다.
+- 화면 테스트는 `src/testing/serve.ts`의 `serve`로 API 응답을 정하고, 라운드 화면은 `src/testing/round.ts`의
+  `serveRound`로 엽니다. 버튼과 입력 칸은 `src/testing/page.ts`로 찾습니다.
 - `npm run layout`은 vite 개발 서버와 가짜 응답으로 콘솔을 Chromium에 띄워 배치 검사 29개를 돌립니다.
   `bin/verify`와 CI는 돌리지 않으므로 콘솔 배치를 바꾸면 직접 돌립니다.
 - `--fast`는 `platform/tests/` 아래 테스트 파일을 모두, `--changed`는 고른 파일을 프로세스 4개에 나눠 동시에

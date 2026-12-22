@@ -20,7 +20,7 @@ import { ELAPSED_TICK_MS, useSecondsWhile } from "../elapsed";
 import { rememberAllocation, rememberRoundLine } from "../roundMemory";
 import { rangeAskOf, rememberRangeAsk } from "./rangeAsk";
 import { BOT_RUN_TOLD, forgetPressed, notePressed, readRoundAhead, StartingFor } from "../console/RoundHeader";
-import { botRoundProblems, closeWarningOf, playsTheWargame, problemOrNone } from "./roundText";
+import { closeWarningOf, playsTheWargame, problemOrNone } from "./roundText";
 import { MATCHUPS, type Matchup } from "../matchups";
 import { useWargameHost, wargameAbout, wargameHasCustomers, wargameName } from "../wargame";
 
@@ -52,7 +52,7 @@ export function seatOfUser(line: RoundLine, username: string | undefined): Side 
   return seatsOfUser(line, username)[0];
 }
 
-export function seatsOfUser(line: RoundLine, username: string | undefined): Side[] {
+function seatsOfUser(line: RoundLine, username: string | undefined): Side[] {
   if (!username) return [];
   return line.players.filter((player) => player.client !== "bot" && player.username === username).map((player) => player.side);
 }
@@ -71,7 +71,7 @@ interface PlayerCellProps {
   onJoin: (round: number, side: Side) => void;
 }
 
-export function openSeat(line: RoundLine): boolean {
+function openSeat(line: RoundLine): boolean {
   return line.players.some((player) => player.client === "human" && player.username === null);
 }
 
@@ -118,11 +118,18 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
   const join = useAction("post", "/api/rounds/{round_id}/players/{side}/join/");
   const start = useAction("post", "/api/rounds/{round_id}/start/");
   const end = useAction("post", "/api/rounds/{round_id}/end/");
+  const [discardError, setDiscardError] = useState<ApiError | undefined>(undefined);
+  const forgetRefusal = () => {
+    for (const action of [join, start, end]) action.reset();
+    setDiscardError(undefined);
+  };
   const joinPlayer = async (round: number, side: Side) => {
+    forgetRefusal();
     if (await join.run({ params: { round_id: String(round), side } })) onChanged();
   };
   const [startingRound, setStartingRound] = useState<number | null>(null);
   const startRound = async (round: number) => {
+    forgetRefusal();
     setStartingRound(round);
     notePressed(round);
     const started = await start.run({ params: { round_id: round } });
@@ -152,16 +159,15 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
   }, [startingRound, start.busy, stillCreated]);
   const startingShown = (line: RoundLine) => line.phase === "created" && startingRound === line.round;
   const endRound = async (round: number) => {
+    forgetRefusal();
     if (await end.run({ params: { round_id: round } })) onChanged();
   };
   const [discarding, setDiscarding] = useState<number | null>(null);
-  const [discardError, setDiscardError] = useState<ApiError | undefined>(undefined);
   const discard = async (round: number) => {
     setDiscarding(round);
-    setDiscardError(undefined);
+    forgetRefusal();
     try {
       await discardRound(round);
-      start.reset();
       onChanged();
     } catch (failed) {
       setDiscardError(failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]));
@@ -317,6 +323,37 @@ function PlayerPick({ side, alone, botSide, openable, names, me, staff, steps, c
   );
 }
 
+interface BotToken {
+  side: string;
+  token: string;
+  bot: string;
+}
+
+function BotTokens({ tokens }: { tokens: BotToken[] }) {
+  const [copied, setCopied] = useState("");
+  const copy = async (token: string) => {
+    try {
+      await navigator.clipboard.writeText(token);
+      setCopied(token);
+    } catch {
+      setCopied("");
+    }
+  };
+  return (
+    <>
+      {tokens.map((one) => (
+        <Notice key={one.side} tone="info" title={t("lobby.token_once")}
+          detail={<Parts items={[tFor("side", one.side), one.bot ? <Text mono>{one.bot}</Text> : null].filter(Boolean)} />}>
+          <Row>
+            <Code>{one.token}</Code>
+            <Button tone="ghost" small onClick={() => void copy(one.token)}>{copied === one.token ? t("lobby.copied") : t("lobby.copy")}</Button>
+          </Row>
+        </Notice>
+      ))}
+    </>
+  );
+}
+
 interface CreateRoundProps {
   allocation: Allocation;
   asked: number | null;
@@ -326,7 +363,7 @@ interface CreateRoundProps {
   problems: Problem[];
   steps: StepLine[];
   askedAgain: boolean;
-  onCreated: (round: number) => void;
+  onCreated: (round: number, tokens: BotToken[]) => void;
 }
 
 function matchupsOf(problems: Problem[]): Matchup[] {
@@ -393,7 +430,7 @@ function seatAsked(username: string, step: string): PlayerChoice {
 function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers, problems, steps, askedAgain, onCreated }: CreateRoundProps) {
   const me = useSession().me;
   const staff = Boolean(me?.is_staff);
-  const fitting = botRoundProblems(problems).filter((problem) => problem.wargame === allocation.wargame);
+  const fitting = problems.filter((problem) => problem.wargame === allocation.wargame);
   const [problem, setProblem] = useState(asked ? String(asked) : "");
   const [chosenMatchup, setMatchup] = useState<Matchup | null>(null);
   const picked = chosenMatchup ?? askedMatchup ?? matchupFor(fitting.find((one) => one.id === asked)) ?? "pvp";
@@ -401,8 +438,6 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
     attack: seatAsked(askedPlayers.attack, askedStep),
     defence: seatAsked(askedPlayers.defence, askedStep),
   });
-  const [tokens, setTokens] = useState<Array<{ side: string; token: string; bot: string }>>([]);
-  const [copied, setCopied] = useState("");
   const accounts = useResource("/api/accounts/", {});
   const names = (accounts.data ?? []).map((account) => account.username);
   const create = useAction("post", "/api/allocations/{allocation_id}/rounds/");
@@ -436,7 +471,6 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
     const username = choice.edited ? choice.username : (choice.username || fallback);
     return { ...choice, kind: username ? "user" : "open", step, username };
   };
-  const unended = allocation.rounds.some((line) => line.phase !== "ended");
   const closed = allocation.closed !== null;
   const errors = fieldErrors(create.error);
 
@@ -460,7 +494,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
   };
   const stepless = SIDES.some((side) => seats[side].kind === "bot" && !seats[side].step);
   const fallen = allocation.objective_fallen;
-  const blocked = closed || !allocation.ready || unended || fallen || (!pvp && !chosen) || stepless;
+  const blocked = closed || !allocation.ready || fallen || (!pvp && !chosen) || stepless;
 
   const submit = async () => {
     if (blocked) return;
@@ -470,19 +504,9 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
     });
     if (!answered) return;
     setMade(answered.round);
-    setTokens(Object.entries(answered.bot_tokens).map(([side, token]) => ({
+    onCreated(answered.round, Object.entries(answered.bot_tokens).map(([side, token]) => ({
       side, token, bot: answered.players.find((player) => player.side === side)?.bot_name ?? "",
     })));
-    onCreated(answered.round);
-  };
-
-  const copy = async (token: string) => {
-    try {
-      await navigator.clipboard.writeText(token);
-      setCopied(token);
-    } catch {
-      setCopied("");
-    }
   };
 
   const reason = fallen ? t("error.objective_fallen") : !allocation.ready ? t("lobby.not_ready") : !pvp && !forMatchup.length ? t("lobby.no_match_problem") : "";
@@ -498,15 +522,6 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
         </InView>
       )}>
         <Stack>
-          {staff && tokens.map((one) => (
-            <Notice key={one.side} tone="info" title={t("lobby.token_once")}
-              detail={<Parts items={[tFor("side", one.side), one.bot ? <Text mono>{one.bot}</Text> : null].filter(Boolean)} />}>
-              <Row>
-                <Code>{one.token}</Code>
-                <Button tone="ghost" small onClick={() => void copy(one.token)}>{copied === one.token ? t("lobby.copied") : t("lobby.copy")}</Button>
-              </Row>
-            </Notice>
-          ))}
           <Stack gap="sm">
             <Label>{t("col.matchup")}</Label>
             <Choices name="matchup" value={matchup} onValue={(next) => pickMatchup(next as Matchup)}
@@ -560,6 +575,7 @@ export function RoundLobby({ params }: PageProps) {
   const staff = Boolean(useSession().me?.is_staff);
   const [liveRound, setLiveRound] = useState<number | null>(null);
   const [fresh, setFresh] = useState<number | null>(null);
+  const [issued, setIssued] = useState<{ round: number; tokens: BotToken[] } | null>(null);
   const allocation = useResource("/api/allocations/{allocation_id}/", { params: { allocation_id: allocationId } }, {
     refreshOn: liveRound ? { round: liveRound, kinds: ROUND_KINDS_THAT_CHANGE } : undefined,
   });
@@ -642,8 +658,9 @@ export function RoundLobby({ params }: PageProps) {
           {shown && (
             <>
               {shown.rounds.length > 0 && <Rounds allocation={shown} closing={closing} fresh={fresh} onChanged={allocation.reload} />}
+              {staff && issued && shown.rounds.some((line) => line.round === issued.round) && <BotTokens tokens={issued.tokens} />}
               {shown.closed === null && !shown.rounds.some((line) => line.phase !== "ended") && offeredProblems && <CreateRound allocation={shown} asked={asked} askedMatchup={askedMatchup} askedStep={askedStep} askedPlayers={askedPlayers} problems={offeredProblems} steps={steps.data ?? []} askedAgain={askedAgain}
-                onCreated={(round) => { setFresh(round); allocation.reload(); }} />}
+                onCreated={(round, tokens) => { setFresh(round); setIssued({ round, tokens }); allocation.reload(); }} />}
             </>
           )}
         </Stack>

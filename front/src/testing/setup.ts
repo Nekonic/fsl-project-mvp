@@ -16,6 +16,9 @@ import { FakeEventSource } from "./fakeEventSource";
 
 Object.defineProperty(globalThis, "EventSource", { value: FakeEventSource, writable: true, configurable: true });
 
+const happyDom = (globalThis as unknown as { happyDOM: { settings: { fetch: { interceptor: unknown } } } }).happyDOM;
+happyDom.settings.fetch.interceptor = { beforeAsyncRequest: async ({ window }: { window: typeof globalThis }) => new window.Response("") };
+
 const EXPIRED = "expires=Thu, 01 Jan 1970 00:00:00 GMT";
 
 function forgetCookies(): void {

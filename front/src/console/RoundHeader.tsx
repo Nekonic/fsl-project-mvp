@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { holdAllocation } from "../api/follow";
-import { useAction, useEvents, useResource, useSession } from "../api/hooks";
+import { useAction, useEvents, useResource } from "../api/hooks";
 import { to } from "../links";
 import { navigate } from "../router";
 import type { Side } from "../panes/types";
@@ -27,14 +27,14 @@ const ROUND_EVENTS = [ROUND_STARTING, "round.start_refused", "round.started", RO
 export const PAST_LIMIT_CHECK_EVERY_MS = 1_000;
 export const LAST_MINUTE_MS = 60_000;
 
-export function timeLeft(endsAt: string, now: number, started?: string | null): string {
+function timeLeft(endsAt: string, now: number, started?: string | null): string {
   const from = started ? Math.max(now, Date.parse(started)) : now;
   const seconds = Math.max(0, Math.ceil((Date.parse(endsAt) - from) / 1000));
   const minutes = Math.floor(seconds / 60);
   return `${String(minutes).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-export function inLastMinute(endsAt: string | null | undefined, now: number): boolean {
+function inLastMinute(endsAt: string | null | undefined, now: number): boolean {
   if (!endsAt) return false;
   const left = Date.parse(endsAt) - now;
   return left > 0 && left <= LAST_MINUTE_MS;
@@ -65,23 +65,14 @@ function playerWho(player: PlayerLine): string {
   return player.username ?? "";
 }
 
-export function otherSideOf(side: Side): Side {
-  return side === "attack" ? "defence" : "attack";
-}
-
-export function holdsOtherSeat(players: PlayerLine[] | undefined, side: Side, username: string | undefined): boolean {
-  const other = otherSideOf(side);
-  return Boolean(username) && (players ?? []).some((player) => player.side === other && player.client === "human" && player.username === username);
-}
-
-export function opponentFacts(players: PlayerLine[], side: Side) {
+function opponentFacts(players: PlayerLine[], side: Side) {
   return players.filter((player) => player.side !== side)
     .map((player) => ({ label: t("round.opponent"), value: playerWho(player), mono: player.client !== "bot" && player.username !== null }));
 }
 
 const allocationsRead = new Set<number>();
 
-export function readAllocationAhead(allocation: number | null | undefined): Promise<void> {
+function readAllocationAhead(allocation: number | null | undefined): Promise<void> {
   if (!allocation || allocationsRead.has(allocation)) return Promise.resolve();
   allocationsRead.add(allocation);
   return api.get("/api/allocations/{allocation_id}/", { params: { allocation_id: allocation } })
@@ -119,54 +110,35 @@ export function readRoundAhead(round: number, again = false, side?: Side): Promi
     .finally(() => roundsRead.delete(round));
 }
 
-export function endFact(reason: string): Array<{ label: string; value: string }> {
+function endFact(reason: string): Array<{ label: string; value: string }> {
   const said = reason ? endedReason(reason, "") : "";
   return said ? [{ label: "", value: said }] : [];
 }
 
-export function startingSeconds(since: string | number, now: number): number {
-  const from = typeof since === "number" ? since : Date.parse(since);
-  return Math.max(0, Math.floor((now - from) / 1000));
-}
-
 const pressedAt = new Map<number, number>();
-const mostShown = new Map<number, number>();
 
 export function notePressed(round: number): void {
-  if (pressedAt.has(round)) return;
-  pressedAt.set(round, serverNow());
-  mostShown.delete(round);
+  if (!pressedAt.has(round)) pressedAt.set(round, serverNow());
 }
 
 export function forgetPressed(round: number): void {
   pressedAt.delete(round);
-  mostShown.delete(round);
 }
 
 export function forgetRoundReads(): void {
   allocationsRead.clear();
   roundsRead.clear();
   pressedAt.clear();
-  mostShown.clear();
 }
 
-export function startingFrom(round: number, since?: string | null): number | null {
-  const told = since ? Date.parse(since) : Number.NaN;
-  const known = [told, pressedAt.get(round) ?? Number.NaN].filter((value) => !Number.isNaN(value));
-  return known.length ? Math.min(...known) : null;
-}
-
-export function shownStartingSeconds(round: number, since: string | null | undefined, now: number): number {
-  const from = startingFrom(round, since);
-  const counted = from === null ? 0 : startingSeconds(from, now);
-  const shown = Math.max(counted, mostShown.get(round) ?? 0);
-  mostShown.set(round, shown);
-  return shown;
+function startingSeconds(round: number, since: string | null | undefined, now: number): number {
+  const from = Math.min(since ? Date.parse(since) : now, pressedAt.get(round) ?? now);
+  return Math.max(0, Math.floor((now - from) / 1000));
 }
 
 export function StartingFor({ round, since }: { round: number; since?: string | null }) {
   const now = useServerNow(true, ELAPSED_TICK_MS);
-  return <Text small>{t("lobby.starting_elapsed", { seconds: shownStartingSeconds(round, since, now) })}</Text>;
+  return <Text small>{t("lobby.starting_elapsed", { seconds: startingSeconds(round, since, now) })}</Text>;
 }
 
 export interface RoundHeaderProps {
@@ -185,7 +157,7 @@ const MISTAKE_EVENTS = ["defence.mistake", "round.ended"];
 
 const MISTAKE_HEARD = ["defence.mistake"];
 
-export function leftHeard(events: Array<{ body: Record<string, unknown> }>): number | undefined {
+function leftHeard(events: Array<{ body: Record<string, unknown> }>): number | undefined {
   const lefts = events.map((event) => event.body.left).filter((left): left is number => typeof left === "number");
   return lefts.length ? Math.min(...lefts) : undefined;
 }
@@ -211,7 +183,6 @@ export function roundGone(error: ApiError | undefined): boolean {
 
 export function RoundHeader({ round, side, sandbox = false }: RoundHeaderProps) {
   const { round: read, error, now, reload } = useRound(round);
-  const username = useSession().me?.user;
   const shown = read ?? roundGlimpse(round);
   const forfeit = useAction("post", FORFEIT_PATH[side]);
   const start = useAction("post", "/api/rounds/{round_id}/start/");
@@ -254,11 +225,6 @@ export function RoundHeader({ round, side, sandbox = false }: RoundHeaderProps) 
   };
 
   const gone = roundGone(error);
-  const both = holdsOtherSeat(shown?.players, side, username);
-  const otherSide = otherSideOf(side);
-  const switchConsole = both && !gone && !sandbox
-    ? <Button tone="ghost" small href={to.player(round, otherSide)}>{t(otherSide === "attack" ? "page.attack" : "page.defence")}</Button>
-    : null;
   const reason = over && !givingUp ? knownEndReason(read, round, now) : "";
   const phaseFacts: RoundFact[] = gone
     ? (shown ? [{ label: "", value: t("lobby.closed") }] : [])
@@ -285,13 +251,13 @@ export function RoundHeader({ round, side, sandbox = false }: RoundHeaderProps) 
       <RoundBar
         side={side}
         facts={painted ? [
-          ...(shown?.players && !both ? opponentFacts(shown.players, side) : []),
+          ...(shown?.players && !sandbox ? opponentFacts(shown.players, side) : []),
           ...(read?.ends_at && phase === "running" ? [{ label: t("round.time_left"), value: timeLeft(read.ends_at, now, read.started), mono: true, tone: lastMinute ? "danger" as const : undefined }] : []),
           ...phaseFacts,
           ...(gone ? [] : mistakes.facts),
           ...(origins.spent && phase === "running" && !gone ? [{ label: "", value: t("error.origins_spent"), tone: "danger" as const }] : []),
         ] : []}
-        actions={painted && (switchConsole || actions) ? <>{switchConsole}{actions}</> : undefined}
+        actions={painted ? actions : undefined}
       />
       {forfeit.error && <ErrorNotice error={forfeit.error} />}
       {error && !(gone && shown) && <ErrorNotice error={error} />}

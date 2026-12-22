@@ -51,7 +51,7 @@ function SpentLine({ origin }: { origin: OriginLine }) {
   );
 }
 
-export function newestSpentFirst(origins: OriginLine[]): OriginLine[] {
+function newestSpentFirst(origins: OriginLine[]): OriginLine[] {
   return origins.filter((origin) => origin.spent_at).sort((a, b) => Date.parse(b.spent_at ?? "") - Date.parse(a.spent_at ?? ""));
 }
 

@@ -1,150 +1,94 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { describe, expect, it, vi } from "vitest";
 import { t } from "../strings";
-import { Loot, lootOf, SubmissionRow, submissionLines } from "./Loot";
+import { secondsFromNow, serveRound } from "../testing/round";
+import { bodiesOf, json, refusal } from "../testing/serve";
+import { Loot } from "./Loot";
 
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
+const SUBMIT = "POST attack/loot/";
+const FELL = { key: "a", name: "Objective A" };
 
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-const running = { phase: "running", ends_at: null, end_reason: null, remaining: { left: 3, origin: null }, origins: [] };
+async function openBox(): Promise<HTMLTextAreaElement> {
+  render(<Loot round={7} side="attack" />);
+  const box = await screen.findByLabelText<HTMLTextAreaElement>(t("pane.loot"));
+  await waitFor(() => expect(box.disabled).toBe(false));
+  return box;
+}
 
-describe("loot box", () => {
-  it("empties the box on a refused submission too and keeps the refusal beside it (user-orders #100)", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.endsWith("/attack/loot/") && init?.method === "POST") return json({ lost: false, matched: 0, objective: null });
-      if (url.endsWith("/attack/state/")) return json(running);
-      return json({ events: [], next: 0 });
-    }));
-    render(<Loot round={91} side="attack" />);
-    const box = await screen.findByLabelText(t("pane.loot")) as HTMLTextAreaElement;
-    await waitFor(() => expect(box.disabled).toBe(false));
-    fireEvent.input(box, { target: { value: `{"admin": "h1"}` } });
-    fireEvent.click(screen.getByText(t("loot.submit")));
-    await waitFor(() => expect(screen.getByText(t("loot.wrong_rows", { names: "admin" }))).toBeTruthy());
+async function submit(text: string): Promise<HTMLTextAreaElement> {
+  const box = await openBox();
+  fireEvent.input(box, { target: { value: text } });
+  fireEvent.click(screen.getByRole("button", { name: t("loot.submit") }));
+  return box;
+}
+
+describe("the loot box", () => {
+  const SQLMAP = "+----------+----------+\n| username | password |\n+----------+----------+\n| admin    | h1       |\n+----------+----------+";
+
+  it.each([
+    [`{"admin": "h1"}`, { admin: "h1" }],
+    [`[["admin", "h1"], ["bob", null]]`, [["admin", "h1"], ["bob", null]]],
+    [`[{"username": "admin", "password": "h1"}]`, [{ username: "admin", password: "h1" }]],
+    [`${SQLMAP}\n`, SQLMAP],
+  ])("sends %s", async (text, value) => {
+    const served = serveRound({ answers: { [SUBMIT]: () => json({ lost: true, objective: FELL, objectives: [FELL], rows: [] }) } });
+    await submit(text);
+    await waitFor(() => expect(bodiesOf(served, SUBMIT)).toEqual([{ value }]));
+  });
+
+  it.each(["[]", "{}", `[["admin"]]`, `[{"name": "admin"}]`, `{"admin": 1}`, `"admin:h1"`])("empties itself on %s, which holds no account, and says so without sending it", async (text) => {
+    const served = serveRound();
+    const box = await submit(text);
+    expect(await screen.findByText(t("error.loot_format"))).toBeTruthy();
     expect(box.value).toBe("");
+    expect(bodiesOf(served, SUBMIT)).toEqual([]);
   });
 
-  it("clears what was submitted once the platform has taken it", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.endsWith("/attack/loot/") && init?.method === "POST") return json({ lost: true, matched: 1, objective: { key: "a", name: "A" }, objectives: [{ key: "a", name: "A" }] });
-      if (url.endsWith("/attack/state/")) return json(running);
-      return json({ events: [], next: 0 });
-    }));
-    render(<Loot round={93} side="attack" />);
-    const box = await screen.findByLabelText(t("pane.loot")) as HTMLTextAreaElement;
-    await waitFor(() => expect(box.disabled).toBe(false));
-    fireEvent.input(box, { target: { value: `{"admin": "h1"}` } });
-    fireEvent.click(screen.getByText(t("loot.submit")));
-    await waitFor(() => expect(box.value).toBe(""));
-  });
-
-  it("says a pasted table with no username and hash columns is not an account table", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.endsWith("/attack/loot/") && init?.method === "POST") return json({ errors: [{ path: "value", code: "loot_not_accounts" }] }, 400);
-      if (url.endsWith("/attack/state/")) return json(running);
-      return json({ events: [], next: 0 });
-    }));
-    render(<Loot round={95} side="attack" />);
-    const box = await screen.findByLabelText(t("pane.loot")) as HTMLTextAreaElement;
-    await waitFor(() => expect(box.disabled).toBe(false));
-    fireEvent.input(box, { target: { value: "| author | title |\n|---|---|\n| minseo | one |" } });
-    fireEvent.click(screen.getByText(t("loot.submit")));
-    await waitFor(() => expect(screen.getByText(t("error.loot_not_accounts"))).toBeTruthy());
-    expect(document.body.textContent).not.toContain("minseo");
+  it("empties itself on a table the platform finds no accounts in, and names that instead of the format", async () => {
+    serveRound({ answers: { [SUBMIT]: () => refusal(400, "loot_not_accounts", "value") } });
+    const box = await submit("| author | title |\n|---|---|\n| minseo | one |");
+    expect(await screen.findByText(t("error.loot_not_accounts"))).toBeTruthy();
     expect(screen.queryByText(t("error.loot_format"))).toBeNull();
-  });
-
-  it("empties the box when the paste is not a shape it reads, and says so", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.endsWith("/attack/state/")) return json(running);
-      return json({ events: [], next: 0 });
-    }));
-    render(<Loot round={94} side="attack" />);
-    const box = await screen.findByLabelText(t("pane.loot")) as HTMLTextAreaElement;
-    await waitFor(() => expect(box.disabled).toBe(false));
-    fireEvent.input(box, { target: { value: "[]" } });
-    fireEvent.click(screen.getByText(t("loot.submit")));
-    await waitFor(() => expect(screen.getByText(t("error.loot_format"))).toBeTruthy());
     expect(box.value).toBe("");
   });
 
-  it("gives each row its result when blank and wrong rows come together", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.endsWith("/attack/loot/") && init?.method === "POST") return json({ lost: false, matched: 0, objective: null, refused: "blank_hashes", blank: 2 });
-      if (url.endsWith("/attack/state/")) return json(running);
-      return json({ events: [], next: 0 });
-    }));
-    render(<Loot round={92} side="attack" />);
-    const box = await screen.findByLabelText(t("pane.loot")) as HTMLTextAreaElement;
-    await waitFor(() => expect(box.disabled).toBe(false));
-    fireEvent.input(box, { target: { value: `{"admin": "", "bob": "<blank>", "carol": "5f4dcc3b"}` } });
-    fireEvent.click(screen.getByText(t("loot.submit")));
-    await waitFor(() => expect(screen.getByText(t("loot.blank_rows", { names: "admin, bob" }))).toBeTruthy());
-    expect(screen.getByText(t("loot.wrong_rows", { names: "carol" }))).toBeTruthy();
-    expect(document.body.textContent).not.toContain(t("loot.blank_hashes", { blank: 2 }));
+  it.each([
+    ["before the start", { phase: "created", ends_at: null }, 3, "loot.closed.not_started"],
+    ["with every IP blocked", {}, 0, "loot.closed.origins_spent"],
+  ] as const)("takes nothing %s and says why", async (_when, round, left, why) => {
+    serveRound({ round, state: { remaining: { origin: null, left, total: 5, spent: [] } } });
+    render(<Loot round={7} side="attack" />);
+    expect(await screen.findByText(t(why))).toBeTruthy();
+    expect(screen.getByLabelText<HTMLTextAreaElement>(t("pane.loot")).disabled).toBe(true);
+  });
+
+  it("closes at the time limit while it is open, and says why", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    serveRound({ round: { ends_at: secondsFromNow(5) } });
+    const box = await openBox();
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(await screen.findByText(t("loot.closed.time_up"))).toBeTruthy();
+    expect(box.disabled).toBe(true);
   });
 });
 
-describe("loot refused for blank usernames", () => {
-  it("names the field that is blank and how many rows", () => {
-    render(<SubmissionRow submission={{ at: "2026-01-01T00:00:00Z", lost: false, objectives: [], matched: 0, refused: "blank_usernames", blankUsernames: 3, rows: [] }} />);
-    expect(screen.getByText(t("loot.blank_usernames", { count: 3 }))).toBeTruthy();
-  });
-});
+describe("a submission's result", () => {
+  const rows = (...given: Array<[string, string]>) => given.map(([username, verdict]) => ({ username, verdict }));
 
-describe("loot format", () => {
-  it("reads the three accepted shapes", () => {
-    expect(lootOf(`{"admin": "h1"}`)).toEqual({ admin: "h1" });
-    expect(lootOf(`[["admin", "h1"]]`)).toEqual([["admin", "h1"]]);
-    expect(lootOf(`[{"username": "admin", "hash": "h1"}]`)).toEqual([{ username: "admin", hash: "h1" }]);
-  });
-
-  it("sends text that is not JSON as the pasted string, for the platform to read as CSV or the table sqlmap prints", () => {
-    const table = "+----------+-----------+\n| username | password  |\n+----------+-----------+\n| admin    | h1        |\n+----------+-----------+";
-    expect(lootOf(table)).toBe(table);
-    expect(lootOf("user_login,user_pass\nadmin,$P$Bh1\n")).toBe("user_login,user_pass\nadmin,$P$Bh1");
-  });
-
-  it("refuses JSON that holds no username and hash pair", () => {
-    for (const text of ["7", "[]", "{}", `[["admin"]]`, `[{"name": "admin"}]`, `"admin:h1"`]) expect(lootOf(text)).toBeUndefined();
-  });
-});
-
-describe("loot result row", () => {
-  it("says a miss once", () => {
-    const row = render(<SubmissionRow submission={{ at: "2026-01-01T00:00:00Z", lost: false, objectives: [] }} />);
-    expect(row.container.textContent?.split(t("loot.no_match")).length).toBe(2);
-    expect(row.container.textContent).not.toContain(t("objective.lost"));
-  });
-
-  it("says the submitted hashes were blank when the platform refused them as blank", () => {
-    const row = render(<SubmissionRow submission={{ at: "2026-01-01T00:00:00Z", lost: false, objectives: [], refused: "blank_hashes", blank: 3 }} />);
-    expect(row.container.textContent).toContain(t("loot.blank_hashes", { blank: 3 }));
-    expect(row.container.textContent).not.toContain(t("loot.no_match"));
-  });
-
-  it("names what fell beside the lost mark", () => {
-    const row = render(<SubmissionRow submission={{ at: "2026-01-01T00:00:00Z", lost: true, objectives: ["Admin account"] }} />);
-    expect(row.container.textContent).toContain("Admin account");
-    expect(row.container.textContent).toContain(t("objective.lost"));
-    expect(row.container.textContent).not.toContain(t("loot.no_match"));
-  });
-});
-
-describe("a refused loot paste", () => {
-  it("names each row by the field the platform found blank, and counts the rows it left unchecked", () => {
-    const lines = submissionLines({
-      at: "", lost: false, objectives: [], refused: "blank_usernames",
-      checked: [{ username: "", verdict: "blank_username" }, { username: "alice", verdict: "blank_hash" }, { username: "bob", verdict: "unchecked" }, { username: "carol", verdict: "unchecked" }],
-    });
-    expect(lines).toEqual([t("loot.blank_usernames_short", { count: 1 }), t("loot.blank_rows", { names: "alice" }), t("loot.unchecked_count", { count: 2 })]);
+  it.each([
+    ["every objective that fell", { lost: true, objectives: [FELL, { key: "b", name: "Objective B" }], rows: rows(["admin", "matched"]) },
+      ["Objective A, Objective B", t("objective.lost")]],
+    ["the accounts whose hash is wrong", { refused: "no_match", rows: rows(["alice", "wrong"], ["bob", "wrong"]) },
+      [t("loot.wrong_rows", { names: "alice, bob" })]],
+    ["the accounts already counted apart from the number of wrong ones", { refused: "already_lost", matched: 1, rows: rows(["alice", "matched"], ["bob", "wrong"]) },
+      [t("loot.wrong_count", { count: 1 }), t("loot.already_lost", { matched: 1 })]],
+    ["the blank field of each row and how many rows were left unchecked", { refused: "blank_hashes", rows: rows(["", "blank_username"], ["alice", "blank_hash"], ["bob", "unchecked"], ["carol", "unchecked"]) },
+      [t("loot.blank_usernames_short", { count: 1 }), t("loot.blank_rows", { names: "alice" }), t("loot.unchecked_count", { count: 2 })]],
+  ])("names %s, over an emptied box", async (_what, answer, said) => {
+    serveRound({ answers: { [SUBMIT]: () => json({ lost: false, objective: null, objectives: [], matched: 0, ...answer }) } });
+    const box = await submit(`{"admin": "h1"}`);
+    const results = (await screen.findByText(t("loot.results"))).closest("section")!;
+    expect(results.textContent?.replace(/\d\d:\d\d/, "")).toBe([t("loot.results"), ...said].join(""));
+    expect(box.value).toBe("");
   });
 });

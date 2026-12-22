@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "preact/hooks";
 
-export const TURNSTILE_SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+const TURNSTILE_SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 export const TURNSTILE_ACTION = "signup";
 export const TURNSTILE_SIGN_IN_ACTION = "signin";
 

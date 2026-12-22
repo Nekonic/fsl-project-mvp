@@ -437,8 +437,10 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                roundMemory.ts(페이지 사이에 넘기는 라운드 정보: 라운드 줄, 목표, 대전 방식, 끝난 이유, 점수)  elapsed.ts(기다린 초 세기)
                botRun.ts(Agent 실행 상태 문구)  App.tsx  main.tsx
   src/testing/ setup.ts(테스트가 끝날 때마다 모듈마다 forget… 함수를 부르고 storage, 쿠키, 주소, 화면을 지움)
-               setup.test.ts(모듈 수준 값을 두는 파일마다 setup이 그 forget… 함수를 부르는지, 그 함수가 값을 모두 비우는지, 다음 테스트에 남는 값이 없는지)
-               fakeEventSource.ts  slop.ts(문구 검사가 쓰는 패턴)
+               setup.test.ts(모듈 수준에 let이나 빈 Map, Set을 두는 파일마다 setup이 그 forget… 함수를 부르는지)
+               serve.ts(가짜 API 응답과 받은 요청 기록)  round.ts(진행 중인 라운드 하나의 가짜 응답)  signedIn.tsx(로그인한 사용자로 그리기)
+               page.ts(버튼과 입력 칸 찾기, 누르기, 입력하기, 내려받은 파일)  fakeEventSource.ts(가짜 이벤트 연결)
+               slop.ts(문구 검사가 쓰는 패턴)  sources.ts(소스를 글로 읽는 테스트가 볼 파일 목록)
   layout/      check.mjs(npm run layout: 가짜 응답으로 띄운 콘솔의 화면 배치를 Chromium으로 확인)
   mock/        개발 서버(npm run dev)에서만 쓰는 가짜 /api/ 응답. fixtures/에 화면별 응답, 영어 자리표시.
                data/에 fixtures가 읽는 JSON(images.json, w1과 w2의 점검 결과: 실제 플랫폼에서 받은 한국어 결과를 지금 줄 모양으로 옮긴 것)

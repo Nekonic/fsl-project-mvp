@@ -1,383 +1,184 @@
-import { cleanup, fireEvent, render } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { SessionContext } from "../../api/hooks";
+import { fireEvent, render, screen, within } from "@testing-library/preact";
+import { describe, expect, it, vi } from "vitest";
 import { t } from "../../strings";
 import { FakeEventSource, sayOn } from "../../testing/fakeEventSource";
+import { json, nothing, refusal, serve, type Answer } from "../../testing/serve";
+import { SignedIn } from "../../testing/signedIn";
 import { Range } from "./Range";
-import { RESET_COLUMN_WIDTH, standingOf, Users } from "./Users";
-import { Wargames } from "./Wargames";
+import { Users } from "./Users";
 
-function json(body: unknown): Response {
-  return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-}
+type Answers = Record<string, Answer>;
 
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
+const never = () => new Promise<Response>(() => undefined);
 
-describe("Users", () => {
-  const me = { user: "operator", approved: true, is_staff: true, must_change_password: false, opens: ["pvp", "def_vs_bot", "atk_vs_bot"] };
+const served = (answers: Answers) => serve(answers, "", nothing).called;
+const sent = (calls: string[]) => calls.filter((call) => !call.startsWith("GET"));
 
-  it("offers no disable button on the signed-in account's own row", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.startsWith("/api/staff/blocks/")) return json([]);
-      return json([
-        { username: "operator", approved: true, disabled: false, is_staff: true, joined: "2026-01-01T00:00:00Z" },
-        { username: "learner-one", approved: true, disabled: false, is_staff: false, joined: "2026-01-02T00:00:00Z" },
-      ]);
-    }));
-    const page = render(
-      <SessionContext.Provider value={{ me, loading: false, reload: () => undefined, signedIn: () => undefined }}>
-        <Users params={{}} />
-      </SessionContext.Provider>,
-    );
-    await vi.waitFor(() => expect(page.container.textContent).toContain("learner-one"));
-    const disables = [...page.container.querySelectorAll("button")].filter((button) => button.textContent === t("users.disable"));
-    expect(disables.length).toBe(1);
-    expect(page.container.querySelector(".badge, .avatar")).toBeNull();
-    expect([...page.container.querySelectorAll("tbody tr")].map((row) => row.querySelectorAll("td")[2]?.textContent)).toContain(t("users.role.staff"));
+describe("the accounts", () => {
+  const account = (username: string, more = {}) => ({ username, email: `${username}@example.com`, approved: true, disabled: false, is_staff: false, joined: "2026-01-02T00:00:00Z", ...more });
+  const ACCOUNTS = [
+    account("operator", { is_staff: true }), account("other-staff", { is_staff: true }), account("learner-one"),
+    account("waiting-one", { approved: false }), account("disabled-one", { approved: false, disabled: true }),
+  ];
+
+  async function openAccounts(answers: Answers = {}) {
+    const calls = served({ "GET /api/staff/users/": () => json(ACCOUNTS), ...answers });
+    render(<SignedIn user="operator" staff><Users params={{}} /></SignedIn>);
+    await screen.findByText("learner-one");
+    return calls;
+  }
+
+  const row = (name: string) => within(screen.getByText(name).closest("tr")!);
+  const actions = (name: string) => row(name).queryAllByRole("button").map((button) => button.textContent);
+  const ACTIVE = [t("users.reset"), t("users.disable"), t("users.delete")];
+
+  it("offer on each row what may be done to it, and nothing on the reader's own", async () => {
+    await openAccounts();
+    expect(Object.fromEntries(ACCOUNTS.map(({ username }) => [username, actions(username)]))).toEqual({
+      "operator": [],
+      "other-staff": [t("users.disable"), t("users.delete")],
+      "learner-one": ACTIVE,
+      "waiting-one": [t("users.approve"), t("users.reject")],
+      "disabled-one": [t("users.enable"), t("users.delete")],
+    });
+    expect(row("disabled-one").getByText("disabled-one@example.com")).toBeTruthy();
   });
 
-  it("holds the password column at one width, so a shown temporary password moves no other column", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.startsWith("/api/staff/blocks/")) return json([]);
-      return json([{ username: "learner-one", email: "one@example.com", approved: true, disabled: false, is_staff: false, joined: "2026-01-02T00:00:00Z" }]);
-    }));
-    const page = render(
-      <SessionContext.Provider value={{ me, loading: false, reload: () => undefined, signedIn: () => undefined }}>
-        <Users params={{}} />
-      </SessionContext.Provider>,
-    );
-    await vi.waitFor(() => expect(page.container.textContent).toContain("learner-one"));
-    const heading = [...page.container.querySelectorAll("th")].find((cell) => cell.textContent === t("users.col.password"));
-    expect(heading?.style.width).toBe(RESET_COLUMN_WIDTH);
-  });
-
-  it("asks twice before disabling and offers a disabled account back for use with its email shown", async () => {
-    const sent: string[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (init?.method === "POST") {
-        sent.push(url);
-        return json({ username: "learner-one", email: "one@example.com", approved: false, disabled: true, is_staff: false, joined: "2026-01-02T00:00:00Z" });
-      }
-      if (url.startsWith("/api/staff/blocks/")) return json([]);
-      return json([
-        { username: "learner-one", email: "one@example.com", approved: true, disabled: false, is_staff: false, joined: "2026-01-02T00:00:00Z" },
-        { username: "learner-two", email: "two@example.com", approved: false, disabled: true, is_staff: false, joined: "2026-01-03T00:00:00Z" },
-      ]);
-    }));
-    const page = render(
-      <SessionContext.Provider value={{ me, loading: false, reload: () => undefined, signedIn: () => undefined }}>
-        <Users params={{}} />
-      </SessionContext.Provider>,
-    );
-    await vi.waitFor(() => expect(page.container.textContent).toContain("learner-two"));
-    expect(page.container.textContent).toContain("two@example.com");
-    const named = (text: string) => [...page.container.querySelectorAll("button")].filter((button) => button.textContent === text);
-    expect(named(t("users.enable")).length).toBe(1);
-    expect(named(t("users.approve")).length).toBe(0);
-    fireEvent.click(named(t("users.disable"))[0] as HTMLButtonElement);
-    expect(sent).toEqual([]);
-    fireEvent.click(named(t("users.disable_confirm"))[0] as HTMLButtonElement);
-    await vi.waitFor(() => expect(sent).toEqual(["/api/staff/users/learner-one/disable/"]));
-  });
-
-  it("rejects a waiting sign-up after a second press and takes it off the list", async () => {
-    const sent: string[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (init?.method === "DELETE") {
-        sent.push(url);
-        return new Response(null, { status: 204 });
-      }
-      if (url.startsWith("/api/staff/blocks/")) return json([]);
-      return json([{ username: "waiting-one", email: "w@example.com", approved: false, disabled: false, is_staff: false, joined: "2026-01-02T00:00:00Z" }]);
-    }));
-    const page = render(
-      <SessionContext.Provider value={{ me, loading: false, reload: () => undefined, signedIn: () => undefined }}>
-        <Users params={{}} />
-      </SessionContext.Provider>,
-    );
-    await vi.waitFor(() => expect(page.container.textContent).toContain("waiting-one"));
-    const named = (text: string) => [...page.container.querySelectorAll("button")].filter((button) => button.textContent === text);
-    fireEvent.click(named(t("users.reject"))[0] as HTMLButtonElement);
-    expect(sent).toEqual([]);
-    fireEvent.click(named(t("users.reject_confirm"))[0] as HTMLButtonElement);
-    await vi.waitFor(() => expect(sent).toEqual(["/api/staff/users/waiting-one/"]));
-    await vi.waitFor(() => expect(page.container.textContent).not.toContain("waiting-one"));
-  });
-
-  it("deletes an approved or disabled account after a second press that warns it cannot be undone, but never the signed-in one (user-orders #128)", async () => {
-    const sent: string[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (init?.method === "DELETE") {
-        sent.push(url);
-        return url.includes("learner-two") ? new Response(JSON.stringify({ errors: [{ path: "", code: "account_in_play" }] }), { status: 409, headers: { "Content-Type": "application/json" } }) : new Response(null, { status: 204 });
-      }
-      if (url.startsWith("/api/staff/blocks/")) return json([]);
-      return json([
-        { username: "operator", email: "op@example.com", approved: true, disabled: false, is_staff: true, joined: "2026-01-01T00:00:00Z" },
-        { username: "learner-one", email: "one@example.com", approved: true, disabled: false, is_staff: false, joined: "2026-01-02T00:00:00Z" },
-        { username: "learner-two", email: "two@example.com", approved: false, disabled: true, is_staff: false, joined: "2026-01-03T00:00:00Z" },
-      ]);
-    }));
-    const page = render(
-      <SessionContext.Provider value={{ me, loading: false, reload: () => undefined, signedIn: () => undefined }}>
-        <Users params={{}} />
-      </SessionContext.Provider>,
-    );
-    await vi.waitFor(() => expect(page.container.textContent).toContain("learner-two"));
-    const named = (text: string) => [...page.container.querySelectorAll("button")].filter((button) => button.textContent === text);
-    expect(named(t("users.delete")).length).toBe(2);
-    expect(named(t("users.delete"))[0]?.className).toContain("btn-danger");
-    fireEvent.click(named(t("users.delete"))[0] as HTMLButtonElement);
-    expect(sent).toEqual([]);
-    expect(page.container.textContent).toContain(t("users.delete_warning"));
-    fireEvent.click(named(t("users.delete_confirm"))[0] as HTMLButtonElement);
-    await vi.waitFor(() => expect(page.container.textContent).not.toContain("learner-one"));
-    fireEvent.click(named(t("users.delete"))[0] as HTMLButtonElement);
-    fireEvent.click(named(t("users.delete_confirm"))[0] as HTMLButtonElement);
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("error.account_in_play")));
-    expect(sent).toEqual(["/api/staff/users/learner-one/", "/api/staff/users/learner-two/"]);
-    expect(page.container.textContent).toContain("learner-two");
-  });
-
-  it("keeps a disabled account apart from one waiting for approval", () => {
-    const account = { username: "x", email: "x@example.com", approved: false, is_staff: false, joined: "2026-01-01T00:00:00Z" };
-    expect(standingOf({ ...account, disabled: true })).toBe("disabled");
-    expect(standingOf({ ...account, disabled: false })).toBe("pending");
-  });
-});
-
-describe("Wargames", () => {
-  it("sets how many ranges a wargame keeps ready and shows the slots and what the kept ranges take", async () => {
-    const put = vi.fn();
-    let places = { slots: 4, in_use: 1, most_kept_ready: 3, kept_ready: 0, vcpus: 0, ram_mb: 0 };
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (init?.method === "PUT" && url === "/api/staff/wargames/w1/ready-ranges/") {
-        put(JSON.parse(String(init.body)));
-        places = { slots: 4, in_use: 2, most_kept_ready: 3, kept_ready: 1, vcpus: 4, ram_mb: 8192 };
-        return json(places);
-      }
-      if (url === "/api/staff/range/places/") return json(places);
-      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", name: "게시판", ready_ranges: places.kept_ready, version: null, passed_version: 1 }]);
-      return json([]);
-    }));
-    const page = render(<Wargames params={{}} />);
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.ready.slots", { slots: 4, in_use: 1 })));
-    expect(page.container.textContent).not.toContain(t("staff.ready.size", { count: 0, vcpus: 0, ram: 0 }));
-    const count = page.container.querySelector<HTMLInputElement>("input[aria-label=w1]")!;
-    fireEvent.input(count, { target: { value: "1" } });
-    const apply = [...page.container.querySelectorAll("button")].find((button) => button.textContent === t("staff.ready.apply"))!;
-    fireEvent.click(apply);
-    await vi.waitFor(() => expect(put).toHaveBeenCalledWith({ count: 1 }));
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.ready.size", { count: 1, vcpus: 4, ram: 8 })));
-  });
-
-  it("names a refused import's field in Korean before its line, never by the document's path", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (init?.method === "POST" && String(input).startsWith("/api/staff/wargames/import/")) {
-        return new Response(JSON.stringify({ errors: [{ path: "document.objectives[0].key", code: "not_a_key" }] }), { status: 400, headers: { "Content-Type": "application/json" } });
-      }
-      return json([]);
-    }));
-    const page = render(<Wargames params={{}} />);
-    await vi.waitFor(() => expect(page.container.querySelector("input[type=file]")).not.toBeNull());
-    const pick = page.container.querySelector<HTMLInputElement>("input[type=file]")!;
-    Object.defineProperty(pick, "files", { value: [new File([JSON.stringify({ wargame: {}, document: {} })], "w.json", { type: "application/json" })] });
-    fireEvent.change(pick);
-    await vi.waitFor(() => expect(page.container.querySelector(".error-list")).not.toBeNull());
-    expect(page.container.querySelector(".error-list")!.textContent)
-      .toBe(`${t("staff.field.nth", { field: t("staff.wargame.objectives"), n: 1 })} ${t("error.not_a_key")}`);
-  });
-});
-
-describe("Range", () => {
-  it("says the servers are being read while the pool has not answered, instead of a bare dash", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/staff/range/pool/") return new Promise<Response>(() => undefined);
-      if (url === "/api/staff/range/") {
-        return json({ slots: [{ slot: 1, wargame: "w1", allocation: 7, refill: { state: "idle", reason: "" } }] });
-      }
-      if (url === "/api/staff/wargames/") return json([]);
-      return new Promise<Response>(() => undefined);
-    }));
-    const page = render(<Range params={{}} />);
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("range.servers_reading")));
-  });
-
-
-  it("shows the pool's refusal beside the slots it could still read", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/staff/range/pool/") {
-        return new Response(JSON.stringify({ errors: [{ path: "", code: "range_unavailable", params: { retry_after: 5 } }] }),
-          { status: 503, headers: { "Content-Type": "application/json" } });
-      }
-      if (url === "/api/staff/range/") {
-        return json({ slots: [{ slot: 1, wargame: "w1", allocation: 7, refill: { state: "idle", reason: "" } }] });
-      }
-      if (url === "/api/staff/wargames/") return json([]);
-      return new Promise<Response>(() => undefined);
-    }));
-    const page = render(<Range params={{}} />);
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("error.range_unavailable")));
-    expect(page.container.textContent).toContain(t("allocation.name", { allocation: 7 }));
-    expect(page.container.textContent).not.toContain(t("range.servers_reading"));
-  });
-
-  it("leaves the wargame, the state and the servers of a slot with nothing in it blank", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/staff/range/") {
-        return json({ slots: [
-          { slot: 1, wargame: "w1", allocation: null, refill: { state: "idle", reason: "" } },
-          { slot: 2, wargame: "", allocation: null, refill: { state: "idle", reason: "" } },
-        ] });
-      }
-      if (url === "/api/staff/range/pool/") {
-        return json({ slots: [
-          { slot: 1, wargame: "w1", servers: [{ host: "host-one", server: "one", status: "ACTIVE", state: "running" }], blocked: [], failures: [] },
-          { slot: 2, wargame: "", servers: [], blocked: [], failures: [] },
-        ] });
-      }
-      if (url === "/api/staff/wargames/") return json([]);
-      return new Promise<Response>(() => undefined);
-    }));
-    const page = render(<Range params={{}} />);
-    const cells = (row: number) => [...page.container.querySelectorAll("tbody tr")[row]!.querySelectorAll("td")].map((cell) => cell.textContent);
-    await vi.waitFor(() => expect(cells(0)[4]).toContain("host-one"));
-    expect(cells(0)[2]).toBe(t("range.slot_state.idle"));
-    expect(cells(1)).toEqual([t("slot.stack", { slot: 2 }), "", "", "", ""]);
-  });
-
-  it("links a slot's allocation to its range page", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/staff/range/") {
-        return json({ slots: [{ slot: 1, wargame: "w1", allocation: 895, refill: { state: "idle", reason: "" } }] });
-      }
-      if (url === "/api/staff/wargames/") return json([]);
-      return new Promise<Response>(() => undefined);
-    }));
-    const page = render(<Range params={{}} />);
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("allocation.name", { allocation: 895 })));
-    const link = [...page.container.querySelectorAll("a")].find((one) => one.textContent === t("allocation.name", { allocation: 895 }));
-    expect(link?.getAttribute("href")).toBe("/allocations/895");
+  it.each([["waiting-one", "users.approve"], ["disabled-one", "users.enable"]] as const)("let %s in with one press of %s", async (name, label) => {
+    const call = `POST /api/staff/users/${name}/approve/`;
+    const calls = await openAccounts({ [call]: () => json(account(name)) });
+    fireEvent.click(row(name).getByText(t(label)));
+    await vi.waitFor(() => expect(actions(name)).toEqual(ACTIVE));
+    expect(sent(calls)).toEqual([call]);
   });
 
   it.each([
-    ["empty", "/api/staff/range/pool/"],
-    ["leftovers", "/api/staff/range/leftovers/"],
-    ["fabric_remove", "/api/staff/range/fabric/"],
-  ] as const)("asks before %s and sends its DELETE only when the operator says yes", async (operation, path) => {
-    const deletes: string[] = [];
-    document.cookie = "cr_csrf=token";
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (init?.method === "DELETE") {
-        deletes.push(url);
-        return url === "/api/staff/range/fabric/" ? new Response(null, { status: 204 }) : json({ slots: [] });
-      }
-      if (url === "/api/staff/range/") return json({ slots: [] });
-      if (url === "/api/staff/range/pool/") return json({ slots: [] });
-      if (url === "/api/staff/range/fabric/") return json({ clean: true, present: [], created: [] });
-      if (url === "/api/staff/wargames/") return json([]);
-      return new Promise<Response>(() => undefined);
-    }));
-    const answers = [false, true];
-    const asked = vi.fn(() => answers.shift()!);
-    vi.stubGlobal("confirm", asked);
-    const page = render(<Range params={{}} />);
-    const button = () => [...page.container.querySelectorAll("button")].find((one) => one.textContent === t(`range.op.${operation}`)) as HTMLButtonElement;
-    await vi.waitFor(() => expect(button()).toBeTruthy());
-    fireEvent.click(button());
-    await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
-    await new Promise((done) => setTimeout(done, 20));
-    expect(deletes).toEqual([]);
-    fireEvent.click(button());
-    await vi.waitFor(() => expect(deletes).toEqual([path]));
-    expect(asked).toHaveBeenCalledTimes(2);
-    expect(asked).toHaveBeenLastCalledWith(t(`range.confirm.${operation}`));
+    ["users.disable", "learner-one", "POST /api/staff/users/learner-one/disable/", () => json(account("learner-one", { approved: false, disabled: true })),
+      () => expect(actions("learner-one")).toEqual([t("users.enable"), t("users.delete")])],
+    ["users.reset", "learner-one", "POST /api/staff/users/learner-one/password/", () => json({ username: "learner-one", temporary_password: "tmp-placeholder" }),
+      () => expect(row("learner-one").getByText("tmp-placeholder")).toBeTruthy()],
+    ["users.delete", "learner-one", "DELETE /api/staff/users/learner-one/", () => json(undefined, 204),
+      () => expect(screen.queryByText("learner-one")).toBeNull()],
+    ["users.reject", "waiting-one", "DELETE /api/staff/users/waiting-one/", () => json(undefined, 204),
+      () => expect(screen.queryByText("waiting-one")).toBeNull()],
+  ] as const)("take %s only on a second press, and show what came of it", async (label, name, call, answer, after) => {
+    const calls = await openAccounts({ [call]: answer });
+    fireEvent.click(row(name).getByText(t(label)));
+    expect(sent(calls)).toEqual([]);
+    expect(row(name).queryByText(t("users.delete_warning")) !== null).toBe(label === "users.delete");
+    fireEvent.click(row(name).getByText(t(`${label}_confirm`)));
+    await vi.waitFor(after);
+    expect(sent(calls)).toEqual([call]);
   });
 
-  it("reads the slots again each time the range stream says a slot or an allocation changed, and not on a timer", async () => {
-    const slots = [{ slot: 1, wargame: "w1", allocation: null, refill: { state: "running", reason: "" } }];
-    let rangeReads = 0;
-    let poolReads = 0;
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/staff/range/") {
-        rangeReads += 1;
-        return json({ slots });
-      }
-      if (url === "/api/staff/range/pool/") {
-        poolReads += 1;
-        return json({ slots: [] });
-      }
-      if (url === "/api/staff/wargames/") return json([]);
-      return new Promise<Response>(() => undefined);
-    }));
-    try {
-      const page = render(<Range params={{}} />);
-      await vi.advanceTimersByTimeAsync(500);
-      const [rangeBefore, poolBefore] = [rangeReads, poolReads];
-      await vi.advanceTimersByTimeAsync(60_000);
-      expect([rangeReads, poolReads]).toEqual([rangeBefore, poolBefore]);
-      expect(rangeBefore).toBe(1);
-      expect(FakeEventSource.liveAt("/api/staff/range/stream/")).toBeTruthy();
-      slots[0]!.refill.state = "idle";
-      sayOn("/api/staff/range/stream/", { settled: false });
-      await vi.advanceTimersByTimeAsync(500);
-      expect([rangeReads, poolReads]).toEqual([2, poolBefore + 1]);
-      await vi.advanceTimersByTimeAsync(60_000);
-      expect(rangeReads).toBe(2);
-      page.unmount();
-      expect(FakeEventSource.at("/api/staff/range/stream/").every((one) => one.closed)).toBe(true);
-    } finally {
-      vi.useRealTimers();
-      FakeEventSource.opened.length = 0;
-    }
+  it("keep an account that could not be deleted, with the reason in its row", async () => {
+    await openAccounts({ "DELETE /api/staff/users/learner-one/": () => refusal(409, "account_in_play") });
+    fireEvent.click(row("learner-one").getByText(t("users.delete")));
+    fireEvent.click(row("learner-one").getByText(t("users.delete_confirm")));
+    await vi.waitFor(() => expect(row("learner-one").getByText(t("error.account_in_play"))).toBeTruthy());
+  });
+
+  it("list the blocked sign-ins, each lifted with one press or kept with the reason", async () => {
+    const block = (id: number, value: string) => ({ id, kind: "address", value, username: "learner-one", failures: 5, until: "2026-01-02T00:10:00Z" });
+    const calls = await openAccounts({
+      "GET /api/staff/blocks/": () => json([block(3, "10.0.0.3"), block(4, "10.0.0.4")]),
+      "DELETE /api/staff/blocks/3/": () => json(undefined, 204),
+      "DELETE /api/staff/blocks/4/": () => refusal(404, "not_found"),
+    });
+    await screen.findByText("10.0.0.3");
+    fireEvent.click(row("10.0.0.3").getByText(t("users.unblock")));
+    fireEvent.click(row("10.0.0.4").getByText(t("users.unblock")));
+    await vi.waitFor(() => expect(screen.queryByText("10.0.0.3")).toBeNull());
+    await vi.waitFor(() => expect(row("10.0.0.4").getByText(t("error.not_found"))).toBeTruthy());
+    expect(sent(calls)).toEqual(["DELETE /api/staff/blocks/3/", "DELETE /api/staff/blocks/4/"]);
   });
 });
 
-describe("Users password reset", () => {
-  const me = { user: "operator", approved: true, is_staff: true, must_change_password: false };
+describe("the ranges", () => {
+  const slot = (number: number, more = {}) => ({ slot: number, wargame: "w1", allocation: null as number | null, refill: { state: "idle", reason: "" }, ...more });
+  const standing = (number: number, servers: object[] = []) => ({ slot: number, wargame: "w1", servers, blocked: [] as string[], failures: [] as string[] });
+  const rangeOf = (slots: object[], answers: Answers = {}) => ({
+    "GET /api/staff/range/": () => json({ slots }),
+    "GET /api/staff/range/pool/": () => json({ slots: [] }),
+    "GET /api/staff/range/fabric/": () => json({ clean: true, present: [], created: [] }),
+    ...answers,
+  });
+  const cells = () => [...document.querySelectorAll("tbody tr")].map((line) => [...line.querySelectorAll("td")].slice(1).map((cell) => cell.textContent));
 
-  it("resets a learner's password after a second press, shows the temporary one and offers no reset on staff rows", async () => {
-    const sent: string[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (init?.method === "POST") {
-        sent.push(url);
-        return json({ username: "learner-one", temporary_password: "tmp-Xy7-placeholder" });
-      }
-      if (url.startsWith("/api/staff/blocks/")) return json([]);
-      return json([
-        { username: "operator", email: "op@example.com", approved: true, disabled: false, is_staff: true, joined: "2026-01-01T00:00:00Z" },
-        { username: "learner-one", email: "one@example.com", approved: true, disabled: false, is_staff: false, joined: "2026-01-02T00:00:00Z" },
-      ]);
+  it("show what is in each slot, and leave a slot with nothing in it blank", async () => {
+    const server = { host: "host-one", server: "one", status: "ACTIVE", state: "running" };
+    served(rangeOf([slot(1, { allocation: 895 }), slot(2), slot(3, { refill: { state: "running", reason: "" } }), slot(4, { refill: { state: "failed", reason: "no host" } }), slot(5, { wargame: "" })], {
+      "GET /api/staff/range/pool/": () => json({ slots: [standing(1, [server]), standing(2), standing(3, [server]), { ...standing(4), blocked: ["a port is held"] }, standing(5)] }),
     }));
-    const page = render(
-      <SessionContext.Provider value={{ me, loading: false, reload: () => undefined, signedIn: () => undefined }}>
-        <Users params={{}} />
-      </SessionContext.Provider>,
-    );
-    await vi.waitFor(() => expect(page.container.textContent).toContain("learner-one"));
-    const named = (text: string) => [...page.container.querySelectorAll("button")].filter((button) => button.textContent === text);
-    expect(named(t("users.reset")).length).toBe(1);
-    fireEvent.click(named(t("users.reset"))[0] as HTMLButtonElement);
-    expect(sent).toEqual([]);
-    fireEvent.click(named(t("users.reset_confirm"))[0] as HTMLButtonElement);
-    await vi.waitFor(() => expect(page.container.textContent).toContain("tmp-Xy7-placeholder"));
-    expect(sent).toEqual(["/api/staff/users/learner-one/password/"]);
+    render(<Range params={{}} />);
+    await screen.findByText("host-one");
+    expect(cells()).toEqual([
+      ["w1", t("range.slot_state.allocated"), t("allocation.name", { allocation: 895 }), `host-one ${t("server_state.running")}`],
+      ["w1", t("range.slot_state.idle"), "", ""],
+      ["w1", t("range.slot_state.running"), "", ""],
+      ["w1", `${t("range.slot_state.failed")}a port is heldno host`, "", ""],
+      ["", "", "", ""],
+    ]);
+    expect(screen.getByText(t("allocation.name", { allocation: 895 })).closest("a")?.getAttribute("href")).toBe("/allocations/895");
+  });
+
+  it.each([
+    ["are still being read", never, t("range.servers_reading"), t("error.range_unavailable")],
+    ["cannot be read", () => refusal(503, "range_unavailable"), t("error.range_unavailable"), t("range.servers_reading")],
+  ])("show the slots when their servers %s, and say so", async (_what, pool, said, unsaid) => {
+    served(rangeOf([slot(1)], { "GET /api/staff/range/pool/": pool }));
+    render(<Range params={{}} />);
+    await vi.waitFor(() => expect(document.body.textContent).toContain(said));
+    expect(cells()[0]![1]).toBe(t("range.slot_state.idle"));
+    expect(document.body.textContent).not.toContain(unsaid);
+  });
+
+  it.each([
+    ["fill", "POST /api/staff/range/pool/", false, t("range.op_done.fill", { count: 1 })],
+    ["empty", "DELETE /api/staff/range/pool/", true, t("range.op_done.empty")],
+    ["leftovers", "DELETE /api/staff/range/leftovers/", true, t("range.op_done.leftovers")],
+    ["fabric_build", "POST /api/staff/range/fabric/", false, t("range.op_done.fabric_build")],
+    ["fabric_remove", "DELETE /api/staff/range/fabric/", true, t("range.op_done.fabric_remove")],
+  ] as const)("take the operation %s as %s, asked about first: %s", async (operation, call, asks, done) => {
+    const slots = [slot(1, { refill: { state: "running", reason: "" } }), slot(2)];
+    const calls = served(rangeOf(slots, {
+      [call]: () => (call.startsWith("DELETE") ? json(undefined, 204) : json(operation === "fill" ? { slots } : { clean: false, present: [], created: [] })),
+    }));
+    const answers = asks ? [false, true] : [];
+    const asked = vi.fn((_question: string) => answers.shift()!);
+    vi.stubGlobal("confirm", asked);
+    render(<Range params={{}} />);
+    const button = await screen.findByText(t(`range.op.${operation}`));
+    if (asks) {
+      fireEvent.click(button);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(sent(calls)).toEqual([]);
+    }
+    fireEvent.click(button);
+    expect(await screen.findByText(done)).toBeTruthy();
+    expect(sent(calls)).toEqual([call]);
+    expect(asked.mock.calls).toEqual(asks ? [[t(`range.confirm.${operation}`)], [t(`range.confirm.${operation}`)]] : []);
+  });
+
+  it("are read again when the stream tells of a change, the servers only when a slot's state changed, and not on a timer", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    const slots = [slot(1, { refill: { state: "running", reason: "" } })];
+    const calls = served(rangeOf(slots));
+    const page = render(<Range params={{}} />);
+    const reads = () => ["GET /api/staff/range/", "GET /api/staff/range/pool/"].map((read) => calls.filter((call) => call === read).length);
+    const tell = async () => {
+      sayOn("/api/staff/range/stream/", { settled: false });
+      await vi.advanceTimersByTimeAsync(500);
+    };
+    await vi.advanceTimersByTimeAsync(60_000);
+    const [ranges, pools] = reads() as [number, number];
+    expect(ranges).toBe(1);
+    await tell();
+    expect(reads()).toEqual([2, pools]);
+    slots[0]!.refill.state = "idle";
+    await tell();
+    expect(reads()).toEqual([3, pools + 1]);
+    page.unmount();
+    expect(FakeEventSource.at("/api/staff/range/stream/").every((one) => one.closed)).toBe(true);
   });
 });

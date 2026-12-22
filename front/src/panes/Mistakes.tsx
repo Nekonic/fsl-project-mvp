@@ -4,7 +4,7 @@ import { t } from "../strings";
 
 export const ADDRESSES_SHOWN = 3;
 
-export function addressList(addresses: string[]): string {
+function addressList(addresses: string[]): string {
   if (addresses.length <= ADDRESSES_SHOWN) return addresses.join(", ");
   return t("addresses.folded", { shown: addresses.slice(0, ADDRESSES_SHOWN).join(", "), rest: count(addresses.length - ADDRESSES_SHOWN) });
 }

@@ -21,7 +21,7 @@ export function MatchupLoading() {
   return <Loading>{t("common.loading")}</Loading>;
 }
 
-export function attackRail(rail: RailEntry[], lootTaken: boolean): RailEntry[] {
+function attackRail(rail: RailEntry[], lootTaken: boolean): RailEntry[] {
   return rail.map((entry) => (entry.pane === "loot" && !lootTaken ? { ...entry, reserved: true } : entry));
 }
 

@@ -22,7 +22,7 @@ export function noteServerDate(header: string | null, sentAt: number, receivedAt
   highest = high;
 }
 
-export function serverOffsetMs(): number {
+function serverOffsetMs(): number {
   if (!Number.isFinite(lowest) || !Number.isFinite(highest)) return 0;
   return Math.round((lowest + highest) / 2);
 }

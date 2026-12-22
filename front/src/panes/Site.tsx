@@ -16,11 +16,11 @@ const STATE_PATH = {
 
 const REQUEST_EVENTS = ["action.sent", "round.started"];
 
-export function siteBase(round: number, host: string): string {
+function siteBase(round: number, host: string): string {
   return `/site/${round}/${host}`;
 }
 
-export function readableAddress(address: string): string {
+function readableAddress(address: string): string {
   try {
     return decodeURI(address);
   } catch {
@@ -48,14 +48,14 @@ function pathFromAddress(host: string, typed: string): string {
   }
 }
 
-export function requestPath(url: string): string {
+function requestPath(url: string): string {
   const scheme = url.indexOf("://");
   if (scheme < 0) return url;
   const slash = url.indexOf("/", scheme + 3);
   return slash < 0 ? "/" : url.slice(slash);
 }
 
-export function framedPath(frame: HTMLIFrameElement | null): string | null {
+function framedPath(frame: HTMLIFrameElement | null): string | null {
   try {
     const shown = frame?.contentWindow?.location;
     return shown && shown.pathname.startsWith("/site/") ? `${shown.pathname}${shown.search}` : null;

@@ -141,7 +141,7 @@ export function forgetFollowing(): void {
   heldAllocations.clear();
 }
 
-export function settleRound(round: number): void {
+function settleRound(round: number): void {
   settledRounds.add(round);
   followers.get(round)?.settle();
 }
