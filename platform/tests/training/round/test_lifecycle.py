@@ -86,6 +86,7 @@ def test_a_start_sets_up_the_range_from_the_problem_as_it_is_then(as_learner, cl
     assert all(ipaddress.ip_address(drawn["attacker"][origin]) in ipaddress.ip_network(f"{fixed}/24", strict=False)
                for origin, fixed in (("ru", fakerange.RU), ("us", fakerange.US), ("br", fakerange.BR)))
     assert fakerange.RU not in pool, "the fixed next hop is never an origin"
+    assert origins.wearing(found).origin_id == "ru", "the attacker starts from the declared default origin"
     served = [one for placed in drawn["customers"].values() for one in placed]
     assert len(served) == 3 and not set(served) & set(pool)
     assert all(slot.box.matching(f"{one}/32") for one in pool)

@@ -15,7 +15,7 @@ from testing.fakes import FakeRunner, ip_stubbed
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 FIXTURES = pathlib.Path(__file__).resolve().parents[1] / "fixtures"
-CONFIG = BoxConfig(attacker="cr-kali", proxy="cr-kali", way_in="cr-edge", default_origin="ru")
+CONFIG = BoxConfig(attacker="cr-kali", proxy="cr-kali", default_origin="ru")
 MGMT = Segment(id="mgmt", name="Management", subnet="172.29.0.0/24", nodes=(Node("cr-waf", "172.29.0.12"),))
 SHAPE = Shape(sensors=(), segments=(
     MGMT,
@@ -26,8 +26,8 @@ SHAPE = Shape(sensors=(), segments=(
 
 
 def test_an_attack_leaves_from_an_origin_the_box_stands_on_or_the_declared_default():
-    assert [(one["id"], one["source_ip"], one["address"], one["default"]) for one in box.origins(SHAPE, CONFIG)] == [
-        ("hk", "103.152.220.10", "103.152.220.1", False), ("ru", "5.188.10.10", "5.188.10.1", True)]
+    assert [(one["id"], one["source_ip"], one["default"]) for one in box.origins(SHAPE, CONFIG)] == [
+        ("hk", "103.152.220.10", False), ("ru", "5.188.10.10", True)]
     assert [box.find(SHAPE, asked, CONFIG)["id"] for asked in (None, "hk")] == ["ru", "hk"]
     with pytest.raises(NotFound, check=lambda refused: refused.code == "unknown_origin"):
         box.find(SHAPE, "zz", CONFIG)
