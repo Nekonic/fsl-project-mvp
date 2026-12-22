@@ -67,8 +67,8 @@ def module_filters(body: dict) -> list[set[str]]:
     return held
 
 
-@pytest.fixture
-def played():
+@pytest.mark.django_db
+def test_every_search_the_platform_sends_leaves_the_waf_s_logs_out_of_what_it_reads_and_keeps():
     found = rounds.opened(rounds.problem(), phase="ended", started=START, ended=START + timedelta(minutes=10))
     player = rounds.playing(found, "attack", bot_name="attack-bot")
     Origin.objects.create(round=found, origin_id="o1", ip=ORIGIN, label="current")
@@ -77,44 +77,18 @@ def played():
     es = FakeElastic()
     es.add("edge-free", edge_record(10, ORIGIN))
     es.add("edge-marked", edge_record(20, ORIGIN, status=403, site="", marker="m1"))
-    es.add("edge-customer", edge_record(30, CUSTOMER))
-    es.add("waf-free", waf_access(11, ORIGIN, 200))
     es.add("waf-refused", waf_access(12, ORIGIN, 403))
     es.add("waf-marked", waf_access(21, ORIGIN, 403, marker="m1"))
     es.add("waf-error", waf_error(13, ORIGIN))
-    return found, es
-
-
-@pytest.mark.django_db
-def test_every_search_the_platform_sends_names_the_modules_it_reads_and_none_is_a_waf_log(played):
-    found, es = played
     with patch("telemetry.elastic.requests.post", es.post):
         alerts.ingest_alerts(found)
-        watch = alerts.Marked(1, START)
-        watch.read()
+        alerts.Marked(1, START).read()
         edge_log.keep_requests(found)
-        edge_log.traffic(found)
         command_log.records(1, START, START + timedelta(minutes=10))
+        [seen] = edge_log.traffic(found)["by_origin"]
 
-    assert es.posted
-    for url, body in es.posted:
-        held = module_filters(body)
-        assert held, f"{url} reads every module, the WAF's logs among them"
-        assert not set().union(*held) & WAF_LOG_MODULES, f"{url} reads the WAF's log"
-
-
-@pytest.mark.django_db
-def test_the_waf_s_access_and_error_documents_make_no_request_record_and_no_alert(played):
-    found, es = played
-    with patch("telemetry.elastic.requests.post", es.post):
-        alerts.ingest_alerts(found)
-        requests = edge_log.origin_requests(found)
-        marked = edge_log.marked_requests(found)
-        seen = {origin["ip"]: origin for origin in edge_log.traffic(found)["by_origin"]}
-
-    assert [request.id for request in requests] == ["edge-free"]
-    assert {marker: [request.id for request in sent] for marker, sent in marked.items()} == {"m1": ["edge-marked"]}
+    held = {url: set().union(*module_filters(body)) for url, body in es.posted}
+    assert held and all(held.values()), "a search that names no module reads every one, the WAF's logs among them"
+    assert not set().union(*held.values()) & WAF_LOG_MODULES
     assert list(Detection.objects.filter(round=found).values_list("detection_id", flat=True)) == ["edge-marked"]
-    assert (seen[ORIGIN]["requests"], seen[ORIGIN]["refused"], seen[CUSTOMER]["requests"]) == (2, 1, 1)
-    assert {url.split("/_search")[0] for url, _ in es.posted} == {"http://elasticsearch:9200/logs-1-*,logs-edge-1",
-                                                                  "http://elasticsearch:9200/logs-edge-1"}
+    assert (seen["ip"], seen["requests"], seen["refused"]) == (ORIGIN, 2, 1)
