@@ -1,16 +1,9 @@
-import type { Schemas } from "../api/client";
 import { t, tFor } from "../strings";
-import { BOT_MATCHUPS, WARGAME_MATCHUPS } from "../matchups";
+import { WARGAME_MATCHUPS } from "../matchups";
 import { wargameName } from "../wargame";
-
-type Problem = Schemas["LearnerProblemSummary"];
 
 export function playsTheWargame(matchup: string | null | undefined): boolean {
   return matchup !== null && matchup !== undefined && WARGAME_MATCHUPS.some((one) => one === matchup);
-}
-
-export function botRoundProblems(problems: Problem[]): Problem[] {
-  return problems.filter((problem) => problem.matchups.some((one) => BOT_MATCHUPS.some((bot) => bot === one)));
 }
 
 export function problemOrNone(line: { problem_title: string | null }): string {

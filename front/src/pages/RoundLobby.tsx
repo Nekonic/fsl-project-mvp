@@ -20,7 +20,7 @@ import { ELAPSED_TICK_MS, useSecondsWhile } from "../elapsed";
 import { rememberAllocation, rememberRoundLine } from "../roundMemory";
 import { rangeAskOf, rememberRangeAsk } from "./rangeAsk";
 import { BOT_RUN_TOLD, forgetPressed, notePressed, readRoundAhead, StartingFor } from "../console/RoundHeader";
-import { botRoundProblems, closeWarningOf, playsTheWargame, problemOrNone } from "./roundText";
+import { closeWarningOf, playsTheWargame, problemOrNone } from "./roundText";
 import { MATCHUPS, type Matchup } from "../matchups";
 import { useWargameHost, wargameAbout, wargameHasCustomers, wargameName } from "../wargame";
 
@@ -424,7 +424,7 @@ function seatAsked(username: string, step: string): PlayerChoice {
 function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers, problems, steps, askedAgain, onCreated }: CreateRoundProps) {
   const me = useSession().me;
   const staff = Boolean(me?.is_staff);
-  const fitting = botRoundProblems(problems).filter((problem) => problem.wargame === allocation.wargame);
+  const fitting = problems.filter((problem) => problem.wargame === allocation.wargame);
   const [problem, setProblem] = useState(asked ? String(asked) : "");
   const [chosenMatchup, setMatchup] = useState<Matchup | null>(null);
   const picked = chosenMatchup ?? askedMatchup ?? matchupFor(fitting.find((one) => one.id === asked)) ?? "pvp";

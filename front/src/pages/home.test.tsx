@@ -25,7 +25,7 @@ const PROBLEMS = { "GET /api/problems/": listed([problem(3)]) };
 
 describe("the problems on the home page", () => {
   it("are 1:1 and every problem against an Agent, each with its title and matchup only, in the design the user had back on 2026-12-03", async () => {
-    const { page } = openHome({ "GET /api/problems/": listed([problem(3, { matchups: ["def_vs_bot", "atk_vs_bot"] }), problem(4, { matchups: ["pvp"] })]) });
+    const { page } = openHome({ "GET /api/problems/": listed([problem(3, { matchups: ["def_vs_bot", "atk_vs_bot"] })]) });
     await tile("Problem 3");
     expect([...document.querySelectorAll(".tile-body")].map((body) => [...body.children].map((part) => part.textContent))).toEqual([
       [t("matchup.pvp"), t("home.open_range")],

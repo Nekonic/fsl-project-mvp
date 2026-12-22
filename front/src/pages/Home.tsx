@@ -14,7 +14,7 @@ import {
 import { rememberRoundLine } from "../roundMemory";
 import { readRoundAhead } from "../console/RoundHeader";
 import { rangeAskOf } from "./rangeAsk";
-import { botRoundProblems, endReasonText, problemOrNone, roundTitle } from "./roundText";
+import { endReasonText, problemOrNone, roundTitle } from "./roundText";
 import { rememberWargames, wargameHost, wargameLead, wargameName } from "../wargame";
 
 type Problem = Schemas["LearnerProblemSummary"];
@@ -29,8 +29,7 @@ export interface Catalogue {
   wargames: Array<{ wargame: string; rounds: Problem[] }>;
 }
 
-function catalogueOf(wargames: Wargame[] | undefined, problems: Problem[] | undefined): Catalogue {
-  const rounds = botRoundProblems(problems ?? []);
+function catalogueOf(wargames: Wargame[] | undefined, rounds: Problem[] = []): Catalogue {
   const order = (wargames ?? []).map((wargame) => wargame.id);
   for (const problem of rounds) if (!order.includes(problem.wargame)) order.push(problem.wargame);
   return {
