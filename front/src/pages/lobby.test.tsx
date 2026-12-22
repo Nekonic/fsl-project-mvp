@@ -224,6 +224,39 @@ describe("a round on the range page", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("counts a start from its own press, not from the refused one before it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const answers = [refusal(503, "range_unavailable")];
+    openRange({ me: STAFF, range: { rounds: [round()] }, answers: { "POST /api/rounds/81/start/": () => answers.shift() ?? new Promise(() => undefined) } });
+    await press(t("lobby.start"));
+    expect((await screen.findByRole("alert")).textContent).toBe(t("error.range_unavailable"));
+    vi.setSystemTime(Date.now() + 5_000);
+    await press(t("lobby.start"));
+    expect(await screen.findByText(t("lobby.starting_elapsed", { seconds: 0 }))).toBeTruthy();
+  });
+
+  it("says why the last thing asked of it was refused", async () => {
+    const { shown } = openRange({
+      range: { rounds: [round({ players: [human("attack", "rival"), human("defence", null)] })] },
+      answers: {
+        "POST /api/rounds/81/players/defence/join/": () => refusal(409, "player_taken"),
+        "POST /api/rounds/81/discard/": () => Promise.reject(new TypeError("offline")),
+        "POST /api/rounds/81/end/": () => refusal(409, "round_closed"),
+      },
+    });
+    const told = (key: "error.player_taken" | "error.network" | "error.round_closed") => vi.waitFor(() => expect(screen.getByRole("alert").textContent).toBe(t(key)));
+    await press(t("lobby.discard"));
+    await press(t("lobby.discard_confirm"));
+    await told("error.network");
+    await press(t("home.join_side", { side: t("side.defence"), ro: "로" }));
+    await told("error.player_taken");
+    shown.rounds = [round({ phase: "running" })];
+    sendToRound(81, { id: 1, kind: "round.started" });
+    await press(t("lobby.end"));
+    await press(t("lobby.end_confirm"));
+    await told("error.round_closed");
+  });
+
   it("is ended on the second press", async () => {
     const { called, shown } = openRange({
       range: { rounds: [round({ phase: "running" })] },
@@ -369,13 +402,13 @@ describe("the form that makes a round", () => {
   describe("for an Agent run from outside", () => {
     async function made(me: typeof LEARNER, choose: () => unknown = () => undefined) {
       const posted: unknown[] = [];
-      const { shown } = openRange({
+      const { shown, given, page } = openRange({
         me, search: "?problem=7",
         answers: {
           [CREATE]: (body) => {
             posted.push(body);
             shown.rounds = [round({ round: 82, matchup: "def_vs_bot", players: [agent("attack", { step: "", bot_name: "outside-one" }), human("defence", null)] })];
-            return json({ round: 82, players: [], bot_tokens: { attack: "token-placeholder" } }, 201);
+            return json({ round: 82, players: [agent("attack", { step: "", bot_name: "outside-one" })], bot_tokens: { attack: "token-placeholder" } }, 201);
           },
         },
       });
@@ -384,17 +417,28 @@ describe("the form that makes a round", () => {
       fireEvent.click(await createButton());
       expect(await screen.findByText("82")).toBeTruthy();
       expect(button(t("lobby.create_submit"))).toBeUndefined();
-      return posted;
+      return { posted, given, page };
     }
 
-    it("lets staff name it, and shows them its token once beside the round that was made", async () => {
-      const posted = await made(STAFF, () => {
+    it("lets staff name it, and shows them its token to copy beside the round that was made, not on another range", async () => {
+      const copied = vi.fn(async () => undefined);
+      vi.stubGlobal("navigator", { clipboard: { writeText: copied } });
+      const { posted, given, page } = await made(STAFF, () => {
         fireEvent.click(screen.getByLabelText(t("lobby.player_kind.driven")));
         type(screen.getByLabelText(t("lobby.bot_name")), "outside-one");
       });
       expect(posted).toEqual([{ matchup: "def_vs_bot", problem: 7, players: { attack: { bot: { name: "outside-one" } }, defence: OPEN } }]);
-      expect(screen.getAllByText(t("lobby.token_once"))).toHaveLength(1);
-      expect(screen.getByText("token-placeholder")).toBeTruthy();
+      const [notice, ...more] = screen.getAllByText(t("lobby.token_once")).map((title) => title.closest(".notice"));
+      expect(more).toEqual([]);
+      expect(notice?.textContent).toContain("outside-one");
+      expect(notice?.textContent).toContain("token-placeholder");
+      await press(t("lobby.copy"));
+      expect(await screen.findByText(t("lobby.copied"))).toBeTruthy();
+      expect(copied).toHaveBeenCalledWith("token-placeholder");
+      given["GET /api/allocations/71/"] = () => json({ allocation: 71, wargame: "w1", slot: 5, ready: true, objective_fallen: false, opened: "2026-01-01T00:00:00Z", expires_at: secondsFromNow(1_800), closed: null, closed_reason: "", ended_rounds: 0, objectives: [], rounds: [round({ round: 83 })] });
+      page.rerender(<SignedIn {...STAFF}><RoundLobby params={{ allocation: "71" }} /></SignedIn>);
+      expect(await screen.findByText("83")).toBeTruthy();
+      expect(text()).not.toContain("token-placeholder");
     });
 
     it("offers a learner neither the choice nor a token", async () => {

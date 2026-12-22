@@ -71,7 +71,7 @@ describe("how a line is written", () => {
     ["a space before a particle", /[A-Za-z0-9\])}] (은|는|이|가|을|를|에|에서|로|으로|와|과|의)(?=[ .,]|$)/, "WAF 가 막음"],
     ["a one-word sentence", /(^|\. )[가-힣]+(?<!니다)\.( |$)/, "실패. 정상 요청을 차단했습니다"],
     ["a rule version as the one that blocks", /버전 ?(\d+|\{\w+\})(가|이)\s[^.]*(막|차단)/, "버전 2가 공격을 막음"],
-    ["a guessed duration", /\d+~\d+분쯤|(약|최대|보통) ?\d+ ?(초|분)/, "3~5분쯤 걸립니다"],
+    ["a guessed duration", /(약|최대|보통) ?\d+ ?(초|분)|\d+ ?(초|분)쯤? ?(이 )?걸/, "1분쯤 걸림"],
     ["a dash for nothing", /^\s*—\s*$/, "—"],
     ["실수 and 기회 in one sentence", /실수[^.]*기회|기회[^.]*실수/, "실수 1회, 남은 기회 2"],
     ["a score, or the response mark that is gone", /점수|\{points\}|두 배로 셉|더한 점|대응|막았거나/, "대응 점수"],

@@ -84,6 +84,14 @@ describe("the console's header", () => {
     expect(forfeits()).toEqual([FORFEIT]);
   });
 
+  it("says why giving up was refused", async () => {
+    serveRound({ answers: { "POST defence/forfeit/": () => refusal(409, "round_closed") } });
+    openConsole("defence");
+    fireEvent.click(await screen.findByRole("button", { name: t("round.forfeit") }));
+    fireEvent.click(screen.getByRole("button", { name: t("round.forfeit_confirm") }));
+    expect(await screen.findByText(t("error.round_closed"))).toBeTruthy();
+  });
+
   it.each([
     ["whose time is up by the clock", { ends_at: secondsFromNow(-1) }, "end_reason.time_limit"],
     ["that ended", { phase: "ended", end_reason: "forfeit_defence" }, "end_reason.forfeit_defence"],
@@ -206,10 +214,10 @@ describe("a round started from its console", () => {
     await starting(6);
   });
 
-  it("counts them from 0 again on the press after a refused start", async () => {
+  it("says why the start was refused, and counts from 0 again on the next press", async () => {
     const { answer } = await pressed();
-    answer(refusal(409, "range_not_ready"));
-    await waitFor(() => expect(startButton()).toBeTruthy());
+    answer(refusal(503, "range_unavailable"));
+    expect(await screen.findByText(t("error.range_unavailable"))).toBeTruthy();
     fireEvent.click(startButton()!);
     await starting(0);
   });
@@ -357,13 +365,17 @@ describe("the sandbox console", () => {
   it.each([["attack", "pane.terminal_kali"], ["defence", "pane.kibana"]] as const)("from the %s route waits for the matchup, then opens %s beside the tools of both teams", async (side, pane) => {
     let answer: () => void = () => undefined;
     const served = serveRound({ round: { matchup: "sandbox", players: [human("attack", "learner"), human("defence", "learner")] } });
+    served.round.ends_at = secondsFromNow(59);
     served.answers["GET "] = () => new Promise((done) => { answer = () => done(json(served.round)); });
     openConsole(side, "learner");
     await waitFor(() => expect(screen.getByText(t("common.loading"))).toBeTruthy());
     expect(document.querySelector(".console")).toBeNull();
     answer();
     await waitFor(() => expect(opened()).toBe(t(pane)));
-    expect((await bar(t("round.time_left"))).textContent).not.toContain(t("round.opponent"));
+    const shown = await bar(t("round.time_left"));
+    expect(shown.textContent).not.toContain(t("round.opponent"));
+    expect(shown.textContent).toContain(t("mistakes.left", { left: 3, allowed: 3 }));
+    expect(shown.querySelector("[data-tone='danger']")?.textContent).toContain("00:5");
     expect([...document.querySelectorAll(".rail > *")].map((item) => item.textContent).filter(Boolean)).toEqual([
       t("side.defence.team"), t("pane.kibana"), t("pane.map"), t("pane.terminal_defence"),
       t("side.attack.team"), t("pane.terminal_kali"), t("pane.site"), t("pane.origins"), t("pane.loot"),

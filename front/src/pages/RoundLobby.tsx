@@ -118,11 +118,18 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
   const join = useAction("post", "/api/rounds/{round_id}/players/{side}/join/");
   const start = useAction("post", "/api/rounds/{round_id}/start/");
   const end = useAction("post", "/api/rounds/{round_id}/end/");
+  const [discardError, setDiscardError] = useState<ApiError | undefined>(undefined);
+  const forgetRefusal = () => {
+    for (const action of [join, start, end]) action.reset();
+    setDiscardError(undefined);
+  };
   const joinPlayer = async (round: number, side: Side) => {
+    forgetRefusal();
     if (await join.run({ params: { round_id: String(round), side } })) onChanged();
   };
   const [startingRound, setStartingRound] = useState<number | null>(null);
   const startRound = async (round: number) => {
+    forgetRefusal();
     setStartingRound(round);
     notePressed(round);
     const started = await start.run({ params: { round_id: round } });
@@ -152,14 +159,13 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
   }, [startingRound, start.busy, stillCreated]);
   const startingShown = (line: RoundLine) => line.phase === "created" && startingRound === line.round;
   const endRound = async (round: number) => {
+    forgetRefusal();
     if (await end.run({ params: { round_id: round } })) onChanged();
   };
   const [discarding, setDiscarding] = useState<number | null>(null);
-  const [discardError, setDiscardError] = useState<ApiError | undefined>(undefined);
   const discard = async (round: number) => {
     setDiscarding(round);
-    setDiscardError(undefined);
-    start.reset();
+    forgetRefusal();
     try {
       await discardRound(round);
       onChanged();
@@ -569,7 +575,7 @@ export function RoundLobby({ params }: PageProps) {
   const staff = Boolean(useSession().me?.is_staff);
   const [liveRound, setLiveRound] = useState<number | null>(null);
   const [fresh, setFresh] = useState<number | null>(null);
-  const [tokens, setTokens] = useState<BotToken[]>([]);
+  const [issued, setIssued] = useState<{ round: number; tokens: BotToken[] } | null>(null);
   const allocation = useResource("/api/allocations/{allocation_id}/", { params: { allocation_id: allocationId } }, {
     refreshOn: liveRound ? { round: liveRound, kinds: ROUND_KINDS_THAT_CHANGE } : undefined,
   });
@@ -652,9 +658,9 @@ export function RoundLobby({ params }: PageProps) {
           {shown && (
             <>
               {shown.rounds.length > 0 && <Rounds allocation={shown} closing={closing} fresh={fresh} onChanged={allocation.reload} />}
-              {staff && <BotTokens tokens={tokens} />}
+              {staff && issued && shown.rounds.some((line) => line.round === issued.round) && <BotTokens tokens={issued.tokens} />}
               {shown.closed === null && !shown.rounds.some((line) => line.phase !== "ended") && offeredProblems && <CreateRound allocation={shown} asked={asked} askedMatchup={askedMatchup} askedStep={askedStep} askedPlayers={askedPlayers} problems={offeredProblems} steps={steps.data ?? []} askedAgain={askedAgain}
-                onCreated={(round, issued) => { setFresh(round); setTokens(issued); allocation.reload(); }} />}
+                onCreated={(round, tokens) => { setFresh(round); setIssued({ round, tokens }); allocation.reload(); }} />}
             </>
           )}
         </Stack>
