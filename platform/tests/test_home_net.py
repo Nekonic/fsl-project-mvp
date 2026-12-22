@@ -1,60 +1,25 @@
 import ipaddress
-import pathlib
+from pathlib import Path
 
 import yaml
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[2]
 
 
-def home_net():
-    text = (ROOT / "deploy/suricata/suricata.yaml").read_text().split("\n", 2)[2]
-    listed = yaml.safe_load(text)["vars"]["address-groups"]["HOME_NET"]
-    return [ipaddress.ip_network(entry) for entry in listed.strip("[]").split(",")]
+def networks(listed):
+    return [ipaddress.ip_network(one) for one in listed]
 
 
-def origins():
-    declared = yaml.safe_load((ROOT / "platform/sandbox/declaration.yaml").read_text())
-    return [
-        ipaddress.ip_network(origin["subnet"])
-        for segment in declared["segments"] for origin in segment.get("origins") or []
-    ]
+def test_the_sensor_s_home_is_every_lan_of_a_range_and_never_where_an_attacker_or_a_customer_sends_from():
+    sensor, topology, declared = (yaml.safe_load((ROOT / path).read_text().removeprefix("%YAML 1.1\n---\n")) for path in (
+        "deploy/suricata/suricata.yaml", "deploy/range/topology.yaml", "platform/sandbox/declaration.yaml"))
+    home = networks(sensor["vars"]["address-groups"]["HOME_NET"].strip("[]").split(","))
+    origin_lans = {port["lan"] for node in topology["nodes"].values() for port in node.get("ports") or []
+                   if port.get("origins")}
+    inside = networks(cidr for lan, cidrs in topology["lans"].items() if lan not in origin_lans for cidr in cidrs)
+    outside = networks([*(cidr for lan in origin_lans for cidr in topology["lans"][lan]),
+                        *(origin["subnet"] for segment in declared["segments"] for origin in segment.get("origins") or [])])
 
-
-def lans_by_holding_origins():
-    held, estate = [], []
-    topology = yaml.safe_load((ROOT / "deploy/range/topology.yaml").read_text())
-    origin_lans = {
-        port["lan"] for node in topology["nodes"].values()
-        for port in node.get("ports") or [] if port.get("origins")
-    }
-    for lan, cidrs in topology["lans"].items():
-        side = held if lan in origin_lans else estate
-        side.extend(("range", lan, ipaddress.ip_network(cidr)) for cidr in cidrs)
-    return held, estate
-
-
-def test_every_slot_lan_without_origins_is_home_and_the_origin_lan_is_not():
-    held, estate = lans_by_holding_origins()
-    home = home_net()
-    outside = [f"{war}:{lan} {net}" for war, lan, net in estate
-               if not any(net.subnet_of(h) for h in home)]
-    overlapping = [f"{war}:{lan} {net}" for war, lan, net in held
-                   if any(net.overlaps(h) for h in home)]
-
-    assert estate and held
-    assert not outside, (
-        f"{outside} carry the session's estate but are not in HOME_NET, so the "
-        f"inside-leg rules never match them"
-    )
-    assert not overlapping, (
-        f"{overlapping} hold the attacker's origins and overlap HOME_NET, so the "
-        f"sensor takes the attacker for the inside network"
-    )
-
-
-def test_home_holds_no_origin_at_all():
-    inside = [str(o) for o in origins() if any(o.overlaps(net) for net in home_net())]
-
-    assert not inside, (
-        f"origins {inside} are in HOME_NET, so the estate sensor takes the attacker "
-        f"for the inside network")
+    assert inside and len(outside) > len(origin_lans)
+    assert [net for net in inside if not any(net.subnet_of(one) for one in home)] == []
+    assert [net for net in outside if any(net.overlaps(one) for one in home)] == []
