@@ -21404,3 +21404,14 @@ round replays the recorded requests, never the capture.
 **Left as it is: `bin/cloud up` makes a new range key when `keys.range` is missing and no VM is there to ask,** although the
 keys archive holds the old one. It takes a machine without the key file, and the ranges built after it get the new
 key.
+
+## 2026-12-23 — CI runs the unit tests on Ubuntu 24.04, the release of the range VMs
+
+The first CI run after the test cut failed three tests of the WAF's reload wrapper, which now run the script itself.
+`ubuntu-latest` had become 26.04, whose `timeout` (uutils coreutils 0.10.0) leaves a program that ignores SIGTERM running,
+where 24.04's (GNU 9.4) ends it: the same `trap "" TERM; timeout 2 cat <fifo>` took 9 s in the one, until its `-k`, and 2 s
+in the other. The wrapper ignores SIGTERM on purpose and runs on 24.04, so the runner is pinned to the range's release and
+the wrapper stays. A role image moved to 26.04 has to pass these tests on 26.04 first.
+
+The test of the store's PostgreSQL left an anonymous Docker volume at every run; 299 of them held 27 GB of the development
+VM's disk. It removes its container with `-v` now.

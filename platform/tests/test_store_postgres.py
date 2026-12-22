@@ -48,7 +48,7 @@ def store():
         port = docker("port", name, "5432/tcp").stdout.split()[0].rsplit(":", 1)[1]
         yield name, port
     finally:
-        docker("rm", "-f", name, check=False)
+        docker("rm", "-f", "-v", name, check=False)
 
 
 def psql(name, sql, database="cr"):
