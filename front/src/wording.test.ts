@@ -41,6 +41,7 @@ describe("one name for each thing", () => {
     ["탈취 데이터", /loot/i],
     ["탈취됨", /목표를 (얻|잃)|목표가 넘어|넘어간 목표|얻은 목표/],
     ["삭제", /빼기/],
+    ["range", /레인지|슬롯|스택/],
     ["signature", /디브리핑|워드프레스|페이로드|프로브|와프|트래버설|콜레이션|브루트포스|레이트 ?리밋|시그니처/],
   ])("%s, in the console or an example wargame, and never %s", (kept, dropped) => {
     expect(STRINGS.some(([, text]) => text.includes(kept)) || EXAMPLES.includes(kept)).toBe(true);
@@ -52,6 +53,7 @@ describe("one name for each thing", () => {
     ["staff.round.bot_step.attack", "공격 Agent 난이도"], ["staff.round.bot_step.defence", "방어 Agent 난이도"], ["lobby.player.bot", "Agent"], ["lobby.bot_name", "Agent 이름"],
     ["origins.spent", "차단된 IP"], ["objective.lost", "탈취됨"], ["result.achieved", "탈취"], ["end_reason.all_objectives_lost", "목표 모두 탈취됨"], ["objective.lost_by_penalty", "방어 실패로 잃음"],
     ["bot_run.finished", t("phase.ended")], ["result.next_round", "다시하기"], ["staff.delete", "삭제"], ["staff.remove", "삭제"], ["staff.round.title", "라운드 설정"],
+    ["home.my_players", "내 range와 라운드"], ["staff.wargame.check", "실행"],
   ])("%s reads %s", (key, text) => {
     expect(t(key)).toBe(text);
   });
