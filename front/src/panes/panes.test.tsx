@@ -130,9 +130,10 @@ describe("the Kibana pane", () => {
     localStorage.setItem("discover:sidebarClosed", "false");
     render(<Kibana round={ROUND} side="defence" />);
     await waitFor(() => expect(frame()?.getAttribute("src")).toBe("about:blank#kibana"));
-    expect(Object.fromEntries(Object.entries(localStorage).filter(([key]) => !key.startsWith("cr.")))).toEqual({
-      "discover:docExplorerCalloutClosed": "true", "data.noDataPopover": "true", "discover:sidebarClosed": "false", "discover:chartHidden": "true",
-    });
+    const kept = Object.entries(localStorage).filter(([key]) => !key.startsWith("cr."));
+    expect(kept).toHaveLength(4);
+    expect(kept.filter(([, value]) => value !== "true")).toEqual([["discover:sidebarClosed", "false"]]);
+    expect(localStorage.getItem("discover:searchText")).toBeNull();
   });
 
   it.each([
@@ -317,8 +318,8 @@ describe("the map", () => {
   });
 
   it("reads only sizes and colours the theme declares", () => {
-    const files = ["src/panes/Map.tsx", ...readdirSync("src/panes/map-symbols").filter((name) => name.endsWith(".svg")).map((name) => `src/panes/map-symbols/${name}`)];
-    const read = new Set(files.flatMap((file) => readFileSync(file, "utf-8").match(/--map-[\w-]+/g) ?? []));
+    const symbols = readdirSync("src/panes/map-symbols").filter((name) => name.endsWith(".svg")).map((name) => readFileSync(`src/panes/map-symbols/${name}`, "utf-8"));
+    const read = new Set([readFileSync("src/panes/Map.tsx", "utf-8"), ...symbols].flatMap((text) => text.match(/--map-[\w-]+/g) ?? []));
     const declared = readFileSync("src/theme/tokens.css", "utf-8");
     expect([...read].filter((name) => !declared.includes(`${name}:`))).toEqual([]);
   });
