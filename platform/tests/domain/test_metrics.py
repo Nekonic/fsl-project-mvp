@@ -118,7 +118,7 @@ def sent(key, start, ended, path="/", marker="run", ip=A):
                  id="by the address and the marker"),
     pytest.param([sent("marked", 0, 1, "/a"), sent("unmarked", 0, 1, "/b", marker=None)], [alert("1", "run", uri="/b")], {},
                  id="a marked request's alert never to an unmarked one"),
-    pytest.param([sent("late", 60, 61), sent("early", 0, 1)],
+    pytest.param([sent("late", 60, 61), sent("later", 70, 71), sent("early", 0, 1)],
                  [alert("1", "run", uri="", engine="ids"), alert("2", "run", start=60, uri="", engine="ids")], {"1": "early", "2": "late"}, id="an alert that names no path, by its time, in whatever order the requests come"),
     pytest.param([sent("older", 0, 1), sent("long ago", 5, 6), sent("read", 0, 1, "/b", None), sent("unknown", 0, 1, None, None)],
                  [alert("1", "run", start=60), alert("2", None, start=60, uri="/b"), alert("3", None, start=60, uri="/c")],

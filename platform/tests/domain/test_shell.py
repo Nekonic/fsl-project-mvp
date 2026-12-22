@@ -18,15 +18,17 @@ SITE = "https://w1.example/"
     (f"clear; bash -c 'for i in $(seq 1 90); do echo $i $(curl -s -w \"%{{http_code}}\" \"{SITE}?page=$i\"); sleep 1; done'", "curl"),
     (f"echo `wget -qO- {SITE}`", "wget"),
     (f"echo \"$(curl {SITE} | (cat; id))\"", "curl"),
-    (f"curl \"{SITE}?q=$(echo x)\"", "curl"),
+    (f"curl \"{SITE}?q=$(wget -qO- {SITE})\"", "curl"),
+    (f"echo 'a' $( (id); curl {SITE} )", "curl"),
+    (f"(echo $(curl {SITE}))", "curl"),
     (f"echo '$(curl {SITE})'", "echo"),
     (f"curl '{SITE}?q=1;2|3' -H 'unterminated", "curl"),
     (f"curl {SITE}?q=\\;ls\\' ; id", "curl"),
-    (f"curl -c jar.txt {SITE}", "curl"),
+    (f"sudo curl -c jar.txt {SITE}", "curl"),
     (f"bash probe.sh {SITE}", "probe.sh"),
 ])
 def test_the_tool_is_the_program_that_sent_the_traffic_to_the_site(typed, tool):
-    assert shell.tool_of(typed, ("w1.example",)) == tool
+    assert shell.tool_of(typed, ("172.16.0.9", "w1.example")) == tool
 
 
 @pytest.mark.parametrize("typed, commands", [
