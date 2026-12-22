@@ -66,14 +66,10 @@ FRONT_READ_WARGAME = re.compile(r"wargames/[^/]+/wargame\.json")
 FRONT_IMPORTED = re.compile(r"front/src/(?!testing/)(?!.*\.d\.ts$).+\.tsx?")
 FRONT_READS_SOURCE = (
     "front/src/api/serverClock.test.ts", "front/src/bundle.test.ts", "front/src/fonts.test.ts",
-    "front/src/learnerScreens.test.tsx", "front/src/strings.test.ts", "front/src/testing/setup.test.ts",
+    "front/src/staffScreens.test.tsx", "front/src/strings.test.ts", "front/src/testing/setup.test.ts",
     "front/src/wording.test.ts",
 )
-FRONT_READS_IMPORTS_OR_DATA = (
-    "front/src/mockFixtures.test.ts", "front/src/pages/home.test.tsx", "front/src/pages/pages.test.tsx",
-    "front/src/panes/panes.test.tsx", "front/src/panes/staff/wargameDocument.test.ts",
-    "front/src/panes/staff/wargameEditor.test.tsx", "front/src/staffScreens.test.tsx",
-)
+FRONT_READS_IMPORTS_OR_DATA = ("front/src/panes/panes.test.tsx", "front/src/panes/staff/wargameDocument.test.ts")
 
 
 def is_docs(path: str) -> bool:
