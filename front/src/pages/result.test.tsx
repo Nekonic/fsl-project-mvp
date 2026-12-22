@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/preact";
+import { act, fireEvent, render, screen } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
 import { App, SIGNED_IN_KEY } from "../App";
 import { score } from "../../mock/fixtures/result";
@@ -111,6 +111,7 @@ describe("the result page", () => {
   });
 
   it("counts down to the judge by the server's clock", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     const ahead = Date.now() + 3_600_000;
     const dated = (body: unknown) => {
       const answer = json(body);
@@ -121,9 +122,13 @@ describe("the result page", () => {
       [`GET /api/rounds/${ROUND}/`]: () => dated(round({ judge_at: new Date(ahead + 40_000).toISOString() })),
       [`GET /api/rounds/${ROUND}/score/`]: () => dated(pending),
     });
-    const left = t("score.judge_in", { seconds: "(\\d+)" });
-    const said = await screen.findByText(new RegExp(left));
-    expect(Math.abs(40 - Number(new RegExp(left).exec(said.textContent!)![1]))).toBeLessThan(3);
+    const line = new RegExp(t("score.judge_in", { seconds: "(\\d+)" }));
+    const left = () => Number(line.exec(screen.getByText(line).textContent!)![1]);
+    await screen.findByText(line);
+    const first = left();
+    expect(Math.abs(40 - first)).toBeLessThan(3);
+    act(() => { vi.advanceTimersByTime(5_000); });
+    expect(left()).toBe(first - 5);
   });
 
   it("gives no marks to a round that ended because its Agent failed, and says so", async () => {

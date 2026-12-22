@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { score } from "../../mock/fixtures/result";
@@ -60,7 +60,7 @@ describe("the IP pane", () => {
     expect(await screen.findByText("2 / 3")).toBeTruthy();
     expect(screen.queryByText(t("origins.current_spent"))).toBeNull();
     Object.assign(served.state, {
-      origins: [{ ...RU, spent_at: "2026-01-01T00:02:00Z", spent_by: "limit_req" }, BR, US],
+      origins: [US, { ...RU, spent_at: "2026-01-01T00:02:00Z", spent_by: "limit_req" }, BR],
       remaining: wearing(RU, { left: 1, origin_spent: true }),
     });
     sendToRound(ROUND, { id: 1, kind: "origin.spent" });
@@ -102,7 +102,11 @@ describe("the defence terminal", () => {
   });
 
   it("counts one wait for a shell, also when its pane is opened again, and holds the keys until the shell is there", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    const looked = async (ms: number) => {
+      await settled();
+      act(() => { vi.advanceTimersByTime(ms); });
+    };
     const first = render(<ShellFrame src="about:blank#kali" title="kali" />);
     expect(screen.getByRole("status").textContent).toBe(t("terminal.connecting", { seconds: 0 }));
     const page = () => document.querySelector("iframe")!.contentDocument!;
@@ -111,14 +115,18 @@ describe("the defence terminal", () => {
       page().body.dispatchEvent(key);
       return key.defaultPrevented;
     };
-    await waitFor(() => expect(held()).toBe(true));
+    await looked(1_000);
+    expect(held()).toBe(true);
     first.unmount();
-    vi.setSystemTime(Date.now() + 3_000);
+    vi.setSystemTime(Date.now() + 2_000);
     render(<ShellFrame src="about:blank#kali" title="kali" />);
     expect(screen.getByRole("status").textContent).toBe(t("terminal.connecting", { seconds: 3 }));
-    await waitFor(() => expect(held()).toBe(true));
+    await looked(1_000);
+    expect(screen.getByRole("status").textContent).toBe(t("terminal.connecting", { seconds: 4 }));
+    expect(held()).toBe(true);
     page().body.innerHTML = '<div class="xterm"><div class="xterm-rows">kali@range:~$</div></div>';
-    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    await looked(1_000);
+    expect(screen.queryByRole("status")).toBeNull();
     expect(held()).toBe(false);
   });
 
@@ -183,12 +191,15 @@ describe("the Kibana pane", () => {
   });
 
   it("turns from Kibana to the judge's countdown when the round's end is told", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     const served = serveRound({ answers: SPACE });
     render(<Kibana round={ROUND} side="defence" />);
     await waitFor(() => expect(frame()).toBeTruthy());
     Object.assign(served.round, { ending: true, judge_at: secondsFromNow(30) });
     sendToRound(ROUND, { id: 1, kind: "round.ended" });
-    await waitFor(() => expect([countdown(30), countdown(29)]).toContain(line()));
+    await waitFor(() => expect(line()).toBe(countdown(30)));
+    act(() => { vi.advanceTimersByTime(1_000); });
+    expect(line()).toBe(countdown(29));
     expect(frame()).toBeNull();
   });
 

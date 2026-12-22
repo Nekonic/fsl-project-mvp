@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/preact";
+import { act, fireEvent, render, screen } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
 import { HEARTBEAT_EVERY_MS } from "../api/follow";
 import { t, tFor } from "../strings";
 import { allocationStream, sayOn, sendToRound } from "../testing/fakeEventSource";
+import { settled } from "../testing/page";
 import { human, secondsFromNow } from "../testing/round";
 import { json } from "../testing/serve";
 import { SignedIn } from "../testing/signedIn";
@@ -323,23 +324,26 @@ describe("the form that makes a round", () => {
   });
 
   it("counts the seconds from the press, and stays off until the range shows the round", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     const created = later<Response>();
     const { calls, shown, given } = openRange({ answers: { [CREATE]: () => created.answer } });
-    const creating = () => button(t("lobby.creating_elapsed", { seconds: 0 }));
+    const off = (seconds: number) => button(t("lobby.creating_elapsed", { seconds }))?.disabled;
     fireEvent.click(await createButton());
-    await vi.waitFor(() => expect(creating()?.disabled).toBe(true));
+    await settled();
+    expect(off(0)).toBe(true);
+    act(() => { vi.advanceTimersByTime(3_000); });
+    expect(off(3)).toBe(true);
     const reread = later<Response>();
     const reads = () => calls.filter((call) => call === "GET /api/allocations/70/").length;
     const before = reads();
     given["GET /api/allocations/70/"] = () => reread.answer;
     created.settle(json({ round: 82, players: [], bot_tokens: {} }, 201));
-    await vi.waitFor(() => expect(reads()).toBeGreaterThan(before));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(creating()?.disabled).toBe(true);
+    await settled();
+    expect(reads()).toBe(before + 1);
+    expect(off(3)).toBe(true);
     reread.settle(json({ ...shown, rounds: [round({ round: 82 })] }));
     expect(await screen.findByText("82")).toBeTruthy();
-    expect(creating()).toBeNull();
+    expect(off(3)).toBeUndefined();
   });
 
   it("says under the seat why the round was not made", async () => {
