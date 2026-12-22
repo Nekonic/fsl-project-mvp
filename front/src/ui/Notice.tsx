@@ -1,5 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { errorLines, type ErrorShape } from "../strings";
+import { Link } from "./Button";
 import { cx } from "./classes";
 
 export type NoticeTone = "plain" | "danger" | "warn" | "ok" | "info";
@@ -41,14 +42,21 @@ export function ErrorNotice({ error, inline, action }: ErrorNoticeProps) {
 }
 
 export interface ErrorListProps {
-  items: Array<{ path: string; text: string }>;
+  items: Array<{ path: string; text: string; href?: string }>;
 }
 
 export function ErrorList({ items }: ErrorListProps) {
   if (!items.length) return null;
   return (
     <ul class="error-list">
-      {items.map((item, index) => <li key={index}>{item.path && <><span class="error-path">{item.path}</span>{" "}</>}{item.text}</li>)}
+      {items.map((item, index) => (
+        <li key={index}>
+          {item.path && <>{item.href
+            ? <Link className="error-path" href={item.href} keepScroll>{item.path}</Link>
+            : <span class="error-path">{item.path}</span>}{" "}</>}
+          {item.text}
+        </li>
+      ))}
     </ul>
   );
 }

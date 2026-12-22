@@ -11,7 +11,7 @@ export function importRefusal(read: { parsed: unknown } | null): string | null {
   return null;
 }
 
-export function useProblemImport(onImported: (id: number) => void) {
+export function useProblemImport(onImported: (made: { id: number; wargame: string }) => void) {
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<ShownError[]>([]);
   const pick = async (file: File) => {
@@ -25,7 +25,7 @@ export function useProblemImport(onImported: (id: number) => void) {
         return;
       }
       const said = await api.post("/api/staff/problems/import/", { body: read.parsed as DocumentBody });
-      onImported(said.problem.id);
+      onImported(said.problem);
     } catch (failed) {
       setErrors(failed instanceof ApiError ? failed.errors : [{ path: "", code: "network" }]);
     } finally {
@@ -36,7 +36,7 @@ export function useProblemImport(onImported: (id: number) => void) {
 }
 
 export function ImportButton({ busy, onFile }: { busy: boolean; onFile: (file: File) => void }) {
-  return <FilePick label={t("staff.import")} busy={busy} onFile={onFile} />;
+  return <FilePick label={t("staff.import")} small busy={busy} onFile={onFile} />;
 }
 
 export function ImportErrors({ errors }: { errors: ShownError[] }) {

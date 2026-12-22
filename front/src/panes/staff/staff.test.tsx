@@ -2,10 +2,9 @@ import { cleanup, fireEvent, render } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { navigate } from "../../router";
 import { errorLine, t } from "../../strings";
-import { botStepLabel, built, draftOf, fieldName, minutesOf, secondsOf } from "./document";
+import { botStepLabel, built, draftOf, fieldName, leftByTests, minutesOf, secondsOf } from "./document";
 import { ProblemEditor } from "./ProblemEditor";
 import { importRefusal, ImportErrors } from "./ProblemImport";
-import { leftByAcceptance, leftByTests } from "./PostureList";
 
 function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -16,6 +15,9 @@ const STORED = {
   round: { posture: null, time_limit_s: 900, bot_steps: ["1"], missions: null },
   start_posture: null,
 };
+
+const LISTED = "/staff/wargames/w1?tab=problems";
+const OPENED = `${LISTED}&problem=12`;
 
 function editorServer() {
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
@@ -28,7 +30,7 @@ function editorServer() {
 }
 
 async function editor() {
-  const page = render(<ProblemEditor problemId={12} onSaved={() => undefined} onDeleted={() => undefined} />);
+  const page = render(<ProblemEditor wargameId="w1" problemId={12} onSaved={() => undefined} onDeleted={() => undefined} />);
   await vi.waitFor(() => expect(page.container.querySelector("input")).not.toBeNull());
   return page;
 }
@@ -326,43 +328,43 @@ describe("ProblemEditor", () => {
 
   it("asks before leaving with unsaved edits and stays when the user declines", async () => {
     editorServer();
-    history.replaceState(null, "", "/staff/problems/12");
+    history.replaceState(null, "", OPENED);
     const page = await editor();
     const asked = vi.fn(() => false);
     vi.stubGlobal("confirm", asked);
     navigate("/staff/users");
     expect(asked).not.toHaveBeenCalled();
-    history.replaceState(null, "", "/staff/problems/12");
+    history.replaceState(null, "", OPENED);
     fireEvent.input(page.getByDisplayValue("Placeholder round"), { target: { value: "Changed" } });
     await vi.waitFor(() => expect(page.container.textContent).toContain("Changed"));
     navigate("/staff/users");
     expect(asked).toHaveBeenCalledWith(t("staff.unsaved"));
-    expect(location.pathname).toBe("/staff/problems/12");
+    expect(location.pathname + location.search).toBe(OPENED);
   });
 
   it("asks before the browser back button leaves unsaved edits and stays when the user declines", async () => {
     editorServer();
-    history.replaceState(null, "", "/staff/problems");
-    navigate("/staff/problems/12");
+    history.replaceState(null, "", LISTED);
+    navigate(OPENED);
     const page = await editor();
     const asked = vi.fn(() => false);
     vi.stubGlobal("confirm", asked);
     fireEvent.input(page.getByDisplayValue("Placeholder round"), { target: { value: "Changed" } });
     await vi.waitFor(() => expect(page.container.textContent).toContain("Changed"));
-    history.replaceState(null, "", "/staff/problems");
+    history.replaceState(null, "", LISTED);
     window.dispatchEvent(new PopStateEvent("popstate"));
     expect(asked).toHaveBeenCalledWith(t("staff.unsaved"));
-    expect(location.pathname).toBe("/staff/problems/12");
+    expect(location.pathname + location.search).toBe(OPENED);
   });
 });
 
-describe("PostureList", () => {
-  it("sets apart the postures the acceptance driver leaves behind", () => {
-    expect(leftByAcceptance({ name: "posture for Acceptance block everything w1" })).toBe(true);
-    expect(leftByAcceptance({ name: "w1 default" })).toBe(false);
-    expect(leftByAcceptance({ name: "Cloud check w1 방어 설정" })).toBe(true);
-    expect(leftByAcceptance({ name: "Live w2 bare address 방어 설정" })).toBe(true);
-    expect(leftByAcceptance({ name: "봇 라운드 w1 방어 설정" })).toBe(true);
+describe("names tests leave behind", () => {
+  it("sets apart the settings and problems the acceptance driver leaves behind", () => {
+    expect(leftByTests("posture for Acceptance block everything w1")).toBe(true);
+    expect(leftByTests("w1 default")).toBe(false);
+    expect(leftByTests("Cloud check w1 방어 설정")).toBe(true);
+    expect(leftByTests("Live w2 bare address 방어 설정")).toBe(true);
+    expect(leftByTests("봇 라운드 w1 방어 설정")).toBe(true);
     expect(leftByTests("Acceptance pvp w1")).toBe(true);
     expect(leftByTests("게이트2 r10 새 문제 주소 점검")).toBe(true);
     expect(leftByTests("r15 URL 점검")).toBe(true);

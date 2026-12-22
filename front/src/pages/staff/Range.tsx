@@ -4,10 +4,10 @@ import { useResource } from "../../api/hooks";
 import { watchRange } from "../../api/watch";
 import { to } from "../../links";
 import type { PageProps } from "../../routes";
-import { AppPage } from "../../shell/AppPage";
+import { StaffPage } from "../../shell/StaffPage";
 import { rememberWargames, wargameName } from "../../wargame";
 import { errorText, t, tFor } from "../../strings";
-import { Badge, Button, Card, CardHead, ErrorNotice, Loading, PageBody, Row, Stack, Table, Text, type Column, type TextTone, ServerStates, OpRow } from "../../ui";
+import { Badge, Button, Card, CardHead, ErrorNotice, Loading, Row, Stack, Table, Text, type Column, type TextTone, ServerStates, OpRow } from "../../ui";
 
 type SlotLine = Schemas["SlotLine"];
 type SlotStanding = Schemas["SlotStanding"];
@@ -65,7 +65,7 @@ function SlotsCard({ slots, pool, poolReading }: {
   poolReading: boolean;
 }) {
   const columns: Column<SlotLine>[] = [
-    { key: "slot", label: t("lobby.slot"), kind: "key", cell: (slot) => t("slot.stack", { slot: slot.slot }) },
+    { key: "slot", label: t("lobby.slot"), kind: "mono", cell: (slot) => t("slot.stack", { slot: slot.slot }) },
     { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: (slot) => <WargameName id={slot.wargame} /> },
     {
       key: "state", label: t("col.state"),
@@ -202,16 +202,14 @@ export function Range(_props: PageProps) {
   rememberWargames(wargames.data);
   const bySlot = new Map((pool.data?.slots ?? []).map((standing) => [standing.slot, standing]));
   return (
-    <AppPage title={t("page.staff.range")} crumbs={[{ label: t("page.staff.range") }]}>
-      <PageBody>
-        <Stack>
-            {range.error ? <ErrorNotice error={range.error} /> : !range.data ? <Loading>{t("common.loading")}</Loading> : (
-              <SlotsCard slots={range.data.slots} pool={bySlot} poolReading={!pool.data && !pool.error} />
-            )}
-            {pool.error && <ErrorNotice error={pool.error} />}
-            <OperationsCard onRange={(slots) => range.setData({ slots })} onPool={() => { range.reload(); pool.reload(); }} />
-        </Stack>
-      </PageBody>
-    </AppPage>
+    <StaffPage section="nav.staff.range">
+      <Stack>
+        {range.error ? <ErrorNotice error={range.error} /> : !range.data ? <Loading>{t("common.loading")}</Loading> : (
+          <SlotsCard slots={range.data.slots} pool={bySlot} poolReading={!pool.data && !pool.error} />
+        )}
+        {pool.error && <ErrorNotice error={pool.error} />}
+        <OperationsCard onRange={(slots) => range.setData({ slots })} onPool={() => { range.reload(); pool.reload(); }} />
+      </Stack>
+    </StaffPage>
   );
 }

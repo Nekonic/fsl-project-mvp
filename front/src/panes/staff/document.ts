@@ -7,9 +7,7 @@ export type ProblemBody = Schemas["ProblemFieldsRequest"];
 export type SetupBody = Schemas["RoundSetupRequest"];
 export type InlinePosture = Schemas["InlinePostureRequest"];
 export type Posture = Schemas["Posture"];
-export type PostureBody = Schemas["PostureRequest"];
 export type ProblemSide = Schemas["ProblemSideEnum"];
-export type Wargame = Schemas["StaffWargameLine"];
 
 export const SIDES: ProblemSide[] = ["defence", "attack", "both"];
 
@@ -125,22 +123,10 @@ export function textUnder(errors: ShownError[], prefix: string): string | undefi
   return found.length ? found.map(errorLine).join(" ") : undefined;
 }
 
-export function grouped<Item>(items: Item[], wargameOf: (item: Item) => string, wargames: Wargame[]): Array<{ wargame: string; items: Item[] }> {
-  const order = wargames.map((wargame) => wargame.id);
-  const ids = [...new Set(items.map(wargameOf))].sort((one, two) => {
-    const first = order.indexOf(one);
-    const second = order.indexOf(two);
-    return (first < 0 ? order.length : first) - (second < 0 ? order.length : second) || one.localeCompare(two);
-  });
-  return ids.map((wargame) => ({ wargame, items: items.filter((item) => wargameOf(item) === wargame) }));
-}
+const LEFT_BY_TESTS = /^(posture for |Cloud check |Live |Acceptance |봇 라운드 |게이트2 r\d+ |r\d+ )/;
 
-export function filledFiles(files: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(files).filter(([, text]) => text.trim() !== ""));
-}
-
-export function ruleCount(rules: string): number {
-  return rules.split("\n").filter((line) => line.trim() && !line.trim().startsWith("#")).length;
+export function leftByTests(name: string): boolean {
+  return LEFT_BY_TESTS.test(name);
 }
 
 export function postureInline(posture: Posture): InlinePosture {

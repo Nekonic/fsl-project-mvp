@@ -7,10 +7,15 @@ export interface Place {
 }
 
 const listeners = new Set<() => void>();
-const leaveGuards = new Set<() => string | null>();
+const leaveGuards = new Set<(to: Place) => string | null>();
 
-function here(): Place {
-  return { path: location.pathname, search: new URLSearchParams(location.search), hash: location.hash.slice(1) };
+function placeAt(address: string): Place {
+  const url = new URL(address, location.href);
+  return { path: url.pathname, search: url.searchParams, hash: url.hash.slice(1) };
+}
+
+export function here(): Place {
+  return placeAt(location.href);
 }
 
 function address(): string {
@@ -18,16 +23,14 @@ function address(): string {
 }
 
 let shown = typeof window !== "undefined" ? address() : "";
-let shownPath = typeof window !== "undefined" ? location.pathname : "";
 
 function told(): void {
   shown = address();
-  shownPath = location.pathname;
   listeners.forEach((listener) => listener());
 }
 
 function wentBack(): void {
-  if (location.pathname !== shownPath && !mayLeave()) {
+  if (address() !== shown && !mayLeave(here())) {
     history.pushState(null, "", shown);
     return;
   }
@@ -40,22 +43,20 @@ export function forgetRouting(): void {
   listeners.clear();
   leaveGuards.clear();
   shown = address();
-  shownPath = location.pathname;
 }
 
-export function mayLeave(): boolean {
-  for (const guard of leaveGuards) {
-    const warning = guard();
-    if (warning && !window.confirm(warning)) return false;
-  }
-  return true;
+function mayLeave(to: Place): boolean {
+  const warnings = new Set([...leaveGuards].map((guard) => guard(to)));
+  return [...warnings].every((warning) => !warning || window.confirm(warning));
 }
 
-export function useLeaveGuard(warning: string | null): () => void {
+export function useLeaveGuard(warning: string | null, keptAt: (to: Place) => boolean): () => void {
   const held = useRef(warning);
   held.current = warning;
+  const kept = useRef(keptAt);
+  kept.current = keptAt;
   useEffect(() => {
-    const guard = () => held.current;
+    const guard = (to: Place) => (held.current && !kept.current(to) ? held.current : null);
     const unloading = (event: BeforeUnloadEvent) => {
       if (!held.current) return;
       event.preventDefault();
@@ -73,12 +74,12 @@ export function useLeaveGuard(warning: string | null): () => void {
   };
 }
 
-export function navigate(to: string, replace = false): void {
+export function navigate(to: string, replace = false, keepScroll = false): void {
   if (to === address()) return;
-  if (!mayLeave()) return;
+  if (!mayLeave(placeAt(to))) return;
   if (replace) history.replaceState(null, "", to);
   else history.pushState(null, "", to);
-  if (!to.includes("#") || to.split("#")[0] !== location.pathname) window.scrollTo(0, 0);
+  if (!keepScroll && (!to.includes("#") || to.split("#")[0] !== location.pathname)) window.scrollTo(0, 0);
   told();
 }
 
@@ -126,11 +127,11 @@ export function matched(pattern: string, path: string): Params | null {
   return params;
 }
 
-export function followLink(event: MouseEvent, href: string): void {
+export function followLink(event: MouseEvent, href: string, keepScroll = false): void {
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   if (!href.startsWith("/")) return;
   event.preventDefault();
-  navigate(href);
+  navigate(href, false, keepScroll);
 }
 
 export function usePaneShownAgain(pane: string, onShown: () => void): void {

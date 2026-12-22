@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
-import { cleanup, fireEvent, render } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { navigate } from "../../router";
 import { t } from "../../strings";
 import { ProblemEditor } from "./ProblemEditor";
 import { WargameEditor } from "./WargameEditor";
@@ -103,6 +104,10 @@ function addUnder(root: Element, title: string): HTMLButtonElement {
   return buttonsNamed(group, t("staff.wargame.request_add"))[0]!;
 }
 
+function panel(root: Element, tab: string): Element {
+  return root.querySelector(`.tab-panel[aria-label="${tab}"]`)!;
+}
+
 function labelled(root: Element, label: string): HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement {
   const field = [...root.querySelectorAll("label.field")].find((one) => one.querySelector(".field-label")?.textContent === label);
   const found = field?.querySelector("input, select, textarea");
@@ -139,16 +144,28 @@ describe("wargame editor", () => {
     expect(buttonsNamed(page.container, t("staff.wargame.check"))[0]!.disabled).toBe(true);
   });
 
-  it("shows the fields in the order of the approved picture", async () => {
+  it("holds each part of the wargame under its own tab, and shows only the tab in the address", async () => {
     serve();
-    const page = render(<WargameEditor wargameId="w1" onSaved={() => undefined} onChanged={() => undefined} onDeleted={() => undefined} />);
+    const page = render(<WargameEditor wargameId="w1" onSaved={() => undefined} onChanged={() => undefined} onDeleted={() => undefined}><p>problems here</p></WargameEditor>);
     await vi.waitFor(() => expect(page.container.textContent).toContain(W1.wargame.name));
-    const labels = [...page.container.querySelectorAll(".field-label, .editor-group > .label")].map((label) => label.textContent ?? "");
-    const order = ["staff.wargame.name", "staff.wargame.tech", "staff.wargame.about", "staff.wargame.image", "staff.wargame.port", "staff.wargame.site",
-      "staff.wargame.ids_rules", "staff.wargame.objectives", "staff.wargame.benign", "staff.wargame.attack", "staff.wargame.missions"] as const;
-    const places = order.map((key) => labels.indexOf(t(key)));
-    expect(places.every((place) => place >= 0)).toBe(true);
-    expect([...places].sort((one, two) => one - two)).toEqual(places);
+    expect([...page.container.querySelectorAll(".tab")].map((tab) => tab.textContent)).toEqual(["사이트", "목표", "요청", "IDS 룰", "미션", "점검", "문제"]);
+    const held = Object.fromEntries([...page.container.querySelectorAll(".tab-panel")].map((panel) => [panel.getAttribute("aria-label"),
+      [...panel.querySelectorAll(".field-label, .editor-group > .label")].map((label) => label.textContent ?? "").filter((label) => label !== t("staff.wargame.expect"))]));
+    expect(held["사이트"]).toEqual([t("staff.wargame.name"), t("staff.wargame.tech"), t("staff.wargame.about"), t("staff.wargame.image"), t("staff.wargame.port"), t("staff.wargame.site")]);
+    expect(held["목표"]).toEqual([]);
+    expect(held["요청"]).toEqual(expect.arrayContaining([t("staff.wargame.benign"), t("staff.wargame.attack")]));
+    expect(held["IDS 룰"]).toEqual([t("staff.wargame.ids_rules")]);
+    expect(held["미션"]).toEqual([t("staff.wargame.missions")]);
+    expect(buttonsNamed(panel(page.container, "점검"), t("staff.wargame.check"))).toHaveLength(1);
+    const shown = () => [...page.container.querySelectorAll(".tab-panel:not([hidden])")].map((one) => one.getAttribute("aria-label"));
+    expect(shown()).toEqual(["사이트"]);
+    act(() => navigate("/staff/wargames/w1?tab=missions"));
+    expect(shown()).toEqual(["미션"]);
+    expect(page.container.querySelector(".tab[aria-current]")!.textContent).toBe("미션");
+    expect(page.container.textContent).not.toContain("problems here");
+    act(() => navigate("/staff/wargames/w1?tab=problems"));
+    expect(shown()).toEqual([]);
+    expect(page.container.textContent).toContain("problems here");
   });
 
   it("opens an example with its stored document in every field", async () => {
@@ -200,6 +217,11 @@ describe("wargame editor", () => {
     fireEvent.click(buttonsNamed(row, t("staff.wargame.pick"))[0]!);
     expect((labelled(row, t("staff.wargame.expect")) as HTMLInputElement).value).toBe("SQLi attempt - URI");
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.range.ready")));
+    act(() => navigate("/staff/wargames/w1?tab=site"));
+    act(() => navigate("/staff/wargames/w1?tab=requests"));
+    expect(row.isConnected).toBe(true);
+    expect(row.textContent).toContain("SQL Injection Attack Detected via libinjection");
+    expect(sent.filter((one) => one.url === "/api/staff/wargames/w1/range/try/")).toHaveLength(1);
   }, 15000);
 
   it("groups the check's lines, opens only a group with a failure, names each row by its request title or objective, and marks only what failed", async () => {
@@ -475,7 +497,7 @@ describe("wargame editor", () => {
     fireEvent.click(buttonsNamed(page.container, t("staff.save"))[0]!);
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.save_errors_title")));
     expect(page.container.textContent).not.toContain("reset, check");
-    const objectives = [...page.container.querySelectorAll(".editor-group")].find((group) => group.querySelector(":scope > .label")?.textContent === t("staff.wargame.objectives"))!;
+    const objectives = panel(page.container, t("staff.wargame.tab.objectives"));
     expect([...objectives.querySelectorAll(".field-error")].map((note) => note.textContent)).toEqual([t("error.required")]);
     expect(page.container.querySelectorAll(".error-list li")).toHaveLength(1);
   });
@@ -533,7 +555,7 @@ describe("wargame editor", () => {
 describe("wargame list", () => {
   it("names each wargame by number and name with its latest version's check and the version that passed", async () => {
     serve();
-    const page = render(<WargameList current="w1" version={0} />);
+    const page = render(<WargameList at={{ wargame: "w1", tab: "site", problem: null }} version={0} actions={null} />);
     await vi.waitFor(() => expect(page.container.textContent).toContain("w1 First wargame"));
     const rows = [...page.container.querySelectorAll(".pick-row")].map((row) => row.textContent);
     expect(rows[0]).toBe(`w1 First wargame${t("staff.wargame.version", { number: 2 })} ${t("staff.wargame.check_state.failed")}${t("staff.wargame.passed_version", { number: 1 })}`);
@@ -541,25 +563,37 @@ describe("wargame list", () => {
   });
 });
 
-describe("problem editor wargames", () => {
-  it("says a wargame must pass its check before a problem can be made, instead of loading for good", async () => {
-    serve((method, url) => (url === "/api/staff/wargames/" ? json(LINES.map((line) => ({ ...line, passed_version: null }))) : undefined));
-    const page = render(<ProblemEditor problemId={null} onSaved={() => undefined} onDeleted={() => undefined} />);
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.problem.no_checked_wargame")));
-    expect(page.container.textContent).not.toContain(t("common.loading"));
-    expect([...page.container.querySelectorAll("a")].some((link) => link.getAttribute("href") === "/staff/wargames")).toBe(true);
+describe("the problem editor of a wargame", () => {
+  const PROBLEM = { problem: { id: 12, revision: 1, wargame: "w1", side: "defence", title: "Round", summary: "", body: "", published: false }, round: { posture: null, time_limit_s: 900, bot_steps: ["1"], missions: null }, start_posture: null };
+
+  it("makes a problem of the wargame it is opened under, with no wargame to pick, and shows the server's refusal when no version passed", async () => {
+    const sent = serve((method, url) => (method === "POST" && url === "/api/staff/problems/"
+      ? json({ errors: [{ path: "problem.wargame", code: "wargame_not_checked" }] }, 409) : undefined));
+    const page = render(<ProblemEditor wargameId="w2" problemId={null} onSaved={() => undefined} onDeleted={() => undefined} />);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.problem.new_title")));
+    expect([...page.container.querySelectorAll(".field-label")].map((label) => label.textContent)).not.toContain(t("col.wargame"));
+    expect(sent.some((one) => one.url.startsWith("/api/staff/wargames/"))).toBe(false);
+    fireEvent.input(labelled(page.container, t("staff.problem.title")), { target: { value: "New round" } });
+    fireEvent.click(buttonsNamed(page.container, t("staff.save"))[0]!);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("error.wargame_not_checked")));
+    expect((sent.find((one) => one.method === "POST" && one.url === "/api/staff/problems/")!.body as { problem: { wargame: string } }).problem.wargame).toBe("w2");
   });
 
-  it("offers only wargames a version of which passed its check, and plays a saved problem from its own range", async () => {
+  it("says a problem of another wargame is not there, so no save files it under the wrong one", async () => {
+    serve((_method, url) => (url.startsWith("/api/staff/problems/12/") ? json(PROBLEM) : undefined));
+    const page = render(<ProblemEditor wargameId="w2" problemId={12} onSaved={() => undefined} onDeleted={() => undefined} />);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("error.not_found")));
+    expect(buttonsNamed(page.container, t("staff.save"))).toHaveLength(0);
+  });
+
+  it("plays a saved problem from its own range", async () => {
     serve((method, url) => {
-      if (url.startsWith("/api/staff/problems/12/")) return json({ problem: { id: 12, revision: 1, wargame: "w1", side: "defence", title: "Round", summary: "", body: "", published: false }, round: { posture: null, time_limit_s: 900, bot_steps: ["1"], missions: null }, start_posture: null });
+      if (url.startsWith("/api/staff/problems/12/")) return json(PROBLEM);
       if (url === "/api/allocations/" && method === "POST") return json({ allocation: 77 }, 201);
       return undefined;
     });
-    const page = render(<ProblemEditor problemId={12} onSaved={() => undefined} onDeleted={() => undefined} />);
+    const page = render(<ProblemEditor wargameId="w1" problemId={12} onSaved={() => undefined} onDeleted={() => undefined} />);
     await vi.waitFor(() => expect(buttonsNamed(page.container, t("staff.problem.try_it"))).toHaveLength(1));
-    const options = [...labelled(page.container, t("col.wargame")).querySelectorAll("option")].map((option) => option.value);
-    expect(options).toEqual(["w1"]);
     fireEvent.click(buttonsNamed(page.container, t("staff.problem.try_it"))[0]!);
     await vi.waitFor(() => expect(location.pathname).toBe("/allocations/77"));
     expect(location.search).toBe("?problem=12");
@@ -567,7 +601,7 @@ describe("problem editor wargames", () => {
 
   it("plays from the open range of the problem's wargame instead of opening another", async () => {
     const sent = serve((method, url) => {
-      if (url.startsWith("/api/staff/problems/12/")) return json({ problem: { id: 12, revision: 1, wargame: "w1", side: "defence", title: "Round", summary: "", body: "", published: false }, round: { posture: null, time_limit_s: 900, bot_steps: ["1"], missions: null }, start_posture: null });
+      if (url.startsWith("/api/staff/problems/12/")) return json(PROBLEM);
       if (url === "/api/allocations/" && method === "GET") return json([
         { allocation: 65, wargame: "w2", slot: 1, ready: true, objective_fallen: false, opened: SAVED, expires_at: "2099-01-01T00:00:00Z", closed: null, closed_reason: "" },
         { allocation: 66, wargame: "w1", slot: 2, ready: false, objective_fallen: false, opened: SAVED, expires_at: "2099-01-01T00:00:00Z", closed: null, closed_reason: "" },
@@ -575,7 +609,7 @@ describe("problem editor wargames", () => {
       if (url === "/api/allocations/" && method === "POST") return json({ allocation: 77 }, 201);
       return undefined;
     });
-    const page = render(<ProblemEditor problemId={12} onSaved={() => undefined} onDeleted={() => undefined} />);
+    const page = render(<ProblemEditor wargameId="w1" problemId={12} onSaved={() => undefined} onDeleted={() => undefined} />);
     await vi.waitFor(() => expect(buttonsNamed(page.container, t("staff.problem.try_it"))).toHaveLength(1));
     fireEvent.click(buttonsNamed(page.container, t("staff.problem.try_it"))[0]!);
     await vi.waitFor(() => expect(location.pathname).toBe("/allocations/66"));

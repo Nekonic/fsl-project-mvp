@@ -1,16 +1,14 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { api, ApiError } from "../../api/client";
 import { useResource } from "../../api/hooks";
 import { to } from "../../links";
 import { t, type ShownError } from "../../strings";
-import { ErrorNotice, Loading, PickList } from "../../ui";
+import { Button, ErrorNotice, Loading, PickList, Stack } from "../../ui";
 import { readJsonFile } from "./document";
-import { checkStateWord, type WargameBody, type WargameLine } from "./wargameDocument";
-
-export interface WargameListProps {
-  current: string | null;
-  version: number;
-}
+import { problemItem, problemsOf } from "./ProblemList";
+import { checkStateWord, wargameNumber, type WargameBody, type WargameLine } from "./wargameDocument";
+import { NEW, type WargamePlace } from "./wargamePlace";
 
 export function wargameLineSub(line: Pick<WargameLine, "version" | "passed_version">): string[] {
   const version = line.version;
@@ -22,22 +20,43 @@ export function wargameLineSub(line: Pick<WargameLine, "version" | "passed_versi
   return [latest, passed].filter(Boolean);
 }
 
-export function WargameList({ current, version }: WargameListProps) {
+export interface WargameListProps {
+  at: WargamePlace;
+  version: number;
+  actions: ComponentChildren;
+}
+
+export function WargameList({ at, version, actions }: WargameListProps) {
   const listed = useResource("/api/staff/wargames/", {});
+  const problems = useResource("/api/staff/problems/", {});
   const { reload } = listed;
+  const { reload: reloadProblems } = problems;
   useEffect(() => {
-    if (version) reload();
-  }, [version, reload]);
-  if (listed.loading && !listed.data) return <Loading>{t("common.loading")}</Loading>;
+    if (!version) return;
+    reload();
+    reloadProblems();
+  }, [version, reload, reloadProblems]);
   if (listed.error) return <ErrorNotice error={listed.error} />;
-  const items = (listed.data ?? []).map((line) => ({
-    id: line.id,
-    title: `${line.id} ${line.name}`,
-    sub: wargameLineSub(line),
-    href: to.staffWargame(line.id),
-    current: line.id === current,
-  }));
-  return <PickList groups={[{ title: t("page.staff.wargames"), items }]} />;
+  if (!listed.data || (!problems.data && !problems.error)) return <Loading>{t("common.loading")}</Loading>;
+  const opened = at.tab === "problems" && typeof at.problem === "number" ? at.problem : null;
+  const wargames = [...listed.data].sort((one, two) => wargameNumber(one.id) - wargameNumber(two.id) || one.id.localeCompare(two.id));
+  return (
+    <Stack>
+      {problems.error && <ErrorNotice error={problems.error} />}
+      <PickList beside actions={actions} groups={wargames.map((line) => ({
+        head: {
+          id: line.id,
+          title: `${line.id} ${line.name}`,
+          sub: wargameLineSub(line),
+          href: to.staffWargame(line.id),
+          current: line.id === at.wargame && opened === null,
+        },
+        title: t("col.problem"),
+        action: <Button tone="link" small icon="plus" href={to.staffWargame(line.id, { tab: "problems", problem: NEW })}>{t("staff.problems.new")}</Button>,
+        items: problemsOf(problems.data ?? [], line.id, opened).map((problem) => problemItem(problem, opened)),
+      }))} />
+    </Stack>
+  );
 }
 
 export function wargameImportRefusal(read: { parsed: unknown } | null): string | null {

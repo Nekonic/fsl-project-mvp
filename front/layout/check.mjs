@@ -309,7 +309,7 @@ function checkPanelFindings(attackGroup) {
 async function staffCheckRun(browser, base, variant, shot) {
   const context = await contextFor(browser, base, variant, false);
   const page = await context.newPage();
-  await page.goto(`${base}/staff/wargames/w2`);
+  await page.goto(`${base}/staff/wargames/w2?tab=check`);
   const problems = [];
   await page.waitForSelector("details.check-group", { timeout: 10_000 }).catch(() => problems.push("staff check: no check group within 10 s"));
   await page.evaluate(() => { for (const group of document.querySelectorAll("details.check-group")) group.open = true; });

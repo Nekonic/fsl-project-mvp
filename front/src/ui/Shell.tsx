@@ -65,13 +65,31 @@ export function PageShell({ topnav, console, children }: PageShellProps) {
 
 export interface PageBodyProps {
   narrow?: boolean;
+  wide?: boolean;
   children: ComponentChildren;
 }
 
-export function PageBody({ narrow, children }: PageBodyProps) {
+export function PageBody({ narrow, wide, children }: PageBodyProps) {
   return (
-    <div class="page-wrap page-body">
+    <div class={cx("page-wrap page-body", wide && "is-wide")}>
       {narrow ? <section class="page-narrow">{children}</section> : children}
+    </div>
+  );
+}
+
+export interface SideMenuProps {
+  label: string;
+  links: Array<{ label: ComponentChildren; href: string; current: boolean }>;
+  children: ComponentChildren;
+}
+
+export function SideMenu({ label, links, children }: SideMenuProps) {
+  return (
+    <div class="side-menu-page">
+      <nav class="side-menu" aria-label={label}>
+        {links.map((link) => <Link key={link.href} href={link.href} current={link.current}>{link.label}</Link>)}
+      </nav>
+      <div class="side-menu-main">{children}</div>
     </div>
   );
 }

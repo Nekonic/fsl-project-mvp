@@ -342,10 +342,10 @@ const BUTTON_KEYS = [
   "range.op.fill", "range.op.empty", "range.op.leftovers", "range.op.fabric_build", "range.op.fabric_remove",
   "home.range_held.go", "records.open", "records.page_previous", "records.page_next", "result.next_round", "round.forfeit", "round.forfeit_confirm", "round.see_result",
   "signup.submit", "signup.to_login", "site.reload",
-  "staff.delete", "staff.delete_confirm", "staff.export", "staff.import", "staff.postures.new", "staff.posture.copy", "staff.problems.new",
+  "staff.delete", "staff.delete_confirm", "staff.export", "staff.import", "staff.problems.new",
   "staff.remove", "users.reset", "users.reset_confirm", "staff.save", "staff.ready.apply",
   "staff.wargames.new", "staff.wargame.objective_add", "staff.wargame.request_add", "staff.wargame.try", "staff.wargame.pick", "staff.wargame.check",
-  "staff.wargame.range_open", "staff.wargame.range_close", "staff.wargame.range_reopen", "staff.problem.try_it", "nav.staff.wargames",
+  "staff.wargame.range_open", "staff.wargame.range_close", "staff.wargame.range_reopen", "staff.problem.try_it",
   "terminal.retry", "terminal.switch.waf", "terminal.switch.ids",
   "users.approve", "users.disable", "users.disable_confirm", "users.enable", "users.reject", "users.reject_confirm", "users.delete", "users.delete_confirm", "users.unblock",
 ] as const;

@@ -1,33 +1,5 @@
-import { cleanup, render, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { forgetServerClock } from "../../api/serverClock";
-import { latestPerTitle } from "./ProblemList";
-import { forgetRounds } from "../../roundMemory";
-import { t } from "../../strings";
-import { Postures } from "../../pages/staff/Postures";
-import { PostureList } from "./PostureList";
-
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-  vi.useRealTimers();
-  forgetRounds();
-  forgetServerClock();
-  try {
-    localStorage.clear();
-  } catch {
-    return;
-  }
-  history.replaceState(null, "", "/");
-});
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-}
-
-async function settle(): Promise<void> {
-  for (let turn = 0; turn < 30; turn += 1) await Promise.resolve();
-}
+import { describe, expect, it } from "vitest";
+import { latestPerTitle, problemsOf } from "./ProblemList";
 
 describe("the staff problem list", () => {
   it("lists one problem per title: the published ones and the latest draft, never older drafts", () => {
@@ -39,27 +11,13 @@ describe("the staff problem list", () => {
     expect(latestPerTitle(problems, null).map((one) => one.id)).toEqual([43, 20, 36, 16]);
     expect(latestPerTitle(problems, 34).map((one) => one.id)).toEqual([43, 20, 34, 36, 16]);
   });
-});
 
-describe("the staff posture list", () => {
-  it("shows no title on the postures list, which the top menu and the breadcrumb already name", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => (String(input).includes("/events/") ? json({ events: [], next: 0 }) : json([]))));
-    render(<Postures params={{}} />);
-    await settle();
-    const titles = [...document.querySelectorAll("h1, h2")].map((node) => node.textContent);
-    expect(titles.filter((title) => title === t("page.staff.postures"))).toHaveLength(0);
-  });
-
-  it("shows an empty table without waiting for the wargame read when only test postures exist", async () => {
-    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes("/api/staff/wargames/")) return new Promise<Response>(() => undefined);
-      return Promise.resolve(json([{ id: 2, wargame: "w1", name: "posture for Acceptance w1", waf_files: {} }]));
-    }));
-    const list = render(<PostureList hrefOf={(id) => `/staff/postures/?id=${id}`} />);
-    await waitFor(() => expect(list.container.querySelector("thead")).not.toBeNull());
-    expect(list.container.querySelectorAll("tbody tr")).toHaveLength(0);
-    expect(list.container.textContent).not.toContain("posture for Acceptance w1");
-    expect(list.container.querySelector(".loading")).toBeNull();
+  it("lists one wargame's problems in the order they were made, without the ones tests left, except the one that is open", () => {
+    const problems = [
+      { id: 9, wargame: "w1", title: "Later", published: false }, { id: 4, wargame: "w1", title: "Earlier", published: true },
+      { id: 5, wargame: "w1", title: "Acceptance match w1", published: false }, { id: 6, wargame: "w2", title: "Other", published: true },
+    ];
+    expect(problemsOf(problems, "w1", null).map((one) => one.id)).toEqual([4, 9]);
+    expect(problemsOf(problems, "w1", 5).map((one) => one.id)).toEqual([4, 5, 9]);
   });
 });

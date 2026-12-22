@@ -71,7 +71,7 @@ export function ReadyRanges({ version, onChanged }: ReadyRangesProps) {
         meta={places ? <>{placesLine(places)}{places.kept_ready > 0 && <><br />{sizeLine(places)}</>}</> : undefined} />
       {listed.error && <ErrorNotice error={listed.error} />}
       {read.error && <ErrorNotice error={read.error} />}
-      <Table columns={columns} rows={listed.data ?? []} rowKey={(line) => line.id} />
+      <Table variant="grid" columns={columns} rows={listed.data ?? []} rowKey={(line) => line.id} />
     </Card>
   );
 }

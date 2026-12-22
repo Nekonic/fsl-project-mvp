@@ -19,6 +19,19 @@ function askQuery({ problem, matchup, step, attack, defence }: RoundAsk): string
   return text ? `?${text}` : "";
 }
 
+export interface WargameAsk {
+  tab?: string;
+  problem?: number | string | null;
+}
+
+function wargameQuery({ tab, problem }: WargameAsk): string {
+  const query = new URLSearchParams();
+  if (tab && tab !== "site") query.set("tab", tab);
+  if (problem) query.set("problem", String(problem));
+  const text = query.toString();
+  return text ? `?${text}` : "";
+}
+
 export const to = {
   home: () => "/",
   login: (next?: string) => (next && next !== "/" && !next.startsWith("/login") ? `/login?next=${encodeURIComponent(next)}` : "/login"),
@@ -30,11 +43,9 @@ export const to = {
   allocation: (allocation: number, ask: RoundAsk = {}) => `/allocations/${allocation}${askQuery(ask)}`,
   player: (round: number, side: Side) => `/rounds/${round}/${side}`,
   result: (round: number, side?: string) => `/rounds/${round}/result${side ? `?side=${side}` : ""}`,
-  staffProblems: () => "/staff/problems",
-  staffProblem: (id: number) => `/staff/problems/${id}`,
+  staff: () => "/staff",
   staffWargames: () => "/staff/wargames",
-  staffWargame: (id: string) => `/staff/wargames/${id}`,
-  staffPostures: () => "/staff/postures",
+  staffWargame: (id: string, ask: WargameAsk = {}) => `/staff/wargames/${id}${wargameQuery(ask)}`,
   staffUsers: () => "/staff/users",
   staffRange: () => "/staff/range",
 };

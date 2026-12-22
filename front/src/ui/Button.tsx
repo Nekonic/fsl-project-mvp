@@ -48,12 +48,13 @@ export interface LinkProps {
   href: string;
   className?: string;
   current?: boolean;
+  keepScroll?: boolean;
   children: ComponentChildren;
 }
 
-export function Link({ href, className, current, children }: LinkProps) {
+export function Link({ href, className, current, keepScroll, children }: LinkProps) {
   return (
-    <a href={href} class={className} aria-current={current ? "page" : undefined} onClick={(event) => followLink(event, href)}>
+    <a href={href} class={className} aria-current={current ? "page" : undefined} onClick={(event) => followLink(event, href, keepScroll)}>
       {children}
     </a>
   );

@@ -3,9 +3,9 @@ import type { Schemas } from "../../api/client";
 import { useResource, useRowAction, useSession } from "../../api/hooks";
 import { clock, count, day } from "../../format";
 import type { PageProps } from "../../routes";
-import { AppPage } from "../../shell/AppPage";
+import { StaffPage } from "../../shell/StaffPage";
 import { errorText, t, tFor, type StringKey } from "../../strings";
-import { Button, Card, ConfirmButton, CardHead, ErrorNotice, Loading, PageBody, Row, Stack, Table, Text, type Column, RowActions, IdentityCell } from "../../ui";
+import { Button, Card, ConfirmButton, CardHead, ErrorNotice, Loading, Row, Stack, Table, Text, type Column, RowActions, IdentityCell } from "../../ui";
 
 type Account = Schemas["Account"];
 type Block = Schemas["Block"];
@@ -177,15 +177,13 @@ export function Users(_props: PageProps) {
   const of = (standing: Standing) => (users.data ?? []).filter((account) => standingOf(account) === standing);
   const shown = SECTIONS.filter((section) => section.standing === "active" || of(section.standing).length > 0);
   return (
-    <AppPage title={t("page.staff.users")} crumbs={[{ label: t("page.staff.users") }]}>
-      <PageBody>
-        {users.error ? <ErrorNotice error={users.error} /> : !users.data ? <Loading>{t("common.loading")}</Loading> : (
-          <Stack>
-            {shown.map((section) => <AccountsCard key={section.standing} section={section} accounts={of(section.standing)} onChanged={changed} onRemoved={removed} />)}
-            <BlocksCard />
-          </Stack>
-        )}
-      </PageBody>
-    </AppPage>
+    <StaffPage section="nav.staff.users">
+      {users.error ? <ErrorNotice error={users.error} /> : !users.data ? <Loading>{t("common.loading")}</Loading> : (
+        <Stack>
+          {shown.map((section) => <AccountsCard key={section.standing} section={section} accounts={of(section.standing)} onChanged={changed} onRemoved={removed} />)}
+          <BlocksCard />
+        </Stack>
+      )}
+    </StaffPage>
   );
 }

@@ -219,7 +219,7 @@ function Marked() {
 }
 
 function Guarded() {
-  useLeaveGuard("leave");
+  useLeaveGuard("leave", () => false);
   return null;
 }
 

@@ -11,7 +11,7 @@ export { Table, type Column, type CellKind } from "./Table";
 export { Field, Input, TextArea, Select, Checkbox, Switch, Choices, Form, FormGrid, FormActions, type Option } from "./Field";
 export { Notice, ErrorNotice, ErrorList, type NoticeTone } from "./Notice";
 export { Text, Parts, Prose, Linked, Written, writtenBlocks, Label, Code, KeyValue, Loading, type TextTone } from "./Text";
-export { TopNav, PageShell, PageBody, type Crumb, type NavLink } from "./Shell";
+export { TopNav, PageShell, PageBody, SideMenu, type Crumb, type NavLink } from "./Shell";
 export {
   RoundBar, Rail, ConsoleLayout, KeptPane, Pane, PaneHeader, PaneSection, AsideCard, FrameEmpty,
   type RailItem, type RailGroup, type RoundFact, type SideMark,
@@ -20,8 +20,8 @@ export { SiteSplit, SideList, SiteBar, SiteAddress, SiteFrame, PaneColumn } from
 export { CodeEditor, type CodeEditorProps } from "./Editor";
 export { OpRow, ServerStates, IdentityCell, RowActions, FormErrorLines, MapFrame, type ServerState, type MapFrameProps } from "./Ops";
 export {
-  Split, EditorCard, EditorHead, EditorStrip, EditorSection, EditorBand, FieldNote, EditorGroup, Chips, PickList,
-  WithUnit, PublishRow, FilePick, EditorFoot, FilePane,
-  type PickItem, type PickGroup, type FileChoice,
+  Split, EditorCard, EditorHead, EditorStrip, EditorSection, Tabs, TabPanel, FieldNote, EditorGroup, Chips, PickList,
+  WithUnit, PublishRow, FilePick, FilePane,
+  type PickItem, type PickGroup, type TabItem, type FileChoice,
 } from "./EditorParts";
 export { pvpTileLook, roundTileLook, sideTileLook, phaseWordTone, type TileLook } from "./looks";

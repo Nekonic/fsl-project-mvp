@@ -1,6 +1,7 @@
 import type { Schemas } from "../../api/client";
 import { t, tFor, type StringKey } from "../../strings";
 import type { MissionStep } from "./MissionsEditor";
+import type { WargameTab } from "./wargamePlace";
 
 export type StoredWargame = Schemas["StoredWargame"];
 export type WargameLine = Schemas["StaffWargameLine"];
@@ -272,22 +273,30 @@ export function siteDomain(listed: Array<{ id: string; site?: string }>): string
   return named?.site ? named.site.slice(named.id.length + 1) : "";
 }
 
-const WARGAME_FIELDS: Array<[string, StringKey]> = [
-  ["wargame.name", "staff.wargame.name"],
-  ["wargame.lead", "staff.wargame.tech"],
-  ["wargame.about", "staff.wargame.about"],
-  ["document.image", "staff.wargame.image"],
-  ["document.port", "staff.wargame.port"],
-  ["document.ids_rules", "staff.wargame.ids_rules"],
-  ["document.judge_files", "staff.wargame.objectives"],
-  ["document.objectives", "staff.wargame.objectives"],
-  ["document.benign_requests", "staff.wargame.benign"],
-  ["document.attack_requests", "staff.wargame.attack"],
-  ["document.missions", "staff.wargame.missions"],
+const WARGAME_FIELDS: Array<[string, StringKey, WargameTab]> = [
+  ["wargame.name", "staff.wargame.name", "site"],
+  ["wargame.lead", "staff.wargame.tech", "site"],
+  ["wargame.about", "staff.wargame.about", "site"],
+  ["document.image", "staff.wargame.image", "site"],
+  ["document.port", "staff.wargame.port", "site"],
+  ["document.ids_rules", "staff.wargame.ids_rules", "ids"],
+  ["document.judge_files", "staff.wargame.objectives", "objectives"],
+  ["document.objectives", "staff.wargame.objectives", "objectives"],
+  ["document.benign_requests", "staff.wargame.benign", "requests"],
+  ["document.attack_requests", "staff.wargame.attack", "requests"],
+  ["document.missions", "staff.wargame.missions", "missions"],
 ];
 
+function wargameField(path: string) {
+  return WARGAME_FIELDS.find(([prefix]) => path === prefix || path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}[`));
+}
+
+export function wargameFieldTab(path: string): WargameTab | undefined {
+  return wargameField(path)?.[2];
+}
+
 export function wargameFieldName(path: string): string {
-  const found = WARGAME_FIELDS.find(([prefix]) => path === prefix || path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}[`));
+  const found = wargameField(path);
   if (!found) return path ? `${t("staff.field.wargame")} / ${path}` : path;
   const [prefix, key] = found;
   const index = /^\[(\d+)\]/.exec(path.slice(prefix.length));

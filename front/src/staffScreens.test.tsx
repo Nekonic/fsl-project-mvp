@@ -2,7 +2,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import { cleanup, render } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionContext } from "./api/hooks";
-import { Postures } from "./pages/staff/Postures";
 import { Range } from "./pages/staff/Range";
 import { Users } from "./pages/staff/Users";
 import { ProblemEditor } from "./panes/staff/ProblemEditor";
@@ -208,7 +207,7 @@ describe("staff screens as rendered", () => {
         if (url === "/api/staff/wargames/w2/range/") return json({ errors: [{ path: "range", code: "not_found" }] }, 404);
         return json([]);
       }));
-      const list = render(<WargameList current="w2" version={0} />);
+      const list = render(<WargameList at={{ wargame: "w2", tab: "site", problem: null }} version={0} actions={null} />);
       await vi.waitFor(() => expect(list.container.textContent).toContain("w2"));
       const listWords = [...list.container.querySelectorAll("li, a")].map((one) => one.textContent ?? "").join(" ");
       cleanup();
@@ -229,23 +228,8 @@ describe("staff screens as rendered", () => {
       if (url.startsWith("/api/bot-steps/")) return json([{ id: "1" }, { id: "2" }]);
       return json([]);
     }));
-    const page = render(<ProblemEditor problemId={12} onSaved={() => undefined} onDeleted={() => undefined} />);
+    const page = render(<ProblemEditor wargameId="w2" problemId={12} onSaved={() => undefined} onDeleted={() => undefined} />);
     await vi.waitFor(() => expect(page.container.querySelector("input")).not.toBeNull());
-    expect(findings(page.container)).toEqual([]);
-  });
-
-  it("shows a posture with no slop and one primary button", async () => {
-    const files = ["/etc/crs/crs-setup.conf", "/etc/crs/rules/exclusion-rules-before-the-core-rule-set.conf", "/etc/defence/http.conf"];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/staff/wargames/") return json([{ ...LISTED[0], waf_files: files }]);
-      if (url === "/api/staff/postures/") return json([{ id: 1, wargame: "w2", name: "baseline", suricata_rules: "", waf_files: { [files[1]!]: "x\n" } }]);
-      if (url === "/api/staff/postures/1/") return json({ id: 1, revision: 1, wargame: "w2", name: "baseline", suricata_rules: "", waf_files: { [files[1]!]: "x\n" } });
-      return new Promise<Response>(() => undefined);
-    }));
-    history.replaceState(null, "", "/staff/postures?id=1");
-    const page = render(<Postures params={{}} />);
-    await vi.waitFor(() => expect(page.container.querySelectorAll(".file-choice")).toHaveLength(3));
     expect(findings(page.container)).toEqual([]);
   });
 

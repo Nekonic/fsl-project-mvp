@@ -33,13 +33,24 @@ const documents = new Map<number, Stored>([
   [8, wargameRound(8, "w2", "Second wargame")],
 ]);
 let nextProblem = 9;
-let nextPosture = 4;
 
 function listed() {
   return [...documents.values()].map((doc) => ({
     id: doc.problem.id, wargame: doc.problem.wargame, side: doc.problem.side,
     title: doc.problem.title, published: doc.problem.published, revision: doc.problem.revision, updated: doc.problem.updated,
   }));
+}
+
+const LEFT_BY_TESTS = 32;
+
+function manyListed() {
+  const kept = [
+    { wargame: "w1", title: "게시판 정렬 SQL 인젝션 방어", published: true }, { wargame: "w1", title: "게시판 계정 탈취 공격", published: false },
+    { wargame: "w1", title: "게시판 1:1", published: true }, { wargame: "w2", title: "회원가입 플러그인 권한 상승 방어", published: true },
+    { wargame: "w2", title: "기업 사이트 1:1", published: true }, { wargame: "w2", title: "기업 사이트 변조 공격", published: false },
+  ];
+  const left = Array.from({ length: LEFT_BY_TESTS }, (_, index) => ({ wargame: index % 2 ? "w1" : "w2", title: `Acceptance match ${index + 1}`, published: false }));
+  return [...left, ...kept].map((one, index) => ({ ...one, id: index + 1, side: "defence" as const, revision: 1, updated: UPDATED }));
 }
 
 function found(id: string | undefined): Stored {
@@ -58,7 +69,12 @@ function stored(id: number, body: DocumentBody, revision: number): Stored {
 
 export const fixtures = [
   reply("get", "/api/staff/problems/", () => listed()),
+  reply("get", "/api/staff/problems/", () => manyListed(), { variant: "problems-left-by-tests" }),
   reply("get", "/api/staff/problems/{problem_id}/", (asked) => found(asked.params.problem_id)),
+  reply("get", "/api/staff/problems/{problem_id}/", (asked) => {
+    const line = manyListed().find((one) => one.id === Number(asked.params.problem_id));
+    return line ? wargameRound(line.id, line.wargame, line.title) : found(asked.params.problem_id);
+  }, { variant: "problems-left-by-tests" }),
   reply("post", "/api/staff/problems/", (asked) => stored(nextProblem++, asked.body as DocumentBody, 1), { status: 201 }),
   reply("put", "/api/staff/problems/{problem_id}/", (asked) => {
     const was = found(asked.params.problem_id);
@@ -75,20 +91,4 @@ export const fixtures = [
   }),
   reply("post", "/api/staff/problems/import/", (asked) => stored(nextProblem++, asked.body as DocumentBody, 1), { status: 201 }),
   reply("get", "/api/staff/postures/", () => postures),
-  reply("get", "/api/staff/postures/", [{ id: 9, wargame: "w1", name: "posture for Acceptance w1", suricata_rules: "", waf_files: {}, revision: 1 }], { variant: "postures-left-by-tests" }),
-  reply("get", "/api/staff/postures/{posture_id}/", (asked) => postures.find((posture) => posture.id === Number(asked.params.posture_id)) ?? (postures[0] as Posture)),
-  reply("post", "/api/staff/postures/", (asked) => {
-    const made: Posture = { id: nextPosture++, wargame: asked.body?.wargame ?? "w1", name: asked.body?.name ?? "", suricata_rules: asked.body?.suricata_rules ?? "", waf_files: asked.body?.waf_files ?? {}, revision: 1 };
-    postures.push(made);
-    return made;
-  }, { status: 201 }),
-  reply("put", "/api/staff/postures/{posture_id}/", (asked) => {
-    const index = postures.findIndex((posture) => posture.id === Number(asked.params.posture_id));
-    const was = postures[index] ?? (postures[0] as Posture);
-    const { base_revision: _base, ...body } = asked.body ?? { ...was, base_revision: was.revision };
-    const now: Posture = { ...was, ...body, id: was.id, revision: was.revision + 1 };
-    if (index >= 0) postures[index] = now;
-    return now;
-  }),
-  refuse("put", "/api/staff/postures/{posture_id}/", 400, [{ path: "name", code: "name_taken" }], { variant: "name-taken" }),
 ];

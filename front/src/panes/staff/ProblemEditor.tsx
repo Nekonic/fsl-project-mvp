@@ -3,14 +3,14 @@ import { api, ApiError, openAllocation } from "../../api/client";
 import { to } from "../../links";
 import { useAction, useResource } from "../../api/hooks";
 import { errorLine, errorText, t, tFor, type ShownError } from "../../strings";
-import { Button, Checkbox, ErrorList, ErrorNotice, Field, FieldNote, FormGrid, Input, Loading, Notice, Select, Stack, Switch, Text, TextArea, type Option, Chips, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, PublishRow, WithUnit } from "../../ui";
-import { rememberWargames, wargameName } from "../../wargame";
+import { Button, Checkbox, ErrorList, ErrorNotice, Field, FieldNote, FormGrid, Input, Loading, Select, Stack, Switch, Text, TextArea, type Option, Chips, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, PublishRow, WithUnit } from "../../ui";
 import { navigate, useLeaveGuard } from "../../router";
-import { leftByAcceptance } from "./PostureList";
 import { MissionsEditor } from "./MissionsEditor";
-import { blankDraft, botStepLabel, built, downloadJson, draftOf, fieldName, minutesOf, postureInline, seatsAttack, secondsOf, SIDES, textUnder, type Draft, type ProblemSide } from "./document";
+import { blankDraft, botStepLabel, built, downloadJson, draftOf, fieldName, leftByTests, minutesOf, postureInline, seatsAttack, secondsOf, SIDES, textUnder, type Draft, type ProblemSide } from "./document";
+import { NEW, wargamePlace } from "./wargamePlace";
 
 export interface ProblemEditorProps {
+  wargameId: string;
   problemId: number | null;
   onSaved: (id: number) => void;
   onDeleted: () => void;
@@ -19,12 +19,8 @@ export interface ProblemEditorProps {
 const SIDE_OPTIONS: Option[] = SIDES.map((side) => ({ value: side, label: side === "both" ? t("staff.problem.seat_both") : tFor("side", side) }));
 const HELD_APART = ["stale_revision", "in_use"];
 
-export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorProps) {
+export function ProblemEditor({ wargameId, problemId, onSaved, onDeleted }: ProblemEditorProps) {
   const stored = useResource("/api/staff/problems/{problem_id}/", problemId ? { params: { problem_id: problemId } } : null);
-  const wargameList = useResource("/api/staff/wargames/", {});
-  const listedWargames = wargameList.data ?? [];
-  rememberWargames(listedWargames);
-  const wargames = listedWargames.filter((wargame) => wargame.passed_version !== null);
   const postures = useResource("/api/staff/postures/", {});
   const steps = useResource("/api/bot-steps/", {});
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -52,19 +48,20 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
     setErrors(saveError.errors.filter((error) => !HELD_APART.includes(error.code)));
   }, [saveError]);
   useEffect(() => {
-    if (problemId !== null || draft !== null || !wargames.length || !steps.data) return;
-    const blank = blankDraft(wargames[0]?.id ?? "", steps.data.map((step) => step.id));
+    if (problemId !== null || draft !== null || !steps.data) return;
+    const blank = blankDraft(wargameId, steps.data.map((step) => step.id));
     setDraft(blank);
     setBaseline(JSON.stringify(blank));
-  }, [problemId, draft, wargames, steps.data]);
+  }, [problemId, draft, wargameId, steps.data]);
   const unsaved = draft !== null && baseline !== null && JSON.stringify(draft) !== baseline;
-  const release = useLeaveGuard(unsaved ? t("staff.unsaved") : null);
+  const release = useLeaveGuard(unsaved ? t("staff.unsaved") : null, (place) => {
+    const at = wargamePlace(place);
+    return at.wargame === wargameId && at.problem === (problemId ?? NEW);
+  });
 
   if (problemId !== null && stored.error) return <ErrorNotice error={stored.error} />;
-  if (problemId === null && wargameList.error) return <ErrorNotice error={wargameList.error} />;
-  if (problemId === null && wargameList.data && !wargames.length) {
-    return <Notice title={t("staff.problem.no_checked_wargame")} action={<Button small href={to.staffWargames()}>{t("nav.staff.wargames")}</Button>} />;
-  }
+  if (problemId === null && steps.error) return <ErrorNotice error={steps.error} />;
+  if (stored.data && stored.data.problem.wargame !== wargameId) return <ErrorNotice error={{ errors: [{ path: "", code: "not_found" }] }} />;
   if (!draft) return <Loading>{t("common.loading")}</Loading>;
 
   const revision = stored.data?.problem.revision;
@@ -142,10 +139,8 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
     }
   };
 
-  const wargameOptions: Option[] = wargames.map((wargame) => ({ value: wargame.id, label: wargameName(wargame.id) }));
-  if (!wargames.some((wargame) => wargame.id === draft.problem.wargame)) wargameOptions.push({ value: draft.problem.wargame, label: wargameName(draft.problem.wargame) });
   const ownPostures = (postures.data ?? []).filter((posture) => posture.wargame === draft.problem.wargame);
-  const postureOptions: Option[] = ownPostures.filter((posture) => !leftByAcceptance(posture)).map((posture) => ({ value: posture.name, label: posture.name }));
+  const postureOptions: Option[] = ownPostures.filter((posture) => !leftByTests(posture.name)).map((posture) => ({ value: posture.name, label: posture.name }));
   const startName = draft.round.posture ?? draft.start_posture?.name ?? "";
   const startOptions: Option[] = [{ value: "", label: t("staff.problem.posture_stock") }, ...postureOptions];
   if (startName && !postureOptions.some((option) => option.value === startName)) startOptions.push({ value: startName, label: startName });
@@ -206,9 +201,6 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
 
         <EditorSection ruled>
           <FormGrid>
-            <Field label={t("col.wargame")} error={textUnder(errors, "problem.wargame")}>
-              <Select value={draft.problem.wargame} options={wargameOptions} bad={bad("problem.wargame")} onValue={(wargame) => changeProblem({ wargame })} />
-            </Field>
             <EditorGroup label={t("staff.problem.side")}>
               <Chips value={draft.problem.side} options={SIDE_OPTIONS} label={t("staff.problem.side")}
                 onValue={(side) => changeProblem({ side: side as ProblemSide })} />

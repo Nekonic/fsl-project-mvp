@@ -5,10 +5,9 @@ import { SessionContext } from "../api/hooks";
 import { t } from "../strings";
 import { Access } from "./Access";
 import { Records } from "./Records";
-import { Postures } from "./staff/Postures";
-import { Problems } from "./staff/Problems";
 import { Range } from "./staff/Range";
 import { Users } from "./staff/Users";
+import { Wargames } from "./staff/Wargames";
 import type { PageProps } from "../routes";
 
 function json(body: unknown): Response {
@@ -25,8 +24,7 @@ afterEach(() => {
 
 const PAGES: Array<[string, ComponentType<PageProps>, string, string[]]> = [
   ["users", Users, "/staff/users", []],
-  ["problems", Problems, "/staff/problems", ["staff.import", "staff.problems.new"]],
-  ["postures", Postures, "/staff/postures", ["staff.postures.new"]],
+  ["wargames", Wargames, "/staff/wargames", ["staff.import", "staff.wargames.new"]],
   ["range", Range, "/staff/range", []],
   ["records", Records, "/records", []],
   ["access", Access, "/access", []],
@@ -49,7 +47,8 @@ describe("list pages carry no page title the top menu and the breadcrumb already
     );
     await vi.waitFor(() => expect(page.container.querySelector(".page-body, main")).toBeTruthy());
     expect(page.container.querySelectorAll("h1, .section-title-lg")).toHaveLength(0);
-    const first = page.container.querySelector(".section-head");
-    expect(first ? [...first.querySelectorAll(".section-actions > *")].map((node) => node.textContent).filter(Boolean) : []).toEqual(actions.map((key) => t(key as "staff.problems.new")));
+    if (actions.length) await vi.waitFor(() => expect(page.container.querySelector(".pick-actions")).toBeTruthy());
+    const first = page.container.querySelector(".pick-actions, .section-head .section-actions");
+    expect(first ? [...first.children].map((node) => node.textContent).filter(Boolean) : []).toEqual(actions.map((key) => t(key as "staff.problems.new")));
   });
 });

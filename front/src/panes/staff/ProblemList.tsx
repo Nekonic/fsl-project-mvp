@@ -1,47 +1,44 @@
+import type { ComponentChildren } from "preact";
 import { useEffect } from "preact/hooks";
-import { to } from "../../links";
+import type { Schemas } from "../../api/client";
 import { useResource } from "../../api/hooks";
-import { ErrorNotice, Loading, PickList } from "../../ui";
-import { rememberWargames, wargameName } from "../../wargame";
-import { grouped } from "./document";
+import { to } from "../../links";
+import { ErrorNotice, Loading, PickList, type PickItem } from "../../ui";
 import { t, tFor } from "../../strings";
-import { leftByTests } from "./PostureList";
+import { leftByTests } from "./document";
 
-export interface ProblemListProps {
-  current: number | null;
-  version: number;
-}
+type ProblemLine = Schemas["StaffProblem"];
+type TitledProblem = Pick<ProblemLine, "id" | "wargame" | "title" | "published">;
 
-type StaffProblemLine = { id: number; wargame: string; title: string; published: boolean };
-
-export function latestPerTitle<Problem extends StaffProblemLine>(problems: Problem[], current: number | null): Problem[] {
+export function latestPerTitle<Problem extends TitledProblem>(problems: Problem[], current: number | null): Problem[] {
   const sameTitle = (one: Problem, other: Problem) => one.wargame === other.wargame && one.title.trim() === other.title.trim();
   return problems.filter((problem) => problem.id === current || problem.published
     || !problems.some((other) => other !== problem && sameTitle(problem, other) && other.id > problem.id));
 }
 
-export function ProblemList({ current, version }: ProblemListProps) {
+export function problemsOf<Problem extends TitledProblem>(problems: Problem[], wargame: string, current: number | null): Problem[] {
+  const own = problems.filter((problem) => problem.wargame === wargame && (problem.id === current || !leftByTests(problem.title)));
+  return latestPerTitle(own, current).sort((one, two) => one.id - two.id);
+}
+
+export function problemItem(problem: ProblemLine, current: number | null): PickItem {
+  return {
+    id: problem.id,
+    title: problem.title,
+    state: problem.published ? undefined : { tone: "warn", text: t("staff.unpublished") },
+    href: to.staffWargame(problem.wargame, { tab: "problems", problem: problem.id }),
+    current: problem.id === current,
+  };
+}
+
+export function ProblemList({ wargameId, version, actions }: { wargameId: string; version: number; actions: ComponentChildren }) {
   const problems = useResource("/api/staff/problems/", {});
-  const wargames = useResource("/api/staff/wargames/", {});
-  rememberWargames(wargames.data);
-  const seen = problems.data ?? [];
   const { reload } = problems;
   useEffect(() => {
     if (version) reload();
   }, [version, reload]);
-  if ((problems.loading && !problems.data) || (wargames.loading && !wargames.data)) return <Loading>{t("common.loading")}</Loading>;
   if (problems.error) return <ErrorNotice error={problems.error} />;
-  const kept = latestPerTitle(seen.filter((problem) => problem.id === current || !leftByTests(problem.title)), current);
-  const groups = grouped(kept.slice().sort((one, two) => one.id - two.id), (problem) => problem.wargame, wargames.data ?? []).map((group) => ({
-    title: wargameName(group.wargame),
-    items: group.items.map((problem) => ({
-      id: problem.id,
-      title: problem.title,
-      sub: [tFor("side", problem.side)],
-      state: problem.published ? undefined : { tone: "warn" as const, text: t("staff.unpublished") },
-      href: to.staffProblem(problem.id),
-      current: problem.id === current,
-    })),
-  }));
-  return <PickList groups={groups} />;
+  if (!problems.data) return <Loading>{t("common.loading")}</Loading>;
+  const items = problemsOf(problems.data, wargameId, null).map((problem) => ({ ...problemItem(problem, null), sub: [tFor("side", problem.side)] }));
+  return <PickList actions={actions} groups={[{ items }]} />;
 }

@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useRef } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import { Button, Link } from "./Button";
 import type { Option } from "./Field";
 import { cx } from "./classes";
@@ -63,13 +63,28 @@ export function EditorSection({ ruled, children }: { ruled?: boolean; children: 
   return <div class={cx("editor-section", ruled && "is-ruled")}>{children}</div>;
 }
 
-export function EditorBand({ title, children }: { title: ComponentChildren; children?: ComponentChildren }) {
+export interface TabItem {
+  id: string;
+  label: ComponentChildren;
+  href: string;
+  note?: ComponentChildren;
+}
+
+export function Tabs({ items, value, label }: { items: TabItem[]; value: string; label: string }) {
   return (
-    <div class="editor-band">
-      <h3>{title}</h3>
-      {children}
-    </div>
+    <nav class="tabs" aria-label={label}>
+      {items.map((item) => (
+        <Link key={item.id} href={item.href} className="tab" current={item.id === value} keepScroll>
+          {item.label}
+          {item.note && <Text tone="danger" small>{item.note}</Text>}
+        </Link>
+      ))}
+    </nav>
   );
+}
+
+export function TabPanel({ shown, label, children }: { shown: boolean; label: string; children: ComponentChildren }) {
+  return <section class="editor-section tab-panel" aria-label={label} hidden={!shown}>{children}</section>;
 }
 
 export function FieldNote({ children }: { children?: ComponentChildren }) {
@@ -115,25 +130,43 @@ export interface PickItem {
 }
 
 export interface PickGroup {
-  title: ComponentChildren;
+  head?: PickItem;
+  title?: ComponentChildren;
+  action?: ComponentChildren;
   items: PickItem[];
 }
 
-export function PickList({ groups }: { groups: PickGroup[] }) {
+function PickRow({ item }: { item: PickItem }) {
   return (
-    <aside class="card editor-card">
+    <Link href={item.href} className="pick-row" current={item.current}>
+      <span class="pick-main">
+        <span class="pick-title">{item.title}</span>
+        {item.sub?.map((line, place) => <span key={place} class="pick-sub">{line}</span>)}
+      </span>
+      {item.state && <Text tone={item.state.tone}>{item.state.text}</Text>}
+    </Link>
+  );
+}
+
+export function PickList({ groups, actions, beside }: { groups: PickGroup[]; actions?: ComponentChildren; beside?: boolean }) {
+  const list = useRef<HTMLElement>(null);
+  const current = groups.flatMap((group) => [group.head, ...group.items]).find((item) => item?.current)?.href;
+  useEffect(() => {
+    const box = list.current;
+    const row = box?.querySelector<HTMLElement>("[aria-current]");
+    if (!box || !row) return;
+    const above = row.offsetTop < box.scrollTop;
+    const below = row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight;
+    if (above || below) box.scrollTop = row.offsetTop - box.clientHeight / 2;
+  }, [current]);
+  return (
+    <aside ref={list} class={cx("card editor-card", beside && "is-beside")}>
+      {actions && <div class="pick-actions">{actions}</div>}
       {groups.map((group, index) => (
-        <div key={index}>
-          <div class="list-group">{group.title}</div>
-          {group.items.map((item) => (
-            <Link key={item.id} href={item.href} className="pick-row" current={item.current}>
-              <span class="pick-main">
-                <span class="pick-title">{item.title}</span>
-                {item.sub?.map((line, place) => <span key={place} class="pick-sub">{line}</span>)}
-              </span>
-              {item.state && <Text tone={item.state.tone}>{item.state.text}</Text>}
-            </Link>
-          ))}
+        <div key={index} class="pick-group">
+          {group.head && <PickRow item={group.head} />}
+          {group.title && <div class="list-group"><span>{group.title}</span>{group.action}</div>}
+          {group.items.map((item) => <PickRow key={item.id} item={item} />)}
         </div>
       ))}
     </aside>
@@ -164,11 +197,12 @@ export function PublishRow({ ruled, children, end, note }: PublishRowProps) {
 export interface FilePickProps {
   label: ComponentChildren;
   busy?: boolean;
+  small?: boolean;
   accept?: string;
   onFile: (file: File) => void;
 }
 
-export function FilePick({ label, busy, accept = "application/json,.json", onFile }: FilePickProps) {
+export function FilePick({ label, busy, small, accept = "application/json,.json", onFile }: FilePickProps) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -178,17 +212,8 @@ export function FilePick({ label, busy, accept = "application/json,.json", onFil
           if (picked) onFile(picked);
           (event.currentTarget as HTMLInputElement).value = "";
         }} />
-      <Button busy={busy} onClick={() => input.current?.click()}>{label}</Button>
+      <Button small={small} busy={busy} onClick={() => input.current?.click()}>{label}</Button>
     </>
-  );
-}
-
-export function EditorFoot({ status, tone = "plain", children }: { status?: ComponentChildren; tone?: "plain" | "danger" | "ok"; children: ComponentChildren }) {
-  return (
-    <div class="editor-foot">
-      <span class={cx("editor-foot-status", tone !== "plain" && `is-${tone}`)} role={tone === "danger" ? "alert" : undefined}>{status}</span>
-      <div class="editor-actions">{children}</div>
-    </div>
   );
 }
 

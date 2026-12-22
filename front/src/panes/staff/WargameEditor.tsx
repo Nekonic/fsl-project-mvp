@@ -1,14 +1,16 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { api, ApiError } from "../../api/client";
 import { useAction, useResource } from "../../api/hooks";
 import { minutesSeconds } from "../../format";
 import { ELAPSED_TICK_MS, useSecondsWhile } from "../../elapsed";
 import { useServerNow } from "../../api/serverClock";
-import { useLeaveGuard } from "../../router";
+import { to } from "../../links";
+import { useLeaveGuard, usePlace } from "../../router";
 import { errorLine, errorText, t, tFor, type ShownError } from "../../strings";
 import {
-  Badge, Button, CodeEditor, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, ErrorList, ErrorNotice, Field, FieldNote,
-  FormGrid, Input, Loading, Select, Stack, Text, TextArea, type Option,
+  Badge, Button, CodeEditor, EditorCard, EditorGroup, EditorHead, EditorStrip, ErrorList, ErrorNotice, Field, FieldNote,
+  FormGrid, Input, Loading, Select, Stack, TabPanel, Tabs, Text, TextArea, type Option,
 } from "../../ui";
 import { CheckPanel } from "./CheckPanel";
 import { downloadJson, textUnder } from "./document";
@@ -16,8 +18,9 @@ import { MissionsEditor } from "./MissionsEditor";
 import { RequestList } from "./WargameRequests";
 import {
   blankObjective, blankWargame, builtWargame, JUDGE_PARAMETER, JUDGES, judgedAs, nextWargameId, siteDomain,
-  SITE_PORTS, wargameDraftOf, wargameFieldName, type Judge, type Objective, type TryRange, type WargameDocument, type WargameDraft,
+  SITE_PORTS, wargameDraftOf, wargameFieldName, wargameFieldTab, type Judge, type Objective, type TryRange, type WargameDocument, type WargameDraft,
 } from "./wargameDocument";
+import { NEW, WARGAME_TABS, wargamePlace, type WargameTab } from "./wargamePlace";
 import { buildFailed, rangeOpen, useWargameCheck, useWritingRange } from "./wargameRange";
 
 export interface WargameEditorProps {
@@ -25,6 +28,7 @@ export interface WargameEditorProps {
   onSaved: (id: string) => void;
   onChanged: () => void;
   onDeleted: () => void;
+  children?: ComponentChildren;
 }
 
 const HELD_APART = ["stale_revision"];
@@ -34,10 +38,11 @@ function shownOnScreen(error: ShownError): boolean {
   return !HELD_APART.includes(error.code) && error.path !== DERIVED && !error.path.startsWith(`${DERIVED}[`);
 }
 
-export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted }: WargameEditorProps) {
+export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted, children }: WargameEditorProps) {
   const stored = useResource("/api/staff/wargames/{wargame_id}/", wargameId ? { params: { wargame_id: wargameId } } : null);
   const listed = useResource("/api/staff/wargames/", { query: { include_deleted: true } });
   const images = useResource("/api/staff/images/", {});
+  const { tab, problem } = wargamePlace(usePlace());
   const [draft, setDraft] = useState<WargameDraft | null>(null);
   const [baseline, setBaseline] = useState<string | null>(null);
   const [loadedRevision, setLoadedRevision] = useState<number | null>(null);
@@ -73,10 +78,9 @@ export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted }: Warg
     setErrors(saveError.errors.filter(shownOnScreen));
   }, [saveError]);
   const unsaved = draft !== null && baseline !== null && JSON.stringify(draft) !== baseline;
-  const release = useLeaveGuard(unsaved ? t("staff.unsaved") : null);
+  const release = useLeaveGuard(unsaved ? t("staff.unsaved") : null, (place) => wargamePlace(place).wargame === (wargameId ?? NEW));
 
-  if (wargameId !== null && stored.error) return <ErrorNotice error={stored.error} />;
-  if (!draft) return <Loading>{t("common.loading")}</Loading>;
+  if (!draft) return stored.error ? <ErrorNotice error={stored.error} /> : <Loading>{t("common.loading")}</Loading>;
 
   const change = (patch: Partial<WargameDraft>) => {
     setDraft({ ...draft, ...patch });
@@ -141,26 +145,38 @@ export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted }: Warg
   const others = listed.data ?? [];
   const domain = siteDomain(others);
   const site = stored.data?.site ?? (domain ? `${nextWargameId(others)}.${domain}` : "");
-  const pathed = errors.map((error) => ({ path: wargameFieldName(error.path), text: errorLine(error) }));
+  const tabs = WARGAME_TABS.filter((one) => one !== "problems" || children);
+  const tabLabel = (one: WargameTab) => tFor("staff.wargame.tab", one);
+  const tabHref = (one: WargameTab) => to.staffWargame(wargameId ?? NEW, { tab: one, problem: one === "problems" && tab === "problems" ? null : problem });
+  const errorsIn = (one: WargameTab) => errors.filter((error) => wargameFieldTab(error.path) === one).length;
+  const pathed = errors.map((error) => {
+    const holds = wargameFieldTab(error.path);
+    return { path: wargameFieldName(error.path), text: errorLine(error), href: holds && tabHref(holds) };
+  });
+  const onProblems = tab === "problems";
   const canTry = wargameId !== null;
   const deleteText = deleteError?.has("in_use") ? t("staff.wargame.in_use") : deleteError ? errorText(deleteError) : undefined;
 
   return (
-    <Stack gap="lg">
+    <Stack>
       <EditorCard>
         <EditorHead
           title={draft.wargame.name ? `${wargameId ?? ""} ${draft.wargame.name}`.trim() : t("staff.wargame.new_title")}
           actions={<>
-            {wargameId && <Button onClick={() => void runExport()}>{t("staff.export")}</Button>}
-            {wargameId && (confirming
+            {wargameId && !onProblems && <Button onClick={() => void runExport()}>{t("staff.export")}</Button>}
+            {wargameId && !onProblems && (confirming
               ? <>
                 <Button tone="danger" busy={deleting} onClick={() => void runDelete()}>{t("staff.delete_confirm")}</Button>
                 <Button onClick={() => setConfirming(false)}>{t("common.cancel")}</Button>
               </>
               : <Button busy={deleting} onClick={() => setConfirming(true)}>{t("staff.delete")}</Button>)}
-            <Button tone="primary" busy={create.busy || update.busy} disabled={wargameId !== null && !unsaved} onClick={() => void runSave()}>{t("staff.save")}</Button>
+            {(!onProblems || unsaved) && <Button tone="primary" busy={create.busy || update.busy} disabled={wargameId !== null && !unsaved} onClick={() => void runSave()}>{t("staff.save")}</Button>}
           </>} />
 
+        {stored.error && (
+          <EditorStrip tone="danger" title={errorText(stored.error)}
+            action={<Button small onClick={() => stored.reload()}>{t("common.reload")}</Button>} />
+        )}
         {stale && (
           <EditorStrip tone="danger" title={t("staff.wargame.stale")}
             action={<Button small onClick={() => { update.reset(); setErrors([]); stored.reload(); }}>{t("common.reload")}</Button>}>
@@ -174,9 +190,13 @@ export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted }: Warg
             <ErrorList items={pathed} />
           </EditorStrip>
         )}
-        {saved && !unsaved && <EditorStrip tone="ok" title={t("staff.saved")} />}
+        {saved && !unsaved && !onProblems && <EditorStrip tone="ok" title={t("staff.saved")} />}
 
-        <EditorSection ruled>
+        <Tabs label={t("col.wargame")} value={tab} items={tabs.map((one) => ({
+          id: one, label: tabLabel(one), href: tabHref(one), note: errorsIn(one) ? t("staff.wargame.tab_errors", { count: errorsIn(one) }) : undefined,
+        }))} />
+
+        <TabPanel shown={tab === "site"} label={tabLabel("site")}>
           <FormGrid>
             <Field wide label={t("staff.wargame.name")} error={textUnder(errors, "wargame.name")}>
               <Input value={draft.wargame.name} bad={bad("wargame.name")} onValue={(name) => changeWargame({ name })} />
@@ -196,15 +216,10 @@ export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted }: Warg
             <EditorGroup label={t("staff.wargame.site")} wide>
               <Text mono>{site}</Text>
             </EditorGroup>
-            <EditorGroup label={t("staff.wargame.ids_rules")} wide>
-              <CodeEditor value={doc.ids_rules} label={t("staff.wargame.ids_rules")} bad={bad("document.ids_rules")}
-                onValue={(ids_rules) => changeDocument({ ids_rules })} />
-              <FieldNote>{textUnder(errors, "document.ids_rules")}</FieldNote>
-            </EditorGroup>
           </FormGrid>
-        </EditorSection>
+        </TabPanel>
 
-        <EditorSection ruled>
+        <TabPanel shown={tab === "objectives"} label={tabLabel("objectives")}>
           <ObjectivesEditor objectives={doc.objectives} errors={errors}
             onObjectives={(objectives) => {
               const kept = new Set(objectives.map((one) => one.key));
@@ -213,27 +228,37 @@ export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted }: Warg
                 attack_requests: doc.attack_requests.map((entry) => (entry.objectives ? { ...entry, objectives: entry.objectives.filter((key) => kept.has(key)) } : entry)),
               });
             }} />
-        </EditorSection>
+        </TabPanel>
 
-        <EditorSection ruled>
+        <TabPanel shown={tab === "requests"} label={tabLabel("requests")}>
           <WritingRangeLine wargameId={wargameId} writing={writing} />
           <RequestList kind="benign" document={doc} errors={errors} tries={writing.tries} trying={writing.trying} canTry={canTry}
             onEntries={(benign_requests) => changeDocument({ benign_requests })} onTry={(entry) => void writing.send("benign", entry)} />
           <RequestList kind="attack" document={doc} errors={errors} tries={writing.tries} trying={writing.trying} canTry={canTry}
             onEntries={(attack_requests) => changeDocument({ attack_requests })} onTry={(entry) => void writing.send("attack", entry)} />
-        </EditorSection>
+        </TabPanel>
 
-        <EditorSection ruled>
+        <TabPanel shown={tab === "ids"} label={tabLabel("ids")}>
+          <EditorGroup label={t("staff.wargame.ids_rules")}>
+            <CodeEditor minLines={12} value={doc.ids_rules} label={t("staff.wargame.ids_rules")} bad={bad("document.ids_rules")}
+              onValue={(ids_rules) => changeDocument({ ids_rules })} />
+            <FieldNote>{textUnder(errors, "document.ids_rules")}</FieldNote>
+          </EditorGroup>
+        </TabPanel>
+
+        <TabPanel shown={tab === "missions"} label={tabLabel("missions")}>
           <FormGrid>
             <MissionsEditor missions={doc.missions} errors={errors} label="staff.wargame.missions" at="document.missions"
               onMissions={(missions) => changeDocument({ missions })} />
           </FormGrid>
-        </EditorSection>
+        </TabPanel>
 
-        <EditorSection>
+        <TabPanel shown={tab === "check"} label={tabLabel("check")}>
+          {wargameId === null && <Text>{t("staff.wargame.save_first")}</Text>}
           <CheckPanel wargameId={wargameId} unsaved={unsaved} document={doc} checking={checking} />
-        </EditorSection>
+        </TabPanel>
       </EditorCard>
+      {children && (onProblems || problem !== null) && <div hidden={!onProblems}>{children}</div>}
     </Stack>
   );
 }
@@ -243,33 +268,31 @@ const JUDGE_OPTIONS: Option[] = JUDGES.map((judge) => ({ value: judge, label: tF
 function ObjectivesEditor({ objectives, errors, onObjectives }: { objectives: Objective[]; errors: ShownError[]; onObjectives: (objectives: Objective[]) => void }) {
   const set = (index: number, objective: Objective) => onObjectives(objectives.map((one, which) => (which === index ? objective : one)));
   return (
-    <EditorGroup label={t("staff.wargame.objectives")} wide>
-      <Stack gap="sm">
-        {objectives.map((objective, index) => {
-          const at = `document.objectives[${index}]`;
-          const parameter = JUDGE_PARAMETER[objective.judge];
-          const value = objective[parameter];
-          return (
-            <Stack key={objective.key} gap="sm">
-              <div class="line-grid">
-                <Input value={objective.name} aria-label={t("staff.wargame.objective_name")} placeholder={t("staff.wargame.objective_name")}
-                  bad={Boolean(textUnder(errors, `${at}.name`))} onValue={(name) => set(index, { ...objective, name })} />
-                <Select value={objective.judge} options={JUDGE_OPTIONS} label={t("staff.wargame.judge")}
-                  onValue={(judge) => set(index, judgedAs(objective, judge as Judge))} />
-                <ParameterInput key={parameter} objective={objective} value={value} bad={Boolean(textUnder(errors, `${at}.${parameter}`))}
-                  onObjective={(changed) => set(index, changed)} />
-                <Button small onClick={() => onObjectives(objectives.filter((_, which) => which !== index))}>{t("staff.remove")}</Button>
-              </div>
-              <FieldNote>{textUnder(errors, at)}</FieldNote>
-            </Stack>
-          );
-        })}
-        <span>
-          <Button small icon="plus" onClick={() => onObjectives([...objectives, blankObjective(objectives)])}>{t("staff.wargame.objective_add")}</Button>
-        </span>
-        <FieldNote>{textUnder(errors.filter((error) => error.path === "document.objectives"), "document.objectives")}</FieldNote>
-      </Stack>
-    </EditorGroup>
+    <Stack gap="sm">
+      {objectives.map((objective, index) => {
+        const at = `document.objectives[${index}]`;
+        const parameter = JUDGE_PARAMETER[objective.judge];
+        const value = objective[parameter];
+        return (
+          <Stack key={objective.key} gap="sm">
+            <div class="line-grid">
+              <Input value={objective.name} aria-label={t("staff.wargame.objective_name")} placeholder={t("staff.wargame.objective_name")}
+                bad={Boolean(textUnder(errors, `${at}.name`))} onValue={(name) => set(index, { ...objective, name })} />
+              <Select value={objective.judge} options={JUDGE_OPTIONS} label={t("staff.wargame.judge")}
+                onValue={(judge) => set(index, judgedAs(objective, judge as Judge))} />
+              <ParameterInput key={parameter} objective={objective} value={value} bad={Boolean(textUnder(errors, `${at}.${parameter}`))}
+                onObjective={(changed) => set(index, changed)} />
+              <Button small onClick={() => onObjectives(objectives.filter((_, which) => which !== index))}>{t("staff.remove")}</Button>
+            </div>
+            <FieldNote>{textUnder(errors, at)}</FieldNote>
+          </Stack>
+        );
+      })}
+      <span>
+        <Button small icon="plus" onClick={() => onObjectives([...objectives, blankObjective(objectives)])}>{t("staff.wargame.objective_add")}</Button>
+      </span>
+      <FieldNote>{textUnder(errors.filter((error) => error.path === "document.objectives"), "document.objectives")}</FieldNote>
+    </Stack>
   );
 }
 
