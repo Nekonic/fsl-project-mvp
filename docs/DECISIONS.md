@@ -21155,9 +21155,9 @@ research texts were not added: it offers each for a behavior seen, and neither w
 review read. Its slow-command reminder was not added either: Claude Code sent that text by itself on 2026-12-22. The
 effort level
 is the user's own setting (`high`) and was not changed; the page says a level does not mean the same amount of thinking
-as on 5.5 and to start from `medium` and compare. The user's settings also turn `ultracode` on, which tells the session
-to use a workflow for every substantive task; it pulls against doing small work in the session and is the user's to
-keep or turn off. The range's Agents keep the models of
+as on 5.5 and to start from `medium` and compare. The user's settings also turn `ultracode` on: a workflow
+for every substantive task, the session alone for conversation and trivial edits. That agrees with the rule above, the
+user chose it, and it stays on; what it costs or saves in tokens was not measured. The range's Agents keep the models of
 `platform/training/content/steps.yaml`, Opus 5.5 at step 3: that is the product's difficulty, not the harness.
 
 **Not measured.** No task was run before and after these edits to compare them.
