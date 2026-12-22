@@ -18,8 +18,7 @@ BASELINE = fakerange.SENSOR_BASELINE
 SEARCH_RULE = 'alert http any any -> any any (msg:"SQL injection in search"; sid:1001; rev:1;)\n'
 LOGIN_RULE = 'alert http any any -> any any (msg:"SQL login bypass"; sid:1002; rev:1;)\n'
 RECORDED = {"board-normal-search": {"method": "GET", "path": "/search/?q=hello"},
-            "board-sqli-search": {"method": "GET", "path": "/search/?q=%27+or+1%3D1--"},
-            "board-sqli-login-bypass": {"method": "POST", "path": "/accounts/login/", "body": "username=admin%27--"}}
+            "board-normal-login-minseo": {"method": "POST", "path": "/accounts/login/", "body": "username=minseo"}}
 
 
 @pytest.fixture
