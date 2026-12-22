@@ -4,7 +4,7 @@ import pytest
 
 from tests import examples
 from training.attack import cases as harness
-from training.attack.tools import ToolUnavailable, status
+from training.attack.tools import LONGEST_ARG, MOST_ARGS, ToolUnavailable, UnknownTool, free_argv, status
 
 BASE = "http://10.9.0.5"
 SITE = "https://w1.range.fsl.aps.or.kr"
@@ -95,6 +95,22 @@ def test_a_case_counts_as_sent_once_its_request_went_out_whether_or_not_an_answe
     assert not reached or "sent=%{size_request}" in launched[-1][launched[-1].index("-w") + 1]
 
 
+@pytest.mark.parametrize("tool, args, sent", [
+    ("curl", ["-s", SITE], ["curl", "-H", "X-Request-ID: m1", "-s", SITE]),
+    ("sqlmap", ["-u", SITE], ["sqlmap", "--headers=X-Request-ID: m1", "-u", SITE]),
+    ("nmap", ["-p", "80"], ["nmap", "-p", "80"]),
+    ("bash", ["-c", "id"], UnknownTool), ("curl", SITE, ValueError), ("curl", [SITE, 80], ValueError),
+    ("curl", ["a\x00b"], ValueError), ("curl", ["a" * (LONGEST_ARG + 1)], ValueError),
+    ("curl", ["-s"] * (MOST_ARGS + 1), ValueError),
+], ids=["curl", "sqlmap", "nmap", "not-offered", "a-string", "a-number", "a-null-byte", "too-long", "too-many"])
+def test_a_tool_an_attacker_runs_freely_is_one_the_box_offers_and_carries_the_marker_where_it_can(tool, args, sent):
+    if isinstance(sent, list):
+        assert free_argv(tool, args, "m1") == sent
+    else:
+        with pytest.raises(sent):
+            free_argv(tool, args, "m1")
+
+
 BENIGN_KEPT = {
     "w1": {
         "board-normal-search", "board-normal-search-with-apostrophe", "board-normal-post-list",
@@ -107,6 +123,7 @@ BENIGN_KEPT = {
         "corp-normal-search-careers", "corp-normal-registration-korean-name", "corp-normal-registration-strong-password",
     },
 }
+
 
 def test_every_example_wargame_keeps_its_benign_cases():
     assert sorted(BENIGN_KEPT) == list(examples.EXAMPLES), (

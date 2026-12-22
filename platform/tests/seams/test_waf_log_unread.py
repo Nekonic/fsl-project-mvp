@@ -17,7 +17,7 @@ WAF_LOG_NAMED = re.compile(r"\bnginx[_-](?:access|error)\b"
                            r"|/var/log/nginx/(?:access\.json|error\.log)")
 WAF_LOG_MODULES = {"nginx_access", "nginx_error"}
 START = datetime(2026, 12, 12, 5, 0, tzinfo=timezone.utc)
-ORIGIN, CUSTOMER = "5.188.10.10", "203.0.113.50"
+ORIGIN = "5.188.10.10"
 
 
 def platform_code() -> dict[str, str]:
