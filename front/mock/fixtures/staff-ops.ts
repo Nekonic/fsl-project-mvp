@@ -18,12 +18,12 @@ function accountWith(username: string | undefined, approved: boolean): Account {
   return { ...found, approved };
 }
 
-const HOSTS = ["kali", "waf", "infra", "target"];
+const HOSTS = ["cr-infra", "cr-kali", "cr-target", "cr-waf"];
 
 const STATE_OF_STATUS = { ACTIVE: "running", BUILD: "building" } as const;
 
 function standing(slot: number, wargame: string, status: keyof typeof STATE_OF_STATUS, failures: string[] = []): SlotStanding {
-  return { slot, wargame, servers: HOSTS.map((host) => ({ host, server: `cr-slot-${slot}-${host}`, status, state: STATE_OF_STATUS[status] })), blocked: [], failures };
+  return { slot, wargame, servers: HOSTS.map((host) => ({ host, server: `cr-slot-${slot}-${host.slice("cr-".length)}`, status, state: STATE_OF_STATUS[status] })), blocked: [], failures };
 }
 
 const slots = [
@@ -32,8 +32,8 @@ const slots = [
   { slot: 3, wargame: "w1", allocation: null, refill: { state: "running", reason: "" } },
   { slot: 4, wargame: "w2", allocation: 9, refill: { state: "idle", reason: "" } },
   { slot: 5, wargame: "w2", allocation: null, refill: { state: "idle", reason: "" } },
+  { slot: 6, wargame: "", allocation: null, refill: { state: "idle", reason: "" } },
 ];
-
 
 export const fixtures = [
   reply("get", "/api/staff/users/", accounts),
@@ -57,6 +57,7 @@ export const fixtures = [
       standing(3, "w1", "BUILD"),
       standing(4, "w2", "ACTIVE"),
       standing(5, "w2", "ACTIVE"),
+      { slot: 6, wargame: "", servers: [], blocked: [], failures: [] },
     ],
   }),
   reply("post", "/api/staff/range/pool/", { slots }),

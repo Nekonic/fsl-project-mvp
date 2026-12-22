@@ -14,39 +14,25 @@ type SlotStanding = Schemas["SlotStanding"];
 type Server = Schemas["Server"];
 type Fabric = Schemas["Fabric"];
 
-const HOSTS = ["kali", "waf", "infra", "target"];
+type SlotState = "allocated" | "idle" | "running" | "failed" | "empty";
 
-type SlotState = "allocated" | "idle" | "running" | "failed";
-
-const SLOT_TONE: Record<Exclude<SlotState, "running">, TextTone> = { allocated: "info", idle: "ok", failed: "danger" };
+const SLOT_TONE: Record<Exclude<SlotState, "running" | "empty">, TextTone> = { allocated: "info", idle: "ok", failed: "danger" };
 const SERVER_TONE: Partial<Record<Server["state"], TextTone>> = { setting_up: "warn", building: "warn", failed: "danger" };
 
 function slotStateOf(slot: SlotLine): SlotState {
   if (slot.allocation !== null) return "allocated";
   if (slot.refill.state === "running" || slot.refill.state === "failed") return slot.refill.state;
-  return "idle";
+  return slot.wargame ? "idle" : "empty";
 }
 
 function WargameName({ id }: { id: string }) {
   return <Text strong tone="heading">{wargameName(id)}</Text>;
 }
 
-function serverState(server: Server | undefined): string {
-  if (!server) return t("server_state.missing");
-  return tFor("server_state", server.state);
-}
-
 function Servers({ standing, reading }: { standing: SlotStanding | undefined; reading: boolean }) {
   if (!standing && reading) return <Text small>{t("range.servers_reading")}</Text>;
-  if (!standing) return null;
-  const byHost = new Map(standing.servers.map((server) => [server.host, server]));
-  const hosts = [...HOSTS.filter((host) => byHost.has(host)), ...standing.servers.map((server) => server.host).filter((host) => !HOSTS.includes(host))];
-  const shown: Array<[string, Server | undefined]> = (hosts.length ? hosts : HOSTS).map((host) => [host, byHost.get(host)]);
-  return (
-    <ServerStates servers={shown.map(([host, server]) => ({
-      host, tone: server ? SERVER_TONE[server.state] : undefined, state: serverState(server),
-    }))} />
-  );
+  if (!standing?.servers.length) return null;
+  return <ServerStates servers={standing.servers.map((server) => ({ host: server.host, tone: SERVER_TONE[server.state], state: tFor("server_state", server.state) }))} />;
 }
 
 function SlotProblems({ standing, slot }: { standing: SlotStanding | undefined; slot: SlotLine }) {
@@ -73,9 +59,9 @@ function SlotsCard({ slots, pool, poolReading }: {
         const state = slotStateOf(slot);
         return (
           <Stack gap="sm">
-            <Row>{state === "running"
+            {state !== "empty" && <Row>{state === "running"
               ? <Badge tone="warn">{tFor("range.slot_state", state)}</Badge>
-              : <Text tone={SLOT_TONE[state]}>{tFor("range.slot_state", state)}</Text>}</Row>
+              : <Text tone={SLOT_TONE[state]}>{tFor("range.slot_state", state)}</Text>}</Row>}
             <SlotProblems standing={pool.get(slot.slot)} slot={slot} />
           </Stack>
         );

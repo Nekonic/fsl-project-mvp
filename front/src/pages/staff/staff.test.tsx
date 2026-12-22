@@ -233,6 +233,31 @@ describe("Range", () => {
     expect(page.container.textContent).not.toContain(t("range.servers_reading"));
   });
 
+  it("leaves the wargame, the state and the servers of a slot with nothing in it blank", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/staff/range/") {
+        return json({ slots: [
+          { slot: 1, wargame: "w1", allocation: null, refill: { state: "idle", reason: "" } },
+          { slot: 2, wargame: "", allocation: null, refill: { state: "idle", reason: "" } },
+        ] });
+      }
+      if (url === "/api/staff/range/pool/") {
+        return json({ slots: [
+          { slot: 1, wargame: "w1", servers: [{ host: "host-one", server: "one", status: "ACTIVE", state: "running" }], blocked: [], failures: [] },
+          { slot: 2, wargame: "", servers: [], blocked: [], failures: [] },
+        ] });
+      }
+      if (url === "/api/staff/wargames/") return json([]);
+      return new Promise<Response>(() => undefined);
+    }));
+    const page = render(<Range params={{}} />);
+    const cells = (row: number) => [...page.container.querySelectorAll("tbody tr")[row]!.querySelectorAll("td")].map((cell) => cell.textContent);
+    await vi.waitFor(() => expect(cells(0)[4]).toContain("host-one"));
+    expect(cells(0)[2]).toBe(t("range.slot_state.idle"));
+    expect(cells(1)).toEqual([t("slot.stack", { slot: 2 }), "", "", "", ""]);
+  });
+
   it("links a slot's allocation to its range page", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);

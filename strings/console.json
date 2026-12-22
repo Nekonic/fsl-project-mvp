@@ -629,7 +629,6 @@
   "server_state.failed": "실패",
   "server_state.deleting": "지우는 중",
   "server_state.unknown": "알 수 없음",
-  "server_state.missing": "없음",
   "score.col.spent": "차단됨",
   "score.judge_in": "판정까지 {seconds}초",
   "score.judging_for": "판정 중 {seconds}초",
