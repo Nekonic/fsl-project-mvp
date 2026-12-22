@@ -14,15 +14,16 @@ session, and you do not make the user say "continue".
 
 1. **Scope.** Turn the goal into a short plan: what changes, which files, how
    you will prove it, what you will not touch, open questions. Read
-   `docs/state/now.md` for where things stand and `docs/DECISIONS.md` for what
-   was already ruled out — and open the canonical direction source they point to
-   (the spec and the decided items of the living-doc artifact), not just `now.md`'s
-   reconstruction or your memory. Scout before you plan — list the files, read
-   the seam, scope the diff — so the plan is real, not a guess. Never overturn a
-   recorded or decided item from memory or a re-derivation: quote the exact
-   statement you would overturn and show where it fails; if a problem you hit is
-   already resolved in the written design, apply that resolution instead of
-   raising it as a new decision. Where `docs/specs/` (historical) and the
+   `docs/state/now.md` for where things stand and the current rules at the top of
+   `docs/DECISIONS.md` for what is in force, then search its entries for the
+   subject of the goal to see what was ruled out and why. Scout before you plan —
+   list the files, read the seam, scope the diff — so the plan is real, not a
+   guess. Do not overturn or apply a recorded ruling from memory or a
+   re-derivation: quote the exact statement, read in its entry the problem it
+   answered, and weigh that problem as one criterion. Where its reason still
+   covers the case, apply it instead of raising it as a new decision; where it
+   does not, show where it fails. A ruling of the user's is reversed only with
+   the user's words (the `Reverses:` line of `DECISIONS.md`). Where `docs/specs/` (historical) and the
    current rules at the top of `DECISIONS.md` differ, the current rules hold.
 
 2. **Gate 1 — plan approval.** Present that plan and wait. This gate has the
@@ -34,8 +35,8 @@ session, and you do not make the user say "continue".
 
 3. **Run the stages.** Work through the plan without pausing for approval.
    Report progress in a line or two as stages land; do not ask whether to go
-   on. Use a workflow when the work fans out (see "When to run a workflow");
-   otherwise do it yourself. Commit as coherent pieces land — commit is local
+   on. Use a workflow when the work fans out, and otherwise one agent or
+   yourself, by the size of the piece (see "When to run a workflow"). Commit as coherent pieces land — commit is local
    and needs no gate.
 
 4. **Match docs to code.** Before the result is reviewable, reconcile the docs
@@ -86,6 +87,12 @@ cannot hold. Reach for one when the work splits into parts that do not depend
 on each other: reviewing a diff across dimensions, researching several
 questions, mapping subsystems, transforming many sites. Author the script per
 the `workflow-authoring` reference.
+
+Do small work yourself: a handful of tool calls, an edit to a file already open,
+a check you can run in one command. A fresh agent reads everything again and
+you then read its report, so it costs more than small work saves. One large
+piece that does not split, such as a feature or a check with long output, goes
+to one agent; make it a workflow only when it also needs independent checks.
 
 Do not fan out writing that shares context. One agent writes a given file;
 others review it, advise, or verify. Parallel writers on the same code
@@ -146,8 +153,8 @@ When a change makes a document wrong, the document is part of the change. After
 the code settles and before gate 2, check the docs the change touched —
 `README.md`, `docs/ARCHITECTURE.md`, `CLAUDE.md`, the relevant `docs/` files —
 against what the code now does, and fix the drift. `README.md` and
-`docs/ARCHITECTURE.md` are written in Korean only. On anything larger than a one-file change, dispatch a
-fresh-context reviewer whose only job is to list doc-versus-code
+`docs/ARCHITECTURE.md` are written in Korean only. On anything beyond a trivial change the `reviewer`
+agent that reads the diff before gate 2 also lists the doc-versus-code
 contradictions in the touched area; apply what it finds. Prose copies of
 numbers go stale — point at the source instead of restating it.
 

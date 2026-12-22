@@ -60,9 +60,10 @@ and say why; `docs/DECISIONS.md` "Process" lists them.
 ## Working language
 
 Reply to the user in Korean. Before writing, changing or judging Korean a
-person reads (strings, problem and wargame texts, bot prompts, replies, docs,
-pages), load the `korean-slop` skill; every delegation that touches such text
-names it. Korean is written from the meaning, in Korean security
+person reads (strings, problem and wargame texts, bot prompts, docs, pages, a
+long report, a reply that explains a decision), load the `korean-slop` skill; a
+short reply or a progress sentence follows the output style alone. Every
+delegation that touches such text names the skill. Korean is written from the meaning, in Korean security
 practitioners' usage. Repo files may be Korean or English.
 
 The product is Korean-only. The console's Korean is in `strings/console.json`
