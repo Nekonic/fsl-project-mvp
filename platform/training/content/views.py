@@ -100,7 +100,8 @@ class Wargames(APIView):
         asked.is_valid(raise_exception=True)
         files = service.waf_files()
         return Response(serializers.StaffWargameLine(
-            [{**wargames.summary(found), "deleted": found.deleted, "waf_files": files}
+            [{**wargames.summary(found), "deleted": found.deleted, "waf_files": files,
+              "ids_rules": wargames.starting_ids_rules(found)}
              for found in wargames.listed(asked.validated_data["include_deleted"])], many=True).data)
 
     @extend_schema(tags=STAFF, request=serializers.WargameExport, responses={201: serializers.StoredWargame},

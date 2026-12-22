@@ -5600,10 +5600,13 @@ components:
           type: array
           items:
             type: string
+        ids_rules:
+          type: string
       required:
       - about
       - deleted
       - id
+      - ids_rules
       - lead
       - name
       - passed_version

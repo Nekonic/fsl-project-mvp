@@ -110,6 +110,7 @@ class WargamesQuery(serializers.Serializer):
 class StaffWargameLine(StaffWargame):
     deleted = serializers.DateTimeField(allow_null=True)
     waf_files = serializers.ListField(child=serializers.CharField())
+    ids_rules = serializers.CharField(allow_blank=True)
 
 
 class CheckLine(serializers.Serializer):

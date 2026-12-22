@@ -330,6 +330,11 @@ def summary(found: Wargame) -> dict[str, Any]:
             "ready_ranges": found.ready_ranges}
 
 
+def starting_ids_rules(found: Wargame) -> str:
+    version = latest_passed(found) or latest(found)
+    return str(version.document.get("ids_rules") or "") if version else ""
+
+
 def document(found: Wargame) -> dict[str, Any]:
     version = latest(found)
     return {**summary(found), "document": version.document if version else None}

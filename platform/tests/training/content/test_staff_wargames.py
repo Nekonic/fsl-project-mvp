@@ -53,6 +53,25 @@ def test_the_staff_list_names_the_site_each_wargame_answers_on(source, as_staff)
         ("w1", "w1.range.fsl.aps.or.kr"), ("w2", "w2.range.fsl.aps.or.kr")]
 
 
+def test_the_staff_list_gives_the_ids_rules_a_round_starts_with_the_passed_version_s_until_a_later_one_passes(
+        source, as_staff):
+    def listed():
+        return {one["id"]: one["ids_rules"] for one in as_staff.get("/api/staff/wargames/").json()}
+
+    first, second = (f'alert http any any -> any any (msg:"{name}"; sid:{sid}; rev:1;)\n'
+                     for name, sid in (("first", 9100001), ("second", 9100002)))
+    made = created(as_staff, shop(ids_rules=first))
+    assert listed()["w3"] == first
+
+    WargameVersion.objects.filter(wargame_id="w3").update(check_state="passed")
+    edited = {**shop(ids_rules=second), "base_revision": made["revision"]}
+    assert as_staff.put("/api/staff/wargames/w3/", edited, format="json").json()["version"]["number"] == 2
+    assert listed()["w3"] == first
+
+    WargameVersion.objects.filter(wargame_id="w3", number=2).update(check_state="passed")
+    assert listed()["w3"] == second
+
+
 def test_a_wargame_no_version_of_which_passed_is_neither_listed_for_learners_nor_offered_to_a_published_problem(
         source, as_staff, reader):
     created(as_staff)
