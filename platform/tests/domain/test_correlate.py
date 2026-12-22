@@ -30,7 +30,7 @@ def alert(detection_id, at=3.0, marker=None, src_ip=HERE, uri=""):
                  id="a marker copied by another address is not the request's"),
     pytest.param([marked("a", source_ip=None)], [alert("1", marker="a", src_ip=ELSEWHERE)], [["1"]],
                  id="a request with no known address takes its marker from any"),
-    pytest.param([window("a")], [alert("late", at=7.001), alert("last", at=7), alert("first", at=-2), alert("early", at=-2.001)],
+    pytest.param([window("a")], [alert("last", at=7), alert("late", at=7.001), alert("early", at=-2.001), alert("first", at=-2)],
                  [["last", "first"]], id="a window takes two seconds on either side, in the order the alerts came"),
     pytest.param([window("a"), window("none", source_ip=None)], [alert("1", src_ip=ELSEWHERE), alert("2", src_ip=None)],
                  [[], []], id="a window takes alerts of its own address only"),
