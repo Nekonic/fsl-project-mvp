@@ -357,6 +357,7 @@ describe("the sandbox console", () => {
     expect(document.querySelector(".console")).toBeNull();
     answer();
     await waitFor(() => expect(opened()).toBe(t(pane)));
+    expect((await bar(t("round.time_left"))).textContent).not.toContain(t("round.opponent"));
     expect([...document.querySelectorAll(".rail > *")].map((item) => item.textContent).filter(Boolean)).toEqual([
       t("side.defence.team"), t("pane.kibana"), t("pane.map"), t("pane.terminal_defence"),
       t("side.attack.team"), t("pane.terminal_kali"), t("pane.site"), t("pane.origins"), t("pane.loot"),

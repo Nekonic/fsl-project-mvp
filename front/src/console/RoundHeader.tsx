@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { holdAllocation } from "../api/follow";
-import { useAction, useEvents, useResource, useSession } from "../api/hooks";
+import { useAction, useEvents, useResource } from "../api/hooks";
 import { to } from "../links";
 import { navigate } from "../router";
 import type { Side } from "../panes/types";
@@ -63,15 +63,6 @@ type PlayerLine = Schemas["PlayerLine"];
 function playerWho(player: PlayerLine): string {
   if (player.client === "bot") return t("round.player_bot", { name: player.step ? tFor("bot_step", player.step) : player.bot_name });
   return player.username ?? "";
-}
-
-export function otherSideOf(side: Side): Side {
-  return side === "attack" ? "defence" : "attack";
-}
-
-export function holdsOtherSeat(players: PlayerLine[] | undefined, side: Side, username: string | undefined): boolean {
-  const other = otherSideOf(side);
-  return Boolean(username) && (players ?? []).some((player) => player.side === other && player.client === "human" && player.username === username);
 }
 
 function opponentFacts(players: PlayerLine[], side: Side) {
@@ -211,7 +202,6 @@ export function roundGone(error: ApiError | undefined): boolean {
 
 export function RoundHeader({ round, side, sandbox = false }: RoundHeaderProps) {
   const { round: read, error, now, reload } = useRound(round);
-  const username = useSession().me?.user;
   const shown = read ?? roundGlimpse(round);
   const forfeit = useAction("post", FORFEIT_PATH[side]);
   const start = useAction("post", "/api/rounds/{round_id}/start/");
@@ -254,11 +244,6 @@ export function RoundHeader({ round, side, sandbox = false }: RoundHeaderProps) 
   };
 
   const gone = roundGone(error);
-  const both = holdsOtherSeat(shown?.players, side, username);
-  const otherSide = otherSideOf(side);
-  const switchConsole = both && !gone && !sandbox
-    ? <Button tone="ghost" small href={to.player(round, otherSide)}>{t(otherSide === "attack" ? "page.attack" : "page.defence")}</Button>
-    : null;
   const reason = over && !givingUp ? knownEndReason(read, round, now) : "";
   const phaseFacts: RoundFact[] = gone
     ? (shown ? [{ label: "", value: t("lobby.closed") }] : [])
@@ -285,13 +270,13 @@ export function RoundHeader({ round, side, sandbox = false }: RoundHeaderProps) 
       <RoundBar
         side={side}
         facts={painted ? [
-          ...(shown?.players && !both ? opponentFacts(shown.players, side) : []),
+          ...(shown?.players && !sandbox ? opponentFacts(shown.players, side) : []),
           ...(read?.ends_at && phase === "running" ? [{ label: t("round.time_left"), value: timeLeft(read.ends_at, now, read.started), mono: true, tone: lastMinute ? "danger" as const : undefined }] : []),
           ...phaseFacts,
           ...(gone ? [] : mistakes.facts),
           ...(origins.spent && phase === "running" && !gone ? [{ label: "", value: t("error.origins_spent"), tone: "danger" as const }] : []),
         ] : []}
-        actions={painted && (switchConsole || actions) ? <>{switchConsole}{actions}</> : undefined}
+        actions={painted ? actions : undefined}
       />
       {forfeit.error && <ErrorNotice error={forfeit.error} />}
       {error && !(gone && shown) && <ErrorNotice error={error} />}
