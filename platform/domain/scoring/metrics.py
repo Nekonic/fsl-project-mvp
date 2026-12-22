@@ -39,10 +39,6 @@ class CaseOutcome:
     detection_ids: tuple[str, ...]
     corroborated: bool | None
 
-    @property
-    def alerts(self) -> int:
-        return len(self.detection_ids)
-
 
 @dataclass(frozen=True)
 class OriginActivity:

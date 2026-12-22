@@ -52,9 +52,6 @@ class RuleError:
     line: int | None
     message: str
 
-    def shown(self) -> dict:
-        return {"line": self.line, "message": self.message}
-
 
 @dataclass(frozen=True)
 class Reloaded:

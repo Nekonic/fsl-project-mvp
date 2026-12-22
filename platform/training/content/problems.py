@@ -258,10 +258,7 @@ def written(found: Problem, doc: Mapping) -> None:
     found.start_posture = None if start is None else {
         "suricata_rules": start.get("suricata_rules", ""), "waf_files": dict(start.get("waf_files", {}))}
     found.save()
-    setup = doc.get("round")
-    if setup is None:
-        RoundSetup.objects.filter(problem=found).delete()
-        return
+    setup = doc["round"]
     RoundSetup.objects.update_or_create(problem=found, defaults={
         "time_limit_s": setup.get("time_limit_s"),
         "bot_steps": setup.get("bot_steps", []),

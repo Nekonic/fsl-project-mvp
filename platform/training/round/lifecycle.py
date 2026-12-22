@@ -255,10 +255,6 @@ def round_of(round_id: int) -> Round:
     return found
 
 
-def players(found: Round) -> list[Player]:
-    return list(Player.objects.filter(round=found).order_by("side"))
-
-
 def rounds_for(user, mine: bool = False, state: str = "") -> list[Round]:
     found = Round.objects.select_related("allocation").order_by("-id")
     if mine or state == "joinable" or not user.is_staff:
