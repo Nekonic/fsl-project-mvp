@@ -2,29 +2,28 @@ import json
 from pathlib import Path
 
 import pytest
+from django.core.exceptions import SuspiciousOperation
 from django.db import DataError
 from django.test import Client
 from django.urls import path
 from rest_framework import exceptions, serializers
 from rest_framework.test import APIClient
-from rest_framework.views import APIView
 
 from cr import errors, handler
-from cr.urls import urlpatterns as served
+from cr.urls import handler400, handler403, handler404, handler500, urlpatterns as served
 from tests import rounds
 from tests.shape import refused
 
 
-class Broken(APIView):
-    permission_classes = []
+def raising(error):
+    def answered(request):
+        raise error
 
-    def get(self, request):
-        raise RuntimeError("a bug")
+    return answered
 
 
-urlpatterns = [*served, path("broken/", Broken.as_view())]
-handler404 = "cr.handler.not_found"
-handler500 = "cr.handler.server_error"
+urlpatterns = [*served, path("broken/", raising(RuntimeError("a bug"))),
+               path("suspicious/", raising(SuspiciousOperation("a bad host")))]
 
 JSON = "application/json"
 
@@ -33,6 +32,7 @@ JSON = "application/json"
     ("nobody", "GET", "/api/nowhere/", None, 404, "not_found"),
     ("nobody", "GET", "/api/me", None, 404, "not_found"),
     ("nobody", "GET", "/broken/", None, 500, "server_error"),
+    ("nobody", "GET", "/suspicious/", None, 400, "invalid"),
     ("nobody", "GET", "/api/auth/login/", None, 405, "method_not_allowed"),
     ("nobody", "GET", "/api/me/", None, 401, "not_signed_in"),
     ("nobody", "POST", "/api/auth/login/", (JSON, "{not json"), 400, "malformed"),
