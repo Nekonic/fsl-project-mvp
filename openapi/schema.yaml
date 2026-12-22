@@ -6390,6 +6390,7 @@ components:
       - empty
       - engine_refused
       - ground_truth_unavailable
+      - ids_rule_form
       - in_use
       - invalid
       - invalid_choice

@@ -127,6 +127,7 @@
   "error.engine_refused": "엔진이 설정을 받아들이지 않았습니다.",
   "error.apply_refused": "센서가 룰을 받아들이지 않아 이전 룰로 되돌렸습니다.",
   "error.crs_refused": "WAF가 파일을 받아들이지 않았습니다.",
+  "error.ids_rule_form": "IDS 룰 형식이 틀렸습니다. 괄호, 세미콜론, sid를 확인해 주세요.",
   "error.suricata_syntax": "Suricata가 룰을 읽지 못했습니다.",
   "error.too_many": "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
   "error.sign_in_blocked": "로그인에 여러 번 실패했습니다. {until} 이후에 다시 시도하거나 관리자에게 해제를 요청하세요.",

@@ -37,4 +37,4 @@ def test_a_rule_out_of_that_form_is_refused_at_the_line_it_starts_on(rule):
 
     [error] = ids_rule_errors(text, "ids_rules")
 
-    assert (error.path, error.code, error.params) == ("ids_rules", "invalid", (("line", 4),))
+    assert (error.path, error.code, error.params) == ("ids_rules", "ids_rule_form", (("line", 4),))

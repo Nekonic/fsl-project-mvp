@@ -48,7 +48,7 @@ class Invalid(DomainError):
         "invalid_choice", "not_a_list", "empty", "does_not_exist", "unknown_account", "username_taken", "password_too_short",
         "turnstile_failed", "turnstile_required",
         "password_too_common", "password_entirely_numeric", "password_too_similar",
-        "not_an_object", "not_a_choice", "not_a_text", "not_a_boolean", "not_a_text_list", "not_a_positive_integer",
+        "not_an_object", "ids_rule_form", "not_a_choice", "not_a_text", "not_a_boolean", "not_a_text_list", "not_a_positive_integer",
         "unknown_field", "unknown_wargame", "wargame_not_checked",
         "matchup_not_allowed", "missions_need_attack_seat",
         "unknown_step", "step_not_allowed",

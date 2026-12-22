@@ -96,7 +96,7 @@ def test_a_broken_line_of_a_problem_s_ids_rules_is_refused_with_its_number(sourc
     document["start_posture"]["suricata_rules"] = (
         "# starting rules\nalert http any any -> any any (sid:1;)\n\nalerts http any any -> any any (sid:2;)\n")
 
-    found = refused(as_staff.post("/api/staff/problems/", document, format="json"), 400, "invalid",
+    found = refused(as_staff.post("/api/staff/problems/", document, format="json"), 400, "ids_rule_form",
                     "start_posture.suricata_rules")
 
     assert found["line"] == 4 and "params" not in found

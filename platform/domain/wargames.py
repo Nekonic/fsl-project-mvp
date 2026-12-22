@@ -117,7 +117,7 @@ def ids_rule_errors(given: object, path: str) -> list[FieldError]:
     if not isinstance(given, str):
         return [FieldError(path, "not_a_text")]
     line = malformed_at(given)
-    return [] if line is None else [FieldError(path, "invalid", (("line", line),))]
+    return [] if line is None else [FieldError(path, "ids_rule_form", (("line", line),))]
 
 
 def objective_keys(doc: Mapping) -> set[str]:

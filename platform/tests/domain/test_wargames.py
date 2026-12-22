@@ -239,7 +239,7 @@ def test_starting_ids_rules_may_be_empty_and_otherwise_are_rules():
     assert codes(changed(lambda doc: doc.update(ids_rules=""))) == []
     assert codes(changed(lambda doc: doc.pop("ids_rules"))) == []
     assert codes(changed(lambda doc: doc.update(ids_rules="# kept off\n\nalert tcp any any -> any any (sid:1;)\n"))) == []
-    assert codes(changed(lambda doc: doc.update(ids_rules="block everything\n"))) == [("ids_rules", "invalid")]
+    assert codes(changed(lambda doc: doc.update(ids_rules="block everything\n"))) == [("ids_rules", "ids_rule_form")]
     assert codes(changed(lambda doc: doc.update(ids_rules=3))) == [("ids_rules", "not_a_text")]
 
 
@@ -380,7 +380,7 @@ def test_refusals_name_the_bounds_and_choices_they_hold_to():
     assert shown(lambda doc: doc.update(judge_files=["reset"])) == [
         ("objectives[3].judge", "invalid_choice", (("choices", ("values_any", "values_account", "values_all")),))]
     assert shown(lambda doc: doc.update(ids_rules="alert tcp any any -> any any (sid:1;)\nblock all\n")) == [
-        ("ids_rules", "invalid", (("line", 2),))]
+        ("ids_rules", "ids_rule_form", (("line", 2),))]
 
 
 def test_a_document_without_requests_or_aims_fires_and_aims_nothing():

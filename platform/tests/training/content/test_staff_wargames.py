@@ -158,7 +158,7 @@ def test_a_refused_starting_ids_rule_names_its_line_where_the_error_shape_carrie
     answer = as_staff.post("/api/staff/wargames/", shop(ids_rules="# kept\nalret tcp any any -> any any (sid:1;)\n"),
                            format="json")
 
-    found = refused(answer, 400, "invalid", "document.ids_rules")
+    found = refused(answer, 400, "ids_rule_form", "document.ids_rules")
     assert found["line"] == 2 and "line" not in found.get("params", {})
 
 
