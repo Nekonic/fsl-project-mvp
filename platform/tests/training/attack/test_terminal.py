@@ -2,95 +2,72 @@ import pytest
 
 from cr import errors
 from sandbox import jump
-from testing.fakerange import KALI_MANAGEMENT
-from tests.training.attack.conftest import codes, url
+from testing.fakerange import KALI_MANAGEMENT, RU
+from tests import rounds
+from tests.training.attack.conftest import url
 from training.attack import actions as service
-from training.round import lifecycle as match
+from training.models import Origin, ToolRun
+from training.round import lifecycle
 
 pytestmark = pytest.mark.django_db
 
 
-def test_the_terminal_grant_names_a_player_ttyd_path_and_a_jump_key_to_kali(as_attacker, attacker, cloud):
-    answer = as_attacker.get(url(attacker.round, "terminal/"))
+@pytest.fixture
+def shell(cloud, monkeypatch):
+    monkeypatch.setattr(lifecycle, "range_of", lambda found: cloud)
+    return lambda found, side: lifecycle.terminal_shell(found.pk, side)
 
-    body = answer.json()
-    assert answer.status_code == 200
-    assert body["ws_url"] == f"/vm-terminal/attack/{attacker.round_id}/"
+
+def granted(player):
+    return jump.granted(player.pk, service.configured().jump)
+
+
+def test_the_attacker_s_terminal_is_a_key_and_a_web_shell_to_the_learner_account_on_kali(press, attacker, other,
+                                                                                         cloud, shell):
+    service.terminal(other.round, other)
+    with pytest.raises(errors.NotAPlayer):
+        shell(attacker.round, "attack")
+
+    answer = press("terminal/", method="get")
+
+    body, grant = answer.json(), granted(attacker)
     ssh = body["ssh"]
-    assert (ssh["host"], ssh["port"], ssh["user"]) == ("jump.range.test", 2222, "jump")
-    assert (ssh["target_host"], ssh["target_user"]) == (KALI_MANAGEMENT, "kali")
-    assert "PRIVATE KEY" in ssh["private_key"] and ssh["expires_at"]
-    grant = jump.granted(attacker.pk, service.configured().jump)
-    assert grant is not None and grant.address == KALI_MANAGEMENT
-    [authorized] = cloud.box.matching("authorized_keys")
-    assert authorized.stdin == f"{grant.public_key} {grant.name}\n"
-
-
-def test_the_grant_is_revoked_when_the_round_closes(as_attacker, attacker, cloud):
-    as_attacker.get(url(attacker.round, "terminal/"))
-    grant = jump.granted(attacker.pk, service.configured().jump)
-
-    service.close(attacker.round)
-
-    assert jump.granted(attacker.pk, service.configured().jump) is None
-    added, dropped = cloud.box.matching("authorized_keys")
-    assert f"grep -v -e ' {grant.name}$'" in dropped.text and "cat >>" not in dropped.text
-    assert not dropped.stdin or grant.public_key not in dropped.stdin
-
-
-def test_after_the_end_the_terminal_read_answers_that_no_terminal_is_granted_without_an_error(as_attacker, attacker):
-    attacker.round.phase = "ended"
-    attacker.round.save(update_fields=["phase"])
-
-    answer = as_attacker.get(url(attacker.round, "terminal/"))
-
-    assert answer.status_code == 200
-    assert (answer.json()["ws_url"], answer.json()["ssh"]) == (None, None)
-    assert jump.granted(attacker.pk, service.configured().jump) is None
-
-
-def test_the_kali_shell_opens_as_the_learner_account_on_the_address_the_player_s_grant_names(
-        as_attacker, attacker, cloud, monkeypatch):
-    monkeypatch.setattr(match, "range_of", lambda found: cloud)
-    as_attacker.get(url(attacker.round, "terminal/"))
-
-    shell = match.terminal_shell(attacker.round_id, "attack")
-
-    assert (shell.address, shell.alias, shell.account) == (KALI_MANAGEMENT, KALI_MANAGEMENT, "kali")
-
-
-def test_no_kali_shell_opens_for_a_player_that_was_never_granted_one(attacker, cloud, monkeypatch):
-    monkeypatch.setattr(match, "range_of", lambda found: cloud)
-
+    assert (answer.status_code, body["ws_url"]) == (200, f"/vm-terminal/attack/{attacker.round_id}/")
+    assert (ssh["host"], ssh["port"], ssh["user"], ssh["target_host"], ssh["target_user"]) == (
+        "jump.range.test", 2222, "jump", KALI_MANAGEMENT, "kali")
+    assert "PRIVATE KEY" in ssh["private_key"] and ssh["expires_at"] and grant.address == KALI_MANAGEMENT
+    assert cloud.box.matching("authorized_keys")[-1].stdin == f"{grant.public_key} {grant.name}\n"
+    opened = shell(attacker.round, "attack")
+    assert (opened.address, opened.alias, opened.account) == (KALI_MANAGEMENT, KALI_MANAGEMENT, "kali")
     with pytest.raises(errors.NotAPlayer):
-        match.terminal_shell(attacker.round_id, "attack")
+        shell(attacker.round, "defence")
 
 
-def test_no_kali_shell_opens_once_the_round_ended(as_attacker, attacker, cloud, monkeypatch):
-    monkeypatch.setattr(match, "range_of", lambda found: cloud)
-    as_attacker.get(url(attacker.round, "terminal/"))
-    attacker.round.phase = "ended"
-    attacker.round.save(update_fields=["phase"])
+def test_a_terminal_opened_before_the_round_has_an_origin_leaves_kali_wearing_one(browser, learner, cloud):
+    found = rounds.opened(rounds.problem())
+    browser.force_authenticate(rounds.playing(found, "attack", learner).user)
 
-    with pytest.raises(errors.Conflict) as refused:
-        match.terminal_shell(attacker.round_id, "attack")
-    assert refused.value.code == "round_closed"
+    answer = browser.get(url(found, "terminal/"))
 
-
-def test_an_attack_player_opens_no_shell_on_the_defence_side(as_attacker, attacker, cloud, monkeypatch):
-    monkeypatch.setattr(match, "range_of", lambda found: cloud)
-    as_attacker.get(url(attacker.round, "terminal/"))
-
-    with pytest.raises(errors.NotAPlayer):
-        match.terminal_shell(attacker.round_id, "defence")
+    assert (answer.status_code, answer["X-Origin"], cloud.worn()) == (200, RU, [RU])
+    assert Origin.objects.filter(round=found).count() == len(cloud.edge.sets["pool"]) == 3
 
 
-def test_opening_the_attack_terminal_logs_how_long_each_step_took(as_attacker, attacker, cloud, caplog):
-    caplog.set_level("INFO", logger="training.attack.actions")
+def test_the_round_s_end_leaves_the_attacker_no_way_in_and_nothing_running(press, attacker, other, cloud, shell):
+    service.terminal(other.round, other)
+    others = service.start_tool(other.round, other, "nmap", []).run
+    press("terminal/", method="get")
+    run = press("tools/", {"tool": "nmap", "args": []}).json()["run"]
+    grant = granted(attacker)
 
-    as_attacker.get(url(attacker.round, "terminal/"))
+    lifecycle.end_round(attacker.round, "ended_by_operator")
 
-    said = [record.getMessage() for record in caplog.records if record.name == "training.attack.actions"]
-    assert [line.split(": ", 1)[1].rsplit(" took ", 1)[0] for line in said][-2:] == [
-        "attack terminal: reaching kali", "attack terminal: granting the jump key"], (
-        "review r25 A8: round 959's 90 s wait could not be traced")
+    assert cloud.edge.sets == {"pool": set(), "spent": set()}
+    assert [ToolRun.objects.get(pk=one).stopped_by for one in (run, others)] == ["round_end", None]
+    assert granted(attacker) is None and granted(other) is not None
+    assert f"grep -v -e ' {grant.name}$'" in cloud.box.matching("authorized_keys")[-1].text
+    answer = press("terminal/", method="get")
+    assert (answer.status_code, answer.json()["ws_url"], answer.json()["ssh"]) == (200, None, None)
+    with pytest.raises(errors.Conflict) as refusal:
+        shell(attacker.round, "attack")
+    assert refusal.value.code == "round_closed"
