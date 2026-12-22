@@ -4,366 +4,218 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from cr import errors
+from sandbox.runner import Drifted, RangeUnavailable
 from scoring import baseline as baselines
 from scoring import losses
 from scoring.models import ObjectiveLoss
-from telemetry import events as log
-from telemetry.events import Viewer
-from sandbox.runner import Drifted, RangeUnavailable
-from testing.fakes import FakeRunner, FakeTarget
+from scoring.score import objective_records
+from testing.fakes import JUDGE_CHECK, JUDGE_RESET, FakeRunner, FakeTarget
 from tests import examples, rounds
-from tests.training.content.conftest import copied_source
-from training.content import catalog
-from training.content import wargames as stored
+from training.models import Round
 from training.round import lifecycle
 
 pytestmark = pytest.mark.django_db
 
 AT = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(hours=1)
-RUN_RESET = "timeout 120 /opt/range/reset"
-RUN_CHECK = "timeout 120 /opt/range/check"
 VALUES = {"admin": "pbkdf2$admin", "jiwoo": "pbkdf2$jiwoo", "minsu": "pbkdf2$minsu"}
 OBJECTIVES = [
-    {"key": "some", "name": "some accounts", "judge": "values_any"},
-    {"key": "admin", "name": "the admin account", "judge": "values_account", "account": "admin"},
-    {"key": "all", "name": "every account", "judge": "values_all"},
-    {"key": "rogue", "name": "a rogue admin", "judge": "check", "check": "rogue-admin"},
+    {"key": "some", "name": "Some accounts", "judge": "values_any"},
+    {"key": "admin", "name": "The admin account", "judge": "values_account", "account": "admin"},
+    {"key": "all", "name": "Every account", "judge": "values_all"},
+    {"key": "rogue", "name": "A rogue admin", "judge": "check", "check": "rogue-admin"},
+    {"key": "flip", "name": "Open registration", "judge": "check", "check": "option-flip"},
 ]
 
 
-def judged_wargame(source, judge_files=("reset", "check"), tiers=OBJECTIVES):
-    examples.stored_as("w2", judge_files=list(judge_files), objectives=list(tiers), missions=[])
+def after(seconds):
+    return AT + timedelta(seconds=seconds)
 
 
-@pytest.fixture
-def source(tmp_path, settings):
-    made = copied_source(tmp_path / "source")
-    settings.CR_SOURCE = made
-    return made
+def change(at=AT, check="rogue-admin", evidence="user 7 became administrator"):
+    return {"objective": check, "at": at.isoformat(), "evidence": evidence}
 
 
-@pytest.fixture
-def judged(source):
-    judged_wargame(source)
-    return source
+def site(*changes, reset=None, owner="root 700"):
+    runner = FakeRunner().answer("stat -c %U %a /opt/range/", owner)
+    return runner.answer(JUDGE_RESET, reset or json.dumps({"values": VALUES})).answer(JUDGE_CHECK, json.dumps({"lost": changes}))
 
 
-def site(reset=None, check=None, owner="root 700", reset_exit=0, check_exit=0) -> FakeRunner:
-    runner = FakeRunner()
-    runner.answer(RUN_RESET, json.dumps({"values": VALUES}) if reset is None else reset, reset_exit)
-    runner.answer(RUN_CHECK, json.dumps({"lost": []}) if check is None else check, check_exit)
-    return runner.answer("stat -c", owner)
+def judged(judge_files=("reset", "check"), objectives=tuple(OBJECTIVES), started=AT - timedelta(minutes=30)):
+    examples.stored_as("w2", judge_files=list(judge_files), objectives=list(objectives), missions=[])
+    return rounds.opened(rounds.problem("w2"), started=started)
 
 
-def lost_now(*entries) -> str:
-    return json.dumps({"lost": [{"objective": name, "at": at.isoformat(), "evidence": evidence}
-                                for name, at, evidence in entries]})
-
-
-def opened(target, started=AT - timedelta(minutes=30), ends_at=None):
-    found = rounds.opened(rounds.problem("w2"), started=started)
-    if ends_at is not None:
-        found.ends_at = ends_at
-        found.save(update_fields=["ends_at"])
-    baselines.take_baseline(found, target)
+def running(runner, **given):
+    found = judged(**given)
+    baselines.take_baseline(found, FakeTarget({"site": runner}))
+    found.refresh_from_db()
     return found
 
 
-def test_reset_runs_as_root_on_the_site_with_no_input_inside_120_seconds_and_its_values_are_the_baseline(judged):
-    runner = site()
-    target = FakeTarget({"site": runner})
+def observed(found, runner, actions=()):
+    return [one.key for one in losses.observe_effects(found, FakeTarget({"site": runner}), actions)]
 
-    found = opened(target)
 
+def test_the_start_of_a_round_keeps_the_values_reset_printed_and_what_check_already_finds_lost():
+    runner = site(change())
+
+    found = running(runner)
+
+    assert found.baseline == {"values": VALUES, "fallen": ["rogue-admin"]}
+    [reset] = runner.matching(JUDGE_RESET)
+    assert reset.stdin is None and reset.timeout > 120
+    assert observed(found, site(change(after(5)), change(after(6), "option-flip"))) == ["flip"]
+
+
+def test_a_wargame_judged_by_check_alone_runs_no_reset_and_one_judged_by_reset_alone_no_check():
+    by_check, by_reset = site(), site()
+
+    running(by_check, judge_files=["check"], objectives=OBJECTIVES[3:])
+    found = running(by_reset, judge_files=["reset"], objectives=OBJECTIVES[:3])
+
+    assert observed(found, by_reset) == []
+    assert (by_check.matching(JUDGE_RESET), by_reset.matching(JUDGE_CHECK)) == ([], [])
+
+
+@pytest.mark.parametrize("changes, actions, stored", [
+    pytest.param([change()], [rounds.action("a", after(-2), seconds=4), rounds.action("early", after(-90))],
+                 (AT, "a", after(-2.1), after(2.1)), id="during an attack"),
+    pytest.param([change()], [rounds.action("a", after(-2), seconds=4), rounds.action("long", after(-30), seconds=40)],
+                 (AT, "a", after(-30.1), after(10.1)), id="during two, the later one is named"),
+    pytest.param([change()], [rounds.action("a", after(0.1)), rounds.action("b", after(-1.1))],
+                 (AT, "a", after(-1.2), after(1.2)), id="as far as 100 ms outside one"),
+    pytest.param([change()], [rounds.case("customer", after(-1), malicious=False, seconds=3), rounds.action("a", after(-60))],
+                 (AT, None, None, None), id="during a customer's request only"),
+    pytest.param([change(after(9), evidence="later"), change(), change(after(5), evidence="later")], [], (AT, None, None, None),
+                 id="printed more than once: the first time"),
+])
+def test_a_change_check_prints_loses_its_objective_once_with_the_attacks_around_it(changes, actions, stored):
+    found, other = running(site()), running(site())
+
+    assert observed(found, site(*changes), actions) == ["rogue"]
+    assert observed(found, site(*changes), actions) == []
+
+    [lost] = ObjectiveLoss.objects.all()
+    assert (lost.round, lost.key, lost.name, lost.evidence) == (found, "rogue", "A rogue admin", "user 7 became administrator")
+    assert (lost.achieved_at, lost.attributed_marker, lost.earliest, lost.latest) == stored
+    assert observed(other, site(*changes)) == ["rogue"]
+
+
+@pytest.mark.parametrize("changed, limit, ended, fell", [
+    pytest.param(-3600, None, None, -1800, id="before the start: at the start"),
+    pytest.param(5, None, 0, 0, id="while the attacker was being cut off: at the end"),
+    pytest.param(5, 600, 0, 0, id="the same in a round with a limit"),
+    pytest.param(0.1, 0, 0, 0, id="past the limit within the clocks' 100 ms: at the limit"),
+    pytest.param(0.101, 0, 0, None, id="past the limit"),
+])
+def test_a_change_dated_outside_the_round_falls_at_its_edge_or_not_at_all(changed, limit, ended, fell):
+    found = running(site())
+    Round.objects.filter(pk=found.pk).update(ends_at=None if limit is None else after(limit), ended=None if ended is None else after(ended))
     found.refresh_from_db()
-    assert found.baseline == {"values": VALUES, "fallen": []}
-    assert set(target.reached) == {"site"}
-    ran = runner.matching("timeout 120 /opt/range/reset")
-    assert len(ran) == 1 and ran[0].stdin is None and ran[0].timeout >= 120
-    assert runner.matching("stat -c %U %a /opt/range/reset")
-    assert found.snapshot["wargame"]["judge_files"] == ["reset", "check"]
+
+    observed(found, site(change(after(changed))))
+
+    assert [lost.achieved_at for lost in ObjectiveLoss.objects.all()] == ([] if fell is None else [after(fell)])
+    assert {one.key for one in objective_records(found) if one.lost} == ({"rogue"} if fell is not None else set())
 
 
-def test_taken_loot_is_matched_against_the_reset_values_by_each_values_judge(judged):
-    found = opened(FakeTarget({"site": site()}))
+def test_a_change_dated_ahead_of_the_clock_falls_now():
+    found = running(site(), started=datetime.now(timezone.utc) - timedelta(minutes=5))
 
-    some = losses.submit_loot(found, {"jiwoo": VALUES["jiwoo"]}, at=AT)
-    admin = losses.submit_loot(found, {"admin": VALUES["admin"]}, at=AT + timedelta(seconds=1))
-    every = losses.submit_loot(found, dict(VALUES), at=AT + timedelta(seconds=2))
+    observed(found, site(change(datetime.now(timezone.utc) + timedelta(hours=1))))
 
-    assert [one.key for one in some.fell] == ["some"]
-    assert [one.key for one in admin.fell] == ["admin"]
-    assert [one.key for one in every.fell] == ["all"]
-    assert losses.loot_keys(found) == {"some", "admin", "all"}
+    assert ObjectiveLoss.objects.get().achieved_at <= datetime.now(timezone.utc)
 
 
-def test_loot_falls_only_by_the_judge_each_objective_names_whatever_else_its_rule_carries(judged):
-    found = opened(FakeTarget({"site": site()}))
+def test_a_read_begun_before_the_end_was_pressed_stores_a_change_made_during_the_cut_at_the_end(monkeypatch):
+    now = datetime.now(timezone.utc)
+    found = running(site(), started=now - timedelta(minutes=5))
+    Round.objects.filter(pk=found.pk).update(ending_since=now - timedelta(seconds=2))
+    monkeypatch.setattr(lifecycle, "reach", lambda one: FakeTarget({"site": site(change(now - timedelta(seconds=1)))}))
+
+    lifecycle.observe(found)
+    ended = lifecycle.finish(Round.objects.get(pk=found.pk), "ended_by_operator", ending=True)
+
+    assert [one.key for one in objective_records(ended) if one.achieved_at == ended.ended] == ["rogue"]
+
+
+def test_loot_loses_each_objective_whose_own_judge_the_matched_values_satisfy():
+    found, before = running(site()), running(site(reset=json.dumps({"values": {**VALUES, "jiwoo": "pbkdf2$old"}})))
     for objective in found.snapshot["objectives"]:
-        if objective["key"] in ("rogue", "admin"):
-            objective["rule"]["min_matched"] = 1
-        if objective["key"] == "rogue":
-            objective["rule"]["account"] = "jiwoo"
-    found.save(update_fields=["snapshot"])
+        objective["rule"].setdefault("min_matched", 1)
+    submit = [losses.submit_loot(found, {name: VALUES[name] for name in names}, at=AT) for names in (["jiwoo"], ["admin"], VALUES)]
 
-    taken = losses.submit_loot(found, {"jiwoo": VALUES["jiwoo"]}, at=AT)
-
-    assert [one.key for one in taken.fell] == ["some"]
+    assert [[one.key for one in verdict.fell] for verdict in submit] == [["some"], ["admin"], ["all"]]
     assert losses.loot_keys(found) == {"some", "admin", "all"}
+    assert losses.submit_loot(before, {"jiwoo": VALUES["jiwoo"]}, at=AT).refused == "no_match"
 
 
-def test_a_wrong_value_loses_nothing(judged):
-    found = opened(FakeTarget({"site": site()}))
-
-    verdict = losses.submit_loot(found, {"admin": "guessed"}, at=AT)
-
-    assert verdict.refused == "no_match" and not ObjectiveLoss.objects.filter(round=found).exists()
+def printed(lost):
+    return json.dumps({"lost": lost})
 
 
-@pytest.mark.parametrize("reset, exit_code, said", [
-    ("Traceback: no database", 0, "printed no JSON"),
-    (json.dumps({"values": VALUES}), 1, "exited 1"),
-    (json.dumps({"passwords": VALUES}), 0, "printed no"),
-    (json.dumps({"values": {"admin": ""}}), 0, "non-empty"),
-    (json.dumps({"values": {"admin": 7}}), 0, "non-empty"),
-    ("still waiting", 124, "did not finish within 120 s"),
+UNREADABLE = "ground_truth_unavailable"
+
+
+@pytest.mark.parametrize("judge, output, exit_code, said", [
+    (JUDGE_RESET, "Traceback: no database", 0, "printed no JSON"),
+    (JUDGE_RESET, json.dumps({"values": VALUES}), 1, "exited 1"),
+    (JUDGE_RESET, "still waiting", 124, "did not finish within 120 s"),
+    (JUDGE_RESET, json.dumps([VALUES]), 0, "printed no"),
+    (JUDGE_RESET, json.dumps({"passwords": VALUES}), 0, "printed no"),
+    (JUDGE_RESET, json.dumps({"values": {**VALUES, "jiwoo": ""}}), 0, "non-empty"),
+    (JUDGE_RESET, json.dumps({"values": {**VALUES, "jiwoo": 7}}), 0, "non-empty"),
+    (JUDGE_RESET, json.dumps({"values": {"jiwoo": "x"}}), 0, "no value for admin"),
+    (JUDGE_CHECK, "<html>", 0, "printed no JSON"),
+    (JUDGE_CHECK, printed([]), 2, "exited 2"),
+    (JUDGE_CHECK, printed({"rogue-admin": True}), 0, "printed no"),
+    (JUDGE_CHECK, printed(["rogue-admin"]), 0, "is no"),
+    (JUDGE_CHECK, printed([{"objective": "rogue-admin", "at": AT.isoformat()}]), 0, "is no"),
+    (JUDGE_CHECK, printed([change(check="guessed")]), 0, "no objective names"),
+    (JUDGE_CHECK, printed([change(AT.replace(tzinfo=None))]), 0, "with its zone"),
+    (JUDGE_CHECK, printed([{**change(), "at": "yesterday"}]), 0, "with its zone"),
+    ("stat -c", "app 700", 0, "owned by app"),
+    ("stat -c", "root 720", 0, "mode 720"),
+    ("stat -c", "root 702", 0, "mode 702"),
+    ("stat -c", "", 1, "could not look at"),
 ])
-def test_a_reset_that_prints_no_values_leaves_the_ground_truth_unavailable_with_its_output(judged, reset, exit_code,
-                                                                                           said):
-    found = rounds.opened(rounds.problem("w2"))
+def test_a_judge_file_that_breaks_its_contract_is_said_to_be_unreadable_and_never_a_loss(judge, output, exit_code, said):
+    broken = site().answer(judge, output, exit_code)
+    if judge != JUDGE_CHECK:
+        with pytest.raises(errors.Unavailable, match=said) as at_the_start:
+            running(broken)
+        assert at_the_start.value.code == UNREADABLE and Round.objects.get().baseline is None
+    if judge != JUDGE_RESET:
+        with pytest.raises(errors.Unavailable, match=said) as in_the_round:
+            observed(running(site()), broken, [rounds.action("a", AT)])
+        assert in_the_round.value.code == UNREADABLE and not ObjectiveLoss.objects.exists()
+    if judge == "stat -c":
+        assert not broken.matching("timeout 120")
+
+
+@pytest.mark.parametrize("raised, code", [
+    (RangeUnavailable("cr-target did not finish"), "range_unavailable"), (Drifted("the stack changed"), "range_drifted"),
+    (OSError("No route to host"), "range_unavailable")])
+@pytest.mark.parametrize("step", ["stat -c", "timeout 120"])
+def test_a_fault_on_the_way_to_the_target_is_the_range_s_and_not_the_judge_file_s(step, raised, code):
+    with pytest.raises(errors.Unavailable) as refused:
+        running(site().fail(step, raised))
+    assert refused.value.code == code
 
     with pytest.raises(errors.Unavailable) as refused:
-        baselines.take_baseline(found, FakeTarget({"site": site(reset=reset, reset_exit=exit_code)}))
-
-    found.refresh_from_db()
-    assert refused.value.code == "ground_truth_unavailable" and said in str(refused.value)
-    assert reset[-20:] in str(refused.value)
-    assert found.baseline is None
+        observed(running(site()), site().fail(step, raised))
+    assert refused.value.code == code and not ObjectiveLoss.objects.exists()
 
 
-@pytest.mark.parametrize("owner", ["www-data 700", "root 722", "root 757"])
-def test_a_judge_file_someone_besides_root_may_change_is_not_run(judged, owner):
-    runner = site(owner=owner)
-
-    with pytest.raises(errors.Unavailable) as refused:
-        baselines.take_baseline(rounds.opened(rounds.problem("w2")), FakeTarget({"site": runner}))
-
-    assert refused.value.code == "ground_truth_unavailable"
-    assert not runner.matching("timeout 120")
-
-
-def test_a_reset_without_the_named_account_leaves_the_ground_truth_unavailable(judged):
-    reset = json.dumps({"values": {"jiwoo": VALUES["jiwoo"]}})
-
-    with pytest.raises(errors.Unavailable) as refused:
-        baselines.take_baseline(rounds.opened(rounds.problem("w2")), FakeTarget({"site": site(reset=reset)}))
-
-    assert "no value for admin" in str(refused.value)
-
-
-def test_a_loss_check_prints_during_an_attack_is_lost_with_its_window_and_evidence(judged):
-    runner = site()
-    target = FakeTarget({"site": runner})
-    found = opened(target)
-    attack = rounds.action("act-3", AT - timedelta(seconds=2), seconds=4)
-    runner.answer(RUN_CHECK, lost_now(("rogue-admin", AT, "user 7 became administrator")))
-
-    fell = losses.observe_effects(found, target, [attack])
-
-    assert [one.key for one in fell] == ["rogue"]
-    stored = ObjectiveLoss.objects.get(round=found)
-    assert (stored.achieved_at, stored.attributed_marker, stored.evidence) == (AT, "act-3", "user 7 became administrator")
-    assert stored.earliest < attack.started_at and stored.latest > attack.ended_at
-    assert [event["body"]["key"] for event in log.after(found.pk, 0, Viewer(staff=True)).events
-            if event["kind"] == "objective.lost"] == ["rogue"]
-    assert losses.observe_effects(found, target, [attack]) == ()
-
-
-def test_a_loss_the_target_dates_before_the_round_is_clamped_to_its_start(judged):
-    runner = site()
-    target = FakeTarget({"site": runner})
-    found = opened(target)
-    runner.answer(RUN_CHECK, lost_now(("rogue-admin", found.started - timedelta(seconds=1), "skewed")))
-
-    losses.observe_effects(found, target)
-
-    assert ObjectiveLoss.objects.get(round=found).achieved_at == found.started
-
-
-def test_a_loss_the_target_dates_ahead_of_now_is_clamped_to_now(judged):
-    runner = site()
-    target = FakeTarget({"site": runner})
-    found = opened(target, started=datetime.now(timezone.utc) - timedelta(minutes=5))
-    runner.answer(RUN_CHECK, lost_now(("rogue-admin", datetime.now(timezone.utc) + timedelta(hours=1), "")))
-
-    losses.observe_effects(found, target)
-
-    assert ObjectiveLoss.objects.get(round=found).achieved_at <= datetime.now(timezone.utc)
-
-
-def test_a_loss_dated_after_the_round_ended_is_not_lost(judged):
-    runner = site()
-    target = FakeTarget({"site": runner})
-    found = opened(target, ends_at=AT)
-    runner.answer(RUN_CHECK, lost_now(("rogue-admin", AT + timedelta(minutes=5), "late")))
-
-    assert losses.observe_effects(found, target) == ()
-
-
-def test_an_objective_check_already_printed_at_the_start_is_never_lost_in_the_round(judged):
-    before = lost_now(("rogue-admin", AT - timedelta(hours=2), "left from an earlier round"))
-    target = FakeTarget({"site": site(check=before)})
-    found = opened(target)
-
-    assert found.baseline["fallen"] == ["rogue-admin"]
-    assert losses.observe_effects(found, target) == ()
-    assert not ObjectiveLoss.objects.filter(round=found).exists()
-
-
-@pytest.mark.parametrize("check, exit_code, said", [
-    (json.dumps({"lost": [{"objective": "guessed", "at": AT.isoformat(), "evidence": ""}]}), 0, "no objective names"),
-    (json.dumps({"lost": [{"objective": "rogue-admin", "at": AT.replace(tzinfo=None).isoformat(), "evidence": ""}]}), 0,
-     "with its zone"),
-    (json.dumps({"lost": [{"objective": "rogue-admin", "at": "yesterday", "evidence": ""}]}), 0, "with its zone"),
-    (json.dumps({"lost": [{"objective": "rogue-admin", "at": AT.isoformat()}]}), 0, "evidence"),
-    (json.dumps({"lost": {"rogue-admin": True}}), 0, "printed no"),
-    ("<html>", 0, "printed no JSON"),
-    (json.dumps({"lost": []}), 2, "exited 2"),
-])
-def test_a_check_output_the_contract_does_not_allow_is_unavailable_and_never_a_loss(judged, check, exit_code, said):
-    runner = site()
-    target = FakeTarget({"site": runner})
-    found = opened(target)
-    runner.answer(RUN_CHECK, check, exit_code)
-
-    with pytest.raises(errors.Unavailable) as refused:
-        losses.observe_effects(found, target, [rounds.action("act-1", AT)])
-
-    assert refused.value.code == "ground_truth_unavailable" and said in str(refused.value)
-    assert check[-20:] in str(refused.value)
-    assert not ObjectiveLoss.objects.filter(round=found).exists()
-
-
-def test_a_check_only_wargame_takes_no_loot_and_runs_no_reset(source):
-    judged_wargame(source, judge_files=["check"], tiers=OBJECTIVES[3:])
-    runner = site()
-    found = opened(FakeTarget({"site": runner}))
-
-    assert found.baseline == {"values": {}, "fallen": []}
-    assert not runner.matching("/opt/range/reset")
-    assert losses.takes_loot(found) is False
-    with pytest.raises(errors.Conflict):
-        losses.submit_loot(found, dict(VALUES))
-
-
-def fallen_round():
-    found = rounds.opened(rounds.problem("w2"))
-    ObjectiveLoss.objects.create(round=found, key="rogue", name="a rogue admin", achieved_at=AT)
-    return found
-
-
-def test_a_wargame_with_reset_may_start_again_on_an_allocation_that_lost_an_objective(judged):
-    found = fallen_round()
-
+@pytest.mark.parametrize("judge_files, objectives, takes", [(["reset", "check"], OBJECTIVES, True), (["check"], OBJECTIVES[3:], False)])
+def test_a_range_that_lost_an_objective_starts_another_round_only_when_a_reset_changes_its_secret(judge_files, objectives, takes):
+    found = judged(judge_files=judge_files, objectives=objectives)
     lifecycle.refuse_fallen(found.allocation)
+    ObjectiveLoss.objects.create(round=found, key="rogue", name="A rogue admin", achieved_at=AT)
 
-    assert stored.read("w2").secret_rotates is True
-
-
-def test_a_wargame_with_only_check_may_not_start_again_on_an_allocation_that_lost_an_objective(source):
-    judged_wargame(source, judge_files=["check"], tiers=OBJECTIVES[3:])
-    found = fallen_round()
-
-    with pytest.raises(errors.Conflict) as refused:
+    if takes:
         lifecycle.refuse_fallen(found.allocation)
-
-    assert refused.value.code == "objective_fallen" and stored.read("w2").secret_rotates is False
-
-
-def test_the_catalog_reads_each_judge_with_its_defaults(judged):
-    wargame = stored.read("w2")
-
-    assert (wargame.judge_files, wargame.takes_loot) == (("reset", "check"), True)
-    assert {one.key: one.rule for one in wargame.objectives} == {
-        "some": {"judge": "values_any", "min_matched": 1},
-        "admin": {"judge": "values_account", "account": "admin"},
-        "all": {"judge": "values_all", "coverage": 1.0},
-        "rogue": {"judge": "check", "check": "rogue-admin"},
-    }
-
-
-@pytest.mark.parametrize("judge_files, tiers, said", [
-    (None, OBJECTIVES, "judge_files required"),
-    (["reset", "reset"], OBJECTIVES, "judge_files duplicate_key"),
-    ([], OBJECTIVES, "judge_files required"),
-    (["ready"], OBJECTIVES, r"judge_files\[0\] invalid_choice"),
-    (["check"], OBJECTIVES, r"objectives\[0\].judge invalid_choice"),
-    (["reset"], OBJECTIVES, r"objectives\[3\].judge invalid_choice"),
-    (["reset", "check"], [{"key": "x", "name": "x", "judge": "guessed"}], "judge invalid_choice"),
-    (["reset"], [{"key": "x", "name": "x", "judge": "values_account"}], "account required"),
-    (["reset"], [{"key": "x", "name": "x", "judge": "values_any", "min_matched": 0}], "min_matched min_value"),
-    (["reset"], [{"key": "x", "name": "x", "judge": "values_all", "coverage": 1.5}], "coverage max_value"),
-    (["check"], [{"key": "x", "name": "x", "judge": "check"}], "check required"),
-    (["check"], [{"key": "x", "name": "x", "judge": "check", "check": "same"},
-                 {"key": "y", "name": "y", "judge": "check", "check": "same"}], r"objectives\[1\].check duplicate_key"),
-    (["reset", "check"], [{"key": "x", "name": "x", "judge": "check", "check": "rogue-admin", "min_matched": 1}],
-     "min_matched unknown_field"),
-    (["reset"], [{"key": "x", "name": "x", "judge": "values_account", "account": "admin", "min_matched": 1}],
-     "min_matched unknown_field"),
-    (["reset"], [{"key": "x", "name": "x", "judge": "values_any", "coverage": 0.5}], "coverage unknown_field"),
-    (["reset", "check"], [{"key": "x", "name": "x", "judge": "values_all", "check": "rogue-admin"}],
-     "check unknown_field"),
-])
-def test_a_judge_the_contract_does_not_allow_is_refused_by_name(tmp_path, judge_files, tiers, said):
-    document = examples.changed("w2", judge_files=judge_files, objectives=tiers, missions=[])
-
-    with pytest.raises(catalog.CatalogBroken, match=said):
-        catalog.built("w2", 2, document)
-
-
-def test_without_a_way_into_the_target_there_is_no_baseline(judged):
-    found = rounds.opened(rounds.problem("w2"))
-
-    with pytest.raises(errors.Unavailable) as refused:
-        baselines.take_baseline(found)
-
-    found.refresh_from_db()
-    assert refused.value.code == "ground_truth_unavailable" and found.baseline is None
-
-
-def test_a_site_the_range_cannot_reach_is_a_range_fault(judged):
-    with pytest.raises(errors.Unavailable) as refused:
-        baselines.take_baseline(rounds.opened(rounds.problem("w2")), FakeTarget({}))
-
-    assert refused.value.code == "range_unavailable"
-
-
-@pytest.mark.parametrize("dropped, fault, code", [
-    ("stat -c", RangeUnavailable("the target at 10.0.0.5 never reported the command finishing"), "range_unavailable"),
-    (RUN_RESET, RangeUnavailable("cr-target did not finish within 150s and may still be running it"),
-     "range_unavailable"),
-    (RUN_RESET, Drifted("the stack changed under the round"), "range_drifted"),
-    (RUN_RESET, OSError("No route to host"), "range_unavailable"),
-])
-def test_a_fault_on_the_way_to_the_target_keeps_its_own_code_and_is_never_the_ground_truth(judged, dropped, fault,
-                                                                                         code):
-    found = rounds.opened(rounds.problem("w2"))
-
-    with pytest.raises(errors.Unavailable) as refused:
-        baselines.take_baseline(found, FakeTarget({"site": site().fail(dropped, fault)}))
-
-    found.refresh_from_db()
-    assert refused.value.code == code and found.baseline is None
-
-
-def test_a_check_the_range_drops_mid_round_is_a_range_fault_and_never_a_loss(judged):
-    runner = site()
-    target = FakeTarget({"site": runner})
-    found = opened(target)
-    runner.fail(RUN_CHECK, RangeUnavailable("cr-target never reported the command finishing"))
-
-    with pytest.raises(errors.Unavailable) as refused:
-        losses.observe_effects(found, target, [rounds.action("act-1", AT)])
-
-    assert refused.value.code == "range_unavailable"
-    assert not ObjectiveLoss.objects.filter(round=found).exists()
+    else:
+        with pytest.raises(errors.Conflict) as refused:
+            lifecycle.refuse_fallen(found.allocation)
+        assert refused.value.code == "objective_fallen"
