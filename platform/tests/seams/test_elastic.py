@@ -1,397 +1,233 @@
-from datetime import datetime, timezone
+import json
+from datetime import datetime, timedelta, timezone
+from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 
-from telemetry.elastic import normalize
+from cr import config
+from cr.config import ElasticConfig
+from telemetry import elastic
+from testing.fakes import FakeElastic
 
-MARKER = "11111111-1111-4111-8111-111111111111"
+URL = "http://es:9200"
+READ = elastic.ALERT_MODULES
+AT = datetime(2026, 9, 18, 12, 0, 2, tzinfo=timezone.utc)
+CLIENT, PROXY = "5.188.10.10", "10.30.0.1"
+REQUEST = {"uri": "/search/", "headers": {"x-request-id": "m1"}}
+SQLI = {"message": "SQL Injection", "details": {"ruleId": "942100"}}
+
+
+def suricata(event_type="alert", marker="m1", **given):
+    headers = [{"name": "Host", "value": "w1"}, *([{"name": "X-Request-ID", "value": marker}] if marker else [])]
+    return {"event": {"module": "suricata"}, "event_type": event_type, "timestamp": "2026-09-18T12:00:02+0000",
+            "src_ip": CLIENT, "alert": {"signature": "ET SQLi"}, "http": {"request_headers": headers}, **given}
 
-def suricata_alert(**overrides):
-    doc = {
-        "event": {"module": "suricata"},
-        "event_type": "alert",
-        "timestamp": "2026-09-18T12:00:01.500000+0000",
-        "src_ip": "172.20.0.5",
-        "alert": {"signature": "ET WEB SQL Injection", "severity": 1},
-        "http": {
-            "hostname": "waf",
-            "request_headers": [{"name": "X-Request-ID", "value": MARKER}],
-        },
-    }
-    doc.update(overrides)
-    return doc
 
-def test_suricata_alert_becomes_one_detection():
-    [det] = normalize("es1", suricata_alert())
+def modsecurity(*messages, marker="m1", engine="DetectionOnly", at="Fri Sep 18 12:00:02 2026"):
+    return {"event": {"module": "modsecurity"}, "@timestamp": "2026-09-18T12:00:02Z", "src_geo": {"country_name": "X"},
+            "transaction": {"time_stamp": at, "client_ip": CLIENT, "host_ip": "10.20.0.10",
+                            "request": {**REQUEST, "headers": {"x-request-id": marker}}, "response": {"http_code": 403},
+                            "producer": {"secrules_engine": engine}, "messages": list(messages)}}
+
+
+def edge(status=200, site="", marker="m1", module="edge_record", at="2026-09-18T12:00:02+00:00", **given):
+    return {"event": {"module": module}, "@timestamp": at, "time": at, "client_ip": CLIENT,
+            "request": "GET / HTTP/1.1", "http": {"status": status}, "site_status": site, "request_id": marker, **given}
+
+
+@pytest.mark.parametrize("document, detections", [
+    (suricata(), [("d", "suricata", "ET SQLi", False)]),
+    (suricata(alert={"signature": "ET SQLi", "action": "blocked"}), [("d", "suricata", "ET SQLi", True)]),
+    (suricata(event_type="http"), []),
+    (modsecurity(SQLI, {"details": {"ruleId": "949110"}}),
+     [("d:0", "modsecurity", "SQL Injection", False), ("d:1", "modsecurity", "ruleId 949110", False)]),
+    (modsecurity(SQLI, engine="Enabled"), [("d:0", "modsecurity", "SQL Injection", True)]),
+    (modsecurity(SQLI, at="no time"), [("d:0", "modsecurity", "SQL Injection", False)]),
+    (modsecurity(), []),
+    (edge(400), [("d", "nginx", "400 GET / HTTP/1.1", True)]),
+    (edge(403), [("d", "nginx", "403 GET / HTTP/1.1", True)]),
+    (edge(403, site="403"), []),
+    (edge(404), []),
+    (edge(403, module="nginx_access"), []),
+], ids=["ids-alert", "ids-drop", "ids-http", "waf-two-rules", "waf-enforcing", "waf-no-time", "waf-no-rule", "edge-400",
+        "edge-403", "site-403", "edge-404", "waf-access-log"])
+def test_a_log_record_becomes_the_alerts_its_engine_raised_and_blocks_only_what_the_waf_refused(document, detections):
+    found = elastic.normalize("d", document)
 
-    assert det["source"] == "suricata"
-    assert det["signature"] == "ET WEB SQL Injection"
-    assert det["src_ip"] == "172.20.0.5"
-    assert det["marker"] == MARKER
-    assert det["timestamp"] == datetime(2026, 9, 18, 12, 0, 1, 500000, tzinfo=timezone.utc)
-    assert det["detection_id"] == "es1"
-    assert det["raw"] == suricata_alert()
+    assert [(one["detection_id"], one["source"], one["signature"], one["blocked"]) for one in found] == detections
+    assert {(one["src_ip"], one["marker"], one["timestamp"]) for one in found} <= {(CLIENT, "m1", AT)}
 
-def test_an_alert_on_a_request_the_edge_proxy_sent_is_attributed_to_the_client_its_transaction_names():
-    from telemetry.elastic import normalize_all
 
-    alert = suricata_alert(src_ip="10.30.0.1", flow_id=7, tx_id=0)
-    request = {"event": {"module": "suricata"}, "event_type": "http", "flow_id": 7, "tx_id": 0,
-               "src_ip": "10.30.0.1", "xff": "5.188.10.10"}
+def test_a_waf_alert_keeps_its_rule_and_request_and_nothing_else_of_the_audit_record():
+    [found] = elastic.normalize("d", modsecurity(SQLI))
 
-    [det] = normalize_all([("es1", alert), ("es2", request)])
+    assert found["raw"] == {**SQLI, "request": REQUEST}
 
-    assert det["src_ip"] == "5.188.10.10", (
-        "Suricata raises a URI alert before it has read the headers, so only the transaction's http record "
-        "carries the X-Forwarded-For address")
 
+@pytest.mark.parametrize("carrying", [
+    lambda marker: suricata(marker=marker), lambda marker: modsecurity(SQLI, marker=marker),
+    lambda marker: edge(403, marker=marker)], ids=["suricata", "modsecurity", "edge"])
+def test_only_a_request_id_nginx_itself_would_log_is_a_marker(carrying):
+    given = ["log:Ab-9_x." + "z" * 117, "x" * 129, "a b", "<script>", "mé"]
+
+    assert [elastic.normalize("d", carrying(marker))[0]["marker"] for marker in given] == [given[0], *[None] * 4]
+
+
+def test_an_alert_takes_the_marker_of_its_own_transaction_alone():
+    def alert(flow, tx, marker=None):
+        return f"{flow}/{tx}", suricata(marker=marker, flow_id=flow, tx_id=tx)
 
-@pytest.mark.parametrize("pipelined", [True, False])
-def test_an_x_forwarded_for_a_client_wrote_itself_never_moves_the_alert_s_source(pipelined):
-    from telemetry.elastic import normalize_all
-
-    alert = suricata_alert(src_ip="5.188.10.10", flow_id=8, tx_id=0)
-    request = {"event": {"module": "suricata"}, "event_type": "http", "flow_id": 8, "tx_id": 0,
-               "src_ip": "5.188.10.10", "xff": "8.8.8.8", **({"proxy_ip": None} if pipelined else {})}
-
-    [det] = normalize_all([("es1", alert), ("es2", request)])
-
-    assert det["src_ip"] == "5.188.10.10", "only the edge proxy's X-Forwarded-For names the client"
-
-
-def test_a_record_the_pipeline_already_moved_to_the_client_still_joins_its_alert():
-    from telemetry.elastic import normalize_all
-
-    alert = suricata_alert(src_ip="10.30.0.1", flow_id=9, tx_id=0)
-    request = {"event": {"module": "suricata"}, "event_type": "http", "flow_id": 9, "tx_id": 0,
-               "src_ip": "5.188.10.10", "proxy_ip": "10.30.0.1", "xff": "5.188.10.10"}
-
-    [det] = normalize_all([("es1", alert), ("es2", request)])
-
-    assert det["src_ip"] == "5.188.10.10"
-
-def test_suricata_non_alert_events_are_dropped():
-    assert normalize("es1", suricata_alert(event_type="http")) == []
-
-@pytest.mark.parametrize("http", [{"hostname": "waf"}, None])
-def test_suricata_alert_without_marker_has_none(http):
-    doc = suricata_alert(http=http)
-    if http is None:
-        del doc["http"]
-
-    [det] = normalize("es1", doc)
-
-    assert det["marker"] is None
-
-def modsec_doc(messages):
-    return {
-        "event": {"module": "modsecurity"},
-        "transaction": {
-            "time_stamp": "2026-09-18T12:00:02.000000+0000",
-            "client_ip": "172.20.0.5",
-            "request": {"headers": {"X-Request-ID": MARKER}},
-            "messages": messages,
-        },
-    }
-
-def test_modsecurity_header_name_is_matched_case_insensitively():
-    doc = modsec_doc([{"message": "SQLi"}])
-    doc["transaction"]["request"]["headers"] = {"x-request-id": MARKER}
-
-    [det] = normalize("es2", doc)
-
-    assert det["marker"] == MARKER
-
-def test_modsecurity_message_becomes_one_detection():
-    [det] = normalize("es2", modsec_doc([{"message": "SQL Injection Attack Detected"}]))
-
-    assert det["source"] == "modsecurity"
-    assert det["signature"] == "SQL Injection Attack Detected"
-    assert det["marker"] == MARKER
-    assert det["src_ip"] == "172.20.0.5"
-    assert det["detection_id"] == "es2:0"
-
-def test_modsecurity_multiple_messages_become_multiple_detections():
-    dets = normalize("es2", modsec_doc([{"message": "first"}, {"message": "second"}]))
-
-    assert [d["signature"] for d in dets] == ["first", "second"]
-    assert [d["detection_id"] for d in dets] == ["es2:0", "es2:1"]
-
-def test_modsecurity_transaction_without_messages_is_dropped():
-    assert normalize("es2", modsec_doc([])) == []
-
-def test_modsecurity_falls_back_to_rule_id_when_message_is_missing():
-    [det] = normalize("es2", modsec_doc([{"details": {"ruleId": "942100"}}]))
-
-    assert det["signature"] == "ruleId 942100"
-
-@pytest.mark.parametrize("doc", [{"event": {"module": "nginx-access"}}, {"message": "hello"}])
-def test_unknown_source_is_dropped(doc):
-    assert normalize("es3", doc) == []
-
-def suricata_http_event(marker=MARKER, flow_id=42, doc_id="h1"):
-    return (
-        doc_id,
-        {
-            "event": {"module": "suricata"},
-            "event_type": "http",
-            "flow_id": flow_id,
-            "timestamp": "2026-09-18T12:00:01.000000+0000",
-            "src_ip": "172.20.0.5",
-            "http": {
-                "url": "/rest/products/search",
-                "request_headers": [
-                    {"name": "Host", "value": "localhost"},
-                    {"name": "X-Request-ID", "value": marker},
-                ],
-            },
-        },
-    )
-
-def suricata_alert_event(flow_id=42, doc_id="a1"):
-    doc = suricata_alert()
-    doc["flow_id"] = flow_id
-    doc["http"] = {"url": "/rest/products/search"}
-    return (doc_id, doc)
-
-def test_normalize_all_joins_marker_from_http_event_by_flow_id():
-    from telemetry.elastic import normalize_all
-
-    [det] = normalize_all([suricata_alert_event(), suricata_http_event()])
-
-    assert det["detection_id"] == "a1"
-    assert det["marker"] == MARKER
-
-def test_normalize_all_does_not_join_across_different_flows():
-    from telemetry.elastic import normalize_all
-
-    [det] = normalize_all(
-        [suricata_alert_event(flow_id=1), suricata_http_event(flow_id=2)]
-    )
-
-    assert det["marker"] is None
-
-def test_normalize_all_keeps_a_marker_the_document_already_carries():
-    from telemetry.elastic import normalize_all
-
-    own = suricata_alert()
-    own["flow_id"] = 42
-    other = "99999999-9999-4999-8999-999999999999"
-
-    [det] = normalize_all([suricata_http_event(marker=other), ("a1", own)])
-
-    assert det["marker"] == MARKER, (
-        "a different marker is recorded first for this flow, so only the "
-        "preservation guard keeps the alert's own marker from being overwritten"
-    )
-
-def test_modsecurity_ctime_timestamp_is_parsed_as_utc():
-    doc = modsec_doc([{"message": "SQLi"}])
-    doc["transaction"]["time_stamp"] = "Fri Sep 18 15:25:02 2026"
-
-    [det] = normalize("es2", doc)
-
-    assert det["timestamp"] == datetime(2026, 9, 18, 15, 25, 2, tzinfo=timezone.utc)
-
-def test_modsecurity_unparseable_timestamp_falls_back_to_beat_timestamp():
-    doc = modsec_doc([{"message": "SQLi"}])
-    doc["transaction"]["time_stamp"] = "not a shape anything can parse"
-    doc["@timestamp"] = "2026-09-18T15:25:02.000Z"
-
-    [det] = normalize("es2", doc)
-
-    assert det["timestamp"] == datetime(2026, 9, 18, 15, 25, 2, tzinfo=timezone.utc)
-
-
-def keepalive_pair(tx_id, marker, flow_id=7):
-    alert = suricata_alert()
-    alert["flow_id"] = flow_id
-    alert["tx_id"] = tx_id
-    alert["http"] = {"url": f"/tx/{tx_id}"}
-
-    http = {
-        "event": {"module": "suricata"},
-        "event_type": "http",
-        "flow_id": flow_id,
-        "tx_id": tx_id,
-        "timestamp": "2026-09-18T12:00:01.000000+0000",
-        "http": {
-            "url": f"/tx/{tx_id}",
-            "request_headers": [{"name": "X-Request-ID", "value": marker}],
-        },
-    }
-    return [(f"a{tx_id}", alert), (f"h{tx_id}", http)]
-
-def test_keepalive_transactions_keep_their_own_markers():
-    from telemetry.elastic import normalize_all
-
-    first = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-    second = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
-    documents = keepalive_pair(0, first) + keepalive_pair(1, second)
-
-    by_id = {d["detection_id"]: d["marker"] for d in normalize_all(documents)}
-
-    assert by_id["a0"] == first
-    assert by_id["a1"] == second, (
-        "the second transaction on this flow inherited the first one's marker, "
-        "so under keep-alive every alert lands on the first request"
-    )
-
-def test_marker_does_not_leak_to_a_transaction_without_one():
-    from telemetry.elastic import normalize_all
-
-    marked = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
-    documents = keepalive_pair(0, marked)
-
-    alert = suricata_alert()
-    alert["flow_id"] = 7
-    alert["tx_id"] = 1
-    alert["http"] = {"url": "/tx/1"}
-    documents.append(("a1", alert))
-
-    by_id = {d["detection_id"]: d["marker"] for d in normalize_all(documents)}
-
-    assert by_id["a0"] == marked
-    assert by_id["a1"] is None
-
-def test_a_waf_detection_keeps_its_message_and_request_and_nothing_else_of_the_audit_record():
-    doc = modsec_doc([{"message": "SQL Injection Attack Detected", "details": {"ruleId": "942100"}}])
-    doc["src_geo"] = {"country_name": "Brazil", "location": {"lat": -23.5, "lon": -46.6}}
-    doc["transaction"].update(host_ip="10.20.0.10", host_port=80)
-
-    [det] = normalize("es1", doc)
-
-    assert det["raw"] == {"message": "SQL Injection Attack Detected", "details": {"ruleId": "942100"},
-                          "request": {"headers": {"X-Request-ID": MARKER}}}
-
-
-def test_a_search_that_lost_a_shard_is_refused_rather_than_read_as_complete():
-    from unittest.mock import patch
-
-    from telemetry import elastic
-
-    with patch("telemetry.elastic.requests.post") as posted:
-        posted.return_value.ok = True
-        posted.return_value.json.return_value = {"hits": {"hits": []}}
-        elastic.fetch_after("http://es:9200", "logs-*", modules=elastic.ALERT_MODULES)
-
-    assert "allow_partial_search_results=false" in posted.call_args.args[0], (
-        "a search that lost a shard answers 200 with fewer hits, and ingest "
-        "read the window as complete"
-    )
-
-
-def test_a_search_of_a_slot_index_not_made_yet_reads_as_no_records():
-    from unittest.mock import patch
-
-    from telemetry import elastic
-
-    with patch("telemetry.elastic.requests.post") as posted:
-        posted.return_value.ok = True
-        posted.return_value.json.return_value = {"hits": {"hits": []}}
-        elastic.fetch_after("http://es:9200", "logs-1-*,logs-edge-1", modules=elastic.ALERT_MODULES)
+    documents = [alert(7, 0), alert(7, 1), alert(7, 2), alert(8, 0), alert(7, 3, "own"),
+                 *((f"h{tx}", suricata("http", marker, flow_id=7, tx_id=tx))
+                   for tx, marker in enumerate(["first", "second", None, "other"]))]
+
+    assert {one["detection_id"]: one["marker"] for one in elastic.normalize_all(documents)} == {
+        "7/0": "first", "7/1": "second", "7/2": None, "8/0": None, "7/3": "own"}
+
+
+@pytest.mark.parametrize("sent_by, record, source", [
+    (PROXY, {"src_ip": PROXY, "xff": CLIENT}, CLIENT),
+    (PROXY, {"src_ip": CLIENT, "proxy_ip": PROXY, "xff": CLIENT}, CLIENT),
+    (CLIENT, {"src_ip": CLIENT, "xff": "8.8.8.8"}, CLIENT),
+    (CLIENT, {"src_ip": CLIENT, "proxy_ip": None, "xff": "8.8.8.8"}, CLIENT),
+], ids=["by-the-proxy", "moved-by-the-pipeline", "by-the-client", "by-the-client-past-the-pipeline"])
+def test_only_the_edge_proxy_s_forwarded_address_moves_an_alert_to_another_source(sent_by, record, source):
+    [found] = elastic.normalize_all([("a", suricata(src_ip=sent_by, flow_id=7, tx_id=0)),
+                                     ("h", suricata("http", flow_id=7, tx_id=0, **record))])
+
+    assert found["src_ip"] == source
+
+
+def test_each_document_is_handed_once_in_pages_and_a_waf_record_dated_back_to_its_request_is_not_missed():
+    es, pages, cursor = FakeElastic(), [], None
+    for name, second in (("a", 0), ("b", 1), ("c", 1), ("d", 1), ("e", 2)):
+        es.add(name, edge(at=f"2026-12-11T13:51:0{second}Z"))
+
+    def read(cursor):
+        documents, moved = elastic.fetch_after(URL, "logs-1-*", cursor, size=2, modules=READ)
+        pages.append([name for name, _ in documents])
+        return moved
+
+    with patch("telemetry.elastic.requests.post", es.post):
+        for _ in range(4):
+            cursor = read(cursor)
+        es.add("busy", edge(at="2026-12-11T13:51:58Z"))
+        cursor = read(cursor)
+        es.add("slow", edge(at="2026-12-11T13:51:00Z"), ingested="2026-12-11T13:52:00Z")
+        cursor = read(cursor)
+        assert read(cursor) == cursor
+
+    assert pages == [["a", "b"], ["c", "d"], ["e"], [], ["busy"], ["slow"], []], (
+        "round 1667: a request that took 45 s was dated 45 s back, behind a cursor that looked back 30 s")
+    assert set(cursor["seen"]) == {"busy", "slow"}, "the cursor forgets what no late document can stand beside"
+
+
+def test_a_settled_read_hands_each_request_once_past_a_millisecond_busier_than_a_page_and_leaves_the_last_seconds():
+    es, handed, since = FakeElastic(), [], "2026-11-27T04:59:00Z"
+    for number in range(25):
+        es.add(f"busy{number}", edge(at="2026-11-27T05:00:00.000Z"))
+    for number in range(12):
+        es.add(f"next{number}", edge(at=f"2026-11-27T05:00:0{1 + number // 4}Z"))
+    es.add("unsettled", edge(at="2026-11-27T05:01:20Z"))
+
+    with patch("telemetry.elastic.requests.post", es.post):
+        for _ in range(20):
+            events, moved = elastic.settled_access_events(
+                URL, "logs-edge-1", since, now=datetime(2026, 11, 27, 5, 1, 30, tzinfo=timezone.utc), size=10)
+            handed += [one["id"] for one in events]
+            if moved == since:
+                break
+            since = moved
+
+    assert sorted(handed) == sorted([f"busy{number}" for number in range(25)] + [f"next{number}" for number in range(12)])
+
+
+def answering(status, text="", hits=()):
+    answer = MagicMock(ok=status < 400, status_code=status, text=text)
+    answer.json.return_value = {"hits": {"hits": list(hits)}}
+    return answer
+
+
+NOT_STARTED = answering(503, "Search rejected due to missing shards [[.ds-logs-3-sensors][0]]")
+
+
+@pytest.mark.parametrize("answer, error", [
+    (requests.ConnectionError("refused"), elastic.ElasticUnavailable), (answering(400), elastic.ElasticUnavailable),
+    (answering(503, "search_phase_execution"), elastic.ElasticUnavailable), (answering(404), elastic.IndexMissing),
+], ids=["refused", "400", "503", "404"])
+def test_a_search_that_failed_is_never_read_as_no_records(answer, error):
+    with patch("telemetry.elastic.requests.post", side_effect=[answer]):
+        with pytest.raises(error):
+            elastic.fetch_after(URL, "logs-1-*", modules=READ)
+
+
+def test_a_new_index_whose_shard_is_not_started_is_searched_again_and_then_reads_as_nothing_yet(monkeypatch):
+    monkeypatch.setattr(elastic, "SHARD_WAITS", (0, 0))
+    cursor, since = {"at": "2026-11-30T11:00:00Z", "seen": {}}, "2026-11-30T11:00:00Z"
+    hit = {"_id": "d1", "_source": edge(), "sort": [since]}
+    with patch("telemetry.elastic.requests.post", side_effect=[NOT_STARTED, NOT_STARTED, answering(200, hits=[hit])]):
+        documents, _ = elastic.fetch_after(URL, "logs-1-*", modules=READ)
+    with patch("telemetry.elastic.requests.post", return_value=NOT_STARTED):
+        assert elastic.fetch_after(URL, "logs-1-*", cursor, modules=READ) == ([], cursor)
+        assert elastic.settled_after(URL, "logs-1-*", since, AT + timedelta(days=90), modules=READ) == ([], since)
+        with pytest.raises(elastic.ElasticUnavailable):
+            elastic.fetch_after(URL, "logs-1-*", cursor, modules=READ, last=True)
+
+    assert [name for name, _ in documents] == ["d1"]
+
+
+def test_a_search_names_its_modules_refuses_a_partial_answer_and_leaves_out_the_raw_line():
+    with patch("telemetry.elastic.requests.post", return_value=answering(200)) as posted:
+        elastic.fetch_after(URL, "logs-1-*,logs-edge-1", modules=READ)
+        with pytest.raises(ValueError):
+            elastic.fetch_after(URL, "logs-1-*", modules=())
 
     assert posted.call_args.args[0] == (
-        "http://es:9200/logs-1-*,logs-edge-1/_search?allow_partial_search_results=false&ignore_unavailable=true"), (
-        "the edge's record index is made by its first line; until then a search naming it would answer 404 and "
-        "fail the alerts read of the sensors' index beside it")
+        f"{URL}/logs-1-*,logs-edge-1/_search?allow_partial_search_results=false&ignore_unavailable=true"), (
+        "the edge's index is made by its first line; until then naming it would fail the sensors' read beside it")
+    assert posted.call_args.kwargs["json"]["_source"] == {"excludes": ["message"]}, "38 MB of an 80 MB read"
 
 
-def test_a_search_names_the_modules_it_reads():
-    from telemetry import elastic
+def test_the_shipped_pipeline_stamps_each_document_with_the_time_the_cursor_reads():
+    with open(config.build({}).elastic.pipeline_file) as shipped:
+        steps = [step["set"] for step in json.load(shipped)["processors"] if "set" in step]
 
-    with pytest.raises(ValueError):
-        elastic.fetch_after("http://es:9200", "logs-1-*", modules=())
-
-
-def test_a_search_leaves_out_filebeat_s_copy_of_the_raw_log_line_that_no_detection_reads():
-    from unittest.mock import patch
-
-    from telemetry import elastic
-
-    with patch("telemetry.elastic.requests.post") as posted:
-        posted.return_value.ok = True
-        posted.return_value.json.return_value = {"hits": {"hits": []}}
-        elastic.fetch_after("http://es:9200", "logs-*", modules=elastic.ALERT_MODULES)
-
-    assert posted.call_args.kwargs["json"]["_source"] == {"excludes": ["message"]}, (
-        "walk: closing a c2 session re-read about 80 MB, 38 MB of it this field, and took 14.1 s")
+    assert {"field": elastic.INGESTED, "value": "{{_ingest.timestamp}}"} in steps
 
 
-@pytest.mark.parametrize("status, said", [(503, "503"), (404, "does not exist")])
-def test_a_failed_search_is_reported_as_unavailable_not_as_no_records(status, said):
-    from unittest.mock import MagicMock, patch
+def test_the_pipeline_is_put_again_until_elasticsearch_takes_it_and_a_store_that_never_does_is_told(tmp_path):
+    (tmp_path / "pipeline.json").write_text('{"processors": []}')
+    held = ElasticConfig(url=URL, pipeline_file=str(tmp_path / "pipeline.json"))
+    paused = []
 
-    from telemetry import elastic
+    with patch("telemetry.elastic.requests.put",
+               side_effect=[requests.ConnectionError("refused"), answering(503), answering(200)]) as put:
+        assert elastic.register_pipeline(held, tries=5, pause=paused.append)
+    with patch("telemetry.elastic.requests.put", return_value=answering(500)):
+        assert not elastic.register_pipeline(held, tries=2, pause=paused.append)
 
-    answer = MagicMock(ok=False, status_code=status, text='{"error":{"type":"search_phase_execution_exception"}}')
-    with patch("telemetry.elastic.requests.post", MagicMock(return_value=answer)):
-        with pytest.raises(elastic.ElasticUnavailable, match=said):
-            elastic.fetch_after("http://es:9200", "logs-*", modules=elastic.ALERT_MODULES)
-
-
-ACCESS = {"event": {"module": "edge_record"}, "time": "2026-11-16T05:40:01+00:00", "client_ip": "5.188.10.10",
-          "request": "GET /static/..%2F..%2Fetc/passwd HTTP/1.1", "http": {"status": 400}, "waf_status": "400",
-          "site_status": "", "request_id": "action-9"}
-
-
-def test_a_request_the_waf_refused_is_waf_evidence_with_the_client_s_address_and_marker():
-    [det] = normalize("es9", ACCESS)
-
-    assert det["source"] == "nginx" and det["src_ip"] == "5.188.10.10" and det["marker"] == "action-9"
-    assert det["signature"] == "400 GET /static/..%2F..%2Fetc/passwd HTTP/1.1"
-    assert det["timestamp"] == datetime(2026, 11, 16, 5, 40, 1, tzinfo=timezone.utc)
+    assert (put.call_args.args[0], put.call_args.kwargs["data"]) == (
+        f"{URL}/_ingest/pipeline/geoip", b'{"processors": []}')
+    assert len(paused) == 4
 
 
-@pytest.mark.parametrize("status", [200, 302, 404, 500])
-def test_an_access_record_the_waf_did_not_refuse_makes_no_detection(status):
-    assert normalize("es9", dict(ACCESS, http={"status": status}, waf_status=str(status))) == []
+@pytest.mark.parametrize("streams, put_status, taken, urls", [
+    (["commands-2", "logs-2-sensors"], 200, True,
+     ["_ilm/policy/logs-retention", "_index_template/commands", "commands-2,logs-2-sensors/_settings"]),
+    ([], 200, True, ["_ilm/policy/logs-retention", "_index_template/commands"]),
+    (["logs-1-sensors"], 500, False, ["_ilm/policy/logs-retention"]),
+])
+def test_every_log_stream_rolls_over_and_loses_only_indices_past_the_retention_days(streams, put_status, taken, urls):
+    es = FakeElastic(put_status=put_status, streams=streams)
 
+    with patch("telemetry.elastic.requests.put", es.put_pipeline), \
+            patch("telemetry.elastic.requests.get", es.get_streams):
+        assert elastic.register_retention(ElasticConfig(url=URL, retention_days=30, rollover_after="7d"), tries=1,
+                                          pause=lambda _: None) is taken
 
-def test_a_refusal_the_site_answered_itself_makes_no_detection():
-    assert normalize("es9", dict(ACCESS, site_status="400")) == []
-
-
-def test_the_old_refused_log_module_is_no_evidence_any_more():
-    assert normalize("es9", dict(ACCESS, event={"module": "nginx"})) == []
-
-
-def test_the_waf_s_own_access_log_is_no_evidence_any_more():
-    assert normalize("es9", dict(ACCESS, event={"module": "nginx_access"}, refused=True)) == [], (
-        "user-orders #210: the WAF's access log goes to Kibana; the edge's record holds every request it passed")
-
-
-@pytest.mark.parametrize(("engine", "blocked"), [("DetectionOnly", False), ("Enabled", True)])
-def test_a_refusing_status_in_the_audit_log_is_blocked_only_when_modsecurity_enforced_its_rules(engine, blocked):
-    doc = modsec_doc([{"message": "SQL Injection Attack Detected"}])
-    doc["transaction"]["response"] = {"http_code": 403}
-    doc["transaction"]["producer"] = {"secrules_engine": engine}
-
-    [det] = normalize("es11", doc)
-
-    assert det["blocked"] is blocked
-
-
-def with_marker(source, marker):
-    if source == "suricata":
-        return suricata_alert(http={"request_headers": [{"name": "X-Request-ID", "value": marker}]})
-    if source == "modsecurity":
-        doc = modsec_doc([{"message": "SQLi"}])
-        doc["transaction"]["request"]["headers"] = {"X-Request-ID": marker}
-        return doc
-    return dict(ACCESS, request_id=marker)
-
-
-@pytest.mark.parametrize("source", ["suricata", "modsecurity", "edge_record"])
-@pytest.mark.parametrize("marker", ["x" * 129, "a b", "<script>", "mé"])
-def test_a_request_id_nginx_would_not_log_is_no_marker(source, marker):
-    [det] = normalize("es12", with_marker(source, marker))
-
-    assert det["marker"] is None
-
-
-@pytest.mark.parametrize("source", ["suricata", "modsecurity", "edge_record"])
-def test_a_request_id_nginx_logs_is_kept_as_the_marker(source):
-    [det] = normalize("es13", with_marker(source, "log:Ab-9_x." + "z" * 117))
-
-    assert det["marker"] == "log:Ab-9_x." + "z" * 117
+    assert [url.removeprefix(f"{URL}/") for url, _ in es.put] == urls
+    phases = json.loads(es.put[0][1])["policy"]["phases"]
+    assert phases["hot"]["actions"] == {"rollover": {"max_age": "7d"}}, "one index would grow for the whole year"
+    assert phases["delete"] == {"min_age": "30d", "actions": {"delete": {}}}
+    assert {json.loads(body).get("index.lifecycle.name", "logs-retention") for _, body in es.put} == {"logs-retention"}
