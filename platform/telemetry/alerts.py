@@ -274,8 +274,8 @@ def ingest(found, config: ElasticConfig, last: bool = False) -> list[Detection]:
         joins = elastic.joined_with(joins, page)
         site = [site_request(record) for record in elastic.refused_by_the_site(documents)
                 if within(record["at"], lower, upper)]
-        made += stored_all(found, [one for one in elastic.normalize_all(documents, joins)
-                                  if within(one.get("timestamp"), lower, upper)], site, answers)
+        read = elastic.normalize_all(documents, joins) + elastic.refused_by_nginx_alone(documents)
+        made += stored_all(found, [one for one in read if within(one.get("timestamp"), lower, upper)], site, answers)
         joined_later(found, page)
         held.cursor = {**moved, "joins": dict(list(joins.items())[-MOST_JOINS:]), **answers.kept()}
         held.save(update_fields=["cursor"])

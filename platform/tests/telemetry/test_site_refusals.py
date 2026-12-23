@@ -99,17 +99,18 @@ def test_a_waf_refusal_that_cannot_be_told_from_a_refusal_of_the_site_stays_refu
 
 
 @pytest.mark.parametrize("marker", ["run", None])
-@pytest.mark.parametrize("status", [429, 503])
-def test_each_request_limit_req_refused_counts_beside_the_ones_a_rule_refused_at_the_same_address_in_the_same_second(marker, status):
+@pytest.mark.parametrize("status, cells", [(429, (3, 0, 5)), (503, (3, 0, 5)), (404, (3, 5, 0))])
+def test_each_request_nginx_refused_by_itself_counts_beside_the_ones_a_rule_refused_at_the_same_address_in_the_same_second(
+        marker, status, cells):
     by_rule = [(f"{kind}{n}", made) for n in range(3)
                for kind, made in (("audit", audit(marker=marker)), ("edge", edge("-", 0.1 + n / 100, marker)))]
-    limited = [(f"limited{n}", edge("-", 0.2 + n / 100, marker, status=status)) for n in range(5)]
+    by_nginx = [(f"alone{n}", edge("-", 0.2 + n / 100, marker, status=status)) for n in range(5)]
     by_the_site = [("site", edge(str(status), 0.3, marker, status=status)), ("dead", edge("502", 0.4, marker, status=502))]
     sent = ActionRecord("run", "tool", "run", "marker" if marker else "window", rounds.ATTACKER_IP, AT, AT + timedelta(seconds=1), requests=10)
 
-    for reads in ([by_rule + limited + by_the_site], [limited, by_the_site, by_rule], [by_rule, by_the_site, limited]):
+    for reads in ([by_rule + by_nginx + by_the_site], [by_nginx, by_the_site, by_rule], [by_rule, by_the_site, by_nginx]):
         found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=5))
         read_in(found, reads)
         seen = alerts.detections(found)
         [origin] = free_actions(correlate([sent.as_case()], seen), [sent.as_case()], seen)
-        assert (origin.refused, origin.rule_refused, origin.denied, origin.limited) == (8, 3, 0, 5)
+        assert (origin.rule_refused, origin.denied, origin.limited) == cells and origin.refused == 8

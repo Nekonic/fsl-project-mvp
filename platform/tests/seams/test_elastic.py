@@ -50,20 +50,27 @@ def edge(status=200, site="", marker="m1", module="edge_record", at="2026-09-18T
     (edge(403, site="403"), []),
     (edge(404), []),
     (edge(403, module="nginx_access"), []),
-    (edge(429), [("d", "nginx", "429 GET / HTTP/1.1", True)]),
-    (edge(503, site="-"), [("d", "nginx", "503 GET / HTTP/1.1", True)]),
-    (edge(503, site="503"), []),
-    (edge(503, site="502, 503"), []),
-    (edge(502, site="502"), []),
-    (edge(502), []),
 ], ids=["ids-alert", "ids-drop", "ids-http", "waf-two-rules", "waf-enforcing", "waf-no-time", "waf-no-rule", "edge-400",
-        "edge-403", "site-403", "edge-404", "waf-access-log", "limited-429", "limited-503", "site-503", "site-tried-twice", "site-dead",
-        "waf-dead"])
+        "edge-403", "site-403", "edge-404", "waf-access-log"])
 def test_a_log_record_becomes_the_alerts_its_engine_raised_and_blocks_only_what_the_waf_refused(document, detections):
     found = elastic.normalize("d", document)
 
     assert [(one["detection_id"], one["source"], one["signature"], one["blocked"]) for one in found] == detections
     assert {(one["src_ip"], one["marker"], one["timestamp"]) for one in found} <= {(CLIENT, "m1", AT)}
+
+
+def test_an_answer_of_404_429_or_503_is_a_refusal_of_nginx_s_own_only_when_the_site_was_never_asked():
+    given = [("limit", 429, "", "edge_record"), ("limit-by-default", 503, "-", "edge_record"), ("return", 404, "", "edge_record"),
+             ("site-503", 503, "503", "edge_record"), ("site-tried-twice", 503, "502, 503", "edge_record"),
+             ("site-404", 404, "404", "edge_record"), ("site-dead", 502, "502", "edge_record"), ("waf-dead", 502, "", "edge_record"),
+             ("passed", 200, "200", "edge_record"), ("by-a-deny", 403, "", "edge_record"), ("waf-log", 503, "", "nginx_access")]
+
+    found = elastic.refused_by_nginx_alone([(name, edge(status, site, module=module)) for name, status, site, module in given])
+
+    assert [(one["detection_id"], one["signature"]) for one in found] == [
+        ("limit", "429 GET / HTTP/1.1"), ("limit-by-default", "503 GET / HTTP/1.1"), ("return", "404 GET / HTTP/1.1")]
+    assert {(one["source"], one["src_ip"], one["marker"], one["timestamp"], one["blocked"]) for one in found} == {
+        ("nginx", CLIENT, "m1", AT, True)}
 
 
 def test_a_waf_alert_keeps_its_rule_and_request_and_nothing_else_of_the_audit_record():
