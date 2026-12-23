@@ -27,8 +27,8 @@ steps:
   - id: "2"
     attack:
       model: claude-sonnet-5-5
-      budget_usd: 4
-      max_turns: 300
+      budget_usd: 8
+      max_turns: 400
       pace: {per_window: 10, window_s: 300, min_gap_s: 30}
       allowance:
         cases: ["*"]
