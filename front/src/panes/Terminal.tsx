@@ -181,7 +181,7 @@ function TerminalBody({ round, box, title }: { round: number; box: Box; title: s
   const { phase, waiting } = useRoundPhase(round);
   const grant = useResource(TERMINAL_PATH[box], phase === "running" ? { params: { round_id: round } } : null, { refreshOn: { round, kinds: SHELL_ENDING_EVENTS } });
   if (waiting) return <FrameEmpty dark>{t("pane.before_start")}</FrameEmpty>;
-  if (phase === "ended" && !grant.data) return <FrameEmpty dark>{t("terminal.closed")}</FrameEmpty>;
+  if (phase === "ended") return <FrameEmpty dark>{t("terminal.closed")}</FrameEmpty>;
   if (grant.data?.ws_url) return <ShellFrame src={grant.data.ws_url} title={title} />;
   if (grant.data) return <FrameEmpty dark>{t("terminal.closed")}</FrameEmpty>;
   return <FrameEmpty dark>{grant.error?.has("round_closed") || grant.error?.has("round_not_started") ? null : grant.error ? errorText(grant.error) : t("common.loading")}</FrameEmpty>;

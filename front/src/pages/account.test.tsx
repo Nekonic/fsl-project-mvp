@@ -271,6 +271,47 @@ describe("the Kali SSH settings", () => {
     expect(screen.queryByText(t("access.ssh.when"))).toBeNull();
   });
 
+  it("and the VPN card follow a round together, on the page the profile was just issued on", async () => {
+    const PROFILE = { address: "10.200.0.2", endpoint: "range:51820", attached_round: null as number | null, targets: [] as object[] };
+    let [phase, holds] = ["created", false];
+    let profile = PROFILE;
+    served({
+      "GET /api/vpn/profile/": () => (holds ? json(profile) : json(undefined, 204)),
+      "POST /api/vpn/profile/": () => {
+        holds = true;
+        return json({ ...PROFILE, profile: "[Interface]" }, 201);
+      },
+      "GET /api/rounds/?mine=true": () => json([{ round: 70, phase, players: [{ side: "attack", client: "human", username: PLAYER }] }]),
+      "GET /api/rounds/70/attack/terminal/": () => json({ ws_url: null, ssh: { host: "range.example", private_key: "key-placeholder" }, remaining: { total: 0 } }),
+    });
+    open(Access);
+    fireEvent.click(await screen.findByText(t("access.vpn.issue")));
+    await screen.findByText("[Interface]");
+    const shown = () => ["key-placeholder", t("access.vpn.attached"), "https://w1.example/", t("access.ssh.when")].filter((text) => screen.queryByText(text));
+    await vi.waitFor(() => expect(shown()).toEqual([t("access.ssh.when")]));
+    phase = "running";
+    profile = { ...PROFILE, attached_round: 70, targets: [{ wargame: "w1", url: "https://w1.example/" }] };
+    sayOn(ROUNDS_STREAM_PATH, { settled: false });
+    await vi.waitFor(() => expect(shown()).toEqual(["key-placeholder", t("access.vpn.attached"), "https://w1.example/"]));
+    phase = "ended";
+    sayOn(ROUNDS_STREAM_PATH, { settled: false });
+    await vi.waitFor(() => expect(shown()).toEqual([t("access.ssh.when")]));
+    expect(screen.getByText("[Interface]")).toBeTruthy();
+  });
+
+  it("leave the VPN card as it is while a round's change is read, for a learner who holds no profile", async () => {
+    let reading = false;
+    const { called } = served({ "GET /api/vpn/profile/": () => (reading ? new Promise<Response>(() => undefined) : json(undefined, 204)) });
+    open(Access);
+    expect(await screen.findByText(t("access.vpn.when"))).toBeTruthy();
+    reading = true;
+    sayOn(ROUNDS_STREAM_PATH, { settled: false });
+    await vi.waitFor(() => expect(called.filter((call) => call === "GET /api/vpn/profile/")).toHaveLength(2));
+    await settled();
+    expect(screen.getByText(t("access.vpn.when"))).toBeTruthy();
+    expect(document.querySelector(".loading")).toBeNull();
+  });
+
   it("say that SSH is closed when the round gives none", async () => {
     playing(null);
     expect(await screen.findByText(t("access.ssh.closed"))).toBeTruthy();

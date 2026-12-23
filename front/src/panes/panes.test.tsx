@@ -15,7 +15,7 @@ import { addressX, asMap, freeSpan, nodeLabel, READABLE_TEXT_PX, readableSizes, 
 import { Origins } from "./Origins";
 import { Score, ScoreReport } from "./Score";
 import { Site } from "./Site";
-import { ShellFrame, shellStateOf, TERMINAL_CHECK_EVERY_MS, TERMINAL_RETRY_AFTER_MS, TerminalDefence } from "./Terminal";
+import { ShellFrame, shellStateOf, TERMINAL_CHECK_EVERY_MS, TERMINAL_RETRY_AFTER_MS, TerminalDefence, TerminalKali } from "./Terminal";
 
 type Report = Parameters<typeof ScoreReport>[0]["score"];
 
@@ -119,6 +119,29 @@ describe("the defence terminal", () => {
     served.round.phase = "ended";
     sendToRound(ROUND, { id: 1, kind: "round.ended" });
     await waitFor(() => expect(screen.getAllByText(t("terminal.closed"))).toHaveLength(2));
+  });
+
+  it.each([["round", "GET "], ["shell", "/terminal/"]])("says that each shell of the ended round is closed when the read of the %s answers first", async (_what, first) => {
+    const later = { answer: () => {} };
+    const ended = new Promise<void>((resolve) => { later.answer = resolve; });
+    const answered = (call: string, body: () => object) => async () => {
+      if (served.round.phase === "ended" && !call.endsWith(first)) await ended;
+      return json(body());
+    };
+    const shell = (box: string) => answered(`GET ${box}/terminal/`, () => ({ ws_url: served.round.phase === "ended" ? null : `about:blank#${box}`, ssh: null }));
+    const served = serveRound();
+    Object.assign(served.answers, {
+      "GET ": answered("GET ", () => served.round),
+      ...Object.fromEntries(["attack", "defence/waf", "defence/ids"].map((box) => [`GET ${box}/terminal/`, shell(box)])),
+    });
+    render(<><TerminalKali round={ROUND} side="attack" /><TerminalDefence round={ROUND} side="defence" /></>);
+    await waitFor(() => expect(document.querySelectorAll("iframe")).toHaveLength(3));
+    served.round.phase = "ended";
+    sendToRound(ROUND, { id: 1, kind: "round.ended" });
+    await settled();
+    later.answer();
+    await waitFor(() => expect(screen.getAllByText(t("terminal.closed"))).toHaveLength(3));
+    expect(document.querySelectorAll("iframe")).toHaveLength(0);
   });
 
   it("counts one wait for a shell, also when its pane is opened again, and holds the keys until the shell is there", async () => {

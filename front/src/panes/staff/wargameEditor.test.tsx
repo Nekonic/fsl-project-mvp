@@ -510,6 +510,15 @@ describe("a wargame's page", () => {
     await waitFor(() => expect(said()).toEqual([t("staff.saved")]));
   });
 
+  it("drops the line of a failed export once a save is pressed", async () => {
+    const { root, name, save } = await opened();
+    press(root, t("staff.export"));
+    await waitFor(() => expect(root.querySelector(".editor-strip-danger")?.textContent).toBe(t("error.not_found")));
+    type(name, "New name");
+    await save();
+    expect([...root.querySelectorAll(".editor-strip")].map((strip) => strip.textContent)).toEqual([t("staff.saved")]);
+  });
+
   it("gives the wargame as a file named by its number", async () => {
     const { root } = await opened({ "GET export/": () => json({ document: DOCUMENT }) });
     const files = downloads();

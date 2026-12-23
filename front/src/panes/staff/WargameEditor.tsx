@@ -94,6 +94,7 @@ export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, on
   const runSave = async () => {
     const body = builtWargame(draft);
     setOutcome(null);
+    setExportError(undefined);
     const said = wargameId && revision !== undefined
       ? await update.run({ params: { wargame_id: wargameId }, body: { ...body, base_revision: revision } })
       : await create.run({ body });

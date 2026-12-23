@@ -198,7 +198,11 @@ def test_a_tunnel_belongs_to_one_running_round_whose_target_alone_it_lists(cloud
         found = VpnProfile.objects.get(pk=profile.pk)
         return found.attached_round, found.attached_slot
 
-    lifecycle.start_round(first)
+    heard = []
+    with monkeypatch.context() as listening:
+        listening.setattr(lifecycle.deadlines, "rounds_changed", lambda _: heard.append(held(attacker)[0]))
+        lifecycle.start_round(first)
+    assert heard == [None, first.pk], "the page reads the tunnel on the word that the round started"
     starting = rounds.opened(rounds.problem(), phase="starting")
     with pytest.raises(errors.Conflict) as raised:
         lifecycle.start_round(lifecycle.round_of(second.pk))
@@ -243,6 +247,20 @@ def test_the_round_lists_show_open_seats_to_anyone_and_the_rest_to_who_holds_the
     assert listed(other, "state=open") == listed(other, "mine=1") == [waiting.pk]
     assert listed(learner, "mine=1") == [over.pk] and listed(learner, "state=open") == []
     assert listed(staff, "state=open") == [waiting.pk, hidden.pk]
+
+
+def test_a_round_of_a_draft_is_among_the_rounds_of_the_staff_member_who_plays_it_alone(browser, allocation, learner,
+                                                                                    staff, make_user):
+    draft = content.save_document(factories.round_problem({"side": "attack"}))
+    tried = lifecycle.create_round(allocation, draft.pk, "atk_vs_bot",
+                                   {"attack": {"username": staff.username}, "defence": NAMED_BOT}, by=staff).round
+
+    def own(user) -> list[int]:
+        browser.force_authenticate(user)
+        return [one["round"] for one in browser.get("/api/rounds/?mine=true").json()]
+
+    assert own(staff) == [tried.pk]
+    assert own(make_user("other-staff", staff=True)) == own(learner) == []
 
 
 def test_an_opener_in_the_attack_seat_reads_the_attack_map_and_with_no_seat_the_defence_one(as_learner, allocation,
