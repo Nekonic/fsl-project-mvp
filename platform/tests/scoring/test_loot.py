@@ -1,3 +1,4 @@
+import json
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -5,7 +6,7 @@ import pytest
 
 from cr import errors
 from scoring import baseline as baselines
-from scoring import losses
+from scoring import loot, losses
 from scoring.models import ObjectiveLoss
 from telemetry import events as log
 from telemetry.events import Viewer
@@ -70,6 +71,18 @@ def test_a_wrong_flag_is_judged_wrong_and_2_flags_or_none_are_no_readable_loot()
         with pytest.raises(errors.Invalid) as refused:
             losses.submit_loot(found, unread, at=AT)
         assert refused.value.code in ("loot_format", "loot_not_accounts")
+
+
+@pytest.mark.parametrize("value, rows", [
+    (json.dumps({"admin": TRUTH["admin"], "flag": FLAG}), {("admin", "matched"), ("flag", "matched")}),
+    (json.dumps({"admin": "wrong", "note": f"it says {FLAG}"}), {("admin", "wrong"), ("note", "wrong"), ("flag", "matched")}),
+    (json.dumps({"admin": TRUTH["admin"], "flag": OLD_FLAG}), {("admin", "matched"), ("flag", "wrong")}),
+    (json.dumps({"username": "flag", "hash": FLAG}), {("flag", "matched")}),
+    (json.dumps({"flag": f"{FLAG}\n"}), {("flag", "matched")})])
+def test_accounts_sent_with_a_flag_are_judged_beside_it(value, rows):
+    truth = {**TRUTH, "flag": FLAG}
+
+    assert {(row.username, row.verdict) for row in loot.checked_rows(loot.flag_read(value, truth), truth)} == rows
 
 
 def test_a_flag_sent_to_a_target_that_holds_accounts_is_no_account():

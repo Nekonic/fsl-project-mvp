@@ -202,7 +202,10 @@ def submitted_rows(submitted: Any) -> list[tuple[str, str]]:
 
 def flag_read(submitted: Any, truth: dict[str, str]) -> Any:
     held = set(FLAG.findall(submitted)) if FLAG_NAME in truth and isinstance(submitted, str) else ()
-    return {FLAG_NAME: held.pop()} if len(held) == 1 else submitted
+    if len(held) != 1:
+        return submitted
+    beside = [row for row in submitted_rows(submitted) if row[0] != FLAG_NAME]
+    return [*(beside if any(name in truth for name, _ in beside) else ()), (FLAG_NAME, held.pop())]
 
 
 def canonicalize(submitted: Any) -> set[tuple[str, str]]:
