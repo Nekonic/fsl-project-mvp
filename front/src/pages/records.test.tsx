@@ -81,12 +81,20 @@ describe("the records", () => {
     expect(screen.queryByLabelText(t("records.player"))).toBeNull();
   });
 
-  it.each([["staff", true, [["red-one"], [""]]], ["a learner", false, [null, null]]])("name the players to staff only: %s", async (_who, staff, named) => {
-    served([line(1, { attack_player: "red-one", defence_player: null })]);
-    render(<SignedIn user="someone" staff={staff}><Records params={{}} /></SignedIn>);
-    await screen.findByText("Problem");
-    expect([column(t("col.attack_player")), column(t("col.defence_player"))]).toEqual(named);
+  it.each([["staff", true], ["a learner of their own rounds", false]])("name the player of each side to %s", async (_who, staff) => {
+    served([line(1, { attack_player: "red-one", defence_player: null }), line(2, { attack_player: "red-one", defence_player: "blue-one" })]);
+    render(<SignedIn user="blue-one" staff={staff}><Records params={{}} /></SignedIn>);
+    await screen.findByText("2");
+    expect([column(t("col.attack_player")), column(t("col.defence_player"))]).toEqual([["red-one", "red-one"], ["blue-one", ""]]);
   });
+
+  it.each([["1:1 rounds alone", {}, [null, null]], ["a round against an Agent", { problem_title: "Problem", matchup: "def_vs_bot", steps: { attack: "2" } }, [["", "Problem"], ["", "공격 2단계"]]]])(
+    "have the columns of the problem and the Agent's level only where they hold something: %s", async (_what, more, shown) => {
+      served([line(2, { problem_title: null }), line(1, { problem_title: null, ...more })]);
+      render(<Records params={{}} />);
+      await screen.findByText("2");
+      expect([column(t("col.problem")), column(t("records.col.steps"))]).toEqual(shown);
+    });
 });
 
 describe("a record's page", () => {
