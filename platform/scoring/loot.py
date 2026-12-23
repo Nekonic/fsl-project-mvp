@@ -120,7 +120,7 @@ def names_no_accounts(submitted: Any) -> bool:
         header = table[0]
     else:
         cells = _csv_cells(submitted)
-        if len(cells) < 2 or len(cells[0]) < 2:
+        if len(cells) < 2 or len(cells[0]) < 2 or any(map(_looks_hashed, cells[0])):
             return False
         header = cells[0]
     return _column(header, USERNAME_COLUMNS) is None or _column(header, HASH_COLUMNS) is None
@@ -169,12 +169,12 @@ def _paired_rows(cells: list[list[str]]) -> list[dict[str, str]]:
     return [{"username": row[0], "password": row[1]} for row in cells]
 
 
-HEX_HASH = re.compile(r"[0-9a-fA-F]{32,}")
+ONE_HASH = re.compile(r"[0-9a-fA-F]{32,}|[^$,:\s]*(?:\$[^$,:\s]*(?:,\w+=\w+)*)+")
 SEPARATOR = re.compile("[,:]")
 
 
 def _looks_hashed(value: str) -> bool:
-    return len(value.split()) == 1 and ("$" in value or HEX_HASH.fullmatch(value) is not None)
+    return ONE_HASH.fullmatch(value) is not None
 
 
 def _typed_rows(text: str) -> list[dict[str, str]]:

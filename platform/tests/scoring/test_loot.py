@@ -90,7 +90,8 @@ def test_loot_that_holds_no_account_is_refused_by_what_it_is(value, code, reason
 
 @pytest.mark.parametrize("typed", [
     "minseo,{0}", "minseo:{0}", 'jiwoo,{1}\n"minseo", "{0}"\n', "minseo,argon2$argon2id$v=19$m=102400,t=2,p=8$c2FsdA$aGFzaA",
-    "minseo,5f4dcc3b5aa765d61d8327deb882cf99"])
+    "minseo,5f4dcc3b5aa765d61d8327deb882cf99", "minseo:$P$BnO1pQ8mN2vYy3a5kq0Wm9aM7Yk3xs/",
+    "minseo,$wp$2y$10$Wq0yTjz4s1uJx8bq3m9k4eM0p5r7t9v1x3z5B7D9F1H3J5L7N9P1R"])
 def test_an_account_typed_by_hand_as_a_name_and_its_hash_needs_no_header_line(typed):
     text = typed.format(TRUTH["minseo"], TRUTH["jiwoo"])
     truth = {**TRUTH, "minseo": text.strip().rpartition("minseo")[2].strip(' ,:"')}
@@ -115,6 +116,20 @@ def test_a_table_under_such_a_header_that_holds_more_than_names_and_hashes_is_st
         losses.submit_loot(started(), value.format(TRUTH["minseo"]), at=AT)
 
     assert refused.value.code == "loot_not_accounts"
+
+
+DJANGO, ARGON2, WORDPRESS = TRUTH["minseo"], "argon2$argon2id$v=19$m=102400,t=2,p=8$c2FsdA$aGFzaA", "$P$BnO1pQ8mN2vYy3a5kq0Wm9aM7Yk3xs/"
+
+
+@pytest.mark.parametrize("row", [
+    f"1,minseo,{DJANGO}", f"1,{DJANGO},minseo", f"minseo,{DJANGO},1", f"1:minseo:{DJANGO}", f"1,minseo,m@example.com,{WORDPRESS}",
+    f"1,minseo,{ARGON2}", f"minseo,{ARGON2},1", f"minseo,{WORDPRESS},{WORDPRESS}", "1,minseo,5f4dcc3b5aa765d61d8327deb882cf99"])
+def test_rows_of_more_than_a_name_and_a_hash_with_no_header_are_told_the_form_and_not_that_a_hash_is_wrong(row):
+    for text in (row, f"{row}\n{row}\n"):
+        with pytest.raises(errors.Invalid) as refused:
+            losses.submit_loot(started(), text, at=AT)
+
+        assert refused.value.code == "loot_format"
 
 
 @pytest.mark.parametrize("value, code", [
