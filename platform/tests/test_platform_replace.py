@@ -20,6 +20,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import requests
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -160,7 +161,7 @@ class World:
         self.now, self.events, self.commands = 0.0, [], []
         self.stacks, self.vms, self.servers, self.builders, self.booting = {}, {}, {}, [], {}
         self.floating, self.management, self.keypair, self.made = None, "", "", ""
-        self.troubles = set()
+        self.troubles, self.held = set(), None
         self.write("home/.ssh/fsl_claude", "the operator's key")
         self.write("home/.ssh/fsl_claude.pub", "ssh-ed25519 AAAAmine me@laptop\n")
         self.write("home/.ssh/fsl-platform", RANGE_KEY)
@@ -175,6 +176,7 @@ class World:
                             "OS_CLIENT_CONFIG_FILE": ""}.items():
             patch.setenv(name, value)
         patch.setattr(urllib.request, "urlopen", self.urlopen)
+        patch.setattr(requests.Session, "request", lambda session, method, url, **sent: self.api(url))
         importlib.import_module("bots.signin")
         with pytest.MonkeyPatch.context() as loading:
             loading.setitem(sys.modules, "time", SimpleNamespace(**{**vars(time), "sleep": self.sleep,
@@ -240,6 +242,14 @@ class World:
             raise urllib.error.URLError("connection refused")
         self.events.append(f"{name} answers")
         return Answer()
+
+    def api(self, url):
+        _, vm = self.answering()
+        if vm is None or not vm.holds("running") or "silent platform" in self.troubles:
+            raise requests.ConnectionError("connection refused")
+        slots = [{"slot": 1, "wargame": "w1", "allocation": self.held}, {"slot": 2, "wargame": "w2", "allocation": None}]
+        signed_out = url.endswith("/login/") and "another password" in self.troubles
+        return SimpleNamespace(status_code=400 if signed_out else 200, content=b"", json=lambda: {"slots": slots})
 
     def run(self, argv, input=None, capture_output=False, env=None, text=False, timeout=None):
         self.commands.append(" ".join(map(str, argv)))
@@ -720,6 +730,35 @@ def test_a_refresh_that_cannot_finish_changes_nothing_on_the_vm(world, trouble, 
     after = vm.files()
     after["opt/cr/.env"] = "".join(sorted(after["opt/cr/.env"].splitlines(True)))
     assert after == {**before, "opt/cr/.env": "".join(sorted(before["opt/cr/.env"].splitlines(True)))}
+
+
+DEPLOYS = [("up", "--refresh"), ("up", "--replace"), ("down",)]
+
+
+@pytest.mark.parametrize("deploy", DEPLOYS, ids=" ".join)
+@pytest.mark.parametrize("trouble, said", [("", "slot 1, w1, allocation 7$"), ("another password", "not known.*CR_ADMIN_PASSWORD")])
+def test_a_deploy_that_would_cut_a_learner_off_changes_nothing_and_names_the_range_until_told_to_go_on(
+        world, deploy, trouble, said):
+    vm = world.stand()
+    world.held, world.troubles = 7, {trouble}
+    before = vm.files()
+
+    with pytest.raises(SystemExit, match=f"(?s)held or may be, so nothing was changed.*{said}"):
+        world.cloud(*deploy)
+
+    assert vm.files() == before and world.stacks == {"cr-platform": WHOLE}
+    world.cloud(*deploy, "--interrupt")
+    assert vm.files() != before
+
+
+def test_a_replace_goes_on_when_the_platform_does_not_answer_since_that_is_when_it_is_needed(world, capsys):
+    world.stand()
+    world.held, world.troubles = 7, {"silent platform"}
+
+    world.cloud("up", "--replace")
+
+    assert world.stacks == {"cr-platform-b": WHOLE}
+    assert "does not say which ranges are held" in capsys.readouterr().out
 
 
 def test_no_secret_a_deploy_carries_is_printed_or_put_in_a_command_line(world, capsys):

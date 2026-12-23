@@ -58,6 +58,7 @@ SSH_WAIT = 900
 SSH_POLL = 2
 API_WAIT = 1200
 API_POLL = 2
+ASK_WAIT = 30
 CONTAINER_WAIT = 120
 ATTACH_TRIES = 3
 ATTACH_PAUSE = 30
@@ -109,6 +110,7 @@ def arguments(argv: list[str]) -> argparse.Namespace:
                         help="the cloud settings file (default deploy/openstack/cloud.yaml)")
     parser.add_argument("--ref", help="the branch, tag or commit to clone instead of platform.ref")
     add_sideload(parser)
+    add_interrupt(parser)
     return parser.parse_args(argv)
 
 
@@ -121,6 +123,12 @@ def add_sideload(parser: argparse.ArgumentParser) -> None:
              "every image not named is pulled from GHCR at the ref's commit. Each image's build "
              "context must be HEAD's. Repeatable",
     )
+
+
+def add_interrupt(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--interrupt", action="store_true",
+                        help="go on although a learner holds a range; without it the command names the ranges "
+                             "held and stops before it changes anything")
 
 
 def settings_module():
@@ -1055,6 +1063,37 @@ def wait_for_api(address: str) -> None:
         time.sleep(API_POLL)
 
 
+def open_ranges(address: str) -> list[str]:
+    import requests
+    sys.path.insert(0, str(ROOT))
+    from bots import rest, signin
+    url = f"http://{address}:8000"
+    try:
+        answer = rest.request(signin.signed_in(url, ASK_WAIT), "staff_range")
+    except (signin.Refused, requests.RequestException) as gone:
+        if 400 <= getattr(gone, "status", 0) < 500:
+            return [f"which ranges are held is not known: {gone}"]
+        print(f"the platform does not say which ranges are held, so none is taken to be: {gone}", flush=True)
+        return []
+    if answer.status_code != 200:
+        return [f"which ranges are held is not known: GET /api/staff/range/ answered {answer.status_code}: {answer.text[:200]}"]
+    return [f"slot {slot['slot']}, {slot['wargame']}, allocation {slot['allocation']}"
+            + (f", opened by {slot['opened_by']}" if slot.get("opened_by") else "")
+            for slot in answer.json()["slots"] if slot["allocation"]]
+
+
+def stop_while_held(address: str, interrupt: bool) -> None:
+    held = open_ranges(address)
+    if not held:
+        return
+    named = "\n  ".join(["", *held])
+    if interrupt:
+        print(f"going on although a range is held or may be:{named}", flush=True)
+        return
+    raise Refused(f"{Path(sys.argv[0]).name}: a range is held or may be, so nothing was changed; wait until it is "
+                  f"returned, or add --interrupt to cut it off:{named}")
+
+
 def hand_over_done(host: Host) -> bool:
     asked = host.ssh(f"sudo test -s {password_file()}", check=False)
     if asked.returncode in (0, 1):
@@ -1170,7 +1209,7 @@ def refused_pull(pulled: subprocess.CompletedProcess, what: str) -> Refused | No
     return Refused(f"cloud: {what} exited {pulled.returncode}: {said[-300:] or 'nothing'}")
 
 
-def refresh(cloud, address: str, clock=time.monotonic) -> float:
+def refresh(cloud, address: str, interrupt: bool = False, clock=time.monotonic) -> float:
     started = clock()
     commit = commit_of(cloud.repository, cloud.ref)
     refuse_unless_published(commit, published, puller="the refresh", untouched="the platform was left as it was")
@@ -1192,6 +1231,7 @@ def refresh(cloud, address: str, clock=time.monotonic) -> float:
         refused = refused_pull(host.ssh(images_pull_command(commit), check=False), "docker pull")
         if refused:
             raise Refused(f"{refused}; the platform was left as it was")
+        stop_while_held(address, interrupt)
         try:
             host.ssh(checkout_command(f"origin {commit}", commit))
             host.ssh(lines_rewrite(f"{CHECKOUT}/.env", REFRESHED_SETTINGS),
@@ -1214,7 +1254,7 @@ def refresh(cloud, address: str, clock=time.monotonic) -> float:
     return clock() - started
 
 
-def rebuild(cloud, environment: dict[str, str], sideload_pairs: list[str] = ()) -> str:
+def rebuild(cloud, environment: dict[str, str], sideload_pairs: list[str] = (), interrupt: bool = False) -> str:
     sign_in(environment)
     base = commit_of(cloud.repository, cloud.ref)
     cloud = dataclasses.replace(cloud, ref=base)
@@ -1240,6 +1280,7 @@ def rebuild(cloud, environment: dict[str, str], sideload_pairs: list[str] = ()) 
         old = Host("ubuntu", old_address, known_hosts, identity) if old_address else None
         holding = holds_store(old) if old else False
         if holding:
+            stop_while_held(old_address, interrupt)
             start_platform(old)
         if old and not holding:
             print(f"{old.target} has no cr-platform container and no store, so there is nothing to back up")
@@ -1297,7 +1338,7 @@ def main(argv: list[str]) -> int:
     stop_on_signals()
     args = arguments(argv)
     cloud, environment = load(args)
-    address = rebuild(cloud, environment, args.sideload)
+    address = rebuild(cloud, environment, args.sideload, args.interrupt)
     print(f"the platform is at http://{address}:8000/; GET /api/staff/range/pool/ shows the slot stacks")
     return 0
 

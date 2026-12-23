@@ -14,7 +14,9 @@ TIMEOUT = 900.0
 
 
 class Refused(RuntimeError):
-    pass
+    def __init__(self, said: str, status: int = 0):
+        super().__init__(said)
+        self.status = status
 
 
 class Platform(requests.Session):
@@ -52,7 +54,7 @@ def signed_in(platform_url: str, timeout: float = TIMEOUT) -> Platform:
         raise Refused(f"{platform_url} did not answer the sign-in: {unreachable}") from unreachable
     if answer.status_code != 200:
         raise Refused(f"{platform_url} refused the sign-in of {user} ({answer.status_code}): "
-                      f"{answer.content[:200]!r}; set CR_ADMIN_USER and CR_ADMIN_PASSWORD")
+                      f"{answer.content[:200]!r}; set CR_ADMIN_USER and CR_ADMIN_PASSWORD", answer.status_code)
     return session
 
 
