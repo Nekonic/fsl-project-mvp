@@ -1025,12 +1025,10 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `attack.spend_by_deny` → `origins.spent_by_deny`를 불러, 아직 소진되지 않은 출발지 가운데 그 버전의 nginx `deny`가
   덮는 것(`crs.nginx_denied`, location 안의 `deny all`은 빼고)을 그 버전의 `took_effect`로 `spent_by: deny` 소진함.
   라운드 시작과 끝 사이의 버전만 셈. 한 번 소진된 출발지는 처음 소진 시각을 지킴. nginx 오류 로그는 Kibana에만 감.
-- ModSecurity-nginx는 rewrite와 preaccess 단계에서 요청을 막고, nginx `deny`는 그 뒤 access 단계에서 실행됨.
-  그래서 CRS가 먼저 막은 요청은 `deny`에 닿지 않아 `access forbidden by rule` 줄이 남지 않았음.
-  `sites.conf`의 각 server는 `error_page 403 = @refused;`로 CRS의 403을 `location @refused`
-  (`try_files /cr-refused =403;`)로 넘기고, 이 내부 이동에서 server 단계의 `deny`, `limit_req`가 다시 돌아
-  deny된 출발지면 그 줄을 남김. 응답은 그대로 403이고 감사 로그(알림)도 한 번만 남음. location 안에만 쓴
-  `deny`는 `@refused`가 물려받지 않음.
+- ModSecurity-nginx는 phase:1 룰을 rewrite 단계에서, phase:2 룰을 preaccess 단계에서 `limit_req`보다 먼저 실행함. nginx
+  `deny`는 그 뒤 access 단계에서 실행됨. 그래서 CRS가 먼저 막은 요청은 `limit_req`와 `deny`에 닿지 않고, 오류 로그에
+  `access forbidden by rule` 줄도 남지 않음. `sites.conf`는 403을 `error_page`로 다른 `location`에 넘기지 않음. 넘기면 phase:1에서
+  막힌 요청이 `limit_req`를 지나게 되어, 한도를 넘은 주소의 요청 하나가 룰로 차단과 limit_req로 막힘에 한 번씩 집계됨.
 - `limit_req` 하한은 `domain.traffic.limit_floor`임. `platform/training/traffic/customers.yaml`의 `users`,
   `origins` 가중치, `rate`(없으면 초당 1건)로 가장 바쁜 고객 출발지의 분당 요청 수를 구하고 두 배를 함. `training.content.problems.snapshot`이 라운드 설정에
   `limit_floor_rpm`으로 넣음. `RuleSet.took_effect`는 기록된 reload 시각과 저장 시각 중 이른 쪽이고, reload 시각이 없으면 저장 시각임.
@@ -1179,8 +1177,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `telemetry/elastic.py`도 Suricata와 ModSecurity 기록의 `X-Request-ID`를 같은 모양일 때만 마커로 읽음. 128자를 넘는 값은
   경보의 `marker` 칸(128자)에 들어가지 않아 그 할당의 경보 저장이 그 뒤로 모두 실패했기 때문임.
   같은 파일이 오류 로그 `error_log /var/log/nginx/error.log warn;`을 정함. 오류 로그는 Kibana에만 가고 플랫폼은 읽지 않음.
-  server 블록은 `listen 80 default_server` 하나뿐임(range 하나에 워게임 하나). 403을 `location @refused`로 넘겨,
-  CRS가 막은 요청도 방어 파일 `server.conf`의 `deny`를 거치게 함(위 "출발지 IP 소진"). `server_name`과 upstream은
+  server 블록은 `listen 80 default_server` 하나뿐임(range 하나에 워게임 하나). CRS가 막은 요청에는 nginx의 403 페이지로
+  바로 답함(위 "출발지 IP 소진"). `server_name`과 upstream은
   `slot-boot`가 `/etc/slot.env`의 `SITE`, `SITE_UPSTREAM`으로 `/etc/nginx/slot/server_name.conf`,
   `upstream.conf`에 씀. 이미지에는 자리만 있음(`server_name _`, `127.0.0.1:9`). 그래서 `Host`가 무엇이든 그 stack의
   사이트로 감. corp의 WordPress는 `WORDPRESS_CONFIG_EXTRA`로 `WP_HOME`을 요청의 `Host`에 맞춰, 주소로 들어온 학습자를

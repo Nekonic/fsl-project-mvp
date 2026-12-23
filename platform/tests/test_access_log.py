@@ -36,8 +36,9 @@ def waf(tmp_path_factory):
         **{f"edge-tls/{name}": box.at(name).read_text() for name in ("fullchain.pem", "privkey.pem")},
         **{f"slot/{one.name}": one.read_text() for one in box.at("etc/nginx/slot").iterdir()},
         "edge-customers.conf": "",
-        "defence/http.conf": SITE,
-        "defence/server.conf": 'if ($arg_waf) { return 403; }\nproxy_intercept_errors on;\nerror_page 418 =403 /other;\n',
+        "defence/http.conf": SITE + "limit_req_zone $arg_from zone=each:1m rate=1r/m;\n",
+        "defence/server.conf": 'if ($arg_waf) { return 403; }\nproxy_intercept_errors on;\nerror_page 418 =403 /other;\n'
+                               'limit_req zone=each burst=1 nodelay;\n',
     }
     start = "cp -r /given/* /etc/nginx/\nnginx -c /etc/nginx/edge.conf\nexec nginx -g 'daemon off;'"
     with nginx_container.running(tmp_path_factory.mktemp("waf"), files, start, [80, 443]) as served:
@@ -82,6 +83,14 @@ def test_the_edge_names_the_address_a_request_came_from_and_keeps_from_its_clien
     assert record["client_ip"] == line["client_ip"] not in ("203.0.113.9", "127.0.0.1")
     assert "X-Upstream-Status" not in answer.headers
     assert waf.read(path, port=80).headers.get("X-Upstream-Status", "") == site_status
+
+
+def test_a_request_the_waf_refused_before_its_limit_is_answered_403_and_never_by_the_limit_too(waf):
+    refused = [logged(waf, "/?waf=1&from=a") for _ in range(4)]
+    limited = [logged(waf, "/?from=b") for _ in range(4)]
+
+    assert [(status, line["refused"]) for status, line in refused] == [(403, True)] * 4
+    assert [(status, line["refused"]) for status, line in limited] == [(200, False)] * 2 + [(503, False)] * 2
 
 
 def test_x_forwarded_for_names_the_client_only_when_the_range_s_edge_proxy_sent_the_request():
