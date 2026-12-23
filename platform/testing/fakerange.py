@@ -207,6 +207,22 @@ class FakeCloud:
     fabric_removed: bool = False
     missing: set[int] = field(default_factory=set)
     planned: list[tuple[int, ...]] = field(default_factory=list)
+    bakes: list[tuple[str, str]] = field(default_factory=list)
+    bake_refused: Exception | None = None
+    site_images: dict[str, str] = field(default_factory=dict)
+
+    def bake(self, name: str, user_data: str) -> str:
+        self.bakes.append((name, user_data))
+        if self.bake_refused is not None:
+            raise self.bake_refused
+        self.site_images[f"img-{len(self.bakes)}"] = name
+        return f"img-{len(self.bakes)}"
+
+    def drop_images(self, named, kept) -> list[str]:
+        dropped = [ident for ident, name in self.site_images.items() if named.fullmatch(name) and ident not in kept]
+        for ident in dropped:
+            del self.site_images[ident]
+        return dropped
 
     def in_slot(self, number: int, wargame: str = "") -> FakeSlot:
         if number not in self.held:
