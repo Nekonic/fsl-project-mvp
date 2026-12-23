@@ -88,7 +88,7 @@ class AllocationStream(MatchView):
     @extend_schema(tags=TAGS, responses={(200, watch.MEDIA_TYPE): OpenApiResponse(OpenApiTypes.STR)},
                    operation_id="allocation_event_stream")
     def get(self, request, allocation_id: int):
-        return watch.allocation_stream(request.allocation)
+        return watch.allocation_stream(request, request.allocation)
 
 
 class Heartbeat(MatchView):
@@ -137,7 +137,7 @@ class RoundsStream(MatchView):
     @extend_schema(tags=TAGS, responses={(200, watch.MEDIA_TYPE): OpenApiResponse(OpenApiTypes.STR)},
                    operation_id="round_list_stream")
     def get(self, request):
-        return watch.rounds_stream(request.user.pk)
+        return watch.rounds_stream(request, request.user.pk)
 
 
 class Join(MatchView):
@@ -362,7 +362,7 @@ class StaffRangeStream(MatchView):
     @extend_schema(tags=STAFF_TAGS, responses={(200, watch.MEDIA_TYPE): OpenApiResponse(OpenApiTypes.STR)},
                    operation_id="staff_range_stream")
     def get(self, request):
-        return watch.range_stream()
+        return watch.range_stream(request)
 
 
 class StaffImages(MatchView):

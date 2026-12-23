@@ -29,8 +29,8 @@ def fields(chunk: str) -> dict:
     return held
 
 
-def opened(client, path: str):
-    answer = client.get(path, HTTP_ACCEPT=STREAM)
+def opened(client, path: str, **given):
+    answer = client.get(path, HTTP_ACCEPT=STREAM, **given)
     return answer, (chunk.decode() if isinstance(chunk, bytes) else chunk for chunk in answer.streaming_content)
 
 
@@ -64,6 +64,20 @@ def test_an_allocation_s_stream_says_each_state_its_range_reaches_and_ends_once_
     assert built == {"ready": True, "closed": False, "settled": False}
     assert left[-1] == {"ready": False, "closed": True, "settled": True}
     refused(as_learner.get(f"/api/allocations/{held.pk}/stream/", HTTP_ACCEPT=STREAM), 403, "not_operator")
+
+
+@pytest.mark.parametrize("path", ["/api/allocations/{}/stream/", "/api/staff/range/stream/", "/api/rounds/stream/"])
+def test_a_stream_ends_once_its_reader_has_left(as_staff, cloud, staff, monkeypatch, path):
+    monkeypatch.setattr(stream, "LOOK_SECONDS", 0.01)
+    left = []
+
+    answer, chunks = opened(as_staff, path.format(allocations.open_allocation(staff, "w1").pk),
+                            **{stream.READER_LEFT: lambda: bool(left)})
+    first, still = next(chunks), next(chunks)
+    left.append(True)
+
+    assert fields(first)["event"] == "state" and still == stream.KEEP_ALIVE
+    assert list(islice(chunks, CHUNKS_READ)) == []
 
 
 def test_a_check_s_range_tells_each_line_and_settles_once_its_check_has_ended(staff, cloud):

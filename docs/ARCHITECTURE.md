@@ -321,7 +321,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                management/commands/  hand_out_certificate(certbot이 인증서를 바꾼 뒤 준비된 range의 edge에 넘김)  run_on_role
   telemetry/   Event, Detection, AlertCursor, AccessCursor, KeptRequests(판정한 라운드의 edge 요청 기록: 출발지 요청과 행동 마커가 붙은 요청)
                events.py    종류별 스키마와 보는 쪽, append, after, 라운드마다 condition 하나(append가 commit 뒤 깨움)
-               stream.py    SSE 스트림의 틀(state, 이벤트 id, 30초 keep-alive, settled면 끝). 라운드 이벤트 스트림과,
+               stream.py    SSE 스트림의 틀(state, 이벤트 id, 30초 keep-alive. settled를 보내거나 읽는 쪽이 끊으면 끝). 라운드 이벤트 스트림과,
                             바뀔 때마다 state 하나만 보내는 할당 스트림, 관리자 range 스트림, 계정의 라운드 스트림(watched)
                elastic.py   경계: 커서 읽기(ingest 파이프라인이 붙인 `event.ingested`, 곧 Elasticsearch가 문서를 받은 시각 순서로 읽고, 받았지만 아직 검색되지 않은 문서를 위해 30초를 되돌아 읽음. `@timestamp`는 계속 사건이 난 시각. 트래픽은 `@timestamp`로 15초 전까지만), 검색마다 읽는 모듈을 `event.module`로 거름(WAF 접근 로그와 오류 로그는 읽지 않음), edge 요청 기록(`logs-edge-<slot>`), 정규화, ingest 파이프라인 등록
                alerts.py    라운드마다 AlertCursor 하나로 알림 수집과 읽기. 라운드 시작 30초 전부터 끝난 뒤 30초까지 찍힌 알림만 그 라운드에 두고(앞 라운드가 끝난 뒤 30초, 다음 라운드의 시작과는 겹치지 않음), 끝난 라운드는 그 끝까지 쪽수 제한 없이 읽음
@@ -620,9 +620,10 @@ sequenceDiagram
   `settled`를 보내고 끊음. 첫 화면과 접속 설정은 열려 있는 동안 계정의 라운드 스트림(`/api/rounds/stream/`)을 열고,
   `state`가 올 때마다 라운드 목록을 다시 읽음. 라운드를 만들고, 참여하고, 시작하고, 끝내고, 지우는 코드가 그 라운드에
   앉은 계정과 range를 연 계정을 깨우고, 빈 자리가 있거나 방금 찼으면 모두를 깨움(`lifecycle.followers_of`,
-  `deadlines.rounds_changed`). 라운드가 끝나면 플랫폼이 터미널 권한을 거둔 뒤 그 라운드의 웹 터미널 tmux 서버
-  (`-L <쪽>-<라운드>`)를 닫음(`sandbox/terminals.py`, `lifecycle.close_terminals`). 열린 셸을 주기적으로 다시 묻지
-  않음. 라운드가 끝나 멈춘 Agent 실행의 마감 소감이 660초(`bot_runs.CLOSING_WAIT`) 안에 오지 않으면 그때 울리는
+  `deadlines.rounds_changed`). 열린 스트림은 읽는 쪽이 끊었는지만 1초마다 봄(`stream.LOOK_SECONDS`). waitress가 요청에
+  넣어 둔 `waitress.client_disconnected`를 부르고 DB는 읽지 않음. 라운드가 끝나면 플랫폼이 터미널 권한을 거둔 뒤 그
+  라운드의 웹 터미널 tmux 서버(`-L <쪽>-<라운드>`)를 닫음(`sandbox/terminals.py`, `lifecycle.close_terminals`). 열린
+  셸을 주기적으로 다시 묻지 않음. 라운드가 끝나 멈춘 Agent 실행의 마감 소감이 660초(`bot_runs.CLOSING_WAIT`) 안에 오지 않으면 그때 울리는
   타이머가 `player.bot_run`을 남겨, 라운드의 이벤트 스트림이 판정 뒤 쓰는 중인 실행 없이 `settled`를 보내고 끊게 함.
 - 아직 묻는 곳은 셋이고 모두 상대가 알려 주지 않는 곳임. Heat가 stack을 다 세우기 전 상태 읽기(5초마다), Heat의
   stack 지우기 기다림(3초마다 300초까지, 그 뒤 다시 묻는 간격마다), 관리자의 워게임 점검과 보내 보기가 요청 하나를
@@ -664,7 +665,7 @@ sequenceDiagram
 | `staff` | `/api/staff/range/stream/` | 관리자 range의 SSE 스트림(`staff_range_stream`). 어느 slot이나 할당이 바뀌어도 `state`를 보냄. 끝나지 않음 |
 | `match` | `/api/rounds/stream/` | 로그인한 계정의 SSE 스트림(`round_list_stream`, `training/round/watch.py`). 그 계정이 앉았거나 연 라운드가 생기고, 시작하고, 끝나거나, 누구든 앉을 수 있는 자리가 생기거나 차면 `state`를 보냄. 끝나지 않음 |
 | `match` | `/api/rounds/<r>/events/?after=&kinds=` | 커서 피드(`telemetry/views.py`). 종류마다 보는 쪽이 정해짐. `kinds`를 주면 그 종류만 돌려주고 커서는 건너뛴 이벤트 뒤로 옮김 |
-| `match` | `/api/rounds/<r>/events/stream/?after=&tail=` | 같은 피드의 SSE 스트림(`round_event_stream`, `telemetry/stream.py`). 처음에 `state`(커서, `judged`, `settled`)를 보내고, 이벤트가 쌓이면 바로 `id:`를 붙여 보냄. 쌓을 때 라운드마다 하나인 condition(`telemetry/events.tell`, commit 뒤)이 깨움. 30초마다 keep-alive 주석. 다시 붙으면 브라우저가 보내는 `Last-Event-ID` 뒤부터 이어 보냄. 라운드가 판정되고 아직 쓰는 Agent 실행이 없으면 `settled`를 보내고 끝냄. 공격 쪽 스트림은 깰 때마다 명령 기록과 미션 단계를 읽음. nginx는 이 경로와 할당 스트림, 관리자 range 스트림, 계정의 라운드 스트림만 `proxy_buffering off`, waitress는 스트림이 스레드를 하나씩 잡으므로 `--threads=48` |
+| `match` | `/api/rounds/<r>/events/stream/?after=&tail=` | 같은 피드의 SSE 스트림(`round_event_stream`, `telemetry/stream.py`). 처음에 `state`(커서, `judged`, `settled`)를 보내고, 이벤트가 쌓이면 바로 `id:`를 붙여 보냄. 쌓을 때 라운드마다 하나인 condition(`telemetry/events.tell`, commit 뒤)이 깨움. 30초마다 keep-alive 주석. 다시 붙으면 브라우저가 보내는 `Last-Event-ID` 뒤부터 이어 보냄. 라운드가 판정되고 아직 쓰는 Agent 실행이 없으면 `settled`를 보내고 끝냄. 공격 쪽 스트림은 깰 때마다 명령 기록과 미션 단계를 읽음. nginx는 이 경로와 할당 스트림, 관리자 range 스트림, 계정의 라운드 스트림만 `proxy_buffering off`, waitress는 스트림이 스레드를 하나씩 잡으므로 `--threads=48`. `--channel-request-lookahead=1`이어야 waitress가 응답 중에도 소켓을 읽어 브라우저가 끊은 것을 알고, 스트림은 1초 안에 끝나 스레드를 돌려줌 |
 | `attack` | `/api/rounds/<r>/attack/{state,cases,requests,tools,tools/<run>,loot,origins/next,origins/choose,terminal}/` | 공격 API. 성공 응답에 `remaining`, 모든 응답에 `X-Origin`, `X-Origins-Left` |
 | `defence` | `/api/rounds/<r>/defence/{state,alerts,traffic,ids/rules/versions,ids/rules/versions/<n>,ids/terminal,waf/versions,waf/versions/<n>,waf/terminal,kibana}/` | 방어 API. 룰을 읽고 검사하고 테스트하고 쓰는 경로는 없음(룰은 터미널에서 바꿈). `alerts`, `traffic`은 `telemetry/views.py`, 나머지는 `training/defence`. `alerts`는 `after`면 오래된 것부터 커서 뒤를, `before`(0이면 맨 앞)면 최신부터 그 id 앞을 돌려주고, 둘 다 필터에 맞는 전체 수 `total`과 남은 것이 있는지 `more`를 붙임 |
 | `catalog`, `staff` | `/api/wargames/`, `/api/problems/`, `/api/staff/problems/…`, `/api/staff/wargames/` | 학습자 워게임 목록(`pvp`를 여는 곳), 문제 읽기와 작성. 학습자 문제 목록에 허용 대전 방식과 Agent 난이도 |

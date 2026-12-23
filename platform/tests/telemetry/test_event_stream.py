@@ -1,12 +1,21 @@
+import http.client
 import json
+import shlex
 import signal
 import threading
 import time
+from itertools import islice
+from pathlib import Path
 
 import pytest
+import waitress
+from django.core.handlers.wsgi import WSGIRequest
 from django.db import connection
 from django.utils import timezone
+from waitress import wasyncore
+from waitress.adjustments import Adjustments
 
+from cr.changes import Changes
 from telemetry import events as log
 from telemetry import stream
 from tests import rounds
@@ -14,6 +23,7 @@ from tests.shape import refused
 from training.models import BotRun
 from training.round import lifecycle
 
+ENTRYPOINT = Path(__file__).resolve().parents[2] / "entrypoint.sh"
 JOINED = ("player.joined", {"side": "attack", "client": "bot"})
 STARTED = ("round.started", {"ends_at": None})
 
@@ -159,3 +169,62 @@ def test_an_event_from_another_thread_wakes_a_waiting_stream_that_holds_no_datab
 
     assert json.loads(sent["data"])["kind"] == JOINED[0] and time.monotonic() - began < 2.0
     assert closed
+
+
+def test_a_stream_ends_once_its_reader_has_left_and_reads_nothing_more_for_it(browser, found, learner, quick, monkeypatch):
+    rounds.playing(found, "attack", learner)
+    browser.force_authenticate(learner)
+    read, left = [], []
+    monkeypatch.setattr(stream, "LOOK_SECONDS", 0.01)
+    monkeypatch.setattr(lifecycle, "read_on_demand", lambda round_, what: read.append(what))
+
+    _, chunks = opened(browser, found, **{stream.READER_LEFT: lambda: bool(left)})
+    next(chunks)
+    still = next(chunks)
+    read.clear()
+    left.append(True)
+
+    assert still == stream.KEEP_ALIVE and list(islice(chunks, 5)) == [] and read == []
+
+
+@pytest.fixture
+def served():
+    changes = Changes()
+
+    def app(environ, start_response):
+        if environ["PATH_INFO"] == "/plain/":
+            start_response("200 OK", [("Content-Length", "5")])
+            return [b"plain"]
+        start_response("200 OK", [("Content-Type", stream.MEDIA_TYPE)])
+        frames = stream.watched(WSGIRequest(environ), lambda: {"settled": False}, lambda: changes.seen("one"),
+                                lambda since, seconds: changes.wait("one", since, seconds))
+        return (frame.encode() for frame in frames)
+
+    [line] = [line for line in ENTRYPOINT.read_text().replace("\\\n", " ").splitlines() if "waitress-serve" in line]
+    options, _ = Adjustments.parse_args(shlex.split(line)[2:])
+    given = {name: value for name, value in options.items() if name not in ("help", "call")}
+    server = waitress.create_server(app, **{**given, "listen": "127.0.0.1:0", "threads": 1})
+    running = threading.Thread(target=server.run)
+    running.start()
+    yield lambda path: asked_of(server.effective_port, path)
+    server.trigger.pull_trigger(lambda: wasyncore.close_all(server._map))
+    running.join(5)
+    server.task_dispatcher.shutdown(timeout=1)
+
+
+def asked_of(port, path):
+    held = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    held.request("GET", path)
+    return held, held.getresponse()
+
+
+def test_the_server_as_it_is_started_gives_the_thread_of_a_closed_stream_to_the_next_request(served):
+    reader, answer = served("/stream/")
+    assert answer.readline().startswith(b"retry:")
+
+    answer.close()
+    reader.close()
+    began = time.monotonic()
+    _, plain = served("/plain/")
+
+    assert plain.read() == b"plain" and time.monotonic() - began < 5.0
