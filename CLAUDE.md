@@ -3,8 +3,8 @@
 A training range for club members about to run the club's servers, which AI
 agents and bots attack all the time: an AI agent attacks a web app, the
 learner defends it with Suricata and ModSecurity while normal customers keep
-using it, and the platform marks, for each objective lost, whether the defence
-detected it. The marks are feedback for the learner, not an
+using it, and the platform marks, for each objective, whether the attacker
+took it. The marks are feedback for the learner, not an
 evaluation: there is no pass or fail. The learners are newcomers who have
 finished the club's lessons and play attack and defence here as in real
 operation; existing members write problems, read results and play the other
@@ -75,12 +75,13 @@ written through the staff API; the two example wargames are export documents
 
 ## The score
 
-For each objective the result shows two facts as O/X, with no points and no
-sum: lost and detected. Lost is decided by the target's own judge files, never
-by the platform's belief about an attack; a WAF that stops the attack before it
-takes the objective shows as the objective kept. Detected: an attack action
-before the fall drew an alert that survives `expect`. There is no response
-mark: a response after the data is gone means nothing (the user, 2026-12-21).
+For each objective the result shows one fact, 탈취: O when the attacker took
+it, with the time the data left, and X when not, with no points and no sum. It
+is decided by the target's own judge files, never by the platform's belief
+about an attack; a WAF that stops the attack before it takes the objective
+shows as the objective kept. There is no detection mark (the user, 2026-12-23:
+"탐지 빼라 했을텐데") and no response mark (the user, 2026-12-21). `expect` is
+read by a wargame version's check and by `test/`, never by the score.
 A human defender's WAF version that refuses a customer counts a mistake and is
 put back; the third ends the round as `defender_failed`, and every objective
 not yet lost is a `penalty` loss, shown as the platform's rule. The rules in
