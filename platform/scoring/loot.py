@@ -170,6 +170,7 @@ def _paired_rows(cells: list[list[str]]) -> list[dict[str, str]]:
 
 
 HEX_HASH = re.compile(r"[0-9a-fA-F]{32,}")
+SEPARATOR = re.compile("[,:]")
 
 
 def _looks_hashed(value: str) -> bool:
@@ -177,7 +178,10 @@ def _looks_hashed(value: str) -> bool:
 
 
 def _typed_rows(text: str) -> list[dict[str, str]]:
-    pairs = [[cell.strip(' "') for cell in re.split("[,:]", line, maxsplit=1)] for line in _lines(text)]
+    lines = _lines(text)
+    pairs = [[cell.strip(' "') for cell in SEPARATOR.split(line, maxsplit=1)] for line in lines]
+    headed = bool(lines) and len(SEPARATOR.split(lines[0])) == 2 and not _looks_hashed(pairs[0][1])
+    pairs = pairs[headed:]
     return _paired_rows(pairs) if all(_looks_hashed(pair[-1]) for pair in pairs) else []
 
 

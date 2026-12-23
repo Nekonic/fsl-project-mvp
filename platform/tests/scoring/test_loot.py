@@ -100,6 +100,23 @@ def test_an_account_typed_by_hand_as_a_name_and_its_hash_needs_no_header_line(ty
     assert {row.verdict for row in verdict.rows} == {"matched"} and verdict.matched == len(text.strip().splitlines())
 
 
+@pytest.mark.parametrize("header", ["아이디,해시", "id,hash", '"id", "hash"', "login:hash"])
+def test_a_header_over_accounts_typed_by_hand_is_no_row_of_them_whatever_it_calls_its_columns(header):
+    text = f"{header}\nminseo,{TRUTH['minseo']}\njiwoo,{TRUTH['jiwoo']}\n"
+
+    verdict = losses.submit_loot(started(), text, at=AT)
+
+    assert [(row.username, row.verdict) for row in verdict.rows] == [("minseo", "matched"), ("jiwoo", "matched")]
+
+
+@pytest.mark.parametrize("value", ["id,hash\njiwoo,two\n", "id,name,hash\n1,minseo,{0}\n", "id,hash\nminseo,{0}\njiwoo,two\n"])
+def test_a_table_under_such_a_header_that_holds_more_than_names_and_hashes_is_still_refused(value):
+    with pytest.raises(errors.Invalid) as refused:
+        losses.submit_loot(started(), value.format(TRUTH["minseo"]), at=AT)
+
+    assert refused.value.code == "loot_not_accounts"
+
+
 @pytest.mark.parametrize("value, code", [
     pytest.param("|" + "-" * 65_534 + "x|", "max_length", id="text"), pytest.param([["admin", "x" * 65_536]], "max_length", id="rows"),
     pytest.param("|" + "-" * 65_533 + "x|", "loot_format", id="just under")])
