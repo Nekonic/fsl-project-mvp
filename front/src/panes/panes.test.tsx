@@ -10,7 +10,7 @@ import { SignedIn } from "../testing/signedIn";
 import { t } from "../strings";
 import { ConfirmButton, KeptPane } from "../ui";
 import { ProblemText } from "./Brief";
-import { Kibana } from "./Kibana";
+import { Kibana, KIBANA_REREAD_EVERY_MS } from "./Kibana";
 import { addressX, asMap, freeSpan, nodeLabel, READABLE_TEXT_PX, readableSizes, sharedScale, zoneCaption } from "./Map";
 import { Origins } from "./Origins";
 import { Score, ScoreReport } from "./Score";
@@ -235,6 +235,42 @@ describe("the Kibana pane", () => {
     await waitFor(() => expect(served.called.filter((call) => call === "GET ")).toHaveLength(2));
     await settled();
     expect(frame()).toBe(opened);
+  });
+
+  const reading = async (phase: string) => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    const served = serveRound({ round: { phase }, answers: SPACE });
+    render(<Kibana round={ROUND} side="defence" />);
+    await waitFor(() => expect(frame()).toBeTruthy());
+    const reread = async () => {
+      act(() => { vi.advanceTimersByTime(KIBANA_REREAD_EVERY_MS); });
+      await settled();
+    };
+    return { served, reread, reads: () => served.called.filter((call) => call === "GET defence/kibana/").length };
+  };
+
+  it("is not asked for again while the round runs", async () => {
+    const { reread, reads } = await reading("running");
+    await reread();
+    expect(reads()).toBe(1);
+  });
+
+  it.each([
+    ["the range is returned", "allocation_closed", "kibana.closed.range"],
+    ["a newer round starts on the range", "round_closed", "kibana.closed.round"],
+  ] as const)("left open after the end, keeps its page as it is and says by itself that it is closed when %s", async (_when, code, said) => {
+    const { served, reread, reads } = await reading("ended");
+    const opened = frame();
+    for (const answer of [() => json({ space_url: "about:blank#kibana?_g=(refreshInterval:(pause:!t,value:10000))" }), () => refusal(503, "kibana_unavailable")]) {
+      served.answers["GET defence/kibana/"] = answer;
+      await reread();
+      expect([frame() === opened, frame()?.getAttribute("src")]).toEqual([true, "about:blank#kibana"]);
+    }
+    served.answers["GET defence/kibana/"] = () => refusal(409, code);
+    await reread();
+    expect([line(), frame()]).toEqual([t(said), null]);
+    await reread();
+    expect(reads()).toBe(4);
   });
 
   it.each([
