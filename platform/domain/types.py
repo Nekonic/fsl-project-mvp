@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 
 CORRELATION_MARKER = "marker"
 CORRELATION_WINDOW = "window"
@@ -67,17 +67,7 @@ class ActionRecord:
     path: str | None = None
     status: int | None = None
     requests: int = 1
-    logged_at: datetime | None = None
-    took: float = 0.0
     sent: tuple[SentRequest, ...] = ()
-
-    @property
-    def logged_order(self) -> datetime:
-        return self.logged_at or self.ended_at
-
-    @property
-    def sent_at(self) -> datetime:
-        return self.logged_at - timedelta(seconds=self.took) if self.logged_at else self.started_at
 
     @property
     def refused(self) -> bool:
@@ -101,7 +91,7 @@ class ActionRecord:
         )
 
     def as_sent(self) -> SentRequest:
-        return SentRequest(key=self.marker, ip=self.source_ip, started=self.sent_at, ended=self.logged_order,
+        return SentRequest(key=self.marker, ip=self.source_ip, started=self.started_at, ended=self.ended_at,
                            path=self.path if self.kind == ACTION_ORIGIN_REQUEST else None,
                            marker=None if self.kind == ACTION_ORIGIN_REQUEST else self.marker,
                            status=self.status)

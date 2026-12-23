@@ -287,12 +287,12 @@ def action_rows(found: Round, alerted: dict[str, int],
                                                                     with_query(action.meta), action.marker,
                                                                     action.started,
                                                                     action_sent(action, {})))
-    for request in sorted(requests, key=lambda record: record.logged_order):
+    for request in sorted(requests, key=lambda record: record.ended_at):
         if request.marker in (sent_by or {}):
             continue
-        free[(request.source_ip or "", None)].append((request.sent_at, request.ended_at,
+        free[(request.source_ip or "", None)].append((request.started_at, request.ended_at,
                                               {"method": request.method, "path": request.path,
-                                               "status": request.status}, request.marker, request.logged_order,
+                                               "status": request.status}, request.marker, request.ended_at,
                                               (request.as_sent(),)))
     for (origin, via), actions in sorted(free.items(), key=lambda pair: min(action[0] for action in pair[1])):
         actions.sort(key=lambda action: action[4])

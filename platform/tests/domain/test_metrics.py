@@ -148,10 +148,9 @@ def test_an_alert_is_put_down_to_the_request_that_drew_it(requests, alerts, owne
 
 
 def test_a_request_typed_on_kali_is_known_by_its_path_and_the_time_the_edge_logged_it_and_by_no_marker():
-    typed = [ActionRecord(name, "origin_request", name, "window", A, at(began), at(ended), path=path,
-                          logged_at=logged and at(logged), took=ended - began)
-             for name, path, began, ended, logged in (
-                 ("slow", "/a", 0, 5, 5.4), ("quick", "/a", 9, 9.1, 9.1), ("other", "/b", 5, 5.4, 5.4), ("unlogged", "/c", 5, 5.1, None))]
+    typed = [ActionRecord(name, "origin_request", name, "window", A, at(began), at(ended), path=path)
+             for name, path, began, ended in (
+                 ("slow", "/a", 0.4, 5.4), ("quick", "/a", 9, 9.1), ("other", "/b", 5, 5.4), ("unlogged", "/c", 5, 5.1))]
     alerts = [alert("i", None, start=5.4, engine="ids", uri="/a"), alert("w1:0", None, start=9, uri="/a"),
               alert("w2:0", "slow", start=5, uri="/b"), alert("w3:0", None, start=5, uri="/c")]
 
