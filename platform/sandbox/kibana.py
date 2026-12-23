@@ -12,7 +12,7 @@ from cr.config import KibanaConfig, build
 BASE_PATH = "/kibana"
 DATA_VIEW = "logs"
 ALERT_SEARCH = "alerts"
-SESSION_COLUMNS = ("rule_id", "rule", "source_ip", "event_type", "url", "status")
+SESSION_COLUMNS = ("rule_id", "rule", "source_ip", "log_source", "event_type", "url", "status")
 SESSION_SEARCH = "events"
 SESSION_SEARCH_TITLE = "Events"
 SETTINGS = {
@@ -22,11 +22,13 @@ SETTINGS = {
 SINGLE_LINE_ROWS = 0
 SINGLE_LINE_HEADERS = 1
 DISCOVER_VIEW = "/app/discover#/view/{search}"
+REFRESH_EVERY_MS = 10_000
 SPACE_SETTINGS = {
     "metaFields": ["_source"], "dateFormat:tz": "Asia/Seoul",
     "enableESQL": False, "defaultColumns": list(SESSION_COLUMNS), "bfetch:disable": True,
     "dateFormat": "MM-DD HH:mm:ss.SSS", "discover:rowHeightOption": SINGLE_LINE_ROWS, "doc_table:highlight": False,
     "timepicker:timeDefaults": json.dumps({"from": "now-1h", "to": "now"}),
+    "timepicker:refreshIntervalDefaults": json.dumps({"pause": False, "value": REFRESH_EVERY_MS}),
 }
 SPACE_FEATURES_OFF = (
     "enterpriseSearch", "enterpriseSearchApplications", "enterpriseSearchAnalytics", "searchSynonyms",
@@ -40,7 +42,7 @@ SESSION_VIEW_NAME = "logs-*"
 SPACE_NAME = "SOC"
 SPACE_PREFIX = "soc-"
 COLUMN_WIDTHS = {
-    "@timestamp": 150, "rule_id": 100, "rule": 200, "source_ip": 115, "event_type": 120, "status": 90,
+    "@timestamp": 150, "rule_id": 100, "rule": 200, "source_ip": 115, "log_source": 110, "event_type": 120, "status": 90,
 }
 HIDDEN_FIELDS = (
     "_index", "event.*", "log.*", "message", "agent.*", "ecs.*", "host", "host.*",
