@@ -5,6 +5,7 @@
   "auth.password": "비밀번호",
   "auth.submit": "로그인",
   "auth.signing_in": "로그인하는 중…",
+  "auth.check_unloaded": "사람 확인을 불러오지 못했습니다. challenges.cloudflare.com이 막혀 있는지 확인하고 새로고침하세요.",
   "auth.too_fast": "로그인 시도가 너무 잦아 잠시 막혔습니다. 1분쯤 기다린 뒤 다시 시도하세요.",
   "auth.sign_out": "로그아웃",
   "auth.no_account": "아직 계정이 없으신가요?",

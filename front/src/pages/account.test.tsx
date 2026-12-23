@@ -94,6 +94,17 @@ describe("the Turnstile check", () => {
     expect(sent(asked)).toEqual([{ ...typed, turnstile: "first" }, { ...typed, turnstile: "second" }]);
   });
 
+  it("says that it could not be loaded, where the grey button would say nothing", async () => {
+    served(SITE_KEY);
+    const added = vi.spyOn(document.head, "appendChild").mockImplementation((script) => script);
+    open(Signup);
+    await vi.waitFor(() => expect(added).toHaveBeenCalled());
+    expect(screen.queryByText(t("auth.check_unloaded"))).toBeNull();
+    fireEvent.error(added.mock.calls[0]![0] as HTMLScriptElement);
+    expect(await screen.findByText(t("auth.check_unloaded"))).toBeTruthy();
+    expect(submitButton().disabled).toBe(true);
+  });
+
   it("comes into the sign-in only when the API asks for it, and its token sends the sign-in again", async () => {
     const { shown } = widget();
     const me = { user: "operator", is_staff: true, must_change_password: false, approved: true };

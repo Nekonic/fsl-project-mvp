@@ -1,4 +1,6 @@
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { t } from "../strings";
+import { FormErrorLines } from "../ui";
 
 const TURNSTILE_SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 export const TURNSTILE_ACTION = "signup";
@@ -51,6 +53,7 @@ export function Turnstile({ siteKey, onToken, resetOn, action = TURNSTILE_ACTION
   const widget = useRef<string | null>(null);
   const told = useRef(onToken);
   told.current = onToken;
+  const [unloaded, setUnloaded] = useState(false);
 
   useEffect(() => {
     let gone = false;
@@ -65,7 +68,10 @@ export function Turnstile({ siteKey, onToken, resetOn, action = TURNSTILE_ACTION
         "expired-callback": () => told.current(""),
         "error-callback": () => told.current(""),
       });
-    }).catch(() => told.current(""));
+    }).catch(() => {
+      told.current("");
+      setUnloaded(true);
+    });
     return () => {
       gone = true;
       if (widget.current && window.turnstile) window.turnstile.remove(widget.current);
@@ -79,5 +85,6 @@ export function Turnstile({ siteKey, onToken, resetOn, action = TURNSTILE_ACTION
     window.turnstile.reset(widget.current);
   }, [resetOn]);
 
+  if (unloaded) return <FormErrorLines lines={[t("auth.check_unloaded")]} />;
   return <div ref={box} class="turnstile" />;
 }
