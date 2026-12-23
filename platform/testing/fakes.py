@@ -348,6 +348,7 @@ class Gateway(Recorded):
     reload_fails: str = ""
     workers: int = 1
     probes: list[dict] = field(default_factory=list)
+    answers: list[str] = field(default_factory=list)
     snapshot: dict[str, str] | None = None
     snapshot_at: float = 1_800_000_000.0
     stock_setup: str = 'SecAction "id:900990,phase:1,pass,t:none,nolog,setvar:tx.crs_setup_version=4251"\n'
@@ -364,19 +365,21 @@ class Gateway(Recorded):
 
     def answered(self, marker: str, url: str) -> str:
         if marker in self.blocks or any(path in url for path in self.refused_paths):
-            return "403 "
+            return "403|||"
         if marker in self.limited:
-            return "429 "
+            return "429||REJECTED|"
         recorded = next((probe.get("response") for probe in self.probes if probe.get("marker") == marker), None)
         status = (recorded or {}).get("status") or 200
-        return f"{status} {status}"
+        return f"{status}|{status}||"
 
     def __call__(self, argv, stdin=None, timeout=60.0) -> Ran:
         one = self.note(argv, stdin, timeout)
         text = one.text
         if "replay.sh" in text:
-            return Ran(0, "".join(f"{crs.REPLAYED_TAG} {at} {self.answered(marker, url)}\n"
-                                  for at, (marker, url) in enumerate(replayed_requests(stdin or ""))))
+            self.answers = [f"{marker}|{self.answered(marker, url)}" for marker, url in replayed_requests(stdin or "")]
+            return OK
+        if text.startswith("sh -c cat") and "answers.log" in text:
+            return Ran(0, "\n".join(self.answers))
         if argv[:3] == ["sh", "-c", READ_FILES]:
             return Ran(0, "".join(base64.b64encode(self.files.get(path, "").encode()).decode() + "\n"
                                   for path in argv[4:]))

@@ -272,9 +272,10 @@ def test_an_address_counts_as_denied_only_where_a_deny_names_it_for_the_whole_si
     ({SETUP: "SecRuleEngine DetectionOnly\nSecRuleEngine On\n"}, True), ({**REFUSE, AFTER: DETECT[SETUP]}, False),
     ({**DETECT, EXCLUSIONS: ENGINE_BY_RULE}, True), ({**DETECT, HTTP: "deny 5.188.10.10;\n"}, True),
     ({**DETECT, SERVER: "location /x/ { return 403; }\n"}, True), ({**DETECT, SERVER: "limit_req zone=perip;\n"}, True),
-    ({**DETECT, SERVER: "limit_conn perip 4;\n"}, True), ({**DETECT, SERVER: "# deny all;\nallow all;\n"}, False),
+    ({**DETECT, SERVER: "limit_conn perip 4;\n"}, True), ({**DETECT, SERVER: "rewrite ^/search/ / redirect;\n"}, True),
+    ({**DETECT, SERVER: "# deny all;\nallow all;\n"}, False),
 ])
-def test_a_version_can_refuse_a_request_when_its_engine_is_on_or_an_nginx_file_refuses(files, refuses):
+def test_a_version_can_refuse_a_request_when_its_engine_is_on_or_an_nginx_file_does_more_than_allow(files, refuses):
     assert crs.can_refuse({**EMPTY, **files}, WAF) is refuses
 
 

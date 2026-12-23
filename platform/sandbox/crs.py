@@ -57,11 +57,11 @@ LOOPBACK = "127.0.0.1"
 PROBE_TIMEOUT = 15
 SCRATCH_TIMEOUT = 600.0
 READY_POLLS = 50
-REPLAYED_TAG = "cr.probe"
-REPLAYED = re.compile(r"^cr\.probe (\d+) (\d{3}) ?(\S*)$", re.M)
-UPSTREAM_HEADER = "X-Upstream-Status"
-UPSTREAM_STATUS_LINE = f"add_header {UPSTREAM_HEADER} $upstream_status always;"
-REFUSED_STATUSES = (400, 403)
+ANSWER_SHAPE = ('"$http_x_request_id|$status|$upstream_status$upstream_cache_status|$limit_req_status'
+                '|$limit_conn_status"')
+ANSWERED = re.compile(r"^([^|\n]+)\|(\d{3})\|([^|\n]*)\|([^|\n]*)\|([^|\n]*)$", re.M)
+OVER_THE_LIMIT = "REJECTED"
+CLIENT_LEFT = 499
 
 
 def workers_of(pid: str) -> str:
@@ -506,12 +506,12 @@ def limits_in(files: Mapping[str, str], config: WafConfig = WafConfig()) -> list
     return found
 
 
-NGINX_REFUSALS = frozenset({"deny", "limit_req", "limit_conn", "return"})
+REFUSES_NOTHING = frozenset({"allow", NGINX_INLINE_RULES})
 
 
 def can_refuse(files: Mapping[str, str], config: WafConfig = WafConfig()) -> bool:
     return engine_refuses(files, config) or any(
-        words and words[0] in NGINX_REFUSALS for text in nginx_texts(files, config) for words in _nginx_statements(text))
+        words[0] not in REFUSES_NOTHING for text in nginx_texts(files, config) for words in _nginx_statements(text))
 
 
 def limits_below(files: Mapping[str, str], floor_rpm: int, floor_burst: int,
@@ -707,6 +707,10 @@ class Scratch:
     def audit(self) -> str:
         return f"{self.prefix}/logs/audit.log"
 
+    @property
+    def answers(self) -> str:
+        return f"{self.prefix}/logs/answers.log"
+
 
 def scratch_for(config: WafConfig, test_id: int) -> Scratch:
     number = int(test_id)
@@ -740,7 +744,8 @@ def _prepared(files: Mapping[str, str], gateway, config: WafConfig, scratch: Scr
         f"{scratch.tree}/modsecurity.conf; "
         f"sed -e 's#@prefix@#{scratch.prefix}#g' -e 's#@port@#{scratch.port}#g' "
         f"-e 's#@upstream_port@#{scratch.upstream_port}#g' "
-        f"-e 's#^\\(\\s*\\)include .*/sites/server\\.conf;#&\\n\\1{UPSTREAM_STATUS_LINE}#' "
+        f"-e 's#^\\(\\s*\\)access_log off;#\\1log_format answers escape=json {ANSWER_SHAPE};"
+        f"\\n\\1access_log {scratch.answers} answers;#' "
         f"{shlex.quote(config.probe_template)} > {scratch.conf}; "
         f"find {scratch.sites} -type f -name '*.conf' -exec sed -i -E "
         f"'s#proxy_pass[[:space:]]+[^;]+;#proxy_pass http://{LOOPBACK}:{scratch.upstream_port};#g' {{}} +"
@@ -793,12 +798,11 @@ def body_path(scratch: Scratch, at: int) -> str:
 
 
 def probe_config(scratch: Scratch, at: int, probe: dict) -> list[str]:
-    headers = [f"Host: {probe.get('host') or 'localhost'}", f"X-Request-ID: {probe['marker']}"]
+    headers = [f"Host: {probe.get('host') or 'localhost'}", f"X-Request-ID: {probe['marker']}", "X-Forwarded-Proto: https"]
     headers += [f"{name}: {value}" for name, value in (probe.get("headers") or {}).items()
-                if name.lower() not in ("host", "x-request-id", "content-length")]
-    written = f"{REPLAYED_TAG} {at} %{{http_code}} %header{{{UPSTREAM_HEADER.lower()}}}"
-    lines = ['output = "/dev/null"', f'write-out = "{written}\\n"',
-             f"max-time = {PROBE_TIMEOUT}", "path-as-is", "globoff", f"request = {_config_value(str(probe.get('method') or 'GET'))}"]
+                if name.lower() not in ("host", "x-request-id", "x-forwarded-proto", "content-length")]
+    lines = ['output = "/dev/null"', f"max-time = {PROBE_TIMEOUT}", "path-as-is", "globoff",
+             f"request = {_config_value(str(probe.get('method') or 'GET'))}"]
     lines += [f"header = {_config_value(header)}" for header in headers]
     if probe.get("body") is not None:
         lines.append(f"data-binary = {_config_value('@' + body_path(scratch, at))}")
@@ -820,17 +824,17 @@ def replay_script(scratch: Scratch, probes: Sequence[dict]) -> str:
     ]) + "\n"
 
 
-def refused_by_waf(status: int, upstream: str) -> bool:
-    return status in REFUSED_STATUSES and upstream != str(status)
+def refused_by_waf(status: int, site: str, *limits: str) -> bool:
+    if OVER_THE_LIMIT in limits or status == CLIENT_LEFT:
+        return False
+    site_gave = re.findall(r"\d{3}", site)
+    return not site or (bool(site_gave) and status >= 400 and str(status) not in site_gave)
 
 
 def replayed_answers(output: str, probes: Sequence[dict]) -> dict[str, dict]:
-    answered = {int(at): (int(status), upstream) for at, status, upstream in REPLAYED.findall(output)}
-    found = {}
-    for at, probe in enumerate(probes):
-        status, upstream = answered.get(at, (0, ""))
-        found[probe["marker"]] = {"status": status, "refused": refused_by_waf(status, upstream)}
-    return found
+    answered = {marker: {"status": int(status), "refused": refused_by_waf(int(status), site, *limits)}
+                for marker, status, site, *limits in ANSWERED.findall(output)}
+    return {probe["marker"]: answered.get(probe["marker"], {"status": 0, "refused": False}) for probe in probes}
 
 
 def upstream_ready(port: int) -> str:
@@ -857,6 +861,10 @@ def audit_alerts(text: str) -> dict[str, list[dict]]:
     return found
 
 
+def _logged(gateway, path: str) -> str:
+    return gateway(["sh", "-c", f"cat {path} 2>/dev/null; true"]).output
+
+
 def scratch_test(files, gateway, config: WafConfig, test_id: int, probes: Sequence[dict]) -> dict[str, dict]:
     given = checked(files, config)
     scratch = scratch_for(config, test_id)
@@ -876,11 +884,11 @@ def scratch_test(files, gateway, config: WafConfig, test_id: int, probes: Sequen
         if not started.ok:
             raise refused(f"the scratch WAF did not start: {started.output.strip()[-300:]}",
                           [problem(None, None, f"the scratch WAF did not start: {started.output.strip()[-300:]}")])
-        replayed = gateway(["sh", "-c", f"cat > {scratch.prefix}/replay.sh && sh {scratch.prefix}/replay.sh"],
-                           stdin=replay_script(scratch, probes),
-                           timeout=SCRATCH_TIMEOUT + PROBE_TIMEOUT * len(probes)) if probes else None
-        answers = replayed_answers(replayed.output if replayed else "", probes)
-        alerts = audit_alerts(gateway(["sh", "-c", f"cat {scratch.audit} 2>/dev/null; true"]).output)
+        if probes:
+            gateway(["sh", "-c", f"cat > {scratch.prefix}/replay.sh && sh {scratch.prefix}/replay.sh"],
+                    stdin=replay_script(scratch, probes), timeout=SCRATCH_TIMEOUT + PROBE_TIMEOUT * len(probes))
+        answers = replayed_answers(_logged(gateway, scratch.answers), probes)
+        alerts = audit_alerts(_logged(gateway, scratch.audit))
         return {marker: {**answer, "alerts": alerts.get(marker, [])}
                 for marker, answer in answers.items()}
     finally:

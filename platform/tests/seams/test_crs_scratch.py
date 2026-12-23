@@ -15,9 +15,9 @@ PROBES = [{"marker": "board-sqli-union", "path": "/search/?q=1%27+UNION+SELECT"}
           {"marker": "board-normal-comment", "path": "/"}]
 
 
-def waf(replayed="cr.probe 1 200\ncr.probe 0 403\n", live=None):
+def waf(answers="", live=None):
     listed = "\n".join(base64.b64encode((live or {}).get(path, "").encode()).decode() for path in WAF.files)
-    return (FakeRunner().answer("head -c", listed).answer("replay.sh", replayed).answer("audit.log", "a line cut short"))
+    return (FakeRunner().answer("head -c", listed).answer("answers.log", answers).answer("audit.log", "a line cut short"))
 
 
 def left_alone(runner):
@@ -60,10 +60,10 @@ def test_files_the_check_refuses_and_a_live_file_a_terminal_made_so_are_never_lo
 
 
 @pytest.mark.parametrize("answered, status, refused", [
-    ("cr.probe 0 403 ", 403, True), ("cr.probe 0 403 200", 403, True), ("cr.probe 0 400 ", 400, True),
-    ("cr.probe 0 403 403", 403, False), ("cr.probe 0 502 ", 502, False), ("curl: (28) timeout", 0, False)])
+    ("403|||", 403, True), ("403|200||", 403, True), ("400|||", 400, True), ("403|403||", 403, False),
+    ("502|502||", 502, False), ("499|||", 499, False), ("499|-|DELAYED|", 499, False), ("cut short", 0, False)])
 def test_a_probe_is_refused_only_when_the_waf_and_not_the_site_answered_so(answered, status, refused):
-    found = crs.scratch_test(FILES, waf(f"{answered}\ncr.probe 1 200 200\n"), WAF, 7, PROBES)
+    found = crs.scratch_test(FILES, waf(f"board-sqli-union|{answered}\nboard-normal-comment|200|200||\n"), WAF, 7, PROBES)
 
     assert [(one["status"], one["refused"]) for one in found.values()] == [(status, refused), (200, False)]
 

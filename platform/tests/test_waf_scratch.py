@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import sys
 from dataclasses import replace
@@ -9,6 +10,7 @@ import pytest
 from cr.config import WafConfig
 from sandbox import crs
 from sandbox.runner import Ran
+from tests import nginx_container
 from tests.shimmed import MOVED, Host
 
 WAF = Path(__file__).resolve().parents[2] / "deploy/roles/waf"
@@ -31,7 +33,7 @@ class Waf(http.server.BaseHTTPRequestHandler):
         with open(root + "/sent", "ab") as sent:
             sent.write(json.dumps([self.command, self.path, self.headers.get_all("Host"), self.headers.get_all("X-Request-ID"),
                                    body.decode()]).encode() + b"\\n")
-        status, headers = 403, {}
+        status, site = 403, ""
         if "union" in self.path:
             with open(audit, "a") as told:
                 told.write(json.dumps({"transaction": {"request": {"headers": dict(self.headers)}, "messages": [
@@ -39,10 +41,13 @@ class Waf(http.server.BaseHTTPRequestHandler):
         else:
             site = http.client.HTTPConnection(re.search(r"proxy_pass http://([^;]+);", conf)[1])
             site.request(self.command, "/", headers={"X-Request-ID": self.headers["X-Request-ID"]})
-            status = site.getresponse().status
-            headers = {"%s": str(status)} if "%s" in conf else {}
+            status = site = site.getresponse().status
+        line = re.search(r'log_format answers escape=json "(.*)";', conf)[1]
+        said = {"$http_x_request_id": self.headers["X-Request-ID"], "$status": status, "$upstream_status": site}
+        with open(re.search(r"access_log (\\S+) answers;", conf)[1], "a") as answers:
+            answers.write(re.sub(r"\\$\\w+", lambda name: str(said.get(name[0], "")), line) + "\\n")
         self.send_response(status)
-        for name, value in {**headers, "Content-Length": "0"}.items(): self.send_header(name, value)
+        self.send_header("Content-Length", "0")
         self.end_headers()
     do_GET = do_POST = do_PUT = answer
 address, _, port = re.search(r"listen (\\S+) default_server;", conf)[1].partition(":")
@@ -52,7 +57,7 @@ os.setsid()
 open(named("pid"), "w").write(str(os.getpid()))
 [os.dup2(os.open(os.devnull, os.O_RDWR), stream) for stream in (0, 1, 2)]
 serving.serve_forever()
-""" % (crs.UPSTREAM_HEADER, crs.UPSTREAM_STATUS_LINE)
+"""
 PROBES = [
     {"marker": "probe-1", "method": "GET", "host": "w1.range.fsl.aps.or.kr", "path": '/s/?q=1%27&x=a"b\\c',
      "headers": {"Host": "evil", "Content-Length": "9", "X-Request-ID": "recorded"},
@@ -116,3 +121,38 @@ def test_a_rule_test_whose_waf_does_not_start_is_refused_instead_of_marking_ever
     with pytest.raises(crs.WafRefused, match="did not start"):
         crs.scratch_test({}, waf.gateway, waf.config, 1, PROBES)
     assert list(waf.at(LIVE.scratch).iterdir()) == []
+
+
+SITE = """events {}
+http { server { listen 127.0.0.1:@port@; location / { return 200; } location /gone { return 404; } location /out { return 444; } } }
+"""
+DEFENCE = """location /waf/404 { return 404; } location /waf/444 { return 444; } location /waf/503 { return 503; }
+location /waf/302 { return 302 /; } location /waf/200 { return 200 blocked; }
+location /slow { limit_req zone=one; limit_req_status 444; proxy_pass http://site; }
+if ($http_x_forwarded_proto != https) { return 301 https://$host$request_uri; }
+location /gone/headed { add_header X-Mine 1; proxy_pass http://site; }
+"""
+LIMIT = "limit_req_zone $binary_remote_addr zone=one:1m rate=1r/m;\n"
+ANSWERED = {
+    "/": (200, False), "/gone": (404, False), "/gone/headed": (404, False), "/out": (502, False), "/slow": (200, False),
+    "/slow/again": (444, False), "/waf/404": (404, True), "/waf/444": (444, True), "/waf/503": (503, True),
+    "/waf/302": (302, True), "/waf/200": (200, True)}
+
+
+def test_real_nginx_tells_every_answer_the_waf_gave_itself_from_the_site_s_and_a_limit_s(tmp_path):
+    template = re.sub(r"(?m)^\s*(?:load_module|modsecurity\S*) .*;$", "", (WAF / "probe.conf").read_text())
+    config = replace(LIVE, files=("/cr/sites/http.conf", "/cr/sites/server.conf"), tree="/cr/tree", sites="/cr/sites",
+                     scratch="/cr/scratch", probe_template="/cr/probe.conf")
+    given = {"cr/tree/modsecurity.conf": "", "cr/sites/http.conf": "", "cr/sites/server.conf": "",
+             "cr/probe.conf": template, "cr/site.conf": SITE,
+             "python3": '#!/bin/sh\nsed "s/@port@/$3/" /cr/site.conf > /cr/laid.conf\nexec nginx -g "daemon off;" -c /cr/laid.conf\n'}
+    start = "cp -r /given/cr /cr\ninstall -m 0755 /given/python3 /usr/local/bin/python3\nexec nginx -g 'daemon off;'"
+    with nginx_container.running(tmp_path, given, start, [80]) as box:
+        def gateway(argv, stdin=None, timeout=60.0):
+            ran = subprocess.run(["docker", "exec", "-i", box.name, *argv], input=stdin or "", capture_output=True, text=True)
+            return Ran(ran.returncode, ran.stdout + ran.stderr)
+
+        found = crs.scratch_test(dict(zip(config.files, (LIMIT, DEFENCE))), gateway, config, 1,
+                                 [{"marker": path, "path": path} for path in ANSWERED])
+
+    assert {path: (one["status"], one["refused"]) for path, one in found.items()} == ANSWERED

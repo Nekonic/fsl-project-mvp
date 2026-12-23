@@ -802,9 +802,10 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `modsecurity_rules`에 넣은 룰도 같이 읽고(`crs.inline_rules`), 엔진 모드는 nginx가 정하는 대로 읽음
   (`crs.named_rule_engine`): `server.conf`의 server 단계에서 처음 나온 `SecRuleEngine`, 그것이 없으면 CRS 파일의 마지막
   `SecRuleEngine`. `http.conf`에 적은 `SecRuleEngine`은 nginx가 쓰지 않음. 막을 수 있는 버전(`crs.can_refuse`:
-  엔진 모드가 On이거나 적힌 곳이 없음, location 하나만 On, `ctl:ruleEngine=On`, nginx 방어 파일의 `deny`, `limit_req`, `limit_conn`,
-  `return`)은 정상 요청 replay(아래 룰 테스트)가 끝날 때 정상 요청을 400이나 403(upstream 답 없음)으로 막았는지
-  봄(`rules.replay_checked`). 429, 503은 세지 않음. 버전마다 한 행(`Mistake`, `at`은 그 버전의 `took_effect`, `kind`는
+  엔진 모드가 On이거나 적힌 곳이 없음, location 하나만 On, `ctl:ruleEngine=On`, nginx 방어 파일에
+  `allow`와 `modsecurity_rules` 말고 다른 지시어가 있음)은 정상 요청 replay(아래 룰 테스트)가 끝날 때 WAF가 정상 요청을
+  막았는지 봄(`rules.replay_checked`). 상태 코드와 상관없이 사이트에 넘기지 않고 WAF가 스스로 답한 요청이 막은 요청임.
+  `limit_req`와 `limit_conn`이 막은 요청은 세지 않음. 버전마다 한 행(`Mistake`, `at`은 그 버전의 `took_effect`, `kind`는
   `customer_denied`나 `replay_refused`. 둘 다 걸리면 한 행에 `addresses`와 `cases`를 같이 담고 결과 화면은 같은 번호로
   두 줄을 보임), 세 행까지. 라운드 시작 버전, 플랫폼이 쓴 파일, 파일이 그대로인 reload, IDS 변경, AI 방어자는 세지
   않음. 라운드 스냅샷에 정상 요청(`round.benign_cases`)이 없으면 실수도 세지 않음(`mistakes.counted_for`가 false).
@@ -862,9 +863,12 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
     `/var/log/suricata` 밖의 임시 `eve.json`에서 알림마다 `pcap_filename`으로 케이스를 가림.
   - WAF: cr-waf에 따로 띄운 nginx 마스터(자기 prefix, `127.0.0.1`의 임시 포트, 자기 audit log)가 loopback의
     `probe-upstream.py`를 upstream으로 씀. stub이 응답할 때까지 기다린 뒤, probes의 요청 전부를 순서대로
-    `curl` 하나(`--config`, 요청마다 `next`)로 SSH 한 번에 보내고 임시 audit log를 읽은 뒤 내림. 임시 nginx는
-    `X-Upstream-Status` 헤더를 붙이고, 400이나 403이면서 upstream이 같은 상태로 답하지 않은 요청만 WAF가 막은 것으로 셈.
-    probes에 담긴 사이트 자체의 403은 막음이 아님(2026-11-30 결정).
+    `curl` 하나(`--config`, 요청마다 `next`)로 SSH 한 번에 보내고 임시 audit log와 답 기록을 읽은 뒤 내림. 답 기록은 임시
+    nginx가 요청마다 남기는 마커, 상태, 사이트의 상태(`$upstream_status`), `$limit_req_status`, `$limit_conn_status`임
+    (`crs.ANSWER_SHAPE`. 방어 파일은 `access_log`를 쓸 수 없어 이 기록을 바꾸지 못함). 사이트에 묻지 않은 답(`return 404`,
+    답 없이 끊는 `return 444`, redirect도 포함)과 사이트가 준 상태를 400 이상으로 바꾼 답이 WAF가 막은 것임
+    (`crs.refused_by_waf`). `limit_req`와 `limit_conn`이 막은 답, 사이트 자체의 400 이상, 응답 없는 사이트 대신 nginx가 준
+    502, 기록이 없는 요청은 막음이 아님.
   - 결과는 `domain.verdicts`가 마커로 알림을 묶어 케이스마다 `alerted`, `refused`(IDS는 `null`), `corroborated`
     (`expect`를 통과했는지)를 냄. TP, FP, FN, TN 같은 분류나 합계는 없음.
   - 할당과 엔진마다 한 번에 하나만 돎.
