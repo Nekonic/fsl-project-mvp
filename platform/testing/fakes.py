@@ -381,8 +381,7 @@ class Gateway(Recorded):
         if "replay.sh" in text:
             self.answers = [f"{port}|{self.answered(marker, url)}"
                             for port, (marker, url) in enumerate(replayed_requests(stdin or ""), start=40_000)]
-            return Ran(0, "".join(f"{at} {line.split('|')[0]} {line.split('|')[1]}\n"
-                                  for at, line in enumerate(self.answers)))
+            return Ran(0, "".join(f"{at} {' '.join(line.split('|')[:2])} 0\n" for at, line in enumerate(self.answers)))
         if text.startswith("sh -c cat") and "answers.log" in text:
             return Ran(0, "\n".join(self.answers))
         if argv[:3] == ["sh", "-c", READ_FILES]:

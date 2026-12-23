@@ -873,7 +873,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
     플랫폼이 거부함. 기록이 없는 요청은 `curl`이 받은 상태가 400 이상이면 WAF가 막은 것으로 봄. 사이트에 묻지 않은 답(`return 404`,
     답 없이 끊는 `return 444`, redirect도 포함)과 사이트가 준 상태를 400 이상으로 바꾼 답이 WAF가 막은 것임
     (`crs.refused_by_waf`). `limit_req`와 `limit_conn`이 막은 답, 사이트 자체의 400 이상, 응답 없는 사이트 대신 nginx가 준
-    502는 막음이 아님.
+    502는 막음이 아님. 499는 `curl`이 제한 시간(`crs.PROBE_TIMEOUT`)을 넘겨 스스로 끊은 요청이면 막음이 아니고, WAF가
+    `return 499`나 `status:499`로 답한 것이면 막음임.
   - 결과는 `domain.verdicts`가 마커로 알림을 묶어 케이스마다 `alerted`, `refused`(IDS는 `null`), `corroborated`
     (`expect`를 통과했는지)를 냄. TP, FP, FN, TN 같은 분류나 합계는 없음.
   - 할당과 엔진마다 한 번에 하나만 돎.

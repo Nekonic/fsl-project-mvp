@@ -60,8 +60,9 @@ SCRATCH_TIMEOUT = 600.0
 READY_POLLS = 50
 ANSWER_SHAPE = '"$remote_port|$status|$upstream_status$upstream_cache_status|$limit_req_status|$limit_conn_status"'
 ANSWERED = re.compile(r"^(\d+)\|(\d{3})\|([^|\n]*)\|([^|\n]*)\|([^|\n]*)$", re.M)
-HEARD_SHAPE = "%{local_port} %{http_code}"
-HEARD = re.compile(r"^(\d+) (\d+) (\d{3})$", re.M)
+HEARD_SHAPE = "%{local_port} %{http_code} %{exitcode}"
+HEARD = re.compile(r"^(\d+) (\d+) (\d{3}) (\d+)$", re.M)
+CURL_TIMED_OUT = 28
 SET_BY_THE_REPLAY = frozenset({"host", "x-request-id", "x-forwarded-proto", "connection", "content-length"})
 OVER_THE_LIMIT = "REJECTED"
 CLIENT_LEFT = 499
@@ -831,17 +832,24 @@ def replay_script(scratch: Scratch, probes: Sequence[dict]) -> str:
 
 
 def refused_by_waf(status: int, site: str, *limits: str) -> bool:
-    if OVER_THE_LIMIT in limits or status == CLIENT_LEFT:
+    if OVER_THE_LIMIT in limits:
         return False
     site_gave = re.findall(r"\d{3}", site)
     return not site or (bool(site_gave) and status >= 400 and str(status) not in site_gave)
 
 
+def _answer(line: Sequence[str] | None, code: int, timed_out: bool) -> dict:
+    if line is None:
+        return {"status": code, "refused": code >= 400}
+    status, (site, *limits) = int(line[0]), line[1:]
+    left = status == CLIENT_LEFT and timed_out
+    return {"status": status, "refused": not left and refused_by_waf(status, site, *limits)}
+
+
 def replayed_answers(heard: str, logged: str, probes: Sequence[dict]) -> dict[str, dict]:
-    answered = {port: {"status": int(status), "refused": refused_by_waf(int(status), site, *limits)}
-                for port, status, site, *limits in ANSWERED.findall(logged)}
-    found = {int(at): answered.get(port, {"status": int(code), "refused": int(code) >= 400})
-             for at, port, code in HEARD.findall(heard)}
+    answered = {port: line for port, *line in ANSWERED.findall(logged)}
+    found = {int(at): _answer(answered.get(port), int(code), int(ended) == CURL_TIMED_OUT)
+             for at, port, code, ended in HEARD.findall(heard)}
     return {probe["marker"]: found.get(at, {"status": 0, "refused": False}) for at, probe in enumerate(probes)}
 
 

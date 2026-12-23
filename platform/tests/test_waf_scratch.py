@@ -128,23 +128,27 @@ http { server { listen 127.0.0.1:@port@; location / { return 200; } location /go
 """
 DEFENCE = """location /waf/404 { return 404; } location /waf/444 { return 444; } location /waf/503 { return 503; }
 location /waf/302 { return 302 /; } location /waf/200 { return 200 blocked; }
+location /waf/499 { return 499; } location /waf/499/said { return 499 said; }
+location /waits { limit_req zone=two burst=1; proxy_pass http://site; }
 location /waf/empty { } location /waf/allow { allow all; } location /waf/methods { limit_except GET { allow 127.0.0.1; } }
 client_header_buffer_size 512; large_client_header_buffers 2 512;
 location /slow { limit_req zone=one; limit_req_status 444; proxy_pass http://site; }
 if ($http_x_forwarded_proto != https) { return 301 https://$host$request_uri; }
 location /gone/headed { add_header X-Mine 1; proxy_pass http://site; }
 """
-LIMIT = "limit_req_zone $binary_remote_addr zone=one:1m rate=1r/m;\n"
+LIMIT = "".join(f"limit_req_zone $binary_remote_addr zone={zone}:1m rate=1r/m;\n" for zone in ("one", "two"))
 MARKER_LOST = 'map $args $http_x_request_id { default ""; }\n', "set $http_x_request_id x;\n"
 LONG = "/?q=" + "%EC%84%9C" * 80
 ANSWERED = {
     "/": (200, False), "/gone": (404, False), "/gone/headed": (404, False), "/out": (502, False), "/slow": (200, False),
     "/slow/again": (444, False), "/waf/404": (404, True), "/waf/444": (444, True), "/waf/503": (503, True),
     "/waf/302": (302, True), "/waf/200": (200, True), "/waf/empty/": (404, True), "/waf/allow/": (404, True),
-    "/waf/methods/": (404, True), LONG: (414, True)}
+    "/waf/methods/": (404, True), LONG: (414, True), "/waf/499": (499, True), "/waf/499/said": (499, True),
+    "/waits": (200, False), "/waits/again": (499, False)}
 
 
-def test_real_nginx_tells_the_waf_s_own_answers_from_the_site_s_and_a_limit_s_whatever_the_files_set(tmp_path):
+def test_real_nginx_tells_the_waf_s_own_answers_from_the_site_s_and_a_limit_s_whatever_the_files_set(tmp_path, monkeypatch):
+    monkeypatch.setattr(crs, "PROBE_TIMEOUT", 2)
     template = re.sub(r"(?m)^\s*(?:load_module|modsecurity\S*) .*;$", "", (WAF / "probe.conf").read_text())
     config = replace(LIVE, files=("/cr/sites/http.conf", "/cr/sites/server.conf"), tree="/cr/tree", sites="/cr/sites",
                      scratch="/cr/scratch", probe_template="/cr/probe.conf")
