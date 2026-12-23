@@ -8,7 +8,7 @@ import { ROUND, secondsFromNow, serveRound } from "../testing/round";
 import { json, refusal } from "../testing/serve";
 import { SignedIn } from "../testing/signedIn";
 import { t } from "../strings";
-import { ConfirmButton } from "../ui";
+import { ConfirmButton, KeptPane } from "../ui";
 import { ProblemText } from "./Brief";
 import { Kibana } from "./Kibana";
 import { addressX, asMap, freeSpan, nodeLabel, READABLE_TEXT_PX, readableSizes, sharedScale, zoneCaption } from "./Map";
@@ -21,6 +21,12 @@ type Report = Parameters<typeof ScoreReport>[0]["score"];
 
 function cellsOf(text: string): string[] {
   return [...screen.getByText(text).closest("tr")!.querySelectorAll("td")].map((cell) => cell.textContent ?? "");
+}
+
+function keysIn(frame: HTMLIFrameElement) {
+  const page = frame.contentDocument!;
+  Object.defineProperty(page.defaultView, "frameElement", { value: frame });
+  return { page, keys: page.body.appendChild(page.createElement("textarea")) };
 }
 
 describe("the IP pane", () => {
@@ -96,10 +102,7 @@ describe("the defence terminal", () => {
     serveRound({ answers: { "GET defence/waf/terminal/": shell, "GET defence/ids/terminal/": shell } });
     render(<TerminalDefence round={ROUND} side="defence" />);
     await waitFor(() => expect(document.querySelectorAll("iframe").length).toBe(2));
-    const ids = document.querySelectorAll("iframe")[1]!;
-    const page = ids.contentDocument!;
-    Object.defineProperty(page.defaultView, "frameElement", { value: ids });
-    const keys = page.body.appendChild(page.createElement("textarea"));
+    const { page, keys } = keysIn(document.querySelectorAll("iframe")[1]!);
     keys.focus();
     expect(page.activeElement).toBe(page.body);
     fireEvent.click(screen.getByRole("button", { name: t("terminal.switch.ids") }));
@@ -207,6 +210,19 @@ describe("the Kibana pane", () => {
     expect(screen.getByRole("status").textContent).toBe(t("kibana.opening_for", { seconds: 0 }));
     frame()!.contentDocument!.body.innerHTML = '<header class="euiHeader"></header>';
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+  });
+
+  it("takes no keyboard while another pane is shown", async () => {
+    serveRound({ answers: { "GET defence/kibana/": () => json({ space_url: "about:blank" }) } });
+    const pane = (shown: boolean) => <KeptPane shown={shown}><Kibana round={ROUND} side="defence" /></KeptPane>;
+    const { rerender } = render(pane(false));
+    await waitFor(() => expect(frame()).toBeTruthy());
+    const { page, keys } = keysIn(frame()!);
+    keys.focus();
+    expect(page.activeElement).toBe(page.body);
+    rerender(pane(true));
+    keys.focus();
+    expect(page.activeElement).toBe(keys);
   });
 
   it("stays open on the round's logs once the round has ended", async () => {
