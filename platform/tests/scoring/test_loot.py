@@ -49,6 +49,34 @@ def test_loot_loses_each_objective_once_in_its_own_round_and_both_sides_hear_of_
     assert [lost.round for lost in ObjectiveLoss.objects.all()] == [found]
 
 
+FLAG, OLD_FLAG = "FLAG{0123456789abcdef0123456789abcdef}", "FLAG{ffffffffffffffffffffffffffffffff}"
+
+
+@pytest.mark.parametrize("value", [FLAG, f" {FLAG}\n", f"flag: {FLAG}", f"/flag.txt says {FLAG}, {FLAG}", {"flag": FLAG}])
+def test_a_flag_is_read_by_its_shape_wherever_it_stands_in_the_text(value):
+    found = started(objectives=["board-auth-user-partial"], truth={"flag": FLAG})
+
+    assert [one.key for one in losses.submit_loot(found, value, at=AT).fell] == ["board-auth-user-partial"]
+
+
+def test_a_wrong_flag_is_judged_wrong_and_2_flags_or_none_are_no_readable_loot():
+    found = started(objectives=["board-auth-user-partial"], truth={"flag": FLAG})
+
+    verdict = losses.submit_loot(found, OLD_FLAG, at=AT)
+
+    assert (verdict.fell, verdict.refused, [(row.username, row.verdict) for row in verdict.rows]) == (
+        (), "no_match", [("flag", "wrong")])
+    for unread in (f"{FLAG} {OLD_FLAG}", "FLAG{0123}", FLAG.upper()):
+        with pytest.raises(errors.Invalid) as refused:
+            losses.submit_loot(found, unread, at=AT)
+        assert refused.value.code in ("loot_format", "loot_not_accounts")
+
+
+def test_a_flag_sent_to_a_target_that_holds_accounts_is_no_account():
+    with pytest.raises(errors.Invalid):
+        losses.submit_loot(started(truth={**TRUTH, "admin": FLAG}), FLAG, at=AT)
+
+
 @pytest.mark.parametrize("value, refused, blank, nameless, rows, event", [
     pytest.param({"admin": "admin1234"}, "no_match", 0, 0, ["wrong"], {"reason": "no_match", "matched": 0, "wrong": ["admin"]},
                  id="a cracked password"),

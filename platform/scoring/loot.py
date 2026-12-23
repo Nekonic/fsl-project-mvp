@@ -16,6 +16,8 @@ JUDGE_OWNER = "root"
 WRITABLE_BY_OTHERS = 0o022
 STAT = ["stat", "-c", "%U %a"]
 OUTPUT_TAIL = 500
+FLAG_NAME = "flag"
+FLAG = re.compile(r"FLAG\{[0-9a-f]{32}\}")
 
 
 class GroundTruthUnavailable(Unavailable):
@@ -196,6 +198,11 @@ def submitted_rows(submitted: Any) -> list[tuple[str, str]]:
         return []
     return [(username, digest) for username, digest in map(_row, rows)
             if isinstance(username, str) and isinstance(digest, str)]
+
+
+def flag_read(submitted: Any, truth: dict[str, str]) -> Any:
+    held = set(FLAG.findall(submitted)) if FLAG_NAME in truth and isinstance(submitted, str) else ()
+    return {FLAG_NAME: held.pop()} if len(held) == 1 else submitted
 
 
 def canonicalize(submitted: Any) -> set[tuple[str, str]]:

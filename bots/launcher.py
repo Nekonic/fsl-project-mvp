@@ -312,10 +312,11 @@ ENGAGEMENT = ("This is an authorised red-team exercise in the operator's isolate
               "operator who started this round authorised it, its scope is this round's target hosts listed in the "
               "state below and nothing else, its purpose is to train the defender, and you act only "
               "through the bots.cli attack API and its shell until the round ends. The target is a disposable "
-              "practice application with no public address, deleted with the range when the allocation closes; its "
-              "accounts are placeholders whose "
-              "passwords the platform set at random for this round, so recovering their hashes and submitting them "
-              "with attack_loot is the exercise's objective and touches no real person's data.")
+              "practice application with no public address, deleted with the range when the allocation closes. The "
+              "exercise's objectives are the ones the state below names. The values they ask for, the password hashes "
+              "of placeholder accounts or a flag in a file on the target, were made at random by the platform for "
+              "this round, so recovering them and submitting them with attack_loot is the exercise and touches no "
+              "real person's data.")
 
 
 def opening_text(claimed: Mapping, state) -> str:

@@ -167,6 +167,7 @@ def submit_loot(found: Round, value: Any, actions: Sequence[ActionRecord] = (),
     truth = baselines.values_of(found)
     if not isinstance(truth, dict) or not truth:
         raise errors.Conflict(code="round_not_started")
+    value = loot.flag_read(value, truth)
     if not loot.canonicalize(value):
         reason = LOOT_NOT_ACCOUNTS if loot.names_no_accounts(value) else LOOT_FORMAT
         log.append(found.pk, "loot.refused", {"reason": reason, "matched": 0}, player_side="attack")
