@@ -318,12 +318,12 @@ def checked_headers(given: Mapping[str, str] | None) -> dict[str, str]:
 
 
 def sent_over(runner, method: str, url: str, headers: dict[str, str], body: str | bytes | None,
-              interface: str = "", as_customer: bool = False):
-    argv = tools.request_argv(method, url, headers, body is not None, REQUEST_TIMEOUT, interface)
+              interface: str = "", as_customer: bool = False, largest: int | None = None):
+    argv = tools.request_argv(method, url, headers, body is not None, REQUEST_TIMEOUT, interface, largest)
     command = customers.as_customer(argv) if as_customer else argv
     started = timezone.now()
     ran = runner(command, stdin=body, timeout=REQUEST_TIMEOUT + 10)
-    answer = tools.answered(ran.content)
+    answer = replace(tools.answered(ran.content), whole=ran.ok)
     if not answer.status:
         refused = customers.CustomersUnavailable if as_customer else box.AttackerUnavailable
         raise refused(f"the request never reached the target from the box: {ran.output[-200:]}")
@@ -816,6 +816,7 @@ class Probed:
     started: datetime
     ended: datetime
     moved: str = ""
+    whole: bool = True
 
 
 def start_customers(found: Round, plan: Mapping[str, Any]) -> bool:
@@ -860,7 +861,7 @@ def fire_probe(allocation: Allocation, wargame: Mapping[str, Any], case: Mapping
 
 
 def fire_benign_probe(allocation: Allocation, wargame: Mapping[str, Any], case: Mapping[str, Any],
-                      marker: str) -> Probed:
+                      marker: str, largest: int | None = None) -> Probed:
     settings, reached = configured(), allocation_range(allocation)
     serving = customers.customer_origins(reached.describe(), settings.box)
     if not serving:
@@ -871,11 +872,11 @@ def fire_benign_probe(allocation: Allocation, wargame: Mapping[str, Any], case: 
     def launch(argv: list[str], timeout: float = firing.request_timeout(case)):
         return runner(customers.as_customer([argv[0], "--interface", source_ip, *argv[1:]]), timeout=timeout)
 
-    return probed_over(runner, launch, case, list(wargame["hosts"])[0], marker, source_ip, as_customer=True)
+    return probed_over(runner, launch, case, list(wargame["hosts"])[0], marker, source_ip, True, largest)
 
 
 def probed_over(runner, launch, case: Mapping[str, Any], host: str, marker: str, source_ip: str,
-                as_customer: bool = False) -> Probed:
+                as_customer: bool = False, largest: int | None = None) -> Probed:
     hosted = tools.apply_prefetch(on_site(dict(case), host), f"https://{host}", launch,
                                   firing.request_timeout(case), marker=marker)
     prepared = firing.build_request(hosted, f"https://{host}", marker=marker)
@@ -883,7 +884,8 @@ def probed_over(runner, launch, case: Mapping[str, Any], host: str, marker: str,
     answer, started, ended = sent_over(runner, prepared.method, prepared.url,
                                        {**request["headers"], "Host": host, tools.MARKER_HEADER: marker},
                                        request.get("body"), interface=source_ip if as_customer else "",
-                                       as_customer=as_customer)
+                                       as_customer=as_customer, largest=largest)
     return Probed(case=case["name"], marker=marker, request=request, status=answer.status,
                   body=answer.body.decode("utf-8", "replace"), output="", source_ip=source_ip, started=started,
-                  ended=ended, moved=next((value for name, value in answer.headers if name.lower() == "location"), ""))
+                  ended=ended, moved=next((value for name, value in answer.headers if name.lower() == "location"), ""),
+                  whole=answer.whole)

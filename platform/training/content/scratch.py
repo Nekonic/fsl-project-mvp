@@ -51,7 +51,7 @@ def open_allocations(found: Wargame) -> list[str]:
 
 def running_checks(found: Wargame) -> list[str]:
     return [f"the check of version {version.number} is running"
-            for version in wargames.checks_running(found.pk).order_by("number")]
+            for version in wargames.bakes_running(found.pk).order_by("number")]
 
 
 def refusal(found: Wargame) -> errors.Conflict | None:

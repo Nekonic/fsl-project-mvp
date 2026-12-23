@@ -1,6 +1,6 @@
 import pytest
 
-from domain.collect import MOST_ASKED, MOST_PAGES, pages
+from domain.collect import MOST_ASKED, MOST_PAGES, collected, pages
 from domain.wargames import document_errors
 
 SITE = "https://w3.range.test"
@@ -35,9 +35,18 @@ def test_the_pages_a_site_links_to_become_requests_a_wargame_takes_as_they_are()
     assert [(one["name"], one["request"]) for one in found] == [
         ("page-1", {"method": "GET", "path": "/"}), ("page-3", {"method": "GET", "path": "/start?do=index&id=1"}),
         ("page-4", {"method": "GET", "path": "/wiki/new"}), ("page-5", {"method": "GET", "path": "/a.css"})]
-    assert {one["expected_status"] for one in found} == {200}
+    assert {one["expected_status"] for one in found} == {200} and all(map(collected, found))
     assert document_errors({"docker": "a/b", "judge_files": ["reset"], "objectives": [OBJECTIVE],
                             "benign_requests": found}, (80,)) == []
+
+
+@pytest.mark.parametrize("change", [
+    {"name": "front"}, {"title": "The front page"}, {"expected_text": "hello"}, {"request": {"path": "/"}},
+    {"request": {"method": "GET", "path": "/", "headers": {"A": "b"}}}, {"request": None}])
+def test_a_collected_page_somebody_changed_is_theirs(change):
+    [front] = pages(SITE, Site(front="home"))
+
+    assert collected(front) and not collected({**front, **change})
 
 
 @pytest.mark.parametrize("link", [

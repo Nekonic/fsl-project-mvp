@@ -202,7 +202,7 @@ def test_a_document_gives_its_attack_and_benign_cases_and_the_attacks_aimed_at_e
     assert aimed_at(bare) == dict.fromkeys(("some", "admin", "all", "rogue"), ())
 
 
-FROM_DOCKER = {"wargame.lead": "A shop on Flask.", "document.docker": "dokuwiki/dokuwiki:stable"}
+FROM_DOCKER = {"wargame.lead": "A shop on Flask.", "document.docker": "dokuwiki/dokuwiki:stable", "document.port": GONE}
 
 
 @pytest.mark.parametrize("docker", ["nginx", "dokuwiki/dokuwiki:stable", "ghcr.io:443/a/b@sha256:0a1b"])
@@ -210,6 +210,12 @@ def test_a_document_that_names_a_docker_image_needs_no_openstack_image(docker):
     given = changed({**FROM_DOCKER, "document.image": GONE, "document.docker": docker})
 
     assert shown(export_errors(given, PORTS)) == []
+
+
+def test_a_document_that_names_a_docker_image_is_served_on_80_alone():
+    assert shown(export_errors(changed({**FROM_DOCKER, "document.port": 80}), PORTS)) == []
+    assert shown(export_errors(changed({**FROM_DOCKER, "document.port": 443}), PORTS)) == [
+        ("document.port", "invalid_choice", {"choices": (80,)})]
 
 
 @pytest.mark.parametrize("docker", [None, "", 5, "A/b", "a b", "a'b", "a;b", "a$(b)", "a\nb", "-a", "a" * 201])

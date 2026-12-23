@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Container
+from collections.abc import Callable, Container, Mapping
 from html import unescape
 from urllib.parse import quote, urljoin, urlsplit
 
@@ -9,8 +9,20 @@ LINK = r"""<(?:%s)\s[^<>]*?\b(?:href|src)\s*=\s*["']?([^"'#>\s]+)"""
 LINKS = tuple(re.compile(LINK % tags, re.I) for tags in ("a", "link|script|img"))
 AVOIDED = re.compile(r"log[-_]?out|log[-_]?off|sign[-_]?out|delete|remove|admin", re.I)
 KEPT_AS_WRITTEN = "/%:@!$&'()*+,;=~?"
+PAGE_NAME = re.compile(r"page-\d+")
 MOST_PAGES, MOST_ASKED = 12, 40
+LARGEST_PAGE = 2 * 1024 * 1024
 Answer = tuple[int, str, str]
+
+
+def request_for(name: str, path: str, status: int) -> dict:
+    return {"name": name, "title": path, "correlation": "marker", "request": {"method": "GET", "path": path},
+            "expected_status": status}
+
+
+def collected(entry: Mapping) -> bool:
+    name, path = str(entry.get("name")), (entry.get("request") or {}).get("path")
+    return PAGE_NAME.fullmatch(name) is not None and entry == request_for(name, path, entry.get("expected_status"))
 
 
 def linked(site: str, path: str, given: str) -> str:
@@ -42,8 +54,7 @@ def pages(site: str, fetch: Callable[[str], Answer | None], secrets: tuple[str, 
             continue
         status, moved, body = answer
         if steady(path, status, fetch):
-            found.append({"name": next(names), "title": path, "correlation": "marker",
-                          "request": {"method": "GET", "path": path}, "expected_status": status})
+            found.append(request_for(next(names), path, status))
         links = [moved] if moved else [one for link in LINKS for one in link.findall(body)]
         for one in (linked(site, path, given) for given in links):
             if one and one not in seen:

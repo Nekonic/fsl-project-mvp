@@ -39,6 +39,7 @@ class Wargame(models.Model):
     revision = models.PositiveIntegerField(default=1)
     deleted = models.DateTimeField(null=True, blank=True)
     ready_ranges = models.PositiveSmallIntegerField(default=1)
+    first_problem_settled = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["id"]

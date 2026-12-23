@@ -44,10 +44,13 @@ def probes_cleared(wargame_id: str) -> None:
     shutil.rmtree(probes_of_wargame(wargame_id), ignore_errors=True)
 
 
+def passed_kept(wargame_id: str):
+    return WargameVersion.objects.filter(wargame=wargame_id, check_state=PASSED).order_by("-number")[:PASSED_KEPT]
+
+
 def probes_trimmed(checked: int) -> None:
     version = WargameVersion.objects.get(pk=checked)
-    passed = (WargameVersion.objects.filter(wargame=version.wargame_id, check_state=PASSED).order_by("-number")
-              .values_list("number", flat=True)[:PASSED_KEPT])
+    passed = [one.number for one in passed_kept(version.wargame_id)]
     unjudged = (Round.objects.filter(judged_at=None, snapshot__wargame__id=version.wargame_id)
                 .values_list("snapshot__wargame__version", flat=True))
     kept = {probes_folder(version.wargame_id, int(number or 0)) for number in (version.number, *passed, *unjudged)}
@@ -213,9 +216,22 @@ def checks_running(wargame_id: str):
     return WargameVersion.objects.filter(wargame_id=wargame_id, check_result__state=RUNNING)
 
 
+def bakes_running(wargame_id: str):
+    return checks_running(wargame_id).filter(check_result__allocation=None)
+
+
+def being_checked(wargame_id: str, own: int | None = None) -> bool:
+    return (Allocation.objects.filter(purpose=CHECK, wargame_id=wargame_id, closed=None).exists()
+            or bakes_running(wargame_id).exclude(pk=own).exists())
+
+
+def baked_or_booted(wargame_id: str) -> bool:
+    return (bakes_running(wargame_id).exists()
+            or Allocation.objects.filter(wargame_id=wargame_id, closed=None).exists())
+
+
 def in_use(found: Wargame) -> bool:
-    return (Problem.objects.filter(wargame=found).exists() or checks_running(found.pk).exists()
-            or Allocation.objects.filter(wargame=found, closed=None).exists())
+    return Problem.objects.filter(wargame=found).exists() or baked_or_booted(found.pk)
 
 
 def ever_used(found: Wargame) -> bool:
@@ -252,6 +268,10 @@ def versioned(found: Wargame, document: Mapping[str, Any], author, state: str = 
         author_name=getattr(author, "username", "") or "", check_state=state, check_result=result)
 
 
+def docker_of(document: Mapping[str, Any]) -> str | None:
+    return document.get("docker")
+
+
 def carried_over(given: Mapping[str, Any], held: Mapping[str, Any] | None) -> dict[str, Any]:
     if "docker" not in given:
         return dict(given)
@@ -267,7 +287,7 @@ def filled_in(version_id: int, **found: Any) -> WargameVersion:
     with transaction.atomic():
         Wargame.objects.filter(versions=version_id).update(revision=F("revision") + 1)
         version = WargameVersion.objects.select_for_update().get(pk=version_id)
-        version.document = {**version.document, **found}
+        version.document = {key: value for key, value in {**version.document, **found}.items() if value is not None}
         version.save(update_fields=["document"])
     forget()
     return version
@@ -275,7 +295,7 @@ def filled_in(version_id: int, **found: Any) -> WargameVersion:
 
 def site_images_kept(wargame_id: str) -> set[str]:
     found = stored().filter(pk=wargame_id).first()
-    own = [version.document.get("image") for version in (latest(found), latest_passed(found)) if version] if found else []
+    own = [version.document.get("image") for version in (latest(found), *passed_kept(wargame_id)) if version] if found else []
     others = WargameVersion.objects.exclude(wargame_id=wargame_id).values_list("document__image", flat=True)
     return {str(image) for image in (*own, *others) if image}
 
@@ -316,9 +336,11 @@ def update(wargame_id: str, doc: object, base_revision: object, author=None) -> 
             raise errors.NotFound(code="not_found", path="wargame")
         if not moved:
             raise errors.Conflict(code="stale_revision", params={"current_revision": found.revision})
+        held = latest(found)
+        if docker_of(given["document"]) != docker_of(held.document if held else {}) and being_checked(wargame_id):
+            raise errors.Conflict(code="check_running")
         named(found, given["wargame"])
         found.save(update_fields=["name", "lead", "about"])
-        held = latest(found)
         document = checked({**given, "document": carried_over(given["document"], held.document if held else None)})[
             "document"]
         if held is None or held.document != document:

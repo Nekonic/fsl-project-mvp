@@ -178,16 +178,19 @@ class Answer:
     status: int
     headers: tuple[tuple[str, str], ...]
     body: bytes
+    whole: bool = True
 
 
 def request_argv(method: str, url: str, headers: dict[str, str], has_body: bool, timeout: float,
-                 interface: str = "") -> list[str]:
+                 interface: str = "", largest: int | None = None) -> list[str]:
     if method not in REQUEST_METHODS:
         raise ValueError(f"method is one of {list(REQUEST_METHODS)}")
     argv = ["curl", "-sS", "-i", "--path-as-is", "--globoff", "--max-time", str(int(timeout)), "-X", method,
             "-H", "Expect:", "-w", f"\n{SENT_STATUS}%{{http_code}}\n"]
     if interface:
         argv += ["--interface", interface]
+    if largest is not None:
+        argv += ["--max-filesize", str(largest)]
     for name, value in headers.items():
         argv += ["-H", f"{name}: {value}"]
     if has_body:

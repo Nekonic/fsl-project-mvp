@@ -95,7 +95,7 @@ def document_errors(doc: object, ports: Sequence[int], at: str = "") -> list[Fie
     errors = unknown(doc, DOCUMENT_KEYS, at)
     errors += text_errors(doc, "image", at, required="docker" not in doc)
     errors += docker_errors(doc, at) if "docker" in doc else []
-    errors += port_errors(doc.get("port", DEFAULT_PORT), ports, at)
+    errors += port_errors(doc.get("port", DEFAULT_PORT), (DEFAULT_PORT,) if "docker" in doc else ports, at)
     errors += judge_file_errors(doc.get("judge_files"), at)
     errors += ids_rule_errors(doc.get("ids_rules", ""), f"{at}ids_rules")
     errors += objective_errors(doc.get("objectives"), judged if judge_files_hold else JUDGE_FILES, at)

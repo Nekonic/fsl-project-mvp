@@ -214,6 +214,15 @@ def test_a_criterion_that_is_not_met_fails_its_line_and_keeps_the_draft_from_lea
     assert (progress["state"], progress["check_state"], stored.read("w1").version) == ("failed", "failed", 1)
 
 
+def test_a_wargame_with_an_image_of_its_own_and_no_attack_request_fails_at_every_objective(as_staff, checking):
+    drafted(attack_requests=[])
+
+    progress = checked(as_staff)
+
+    assert progress["state"] == "failed" and shown(progress, "objective_lost") == [
+        (key, False, "not_aimed", {}) for key in ("board-auth-user-partial", "board-auth-user-admin", "board-auth-user-full")]
+
+
 def test_a_wargame_that_never_passed_its_check_publishes_no_problem(as_staff, checking):
     made = as_staff.post("/api/staff/wargames/import/", examples.exported("w2"), format="json").json()["id"]
     checking.in_slot(1).target.answer("stat -c", "app 755")
@@ -289,6 +298,20 @@ def test_one_check_of_a_wargame_runs_at_a_time_and_only_while_a_range_can_be_bui
     refused(as_staff.post(CHECK.format("w1")), 409, "check_running")
     refused(as_staff.post(CHECK.format("w2")), 503, "range_quota_full")
     assert [as_staff.get(CHECK.format(wargame)).json()["state"] for wargame in ("w1", "w2")] == ["running", None]
+
+
+def test_a_check_whose_range_was_closed_holds_neither_the_next_press_nor_a_deletion(as_staff, left):
+    held = Allocation.objects.get(pk=as_staff.post(CHECK.format("w1")).json()["allocation"])
+    checks.allocations.close_allocation(held, "allocation_expired")
+    slot_build_timers_fired()
+    assert as_staff.get(CHECK.format("w1")).json()["state"] == "running"
+
+    again = as_staff.post(CHECK.format("w1"))
+
+    assert again.status_code == 202
+    checks.allocations.close_allocation(Allocation.objects.get(pk=again.json()["allocation"]), "allocation_expired")
+    assert as_staff.get(CHECK.format("w1")).json()["state"] == "running"
+    assert as_staff.delete("/api/staff/wargames/w1/").status_code == 204
 
 
 @pytest.mark.parametrize("stopped_by", ["its range expiring", "its range being closed"])

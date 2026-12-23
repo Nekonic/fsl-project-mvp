@@ -57,6 +57,7 @@ BENIGN_ANSWERED = "benign_answered"
 ATTACK_ALERTED = "attack_alerted"
 OBJECTIVE_LOST = "objective_lost"
 CHECK_INTERRUPTED = "check_interrupted"
+MADE_BY_THE_BAKE = (RANGE_READY, JUDGE_FILE, RESET_VALUES)
 NOTE_OF_CODE = {"range_quota_full": "no_range"}
 CODES = (SITE_BAKED, RANGE_READY, IDS_RULES, TARGET_CLOCK, JUDGE_FILE, RESET_VALUES, CHECK_CLEAN, PAGES_COLLECTED,
          BENIGN_ANSWERED, ATTACK_ALERTED, OBJECTIVE_LOST, CHECK_INTERRUPTED)
@@ -128,7 +129,7 @@ def running(wargame_id: str) -> Allocation | None:
 def held_alone(wargame_id: str, own: int | None = None) -> None:
     if stored.stored().select_for_update().filter(pk=wargame_id).first() is None:
         raise errors.NotFound(code="not_found", path="wargame")
-    if running(wargame_id) is not None or stored.checks_running(wargame_id).exclude(pk=own).exists():
+    if stored.being_checked(wargame_id, own):
         raise errors.Conflict(code="check_running")
 
 
@@ -190,12 +191,17 @@ def baked(version: WargameVersion, user) -> None:
 
 def site_images_dropped(wargame_id: str) -> None:
     try:
-        if stored.checks_running(wargame_id).exists() or Allocation.objects.filter(
-                wargame_id=wargame_id, closed=None).exists():
-            return
-        sandbox.drop_site_images(wargame_id, stored.site_images_kept(wargame_id))
+        if not stored.baked_or_booted(wargame_id):
+            sandbox.drop_site_images(wargame_id, stored.site_images_kept(wargame_id))
     except Exception:
         logger.exception("the old site images of %s were not deleted", wargame_id)
+
+
+def image_given_up(version: WargameVersion) -> None:
+    with transaction.atomic():
+        found = stored.stored().select_for_update().filter(pk=version.wargame_id).first()
+        if found is not None and not stored.baked_or_booted(found.pk):
+            stored.filled_in(version.pk, image=None)
 
 
 def result_of(version: WargameVersion) -> dict[str, Any]:
@@ -234,7 +240,14 @@ class Lines:
     def passed(self) -> bool:
         return bool(self.held) and all(one["passed"] for one in self.held)
 
-    def stored(self, state: str = RUNNING, passed_first: bool = False) -> bool:
+    def recounted(self, pages: int) -> None:
+        self.held = [line(PAGES_COLLECTED, True, f"{pages} pages", note="pages", params={"count": pages})
+                     if one["code"] == PAGES_COLLECTED else one for one in self.held]
+
+    def failed_at(self, codes: tuple[str, ...]) -> bool:
+        return any(one["code"] in codes and not one["passed"] for one in self.held)
+
+    def stored(self, state: str = RUNNING) -> bool:
         with transaction.atomic():
             version = WargameVersion.objects.select_for_update().filter(pk=self.version_id).first()
             result = result_of(version) if version is not None else {}
@@ -245,7 +258,7 @@ class Lines:
             if state != RUNNING:
                 version.check_state = state
             version.save(update_fields=["check_result", "check_state"])
-            if passed_first:
+            if state == PASSED:
                 problems.first_problem(version)
         if self.allocation_id is not None:
             allocations.changed(self.allocation_id)
@@ -254,7 +267,7 @@ class Lines:
     def finish(self) -> None:
         passed = self.passed
         counted = stored.first_to_pass(self.version_id) if passed else ""
-        if self.stored(PASSED if passed else FAILED, bool(counted)):
+        if self.stored(PASSED if passed else FAILED):
             stored.forget()
             if counted:
                 allocations.within_the_slots(counted)
@@ -313,6 +326,8 @@ def checked(allocation_id: int, version_id: int) -> None:
             finally:
                 allocations.close_allocation(held)
     if "docker" in version.document:
+        if version.check_state != PASSED and lines.failed_at(MADE_BY_THE_BAKE):
+            image_given_up(version)
         site_images_dropped(version.wargame_id)
 
 
@@ -332,7 +347,8 @@ def ran_through(held: Allocation, version: WargameVersion, lines: Lines) -> None
     values = reset_values(declared, reach, lines)
     clean = check_clean(declared, reach, lines)
     if "docker" in version.document and not declared.benign_requests:
-        declared = pages_collected(held, declared, version, values, lines)
+        version = pages_collected(held, declared, version, values, lines)
+        declared = catalog.built(version.wargame_id, version.number, version.document)
         if not declared.benign_requests:
             return
     final = stored.probes_folder(version.wargame_id, version.number)
@@ -350,6 +366,13 @@ def recorded(held: Allocation, declared: catalog.Wargame, version: WargameVersio
     benign = [case for case in declared.round_cases if not case["malicious"]]
     attacks = [case for case in declared.round_cases if case["malicious"]]
     sent = {case["name"]: fired(held, declared, case, folder, values) for case in benign + attacks}
+    changed = pages_that_changed(version, benign, sent)
+    if changed and len(changed) < len(benign):
+        benign = [case for case in benign if case["name"] not in changed]
+        sent = {name: one for name, one in sent.items() if name not in changed}
+        lines.recounted(len(benign))
+        for left_out in (path for name in changed for path in folder.glob(f"{name}.*")):
+            left_out.unlink()
     written(folder, stored.MANIFEST, {"image": declared.target_image, "version": version.number,
                                       "recorded_at": timezone.now().isoformat(),
                                       "cases": {name: one["manifest"] for name, one in sent.items()
@@ -361,6 +384,19 @@ def recorded(held: Allocation, declared: catalog.Wargame, version: WargameVersio
         attack_alerted(case, sent[case["name"]], alerts, lines)
     objectives_lost(declared, reach, sent, values, clean, lines)
     moved_into(folder, final)
+
+
+def pages_that_changed(version: WargameVersion, benign: list[Mapping[str, Any]], sent: Mapping[str, dict]) -> set[str]:
+    if "docker" not in version.document:
+        return set()
+    entries = version.document.get("benign_requests") or []
+    asked = {entry["name"] for entry in entries if collect.collected(entry)}
+    changed = {case["name"] for case in benign if case["name"] in asked and not answered(case, sent[case["name"]])}
+    if changed:
+        logger.info("%s version %s: %s answered the recording otherwise and are no normal requests", version.wargame_id,
+                    version.number, ", ".join(sorted(changed)))
+        stored.filled_in(version.pk, benign_requests=[entry for entry in entries if entry["name"] not in changed] or None)
+    return changed
 
 
 def range_ready(held: Allocation, lines: Lines):
@@ -449,7 +485,7 @@ def check_clean(declared: catalog.Wargame, reach, lines: Lines) -> bool:
 
 
 def pages_collected(held: Allocation, declared: catalog.Wargame, version: WargameVersion, values: Mapping[str, str],
-                    lines: Lines) -> catalog.Wargame:
+                    lines: Lines) -> WargameVersion:
     until, unread = ticking() + COLLECT_SECONDS, ""
 
     def fetch(path: str) -> collect.Answer | None:
@@ -459,18 +495,18 @@ def pages_collected(held: Allocation, declared: catalog.Wargame, version: Wargam
         try:
             probed = attack.fire_benign_probe(held, {"hosts": list(declared.hosts)},
                                               {"name": "page", "request": {"method": "GET", "path": path}},
-                                              f"check-{uuid.uuid4().hex[:12]}")
+                                              f"check-{uuid.uuid4().hex[:12]}", collect.LARGEST_PAGE)
         except FAILURES as failed:
             unread = f"; {path}: {said(failed)}"
             return None
-        return probed.status, probed.moved, probed.body
+        return (probed.status, probed.moved, probed.body) if probed.whole else None
 
     found = collect.pages(declared.public_url, fetch, tuple(value for value in values.values() if value),
                           frozenset(case.name for case in declared.cases))
     if found:
         version = stored.filled_in(version.pk, benign_requests=found)
     lines.add(PAGES_COLLECTED, bool(found), f"{len(found)} pages{unread}", note="pages", params={"count": len(found)})
-    return catalog.built(version.wargame_id, version.number, version.document)
+    return version
 
 
 def written(folder: Path, name: str, document: Mapping[str, Any]) -> None:
@@ -545,6 +581,10 @@ def alerts_said(found: Mapping[str, Any]) -> str:
         or "no alert"
 
 
+def answered(case: Mapping[str, Any], sent: Mapping[str, Any]) -> bool:
+    return "error" not in sent and benign_answered_by(case, sent["status"], sent.get("text") or "")
+
+
 def benign_answered(case: Mapping[str, Any], sent: Mapping[str, Any], alerts: Mapping[str, dict],
                     lines: Lines) -> None:
     name = case["name"]
@@ -552,15 +592,15 @@ def benign_answered(case: Mapping[str, Any], sent: Mapping[str, Any], alerts: Ma
         lines.add(BENIGN_ANSWERED, False, sent["error"], name, RAW)
         return
     raised = (alerts.get(name) or {}).get("alerts") or ()
-    answered = benign_answered_by(case, sent["status"], sent.get("text") or "")
-    missing = case.get("expected_text") if answered is False and case.get("expected_text") and \
+    held = answered(case, sent)
+    missing = case.get("expected_text") if held is False and case.get("expected_text") and \
         str(case["expected_text"]) not in (sent.get("text") or "") else None
     detail = (f"{sent['status']}" + (f", expected {case['expected_status']}" if "expected_status" in case else "")
               + (f"; missing {missing!r}" if missing else "") + (f"; alerts: {alerts_said({'alerts': raised})}" if raised else ""))
     found = {"status": sent["status"], **({"expected_status": case["expected_status"]} if "expected_status" in case
                                           else {}), **({"missing": str(missing)} if missing else {}),
              "alerts": counted(raised)}
-    lines.add(BENIGN_ANSWERED, answered, detail, name, "answered", found)
+    lines.add(BENIGN_ANSWERED, held, detail, name, "answered", found)
 
 
 def attack_alerted(case: Mapping[str, Any], sent: Mapping[str, Any], alerts: Mapping[str, dict],
@@ -586,7 +626,7 @@ def objectives_lost(declared: catalog.Wargame, reach, sent: Mapping[str, dict], 
             unread = said(failed)
     for tier in declared.objectives:
         aimed = list(tier.rule.get("cases") or ())
-        if not aimed and not declared.document.get("attack_requests"):
+        if not aimed and "docker" in declared.document and not declared.document.get("attack_requests"):
             continue
         if not aimed:
             lines.add(OBJECTIVE_LOST, False, "no attack request aims at it", tier.key, "not_aimed")

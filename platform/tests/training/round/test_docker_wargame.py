@@ -5,6 +5,7 @@ from datetime import timedelta
 import pytest
 from django.utils import timezone
 
+from domain import collect
 from sandbox.runner import NotBaked
 from scoring.loot import RESET
 from testing.fakerange import OK_PAGE
@@ -25,6 +26,21 @@ OBJECTIVES = [{"key": "flag", "name": "The flag in /flag.txt", "judge": "values_
 def small(docker=WIKI, **texts) -> dict:
     return {"wargame": {**TEXTS, **texts}, "document": {"docker": docker, "judge_files": ["reset"],
                                                         "objectives": OBJECTIVES}}
+
+
+def renamed() -> dict:
+    given = small()
+    given["document"]["objectives"] = [{**OBJECTIVES[0], "name": "The flag"}]
+    return given
+
+
+def judge_broken(cloud, mode: str = "755") -> None:
+    for one in (cloud.in_slot(1), cloud.in_slot(2)):
+        one.target.answer("stat -c", f"root {mode}")
+
+
+def paths(wargame: str) -> list[str]:
+    return [case["request"]["path"] for case in document(wargame).get("benign_requests", [])]
 
 
 def made(as_staff, given=None) -> dict:
@@ -94,6 +110,19 @@ def test_a_check_after_the_first_pass_publishes_no_second_problem_and_a_wargame_
     assert not Problem.objects.filter(wargame=wargame).exists() and len(site.bakes) == 1
 
 
+def test_a_first_problem_staff_deleted_stays_deleted_after_a_check_that_failed(as_staff, site):
+    wargame = made(as_staff)["id"]
+    checked(as_staff, wargame)
+    Problem.objects.filter(wargame=wargame).delete()
+
+    judge_broken(site)
+    failed = checked(as_staff, wargame)["state"]
+    judge_broken(site, "700")
+
+    assert (failed, checked(as_staff, wargame)["state"]) == ("failed", "passed")
+    assert not Problem.objects.filter(wargame=wargame).exists()
+
+
 def test_a_failed_bake_names_its_step_and_the_next_press_bakes_again(as_staff, site):
     wargame = made(as_staff)["id"]
     site.bake_refused = NotBaked("pull", "pull access denied")
@@ -105,6 +134,35 @@ def test_a_failed_bake_names_its_step_and_the_next_press_bakes_again(as_staff, s
     assert shown(failed, "site_baked") == [("", False, "bake_step", {"step": "pull"})]
     assert failed["lines"][0]["detail"] == "pull access denied" and "image" not in document(wargame)
     assert checked(as_staff, wargame)["state"] == "passed" and len(site.bakes) == 2
+
+
+def test_an_image_whose_judge_is_wrong_is_deleted_and_the_next_press_bakes_again(as_staff, site):
+    wargame = made(as_staff)["id"]
+    judge_broken(site)
+
+    assert checked(as_staff, wargame)["state"] == "failed"
+    assert "image" not in document(wargame) and site.site_images == {}
+
+    judge_broken(site, "700")
+    assert checked(as_staff, wargame)["state"] == "passed" and len(site.bakes) == 2
+
+
+def test_an_image_that_passed_is_given_up_at_its_2nd_failure_in_a_row_and_never_under_an_open_range(as_staff, site):
+    wargame = made(as_staff)["id"]
+    checked(as_staff, wargame)
+    judge_broken(site)
+
+    checked(as_staff, wargame)
+    assert document(wargame)["image"] == "img-1"
+
+    tried = Allocation.objects.create(wargame_id=wargame, purpose="try", slot=9, checked_version=1,
+                                      expires_at=timezone.now() + timedelta(hours=1))
+    checked(as_staff, wargame)
+    assert document(wargame)["image"] == "img-1" and set(site.site_images) == {"img-1"}
+
+    Allocation.objects.filter(pk=tried.pk).update(closed=timezone.now())
+    checked(as_staff, wargame)
+    assert "image" not in document(wargame) and site.site_images == {}
 
 
 def test_no_free_range_after_a_bake_is_a_line_of_its_own_and_the_image_is_kept_for_the_next_press(as_staff, site):
@@ -140,10 +198,41 @@ def test_while_a_site_is_baked_a_second_press_and_a_deletion_are_refused(as_staf
 
     refused(as_staff.post(CHECK.format(wargame)), 409, "check_running")
     refused(as_staff.delete(f"{WARGAMES}{wargame}/"), 409, "in_use")
-    saved(as_staff, wargame, small(SHOP))
+    saved(as_staff, wargame, renamed())
     refused(as_staff.post(CHECK.format(wargame)), 409, "check_running")
 
     assert len(held_back) == 1 and as_staff.get(CHECK.format(wargame)).json()["version"] == 1
+
+
+@pytest.mark.parametrize("ranged", [False, True])
+def test_another_docker_image_is_refused_while_the_check_of_the_last_one_runs(as_staff, held_back, ranged):
+    wargame = made(as_staff)["id"]
+    as_staff.post(CHECK.format(wargame))
+    if ranged:
+        held_back.pop()()
+    before = as_staff.get(f"{WARGAMES}{wargame}/").json()
+
+    refused(as_staff.put(f"{WARGAMES}{wargame}/", {**small(SHOP, name="Shop"), "base_revision": before["revision"]},
+                         format="json"), 409, "check_running")
+    assert as_staff.get(f"{WARGAMES}{wargame}/").json() == before
+
+    held_back.pop()()
+    if not ranged:
+        held_back.pop()()
+    assert [(problem.title, stored.read(wargame).version) for problem in Problem.objects.filter(wargame=wargame)] == [
+        (TEXTS["name"], 1)]
+    assert saved(as_staff, wargame, small(SHOP, name="Shop"))["version"]["number"] == 2
+
+
+def test_a_pass_publishes_no_problem_once_the_texts_are_another_site_s(as_staff, held_back):
+    wargame = made(as_staff)["id"]
+    as_staff.post(CHECK.format(wargame))
+    held_back.pop()()
+    stored.versioned(stored.stored_wargame(wargame), small(SHOP)["document"], None)
+
+    held_back.pop()()
+
+    assert stored.read(wargame).version == 1 and not Problem.objects.filter(wargame=wargame).exists()
 
 
 def test_a_bake_a_restart_cut_off_is_closed_at_the_next_read(as_staff, held_back):
@@ -206,7 +295,20 @@ def test_an_exported_docker_wargame_names_no_image_of_this_cloud(as_staff, site)
     assert copy["document"]["benign_requests"] == exported["document"]["benign_requests"] != []
 
 
-def test_a_new_bake_deletes_the_image_it_replaced_and_a_deletion_the_last_one(as_staff, site):
+def test_the_version_learners_fall_back_to_when_a_later_check_fails_still_has_its_image(as_staff, site):
+    wargame = made(as_staff)["id"]
+    checked(as_staff, wargame)
+    saved(as_staff, wargame, small(SHOP))
+    checked(as_staff, wargame)
+    judge_broken(site)
+
+    assert checked(as_staff, wargame)["state"] == "failed"
+
+    served = stored.read(wargame)
+    assert (served.version, served.target_image in site.site_images) == (1, True)
+
+
+def test_a_wargame_keeps_the_site_images_of_its_last_2_passed_versions_and_a_deletion_leaves_none(as_staff, site):
     wargame = made(as_staff)["id"]
     checked(as_staff, wargame)
     saved(as_staff, wargame, small(SHOP))
@@ -216,7 +318,11 @@ def test_a_new_bake_deletes_the_image_it_replaced_and_a_deletion_the_last_one(as
 
     site.bake_refused = None
     checked(as_staff, wargame)
-    assert set(site.site_images) == {"img-3"}
+    assert set(site.site_images) == {"img-1", "img-3"}
+
+    saved(as_staff, wargame, small("nginx"))
+    checked(as_staff, wargame)
+    assert set(site.site_images) == {"img-3", "img-4"}
 
     Problem.objects.filter(wargame=wargame).delete()
     assert as_staff.delete(f"{WARGAMES}{wargame}/").status_code == 204
@@ -252,6 +358,68 @@ def test_a_site_with_no_page_to_send_fails_the_check_and_stores_none(as_staff, s
 
     assert codes(progress)[-1] == ("pages_collected", False) and progress["state"] == "failed"
     assert "benign_requests" not in document(wargame) and not Problem.objects.filter(wargame=wargame).exists()
+    assert document(wargame)["image"] in site.site_images
+
+
+def test_a_collected_page_that_answers_the_recording_otherwise_is_left_out_and_the_rest_pass(as_staff, site, settings):
+    for one in (site.in_slot(1), site.in_slot(2)):
+        one.box.answer("/start?do=index", OK_PAGE.replace("200", "404"))
+    wargame = made(as_staff)["id"]
+
+    progress = checked(as_staff, wargame)
+
+    assert progress["state"] == "passed" and paths(wargame) == ["/"]
+    assert shown(progress, "pages_collected") == [("", True, "pages", {"count": 1})]
+    assert [subject for subject, *_ in shown(progress, "benign_answered")] == ["page-1"]
+    kept = settings.CR_PROBES / wargame / "v1"
+    assert list(json.loads((kept / "manifest.json").read_text())["cases"]) == ["page-1"]
+    assert {path.name.partition(".")[0] for path in kept.iterdir()} == {"manifest", "page-1"}
+
+
+def test_when_no_collected_page_answers_the_recording_the_check_fails_and_the_next_press_collects_again(as_staff, site):
+    slots = (site.in_slot(1), site.in_slot(2))
+    for one in slots:
+        one.box.answer("cr.status=", OK_PAGE.replace("200", "404"))
+    wargame = made(as_staff)["id"]
+
+    failed = checked(as_staff, wargame)
+
+    assert [(passed, params["status"]) for _, passed, _, params in shown(failed, "benign_answered")] == [(False, 404)] * 2
+    assert "benign_requests" not in document(wargame) and document(wargame)["image"] == "img-1"
+
+    saved(as_staff, wargame, small())
+    for one in slots:
+        one.box.answer("cr.status=", OK_PAGE)
+    assert checked(as_staff, wargame)["state"] == "passed" and paths(wargame) == ["/", "/start?do=index"]
+
+
+def test_a_request_staff_wrote_is_never_left_out_when_it_fails(as_staff, site):
+    given = small()
+    written = [{"name": "front", "request": {"path": "/"}}, {"name": "gone", "request": {"path": "/gone"}}]
+    given["document"]["benign_requests"] = written
+    for one in (site.in_slot(1), site.in_slot(2)):
+        one.box.answer("/gone", OK_PAGE.replace("200", "404"))
+    wargame = made(as_staff, given)["id"]
+
+    progress = checked(as_staff, wargame)
+
+    assert [(name, passed) for name, passed, *_ in shown(progress, "benign_answered")] == [("front", True), ("gone", False)]
+    assert progress["state"] == "failed" and document(wargame)["benign_requests"] == written
+
+
+@pytest.mark.parametrize("exit_code", [28, 63])
+def test_a_page_curl_did_not_read_to_its_end_is_skipped_and_only_the_collector_limits_an_answer(as_staff, site, exit_code):
+    slots = (site.in_slot(1), site.in_slot(2))
+    for one in slots:
+        one.customers.answer("/start?do=index", OK_PAGE, exit_code)
+    wargame = made(as_staff)["id"]
+
+    assert checked(as_staff, wargame)["state"] == "passed" and paths(wargame) == ["/"]
+
+    collected = [sent for one in slots for sent in one.customers.matching("cr.status=")]
+    recorded = [sent for one in slots for sent in one.box.matching("cr.status=")]
+    assert collected and all(f"--max-filesize {collect.LARGEST_PAGE}" in sent.text for sent in collected)
+    assert recorded and not any("--max-filesize" in sent.text for sent in recorded)
 
 
 @pytest.mark.parametrize("given, path, code", [
