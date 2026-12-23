@@ -866,11 +866,14 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   - WAF: cr-waf에 따로 띄운 nginx 마스터(자기 prefix, `127.0.0.1`의 임시 포트, 자기 audit log)가 loopback의
     `probe-upstream.py`를 upstream으로 씀. stub이 응답할 때까지 기다린 뒤, probes의 요청 전부를 순서대로
     `curl` 하나(`--config`, 요청마다 `next`)로 SSH 한 번에 보내고 임시 audit log와 답 기록을 읽은 뒤 내림. 답 기록은 임시
-    nginx가 요청마다 남기는 마커, 상태, 사이트의 상태(`$upstream_status`), `$limit_req_status`, `$limit_conn_status`임
-    (`crs.ANSWER_SHAPE`. 방어 파일은 `access_log`를 쓸 수 없어 이 기록을 바꾸지 못함). 사이트에 묻지 않은 답(`return 404`,
+    nginx가 요청마다 남기는 클라이언트 포트(`$remote_port`), 상태, 사이트의 상태(`$upstream_status`), `$limit_req_status`,
+    `$limit_conn_status`임(`crs.ANSWER_SHAPE`). 요청마다 `Connection: close`로 새 연결을 쓰므로 `curl`이 찍는 자기 포트로
+    그 요청의 기록을 찾음(`crs.HEARD_SHAPE`). 마커로 찾지 않는 것은 방어 파일이 `set`이나 `map`으로
+    `$http_x_request_id`를 바꿀 수 있기 때문임. 기록에 쓰는 변수를 다시 정의하는 파일은 nginx가 거부하고, `access_log`는
+    플랫폼이 거부함. 기록이 없는 요청은 `curl`이 받은 상태가 400 이상이면 WAF가 막은 것으로 봄. 사이트에 묻지 않은 답(`return 404`,
     답 없이 끊는 `return 444`, redirect도 포함)과 사이트가 준 상태를 400 이상으로 바꾼 답이 WAF가 막은 것임
     (`crs.refused_by_waf`). `limit_req`와 `limit_conn`이 막은 답, 사이트 자체의 400 이상, 응답 없는 사이트 대신 nginx가 준
-    502, 기록이 없는 요청은 막음이 아님.
+    502는 막음이 아님.
   - 결과는 `domain.verdicts`가 마커로 알림을 묶어 케이스마다 `alerted`, `refused`(IDS는 `null`), `corroborated`
     (`expect`를 통과했는지)를 냄. TP, FP, FN, TN 같은 분류나 합계는 없음.
   - 할당과 엔진마다 한 번에 하나만 돎.

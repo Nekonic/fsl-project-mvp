@@ -58,9 +58,11 @@ LOOPBACK = "127.0.0.1"
 PROBE_TIMEOUT = 15
 SCRATCH_TIMEOUT = 600.0
 READY_POLLS = 50
-ANSWER_SHAPE = ('"$http_x_request_id|$status|$upstream_status$upstream_cache_status|$limit_req_status'
-                '|$limit_conn_status"')
-ANSWERED = re.compile(r"^([^|\n]+)\|(\d{3})\|([^|\n]*)\|([^|\n]*)\|([^|\n]*)$", re.M)
+ANSWER_SHAPE = '"$remote_port|$status|$upstream_status$upstream_cache_status|$limit_req_status|$limit_conn_status"'
+ANSWERED = re.compile(r"^(\d+)\|(\d{3})\|([^|\n]*)\|([^|\n]*)\|([^|\n]*)$", re.M)
+HEARD_SHAPE = "%{local_port} %{http_code}"
+HEARD = re.compile(r"^(\d+) (\d+) (\d{3})$", re.M)
+SET_BY_THE_REPLAY = frozenset({"host", "x-request-id", "x-forwarded-proto", "connection", "content-length"})
 OVER_THE_LIMIT = "REJECTED"
 CLIENT_LEFT = 499
 
@@ -801,11 +803,12 @@ def body_path(scratch: Scratch, at: int) -> str:
 
 
 def probe_config(scratch: Scratch, at: int, probe: dict) -> list[str]:
-    headers = [f"Host: {probe.get('host') or 'localhost'}", f"X-Request-ID: {probe['marker']}", "X-Forwarded-Proto: https"]
+    headers = [f"Host: {probe.get('host') or 'localhost'}", f"X-Request-ID: {probe['marker']}",
+               "X-Forwarded-Proto: https", "Connection: close"]
     headers += [f"{name}: {value}" for name, value in (probe.get("headers") or {}).items()
-                if name.lower() not in ("host", "x-request-id", "x-forwarded-proto", "content-length")]
-    lines = ['output = "/dev/null"', f"max-time = {PROBE_TIMEOUT}", "path-as-is", "globoff",
-             f"request = {_config_value(str(probe.get('method') or 'GET'))}"]
+                if name.lower() not in SET_BY_THE_REPLAY]
+    lines = ['output = "/dev/null"', f'write-out = "{at} {HEARD_SHAPE}\\n"', f"max-time = {PROBE_TIMEOUT}",
+             "path-as-is", "globoff", f"request = {_config_value(str(probe.get('method') or 'GET'))}"]
     lines += [f"header = {_config_value(header)}" for header in headers]
     if probe.get("body") is not None:
         lines.append(f"data-binary = {_config_value('@' + body_path(scratch, at))}")
@@ -834,10 +837,12 @@ def refused_by_waf(status: int, site: str, *limits: str) -> bool:
     return not site or (bool(site_gave) and status >= 400 and str(status) not in site_gave)
 
 
-def replayed_answers(output: str, probes: Sequence[dict]) -> dict[str, dict]:
-    answered = {marker: {"status": int(status), "refused": refused_by_waf(int(status), site, *limits)}
-                for marker, status, site, *limits in ANSWERED.findall(output)}
-    return {probe["marker"]: answered.get(probe["marker"], {"status": 0, "refused": False}) for probe in probes}
+def replayed_answers(heard: str, logged: str, probes: Sequence[dict]) -> dict[str, dict]:
+    answered = {port: {"status": int(status), "refused": refused_by_waf(int(status), site, *limits)}
+                for port, status, site, *limits in ANSWERED.findall(logged)}
+    found = {int(at): answered.get(port, {"status": int(code), "refused": int(code) >= 400})
+             for at, port, code in HEARD.findall(heard)}
+    return {probe["marker"]: found.get(at, {"status": 0, "refused": False}) for at, probe in enumerate(probes)}
 
 
 def upstream_ready(port: int) -> str:
@@ -887,10 +892,10 @@ def scratch_test(files, gateway, config: WafConfig, test_id: int, probes: Sequen
         if not started.ok:
             raise refused(f"the scratch WAF did not start: {started.output.strip()[-300:]}",
                           [problem(None, None, f"the scratch WAF did not start: {started.output.strip()[-300:]}")])
-        if probes:
-            gateway(["sh", "-c", f"cat > {scratch.prefix}/replay.sh && sh {scratch.prefix}/replay.sh"],
-                    stdin=replay_script(scratch, probes), timeout=SCRATCH_TIMEOUT + PROBE_TIMEOUT * len(probes))
-        answers = replayed_answers(_logged(gateway, scratch.answers), probes)
+        heard = gateway(["sh", "-c", f"cat > {scratch.prefix}/replay.sh && sh {scratch.prefix}/replay.sh"],
+                        stdin=replay_script(scratch, probes),
+                        timeout=SCRATCH_TIMEOUT + PROBE_TIMEOUT * len(probes)).output if probes else ""
+        answers = replayed_answers(heard, _logged(gateway, scratch.answers), probes)
         alerts = audit_alerts(_logged(gateway, scratch.audit))
         return {marker: {**answer, "alerts": alerts.get(marker, [])}
                 for marker, answer in answers.items()}

@@ -43,7 +43,7 @@ class Waf(http.server.BaseHTTPRequestHandler):
             site.request(self.command, "/", headers={"X-Request-ID": self.headers["X-Request-ID"]})
             status = site = site.getresponse().status
         line = re.search(r'log_format answers escape=json "(.*)";', conf)[1]
-        said = {"$http_x_request_id": self.headers["X-Request-ID"], "$status": status, "$upstream_status": site}
+        said = {"$remote_port": self.client_address[1], "$status": status, "$upstream_status": site}
         with open(re.search(r"access_log (\\S+) answers;", conf)[1], "a") as answers:
             answers.write(re.sub(r"\\$\\w+", lambda name: str(said.get(name[0], "")), line) + "\\n")
         self.send_response(status)
@@ -128,18 +128,23 @@ http { server { listen 127.0.0.1:@port@; location / { return 200; } location /go
 """
 DEFENCE = """location /waf/404 { return 404; } location /waf/444 { return 444; } location /waf/503 { return 503; }
 location /waf/302 { return 302 /; } location /waf/200 { return 200 blocked; }
+location /waf/empty { } location /waf/allow { allow all; } location /waf/methods { limit_except GET { allow 127.0.0.1; } }
+client_header_buffer_size 512; large_client_header_buffers 2 512;
 location /slow { limit_req zone=one; limit_req_status 444; proxy_pass http://site; }
 if ($http_x_forwarded_proto != https) { return 301 https://$host$request_uri; }
 location /gone/headed { add_header X-Mine 1; proxy_pass http://site; }
 """
 LIMIT = "limit_req_zone $binary_remote_addr zone=one:1m rate=1r/m;\n"
+MARKER_LOST = 'map $args $http_x_request_id { default ""; }\n', "set $http_x_request_id x;\n"
+LONG = "/?q=" + "%EC%84%9C" * 80
 ANSWERED = {
     "/": (200, False), "/gone": (404, False), "/gone/headed": (404, False), "/out": (502, False), "/slow": (200, False),
     "/slow/again": (444, False), "/waf/404": (404, True), "/waf/444": (444, True), "/waf/503": (503, True),
-    "/waf/302": (302, True), "/waf/200": (200, True)}
+    "/waf/302": (302, True), "/waf/200": (200, True), "/waf/empty/": (404, True), "/waf/allow/": (404, True),
+    "/waf/methods/": (404, True), LONG: (414, True)}
 
 
-def test_real_nginx_tells_every_answer_the_waf_gave_itself_from_the_site_s_and_a_limit_s(tmp_path):
+def test_real_nginx_tells_the_waf_s_own_answers_from_the_site_s_and_a_limit_s_whatever_the_files_set(tmp_path):
     template = re.sub(r"(?m)^\s*(?:load_module|modsecurity\S*) .*;$", "", (WAF / "probe.conf").read_text())
     config = replace(LIVE, files=("/cr/sites/http.conf", "/cr/sites/server.conf"), tree="/cr/tree", sites="/cr/sites",
                      scratch="/cr/scratch", probe_template="/cr/probe.conf")
@@ -152,7 +157,10 @@ def test_real_nginx_tells_every_answer_the_waf_gave_itself_from_the_site_s_and_a
             ran = subprocess.run(["docker", "exec", "-i", box.name, *argv], input=stdin or "", capture_output=True, text=True)
             return Ran(ran.returncode, ran.stdout + ran.stderr)
 
-        found = crs.scratch_test(dict(zip(config.files, (LIMIT, DEFENCE))), gateway, config, 1,
-                                 [{"marker": path, "path": path} for path in ANSWERED])
+        for number, (http, server) in enumerate((("", ""), MARKER_LOST), start=1):
+            found = crs.scratch_test(dict(zip(config.files, (http + LIMIT, server + DEFENCE))), gateway, config, number,
+                                     [{"marker": path, "path": path} for path in ANSWERED])
 
-    assert {path: (one["status"], one["refused"]) for path, one in found.items()} == ANSWERED
+            assert {path: (one["status"], one["refused"]) for path, one in found.items()} == ANSWERED
+        with pytest.raises(crs.WafRefused, match='duplicate "remote_port" variable'):
+            crs.scratch_test({config.files[1]: "set $remote_port 1;\n"}, gateway, config, 3, [])
