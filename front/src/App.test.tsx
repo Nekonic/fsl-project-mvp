@@ -5,7 +5,7 @@ import { t } from "./strings";
 import { field, press, type } from "./testing/page";
 import { bodiesOf, json, nothing, refusal, serve, type Answer } from "./testing/serve";
 
-const LEARNER = { user: "learner", is_staff: false, must_change_password: false, approved: true };
+const LEARNER = { user: "learner", is_staff: false, must_change_password: false, approved: true, pending_accounts: null };
 
 const LOGIN = "POST /api/auth/login/";
 

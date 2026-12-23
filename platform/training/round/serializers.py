@@ -327,7 +327,9 @@ class Refill(serializers.Serializer):
 class SlotLine(serializers.Serializer):
     slot = serializers.IntegerField()
     wargame = serializers.CharField()
-    allocation = serializers.IntegerField(allow_null=True)
+    allocation = serializers.IntegerField(source="holder.allocation", allow_null=True)
+    opened_by = serializers.CharField(source="holder.opened_by", allow_null=True)
+    expires_at = serializers.DateTimeField(source="holder.expires_at", allow_null=True)
     refill = Refill()
 
 

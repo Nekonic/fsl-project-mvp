@@ -267,8 +267,10 @@ def close_if_expired(held: Allocation) -> bool:
     return True
 
 
-def holders() -> dict[int, int]:
-    return dict(Allocation.objects.filter(closed=None).exclude(slot=None).values_list("slot", "pk"))
+def holders() -> dict[int, sandbox.Holder]:
+    held = Allocation.objects.filter(closed=None).exclude(slot=None)
+    return {slot: sandbox.Holder(*held_by) for slot, *held_by in
+            held.values_list("slot", "pk", "opened_by__username", "expires_at")}
 
 
 def slots() -> list[sandbox.SlotLine]:

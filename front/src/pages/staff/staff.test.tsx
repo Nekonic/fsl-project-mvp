@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
+import { clock } from "../../format";
 import { t } from "../../strings";
 import { FakeEventSource, sayOn } from "../../testing/fakeEventSource";
 import { json, nothing, refusal, serve, type Answer } from "../../testing/serve";
@@ -95,7 +96,7 @@ describe("the accounts", () => {
 });
 
 describe("the ranges", () => {
-  const slot = (number: number, more = {}) => ({ slot: number, wargame: "w1", allocation: null as number | null, refill: { state: "idle", reason: "" }, ...more });
+  const slot = (number: number, more = {}) => ({ slot: number, wargame: "w1", allocation: null as number | null, opened_by: null as string | null, expires_at: null as string | null, refill: { state: "idle", reason: "" }, ...more });
   const standing = (number: number, servers: object[] = []) => ({ slot: number, wargame: "w1", servers, blocked: [] as string[], failures: [] as string[] });
   const rangeOf = (slots: object[], answers: Answers = {}) => ({
     "GET /api/staff/range/": () => json({ slots }),
@@ -105,19 +106,20 @@ describe("the ranges", () => {
   });
   const cells = () => [...document.querySelectorAll("tbody tr")].map((line) => [...line.querySelectorAll("td")].slice(1).map((cell) => cell.textContent));
 
-  it("show what is in each slot, and leave a slot with nothing in it blank", async () => {
-    const server = { host: "host-one", server: "one", status: "ACTIVE", state: "running" };
-    served(rangeOf([slot(1, { allocation: 895 }), slot(2), slot(3, { refill: { state: "running", reason: "" } }), slot(4, { refill: { state: "failed", reason: "no host" } }), slot(5, { wargame: "" })], {
-      "GET /api/staff/range/pool/": () => json({ slots: [standing(1, [server]), standing(2), standing(3, [server]), { ...standing(4), blocked: ["a port is held"] }, standing(5)] }),
+  it("show what is in each slot, who holds it until when and only the servers that do not run, and leave a slot with nothing in it blank", async () => {
+    const running = { host: "host-one", server: "one", status: "ACTIVE", state: "running" };
+    const off = { host: "host-two", server: "two", status: "SHUTOFF", state: "off" };
+    served(rangeOf([slot(1, { allocation: 895, opened_by: "learner-one", expires_at: "2026-01-02T03:04:05Z" }), slot(2), slot(3, { refill: { state: "running", reason: "" } }), slot(4, { refill: { state: "failed", reason: "no host" } }), slot(5, { wargame: "" })], {
+      "GET /api/staff/range/pool/": () => json({ slots: [standing(1, [running]), standing(2, [running, off]), standing(3, [off]), { ...standing(4), blocked: ["a port is held"] }, standing(5)] }),
     }));
     render(<Range params={{}} />);
-    await screen.findByText("host-one");
+    await screen.findByText("host-two");
     expect(cells()).toEqual([
-      ["w1", t("range.slot_state.allocated"), t("allocation.name", { allocation: 895 }), `host-one ${t("server_state.running")}`],
-      ["w1", t("range.slot_state.idle"), "", ""],
-      ["w1", t("range.slot_state.running"), "", ""],
-      ["w1", `${t("range.slot_state.failed")}a port is heldno host`, "", ""],
-      ["", "", "", ""],
+      ["w1", t("range.slot_state.allocated"), t("allocation.name", { allocation: 895 }), "learner-one", "12:04"],
+      ["w1", `${t("range.slot_state.idle")}host-two ${t("server_state.off")}`, "", "", ""],
+      ["w1", t("range.slot_state.running"), "", "", ""],
+      ["w1", `${t("range.slot_state.failed")}a port is heldno host`, "", "", ""],
+      ["", "", "", "", ""],
     ]);
     expect(screen.getByText(t("allocation.name", { allocation: 895 })).closest("a")?.getAttribute("href")).toBe("/allocations/895");
   });
@@ -180,5 +182,19 @@ describe("the ranges", () => {
     expect(reads()).toEqual([3, pools + 1]);
     page.unmount();
     expect(FakeEventSource.at("/api/staff/range/stream/").every((one) => one.closed)).toBe(true);
+  });
+
+  it("are read once more when the deadline shown has passed, which the open page of its holder moves with no word on the stream", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    const heldUntil = (minutes: number) => slot(1, { allocation: 895, opened_by: "learner-one", expires_at: new Date(Date.now() + minutes * 60_000).toISOString() });
+    const slots = [heldUntil(10)];
+    const calls = served(rangeOf(slots));
+    render(<Range params={{}} />);
+    const reads = () => calls.filter((call) => call === "GET /api/staff/range/").length;
+    slots[0] = heldUntil(35);
+    await vi.advanceTimersByTimeAsync(9 * 60_000);
+    expect(reads()).toBe(1);
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect([reads(), cells()[0]![4]]).toEqual([2, clock(slots[0]!.expires_at)]);
   });
 });

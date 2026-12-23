@@ -23,7 +23,8 @@ def sign_up(browser, username, password=STRONG, email=None):
 def test_a_session_is_the_account_that_signed_in_until_it_signs_out(browser, learner, staff):
     signed_in = sign_in(browser, "learner")
 
-    assert signed_in.json() == {"user": "learner", "is_staff": False, "approved": True, "must_change_password": False}
+    assert signed_in.json() == {"user": "learner", "is_staff": False, "approved": True, "must_change_password": False,
+                                "pending_accounts": None}
     assert browser.get("/api/me/").json() == signed_in.json()
     assert browser.post("/api/auth/logout/").status_code == 204
     refused(browser.get("/api/me/"), 401, "not_signed_in")
@@ -44,16 +45,22 @@ def test_a_refused_sign_in_tells_an_account_s_state_only_to_whom_knows_its_passw
     refused(sign_in(browser, username, password), status, code)
 
 
-def test_a_sign_up_waits_for_a_staff_approval_before_it_can_sign_in(browser, inside, staff):
+def test_a_sign_up_waits_counted_for_staff_until_they_approve_it_and_only_then_can_sign_in(browser, inside, staff, make_user):
+    make_user("disabled")
+    accounts.disable("disabled", by=staff)
     signed_up = sign_up(inside, "newcomer", email="first@example.com")
     sign_up(inside, "other")
     desk = APIClient()
     desk.force_authenticate(staff)
 
+    def counted():
+        return desk.get("/api/me/").json()["pending_accounts"]
+
+    assert counted() == 2
     assert (signed_up.status_code, signed_up.json()) == (201, {"user": "newcomer", "approved": False})
     refused(sign_in(browser, "newcomer", STRONG), 403, "account_pending")
     approved = desk.post("/api/staff/users/newcomer/approve/").json()
-    assert (approved["approved"], approved["email"]) == (True, "first@example.com")
+    assert (approved["approved"], approved["email"], counted()) == (True, "first@example.com", 1)
     assert sign_in(browser, "newcomer", STRONG).status_code == 200
     refused(sign_in(browser, "other", STRONG), 403, "account_pending")
 
@@ -83,7 +90,7 @@ def test_a_taken_email_gets_the_answers_a_new_one_gets_and_creates_nothing(insid
     assert list(get_user_model().objects.exclude(username="admin").values_list("username", flat=True)) == ["first"]
 
 
-def test_one_network_signs_up_at_most_five_times_an_hour_and_a_refused_sign_up_does_not_count(db, forget_counts, monkeypatch):
+def test_one_network_signs_up_at_most_forty_times_an_hour_and_a_refused_sign_up_does_not_count(db, forget_counts, monkeypatch):
     monkeypatch.setenv("CR_SIGNUP_FROM", "2001:db8::/32")
 
     def from_home(number, *given, **named):
@@ -91,10 +98,10 @@ def test_one_network_signs_up_at_most_five_times_an_hour_and_a_refused_sign_up_d
 
     for number in range(6):
         refused(from_home(number, "typo", "1234"), 400, "password_too_short")
-    for number in range(5):
+    for number in range(40):
         assert from_home(number, f"newcomer{number}", email="taken@example.com").status_code == 201
 
-    throttled = from_home(9, "one-too-many")
+    throttled = from_home(41, "one-too-many")
     refused(throttled, 429, "sign_ups_throttled")
     assert throttled["Retry-After"] == "3600" and not get_user_model().objects.filter(username="one-too-many").exists()
     assert sign_up(APIClient(REMOTE_ADDR="2001:db8:1:3::1"), "next-door").status_code == 201

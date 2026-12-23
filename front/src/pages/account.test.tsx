@@ -18,7 +18,7 @@ const served = (answers: Record<string, Answer>) => serve(answers, "", nothing);
 const sent = ({ calls }: ReturnType<typeof served>) => calls.map(({ body }) => body).filter(Boolean);
 
 function open(Page: FunctionComponent<PageProps>, signedIn: (me: object) => void = () => undefined) {
-  const me = Page === Access ? { user: PLAYER, approved: true, is_staff: false, must_change_password: false } : undefined;
+  const me = Page === Access ? { user: PLAYER, approved: true, is_staff: false, must_change_password: false, pending_accounts: null } : undefined;
   return render(
     <SessionContext.Provider value={{ me, loading: false, reload: () => undefined, signedIn }}>
       <Page params={{}} />
@@ -122,7 +122,7 @@ describe("the Turnstile check", () => {
 
   it("comes into the sign-in only when the API asks for it, and its token sends the sign-in again", async () => {
     const { shown } = widget();
-    const me = { user: "operator", is_staff: true, must_change_password: false, approved: true };
+    const me = { user: "operator", is_staff: true, must_change_password: false, approved: true, pending_accounts: null };
     const refusals = [refusal(401, "wrong_credentials"), refusal(400, "turnstile_required", "turnstile")];
     const asked = served({ ...SITE_KEY, "POST /api/auth/login/": () => refusals.shift() ?? json(me) });
     const signedIn = vi.fn();

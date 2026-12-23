@@ -72,9 +72,15 @@ function choicesOf(error: ShownError): string[] {
   return Array.isArray(choices) ? choices.map(String) : [];
 }
 
+function refusalWords(error: ShownError): string {
+  const params = asParams(error.params);
+  const limited = params?.max ?? params?.min;
+  return limited && hasString(`limit.${error.code}`) ? tFor("limit", error.code, params) : tFor("error", error.code, params, "error.unknown");
+}
+
 export function errorLine(error: ShownError): string {
   const choices = choicesOf(error);
-  const told = tFor("error", error.code, asParams(error.params), "error.unknown");
+  const told = refusalWords(error);
   const said = choices.length ? `${told} ${t("error.choices", { choices: choices.join(", ") })}` : told;
   return error.line ? t("error.at_line", { line: error.line, message: said }) : said;
 }

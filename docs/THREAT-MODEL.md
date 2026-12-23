@@ -156,11 +156,12 @@ own path from outside. Limits:
   signed-in user in any space.
 
 **Abuse limits.** nginx answers 429 past 5 sign-in POSTs a minute per address
-(burst 5; password changes, `/api/auth/password/`, count against the same
-limit), 1 sign-up POST a minute per address (burst 3), 20 `/api/` requests a
-second per session cookie or bearer token (burst 40) and 100 per address
-(burst 200), and 10 open connections per session cookie to the terminals and the
-site pane; the sign-in and sign-up limits key an IPv6 caller by its /64.
+(burst 40, so a club meeting behind one address signs in together; password
+changes, `/api/auth/password/`, count against the same limit), 10 sign-up POSTs
+a minute per address (burst 40), 20 `/api/` requests a second per session cookie
+or bearer token (burst 40) and 100 per address (burst 200), and 10 open
+connections per session cookie to the terminals and the site pane; the sign-in
+and sign-up limits key an IPv6 caller by its /64.
 Django blocks the client, never the account (`users/blocks.py`), and counts
 an IPv4 caller by its address and an IPv6 caller by its /64: 3 wrong
 passwords against a staff account within an hour block that address from
@@ -177,7 +178,7 @@ answer is `400 turnstile_required`, and the sign-in page then shows the
 widget and sends the sign-in again with its token. A right password with a
 passed token signs in and clears the count. The platform host is never
 asked, and without Turnstile keys there is no such check. Django also takes
-5 sign-ups an hour from one address (one /64 for IPv6), counting only the
+40 sign-ups an hour from one address (one /64 for IPv6), counting only the
 ones it answers as accepted (a taken email is answered as accepted and
 creates nothing), and stops taking them while 50 wait for approval. Their limits:
 

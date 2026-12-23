@@ -1,6 +1,6 @@
 import type { Schemas } from "../../api/client";
-import { t, type ShownError, type StringKey } from "../../strings";
-import { Button, EditorGroup, FieldNote, Input, Select, Stack } from "../../ui";
+import { t, tFor, type ShownError, type StringKey } from "../../strings";
+import { Button, EditorGroup, Field, FieldNote, Input, Select, Stack } from "../../ui";
 import { textUnder } from "./document";
 
 export type MissionStep = Schemas["MissionStep"];
@@ -45,16 +45,18 @@ function StepRow({ step, index, at, onStep, onRemove, errors }: { step: MissionS
   return (
     <Stack gap="sm">
       <div class="line-grid">
-        <Input value={step.name} aria-label={t("staff.round.mission_name")} placeholder={t("staff.round.mission_name")} bad={Boolean(note)}
-          onValue={(name) => onStep({ ...step, name })} />
-        <Select value={kind} label={t("staff.round.mission_kind")}
-          options={CHECK_KINDS.map((one) => ({ value: one, label: t(KIND_LABELS[one]) }))}
-          onValue={(chosen) => onStep({ ...step, check: checkText(chosen as CheckKind, chosen === "request" && !value ? "/" : value) })} />
-        {kind !== "loot" && (
-          <Input mono value={value} aria-label={t("staff.round.mission_value")} placeholder={t("staff.round.mission_value")}
-            onValue={(typed) => onStep({ ...step, check: checkText(kind, typed) })} />
+        <Field label={t("staff.round.mission_name")}>
+          <Input value={step.name} bad={Boolean(note)} onValue={(name) => onStep({ ...step, name })} />
+        </Field>
+        <Field label={t("staff.round.mission_kind")}>
+          <Select value={kind} options={CHECK_KINDS.map((one) => ({ value: one, label: t(KIND_LABELS[one]) }))}
+            onValue={(chosen) => onStep({ ...step, check: checkText(chosen as CheckKind, chosen === "request" && !value ? "/" : value) })} />
+        </Field>
+        {kind === "loot" ? <span /> : (
+          <Field label={tFor("staff.round.mission_value", kind)}>
+            <Input mono value={value} onValue={(typed) => onStep({ ...step, check: checkText(kind, typed) })} />
+          </Field>
         )}
-        {kind === "loot" && <span />}
         <Button small onClick={onRemove}>{t("staff.remove")}</Button>
       </div>
       {note && <FieldNote>{note}</FieldNote>}

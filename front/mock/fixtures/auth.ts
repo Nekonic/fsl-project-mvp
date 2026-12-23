@@ -5,7 +5,7 @@ const SANDBOX_VARIANTS = ["sandbox", "sandbox-created", "sandbox-running"];
 const BACK_TO_SIGNED_IN = { "Set-Cookie": "mock_variant=; Path=/; Max-Age=0" };
 
 function signedInAs(user: string) {
-  return { user, is_staff: true, must_change_password: false, approved: true };
+  return { user, is_staff: true, must_change_password: false, approved: true, pending_accounts: 1 };
 }
 
 function signedOutMe(variant: string): Fixture {
@@ -27,12 +27,12 @@ function signInFromSignedOut(): Fixture {
 
 export const fixtures = [
   reply("get", "/api/auth/csrf/", { ok: true }),
-  reply("get", "/api/me/", { user: "learner-one", is_staff: true, must_change_password: false, approved: true }),
+  reply("get", "/api/me/", { user: "learner-one", is_staff: true, must_change_password: false, approved: true, pending_accounts: 1 }),
   ...SIGNED_OUT_VARIANTS.map(signedOutMe),
-  reply("get", "/api/me/", { user: "learner-two", is_staff: false, must_change_password: false, approved: true }, { variant: "learner" }),
-  reply("get", "/api/me/", { user: "learner-two", is_staff: false, must_change_password: false, approved: true }, { variant: "allocation-free" }),
-  reply("get", "/api/me/", { user: "learner-two", is_staff: false, must_change_password: false, approved: true }, { variant: "allocation-running" }),
-  ...SANDBOX_VARIANTS.map((variant) => reply("get", "/api/me/", { user: "learner-two", is_staff: false, must_change_password: false, approved: true }, { variant })),
+  reply("get", "/api/me/", { user: "learner-two", is_staff: false, must_change_password: false, approved: true, pending_accounts: null }, { variant: "learner" }),
+  reply("get", "/api/me/", { user: "learner-two", is_staff: false, must_change_password: false, approved: true, pending_accounts: null }, { variant: "allocation-free" }),
+  reply("get", "/api/me/", { user: "learner-two", is_staff: false, must_change_password: false, approved: true, pending_accounts: null }, { variant: "allocation-running" }),
+  ...SANDBOX_VARIANTS.map((variant) => reply("get", "/api/me/", { user: "learner-two", is_staff: false, must_change_password: false, approved: true, pending_accounts: null }, { variant })),
   reply("post", "/api/auth/login/", (asked) => signedInAs(asked.body?.username ?? "learner-one")),
   signInFromSignedOut(),
   refuse("post", "/api/auth/login/", 400, [{ path: "", code: "wrong_credentials" }], { variant: "wrong-password" }),

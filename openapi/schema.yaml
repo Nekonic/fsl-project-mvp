@@ -4236,10 +4236,14 @@ components:
           type: boolean
         must_change_password:
           type: boolean
+        pending_accounts:
+          type: integer
+          nullable: true
       required:
       - approved
       - is_staff
       - must_change_password
+      - pending_accounts
       - user
     MethodEnum:
       enum:
@@ -5482,10 +5486,19 @@ components:
         allocation:
           type: integer
           nullable: true
+        opened_by:
+          type: string
+          nullable: true
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
         refill:
           $ref: '#/components/schemas/Refill'
       required:
       - allocation
+      - expires_at
+      - opened_by
       - refill
       - slot
       - wargame
@@ -6383,8 +6396,11 @@ components:
       - not_a_choice
       - not_a_key
       - not_a_list
+      - not_a_path
+      - not_a_pattern
       - not_a_player
       - not_a_positive_integer
+      - not_a_share
       - not_a_text
       - not_a_text_list
       - not_acceptable

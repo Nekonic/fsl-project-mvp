@@ -110,13 +110,13 @@ function RequestRow({ kind, entry, objectives, at, errors, held, trying, canTry,
               <CommandInput tool={entry.tool} args={entry.args} onCommand={(tool, args) => onEntry({ ...entry, tool, args })} />
             </Field>
             : <>
-              <Field wide label={t("staff.wargame.request")} error={textUnder(errors, `${at}.request`)}>
+              <Field wide label={t("staff.wargame.request")} error={textUnder(errors.filter((error) => !error.path.startsWith(`${at}.request.prefetch`)), `${at}.request`)}>
                 <RawRequest request={entry.request} onRequest={setRequest} />
               </Field>
-              <Field label={t("staff.wargame.prefetch_from")}>
+              <Field label={t("staff.wargame.prefetch_from")} error={textUnder(errors, `${at}.request.prefetch.from`)}>
                 <Input mono value={prefetch?.from ?? ""} onValue={(from) => setPrefetch({ from })} />
               </Field>
-              <Field label={t("staff.wargame.prefetch_pattern")}>
+              <Field label={t("staff.wargame.prefetch_pattern")} error={textUnder(errors, `${at}.request.prefetch.pattern`)}>
                 <Input mono value={prefetch?.pattern ?? ""} onValue={(pattern) => setPrefetch({ pattern })} />
               </Field>
             </>}
