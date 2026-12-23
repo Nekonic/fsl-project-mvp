@@ -99,7 +99,7 @@ def test_a_waf_refusal_that_cannot_be_told_from_a_refusal_of_the_site_stays_refu
 
 
 @pytest.mark.parametrize("marker", ["run", None])
-@pytest.mark.parametrize("status, cells", [(429, (3, 0, 5)), (503, (3, 0, 5)), (404, (3, 5, 0))])
+@pytest.mark.parametrize("status, cells", [(429, (3, 0, 5)), (503, (3, 0, 5)), (404, (3, 0, 0))])
 def test_each_request_nginx_refused_by_itself_counts_beside_the_ones_a_rule_refused_at_the_same_address_in_the_same_second(
         marker, status, cells):
     by_rule = [(f"{kind}{n}", made) for n in range(3)
@@ -113,4 +113,4 @@ def test_each_request_nginx_refused_by_itself_counts_beside_the_ones_a_rule_refu
         read_in(found, reads)
         seen = alerts.detections(found)
         [origin] = free_actions(correlate([sent.as_case()], seen), [sent.as_case()], seen)
-        assert (origin.rule_refused, origin.denied, origin.limited) == cells and origin.refused == 8
+        assert (origin.rule_refused, origin.denied, origin.limited) == cells and origin.refused == sum(cells)

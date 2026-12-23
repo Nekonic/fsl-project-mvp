@@ -952,13 +952,13 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - 알림은 점수에 쓰지 않음. 공격 요청의 `expect`는 워게임 버전의 점검이 읽음: 공격 요청이 받은 알림 가운데 signature가 정상
   요청에는 뜨지 않았고 `expect`의 글을 담은 알림이 있어야 통과함(`domain.scoring.corroborate.corroborated`). edge
   기록에서 WAF가 스스로 403으로 답한 줄(`deny`; ModSecurity가 막은 요청은 그 감사 기록이 알림임), 사이트에 묻지
-  않고 429나 503으로 답한 줄(`limit_req`, `metrics.limited_line`), 404로 답한 줄(`return 404`)은 알림으로 세지 않고,
+  않고 429나 503으로 답한 줄(`limit_req`, `metrics.limited_line`)은 알림으로 세지 않고,
   알림 목록에는 남음(WAF 접근 로그의 그 줄은 Kibana에 남음). nginx가 요청을 읽지 못해 스스로 답한 400(WAF나 edge)은 알림임(2026-11-16).
   ModSecurity 알림의 요청이 막혔는지는 edge 기록으로 정함. 사이트가 스스로 400이나 403으로 답한 요청의 알림은 감사 기록의
   상태 코드와 엔진 모드와 상관없이 막지 않은 알림임. 다만 같은 요청에 edge가 막은 기록도 있으면 감사 기록대로 둠. 같은 요청은
   마커가 같은 요청이고, 마커가 없으면 2초 안에 같은 주소에서 같은 경로로 간 요청임(`alerts.stored_all`, 2026-12-21).
   감사 기록이 400이나 403인 요청만 ModSecurity가 막은 요청으로 읽으므로, 그 요청의 두 번째 기록으로 보고 빼는 edge 줄도
-  그 두 상태뿐임. 404, 429, 503 줄은 언제나 따로 셈(`domain.types.MODSECURITY_STATUSES`, `metrics.refusals_among`).
+  그 두 상태뿐임. 429, 503 줄은 언제나 따로 셈(`domain.types.MODSECURITY_STATUSES`, `metrics.refusals_among`).
 - 목표에는 난이도가 없고 합도 없음(2026-12-08). 목록은 워게임 문서의 `objectives`에 적힌 순서임.
 - 2026-12-23 전에 저장된 라운드 기록의 점수에는 탐지와 대응 값(`detected`, `detected_by`, `window_actions`, `responded` 등)과
   출발지별 알림 수(`alerts`, `case_alerts`, `all_alerts`)가 남아 있음. DB에는 그대로 두고, `record_read`는
@@ -1262,8 +1262,10 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   넘기고 filebeat가 `event.module: edge_record`로 `logs-edge-<slot>`에 넣음. `refused`는 400이나 403이면서 `site_status`가 그
   상태가 아닌 것(WAF나 edge가 스스로 답한 것, 응답 단계의 ModSecurity 차단 포함)임. 이 값이 참인 줄은 알림을
   읽을 때 `nginx` 알림이 되고(`elastic._normalize_access`), 방어 API `traffic`(`edge_log.traffic`)이 출발지마다
-  그 수를 셈. 404, 429, 503이면서 `site_status`가 빈 줄(WAF의 `return 404`와 `limit_req`)은 `refused`가 아니지만, 알림을
-  읽을 때 `nginx` 알림이 되어 결과의 출발지별 표에 들어감(`elastic.refused_by_nginx_alone`).
+  그 수를 셈. 429나 503이면서 `site_status`가 빈 줄(`limit_req`)은 `refused`가 아니지만, 알림을
+  읽을 때 `nginx` 알림이 되어 결과의 출발지별 표에 들어감(`elastic.refused_by_nginx_alone`). 404는 막은 요청으로 세지 않음:
+  방어 파일이 자기 `add_header`를 적은 `location`에는 `X-Upstream-Status`가 붙지 않아, 사이트가 준 404와 WAF의
+  `return 404`를 edge 기록으로 가를 수 없음.
   443의 요청마다 `request-done` 알림 줄을 syslog로 보냄. `slot-boot`가 `/etc/nginx/edge-customers.conf`에 적는 고객 주소의
   요청은 보내지 않음. 인증서와 키는 `/etc/nginx/edge-tls`(root 0700, 키 0600)에 있고, 부팅 때는 7일짜리 자체 서명 임시 인증서를 씀.
   `edge-certificate`가 표준 입력으로 체인과 키를 받아 키가 맞는지, `nginx -t`가 통과하는지 확인한 뒤 바꾸고

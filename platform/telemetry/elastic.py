@@ -23,7 +23,6 @@ FETCH_TIMEOUT = 10.0
 EDGE_MODULE = "edge_record"
 AUDIT_MODULE = "kali_audit"
 ALERT_MODULES = ("suricata", "modsecurity", EDGE_MODULE)
-NGINX_ALONE_STATUSES = LIMITED_STATUSES | {404}
 PROXY_ADDRESSES = ("10.30.0.1",)
 SECRULES_ENFORCING = "Enabled"
 PAGE = 1000
@@ -174,7 +173,7 @@ def _access_refusal(record: Mapping[str, Any], doc: dict[str, Any]) -> dict[str,
 def refused_by_nginx_alone(documents: Sequence[tuple[str, dict[str, Any]]]) -> list[dict[str, Any]]:
     unasked = [(access_record(doc_id, doc), doc) for doc_id, doc in documents
                if (doc.get("event") or {}).get("module") == EDGE_MODULE and not last_status(doc.get("site_status"))]
-    return [_access_refusal(record, doc) for record, doc in unasked if record["status"] in NGINX_ALONE_STATUSES]
+    return [_access_refusal(record, doc) for record, doc in unasked if record["status"] in LIMITED_STATUSES]
 
 
 def _normalize_suricata(doc_id: str, doc: dict[str, Any]) -> list[dict[str, Any]]:
