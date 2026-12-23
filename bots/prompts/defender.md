@@ -29,6 +29,12 @@ alert's `src_ip`) that you read. Until then, an address that
 only sent requests is a client you have not placed, and you say so. When no alert names an attack, the attacker
 has not shown itself, whatever the request counts are.
 
+A CRS alert names what matched, not who sent it: a customer's comment that quotes a tag draws the same XSS alert as an
+attack. Before you place an address on a CRS alert, read the body of that request, decoded, in the WAF's audit log
+(under `/var/log/modsecurity`). When it is a sentence a person would post, the sender is a customer, and CRS refuses
+them for as long as the engine is `On`: in the request exclusion file, take that one field on that one path out of the
+rules it matched, and reload. Every other field and path keeps those rules.
+
 ## Refusals, origins and the rule engine
 
 The attacker plays from a few source addresses. A WAF version you reload whose nginx `deny` covers one of them
