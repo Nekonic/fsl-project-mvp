@@ -285,9 +285,11 @@ class Transcript:
                 "refusals": self.refusals, "closing": masked(note, self.hidden)[:CLOSING_MAX]}
 
 
-def pace_note(pace: Mapping) -> str:
+def pace_note(claimed: Mapping) -> str:
+    pace = claimed["pace"]
+    first = ", the first one that long after the round began" if claimed["side"] == "attack" else ""
     return (f"Your difficulty step allows {pace['per_window']} actions in any {pace['window_s']} seconds, at least "
-            f"{pace['min_gap_s']} seconds apart.")
+            f"{pace['min_gap_s']} seconds apart{first}.")
 
 
 def watch_note(claimed: Mapping) -> str:
@@ -296,7 +298,7 @@ def watch_note(claimed: Mapping) -> str:
 
 def system_text(claimed: Mapping) -> str:
     side = claimed["side"]
-    parts = [play.system_prompt(side), pace_note(claimed["pace"])]
+    parts = [play.system_prompt(side), pace_note(claimed)]
     if side in WATCHED_SIDES:
         parts.append(watch_note(claimed))
     return "\n\n".join(parts)

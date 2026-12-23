@@ -1,6 +1,8 @@
 # Difficulty steps of Player vs AI rounds (DECISIONS 2026-11-24).
 # Pace and allowance are held by the launcher's relay, never by the server.
-# min_gap_s, budget_usd and max_turns are not ruled and not measured; tune them after rounds are played.
+# An attack's min_gap_s is window_s / per_window: its actions come evenly, the first one a gap into the round.
+# The relay holds a call for up to 75 s (bots/relay.py HOLD_MAX_S), the widest of these gaps.
+# A defence's min_gap_s, budget_usd and max_turns are not ruled and not measured; tune them after rounds are played.
 # watch_s: how often the launcher feeds the defence bot what is new, window_s / per_window (DECISIONS 2026-11-25).
 steps:
   - id: "1"
@@ -8,7 +10,7 @@ steps:
       model: claude-haiku-5-5
       budget_usd: 2
       max_turns: 200
-      pace: {per_window: 4, window_s: 300, min_gap_s: 45}
+      pace: {per_window: 4, window_s: 300, min_gap_s: 75}
       allowance:
         cases: ["*"]
         operations: [attack_state, attack_cases, attack_fire_case, attack_tool_output, attack_stop_tool,
@@ -27,7 +29,7 @@ steps:
       model: claude-sonnet-5-5
       budget_usd: 4
       max_turns: 300
-      pace: {per_window: 10, window_s: 300, min_gap_s: 15}
+      pace: {per_window: 10, window_s: 300, min_gap_s: 30}
       allowance:
         cases: ["*"]
         operations: [attack_state, attack_cases, attack_fire_case, attack_tool_output, attack_stop_tool,
@@ -47,7 +49,7 @@ steps:
       model: claude-opus-5-5
       budget_usd: 8
       max_turns: 400
-      pace: {per_window: 30, window_s: 300, min_gap_s: 3}
+      pace: {per_window: 30, window_s: 300, min_gap_s: 10}
       allowance:
         cases: ["*"]
         operations: [attack_state, attack_cases, attack_fire_case, attack_tool_output, attack_stop_tool,

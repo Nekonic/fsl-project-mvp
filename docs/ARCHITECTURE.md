@@ -1091,8 +1091,10 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - 실행마다 라운드 이벤트 스트림을 따라감(`bots/rest.py`의 `stream`과 `messages`). `round.ended`나 `round.judged`가 오면
   바로 확인하고, 단계 간격의 확인은 모델이 턴 사이일 때만(스트림이 끊겨 있으면 늘) 읽음.
 - 자식은 relay 주소와 실행 키만 받음. 플레이어 토큰은 relay만 쥠.
-- relay는 플랫폼에 닿기 전에 거부함. 속도를 넘긴 호출은 `429 pace_limited`, Agent 난이도가 주지 않는 동작이나
-  케이스는 `403 not_at_this_step`임.
+- relay는 속도를 넘긴 호출을 차례가 될 때까지 최대 75초(`HOLD_MAX_S`) 기다렸다가 보냄. 차례가 그보다 멀면
+  `429 pace_limited`, Agent 난이도가 주지 않는 동작이나 케이스면 `403 not_at_this_step`으로 거부함.
+- 공격 Agent의 첫 행동은 라운드가 시작되고 `min_gap_s`가 지난 뒤에 나감. 방어 Agent의 첫 명령은 바로 나감. 공격 Agent의
+  `min_gap_s`는 1~3단계 75, 30, 10초이고, 5분에 4, 10, 30회인 행동이 고르게 나감.
 - 실행기는 플랫폼을 compose 이름 `http://platform:8000`으로 부름. 그래서 플랫폼 stack이
   `DJANGO_ALLOWED_HOSTS`에 `platform`을 넣음.
 - nginx는 세션 쿠키 없이 Bearer 헤더로 온 요청을 그 헤더로 묶음(`api_client`). Agent 플레이어마다 사람 세션처럼
@@ -1101,7 +1103,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 ### 실행이 끝나는 때
 
 - 공격 Agent도 라운드가 끝날 때까지 세션을 닫지 않음. 실행기가 30초(`watch.DEFAULT_WATCH_S`)마다 `attack_state`를
-  읽어(`watch.EndWatch`), 턴이 끝났는데 라운드가 아직 돌면 계속하라는 메시지(`KEEP_PLAYING`)를 보내고, 단계가
+  읽어(`watch.EndWatch`), 턴이 끝났는데 라운드가 아직 돌면 다음 요청을 보내라는 메시지(`KEEP_PLAYING`)를 보내고, 단계가
   `ended`가 되면 라운드가 끝났으니 멈추라는 마지막 메시지를 보내고, Agent가 답하면 입력을 닫음.
 - 방어 Agent는 라운드가 끝날 때까지 세션을 닫지 않음. 턴이 끝나도 실행은 이어짐.
 - 실행기는 Agent 난이도의 `watch_s`(1~3단계 75, 30, 10초)마다 플레이어 토큰으로 `defence_state`, `defence_alerts`,

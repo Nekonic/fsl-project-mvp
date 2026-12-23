@@ -121,12 +121,16 @@ fresh player token, the step's model, budget, turn cap, pace and allowance, and,
 starts a relay on `127.0.0.1` and Claude Code behind it. The child gets the relay's address as `CR_PLATFORM_URL` and a
 random run key as `CR_PLAYER_TOKEN`; only the relay holds the player token and swaps it in, so a call that goes
 around the relay reaches the platform with the run key and is refused. The relay forwards everything else unchanged.
-A call past the step's pace is held until its turn when that is at most 60 s away (`HOLD_MAX_S`, under Claude Code's
-120 s command limit) and then sent, so a bot acts at its step's rate without waiting on its own; a call whose turn is
-further off answers `429` with the code `pace_limited` and `params.retry_after_s`. An operation or a declared case the
-step does not give answers `403` with the code `not_at_this_step`; the relay names the operation from the path decoded
-once, as waitress hands it to Django, so `attack%2Fterminal/` is the terminal grant. Neither refusal reaches the platform. An
-action is every call that is not a `GET`, and the three terminal grants; forfeit and the allocation heartbeat are never held back.
+A call past the step's pace is held until its turn when that is at most 75 s away (`HOLD_MAX_S`, the widest gap of
+`steps.yaml` and under Claude Code's 120 s command limit) and then sent, so a bot acts at its step's rate without
+waiting on its own; a call whose turn is further off answers `429` with the code `pace_limited` and
+`params.retry_after_s`. The pace is a count per window and a least gap (`min_gap_s`). An attack's first action waits
+one gap from the round's start; a defence's first command goes out at once. An attack's gap is the window over the
+count, 75, 30 and 10 s at steps 1 to 3, so its 4, 10 and 30 actions per 5 minutes come evenly; a defence's gap is 45,
+15 and 3 s, so it can edit, check and reload in a row.
+An operation or a declared case the step does not give answers `403` with the code `not_at_this_step`; the relay names
+the operation from the path decoded once, as waitress hands it to Django, so `attack%2Fterminal/` is the terminal grant.
+Neither refusal reaches the platform. An action is every call that is not a `GET`, and the three terminal grants; forfeit and the allocation heartbeat are never held back.
 `bots.cli tools` hides the operations the step does not give (`CR_BOT_OPERATIONS`).
 
 Claude Code runs in print mode with stream-json input: the launcher writes the system text, then the opening as
@@ -136,9 +140,9 @@ player token, from its newest event and again after the last event id when it re
 once the round is settled. The paced checks below read nothing while the model is mid-turn, unless the stream is
 down, when they read as before. An attack run stays open until the round ends too: at the same interval (30 s when
 the step names none), while the model is between turns, the launcher reads `attack_state`; when a turn has ended
-while the phase is `running` it sends one message saying the round still runs and to carry on, and when the phase
-is `ended` it sends a last message saying the round has ended, with its end reason, and to stop. A defence
-run stays open until the round ends: every `watch_s` seconds of its step (75, 30 and 10 at steps 1 to 3), while
+while the phase is `running` it sends one message saying the round still runs and to send its next request (the
+brief has it go on at its pace while an objective is kept and an origin is left), and when the phase is `ended` it
+sends a last message saying the round has ended, with its end reason, and to stop. A defence run stays open until the round ends: every `watch_s` seconds of its step (75, 30 and 10 at steps 1 to 3), while
 the model is between turns, the launcher reads `defence_state`, `defence_alerts` and `defence_traffic` with the
 player token and its own cursors and, when there is a new alert, a refusal, a source address not fed before or a
 change of phase, sends one more user message listing them (at most 20 alerts and 20 addresses, with how many

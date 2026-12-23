@@ -45,15 +45,15 @@ Reads never count against your pace.
 Your difficulty step sets a pace and the operations you have. An action is every call that changes something (fire
 a case, send, start or stop a tool, loot, move to the next origin) and every terminal
 grant, so each shell command is one action; forfeit is never held back. A call past the pace waits until the pace
-allows it, when that is at most 60 seconds away, and is then sent, so it can take that long to answer; do not call
+allows it, when that is at most 75 seconds away, and is then sent, so it can take that long to answer; do not call
 again while it waits. A call whose turn is further off answers `429` with the code `pace_limited` and
 `params.retry_after_s`: nothing was sent, so `sleep` that long (at most 60 seconds at a time) and call again. A call your
 step does not give answers `403` with the code `not_at_this_step`: nothing was sent and it will not change this
 round, so do something else.
 
 Read the answer of every call before the next one. Keep playing until the round ends: while its phase is `running`,
-there is always something to read, try or wait for, so do not end your run early, not when an approach failed, not
-when a command was refused, not to save cost and not when you think you are done. Where your side's prompt says to
+there is always something to read or try, so do not end your run early, not when an approach failed, not when
+a command was refused, not to save cost and not when you think you are done. Where your side's prompt says to
 end a turn, that is not ending the run: the launcher's next message starts the next turn. The launcher ends your run when
 your step's turns or budget are spent; that is never yours to decide. The launcher tells you when the round has
 ended; then stop.
