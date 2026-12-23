@@ -156,9 +156,9 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 보냅니다. 규칙은 `docs/DECISIONS.md` 2026-12-08 「A problem names wargame, learner seat, bot step, ...」.
 제목, 요약, 본문은 학습자가 놓인 상황만 씁니다. 목표 목록, 실수 규칙, WAF가 DetectionOnly로 시작한다는 줄은 라운드 만들기
 화면이 워게임 목록의 `customers`, 문제 목록의 `sets_rule_engine`(문제의 WAF 파일이 `SecRuleEngine`을 적었는지), 대전 방식을
-보고 플랫폼 문구로 보여 줍니다. 문제가 `SecRuleEngine`을 적지 않았으면 DetectionOnly 줄은 라운드 시작 전 WAF 터미널에도
-나옵니다. 저장할 때 `domain/problems.text_errors`가 제목 줄, 의존 명사 '것', '-하되', 가운뎃점, 화면에 없는 낱말, 60자 넘는
-요약과 500자 넘는 본문을 거절합니다(DECISIONS 2026-12-19).
+보고 플랫폼 문구로 보여 줍니다. 라운드에 문제가 없거나 그 문제가 `SecRuleEngine`을 적지 않았으면, 라운드가 시작할 때까지
+방어자 콘솔의 머리줄에도 DetectionOnly 줄이 나옵니다. 저장할 때 `domain/problems.text_errors`가 제목 줄, 의존 명사 '것',
+'-하되', 가운뎃점, 화면에 없는 낱말, 60자 넘는 요약과 500자 넘는 본문을 거절합니다(DECISIONS 2026-12-19).
 
 - git 저장소에는 문제가 없음. 예전 레슨 F1~F6, 과정 c1, c2, 시나리오 1.1~4.1은 지웠음.
 - 문제 본문은 DB에만 있음. 다른 환경으로 옮길 때는 내보내기(`/api/staff/problems/<id>/export/`)와
@@ -415,7 +415,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                Origins(출발지 IP, 고를 IP 목록)  Loot  Score(결과 페이지가 씀)
                Missions(레드팀 메모의 단계와 목표, AttackState.missions)
                Brief(useRoundBrief: 메모에 보일 라운드 문제나 워게임 설명, 대기실의 ProblemText)  Mistakes(사람 방어자의 실수 줄을 만드는 addressList, mistakeText, mistakeLines. 결과 화면의 Score가 씀)
-               registry.ts  패널 id → 컴포넌트 표  phase.ts(Kibana, 터미널, 사이트가 보는 라운드 단계와 문제)
+               registry.ts  패널 id → 컴포넌트 표  phase.ts(Kibana, 터미널, 사이트가 보는 라운드 단계)
                staff/  WargameProblems(워게임의 문제 탭: 고른 문제, 없으면 첫 문제나 새 문제)  ProblemEditor(직접 해보기, 공개 포함)  ProblemImport(문제와 워게임 JSON 가져오기)
                        StartPosture(문제의 WAF와 IDS 설정: 워게임의 설정을 읽기 전용으로 보이거나 그 자리에서 고침)
                        MissionsEditor(문제의 미션 단계는 학습자 역할에 공격이 있을 때만, 워게임의 sandbox 단계)
@@ -431,7 +431,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                Password(비밀번호 바꾸기. 바꿔야 하는 계정은 바꾸기 전까지 대부분의 API가 `password_change_required`로 거부됨)
                staff/(Wargames  Users  Range)
                roundText.ts(라운드 이름, 끝난 이유 문구)  rangeAsk.ts(range 페이지에서 고른 문제와 대전 방식을 기억)
-  src/console/ Console.tsx(layouts.ts의 선언대로 레일과 본문을 그림. 레일 항목에 공격이나 방어가 적혀 있으면 레드팀, 블루팀 묶음으로 그림)  Memo.tsx(본문 왼쪽 아래 둥근 버튼과 문제 메모: 제목과 요약, 누르면 본문, 레드팀이면 미션과 닫혔을 때 달성 수. 열린 칸이 공격 쪽이면 공격 메모를, 방어 쪽이면 방어 메모를 보임. 상태는 공격과 방어에 따로 localStorage에 둠)  RoundHeader.tsx(라운드 머리줄. 사람 방어자의 남은 실수 기회 줄은 useMistakesFact)
+  src/console/ Console.tsx(layouts.ts의 선언대로 레일과 본문을 그림. 레일 항목에 공격이나 방어가 적혀 있으면 레드팀, 블루팀 묶음으로 그림)  Memo.tsx(본문 왼쪽 아래 둥근 버튼과 문제 메모: 제목과 요약, 누르면 본문, 레드팀이면 미션과 닫혔을 때 달성 수. 열린 칸이 공격 쪽이면 공격 메모를, 방어 쪽이면 방어 메모를 보임. 상태는 공격과 방어에 따로 localStorage에 둠)  RoundHeader.tsx(라운드 머리줄. 사람 방어자의 남은 실수 기회 줄은 useMistakesFact, 시작 전 DetectionOnly 줄은 engineFact)
                roundOver.ts(라운드가 끝났는지와 끝난 이유를 한곳에서 판단)
   src/shell/   AppPage.tsx(상단 메뉴와 페이지 틀)  StaffPage.tsx(관리자 화면의 왼쪽 메뉴)  AuthCard.tsx(로그인과 가입 카드)  Turnstile.tsx(Cloudflare Turnstile 위젯 불러오기)
   src/api/     client.ts(CSRF 갱신, 90초 제한, slot 대기, 오류 형태)  follow.ts(라운드마다 EventSource 하나, 다시 붙으면 상태 다시 읽기, 할당 heartbeat)  watch.ts(할당 스트림, 관리자 range 스트림, 계정의 라운드 스트림의 EventSource, 끊기면 다시 붙음)

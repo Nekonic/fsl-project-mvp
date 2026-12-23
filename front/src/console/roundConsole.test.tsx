@@ -169,6 +169,55 @@ describe("the console's header", () => {
     await bar(t("lobby.starting_elapsed", { seconds: 2 }));
   });
 
+  const sandboxPlayers = [human("attack", "blue-player"), human("defence", "blue-player")];
+
+  it.each<[string, Side, number, Record<string, unknown>, boolean | null]>([
+    ["the defender of a 1:1 round", "defence", 1, { problem: null }, null],
+    ["the defender of a problem that leaves the engine mode alone", "defence", 1, { problem: 3 }, false],
+    ["the defender of a problem that sets it", "defence", 0, { problem: 3 }, true],
+    ["the defender of a problem they cannot read", "defence", 0, { problem: 3 }, null],
+    ["the player of a sandbox round opened on the attack", "attack", 1, { problem: null, matchup: "sandbox", players: sandboxPlayers }, null],
+    ["the attacker", "attack", 0, { problem: null }, null],
+  ])("tells %s in the %s console the engine mode the WAF starts in %i time(s), on landing and beside every pane, until the round runs", async (_who, side, times, round, sets) => {
+    const problem = () => (sets === null ? refusal(404, "unknown_problem") : json({ id: 3, sets_rule_engine: sets }));
+    const served = serveRound({ round: { phase: "created", started: null, ends_at: null, operated: false, ...round }, answers: { "GET /api/problems/3/": problem } });
+    openConsole(side, "blue-player");
+    const lines = () => screen.queryAllByText(t("lobby.engine_rule"));
+    const told = async (count: number) => {
+      await settled();
+      expect(lines()).toHaveLength(count);
+      expect(lines().filter((line) => line.closest("[inert]"))).toEqual([]);
+    };
+    await bar(round.matchup === "sandbox" ? chances : side === "attack" ? "blue-player" : "red-player");
+    await told(times);
+    for (const tab of screen.getAllByRole("tab")) {
+      fireEvent.click(tab);
+      await told(times);
+    }
+    Object.assign(served.round, { phase: "starting", starting_since: secondsFromNow(-1) });
+    sendToRound(ROUND, { id: 1, kind: "round.starting" });
+    await bar(t("lobby.starting_elapsed", { seconds: 1 }));
+    await told(times);
+    Object.assign(served.round, { phase: "running", ends_at: secondsFromNow(600) });
+    sendToRound(ROUND, { id: 2, kind: "round.started" });
+    await bar(t("round.time_left"));
+    await told(0);
+  });
+
+  it("of a round that has not started is painted once, when its problem has said whether it sets the engine mode", async () => {
+    let answer: () => void = () => undefined;
+    serveRound({ round: { phase: "created", started: null, ends_at: null, problem: 3 }, answers: { "GET /api/problems/3/": () => new Promise((resolve) => { answer = () => resolve(json({ id: 3, sets_rule_engine: false })); }) } });
+    openConsole("defence");
+    await bar("");
+    await settled();
+    expect(document.querySelector(".roundbar")?.textContent).toBe("");
+    answer();
+    const shown = await bar(t("lobby.engine_rule"));
+    expect(shown.textContent).toContain("red-player");
+    expect(shown.textContent).toContain(chances);
+    expect(within(shown).getByRole("button", { name: t("lobby.start") })).toBeTruthy();
+  });
+
   it("of a range that was returned says only that, with no chances, no error and no pane", async () => {
     const gone = () => refusal(404, "unknown_round");
     const served = serveRound({ answers: { "GET ": gone, "GET events/": gone } });

@@ -55,7 +55,8 @@ export function useRound(round: number) {
   const roundOver = shown.data?.phase === "ended";
   useEffect(() => (roundOver ? undefined : holdAllocation(shown.data?.allocation)), [shown.data?.allocation, roundOver]);
   const now = useServerNow(shown.data?.phase === "running" && Boolean(shown.data.ends_at), PAST_LIMIT_CHECK_EVERY_MS);
-  return { round: shown.data, problem: problem.data, error: shown.error, reload: shown.reload, now };
+  const problemRead = problem.data?.id === problemId ? problem.data : undefined;
+  return { round: shown.data, problem: problemRead, problemAnswered: !problemId || problemRead !== undefined || problem.error !== undefined, error: shown.error, reload: shown.reload, now };
 }
 
 type PlayerLine = Schemas["PlayerLine"];
@@ -177,12 +178,20 @@ function useMistakesFact(round: number, side: Side): { facts: RoundFact[]; answe
   return { facts: [{ label: "", value: t("mistakes.left", { left, allowed: mistakes.allowed }), tone: left <= 1 ? "danger" : undefined }], answered };
 }
 
+function engineFact({ round, problem, problemAnswered }: ReturnType<typeof useRound>, side: Side): { facts: RoundFact[]; answered: boolean } {
+  const waiting = round?.phase === "created" || round?.phase === "starting";
+  if (side !== "defence" || !waiting) return { facts: [], answered: true };
+  const detectionOnly = round.problem === null || problem?.sets_rule_engine === false;
+  return { facts: detectionOnly ? [{ label: "", value: t("lobby.engine_rule") }] : [], answered: problemAnswered };
+}
+
 export function roundGone(error: ApiError | undefined): boolean {
   return error?.has("unknown_round") === true;
 }
 
 export function RoundHeader({ round, side, sandbox = false }: RoundHeaderProps) {
-  const { round: read, error, now, reload } = useRound(round);
+  const held = useRound(round);
+  const { round: read, error, now, reload } = held;
   const shown = read ?? roundGlimpse(round);
   const forfeit = useAction("post", FORFEIT_PATH[side]);
   const start = useAction("post", "/api/rounds/{round_id}/start/");
@@ -201,8 +210,9 @@ export function RoundHeader({ round, side, sandbox = false }: RoundHeaderProps) 
   const ended = shown?.phase === "ended";
   const phase = read ? shownPhase(read, now) : shown?.ending && shown.phase === "running" ? "ending" : shown?.phase;
   const mistakes = useMistakesFact(round, sandbox ? "defence" : side);
+  const engine = engineFact(held, sandbox ? "defence" : side);
   const origins = useOriginsSpent(round, sandbox ? "attack" : side);
-  const painted = Boolean(read || error) && mistakes.answered && origins.answered;
+  const painted = Boolean(read || error) && mistakes.answered && engine.answered && origins.answered;
   const lastMinute = (sandbox || side === "attack") && phase === "running" && inLastMinute(read?.ends_at, now);
 
   const over = ended || phase === "ending" || givingUp;
@@ -254,7 +264,7 @@ export function RoundHeader({ round, side, sandbox = false }: RoundHeaderProps) 
           ...(shown?.players && !sandbox ? opponentFacts(shown.players, side) : []),
           ...(read?.ends_at && phase === "running" ? [{ label: t("round.time_left"), value: timeLeft(read.ends_at, now, read.started), mono: true, tone: lastMinute ? "danger" as const : undefined }] : []),
           ...phaseFacts,
-          ...(gone ? [] : mistakes.facts),
+          ...(gone ? [] : [...mistakes.facts, ...engine.facts]),
           ...(origins.spent && phase === "running" && !gone ? [{ label: "", value: t("error.origins_spent"), tone: "danger" as const }] : []),
         ] : []}
         actions={painted ? actions : undefined}
