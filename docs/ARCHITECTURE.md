@@ -798,8 +798,11 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - 실수(`training/defence/mistakes.py`)는 WAF 로그를 읽지 않고 터미널 WAF 버전을 기록할 때 셈(user-orders #210).
   버전을 기록하면(`rules.record_waf_reload`) 바로 deny 검사를 함(`rules.deny_checked`: 그 버전의 nginx `deny`나,
   엔진이 켜져 있을 때 ModSecurity `@ipMatch`가 고객 주소를 덮는지, `crs.denied_addresses`. 고객 주소는
-  `sandbox/customers.py`, 크롤러 주소 `Round.traffic["crawler_addresses"]`는 뺌). 막을 수 있는 버전(`crs.can_refuse`:
-  마지막 `SecRuleEngine`이 On이거나 없음, `ctl:ruleEngine=On`, nginx 방어 파일의 `deny`, `limit_req`, `limit_conn`,
+  `sandbox/customers.py`, 크롤러 주소 `Round.traffic["crawler_addresses"]`는 뺌). nginx 방어 파일의
+  `modsecurity_rules`에 넣은 룰도 같이 읽고(`crs.inline_rules`), 엔진 모드는 nginx가 정하는 대로 읽음
+  (`crs.named_rule_engine`): `server.conf`의 server 단계에서 처음 나온 `SecRuleEngine`, 그것이 없으면 CRS 파일의 마지막
+  `SecRuleEngine`. `http.conf`에 적은 `SecRuleEngine`은 nginx가 쓰지 않음. 막을 수 있는 버전(`crs.can_refuse`:
+  엔진 모드가 On이거나 적힌 곳이 없음, location 하나만 On, `ctl:ruleEngine=On`, nginx 방어 파일의 `deny`, `limit_req`, `limit_conn`,
   `return`)은 정상 요청 replay(아래 룰 테스트)가 끝날 때 정상 요청을 400이나 403(upstream 답 없음)으로 막았는지
   봄(`rules.replay_checked`). 429, 503은 세지 않음. 버전마다 한 행(`Mistake`, `at`은 그 버전의 `took_effect`, `kind`는
   `customer_denied`나 `replay_refused`. 둘 다 걸리면 한 행에 `addresses`와 `cases`를 같이 담고 결과 화면은 같은 번호로

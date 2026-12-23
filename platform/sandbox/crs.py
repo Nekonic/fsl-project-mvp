@@ -38,6 +38,7 @@ READ_AT = 'exec 9>>"$1.lock"; flock -s 9; cat "$1/at"'
 READ_SNAPSHOT = ('d=$1; shift; exec 9>>"$d.lock"; flock -s 9; cat "$d/at" || exit 1; '
                  f'for f in "$@"; do [ -f "$d$f" ] || exit 1; head -c {READ_UP_TO} "$d$f" | base64 -w0; echo; done')
 CRS_SETUP = "crs-setup.conf"
+SERVER_FILE = "server.conf"
 STOCK_COPY = ".example"
 DETECTION_ONLY = "SecRuleEngine DetectionOnly"
 NGINX_MEASUREMENT = frozenset({"access_log", "log_format", "error_log", "open_log_file_cache", "set_real_ip_from",
@@ -116,14 +117,16 @@ def _nginx_named(words: Sequence[str]) -> str | None:
         return f"{name} is the platform's measurement and stays as it is"
     if name in NGINX_LOADING:
         return f"{name} loads a file the platform does not check"
-    if name == NGINX_INLINE_RULES:
-        return next(filter(None, map(_modsecurity_named, words[1:])), None)
-    return None
+    return next(filter(None, map(_modsecurity_named, _rules_given(words))), None)
+
+
+def _rules_given(words: Sequence[str]) -> Sequence[str]:
+    return words[1:] if words[0] == NGINX_INLINE_RULES else ()
 
 
 def measurement_in(path: str, text: str) -> list[dict]:
     found: dict[int, str] = {}
-    for number, words, _ in _nginx_directives(text):
+    for number, words, _, _ in _nginx_directives(text):
         if named := _nginx_named(words):
             found.setdefault(number, named)
     for number, line in _modsecurity_lines(text):
@@ -186,26 +189,52 @@ BUILT_IN_ENGINE = "On"
 ENGINE_ON_BY_RULE = re.compile(r"ctl:ruleEngine\s*=\s*On\b", re.IGNORECASE)
 
 
-def rule_engine(files: Mapping[str, str], config: WafConfig = WafConfig()) -> str:
-    loaded = sorted((path for path in config.files if PurePosixPath(config.tree) in PurePosixPath(path).parents),
+@dataclass(frozen=True)
+class InlineRules:
+    path: str
+    depth: int
+    text: str
+
+
+def inline_rules(files: Mapping[str, str], config: WafConfig = WafConfig()) -> list[InlineRules]:
+    return [InlineRules(path, depth, rules) for path, text in _nginx_files(files, config).items()
+            for _, words, _, depth in _nginx_directives(text) for rules in _rules_given(words)]
+
+
+def _crs_texts(files: Mapping[str, str], config: WafConfig) -> list[str]:
+    loaded = sorted((path for path in files if PurePosixPath(config.tree) in PurePosixPath(path).parents),
                     key=lambda path: (PurePosixPath(path).name != CRS_SETUP, PurePosixPath(path).name))
-    said = [named.group(1) for path in loaded for line in _continued(files.get(path, ""))
-            if (named := RULE_ENGINE.match(line))]
-    return ENGINE_MODES[said[-1].lower()] if said else BUILT_IN_ENGINE
+    return [files[path] for path in loaded]
 
 
 def modsecurity_texts(files: Mapping[str, str], config: WafConfig = WafConfig()) -> list[str]:
-    return [text for path, text in files.items() if PurePosixPath(config.tree) in PurePosixPath(path).parents]
+    return _crs_texts(files, config) + [one.text for one in inline_rules(files, config)]
+
+
+def _last_engine(texts: Sequence[str]) -> str | None:
+    said = [named[1] for text in texts for line in _continued(text) if (named := RULE_ENGINE.match(line))]
+    return ENGINE_MODES[said[-1].lower()] if said else None
+
+
+def _server_engines(files: Mapping[str, str], config: WafConfig) -> list[tuple[int, str]]:
+    return [(one.depth, said) for one in inline_rules(files, config)
+            if PurePosixPath(one.path).name == SERVER_FILE and (said := _last_engine([one.text]))]
+
+
+def named_rule_engine(files: Mapping[str, str], config: WafConfig = WafConfig()) -> str | None:
+    for_the_site = [said for depth, said in _server_engines(files, config) if depth == 0]
+    return for_the_site[0] if for_the_site else _last_engine(_crs_texts(files, config))
+
+
+def rule_engine(files: Mapping[str, str], config: WafConfig = WafConfig()) -> str:
+    return named_rule_engine(files, config) or BUILT_IN_ENGINE
 
 
 def engine_refuses(files: Mapping[str, str], config: WafConfig = WafConfig()) -> bool:
-    return rule_engine(files, config) == "On" or any(
-        ENGINE_ON_BY_RULE.search(line) for text in modsecurity_texts(files, config) for line in _rule_lines(text))
-
-
-def names_rule_engine(files: Mapping[str, str], config: WafConfig = WafConfig()) -> bool:
-    return any(RULE_ENGINE.match(line) for path, text in files.items()
-               if PurePosixPath(config.tree) in PurePosixPath(path).parents for line in _continued(text))
+    return (rule_engine(files, config) == "On"
+            or any(depth and said == "On" for depth, said in _server_engines(files, config))
+            or any(ENGINE_ON_BY_RULE.search(line) for text in modsecurity_texts(files, config)
+                   for line in _rule_lines(text)))
 
 
 def setup_file(config: WafConfig) -> str:
@@ -319,8 +348,12 @@ def denied_by_modsecurity(text: str, address) -> bool:
     return False
 
 
+def _nginx_files(files: Mapping[str, str], config: WafConfig) -> dict[str, str]:
+    return {path: text for path, text in files.items() if PurePosixPath(config.sites) in PurePosixPath(path).parents}
+
+
 def nginx_texts(files: Mapping[str, str], config: WafConfig = WafConfig()) -> list[str]:
-    return [text for path, text in files.items() if PurePosixPath(config.sites) in PurePosixPath(path).parents]
+    return list(_nginx_files(files, config).values())
 
 
 def _readable(addresses: Sequence[str]) -> list[tuple[str, ipaddress.IPv4Address | ipaddress.IPv6Address]]:
@@ -369,8 +402,8 @@ def _unescaped(word: str) -> str:
     return NGINX_ESCAPE.sub(lambda escape: NGINX_ESCAPED.get(escape[1], escape[1]), word)
 
 
-def _nginx_directives(text: str) -> list[tuple[int, list[str], str]]:
-    found, words, line, started = [], [], 1, 1
+def _nginx_directives(text: str) -> list[tuple[int, list[str], str, int]]:
+    found, words, line, started, depth = [], [], 1, 1, 0
     for token in NGINX_TOKEN.finditer(text):
         kind = token.lastgroup
         if kind in ("double", "single", "word"):
@@ -379,16 +412,17 @@ def _nginx_directives(text: str) -> list[tuple[int, list[str], str]]:
             words.append(_unescaped(token[kind]))
         elif kind == "end":
             if words:
-                found.append((started, words, token[kind]))
+                found.append((started, words, token[kind], depth))
             words = []
+            depth += {"{": 1, "}": -1}.get(token[kind], 0)
         line += token[0].count("\n")
     if words:
-        found.append((started, words, ""))
+        found.append((started, words, "", depth))
     return found
 
 
 def _nginx_statements(text: str) -> list[list[str]]:
-    return [words for _, words, end in _nginx_directives(text) if end == ";"]
+    return [words for _, words, end, _ in _nginx_directives(text) if end == ";"]
 
 
 def _directive_arguments(text: str, name: str) -> list[list[str]]:

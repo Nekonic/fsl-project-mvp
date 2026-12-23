@@ -278,6 +278,28 @@ def test_a_version_can_refuse_a_request_when_its_engine_is_on_or_an_nginx_file_r
     assert crs.can_refuse({**EMPTY, **files}, WAF) is refuses
 
 
+def inline(rules):
+    return f"modsecurity_rules '{rules}';\n"
+
+
+@pytest.mark.parametrize("files, mode, denied", [
+    ({**DETECT, SERVER: inline(REFUSE[SETUP] + MATCHED)}, "On", ["73.0.0.12"]),
+    ({**DETECT, SERVER: inline(MATCHED) + inline(REFUSE[SETUP]) + inline(DETECT[SETUP])}, "On", ["73.0.0.12"]),
+    ({**DETECT, HTTP: inline(REFUSE[SETUP] + MATCHED)}, "DetectionOnly", []),
+    ({**REFUSE, HTTP: inline(MATCHED)}, "On", ["73.0.0.12"]),
+    ({**REFUSE, SERVER: inline(DETECT[SETUP]), EXCLUSIONS: MATCHED}, "DetectionOnly", []),
+    ({**DETECT, SERVER: f"location /x/ {{\n{inline(REFUSE[SETUP] + MATCHED)}}}\n"}, "DetectionOnly", ["73.0.0.12"]),
+    ({**REFUSE, SERVER: f"location /x/ {{\n{inline('SecRuleEngine Off')}}}\n", EXCLUSIONS: MATCHED}, "On", ["73.0.0.12"]),
+], ids=["the server's own", "the first the server names", "the http level's is ignored", "a rule at the http level",
+        "the server's turns it off", "one location's own", "one location turned off"])
+def test_rules_inside_an_nginx_file_are_read_with_the_engine_mode_nginx_gives_them(files, mode, denied):
+    files = {**EMPTY, **files}
+
+    assert crs.rule_engine(files, WAF) == mode
+    assert crs.denied_addresses(files, ["73.0.0.11", "73.0.0.12"], WAF) == denied
+    assert crs.can_refuse(files, WAF) is bool(denied)
+
+
 def test_detection_only_is_added_after_the_learner_s_own_crs_setup_once():
     files = {**EMPTY, SETUP: "SecRuleEngine On", HTTP: "deny all;\n"}
 

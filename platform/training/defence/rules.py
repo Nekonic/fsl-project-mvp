@@ -346,7 +346,7 @@ def apply_posture(found: Round) -> None:
     reached = wired(found)
     given = dict(posture.get("waf_files") or {})
     starting = crs.stock(reached.gateway, reached.waf) | given
-    if not crs.names_rule_engine(given, reached.waf):
+    if crs.named_rule_engine(given, reached.waf) is None:
         starting = crs.detection_only(starting, reached.waf)
     apply_waf(found, starting, version_of(found, ENGINE_WAF), source=SETUP)
 
