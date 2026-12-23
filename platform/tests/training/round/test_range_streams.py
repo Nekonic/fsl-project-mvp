@@ -11,7 +11,7 @@ from training.content import checks, trials
 from training.content import wargames as stored
 from training.models import Allocation, WargameVersion
 from training.round import allocation as allocations
-from training.round import deadlines, watch
+from training.round import deadlines, lifecycle, watch
 
 STREAM, CHUNKS_READ = "text/event-stream", 40
 
@@ -107,3 +107,30 @@ def test_a_saved_wargame_version_tells_the_stream_of_its_own_try_range_only(staf
     trials.version_saved("w2")
 
     assert deadlines.allocation_seen(held)[0] == seen + 1
+
+
+def test_a_member_s_round_stream_says_so_when_a_round_of_theirs_or_with_an_open_seat_changes(as_learner, cloud, learner, other,
+                                                                                            make_user):
+    stranger = make_user("stranger")
+    held, elsewhere = (allocations.open_allocation(user, "w1") for user in (other, stranger))
+    answer, chunks = opened(as_learner, "/api/rounds/stream/")
+    first = fields(next(chunks))
+    against = lambda by, seat: {"attack": {"username": by.username}, "defence": seat}
+
+    def told_by(step, *given, **named) -> tuple[bool, object]:
+        since = deadlines.rounds_seen(learner.pk)
+        done = step(*given, **named)
+        return deadlines.rounds_seen(learner.pk) != since, done
+
+    named, made = told_by(lifecycle.create_round, held, None, "pvp", against(other, {"username": learner.username}), other)
+    again = next_state(chunks)
+    quiet = next(chunks)
+    started, _ = told_by(lifecycle.start_round, made.round)
+    ended, _ = told_by(lifecycle.end_round, made.round, "ended_by_operator")
+    opened_seat, theirs = told_by(lifecycle.create_round, elsewhere, None, "pvp", against(stranger, {"open": True}), stranger)
+    taken, _ = told_by(lifecycle.join, theirs.round, "defence", make_user("fourth"))
+    not_theirs, _ = told_by(lifecycle.discard_round, theirs.round)
+
+    assert answer.status_code == 200 and (first["event"], first["retry"]) == ("state", "3000")
+    assert again == {"settled": False} and quiet == stream.KEEP_ALIVE
+    assert (named, started, ended, opened_seat, taken, not_theirs) == (True, True, True, True, True, False)

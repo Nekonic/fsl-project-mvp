@@ -6,7 +6,7 @@ const VARIANT_COOKIE = "mock_variant";
 const VARIANT_ROUTE = "/__mock/variant/";
 const EVENT_STREAM = /^\/api\/rounds\/(?<round>\d+)\/events\/stream\/$/;
 const ALLOCATION_STREAM = /^\/api\/allocations\/(?<allocation>\d+)\/stream\/$/;
-const RANGE_STREAM = "/api/staff/range/stream/";
+const UNENDING_STREAMS = new Set(["/api/staff/range/stream/", "/api/rounds/stream/"]);
 const KEEP_ALIVE_MS = 30_000;
 
 const STAND_INS = [
@@ -133,7 +133,7 @@ async function served(server: ViteDevServer, request: IncomingMessage, response:
     heldOpen(allocationStateFrom(loaded.fixtures, allocationStream.groups?.allocation ?? "0", variant), request, response);
     return true;
   }
-  if (url.pathname === RANGE_STREAM && method === "get") {
+  if (UNENDING_STREAMS.has(url.pathname) && method === "get") {
     heldOpen({ settled: false }, request, response);
     return true;
   }

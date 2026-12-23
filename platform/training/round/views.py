@@ -130,6 +130,16 @@ class Rounds(MatchView):
         return Response(serializers.RoundLine(found, many=True).data)
 
 
+class RoundsStream(MatchView):
+    permission_classes = [auth.Approved]
+    renderer_classes = [EventStreamRenderer]
+
+    @extend_schema(tags=TAGS, responses={(200, watch.MEDIA_TYPE): OpenApiResponse(OpenApiTypes.STR)},
+                   operation_id="round_list_stream")
+    def get(self, request):
+        return watch.rounds_stream(request.user.pk)
+
+
 class Join(MatchView):
     permission_classes = [auth.Approved]
 

@@ -58,6 +58,7 @@ round_urls = [
     path("allocations/<int:allocation_id>/close/", rounds.CloseAllocation.as_view()),
     path("allocations/<int:allocation_id>/rounds/", rounds.AllocationRounds.as_view()),
     path("rounds/", rounds.Rounds.as_view()),
+    path("rounds/stream/", rounds.RoundsStream.as_view()),
     path(ROUND, rounds.RoundDetail.as_view()),
     re_path(r"^rounds/(?P<round_id>[0-9]+)/players/(?P<side>attack|defence)/join/$", rounds.Join.as_view()),
     path(f"{ROUND}start/", rounds.Start.as_view()),

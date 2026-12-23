@@ -28,3 +28,8 @@ def allocation_stream(held: Allocation) -> StreamingHttpResponse:
 
 def range_stream() -> StreamingHttpResponse:
     return stream.answered(stream.watched(lambda: {"settled": False}, deadlines.range_seen, deadlines.wait_for_range))
+
+
+def rounds_stream(user_id: int) -> StreamingHttpResponse:
+    return stream.answered(stream.watched(lambda: {"settled": False}, lambda: deadlines.rounds_seen(user_id),
+                                          lambda since, seconds: deadlines.wait_for_rounds(user_id, since, seconds)))

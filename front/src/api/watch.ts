@@ -4,6 +4,7 @@ import type { paths } from "./schema";
 
 export const ALLOCATION_STREAM_PATH = "/api/allocations/{allocation_id}/stream/" satisfies keyof paths;
 export const RANGE_STREAM_PATH = "/api/staff/range/stream/" satisfies keyof paths;
+export const ROUNDS_STREAM_PATH = "/api/rounds/stream/" satisfies keyof paths;
 const PASSING_STATUSES = new Set([0, 429, 502, 503, 504]);
 
 export interface AllocationState {
@@ -81,6 +82,10 @@ export function watchAllocation(allocation: number, onState: (state: AllocationS
 
 export function watchRange(onState: () => void): () => void {
   return watch<unknown>({ url: urlOf(RANGE_STREAM_PATH), probe: () => api.get("/api/staff/range/"), onState });
+}
+
+export function watchRounds(onState: () => void): () => void {
+  return watch<unknown>({ url: urlOf(ROUNDS_STREAM_PATH), probe: () => api.get("/api/rounds/", { query: { mine: true } }), onState });
 }
 
 export function untilAllocation<T>(allocation: number, read: () => Promise<T>, done: (value: T) => boolean, signal: AbortSignal): Promise<T> {
