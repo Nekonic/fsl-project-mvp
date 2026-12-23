@@ -253,12 +253,16 @@ class ScoredMistake(serializers.Serializer):
     requests = serializers.ListField(child=serializers.CharField())
 
 
-class Score(serializers.Serializer):
-    pending = serializers.BooleanField()
+class RecordedScore(serializers.Serializer):
     objectives = Objectives()
     free_actions = FreeActions()
     mistakes = ScoredMistake(many=True, required=False)
     mistakes_allowed = serializers.IntegerField(required=False)
+    judged_without_logs = serializers.BooleanField(required=False)
+
+
+class Score(RecordedScore):
+    pending = serializers.BooleanField()
 
 
 def point(**given) -> serializers.ListField:
@@ -503,11 +507,6 @@ class RecordLine(serializers.Serializer):
     ended_by = serializers.CharField()
     ended_by_role = serializers.ChoiceField(choices=ENDED_BY_ROLES, allow_blank=True)
     incomplete = serializers.BooleanField()
-
-
-class RecordedScore(serializers.Serializer):
-    objectives = Objectives()
-    free_actions = FreeActions()
 
 
 class RecordedBotRun(serializers.Serializer):

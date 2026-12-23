@@ -788,7 +788,7 @@ def judge_late(found: Round, at: datetime | None = None, logs_caught_up: bool = 
         guarded(found, COMMANDS_READ, lambda one: timed(one, f"judging: {COMMANDS_READ}", attack.read_commands))
         guarded(found, MISSIONS_NOTED, lambda one: timed(one, f"judging: {MISSIONS_NOTED}", attack.note_missions))
     finally:
-        judged = {} if unread is not None else {"judged_at": timezone.now()}
+        judged = {} if unread is not None else {"judged_at": timezone.now(), "judged_without_logs": not logs_caught_up}
         Round.objects.filter(pk=found.pk, reading_since=claimed_at).update(reading_since=None, **judged)
         changes.tell(found.pk)
     log.append(found.pk, "round.judged", {"logs_caught_up": logs_caught_up, "versions_replayed": replayed})
@@ -1070,16 +1070,13 @@ def wargame_objectives(held: Allocation) -> list[dict[str, str]]:
 
 
 def shown_score(found: Round, scored: referee.RoundScore) -> dict:
-    return scored.shown()
-
+    return {**scored.shown(), "mistakes": defence_mistakes(found), "mistakes_allowed": round_rules.MISTAKES_ALLOWED,
+            "judged_without_logs": found.judged_without_logs}
 
 
 def defence_mistakes(found: Round) -> list[dict]:
-    return defence.mistakes_made(found)
-
-
-def mistakes_allowed() -> int:
-    return round_rules.MISTAKES_ALLOWED
+    return [{"kinds": one["kinds"], "engine": one["engine"], "at": one["at"].isoformat(),
+             "addresses": one["addresses"], "requests": one["requests"]} for one in defence.mistakes_made(found)]
 
 
 def score_for(found: Round, viewer_staff: bool, operator: bool, correlation: str | None) -> referee.RoundScore:

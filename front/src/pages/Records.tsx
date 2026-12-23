@@ -15,6 +15,7 @@ import { wargameName } from "../wargame";
 type RecordLine = Schemas["RecordLine"];
 
 const SIDES = ["attack", "defence"] as const;
+const AGENT_SIDE: Partial<Record<string, "attack" | "defence">> = { def_vs_bot: "attack", atk_vs_bot: "defence" };
 
 function stepsLine(steps: Record<string, string | null | undefined>): string {
   return SIDES.filter((side) => steps[side]).map((side) => `${tFor("side", side)} ${tFor("bot_step", steps[side] as string)}`).join(", ");
@@ -34,6 +35,15 @@ function endedAt(line: RecordLine): string {
 
 export function playerOf(line: RecordLine, side: "attack" | "defence"): string {
   return line[`${side}_player`] ?? "";
+}
+
+function whoPlayed(line: RecordLine): string[] {
+  return SIDES.map((side) => {
+    const step = line.steps[side];
+    if (side === AGENT_SIDE[line.matchup]) return [tFor("matchup", line.matchup), step && tFor("bot_step", step)].filter(Boolean).join(" ");
+    const player = playerOf(line, side);
+    return player && `${t(`col.${side}_player`)} ${player}`;
+  }).filter(Boolean);
 }
 
 function byEndDescending(lines: RecordLine[]): RecordLine[] {
@@ -128,8 +138,10 @@ export function RecordPage({ params }: PageProps) {
   const title = record ? t("round.name", { round: record.round_number }) : t("page.record");
   const listTitle = t(useSession().me?.is_staff ? "nav.records.staff" : "page.records");
   const heading = record ? problemTitle(record) || title : t("page.record");
-  const leadParts = record ? [endedAt(record), record.incomplete ? t("records.incomplete") : ""].filter(Boolean) : [];
-  const lead = leadParts.length ? [<Parts items={leadParts} />] : [];
+  const lead = (record ? [
+    [endReasonText(record), record.incomplete && t("records.incomplete"), endedAt(record)].filter(Boolean),
+    whoPlayed(record),
+  ] : []).filter((parts) => parts.length).map((parts) => <Parts items={parts} />);
   return (
     <AppPage title={t("page.record")} crumbs={[{ label: listTitle, href: to.records() }, { label: title }]}>
       <Hero title={heading} lead={lead} />

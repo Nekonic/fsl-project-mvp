@@ -94,10 +94,26 @@ describe("a record's page", () => {
     ["shows the score that was kept", { score }, "Accounts, partial", null],
     ["says that it was kept before its judge", { incomplete: true, score: null }, t("records.incomplete"), "Accounts, partial"],
     ["gives no marks to a round whose Agent failed", { end_reason: "bot_failed", score }, t("result.bot_failed"), "Accounts, partial"],
+    ["says that it was judged without all of its logs", { score: { ...score, judged_without_logs: true } }, t("result.judged_without_logs"), null],
+    ["says nothing of the logs where the record holds nothing of them", { score }, "Accounts, partial", t("result.judged_without_logs")],
   ])("%s", async (_what, more, shown, absent) => {
     served(line(41, more));
     render(<RecordPage params={{ record: "41" }} />);
     expect(await screen.findByText(shown)).toBeTruthy();
     if (absent) expect(screen.queryByText(absent)).toBeNull();
+  });
+
+  it.each([
+    ["both players of a 1:1 round", { attack_player: "red-one", defence_player: "blue-one" }, "공격 플레이어 red-one방어 플레이어 blue-one"],
+    ["the player it knows", { attack_player: null, defence_player: "blue-one" }, "방어 플레이어 blue-one"],
+    ["the Agent and its level", { matchup: "def_vs_bot", steps: { attack: "2" }, defence_player: "blue-one" }, "공격 Agent 2단계방어 플레이어 blue-one"],
+    ["the Agent alone where no level was kept", { matchup: "atk_vs_bot", attack_player: "red-one" }, "공격 플레이어 red-one방어 Agent"],
+  ])("names how the round ended and %s", async (_who, more, players) => {
+    served(line(41, { end_reason: "defender_failed", score, ...more }));
+    render(<RecordPage params={{ record: "41" }} />);
+    await screen.findByText("Accounts, partial");
+    const [ended, played] = [...document.querySelectorAll(".hero-lead")].map((lead) => lead.textContent);
+    expect(ended).toContain(t("end_reason.defender_failed"));
+    expect(played).toBe(players);
   });
 });

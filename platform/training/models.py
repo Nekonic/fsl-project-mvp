@@ -134,6 +134,7 @@ class Round(models.Model):
     ending_since = models.DateTimeField(null=True, blank=True)
     read_at = models.DateTimeField(null=True, blank=True)
     judged_at = models.DateTimeField(null=True, blank=True)
+    judged_without_logs = models.BooleanField(default=False)
     unavailable_reads = models.JSONField(default=dict)
 
     class Meta:

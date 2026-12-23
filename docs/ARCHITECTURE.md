@@ -580,7 +580,8 @@ sequenceDiagram
   infra는 collector로 보내는 모든 줄(WAF 감사 기록, Suricata, edge 기록, kali 명령 기록)을 큐 하나에 받은 순서대로
   넣으므로, 종료 뒤의 kali 줄이 들어왔으면 종료 전에 infra가 받은 줄도 모두 들어온 것임. 아직이면 5초 뒤
   (`LOGS_POLL`) 다시 보고, 종료 시각에서 `CR_JUDGE_AFTER_SECONDS`와 `CR_LOGS_WAIT_SECONDS`(기본 300초)가 지나면
-  로그를 더 기다리지 않고 판정하며 `round.judged`에 `logs_caught_up: false`를 남김(관리자만 봄). Elasticsearch에 묻지 못해도 아직으로
+  로그를 더 기다리지 않고 판정하며 `Round.judged_without_logs`를 참으로 두고 `round.judged`에 `logs_caught_up: false`를
+  남김. 결과 화면과 기록은 표 위에 그 사실을 한 줄로 보임. Elasticsearch에 묻지 못해도 아직으로
   셈. 판정 타이머는 이 300초를 Elasticsearch에 마지막으로 묻지 못한 때와 플랫폼이 시작한 때(`due.arm_from_store`)부터도
   다시 셈(`lifecycle.judge_wait_over`). 그래서 수집기나 플랫폼 VM이 멈춘 동안 infra 큐에 쌓인 줄도 들어온 뒤에 판정함.
   할당을 닫을 때도(`allocation.finish_closing`) 판정 전인 라운드는 같은 조건으로 기다린 뒤 slot을 돌려줌.
@@ -943,6 +944,10 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   (`answer`, `action`, `submission`, `check`; 이 값이 생기기 전에 저장된 점수와 손실, penalty 손실은 null). 결과 표는
   `fell_at`을 탈취 시각 열에 보임.
 - `free_actions`: 자유 행동을 출발지별로.
+- `mistakes`, `mistakes_allowed`, `judged_without_logs`: 센 방어자 실수, 허용 횟수, 로그를 다 받지 못한 채 판정했는지.
+  `lifecycle.shown_score`가 점수에 붙이고 `records.keep`이 그대로 보관하므로 결과 화면과 기록의 답이 같음. 2026-12-23
+  전에 저장된 기록의 실수는 마이그레이션 `training/0041`이 라운드 로그에서 옮겼고 막은 주소와 요청은 비어 있음. 그 기록에는
+  `judged_without_logs`가 없음.
 - 케이스마다 TP, FP, FN, TN으로 나누는 점수는 없음(2026-11-29). 정상 케이스는 라운드 동안 정상 고객이
   보내고, WAF 룰 테스트가 다시 보냄. WAF가 막은 정상 케이스는 실수로 셈.
 - 출발지 요청: edge 요청 기록에서 라운드 시작부터 끝까지 이 라운드의 공격 출발지(현재 출발지와 소진된 출발지 모두, `Origin` 행)에서 온

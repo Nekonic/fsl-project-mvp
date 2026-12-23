@@ -9,7 +9,7 @@ from django.utils import timezone
 from telemetry.models import Detection
 from tests.shape import refused
 from tests.training.round.conftest import url
-from training.models import Allocation, Round, RoundRecord
+from training.models import Allocation, Mistake, Round, RoundRecord
 from training.round import allocation as allocations
 from training.round import lifecycle, records, retention
 
@@ -57,6 +57,28 @@ def test_a_kept_round_s_score_is_answered_from_its_record(browser, running, lear
 
     assert browser.get(url(running, "score/")).json()["objectives"]["kept"] == [
         {"key": one["key"], "name": one["name"]} for one in kept.score["objectives"]["kept"]] != []
+
+
+@pytest.mark.parametrize("logs", [True, False], ids=["with its logs", "without its logs"])
+def test_a_record_answers_all_the_result_page_did_the_mistakes_and_a_judge_without_the_logs_among_it(
+        browser, running, learner, moved_to, monkeypatch, settings, logs):
+    monkeypatch.setattr(lifecycle, "logs_caught_up", lambda found: logs)
+    Mistake.objects.create(round=running, side="defence", engine="waf", version=2, sha="b", at=running.started,
+                           kind="customer_denied", addresses=["73.0.0.11"],
+                           cases=[{"case": "home", "request": "GET /"}])
+    lifecycle.end_round(running, "ended_by_operator")
+    browser.force_authenticate(learner)
+    waiting = browser.get(url(running, "score/")).json()
+    moved_to(lifecycle.judge_at(Round.objects.get(pk=running.pk)) + timedelta(seconds=settings.LOGS_WAIT_SECONDS))
+    result = browser.get(url(running, "score/")).json()
+    kept = RoundRecord.objects.get(round_number=running.pk)
+
+    assert (waiting["pending"], waiting["judged_without_logs"]) == (True, False)
+    assert {**browser.get(f"/api/records/{kept.pk}/").json()["score"], "pending": False} == result
+    assert result["mistakes"] == waiting["mistakes"] == [{
+        "kinds": ["customer_denied", "replay_refused"], "engine": "waf", "at": running.started.isoformat(),
+        "addresses": ["73.0.0.11"], "requests": ["GET /"]}]
+    assert (result["mistakes_allowed"], result["judged_without_logs"]) == (3, not logs)
 
 
 def test_a_sandbox_round_is_one_record_with_the_learner_on_both_sides_ended_by_hand_not_forfeited(
