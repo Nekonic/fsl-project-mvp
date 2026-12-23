@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from sandbox import slot_builds
@@ -260,3 +262,13 @@ def test_builds_survive_a_restart_of_the_platform(tmp_path, clock):
     assert again.slots() == [3, 4]
     assert again.get(3) == slot_builds.SlotBuild(slot=3, state=slot_builds.BUILDING, wargame="w2",
                                                  replaced=("a", "b", "c"), deadline=clock.now + slot_builds.WAIT)
+
+
+def test_the_reason_a_slot_keeps_stands_beside_its_file_so_the_version_before_still_reads_the_file(tmp_path):
+    store = slot_builds.FileStore(tmp_path)
+
+    store.put(slot_builds.SlotBuild(slot=1, wargame="w1", failure="w1: no answer"))
+
+    assert set(json.loads((tmp_path / "slot-1.json").read_text())) == {
+        "slot", "state", "wargame", "replaced", "deadline", "reason", "hold", "tries", "stood"}
+    assert (store.get(1).failure, store.slots()) == ("w1: no answer", [1])

@@ -76,18 +76,27 @@ class FileStore:
     def _path(self, slot: int) -> Path:
         return self.directory / f"slot-{int(slot)}.json"
 
+    def _failure_path(self, slot: int) -> Path:
+        return self.directory / f"failure-{int(slot)}.txt"
+
     def get(self, slot: int) -> SlotBuild | None:
         try:
             held = json.loads(self._path(slot).read_text())
         except (OSError, ValueError):
             return None
-        return SlotBuild(**{**held, "replaced": tuple(held.get("replaced") or ())})
+        said = self._failure_path(slot)
+        return SlotBuild(**{**held, "replaced": tuple(held.get("replaced") or ()),
+                            "failure": said.read_text() if said.exists() else ""})
 
     def put(self, build: SlotBuild) -> None:
         self.directory.mkdir(parents=True, exist_ok=True)
-        target = self._path(build.slot)
+        held = asdict(build)
+        self._replaced(self._failure_path(build.slot), held.pop("failure"))
+        self._replaced(self._path(build.slot), json.dumps(held))
+
+    def _replaced(self, target: Path, text: str) -> None:
         fresh = target.with_name(f".{target.name}.{os.getpid()}.{threading.get_ident()}")
-        fresh.write_text(json.dumps(asdict(build)))
+        fresh.write_text(text)
         fresh.replace(target)
 
     def slots(self) -> list[int]:
