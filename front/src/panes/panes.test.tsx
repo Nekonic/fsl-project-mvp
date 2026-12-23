@@ -225,24 +225,23 @@ describe("the Kibana pane", () => {
 });
 
 describe("the score", () => {
-  const lost = (name: string, more: object) => ({ key: name, name, detected: true, attributed_marker: null, penalty: false, fell_at: "2026-01-01T03:04:12Z", ...more });
+  const lost = (name: string, more: object) => ({ key: name, name, attributed_marker: null, penalty: false, fell_at: "2026-01-01T03:04:12Z", ...more });
   const objectives = {
-    lost: [lost("Seen", {}), lost("Unseen", { detected: false }), lost("Taken by the rule", { penalty: true, detected: false })],
+    lost: [lost("Taken", {}), lost("Taken by the rule", { penalty: true })],
     kept: [{ key: "Kept", name: "Kept" }],
   };
   const report = (more: object) => ({ ...score, objectives, free_actions: { by_origin: [] }, mistakes: [], pending: false, ...more }) as unknown as Report;
 
-  it("marks each objective taken with its time and detected or not, and only the penalty by its name", () => {
+  it("marks each objective taken with its time, and only the penalty by its name", () => {
     render(<ScoreReport score={report({})} />);
-    expect(["Seen", "Unseen", "Taken by the rule", "Kept"].map(cellsOf)).toEqual([
-      ["Seen", t("mark.yes"), "12:04:12", t("mark.yes")],
-      ["Unseen", t("mark.yes"), "12:04:12", t("mark.no")],
-      ["Taken by the rule", t("objective.lost_by_penalty"), "", ""],
-      ["Kept", "", "", ""],
+    expect(["Taken", "Taken by the rule", "Kept"].map(cellsOf)).toEqual([
+      ["Taken", t("mark.yes"), "12:04:12"],
+      ["Taken by the rule", t("objective.lost_by_penalty"), ""],
+      ["Kept", "", ""],
     ]);
   });
 
-  it("leaves the detection column out when no objective fell", () => {
+  it("leaves the time column out when no objective fell", () => {
     render(<ScoreReport score={report({ objectives: { lost: [], kept: objectives.kept } })} />);
     expect(screen.getAllByRole("columnheader").map((head) => head.textContent)).toEqual([t("result.objective"), t("result.achieved")]);
   });
@@ -254,7 +253,7 @@ describe("the score", () => {
   ])("shows no mark before the judge and says %s", (_what, seconds, said) => {
     vi.useFakeTimers({ toFake: ["Date"] });
     render(<ScoreReport score={report({ pending: true })} judgeAt={seconds === null ? null : secondsFromNow(seconds)} />);
-    expect(cellsOf("Seen")).toEqual(["Seen", "", "", ""]);
+    expect(cellsOf("Taken")).toEqual(["Taken", "", ""]);
     expect(screen.getByText(said)).toBeTruthy();
   });
 
@@ -265,22 +264,22 @@ describe("the score", () => {
     await screen.findByText(t("score.pending"));
     pending = false;
     sendToRound(ROUND, { id: 9, kind: "round.judged" });
-    await waitFor(() => expect(cellsOf("Seen")[1]).toBe(t("mark.yes")));
+    await waitFor(() => expect(cellsOf("Taken")[1]).toBe(t("mark.yes")));
   });
 
-  const origin = (ip: string, more: object) => ({ ip, actions: 0, alerts: 0, refused: 0, cases: 0, case_alerts: 0, case_refused: 0, requests: 9, all_alerts: 3, alerted_requests: 2, rule_refused: 4, denied: 1, limited: 0, ...more });
+  const origin = (ip: string, more: object) => ({ ip, actions: 0, alerts: 0, refused: 0, cases: 0, case_alerts: 0, case_refused: 0, requests: 9, all_alerts: 3, rule_refused: 4, denied: 1, limited: 0, ...more });
 
-  it("counts each origin's requests, alerts and refusals, says when and how it was lost, and guesses nothing an old record lacks", () => {
+  it("counts each origin's requests and refusals, says when and how it was lost, and guesses nothing an old record lacks", () => {
     const by_origin = [
       origin("5.188.10.10", { spent_at: "2026-01-01T06:30:00Z", spent_by: "deny", limited: 3 }),
       origin("181.8.0.10", { spent_at: "2026-01-01T06:31:00Z", spent_by: "player" }),
-      origin("3.0.0.10", { requests: null, alerted_requests: null, rule_refused: null, denied: null, limited: null }),
+      origin("3.0.0.10", { requests: null, rule_refused: null, denied: null, limited: null }),
     ];
     render(<ScoreReport score={report({ free_actions: { by_origin } })} />);
     expect(by_origin.map(({ ip }) => cellsOf(ip).slice(1))).toEqual([
-      ["9", "2", "4", "1", "3", "15:30 deny"],
-      ["9", "2", "4", "1", "0", `15:31 ${t("result.spent_by.player")}`],
-      ["", "", "", "", "", ""],
+      ["9", "4", "1", "3", "15:30 deny"],
+      ["9", "4", "1", "0", `15:31 ${t("result.spent_by.player")}`],
+      ["", "", "", "", ""],
     ]);
   });
 

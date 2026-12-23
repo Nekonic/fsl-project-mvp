@@ -74,7 +74,7 @@ describe("how a line is written", () => {
     ["a guessed duration", /(약|최대|보통) ?\d+ ?(초|분)|\d+ ?(초|분)쯤? ?(이 )?걸/, "1분쯤 걸림"],
     ["a dash for nothing", /^\s*—\s*$/, "—"],
     ["실수 and 기회 in one sentence", /실수[^.]*기회|기회[^.]*실수/, "실수 1회, 남은 기회 2"],
-    ["a score, or the response mark that is gone", /점수|\{points\}|두 배로 셉|더한 점|대응|막았거나/, "대응 점수"],
+    ["a score, or the response mark that is gone", /점수|\{points\}|두 배로 셉|더한 점|대응|탐지|막았거나/, "대응 점수"],
     ["TP, FP, FN, TN or a case", /\b(TP|FP|FN|TN)\b|케이스|정해진 공격/, "FP 1건"],
     ["how the WAF pane works, or a tab that is gone", /확인하지 않습니다|reload할 수 있습니다|reload로 적용|알림 탭/, "reload로 적용합니다"],
   ])("holds no %s", (_what, wrong, example) => {

@@ -1,4 +1,3 @@
-import type { ComponentChild } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { useResource, type Resource } from "../api/hooks";
 import { serverNow } from "../api/serverClock";
@@ -7,17 +6,12 @@ import { clock, clockSeconds, count } from "../format";
 import { to } from "../links";
 import { t } from "../strings";
 import {
-  Button, Card, ErrorNotice, Loading, Notice, Stack, Table, Task, Text, type Column, type TextTone,
+  Button, Card, ErrorNotice, Loading, Notice, Stack, Table, Task, Text, type Column,
 } from "../ui";
 import { mistakeLines } from "./Mistakes";
 import type { PaneProps, Side } from "./types";
 
 type ScoreShown = Schemas["Score"];
-
-function objectiveLossLabel(objective: { state: "kept" | "lost"; penalty?: boolean }): string | null {
-  if (objective.state !== "lost") return null;
-  return t(objective.penalty ? "objective.lost_by_penalty" : "objective.lost");
-}
 
 export interface JudgeTime {
   judge_at?: string | null;
@@ -28,7 +22,6 @@ interface ObjectiveLine {
   key: string;
   name: string;
   lost: boolean;
-  detected: boolean;
   penalty: boolean;
   fellAt: string | null;
 }
@@ -38,40 +31,28 @@ export const SCORE_EVENTS = ["round.ended", "round.judged"];
 function objectiveLines(score: ScoreShown): ObjectiveLine[] {
   return [
     ...score.objectives.lost.map((objective) => ({
-      key: objective.key, name: objective.name, lost: true, detected: objective.detected,
+      key: objective.key, name: objective.name, lost: true,
       penalty: objective.penalty, fellAt: objective.penalty ? null : objective.fell_at ?? null,
     })),
     ...score.objectives.kept.map((objective) => ({
-      key: objective.key, name: objective.name, lost: false, detected: false, penalty: false, fellAt: null,
+      key: objective.key, name: objective.name, lost: false, penalty: false, fellAt: null,
     })),
   ];
-}
-
-function Mark({ on, tone }: { on: boolean; tone?: TextTone }) {
-  return <Text tone={on ? tone : undefined} strong>{t(on ? "mark.yes" : "mark.no")}</Text>;
-}
-
-function Dash() {
-  return null;
 }
 
 function Taken({ line }: { line: ObjectiveLine }) {
   if (!line.lost) return null;
-  if (line.penalty) return <Text tone="danger" strong>{objectiveLossLabel({ state: "lost", penalty: true })}</Text>;
-  return <Mark on tone="danger" />;
+  return <Text tone="danger" strong>{t(line.penalty ? "objective.lost_by_penalty" : "mark.yes")}</Text>;
 }
 
 function Objectives({ score }: { score: ScoreShown }) {
-  const judged = (line: ObjectiveLine, shown: () => ComponentChild) => (line.lost && !score.pending ? shown() : null);
-  const marks: Column<ObjectiveLine>[] = [
-    { key: "fell", label: t("result.fell_at"), kind: "mono", cell: (line) => judged(line, () => clockSeconds(line.fellAt)) },
-    { key: "detected", label: t("result.detected"), kind: "nowrap", cell: (line) => judged(line, () => (line.penalty ? <Dash /> : <Mark on={line.detected} tone="ok" />)) },
-  ];
-  const anyLost = score.objectives.lost.length > 0;
+  const fell: Column<ObjectiveLine> = {
+    key: "fell", label: t("result.fell_at"), kind: "mono", cell: (line) => (score.pending ? null : clockSeconds(line.fellAt)),
+  };
   const columns: Column<ObjectiveLine>[] = [
     { key: "name", label: t("result.objective"), kind: "strong", cell: (line) => line.name },
     { key: "lost", label: t("result.achieved"), kind: "nowrap", cell: (line) => (score.pending ? null : <Taken line={line} />) },
-    ...(anyLost ? marks : []),
+    ...(score.objectives.lost.length ? [fell] : []),
   ];
   return (
     <Card pad="sm">
@@ -95,7 +76,6 @@ function FreeActions({ score }: { score: ScoreShown }) {
   const columns: Column<OriginActivity>[] = [
     { key: "ip", label: t("col.origin_ip"), kind: "mono", cell: (origin) => <Text tone="heading" mono>{origin.ip}</Text> },
     { key: "requests", label: t("requests.label"), kind: "num", cell: (origin) => count(origin.requests) },
-    { key: "alerted_requests", label: t("col.alerted_requests"), kind: "num", cell: (origin) => (origin.alerted_requests === null ? "" : count(origin.alerted_requests)) },
     { key: "rule_refused", label: t("requests.rule_refused"), kind: "num", cell: (origin) => count(origin.rule_refused) },
     { key: "denied", label: t("requests.denied"), kind: "num", cell: (origin) => count(origin.denied) },
     ...(limited ? [{ key: "limited", label: t("requests.limited"), kind: "num" as const, cell: (origin: OriginActivity) => count(origin.limited) }] : []),
