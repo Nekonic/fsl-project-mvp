@@ -1,6 +1,6 @@
 import type { Schemas } from "../api/client";
 import { clock, count } from "../format";
-import { t } from "../strings";
+import { t, tFor } from "../strings";
 
 export const ADDRESSES_SHOWN = 3;
 
@@ -14,10 +14,9 @@ type MistakeMade = Schemas["MistakeMade"];
 type MistakeKind = MistakeMade["kinds"][number];
 
 export function mistakeText(one: MistakeMade, kind: MistakeKind): string {
-  const engine = t(one.engine === "waf" ? "mistakes.engine.waf" : "mistakes.engine.ids");
-  if (kind === "replay_refused") return t("mistakes.replay_refused", { engine, requests: addressList(one.requests) });
-  if (kind === "customer_denied") return t("mistakes.customer_denied", { engine, addresses: addressList(one.addresses) });
-  return t("mistakes.customer_refused", { engine, addresses: addressList(one.addresses) });
+  if (one.engine === "ids") return t("mistakes.ids_alerted");
+  const refused = kind === "replay_refused" ? one.requests : one.addresses;
+  return [tFor("mistakes", kind), addressList(refused)].filter(Boolean).join(": ");
 }
 
 export interface MistakeLine {

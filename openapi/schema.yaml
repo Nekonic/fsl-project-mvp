@@ -554,6 +554,12 @@ paths:
           type: integer
           minimum: 0
       - in: query
+        name: player
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 150
+      - in: query
         name: problem
         schema:
           type: integer
@@ -4979,6 +4985,14 @@ components:
           $ref: '#/components/schemas/Objectives'
         free_actions:
           $ref: '#/components/schemas/FreeActions'
+        mistakes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScoredMistake'
+        mistakes_allowed:
+          type: integer
+        judged_without_logs:
+          type: boolean
       required:
       - free_actions
       - objectives
@@ -5301,8 +5315,6 @@ components:
     Score:
       type: object
       properties:
-        pending:
-          type: boolean
         objectives:
           $ref: '#/components/schemas/Objectives'
         free_actions:
@@ -5313,6 +5325,10 @@ components:
             $ref: '#/components/schemas/ScoredMistake'
         mistakes_allowed:
           type: integer
+        judged_without_logs:
+          type: boolean
+        pending:
+          type: boolean
       required:
       - free_actions
       - objectives

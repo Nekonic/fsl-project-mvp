@@ -170,6 +170,7 @@ export function ScoreReport({ score, side, judgeAt = null }: { score: ScoreShown
   return (
     <Stack gap="sm">
       {score.pending && <JudgeWait judgeAt={judgeAt} />}
+      {score.judged_without_logs && <Notice tone="warn">{t("result.judged_without_logs")}</Notice>}
       <DefenceMistakes score={score} />
       <Objectives score={score} />
       <FreeActions score={score} />

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { describe, expect, it } from "vitest";
 import { score } from "../../mock/fixtures/result";
 import { t } from "../strings";
@@ -64,6 +64,23 @@ describe("the records", () => {
     ]);
   });
 
+  it("of one player are asked for by staff alone, from the first page, and the pages keep the name", async () => {
+    const asked: string[] = [];
+    serve({ "GET /api/records/": (_body, call) => { asked.push(call); return json(Array.from({ length: 51 }, (_, at) => line(100 - at))); } });
+    history.replaceState(null, "", "/records?page=3");
+    render(<SignedIn user="someone" staff><Records params={{}} /></SignedIn>);
+    await screen.findByText("100");
+    fireEvent.input(screen.getByLabelText(t("records.player")), { target: { value: " red-one " } });
+    fireEvent.click(screen.getByText(t("records.search")));
+    await waitFor(() => expect(asked.at(-1)).toBe("GET /api/records/?limit=51&offset=0&player=red-one"));
+    fireEvent.click(await screen.findByText(t("records.page_next")));
+    await waitFor(() => expect(asked.at(-1)).toBe("GET /api/records/?limit=51&offset=50&player=red-one"));
+    cleanup();
+    render(<SignedIn user="someone"><Records params={{}} /></SignedIn>);
+    await screen.findByText("100");
+    expect(screen.queryByLabelText(t("records.player"))).toBeNull();
+  });
+
   it.each([["staff", true, [["red-one"], [""]]], ["a learner", false, [null, null]]])("name the players to staff only: %s", async (_who, staff, named) => {
     served([line(1, { attack_player: "red-one", defence_player: null })]);
     render(<SignedIn user="someone" staff={staff}><Records params={{}} /></SignedIn>);
@@ -77,10 +94,26 @@ describe("a record's page", () => {
     ["shows the score that was kept", { score }, "Accounts, partial", null],
     ["says that it was kept before its judge", { incomplete: true, score: null }, t("records.incomplete"), "Accounts, partial"],
     ["gives no marks to a round whose Agent failed", { end_reason: "bot_failed", score }, t("result.bot_failed"), "Accounts, partial"],
+    ["says that it was judged without all of its logs", { score: { ...score, judged_without_logs: true } }, t("result.judged_without_logs"), null],
+    ["says nothing of the logs where the record holds nothing of them", { score }, "Accounts, partial", t("result.judged_without_logs")],
   ])("%s", async (_what, more, shown, absent) => {
     served(line(41, more));
     render(<RecordPage params={{ record: "41" }} />);
     expect(await screen.findByText(shown)).toBeTruthy();
     if (absent) expect(screen.queryByText(absent)).toBeNull();
+  });
+
+  it.each([
+    ["both players of a 1:1 round", { attack_player: "red-one", defence_player: "blue-one" }, "공격 플레이어 red-one방어 플레이어 blue-one"],
+    ["the player it knows", { attack_player: null, defence_player: "blue-one" }, "방어 플레이어 blue-one"],
+    ["the Agent and its level", { matchup: "def_vs_bot", steps: { attack: "2" }, defence_player: "blue-one" }, "공격 Agent 2단계방어 플레이어 blue-one"],
+    ["the Agent alone where no level was kept", { matchup: "atk_vs_bot", attack_player: "red-one" }, "공격 플레이어 red-one방어 Agent"],
+  ])("names how the round ended and %s", async (_who, more, players) => {
+    served(line(41, { end_reason: "defender_failed", score, ...more }));
+    render(<RecordPage params={{ record: "41" }} />);
+    await screen.findByText("Accounts, partial");
+    const [ended, played] = [...document.querySelectorAll(".hero-lead")].map((lead) => lead.textContent);
+    expect(ended).toContain(t("end_reason.defender_failed"));
+    expect(played).toBe(players);
   });
 });

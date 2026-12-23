@@ -293,16 +293,20 @@ describe("the score", () => {
     expect([...table?.querySelectorAll("th") ?? []].slice(-3).map((head) => head.textContent)).toEqual(last);
   });
 
-  it("lists each mistake under its number with the engine and what it refused", () => {
+  it("lists each mistake under its number with the engine and what it refused, and no more than an old record kept", () => {
     const mistakes = [
       { kinds: ["customer_refused"], engine: "waf", at: "2026-12-01T15:47:00Z", addresses: ["175.192.0.11"], requests: [] },
       { kinds: ["customer_denied", "replay_refused"], engine: "waf", at: "2026-12-01T15:48:00Z", addresses: ["73.0.0.11"], requests: ["GET /search/?q=hello"] },
+      { kinds: ["replay_refused"], engine: "waf", at: "2026-12-01T15:49:00Z", addresses: [], requests: [] },
+      { kinds: ["replay_refused"], engine: "ids", at: "2026-12-01T15:50:00Z", addresses: [], requests: [] },
     ];
     render(<ScoreReport score={report({ mistakes, mistakes_allowed: 3 })} />);
     for (const line of [
-      `1. 00:47 ${t("mistakes.customer_refused", { engine: "WAF", addresses: "175.192.0.11" })}`,
-      `2. 00:48 ${t("mistakes.customer_denied", { engine: "WAF", addresses: "73.0.0.11" })}`,
-      `2. 00:48 ${t("mistakes.replay_refused", { engine: "WAF", requests: "GET /search/?q=hello" })}`,
+      `1. 00:47 ${t("mistakes.customer_refused")}: 175.192.0.11`,
+      `2. 00:48 ${t("mistakes.customer_denied")}: 73.0.0.11`,
+      `2. 00:48 ${t("mistakes.replay_refused")}: GET /search/?q=hello`,
+      `3. 00:49 ${t("mistakes.replay_refused")}`,
+      `4. 00:50 ${t("mistakes.ids_alerted")}`,
     ]) expect(screen.getByText(line)).toBeTruthy();
   });
 });

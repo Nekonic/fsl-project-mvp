@@ -187,9 +187,7 @@ class Score(MatchView):
             found = service.score_for(request.round, staff, staff or (request.operator and not request.players),
                                       asked.get("correlation"))
             kept = service.shown_score(request.round, found)
-        return Response(serializers.Score({"pending": service.pending(request.round), **kept,
-                                           "mistakes": service.defence_mistakes(request.round),
-                                           "mistakes_allowed": service.mistakes_allowed()}).data)
+        return Response(serializers.Score({"pending": service.pending(request.round), **kept}).data)
 
 
 class Topology(MatchView):
@@ -291,8 +289,9 @@ class Records(MatchView):
                    responses=serializers.RecordLine(many=True), operation_id="records_list")
     def get(self, request):
         asked = given(serializers.RecordsQuery, request.query_params)
-        return Response(serializers.RecordLine(records.listed_for(request.user, asked.get("problem"), asked.get("limit"),
-                                                                  asked.get("offset", 0)), many=True).data)
+        return Response(serializers.RecordLine(records.listed_for(request.user, asked.get("problem"), asked.get("player"),
+                                                                  asked.get("limit"), asked.get("offset", 0)),
+                                               many=True).data)
 
 
 class Record(MatchView):
