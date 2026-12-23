@@ -121,6 +121,24 @@ describe("the defence terminal", () => {
     await waitFor(() => expect(screen.getAllByText(t("terminal.closed"))).toHaveLength(2));
   });
 
+  it.each<[string, boolean, number | null, boolean | null]>([
+    ["of a 1:1 round", true, null, null],
+    ["of a problem that leaves the engine mode alone", true, 3, false],
+    ["of a problem that sets it", false, 3, true],
+  ])("tells the defender %s the engine mode the WAF starts in: %s, and nothing of it once the round runs", async (_what, told, problem, sets) => {
+    const served = serveRound({ round: { phase: "created", problem }, answers: { "GET /api/problems/3/": () => json({ id: 3, sets_rule_engine: sets }) } });
+    render(<TerminalDefence round={ROUND} side="defence" />);
+    await waitFor(() => expect(screen.getAllByText(t("pane.before_start"))).toHaveLength(2));
+    await settled();
+    const lines = () => screen.queryAllByText(t("lobby.engine_rule"));
+    expect(lines()).toHaveLength(told ? 1 : 0);
+    expect(lines().filter((line) => line.closest("[inert]"))).toEqual([]);
+    served.round.phase = "running";
+    sendToRound(ROUND, { id: 1, kind: "round.started" });
+    await waitFor(() => expect(screen.queryByText(t("pane.before_start"))).toBeNull());
+    expect(lines()).toEqual([]);
+  });
+
   it("counts one wait for a shell, also when its pane is opened again, and holds the keys until the shell is there", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     const looked = async (ms: number) => {

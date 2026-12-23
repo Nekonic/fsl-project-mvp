@@ -156,8 +156,9 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 보냅니다. 규칙은 `docs/DECISIONS.md` 2026-12-08 「A problem names wargame, learner seat, bot step, ...」.
 제목, 요약, 본문은 학습자가 놓인 상황만 씁니다. 목표 목록, 실수 규칙, WAF가 DetectionOnly로 시작한다는 줄은 라운드 만들기
 화면이 워게임 목록의 `customers`, 문제 목록의 `sets_rule_engine`(문제의 WAF 파일이 `SecRuleEngine`을 적었는지), 대전 방식을
-보고 플랫폼 문구로 보여 줍니다. 저장할 때 `domain/problems.text_errors`가 제목 줄, 의존 명사 '것', '-하되',
-가운뎃점, 화면에 없는 낱말, 60자 넘는 요약과 500자 넘는 본문을 거절합니다(DECISIONS 2026-12-19).
+보고 플랫폼 문구로 보여 줍니다. 문제가 `SecRuleEngine`을 적지 않았으면 DetectionOnly 줄은 라운드 시작 전 WAF 터미널에도
+나옵니다. 저장할 때 `domain/problems.text_errors`가 제목 줄, 의존 명사 '것', '-하되', 가운뎃점, 화면에 없는 낱말, 60자 넘는
+요약과 500자 넘는 본문을 거절합니다(DECISIONS 2026-12-19).
 
 - git 저장소에는 문제가 없음. 예전 레슨 F1~F6, 과정 c1, c2, 시나리오 1.1~4.1은 지웠음.
 - 문제 본문은 DB에만 있음. 다른 환경으로 옮길 때는 내보내기(`/api/staff/problems/<id>/export/`)와
@@ -414,7 +415,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                Origins(출발지 IP, 고를 IP 목록)  Loot  Score(결과 페이지가 씀)
                Missions(레드팀 메모의 단계와 목표, AttackState.missions)
                Brief(useRoundBrief: 메모에 보일 라운드 문제나 워게임 설명, 대기실의 ProblemText)  Mistakes(사람 방어자의 실수 줄을 만드는 addressList, mistakeText, mistakeLines. 결과 화면의 Score가 씀)
-               registry.ts  패널 id → 컴포넌트 표  phase.ts(Kibana, 터미널, 사이트가 보는 라운드 단계)
+               registry.ts  패널 id → 컴포넌트 표  phase.ts(Kibana, 터미널, 사이트가 보는 라운드 단계와 문제)
                staff/  WargameProblems(워게임의 문제 탭: 고른 문제, 없으면 첫 문제나 새 문제)  ProblemEditor(직접 해보기, 공개 포함)  ProblemImport(문제와 워게임 JSON 가져오기)
                        StartPosture(문제의 WAF와 IDS 설정: 워게임의 설정을 읽기 전용으로 보이거나 그 자리에서 고침)
                        MissionsEditor(문제의 미션 단계는 학습자 역할에 공격이 있을 때만, 워게임의 sandbox 단계)

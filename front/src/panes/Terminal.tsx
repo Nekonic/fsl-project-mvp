@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { useResource } from "../api/hooks";
 import { forgetElapsed, useElapsedSeconds } from "../elapsed";
 import { errorText, t, type StringKey } from "../strings";
-import { Button, FrameEmpty, KeptPane, Pane, ToolFrame } from "../ui";
+import { Button, FrameEmpty, KeptPane, Pane, Stack, Text, ToolFrame } from "../ui";
 import { useRoundPhase } from "./phase";
 import type { PaneProps } from "./types";
 
@@ -177,10 +177,23 @@ export function ShellFrame({ src, title }: { src: string; title: string }) {
   );
 }
 
+function BeforeStart({ problem, box }: { problem: number | null | undefined; box: Box }) {
+  const read = useResource("/api/problems/{problem_id}/", box === "waf" && problem ? { params: { problem_id: problem } } : null);
+  const detectionOnly = box === "waf" && (problem === null || read.data?.sets_rule_engine === false);
+  return (
+    <FrameEmpty dark>
+      <Stack gap="sm">
+        <Text>{t("pane.before_start")}</Text>
+        {detectionOnly && <Text>{t("lobby.engine_rule")}</Text>}
+      </Stack>
+    </FrameEmpty>
+  );
+}
+
 function TerminalBody({ round, box, title }: { round: number; box: Box; title: string }) {
-  const { phase, waiting } = useRoundPhase(round);
+  const { phase, problem, waiting } = useRoundPhase(round);
   const grant = useResource(TERMINAL_PATH[box], phase === "running" ? { params: { round_id: round } } : null, { refreshOn: { round, kinds: SHELL_ENDING_EVENTS } });
-  if (waiting) return <FrameEmpty dark>{t("pane.before_start")}</FrameEmpty>;
+  if (waiting) return <BeforeStart problem={problem} box={box} />;
   if (phase === "ended" && !grant.data) return <FrameEmpty dark>{t("terminal.closed")}</FrameEmpty>;
   if (grant.data?.ws_url) return <ShellFrame src={grant.data.ws_url} title={title} />;
   if (grant.data) return <FrameEmpty dark>{t("terminal.closed")}</FrameEmpty>;
