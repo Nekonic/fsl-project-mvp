@@ -2607,7 +2607,9 @@ learner -> Cloudflare (proxied) -> main web server's nginx (TLS, certbot) -> htt
    A record in the same zone, for example `direct.<domain>`, that points at the
    router's public address with the proxy off (`DNS only`, the grey cloud), and
    set `platform.jump_host` to that name in step 3. It shows the router's
-   address to anyone who looks the name up. A learner who came by `<domain>`
+   address to anyone who looks the name up. The router's public address itself
+   works there too, with no new record; when that address changes, the key and
+   every issued profile change with it. A learner who came by `<domain>`
    then gets that name in the WireGuard profile's `Endpoint` and the SSH
    config's `HostName`; one who opened the console at an inside address keeps
    that address (`endpoint_host` in `platform/users/vpn.py`). A profile issued

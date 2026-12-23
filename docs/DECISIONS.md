@@ -21724,3 +21724,56 @@ and the first of round 2027 about 90 s later. Its first command goes out at once
 wait before the first look at the logs only gives the attacker time.
 
 **Not measured.** No live round has been played on the new pace or the new sentence.
+
+## 2026-12-23 — A question to the user goes out only after the session has read what is already said about it (user-orders #271)
+
+The session asked whether to add a DNS-only name for reaching Kali from outside. The user: "야 내가 안줬냐?
+w1.range.fsl.aps.or.kr 너 안찾아봐?", then "너 근데 컨텍스트가 문제야 뭐가 문제야? 왜 전에 IP 안찾아 보고 그런말 한거지? 이거 대화백업하고 하네스 업데이트 해봐 단순히
+실수인거야?"
+
+**How it came to be asked.** A review agent's finding said that the owner makes a DNS-only name. The session copied
+that into the brief of the fix and into two compaction summaries as a question for the user. Its own fix had meanwhile
+made `platform.jump_host` take an address, so no name was needed, and the public address stood in `docs/state/now.md`,
+which every session reads at its start. 29 s before asking, a script of the session listed the zone's records and
+printed `*.range.fsl.aps.or.kr` without its address. So the facts were in the context, and nothing made the session
+look at them again before it asked.
+
+**How often.** Two agents labelled the 156 questions the user answered from 2026-11-24 to 2026-12-23 and two more
+tried to refute the labels. 80 had to be asked. 76 did not, or not in that form:
+
+| Cause | Questions |
+|---|---|
+| The question rested on something untrue or that nobody asked for | 19 |
+| The user could not read it | 19 |
+| The user had already said it | 18 |
+| The rules left it to the session | 11 |
+| The repository, a setting or a read command held it | 9 |
+
+43 of the 156 were handed over by an agent's report or a summary, and 31 of those were needless; of the other 113, 45.
+Of the 10 questions of the first half that the user had already settled, 6 were settled 35 s to 7 min before, so a
+long context does not explain them.
+
+**The older check did not lower it.** From 2026-12-12 to 2026-12-21 the question hook demanded a written record with
+quoted code lines and the nearest rule. 17 of the 31 questions of that time were needless, against 52 of 112 before it
+and 7 of 13 after it, and on 2026-12-19 the session wrote an invented motive to pass it. It is not brought back.
+
+**What is refused now.** The first send of a question is refused with the 5 messages or answers of the user nearest to
+it, the 3 nearest rows of the order list and the user's 5 latest messages. The same question, or one that shares half
+of its terms, goes out when sent again within the hour (`.claude/hooks/user_words.py`; the user's words are read from
+the session files, by the mark Claude Code puts on typed messages, so agents' and system texts are not taken for the
+user's). Nothing is to be filled in. This is not the generic "double-check" step ruled out on 2026-12-12: the hook
+brings the words, and the pass condition is that they were shown.
+
+**Measured by replay,** with only what had been said before each question: the message that settles it is among those
+shown for 12 of the 18. For the address question the nearest message is the user's of 2026-12-06 on DNS-only records
+and the nearest order row is #163. It takes about 2 s and 4,300 characters for three questions.
+
+**Tried and left out.** The rules in force and `docs/state/now.md` were searched the same way for the 27 questions
+already told or findable. Almost none of the lines shown bore on the question, so they are not shown.
+
+**The rule for the source.** CLAUDE.md, which agents read too, now says that "the user decides" in an agent's report
+or a summary is a claim: the setting, the code and the user's own words are opened first, and what they settle is done
+and reported.
+
+**Not held by a check:** a question the user cannot read, and one that rests on something untrue. The words shown can
+only help with the second.
