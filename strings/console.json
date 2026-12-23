@@ -541,7 +541,7 @@
   "staff.wargame.check_name": "check가 출력하는 이름",
   "staff.wargame.judge_note.values_any": "이미지의 /opt/range/reset이 출력한 값 가운데 {count}개 이상이 공격자가 가져간 데이터에 있으면 탈취됨",
   "staff.wargame.judge_note.values_account": "이미지의 /opt/range/reset이 출력한 그 계정의 값이 공격자가 가져간 데이터에 있으면 탈취됨",
-  "staff.wargame.judge_note.values_all": "이미지의 /opt/range/reset이 출력한 값의 {percent}%가 공격자가 가져간 데이터에 있으면 탈취됨",
+  "staff.wargame.judge_note.values_all": "이미지의 /opt/range/reset이 출력한 값의 {percent}% 이상이 공격자가 가져간 데이터에 있으면 탈취됨",
   "staff.wargame.judge_note.check": "이미지의 /opt/range/check가 그 이름을 출력하면 탈취됨",
   "staff.wargame.objective_add": "추가",
   "staff.wargame.benign": "정상 요청",
