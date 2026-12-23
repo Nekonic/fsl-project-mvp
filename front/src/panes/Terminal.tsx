@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { useResource } from "../api/hooks";
 import { forgetElapsed, useElapsedSeconds } from "../elapsed";
 import { errorText, t, type StringKey } from "../strings";
-import { Button, FrameEmpty, Pane } from "../ui";
+import { Button, FrameEmpty, KeptPane, Pane, ToolFrame } from "../ui";
 import { useRoundPhase } from "./phase";
 import type { PaneProps } from "./types";
 
@@ -165,7 +165,7 @@ export function ShellFrame({ src, title }: { src: string; title: string }) {
   }, [src, attempt]);
   return (
     <div class="term-holder">
-      <iframe key={attempt} ref={frame} class="term-frame" src={src} title={title} />
+      <ToolFrame key={attempt} frameRef={frame} class="term-frame" src={src} title={title} />
       {state !== "ready" && (
         <div class="term-connecting" role="status">
           {gaveUp
@@ -209,11 +209,13 @@ export function TerminalDefence({ round }: PaneProps) {
   ));
   return (
     <Pane dark scroll={false} title={t(TITLE[box])} actions={actions}>
-      {DEFENCE_BOXES.map((one) => (
-        <div key={one} class="term-holder" hidden={one !== box}>
-          <TerminalBody round={round} box={one} title={t(TITLE[one])} />
-        </div>
-      ))}
+      <div class="term-holder">
+        {DEFENCE_BOXES.map((one) => (
+          <KeptPane key={one} shown={one === box}>
+            <TerminalBody round={round} box={one} title={t(TITLE[one])} />
+          </KeptPane>
+        ))}
+      </div>
     </Pane>
   );
 }

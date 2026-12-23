@@ -3,7 +3,7 @@ import type { ApiError } from "../api/client";
 import { useResource } from "../api/hooks";
 import { localNow, useSecondsWhile } from "../elapsed";
 import { errorText, t } from "../strings";
-import { FrameEmpty, Pane } from "../ui";
+import { FrameEmpty, Pane, ToolFrame } from "../ui";
 import { useRoundPhase } from "./phase";
 import type { PaneProps } from "./types";
 
@@ -81,7 +81,7 @@ export function Kibana({ round }: PaneProps) {
       {shown
         ? (
           <div class="site-frame-box">
-            <iframe ref={frame} class="frame" src={shown.space_url} title={t("pane.kibana")} />
+            <ToolFrame frameRef={frame} class="frame" src={shown.space_url} title={t("pane.kibana")} />
             {waiting && <div class="frame-empty site-frame-wait" role="status">{waiting}</div>}
           </div>
         )

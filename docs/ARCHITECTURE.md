@@ -400,7 +400,8 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
   src/theme/   tokens.css(색, 글꼴, 크기, 간격, 둥글기, 그림자 값)  components.css(모든 컴포넌트 클래스)
   src/ui/      props만 받아 클래스를 그리는 작은 컴포넌트: Button, Badge, Card, Hero, Table, Field, Notice, Shell(TopNav,
                PageShell), Console(Rail, Pane, PaneHeader, AsideCard), Site, Editor, EditorParts(관리자 편집기 부품), Ops, Tiles, Text, Icon,
-               ConfirmButton(두 번 눌러 확인), InView(조건이 맞으면 화면에 보이게 스크롤), Task
+               ConfirmButton(두 번 눌러 확인), InView(조건이 맞으면 화면에 보이게 스크롤), Task,
+               ToolFrame(Kibana와 터미널 iframe. 가려진 동안에는 키보드 포커스를 가져가지 못함)
                looks.ts     단계 색. classes.ts  cx(클래스 이름 잇기). index.ts에서 모두 내보냄
   src/panes/   2026-11-19 설계 문서 §13의 패널. 각자 api/의 훅으로 데이터를 받고 ui/로 그림. 어느 페이지에 있는지 모름
                Kibana  Terminal(Kali, 방어 쪽은 WAF와 IDS 전환)  Site  Map(+map-symbols/)

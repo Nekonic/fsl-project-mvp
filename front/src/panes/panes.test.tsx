@@ -81,7 +81,7 @@ describe("the defence terminal", () => {
     render(<TerminalDefence round={ROUND} side="defence" />);
     await waitFor(() => expect(document.querySelectorAll("iframe").length).toBe(2));
     const frames = [...document.querySelectorAll("iframe")];
-    const shown = () => frames.filter((frame) => frame.isConnected && !frame.closest("[hidden]")).map((frame) => frame.getAttribute("src"));
+    const shown = () => frames.filter((frame) => frame.isConnected && !frame.closest("[inert]")).map((frame) => frame.getAttribute("src"));
     expect(shown()).toEqual(["about:blank#waf"]);
     fireEvent.click(screen.getByRole("button", { name: t("terminal.switch.ids") }));
     expect(shown()).toEqual(["about:blank#ids"]);
@@ -89,6 +89,22 @@ describe("the defence terminal", () => {
     fireEvent.click(screen.getByRole("button", { name: t("terminal.switch.waf") }));
     expect(shown()).toEqual(["about:blank#waf"]);
     expect(served.calls.filter(({ call }) => call.endsWith("/terminal/"))).toHaveLength(2);
+  });
+
+  it("lets no shell take the keyboard while the other one is shown", async () => {
+    const shell = () => json({ ws_url: "about:blank", ssh: null });
+    serveRound({ answers: { "GET defence/waf/terminal/": shell, "GET defence/ids/terminal/": shell } });
+    render(<TerminalDefence round={ROUND} side="defence" />);
+    await waitFor(() => expect(document.querySelectorAll("iframe").length).toBe(2));
+    const ids = document.querySelectorAll("iframe")[1]!;
+    const page = ids.contentDocument!;
+    Object.defineProperty(page.defaultView, "frameElement", { value: ids });
+    const keys = page.body.appendChild(page.createElement("textarea"));
+    keys.focus();
+    expect(page.activeElement).toBe(page.body);
+    fireEvent.click(screen.getByRole("button", { name: t("terminal.switch.ids") }));
+    keys.focus();
+    expect(page.activeElement).toBe(keys);
   });
 
   it("opens no shell before the round runs and says the shells are closed once it has ended", async () => {

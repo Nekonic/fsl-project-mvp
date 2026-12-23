@@ -16,6 +16,7 @@ export {
   RoundBar, Rail, ConsoleLayout, KeptPane, Pane, PaneHeader, PaneSection, AsideCard, FrameEmpty,
   type RailItem, type RailGroup, type RoundFact, type SideMark,
 } from "./Console";
+export { ToolFrame } from "./ToolFrame";
 export { SiteSplit, SideList, SiteBar, SiteAddress, SiteFrame, PaneColumn } from "./Site";
 export { CodeEditor, type CodeEditorProps } from "./Editor";
 export { OpRow, ServerStates, IdentityCell, RowActions, FormErrorLines, MapFrame, type ServerState, type MapFrameProps } from "./Ops";
