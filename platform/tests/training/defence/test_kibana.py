@@ -207,3 +207,10 @@ def test_a_defender_is_handed_its_discover_page_once_kibana_can_make_it(
     assert as_defender.get(url(w1_round, "kibana/")).json() == {
         "space_url": f"{OWN}app/discover#/view/events-soc-logs-1"}
     assert any(f"{OWN}api/saved_objects/_import" in made for made in asked)
+
+
+def test_an_ended_round_s_discover_page_opens_with_its_refresh_paused(as_defender, w1_round, ended, monkeypatch):
+    monkeypatch.setattr(kibana, "session_view_ready", lambda *given, **named: True)
+
+    assert as_defender.get(url(w1_round, "kibana/")).json() == {
+        "space_url": f"{OWN}app/discover#/view/events-soc-logs-1?_g=(refreshInterval:(pause:!t,value:10000))"}

@@ -15,7 +15,7 @@ from training.models import Round
 
 DEFENCE = "defence"
 WAF_ROLE = "waf"
-DISCOVER = "{base}/s/{space}/app/discover#/view/{search}"
+DISCOVER = "{base}/s/{space}/app/discover#/view/{search}{refresh}"
 OK, FORBIDDEN, BAD_GATEWAY = 200, 403, 502
 JSON = "application/json"
 
@@ -66,7 +66,9 @@ def kibana_space(found: Round) -> dict:
     if not prepare_kibana(found, again=False):
         raise errors.Unavailable(code="kibana_unavailable")
     space = kibana.session_view_id(index_of(found, cfg))
-    return {"space_url": DISCOVER.format(base=kibana.BASE_PATH, space=space, search=kibana.session_search_id(space))}
+    refresh = kibana.REFRESH_PAUSED if found.phase == Phase.ENDED.value else ""
+    return {"space_url": DISCOVER.format(base=kibana.BASE_PATH, space=space, search=kibana.session_search_id(space),
+                                         refresh=refresh)}
 
 
 def kibana_spaces(user) -> dict[str, str] | None:

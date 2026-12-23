@@ -23,6 +23,7 @@ SINGLE_LINE_ROWS = 0
 SINGLE_LINE_HEADERS = 1
 DISCOVER_VIEW = "/app/discover#/view/{search}"
 REFRESH_EVERY_MS = 10_000
+REFRESH_PAUSED = f"?_g=(refreshInterval:(pause:!t,value:{REFRESH_EVERY_MS}))"
 SPACE_SETTINGS = {
     "metaFields": ["_source"], "dateFormat:tz": "Asia/Seoul",
     "enableESQL": False, "defaultColumns": list(SESSION_COLUMNS), "bfetch:disable": True,
