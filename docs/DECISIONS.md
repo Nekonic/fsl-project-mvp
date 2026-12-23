@@ -22041,3 +22041,20 @@ The user's corrections of 2026-12-23 evening, each traced to what caused it.
   before the commit leaves nothing, and the pre-push hook runs the same tests again: 172 to 198 seconds of tests and 5
   minutes in all on 2026-12-24. Recording the tree of an uncommitted run was not done:
   `test_a_tree_is_recorded_only_when_it_passed_whole_against_origin_dev` holds that an untracked file records nothing.
+
+## 2026-12-24 — The prompt files after the audit (user-orders #278)
+
+The user asked for an audit of the prompt files a session loads, read the findings and said "어 적용해".
+
+- **Instructions the repository had outgrown** are gone from `orchestrate` and `korean-slop`: the session of the first
+  design, the wargame name 기업 사이트, the replaced `korean-ui-wording` skill, a source mark nothing defined, a model
+  version pinned beside a rule, and incident dates where the rule alone tells what to do.
+- **A reply's ending** (`korean-slop`): the table of endings gave "테스트: 31개 통과" as a good line, and the reply rules
+  below it and the output style forbid that form. The example is out, and a short ending stays only in a table cell.
+- **Empty tables** (`.unslop-ui/taste.md`): the installed `unslop-ui` skill keeps one or two sentences on an empty screen.
+  The user on 2026-12-03: "필요없는데 그냥 글씨를 쳐 넣는다니까". The taste file is the skill's own place for a project's
+  rule, and it bans the sentence.
+- **Kept**: "roughly half of test-passing agent PRs still fail human review" in `orchestrate`. The audit called it
+  uncited; its source, METR, is in the entry on the two review gates.
+- **Removed**: the `superpowers` plugin from the user's account ("superpowers 스킬 없으면 제거하고"). It was installed and
+  disabled; the patterns this repo took from it are in its own skills.

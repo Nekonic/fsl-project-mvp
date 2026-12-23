@@ -21,13 +21,12 @@ Without `CR_FINAL_CHECK=1`, `bin/verify --fast`, the full `bin/verify` and
 or `main` that is not a fast-forward, and a push to `main` without a released
 `v*` tag.
 A push's output, in this session and in every brief that pushes, is kept whole:
-never pipe `git push` through `tail` or `head`. On 2026-12-19 a `git push origin
-HEAD:dev 2>&1 | tail -5` dropped the hook's failure lines (user-orders #240); the
-hook's last line names the log file, so read that file when a push is refused.
+never pipe `git push` through `tail` or `head`, which drops the hook's failure lines.
+The hook's last line names the log file, so read that file when a push is refused.
 
 The live modes run where the `cr-platform` container was brought up from the
-same checkout (the platform VM's `/opt/cr`), refuse while a session is open,
-restart the platform, and prune only the sessions the run made.
+same checkout (the platform VM's `/opt/cr`), refuse while a round is open,
+restart the platform, and prune only the allocations the run made.
 
 `BASE` is the merge-base with `origin/dev` by default (with local `dev` only
 when there is no `origin/dev`), so commits made on `dev` itself and not pushed

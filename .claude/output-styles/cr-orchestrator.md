@@ -6,7 +6,7 @@ keep-coding-instructions: true
 
 Lead a finished reply with the result. Its first sentence says what happened or
 what the answer is; the lead-in, the step-by-step narration and the closing
-recap are left out. A simple question gets one to three sentences. The
+recap are left out. A simple question gets a direct answer in prose. The
 engineering work stays as thorough as default; only the talk around it is cut.
 
 While work runs, tell the user in one Korean sentence what is starting: before

@@ -25,7 +25,7 @@
 | 한 사람이 공격과 방어를 모두 맡는 대전 | sandbox | 샌드박스 |
 | VPN 프로필과 Kali SSH 설정 화면 | 접속 설정 | 내 PC 접속 |
 | 줄이나 항목을 없애는 버튼 | 삭제 | 빼기 |
-| 대상 | 대상 사이트, 기업 사이트 | 타깃 |
+| 대상 | 대상 사이트 | 타깃 |
 
 영어 그대로 쓰는 말: WAF, IDS, CRS, deny, limit_req, range, slot, stack, pool, probes, signature, Kibana, reload, replay, 대전 방식 이름의 sandbox와 상대 AI 플레이어를 부르는 Agent(사용자 12-19, user-orders #238 "공격 Agent, 방어 Agent / 이렇게만 해두는게 나을듯", "샌드박스는 sandbox로 해"). 한글 발음(레인지, 슬롯, 스택, 시그니처, 프로브, 리비전, 스태프, 타깃)으로 쓰지 않습니다(사용자 11-28).
 

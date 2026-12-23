@@ -1,6 +1,6 @@
 ---
 name: korean-slop
-description: Load before writing, changing or judging any Korean a person reads in this repo — product screens (strings/console.json, strings/server.json, front/), problem and wargame texts (staff API rows), bot prompts that produce learner-visible text, long reports to the user and replies that explain a decision, docs, artifact pages and Drive files, and review briefs that judge wording. Holds the slop the user caught (with dates), the words the product uses, the Korean AI-tell patterns of humanize-korean and the Wikipedia "Signs of AI writing" patterns of humanizer that fit short technical Korean, and one checklist. Replaces korean-ui-wording.
+description: Load before writing, changing or judging any Korean a person reads in this repo — product screens (strings/console.json, strings/server.json, front/), problem and wargame texts (staff API rows), bot prompts that produce learner-visible text, long reports to the user and replies that explain a decision, docs, artifact pages and Drive files, and review briefs that judge wording. Holds the slop the user caught (with dates), the words the product uses, the Korean AI-tell patterns of humanize-korean and the Wikipedia "Signs of AI writing" patterns of humanizer that fit short technical Korean, and one checklist.
 ---
 
 # 한국어 슬롭 빼기
@@ -27,16 +27,16 @@ description: Load before writing, changing or judging any Korean a person reads 
 | 현업이 쓰는 동사와 명사 | 빼기 → 삭제, 지운 것 → 삭제, 보내는 것 → 종류 | 사용자 12-19, 12-05 |
 | "~것", "~곳" 이름표 금지(머리글, 칸 이름, 소제목, 목록의 항목 이름). 현업이 부르는 명사를 씀 | [쓸 수 있는 것], 바꾼 것, 본 것 → 머리글 없이 문장으로, 또는 도구, 변경, 확인; 지킬 곳 → 플래그 경로, 고칠 곳 → 수정할 파일 | 사용자 12-24, 12-19, 12-15, 12-05 |
 | 이름을 소리 내어 읽고 뜻이 뒤집히지 않는지 봄 | 내 PC 접속(내 PC로 들어오는 것처럼 읽힘, 실제는 내 PC에서 Kali로 접속하는 설정) → 접속 설정 | 사용자 12-19 |
-| 같은 대상은 이름 하나 | 한 글 안에 정상 고객, 정상 사용자, 고객 → 정상 고객 하나 | ui 12-02, WP 11 |
+| 같은 대상은 이름 하나 | 한 글 안에 정상 고객, 정상 사용자, 고객 → 정상 고객 하나 | 사용자 12-02, WP 11 |
 | 영어 용어는 영어로, 한글 발음 표기 금지 | 레인지, 시그니처, 프로브 → range, signature, probes | 사용자 11-28 |
 | 사용자가 뜻을 물은 말은 쓰지 않고 뜻을 씀 | 녹화 → 기록해 둔 정상 요청, 사람 대 사람 → 1:1 | DECISIONS 11-28 5번, `references/words.md` |
 | 개수는 숫자로. 한글 수사(한, 두, 세, 다섯, 열두)에 개, 가지, 곳, 대, 명, 건을 붙이지 않음 | 플러그인은 세 개를 씁니다 → 플러그인은 3개를 씁니다 | 사용자 12-19 |
 | 목록 앞 문장은 개수를 알리지 않고 "다음과 같습니다"로 엶 | 플러그인은 세 개를 씁니다.(아래에 목록) → 사용하는 플러그인은 다음과 같습니다. | 사용자 12-19, HK D-3 |
-| 가운뎃점 줄임말 금지 | 탐지·차단하되, 정리·원복, 조회·검색·정렬·댓글 요청 → 풀어 씀 | ui, 블로그 |
+| 가운뎃점 줄임말 금지 | 탐지·차단하되, 정리·원복, 조회·검색·정렬·댓글 요청 → 풀어 씀 | 블로그 |
 | 문어나 번역투 연결 금지(-하되, ~에 있어, ~으로의, 밀집한 ~를 통해) | 탐지하고 차단하되 정상 사용자는 막지 마세요 → 공격은 막고 정상 고객 요청은 통과시키세요 | 사용자 12-19, HK A-2, A-3, A-19 |
 | 무생물 주어, 이중 피동, ~에 의해 금지 | Heat stack 하나가 플랫폼 VM을 만듭니다 → `bin/cloud up`이 Heat stack으로 플랫폼 VM을 만듭니다; 미뤄져 있습니다 → 운영사가 미뤄 왔습니다 | 사용자 11-15, HK A-8, A-9, A-15 |
 | 조사 빠진 명사 나열 금지 | range 대여 기록 저장 처리 → range를 빌려준 기록을 저장함 | HK A-13 |
-| 괄호 풀이 금지 | 방어하는 쪽(블루팀), 막음(refused), 2점 (대응 없음) → 둘 중 하나만, 뜻이 필요하면 문장 안에서 | ui, 블로그, HK B-1, J-4 |
+| 괄호 풀이 금지 | 방어하는 쪽(블루팀), 막음(refused), 2점 (대응 없음) → 둘 중 하나만, 뜻이 필요하면 문장 안에서 | 블로그, HK B-1, J-4 |
 | 묻지 않은 해명이나 장점 금지 | 판정이 아닙니다, Django 없이 돌아갑니다, 한 번에, 간단히, 알아서 → 삭제 | 사용자 11-20, WP 4 |
 | 상식 금지문 금지 | 비밀번호는 출력하지 않았습니다 → 삭제 | 사용자 12-05 |
 | 대구와 대조 공식, 짧은 정의문 연쇄 금지 | A는 ~하고, B는 ~한다를 잇기; X는 Y입니다. Z가 아닙니다.; A가 아니라 B → 하나씩 사실로 | 블로그, HK C-8, WP 9 |
@@ -51,11 +51,11 @@ description: Load before writing, changing or judging any Korean a person reads 
 | 자리 | 끝맺음 |
 | - | - |
 | 제품 화면과 문서의 짧은 항목: 표 칸, 목록, 이유 줄, 상태 줄 | 개조식 ~함, ~음, ~됨, 또는 명사 |
-| 답장의 표 칸(숫자, 이름, O/X)과 끝난 결과 목록 | 명사나 숫자: "테스트: 31개 통과", "배포: 플랫폼 VM 반영" |
+| 답장의 표 칸 | 숫자, 이름, O/X |
 | 풀어 쓴 글: 안내, 오류 설명, 답장에서 설명하거나 묻는 글 전부 | 합니다체 -습니다, -세요, 완결된 문장 |
 | 어디서나 | 평서 "-다"(했다, 이다) 쓰지 않음. 한 표, 한 목록, 한 문단 안에서 섞지 않음 |
 
-개조식은 제품 화면의 칸을 위한 끝맺음입니다. 답장에서 설명에 쓰면 주어가 빠진 "항목 이름: 끊은 말" 줄이 이어져, 영어 메모를 낱말마다 옮긴 글처럼 읽힙니다 [사용자 12-19 "한국어도 아니고 이해되는말도 아니고"]. 답장에서 개조식은 숫자, 이름, O/X를 담는 표 칸과 끝난 결과 목록에만 씁니다.
+개조식은 제품 화면의 칸을 위한 끝맺음입니다. 답장에서 설명에 쓰면 주어가 빠진 "항목 이름: 끊은 말" 줄이 이어져, 영어 메모를 낱말마다 옮긴 글처럼 읽힙니다 [사용자 12-19 "한국어도 아니고 이해되는말도 아니고"]. 답장에서 개조식은 숫자, 이름, O/X를 담는 표 칸에만 씁니다.
 
 ## 2. 제품 화면 (`strings/`, `front/`)
 
@@ -98,7 +98,7 @@ description: Load before writing, changing or judging any Korean a person reads 
 - 문제는 제목으로 부릅니다. 데이터베이스 번호("16, 17, 19, 20번 문제", "문제 #43")는 사용자가 모르는 번호입니다 [사용자 12-19 "저거 ID로 내부에서만 쓰는거 맞지?"]. 질문 창에 쓰면 훅 `before-question.py`가 돌려보냅니다.
 - 사용자가 정한 것을 말할 때는 그날 기록의 사용자 말을 따옴표로 옮깁니다. 에이전트가 "승인된 설계"라고 적어 온 것을 그대로 쓰지 않습니다 [사용자 12-19 "내가 학습자가 고를 수 있도록 하라고 했는데?"].
 - 고르는 데 필요 없는 개발 쪽 사정은 뺍니다: "아직 코드는 없음", 어느 에이전트가 무엇을 조사했는지.
-- 결과 먼저. 끝난 일의 보고는 5줄 안팎이고, 설명과 질문은 필요한 문장을 다 씁니다. 요청 되풀이와 끝의 요약 금지. 앞으로 할 일 예고("살펴보겠습니다")는 끝난 일의 보고에 쓰지 않습니다. 일을 시작하거나 크게 바뀔 때는 무엇을 하는지 한 문장으로 알립니다 [출력 스타일, WP 28].
+- 결과 먼저. 끝난 일의 보고는 결과와 그 이유만 쓰고, 설명과 질문은 필요한 문장을 다 씁니다. 요청 되풀이와 끝의 요약 금지. 앞으로 할 일 예고("살펴보겠습니다")는 끝난 일의 보고에 쓰지 않습니다. 일을 시작하거나 크게 바뀔 때는 무엇을 하는지 한 문장으로 알립니다 [출력 스타일, WP 28].
 - 챗봇 말버릇 금지: "좋은 질문입니다", "도움이 되었으면 합니다", "필요하면 말씀해 주세요" [WP 20, 22].
 - 하지 않은 작업, 제외한 항목 목록 금지. 사용자가 손대야 할 때만 씀. 게이트 2 검토의 손대지 않은 범위는 씀 [사용자 11-18].
 - 내부 이름(seam, slot, allocation)은 무엇인지 풀어 쓰거나 뺌. 문서에서는 그대로 씀(DECISIONS 2026-12-06).

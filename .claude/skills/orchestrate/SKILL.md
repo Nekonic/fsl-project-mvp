@@ -52,16 +52,15 @@ session, and you do not make the user say "continue".
    deployment before it is pushed; `--changed` lists the acceptance modules the
    change needs, and `--changed --live` runs only those. Acceptance is not the only live path: list
    every path the change can affect — `bin/cloud up --replace` (backup, new VM,
-   store restore), `bin/cloud down`/`up`, a session's stack reset — and run each one end to
+   store restore), `bin/cloud down`/`up`, a range built on a press and returned — and run each one end to
    end, untouched, before the push to `main`'s candidate — during the review
    loop a push to `dev` needs no replace and a deploy is `--refresh`
    (DECISIONS 2026-12-02); a step finished by hand does not count, and
    a path a doc marks "not checked live" blocks the push until it has run.
    Show the command and its output, not a claim that it passed. If it is red, fix it and say what you learned
    — a reported failure beats a half-finished success.
-   Why the order matters: on 2026-11-18 and 2026-11-27 full runs after every
-   small fix took the day (the user: "제일 느린걸 왜 계속 조그마한 일에도
-   하는거냐"); the paths a change cannot affect need no run.
+   Why the order matters: the paths a change cannot affect need no run (the user:
+   "제일 느린걸 왜 계속 조그마한 일에도 하는거냐").
 
 6. **Push, tag, and gate 2.** Push a verified state to `dev` as a
    fast-forward, and working branches whenever useful, without asking; tag a
@@ -124,12 +123,10 @@ two facts are what make a green run mean something. Protect them:
 - A green `bin/verify` is necessary, not sufficient: roughly half of
   test-passing agent PRs still fail human review on quality or breakage. The
   gate-2 review is where that is caught.
-- Opus-class models verify their own work without being told, so do not litter
-  the run with "double-check" steps (Prompting Claude Opus 5, "Task scope and
-  over-verification": "remove them: instructions like these cause
-  over-verification"; no hook says it either, `DECISIONS.md` 2026-12-12). Spend a separate reviewer where it earns
-  its cost: a fresh-context agent reading the diff against the plan before
-  gate 2, on anything beyond a trivial change.
+- The model verifies its own work without being told, so do not litter the run
+  with "double-check" steps (`DECISIONS.md` 2026-12-12). Spend a separate
+  reviewer where it earns its cost: a fresh-context agent reading the diff
+  against the plan before gate 2, on anything beyond a trivial change.
 - The live review round is an answer-blind walk: agents that do not know the
   answers take each course as a learner on the deployed range. Run one agent
   per course, each in its own session, side by side. An interim round re-checks
@@ -141,8 +138,7 @@ two facts are what make a green run mean something. Protect them:
   passing and a failing result, write a problem, reset a password, run the
   range page's operations. Walk it whenever a change touches
   `front/src/panes/staff` or `front/src/pages/staff`. Why: the learner courses
-  never opened 워게임 관리, so its check panel shipped on 12-10 and no reviewer
-  read it until the user did (user-orders #221). The rendered guard
+  never open 워게임 관리, so nothing else in the round reads it. The rendered guard
   `front/src/staffScreens.test.tsx` catches repeated labels, English runs,
   engine codes and extra primary buttons; how a screen reads to a person still
   needs the walk.
@@ -201,7 +197,8 @@ lines of plain language, then the evidence.
   it goes stale the moment the push lands, and `git log` holds it.
 - `docs/DECISIONS.md` — "Current rules" at the top, one line per rule in
   force, changed with the entry that replaces it; below it append-only, every
-  ruling and every rejected approach, with the reason. Read it before proposing; add to it when something is
+  ruling and every rejected approach, with the reason. Before proposing, read the current rules and
+  search the entries, as step 1 says; add to it when something is
   settled, so the same ground is not re-argued next time.
 - `reference.md` (beside this file) — the verify modes and the substrate
   seams, pulled out of the hot path.
