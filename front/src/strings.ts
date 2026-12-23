@@ -82,7 +82,9 @@ export function errorLine(error: ShownError): string {
   const choices = choicesOf(error);
   const told = refusalWords(error);
   const said = choices.length ? `${told} ${t("error.choices", { choices: choices.join(", ") })}` : told;
-  return error.line ? t("error.at_line", { line: error.line, message: said }) : said;
+  if (!error.line) return said;
+  if (!error.path.startsWith("/")) return t("error.at_line", { line: error.line, message: said });
+  return t("error.at_file_line", { file: error.path.slice(error.path.lastIndexOf("/") + 1), line: error.line, message: said });
 }
 
 function toolWords(error: ShownError): string {

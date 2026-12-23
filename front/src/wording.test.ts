@@ -84,7 +84,7 @@ describe("how a line is written", () => {
 
   it("is a short item in a cell and a full 합니다체 sentence in a lead, a notice or an error", () => {
     const short = (key: string) => key.startsWith("ended_by.") || ["loot.blank_rows", "loot.wrong_rows", "loot.wrong_count", "lobby.mistake_rule", "lobby.starting_elapsed"].includes(key);
-    const prose = (key: string) => /(^error\.|\.lead$|\.lead\.|\.notice$|_notice$|password_rule$)/.test(key) && key !== "error.at_line";
+    const prose = (key: string) => /(^error\.|\.lead$|\.lead\.|\.notice$|_notice$|password_rule$)/.test(key) && !["error.at_line", "error.at_file_line"].includes(key);
     expect([STRINGS.filter(([key]) => short(key)).length > 5, STRINGS.filter(([key]) => prose(key)).length > 50]).toEqual([true, true]);
     expect(keysWhere((text, key) => short(key) && sentencesOf(text).some((sentence) => POLITE.test(sentence)))).toEqual([]);
     expect(keysWhere((text, key) => prose(key) && sentencesOf(text).some((sentence) => !POLITE.test(sentence) && !/요[.?]?$|[…?!]$/.test(sentence)))).toEqual([]);

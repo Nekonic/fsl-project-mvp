@@ -203,7 +203,7 @@ describe("a round on the range page", () => {
 
   it("waits again after a refused start, under each line the tool refused, until it is discarded, which says why when it is refused too", async () => {
     const before = round({ round: 80, phase: "ended" });
-    const refused = [11, 14].map((line) => ({ path: "text", code: "suricata_syntax", line, params: { message: `detect-parse: line ${line}`, sensor: "cr-ids" } }));
+    const refused = [11, 14].map((line) => ({ path: "/var/lib/suricata/rules/local.rules", code: "suricata_syntax", line, params: { message: `detect-parse: line ${line}`, sensor: "cr-ids" } }));
     const answered = later<Response>();
     const discards = [refusal(409, "round_started")];
     const { shown } = openRange({
@@ -227,7 +227,7 @@ describe("a round on the range page", () => {
     answered.settle(json({ errors: refused }, 422));
     await screen.findByRole("button", { name: t("lobby.start") });
     expect(screen.getByText(t("phase.created"))).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toBe(refused.map((one) => t("error.at_line", { line: one.line, message: t("error.suricata_syntax") }) + one.params.message).join(""));
+    expect(screen.getByRole("alert").textContent).toBe(refused.map((one) => t("error.at_file_line", { file: "local.rules", line: one.line, message: t("error.suricata_syntax") }) + one.params.message).join(""));
     const discard = async () => {
       await press(t("lobby.discard"));
       await press(t("lobby.discard_confirm"));
