@@ -83,11 +83,12 @@ function Profile() {
           : <Button tone="primary" small busy={issue.busy} onClick={() => void reissue()}>{t("access.vpn.issue")}</Button>}
         {held && <ConfirmButton small busy={revoke.busy} confirm={t("access.vpn.revoke_confirm")} onConfirm={() => void drop()}>{t("access.vpn.revoke")}</ConfirmButton>}
       </>} />
-      {(held || issue.error || revoke.error || (shown.error && !missing) || shown.loading) && <Stack>
+      <Stack>
+        {missing && !issued && <Text>{t("access.vpn.when")}</Text>}
         {held && !issued && <Text small>{t("access.vpn.replace_warning")}</Text>}
         {issue.error && <ErrorNotice error={issue.error} />}
         {revoke.error && <ErrorNotice error={revoke.error} />}
-        {shown.error && !missing && <ErrorNotice error={shown.error} />}
+        {shown.error && <ErrorNotice error={shown.error} />}
         {shown.loading && !held && <Loading>{t("common.loading")}</Loading>}
         {issued && <>
           <Notice tone="warn">{t("access.vpn.once")}</Notice>
@@ -109,7 +110,7 @@ function Profile() {
           <Text>{t("access.vpn.targets")}</Text>
           <KeyValue items={held.targets.map((target) => [wargameName(target.wargame), <Text mono>{target.url}</Text>])} />
         </>}
-      </Stack>}
+      </Stack>
     </Card>
   );
 }

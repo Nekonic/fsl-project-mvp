@@ -175,9 +175,10 @@ describe("the VPN profile", () => {
     open(Access);
     await vi.waitFor(() => expect(document.querySelector(".loading")).toBeNull());
     expect(screen.queryByText(t("access.vpn.revoke"))).toBeNull();
-    expect(screen.getByText(t("access.vpn.title")).closest(".card")?.children).toHaveLength(1);
+    expect(screen.getByText(t("access.vpn.when"))).toBeTruthy();
     fireEvent.click(screen.getByText(t("access.vpn.issue")));
     fireEvent.click(await screen.findByText(t("access.vpn.download")));
+    expect(screen.queryByText(t("access.vpn.when"))).toBeNull();
     expect(screen.getByText(t("access.vpn.once"))).toBeTruthy();
     expect(saved.map((file) => file.name)).toEqual(["cr-kimab-long-n.conf"]);
     expect(await saved[0]!.text).toBe(ISSUED);

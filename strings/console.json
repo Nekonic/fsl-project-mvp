@@ -442,6 +442,7 @@
   "error.vpn_ports_full": "VPN 포트가 모두 배정되어 새 프로필을 발급할 수 없습니다. 관리자에게 문의하세요.",
   "nav.access": "접속 설정",
   "access.vpn.title": "WireGuard VPN 프로필",
+  "access.vpn.when": "내 PC의 도구로 공격하려면 라운드를 시작하기 전에 발급받으세요.",
   "access.vpn.issue": "프로필 발급",
   "access.vpn.reissue": "재발급",
   "access.vpn.revoke": "폐기",
