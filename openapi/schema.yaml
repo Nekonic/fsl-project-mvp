@@ -6424,8 +6424,11 @@ components:
       - not_a_choice
       - not_a_key
       - not_a_list
+      - not_a_path
+      - not_a_pattern
       - not_a_player
       - not_a_positive_integer
+      - not_a_share
       - not_a_text
       - not_a_text_list
       - not_acceptable

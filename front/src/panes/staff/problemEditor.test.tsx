@@ -115,7 +115,7 @@ describe("a save of a problem", () => {
     press(root, t("staff.round.mission_add"));
     type(field(rows()[1]!, t("staff.round.mission_name")), "Scan");
     fireEvent.change(field(rows()[1]!, t("staff.round.mission_kind")), { target: { value: "command" } });
-    type(field(rows()[1]!, t("staff.round.mission_value")), "nmap");
+    type(field(rows()[1]!, t("staff.round.mission_value.command")), "nmap");
     press(root, t("staff.round.mission_add"));
     fireEvent.change(field(rows()[2]!, t("staff.round.mission_kind")), { target: { value: "loot" } });
     press(rows()[0]!, t("staff.remove"));

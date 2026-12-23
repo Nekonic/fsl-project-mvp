@@ -82,6 +82,17 @@ function panel(root: Element, tab: string): Element {
   return root.querySelector(`.tab-panel[aria-label="${tFor("staff.wargame.tab", tab)}"]`)!;
 }
 
+describe("the boxes of the wargame editor", () => {
+  it("each stand under a label of their own that is seen, and an objective says what its judge compares", async () => {
+    const { root } = await opened();
+    const unlabelled = [...root.querySelectorAll(".tab-panel :is(input, select, textarea)")].filter((box) =>
+      !box.closest("label.field")?.querySelector(".field-label")?.textContent && !box.closest("label.check")?.textContent
+      && !(box.matches(".editor-text") && box.closest(".editor-group")?.querySelector(":scope > .label")?.textContent));
+    expect(unlabelled.map((box) => box.outerHTML)).toEqual([]);
+    expect(panel(root, "objectives").textContent).toContain(t("staff.wargame.judge_note.values_all", { percent: 100 }));
+  });
+});
+
 describe("a save of a wargame", () => {
   it("sends every tab as it stands with the revision that was read, and the next save with the revision that one made", async () => {
     const { root, name, save } = await opened();
@@ -117,18 +128,19 @@ describe("a save of a wargame", () => {
     expect(document.attack_requests.map((entry) => entry.objectives)).toEqual([[], ["all"]]);
   });
 
-  it("sends 0.5 typed key by key as an objective's share, which a change of the judge empties and nothing else", async () => {
+  it("sends 57.5% typed key by key as an objective's share of 0.575, and a change of the judge starts the new one at its least and changes nothing else", async () => {
     const { root, save } = await opened();
     const line = panel(root, "objectives").querySelectorAll(".line-grid")[1]!;
     const share = field(line, t("staff.wargame.coverage"));
-    for (const text of ["", "0", "0.", "0.5"]) {
+    expect(share.value).toBe("100");
+    for (const text of ["", "5", "57.", "57.5"]) {
       type(share, text);
       expect(share.value).toBe(text);
     }
-    expect((await save()).document.objectives[1]).toEqual({ ...DOCUMENT.objectives[1], coverage: 0.5 });
+    expect((await save()).document.objectives[1]).toEqual({ ...DOCUMENT.objectives[1], coverage: 0.575 });
     type(share, "x");
     choose(field(line, t("staff.wargame.judge")), "values_any");
-    expect(field(line, t("staff.wargame.min_matched")).value).toBe("");
+    expect(field(line, t("staff.wargame.min_matched")).value).toBe("1");
     expect(field(line, t("staff.wargame.objective_name")).value).toBe(DOCUMENT.objectives[1]!.name);
   });
 

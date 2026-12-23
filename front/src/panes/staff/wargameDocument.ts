@@ -124,13 +124,22 @@ export function entryNames(document: WargameDocument): string[] {
   return [...document.benign_requests, ...document.attack_requests].map((entry) => entry.name);
 }
 
-export function blankObjective(objectives: Objective[]): Objective {
-  return { key: freshName(objectives.map((one) => one.key), "objective"), name: "", judge: "values_any" };
+const FIRST_PARAMETER = { values_any: { min_matched: 1 }, values_account: { account: "" }, values_all: { coverage: 1 }, check: { check: "" } } as const;
+
+export function judgedAs({ key, name }: Pick<Objective, "key" | "name">, judge: Judge): Objective {
+  return { key, name, judge, ...FIRST_PARAMETER[judge] };
 }
 
-export function judgedAs(objective: Objective, judge: Judge): Objective {
-  const { key, name } = objective;
-  return judge === "values_account" ? { key, name, judge, account: "" } : judge === "check" ? { key, name, judge, check: "" } : { key, name, judge };
+export function blankObjective(objectives: Objective[]): Objective {
+  return judgedAs({ key: freshName(objectives.map((one) => one.key), "objective"), name: "" }, "values_any");
+}
+
+export function percentOf(share: number): number {
+  return Math.round(share * 10_000) / 100;
+}
+
+export function shareOf(percent: number): number {
+  return Math.round(percent * 100) / 10_000;
 }
 
 export function blankEntry(document: WargameDocument, kind: TriedKind): RequestEntry {

@@ -10,14 +10,14 @@ import { askToLeave, useLeaveGuard, usePlace } from "../../router";
 import { errorLine, errorText, t, tFor, type ShownError, type StringKey } from "../../strings";
 import {
   Badge, Button, CodeEditor, EditorCard, EditorGroup, EditorHead, EditorStrip, ErrorList, ErrorNotice, Field, FieldNote,
-  Fields, FormGrid, Input, Loading, Select, Stack, TabPanel, Tabs, Text, TextArea, type Option,
+  Fields, FormGrid, Input, Loading, Select, Stack, TabPanel, Tabs, Text, TextArea, WithUnit, type Option,
 } from "../../ui";
 import { CheckPanel } from "./CheckPanel";
 import { downloadJson, textUnder } from "./document";
 import { MissionsEditor } from "./MissionsEditor";
 import { RequestList } from "./WargameRequests";
 import {
-  blankObjective, blankWargame, builtWargame, JUDGE_PARAMETER, JUDGES, judgedAs, nextWargameId, siteDomain,
+  blankObjective, blankWargame, builtWargame, JUDGE_PARAMETER, JUDGES, judgedAs, nextWargameId, percentOf, shareOf, siteDomain,
   SITE_PORTS, wargameDraftOf, wargameFieldName, wargameFieldTab, type Judge, type Objective, type TryRange, type WargameDocument, type WargameDraft,
 } from "./wargameDocument";
 import { NEW, WARGAME_TABS, wargamePlace, type WargameTab } from "./wargamePlace";
@@ -246,11 +246,11 @@ export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, on
           </TabPanel>
 
           <TabPanel shown={tab === "ids"} label={tabLabel("ids")}>
-            <Stack gap="sm">
+            <EditorGroup label={t("staff.wargame.ids_rules")}>
               <CodeEditor minLines={12} value={doc.ids_rules} label={t("staff.wargame.ids_rules")} bad={bad("document.ids_rules")}
                 onValue={(ids_rules) => changeDocument({ ids_rules })} />
               <FieldNote>{textUnder(errors, "document.ids_rules")}</FieldNote>
-            </Stack>
+            </EditorGroup>
           </TabPanel>
 
           <TabPanel shown={tab === "missions"} label={tabLabel("missions")}>
@@ -276,7 +276,7 @@ const JUDGE_OPTIONS: Option[] = JUDGES.map((judge) => ({ value: judge, label: tF
 function ObjectivesEditor({ objectives, errors, onObjectives }: { objectives: Objective[]; errors: ShownError[]; onObjectives: (objectives: Objective[]) => void }) {
   const set = (index: number, objective: Objective) => onObjectives(objectives.map((one, which) => (which === index ? objective : one)));
   return (
-    <Stack gap="sm">
+    <Stack>
       {objectives.map((objective, index) => {
         const at = `document.objectives[${index}]`;
         const parameter = JUDGE_PARAMETER[objective.judge];
@@ -284,16 +284,19 @@ function ObjectivesEditor({ objectives, errors, onObjectives }: { objectives: Ob
         return (
           <Stack key={objective.key} gap="sm">
             <div class="line-grid">
-              <Input value={objective.name} aria-label={t("staff.wargame.objective_name")} placeholder={t("staff.wargame.objective_name")}
-                bad={Boolean(textUnder(errors, `${at}.name`))} onValue={(name) => set(index, { ...objective, name })} />
-              <Select value={objective.judge} options={JUDGE_OPTIONS} label={t("staff.wargame.judge")}
-                onValue={(judge) => set(index, judgedAs(objective, judge as Judge))} />
+              <Field label={t("staff.wargame.objective_name")}>
+                <Input value={objective.name} bad={Boolean(textUnder(errors, `${at}.name`))} onValue={(name) => set(index, { ...objective, name })} />
+              </Field>
+              <Field label={t("staff.wargame.judge")}>
+                <Select value={objective.judge} options={JUDGE_OPTIONS} onValue={(judge) => set(index, judgedAs(objective, judge as Judge))} />
+              </Field>
               <Field label={t(PARAMETER_LABEL[parameter])}>
                 <ParameterInput key={parameter} objective={objective} value={value} bad={Boolean(textUnder(errors, `${at}.${parameter}`))}
                   onObjective={(changed) => set(index, changed)} />
               </Field>
               <Button small onClick={() => onObjectives(objectives.filter((_, which) => which !== index))}>{t("staff.remove")}</Button>
             </div>
+            <Text small>{tFor("staff.wargame.judge_note", objective.judge, { count: objective.min_matched ?? 1, percent: percentOf(objective.coverage ?? 1) })}</Text>
             <FieldNote>{textUnder(errors, at)}</FieldNote>
           </Stack>
         );
@@ -320,22 +323,28 @@ function numberOf(text: string): number | undefined {
 
 function ParameterInput({ objective, value, bad, onObjective }: { objective: Objective; value: unknown; bad: boolean; onObjective: (objective: Objective) => void }) {
   const parameter = JUDGE_PARAMETER[objective.judge];
-  const numeric = parameter === "min_matched" || parameter === "coverage";
-  const stored = value === undefined ? "" : String(value);
+  const inPercent = parameter === "coverage";
+  const numeric = inPercent || parameter === "min_matched";
+  const stored = value === undefined ? "" : String(inPercent ? percentOf(Number(value)) : value);
+  const read = (text: string) => {
+    const number = numberOf(text);
+    return inPercent && number !== undefined ? shareOf(number) : number;
+  };
   const [typed, setTyped] = useState(stored);
   useEffect(() => {
-    if (numberOf(typed) !== value) setTyped(stored);
+    if (read(typed) !== value) setTyped(stored);
   }, [value]);
-  return (
+  const input = (
     <Input mono={!numeric} inputMode={numeric ? "decimal" : undefined} value={numeric ? typed : stored} bad={bad}
       onValue={(text) => {
         const { [parameter]: _old, ...rest } = objective;
         if (!numeric) return onObjective({ ...rest, [parameter]: text } as Objective);
         setTyped(text);
-        const number = numberOf(text);
+        const number = read(text);
         onObjective(number === undefined ? (rest as Objective) : ({ ...rest, [parameter]: number } as Objective));
       }} />
   );
+  return inPercent ? <WithUnit unit="%">{input}</WithUnit> : input;
 }
 
 type Writing = ReturnType<typeof useWritingRange>;

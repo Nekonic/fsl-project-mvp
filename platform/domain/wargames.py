@@ -162,14 +162,10 @@ def judged_errors(objective: Mapping, judged: tuple[str, ...], here: str, checks
     value = objective.get(JUDGE_PARAMETERS[judge])
     if judge == VALUES_ANY:
         if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 1):
-            errors.append(FieldError(f"{here}min_matched", "min_value", (("min", 1),)))
+            errors.append(FieldError(f"{here}min_matched", "not_a_positive_integer"))
     elif judge == VALUES_ALL:
-        if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))):
-            errors.append(FieldError(f"{here}coverage", "invalid"))
-        elif value is not None and value <= 0:
-            errors.append(FieldError(f"{here}coverage", "min_value"))
-        elif value is not None and value > 1:
-            errors.append(FieldError(f"{here}coverage", "max_value", (("max", 1),)))
+        if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value <= 1):
+            errors.append(FieldError(f"{here}coverage", "not_a_share"))
     elif not isinstance(value, str) or not value.strip():
         errors.append(FieldError(f"{here}{JUDGE_PARAMETERS[judge]}", "required"))
     elif judge == CHECK:
@@ -295,7 +291,7 @@ def path_errors(path: object, at: str) -> list[FieldError]:
     if path is None:
         return [FieldError(at, "required")]
     if not isinstance(path, str) or not path.startswith("/") or any(ord(char) <= 0x20 for char in path):
-        return [FieldError(at, "invalid")]
+        return [FieldError(at, "not_a_path")]
     return []
 
 
@@ -308,7 +304,7 @@ def prefetch_errors(given: Mapping, at: str) -> list[FieldError]:
         taken = re.compile(pattern).groups if isinstance(pattern, str) else 0
     except re.error:
         taken = 0
-    return errors + ([] if taken else [FieldError(f"{at}.pattern", "invalid")])
+    return errors + ([] if taken else [FieldError(f"{at}.pattern", "not_a_pattern")])
 
 
 def round_cases(doc: Mapping) -> list[dict]:
