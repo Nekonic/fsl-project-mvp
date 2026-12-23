@@ -41,6 +41,12 @@ def stored_as(wargame: str, **changes):
     return made
 
 
+def judged_by_changes_alone(wargame: str = "w2") -> list[str]:
+    changes = [one for one in document(wargame)["objectives"] if one["judge"] == "check"]
+    stored_as(wargame, judge_files=["check"], objectives=changes)
+    return [one["key"] for one in changes]
+
+
 def with_target(wargame: str, target: dict) -> None:
     from sandbox import targets
 

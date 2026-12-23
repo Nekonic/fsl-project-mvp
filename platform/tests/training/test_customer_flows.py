@@ -173,10 +173,10 @@ def test_each_account_the_w1_reset_keeps_signs_in_with_its_password_and_keeps_it
 
 
 def test_a_customer_s_form_takes_the_nonce_its_page_held_and_is_left_unsent_without_one(tmp_path):
-    program, steps = Program(tmp_path, HOSTS["w2"], JIWOO), steps_of("w2", "corp-normal-registration")
+    program, steps = Program(tmp_path, HOSTS["w2"], JIWOO), steps_of("w2", "club-normal-gallery-comment")
 
-    _, posted = program.perform(steps, (200, "", b'<input name="_wpnonce" value="abc123">'), (200, "", b""))
-    assert b"_wpnonce=abc123" in posted["body"] and posted["timeout"] == 30
+    _, posted = program.perform(steps, (200, "", b"mb_nonce_value=ab12&mb_nonce_time=1798064992&wp_nonce_value=3f54604eef"), (200, "", b""))
+    assert b"mb_nonce_value=ab12&mb_nonce_time=1798064992&wp_nonce_value=3f54604eef" in posted["body"]
     assert posted["headers"]["Origin"] == f"https://{HOSTS['w2']}"
 
     assert len(program.perform(steps, (403, "", b"refused"))) == 1
@@ -184,9 +184,9 @@ def test_a_customer_s_form_takes_the_nonce_its_page_held_and_is_left_unsent_with
 
 def test_a_customer_s_search_is_encoded_as_a_browser_encodes_it(tmp_path):
     [sent] = Program(tmp_path, HOSTS["w2"], JIWOO).perform(
-        steps_of("w2", "corp-normal-search-careers"), (200, "", b""))
+        steps_of("w2", "club-normal-news-search"), (200, "", b""))
 
-    assert sent["asked"] == ("GET", "/?s=C%23%2F.NET+%EA%B0%9C%EB%B0%9C%EC%9E%90+%EC%B1%84%EC%9A%A9")
+    assert sent["asked"] == ("GET", "/?page_id=169&keyword=SQL+Injection%EC%9C%BC%EB%A1%9C+DB+%EC%9C%A0%EC%B6%9C&target=")
 
 
 def test_a_person_browses_with_cookies_and_a_referer_and_a_bot_with_its_own_headers_alone(users, tmp_path):
@@ -215,7 +215,7 @@ def test_the_burst_a_learner_s_limit_must_allow_is_the_flows_the_program_sends_a
 
 
 def test_a_customer_s_record_keeps_the_whole_name_of_the_benign_request_it_sent():
-    longest = max(examples.benign_names("w2"), key=len)
+    longest = max(examples.benign_names("w1"), key=len)
 
     assert len(longest) > 32
     assert customers.row_of(Round(), {"marker": "m1", "action": longest, "status": 200}).action == longest

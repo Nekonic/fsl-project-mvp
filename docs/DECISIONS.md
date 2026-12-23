@@ -85,7 +85,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Benign traffic runs on the infra VM from customer addresses. (2026-11-21)
 - Every crawler reads from an address its operator publishes; Censys comes once a round at a random moment. (2026-11-30)
 - At every round start the attacker's origin addresses, the customers' addresses and the crawlers' addresses are drawn at random among the hosts of each declared block, whatever its size, never twice in a round and never kali's fixed next hop; a block with no more hosts than it needs keeps them all. (2026-12-06)
-- w2's database commits without waiting on the disk (`--sync-binlog=0`, `--innodb-flush-log-at-trx-commit=2`). (2026-12-01)
+- w2's database commits without waiting on the disk (`innodb_flush_log_at_trx_commit = 2`, no binary log). (2026-12-01, 2026-12-23)
 - One port: the console, the API and the site pane are on 8000, the site pane under a no-script policy. (2026-11-28)
 - The site pane answers HTML without its script elements, which could never run there; Kibana's inline CSP probe is made inert on its app pages. (2026-12-05, 2026-12-13)
 - The public address reaches the platform through the main web server's nginx: Cloudflare, then that nginx (TLS), then plain HTTP to the platform VM's 8000; the platform takes the learner's address and the scheme from `X-Forwarded-For` and `X-Forwarded-Proto` only when the connection comes from an address in `platform.trusted_proxies`. TLS in the platform's own nginx on 443 stays an alternative, off without a certificate. (2026-12-04)
@@ -21922,3 +21922,66 @@ Three rounds on w1 at the even pace, with nobody defending (2095, 2096, 2097): e
 | 3 | 283 s | 23 | $0.84 |
 
 Not measured: a round that is held to its end, which is where the limit matters.
+
+## 2026-12-23 — w2 is the club's own site of July 2024 (user-orders #273)
+
+The user: "'내 드라이브/backup/APS' 여기에 34GB 짜리 백업 서버 있는데, php랑 취약한 버전을 사용하고 있는 예전 동아리
+서버야 / 지금은 다 업데이트 했는데 이걸 w2로 사용해줘 / 물론 개인정보는 다 제거하고 보안뉴스는 김영빈 으로되어있는거만
+남겨줘". It replaces the made-up company site, as user-orders #197 asked for.
+
+- **Every version is the one of July 2024.** The user: "버전을 2024꺼로 할꺼면 다 2024꺼로 해야지". Ubuntu 22.04's cloud
+  image of 2024-07-26, nginx 1.18.0, PHP 8.1.2, MariaDB 10.6.18, WordPress 6.4.5, KBoard 6.3, MangBoard 2.1.1 and the
+  other plugins of the backup's July 2024 copy. The packages come from snapshot.ubuntu.com at 2024-07-29.
+- **The site was built again, not cleaned.** Only the user's own 48 news posts, the logo and allow-listed settings came
+  from the backup. The 24 other members, the pages, the gallery and its pictures are made up. Cleaning the old database
+  was not taken: 159 tables of plugins leave personal data in places a list would miss. The site bundle stays out of
+  the public repository; `wargames/w2/image/` holds the scripts that install it.
+- **It is installed on the VM, with no container**, as the club's server was. The target is ready 11 to 13 s after a
+  reboot, where the old w2 took 63 s.
+- **Three objectives** (the user: "3개로 하고 ai로 테스트 돌려서 괜찮으면 그대로 하고 개선할게 있으면 해"): the members'
+  hashes, judged as loot; an ordinary member raised to board administrator; a news photo deleted. Database triggers write
+  the last two with their time, in a schema the site's database user cannot reach. The site's user holds only SELECT,
+  INSERT, UPDATE and DELETE.
+- **The attacks are the published ones of those versions**, none planted: MangBoard takes a login cookie whose signature
+  is empty (CVE-2026-75977), a post's title runs as SQL when the list is sorted by title (CVE-2026-109698), and KBoard
+  deletes a photo for anyone (CVE-2026-88910, fixed in 6.7).
+- **Reset puts the whole site back**, so a range whose objectives fell takes another round. `409 objective_fallen` is
+  left for a wargame that has only a check, and a test holds it with such a document.
+
+What the WAF does with the document's requests, sent from kali on a range:
+
+| WAF | 8 normal requests | Forged cookie | SQL in a title | Photo delete |
+|---|---|---|---|---|
+| DetectionOnly | 8 served | taken | taken | taken |
+| `SecRuleEngine On`, CRS as shipped | 7 served, the comment with `<script>` in it refused | taken | refused | taken |
+| The same with 2 rules and 1 exclusion | 8 served | refused | refused | refused |
+
+A comment that holds example code is normal on a security club's gallery, and the defence problem's text says so.
+
+## 2026-12-23 — The sensor reads whole responses (user-orders #273)
+
+w2's rule for a password hash in a response never fired. The capture showed why: the NIC the sensor reads merged the
+WAF's answers into packets of up to 22 KB (`rx-gro-hw`, which virtio turns on), and both tcpdump and Suricata read a
+packet up to the NIC's MTU, 1,466 bytes. `slot-boot` already turned `tso`, `gso`, `gro` and `lro` off and now turns
+`rx-gro-hw` off with them. Measured on one range with 3 page loads: 3 of 36 packets cut before, 0 of 60 after. Until
+`cr-infra-bake18` a rule on a response's body, or on a request longer than one packet, could miss on every wargame.
+
+## 2026-12-23 — A check finds the values inside a page (user-orders #273)
+
+The check and a try matched an attack's answer to the reset's values as if it were submitted loot, one `id:hash` row a
+line, so a web page that held all 25 hashes counted as nothing taken. They now look for each value in the answer, in
+every encoding the round's own timing already knew (`domain/scoring/fall.py`). What a player submits is read as before.
+
+A try runs the reset before every attack request, so an attack of two requests is seen only by the check, which resets
+once.
+
+## 2026-12-23 — The Agents' rounds held to their end (user-orders #265)
+
+Two rounds on w1 against rules that blocked every attack, so no objective fell and the round ran its whole 30 minutes.
+
+| Level | Round | Time | Turns | Cost |
+|---|---|---|---|---|
+| 2 | 2105 | 1,805 s | 113 | $2.37 |
+| 3 | 2106 | 1,807 s | 114 | $5.74 |
+
+Both ended by the time limit with the Agent still running, under the 8 dollars.

@@ -1,7 +1,7 @@
 import pytest
 
 from testing import factories
-from tests import rounds
+from tests import examples, rounds
 from tests.shape import refused
 from training.models import Problem, RoundRecord
 
@@ -75,6 +75,7 @@ def test_a_problem_is_read_listed_exported_and_imported_unpublished_as_it_was_sa
 ])
 def test_a_broken_document_is_refused_by_path_with_what_it_may_hold_and_nothing_is_saved(
         as_staff, edit, path, code, given):
+    examples.judged_by_changes_alone("w2")
     saved = created(as_staff, factories.round_problem())
     broken = factories.round_problem()
     edit(broken)

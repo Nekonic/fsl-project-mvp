@@ -7,7 +7,7 @@ PROBE_CAUGHT = "round isolation probe"
 PROBE_RULE = (f'alert http any any -> any any (msg:"{PROBE_CAUGHT}"; flow:established,to_server; '
               f'http.uri; content:"{PROBE_PATH}"; sid:9009901; rev:1;)\n')
 PROBE_REFUSED = f'if ($uri = "{PROBE_PATH}") {{ return 403; }}\n'
-CASES = {"first": ("corp-rogue-admin", "corp-content-write"), "one to one": ("corp-option-flip",)}
+CASES = {"first": ("club-forged-admin", "club-photo-delete"), "one to one": ("club-photo-delete",)}
 JUDGE_READ_WAIT = 180.0
 
 
@@ -30,7 +30,7 @@ def side_by_side():
             "the attacker opens the WAF's terminal": plays.ask("defence_waf_terminal", second.attack,
                                                                round_id=second.round),
             "the defender reads the attack": plays.ask("attack_state", second.defence, round_id=second.round),
-            "the defender fires a case": plays.ask("attack_fire_case", second.defence, {"case": "corp-option-flip"},
+            "the defender fires a case": plays.ask("attack_fire_case", second.defence, {"case": "club-forged-admin"},
                                                    round_id=second.round),
             "the defender reads the other round": plays.ask("round_read", second.defence, round_id=first.round),
             "the defender reads the other round's alerts": plays.ask("defence_alerts", second.defence,

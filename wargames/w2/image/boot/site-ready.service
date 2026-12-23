@@ -1,0 +1,15 @@
+[Unit]
+Description=Open the club site before the slot reports ready
+Requires=mariadb.service php8.1-fpm.service nginx.service
+After=mariadb.service php8.1-fpm.service nginx.service cloud-init.service
+Before=cloud-final.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=/etc/slot.env
+ExecStart=/usr/bin/curl -fsS --retry 120 --retry-delay 1 --retry-all-errors -H "Host: ${SITE_NAME}" -H "X-Forwarded-Proto: https" -o /dev/null http://127.0.0.1/ -o /dev/null http://127.0.0.1/?page_id=169 -o /dev/null http://127.0.0.1/?page_id=1003 -o /dev/null http://127.0.0.1/wp-login.php
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

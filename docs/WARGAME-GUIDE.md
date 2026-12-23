@@ -1,9 +1,9 @@
 # 워게임 만들기 가이드
 
 빈 OpenStack 프로젝트에서 시작해 학습자가 그 워게임으로 문제를 풀게 되기까지를 순서대로 적었습니다. 예제는
-워게임 1(커뮤니티 게시판)이고, 워게임 2(기업 사이트)가 다른 곳은 단계마다 따로 적었습니다. 두 예제는 서비스를
-docker compose로 띄우는 compose 방식입니다. 서비스를 컨테이너 없이 VM에 바로 설치하는 VM 설치 방식은 워게임 1의 게시판을
-HTTPS 443으로 올리는 HTTPS 예제로 따로 적었습니다. 두 예제의 파일은 `wargames/w1/image/`, `wargames/w2/image/`에
+워게임 1(커뮤니티 게시판)이고, 워게임 2(동아리 웹사이트)가 다른 곳은 단계마다 따로 적었습니다. 워게임 1은 서비스를
+docker compose로 띄우는 compose 방식이고, 워게임 2는 컨테이너 없이 VM에 바로 설치하는 VM 설치 방식입니다. 워게임 1의
+게시판을 HTTPS 443으로 올리는 HTTPS 예제도 VM 설치 방식입니다. 파일은 `wargames/w1/image/`, `wargames/w2/image/`에
 있습니다.
 
 명령은 단계 0에서 정한 셸 변수를 씁니다. 같은 셸에서 차례로 붙여 넣으면 됩니다. 단계마다 끝에 확인 명령이
@@ -82,7 +82,7 @@ W=w1
 | `DNS` | `network.dns`의 첫 값 | 작업용 VM이 인터넷 이름을 풂 |
 | `BASE` | `compute.base_image` | 작업용 VM의 처음 이미지 |
 | `FLAVOR` | `compute.flavors.target`, 없으면 `dba.small` | 작업용 VM 크기. range의 target과 같아야 디스크가 맞음 |
-| `TAG` | 없음(`dev`의 커밋) | 예제의 컨테이너 이미지 태그. `.github/workflows/images.yml`이 `dev`에 push된 커밋마다 `cr-board`, `cr-corp`, `cr-corp-db`를 그 커밋 이름으로 올림. 자기 서비스면 필요 없음 |
+| `TAG` | 없음(`dev`의 커밋) | 예제의 컨테이너 이미지 태그. `.github/workflows/images.yml`이 `dev`에 push된 커밋마다 `cr-board`를 그 커밋 이름으로 올림. 자기 서비스면 필요 없음 |
 | `KEY` | `keys.key_file` | 플랫폼 VM과 작업용 VM에 ssh로 들어가는 키 |
 | `W` | 없음 | 만들 워게임 번호. 예제는 `w1`, `w2`. 새 워게임은 비어 있는 가장 작은 번호를 받으므로, 예제 2개만 있는 플랫폼에서 HTTPS 예제는 `w3` |
 
@@ -108,11 +108,11 @@ echo "$SITE"
 
 project id 한 줄, `active`, 디스크 크기(GB), 사이트 이름이 나오면 됩니다.
 
-예제 w1, w2를 만들 때는 그 `TAG`로 올라간 이미지가 있는지도 봅니다. `images` 워크플로는 push된 커밋마다
+워게임 1을 만들 때는 그 `TAG`로 올라간 이미지가 있는지도 봅니다. `images` 워크플로는 push된 커밋마다
 이미지를 하나씩 따로 빌드해 끝난 것부터 올리고, 빌드가 실패한 이미지는 올리지 않습니다.
 
 ```bash
-for name in cr-board cr-corp cr-corp-db; do
+for name in cr-board; do
   token=$(curl -s "https://ghcr.io/token?scope=repository:nekonic/$name:pull" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
   curl -s -o /dev/null -I -w "$name %{http_code}\n" -H "Authorization: Bearer $token" \
     -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' \
@@ -120,8 +120,8 @@ for name in cr-board cr-corp cr-corp-db; do
 done
 ```
 
-3줄 모두 `200`이면 됩니다. `404`가 있으면 GitHub Actions에서 그 커밋의 `images` 실행이 끝났는지 보고, 끝난
-뒤 다시 봅니다. 실행이 실패했으면 이미지 3개가 모두 있는 앞 커밋을 `TAG`로 씁니다(`git log origin/dev`).
+`200`이면 됩니다. `404`면 GitHub Actions에서 그 커밋의 `images` 실행이 끝났는지 보고, 끝난
+뒤 다시 봅니다. 실행이 실패했으면 이미지가 있는 앞 커밋을 `TAG`로 씁니다(`git log origin/dev`).
 
 ### 0.2 작업용 네트워크
 
@@ -190,7 +190,7 @@ ssh -i "$KEY" -o StrictHostKeyChecking=accept-new ubuntu@$ADDR 'lsb_release -ds;
 
 `ACTIVE`, `Ubuntu 24.04...`, `HTTP/2 ...`가 나오면 인터넷까지 됩니다. ssh가 바로 안 되면 1분쯤 뒤 다시 합니다.
 
-예제 파일을 작업용 VM에 올립니다. compose 방식 예제(w1, w2)는 그 워게임의 이미지 파일을 올립니다.
+예제 파일을 작업용 VM에 올립니다. 워게임 1과 2는 그 워게임의 이미지 파일을 올립니다.
 
 ```bash
 scp -i "$KEY" -r wargames/$W/image ubuntu@$ADDR:/tmp/$W
@@ -219,14 +219,13 @@ ssh -i "$KEY" ubuntu@$ADDR 'ls /tmp/boot-time'
 
 서비스는 부팅만으로, 인터넷 없이 떠야 합니다. 띄우는 방식은 다음과 같습니다.
 
-- compose 방식. 예제 2개가 이 방식입니다. 서비스에 `restart:`를 두지 않고, 부팅 때 systemd 유닛 하나가
-  `docker compose up -d --wait`로 컨테이너를 띄우고 모두 healthy가 될 때까지 기다립니다. 워게임 2는 DB가 healthy가
-  된 뒤에 웹 서비스를 띄우고(`depends_on`), 워게임 1은 둘을 함께 띄웁니다(2.3). Docker의 재시작 정책으로 띄우면
+- compose 방식. 워게임 1이 이 방식입니다. 서비스에 `restart:`를 두지 않고, 부팅 때 systemd 유닛 하나가
+  `docker compose up -d --wait`로 컨테이너를 띄우고 모두 healthy가 될 때까지 기다립니다. 웹 서비스와 DB는 함께 띄웁니다(2.3). Docker의 재시작 정책으로 띄우면
   Docker가 `depends_on`을 보지 않고 모든 컨테이너를 한꺼번에 띄워, 시작할 때 DB가 있어야 하는 웹 서비스는 DB를 못
   찾고 죽었다가 다시 뜨기를 되풀이합니다(게시판이 시작할 때마다 `migrate`를 돌리던 워게임 1에서 30~55초).
   `pull_policy: never`로 부팅 때 이미지를 받으러 나가지 않습니다.
 - VM 설치 방식. apt나 설치 스크립트로 깔고 `sudo systemctl enable <서비스>`로 부팅 때 뜨게 합니다. 2.2,
-  2.3을 건너뛰고 2.4로 갑니다.
+  2.3을 건너뛰고, HTTPS 예제는 2.4, 워게임 2는 2.5로 갑니다.
 
 어느 쪽이든 서비스는 포트 하나로 받습니다. 80, 443, 3000, 5000, 8000, 8080, 8443 중 하나여야 하고, 보통 웹이면
 80이나 443입니다. 이 아래 명령은 작업용 VM에서 실행합니다.
@@ -338,22 +337,6 @@ sudo systemctl enable board-up.service
 `pull_policy: never`인 서비스는 `docker compose pull`이 건너뛰므로(`Skipped`) 이미지를 하나씩 `docker pull`로
 받습니다. 자기 서비스도 같은 방법으로 받습니다.
 
-워게임 2는 디렉터리가 `/opt/corp`이고, WordPress가 자기 사이트 이름을 알아야 하므로 `.env`에 `SITE_NAME`을
-더 적습니다. `SITE`는 0.1에서 만든 사이트 이름입니다.
-
-```bash
-SITE=w2.<사이트 도메인>
-sudo install -d -m 0755 /opt/corp
-sudo install -m 0644 /tmp/$W/compose.yaml /opt/corp/compose.yaml
-printf 'CR_IMAGE_TAG=%s\nSITE_NAME=%s\n' "$TAG" "$SITE" | sudo tee /opt/corp/.env
-cd /opt/corp
-sudo docker compose config --images | xargs -r -n1 sudo docker pull
-sudo docker compose up -d --wait --wait-timeout 600
-sudo install -m 0644 /tmp/$W/boot/corp-up.service /etc/systemd/system/corp-up.service
-sudo systemctl daemon-reload
-sudo systemctl enable corp-up.service
-```
-
 확인:
 
 ```bash
@@ -362,7 +345,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1/
 systemctl is-enabled board-up.service
 ```
 
-서비스마다 `Up ... (healthy)`이고 `200`, `enabled`가 나오면 됩니다. 워게임 2는 `corp-up.service`를 봅니다.
+서비스마다 `Up ... (healthy)`이고 `200`, `enabled`가 나오면 됩니다.
 
 ### 2.4 VM 설치 방식으로 게시판을 HTTPS 443에 올리기
 
@@ -473,12 +456,39 @@ ss -ltn | grep -E ':(80|443|8000|3306) '
 받고 80은 없으면 됩니다. 2026-12-10 dba.small 작업용 VM에서 이 절의 명령을 그대로 돌려 이 결과를 봤습니다.
 `apt-get update`는 23초, 패키지 설치는 3분 31초, 게시판의 pip 설치부터 seed까지는 64초 걸렸습니다.
 
+### 2.5 워게임 2: 설치 스크립트로 옛 버전 설치
+
+워게임 2는 2024년 7월의 동아리 웹사이트입니다. 소프트웨어는 모두 그달의 버전입니다. Ubuntu 22.04, nginx 1.18.0, PHP
+8.1.2, MariaDB 10.6.18, WordPress 6.4.5, KBoard 6.3, MangBoard 2.1.1입니다. 작업용 VM도 Ubuntu의 2024년 7월 26일
+cloud image로 띄웁니다(이 클라우드에서는 `ubuntu-22.04-20240726`). 패키지는 `https://snapshot.ubuntu.com`의 2024년 7월
+29일 저장소에서 받습니다.
+
+사이트 파일과 DB는 `site.tar.gz` 하나에 들어 있습니다. 회원, 글, 사진은 새로 만든 것이고 실제 회원 정보는 없습니다. 이
+파일은 공개 저장소에 올리지 않습니다.
+
+```bash
+scp -i "$KEY" site.tar.gz ubuntu@$ADDR:/tmp/$W/
+ssh -i "$KEY" ubuntu@$ADDR "echo SITE_NAME=$SITE | sudo tee /etc/slot.env; sudo bash /tmp/$W/install.sh /tmp/$W/site.tar.gz"
+```
+
+`install.sh`는 3분 28초 걸렸습니다(2026-12-23). 판정 파일(4단계)과 부팅 설정(5단계)도 이 스크립트가 넣습니다.
+range에서는 플랫폼이 `/etc/slot.env`에 사이트 이름을 적고, WordPress가 그 이름으로 자기 주소를 만듭니다.
+
+확인:
+
+```bash
+dpkg-query -W -f '${Package} ${Version}\n' nginx-core php8.1-fpm mariadb-server-10.6
+curl -s -o /dev/null -w '%{http_code}\n' -H "Host: $SITE" http://127.0.0.1/
+systemctl is-enabled site-ready.service
+```
+
+`1.18.0-6ubuntu14.4`, `8.1.2-1ubuntu2.18`, `1:10.6.18-0ubuntu0.22.04.1`, `200`, `enabled`가 나오면 됩니다.
+
 ## 3. 처음 데이터 확인
 
 학습자가 라운드를 시작할 때 보게 될 상태입니다. 회원, 글, 상품처럼 공격자가 노릴 데이터가 있어야 목표가
 생깁니다. 예제는 2단계에서 데이터를 넣었습니다. 워게임 1은 2.3의 `docker compose run`이 돌린 `manage.py seed`가
-회원(admin, jiwoo, minseo)과 글, 댓글을 넣고, 워게임 2는 컨테이너가 처음 뜰 때 `apps/corp/entrypoint.sh`가
-WordPress 설치와 플러그인, 회원가입 폼을 만듭니다. 자기 서비스는 관리자 화면이나 SQL로 넣습니다.
+회원(admin, jiwoo, minseo)과 글, 댓글을 넣고, 워게임 2는 `site.tar.gz`의 DB에 모두 들어 있습니다. 자기 서비스는 관리자 화면이나 SQL로 넣습니다.
 
 확인, 워게임 1:
 
@@ -491,17 +501,11 @@ sudo docker exec -e MYSQL_PWD=board board-db mysql -N -uboard board -e 'SELECT u
 확인, 워게임 2:
 
 ```bash
-sudo docker exec corp-wp wp user list --allow-root --fields=user_login,roles
-sudo docker exec corp-wp wp option get users_can_register --allow-root
-sudo docker exec corp-wp wp option get permalink_structure --allow-root
-sudo docker exec corp-wp wp option get um_core_forms --format=json --allow-root
+sudo mariadb -N wpdb -e "SELECT COUNT(*) FROM mb_users; SELECT COUNT(*) FROM wp_kboard_board_content; SELECT user_id, user_level FROM mb_users WHERE user_id IN ('webadmin','hyunwoo')"
 ```
 
-`admin administrator`, `0`, `/%year%/%monthnum%/%day%/%postname%/`, `{"register":5,"login":6,"profile":7}`이
-나오면 됩니다. 마지막 둘은 워게임 2의 회원가입 요청이 맞는지 봅니다. 그 요청은 `/register/`에서 폼의 nonce를 읽고
-`form_id=5`로 보냅니다. 고유주소 설정이 비어 있으면 `/register/`가 메인 페이지를 보여 주고, 회원가입 폼 번호가
-5가 아니면 요청이 `?err=invalid_nonce`로 돌아갑니다. 둘 다 WordPress가 설치 때 자기 사이트에 보내는 확인 요청이
-컨테이너의 80번에 닿아야 그렇게 됩니다(`apps/corp/entrypoint.sh`는 그래서 `http://` 주소로 설치함).
+`25`, `57`, `hyunwoo 1`, `webadmin 10`이 나오면 됩니다. 회원 25명의 비밀번호 해시가 목표이고, 등급 10이 게시판
+관리자입니다.
 
 확인, HTTPS 예제:
 
@@ -512,7 +516,7 @@ sudo mysql -N board -e 'SELECT username FROM auth_user; SELECT COUNT(*) FROM pos
 워게임 1과 같이 `admin`, `jiwoo`, `minseo`와 글 수가 나오면 됩니다.
 
 브라우저로 사이트를 열어 고객이 쓰는 흐름을 직접 눌러 봅니다. 워게임 1과 HTTPS 예제는 글 읽기, 검색, 로그인이고,
-워게임 2는 회원가입도 봅니다. 내 PC에서 터널을 엽니다.
+워게임 2는 보안뉴스, 갤러리, 로그인입니다. 내 PC에서 터널을 엽니다.
 
 ```bash
 ssh -i "$KEY" -L 8080:127.0.0.1:80 ubuntu@$ADDR
@@ -546,7 +550,8 @@ ssh -i "$KEY" -L 8080:127.0.0.1:80 ubuntu@$ADDR
 판정 못 한 라운드는 정답 데이터를 읽지 못한 것으로 남고, 어떤 목표도 잃지 않습니다.
 
 가져간 값으로만 판정하는 워게임은 reset만, 변조로만 판정하는 워게임은 check만 둡니다. 워게임 1은 reset만,
-워게임 2는 check만 씁니다.
+워게임 2는 둘 다 씁니다. reset이 있는 워게임은 목표를 잃은 뒤에도 같은 range에서 다시 라운드를 할 수 있으므로, reset은
+공격자가 바꾼 데이터도 처음으로 되돌려야 합니다.
 
 ### 4.1 워게임 1: reset
 
@@ -573,39 +578,28 @@ sudo docker exec -e MYSQL_PWD=board board-db mysql -N -uboard board -e 'SELECT D
 
 `root 700`, `3 ['admin', 'jiwoo', 'minseo']`, 서로 다른 해시 2줄, 어제 날짜가 나오면 됩니다.
 
-### 4.2 워게임 2: check와 부팅 유닛
+### 4.2 워게임 2: reset과 check
 
-`range/check`는 WordPress DB의 binary log에서 새 관리자, 회원가입 설정 변경, 글 작성과 변조를 찾습니다.
-처음 실행할 때 지금 상태(관리자, 설정, 글)와 시각을 `/var/lib/range/corp-baseline.json`에 남기고, 그 뒤로는 그
-시각 이후의 변경만 봅니다. 목표마다 처음 바뀐 시각을 마이크로초까지 찍습니다.
+`range/reset`은 DB를 처음 상태로 되돌리고 사진 파일을 다시 채운 뒤, 회원 25명의 비밀번호 해시를 새로 만들어
+찍습니다. 정상 고객과 공격 문제가 쓰는 jiwoo, minseo, hyunwoo의 비밀번호는 그대로이고 나머지는 무작위입니다. 1초 안팎
+걸립니다.
 
-`boot/corp-warm-up.service`는 부팅 때 회원가입을 한 번 보내 WordPress를 데우고(처음 몇 번은 10초 넘게 걸림),
-5초 안에 답하면 check를 한 번 돌려 기준 상태를 새로 남깁니다. cloud-init의 마지막 단계보다 먼저 끝나므로 range는
-이 일이 끝난 뒤에 준비 완료가 됩니다.
-
-```bash
-sudo install -d -m 0755 /opt/range
-sudo install -o root -g root -m 0700 /tmp/$W/range/check /opt/range/check
-sudo install -m 0755 /tmp/$W/boot/corp-warm-up /usr/local/sbin/corp-warm-up
-sudo install -m 0644 /tmp/$W/boot/corp-warm-up.service /etc/systemd/system/corp-warm-up.service
-sudo systemctl daemon-reload
-sudo systemctl enable corp-warm-up.service
-```
+`range/check`는 DB의 trigger가 적어 둔 기록을 읽습니다. `judge.sql`이 만드는 trigger는 회원 등급이 10으로 오를 때와
+보안뉴스 사진이 지워질 때 그 시각을 마이크로초까지 적습니다. 사이트가 쓰는 DB 계정은 이 기록과 trigger를 고칠 수
+없습니다.
 
 확인:
 
 ```bash
-sudo stat -c '%U %a' /opt/range/check
+sudo stat -c '%U %a' /opt/range/reset /opt/range/check
+sudo /opt/range/reset < /dev/null | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["values"]))'
 sudo /opt/range/check < /dev/null
-sudo docker exec corp-wp wp option update users_can_register 1 --allow-root
+sudo mariadb wpdb -e "UPDATE mb_users SET user_level=10 WHERE user_id='hyunwoo'"
 sudo /opt/range/check < /dev/null
-sudo docker exec corp-wp wp option update users_can_register 0 --allow-root
+sudo /opt/range/reset < /dev/null > /dev/null; sudo /opt/range/check < /dev/null
 ```
 
-`root 700`, `{"lost": []}`, 그리고 `option_flip`이 든 줄이 나오면 됩니다. 설정을 되돌려도 check는 그 변경을 계속
-찍습니다. 5단계 재부팅 때 기준 상태를 새로 남기므로 지금은 `corp-baseline.json`을 지우지 않고 넘어갑니다. 이 확인을 처음부터 다시 하려면 먼저
-`sudo rm -f /var/lib/range/corp-baseline.json`으로 기준 상태를 지웁니다. 지우지 않으면 첫 check부터 앞의 변경이
-찍힙니다.
+`root 700` 2줄, `25`, `{"lost": []}`, `board_admin`이 든 줄, 다시 `{"lost": []}`가 나오면 됩니다.
 
 ### 4.3 HTTPS 예제: reset
 
@@ -684,7 +678,7 @@ sudo systemctl daemon-reload
 워게임 1은 부팅 디스크의 read-ahead도 커널 기본값 128 KiB에서 4 MiB로 늘립니다. 128 KiB로는 range의 target이
 containerd, dockerd, docker compose 프로그램을 조금씩 나눠 읽어, 셋이 시작한 뒤 첫 로그를 찍기까지 12.7, 9.7,
 11.8초가 걸렸습니다. 늘린 뒤에는 1.1~1.6, 1.4~1.6, 2.2~2.7초였고, target의 부팅부터 ready 파일까지가 79~80초에서
-60~62초로 줄었습니다(2026-12-21). 워게임 2의 `w2-corp-v6`은 이 규칙 없이 구웠습니다.
+60~62초로 줄었습니다(2026-12-21).
 
 ```bash
 sudo install -m 0644 /tmp/$W/boot/60-vda-read-ahead.rules /etc/udev/rules.d/60-vda-read-ahead.rules
@@ -705,7 +699,7 @@ ssh는 부팅이 끝나기 전에도 들어가집니다. `cloud-init status --wa
 아래를 봅니다. 워게임 2의 부팅 유닛은 cloud-init의 마지막 단계보다 먼저 끝나므로 `done`이면 유닛도 끝났습니다. 그
 전에 보면 유닛이 `activating`이고 check는 DB에 닿지 못해 실패합니다.
 
-compose 방식(워게임 1, 2):
+compose 방식(워게임 1):
 
 ```bash
 systemctl is-active board-up.service
@@ -713,7 +707,7 @@ sudo docker ps --format '{{.Names}} {{.Status}}'
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1/
 ```
 
-`active`(워게임 2는 `corp-up.service`를 봄), 컨테이너가 모두 `Up ... (healthy)`, `200`이 나오면 됩니다.
+`active`, 컨테이너가 모두 `Up ... (healthy)`, `200`이 나오면 됩니다.
 
 VM 설치 방식(HTTPS 예제):
 
@@ -722,7 +716,14 @@ systemctl is-active mysql board nginx
 curl -sk -o /dev/null -w '%{http_code}\n' https://127.0.0.1/
 ```
 
-`active` 3줄과 `200`이 나오면 됩니다.
+`active` 3줄과 `200`이 나오면 됩니다. 워게임 2는 다음을 봅니다.
+
+```bash
+systemctl is-active mariadb php8.1-fpm nginx site-ready
+sudo /opt/range/check < /dev/null
+```
+
+`active` 4줄과 `{"lost": []}`가 나오면 됩니다.
 
 어느 방식이든 부팅 설정을 봅니다.
 
@@ -751,20 +752,10 @@ systemd-analyze critical-chain cloud-final.service | head -6
 ```
 
 앞의 2줄은 출력 읽는 법이고, 그 아래 `cloud-final.service` 줄 바로 밑에 `multi-user.target`, 그 밑에 서비스를
-띄우는 유닛이 나오면 됩니다. 워게임 1은 `board-up.service`, 워게임 2는 `corp-warm-up.service`입니다(2026-12-09
-작업용 VM에서 `systemd-analyze`의 userspace가 워게임 1은 72초, 워게임 2는 63초). HTTPS 예제는 2.4에서 켠
+띄우는 유닛이 나오면 됩니다. 워게임 1은 `board-up.service`, 워게임 2는 `site-ready.service`입니다(작업용
+VM에서 `systemd-analyze`의 부팅 시간이 2026-12-09 워게임 1은 72초, 2026-12-23 워게임 2는 12.7초). HTTPS 예제는 2.4에서 켠
 `board.service`, `mysql.service`, `nginx.service` 가운데 하나가 나오면 됩니다(2026-12-10 `board.service`,
 userspace 23.2초). `snapd.seeded.service`나 `apt-daily-upgrade.service`가 보이면 2.1을 다시 봅니다.
-
-워게임 2는 부팅 유닛도 봅니다.
-
-```bash
-systemctl is-active corp-warm-up.service
-sudo journalctl -b -u corp-warm-up.service --no-pager | tail -3
-sudo /opt/range/check < /dev/null
-```
-
-`active`, `answered a registration with ...`, `{"lost": []}`가 나오면 됩니다.
 
 이제 첫 부팅에 할 일을 미리 끝내고 작업용 VM의 흔적을 지웁니다. `ldconfig`부터 `systemd-update-done`까지는
 패키지를 깐 뒤 첫 부팅에서 systemd가 하는 갱신(`ConditionNeedsUpdate`)입니다. 빠뜨리면 range VM마다 첫 부팅에서
@@ -782,10 +773,15 @@ VM에 ssh로 들어가지 못하고 판정도 하지 못합니다. `/etc/machine
 sudo docker exec -e MYSQL_PWD=board board-db mysql -uboard board -e 'DELETE FROM django_session'
 ```
 
-모든 방식에서 다음을 돌립니다.
+워게임 2는 아래 명령 대신 내 PC에서 `seal.sh` 하나를 돌립니다. 같은 일을 하고 VM을 끕니다.
 
 ```bash
-sudo rm -f /var/lib/range/corp-baseline.json
+ssh -i "$KEY" ubuntu@$ADDR 'sudo bash -s' < wargames/w2/image/seal.sh
+```
+
+나머지는 다음을 돌립니다.
+
+```bash
 sudo sed -i '/^127\.0\.1\.1[[:space:]]/d' /etc/hosts
 sudo ldconfig
 sudo systemd-sysusers
@@ -899,13 +895,13 @@ openstack image show "$NAME" -c id -f value
 
 | 칸 | 설명 | 워게임 1 | 워게임 2 | HTTPS 예제 |
 |---|---|---|---|---|
-| 이름 | 학습자가 문제 목록에서 보는 이름. 꼭 씀 | 커뮤니티 게시판 | 기업 사이트 | 커뮤니티 게시판 HTTPS |
-| 사용 기술 | 이름과 같이 보이는 한 줄. 비워도 됨 | Django, MySQL | WordPress, MySQL | Django, MySQL, nginx |
-| 설명 | 학습자가 읽는 사이트 소개. 비워도 됨 | 동네 커뮤니티 게시판 소개 2문장 | 기업 사이트와 플러그인 소개 | 비움 |
-| 이미지 | 6단계에서 만든 이미지. 클라우드의 `active` 이미지 목록에서 고름 | `w1-board-v9` | `w2-corp-v6` | `w3-board-v1` |
+| 이름 | 학습자가 문제 목록에서 보는 이름. 꼭 씀 | 커뮤니티 게시판 | 동아리 웹사이트 | 커뮤니티 게시판 HTTPS |
+| 사용 기술 | 이름과 같이 보이는 한 줄. 비워도 됨 | Django, MySQL | WordPress, PHP, MariaDB | Django, MySQL, nginx |
+| 설명 | 학습자가 읽는 사이트 소개. 비워도 됨 | 동네 커뮤니티 게시판 소개 2문장 | 동아리 웹사이트와 플러그인 소개 | 비움 |
+| 이미지 | 6단계에서 만든 이미지. 클라우드의 `active` 이미지 목록에서 고름 | `w1-board-v9` | `w2-club-v2` | `w3-board-v1` |
 | 포트 | WAF가 요청을 넘길 target의 포트. 2단계에서 서비스가 받는 포트 | 80 | 80 | 443 |
 | 사이트 주소 | 입력칸 없음. 번호로 정해짐. 저장 전에는 받을 번호로 보임 | `w1.range.fsl.aps.or.kr` | `w2.range.fsl.aps.or.kr` | `w3.range.fsl.aps.or.kr` |
-| 시작 IDS 룰 | 라운드가 시작할 때 IDS 센서가 가진 Suricata 룰. 한 줄에 룰 하나. 새 워게임은 비어 있음 | SQL 인젝션, XSS, 경로 트래버설 룰 4개 | WordPress 공격 룰 | 비움 |
+| 시작 IDS 룰 | 라운드가 시작할 때 IDS 센서가 가진 Suricata 룰. 한 줄에 룰 하나. 새 워게임은 비어 있음 | SQL 인젝션, XSS, 경로 트래버설 룰 4개 | MangBoard와 KBoard 공격 룰 5개 | 비움 |
 
 포트가 443이나 8443이면 WAF가 target에 HTTPS로 붙습니다. 학습자와 고객은 어느 워게임이든 `https://<사이트 주소>`로
 들어오고, range의 edge가 TLS를 풀어 WAF에 평문 HTTP로 넘깁니다. IDS 센서는 이 edge와 WAF 사이를 보므로 target의
@@ -936,9 +932,9 @@ openstack image show "$NAME" -c id -f value
 | 1, HTTPS 예제 | 게시판 계정 일부 탈취 | 가져간 값 일부 | 1 |
 | 1, HTTPS 예제 | 게시판 관리자 계정 탈취 | 가져간 계정 값 | `admin` |
 | 1, HTTPS 예제 | 게시판 전체 계정 탈취 | 가져간 값 전체 | 100 |
-| 2 | 무단 관리자 계정 생성 | check 출력 | `rogue_admin` |
-| 2 | 관리자 권한 회원가입 허용 | check 출력 | `option_flip` |
-| 2 | 글 무단 작성과 변조 | check 출력 | `content_write` |
+| 2 | 회원 DB 유출 | 가져간 값 일부 | 1 |
+| 2 | 일반 계정을 게시판 관리자로 변경 | check 출력 | `board_admin` |
+| 2 | 보안뉴스 사진 삭제 | check 출력 | `news_photo` |
 
 ### 7.3 정상 요청
 
@@ -993,8 +989,8 @@ csrfmiddlewaretoken={token}&username=jiwoo&password=jiwoo1234
 Django는 비밀번호가 틀려도 로그인 화면을 200으로 다시 보여 주므로, 로그인이 되는지까지 보려면 와야 할 응답 코드에
 302를 적습니다. 비밀번호는 reset이 바꾸지 않는 고객 계정의 것이라야 합니다(4.1).
 
-워게임 2의 회원가입 요청은 앞 페이지 `/register/`에서 `name="_wpnonce" value="([a-f0-9]+)"`로 nonce를 가져와
-본문의 `_wpnonce={nonce}`에 넣습니다.
+워게임 2의 댓글 요청은 앞 페이지에서 MangBoard의 nonce 3개를 한꺼번에 가져옵니다. 정규식의 첫 번째 괄호가 3개를
+모두 묶고, 본문에는 `{nonce}` 하나를 적습니다.
 
 ### 7.4 공격 요청
 
@@ -1023,14 +1019,15 @@ sqlmap -u '{target}/?sort=posts_post.id*' --technique=BT --level=5 --risk=3 --db
 `--answers=crack=N`은 sqlmap이 해시를 풀지 않고 그대로 찍게 합니다. reset이 찍는 값이 해시이므로 출력에 해시가
 그대로 있어야 목표가 털립니다. HTTPS 예제도 같은 줄을 쓰고, signature에 있어야 할 글자만 WAF 알림에서 고릅니다.
 
-워게임 2의 첫 공격 요청은 회원가입 본문에 `wp_càpabilities[administrator]=1`을 끼워 넣는 HTTP 요청이고, signature에 있어야 할 글자는
-`[administrator]`, 노리는 목표는 무단 관리자 계정 생성입니다.
+워게임 2의 첫 공격 요청은 서명 칸이 빈 `mb_` 쿠키로 hyunwoo의 등급을 10으로 바꾸는 HTTP 요청이고, signature에 있어야 할
+글자는 `board_name=users`, 노리는 목표는 일반 계정을 게시판 관리자로 변경입니다.
 
 ### 7.5 보내 보기와 답 읽기
 
 요청을 다 적기 전에 하나씩 보내 볼 수 있습니다. 저장한 워게임에서만 되고, 저장 전에는 "먼저 저장하세요."가
 보입니다. 보내 보기는 그 줄을 지금 화면에 적힌 그대로 보내므로 고친 뒤 저장하지 않고 다시
-보내도 됩니다. 털린 목표는 저장된 버전의 목표로 판정합니다.
+보내도 됩니다. 털린 목표는 저장된 버전의 목표로 판정합니다. 공격 요청은
+보내기 전에 reset을 먼저 실행하므로, 요청 2개로 나뉜 공격은 보내 보기가 아니라 점검에서 봅니다.
 
 처음 누르면 이 워게임의 작성용 range를 띄우고, 다 뜬 뒤에 보냅니다. range 줄에 `range 준비 중 00:00`이 바로
 보이고 2분 반에서 4분쯤 걸립니다(12-10 w1은 150초 뒤 준비됨, w2는 누르고 174초 뒤 첫 답이 옴, HTTPS 예제는 234초 뒤
@@ -1056,9 +1053,7 @@ sqlmap -u '{target}/?sort=posts_post.id*' --technique=BT --level=5 --risk=3 --db
 
 알림은 요청 뒤 3~7초에 들어오므로 답은 알림을 15초까지 기다립니다. 알림이 없는 정상 요청도 20초쯤 걸립니다.
 12-10 워게임 1에서 정상 요청 `게시글 읽기`는 21.4초에 응답 코드 200, `와야 할 응답이 옴` O, 알림 0건이었고, sqlmap
-덤프는 205초에 목표 3개를 털고 알림 16,204건을 냈습니다. 워게임 2의 권한 상승 요청은 18초에 응답 코드 302, IDS
-알림 1건(`WordPress privilege escalation - wp_capabilities[administrator] ...`), 탈취된 목표 무단 관리자 계정
-생성이었습니다.
+덤프는 205초에 목표 3개를 털고 알림 16,204건을 냈습니다.
 
 답은 열어 둔 편집기에만 있습니다. 새로고침하거나 다른 메뉴로 가면 답과 고르기가 사라지고, 그 줄을 다시 보내야
 합니다(HTTPS 예제의 sqlmap은 한 번에 3분쯤). 고를 알림은 답이 온 그 자리에서 고르고 저장한 뒤에 편집기를 떠납니다.
@@ -1121,7 +1116,7 @@ X를, 적을 내용이 있을 때만 내용 칸을 둡니다. 첫 칸에는 머�
 | range 준비 | 대상 서버 시계 차이 2초 이내 | target 시계가 플랫폼과 2초 안 | 차이가 0.0초면 비어 있음, 아니면 `+0.3초` | 이미지에서 `systemd-timesyncd`를 껐거나 chrony 같은 다른 시간 동기화를 깔았는지 |
 | range 준비 | 판정 파일 check 소유자 root, 권한 700 | 판정 파일마다 root 소유, 권한 700 | 통과면 비어 있음. X면 `지금 app, 755` | 4단계 `chown`, `chmod` |
 | range 준비 | reset이 값을 출력함 | reset이 값을 하나 이상 찍음. 내용에 가져간 계정 값 목표의 계정을 같이 적음. reset을 둔 워게임에만 있음 | `값 3개, 계정 admin 포함` | 작업용 VM에서 `sudo /opt/range/reset < /dev/null` |
-| range 준비 | 공격 전 check 출력에 탈취된 목표 없음 | 공격 전에 check가 아무 목표도 찍지 않음. check를 둔 워게임에만 있음 | X면 `무단 관리자 계정 생성 탈취됨` | 작업용 VM에서 만든 변경이 기준 상태로 남았는지(워게임 2는 5단계의 기준 상태 지우기) |
+| range 준비 | 공격 전 check 출력에 탈취된 목표 없음 | 공격 전에 check가 아무 목표도 찍지 않음. check를 둔 워게임에만 있음 | X면 `보안뉴스 사진 삭제 탈취됨` | 작업용 VM에서 만든 변경이 이미지에 남았는지(4단계의 확인을 마친 뒤 reset을 돌렸는지) |
 | range 준비 | 점검이 끝까지 진행됨 | 점검이 끝나기 전에 멈추면 X | 플랫폼이 다시 시작돼 멈췄으면 비어 있음. 오류로 멈췄으면 오류 글 | 10단계 표 |
 | 정상 요청 응답 | 요청 제목 | 정상 요청마다 와야 할 응답 코드와 글자, 적지 않았으면 400 미만 | X면 `응답 403, 와야 할 코드 200`과 그 요청이 울린 알림(`WAF 949110 2건`과 signature). 통과한 줄에도 울린 알림이 있으면 룰 번호를 적음 | 7.5 보내 보기로 같은 요청을 다시 봄. 정상 요청에 울린 알림은 X가 되지는 않음 |
 | 공격 요청 알림 | 요청 제목 | 공격 요청마다 signature에 있어야 할 글자가 든 알림이 나옴. HTTP 요청은 점검이 남긴 pcap을 시작 IDS 룰로 다시 돌리고 같은 요청을 WAF에 다시 보냄. 도구는 pcap을 시작 IDS 룰로 다시 돌리고, WAF 알림은 도구가 점검 range의 WAF를 지날 때 난 알림을 씀 | 통과면 그 글자가 든 알림의 엔진과 룰(`IDS 9000201`). X면 `알림 없음`, `signature에 'SQL' 있는 알림 없음`, `정상 요청에서도 같은 알림이 나옴`과 울린 알림 전부의 signature | 7.5 고르기. 443, 8443이면 WAF 알림을 골랐는지 |

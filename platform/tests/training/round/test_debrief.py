@@ -348,8 +348,8 @@ def by_a_request_over_the_tunnel(found):
 
 @pytest.mark.parametrize("wargame, keys, taking, taker", [
     ("w1", ["board-auth-user-partial", "board-auth-user-admin"], by_a_submission, "loot.submitted"),
-    ("w2", ["corp-rogue-admin", "corp-self-registration"], by_a_case_the_target_judged, "case"),
-    ("w2", ["corp-rogue-admin", "corp-self-registration"], by_a_request_over_the_tunnel, "free_actions")])
+    ("w2", ["club-board-admin", "club-news-photo"], by_a_case_the_target_judged, "case"),
+    ("w2", ["club-board-admin", "club-news-photo"], by_a_request_over_the_tunnel, "free_actions")])
 def test_objectives_stand_when_their_data_left_and_the_first_names_the_row_that_took_them(wargame, keys, taking, taker):
     found = ended_round(wargame)
     marker, submitted = taking(found)

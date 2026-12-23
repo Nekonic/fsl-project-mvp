@@ -9,7 +9,7 @@ from scoring import losses
 from scoring.models import ObjectiveLoss
 from telemetry import events as log
 from telemetry.events import Viewer
-from tests import rounds
+from tests import examples, rounds
 from tests.scoring.targets import TRUTH, w1_target
 
 pytestmark = pytest.mark.django_db
@@ -158,6 +158,7 @@ def test_a_sqlmap_dump_of_a_hundred_accounts_is_taken_whole():
 
 @pytest.mark.parametrize("wargame, code", [("w2", "loot_not_taken"), ("w1", "round_not_started")])
 def test_a_round_with_no_values_to_match_takes_no_loot(wargame, code):
+    examples.judged_by_changes_alone("w2")
     with pytest.raises(errors.Conflict) as refused:
         losses.submit_loot(rounds.opened(rounds.problem(wargame)), [ADMIN])
 
@@ -173,3 +174,12 @@ def test_a_round_with_no_values_to_match_takes_no_loot(wargame, code):
 ])
 def test_a_stored_value_is_hidden_in_every_encoding_at_its_own_length_and_a_longer_one_whole(text, shown):
     assert baselines.redact(text, {"admin": "ab c/d=", "jiwoo": "ab c/d=longer", "admins": [1], "none": None, "empty": ""}) == shown
+
+
+def test_an_answer_takes_the_values_it_holds_wherever_they_stand_in_the_page():
+    page = f'<td class="title"><a href="/?vid=1" title="admin:{TRUTH["admin"]}">admin:{TRUTH["admin"]}</a></td>'
+
+    assert baselines.takes({"judge": "values_any", "min_matched": 1}, page, TRUTH)
+    assert baselines.takes({"judge": "values_account", "account": "admin"}, page, TRUTH)
+    assert not baselines.takes({"judge": "values_all", "coverage": 1.0}, page, TRUTH)
+    assert not baselines.takes({"judge": "values_any", "min_matched": 1}, page.replace(TRUTH["admin"], ""), TRUTH)

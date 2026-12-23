@@ -256,9 +256,10 @@ def test_an_objective_whose_judge_file_cannot_be_read_fails_its_line_of_the_chec
                            checks.Lines(version.pk, version.check_result["allocation"]))
 
     lines = as_staff.get(f"{WARGAMES}w2/check/").json()["lines"]
-    assert [(line["subject"], line["passed"]) for line in lines] == [
-        (objective["key"], False) for objective in examples.exported("w2")["document"]["objectives"]]
-    assert all("no route to the target" in line["detail"] for line in lines)
+    objectives = examples.document("w2")["objectives"]
+    assert [(line["subject"], line["passed"]) for line in lines] == [(one["key"], False) for one in objectives]
+    assert {line["subject"] for line in lines if "no route to the target" in line["detail"]} == {
+        one["key"] for one in objectives if one["judge"] == "check"}
 
 
 def test_staff_pick_a_target_from_the_cloud_s_images(as_staff, monkeypatch):

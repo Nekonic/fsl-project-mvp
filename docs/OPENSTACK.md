@@ -567,8 +567,6 @@ containers measured with `docker stats` the same day:
 |---|---|---|
 | board | 137 MiB | 512 MiB |
 | board-db | 472 MiB | 768 MiB |
-| corp-wp | 168 MiB | 768 MiB |
-| corp-db | 477 MiB | 768 MiB |
 
 ### 3.4 Keypairs
 
@@ -708,7 +706,7 @@ Glance holds three kinds of image:
 | `compute.base_image` (e.g. `ubuntu-24.04`) | the stock `noble-server-cloudimg-amd64.img`, checksum verified, uploaded as is (below) | `bin/cloud init`, once |
 | the Kali base | Kali's Generic Cloud image (`kali-linux-<ver>-cloud-genericcloud-amd64.tar.xz`), converted and uploaded once **[unverified]** | by hand, once |
 | `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1` (**(this cloud)** since 2026-12-20 `cr-infra-bake17`, since 2026-12-21 `cr-kali-bake19`, since 2026-12-23 `cr-waf-bake22`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot, by `bin/bake` (below) | `bin/bake`, once per bake |
-| each wargame's target image (**(this cloud)** `w1-board-v9`, `w2-corp-v6`) | baked by `docs/WARGAME-GUIDE.md` on a builder VM, then a Nova snapshot; its id goes in `image` of the wargame's document (a new version through the staff API) | by hand, once per bake |
+| each wargame's target image (**(this cloud)** `w1-board-v9`, `w2-club-v2`) | baked by `docs/WARGAME-GUIDE.md` on a builder VM, then a Nova snapshot; its id goes in `image` of the wargame's document (a new version through the staff API) | by hand, once per bake |
 
 The platform VM installs or writes every package, tool, key and setting at
 boot from the base image. The range VMs boot from the baked images with no
@@ -1983,7 +1981,7 @@ This command replaces the platform VM without losing data. It does these steps:
    commit. It refuses unless the two images the platform VM runs (`platform` and
    `bots`) are public on GHCR for the ref's commit, except the ones it
    sideloads. The wargames' app images that `images.yml` also publishes
-   (`board`, `corp`, `corp-db`) are baked into the target image
+   (`board`) are baked into the target image
    (`docs/WARGAME-GUIDE.md`) and not asked for. `images.yml` runs on a push to
    `dev` only; for another ref, start it by hand (`gh workflow run images.yml
    --ref <branch>`), which tags the images with that commit and leaves the
@@ -2898,7 +2896,7 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
 | `kali` | `cr-kali-bake1` (**(this cloud)** see §3.6): Kali with `kali-linux-headless` and the tools | `kali` with passwordless sudo, by the attack player's web terminal and its jump grant (§3.5) |
 | `waf` | `cr-waf-bake1` (**(this cloud)** see §3.6): Ubuntu, nginx 1.24, ModSecurity 3.0.16, CRS 4.25.1 | the defence player as `analyst`, by web terminal and its jump grant (§3.7) |
 | `infra` | `cr-infra-bake1` (**(this cloud)** see §3.6): Ubuntu, nginx (the sites' TLS edge), nftables, Suricata (`jasonish/suricata`, pinned by digest), rsyslog, the customers program (§3.8) | the defence player as `analyst`, by the IDS terminal and its jump grant (§3.10) |
-| `target` | the wargame's own image, `image` in its stored document (**(this cloud)** `w1-board-v9`, `w2-corp-v6`), baked by `docs/WARGAME-GUIDE.md` | none |
+| `target` | the wargame's own image, `image` in its stored document (**(this cloud)** `w1-board-v9`, `w2-club-v2`), baked by `docs/WARGAME-GUIDE.md` | none |
 
 - The subnets have DHCP off and no gateway, and no Neutron router stands on any
   of the stack's LANs. Every port has a fixed IP and keeps port security; the VMs boot with a config drive, whose
@@ -2998,10 +2996,8 @@ slot as it is. Everything else a stack needs is in its images and its user data.
 Secrets stay per round. w1's judge file `/opt/range/reset`, run at each
 round's start, puts the customers' seed passwords back, gives every other
 account a random one and prints every hash (§3.9, `docs/WARGAME-GUIDE.md`
-4.1). corp's
-entrypoint deletes `wp-config.php` before the WordPress image's entrypoint
-runs, which then writes new random keys and salts, and on restored data it
-sets the admin password again.
+4.1). w2's restores the site's data from the copy in its image, keeps the
+customers' passwords and prints a new hash for every member (4.2).
 
 The players' web terminals (`/vm-terminal/<side>/<round>/`, which nginx hands
 to `platform/vm-terminal.sh cr-kali attack <round>`, `cr-waf defence

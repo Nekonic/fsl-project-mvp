@@ -120,8 +120,8 @@ BENIGN_KEPT = {
         "board-normal-login-minseo", "board-normal-post-detail",
     },
     "w2": {
-        "corp-normal-home", "corp-normal-registration-page", "corp-normal-search", "corp-normal-registration",
-        "corp-normal-search-careers", "corp-normal-registration-korean-name", "corp-normal-registration-strong-password",
+        "club-normal-home", "club-normal-news", "club-normal-news-view", "club-normal-news-search", "club-normal-sign-in",
+        "club-normal-gallery-sorted", "club-normal-gallery-member", "club-normal-gallery-comment",
     },
 }
 
@@ -153,16 +153,6 @@ def test_an_example_form_case_posts_the_cookie_and_the_token_its_form_page_gave(
     assert "{" not in " ".join(fetched), "no placeholder goes out on the form page's GET"
     assert {"Cookie: csrftoken=Cookie64", "Content-Type: application/x-www-form-urlencoded"} <= set(posted)
     assert posted[posted.index("--data-binary") + 1].startswith(body)
-
-
-def test_the_example_registrations_wait_out_the_thirty_seconds_the_site_measured():
-    registering = {case["name"]: case for case in examples.cases("w2")
-                   if case.get("request", {}).get("method") == "POST" and case["request"]["path"] == "/register/"}
-
-    assert {"corp-rogue-admin", "corp-normal-registration"} <= set(registering)
-    for case in registering.values():
-        _, launched = fired(case, 'name="_wpnonce" value="ab12"')
-        assert [argv[argv.index("--max-time") + 1] for argv in launched] == ["30", "30"]
 
 
 def test_the_example_sqlmap_tamper_case_skips_the_probe_whose_dropped_connection_ended_its_run():

@@ -8,7 +8,7 @@ from cr import errors
 from scoring import baseline as referee
 from scoring import losses
 from scoring.models import ObjectiveLoss
-from tests import rounds
+from tests import examples, rounds
 from tests.scoring.targets import TRUTH, w1_target
 from tests.shape import refused
 from tests.training.attack.conftest import url
@@ -44,6 +44,7 @@ def test_the_state_tells_the_attacker_the_brief_the_target_and_every_origin(pres
     assert state["target"] == {"public_url": "https://w1.range.fsl.aps.or.kr", "hosts": ["w1.range.fsl.aps.or.kr"]}
     assert [(one["id"], one["spent_at"], one["spent_by"]) for one in state["origins"]] == [
         ("ru", None, ""), ("br", None, ""), ("us", None, "")]
+    examples.judged_by_changes_alone("w2")
     assert actions.state(rounds.opened(rounds.problem("w2"))).takes_loot is False
 
 

@@ -28,7 +28,7 @@ const ANSWERS: Record<string, unknown> = {
   "/api/staff/wargames/": [LISTED],
   "/api/staff/wargames/w2/": { ...LISTED, document: W2.document },
   "/api/staff/wargames/w2/check/": { ...CHECK, version: 3, check_state: "failed", state: "failed", lines: failing },
-  "/api/staff/images/": [{ id: "image-w2", name: "w2-corp", min_disk: 20, size: 1 }],
+  "/api/staff/images/": [{ id: "image-w2", name: "w2-club", min_disk: 20, size: 1 }],
   "/api/staff/problems/": [PROBLEM],
   "/api/staff/problems/12/": { problem: PROBLEM, round: { time_limit_s: 900, bot_steps: ["1"], missions: null }, start_posture: null },
   "/api/bot-steps/": [{ id: "1" }, { id: "2" }],

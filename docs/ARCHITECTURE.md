@@ -71,9 +71,9 @@
 | pool | 누르기 전에 워게임별로 켜 두는 range. 수는 워게임 행의 `ready_ranges`(관리자 화면 `/staff`의 "미리 켜 둘 range", 기본 1개, 0도 됨). 있으면 할당을 열 때 여기서 먼저 줌 |
 | 할당(`Allocation`) | 운영자에게 range 하나를 내준 기록. KYPO의 sandbox allocation에서 온 이름. 용도는 `round`(라운드), `check`(워게임 버전 점검), `try`(보내 보기의 작성용 range). 닫히거나 만료되면 stack을 지움 |
 | 운영자 | 할당을 연 사람(`Allocation.opened_by`)이나 관리자 |
-| 워게임 | target 이미지 하나 위에 목표, 정상 요청, 공격 요청, 센서 시작 룰을 얹은 번호 붙은 구성. id는 `w1`~`w50`(지금 `w1` 게시판, `w2` 기업 사이트)이고 새 워게임은 비어 있는 가장 작은 번호를 받음. 문제나 라운드에 한 번도 쓰이지 않은 워게임은 지우면 행이 없어져 번호가 다시 비고, 쓰인 적 있는 워게임은 지워도 행이 남아 번호를 다시 쓰지 않음. DB의 `Wargame`(이름, 한 줄 소개, 설명, `revision`)과 그 버전 `WargameVersion`(문서 하나, 점검 상태)이 정의함. 문제와 학습자 목록은 통과한(`passed`) 마지막 버전을 씀 |
+| 워게임 | target 이미지 하나 위에 목표, 정상 요청, 공격 요청, 센서 시작 룰을 얹은 번호 붙은 구성. id는 `w1`~`w50`(지금 `w1` 게시판, `w2` 동아리 웹사이트)이고 새 워게임은 비어 있는 가장 작은 번호를 받음. 문제나 라운드에 한 번도 쓰이지 않은 워게임은 지우면 행이 없어져 번호가 다시 비고, 쓰인 적 있는 워게임은 지워도 행이 남아 번호를 다시 쓰지 않음. DB의 `Wargame`(이름, 한 줄 소개, 설명, `revision`)과 그 버전 `WargameVersion`(문서 하나, 점검 상태)이 정의함. 문제와 학습자 목록은 통과한(`passed`) 마지막 버전을 씀 |
 | 워게임 문서 | 한 버전의 JSON 문서. `image`, `port`, `judge_files`, `ids_rules`, `objectives`, `benign_requests`, `attack_requests`, `missions`. 검사는 `domain/wargames.py`. 내보내기 형식은 `{"wargame": {이름, 한 줄 소개, 설명}, "document": {…}}`이고 예제가 `wargames/w1/wargame.json`, `wargames/w2/wargame.json` |
-| 목표(objective) | 대상 앱에서 공격자가 가져가거나 바꾸려는 데이터. 워게임 문서의 `objectives`에 선언. 잃었는지는 대상의 정답 데이터가 정함. w1은 비밀번호 해시, w2는 MySQL 바이너리 로그 |
+| 목표(objective) | 대상 앱에서 공격자가 가져가거나 바꾸려는 데이터. 워게임 문서의 `objectives`에 선언. 잃었는지는 대상의 정답 데이터가 정함. w1은 비밀번호 해시, w2는 비밀번호 해시와 DB trigger가 적은 변경 기록 |
 | 문제(`Problem`) | 관리자가 DB에 쓰는 라운드 문제. 라운드 설정(`RoundSetup`)을 가짐. Agent 매치업 라운드에만 씀. `pvp`와 `sandbox` 라운드는 문제 없이(`Round.problem`이 비어 있음) 워게임의 목표와 케이스로 진행 |
 | 라운드(`Round`) | 용도가 `round`인 할당 위에서 도는 한 판. 단계는 `created → starting → running → ended` |
 | 플레이어(`Player`) | 라운드의 공격 쪽이나 방어 쪽을 맡은 사람(`human`)이나 Agent(`bot`). Agent 플레이어는 플레이어 토큰을 가짐 |
@@ -395,11 +395,11 @@ bots/          tools.py  rest.py  calls.py  shell.py  cli.py  play.py(쪽별 시
                launcher.py(bots compose 서비스)  watch.py(방어 실행에 보낼 새 소식)  relay.py(실행별 프록시. 속도와 허용 동작을 제한)
                pace.py  Dockerfile
 test/          라이브 acceptance. plays.py가 bots/rest.py로 할당과 라운드를 돌림
-apps/<app>/    대상 앱(`apps/board`: w1의 Django 게시판, `apps/corp`: w2의 WordPress와 `corp/db`. 디렉터리 이름은 이미지 이름임). 버전과 취약한 설정은 Dockerfile의 ARG이고 워게임이 정함
+apps/<app>/    대상 앱(`apps/board`: w1의 Django 게시판. 디렉터리 이름은 이미지 이름임. w2는 VM에 바로 설치하므로 여기 없음). 버전과 취약한 설정은 Dockerfile의 ARG이고 워게임이 정함
 wargames/w<n>/  예제 w1, w2만: wargame.json(내보낸 워게임 문서, bin/cloud up이 워게임을 담은 적 없는 저장소에 가져옴)
                REQUESTS.md(문서의 요청마다 붙은 설명. JSON에는 주석이 없음)  compose.yaml(apps/<app> 빌드와 그 build args)
                image/(그 워게임의 target 이미지에 넣는 파일. w1: compose.yaml, compose.init.yaml(빈 볼륨에 DB를 만드는 첫 시작), range/reset, boot/board-up.service(시작 유닛),
-               boot/60-vda-read-ahead.rules(부팅 디스크 read-ahead 4 MiB). w2: compose.yaml, range/check, boot/corp-up.service(시작 유닛), boot/corp-warm-up과 그 유닛. 굽는 법은 docs/WARGAME-GUIDE.md, 시험은 tests/scoring/test_example_judges.py)
+               boot/60-vda-read-ahead.rules(부팅 디스크 read-ahead 4 MiB). w2: install.sh(2024년 7월 버전 설치), seal.sh, server/(nginx, PHP, MariaDB 설정), range/reset, check, judge.sql(변경을 적는 trigger), boot/site-ready.service(시작 유닛). 사이트 파일과 DB는 저장소에 없음. 굽는 법은 docs/WARGAME-GUIDE.md, 시험은 tests/scoring/test_example_judges.py)
 deploy/        roles/<kali|waf|infra>/(역할 이미지의 원본 파일)  range/topology.yaml(모든 워게임의 공용 range)
                openstack/  suricata/  filebeat/
                elastic/(ingest pipeline, ingest-geoip/)  kibana/
@@ -942,8 +942,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - `penalty: true`인 잃은 목표는 게임 규칙으로 잃은 것임. 방어 실패(`defender_failed`)로
   끝난 라운드에서 남은 목표를 모두 잃은 것으로 세며(`scoring.losses.penalise_kept`), 귀속(`attributed_marker`)이
   없고 가중치도 없음.
-- `objectives`: 대상의 정답 데이터로만 정함(`penalty` 손실은 위의 예외). board는 loot가 라운드 시작 때 무작위 비밀번호로 새로 정한 뒤 읽은 해시와 정확히 같을 때, corp는
-  라운드 시간 안에 바이너리 로그에 변경이 남았을 때 잃은 것임. 잃은 여부는 이렇게 대상 데이터로 정하고, 잃은 시각(`fell_at`,
+- `objectives`: 대상의 정답 데이터로만 정함(`penalty` 손실은 위의 예외). board는 loot가 라운드 시작 때 무작위 비밀번호로 새로 정한 뒤 읽은 해시와 정확히 같을 때, w2는
+  회원 해시가 같을 때나 라운드 시간 안에 DB trigger가 변경을 적었을 때 잃은 것임. 잃은 여부는 이렇게 대상 데이터로 정하고, 잃은 시각(`fell_at`,
   `ObjectiveLoss.achieved_at`)은 데이터가 나간 시각임(DECISIONS 2026-12-11). loot로 잃은 목표는 제출한 값 가운데 맞은 값이
   처음으로 그 목표를 잃게 할 만큼 담긴 공격 행동의 응답이 끝난 시각이고(`timed_by: answer`,
   `domain.scoring.fall.fall_of`), 그런 응답이 없으면 `attribute()`가 고른 행동이 끝난 시각(`action`), 그것도 없으면
@@ -1193,13 +1193,12 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   바로 답함(위 "출발지 IP 소진"). `server_name`과 upstream은
   `slot-boot`가 `/etc/slot.env`의 `SITE`, `SITE_UPSTREAM`으로 `/etc/nginx/slot/server_name.conf`,
   `upstream.conf`에 씀. 이미지에는 자리만 있음(`server_name _`, `127.0.0.1:9`). 그래서 `Host`가 무엇이든 그 stack의
-  사이트로 감. corp의 WordPress는 `WORDPRESS_CONFIG_EXTRA`로 `WP_HOME`을 요청의 `Host`에 맞춰, 주소로 들어온 학습자를
-  이름으로 돌려보내지 않음.
+  사이트로 감. w2의 WordPress는 `/etc/slot.env`의 `SITE_NAME`으로 `WP_HOME`을 정함.
 - 사이트 이름: `w<번호>.range.fsl.aps.or.kr`. id와 도메인 하나(`cr/config.py`의 `SITE_DOMAIN`, `CR_SITE_DOMAIN`으로
   바꿈)로 계산함(`config.site_name`). 공개 DNS의 와일드카드 레코드 `*.range.fsl.aps.or.kr`(DNS only)이 edge의 인터넷
   주소 121.134.88.42를 가리킴. 그 주소가 WireGuard `AllowedIPs`에 있으므로 학습자 PC는 설정을 바꾸지 않고 이름으로
   터널을 탐. 주소는 `https://<사이트 이름>/`이고 edge가 TLS를 끝냄. slot cloud-init이 이름을 보냄: kali는 `/etc/hosts`에 적고(`stack_plan.hosts_named`), infra는 `SITES`로,
-  WAF는 `SITE`로, target은 `SITE_NAME`(compose `extra_hosts`, corp의 `CR_WP_URL`)으로 받음. 케이스의 헤더는 `{site}`로
+  WAF는 `SITE`로, target은 `SITE_NAME`으로 받음. 케이스의 헤더는 `{site}`로
   적고 라운드마다 채움(`actions.on_site`). 방어 파일은 `server.conf` 하나임(DECISIONS 2026-12-07 「Wargames are numbered」).
   룰 테스트의 임시 인스턴스(`probe.conf`)도 server 하나(`server_name _`)가 `server.conf`를 읽음.
   `log-shipper.conf`가 Tag `nginx-access`로 보내고, infra의 `log-relay.conf`가 collector로 넘기며, `deploy/filebeat/filebeat.yml`과
@@ -1215,7 +1214,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   그 주소와 포트가 2초 연달아 TCP 연결을 받고(최대 600초 기다림) 시계가 플랫폼과 100 ms 안이면 `/var/lib/cr/ready`를 만듦. 그러지 못하면 `failed`.
   target은 infra로 가는 길이 없어 알림을 보내지 않고, WAF가 같은 검사를 upstream에 돌린 뒤 `ready`를 보냄. 이 검사는 cloud-init의 마지막 단계에서 돌고, 예제 이미지는 서비스를 `Before=cloud-final.service`인 시작 유닛(`docker compose up -d --wait`)으로 띄우므로 DB와 웹 서비스가 모두 healthy가 된 다음에 봄(`docs/WARGAME-GUIDE.md` 2.3). slot을 만들기 전에
   이미지가 Glance에 active로 있는지, `min_disk`가 target flavor의 디스크보다 크지 않은지 확인하고 아니면 막힘
-  사유로 남김(`tests/seams/test_target_image.py`). w1, w2는 자기 이미지(`w1-board-v9`, `w2-corp-v6`)로 뜸. 학습자 구성도는
+  사유로 남김(`tests/seams/test_target_image.py`). w1, w2는 자기 이미지(`w1-board-v9`, `w2-club-v2`)로 뜸. 학습자 구성도는
   `site` 장치를 사이트 이름으로 그리고, 이미지 안의 DB는 그리지 않음.
 - 판정 파일: 워게임 문서마다 `judge_files`(`reset`, `check` 중 하나 또는 둘)를 적고(없으면 문서 검사가
   거부함), 플랫폼은 target VM의 `/opt/range/reset`, `/opt/range/check`를 root로, 입력 없이, 120초 안에
@@ -1229,7 +1228,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
     알림을 1초 모아서), 도구 실행이 끝난 뒤(`run-exited` 알림), 그리고 끝난 뒤 마지막 읽기에서 돌고 `{"lost": [{"objective": "<check 이름>", "at": "<시간대가
     붙은 ISO 8601 시각>", "evidence": "<근거 글>"}]}`를 찍음. 시작 때 이미 찍힌 이름은 그 라운드에서 잃지 않음
     (`Round.baseline`의 `fallen`). `at`은 라운드 시작과 지금(끝났으면 끝 시각) 사이로 당겨 넣고, 끝 시각보다 늦으면
-    잃지 않음. 잃은 목표는 corp처럼 그 시각에 걸친 행동에 귀속하고(`losses.lose_in_window`), `evidence`는
+    잃지 않음. 잃은 목표는 그 시각에 걸친 행동에 귀속하고(`losses.lose_in_window`), `evidence`는
     `ObjectiveLoss.evidence`에 4000자까지 저장함(migration `scoring/0007`). 아직 화면에는 보이지 않음.
   - 목표마다 워게임 문서의 `objectives`에 `judge`를 하나 적음: `values_any`(`min_matched`, 기본 1. 맞은 값이 그 수 이상),
     `values_account`(`account`. 그 id의 값이 맞음. reset이 그 id를 찍지 않으면 정답 데이터를 읽지 못한 것으로 봄),
@@ -1240,7 +1239,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   - JSON이 아니거나 위 형식에 맞지 않는 출력, 0이 아닌 종료 코드, 120초 초과, 어떤 목표도 적지 않은 이름, 시간대 없는
     시각은 정답 데이터를 읽지 못한 것(`ground_truth_unavailable`)으로 남기고 출력 끝 500자를 붙이며, 어떤 목표도
     잃지 않음. 대상에 닿지 못하면(주소를 못 찾음, ssh 시간 초과, 명령이 끝났다는 보고가 없음, stack이 바뀜) range 쪽
-    오류(`range_unavailable`, `range_drifted`)로 남김. w1은 `judge_files: [reset]`, w2는 `judge_files: [check]`로
+    오류(`range_unavailable`, `range_drifted`)로 남김. w1은 `judge_files: [reset]`, w2는 `judge_files: [reset, check]`로
     판정함(`tests/scoring/test_judge_files.py`).
 - `deploy/roles/waf/probe.conf`, `probe-upstream.py`: CRS 임시 인스턴스의 설정 틀과 loopback 스텁.
   `/usr/local/share/cr/`에 설치되고 임시 prefix는 `/var/lib/cr-crstest` 아래임.
@@ -1333,7 +1332,7 @@ flowchart TB
 | kali | 공격 박스이자 인터넷 역할. 30개국의 /24 대역마다 출발지 주소를 하나씩, 모두 30개 씀 |
 | infra | 라우터(nftables, 공인 IP 121.134.88.42), 사이트의 TLS를 끝내는 nginx, Suricata 센서(라우터의 `dmz` NIC), log-server, 정상 고객 프로그램 |
 | waf | nginx와 ModSecurity, CRS. 모든 공격이 여기를 지남 |
-| target | 워게임 앱의 Docker 컨테이너(이름은 워게임 이미지가 정함: w1은 `board`, `board-db`, w2는 `corp-wp`, `corp-db`). DB는 VM 안 Docker 내부망에만 있음 |
+| target | 워게임의 앱. w1은 Docker 컨테이너 `board`, `board-db`이고 DB는 VM 안 Docker 내부망에만 있음. w2는 VM에 설치한 nginx, PHP-FPM, MariaDB이고 DB는 VM 안에서만 받음 |
 
 - 사이트는 HTTPS로만 받음. 라우터의 nginx(edge)가 443에서 TLS를 끝내고 WAF로 평문 HTTP를 넘기며, 80은 https로 301을 돌려줌.
   포트포워딩은 없음. `w<번호>.range.fsl.aps.or.kr`은 공개 DNS의 와일드카드와 Kali, 고객의 `/etc/hosts`에서 공인 IP
@@ -1411,7 +1410,7 @@ flowchart TB
    자리가 없는데 지울 stack이 없을 때는 바로 `503 range_quota_full`.
    - 학습자는 라운드가 있든 없든 열린 할당을 하나만 잡음(DECISIONS 2026-12-03). 같은 워게임을 다시 열면 `200`과 잡고 있는 할당을, 다른 워게임은 반납할 때까지 `409 range_held`를 받음. 관리자는 제한이 없음.
 3. 할당 하나에서 라운드를 여러 번 열 수 있음.
-   - corp는 목표를 하나라도 잃은 할당에서 새 라운드를 시작하지 않음(`409 objective_fallen`). board는 라운드마다 비밀번호를 새로 정하므로 이 제한이 없음.
+   - 판정 파일이 check뿐인 워게임은 목표를 하나라도 잃은 할당에서 새 라운드를 시작하지 않음(`409 objective_fallen`). w1과 w2는 reset이 라운드마다 데이터를 되돌리므로 이 제한이 없음.
 4. 할당을 닫거나 하트비트 없이 만료되면(준비 전에는 5분, 준비 뒤에는 30분) 그 stack을 뒤에서 지움. 보충은 학습자가
    range를 받을 때 이미 시작했으므로, 닫을 때 다시 만드는 것은 그때도 모자란 워게임뿐이고, 이 셈은 pool 채우기와 같은
    잠금 안에서 함.

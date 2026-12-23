@@ -30,10 +30,10 @@ def tried(kind: str, name: str) -> tuple[dict, dict]:
 def test_an_author_s_benign_try_is_answered_and_an_attack_try_shows_its_alert_and_the_objective_it_took(writing_range):
     assert writing_range["state"] == "ready", writing_range
 
-    _, served = tried("benign", "corp-normal-home")
+    _, served = tried("benign", "club-normal-home")
     assert (served["status"], served["answered"], served["lost"]) == (200, True, []) and served["body"], served
 
-    entry, attacked = tried("attack", "corp-option-flip")
+    entry, attacked = tried("attack", "club-photo-delete")
     assert any(entry["expect"] in alert["signature"] for alert in attacked["alerts"] if alert["engine"] == "ids"), (
         attacked["alerts"], attacked["alerts_waited_seconds"])
     assert [one["key"] for one in attacked["lost"]] == entry["objectives"], (attacked["lost"], attacked["judge_error"])

@@ -17,8 +17,8 @@ OWASP CRS) 설정과 Suricata 룰을 고쳐 공격을 막습니다.
 신입 부원은 동아리 레슨을 다 들은 뒤에 이곳에서 실전처럼 공방을 합니다. 처음 온 신입이 바로 하는 곳은 아닙니다. 신입 부원은 주로 방어를 맡고, 공격이 어떻게 들어오는지 보려고 공격 쪽을 맡기도 합니다. 기존 부원은 문제를 만들고
 1:1에서 상대 플레이어를 맡습니다.
 
-목표는 사이트에서 공격자가 빼내거나 바꾸려는 데이터입니다. w1은 회원 계정, w2는 관리자 계정, 가입 설정,
-글입니다. 목표를 잃었는지는 사이트의 실제 데이터로 정합니다. 라운드가 끝나면 결과 화면의 탈취 칸에 목표마다
+목표는 사이트에서 공격자가 빼내거나 바꾸려는 데이터입니다. w1은 회원 계정, w2는 회원 DB, 게시판 관리자 권한,
+보안뉴스 사진입니다. 목표를 잃었는지는 사이트의 실제 데이터로 정합니다. 라운드가 끝나면 결과 화면의 탈취 칸에 목표마다
 O나 X가 나오고, 잃은 목표에는 탈취 시각이 함께 나옵니다. 점수나 합격, 불합격은 없습니다.
 
 ![방어 콘솔에서 라운드 로그를 Kibana로 보는 화면](docs/images/defence-console.png)
@@ -28,15 +28,15 @@ O나 X가 나오고, 잃은 목표에는 탈취 시각이 함께 나옵니다. �
 | 워게임 | 사이트 | 앱 | 구성 |
 |---|---|---|---|
 | `w1` | `w1.range.fsl.aps.or.kr` | `apps/board` | Django 게시판, MySQL |
-| `w2` | `w2.range.fsl.aps.or.kr` | `apps/corp` | WordPress 회사 사이트, MySQL |
+| `w2` | `w2.range.fsl.aps.or.kr` | `wargames/w2/image` | 2024년 7월의 동아리 웹사이트. WordPress, PHP, MariaDB |
 
 워게임은 저장소(DB)에 있는 번호 붙은 문서입니다(w1~w50). 번호를 주고 돌려주는 규칙은 [ARCHITECTURE.md](docs/ARCHITECTURE.md) "용어"의 워게임에 있습니다. 관리자 계정과 Agent만 라운드를 한 연습용 워게임은 플랫폼 VM의 `manage.py remove_scratch_wargame`이
 라운드 기록까지 통째로 지우고 번호를 돌려줍니다. 상단 메뉴 "관리자"의 워게임 화면(`/staff`)이나 관리자 API로 만들고
 고치며, 고칠 때마다 버전이 하나 늘어납니다. 자기 서비스로 워게임을 만들어 학습자가 풀게 하기까지는
 [docs/WARGAME-GUIDE.md](docs/WARGAME-GUIDE.md)를 처음부터 따라 합니다. w1과 w2는 예제로, 내보낸 문서(`wargames/w1/wargame.json`, `wargames/w2/wargame.json`)를
 `uv run bin/cloud up`이 워게임 버전이 하나도 없는 저장소에 가져옵니다. `wargames/w<번호>/`에는 예제의 target 이미지를
-굽는 compose 파일과 이미지 소스가 남아 있고, 앱은 `apps/<앱>/`에 따로 두어 앱 버전이나 취약한 설정을 compose build
-args로 넘깁니다.
+굽는 파일이 있고, w1의 앱은 `apps/board/`에 따로 두어 앱 버전이나 취약한 설정을 compose build args로 넘깁니다. w2의 사이트
+파일과 DB는 저장소에 없습니다.
 
 지금은 웹 공격만 다룹니다.
 

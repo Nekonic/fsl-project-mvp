@@ -15,7 +15,7 @@ RANGE_TEMPLATE = "deploy/range/topology.yaml"
 
 ATTACKER = "attacker"
 SITE = "site"
-TARGET_CONTAINERS = ("board", "board-db", "corp-wp", "corp-db")
+TARGET_CONTAINERS = ("board", "board-db")
 SENSOR = "sensor"
 SCORER = "scorer"
 

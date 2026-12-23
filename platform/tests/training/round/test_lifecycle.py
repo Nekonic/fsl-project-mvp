@@ -223,9 +223,10 @@ def test_both_consoles_read_the_same_objectives_while_the_round_waits_to_start(b
 
 
 @pytest.mark.parametrize("wargame, another, objective, fallen", [("w1", "w2", "board-auth-user-admin", False),
-                                                                 ("w2", "w1", "corp-rogue-admin", True)])
+                                                                 ("w2", "w1", "club-board-admin", True)])
 def test_a_range_whose_secrets_never_rotate_takes_no_round_after_an_objective_fell(
         as_learner, cloud, learner, other, staff, wargame, another, objective, fallen):
+    examples.judged_by_changes_alone("w2")
     held, elsewhere = (allocations.open_allocation(*one) for one in ((learner, wargame), (staff, another)))
     ObjectiveLoss.objects.create(round=pvp(elsewhere, staff, learner), key=objective, name="admin",
                                  achieved_at=timezone.now())
@@ -357,7 +358,7 @@ def test_what_the_target_lost_before_the_third_mistake_stays_the_attacker_s_loss
 
     def three_mistakes_while_the_target_changes(one):
         target.answer(JUDGE_CHECK, json.dumps({"lost": [
-            {"objective": "rogue_admin", "at": timezone.now().isoformat(), "evidence": "user 2 became administrator"}]}))
+            {"objective": "board_admin", "at": timezone.now().isoformat(), "evidence": "mb_users: hyunwoo level 1 to 10"}]}))
         for version in range(Mistake.objects.filter(round=one).count() + 1, 4):
             Mistake.objects.create(round=one, side="defence", kind="customer_denied", engine="waf", version=version,
                                    sha="", addresses=["73.0.0.11"], at=timezone.now())
@@ -370,4 +371,4 @@ def test_what_the_target_lost_before_the_third_mistake_stays_the_attacker_s_loss
 
     assert (found.phase, found.end_reason, found.ending_since) == ("ended", "defender_failed", None)
     assert dict(ObjectiveLoss.objects.filter(round=found).values_list("key", "penalty")) == {
-        "corp-rogue-admin": False, "corp-self-registration": True, "corp-content-overwrite": True}
+        "club-board-admin": False, "club-news-photo": True, "club-member-db": True}

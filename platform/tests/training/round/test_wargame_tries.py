@@ -6,7 +6,7 @@ import pytest
 from django.utils import timezone
 
 from testing.fakerange import BR_CUSTOMERS, OK_PAGE, US_CUSTOMERS
-from testing.fakes import JUDGE_CHECK, W1_TRUTH, FakeElastic, FakeRunner
+from testing.fakes import JUDGE_CHECK, JUDGE_RESET, W1_TRUTH, W2_TRUTH, FakeElastic, FakeRunner
 from tests import examples
 from tests.shape import refused
 from tests.training.round.conftest import keep_ready, slot_build_timers_fired
@@ -232,7 +232,7 @@ def test_a_try_on_a_wargame_its_target_judges_names_what_fell_after_it_apart_fro
                                     for name in names]})
 
     class Judged(FakeRunner):
-        said = [lost("rogue_admin"), lost("rogue_admin", "option_flip")]
+        said = [lost("board_admin"), lost("board_admin", "news_photo")]
 
         def __call__(self, argv, stdin=None, timeout=60.0):
             if JUDGE_CHECK in " ".join(argv) and self.said:
@@ -241,15 +241,15 @@ def test_a_try_on_a_wargame_its_target_judges_names_what_fell_after_it_apart_fro
 
     shown = opened(as_staff, "w2")
     target = slot_of(shown, trying).target = Judged()
-    target.answer("stat -c", "root 700")
+    target.answer("stat -c", "root 700").answer(JUDGE_RESET, json.dumps({"values": W2_TRUTH}))
 
     found = tried(as_staff, "attack", {
-        "name": "flip", "expect": "users_can_register", "objectives": ["corp-self-registration"],
-        "request": {"method": "POST", "path": "/wp-admin/admin-ajax.php", "data": {"option": "users_can_register"}}},
+        "name": "delete", "expect": "kboard_media_delete", "objectives": ["club-news-photo"],
+        "request": {"method": "POST", "path": "/", "data": {"action": "kboard_media_delete"}}},
                   "w2").json()
 
-    assert [one["key"] for one in found["lost"]] == ["corp-self-registration"]
-    assert [one["key"] for one in found["already_lost"]] == ["corp-rogue-admin"]
+    assert [one["key"] for one in found["lost"]] == ["club-news-photo"]
+    assert [one["key"] for one in found["already_lost"]] == ["club-board-admin"]
 
 
 @pytest.mark.parametrize("kind, entry, path", [("attack", {**SQLMAP, "objectives": ["gone"]}, "entry.objectives[0]"),

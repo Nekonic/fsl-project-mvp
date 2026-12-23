@@ -8,6 +8,7 @@ from sandbox import crs, pool, slot_builds
 from sandbox import notices as wire
 from sandbox import service as sandbox
 from testing.fakes import JUDGE_CHECK, check_runner
+from tests import examples
 from tests.training.round.conftest import keep_ready, pvp, url
 from training.defence import rules as defence
 from training.models import Allocation, Mistake, Round, RuleSet, ToolRun
@@ -86,12 +87,13 @@ def test_a_range_is_ready_when_kali_the_waf_and_the_infra_said_so_and_closed_whe
 
 @pytest.fixture
 def target_judged(cloud, learner, other):
+    examples.judged_by_changes_alone("w2")
     held = allocations.open_allocation(learner, "w2")
     target = cloud.in_slot(held.slot).target = check_runner()
     found = lifecycle.start_round(pvp(held, other, learner))
     target.answer(JUDGE_CHECK, json.dumps({"lost": [
         {"objective": name, "at": timezone.now().isoformat(), "evidence": "changed"}
-        for name in ("rogue_admin", "option_flip", "content_write")]}))
+        for name in ("board_admin", "news_photo")]}))
     return found
 
 

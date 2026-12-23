@@ -1,0 +1,4 @@
+[mysqld]
+innodb_flush_log_at_trx_commit = 2
+performance_schema = OFF
+skip_name_resolve = ON

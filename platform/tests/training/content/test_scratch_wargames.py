@@ -37,7 +37,7 @@ def played(wargame: str, attack=None, defence=None) -> Round:
                           correlation="marker", started=AT, ended=AT)
     Event.objects.create(round_id=found.pk, kind="round.started", body={})
     Detection.objects.create(round=found, detection_id=f"d{found.pk}", engine="ids", timestamp=AT)
-    ObjectiveLoss.objects.create(round=found, key="corp-rogue-admin", name="rogue admin", achieved_at=AT)
+    ObjectiveLoss.objects.create(round=found, key="club-board-admin", name="rogue admin", achieved_at=AT)
     Allocation.objects.filter(pk=found.allocation_id).update(closed=AT)
     RoundRecord.objects.create(round_number=found.pk, wargame_id=wargame, problem=problem, matchup=found.matchup,
                                attack_user=attack, defence_user=defence, started=AT, ended=AT,

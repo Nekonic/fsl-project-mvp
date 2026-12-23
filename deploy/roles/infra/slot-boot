@@ -21,7 +21,7 @@ held_by() {
 
 offloads_off() {
   for dev in "$@"; do
-    ethtool -K "$dev" tso off gso off gro off lro off >/dev/null 2>&1 || true
+    ethtool -K "$dev" tso off gso off gro off rx-gro-hw off lro off >/dev/null 2>&1 || true
   done
 }
 

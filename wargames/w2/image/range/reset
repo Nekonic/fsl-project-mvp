@@ -1,0 +1,71 @@
+#!/usr/bin/python3
+import hashlib
+import json
+import secrets
+import subprocess
+import sys
+
+KNOWN = {"jiwoo": "jiwoo1234", "minseo": "minseo1234", "hyunwoo": "hyunwoo1234"}
+FIRST_STATE = "/opt/range/first-state.sql"
+FIRST_UPLOADS = "/opt/range/uploads/"
+UPLOADS = "/home/master/public_html/wp-content/uploads/"
+ALPHABET = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+ROUNDS_MARK = "B"
+STEP_SECONDS = 50
+
+
+def ran(argv: list[str], given: str | None = None) -> str:
+    done = subprocess.run(argv, input=given or "", capture_output=True, text=True, timeout=STEP_SECONDS)
+    if done.returncode != 0:
+        sys.stderr.write(f"{argv[0]} exited {done.returncode}: {done.stderr[-300:]}\n")
+        sys.exit(1)
+    return done.stdout
+
+
+def queried(sql: str) -> str:
+    return ran(["mariadb", "-N", "-B", "--raw", "wpdb"], sql)
+
+
+def encoded(raw: bytes) -> str:
+    out = []
+    for start in range(0, len(raw), 3):
+        chunk = raw[start:start + 3]
+        value = int.from_bytes(chunk, "little")
+        out += [ALPHABET[(value >> (6 * place)) & 63] for place in range(len(chunk) + 1)]
+    return "".join(out)
+
+
+def wordpress_hash(password: str) -> str:
+    salt = "".join(secrets.choice(ALPHABET) for _ in range(8))
+    given = password.encode()
+    digest = hashlib.md5(salt.encode() + given).digest()
+    for _ in range(1 << ALPHABET.index(ROUNDS_MARK)):
+        digest = hashlib.md5(digest + given).digest()
+    return f"$P${ROUNDS_MARK}{salt}{encoded(digest)}"
+
+
+def first_state_restored() -> None:
+    ran(["mariadb", "wpdb", "-e", f"SET foreign_key_checks=0; START TRANSACTION; SOURCE {FIRST_STATE}; DELETE FROM judge.lost; COMMIT"])
+    ran(["rsync", "-a", "--delete", FIRST_UPLOADS, UPLOADS])
+
+
+def passwords_set() -> dict[str, str]:
+    members = [line for line in queried("SELECT user_login FROM wp_users ORDER BY user_login").splitlines() if line]
+    values = {member: wordpress_hash(KNOWN.get(member) or secrets.token_urlsafe(24)) for member in members}
+    queried("START TRANSACTION;" + "".join(
+        f"UPDATE wp_users SET user_pass='{value}' WHERE user_login='{member}';"
+        f"UPDATE mb_users SET passwd='{value}' WHERE user_id='{member}';" for member, value in values.items()) + "COMMIT;")
+    return values
+
+
+def main() -> None:
+    first_state_restored()
+    values = passwords_set()
+    if not values:
+        sys.stderr.write("wp_users holds no account\n")
+        sys.exit(1)
+    print(json.dumps({"values": values}))
+
+
+if __name__ == "__main__":
+    main()

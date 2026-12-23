@@ -485,6 +485,7 @@ def ip_stubbed(folder: Path, failing: Sequence[str] = (), listed: Sequence[str] 
 
 
 W1_TRUTH = {"admin": "pbkdf2_sha256$placeholder-admin", "jiwoo": "pbkdf2_sha256$placeholder-jiwoo"}
+W2_TRUTH = {"webadmin": "$P$Bplaceholder-webadmin", "jiwoo": "$P$Bplaceholder-jiwoo"}
 
 
 JUDGE_RESET = "timeout 120 /opt/range/reset"
@@ -498,7 +499,8 @@ def w1_runner(truth: dict) -> FakeRunner:
 
 
 def check_runner(*lost: dict) -> FakeRunner:
-    return FakeRunner().answer(JUDGE_CHECK, json.dumps({"lost": list(lost)})).answer("stat -c", "root 700")
+    return (FakeRunner().answer(JUDGE_CHECK, json.dumps({"lost": list(lost)}))
+            .answer(JUDGE_RESET, json.dumps({"values": W2_TRUTH})).answer("stat -c", "root 700"))
 
 
 class MemoryStore:

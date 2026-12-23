@@ -92,7 +92,7 @@ def lost_now(objectives: Sequence[Mapping[str, Any]], reach: Reach) -> list[str]
 
 def takes(rule: Mapping[str, Any], text: str, values: Mapping[str, str]) -> bool:
     truth = dict(values)
-    fired, _ = loot.tiers_fired({"tiers": [dict(rule)]}, loot.matched(text, truth), truth)
+    fired, _ = loot.tiers_fired({"tiers": [dict(rule)]}, set(values_held(text, truth)), truth)
     return bool(fired)
 
 

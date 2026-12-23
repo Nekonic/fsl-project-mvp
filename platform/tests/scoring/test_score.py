@@ -198,8 +198,8 @@ def test_a_case_refused_around_the_moment_the_data_left_is_never_the_action_that
 
 
 def test_settling_names_no_action_sent_after_the_round_ended():
-    found = rounds.opened(rounds.problem("w2", ("corp-rogue-admin",)), started=after(-1800), ended=AT)
-    ObjectiveLoss.objects.create(round=found, key="corp-rogue-admin", name="admin", achieved_at=AT, timed_by="check")
+    found = rounds.opened(rounds.problem("w2", ("club-board-admin",)), started=after(-1800), ended=AT)
+    ObjectiveLoss.objects.create(round=found, key="club-board-admin", name="admin", achieved_at=AT, timed_by="check")
 
     service.settle(found, [rounds.action("took", after(-1)), rounds.action("late", after(0.1))])
 
