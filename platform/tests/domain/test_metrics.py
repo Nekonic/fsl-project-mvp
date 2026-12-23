@@ -46,9 +46,17 @@ def test_each_origin_counts_its_actions_its_cases_and_what_the_rules_the_deny_an
               edge_refusal("e5", "xss", "429", start=6), alert("4:0", "normal", src_ip=CUSTOMER)]
 
     assert origins(actions, alerts) == [
-        OriginActivity(ip=A, actions=1, refused=3, cases=2, case_refused=2, requests=42, rule_refused=2, denied=1, limited=2),
+        OriginActivity(ip=A, actions=1, refused=4, cases=2, case_refused=2, requests=42, rule_refused=2, denied=1, limited=3),
         OriginActivity(ip=B, actions=1, refused=0, requests=1),
         OriginActivity(ip=C, actions=0, refused=0, cases=1, requests=1)]
+
+
+def test_each_refusal_of_one_address_asked_several_times_in_a_second_counts_and_one_both_logs_hold_counts_once():
+    typed = [ActionRecord(f"typed{n}", "origin_request", f"typed{n}", "window", A, at(n / 10), at(n / 10), path="/") for n in range(9)]
+    seen = [*(alert(f"w{n}:{rule}", None, blocked=True) for n in range(3) for rule in range(2)), edge_refusal("w0 again", None, "403", start=0.4),
+            *(edge_refusal(f"deny{n}", None, "403", start=1 + n / 10) for n in range(4)), edge_refusal("limit", None, "503", start=1.5)]
+
+    assert origins(typed, seen) == [OriginActivity(ip=A, actions=9, refused=8, requests=9, rule_refused=3, denied=4, limited=1)]
 
 
 def test_a_page_load_counts_once_with_the_styles_images_and_fonts_it_pulled_in():
