@@ -528,6 +528,9 @@ def fill_pool(held: set[int], unheld: Callable[[int, Callable[[], bool]], bool] 
             have[wargame] += 1
         else:
             removed(number)
+    for number in free:
+        if states[number].running and not wanted.get(states[number].wargame):
+            removed(number)
     have.update(states[number].wargame for number in free if states[number].running)
     for number, wargame in worn:
         if have[wargame] >= wanted.get(wargame, 0):

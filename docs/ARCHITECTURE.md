@@ -1342,7 +1342,8 @@ flowchart TB
    RAM(역할 flavor의 합)을 보여 줌. 점검을 통과한 버전이 없는 워게임은 켜 두지 않음.
    - pool 채우기(`allocation.fill_pool`)는 한 번에 하나만 돌고(`filling` 잠금), 뒤에서 도는 채우기는 겹치면 한 번 더
      돌림(`deadlines.fill_soon`). 채우기를 부르는 때는 다음과 같음: 학습자가 range를 받은 직후(응답 뒤), 할당을 닫은 뒤,
-     수를 바꾼 때, 워게임 버전의 점검이 통과한 때(가져온 버전도 점검을 통과해야 pool에 들어감), stack 만들기나 지우기가 끝난 때, 플랫폼이 뜰 때, 10분마다.
+     수를 바꾼 때, 워게임 버전의 점검이 통과한 때(가져온 버전도 점검을 통과해야 pool에 들어감), 워게임을 지운 때, stack 만들기나 지우기가 끝난 때, 플랫폼이 뜰 때, 10분마다.
+     채우기는 켜 둘 수가 0이거나 지워진 워게임의 range를 만들던 빌드도 지움.
    - pool을 비우면(`DELETE /api/staff/range/pool/`: range 화면의 비우기, `bin/cloud down`) 채우기 잠금 안에서
      slot-build 디렉터리(`CR_SLOT_BUILD_DIR`)에 `pool-emptied` 파일을 남김. 이 파일이 있는 동안에는 채우기, 반납 뒤
      다시 만들기, 누르기의 번호 고르기가 모두 켜 둘 수를 0으로 보므로 pool에 range를 만들지 않음. 채우기
@@ -1438,7 +1439,7 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
 6. `POST /api/staff/wargames/w<번호>/check/`(`staff_wargame_check`)로 점검하고 `GET`으로 줄을 읽음. 모든 줄이
    통과하면 그 버전이 학습자 목록에 나오고 그 워게임의 문제를 공개할 수 있으며, 룰 테스트용 probes가 `/data/probes/w<번호>/v<버전>/`에 남음.
 7. 지우기: `DELETE /api/staff/wargames/w<번호>/`(`staff_wargame_delete`)는 문제가 쓰거나 range가 열려 있으면
-   `409 in_use`. 문제, 라운드 기록, 라운드용 할당에 한 번도 쓰이지 않았으면 행을 없애 번호를 돌려주고, 쓰였으면 행과
+   `409 in_use`. 이 워게임의 미리 켜 둘 range를 만들던 중이면 그 빌드를 바로 지워 slot을 비움. 문제, 라운드 기록, 라운드용 할당에 한 번도 쓰이지 않았으면 행을 없애 번호를 돌려주고, 쓰였으면 행과
    번호를 남김. 관리자 계정과 Agent만 라운드를 한 워게임은 플랫폼 VM에서 `manage.py remove_scratch_wargame w<번호>`가
    라운드와 기록까지 통째로 지우고 번호를 돌려줌(`training/content/scratch.py`, 가이드 9.4, DECISIONS 2026-12-10).
 
