@@ -58,6 +58,8 @@ parameters:
     type: comma_delimited_list
   public_url:
     type: string
+  jump_host:
+    type: string
   trusted_proxies:
     type: string
   bot_runs:
@@ -161,6 +163,7 @@ resources:
             "%floating_ip%": {if: [reserved, {get_param: floating_address}, {get_attr: [floating_ip, floating_ip_address]}]}
             "%network%": {get_resource: network}
             "%public_url%": {get_param: public_url}
+            "%jump_host%": {get_param: jump_host}
             "%trusted_proxies%": {get_param: trusted_proxies}
             "%bot_runs%": {get_param: bot_runs}
           template: |
@@ -219,6 +222,7 @@ resources:
                   CR_PUBLISH=%fixed_ip%
                   CR_SYSLOG_PUBLISH=0.0.0.0
                   CR_PUBLIC_URL=%public_url%
+                  CR_JUMP_HOST=%jump_host%
                   CR_TRUSTED_PROXIES=%trusted_proxies%
                   CR_BOT_RUNS_MAX=%bot_runs%
               - path: /etc/ssh/sshd_config.d/10-cr-platform.conf

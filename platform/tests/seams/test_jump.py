@@ -13,7 +13,7 @@ PUBLIC = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi
 
 @pytest.fixture
 def config(tmp_path):
-    return JumpConfig(directory=str(tmp_path / "jump"), port=2222, host="range.example")
+    return JumpConfig(directory=str(tmp_path / "jump"), port=2222)
 
 
 def mode(path):
@@ -67,7 +67,7 @@ def test_opening_access_grants_the_jump_and_the_box_account_and_closing_takes_bo
 
     access = jump.open_access(3, KALI, box, "analyst", config)
 
-    assert (access.host, access.port, access.user) == ("range.example", 2222, jump.JUMP_USER)
+    assert (access.port, access.user) == (2222, jump.JUMP_USER)
     assert (access.target_host, access.target_user) == (KALI, "analyst") and "PRIVATE KEY" in access.private_key
     assert box.sent[0].argv[:3] == ["sudo", "-u", "analyst"]
     assert box.sent[0].stdin == f"{jump.granted(3, config).public_key} cr-session-3\n"

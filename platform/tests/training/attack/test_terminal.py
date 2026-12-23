@@ -34,7 +34,7 @@ def test_the_attacker_s_terminal_is_a_key_and_a_web_shell_to_the_learner_account
     ssh = body["ssh"]
     assert (answer.status_code, body["ws_url"]) == (200, f"/vm-terminal/attack/{attacker.round_id}/")
     assert (ssh["host"], ssh["port"], ssh["user"], ssh["target_host"], ssh["target_user"]) == (
-        "jump.range.test", 2222, "jump", KALI_MANAGEMENT, "kali")
+        "testserver", 2222, "jump", KALI_MANAGEMENT, "kali")
     assert "PRIVATE KEY" in ssh["private_key"] and ssh["expires_at"] and grant.address == KALI_MANAGEMENT
     assert cloud.box.matching("authorized_keys")[-1].stdin == f"{grant.public_key} {grant.name}\n"
     opened = shell(attacker.round, "attack")

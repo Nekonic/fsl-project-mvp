@@ -209,7 +209,6 @@ class Looted:
 
 @dataclass(frozen=True)
 class Ssh:
-    host: str
     port: int
     user: str
     private_key: str
@@ -704,7 +703,7 @@ def terminal(found: Round, player: Player) -> Terminal:
                    lambda: jump.open_access(player.pk, kali, reached.runner(ATTACKER), box.LEARNER_ACCOUNT,
                                             settings.jump))
     return Terminal(ws_url=f"/vm-terminal/attack/{found.pk}/",
-                    ssh=Ssh(host=access.host, port=access.port, user=access.user, private_key=access.private_key,
+                    ssh=Ssh(port=access.port, user=access.user, private_key=access.private_key,
                             expires_at=found.ends_at or found.allocation.expires_at, target_host=access.target_host,
                             target_user=access.target_user))
 

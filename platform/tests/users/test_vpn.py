@@ -6,6 +6,7 @@ from django.core.management import call_command
 from cr.config import configured
 from sandbox import vpn as tunnel
 from tests.shape import refused
+from training.round import auth
 from users.models import VpnProfile
 
 
@@ -38,13 +39,18 @@ def test_a_tunnel_s_private_key_is_shown_once_and_a_new_issue_replaces_the_key_n
     assert stored.port != other.port and VpnProfile.objects.count() == 2
 
 
-@pytest.mark.parametrize("named, host", [("", "testserver"), ("range.example", "range.example")])
-def test_a_tunnel_leads_to_the_host_staff_named_or_else_the_one_the_learner_browses(as_learner, monkeypatch, named, host):
-    monkeypatch.setenv("CR_JUMP_HOST", named)
+@pytest.mark.parametrize("named, browsed, host", [
+    ("direct.example", "range.example", "direct.example"), ("direct.example", "10.20.0.12:8000", "10.20.0.12"),
+    ("", "range.example", "range.example")])
+def test_a_learner_s_own_pc_is_sent_to_the_direct_name_from_the_public_address_and_from_inside_to_the_one_it_browses(
+        as_learner, settings, named, browsed, host):
+    settings.PUBLIC_HOST, settings.JUMP_HOST, settings.ALLOWED_HOSTS = "range.example", named, ["*"]
 
-    issued = as_learner.post("/api/vpn/profile/").json()
+    answer = as_learner.post("/api/vpn/profile/", HTTP_HOST=browsed)
 
+    issued = answer.json()
     assert issued["endpoint"] == f"{host}:{issued['port']}" and f"Endpoint = {issued['endpoint']}\n" in issued["profile"]
+    assert auth.with_jump_host(answer.wsgi_request, {"ssh": {"port": 2222}})["ssh"] == {"host": host, "port": 2222}
 
 
 def test_an_account_revokes_its_own_tunnel_and_with_none_reads_and_revokes_nothing(as_learner, other):

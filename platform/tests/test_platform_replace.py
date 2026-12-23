@@ -682,6 +682,9 @@ def test_a_plain_up_recreates_a_standing_platform_only_for_range_settings_cloud_
 
 def test_a_refresh_moves_the_standing_vm_to_the_ref_and_keeps_every_setting_and_file_it_does_not_own(world):
     vm = world.stand()
+    document = yaml.safe_load((world.folder / "cloud.yaml").read_text())
+    document["platform"].update(public_url="https://range.example.org", jump_host="direct.example.org")
+    world.write("cloud.yaml", yaml.safe_dump(document))
     before = vm.files()
 
     world.cloud("up", "--refresh")
@@ -691,7 +694,8 @@ def test_a_refresh_moves_the_standing_vm_to_the_ref_and_keeps_every_setting_and_
     assert {name for name in before | after if before.get(name) != after.get(name)
             and not name.startswith(("started/", "brought-up"))} == changed
     assert sorted(after["opt/cr/.env"].splitlines()) == [
-        "CR_BOT_RUNS_MAX=5", f"CR_IMAGE_TAG={PUSHED}", "CR_LOG_LEVEL=info", "CR_PUBLIC_URL=", "CR_TRUSTED_PROXIES="]
+        "CR_BOT_RUNS_MAX=5", f"CR_IMAGE_TAG={PUSHED}", "CR_JUMP_HOST=direct.example.org", "CR_LOG_LEVEL=info",
+        "CR_PUBLIC_URL=https://range.example.org", "CR_TRUSTED_PROXIES="]
     assert after["opt/cr/openstack.env"] == (
         f"{OPENSTACK_ENV}CR_TURNSTILE_SITE_KEY=site-key\nCR_TURNSTILE_SECRET={TURNSTILE_SECRET}\n")
     assert after["root/.secrets/cloudflare.ini"] == f"dns_cloudflare_api_token = {DNS_TOKEN}\n"

@@ -51,7 +51,6 @@ class Issued:
 
 @dataclass(frozen=True)
 class Access:
-    host: str
     port: int
     user: str
     private_key: str
@@ -232,7 +231,7 @@ def open_access(player_id: int, address: str, box: Runner, account: str, config:
     except Exception:
         revoke(player_id, config, box_name)
         raise
-    return Access(host=config.host, port=config.port, user=JUMP_USER, private_key=issued.private_key,
+    return Access(port=config.port, user=JUMP_USER, private_key=issued.private_key,
                   target_host=issued.grant.address, target_user=account)
 
 

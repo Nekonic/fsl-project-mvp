@@ -27,6 +27,7 @@ RETIRED = {"network": ("estate", "mtu"), "compute": ("slots", "target_tag", "poo
 DOCKER_DEFAULT_POOLS = ("172.17.0.0/16", "172.18.0.0/16", "172.19.0.0/16", "172.20.0.0/14",
                         "172.24.0.0/14", "172.28.0.0/14", "192.168.0.0/16")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]*")
+HOST = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?")
 CLOUDS = Path("~/.config/openstack/clouds.yaml")
 ENTRY = {
     "keystone": ("auth", "auth_url"), "user": ("auth", "username"), "password": ("auth", "password"),
@@ -226,6 +227,7 @@ class Cloud:
     max_ranges: int = 0
     allowed: tuple[str, ...] = tuple(OPEN_TO_ALL)
     public_url: str = ""
+    jump_host: str = ""
     trusted_proxies: tuple[str, ...] = ()
     backups_keep: int = 1
     bot_runs: int = BOT_RUNS
@@ -248,7 +250,8 @@ class Cloud:
             "max_ranges": str(self.max_ranges), "images": joined(self.images),
             "flavors": joined({role: name for role, name in self.flavors.items() if role in ROLES}),
             "allowed": ",".join(self.allowed), "public_url": self.public_url,
-            "trusted_proxies": ",".join(self.trusted_proxies), "bot_runs": str(self.bot_runs),
+            "jump_host": self.jump_host, "trusted_proxies": ",".join(self.trusted_proxies),
+            "bot_runs": str(self.bot_runs),
         }
 
 
@@ -267,6 +270,12 @@ def _public_url(value) -> str | None:
         return None
     if _url(value) or "/" in value.split("://", 1)[1].rstrip("/"):
         return "must be the platform's public http:// or https:// address with no path, such as https://range.example.org"
+    return None
+
+
+def _jump_host(value) -> str | None:
+    if not isinstance(value, str) or not HOST.fullmatch(value):
+        return "must be a DNS name or an IPv4 address with no scheme and no port, such as direct.example.org"
     return None
 
 
@@ -396,8 +405,8 @@ SCHEMA = {
     },
     "keys": {"key_name": (_name, True), "key_file": (_text, True), "range": (_text, True)},
     "platform": {"stack": (_name, True), "repository": (_url, True), "ref": (_name, True),
-                 "public_url": (_public_url, False), "trusted_proxies": (_trusted_proxies, False),
-                 "bot_runs": (_bot_runs, False)},
+                 "public_url": (_public_url, False), "jump_host": (_jump_host, False),
+                 "trusted_proxies": (_trusted_proxies, False), "bot_runs": (_bot_runs, False)},
     "backups": {"keep": (_keep, False)},
 }
 SETTINGS = ("cloud",)
@@ -509,6 +518,7 @@ def parse(document, source: str = "cloud.yaml") -> Cloud:
         range_key=keys["range"],
         stack=platform["stack"], repository=platform["repository"], ref=platform["ref"],
         public_url=str(platform.get("public_url") or "").rstrip("/"),
+        jump_host=platform.get("jump_host") or "",
         trusted_proxies=tuple(str(ipaddress.ip_network(str(entry))) for entry in platform.get("trusted_proxies") or ()),
         backups_keep=backups.get("keep") or 1,
         bot_runs=platform.get("bot_runs") or BOT_RUNS,

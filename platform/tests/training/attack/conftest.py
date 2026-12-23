@@ -16,7 +16,7 @@ def cloud(monkeypatch, tmp_path):
     reached = AttackRange()
     built = config.build()
     chosen = replace(built, box=replace(built.box, default_origin="ru"),
-                     jump=replace(built.jump, directory=str(tmp_path / "jump"), host="jump.range.test", port=2222))
+                     jump=replace(built.jump, directory=str(tmp_path / "jump"), port=2222))
     for module in (service, origins):
         monkeypatch.setattr(module, "configured", lambda: chosen)
         monkeypatch.setattr(module, "range_of", lambda found: reached)
