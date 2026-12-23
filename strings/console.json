@@ -3,6 +3,8 @@
   "auth.username": "아이디",
   "auth.email": "이메일",
   "auth.password": "비밀번호",
+  "auth.password_show": "보기",
+  "auth.password_hide": "숨기기",
   "auth.submit": "로그인",
   "auth.signing_in": "로그인하는 중…",
   "auth.check_unloaded": "사람 확인을 불러오지 못했습니다. challenges.cloudflare.com이 막혀 있는지 확인하고 새로고침하세요.",

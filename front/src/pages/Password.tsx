@@ -5,7 +5,7 @@ import type { PageProps } from "../routes";
 import { navigate } from "../router";
 import { AppPage } from "../shell/AppPage";
 import { fieldErrors, formErrors, t } from "../strings";
-import { Button, Card, CardTitle, Field, Form, FormErrorLines, Input, Notice, PageBody, Stack } from "../ui";
+import { Button, Card, CardTitle, Field, Form, FormErrorLines, Input, Notice, PageBody, PasswordInput, Stack } from "../ui";
 
 const PASSWORD_FIELDS = ["current_password", "new_password"];
 export const CHANGED_SHOWN_MS = 1_500;
@@ -47,7 +47,7 @@ export function Password(_props: PageProps) {
                   autoFocus required bad={Boolean(byField.current_password)} />
               </Field>
               <Field label={t("password.new")} error={byField.new_password}>
-                <Input value={next} onValue={setNext} name="new_password" type="password" autoComplete="new-password" required
+                <PasswordInput value={next} onValue={setNext} name="new_password" autoComplete="new-password" required
                   bad={Boolean(byField.new_password)} />
               </Field>
               <FormErrorLines lines={formErrors(failed, PASSWORD_FIELDS)} />

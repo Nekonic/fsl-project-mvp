@@ -42,6 +42,21 @@ describe("the password form", () => {
   });
 });
 
+it.each([
+  ["the sign-up form", Signup, "auth.password"],
+  ["the password form", Password, "password.new"],
+] as const)("%s shows the new password that was typed on one press, and hides it on the next", async (_name, Page, label) => {
+  served({});
+  open(Page);
+  type(input(t(label)), "violet-harbour-1187");
+  const seen = () => [input(t(label)).type, input(t(label)).value];
+  expect(seen()).toEqual(["password", "violet-harbour-1187"]);
+  fireEvent.click(screen.getByText(t("auth.password_show")));
+  expect(seen()).toEqual(["text", "violet-harbour-1187"]);
+  fireEvent.click(screen.getByText(t("auth.password_hide")));
+  expect(seen()).toEqual(["password", "violet-harbour-1187"]);
+});
+
 describe("the sign-up form", () => {
   it("drops a field's refusal once that field is changed, and keeps the others", async () => {
     served({ "POST /api/auth/signup/": () => json({ errors: [{ path: "username", code: "username_taken" }, { path: "email", code: "invalid" }] }, 400) });

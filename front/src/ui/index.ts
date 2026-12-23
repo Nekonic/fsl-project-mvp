@@ -8,7 +8,7 @@ export { Tiles, Tile, TargetHead, ListRow, type TileTone } from "./Tiles";
 export { Task } from "./Task";
 export { InView } from "./InView";
 export { Table, type Column, type CellKind } from "./Table";
-export { Field, Input, TextArea, Select, Checkbox, Choices, Form, FormGrid, FormActions, type Option } from "./Field";
+export { Field, Input, PasswordInput, TextArea, Select, Checkbox, Choices, Form, FormGrid, FormActions, type Option } from "./Field";
 export { Notice, ErrorNotice, ErrorList, type NoticeTone } from "./Notice";
 export { Text, Parts, Prose, Linked, Written, writtenBlocks, Label, Code, KeyValue, Loading, type TextTone } from "./Text";
 export { TopNav, PageShell, PageBody, SideMenu, type Crumb, type NavLink } from "./Shell";

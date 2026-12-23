@@ -3,7 +3,7 @@ import { useAction, useResource } from "../api/hooks";
 import { to } from "../links";
 import type { PageProps } from "../routes";
 import { fieldErrors, formErrors, t } from "../strings";
-import { Button, Field, Form, FormErrorLines, Input, Prose } from "../ui";
+import { Button, Field, Form, FormErrorLines, Input, PasswordInput, Prose } from "../ui";
 import { AuthCard, useLeaveWhenSignedIn } from "../shell/AuthCard";
 import { Turnstile } from "../shell/Turnstile";
 
@@ -44,7 +44,7 @@ export function Signup(_props: PageProps) {
                 spellcheck={false} required bad={Boolean(byField.username)} />
             </Field>
             <Field label={t("auth.password")} hint={t("signup.password_rule")} error={byField.password}>
-              <Input value={password} onValue={setPassword} name="password" type="password" autoComplete="new-password" required
+              <PasswordInput value={password} onValue={setPassword} name="password" autoComplete="new-password" required
                 bad={Boolean(byField.password)} />
             </Field>
             {siteKey && <Turnstile siteKey={siteKey} onToken={setToken} resetOn={signUp.error} />}

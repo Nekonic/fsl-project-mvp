@@ -1,4 +1,7 @@
 import type { ComponentChildren, JSX } from "preact";
+import { useState } from "preact/hooks";
+import { t } from "../strings";
+import { Button } from "./Button";
 import { cx } from "./classes";
 
 export interface FieldProps {
@@ -33,6 +36,16 @@ export function Input({ value, onValue, mono, bad, ...rest }: InputProps) {
   return (
     <input {...rest} class={cx("input", mono && "input-mono", bad && "is-bad")} value={value}
       onInput={(event) => onValue((event.currentTarget as HTMLInputElement).value)} />
+  );
+}
+
+export function PasswordInput(props: Omit<InputProps, "type">) {
+  const [shown, setShown] = useState(false);
+  return (
+    <span class="with-unit">
+      <Input {...props} type={shown ? "text" : "password"} autoCapitalize="off" spellcheck={false} />
+      <Button onClick={() => setShown(!shown)}>{t(shown ? "auth.password_hide" : "auth.password_show")}</Button>
+    </span>
   );
 }
 
