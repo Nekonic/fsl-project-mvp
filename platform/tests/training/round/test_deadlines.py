@@ -164,6 +164,8 @@ def test_each_benign_pass_sends_every_case_once_from_a_customer_s_address_a_minu
     after_a_failure = armed(deadlines.benign_pass(running.pk))
 
     assert sorted(one.benign_case for one in sent) == sorted(customers.benign_cases(running)) != []
+    assert {one.benign_case: one.source_ip for one in sent} == {
+        one.case: one.source for one in rules.recordings(running)}, "the replay asks as the live pass does"
     for one in sent:
         [asked] = [line for line in slot.customers.matching(f"X-Request-ID: {one.marker}") if "/dev/null" in line.argv]
         assert f"--interface {one.source_ip}" in asked.text and one.source_ip not in attack_addresses

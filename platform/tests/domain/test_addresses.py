@@ -3,7 +3,7 @@ import random
 
 import pytest
 
-from domain.addresses import attacker_held, customers_held, split
+from domain.addresses import attacker_held, customers_held, people_of, split
 
 SUBNETS = {"ru": "5.188.10.0/24", "by": "5.188.10.0/24", "google": "66.249.64.0/27", "kakao": "211.249.246.98/31",
            "uptimerobot": "3.12.251.153/32"}
@@ -45,3 +45,10 @@ def test_each_side_sends_from_the_drawn_addresses_once_a_round_holds_them():
         {"id": "us", "addresses": ["73.0.0.7", "73.0.0.200"]}]
     assert [attacker_held("ru", FIXED, held) for held in (None, {}, {"attacker": {"us": "73.0.0.9"}},
                                                              {"attacker": {"ru": "5.188.10.77"}})] == [FIXED, FIXED, FIXED, "5.188.10.77"]
+
+
+def test_the_addresses_people_send_from_leave_out_a_crawler_s_and_its_operator_s():
+    origins = [{"id": "br", "addresses": ["177.54.144.11"]}, {"id": "google", "addresses": ["66.249.64.10"], "operator": "Google"},
+               {"id": "us", "addresses": ["73.0.0.11", "73.0.0.12"], "operator": ""}]
+
+    assert people_of(origins, ["73.0.0.12"]) == ["177.54.144.11", "73.0.0.11"]

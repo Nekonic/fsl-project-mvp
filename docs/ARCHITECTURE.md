@@ -879,10 +879,18 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   - WAF: cr-waf에 따로 띄운 nginx 마스터(자기 prefix, `127.0.0.1`의 임시 포트, 자기 audit log)가 loopback의
     `probe-upstream.py`를 upstream으로 씀. stub이 응답할 때까지 기다린 뒤, probes의 요청 전부를 순서대로
     `curl` 하나(`--config`, 요청마다 `next`)로 SSH 한 번에 보내고 임시 audit log와 답 기록을 읽은 뒤 내림. 답 기록은 임시
-    nginx가 요청마다 남기는 클라이언트 포트(`$remote_port`), 상태, 사이트의 상태(`$upstream_status`)임(`crs.ANSWER_SHAPE`).
+    nginx가 요청마다 남기는 클라이언트 포트(`$realip_remote_port`), 상태, 사이트의 상태(`$upstream_status`)임(`crs.ANSWER_SHAPE`).
+    `curl`은 `127.0.0.1`에서 보내지만 임시 nginx와 ModSecurity는 고객 주소에서 온 요청으로 읽음: 요청마다
+    `X-Forwarded-For`에 고객 주소를 적고, 임시 nginx는 실제 WAF가 edge의 `X-Forwarded-For`를 믿는 것처럼
+    `127.0.0.1`이 보낸 `X-Forwarded-For`를 클라이언트 주소로 씀(`crs.ASKED_BY_THE_CUSTOMER`). 그 주소는 라운드 중 정상 요청
+    (`customers.fire_pass`)이 같은 케이스를 보내는 주소임. 크롤러 주소와 `declaration.yaml`에서
+    `operator`가 있는 출발지(Google, Censys 등)의 주소는 뺌(`domain.addresses.people_of`).
+    고객 주소를 적지 않으면 `127.0.0.1`을 허용 목록에 넣은 방어 파일(`allow 127.0.0.1; deny all;`, `!@ipMatch 127.0.0.1,...`)이
+    고객을 막아도 replay가 찾지 못함. 워게임 점검의 알림 검사는 라운드가 없어 고객 주소를 적지 않음.
     임시 nginx는 방어 파일의 `limit_req`와 `limit_conn`을 dry run으로 돌림(`crs.LIMITS_RUN_DRY`, 방어 파일이 적은
-    `limit_req_dry_run`, `limit_conn_dry_run`은 삭제함): 정상 요청을 한 주소에서 잇달아 보내므로 그대로 두면 앞의 몇 건 뒤로는
-    모두 503이 되어, 그 뒤 단계(`auth_basic`, `proxy_pass` 없는 `location`)에서 막는 버전을 찾지 못함. 요청마다 `Connection: close`로 새 연결을 쓰므로 `curl`이 찍는 자기 포트로
+    `limit_req_dry_run`, `limit_conn_dry_run`은 삭제함): 정상 요청을 간격 없이 잇달아 보내므로 그대로 두면 `$server_name`처럼
+    고객 전체가 같이 쓰는 키의 제한이 앞의 몇 건 뒤로는 모두 503으로 답해, 그 뒤 단계(`auth_basic`, `proxy_pass` 없는
+    `location`)에서 막는 버전을 찾지 못함. 요청마다 `Connection: close`로 새 연결을 쓰므로 `curl`이 찍는 자기 포트로
     그 요청의 기록을 찾음(`crs.HEARD_SHAPE`). 방어 파일이 `set`이나 `map`으로 `$http_x_request_id`를 바꿀 수 있어
     마커로는 찾지 않음. `User-Agent`를 적지 않은 정상 요청에는 고객의 브라우저 이름을 붙임(`customers.yaml`의 `agents`를
     정상 요청 순서대로 돌아가며 하나씩, `domain.traffic.browser_of`). 라운드 중 60초마다 보내는 정상 요청

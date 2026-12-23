@@ -60,12 +60,15 @@ SCRATCH_TIMEOUT = 600.0
 READY_POLLS = 50
 LIMITS_RUN_DRY = ("limit_req_dry_run on;", "limit_conn_dry_run on;")
 OWN_DRY_RUN = re.compile(r"""\blimit_(?:req|conn)_dry_run\s+["']?(?:on|off)["']?\s*;""", re.IGNORECASE)
-ANSWER_SHAPE = '"$remote_port|$status|$upstream_status$upstream_cache_status"'
+CUSTOMER_HEADER = "X-Forwarded-For"
+ASKED_BY_THE_CUSTOMER = (f"set_real_ip_from {LOOPBACK};", f"real_ip_header {CUSTOMER_HEADER};")
+ANSWER_SHAPE = '"$realip_remote_port|$status|$upstream_status$upstream_cache_status"'
 ANSWERED = re.compile(r"^(\d+)\|(\d{3})\|([^|\n]*)$", re.M)
 HEARD_SHAPE = "%{local_port} %{http_code} %{exitcode}"
 HEARD = re.compile(r"^(\d+) (\d+) (\d{3}) (\d+)$", re.M)
 CURL_TIMED_OUT = 28
-SET_BY_THE_REPLAY = frozenset({"host", "x-request-id", "x-forwarded-proto", "connection", "content-length"})
+SET_BY_THE_REPLAY = frozenset({"host", "x-request-id", "x-forwarded-proto", CUSTOMER_HEADER.lower(), "connection",
+                               "content-length"})
 CLIENT_LEFT = 499
 
 
@@ -756,7 +759,7 @@ def for_the_scratch(text: str, scratch: Scratch) -> str:
 
 def _prepared(files: Mapping[str, str], gateway, config: WafConfig, scratch: Scratch) -> None:
     added = "\\n\\1".join((f"log_format answers escape=json {ANSWER_SHAPE};",
-                            f"access_log {scratch.answers} answers;", *LIMITS_RUN_DRY))
+                            f"access_log {scratch.answers} answers;", *ASKED_BY_THE_CUSTOMER, *LIMITS_RUN_DRY))
     script = (
         f"set -e; rm -rf {scratch.prefix}; mkdir -p {scratch.prefix}/logs {scratch.prefix}/run; "
         f"cp -a {shlex.quote(config.tree)} {scratch.tree}; cp -a {shlex.quote(config.sites)} {scratch.sites}; "
@@ -819,6 +822,7 @@ def body_path(scratch: Scratch, at: int) -> str:
 def probe_config(scratch: Scratch, at: int, probe: dict) -> list[str]:
     headers = [f"Host: {probe.get('host') or 'localhost'}", f"X-Request-ID: {probe['marker']}",
                "X-Forwarded-Proto: https", "Connection: close"]
+    headers += [f"{CUSTOMER_HEADER}: {probe['source']}"] if probe.get("source") else []
     headers += [f"{name}: {value}" for name, value in (probe.get("headers") or {}).items()
                 if name.lower() not in SET_BY_THE_REPLAY]
     lines = ['output = "/dev/null"', f'write-out = "{at} {HEARD_SHAPE}\\n"', f"max-time = {PROBE_TIMEOUT}",

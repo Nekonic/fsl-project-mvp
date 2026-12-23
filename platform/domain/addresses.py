@@ -51,5 +51,11 @@ def customers_held(origins: Sequence[Mapping], held: Mapping | None) -> list[dic
             for origin in origins if placed.get(origin["id"])]
 
 
+def people_of(origins: Sequence[Mapping], crawlers: Iterable[str]) -> list[str]:
+    left_out = set(crawlers)
+    return [address for origin in origins if not origin.get("operator")
+            for address in origin["addresses"] if address not in left_out]
+
+
 def attacker_held(origin_id: str, booted: str, held: Mapping | None) -> str:
     return ((held or {}).get(ATTACKER) or {}).get(origin_id) or booted

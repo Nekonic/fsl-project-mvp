@@ -31,7 +31,7 @@ class Waf(http.server.BaseHTTPRequestHandler):
     def answer(self):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         with open(root + "/sent", "ab") as sent:
-            sent.write(json.dumps([self.command, self.path, self.headers.get_all("Host"), self.headers.get_all("X-Request-ID"),
+            sent.write(json.dumps([self.command, self.path, *map(self.headers.get_all, ("Host", "X-Request-ID", "X-Forwarded-For")),
                                    body.decode()]).encode() + b"\\n")
         status, site = 403, ""
         if "union" in self.path:
@@ -43,7 +43,7 @@ class Waf(http.server.BaseHTTPRequestHandler):
             site.request(self.command, "/", headers={"X-Request-ID": self.headers["X-Request-ID"]})
             status = site = site.getresponse().status
         line = re.search(r'log_format answers escape=json "(.*)";', conf)[1]
-        said = {"$remote_port": self.client_address[1], "$status": status, "$upstream_status": site}
+        said = {"$realip_remote_port": self.client_address[1], "$status": status, "$upstream_status": site}
         with open(re.search(r"access_log (\\S+) answers;", conf)[1], "a") as answers:
             answers.write(re.sub(r"\\$\\w+", lambda name: str(said.get(name[0], "")), line) + "\\n")
         self.send_response(status)
@@ -60,7 +60,8 @@ serving.serve_forever()
 """
 PROBES = [
     {"marker": "probe-1", "method": "GET", "host": "w1.range.fsl.aps.or.kr", "path": '/s/?q=1%27&x=a"b\\c',
-     "headers": {"Host": "evil", "Content-Length": "9", "X-Request-ID": "recorded"},
+     "source": "73.0.0.11", "headers": {"Host": "evil", "Content-Length": "9", "X-Request-ID": "recorded",
+                                        "x-forwarded-for": "127.0.0.1"},
      "response": {"status": 200, "body": "<p>hi</p>"}},
     {"marker": "probe-2", "method": "POST", "path": "/login/", "body": "@/etc/passwd\nnext", "response": {"status": 403}},
     {"marker": "probe-3", "method": "PUT", "path": "/../up", "body": "", "response": {"status": 302}},
@@ -99,10 +100,11 @@ def test_a_rule_test_replays_each_request_as_recorded_and_tells_the_site_s_own_4
     assert {marker: answer["alerts"] for marker, answer in found.items()} == {
         **{probe["marker"]: [] for probe in PROBES}, "probe-5": [{"rule": "942100", "signature": "SQL Injection"}]}
     assert [json.loads(line) for line in waf.at("sent").read_text().splitlines()] == [
-        ["GET", '/s/?q=1%27&x=a"b\\c', ["w1.range.fsl.aps.or.kr"], ["probe-1"], ""],
-        ["POST", "/login/", ["localhost"], ["probe-2"], "@/etc/passwd\nnext"],
-        ["PUT", "/../up", ["localhost"], ["probe-3"], ""], ["GET", "/t/{{7*7}}/[1-3]", ["localhost"], ["probe-4"], ""],
-        ["GET", "/?id=1+union+select", ["localhost"], ["probe-5"], ""]]
+        ["GET", '/s/?q=1%27&x=a"b\\c', ["w1.range.fsl.aps.or.kr"], ["probe-1"], ["73.0.0.11"], ""],
+        ["POST", "/login/", ["localhost"], ["probe-2"], None, "@/etc/passwd\nnext"],
+        ["PUT", "/../up", ["localhost"], ["probe-3"], None, ""],
+        ["GET", "/t/{{7*7}}/[1-3]", ["localhost"], ["probe-4"], None, ""],
+        ["GET", "/?id=1+union+select", ["localhost"], ["probe-5"], None, ""]]
 
 
 def test_a_rule_test_leaves_the_live_waf_and_the_log_it_ships_as_they_were(waf):
@@ -137,6 +139,9 @@ client_header_buffer_size 512; large_client_header_buffers 2 512;
 location /slow { limit_req zone=one; limit_req_status 444; proxy_pass http://site; }
 if ($http_x_forwarded_proto != https) { return 301 https://$host$request_uri; }
 location /gone/headed { add_header X-Mine 1; proxy_pass http://site; }
+location /kept/office { allow 10.30.0.0/24; allow 127.0.0.1; deny all; proxy_pass http://site; }
+location /kept/customer { allow 73.0.0.11; deny all; proxy_pass http://site; }
+location /kept/loopback { if ($remote_addr != 127.0.0.1) { return 404; } proxy_pass http://site; }
 """
 LIMIT = "".join(f"limit_req_zone $binary_remote_addr zone={zone}:1m rate=1r/m;\n" for zone in ("one", "two", "site"))
 LIMIT += "limit_conn_zone $server_name zone=all:1m;\nlimit_req_dry_run off;\nlimit_conn_dry_run on;\n"
@@ -148,7 +153,8 @@ ANSWERED = {
     "/slow/again": (200, False), "/waf/404": (404, True), "/waf/444": (444, True), "/waf/503": (503, True),
     "/waf/302": (302, True), "/waf/200": (200, True), "/waf/empty/": (404, True), "/waf/allow/": (404, True),
     "/waf/methods/": (404, True), LONG: (414, True), "/waf/499": (499, True), "/waf/499/said": (499, True),
-    "/waits": (200, False), "/waits/again": (200, False), "/late": (404, False), "/late/again": (499, False)}
+    "/waits": (200, False), "/waits/again": (200, False), "/late": (404, False), "/late/again": (499, False),
+    "/kept/office": (403, True), "/kept/customer": (200, False), "/kept/loopback": (404, True)}
 
 
 def test_real_nginx_tells_the_waf_s_own_answers_from_the_site_s_behind_any_limit_and_whatever_the_files_set(tmp_path, monkeypatch):
@@ -167,8 +173,8 @@ def test_real_nginx_tells_the_waf_s_own_answers_from_the_site_s_behind_any_limit
 
         for number, (http, server) in enumerate((("", ""), MARKER_LOST, ("", FLOOD[0]), ("", FLOOD[1])), start=1):
             found = crs.scratch_test(dict(zip(config.files, (http + LIMIT, server + DEFENCE))), gateway, config, number,
-                                     [{"marker": path, "path": path} for path in ANSWERED])
+                                     [{"marker": path, "path": path, "source": "73.0.0.11"} for path in ANSWERED])
 
             assert {path: (one["status"], one["refused"]) for path, one in found.items()} == ANSWERED
-        with pytest.raises(crs.WafRefused, match='duplicate "remote_port" variable'):
-            crs.scratch_test({config.files[1]: "set $remote_port 1;\n"}, gateway, config, 9, [])
+        with pytest.raises(crs.WafRefused, match='duplicate "realip_remote_port" variable'):
+            crs.scratch_test({config.files[1]: "set $realip_remote_port 1;\n"}, gateway, config, 9, [])

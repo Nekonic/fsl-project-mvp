@@ -326,7 +326,7 @@ CURL_AGENT = "curl/8.5.0"
 CONFIG_LINE = re.compile(r'^(header|url) = "(.*)"$', re.M)
 
 
-def replayed_requests(script: str) -> list[tuple[str, str, str]]:
+def replayed_requests(script: str) -> list[tuple[str, str, dict[str, str]]]:
     found = LAID_CONFIG.search(script)
     config = base64.b64decode(found[1]).decode() if found else ""
     made = []
@@ -334,8 +334,7 @@ def replayed_requests(script: str) -> list[tuple[str, str, str]]:
         lines = [(name, value.replace('\\"', '"').replace("\\\\", "\\"))
                  for name, value in CONFIG_LINE.findall(segment)]
         headers = dict(value.split(": ", 1) for name, value in lines if name == "header")
-        made.append((headers["X-Request-ID"], next(value for name, value in lines if name == "url"),
-                     headers.get("User-Agent", CURL_AGENT)))
+        made.append((headers["X-Request-ID"], next(value for name, value in lines if name == "url"), headers))
     return made
 
 
@@ -346,6 +345,7 @@ class Gateway(Recorded):
     blocks_with: str = ""
     tried: dict[str, str] = field(default_factory=dict)
     refused_paths: tuple[str, ...] = ()
+    let_through: tuple[str, ...] = ()
     refused_agents: tuple[str, ...] = ()
     limited: tuple[str, ...] = ()
     nginx_errors: str = ""
@@ -354,6 +354,8 @@ class Gateway(Recorded):
     probes: list[dict] = field(default_factory=list)
     answers: list[str] = field(default_factory=list)
     limits_run_dry: bool = False
+    names_the_customer: bool = False
+    asked_from: dict[str, str] = field(default_factory=dict)
     snapshot: dict[str, str] | None = None
     snapshot_at: float = 1_800_000_000.0
     stock_setup: str = 'SecAction "id:900990,phase:1,pass,t:none,nolog,setvar:tx.crs_setup_version=4251"\n'
@@ -368,10 +370,13 @@ class Gateway(Recorded):
             self.snapshot = dict(self.files)
             self.snapshot_at += 1
 
-    def answered(self, marker: str, url: str, agent: str) -> str:
+    def answered(self, marker: str, url: str, headers: dict[str, str]) -> str:
+        agent = headers.get("User-Agent", CURL_AGENT)
+        client = headers.get("X-Forwarded-For", crs.LOOPBACK) if self.names_the_customer else crs.LOOPBACK
+        self.asked_from[marker] = client
         blocked = marker in self.blocks and self.blocks_with in "\n".join(self.tried.values())
-        if (blocked or any(path in url for path in self.refused_paths)
-                or any(name in agent for name in self.refused_agents)):
+        kept_away = client not in self.let_through and any(path in url for path in self.refused_paths)
+        if blocked or kept_away or any(name in agent for name in self.refused_agents):
             return "403|"
         if marker in self.limited and not self.limits_run_dry:
             return "429|"
@@ -383,6 +388,8 @@ class Gateway(Recorded):
         one = self.note(argv, stdin, timeout)
         text = one.text
         self.limits_run_dry |= "limit_req_dry_run on;" in text and "limit_conn_dry_run on;" in text
+        self.names_the_customer |= (f"set_real_ip_from {crs.LOOPBACK};" in text
+                                    and "real_ip_header X-Forwarded-For;" in text)
         if "replay.sh" in text:
             self.answers = [f"{port}|{self.answered(*asked)}"
                             for port, asked in enumerate(replayed_requests(stdin or ""), start=40_000)]

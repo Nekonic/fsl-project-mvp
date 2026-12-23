@@ -58,6 +58,7 @@ class Recording:
     folder: Path
     live: bool = False
     agent: str | None = None
+    source: str | None = None
 
     @property
     def pcap(self) -> Path:
@@ -198,7 +199,7 @@ def probe_request(recording: Recording) -> dict:
         request["headers"] = sent_from_a_browser(request.get("headers") or {}, recording.agent)
     answered = (json.loads(recording.response.read_text(encoding="utf-8"))
                 if recording.response.is_file() else None)
-    return {"marker": recording.marker, **request, "response": answered}
+    return {"marker": recording.marker, "source": recording.source, **request, "response": answered}
 
 
 def waf_replayed(files: Mapping[str, str], wired: Wired, recordings: Sequence[Recording],

@@ -139,6 +139,23 @@ def test_a_version_that_refuses_no_customer_or_is_not_a_human_s_costs_nothing_an
     assert mistaken(started) == [] and rolled_back(started) == []
 
 
+@pytest.mark.parametrize("path, text", [
+    (SERVER, OFFICE_ONLY.format("/search/").replace("10.30.0.0/24", "127.0.0.1,10.30.0.0/24")),
+    (EXCLUSIONS, 'SecRule REMOTE_ADDR "!@ipMatch 127.0.0.1,10.30.0.0/24" "id:1001,phase:1,deny,chain"\n'
+                 '    SecRule REQUEST_URI "@beginsWith /search/" "t:none"\n'),
+    (SERVER, "location /search/ {\n    allow 127.0.0.1;\n    deny all;\n    proxy_pass http://site;\n}\n"),
+], ids=["a rule in the location", "a rule chained to the path", "nginx's own deny"])
+def test_a_page_kept_for_the_waf_s_own_address_is_a_mistake_when_a_customer_asks_for_it(started, cyber_range, path, text):
+    cyber_range.gateway.edited(SETUP, ON, reloaded=False)
+    cyber_range.gateway.refused_paths, cyber_range.gateway.let_through = ("/search/",), ("127.0.0.1", "10.30.0.7")
+
+    failed = reloaded(started, cyber_range, path, text)
+
+    made = Mistake.objects.get(round=started)
+    assert (made.version, made.kind, made.addresses, made.cases) == (failed.version, "replay_refused", [], [REFUSED_SEARCH])
+    assert rolled_back(started) == [(failed.version, 1)]
+
+
 @pytest.mark.parametrize("browser", ["Windows NT", "iPhone", "SamsungBrowser", "Mac OS X 10_15", "Firefox"])
 def test_a_version_that_refuses_the_browser_of_some_customers_is_a_mistake(started, cyber_range, browser):
     cyber_range.gateway.refused_agents = (browser,)

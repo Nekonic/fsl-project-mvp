@@ -13,6 +13,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from cr import errors
+from domain import addresses as drawing
 from domain.traffic import DEFAULT_RATE, PERSON, allocated, browser_of, rate_of
 from domain.types import ACTION_CASE, CORRELATION_MARKER, ActionRecord
 from training.attack import actions as attack
@@ -85,9 +86,7 @@ def origin_of(origins: Sequence[Mapping[str, Any]]) -> dict[str, str]:
 
 def fire_pass(found: Round) -> int:
     origins = attack_origins.customer_origins(found)
-    bots = set(found.traffic.get("crawler_addresses") or ())
-    sources = [address for origin in origins if not origin.get("operator")
-               for address in origin["addresses"] if address not in bots]
+    sources = drawing.people_of(origins, found.traffic.get("crawler_addresses") or ())
     if not sources:
         raise errors.Unavailable(code="range_unavailable")
     home, agents = origin_of(origins), content.customer_traffic()["agents"]
