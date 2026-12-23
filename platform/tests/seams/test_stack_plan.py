@@ -104,11 +104,40 @@ def test_a_node_says_ready_only_once_its_units_its_site_and_its_clock_are(role, 
     marks = {one.name for one in (tmp_path / "cr").iterdir()} & {"ready", "failed"}
     assert marks == ({"failed"} if failing else {"ready"})
     assert not failing or said in (tmp_path / "cr/failed").read_text()
+    assert not failing or ("did not answer" in (tmp_path / "cr/failed").read_text()) is (failing == "timeout"), (
+        "a site nobody asked is not said to be silent")
     if role == "target":
         assert not (tmp_path / "told").exists(), "the target has no way to the infra"
     else:
         assert (tmp_path / "told").read_text() == f"-t cr_notice {'failed' if failing else 'ready'}\n"
         assert (tmp_path / "asked").read_text().splitlines()[0] == f"start {UNITS[role]}"
+
+
+UNIT_STATUS = """\
+\u25cf nginx.service - web
+     Active: active (running) since Wed 2026-12-23 06:25:01 UTC; 3s ago
+   Main PID: 912 (nginx)
+
+Dec 23 06:25:02 cr-slot-1-waf nginx[912]: signal process started
+{mark} slot-boot.service - The slot's own addresses
+     Active: failed (Result: exit-code) since Wed 2026-12-23 06:25:01 UTC; 4s ago
+Warning: The unit file changed on disk.
+
+Dec 23 06:25:01 cr-slot-1-waf slot-boot[812]: writing the site
+Dec 23 06:25:01 cr-slot-1-waf slot-boot[812]: nginx: [emerg] unexpected end of file, expecting ";" in /etc/x.conf:7
+Dec 23 06:25:01 cr-slot-1-waf systemd[1]: slot-boot.service: Failed with result 'exit-code'.
+"""
+
+
+@pytest.mark.parametrize("failed, told", [
+    *((UNIT_STATUS.format(mark=mark), 'slot-boot: writing the site; slot-boot: nginx: [emerg] unexpected end of file, '
+                                      'expecting ";" in /etc/x.conf:7') for mark in stack_plan.UNIT_FAILED),
+    (f"{CLOCK_OFF}\n{UNIT_STATUS.format(mark='x')}10.30.128.59:80 did not answer\n",
+     f"{CLOCK_OFF}; 10.30.128.59:80 did not answer"),
+    ("\x1b[31mred\n", "[31mred"), ("a" * 9000, "a" * stack_plan.TOLD_MOST), ("", "")], ids=[
+        "the unit that failed", "in ASCII", "its own sentences first", "no control codes", "kept short", "nothing said"])
+def test_a_failed_node_s_file_is_told_in_the_words_that_say_why(failed, told):
+    assert stack_plan.told(failed) == told
 
 
 @pytest.mark.parametrize("role, waits", [("kali", True), ("waf", True), ("infra", False)])

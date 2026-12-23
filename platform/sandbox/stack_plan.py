@@ -102,6 +102,12 @@ while True:
 SSHD_PAM = "/etc/pam.d/sshd"
 HOSTS_FILES = ("/etc/hosts", "/etc/cloud/templates/hosts.debian.tmpl")
 UPSTREAM = re.compile(r"(\d+\.\d+\.\d+\.\d+):(\d{1,5})")
+UNIT_LINE = re.compile(r"(?P<mark>\S) \S+\.service\b.*")
+JOURNAL_LINE = re.compile(r"[A-Z][a-z]{2} [ \d]\d [\d:]{8} \S+ (?P<by>[^\s:\[]+)(?:\[\d+\])?: (?P<said>.*)")
+ASIDE = re.compile(r"\s.*|(?:Warning|Notice|Hint): .*|-- .*|")
+UNIT_FAILED = ("\u00d7", "x")
+TOLD_LINES = 3
+TOLD_MOST = 300
 
 
 def timesyncd(server: str) -> str:
@@ -425,7 +431,7 @@ def booted(role: str, clock: str, answers: str = "", site: tuple[str, int] | Non
     answered = (f" && for _ in $(seq {ANSWER_WAIT}); do {answers} >/dev/null 2>&1 && break; sleep 1; done"
                 f" && {answers}" if answers else "")
     upstream = f" && {{ {steadily(*site)}; [ $steady -ge {SITE_STEADY} ]; }}" if site else ""
-    silent = f" [ \"${{steady:-0}}\" -ge {SITE_STEADY} ] || echo '{silence(*site)}';" if site else ""
+    silent = f" [ \"${{steady:-{SITE_STEADY}}}\" -ge {SITE_STEADY} ] || echo '{silence(*site)}';" if site else ""
     relayed = f"{relay_answered(*relay)}; " if relay else ""
     return (f"install -d -m 0755 {STATE}; if systemctl start {units}{answered}{upstream} && {clock}; "
             f"then touch {READY}; {relayed}{notices.command(notices.READY)}; "
@@ -459,6 +465,20 @@ def site_booted(address: str, port: int, clock: str) -> str:
             f"if [ $steady -ge {SITE_STEADY} ] && {clock}; then touch {READY}; "
             f"else {{ cat {CLOCK_SAID} 2>/dev/null; [ $steady -ge {SITE_STEADY} ] || echo '{silence(address, port)}'; }} "
             f"> {FAILED} 2>&1; touch {FAILED}; fi")
+
+
+def told(failed: str) -> str:
+    own, logged, broken = [], {False: [], True: []}, False
+    for line in failed.splitlines():
+        unit, entry = UNIT_LINE.fullmatch(line), JOURNAL_LINE.fullmatch(line)
+        if unit:
+            broken = unit["mark"] in UNIT_FAILED
+        elif entry and entry["by"] != "systemd":
+            logged[broken].append(f"{entry['by']}: {entry['said']}")
+        elif not entry and not ASIDE.fullmatch(line):
+            own.append(line)
+    said = "; ".join(own or (logged[True] or logged[False])[-TOLD_LINES:])
+    return "".join(letter for letter in said if letter.isprintable())[:TOLD_MOST]
 
 
 def managed_by(user: str, key: str) -> list:

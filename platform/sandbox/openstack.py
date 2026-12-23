@@ -96,7 +96,8 @@ EDGE_ROLE = "edge"
 GONE_WAIT = 300
 GONE_POLL = 3
 ELEVATED = ("sudo",)
-SET_UP = ["sh", "-c", f"if [ -f {stack_plan.READY} ]; then echo ready; elif [ -f {stack_plan.FAILED} ]; then echo failed; "
+TELL_FAILED = f"echo failed; head -c 20000 {stack_plan.FAILED}"
+SET_UP = ["sh", "-c", f"if [ -f {stack_plan.READY} ]; then echo ready; elif [ -f {stack_plan.FAILED} ]; then {TELL_FAILED}; "
                       f"else echo setting-up; fi"]
 SET_UP_EVERY = 0.2
 SET_UP_ANSWERS = 30
@@ -520,7 +521,7 @@ def _metadata(server: dict, key: str) -> str:
 def set_up_within(seconds: float) -> list[str]:
     looks = max(1, int(seconds / SET_UP_EVERY))
     return ["sh", "-c", f"for _ in $(seq {looks}); do if [ -f {stack_plan.READY} ]; then echo ready; exit; "
-                        f"elif [ -f {stack_plan.FAILED} ]; then echo failed; exit; fi; sleep {SET_UP_EVERY}; done; "
+                        f"elif [ -f {stack_plan.FAILED} ]; then {TELL_FAILED}; exit; fi; sleep {SET_UP_EVERY}; done; "
                         f"echo setting-up"]
 
 
@@ -1107,31 +1108,33 @@ class OpenStack:
         rendered = template(plan, self.build.availability_zone)
         return plan, rendered, stack_digest(rendered, self._chosen(plan))
 
-    def _provisioned_all(self, servers: list[dict], status: str) -> list[str]:
+    def _provisioned_all(self, servers: list[dict], status: str) -> list[tuple[str, str]]:
         if status != pool.COMPLETE or not servers:
-            return ["" for _ in servers]
+            return [("", "") for _ in servers]
         with ThreadPoolExecutor(max_workers=len(servers)) as checking:
             return list(checking.map(self._provisioned, servers))
 
-    def _provisioned(self, server: dict, within: float = 0.0) -> str:
+    def _provisioned(self, server: dict, within: float = 0.0) -> tuple[str, str]:
         if server["id"] in _set_up:
-            return pool.ACTIVE
+            return pool.ACTIVE, ""
         address = next((entry["addr"] for entry in
                         (server.get("addresses") or {}).get(fabric.network_name(fabric.MANAGEMENT), [])
                         if entry.get(FIXED) == "fixed"), "")
         if not address:
-            return pool.SETTING_UP
+            return pool.SETTING_UP, ""
         self._generations.update(_generations([server]))
         asked = set_up_within(within) if within else SET_UP
         try:
             said = self._shell(known_as(server), address=address)(asked, timeout=within + SET_UP_ANSWERS).output
         except RangeUnavailable:
-            return pool.SETTING_UP
+            return pool.SETTING_UP, ""
         if said.startswith("ready"):
             _set_up.add(server["id"])
             logger.info("%s is set up", known_as(server))
-            return pool.ACTIVE
-        return pool.SETUP_FAILED if said.startswith("failed") else pool.SETTING_UP
+            return pool.ACTIVE, ""
+        if said.startswith("failed"):
+            return pool.SETUP_FAILED, stack_plan.told(said.partition("\n")[2])
+        return pool.SETTING_UP, ""
 
     def _unbootable(self, collector: str, wargame: str) -> list[str]:
         reasons = []
@@ -1187,9 +1190,10 @@ class OpenStack:
         mine = sorted((server for server in servers if _metadata(server, SLOT_KEY) == str(self.slot)),
                       key=known_as)
         self._read_servers = mine if status == pool.COMPLETE else []
+        provisioned = self._provisioned_all(mine, status)
         standing = tuple((known_as(server), server["id"],
-                          pool.server_status(status, str(server.get("status") or ""), provisioned))
-                         for server, provisioned in zip(mine, self._provisioned_all(mine, status))
+                          pool.server_status(status, str(server.get("status") or ""), found))
+                         for server, (found, _) in zip(mine, provisioned)
                          ) or ((name, stack["id"], pool.stack_state(status)),)
         failures = ((f"{name} is {status}: {stack.get('stack_status_reason') or 'Heat gave no reason'}",)
                     if pool.stack_state(status) == pool.FAILED else ())
@@ -1200,7 +1204,8 @@ class OpenStack:
             stale = (name,) if wargame not in self.declared.definitions or (
                 _tag(stack, DIGEST_TAG) != self._rendered(wargame, collector)[2]) else ()
         return pool.Plan(standing=standing, slot=self.slot, stale=stale, wargame=wargame, stack=status,
-                         stack_id=str(stack["id"]), failures=failures, created=str(stack.get("creation_time") or ""))
+                         stack_id=str(stack["id"]), failures=failures, created=str(stack.get("creation_time") or ""),
+                         told=tuple((known_as(server), told) for server, (_, told) in zip(mine, provisioned) if told))
 
     def settled(self, plan: pool.Plan, seconds: float) -> pool.Plan:
         servers = {server["id"]: server for server in self._read_servers}
@@ -1208,9 +1213,10 @@ class OpenStack:
         if not plan.setting_up or not unset:
             return plan
         with ThreadPoolExecutor(max_workers=len(unset)) as waiting:
-            said = dict(zip(unset, waiting.map(lambda ident: self._provisioned(servers[ident], seconds), unset)))
-        settled = replace(plan, standing=tuple((name, ident, said.get(ident, status))
-                                               for name, ident, status in plan.standing))
+            found = dict(zip(unset, waiting.map(lambda ident: self._provisioned(servers[ident], seconds), unset)))
+        settled = replace(plan, standing=tuple((name, ident, found.get(ident, (status, ""))[0])
+                                               for name, ident, status in plan.standing),
+                          told=tuple((known_as(servers[ident]), told) for ident, (_, told) in found.items() if told))
         if settled.active:
             self._hold(plan.stack_id, list(servers.values()))
         return settled
@@ -1259,6 +1265,8 @@ class OpenStack:
             elif renew and not _deleting(plan.stack) and (
                     plan.failures or plan.stale or not plan.serves(wanted)):
                 self._delete(plan.stack_id)
+                if plan.stack == pool.CREATE_FAILED:
+                    return plan
         self._shape = None
         return self.plan_slot()
 

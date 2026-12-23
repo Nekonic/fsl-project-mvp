@@ -7,12 +7,13 @@ import time
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Protocol
 
 from sandbox import pool
 from sandbox.runner import Drifted, RangeUnavailable
+from sandbox.stack_plan import SITE_WAIT
 
 IDLE = "idle"
 STARTING = "starting"
@@ -24,6 +25,7 @@ DELETING = "deleting"
 RUNNING = (STARTING, BUILDING, CONFIGURING)
 OWED = RUNNING + (DELETING,)
 WAIT = 1800.0
+STOOD_WAIT = SITE_WAIT + 120.0
 CLOSING_HOLD = 600.0
 START_HOLD = 120.0
 DELETE_RETRY_FIRST = 30.0
@@ -44,6 +46,7 @@ class SlotBuild:
     hold: str = ""
     tries: int = 0
     stood: bool = False
+    failure: str = field(default="", compare=False)
 
     @property
     def running(self) -> bool:
@@ -51,7 +54,8 @@ class SlotBuild:
 
     def shown(self) -> dict:
         busy = self.running or self.state in (REFILLING, DELETING)
-        return {"state": "running" if busy else self.state, "reason": self.reason}
+        return {"state": "running" if busy else self.state,
+                "reason": self.reason if self.state == FAILED else self.failure}
 
 
 class Store(Protocol):
@@ -106,6 +110,14 @@ def standing(store: Store, slot: int) -> SlotBuild:
     return store.get(slot) or SlotBuild(slot=slot)
 
 
+def _written(store: Store, build: SlotBuild, built: bool = False) -> None:
+    store.put(replace(build, failure="" if built else standing(store, build.slot).shown()["reason"]))
+
+
+def failed(build: SlotBuild, said: str) -> SlotBuild:
+    return replace(build, state=FAILED, reason=f"{build.wargame}: {said}")
+
+
 def owed(store: Store, clock: Clock = time.time) -> list[SlotBuild]:
     return [build for slot in store.slots() if (build := standing(store, slot)).state in OWED
             and not (build.state == STARTING and build.deadline > clock())]
@@ -124,7 +136,7 @@ def start(store: Store, clock: Clock, slot: int, wargame: str, replaced: tuple[s
             return None
         written = SlotBuild(slot=slot, state=STARTING, wargame=wargame, replaced=tuple(replaced),
                          deadline=clock() + START_HOLD)
-        store.put(written)
+        _written(store, written)
         return Started(before=before, written=written)
 
 
@@ -136,8 +148,8 @@ def started(store: Store, clock: Clock, slot: int, wait: float = WAIT, replaced:
     with _guarded(store):
         held = standing(store, slot)
         if held.state == STARTING:
-            store.put(replace(held, state=BUILDING, deadline=clock() + wait,
-                              replaced=held.replaced + tuple(replaced)))
+            _written(store, replace(held, state=BUILDING, deadline=clock() + wait,
+                                    replaced=held.replaced + tuple(replaced)))
 
 
 def hold_for_close(store: Store, slot: int, clock: Clock = time.time) -> SlotBuild | None:
@@ -147,7 +159,7 @@ def hold_for_close(store: Store, slot: int, clock: Clock = time.time) -> SlotBui
             return None
         hold = SlotBuild(slot=slot, state=REFILLING, wargame=held.wargame, deadline=clock() + CLOSING_HOLD,
                       hold=uuid.uuid4().hex)
-        store.put(hold)
+        _written(store, hold)
         return hold
 
 
@@ -168,7 +180,7 @@ def swap(store: Store, expected: SlotBuild, fresh: SlotBuild) -> bool:
     with _guarded(store):
         if standing(store, expected.slot) != expected:
             return False
-        store.put(fresh)
+        _written(store, fresh)
         return True
 
 
@@ -191,7 +203,7 @@ def retried(build: SlotBuild, clock: Clock, reason: str) -> SlotBuild:
 
 def release(store: Store, slot: int) -> None:
     with _guarded(store):
-        store.put(SlotBuild(slot=slot))
+        _written(store, SlotBuild(slot=slot))
 
 
 def advance(store: Store, clock: Clock, adapter, wait: float = 0.0) -> SlotBuild:
@@ -204,13 +216,12 @@ def advance(store: Store, clock: Clock, adapter, wait: float = 0.0) -> SlotBuild
             clock, adapter, wait, lambda: standing(store, adapter.slot) == started)
     except Exception as exc:
         said = str(exc) or type(exc).__name__
-        build = retried(started, clock, said) if started.state == DELETING else replace(
-            started, state=FAILED, reason=said)
+        build = retried(started, clock, said) if started.state == DELETING else failed(started, said)
     with _guarded(store):
         now = standing(store, adapter.slot)
         if now != started:
             return now
-        store.put(build)
+        _written(store, build, built=started.running and build.state == IDLE)
     return build
 
 
@@ -221,18 +232,25 @@ def _stepped(build: SlotBuild, clock: Clock, adapter, wait: float = 0.0,
         if wait and plan is not None and plan.setting_up and unchanged():
             _configured_ahead(build.slot, plan.stack_id, adapter)
             plan = _held_until_set_up(plan, adapter, wait, unchanged)
-        if plan is None or not plan.active:
-            stood = plan is not None and plan.stack == pool.COMPLETE
-            return _waiting(replace(build, stood=stood), clock,
+        if plan is None or not (plan.active or plan.stack == pool.COMPLETE):
+            return _waiting(replace(build, stood=False), clock,
                             f"slot {build.slot}'s stack was not created and set up in time")
+        build = _stands(build, clock)
+        if not plan.active:
+            silent = ", ".join(name for name, _, status in plan.standing if status != pool.ACTIVE)
+            return _waiting(build, clock, f"{silent or 'the stack'} did not set up in time")
         if configured_ahead.pop(build.slot, None) == plan.stack_id:
             return SlotBuild(slot=build.slot, wargame=build.wargame)
-        build = replace(build, state=CONFIGURING, stood=True)
+        build = replace(build, state=CONFIGURING)
     try:
         adapter.configure_slot()
     except RangeUnavailable as exc:
         return _waiting(build, clock, f"slot {build.slot} was not set up in time: {exc}")
     return SlotBuild(slot=build.slot, wargame=build.wargame)
+
+
+def _stands(build: SlotBuild, clock: Clock) -> SlotBuild:
+    return build if build.stood else replace(build, stood=True, deadline=min(build.deadline, clock() + STOOD_WAIT))
 
 
 def _deleted(build: SlotBuild, clock: Clock, adapter) -> SlotBuild:
@@ -267,21 +285,23 @@ def _planned(build: SlotBuild, adapter) -> pool.Plan | None:
         plan = adapter.ensure_slot(wargame=build.wargame)
     except RangeUnavailable:
         return None
-    if plan.failures:
-        raise Drifted("; ".join(plan.failures))
     if plan.stack_id in build.replaced:
         return None
+    if plan.failures:
+        raise Drifted("; ".join(plan.failures))
     return _set_up_or_refused(plan)
 
 
 def _set_up_or_refused(plan: pool.Plan) -> pool.Plan:
-    unset = [name for name, _, status in plan.standing if status == pool.SETUP_FAILED]
+    told = dict(plan.told)
+    unset = [f"{name}: {told.get(name) or 'did not set up'}" for name, _, status in plan.standing
+             if status == pool.SETUP_FAILED]
     if unset:
-        raise Drifted("; ".join(f"{name} did not set up" for name in unset))
+        raise Drifted("; ".join(unset))
     return plan
 
 
 def _waiting(build: SlotBuild, clock: Clock, gave_up: str) -> SlotBuild:
     if clock() >= build.deadline:
-        return replace(build, state=FAILED, reason=gave_up)
+        return failed(build, gave_up)
     return build

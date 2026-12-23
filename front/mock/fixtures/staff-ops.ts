@@ -26,15 +26,20 @@ function standing(slot: number, wargame: string, status: keyof typeof STATE_OF_S
   return { slot, wargame, servers: HOSTS.map((host) => ({ host, server: `cr-slot-${slot}-${host.slice("cr-".length)}`, status, state: STATE_OF_STATUS[status] })), blocked: [], failures };
 }
 
+const SAID = {
+  waf: "w1: cr-slot-3-waf: slot-boot: nginx: [emerg] unexpected end of file, expecting \";\" or \"}\" in /etc/nginx/conf.d/site.conf:7",
+  target: "w2: cr-slot-6-target: 10.30.128.59:80 did not answer 2 s in a row within 600 s",
+};
+
 const FREE = { allocation: null, opened_by: null, expires_at: null };
 
 const slots = [
   { slot: 1, wargame: "w1", allocation: 6, opened_by: "learner-one", expires_at: minutesFromNow(28), refill: { state: "idle", reason: "" } },
   { slot: 2, wargame: "w1", allocation: 7, opened_by: "learner-two", expires_at: minutesFromNow(11), refill: { state: "idle", reason: "" } },
-  { slot: 3, wargame: "w1", ...FREE, refill: { state: "running", reason: "" } },
+  { slot: 3, wargame: "w1", ...FREE, refill: { state: "running", reason: SAID.waf } },
   { slot: 4, wargame: "w2", allocation: 9, opened_by: "admin", expires_at: minutesFromNow(30), refill: { state: "idle", reason: "" } },
   { slot: 5, wargame: "w2", ...FREE, refill: { state: "idle", reason: "" } },
-  { slot: 6, wargame: "", ...FREE, refill: { state: "idle", reason: "" } },
+  { slot: 6, wargame: "", ...FREE, refill: { state: "idle", reason: SAID.target } },
 ];
 
 export const fixtures = [

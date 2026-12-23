@@ -167,6 +167,37 @@ def test_a_build_that_cannot_finish_or_runs_out_of_time_fails_with_the_reason_st
     assert said in failed.reason and store.get(1).shown() == {"state": "failed", "reason": failed.reason}
 
 
+def test_a_box_that_stays_silent_ends_the_build_twelve_minutes_after_its_stack_stands_not_after_thirty(store, clock):
+    slot = Slot([plan("SETTING_UP", "old"), plan("BUILD"), SETTING_UP])
+    building(store, clock, replaced=("old",))
+    slot_builds.advance(store, clock, slot)
+    clock.now += 300
+
+    states = [slot_builds.advance(store, clock, slot).state for _ in range(2)]
+    clock.now += slot_builds.STOOD_WAIT - 1
+    states.append(slot_builds.advance(store, clock, slot).state)
+    clock.now += 1
+
+    assert slot_builds.STOOD_WAIT == 720 and states == [slot_builds.BUILDING] * 3
+    assert slot_builds.advance(store, clock, slot).reason == "w1: cr-slot-1-target did not set up in time"
+
+
+def test_why_the_last_build_failed_is_shown_until_a_build_ends_well(store, clock):
+    said = "cr-slot-1-target: 10.0.0.9:80 did not answer"
+    building(store, clock)
+    slot_builds.advance(store, clock, Slot([plan("SETUP_FAILED", told=(("cr-slot-1-target", said.partition(": ")[2]),))]))
+    shown = [store.get(1).shown()]
+
+    slot_builds.release(store, 1)
+    shown.append(store.get(1).shown())
+    building(store, clock)
+    shown.append(store.get(1).shown())
+    slot_builds.advance(store, clock, Slot([SET_UP]))
+
+    assert shown == [{"state": state, "reason": f"w1: {said}"} for state in ("failed", "idle", "running")]
+    assert store.get(1).shown() == {"state": "idle", "reason": ""}
+
+
 def test_a_slot_held_while_its_range_is_returned_is_nobody_else_s_until_the_hold_runs_out(store, clock):
     first = slot_builds.hold_for_close(store, 1, clock)
     assert slot_builds.held_while_closing(store, 1, clock) and not slot_builds.held_while_closing(store, 2, clock)

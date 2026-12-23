@@ -2779,9 +2779,9 @@ Notes:
   `answers:` in `deploy/range/topology.yaml`, tried for up to 300 s), because configure
   loads the baseline rules through that socket next. The platform asks each
   node over ssh and reports it
-  `SETTING_UP` until one of the two exists. `GET pool/` names
-  `/var/log/cloud-init-output.log` under `failures` for a node that failed,
-  and a stack Heat reports `CREATE_FAILED` with Heat's reason. A refill
+  `SETTING_UP` until one of the two exists. A node that wrote `failed` reads
+  `SETUP_FAILED` in `GET pool/`, and a stack Heat reports `CREATE_FAILED`
+  stands there under `failures` with Heat's reason. A refill
   (`sandbox/slot_builds.py`, advanced by the slot's timer) calls `ensure_slot` in
   `platform/sandbox/openstack.py`, which deletes a failed or stale stack, or
   one that runs another wargame than the pool assigns, and creates it again,
@@ -2792,10 +2792,16 @@ Notes:
   `failed` file every 0.2 s for up to 30 s in all (`settled`, `set_up_within`,
   `TARGET_HOLD`), each only while the slot's file still holds the build, so a
   range returned meanwhile is waited on no more; the file ends the build with
-  no other read of the cloud. A refill that is blocked,
-  whose stack still fails, or that has not created and set up its stack
-  within 30 min reads `failed` with the reason, and `bin/cloud up` stops on
-  it. Only `POST pool/` and an allocation's close owe a slot a refill, and
+  no other read of the cloud. A refill reads `failed` with the reason when it
+  is blocked, when Heat cannot create its stack (the stack is deleted), when
+  a node wrote `failed`, when its stack does not stand within 30 min, or when
+  a node says nothing for 12 min after the stack stands (`STOOD_WAIT` in
+  `platform/sandbox/slot_builds.py`: the 600 s a node itself waits for the
+  site, and 2 min to say so); `bin/cloud up` stops on it. The reason starts
+  with the wargame and holds the node's own words from its `failed` file, at
+  most 300 characters a node (`told` in `platform/sandbox/stack_plan.py`). It
+  stays under `refill` of `GET pool/` and on the staff range page after the
+  stack is gone, until a build of that slot ends well. Only `POST pool/` and an allocation's close owe a slot a refill, and
   `POST pool/` skips every slot an open allocation holds.
 - The platform reaches each range VM as `CR_OPENSTACK_SSH_USER` (`ubuntu`) on
   its control port on `cr-mgmt`, with the range key and one shared ssh

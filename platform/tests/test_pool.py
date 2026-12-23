@@ -1,11 +1,13 @@
 import dataclasses
 import subprocess
 import threading
+import time
 
 import pytest
 
-from sandbox import edge, openstack, pool, service, stack_plan, targets
+from sandbox import edge, openstack, pool, service, slot_builds, stack_plan, targets
 from testing import fakecloud
+from testing.fakes import MemoryStore
 from tests.conftest import example_targets
 
 SMALL = {"id": "flavor-small", "name": "dba.small", "disk": 20, "vcpus": 1, "ram": 2048}
@@ -239,6 +241,32 @@ def test_a_range_still_setting_up_is_ready_as_soon_as_its_servers_say_so(cloud):
 
     building = dataclasses.replace(plan, standing=(("cr-kali", "s1", pool.ACTIVE), ("cr-target", "s2", pool.BUILDING)))
     assert slot.settled(building, 2.0) == building
+
+
+def test_a_box_that_did_not_set_up_is_told_in_its_own_words(cloud):
+    cloud.runner.answer(stack_plan.READY, "failed\n10.0.0.9:80 did not answer\n")
+    plan = fakecloud.adapter(cloud, slots=1).ensure_slot()
+
+    assert {status for _, _, status in plan.standing} == {pool.SETUP_FAILED}
+    assert dict(plan.told) == {name: "10.0.0.9:80 did not answer" for name, _, _ in plan.standing}
+
+
+def test_a_stack_openstack_cannot_create_ends_the_build_with_its_reason_and_the_next_build_makes_a_new_one(cloud):
+    slot, kept = fakecloud.adapter(cloud, slots=1), MemoryStore()
+    cloud.steps_to_complete, cloud.fail_next_stack = 2, "No valid host was found"
+
+    def built():
+        assert slot_builds.start(kept, time.time, 1, "w1")
+        slot_builds.started(kept, time.time, 1)
+        for _ in range(6):
+            if not slot_builds.advance(kept, time.time, slot).running:
+                break
+        return kept.get(1)
+
+    failed = built()
+
+    assert failed.state == slot_builds.FAILED and "No valid host was found" in failed.reason
+    assert built().state == slot_builds.IDLE and slot.plan_slot().active
 
 
 def test_reads_of_the_pool_made_while_one_is_running_share_its_answer(monkeypatch):

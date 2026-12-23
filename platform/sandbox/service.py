@@ -289,8 +289,7 @@ def build(chosen: Opening, wargame: str) -> None:
         replaced = tuple(ident for _, ident in slot.reset_slot()) if chosen.replacing else ()
         slot.ensure_slot(wargame=wargame)
     except Exception as failed:
-        slot_builds.swap(kept, started, replace(started, state=slot_builds.FAILED,
-                                                reason=str(failed) or type(failed).__name__))
+        slot_builds.swap(kept, started, slot_builds.failed(started, str(failed) or type(failed).__name__))
         if isinstance(failed, errors.DomainError):
             raise
         raise unavailable() from failed

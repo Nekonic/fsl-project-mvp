@@ -416,6 +416,7 @@
   "range.slot_state.idle": "준비됨",
   "range.slot_state.running": "다시 만드는 중",
   "range.slot_state.failed": "다시 만들지 못함",
+  "range.last_failure": "마지막 실패",
   "range.pool": "pool",
   "range.fabric": "공유 네트워크",
   "range.fabric_dirty": "정리 필요",

@@ -124,6 +124,18 @@ describe("the ranges", () => {
     expect(screen.getByText(t("allocation.name", { allocation: 895 })).closest("a")?.getAttribute("href")).toBe("/allocations/895");
   });
 
+  it("show why the last build failed in the box's own words, also once its stack is gone or is being built again", async () => {
+    const reason = "w1: cr-slot-4-target: 10.0.0.9:80 did not answer";
+    served(rangeOf([slot(1, { refill: { state: "failed", reason } }), slot(2, { wargame: "", refill: { state: "idle", reason } }),
+      slot(3, { refill: { state: "running", reason } }), slot(4, { allocation: 7, refill: { state: "running", reason } })]));
+    render(<Range params={{}} />);
+    await screen.findByText(t("range.slot_state.running"));
+    expect(cells().map((row) => row[1])).toEqual([
+      `${t("range.slot_state.failed")}${reason}`, `${t("range.slot_state.failed")}${reason}`,
+      `${t("range.slot_state.running")}${t("range.last_failure")}${reason}`, `${t("range.slot_state.allocated")}${t("range.last_failure")}${reason}`,
+    ]);
+  });
+
   it.each([
     ["are still being read", never, t("range.servers_reading"), t("error.range_unavailable")],
     ["cannot be read", () => refusal(503, "range_unavailable"), t("error.range_unavailable"), t("range.servers_reading")],

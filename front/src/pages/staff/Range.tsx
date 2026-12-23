@@ -26,7 +26,8 @@ const SERVER_TONE: Partial<Record<Server["state"], TextTone>> = { setting_up: "w
 function slotStateOf(slot: SlotLine): SlotState {
   if (slot.allocation !== null) return "allocated";
   if (slot.refill.state === "running" || slot.refill.state === "failed") return slot.refill.state;
-  return slot.wargame ? "idle" : "empty";
+  if (slot.wargame) return "idle";
+  return slot.refill.reason ? "failed" : "empty";
 }
 
 function WargameName({ id }: { id: string }) {
@@ -40,11 +41,15 @@ function ServersNotRunning({ standing }: { standing: SlotStanding | undefined })
 }
 
 function SlotProblems({ standing, slot }: { standing: SlotStanding | undefined; slot: SlotLine }) {
-  const lines = [...(standing?.blocked ?? []), ...(standing?.failures ?? []), ...(slot.refill.state === "failed" && slot.refill.reason ? [slot.refill.reason] : [])];
-  if (!lines.length) return null;
+  const { state, reason } = slot.refill;
+  const earlier = reason && state !== "failed" && slotStateOf(slot) !== "failed";
+  const lines = [...(standing?.blocked ?? []), ...(standing?.failures ?? [])];
+  if (!lines.length && !reason) return null;
   return (
     <Stack gap="sm">
       {lines.map((line, index) => <Text key={index} mono tiny tone="danger">{line}</Text>)}
+      {earlier && <Text small>{t("range.last_failure")}</Text>}
+      {reason && <Text mono tiny tone="danger">{reason}</Text>}
     </Stack>
   );
 }

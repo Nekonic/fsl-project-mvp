@@ -12,6 +12,7 @@ SETTING_UP = "SETTING_UP"
 SETUP_FAILED = "SETUP_FAILED"
 
 COMPLETE = "CREATE_COMPLETE"
+CREATE_FAILED = "CREATE_FAILED"
 DOWN = ("SHUTOFF", "ERROR")
 
 SERVER_STATES = ("running", "setting_up", "building", "off", "failed", "deleting", "unknown")
@@ -41,6 +42,7 @@ class Plan:
     stack: str = ""
     stack_id: str = ""
     failures: tuple[str, ...] = ()
+    told: tuple[tuple[str, str], ...] = ()
     created: str = ""
 
     @property
