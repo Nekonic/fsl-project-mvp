@@ -14,7 +14,7 @@ from cr import errors
 from domain.problems import ROUND_FIELDS, WargameCatalog, matchups_for, seat_before_matchups_removed, validate_problem
 from domain.round_rules import WARGAME_MATCHUPS
 from domain.wargames import ids_rule_errors
-from sandbox.crs import editable, refusals
+from sandbox.crs import before_the_crs_rules, editable, refusals, setup_without_its_version
 from training.content import bot_catalog, catalog
 from training.content import wargames as stored_wargames
 from training.models import Problem, RoundSetup
@@ -173,9 +173,14 @@ def start_posture_errors(given: object) -> list[errors.FieldError]:
              for key in given if key not in START_POSTURE_KEYS]
     found += stored_wargames.shown_errors(ids_rule_errors(given.get("suricata_rules", ""),
                                                           "start_posture.suricata_rules"))
+    files = given.get("waf_files", {})
+    unread = refusals(files)
     found += [errors.FieldError(path="start_posture.waf_files" + (f".{one['file']}" if one["file"] else ""),
                                 code="crs_refused", line=one["line"], params={"message": one["message"]})
-              for one in refusals(given.get("waf_files", {}))]
+              for one in unread]
+    if not unread and (setup := setup_without_its_version(files)):
+        found.append(errors.FieldError(path=f"start_posture.waf_files.{setup}", code="crs_setup_replaced",
+                                       params={"file": before_the_crs_rules()}))
     return found
 
 

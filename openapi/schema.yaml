@@ -6368,6 +6368,7 @@ components:
       - conflict
       - creator_unseated
       - crs_refused
+      - crs_setup_replaced
       - csrf_failed
       - does_not_exist
       - duplicate_key

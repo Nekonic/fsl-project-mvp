@@ -38,6 +38,7 @@ READ_AT = 'exec 9>>"$1.lock"; flock -s 9; cat "$1/at"'
 READ_SNAPSHOT = ('d=$1; shift; exec 9>>"$d.lock"; flock -s 9; cat "$d/at" || exit 1; '
                  f'for f in "$@"; do [ -f "$d$f" ] || exit 1; head -c {READ_UP_TO} "$d$f" | base64 -w0; echo; done')
 CRS_SETUP = "crs-setup.conf"
+CRS_SETUP_VERSION = "tx.crs_setup_version="
 SERVER_FILE = "server.conf"
 STOCK_COPY = ".example"
 DETECTION_ONLY = "SecRuleEngine DetectionOnly"
@@ -239,6 +240,16 @@ def engine_refuses(files: Mapping[str, str], config: WafConfig = WafConfig()) ->
 
 def setup_file(config: WafConfig) -> str:
     return next(path for path in config.files if PurePosixPath(path).name == CRS_SETUP)
+
+
+def setup_without_its_version(files: Mapping[str, str], config: WafConfig = WafConfig()) -> str | None:
+    setup = setup_file(config)
+    complete = setup not in files or any(CRS_SETUP_VERSION in line.lower() for line in _rule_lines(files[setup]))
+    return None if complete else setup
+
+
+def before_the_crs_rules(config: WafConfig = WafConfig()) -> str:
+    return next(PurePosixPath(path).name for path in config.files if PurePosixPath(path).name.startswith("REQUEST-"))
 
 
 def detection_only(files: Mapping[str, str], config: WafConfig) -> dict[str, str]:

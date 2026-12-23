@@ -1174,7 +1174,8 @@ WAF를 reload하면 플랫폼이 이 정상 요청을 새 설정에 다시 보�
 - IDS 룰 칸은 워게임의 룰이 채워진 채 열립니다. 고치면 이 문제는 여기 적힌 룰만 씁니다. 워게임의 룰을 나중에 고쳐도
   이 문제에는 반영되지 않습니다. 칸을 비우고 저장하면 워게임의 룰로 돌아갑니다.
 - WAF 칸에서는 파일을 고르고 그 파일의 내용을 적습니다. 비워 둔 파일은 WAF 이미지에 들어 있는 그대로 시작합니다.
-- `crs-setup.conf`에 적으면 CRS 기본 설정 파일 전체가 적은 내용으로 바뀝니다. 룰 몇 줄만 더할 때는
+- `crs-setup.conf`에 적으면 CRS 기본 설정 파일 전체가 적은 내용으로 바뀝니다. 그래서 `tx.crs_setup_version`을 정하는
+  룰이 없으면 엔진이 켜진 동안 CRS가 모든 요청에 500으로 답하므로 저장되지 않습니다. `SecRuleEngine On`처럼 몇 줄만 더할 때는
   `REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf`나 `RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf`에 적고,
   `limit_req_zone`은 `http.conf`에, `limit_req`와 `deny`는 `server.conf`에 적습니다.
 - 어느 파일에도 `SecRuleEngine`을 적지 않으면 DetectionOnly로 시작하고, 적으면 적은 모드로 시작합니다.

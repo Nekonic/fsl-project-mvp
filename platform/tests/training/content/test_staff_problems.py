@@ -7,6 +7,7 @@ from training.models import Problem
 
 PROBLEMS = "/api/staff/problems/"
 HTTP = "/etc/nginx/defence/http.conf"
+SETUP = "/etc/nginx/modsecurity/crs/crs-setup.conf"
 RULE = "alert http any any -> any any (sid:1;)\n"
 STEPS = [{"key": "visit", "name": "Visit", "check": "request /"}]
 
@@ -69,6 +70,8 @@ def test_a_problem_is_read_listed_exported_and_imported_unpublished_as_it_was_sa
      {}),
     (lambda doc: doc["start_posture"]["waf_files"].update({HTTP: "deny all;\naccess_log off;\n"}),
      f"start_posture.waf_files.{HTTP}", "crs_refused", {"line": 2}),
+    (lambda doc: doc["start_posture"].update(waf_files={SETUP: "SecRuleEngine On\n# setvar:tx.crs_setup_version=4251\n"}),
+     f"start_posture.waf_files.{SETUP}", "crs_setup_replaced", {"file": "REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf"}),
 ])
 def test_a_broken_document_is_refused_by_path_with_what_it_may_hold_and_nothing_is_saved(
         as_staff, edit, path, code, given):
