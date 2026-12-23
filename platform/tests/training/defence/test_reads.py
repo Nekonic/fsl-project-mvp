@@ -63,8 +63,8 @@ def test_the_state_shows_the_defender_its_own_round_and_what_it_defends(as_defen
 
     assert (shown["round"], shown["phase"], shown["brief"]["title"]) == (started.pk, "running", "Placeholder round")
     assert shown["target"] == {"public_url": "https://w1.range.fsl.aps.or.kr", "hosts": ["w1.range.fsl.aps.or.kr"]}
-    assert [(one["key"], one["state"], one["seen"], one["penalty"]) for one in shown["objectives"]] == [
-        (objective["key"], "kept", False, False) for objective in started.snapshot["objectives"]]
+    assert [(one["key"], one["state"], one["penalty"]) for one in shown["objectives"]] == [
+        (objective["key"], "kept", False) for objective in started.snapshot["objectives"]]
     assert (shown["ids"], shown["waf"], shown["alerts_total"]) == ({"version": 1}, {"version": 1}, 1)
     assert shown["mistakes"] == {"counted": True, "allowed": 3, "left": 3, "made": []}
 

@@ -219,7 +219,7 @@ def test_both_consoles_read_the_same_objectives_while_the_round_waits_to_start(b
     red = browser.get(url(waiting, "attack/state/")).json()
 
     assert [one["name"] for one in blue] == [one["name"] for one in red["objectives"]] != [] and red["takes_loot"] is True
-    assert all(set(one) <= {"key", "name", "state", "penalty", "seen"} for one in blue + red["objectives"])
+    assert all(set(one) <= {"key", "name", "state", "penalty"} for one in blue + red["objectives"])
 
 
 @pytest.mark.parametrize("wargame, another, objective, fallen", [("w1", "w2", "board-auth-user-admin", False),

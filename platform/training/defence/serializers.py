@@ -22,7 +22,6 @@ class ObjectiveState(serializers.Serializer):
     key = serializers.CharField()
     name = serializers.CharField()
     state = serializers.ChoiceField(choices=OBJECTIVE_STATES)
-    seen = serializers.BooleanField(allow_null=True)
     penalty = serializers.BooleanField()
 
 

@@ -4101,26 +4101,11 @@ components:
           type: string
         name:
           type: string
-        detected:
-          type: boolean
         attributed_marker:
           type: string
           nullable: true
         penalty:
           type: boolean
-        window_actions:
-          type: integer
-          nullable: true
-        detected_by:
-          type: string
-          nullable: true
-        detected_by_rule:
-          type: string
-          nullable: true
-        window_origins:
-          type: array
-          items:
-            type: string
         first_action_at:
           type: string
           format: date-time
@@ -4140,7 +4125,6 @@ components:
           - $ref: '#/components/schemas/NullEnum'
       required:
       - attributed_marker
-      - detected
       - key
       - name
       - penalty
@@ -4469,16 +4453,12 @@ components:
           type: string
         state:
           $ref: '#/components/schemas/StateEnum'
-        seen:
-          type: boolean
-          nullable: true
         penalty:
           type: boolean
       required:
       - key
       - name
       - penalty
-      - seen
       - state
     Objectives:
       type: object
@@ -4529,9 +4509,6 @@ components:
         all_alerts:
           type: integer
           readOnly: true
-        alerted_requests:
-          type: integer
-          nullable: true
         rule_refused:
           type: integer
           nullable: true

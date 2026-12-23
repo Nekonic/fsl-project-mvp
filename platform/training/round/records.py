@@ -134,16 +134,21 @@ def listed_for(user, problem_id: int | None = None, player: str | None = None, l
     return [as_forfeit(one) for one in found[offset:offset + min(limit or LISTED_AT_MOST, LISTED_AT_MOST)]]
 
 
-RESPONSE_KEPT = ("responded", "response_seconds", "responded_by")
+NOT_SHOWN = {("objectives", "lost"): ("responded", "response_seconds", "responded_by", "detected", "window_actions",
+                                      "detected_by", "detected_by_rule", "window_origins"),
+             ("free_actions", "by_origin"): ("alerted_requests",)}
 
 
-def without_response(score: Any) -> Any:
-    objectives = score.get("objectives") if isinstance(score, dict) else None
-    if not isinstance(objectives, dict) or not isinstance(objectives.get("lost"), list):
+def as_shown(score: Any) -> Any:
+    if not isinstance(score, dict):
         return score
-    lost = [{name: value for name, value in one.items() if name not in RESPONSE_KEPT} if isinstance(one, dict) else one
-            for one in objectives["lost"]]
-    return {**score, "objectives": {**objectives, "lost": lost}}
+    shown = dict(score)
+    for (part, rows), dropped in NOT_SHOWN.items():
+        held = score.get(part)
+        if isinstance(held, dict) and isinstance(held.get(rows), list):
+            shown[part] = {**held, rows: [{name: value for name, value in one.items() if name not in dropped}
+                                          if isinstance(one, dict) else one for one in held[rows]]}
+    return shown
 
 
 def record(record_id: int, user) -> RoundRecord:
@@ -152,7 +157,7 @@ def record(record_id: int, user) -> RoundRecord:
         raise errors.NotFound(code="unknown_record")
     if not user.is_staff and user.pk not in (found.attack_user_id, found.defence_user_id):
         raise errors.NotAPlayer()
-    found.score = without_response(found.score)
+    found.score = as_shown(found.score)
     return as_forfeit(found)
 
 

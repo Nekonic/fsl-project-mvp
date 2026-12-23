@@ -32,7 +32,6 @@ class ObjectiveState:
     key: str
     name: str
     state: str
-    seen: bool | None
     penalty: bool = False
 
 
@@ -252,15 +251,8 @@ def losses(found: Round) -> dict[str, ObjectiveLoss]:
     return {objective.key: objective for objective in ObjectiveLoss.objects.filter(round=found)}
 
 
-def shown_seen(found: Round, objective: ObjectiveLoss) -> bool | None:
-    if objective.penalty or found.judged_at is not None:
-        return objective.seen
-    return None
-
-
 def objectives(found: Round) -> tuple[ObjectiveState, ...]:
     lost = losses(found)
     return tuple(ObjectiveState(key=tier["key"], name=tier["name"], state=LOST if tier["key"] in lost else KEPT,
-                                seen=shown_seen(found, lost[tier["key"]]) if tier["key"] in lost else False,
                                 penalty=tier["key"] in lost and lost[tier["key"]].penalty)
                  for tier in declared(found))

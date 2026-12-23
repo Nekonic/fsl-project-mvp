@@ -174,10 +174,14 @@ NEWEST = {**OLDEST, "window_actions": 2, "detected_by": "modsecurity", "detected
                            "version": None, "version_at": None}}
 
 
+SHOWN = {"key", "name", "attributed_marker", "penalty", "first_action_at", "fell_at", "submitted_at", "timed_by"}
+ORIGIN = {"ip": "5.188.10.10", "actions": 3, "alerts": 1, "refused": 0, "all_alerts": 1}
+
+
 @pytest.mark.parametrize("lost", [OLDEST, NEWEST], ids=["2026-11", "2026-12"])
-def test_a_record_kept_while_a_response_was_scored_still_opens_and_shows_none(browser, learner, lost):
+def test_a_record_kept_with_a_detection_and_a_response_mark_still_opens_and_shows_neither(browser, learner, lost):
     score = {"objectives": {"lost": [lost], "kept": [{"key": "board-env", "name": "C"}]}, "free_actions": {
-        "by_origin": [{"ip": "5.188.10.10", "actions": 3, "alerts": 1, "refused": 0, "all_alerts": 1}]}}
+        "by_origin": [{**ORIGIN, "alerted_requests": 1}]}}
     kept = RoundRecord.objects.create(round_number=7, matchup="def_vs_bot", defence_user=learner, score=score,
                                       ended=datetime(2026, 12, 4, 13, 40, 5, tzinfo=UTC), bot={})
     browser.force_authenticate(learner)
@@ -185,8 +189,8 @@ def test_a_record_kept_while_a_response_was_scored_still_opens_and_shows_none(br
     answer = browser.get(f"/api/records/{kept.pk}/")
 
     assert answer.status_code == 200, answer.content
-    assert answer.json()["score"] == {**score, "objectives": {**score["objectives"], "lost": [
-        {name: value for name, value in lost.items() if name not in ("responded", "response_seconds", "responded_by")}]}}
+    assert answer.json()["score"] == {"free_actions": {"by_origin": [ORIGIN]}, "objectives": {
+        **score["objectives"], "lost": [{name: value for name, value in lost.items() if name in SHOWN}]}}
     assert RoundRecord.objects.get(pk=kept.pk).score == score
 
 

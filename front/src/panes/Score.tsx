@@ -170,7 +170,7 @@ export function waitingScore(waiting: ScoreWaiting): ScoreShown {
   return {
     pending: true,
     objectives: {
-      lost: waiting.objectives.filter(lost).map(({ key, name }) => ({ key, name, detected: false, attributed_marker: null, penalty: false })),
+      lost: waiting.objectives.filter(lost).map(({ key, name }) => ({ key, name, attributed_marker: null, penalty: false })),
       kept: waiting.objectives.filter((objective) => !lost(objective)).map(({ key, name }) => ({ key, name })),
     },
     free_actions: { by_origin: [] },

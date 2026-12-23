@@ -380,8 +380,8 @@ def score(played: Played, client=None) -> dict:
     return shown
 
 
-def lost_in(scored: dict) -> dict[str, tuple[str | None, bool]]:
-    return {line["key"]: (line["attributed_marker"], line["detected"]) for line in scored["objectives"]["lost"]}
+def lost_in(scored: dict) -> dict[str, str | None]:
+    return {line["key"]: line["attributed_marker"] for line in scored["objectives"]["lost"]}
 
 
 TERMINALS = {"attack": "attack_terminal", "defence": "defence_waf_terminal", "ids": "defence_ids_terminal"}

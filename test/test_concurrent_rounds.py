@@ -54,14 +54,21 @@ def test_a_range_loses_exactly_the_objectives_its_own_attacks_took_from_its_targ
     aimed = {case["name"]: case["objectives"] for case in plays.example("w2")["attack_requests"]}
 
     assert plays.lost_in(side_by_side["scores"][name]) == {
-        objective: (marker, True) for case, marker in side_by_side["markers"][name].items()
+        objective: marker for case, marker in side_by_side["markers"][name].items()
         for objective in aimed[case]}
 
 
 @pytest.mark.parametrize("name,other", [("first", "one to one"), ("one to one", "first")])
-def test_an_attack_draws_its_alerts_in_its_own_round_alone(side_by_side, name, other):
-    for marker in side_by_side["markers"][name].values():
-        assert plays.drawn_by(side_by_side["alerts"][name], marker)
+def test_an_attack_draws_an_alert_that_names_its_mechanism_and_that_no_other_client_drew_in_its_own_round_alone(
+        side_by_side, name, other):
+    expected = {case["name"]: case["expect"].lower() for case in plays.example("w2")["attack_requests"]}
+    listed = side_by_side["alerts"][name]
+
+    for case, marker in side_by_side["markers"][name].items():
+        origins = {alert["src_ip"] for alert in plays.drawn_by(listed, marker)}
+        of_others = {alert["signature"] for alert in listed if alert["src_ip"] not in origins}
+        drawn = plays.signatures(listed, marker) - of_others
+        assert any(expected[case] in signature.lower() for signature in drawn), (case, drawn)
         assert not plays.drawn_by(side_by_side["alerts"][other], marker)
 
 

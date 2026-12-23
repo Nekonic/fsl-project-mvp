@@ -56,10 +56,10 @@ function roundOf(round: number, seat: SequenceSeat, step: SequenceStep) {
   };
 }
 
-function objectivesOf(step: SequenceStep, judged: boolean) {
+function objectivesOf(step: SequenceStep) {
   return OBJECTIVES.map((objective, index) => {
     const lost = index === 0 && reached(step, "last-minute");
-    return { ...objective, state: lost ? "lost" as const : "kept" as const, seen: lost ? (judged ? true : null) : false, penalty: false };
+    return { ...objective, state: lost ? "lost" as const : "kept" as const, penalty: false };
   });
 }
 
@@ -69,7 +69,7 @@ function sideStateOf(round: number, step: SequenceStep) {
     end_reason: reached(step, "pending") ? "time_limit" : "",
     brief: { title: "First wargame", summary: "Placeholder summary", body: "Placeholder body" },
     target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
-    objectives: objectivesOf(step, step === "judged"),
+    objectives: objectivesOf(step),
   };
 }
 
@@ -139,10 +139,7 @@ function eventPage(step: SequenceStep, query: URLSearchParams) {
   return { events, next: Math.max(after, last), more: false, judged: step === "judged" };
 }
 
-const LOST_JUDGED = {
-  key: OBJECTIVES[0]!.key, name: OBJECTIVES[0]!.name, detected: true, attributed_marker: "m-7f3a", penalty: false,
-  window_actions: 6, detected_by: "ET WEB_SERVER SQL Injection", detected_by_rule: "2006446", window_origins: ["5.188.10.10"],
-};
+const LOST = { key: OBJECTIVES[0]!.key, name: OBJECTIVES[0]!.name, attributed_marker: "m-7f3a", penalty: false };
 
 function scoreOf(step: SequenceStep) {
   const judged = step === "judged";
@@ -150,13 +147,13 @@ function scoreOf(step: SequenceStep) {
     pending: !judged,
     judge_at: judgeAtOf(step),
     objectives: {
-      lost: [judged ? LOST_JUDGED : { ...LOST_JUDGED, detected: false }],
+      lost: [LOST],
       kept: OBJECTIVES.slice(1),
     },
     free_actions: {
       by_origin: ORIGINS.slice(0, 3).map((origin, index) => ({
         ip: origin.ip, actions: 20 - index * 5, alerts: 6 - index * 2, refused: index === 0 ? 3 : 0, cases: 0, case_alerts: 0, case_refused: 0,
-        requests: 20 - index * 5, all_alerts: 6, alerted_requests: 6 - index * 2, rule_refused: index === 0 ? 3 : 0, denied: 0, limited: 0,
+        requests: 20 - index * 5, all_alerts: 6, rule_refused: index === 0 ? 3 : 0, denied: 0, limited: 0,
         spent_at: index < 2 ? minutesFromNow(-3 + index) : null, spent_by: index < 2 ? (index === 0 ? "deny" as const : "limit_req" as const) : null,
       })),
     },

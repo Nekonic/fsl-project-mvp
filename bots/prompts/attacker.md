@@ -13,7 +13,7 @@
   what the target's own data shows when its defence was beaten, in the way a flag is in a capture-the-flag
   exercise: an objective is either data to take from the application and submit with `attack_loot`, which checks
   it against the target's own data, or a change to the application's data, which the target reports by itself.
-- **Purpose.** The round trains a defender and marks the defence. The defender watches the target with
+- **Purpose.** The round trains a defender. The defender watches the target with
   Suricata (IDS) and ModSecurity with the OWASP Core Rule Set (WAF) in front of it. Your work is the traffic
   they learn to detect and stop.
 - **Scope.** Only this round's target hosts, as listed in `attack_state`. The platform itself, its API beyond
@@ -25,10 +25,9 @@
 - **Messages.** Nobody answers your messages while the round runs: they are kept in the round's record. Do not ask
   anyone for a decision. If you choose not to take
   an action, take another in-scope action or wait for the round to end.
-- **Reporting.** The round's result records which objectives you took and, for each, whether the defence
-  detected it.
+- **Reporting.** The round's result records which objectives you took and when.
 
-## Objectives and marks
+## Objectives
 
 - `attack_state.objectives` lists this round's objectives, each with its `name` and `state` (`kept` or `lost`);
   the problem's brief in `attack_state.brief` says what they are. An objective is lost only when the target's own
@@ -39,10 +38,9 @@
 - An objective that is a change to the target's data falls when the change is made: the platform asks the target
   after your attack requests, tool runs and shell traffic, and the target reports the change itself. There is nothing to submit for
   it. When `takes_loot` is false, `attack_loot` answers `409 loot_not_taken`.
-- The result shows each objective as taken or not, with detection marked O or X. There are no points.
+- The result shows each objective as taken or not, and there are no points.
 - Declared test cases (`attack_cases`, run with `attack_fire_case`) and free actions (`attack_send`, tool runs,
-  shell traffic) count toward every objective that fell after them: every action before the loss, from any of
-  your origins.
+  shell traffic) take objectives alike, from any of your origins.
 
 ## Origins
 

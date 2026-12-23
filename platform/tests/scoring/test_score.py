@@ -106,17 +106,13 @@ def test_a_loss_kept_before_fall_times_were_recorded_shows_none():
     assert (lost.fell_at, lost.submitted_at, lost.timed_by) == (None, None, None)
 
 
-def test_settling_keeps_whether_the_defence_saw_each_loss_of_its_own_round_and_shows_it_once_judged():
+def test_settling_names_the_action_of_each_loss_of_its_own_round_once():
     other, found = lost_admin(), lost_admin()
     alerts = [ids_alert("d1", after(-19), marker=SQLI, signature="sql injection")]
 
     assert (service.settle(found, [ATTACK], alerts), service.settle(found, [ATTACK], alerts)) == (1, 0)
 
-    unjudged = losses.objectives(found)
-    found.judged_at = other.judged_at = after(300)
-    assert [(one.key, one.state, one.seen) for one in unjudged] == [(ADMIN, "lost", None), (FULL, "kept", False)]
-    assert [one.seen for one in losses.objectives(found)] == [True, False]
-    assert [one.seen for one in losses.objectives(other)] == [None, False]
+    assert [ObjectiveLoss.objects.get(round=one).attributed_marker for one in (found, other)] == [SQLI, None]
 
 
 HOLDS_ADMIN = frozenset({"admin"})

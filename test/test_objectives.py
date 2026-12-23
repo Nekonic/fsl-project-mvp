@@ -8,10 +8,10 @@ def test_attacks_alone_take_no_objective(full_run):
     assert full_run["objectives"] == dict.fromkeys(OBJECTIVES, "kept")
 
 
-def test_the_hashes_a_tool_run_read_take_every_objective_credited_to_that_run_and_marked_detected(full_run):
+def test_the_hashes_a_tool_run_read_take_every_objective_credited_to_that_run(full_run):
     assert full_run["dump"]["exit_code"] == 0, full_run["dump"]["output"][-2000:]
     assert full_run["loot"].ok and full_run["loot"].body["lost"], full_run["loot"].text
-    assert plays.lost_in(full_run["score"]) == dict.fromkeys(OBJECTIVES, (full_run["markers"][DUMP], True))
+    assert plays.lost_in(full_run["score"]) == dict.fromkeys(OBJECTIVES, full_run["markers"][DUMP])
 
 
 def test_the_hashes_of_one_round_take_nothing_in_the_next(full_run):

@@ -28,10 +28,10 @@ DESCRIPTIONS = {
     "round_events": "Read the round's event feed after a cursor. Pass the previous answer's `next` as `after` to "
                     "get only new events; you see only the kinds your side may see.",
     "round_topology": "Read the learner map of the range as your side may see it.",
-    "round_score": "Read the score once the round has ended: the objectives the attacker took, each with its "
-                   "detection mark, and free actions by origin. "
+    "round_score": "Read the score once the round has ended: the objectives the attacker took, each with "
+                   "the time it fell, and free actions by origin. "
                    "Refused with round_running while the round runs. `pending` is true until the platform has "
-                   "waited for late alerts and judged the round once more; read again until it is false.",
+                   "waited for the range's logs and judged the round once more; read again until it is false.",
     "allocation_heartbeat": "Keep the round's allocation alive; `allocation_id` is the `allocation` field of round_read.",
     "attack_state": "Read the attack player's state: phase, brief, target hosts, objectives and whether each was taken, "
                     "every origin with when and why it was spent, and the remaining block.",
@@ -64,8 +64,8 @@ DESCRIPTIONS = {
     "attack_terminal": "Get a short-lived shell on the attacker box: a web terminal URL and an SSH jump grant. "
                        "Traffic from the shell leaves through the origin you wear, like any other request.",
     "attack_forfeit": "Give up the round as the attacker. Ends the round.",
-    "defence_state": "Read the defence player's state: phase, brief, target hosts, objectives with whether you saw "
-                     "each one go, the applied IDS and WAF versions, and the alert count.",
+    "defence_state": "Read the defence player's state: phase, brief, target hosts, objectives and whether each was taken, "
+                     "the applied IDS and WAF versions, and the alert count.",
     "defence_alerts": "Read alerts after a cursor, optionally filtered by `engine` (ids or waf), `rule` and `src` "
                       "(source IP). Pass the previous answer's `next` as `after`.",
     "defence_traffic": "Read the requests the WAF saw per source IP: requests, refused, last seen. Pass the "

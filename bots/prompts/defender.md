@@ -7,13 +7,11 @@ API or one shell command on the WAF or the sensor's host.
 
 ## What the result shows
 
-For each objective: whether the attacker took it, and one mark, detection, O or X. There are no points.
+For each objective: whether the attacker took it, and when. There are no points.
 
-1. **Objectives.** The target keeps objectives (for example a secret in its database). An objective is lost
-   when the target's own stored data says the attacker took it.
-2. **Detection** is O when an attack action before the objective fell, from any of the attacker's origins,
-   drew an alert that mentions the attack's mechanism (corroborated).
-3. An attack the WAF stops before it takes an objective shows as that objective not taken. An IDS version only
+1. The target keeps objectives (for example a secret in its database). An objective is lost when the target's own
+   stored data says the attacker took it.
+2. An attack the WAF stops before it takes an objective shows as that objective not taken. An IDS version only
    alerts.
 
 Benign customer traffic keeps running. A WAF reload goes live as nginx reloads it; the platform then replays the
@@ -54,7 +52,7 @@ put back.
 
 ## How to play
 
-1. Read `defence_state`: phase, brief, target hosts, objectives (with `seen`), the applied IDS and WAF versions
+1. Read `defence_state`: phase, brief, target hosts, objectives, the applied IDS and WAF versions
    and the alert count. Wait (read `round_events`) until the phase is `running`.
 2. Watch `defence_alerts` (filter by `engine`, `rule`, `src`) and `defence_traffic` (requests and refusals per
    source address), each with its `next` cursor.

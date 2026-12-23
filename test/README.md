@@ -78,13 +78,12 @@ acceptance check reads as "passed".
    refuse a change that would blind the platform's records (the Defence rules
    at the top of `docs/DECISIONS.md`). An IDS reload goes live with no test.
 5. The score is read as the operator (`GET /api/rounds/<id>/score/`): the lost
-   objectives with their detection marks, and the free actions by
-   origin. `plays.score` reads an ended round's score until the judge has run
-   and fails naming the round when it is still pending after
-   `plays.JUDGE_WAIT`; `plays.lost_in` gives each lost objective's marker and
-   detection mark. There is no per-case TP, FP, FN, TN; a test that needs to know
-   whether a case was detected compares the case's `expect` with
-   `plays.signatures`.
+   and the kept objectives, and the free actions by origin. `plays.score` reads
+   an ended round's score until the judge has run and fails naming the round when
+   it is still pending after `plays.JUDGE_WAIT`; `plays.lost_in` gives the marker
+   of the attack each lost objective is put down to. There is no per-case TP, FP,
+   FN, TN, and the score says nothing of alerts: a test that needs to know whether
+   a case was detected compares the case's `expect` with `plays.signatures`.
 6. `plays.close` ends the round and closes the allocation, which deletes the slot's
    stack; the platform builds a new one only for a wargame short of its
    `ready_ranges` (1 by default). It stops the allocation's heartbeat whatever the

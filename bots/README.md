@@ -100,7 +100,7 @@ When `left` is 0 every attack write answers `409 origins_spent` and the round en
 ## The attack baseline and what is scored
 
 The attack bot's baseline is firing the declared cases with `attack_fire_case`. The score is the objectives the
-attacker took, each marked for detection. Free actions (`attack_send`, tool runs, and shell traffic,
+attacker took, with the time each fell. Free actions (`attack_send`, tool runs, and shell traffic,
 which the platform reads from the edge's record of every request) are attributed by source address and time
 and appear under `free_actions` in the score. Objectives are lost
 only when the target's own data says so: when `attack_state.takes_loot` is true some are values taken from the target and

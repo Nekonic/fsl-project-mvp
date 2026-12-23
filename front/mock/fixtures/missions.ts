@@ -46,8 +46,7 @@ const attackState = (id: number, matchup: string) => ({
 });
 
 const defenceState = (id: number, matchup: string) => ({
-  ...attackState(id, matchup), objectives: objectiveRows.map((one) => ({ ...one, seen: null })),
-  ids: { version: 1 }, waf: { version: 1 }, alerts_total: 12, mistakes: { counted: matchup === "sandbox", allowed: 3, left: 3, made: [] },
+  ...attackState(id, matchup), ids: { version: 1 }, waf: { version: 1 }, alerts_total: 12, mistakes: { counted: matchup === "sandbox", allowed: 3, left: 3, made: [] },
 });
 
 const me = { user: "learner-one", is_staff: false, must_change_password: false, approved: true };

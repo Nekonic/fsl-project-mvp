@@ -40,8 +40,8 @@ def test_loot_loses_each_objective_once_in_its_own_round_and_both_sides_hear_of_
     assert [one.key for one in first.fell] == ["board-auth-user-admin"]
     assert [(row.username, row.verdict) for row in first.rows] == [("admin", "matched"), ("jiwoo", "wrong")]
     assert (again.fell, again.refused, again.matched) == ((), "already_lost", 1)
-    assert [(one.key, one.state, one.seen, one.penalty) for one in losses.objectives(found)] == [
-        ("board-auth-user-admin", "lost", None, False), ("board-auth-user-full", "kept", False, False)]
+    assert [(one.key, one.state, one.penalty) for one in losses.objectives(found)] == [
+        ("board-auth-user-admin", "lost", False), ("board-auth-user-full", "kept", False)]
     heard = {"key": "board-auth-user-admin", "name": "게시판 관리자 계정 탈취", "penalty": False}
     assert told(found, DEFENDER, "objective.lost") == told(found, ATTACKER, "objective.lost") == [heard]
     assert told(found, Viewer(staff=True), "objective.lost") == [{**heard, "attributed_marker": "act-7"}]

@@ -23,7 +23,7 @@ export function serveRound(given: Partial<ServedRound> = {}): ServedRound {
   };
   const state: Record<string, unknown> = {
     brief: { title: "Problem title", summary: "Problem summary", body: "Problem body" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
-    objectives: [{ key: "a", name: "Objective A", state: "kept", seen: null }], origins: [], remaining: { origin: null, left: 3, total: 3, spent: [] }, takes_loot: true,
+    objectives: [{ key: "a", name: "Objective A", state: "kept", penalty: false }], origins: [], remaining: { origin: null, left: 3, total: 3, spent: [] }, takes_loot: true,
     ids: { version: 1 }, waf: { version: 1 }, alerts_total: 0, mistakes: { counted: true, allowed: 3, left: 3, made: [] }, ...given.state,
   };
   const sideState = () => json({ round: ROUND, matchup: round.matchup, phase: round.phase, ends_at: round.ends_at, end_reason: round.end_reason, ...state });

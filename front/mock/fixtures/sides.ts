@@ -31,7 +31,7 @@ const allLost = objectives.map((objective) => ({ ...objective, state: "lost" as 
 export const fixtures = [
   reply("get", "/api/rounds/{round_id}/defence/state/", (asked) => ({
     ...endedRound(Number(asked.params.round_id)),
-    objectives: allLost.map((objective) => ({ ...objective, seen: objective.key !== "board-auth-user-full", penalty: false })),
+    objectives: allLost,
     ids: { version: 2 },
     waf: { version: 2 },
     alerts_total: 2002,
@@ -50,7 +50,7 @@ export const fixtures = [
   })),
   reply("get", "/api/rounds/{round_id}/defence/state/", (asked) => ({
     ...roundState(Number(asked.params.round_id)),
-    objectives: objectives.map((objective) => ({ ...objective, seen: false, penalty: false })),
+    objectives,
     ids: { version: 2 },
     waf: { version: 2 },
     alerts_total: 2002,
@@ -58,7 +58,7 @@ export const fixtures = [
   })),
   reply("get", "/api/rounds/{round_id}/defence/state/", (asked) => ({
     ...roundState(Number(asked.params.round_id)), phase: "starting", started: null, ends_at: null,
-    objectives: objectives.map((objective) => ({ ...objective, state: "kept" as const, seen: null, penalty: false })),
+    objectives: objectives.map((objective) => ({ ...objective, state: "kept" as const })),
     ids: { version: 1 },
     waf: { version: 1 },
     alerts_total: 0,
@@ -66,7 +66,7 @@ export const fixtures = [
   }), { variant: "r36-waiting" }),
   reply("get", "/api/rounds/{round_id}/defence/state/", (asked) => ({
     ...roundState(Number(asked.params.round_id)), ends_at: minutesFromNow(-0.1),
-    objectives: objectives.map((objective) => ({ ...objective, seen: true, penalty: false })),
+    objectives,
     ids: { version: 1 },
     waf: { version: 2 },
     alerts_total: 120,
@@ -74,7 +74,7 @@ export const fixtures = [
   }), { variant: "r36-timeout" }),
   reply("get", "/api/rounds/{round_id}/defence/state/", (asked) => ({
     ...endedRound(Number(asked.params.round_id)),
-    objectives: objectives.map((objective) => ({ ...objective, seen: objective.state === "lost" ? true : null, penalty: false })),
+    objectives,
     ids: { version: 1 },
     waf: { version: 2 },
     alerts_total: 120,
@@ -82,7 +82,7 @@ export const fixtures = [
   }), { variant: "r32-judging" }),
   reply("get", "/api/rounds/{round_id}/defence/state/", (asked) => ({
     ...roundState(Number(asked.params.round_id)),
-    objectives: objectives.map((objective) => ({ ...objective, seen: objective.state === "lost" ? true : null, penalty: false })),
+    objectives,
     ids: { version: 1 },
     waf: { version: 2 },
     alerts_total: 120,
