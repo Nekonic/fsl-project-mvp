@@ -5,7 +5,7 @@ import { score } from "../../mock/fixtures/result";
 import { sendToRound } from "../testing/fakeEventSource";
 import { settled } from "../testing/page";
 import { ROUND, secondsFromNow, serveRound } from "../testing/round";
-import { json } from "../testing/serve";
+import { json, refusal } from "../testing/serve";
 import { SignedIn } from "../testing/signedIn";
 import { t } from "../strings";
 import { ConfirmButton } from "../ui";
@@ -95,7 +95,7 @@ describe("the defence terminal", () => {
     const served = serveRound({ round: { phase: "created" }, answers: { "GET defence/waf/terminal/": () => json({ ws_url: null, ssh: null }) } });
     render(<TerminalDefence round={ROUND} side="defence" />);
     await waitFor(() => expect(served.calls.map(({ call }) => call)).toContain("GET "));
-    await settled();
+    await waitFor(() => expect(screen.getAllByText(t("pane.before_start"))).toHaveLength(2));
     expect(served.calls.filter(({ call }) => call.endsWith("/terminal/"))).toEqual([]);
     served.round.phase = "ended";
     sendToRound(ROUND, { id: 1, kind: "round.ended" });
@@ -163,7 +163,6 @@ describe("the Kibana pane", () => {
   const SPACE = { "GET defence/kibana/": () => json({ space_url: "about:blank#kibana" }) };
   const frame = () => document.querySelector("iframe");
   const line = () => document.querySelector(".frame-empty")?.textContent;
-  const countdown = (seconds: number) => t("score.judge_in", { seconds });
 
   it("opens the round's Kibana with the last search forgotten and its first-run notices closed, and leaves the panels as the defender put them", async () => {
     serveRound({ answers: SPACE });
@@ -177,19 +176,12 @@ describe("the Kibana pane", () => {
     expect(localStorage.getItem("discover:searchText")).toBeNull();
   });
 
-  it.each([
-    ["has not started", "created", null, t("kibana.before_start")],
-    ["ended, 30 s before the judge", "ended", 30, countdown(30)],
-    ["ended, once the judge's time has come", "ended", 0, ""],
-  ])("asks for no Kibana when the round %s, and says only what there is to wait for", async (_when, phase, judgeIn, said) => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    const served = serveRound({ round: { phase, judge_at: judgeIn === null ? null : secondsFromNow(judgeIn) }, answers: SPACE });
+  it.each(["created", "starting"])("asks for no Kibana while the round is %s, and says that it has not started", async (phase) => {
+    const served = serveRound({ round: { phase }, answers: SPACE });
     render(<Kibana round={ROUND} side="defence" />);
-    await waitFor(() => expect(served.calls.map(({ call }) => call)).toContain("GET "));
-    await settled();
-    expect(line()).toBe(said);
+    await waitFor(() => expect(line()).toBe(t("pane.before_start")));
     expect(frame()).toBeNull();
-    expect(served.calls.map(({ call }) => call)).not.toContain("GET defence/kibana/");
+    expect(served.called).not.toContain("GET defence/kibana/");
   });
 
   it("is covered with the seconds of its opening until Kibana has drawn its page", async () => {
@@ -201,26 +193,26 @@ describe("the Kibana pane", () => {
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
   });
 
-  it("turns from Kibana to the judge's countdown when the round's end is told", async () => {
-    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  it("stays open on the round's logs once the round has ended", async () => {
     const served = serveRound({ answers: SPACE });
     render(<Kibana round={ROUND} side="defence" />);
     await waitFor(() => expect(frame()).toBeTruthy());
-    Object.assign(served.round, { ending: true, judge_at: secondsFromNow(30) });
+    const opened = frame();
+    Object.assign(served.round, { phase: "ended", judge_at: secondsFromNow(30) });
     sendToRound(ROUND, { id: 1, kind: "round.ended" });
-    await waitFor(() => expect(line()).toBe(countdown(30)));
-    act(() => { vi.advanceTimersByTime(1_000); });
-    expect(line()).toBe(countdown(29));
-    expect(frame()).toBeNull();
+    await waitFor(() => expect(served.called.filter((call) => call === "GET ")).toHaveLength(2));
+    await settled();
+    expect(frame()).toBe(opened);
   });
 
-  it("closes Kibana when the time limit passes, and reads the round again for the judge's time before the server says that it is over", async () => {
-    const served = serveRound({ round: { ends_at: secondsFromNow(0.3) }, answers: SPACE });
+  it.each([
+    ["the range was returned", "allocation_closed", "kibana.closed.range"],
+    ["a newer round started on the range", "round_closed", "kibana.closed.round"],
+  ] as const)("says in one line that it is closed when %s", async (_when, code, said) => {
+    serveRound({ round: { phase: "ended" }, answers: { "GET defence/kibana/": () => refusal(409, code) } });
     render(<Kibana round={ROUND} side="defence" />);
-    await waitFor(() => expect(frame()).toBeTruthy());
-    served.round.judge_at = secondsFromNow(30);
-    await waitFor(() => expect(frame()).toBeNull());
-    await waitFor(() => expect([countdown(30), countdown(29)]).toContain(line()));
+    await waitFor(() => expect(line()).toBe(t(said)));
+    expect(frame()).toBeNull();
   });
 });
 
@@ -333,6 +325,20 @@ describe("the site pane", () => {
     await openSite();
     expect(frame().getAttribute("src")).toBe(`/site/${ROUND}/${HOST}/`);
     expect(frame().getAttribute("sandbox")?.split(" ").sort()).toEqual(["allow-forms", "allow-same-origin"]);
+  });
+
+  it("says in one line that the round has not started or has ended, and opens the target by itself at the start", async () => {
+    const served = serveRound({ round: { phase: "starting" }, answers: { "GET site/requests/": () => json([]) } });
+    render(<SignedIn user="red-player"><Site round={ROUND} side="attack" /></SignedIn>);
+    expect(await screen.findByText(t("pane.before_start"))).toBeTruthy();
+    expect(screen.queryByTitle(t("pane.site"))).toBeNull();
+    served.round.phase = "running";
+    sendToRound(ROUND, { id: 1, kind: "round.started" });
+    await waitFor(() => expect(frame().getAttribute("src")).toBe(`/site/${ROUND}/${HOST}/`));
+    served.round.phase = "ended";
+    sendToRound(ROUND, { id: 2, kind: "round.ended" });
+    expect(await screen.findByText(t("site.closed"))).toBeTruthy();
+    expect(screen.queryByTitle(t("pane.site"))).toBeNull();
   });
 
   it("counts the seconds of its opening while the target's address is still read", async () => {

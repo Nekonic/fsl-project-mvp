@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "preact/hooks";
+import type { ApiError } from "../api/client";
 import { useResource } from "../api/hooks";
 import { localNow, useSecondsWhile } from "../elapsed";
-import { useRoundOver } from "../console/roundOver";
 import { errorText, t } from "../strings";
 import { FrameEmpty, Pane } from "../ui";
-import { useJudgeLine } from "./Score";
+import { useRoundPhase } from "./phase";
 import type { PaneProps } from "./types";
 
 const KIBANA_ALREADY_SEEN: Record<string, string> = {
@@ -58,24 +58,26 @@ function useKibanaPainted(frame: { current: HTMLIFrameElement | null }, src: str
   return painted;
 }
 
+function closedLine(error: ApiError): string {
+  if (error.has("allocation_closed")) return t("kibana.closed.range");
+  if (error.has("round_closed")) return t("kibana.closed.round");
+  return errorText(error);
+}
+
 export function Kibana({ round }: PaneProps) {
-  const { over: ended, shown: roundShown, error: roundError } = useRoundOver(round);
-  const asking = roundShown?.phase === "running" && !ended ? { params: { round_id: round } } : null;
+  const { phase, waiting: beforeStart, error: roundError } = useRoundPhase(round);
+  const asking = phase && !beforeStart ? { params: { round_id: round } } : null;
   const space = useResource("/api/rounds/{round_id}/defence/kibana/", asking, { refreshOn: { round, kinds: SPACE_EVENTS } });
-  const shown = ended || space.error ? undefined : space.data;
+  const shown = space.data;
   if (shown) presetKibana();
-  const failure = ended ? undefined : space.error ?? roundError;
-  const shownError = failure && !failure.has("round_closed") ? failure : undefined;
-  const judgeLine = useJudgeLine(roundShown?.judge_at, ended);
-  const beforeStart = !ended && (roundShown?.phase === "created" || roundShown?.phase === "starting");
+  const error = shown ? undefined : space.error ?? roundError;
   const frame = useRef<HTMLIFrameElement>(null);
   const painted = useKibanaPainted(frame, shown?.space_url);
-  const opening = !ended && !shownError && roundShown?.phase === "running" && !painted;
+  const opening = Boolean(asking) && !error && !painted;
   const openingFor = useSecondsWhile(opening);
   const waiting = opening ? t("kibana.opening_for", { seconds: openingFor }) : null;
-  const line = shownError ? errorText(shownError) : beforeStart ? t("kibana.before_start") : ended ? judgeLine : waiting;
   return (
-    <Pane scroll={false} title={ended ? t("pane.kibana") : undefined}>
+    <Pane scroll={false}>
       {shown
         ? (
           <div class="site-frame-box">
@@ -83,7 +85,7 @@ export function Kibana({ round }: PaneProps) {
             {waiting && <div class="frame-empty site-frame-wait" role="status">{waiting}</div>}
           </div>
         )
-        : <FrameEmpty>{line}</FrameEmpty>}
+        : <FrameEmpty>{beforeStart ? t("pane.before_start") : error ? closedLine(error) : waiting}</FrameEmpty>}
     </Pane>
   );
 }

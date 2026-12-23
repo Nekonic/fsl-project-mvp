@@ -121,17 +121,6 @@ function judgeWaitText(judgeAt: string | null | undefined, now: number): string 
   return t("score.judging_for", { seconds: Math.max(0, Math.floor((now - Date.parse(judgeAt ?? "")) / 1000)) });
 }
 
-export function useJudgeLine(judgeAt: string | null | undefined, asked = true): string | null {
-  const [, setTicks] = useState(0);
-  useEffect(() => {
-    if (!asked || !judgeAt) return undefined;
-    const timer = setInterval(() => setTicks((was) => was + 1), JUDGE_TICK_MS);
-    return () => clearInterval(timer);
-  }, [judgeAt, asked]);
-  if (!asked) return null;
-  return secondsToJudge(judgeAt, serverNow()) === 0 ? null : judgeWaitText(judgeAt, serverNow());
-}
-
 function JudgeWait({ judgeAt }: { judgeAt?: string | null }) {
   const [, setTicks] = useState(0);
   useEffect(() => {

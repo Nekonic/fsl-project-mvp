@@ -118,7 +118,7 @@
 - 콘솔은 왼쪽 메뉴(Kibana, 구성도, 터미널)와 메모뿐임. 적용 기록 열, 룰 편집 패널, 테스트 버튼은 없음.
 - IDS 룰은 IDS 터미널에서 룰 파일을 고친 뒤 `sudo suricata -T`로 검사하고 `sudo suricatasc -c reload-rules`로 적용함.
 - WAF 파일은 WAF 터미널에서 고친 뒤 `sudo nginx -t`, `sudo nginx -s reload`로 적용함.
-- 결과는 Kibana에서 봄.
+- 결과는 Kibana에서 봄. 라운드가 끝나도 그 라운드의 로그를 계속 볼 수 있고, range가 반납되거나 새 라운드가 시작되면 Kibana 접속을 닫음.
 - 라운드 내내 플랫폼이 정상 고객 트래픽을 보냄. 고객은 워게임의 정상 요청을 되풀이하고, 정상 요청이 없는 워게임에는
   고객이 없음.
 
@@ -407,7 +407,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                Origins(출발지 IP, 고를 IP 목록)  Loot  Score(결과 페이지가 씀)
                Missions(레드팀 메모의 단계와 목표, AttackState.missions)
                Brief(useRoundBrief: 메모에 보일 라운드 문제나 워게임 설명, 대기실의 ProblemText)  Mistakes(사람 방어자의 실수 줄을 만드는 addressList, mistakeText, mistakeLines. 결과 화면의 Score가 씀)
-               registry.ts  패널 id → 컴포넌트 표
+               registry.ts  패널 id → 컴포넌트 표  phase.ts(Kibana, 터미널, 사이트가 보는 라운드 단계)
                staff/  WargameProblems(워게임의 문제 탭: 고른 문제, 없으면 첫 문제나 새 문제)  ProblemEditor(직접 해보기, 공개 포함)  ProblemImport(문제와 워게임 JSON 가져오기)
                        StartPosture(문제의 WAF와 IDS 설정: 워게임의 설정을 읽기 전용으로 보이거나 그 자리에서 고침)
                        MissionsEditor(문제의 미션 단계는 학습자 역할에 공격이 있을 때만, 워게임의 sandbox 단계)

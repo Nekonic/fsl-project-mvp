@@ -4,6 +4,7 @@ import { useResource } from "../api/hooks";
 import { forgetElapsed, useElapsedSeconds } from "../elapsed";
 import { errorText, t, type StringKey } from "../strings";
 import { Button, FrameEmpty, Pane } from "../ui";
+import { useRoundPhase } from "./phase";
 import type { PaneProps } from "./types";
 
 const TERMINAL_PATH = {
@@ -177,10 +178,9 @@ export function ShellFrame({ src, title }: { src: string; title: string }) {
 }
 
 function TerminalBody({ round, box, title }: { round: number; box: Box; title: string }) {
-  const shown = useResource("/api/rounds/{round_id}/", { params: { round_id: round } }, { refreshOn: { round, kinds: SHELL_ENDING_EVENTS } });
-  const phase = shown.data?.phase;
+  const { phase, waiting } = useRoundPhase(round);
   const grant = useResource(TERMINAL_PATH[box], phase === "running" ? { params: { round_id: round } } : null, { refreshOn: { round, kinds: SHELL_ENDING_EVENTS } });
-  if (phase === "created" || phase === "starting") return <FrameEmpty dark />;
+  if (waiting) return <FrameEmpty dark>{t("pane.before_start")}</FrameEmpty>;
   if (phase === "ended" && !grant.data) return <FrameEmpty dark>{t("terminal.closed")}</FrameEmpty>;
   if (grant.data?.ws_url) return <ShellFrame src={grant.data.ws_url} title={title} />;
   if (grant.data) return <FrameEmpty dark>{t("terminal.closed")}</FrameEmpty>;
