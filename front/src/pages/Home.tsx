@@ -282,7 +282,7 @@ export function Home(_props: PageProps) {
 
   return (
     <AppPage title={t("page.home")}>
-      <Hero title={t("brand")} art />
+      <Hero title={t("brand")} lead={[t("brand.full")]} art />
       <PageBody>
         <Stack gap="lg">
           {(roundsOpen.length > 0 || (heldRanges.data ?? []).length > 0) && (

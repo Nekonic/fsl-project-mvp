@@ -52,7 +52,7 @@ describe("one name for each thing", () => {
     ["staff.round.bot_step.attack", "공격 Agent 난이도"], ["staff.round.bot_step.defence", "방어 Agent 난이도"], ["lobby.player.bot", "Agent"], ["lobby.bot_name", "Agent 이름"], ["lobby.player.step", "{step} Agent"],
     ["origins.spent", "차단된 IP"], ["objective.lost", "탈취됨"], ["result.achieved", "탈취"], ["end_reason.all_objectives_lost", "목표 모두 탈취됨"], ["objective.lost_by_penalty", "방어 실패로 잃음"],
     ["bot_run.finished", t("phase.ended")], ["result.next_round", "다시하기"], ["staff.delete", "삭제"], ["staff.remove", "삭제"], ["staff.round.title", "라운드 설정"],
-    ["home.my_players", "내 range와 라운드"], ["staff.wargame.check", "실행"],
+    ["brand", "DBA"], ["brand.full", "Defend & Breach Arena"], ["home.my_players", "내 range와 라운드"], ["staff.wargame.check", "실행"],
   ])("%s reads %s", (key, text) => {
     expect(t(key)).toBe(text);
   });
