@@ -301,3 +301,34 @@ def test_a_page_or_a_drive_file_holding_a_masked_name_is_not_sent_out(tmp_path, 
         (drive + "update_file", {"fileId": "f", "title": f"{name} backup"}),
     ):
         assert sent_out(tmp_path, tool, given) is goes, (tool, list(given))
+
+
+def asked(tmp_path, question):
+    given = {"transcript_path": str(tmp_path / "talk.jsonl"), "tool_input": {"questions": [
+        {"header": "Address", "question": question, "options": [{"label": "New name (추천)"}, {"label": "Leave it"}]}]}}
+    hook = subprocess.run(["python3", ROOT / ".claude/hooks/before-question.py"], input=json.dumps(given), text=True,
+                          capture_output=True, check=True, env={**os.environ, "CR_WORK_DIR": str(tmp_path)})
+    assert hook.stderr == ""
+    return json.loads(hook.stdout)["hookSpecificOutput"]["permissionDecisionReason"] if hook.stdout else ""
+
+
+def test_a_question_goes_out_only_after_the_users_own_words_on_it_were_shown(tmp_path):
+    human, told = {"kind": "human"}, "The user answered: \"Which host serves the VPN?\"=\"the router\". Read the answers"
+    talk = [{"type": "user", "origin": human, "message": {"content": "the VPN name is w1.range.example, use it"}},
+            {"type": "attachment", "attachment": {"type": "queued_command", "origin": human, "prompt": "VPN port is open"}},
+            {"type": "user", "message": {"content": [{"type": "tool_result", "content": told}]}},
+            {"type": "user", "origin": {"kind": "task-notification"}, "message": {"content": "VPN name: ask the owner"}},
+            {"type": "user", "message": {"content": [{"type": "tool_result", "content": "3 answered: VPN name"}]}},
+            *({"type": "user", "origin": human, "message": {"content": f"unrelated remark {n}"}} for n in range(6))]
+    (tmp_path / "talk.jsonl").write_text("".join(
+        json.dumps({"timestamp": f"2026-01-01T00:{minute:02}:00.000Z", **entry}, separators=(",", ":")) + "\n"
+        for minute, entry in enumerate(talk)))
+    (tmp_path / "user-orders.md").write_text("| 7 | VPN name in the profile | 01-01 | done |\n| 8 | colours | 01-01 | done |\n")
+    question = "Which DNS name should the VPN profile of a learner use?"
+    shown = asked(tmp_path, question)
+    for said in ("the VPN name is w1.range.example, use it", "VPN port is open", "the router", "#7 VPN name in the profile",
+                 "unrelated remark 5"):
+        assert said in shown
+    assert "ask the owner" not in shown and "3 answered" not in shown
+    assert asked(tmp_path, question + " Pick one.") == ""
+    assert "w1.range.example" in asked(tmp_path, "Is a second VPN server worth building for ten people?")

@@ -32,9 +32,12 @@ asks about a real ambiguity in the user's own order. Deploys, test scope,
 internal names, doc tidying, slot cleanup and test accounts are decided and
 reported. A decision that is the user's goes to the chat as a choice
 (AskUserQuestion): at most three questions, each saying what is decided and
-its effect, the recommended option first with its basis. Work that does not
-wait on the answer keeps running. An Esc refuses one action, not the work:
-what it killed is started again unless the user said to stop.
+its effect, the recommended option first with its basis. "The user decides"
+in an agent's report or a summary is a claim: open the setting, the code and
+the user's own words first, and what they settle is done and reported, not
+asked. Work that does not wait on the answer keeps running. An Esc refuses one
+action, not the work: what it killed is started again unless the user said to
+stop.
 
 Commits, branches, tags and pushes to `dev` need no gate. `dev` moves only as
 a fast-forward that passes `bin/verify --changed`; `main` holds only the best
