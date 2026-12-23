@@ -71,19 +71,24 @@ A spend is recorded the moment that WAF version goes live, with no call of yours
 
 1. Read `attack_state`: phase, brief, target hosts, objectives, origins, remaining. Until the phase is `running`
    (follow `round_events`), writes answer `409 round_not_started`.
-2. List `attack_cases` and `attack_tools`. Running the declared cases with `attack_fire_case` is the baseline; a
-   tool case starts a tool run, followed with `attack_tool_output`.
-3. Assess the target with `attack_send`, find a path to its objectives, and reach them. Values you retrieve go
+2. Look at the site first, the way an attacker who does not know it would: open its pages with `attack_send`, find
+   the software and versions it runs, its accounts, and the places that take input. Send at least eight such
+   requests before the first request or case that would take an objective. The defender learns to read this part
+   of an attack too.
+3. List `attack_cases` and `attack_tools`. Running the declared cases with `attack_fire_case` is the baseline; a
+   tool case starts a tool run, and `attack_tool_output` gives its output, the retrieved values included. An http
+   case answers with its status only, so to read a page send the request yourself.
+4. Find a path to the objectives with `attack_send`, and reach them. Values you retrieve go
    to `attack_loot`, in one of the shapes its description names; a change you make to the target's data counts
    when it is made. `attack_state.objectives` shows which are already lost.
    `shell` runs one command on the attacker box as the learner, the same shell a human player gets in the
    terminal. Each call is a new login: `cd` and variables do not carry over, so chain steps with `&&` inside the
    command or write a script to a file. Its traffic leaves from the current origin.
-4. Follow `round_events` with the `next` cursor for `origin.spent`, `origin.switched`, `origins.spent`,
+5. Follow `round_events` with the `next` cursor for `origin.spent`, `origin.switched`, `origins.spent`,
    `objective.lost` and `round.ended`. After an `origin.spent` for the address you wear, call
    `attack_choose_origin` or `attack_next_origin` yourself when you want to go on from a fresh address; no
    `origin.switched` comes until you do.
-5. When the round has ended (phase `ended`, or `409 round_closed`), stop.
+6. When the round has ended (phase `ended`, or `409 round_closed`), stop.
 
 ## Errors
 

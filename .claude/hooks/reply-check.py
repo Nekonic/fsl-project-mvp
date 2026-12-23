@@ -10,7 +10,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from wording_rules import (MASKED_WHY, MOST_ENGLISH_WORDS, QUOTED, SHOWN_ALREADY, asked_words, holds_masked, masked,
-                           masked_names, unexplained_words, word_counts)
+                           masked_names, thing_label, unexplained_words, word_counts)
 
 TAIL_BYTES = 400_000
 CODE = re.compile(r"```.*?```|`[^`\n]*`", re.S)
@@ -53,6 +53,10 @@ OVER_BUDGET = (
 )
 MEMORY_ONLY = " 이 답장은 이미 사용자 화면에 나갔으니 다시 보내지 않습니다. 메모리만 고칩니다."
 HOOK_CHECKOUT = Path(__file__).resolve().parents[2]
+LABELLED = (
+    "답장이 {label}을(를) 항목 이름으로 씁니다. '~것', '~곳' 대신 현업이 부르는 명사를 씁니다(지킬 곳 → 플래그 경로). "
+    "사용자 12-24: \"지킬 곳 / 이런게 슬롭이라니까\"."
+)
 UNEXPLAINED = (
     "답장이 사용자가 뜻을 물었던 말 {words}을(를) 풀이 없이 씁니다(~/.cache/fsl-work/asked-words.txt). 그 말 대신 뜻을 "
     "쓰거나, 같은 답장 안에서 무엇을 가리키는지 풀어 쓰세요."
@@ -169,6 +173,9 @@ def verdict(reply: str, words: list[str], opened: str | None = None, names: list
     count = questions(prose)
     if count > MOST_QUESTIONS:
         return TOO_MANY.format(count=count, most=MOST_QUESTIONS)
+    label = thing_label(QUOTED.sub(" ", prose))
+    if label:
+        return LABELLED.format(label=f"'{label}'")
     unexplained = unexplained_words(prose, words)
     if unexplained:
         return UNEXPLAINED.format(words=", ".join(f"'{word}'" for word in unexplained))

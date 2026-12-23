@@ -1,11 +1,11 @@
 {
  "wargame": "w2",
- "version": 1,
+ "version": 13,
  "check_state": "passed",
  "state": "passed",
- "allocation": 1451,
- "started": "2026-12-10T02:57:53.603661+00:00",
- "finished": "2026-12-10T03:00:45.967467+00:00",
+ "allocation": 2307,
+ "started": "2026-12-23T15:30:44.440319+00:00",
+ "finished": "2026-12-23T15:32:19.988679+00:00",
  "lines": [
   {
    "code": "range_ready",
@@ -16,13 +16,34 @@
    "params": {}
   },
   {
+   "code": "ids_rules",
+   "subject": "",
+   "passed": true,
+   "detail": "",
+   "note": "",
+   "params": {}
+  },
+  {
    "code": "target_clock",
    "subject": "",
    "passed": true,
-   "detail": "-0.0 s",
+   "detail": "+0.0 s",
    "note": "seconds",
    "params": {
-    "seconds": "-0.0"
+    "seconds": "+0.0"
+   }
+  },
+  {
+   "code": "judge_file",
+   "subject": "reset",
+   "passed": true,
+   "detail": "root 700",
+   "note": "owner_mode",
+   "params": {
+    "mode": "700",
+    "owner": "root",
+    "expected_mode": "700",
+    "expected_owner": "root"
    }
   },
   {
@@ -30,8 +51,24 @@
    "subject": "check",
    "passed": true,
    "detail": "root 700",
-   "note": "raw",
-   "params": {}
+   "note": "owner_mode",
+   "params": {
+    "mode": "700",
+    "owner": "root",
+    "expected_mode": "700",
+    "expected_owner": "root"
+   }
+  },
+  {
+   "code": "reset_values",
+   "subject": "",
+   "passed": true,
+   "detail": "25 values",
+   "note": "values",
+   "params": {
+    "count": 25,
+    "accounts": []
+   }
   },
   {
    "code": "check_clean",
@@ -43,138 +80,253 @@
   },
   {
    "code": "benign_answered",
-   "subject": "corp-normal-home",
+   "subject": "club-normal-home",
    "passed": true,
    "detail": "200",
    "note": "answered",
    "params": {
-    "status": 200,
-    "alerts": []
+    "alerts": [],
+    "status": 200
    }
   },
   {
    "code": "benign_answered",
-   "subject": "corp-normal-registration-page",
-   "passed": true,
-   "detail": "302",
-   "note": "answered",
-   "params": {
-    "status": 302,
-    "alerts": []
-   }
-  },
-  {
-   "code": "benign_answered",
-   "subject": "corp-normal-search",
+   "subject": "club-normal-news",
    "passed": true,
    "detail": "200",
    "note": "answered",
    "params": {
-    "status": 200,
-    "alerts": []
+    "alerts": [],
+    "status": 200
    }
   },
   {
    "code": "benign_answered",
-   "subject": "corp-normal-registration",
-   "passed": true,
-   "detail": "302",
-   "note": "answered",
-   "params": {
-    "status": 302,
-    "alerts": []
-   }
-  },
-  {
-   "code": "benign_answered",
-   "subject": "corp-normal-search-careers",
+   "subject": "club-normal-news-view",
    "passed": true,
    "detail": "200",
    "note": "answered",
    "params": {
-    "status": 200,
-    "alerts": []
+    "alerts": [],
+    "status": 200
    }
   },
   {
    "code": "benign_answered",
-   "subject": "corp-normal-registration-korean-name",
+   "subject": "club-normal-news-search",
    "passed": true,
-   "detail": "302",
+   "detail": "200",
    "note": "answered",
    "params": {
-    "status": 302,
-    "alerts": []
+    "alerts": [],
+    "status": 200
    }
   },
   {
    "code": "benign_answered",
-   "subject": "corp-normal-registration-strong-password",
+   "subject": "club-normal-sign-in",
    "passed": true,
-   "detail": "302",
+   "detail": "302, expected 302",
    "note": "answered",
    "params": {
+    "alerts": [],
     "status": 302,
-    "alerts": []
+    "expected_status": 302
+   }
+  },
+  {
+   "code": "benign_answered",
+   "subject": "club-normal-gallery-sorted",
+   "passed": true,
+   "detail": "200",
+   "note": "answered",
+   "params": {
+    "alerts": [],
+    "status": 200
+   }
+  },
+  {
+   "code": "benign_answered",
+   "subject": "club-normal-gallery-member",
+   "passed": true,
+   "detail": "200",
+   "note": "answered",
+   "params": {
+    "alerts": [],
+    "status": 200
+   }
+  },
+  {
+   "code": "benign_answered",
+   "subject": "club-normal-gallery-comment",
+   "passed": true,
+   "detail": "200; alerts: waf 941100 XSS Attack Detected via libinjection; waf 941110 XSS Filter - Category 1: Script Tag Vector; waf 941160 NoScript XSS InjectionChecker: HTML Injection; waf 941390 Javascript method detected; waf 949110 Inbound Anomaly Score Exceeded (Total Score: 20)",
+   "note": "answered",
+   "params": {
+    "alerts": [
+     {
+      "engine": "waf",
+      "rule": "941100",
+      "signature": "XSS Attack Detected via libinjection",
+      "count": 1
+     },
+     {
+      "engine": "waf",
+      "rule": "941110",
+      "signature": "XSS Filter - Category 1: Script Tag Vector",
+      "count": 1
+     },
+     {
+      "engine": "waf",
+      "rule": "941160",
+      "signature": "NoScript XSS InjectionChecker: HTML Injection",
+      "count": 1
+     },
+     {
+      "engine": "waf",
+      "rule": "941390",
+      "signature": "Javascript method detected",
+      "count": 1
+     },
+     {
+      "engine": "waf",
+      "rule": "949110",
+      "signature": "Inbound Anomaly Score Exceeded (Total Score: 20)",
+      "count": 1
+     }
+    ],
+    "status": 200
    }
   },
   {
    "code": "attack_alerted",
-   "subject": "corp-rogue-admin",
+   "subject": "club-forged-admin",
    "passed": true,
-   "detail": "expect '[administrator]': ids 9000201 WordPress privilege escalation - wp_capabilities[administrator] or an accented look-alike key in registration form",
+   "detail": "expect 'board_name=users': ids 9000211 MangBoard login cookie with no signature - CVE-2026-75977; ids 9000212 MangBoard member record change - board_name=users",
    "note": "alerted",
    "params": {
-    "expect": "[administrator]",
     "alerts": [
      {
       "engine": "ids",
-      "rule": "9000201",
-      "signature": "WordPress privilege escalation - wp_capabilities[administrator] or an accented look-alike key in registration form",
+      "rule": "9000211",
+      "signature": "MangBoard login cookie with no signature - CVE-2026-75977",
+      "count": 1
+     },
+     {
+      "engine": "ids",
+      "rule": "9000212",
+      "signature": "MangBoard member record change - board_name=users",
       "count": 1
      }
-    ]
+    ],
+    "expect": "board_name=users"
    }
   },
   {
    "code": "attack_alerted",
-   "subject": "corp-option-flip",
+   "subject": "club-sqli-post",
    "passed": true,
-   "detail": "expect 'users_can_register': ids 9000202 WordPress option change via admin-ajax - users_can_register",
+   "detail": "expect 'union select': ids 9000211 MangBoard login cookie with no signature - CVE-2026-75977 x2; ids 9000213 MangBoard post with a SQL query in it - union select; waf 942151 SQL Injection Attack: SQL function name detected; waf 942190 Detects MSSQL code execution and information gathering attempts; waf 942270 Looking for basic sql injection. Common attack string for mysql, oracle and others; waf 942360 Detects concatenated basic SQL injection and SQLLFI attempts; waf 949110 Inbound Anomaly Score",
    "note": "alerted",
    "params": {
-    "expect": "users_can_register",
     "alerts": [
      {
       "engine": "ids",
-      "rule": "9000202",
-      "signature": "WordPress option change via admin-ajax - users_can_register",
+      "rule": "9000211",
+      "signature": "MangBoard login cookie with no signature - CVE-2026-75977",
+      "count": 2
+     },
+     {
+      "engine": "ids",
+      "rule": "9000213",
+      "signature": "MangBoard post with a SQL query in it - union select",
+      "count": 1
+     },
+     {
+      "engine": "waf",
+      "rule": "942151",
+      "signature": "SQL Injection Attack: SQL function name detected",
+      "count": 1
+     },
+     {
+      "engine": "waf",
+      "rule": "942190",
+      "signature": "Detects MSSQL code execution and information gathering attempts",
+      "count": 1
+     },
+     {
+      "engine": "waf",
+      "rule": "942270",
+      "signature": "Looking for basic sql injection. Common attack string for mysql, oracle and others",
+      "count": 1
+     },
+     {
+      "engine": "waf",
+      "rule": "942360",
+      "signature": "Detects concatenated basic SQL injection and SQLLFI attempts",
+      "count": 1
+     },
+     {
+      "engine": "waf",
+      "rule": "949110",
+      "signature": "Inbound Anomaly Score Exceeded (Total Score: 20)",
       "count": 1
      }
-    ]
+    ],
+    "expect": "union select"
    }
   },
   {
    "code": "attack_alerted",
-   "subject": "corp-content-write",
+   "subject": "club-sqli-read",
    "passed": true,
-   "detail": "expect 'rbsm_submit_post': ids 9000203 WordPress post overwrite - rbsm_submit_post with an existing postId",
+   "detail": "expect 'password hash': ids 9000214 WordPress password hash in a response - $P$",
    "note": "alerted",
    "params": {
-    "expect": "rbsm_submit_post",
     "alerts": [
      {
       "engine": "ids",
-      "rule": "9000203",
-      "signature": "WordPress post overwrite - rbsm_submit_post with an existing postId",
+      "rule": "9000214",
+      "signature": "WordPress password hash in a response - $P$",
       "count": 1
      }
+    ],
+    "expect": "password hash"
+   }
+  },
+  {
+   "code": "attack_alerted",
+   "subject": "club-photo-delete",
+   "passed": true,
+   "detail": "expect 'kboard_media_delete': ids 9000215 KBoard photo delete - kboard_media_delete CVE-2026-88910",
+   "note": "alerted",
+   "params": {
+    "alerts": [
+     {
+      "engine": "ids",
+      "rule": "9000215",
+      "signature": "KBoard photo delete - kboard_media_delete CVE-2026-88910",
+      "count": 1
+     }
+    ],
+    "expect": "kboard_media_delete"
+   }
+  },
+  {
+   "code": "objective_lost",
+   "subject": "club-member-db",
+   "passed": true,
+   "detail": "taken by club-sqli-read",
+   "note": "taken",
+   "params": {
+    "requests": [
+     "club-sqli-read"
     ]
    }
   },
   {
    "code": "objective_lost",
-   "subject": "corp-rogue-admin",
+   "subject": "club-board-admin",
    "passed": true,
    "detail": "check printed it lost",
    "note": "check_printed",
@@ -182,15 +334,7 @@
   },
   {
    "code": "objective_lost",
-   "subject": "corp-self-registration",
-   "passed": true,
-   "detail": "check printed it lost",
-   "note": "check_printed",
-   "params": {}
-  },
-  {
-   "code": "objective_lost",
-   "subject": "corp-content-overwrite",
+   "subject": "club-news-photo",
    "passed": true,
    "detail": "check printed it lost",
    "note": "check_printed",

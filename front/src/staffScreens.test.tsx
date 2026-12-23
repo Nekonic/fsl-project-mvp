@@ -14,7 +14,7 @@ const CHECK = JSON.parse(readFileSync("mock/data/w2-check.json", "utf-8"));
 const REFUSED = { engine: "waf", rule: "949110", signature: "Inbound Anomaly Score Exceeded (Total Score: 5)", count: 2 };
 const FAILED: Record<string, object> = {
   benign_answered: { passed: false, params: { status: 403, expected_status: 200, alerts: [REFUSED] } },
-  attack_alerted: { passed: false, params: { expect: "users_can_register", alerts: [REFUSED] } },
+  attack_alerted: { passed: false, params: { expect: "board_name=users", alerts: [REFUSED] } },
   objective_lost: { passed: false, note: "check_not_printed" },
 };
 const failing = CHECK.lines.map((line: { code: string }, at: number, lines: Array<{ code: string }>) => (lines[at - 1]?.code === line.code && lines[at - 2]?.code !== line.code ? { ...line, ...FAILED[line.code] } : line));

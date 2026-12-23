@@ -10,7 +10,7 @@ MASKED_WHY = ("컨트롤러 노드의 실제 호스트 이름과 계정 이름�
               "쓰지 말고\", \"앞으로 그거 본명 말고 컨트롤러라 하고 마스킹 해라\"). 가릴 이름은 ~/.cache/fsl-work/"
               "masked-names.txt에 있고, 그 파일은 읽거나 옮겨 적지 않습니다.")
 QUOTED = re.compile(r"\"[^\"\n]*\"|“[^”\n]*”|「[^」\n]*」")
-THING_LABEL = re.compile(r"(?:^|\|)\s*(?:[-*]\s+)?\**((?:[가-힣]+ )?[가-힣]+) 것\**\s*(?:\||:|$)", re.M)
+THING_LABEL = re.compile(r"(?:^|\|)\s*(?:(?:[-*]|\d+\.)\s+)?\**((?:[가-힣]+ ){0,4}[가-힣]+) (것|곳)\**\s*(?:\||:|$)", re.M)
 ADNOMINAL_FINALS = (4, 8)
 MIDDLE_DOT_JOIN = re.compile(r"(?<![\w·])\w+(?:·\w+)+")
 HADOE = re.compile(r"[가-힣]*하되(?![가-힣])")
@@ -37,7 +37,7 @@ def thing_label(prose: str) -> str:
     for found in THING_LABEL.finditer(prose):
         last = ord(found.group(1)[-1]) - 0xAC00
         if 0 <= last < 11172 and last % 28 in ADNOMINAL_FINALS:
-            return found.group(1)
+            return f"{found.group(1)} {found.group(2)}"
     return ""
 
 

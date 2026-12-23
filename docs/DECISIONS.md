@@ -59,7 +59,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Every approved learner may open a Player vs AI round; no account list gates it. (2026-12-03)
 - No bot-vs-bot baseline; a learner's result has no percentile. (2026-11-27)
 - The defence bot stays in the round until it ends; the launcher feeds it what is new. (2026-11-25)
-- The attack prompt says what the round is, not how to get past the defender; it has the Agent go on sending requests at its pace until the round ends while an objective is kept and an origin is left. (2026-11-26, 2026-12-23)
+- The attack prompt says what the round is, not how to get past the defender; it has the Agent go on sending requests at its pace until the round ends while an objective is kept and an origin is left. The Agent first looks at the site with at least eight requests of its own, and takes an objective only after them. (2026-11-26, 2026-12-23, 2026-12-24)
 - The attack prompt names no wargame: it tells the round's objectives as `attack_state` gives them, taken values going to `attack_loot` when `takes_loot` is true and a change to the target's data counting when it is made, with nothing to submit. (2026-12-15)
 - A round with a launched bot does not start while the bot runs at once (`CR_BOT_RUNS_MAX`, the launcher's bounds) are held: the start answers `409 bot_runs_full` and nothing of the round starts. (2026-12-15)
 - A bot's own messages (its text, calls and refusals) and its closing are kept in the store and shown on no screen. (2026-12-03, 2026-12-20)
@@ -21985,3 +21985,43 @@ Two rounds on w1 against rules that blocked every attack, so no objective fell a
 | 3 | 2106 | 1,807 s | 114 | $5.74 |
 
 Both ended by the time limit with the Agent still running, under the 8 dollars.
+
+## 2026-12-23 — w2 looks like the club's site and holds only the user's posts (user-orders #273)
+
+This replaces "the pages, the gallery and its pictures are made up" of the first #273 entry of the same day. The user,
+on seeing the made-up texts and the pictures drawn by a script: "야 글은 있는거로 하고 이미지를 이상한거 만들지 말라고";
+on the list of old posts: "보안뉴스나 그런건 내꺼글만 넣으라고"; on a preview with other colours and another layout:
+"메뉴는 중여도 되는데 왜 색을 바꾸고 UI를 바꾸냐고".
+
+- **Theme, colours, fonts, buttons and layout are the club site's.** Five pages were measured beside the real site at
+  1200x900: head area, menu, page title, body and footer have the same size, colour and font size. The font (Ubuntu) and
+  the avatar are served by the site itself, because a range has no internet.
+- **Three things differ.** The first picture was a photo of the members, so its place is black ("검은 색"). The menu has
+  the club's introduction and history, the gallery and the security news; the notice, archive, rules, organisation chart
+  and outside links are left out. The footer has no name and no mail address.
+- **Contents.** The club's own introduction and history, the user's 47 news posts, and one gallery post, "2025.04.18 2025
+  KUCIS 동아리 선정", which the user chose. Eight pictures inside the news posts were taken out: they show other people's
+  faces, leaked data or account names. No picture is made by a script.
+- **The 24 other members stay made up**, because the member database is what the attack takes.
+- **The bundle is packed before anything reads or attacks the site**, and an image is made only from a bundle whose scan
+  finds none of the old members' names, logins, mail addresses or phone numbers.
+- **The gallery attack uses post 1**, the only one. The normal requests sort the list, not that post, by title.
+
+## 2026-12-24 — The attack Agent looks at the site before it takes an objective (user-orders #273)
+
+The first attack Agent round on the new w2 (step 2, round 2107, a defender who did nothing) lost two of the three
+objectives 30 and 61 seconds after the start: each is one request, both are declared attack requests, and the Agent
+fired them first. On w1 the first objective fell 194 to 255 seconds after the Agent's first action (rounds 2095, 2096,
+2097), because sqlmap needs that time. A defender who meets the attack only after it has won learns nothing, and the user
+ordered three objectives to be tried with the Agent and improved where needed: "3개로 하고 ai로 테스트 돌려서 괜찮으면
+그대로 하고 개선할게 있으면 해".
+
+- **`bots/prompts/attacker.md` has the Agent look first**: the site's pages, its software and versions, its accounts and
+  where it takes input, with at least eight requests of its own before the first one that would take an objective. At the
+  Agent's own pace that is about 10, 4 and 1.3 minutes on steps 1, 2 and 3, so the levels differ in the time they give,
+  and Kibana shows the defender the part of an attack that comes before the loss.
+- **`club-sqli-read` is a curl run, not an http request.** An http request declared in a wargame answers the attacker with
+  its status only, so in round 2107 the injection had put 25 password hashes on the page and the Agent never saw one. A
+  tool run's output is read with `attack_tool_output`.
+- **Not done**: a delay the platform enforces. It would hold a human attacker as well, or make the Agent's side of the API
+  differ from a human's.

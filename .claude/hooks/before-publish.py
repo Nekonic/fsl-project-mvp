@@ -331,7 +331,7 @@ def visible_text(markup: str, quoted: bool) -> str:
 def wording_problems(markup: str, words: list[str], fragment: bool = False) -> list[str]:
     every = visible_text(markup, quoted=True)
     plain = wording_rules.QUOTED.sub(" ", visible_text(markup, quoted=False))
-    labels = [f"'{label} 것'" for line in plain.splitlines() if (label := wording_rules.thing_label(line))]
+    labels = [f"'{label}'" for line in plain.splitlines() if (label := wording_rules.thing_label(line))]
     unexplained = [f"'{word}'" for word in wording_rules.unexplained_words(every, words)]
     joins = [f"'{found}'" for found in wording_rules.joins(plain)]
     korean = fragment or len(wording_rules.HANGUL.findall(every)) >= wording_rules.KOREAN_PAGE
