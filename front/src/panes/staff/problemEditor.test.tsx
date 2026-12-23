@@ -308,6 +308,17 @@ describe("a problem's page", () => {
     await waitFor(() => expect(said()).toEqual([t("staff.saved")]));
   });
 
+  it.each([
+    ["a refused try", "staff.problem.try_it", "error.range_quota_full"], ["a failed export", "staff.export", "error.not_found"],
+  ] as const)("drops the line of %s once a save is pressed", async (_what, action, line) => {
+    const { root, title, save } = await opened(STORED, { "GET /api/allocations/": () => json([]), "POST /api/allocations/": () => refusal(409, "range_quota_full") });
+    press(root, t(action));
+    await waitFor(() => expect(root.querySelector(".editor-strip-danger")?.textContent).toBe(t(line)));
+    type(title, "New title");
+    await save();
+    expect([...root.querySelectorAll(".editor-strip")].map((strip) => strip.textContent)).toEqual([t("staff.saved")]);
+  });
+
   it("gives a problem as a file named by its number", async () => {
     const { root } = await opened(STORED, { "GET /api/staff/problems/12/export/": () => json({ problem: { title: "First round" } }) });
     const files = downloads();

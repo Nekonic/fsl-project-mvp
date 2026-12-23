@@ -81,6 +81,8 @@ export function ProblemEditor({ wargameId, problemId, said: arrivedWith = null, 
     const body = built(asked);
     setPublishing(published !== draft.problem.published);
     setOutcome(null);
+    setPlayError(undefined);
+    setExportError(undefined);
     const said = problemId && revision !== undefined
       ? await update.run({ params: { problem_id: problemId }, body: { ...body, base_revision: revision } })
       : await create.run({ body });
