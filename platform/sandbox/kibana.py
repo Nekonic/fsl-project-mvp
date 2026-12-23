@@ -90,9 +90,10 @@ QUERY_PAIR = re.compile(r"(?P<name>[A-Za-z_]+)=(?P<value>[^&]*)")
 REACHES_PAST_THE_INDEX = frozenset({"index", "_index", "indices", "namespace", "namespaces", "target_index"})
 QUERIES_READING_WHAT_THE_GATE_CANNOT_SEE = frozenset({"wrapper", "more_like_this", "percolate", "pinned",
                                                       "indexed_shape", "rule_query", "ruleset_id", "ruleset_ids"})
-PAST_THE_QUERY_IN_PARAMS = frozenset({"q", "query", "aggs", "aggregations", "suggest", "knn", "retriever", "rank",
-                                      "sub_searches"})
-PAST_THE_QUERY_IN_BODY = frozenset({"suggest", "knn", "retriever", "rank", "sub_searches"})
+PARAMS_DISCOVER_SENDS = frozenset({"index", "body", "size", "track_total_hits", "preference"})
+BODY_DISCOVER_SENDS = frozenset({"query", "aggs", "size", "sort", "search_after", "fields", "_source", "stored_fields",
+                                 "script_fields", "runtime_mappings", "version", "timeout"})
+TIME_FIELD = "@timestamp"
 AGGREGATION_KEYS = ("aggs", "aggregations")
 AGGREGATIONS_DISCOVER_SENDS = {
     "date_histogram": frozenset({"field", "fixed_interval", "calendar_interval", "time_zone", "min_doc_count",
@@ -101,8 +102,8 @@ AGGREGATIONS_DISCOVER_SENDS = {
     "terms": frozenset({"field", "size", "shard_size", "order", "min_doc_count", "missing"}),
     "filters": frozenset({"filters", "other_bucket", "other_bucket_key"}),
     "sampler": frozenset({"shard_size"}),
-    "min": frozenset({"field"}),
-    "max": frozenset({"field"}),
+    "min": frozenset({"field", "format"}),
+    "max": frozenset({"field", "format"}),
     "value_count": frozenset({"field"}),
     "random_sampler": frozenset({"probability", "seed"}),
     "cardinality": frozenset({"field"}),
@@ -493,27 +494,25 @@ def _search_refusal(method, found, given, body, pattern):
     params = given.get("params") if isinstance(given, dict) else None
     if not isinstance(params, dict) or not _ours(params.get("index"), pattern):
         return f"a search here reads {pattern or 'one index pattern'} alone"
-    widened = _reaches_past_the_query(params)
-    if widened:
-        return widened
+    unsent = _not_as_discover_sends(params)
+    if unsent:
+        return unsent
     return _reaches_past_the_index([{key: value for key, value in given.items() if key != "params"},
                                     _without_own_index_terms(
                                         {key: value for key, value in params.items() if key != "index"}, pattern)])
 
 
-def _reaches_past_the_query(params):
+def _not_as_discover_sends(params):
     search = params.get("body", {})
     if not isinstance(search, dict):
         return "a search body here is a JSON object"
-    named = (PAST_THE_QUERY_IN_PARAMS & set(params)) | (PAST_THE_QUERY_IN_BODY & set(search))
-    if named:
-        return f"the search names {sorted(named)[0]!r}, which reads documents its query does not match"
-    return _aggregations_past_the_query(search)
-
-
-def _aggregations_past_the_query(search):
-    return next((found for found in (_aggregation_tree_refusal(search[listed])
-                                     for listed in AGGREGATION_KEYS if listed in search) if found), None)
+    unsent = (set(params) - PARAMS_DISCOVER_SENDS) | (set(search) - BODY_DISCOVER_SENDS)
+    if unsent:
+        return f"the search names {sorted(unsent)[0]!r}, which Discover does not send"
+    runtime = search.get("runtime_mappings", {})
+    if not isinstance(runtime, dict) or TIME_FIELD in runtime:
+        return f"the search defines {TIME_FIELD} anew, the field that holds it to the round's start"
+    return _aggregation_tree_refusal(search["aggs"]) if "aggs" in search else None
 
 
 def _aggregation_tree_refusal(named):
@@ -677,7 +676,7 @@ def from_time(method, uri, body, since):
 
 
 def _since_filter(since):
-    return {"range": {"@timestamp": {"gte": since}}}
+    return {"range": {TIME_FIELD: {"gte": since}}}
 
 
 def _searched_since(given, since):

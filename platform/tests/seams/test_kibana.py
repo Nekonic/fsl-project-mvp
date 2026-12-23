@@ -14,6 +14,7 @@ BACKING = ".ds-logs-1-sensors-2026.11.17-000001"
 RECENT = {"range": {"@timestamp": {"gte": "now-15m"}}}
 HISTOGRAM = {"date_histogram": {"field": "@timestamp", "fixed_interval": "30s", "min_doc_count": 0,
                                 "extended_bounds": {"min": 1765152000000, "max": 1765155600000}}}
+VIEW_FIELDS = {"rule": {"type": "keyword"}, "request_header": {"type": "composite"}}
 EARLIER_LOGS = {"top_hits": {"size": 100, "sort": [{"@timestamp": "asc"}]}}
 ANOTHER_SLOT_S = {"terms": {"source_ip": {"index": "logs-2-sensors", "id": "x", "path": "src_ip"}}}
 
@@ -71,6 +72,13 @@ def refusal(method, route, sent, patterns):
         "stats": {"filter": {"exists": {"field": "status"}}, "aggs": {"actual": {"stats": {"field": "status"}}}},
         "many": {"cardinality": {"field": "url"}},
         "p": {"percentiles": {"field": "status", "percents": [5, 95], "keyed": False}}}})),
+    ("POST", ESE, searching(params={"preference": 1765152000000, "track_total_hits": False}, size=500, version=True,
+                            sort=[{"@timestamp": {"order": "desc", "format": "strict_date_optional_time"}}],
+                            fields=[{"field": "*"}], script_fields={}, stored_fields=["*"], _source=False,
+                            runtime_mappings=VIEW_FIELDS, search_after=["2026-12-23T06:52:20.000Z", 7])),
+    ("POST", ESE, searching(params={"size": 0, "track_total_hits": 1}, timeout="20s", aggs={
+        "earliest_timestamp": {"min": {"field": "@timestamp", "format": "strict_date_optional_time"}},
+        "latest_timestamp": {"max": {"field": "@timestamp", "format": "strict_date_optional_time"}}})),
 ])
 def test_every_call_discover_makes_in_the_learner_s_own_space_goes_through(method, route, sent):
     assert refusal(method, route, sent, MINE) is None
@@ -156,10 +164,13 @@ def test_staff_open_any_space_under_the_same_short_list_of_calls():
     searching(suggest={"s": {"text": "/", "term": {"field": "url"}}}),
     {"params": {"index": "logs-1-*", "body": '{"query": {"match_all": {}}}'}},
     searching(runtime_mappings={"earlier": {"type": "lookup", "target_index": "logs-1-*"}}),
+    searching(runtime_mappings={"@timestamp": {"type": "date", "script": {"source": "emit(4102444800000L)"}}}),
+    searching(params={"runtime_mappings": {"@timestamp": {"type": "date"}}}),
+    searching(params={"suggest_field": "url", "suggest_text": "/", "suggest_mode": "always", "suggest_size": 100}),
 ], ids=str)
 def test_a_search_never_reads_documents_its_query_does_not_match(sent):
     assert refusal("POST", ESE, sent, MINE), (
-        "a global aggregation and significant_terms' background set returned earlier allocations' logs on the slot")
+        "a global aggregation, a runtime @timestamp and suggest_field returned earlier allocations' logs on the slot")
 
 
 def test_the_document_flyout_s_json_shows_only_what_the_data_view_shows():

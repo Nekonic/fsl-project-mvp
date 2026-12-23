@@ -122,9 +122,14 @@ forwards a call only when:
   `percolate`, `pinned`, an `indexed_shape` of `geo_shape` or `shape`, or
   the `rule` query (caught by its `ruleset_id` or `ruleset_ids`, since a
   field may be named `rule`);
-- a search names none of `suggest`, `knn`, `retriever`, `rank` or
-  `sub_searches`, and its params hold no `q`, `query`, `aggs` or
-  `aggregations` outside the body; its
+- a search holds only the parameters Discover sends (`index`, `body`,
+  `size`, `track_total_hits`, `preference`) and only the body keys it sends
+  (`query`, `aggs`, `size`, `sort`, `search_after`, `fields`, `_source`,
+  `stored_fields`, `script_fields`, `runtime_mappings`, `version`,
+  `timeout`), so `suggest`, `suggest_field`, `knn`, `retriever`, `rank` and
+  a body key moved out among the parameters are refused, and its
+  `runtime_mappings` do not name `@timestamp`, whose runtime form would
+  replace the field the time filter below reads; its
   aggregations are only the shapes Discover sends for its histogram, the
   field popover and Field statistics (`date_histogram`, `histogram`,
   `terms`, `filters`, `filter`, `sampler`, `random_sampler`, `min`, `max`,
