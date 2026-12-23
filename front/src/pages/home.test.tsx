@@ -6,6 +6,7 @@ import { json, nothing, refusal, serve, type Answer } from "../testing/serve";
 import { SignedIn } from "../testing/signedIn";
 import { Home, HOME_PAST_RECORDS } from "./Home";
 import { rangeAskKey, rememberRangeAsk } from "./rangeAsk";
+import { RoundLobby } from "./RoundLobby";
 
 const listed = (body: unknown) => () => json(body);
 const range = (allocation: number, more = {}) => ({ allocation, wargame: "w1", slot: 1, ready: true, closed: null, ended_rounds: 0, rounds: [], ...more });
@@ -41,11 +42,29 @@ describe("the problems on the home page", () => {
   ])("open the range for the problem on a click on %s", async (_name, target) => {
     openHome({ ...PROBLEMS, "POST /api/allocations/": () => json(range(626), 201) });
     fireEvent.click(await target());
-    await vi.waitFor(() => expect(address()).toBe("/allocations/626?problem=3"));
+    await vi.waitFor(() => expect(address()).toBe("/allocations/626?problem=3&matchup=def_vs_bot"));
   });
 });
 
 describe("opening a range", () => {
+  it.each([
+    ["1:1", t("matchup.pvp"), "pvp"],
+    ["a problem", "Problem 3", "def_vs_bot"],
+  ])("shows the form for %s that was pressed, also in a held range whose last round was another matchup", async (_name, pressed, matchup) => {
+    const attacked = problem(4, { side: "attack", matchups: ["atk_vs_bot"] });
+    const holding = range(625, { expires_at: "2099-01-01T00:00:00Z", rounds: [round(81, { phase: "ended", matchup: "atk_vs_bot", problem: 4 })] });
+    const { page } = openHome({
+      "GET /api/problems/": listed([problem(3), attacked]),
+      "POST /api/allocations/": () => json(holding, 201),
+      "GET /api/allocations/625/": listed(holding),
+    });
+    fireEvent.click(await openButton(pressed));
+    await vi.waitFor(() => expect(location.pathname).toBe("/allocations/625"));
+    page.unmount();
+    render(<SignedIn user="learner-one"><RoundLobby params={{ allocation: "625" }} /></SignedIn>);
+    await vi.waitFor(() => expect(document.querySelector<HTMLInputElement>("input[name=matchup]:checked")?.value).toBe(matchup));
+  });
+
   function held() {
     let answer: () => void = () => undefined;
     const open = () => new Promise<Response>((resolve) => { answer = () => resolve(json(range(888), 201)); });
@@ -60,7 +79,7 @@ describe("opening a range", () => {
     show();
     fireEvent.click(await openButton(t("matchup.pvp")));
     answer();
-    await vi.waitFor(() => expect(address()).toBe("/allocations/888"));
+    await vi.waitFor(() => expect(address()).toBe("/allocations/888?matchup=pvp"));
     expect(called.filter((call) => call.startsWith("POST"))).toEqual(["POST /api/allocations/"]);
   });
 
@@ -88,7 +107,7 @@ describe("opening a range", () => {
       "GET /api/allocations/": (): Response => json(called.includes("POST /api/allocations/") ? [range(889)] : []),
     });
     fireEvent.click(await openButton("Problem 3"));
-    await vi.waitFor(() => expect(address()).toBe("/allocations/889?problem=3"));
+    await vi.waitFor(() => expect(address()).toBe("/allocations/889?problem=3&matchup=def_vs_bot"));
   });
 
   it("points a learner who holds a range already to that range", async () => {

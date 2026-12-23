@@ -14,6 +14,7 @@ import {
 import { rememberRoundLine } from "../roundMemory";
 import { readRoundAhead } from "../console/RoundHeader";
 import { rangeAskOf } from "./rangeAsk";
+import { matchupFor } from "./RoundLobby";
 import { endReasonText, problemOrNone, roundTitle } from "./roundText";
 import { rememberWargames, wargameHost, wargameLead, wargameName } from "../wargame";
 
@@ -167,20 +168,21 @@ function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
   const under = useRangeOpening();
   const opening = under?.key ?? null;
   const [openError, setOpenError] = useState<{ wargame: string; error: ApiError } | undefined>(undefined);
-  const openRange = async (wargame: string, problem?: number) => {
+  const openRange = async (wargame: string, problem?: Problem) => {
     if (rangeOpening !== null) return;
     const stop = new AbortController();
-    const mine: RangeOpening = { key: problem ? String(problem) : wargame, wargame, stop };
+    const mine: RangeOpening = { key: problem ? String(problem.id) : wargame, wargame, stop };
+    const pressed = problem ? { problem: problem.id, matchup: matchupFor(problem) ?? undefined } : { matchup: "pvp" };
     setRangeOpening(mine);
     setOpenError(undefined);
     try {
       const allocation = await openAllocation(wargame, { signal: stop.signal });
-      navigate(to.allocation(allocation.allocation, { problem }));
+      navigate(to.allocation(allocation.allocation, pressed));
     } catch (failed) {
       if (stop.signal.aborted) return;
       const made = answerLost(failed) ? await rangeMadeFor(wargame) : null;
       if (made !== null) {
-        navigate(to.allocation(made, { problem }));
+        navigate(to.allocation(made, pressed));
         return;
       }
       setOpenError({ wargame, error: failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]) });
@@ -203,9 +205,9 @@ function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
                     onClick={() => void openRange(group.wargame)}>{t("home.open_range")}</Button>} />
                 {group.rounds.map((problem) => (
                   <Tile key={problem.id} icon={sideTileLook(problem.side).icon} tone={sideTileLook(problem.side).tone} label={problemLabel(problem)} title={problem.title}
-                    onOpen={opening === null ? () => void openRange(problem.wargame, problem.id) : undefined}
+                    onOpen={opening === null ? () => void openRange(problem.wargame, problem) : undefined}
                     action={<Button tone="primary" small busy={opening === String(problem.id)} disabled={opening !== null && opening !== String(problem.id)}
-                      onClick={() => void openRange(problem.wargame, problem.id)}>{t("home.open_range")}</Button>} />
+                      onClick={() => void openRange(problem.wargame, problem)}>{t("home.open_range")}</Button>} />
                 ))}
               </Tiles>
               {openError?.wargame === group.wargame && (
