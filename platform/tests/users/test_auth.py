@@ -83,7 +83,7 @@ def test_a_taken_email_gets_the_answers_a_new_one_gets_and_creates_nothing(insid
     assert list(get_user_model().objects.exclude(username="admin").values_list("username", flat=True)) == ["first"]
 
 
-def test_one_network_signs_up_at_most_five_times_an_hour_and_a_refused_sign_up_does_not_count(db, forget_counts, monkeypatch):
+def test_one_network_signs_up_at_most_forty_times_an_hour_and_a_refused_sign_up_does_not_count(db, forget_counts, monkeypatch):
     monkeypatch.setenv("CR_SIGNUP_FROM", "2001:db8::/32")
 
     def from_home(number, *given, **named):
@@ -91,10 +91,10 @@ def test_one_network_signs_up_at_most_five_times_an_hour_and_a_refused_sign_up_d
 
     for number in range(6):
         refused(from_home(number, "typo", "1234"), 400, "password_too_short")
-    for number in range(5):
+    for number in range(40):
         assert from_home(number, f"newcomer{number}", email="taken@example.com").status_code == 201
 
-    throttled = from_home(9, "one-too-many")
+    throttled = from_home(41, "one-too-many")
     refused(throttled, 429, "sign_ups_throttled")
     assert throttled["Retry-After"] == "3600" and not get_user_model().objects.filter(username="one-too-many").exists()
     assert sign_up(APIClient(REMOTE_ADDR="2001:db8:1:3::1"), "next-door").status_code == 201

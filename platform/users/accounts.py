@@ -17,7 +17,7 @@ from cr.config import sign_up_from
 from users import blocks, turnstile
 from users.models import DisabledAccount, PasswordChangeRequired
 
-SIGN_UPS_PER_ADDRESS_PER_HOUR = 5
+SIGN_UPS_PER_ADDRESS_PER_HOUR = 40
 PENDING_AT_MOST = 50
 
 

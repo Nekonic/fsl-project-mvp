@@ -1,4 +1,5 @@
 import ipaddress
+import itertools
 import json
 import re
 import urllib.parse
@@ -165,18 +166,18 @@ TOO_MANY = {"errors": [{"path": "", "code": "too_many"}]}
 INTERFACES = ("0:0:0:1", "1:0:0:1", "1:2:3:4", "0:1:0:1", "1:0:1:0", "abcd:0:0:0", "0:0:1:0")
 
 
-@pytest.mark.parametrize("path,taken,network", [
-    ("/api/auth/login/", 6, ""), ("/api/auth/password/", 6, ""), ("/api/auth/signup/", 4, ""),
-    ("/api/auth/login/", 6, "2001:db8:1:2"), ("/api/auth/login/", 6, "2001:db8:0:0"),
-    ("/api/auth/login/", 6, "2001:0:0:5"), ("/api/auth/login/", 6, "2001:0:1:0"),
-    ("/api/auth/login/", 6, "2001:db8:0:1"), ("/api/auth/login/", 6, "fe80:0:0:0"),
-    ("/api/auth/signup/", 4, "2001:db8:1:2"),
+@pytest.mark.parametrize("path,network", [
+    *((path, network) for path in ("/api/auth/login/", "/api/auth/signup/") for network in ("", "2001:db8:1:2")),
+    ("/api/auth/password/", ""), ("/api/auth/login/", "2001:db8:0:0"), ("/api/auth/login/", "2001:0:0:5"),
+    ("/api/auth/login/", "2001:0:1:0"), ("/api/auth/login/", "2001:db8:0:1"), ("/api/auth/login/", "fe80:0:0:0"),
 ])
-def test_guesses_at_sign_in_and_sign_up_are_limited_by_address_and_by_ipv6_network(browse, path, taken, network):
-    addresses = [str(ipaddress.ip_address(f"{network}:{one}")) for one in INTERFACES] if network else [browse.address] * 7
+def test_a_club_meeting_signs_up_and_in_at_once_from_one_address_or_ipv6_network_which_is_limited_past_it(browse, path, network):
+    taken = 41
+    named = [str(ipaddress.ip_address(f"{network}:{one}")) for one in INTERFACES] if network else [browse.address]
+    addresses = [address for _, address in zip(range(taken + 1), itertools.cycle(named))]
     neighbour = f"{network[:-1]}9::1" if network else next(learners)
 
-    answers = [browse(path, "POST", X_Forwarded_For=address) for address in addresses[:taken + 1]]
+    answers = [browse(path, "POST", X_Forwarded_For=address) for address in addresses]
 
     assert [answer.status for answer in answers] == [200] * taken + [429]
     assert json.loads(answers[-1].body) == TOO_MANY and "too_many" in errors.CODES
