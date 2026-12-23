@@ -149,7 +149,7 @@ export function RecordPage({ params }: PageProps) {
         {shown.error && <ErrorNotice error={shown.error} />}
         {!record && !shown.error && <Loading>{t("common.loading")}</Loading>}
         {record && botFailed(record) && <Notice tone="warn">{t("result.bot_failed")}</Notice>}
-        {record?.score && !botFailed(record) ? <ScoreReport score={{ pending: false, ...record.score }} /> : null}
+        {record?.score && !botFailed(record) ? <ScoreReport score={{ pending: false, ...record.score }} incomplete={record.incomplete} /> : null}
       </PageBody>
     </AppPage>
   );

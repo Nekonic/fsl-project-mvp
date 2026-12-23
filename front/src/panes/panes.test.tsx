@@ -232,13 +232,19 @@ describe("the score", () => {
   };
   const report = (more: object) => ({ ...score, objectives, free_actions: { by_origin: [] }, mistakes: [], pending: false, ...more }) as unknown as Report;
 
-  it("marks each objective taken with its time, and only the penalty by its name", () => {
+  it("marks each objective taken with its time, a penalty by its name, and each one kept as not taken, which reads as no failure", () => {
     render(<ScoreReport score={report({})} />);
     expect(["Taken", "Taken by the rule", "Kept"].map(cellsOf)).toEqual([
       ["Taken", t("mark.yes"), "12:04:12"],
       ["Taken by the rule", t("objective.lost_by_penalty"), ""],
-      ["Kept", "", ""],
+      ["Kept", t("mark.no"), ""],
     ]);
+    expect((["mark.yes", "mark.no"] as const).map((mark) => screen.getByText(t(mark)).className)).toEqual(["tone-danger strong", "tone-ok strong"]);
+  });
+
+  it("leaves what was kept unmarked where the record was kept before its judge", () => {
+    render(<ScoreReport score={report({})} incomplete />);
+    expect(["Taken", "Kept"].map((name) => cellsOf(name)[1])).toEqual([t("mark.yes"), ""]);
   });
 
   it("leaves the time column out when no objective fell", () => {
@@ -253,7 +259,7 @@ describe("the score", () => {
   ])("shows no mark before the judge and says %s", (_what, seconds, said) => {
     vi.useFakeTimers({ toFake: ["Date"] });
     render(<ScoreReport score={report({ pending: true })} judgeAt={seconds === null ? null : secondsFromNow(seconds)} />);
-    expect(cellsOf("Taken")).toEqual(["Taken", "", ""]);
+    expect(["Taken", "Kept"].map(cellsOf)).toEqual([["Taken", "", ""], ["Kept", "", ""]]);
     expect(screen.getByText(said)).toBeTruthy();
   });
 

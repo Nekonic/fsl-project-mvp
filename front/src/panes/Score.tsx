@@ -41,17 +41,18 @@ function objectiveLines(score: ScoreShown): ObjectiveLine[] {
 }
 
 function Taken({ line }: { line: ObjectiveLine }) {
-  if (!line.lost) return null;
+  if (!line.lost) return <Text tone="ok" strong>{t("mark.no")}</Text>;
   return <Text tone="danger" strong>{t(line.penalty ? "objective.lost_by_penalty" : "mark.yes")}</Text>;
 }
 
-function Objectives({ score }: { score: ScoreShown }) {
+function Objectives({ score, incomplete }: { score: ScoreShown; incomplete: boolean }) {
+  const unjudged = (line: ObjectiveLine) => score.pending || (incomplete && !line.lost);
   const fell: Column<ObjectiveLine> = {
     key: "fell", label: t("result.fell_at"), kind: "mono", cell: (line) => (score.pending ? null : clockSeconds(line.fellAt)),
   };
   const columns: Column<ObjectiveLine>[] = [
     { key: "name", label: t("result.objective"), kind: "strong", cell: (line) => line.name },
-    { key: "lost", label: t("result.achieved"), kind: "nowrap", cell: (line) => (score.pending ? null : <Taken line={line} />) },
+    { key: "lost", label: t("result.achieved"), kind: "nowrap", cell: (line) => (unjudged(line) ? null : <Taken line={line} />) },
     ...(score.objectives.lost.length ? [fell] : []),
   ];
   return (
@@ -146,13 +147,13 @@ export function judgeAtOf(...said: Array<JudgeTime | null | undefined>): string 
   return null;
 }
 
-export function ScoreReport({ score, side, judgeAt = null }: { score: ScoreShown; side?: Side; judgeAt?: string | null }) {
+export function ScoreReport({ score, incomplete = false, judgeAt = null }: { score: ScoreShown; incomplete?: boolean; judgeAt?: string | null }) {
   return (
     <Stack gap="sm">
       {score.pending && <JudgeWait judgeAt={judgeAt} />}
       {score.judged_without_logs && <Notice tone="warn">{t("result.judged_without_logs")}</Notice>}
       <DefenceMistakes score={score} />
-      <Objectives score={score} />
+      <Objectives score={score} incomplete={incomplete} />
       <FreeActions score={score} />
     </Stack>
   );
@@ -228,5 +229,5 @@ export function Score({ round, side, judgeAt = null, waiting = null, over = fals
   }
   if (score.error) return <ErrorNotice error={score.error} />;
   if (!score.data) return judgeAt ? <JudgeWait judgeAt={judgeAt} /> : <Loading>{t("common.loading")}</Loading>;
-  return <ScoreReport score={score.data} side={side} judgeAt={judgeAt} />;
+  return <ScoreReport score={score.data} judgeAt={judgeAt} />;
 }

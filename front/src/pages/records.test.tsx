@@ -92,6 +92,8 @@ describe("the records", () => {
 describe("a record's page", () => {
   it.each([
     ["shows the score that was kept", { score }, "Accounts, partial", null],
+    ["marks what was kept of a judged round as not taken", { score: { ...score, objectives: { lost: [], kept: score.objectives.kept.slice(0, 1) } } }, t("mark.no"), t("mark.yes")],
+    ["leaves what was kept unmarked in a record kept before its judge", { incomplete: true, score }, t("mark.yes"), t("mark.no")],
     ["says that it was kept before its judge", { incomplete: true, score: null }, t("records.incomplete"), "Accounts, partial"],
     ["gives no marks to a round whose Agent failed", { end_reason: "bot_failed", score }, t("result.bot_failed"), "Accounts, partial"],
     ["says that it was judged without all of its logs", { score: { ...score, judged_without_logs: true } }, t("result.judged_without_logs"), null],
