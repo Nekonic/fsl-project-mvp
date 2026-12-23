@@ -66,6 +66,7 @@ kali에 ssh로 들어가는 tcp 2222와 WireGuard의 udp 51820-51919는 공유�
 - 플랫폼 VM을 새로 만드는 배포(`--replace`)에서 Agent 토큰, 세션 비밀값, 점프 호스트 키가 옮겨지는지는 실제로 돌려 보지 않음. main에 올리기 전에 함.
 - 미리 켜 둔 range가 없을 때 누른 뒤 준비까지 30초 목표에 못 미침(user-orders #226). 시험한 방법과 측정값은 DECISIONS 2026-12-20과 12-21의 #226 항목에 있음.
 - 동아리 밖 PC에서 kali로 들어오는 길(tcp 2222, udp 51820-51919)이 열리지 않음. 접속 설정은 12-23 19:27 배포부터 `fsl.aps.or.kr`로 들어온 사람에게 공유기의 공인 IP를 줌. 공유기의 포트 포워딩은 사용자가 하고, 동아리 밖 회선에서 확인해야 함(user-orders #269).
+- `cr-waf-bake22`에서는 phase:1 룰이 막은 요청이 `limit_req` 한도도 넘으면 결과의 룰로 차단과 limit_req로 막힘에 한 번씩 셈. `sites.conf`는 고쳤고 다음 WAF 이미지부터 적용됨(user-orders #265).
 - 매일 백업은 플랫폼 VM 안에만 남음. DB 파일은 v1.0.0 때 구글 드라이브에 올림(user-orders #268).
 - w2의 부팅 유닛과 점검은 회원가입 응답이 302이기만 하면 가입된 것으로 봄(DECISIONS 2026-12-12 「The corp site installs over http」). user-orders #197에 따라 w2가 동아리 웹사이트로 바뀔 때까지 고치지 않음.
 

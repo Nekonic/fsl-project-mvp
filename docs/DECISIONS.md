@@ -34,8 +34,8 @@ in the same commit. Below it the entries are append-only, newest last.
 - The blue console shows no list of the IPs the attacker lost; the red side and the result keep it. (2026-12-03)
 - The WAF is real files the defender edits on cr-waf (`crs-setup.conf`, the CRS exclusion files, the nginx defence files). (2026-11-21)
 - IDS rules are edited on the sensor itself, in `local.rules`, and reloaded there, not through a platform form. (2026-11-22)
-- Every round's WAF starts in DetectionOnly unless the problem's own WAF files set the mode; the defender turns blocking on by setting `SecRuleEngine On` and reloading, and the round form says so to a person who defends when the problem sets no mode. (2026-12-06, 2026-12-23)
-- A human defender's third mistake ends the round as 방어 실패. Mistakes are counted when a terminal WAF version goes live, never read from the WAF log: the version counts one when its nginx `deny`, or its ModSecurity `@ipMatch` while the engine is On, covers a customer address (the customers' program, `sandbox/customers.py` addresses), checked as soon as it is recorded, or when the WAF itself answered one of the round's benign recordings in the version's replay: an answer given without asking the site, whatever its status (a `return 444` that sends none included), or a status of 400 or more the site did not give. Every terminal version is judged by its replay; none is left out by reading its files. What `limit_req` or `limit_conn` rejected, the site's own error, an outage of the site, a request the replay's curl gave up on, a version whose scratch nginx does not start and a benign case with no recording count nothing. Rules in `modsecurity_rules` inside an nginx defence file are read like the CRS files, and the engine mode is the first `SecRuleEngine` at the server level of `server.conf`, else the last one in the CRS files, else On. One mistake per version (`customer_denied`, `replay_refused` or both in one row), at the version's `took_effect`; the round's starting version, the platform's own writes, a reload that leaves the files as they were, an attacker's or crawler's address and an IDS change count nothing; a round whose snapshot has no benign requests has no customers and so no mistakes (w1 and w2 both list theirs); an AI defender is never counted. The third mistake ends the round when it came before the time limit or before the last attacker origin was spent, also when only the final reads or the judge count it; `all_objectives_lost` stays. (2026-12-06, 2026-12-09, 2026-12-12, 2026-12-13, 2026-12-23)
+- Every round's WAF starts in DetectionOnly unless the problem's own WAF files set the mode; the defender turns blocking on by setting `SecRuleEngine On` and reloading. When no problem sets a mode, the round form says so to a person who defends, and the defender's console says it in its bar until the round runs, when the round has no problem or the defender can read it (a learner seated in a round of an unpublished problem cannot). (2026-12-06, 2026-12-23)
+- A human defender's third mistake ends the round as 방어 실패. Mistakes are counted when a terminal WAF version goes live, never read from the WAF log: the version counts one when its nginx `deny`, or its ModSecurity `@ipMatch` while the engine is On, covers a customer address (the customers' program, `sandbox/customers.py` addresses), where a guard of one place is no denial: a `deny all` inside a `location`, a `!@ipMatch` inside a `location`, or a `!@ipMatch` chained to another condition (a customer's own address in a `deny` or an `@ipMatch` counts anywhere), checked as soon as it is recorded, or when the WAF itself answered one of the round's benign recordings in the version's replay: an answer given without asking the site, whatever its status (a `return 444` that sends none included), or a status of 400 or more the site did not give. Every terminal version is judged by its replay; none is left out by reading its files. The replay sends each benign request as the live pass does: from a customer's address, which the scratch nginx reads from `X-Forwarded-For`, and with a customer's browser when the request names no User-Agent. It runs the defender's `limit_req` and `limit_conn` dry, so a limit refuses nothing there and hides no refusal behind it. The site's own error, an outage of the site, a request the replay's curl gave up on, a version whose scratch nginx does not start and a benign case with no recording count nothing. Rules in `modsecurity_rules` inside an nginx defence file are read like the CRS files, and the engine mode is the first `SecRuleEngine` at the server level of `server.conf`, else the last one in the CRS files, else On. One mistake per version (`customer_denied`, `replay_refused` or both in one row), at the version's `took_effect`; the round's starting version, the platform's own writes, a reload that leaves the files as they were, an attacker's or crawler's address and an IDS change count nothing; a round whose snapshot has no benign requests has no customers and so no mistakes (w1 and w2 both list theirs); an AI defender is never counted. The third mistake ends the round when it came before the time limit or before the last attacker origin was spent, also when only the final reads or the judge count it; `all_objectives_lost` stays. (2026-12-06, 2026-12-09, 2026-12-12, 2026-12-13, 2026-12-23)
 - The benign cases are real customers' requests, checked by answer-blind reviews; they stay in each example wargame's `benign_requests` (`wargames/w<n>/wargame.json`). (2026-11-29, 2026-12-10)
 - Each wargame's sensor starts on its own rules, the `ids_rules` of its document; a new wargame starts with none, and the examples w1 and w2 keep theirs (user-orders #188). (2026-11-28, 2026-12-09, 2026-12-10)
 - CRS 920350 is removed at the WAF. (2026-11-25)
@@ -142,7 +142,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Everything on a screen, a learner's or staff's, has a reason the person looking at it needs it; an item nobody can give that reason for is removed, not kept as a label (the user, 2026-12-08: "화면에는 다 이유가 있어야해", on the attack bot cards and the ATT&CK labels). (2026-12-08)
 - An imported problem lands unpublished, and the import screen says so. (2026-12-01)
 - Staff screens call a thing what practitioners call it, one name each: 학습자 역할 (the problem's `side`: 방어, 공격, 공격과 방어, the same words as on the learner's screens), Agent 난이도 (공격 Agent 난이도 and 방어 Agent 난이도 by the learner's role; values 1단계 to 3단계), WAF와 IDS 설정 (the problem field; with none of its own it shows the wargame's, read only), and 삭제 on every button that takes a row away. (2026-12-19, 2026-12-22; user-orders #238)
-- A problem's title, summary and body say only the situation the learner faces; the round form shows the wargame's objectives under the text, and, from the platform's own strings, for a problem as for 1:1, the mistake rule when a human defends a wargame with customers and the DetectionOnly line when a human defends and the problem sets no engine mode. Saving a problem refuses a heading line, the bound noun 것, a -하되 join, a middle dot, a word the screen does not use (정상 사용자, 정상 회원, AI 공격자, AI 방어자, AI 관제 요원, 경보, SQL 삽입), a summary over 60 and a body over 500 characters. (2026-12-19, 2026-12-23)
+- A problem's title, summary and body say only the situation the learner faces; the round form shows the wargame's objectives under the text, and, from the platform's own strings, for a problem as for 1:1, the mistake rule when a human defends a wargame with customers and the DetectionOnly line when a human defends and the problem sets no engine mode (the defender's console bar shows that line too until the round runs). Saving a problem refuses a heading line, the bound noun 것, a -하되 join, a middle dot, a word the screen does not use (정상 사용자, 정상 회원, AI 공격자, AI 방어자, AI 관제 요원, 경보, SQL 삽입), a summary over 60 and a body over 500 characters. (2026-12-19, 2026-12-23)
 - Staff read every kept round on 기록; a learner reads only their own rounds of published problems. Both lists name the player of each side, and the columns 문제 and Agent 난이도 stand only where a listed row holds something. (2026-12-04, 2026-12-23)
 - The defence console frames the real tools: Kibana is its first tab and it has no alert or traffic table of its own; the alerts and traffic APIs stay for bots, staff and tests. (2026-12-03)
 - A console pane that is not shown stays laid out but never takes the keyboard; Kibana's list refreshes every 10 s until the defender pauses it, and its `log_source` column says which log a row came from. (2026-12-23)
@@ -158,7 +158,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Neither console has a right column: Kibana and the terminal take the full width, and the learner's own task is a memo behind a round button at the bottom left of the work area: the problem's title and summary, a click on it grows into the body (paragraphs, `##` headings, `-` lists) scrolling inside, icons only (grow, shrink, ×), no 접기/펼치기 text; a pvp round shows the wargame's name and description. The blue console never lists the objectives and has no 적용 기록. The terminals, Kibana and the site page end 80 px above the bottom, so the button covers no line of them. (2026-12-07, 2026-12-23)
 - The red memo lists missions under the summary, with the done count beside the closed button: the steps (단계) and then the objectives (목표). Steps come from the wargame document's `missions` unless the problem's `round.missions` replaces them (`[]`: none). A problem's own non-empty steps show in every matchup; the wargame's steps show in a sandbox round only, every other round the objectives only (user-orders #176, 2026-12-07). A step is done when the platform's own records show the action, refused or not (a request under its path from an attacker origin, a Kali command or tool run of its program, read after a prefix such as `sudo`, `timeout`, `xargs` or `watch` and inside `bash -c` or `sh -c`, any loot submission); an objective is done only when the target's ground truth says it fell, never on a penalty. (2026-12-07, 2026-12-12)
 - The red console's panes carry facts, not explanations: its rail holds 출발지 IP (현재 IP, 남은 IP, the unspent IPs in a dropdown (`<select>`, IP and country name, the worn one selected), lost IPs as IP, time and `deny` when the defence spent it, or `limit_req` on a round stored before 2026-12-13) and 탈취 데이터 (kept in its place but hidden and disabled on a wargame whose judge files have no `reset`, where a submission could only be refused). (2026-12-08, 2026-12-13)
-- The result's origin table lists only origins that sent something: free actions, cases or a refusal that spent them. A refused request counts once, by its own log record: a 400 or 403 line of nginx that repeats a request of ModSecurity's audit log is not counted again, and an answer of 404, 429 or 503 the WAF gave without asking the site is a refusal of its own. (2026-12-04, 2026-12-23)
+- The result's origin table lists only origins that sent something: free actions, cases or a refusal that spent them. A refused request counts once, by its own log record: a 400 or 403 line of nginx that repeats a request of ModSecurity's audit log is not counted again, and an answer of 429 or 503 the WAF gave without asking the site is a refusal of its own; a 404 never is. (2026-12-04, 2026-12-23)
 - A spent origin is 차단된 IP on every screen (출발지 IP 5.188.10.10이 deny로 차단됨, 출발지 IP가 모두 차단됨), never 잃은 IP or IP를 잃음; an objective the attacker took keeps its own words. (2026-12-06)
 - A badge marks only something in progress; a finished state is a coloured word, and no title carries a count, an engine name or a tag the list or editor below it already shows. (2026-12-06)
 - Staff screens are held to the learner screens' wording rules as rendered, not only string by string: no word repeated across a group's title, button and badge, no table column that repeats one value, a condition (not a noun) beside every O/X, no lowercase engine code, no English sentence outside `code`, no word broken in the middle, one primary button a card; the API sends an alert as engine, rule, signature and count and the front end names it; `front/src/staffScreens.test.tsx` holds it. (2026-12-19)
@@ -12243,7 +12243,7 @@ And: "제출당시에는 동시 1명까지만 하긴할거야". At the submissio
   is not inherited by `@refused`. The scoring rule is unchanged. Rejected: counting a spend
   from the live config and a CRS refusal (the platform's belief, not the WAF's log), and a
   second nginx tier with ModSecurity off in front (a larger change to logging and markers).
-  Needs a WAF bake (`cr-waf-bake7`).
+  Needs a WAF bake (`cr-waf-bake7`). Removed on 2026-12-23, see the entry on review round 60 of that date.
 - The bot's closing note came out in English three rounds running although the prompt asked
   for Korean. The launcher now checks it: text with fewer than one Hangul syllable per three
   Latin letters (code spans and URLs left out) is not Korean. When the last answer is not
@@ -21546,7 +21546,7 @@ WAF's answer from the site's by a response header and counted 400 and 403 alone,
 `return 503` or a redirect refused every customer and counted no mistake. The scratch nginx now writes one line per
 request to its own answer log: the client port, the status, the site's status and the limiters' status.
 `crs.refused_by_waf` calls refused an answer given without asking the site, or a status of 400 or more that the site
-did not give. What `limit_req` or `limit_conn` rejected, the site's own error, nginx's 502 for a site that does not
+did not give. What `limit_req` or `limit_conn` rejected (they run dry since review round 60, entry below), the site's own error, nginx's 502 for a site that does not
 answer and a version whose scratch nginx does not start count nothing. The replay sends `X-Forwarded-Proto: https` as
 the edge does, so an http-to-https redirect is not taken for a refusal.
 
@@ -21634,7 +21634,7 @@ What review round 59 found, and the rulings:
 - **What nginx refuses by itself.** The result left out every request `limit_req` refused, because the intake kept
   only 400 and 403. An answer of 404, 429 or 503 the WAF gave without asking the site (`site_status` empty: `return
   404`, `limit_req`) is now a refusal of the result's origin table. The site's own 404, 429 or 503, and a 502 from a
-  dead site, are not. The edge record's `refused` stays 400 or 403, the measure the rule test uses, so the `traffic`
+  dead site, are not (a 404 no longer counts, see the entry on review round 60 below). The edge record's `refused` stays 400 or 403, the measure the rule test uses, so the `traffic`
   API counts as before. Only a 400 or 403 line can be the second record of a request in ModSecurity's audit log, so
   only those are left out. 429 and 503 count under "limit_req로 막힘", and 400, 403 and 404 under "nginx에서 막힘" (was
   "nginx 403으로 막힘").
@@ -21777,3 +21777,148 @@ and reported.
 
 **Not held by a check:** a question the user cannot read, and one that rests on something untrue. The words shown can
 only help with the second.
+
+## 2026-12-23 — What the replay takes for a refused customer, and one refusal per request (user-orders #265, #272)
+
+What review round 60 found in the WAF, and the rulings:
+
+- **A benign request goes out from a customer's browser.** The recordings name no User-Agent, so the replay and the
+  live pass sent curl's own name, and a version that refused curl, an ordinary first rule against tools, counted a
+  mistake. Both now add a browser of `customers.yaml` (`agents`) to a request that names none. The browser is chosen
+  by the case's position in the round's list, so both paths send the same one and all five are used (w1 has 12 cases,
+  w2 has 7). A version that refuses one of the customers' browsers is still a mistake. Left out: one fixed browser for
+  every case, which would miss a version that refuses iPhones; and setting the agent in `on_site`, which the personas
+  share and which sets each persona's own.
+- **A guard of one place is not a denial of customers.** `!@ipMatch <office>` inside a `location`, or chained to a
+  path condition, is how an admin page is closed, and it was read as denying every customer. It is now left to the
+  replay, as nginx's `deny all` inside a `location` already was. A customer's own address in `@ipMatch` still counts
+  wherever it stands, chained or not. Left out: reading which paths the location or the chain covers, because the
+  replay already answers that with the customers' own requests.
+- **The replay asks from the customers' addresses.** Leaving those guards to the replay was not enough by itself: curl
+  runs on the WAF, so every replayed request came from 127.0.0.1, and a guard whose list also held 127.0.0.1 let the
+  whole replay through while it refused every customer. nginx's `allow 127.0.0.1; deny all;` in a location had the
+  same gap before. Each request now carries a customer's address in `X-Forwarded-For`, and the scratch nginx takes its
+  client address from that header when it comes from 127.0.0.1, as the live WAF does with the edge's. The address is
+  the one the live pass uses for the same case; crawler and operator addresses are left out, since a page may be
+  closed to them. A defence file cannot change this: `set_real_ip_from`, `real_ip_header` and `real_ip_recursive` are
+  refused as the platform's measurement. The answer log reads `$realip_remote_port`, because `$remote_port` changes
+  with the address.
+
+  Requests refused in the replay, measured locally with the product's `scratch_test` and the example wargames'
+  benign requests on the range's versions (nginx 1.24, ModSecurity 3.0.16, connector 1.0.4, CRS 4.25.1, engine On).
+  The page is `/accounts/login/` on w1 and `/wp-login.php` on w2:
+
+  | Defence file | w1 before | w1 after | w2 before | w2 after |
+  |---|---|---|---|---|
+  | Stock CRS | 0/12 | 0/12 | 0/7 | 0/7 |
+  | curl refused by User-Agent | 0/12 | 0/12 | 0/7 | 0/7 |
+  | `/admin/` kept for 127.0.0.1 and an office | 0/12 | 0/12 | 0/7 | 0/7 |
+  | Page kept for an office, rule in the location | 2/12 | 2/12 | 1/7 | 1/7 |
+  | Page kept for 127.0.0.1 and an office, rule in the location | 0/12 | 2/12 | 0/7 | 1/7 |
+  | The same by a chain on the path | 0/12 | 2/12 | 0/7 | 1/7 |
+  | POST kept for 127.0.0.1 by a chain | 0/12 | 6/12 | 0/7 | 3/7 |
+  | Page with nginx `allow 127.0.0.1; deny all;` | 0/12 | 2/12 | 0/7 | 1/7 |
+  | Site refused by `if ($remote_addr != 127.0.0.1)` | 0/12 | 12/12 | 0/7 | 7/7 |
+  | Page kept for the customers' own addresses | 2/12 | 0/12 | 1/7 | 0/7 |
+  | A request with no `X-Forwarded-For` refused | 12/12 | 0/12 | 7/7 | 0/7 |
+
+  The last two rows were false mistakes. Effect on the result: a version that denies a customer by address can now
+  also list the refused request in the same mistake row, when a case goes out from that address; the count stays one
+  per version. Left out: a header of the platform's own, with which a rule on `X-Forwarded-For` would see a request
+  the range never sends; and counting every `!@ipMatch` again, which would bring back the mistake for closing an
+  admin page.
+- **The defender's limits run dry on the scratch nginx.** The replay sends every benign request back to back, so a
+  limit rejected all but the first few with 503: every limit while all requests came from one address, and still one
+  keyed by `$server_name` or another shared value. The limiter's status then hid whatever would have refused them
+  later (`auth_basic`, a `location` without `proxy_pass`). The platform adds `limit_req_dry_run on` and
+  `limit_conn_dry_run on` when it lays out the scratch config, and removes a defence file's own such lines, since a
+  duplicate would stop the scratch from starting and an `off` would undo it. The limiters' fields left the answer log.
+  Left out: pacing the replay below the limit, which would take minutes, and removing the limit directives, which
+  needs a second parser of nginx files. No bake is needed.
+- **The WAF's 403 is answered where it is given.** `sites.conf` sent every 403 to `location @refused` so that nginx
+  would also write the `access forbidden by rule` line, which spent an origin in November. Origins have been spent at
+  the reload since 2026-12-13 and the platform reads no WAF error log, so nothing needed the redirect. The redirect
+  ran `limit_req` again on a request a phase:1 rule had already refused, so one request was a rule refusal in the
+  audit log and a limit refusal at the edge. With connector 1.0.3 it also lost the module's context, ran phase 1 twice
+  and wrote two audit records (#272); connector 1.0.4 recovers the context, so the range wrote one. Cost: a request
+  that both CRS and a `deny` would refuse no longer leaves a `deny` line in the defender's Kibana.
+
+  Measured locally with the repo's `sites.conf` and `modsecurity.conf`, 10 quick requests over `rate=2r/s burst=5
+  nodelay`, counted by the product's reader as rule + limit, on the range's versions (nginx 1.24, ModSecurity
+  3.0.16, connector 1.0.4):
+
+  | Rule phase | Before | After |
+  |---|---|---|
+  | 1 | 10 + 4 | 10 + 0 |
+  | 2 | 6 + 4 | 10 + 0 |
+  | 3 | 10 + 4 | 10 + 0 |
+  | 4 | 10 + 0 | 10 + 0 |
+
+  On ModSecurity 3.0.13 with connector 1.0.3, phase 1 was 20 + 4 before and 10 + 0 after; the other phases match the
+  table. The refusal page (139 bytes) and `X-Upstream-Status` are unchanged. A phase 4 refusal closes the connection
+  with no page, before and after.
+
+  Left out: `limit_req_dry_run on` inside `@refused` (the reviewer's fix), which keeps a redirect nothing uses; and
+  dropping a 503 edge line that shares a second with an audit record, which would lose real limit refusals.
+- **A 404 is never the WAF's in the origin table.** A `location` with its own `add_header` drops the server's
+  `X-Upstream-Status`, so the site's own 404 there looked like the WAF's. Sites answer 404 all the time and a scanner
+  draws hundreds. Cost: a defender's `return 404` is not counted in the table; the replay still judges it for
+  mistakes.
+- **Loot rows of three or more columns with no header** are told the form again (`loot_format`). Since the change that
+  accepts any header they were told that they hold no accounts.
+
+## 2026-12-23 — The defender who joined reads how the WAF starts, an ended round's terminals say so, and 접속 설정 follows the round as one page (user-orders #265)
+
+What review round 60 found on the learner's and the staff's pages, and the rulings:
+
+- **DetectionOnly is said in the console's bar too.** The line stood only on the round form, which only the person who
+  opened the range sees. A defender who joined a 1:1 round or was seated in one went straight to the console and was
+  never told. The console's bar now shows the same string (`lobby.engine_rule`) to the defender, and to the player of
+  a sandbox round, while the round is created or starting. It goes away when the round runs, so the ruling that
+  nothing is shown during the round holds. It is left out when the round's problem sets the engine mode. The console
+  already read that fact (`sets_rule_engine` in `GET /api/problems/<id>/`), and a round with no problem always starts
+  in DetectionOnly, so the round's API got no new field. The bar paints once the problem has answered or was refused,
+  so its facts do not change after the first paint. Tried first and taken back: the line in the WAF terminal under 라운드
+  시작 전. The defence console opens on Kibana, so a defender who waited there still read nothing, and with the bar the
+  terminal said the same sentence twice on one screen. Not taken: the line in Kibana's empty frame, which breaks 2
+  existing tests ('asks for no Kibana while the round is created / starting'). Left: a learner whom staff seat in a
+  round of an unpublished problem gets 404 for the problem and is not told.
+- **An ended round's terminals say they are closed, whichever read answers first.** The pane drew the closed line only
+  when it held no shell address. When the round's read answered before the terminal's, the old address stayed and the
+  dead shell with it. The phase alone decides now.
+- **Staff see their own rounds of unpublished problems.** `?mine=true` left out rounds of unpublished problems for
+  staff as well as learners, so 접속 설정 told a staff member trying a draft that the key comes once the round starts
+  while it was running. The published filter now holds for learners' lists and for the open seats only.
+- **접속 설정 follows the rounds as one page.** Only the SSH card followed them. One event of the account's round stream
+  now reads both the rounds list and the VPN profile again. The connected round and the site address come from the
+  profile as read, not from the answer of an issue, which was given before the start. They are dropped once the rounds
+  list says that round has ended, because `round.ended` is told before the tunnel is detached. Not taken: detaching
+  before the end is told, since that puts an SSH call to kali before the end, against the rule that a round ends as
+  soon as the attacker is cut off. Not taken: showing the connected round only while the list has it as running, since
+  a learner whose problem is unpublished in the middle of a round has no such line and would lose a tunnel that is
+  attached. The start needed no change: the tunnel is attached before the start is told, and a test now holds that
+  order.
+- **A save drops the older refusals.** A refused 직접 해보기 or a failed export stayed above the green line of a later
+  save. Pressing save clears them in both editors.
+
+Measured: with the round's read answering first, all 3 terminals (Kali, WAF, IDS) failed to show the closed line
+before the change; with either order all 3 show it now. In the preview at 1440x900 and 1024x700 the DetectionOnly line
+is 425 px wide on one row and the bar stays 55 px high, as it is while the round runs. At 768 px wide the start button
+of the person who opened the range goes to a second row (82.5 px) until the round runs. `npm run layout` passes its 29
+checks. Nothing was run on the cloud.
+
+## 2026-12-23 — The level 2 attack Agent has the budget of a whole round (user-orders #265)
+
+Review round 60 found that the level 2 attack Agent's 4 dollars end before a round of 30 minutes does: at the rates of
+four earlier rounds they were gone after 1,040 to 1,172 s, the launcher then closes the run, and the round goes on
+with no attacker. It now has 8 dollars and 400 turns, as level 3 has. The defence Agents' limits are not changed.
+
+Three rounds on w1 at the even pace, with nobody defending (2095, 2096, 2097): every level took all objectives.
+
+| Level | Time | Turns | Cost |
+|---|---|---|---|
+| 1 | 375 s | 31 | $0.02 |
+| 2 | 312 s | 22 | $0.39 |
+| 3 | 283 s | 23 | $0.84 |
+
+Not measured: a round that is held to its end, which is where the limit matters.

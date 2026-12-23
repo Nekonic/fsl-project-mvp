@@ -707,7 +707,7 @@ Glance holds three kinds of image:
 |---|---|---|
 | `compute.base_image` (e.g. `ubuntu-24.04`) | the stock `noble-server-cloudimg-amd64.img`, checksum verified, uploaded as is (below) | `bin/cloud init`, once |
 | the Kali base | Kali's Generic Cloud image (`kali-linux-<ver>-cloud-genericcloud-amd64.tar.xz`), converted and uploaded once **[unverified]** | by hand, once |
-| `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1` (**(this cloud)** since 2026-12-20 `cr-waf-bake21` and `cr-infra-bake17`, since 2026-12-21 `cr-kali-bake19`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot, by `bin/bake` (below) | `bin/bake`, once per bake |
+| `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1` (**(this cloud)** since 2026-12-20 `cr-infra-bake17`, since 2026-12-21 `cr-kali-bake19`, since 2026-12-23 `cr-waf-bake22`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot, by `bin/bake` (below) | `bin/bake`, once per bake |
 | each wargame's target image (**(this cloud)** `w1-board-v9`, `w2-corp-v6`) | baked by `docs/WARGAME-GUIDE.md` on a builder VM, then a Nova snapshot; its id goes in `image` of the wargame's document (a new version through the staff API) | by hand, once per bake |
 
 The platform VM installs or writes every package, tool, key and setting at
@@ -860,7 +860,7 @@ network `cr-dev` with the group `cr-bake`. **(this cloud)** The next bakes
 read:
 
 ```bash
-uv run bin/bake waf cr-waf-bake22 --base ubuntu-24.04 --flavor dba.small --network cr-dev --group cr-bake
+uv run bin/bake waf cr-waf-bake23 --base ubuntu-24.04 --flavor dba.small --network cr-dev --group cr-bake
 uv run bin/bake infra cr-infra-bake20 --base ubuntu-24.04 --flavor dba.small --network cr-dev --group cr-bake
 uv run bin/bake kali cr-kali-bake21 --base cr-kali-base --user kali --network cr-dev --group cr-bake
 ```
@@ -969,7 +969,9 @@ CRS's 403 to `location @refused`, where the defence's `deny` writes its line)
 on an `m1.medium` builder from `ubuntu-24.04` on `cr-platform` with the group
 `cr-bake`. The development VM reached it only through the platform VM as a
 jump host (its ARP to the builder failed); a first builder booted from
-`cr-waf-bake6` did not answer at all and was deleted. `install.sh` about 17 min.
+`cr-waf-bake6` did not answer at all and was deleted. `install.sh` about 17 min. `location
+@refused` went out of `sites.conf` on 2026-12-23 (DECISIONS, review round 60);
+the first image after `cr-waf-bake22` is without it.
 Before the snapshot, nginx started by hand with a `deny 127.0.0.1;` refused a
 CRS-matched request with 403 and wrote one `access forbidden by rule` line; the
 edit and the logs were put back.
