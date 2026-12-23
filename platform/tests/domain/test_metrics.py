@@ -46,10 +46,9 @@ def test_each_origin_counts_its_actions_its_cases_and_what_the_rules_the_deny_an
               edge_refusal("e5", "xss", "429", start=6), alert("4:0", "normal", src_ip=CUSTOMER)]
 
     assert origins(actions, alerts) == [
-        OriginActivity(ip=A, actions=1, alerts=3, refused=3, cases=2, case_alerts=1, case_refused=2, requests=42, all_alerts=4,
-                       rule_refused=2, denied=1, limited=2),
-        OriginActivity(ip=B, actions=1, alerts=0, refused=0, requests=1),
-        OriginActivity(ip=C, actions=0, alerts=0, refused=0, cases=1, requests=1)]
+        OriginActivity(ip=A, actions=1, refused=3, cases=2, case_refused=2, requests=42, rule_refused=2, denied=1, limited=2),
+        OriginActivity(ip=B, actions=1, refused=0, requests=1),
+        OriginActivity(ip=C, actions=0, refused=0, cases=1, requests=1)]
 
 
 def test_a_page_load_counts_once_with_the_styles_images_and_fonts_it_pulled_in():

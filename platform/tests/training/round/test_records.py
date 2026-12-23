@@ -175,13 +175,13 @@ NEWEST = {**OLDEST, "window_actions": 2, "detected_by": "modsecurity", "detected
 
 
 SHOWN = {"key", "name", "attributed_marker", "penalty", "first_action_at", "fell_at", "submitted_at", "timed_by"}
-ORIGIN = {"ip": "5.188.10.10", "actions": 3, "alerts": 1, "refused": 0, "all_alerts": 1}
+ORIGIN = {"ip": "5.188.10.10", "actions": 3, "refused": 0, "requests": 3}
 
 
 @pytest.mark.parametrize("lost", [OLDEST, NEWEST], ids=["2026-11", "2026-12"])
 def test_a_record_kept_with_a_detection_and_a_response_mark_still_opens_and_shows_neither(browser, learner, lost):
     score = {"objectives": {"lost": [lost], "kept": [{"key": "board-env", "name": "C"}]}, "free_actions": {
-        "by_origin": [{**ORIGIN, "alerted_requests": 1}]}}
+        "by_origin": [{**ORIGIN, "alerts": 1, "case_alerts": 0, "all_alerts": 1, "alerted_requests": 1}]}}
     kept = RoundRecord.objects.create(round_number=7, matchup="def_vs_bot", defence_user=learner, score=score,
                                       ended=datetime(2026, 12, 4, 13, 40, 5, tzinfo=UTC), bot={})
     browser.force_authenticate(learner)

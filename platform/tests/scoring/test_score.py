@@ -31,10 +31,6 @@ def started(*objectives):
     return found
 
 
-def ids_alert(name, at, *, marker, signature):
-    return DetectionRecord(name, at, rounds.ATTACKER_IP, marker, "ids", "1", signature)
-
-
 def lost_admin():
     found = started(ADMIN, FULL)
     losses.submit_loot(found, {"admin": TRUTH["admin"]}, at=AT)
@@ -48,13 +44,11 @@ CUSTOMER = rounds.case("board-normal-search", after(-10), malicious=False)
 def test_the_score_shows_each_objective_with_the_attack_it_is_put_down_to_and_the_attacker_s_requests():
     found = lost_admin()
     refusal = DetectionRecord("r1", after(-10), rounds.ATTACKER_IP, SQLI, "waf", "949110", "Anomaly Score", blocked=True)
-    alerts = [refusal, ids_alert("d2", after(-18), marker=SQLI, signature="later sql injection"),
-              ids_alert("d1", after(-19), marker=SQLI, signature="first sql injection"),
-              ids_alert("d3", after(-9.5), marker=CUSTOMER.marker, signature="Anomaly Score")]
+    alert = DetectionRecord("d1", after(-19), rounds.ATTACKER_IP, SQLI, "ids", "1", "sql injection")
     twice = replace(ATTACK, requests=2, sent=tuple(SentRequest(key=f"r{n}", ip=ATTACK.source_ip, started=after(at), ended=after(at),
                                                                marker=SQLI, status=status) for n, at, status in ((1, -20, 200), (2, -10, 403))))
 
-    shown = service.score(found, [twice, CUSTOMER], alerts).shown()
+    shown = service.score(found, [twice, CUSTOMER], [refusal, alert]).shown()
 
     assert shown == {
         "objectives": {
@@ -63,9 +57,8 @@ def test_the_score_shows_each_objective_with_the_attack_it_is_put_down_to_and_th
                       "fell_at": AT.isoformat(), "submitted_at": AT.isoformat(), "timed_by": "submission"}],
             "kept": [{"key": FULL, "name": "게시판 전체 계정 탈취"}]},
         "free_actions": {"by_origin": [
-            {"ip": rounds.ATTACKER_IP, "actions": 0, "alerts": 0, "refused": 0, "cases": 1, "case_alerts": 3, "case_refused": 1,
-             "requests": 2, "all_alerts": 3, "rule_refused": 1, "denied": 0, "limited": 0,
-             "spent_at": None, "spent_by": None}]}}
+            {"ip": rounds.ATTACKER_IP, "actions": 0, "refused": 0, "cases": 1, "case_refused": 1,
+             "requests": 2, "rule_refused": 1, "denied": 0, "limited": 0, "spent_at": None, "spent_by": None}]}}
 
 
 def test_the_origin_table_says_when_and_how_each_address_was_lost_the_unused_ones_last_in_the_order_they_went():

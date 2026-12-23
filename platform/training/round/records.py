@@ -136,7 +136,7 @@ def listed_for(user, problem_id: int | None = None, player: str | None = None, l
 
 NOT_SHOWN = {("objectives", "lost"): ("responded", "response_seconds", "responded_by", "detected", "window_actions",
                                       "detected_by", "detected_by_rule", "window_origins"),
-             ("free_actions", "by_origin"): ("alerted_requests",)}
+             ("free_actions", "by_origin"): ("alerts", "case_alerts", "all_alerts", "alerted_requests")}
 
 
 def as_shown(score: Any) -> Any:

@@ -4490,14 +4490,9 @@ components:
           type: string
         actions:
           type: integer
-        alerts:
-          type: integer
         refused:
           type: integer
         cases:
-          type: integer
-          default: 0
-        case_alerts:
           type: integer
           default: 0
         case_refused:
@@ -4506,9 +4501,6 @@ components:
         requests:
           type: integer
           nullable: true
-        all_alerts:
-          type: integer
-          readOnly: true
         rule_refused:
           type: integer
           nullable: true
@@ -4527,8 +4519,6 @@ components:
           nullable: true
       required:
       - actions
-      - alerts
-      - all_alerts
       - ip
       - refused
     OriginLine:

@@ -153,7 +153,7 @@ def test_the_score_counts_this_round_s_actions_and_alerts_up_to_its_end_even_whe
     scored = lifecycle.referee.up_to_the_end(running, [], alert_feed.detections(running))[1]
 
     assert (early["pending"], late["pending"]) == (True, False)
-    assert [(one["actions"], one["alerts"]) for one in late["free_actions"]["by_origin"]] == [(1, 0)]
+    assert [(one["actions"], one["cases"]) for one in late["free_actions"]["by_origin"]] == [(1, 1)]
     assert late["objectives"]["lost"] == [] and late["objectives"]["kept"]
     assert [one.marker for one in scored] == [marker]
     assert Event.objects.filter(round_id=running.pk, kind="round.judged").count() == 1

@@ -43,13 +43,10 @@ class CaseOutcome:
 class OriginActivity:
     ip: str
     actions: int
-    alerts: int
     refused: int
     cases: int = 0
-    case_alerts: int = 0
     case_refused: int = 0
     requests: int = 0
-    all_alerts: int = 0
     rule_refused: int = 0
     denied: int = 0
     limited: int = 0
@@ -284,9 +281,9 @@ def free_actions(
     refusing_access = {d.detection_id for d in detections if access_refusal(d)}
     denying = {d.detection_id for d in detections if denied_line(d)}
     actions: dict[str, int] = {}
-    alerts: dict[str, set[str]] = {}
+    matched: dict[str, set[str]] = defaultdict(set)
     runs: dict[str, int] = {}
-    run_alerts: dict[str, set[str]] = {}
+    run_matched: dict[str, set[str]] = defaultdict(set)
     sent: dict[str, int] = {}
     first_used: dict[str, datetime] = {}
     for case, match in zip(cases, result.matches, strict=True):
@@ -297,17 +294,15 @@ def free_actions(
         sent[ip] = sent.get(ip, 0) + case.requests
         if match.declared:
             runs[ip] = runs.get(ip, 0) + 1
-            run_alerts.setdefault(ip, set()).update(match.detection_ids)
+            run_matched[ip].update(match.detection_ids)
             continue
         actions[ip] = actions.get(ip, 0) + (0 if case.case_id in folded else 1)
-        alerts.setdefault(ip, set()).update(match.detection_ids)
+        matched[ip].update(match.detection_ids)
     return tuple(
         with_refusals(OriginActivity(
-            ip=ip, actions=actions.get(ip, 0), alerts=len(alerts.get(ip, set()) - refusing_access),
-            refused=refused_requests(alerts.get(ip, set()), refusals), cases=runs.get(ip, 0),
-            case_alerts=len(run_alerts.get(ip, set()) - refusing_access),
-            case_refused=refused_requests(run_alerts.get(ip, set()), refusals), requests=sent.get(ip, 0)),
-            alerts.get(ip, set()) | run_alerts.get(ip, set()), refusals, refusing_access, denying)
+            ip=ip, actions=actions.get(ip, 0), refused=refused_requests(matched[ip], refusals), cases=runs.get(ip, 0),
+            case_refused=refused_requests(run_matched[ip], refusals), requests=sent.get(ip, 0)),
+            matched[ip] | run_matched[ip], refusals, refusing_access, denying)
         for ip in sorted(actions.keys() | runs.keys(), key=lambda ip: (first_used[ip], ip))
     )
 
@@ -317,9 +312,7 @@ def with_refusals(origin: OriginActivity, matched: set[str], refusals: dict[str,
     by_rules = {refusals[one] for one in matched - refusing_access if one in refusals}
     by_deny = {refusals[one] for one in matched & denying if one in refusals} - by_rules
     by_limit = {refusals[one] for one in matched & (refusing_access - denying) if one in refusals} - by_rules - by_deny
-    alerting = matched - refusing_access
-    return replace(origin, all_alerts=len(alerting), rule_refused=len(by_rules),
-                   denied=len(by_deny), limited=len(by_limit))
+    return replace(origin, rule_refused=len(by_rules), denied=len(by_deny), limited=len(by_limit))
 
 
 def refused_requests(detection_ids: set[str], refusals: dict[str, tuple]) -> int:

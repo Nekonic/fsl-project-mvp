@@ -124,7 +124,7 @@ def with_dropped(origins: Sequence[OriginActivity],
     listed = {origin.ip for origin in origins}
     kept = [replace(origin, spent_at=dropped[origin.ip][0], spent_by=ORIGIN_GIVEN_UP)
             if origin.ip in dropped and origin.spent_at is None else origin for origin in origins]
-    refused_only = [OriginActivity(ip=ip, actions=0, alerts=0, refused=0, spent_at=at, spent_by=by)
+    refused_only = [OriginActivity(ip=ip, actions=0, refused=0, spent_at=at, spent_by=by)
                     for ip, at, by in worn if at is not None and by in REFUSING_SPENDS and ip not in listed]
     return tuple(kept + sorted(refused_only, key=lambda origin: (origin.spent_at, origin.ip)))
 

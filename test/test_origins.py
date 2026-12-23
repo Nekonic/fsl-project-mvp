@@ -14,8 +14,8 @@ def test_an_attack_arrives_from_the_origin_the_box_wore_when_it_left(full_run, w
     assert {alert["src_ip"] for alert in plays.drawn_by(full_run["alerts"], sent)} == {worn}
 
 
-def test_the_score_counts_the_alerts_on_requests_no_case_sent_for_the_origin_they_left_by(full_run):
-    counted = {origin["ip"]: origin["alerts"] for origin in full_run["score"]["free_actions"]["by_origin"]}
+def test_the_score_counts_the_requests_no_case_sent_for_the_origin_they_left_by(full_run):
+    counted = {origin["ip"]: origin["actions"] for origin in full_run["score"]["free_actions"]["by_origin"]}
 
     assert set(counted) == {full_run["first"], full_run["moved"]} and all(counted.values()), counted
 

@@ -273,7 +273,7 @@ describe("the score", () => {
     await waitFor(() => expect(cellsOf("Taken")[1]).toBe(t("mark.yes")));
   });
 
-  const origin = (ip: string, more: object) => ({ ip, actions: 0, alerts: 0, refused: 0, cases: 0, case_alerts: 0, case_refused: 0, requests: 9, all_alerts: 3, rule_refused: 4, denied: 1, limited: 0, ...more });
+  const origin = (ip: string, more: object) => ({ ip, actions: 0, refused: 0, cases: 0, case_refused: 0, requests: 9, rule_refused: 4, denied: 1, limited: 0, ...more });
 
   it("counts each origin's requests and refusals, says when and how it was lost, and guesses nothing an old record lacks", () => {
     const by_origin = [
