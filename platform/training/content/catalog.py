@@ -120,7 +120,7 @@ def built(wargame_id: str, version: int, document: Mapping[str, Any], name: str 
         limit_floor_burst=limit_burst_floor(floor) if floor else None,
         missions=tuple({"key": step["key"], "name": step["name"], "check": step["check"]}
                        for step in document.get("missions") or ()),
-        target_image=str(document["image"]).strip(), port=int(document.get("port", SITE_PORT)),
+        target_image=str(document.get("image") or "").strip(), port=int(document.get("port", SITE_PORT)),
         ids_rules=str(document.get("ids_rules") or ""), judge_files=judge_files_of(document),
     )
 

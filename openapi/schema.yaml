@@ -3334,6 +3334,9 @@ components:
     CheckNoteEnum:
       enum:
       - raw
+      - bake_step
+      - no_range
+      - pages
       - at_line
       - seconds
       - values
@@ -3348,7 +3351,8 @@ components:
       - owner_mode
       - ssh_exit
       type: string
-      description: "* `` - \n* `raw` - raw\n* `at_line` - at_line\n* `seconds` - seconds\n*
+      description: "* `` - \n* `raw` - raw\n* `bake_step` - bake_step\n* `no_range`
+        - no_range\n* `pages` - pages\n* `at_line` - at_line\n* `seconds` - seconds\n*
         `values` - values\n* `lost_before` - lost_before\n* `answered` - answered\n*
         `alerted` - alerted\n* `taken` - taken\n* `not_taken` - not_taken\n* `not_aimed`
         - not_aimed\n* `check_printed` - check_printed\n* `check_not_printed` - check_not_printed\n*
@@ -3362,6 +3366,7 @@ components:
           type: integer
         allocation:
           type: integer
+          nullable: true
       required:
       - allocation
       - version
@@ -3458,24 +3463,28 @@ components:
       - closed
     CodeEnum:
       enum:
+      - site_baked
       - range_ready
       - ids_rules
       - target_clock
       - judge_file
       - reset_values
       - check_clean
+      - pages_collected
       - benign_answered
       - attack_alerted
       - objective_lost
       - check_interrupted
       type: string
       description: |-
+        * `site_baked` - site_baked
         * `range_ready` - range_ready
         * `ids_rules` - ids_rules
         * `target_clock` - target_clock
         * `judge_file` - judge_file
         * `reset_values` - reset_values
         * `check_clean` - check_clean
+        * `pages_collected` - pages_collected
         * `benign_answered` - benign_answered
         * `attack_alerted` - attack_alerted
         * `objective_lost` - objective_lost
@@ -6427,6 +6436,7 @@ components:
       - not_a_boolean
       - not_a_check
       - not_a_choice
+      - not_a_docker_image
       - not_a_key
       - not_a_list
       - not_a_path

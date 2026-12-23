@@ -20,7 +20,7 @@ class Command(BaseCommand):
         except errors.Conflict as kept:
             held = kept.params
             if "allocations" in held:
-                raise CommandError(f"{wargame} is kept: return its open ranges first: "
+                raise CommandError(f"{wargame} is kept: return its open ranges and let its check end first: "
                                    + "; ".join(held["allocations"])) from kept
             raise CommandError(f"{wargame} is kept: a learner played these rounds: "
                                + "; ".join(held["rounds"])) from kept

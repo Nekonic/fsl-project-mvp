@@ -104,3 +104,12 @@ def test_a_wargame_with_an_open_range_is_kept_and_an_unknown_one_is_named(scratc
         removed("w9")
 
     assert Wargame.objects.filter(pk=scratch).exists()
+
+
+def test_a_wargame_whose_check_runs_is_kept(scratch):
+    WargameVersion.objects.filter(wargame_id=scratch).update(check_result={"state": "running", "allocation": None})
+
+    with pytest.raises(CommandError, match="the check of version 1 is running"):
+        removed(scratch)
+
+    assert Wargame.objects.filter(pk=scratch).exists()

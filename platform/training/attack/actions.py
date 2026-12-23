@@ -815,6 +815,7 @@ class Probed:
     source_ip: str
     started: datetime
     ended: datetime
+    moved: str = ""
 
 
 def start_customers(found: Round, plan: Mapping[str, Any]) -> bool:
@@ -885,4 +886,4 @@ def probed_over(runner, launch, case: Mapping[str, Any], host: str, marker: str,
                                        as_customer=as_customer)
     return Probed(case=case["name"], marker=marker, request=request, status=answer.status,
                   body=answer.body.decode("utf-8", "replace"), output="", source_ip=source_ip, started=started,
-                  ended=ended)
+                  ended=ended, moved=next((value for name, value in answer.headers if name.lower() == "location"), ""))

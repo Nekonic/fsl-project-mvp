@@ -115,6 +115,8 @@ def open_range(wargame_id: str, user) -> tuple[dict[str, Any], bool]:
     version = stored.latest(stored.stored_wargame(wargame_id))
     if version is None:
         raise errors.NotFound(code="not_found", path="wargame")
+    if not declared_version(version).target_image:
+        raise errors.Invalid(code="wargame_not_checked", path="wargame")
     held = open_one(wargame_id)
     if held is not None and still_open(held):
         return state(kept_alive(held)), False

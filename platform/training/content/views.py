@@ -128,8 +128,7 @@ class OneWargame(APIView):
 
     @extend_schema(tags=STAFF, responses={204: None}, operation_id="staff_wargame_delete")
     def delete(self, request, wargame_id: str):
-        wargames.delete(wargame_id)
-        checks.wargame_deleted()
+        checks.deleted(wargame_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

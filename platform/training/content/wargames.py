@@ -19,7 +19,8 @@ from domain.wargames import export_errors
 from training.content import catalog
 from training.models import Allocation, Problem, Round, RoundRecord, Wargame, WargameVersion
 
-UNCHECKED, PASSED, FAILED = "unchecked", "passed", "failed"
+UNCHECKED, RUNNING, PASSED, FAILED = "unchecked", "running", "passed", "failed"
+MADE_BY_THE_CHECK = ("image", "benign_requests")
 CHECK = "check"
 BUILT_FROM_A_VERSION = (CHECK, "try")
 RECHECK_SECONDS = 5.0
@@ -199,16 +200,22 @@ def exported(found: Wargame) -> dict[str, Any]:
     version = latest(found)
     if version is None:
         raise errors.NotFound(code="not_found", path="wargame")
-    return {"wargame": wargame_part(found), "document": version.document}
+    left_out = ("image",) if "docker" in version.document else ()
+    return {"wargame": wargame_part(found),
+            "document": {key: value for key, value in version.document.items() if key not in left_out}}
 
 
 def export(wargame_id: str) -> dict[str, Any]:
     return exported(stored_wargame(wargame_id))
 
 
+def checks_running(wargame_id: str):
+    return WargameVersion.objects.filter(wargame_id=wargame_id, check_result__state=RUNNING)
+
+
 def in_use(found: Wargame) -> bool:
-    return Problem.objects.filter(wargame=found).exists() or Allocation.objects.filter(
-        wargame=found, closed=None).exists()
+    return (Problem.objects.filter(wargame=found).exists() or checks_running(found.pk).exists()
+            or Allocation.objects.filter(wargame=found, closed=None).exists())
 
 
 def ever_used(found: Wargame) -> bool:
@@ -245,6 +252,34 @@ def versioned(found: Wargame, document: Mapping[str, Any], author, state: str = 
         author_name=getattr(author, "username", "") or "", check_state=state, check_result=result)
 
 
+def carried_over(given: Mapping[str, Any], held: Mapping[str, Any] | None) -> dict[str, Any]:
+    if "docker" not in given:
+        return dict(given)
+    kept = {key: value for key, value in given.items() if key != "image"}
+    if held is None:
+        return kept
+    if held.get("docker") != given["docker"]:
+        return {key: value for key, value in kept.items() if key not in MADE_BY_THE_CHECK}
+    return {**{key: held[key] for key in MADE_BY_THE_CHECK if key in held}, **kept}
+
+
+def filled_in(version_id: int, **found: Any) -> WargameVersion:
+    with transaction.atomic():
+        Wargame.objects.filter(versions=version_id).update(revision=F("revision") + 1)
+        version = WargameVersion.objects.select_for_update().get(pk=version_id)
+        version.document = {**version.document, **found}
+        version.save(update_fields=["document"])
+    forget()
+    return version
+
+
+def site_images_kept(wargame_id: str) -> set[str]:
+    found = stored().filter(pk=wargame_id).first()
+    own = [version.document.get("image") for version in (latest(found), latest_passed(found)) if version] if found else []
+    others = WargameVersion.objects.exclude(wargame_id=wargame_id).values_list("document__image", flat=True)
+    return {str(image) for image in (*own, *others) if image}
+
+
 def created(doc: Mapping[str, Any], author, state: str = UNCHECKED, result: Mapping | None = None) -> Wargame:
     for _ in range(3):
         try:
@@ -252,7 +287,7 @@ def created(doc: Mapping[str, Any], author, state: str = UNCHECKED, result: Mapp
                 found = Wargame(pk=next_id())
                 named(found, doc["wargame"])
                 found.save(force_insert=True)
-                versioned(found, doc["document"], author, state, result)
+                versioned(found, carried_over(doc["document"], None), author, state, result)
         except IntegrityError:
             continue
         probes_cleared(found.pk)
@@ -284,19 +319,21 @@ def update(wargame_id: str, doc: object, base_revision: object, author=None) -> 
         named(found, given["wargame"])
         found.save(update_fields=["name", "lead", "about"])
         held = latest(found)
-        if held is None or held.document != given["document"]:
-            versioned(found, given["document"], author)
+        document = checked({**given, "document": carried_over(given["document"], held.document if held else None)})[
+            "document"]
+        if held is None or held.document != document:
+            versioned(found, document, author)
     return found
 
 
-def delete(wargame_id: str) -> None:
+def delete(wargame_id: str) -> bool:
     with transaction.atomic():
         found = stored().select_for_update().filter(pk=wargame_id).first()
         if found is None:
             raise errors.NotFound(code="not_found", path="wargame")
         if in_use(found):
             raise errors.Conflict(code="in_use")
-        used = ever_used(found)
+        used, from_docker = ever_used(found), found.versions.filter(document__has_key="docker").exists()
         if used:
             Wargame.objects.filter(pk=found.pk).update(deleted=timezone.now())
         else:
@@ -304,6 +341,7 @@ def delete(wargame_id: str) -> None:
     if not used:
         probes_cleared(wargame_id)
     forget()
+    return from_docker
 
 
 def held_until_commit(wargame_id: str, path: str, needs_passed: bool = True) -> Wargame:
@@ -331,7 +369,7 @@ def imported(given: Mapping[str, Any], author, into: str | None) -> Wargame:
         named(found, given["wargame"])
         found.revision += 1
         found.save(update_fields=["name", "lead", "about", "revision"])
-        versioned(found, given["document"], author)
+        versioned(found, carried_over(given["document"], None), author)
     return found
 
 

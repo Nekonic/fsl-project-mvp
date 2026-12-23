@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
@@ -17,11 +18,14 @@ from domain.wargames import ids_rule_errors
 from sandbox.crs import before_the_crs_rules, editable, named_rule_engine, refusals, setup_without_its_version
 from training.content import bot_catalog, catalog
 from training.content import wargames as stored_wargames
-from training.models import Problem, RoundSetup
+from training.models import Problem, RoundSetup, WargameVersion
 
 DOCUMENT_KEYS = ("problem", "round", "start_posture")
 PROBLEM_DEFAULTS = {"summary": "", "body": "", "published": False}
 START_POSTURE_KEYS = ("suricata_rules", "waf_files")
+FIRST_PROBLEM_SECONDS = 1800
+
+logger = logging.getLogger(__name__)
 
 
 def read_catalog() -> dict[str, catalog.Wargame]:
@@ -218,6 +222,20 @@ def save_document(doc: Mapping, base_revision: object = None, *, problem_id: int
 def import_document(doc: Mapping, author=None) -> Problem:
     return save_document(unpublished(without_removed_round_keys(without_posture_names(without_kind(doc)))),
                          author=author)
+
+
+def first_problem(version: WargameVersion) -> None:
+    found = version.wargame
+    if "docker" not in version.document or Problem.objects.filter(wargame=found).exists():
+        return
+    try:
+        save_document({"problem": {"wargame": found.pk, "side": "defence", "title": found.name, "summary": found.lead,
+                                   "body": found.about, "published": True},
+                       "round": {"time_limit_s": FIRST_PROBLEM_SECONDS, "bot_steps": sorted(bot_catalog.step_ids()),
+                                 "missions": None},
+                       "start_posture": None}, author=version.author)
+    except Exception:
+        logger.exception("%s passed its first check and its first problem was not published", found.pk)
 
 
 def unpublished(doc: Mapping) -> Mapping:
