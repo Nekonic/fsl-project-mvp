@@ -20,7 +20,6 @@ METHODS = ("get", "post", "put", "patch", "delete")
 ROUND_OPERATIONS = ("round_read", "round_events", "round_topology", "round_score", "allocation_heartbeat")
 HUMAN_ONLY = frozenset({"defence_kibana"})
 STEP_OPERATIONS_VARIABLE = "CR_BOT_OPERATIONS"
-WITHHELD_PARAMETERS = {"round_score": frozenset({"correlation"})}
 
 DESCRIPTIONS = {
     "round_read": "Read the round: phase (created, starting, running, ended), matchup, players, allocation id, start, "
@@ -221,7 +220,6 @@ def build(name: str, schema: dict) -> tuple[Operation, dict]:
         raise SchemaMismatch(f"{name} is not an operation of {SCHEMA.name}")
     method, path, operation = entries[name]
     components = schema["components"]["schemas"]
-    withheld = WITHHELD_PARAMETERS.get(name, frozenset())
     properties, required = {}, []
     path_parameters, query_parameters = [], []
     in_round = False
@@ -229,8 +227,6 @@ def build(name: str, schema: dict) -> tuple[Operation, dict]:
         key, where = parameter["name"], parameter["in"]
         if key == ROUND_PARAMETER:
             in_round = True
-            continue
-        if key in withheld:
             continue
         properties[key] = described(resolved(parameter.get("schema", {}), components), parameter)
         if parameter.get("required"):

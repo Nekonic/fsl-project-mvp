@@ -7,7 +7,6 @@ from training.round import bot_runs, lifecycle
 
 STATES = [("", ""), ("open", "open"), ("joinable", "joinable")]
 SERVER_STATE_CHOICES = [(state, state) for state in lifecycle.SERVER_STATES]
-CORRELATIONS = [("marker", "marker"), ("window", "window")]
 CLAIM_WAIT_MAX_S = 55
 
 
@@ -187,10 +186,6 @@ class RoundShown(StartingAndEnding, serializers.Serializer):
     @extend_schema_field(serializers.BooleanField())
     def get_operated(self, found) -> bool:
         return bool(self.context.get("operated", False))
-
-
-class ScoreQuery(serializers.Serializer):
-    correlation = serializers.ChoiceField(choices=CORRELATIONS, required=False)
 
 
 class LostObjective(serializers.Serializer):

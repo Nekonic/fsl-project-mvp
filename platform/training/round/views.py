@@ -176,17 +176,12 @@ class RoundDetail(MatchView):
 class Score(MatchView):
     permission_classes = [auth.InRound]
 
-    @extend_schema(tags=TAGS, parameters=[serializers.ScoreQuery], responses=serializers.Score,
-                   operation_id="round_score")
+    @extend_schema(tags=TAGS, responses=serializers.Score, operation_id="round_score")
     def get(self, request, round_id: int):
-        asked = given(serializers.ScoreQuery, request.query_params)
-        kept = records.kept_score(request.round) if request.round.phase == service.ENDED and not asked.get(
-            "correlation") else None
-        staff = bool(request.user.is_staff)
+        kept = records.kept_score(request.round) if request.round.phase == service.ENDED else None
         if kept is None:
-            found = service.score_for(request.round, staff, staff or (request.operator and not request.players),
-                                      asked.get("correlation"))
-            kept = service.shown_score(request.round, found)
+            watching = bool(request.user.is_staff) or (request.operator and not request.players)
+            kept = service.shown_score(request.round, service.score_for(request.round, watching))
         return Response(serializers.Score({"pending": service.pending(request.round), **kept}).data)
 
 

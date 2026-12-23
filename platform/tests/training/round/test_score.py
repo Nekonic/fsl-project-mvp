@@ -46,23 +46,20 @@ def looted(browser, found, rows: list[dict]) -> dict:
 
 
 @pytest.mark.parametrize("side", ["attack", "defence"])
-def test_a_player_reads_the_score_once_the_round_is_ending_and_only_staff_pick_its_correlation(
-        browser, allocation, other, make_user, staff, side):
+def test_a_player_reads_the_score_once_the_round_is_ending(browser, allocation, other, make_user, side):
     outsider = make_user("outsider")
     seats = {"attack": other, "defence": make_user("defender")}
     found = lifecycle.start_round(pvp(allocation, seats["attack"], seats["defence"]))
 
-    def asked(user, query: str = ""):
+    def asked(user):
         browser.force_authenticate(user)
-        return browser.get(url(found, f"score/{query}"))
+        return browser.get(url(found, "score/"))
 
     refused(asked(seats[side]), 409, "round_running")
     refused(asked(outsider), 403, "not_a_player")
     assert "lost" in asked(allocation.opened_by).json()["objectives"]
     lifecycle.mark_ending(found)
     assert asked(seats[side]).json()["pending"] is True
-    refused(asked(seats[side], "?correlation=window"), 403, "not_staff", path="correlation")
-    assert asked(staff, "?correlation=window").status_code == 200
 
 
 def test_an_opener_who_plays_reads_the_score_only_after_the_end(browser, allocation, other):

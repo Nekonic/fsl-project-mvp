@@ -88,11 +88,11 @@ def up_to_the_end(found: Round, actions: Sequence[ActionRecord], detections: Seq
 
 
 def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[DetectionRecord],
-          correlation: str | None = None, spends: Sequence[ResponseRecord] = (),
+          spends: Sequence[ResponseRecord] = (),
           worn: Sequence[tuple[str, datetime | None, str]] = ()) -> RoundScore:
     actions, detections = up_to_the_end(found, actions, detections)
     cases = [action.as_case() for action in actions]
-    result = correlate(cases, detections, correlation)
+    result = correlate(cases, detections)
     records = objective_records(found)
     rows = losses(found)
     lost = breaches(records, attempts(cases))

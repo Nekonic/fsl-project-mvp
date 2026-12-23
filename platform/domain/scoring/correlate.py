@@ -3,7 +3,7 @@ from __future__ import annotations
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import timedelta
 
 from domain.types import (
@@ -18,16 +18,11 @@ from domain.types import (
 WINDOW_SLACK = timedelta(seconds=2)
 
 
-def correlate(
-    cases: Sequence[CaseRecord],
-    detections: Sequence[DetectionRecord],
-    strategy: str | None = None,
-) -> CorrelationResult:
-    if strategy is not None:
-        _require_known(strategy, "the forced strategy")
-        cases = [replace(case, correlation=strategy) for case in cases]
+def correlate(cases: Sequence[CaseRecord], detections: Sequence[DetectionRecord]) -> CorrelationResult:
     for case in cases:
-        _require_known(case.correlation, f"case {case.case_id!r}")
+        if case.correlation not in CORRELATION_STRATEGIES:
+            raise ValueError(f"unknown correlation strategy {case.correlation!r} for case {case.case_id!r}; "
+                             f"expected one of {CORRELATION_STRATEGIES}")
 
     matches: list[CaseMatch] = []
     found = DetectionIndex.of(detections, cases)
@@ -122,10 +117,3 @@ def matches_case(case: CaseRecord, detection: DetectionRecord, claimed=lambda de
 
 def _sent_from(case: CaseRecord, detection: DetectionRecord) -> bool:
     return case.source_ip is None or detection.src_ip is None or detection.src_ip == case.source_ip
-
-
-def _require_known(strategy: str, whose: str) -> None:
-    if strategy not in CORRELATION_STRATEGIES:
-        raise ValueError(
-            f"unknown correlation strategy {strategy!r} for {whose}; expected one of {CORRELATION_STRATEGIES}"
-        )

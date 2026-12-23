@@ -991,9 +991,7 @@ def actions(found: Round):
     return attack.actions(found) + customers.benign_records(found)
 
 
-def score(found: Round, correlation: str | None = None) -> referee.RoundScore:
-    if correlation:
-        return score_over(found, actions(found), alert_feed.detections(found), correlation)
+def score(found: Round) -> referee.RoundScore:
     return kept_while_settled(found, "score", lambda: score_over(found, *settled_reads(found)))
 
 
@@ -1058,9 +1056,9 @@ def made_once(key: tuple, make, keep: bool):
         flight.done.set()
 
 
-def score_over(found: Round, acted, seen, correlation: str | None = None) -> referee.RoundScore:
+def score_over(found: Round, acted, seen) -> referee.RoundScore:
     held = origins.rows(found)
-    return referee.score(found, acted, seen, correlation, spends(found),
+    return referee.score(found, acted, seen, spends(found),
                          [(line.ip, line.spent_at, line.spent_by) for line in origins.lines(held)])
 
 
@@ -1078,12 +1076,10 @@ def defence_mistakes(found: Round) -> list[dict]:
              "addresses": one["addresses"], "requests": one["requests"]} for one in defence.mistakes_made(found)]
 
 
-def score_for(found: Round, viewer_staff: bool, operator: bool, correlation: str | None) -> referee.RoundScore:
-    if correlation and not viewer_staff:
-        raise errors.NotAPlayer(code="not_staff", path="correlation")
-    if not operator and not over_for_players(found):
+def score_for(found: Round, watching: bool) -> referee.RoundScore:
+    if not watching and not over_for_players(found):
         raise errors.Conflict(code="round_running")
-    return score(found, correlation)
+    return score(found)
 
 
 def over_for_players(found: Round) -> bool:

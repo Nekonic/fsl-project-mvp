@@ -79,7 +79,6 @@ def test_a_bot_is_offered_what_its_side_may_do_and_nothing_of_the_other_side_or_
     assert set(offered) == (tagged[side] - {"defence_kibana"}) | set(tools.ROUND_OPERATIONS) | {
         "attack": {"shell"}, "defence": {"shell", "ids_shell"}}[side]
     assert not set(offered) & tagged[other]
-    assert "correlation" not in offered["round_score"]["input_schema"]["properties"]
     assert [name for name, spec in offered.items() if not spec["description"] or "$ref" in json.dumps(spec)
             or tools.ROUND_PARAMETER in spec["input_schema"]["properties"]] == []
 

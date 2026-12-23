@@ -1589,17 +1589,6 @@ paths:
     get:
       operationId: round_score
       parameters:
-      - in: query
-        name: correlation
-        schema:
-          enum:
-          - marker
-          - window
-          type: string
-          minLength: 1
-        description: |-
-          * `marker` - marker
-          * `window` - window
       - in: path
         name: round_id
         schema:
