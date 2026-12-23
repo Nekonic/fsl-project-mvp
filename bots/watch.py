@@ -11,8 +11,8 @@ ENDED = "ended"
 RUNNING = "running"
 ATTACK_ENDED = ("The round has ended (end_reason {reason}); no further messages will come. Stop now and make no "
                 "further calls.")
-KEEP_PLAYING = ("The round is still running, so your run is not over. Read round_events after your last next cursor "
-                "and carry on with your next action; the launcher tells you when the round has ended.")
+KEEP_PLAYING = ("The round is still running, so your run is not over. Read round_events after your last next cursor, "
+                "then send your next request to the target; the launcher tells you when the round has ended.")
 TRAFFIC_HEAD = ("Requests and refusals per source address since the last feed. These count every client alike, the "
                 "normal customers, crawlers and the attacker; nothing here says whose an address is, and an address "
                 "is the attacker's only once an attack alert names it as src_ip:")

@@ -1103,7 +1103,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 ### 실행이 끝나는 때
 
 - 공격 Agent도 라운드가 끝날 때까지 세션을 닫지 않음. 실행기가 30초(`watch.DEFAULT_WATCH_S`)마다 `attack_state`를
-  읽어(`watch.EndWatch`), 턴이 끝났는데 라운드가 아직 돌면 계속하라는 메시지(`KEEP_PLAYING`)를 보내고, 단계가
+  읽어(`watch.EndWatch`), 턴이 끝났는데 라운드가 아직 돌면 다음 요청을 보내라는 메시지(`KEEP_PLAYING`)를 보내고, 단계가
   `ended`가 되면 라운드가 끝났으니 멈추라는 마지막 메시지를 보내고, Agent가 답하면 입력을 닫음.
 - 방어 Agent는 라운드가 끝날 때까지 세션을 닫지 않음. 턴이 끝나도 실행은 이어짐.
 - 실행기는 Agent 난이도의 `watch_s`(1~3단계 75, 30, 10초)마다 플레이어 토큰으로 `defence_state`, `defence_alerts`,
