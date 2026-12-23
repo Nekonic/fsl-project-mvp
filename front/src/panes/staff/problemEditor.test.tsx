@@ -279,6 +279,35 @@ describe("a problem's page", () => {
     expect(held()).toBe(false);
   });
 
+  it("says of a save and of a refused delete only the one that came last, whatever their order", async () => {
+    const { root, served, title, save } = await opened(STORED, { "DELETE /api/staff/problems/12/": () => refusal(409, "in_use") });
+    const said = () => [t("staff.saved"), t("error.in_use")].filter((line) => root.textContent!.includes(line));
+    const refusedDelete = async () => {
+      press(root, t("staff.delete"));
+      press(root, t("staff.delete_confirm"));
+      await waitFor(() => expect(said()).toContain(t("error.in_use")));
+    };
+    await refusedDelete();
+    type(title, "New title");
+    expect(said()).toEqual([t("error.in_use")]);
+    await save();
+    expect(said()).toEqual([t("staff.saved")]);
+    await refusedDelete();
+    expect(said()).toEqual([t("error.in_use")]);
+    const stored = served.answers[SAVE]!;
+    let answer = () => {};
+    served.answers[SAVE] = async (...asked) => {
+      await new Promise<void>((resolve) => (answer = resolve));
+      return stored(...asked);
+    };
+    type(title, "Newer title");
+    press(root, t("staff.save"));
+    expect(said()).toEqual([]);
+    await refusedDelete();
+    answer();
+    await waitFor(() => expect(said()).toEqual([t("staff.saved")]));
+  });
+
   it("gives a problem as a file named by its number", async () => {
     const { root } = await opened(STORED, { "GET /api/staff/problems/12/export/": () => json({ problem: { title: "First round" } }) });
     const files = downloads();

@@ -478,6 +478,36 @@ describe("a wargame's page", () => {
     expect(button(root, t("staff.delete")).disabled).toBe(false);
   });
 
+  it("says of a save and of a refused delete only the one that came last, whatever their order", async () => {
+    const { root, served, name, save } = await opened({ "DELETE ": () => refusal(409, "in_use") });
+    vi.stubGlobal("confirm", () => true);
+    const said = () => [t("staff.saved"), t("staff.wargame.in_use")].filter((line) => root.textContent!.includes(line));
+    const refusedDelete = async () => {
+      press(root, t("staff.delete"));
+      press(root, t("staff.delete_confirm"));
+      await waitFor(() => expect(said()).toContain(t("staff.wargame.in_use")));
+    };
+    await refusedDelete();
+    type(name, "New name");
+    expect(said()).toEqual([t("staff.wargame.in_use")]);
+    await save();
+    expect(said()).toEqual([t("staff.saved")]);
+    await refusedDelete();
+    expect(said()).toEqual([t("staff.wargame.in_use")]);
+    const stored = served.answers["PUT "]!;
+    let answer = () => {};
+    served.answers["PUT "] = async (...asked) => {
+      await new Promise<void>((resolve) => (answer = resolve));
+      return stored(...asked);
+    };
+    type(name, "Newer name");
+    press(root, t("staff.save"));
+    expect(said()).toEqual([]);
+    await refusedDelete();
+    answer();
+    await waitFor(() => expect(said()).toEqual([t("staff.saved")]));
+  });
+
   it("gives the wargame as a file named by its number", async () => {
     const { root } = await opened({ "GET export/": () => json({ document: DOCUMENT }) });
     const files = downloads();

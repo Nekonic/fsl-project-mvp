@@ -48,10 +48,9 @@ export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, on
   const [baseline, setBaseline] = useState<string | null>(null);
   const [loadedRevision, setLoadedRevision] = useState<number | null>(null);
   const [errors, setErrors] = useState<ShownError[]>([]);
-  const [done, setDone] = useState(arrivedWith);
+  const [outcome, setOutcome] = useState<StringKey | ApiError | null>(arrivedWith);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<ApiError | undefined>(undefined);
   const [exportError, setExportError] = useState<ApiError | undefined>(undefined);
   const create = useAction("post", "/api/staff/wargames/");
   const update = useAction("put", "/api/staff/wargames/{wargame_id}/");
@@ -85,7 +84,7 @@ export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, on
 
   const change = (patch: Partial<WargameDraft>) => {
     setDraft({ ...draft, ...patch });
-    setDone(null);
+    setOutcome((last) => (last instanceof ApiError ? last : null));
   };
   const changeWargame = (patch: Partial<WargameDraft["wargame"]>) => change({ wargame: { ...draft.wargame, ...patch } });
   const changeDocument = (patch: Partial<WargameDocument>) => change({ document: { ...draft.document, ...patch } });
@@ -94,12 +93,13 @@ export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, on
 
   const runSave = async () => {
     const body = builtWargame(draft);
+    setOutcome(null);
     const said = wargameId && revision !== undefined
       ? await update.run({ params: { wargame_id: wargameId }, body: { ...body, base_revision: revision } })
       : await create.run({ body });
     if (!said) return;
     setErrors([]);
-    setDone("staff.saved");
+    setOutcome("staff.saved");
     const kept = wargameDraftOf(said);
     setDraft(kept);
     setBaseline(JSON.stringify(kept));
@@ -125,12 +125,12 @@ export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, on
     setConfirming(false);
     if (!askToLeave(to.staffWargames())) return;
     setDeleting(true);
-    setDeleteError(undefined);
+    setOutcome(null);
     try {
       await api.delete("/api/staff/wargames/{wargame_id}/", { params: { wargame_id: wargameId } });
       onDeleted();
     } catch (failed) {
-      setDeleteError(failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]));
+      setOutcome(failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]));
     } finally {
       setDeleting(false);
     }
@@ -163,7 +163,7 @@ export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, on
   const onProblems = tab === "problems";
   const saving = create.busy || update.busy;
   const canTry = wargameId !== null;
-  const deleteText = deleteError?.has("in_use") ? t("staff.wargame.in_use") : deleteError ? errorText(deleteError) : undefined;
+  const deleteText = outcome instanceof ApiError ? (outcome.has("in_use") ? t("staff.wargame.in_use") : errorText(outcome)) : undefined;
 
   return (
     <Stack>
@@ -196,7 +196,7 @@ export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, on
             <ErrorList items={pathed} />
           </EditorStrip>
         )}
-        {done && !unsaved && !onProblems && <EditorStrip tone="ok" title={t(done)} />}
+        {typeof outcome === "string" && !unsaved && !onProblems && <EditorStrip tone="ok" title={t(outcome)} />}
 
         <Tabs label={t("col.wargame")} value={tab} items={tabs.map((one) => ({
           id: one, label: tabLabel(one), href: tabHref(one), note: errorsIn(one) ? t("staff.wargame.tab_errors", { count: errorsIn(one) }) : undefined,
