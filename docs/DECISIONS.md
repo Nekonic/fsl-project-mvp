@@ -22025,3 +22025,19 @@ ordered three objectives to be tried with the Agent and improved where needed: "
   tool run's output is read with `attack_tool_output`.
 - **Not done**: a delay the platform enforces. It would hold a human attacker as well, or make the Agent's side of the API
   differ from a human's.
+
+## 2026-12-24 — The harness after the club site and the first problem guide (user-orders #277)
+
+The user's corrections of 2026-12-23 evening, each traced to what caused it.
+
+| Correction | Cause | Change |
+|---|---|---|
+| "왜 CVE가 꼭 있어야 하냐?" | A memory note named an old version's CVE as the only real cause of a weakness, and the guide repeated it as the platform's condition | The note now lists the causes and says a CVE is not needed |
+| "뭐 할게 왜이리 많아 그냥 더 쉽게 해" | An order for something easy was answered with a well-explained procedure of 14 steps | Memory: count the fields and presses of a plan before showing it |
+| "이게 어떻게 동아리 사이트랑 같아", "기능 새로 넣지 말라고" | The copy was judged by itself, never beside the original | Memory: a copy takes everything from its original, and the two are compared at the same width first |
+| "지킬 곳 / 이런게 슬롭이라니까" | The label rule knew "~것" alone | `wording_rules.py`, `reply-check.py` and the `korean-slop` skill refuse "~곳" labels as well |
+
+- **Commit before the last `bin/verify --changed`** (`CLAUDE.md`, Verifying). The run records only a clean tree, so a run
+  before the commit leaves nothing, and the pre-push hook runs the same tests again: 172 to 198 seconds of tests and 5
+  minutes in all on 2026-12-24. Recording the tree of an uncommitted run was not done:
+  `test_a_tree_is_recorded_only_when_it_passed_whole_against_origin_dev` holds that an untracked file records nothing.

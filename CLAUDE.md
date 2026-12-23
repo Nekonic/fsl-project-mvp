@@ -123,7 +123,9 @@ full are "Scoring" and "Defence" at the top of `docs/DECISIONS.md`.
 ## Verifying
 
 Run only what a change needs: `bin/verify --changed` while working and before
-a push (`--live` adds the acceptance modules it reaches). The final check is
+a push (`--live` adds the acceptance modules it reaches). Commit before the
+last run: only a clean tree that passed is remembered, and the pre-push hook
+runs the same 5 minutes again for a tree it does not know. The final check is
 the `release` skill's step 4. `bin/verify --fast`, the full `bin/verify` and
 `bin/acceptance` without `--only` refuse to start unless `CR_FINAL_CHECK=1`,
 set by hand only after a review round found nothing; CI sets it for its own
