@@ -70,7 +70,7 @@ platform's logging, includes another file or is not a regular file is refused to
 version as soon as the WAF's `waf-reload` notice reaches the platform, like a human's reload in the terminal. The
 platform then replays the round's benign requests against that version in the background, for the mistakes, and
 shows nothing of it. A human defender's mistake is a WAF version of theirs whose `deny`
-covers a customer's address, or that can refuse and whose replay refused a benign request; the platform puts that
+covers a customer's address, or whose replay refused a benign request; the platform puts that
 version back to the one before it. An AI defender is never counted and nothing of its is put back.
 
 On the sensor's host, `analyst` can write the rule file the topology names, read the eve log and run the rule

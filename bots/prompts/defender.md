@@ -46,7 +46,7 @@ to `On` and reload. nginx `deny` and `limit_req` refuse in either mode.
 Nothing else about what the files would block refuses a reload: a version that refuses normal customers goes live like any other, and the reload
 does not say so. You learn it as an operator does, from the logs: the customers' refused requests in
 `defence_traffic`, Kibana and the WAF logs. A human defender counts one mistake for each WAF version whose `deny`
-covers a normal customer's address, or that can refuse and whose replay refused a benign request; that version is
+covers a normal customer's address, or whose replay refused a benign request; that version is
 put back to the one before it, and the third mistake loses the round. You are not counted and nothing of yours is
 put back.
 
