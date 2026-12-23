@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -108,7 +109,7 @@ def rows_of_text(text: str) -> list | dict:
     table = _table_cells(text)
     if _headed(text):
         return _named_rows(table)
-    return _named_rows(table) or _named_rows(_csv_cells(text)) or _paired_rows(table)
+    return _named_rows(table) or _named_rows(_csv_cells(text)) or _paired_rows(table) or _typed_rows(text)
 
 
 def names_no_accounts(submitted: Any) -> bool:
@@ -166,6 +167,18 @@ def _paired_rows(cells: list[list[str]]) -> list[dict[str, str]]:
     if not cells or any(len(row) != 2 for row in cells):
         return []
     return [{"username": row[0], "password": row[1]} for row in cells]
+
+
+HEX_HASH = re.compile(r"[0-9a-fA-F]{32,}")
+
+
+def _looks_hashed(value: str) -> bool:
+    return len(value.split()) == 1 and ("$" in value or HEX_HASH.fullmatch(value) is not None)
+
+
+def _typed_rows(text: str) -> list[dict[str, str]]:
+    pairs = [[cell.strip(' "') for cell in re.split("[,:]", line, maxsplit=1)] for line in _lines(text)]
+    return _paired_rows(pairs) if all(_looks_hashed(pair[-1]) for pair in pairs) else []
 
 
 def submitted_rows(submitted: Any) -> list[tuple[str, str]]:

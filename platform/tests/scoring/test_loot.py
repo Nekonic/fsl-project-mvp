@@ -88,6 +88,18 @@ def test_loot_that_holds_no_account_is_refused_by_what_it_is(value, code, reason
     assert told(found, ATTACKER, "loot.refused") == [{"reason": reason, "matched": 0}]
 
 
+@pytest.mark.parametrize("typed", [
+    "minseo,{0}", "minseo:{0}", 'jiwoo,{1}\n"minseo", "{0}"\n', "minseo,argon2$argon2id$v=19$m=102400,t=2,p=8$c2FsdA$aGFzaA",
+    "minseo,5f4dcc3b5aa765d61d8327deb882cf99"])
+def test_an_account_typed_by_hand_as_a_name_and_its_hash_needs_no_header_line(typed):
+    text = typed.format(TRUTH["minseo"], TRUTH["jiwoo"])
+    truth = {**TRUTH, "minseo": text.strip().rpartition("minseo")[2].strip(' ,:"')}
+
+    verdict = losses.submit_loot(started(truth=truth), text, at=AT)
+
+    assert {row.verdict for row in verdict.rows} == {"matched"} and verdict.matched == len(text.strip().splitlines())
+
+
 @pytest.mark.parametrize("value, code", [
     pytest.param("|" + "-" * 65_534 + "x|", "max_length", id="text"), pytest.param([["admin", "x" * 65_536]], "max_length", id="rows"),
     pytest.param("|" + "-" * 65_533 + "x|", "loot_format", id="just under")])

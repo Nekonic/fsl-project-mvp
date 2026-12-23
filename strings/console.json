@@ -109,7 +109,7 @@
   "error.account_in_play": "끝나지 않은 라운드나 반납하지 않은 range가 있어 삭제할 수 없습니다.",
   "error.staff_account": "관리자 계정의 비밀번호는 초기화할 수 없습니다.",
   "error.loot_not_accounts": "아이디와 해시 열이 없는 표입니다. 계정 정보가 담긴 표를 붙여 넣으세요.",
-  "error.loot_format": "아이디와 해시 쌍을 읽지 못했습니다. sqlmap이 찍은 표나 CSV를 붙여 넣으세요.",
+  "error.loot_format": "아이디와 해시 쌍을 읽지 못했습니다. sqlmap이 찍은 표나 아이디,해시 형식의 CSV를 붙여 넣으세요.",
   "error.loot_not_taken": "이 워게임은 탈취한 데이터를 받지 않습니다.",
   "error.allocation_closed": "이미 반납한 range입니다.",
   "error.players_open": "공격 플레이어나 방어 플레이어가 아직 없어 시작할 수 없습니다.",
