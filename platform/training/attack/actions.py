@@ -590,8 +590,8 @@ def sent_request(request: edge_log.OriginRequest, marker: str | None = None) -> 
 
 def origin_record(request: edge_log.OriginRequest) -> ActionRecord:
     return ActionRecord(action_id=request.marker, kind=ACTION_ORIGIN_REQUEST, marker=request.marker,
-                        correlation=CORRELATION_WINDOW, source_ip=request.ip, started_at=request.started,
-                        ended_at=request.at, method=request.method, path=request.path,
+                        correlation=CORRELATION_WINDOW, source_ip=request.ip, started_at=request.sent,
+                        ended_at=request.logged_order, method=request.method, path=request.path,
                         status=request.status or None, logged_at=request.logged, took=request.took)
 
 

@@ -35,10 +35,6 @@ class OriginRequest:
     logged: datetime | None = None
 
     @property
-    def started(self) -> datetime:
-        return self.at - timedelta(seconds=self.took)
-
-    @property
     def logged_order(self) -> datetime:
         return self.logged or self.at
 

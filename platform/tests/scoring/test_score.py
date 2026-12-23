@@ -161,6 +161,18 @@ def test_a_loot_loss_falls_when_its_data_left_as_far_as_the_submission_and_then_
     assert then.attributed_marker == judged[2]
 
 
+def test_a_loss_is_put_down_to_the_request_sent_before_it_and_not_to_a_later_one_of_the_same_second():
+    found = started(ADMIN)
+    ObjectiveLoss.objects.create(round=found, key=ADMIN, name="n", achieved_at=after(-19.6), timed_by="check")
+    logged = [origin_record(OriginRequest(id=name, at=after(int(at // 1)), logged=after(at), took=0.05, ip=rounds.ATTACKER_IP,
+                                          method="GET", host="w1.range.fsl.aps.or.kr", path=f"/?{name}=1", status=200))
+              for name, at in (("taker", -19.6), ("later", -19.02))]
+
+    service.settle(found, logged)
+
+    assert ObjectiveLoss.objects.get().attributed_marker == "log:taker"
+
+
 def test_each_objective_of_one_submission_is_timed_by_the_values_it_needs():
     found = started(ANY, ADMIN)
     answers = [Answer("first", after(-95), frozenset({"jiwoo"})), Answer("second", after(-65), HOLDS_ADMIN)]

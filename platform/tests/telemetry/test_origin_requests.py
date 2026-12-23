@@ -52,7 +52,7 @@ def test_a_round_s_free_actions_are_the_requests_of_its_attacker_s_addresses_tha
         ("copied-marker", "log:copied-marker", CURRENT, "GET", "/search/?q=x")]
     typed = requests[0]
     assert (typed.host, typed.status, typed.at) == ("w1.range.fsl.aps.or.kr", 200, START + timedelta(seconds=10))
-    assert typed.started == typed.at - timedelta(seconds=5.004) and edge_log.from_kept(edge_log.kept(typed)) == typed
+    assert typed.sent == typed.at - timedelta(seconds=5.004) and edge_log.from_kept(edge_log.kept(typed)) == typed
 
 
 def test_a_request_elasticsearch_took_in_after_one_from_past_the_end_is_still_the_round_s():
