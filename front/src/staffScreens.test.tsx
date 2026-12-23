@@ -24,7 +24,7 @@ const account = (username: string, more = {}) => ({ username, email: `${username
 const record = (number: number) => ({ record: number, round_number: number, wargame: "w2", problem: null, problem_title: `Round ${number}`, matchup: "pvp", steps: {}, started: null, ended: SAVED, end_reason: "time_limit", ended_by: "", ended_by_role: "", incomplete: false, attack_player: `red-${number}`, defence_player: `blue-${number}` });
 
 const ANSWERS: Record<string, unknown> = {
-  "/api/me/": { user: "operator", is_staff: true, must_change_password: false, approved: true },
+  "/api/me/": { user: "operator", is_staff: true, must_change_password: false, approved: true, pending_accounts: 1 },
   "/api/staff/wargames/": [LISTED],
   "/api/staff/wargames/w2/": { ...LISTED, document: W2.document },
   "/api/staff/wargames/w2/check/": { ...CHECK, version: 3, check_state: "failed", state: "failed", lines: failing },
@@ -48,10 +48,10 @@ const ANSWERS: Record<string, unknown> = {
   "/api/staff/range/fabric/": { clean: true, present: ["cr-ext", "cr-router", "cr-images"], created: [] },
 };
 
-function open(address: string): void {
+function open(address: string, more: Record<string, () => Response> = {}): void {
   localStorage.setItem(SIGNED_IN_KEY, "1");
   history.replaceState(null, "", address);
-  serve(Object.fromEntries(Object.entries(ANSWERS).map(([path, body]) => [`GET ${path}`, () => json(body)])));
+  serve({ ...Object.fromEntries(Object.entries(ANSWERS).map(([path, body]) => [`GET ${path}`, () => json(body)])), ...more });
   render(<App />);
 }
 
@@ -121,6 +121,17 @@ describe("the staff screens as the user ruled them on 2026-12-06 and 2026-12-19"
       expect(all(".editor-card .editor-text").length).toBeGreaterThan(1);
     }
     expect(findings()).toEqual([]);
+  });
+});
+
+describe("the accounts that wait for approval", () => {
+  it("are counted on any staff screen beside the two menus that lead to them, until none waits", async () => {
+    const menus = () => all(".topnav-links a, .side-menu a").filter((link) => ["/staff", "/staff/users"].includes(link.getAttribute("href")!)).map(said);
+    open("/staff/range", { "POST /api/staff/users/waiting-one/approve/": () => json(account("waiting-one")) });
+    await vi.waitFor(() => expect(menus()).toEqual([`${t("nav.staff")}1`, `${t("nav.staff.users")}1`]));
+    fireEvent.click(all('.side-menu a[href="/staff/users"]')[0]!);
+    fireEvent.click(await screen.findByText(t("users.approve")));
+    await vi.waitFor(() => expect(menus()).toEqual([t("nav.staff"), t("nav.staff.users")]));
   });
 });
 

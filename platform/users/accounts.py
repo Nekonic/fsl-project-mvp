@@ -121,6 +121,10 @@ def refuse_from_outside(request) -> None:
         raise errors.NotAPlayer(code="sign_up_internal_only")
 
 
+def pending() -> int:
+    return get_user_model().objects.filter(is_active=False, disabled_account=None).count()
+
+
 def sign_up_settings() -> dict[str, str]:
     return {"turnstile_site_key": turnstile.site_key()}
 
@@ -128,7 +132,7 @@ def sign_up_settings() -> dict[str, str]:
 def sign_up(request, email: str, username: str, password: str, turnstile_token: str = ""):
     refuse_from_outside(request)
     users = get_user_model().objects
-    if users.filter(is_active=False, disabled_account=None).count() >= PENDING_AT_MOST:
+    if pending() >= PENDING_AT_MOST:
         raise errors.Unavailable(code="sign_ups_closed")
     if blocks.sign_ups_from(request) >= SIGN_UPS_PER_ADDRESS_PER_HOUR:
         raise errors.TooMany(code="sign_ups_throttled", params={"retry_after": blocks.COUNTED_FOR})

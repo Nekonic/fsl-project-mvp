@@ -4257,10 +4257,14 @@ components:
           type: boolean
         must_change_password:
           type: boolean
+        pending_accounts:
+          type: integer
+          nullable: true
       required:
       - approved
       - is_staff
       - must_change_password
+      - pending_accounts
       - user
     MethodEnum:
       enum:

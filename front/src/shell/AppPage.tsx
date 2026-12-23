@@ -26,6 +26,11 @@ export async function signOut(): Promise<void> {
   }
 }
 
+export function WaitingBeside({ label }: { label: string }) {
+  const waiting = useSession().me?.pending_accounts;
+  return <>{label}{waiting ? <span class="nav-count" title={t("users.pending")}>{waiting}</span> : null}</>;
+}
+
 export function AppPage({ title, crumbs, console, bare, children }: AppPageProps) {
   const { me } = useSession();
   const place = usePlace();
@@ -37,7 +42,8 @@ export function AppPage({ title, crumbs, console, bare, children }: AppPageProps
     ? []
     : bare ? [signOutLink] : [
       ...topNav.filter((entry) => !entry.staff || me.is_staff).map((entry) => ({
-        label: t(me.is_staff && entry.staffLabel ? entry.staffLabel : entry.label), href: entry.href, current: place.path.startsWith(entry.href),
+        label: entry.staff ? <WaitingBeside label={t(entry.label)} /> : t(me.is_staff && entry.staffLabel ? entry.staffLabel : entry.label),
+        href: entry.href, current: place.path.startsWith(entry.href),
       })),
       signOutLink,
     ];

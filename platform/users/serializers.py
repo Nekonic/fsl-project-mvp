@@ -32,6 +32,7 @@ class Me(serializers.Serializer):
     is_staff = serializers.BooleanField()
     approved = serializers.BooleanField(source="is_active")
     must_change_password = serializers.BooleanField()
+    pending_accounts = serializers.IntegerField(allow_null=True)
 
 
 class PasswordChange(serializers.Serializer):

@@ -187,7 +187,7 @@ it("opens from the console's 결과 보기 with one read each of the round, its 
   history.replaceState(null, "", `/rounds/${ROUND}/attack`);
   let shown = round({ phase: "running", ended: null, end_reason: "", ends_at: new Date(Date.now() + 600_000).toISOString() });
   const calls = served({
-    "GET /api/me/": () => json({ user: "red-one", is_staff: false, must_change_password: false, approved: true }),
+    "GET /api/me/": () => json({ user: "red-one", is_staff: false, must_change_password: false, approved: true, pending_accounts: null }),
     [`GET /api/rounds/${ROUND}/`]: () => json(shown),
     [`GET /api/rounds/${ROUND}/events/`]: () => json({ events: [], next: 0 }),
     [`GET /api/rounds/${ROUND}/attack/state/`]: () => json({ round: ROUND, matchup: "pvp", phase: "running", objectives: [], origins: [], remaining: { origin: null, left: 3, total: 3, spent: [] }, takes_loot: true }),

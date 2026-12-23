@@ -23,7 +23,8 @@ def sign_up(browser, username, password=STRONG, email=None):
 def test_a_session_is_the_account_that_signed_in_until_it_signs_out(browser, learner, staff):
     signed_in = sign_in(browser, "learner")
 
-    assert signed_in.json() == {"user": "learner", "is_staff": False, "approved": True, "must_change_password": False}
+    assert signed_in.json() == {"user": "learner", "is_staff": False, "approved": True, "must_change_password": False,
+                                "pending_accounts": None}
     assert browser.get("/api/me/").json() == signed_in.json()
     assert browser.post("/api/auth/logout/").status_code == 204
     refused(browser.get("/api/me/"), 401, "not_signed_in")
@@ -44,16 +45,22 @@ def test_a_refused_sign_in_tells_an_account_s_state_only_to_whom_knows_its_passw
     refused(sign_in(browser, username, password), status, code)
 
 
-def test_a_sign_up_waits_for_a_staff_approval_before_it_can_sign_in(browser, inside, staff):
+def test_a_sign_up_waits_counted_for_staff_until_they_approve_it_and_only_then_can_sign_in(browser, inside, staff, make_user):
+    make_user("disabled")
+    accounts.disable("disabled", by=staff)
     signed_up = sign_up(inside, "newcomer", email="first@example.com")
     sign_up(inside, "other")
     desk = APIClient()
     desk.force_authenticate(staff)
 
+    def counted():
+        return desk.get("/api/me/").json()["pending_accounts"]
+
+    assert counted() == 2
     assert (signed_up.status_code, signed_up.json()) == (201, {"user": "newcomer", "approved": False})
     refused(sign_in(browser, "newcomer", STRONG), 403, "account_pending")
     approved = desk.post("/api/staff/users/newcomer/approve/").json()
-    assert (approved["approved"], approved["email"]) == (True, "first@example.com")
+    assert (approved["approved"], approved["email"], counted()) == (True, "first@example.com", 1)
     assert sign_in(browser, "newcomer", STRONG).status_code == 200
     refused(sign_in(browser, "other", STRONG), 403, "account_pending")
 

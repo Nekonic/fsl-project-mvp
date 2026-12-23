@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import type { Schemas } from "../../api/client";
 import { useResource, useRowAction, useSession } from "../../api/hooks";
 import { clock, count, day } from "../../format";
@@ -171,10 +171,15 @@ function BlocksCard() {
 }
 
 export function Users(_props: PageProps) {
+  const session = useSession();
   const users = useResource("/api/staff/users/", {});
   const changed = (account: Account) => users.data && users.setData(users.data.map((one) => (one.username === account.username ? account : one)));
   const removed = (username: string) => users.data && users.setData(users.data.filter((one) => one.username !== username));
   const of = (standing: Standing) => (users.data ?? []).filter((account) => standingOf(account) === standing);
+  const waiting = users.data && of("pending").length;
+  useEffect(() => {
+    if (session.me && waiting !== undefined && waiting !== session.me.pending_accounts) session.signedIn({ ...session.me, pending_accounts: waiting });
+  }, [waiting]);
   const shown = SECTIONS.filter((section) => section.standing === "active" || of(section.standing).length > 0);
   return (
     <StaffPage section="nav.staff.users">

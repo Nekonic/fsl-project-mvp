@@ -33,7 +33,8 @@ class Csrf(APIView):
 
 def shown_me(user) -> dict:
     return serializers.Me({"username": user.username, "is_staff": user.is_staff, "is_active": user.is_active,
-                           "must_change_password": users.must_change_password(user)}).data
+                           "must_change_password": users.must_change_password(user),
+                           "pending_accounts": service.pending() if user.is_staff else None}).data
 
 
 class Login(APIView):

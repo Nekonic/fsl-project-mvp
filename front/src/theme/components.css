@@ -29,6 +29,7 @@ img, svg, iframe, canvas { display: block; vertical-align: middle; }
 .topnav-links { margin-left: auto; display: flex; align-items: center; gap: 16px; flex-shrink: 0; white-space: nowrap; }
 .topnav-links a:hover, .topnav-links button:hover, .topnav-links [aria-current="page"] { color: var(--text-inverse); }
 .topnav-links a[href^="/staff"][aria-current="page"] { font-weight: 700; box-shadow: 0 4px 0 -1px var(--lime); }
+.nav-count { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: var(--lime); color: var(--primary); font-size: var(--text-sm); font-weight: 700; line-height: 16px; vertical-align: 1px; text-align: center; }
 @media (min-width: 640px) { .topnav { padding: 0 24px; gap: 24px; } }
 @media (max-width: 767px) { .topnav-crumbs { display: none; } .topnav-links { overflow-x: auto; min-width: 0; flex-shrink: 1; gap: 12px; } }
 
