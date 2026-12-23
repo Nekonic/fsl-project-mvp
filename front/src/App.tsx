@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { api, ApiError, onSignedOut, type Schemas } from "./api/client";
 import { SessionContext, type Session } from "./api/hooks";
 import { to } from "./links";
+import { Login } from "./pages/Login";
 import { resolve } from "./routes";
-import { navigate, usePlace } from "./router";
+import { navigate, usePlace, wouldAsk } from "./router";
 import { useWargames } from "./wargame";
 
 export const SIGNED_IN_KEY = "cr_signed_in";
@@ -83,17 +84,20 @@ export function App() {
   const access = found?.route.access ?? "member";
   const refused = !session.loading && access !== "public" && (!session.me || (access === "staff" && !session.me.is_staff));
   const mustChange = !session.loading && Boolean(session.me?.must_change_password) && place.path !== to.password();
+  const holdsUnsaved = () => refused && !session.me && wouldAsk(to.login());
+  const held = holdsUnsaved();
   useEffect(() => {
     if (!found) navigate(to.home(), true);
     else if (mustChange) navigate(to.password(), true);
-    else if (refused) navigate(session.me ? to.home() : to.login(location.pathname + location.search + location.hash), true);
+    else if (refused && !holdsUnsaved()) navigate(session.me ? to.home() : to.login(location.pathname + location.search + location.hash), true);
   }, [found, refused, mustChange]);
 
-  if (!found || refused || mustChange || (session.loading && access !== "public")) return null;
+  if (!found || (refused && !held) || mustChange || (session.loading && access !== "public")) return null;
   const Page = found.route.page;
   return (
     <SessionContext.Provider value={session}>
-      <Page params={found.params} />
+      {held && <Login params={{}} />}
+      <div hidden={held} style={{ display: "contents" }}><Page params={found.params} /></div>
     </SessionContext.Provider>
   );
 }

@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
 import { App, SIGNED_IN_KEY } from "./App";
 import { t } from "./strings";
-import { field, type } from "./testing/page";
+import { field, press, type } from "./testing/page";
 import { bodiesOf, json, nothing, refusal, serve, type Answer } from "./testing/serve";
 
 const LEARNER = { user: "learner", is_staff: false, must_change_password: false, approved: true };
@@ -110,6 +110,31 @@ describe("a session", () => {
     const asked = called.length;
     await settle();
     expect(called).toHaveLength(asked);
+  });
+
+  it("that is gone while a page holds unsaved text asks to sign in over that page, and the text is there to save again", async () => {
+    let signedIn = true;
+    const STAFF = { ...LEARNER, user: "admin", is_staff: true };
+    const SAVE = "POST /api/staff/wargames/";
+    const shownTo = served({
+      "GET /api/me/": () => json(STAFF),
+      [SAVE]: () => refusal(signedIn ? 409 : 401, signedIn ? "in_use" : "not_signed_in"),
+      [LOGIN]: () => {
+        signedIn = true;
+        return json(STAFF);
+      },
+    });
+    await open("/staff/wargames/new");
+    fill(t("staff.wargame.name"), "Typed name");
+    signedIn = false;
+    press(document.body, t("staff.save"));
+    await screen.findByLabelText(t("auth.username"));
+    fill(t("auth.username"), "admin");
+    fireEvent.submit(document.querySelector("form")!);
+    await vi.waitFor(() => expect(screen.queryByLabelText(t("auth.username"))).toBeNull());
+    expect(location.pathname).toBe("/staff/wargames/new");
+    press(document.body, t("staff.save"));
+    await vi.waitFor(() => expect(bodiesOf(shownTo, SAVE)).toMatchObject([{ wargame: { name: "Typed name" } }, { wargame: { name: "Typed name" } }]));
   });
 
   it("holds an account with a temporary password on the password form, and lets it go home after the change", async () => {

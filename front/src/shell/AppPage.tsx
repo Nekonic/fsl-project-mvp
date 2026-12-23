@@ -30,7 +30,11 @@ export function AppPage({ title, crumbs, console, bare, children }: AppPageProps
   const { me } = useSession();
   const place = usePlace();
   useEffect(() => {
+    const before = document.title;
     document.title = title ? `${title} - ${t(brandLabel)}` : t(brandLabel);
+    return () => {
+      document.title = before;
+    };
   }, [title]);
   const signOutLink: NavLink = { label: t(signOutLabel), onClick: () => void signOut() };
   const links: NavLink[] = !me
