@@ -1422,7 +1422,10 @@ benign and attack request, and writes the recordings to `CR_PROBES` (`/data/prob
 `compose.yaml`, on the `platformdata` volume), where a round of that version replays them. `bin/cloud up`
 and `--refresh` start the check of the examples they import, and of an example that holds no passed version,
 and wait for it; `up` checks before it fills the pool, which keeps no range of a wargame with no passed
-version. `bin/backup` archives `/data/probes` beside the store and restores it after the store.
+version. `bin/backup` archives `/data/probes` beside the store and restores it after the store. Each check's end
+deletes the wargame's other folders there (`probes_trimmed` in `platform/training/content/wargames.py`): it keeps
+the version just checked, the last two that passed (a check run again on the newest can fail, and learners then get
+the one before it) and every version a round not judged yet names.
 
 ### 3.8 Benign traffic moves to the infra (infra and kali rebake)
 

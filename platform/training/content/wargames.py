@@ -17,7 +17,7 @@ from cr import errors
 from cr.config import SITE_PORTS, WARGAME_ID, in_number_order, numbered, site_name
 from domain.wargames import export_errors
 from training.content import catalog
-from training.models import Allocation, Problem, RoundRecord, Wargame, WargameVersion
+from training.models import Allocation, Problem, Round, RoundRecord, Wargame, WargameVersion
 
 UNCHECKED, PASSED, FAILED = "unchecked", "passed", "failed"
 CHECK = "check"
@@ -28,6 +28,7 @@ _building = threading.Lock()
 
 
 MANIFEST = "manifest.json"
+PASSED_KEPT = 2
 
 
 def probes_of_wargame(wargame_id: str) -> Path:
@@ -40,6 +41,18 @@ def probes_folder(wargame_id: str, number: int) -> Path:
 
 def probes_cleared(wargame_id: str) -> None:
     shutil.rmtree(probes_of_wargame(wargame_id), ignore_errors=True)
+
+
+def probes_trimmed(checked: int) -> None:
+    version = WargameVersion.objects.get(pk=checked)
+    passed = (WargameVersion.objects.filter(wargame=version.wargame_id, check_state=PASSED).order_by("-number")
+              .values_list("number", flat=True)[:PASSED_KEPT])
+    unjudged = (Round.objects.filter(judged_at=None, snapshot__wargame__id=version.wargame_id)
+                .values_list("snapshot__wargame__version", flat=True))
+    kept = {probes_folder(version.wargame_id, int(number or 0)) for number in (version.number, *passed, *unjudged)}
+    for folder in probes_of_wargame(version.wargame_id).glob("*"):
+        if folder not in kept:
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 def recorded_cases(folder: Path) -> dict[str, Any]:

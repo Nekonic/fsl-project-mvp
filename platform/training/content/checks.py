@@ -197,6 +197,7 @@ class Lines:
                 allocations.within_the_slots(counted)
             if passed:
                 allocations.refill_soon()
+            stored.probes_trimmed(self.version_id)
 
 
 def still_running(allocation_id: int) -> bool:

@@ -16,7 +16,7 @@ from tests.shape import refused
 from tests.training.round.conftest import build_failed, keep_ready, slot_build_timers_fired
 from training.content import checks
 from training.content import wargames as stored
-from training.models import Allocation, Wargame, WargameVersion
+from training.models import Allocation, Round, Wargame, WargameVersion
 from training.round import deadlines
 
 CHECK = "/api/staff/wargames/{}/check/"
@@ -126,6 +126,33 @@ def test_a_draft_that_meets_every_criterion_on_a_range_of_its_own_becomes_the_ve
     assert "<p>hello " in (folder / "board-sqli-search.response.json").read_text()
     assert not any(value in one.read_text() for one in folder.glob("*.json") for value in W1_TRUTH.values())
     assert [path.name for path in folder.parent.iterdir()] == ["v2"]
+
+
+@pytest.mark.parametrize("passes, kept", [(True, ["v1", "v5", "v6"]), (False, ["v1", "v4", "v5", "v6"])])
+def test_a_check_leaves_only_the_recordings_an_unjudged_round_or_the_last_two_passed_versions_can_read(
+        as_staff, checking, settings, monkeypatch, passes, kept):
+    held = Allocation.objects.create(wargame_id="w1", purpose="round", slot=9, expires_at=timezone.now() + timedelta(days=1))
+    for version, phase, judged in ((1, "running", None), (2, "ended", timezone.now())):
+        Round.objects.create(allocation=held, matchup="pvp", phase=phase, judged_at=judged,
+                             snapshot={"wargame": {"id": "w1", "version": version}})
+    for number in (2, 3, 4, 5):
+        WargameVersion.objects.filter(pk=drafted().pk).update(check_state="passed")
+    recorded = [settings.CR_PROBES / name for name in (
+        "w1/probes", "w1/v1", "w1/v2", "w1/v3", "w1/v3.old-9", "w1/v4", "w1/v5", "w2/v1")]
+    for folder in recorded:
+        folder.mkdir(parents=True)
+        (folder / "manifest.json").write_text("{}")
+    drafted()
+    if passes:
+        for one in (checking.in_slot(1), checking.in_slot(2)):
+            one.box.answer("cr.status=", OK_PAGE.replace("hello", f"hello {W1_TRUTH['admin']}"))
+    else:
+        clock_off(checking, monkeypatch)
+
+    assert checked(as_staff)["state"] == ("passed" if passes else "failed")
+
+    assert sorted(folder.name for folder in (settings.CR_PROBES / "w1").iterdir()) == kept
+    assert (settings.CR_PROBES / "w2/v1/manifest.json").exists()
 
 
 def answered_on_the_box(asked: str, *answer):
