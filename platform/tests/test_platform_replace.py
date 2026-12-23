@@ -260,9 +260,13 @@ class World:
         return subprocess.CompletedProcess(argv, code, said if text else said.encode(), wrong if text else wrong.encode())
 
     def git(self, argv) -> tuple[int, str]:
-        if argv[1] == "ls-remote":
-            return 0, f"{PUSHED}\trefs/heads/dev\n"
+        if argv[1] == "init":
+            return 0, ""
         match argv[3:]:
+            case ["fetch", *_, "https://github.com/Nekonic/fsl-project-mvp.git", "dev"]:
+                return 0, ""
+            case ["rev-parse", "FETCH_HEAD^{commit}"]:
+                return 0, f"{PUSHED}\n"
             case ["rev-parse", "HEAD"]:
                 return 0, f"{UNPUSHED}\n"
             case ["bundle", "create", bundle, "HEAD"]:
@@ -308,7 +312,7 @@ class World:
             case ["stack", "list", "--tags", "cr-range", *_]:
                 return "\n".join(name for name in self.stacks if name.startswith("cr-slot"))
             case ["stack", "create", "--wait", "-t", _, *parameters, name]:
-                assert "floating_ip_id=fip-1" in parameters
+                assert {"floating_ip_id=fip-1", f"ref={PUSHED}"} <= set(parameters)
                 self.made = name
                 self.events.append(f"{name} made")
                 stood = self.floating

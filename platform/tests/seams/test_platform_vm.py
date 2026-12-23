@@ -73,6 +73,27 @@ def test_the_cloud_s_password_is_in_no_user_data_and_its_file_is_private_and_rea
     assert (entry["required"], entry["format"]) == (False, "raw"), "compose would change a password with $ or a quote"
 
 
+def test_the_first_boot_checks_out_the_commit_it_is_given_though_the_branch_moved_on(boot, tmp_path):
+    def git(*argv):
+        return subprocess.run(["git", "-C", str(tmp_path / "pushed"), "-c", "user.name=player", "-c",
+                               "user.email=player@example.org", *argv],
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    (tmp_path / "pushed").mkdir()
+    git("init", "-q", "-b", "dev")
+    git("commit", "-q", "--allow-empty", "-m", "the commit of the deploy")
+    given = git("rev-parse", "HEAD")
+    git("commit", "-q", "--allow-empty", "-m", "a later push")
+
+    named = {"%repository%": str(tmp_path / "pushed"), "%ref%": given, "/opt/cr": str(tmp_path / "cr")}
+    for command in boot[1]:
+        if command[0] == "git":
+            subprocess.run([named.get(word, word) for word in command], check=True, capture_output=True)
+
+    held = subprocess.run(["git", "-C", str(tmp_path / "cr"), "rev-parse", "HEAD"], capture_output=True, text=True)
+    assert held.stdout.strip() == given
+
+
 def test_every_secret_file_the_first_boot_makes_is_closed_to_the_vm_s_other_accounts(boot, tmp_path):
     host, modes = Host(tmp_path, chown="", install=INSTALL_AS_ANYONE), {}
     for secret in yaml.safe_load((ROOT / "compose.yaml").read_text())["secrets"].values():
