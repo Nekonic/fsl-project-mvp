@@ -2549,7 +2549,8 @@ VM's loopback only (127.0.0.1:9200 and 127.0.0.1:5601), and the range has no
 route to them. Through `/kibana/`, nginx refuses Kibana's API outside a space
 and the default space, sends the management and dev tools pages to Discover,
 and hands every API call inside a space to the platform's `/kibana-gate/`,
-which refuses a space for a user who is not its round's defence player and any call
+which refuses a space for a user who is not its round's defence player (after the
+end, once the range is returned or a newer round starts on it) and any call
 `sandbox/kibana.py`'s `refusal` does not allow (a JSON 403 with a Korean
 message from `strings/server.json`); a path nginx itself refuses is answered
 by the same gate. An operator

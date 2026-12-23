@@ -101,8 +101,11 @@ every Kibana API call in a space (`/kibana/s/<space>/api/` and
 URI; `training/defence/kibana_gate.py`, `sandbox/kibana.py`). The gate
 forwards a call only when:
 
-- the space is that of a round, not ended, in which the user holds the
-  defence seat (staff: any space);
+- the space is that of a round in which the user holds the defence seat, and
+  the round is still open in Kibana: from its creation until its range is
+  returned or a newer round starts on that range, also after its end, since
+  Kibana is where the defender looks up what the round's logs held (staff:
+  any space);
 - the call is on a short list of what Discover asks (capabilities, settings
   read, the space's data view and saved search read, field list, value
   suggestions, `ese` search and its polls and cancels); everything else is
@@ -143,7 +146,9 @@ Before it forwards a defender's search, the gate puts the query inside a
 filter on `@timestamp` from the round's start (before the round starts, the
 allocation's opening or the end of its latest earlier round, whichever is
 later; the traffic view starts at the same time); value suggestions get the same filter and are made
-by the `terms_agg` method. Staff searches are not rewritten.
+by the `terms_agg` method. A staff member's search in the space of a round
+they defend gets the same filter; their search in any other space is not
+rewritten.
 
 Request batching is off in the slot spaces (`bfetch:disable`), so each
 search arrives as its own request and is checked whole. nginx refuses a
@@ -156,7 +161,7 @@ own path from outside. Limits:
 - The slot number is reused: what earlier rounds on slot N left stays in
   `logs-N-*` to the index's retention. A defender's searches and value
   suggestions are held to their round's start, so it does not reach them;
-  staff see it.
+  staff see it in every space but that of a round they defend.
 - Kibana's page shell and bundles carry no data and stay open to any
   signed-in user in any space.
 
