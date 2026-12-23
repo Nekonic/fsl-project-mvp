@@ -606,7 +606,7 @@ sequenceDiagram
   시작한 stack 만들기, 반납된 stack 지우기, 닫던 프로세스가 중간에 멈춘 반납 마저 하기(보류가 끝나는 10분 뒤),
   pool 채우기가 시작한 stack 만들기는 slot마다 거는 타이머(`deadlines.follow_slot`)가 이어서 함: 누른 프로세스가
   죽은 시작은 `START_HOLD`(120초) 뒤, Heat가 stack을 다 세우기 전에는 5초마다(Heat는 알려 주지 않음), 다 세운
-  뒤에는 박스의 `ready`나 `failed` 알림이 올 때만 `WAIT`(30분)까지(플랫폼이 다시 뜰 때 만드는 중이던 slot은 알림을 놓쳤을 수 있으므로 5초마다), 지우는 중에는 3초마다 300초까지, 그 뒤는 다시
+  뒤에는 박스의 `ready`나 `failed` 알림이 올 때만 stack이 선 뒤 `STOOD_WAIT`(12분)까지(플랫폼이 다시 뜰 때 만드는 중이던 slot은 알림을 놓쳤을 수 있으므로 5초마다), 지우는 중에는 3초마다 300초까지, 그 뒤는 다시
   묻는 간격(30초부터 600초까지 늘어남)마다. kali, waf, infra가 모두 `ready`를 보내면 slot을 설정하고,
   알림을 보내지 않는 target에 최대 5초짜리 ssh 명령(`slot_builds.TARGET_HOLD`)을 이어 걸어 ready 파일을 0.2초마다
   모두 최대 30초 봄(`deadlines.TARGET_WAIT_SECONDS`). 명령을 걸기 전마다 slot 파일을 다시 읽고, 그사이 range가

@@ -3068,8 +3068,9 @@ nothing. A
 press whose build fails after its range was left keeps the delete the close
 asked for; it reads `failed` only if nothing else changed the number meanwhile.
 A refill whose
-stack is not created and set up within 30 minutes reads `failed` with the
-reason in `GET /api/staff/range/`; `POST pool/` owes it again.
+stack does not stand within 30 minutes, or is not set up 12 minutes after it
+stands, reads `failed` with the reason in `GET /api/staff/range/`, which keeps
+that reason until a build of the slot ends well; `POST pool/` owes it again.
 
 How long a stack takes to delete and to come back ready, so how long a stack
 is away after a close, is **[unverified]**. The probe stack of 2026-11-18 (three
