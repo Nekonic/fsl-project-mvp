@@ -226,10 +226,10 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 |---|---|---|
 | stack이 `SETUP_FAILED`이거나 `refill.state`가 `failed` | 관리자 화면의 range(`/staff/range`)에서 그 slot에 나온 이유. VM이 남긴 실패 이유이고, stack이 지워져도 그 slot에 range가 다시 준비될 때까지 남음. target은 사이트 포트가 600초 안에 2초 연속 답하지 않으면 그 주소와 포트가 나옴 | 원인을 고친 뒤 같은 화면에서 "채우기" |
 | `GET /api/staff/range/pool/`의 `blocked`에 `no active image ... in Glance` | `compute.images`의 이름과 Glance의 이미지 | 이미지를 굽거나 있는 이름을 `compute.images.<역할>`에 적고 `uv run bin/cloud up` |
-| stack이 `CREATE_FAILED` | `GET /api/staff/range/pool/`의 `failures`(Heat의 `stack_status_reason`) | |
+| stack이 `CREATE_FAILED` | 관리자 화면의 range에서 그 slot에 나온 Heat의 오류. 플랫폼은 실패한 stack을 바로 지움 | 원인을 고친 뒤 같은 화면에서 "채우기" |
 | 플랫폼이 응답하지 않음 | `ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS`로 들어가 `systemctl status cr-platform`, `sudo docker logs cr-platform` | |
 | 플랫폼 VM에 ssh가 안 됨. `bin/cloud`는 `took no ssh`나 `cannot tell whether ... holds the platform's store`를 출력하고 멈춤 | `uv run openstack --os-cloud fsl-range server show cr-platform -c status` | `SHUTOFF`면 `uv run openstack --os-cloud fsl-range server start cr-platform`, `ACTIVE`면 `uv run openstack --os-cloud fsl-range server reboot --hard cr-platform`. VM이 없거나 `ERROR`면 [플랫폼 VM을 잃었을 때](#플랫폼-vm을-잃었을-때) |
-| 플랫폼 VM의 디스크가 거의 참. Elasticsearch는 사용량이 90%를 넘으면 새 로그 인덱스를 만들지 못하고 95%를 넘으면 쓰기를 막음. 그러면 알림이 뜬 공격도 결과에 탐지 X로 나옴 | VM에서 `df -h /`, `sudo docker system df`, `sudo du -sh /var/backups/cr` | VM에서 `sudo docker image prune -a`. 배포할 때마다 쌓인 이전 버전 이미지를 지우고, 지금 도는 이미지는 남김 |
+| 플랫폼 VM의 디스크가 거의 참. Elasticsearch는 사용량이 90%를 넘으면 새 로그 인덱스를 만들지 못하고 95%를 넘으면 쓰기를 막음. 그러면 라운드의 로그가 Kibana에 나오지 않고, 결과의 요청 수가 비거나 적게 나옴 | VM에서 `df -h /`, `sudo docker system df`, `sudo du -sh /var/backups/cr` | VM에서 `sudo docker image prune -a`. 배포할 때마다 쌓인 이전 버전 이미지를 지우고, 지금 도는 이미지는 남김 |
 | Agent와 붙는 라운드가 "상대 Agent 멈춤"으로 끝남 | VM에서 `sudo docker logs cr-bots 2>&1 \| grep -E 'failed [a-z_]+:'` | 줄에 `OAuth token`, `401`, `authenticate`가 있으면 [Agent 토큰](#agent-토큰)을 새로 넣음. 배포 때문에 멈춘 라운드면 새로 시작 |
 | `docker ps`에 `cr-platform`이 없음 | `sudo cloud-init status --long`. VM이 인터넷에 나가지 못하면 이렇게 됨([인터넷 연결](docs/OPENSTACK.md#26-internet-egress)) | `uv run bin/cloud up --replace` |
 | 플랫폼 Heat stack 생성 실패 | `bin/cloud`가 마지막에 출력한 `Heat's events`. 실패한 자원과 이유가 나옴. 실패한 stack은 명령이 지움 | |
