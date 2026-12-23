@@ -42,6 +42,7 @@ export const to = {
   record: (record: number) => `/records/${record}`,
   allocation: (allocation: number, ask: RoundAsk = {}) => `/allocations/${allocation}${askQuery(ask)}`,
   player: (round: number, side: Side) => `/rounds/${round}/${side}`,
+  logs: (round: number) => `/rounds/${round}/defence#kibana`,
   result: (round: number, side?: string) => `/rounds/${round}/result${side ? `?side=${side}` : ""}`,
   staff: () => "/staff",
   staffWargames: () => "/staff/wargames",

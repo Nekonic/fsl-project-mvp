@@ -46,6 +46,7 @@ def test_each_slot_s_space_opens_on_a_saved_search_of_its_own_even_when_the_spac
         assert one["bfetch:disable"] is True, "a batch of searches is one call the gate refuses"
         assert one["doc_table:highlight"] is False, "a rule query failed reading a runtime field's source to highlight"
         assert json.loads(one["timepicker:timeDefaults"]) == {"from": "now-1h", "to": "now"}, "a whole round"
+        assert json.loads(one["timepicker:refreshIntervalDefaults"]) == {"pause": False, "value": 10_000}, "a list that stands still misses the attack"
 
 
 def test_a_view_kibana_refuses_leaves_the_round_without_one_and_raises_nothing():

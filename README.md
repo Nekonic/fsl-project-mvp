@@ -185,7 +185,8 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
    `sudo suricatasc -c reload-rules`로 적용합니다.
 7. 공격 콘솔에는 Kali 터미널과 대상 사이트 창이 있습니다. 내 PC에서 공격하려면 "접속 설정"의 WireGuard 프로필이나
    SSH 설정을 씁니다.
-8. 라운드가 끝나면 결과 화면을 봅니다. 지난 라운드는 "내 기록"에 남습니다.
+8. 라운드가 끝나면 결과 화면을 봅니다. 방어자는 결과 화면의 "로그 보기"로 그 라운드의 Kibana를 다시 엽니다. range를
+   반납하거나 그 range에서 새 라운드를 시작하면 이 버튼이 없어집니다. 지난 라운드는 "내 기록"에 남습니다.
 
 공격 API와 방어 API로 라운드 하나를 처음부터 끝까지 돌리는 순서는 `test/plays.py`와
 [test/README.md](test/README.md)에 있습니다.

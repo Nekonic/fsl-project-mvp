@@ -4,16 +4,18 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from django.db.models import Exists, OuterRef
+
 from cr import config, errors
 from cr.config import configured
 from domain.round_rules import Phase
 from sandbox import declaration
 from sandbox import kibana
-from training.models import Round, Player
+from training.models import Round
 
 DEFENCE = "defence"
 WAF_ROLE = "waf"
-DISCOVER = "{base}/s/{space}/app/discover#/view/{search}"
+DISCOVER = "{base}/s/{space}/app/discover#/view/{search}{refresh}"
 OK, FORBIDDEN, BAD_GATEWAY = 200, 403, 502
 JSON = "application/json"
 
@@ -43,35 +45,43 @@ def prepare_kibana(found: Round, again: bool = True) -> bool:
     return kibana.session_view_ready(index_of(found, cfg), waf_name(cfg), cfg.kibana, again=again)
 
 
+def rounds_open_in_kibana():
+    started_later = Round.objects.filter(allocation=OuterRef("allocation"), pk__gt=OuterRef("pk"),
+                                         started__isnull=False)
+    return (Round.objects.exclude(phase=Phase.ENDED.value, allocation__closed__isnull=False)
+            .exclude(Exists(started_later)))
+
+
+def defended_by(user) -> list[Round]:
+    if getattr(user, "pk", None) is None:
+        return []
+    return list(rounds_open_in_kibana().filter(players__user_id=user.pk, players__side=DEFENCE)
+                .select_related("allocation"))
+
+
 def kibana_space(found: Round) -> dict:
-    if found.phase == Phase.ENDED.value:
-        raise errors.Conflict(code="round_closed")
+    if not rounds_open_in_kibana().filter(pk=found.pk).exists():
+        raise errors.Conflict(code="allocation_closed" if found.allocation.closed else "round_closed")
     cfg = configured()
     if not prepare_kibana(found, again=False):
         raise errors.Unavailable(code="kibana_unavailable")
     space = kibana.session_view_id(index_of(found, cfg))
-    return {"space_url": DISCOVER.format(base=kibana.BASE_PATH, space=space, search=kibana.session_search_id(space))}
+    refresh = kibana.REFRESH_PAUSED if found.phase == Phase.ENDED.value else ""
+    return {"space_url": DISCOVER.format(base=kibana.BASE_PATH, space=space, search=kibana.session_search_id(space),
+                                         refresh=refresh)}
 
 
 def kibana_spaces(user) -> dict[str, str] | None:
     if getattr(user, "is_staff", False):
         return None
-    if getattr(user, "pk", None) is None:
-        return {}
     cfg = configured()
-    held = (Player.objects.filter(user_id=user.pk, side=DEFENCE).exclude(round__phase=Phase.ENDED.value)
-            .select_related("round__allocation"))
-    return {kibana.session_view_id(index): index for player in held if (index := index_of(player.round, cfg))}
+    return {kibana.session_view_id(index): index for found in defended_by(user) if (index := index_of(found, cfg))}
 
 
 def space_since(user, space: str | None) -> str | None:
-    if getattr(user, "is_staff", False) or space is None or getattr(user, "pk", None) is None:
-        return None
     cfg = configured()
-    held = (Player.objects.filter(user_id=user.pk, side=DEFENCE).exclude(round__phase=Phase.ENDED.value)
-            .select_related("round__allocation"))
-    started = [player.round.own_logs_from for player in held
-               if kibana.session_view_id(index_of(player.round, cfg)) == space]
+    started = [found.own_logs_from for found in defended_by(user)
+               if kibana.session_view_id(index_of(found, cfg)) == space]
     return min(started).isoformat() if started else None
 
 

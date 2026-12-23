@@ -5,6 +5,7 @@ import { clockSeconds } from "../format";
 import { useSecondsWhile } from "../elapsed";
 import { errorText, t } from "../strings";
 import { Button, ErrorNotice, FrameEmpty, Input, Pane, PaneHeader, Select, Table, Text, type Column, SiteSplit, SideList, SiteBar, SiteAddress, SiteFrame } from "../ui";
+import { useRoundPhase } from "./phase";
 import type { PaneProps, Side } from "./types";
 
 type SiteRequest = Schemas["SiteRequest"];
@@ -134,6 +135,7 @@ function AddressBar({ host, hosts, address, onHost, onGo, onReload }: AddressBar
 
 export function Site({ round, side }: PaneProps) {
   const { me } = useSession();
+  const { phase, waiting: beforeStart } = useRoundPhase(round);
   const { hosts, error } = useTargetHosts(round, side);
   const [chosenHost, setChosenHost] = useState<string | null>(null);
   const host = chosenHost && hosts.includes(chosenHost) ? chosenHost : hosts[0];
@@ -155,7 +157,8 @@ export function Site({ round, side }: PaneProps) {
     setLoads((was) => was + 1);
   };
 
-  const opening = !error && loadedAt !== loads;
+  const shut = beforeStart ? t("pane.before_start") : phase === "ended" ? t("site.closed") : undefined;
+  const opening = !shut && !error && loadedAt !== loads;
   const openingFor = useSecondsWhile(opening);
   const waiting = opening ? t("site.opening_for", { seconds: openingFor }) : undefined;
   const address = host ? (shownPath ? shownAddress(round, host, shownPath) : readableAddress(`https://${host}${path}`)) : "";
@@ -165,10 +168,10 @@ export function Site({ round, side }: PaneProps) {
     <Pane scroll={false}>
       {host && <AddressBar host={host} hosts={hosts} address={address} onHost={(next) => { setChosenHost(next); go("/"); }} onGo={go} onReload={reload} />}
       <SiteSplit>
-        {host && me
+        {host && me && phase === "running"
           ? <SiteFrame key={`${host}-${loads}`} frameRef={frame} src={`${siteBase(round, host)}${path}`} title={t("pane.site")} onLoad={loaded}
             waiting={waiting} />
-          : <FrameEmpty>{error?.has("round_closed") ? null : error ? errorText(error) : waiting}</FrameEmpty>}
+          : <FrameEmpty>{shut ?? (error ? errorText(error) : waiting)}</FrameEmpty>}
         <RequestList round={round} />
       </SiteSplit>
     </Pane>

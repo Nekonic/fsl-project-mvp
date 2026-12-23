@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { useResource } from "../api/hooks";
 import { forgetElapsed, useElapsedSeconds } from "../elapsed";
 import { errorText, t, type StringKey } from "../strings";
-import { Button, FrameEmpty, Pane } from "../ui";
+import { Button, FrameEmpty, KeptPane, Pane, ToolFrame } from "../ui";
+import { useRoundPhase } from "./phase";
 import type { PaneProps } from "./types";
 
 const TERMINAL_PATH = {
@@ -164,7 +165,7 @@ export function ShellFrame({ src, title }: { src: string; title: string }) {
   }, [src, attempt]);
   return (
     <div class="term-holder">
-      <iframe key={attempt} ref={frame} class="term-frame" src={src} title={title} />
+      <ToolFrame key={attempt} frameRef={frame} class="term-frame" src={src} title={title} />
       {state !== "ready" && (
         <div class="term-connecting" role="status">
           {gaveUp
@@ -177,10 +178,9 @@ export function ShellFrame({ src, title }: { src: string; title: string }) {
 }
 
 function TerminalBody({ round, box, title }: { round: number; box: Box; title: string }) {
-  const shown = useResource("/api/rounds/{round_id}/", { params: { round_id: round } }, { refreshOn: { round, kinds: SHELL_ENDING_EVENTS } });
-  const phase = shown.data?.phase;
+  const { phase, waiting } = useRoundPhase(round);
   const grant = useResource(TERMINAL_PATH[box], phase === "running" ? { params: { round_id: round } } : null, { refreshOn: { round, kinds: SHELL_ENDING_EVENTS } });
-  if (phase === "created" || phase === "starting") return <FrameEmpty dark />;
+  if (waiting) return <FrameEmpty dark>{t("pane.before_start")}</FrameEmpty>;
   if (phase === "ended" && !grant.data) return <FrameEmpty dark>{t("terminal.closed")}</FrameEmpty>;
   if (grant.data?.ws_url) return <ShellFrame src={grant.data.ws_url} title={title} />;
   if (grant.data) return <FrameEmpty dark>{t("terminal.closed")}</FrameEmpty>;
@@ -209,11 +209,13 @@ export function TerminalDefence({ round }: PaneProps) {
   ));
   return (
     <Pane dark scroll={false} title={t(TITLE[box])} actions={actions}>
-      {DEFENCE_BOXES.map((one) => (
-        <div key={one} class="term-holder" hidden={one !== box}>
-          <TerminalBody round={round} box={one} title={t(TITLE[one])} />
-        </div>
-      ))}
+      <div class="term-holder">
+        {DEFENCE_BOXES.map((one) => (
+          <KeptPane key={one} shown={one === box}>
+            <TerminalBody round={round} box={one} title={t(TITLE[one])} />
+          </KeptPane>
+        ))}
+      </div>
     </Pane>
   );
 }

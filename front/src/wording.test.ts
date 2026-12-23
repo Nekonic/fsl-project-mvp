@@ -100,7 +100,7 @@ const BUTTON_KEYS = [
   "lobby.end", "lobby.end_confirm", "lobby.start", "loot.submit", "memo.open", "memo.grow", "memo.shrink", "memo.close",
   "page.attack", "page.defence", "lobby.discard", "lobby.discard_confirm",
   "range.op.fill", "range.op.empty", "range.op.leftovers", "range.op.fabric_build", "range.op.fabric_remove",
-  "home.range_held.go", "records.open", "records.page_previous", "records.page_next", "records.search", "result.next_round", "round.forfeit", "round.forfeit_confirm", "round.see_result",
+  "home.range_held.go", "records.open", "records.page_previous", "records.page_next", "records.search", "result.next_round", "result.see_logs", "round.forfeit", "round.forfeit_confirm", "round.see_result",
   "signup.submit", "signup.to_login", "site.reload",
   "staff.delete", "staff.delete_confirm", "staff.export", "staff.import", "staff.problems.new",
   "staff.remove", "staff.publish", "staff.unpublish", "staff.problem.start_posture_edit", "staff.problem.start_posture_own", "staff.problem.open_check", "users.reset", "users.reset_confirm", "staff.save", "staff.ready.apply",

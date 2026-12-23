@@ -1,6 +1,6 @@
 import copy
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from functools import partial
 
 import pytest
@@ -52,14 +52,19 @@ def sent(monkeypatch):
 
 
 @pytest.fixture
-def waiting(w1_round, defender, learner):
-    ended = w1_round.started + timedelta(minutes=20)
+def ended(w1_round):
+    at = w1_round.started + timedelta(minutes=20)
     Allocation.objects.filter(pk=w1_round.allocation_id).update(opened=w1_round.started - timedelta(minutes=30))
-    Round.objects.filter(pk=w1_round.pk).update(phase="ended", ended=ended)
-    joined = Round.objects.create(allocation=w1_round.allocation, problem=w1_round.problem, matchup=w1_round.matchup,
-                                  snapshot=w1_round.snapshot)
-    rounds.playing(joined, "defence", user=learner)
-    return ended
+    Round.objects.filter(pk=w1_round.pk).update(phase="ended", ended=at)
+    return at
+
+
+@pytest.fixture
+def next_round(w1_round, ended, make_user):
+    made = Round.objects.create(allocation=w1_round.allocation, problem=w1_round.problem, matchup=w1_round.matchup,
+                                snapshot=w1_round.snapshot)
+    rounds.playing(made, "defence", user=make_user("next-defender"))
+    return made
 
 
 def gated(client, uri, body=None):
@@ -93,11 +98,12 @@ def test_a_value_suggestion_is_held_to_the_round_by_an_aggregation_that_keeps_it
         {"field": "url", "query": "/", "method": "terms_agg", "filters": held_to(w1_round.started, alerts)}]
 
 
-def test_a_learner_waiting_for_the_start_sees_no_log_of_the_range_s_earlier_round(as_defender, waiting, sent):
-    gated(as_defender, OWN + SEARCHED, SEARCH)
+def test_a_learner_waiting_for_the_start_sees_no_log_of_the_range_s_earlier_round(browser, next_round, ended, sent):
+    browser.force_authenticate(next_round.players.get().user)
+    gated(browser, OWN + SEARCHED, SEARCH)
 
     [(_, _, body)] = sent
-    assert body["params"]["body"]["query"]["bool"]["filter"] == held_to(waiting)
+    assert body["params"]["body"]["query"]["bool"]["filter"] == held_to(ended)
 
 
 @pytest.mark.parametrize("uri, body, said", [
@@ -139,10 +145,31 @@ def test_staff_search_every_space_from_its_first_log(browser, w1_round, staff, s
     assert sent == [("POST", f"http://kibana:5601{OTHER}{SEARCHED}", asked)]
 
 
-def test_a_defender_reads_no_logs_once_its_round_has_ended(as_defender, w1_round, sent):
-    Round.objects.filter(pk=w1_round.pk).update(phase="ended", ended=w1_round.started)
+def test_a_staff_member_s_own_round_is_searched_from_its_start_as_any_defender_s_is(browser, w1_round, staff, sent):
+    rounds.playing(w1_round, "defence", user=staff)
+    browser.force_authenticate(staff)
+    gated(browser, OWN + SEARCHED, SEARCH)
 
-    assert gated(as_defender, OWN + SEARCHED, SEARCH).status_code == 403 and sent == []
+    [(_, _, body)] = sent
+    assert body["params"]["body"]["query"]["bool"]["filter"] == held_to(w1_round.started)
+
+
+@pytest.mark.parametrize("model, closing, code", [
+    (Round, {"phase": "starting", "started": datetime(2026, 1, 1, tzinfo=timezone.utc)}, "round_closed"),
+    (Allocation, {"closed": datetime(2026, 1, 1, tzinfo=timezone.utc)}, "allocation_closed"),
+])
+def test_a_defender_reads_its_ended_round_until_the_next_one_starts_or_the_range_is_returned(
+        as_defender, w1_round, next_round, sent, monkeypatch, model, closing, code):
+    monkeypatch.setattr(kibana, "session_view_ready", lambda *given, **named: True)
+    gated(as_defender, OWN + SEARCHED, SEARCH)
+
+    [(_, _, body)] = sent
+    assert body["params"]["body"]["query"]["bool"]["filter"] == held_to(w1_round.started)
+    assert as_defender.get(url(w1_round, "kibana/")).status_code == 200
+
+    model.objects.filter(pk={Round: next_round.pk, Allocation: w1_round.allocation_id}[model]).update(**closing)
+    refused(as_defender.get(url(w1_round, "kibana/")), 409, code)
+    assert gated(as_defender, OWN + SEARCHED, SEARCH).status_code == 403 and len(sent) == 1
 
 
 def test_an_attacker_and_a_signed_out_caller_reach_no_logs(browser, w1_round, make_user, sent):
@@ -168,7 +195,7 @@ def test_a_kibana_that_does_not_answer_is_told_as_a_bad_gateway(as_defender, mon
     assert (answer.status_code, answer.json()["message"]) == (502, strings.line("kibana.unanswered"))
 
 
-def test_a_defender_is_handed_its_discover_page_while_the_round_is_open_and_kibana_can_make_it(
+def test_a_defender_is_handed_its_discover_page_once_kibana_can_make_it(
         as_defender, w1_round, monkeypatch):
     monkeypatch.setattr(kibana, "VIEWS", {})
     refused(as_defender.get(url(w1_round, "kibana/")), 503, "kibana_unavailable")
@@ -181,5 +208,9 @@ def test_a_defender_is_handed_its_discover_page_while_the_round_is_open_and_kiba
         "space_url": f"{OWN}app/discover#/view/events-soc-logs-1"}
     assert any(f"{OWN}api/saved_objects/_import" in made for made in asked)
 
-    Round.objects.filter(pk=w1_round.pk).update(phase="ended", ended=w1_round.started)
-    refused(as_defender.get(url(w1_round, "kibana/")), 409, "round_closed")
+
+def test_an_ended_round_s_discover_page_opens_with_its_refresh_paused(as_defender, w1_round, ended, monkeypatch):
+    monkeypatch.setattr(kibana, "session_view_ready", lambda *given, **named: True)
+
+    assert as_defender.get(url(w1_round, "kibana/")).json() == {
+        "space_url": f"{OWN}app/discover#/view/events-soc-logs-1?_g=(refreshInterval:(pause:!t,value:10000))"}

@@ -25,6 +25,10 @@ function viewerSide(asked: string | null, shown: RoundDetail | undefined, userna
   return seated?.side === "attack" || seated?.side === "defence" ? seated.side : undefined;
 }
 
+function defended(shown: RoundDetail | undefined, username: string | undefined): boolean {
+  return Boolean(username && shown?.players.some((player) => player.side === "defence" && player.client === "human" && player.username === username));
+}
+
 export function endReasonOfResult(shown: RoundDetail, round: number): string {
   return endReasonText(shown) || endReasonText({ end_reason: knownEndReason(shown, round, serverNow()) });
 }
@@ -71,7 +75,8 @@ export function Result({ params }: PageProps) {
   const round = Number(params.round);
   const place = usePlace();
   const { round: shown, allocation, allocationAnswered, error, ending } = useResultRound(round);
-  const side = viewerSide(place.search.get("side"), shown, useSession().me?.user);
+  const username = useSession().me?.user;
+  const side = viewerSide(place.search.get("side"), shown, username);
   const ended = shown?.phase === "ended" && !ending;
   const over = ended || ending;
   const waiting = useScoreWaiting(round, side);
@@ -82,6 +87,8 @@ export function Result({ params }: PageProps) {
   const closingFor = useSecondsWhile(close.busy);
   const open = allocation && !allocation.closed ? allocation : undefined;
   const spent = Boolean(open?.objective_fallen);
+  const logsAsked = over && allocationAnswered && !allocation?.closed && defended(shown, username);
+  const logs = useResource("/api/rounds/{round_id}/defence/kibana/", logsAsked ? { params: { round_id: round } } : null);
   const giveBack = async () => {
     if (open && await close.run({ params: { allocation_id: open.allocation } })) navigate(to.home(), true);
   };
@@ -100,6 +107,7 @@ export function Result({ params }: PageProps) {
           lead={over && endReasonOfResult(shown, round) ? [endReasonOfResult(shown, round)] : []}
           actions={<>
             {over && allocationAnswered && nextRound}
+            {logsAsked && logs.data && <Button href={to.logs(round)}>{t("result.see_logs")}</Button>}
             <Button tone="ghost" href={to.home()}>{t("common.to_home")}</Button>
           </>}
         />

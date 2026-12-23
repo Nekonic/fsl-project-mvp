@@ -19,6 +19,8 @@ Object.defineProperty(globalThis, "EventSource", { value: FakeEventSource, writa
 const happyDom = (globalThis as unknown as { happyDOM: { settings: { fetch: { interceptor: unknown } } } }).happyDOM;
 happyDom.settings.fetch.interceptor = { beforeAsyncRequest: async ({ window }: { window: typeof globalThis }) => new window.Response("") };
 
+const nativeFocus = HTMLElement.prototype.focus;
+
 const EXPIRED = "expires=Thu, 01 Jan 1970 00:00:00 GMT";
 
 function forgetCookies(): void {
@@ -34,6 +36,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  HTMLElement.prototype.focus = nativeFocus;
   forgetReads();
   forgetFollowing();
   forgetClientWaits();
