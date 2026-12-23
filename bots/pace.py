@@ -25,10 +25,10 @@ def counted(method: str, operation: str | None) -> bool:
     return method.upper() != "GET" or operation in TERMINAL_GRANTS
 
 
-def pace_wait(now: float, recent: Iterable[float], pace: Pace) -> float | None:
+def pace_wait(now: float, began: float, recent: Iterable[float], pace: Pace) -> float | None:
     inside = sorted(at for at in recent if now - at < pace.window_s)
-    waits = [inside[-1] + pace.min_gap_s - now] if inside else []
+    waits = [(inside[-1] if inside else began) + pace.min_gap_s - now]
     if len(inside) >= pace.per_window:
         waits.append(inside[-pace.per_window] + pace.window_s - now)
-    longest = max(waits, default=0.0)
+    longest = max(waits)
     return longest if longest > 0 else None

@@ -287,7 +287,7 @@ class Transcript:
 
 def pace_note(pace: Mapping) -> str:
     return (f"Your difficulty step allows {pace['per_window']} actions in any {pace['window_s']} seconds, at least "
-            f"{pace['min_gap_s']} seconds apart.")
+            f"{pace['min_gap_s']} seconds apart, the first one that long after the round began.")
 
 
 def watch_note(claimed: Mapping) -> str:

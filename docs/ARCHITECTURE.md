@@ -1091,8 +1091,10 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - 실행마다 라운드 이벤트 스트림을 따라감(`bots/rest.py`의 `stream`과 `messages`). `round.ended`나 `round.judged`가 오면
   바로 확인하고, 단계 간격의 확인은 모델이 턴 사이일 때만(스트림이 끊겨 있으면 늘) 읽음.
 - 자식은 relay 주소와 실행 키만 받음. 플레이어 토큰은 relay만 쥠.
-- relay는 플랫폼에 닿기 전에 거부함. 속도를 넘긴 호출은 `429 pace_limited`, Agent 난이도가 주지 않는 동작이나
-  케이스는 `403 not_at_this_step`임.
+- relay는 속도를 넘긴 호출을 차례가 될 때까지 최대 75초(`HOLD_MAX_S`) 기다렸다가 보냄. 차례가 그보다 멀면
+  `429 pace_limited`, Agent 난이도가 주지 않는 동작이나 케이스면 `403 not_at_this_step`으로 거부함.
+- 첫 행동은 라운드 시작에서 한 간격(`min_gap_s`) 뒤에 나감. 공격 Agent의 간격은 1~3단계 75, 30, 10초로, 5분에 4, 10,
+  30회인 행동이 고르게 나감.
 - 실행기는 플랫폼을 compose 이름 `http://platform:8000`으로 부름. 그래서 플랫폼 stack이
   `DJANGO_ALLOWED_HOSTS`에 `platform`을 넣음.
 - nginx는 세션 쿠키 없이 Bearer 헤더로 온 요청을 그 헤더로 묶음(`api_client`). Agent 플레이어마다 사람 세션처럼

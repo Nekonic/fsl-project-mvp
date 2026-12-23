@@ -121,9 +121,12 @@ fresh player token, the step's model, budget, turn cap, pace and allowance, and,
 starts a relay on `127.0.0.1` and Claude Code behind it. The child gets the relay's address as `CR_PLATFORM_URL` and a
 random run key as `CR_PLAYER_TOKEN`; only the relay holds the player token and swaps it in, so a call that goes
 around the relay reaches the platform with the run key and is refused. The relay forwards everything else unchanged.
-A call past the step's pace is held until its turn when that is at most 60 s away (`HOLD_MAX_S`, under Claude Code's
-120 s command limit) and then sent, so a bot acts at its step's rate without waiting on its own; a call whose turn is
-further off answers `429` with the code `pace_limited` and `params.retry_after_s`. An operation or a declared case the
+A call past the step's pace is held until its turn when that is at most 75 s away (`HOLD_MAX_S`, the widest gap of
+`steps.yaml` and under Claude Code's 120 s command limit) and then sent, so a bot acts at its step's rate without
+waiting on its own; a call whose turn is further off answers `429` with the code `pace_limited` and
+`params.retry_after_s`. The pace is a count per window and a least gap (`min_gap_s`), and the first action waits one gap
+from the round's start. An attack's gap is the window over the count, 75, 30 and 10 s at steps 1 to 3, so its 4, 10 and
+30 actions per 5 minutes come evenly; a defence's gap is 45, 15 and 3 s, so it can edit, check and reload in a row. An operation or a declared case the
 step does not give answers `403` with the code `not_at_this_step`; the relay names the operation from the path decoded
 once, as waitress hands it to Django, so `attack%2Fterminal/` is the terminal grant. Neither refusal reaches the platform. An
 action is every call that is not a `GET`, and the three terminal grants; forfeit and the allocation heartbeat are never held back.

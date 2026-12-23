@@ -16,6 +16,7 @@ import requests
 from bots import calls, cli, launcher, shell, tools, watch
 from bots.relay import Relay
 from scoring import loot
+from training.content import bot_catalog
 from training.round import bot_runs
 
 BOTS = Path(__file__).resolve().parents[2] / "bots"
@@ -293,13 +294,29 @@ def test_the_relay_holds_a_bot_to_its_step_s_pace(platform, relayed):
     for method, path in (("POST", "attack/cases/"), ("GET", "events/"), ("GET", "attack/terminal/"),
                          ("POST", "attack/cases/")):
         assert asked(method, path, {"case": "given"}).status_code == 200
-    assert slept == [40.0, 40.0]
+    assert slept == [40.0, 40.0, 40.0]
 
     late = asked("POST", "attack/cases/", {"case": "given"})
     assert (late.status_code, late.headers["Retry-After"], late.json()["errors"][0]) == (
         429, "221", {"path": "", "code": "pace_limited", "params": {"retry_after_s": 220.0}})
     assert asked("POST", "attack/forfeit/").status_code == 200
-    assert len(platform.seen) == 5 and slept == [40.0, 40.0]
+    assert len(platform.seen) == 5 and slept == [40.0, 40.0, 40.0]
+
+
+@pytest.mark.parametrize("step, sent", [
+    ("1", [75, 150, 225, 300]), ("2", list(range(30, 301, 30))), ("3", list(range(10, 301, 10)))])
+def test_an_attack_agent_that_never_waits_acts_evenly_from_one_gap_into_the_round(step, sent):
+    clock = [0.0]
+    play = bot_catalog.play(step, "attack").shown()
+    relay = Relay("", TOKEN, RUN_KEY, play, clock=lambda: clock[0],
+                  sleep=lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+
+    refused, at = [], []
+    for _ in sent:
+        refused.append(relay.decide("POST", f"/api/rounds/{ROUND}/attack/requests/", b"{}"))
+        at.append(clock[0])
+
+    assert set(refused) == {None} and at == sent
 
 
 def claimed_run(side="attack", **changed):
