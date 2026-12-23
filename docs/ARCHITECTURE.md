@@ -820,7 +820,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   끝나면 버전마다 WAF가 정상 요청을 막았는지 봄(`rules.replay_checked`). 방어 파일의 지시어만 보고 검사할 버전을
   고르지 않음: `proxy_pass`가 없는 `location`은 막는 지시어가 없어도 고객에게 404를 줌. 상태 코드와 상관없이
   사이트에 넘기지 않고 WAF가 스스로 답한 요청이 막은 요청임.
-  `limit_req`와 `limit_conn`이 막은 요청은 세지 않음. 버전마다 한 행(`Mistake`, `at`은 그 버전의 `took_effect`, `kind`는
+  `limit_req`와 `limit_conn`은 replay에서 막지 않으므로(아래 룰 테스트) 실수가 되지 않음. 버전마다 한 행(`Mistake`, `at`은 그 버전의 `took_effect`, `kind`는
   `customer_denied`나 `replay_refused`. 둘 다 걸리면 한 행에 `addresses`와 `cases`를 같이 담고 결과 화면은 같은 번호로
   두 줄을 보임), 세 행까지. 라운드 시작 버전, 플랫폼이 쓴 파일, 파일이 그대로인 reload, IDS 변경, AI 방어자는 세지
   않음. 라운드 스냅샷에 정상 요청(`round.benign_cases`)이 없으면 실수도 세지 않음(`mistakes.counted_for`가 false).
@@ -879,8 +879,10 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   - WAF: cr-waf에 따로 띄운 nginx 마스터(자기 prefix, `127.0.0.1`의 임시 포트, 자기 audit log)가 loopback의
     `probe-upstream.py`를 upstream으로 씀. stub이 응답할 때까지 기다린 뒤, probes의 요청 전부를 순서대로
     `curl` 하나(`--config`, 요청마다 `next`)로 SSH 한 번에 보내고 임시 audit log와 답 기록을 읽은 뒤 내림. 답 기록은 임시
-    nginx가 요청마다 남기는 클라이언트 포트(`$remote_port`), 상태, 사이트의 상태(`$upstream_status`), `$limit_req_status`,
-    `$limit_conn_status`임(`crs.ANSWER_SHAPE`). 요청마다 `Connection: close`로 새 연결을 쓰므로 `curl`이 찍는 자기 포트로
+    nginx가 요청마다 남기는 클라이언트 포트(`$remote_port`), 상태, 사이트의 상태(`$upstream_status`)임(`crs.ANSWER_SHAPE`).
+    임시 nginx는 방어 파일의 `limit_req`와 `limit_conn`을 dry run으로 돌림(`crs.LIMITS_RUN_DRY`, 방어 파일이 적은
+    `limit_req_dry_run`, `limit_conn_dry_run`은 삭제함): 정상 요청을 한 주소에서 잇달아 보내므로 그대로 두면 앞의 몇 건 뒤로는
+    모두 503이 되어, 그 뒤 단계(`auth_basic`, `proxy_pass` 없는 `location`)에서 막는 버전을 찾지 못함. 요청마다 `Connection: close`로 새 연결을 쓰므로 `curl`이 찍는 자기 포트로
     그 요청의 기록을 찾음(`crs.HEARD_SHAPE`). 방어 파일이 `set`이나 `map`으로 `$http_x_request_id`를 바꿀 수 있어
     마커로는 찾지 않음. `User-Agent`를 적지 않은 정상 요청에는 고객의 브라우저 이름을 붙임(`customers.yaml`의 `agents`를
     정상 요청 순서대로 돌아가며 하나씩, `domain.traffic.browser_of`). 라운드 중 60초마다 보내는 정상 요청
@@ -888,7 +890,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
     막은 것으로 셈. 기록에 쓰는 변수를 다시 정의하는 파일은 nginx가 거부하고, `access_log`는 플랫폼이 거부함.
     기록이 없는 요청은 `curl`이 받은 상태가 400 이상이면 WAF가 막은 것으로 봄. 사이트에 묻지 않은 답(`return 404`,
     답 없이 끊는 `return 444`, redirect도 포함)과 사이트가 준 상태를 400 이상으로 바꾼 답이 WAF가 막은 것임
-    (`crs.refused_by_waf`). `limit_req`와 `limit_conn`이 막은 답, 사이트 자체의 400 이상, 응답 없는 사이트 대신 nginx가 준
+    (`crs.refused_by_waf`). 사이트 자체의 400 이상, 응답 없는 사이트 대신 nginx가 준
     502는 막음이 아님. 499는 `curl`이 제한 시간(`crs.PROBE_TIMEOUT`)을 넘겨 스스로 끊은 요청이면 막음이 아니고, WAF가
     `return 499`나 `status:499`로 답한 것이면 막음임.
   - 결과는 `domain.verdicts`가 마커로 알림을 묶어 케이스마다 `alerted`, `refused`(IDS는 `null`), `corroborated`

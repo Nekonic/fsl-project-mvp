@@ -61,12 +61,12 @@ def test_files_the_check_refuses_and_a_live_file_a_terminal_made_so_are_never_lo
 
 
 @pytest.mark.parametrize("answered, heard, status, refused", [
-    ("403|||", "403 0", 403, True), ("403|200||", "403 0", 403, True), ("400|||", "400 0", 400, True),
-    ("403|403||", "403 0", 403, False), ("502|502||", "502 0", 502, False), ("499|||", "499 0", 499, True),
-    ("499|||", "000 52", 499, True), ("499|||", "000 28", 499, False), ("499|-|DELAYED|", "000 28", 499, False),
+    ("403|", "403 0", 403, True), ("403|200", "403 0", 403, True), ("400|", "400 0", 400, True),
+    ("403|403", "403 0", 403, False), ("502|502", "502 0", 502, False), ("499|", "499 0", 499, True),
+    ("499|", "000 52", 499, True), ("499|", "000 28", 499, False), ("499|-", "000 28", 499, False),
     ("cut short", "403 0", 403, True), ("cut short", "200 0", 200, False), ("cut short", "000 7", 0, False)])
 def test_a_probe_is_refused_only_when_the_waf_and_not_the_site_answered_so(answered, heard, status, refused):
-    found = crs.scratch_test(FILES, waf(f"40002|{answered}\n40004|200|200||\n",
+    found = crs.scratch_test(FILES, waf(f"40002|{answered}\n40004|200|200\n",
                                         heard=f"0 40002 {heard}\n1 40004 200 0\n"), WAF, 7, PROBES)
 
     assert [(one["status"], one["refused"]) for one in found.values()] == [(status, refused), (200, False)]

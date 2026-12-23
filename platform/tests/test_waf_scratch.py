@@ -124,30 +124,34 @@ def test_a_rule_test_whose_waf_does_not_start_is_refused_instead_of_marking_ever
 
 
 SITE = """events {}
-http { server { listen 127.0.0.1:@port@; location / { return 200; } location /gone { return 404; } location /out { return 444; } } }
+http { limit_req_zone $server_port zone=late:1m rate=1r/m;
+server { listen 127.0.0.1:@port@; location / { return 200; } location /gone { return 404; } location /out { return 444; }
+location /late { limit_req zone=late burst=1; try_files /none =404; } } }
 """
 DEFENCE = """location /waf/404 { return 404; } location /waf/444 { return 444; } location /waf/503 { return 503; }
 location /waf/302 { return 302 /; } location /waf/200 { return 200 blocked; }
 location /waf/499 { return 499; } location /waf/499/said { return 499 said; }
-location /waits { limit_req zone=two burst=1; proxy_pass http://site; }
+location /waits { limit_req zone=two burst=1; limit_conn all 1; proxy_pass http://site; }
 location /waf/empty { } location /waf/allow { allow all; } location /waf/methods { limit_except GET { allow 127.0.0.1; } }
 client_header_buffer_size 512; large_client_header_buffers 2 512;
 location /slow { limit_req zone=one; limit_req_status 444; proxy_pass http://site; }
 if ($http_x_forwarded_proto != https) { return 301 https://$host$request_uri; }
 location /gone/headed { add_header X-Mine 1; proxy_pass http://site; }
 """
-LIMIT = "".join(f"limit_req_zone $binary_remote_addr zone={zone}:1m rate=1r/m;\n" for zone in ("one", "two"))
+LIMIT = "".join(f"limit_req_zone $binary_remote_addr zone={zone}:1m rate=1r/m;\n" for zone in ("one", "two", "site"))
+LIMIT += "limit_conn_zone $server_name zone=all:1m;\nlimit_req_dry_run off;\nlimit_conn_dry_run on;\n"
+FLOOD = "limit_req zone=site burst=1 nodelay;\n", "limit_req zone=site;\nlimit_req_dry_run \"OFF\";\nlimit_conn all 1;\n"
 MARKER_LOST = 'map $args $http_x_request_id { default ""; }\n', "set $http_x_request_id x;\n"
 LONG = "/?q=" + "%EC%84%9C" * 80
 ANSWERED = {
     "/": (200, False), "/gone": (404, False), "/gone/headed": (404, False), "/out": (502, False), "/slow": (200, False),
-    "/slow/again": (444, False), "/waf/404": (404, True), "/waf/444": (444, True), "/waf/503": (503, True),
+    "/slow/again": (200, False), "/waf/404": (404, True), "/waf/444": (444, True), "/waf/503": (503, True),
     "/waf/302": (302, True), "/waf/200": (200, True), "/waf/empty/": (404, True), "/waf/allow/": (404, True),
     "/waf/methods/": (404, True), LONG: (414, True), "/waf/499": (499, True), "/waf/499/said": (499, True),
-    "/waits": (200, False), "/waits/again": (499, False)}
+    "/waits": (200, False), "/waits/again": (200, False), "/late": (404, False), "/late/again": (499, False)}
 
 
-def test_real_nginx_tells_the_waf_s_own_answers_from_the_site_s_and_a_limit_s_whatever_the_files_set(tmp_path, monkeypatch):
+def test_real_nginx_tells_the_waf_s_own_answers_from_the_site_s_behind_any_limit_and_whatever_the_files_set(tmp_path, monkeypatch):
     monkeypatch.setattr(crs, "PROBE_TIMEOUT", 2)
     template = re.sub(r"(?m)^\s*(?:load_module|modsecurity\S*) .*;$", "", (WAF / "probe.conf").read_text())
     config = replace(LIVE, files=("/cr/sites/http.conf", "/cr/sites/server.conf"), tree="/cr/tree", sites="/cr/sites",
@@ -161,10 +165,10 @@ def test_real_nginx_tells_the_waf_s_own_answers_from_the_site_s_and_a_limit_s_wh
             ran = subprocess.run(["docker", "exec", "-i", box.name, *argv], input=stdin or "", capture_output=True, text=True)
             return Ran(ran.returncode, ran.stdout + ran.stderr)
 
-        for number, (http, server) in enumerate((("", ""), MARKER_LOST), start=1):
+        for number, (http, server) in enumerate((("", ""), MARKER_LOST, ("", FLOOD[0]), ("", FLOOD[1])), start=1):
             found = crs.scratch_test(dict(zip(config.files, (http + LIMIT, server + DEFENCE))), gateway, config, number,
                                      [{"marker": path, "path": path} for path in ANSWERED])
 
             assert {path: (one["status"], one["refused"]) for path, one in found.items()} == ANSWERED
         with pytest.raises(crs.WafRefused, match='duplicate "remote_port" variable'):
-            crs.scratch_test({config.files[1]: "set $remote_port 1;\n"}, gateway, config, 3, [])
+            crs.scratch_test({config.files[1]: "set $remote_port 1;\n"}, gateway, config, 9, [])

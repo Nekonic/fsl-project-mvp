@@ -353,6 +353,7 @@ class Gateway(Recorded):
     workers: int = 1
     probes: list[dict] = field(default_factory=list)
     answers: list[str] = field(default_factory=list)
+    limits_run_dry: bool = False
     snapshot: dict[str, str] | None = None
     snapshot_at: float = 1_800_000_000.0
     stock_setup: str = 'SecAction "id:900990,phase:1,pass,t:none,nolog,setvar:tx.crs_setup_version=4251"\n'
@@ -371,16 +372,17 @@ class Gateway(Recorded):
         blocked = marker in self.blocks and self.blocks_with in "\n".join(self.tried.values())
         if (blocked or any(path in url for path in self.refused_paths)
                 or any(name in agent for name in self.refused_agents)):
-            return "403|||"
-        if marker in self.limited:
-            return "429||REJECTED|"
+            return "403|"
+        if marker in self.limited and not self.limits_run_dry:
+            return "429|"
         recorded = next((probe.get("response") for probe in self.probes if probe.get("marker") == marker), None)
         status = (recorded or {}).get("status") or 200
-        return f"{status}|{status}||"
+        return f"{status}|{status}"
 
     def __call__(self, argv, stdin=None, timeout=60.0) -> Ran:
         one = self.note(argv, stdin, timeout)
         text = one.text
+        self.limits_run_dry |= "limit_req_dry_run on;" in text and "limit_conn_dry_run on;" in text
         if "replay.sh" in text:
             self.answers = [f"{port}|{self.answered(*asked)}"
                             for port, asked in enumerate(replayed_requests(stdin or ""), start=40_000)]
