@@ -410,13 +410,14 @@ allow ran only once the install stopped waiting on the update's exit.
 |---|---|---|
 | platform VM (cloud-init, `cr-platform.service`, `cr-venv`, `cr-geoip.timer`) | mirror.kakao.com; github.com; ghcr.io; docker.elastic.co; geoip.elastic.co; pypi.org and files.pythonhosted.org | `apt` (Docker, git, nodejs, chrony); `git clone` of `platform.repository` and the uv release tarball; `cr-platform`; Elasticsearch, Kibana and Filebeat; `bin/fetch-geoip`; `uv sync` into `/opt/cr/.venv` |
 | a builder baking a role image (`deploy/roles/<role>/install.sh`, §3.6) | mirror.kakao.com (Ubuntu roles), Kali's apt mirror (kali); github.com and nginx.org (waf); Docker Hub (infra) | the role's packages; ModSecurity, its connector, nginx's source and CRS; `jasonish/suricata` |
+| a builder baking a site image from a Docker image name (`deploy/site/bake.sh`, §3.6) | the registry the name points at, Docker Hub when it names none | `docker pull` of the one image |
 | the controller node, where `bin/cloud` runs | the cloud's API; the floating IP; github.com; ghcr.io; pypi.org and files.pythonhosted.org | `bin/cloud`; the `git fetch` that resolves `platform.ref`; the check that the images can be pulled; `uv run`'s sync |
 
 A range stack has no way to the Internet: none of its LANs has a Neutron
 router, and each range VM's control port on `cr-mgmt` (no gateway, DNS
 `0.0.0.0`) is in the group `cr-mgmt`, whose egress reaches only the platform
 and DHCP (§3.5). Everything a range VM runs is in its baked image; only the
-role bakes need egress. `test/test_range_isolation.py` checks that no learner shell
+bakes of role and site images need egress. `test/test_range_isolation.py` checks that no learner shell
 reaches the Internet or the metadata address (§8).
 
 ## 3. Project, user, quotas, flavors, keys, groups, images
@@ -598,7 +599,7 @@ containers measured with `docker stats` the same day:
 | `cr-reach` | fabric | on the platform's `cr-mgmt` port; nothing in except udp 123 (NTP) from members of `cr-mgmt`, and tcp 5140 (the collector) and tcp 5141 (the boxes' notices) from members of `cr-senders` |
 | `cr-mgmt` | fabric | on every range VM's control port; all IPv4 in, only from members of `cr-reach` (the platform's `cr-mgmt` port); out only to members of `cr-reach` and to udp 67 (DHCP) |
 | `cr-senders` | fabric | also on each stack's infra control port, the only sender the collector and the notice port take; no rule in; out only to members of `cr-reach` and to udp 67 |
-| `cr-egress` | fabric | no rule in; the fabric creates it and no port uses it |
+| `cr-egress` | fabric | on the builder VM of a site image, on the platform's own network (§3.6); no rule in, Neutron's allow-all out |
 | `cr-lan-<digest>` | the platform, before it creates a range stack | one per distinct LAN rule set, shared by every stack; `<digest>` is the first 12 hex of the rules' SHA-256. Three for board and corp alike: all IPv4 in (`internet`, `dmz`), all in from 10.30.128.0/24 (`web`), tcp 514 from 172.29.0.0/24 (`mgmt`) (§6) |
 
 Neutron gives a new group an allow-all egress rule for IPv4 and IPv6. For
@@ -699,7 +700,7 @@ longer opens 3080; a stack update removes the rule from a stack made before.
 
 ### 3.6 Images
 
-Glance holds three kinds of image:
+Glance holds these kinds of image:
 
 | Image | How it gets there | One-click |
 |---|---|---|
@@ -707,11 +708,31 @@ Glance holds three kinds of image:
 | the Kali base | Kali's Generic Cloud image (`kali-linux-<ver>-cloud-genericcloud-amd64.tar.xz`), converted and uploaded once **[unverified]** | by hand, once |
 | `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1` (**(this cloud)** since 2026-12-20 `cr-infra-bake17`, since 2026-12-21 `cr-kali-bake19`, since 2026-12-23 `cr-waf-bake22`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot, by `bin/bake` (below) | `bin/bake`, once per bake |
 | each wargame's target image (**(this cloud)** `w1-board-v9`, `w2-club-v3`) | baked by `docs/WARGAME-GUIDE.md` on a builder VM, then a Nova snapshot; its id goes in `image` of the wargame's document (a new version through the staff API) | by hand, once per bake |
+| a site image, `site-w<n>-v<version>-<6 hex>`: the target image of a wargame whose document names a Docker image (`docker`) | baked by the platform itself when the wargame's check is pressed, then a Nova snapshot (below) | the wargame's check (`staff_wargame_check`) |
 
 The platform VM installs or writes every package, tool, key and setting at
 boot from the base image. The range VMs boot from the baked images with no
 egress; only `/etc/slot.env`, the management user and the time source come in
 their user data (§6).
+
+The platform bakes a site image with one builder VM, `cr-build-site-w<n>-v<version>-<6 hex>`, one at a time
+(`sandbox/openstack.py`, `bake`). It boots the infra role image (Docker is in it) with the target's flavor, on the
+network of the platform VM's own port outside the range (`cr-platform`), in the group `cr-egress`, with no key and no
+ssh; its user data is `deploy/site/bake.sh`. The script pulls the image, finds the port that answers HTTP, serves it on
+80, writes `/opt/range/reset`, which puts a new `FLAG{32 hex}` in the site's `/flag.txt`, cleans cloud-init and powers
+the VM off. A step that fails leaves the VM on with `cr-bake-failed <step>` on its console, which the platform reads
+every 5 s; nothing done after 30 minutes ends the bake as well. When Nova finds no place for the builder, the platform
+tries 3 times, 30 s apart. `SHUTOFF` means the script went through: the platform takes the snapshot, waits until Glance
+holds it `active` (the wait ends at once when the listed image is gone, `killed` or `deleted`) and deletes the builder in
+every case. **(this cloud)** Run by hand on 2026-12-24 01:17 with `adamdoupe/wackopicko`: create to `SHUTOFF` 3 min 27 s,
+the snapshot about 2 min 30 s, 3.7 GB.
+
+A builder that a restart of the platform left standing is deleted when the next site image is baked, or by `DELETE
+/leftovers/`, since it carries the `cr_image` property. The platform deletes a wargame's site images from Glance when a
+check of that wargame has ended, or the wargame is deleted, unless its latest version, its latest passed version or
+another wargame names them; it deletes none while a range of that wargame is open. Only names of the form above are
+deleted, so an image made by hand stays. `manage.py remove_scratch_wargame` deletes no image: delete the wargame in the
+staff console first.
 
 `init` looks the base image up by `compute.base_image`. When there is none it
 downloads `noble-server-cloudimg-amd64.img` from
