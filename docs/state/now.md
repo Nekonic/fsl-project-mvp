@@ -64,8 +64,8 @@ kali에 ssh로 들어가는 tcp 2222와 WireGuard의 udp 51820-51919는 공유�
 
 - 플랫폼 VM을 새로 만드는 배포(`--replace`)에서 Agent 토큰, 세션 비밀값, 점프 호스트 키가 옮겨지는지는 실제로 돌려 보지 않음. main에 올리기 전에 함.
 - 미리 켜 둔 range가 없을 때 누른 뒤 준비까지 30초 목표에 못 미침(user-orders #226). 시험한 방법과 측정값은 DECISIONS 2026-12-20과 12-21의 #226 항목에 있음.
-- 학습자 PC에서 kali로 들어오는 길(tcp 2222, udp 51820-51919)이 공개 주소에서 열리지 않음. `fsl.aps.or.kr`은 Cloudflare 프록시라 웹 포트만 지나감. 프록시를 끈 DNS 이름을 정해 `cloud.yaml`의 `platform.jump_host`에 적고, 공유기에서 두 포트를 넘겨야 함(`docs/OPENSTACK.md` 5.7). 이름은 사용자가 정함.
-- 매일 백업은 플랫폼 VM 안에만 남음. README 「매일 백업」의 명령으로 밖에 옮길 PC를 정해야 함. 12-23 06:33 백업 4개 파일은 개발 VM에 옮겨 둠.
+- 동아리 밖 PC에서 kali로 들어오는 길(tcp 2222, udp 51820-51919)이 열리지 않음. 접속 설정에 적히는 `fsl.aps.or.kr`은 Cloudflare 프록시라 웹 포트만 지나감. 다음 배포에서 `platform.jump_host`에 공유기의 공인 IP를 적음. 공유기의 포트 포워딩은 사용자가 하고, 동아리 밖 회선에서 확인해야 함(user-orders #269).
+- 매일 백업은 플랫폼 VM 안에만 남음. DB 파일은 v1.0.0 때 구글 드라이브에 올림(user-orders #268).
 - w2의 부팅 유닛과 점검은 회원가입 응답이 302이기만 하면 가입된 것으로 봄(DECISIONS 2026-12-12 「The corp site installs over http」). user-orders #197에 따라 w2가 동아리 웹사이트로 바뀔 때까지 고치지 않음.
 
 ## main에 올리는 절차
