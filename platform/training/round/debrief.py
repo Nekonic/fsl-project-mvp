@@ -155,16 +155,16 @@ def first_commands(shown: str) -> tuple[str, int]:
 
 def opens_a_burst(ran_at: datetime, ordered: Sequence[ActionRecord]) -> bool:
     for place, request in enumerate(ordered):
-        if request.sent_at < ran_at - COMMAND_CLOCK_SKEW:
+        if request.started_at < ran_at - COMMAND_CLOCK_SKEW:
             continue
-        if request.sent_at > ran_at + COMMAND_CLOCK_SKEW:
+        if request.started_at > ran_at + COMMAND_CLOCK_SKEW:
             return False
-        return place == 0 or request.sent_at - ordered[place - 1].sent_at > COMMAND_QUIET
+        return place == 0 or request.started_at - ordered[place - 1].started_at > COMMAND_QUIET
     return False
 
 
 def sent_by_lines(lines: Sequence[dict], requests: Sequence[ActionRecord]) -> dict[str, int]:
-    ordered = sorted(requests, key=lambda one: one.sent_at)
+    ordered = sorted(requests, key=lambda one: one.started_at)
     sent = sent_in_turn([(index, line) for index, line in enumerate(lines) if line["tool"]], ordered)
     left = [one for one in ordered if one.marker not in sent]
     openers = [(index, line) for index, line in enumerate(lines) if not line["tool"] and opens_a_burst(line["at"], left)]
@@ -178,19 +178,19 @@ def sent_in_turn(reaching: Sequence[tuple[int, dict]], ordered: Sequence[ActionR
         until = reaching[place + 1][1]["at"] - COMMAND_CLOCK_SKEW if place + 1 < len(reaching) else None
         last: datetime | None = None
         for request in ordered:
-            if request.marker in sent or request.sent_at < ran_at - COMMAND_CLOCK_SKEW:
+            if request.marker in sent or request.started_at < ran_at - COMMAND_CLOCK_SKEW:
                 continue
             quiet_after = (max(last, ran_until) + COMMAND_QUIET if last is not None
                            else max(ran_at + COMMAND_STARTUP, ran_until + COMMAND_QUIET))
-            if (until is not None and request.sent_at >= until) or request.sent_at > quiet_after:
+            if (until is not None and request.started_at >= until) or request.started_at > quiet_after:
                 break
             sent[request.marker] = index
-            last = request.sent_at
+            last = request.started_at
     return sent
 
 
 def request_detail(request: ActionRecord) -> dict:
-    return action_detail(request.sent_at, {"method": request.method, "path": request.path,
+    return action_detail(request.started_at, {"method": request.method, "path": request.path,
                                               "status": request.status})
 
 
@@ -238,7 +238,7 @@ def case_requests(action: Action, marked: Mapping[str, Sequence[edge_log.OriginR
 def command_rows(lines: Sequence[dict], requests: Sequence[ActionRecord], sent: Mapping[str, int],
                  matches: Mapping[str, Sequence[DetectionRecord]]) -> list[dict]:
     by_line: dict[int, list[ActionRecord]] = defaultdict(list)
-    for request in sorted(requests, key=lambda one: one.logged_order):
+    for request in sorted(requests, key=lambda one: one.ended_at):
         if request.marker in sent:
             by_line[sent[request.marker]].append(request)
     rows = []
