@@ -22058,3 +22058,14 @@ The user asked for an audit of the prompt files a session loads, read the findin
   uncited; its source, METR, is in the entry on the two review gates.
 - **Removed**: the `superpowers` plugin from the user's account ("superpowers 스킬 없으면 제거하고"). It was installed and
   disabled; the patterns this repo took from it are in its own skills.
+
+## 2026-12-24 — The defence Agent reads what was refused before it names an attacker (user-orders #273)
+
+On the club's site a normal customer's gallery comment quotes `<script>`, so with `SecRuleEngine On` CRS refuses it. In
+rounds 2108 and 2117 the step 2 defence Agent called that customer an attacker and left the comment refused to the end.
+`bots/prompts/defender.md` now says that a CRS alert names what matched and not who sent it, and that the body of the
+request in the WAF's audit log is read before an address is placed. In round 2118 the Agent read the sentence, wrote an
+exclusion for that one field of that one action, and corrected it when the first one did not match.
+
+- **Not done**: a mark on an alert that says the sender is a customer. A human defender has to find that out as well, and
+  both sides read the same API.
