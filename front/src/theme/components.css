@@ -312,6 +312,7 @@ a.error-path { text-decoration: underline; }
 .pane-section-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .pane-section-head h2 { font-weight: 700; color: var(--text); font-size: var(--text-lg); }
 .pane-section-head .pane-actions { margin-left: auto; }
+.pane-dark { padding-bottom: var(--memo-room); background: var(--terminal); }
 .pane-dark .pane-bar { background: var(--terminal-bar); border-bottom-color: var(--terminal-line); color: var(--terminal-text); }
 .pane-dark .pane-title { color: var(--text-inverse); font-family: var(--font-mono); font-weight: 600; }
 .pane-dark .pane-meta { color: var(--text-inverse); font-family: var(--font-mono); }
@@ -354,7 +355,7 @@ td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; al
 .editor-text { flex: 1 1 auto; min-width: 0; border: 0; outline: none; resize: none; padding: 8px 10px; font-family: var(--font-mono); font-size: var(--text-code); line-height: 20px; color: var(--text); background: transparent; white-space: pre; overflow-x: auto; overflow-y: hidden; }
 
 .site-split { flex: 1 1 0%; min-height: 0; display: flex; }
-.site-frame-box { flex: 1 1 0%; min-width: 0; min-height: 0; position: relative; display: flex; }
+.site-frame-box { flex: 1 1 0%; min-width: 0; min-height: 0; margin-bottom: var(--memo-room); position: relative; display: flex; }
 .site-frame { flex: 1 1 0%; min-width: 0; border: 0; background: var(--panel); }
 .site-frame-wait { position: absolute; inset: 0; }
 .side-list { flex: none; width: 360px; min-height: 0; display: flex; flex-direction: column; overflow: auto; border-left: 1px solid var(--border); background: var(--panel); }
