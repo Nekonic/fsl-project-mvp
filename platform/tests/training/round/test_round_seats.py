@@ -198,7 +198,11 @@ def test_a_tunnel_belongs_to_one_running_round_whose_target_alone_it_lists(cloud
         found = VpnProfile.objects.get(pk=profile.pk)
         return found.attached_round, found.attached_slot
 
-    lifecycle.start_round(first)
+    heard = []
+    with monkeypatch.context() as listening:
+        listening.setattr(lifecycle.deadlines, "rounds_changed", lambda _: heard.append(held(attacker)[0]))
+        lifecycle.start_round(first)
+    assert heard == [None, first.pk], "the page reads the tunnel on the word that the round started"
     starting = rounds.opened(rounds.problem(), phase="starting")
     with pytest.raises(errors.Conflict) as raised:
         lifecycle.start_round(lifecycle.round_of(second.pk))

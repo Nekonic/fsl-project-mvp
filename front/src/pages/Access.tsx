@@ -1,4 +1,4 @@
-import { useEffect } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import type { Schemas } from "../api/client";
 import { useAction, useResource, useSession } from "../api/hooks";
 import { watchRounds } from "../api/watch";
@@ -57,14 +57,21 @@ function attackRound(lines: RoundLine[] | undefined, user: string | undefined): 
   return playing ? playing.round : null;
 }
 
-function Profile() {
+function useProfileRead() {
+  return useResource("/api/vpn/profile/", {});
+}
+
+function Profile({ shown, rounds }: { shown: ReturnType<typeof useProfileRead>; rounds: RoundLine[] | undefined }) {
   const session = useSession();
-  const shown = useResource("/api/vpn/profile/", {});
   const issue = useAction("post", "/api/vpn/profile/");
   const revoke = useAction("delete", "/api/vpn/profile/");
-  const missing = !shown.loading && !shown.error && !shown.data;
+  const answered = useRef(false);
+  if (!shown.loading) answered.current = true;
+  const missing = answered.current && !shown.error && !shown.data;
   const issued = issue.data;
   const held = issued ?? shown.data;
+  const over = rounds?.some((line) => line.round === shown.data?.attached_round && line.phase === "ended");
+  const attached = over ? undefined : shown.data;
 
   const reissue = async () => {
     if (await issue.run()) shown.reload();
@@ -91,7 +98,7 @@ function Profile() {
         {issue.error && <ErrorNotice error={issue.error} />}
         {revoke.error && <ErrorNotice error={revoke.error} />}
         {shown.error && <ErrorNotice error={shown.error} />}
-        {shown.loading && !held && <Loading>{t("common.loading")}</Loading>}
+        {!answered.current && !held && <Loading>{t("common.loading")}</Loading>}
         {issued && <>
           <Notice tone="warn">{t("access.vpn.once")}</Notice>
           <Row>
@@ -101,16 +108,16 @@ function Profile() {
           </Row>
           <Code wrap>{issued.profile}</Code>
         </>}
-        {held && (!issued || held.attached_round) && <KeyValue items={[
+        {held && (!issued || attached?.attached_round) && <KeyValue items={[
           ...(issued ? [] : [
             [t("access.vpn.address"), <Text mono>{held.address}</Text>] as [string, preact.ComponentChild],
             [t("access.vpn.endpoint"), <Text mono>{held.endpoint}</Text>] as [string, preact.ComponentChild],
           ]),
-          ...(held.attached_round ? [[t("access.vpn.attached"), t("round.name", { round: held.attached_round })] as [string, string]] : []),
+          ...(attached?.attached_round ? [[t("access.vpn.attached"), t("round.name", { round: attached.attached_round })] as [string, string]] : []),
         ]} />}
-        {held && held.targets.length > 0 && <>
+        {attached && attached.targets.length > 0 && <>
           <Text>{t("access.vpn.targets")}</Text>
-          <KeyValue items={held.targets.map((target) => [wargameName(target.wargame), <Text mono>{target.url}</Text>])} />
+          <KeyValue items={attached.targets.map((target) => [wargameName(target.wargame), <Text mono>{target.url}</Text>])} />
         </>}
       </Stack>
     </Card>
@@ -150,14 +157,18 @@ function SshLater() {
 export function Access(_props: PageProps) {
   const session = useSession();
   const mine = useResource("/api/rounds/", { query: { mine: true } });
-  useEffect(() => watchRounds(mine.reload), [mine.reload]);
+  const profile = useProfileRead();
+  useEffect(() => watchRounds(() => {
+    mine.reload();
+    profile.reload();
+  }), [mine.reload, profile.reload]);
   const round = attackRound(mine.data, session.me?.user);
   const playingNone = mine.data?.every((line) => line.phase !== "running");
   return (
     <AppPage title={t("nav.access")} crumbs={[{ label: t("nav.access") }]}>
       <PageBody>
         <Stack>
-          <Profile />
+          <Profile shown={profile} rounds={mine.data} />
           {round ? <SshSnippet round={round} /> : playingNone && <SshLater />}
         </Stack>
       </PageBody>

@@ -626,8 +626,9 @@ sequenceDiagram
   동안과 반납 응답이 늦었을 때만, 관리자 range 화면은 열려 있는 동안, 워게임 편집기는 작성용 range가 열려 있거나
   점검이 도는 동안 스트림을 열고, `state`가 올 때마다 자기 자원을 REST로 다시 읽음. 할당이 닫히고 그 점검도 끝나면
   `settled`를 보내고 끊음. 메인 화면과 접속 설정은 열려 있는 동안 계정의 라운드 스트림(`/api/rounds/stream/`)을 열고,
-  `state`가 올 때마다 라운드 목록을 다시 읽음. 라운드를 만들고, 참여하고, 시작하고, 끝내고, 지우는 코드가 그 라운드에
-  앉은 계정과 range를 연 계정을 깨우고, 빈 자리가 있거나 방금 찼으면 모두를 깨움(`lifecycle.followers_of`,
+  `state`가 올 때마다 라운드 목록을 다시 읽음. 접속 설정은 VPN 프로필도 함께 다시 읽음. 플랫폼은 kali에 터널을 붙인 뒤에
+  시작을 알리고 터널을 떼기 전에 끝을 알리므로, 접속 설정은 목록에서 끝난 라운드의 번호와 사이트 주소를 VPN 카드에서 뺌.
+  라운드를 만들고, 참여하고, 시작하고, 끝내고, 지우는 코드가 그 라운드에 앉은 계정과 range를 연 계정을 깨우고, 빈 자리가 있거나 방금 찼으면 모두를 깨움(`lifecycle.followers_of`,
   `deadlines.rounds_changed`). 열린 스트림은 읽는 쪽이 끊었는지만 1초마다 봄(`stream.LOOK_SECONDS`). waitress가 요청에
   넣어 둔 `waitress.client_disconnected`를 부르고 DB는 읽지 않음. 라운드가 끝나면 플랫폼이 터미널 권한을 거둔 뒤 그
   라운드의 웹 터미널 tmux 서버(`-L <쪽>-<라운드>`)를 닫음(`sandbox/terminals.py`, `lifecycle.close_terminals`). 열린
