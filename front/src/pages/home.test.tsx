@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, within } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
+import { ROUNDS_STREAM_PATH } from "../api/watch";
 import { t, tFor } from "../strings";
+import { sayOn } from "../testing/fakeEventSource";
 import { human } from "../testing/round";
 import { json, nothing, refusal, serve, type Answer } from "../testing/serve";
 import { SignedIn } from "../testing/signedIn";
@@ -135,6 +137,21 @@ describe("the player's own ranges and rounds", () => {
     const row = (await screen.findByText(t("round.name", { round: 9 }))).closest<HTMLElement>(".list-row")!;
     expect(row.querySelector(".list-row-main")?.textContent).toContain(tFor("matchup", "pvp"));
     expect([...row.querySelectorAll(".list-row-side a")].map((link) => link.getAttribute("href"))).toEqual(["/rounds/9/defence"]);
+  });
+});
+
+describe("a home page left open", () => {
+  it("shows the round and the open seat that came meanwhile, each time the platform says the rounds changed", async () => {
+    const lists: Record<string, object[]> = { "?mine=true": [], "?state=joinable": [] };
+    const { called } = openHome(Object.fromEntries(Object.keys(lists).map((query) => [`GET /api/rounds/${query}`, () => json(lists[query])])));
+    await vi.waitFor(() => expect(called).toContain("GET /api/allocations/"));
+    expect(screen.queryByText(t("home.my_players"))).toBeNull();
+    lists["?state=joinable"] = [round(14, { phase: "created", players: [human("attack", "rival"), human("defence", null)] })];
+    sayOn(ROUNDS_STREAM_PATH, { settled: false });
+    expect(await screen.findByText(t("home.join_side", { side: t("side.defence"), ro: "로" }))).toBeTruthy();
+    lists["?mine=true"] = [round(15, { players: [human("attack", "rival"), human("defence", "learner-one")] })];
+    sayOn(ROUNDS_STREAM_PATH, { settled: false });
+    expect(await screen.findByText(t("page.defence"))).toBeTruthy();
   });
 });
 

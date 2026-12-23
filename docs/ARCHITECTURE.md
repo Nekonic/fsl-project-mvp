@@ -174,7 +174,7 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 
 | 관리자 API | 용도 |
 |---|---|
-| `GET\|POST /api/staff/problems/`, `GET\|PUT\|DELETE /api/staff/problems/<id>/` | 문제, 라운드 설정, 시작 posture(`start_posture`: `suricata_rules`, `waf_files`)를 한 문서로 저장. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`이고, 문제의 `revision` 하나가 세 부분을 모두 지킴. IDS 룰은 워게임의 룰과 같은 형식 검사(`ids_rule_errors`)를, WAF 파일은 `crs.refusals`를 거치고 거절되면 `line`을 답함. IDS 룰의 `line`은 잘못된 룰이 시작하는 줄 |
+| `GET\|POST /api/staff/problems/`, `GET\|PUT\|DELETE /api/staff/problems/<id>/` | 문제, 라운드 설정, 시작 posture(`start_posture`: `suricata_rules`, `waf_files`)를 한 문서로 저장. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`이고, 문제의 `revision` 하나가 세 부분을 모두 지킴. `DELETE`는 이 문제의 라운드가 끝나지 않았으면 `409 in_use`이고, 끝난 라운드와 기록은 문제 없이 남음. IDS 룰은 워게임의 룰과 같은 형식 검사(`ids_rule_errors`)를, WAF 파일은 `crs.refusals`를 거치고 거절되면 `line`을 답함. IDS 룰의 `line`은 잘못된 룰이 시작하는 줄 |
 | `GET /api/staff/problems/<id>/export/`, `POST /api/staff/problems/import/` | 문제 내보내기와 가져오기. 2026-12-22 전에 내보낸 파일이면 `start_posture`의 `name`을 버리고, `round.posture`는 비었거나 같은 파일의 `start_posture.name`과 같을 때만 버림. 다르면 그 이름의 설정이 파일에 없으므로 `unknown_field`로 거절함 |
 | `GET\|POST /api/staff/wargames/`, `GET\|PUT\|DELETE /api/staff/wargames/<id>/` | 워게임 목록(`include_deleted=true`면 지운 것도, `deleted`에 지운 시각, 사이트 주소 `site`, 라운드가 시작할 때의 IDS 룰 `ids_rules`, 방어자가 고치는 WAF 파일 `waf_files`), 만들기, 읽기, 고치기, 지우기. 만들거나 문서를 바꾸면 버전이 하나 늘고 그 버전은 `unchecked`. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`. 문제나 열린 할당(점검 중인 것 포함)이 쓰는 워게임은 `409 in_use`로 지우지 않음. 라운드 기록도 라운드용 할당도 없던 워게임은 버전, 닫힌 점검 할당, `/data/probes/<id>/`와 함께 행을 지워 번호를 돌려주고, 쓰인 적 있는 워게임은 `deleted`에 시각만 찍음 |
 | `GET /api/staff/wargames/<id>/export/`, `POST /api/staff/wargames/import/` | 워게임 내보내기와 가져오기. 가져온 문서는 다음 번호를 받고 `unchecked` 버전으로 저장됨. `?into=<id>`는 버전이 없는 워게임에 첫 버전을 넣음 |
@@ -322,8 +322,8 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                management/commands/  hand_out_certificate(certbot이 인증서를 바꾼 뒤 준비된 range의 edge에 넘김)  run_on_role
   telemetry/   Event, Detection, AlertCursor, AccessCursor, KeptRequests(판정한 라운드의 edge 요청 기록: 출발지 요청과 행동 마커가 붙은 요청)
                events.py    종류별 스키마와 보는 쪽, append, after, 라운드마다 condition 하나(append가 commit 뒤 깨움)
-               stream.py    SSE 스트림의 틀(state, 이벤트 id, 30초 keep-alive, settled면 끝). 라운드 이벤트 스트림과,
-                            바뀔 때마다 state 하나만 보내는 할당 스트림과 관리자 range 스트림(watched)
+               stream.py    SSE 스트림의 틀(state, 이벤트 id, 30초 keep-alive. settled를 보내거나 읽는 쪽이 끊으면 끝). 라운드 이벤트 스트림과,
+                            바뀔 때마다 state 하나만 보내는 할당 스트림, 관리자 range 스트림, 계정의 라운드 스트림(watched)
                elastic.py   경계: 커서 읽기(ingest 파이프라인이 붙인 `event.ingested`, 곧 Elasticsearch가 문서를 받은 시각 순서로 읽고, 받았지만 아직 검색되지 않은 문서를 위해 30초를 되돌아 읽음. `@timestamp`는 계속 사건이 난 시각. 트래픽은 `@timestamp`로 15초 전까지만), 검색마다 읽는 모듈을 `event.module`로 거름(WAF 접근 로그와 오류 로그는 읽지 않음), edge 요청 기록(`logs-edge-<slot>`), 정규화, ingest 파이프라인 등록
                alerts.py    라운드마다 AlertCursor 하나로 알림 수집과 읽기. 라운드 시작 30초 전부터 끝난 뒤 30초까지 찍힌 알림만 그 라운드에 두고(앞 라운드가 끝난 뒤 30초, 다음 라운드의 시작과는 겹치지 않음), 끝난 라운드는 그 끝까지 쪽수 제한 없이 읽음
                edge_log.py  edge 요청 기록(트래픽, 판정이 쓰는 출발지 요청과 행동 마커가 붙은 요청)
@@ -348,7 +348,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                due.py         타이머가 울리면 하는 일: 제한 시간 종료, 정상 요청 pass, 판정, 할당 만료, 시작 버림, 닫기 보류 넘겨받기,
                               점검 정리, 보관 기간 정리, slot 만들기 한 단계, pool 채우기. 불러올 때 종류마다 맡을 함수를 deadlines에 등록함.
                               플랫폼이 뜰 때 cr/wsgi.py가 start()를 불러 저장소에서 타이머를 다시 걺(arm_from_store)
-               watch.py       할당 스트림과 관리자 range 스트림: 바뀔 때마다 state(ready, closed, settled)를 보냄
+               watch.py       할당 스트림과 관리자 range 스트림: 바뀔 때마다 state(ready, closed, settled)를 보냄. 계정의 라운드 스트림: 그 계정의 라운드나 빈 자리가 바뀔 때마다 state를 보냄
                reloads.py     터미널 WAF reload를 받는 라운드 쪽: 버전 기록, deny 검사, 그 버전의 deny가 덮는 출발지 IP 소진,
                               정상 요청 replay(라운드마다 하나씩, scratch가 바쁘면 기다림), 실수가 나오면 이전 버전으로 되돌림
                notices.py     박스 알림을 종류마다 처리: ready와 failed는 slot 만들기, waf-reload와 ids-reload는 버전 기록,
@@ -427,7 +427,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
   src/console/ Console.tsx(layouts.ts의 선언대로 레일과 본문을 그림. 레일 항목에 공격이나 방어가 적혀 있으면 레드팀, 블루팀 묶음으로 그림)  Memo.tsx(본문 왼쪽 아래 둥근 버튼과 문제 메모: 제목과 요약, 누르면 본문, 레드팀이면 미션과 닫혔을 때 달성 수. 열린 칸이 공격 쪽이면 공격 메모를, 방어 쪽이면 방어 메모를 보임. 상태는 공격과 방어에 따로 localStorage에 둠)  RoundHeader.tsx(라운드 머리줄. 사람 방어자의 남은 실수 기회 줄은 useMistakesFact)
                roundOver.ts(라운드가 끝났는지와 끝난 이유를 한곳에서 판단)
   src/shell/   AppPage.tsx(상단 메뉴와 페이지 틀)  StaffPage.tsx(관리자 화면의 왼쪽 메뉴)  AuthCard.tsx(로그인과 가입 카드)  Turnstile.tsx(Cloudflare Turnstile 위젯 불러오기)
-  src/api/     client.ts(CSRF 갱신, 90초 제한, slot 대기, 오류 형태)  follow.ts(라운드마다 EventSource 하나, 다시 붙으면 상태 다시 읽기, 할당 heartbeat)  watch.ts(할당 스트림과 관리자 range 스트림의 EventSource, 끊기면 다시 붙음)
+  src/api/     client.ts(CSRF 갱신, 90초 제한, slot 대기, 오류 형태)  follow.ts(라운드마다 EventSource 하나, 다시 붙으면 상태 다시 읽기, 할당 heartbeat)  watch.ts(할당 스트림, 관리자 range 스트림, 계정의 라운드 스트림의 EventSource, 끊기면 다시 붙음)
                hooks.ts(useResource, useEvents 등)  serverClock.ts(응답 Date 헤더로 맞춘 서버 시각)
                schema.d.ts(생성, 커밋 안 함)
   src/         layouts.ts(공격 콘솔, 방어 콘솔, sandbox 콘솔의 레일 순서)  routes.ts(경로 표)  nav.ts(상단 메뉴와 관리자 왼쪽 메뉴 표)
@@ -618,9 +618,13 @@ sequenceDiagram
   버전 저장이 깨움(`deadlines.slot_changed`, `deadlines.allocation_changed`, `cr/changes.py`). 로비는 range를 만드는
   동안과 반납 응답이 늦었을 때만, 관리자 range 화면은 열려 있는 동안, 워게임 편집기는 작성용 range가 열려 있거나
   점검이 도는 동안 스트림을 열고, `state`가 올 때마다 자기 자원을 REST로 다시 읽음. 할당이 닫히고 그 점검도 끝나면
-  `settled`를 보내고 끊음. 라운드가 끝나면 플랫폼이 터미널 권한을 거둔 뒤 그 라운드의 웹 터미널 tmux 서버
-  (`-L <쪽>-<라운드>`)를 닫음(`sandbox/terminals.py`, `lifecycle.close_terminals`). 열린 셸을 주기적으로 다시 묻지
-  않음. 라운드가 끝나 멈춘 Agent 실행의 마감 소감이 660초(`bot_runs.CLOSING_WAIT`) 안에 오지 않으면 그때 울리는
+  `settled`를 보내고 끊음. 메인 화면과 접속 설정은 열려 있는 동안 계정의 라운드 스트림(`/api/rounds/stream/`)을 열고,
+  `state`가 올 때마다 라운드 목록을 다시 읽음. 라운드를 만들고, 참여하고, 시작하고, 끝내고, 지우는 코드가 그 라운드에
+  앉은 계정과 range를 연 계정을 깨우고, 빈 자리가 있거나 방금 찼으면 모두를 깨움(`lifecycle.followers_of`,
+  `deadlines.rounds_changed`). 열린 스트림은 읽는 쪽이 끊었는지만 1초마다 봄(`stream.LOOK_SECONDS`). waitress가 요청에
+  넣어 둔 `waitress.client_disconnected`를 부르고 DB는 읽지 않음. 라운드가 끝나면 플랫폼이 터미널 권한을 거둔 뒤 그
+  라운드의 웹 터미널 tmux 서버(`-L <쪽>-<라운드>`)를 닫음(`sandbox/terminals.py`, `lifecycle.close_terminals`). 열린
+  셸을 주기적으로 다시 묻지 않음. 라운드가 끝나 멈춘 Agent 실행의 마감 소감이 660초(`bot_runs.CLOSING_WAIT`) 안에 오지 않으면 그때 울리는
   타이머가 `player.bot_run`을 남겨, 라운드의 이벤트 스트림이 판정 뒤 쓰는 중인 실행 없이 `settled`를 보내고 끊게 함.
 - 아직 묻는 곳은 셋이고 모두 상대가 알려 주지 않는 곳임. Heat가 stack을 다 세우기 전 상태 읽기(5초마다), Heat의
   stack 지우기 기다림(3초마다 300초까지, 그 뒤 다시 묻는 간격마다), 관리자의 워게임 점검과 보내 보기가 요청 하나를
@@ -660,8 +664,9 @@ sequenceDiagram
 | `match` | `/api/allocations/`(내가 잡고 있는 열린 할당 목록, 열기), `/api/allocations/<a>/`(읽기), `/api/allocations/<a>/{heartbeat,close,rounds}/`, `/api/rounds/`, `/api/rounds/<r>/{players/<side>/join,start,discard,end,score,topology,site/requests,terminal-auth/{attack,defence,ids},attack/forfeit,defence/forfeit}/` | 할당, 라운드(`discard`는 시작 전 라운드 지우기), 점수, 구성도, 사이트 패널, 터미널 인증(`training/round`). 학습자는 라운드가 있든 없든 열린 할당을 하나만 잡음: 같은 워게임을 다시 열면 `200`과 그 할당, 다른 워게임은 `409 range_held`. 관리자는 제한 없음 |
 | `match` | `/api/allocations/<a>/stream/` | 할당의 SSE 스트림(`allocation_event_stream`, `training/round/watch.py`). 운영자(연 사람이나 관리자)만. 열 때와 그 할당이나 slot이 바뀔 때마다 `state`(`ready`, `closed`, `settled`)를 보내고, 30초마다 keep-alive 주석. 닫히고 점검도 끝나면 `settled`를 보내고 끝냄 |
 | `staff` | `/api/staff/range/stream/` | 관리자 range의 SSE 스트림(`staff_range_stream`). 어느 slot이나 할당이 바뀌어도 `state`를 보냄. 끝나지 않음 |
+| `match` | `/api/rounds/stream/` | 로그인한 계정의 SSE 스트림(`round_list_stream`, `training/round/watch.py`). 그 계정이 앉았거나 연 라운드가 생기고, 시작하고, 끝나거나, 누구든 앉을 수 있는 자리가 생기거나 차면 `state`를 보냄. 끝나지 않음 |
 | `match` | `/api/rounds/<r>/events/?after=&kinds=` | 커서 피드(`telemetry/views.py`). 종류마다 보는 쪽이 정해짐. `kinds`를 주면 그 종류만 돌려주고 커서는 건너뛴 이벤트 뒤로 옮김 |
-| `match` | `/api/rounds/<r>/events/stream/?after=&tail=` | 같은 피드의 SSE 스트림(`round_event_stream`, `telemetry/stream.py`). 처음에 `state`(커서, `judged`, `settled`)를 보내고, 이벤트가 쌓이면 바로 `id:`를 붙여 보냄. 쌓을 때 라운드마다 하나인 condition(`telemetry/events.tell`, commit 뒤)이 깨움. 30초마다 keep-alive 주석. 다시 붙으면 브라우저가 보내는 `Last-Event-ID` 뒤부터 이어 보냄. 라운드가 판정되고 아직 쓰는 Agent 실행이 없으면 `settled`를 보내고 끝냄. 공격 쪽 스트림은 깰 때마다 명령 기록과 미션 단계를 읽음. nginx는 이 경로와 할당 스트림과 관리자 range 스트림만 `proxy_buffering off`, waitress는 스트림이 스레드를 하나씩 잡으므로 `--threads=48` |
+| `match` | `/api/rounds/<r>/events/stream/?after=&tail=` | 같은 피드의 SSE 스트림(`round_event_stream`, `telemetry/stream.py`). 처음에 `state`(커서, `judged`, `settled`)를 보내고, 이벤트가 쌓이면 바로 `id:`를 붙여 보냄. 쌓을 때 라운드마다 하나인 condition(`telemetry/events.tell`, commit 뒤)이 깨움. 30초마다 keep-alive 주석. 다시 붙으면 브라우저가 보내는 `Last-Event-ID` 뒤부터 이어 보냄. 라운드가 판정되고 아직 쓰는 Agent 실행이 없으면 `settled`를 보내고 끝냄. 공격 쪽 스트림은 깰 때마다 명령 기록과 미션 단계를 읽음. nginx는 이 경로와 할당 스트림, 관리자 range 스트림, 계정의 라운드 스트림만 `proxy_buffering off`, waitress는 스트림이 스레드를 하나씩 잡으므로 `--threads=48`. `--channel-request-lookahead=1`이어야 waitress가 응답 중에도 소켓을 읽어 브라우저가 끊은 것을 알고, 스트림은 1초 안에 끝나 스레드를 돌려줌 |
 | `attack` | `/api/rounds/<r>/attack/{state,cases,requests,tools,tools/<run>,loot,origins/next,origins/choose,terminal}/` | 공격 API. 성공 응답에 `remaining`, 모든 응답에 `X-Origin`, `X-Origins-Left` |
 | `defence` | `/api/rounds/<r>/defence/{state,alerts,traffic,ids/rules/versions,ids/rules/versions/<n>,ids/terminal,waf/versions,waf/versions/<n>,waf/terminal,kibana}/` | 방어 API. 룰을 읽고 검사하고 테스트하고 쓰는 경로는 없음(룰은 터미널에서 바꿈). `alerts`, `traffic`은 `telemetry/views.py`, 나머지는 `training/defence`. `alerts`는 `after`면 오래된 것부터 커서 뒤를, `before`(0이면 맨 앞)면 최신부터 그 id 앞을 돌려주고, 둘 다 필터에 맞는 전체 수 `total`과 남은 것이 있는지 `more`를 붙임 |
 | `catalog`, `staff` | `/api/wargames/`, `/api/problems/`, `/api/staff/problems/…`, `/api/staff/wargames/` | 학습자 워게임 목록(`pvp`를 여는 곳), 문제 읽기와 작성. 학습자 문제 목록에 허용 대전 방식, Agent 난이도, `sets_rule_engine` |
@@ -940,11 +945,14 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   라운드 전체에서 한 묶음임: 공격자 출발지에서 보낸 행동 가운데 목표를 잃기 전에 시작한 것 모두. loot 손실은 데이터가 나간 시각(`achieved_at`)이나 그 전에 시작한 행동과, 그 시각을 정한 행동(`timed_marker`: 값이 담긴 응답을 받은 행동이나 `attribute()`가 고른 행동)이고 시계 오차 허용을 두지 않음. 그 행동은 시작이 플랫폼 시계, 끝이 edge 로그 시계라 몇 ms 뒤에 시작한 것으로 찍힐 수 있어 따로 넣음. 변경 목표 손실은 변경 시각에서 200 ms(`CHECK_SLACK`) 뒤까지 시작한 행동을 넣음: target 시계와 행동 시각을 찍은 infra 시계는 각각 플랫폼 시계와 100 ms(`CLOCK_SKEW`) 안에서 서로 반대쪽으로 어긋날 수 있음. 대상 시계와 플랫폼 시계를 견주는 곳은 여기뿐임. `attributed_marker`는 그 시각을 정한 행동이고, 그런 행동이 없으면 공격 행동 가운데 WAF가 막지 않은 마지막 행동임: edge 기록에 있는 요청이 모두 403, 429, 503이거나 edge 기록에 요청이 없고 행동의 상태가 그 셋 가운데 하나인 행동(`ActionRecord.refused`)은 공격 행동에 들어가도 loot 손실의 `attributed_marker`가 되지 않음. `first_action_at`은 공격 행동 가운데 첫 행동이 시작한 시각임. 저장된 `earliest`, `latest`는 더 읽지 않음.
 - 알림은 점수에 쓰지 않음. 공격 요청의 `expect`는 워게임 버전의 점검이 읽음: 공격 요청이 받은 알림 가운데 signature가 정상
   요청에는 뜨지 않았고 `expect`의 글을 담은 알림이 있어야 통과함(`domain.scoring.corroborate.corroborated`). edge
-  기록에서 WAF가 스스로 403으로 답한 줄(`deny`, `metrics.denied_line`; ModSecurity가 막은 요청은 그 감사 기록이 알림임)은
-  알림으로 세지 않고, 알림 목록에는 남음(WAF 접근 로그의 그 줄은 Kibana에 남음). nginx가 요청을 읽지 못해 스스로 답한 400(WAF나 edge)은 알림임(2026-11-16).
+  기록에서 WAF가 스스로 403으로 답한 줄(`deny`; ModSecurity가 막은 요청은 그 감사 기록이 알림임), 사이트에 묻지
+  않고 429나 503으로 답한 줄(`limit_req`, `metrics.limited_line`), 404로 답한 줄(`return 404`)은 알림으로 세지 않고,
+  알림 목록에는 남음(WAF 접근 로그의 그 줄은 Kibana에 남음). nginx가 요청을 읽지 못해 스스로 답한 400(WAF나 edge)은 알림임(2026-11-16).
   ModSecurity 알림의 요청이 막혔는지는 edge 기록으로 정함. 사이트가 스스로 400이나 403으로 답한 요청의 알림은 감사 기록의
   상태 코드와 엔진 모드와 상관없이 막지 않은 알림임. 다만 같은 요청에 edge가 막은 기록도 있으면 감사 기록대로 둠. 같은 요청은
   마커가 같은 요청이고, 마커가 없으면 2초 안에 같은 주소에서 같은 경로로 간 요청임(`alerts.stored_all`, 2026-12-21).
+  감사 기록이 400이나 403인 요청만 ModSecurity가 막은 요청으로 읽으므로, 그 요청의 두 번째 기록으로 보고 빼는 edge 줄도
+  그 두 상태뿐임. 404, 429, 503 줄은 언제나 따로 셈(`domain.types.MODSECURITY_STATUSES`, `metrics.refusals_among`).
 - 목표에는 난이도가 없고 합도 없음(2026-12-08). 목록은 워게임 문서의 `objectives`에 적힌 순서임.
 - 2026-12-23 전에 저장된 라운드 기록의 점수에는 탐지와 대응 값(`detected`, `detected_by`, `window_actions`, `responded` 등)과
   출발지별 알림 수(`alerts`, `case_alerts`, `all_alerts`)가 남아 있음. DB에는 그대로 두고, `record_read`는
@@ -1248,7 +1256,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   넘기고 filebeat가 `event.module: edge_record`로 `logs-edge-<slot>`에 넣음. `refused`는 400이나 403이면서 `site_status`가 그
   상태가 아닌 것(WAF나 edge가 스스로 답한 것, 응답 단계의 ModSecurity 차단 포함)임. 이 값이 참인 줄은 알림을
   읽을 때 `nginx` 알림이 되고(`elastic._normalize_access`), 방어 API `traffic`(`edge_log.traffic`)이 출발지마다
-  그 수를 셈.
+  그 수를 셈. 404, 429, 503이면서 `site_status`가 빈 줄(WAF의 `return 404`와 `limit_req`)은 `refused`가 아니지만, 알림을
+  읽을 때 `nginx` 알림이 되어 결과의 출발지별 표에 들어감(`elastic.refused_by_nginx_alone`).
   443의 요청마다 `request-done` 알림 줄을 syslog로 보냄. `slot-boot`가 `/etc/nginx/edge-customers.conf`에 적는 고객 주소의
   요청은 보내지 않음. 인증서와 키는 `/etc/nginx/edge-tls`(root 0700, 키 0600)에 있고, 부팅 때는 7일짜리 자체 서명 임시 인증서를 씀.
   `edge-certificate`가 표준 입력으로 체인과 키를 받아 키가 맞는지, `nginx -t`가 통과하는지 확인한 뒤 바꾸고
@@ -1353,7 +1362,8 @@ flowchart TB
    RAM(역할 flavor의 합)을 보여 줌. 점검을 통과한 버전이 없는 워게임은 켜 두지 않음.
    - pool 채우기(`allocation.fill_pool`)는 한 번에 하나만 돌고(`filling` 잠금), 뒤에서 도는 채우기는 겹치면 한 번 더
      돌림(`deadlines.fill_soon`). 채우기를 부르는 때는 다음과 같음: 학습자가 range를 받은 직후(응답 뒤), 할당을 닫은 뒤,
-     수를 바꾼 때, 워게임 버전의 점검이 통과한 때(가져온 버전도 점검을 통과해야 pool에 들어감), stack 만들기나 지우기가 끝난 때, 플랫폼이 뜰 때, 10분마다.
+     수를 바꾼 때, 워게임 버전의 점검이 통과한 때(가져온 버전도 점검을 통과해야 pool에 들어감), 워게임을 지운 때, stack 만들기나 지우기가 끝난 때, 플랫폼이 뜰 때, 10분마다.
+     채우기는 켜 둘 수가 0이거나 지워진 워게임의 range를 만들던 빌드도 지움.
    - pool을 비우면(`DELETE /api/staff/range/pool/`: range 화면의 비우기, `bin/cloud down`) 채우기 잠금 안에서
      slot-build 디렉터리(`CR_SLOT_BUILD_DIR`)에 `pool-emptied` 파일을 남김. 이 파일이 있는 동안에는 채우기, 반납 뒤
      다시 만들기, 누르기의 번호 고르기가 모두 켜 둘 수를 0으로 보므로 pool에 range를 만들지 않음. 채우기
@@ -1449,7 +1459,7 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
 6. `POST /api/staff/wargames/w<번호>/check/`(`staff_wargame_check`)로 점검하고 `GET`으로 줄을 읽음. 모든 줄이
    통과하면 그 버전이 학습자 목록에 나오고 그 워게임의 문제를 공개할 수 있으며, 룰 테스트용 probes가 `/data/probes/w<번호>/v<버전>/`에 남음.
 7. 지우기: `DELETE /api/staff/wargames/w<번호>/`(`staff_wargame_delete`)는 문제가 쓰거나 range가 열려 있으면
-   `409 in_use`. 문제, 라운드 기록, 라운드용 할당에 한 번도 쓰이지 않았으면 행을 없애 번호를 돌려주고, 쓰였으면 행과
+   `409 in_use`. 이 워게임의 미리 켜 둘 range를 만들던 중이면 그 빌드를 바로 지워 slot을 비움. 문제, 라운드 기록, 라운드용 할당에 한 번도 쓰이지 않았으면 행을 없애 번호를 돌려주고, 쓰였으면 행과
    번호를 남김. 관리자 계정과 Agent만 라운드를 한 워게임은 플랫폼 VM에서 `manage.py remove_scratch_wargame w<번호>`가
    라운드와 기록까지 통째로 지우고 번호를 돌려줌(`training/content/scratch.py`, 가이드 9.4, DECISIONS 2026-12-10).
 

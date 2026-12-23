@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
 import { api, ApiError, openAllocation, type Schemas } from "../api/client";
 import { useAction, useResource, useSession } from "../api/hooks";
+import { watchRounds } from "../api/watch";
 import { to } from "../links";
 import type { PageProps } from "../routes";
 import { navigate } from "../router";
@@ -264,6 +265,12 @@ export function Home(_props: PageProps) {
   const heldRanges = useResource("/api/allocations/", {});
   const joinable = useResource("/api/rounds/", { query: { state: "joinable" } });
   const records = useResource("/api/records/", { query: { limit: HOME_PAST_RECORDS } });
+  const reread = useCallback(() => {
+    mineRounds.reload();
+    heldRanges.reload();
+    joinable.reload();
+  }, [mineRounds.reload, heldRanges.reload, joinable.reload]);
+  useEffect(() => watchRounds(reread), [reread]);
 
   for (const line of [...(mineRounds.data ?? []), ...(joinable.data ?? [])]) rememberRoundLine(line);
   const catalogue = useMemo(() => catalogueOf(wargames.data, problems.data), [wargames.data, problems.data]);

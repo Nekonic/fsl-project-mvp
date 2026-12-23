@@ -99,16 +99,16 @@ export function Records(_props: PageProps) {
   const more = (records.data?.length ?? 0) > RECORDS_PER_PAGE;
   const staff = useSession().me?.is_staff === true;
   const title = t(staff ? "nav.records.staff" : "page.records");
-  const players: Column<RecordLine>[] = staff ? (["attack", "defence"] as const).map((side) => ({
+  const players: Column<RecordLine>[] = SIDES.map((side) => ({
     key: `${side}_player`, label: t(`col.${side}_player`), kind: "mono" as const, cell: (line: RecordLine) => playerOf(line, side),
-  })) : [];
+  }));
   const columns: Column<RecordLine>[] = [
     { key: "round", label: t("col.round"), kind: "strong", cell: (line) => String(line.round_number) },
     { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: wargameOrNone },
-    { key: "problem", label: t("col.problem"), cell: problemOrNone },
+    ...(lines?.some(problemOrNone) ? [{ key: "problem", label: t("col.problem"), cell: problemOrNone }] : []),
     { key: "matchup", label: t("col.matchup"), kind: "nowrap", cell: (line) => tFor("matchup", line.matchup) },
     ...players,
-    { key: "steps", label: t("records.col.steps"), kind: "nowrap", cell: (line) => stepsLine(line.steps) },
+    ...(lines?.some((line) => stepsLine(line.steps)) ? [{ key: "steps", label: t("records.col.steps"), kind: "nowrap" as const, cell: (line: RecordLine) => stepsLine(line.steps) }] : []),
     { key: "ended", label: t("records.col.ended"), kind: "mono", cell: endedAt },
     {
       key: "reason", label: t("col.result"),

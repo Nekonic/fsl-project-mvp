@@ -201,6 +201,10 @@ class Lines:
             stored.probes_trimmed(self.version_id)
 
 
+def wargame_deleted() -> None:
+    allocations.refill_soon()
+
+
 def still_running(allocation_id: int) -> bool:
     return WargameVersion.objects.filter(check_result__state=RUNNING, check_result__allocation=allocation_id).exists()
 

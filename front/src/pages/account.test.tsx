@@ -3,7 +3,9 @@ import type { FunctionComponent } from "preact";
 import { describe, expect, it, vi } from "vitest";
 import { SessionContext } from "../api/hooks";
 import type { PageProps } from "../routes";
+import { ROUNDS_STREAM_PATH } from "../api/watch";
 import { t, tFor } from "../strings";
+import { sayOn } from "../testing/fakeEventSource";
 import { downloads, field, settled, type } from "../testing/page";
 import { json, nothing, refusal, serve, type Answer } from "../testing/serve";
 import { rememberWargames } from "../wargame";
@@ -236,10 +238,10 @@ describe("the VPN profile", () => {
 });
 
 describe("the Kali SSH settings", () => {
-  function playing(ssh: object | null, side = "attack") {
+  function playing(ssh: object | null, side = "attack", phase = () => "running") {
     served({
       "GET /api/vpn/profile/": () => json(undefined, 204),
-      "GET /api/rounds/?mine=true": () => json([{ round: 70, phase: "running", players: [{ side, client: "human", username: PLAYER }] }]),
+      "GET /api/rounds/?mine=true": () => json([{ round: 70, phase: phase(), players: [{ side, client: "human", username: PLAYER }] }]),
       "GET /api/rounds/70/attack/terminal/": () => json({ ws_url: null, ssh, remaining: { total: 0 } }),
     });
     open(Access);
@@ -257,6 +259,16 @@ describe("the Kali SSH settings", () => {
     const config = screen.getByText(/ProxyJump/).textContent!;
     expect(config).toMatch(/Host range-jump\n {2}HostName range\.example\n {2}Port 2222\n {2}User jump-70\n/);
     expect(config).toMatch(/Host range-box\n {2}HostName 10\.30\.0\.5\n {2}User kali\n {2}ProxyJump range-jump\n/);
+  });
+
+  it("say when they come before the round starts, and are there once it has, on the page left open", async () => {
+    let phase = "created";
+    playing({ host: "range.example", private_key: "key-placeholder" }, "attack", () => phase);
+    expect(await screen.findByText(t("access.ssh.when"))).toBeTruthy();
+    phase = "running";
+    sayOn(ROUNDS_STREAM_PATH, { settled: false });
+    expect(await screen.findByText("key-placeholder")).toBeTruthy();
+    expect(screen.queryByText(t("access.ssh.when"))).toBeNull();
   });
 
   it("say that SSH is closed when the round gives none", async () => {

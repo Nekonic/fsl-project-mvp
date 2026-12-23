@@ -1,5 +1,7 @@
+import { useEffect } from "preact/hooks";
 import type { Schemas } from "../api/client";
 import { useAction, useResource, useSession } from "../api/hooks";
+import { watchRounds } from "../api/watch";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { t } from "../strings";
@@ -136,16 +138,27 @@ function SshSnippet({ round }: { round: number }) {
   );
 }
 
+function SshLater() {
+  return (
+    <Card pad="md">
+      <CardHead title={t("access.ssh.title")} />
+      <Text>{t("access.ssh.when")}</Text>
+    </Card>
+  );
+}
+
 export function Access(_props: PageProps) {
   const session = useSession();
   const mine = useResource("/api/rounds/", { query: { mine: true } });
+  useEffect(() => watchRounds(mine.reload), [mine.reload]);
   const round = attackRound(mine.data, session.me?.user);
+  const playingNone = mine.data?.every((line) => line.phase !== "running");
   return (
     <AppPage title={t("nav.access")} crumbs={[{ label: t("nav.access") }]}>
       <PageBody>
         <Stack>
           <Profile />
-          {round ? <SshSnippet round={round} /> : null}
+          {round ? <SshSnippet round={round} /> : playingNone && <SshLater />}
         </Stack>
       </PageBody>
     </AppPage>

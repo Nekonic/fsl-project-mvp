@@ -86,6 +86,22 @@ def test_a_new_wargame_keeps_a_range_ready_from_its_first_passed_check_if_the_sl
     assert Wargame.objects.get(pk=made).ready_ranges == kept
 
 
+def test_a_deleted_wargame_leaves_the_slot_its_ready_range_was_being_built_on_free_again(as_staff, cloud):
+    keep_ready({"w1": 1})
+    cloud.slots, cloud.missing = 3, {2, 3}
+    document = copy.deepcopy(examples.exported("w2")["document"])
+    made = as_staff.post("/api/staff/wargames/", {"wargame": {"name": "Shop", "lead": "Flask", "about": "A shop."},
+                                                  "document": document}, format="json").json()["id"]
+    first_check_passed(made)
+    raised = states(2)
+
+    assert as_staff.delete(f"/api/staff/wargames/{made}/").status_code == 204
+    slot_build_timers_fired()
+
+    assert raised == [(slot_builds.BUILDING, made)]
+    assert states(1, 2) == [(slot_builds.IDLE, ""), (slot_builds.IDLE, "")] and cloud.in_slot(2).stood is None
+
+
 def no_slot_left(cloud, make_user):
     cloud.slots, cloud.missing = 3, {3}
     keep_ready({"w2": 1})

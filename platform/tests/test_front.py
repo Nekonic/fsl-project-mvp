@@ -194,7 +194,7 @@ def test_two_agents_at_one_address_are_limited_each_by_its_own_token(browse):
 
 @pytest.mark.parametrize("path,view", [
     ("/api/rounds/7/events/stream/", "RoundEventStream"), ("/api/allocations/7/stream/", "AllocationStream"),
-    ("/api/staff/range/stream/", "StaffRangeStream"),
+    ("/api/staff/range/stream/", "StaffRangeStream"), ("/api/rounds/stream/", "RoundsStream"),
 ])
 def test_a_stream_arrives_as_it_is_written_and_one_client_holds_ten_open(front, browse, path, view):
     held = [front.ask(path, X_Forwarded_For=browse.address, Cookie=f"cr_session={view}") for _ in range(11)]

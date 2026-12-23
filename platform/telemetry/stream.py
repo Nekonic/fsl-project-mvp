@@ -6,12 +6,14 @@ from time import monotonic
 
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import connection
-from django.http import StreamingHttpResponse
+from django.http import HttpRequest, StreamingHttpResponse
 
 from telemetry import events as log
 
 MEDIA_TYPE = "text/event-stream"
 KEEP_ALIVE_SECONDS = 30.0
+LOOK_SECONDS = 1.0
+READER_LEFT = "waitress.client_disconnected"
 RETRY_MS = 3000
 KEEP_ALIVE = ": keep-alive\n\n"
 STATE = "state"
@@ -34,6 +36,19 @@ def resting() -> None:
         connection.close()
 
 
+def reader_left(request: HttpRequest) -> bool:
+    asked = request.META.get(READER_LEFT)
+    return asked is not None and asked()
+
+
+def changed(request: HttpRequest, wait: Callable[[float], bool], seconds: float) -> bool:
+    until = monotonic() + seconds
+    while not reader_left(request) and (left := until - monotonic()) > 0:
+        if wait(min(LOOK_SECONDS, left)):
+            return True
+    return False
+
+
 def answered(frames: Iterator[str]) -> StreamingHttpResponse:
     answer = StreamingHttpResponse(frames, content_type=f"{MEDIA_TYPE}; charset=utf-8")
     answer["Cache-Control"] = "no-cache"
@@ -41,7 +56,7 @@ def answered(frames: Iterator[str]) -> StreamingHttpResponse:
     return answer
 
 
-def followed(round_id: int, cursor: int, viewer: log.Viewer, judged: Callable[[], bool],
+def followed(request: HttpRequest, round_id: int, cursor: int, viewer: log.Viewer, judged: Callable[[], bool],
              settled: Callable[[], bool], shown: Callable[[dict], Mapping],
              woken: Callable[[], None]) -> Iterator[str]:
     yield f"retry: {RETRY_MS}\n" + state(cursor, judged(), False)
@@ -59,14 +74,17 @@ def followed(round_id: int, cursor: int, viewer: log.Viewer, judged: Callable[[]
             yield state(cursor, True, True)
             return
         resting()
-        log.wait_for_change(round_id, seen, max(0.0, said + KEEP_ALIVE_SECONDS - monotonic()))
+        changed(request, lambda seconds: log.wait_for_change(round_id, seen, seconds),
+                said + KEEP_ALIVE_SECONDS - monotonic())
+        if reader_left(request):
+            return
         woken()
         if monotonic() - said >= KEEP_ALIVE_SECONDS:
             yield KEEP_ALIVE
             said = monotonic()
 
 
-def watched(state: Callable[[], Mapping], seen: Callable[[], object],
+def watched(request: HttpRequest, state: Callable[[], Mapping], seen: Callable[[], object],
             wait: Callable[[object, float], bool]) -> Iterator[str]:
     opening = f"retry: {RETRY_MS}\n"
     while True:
@@ -77,5 +95,7 @@ def watched(state: Callable[[], Mapping], seen: Callable[[], object],
         if said.get("settled"):
             return
         resting()
-        while not wait(since, KEEP_ALIVE_SECONDS):
+        while not changed(request, lambda seconds: wait(since, seconds), KEEP_ALIVE_SECONDS):
+            if reader_left(request):
+                return
             yield KEEP_ALIVE

@@ -1773,6 +1773,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errors'
+  /api/rounds/stream/:
+    get:
+      operationId: round_list_stream
+      tags:
+      - match
+      security:
+      - player_token: []
+      - cr_session: []
+      responses:
+        '200':
+          content:
+            text/event-stream:
+              schema:
+                type: string
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
   /api/staff/blocks/:
     get:
       operationId: staff_blocks

@@ -4,6 +4,9 @@ from unittest.mock import patch
 
 import pytest
 
+from domain.scoring.correlate import correlate
+from domain.scoring.metrics import free_actions
+from domain.types import ActionRecord
 from telemetry import alerts
 from telemetry.models import Detection
 from testing.fakes import FakeElastic
@@ -20,17 +23,17 @@ def record(seconds, module, **said):
     return {"@timestamp": stamp, "time": stamp, "timestamp": stamp, "event": {"module": module}, **said}
 
 
-def audit(seconds=0, marker=None, uri="/search/", engine="Enabled"):
+def audit(seconds=0, marker=None, uri="/search/", engine="Enabled", status=403):
     made = record(seconds, "modsecurity")
-    made["transaction"] = {"time_stamp": made["time"], "client_ip": rounds.ATTACKER_IP, "response": {"http_code": 403},
+    made["transaction"] = {"time_stamp": made["time"], "client_ip": rounds.ATTACKER_IP, "response": {"http_code": status},
                            "producer": {"secrules_engine": engine},
                            "request": {"uri": uri, "headers": {"X-Request-ID": marker} if marker else {}},
                            "messages": [{"message": "SQL Injection Attack", "details": {"ruleId": "942100"}}]}
     return made
 
 
-def edge(site, seconds=0.04, marker=None, line="GET /search/ HTTP/1.1", ip=rounds.ATTACKER_IP):
-    return record(seconds, "edge_record", client_ip=ip, status=403, site_status=site, request=line,
+def edge(site, seconds=0.04, marker=None, line="GET /search/ HTTP/1.1", ip=rounds.ATTACKER_IP, status=403):
+    return record(seconds, "edge_record", client_ip=ip, status=status, site_status=site, request=line,
                   **({"request_id": marker} if marker else {}))
 
 
@@ -62,6 +65,8 @@ def read_in(found, reads):
                  id="refused by the site while the WAF only detects"),
     pytest.param({"audit": audit(marker="m1"), "edge": edge("403", marker="m2")}, REFUSED_ONCE, id="another request refused by the site"),
     pytest.param({"edge": edge("-"), "edge:again": edge("-", 1)}, [("edge", True)] * 2, id="two requests a deny refused"),
+    pytest.param({"audit": audit(status=503), "edge": edge("-", status=503)}, [("audit", False), ("edge", True)],
+                 id="matched by a rule and answered by limit_req"),
     *(pytest.param({"audit": audit(marker=marker), "edge": other}, [*REFUSED_ONCE, ("edge", True)], id=f"two requests, {apart}")
       for marker, other, apart in (("m1", edge("-", marker="m2"), "two markers"), (None, edge("-", ip="198.51.100.10"), "two addresses"),
                                    (None, edge("-", 3), "three seconds apart"),
@@ -91,3 +96,21 @@ def test_a_waf_refusal_that_cannot_be_told_from_a_refusal_of_the_site_stays_refu
         seen = read_in(found, [[("ids", ids(marker or "m1"))], *reads])
         assert seen == [("a1", True), ("a2", True), ("ids", False)], [[name for name, _ in read] for read in reads]
         assert not other.detections.filter(blocked=True).exists()
+
+
+@pytest.mark.parametrize("marker", ["run", None])
+@pytest.mark.parametrize("status, cells", [(429, (3, 0, 5)), (503, (3, 0, 5)), (404, (3, 5, 0))])
+def test_each_request_nginx_refused_by_itself_counts_beside_the_ones_a_rule_refused_at_the_same_address_in_the_same_second(
+        marker, status, cells):
+    by_rule = [(f"{kind}{n}", made) for n in range(3)
+               for kind, made in (("audit", audit(marker=marker)), ("edge", edge("-", 0.1 + n / 100, marker)))]
+    by_nginx = [(f"alone{n}", edge("-", 0.2 + n / 100, marker, status=status)) for n in range(5)]
+    by_the_site = [("site", edge(str(status), 0.3, marker, status=status)), ("dead", edge("502", 0.4, marker, status=502))]
+    sent = ActionRecord("run", "tool", "run", "marker" if marker else "window", rounds.ATTACKER_IP, AT, AT + timedelta(seconds=1), requests=10)
+
+    for reads in ([by_rule + by_nginx + by_the_site], [by_nginx, by_the_site, by_rule], [by_rule, by_the_site, by_nginx]):
+        found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=5))
+        read_in(found, reads)
+        seen = alerts.detections(found)
+        [origin] = free_actions(correlate([sent.as_case()], seen), [sent.as_case()], seen)
+        assert (origin.rule_refused, origin.denied, origin.limited) == cells and origin.refused == 8

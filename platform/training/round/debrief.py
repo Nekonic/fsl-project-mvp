@@ -15,7 +15,8 @@ from cr import errors
 from cr.config import configured
 from domain import shell
 from domain.scoring.correlate import DetectionIndex
-from domain.scoring.metrics import access_refusal, alerted_requests, request_cells, request_of, sent_to, waf_entry
+from domain.scoring.metrics import (access_refusal, alerted_requests, limited_line, request_cells, request_of, sent_to,
+                                    waf_entry)
 from domain.traffic import readable_path
 from domain.types import ACTION_ORIGIN_REQUEST, ENGINE_IDS, ENGINE_WAF, ActionRecord, DetectionRecord, SentRequest
 from sandbox import crs
@@ -39,7 +40,6 @@ ROUND_END = "round.ended"
 ORIGIN_SWITCHED = "origin.switched"
 ORIGIN_SPENT = "origin.spent"
 REFUSED_BY = frozenset({"deny", "limit_req"})
-DENIED_STATUS = "403"
 LOST_LANES = frozenset({BOTH})
 LOGGED_TO_THE_SECOND = timedelta(seconds=1)
 TIMELINE_KINDS = frozenset(ATTACK_KINDS) | frozenset(DEFENCE_KINDS) | SHARED_KINDS | {ROUND_END}
@@ -85,7 +85,7 @@ def alerts_of(matches: Mapping[str, list[DetectionRecord]]) -> dict[str, int]:
 def refusals_in(held: Iterable[DetectionRecord]) -> dict[str, int]:
     refused = [one for one in held if one.blocked]
     by_rules = {request_of(one) for one in refused if not access_refusal(one)}
-    denied = {request_of(one) for one in refused if access_refusal(one) and one.rule == DENIED_STATUS} - by_rules
+    denied = {request_of(one) for one in refused if access_refusal(one) and not limited_line(one)} - by_rules
     limited = {request_of(one) for one in refused if access_refusal(one)} - by_rules - denied
     return {"blocked": len(by_rules), "denied": len(denied), "limited": len(limited)}
 
@@ -389,7 +389,7 @@ def refuses(detection: DetectionRecord, at: datetime, refusing: Mapping[datetime
     if not access_refusal(detection):
         return refusing.get(at, False)
     denied, limited = access.get(at, (frozenset(), False))
-    return detection.src_ip in denied if detection.rule == DENIED_STATUS else limited
+    return limited if limited_line(detection) else detection.src_ip in denied
 
 
 def refusal_span(detection: DetectionRecord, times: Sequence[datetime], refusing: Mapping[datetime, bool],

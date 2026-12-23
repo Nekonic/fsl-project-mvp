@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Iterable
 from datetime import UTC, datetime, timedelta
 
 from django.conf import settings
@@ -52,6 +52,8 @@ said_held = threading.Lock()
 notices_missed: set[int] = set()
 range_changes = Changes()
 RANGE_CHANGED = ("range",)
+account_changes = Changes()
+OPEN_SEAT = None
 handlers: dict[str, Callable[..., None]] = {}
 
 
@@ -367,6 +369,18 @@ def range_seen() -> int:
 
 def wait_for_range(since: int, seconds: float) -> bool:
     return range_changes.wait(RANGE_CHANGED, since, seconds)
+
+
+def rounds_changed(accounts: Iterable[int | None]) -> None:
+    account_changes.tell(*accounts)
+
+
+def rounds_seen(user_id: int) -> tuple[int, ...]:
+    return account_changes.seen_all((user_id, OPEN_SEAT))
+
+
+def wait_for_rounds(user_id: int, since: tuple[int, ...], seconds: float) -> bool:
+    return account_changes.wait_any((user_id, OPEN_SEAT), since, seconds)
 
 
 def build_due(held: slot_builds.SlotBuild, at: float) -> float:

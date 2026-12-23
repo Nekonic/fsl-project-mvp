@@ -30,14 +30,13 @@ export function ProblemEditor({ wargameId, problemId, said: arrivedWith = null, 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [baseline, setBaseline] = useState<Draft | null>(null);
   const [errors, setErrors] = useState<ShownError[]>([]);
-  const [done, setDone] = useState(arrivedWith);
+  const [outcome, setOutcome] = useState<StringKey | ApiError | null>(arrivedWith);
   const [publishing, setPublishing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [exportError, setExportError] = useState<ApiError | undefined>(undefined);
   const create = useAction("post", "/api/staff/problems/");
   const update = useAction("put", "/api/staff/problems/{problem_id}/");
   const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<ApiError | undefined>(undefined);
   const [playing, setPlaying] = useState(false);
   const [playError, setPlayError] = useState<ApiError | undefined>(undefined);
   const saveError = problemId ? update.error : create.error;
@@ -72,7 +71,7 @@ export function ProblemEditor({ wargameId, problemId, said: arrivedWith = null, 
   const revision = stored.data?.problem.revision;
   const change = (patch: Partial<Draft>) => {
     setDraft({ ...draft, ...patch });
-    setDone(null);
+    setOutcome((last) => (last instanceof ApiError ? last : null));
   };
   const changeProblem = (patch: Partial<Draft["problem"]>) => change({ problem: { ...draft.problem, ...patch } });
   const stale = update.error?.errors.some((error) => error.code === "stale_revision") ? update.error : undefined;
@@ -81,13 +80,13 @@ export function ProblemEditor({ wargameId, problemId, said: arrivedWith = null, 
     const asked = { ...draft, problem: { ...draft.problem, published } };
     const body = built(asked);
     setPublishing(published !== draft.problem.published);
-    setDone(null);
+    setOutcome(null);
     const said = problemId && revision !== undefined
       ? await update.run({ params: { problem_id: problemId }, body: { ...body, base_revision: revision } })
       : await create.run({ body });
     if (!said) return;
     setErrors([]);
-    setDone("staff.saved");
+    setOutcome("staff.saved");
     setBaseline(asked);
     if (problemId) stored.setData(said);
     onSaved(said.problem.id);
@@ -125,12 +124,12 @@ export function ProblemEditor({ wargameId, problemId, said: arrivedWith = null, 
     if (!problemId) return;
     setConfirming(false);
     setDeleting(true);
-    setDeleteError(undefined);
+    setOutcome(null);
     try {
       await api.delete("/api/staff/problems/{problem_id}/", { params: { problem_id: problemId } });
       onDeleted();
     } catch (failed) {
-      setDeleteError(failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]));
+      setOutcome(failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]));
     } finally {
       setDeleting(false);
     }
@@ -185,7 +184,7 @@ export function ProblemEditor({ wargameId, problemId, said: arrivedWith = null, 
           </EditorStrip>
         )}
         {exportError && <EditorStrip tone="danger" title={errorText(exportError)} />}
-        {deleteError && <EditorStrip tone="danger" title={errorText(deleteError)} />}
+        {outcome instanceof ApiError && <EditorStrip tone="danger" title={errorText(outcome)} />}
         {playError && !playError.has(NOT_CHECKED) && <EditorStrip tone="danger" title={errorText(playError)} />}
         {refusedUnchecked && (
           <EditorStrip tone="danger" title={t("staff.problem.wargame_not_checked", { wargame: `${wargameId} ${wargame?.name ?? ""}`.trim() })}
@@ -196,7 +195,7 @@ export function ProblemEditor({ wargameId, problemId, said: arrivedWith = null, 
             <ErrorList items={pathed} />
           </EditorStrip>
         )}
-        {done && !unsaved && <EditorStrip tone="ok" title={t(done)} />}
+        {typeof outcome === "string" && !unsaved && <EditorStrip tone="ok" title={t(outcome)} />}
 
         <Fields disabled={saving}>
           <EditorSection ruled>

@@ -58,7 +58,7 @@ class RoundEventStream(RoundAPIView):
                 read_for_the_attacker(request)
 
         woken()
-        return stream.answered(stream.followed(found.pk, cursor, viewer, lambda: judged(found),
+        return stream.answered(stream.followed(request, found.pk, cursor, viewer, lambda: judged(found),
                                                lambda: settled(found), lambda event: serializers.Event(event).data,
                                                woken))
 

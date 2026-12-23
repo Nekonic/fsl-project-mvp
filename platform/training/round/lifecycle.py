@@ -222,6 +222,16 @@ def refuse_closed_or_open(held: Allocation) -> None:
         raise errors.Conflict(code="round_open")
 
 
+def followers_of(found: Round) -> set[int | None]:
+    seats = Player.objects.filter(round=found, client=HUMAN).values_list("user_id", flat=True)
+    return {found.allocation.opened_by_id, *seats}
+
+
+def told(found: Round, kind: str, body: dict[str, Any]) -> None:
+    log.append(found.pk, kind, body)
+    deadlines.rounds_changed(followers_of(found))
+
+
 def create_round(held: Allocation, problem_id: int | None, matchup: str, players: dict[str, dict], by=None) -> Created:
     if held.closed is not None:
         raise errors.Conflict(code="allocation_closed")
@@ -245,6 +255,7 @@ def create_round(held: Allocation, problem_id: int | None, matchup: str, players
     for player in made:
         if player.client == BOT or player.user_id is not None:
             log.append(found.pk, "player.joined", {"side": player.side, "client": player.client})
+    deadlines.rounds_changed(followers_of(found))
     return Created(round=found, bot_tokens=tokens)
 
 
@@ -284,6 +295,7 @@ def join(found: Round, side: str, user) -> Player:
     if not Player.objects.filter(pk=player.pk, user=None, client=HUMAN).update(user=user, username=user.username):
         raise errors.Conflict(code="player_taken")
     log.append(found.pk, "player.joined", {"side": side, "client": HUMAN})
+    deadlines.rounds_changed({*followers_of(found), deadlines.OPEN_SEAT})
     player.refresh_from_db()
     return player
 
@@ -295,8 +307,10 @@ def discard_round(found: Round) -> None:
             raise errors.NotFound(code="unknown_round")
         if held.phase != CREATED:
             raise errors.Conflict(code="round_started")
+        followers = followers_of(held)
         log.forget([held.pk])
         held.delete()
+    deadlines.rounds_changed(followers)
     site.forget(found.pk)
 
 
@@ -343,7 +357,7 @@ def start_round(found: Round) -> Round:
     except errors.Conflict:
         Round.objects.filter(pk=found.pk, phase=STARTING).update(phase=CREATED)
         raise
-    log.append(found.pk, "round.starting", {"started": pressed.isoformat()})
+    told(found, "round.starting", {"started": pressed.isoformat()})
     deadlines.arm_start_abandoned(found, pressed + START_ABANDONED)
     sandbox.connect_ahead(found.allocation)
     try:
@@ -360,7 +374,7 @@ def start_round(found: Round) -> Round:
     except Exception as failed:
         logger.warning("round %s on slot %s did not start: %s", found.pk, found.allocation.slot, failed)
         if back_to_created(found):
-            log.append(found.pk, "round.start_refused", {})
+            told(found, "round.start_refused", {})
         found.refresh_from_db()
         raise
     running_from(found, timezone.now())
@@ -371,7 +385,7 @@ def start_round(found: Round) -> Round:
         return found
     found.phase = RUNNING
     guarded(found, "attaching the attacker's tunnel", attach_tunnel)
-    log.append(found.pk, "round.started", {"ends_at": found.ends_at.isoformat() if found.ends_at else None})
+    told(found, "round.started", {"ends_at": found.ends_at.isoformat() if found.ends_at else None})
     deadlines.round_running(found)
     bot_runs.queue(found)
     prepare_kibana_apart(found)
@@ -399,7 +413,7 @@ def give_back_abandoned_starts(at: datetime | None = None) -> list[int]:
         if since is None or now - since < START_ABANDONED:
             continue
         if back_to_created(found):
-            log.append(found.pk, "round.start_refused", {})
+            told(found, "round.start_refused", {})
             logger.warning("round %s was still starting %s after its press; it is back to created", found.pk,
                            now - since)
             given_back.append(found.pk)
@@ -708,7 +722,7 @@ def finish(found: Round, reason: str, ending: bool = False, by=None) -> Round:
         Round.objects.filter(pk=found.pk).update(judged_at=timezone.now())
     elif not ending:
         customers.stop(found)
-    log.append(found.pk, "round.ended", {"reason": reason})
+    told(found, "round.ended", {"reason": reason})
     found.refresh_from_db()
     changes.tell(found.pk)
     deadlines.round_ended(found)

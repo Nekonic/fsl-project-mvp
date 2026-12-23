@@ -3,7 +3,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import PurePosixPath
 
@@ -11,6 +11,8 @@ from domain.scoring.corroborate import corroborated, indiscriminate_signatures
 from domain.types import (
     ENGINE_IDS,
     ENGINE_WAF,
+    LIMITED_STATUSES,
+    MODSECURITY_STATUSES,
     ActionRecord,
     CaseRecord,
     CorrelationResult,
@@ -23,7 +25,6 @@ PAGE_ASSETS = frozenset({".css", ".js", ".mjs", ".map", ".png", ".jpg", ".jpeg",
                          ".avif", ".bmp", ".woff", ".woff2", ".ttf", ".otf", ".eot"})
 PAGE_LOAD_SPAN = timedelta(seconds=10)
 WAF_LOG_SECOND_OFFSETS = (0, -1, 1)
-DENIED_STATUS = "403"
 REQUEST_SLACK = timedelta(seconds=2)
 AUDITED_AT_START = "audit"
 SEEN_AT_END = "seen"
@@ -85,8 +86,12 @@ def access_refusal(detection: DetectionRecord) -> bool:
             and detection.signature.startswith(f"{detection.rule} "))
 
 
-def denied_line(detection: DetectionRecord) -> bool:
-    return access_refusal(detection) and detection.rule == DENIED_STATUS
+def limited_line(detection: DetectionRecord) -> bool:
+    return access_refusal(detection) and int(detection.rule) in LIMITED_STATUSES
+
+
+def may_repeat_modsecurity(detection: DetectionRecord) -> bool:
+    return access_refusal(detection) and int(detection.rule) in MODSECURITY_STATUSES
 
 
 def request_of(detection: DetectionRecord) -> tuple:
@@ -241,10 +246,8 @@ def request_cells(keys: Iterable[str], owners: Mapping[str, str],
             alerted.add(key)
             if detection.blocked:
                 by_rules.add(key)
-        elif detection.blocked and detection.rule == DENIED_STATUS:
-            denied.add(key)
         elif detection.blocked:
-            limited.add(key)
+            (limited if limited_line(detection) else denied).add(key)
     denied -= by_rules
     return RequestCells(count=len(mine), alerted_requests=len(alerted), blocked=len(by_rules), denied=len(denied),
                         limited=len(limited - by_rules - denied))
@@ -277,9 +280,7 @@ def free_actions(
     detections: Sequence[DetectionRecord],
     folded: frozenset[str] = frozenset(),
 ) -> tuple[OriginActivity, ...]:
-    refusals = {d.detection_id: request_of(d) for d in detections if d.blocked}
-    refusing_access = {d.detection_id for d in detections if access_refusal(d)}
-    denying = {d.detection_id for d in detections if denied_line(d)}
+    refusing = {one.detection_id: one for one in detections if one.blocked}
     actions: dict[str, int] = {}
     matched: dict[str, set[str]] = defaultdict(set)
     runs: dict[str, int] = {}
@@ -298,22 +299,34 @@ def free_actions(
             continue
         actions[ip] = actions.get(ip, 0) + (0 if case.case_id in folded else 1)
         matched[ip].update(match.detection_ids)
+
+    def refused(*held: set[str]) -> Refusals:
+        return refusals_among(refusing[one] for one in set().union(*held) if one in refusing)
+
     return tuple(
-        with_refusals(OriginActivity(
-            ip=ip, actions=actions.get(ip, 0), refused=refused_requests(matched[ip], refusals), cases=runs.get(ip, 0),
-            case_refused=refused_requests(run_matched[ip], refusals), requests=sent.get(ip, 0)),
-            matched[ip] | run_matched[ip], refusals, refusing_access, denying)
+        OriginActivity(ip=ip, actions=actions.get(ip, 0), refused=refused(matched[ip]).total, cases=runs.get(ip, 0),
+                       case_refused=refused(run_matched[ip]).total, requests=sent.get(ip, 0),
+                       **vars(refused(matched[ip], run_matched[ip])))
         for ip in sorted(actions.keys() | runs.keys(), key=lambda ip: (first_used[ip], ip))
     )
 
 
-def with_refusals(origin: OriginActivity, matched: set[str], refusals: dict[str, tuple],
-                  refusing_access: set[str], denying: set[str]) -> OriginActivity:
-    by_rules = {refusals[one] for one in matched - refusing_access if one in refusals}
-    by_deny = {refusals[one] for one in matched & denying if one in refusals} - by_rules
-    by_limit = {refusals[one] for one in matched & (refusing_access - denying) if one in refusals} - by_rules - by_deny
-    return replace(origin, rule_refused=len(by_rules), denied=len(by_deny), limited=len(by_limit))
+@dataclass(frozen=True)
+class Refusals:
+    rule_refused: int
+    denied: int
+    limited: int
+
+    @property
+    def total(self) -> int:
+        return self.rule_refused + self.denied + self.limited
 
 
-def refused_requests(detection_ids: set[str], refusals: dict[str, tuple]) -> int:
-    return len({refusals[one] for one in detection_ids if one in refusals})
+def refusals_among(refusing: Iterable[DetectionRecord]) -> Refusals:
+    held = list(refusing)
+    audited = [one for one in held if not access_refusal(one)]
+    logged_twice = {logged_second(one) for one in audited}
+    lines = [one for one in held if access_refusal(one)
+             and not (may_repeat_modsecurity(one) and logged_second(one) in logged_twice)]
+    limited = sum(limited_line(one) for one in lines)
+    return Refusals(rule_refused=len({waf_entry(one) for one in audited}), denied=len(lines) - limited, limited=limited)
