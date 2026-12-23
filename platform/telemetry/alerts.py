@@ -9,7 +9,7 @@ from django.db import models
 from django.utils import timezone
 
 from cr.config import ElasticConfig, configured
-from domain.types import ENGINE_IDS, ENGINE_WAF, DetectionRecord
+from domain.types import ENGINE_IDS, ENGINE_WAF, MODSECURITY_STATUSES, DetectionRecord
 from telemetry import edge_log, elastic
 from telemetry import events as log
 from telemetry.models import AlertCursor, Detection
@@ -24,6 +24,7 @@ NUL = "\x00"
 SAME_REQUEST_WITHIN = timedelta(seconds=2)
 LATE = timedelta(seconds=elastic.LATE_SECONDS)
 MODSECURITY_KEY = "details"
+MODSECURITY_RULES = tuple(map(str, sorted(MODSECURITY_STATUSES)))
 SITE_REFUSALS = "site_refusals"
 EDGE_REFUSALS = "edge_refusals"
 ANSWERED = "answered_by_the_site"
@@ -76,7 +77,8 @@ def stored_blocked_near(found, requests: list[Mapping[str, Any]], from_modsecuri
                          uri__in=sorted({one["uri"] for one in unmarked}),
                          timestamp__range=(min(times) - SAME_REQUEST_WITHIN, max(times) + SAME_REQUEST_WITHIN))
     rows = Detection.objects.filter(near, round=found, engine=ENGINE_WAF, blocked=True)
-    rows = rows.filter(raw__has_key=MODSECURITY_KEY) if from_modsecurity else rows.exclude(raw__has_key=MODSECURITY_KEY)
+    rows = (rows.filter(raw__has_key=MODSECURITY_KEY) if from_modsecurity
+            else rows.filter(rule__in=MODSECURITY_RULES).exclude(raw__has_key=MODSECURITY_KEY))
     return list(rows.values("pk", "marker", "src_ip", "uri", "timestamp"))
 
 
@@ -130,6 +132,10 @@ def not_yet_stored(found, detections: list[Mapping[str, Any]]) -> list[dict[str,
 
 def refused_by_modsecurity(detection: Mapping[str, Any]) -> bool:
     return detection["source"] == "modsecurity" and blocked(detection)
+
+
+def may_repeat_modsecurity(detection: Mapping[str, Any]) -> bool:
+    return detection["source"] == "nginx" and rule_of(detection) in MODSECURITY_RULES
 
 
 def site_request(record: Mapping[str, Any]) -> dict[str, Any]:
@@ -186,7 +192,7 @@ def stored_all(found, detections: list[Mapping[str, Any]], site_now: Sequence[Ma
                answers: EdgeAnswers | None = None) -> list[Detection]:
     answers = EdgeAnswers() if answers is None else answers
     fresh = not_yet_stored(found, detections)
-    refused_now = [as_request(one) for one in fresh if one["source"] == "nginx"]
+    refused_now = [as_request(one) for one in fresh if may_repeat_modsecurity(one)]
     answers.refused += refused_now
     answers.site += site_now
     refused_after_all(found, answers, refused_now)
@@ -196,9 +202,9 @@ def stored_all(found, detections: list[Mapping[str, Any]], site_now: Sequence[Ma
     fresh = [dict(one, blocked=False, **{ANSWERED: True})
              if refused_by_modsecurity(one) and matching_any(as_request(one), site) else one for one in fresh]
     refusals = [as_request(one) for one in fresh if refused_by_modsecurity(one)]
-    access = [one for one in fresh if one["source"] == "nginx"]
+    access = [one for one in fresh if may_repeat_modsecurity(one)]
     refused = refusals + stored_blocked_near(found, [as_request(one) for one in access], from_modsecurity=True)
-    kept = [one for one in fresh if one["source"] != "nginx" or not matching_any(as_request(one), refused)]
+    kept = [one for one in fresh if not may_repeat_modsecurity(one) or not matching_any(as_request(one), refused)]
     rows = Detection.objects.bulk_create([row_of(found, one) for one in kept]) if kept else []
     answers.answered += [row.pk for row, one in zip(rows, kept, strict=True) if one.get(ANSWERED)]
     drop_access_refusals_of(found, refusals)

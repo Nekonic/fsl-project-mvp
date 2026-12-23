@@ -50,8 +50,15 @@ def edge(status=200, site="", marker="m1", module="edge_record", at="2026-09-18T
     (edge(403, site="403"), []),
     (edge(404), []),
     (edge(403, module="nginx_access"), []),
+    (edge(429), [("d", "nginx", "429 GET / HTTP/1.1", True)]),
+    (edge(503, site="-"), [("d", "nginx", "503 GET / HTTP/1.1", True)]),
+    (edge(503, site="503"), []),
+    (edge(503, site="502, 503"), []),
+    (edge(502, site="502"), []),
+    (edge(502), []),
 ], ids=["ids-alert", "ids-drop", "ids-http", "waf-two-rules", "waf-enforcing", "waf-no-time", "waf-no-rule", "edge-400",
-        "edge-403", "site-403", "edge-404", "waf-access-log"])
+        "edge-403", "site-403", "edge-404", "waf-access-log", "limited-429", "limited-503", "site-503", "site-tried-twice", "site-dead",
+        "waf-dead"])
 def test_a_log_record_becomes_the_alerts_its_engine_raised_and_blocks_only_what_the_waf_refused(document, detections):
     found = elastic.normalize("d", document)
 

@@ -11,6 +11,8 @@ from domain.scoring.corroborate import corroborated, indiscriminate_signatures
 from domain.types import (
     ENGINE_IDS,
     ENGINE_WAF,
+    LIMITED_STATUSES,
+    MODSECURITY_STATUSES,
     ActionRecord,
     CaseRecord,
     CorrelationResult,
@@ -23,7 +25,6 @@ PAGE_ASSETS = frozenset({".css", ".js", ".mjs", ".map", ".png", ".jpg", ".jpeg",
                          ".avif", ".bmp", ".woff", ".woff2", ".ttf", ".otf", ".eot"})
 PAGE_LOAD_SPAN = timedelta(seconds=10)
 WAF_LOG_SECOND_OFFSETS = (0, -1, 1)
-DENIED_STATUS = "403"
 REQUEST_SLACK = timedelta(seconds=2)
 AUDITED_AT_START = "audit"
 SEEN_AT_END = "seen"
@@ -85,8 +86,12 @@ def access_refusal(detection: DetectionRecord) -> bool:
             and detection.signature.startswith(f"{detection.rule} "))
 
 
-def denied_line(detection: DetectionRecord) -> bool:
-    return access_refusal(detection) and detection.rule == DENIED_STATUS
+def limited_line(detection: DetectionRecord) -> bool:
+    return access_refusal(detection) and int(detection.rule) in LIMITED_STATUSES
+
+
+def may_repeat_modsecurity(detection: DetectionRecord) -> bool:
+    return access_refusal(detection) and int(detection.rule) in MODSECURITY_STATUSES
 
 
 def request_of(detection: DetectionRecord) -> tuple:
@@ -241,10 +246,8 @@ def request_cells(keys: Iterable[str], owners: Mapping[str, str],
             alerted.add(key)
             if detection.blocked:
                 by_rules.add(key)
-        elif detection.blocked and detection.rule == DENIED_STATUS:
-            denied.add(key)
         elif detection.blocked:
-            limited.add(key)
+            (limited if limited_line(detection) else denied).add(key)
     denied -= by_rules
     return RequestCells(count=len(mine), alerted_requests=len(alerted), blocked=len(by_rules), denied=len(denied),
                         limited=len(limited - by_rules - denied))
@@ -323,6 +326,7 @@ def refusals_among(refusing: Iterable[DetectionRecord]) -> Refusals:
     held = list(refusing)
     audited = [one for one in held if not access_refusal(one)]
     logged_twice = {logged_second(one) for one in audited}
-    lines = [one for one in held if access_refusal(one) and logged_second(one) not in logged_twice]
-    denied = sum(denied_line(one) for one in lines)
-    return Refusals(rule_refused=len({waf_entry(one) for one in audited}), denied=denied, limited=len(lines) - denied)
+    lines = [one for one in held if access_refusal(one)
+             and not (may_repeat_modsecurity(one) and logged_second(one) in logged_twice)]
+    limited = sum(limited_line(one) for one in lines)
+    return Refusals(rule_refused=len({waf_entry(one) for one in audited}), denied=len(lines) - limited, limited=limited)

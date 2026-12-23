@@ -59,6 +59,15 @@ def test_each_refusal_of_one_address_asked_several_times_in_a_second_counts_and_
     assert origins(typed, seen) == [OriginActivity(ip=A, actions=9, refused=8, requests=9, rule_refused=3, denied=4, limited=1)]
 
 
+def test_a_request_the_limit_refused_is_never_the_second_record_of_one_a_rule_refused_and_a_malformed_one_is_not_the_limit_s():
+    typed = [ActionRecord(f"typed{n}", "origin_request", f"typed{n}", "window", A, at(n / 10), at(n / 10), path="/") for n in range(9)]
+    seen = [*(alert(f"w{n}:0", None, blocked=True) for n in range(3)), edge_refusal("w0 again", None, "403", start=0.4),
+            *(edge_refusal(f"limit{n}", None, status, start=0.5 + n / 10) for n, status in enumerate(("503", "503", "429"))),
+            edge_refusal("malformed", None, "400", start=2)]
+
+    assert origins(typed, seen) == [OriginActivity(ip=A, actions=9, refused=7, requests=9, rule_refused=3, denied=1, limited=3)]
+
+
 def test_a_page_load_counts_once_with_the_styles_images_and_fonts_it_pulled_in():
     asked = [("/", 0, A), ("/static/site.css", 0.2, A), ("/logo.PNG?v=3", 10, A), ("/fonts/n.woff2", 10.1, A), ("/static/lone.js", 1, B),
              ("/view/7", 30, A), ("/static/site.css", 30.1, A)]

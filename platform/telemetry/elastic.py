@@ -12,6 +12,7 @@ import requests
 
 from cr.config import ElasticConfig
 from cr.errors import Unavailable
+from domain.types import LIMITED_STATUSES, MODSECURITY_STATUSES
 
 MARKER_HEADER = "X-Request-ID"
 _MARKER_KEY = MARKER_HEADER.lower()
@@ -22,7 +23,6 @@ FETCH_TIMEOUT = 10.0
 EDGE_MODULE = "edge_record"
 AUDIT_MODULE = "kali_audit"
 ALERT_MODULES = ("suricata", "modsecurity", EDGE_MODULE)
-REFUSED_STATUSES = (400, 403)
 PROXY_ADDRESSES = ("10.30.0.1",)
 SECRULES_ENFORCING = "Enabled"
 PAGE = 1000
@@ -136,6 +136,12 @@ def last_status(value: Any) -> str:
     return str(value or "").rpartition(",")[2].strip(" -")
 
 
+def refused_by_the_waf(status: int, site: str) -> bool:
+    if status in MODSECURITY_STATUSES:
+        return site != str(status)
+    return status in LIMITED_STATUSES and not site
+
+
 def access_record(doc_id: str, doc: dict[str, Any]) -> dict[str, Any]:
     status = _as_int((doc.get("http") or {}).get("status") or doc.get("status")) or 0
     site = last_status(doc.get("site_status"))
@@ -144,7 +150,7 @@ def access_record(doc_id: str, doc: dict[str, Any]) -> dict[str, Any]:
         "at": _parse_time(doc.get("time")) or _parse_time(doc.get("@timestamp")),
         "source_ip": doc.get("client_ip"),
         "status": status,
-        "refused": status in REFUSED_STATUSES and site != str(status),
+        "refused": refused_by_the_waf(status, site),
         "marker": logged_marker(doc.get("request_id")),
         "request": doc.get("request", ""),
         "host": doc.get("vhost") or None,
@@ -156,7 +162,7 @@ def access_record(doc_id: str, doc: dict[str, Any]) -> dict[str, Any]:
 def refused_by_the_site(documents: Sequence[tuple[str, dict[str, Any]]]) -> list[dict[str, Any]]:
     records = [access_record(doc_id, doc) for doc_id, doc in documents
                if (doc.get("event") or {}).get("module") == EDGE_MODULE]
-    return [record for record in records if record["status"] in REFUSED_STATUSES and not record["refused"]]
+    return [record for record in records if record["status"] in MODSECURITY_STATUSES and not record["refused"]]
 
 
 def _normalize_access(doc_id: str, doc: dict[str, Any]) -> list[dict[str, Any]]:
@@ -196,7 +202,7 @@ def _normalize_modsecurity(doc_id: str, doc: dict[str, Any]) -> list[dict[str, A
     marker = _header_lookup(request.get("headers") or {})
     timestamp = _parse_time(transaction.get("time_stamp")) or _parse_time(doc.get("@timestamp"))
     src_ip = transaction.get("client_ip")
-    refused = (_as_int((transaction.get("response") or {}).get("http_code")) in REFUSED_STATUSES
+    refused = (_as_int((transaction.get("response") or {}).get("http_code")) in MODSECURITY_STATUSES
                and (transaction.get("producer") or {}).get("secrules_engine") == SECRULES_ENFORCING)
 
     detections = []

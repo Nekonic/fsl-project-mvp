@@ -932,11 +932,13 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   라운드 전체에서 한 묶음임: 공격자 출발지에서 보낸 행동 가운데 목표를 잃기 전에 시작한 것 모두. loot 손실은 데이터가 나간 시각(`achieved_at`)이나 그 전에 시작한 행동과, 그 시각을 정한 행동(`timed_marker`: 값이 담긴 응답을 받은 행동이나 `attribute()`가 고른 행동)이고 시계 오차 허용을 두지 않음. 그 행동은 시작이 플랫폼 시계, 끝이 edge 로그 시계라 몇 ms 뒤에 시작한 것으로 찍힐 수 있어 따로 넣음. 변경 목표 손실은 변경 시각에서 200 ms(`CHECK_SLACK`) 뒤까지 시작한 행동을 넣음: target 시계와 행동 시각을 찍은 infra 시계는 각각 플랫폼 시계와 100 ms(`CLOCK_SKEW`) 안에서 서로 반대쪽으로 어긋날 수 있음. 대상 시계와 플랫폼 시계를 견주는 곳은 여기뿐임. `attributed_marker`는 그 시각을 정한 행동이고, 그런 행동이 없으면 공격 행동 가운데 WAF가 막지 않은 마지막 행동임: edge 기록에 있는 요청이 모두 403, 429, 503이거나 edge 기록에 요청이 없고 행동의 상태가 그 셋 가운데 하나인 행동(`ActionRecord.refused`)은 공격 행동에 들어가도 loot 손실의 `attributed_marker`가 되지 않음. `first_action_at`은 공격 행동 가운데 첫 행동이 시작한 시각임. 저장된 `earliest`, `latest`는 더 읽지 않음.
 - 알림은 점수에 쓰지 않음. 공격 요청의 `expect`는 워게임 버전의 점검이 읽음: 공격 요청이 받은 알림 가운데 signature가 정상
   요청에는 뜨지 않았고 `expect`의 글을 담은 알림이 있어야 통과함(`domain.scoring.corroborate.corroborated`). edge
-  기록에서 WAF가 스스로 403으로 답한 줄(`deny`, `metrics.denied_line`; ModSecurity가 막은 요청은 그 감사 기록이 알림임)은
-  알림으로 세지 않고, 알림 목록에는 남음(WAF 접근 로그의 그 줄은 Kibana에 남음). nginx가 요청을 읽지 못해 스스로 답한 400(WAF나 edge)은 알림임(2026-11-16).
+  기록에서 WAF가 스스로 403으로 답한 줄(`deny`; ModSecurity가 막은 요청은 그 감사 기록이 알림임)과 사이트에 묻지 않고
+  429나 503으로 답한 줄(`limit_req`, `metrics.limited_line`)은 알림으로 세지 않고, 알림 목록에는 남음(WAF 접근 로그의 그 줄은 Kibana에 남음). nginx가 요청을 읽지 못해 스스로 답한 400(WAF나 edge)은 알림임(2026-11-16).
   ModSecurity 알림의 요청이 막혔는지는 edge 기록으로 정함. 사이트가 스스로 400이나 403으로 답한 요청의 알림은 감사 기록의
   상태 코드와 엔진 모드와 상관없이 막지 않은 알림임. 다만 같은 요청에 edge가 막은 기록도 있으면 감사 기록대로 둠. 같은 요청은
   마커가 같은 요청이고, 마커가 없으면 2초 안에 같은 주소에서 같은 경로로 간 요청임(`alerts.stored_all`, 2026-12-21).
+  감사 기록이 400이나 403인 요청만 ModSecurity가 막은 요청으로 읽으므로, 그 요청의 두 번째 기록으로 보고 빼는 edge 줄도
+  그 두 상태뿐임. 429와 503 줄은 언제나 따로 셈(`domain.types.MODSECURITY_STATUSES`, `metrics.refusals_among`).
 - 목표에는 난이도가 없고 합도 없음(2026-12-08). 목록은 워게임 문서의 `objectives`에 적힌 순서임.
 - 2026-12-23 전에 저장된 라운드 기록의 점수에는 탐지와 대응 값(`detected`, `detected_by`, `window_actions`, `responded` 등)과
   출발지별 알림 수(`alerts`, `case_alerts`, `all_alerts`)가 남아 있음. DB에는 그대로 두고, `record_read`는
@@ -1236,7 +1238,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   상태, WAF가 준 상태(`waf_status`, edge가 스스로 답했으면 빈 값), WAF가 붙인 `X-Upstream-Status`(`site_status`, WAF가
   스스로 답했으면 빈 값), 마커. edge는 그 헤더를 클라이언트에 넘기지 않음(`proxy_hide_header`). infra가 `edge-<slot> edge-record`로
   넘기고 filebeat가 `event.module: edge_record`로 `logs-edge-<slot>`에 넣음. `refused`는 400이나 403이면서 `site_status`가 그
-  상태가 아닌 것(WAF나 edge가 스스로 답한 것, 응답 단계의 ModSecurity 차단 포함)임. 이 값이 참인 줄은 알림을
+  상태가 아닌 것(WAF나 edge가 스스로 답한 것, 응답 단계의 ModSecurity 차단 포함)과 429나 503이면서 `site_status`가 빈
+  것(WAF의 `limit_req`)임. 사이트가 스스로 답한 429나 503, 사이트가 죽어 WAF가 준 502는 `refused`가 아님. 이 값이 참인 줄은 알림을
   읽을 때 `nginx` 알림이 되고(`elastic._normalize_access`), 방어 API `traffic`(`edge_log.traffic`)이 출발지마다
   그 수를 셈.
   443의 요청마다 `request-done` 알림 줄을 syslog로 보냄. `slot-boot`가 `/etc/nginx/edge-customers.conf`에 적는 고객 주소의

@@ -17,6 +17,8 @@ ENGINES = (ENGINE_IDS, ENGINE_WAF)
 
 RESPONSE_ORIGIN = "origin"
 REFUSED_STATUSES = frozenset({403, 429, 503})
+MODSECURITY_STATUSES = frozenset({400, 403})
+LIMITED_STATUSES = frozenset({429, 503})
 
 
 @dataclass(frozen=True)
