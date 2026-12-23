@@ -913,7 +913,8 @@ openstack image show "$NAME" -c id -f value
 
 시작 IDS 룰은 저장할 때 룰마다 형식을 검사합니다. `alert` 같은 동작, 헤더, 괄호로 묶은 옵션, 옵션마다 끝의 세미콜론,
 1 이상의 `sid`가 있어야 합니다. 형식이 틀린 룰이 있으면 "저장하지 못했습니다" 아래에 그 룰이 시작하는 줄 번호가
-나옵니다. 없는 키워드 같은 오류는 라운드를 시작할 때 Suricata가 알려 줍니다.
+나옵니다. 없는 키워드 같은 오류는 점검이 range를 띄운 뒤 바로 Suricata로 읽어 보고 그 줄 번호와 Suricata가 찍은 글을
+보여 줍니다.
 
 ### 7.2 목표
 
@@ -1114,6 +1115,7 @@ X를, 적을 내용이 있을 때만 내용 칸을 둡니다. 첫 칸에는 머�
 | 묶음 | 줄 | 확인 | 내용의 예 | X일 때 볼 곳 |
 |---|---|---|---|---|
 | range 준비 | range가 뜨고 대상 서버에 ssh 접속됨 | range가 준비되고 플랫폼이 target에 ssh로 들어감. 그 뒤 WAF를 DetectionOnly로 둠 | 비어 있음. X면 `ssh 종료 코드 255`나 오류 글 | 5단계 재부팅 확인, `cloud-init clean`, 6단계 `min_disk` |
+| range 준비 | Suricata가 IDS 룰을 읽음 | 시작 IDS 룰을 센서에서 `suricata -T`로 읽음. X면 요청을 보내지 않고 점검을 끝냄 | 비어 있음. X면 `9번째 줄: E: detect-parse: unknown rule keyword 'http.ur'.` | 7.1 시작 IDS 룰에서 그 줄 |
 | range 준비 | 대상 서버 시계 차이 2초 이내 | target 시계가 플랫폼과 2초 안 | 차이가 0.0초면 비어 있음, 아니면 `+0.3초` | 이미지에서 `systemd-timesyncd`를 껐거나 chrony 같은 다른 시간 동기화를 깔았는지 |
 | range 준비 | 판정 파일 check 소유자 root, 권한 700 | 판정 파일마다 root 소유, 권한 700 | 통과면 비어 있음. X면 `지금 app, 755` | 4단계 `chown`, `chmod` |
 | range 준비 | reset이 값을 출력함 | reset이 값을 하나 이상 찍음. 내용에 가져간 계정 값 목표의 계정을 같이 적음. reset을 둔 워게임에만 있음 | `값 3개, 계정 admin 포함` | 작업용 VM에서 `sudo /opt/range/reset < /dev/null` |
@@ -1147,7 +1149,8 @@ WAF를 reload하면 플랫폼이 이 정상 요청을 새 설정에 다시 보�
 | 미션 단계 | 학습자 역할에 공격이 있을 때만 나옴 |
 
 본문에는 학습자가 놓인 상황만 씁니다. 어떤 사이트인지, 무엇이 오래됐는지, 오늘 무엇을 할 수 없는지 같은 내용입니다.
-목표 목록과 실수 규칙은 라운드 만들기 화면이 워게임과 대전 방식을 보고 따로 보여 주므로 본문에 옮겨 적지 않습니다.
+목표 목록, 실수 규칙, WAF가 DetectionOnly로 시작한다는 줄은 라운드 만들기 화면이 워게임, 문제, 대전 방식을 보고 따로
+보여 주므로 본문에 옮겨 적지 않습니다.
 규칙이 바뀌면 옮겨 적은 글만 틀린 채 남기 때문입니다. 저장할 때 아래 글은 거절됩니다.
 
 | 거절되는 글 | 고쳐 쓰는 법 |
@@ -1174,7 +1177,8 @@ WAF를 reload하면 플랫폼이 이 정상 요청을 새 설정에 다시 보�
 - IDS 룰 칸은 워게임의 룰이 채워진 채 열립니다. 고치면 이 문제는 여기 적힌 룰만 씁니다. 워게임의 룰을 나중에 고쳐도
   이 문제에는 반영되지 않습니다. 칸을 비우고 저장하면 워게임의 룰로 돌아갑니다.
 - WAF 칸에서는 파일을 고르고 그 파일의 내용을 적습니다. 비워 둔 파일은 WAF 이미지에 들어 있는 그대로 시작합니다.
-- `crs-setup.conf`에 적으면 CRS 기본 설정 파일 전체가 적은 내용으로 바뀝니다. 룰 몇 줄만 더할 때는
+- `crs-setup.conf`에 적으면 CRS 기본 설정 파일 전체가 적은 내용으로 바뀝니다. 그래서 `tx.crs_setup_version`을 정하는
+  룰이 없으면 엔진이 켜진 동안 CRS가 모든 요청에 500으로 답하므로 저장되지 않습니다. `SecRuleEngine On`처럼 몇 줄만 더할 때는
   `REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf`나 `RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf`에 적고,
   `limit_req_zone`은 `http.conf`에, `limit_req`와 `deny`는 `server.conf`에 적습니다.
 - 어느 파일에도 `SecRuleEngine`을 적지 않으면 DetectionOnly로 시작하고, 적으면 적은 모드로 시작합니다.

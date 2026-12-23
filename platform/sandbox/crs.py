@@ -38,6 +38,8 @@ READ_AT = 'exec 9>>"$1.lock"; flock -s 9; cat "$1/at"'
 READ_SNAPSHOT = ('d=$1; shift; exec 9>>"$d.lock"; flock -s 9; cat "$d/at" || exit 1; '
                  f'for f in "$@"; do [ -f "$d$f" ] || exit 1; head -c {READ_UP_TO} "$d$f" | base64 -w0; echo; done')
 CRS_SETUP = "crs-setup.conf"
+CRS_SETUP_VERSION = "tx.crs_setup_version="
+SERVER_FILE = "server.conf"
 STOCK_COPY = ".example"
 DETECTION_ONLY = "SecRuleEngine DetectionOnly"
 NGINX_MEASUREMENT = frozenset({"access_log", "log_format", "error_log", "open_log_file_cache", "set_real_ip_from",
@@ -56,11 +58,14 @@ LOOPBACK = "127.0.0.1"
 PROBE_TIMEOUT = 15
 SCRATCH_TIMEOUT = 600.0
 READY_POLLS = 50
-REPLAYED_TAG = "cr.probe"
-REPLAYED = re.compile(r"^cr\.probe (\d+) (\d{3}) ?(\S*)$", re.M)
-UPSTREAM_HEADER = "X-Upstream-Status"
-UPSTREAM_STATUS_LINE = f"add_header {UPSTREAM_HEADER} $upstream_status always;"
-REFUSED_STATUSES = (400, 403)
+ANSWER_SHAPE = '"$remote_port|$status|$upstream_status$upstream_cache_status|$limit_req_status|$limit_conn_status"'
+ANSWERED = re.compile(r"^(\d+)\|(\d{3})\|([^|\n]*)\|([^|\n]*)\|([^|\n]*)$", re.M)
+HEARD_SHAPE = "%{local_port} %{http_code} %{exitcode}"
+HEARD = re.compile(r"^(\d+) (\d+) (\d{3}) (\d+)$", re.M)
+CURL_TIMED_OUT = 28
+SET_BY_THE_REPLAY = frozenset({"host", "x-request-id", "x-forwarded-proto", "connection", "content-length"})
+OVER_THE_LIMIT = "REJECTED"
+CLIENT_LEFT = 499
 
 
 def workers_of(pid: str) -> str:
@@ -116,14 +121,16 @@ def _nginx_named(words: Sequence[str]) -> str | None:
         return f"{name} is the platform's measurement and stays as it is"
     if name in NGINX_LOADING:
         return f"{name} loads a file the platform does not check"
-    if name == NGINX_INLINE_RULES:
-        return next(filter(None, map(_modsecurity_named, words[1:])), None)
-    return None
+    return next(filter(None, map(_modsecurity_named, _rules_given(words))), None)
+
+
+def _rules_given(words: Sequence[str]) -> Sequence[str]:
+    return words[1:] if words[0] == NGINX_INLINE_RULES else ()
 
 
 def measurement_in(path: str, text: str) -> list[dict]:
     found: dict[int, str] = {}
-    for number, words, _ in _nginx_directives(text):
+    for number, words, _, _ in _nginx_directives(text):
         if named := _nginx_named(words):
             found.setdefault(number, named)
     for number, line in _modsecurity_lines(text):
@@ -186,30 +193,66 @@ BUILT_IN_ENGINE = "On"
 ENGINE_ON_BY_RULE = re.compile(r"ctl:ruleEngine\s*=\s*On\b", re.IGNORECASE)
 
 
-def rule_engine(files: Mapping[str, str], config: WafConfig = WafConfig()) -> str:
-    loaded = sorted((path for path in config.files if PurePosixPath(config.tree) in PurePosixPath(path).parents),
+@dataclass(frozen=True)
+class InlineRules:
+    path: str
+    depth: int
+    text: str
+
+
+def inline_rules(files: Mapping[str, str], config: WafConfig = WafConfig()) -> list[InlineRules]:
+    return [InlineRules(path, depth, rules) for path, text in _nginx_files(files, config).items()
+            for _, words, _, depth in _nginx_directives(text) for rules in _rules_given(words)]
+
+
+def _crs_texts(files: Mapping[str, str], config: WafConfig) -> list[str]:
+    loaded = sorted((path for path in files if PurePosixPath(config.tree) in PurePosixPath(path).parents),
                     key=lambda path: (PurePosixPath(path).name != CRS_SETUP, PurePosixPath(path).name))
-    said = [named.group(1) for path in loaded for line in _continued(files.get(path, ""))
-            if (named := RULE_ENGINE.match(line))]
-    return ENGINE_MODES[said[-1].lower()] if said else BUILT_IN_ENGINE
+    return [files[path] for path in loaded]
 
 
 def modsecurity_texts(files: Mapping[str, str], config: WafConfig = WafConfig()) -> list[str]:
-    return [text for path, text in files.items() if PurePosixPath(config.tree) in PurePosixPath(path).parents]
+    return _crs_texts(files, config) + [one.text for one in inline_rules(files, config)]
+
+
+def _last_engine(texts: Sequence[str]) -> str | None:
+    said = [named[1] for text in texts for line in _continued(text) if (named := RULE_ENGINE.match(line))]
+    return ENGINE_MODES[said[-1].lower()] if said else None
+
+
+def _server_engines(files: Mapping[str, str], config: WafConfig) -> list[tuple[int, str]]:
+    return [(one.depth, said) for one in inline_rules(files, config)
+            if PurePosixPath(one.path).name == SERVER_FILE and (said := _last_engine([one.text]))]
+
+
+def named_rule_engine(files: Mapping[str, str], config: WafConfig = WafConfig()) -> str | None:
+    for_the_site = [said for depth, said in _server_engines(files, config) if depth == 0]
+    return for_the_site[0] if for_the_site else _last_engine(_crs_texts(files, config))
+
+
+def rule_engine(files: Mapping[str, str], config: WafConfig = WafConfig()) -> str:
+    return named_rule_engine(files, config) or BUILT_IN_ENGINE
 
 
 def engine_refuses(files: Mapping[str, str], config: WafConfig = WafConfig()) -> bool:
-    return rule_engine(files, config) == "On" or any(
-        ENGINE_ON_BY_RULE.search(line) for text in modsecurity_texts(files, config) for line in _rule_lines(text))
-
-
-def names_rule_engine(files: Mapping[str, str], config: WafConfig = WafConfig()) -> bool:
-    return any(RULE_ENGINE.match(line) for path, text in files.items()
-               if PurePosixPath(config.tree) in PurePosixPath(path).parents for line in _continued(text))
+    return (rule_engine(files, config) == "On"
+            or any(depth and said == "On" for depth, said in _server_engines(files, config))
+            or any(ENGINE_ON_BY_RULE.search(line) for text in modsecurity_texts(files, config)
+                   for line in _rule_lines(text)))
 
 
 def setup_file(config: WafConfig) -> str:
     return next(path for path in config.files if PurePosixPath(path).name == CRS_SETUP)
+
+
+def setup_without_its_version(files: Mapping[str, str], config: WafConfig = WafConfig()) -> str | None:
+    setup = setup_file(config)
+    complete = setup not in files or any(CRS_SETUP_VERSION in line.lower() for line in _rule_lines(files[setup]))
+    return None if complete else setup
+
+
+def before_the_crs_rules(config: WafConfig = WafConfig()) -> str:
+    return next(PurePosixPath(path).name for path in config.files if PurePosixPath(path).name.startswith("REQUEST-"))
 
 
 def detection_only(files: Mapping[str, str], config: WafConfig) -> dict[str, str]:
@@ -319,8 +362,12 @@ def denied_by_modsecurity(text: str, address) -> bool:
     return False
 
 
+def _nginx_files(files: Mapping[str, str], config: WafConfig) -> dict[str, str]:
+    return {path: text for path, text in files.items() if PurePosixPath(config.sites) in PurePosixPath(path).parents}
+
+
 def nginx_texts(files: Mapping[str, str], config: WafConfig = WafConfig()) -> list[str]:
-    return [text for path, text in files.items() if PurePosixPath(config.sites) in PurePosixPath(path).parents]
+    return list(_nginx_files(files, config).values())
 
 
 def _readable(addresses: Sequence[str]) -> list[tuple[str, ipaddress.IPv4Address | ipaddress.IPv6Address]]:
@@ -369,8 +416,8 @@ def _unescaped(word: str) -> str:
     return NGINX_ESCAPE.sub(lambda escape: NGINX_ESCAPED.get(escape[1], escape[1]), word)
 
 
-def _nginx_directives(text: str) -> list[tuple[int, list[str], str]]:
-    found, words, line, started = [], [], 1, 1
+def _nginx_directives(text: str) -> list[tuple[int, list[str], str, int]]:
+    found, words, line, started, depth = [], [], 1, 1, 0
     for token in NGINX_TOKEN.finditer(text):
         kind = token.lastgroup
         if kind in ("double", "single", "word"):
@@ -379,16 +426,17 @@ def _nginx_directives(text: str) -> list[tuple[int, list[str], str]]:
             words.append(_unescaped(token[kind]))
         elif kind == "end":
             if words:
-                found.append((started, words, token[kind]))
+                found.append((started, words, token[kind], depth))
             words = []
+            depth += {"{": 1, "}": -1}.get(token[kind], 0)
         line += token[0].count("\n")
     if words:
-        found.append((started, words, ""))
+        found.append((started, words, "", depth))
     return found
 
 
 def _nginx_statements(text: str) -> list[list[str]]:
-    return [words for _, words, end in _nginx_directives(text) if end == ";"]
+    return [words for _, words, end, _ in _nginx_directives(text) if end == ";"]
 
 
 def _directive_arguments(text: str, name: str) -> list[list[str]]:
@@ -470,14 +518,6 @@ def limits_in(files: Mapping[str, str], config: WafConfig = WafConfig()) -> list
             found.append(Limit(zone=zone, rate_rpm=rates.get(zone), burst=_nginx_number(burst or "") or 0,
                                unreadable_rate=zone in rates and rates[zone] is None))
     return found
-
-
-NGINX_REFUSALS = frozenset({"deny", "limit_req", "limit_conn", "return"})
-
-
-def can_refuse(files: Mapping[str, str], config: WafConfig = WafConfig()) -> bool:
-    return engine_refuses(files, config) or any(
-        words and words[0] in NGINX_REFUSALS for text in nginx_texts(files, config) for words in _nginx_statements(text))
 
 
 def limits_below(files: Mapping[str, str], floor_rpm: int, floor_burst: int,
@@ -673,6 +713,10 @@ class Scratch:
     def audit(self) -> str:
         return f"{self.prefix}/logs/audit.log"
 
+    @property
+    def answers(self) -> str:
+        return f"{self.prefix}/logs/answers.log"
+
 
 def scratch_for(config: WafConfig, test_id: int) -> Scratch:
     number = int(test_id)
@@ -706,7 +750,8 @@ def _prepared(files: Mapping[str, str], gateway, config: WafConfig, scratch: Scr
         f"{scratch.tree}/modsecurity.conf; "
         f"sed -e 's#@prefix@#{scratch.prefix}#g' -e 's#@port@#{scratch.port}#g' "
         f"-e 's#@upstream_port@#{scratch.upstream_port}#g' "
-        f"-e 's#^\\(\\s*\\)include .*/sites/server\\.conf;#&\\n\\1{UPSTREAM_STATUS_LINE}#' "
+        f"-e 's#^\\(\\s*\\)access_log off;#\\1log_format answers escape=json {ANSWER_SHAPE};"
+        f"\\n\\1access_log {scratch.answers} answers;#' "
         f"{shlex.quote(config.probe_template)} > {scratch.conf}; "
         f"find {scratch.sites} -type f -name '*.conf' -exec sed -i -E "
         f"'s#proxy_pass[[:space:]]+[^;]+;#proxy_pass http://{LOOPBACK}:{scratch.upstream_port};#g' {{}} +"
@@ -759,12 +804,12 @@ def body_path(scratch: Scratch, at: int) -> str:
 
 
 def probe_config(scratch: Scratch, at: int, probe: dict) -> list[str]:
-    headers = [f"Host: {probe.get('host') or 'localhost'}", f"X-Request-ID: {probe['marker']}"]
+    headers = [f"Host: {probe.get('host') or 'localhost'}", f"X-Request-ID: {probe['marker']}",
+               "X-Forwarded-Proto: https", "Connection: close"]
     headers += [f"{name}: {value}" for name, value in (probe.get("headers") or {}).items()
-                if name.lower() not in ("host", "x-request-id", "content-length")]
-    written = f"{REPLAYED_TAG} {at} %{{http_code}} %header{{{UPSTREAM_HEADER.lower()}}}"
-    lines = ['output = "/dev/null"', f'write-out = "{written}\\n"',
-             f"max-time = {PROBE_TIMEOUT}", "path-as-is", "globoff", f"request = {_config_value(str(probe.get('method') or 'GET'))}"]
+                if name.lower() not in SET_BY_THE_REPLAY]
+    lines = ['output = "/dev/null"', f'write-out = "{at} {HEARD_SHAPE}\\n"', f"max-time = {PROBE_TIMEOUT}",
+             "path-as-is", "globoff", f"request = {_config_value(str(probe.get('method') or 'GET'))}"]
     lines += [f"header = {_config_value(header)}" for header in headers]
     if probe.get("body") is not None:
         lines.append(f"data-binary = {_config_value('@' + body_path(scratch, at))}")
@@ -786,17 +831,26 @@ def replay_script(scratch: Scratch, probes: Sequence[dict]) -> str:
     ]) + "\n"
 
 
-def refused_by_waf(status: int, upstream: str) -> bool:
-    return status in REFUSED_STATUSES and upstream != str(status)
+def refused_by_waf(status: int, site: str, *limits: str) -> bool:
+    if OVER_THE_LIMIT in limits:
+        return False
+    site_gave = re.findall(r"\d{3}", site)
+    return not site or (bool(site_gave) and status >= 400 and str(status) not in site_gave)
 
 
-def replayed_answers(output: str, probes: Sequence[dict]) -> dict[str, dict]:
-    answered = {int(at): (int(status), upstream) for at, status, upstream in REPLAYED.findall(output)}
-    found = {}
-    for at, probe in enumerate(probes):
-        status, upstream = answered.get(at, (0, ""))
-        found[probe["marker"]] = {"status": status, "refused": refused_by_waf(status, upstream)}
-    return found
+def _answer(line: Sequence[str] | None, code: int, timed_out: bool) -> dict:
+    if line is None:
+        return {"status": code, "refused": code >= 400}
+    status, (site, *limits) = int(line[0]), line[1:]
+    left = status == CLIENT_LEFT and timed_out
+    return {"status": status, "refused": not left and refused_by_waf(status, site, *limits)}
+
+
+def replayed_answers(heard: str, logged: str, probes: Sequence[dict]) -> dict[str, dict]:
+    answered = {port: line for port, *line in ANSWERED.findall(logged)}
+    found = {int(at): _answer(answered.get(port), int(code), int(ended) == CURL_TIMED_OUT)
+             for at, port, code, ended in HEARD.findall(heard)}
+    return {probe["marker"]: found.get(at, {"status": 0, "refused": False}) for at, probe in enumerate(probes)}
 
 
 def upstream_ready(port: int) -> str:
@@ -823,6 +877,10 @@ def audit_alerts(text: str) -> dict[str, list[dict]]:
     return found
 
 
+def _logged(gateway, path: str) -> str:
+    return gateway(["sh", "-c", f"cat {path} 2>/dev/null; true"]).output
+
+
 def scratch_test(files, gateway, config: WafConfig, test_id: int, probes: Sequence[dict]) -> dict[str, dict]:
     given = checked(files, config)
     scratch = scratch_for(config, test_id)
@@ -842,11 +900,11 @@ def scratch_test(files, gateway, config: WafConfig, test_id: int, probes: Sequen
         if not started.ok:
             raise refused(f"the scratch WAF did not start: {started.output.strip()[-300:]}",
                           [problem(None, None, f"the scratch WAF did not start: {started.output.strip()[-300:]}")])
-        replayed = gateway(["sh", "-c", f"cat > {scratch.prefix}/replay.sh && sh {scratch.prefix}/replay.sh"],
-                           stdin=replay_script(scratch, probes),
-                           timeout=SCRATCH_TIMEOUT + PROBE_TIMEOUT * len(probes)) if probes else None
-        answers = replayed_answers(replayed.output if replayed else "", probes)
-        alerts = audit_alerts(gateway(["sh", "-c", f"cat {scratch.audit} 2>/dev/null; true"]).output)
+        heard = gateway(["sh", "-c", f"cat > {scratch.prefix}/replay.sh && sh {scratch.prefix}/replay.sh"],
+                        stdin=replay_script(scratch, probes),
+                        timeout=SCRATCH_TIMEOUT + PROBE_TIMEOUT * len(probes)).output if probes else ""
+        answers = replayed_answers(heard, _logged(gateway, scratch.answers), probes)
+        alerts = audit_alerts(_logged(gateway, scratch.audit))
         return {marker: {**answer, "alerts": alerts.get(marker, [])}
                 for marker, answer in answers.items()}
     finally:

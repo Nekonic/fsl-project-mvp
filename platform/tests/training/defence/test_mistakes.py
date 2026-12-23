@@ -60,7 +60,8 @@ def scratch(started):
     (DETECTION_ONLY, HTTP, DENY, False, [CUSTOMER], [], ["customer_denied"]),
     (ON, AFTER, "# tuned\n", True, [], [REFUSED_SEARCH], ["replay_refused"]),
     (ON, HTTP, DENY, True, [CUSTOMER], [REFUSED_SEARCH], ["customer_denied", "replay_refused"]),
-], ids=["a deny of a customer", "a normal request refused", "both"])
+    (DETECTION_ONLY, SERVER, "location /search/ {\n    allow all;\n}\n", True, [], [REFUSED_SEARCH], ["replay_refused"]),
+], ids=["a deny of a customer", "a normal request refused", "both", "a location that never asks the site"])
 def test_a_version_that_refuses_customers_is_one_mistake_at_its_reload_and_is_put_back(
         as_defender, started, cyber_range, engine, path, text, refuses, addresses, cases, kinds):
     started.started = timezone.now() - timedelta(minutes=10)
@@ -103,10 +104,6 @@ def with_a_crawler(found, cyber_range):
     found.save(update_fields=["traffic"])
 
 
-def refusing_a_normal_request(found, cyber_range):
-    cyber_range.gateway.blocks = {SEARCH: "Inbound Anomaly Score Exceeded"}
-
-
 def limiting_a_normal_request(found, cyber_range):
     cyber_range.gateway.edited(SETUP, ON, reloaded=False)
     cyber_range.gateway.limited = (SEARCH,)
@@ -115,7 +112,6 @@ def limiting_a_normal_request(found, cyber_range):
 @pytest.mark.parametrize("arrange, text", [
     (with_no_customers, DENY), (played_by_a_bot, DENY),
     (with_a_crawler, f"deny {CRAWLER};\ndeny {ATTACKER};\n"),
-    (refusing_a_normal_request, "# DetectionOnly refuses nothing\n"),
     (limiting_a_normal_request, "limit_req_zone $binary_remote_addr zone=perip:10m rate=90r/m;\n"),
 ])
 def test_a_version_that_refuses_no_customer_or_is_not_a_human_s_costs_nothing_and_stays(
@@ -167,7 +163,7 @@ def test_the_files_put_back_are_no_version_and_the_failed_ones_reloaded_again_ar
 @pytest.mark.parametrize("noticed", [True, False])
 def test_a_version_found_wrong_after_a_later_reload_counts_and_the_later_one_stays_live(
         started, cyber_range, scratch, noticed):
-    cyber_range.gateway.blocks = {SEARCH: "Inbound Anomaly Score Exceeded"}
+    cyber_range.gateway.blocks, cyber_range.gateway.blocks_with = {SEARCH: "Inbound Anomaly Score Exceeded"}, ON
     with scratch:
         reloaded(started, cyber_range, SETUP, ON)
         cyber_range.gateway.edited(SETUP, f"{DETECTION_ONLY}# tuned\n", reloaded=True)

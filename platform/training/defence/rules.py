@@ -346,7 +346,7 @@ def apply_posture(found: Round) -> None:
     reached = wired(found)
     given = dict(posture.get("waf_files") or {})
     starting = crs.stock(reached.gateway, reached.waf) | given
-    if not crs.names_rule_engine(given, reached.waf):
+    if crs.named_rule_engine(given, reached.waf) is None:
         starting = crs.detection_only(starting, reached.waf)
     apply_waf(found, starting, version_of(found, ENGINE_WAF), source=SETUP)
 
@@ -405,8 +405,6 @@ def refused_requests(result: Mapping) -> list[dict]:
 
 def replay_checked(found: Round, version: RuleSet) -> Mistake | None:
     if version.tested is None or not mistakes.counts(found, version, defence_player(found)):
-        return None
-    if not crs.can_refuse(version.files, configured().waf):
         return None
     refused = refused_requests(version.tested.result)
     return failed_by(found, version, cases=refused) if refused else None
@@ -667,6 +665,11 @@ def check_alerts(allocation: Allocation, ids_rules: str, folder, cases: Sequence
             held["alerts"] += [{"engine": engine, "rule": str(alert["rule"]), "signature": str(alert["signature"])}
                                for alert in row["alerts"]]
     return found
+
+
+def ids_rules_refused(allocation: Allocation, text: str) -> list[suricata.RuleError]:
+    return [error for sensor in allocation_wired(allocation).sensors
+            for error in suricata.checked(text, sensor.runner, sensor.config)]
 
 
 def detection_only(allocation: Allocation) -> dict[str, str]:

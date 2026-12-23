@@ -109,8 +109,9 @@ def test_a_draft_that_meets_every_criterion_on_a_range_of_its_own_becomes_the_ve
     assert (before, stored.read("w1").version) == (1, 2)
     assert (progress["wargame"], progress["version"], progress["state"], progress["check_state"]) == (
         "w1", 2, "passed", "passed")
-    assert codes(progress)[:4] == [(code, True) for code in ("range_ready", "target_clock", "judge_file", "reset_values")]
-    assert {code for code, _ in codes(progress)[4:]} == {"benign_answered", "attack_alerted", "objective_lost"}
+    assert codes(progress)[:5] == [
+        (code, True) for code in ("range_ready", "ids_rules", "target_clock", "judge_file", "reset_values")]
+    assert {code for code, _ in codes(progress)[5:]} == {"benign_answered", "attack_alerted", "objective_lost"}
     assert shown(progress, "judge_file") == [("reset", True, "owner_mode", {
         "owner": "root", "mode": "700", "expected_owner": "root", "expected_mode": "700"})]
     assert shown(progress, "reset_values") == [("", True, "values", {"count": len(W1_TRUTH), "accounts": ["admin"]})]
@@ -321,6 +322,20 @@ def test_a_read_while_a_check_gives_its_range_back_leaves_the_result_to_the_chec
     progress = checked(as_staff)
 
     assert progress["state"] == "passed" and "check_interrupted" not in dict(codes(progress))
+
+
+def test_a_version_whose_ids_rules_suricata_cannot_read_fails_with_its_line_before_any_request_is_sent(as_staff, checking):
+    drafted(ids_rules="alert http any any -> any any (msg:\"one\"; sid:1;)\n"
+                      "alert http any any -> any any (msg:\"two\"; http.ur; sid:2;)\n")
+    for one in (checking.in_slot(1), checking.in_slot(2)):
+        one.defence.sensors["sensor"].syntax = {2: "unknown rule keyword 'http.ur'."}
+
+    progress = checked(as_staff)
+
+    assert codes(progress) == [("range_ready", True), ("ids_rules", False)]
+    assert shown(progress, "ids_rules") == [("", False, "at_line", {"line": 2})]
+    assert "unknown rule keyword 'http.ur'" in progress["lines"][1]["detail"] and progress["check_state"] == "failed"
+    assert not any("cr.status=" in text for one in checking.held.values() for text in one.box.texts())
 
 
 def build_fails(monkeypatch, checking):

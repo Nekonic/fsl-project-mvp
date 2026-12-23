@@ -1,8 +1,8 @@
 import { minutesFromNow, refuse, reply } from "../fixture";
 
 export const problems = [
-  { id: 7, wargame: "w1", side: "both", title: "First wargame", summary: "Placeholder summary for the first match", matchups: ["def_vs_bot", "atk_vs_bot"], bot_steps: ["1", "2", "3"] },
-  { id: 8, wargame: "w2", side: "both", title: "Second wargame", summary: "Placeholder summary for the second match", matchups: ["def_vs_bot"], bot_steps: ["1", "2"] },
+  { id: 7, wargame: "w1", side: "both", title: "First wargame", summary: "Placeholder summary for the first match", matchups: ["def_vs_bot", "atk_vs_bot"], bot_steps: ["1", "2", "3"], sets_rule_engine: false },
+  { id: 8, wargame: "w2", side: "both", title: "Second wargame", summary: "Placeholder summary for the second match", matchups: ["def_vs_bot"], bot_steps: ["1", "2"], sets_rule_engine: false },
 ];
 
 const human = (side: "attack" | "defence", username: string | null) => ({ side, client: "human" as const, username, bot_name: "", step: "", bot_run: null, left_of_round_s: null });

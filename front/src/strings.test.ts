@@ -7,7 +7,7 @@ import { sourceFiles } from "./testing/sources";
 const SCHEMA = readFileSync("../openapi/schema.yaml", "utf-8");
 const FRONT_ONLY_ERRORS = [
   "not_a_problem_file", "not_a_problem_document", "not_a_wargame_file", "not_a_wargame_document", "range_build_failed",
-  "timeout", "network", "unknown", "choices", "at_line",
+  "timeout", "network", "unknown", "choices", "at_line", "at_file_line",
 ];
 
 const CODE = sourceFiles().map((path) => readFileSync(path, "utf-8")).join("\n");
@@ -82,6 +82,7 @@ describe("the console's Korean", () => {
 describe("a refusal of the API", () => {
   it.each([
     ["its line", { code: "suricata_syntax", line: 16 }, "16"],
+    ["the file its line is in", { path: "/etc/nginx/defence/http.conf", code: "crs_refused", line: 2 }, "http.conf 2번째 줄: "],
     ["its numbers", { code: "password_too_short", params: { min_length: 8 } }, "8"],
     ["the most it may be", { code: "max_length", params: { max: 200 } }, "200"],
     ["the values allowed", { code: "not_a_choice", params: { choices: ["w1", "w2"] } }, "w1, w2"],

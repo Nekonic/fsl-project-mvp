@@ -342,12 +342,15 @@ def replayed_requests(script: str) -> list[tuple[str, str]]:
 class Gateway(Recorded):
     files: dict[str, str] = field(default_factory=lambda: {path: "" for path in WAF_FILES})
     blocks: dict[str, str] = field(default_factory=dict)
+    blocks_with: str = ""
+    tried: dict[str, str] = field(default_factory=dict)
     refused_paths: tuple[str, ...] = ()
     limited: tuple[str, ...] = ()
     nginx_errors: str = ""
     reload_fails: str = ""
     workers: int = 1
     probes: list[dict] = field(default_factory=list)
+    answers: list[str] = field(default_factory=list)
     snapshot: dict[str, str] | None = None
     snapshot_at: float = 1_800_000_000.0
     stock_setup: str = 'SecAction "id:900990,phase:1,pass,t:none,nolog,setvar:tx.crs_setup_version=4251"\n'
@@ -363,20 +366,24 @@ class Gateway(Recorded):
             self.snapshot_at += 1
 
     def answered(self, marker: str, url: str) -> str:
-        if marker in self.blocks or any(path in url for path in self.refused_paths):
-            return "403 "
+        blocked = marker in self.blocks and self.blocks_with in "\n".join(self.tried.values())
+        if blocked or any(path in url for path in self.refused_paths):
+            return "403|||"
         if marker in self.limited:
-            return "429 "
+            return "429||REJECTED|"
         recorded = next((probe.get("response") for probe in self.probes if probe.get("marker") == marker), None)
         status = (recorded or {}).get("status") or 200
-        return f"{status} {status}"
+        return f"{status}|{status}||"
 
     def __call__(self, argv, stdin=None, timeout=60.0) -> Ran:
         one = self.note(argv, stdin, timeout)
         text = one.text
         if "replay.sh" in text:
-            return Ran(0, "".join(f"{crs.REPLAYED_TAG} {at} {self.answered(marker, url)}\n"
-                                  for at, (marker, url) in enumerate(replayed_requests(stdin or ""))))
+            self.answers = [f"{port}|{self.answered(marker, url)}"
+                            for port, (marker, url) in enumerate(replayed_requests(stdin or ""), start=40_000)]
+            return Ran(0, "".join(f"{at} {' '.join(line.split('|')[:2])} 0\n" for at, line in enumerate(self.answers)))
+        if text.startswith("sh -c cat") and "answers.log" in text:
+            return Ran(0, "\n".join(self.answers))
         if argv[:3] == ["sh", "-c", READ_FILES]:
             return Ran(0, "".join(base64.b64encode(self.files.get(path, "").encode()).decode() + "\n"
                                   for path in argv[4:]))
@@ -415,6 +422,8 @@ class Gateway(Recorded):
         if argv[:3] == ["sh", "-c", WRITE_FILE]:
             if argv[4] in self.files:
                 self.files[argv[4]] = stdin or ""
+            else:
+                self.tried[Path(argv[4]).name] = stdin or ""
             return OK
         if "probe-upstream.py" in text:
             self.probes = json.loads(stdin or "[]")

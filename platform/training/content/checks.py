@@ -43,6 +43,7 @@ LIVE_WAIT_SECONDS = 15.0
 LIVE_EVERY_SECONDS = 1.0
 
 RANGE_READY = "range_ready"
+IDS_RULES = "ids_rules"
 TARGET_CLOCK = "target_clock"
 JUDGE_FILE = "judge_file"
 RESET_VALUES = "reset_values"
@@ -51,10 +52,10 @@ BENIGN_ANSWERED = "benign_answered"
 ATTACK_ALERTED = "attack_alerted"
 OBJECTIVE_LOST = "objective_lost"
 CHECK_INTERRUPTED = "check_interrupted"
-CODES = (RANGE_READY, TARGET_CLOCK, JUDGE_FILE, RESET_VALUES, CHECK_CLEAN, BENIGN_ANSWERED, ATTACK_ALERTED,
+CODES = (RANGE_READY, IDS_RULES, TARGET_CLOCK, JUDGE_FILE, RESET_VALUES, CHECK_CLEAN, BENIGN_ANSWERED, ATTACK_ALERTED,
          OBJECTIVE_LOST, CHECK_INTERRUPTED)
 RAW = "raw"
-NOTES = ("", RAW, "seconds", "values", "lost_before", "answered", "alerted", "taken", "not_taken", "not_aimed",
+NOTES = ("", RAW, "at_line", "seconds", "values", "lost_before", "answered", "alerted", "taken", "not_taken", "not_aimed",
          "check_printed", "check_not_printed", "owner_mode", "ssh_exit")
 FAILURES = (errors.DomainError, OSError, ValueError)
 
@@ -249,7 +250,7 @@ def reacher(held: Allocation):
 def ran_through(held: Allocation, version: WargameVersion, lines: Lines) -> None:
     declared = catalog.built(version.wargame_id, version.number, version.document)
     reach = range_ready(held, lines)
-    if reach is None:
+    if reach is None or not ids_rules(held, declared, lines):
         return
     target_clock(reach, lines)
     for name in declared.judge_files:
@@ -298,6 +299,20 @@ def range_ready(held: Allocation, lines: Lines):
         return None
     lines.add(RANGE_READY, True)
     return reach
+
+
+def ids_rules(held: Allocation, declared: catalog.Wargame, lines: Lines) -> bool:
+    try:
+        refused = defence.ids_rules_refused(held, declared.ids_rules)
+    except FAILURES as failed:
+        lines.add(IDS_RULES, False, said(failed), note=RAW)
+        return False
+    for error in refused:
+        lines.add(IDS_RULES, False, error.message, note="at_line" if error.line else RAW,
+                  params={"line": error.line} if error.line else None)
+    if not refused:
+        lines.add(IDS_RULES, True)
+    return not refused
 
 
 def target_clock(reach, lines: Lines) -> None:

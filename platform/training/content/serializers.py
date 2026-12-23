@@ -4,7 +4,7 @@ from rest_framework import serializers
 from training.content.checks import CODES as CHECK_CODES
 from training.content.checks import NOTES as CHECK_NOTES
 from training.content.checks import STATES as CHECK_STATES
-from training.content.problems import matchups_of
+from training.content.problems import matchups_of, sets_rule_engine
 from training.content.trials import ENGINES as TRIED_ENGINES
 from training.content.trials import KINDS as TRIED_KINDS
 from training.content.trials import STATES as TRY_STATES
@@ -208,6 +208,10 @@ class LearnerProblemSummary(serializers.Serializer):
     summary = serializers.CharField()
     matchups = serializers.SerializerMethodField()
     bot_steps = serializers.SerializerMethodField()
+    sets_rule_engine = serializers.SerializerMethodField()
+
+    def get_sets_rule_engine(self, problem) -> bool:
+        return sets_rule_engine(problem)
 
     @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_matchups(self, problem) -> list[str]:

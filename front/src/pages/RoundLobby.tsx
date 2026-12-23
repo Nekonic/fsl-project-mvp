@@ -453,6 +453,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
   const forMatchup = pvp ? [] : fitting.filter((one) => one.matchups.includes(matchup));
   const chosen = pvp ? "" : (forMatchup.some((one) => String(one.id) === problem) ? problem : String(forMatchup[0]?.id ?? ""));
   const chosenProblem = forMatchup.find((one) => String(one.id) === chosen);
+  const defended = PLAYERS_FOR[matchup].defence === "human";
   const problemRead = useProblemRead(chosen);
   const formSettled = pvp || !chosen || problemRead.data !== undefined || problemRead.error !== undefined;
   const offered = stepsOf(chosenProblem, steps);
@@ -544,7 +545,8 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
           </Columns>
           {pvp ? <WargameAbout wargame={allocation.wargame} /> : <ProblemBody problem={chosen} read={problemRead} />}
           <WargameObjectives objectives={allocation.objectives ?? []} />
-          {PLAYERS_FOR[matchup].defence === "human" && wargameHasCustomers(allocation.wargame) && <MistakeRules />}
+          {defended && !chosenProblem?.sets_rule_engine && <Text>{t("lobby.engine_rule")}</Text>}
+          {defended && wargameHasCustomers(allocation.wargame) && <Text>{t("lobby.mistake_rule")}</Text>}
           <ErrorNotice error={create.error && { errors: create.error.errors.filter((error) => !INLINE_PATHS.includes(error.path)) }} />
         </Stack>
       </Task>
@@ -673,8 +675,4 @@ export function RoundLobby({ params }: PageProps) {
       </PageBody>
     </AppPage>
   );
-}
-
-function MistakeRules() {
-  return <Text>{t("lobby.mistake_rule")}</Text>;
 }

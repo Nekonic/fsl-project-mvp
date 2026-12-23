@@ -130,18 +130,18 @@ def snapshot_refusals(snapshot: Reloaded) -> list[RuleError]:
     return refusals(snapshot.text)
 
 
-def refusal(errors: list[RuleError], sensor_name: str) -> RuleSyntax:
+def refusal(errors: list[RuleError], config: SensorConfig) -> RuleSyntax:
     return RuleSyntax(
-        f"{sensor_name} refused the rules: " + "; ".join(error.message for error in errors),
-        errors=tuple(FieldError(path="text", code=RuleSyntax.code, line=error.line,
-                                params={"message": error.message, "sensor": sensor_name}) for error in errors),
+        f"{config.name} refused the rules: " + "; ".join(error.message for error in errors),
+        errors=tuple(FieldError(path=config.rules, code=RuleSyntax.code, line=error.line,
+                                params={"message": error.message, "sensor": config.name}) for error in errors),
     )
 
 
 def apply(content: str, sensor, config: SensorConfig) -> None:
     errors = checked(content, sensor, config)
     if errors:
-        raise refusal(errors, config.name)
+        raise refusal(errors, config)
     previous = current(sensor, config)
     _write(sensor, config.rules, content)
     ran = sensor(list(config.reload))

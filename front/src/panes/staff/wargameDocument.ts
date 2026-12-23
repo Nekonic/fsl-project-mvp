@@ -425,6 +425,8 @@ export function checkFinding(line: CheckLine, document: WargameDocument): CheckF
       return benignFinding(line);
     case "alerted":
       return attackFinding(line);
+    case "at_line":
+      return plain(t("error.at_line", { line: String(params.line ?? ""), message: line.detail }));
     case "seconds":
       return plain(seconds(params, line.passed));
     case "values": {

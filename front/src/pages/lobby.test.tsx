@@ -16,7 +16,7 @@ const STAFF = { user: "admin", staff: true };
 const agent = (side: string, more = {}) => ({ side, client: "bot", username: null, bot_name: "", step: "2", bot_run: "running", left_of_round_s: null, ...more });
 const MINE = [human("attack", "rival"), human("defence", "learner-one")];
 const round = (more = {}) => ({ round: 81, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "created", ending: false, starting_since: null, players: MINE, ...more });
-const problem = (id: number, more = {}) => ({ id, wargame: "w1", side: "defence", title: `Problem ${id}`, summary: "", matchups: ["def_vs_bot"], bot_steps: ["2", "3"], ...more });
+const problem = (id: number, more = {}) => ({ id, wargame: "w1", side: "defence", title: `Problem ${id}`, summary: "", matchups: ["def_vs_bot"], bot_steps: ["2", "3"], sets_rule_engine: false, ...more });
 const step = (id: string) => ({ id, attack: { pace: { window_s: 60, per_window: Number(id) } }, defence: { pace: { window_s: 60, per_window: 1 } } });
 
 function openRange({ range = {}, answers = {}, me = LEARNER, search = "" }: { range?: object; answers?: Record<string, Answer>; me?: typeof LEARNER; search?: string } = {}) {
@@ -203,7 +203,7 @@ describe("a round on the range page", () => {
 
   it("waits again after a refused start, under each line the tool refused, until it is discarded, which says why when it is refused too", async () => {
     const before = round({ round: 80, phase: "ended" });
-    const refused = [11, 14].map((line) => ({ path: "text", code: "suricata_syntax", line, params: { message: `detect-parse: line ${line}`, sensor: "cr-ids" } }));
+    const refused = [11, 14].map((line) => ({ path: "/var/lib/suricata/rules/local.rules", code: "suricata_syntax", line, params: { message: `detect-parse: line ${line}`, sensor: "cr-ids" } }));
     const answered = later<Response>();
     const discards = [refusal(409, "round_started")];
     const { shown } = openRange({
@@ -227,7 +227,7 @@ describe("a round on the range page", () => {
     answered.settle(json({ errors: refused }, 422));
     await screen.findByRole("button", { name: t("lobby.start") });
     expect(screen.getByText(t("phase.created"))).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toBe(refused.map((one) => t("error.at_line", { line: one.line, message: t("error.suricata_syntax") }) + one.params.message).join(""));
+    expect(screen.getByRole("alert").textContent).toBe(refused.map((one) => t("error.at_file_line", { file: "local.rules", line: one.line, message: t("error.suricata_syntax") }) + one.params.message).join(""));
     const discard = async () => {
       await press(t("lobby.discard"));
       await press(t("lobby.discard_confirm"));
@@ -377,6 +377,17 @@ describe("the form that makes a round", () => {
     expect(await screen.findByText("Admin account")).toBeTruthy();
     expect(Boolean(screen.queryByText(t("lobby.mistake_rule")))).toBe(ruled);
     expect(Boolean(screen.queryByText("About the site"))).toBe(search === "");
+  });
+
+  it.each<[string, string, boolean, boolean]>([
+    ["a problem that leaves the engine mode alone", "?problem=7", false, true],
+    ["a problem that sets it", "?problem=7", true, false],
+    ["1:1, which no problem sets up", "", true, true],
+    ["a problem that the learner attacks", "?problem=6", false, false],
+  ])("states the engine mode the WAF starts in to a person who defends it: %s", async (_name, search, sets, told) => {
+    openRange({ search, answers: { "GET /api/problems/": () => json([problem(6, { side: "attack", matchups: ["atk_vs_bot"] }), problem(7, { sets_rule_engine: sets })]) } });
+    await createButton();
+    expect(Boolean(screen.queryByText(t("lobby.engine_rule")))).toBe(told);
   });
 
   it("counts the seconds from the press, and stays off until the range shows the round", async () => {

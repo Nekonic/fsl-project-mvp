@@ -80,8 +80,8 @@ def test_the_edge_names_the_address_a_request_came_from_and_keeps_from_its_clien
 
     assert (answer.status, record["status"], record["site_status"]) == (status, status, site_status)
     assert record["client_ip"] == line["client_ip"] not in ("203.0.113.9", "127.0.0.1")
-    assert crs.UPSTREAM_HEADER not in answer.headers
-    assert waf.read(path, port=80).headers.get(crs.UPSTREAM_HEADER, "") == site_status
+    assert "X-Upstream-Status" not in answer.headers
+    assert waf.read(path, port=80).headers.get("X-Upstream-Status", "") == site_status
 
 
 def test_x_forwarded_for_names_the_client_only_when_the_range_s_edge_proxy_sent_the_request():

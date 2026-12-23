@@ -71,7 +71,7 @@ def test_refused_rules_never_go_live_and_are_told_with_the_line_of_the_learner_s
         suricata.apply(AFTER, sensor, SENSOR)
 
     [error] = refused.value.errors
-    assert (error.path, error.line) == ("text", 16) and f"from file {SENSOR.rules} at line 16" in error.params["message"]
+    assert (error.path, error.line) == (SENSOR.rules, 16) and f"from file {SENSOR.rules} at line 16" in error.params["message"]
     assert (sensor.live, sensor.reloads) == (BEFORE, 0)
 
 
