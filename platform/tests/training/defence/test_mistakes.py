@@ -19,6 +19,8 @@ CUSTOMER, CRAWLER, ATTACKER = "73.0.0.11", "73.0.0.12", "5.188.10.10"
 ON = "SecRuleEngine On\n"
 DENY = f"deny {CUSTOMER};\n"
 SEARCH = "probe-board-normal-search"
+OFFICE_ONLY = ("location {} {{\n    modsecurity_rules 'SecRule REMOTE_ADDR \"!@ipMatch 10.30.0.0/24\" \"id:1001,phase:1,deny\"';\n"
+               "    proxy_pass http://site;\n}}\n")
 REFUSED_SEARCH = {"case": "board-normal-search", "request": "GET /search/?q=hello"}
 
 
@@ -61,7 +63,9 @@ def scratch(started):
     (ON, AFTER, "# tuned\n", True, [], [REFUSED_SEARCH], ["replay_refused"]),
     (ON, HTTP, DENY, True, [CUSTOMER], [REFUSED_SEARCH], ["customer_denied", "replay_refused"]),
     (DETECTION_ONLY, SERVER, "location /search/ {\n    allow all;\n}\n", True, [], [REFUSED_SEARCH], ["replay_refused"]),
-], ids=["a deny of a customer", "a normal request refused", "both", "a location that never asks the site"])
+    (ON, SERVER, OFFICE_ONLY.format("/search/"), True, [], [REFUSED_SEARCH], ["replay_refused"]),
+], ids=["a deny of a customer", "a normal request refused", "both", "a location that never asks the site",
+        "a location kept for other addresses that a normal request asks for"])
 def test_a_version_that_refuses_customers_is_one_mistake_at_its_reload_and_is_put_back(
         as_defender, started, cyber_range, engine, path, text, refuses, addresses, cases, kinds):
     started.started = timezone.now() - timedelta(minutes=10)
@@ -109,6 +113,11 @@ def limiting_a_normal_request(found, cyber_range):
     cyber_range.gateway.limited = (SEARCH,)
 
 
+def keeping_the_admin_page_for_the_office(found, cyber_range):
+    cyber_range.gateway.edited(SETUP, ON, reloaded=False)
+    cyber_range.gateway.edited(SERVER, OFFICE_ONLY.format("/admin/"), reloaded=False)
+
+
 def refusing_curl(found, cyber_range):
     cyber_range.gateway.refused_agents = ("curl",)
 
@@ -117,6 +126,7 @@ def refusing_curl(found, cyber_range):
     (with_no_customers, DENY), (played_by_a_bot, DENY),
     (with_a_crawler, f"deny {CRAWLER};\ndeny {ATTACKER};\n"),
     (limiting_a_normal_request, "limit_req_zone $binary_remote_addr zone=perip:10m rate=90r/m;\n"),
+    (keeping_the_admin_page_for_the_office, "# the admin page is closed\n"),
     (refusing_curl, "map $http_user_agent $tool { ~curl 1; }\n"),
 ])
 def test_a_version_that_refuses_no_customer_or_is_not_a_human_s_costs_nothing_and_stays(

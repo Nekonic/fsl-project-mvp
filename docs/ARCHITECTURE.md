@@ -812,7 +812,9 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   버전을 기록하면(`rules.record_waf_reload`) 바로 deny 검사를 함(`rules.deny_checked`: 그 버전의 nginx `deny`나,
   엔진이 켜져 있을 때 ModSecurity `@ipMatch`가 고객 주소를 덮는지, `crs.denied_addresses`. 고객 주소는
   `sandbox/customers.py`, 크롤러 주소 `Round.traffic["crawler_addresses"]`는 뺌). nginx 방어 파일의
-  `modsecurity_rules`에 넣은 룰도 같이 읽고(`crs.inline_rules`), 엔진 모드는 nginx가 정하는 대로 읽음
+  `modsecurity_rules`에 넣은 룰도 같이 읽음(`crs.inline_rules`). `location` 안에 적은 `!@ipMatch`와 `chain`으로 다른
+  조건을 붙인 `!@ipMatch`는 관리자 페이지 같은 한 곳만 막으므로 nginx의 `location` 안 `deny all`처럼 세지 않음. 고객 주소를
+  적은 `@ipMatch`는 `location` 안에 있어도 셈. 이런 버전도 아래 replay가 정상 요청을 막은 것을 보면 실수임. 엔진 모드는 nginx가 정하는 대로 읽음
   (`crs.named_rule_engine`): `server.conf`의 server 단계에서 처음 나온 `SecRuleEngine`, 그것이 없으면 CRS 파일의 마지막
   `SecRuleEngine`. `http.conf`에 적은 `SecRuleEngine`은 nginx가 쓰지 않음. 정상 요청 replay(아래 룰 테스트)가
   끝나면 버전마다 WAF가 정상 요청을 막았는지 봄(`rules.replay_checked`). 방어 파일의 지시어만 보고 검사할 버전을

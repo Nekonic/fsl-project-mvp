@@ -277,6 +277,7 @@ def stock(gateway, config: WafConfig = WafConfig()) -> dict[str, str]:
 ACCESS_RULE = re.compile(r"^(allow|deny)\s+(\S+)$")
 IP_MATCH = re.compile(r'^SecRule\s+REMOTE_ADDR\s+"(!?)@ipMatch\s+([^"]+)"\s+"([^"]*)"', re.IGNORECASE)
 DISRUPTIVE = re.compile(r"(?:^|,)\s*(deny|drop|block)\s*(?:,|$)", re.IGNORECASE)
+CHAINED = re.compile(r"(?:^|,)\s*chain\s*(?:,|$)", re.IGNORECASE)
 EVERYONE = "all"
 
 
@@ -351,13 +352,16 @@ def _rule_lines(text: str) -> list[str]:
     return [line.strip() for line in _continued(text) if line.strip() and not line.strip().startswith("#")]
 
 
-def denied_by_modsecurity(text: str, address) -> bool:
+def denied_by_modsecurity(text: str, address, in_a_location: bool) -> bool:
     for line in _rule_lines(text):
         matched = IP_MATCH.match(line)
         if not matched or not DISRUPTIVE.search(matched.group(3)):
             continue
+        negated = bool(matched.group(1))
+        if negated and (in_a_location or CHAINED.search(matched.group(3))):
+            continue
         listed = any(_covers(one.strip(), address) for one in matched.group(2).split(",") if one.strip())
-        if listed != bool(matched.group(1)):
+        if listed != negated:
             return True
     return False
 
@@ -387,9 +391,12 @@ def nginx_denied(files: Mapping[str, str], addresses: Sequence[str], config: Waf
 
 def denied_addresses(files: Mapping[str, str], addresses: Sequence[str], config: WafConfig = WafConfig()) -> list[str]:
     by_nginx = set(nginx_denied(files, addresses, config))
-    modsecurity = modsecurity_texts(files, config) if engine_refuses(files, config) else []
+    modsecurity = [*((text, False) for text in _crs_texts(files, config)),
+                   *((one.text, one.depth > 0) for one in inline_rules(files, config))
+                   ] if engine_refuses(files, config) else []
     return [given for given, address in _readable(addresses)
-            if given in by_nginx or any(denied_by_modsecurity(text, address) for text in modsecurity)]
+            if given in by_nginx or any(denied_by_modsecurity(text, address, in_a_location)
+                                        for text, in_a_location in modsecurity)]
 
 
 NGINX_TOKEN = re.compile(
