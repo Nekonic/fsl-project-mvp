@@ -27,6 +27,10 @@ def null_once_closed(collector, field, sub_objs, using) -> None:
     kept_unless(lambda allocations: allocations.filter(closed=None), collector, field, sub_objs, using)
 
 
+def null_once_ended(collector, field, sub_objs, using) -> None:
+    kept_unless(lambda rounds: rounds.exclude(phase=Phase.ENDED.value), collector, field, sub_objs, using)
+
+
 class Wargame(models.Model):
     id = models.CharField(max_length=32, primary_key=True)
     name = models.CharField(max_length=200, blank=True, default="")
@@ -118,7 +122,7 @@ class Allocation(models.Model):
 
 class Round(models.Model):
     allocation = models.ForeignKey(Allocation, on_delete=models.CASCADE, related_name="rounds")
-    problem = models.ForeignKey(Problem, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    problem = models.ForeignKey(Problem, on_delete=null_once_ended, null=True, blank=True, related_name="+")
     matchup = models.CharField(max_length=16, choices=MATCHUPS, blank=True, default="")
     phase = models.CharField(max_length=8, choices=PHASES, default=Phase.CREATED.value)
     snapshot = models.JSONField(default=dict)

@@ -3,7 +3,7 @@ import pytest
 from testing import factories
 from tests import rounds
 from tests.shape import refused
-from training.models import Problem
+from training.models import Problem, RoundRecord
 
 PROBLEMS = "/api/staff/problems/"
 HTTP = "/etc/nginx/defence/http.conf"
@@ -132,15 +132,21 @@ def test_an_export_from_before_the_learner_seat_is_imported_without_the_keys_rem
     assert contents(imported.json()) == factories.round_problem({"side": imported_side}, missions=steps)
 
 
-def test_a_problem_is_deleted_unless_a_round_still_holds_it(as_staff):
-    held, free = (created(as_staff, factories.round_problem())["problem"]["id"] for _ in range(2))
+def test_a_problem_is_deleted_once_its_rounds_have_ended_and_the_round_and_its_record_stay(as_staff):
+    held, free, tried = (created(as_staff, factories.round_problem())["problem"]["id"] for _ in range(3))
     rounds.opened(Problem.objects.get(pk=held))
+    over = rounds.opened(Problem.objects.get(pk=tried), phase="ended")
+    kept = RoundRecord.objects.create(round_number=over.pk, wargame_id="w1", problem_id=tried)
 
     refused(as_staff.delete(f"{PROBLEMS}{held}/"), 409, "in_use")
-    assert as_staff.delete(f"{PROBLEMS}{free}/").status_code == 204
+    assert [as_staff.delete(f"{PROBLEMS}{one}/").status_code for one in (free, tried)] == [204, 204]
 
     refused(as_staff.get(f"{PROBLEMS}{free}/"), 404, "unknown_problem")
     assert [row["id"] for row in as_staff.get(PROBLEMS).json()] == [held]
+    for left in (over, kept):
+        left.refresh_from_db()
+        assert left.problem is None
+    assert as_staff.get(f"/api/records/{kept.pk}/").json()["problem_title"] is None
 
 
 def test_a_problem_names_its_author_after_the_account_is_deleted(as_staff, staff, make_user):

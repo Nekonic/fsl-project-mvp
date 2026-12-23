@@ -126,6 +126,7 @@ export function ProblemEditor({ wargameId, problemId, said: arrivedWith = null, 
     setConfirming(false);
     setDeleting(true);
     setDeleteError(undefined);
+    setDone(null);
     try {
       await api.delete("/api/staff/problems/{problem_id}/", { params: { problem_id: problemId } });
       onDeleted();
