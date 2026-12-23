@@ -719,18 +719,22 @@ The platform bakes a site image with one builder VM, `cr-build-site-w<n>-v<versi
 (`sandbox/openstack.py`, `bake`). It boots the infra role image (Docker is in it) with the target's flavor, on the
 network of the platform VM's own port outside the range (`cr-platform`), in the group `cr-egress`, with no key and no
 ssh; its user data is `deploy/site/bake.sh`. The script pulls the image, finds the port that answers HTTP, serves it on
-80, writes `/opt/range/reset`, which puts a new `FLAG{32 hex}` in the site's `/flag.txt`, cleans cloud-init and powers
-the VM off. A step that fails leaves the VM on with `cr-bake-failed <step>` on its console, which the platform reads
-every 5 s; nothing done after 30 minutes ends the bake as well. When Nova finds no place for the builder, the platform
-tries 3 times, 30 s apart. `SHUTOFF` means the script went through: the platform takes the snapshot, waits until Glance
-holds it `active` (the wait ends at once when the listed image is gone, `killed` or `deleted`) and deletes the builder in
-every case. **(this cloud)** Run by hand on 2026-12-24 01:17 with `adamdoupe/wackopicko`: create to `SHUTOFF` 3 min 27 s,
-the snapshot about 2 min 30 s, 3.7 GB.
+80, writes `/opt/range/reset`, which puts a new `FLAG{32 hex}` in the site's `/flag.txt`, cleans cloud-init, prints
+`cr-bake-done` on the console and powers the VM off 30 s later. A step that fails leaves the VM on with `cr-bake-failed
+<step>` on its console, which the platform reads every 5 s; nothing done after 30 minutes ends the bake as well. When
+Nova finds no place for the builder, the platform tries 3 times, 30 s apart. The platform takes the snapshot when the VM
+is `SHUTOFF` and `cr-bake-done` was read while it was on; a builder that goes off without that line ends the bake as
+`stopped`. The line is read before the power-off because Nova shows no console of a VM that is off: **(this cloud)** it
+answered `404 Guest does not have a console available` for the builder of 01:17 once it was off, and again on 2026-12-24
+about 02:10 for another `SHUTOFF` VM. The platform then waits until Glance holds the snapshot `active` (the wait ends at once
+when the listed image is gone, `killed` or `deleted`) and deletes the builder in every case. **(this cloud)** Run by hand on 2026-12-24 01:17 with `adamdoupe/wackopicko`: create to `SHUTOFF` 3 min 27 s,
+the snapshot about 2 min 30 s, 3.7 GB. That run was before the 30 s and the `if` around the `/flag.txt` test.
 
 A builder that a restart of the platform left standing is deleted when the next site image is baked, or by `DELETE
 /leftovers/`, since it carries the `cr_image` property. The platform deletes a wargame's site images from Glance when a
-check of that wargame has ended, or the wargame is deleted, unless its latest version, its latest passed version or
-another wargame names them; it deletes none while a range of that wargame is open. Only names of the form above are
+check of that wargame has ended, or the wargame is deleted, unless its latest version, one of its last 2 passed versions
+(learners go back to the older one when a later check of the newer fails) or another wargame names them; it deletes none
+while a range of that wargame is open. Only names of the form above are
 deleted, so an image made by hand stays. `manage.py remove_scratch_wargame` deletes no image: delete the wargame in the
 staff console first.
 

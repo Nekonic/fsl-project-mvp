@@ -51,4 +51,4 @@ install -d /etc/systemd/system/docker.service.d
 printf '[Service]\nExecStartPost=/usr/bin/%s\n' "$FIRST_PAGE" > /etc/systemd/system/docker.service.d/site.conf
 docker stop -t 60 site
 docker start site
-systemd-run sh -c 'cloud-init status --wait; cloud-init clean --logs; : > /etc/machine-id; echo cr-bake-done >/dev/console; poweroff'
+systemd-run sh -c 'cloud-init status --wait; cloud-init clean --logs; : > /etc/machine-id; echo cr-bake-done >/dev/console; sleep 30; poweroff'

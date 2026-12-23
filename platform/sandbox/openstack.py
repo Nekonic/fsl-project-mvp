@@ -106,7 +106,7 @@ BAKE_AGAIN = 30.0
 BAKE_WAIT = 1800.0
 BAKE_POLL = 5.0
 CONSOLE_LINES, TOLD_LINES, TOLD_CHARACTERS = 60, 6, 400
-BAKE_FAILED = re.compile(r"cr-bake-failed (\w+)")
+BAKE_FAILED, BAKE_DONE = re.compile(r"cr-bake-failed (\w+)"), "cr-bake-done"
 BAKE_ROOM, BAKE_STOPPED, BAKE_TIME, BAKE_IMAGE = "room", "stopped", "time", "image"
 UNREAD = "UNREAD"
 LOST_IMAGE = ("killed", "deleted", "pending_delete")
@@ -1318,19 +1318,23 @@ class OpenStack:
             self._builders_gone({server})
 
     def _built(self, server: str, until: float) -> None:
+        printed, done = "", False
         while (standing := self._standing(server)).get("status") != "SHUTOFF":
             status = standing.get("status") or ""
             if status == "ERROR":
                 raise NotBaked(BAKE_ROOM, str((standing.get("fault") or {}).get("message") or ""))
             if not status:
-                raise NotBaked(BAKE_STOPPED)
-            printed = self._console(server) if status == "ACTIVE" else ""
+                break
+            printed = (self._console(server) if status == "ACTIVE" else "") or printed
+            done = done or BAKE_DONE in printed
             failed = BAKE_FAILED.search(printed)
             if failed:
                 raise NotBaked(failed[1], told(printed[:failed.start()]))
             if time.monotonic() > until:
                 raise NotBaked(BAKE_TIME, told(printed))
             time.sleep(BAKE_POLL)
+        if not done:
+            raise NotBaked(BAKE_STOPPED, told(printed))
 
     def _saved(self, name: str, until: float) -> str:
         listed = False

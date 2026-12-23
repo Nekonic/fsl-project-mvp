@@ -46,7 +46,7 @@ def test_the_builder_serves_the_image_s_own_port_on_80_and_leaves_a_judge_that_p
 
     assert "cr-bake-failed" not in printed
     assert "run -d --name site --restart always -p 80:8080 dokuwiki/dokuwiki:stable" in builder.log()
-    assert builder.log()[-1].startswith("sealed ") and "cr-bake-done" in builder.log()[-1]
+    assert re.search(r"^sealed .*; echo cr-bake-done >\S+; sleep 30; poweroff$", builder.log()[-1])
     judge = builder.at("opt/range/reset")
     assert judge.stat().st_mode & 0o777 == 0o700
     first, second = (json.loads(builder.run(str(judge)).stdout)["values"]["flag"] for _ in range(2))
@@ -67,7 +67,7 @@ def test_a_builder_that_cannot_go_on_names_its_step_and_is_not_sealed(builder, s
 class Baking(fakecloud.Cloud):
     def __init__(self):
         super().__init__()
-        self.asked, self.console, self.errors, self.saved = [], "", 0, ("active",)
+        self.asked, self.console, self.errors, self.saved = [], ("pulling", "cr-bake-done"), 0, ("active",)
         self.networks.append({"id": "net-platform", "name": "cr-platform", "tags": []})
         self.ports.append({"id": "port-own", "device_id": fakecloud.PLATFORM, "network_id": "net-platform", "tags": [],
                            "fixed_ips": []})
@@ -90,9 +90,10 @@ class Baking(fakecloud.Cloud):
             self.images.append({"id": "made", "name": body["createImage"]["name"], "status": "queued"})
             return 202, None
         if path.endswith("/action"):
+            printed, self.console = self.console[0], self.console[1:]
             if not self.console:
                 self.servers[-1]["status"] = "SHUTOFF"
-            return 200, {"output": self.console}
+            return 200, {"output": printed}
         return super().post(path, body)
 
 
@@ -143,13 +144,24 @@ def test_a_cloud_with_no_quota_left_builds_nothing_and_says_so(cloud):
 
 
 def test_a_failed_step_is_read_from_the_builder_s_console_with_the_lines_before_it(cloud):
-    cloud.console = "\n".join([*(f"line {n}" for n in range(9)), "pull access denied", "cr-bake-failed pull", "login: "])
+    cloud.console = ("\n".join([*(f"line {n}" for n in range(9)), "pull access denied", "cr-bake-failed pull", "login: "]),)
 
     with pytest.raises(NotBaked) as failed:
         fakecloud.adapter(cloud).bake("site-w3-v1-0a1b2c", "")
 
     assert (failed.value.step, failed.value.told.splitlines()[-2:]) == ("pull", ["line 8", "pull access denied"])
     assert "line 1" not in failed.value.told and standing(cloud) == ["cr-platform"]
+
+
+def test_a_builder_that_went_off_before_its_script_ended_is_no_site_image(cloud):
+    cloud.console = ("pulling layer 2 of 14", "pulling layer 3 of 14")
+
+    with pytest.raises(NotBaked) as failed:
+        fakecloud.adapter(cloud).bake("site-w3-v1-0a1b2c", "")
+
+    assert (failed.value.step, failed.value.told, standing(cloud)) == (
+        "stopped", "pulling layer 3 of 14", ["cr-platform"])
+    assert "made" not in {image["id"] for image in cloud.images}
 
 
 @pytest.mark.parametrize("status", ["killed", "deleted", "gone"])
