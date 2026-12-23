@@ -786,7 +786,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   지시어이고, 따옴표 안의 `#`, `;`는 주석이나 문장 끝이 아님(`crs._nginx_directives`, 래퍼의 `nginx_read`).
   ModSecurity 텍스트는 `#`로 시작하는 줄만 주석으로 보고, `modsecurity_rules`에 넣은 규칙은 nginx 이스케이프를 푼 뒤 같은 검사를 함.
   룰 테스트의 scratch도 같은 검사를 함. 터미널의 reload 래퍼(`deploy/roles/waf/nginx`)도 같은 검사를 스냅샷에 돌려 걸리면 `nginx -t`와 reload 전에
-  멈추고, `sudo nginx -t`, `-T`도 지금 파일에 같은 검사를 돌림. 센서의 래퍼(`deploy/roles/infra/suricatasc`)도
+  걸린 파일 이름을 모두 찍고 멈추고, `sudo nginx -t`, `-T`도 지금 파일에 같은 검사를 돌림. 센서의 래퍼(`deploy/roles/infra/suricatasc`)도
   `config: logging` 검사를 스냅샷에 돌려 걸리면 불러오기 전에 멈춤.
 - WAF reload는 nginx 그대로 적용되고 터미널에는 nginx가 찍는 것만 나옴(2026-12-06 결정, user-orders #162). 막힌 정상
   요청 목록, 실수 횟수, 검사 중 줄은 없음. 정상 고객을 막는 파일도 일단 적용되고, 아래 검사에서 실수가 나오면

@@ -16,7 +16,7 @@ ROLES = Path(__file__).resolve().parents[2] / "deploy/roles"
 NGINX = (ROLES / "waf/nginx").read_text().replace("WAIT=60", "WAIT=5")
 SURICATASC = (ROLES / "infra/suricatasc").read_text()
 WAF, SENSOR = WafConfig(), SensorConfig(name="cr-ids")
-*_, HTTP, SERVER = WAF.files
+_, EXCLUSIONS, _, HTTP, SERVER = WAF.files
 FIRST = {path: f"# {path}\n" for path in WAF.files}
 LIMITED = "limit_req_zone $binary_remote_addr zone=perip:10m rate=60r/m;\n"
 RULE = 'alert http any any -> any any (msg:"SQL"; content:"union"; sid:1;)\n'
@@ -116,6 +116,15 @@ def test_a_reload_that_is_refused_loads_nothing_and_keeps_the_last_snapshot(waf,
     assert ran.returncode == 1 and said in ran.stderr and "root:hash" not in ran.stdout + ran.stderr
     assert waf.loaded() == before and waf.told() == ["waf-reload"]
     assert waf.at(HTTP).stat().st_mode & 0o777 == 0o664
+
+
+def test_a_reload_refused_for_the_platform_s_logging_names_each_file_that_holds_it_and_no_other(waf):
+    waf.lay({EXCLUSIONS: "SecRuleEngine On\n", HTTP: "access_log off;\n",
+             SERVER: "modsecurity_rules_file /etc/nginx/modsecurity/modsecurity.conf;\n"})
+
+    said = waf.run(NGINX, "-s", "reload").stderr.splitlines()
+
+    assert said[1:] == [f"  {waf.at(path)}" for path in (HTTP, SERVER)]
 
 
 def test_a_defence_file_swapped_for_a_link_during_the_reload_is_replaced_and_never_written_through(waf):

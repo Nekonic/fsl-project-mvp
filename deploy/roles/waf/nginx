@@ -88,10 +88,16 @@ measured() {
 }
 
 refuse_measured() {
-  if measured "$@"; then
-    echo "적용하지 않음. 플랫폼 로그 설정을 바꾸거나 다른 파일을 include하는 방어 파일이 있음." >&2
-    exit 1
-  fi
+  refused=""
+  for file in $DEFENCE_FILES; do
+    if measured "$staged$file"; then
+      refused="$refused $file"
+    fi
+  done
+  [ -n "$refused" ] || return 0
+  echo "적용하지 않음. 플랫폼 로그 설정을 바꾸거나 다른 파일을 include하는 방어 파일이 있음." >&2
+  printf '  %s\n' $refused >&2
+  exit 1
 }
 
 loaded_sha() {
@@ -206,7 +212,7 @@ done
 for file in $DEFENCE_FILES; do
   installed "$file"
 done
-refuse_measured $(for file in $DEFENCE_FILES; do echo "$staged$file"; done)
+refuse_measured
 if [ "$*" != "-s reload" ]; then
   "$NGINX" "$@"
   exit 0
