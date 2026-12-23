@@ -3313,6 +3313,7 @@ components:
     CheckNoteEnum:
       enum:
       - raw
+      - at_line
       - seconds
       - values
       - lost_before
@@ -3326,11 +3327,11 @@ components:
       - owner_mode
       - ssh_exit
       type: string
-      description: "* `` - \n* `raw` - raw\n* `seconds` - seconds\n* `values` - values\n*
-        `lost_before` - lost_before\n* `answered` - answered\n* `alerted` - alerted\n*
-        `taken` - taken\n* `not_taken` - not_taken\n* `not_aimed` - not_aimed\n* `check_printed`
-        - check_printed\n* `check_not_printed` - check_not_printed\n* `owner_mode`
-        - owner_mode\n* `ssh_exit` - ssh_exit"
+      description: "* `` - \n* `raw` - raw\n* `at_line` - at_line\n* `seconds` - seconds\n*
+        `values` - values\n* `lost_before` - lost_before\n* `answered` - answered\n*
+        `alerted` - alerted\n* `taken` - taken\n* `not_taken` - not_taken\n* `not_aimed`
+        - not_aimed\n* `check_printed` - check_printed\n* `check_not_printed` - check_not_printed\n*
+        `owner_mode` - owner_mode\n* `ssh_exit` - ssh_exit"
     CheckStarted:
       type: object
       properties:
@@ -3437,6 +3438,7 @@ components:
     CodeEnum:
       enum:
       - range_ready
+      - ids_rules
       - target_clock
       - judge_file
       - reset_values
@@ -3448,6 +3450,7 @@ components:
       type: string
       description: |-
         * `range_ready` - range_ready
+        * `ids_rules` - ids_rules
         * `target_clock` - target_clock
         * `judge_file` - judge_file
         * `reset_values` - reset_values

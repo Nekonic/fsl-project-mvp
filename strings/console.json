@@ -572,6 +572,7 @@
   "staff.wargame.version": "버전 {number}",
   "staff.wargame.passed_version": "버전 {number} 통과",
   "staff.wargame.check_line.range_ready": "range가 뜨고 대상 서버에 ssh 접속됨",
+  "staff.wargame.check_line.ids_rules": "Suricata가 IDS 룰을 읽음",
   "staff.wargame.check_line.target_clock": "대상 서버 시계 차이 2초 이내",
   "staff.wargame.check_line.judge_file": "판정 파일 {file} 소유자 {owner}, 권한 {mode}",
   "staff.wargame.check_line.reset_values": "reset이 값을 출력함",

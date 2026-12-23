@@ -413,6 +413,7 @@ describe("the check of a wargame", () => {
       check: {
         ...CHECK, lines: [
           line("range_ready", "", true, "", {}),
+          line("ids_rules", "", false, "at_line", { line: 9 }),
           line("benign_answered", "benign-1", true, "answered", { status: 200, alerts: [LIBINJECTION] }),
           line("benign_answered", "benign-1", false, "answered", { status: 403, alerts: [LIBINJECTION] }),
           line("attack_alerted", "attack-1", false, "alerted", { expect: "SQL", alerts: [] }),
@@ -426,7 +427,8 @@ describe("the check of a wargame", () => {
     expect([...root.querySelectorAll<HTMLDetailsElement>(".check-group")].map((group) => [
       group.querySelector("summary")!.textContent, group.open, [...group.querySelectorAll("tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent)),
     ])).toEqual([
-      [`${t("staff.wargame.check_group.prepare")}${t("staff.wargame.check_count", { passed: 1, total: 1 })}`, false, [[t("staff.wargame.check_line.range_ready")]]],
+      [`${t("staff.wargame.check_group.prepare")}${t("staff.wargame.check_count", { passed: 1, total: 2 })}`, true,
+        [[t("staff.wargame.check_line.range_ready"), "", ""], [t("staff.wargame.check_line.ids_rules"), no, t("error.at_line", { line: 9, message: "english words" })]]],
       [`${t("staff.wargame.check_group.benign_answered")}${t("staff.wargame.check_count", { passed: 1, total: 2 })}`, true,
         [["Front page", "", "WAF 942100"], ["Front page", no, `${t("staff.wargame.check_note.status", { status: 403 })}WAF 942100${LIBINJECTION.signature}`]]],
       [`${t("staff.wargame.check_group.attack_alerted")}${t("staff.wargame.check_count", { passed: 1, total: 2 })}`, true, [["Search", no, t("staff.wargame.check_note.no_alert")], ["Dump", "", "WAF 942100"]]],

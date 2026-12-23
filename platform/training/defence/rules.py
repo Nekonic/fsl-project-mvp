@@ -669,6 +669,11 @@ def check_alerts(allocation: Allocation, ids_rules: str, folder, cases: Sequence
     return found
 
 
+def ids_rules_refused(allocation: Allocation, text: str) -> list[suricata.RuleError]:
+    return [error for sensor in allocation_wired(allocation).sensors
+            for error in suricata.checked(text, sensor.runner, sensor.config)]
+
+
 def detection_only(allocation: Allocation) -> dict[str, str]:
     reached = allocation_wired(allocation)
     files = crs.detection_only(crs.read(reached.gateway, reached.waf), reached.waf)
