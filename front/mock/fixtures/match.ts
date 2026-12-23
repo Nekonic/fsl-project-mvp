@@ -48,7 +48,7 @@ export const fixtures = [
   reply("get", "/api/problems/{problem_id}/", (asked) => ({
     id: Number(asked.params.problem_id), wargame: "w1", side: "both",
     title: "First wargame", summary: "Placeholder summary", body: "Placeholder body",
-    matchups: ["def_vs_bot", "atk_vs_bot"], bot_steps: ["1", "2", "3"],
+    matchups: ["def_vs_bot", "atk_vs_bot"], bot_steps: ["1", "2", "3"], sets_rule_engine: false,
   })),
   reply("post", "/api/rounds/{round_id}/attack/forfeit/", { ended: minutesFromNow(0), reason: "forfeit_attack" }),
   reply("post", "/api/rounds/{round_id}/defence/forfeit/", { ended: minutesFromNow(0), reason: "forfeit_defence" }),

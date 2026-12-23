@@ -14,7 +14,7 @@ from cr import errors
 from domain.problems import ROUND_FIELDS, WargameCatalog, matchups_for, seat_before_matchups_removed, validate_problem
 from domain.round_rules import WARGAME_MATCHUPS
 from domain.wargames import ids_rule_errors
-from sandbox.crs import before_the_crs_rules, editable, refusals, setup_without_its_version
+from sandbox.crs import before_the_crs_rules, editable, named_rule_engine, refusals, setup_without_its_version
 from training.content import bot_catalog, catalog
 from training.content import wargames as stored_wargames
 from training.models import Problem, RoundSetup
@@ -103,6 +103,10 @@ def published_problem(problem_id: int) -> Problem:
 
 def problems():
     return Problem.objects.all()
+
+
+def sets_rule_engine(found: Problem) -> bool:
+    return named_rule_engine((found.start_posture or {}).get("waf_files") or {}) is not None
 
 
 def problem(problem_id: int) -> Problem:

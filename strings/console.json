@@ -651,7 +651,8 @@
   "score.judge_in": "판정까지 {seconds}초",
   "score.judging_for": "판정 중 {seconds}초",
   "home.range_held.go": "돌아가기",
-  "lobby.mistake_rule": "정상 고객을 막은 WAF 버전마다 실수 1회, 실수 3회면 방어 실패",
+  "lobby.mistake_rule": "정상 고객을 막은 WAF 버전마다 실수 1회를 세고 직전 버전으로 되돌림, 실수 3회면 방어 실패",
+  "lobby.engine_rule": "WAF는 DetectionOnly로 시작, SecRuleEngine On이어야 룰이 요청을 막음",
   "loot.blank_usernames_short": "아이디가 빈 줄 {count}개",
   "loot.unchecked_count": "빈 칸 때문에 확인하지 않은 계정 {count}개",
   "addresses.folded": "{shown} 외 {rest}개"

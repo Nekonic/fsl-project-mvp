@@ -3961,6 +3961,9 @@ components:
           items:
             type: string
           readOnly: true
+        sets_rule_engine:
+          type: boolean
+          readOnly: true
         body:
           type: string
       required:
@@ -3968,6 +3971,7 @@ components:
       - bot_steps
       - id
       - matchups
+      - sets_rule_engine
       - side
       - summary
       - title
@@ -3995,10 +3999,14 @@ components:
           items:
             type: string
           readOnly: true
+        sets_rule_engine:
+          type: boolean
+          readOnly: true
       required:
       - bot_steps
       - id
       - matchups
+      - sets_rule_engine
       - side
       - summary
       - title
