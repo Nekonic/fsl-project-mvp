@@ -161,6 +161,34 @@ describe("after the result", () => {
     expect(document.querySelector(".hero-main svg")).toBeNull();
   });
 
+  const LOGS = `GET /api/rounds/${ROUND}/defence/kibana/`;
+  const quiet = () => new Promise((resolve) => setTimeout(resolve, 40));
+
+  it.each([
+    ["who opened the range", {}],
+    ["who joined another's range", { operated: false }],
+    ["who played both sides", { matchup: "sandbox", players: [human("attack", "blue-one"), human("defence", "blue-one")] }],
+  ])("a defender %s goes back to the round's logs in the console while they are open", async (_who, more) => {
+    openResult({ [`GET /api/rounds/${ROUND}/`]: () => json(round(more)), [LOGS]: () => json({ space_url: "about:blank#kibana" }) });
+    expect((await screen.findByText(t("result.see_logs"))).closest("a")?.getAttribute("href")).toBe(`/rounds/${ROUND}/defence#kibana`);
+    expect(document.querySelectorAll(".hero-actions .btn-primary").length).toBeLessThan(2);
+  });
+
+  it.each([
+    ["the range was returned", "blue-one", {}, { "GET /api/allocations/9/": () => json(range({ closed: "2026-01-01T00:11:00Z" })) }, 0],
+    ["another's range was returned", "blue-one", { operated: false }, { [LOGS]: () => refusal(409, "allocation_closed") }, 1],
+    ["a newer round started on the range", "blue-one", {}, { [LOGS]: () => refusal(409, "round_closed") }, 1],
+    ["the reader was the attacker", "red-one", {}, {}, 0],
+    ["the reader played no side", "admin", {}, {}, 0],
+  ] as const)("no way to the logs is shown when %s, and nothing is refused aloud", async (_when, user, more, answers, asked) => {
+    const calls = openResult({ [`GET /api/rounds/${ROUND}/`]: () => json(round(more)), ...answers }, user);
+    await screen.findByText("Accounts, partial");
+    await quiet();
+    expect(screen.queryByText(t("result.see_logs"))).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(calls.filter((call) => call === LOGS)).toHaveLength(asked);
+  });
+
   it("a range with a fallen objective can only be returned", async () => {
     const calls = openResult({
       "GET /api/allocations/9/": () => json(range({ objective_fallen: true })),

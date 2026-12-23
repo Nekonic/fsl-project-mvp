@@ -357,6 +357,7 @@
   "engine.waf": "WAF",
   "result.crumb": "결과",
   "result.next_round": "다시하기",
+  "result.see_logs": "로그 보기",
   "result.bot_failed": "상대 Agent가 멈춰 라운드가 끝났습니다.",
   "result.judged_without_logs": "로그를 다 받지 못한 채 판정했습니다. 탈취 시각과 요청 수가 실제와 다를 수 있습니다.",
   "result.objective": "목표",
