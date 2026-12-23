@@ -264,6 +264,7 @@ def relayed(platform):
         clock[0] += seconds
 
     relay = Relay(platform.url, TOKEN, RUN_KEY, {
+        "side": "attack",
         "pace": {"per_window": 3, "window_s": 300, "min_gap_s": 40},
         "allowance": {"operations": ["attack_fire_case", "attack_terminal", "attack_forfeit"], "cases": ["given"]}},
                   clock=lambda: clock[0], sleep=sleep)
@@ -308,7 +309,7 @@ def test_the_relay_holds_a_bot_to_its_step_s_pace(platform, relayed):
 def test_an_attack_agent_that_never_waits_acts_evenly_from_one_gap_into_the_round(step, sent):
     clock = [0.0]
     play = bot_catalog.play(step, "attack").shown()
-    relay = Relay("", TOKEN, RUN_KEY, play, clock=lambda: clock[0],
+    relay = Relay("", TOKEN, RUN_KEY, {**play, "side": "attack"}, clock=lambda: clock[0],
                   sleep=lambda seconds: clock.__setitem__(0, clock[0] + seconds))
 
     refused, at = [], []
@@ -317,6 +318,23 @@ def test_an_attack_agent_that_never_waits_acts_evenly_from_one_gap_into_the_roun
         at.append(clock[0])
 
     assert set(refused) == {None} and at == sent
+
+
+@pytest.mark.parametrize("step, gap", [("1", 45), ("2", 15), ("3", 3)])
+def test_a_defence_agent_s_first_command_goes_out_at_once_and_the_next_after_its_gap(step, gap):
+    clock = [0.0]
+    play = {**bot_catalog.play(step, "defence").shown(), "side": "defence"}
+    relay = Relay("", TOKEN, RUN_KEY, play, clock=lambda: clock[0],
+                  sleep=lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+
+    at = []
+    for _ in range(2):
+        assert relay.decide("GET", f"/api/rounds/{ROUND}/defence/waf/terminal/", b"") is None
+        at.append(clock[0])
+
+    assert at == [0, gap]
+    assert "first one" not in launcher.pace_note(play)
+    assert "the first one that long after the round began" in launcher.pace_note({**play, "side": "attack"})
 
 
 def claimed_run(side="attack", **changed):

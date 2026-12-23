@@ -85,7 +85,7 @@ class Relay:
         self.sleep = sleep
         self.hold_max_s = hold_max_s
         self.routes = routes(schema if schema is not None else tools.contract())
-        self.began = clock()
+        self.opened = clock() if play["side"] == "attack" else None
         self.recent: list[float] = []
         self.lock = threading.Lock()
         self.server: ThreadingHTTPServer | None = None
@@ -108,7 +108,7 @@ class Relay:
             return None
         with self.lock:
             now = self.clock()
-            wait = pace_wait(now, self.began, self.recent, self.pace) or 0.0
+            wait = pace_wait(now, self.opened, self.recent, self.pace) or 0.0
             held = wait <= self.hold_max_s
             if held:
                 self.recent.append(now + wait)

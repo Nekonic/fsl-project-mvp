@@ -94,7 +94,7 @@ def test_a_bot_s_cli_reaches_no_other_address_than_the_relay_it_was_given(listen
 ])
 def test_the_relay_passes_on_only_what_the_step_allows_however_the_path_is_written(listener, path, status):
     platform, refused = listener(), []
-    relay = Relay(platform.url, PLAYER_TOKEN, RUN_KEY, {
+    relay = Relay(platform.url, PLAYER_TOKEN, RUN_KEY, {"side": "attack",
         "pace": {"per_window": 10, "window_s": 300, "min_gap_s": 0},
         "allowance": {"operations": ["attack_state", "attack_fire_case"], "cases": ["*"]}}, report=refused.append)
     connection = http.client.HTTPConnection(urlsplit(relay.start()).netloc, timeout=10)
