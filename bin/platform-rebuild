@@ -40,7 +40,7 @@ BOTS_TOKEN = f"{CHECKOUT}/claude-oauth-token"
 STORE_SERVICES = "platform"
 STANDING_WRITERS = ("platform",)
 REFRESHED_SERVICES = "platform bots collector"
-REFRESHED_SETTINGS = ("CR_IMAGE_TAG", "CR_PUBLIC_URL", "CR_TRUSTED_PROXIES", "CR_BOT_RUNS_MAX")
+REFRESHED_SETTINGS = ("CR_IMAGE_TAG", "CR_PUBLIC_URL", "CR_JUMP_HOST", "CR_TRUSTED_PROXIES", "CR_BOT_RUNS_MAX")
 SECOND_STACK = "-b"
 MANAGEMENT_PORT = "cr-platform.mgmt"
 KNOWN_HOSTS = "/data/ssh/known_hosts"
@@ -58,6 +58,7 @@ SSH_WAIT = 900
 SSH_POLL = 2
 API_WAIT = 1200
 API_POLL = 2
+ASK_WAIT = 30
 CONTAINER_WAIT = 120
 ATTACH_TRIES = 3
 ATTACH_PAUSE = 30
@@ -109,6 +110,7 @@ def arguments(argv: list[str]) -> argparse.Namespace:
                         help="the cloud settings file (default deploy/openstack/cloud.yaml)")
     parser.add_argument("--ref", help="the branch, tag or commit to clone instead of platform.ref")
     add_sideload(parser)
+    add_interrupt(parser)
     return parser.parse_args(argv)
 
 
@@ -121,6 +123,12 @@ def add_sideload(parser: argparse.ArgumentParser) -> None:
              "every image not named is pulled from GHCR at the ref's commit. Each image's build "
              "context must be HEAD's. Repeatable",
     )
+
+
+def add_interrupt(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--interrupt", action="store_true",
+                        help="go on although a learner holds a range; without it the command names the ranges "
+                             "held and stops before it changes anything")
 
 
 def settings_module():
@@ -163,13 +171,15 @@ def openstack_cli(which=shutil.which) -> str | None:
 
 
 def commit_of(repository: str, ref: str) -> str:
-    if re.fullmatch(r"[0-9a-f]{40}", ref):
-        return ref
-    done = run(["git", "ls-remote", repository, f"refs/heads/{ref}", f"refs/tags/{ref}"])
-    found = done.stdout.decode().split()
-    if not found:
-        raise Refused(f"platform-rebuild: {repository} has no branch or tag {ref!r}")
-    return found[0]
+    with tempfile.TemporaryDirectory() as scratch:
+        run(["git", "init", "-q", "--bare", scratch])
+        fetched = run(["git", "-C", scratch, "fetch", "-q", "--depth=1", "--filter=tree:0", repository, ref],
+                      check=False)
+        if fetched.returncode != 0:
+            said = fetched.stderr.decode(errors="replace").strip()
+            raise Refused(f"platform-rebuild: {repository} gives no branch, tag or 40-digit commit {ref!r}, so "
+                          f"nothing was changed: {said[-300:]}")
+        return run(["git", "-C", scratch, "rev-parse", "FETCH_HEAD^{commit}"]).stdout.decode().strip()
 
 
 def published(name: str, tag: str) -> str | None:
@@ -640,10 +650,12 @@ def create_beside(parameters: list[str], name: str, run=run) -> None:
     if made.returncode == 0:
         return
     said = made.stderr.decode(errors="replace").strip()
+    events = [line for line in made.stdout.decode(errors="replace").splitlines() if "_FAILED" in line]
     run(["openstack", "stack", "delete", "--yes", "--wait", name], check=False)
     raise Refused(
         f"platform-rebuild: stack {name} was not made ({said[-400:] or 'nothing on stderr'}); it was deleted "
-        f"again, and the platform that served is left as it was"
+        f"again, and the platform that served is left as it was. Heat's events: "
+        + ("\n  ".join(["", *events]) if events else "none failed")
     )
 
 
@@ -1051,6 +1063,37 @@ def wait_for_api(address: str) -> None:
         time.sleep(API_POLL)
 
 
+def open_ranges(address: str) -> list[str]:
+    import requests
+    sys.path.insert(0, str(ROOT))
+    from bots import rest, signin
+    url = f"http://{address}:8000"
+    try:
+        answer = rest.request(signin.signed_in(url, ASK_WAIT), "staff_range")
+    except (signin.Refused, requests.RequestException) as gone:
+        if 400 <= getattr(gone, "status", 0) < 500:
+            return [f"which ranges are held is not known: {gone}"]
+        print(f"the platform does not say which ranges are held, so none is taken to be: {gone}", flush=True)
+        return []
+    if answer.status_code != 200:
+        return [f"which ranges are held is not known: GET /api/staff/range/ answered {answer.status_code}: {answer.text[:200]}"]
+    return [f"slot {slot['slot']}, {slot['wargame']}, allocation {slot['allocation']}"
+            + (f", opened by {slot['opened_by']}" if slot.get("opened_by") else "")
+            for slot in answer.json()["slots"] if slot["allocation"]]
+
+
+def stop_while_held(address: str, interrupt: bool) -> None:
+    held = open_ranges(address)
+    if not held:
+        return
+    named = "\n  ".join(["", *held])
+    if interrupt:
+        print(f"going on although a range is held or may be:{named}", flush=True)
+        return
+    raise Refused(f"{Path(sys.argv[0]).name}: a range is held or may be, so nothing was changed; wait until it is "
+                  f"returned, or add --interrupt to cut it off:{named}")
+
+
 def hand_over_done(host: Host) -> bool:
     asked = host.ssh(f"sudo test -s {password_file()}", check=False)
     if asked.returncode in (0, 1):
@@ -1166,7 +1209,7 @@ def refused_pull(pulled: subprocess.CompletedProcess, what: str) -> Refused | No
     return Refused(f"cloud: {what} exited {pulled.returncode}: {said[-300:] or 'nothing'}")
 
 
-def refresh(cloud, address: str, clock=time.monotonic) -> float:
+def refresh(cloud, address: str, interrupt: bool = False, clock=time.monotonic) -> float:
     started = clock()
     commit = commit_of(cloud.repository, cloud.ref)
     refuse_unless_published(commit, published, puller="the refresh", untouched="the platform was left as it was")
@@ -1188,10 +1231,12 @@ def refresh(cloud, address: str, clock=time.monotonic) -> float:
         refused = refused_pull(host.ssh(images_pull_command(commit), check=False), "docker pull")
         if refused:
             raise Refused(f"{refused}; the platform was left as it was")
+        stop_while_held(address, interrupt)
         try:
-            host.ssh(checkout_command(f"origin {shlex.quote(cloud.ref)}", commit))
+            host.ssh(checkout_command(f"origin {commit}", commit))
             host.ssh(lines_rewrite(f"{CHECKOUT}/.env", REFRESHED_SETTINGS),
                      f"CR_IMAGE_TAG={commit}\nCR_PUBLIC_URL={cloud.public_url}\n"
+                     f"CR_JUMP_HOST={cloud.jump_host}\n"
                      f"CR_TRUSTED_PROXIES={','.join(cloud.trusted_proxies)}\n"
                      f"CR_BOT_RUNS_MAX={cloud.bot_runs}\n".encode())
             host.ssh(lines_rewrite(f"{CHECKOUT}/openstack.env", tuple(TURNSTILE_NAMES.values())),
@@ -1210,9 +1255,10 @@ def refresh(cloud, address: str, clock=time.monotonic) -> float:
     return clock() - started
 
 
-def rebuild(cloud, environment: dict[str, str], sideload_pairs: list[str] = ()) -> str:
+def rebuild(cloud, environment: dict[str, str], sideload_pairs: list[str] = (), interrupt: bool = False) -> str:
     sign_in(environment)
     base = commit_of(cloud.repository, cloud.ref)
+    cloud = dataclasses.replace(cloud, ref=base)
     range_key = Path(cloud.range_key).expanduser()
     identity = Path(cloud.key_file).expanduser()
     with tempfile.TemporaryDirectory() as scratch:
@@ -1235,6 +1281,7 @@ def rebuild(cloud, environment: dict[str, str], sideload_pairs: list[str] = ()) 
         old = Host("ubuntu", old_address, known_hosts, identity) if old_address else None
         holding = holds_store(old) if old else False
         if holding:
+            stop_while_held(old_address, interrupt)
             start_platform(old)
         if old and not holding:
             print(f"{old.target} has no cr-platform container and no store, so there is nothing to back up")
@@ -1292,7 +1339,7 @@ def main(argv: list[str]) -> int:
     stop_on_signals()
     args = arguments(argv)
     cloud, environment = load(args)
-    address = rebuild(cloud, environment, args.sideload)
+    address = rebuild(cloud, environment, args.sideload, args.interrupt)
     print(f"the platform is at http://{address}:8000/; GET /api/staff/range/pool/ shows the slot stacks")
     return 0
 

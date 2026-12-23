@@ -85,8 +85,9 @@ tag. Nothing from this record goes into the repo's documents with its hash.
    the recommended one first and its basis.
 
 4. **Final check.** Only after step 3 found nothing: deploy the candidate with
-   `uv run bin/cloud up --replace --ref <tag or dev>`, not `--refresh` (DECISIONS
-   2026-12-02), and name that replace in the `final-check` line; then
+   `uv run bin/cloud up --replace --ref <commit>`, the record's commit in full
+   (the tag is made only in step 6), not `--refresh` (DECISIONS 2026-12-02),
+   and name that replace in the `final-check` line; then
    `CR_FINAL_CHECK=1 bin/verify --fast`, then the whole acceptance suite as
    `CR_FINAL_CHECK=1 bin/acceptance --only <group>` runs, as few as keep each
    group under an hour by `test/durations.json`, together naming every module of
@@ -112,10 +113,11 @@ tag. Nothing from this record goes into the repo's documents with its hash.
    - `git merge-base --is-ancestor origin/main <commit>`: then
      `git push origin <commit>:main`, a fast-forward.
    - Otherwise (main's history is not dev's, as with the first release): on a
-     branch at the tagged commit, `git merge -s ours origin/main -m "<tag> on
-     main"` makes a commit with the tag's tree and both histories; push it to
-     `dev` as a fast-forward, then to `main` as a fast-forward. Check
-     `git diff <tag> origin/main` is empty.
+     branch at the tagged commit, `git merge -s ours --allow-unrelated-histories
+     origin/main -m "<tag> on main"` makes a commit with the tag's tree and both
+     histories (without the flag git refuses, since main's first commit shares
+     no ancestor with dev); push it to `dev` as a fast-forward, then to `main`
+     as a fast-forward. Check `git diff <tag> origin/main` is empty.
    Then, where the order list exists, the user-orders row of the release goes
    to `끝남` with a `검사` such as `git merge-base --is-ancestor <tag>
    origin/main`, and the working branches are deleted (their hashes in

@@ -87,6 +87,7 @@ def arguments(argv: list[str]) -> argparse.Namespace:
                         help="init: give the project user a new random password when no working "
                              "clouds.yaml entry holds its current one")
     rebuild.add_sideload(parser)
+    rebuild.add_interrupt(parser)
     args = parser.parse_args(argv)
     if args.refresh and (args.action != "up" or args.replace or args.sideload):
         parser.error("--refresh goes only with up, and not with --replace or --sideload")
@@ -294,7 +295,7 @@ def refresh(args: argparse.Namespace) -> str:
     address = rebuild.working_address(rebuild.standing_name(cloud.stack))
     if address is None:
         raise Refused(f"cloud: no platform VM stands in {cloud.stack} to refresh; run up")
-    elapsed = rebuild.refresh(cloud, address)
+    elapsed = rebuild.refresh(cloud, address, args.interrupt)
     print(f"refreshed the platform at http://{address}:8000/ to {cloud.ref} in {elapsed:.0f}s")
     platform = Platform(address)
     check_examples(platform, import_examples(platform))
@@ -306,7 +307,7 @@ def up(args: argparse.Namespace) -> str:
     rebuild.sign_in(environment)
     address = rebuild.working_address(rebuild.standing_name(cloud.stack))
     if address is None or args.replace:
-        address = rebuild.rebuild(cloud, environment, args.sideload)
+        address = rebuild.rebuild(cloud, environment, args.sideload, args.interrupt)
     else:
         rebuild.resume(cloud, environment, address, args.sideload)
     platform = Platform(address)
@@ -363,6 +364,7 @@ def down(args: argparse.Namespace) -> None:
             take_down_broken(stack, f"at {address} has no cr-platform container and no store, so "
                              "there is nothing to back up and no platform to ask", rebuild.run)
             return
+        rebuild.stop_while_held(address, args.interrupt)
         rebuild.start_platform(old)
         rebuild.keep_range_key(Path(cloud.range_key).expanduser(), old)
         rebuild.back_up(old, cloud.backups_keep)

@@ -33,7 +33,7 @@ def test_each_terminal_is_a_shell_and_a_key_as_analyst_on_its_own_box_until_the_
     box = cyber_range.gateway if opened == "waf" else cyber_range.node_runner("sensor")
     assert shown["ws_url"] == f"/vm-terminal/{shell}/{w1_round.pk}/"
     assert {key: shown["ssh"][key] for key in ("host", "port", "user", "target_host", "target_user")} == {
-        "host": "jump.range.test", "port": 2222, "user": jump.JUMP_USER, "target_host": address,
+        "host": "testserver", "port": 2222, "user": jump.JUMP_USER, "target_host": address,
         "target_user": "analyst"}
     assert "PRIVATE KEY" in shown["ssh"]["private_key"] and shown["ssh"]["expires_at"]
     assert box.sent[sent(cyber_range, opened, "authorized_keys")[-1]].stdin == f"{grant.public_key} {grant.name}\n"

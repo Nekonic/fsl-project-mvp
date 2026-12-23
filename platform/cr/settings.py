@@ -25,6 +25,7 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "") or "insecure-lab-key"
 PUBLIC_URL = os.environ.get("CR_PUBLIC_URL", "").strip().rstrip("/")
 PUBLIC_HOST = urlsplit(PUBLIC_URL).hostname or ""
 PUBLIC_OVER_TLS = urlsplit(PUBLIC_URL).scheme == "https"
+JUMP_HOST = os.environ.get("CR_JUMP_HOST", "").strip()
 
 ALLOWED_HOSTS = [
     host.strip()

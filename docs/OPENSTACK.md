@@ -410,7 +410,7 @@ allow ran only once the install stopped waiting on the update's exit.
 |---|---|---|
 | platform VM (cloud-init, `cr-platform.service`, `cr-venv`, `cr-geoip.timer`) | mirror.kakao.com; github.com; ghcr.io; docker.elastic.co; geoip.elastic.co; pypi.org and files.pythonhosted.org | `apt` (Docker, git, nodejs, chrony); `git clone` of `platform.repository` and the uv release tarball; `cr-platform`; Elasticsearch, Kibana and Filebeat; `bin/fetch-geoip`; `uv sync` into `/opt/cr/.venv` |
 | a builder baking a role image (`deploy/roles/<role>/install.sh`, §3.6) | mirror.kakao.com (Ubuntu roles), Kali's apt mirror (kali); github.com and nginx.org (waf); Docker Hub (infra) | the role's packages; ModSecurity, its connector, nginx's source and CRS; `jasonish/suricata` |
-| the controller node, where `bin/cloud` runs | the cloud's API; the floating IP; github.com; ghcr.io; pypi.org and files.pythonhosted.org | `bin/cloud`; `git ls-remote`; the check that the images can be pulled; `uv run`'s sync |
+| the controller node, where `bin/cloud` runs | the cloud's API; the floating IP; github.com; ghcr.io; pypi.org and files.pythonhosted.org | `bin/cloud`; the `git fetch` that resolves `platform.ref`; the check that the images can be pulled; `uv run`'s sync |
 
 A range stack has no way to the Internet: none of its LANs has a Neutron
 router, and each range VM's control port on `cr-mgmt` (no gateway, DNS
@@ -1597,7 +1597,10 @@ in a container's environment.
 | `compute.max_ranges` | `0` (**(this cloud)** `4`) | optional; the most range stacks standing at once; 0 reads it from Nova's limits, the instances left after the platform and other servers divided by 4 (§6.4); set it when the compute nodes place fewer ranges than the limits hold; `CR_OPENSTACK_MAX_RANGES` |
 | `keys.key_name`, `keys.key_file` | `fsl-claude`, `~/.ssh/fsl_claude` | the Nova keypair the platform VM boots with (its `key_name`, §3.4), and that keypair's private key, for ssh to the VM |
 | `keys.range` | `~/.ssh/fsl-platform` | the platform's range key, kept across rebuilds; every range VM takes it for the management user (§6) |
-| `platform.stack`, `.repository`, `.ref` | `cr-platform`, this repo, `dev` | the stack, and the checkout it clones |
+| `platform.stack`, `.repository`, `.ref` | `cr-platform`, this repo, `dev` | the stack, and the checkout it clones. `ref` (and `--ref`) is a branch, a tag or a full 40-digit commit; the command resolves it to one commit first and refuses when the repository gives none (§5.3) |
+| `platform.public_url`, `.trusted_proxies` | `""`, `[]` | optional; the address learners browse to, and the proxies in front of the platform (§5.7) |
+| `platform.jump_host` | `""` | optional; the name or address the WireGuard profile and the SSH config lead to for a learner who came by `public_url` (§5.7); a learner on any other address gets the address they browsed; `CR_JUMP_HOST` |
+| `platform.bot_runs` | `5` | optional; how many bot runs play at once (§5.1.1) |
 | `backups.keep` | `1` | optional; how many store backups `backups/` keeps after a rebuild or `down`, counting the new one (`bin/backup --keep`). Without it, one |
 
 `network.estate`, `network.mtu`, `compute.slots` and `compute.flavors.range`,
@@ -1636,7 +1639,8 @@ The server's cloud-init does these steps:
    up to ten tries (§2.6).
 2. Sets Docker's MTU to the network's MTU.
 3. Adds 4 GB of swap.
-4. Clones `repository` at `ref` into `/opt/cr`.
+4. Clones `repository` into `/opt/cr` and checks out the commit `ref` was
+   resolved to, so a push made meanwhile changes nothing.
 5. Writes `/opt/cr/openstack.env`. It holds every cloud value except the
    password, among them `CR_OPENSTACK_MAX_RANGES`,
    `CR_OPENSTACK_IMAGES` and `CR_OPENSTACK_FLAVORS` (§4) and `CR_OPENSTACK_SSH_USER=ubuntu`, the range
@@ -1649,8 +1653,9 @@ The server's cloud-init does these steps:
    mode 0640, uid 10001, gid 999), the store's password: the platform reads it
    as uid 10001 and the `postgres` image as its user 999.
 6. Writes `/opt/cr/.env` with `CR_PUBLISH=<fixed IP>`,
-   `CR_SYSLOG_PUBLISH=0.0.0.0` and `CR_IMAGE_TAG` (the clone's commit), and
-   fetches the GeoIP database (`bin/fetch-geoip`).
+   `CR_SYSLOG_PUBLISH=0.0.0.0`, `CR_PUBLIC_URL`, `CR_JUMP_HOST`,
+   `CR_TRUSTED_PROXIES`, `CR_BOT_RUNS_MAX` and `CR_IMAGE_TAG` (the clone's
+   commit), and fetches the GeoIP database (`bin/fetch-geoip`).
 7. Enables `cr-platform.service`, which runs `docker compose pull` and
    `up -d`, and `cr-geoip.timer`, which runs `bin/fetch-geoip` as `ubuntu`
    once a week (`OnCalendar=weekly`, `Persistent=true`): it downloads a
@@ -1731,9 +1736,15 @@ credential and no route to the range beyond the player's terminal grant, which
 reaches kali, the WAF and the sensor host through the jump on 2222 like a
 human's.
 
-The Claude Code credential is the one value an operator writes by hand: the
-token goes into `/opt/cr/claude-oauth-token` on the platform VM (one line, the
-file keeps mode 0600 and uid 10001), then `docker compose restart bots`. With
+The Claude Code credential is the one value an operator writes by hand:
+`claude setup-token` makes it on any PC with a browser ("a one-year OAuth
+token", code.claude.com/docs/en/authentication; it needs a paid Claude plan and
+prints the token once). It goes into `/opt/cr/claude-oauth-token` on the
+platform VM (one line, written in place with `sudo sh -c 'cat > ...'`, so the
+file keeps mode 0600 and uid 10001), then `docker compose restart bots`; the
+steps are README "Agent 토큰". When it ends or is revoked, every round with a
+launched bot ends as 상대 Agent 멈춤 at the bot's first turn, and `sudo docker
+logs cr-bots` holds the reason (`failed <subtype>: ...`). With
 the file empty the launcher claims nothing, so a round with a launched bot
 stays with its runs queued. `bin/platform-rebuild` carries this file to the
 new VM and recreates `bots` (§5.3, steps 2 and 7, since 2026-12-22); a VM
@@ -1745,7 +1756,7 @@ image): a rebuild and `up --refresh` write it
 into `/opt/cr/.env` as `CR_BOT_RUNS_MAX` (DECISIONS 2026-12-06), which both the
 `bots` and the `platform` service read: a bot round's start answers
 `409 bot_runs_full` while those runs are held (DECISIONS 2026-12-15). **(this
-cloud)** `bot_runs: 5`, the token from the user's Claude Code login on cr-dev.
+cloud)** `bot_runs: 5`, a `claude setup-token` token of the user's.
 
 The `bots` service calls the platform by its compose name, so the stack writes
 `platform` into `DJANGO_ALLOWED_HOSTS` beside the loopback names and the
@@ -1766,8 +1777,9 @@ uv run bin/cloud down
 
 `up --refresh` is the deploy of the review loop (DECISIONS 2026-12-02). On the
 standing platform VM it pulls the ref's `cr-platform` and `cr-bots` images,
-moves `/opt/cr` to the ref's commit (as `ubuntu`, the
-way a sideload does), rewrites `CR_IMAGE_TAG`, `CR_PUBLIC_URL`,
+stops with nothing changed when a learner holds a range (below), moves
+`/opt/cr` to the ref's commit (as `ubuntu`, the
+way a sideload does), rewrites `CR_IMAGE_TAG`, `CR_PUBLIC_URL`, `CR_JUMP_HOST`,
 `CR_TRUSTED_PROXIES` and `CR_BOT_RUNS_MAX` in `/opt/cr/.env` from the ref's
 commit and `cloud.yaml`, and `CR_TURNSTILE_SITE_KEY` and `CR_TURNSTILE_SECRET`
 in `/opt/cr/openstack.env` from `~/.cache/fsl-work/turnstile.txt` (§5.7;
@@ -1784,6 +1796,18 @@ flavor or `compute.max_ranges` goes by a plain `up` (steps 4
 and 7 below); a changed `deploy/openstack/platform.yaml` or platform flavor
 (`compute.flavors.platform`), and the deploy that goes to gate 2, need
 `--replace` (DECISIONS 2026-12-08).
+
+`up --refresh`, `up --replace`, `bin/platform-rebuild` and `down` sign in and
+read `GET /api/staff/range/` before their first change (`stop_while_held` in
+`bin/platform-rebuild`). While an allocation holds a slot, whoever opened it,
+they print each slot, its wargame and its allocation, and stop; `--interrupt`
+goes on over them. A refresh cuts the site for about a minute (on 2026-12-23
+the containers were recreated from 06:35:06 to 06:35:43, and the launcher still
+got no answer at 06:35:48) and restarts the launcher, which ends every round with a launched bot; a replace is out for
+more than 10 minutes (§5.3). A platform that does not answer, or answers the
+sign-in with a 5xx, is not asked again and the command goes on, since that is
+when a replace is needed. A refused sign-in (`CR_ADMIN_PASSWORD` missing or
+old) stops it like a held range, because then nothing is known.
 
 The refresh's second `up -d` recreates any other service whose part of
 `compose.yaml` changed, after the platform started, and Compose does not
@@ -1951,7 +1975,10 @@ uv run bin/platform-rebuild    # --cloud PATH, --ref REF, --sideload NAME=TARBAL
 
 This command replaces the platform VM without losing data. It does these steps:
 
-1. It refuses unless the two images the platform VM runs (`platform` and
+1. It resolves `platform.ref` to one commit (`commit_of`: a `git fetch` of the
+   branch, the tag or the full commit from `platform.repository`), and the
+   image check, the new VM's checkout and its `CR_IMAGE_TAG` all use that
+   commit. It refuses unless the two images the platform VM runs (`platform` and
    `bots`) are public on GHCR for the ref's commit, except the ones it
    sideloads. The wargames' app images that `images.yml` also publishes
    (`board`, `corp`, `corp-db`) are baked into the target image
@@ -1960,7 +1987,8 @@ This command replaces the platform VM without losing data. It does these steps:
    --ref <branch>`), which tags the images with that commit and leaves the
    `dev` tag alone. Once it knows which stack stands and its address, and
    while the old VM still serves, it boots each role image of
-   `compute.images` once on Nova as `up` does (§5.2, step 4).
+   `compute.images` once on Nova as `up` does (§5.2, step 4), and then stops
+   if a range is held (§5.2).
 2. It keeps the range key (`keys.range`), which it takes once from the running
    platform, and reads the jump host's key (`/data/jump/ssh_host_ed25519_key`
    and its `.pub`) and the slot VMs' host keys (`/data/ssh/known_hosts`) from
@@ -1973,7 +2001,7 @@ This command replaces the platform VM without losing data. It does these steps:
    `cr-platform` container is stopped, it starts the container first. If the old
    VM has neither a running `cr-platform` container nor a store file, it says so,
    skips the backup and makes the range key if it is missing. If ssh to the old VM
-   does not answer, it refuses.
+   does not answer, it refuses; README "플랫폼 VM을 잃었을 때" has the way on.
 4. Before the backup of step 3 it stops the old VM's `platform`, the one service that writes the store, so
    nothing is written after the dump (a checkout from before 2026-12-13 also ran `refill`, which a replace no
    longer stops: the VM runs no such checkout since the replace of 2026-12-16). Then
@@ -1990,9 +2018,10 @@ This command replaces the platform VM without losing data. It does these steps:
    delete the newer stack (the commands are in `docs/TROUBLESHOOTING.md`, "A
    replace's give-back got a 504 from Nova", Recovery by hand). The template
    neither owns nor associates the reserved floating IP. If `stack create` fails, for
-   example with `No valid host was found`, the command deletes the new stack,
-   starts the old VM's two services again and stops; the old platform serves
-   as before.
+   example with `No valid host was found`, the command reads Heat's failed
+   events, deletes the new stack, starts the old VM's `platform` again and
+   stops with those events in its last lines; the old platform serves as
+   before.
 5. It detaches the old VM's `cr-platform.mgmt` port and moves the reserved
    floating IP to the new stack's port (`openstack floating ip unset --port`,
    then `set --port`). If a later step fails, or the command is stopped by
@@ -2005,7 +2034,7 @@ This command replaces the platform VM without losing data. It does these steps:
    504 while the attach still goes through) it counts the port as attached
    once `openstack port show -c device_id` names the old server; it starts
    the old server if Nova shows it `SHUTOFF` and waits until it answers ssh;
-   it starts the old VM's two services again, or every service with
+   it starts the old VM's `platform` again, or every service with
    `docker compose up -d` when the server had to be started; and it deletes
    the new stack. If any of these steps failed, the command stops with one
    error that names the first failure and each failed step with the command
@@ -2565,10 +2594,26 @@ learner -> Cloudflare (proxied) -> main web server's nginx (TLS, certbot) -> htt
 ```
 
 1. The domain's DNS record points at Cloudflare, which forwards to the main
-   web server. Forward to the platform VM only tcp 2222 (the SSH jump) and
-   udp 51820-51919 (WireGuard); tcp 80 and 443 go to the main web server. Do
-   not forward 22 or 8000; the main web server reaches 8000 inside the
-   network.
+   web server. On the router, forward to the platform VM only tcp 2222 (the SSH
+   jump) and udp 51820-51919 (WireGuard); tcp 80 and 443 go to the main web
+   server. Do not forward 22 or 8000; the main web server reaches 8000 inside
+   the network.
+
+   Those two forwards need a name of their own: Cloudflare's proxy carries only
+   HTTP and HTTPS ports
+   (developers.cloudflare.com/fundamentals/reference/network-ports), so nothing
+   sent to `<domain>` on 2222 or 51820-51919 reaches the router. Make a second
+   A record in the same zone, for example `direct.<domain>`, that points at the
+   router's public address with the proxy off (`DNS only`, the grey cloud), and
+   set `platform.jump_host` to that name in step 3. It shows the router's
+   address to anyone who looks the name up. A learner who came by `<domain>`
+   then gets that name in the WireGuard profile's `Endpoint` and the SSH
+   config's `HostName`; one who opened the console at an inside address keeps
+   that address (`endpoint_host` in `platform/users/vpn.py`). A profile issued
+   earlier holds the old name, so the learner issues it again. Check from a
+   line outside the club, since a router that does not hairpin its own public
+   address fails the same test from inside: `ssh-keyscan -p 2222
+   direct.<domain>` prints the jump host's key.
 2. The main web server's nginx restores the visitor's address from Cloudflare
    (`set_real_ip_from` each Cloudflare range, `real_ip_header
    CF-Connecting-IP`) and, in the domain's `location /`, sends:
@@ -2591,7 +2636,7 @@ learner -> Cloudflare (proxied) -> main web server's nginx (TLS, certbot) -> htt
    there). The terminals and Kibana need the WebSocket lines.
 3. In `cloud.yaml` set `platform.public_url: https://<domain>` and
    `platform.trusted_proxies: [<the address the main web server connects
-   from>]`, then run `bin/cloud up --refresh`. The platform's nginx takes
+   from>]`, and `platform.jump_host: direct.<domain>` (step 1), then run `bin/cloud up --refresh`. The platform's nginx takes
    the learner's address from `X-Forwarded-For` (`set_real_ip_from` each
    trusted proxy), so the rate limits, the sign-up and sign-in blocks and
    Turnstile's `remoteip` key on the learner, and passes `X-Forwarded-Proto`

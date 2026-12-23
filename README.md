@@ -166,7 +166,7 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
 | `network` | 외부 네트워크, 고정 floating IP, DNS, platform과 mgmt CIDR, 플랫폼에 접속할 수 있는 대역(`allowed`) |
 | `compute` | 베이스 이미지, availability zone, 동시에 설 수 있는 range 수(`max_ranges`, 0이면 quota에서 계산), 역할별 flavor와 kali, waf, infra 이미지 |
 | `keys` | Nova 키페어 이름과 개인키 경로, 플랫폼의 range ssh 키 |
-| `platform` | stack 이름, 저장소, ref, 공개 주소(`public_url`), 신뢰하는 프록시(`trusted_proxies`) |
+| `platform` | stack 이름, 저장소, ref, 공개 주소(`public_url`), 공개 주소로 들어온 학습자의 PC가 WireGuard와 SSH로 접속할 이름(`jump_host`), 신뢰하는 프록시(`trusted_proxies`) |
 | `backups` | `backups/`에 남길 백업 수 |
 
 ## 사용법
@@ -224,13 +224,15 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 
 | 증상 | 확인할 곳 | 조치 |
 |---|---|---|
-| stack이 `SETUP_FAILED` | 그 VM의 `/var/lib/cr/failed`와 `/var/log/cloud-init-output.log`. target은 사이트 포트가 600초 안에 2초 연속 답하지 않으면 그 주소와 포트가 남음 | |
+| stack이 `SETUP_FAILED`이거나 `refill.state`가 `failed` | 관리자 화면의 range(`/staff/range`)에서 그 slot에 나온 이유. VM이 남긴 실패 이유이고, stack이 지워져도 그 slot에 range가 다시 준비될 때까지 남음. target은 사이트 포트가 600초 안에 2초 연속 답하지 않으면 그 주소와 포트가 나옴 | 원인을 고친 뒤 같은 화면에서 "채우기" |
 | `GET /api/staff/range/pool/`의 `blocked`에 `no active image ... in Glance` | `compute.images`의 이름과 Glance의 이미지 | 이미지를 굽거나 있는 이름을 `compute.images.<역할>`에 적고 `uv run bin/cloud up` |
 | stack이 `CREATE_FAILED` | `GET /api/staff/range/pool/`의 `failures`(Heat의 `stack_status_reason`) | |
 | 플랫폼이 응답하지 않음 | `ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS`로 들어가 `systemctl status cr-platform`, `sudo docker logs cr-platform` | |
+| 플랫폼 VM에 ssh가 안 됨. `bin/cloud`는 `took no ssh`나 `cannot tell whether ... holds the platform's store`를 출력하고 멈춤 | `uv run openstack --os-cloud fsl-range server show cr-platform -c status` | `SHUTOFF`면 `uv run openstack --os-cloud fsl-range server start cr-platform`, `ACTIVE`면 `uv run openstack --os-cloud fsl-range server reboot --hard cr-platform`. VM이 없거나 `ERROR`면 [플랫폼 VM을 잃었을 때](#플랫폼-vm을-잃었을-때) |
+| 플랫폼 VM의 디스크가 거의 참. Elasticsearch는 사용량이 90%를 넘으면 새 로그 인덱스를 만들지 못하고 95%를 넘으면 쓰기를 막음. 그러면 알림이 뜬 공격도 결과에 탐지 X로 나옴 | VM에서 `df -h /`, `sudo docker system df`, `sudo du -sh /var/backups/cr` | VM에서 `sudo docker image prune -a`. 배포할 때마다 쌓인 이전 버전 이미지를 지우고, 지금 도는 이미지는 남김 |
+| Agent와 붙는 라운드가 "상대 Agent 멈춤"으로 끝남 | VM에서 `sudo docker logs cr-bots 2>&1 \| grep -E 'failed [a-z_]+:'` | 줄에 `OAuth token`, `401`, `authenticate`가 있으면 [Agent 토큰](#agent-토큰)을 새로 넣음. 배포 때문에 멈춘 라운드면 새로 시작 |
 | `docker ps`에 `cr-platform`이 없음 | `sudo cloud-init status --long`. VM이 인터넷에 나가지 못하면 이렇게 됨([인터넷 연결](docs/OPENSTACK.md#26-internet-egress)) | `uv run bin/cloud up --replace` |
-| 플랫폼 Heat stack 생성 실패 | `uvx --from python-openstackclient --with python-heatclient openstack --os-cloud fsl-range stack failures list cr-platform` | |
-| stack의 `refill.state`가 `failed` | `GET /api/staff/range/`의 `refill.reason` | |
+| 플랫폼 Heat stack 생성 실패 | `bin/cloud`가 마지막에 출력한 `Heat's events`. 실패한 자원과 이유가 나옴. 실패한 stack은 명령이 지움 | |
 
 그 밖에 겪은 문제는 [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)에 있습니다.
 
@@ -239,11 +241,17 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 | 명령 | 하는 일 |
 |---|---|
 | `uv run bin/cloud up` | 역할 이미지마다 서버를 하나 띄워 compute 노드의 이미지 캐시에 올리고 지운 뒤, 없는 것만 만들고 미리 띄울 stack을 맞춤 |
-| `uv run bin/cloud up --refresh --ref <ref>` | 플랫폼 VM을 그대로 두고 checkout을 ref로 옮겨 이미지를 받고 컨테이너만 다시 만듦. DB, 볼륨, range는 그대로. 역할 이미지, flavor, stack 템플릿이 바뀌었을 때는 쓸 수 없음 |
-| `uv run bin/cloud up --replace` | 플랫폼 VM을 새로 만들고 range stack까지 맞춤. DB는 백업 후 복원 |
+| `uv run bin/cloud up --refresh --ref <ref>` | 플랫폼 VM을 그대로 두고 checkout을 ref로 옮겨 이미지를 받고 컨테이너만 다시 만듦. DB, 볼륨, range는 그대로. 역할 이미지, flavor, stack 템플릿이 바뀌었을 때는 쓸 수 없음. 사이트가 1분쯤 끊기고 Agent와 붙는 라운드가 끝남 |
+| `uv run bin/cloud up --replace` | 플랫폼 VM을 새로 만들고 range stack까지 맞춤. DB는 백업 후 복원. 사이트가 10분 넘게 끊김 |
 | `uv run bin/cloud down` | DB 백업 후 range stack, `cr-mgmt`, 플랫폼 VM 삭제 |
 | `uv run bin/platform-rebuild` | 플랫폼 VM만 교체. range는 맞추지 않음 |
 | `uv run bin/bake <역할> <이미지 이름> --base <빌더 이미지> --network <네트워크> --group <보안 그룹>` | 역할 이미지 하나를 구움. 빌더 VM에서 `install.sh`를 돌리고 부팅 설정을 확인한 뒤 Glance 이미지를 만들고 빌더를 지움([이미지](docs/OPENSTACK.md#36-images)) |
+
+`<ref>`는 브랜치, 태그, 40자리 커밋 해시 중 하나입니다. 이전 버전으로 되돌릴 때는 그 버전의 태그를 적습니다.
+
+`--refresh`, `--replace`, `down`은 누가 range를 쓰고 있으면 그 range를 출력하고, 아무것도 바꾸지 않고 멈춥니다. 관리자 화면의
+range(`/staff/range`)에서 모두 반납된 것을 보고 다시 실행합니다. 쓰는 사람이 있어도 진행하려면 `--interrupt`를 붙입니다.
+플랫폼이 응답하지 않으면 묻지 않고 진행합니다.
 
 `--replace`는 다음 순서로 진행합니다.
 
@@ -265,6 +273,37 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
   적게까지만 올릴 수 있습니다. 새 워게임이 받는 기본값 1은 이 한도와 상관없이 붙습니다.
 - `bin/cloud`가 쓰는 range API(`/api/staff/range/fabric/`, `/leftovers/`, `/pool/`)는
   [range](docs/OPENSTACK.md#6-the-range-substrate-openstack)에 있습니다.
+
+### 한 달에 한 번 확인할 것
+
+실패를 알려 주는 알림은 없습니다. 플랫폼 VM에 `ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS`로 들어가 확인합니다.
+
+1. `systemctl --failed`에 `cr-`로 시작하는 줄이 없어야 합니다. 백업, 인증서 갱신, GeoIP 갱신이 실패하면 여기에 나오고,
+   이유는 `sudo journalctl -u cr-backup.service`처럼 그 이름으로 봅니다.
+2. `sudo ls -lt /var/backups/cr | head -5`에 나온 파일 4개가 오늘이나 어제 것이어야 합니다. VM 밖에 복사한 백업의 날짜도 봅니다.
+3. `sudo certbot certificates`의 `VALID` 뒤가 30일보다 적으면 자동 갱신이 실패하고 있습니다. 이유는
+   `sudo journalctl -u cr-certbot.service`에 있습니다.
+4. `df -h /`의 `Use%`가 80%를 넘으면 `sudo docker image prune -a`로 이전 버전 이미지를 지웁니다.
+5. `ls /var/run/reboot-required`에 파일이 있으면 보안 업데이트가 재부팅을 기다립니다. 아무도 range를 쓰지 않을 때
+   `sudo reboot`합니다. 컨테이너는 부팅하면 저절로 켜집니다.
+6. `sudo docker logs cr-bots 2>&1 | grep -E 'failed [a-z_]+:'`에 줄이 나오면 Agent가 멈춘 적이 있습니다. [Agent 토큰](#agent-토큰)이
+   끝나는 날도 봅니다.
+
+### Agent 토큰
+
+Agent는 플랫폼 VM의 `/opt/cr/claude-oauth-token`에 든 토큰으로 Claude를 씁니다. 토큰은 만든 사람의 Claude 구독으로 동작하고 만든
+날부터 1년 뒤에 끝납니다. 넣은 날은 [docs/state/now.md](docs/state/now.md)의 "Agent 토큰" 줄에 적습니다.
+
+1. Claude Code를 설치한 PC에서 `claude setup-token`을 실행하고 브라우저에서 로그인합니다. 토큰은 터미널에 한 번만 나옵니다.
+2. 플랫폼 VM에서 다음 명령을 실행하고, 토큰을 붙여 넣은 뒤 Enter와 Ctrl+D를 누릅니다. 이 파일은 컨테이너의 계정(uid 10001)이
+   읽으므로 새로 만들거나 `chown`하지 않습니다.
+
+   ```bash
+   sudo sh -c 'cat > /opt/cr/claude-oauth-token'
+   ```
+
+3. `sudo docker compose -f /opt/cr/compose.yaml restart bots`로 새 토큰을 읽게 합니다. 이때 진행 중인 Agent 라운드는 끝납니다.
+4. 공격 Agent 문제로 라운드를 시작해 라운드 로그에 공격이 쌓이는지 봅니다.
 
 ## 포트
 
@@ -299,8 +338,15 @@ DB는 플랫폼 VM의 `cr-postgres` 컨테이너(PostgreSQL 18.4, 볼륨 `cr_sto
 플랫폼 VM의 `cr-backup.timer`가 매일 04:00(UTC+9)에 VM 안에서 root로 `bin/backup --into /var/backups/cr --keep 14`를
 돌립니다. 아래 백업과 같은 `store-<시각>.pgdump`, `probes-<시각>.tar`, `keys-<시각>.tar`, `certificates-<시각>.tar`가
 `/var/backups/cr`(root만 읽음)에 쌓이고 최근 14개만 남습니다. VM이 꺼져 있던 날은 다음 부팅 때 받습니다. 결과는
-`sudo journalctl -u cr-backup.service`에 있습니다. `bin/cloud up --replace`로 VM을 새로 만들면 이 디렉터리도 함께 없어지므로,
-VM을 지우기 전 백업은 아래처럼 개발 호스트로 받습니다.
+`sudo journalctl -u cr-backup.service`에 있습니다.
+
+이 백업은 플랫폼 VM의 디스크에만 있어서 VM을 잃으면 함께 없어집니다. 이 클라우드 밖의 PC에서 하루에 한 번(cron 등) 다음
+명령으로 가장 최근 백업을 복사합니다. 비밀번호 해시와 키가 들어 있으므로 다른 사람이 읽지 못하는 디렉터리에 둡니다.
+하루치가 300 MB쯤이라 오래된 파일은 지웁니다.
+
+```bash
+ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS "sudo sh -c 'cd /var/backups/cr && ls -t | head -4 | tar -cT -'" | tar -xC backups/
+```
 
 ### 백업
 
@@ -357,6 +403,19 @@ sudo docker compose start platform
 
 `platform`을 먼저 멈춰야 합니다. 남은 연결이 잠금을 쥐고 있으면 복원은 그 잠금을 300초까지 기다리고,
 그래도 풀리지 않으면 DB를 그대로 두고 실패합니다.
+
+### 플랫폼 VM을 잃었을 때
+
+VM이 없어졌거나 다시 켜도 ssh가 되지 않으면 VM을 새로 만들고 가장 최근 백업을 복원합니다. 백업 뒤에 생긴 계정, 문제, 워게임
+버전, 라운드 기록은 돌아오지 않습니다. `bin/cloud`를 실행하는 컴퓨터에서 다음을 차례로 합니다.
+
+1. VM 밖에 복사해 둔 백업에서 시각이 가장 최근인 `store-`, `probes-`, `keys-`, `certificates-` 파일 4개를 저장소의 `backups/`에
+   넣습니다.
+2. `uv run openstack --os-cloud fsl-range stack list`에서 플랫폼 stack 이름을 봅니다. `cr-platform`이나 `cr-platform-b`입니다.
+3. `uv run openstack --os-cloud fsl-range stack delete --yes --wait <stack 이름>`을 실행합니다. 이전 VM의 디스크가 함께 지워지므로
+   1번의 파일이 있는지 먼저 확인합니다.
+4. `uv run bin/cloud up`을 실행합니다. `restoring ...` 줄에 1번에서 넣은 파일이 나와야 합니다.
+5. 백업에는 Agent 토큰이 없으므로 [Agent 토큰](#agent-토큰)대로 다시 넣습니다.
 
 ## 개발
 

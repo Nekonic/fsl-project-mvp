@@ -1,5 +1,6 @@
 import importlib.util
 import itertools
+import subprocess
 import sys
 import time
 from importlib.machinery import SourceFileLoader
@@ -230,6 +231,27 @@ def test_a_range_is_taken_down_slots_first_and_the_platform_after_it(command, st
 
     assert (platform.pool, platform.fabric) == ("none", "none")
     assert [argv[-1] for argv in ran if "delete" in argv] == ["cr-platform"]
+
+
+def test_a_branch_a_tag_and_a_commit_each_name_one_commit_and_any_other_ref_stops_before_anything_changes(
+        command, tmp_path):
+    def git(*argv):
+        return subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=player", "-c", "user.email=player@example.org",
+                               *argv], check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q", "-b", "dev")
+    git("commit", "-q", "--allow-empty", "-m", "first")
+    first = git("rev-parse", "HEAD")
+    git("tag", "light")
+    git("tag", "-a", "v1.0.0", "-m", "a version")
+    git("commit", "-q", "--allow-empty", "-m", "second")
+
+    found = {ref: command.rebuild.commit_of(str(tmp_path), ref) for ref in ("dev", "light", "v1.0.0", first)}
+
+    assert found == {"dev": git("rev-parse", "HEAD"), "light": first, "v1.0.0": first, first: first}
+    for unknown in ("v9.9.9", first[:8], "0" * 40):
+        with pytest.raises(SystemExit, match="gives no branch, tag or 40-digit commit"):
+            command.rebuild.commit_of(str(tmp_path), unknown)
 
 
 def test_init_refuses_a_cloud_yaml_its_values_would_break_and_leaves_the_file_as_it_was(command, tmp_path):

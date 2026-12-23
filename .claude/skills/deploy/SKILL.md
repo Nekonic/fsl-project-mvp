@@ -17,7 +17,15 @@ that goes to gate 2, and a change of `deploy/openstack/platform.yaml` or the
 platform flavor, rebuilds the VM: `bin/cloud up --replace`
 (`bin/platform-rebuild`, then the pool converges; a slot stack rendered from
 the same template, images and flavors stands through) (2026-12-02, the
-user's ruling; 2026-12-08).
+user's ruling; 2026-12-08). `<ref>` is a branch, a tag or a full 40-digit commit.
+
+A refresh cuts the site for about a minute and ends every Agent round as 상대
+Agent 멈춤, since the launcher restarts; a replace is out for more than 10
+minutes. Both, and `down`, read `GET /api/staff/range/` first: while a range is
+held they name it and stop with nothing changed. Wait for the ranges to be
+returned (`/staff/range`); `--interrupt` goes on over them and is for ranges
+that are your own or that the user said to cut off. A platform that does not
+answer stops neither.
 
 After a refresh, check whether its second `docker compose up -d` recreated
 `postgres` or `elasticsearch`, as any refresh that changes their part of

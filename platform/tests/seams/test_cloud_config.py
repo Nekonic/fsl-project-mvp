@@ -113,6 +113,8 @@ def test_init_sets_only_its_own_keys_in_cloud_yaml_and_keeps_the_comments():
     ("compute__max_ranges", -1, "compute.max_ranges: must be a whole number"),
     *(("platform__public_url", given, "public http:// or https:// address")
       for given in ("range.example.org", "https://range.example.org/console", "ftp://range.example.org")),
+    *(("platform__jump_host", given, "platform.jump_host")
+      for given in ("https://direct.example.org", "direct.example.org:2222", ["direct.example.org"])),
     *(("platform__bot_runs", given, "platform.bot_runs") for given in (0, "5", True, 9)),
     *(("platform__trusted_proxies", given, "platform.trusted_proxies")
       for given in ("192.0.2.10", ["not-an-address"], ["192.0.2.1/24"], ["2001:db8::1"])),
@@ -142,14 +144,16 @@ def test_a_cloud_yaml_an_older_version_wrote_still_parses_with_the_defaults():
 def test_every_setting_reaches_the_platform_s_stack(clouds):
     found = dataclasses.replace(cloud.parse(changed(
         network__allowed=["203.0.113.0/24", "198.51.100.7/32"], platform__public_url="https://range.example.org/",
-        platform__bot_runs=8, platform__trusted_proxies=["192.0.2.10", "198.51.100.0/24"], compute__max_ranges=3)),
+        platform__jump_host="direct.example.org", platform__bot_runs=8,
+        platform__trusted_proxies=["192.0.2.10", "198.51.100.0/24"], compute__max_ranges=3)),
         signed_in=cloud.signed_in("fsl-range", clouds))
 
     carried = found.heat_parameters()
 
-    assert {name: carried[name] for name in ("allowed", "public_url", "bot_runs", "trusted_proxies", "max_ranges")} == {
+    expected = {
         "allowed": "203.0.113.0/24,198.51.100.7/32", "public_url": "https://range.example.org", "bot_runs": "8",
-        "trusted_proxies": "192.0.2.10/32,198.51.100.0/24", "max_ranges": "3"}
+        "jump_host": "direct.example.org", "trusted_proxies": "192.0.2.10/32,198.51.100.0/24", "max_ranges": "3"}
+    assert {name: carried[name] for name in expected} == expected
     assert openstack.pairs(carried["subnets"]) == {"mgmt": "10.31.0.0/24"}
     assert openstack.pairs(carried["images"]) == {role: f"cr-{role}-bake1" for role in cloud.IMAGE_ROLES}
     assert openstack.pairs(carried["flavors"]) == {role: "dba.small" for role in cloud.ROLES}

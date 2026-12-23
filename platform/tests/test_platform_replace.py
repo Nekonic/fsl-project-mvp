@@ -20,6 +20,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import requests
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -142,6 +143,10 @@ class Answer(io.BytesIO):
     status = 200
 
 
+class HeatSaid(str):
+    pass
+
+
 class Range:
     def __call__(self, verb, path):
         return 200, {"slots": [], "removed": [], "kept_ready": 0}
@@ -156,7 +161,7 @@ class World:
         self.now, self.events, self.commands = 0.0, [], []
         self.stacks, self.vms, self.servers, self.builders, self.booting = {}, {}, {}, [], {}
         self.floating, self.management, self.keypair, self.made = None, "", "", ""
-        self.troubles = set()
+        self.troubles, self.held = set(), None
         self.write("home/.ssh/fsl_claude", "the operator's key")
         self.write("home/.ssh/fsl_claude.pub", "ssh-ed25519 AAAAmine me@laptop\n")
         self.write("home/.ssh/fsl-platform", RANGE_KEY)
@@ -171,6 +176,7 @@ class World:
                             "OS_CLIENT_CONFIG_FILE": ""}.items():
             patch.setenv(name, value)
         patch.setattr(urllib.request, "urlopen", self.urlopen)
+        patch.setattr(requests.Session, "request", lambda session, method, url, **sent: self.api(url))
         importlib.import_module("bots.signin")
         with pytest.MonkeyPatch.context() as loading:
             loading.setitem(sys.modules, "time", SimpleNamespace(**{**vars(time), "sleep": self.sleep,
@@ -237,6 +243,14 @@ class World:
         self.events.append(f"{name} answers")
         return Answer()
 
+    def api(self, url):
+        _, vm = self.answering()
+        if vm is None or not vm.holds("running") or "silent platform" in self.troubles:
+            raise requests.ConnectionError("connection refused")
+        slots = [{"slot": 1, "wargame": "w1", "allocation": self.held}, {"slot": 2, "wargame": "w2", "allocation": None}]
+        signed_out = url.endswith("/login/") and "another password" in self.troubles
+        return SimpleNamespace(status_code=400 if signed_out else 200, content=b"", json=lambda: {"slots": slots})
+
     def run(self, argv, input=None, capture_output=False, env=None, text=False, timeout=None):
         self.commands.append(" ".join(map(str, argv)))
         tool = Path(argv[0]).name
@@ -248,6 +262,8 @@ class World:
         if tool == "openstack":
             said = self.openstack(list(argv[1:]))
             code, said, wrong = (0, said, "") if said is not None else (1, "", "504 Gateway Time-out")
+            if isinstance(said, HeatSaid):
+                code, wrong = 1, "\n Stack CREATE_FAILED \n"
         elif tool == "git":
             code, said = self.git(argv)
         elif tool == "scp":
@@ -260,9 +276,13 @@ class World:
         return subprocess.CompletedProcess(argv, code, said if text else said.encode(), wrong if text else wrong.encode())
 
     def git(self, argv) -> tuple[int, str]:
-        if argv[1] == "ls-remote":
-            return 0, f"{PUSHED}\trefs/heads/dev\n"
+        if argv[1] == "init":
+            return 0, ""
         match argv[3:]:
+            case ["fetch", *_, "https://github.com/Nekonic/fsl-project-mvp.git", "dev"]:
+                return 0, ""
+            case ["rev-parse", "FETCH_HEAD^{commit}"]:
+                return 0, f"{PUSHED}\n"
             case ["rev-parse", "HEAD"]:
                 return 0, f"{UNPUSHED}\n"
             case ["bundle", "create", bundle, "HEAD"]:
@@ -308,7 +328,7 @@ class World:
             case ["stack", "list", "--tags", "cr-range", *_]:
                 return "\n".join(name for name in self.stacks if name.startswith("cr-slot"))
             case ["stack", "create", "--wait", "-t", _, *parameters, name]:
-                assert "floating_ip_id=fip-1" in parameters
+                assert {"floating_ip_id=fip-1", f"ref={PUSHED}"} <= set(parameters)
                 self.made = name
                 self.events.append(f"{name} made")
                 stood = self.floating
@@ -317,7 +337,9 @@ class World:
                 for trouble, flag in (("unfinished boot", "unbooted"), ("failed restore", "unrestorable")):
                     if trouble in self.troubles:
                         vm.write(flag)
-                return None if "failed create" in self.troubles else ""
+                return HeatSaid("2026-12-22 03:00:05Z e-1 [server]: CREATE_IN_PROGRESS  state changed\n"
+                                "2026-12-22 03:00:41Z e-2 [server]: CREATE_FAILED  ResourceInError: No valid host was found\n"
+                                ) if "failed create" in self.troubles else ""
             case ["stack", "delete", "--yes", "--wait", *names]:
                 for name in names:
                     self.events.append(f"{name} deleted")
@@ -431,7 +453,7 @@ def test_a_replace_carries_everything_to_a_new_vm_and_deletes_the_old_one_last(w
     ("stuck container", "is not running .*dependency failed"),
     ("address not held", "holds no floating IP at"),
     ("failed backup", "no backup, so nothing was deleted"),
-    ("failed create", "stack cr-platform-b was not made"),
+    ("failed create", "(?s)stack cr-platform-b was not made.*ResourceInError: No valid host was found$"),
     ("ssh refused", "Permission denied"),
     ("unfinished boot", "first boot did not finish"),
     ("failed restore", "ssh exited 1: toomanyrequests"),
@@ -660,6 +682,9 @@ def test_a_plain_up_recreates_a_standing_platform_only_for_range_settings_cloud_
 
 def test_a_refresh_moves_the_standing_vm_to_the_ref_and_keeps_every_setting_and_file_it_does_not_own(world):
     vm = world.stand()
+    document = yaml.safe_load((world.folder / "cloud.yaml").read_text())
+    document["platform"].update(public_url="https://range.example.org", jump_host="direct.example.org")
+    world.write("cloud.yaml", yaml.safe_dump(document))
     before = vm.files()
 
     world.cloud("up", "--refresh")
@@ -669,7 +694,8 @@ def test_a_refresh_moves_the_standing_vm_to_the_ref_and_keeps_every_setting_and_
     assert {name for name in before | after if before.get(name) != after.get(name)
             and not name.startswith(("started/", "brought-up"))} == changed
     assert sorted(after["opt/cr/.env"].splitlines()) == [
-        "CR_BOT_RUNS_MAX=5", f"CR_IMAGE_TAG={PUSHED}", "CR_LOG_LEVEL=info", "CR_PUBLIC_URL=", "CR_TRUSTED_PROXIES="]
+        "CR_BOT_RUNS_MAX=5", f"CR_IMAGE_TAG={PUSHED}", "CR_JUMP_HOST=direct.example.org", "CR_LOG_LEVEL=info",
+        "CR_PUBLIC_URL=https://range.example.org", "CR_TRUSTED_PROXIES="]
     assert after["opt/cr/openstack.env"] == (
         f"{OPENSTACK_ENV}CR_TURNSTILE_SITE_KEY=site-key\nCR_TURNSTILE_SECRET={TURNSTILE_SECRET}\n")
     assert after["root/.secrets/cloudflare.ini"] == f"dns_cloudflare_api_token = {DNS_TOKEN}\n"
@@ -708,6 +734,35 @@ def test_a_refresh_that_cannot_finish_changes_nothing_on_the_vm(world, trouble, 
     after = vm.files()
     after["opt/cr/.env"] = "".join(sorted(after["opt/cr/.env"].splitlines(True)))
     assert after == {**before, "opt/cr/.env": "".join(sorted(before["opt/cr/.env"].splitlines(True)))}
+
+
+DEPLOYS = [("up", "--refresh"), ("up", "--replace"), ("down",)]
+
+
+@pytest.mark.parametrize("deploy", DEPLOYS, ids=" ".join)
+@pytest.mark.parametrize("trouble, said", [("", "slot 1, w1, allocation 7$"), ("another password", "not known.*CR_ADMIN_PASSWORD")])
+def test_a_deploy_that_would_cut_a_learner_off_changes_nothing_and_names_the_range_until_told_to_go_on(
+        world, deploy, trouble, said):
+    vm = world.stand()
+    world.held, world.troubles = 7, {trouble}
+    before = vm.files()
+
+    with pytest.raises(SystemExit, match=f"(?s)held or may be, so nothing was changed.*{said}"):
+        world.cloud(*deploy)
+
+    assert vm.files() == before and world.stacks == {"cr-platform": WHOLE}
+    world.cloud(*deploy, "--interrupt")
+    assert vm.files() != before
+
+
+def test_a_replace_goes_on_when_the_platform_does_not_answer_since_that_is_when_it_is_needed(world, capsys):
+    world.stand()
+    world.held, world.troubles = 7, {"silent platform"}
+
+    world.cloud("up", "--replace")
+
+    assert world.stacks == {"cr-platform-b": WHOLE}
+    assert "does not say which ranges are held" in capsys.readouterr().out
 
 
 def test_no_secret_a_deploy_carries_is_printed_or_put_in_a_command_line(world, capsys):

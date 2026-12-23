@@ -36,7 +36,6 @@ def cyber_range(tmp_path, settings, monkeypatch):
         (probes / f"{case}.response.json").write_text(json.dumps({"status": 200, "body": "ok"}))
     monkeypatch.setattr("cr.config.SUBSTRATE", "testing.fakerange.connect")
     monkeypatch.setenv("CR_JUMP_DIR", str(tmp_path / "jump"))
-    monkeypatch.setenv("CR_JUMP_HOST", "jump.range.test")
     made = fakerange.DefenceRange()
     made.runner("sensor").rules = BASELINE
     fakerange.HELD["range"] = made

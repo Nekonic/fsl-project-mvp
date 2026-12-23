@@ -11,6 +11,7 @@ from cr import errors
 from domain.round_rules import Phase
 from training.models import Allocation, Round, Player
 from users import permissions as users
+from users import vpn
 from training.round.player_tokens import hashed, token_usable
 
 BEARER = b"bearer"
@@ -218,7 +219,8 @@ class Approved(permissions.BasePermission):
 
 def with_jump_host(request, shown: dict) -> dict:
     ssh = shown["ssh"]
-    if ssh is None or ssh.get("host"):
+    if ssh is None:
         return shown
-    return {**shown, "ssh": {**ssh, "host": urlsplit(f"//{request.get_host()}").hostname or ""}}
+    host = vpn.endpoint_host(urlsplit(f"//{request.get_host()}").hostname or "")
+    return {**shown, "ssh": {**ssh, "host": host}}
 

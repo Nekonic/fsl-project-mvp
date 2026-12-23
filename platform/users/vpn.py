@@ -4,6 +4,7 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 
@@ -34,7 +35,7 @@ def profiles() -> list[VpnProfile]:
 
 
 def endpoint_host(request_host: str) -> str:
-    return configured().vpn.host or request_host
+    return settings.JUMP_HOST if settings.JUMP_HOST and request_host == settings.PUBLIC_HOST else request_host
 
 
 def free_port(config) -> int:

@@ -165,7 +165,6 @@ class BoxConfig:
 class JumpConfig:
     directory: str = str(SOURCE / "platform/jump")
     port: int = 2222
-    host: str = ""
 
 
 @dataclass(frozen=True)
@@ -174,7 +173,6 @@ class VpnConfig:
     first_port: int = 51820
     last_port: int = 51919
     network: str = "10.99.0.0/16"
-    host: str = ""
 
 
 @dataclass(frozen=True)
@@ -324,9 +322,8 @@ def build(environ: Mapping[str, str] = os.environ, source: Path | str | None = N
                       default_origin=str((declared or {}).get("default_origin") or ""),
                       tool_image=environ.get("CR_TOOL_IMAGE") or attacker or BoxConfig.tool_image),
         jump=JumpConfig(directory=environ.get("CR_JUMP_DIR") or JumpConfig.directory,
-                        port=int(environ.get("CR_JUMP_PORT") or JumpConfig.port),
-                        host=environ.get("CR_JUMP_HOST", "")),
-        vpn=VpnConfig(directory=environ.get("CR_VPN_DIR") or VpnConfig.directory, host=environ.get("CR_JUMP_HOST", "")),
+                        port=int(environ.get("CR_JUMP_PORT") or JumpConfig.port)),
+        vpn=VpnConfig(directory=environ.get("CR_VPN_DIR") or VpnConfig.directory),
         kibana=KibanaConfig(url=environ.get("KIBANA_URL", ""), objects=str(root / "deploy/kibana/objects.ndjson")),
         slot_builds=SlotBuildConfig(directory=environ.get("CR_SLOT_BUILD_DIR") or SlotBuildConfig.directory),
     )
