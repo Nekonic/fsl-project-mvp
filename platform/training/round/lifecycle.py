@@ -268,7 +268,7 @@ def round_of(round_id: int) -> Round:
 
 def rounds_for(user, mine: bool = False, state: str = "") -> list[Round]:
     found = Round.objects.select_related("allocation").order_by("-id")
-    if mine or state == "joinable" or not user.is_staff:
+    if state == "joinable" or not user.is_staff:
         found = found.filter(Q(problem=None) | Q(problem__published=True))
     if mine or (state != "joinable" and not user.is_staff):
         found = found.filter(Q(players__user=user) | Q(allocation__opened_by=user)).distinct()
