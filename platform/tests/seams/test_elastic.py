@@ -59,8 +59,9 @@ def test_a_log_record_becomes_the_alerts_its_engine_raised_and_blocks_only_what_
     assert {(one["src_ip"], one["marker"], one["timestamp"]) for one in found} <= {(CLIENT, "m1", AT)}
 
 
-def test_an_answer_of_404_429_or_503_is_a_refusal_of_nginx_s_own_only_when_the_site_was_never_asked():
-    given = [("limit", 429, "", "edge_record"), ("limit-by-default", 503, "-", "edge_record"), ("return", 404, "", "edge_record"),
+def test_an_answer_of_429_or_503_the_site_never_gave_is_a_refusal_of_nginx_s_own_and_a_404_is_none():
+    given = [("limit", 429, "", "edge_record"), ("limit-by-default", 503, "-", "edge_record"),
+             ("site-404-past-an-add-header", 404, "", "edge_record"),
              ("site-503", 503, "503", "edge_record"), ("site-tried-twice", 503, "502, 503", "edge_record"),
              ("site-404", 404, "404", "edge_record"), ("site-dead", 502, "502", "edge_record"), ("waf-dead", 502, "", "edge_record"),
              ("passed", 200, "200", "edge_record"), ("by-a-deny", 403, "", "edge_record"), ("waf-log", 503, "", "nginx_access")]
@@ -68,7 +69,7 @@ def test_an_answer_of_404_429_or_503_is_a_refusal_of_nginx_s_own_only_when_the_s
     found = elastic.refused_by_nginx_alone([(name, edge(status, site, module=module)) for name, status, site, module in given])
 
     assert [(one["detection_id"], one["signature"]) for one in found] == [
-        ("limit", "429 GET / HTTP/1.1"), ("limit-by-default", "503 GET / HTTP/1.1"), ("return", "404 GET / HTTP/1.1")]
+        ("limit", "429 GET / HTTP/1.1"), ("limit-by-default", "503 GET / HTTP/1.1")]
     assert {(one["source"], one["src_ip"], one["marker"], one["timestamp"], one["blocked"]) for one in found} == {
         ("nginx", CLIENT, "m1", AT, True)}
 

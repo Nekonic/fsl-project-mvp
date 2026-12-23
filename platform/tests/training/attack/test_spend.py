@@ -180,7 +180,7 @@ def test_every_answer_tells_the_attacker_the_origin_worn_and_the_origins_left(pr
 def test_a_customer_keeps_sending_from_its_own_address_once_every_origin_is_spent(found, cloud):
     denied(found, "all")
 
-    fired = service.fire_benign(found, "board-normal-search-with-apostrophe", BR_CUSTOMERS[0])
+    fired = service.fire_benign(found, "board-normal-search-with-apostrophe", BR_CUSTOMERS[0], "Mozilla/5.0")
     sent = service.send_as_customer(found, US_CUSTOMERS[0], "GET", "/")
 
     assert (fired.status, sent.status) == (200, 200)
@@ -188,7 +188,7 @@ def test_a_customer_keeps_sending_from_its_own_address_once_every_origin_is_spen
     assert [f"--interface {ip}" in one.text and f"X-Request-ID: {marker}" in one.text for one, ip, marker in
             zip(left, (BR_CUSTOMERS[0], US_CUSTOMERS[0]), (fired.marker, sent.marker))] == [True, True]
     assert not cloud.box.matching(fired.marker) and not cloud.box.matching(sent.marker)
-    for send in (lambda: service.fire_benign(found, "board-normal-search-with-apostrophe", US),
+    for send in (lambda: service.fire_benign(found, "board-normal-search-with-apostrophe", US, "Mozilla/5.0"),
                  lambda: service.send_as_customer(found, RU, "GET", "/")):
         with pytest.raises(errors.Invalid):
             send()

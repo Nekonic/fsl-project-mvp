@@ -1,6 +1,10 @@
+import json
+
 from telemetry.models import Event
+from testing.fakerange import BR_CUSTOMERS, US_CUSTOMERS
 from tests import examples
 from tests.training.defence.conftest import HTTP, LOGIN_RULE
+from training.content import problems as content
 from training.defence import rules
 from training.models import RuleTest
 
@@ -24,6 +28,33 @@ def test_a_replayed_attack_survives_only_on_an_alert_that_names_what_it_expects(
         LOGIN: {"survived": True, "alerts": [{"engine": "ids", "rule": "1002", "signature": "SQL login bypass"}]},
         SEARCH: {"survived": False, "alerts": [waf_alert]}, SQLMAP: {"survived": True, "alerts": [waf_alert]},
         NORMAL: {"survived": False, "alerts": []}}
+
+
+def test_each_normal_request_is_replayed_from_the_address_of_a_customer_who_is_no_crawler(started, cyber_range):
+    people = [*BR_CUSTOMERS, US_CUSTOMERS[0]]
+    started.traffic = {"crawler_addresses": [US_CUSTOMERS[1]]}
+    started.save(update_fields=["traffic"])
+    cyber_range.gateway.edited(HTTP, "deny 203.0.113.9;\n", reloaded=True)
+
+    rules.record_terminal_reload(started)
+
+    assert cyber_range.gateway.asked_from == {
+        f"probe-{name}": people[at % len(people)] for at, name in enumerate(examples.benign_names("w1"))}
+
+
+def test_a_normal_request_is_replayed_from_the_browser_the_live_pass_sends_it_from_unless_it_names_its_own(
+        started, cyber_range, settings):
+    named, agents = "board-normal-search", content.customer_traffic()["agents"]
+    recorded = settings.CR_PROBES / "w1" / "v1" / f"{named}.request.json"
+    recorded.write_text(json.dumps({"method": "GET", "path": "/", "headers": {"user-agent": "Reader/1", "Accept": "text/html"}}))
+    cyber_range.gateway.edited(HTTP, "deny 203.0.113.9;\n", reloaded=True)
+
+    rules.record_terminal_reload(started)
+
+    sent = {probe["marker"]: probe["headers"] for probe in cyber_range.gateway.probes}
+    assert sent.pop(f"probe-{named}") == {"user-agent": "Reader/1", "Accept": "text/html"}
+    assert sent == {f"probe-{name}": {"User-Agent": agents[at % len(agents)]}
+                    for at, name in enumerate(examples.benign_names("w1")) if name != named}
 
 
 def test_a_terminal_version_is_replayed_on_a_scratch_with_the_normal_requests_as_recorded_and_no_player_is_told(

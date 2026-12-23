@@ -18,6 +18,7 @@ from cr.config import configured
 from domain import addresses as drawing
 from domain import verdicts
 from domain.round_rules import Phase
+from domain.traffic import browser_of
 from domain.types import ENGINE_IDS, ENGINE_WAF, ENGINES, DetectionRecord
 from sandbox import crs, customers, substrate, suricata
 from scoring import losses as referee
@@ -87,22 +88,30 @@ def mistakes_made(found: Round) -> list[dict]:
     return mistakes.summary(found)["made"]
 
 
-_customers_of: dict[tuple[int, str], tuple[str, ...]] = {}
+_customers_of: dict[tuple[int, str], tuple[dict, ...]] = {}
 
 
-def customer_addresses(found: Round, cfg: config.Config | None = None) -> tuple[str, ...]:
+def customer_origins(found: Round, cfg: config.Config | None = None) -> tuple[dict, ...]:
     drawn = (found.traffic or {}).get(drawing.HELD)
     key = (found.pk, json.dumps(drawn, sort_keys=True))
     held = _customers_of.get(key)
     if held is None:
         cfg = cfg or configured()
         described = substrate.range_of(found, cfg).describe()
-        origins = drawing.customers_held(customers.customer_origins(described, cfg.box), drawn)
-        held = tuple(address for origin in origins for address in origin["addresses"])
+        held = tuple(drawing.customers_held(customers.customer_origins(described, cfg.box), drawn))
         if drawn:
             _customers_of[key] = held
-    crawlers = set((found.traffic or {}).get("crawler_addresses") or ())
-    return tuple(address for address in held if address not in crawlers)
+    return held
+
+
+def crawlers_of(found: Round) -> frozenset[str]:
+    return frozenset((found.traffic or {}).get("crawler_addresses") or ())
+
+
+def customer_addresses(found: Round, cfg: config.Config | None = None) -> tuple[str, ...]:
+    crawlers = crawlers_of(found)
+    return tuple(address for origin in customer_origins(found, cfg) for address in origin["addresses"]
+                 if address not in crawlers)
 
 
 def manifest_marker(recorded: Mapping, case: str) -> str | None:
@@ -115,13 +124,16 @@ def manifest_marker(recorded: Mapping, case: str) -> str | None:
 def recordings(found: Round) -> list[ruletest.Recording]:
     listed = {case.name: case for case in content.snapshot_case_rows(found.snapshot)}
     folder, recorded = content.probes_of(found.snapshot)
+    agents = content.customer_traffic()["agents"]
+    people = drawing.people_of(customer_origins(found), crawlers_of(found))
     made = []
-    for name in (found.snapshot.get("round") or {}).get("benign_cases") or ():
+    for at, name in enumerate((found.snapshot.get("round") or {}).get("benign_cases") or ()):
         case = listed[name]
         marker = manifest_marker(recorded, name)
         made.append(ruletest.Recording(case=name, malicious=case.malicious, tool_case=case.tool_case,
                                        expect=case.expect, marker=marker or name, in_manifest=marker is not None,
-                                       folder=folder))
+                                       folder=folder, agent=browser_of(agents, at),
+                                       source=people[at % len(people)] if people else None))
     return made
 
 

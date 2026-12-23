@@ -58,13 +58,17 @@ LOOPBACK = "127.0.0.1"
 PROBE_TIMEOUT = 15
 SCRATCH_TIMEOUT = 600.0
 READY_POLLS = 50
-ANSWER_SHAPE = '"$remote_port|$status|$upstream_status$upstream_cache_status|$limit_req_status|$limit_conn_status"'
-ANSWERED = re.compile(r"^(\d+)\|(\d{3})\|([^|\n]*)\|([^|\n]*)\|([^|\n]*)$", re.M)
+LIMITS_RUN_DRY = ("limit_req_dry_run on;", "limit_conn_dry_run on;")
+OWN_DRY_RUN = re.compile(r"""\blimit_(?:req|conn)_dry_run\s+["']?(?:on|off)["']?\s*;""", re.IGNORECASE)
+CUSTOMER_HEADER = "X-Forwarded-For"
+ASKED_BY_THE_CUSTOMER = (f"set_real_ip_from {LOOPBACK};", f"real_ip_header {CUSTOMER_HEADER};")
+ANSWER_SHAPE = '"$realip_remote_port|$status|$upstream_status$upstream_cache_status"'
+ANSWERED = re.compile(r"^(\d+)\|(\d{3})\|([^|\n]*)$", re.M)
 HEARD_SHAPE = "%{local_port} %{http_code} %{exitcode}"
 HEARD = re.compile(r"^(\d+) (\d+) (\d{3}) (\d+)$", re.M)
 CURL_TIMED_OUT = 28
-SET_BY_THE_REPLAY = frozenset({"host", "x-request-id", "x-forwarded-proto", "connection", "content-length"})
-OVER_THE_LIMIT = "REJECTED"
+SET_BY_THE_REPLAY = frozenset({"host", "x-request-id", "x-forwarded-proto", CUSTOMER_HEADER.lower(), "connection",
+                               "content-length"})
 CLIENT_LEFT = 499
 
 
@@ -277,6 +281,7 @@ def stock(gateway, config: WafConfig = WafConfig()) -> dict[str, str]:
 ACCESS_RULE = re.compile(r"^(allow|deny)\s+(\S+)$")
 IP_MATCH = re.compile(r'^SecRule\s+REMOTE_ADDR\s+"(!?)@ipMatch\s+([^"]+)"\s+"([^"]*)"', re.IGNORECASE)
 DISRUPTIVE = re.compile(r"(?:^|,)\s*(deny|drop|block)\s*(?:,|$)", re.IGNORECASE)
+CHAINED = re.compile(r"(?:^|,)\s*chain\s*(?:,|$)", re.IGNORECASE)
 EVERYONE = "all"
 
 
@@ -351,13 +356,16 @@ def _rule_lines(text: str) -> list[str]:
     return [line.strip() for line in _continued(text) if line.strip() and not line.strip().startswith("#")]
 
 
-def denied_by_modsecurity(text: str, address) -> bool:
+def denied_by_modsecurity(text: str, address, in_a_location: bool) -> bool:
     for line in _rule_lines(text):
         matched = IP_MATCH.match(line)
         if not matched or not DISRUPTIVE.search(matched.group(3)):
             continue
+        negated = bool(matched.group(1))
+        if negated and (in_a_location or CHAINED.search(matched.group(3))):
+            continue
         listed = any(_covers(one.strip(), address) for one in matched.group(2).split(",") if one.strip())
-        if listed != bool(matched.group(1)):
+        if listed != negated:
             return True
     return False
 
@@ -387,9 +395,12 @@ def nginx_denied(files: Mapping[str, str], addresses: Sequence[str], config: Waf
 
 def denied_addresses(files: Mapping[str, str], addresses: Sequence[str], config: WafConfig = WafConfig()) -> list[str]:
     by_nginx = set(nginx_denied(files, addresses, config))
-    modsecurity = modsecurity_texts(files, config) if engine_refuses(files, config) else []
+    modsecurity = [*((text, False) for text in _crs_texts(files, config)),
+                   *((one.text, one.depth > 0) for one in inline_rules(files, config))
+                   ] if engine_refuses(files, config) else []
     return [given for given, address in _readable(addresses)
-            if given in by_nginx or any(denied_by_modsecurity(text, address) for text in modsecurity)]
+            if given in by_nginx or any(denied_by_modsecurity(text, address, in_a_location)
+                                        for text, in_a_location in modsecurity)]
 
 
 NGINX_TOKEN = re.compile(
@@ -742,7 +753,13 @@ def _moved(config: WafConfig, scratch: Scratch) -> dict[str, str]:
     return {scratch.tree: config.tree, scratch.sites: config.sites}
 
 
+def for_the_scratch(text: str, scratch: Scratch) -> str:
+    return OWN_DRY_RUN.sub("", PROXIED.sub(f"proxy_pass http://{LOOPBACK}:{scratch.upstream_port};", text))
+
+
 def _prepared(files: Mapping[str, str], gateway, config: WafConfig, scratch: Scratch) -> None:
+    added = "\\n\\1".join((f"log_format answers escape=json {ANSWER_SHAPE};",
+                            f"access_log {scratch.answers} answers;", *ASKED_BY_THE_CUSTOMER, *LIMITS_RUN_DRY))
     script = (
         f"set -e; rm -rf {scratch.prefix}; mkdir -p {scratch.prefix}/logs {scratch.prefix}/run; "
         f"cp -a {shlex.quote(config.tree)} {scratch.tree}; cp -a {shlex.quote(config.sites)} {scratch.sites}; "
@@ -750,8 +767,7 @@ def _prepared(files: Mapping[str, str], gateway, config: WafConfig, scratch: Scr
         f"{scratch.tree}/modsecurity.conf; "
         f"sed -e 's#@prefix@#{scratch.prefix}#g' -e 's#@port@#{scratch.port}#g' "
         f"-e 's#@upstream_port@#{scratch.upstream_port}#g' "
-        f"-e 's#^\\(\\s*\\)access_log off;#\\1log_format answers escape=json {ANSWER_SHAPE};"
-        f"\\n\\1access_log {scratch.answers} answers;#' "
+        f"-e 's#^\\(\\s*\\)access_log off;#\\1{added}#' "
         f"{shlex.quote(config.probe_template)} > {scratch.conf}; "
         f"find {scratch.sites} -type f -name '*.conf' -exec sed -i -E "
         f"'s#proxy_pass[[:space:]]+[^;]+;#proxy_pass http://{LOOPBACK}:{scratch.upstream_port};#g' {{}} +"
@@ -760,7 +776,7 @@ def _prepared(files: Mapping[str, str], gateway, config: WafConfig, scratch: Scr
     if ran.ok:
         for path, text in files.items():
             ran = gateway(["sh", "-c", WRITE_FILE, "sh", scratch_path(path, config, scratch)],
-                          stdin=PROXIED.sub(f"proxy_pass http://{LOOPBACK}:{scratch.upstream_port};", text))
+                          stdin=for_the_scratch(text, scratch))
             if not ran.ok:
                 break
     if not ran.ok:
@@ -806,6 +822,7 @@ def body_path(scratch: Scratch, at: int) -> str:
 def probe_config(scratch: Scratch, at: int, probe: dict) -> list[str]:
     headers = [f"Host: {probe.get('host') or 'localhost'}", f"X-Request-ID: {probe['marker']}",
                "X-Forwarded-Proto: https", "Connection: close"]
+    headers += [f"{CUSTOMER_HEADER}: {probe['source']}"] if probe.get("source") else []
     headers += [f"{name}: {value}" for name, value in (probe.get("headers") or {}).items()
                 if name.lower() not in SET_BY_THE_REPLAY]
     lines = ['output = "/dev/null"', f'write-out = "{at} {HEARD_SHAPE}\\n"', f"max-time = {PROBE_TIMEOUT}",
@@ -831,9 +848,7 @@ def replay_script(scratch: Scratch, probes: Sequence[dict]) -> str:
     ]) + "\n"
 
 
-def refused_by_waf(status: int, site: str, *limits: str) -> bool:
-    if OVER_THE_LIMIT in limits:
-        return False
+def refused_by_waf(status: int, site: str) -> bool:
     site_gave = re.findall(r"\d{3}", site)
     return not site or (bool(site_gave) and status >= 400 and str(status) not in site_gave)
 
@@ -841,9 +856,9 @@ def refused_by_waf(status: int, site: str, *limits: str) -> bool:
 def _answer(line: Sequence[str] | None, code: int, timed_out: bool) -> dict:
     if line is None:
         return {"status": code, "refused": code >= 400}
-    status, (site, *limits) = int(line[0]), line[1:]
+    status, site = int(line[0]), line[1]
     left = status == CLIENT_LEFT and timed_out
-    return {"status": status, "refused": not left and refused_by_waf(status, site, *limits)}
+    return {"status": status, "refused": not left and refused_by_waf(status, site)}
 
 
 def replayed_answers(heard: str, logged: str, probes: Sequence[dict]) -> dict[str, dict]:

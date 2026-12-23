@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from urllib.parse import unquote_to_bytes
 
 DEFAULT_RATE = 1.0
@@ -48,6 +48,16 @@ def checked_bot(bot: Mapping) -> None:
     for counted in ("per_round", "every_s"):
         if counted in bot and not (isinstance(bot[counted], int) and bot[counted] > 0):
             raise TrafficRefused(f"bot {bot['id']!r} needs a positive whole {counted}")
+
+
+def browser_of(agents: Sequence[str], position: int) -> str:
+    return agents[position % len(agents)]
+
+
+def sent_from_a_browser(headers: Mapping[str, str], agent: str) -> dict[str, str]:
+    if any(name.lower() == "user-agent" for name in headers):
+        return dict(headers)
+    return {**headers, "User-Agent": agent}
 
 
 def allocated(weights: Mapping[str, float], total: int) -> list[str]:

@@ -814,13 +814,15 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   버전을 기록하면(`rules.record_waf_reload`) 바로 deny 검사를 함(`rules.deny_checked`: 그 버전의 nginx `deny`나,
   엔진이 켜져 있을 때 ModSecurity `@ipMatch`가 고객 주소를 덮는지, `crs.denied_addresses`. 고객 주소는
   `sandbox/customers.py`, 크롤러 주소 `Round.traffic["crawler_addresses"]`는 뺌). nginx 방어 파일의
-  `modsecurity_rules`에 넣은 룰도 같이 읽고(`crs.inline_rules`), 엔진 모드는 nginx가 정하는 대로 읽음
+  `modsecurity_rules`에 넣은 룰도 같이 읽음(`crs.inline_rules`). `location` 안에 적은 `!@ipMatch`와 `chain`으로 다른
+  조건을 붙인 `!@ipMatch`는 관리자 페이지 같은 한 곳만 막으므로 nginx의 `location` 안 `deny all`처럼 세지 않음. 고객 주소를
+  적은 `@ipMatch`는 `location` 안에 있어도 셈. 이런 버전도 아래 replay가 정상 요청을 막은 것을 보면 실수임. 엔진 모드는 nginx가 정하는 대로 읽음
   (`crs.named_rule_engine`): `server.conf`의 server 단계에서 처음 나온 `SecRuleEngine`, 그것이 없으면 CRS 파일의 마지막
   `SecRuleEngine`. `http.conf`에 적은 `SecRuleEngine`은 nginx가 쓰지 않음. 정상 요청 replay(아래 룰 테스트)가
   끝나면 버전마다 WAF가 정상 요청을 막았는지 봄(`rules.replay_checked`). 방어 파일의 지시어만 보고 검사할 버전을
   고르지 않음: `proxy_pass`가 없는 `location`은 막는 지시어가 없어도 고객에게 404를 줌. 상태 코드와 상관없이
   사이트에 넘기지 않고 WAF가 스스로 답한 요청이 막은 요청임.
-  `limit_req`와 `limit_conn`이 막은 요청은 세지 않음. 버전마다 한 행(`Mistake`, `at`은 그 버전의 `took_effect`, `kind`는
+  `limit_req`와 `limit_conn`은 replay에서 막지 않으므로(아래 룰 테스트) 실수가 되지 않음. 버전마다 한 행(`Mistake`, `at`은 그 버전의 `took_effect`, `kind`는
   `customer_denied`나 `replay_refused`. 둘 다 걸리면 한 행에 `addresses`와 `cases`를 같이 담고 결과 화면은 같은 번호로
   두 줄을 보임), 세 행까지. 라운드 시작 버전, 플랫폼이 쓴 파일, 파일이 그대로인 reload, IDS 변경, AI 방어자는 세지
   않음. 라운드 스냅샷에 정상 요청(`round.benign_cases`)이 없으면 실수도 세지 않음(`mistakes.counted_for`가 false).
@@ -879,13 +881,26 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   - WAF: cr-waf에 따로 띄운 nginx 마스터(자기 prefix, `127.0.0.1`의 임시 포트, 자기 audit log)가 loopback의
     `probe-upstream.py`를 upstream으로 씀. stub이 응답할 때까지 기다린 뒤, probes의 요청 전부를 순서대로
     `curl` 하나(`--config`, 요청마다 `next`)로 SSH 한 번에 보내고 임시 audit log와 답 기록을 읽은 뒤 내림. 답 기록은 임시
-    nginx가 요청마다 남기는 클라이언트 포트(`$remote_port`), 상태, 사이트의 상태(`$upstream_status`), `$limit_req_status`,
-    `$limit_conn_status`임(`crs.ANSWER_SHAPE`). 요청마다 `Connection: close`로 새 연결을 쓰므로 `curl`이 찍는 자기 포트로
+    nginx가 요청마다 남기는 클라이언트 포트(`$realip_remote_port`), 상태, 사이트의 상태(`$upstream_status`)임(`crs.ANSWER_SHAPE`).
+    `curl`은 `127.0.0.1`에서 보내지만 임시 nginx와 ModSecurity는 고객 주소에서 온 요청으로 읽음: 요청마다
+    `X-Forwarded-For`에 고객 주소를 적고, 임시 nginx는 실제 WAF가 edge의 `X-Forwarded-For`를 믿는 것처럼
+    `127.0.0.1`이 보낸 `X-Forwarded-For`를 클라이언트 주소로 씀(`crs.ASKED_BY_THE_CUSTOMER`). 그 주소는 라운드 중 정상 요청
+    (`customers.fire_pass`)이 같은 케이스를 보내는 주소임. 크롤러 주소와 `declaration.yaml`에서
+    `operator`가 있는 출발지(Google, Censys 등)의 주소는 뺌(`domain.addresses.people_of`).
+    고객 주소를 적지 않으면 `127.0.0.1`을 허용 목록에 넣은 방어 파일(`allow 127.0.0.1; deny all;`, `!@ipMatch 127.0.0.1,...`)이
+    고객을 막아도 replay가 찾지 못함. 워게임 점검의 알림 검사는 라운드가 없어 고객 주소를 적지 않음.
+    임시 nginx는 방어 파일의 `limit_req`와 `limit_conn`을 dry run으로 돌림(`crs.LIMITS_RUN_DRY`, 방어 파일이 적은
+    `limit_req_dry_run`, `limit_conn_dry_run`은 삭제함): 정상 요청을 간격 없이 잇달아 보내므로 그대로 두면 `$server_name`처럼
+    고객 전체가 같이 쓰는 키의 제한이 앞의 몇 건 뒤로는 모두 503으로 답해, 그 뒤 단계(`auth_basic`, `proxy_pass` 없는
+    `location`)에서 막는 버전을 찾지 못함. 요청마다 `Connection: close`로 새 연결을 쓰므로 `curl`이 찍는 자기 포트로
     그 요청의 기록을 찾음(`crs.HEARD_SHAPE`). 방어 파일이 `set`이나 `map`으로 `$http_x_request_id`를 바꿀 수 있어
-    마커로는 찾지 않음. 기록에 쓰는 변수를 다시 정의하는 파일은 nginx가 거부하고, `access_log`는 플랫폼이 거부함.
+    마커로는 찾지 않음. `User-Agent`를 적지 않은 정상 요청에는 고객의 브라우저 이름을 붙임(`customers.yaml`의 `agents`를
+    정상 요청 순서대로 돌아가며 하나씩, `domain.traffic.browser_of`). 라운드 중 60초마다 보내는 정상 요청
+    (`customers.fire_pass`)도 같은 이름으로 보냄. 붙이지 않으면 `curl`의 이름으로 나가, `curl`을 막는 방어 파일이 고객을
+    막은 것으로 셈. 기록에 쓰는 변수를 다시 정의하는 파일은 nginx가 거부하고, `access_log`는 플랫폼이 거부함.
     기록이 없는 요청은 `curl`이 받은 상태가 400 이상이면 WAF가 막은 것으로 봄. 사이트에 묻지 않은 답(`return 404`,
     답 없이 끊는 `return 444`, redirect도 포함)과 사이트가 준 상태를 400 이상으로 바꾼 답이 WAF가 막은 것임
-    (`crs.refused_by_waf`). `limit_req`와 `limit_conn`이 막은 답, 사이트 자체의 400 이상, 응답 없는 사이트 대신 nginx가 준
+    (`crs.refused_by_waf`). 사이트 자체의 400 이상, 응답 없는 사이트 대신 nginx가 준
     502는 막음이 아님. 499는 `curl`이 제한 시간(`crs.PROBE_TIMEOUT`)을 넘겨 스스로 끊은 요청이면 막음이 아니고, WAF가
     `return 499`나 `status:499`로 답한 것이면 막음임.
   - 결과는 `domain.verdicts`가 마커로 알림을 묶어 케이스마다 `alerted`, `refused`(IDS는 `null`), `corroborated`
@@ -954,13 +969,13 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - 알림은 점수에 쓰지 않음. 공격 요청의 `expect`는 워게임 버전의 점검이 읽음: 공격 요청이 받은 알림 가운데 signature가 정상
   요청에는 뜨지 않았고 `expect`의 글을 담은 알림이 있어야 통과함(`domain.scoring.corroborate.corroborated`). edge
   기록에서 WAF가 스스로 403으로 답한 줄(`deny`; ModSecurity가 막은 요청은 그 감사 기록이 알림임), 사이트에 묻지
-  않고 429나 503으로 답한 줄(`limit_req`, `metrics.limited_line`), 404로 답한 줄(`return 404`)은 알림으로 세지 않고,
+  않고 429나 503으로 답한 줄(`limit_req`, `metrics.limited_line`)은 알림으로 세지 않고,
   알림 목록에는 남음(WAF 접근 로그의 그 줄은 Kibana에 남음). nginx가 요청을 읽지 못해 스스로 답한 400(WAF나 edge)은 알림임(2026-11-16).
   ModSecurity 알림의 요청이 막혔는지는 edge 기록으로 정함. 사이트가 스스로 400이나 403으로 답한 요청의 알림은 감사 기록의
   상태 코드와 엔진 모드와 상관없이 막지 않은 알림임. 다만 같은 요청에 edge가 막은 기록도 있으면 감사 기록대로 둠. 같은 요청은
   마커가 같은 요청이고, 마커가 없으면 2초 안에 같은 주소에서 같은 경로로 간 요청임(`alerts.stored_all`, 2026-12-21).
   감사 기록이 400이나 403인 요청만 ModSecurity가 막은 요청으로 읽으므로, 그 요청의 두 번째 기록으로 보고 빼는 edge 줄도
-  그 두 상태뿐임. 404, 429, 503 줄은 언제나 따로 셈(`domain.types.MODSECURITY_STATUSES`, `metrics.refusals_among`).
+  그 두 상태뿐임. 429, 503 줄은 언제나 따로 셈(`domain.types.MODSECURITY_STATUSES`, `metrics.refusals_among`).
 - 목표에는 난이도가 없고 합도 없음(2026-12-08). 목록은 워게임 문서의 `objectives`에 적힌 순서임.
 - 2026-12-23 전에 저장된 라운드 기록의 점수에는 탐지와 대응 값(`detected`, `detected_by`, `window_actions`, `responded` 등)과
   출발지별 알림 수(`alerts`, `case_alerts`, `all_alerts`)가 남아 있음. DB에는 그대로 두고, `record_read`는
@@ -1020,12 +1035,10 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `attack.spend_by_deny` → `origins.spent_by_deny`를 불러, 아직 소진되지 않은 출발지 가운데 그 버전의 nginx `deny`가
   덮는 것(`crs.nginx_denied`, location 안의 `deny all`은 빼고)을 그 버전의 `took_effect`로 `spent_by: deny` 소진함.
   라운드 시작과 끝 사이의 버전만 셈. 한 번 소진된 출발지는 처음 소진 시각을 지킴. nginx 오류 로그는 Kibana에만 감.
-- ModSecurity-nginx는 rewrite와 preaccess 단계에서 요청을 막고, nginx `deny`는 그 뒤 access 단계에서 실행됨.
-  그래서 CRS가 먼저 막은 요청은 `deny`에 닿지 않아 `access forbidden by rule` 줄이 남지 않았음.
-  `sites.conf`의 각 server는 `error_page 403 = @refused;`로 CRS의 403을 `location @refused`
-  (`try_files /cr-refused =403;`)로 넘기고, 이 내부 이동에서 server 단계의 `deny`, `limit_req`가 다시 돌아
-  deny된 출발지면 그 줄을 남김. 응답은 그대로 403이고 감사 로그(알림)도 한 번만 남음. location 안에만 쓴
-  `deny`는 `@refused`가 물려받지 않음.
+- ModSecurity-nginx는 phase:1 룰을 rewrite 단계에서, phase:2 룰을 preaccess 단계에서 `limit_req`보다 먼저 실행함. nginx
+  `deny`는 그 뒤 access 단계에서 실행됨. 그래서 CRS가 먼저 막은 요청은 `limit_req`와 `deny`에 닿지 않고, 오류 로그에
+  `access forbidden by rule` 줄도 남지 않음. `sites.conf`는 403을 `error_page`로 다른 `location`에 넘기지 않음. 넘기면 phase:1에서
+  막힌 요청이 `limit_req`를 지나게 되어, 한도를 넘은 주소의 요청 하나가 룰로 차단과 limit_req로 막힘에 한 번씩 집계됨.
 - `limit_req` 하한은 `domain.traffic.limit_floor`임. `platform/training/traffic/customers.yaml`의 `users`,
   `origins` 가중치, `rate`(없으면 초당 1건)로 가장 바쁜 고객 출발지의 분당 요청 수를 구하고 두 배를 함. `training.content.problems.snapshot`이 라운드 설정에
   `limit_floor_rpm`으로 넣음. `RuleSet.took_effect`는 기록된 reload 시각과 저장 시각 중 이른 쪽이고, reload 시각이 없으면 저장 시각임.
@@ -1174,8 +1187,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `telemetry/elastic.py`도 Suricata와 ModSecurity 기록의 `X-Request-ID`를 같은 모양일 때만 마커로 읽음. 128자를 넘는 값은
   경보의 `marker` 칸(128자)에 들어가지 않아 그 할당의 경보 저장이 그 뒤로 모두 실패했기 때문임.
   같은 파일이 오류 로그 `error_log /var/log/nginx/error.log warn;`을 정함. 오류 로그는 Kibana에만 가고 플랫폼은 읽지 않음.
-  server 블록은 `listen 80 default_server` 하나뿐임(range 하나에 워게임 하나). 403을 `location @refused`로 넘겨,
-  CRS가 막은 요청도 방어 파일 `server.conf`의 `deny`를 거치게 함(위 "출발지 IP 소진"). `server_name`과 upstream은
+  server 블록은 `listen 80 default_server` 하나뿐임(range 하나에 워게임 하나). CRS가 막은 요청에는 nginx의 403 페이지로
+  바로 답함(위 "출발지 IP 소진"). `server_name`과 upstream은
   `slot-boot`가 `/etc/slot.env`의 `SITE`, `SITE_UPSTREAM`으로 `/etc/nginx/slot/server_name.conf`,
   `upstream.conf`에 씀. 이미지에는 자리만 있음(`server_name _`, `127.0.0.1:9`). 그래서 `Host`가 무엇이든 그 stack의
   사이트로 감. corp의 WordPress는 `WORDPRESS_CONFIG_EXTRA`로 `WP_HOME`을 요청의 `Host`에 맞춰, 주소로 들어온 학습자를
@@ -1264,8 +1277,10 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   넘기고 filebeat가 `event.module: edge_record`로 `logs-edge-<slot>`에 넣음. `refused`는 400이나 403이면서 `site_status`가 그
   상태가 아닌 것(WAF나 edge가 스스로 답한 것, 응답 단계의 ModSecurity 차단 포함)임. 이 값이 참인 줄은 알림을
   읽을 때 `nginx` 알림이 되고(`elastic._normalize_access`), 방어 API `traffic`(`edge_log.traffic`)이 출발지마다
-  그 수를 셈. 404, 429, 503이면서 `site_status`가 빈 줄(WAF의 `return 404`와 `limit_req`)은 `refused`가 아니지만, 알림을
-  읽을 때 `nginx` 알림이 되어 결과의 출발지별 표에 들어감(`elastic.refused_by_nginx_alone`).
+  그 수를 셈. 429나 503이면서 `site_status`가 빈 줄(`limit_req`)은 `refused`가 아니지만, 알림을
+  읽을 때 `nginx` 알림이 되어 결과의 출발지별 표에 들어감(`elastic.refused_by_nginx_alone`). 404는 막은 요청으로 세지 않음:
+  방어 파일이 자기 `add_header`를 적은 `location`에는 `X-Upstream-Status`가 붙지 않아, 사이트가 준 404와 WAF의
+  `return 404`를 edge 기록으로 가를 수 없음.
   443의 요청마다 `request-done` 알림 줄을 syslog로 보냄. `slot-boot`가 `/etc/nginx/edge-customers.conf`에 적는 고객 주소의
   요청은 보내지 않음. 인증서와 키는 `/etc/nginx/edge-tls`(root 0700, 키 0600)에 있고, 부팅 때는 7일짜리 자체 서명 임시 인증서를 씀.
   `edge-certificate`가 표준 입력으로 체인과 키를 받아 키가 맞는지, `nginx -t`가 통과하는지 확인한 뒤 바꾸고

@@ -17,6 +17,7 @@ from typing import Any
 from cr import errors
 from cr.config import SensorConfig, WafConfig
 from domain import verdicts
+from domain.traffic import sent_from_a_browser
 from domain.types import ENGINE_IDS, ENGINE_WAF, DetectionRecord
 from sandbox import crs, suricata
 from sandbox.runner import Runner
@@ -56,6 +57,8 @@ class Recording:
     in_manifest: bool
     folder: Path
     live: bool = False
+    agent: str | None = None
+    source: str | None = None
 
     @property
     def pcap(self) -> Path:
@@ -192,9 +195,11 @@ def ids_alerts(text: str, sensor: Sensor, recordings: Sequence[Recording], test_
 def probe_request(recording: Recording) -> dict:
     asked = json.loads(recording.request.read_text(encoding="utf-8"))
     request = {key: asked[key] for key in ("method", "host", "path", "headers", "body") if key in asked}
+    if recording.agent:
+        request["headers"] = sent_from_a_browser(request.get("headers") or {}, recording.agent)
     answered = (json.loads(recording.response.read_text(encoding="utf-8"))
                 if recording.response.is_file() else None)
-    return {"marker": recording.marker, **request, "response": answered}
+    return {"marker": recording.marker, "source": recording.source, **request, "response": answered}
 
 
 def waf_replayed(files: Mapping[str, str], wired: Wired, recordings: Sequence[Recording],

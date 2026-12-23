@@ -242,6 +242,7 @@ def test_a_zone_not_keyed_by_the_client_s_address_is_shared_by_every_customer():
 
 DETECT, REFUSE = {SETUP: "SecRuleEngine DetectionOnly\n"}, {SETUP: "SecRuleEngine On\n"}
 MATCHED = 'SecRule REMOTE_ADDR "@ipMatch 198.51.100.7,73.0.0.12" "id:1001,phase:1,deny"\n'
+ADMIN_PAGE = '    SecRule REQUEST_URI "@beginsWith /admin/" "t:none"\n'
 ENGINE_BY_RULE = 'SecAction "id:1000,phase:1,pass,ctl:ruleEngine=On"\n'
 
 
@@ -259,6 +260,8 @@ ENGINE_BY_RULE = 'SecAction "id:1000,phase:1,pass,ctl:ruleEngine=On"\n'
     ({**REFUSE, EXCLUSIONS: f"# {MATCHED}"}, [], []),
     ({**REFUSE, EXCLUSIONS: "# was here \\\n" + MATCHED.replace('" "', '" \\\n    "')}, [], ["73.0.0.12"]),
     ({**REFUSE, EXCLUSIONS: MATCHED.replace("@", "!@")}, [], ["73.0.0.11"]),
+    ({**REFUSE, EXCLUSIONS: MATCHED.replace("@", "!@").replace("deny", "deny,chain") + ADMIN_PAGE}, [], []),
+    ({**REFUSE, EXCLUSIONS: MATCHED.replace("deny", "chain,deny") + ADMIN_PAGE}, [], ["73.0.0.12"]),
     ({EXCLUSIONS: MATCHED}, [], ["73.0.0.12"]),
     ({SETUP: "SecRuleEngine Off\n", EXCLUSIONS: MATCHED}, [], []),
     ({SETUP: "SecRuleEngine DetectionOnly\nSecRuleEngine On\n", EXCLUSIONS: MATCHED}, [], ["73.0.0.12"]),
@@ -283,8 +286,12 @@ def inline(rules):
     ({**REFUSE, SERVER: inline(DETECT[SETUP]), EXCLUSIONS: MATCHED}, "DetectionOnly", []),
     ({**DETECT, SERVER: f"location /x/ {{\n{inline(REFUSE[SETUP] + MATCHED)}}}\n"}, "DetectionOnly", ["73.0.0.12"]),
     ({**REFUSE, SERVER: f"location /x/ {{\n{inline('SecRuleEngine Off')}}}\n", EXCLUSIONS: MATCHED}, "On", ["73.0.0.12"]),
+    ({**REFUSE, SERVER: f"location /admin/ {{\n{inline(MATCHED)}}}\n"}, "On", ["73.0.0.12"]),
+    ({**REFUSE, SERVER: f"location /admin/ {{\n{inline(MATCHED.replace('@', '!@'))}}}\n"}, "On", []),
+    ({**REFUSE, SERVER: inline(MATCHED.replace("@", "!@"))}, "On", ["73.0.0.11"]),
 ], ids=["the server's own", "the first the server names", "the http level's is ignored", "a rule at the http level",
-        "the server's turns it off", "one location's own", "one location turned off"])
+        "the server's turns it off", "one location's own", "one location turned off", "a customer named in one location",
+        "one location kept for some addresses", "the site kept for some addresses"])
 def test_rules_inside_an_nginx_file_are_read_with_the_engine_mode_nginx_gives_them(files, mode, denied):
     files = {**EMPTY, **files}
 
