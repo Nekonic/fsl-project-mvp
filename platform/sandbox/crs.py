@@ -517,14 +517,6 @@ def limits_in(files: Mapping[str, str], config: WafConfig = WafConfig()) -> list
     return found
 
 
-REFUSES_NOTHING = frozenset({"allow", NGINX_INLINE_RULES})
-
-
-def can_refuse(files: Mapping[str, str], config: WafConfig = WafConfig()) -> bool:
-    return engine_refuses(files, config) or any(
-        words[0] not in REFUSES_NOTHING for text in nginx_texts(files, config) for words in _nginx_statements(text))
-
-
 def limits_below(files: Mapping[str, str], floor_rpm: int, floor_burst: int,
                  config: WafConfig = WafConfig()) -> list[Limit]:
     return [limit for limit in limits_in(files, config)

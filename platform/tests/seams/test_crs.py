@@ -259,24 +259,16 @@ ENGINE_BY_RULE = 'SecAction "id:1000,phase:1,pass,ctl:ruleEngine=On"\n'
     ({**REFUSE, EXCLUSIONS: f"# {MATCHED}"}, [], []),
     ({**REFUSE, EXCLUSIONS: "# was here \\\n" + MATCHED.replace('" "', '" \\\n    "')}, [], ["73.0.0.12"]),
     ({**REFUSE, EXCLUSIONS: MATCHED.replace("@", "!@")}, [], ["73.0.0.11"]),
+    ({EXCLUSIONS: MATCHED}, [], ["73.0.0.12"]),
+    ({SETUP: "SecRuleEngine Off\n", EXCLUSIONS: MATCHED}, [], []),
+    ({SETUP: "SecRuleEngine DetectionOnly\nSecRuleEngine On\n", EXCLUSIONS: MATCHED}, [], ["73.0.0.12"]),
+    ({**REFUSE, EXCLUSIONS: MATCHED, AFTER: DETECT[SETUP]}, [], []),
 ])
 def test_an_address_counts_as_denied_only_where_a_deny_names_it_for_the_whole_site_and_refuses(files, by_nginx, by_either):
     customers = ["73.0.0.11", "73.0.0.12"]
 
     assert crs.nginx_denied(files, customers, WAF) == by_nginx, "only nginx spends an origin (user-orders #174)"
     assert crs.denied_addresses(files, customers, WAF) == by_either
-
-
-@pytest.mark.parametrize("files, refuses", [
-    (DETECT, False), ({SETUP: "SecRuleEngine Off\n"}, False), ({}, True),
-    ({SETUP: "SecRuleEngine DetectionOnly\nSecRuleEngine On\n"}, True), ({**REFUSE, AFTER: DETECT[SETUP]}, False),
-    ({**DETECT, EXCLUSIONS: ENGINE_BY_RULE}, True), ({**DETECT, HTTP: "deny 5.188.10.10;\n"}, True),
-    ({**DETECT, SERVER: "location /x/ { return 403; }\n"}, True), ({**DETECT, SERVER: "limit_req zone=perip;\n"}, True),
-    ({**DETECT, SERVER: "limit_conn perip 4;\n"}, True), ({**DETECT, SERVER: "rewrite ^/search/ / redirect;\n"}, True),
-    ({**DETECT, SERVER: "# deny all;\nallow all;\n"}, False),
-])
-def test_a_version_can_refuse_a_request_when_its_engine_is_on_or_an_nginx_file_does_more_than_allow(files, refuses):
-    assert crs.can_refuse({**EMPTY, **files}, WAF) is refuses
 
 
 def inline(rules):
@@ -298,7 +290,6 @@ def test_rules_inside_an_nginx_file_are_read_with_the_engine_mode_nginx_gives_th
 
     assert crs.rule_engine(files, WAF) == mode
     assert crs.denied_addresses(files, ["73.0.0.11", "73.0.0.12"], WAF) == denied
-    assert crs.can_refuse(files, WAF) is bool(denied)
 
 
 def test_detection_only_is_added_after_the_learner_s_own_crs_setup_once():

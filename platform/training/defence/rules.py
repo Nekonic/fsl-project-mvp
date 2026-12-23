@@ -406,8 +406,6 @@ def refused_requests(result: Mapping) -> list[dict]:
 def replay_checked(found: Round, version: RuleSet) -> Mistake | None:
     if version.tested is None or not mistakes.counts(found, version, defence_player(found)):
         return None
-    if not crs.can_refuse(version.files, configured().waf):
-        return None
     refused = refused_requests(version.tested.result)
     return failed_by(found, version, cases=refused) if refused else None
 

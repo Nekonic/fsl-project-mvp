@@ -302,7 +302,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                             터미널 reload 스냅샷 읽기, 로그를 끄는 룰(config: logging) 찾기,
                             통과한 테스트 목록 쓰기, 비우기
                crs.py       경계: WAF 파일 5개 읽기, 검사, 쓰기, nginx -t, reload, 되돌리기, limit_req의 rate와 키 읽기,
-                            deny가 덮는 주소(nginx_denied, denied_addresses), 막을 수 있는 파일인지(can_refuse),
+                            deny가 덮는 주소(nginx_denied, denied_addresses),
                             터미널 reload 스냅샷 읽기, limit_req 하한 답을 파이프에 쓰기, 임시 인스턴스로 검사와 테스트,
                             통과한 테스트 목록 쓰기, 비우기
                kibana.py    경계: Kibana API, space, 거부 규칙, 초기 설정, 로그 인덱스 패턴
@@ -371,7 +371,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
     defence/   rules.py       IDS 룰과 WAF 파일: 읽기, 검사, 테스트, posture 적용, WAF 쓰기, reload, 버전,
                               두 터미널의 reload 기록, 실수 검사(deny_checked, replay_checked), 직전 버전 되돌리기
                ruletest.py    검사 → probe 묶음 → 오프라인 실행 → 판정표
-               mistakes.py    사람 방어자의 실수(deny가 고객 주소를 덮음, 막을 수 있는 버전의 replay가 정상 요청을 막음)
+               mistakes.py    사람 방어자의 실수(deny가 고객 주소를 덮음, 버전의 replay에서 WAF가 정상 요청을 막음)
                               기록과 남은 기회
                terminal.py    방어 쪽 점프 권한 2개(WAF, IDS)    kibana_gate.py  views_kibana.py  Kibana 게이트
     management/commands/  prune  remove_scratch_wargame(연습으로 만든 워게임을 통째로 지우고 번호를 돌려줌)
@@ -527,7 +527,7 @@ sequenceDiagram
     R->>R: 타이머: 제한 시간(ends_at), 정상 요청 pass(시작 때 바로, 그 뒤 60초마다, pass마다 고객 기록 읽기와 종료 조건)
     R->>D: 방어 알림과 방어 상태 요청이 알림을 수집함
     R->>S: 공격 요청과 케이스, edge의 request-done 알림, kali의 run-exited 알림 뒤 `check` 변경 관찰과 종료 조건, loot 제출 뒤 종료 조건
-    R->>D: WAF의 waf-reload 알림: 버전 기록, deny 검사, deny가 덮는 출발지 소진, 종료 조건, replay(막을 수 있는 버전이면 실수 검사, 실수면 직전 버전으로 되돌림)
+    R->>D: WAF의 waf-reload 알림: 버전 기록, deny 검사, deny가 덮는 출발지 소진, 종료 조건, replay와 실수 검사(실수면 직전 버전으로 되돌림)
     R->>A: 공격 상태 요청과 공격 자리의 이벤트 읽기가 명령 기록과 임무 단계를 읽음, 도구 출력 요청이 끝난 실행을 닫음
   end
   R->>R: close_round: 공격자 끊기(edge의 origin 비움, 도구 실행 중지), ended로 바꿈
@@ -803,10 +803,10 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `sandbox/customers.py`, 크롤러 주소 `Round.traffic["crawler_addresses"]`는 뺌). nginx 방어 파일의
   `modsecurity_rules`에 넣은 룰도 같이 읽고(`crs.inline_rules`), 엔진 모드는 nginx가 정하는 대로 읽음
   (`crs.named_rule_engine`): `server.conf`의 server 단계에서 처음 나온 `SecRuleEngine`, 그것이 없으면 CRS 파일의 마지막
-  `SecRuleEngine`. `http.conf`에 적은 `SecRuleEngine`은 nginx가 쓰지 않음. 막을 수 있는 버전(`crs.can_refuse`:
-  엔진 모드가 On이거나 적힌 곳이 없음, location 하나만 On, `ctl:ruleEngine=On`, nginx 방어 파일에
-  `allow`와 `modsecurity_rules` 말고 다른 지시어가 있음)은 정상 요청 replay(아래 룰 테스트)가 끝날 때 WAF가 정상 요청을
-  막았는지 봄(`rules.replay_checked`). 상태 코드와 상관없이 사이트에 넘기지 않고 WAF가 스스로 답한 요청이 막은 요청임.
+  `SecRuleEngine`. `http.conf`에 적은 `SecRuleEngine`은 nginx가 쓰지 않음. 정상 요청 replay(아래 룰 테스트)가
+  끝나면 버전마다 WAF가 정상 요청을 막았는지 봄(`rules.replay_checked`). 방어 파일의 지시어만 보고 검사할 버전을
+  고르지 않음: `proxy_pass`가 없는 `location`은 막는 지시어가 없어도 고객에게 404를 줌. 상태 코드와 상관없이
+  사이트에 넘기지 않고 WAF가 스스로 답한 요청이 막은 요청임.
   `limit_req`와 `limit_conn`이 막은 요청은 세지 않음. 버전마다 한 행(`Mistake`, `at`은 그 버전의 `took_effect`, `kind`는
   `customer_denied`나 `replay_refused`. 둘 다 걸리면 한 행에 `addresses`와 `cases`를 같이 담고 결과 화면은 같은 번호로
   두 줄을 보임), 세 행까지. 라운드 시작 버전, 플랫폼이 쓴 파일, 파일이 그대로인 reload, IDS 변경, AI 방어자는 세지
@@ -1079,7 +1079,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - 방어 Agent에는 `ids_shell`도 있음. `defence_ids_terminal`로 센서 호스트(`analyst`)에서 실행함. IDS 룰은
   이것으로만 바꿈.
 - 방어 Agent에는 룰을 테스트하거나 적용하는 도구가 없음. 사람과 같이 `shell`과 `ids_shell`에서 파일을 고치고
-  reload하며, 막을 수 있는 WAF reload는 플랫폼의 검사가 끝날 때까지 기다림.
+  reload하며, `limit_req`가 있는 WAF reload는 플랫폼이 하한을 보고 답할 때까지 기다림.
 
 ### 누가 Agent 플레이어를 만들고 띄우나
 
@@ -1213,8 +1213,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `rules_included_by_name`) 새로 만든 `.conf`는 어디서도 불러오지 않음), `sudo nginx -t`, `nginx -T`, `nginx -s reload`, `systemctl reload nginx`만
   root로 돌림. `nginx`는 sudo의 `secure_path`에서 먼저 찾는 래퍼 `/usr/local/sbin/nginx`이고(`deploy/roles/waf/nginx`),
   `-s reload`, `-t`, `-T`일 때 방어 파일을 링크를 따라가지 않고(`dd iflag=nofollow`) `/var/lib/cr-reloaded/waf`에
-  복사해 root 전용 파일로 원래 경로에 바꿔 깔고(링크면 거부), 측정용 설정 검사와, 막을 수 있는 파일이면 플랫폼의
-  검사(아래 WAF reload 항목)를 거친 뒤 `nginx -t`와 reload를 거쳐 master의 새 worker가 뜨면 자기가 깐 파일만
+  복사해 root 전용 파일로 원래 경로에 바꿔 깔고(링크면 거부), 측정용 설정 검사와, `limit_req`가 있으면 플랫폼의
+  하한 검사(위 WAF reload 항목)를 거친 뒤 `nginx -t`와 reload를 거쳐 master의 새 worker가 뜨면 자기가 깐 파일만
   analyst:analyst 0664로 돌려줌. 플랫폼의 읽기와 쓰기(`sandbox/crs.py`)도 링크를 따라가지 않음.
   `systemctl reload nginx`도 drop-in(`nginx-reload.conf`)으로 같은 래퍼를 부름. 측정용 설정(`log_format`, `access_log`, rsyslog, 로그 전송)은 읽기 전용이고, ssh 포워딩이 막혀
   있으며 네트워크는 loopback만 닿음.

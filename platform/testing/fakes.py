@@ -342,6 +342,8 @@ def replayed_requests(script: str) -> list[tuple[str, str]]:
 class Gateway(Recorded):
     files: dict[str, str] = field(default_factory=lambda: {path: "" for path in WAF_FILES})
     blocks: dict[str, str] = field(default_factory=dict)
+    blocks_with: str = ""
+    tried: dict[str, str] = field(default_factory=dict)
     refused_paths: tuple[str, ...] = ()
     limited: tuple[str, ...] = ()
     nginx_errors: str = ""
@@ -364,7 +366,8 @@ class Gateway(Recorded):
             self.snapshot_at += 1
 
     def answered(self, marker: str, url: str) -> str:
-        if marker in self.blocks or any(path in url for path in self.refused_paths):
+        blocked = marker in self.blocks and self.blocks_with in "\n".join(self.tried.values())
+        if blocked or any(path in url for path in self.refused_paths):
             return "403|||"
         if marker in self.limited:
             return "429||REJECTED|"
@@ -418,6 +421,8 @@ class Gateway(Recorded):
         if argv[:3] == ["sh", "-c", WRITE_FILE]:
             if argv[4] in self.files:
                 self.files[argv[4]] = stdin or ""
+            else:
+                self.tried[Path(argv[4]).name] = stdin or ""
             return OK
         if "probe-upstream.py" in text:
             self.probes = json.loads(stdin or "[]")
