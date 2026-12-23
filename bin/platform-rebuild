@@ -642,10 +642,12 @@ def create_beside(parameters: list[str], name: str, run=run) -> None:
     if made.returncode == 0:
         return
     said = made.stderr.decode(errors="replace").strip()
+    events = [line for line in made.stdout.decode(errors="replace").splitlines() if "_FAILED" in line]
     run(["openstack", "stack", "delete", "--yes", "--wait", name], check=False)
     raise Refused(
         f"platform-rebuild: stack {name} was not made ({said[-400:] or 'nothing on stderr'}); it was deleted "
-        f"again, and the platform that served is left as it was"
+        f"again, and the platform that served is left as it was. Heat's events: "
+        + ("\n  ".join(["", *events]) if events else "none failed")
     )
 
 

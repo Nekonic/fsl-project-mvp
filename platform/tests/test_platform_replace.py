@@ -142,6 +142,10 @@ class Answer(io.BytesIO):
     status = 200
 
 
+class HeatSaid(str):
+    pass
+
+
 class Range:
     def __call__(self, verb, path):
         return 200, {"slots": [], "removed": [], "kept_ready": 0}
@@ -248,6 +252,8 @@ class World:
         if tool == "openstack":
             said = self.openstack(list(argv[1:]))
             code, said, wrong = (0, said, "") if said is not None else (1, "", "504 Gateway Time-out")
+            if isinstance(said, HeatSaid):
+                code, wrong = 1, "\n Stack CREATE_FAILED \n"
         elif tool == "git":
             code, said = self.git(argv)
         elif tool == "scp":
@@ -321,7 +327,9 @@ class World:
                 for trouble, flag in (("unfinished boot", "unbooted"), ("failed restore", "unrestorable")):
                     if trouble in self.troubles:
                         vm.write(flag)
-                return None if "failed create" in self.troubles else ""
+                return HeatSaid("2026-12-22 03:00:05Z e-1 [server]: CREATE_IN_PROGRESS  state changed\n"
+                                "2026-12-22 03:00:41Z e-2 [server]: CREATE_FAILED  ResourceInError: No valid host was found\n"
+                                ) if "failed create" in self.troubles else ""
             case ["stack", "delete", "--yes", "--wait", *names]:
                 for name in names:
                     self.events.append(f"{name} deleted")
@@ -435,7 +443,7 @@ def test_a_replace_carries_everything_to_a_new_vm_and_deletes_the_old_one_last(w
     ("stuck container", "is not running .*dependency failed"),
     ("address not held", "holds no floating IP at"),
     ("failed backup", "no backup, so nothing was deleted"),
-    ("failed create", "stack cr-platform-b was not made"),
+    ("failed create", "(?s)stack cr-platform-b was not made.*ResourceInError: No valid host was found$"),
     ("ssh refused", "Permission denied"),
     ("unfinished boot", "first boot did not finish"),
     ("failed restore", "ssh exited 1: toomanyrequests"),
