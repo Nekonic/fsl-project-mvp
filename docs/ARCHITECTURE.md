@@ -767,7 +767,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 - WAF는 라운드 시작 때 이미지 그대로의 파일에서 시작함. `sandbox.crs.stock`이 `crs-setup.conf`는 WAF의
   `crs-setup.conf.example`(이미지를 구울 때 복사한 원본)로, 나머지 파일은 빈 파일로 돌려주고, posture가 적은 파일만
-  그 위에 덮음. 그리고 DetectionOnly로 시작함(`sandbox.crs.detection_only`가 `crs-setup.conf`에
+  그 위에 덮음. 문제를 저장할 때 `tx.crs_setup_version`을 정하지 않는 `crs-setup.conf`는 `400 crs_setup_replaced`로 거절함
+  (`crs.setup_without_its_version`): 그대로 시작하면 CRS 룰 901001이 모든 요청에 500으로 답함. 그리고 DetectionOnly로 시작함(`sandbox.crs.detection_only`가 `crs-setup.conf`에
   `SecRuleEngine DetectionOnly`를 덧붙임). posture가 `SecRuleEngine`을 적으면 그 모드를 따름. 방어자가 WAF 터미널에서 `SecRuleEngine On`을 적어
   reload하면 막기 시작함.
 - 룰은 터미널에서만 바뀜(2026-12-06 결정). 콘솔에는 IDS 룰 패널, WAF 패널, 룰 테스트 패널과 버튼이 없고,
