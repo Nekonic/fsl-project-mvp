@@ -400,7 +400,7 @@
   "users.col.email": "이메일",
   "range.slots": "slot",
   "range.col.allocation": "range",
-  "range.col.servers": "서버",
+  "range.col.expires": "반납 기한",
   "range.servers_reading": "서버 상태 읽는 중…",
   "range.slot_state.allocated": "사용 중",
   "range.slot_state.idle": "준비됨",

@@ -5514,10 +5514,19 @@ components:
         allocation:
           type: integer
           nullable: true
+        opened_by:
+          type: string
+          nullable: true
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
         refill:
           $ref: '#/components/schemas/Refill'
       required:
       - allocation
+      - expires_at
+      - opened_by
       - refill
       - slot
       - wargame

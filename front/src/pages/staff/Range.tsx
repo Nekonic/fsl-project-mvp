@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError, type Schemas } from "../../api/client";
 import { useResource } from "../../api/hooks";
+import { serverNow } from "../../api/serverClock";
 import { watchRange } from "../../api/watch";
+import { clock } from "../../format";
 import { to } from "../../links";
 import type { PageProps } from "../../routes";
 import { StaffPage } from "../../shell/StaffPage";
 import { rememberWargames, wargameName } from "../../wargame";
 import { errorText, t, tFor } from "../../strings";
-import { Badge, Button, Card, CardHead, ErrorNotice, Loading, Row, Stack, Table, Text, type Column, type TextTone, ServerStates, OpRow } from "../../ui";
+import { Badge, Button, Card, CardHead, ErrorNotice, Loading, Row, Stack, Table, Text, type Column, type TextTone, IdentityCell, ServerStates, OpRow } from "../../ui";
 
 type SlotLine = Schemas["SlotLine"];
 type SlotStanding = Schemas["SlotStanding"];
 type Server = Schemas["Server"];
 type Fabric = Schemas["Fabric"];
+
+const PAST_DEADLINE_MS = 1_000;
 
 type SlotState = "allocated" | "idle" | "running" | "failed" | "empty";
 
@@ -29,10 +33,10 @@ function WargameName({ id }: { id: string }) {
   return <Text strong tone="heading">{wargameName(id)}</Text>;
 }
 
-function Servers({ standing, reading }: { standing: SlotStanding | undefined; reading: boolean }) {
-  if (!standing && reading) return <Text small>{t("range.servers_reading")}</Text>;
-  if (!standing?.servers.length) return null;
-  return <ServerStates servers={standing.servers.map((server) => ({ host: server.host, tone: SERVER_TONE[server.state], state: tFor("server_state", server.state) }))} />;
+function ServersNotRunning({ standing }: { standing: SlotStanding | undefined }) {
+  const stopped = (standing?.servers ?? []).filter((server) => server.state !== "running");
+  if (!stopped.length) return null;
+  return <ServerStates servers={stopped.map((server) => ({ host: server.host, tone: SERVER_TONE[server.state], state: tFor("server_state", server.state) }))} />;
 }
 
 function SlotProblems({ standing, slot }: { standing: SlotStanding | undefined; slot: SlotLine }) {
@@ -50,6 +54,18 @@ function SlotsCard({ slots, pool, poolReading }: {
   pool: Map<number, SlotStanding>;
   poolReading: boolean;
 }) {
+  const held: Column<SlotLine>[] = [
+    {
+      key: "allocation", label: t("range.col.allocation"), kind: "nowrap",
+      cell: (slot) => slot.allocation === null
+        ? null
+        : <Button tone="link" small href={to.allocation(slot.allocation)}>
+          {t("allocation.name", { allocation: slot.allocation })}
+        </Button>,
+    },
+    { key: "opened_by", label: t("users.col.account"), cell: (slot) => slot.opened_by && <IdentityCell name={slot.opened_by} /> },
+    { key: "expires_at", label: t("range.col.expires"), kind: "mono", cell: (slot) => clock(slot.expires_at) },
+  ];
   const columns: Column<SlotLine>[] = [
     { key: "slot", label: t("lobby.slot"), kind: "mono", cell: (slot) => t("slot.stack", { slot: slot.slot }) },
     { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: (slot) => <WargameName id={slot.wargame} /> },
@@ -62,24 +78,17 @@ function SlotsCard({ slots, pool, poolReading }: {
             {state !== "empty" && <Row>{state === "running"
               ? <Badge tone="warn">{tFor("range.slot_state", state)}</Badge>
               : <Text tone={SLOT_TONE[state]}>{tFor("range.slot_state", state)}</Text>}</Row>}
+            {state !== "running" && <ServersNotRunning standing={pool.get(slot.slot)} />}
             <SlotProblems standing={pool.get(slot.slot)} slot={slot} />
           </Stack>
         );
       },
     },
-    {
-      key: "allocation", label: t("range.col.allocation"), kind: "nowrap",
-      cell: (slot) => slot.allocation === null
-        ? null
-        : <Button tone="link" small href={to.allocation(slot.allocation)}>
-          {t("allocation.name", { allocation: slot.allocation })}
-        </Button>,
-    },
-    { key: "servers", label: t("range.col.servers"), cell: (slot) => (slotStateOf(slot) === "running" ? null : <Servers standing={pool.get(slot.slot)} reading={poolReading} />) },
+    ...(slots.some((slot) => slot.allocation !== null) ? held : []),
   ];
   return (
     <Card>
-      <CardHead title={t("range.slots")} />
+      <CardHead title={t("range.slots")} meta={poolReading ? t("range.servers_reading") : undefined} />
       <Table variant="grid" columns={columns} rows={slots} rowKey={(slot) => slot.slot} />
     </Card>
   );
@@ -178,6 +187,13 @@ function useReadOnChange(slots: SlotLine[] | undefined, readRange: () => void, r
     seen.current = states;
     readPool();
   }, [states, readPool]);
+  const deadlines = (slots ?? []).map((slot) => Date.parse(slot.expires_at ?? "")).filter((at) => at > serverNow());
+  const next = deadlines.length ? Math.min(...deadlines) : null;
+  useEffect(() => {
+    if (next === null) return undefined;
+    const passed = setTimeout(readRange, next - serverNow() + PAST_DEADLINE_MS);
+    return () => clearTimeout(passed);
+  }, [next, readRange]);
 }
 
 export function Range(_props: PageProps) {

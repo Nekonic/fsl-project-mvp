@@ -27,10 +27,17 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
+class Holder:
+    allocation: int
+    opened_by: str | None
+    expires_at: datetime
+
+
+@dataclass(frozen=True)
 class SlotLine:
     slot: int
     wargame: str
-    allocation: int | None
+    holder: Holder | None
     refill: dict
 
 
@@ -378,10 +385,10 @@ def slot_wargame(stacks: dict[int, tuple[str, str]], kept, number: int) -> str:
     return stacks[number][0] if number in stacks else slot_builds.standing(kept, number).wargame
 
 
-def slots(holders: dict[int, int]) -> list[SlotLine]:
+def slots(holders: dict[int, Holder]) -> list[SlotLine]:
     whole, kept = substrate.whole_range(), store()
     stacks = standing_stacks(whole)
-    return [SlotLine(slot=number, wargame=slot_wargame(stacks, kept, number), allocation=holders.get(number),
+    return [SlotLine(slot=number, wargame=slot_wargame(stacks, kept, number), holder=holders.get(number),
                      refill=slot_builds.standing(kept, number).shown()) for number in numbers(whole, stacks)]
 
 

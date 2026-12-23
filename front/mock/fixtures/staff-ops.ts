@@ -20,19 +20,21 @@ function accountWith(username: string | undefined, approved: boolean): Account {
 
 const HOSTS = ["cr-infra", "cr-kali", "cr-target", "cr-waf"];
 
-const STATE_OF_STATUS = { ACTIVE: "running", BUILD: "building" } as const;
+const STATE_OF_STATUS = { ACTIVE: "running", BUILD: "building", SHUTOFF: "off" } as const;
 
 function standing(slot: number, wargame: string, status: keyof typeof STATE_OF_STATUS, failures: string[] = []): SlotStanding {
   return { slot, wargame, servers: HOSTS.map((host) => ({ host, server: `cr-slot-${slot}-${host.slice("cr-".length)}`, status, state: STATE_OF_STATUS[status] })), blocked: [], failures };
 }
 
+const FREE = { allocation: null, opened_by: null, expires_at: null };
+
 const slots = [
-  { slot: 1, wargame: "w1", allocation: 6, refill: { state: "idle", reason: "" } },
-  { slot: 2, wargame: "w1", allocation: 7, refill: { state: "idle", reason: "" } },
-  { slot: 3, wargame: "w1", allocation: null, refill: { state: "running", reason: "" } },
-  { slot: 4, wargame: "w2", allocation: 9, refill: { state: "idle", reason: "" } },
-  { slot: 5, wargame: "w2", allocation: null, refill: { state: "idle", reason: "" } },
-  { slot: 6, wargame: "", allocation: null, refill: { state: "idle", reason: "" } },
+  { slot: 1, wargame: "w1", allocation: 6, opened_by: "learner-one", expires_at: minutesFromNow(28), refill: { state: "idle", reason: "" } },
+  { slot: 2, wargame: "w1", allocation: 7, opened_by: "learner-two", expires_at: minutesFromNow(11), refill: { state: "idle", reason: "" } },
+  { slot: 3, wargame: "w1", ...FREE, refill: { state: "running", reason: "" } },
+  { slot: 4, wargame: "w2", allocation: 9, opened_by: "admin", expires_at: minutesFromNow(30), refill: { state: "idle", reason: "" } },
+  { slot: 5, wargame: "w2", ...FREE, refill: { state: "idle", reason: "" } },
+  { slot: 6, wargame: "", ...FREE, refill: { state: "idle", reason: "" } },
 ];
 
 export const fixtures = [
@@ -56,7 +58,7 @@ export const fixtures = [
       standing(2, "w1", "ACTIVE"),
       standing(3, "w1", "BUILD"),
       standing(4, "w2", "ACTIVE"),
-      standing(5, "w2", "ACTIVE"),
+      { ...standing(5, "w2", "ACTIVE"), servers: [...standing(5, "w2", "ACTIVE").servers.slice(1), ...standing(5, "w2", "SHUTOFF").servers.slice(0, 1)] },
       { slot: 6, wargame: "", servers: [], blocked: [], failures: [] },
     ],
   }),

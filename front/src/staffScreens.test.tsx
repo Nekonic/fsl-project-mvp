@@ -37,8 +37,8 @@ const ANSWERS: Record<string, unknown> = {
   "/api/vpn/profile/": { address: "10.99.0.2/32", endpoint: "vpn.example:51820", targets: [], attached_round: null },
   "/api/records/": [record(2), record(1)],
   "/api/staff/range/": { slots: [
-    { slot: 1, wargame: "w2", allocation: 81, refill: { state: "idle", reason: "" } },
-    { slot: 2, wargame: "w2", allocation: null, refill: { state: "failed", reason: "Quota exceeded for cores: Requested 4, but already used 16 of 16 cores" } },
+    { slot: 1, wargame: "w2", allocation: 81, opened_by: "learner-one", expires_at: SAVED, refill: { state: "idle", reason: "" } },
+    { slot: 2, wargame: "w2", allocation: null, opened_by: null, expires_at: null, refill: { state: "failed", reason: "Quota exceeded for cores: Requested 4, but already used 16 of 16 cores" } },
   ] },
   "/api/staff/range/pool/": { slots: [
     { slot: 1, wargame: "w2", servers: ["kali", "waf", "infra", "target"].map((host) => ({ host, server: `cr-slot-1-${host}`, status: "ACTIVE", state: "running" })), blocked: [], failures: [] },

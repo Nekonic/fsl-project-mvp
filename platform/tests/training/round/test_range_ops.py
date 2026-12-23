@@ -1,4 +1,5 @@
 import subprocess
+from datetime import datetime
 from io import StringIO
 
 import pytest
@@ -80,7 +81,7 @@ def test_filling_the_pool_never_goes_past_a_lowered_max_ranges(cloud, db, make_u
     assert (empty, state(4)) == (slot_builds.IDLE, slot_builds.FAILED)
 
 
-def test_staff_read_each_slot_s_range_its_servers_and_their_states_as_words(as_staff, cloud, allocation, monkeypatch):
+def test_staff_read_each_slot_s_range_who_holds_it_and_until_when_its_servers_and_their_states_as_words(as_staff, cloud, allocation, monkeypatch):
     held = as_staff.get("/api/staff/range/").json()["slots"]
     words = {"ACTIVE": "running", "SETTING_UP": "setting_up", "BUILDING": "building", "BUILD": "building",
              "SHUTOFF": "off", "ERROR": "failed", "SETUP_FAILED": "failed", "DELETING": "deleting", "PAUSED_X": "unknown"}
@@ -91,8 +92,9 @@ def test_staff_read_each_slot_s_range_its_servers_and_their_states_as_words(as_s
 
     first, second = as_staff.get(POOL).json()["slots"]
 
-    assert [(one["slot"], one["wargame"], one["allocation"], one["refill"]["state"]) for one in held] == [
-        (1, "w1", allocation.pk, "idle"), (2, "w2", None, "idle")]
+    assert [(one["slot"], one["wargame"], one["allocation"], one["opened_by"], one["refill"]["state"]) for one in held] == [
+        (1, "w1", allocation.pk, "learner", "idle"), (2, "w2", None, None, "idle")]
+    assert [one["expires_at"] and datetime.fromisoformat(one["expires_at"]) for one in held] == [allocation.expires_at, None]
     assert [(one["status"], one["state"]) for one in first["servers"]] == list(words.items())
     assert (second["wargame"], [one["state"] for one in second["servers"]]) == ("w2", ["running"])
 
