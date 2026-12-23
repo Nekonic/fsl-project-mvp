@@ -478,6 +478,8 @@
   "records.page_previous": "이전",
   "records.page_next": "다음",
   "records.incomplete": "판정 전 보관",
+  "records.player": "플레이어",
+  "records.search": "검색",
   "staff.round.bot_steps": "Agent 난이도",
   "staff.round.bot_step.attack": "공격 Agent 난이도",
   "staff.round.bot_step.defence": "방어 Agent 난이도",

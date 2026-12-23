@@ -111,6 +111,22 @@ def test_a_learner_lists_their_own_rounds_of_published_problems_and_staff_every_
     assert browser.get("/api/records/", {"offset": -1}).status_code == 400
 
 
+def test_staff_alone_find_the_rounds_of_a_player_by_part_of_the_name_page_by_page(browser, learner, staff, make_user):
+    for number, given in {1: {"attack_user": make_user("Rival-one"), "defence_user": learner},
+                          2: {"defence_user": learner}, 3: {"defence_username": "rival-deleted"},
+                          4: {"attack_user": learner, "attack_username": "rival-before-its-rename"}}.items():
+        RoundRecord.objects.create(round_number=number, matchup="pvp", **given)
+
+    def listed(**asked) -> list[int]:
+        return [line["round_number"] for line in browser.get("/api/records/", asked).json()]
+
+    browser.force_authenticate(staff)
+    assert listed(player="RIVAL") == [3, 1] and listed(player="learner") == [4, 2, 1] and listed(player="nobody") == []
+    assert [listed(player="rival", limit=1, offset=at) for at in (0, 1, 2)] == [[3], [1], []]
+    browser.force_authenticate(learner)
+    refused(browser.get("/api/records/", {"player": "rival"}), 403, "not_staff", path="player")
+
+
 def test_a_round_a_player_ended_before_forfeits_were_recorded_reads_as_that_side_s_forfeit(browser, learner, staff,
                                                                                            make_user):
     rival = make_user("rival")

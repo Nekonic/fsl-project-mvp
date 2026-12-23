@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { describe, expect, it } from "vitest";
 import { score } from "../../mock/fixtures/result";
 import { t } from "../strings";
@@ -62,6 +62,23 @@ describe("the records", () => {
     expect(column(t("col.result"))).toEqual([
       t("end_reason.time_limit"), "관리자 admin 님이 중간에 끝냄", "red-one 님이 중간에 끝냄", t("end_reason.forfeit_attack"), t("records.incomplete"),
     ]);
+  });
+
+  it("of one player are asked for by staff alone, from the first page, and the pages keep the name", async () => {
+    const asked: string[] = [];
+    serve({ "GET /api/records/": (_body, call) => { asked.push(call); return json(Array.from({ length: 51 }, (_, at) => line(100 - at))); } });
+    history.replaceState(null, "", "/records?page=3");
+    render(<SignedIn user="someone" staff><Records params={{}} /></SignedIn>);
+    await screen.findByText("100");
+    fireEvent.input(screen.getByLabelText(t("records.player")), { target: { value: " red-one " } });
+    fireEvent.click(screen.getByText(t("records.search")));
+    await waitFor(() => expect(asked.at(-1)).toBe("GET /api/records/?limit=51&offset=0&player=red-one"));
+    fireEvent.click(await screen.findByText(t("records.page_next")));
+    await waitFor(() => expect(asked.at(-1)).toBe("GET /api/records/?limit=51&offset=50&player=red-one"));
+    cleanup();
+    render(<SignedIn user="someone"><Records params={{}} /></SignedIn>);
+    await screen.findByText("100");
+    expect(screen.queryByLabelText(t("records.player"))).toBeNull();
   });
 
   it.each([["staff", true, [["red-one"], [""]]], ["a learner", false, [null, null]]])("name the players to staff only: %s", async (_who, staff, named) => {

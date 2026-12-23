@@ -1,3 +1,4 @@
+import { useEffect, useState } from "preact/hooks";
 import type { Schemas } from "../api/client";
 import { useResource, useSession } from "../api/hooks";
 import { clock, day } from "../format";
@@ -7,7 +8,7 @@ import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { navigate, usePlace } from "../router";
 import { t, tFor } from "../strings";
-import { Button, ErrorNotice, Hero, Loading, Notice, PageBody, Parts, Row, Stack, Table, Text, type Column } from "../ui";
+import { Button, ErrorNotice, Form, Hero, Input, Loading, Notice, PageBody, Parts, Row, Stack, Table, Text, type Column } from "../ui";
 import { botFailed, endReasonText, problemOrNone } from "./roundText";
 import { wargameName } from "../wargame";
 
@@ -47,9 +48,28 @@ function pageOf(search: URLSearchParams): number {
   return Number.isInteger(asked) && asked > 1 ? asked : 1;
 }
 
-function RecordPages({ page, more }: { page: number; more: boolean }) {
+function recordsAt(page: number, player: string): string {
+  const query = new URLSearchParams({ ...(player && { player }), ...(page > 1 && { page: String(page) }) }).toString();
+  return query ? `${to.records()}?${query}` : to.records();
+}
+
+function PlayerSearch({ player }: { player: string }) {
+  const [typed, setTyped] = useState(player);
+  useEffect(() => setTyped(player), [player]);
+  return (
+    <Form onSubmit={() => navigate(recordsAt(1, typed.trim()))}>
+      <Row>
+        <Text strong>{t("records.player")}</Text>
+        <span class="input-name"><Input type="search" value={typed} onValue={setTyped} aria-label={t("records.player")} /></span>
+        <Button type="submit">{t("records.search")}</Button>
+      </Row>
+    </Form>
+  );
+}
+
+function RecordPages({ page, player, more }: { page: number; player: string; more: boolean }) {
   if (page === 1 && !more) return null;
-  const go = (target: number) => navigate(target === 1 ? to.records() : `${to.records()}?page=${target}`);
+  const go = (target: number) => navigate(recordsAt(target, player));
   return (
     <Row>
       {page > 1 && <Button small onClick={() => go(page - 1)}>{t("records.page_previous")}</Button>}
@@ -59,8 +79,12 @@ function RecordPages({ page, more }: { page: number; more: boolean }) {
 }
 
 export function Records(_props: PageProps) {
-  const page = pageOf(usePlace().search);
-  const records = useResource("/api/records/", { query: { limit: RECORDS_PER_PAGE + 1, offset: (page - 1) * RECORDS_PER_PAGE } });
+  const { search } = usePlace();
+  const page = pageOf(search);
+  const player = search.get("player")?.trim() ?? "";
+  const records = useResource("/api/records/", {
+    query: { limit: RECORDS_PER_PAGE + 1, offset: (page - 1) * RECORDS_PER_PAGE, player: player || undefined },
+  });
   const lines = records.data ? byEndDescending(records.data.slice(0, RECORDS_PER_PAGE)) : undefined;
   const more = (records.data?.length ?? 0) > RECORDS_PER_PAGE;
   const staff = useSession().me?.is_staff === true;
@@ -86,10 +110,11 @@ export function Records(_props: PageProps) {
     <AppPage title={title} crumbs={[{ label: title }]}>
       <PageBody>
         <Stack>
+          {staff && <PlayerSearch player={player} />}
           {records.error && <ErrorNotice error={records.error} />}
           {!records.data && records.loading && <Loading>{t("common.loading")}</Loading>}
           {lines && <Table columns={columns} rows={lines} rowKey={(line) => line.record} />}
-          {lines && <RecordPages page={page} more={more} />}
+          {lines && <RecordPages page={page} player={player} more={more} />}
         </Stack>
       </PageBody>
     </AppPage>
