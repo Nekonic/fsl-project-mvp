@@ -61,7 +61,7 @@ class LootVerdict:
 
 def attempt_of(action: ActionRecord) -> Attempt:
     return Attempt(case_id=action.case_id or action.action_id, marker=action.marker, started_at=action.started_at,
-                   ended_at=action.ended_at, malicious=action.malicious, detected=False, detection_ids=())
+                   ended_at=action.ended_at, malicious=action.malicious)
 
 
 def answered(actions: Iterable[ActionRecord], at: datetime, running: Collection[str] = ()) -> list[Attempt]:
@@ -100,7 +100,7 @@ def penalise_kept(found: Round, at: datetime) -> tuple[Fallen, ...]:
     with transaction.atomic():
         for tier in declared(found):
             _, created = ObjectiveLoss.objects.get_or_create(round=found, key=tier["key"], defaults={
-                "name": tier["name"], "achieved_at": at, "penalty": True, "seen": False})
+                "name": tier["name"], "achieved_at": at, "penalty": True})
             if created:
                 log.append(found.pk, LOST_KIND, {"key": tier["key"], "name": tier["name"],
                                                         "attributed_marker": None, "penalty": True})

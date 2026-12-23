@@ -43,7 +43,6 @@ class CaseRecord:
     expect: str | None = None
     path: str | None = None
     requests: int = 1
-    sent: tuple[SentRequest, ...] = ()
     refused: bool = False
 
     @property
@@ -62,7 +61,6 @@ class ActionRecord:
     ended_at: datetime
     case_id: str | None = None
     malicious: bool | None = None
-    expect: str | None = None
     method: str | None = None
     path: str | None = None
     status: int | None = None
@@ -95,10 +93,8 @@ class ActionRecord:
             source_ip=self.source_ip,
             started_at=self.started_at,
             ended_at=self.ended_at,
-            expect=self.expect,
             path=self.path if self.kind == ACTION_ORIGIN_REQUEST else None,
             requests=self.requests,
-            sent=self.sent or ((self.as_sent(),) if self.kind == ACTION_ORIGIN_REQUEST else ()),
             refused=self.refused,
         )
 

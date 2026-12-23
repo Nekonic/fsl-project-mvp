@@ -41,11 +41,11 @@ def lost_admin():
     return found
 
 
-ATTACK = rounds.case(SQLI, after(-20), malicious=True, expect="sql injection")
+ATTACK = rounds.case(SQLI, after(-20), malicious=True)
 CUSTOMER = rounds.case("board-normal-search", after(-10), malicious=False)
 
 
-def test_the_score_shows_each_objective_with_the_first_alert_that_counted_and_the_attacker_s_requests():
+def test_the_score_shows_each_objective_with_the_attack_it_is_put_down_to_and_the_attacker_s_requests():
     found = lost_admin()
     refusal = DetectionRecord("r1", after(-10), rounds.ATTACKER_IP, SQLI, "waf", "949110", "Anomaly Score", blocked=True)
     alerts = [refusal, ids_alert("d2", after(-18), marker=SQLI, signature="later sql injection"),
@@ -58,14 +58,13 @@ def test_the_score_shows_each_objective_with_the_first_alert_that_counted_and_th
 
     assert shown == {
         "objectives": {
-            "lost": [{"key": ADMIN, "name": "게시판 관리자 계정 탈취", "detected": True, "attributed_marker": SQLI,
-                      "penalty": False, "window_actions": 1, "detected_by": "first sql injection", "detected_by_rule": "1",
-                      "window_origins": [rounds.ATTACKER_IP], "first_action_at": after(-20).isoformat(),
+            "lost": [{"key": ADMIN, "name": "게시판 관리자 계정 탈취", "attributed_marker": SQLI,
+                      "penalty": False, "first_action_at": after(-20).isoformat(),
                       "fell_at": AT.isoformat(), "submitted_at": AT.isoformat(), "timed_by": "submission"}],
             "kept": [{"key": FULL, "name": "게시판 전체 계정 탈취"}]},
         "free_actions": {"by_origin": [
             {"ip": rounds.ATTACKER_IP, "actions": 0, "alerts": 0, "refused": 0, "cases": 1, "case_alerts": 3, "case_refused": 1,
-             "requests": 2, "all_alerts": 3, "alerted_requests": 2, "rule_refused": 1, "denied": 0, "limited": 0,
+             "requests": 2, "all_alerts": 3, "rule_refused": 1, "denied": 0, "limited": 0,
              "spent_at": None, "spent_by": None}]}}
 
 
@@ -88,13 +87,13 @@ def test_a_forfeited_round_s_score_counts_up_to_its_end_and_lists_what_was_still
     found.save(update_fields=["ended"])
     losses.penalise_kept(found, AT)
     late = [rounds.action("late", after(5)), rounds.action("free", after(-5))]
-    alerts = [ids_alert("d1", after(0.5), marker=SQLI, signature="sql injection")]
+    refusals = [DetectionRecord(name, after(at), rounds.ATTACKER_IP, SQLI, "waf", "949110", "Anomaly Score", blocked=True)
+                for name, at in (("r1", -19), ("r2", 0.5))]
 
-    scored = service.score(found, [ATTACK, *late], alerts)
+    scored = service.score(found, [ATTACK, *late], refusals)
 
-    assert [(one.key, one.penalty, one.detected, one.fell_at) for one in scored.lost] == [
-        (ADMIN, False, False, AT), (FULL, True, False, None)]
-    assert scored.kept == () and [one.actions for one in scored.free_actions] == [1]
+    assert [(one.key, one.penalty, one.fell_at) for one in scored.lost] == [(ADMIN, False, AT), (FULL, True, None)]
+    assert scored.kept == () and [(one.actions, one.rule_refused) for one in scored.free_actions] == [(1, 1)]
 
 
 def test_a_loss_kept_before_fall_times_were_recorded_shows_none():
@@ -108,9 +107,8 @@ def test_a_loss_kept_before_fall_times_were_recorded_shows_none():
 
 def test_settling_names_the_action_of_each_loss_of_its_own_round_once():
     other, found = lost_admin(), lost_admin()
-    alerts = [ids_alert("d1", after(-19), marker=SQLI, signature="sql injection")]
 
-    assert (service.settle(found, [ATTACK], alerts), service.settle(found, [ATTACK], alerts)) == (1, 0)
+    assert (service.settle(found, [ATTACK]), service.settle(found, [ATTACK])) == (1, 0)
 
     assert [ObjectiveLoss.objects.get(round=one).attributed_marker for one in (found, other)] == [SQLI, None]
 
@@ -162,11 +160,12 @@ def test_a_loot_loss_falls_when_its_data_left_as_far_as_the_submission_and_then_
 
     losses.submit_loot(found, {"admin": TRUTH["admin"]}, actions=sent, at=AT, answers=lambda: answers)
     first = ObjectiveLoss.objects.get()
-    service.settle(found, logged, [], running=frozenset(running))
+    service.settle(found, logged, running=frozenset(running))
     then = ObjectiveLoss.objects.get()
 
     for lost, (at, by, marker) in ((first, at_the_submission), (then, judged)):
         assert (lost.achieved_at, lost.timed_by, lost.timed_marker, lost.submitted_at) == (after(at), by, marker, AT)
+    assert then.attributed_marker == judged[2]
 
 
 def test_each_objective_of_one_submission_is_timed_by_the_values_it_needs():
@@ -174,20 +173,29 @@ def test_each_objective_of_one_submission_is_timed_by_the_values_it_needs():
     answers = [Answer("first", after(-95), frozenset({"jiwoo"})), Answer("second", after(-65), HOLDS_ADMIN)]
 
     losses.submit_loot(found, {name: TRUTH[name] for name in ("admin", "jiwoo")}, at=AT, answers=lambda: answers)
-    service.settle(found, [], [])
+    service.settle(found, [])
 
     assert dict(ObjectiveLoss.objects.values_list("key", "timed_marker")) == {ANY: "first", ADMIN: "second"}
 
 
-@pytest.mark.parametrize("sent_at, attacks", [(0.042, 1), (-0.06, 2)])
-def test_a_case_refused_around_the_moment_the_data_left_is_never_the_action_that_took_it(sent_at, attacks):
+@pytest.mark.parametrize("sent_at", [0.042, -0.06])
+def test_a_case_refused_around_the_moment_the_data_left_is_never_the_action_that_took_it(sent_at):
     found = started(ANY)
     took = request("7148", -0.04, seconds=0.04)
     refused = replace(rounds.case("7149", after(sent_at), malicious=True, seconds=0.02), status=403)
 
     losses.submit_loot(found, {"admin": TRUTH["admin"]}, actions=[took, refused], at=after(60),
                        answers=lambda: [Answer("7148", AT, HOLDS_ADMIN)])
-    service.settle(found, [took, refused], [])
+    service.settle(found, [took, refused])
 
     [lost] = service.score(found, [took, refused], []).lost
-    assert (ObjectiveLoss.objects.get().attributed_marker, lost.attributed_marker, lost.window_actions) == ("7148", "7148", attacks)
+    assert (ObjectiveLoss.objects.get().attributed_marker, lost.attributed_marker) == ("7148", "7148")
+
+
+def test_settling_names_no_action_sent_after_the_round_ended():
+    found = rounds.opened(rounds.problem("w2", ("corp-rogue-admin",)), started=after(-1800), ended=AT)
+    ObjectiveLoss.objects.create(round=found, key="corp-rogue-admin", name="admin", achieved_at=AT, timed_by="check")
+
+    service.settle(found, [rounds.action("took", after(-1)), rounds.action("late", after(0.1))])
+
+    assert ObjectiveLoss.objects.get().attributed_marker == "took"

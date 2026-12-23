@@ -9,7 +9,6 @@ from pathlib import PurePosixPath
 
 from domain.scoring.corroborate import corroborated, indiscriminate_signatures
 from domain.types import (
-    CORRELATION_MARKER,
     ENGINE_IDS,
     ENGINE_WAF,
     ActionRecord,
@@ -51,7 +50,6 @@ class OriginActivity:
     case_refused: int = 0
     requests: int = 0
     all_alerts: int = 0
-    alerted_requests: int = 0
     rule_refused: int = 0
     denied: int = 0
     limited: int = 0
@@ -255,14 +253,6 @@ def request_cells(keys: Iterable[str], owners: Mapping[str, str],
                         limited=len(limited - by_rules - denied))
 
 
-def sent_by(case: CaseRecord) -> tuple[SentRequest, ...]:
-    if case.sent:
-        return case.sent
-    marker = case.marker if case.correlation == CORRELATION_MARKER else None
-    return tuple(SentRequest(key=f"{case.case_id}#{n}", ip=case.source_ip, started=case.started_at,
-                             ended=case.ended_at, path=case.path, marker=marker) for n in range(case.requests))
-
-
 def page_asset(path: str | None) -> bool:
     return PurePosixPath((path or "").split("?", 1)[0]).suffix.lower() in PAGE_ASSETS
 
@@ -291,7 +281,6 @@ def free_actions(
     folded: frozenset[str] = frozenset(),
 ) -> tuple[OriginActivity, ...]:
     refusals = {d.detection_id: request_of(d) for d in detections if d.blocked}
-    by_id = {d.detection_id: d for d in detections}
     refusing_access = {d.detection_id for d in detections if access_refusal(d)}
     denying = {d.detection_id for d in detections if denied_line(d)}
     actions: dict[str, int] = {}
@@ -299,7 +288,6 @@ def free_actions(
     runs: dict[str, int] = {}
     run_alerts: dict[str, set[str]] = {}
     sent: dict[str, int] = {}
-    requests: dict[str, list[SentRequest]] = defaultdict(list)
     first_used: dict[str, datetime] = {}
     for case, match in zip(cases, result.matches, strict=True):
         ip = case.source_ip or ""
@@ -307,7 +295,6 @@ def free_actions(
             continue
         first_used[ip] = min(first_used.get(ip, case.started_at), case.started_at)
         sent[ip] = sent.get(ip, 0) + case.requests
-        requests[ip].extend(sent_by(case))
         if match.declared:
             runs[ip] = runs.get(ip, 0) + 1
             run_alerts.setdefault(ip, set()).update(match.detection_ids)
@@ -320,22 +307,18 @@ def free_actions(
             refused=refused_requests(alerts.get(ip, set()), refusals), cases=runs.get(ip, 0),
             case_alerts=len(run_alerts.get(ip, set()) - refusing_access),
             case_refused=refused_requests(run_alerts.get(ip, set()), refusals), requests=sent.get(ip, 0)),
-            alerts.get(ip, set()) | run_alerts.get(ip, set()), refusals, refusing_access, denying, by_id,
-            requests[ip])
+            alerts.get(ip, set()) | run_alerts.get(ip, set()), refusals, refusing_access, denying)
         for ip in sorted(actions.keys() | runs.keys(), key=lambda ip: (first_used[ip], ip))
     )
 
 
 def with_refusals(origin: OriginActivity, matched: set[str], refusals: dict[str, tuple],
-                  refusing_access: set[str], denying: set[str],
-                  by_id: dict[str, DetectionRecord], sent: Sequence[SentRequest] = ()) -> OriginActivity:
+                  refusing_access: set[str], denying: set[str]) -> OriginActivity:
     by_rules = {refusals[one] for one in matched - refusing_access if one in refusals}
     by_deny = {refusals[one] for one in matched & denying if one in refusals} - by_rules
     by_limit = {refusals[one] for one in matched & (refusing_access - denying) if one in refusals} - by_rules - by_deny
     alerting = matched - refusing_access
-    held = [by_id[one] for one in alerting if one in by_id]
-    alerted = request_cells((one.key for one in sent), sent_to(sent, held), held).alerted_requests
-    return replace(origin, all_alerts=len(alerting), alerted_requests=alerted, rule_refused=len(by_rules),
+    return replace(origin, all_alerts=len(alerting), rule_refused=len(by_rules),
                    denied=len(by_deny), limited=len(by_limit))
 
 

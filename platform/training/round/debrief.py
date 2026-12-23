@@ -264,7 +264,7 @@ def origins_of(went: Sequence[ActionRecord]) -> dict:
     return {"origins": [{"ip": ip or None, "count": sent} for ip, sent in sent_from.items()]}
 
 
-def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, int],
+def action_rows(found: Round, alerted: dict[str, int],
                 requests: Sequence[ActionRecord],
                 refused: dict[str, dict[str, int]] | None = None, sent_by: Mapping[str, int] | None = None,
                 matches: Mapping[str, Sequence[DetectionRecord]] | None = None,
@@ -296,8 +296,7 @@ def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, in
                                               (request.as_sent(),)))
     for (origin, via), actions in sorted(free.items(), key=lambda pair: min(action[0] for action in pair[1])):
         actions.sort(key=lambda action: action[4])
-        alerts = (alerts_on([action[3] for action in actions if action[3]], matches)[0] if matches is not None
-                  else free_alerts.get(origin, 0))
+        alerts = alerts_on([action[3] for action in actions if action[3]], matches or {})[0]
         rows.append(with_requests(
             {"lane": ATTACK, "kind": "free_actions", "at": when(actions[0][0]), "origin": origin or None,
              "until": when(max(action[1] or action[0] for action in actions)), "alerted_requests": alerts,
@@ -366,10 +365,6 @@ def with_taking_rows(timeline: Sequence[dict], markers: Mapping[str, Mapping[str
             row = {**row, "taken_by": action, "taken_with": together[action]}
         shown.append(row)
     return shown
-
-
-def free_alerts_of(score: dict) -> dict[str, int]:
-    return {origin["ip"]: origin["alerted_requests"] for origin in score["free_actions"]["by_origin"]}
 
 
 def alert_group(detection: DetectionRecord, owners: frozenset[str], line: str | None = None) -> tuple:
@@ -695,7 +690,7 @@ def bot_lines(found: Round) -> list[dict]:
 
 
 def objective_marks(score: dict) -> list[dict]:
-    return [{"key": one["key"], "name": one["name"], "detected": one["detected"], "penalty": one["penalty"],
+    return [{"key": one["key"], "name": one["name"], "penalty": one["penalty"],
              "first_action_at": one.get("first_action_at"), "fell_at": one.get("fell_at"),
              "timed_by": one.get("timed_by")}
             for one in score["objectives"]["lost"]]
@@ -719,7 +714,7 @@ def compose(found: Round, acted: Sequence[ActionRecord], seen: Sequence[Detectio
     sent_by = sent_by_lines(lines, requests)
     submitted = submissions(found)
     line_rows = command_rows(lines, requests, sent_by, matches)
-    acted_rows = action_rows(found, free_alerts_of(score), alerted, requests, refused, sent_by, matches, marked)
+    acted_rows = action_rows(found, alerted, requests, refused, sent_by, matches, marked)
     happened = event_rows(found, marked, matches)
     owned, sent_owners = with_request_cells([*acted_rows, *line_rows, *happened], seen)
     timeline = (acted_rows + line_rows + submission_rows(submitted)

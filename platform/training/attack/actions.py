@@ -574,7 +574,7 @@ def record_of(action: Action, sent: int = 1,
     return ActionRecord(action_id=str(action.pk), kind=action.kind, marker=action.marker,
                         correlation=action.correlation, source_ip=action.source_ip, started_at=action.started,
                         ended_at=action.ended, case_id=action.case_id, malicious=action.malicious,
-                        expect=action.expect, method=action.meta.get("method"), path=action.meta.get("path"),
+                        method=action.meta.get("method"), path=action.meta.get("path"),
                         status=own_status(action.meta), requests=sent,
                         sent=tuple(sent_request(one, action.marker) for one in logged))
 

@@ -47,7 +47,7 @@ def test_each_origin_counts_its_actions_its_cases_and_what_the_rules_the_deny_an
 
     assert origins(actions, alerts) == [
         OriginActivity(ip=A, actions=1, alerts=3, refused=3, cases=2, case_alerts=1, case_refused=2, requests=42, all_alerts=4,
-                       alerted_requests=3, rule_refused=2, denied=1, limited=2),
+                       rule_refused=2, denied=1, limited=2),
         OriginActivity(ip=B, actions=1, alerts=0, refused=0, requests=1),
         OriginActivity(ip=C, actions=0, alerts=0, refused=0, cases=1, requests=1)]
 
@@ -83,7 +83,8 @@ def test_a_row_puts_each_request_in_the_cells_of_what_happened_to_it():
     ([alert("i", "run", engine="ids"), alert("i2", "run", start=0.9, engine="ids"), alert("i3", "run", start=1, engine="ids")], 2),
     ([alert("w1:0", "run"), alert("i", "run", engine="ids", uri="/b"), alert("i2", "run2", engine="ids"),
       alert("i3", "run", engine="ids", src_ip=B)], 4),
-    ([edge_refusal("e", "run", "403")], 0),
+    ([edge_refusal("e", "run", "403")], 0), ([alert("i", "run", "403", engine="ids", signature="403 on the login page")], 1),
+    ([alert("w1:0", "run", "949110", signature="949110 Anomaly Score Exceeded")], 1),
 ])
 def test_alerts_come_from_as_many_requests_as_the_waf_logged_and_those_only_the_ids_saw_in_another_second(alerts, count):
     assert alerted_requests(alerts) == count
@@ -140,9 +141,9 @@ def test_a_request_typed_on_kali_is_known_by_its_path_and_the_time_the_edge_logg
 
     [origin] = origins(typed, alerts)
 
-    assert sent_to([one for action in typed for one in action.as_case().sent], alerts) == {
+    assert sent_to([action.as_sent() for action in typed], alerts) == {
         "i": "slow", "w1:0": "quick", "w2:0": "other", "w3:0": "unlogged"}
-    assert (origin.actions, origin.requests, origin.alerted_requests) == (4, 4, 4)
+    assert (origin.actions, origin.requests) == (4, 4)
 
 
 def test_every_alert_of_round_1079_s_sqlmap_run_is_put_down_to_one_of_the_2187_requests_it_sent():

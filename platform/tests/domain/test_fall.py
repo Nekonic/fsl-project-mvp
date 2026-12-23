@@ -29,8 +29,7 @@ def answer(marker, ended, *holds, going=False):
 
 
 def credited(ended):
-    return Attempt(case_id="run", marker="credited", started_at=at(0), ended_at=at(ended), malicious=None, detected=False,
-                   detection_ids=())
+    return Attempt(case_id="run", marker="credited", started_at=at(0), ended_at=at(ended), malicious=None)
 
 
 ONE, BOTH = 1, 2

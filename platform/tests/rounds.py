@@ -40,12 +40,12 @@ def playing(found: Round, side: str, user=None, bot_name: str = "") -> Player:
 
 
 def action(marker: str, at: datetime, *, malicious: bool | None = None, kind: str = "request",
-           case_id: str | None = None, expect: str | None = None, source_ip: str = ATTACKER_IP,
+           case_id: str | None = None, source_ip: str = ATTACKER_IP,
            seconds: float = 1.0) -> ActionRecord:
     return ActionRecord(action_id=marker, kind=kind, marker=marker, correlation="marker", source_ip=source_ip,
                         started_at=at, ended_at=at + timedelta(seconds=seconds), case_id=case_id,
-                        malicious=malicious, expect=expect)
+                        malicious=malicious)
 
 
-def case(marker: str, at: datetime, *, malicious: bool, expect: str | None = None, **given) -> ActionRecord:
-    return action(marker, at, malicious=malicious, kind="case", case_id=marker, expect=expect, **given)
+def case(marker: str, at: datetime, *, malicious: bool, **given) -> ActionRecord:
+    return action(marker, at, malicious=malicious, kind="case", case_id=marker, **given)

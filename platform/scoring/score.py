@@ -24,13 +24,8 @@ REFUSING_SPENDS = frozenset({"deny", "limit_req"})
 class LostObjective:
     key: str
     name: str
-    detected: bool
     attributed_marker: str | None
     penalty: bool = False
-    window_actions: int = 0
-    detected_by: str | None = None
-    detected_by_rule: str | None = None
-    window_origins: tuple[str, ...] = ()
     first_action_at: datetime | None = None
     fell_at: datetime | None = None
     submitted_at: datetime | None = None
@@ -51,8 +46,7 @@ class RoundScore:
 
     def shown(self) -> dict[str, Any]:
         return {
-            "objectives": {"lost": [{**vars(one), "window_origins": list(one.window_origins),
-                                     **{name: stamp(getattr(one, name)) for name in STAMPS}}
+            "objectives": {"lost": [{**vars(one), **{name: stamp(getattr(one, name)) for name in STAMPS}}
                                     for one in self.lost], "kept": [vars(one) for one in self.kept]},
             "free_actions": {"by_origin": [{**vars(origin), "spent_at": origin.spent_at.isoformat()
                                             if origin.spent_at else None} for origin in self.free_actions]},
@@ -93,11 +87,6 @@ def up_to_the_end(found: Round, actions: Sequence[ActionRecord], detections: Seq
             [detection for detection in detections if end is None or detection.timestamp <= end])
 
 
-def first_detection(detection_ids: Sequence[str], detections: Sequence[DetectionRecord]) -> DetectionRecord | None:
-    counted = set(detection_ids)
-    return min((one for one in detections if one.detection_id in counted), key=lambda one: one.timestamp, default=None)
-
-
 def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[DetectionRecord],
           correlation: str | None = None, spends: Sequence[ResponseRecord] = (),
           worn: Sequence[tuple[str, datetime | None, str]] = ()) -> RoundScore:
@@ -106,17 +95,12 @@ def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[De
     result = correlate(cases, detections, correlation)
     records = objective_records(found)
     rows = losses(found)
-    lost = breaches(records, attempts(cases, result, detections))
+    lost = breaches(records, attempts(cases))
     fallen = {breach.key for breach in lost}
-    firsts = {breach.key: first_detection(breach.detection_ids, detections) for breach in lost}
     return RoundScore(
-        lost=tuple(LostObjective(key=breach.key, name=breach.name, detected=breach.detected,
-                                 attributed_marker=breach.attributed_marker, penalty=breach.penalty,
-                                 window_actions=breach.window_actions,
-                                 detected_by=firsts[breach.key].signature if firsts[breach.key] else None,
-                                 detected_by_rule=firsts[breach.key].rule or None if firsts[breach.key] else None,
-                                 window_origins=breach.window_origins,
-                                 first_action_at=breach.first_action_at, fell_at=fell_at(rows[breach.key]),
+        lost=tuple(LostObjective(key=breach.key, name=breach.name, attributed_marker=breach.attributed_marker,
+                                 penalty=breach.penalty, first_action_at=breach.first_action_at,
+                                 fell_at=fell_at(rows[breach.key]),
                                  submitted_at=rows[breach.key].submitted_at,
                                  timed_by=rows[breach.key].timed_by or None)
                   for breach in lost),
@@ -173,16 +157,15 @@ def timed_again(found: Round, actions: Sequence[ActionRecord], running: Collecti
     return changed
 
 
-def settle(found: Round, actions: Sequence[ActionRecord], detections: Sequence[DetectionRecord],
-           spends: Sequence[ResponseRecord] = (), running: Collection[str] = ()) -> int:
+def settle(found: Round, actions: Sequence[ActionRecord], running: Collection[str] = ()) -> int:
     timed_again(found, actions, running)
-    settled = {one.key: one for one in score(found, actions, detections, spends=spends).lost}
+    acted, _ = up_to_the_end(found, actions, ())
+    lost = breaches(objective_records(found), attempts([action.as_case() for action in acted]))
+    named = {breach.key: breach.attributed_marker for breach in lost}
     changed = 0
-    for objective in ObjectiveLoss.objects.filter(round=found, key__in=settled, penalty=False):
-        now = settled[objective.key]
-        if (objective.seen, objective.attributed_marker) != (now.detected, now.attributed_marker):
-            objective.seen, objective.attributed_marker = now.detected, now.attributed_marker
-            objective.save(update_fields=["seen", "attributed_marker"])
+    for objective in ObjectiveLoss.objects.filter(round=found, key__in=named, penalty=False):
+        if objective.attributed_marker != named[objective.key]:
+            objective.attributed_marker = named[objective.key]
+            objective.save(update_fields=["attributed_marker"])
             changed += 1
     return changed
-

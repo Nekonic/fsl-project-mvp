@@ -450,8 +450,7 @@ def spends(found: Round):
 
 
 def settle(found: Round) -> None:
-    referee.settle(found, actions(found), alert_feed.detections(found), spends(found),
-                   running=attack.running(found))
+    referee.settle(found, actions(found), running=attack.running(found))
 
 
 def logs_waited() -> timedelta:
