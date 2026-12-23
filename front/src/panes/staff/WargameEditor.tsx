@@ -262,7 +262,7 @@ export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, on
 
           <TabPanel shown={tab === "check"} label={tabLabel("check")}>
             {wargameId === null && <Text>{t("staff.wargame.save_first")}</Text>}
-            <CheckPanel wargameId={wargameId} unsaved={unsaved} document={doc} checking={checking} />
+            <CheckPanel wargameId={wargameId} neverPassed={stored.data?.passed_version === null} unsaved={unsaved} document={doc} checking={checking} />
           </TabPanel>
         </Fields>
       </EditorCard>

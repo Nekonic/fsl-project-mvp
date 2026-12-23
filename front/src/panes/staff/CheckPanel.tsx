@@ -70,7 +70,9 @@ function GroupLines({ group, lines, document }: { group: CheckGroup; lines: Chec
   );
 }
 
-export function CheckPanel({ wargameId, unsaved, document, checking }: { wargameId: string | null; unsaved: boolean; document: WargameDocument; checking: Checking }) {
+export function CheckPanel({ wargameId, neverPassed, unsaved, document, checking }: {
+  wargameId: string | null; neverPassed: boolean; unsaved: boolean; document: WargameDocument; checking: Checking;
+}) {
   const lines = checking.check?.lines ?? [];
   const groups = CHECK_GROUPS.map((group) => ({ group, lines: lines.filter((line) => checkGroupOf(line) === group) })).filter((one) => one.lines.length > 0);
   return (
@@ -79,6 +81,7 @@ export function CheckPanel({ wargameId, unsaved, document, checking }: { wargame
         <Button small busy={checking.busy} disabled={!wargameId || unsaved || checking.check?.state === "running"}
           onClick={() => void checking.start()}>{t("staff.wargame.check")}</Button>
         <CheckState checking={checking} />
+        {neverPassed && checking.check?.check_state !== "passed" && <Text>{t("staff.wargame.check_first")}</Text>}
       </div>
       {checking.error && <FieldNote>{errorText(checking.error)}</FieldNote>}
       {groups.length > 0 && (

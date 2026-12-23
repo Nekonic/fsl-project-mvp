@@ -407,6 +407,18 @@ describe("the check of a wargame", () => {
     await waitFor(() => expect(FakeEventSource.liveAt(CHECK_STREAM)).toBeUndefined());
   });
 
+  it.each([
+    ["before its first check", null, null, true],
+    ["after a failed first check", null, CHECK, true],
+    ["once its first check has passed", null, { ...CHECK, state: "finished", check_state: "passed" }, false],
+    ["with an earlier version passed", 1, CHECK, false],
+  ])("says %s whether passing will put the wargame on the learners' page", async (_when, passed_version, check, says) => {
+    const { root } = await opened({}, { stored: { ...STORED, passed_version }, check });
+    const actions = button(panel(root, "check"), t("staff.wargame.check")).parentElement!;
+    await waitFor(() => expect(actions.textContent).toContain(check ? t("staff.wargame.version", { number: 1 }) : ""));
+    expect(actions.textContent!.includes(t("staff.wargame.check_first"))).toBe(says);
+  });
+
   it("that had ended shows its lines by group, opens the groups with a failure and says there what failed, and tells the list nothing", async () => {
     const line = (code: string, subject: string, passed: boolean, note: string, params: object) => ({ code, subject, passed, detail: "english words", note, params });
     const { root, onChanged } = await opened({}, {
