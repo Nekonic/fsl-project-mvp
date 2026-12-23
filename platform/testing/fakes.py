@@ -322,19 +322,20 @@ class SensorNode(Recorded):
 
 
 LAID_CONFIG = re.compile(r"^printf %s (\S*) \| base64 -d > \S+/probes\.curl$", re.M)
+CURL_AGENT = "curl/8.5.0"
 CONFIG_LINE = re.compile(r'^(header|url) = "(.*)"$', re.M)
 
 
-def replayed_requests(script: str) -> list[tuple[str, str]]:
+def replayed_requests(script: str) -> list[tuple[str, str, str]]:
     found = LAID_CONFIG.search(script)
     config = base64.b64decode(found[1]).decode() if found else ""
     made = []
     for segment in filter(None, config.split("\nnext\n")):
         lines = [(name, value.replace('\\"', '"').replace("\\\\", "\\"))
                  for name, value in CONFIG_LINE.findall(segment)]
-        marker = next(value.split(": ", 1)[1] for name, value in lines
-                      if name == "header" and value.startswith("X-Request-ID: "))
-        made.append((marker, next(value for name, value in lines if name == "url")))
+        headers = dict(value.split(": ", 1) for name, value in lines if name == "header")
+        made.append((headers["X-Request-ID"], next(value for name, value in lines if name == "url"),
+                     headers.get("User-Agent", CURL_AGENT)))
     return made
 
 
@@ -345,6 +346,7 @@ class Gateway(Recorded):
     blocks_with: str = ""
     tried: dict[str, str] = field(default_factory=dict)
     refused_paths: tuple[str, ...] = ()
+    refused_agents: tuple[str, ...] = ()
     limited: tuple[str, ...] = ()
     nginx_errors: str = ""
     reload_fails: str = ""
@@ -365,9 +367,10 @@ class Gateway(Recorded):
             self.snapshot = dict(self.files)
             self.snapshot_at += 1
 
-    def answered(self, marker: str, url: str) -> str:
+    def answered(self, marker: str, url: str, agent: str) -> str:
         blocked = marker in self.blocks and self.blocks_with in "\n".join(self.tried.values())
-        if blocked or any(path in url for path in self.refused_paths):
+        if (blocked or any(path in url for path in self.refused_paths)
+                or any(name in agent for name in self.refused_agents)):
             return "403|||"
         if marker in self.limited:
             return "429||REJECTED|"
@@ -379,8 +382,8 @@ class Gateway(Recorded):
         one = self.note(argv, stdin, timeout)
         text = one.text
         if "replay.sh" in text:
-            self.answers = [f"{port}|{self.answered(marker, url)}"
-                            for port, (marker, url) in enumerate(replayed_requests(stdin or ""), start=40_000)]
+            self.answers = [f"{port}|{self.answered(*asked)}"
+                            for port, asked in enumerate(replayed_requests(stdin or ""), start=40_000)]
             return Ran(0, "".join(f"{at} {' '.join(line.split('|')[:2])} 0\n" for at, line in enumerate(self.answers)))
         if text.startswith("sh -c cat") and "answers.log" in text:
             return Ran(0, "\n".join(self.answers))

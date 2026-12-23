@@ -18,6 +18,7 @@ from cr.config import configured
 from domain import addresses as drawing
 from domain import verdicts
 from domain.round_rules import Phase
+from domain.traffic import browser_of
 from domain.types import ENGINE_IDS, ENGINE_WAF, ENGINES, DetectionRecord
 from sandbox import crs, customers, substrate, suricata
 from scoring import losses as referee
@@ -115,13 +116,14 @@ def manifest_marker(recorded: Mapping, case: str) -> str | None:
 def recordings(found: Round) -> list[ruletest.Recording]:
     listed = {case.name: case for case in content.snapshot_case_rows(found.snapshot)}
     folder, recorded = content.probes_of(found.snapshot)
+    agents = content.customer_traffic()["agents"]
     made = []
-    for name in (found.snapshot.get("round") or {}).get("benign_cases") or ():
+    for at, name in enumerate((found.snapshot.get("round") or {}).get("benign_cases") or ()):
         case = listed[name]
         marker = manifest_marker(recorded, name)
         made.append(ruletest.Recording(case=name, malicious=case.malicious, tool_case=case.tool_case,
                                        expect=case.expect, marker=marker or name, in_manifest=marker is not None,
-                                       folder=folder))
+                                       folder=folder, agent=browser_of(agents, at)))
     return made
 
 

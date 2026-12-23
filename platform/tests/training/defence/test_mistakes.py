@@ -109,10 +109,15 @@ def limiting_a_normal_request(found, cyber_range):
     cyber_range.gateway.limited = (SEARCH,)
 
 
+def refusing_curl(found, cyber_range):
+    cyber_range.gateway.refused_agents = ("curl",)
+
+
 @pytest.mark.parametrize("arrange, text", [
     (with_no_customers, DENY), (played_by_a_bot, DENY),
     (with_a_crawler, f"deny {CRAWLER};\ndeny {ATTACKER};\n"),
     (limiting_a_normal_request, "limit_req_zone $binary_remote_addr zone=perip:10m rate=90r/m;\n"),
+    (refusing_curl, "map $http_user_agent $tool { ~curl 1; }\n"),
 ])
 def test_a_version_that_refuses_no_customer_or_is_not_a_human_s_costs_nothing_and_stays(
         started, cyber_range, arrange, text):
@@ -122,6 +127,15 @@ def test_a_version_that_refuses_no_customer_or_is_not_a_human_s_costs_nothing_an
 
     assert (version.version, version.source, cyber_range.gateway.files[HTTP]) == (2, "terminal", text)
     assert mistaken(started) == [] and rolled_back(started) == []
+
+
+@pytest.mark.parametrize("browser", ["Windows NT", "iPhone", "SamsungBrowser", "Mac OS X 10_15", "Firefox"])
+def test_a_version_that_refuses_the_browser_of_some_customers_is_a_mistake(started, cyber_range, browser):
+    cyber_range.gateway.refused_agents = (browser,)
+
+    reloaded(started, cyber_range, HTTP, f'map $http_user_agent $tool {{ "~{browser}" 1; }}\n')
+
+    assert mistaken(started) == [2] and rolled_back(started) == [(2, 1)]
 
 
 def test_the_starting_version_costs_nothing_however_often_it_is_reloaded(w1_round, defender, cyber_range):

@@ -13,7 +13,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from cr import errors
-from domain.traffic import DEFAULT_RATE, PERSON, allocated, rate_of
+from domain.traffic import DEFAULT_RATE, PERSON, allocated, browser_of, rate_of
 from domain.types import ACTION_CASE, CORRELATION_MARKER, ActionRecord
 from training.attack import actions as attack
 from training.attack import origins as attack_origins
@@ -90,12 +90,12 @@ def fire_pass(found: Round) -> int:
                for address in origin["addresses"] if address not in bots]
     if not sources:
         raise errors.Unavailable(code="range_unavailable")
-    home = origin_of(origins)
+    home, agents = origin_of(origins), content.customer_traffic()["agents"]
     fired = 0
     for at, name in enumerate(benign_cases(found)):
         source = sources[at % len(sources)]
         try:
-            sent = attack.fire_benign(found, name, source)
+            sent = attack.fire_benign(found, name, source, browser_of(agents, at))
         except errors.DomainError:
             logger.exception("round %s: the benign case %s did not reach the target", found.pk, name)
             continue

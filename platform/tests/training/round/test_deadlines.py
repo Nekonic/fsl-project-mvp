@@ -19,6 +19,7 @@ from telemetry.models import Detection
 from testing.fakes import FakeElastic
 from tests.shape import refused
 from tests.training.round.conftest import keep_ready, pvp, url
+from training.content import problems as content
 from training.defence import rules
 from training.models import Allocation, Round, RoundRecord, RuleSet
 from training.round import allocation as allocations
@@ -150,6 +151,8 @@ def test_each_benign_pass_sends_every_case_once_from_a_customer_s_address_a_minu
                                                                                        moved_to, monkeypatch):
     slot, began = cloud.in_slot(running.allocation.slot), timezone.now()
     attack_addresses = {origin.ip for origin in running.origins.all()}
+    agents = content.customer_traffic()["agents"]
+    agent_of = {name: agents[at % len(agents)] for at, name in enumerate(customers.benign_cases(running))}
 
     deadlines.timers.run_due()
     sent = list(running.customer_requests.exclude(benign_case=None))
@@ -165,6 +168,8 @@ def test_each_benign_pass_sends_every_case_once_from_a_customer_s_address_a_minu
         [asked] = [line for line in slot.customers.matching(f"X-Request-ID: {one.marker}") if "/dev/null" in line.argv]
         assert f"--interface {one.source_ip}" in asked.text and one.source_ip not in attack_addresses
         assert not slot.box.matching(one.marker)
+        assert all(f"-H User-Agent: {agent_of[one.benign_case]}" in line.text and line.text.count("User-Agent") == 1
+                   for line in slot.customers.matching(f"X-Request-ID: {one.marker}"))
     assert once == customers.passes(running) == 1
     assert after_a_failure >= (began + timedelta(seconds=2 * customers.BENIGN_EVERY_S)).timestamp()
 

@@ -880,7 +880,10 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
     nginx가 요청마다 남기는 클라이언트 포트(`$remote_port`), 상태, 사이트의 상태(`$upstream_status`), `$limit_req_status`,
     `$limit_conn_status`임(`crs.ANSWER_SHAPE`). 요청마다 `Connection: close`로 새 연결을 쓰므로 `curl`이 찍는 자기 포트로
     그 요청의 기록을 찾음(`crs.HEARD_SHAPE`). 방어 파일이 `set`이나 `map`으로 `$http_x_request_id`를 바꿀 수 있어
-    마커로는 찾지 않음. 기록에 쓰는 변수를 다시 정의하는 파일은 nginx가 거부하고, `access_log`는 플랫폼이 거부함.
+    마커로는 찾지 않음. `User-Agent`를 적지 않은 정상 요청에는 고객의 브라우저 이름을 붙임(`customers.yaml`의 `agents`를
+    정상 요청 순서대로 돌아가며 하나씩, `domain.traffic.browser_of`). 라운드 중 60초마다 보내는 정상 요청
+    (`customers.fire_pass`)도 같은 이름으로 보냄. 붙이지 않으면 `curl`의 이름으로 나가, `curl`을 막는 방어 파일이 고객을
+    막은 것으로 셈. 기록에 쓰는 변수를 다시 정의하는 파일은 nginx가 거부하고, `access_log`는 플랫폼이 거부함.
     기록이 없는 요청은 `curl`이 받은 상태가 400 이상이면 WAF가 막은 것으로 봄. 사이트에 묻지 않은 답(`return 404`,
     답 없이 끊는 `return 444`, redirect도 포함)과 사이트가 준 상태를 400 이상으로 바꾼 답이 WAF가 막은 것임
     (`crs.refused_by_waf`). `limit_req`와 `limit_conn`이 막은 답, 사이트 자체의 400 이상, 응답 없는 사이트 대신 nginx가 준

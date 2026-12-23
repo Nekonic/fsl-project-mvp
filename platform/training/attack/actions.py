@@ -19,6 +19,7 @@ from cr.config import configured
 from domain.missions import MissionLine
 from domain.scoring.fall import Answer
 from domain.round_rules import Phase
+from domain.traffic import sent_from_a_browser
 from domain.types import (
     ACTION_CASE,
     ACTION_ORIGIN_REQUEST,
@@ -442,10 +443,11 @@ def fire_case(found: Round, player: Player, name: str) -> Fired:
     return Fired(action=action.pk, run=None, status=status, marker=marker)
 
 
-def fire_benign(found: Round, name: str, source_ip: str) -> CustomerSent:
+def fire_benign(found: Round, name: str, source_ip: str, agent: str) -> CustomerSent:
     if source_ip in origins.attack_ips(found):
         raise errors.Invalid(code="invalid", path="source_ip")
     case = on_site(case_of(found, name, malicious=False), host_of(found, None))
+    case["request"]["headers"] = sent_from_a_browser(case["request"]["headers"], agent)
     reached, marker = range_of(found), new_marker()
     runner = reached.runner(CUSTOMERS)
 
