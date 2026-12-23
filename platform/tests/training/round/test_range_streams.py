@@ -148,3 +148,17 @@ def test_a_member_s_round_stream_says_so_when_a_round_of_theirs_or_with_an_open_
     assert answer.status_code == 200 and (first["event"], first["retry"]) == ("state", "3000")
     assert again == {"settled": False} and quiet == stream.KEEP_ALIVE
     assert (named, started, ended, opened_seat, taken, not_theirs) == (True, True, True, True, True, False)
+
+
+@pytest.mark.parametrize("theirs", [False, True], ids=["an open seat", "a seat of theirs"])
+def test_a_member_s_round_stream_says_so_when_a_round_with_an_open_seat_or_one_of_theirs_is_discarded(as_learner, cloud, learner,
+                                                                                                      other, theirs):
+    held = allocations.open_allocation(other, "w1")
+    seats = {"attack": {"username": other.username}, "defence": {"username": learner.username} if theirs else {"open": True}}
+    made = lifecycle.create_round(held, None, "pvp", seats, other).round
+    _, chunks = opened(as_learner, "/api/rounds/stream/")
+    next(chunks)
+
+    lifecycle.discard_round(made)
+
+    assert next_state(chunks) == {"settled": False}
