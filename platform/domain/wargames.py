@@ -5,12 +5,15 @@ from collections.abc import Mapping, Sequence
 
 from domain.ids_rules import malformed_at
 from domain.missions import KEY, step_errors
+from domain.problems import BODY_MAX, SUMMARY_MAX
+from domain.problems import text_errors as wording_errors
 from domain.types import FieldError
 
 WARGAME_KEYS = ("name", "lead", "about")
 EXPORT_KEYS = ("wargame", "document")
-DOCUMENT_KEYS = ("image", "port", "judge_files", "ids_rules", "objectives", "benign_requests", "attack_requests",
-                 "missions")
+DOCUMENT_KEYS = ("image", "docker", "port", "judge_files", "ids_rules", "objectives", "benign_requests",
+                 "attack_requests", "missions")
+DOCKER_IMAGE = re.compile(r"[a-z0-9][a-zA-Z0-9._/:@-]{0,199}")
 DEFAULT_PORT = 80
 RESET, CHECK = "reset", "check"
 JUDGE_FILES = (RESET, CHECK)
@@ -68,8 +71,20 @@ def wargame_errors(given: object) -> list[FieldError]:
 def export_errors(given: object, ports: Sequence[int]) -> list[FieldError]:
     if not isinstance(given, Mapping):
         return [FieldError("", "not_an_object")]
-    return (wargame_errors(given.get("wargame")) + document_errors(given.get("document"), ports, "document.")
-            + unknown(given, EXPORT_KEYS, ""))
+    named, doc = given.get("wargame"), given.get("document")
+    refused = wargame_errors(named)
+    if not refused and isinstance(doc, Mapping) and "docker" in doc:
+        refused = problem_text_errors(named)
+    return refused + document_errors(doc, ports, "document.") + unknown(given, EXPORT_KEYS, "")
+
+
+def problem_text_errors(named: Mapping) -> list[FieldError]:
+    errors = []
+    for name, most in (("name", None), ("lead", SUMMARY_MAX), ("about", BODY_MAX)):
+        text = str(named.get(name) or "")
+        errors += wording_errors(f"wargame.{name}", text, most) if text.strip() else [
+            FieldError(f"wargame.{name}", "required")]
+    return errors
 
 
 def document_errors(doc: object, ports: Sequence[int], at: str = "") -> list[FieldError]:
@@ -78,7 +93,8 @@ def document_errors(doc: object, ports: Sequence[int], at: str = "") -> list[Fie
     judged = judge_files_of(doc)
     judge_files_hold = not judge_file_errors(doc.get("judge_files"), at)
     errors = unknown(doc, DOCUMENT_KEYS, at)
-    errors += text_errors(doc, "image", at, required=True)
+    errors += text_errors(doc, "image", at, required="docker" not in doc)
+    errors += docker_errors(doc, at) if "docker" in doc else []
     errors += port_errors(doc.get("port", DEFAULT_PORT), ports, at)
     errors += judge_file_errors(doc.get("judge_files"), at)
     errors += ids_rule_errors(doc.get("ids_rules", ""), f"{at}ids_rules")
@@ -89,6 +105,12 @@ def document_errors(doc: object, ports: Sequence[int], at: str = "") -> list[Fie
                              objective_keys(doc))
     errors += step_errors(doc.get("missions", []), f"{at}missions", RESET in judged)
     return errors
+
+
+def docker_errors(doc: Mapping, at: str) -> list[FieldError]:
+    given = doc["docker"]
+    return [] if isinstance(given, str) and DOCKER_IMAGE.fullmatch(given) else [
+        FieldError(f"{at}docker", "not_a_docker_image")]
 
 
 def judge_files_of(doc: Mapping) -> tuple[str, ...]:

@@ -79,7 +79,8 @@ OF_A_BENIGN = {"choices": ("name", "title", "correlation", "request", "timeout",
     ("image", " ", [("image", "required")]),
     ("image", GONE, [("image", "required")]),
     ("app", "w1", [("app", "unknown_field", {"choices": (
-        "image", "port", "judge_files", "ids_rules", "objectives", "benign_requests", "attack_requests", "missions")})]),
+        "image", "docker", "port", "judge_files", "ids_rules", "objectives", "benign_requests", "attack_requests",
+        "missions")})]),
     *(("port", port, [("port", "invalid_choice", {"choices": PORTS})]) for port in (22, True, 80.0, "80")),
     *(("judge_files", wrong, [("judge_files", "required", FILES), ("missions[1].check", "loot_not_taken")]) for wrong in ([], "reset")),
     ("judge_files", ["reset", "reset", "check"], [("judge_files", "duplicate_key")]),
@@ -199,3 +200,29 @@ def test_a_document_gives_its_attack_and_benign_cases_and_the_attacks_aimed_at_e
     assert (round_cases(bare), benign_names(DOCUMENT), benign_names(bare)) == ([], ("normal-search",), ())
     assert aimed_at(DOCUMENT) == {"some": ("sqlmap-dump",), "admin": (), "all": ("sqlmap-dump",), "rogue": ()}
     assert aimed_at(bare) == dict.fromkeys(("some", "admin", "all", "rogue"), ())
+
+
+FROM_DOCKER = {"wargame.lead": "A shop on Flask.", "document.docker": "dokuwiki/dokuwiki:stable"}
+
+
+@pytest.mark.parametrize("docker", ["nginx", "dokuwiki/dokuwiki:stable", "ghcr.io:443/a/b@sha256:0a1b"])
+def test_a_document_that_names_a_docker_image_needs_no_openstack_image(docker):
+    given = changed({**FROM_DOCKER, "document.image": GONE, "document.docker": docker})
+
+    assert shown(export_errors(given, PORTS)) == []
+
+
+@pytest.mark.parametrize("docker", [None, "", 5, "A/b", "a b", "a'b", "a;b", "a$(b)", "a\nb", "-a", "a" * 201])
+def test_a_docker_image_name_that_is_not_plain_is_refused(docker):
+    assert shown(export_errors(changed({**FROM_DOCKER, "document.docker": docker}), PORTS)) == [
+        ("document.docker", "not_a_docker_image")]
+
+
+@pytest.mark.parametrize("path, value, code", [
+    ("wargame.name", "a · b", "text_middle_dot"), ("wargame.lead", " ", "required"), ("wargame.about", GONE, "required"),
+    ("wargame.lead", "L" * 61, "text_too_long"), ("wargame.about", "A" * 501, "text_too_long")])
+def test_a_docker_wargame_s_texts_are_held_to_what_a_problem_takes_and_no_other_wargame_s_are(path, value, code):
+    refused = shown(export_errors(changed({**FROM_DOCKER, path: value}), PORTS))
+
+    assert [found[:2] for found in refused] == [(path, code)]
+    assert shown(export_errors(changed({path: value}), PORTS)) == []
