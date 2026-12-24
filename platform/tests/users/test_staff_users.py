@@ -84,10 +84,11 @@ def test_an_account_that_does_not_exist_is_not_found(as_staff, method, route):
     refused(getattr(as_staff, method)(f"/api/staff/users/nobody/{route}"), 404, "unknown_user")
 
 
-def test_a_learner_reads_the_approved_usernames_and_nothing_else(as_learner, make_user):
+def test_staff_alone_read_the_approved_usernames_and_nothing_else(as_staff, learner, make_user):
     make_user("waiting", active=False)
     make_user("blue")
 
-    names = [account for account in as_learner.get("/api/accounts/").json() if account != {"username": "admin"}]
+    names = [account for account in as_staff.get("/api/accounts/").json() if account != {"username": "admin"}]
 
-    assert names == [{"username": "blue"}, {"username": "learner"}]
+    assert names == [{"username": "blue"}, {"username": "learner"}, {"username": "operator"}]
+    refused(signed_in("learner").get("/api/accounts/"), 403, "not_staff")

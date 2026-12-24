@@ -667,7 +667,7 @@ sequenceDiagram
 
 | 태그(스키마) | 경로 | 내용 |
 |---|---|---|
-| `accounts` | `/api/auth/csrf/`, `login/`, `signup/`, `logout/`, `password/`, `/api/me/`, `/api/accounts/` | 로그인, 가입, 비밀번호 변경, 라운드 자리에 고를 승인된 아이디 목록 |
+| `accounts` | `/api/auth/csrf/`, `login/`, `signup/`, `logout/`, `password/`, `/api/me/`, `/api/accounts/` | 로그인, 가입, 비밀번호 변경, 라운드 자리에 고를 승인된 아이디 목록(`/api/accounts/`, 스태프만) |
 | `staff` | `/api/staff/users/` (GET, POST), `/api/staff/users/<username>/` (DELETE), `/api/staff/users/<username>/{approve,disable,password}/`, `/api/staff/blocks/` | 계정 추가, 승인, 삭제, 사용 중지, 임시 비밀번호 발급, 차단 |
 | `staff` | `/api/staff/range/{,fabric/,leftovers/,pool/}`, `/api/staff/wargames/<id>/check/` | pool 운영(`training/round`), 워게임 점검(`training/content`) |
 | `match` | `/api/allocations/`(내가 잡고 있는 열린 할당 목록, 열기), `/api/allocations/<a>/`(읽기), `/api/allocations/<a>/{heartbeat,close,rounds}/`, `/api/rounds/`, `/api/rounds/<r>/{players/<side>/join,start,discard,end,score,topology,site/requests,terminal-auth/{attack,defence,ids},attack/forfeit,defence/forfeit}/` | 할당, 라운드(`discard`는 시작 전 라운드 지우기), 점수, 구성도, 사이트 패널, 터미널 인증(`training/round`). 학습자는 라운드가 있든 없든 열린 할당을 하나만 잡음: 같은 워게임을 다시 열면 `200`과 그 할당, 다른 워게임은 `409 range_held`. 관리자는 제한 없음 |
