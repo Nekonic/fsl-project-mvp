@@ -1,27 +1,27 @@
 :root {
   color-scheme: light;
 
-  --nav: #1C2538;
-  --nav-deep: #151C2B;
-  --nav-line: #2B3A55;
-  --lime: #A3EA2A;
-  --lime-hover: #8FD11C;
+  --nav: #101411;
+  --nav-deep: #101411;
+  --nav-line: #232925;
+  --lime: #0FBF3E;
+  --lime-hover: #5FED83;
 
-  --bg: #F5F7FA;
+  --bg: #F2F5F3;
   --panel: #FFFFFF;
-  --raised: #F1F4F8;
-  --subdued: #F6F8FB;
-  --border: #E1E6ED;
-  --border-strong: #C7CFDB;
-  --border-subdued: #EEF1F5;
+  --raised: #E4EBE6;
+  --subdued: #F2F5F3;
+  --border: #E4EBE6;
+  --border-strong: #B6BFB8;
+  --border-subdued: #E4EBE6;
 
-  --text: #151C2B;
+  --text: #101411;
   --text-inverse: #FFFFFF;
   --placeholder: #9CA3AF;
 
-  --primary: #1C2538;
+  --primary: #101411;
   --primary-text: #1F56C6;
-  --primary-soft: #E9EEF8;
+  --primary-soft: #E4EBE6;
   --danger: #C11111;
   --danger-hover: #A10E0E;
   --danger-text: #B31010;
@@ -44,13 +44,13 @@
   --tile-red: #C11111;
 
   --memo-room: 80px;
-  --terminal: #0B1020;
-  --terminal-bar: #1C2538;
-  --terminal-line: #2B3A55;
+  --terminal: #101411;
+  --terminal-bar: #232925;
+  --terminal-line: #232925;
   --terminal-text: #FFFFFF;
-  --code: #1C2538;
+  --code: #101411;
   --code-text: #FFFFFF;
-  --code-button: #2B3A55;
+  --code-button: #232925;
 
   --map-bg: #FFFFFF;
   --map-dot: #E5E7EB;
@@ -89,10 +89,10 @@
 
   --frame-bg: #F8FAFC;
 
-  --glow: radial-gradient(80% 140% at 85% 20%, rgba(93, 129, 196, 0.35), transparent 60%), linear-gradient(120deg, #151C2B 0%, #1C2538 55%, #22355A 100%);
-  --hero-art-fill: #2B3A55;
-  --hero-art-shade: #22355A;
-  --hero-art-line: #5D81C4;
+  --glow: #101411;
+  --hero-art-fill: #232925;
+  --hero-art-shade: #101411;
+  --hero-art-line: #F2F5F3;
 
   --radius-sm: 4px;
   --radius-md: 6px;
