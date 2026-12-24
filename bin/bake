@@ -146,6 +146,7 @@ class Bake:
         self.flavor = folder.flavor or settings["compute"]["flavors"].get(folder.role or "target", "dba.small")
         self.image = f"{folder.name}-{datetime.now(UTC9):%Y%m%d-%H%M%S}"
         self.builder = f"bake-{self.image}"
+        self.commit = commit_of(folder.path)
         self.address, self.boot = "", b""
 
     def openstack(self, *argv: str, check: bool = True) -> subprocess.CompletedProcess:
@@ -256,10 +257,10 @@ class Bake:
 
     def snapshot(self) -> str:
         self.stopped()
-        started, commit = time.monotonic(), commit_of(self.folder.path)
+        started = time.monotonic()
         say(f"snapshot {self.image} starts")
         self.openstack("server", "image", "create", "--wait", "--name", self.image,
-                       *(["--property", f"commit={commit}"] if commit else []), self.builder, check=False)
+                       *(["--property", f"commit={self.commit}"] if self.commit else []), self.builder, check=False)
         shown = json.loads(self.openstack("image", "show", self.image, "-f", "json", "-c", "id", "-c", "status",
                                           check=False).stdout or b"{}")
         state = shown.get("status")
@@ -310,14 +311,12 @@ def role_checks(role: str) -> str:
         found += [(f"dhcpcd.conf holds {line}", f"grep -qxF {shlex.quote(line)} /etc/dhcpcd.conf")
                   for line in (folder / "dhcpcd-boot-time.conf").read_text(encoding="utf-8").splitlines() if line]
     found.append(("cloud-init-main is enabled", '[ "$(systemctl is-enabled cloud-init-main.service)" = enabled ]'))
-    found.append(("the kernel line is quiet", f"grep -qw quiet /etc/default/grub.d/60-boot-time.cfg"))
+    found.append(("the kernel line is quiet", "grep -qw quiet /etc/default/grub.d/60-boot-time.cfg"))
     if "GRUB_FORCE_PARTUUID" in install:
-        found.append(("GRUB boots without the initramfs",
-                      f"grep -q initrdfail /boot/grub/grub.cfg"))
+        found.append(("GRUB boots without the initramfs", "grep -q initrdfail /boot/grub/grub.cfg"))
     else:
         found.append(("GRUB boots with the initramfs",
-                      f"awk '/^menuentry/{{n++}} n==1' /boot/grub/grub.cfg "
-                      f"| grep -qE '^[[:space:]]+initrd'"))
+                      "awk '/^menuentry/{n++} n==1' /boot/grub/grub.cfg | grep -qE '^[[:space:]]+initrd'"))
     if "rsyslogd -N1" in install:
         found.append(("rsyslog's configuration is valid", "rsyslogd -N1"))
     found.append(("the machine id is empty", "[ ! -s /etc/machine-id ]"))

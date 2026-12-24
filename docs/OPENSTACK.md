@@ -853,10 +853,9 @@ image comes back by writing its name into `cloud.yaml` by hand.
 
 A step that fails stops there with its reason and keeps the builder. When the
 seal's checks failed, `openstack server reboot` brings ssh back, since
-cloud-init runs anew. `DELETE
-/leftovers/` deletes every server that carries `cr_image`; `bin/cloud up` and
-`bin/cloud up --replace` call it on every run, `--refresh` and `bin/cloud down`
-do not. So a `bin/cloud up` during a bake deletes its builder. `bin/cloud down`
+cloud-init runs anew. `DELETE /leftovers/` deletes every server that carries
+`cr_image`; `bin/cloud up` and `bin/cloud up --replace` call it on every run,
+`--refresh` and `bin/cloud down` do not. So a `bin/cloud up` during a bake deletes its builder. `bin/cloud down`
 and `bin/platform-rebuild` refuse while a builder has a port on the platform
 stack's network (§5.3).
 
@@ -865,7 +864,8 @@ snapshots were lost so on 2026-11-23 and 2026-11-24 while Glance's store had
 7.9 GB free for a 14 GB image; check the store's free space before a kali bake.
 
 **(this cloud)** The last bakes: kali `install.sh` 2063 s and a snapshot of
-558 s; the WAF 1523 s and 117 s; infra 310 s and 103 s.
+558 s; the WAF 1523 s and 117 s; infra 310 s and 103 s;
+w2 312 s and 78 s, 2.2 GB, 8 min 34 s from the command to the id (2026-12-24).
 
 ### 3.7 The `analyst` account
 

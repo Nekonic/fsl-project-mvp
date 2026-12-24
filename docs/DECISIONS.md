@@ -22209,5 +22209,8 @@ and `cr-infra-bake18` had named two different images.
   a name Glance already holds; the HTTPS example of the guide (ports 443 and 8443 stay); the bake history of
   `docs/OPENSTACK.md` §3.6 to §3.11, which stays in git and, bake by bake, in `docs/STATE.md`.
 - Lost: a PC outside the project cannot make an image, since the builder has no floating IP. The guide's steps gave it one.
+- w2 was made with it on 2026-12-24 in 8 min 34 s. The first try stopped at the seal's checks: Ubuntu 22.04 ships no
+  `systemd-update-done`, so the image would have done its first-boot updates in every range. The seal now stamps
+  `/etc/.updated` and `/var/.updated` with the time of `/usr` itself.
 - w1's `install.sh` holds the guide's commands and has not run on the cloud yet, and neither has a role's bake by the new
   command.

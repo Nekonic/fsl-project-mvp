@@ -33,11 +33,11 @@ class Cloud:
                 self.servers[name] = "SHUTOFF"
 
     def run(self, argv, stdin=None, stdout=None, stderr=None):
+        if argv[0] == "git":
+            return subprocess.CompletedProcess(argv, 0, b"0123abcd", b"")
         assert not [name for name in os.environ if name.startswith("OS_")], "they would bake into another project"
         self.asked.append(argv)
-        if argv[0] == "git":
-            code, said = 0, "0123abcd"
-        elif argv[0] == "ssh":
+        if argv[0] == "ssh":
             code, said = self.ssh(argv[-2], argv[-1], stdin)
         else:
             code, said = self.openstack(argv[3:])
@@ -87,6 +87,7 @@ class Cloud:
         if "check()" in command:
             script, name = shlex.split(command)[3], shlex.split(command)[5:]
             assert name in ([], ["shop", "ubuntu", "reset"]) and script.rstrip().endswith("echo checked")
+            self.checked = [shlex.split(line)[1] for line in script.splitlines() if line.startswith("check ")]
             return 0, {"check fails": "ok one\nfailed two\nchecked", "answer cut short": "ok one"}.get(
                 self.trouble, "ok one\nok two\nchecked")
         return 0, ""
@@ -141,6 +142,8 @@ def test_a_role_s_bake_leaves_an_active_image_and_no_builder_and_names_it_in_clo
     [(image, status)] = cloud.images.items()
     assert MADE.fullmatch(image) and status == "active" and cloud.servers == {} and cloud.boots == 1
     assert cloud.sent["infra/local.rules"], "a link would dangle on the builder"
+    masked = re.search(r'^IDLE_AT_BOOT="(.*)"', (INFRA / "install.sh").read_text(), re.M)[1].split()
+    assert {*(f"{unit} masked" for unit in masked), "GRUB boots without the initramfs"} < set(cloud.checked)
     before, after = SETTINGS.splitlines(), module.CLOUD.read_text().splitlines()
     assert [(old, new) for old, new in zip(before, after, strict=True) if old != new] == [
         ("    infra: cr-infra-bake1", f"    infra: {image}")]
