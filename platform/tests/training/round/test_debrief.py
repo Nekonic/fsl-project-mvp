@@ -82,9 +82,11 @@ def test_the_log_keeps_every_event_of_both_sides_as_it_was_written_but_the_ones_
     assert [one["at"] for one in kept] == sorted(one["at"] for one in kept)
 
 
-def test_the_log_lists_every_request_in_the_order_it_was_sent_with_the_case_or_action_it_was_sent_by(found):
+def test_the_log_lists_every_request_of_the_attacker_in_the_order_it_was_sent_with_the_case_or_action_it_was_sent_by(found):
     acted(found, "case", "m-case", 1, case="board-sqli-orderby-sqlmap", tool="sqlmap")
     acted(found, "request", "m-lost", 4, method="POST", path="/login/", status=500)
+    acted(found, "case", "m-customer", 5, case="board-normal-search")
+    Action.objects.filter(marker="m-customer").update(malicious=False)
     KeptRequests.objects.filter(round=found).update(requests=[
         logged("typed", 2, "/?q=1", ip=NEXT_ORIGIN), logged("c2", 3, "/?sort=b", marker="m-case", status=403),
         logged("c1", 1, "/?sort=a", marker="m-case")])

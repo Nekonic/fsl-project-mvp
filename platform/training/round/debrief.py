@@ -23,6 +23,8 @@ def event_rows(found: Round) -> list[dict]:
 def request_rows(acted: Sequence[ActionRecord]) -> list[dict]:
     rows = []
     for action in acted:
+        if action.malicious is False:
+            continue
         by = {"kind": action.kind, "case": action.case_id, "marker": action.marker}
         sent = [(one.started, one) for one in action.sent] or [(action.started_at, action)]
         rows += [(at, {"at": at.isoformat(), **by, "ip": one.source_ip, "method": one.method, "path": one.path,
