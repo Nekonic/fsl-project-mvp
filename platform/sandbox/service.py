@@ -218,9 +218,9 @@ def places(kept_ready: int) -> Places:
                   kept_ready=kept_ready, vcpus=vcpus * kept_ready, ram_mb=ram_mb * kept_ready)
 
 
-def opening(looked: Seen, wargame: str, held: set[int], take_others: bool = False) -> Opening:
+def opening(looked: Seen, wargame: str, held: set[int]) -> Opening:
     if looked.room is None:
-        hoped = opening(replace(looked, room=True), wargame, held, take_others)
+        hoped = opening(replace(looked, room=True), wargame, held)
         if hoped.build and not hoped.replacing:
             raise RoomUnread()
         return hoped
@@ -245,10 +245,10 @@ def opening(looked: Seen, wargame: str, held: set[int], take_others: bool = Fals
             stacks[number][0] != wargame and not looked.shares.get(stacks[number][0]))))]
     if spare:
         return Opening(spare[0], build=True, replacing=spare[0] in stacks)
-    others = [number for number in idle if take_others and number in stacks and stacks[number][0] != wargame]
+    others = [number for number in idle if number in stacks and stacks[number][0] != wargame]
     if others:
         return Opening(others[0], build=True, replacing=True)
-    if take_others and any(states[number].busy for number in free):
+    if any(states[number].busy for number in free):
         raise not_free_yet()
     raise quota_full()
 

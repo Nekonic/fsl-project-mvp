@@ -2275,17 +2275,15 @@ takes, in this order:
    step 3;
 5. a free stack another wargame keeps ready (user-orders #259): it is
    deleted and built for the pressed wargame, and the fill builds that
-   wargame's ready range again on the next number left empty. Only a
-   press for rounds (`POST /api/allocations/`) takes this step; a staff
-   check or try range stops at step 4. The number is held for the press,
+   wargame's ready range again on the next number left empty. A staff
+   check and a try range take this step as a press for rounds does. The number is held for the press,
    its build marked and its allocation written under the lock, before Heat
    is asked to delete the stack, so a fill that runs meanwhile cannot
    build on it.
 
 When none is left it answers `503 range_quota_full` at once, or
-`503 range_not_free_yet` with `retry_after` to a press for rounds while a number
-nobody holds is being deleted or built; `range_unavailable`
-stays for a short failure (the cloud not answering). Heat and Nova are read
+`503 range_not_free_yet` with `retry_after` while a number nobody holds is
+being deleted or built; `range_unavailable` stays for a short failure (the cloud not answering). Heat and Nova are read
 before the lock, and Nova's limits only when the likely choice is a new stack;
 when the choice under the lock needs a new stack that read did not expect
 (another press took the ready one meanwhile), the press leaves the lock and

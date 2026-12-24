@@ -292,9 +292,10 @@ def left(cloud, monkeypatch):
     monkeypatch.setattr(background, "run", lambda name, work: name == "cr-check" or work())
 
 
-def test_one_check_of_a_wargame_runs_at_a_time_and_only_while_a_range_can_be_built(as_staff, left, cloud):
-    cloud.slots, cloud.missing = 3, {3}
+def test_one_check_of_a_wargame_runs_at_a_time_and_only_while_a_range_can_be_built(as_staff, left, make_user):
     first = as_staff.post(CHECK.format("w1"))
+    slot_build_timers_fired()
+    checks.allocations.open_allocation(make_user("first"), "w1")
 
     assert first.status_code == 202
     refused(as_staff.post(CHECK.format("w1")), 409, "check_running")

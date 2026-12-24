@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from cr import errors
 from sandbox import service, slot_builds
 from tests import examples
 from tests.shape import refused
@@ -144,6 +145,28 @@ def test_a_press_takes_another_wargame_s_idle_ready_range_only_when_no_other_slo
     assert (shown["slot"], shown["ready"], another_s.resets) == (taken, False, deleted)
     assert states(taken) == [(slot_builds.BUILDING, "w1")] and cloud.in_slot(taken).ensured == ["w1"]
     assert another_s.stood == ("w1" if deleted else "w2")
+
+
+def a_check(user, number):
+    return allocations.open_check(user, "w1", number, lambda wargame: None, checks.CLOSE_GRACE)
+
+
+def a_try(user, number):
+    return allocations.open_try(user, "w1", number, lambda wargame: None)
+
+
+@pytest.mark.parametrize("opened", [a_check, a_try])
+def test_a_staff_check_and_a_try_take_another_wargame_s_idle_ready_range_when_no_number_is_free(
+        cloud, make_user, staff, opened):
+    no_slot_left(cloud, make_user)
+    number = wargames.latest(Wargame.objects.get(pk="w1")).number
+
+    held = opened(staff, number)
+
+    assert (held.slot, cloud.in_slot(2).resets, cloud.in_slot(2).stood) == (2, 1, f"w1.check{number}")
+    with pytest.raises(errors.Unavailable) as full:
+        opened(staff, number)
+    assert full.value.code == "range_quota_full"
 
 
 def test_a_press_leaves_another_wargame_s_ready_range_that_is_still_being_built(as_learner, cloud, make_user):
