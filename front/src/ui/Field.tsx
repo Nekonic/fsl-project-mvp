@@ -142,8 +142,8 @@ export function Form({ onSubmit, children }: FormProps) {
   );
 }
 
-export function FormGrid({ four, children }: { four?: boolean; children: ComponentChildren }) {
-  return <div class={four ? "form-grid-4" : "form-grid"}>{children}</div>;
+export function FormGrid({ children }: { children: ComponentChildren }) {
+  return <div class="form-grid">{children}</div>;
 }
 
 export function FormActions({ children }: { children: ComponentChildren }) {

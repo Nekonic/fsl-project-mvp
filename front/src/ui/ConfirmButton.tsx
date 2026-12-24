@@ -5,7 +5,6 @@ import { Button, type ButtonTone } from "./Button";
 
 export interface ConfirmButtonProps {
   tone?: ButtonTone;
-  armedTone?: ButtonTone;
   small?: boolean;
   busy?: boolean;
   disabled?: boolean;
@@ -15,7 +14,7 @@ export interface ConfirmButtonProps {
   children: ComponentChildren;
 }
 
-export function ConfirmButton({ tone = "ghost", armedTone = "danger", small, busy, disabled, confirm, warning, onConfirm, children }: ConfirmButtonProps) {
+export function ConfirmButton({ tone = "ghost", small, busy, disabled, confirm, warning, onConfirm, children }: ConfirmButtonProps) {
   const [armed, setArmed] = useState(false);
   const held = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -43,7 +42,7 @@ export function ConfirmButton({ tone = "ghost", armedTone = "danger", small, bus
   };
   return (
     <span ref={held} class="confirm-held">
-      <Button tone={armed ? armedTone : tone} small={small} busy={busy} disabled={disabled} onClick={press}>
+      <Button tone={armed ? "danger" : tone} small={small} busy={busy} disabled={disabled} onClick={press}>
         {armed ? confirm : children}
       </Button>
       {armed && <Button tone="ghost" small={small} onClick={() => setArmed(false)}>{t("common.cancel")}</Button>}

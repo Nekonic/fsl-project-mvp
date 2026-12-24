@@ -10,8 +10,6 @@ export interface TileProps {
   tone?: TileTone;
   label?: ComponentChildren;
   title: ComponentChildren;
-  text?: ComponentChildren;
-  foot?: ComponentChildren;
   action?: ComponentChildren;
   onOpen?: () => void;
 }
@@ -27,7 +25,7 @@ function openedFrom(event: MouseEvent, onOpen: (() => void) | undefined): void {
   onOpen();
 }
 
-export function Tile({ icon, tone = "blue", label, title, text, foot, action, onOpen }: TileProps) {
+export function Tile({ icon, tone = "blue", label, title, action, onOpen }: TileProps) {
   return (
     <div class={cx("tile", onOpen && "tile-opens")} onClick={(event) => openedFrom(event, onOpen)}>
       <div class="tile-band" />
@@ -35,9 +33,7 @@ export function Tile({ icon, tone = "blue", label, title, text, foot, action, on
       <div class="tile-body">
         {label && <span class="label">{label}</span>}
         <h4 class="tile-title">{title}</h4>
-        {text && <p class="tile-text">{text}</p>}
         <div class="tile-foot">
-          {foot}
           {action && <span class="tile-action">{action}</span>}
         </div>
       </div>

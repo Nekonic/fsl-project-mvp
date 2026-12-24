@@ -4,13 +4,12 @@ import { cx } from "./classes";
 export interface CardProps {
   pad?: "none" | "sm" | "md";
   list?: boolean;
-  scroll?: boolean;
   children: ComponentChildren;
 }
 
-export function Card({ pad = "none", list, scroll, children }: CardProps) {
+export function Card({ pad = "none", list, children }: CardProps) {
   return (
-    <div class={cx("card", pad === "md" && "card-pad", pad === "sm" && "card-pad-sm", list && "card-list", scroll && "table-scroll")}>
+    <div class={cx("card", pad === "md" && "card-pad", pad === "sm" && "card-pad-sm", list && "card-list")}>
       {children}
     </div>
   );
@@ -38,20 +37,16 @@ export function CardTitle({ children }: { children: ComponentChildren }) {
 
 export interface SectionProps {
   title?: ComponentChildren;
-  sub?: ComponentChildren;
-  actions?: ComponentChildren;
   large?: boolean;
   children?: ComponentChildren;
 }
 
-export function Section({ title, sub, actions, large, children }: SectionProps) {
+export function Section({ title, large, children }: SectionProps) {
   return (
     <section>
-      {(title || actions) && (
+      {title && (
         <div class="section-head">
-          {title && <h2 class={large ? "section-title-lg" : "section-title"}>{title}</h2>}
-          {sub !== undefined && <span class="section-sub">{sub}</span>}
-          {actions && <div class="section-actions">{actions}</div>}
+          <h2 class={large ? "section-title-lg" : "section-title"}>{title}</h2>
         </div>
       )}
       {children}
@@ -72,8 +67,8 @@ export function Stack({ gap = "md", children }: StackProps) {
   return <div class={gap === "sm" ? "stack-sm" : gap === "lg" ? "stack-lg" : "stack"}>{children}</div>;
 }
 
-export function Row({ wide, children }: { wide?: boolean; children: ComponentChildren }) {
-  return <div class={wide ? "row-wide" : "row"}>{children}</div>;
+export function Row({ children }: { children: ComponentChildren }) {
+  return <div class="row">{children}</div>;
 }
 
 export interface ColumnsProps {

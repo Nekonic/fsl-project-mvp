@@ -1,10 +1,11 @@
 import { api, ApiError, urlOf } from "./client";
-import { REOPEN_AFTER_MS, REOPEN_AT_MOST_MS } from "./follow";
 import type { paths } from "./schema";
 
 export const ALLOCATION_STREAM_PATH = "/api/allocations/{allocation_id}/stream/" satisfies keyof paths;
 export const RANGE_STREAM_PATH = "/api/staff/range/stream/" satisfies keyof paths;
 export const ROUNDS_STREAM_PATH = "/api/rounds/stream/" satisfies keyof paths;
+export const REOPEN_AFTER_MS = 3_000;
+export const REOPEN_AT_MOST_MS = 30_000;
 const PASSING_STATUSES = new Set([0, 429, 502, 503, 504]);
 
 export interface AllocationState {
@@ -14,17 +15,20 @@ export interface AllocationState {
 }
 
 interface Watched<S> {
-  url: string;
+  url: () => string;
   probe: () => Promise<unknown>;
   onState: (state: S) => void;
+  onMessage?: (data: string) => void;
   settled?: (state: S) => boolean;
+  gone?: (error: unknown) => boolean;
+  onGone?: () => void;
 }
 
 export function passes(error: unknown): boolean {
   return error instanceof ApiError && PASSING_STATUSES.has(error.status);
 }
 
-function watch<S>(watched: Watched<S>): () => void {
+export function watch<S>({ gone = (error) => !passes(error), ...watched }: Watched<S>): () => void {
   let source: EventSource | null = null;
   let reopening: ReturnType<typeof setTimeout> | null = null;
   let failures = 0;
@@ -41,8 +45,9 @@ function watch<S>(watched: Watched<S>): () => void {
     try {
       await watched.probe();
     } catch (error) {
-      if (!passes(error)) {
+      if (!stopped && gone(error)) {
         stop();
+        watched.onGone?.();
         return;
       }
     }
@@ -50,7 +55,7 @@ function watch<S>(watched: Watched<S>): () => void {
   };
   const open = () => {
     if (stopped) return;
-    const made = new EventSource(watched.url);
+    const made = new EventSource(watched.url());
     source = made;
     made.addEventListener("state", (message) => {
       if (stopped || source !== made) return;
@@ -59,6 +64,7 @@ function watch<S>(watched: Watched<S>): () => void {
       if (watched.settled?.(state)) stop();
       watched.onState(state);
     });
+    made.onmessage = (message: MessageEvent<string>) => watched.onMessage?.(message.data);
     made.onerror = () => {
       if (source !== made || made.readyState !== EventSource.CLOSED) return;
       made.close();
@@ -73,7 +79,7 @@ function watch<S>(watched: Watched<S>): () => void {
 
 export function watchAllocation(allocation: number, onState: (state: AllocationState) => void): () => void {
   return watch<AllocationState>({
-    url: urlOf(ALLOCATION_STREAM_PATH, { allocation_id: allocation }),
+    url: () => urlOf(ALLOCATION_STREAM_PATH, { allocation_id: allocation }),
     probe: () => api.get("/api/allocations/{allocation_id}/", { params: { allocation_id: allocation } }),
     onState,
     settled: (state) => state.settled,
@@ -81,11 +87,11 @@ export function watchAllocation(allocation: number, onState: (state: AllocationS
 }
 
 export function watchRange(onState: () => void): () => void {
-  return watch<unknown>({ url: urlOf(RANGE_STREAM_PATH), probe: () => api.get("/api/staff/range/"), onState });
+  return watch<unknown>({ url: () => urlOf(RANGE_STREAM_PATH), probe: () => api.get("/api/staff/range/"), onState });
 }
 
 export function watchRounds(onState: () => void): () => void {
-  return watch<unknown>({ url: urlOf(ROUNDS_STREAM_PATH), probe: () => api.get("/api/rounds/", { query: { mine: true } }), onState });
+  return watch<unknown>({ url: () => urlOf(ROUNDS_STREAM_PATH), probe: () => api.get("/api/rounds/", { query: { mine: true } }), onState });
 }
 
 export function untilAllocation<T>(allocation: number, read: () => Promise<T>, done: (value: T) => boolean, signal: AbortSignal): Promise<T> {

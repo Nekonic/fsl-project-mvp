@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, call, REQUEST_TIMEOUT_MS } from "./client";
-import { follow, holdAllocation, REOPEN_AFTER_MS, REOPEN_AT_MOST_MS } from "./follow";
+import { follow, holdAllocation } from "./follow";
+import { REOPEN_AFTER_MS, REOPEN_AT_MOST_MS } from "./watch";
 import { FakeEventSource } from "../testing/fakeEventSource";
 import { json, refusal } from "../testing/serve";
 
@@ -78,7 +79,7 @@ it("ends a call the server never answers at the request timeout", async () => {
 
 describe("a round's event stream", () => {
   it("is one for every pane that listens, from the newest event, and closes with the last of them", () => {
-    const stops = [follow(901, () => undefined, ["round.ended"]), follow(901, () => undefined)];
+    const stops = [follow(901, () => undefined), follow(901, () => undefined)];
     expect(FakeEventSource.of(901).map((one) => one.url)).toEqual(["/api/rounds/901/events/stream/?tail=true"]);
     stops[0]!();
     expect(FakeEventSource.of(901)[0]!.closed).toBe(false);

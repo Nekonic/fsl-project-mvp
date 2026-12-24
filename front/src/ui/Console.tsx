@@ -103,54 +103,39 @@ export function KeptPane({ shown, children }: { shown: boolean; children: Compon
 
 export interface PaneProps {
   title?: ComponentChildren;
-  meta?: ComponentChildren;
-  actions?: ComponentChildren;
   dark?: boolean;
   scroll?: boolean;
   children: ComponentChildren;
 }
 
-export function Pane({ title, meta, actions, dark, scroll = true, children }: PaneProps) {
+export function Pane({ title, dark, scroll = true, children }: PaneProps) {
   return (
     <section class={cx("pane", dark && "pane-dark")}>
-      {(title || meta || actions) && <PaneHeader title={title} meta={meta} actions={actions} />}
+      {title && <PaneHeader title={title} />}
       {scroll ? <div class="pane-scroll">{children}</div> : children}
     </section>
   );
 }
 
-export interface PaneHeaderProps {
-  title?: ComponentChildren;
-  meta?: ComponentChildren;
-  actions?: ComponentChildren;
-}
-
-export function PaneHeader({ title, meta, actions }: PaneHeaderProps) {
+export function PaneHeader({ title }: { title: ComponentChildren }) {
   return (
     <div class="pane-bar">
-      {title && <b class="pane-title">{title}</b>}
-      {meta && <span class="pane-meta">{meta}</span>}
-      {actions && <div class="pane-actions">{actions}</div>}
+      <b class="pane-title">{title}</b>
     </div>
   );
 }
 
 export interface PaneSectionProps {
   title?: ComponentChildren;
-  meta?: ComponentChildren;
-  actions?: ComponentChildren;
-  ruled?: boolean;
   children?: ComponentChildren;
 }
 
-export function PaneSection({ title, meta, actions, ruled, children }: PaneSectionProps) {
+export function PaneSection({ title, children }: PaneSectionProps) {
   return (
-    <section class={cx("pane-section", ruled && "is-ruled")}>
-      {(title || actions) && (
+    <section class="pane-section">
+      {title && (
         <div class="pane-section-head">
-          {title && <h2>{title}</h2>}
-          {meta && <span>{meta}</span>}
-          {actions && <div class="pane-actions">{actions}</div>}
+          <h2>{title}</h2>
         </div>
       )}
       {children}
@@ -158,25 +143,8 @@ export function PaneSection({ title, meta, actions, ruled, children }: PaneSecti
   );
 }
 
-export interface AsideCardProps {
-  title?: ComponentChildren;
-  meta?: ComponentChildren;
-  lost?: boolean;
-  children?: ComponentChildren;
-}
-
-export function AsideCard({ title, meta, lost, children }: AsideCardProps) {
-  return (
-    <div class={cx("aside-card", lost && "is-lost")}>
-      {(title || meta !== undefined) && (
-        <div class="aside-card-head">
-          {title && <b>{title}</b>}
-          {meta !== undefined && <span>{meta}</span>}
-        </div>
-      )}
-      {children}
-    </div>
-  );
+export function AsideCard({ children }: { children?: ComponentChildren }) {
+  return <div class="aside-card">{children}</div>;
 }
 
 export interface FrameEmptyProps {

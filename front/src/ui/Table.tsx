@@ -18,8 +18,6 @@ export interface TableProps<Row> {
   rows: Row[];
   rowKey: (row: Row, index: number) => string | number;
   variant?: "plain" | "grid" | "compact";
-  foot?: ComponentChildren;
-  selected?: (row: Row) => boolean;
   scroll?: boolean;
 }
 
@@ -48,7 +46,7 @@ function shownColumns<Row>(columns: Column<Row>[], row: Row): Column<Row>[] {
   return shown;
 }
 
-export function Table<Row>({ columns, rows, rowKey, variant = "plain", foot, selected, scroll = true }: TableProps<Row>) {
+export function Table<Row>({ columns, rows, rowKey, variant = "plain", scroll = true }: TableProps<Row>) {
   const table = (
     <table class={VARIANT[variant]}>
       {columns.some((column) => column.label) && (
@@ -58,12 +56,11 @@ export function Table<Row>({ columns, rows, rowKey, variant = "plain", foot, sel
       )}
       <tbody>
         {rows.map((row, index) => (
-          <tr key={rowKey(row, index)} aria-selected={selected ? selected(row) : undefined}>
+          <tr key={rowKey(row, index)}>
             {shownColumns(columns, row).map((column) => <Cell key={column.key} column={column} row={row} index={index} />)}
           </tr>
         ))}
       </tbody>
-      {foot && <tfoot>{foot}</tfoot>}
     </table>
   );
   return scroll ? <div class={cx("table-scroll")}>{table}</div> : table;

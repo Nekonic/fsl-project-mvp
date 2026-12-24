@@ -22221,3 +22221,9 @@ and `cr-infra-bake18` had named two different images.
 prints and had no caller. Both are gone. `board.rules` stays with its folder and its exception from the no-comments
 rule: `deploy/roles/infra/local.rules` links to it, and the infra image's `install.sh` installs it as the rule file a
 sensor starts with.
+
+**The front.** Props no screen passed are gone from `front/src/ui` with their CSS, and so is `Badges`. `follow.ts` passed
+a `backlog` that was always false and kept `kinds` and `judged` that nothing read. `watch()` in `api/watch.ts` is the one
+place that opens an EventSource and opens it again after a break; a round's follower is built on it. What ends a stream
+for good still differs: a round's stops at the three codes that name the viewer or the round, every other one at any
+refusal but a busy or absent server.
