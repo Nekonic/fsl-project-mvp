@@ -22237,8 +22237,8 @@ time when the suite was much longer.
 | One line in `platform/training/defence/mistakes.py` | 130 s (57 of 139 test files, no front) | 213 s (every test file, the front) |
 | One line in `docs/ARCHITECTURE.md` | 60 s (11 test files) | 8 s (3 test files) |
 
-Measured on the development host on 2026-12-24 with another session's tests on the same four cores (load 2 to 5); a run
-under load 7 took 287 s.
+Measured on the development host on 2026-12-24 with another session's tests on the same four cores (load 2 to 5). Other
+full runs that day took 251 s, 287 s and, with the load past 6, 340 s.
 
 - Without arguments it runs the schema, every unit and API test and the front. When nothing but documents changed since
   `origin/dev` it runs the three files of `DOCUMENT_TESTS`. A change of nothing runs everything, which is what CI sees
@@ -22251,6 +22251,9 @@ under load 7 took 287 s.
   modules a change reaches, which the session now picks from the table of `test/README.md`; a one-file change's shorter
   run, for which pytest takes the file by name.
 - A test that reads documents and is not in `DOCUMENT_TESTS` fails first on CI, not before the push.
+- The tests of a wargame's check stamped the target's clock once and let the platform's run on, so a check that took
+  more than 2 s on a busy host failed `target_clock`: one test in one full run, three in the next. Both clocks now stand
+  still in the fixture; the test that sets them 2.5 s apart is unchanged.
 - `.gitignore` names `.venv` and `front/node_modules` without the slash: a worktree links both, and a link counted as a
   new file.
 

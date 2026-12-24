@@ -66,8 +66,10 @@ def checking(cloud, settings, tmp_path, monkeypatch):
     monkeypatch.setattr(checks.marked_alerts, "Marked", Watch)
     ticks = itertools.count()
     monkeypatch.setattr(checks, "ticking", lambda: float(next(ticks)))
+    now = time.time()
+    monkeypatch.setattr(checks, "clock", lambda: now)
     for one in (cloud.in_slot(1), cloud.in_slot(2)):
-        one.target.answers.insert(0, ("date +%s.%N", f"{time.time():.6f}\n", 0))
+        one.target.answers.insert(0, ("date +%s.%N", f"{now:.6f}\n", 0))
         one.box.answer("cr.status=", OK_PAGE)
         one.box.answer("sqlmap", DUMP)
         node = one.defence.node_runner("sensor")
