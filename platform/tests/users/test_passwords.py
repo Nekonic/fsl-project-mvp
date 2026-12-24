@@ -4,6 +4,7 @@ from rest_framework.test import APIClient
 
 from tests.conftest import CALLER, PASSWORD
 from tests.shape import refused
+from users.models import SignInCount
 
 NEW = "violet-harbour-1187"
 
@@ -85,6 +86,28 @@ def test_a_password_staff_reset_is_shown_once_and_must_be_changed_before_anythin
     assert waiting.get("/api/me/").json()["must_change_password"] is True
     assert browser.get("/api/rounds/").status_code == 200
     assert reset(as_staff, "learner").json()["temporary_password"] != issued
+
+
+def test_an_account_staff_make_signs_in_at_once_with_a_password_shown_once_and_is_no_sign_up(as_staff, forget_counts):
+    answer = as_staff.post("/api/staff/users/", {"username": "newcomer", "is_staff": True}, format="json")
+    issued = answer.json()["temporary_password"]
+
+    assert (answer.status_code, answer["Cache-Control"]) == (201, "no-store")
+    assert set(answer.json()) == {"username", "temporary_password"} and SignInCount.objects.count() == 0
+    [listed] = [one for one in as_staff.get("/api/staff/users/").json() if one["username"] == "newcomer"]
+    assert (listed["approved"], listed["is_staff"], listed["email"]) == (True, False, "")
+    browser = signed_in("newcomer", issued)
+    refused(browser.get("/api/rounds/"), 403, "password_change_required")
+    assert change(browser, current=issued).json()["must_change_password"] is False
+    assert browser.get("/api/rounds/").status_code == 200
+
+
+@pytest.mark.parametrize("username, code", [("LEARNER", "username_taken"), ("two words", "invalid"), ("", "blank")])
+def test_an_account_staff_cannot_make_says_why_and_makes_nothing(as_staff, learner, username, code):
+    before = get_user_model().objects.count()
+
+    refused(as_staff.post("/api/staff/users/", {"username": username}, format="json"), 400, code, "username")
+    assert get_user_model().objects.count() == before
 
 
 @pytest.mark.parametrize("username, status, code", [

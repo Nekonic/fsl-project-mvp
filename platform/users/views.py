@@ -104,12 +104,26 @@ class AccountNames(APIView):
         return Response(serializers.AccountName([{"username": name} for name in service.approved_names()], many=True).data)
 
 
+def temporary_password(found, temporary: str, answered: int = status.HTTP_200_OK) -> Response:
+    answer = Response(serializers.PasswordReset({"username": found.username, "temporary_password": temporary}).data,
+                      status=answered)
+    answer["Cache-Control"] = "no-store"
+    return answer
+
+
 class Users(APIView):
     permission_classes = [users.IsStaff]
 
     @extend_schema(tags=STAFF, responses=serializers.Account(many=True), operation_id="staff_users")
     def get(self, request):
         return Response(serializers.Account(service.users(), many=True).data)
+
+    @extend_schema(tags=STAFF, request=serializers.NewAccount, responses={201: serializers.PasswordReset},
+                   operation_id="staff_user_create")
+    def post(self, request):
+        given = serializers.NewAccount(data=request.data)
+        given.is_valid(raise_exception=True)
+        return temporary_password(*service.create(**given.validated_data), status.HTTP_201_CREATED)
 
 
 class Account(APIView):
@@ -143,11 +157,7 @@ class PasswordReset(APIView):
     @extend_schema(tags=STAFF, request=None, responses=serializers.PasswordReset,
                    operation_id="staff_user_password_reset")
     def post(self, request, username: str):
-        found, temporary = service.reset_password(username)
-        answer = Response(serializers.PasswordReset({"username": found.username,
-                                                     "temporary_password": temporary}).data)
-        answer["Cache-Control"] = "no-store"
-        return answer
+        return temporary_password(*service.reset_password(username))
 
 
 class Blocks(APIView):

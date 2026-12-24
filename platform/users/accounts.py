@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 from django.contrib import auth
 from django.contrib.auth import get_user_model, password_validation
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.middleware.csrf import get_token
 from django.utils import timezone
@@ -105,6 +105,26 @@ def change_password(request, current_password: str, new_password: str) -> None:
     auth.update_session_auth_hash(request, user)
 
 
+def username_refusals(username: str) -> list[errors.FieldError]:
+    if get_user_model().objects.filter(username__iexact=username).exists():
+        return [errors.FieldError(path="username", code="username_taken")]
+    return []
+
+
+def create(username: str) -> tuple[object, str]:
+    temporary = secrets.token_urlsafe(TEMPORARY_PASSWORD_BYTES)
+    refusals = username_refusals(username)
+    if refusals:
+        raise errors.Invalid(errors=tuple(refusals))
+    try:
+        with transaction.atomic():
+            made = get_user_model().objects.create_user(username=username, password=temporary)
+            PasswordChangeRequired.objects.create(user=made)
+    except IntegrityError as taken:
+        raise errors.Invalid(code="username_taken", path="username") from taken
+    return made, temporary
+
+
 def reset_password(username: str) -> tuple[object, str]:
     found = user(username)
     if found.is_staff:
@@ -138,10 +158,7 @@ def sign_up(request, email: str, username: str, password: str, turnstile_token: 
         raise errors.TooMany(code="sign_ups_throttled", params={"retry_after": blocks.COUNTED_FOR})
     if not (request.user.is_authenticated and request.user.is_staff):
         turnstile.check(turnstile_token, blocks.address(request), caller_hostname(request))
-    refusals = []
-    if users.filter(username__iexact=username).exists():
-        refusals.append(errors.FieldError(path="username", code="username_taken"))
-    refusals += password_errors(username, password)
+    refusals = username_refusals(username) + password_errors(username, password)
     if refusals:
         raise errors.Invalid(errors=tuple(refusals))
     blocks.count_sign_up(request)

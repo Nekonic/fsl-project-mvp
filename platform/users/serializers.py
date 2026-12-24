@@ -9,9 +9,17 @@ class Credentials(serializers.Serializer):
                                       source="turnstile_token")
 
 
+def new_username() -> serializers.RegexField:
+    return serializers.RegexField(r"^[\w.@+-]+\Z", max_length=150)
+
+
 class SignUp(Credentials):
     email = serializers.EmailField(max_length=254)
-    username = serializers.RegexField(r"^[\w.@+-]+\Z", max_length=150)
+    username = new_username()
+
+
+class NewAccount(serializers.Serializer):
+    username = new_username()
 
 
 class SignUpSettings(serializers.Serializer):

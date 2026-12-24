@@ -2266,6 +2266,31 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errors'
+    post:
+      operationId: staff_user_create
+      tags:
+      - staff
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewAccountRequest'
+        required: true
+      security:
+      - cr_session: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordReset'
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
   /api/staff/users/{username}/:
     delete:
       operationId: staff_user_delete
@@ -4401,6 +4426,16 @@ components:
       - counted
       - left
       - made
+    NewAccountRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 150
+          pattern: ^[\w.@+-]+$
+      required:
+      - username
     NextOrigin:
       type: object
       properties:
