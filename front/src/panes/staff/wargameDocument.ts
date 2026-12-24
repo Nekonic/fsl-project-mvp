@@ -446,8 +446,9 @@ function attackFinding(line: CheckLine): CheckFinding {
   const alerts = checkAlertsOf(params);
   if (line.passed) return { text: "", alerts: expect ? alerts.filter((alert) => namesExpected(alert.signature, expect)) : alerts, signatures: false };
   if (!alerts.length) return { text: t("staff.wargame.check_note.no_alert"), alerts, signatures: true };
-  const named = expect && !alerts.some((alert) => namesExpected(alert.signature, expect));
-  return { text: named ? t("staff.wargame.check_note.expect_missing", { expect }) : t("staff.wargame.check_note.benign_too"), alerts, signatures: true };
+  if (!expect) return { text: t("staff.wargame.check_note.expect_empty"), alerts, signatures: true };
+  const named = alerts.some((alert) => namesExpected(alert.signature, expect));
+  return { text: named ? t("staff.wargame.check_note.benign_too") : t("staff.wargame.check_note.expect_missing", { expect }), alerts, signatures: true };
 }
 
 function seconds(params: Record<string, unknown>, passed: boolean): string {
