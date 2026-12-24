@@ -115,13 +115,31 @@ describe("the console's header", () => {
     await waitFor(() => expect(`${location.pathname}${location.search}`).toBe(`/rounds/${ROUND}/result?side=attack`));
   });
 
-  it("of a round that is ending says so, and moves to the result as soon as the event tells the reason", async () => {
-    serveRound({ round: { ending: true } });
+  it("of a round that starts to end says so, and moves to the result as soon as the event tells the reason", async () => {
+    const { round } = serveRound();
     openConsole("defence");
+    await bar(t("round.time_left"));
+    round.ending = true;
+    sendToRound(ROUND, { id: 1, kind: "player.joined" });
     expect(within(await bar(t("phase.ending"))).queryByRole("button")).toBeNull();
     expect(location.pathname).toBe("/");
-    sendToRound(ROUND, { id: 1, kind: "round.ending", body: { reason: "forfeit_attack" } });
+    sendToRound(ROUND, { id: 2, kind: "round.ending", body: { reason: "forfeit_attack" } });
     await waitFor(() => expect(`${location.pathname}${location.search}`).toBe(`/rounds/${ROUND}/result?side=defence`));
+  });
+
+  it.each([
+    ["is being ended", { ending: true }],
+    ["ran out of time", { ends_at: secondsFromNow(-1) }],
+  ])("opened on a round that %s stays when the round has ended, and offers the result", async (_state, given) => {
+    const { round } = serveRound({ round: given });
+    openConsole("defence");
+    await bar("red-player");
+    Object.assign(round, { phase: "ended", ending: false, end_reason: "time_limit" });
+    sendToRound(ROUND, { id: 1, kind: "round.ended", body: { reason: "time_limit" } });
+    const shown = await bar(t("end_reason.time_limit"));
+    expect(within(shown).getByRole("link", { name: t("round.see_result") })).toBeTruthy();
+    await settled();
+    expect(location.pathname).toBe("/");
   });
 
   it("shows the whole time at the start by the server's clock, however long the page was open and however wrong the browser's clock is", async () => {

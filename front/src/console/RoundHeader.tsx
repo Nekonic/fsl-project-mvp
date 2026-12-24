@@ -14,7 +14,7 @@ import { api, type ApiError } from "../api/client";
 import { serverNow, useServerNow } from "../api/serverClock";
 import { endedReason } from "../pages/roundText";
 import { rememberAllocation, rememberEndReason, rememberLootTaken, rememberRound, rememberScore, rememberedEndReason, rememberedRound, roundGlimpse } from "../roundMemory";
-import { ROUND_ENDING, useEndReasonHeard } from "./roundOver";
+import { isOver, ROUND_ENDING, useEndReasonHeard } from "./roundOver";
 
 const FORFEIT_PATH = {
   attack: "/api/rounds/{round_id}/attack/forfeit/",
@@ -145,9 +145,9 @@ export function StartingFor({ round, since }: { round: number; since?: string | 
 
 function useResultOnceOver(round: number, side: Side, read: Schemas["RoundShown"] | undefined, known: boolean): void {
   const phase = read?.round === round ? read.phase : undefined;
-  const [opened, setOpened] = useState<{ round: number; ended: boolean } | undefined>(undefined);
-  if (phase && opened?.round !== round) setOpened({ round, ended: phase === "ended" });
-  const go = phase !== undefined && opened?.round === round && !opened.ended && known;
+  const [opened, setOpened] = useState<{ round: number; over: boolean } | undefined>(undefined);
+  if (phase && opened?.round !== round) setOpened({ round, over: isOver(read, serverNow(), Boolean(rememberedEndReason(round))) });
+  const go = phase !== undefined && opened?.round === round && !opened.over && known;
   useEffect(() => {
     if (go) navigate(to.result(round, side));
   }, [go, round, side]);
