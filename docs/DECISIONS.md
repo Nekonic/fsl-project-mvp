@@ -22214,3 +22214,10 @@ and `cr-infra-bake18` had named two different images.
   `/etc/.updated` and `/var/.updated` with the time of `/usr` itself.
 - w1's `install.sh` holds the guide's commands and has not run on the cloud yet, and neither has a role's bake by the new
   command.
+
+## 2026-12-24 — The tools hold what somebody uses (user-orders #281)
+
+**Leftovers.** `deploy/suricata/rules/corp.rules` had no reader, and `python -m bots.tools` printed what `bots.cli tools`
+prints and had no caller. Both are gone. `board.rules` stays with its folder and its exception from the no-comments
+rule: `deploy/roles/infra/local.rules` links to it, and the infra image's `install.sh` installs it as the rule file a
+sensor starts with.
