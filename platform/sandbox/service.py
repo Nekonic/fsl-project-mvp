@@ -118,9 +118,7 @@ def clock() -> float:
 
 
 def numbers(whole, stacks: dict[int, tuple[str, str]] | None = None) -> list[int]:
-    if not hasattr(whole, "in_slot"):
-        return [1]
-    standing = standing_stacks(whole) if stacks is None else stacks
+    standing = whole.standing_stacks() if stacks is None else stacks
     return sorted(set(range(1, whole.slots + 1)) | set(standing))
 
 
@@ -173,10 +171,6 @@ def unusable(plan) -> bool:
     return bool(plan.stale) or plan.broken or outdated(plan)
 
 
-def standing_stacks(whole) -> dict[int, tuple[str, str]]:
-    return whole.standing_stacks() if hasattr(whole, "standing_stacks") else {}
-
-
 def slot_ready(number: int | None) -> bool:
     return number is not None and slot_builds.standing(store(), number).state == slot_builds.IDLE
 
@@ -189,36 +183,27 @@ def build_failure(number: int | None) -> str | None:
 
 
 def connect_ahead(allocation) -> list[str]:
-    one = substrate.allocation_range(allocation) if allocation.slot else None
-    return one.connect_ahead() if one is not None and hasattr(one, "connect_ahead") else []
-
-
-def has_room(whole) -> bool:
-    return whole.has_room() if hasattr(whole, "has_room") else True
+    return substrate.allocation_range(allocation).connect_ahead() if allocation.slot else []
 
 
 def stale_stacks(whole, wargame: str, stacks: dict[int, tuple[str, str]], held: set[int]) -> frozenset[int]:
     kept = store()
     ready = [number for number, stack in sorted(stacks.items()) if number not in held
              and stack == (wargame, pool.READY) and slot_builds.standing(kept, number).state == slot_builds.IDLE]
-    if not ready or not hasattr(whole, "plan_slots"):
+    if not ready:
         return frozenset()
     return frozenset(number for number, plan in zip(ready, whole.plan_slots(ready)) if unusable(plan))
 
 
 def seen(whole, wargame: str, held: set[int]) -> Seen:
-    stacks = standing_stacks(whole)
-    looked = Seen(numbers=tuple(numbers(whole, stacks)), stacks=stacks, shares=shares(), most=most_ranges(whole),
+    stacks = whole.standing_stacks()
+    looked = Seen(numbers=tuple(numbers(whole, stacks)), stacks=stacks, shares=shares(), most=whole.slots,
                   stale=stale_stacks(whole, wargame, stacks, held))
     try:
         likely = opening(replace(looked, room=True), wargame, held)
     except errors.Unavailable:
         return looked
-    return replace(looked, room=has_room(whole)) if likely.build and not likely.replacing else looked
-
-
-def most_ranges(whole) -> int:
-    return whole.slots if hasattr(whole, "in_slot") else 0
+    return replace(looked, room=whole.has_room()) if likely.build and not likely.replacing else looked
 
 
 def taken(stacks: dict[int, tuple[str, str]], kept, listed) -> int:
@@ -230,15 +215,11 @@ def at_most(most: int, stacks: dict[int, tuple[str, str]], kept, listed) -> bool
     return bool(most) and taken(stacks, kept, listed) >= most
 
 
-def range_size(whole) -> tuple[int, int]:
-    return whole.range_size() if hasattr(whole, "range_size") else (0, 0)
-
-
 def places(kept_ready: int) -> Places:
     whole, kept = substrate.whole_range(), store()
-    stacks = standing_stacks(whole)
-    most = most_ranges(whole)
-    vcpus, ram_mb = range_size(whole) if kept_ready else (0, 0)
+    stacks = whole.standing_stacks()
+    most = whole.slots
+    vcpus, ram_mb = whole.range_size() if kept_ready else (0, 0)
     return Places(slots=most, in_use=taken(stacks, kept, numbers(whole, stacks)), most_kept_ready=max(0, most - 1),
                   kept_ready=kept_ready, vcpus=vcpus * kept_ready, ram_mb=ram_mb * kept_ready)
 
@@ -357,7 +338,7 @@ def short_of_share(whole, kept, wargame: str, slot: int, held: set[int]) -> bool
     wanted = shares().get(wargame, 0)
     if not wanted:
         return False
-    stacks = standing_stacks(whole)
+    stacks = whole.standing_stacks()
     unfit = stale_stacks(whole, wargame, stacks, set(held) | {slot})
     have = 0
     for number in numbers(whole, stacks):
@@ -399,7 +380,7 @@ def slot_wargame(stacks: dict[int, tuple[str, str]], kept, number: int) -> str:
 
 def slots(holders: dict[int, Holder]) -> list[SlotLine]:
     whole, kept = substrate.whole_range(), store()
-    stacks = standing_stacks(whole)
+    stacks = whole.standing_stacks()
     return [SlotLine(slot=number, wargame=slot_wargame(stacks, kept, number), holder=holders.get(number),
                      refill=slot_builds.standing(kept, number).shown()) for number in numbers(whole, stacks)]
 
@@ -512,7 +493,7 @@ def fill_pool(held: set[int], unheld: Callable[[int, Callable[[], bool]], bool] 
     whole, kept = cloud_range(), store()
     take_over_closes(held, unheld)
     wanted = shares()
-    stacks = standing_stacks(whole)
+    stacks = whole.standing_stacks()
     free = [number for number in numbers(whole, stacks) if number not in held]
     states = {number: slot_builds.standing(kept, number) for number in free}
 
@@ -541,7 +522,7 @@ def fill_pool(held: set[int], unheld: Callable[[int, Callable[[], bool]], bool] 
         return swapped(number, slot_builds.building(clock, number, wargame, replaced=replaced))
 
     standing = [number for number in free if states[number].state == slot_builds.IDLE and number in stacks]
-    listed, most = numbers(whole, stacks), most_ranges(whole)
+    listed, most = numbers(whole, stacks), whole.slots
     have: Counter = Counter()
     worn = []
     for number, plan in zip(standing, whole.plan_slots(standing)):
@@ -596,9 +577,7 @@ def hand_out_certificate() -> list[int]:
     if held is None:
         return []
     whole = substrate.whole_range()
-    if not hasattr(whole, "in_slot"):
-        return []
-    standing = sorted(standing_stacks(whole))
+    standing = sorted(whole.standing_stacks())
     for gone in set(_handed_out) - set(standing):
         del _handed_out[gone]
     handed = []
@@ -618,7 +597,5 @@ def hand_out_certificate() -> list[int]:
 def advance_slot(number: int, wait: float = 0.0) -> slot_builds.SlotBuild:
     kept = store()
     owed = slot_builds.standing(kept, number)
-    whole = substrate.whole_range()
-    reached = whole.in_slot(number, owed.wargame) if hasattr(whole, "in_slot") else whole
-    return slot_builds.advance(kept, clock, reached, wait)
+    return slot_builds.advance(kept, clock, substrate.whole_range().in_slot(number, owed.wargame), wait)
 

@@ -569,7 +569,6 @@ class Cloud:
     user: str
     ssh_user: str
     ssh_key: str
-    ssh_config: str = ""
     glance: str = ""
     domain: str = "Default"
     heat: str = ""
@@ -722,9 +721,6 @@ class OpenStack:
             self._shape = shape
         return shape
 
-    def segments(self) -> tuple[Segment, ...]:
-        return self.describe().segments
-
     def host_key_alias(self, address: str) -> str:
         held = self._current_held()
         if held is not None and held.generations.get(address):
@@ -850,11 +846,10 @@ class OpenStack:
     def node_runner(self, role: str):
         return self._shell(self._placed(role)[0])
 
-    def _sent(self, argv: list[str], container: str, reads_input: bool, tty: bool = False) -> list[str]:
+    def _sent(self, argv: list[str], container: str, reads_input: bool) -> list[str]:
         if not container:
             return [*ELEVATED, *argv]
         flags = ["-i"] if reads_input else []
-        flags += ["-t"] if tty else []
         return [*ELEVATED, "docker", "exec", *flags, container, *argv]
 
     def _shell(self, node: str, container: str = "", address: str = ""):
@@ -911,12 +906,7 @@ class OpenStack:
         ]
 
     def _config(self, written: Path, address: str) -> Path:
-        included = []
-        reaching = self._reaching()
-        if reaching.ssh_config:
-            linked = written.with_name("deployment_ssh_config")
-            linked.symlink_to(Path(reaching.ssh_config).expanduser().resolve())
-            included.append(f'Include "{linked}"')
+        ssh_key = self._reaching().ssh_key
         defaults = [
             "Host *",
             "  BatchMode yes",
@@ -929,11 +919,11 @@ class OpenStack:
             f"  ControlPath {SHARED_CONNECTIONS}",
             f"  ControlPersist {SHARED_FOR}",
         ]
-        if reaching.ssh_key:
-            defaults.append(f'  UserKnownHostsFile "{known_hosts(reaching.ssh_key)}"')
+        if ssh_key:
+            defaults.append(f'  UserKnownHostsFile "{known_hosts(ssh_key)}"')
         generation = self._generations.get(address)
         aliased = [f"Host {address}", f"  HostKeyAlias {generation}"] if generation else []
-        written.write_text("\n".join(included + aliased + defaults) + "\n")
+        written.write_text("\n".join(aliased + defaults) + "\n")
         return written
 
     def launcher(self, segment_id: str):
@@ -1450,13 +1440,6 @@ class OpenStack:
 
     def reset_slot(self) -> list[tuple[str, str]]:
         return [(stack_name(self.slot), ident) for _, ident in self.teardown_slot()]
-
-    def play(self, wargame: str) -> None:
-        stack = self._stacks().get(self.slot)
-        running = _tag(stack, WARGAME_TAG) if stack else ""
-        if running and running != wargame:
-            raise RangeUnavailable(f"slot {self.slot} runs {running}, not {wargame}; a session opens on a slot "
-                                   f"built for its wargame")
 
     def configure_slot(self) -> list[tuple[str, tuple[str, ...]]]:
         self._shape = None

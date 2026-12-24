@@ -1139,9 +1139,7 @@ def terminal_shell(round_id: int, terminal: str) -> Shell:
     if player is None:
         raise errors.NotAPlayer()
     address, account = shell_of(player)
-    reached = range_of(found)
-    alias = reached.host_key_alias(address) if hasattr(reached, "host_key_alias") else ""
-    return Shell(address=address, alias=alias or address, account=account)
+    return Shell(address=address, alias=range_of(found).host_key_alias(address) or address, account=account)
 
 
 def map_of(found: Round, side: str) -> dict:

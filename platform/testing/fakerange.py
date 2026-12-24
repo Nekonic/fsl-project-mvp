@@ -55,6 +55,9 @@ class DefenceRange:
     def address(self, role: str) -> str:
         return {"waf": WAF_MANAGEMENT, "sensor": SENSOR_MANAGEMENT}.get(role, "")
 
+    def host_key_alias(self, address: str) -> str:
+        return ""
+
     def in_slot(self, number: int, wargame: str = "") -> "DefenceRange":
         self.slots.append(number)
         return self
@@ -80,9 +83,6 @@ class AttackRange:
     def describe(self) -> Shape:
         return Shape(segments=self.segments_given, sensors=())
 
-    def segments(self):
-        return self.segments_given
-
     def runner(self, role: str, segment_id: str = "") -> FakeRunner:
         if role == "customers":
             return self.customers
@@ -101,6 +101,12 @@ class AttackRange:
 
     def address(self, role: str) -> str:
         return KALI_MANAGEMENT
+
+    def connect_ahead(self) -> list[str]:
+        return []
+
+    def host_key_alias(self, address: str) -> str:
+        return ""
 
     def worn(self) -> list[str]:
         return [one.argv[-1] for one in self.box.matching("set-origin")]

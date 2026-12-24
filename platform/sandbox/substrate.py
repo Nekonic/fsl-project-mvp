@@ -31,9 +31,7 @@ def whole_range(cfg: Config | None = None):
 
 def slot_range(number: int | None, cfg: Config | None = None, wargame: str = ""):
     whole = whole_range(cfg)
-    if not hasattr(whole, "in_slot") or not number:
-        return whole
-    return whole.in_slot(number, wargame) if wargame else whole.in_slot(number)
+    return whole.in_slot(number, wargame) if number else whole
 
 
 def allocation_range(allocation, cfg: Config | None = None):

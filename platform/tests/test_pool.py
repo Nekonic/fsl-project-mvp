@@ -44,15 +44,12 @@ def stacks(cloud):
     return {stack["stack_name"]: stack for stack in cloud.stacks}
 
 
-def test_a_range_runs_the_wargame_it_was_built_for_whatever_its_number_and_opens_for_no_other(cloud):
+def test_a_range_runs_the_wargame_it_was_built_for_whatever_its_number(cloud):
     built(cloud, "w1", "w2", "w1")
 
     assert fakecloud.adapter(cloud, slots=3).standing_stacks() == {
         1: ("w1", pool.READY), 2: ("w2", pool.READY), 3: ("w1", pool.READY)}
     assert [reached(cloud, slot, 3).wargame for slot in (1, 2, 3)] == ["w1", "w2", "w1"]
-    reached(cloud, 2, 3).play("w2")
-    with pytest.raises(openstack.RangeUnavailable, match="slot 2 runs w2, not w1"):
-        reached(cloud, 2, 3).play("w1")
 
 
 def test_a_command_reaches_the_vm_of_its_role_in_its_own_range_without_asking_the_cloud_again(cloud):
@@ -273,8 +270,8 @@ def test_reads_of_the_pool_made_while_one_is_running_share_its_answer(monkeypatc
     class SlowRange:
         slots, reads, release = 2, 0, threading.Event()
 
-        def ensure_fabric(self):
-            return None
+        def standing_stacks(self):
+            return {}
 
         def in_slot(self, number):
             return type("Slot", (), {"wargame": "w1"})()

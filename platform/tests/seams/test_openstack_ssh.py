@@ -22,6 +22,13 @@ def keygen(path: pathlib.Path) -> pathlib.Path:
     return path
 
 
+class OnThePort(openstack.OpenStack):
+    def _config(self, written, address):
+        super()._config(written, address)
+        written.write_text(self.port_and_known_hosts + written.read_text())
+        return written
+
+
 class Host:
     def __init__(self, home: pathlib.Path):
         self.home, self.key, self.daemon = home, keygen(home / "client"), None
@@ -31,8 +38,6 @@ class Host:
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             self.port = probe.getsockname()[1]
-        (home / "ssh_config").write_text(
-            f"Port {self.port}\nUserKnownHostsFile {home / 'known_hosts'}\nControlMaster no\nControlPath none\n")
 
     def answers_with(self, host_key: str) -> None:
         self.stop()
@@ -72,10 +77,13 @@ class Host:
         reach = openstack.Cloud(**{
             "keystone": "http://keystone.invalid", "neutron": "http://neutron.invalid", "nova": "http://nova.invalid",
             "project": "cr", "user": "cr", "ssh_user": pwd.getpwuid(os.getuid()).pw_name, "ssh_key": str(self.key),
-            "ssh_config": str(self.home / "ssh_config"), **cloud})
-        return openstack.OpenStack(
+            **cloud})
+        reached = OnThePort(
             replace(declaration.read(), origins=(), segments=(Segment(id="mgmt", name="Management"),)), reach,
             get=lambda call: {"networks": networks} if "/v2.0/networks" in call else {"servers": servers}, wargame="w1")
+        reached.port_and_known_hosts = (f"Port {self.port}\nUserKnownHostsFile {self.home / 'known_hosts'}\n"
+                                        f"ControlMaster no\nControlPath none\n")
+        return reached
 
     def run(self, argv, **given):
         return self.adapter().runner("site")(argv, **given)

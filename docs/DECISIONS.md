@@ -22185,3 +22185,17 @@ put down to the photo, the latest action in the window. The loss, its time and t
 - Not chosen: the latest action that began before the change. It names an old attack when the target's clock is behind,
   which the existing case "a change stamped up to 200 ms before its own request" refuses.
 - A loot loss is named as before.
+
+## 2026-12-24 — The platform core with fewer parts (user-orders #281)
+
+The user approved a simpler core on the condition that a later wargame of another kind (a Windows target, more target VMs,
+ports other than the web's) is not shut out.
+
+### Paths no range takes
+
+| What went | Reason |
+|---|---|
+| Eleven `hasattr` checks for a range without slots, ready numbers, room or host keys (`sandbox/service.py`, `sandbox/substrate.py`, `training/round/lifecycle.py`) | OpenStack is the only substrate and has them all; the test fakes now have them too |
+| `OpenStack.play`, `OpenStack.segments`, `Cloud.ssh_config`, the `tty` flag of `_sent` | Nothing called them. A range built for another wargame was already kept from a press by `opening`, which reads the stack's own tag |
+
+Kept: `sensors` stays a list, since a second sensor on another LAN needs one.
