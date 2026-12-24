@@ -13,7 +13,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from cr.config import VpnConfig, configured, site_name
+from cr.config import VpnConfig, configured, site_name, site_url
 from sandbox import targets
 
 KALI_PORT = 51820
@@ -117,7 +117,7 @@ def target_addresses(source: Path) -> tuple[str, ...]:
 
 
 def target_urls(source: Path, domain: str) -> tuple[tuple[str, str], ...]:
-    return tuple((wargame, f"https://{site_name(wargame, domain)}/" if domain else f"https://{address}/")
+    return tuple((wargame, site_url(site_name(wargame, domain) if domain else address) + "/")
                  for wargame, addresses in wargame_targets(source).items()
                  for address in (addresses[:1] if domain else addresses))
 

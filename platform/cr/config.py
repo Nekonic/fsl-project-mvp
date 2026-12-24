@@ -72,6 +72,10 @@ def site_name(wargame: str, domain: str = "") -> str:
     return f"{site_wargame(wargame)}.{domain or site_domain()}"
 
 
+def site_url(host: str) -> str:
+    return f"https://{host}"
+
+
 def numbered(wargame: str) -> tuple[int, str]:
     return (int(wargame[1:]) if WARGAME_ID.fullmatch(wargame) else UNNUMBERED, wargame)
 

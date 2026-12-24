@@ -13,6 +13,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from cr import errors
+from cr.config import site_url
 from domain import addresses as drawing
 from domain.traffic import DEFAULT_RATE, PERSON, allocated, browser_of, rate_of
 from domain.types import ACTION_CASE, CORRELATION_MARKER, ActionRecord
@@ -340,7 +341,7 @@ def start(found: Round) -> bool:
     declared = content.customer_traffic()
     available = attack_origins.customer_origins(found)
     hosts = list(found.snapshot["wargame"]["hosts"])
-    target = f"https://{hosts[0]}"
+    target = site_url(hosts[0])
     bots, crawler_addresses = bots_placed(declared, available, target)
     users = personas(declared, available, target, random.Random(str(found.pk)), crawler_addresses) + bots
     attack.start_customers(found, plan(declared, visits, users, hosts[0], str(found.pk), rate=rate_of(declared),

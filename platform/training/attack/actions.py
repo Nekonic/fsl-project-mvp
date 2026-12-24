@@ -15,7 +15,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from cr import errors
-from cr.config import configured
+from cr.config import configured, site_url
 from domain.missions import MissionLine
 from domain.scoring.fall import Answer
 from domain.round_rules import Phase
@@ -278,12 +278,12 @@ def remaining(found: Round) -> origins.Remaining:
     return origins.remaining(found)
 
 
-def site_url(found: Round) -> str:
-    return f"https://{host_of(found, None)}"
+def site_of(found: Round) -> str:
+    return site_url(host_of(found, None))
 
 
 def target_url(found: Round, path: str, query: Mapping[str, str] | None = None) -> str:
-    joined = f"{site_url(found)}{path}"
+    joined = f"{site_of(found)}{path}"
     if query:
         joined += ("&" if "?" in path else "?") + urlencode(dict(query))
     return joined
@@ -423,14 +423,14 @@ def fire_case(found: Round, player: Player, name: str) -> Fired:
     marker = new_marker()
     if tools.is_tool_case(case):
         argv = tools.tool_argv(dict(case, case_id=marker, correlation=CORRELATION_MARKER),
-                               site_url(found), box.SQLMAP_RUNS)
+                               site_of(found), box.SQLMAP_RUNS)
         begun = start_run(found, player, worn, marker, ACTION_CASE, case["tool"], argv, case=case)
         return Fired(action=begun.action, run=begun.run, status=None, marker=marker)
     settings, reached = configured(), range_of(found)
     launch = box.launch_with(reached.launcher(worn.origin_id), settings.box)
     started = timezone.now()
     case = on_site(case, host_of(found, None))
-    ran = firing.fire(case, launch, site_url(found), marker=marker, keep_answer=True)
+    ran = firing.fire(case, launch, site_of(found), marker=marker, keep_answer=True)
     status = tools.status(ran.output) or None
     unanswered = {"curl_exit": ran.exit_code} if ran.exit_code else {}
     action = Action.objects.create(round=found, player=player, kind=ACTION_CASE, case_id=case["name"], malicious=True,
@@ -455,7 +455,7 @@ def fire_benign(found: Round, name: str, source_ip: str, agent: str) -> Customer
         return runner(customers.as_customer([argv[0], "--interface", source_ip, *argv[1:]]), timeout=timeout)
 
     started = timezone.now()
-    ran = firing.fire(case, launch, site_url(found), marker=marker)
+    ran = firing.fire(case, launch, site_of(found), marker=marker)
     return CustomerSent(case=name, marker=marker, status=tools.status(ran.output), source_ip=source_ip,
                         method=case["request"].get("method", "GET"), path=case["request"]["path"], started=started,
                         ended=timezone.now())
@@ -848,7 +848,7 @@ def fire_probe(allocation: Allocation, wargame: Mapping[str, Any], case: Mapping
     started = timezone.now()
     if tools.is_tool_case(dict(case)):
         launch = box.launch_with(reached.launcher(offered["id"]), settings.box)
-        ran = firing.fire(dict(case), launch, f"https://{list(wargame['hosts'])[0]}", runs=box.SQLMAP_RUNS,
+        ran = firing.fire(dict(case), launch, site_url(list(wargame["hosts"])[0]), runs=box.SQLMAP_RUNS,
                           marker=marker)
         return Probed(case=case["name"], marker=marker, request=None, status=0, body="", output=ran.output,
                       source_ip=offered["source_ip"], started=started, ended=timezone.now())
@@ -877,9 +877,9 @@ def fire_benign_probe(allocation: Allocation, wargame: Mapping[str, Any], case: 
 
 def probed_over(runner, launch, case: Mapping[str, Any], host: str, marker: str, source_ip: str,
                 as_customer: bool = False, largest: int | None = None) -> Probed:
-    hosted = tools.apply_prefetch(on_site(dict(case), host), f"https://{host}", launch,
+    hosted = tools.apply_prefetch(on_site(dict(case), host), site_url(host), launch,
                                   firing.request_timeout(case), marker=marker)
-    prepared = firing.build_request(hosted, f"https://{host}", marker=marker)
+    prepared = firing.build_request(hosted, site_url(host), marker=marker)
     request = probe_request(prepared, host)
     answer, started, ended = sent_over(runner, prepared.method, prepared.url,
                                        {**request["headers"], "Host": host, tools.MARKER_HEADER: marker},

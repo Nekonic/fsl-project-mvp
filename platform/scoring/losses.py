@@ -13,7 +13,7 @@ from domain.scoring.fall import BY_CHECK, Answer, answered_until, fall_of
 from domain.scoring.objectives import CLOCK_SKEW, Attempt, attribute
 from domain.types import ActionRecord
 from scoring import effect, loot
-from sandbox.stack_plan import SITE_ROLE
+from sandbox.stack_plan import JUDGED_ROLE
 from scoring import baseline as baselines
 from scoring.baseline import Reach, declared, tiers
 from scoring.models import ObjectiveLoss
@@ -226,7 +226,7 @@ def observe_checks(found: Round, reach: Reach, actions: Sequence[ActionRecord],
     named = baselines.checked_names(declared(found))
     before = baselines.fallen_at_start(found)
     now = timezone.now()
-    changed = effect.lost(reach(SITE_ROLE), named)
+    changed = effect.lost(reach(JUDGED_ROLE), named)
     end = ends(found)
     fell: list[Fallen] = []
     for one in changed:

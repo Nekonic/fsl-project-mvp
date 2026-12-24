@@ -12,6 +12,7 @@ from cr import clock
 from cr.changes import Changes
 from sandbox import slot_builds
 from sandbox import service as sandbox
+from sandbox.cloud_config import IMAGE_ROLES
 from training import background
 from training.models import Allocation, BotRun, Round
 from training.round import bot_runs
@@ -23,7 +24,7 @@ TARGET_POLL_SECONDS = 1.0
 TARGET_WAIT_SECONDS = 30.0
 GONE_POLL_SECONDS = 3.0
 GONE_WAIT_SECONDS = 300.0
-READY_ROLES = frozenset({"kali", "waf", "infra"})
+READY_ROLES = frozenset(IMAGE_ROLES)
 POOL_CHECK_SECONDS = 600.0
 ROUND_END = "round-end"
 END_LEFT = "end-left"

@@ -13,6 +13,7 @@ from http.cookies import CookieError, SimpleCookie
 from django.utils import timezone
 
 from cr import errors
+from cr.config import site_url
 from domain.scoring.metrics import page_load_parts
 from domain.traffic import readable_path
 from training.attack import actions as attack
@@ -90,7 +91,7 @@ def remember(found: Round, pane: str, method: str, host: str, path: str, status:
              source: str, sent_at: datetime) -> None:
     with guard:
         kept.setdefault((found.pk, pane), deque(maxlen=KEPT_PER_ROUND)).append({
-            "id": next(numbers), "at": timezone.now(), "method": method, "url": f"https://{host}{readable_path(path)}",
+            "id": next(numbers), "at": timezone.now(), "method": method, "url": site_url(host) + readable_path(path),
             "status": status, "size": size, "path": path, "source": source, "sent_at": sent_at})
 
 

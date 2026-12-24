@@ -22,6 +22,7 @@ import requests
 from cr.config import SITE_DOMAIN, OpenStackConfig, SensorConfig, site_name
 from sandbox import fabric
 from sandbox import edge, pool, stack_plan, suricata, wiring
+from sandbox.cloud_config import ROLES, TARGET_ROLE
 from sandbox.declaration import Declaration, Host
 from sandbox.runner import Drifted, Node, NotBaked, Ran, RangeUnavailable, Segment, Sensor, Shape, execute, reported, reporting
 
@@ -71,7 +72,6 @@ DELETES = {
 }
 
 FIXED = "OS-EXT-IPS:type"
-TARGET_ROLE = "target"
 LAUNCHED = "OS-SRV-USG:launched_at"
 PAGE_LIMIT = 50
 BUILDS = "cr_image"
@@ -159,7 +159,6 @@ SLOT_TAG = "cr.slot={slot}"
 WARGAME_TAG = "cr.wargame="
 DIGEST_TAG = "cr.digest="
 CONTROL = "control"
-BUILT_FIRST = "target"
 STACK_PARAMETERS = ("key_name", "control_network", "control_group", "senders_group")
 
 
@@ -207,7 +206,7 @@ def template(plan: stack_plan.Plan, availability_zone: str = "") -> dict:
     parameters.update({f"{kind}_{role}": {"type": "string"} for kind in ("image", "flavor") for role in roles})
     parameters.update({f"group_{lan.name}": {"type": "string"} for lan in plan.lans})
     resources: dict[str, dict] = {}
-    leading = [node for node in plan.nodes if node.role == BUILT_FIRST]
+    leading = [node for node in plan.nodes if node.role == TARGET_ROLE]
     leading_lans = {port.lan for node in leading for port in node.ports}
     leading_ports = [_port_name(port) for node in leading for port in node.ports]
     leading_subnets = [f"subnet_{lan.name}_{at}" for lan in plan.lans if lan.name in leading_lans
@@ -662,18 +661,18 @@ class OpenStack:
             return held[1]
         limits = (self.get(self._call(LIMITS)).get("limits") or {}).get("absolute") or {}
         others = sum(1 for server in self._all(SERVERS, "servers") if not _metadata(server, SLOT_KEY))
-        found = ranges_held(limits, others, len(stack_plan.ROLES))
+        found = ranges_held(limits, others, len(ROLES))
         _ranges_read[key] = (time.monotonic(), found)
         return found
 
     def has_room(self) -> bool:
         limits = (self.get(self._call(LIMITS)).get("limits") or {}).get("absolute") or {}
         named = {flavor.get("name"): flavor for flavor in self._all(FLAVORS, "flavors")}
-        return room_for_one(limits, [named.get(self.build.flavor_of(role)) or {} for role in stack_plan.ROLES])
+        return room_for_one(limits, [named.get(self.build.flavor_of(role)) or {} for role in ROLES])
 
     def range_size(self) -> tuple[int, int]:
         named = {flavor.get("name"): flavor for flavor in self._all(FLAVORS, "flavors")}
-        chosen = [named.get(self.build.flavor_of(role)) or {} for role in stack_plan.ROLES]
+        chosen = [named.get(self.build.flavor_of(role)) or {} for role in ROLES]
         return sum(int(one.get("vcpus") or 0) for one in chosen), sum(int(one.get("ram") or 0) for one in chosen)
 
     def standing_stacks(self) -> dict[int, tuple[str, str]]:
@@ -1157,7 +1156,7 @@ class OpenStack:
         held = {image.get("name") for image in self._all(IMAGES, "images") if image.get("status") == "active"}
         reasons += [f"no active image {self.build.image(role)} in Glance for the slot's {role}; bake it from "
                     f"deploy/roles/{role}/ or name another in compute.images.{role}"
-                    for role in stack_plan.ROLES if role != TARGET_ROLE and self.build.image(role) not in held]
+                    for role in ROLES if role != TARGET_ROLE and self.build.image(role) not in held]
         if target is not None:
             reasons += self._target_unbootable(wargame, target)
         return reasons

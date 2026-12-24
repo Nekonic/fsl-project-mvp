@@ -7,7 +7,7 @@ from typing import Any
 
 import yaml
 
-from cr.config import SITE_PORT, SITE_PORTS, site_name
+from cr.config import SITE_PORT, SITE_PORTS, site_name, site_url
 from cr.errors import ServerError
 from domain.problems import WargameCatalog
 from domain.traffic import TrafficRefused, checked, limit_burst_floor, limit_floor
@@ -78,7 +78,7 @@ class Wargame:
 
     @property
     def public_url(self) -> str:
-        return f"https://{self.host}"
+        return site_url(self.host)
 
     @property
     def hosts(self) -> tuple[str, ...]:

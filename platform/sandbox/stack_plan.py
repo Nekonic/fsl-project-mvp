@@ -12,9 +12,9 @@ import yaml
 from cr.config import RANGE_TEMPLATE, SITE_PORTS, site_name, site_scheme
 from domain.scoring.objectives import CLOCK_SKEW
 from sandbox import notices
+from sandbox.cloud_config import ROLES
 from sandbox.runner import RangeUnavailable
 
-ROLES = ("kali", "infra", "waf", "target")
 EVERYWHERE = "0.0.0.0/0"
 SKIPPED_HOSTS = 9
 SLOT_ENV = "/etc/slot.env"
@@ -31,6 +31,7 @@ ANSWER_WAIT = 300
 SITE_WAIT = 600
 SITE_STEADY = 2
 SITE_ROLE = "site"
+JUDGED_ROLE = SITE_ROLE
 SUDO = "ALL=(ALL) NOPASSWD:ALL"
 TIMESYNCD = "/etc/systemd/timesyncd.conf.d/60-cr.conf"
 CLOCK_CHECK = "/usr/local/sbin/cr-clock-synced"

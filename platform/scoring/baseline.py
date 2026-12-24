@@ -6,7 +6,7 @@ from typing import Any
 from cr import errors
 from domain.scoring.fall import encodings, values_held
 from sandbox.runner import Runner
-from sandbox.stack_plan import SITE_ROLE
+from sandbox.stack_plan import JUDGED_ROLE
 from scoring import effect, loot
 from training.models import Round
 
@@ -68,7 +68,7 @@ def fallen_at_start(found: Round) -> frozenset[str]:
 def judge_baseline(judged: Sequence[str], objectives: Sequence[Mapping[str, Any]], reach: Reach | None) -> dict:
     if reach is None:
         raise errors.Unavailable(code="ground_truth_unavailable")
-    inside = reach(SITE_ROLE)
+    inside = reach(JUDGED_ROLE)
     values = loot.reset_values(inside) if RESET in judged else {}
     unnamed = sorted({str(tier["rule"]["account"]) for tier in objectives
                       if judge_of(tier) == VALUES_ACCOUNT and str(tier["rule"]["account"]) not in values})
@@ -82,12 +82,12 @@ JUDGE_PATHS = {RESET: loot.RESET, CHECK: effect.CHECK}
 
 
 def judge_file_stat(name: str, reach: Reach) -> loot.FileStat:
-    return loot.stat_of(JUDGE_PATHS[name], reach(SITE_ROLE))
+    return loot.stat_of(JUDGE_PATHS[name], reach(JUDGED_ROLE))
 
 
 def lost_now(objectives: Sequence[Mapping[str, Any]], reach: Reach) -> list[str]:
     named = checked_names(objectives)
-    return [named[one.objective]["key"] for one in effect.lost(reach(SITE_ROLE), named)]
+    return [named[one.objective]["key"] for one in effect.lost(reach(JUDGED_ROLE), named)]
 
 
 def takes(rule: Mapping[str, Any], text: str, values: Mapping[str, str]) -> bool:

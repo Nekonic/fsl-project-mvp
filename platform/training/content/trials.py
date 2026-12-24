@@ -12,7 +12,7 @@ from typing import Any
 from django.utils import timezone
 
 from cr import errors
-from cr.config import TRY_RANGE_IDLE_SECONDS, site_name
+from cr.config import TRY_RANGE_IDLE_SECONDS, site_name, site_url
 from domain.types import ENGINE_IDS, ENGINE_WAF
 from domain.wargames import ATTACK, TRIED_KINDS, TRIED_NAME, benign_answered, tried_errors
 from scoring import baseline as referee
@@ -99,7 +99,7 @@ def state(held: Allocation) -> dict[str, Any]:
     phase = CLOSED if held.closed is not None else READY if allocations.ready(held) else BUILDING
     return {"wargame": held.wargame_id, "version": held.checked_version, "allocation": held.pk, "state": phase,
             "outdated": phase != CLOSED and outdated(*versions(held)),
-            "site": f"https://{site_name(held.wargame_id)}", "opened": held.opened, "expires_at": held.expires_at,
+            "site": site_url(site_name(held.wargame_id)), "opened": held.opened, "expires_at": held.expires_at,
             "closed": held.closed, "closed_reason": held.closed_reason}
 
 

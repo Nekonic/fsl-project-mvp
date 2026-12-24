@@ -20,7 +20,7 @@ from domain.types import ENGINE_WAF
 from domain.wargames import benign_answered as benign_answered_by
 from sandbox import service as sandbox
 from sandbox import substrate
-from sandbox.stack_plan import SITE_ROLE
+from sandbox.stack_plan import JUDGED_ROLE
 from scoring import baseline as referee
 from telemetry import alerts as marked_alerts
 from training import background
@@ -393,7 +393,7 @@ def range_ready(held: Allocation, lines: Lines):
     try:
         allocations.wait_until_ready(held, range_wait)
         reach = reacher(held)
-        ran = reach(SITE_ROLE)(["true"], timeout=60)
+        ran = reach(JUDGED_ROLE)(["true"], timeout=60)
         if not ran.ok:
             lines.add(RANGE_READY, False, f"ssh exit {ran.exit_code}", note="ssh_exit", params={"exit_code": ran.exit_code})
             return None
@@ -422,7 +422,7 @@ def ids_rules(held: Allocation, declared: catalog.Wargame, lines: Lines) -> bool
 def target_clock(reach, lines: Lines) -> None:
     try:
         before = clock()
-        ran = reach(SITE_ROLE)(["date", "+%s.%N"], timeout=30)
+        ran = reach(JUDGED_ROLE)(["date", "+%s.%N"], timeout=30)
         after = clock()
         offset = float(ran.output.strip()) - (before + after) / 2
     except FAILURES as failed:

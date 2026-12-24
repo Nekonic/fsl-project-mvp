@@ -22214,3 +22214,12 @@ unit tests did not run the product's.
 | It stands in `training/` (L3) and not in `cr/` | `cr/` imports no Django but for its settings |
 
 `docs/STATE.md` and the lines above of 2026-10 to 2026-12-22 that name the setting describe the time they were written.
+
+### One owner for each web-only fact
+
+| Fact | Owner |
+|---|---|
+| Which machine the judge files run on, and the version check looks at | `JUDGED_ROLE` in `sandbox/stack_plan.py`, today the device in the role `site` |
+| How a site's address becomes a URL | `site_url` in `cr/config.py`, beside `site_name` |
+| The roles a range's nodes may have, and which of them boot our own image and say ready | `ROLES`, `IMAGE_ROLES` and `TARGET_ROLE` in `sandbox/cloud_config.py`, which `bin/platform-rebuild` loads alone and so imports nothing of ours |
+| The ports a site may listen on | `SITE_PORTS` in `cr/config.py`. The editor's copy in `front/src/panes/staff/wargameDocument.ts` stays: the API answers the list only in a refusal, a field of its own would be more code than the copy, and `wargameDocument.test.ts` compares the two |
