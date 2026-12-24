@@ -10,7 +10,7 @@ import { SignedIn } from "../testing/signedIn";
 import { t } from "../strings";
 import { ConfirmButton, KeptPane } from "../ui";
 import { ProblemText } from "./Brief";
-import { Kibana, KIBANA_REREAD_EVERY_MS } from "./Kibana";
+import { Kibana, KIBANA_CHECK_EVERY_MS, KIBANA_GIVE_UP_MS, KIBANA_RELOAD_AFTER_MS, KIBANA_REREAD_EVERY_MS } from "./Kibana";
 import { addressX, freeSpan, nodeLabel, READABLE_TEXT_PX, readableSizes, sharedScale, zoneCaption } from "./Map";
 import { Origins } from "./Origins";
 import { Score, ScoreReport } from "./Score";
@@ -144,6 +144,24 @@ describe("the terminals", () => {
     expect(held()).toBe(false);
   });
 
+  it("opens a running shell whose screen is clear, but not one still being reached or one that nothing answers", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    const modes = { applicationCursorKeysMode: false };
+    const blank = { length: 1, baseY: 0, cursorY: 0, getLine: () => ({ translateToString: () => "" }) };
+    render(<ShellFrame src="about:blank#kali" title="kali" />);
+    const shown = document.querySelector("iframe")!;
+    shown.contentDocument!.body.innerHTML = '<div class="xterm"></div>';
+    Object.assign(shown.contentWindow!, { term: { buffer: { active: blank }, modes } });
+    const covered = (ms: number) => {
+      act(() => { vi.advanceTimersByTime(ms); });
+      return screen.queryByRole("status") !== null;
+    };
+    expect(covered(14_000)).toBe(true);
+    modes.applicationCursorKeysMode = true;
+    expect(covered(11_000)).toBe(true);
+    expect(covered(2_000)).toBe(false);
+  });
+
   it("asks the gateway for a shell again after its error page", () => {
     vi.useFakeTimers();
     render(<ShellFrame src="about:blank#kali" title="kali" />);
@@ -161,12 +179,13 @@ describe("the terminals", () => {
     ["refused", "the gateway's error page", "<h1>503 Service Temporarily Unavailable</h1>", null],
     ["connecting", "the terminal's own page with a number like an error in its script", "<script>var e={574:1,509:2};</script>", null],
     ["connecting", "an empty screen", XTERM, ["", ""]],
+    ["refused", "the browser's own error page", null, null],
     ["output", "typed keys echoed before the prompt", XTERM, ["cat /etc", ""]],
     ["ready", "a prompt", XTERM, ["", "analyst@kali:~$ "]],
     ["ready", "Kali's prompt of two lines", XTERM, ["┌──(kali㉿kali)-[~]", "└─$ "]],
   ])("reads a shell as %s from %s", (state, _what, html, lines) => {
-    const page = document.implementation.createHTMLDocument("shell");
-    page.body.innerHTML = html;
+    const page = html === null ? null : document.implementation.createHTMLDocument("shell");
+    if (page) page.body.innerHTML = html!;
     const term = lines && { buffer: { active: { length: lines.length, getLine: (row: number) => ({ translateToString: () => lines[row] ?? "" }) } } };
     expect(shellStateOf({ contentDocument: page, contentWindow: { term } } as unknown as HTMLIFrameElement)).toBe(state);
   });
@@ -204,6 +223,57 @@ describe("the Kibana pane", () => {
     expect(screen.getByRole("status").textContent).toBe(t("kibana.opening_for", { seconds: 0 }));
     frame()!.contentDocument!.body.innerHTML = '<header class="euiHeader"></header>';
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+  });
+
+  const opened = async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    serveRound({ answers: SPACE });
+    render(<Kibana round={ROUND} side="defence" />);
+    await waitFor(() => expect(frame()).toBeTruthy());
+    return (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+  };
+
+  it.each([
+    ["the browser's own error page", (page: HTMLIFrameElement) => Object.defineProperty(page, "contentDocument", { value: null })],
+    ["the gateway's error page", (page: HTMLIFrameElement) => { page.contentDocument!.body.innerHTML = "<h1>502 Bad Gateway</h1>"; }],
+  ])("is loaded again by itself over %s", async (_what, fail) => {
+    const pass = await opened();
+    const first = frame()!;
+    fail(first);
+    pass(KIBANA_CHECK_EVERY_MS + KIBANA_RELOAD_AFTER_MS);
+    pass(KIBANA_CHECK_EVERY_MS);
+    expect(frame()).not.toBe(first);
+    const second = frame();
+    pass(KIBANA_CHECK_EVERY_MS + KIBANA_RELOAD_AFTER_MS);
+    expect(frame()).toBe(second);
+    second!.contentDocument!.body.innerHTML = '<header class="euiHeader"></header>';
+    pass(KIBANA_CHECK_EVERY_MS);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("that never draws its page says so and opens again at a press, and shows a page that comes late", async () => {
+    const pass = await opened();
+    const first = frame();
+    pass(KIBANA_GIVE_UP_MS + 2 * KIBANA_CHECK_EVERY_MS);
+    expect(screen.getByRole("status").textContent).toContain(t("kibana.unreachable"));
+    fireEvent.click(screen.getByText(t("kibana.open_again")));
+    expect(frame()).not.toBe(first);
+    expect(screen.getByRole("status").textContent).toBe(t("kibana.opening_for", { seconds: 0 }));
+    pass(KIBANA_GIVE_UP_MS + 2 * KIBANA_CHECK_EVERY_MS);
+    expect(screen.getByText(t("kibana.open_again"))).toBeTruthy();
+    frame()!.contentDocument!.body.innerHTML = '<header class="euiHeader"></header>';
+    pass(KIBANA_CHECK_EVERY_MS);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("that did not answer is asked for again by itself", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    const served = serveRound({ answers: { "GET defence/kibana/": () => refusal(503, "kibana_unavailable") } });
+    render(<Kibana round={ROUND} side="defence" />);
+    await waitFor(() => expect(line()).toBe(t("error.kibana_unavailable")));
+    Object.assign(served.answers, SPACE);
+    act(() => { vi.advanceTimersByTime(KIBANA_REREAD_EVERY_MS); });
+    await waitFor(() => expect(frame()).toBeTruthy());
   });
 
   it("takes no keyboard while another pane is shown", async () => {

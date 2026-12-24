@@ -347,6 +347,8 @@
   "site.opening_for": "사이트 여는 중 {seconds}초",
   "site.closed": "라운드가 끝나 사이트 접속을 닫았습니다.",
   "kibana.opening_for": "Kibana 여는 중 {seconds}초",
+  "kibana.unreachable": "Kibana를 열지 못했습니다.",
+  "kibana.open_again": "다시 열기",
   "kibana.closed.range": "range가 반납되어 Kibana 접속을 닫았습니다.",
   "kibana.closed.round": "새 라운드가 시작되어 Kibana 접속을 닫았습니다.",
   "site.reload": "새로고침",

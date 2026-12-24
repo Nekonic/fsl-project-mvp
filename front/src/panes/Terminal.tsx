@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { useResource } from "../api/hooks";
 import { forgetElapsed, useElapsedSeconds } from "../elapsed";
 import { errorText, t, type StringKey } from "../strings";
-import { Button, FrameEmpty, Pane, ToolFrame } from "../ui";
+import { Button, FrameEmpty, Pane, ToolFrame, frameFailed, pageIn } from "../ui";
 import { useRoundPhase } from "./phase";
 import type { PaneProps } from "./types";
 
@@ -39,12 +39,12 @@ interface ShellBuffer {
 }
 
 interface ShellWindow extends Window {
-  term?: { buffer?: { active?: ShellBuffer } };
+  term?: { buffer?: { active?: ShellBuffer }; modes?: { applicationCursorKeysMode?: boolean } };
 }
 
-export type ShellState = "connecting" | "output" | "ready" | "refused";
+export type ShellState = "connecting" | "blank" | "output" | "ready" | "refused";
 
-export const SHELL_SETTLED_MS = 3_000;
+const SETTLED_MS: Partial<Record<ShellState, number>> = { output: 3_000, blank: 12_000 };
 const PROMPT_AT_CURSOR = /[$#%>]$/;
 const HELD_KEYS = ["keydown", "keypress", "keyup", "paste", "compositionstart", "compositionupdate", "compositionend", "beforeinput", "input"];
 
@@ -68,21 +68,12 @@ export function shellScreen(frame: HTMLIFrameElement | null): string {
 
 export function shellStateOf(frame: HTMLIFrameElement | null): ShellState {
   const shown = frame?.contentWindow as ShellWindow | null | undefined;
-  let page: Document | null | undefined;
-  try {
-    page = frame?.contentDocument;
-  } catch {
-    return "connecting";
-  }
-  if (!page || !page.body) return "connecting";
-  if (!page.querySelector(".xterm")) {
-    const gatewayPage = !page.querySelector("script");
-    return gatewayPage && /\b5\d\d\b/.test(page.body.textContent ?? "") ? "refused" : "connecting";
-  }
+  const page = pageIn(frame);
+  if (!page?.querySelector(".xterm")) return frameFailed(frame) ? "refused" : "connecting";
   const buffer = shown?.term?.buffer?.active;
   if (buffer?.getLine) {
     const screen = screenOf(buffer);
-    if (!screen.text) return "connecting";
+    if (!screen.text) return shown?.term?.modes?.applicationCursorKeysMode ? "blank" : "connecting";
     return PROMPT_AT_CURSOR.test(screen.cursor) ? "ready" : "output";
   }
   const rows = page.querySelector(".xterm-rows, .xterm-accessibility");
@@ -92,12 +83,7 @@ export function shellStateOf(frame: HTMLIFrameElement | null): ShellState {
 }
 
 function holdKeysUntilReady(frame: HTMLIFrameElement | null, ready: { current: boolean }, held: WeakSet<Document>): void {
-  let page: Document | null | undefined;
-  try {
-    page = frame?.contentDocument;
-  } catch {
-    return;
-  }
+  const page = pageIn(frame);
   if (!page || held.has(page)) return;
   held.add(page);
   const refuse = (event: Event) => {
@@ -105,7 +91,7 @@ function holdKeysUntilReady(frame: HTMLIFrameElement | null, ready: { current: b
     event.preventDefault();
     event.stopImmediatePropagation();
   };
-  HELD_KEYS.forEach((kind) => page?.addEventListener(kind, refuse, true));
+  HELD_KEYS.forEach((kind) => page.addEventListener(kind, refuse, true));
 }
 
 export function ShellFrame({ src, title }: { src: string; title: string }) {
@@ -128,13 +114,13 @@ export function ShellFrame({ src, title }: { src: string; title: string }) {
     const timer = setInterval(() => {
       holdKeysUntilReady(frame.current, ready, held);
       const now = shellStateOf(frame.current);
-      const screen = now === "output" ? shellScreen(frame.current) : "";
+      const screen = now === "output" ? shellScreen(frame.current) : now;
       if (screen !== seen) {
         seen = screen;
         seenSince = Date.now();
       }
-      const settled = now === "output" && Date.now() - seenSince >= SHELL_SETTLED_MS;
-      if (now === "ready" || settled) {
+      const settledAfter = SETTLED_MS[now];
+      if (now === "ready" || (settledAfter !== undefined && Date.now() - seenSince >= settledAfter)) {
         ready.current = true;
         forgetElapsed(`shell:${src}`);
         setState("ready");
