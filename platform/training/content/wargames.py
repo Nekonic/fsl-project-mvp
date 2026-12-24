@@ -10,7 +10,7 @@ from typing import Any
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import F
+from django.db.models import F, ProtectedError
 from django.utils import timezone
 
 from cr import errors
@@ -230,12 +230,15 @@ def baked_or_booted(wargame_id: str) -> bool:
             or Allocation.objects.filter(wargame_id=wargame_id, closed=None).exists())
 
 
-def in_use(found: Wargame) -> bool:
-    return Problem.objects.filter(wargame=found).exists() or baked_or_booted(found.pk)
+def problems_deleted(found: Wargame) -> None:
+    try:
+        Problem.objects.filter(wargame=found).delete()
+    except ProtectedError as played:
+        raise errors.Conflict(code="in_use") from played
 
 
 def ever_used(found: Wargame) -> bool:
-    return (Problem.objects.filter(wargame=found).exists() or RoundRecord.objects.filter(wargame=found).exists()
+    return (RoundRecord.objects.filter(wargame=found).exists()
             or Allocation.objects.filter(wargame=found).exclude(purpose__in=BUILT_FROM_A_VERSION).exists())
 
 
@@ -353,8 +356,9 @@ def delete(wargame_id: str) -> bool:
         found = stored().select_for_update().filter(pk=wargame_id).first()
         if found is None:
             raise errors.NotFound(code="not_found", path="wargame")
-        if in_use(found):
+        if baked_or_booted(found.pk):
             raise errors.Conflict(code="in_use")
+        problems_deleted(found)
         used, from_docker = ever_used(found), found.versions.filter(document__has_key="docker").exists()
         if used:
             Wargame.objects.filter(pk=found.pk).update(deleted=timezone.now())

@@ -216,6 +216,7 @@ class RoundRecord(models.Model):
     round_number = models.PositiveIntegerField(unique=True)
     wargame = models.ForeignKey(Wargame, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     problem = models.ForeignKey(Problem, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    kept_title = models.CharField(max_length=200, blank=True, default="", db_default="")
     matchup = models.CharField(max_length=16, choices=MATCHUPS)
     attack_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                     related_name="+")
@@ -237,6 +238,10 @@ class RoundRecord(models.Model):
 
     class Meta:
         ordering = ["-round_number"]
+
+    @property
+    def problem_title(self) -> str | None:
+        return self.problem.title if self.problem_id else (self.kept_title or None)
 
     @property
     def attack_player(self) -> str | None:

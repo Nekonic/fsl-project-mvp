@@ -54,7 +54,7 @@ def keep(found: Round) -> RoundRecord | None:
         with transaction.atomic():
             made = RoundRecord.objects.create(
                 round_number=found.pk, wargame_id=found.allocation.wargame_id, problem_id=found.problem_id,
-                matchup=found.matchup,
+                kept_title=(found.snapshot.get("problem") or {}).get("title", ""), matchup=found.matchup,
                 attack_user=getattr(players.get("attack"), "user", None),
                 defence_user=getattr(players.get("defence"), "user", None),
                 attack_username=getattr(players.get("attack"), "seated_username", None) or "",

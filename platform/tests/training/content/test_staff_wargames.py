@@ -1,5 +1,6 @@
 import copy
 from datetime import timedelta
+from importlib import import_module
 
 import pytest
 from django.apps import apps
@@ -15,7 +16,7 @@ from tests.shape import refused
 from training.content import checks, problems
 from training.content import wargames as stored
 from training.models import Action, Allocation, Problem, RoundRecord, ToolRun, Wargame, WargameVersion
-from training.round import deadlines
+from training.round import deadlines, records
 
 WARGAMES = "/api/staff/wargames/"
 SHOP = {"name": "Shop", "lead": "Flask", "about": "A shop the club runs."}
@@ -191,18 +192,51 @@ def test_a_range_for_a_check_is_built_from_the_version_under_check(as_staff):
 
 
 @pytest.mark.parametrize("hold", [
-    lambda: rounds.problem("w3"),
+    lambda: rounds.opened(rounds.problem("w3")),
     lambda: allocated("w3", "round"),
     lambda: allocated("w3", "check"),
-], ids=["a problem", "an open range", "a running check"])
+], ids=["a running round", "an open range", "a running check"])
 def test_a_wargame_in_use_is_not_deleted(as_staff, hold):
     created(as_staff)
     passed("w3")
     hold()
 
+    kept = list(Problem.objects.values_list("pk", flat=True))
+
     refused(as_staff.delete(f"{WARGAMES}w3/"), 409, "in_use")
 
     assert as_staff.get(f"{WARGAMES}w3/").status_code == 200
+    assert list(Problem.objects.values_list("pk", flat=True)) == kept
+
+
+def test_a_deleted_wargame_takes_its_problems_with_it_and_a_past_round_s_record_keeps_the_problem_s_title(
+        as_staff, reader, learner):
+    created(as_staff)
+    passed("w3")
+    other, played = rounds.problem("w1"), rounds.opened(rounds.problem("w3"), phase="ended", ended=timezone.now())
+    rounds.playing(played, "defence", learner)
+    Allocation.objects.filter(pk=played.allocation_id).update(closed=timezone.now())
+    records.keep(played)
+    title = Problem.objects.get(pk=played.problem_id).title
+
+    assert as_staff.delete(f"{WARGAMES}w3/").status_code == 204
+
+    [line] = reader.get("/api/records/").json()
+    assert (line["wargame"], line["problem"], line["problem_title"]) == ("w3", None, title)
+    assert list(Problem.objects.values_list("pk", flat=True)) == [other.pk]
+
+
+@pytest.mark.django_db
+def test_records_kept_before_titles_were_take_theirs_from_the_problem_or_from_the_round():
+    held, gone, untitled = (rounds.opened(rounds.problem("w1"), phase="ended") for _ in range(3))
+    for number, problem_id in ((held.pk, held.problem_id), (gone.pk, None), (untitled.pk + 1, None)):
+        RoundRecord.objects.create(round_number=number, wargame_id="w1", problem_id=problem_id, matchup="def_vs_bot")
+
+    import_module("training.migrations.0044_a_record_keeps_its_problem_s_title").titles_from_the_problems_and_the_kept_rounds(
+        apps, None)
+
+    title = held.snapshot["problem"]["title"]
+    assert list(RoundRecord.objects.order_by("round_number").values_list("kept_title", flat=True)) == [title, title, ""]
 
 
 def test_a_deleted_wargame_no_round_used_goes_with_its_checks_and_gives_its_number_back(as_staff, probes):

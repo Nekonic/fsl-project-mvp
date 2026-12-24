@@ -480,7 +480,7 @@ class RecordLine(serializers.Serializer):
     round_number = serializers.IntegerField()
     wargame = serializers.CharField(source="wargame_id", allow_null=True)
     problem = serializers.IntegerField(source="problem_id", allow_null=True)
-    problem_title = serializers.CharField(source="problem.title", allow_null=True)
+    problem_title = serializers.CharField(allow_null=True)
     matchup = serializers.CharField()
     attack_player = serializers.CharField(allow_null=True, default=None)
     defence_player = serializers.CharField(allow_null=True, default=None)

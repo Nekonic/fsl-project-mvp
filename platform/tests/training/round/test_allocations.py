@@ -76,6 +76,19 @@ def test_a_learner_holding_a_range_is_refused_another_wargame_and_staff_are_not(
     assert [pressed(as_learner, wargame).status_code for wargame in ("w2", "w1")] == [201, 201]
 
 
+def test_staff_return_another_s_range_and_the_round_under_way_there_ends_in_their_name(as_staff, cloud, learner, other,
+                                                                                       staff):
+    held = allocations.open_allocation(learner, "w1")
+    found = lifecycle.start_round(pvp(held, other, learner))
+
+    answer = as_staff.post(f"{ALLOCATIONS}{held.pk}/close/")
+
+    found.refresh_from_db()
+    assert answer.status_code == 200 and answer.json()["closed"] is not None
+    assert (found.phase, found.end_reason, found.ended_by, found.ended_by_role) == (
+        "ended", "ended_by_operator", staff.username, "staff")
+
+
 def test_my_allocations_list_each_range_i_hold_with_its_rounds_and_how_many_of_them_have_ended(as_learner, cloud, learner,
                                                                                          other):
     empty = allocations.open_allocation(learner, "w1")
