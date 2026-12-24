@@ -73,14 +73,16 @@ function spentText(origin: Pick<OriginActivity, "spent_at" | "spent_by">): strin
 function FreeActions({ score }: { score: ScoreShown }) {
   const origins = score.free_actions.by_origin;
   if (!origins.length) return null;
-  const limited = origins.some((origin) => (origin.limited ?? 0) > 0);
+  const refusals = (refused: number | null | undefined) => (score.pending ? null : count(refused));
+  const limited = !score.pending && origins.some((origin) => (origin.limited ?? 0) > 0);
+  const spent = origins.some((origin) => origin.spent_at);
   const columns: Column<OriginActivity>[] = [
     { key: "ip", label: t("col.origin_ip"), kind: "mono", cell: (origin) => <Text tone="heading" mono>{origin.ip}</Text> },
     { key: "requests", label: t("requests.label"), kind: "num", cell: (origin) => count(origin.requests) },
-    { key: "rule_refused", label: t("requests.rule_refused"), kind: "num", cell: (origin) => count(origin.rule_refused) },
-    { key: "denied", label: t("requests.denied"), kind: "num", cell: (origin) => count(origin.denied) },
+    { key: "rule_refused", label: t("requests.rule_refused"), kind: "num", cell: (origin) => refusals(origin.rule_refused) },
+    { key: "denied", label: t("requests.denied"), kind: "num", cell: (origin) => refusals(origin.denied) },
     ...(limited ? [{ key: "limited", label: t("requests.limited"), kind: "num" as const, cell: (origin: OriginActivity) => count(origin.limited) }] : []),
-    { key: "spent", label: t("score.col.spent"), kind: "end", cell: (origin) => spentText(origin) },
+    ...(spent ? [{ key: "spent", label: t("score.col.spent"), kind: "end" as const, cell: (origin: OriginActivity) => spentText(origin) }] : []),
   ];
   return (
     <Task title={t("result.free_title")}>

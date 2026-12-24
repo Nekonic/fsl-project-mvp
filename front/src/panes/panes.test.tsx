@@ -427,8 +427,14 @@ describe("the score", () => {
     ]);
   });
 
+  it("counts no refusal before the judge, which reads the last of them", () => {
+    render(<ScoreReport score={report({ pending: true, free_actions: { by_origin: [origin("5.188.10.10", { limited: 2 })] } })} />);
+    expect(cellsOf("5.188.10.10")).toEqual(["5.188.10.10", "9", "", ""]);
+  });
+
   it.each([
-    ["no limit_req column when limit_req refused nothing", [origin("5.188.10.10", {})], [t("requests.rule_refused"), t("requests.denied"), t("score.col.spent")]],
+    ["no limit_req column when limit_req refused nothing", [origin("5.188.10.10", { spent_at: "2026-01-01T06:30:00Z", spent_by: "deny" })], [t("requests.rule_refused"), t("requests.denied"), t("score.col.spent")]],
+    ["no column of the blocked when no origin was blocked", [origin("5.188.10.10", {})], [t("requests.label"), t("requests.rule_refused"), t("requests.denied")]],
     ["no table when no origin sent anything", [], []],
   ])("has %s", (_what, by_origin, last) => {
     render(<ScoreReport score={report({ free_actions: { by_origin } })} />);
