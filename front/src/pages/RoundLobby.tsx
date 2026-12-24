@@ -512,7 +512,6 @@ export function RoundLobby({ params }: PageProps) {
   const closedWord = shown && shown.closed !== null ? t("lobby.closed") : "";
   const facts = shown
     ? [
-      ...(staff && shown.slot !== null ? [{ value: t("slot.name", { slot: shown.slot }), label: t("lobby.slot") }] : []),
       ...(minutesLeft !== null ? [{ value: t("lobby.expires_in", { minutes: minutesLeft }), label: t("lobby.expires") }] : []),
     ]
     : [];

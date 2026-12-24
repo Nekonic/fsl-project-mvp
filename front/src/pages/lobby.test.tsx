@@ -108,12 +108,6 @@ describe("a range", () => {
     expect(called).not.toContain("POST /api/allocations/70/heartbeat/");
   });
 
-  it.each([["staff", STAFF, true], ["a learner", LEARNER, false]])("is named by its slot number to staff only: %s", async (_who, me, named) => {
-    openRange({ me });
-    await screen.findByText("w1", { selector: "h1" });
-    expect(text().includes(t("slot.name", { slot: 4 }))).toBe(named);
-  });
-
   it("warns that a running round ends with it, and shows both ending until it is returned", async () => {
     const closed = later<Response>();
     openRange({ range: { rounds: [round({ phase: "running" })] }, answers: { "POST /api/allocations/70/close/": () => closed.answer } });
