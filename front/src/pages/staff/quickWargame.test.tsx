@@ -18,7 +18,7 @@ const CHECK = "POST /api/staff/wargames/w3/check/";
 const PROGRESS = "GET /api/staff/wargames/w3/check/";
 const IMAGES = [{ id: "img-wiki", name: "wiki-20261224-101500", min_disk: 20, size: 1 }, { id: "img-shop", name: "shop-20261223-101500", min_disk: 20, size: 1 }];
 const DOCUMENT = { image: "img-wiki", judge_files: ["reset"], objectives: [{ key: "any-value", name: "사이트 서버의 데이터", judge: "values_any", min_matched: 1 }] };
-const TEXTS = { lead: "공격자가 사이트 서버의 데이터를 노립니다.", about: "사이트의 코드는 고칠 수 없습니다. 공격자가 사이트 서버의 데이터를 노립니다. 정상 고객은 라운드 내내 사이트를 이용합니다." };
+const TEXTS = { lead: "", about: "사이트의 코드는 고칠 수 없습니다. 정상 고객은 라운드 내내 사이트를 이용합니다." };
 const PROBLEM = { id: 40, wargame: "w3", side: "defence", title: "Wiki", summary: "", body: "", published: true, revision: 1, updated: SAVED };
 
 type Run = { state: string; allocation: number | null; started: string; finished: string | null; lines: object[] };
@@ -124,6 +124,24 @@ describe("a new wargame", () => {
     expect([name(root).value, ...locked(root)]).toEqual(["Wiki", true, true]);
     expect(shown(root)).toEqual(["만들기", expect.stringMatching(MAKING), "직접 설정"]);
     await vi.waitFor(() => expect(root.querySelector(".pick-row[aria-current] .pick-sub")?.textContent).toBe("버전 1 점검 중"));
+  });
+
+  it("says it is being checked from the press on, while the cloud is still asked for the range", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { sent } = world();
+    const starts = sent.answers[CHECK]!;
+    let answer = () => undefined as void;
+    sent.answers[CHECK] = (body, call) => new Promise((resolve) => { answer = () => resolve(starts(body, call)); });
+    const root = open(QUICK);
+    type(name(root), "Wiki");
+    await choose(root, "img-wiki");
+    press(root, t("staff.quick.make"));
+    await vi.waitFor(() => expect(shown(root)).toEqual(["만들기", "점검 중 00:00", "직접 설정"]));
+    await vi.waitFor(() => expect(sent.called).toContain(CHECK));
+    act(() => { vi.setSystemTime(Date.now() + 9_000); });
+    await vi.waitFor(() => expect(shown(root)[1]).toMatch(/^점검 중 00:(09|1\d)$/), { timeout: 3000 });
+    answer();
+    await vi.waitFor(() => expect(at()).toBe(W3));
   });
 
   it("is asked about before its typed fields are left, and 직접 설정 takes them along with no question", async () => {
@@ -245,7 +263,7 @@ describe("a wargame that could not be made", () => {
     await vi.waitFor(() => expect(shown(root)).toContain(t("staff.quick.failed.check_interrupted")));
     press(root, t("staff.quick.make"));
     await vi.waitFor(() => expect(shown(root)[1]).toMatch(MAKING));
-    expect(written()).toEqual([[CHECK]]);
+    await vi.waitFor(() => expect(written()).toEqual([[CHECK]]));
   });
 
   it("is asked about before a changed field is left, and 직접 설정 opens the tabs with what was typed", async () => {

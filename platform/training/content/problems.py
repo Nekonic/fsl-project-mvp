@@ -11,7 +11,7 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import F, ProtectedError
 
-from cr import errors
+from cr import errors, strings
 from domain.problems import ROUND_FIELDS, WargameCatalog, matchups_for, seat_before_matchups_removed, validate_problem
 from domain.round_rules import WARGAME_MATCHUPS
 from domain.wargames import ids_rule_errors, made_by_the_form
@@ -242,7 +242,7 @@ def first_problem(version: WargameVersion) -> None:
     try:
         if not Problem.objects.filter(wargame=found).exists():
             save_document({"problem": {"wargame": found.pk, "side": "defence", "title": found.name,
-                                       "summary": found.lead, "body": found.about, "published": True},
+                                       "summary": strings.line("problem.first_summary"), "body": found.about, "published": True},
                            "round": {"time_limit_s": FIRST_PROBLEM_SECONDS,
                                      "bot_steps": sorted(bot_catalog.step_ids()), "missions": None},
                            "start_posture": None}, author=version.author)

@@ -119,6 +119,7 @@ def held_alone(wargame_id: str) -> None:
 
 
 def start(wargame_id: str, user) -> Allocation:
+    asked = timezone.now()
     settle()
     version = stored.latest(stored.stored_wargame(wargame_id))
     if version is None:
@@ -127,7 +128,7 @@ def start(wargame_id: str, user) -> Allocation:
         raise errors.Conflict(code="check_running")
     held = allocations.open_check(user, wargame_id, version.number, held_alone, CLOSE_GRACE)
     WargameVersion.objects.filter(pk=version.pk).update(check_result={
-        "state": RUNNING, "allocation": held.pk, "started": timezone.now().isoformat(), "finished": None, "lines": []})
+        "state": RUNNING, "allocation": held.pk, "started": asked.isoformat(), "finished": None, "lines": []})
     background.run("cr-check", lambda: checked(held.pk, version.pk))
     return held
 

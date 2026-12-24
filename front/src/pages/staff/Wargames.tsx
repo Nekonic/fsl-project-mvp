@@ -80,8 +80,8 @@ export function Wargames(_props: PageProps) {
     <StaffPage section="nav.staff.wargames">
       <Stack gap="md">
         {imports.errors}
-        <Split list={<WargameList at={at} version={changes} problemImport={() => imports.button("problem", "link")} actions={<>
-          {imports.button("wargame")}
+        <Split list={<WargameList at={at} version={changes} problemImport={imports.problemsOf} actions={<>
+          {imports.wargames}
           <Button tone="primary" small href={to.staffWargame(QUICK)}>{t("staff.wargames.new")}</Button>
         </>} />}>
           {opened()}

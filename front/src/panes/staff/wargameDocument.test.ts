@@ -94,6 +94,8 @@ describe("a line of the check", () => {
     ["alerted", { expect: "traversal", alerts: [] }, false, t("staff.wargame.check_note.no_alert")],
     ["alerted", { expect: "SQL", alerts: [alert] }, false, t("staff.wargame.check_note.expect_missing", { expect: "SQL" })],
     ["alerted", { expect: "traversal", alerts: [alert] }, false, t("staff.wargame.check_note.benign_too")],
+    ["alerted", { expect: null, alerts: [alert] }, false, t("staff.wargame.check_note.expect_empty")],
+    ["alerted", { expect: null, alerts: [] }, false, t("staff.wargame.check_note.no_alert")],
     ["values", { count: 3, accounts: ["admin", "bob"] }, false, t("staff.wargame.check_note.values_accounts", { count: 3, accounts: "admin, bob" })],
     ["values", { count: 3 }, true, t("staff.wargame.check_note.values", { count: 3 })],
     ["lost_before", { objectives: ["admin"] }, false, t("staff.wargame.check_note.lost_before", { objectives: "Admin account" })],

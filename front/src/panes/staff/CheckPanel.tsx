@@ -9,9 +9,9 @@ export type Checking = ReturnType<typeof useWargameCheck>;
 
 function CheckState({ checking }: { checking: Checking }) {
   const check = checking.check;
-  const elapsed = useCheckElapsed(check);
+  const elapsed = useCheckElapsed(check, checking.busy);
+  if (elapsed !== null) return <Badge tone="warn">{t("staff.wargame.check_running", { elapsed })}</Badge>;
   if (!check) return null;
-  if (check.state === "running") return <Badge tone="warn">{t("staff.wargame.check_running", { elapsed })}</Badge>;
   const state = checkStateWord(check.check_state);
   return <>
     <Text strong>{t("staff.wargame.version", { number: check.version })}</Text>

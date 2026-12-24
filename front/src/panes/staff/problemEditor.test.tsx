@@ -338,7 +338,7 @@ describe("a problem's page", () => {
 describe("an import", () => {
   function Import({ kind }: { kind: "problem" | "wargame" }) {
     const imports = useImports(() => undefined);
-    return <>{imports.button(kind)}{imports.errors}</>;
+    return <>{kind === "problem" ? imports.problemsOf("w1") : imports.wargames}{imports.errors}</>;
   }
 
   it.each([

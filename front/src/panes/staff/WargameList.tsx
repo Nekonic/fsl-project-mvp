@@ -37,7 +37,7 @@ export interface WargameListProps {
   at: WargamePlace;
   version: number;
   actions: ComponentChildren;
-  problemImport?: () => ComponentChildren;
+  problemImport?: (wargame: string) => ComponentChildren;
 }
 
 export function WargameList({ at, version, actions, problemImport }: WargameListProps) {
@@ -67,7 +67,7 @@ export function WargameList({ at, version, actions, problemImport }: WargameList
         },
         title: t("col.problem"),
         action: <Row>
-          {problemImport?.()}
+          {problemImport?.(line.id)}
           <Button tone="link" small icon="plus" href={to.staffWargame(line.id, { tab: "problems", problem: NEW })}>{t("staff.problems.new")}</Button>
         </Row>,
         items: problemsOf(problems.data ?? [], line.id).map((problem) => problemItem(problem, opened)),
