@@ -82,7 +82,8 @@ goes live otherwise with no other output; a reload is recorded as the next IDS v
 ## Origins
 
 The attacker plays from a set of source addresses (origins). An origin is spent when a WAF version the defender
-reloads holds an nginx `deny` that covers it, at the moment that version goes live. A CRS rule's 403, a
+reloads holds an nginx `deny` that covers it, at the moment that version goes live. A human defender's version whose
+`deny` covers a customer too (`deny all;`) is a mistake and is put back, and spends nothing. A CRS rule's 403, a
 ModSecurity IP rule and a limit_req spend nothing. A rate limit below twice the busiest benign customer's
 per-origin rate is refused at the reload.
 

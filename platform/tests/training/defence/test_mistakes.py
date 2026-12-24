@@ -246,17 +246,37 @@ def test_a_reload_refused_after_a_put_back_returns_to_the_files_the_waf_ran(star
     assert cyber_range.gateway.files == start and len(service.versions(started, "waf")) == 2
 
 
-def test_an_origin_a_put_back_version_denied_stays_spent_from_its_reload(started, cyber_range):
+@pytest.mark.parametrize("denying", ["deny all;\n", f"{DENY}deny {ATTACKER};\n"])
+def test_a_deny_put_back_for_a_customer_it_covers_spends_no_origin_and_one_of_the_attacker_alone_does(
+        started, cyber_range, denying):
     for origin, ip in (("br", "177.54.144.10"), ("ru", ATTACKER)):
         Origin.objects.create(round=started, origin_id=origin, ip=ip, label=origin)
-    cyber_range.gateway.edited(HTTP, f"{DENY}deny {ATTACKER};\n", reloaded=True)
+
+    def spent():
+        return list(started.origins.order_by("origin_id").values_list("origin_id", "spent_at", "spent_by"))
+
+    cyber_range.gateway.edited(HTTP, denying, reloaded=True)
+    reloads.waf_reloaded(current(started))
+    lifecycle.end_if_due(current(started))
+    after_the_mistake = spent(), current(started).phase, cyber_range.gateway.files[HTTP], rolled_back(started)
+    put_back_noticed(started, cyber_range)
+    cyber_range.gateway.edited(HTTP, f"deny {ATTACKER};\n", reloaded=True)
+    reloads.waf_reloaded(current(started))
+
+    assert after_the_mistake == ([("br", None, ""), ("ru", None, "")], "running", "", [(2, 1)])
+    assert mistaken(started) == [2]
+    assert spent() == [("br", None, ""), ("ru", service.versions(started, "waf")[-1].took_effect, "deny")]
+
+
+def test_a_deny_nobody_puts_back_spends_every_origin_it_covers(started, cyber_range):
+    Origin.objects.create(round=started, origin_id="ru", ip=ATTACKER, label="ru")
+    played_by_a_bot(started, cyber_range)
+    cyber_range.gateway.edited(HTTP, "deny all;\n", reloaded=True)
 
     reloads.waf_reloaded(current(started))
 
-    failed = service.versions(started, "waf")[-1]
-    assert cyber_range.gateway.files[HTTP] == "" and rolled_back(started) == [(2, 1)]
-    assert list(started.origins.order_by("origin_id").values_list("origin_id", "spent_at", "spent_by")) == [
-        ("br", None, ""), ("ru", failed.took_effect, "deny")]
+    assert cyber_range.gateway.files[HTTP] == "deny all;\n"
+    assert started.origins.get().spent_at == service.versions(started, "waf")[-1].took_effect
 
 
 def test_the_third_mistake_fails_the_defender_and_takes_every_objective_left_and_no_fourth_is_counted(

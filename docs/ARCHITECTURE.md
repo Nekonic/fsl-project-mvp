@@ -80,7 +80,7 @@
 | 매치업 | `pvp`는 사람끼리, `def_vs_bot`은 사람이 방어하고 공격 Agent가 공격, `atk_vs_bot`은 사람이 공격하고 방어 Agent가 방어, `sandbox`는 한 사람이 공격과 방어를 모두 맡음 |
 | 케이스 | 워게임 문서의 공격 요청(`attack_requests`, 노리는 목표를 `objectives`에 적음)이나 정상 요청(`benign_requests`). 라운드는 시작 때 고정한 버전의 요청을 씀 |
 | 자유 행동 | 선언된 케이스가 아닌 요청, 도구 실행, 명령, 사이트 패널 요청. 출발지와 시간으로 목표에 묶음. 결과 화면에는 따로 보여 줌 |
-| 출발지(`Origin`) | 공격 박스가 요청을 보내는 주소 하나. 방어자가 reload한 WAF 버전의 nginx `deny`가 그 주소를 덮으면 그 버전이 적용된 시각에 소진됨 |
+| 출발지(`Origin`) | 공격 박스가 요청을 보내는 주소 하나. 방어자가 reload한 WAF 버전의 nginx `deny`가 그 주소를 덮으면 그 버전이 적용된 시각에 소진됨. 고객 주소도 덮어 실수로 세고 되돌리는 버전은 소진하지 않음 |
 | 마커 | 요청의 `X-Request-ID` 값. API로 보낸 요청과 케이스에는 플랫폼이 붙임. 알림과 행동을 이 값으로 맞춤. 누구나 이 헤더를 붙일 수 있으므로 알림의 출발지가 그 행동을 보낸 주소일 때만 맞춤(`correlate._sent_from`) |
 | posture | 라운드 시작 때의 Suricata 룰과 WAF 파일 텍스트. 문제 행의 `Problem.start_posture`(JSON `{"suricata_rules", "waf_files"}`)에 있음. 비어 있거나 한쪽이 비면 그쪽은 워게임의 시작 IDS 룰과 이미지 그대로의 WAF 파일로 시작함 |
 | probes | 룰 테스트에 쓰는 케이스별 요청, 응답, pcap. 워게임 버전의 점검이 `/data/probes/<id>/v<n>/`에 남기고 `bin/backup`이 함께 보관함. 점검이 끝날 때마다 방금 점검한 버전, 통과한 버전 중 최근 2개, 아직 판정하지 않은 라운드가 쓰는 버전만 남기고 삭제함(`wargames.probes_trimmed`) |
@@ -1015,6 +1015,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 | nginx `limit_req` | 안 됨(2026-12-13, user-orders #210) |
 | CRS 룰의 403, ModSecurity `@ipMatch` | 안 됨 |
 | `geo`와 `return 403` | 안 됨 |
+| 그 `deny`가 고객 주소도 덮어 실수로 세고 되돌림(`deny all;` 등) | 안 됨 |
 
 - `limit_req` 하한은 `platform/training/traffic/customers.yaml`에서 가장 바쁜 정상 고객 출발지의 분당 요청 수의 두 배임
   (`limit_floor_rpm`). 정상 요청이 있는 워게임은 모두 같은 하한(90 r/m, burst 4)이고, 없는 워게임은 하한이 없음.
@@ -1038,6 +1039,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   라운드 시작과 끝 사이의 버전만 셈. 한 번 소진된 출발지는 처음 소진 시각을 지킴. nginx 오류 로그는 Kibana에만 감.
 - ModSecurity-nginx는 phase:1 룰을 rewrite 단계에서, phase:2 룰을 preaccess 단계에서 `limit_req`보다 먼저 실행함. nginx
   `deny`는 그 뒤 access 단계에서 실행됨. 그래서 CRS가 먼저 막은 요청은 `limit_req`와 `deny`에 닿지 않고, 오류 로그에
+  `deny`가 고객 주소를 덮어 실수로 센 버전(`defence.customers_counted_denied`)은 되돌리므로 건너뜀. 실수를 세지 않는
+  라운드(AI 방어자, 정상 요청이 없는 워게임)에서는 되돌리지 않으므로 그런 `deny`도 소진함.
   `access forbidden by rule` 줄도 남지 않음. `sites.conf`는 403을 `error_page`로 다른 `location`에 넘기지 않음. 넘기면 phase:1에서
   막힌 요청이 `limit_req`를 지나게 되어, 한도를 넘은 주소의 요청 하나가 룰로 차단과 limit_req로 막힘에 한 번씩 집계됨.
 - `limit_req` 하한은 `domain.traffic.limit_floor`임. `platform/training/traffic/customers.yaml`의 `users`,

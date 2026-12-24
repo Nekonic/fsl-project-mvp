@@ -813,7 +813,7 @@ read_locks_held = threading.Lock()
 
 def spent_by_versions(found: Round) -> int:
     return sum(attack.spend_by_deny(found, version.files, version.took_effect)
-               for version in defence.terminal_versions(found))
+               for version in defence.terminal_versions(found) if not defence.customers_counted_denied(found, version))
 
 
 def terminal_reloads(found: Round) -> bool:
