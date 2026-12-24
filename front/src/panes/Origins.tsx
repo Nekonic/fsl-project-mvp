@@ -158,10 +158,12 @@ export function Origins({ round }: PaneProps) {
   );
 }
 
-export function useOriginsSpent(round: number, side: "attack" | "defence"): { spent: boolean; answered: boolean } {
+export function useOriginSpent(round: number, side: "attack" | "defence"): { all: boolean; ip: string; answered: boolean } {
   const state = useResource("/api/rounds/{round_id}/attack/state/", side === "attack" ? { params: { round_id: round } } : null, { refreshOn: { round, kinds: ORIGIN_EVENTS } });
+  const remaining = state.data?.phase === "running" ? state.data.remaining : undefined;
   return {
-    spent: state.data?.phase === "running" && state.data.remaining.left === 0,
+    all: remaining?.left === 0,
+    ip: remaining?.origin_spent ? remaining.origin?.ip ?? "" : "",
     answered: side !== "attack" || state.data !== undefined || state.error !== undefined,
   };
 }

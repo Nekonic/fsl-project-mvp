@@ -180,7 +180,7 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
 4. 메인 화면의 "문제"에서 워게임이나 문제를 고르고 "range 열기"를 누르면 range 하나를 받습니다. 준비된 range가
    없으면 그때 만들고, range 화면에 "준비 중"과 누른 뒤 지난 시간이 보입니다.
 5. 대전 방식과 플레이어를 정해 라운드를 만들고 시작합니다. Agent와 붙을 때는 Agent 난이도도 고릅니다.
-6. 방어 콘솔의 왼쪽 메뉴에는 Kibana, 구성도, 터미널이 있습니다. WAF 파일은 WAF 터미널에서 고친 뒤
+6. 방어 콘솔의 왼쪽 메뉴에는 Kibana, 구성도, WAF, IDS가 있습니다. WAF 파일은 WAF 터미널에서 고친 뒤
    `sudo nginx -t`와 `sudo nginx -s reload`로 적용하고, IDS 룰은 IDS 터미널에서 고친 뒤 `sudo suricata -T`와
    `sudo suricatasc -c reload-rules`로 적용합니다.
 7. 공격 콘솔에는 Kali 터미널과 대상 사이트 창이 있습니다. 내 PC에서 공격하려면 "접속 설정"의 WireGuard 프로필이나

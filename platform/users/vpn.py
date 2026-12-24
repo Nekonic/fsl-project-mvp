@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,6 +25,19 @@ logger = logging.getLogger(__name__)
 class Issued:
     profile: VpnProfile
     text: str
+
+
+def in_no_round(user) -> None:
+    return None
+
+
+attach_to_running: list[Callable[..., None]] = [in_no_round]
+
+
+def attach_by(attacher: Callable[..., None]) -> Callable[..., None]:
+    before = attach_to_running[0]
+    attach_to_running[0] = attacher
+    return before
 
 
 def profile_of(user) -> VpnProfile | None:
@@ -61,6 +75,10 @@ def issue(user, request_host: str) -> Issued:
             raise errors.Conflict(code="vpn_ports_full") from taken
     if held.attached_slot is not None:
         put_on_kali(held)
+        write_map()
+    else:
+        attach_to_running[0](user)
+        held.refresh_from_db()
     shown = tunnel.profile_for(pc.private, held.port, held.server_public_key, endpoint_host(request_host),
                                Path(cfg.range.source), cfg.vpn)
     return Issued(profile=held, text=tunnel.profile_text(shown))
@@ -104,10 +122,12 @@ def attach(user, round_id: int, allocation, not_ended) -> bool:
     if held.attached_round not in (None, round_id) and not_ended(held.attached_round):
         raise errors.Conflict(code="playing_elsewhere", params={"username": user.username})
     reached = allocation_range(allocation)
-    held.attached_round, held.attached_slot = round_id, allocation.slot
-    held.attached_address = attacker.kali_address(reached)
-    held.save(update_fields=["attached_round", "attached_slot", "attached_address"])
+    address = attacker.kali_address(reached)
     put_on_kali(held, reached)
+    if not VpnProfile.objects.filter(pk=held.pk).update(attached_round=round_id, attached_slot=allocation.slot,
+                                                        attached_address=address):
+        attacker.detach_peer(reached.runner(ATTACKER))
+        return False
     write_map()
     return True
 

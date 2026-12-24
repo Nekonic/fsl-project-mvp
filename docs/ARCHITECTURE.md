@@ -115,7 +115,10 @@
 | 공격 | Kali 터미널, 대상 사이트 창, 공격 API | 사이트를 공격하고, 빼낸 값을 loot로 제출 |
 | 방어 | Kibana, WAF 터미널, IDS 터미널, 구성도, 방어 API | WAF 파일과 IDS 룰을 터미널에서 고쳐 공격을 막음 |
 
-- 콘솔은 왼쪽 메뉴(Kibana, 구성도, 터미널)와 메모뿐임. 적용 기록 열, 룰 편집 패널, 테스트 버튼은 없음.
+- 콘솔은 맨 위 한 줄, 왼쪽 메뉴(Kibana, 구성도, WAF, IDS)와 메모뿐임. 적용 기록 열, 룰 편집 패널, 테스트 버튼은 없음.
+- 맨 위 한 줄에는 메인으로 가는 DBA, 상대, 남은 시간, 남은 기회, 기권이 있음. 공격 콘솔에는 남은 기회 대신 지금 쓰는 IP가
+  차단됐을 때 그 IP와 "차단됨"이 나옴.
+- 콘솔을 열어 둔 동안 라운드가 끝나면 결과 화면으로 넘어감. 이미 끝났거나 끝나는 중인 라운드의 콘솔을 열면("로그 보기") 넘어가지 않음.
 - IDS 룰은 IDS 터미널에서 룰 파일을 고친 뒤 `sudo suricata -T`로 검사하고 `sudo suricatasc -c reload-rules`로 적용함.
 - WAF 파일은 WAF 터미널에서 고친 뒤 `sudo nginx -t`, `sudo nginx -s reload`로 적용함.
 - 결과는 Kibana에서 봄. 라운드가 진행되는 동안에는 목록이 10초마다 새로고침됨. 라운드가 끝나도 그 라운드의 로그를 계속 볼 수
@@ -300,7 +303,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                          fall.py(loot로 잃은 목표의 시각: 값이 담긴 응답, 고른 행동, 제출 순)
   users/       accounts.py(로그인, 가입, 승인, 삭제. 가입은 이메일 필수이고 `CR_SIGNUP_FROM`에 적은 대역에서 온 요청만, 사용 중지는 DisabledAccount로 승인 대기와 구분)  turnstile.py(Cloudflare Turnstile siteverify 호출 하나, 키가 없으면 꺼짐)  permissions.py(SessionAuthentication, CsrfChecked, IsStaff)
                blocks.py(로그인 차단, SignInBlock. 실패와 가입 횟수는 한 시간짜리 SignInCount 행이고, 셀 때마다 지난 행을 지움)
-               vpn.py(계정마다 VPN 프로필 하나, VpnProfile: 발급, 조회, 폐기, 라운드 kali에 붙이고 떼기, 포트 맵 쓰기)
+               vpn.py(계정마다 VPN 프로필 하나, VpnProfile: 발급, 조회, 폐기, 라운드 kali에 붙이고 떼기, 포트 맵 쓰기. 진행 중인 라운드에서 공격하는 계정이 처음 발급하면 `lifecycle.attach_issued_tunnel`이 바로 붙임)
                management/commands/  vpn_relay(포트 맵을 DB에서 다시 쓰고 UDP 중계 시작. 붙이고 뗄 때 맵을 쓴 뒤 제어 소켓에 데이터그램 하나를 보내 다시 읽게 함)
                관리자 계정 API, 초기 계정 admin(마이그레이션 0002)
   sandbox/     range. 바깥 장치를 아는 파일이 모두 여기 있음
@@ -436,7 +439,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                Password(비밀번호 바꾸기. 바꿔야 하는 계정은 바꾸기 전까지 대부분의 API가 `password_change_required`로 거부됨)
                staff/(Wargames  Users  Range)
                roundText.ts(라운드 이름, 끝난 이유 문구)  rangeAsk.ts(range 페이지에서 고른 문제와 대전 방식을 기억)
-  src/console/ Console.tsx(layouts.ts의 선언대로 레일과 본문을 그림. 레일 항목에 공격이나 방어가 적혀 있으면 레드팀, 블루팀 묶음으로 그림)  Memo.tsx(본문 왼쪽 아래 둥근 버튼과 문제 메모: 제목과 요약, 누르면 본문, 레드팀이면 미션과 닫혔을 때 달성 수. 열린 칸이 공격 쪽이면 공격 메모를, 방어 쪽이면 방어 메모를 보임. 상태는 공격과 방어에 따로 localStorage에 둠)  RoundHeader.tsx(라운드 머리줄. 사람 방어자의 남은 실수 기회 줄은 useMistakesFact, 시작 전 DetectionOnly 줄은 engineFact)
+  src/console/ Console.tsx(layouts.ts의 선언대로 레일과 본문을 그림. 레일 항목에 공격이나 방어가 적혀 있으면 레드팀, 블루팀 묶음으로 그림)  Memo.tsx(본문 왼쪽 아래 둥근 버튼과 문제 메모: 제목과 요약, 누르면 본문, 레드팀이면 미션과 닫혔을 때 달성 수. 열린 칸이 공격 쪽이면 공격 메모를, 방어 쪽이면 방어 메모를 보임. 상태는 공격과 방어에 따로 localStorage에 둠)  RoundHeader.tsx(콘솔 맨 위 한 줄. 라운드가 끝나면 useResultOnceOver가 결과 화면으로 보냄. 사람 방어자의 남은 실수 기회 줄은 useMistakesFact, 시작 전 DetectionOnly 줄은 engineFact)
                roundOver.ts(라운드가 끝났는지와 끝난 이유를 한곳에서 판단)
   src/shell/   AppPage.tsx(상단 메뉴와 페이지 틀)  StaffPage.tsx(관리자 화면의 왼쪽 메뉴)  AuthCard.tsx(로그인과 가입 카드)  Turnstile.tsx(Cloudflare Turnstile 위젯 불러오기)
   src/api/     client.ts(CSRF 갱신, 90초 제한, slot 대기, 오류 형태)  follow.ts(라운드마다 EventSource 하나, 다시 붙으면 상태 다시 읽기, 할당 heartbeat)  watch.ts(할당 스트림, 관리자 range 스트림, 계정의 라운드 스트림의 EventSource, 끊기면 다시 붙음)
@@ -1026,7 +1029,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   (`limit_floor_rpm`). 정상 요청이 있는 워게임은 모두 같은 하한(90 r/m, burst 4)이고, 없는 워게임은 하한이 없음.
   하한보다 낮은 `limit_req`는 reload 때 거부됨.
 - 소진돼도 kali는 그 주소를 그대로 씀. 그 주소의 요청은 nginx까지 가서 `deny`의 403을 받음.
-  공격 상태의 `remaining.origin_spent`가 참이 되고 콘솔은 현재 IP에 "차단됨"을 붙임.
+  공격 상태의 `remaining.origin_spent`가 참이 되고 콘솔은 맨 위 한 줄과 출발지 IP 화면에서 현재 IP에 "차단됨"을 붙임.
 - 출발지는 공격자만 옮김. `attack_choose_origin`(콘솔의 IP 목록 클릭)은 고른 미소진 출발지를,
   `attack_next_origin`은 지금 것 다음의 미소진 출발지를 입히고, 돌던 도구를 멈춤. 소진되지 않은 채 떠난 출발지는
   소진되지 않고 다시 고를 수 있음. 소진된 출발지는 고를 수 없고(`409 origin_blocked`), 옮길 때 kali가 입지 않은

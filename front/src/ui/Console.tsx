@@ -1,4 +1,5 @@
 import { Fragment, type ComponentChildren } from "preact";
+import { Link } from "./Button";
 import { cx } from "./classes";
 import { Icon, type IconName } from "./Icon";
 
@@ -13,20 +14,23 @@ export interface RoundFact {
 
 export interface RoundBarProps {
   side: SideMark;
+  brand: ComponentChildren;
+  home: string;
   facts?: RoundFact[];
   actions?: ComponentChildren;
 }
 
-export function RoundBar({ side, facts = [], actions }: RoundBarProps) {
+export function RoundBar({ side, brand, home, facts = [], actions }: RoundBarProps) {
   return (
-    <div class="roundbar" data-side={side}>
+    <header class="topnav roundbar" data-side={side}>
+      <Link href={home} className="topnav-brand"><Icon name="brand" size={22} /><span>{brand}</span></Link>
       <div class="roundbar-meta">
         {facts.map((fact, index) => (
-          <span class="roundbar-fact" data-tone={fact.tone} key={index}><span>{fact.label}</span><b class={fact.mono ? "mono" : undefined}>{fact.value}</b></span>
+          <span class="roundbar-fact" data-tone={fact.tone} key={index}>{fact.label && <span>{fact.label}</span>}<b class={fact.mono ? "mono" : undefined}>{fact.value}</b></span>
         ))}
       </div>
       {actions && <div class="roundbar-actions">{actions}</div>}
-    </div>
+    </header>
   );
 }
 
