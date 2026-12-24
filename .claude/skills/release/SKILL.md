@@ -37,7 +37,7 @@ commit: <the 40-hex commit the tag will point at>
 
 - [x] orders: bin/orders-check 0 defects; open rows 27, 41, 44 deferred (quotes on the gate-2 page)
 - [x] defects: STATE backlog 0 without a deferral; review round r10 0 score and 0 broken findings, wording fixed; fix-all inventory 60 of 60
-- [x] final-check: up --replace of the candidate (52 min); bin/verify --fast exit 0 (<n> passed); acceptance group A <n>/<n> (<n> min), and B where one group would pass an hour
+- [x] final-check: up --replace of the candidate (52 min); bin/verify exit 0 (<n> passed); acceptance group A <n>/<n> (<n> min), and B where one group would pass an hour
 - [x] docs-review: reviewer found 0 documents out of step (docs-review-3.json)
 - [x] gate2: <artifact URL>; approved: "<the user's words>"
 - [x] main: moved by fast-forward (or: merge -s ours, see step 7)
@@ -88,7 +88,7 @@ tag. Nothing from this record goes into the repo's documents with its hash.
    `uv run bin/cloud up --replace --ref <commit>`, the record's commit in full
    (the tag is made only in step 6), not `--refresh` (DECISIONS 2026-12-02),
    and name that replace in the `final-check` line; then
-   `CR_FINAL_CHECK=1 bin/verify --fast`, then the whole acceptance suite as
+   `bin/verify`, then the whole acceptance suite as
    `CR_FINAL_CHECK=1 bin/acceptance --only <group>` runs, as few as keep each
    group under an hour by `test/durations.json`, together naming every module of
    `test/`. The modules that share a round of `test/shared_rounds.py` stay in one

@@ -448,14 +448,6 @@ def apply_ids(played: Played, text: str) -> Reloaded:
                        f"&& sudo {reload} || {{ cat ~/previous.rules > {rules}; exit 1; }}")
 
 
-def sensor_runs_the_declared_rules(played: Played) -> str:
-    live = ids_rules(played)
-    if live != declared_rules(played.wargame):
-        return f"the sensor's live rules are not {played.wargame}'s ids_rules: {live[:300]!r}"
-    checked = in_shell(played, "ids", "sudo suricata -T")
-    return "ok" if checked.get("ok") else json.dumps(checked)[:2000]
-
-
 def waf_files(played: Played) -> dict[str, str]:
     shown = done("defence_waf_version", played.defence, round_id=played.round,
                  version=versions(played, "waf")[-1]["version"])

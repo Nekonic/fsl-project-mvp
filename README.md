@@ -429,8 +429,8 @@ git config core.hooksPath .githooks
 
 | 명령 | 언제 |
 |---|---|
-| `bin/verify --changed` | 작업 중과 push 전. 바뀐 파일이 닿는 테스트만 돌림 |
-| `CR_FINAL_CHECK=1 bin/verify --fast` | 단위 테스트와 API 테스트 전체. 리뷰에서 결함이 0건일 때 한 번 |
+| `bin/verify` | push 전에 한 번, 커밋한 뒤. 스키마, 단위 테스트와 API 테스트 전체, front. `origin/dev`와 견주어 문서만 바뀌었으면 문서를 읽는 테스트만 돌림 |
+| `bin/acceptance --only <모듈>` | range에 닿는 코드를 바꿨을 때. 바뀐 코드가 닿는 `test/` 모듈만 실제 range에서 돌림 |
 | `CR_FINAL_CHECK=1 bin/acceptance --only <group>` | 플랫폼 VM에서 acceptance(`test/`)를 1시간 안에 끝나는 묶음으로 나눠 돌림. 주소 기본값은 `http://localhost:8000`([test/README.md](test/README.md)) |
 
 `CR_FINAL_CHECK` 규칙과 `main`에 올리기 전의 최종 검사는 [CLAUDE.md](CLAUDE.md) "Verifying"에, git hook이 막는 것은
@@ -438,13 +438,10 @@ git config core.hooksPath .githooks
 
 - `bin/verify`는 먼저 `openapi/schema.yaml`을 다시 내보내(`manage.py spectacular`) 저장된 파일과 비교합니다. 다르면
   내보낸 스키마를 파일에 써 두고 실패로 끝나므로, 그 파일을 바뀐 코드와 함께 커밋하고 다시 돌립니다.
-- `front/`, `strings/`, `openapi/` 아래나 front 테스트가 읽는 `wargames/<번호>/wargame.json`, `platform/cr/config.py`가
-  바뀌면 `bin/verify`가 `front/`를 타입 검사하고 빌드한 뒤 vitest를 돌립니다. node가 없으면 건너뜁니다.
-- `--changed`에서 바뀐 front 파일이 `front/src` 아래 `.ts`, `.tsx`뿐이면 `vitest related`가 그 파일을 import하는
-  테스트와 소스를 글로 읽는 테스트 7개(`bin/select-tests`의 `FRONT_READS_SOURCE`)만 돌립니다. 지운 파일,
-  `src/testing/` 아래 파일, css, svg, `mock/`, 패키지 파일, vite 설정, `strings/`, `openapi/`가 바뀌면 전부 돌립니다.
-  import하지 않은 소스를 글로 읽는 front 테스트를 새로 만들면 `FRONT_READS_SOURCE`에 더합니다. 빠지면
-  `platform/tests/test_select_tests.py`가 실패합니다.
+- 단위 테스트 다음에 `front/`를 타입 검사하고 빌드한 뒤 vitest를 돌립니다. node가 없으면 건너뜁니다.
+- 문서는 `docs/` 아래 파일과 `.md` 파일입니다. `bots/`의 `.md`는 Agent가 읽는 프롬프트라 코드로 칩니다. 문서를 읽는
+  테스트를 새로 만들면 `bin/verify`의 `DOCUMENT_TESTS`에 더합니다. 빠뜨리면 그 테스트는 문서만 바꾼 push에서
+  돌지 않고, CI가 `dev`에서 전체를 돌릴 때 실패합니다.
 - vitest 설정의 `isolate: false`로 한 worker의 테스트 파일들이 모듈과 happy-dom 창을 함께 씁니다.
   `src/testing/setup.ts`가 테스트가 끝날 때마다 모듈에 남은 값, storage, 쿠키, 주소, 화면을 지웁니다. 값을 모듈
   수준에 두고 바꾸는 파일에는 그 값을 비우는 `forget…` 함수를 만들어 setup에서 부릅니다.
@@ -455,11 +452,10 @@ git config core.hooksPath .githooks
   `serveRound`로 엽니다. 버튼과 입력 칸은 `src/testing/page.ts`로 찾습니다.
 - `npm run layout`은 vite 개발 서버와 가짜 응답으로 콘솔을 Chromium에 띄워 배치 검사 33개를 돌립니다.
   `bin/verify`와 CI는 돌리지 않으므로 콘솔 배치를 바꾸면 직접 돌립니다.
-- `--fast`는 `platform/tests/` 아래 테스트 파일을 모두, `--changed`는 고른 파일을 프로세스 4개에 나눠 동시에
-  돌립니다. CPU가 4개보다 적으면 CPU 수만큼 띄우고, `domain`은 Django 없이 따로 돌립니다. 파일은
+- `platform/tests/` 아래 테스트 파일은 프로세스 4개에 나눠 동시에 돌립니다. CPU가 4개보다 적으면 CPU 수만큼 띄우고, `domain`은 Django 없이 따로 돌립니다. 파일은
   `platform/tests/durations.json`에 적힌 파일별 실행 시간으로 나누고, 적히지 않은 파일은 적힌 시간의 중앙값으로
   칩니다. 실패한 프로세스는 pytest 출력을 모두 보여 줍니다.
-- 테스트 파일이 많이 바뀌면 `CR_UNIT_DURATIONS=platform/tests/durations.json`을 붙여 전체를 돌린 뒤 다시 써진
+- 테스트 파일이 많이 바뀌면 `CR_UNIT_DURATIONS=platform/tests/durations.json`을 붙여 `bin/verify`를 돌린 뒤 다시 써진
   `durations.json`을 커밋합니다.
 - 단위 테스트의 DB는 SQLite입니다. `CR_DB_HOST`가 비어 있으면 `cr/settings.py`가 SQLite를 고릅니다.
   PostgreSQL에만 있는 경로(`bin/backup`)는 `platform/tests/test_store_postgres.py`가 PostgreSQL 컨테이너를 잠깐
@@ -479,8 +475,7 @@ git config core.hooksPath .githooks
 
 - `platform/pytest.ini`가 `--no-migrations`를 주므로 pytest-django는 단위 테스트의 DB를 마이그레이션 없이 모델에서
   바로 만듭니다. 마이그레이션은 `test_store_postgres.py`, `test_migrations_complete.py`, `users/test_first_account.py`가
-  따로 돌려 시험합니다. 모델이 바뀌면 `bin/select-tests`가 이 테스트 파일들을 고르고, 마이그레이션이 바뀌면 단위
-  테스트 전체를 고릅니다.
+  따로 돌려 시험합니다.
 
 한 계층만 돌릴 때:
 

@@ -6,34 +6,25 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 PY="$ROOT/.venv/bin/python"
-FAST=0
-CHANGED=0
-LIVE=0
-BASE=""
-PLATFORM="${CR_PLATFORM_URL:-http://localhost:8000}"
-export CR_PLATFORM_URL="$PLATFORM"
 FAILED=0
+DOCUMENT_TESTS="tests/seams/test_isolation_seams.py tests/seams/test_replaced_forms.py tests/training/round/test_second_processes.py"
 
-case "${1:-}" in
-  --fast) FAST=1 ;;
-  --changed)
-    CHANGED=1
-    shift
-    for argument in "$@"; do
-      case "$argument" in
-        --live) LIVE=1 ;;
-        *) BASE="$argument" ;;
-      esac
-    done
-    ;;
-esac
-
-if [ "$CHANGED" = 0 ] && [ "${CR_FINAL_CHECK:-}" != 1 ]; then
-  if [ "$FAST" = 1 ]; then refused="bin/verify --fast"; else refused="bin/verify (acceptance 전체)"; fi
-  echo "$refused 은(는) 최종 검증 전용입니다: 리뷰 라운드가 결함 0건을 낸 뒤에만 CR_FINAL_CHECK=1 을 붙여 실행합니다."
-  echo "수정 중에는 bin/verify --changed (range 쪽이면 --changed --live)만 돌립니다."
+if [ "$#" != 0 ]; then
+  echo "bin/verify takes no arguments; the live tests are bin/acceptance --only <modules>"
   exit 2
 fi
+
+documents_only() {
+  local path
+  [ -n "$1" ] || return 1
+  while read -r path; do
+    case "$path" in
+      bots/*) return 1 ;;
+      docs/*|*.md) ;;
+      *) return 1 ;;
+    esac
+  done <<< "$1"
+}
 
 timed_out() {
   [ "$1" = 124 ] && echo "1시간 초과: 오류로 보고 원인을 찾을 것"
@@ -42,7 +33,6 @@ timed_out() {
 
 UNIT_JOBS="${CR_UNIT_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}"
 [ "$UNIT_JOBS" -gt 4 ] && UNIT_JOBS=4
-UNIT_NICE=""
 
 unit_shards() {
   (cd platform && "$PY" - "$@" <<'SHARDS'
@@ -109,7 +99,7 @@ unit_suite() {
     return 1
   fi
   for list in "$dir"/*.files; do
-    (cd platform && $UNIT_NICE timeout 3600 "$PY" -m pytest $(cat "$list") -q -p no:cacheprovider \
+    (cd platform && timeout 3600 "$PY" -m pytest $(cat "$list") -q -p no:cacheprovider \
       ${CR_UNIT_DURATIONS:+--junitxml="${list%.files}.xml"} \
       > "${list%.files}.log" 2>&1; code=$?; timed_out "$code" >> "${list%.files}.log"; echo "$code" > "${list%.files}.code") &
   done
@@ -130,12 +120,6 @@ unit_suite() {
 section() { printf '\n\033[1m== %s\033[0m\n' "$1"; }
 fail()    { printf '\033[31mFAIL\033[0m %s\n' "$1"; FAILED=1; }
 ok()      { printf '\033[32mok\033[0m   %s\n' "$1"; }
-stack_down() {
-  fail "$1"
-  echo
-  echo "Skipping acceptance tests: the stack must be up."
-  exit 1
-}
 
 if command -v uv >/dev/null && ! uv sync --quiet --frozen; then
   echo "uv sync --frozen failed: .venv does not match uv.lock"
@@ -146,21 +130,17 @@ if [ ! -x "$PY" ]; then
   exit 1
 fi
 
-if [ "$CHANGED" = 1 ]; then
-  section "selection"
-  [ -z "$BASE" ] && RECORD_BASE="$(git merge-base HEAD origin/dev 2>/dev/null)"
-  PLAN="$(mktemp)"
-  if ! "$PY" bin/select-tests ${BASE:+"$BASE"} --plan "$PLAN"; then
-    fail "bin/select-tests crashed: read its error above and fix it; no test ran"
-    exit 1
-  fi
-  unit_kind="$(sed -n 's/^unit //p' "$PLAN")"
-  unit_files="$(sed -n 's/^unit-file //p' "$PLAN")"
-  acceptance_kind="$(sed -n 's/^acceptance //p' "$PLAN")"
-  acceptance_modules="$(sed -n 's/^acceptance-module //p' "$PLAN" | paste -sd, -)"
-fi
+BASE="$(git merge-base HEAD origin/dev 2>/dev/null)"
+CHANGED="${BASE:+$(git diff --name-only --no-renames "$BASE"; git ls-files --others --exclude-standard)}"
 
-if [ "$CHANGED" = 0 ] || [ "$unit_kind" != none ] || [ "$acceptance_kind" != none ]; then
+if documents_only "$CHANGED"; then
+  section "the tests that read documents"
+  if unit_suite $DOCUMENT_TESTS; then
+    ok "only documents changed since origin/dev"
+  else
+    fail "platform/tests, the files that read documents"
+  fi
+else
   section "schema"
   EXPORTED="$(mktemp)"
   if ! (cd platform && "$PY" -W ignore manage.py spectacular --file "$EXPORTED" --validate --fail-on-warn); then
@@ -173,220 +153,44 @@ if [ "$CHANGED" = 0 ] || [ "$unit_kind" != none ] || [ "$acceptance_kind" != non
     fail "openapi/schema.yaml was stale: the exported schema is now written, commit it"
   fi
   rm -f "$EXPORTED"
-fi
 
-section "unit + API tests"
-if [ "$CHANGED" = 1 ] && [ "$unit_kind" = none ]; then
-  ok "no unit test reaches the change"
-elif [ "$CHANGED" = 1 ] && [ "$unit_kind" = some ]; then
-  if unit_suite $unit_files; then
-    ok "platform/tests, the files the change reaches"
+  section "unit + API tests"
+  if unit_suite $(every_unit_test); then
+    ok "platform/tests, every layer"
   else
-    fail "platform/tests, the files the change reaches"
+    fail "platform/tests, every layer"
   fi
-elif [ "$FAST" = 0 ] && [ "$CHANGED" = 0 ]; then
-  UNIT_LOG="$(mktemp)"
-  UNIT_NICE="nice -n 19"
-  (unit_suite $(every_unit_test) > "$UNIT_LOG" 2>&1; echo $? >> "$UNIT_LOG.code") &
-  UNIT_PID=$!
-  echo "running in $UNIT_JOBS processes beside the acceptance suite, at the lowest CPU priority"
-elif unit_suite $(every_unit_test); then
-  ok "platform/tests, every layer"
-else
-  fail "platform/tests, every layer"
-fi
 
-front_reached() {
-  [ "$CHANGED" = 0 ] && return 0
-  [ -n "$(git status --porcelain -- front strings openapi 2>/dev/null)" ] && return 0
-  [ -n "$BASE" ] && [ -n "$(git diff --name-only "$BASE" -- front strings openapi 2>/dev/null)" ] && return 0
-  grep -qx "front yes" "$PLAN" 2>/dev/null && return 0
-  return 1
-}
-
-section "front end"
-if ! command -v npm >/dev/null; then
-  echo "front: no node here, so front/ was not built or tested"
-elif ! front_reached; then
-  ok "no file under front/, strings/ or openapi/ changed"
-elif [ ! -d front/node_modules ] && ! (cd front && npm ci --no-audit --no-fund >/dev/null 2>&1); then
-  fail "front: npm ci could not install front/package-lock.json"
-else
-  if front_log="$(cd front && npm run --silent types 2>&1 && npm run --silent build 2>&1)"; then
-    ok "front/ type-checked and built into front/dist"
+  section "front end"
+  if ! command -v npm >/dev/null; then
+    echo "front: no node here, so front/ was not built or tested"
+  elif [ ! -d front/node_modules ] && ! (cd front && npm ci --no-audit --no-fund >/dev/null 2>&1); then
+    fail "front: npm ci could not install front/package-lock.json"
   else
-    echo "$front_log"
-    fail "front/ build"
+    if front_log="$(cd front && npm run --silent types 2>&1 && npm run --silent build 2>&1)"; then
+      ok "front/ type-checked and built into front/dist"
+    else
+      echo "$front_log"
+      fail "front/ build"
+    fi
+    if front_log="$(cd front && npx vitest run 2>&1)"; then
+      echo "$front_log" | grep -E '^ +(Test Files|Tests) ' | tail -2
+      ok "front/ vitest"
+    else
+      echo "$front_log"
+      fail "front/ vitest"
+    fi
   fi
-  front_related=()
-  [ "$CHANGED" = 1 ] && mapfile -t front_related < <(sed -n 's/^front-related front\///p' "$PLAN")
-  if [ "${#front_related[@]}" -gt 0 ]; then
-    front_tests=(vitest related --run --passWithNoTests "${front_related[@]}")
-    echo "vitest related: the ${#front_related[@]} files of the plan, the changed sources and the tests that read sources as text"
-  else
-    front_tests=(vitest run)
-  fi
-  if front_log="$(cd front && npx "${front_tests[@]}" 2>&1)"; then
-    echo "$front_log" | grep -E '^ +(Test Files|Tests) ' | tail -2
-    ok "front/ vitest"
-  else
-    echo "$front_log"
-    fail "front/ vitest"
-  fi
-fi
-
-if [ "$FAST" = 1 ]; then
-  [ "$FAILED" = 0 ] && printf '\n\033[32mfast check passed\033[0m\n'
-  exit "$FAILED"
-fi
-
-live_acceptance() {
-only="$1"
-section "stack"
-owner="$(docker inspect cr-platform --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' 2>/dev/null)"
-if [ -z "$owner" ]; then
-  stack_down 'cr-platform is not there — docker compose up -d --build'
-fi
-if [ "$(cd "$owner" 2>/dev/null && pwd -P)" != "$(pwd -P)" ]; then
-  fail "the stack was brought up from $owner, not from $ROOT"
-  echo "     restarting it would run that tree's code and call it this one's."
-  echo "     Run bin/verify there, or, if nobody is using that stack,"
-  echo '     docker compose up -d --build from here.'
-  exit 1
-fi
-open_rounds="$("$PY" - <<'OPENCHECK' 2>/dev/null
-import json, os, sys
-sys.path.insert(0, os.getcwd())
-from bots import rest, signin
-try:
-    answer = rest.request(signin.signed_in(os.environ["CR_PLATFORM_URL"], 5), "round_list", state="open")
-    rows = json.loads(answer.content) if answer.status_code == 200 else []
-except Exception:
-    sys.exit(0)
-print(" ".join(str(row.get("round")) for row in rows if isinstance(row, dict)))
-OPENCHECK
-)"
-if [ -n "$open_rounds" ]; then
-  fail "a round is open (ids: $open_rounds)"
-  echo "     bin/verify restarts the platform and prunes allocations, which would"
-  echo "     disrupt an open one. End it first, or wait for it to finish."
-  exit 1
-fi
-if ! docker compose restart platform >/dev/null 2>&1; then
-  stack_down 'platform could not be restarted — docker compose up -d --build'
-fi
-for _ in $(seq 60); do
-  curl -fs -o /dev/null --max-time 5 "$PLATFORM/api/auth/csrf/" && break
-  sleep 1
-done
-if curl -fsS -o /dev/null --max-time 5 "$PLATFORM/api/auth/csrf/"; then
-  ok "platform restarted on the tree being verified"
-else
-  stack_down "platform not responding after a restart — docker compose logs platform"
-fi
-
-CR_ACCEPTANCE_ALLOCATIONS="$(mktemp)"
-CR_ACCEPTANCE_PROBLEMS="$(mktemp)"
-export CR_ACCEPTANCE_ALLOCATIONS CR_ACCEPTANCE_PROBLEMS
-
-RULES_SAID="$(mktemp)"
-opened="$("$PY" - "$RULES_SAID" <<'OPENSTACK'
-import os, pathlib, sys
-sys.path[:0] = [os.getcwd(), os.path.join(os.getcwd(), "test")]
-import plays
-
-def listed(played):
-    with open(os.environ["CR_ACCEPTANCE_ALLOCATIONS"], "a") as ids:
-        ids.write(f"{played.allocation}\n")
-
-plays.LISTENERS.append(listed)
-try:
-    played = plays.play("w1")
-except Exception as error:
-    print(error, file=sys.stderr)
-    sys.exit(1)
-print(played.allocation)
-try:
-    said = plays.sensor_runs_the_declared_rules(played)
-except Exception as error:
-    said = str(error)
-pathlib.Path(sys.argv[1]).write_text(said)
-closed = plays.close(played)
-if not closed.ok:
-    print(closed.text, file=sys.stderr)
-    sys.exit(2)
-OPENSTACK
-)"
-warmed=$?
-if [ "$warmed" -eq 0 ]; then
-  ok "allocation $opened held a slot, its round started and the target is healthy"
-elif [ "$warmed" -eq 2 ]; then
-  fail "allocation $opened held a slot but did not close (reason above);"
-  echo "     the next allocation may find no slot - close it or check the platform log."
-  exit 1
-else
-  fail "no allocation got a slot whose round could start (reason above) - attacks would"
-  echo "     leave and hit nothing, and the acceptance run would report no detection as if"
-  echo "     the defence had failed."
-  exit 1
-fi
-
-if [ "$(cat "$RULES_SAID")" = ok ]; then
-  ok "suricata can read its config"
-else
-  cat "$RULES_SAID"
-  echo
-  fail "the sensor of allocation $opened does not run the ids_rules of its wargame document or suricata -T refused it (reason above)"
-fi
-rm -f "$RULES_SAID"
-
-section "acceptance (live stack)"
-timeout 3600 "$PY" bin/acceptance ${only:+--only "$only"}
-acceptance_code=$?
-timed_out "$acceptance_code"
-if [ "$acceptance_code" = 0 ]; then
-  ok "test/"
-else
-  fail "test/"
-fi
-
-section "housekeeping"
-if pruned="$(./bin/prune --ids "$CR_ACCEPTANCE_ALLOCATIONS" --apply 2>&1)"; then
-  ok "$(printf '%s\n' "$pruned" | head -1) - only allocations this run made"
-else
-  printf '     could not prune the allocations this run made; their ids are in %s\n' "$CR_ACCEPTANCE_ALLOCATIONS"
-fi
-}
-
-if [ "$CHANGED" = 0 ]; then
-  live_acceptance ""
-  section "unit + API tests (beside the acceptance suite)"
-  wait "$UNIT_PID"
-  cat "$UNIT_LOG"
-  if [ "$(cat "$UNIT_LOG.code")" = 0 ]; then
-    ok "platform/tests"
-  else
-    fail "platform/tests"
-  fi
-  rm -f "$UNIT_LOG" "$UNIT_LOG.code"
-elif [ "$acceptance_kind" != none ] && [ "$LIVE" = 1 ]; then
-  live_acceptance "$acceptance_modules"
-elif [ "$acceptance_kind" != none ]; then
-  section "acceptance (not run)"
-  echo "the change reaches the range; the acceptance tests it needs are listed above."
-  echo "run them with: bin/verify --changed${BASE:+ $BASE} --live"
 fi
 
 section "result"
-if [ "$FAILED" = 0 ] && [ "$CHANGED" = 1 ]; then
-  printf '\033[32mthe tests the change reaches are green\033[0m\n'
-  if [ -n "${RECORD_BASE:-}" ] && status="$(git status --porcelain 2>/dev/null)" && [ -z "$status" ]; then
+if [ "$FAILED" = 0 ]; then
+  printf '\033[32mall green\033[0m\n'
+  if [ -n "$BASE" ] && status="$(git status --porcelain 2>/dev/null)" && [ -z "$status" ]; then
     verified="${CR_VERIFIED_TREES:-$HOME/.cache/fsl-work/verified-trees.txt}"
-    mkdir -p "$(dirname "$verified")" && echo "$RECORD_BASE $(git rev-parse 'HEAD^{tree}')" >> "$verified"
+    mkdir -p "$(dirname "$verified")" && echo "$BASE $(git rev-parse 'HEAD^{tree}')" >> "$verified"
   fi
-elif [ "$FAILED" = 0 ]; then
-  printf '\033[32mall green\033[0m — safe to commit\n'
 else
-  printf '\033[31msomething failed\033[0m — do not commit\n'
+  printf '\033[31msomething failed\033[0m\n'
 fi
 exit "$FAILED"

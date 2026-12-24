@@ -38,10 +38,11 @@ def changed():
     with plays.Round("w1", SETUP, matchup="atk_vs_bot") as played:
         attack_ips = {origin["ip"] for origin in plays.attack_seen(played)["origins"]}
         base = plays.waf_files(played)
-        seen = {"refused": {"a rule Suricata cannot read": plays.apply_ids(played, "this is not a rule"),
-                            "a file nginx cannot read": plays.tune_waf(played, base, {
-                                plays.SITE_CONF: "not_a_directive on;\n"}),
-                            "a rate limit below the customers' rate": plays.tune_waf(played, base, limited(30))}}
+        seen = {"starting": (plays.ids_rules(played), plays.in_shell(played, "ids", "sudo suricata -T"))}
+        seen["refused"] = {
+            "a rule Suricata cannot read": plays.apply_ids(played, "this is not a rule"),
+            "a file nginx cannot read": plays.tune_waf(played, base, {plays.SITE_CONF: "not_a_directive on;\n"}),
+            "a rate limit below the customers' rate": plays.tune_waf(played, base, limited(30))}
 
         seen["ids"] = plays.apply_ids(played, STARTING_RULES + BUFFERLESS)
         seen["caught"] = {"ported SQLi probe": plays.fired(played, SQLI)["marker"],
@@ -65,6 +66,12 @@ def changed():
                             for engine in ("ids", "waf")}
         seen["spent"] = (plays.attack_seen(played)["remaining"]["spent"], plays.events(played, "origin.spent"))
         yield seen
+
+
+def test_the_sensor_starts_on_the_rules_the_problem_holds_and_suricata_reads_them(changed):
+    live, checked = changed["starting"]
+
+    assert live == STARTING_RULES and checked["ok"], (live[:300], checked)
 
 
 @pytest.mark.parametrize("change,said", [("a rule Suricata cannot read", 'error parsing signature "this is not a rule"'),

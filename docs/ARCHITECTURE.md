@@ -270,9 +270,8 @@ openapi/schema.yaml           커밋하는 API 계약(유일하게 커밋하는 
 strings/console.json          콘솔이 보여 주는 한국어(front/에 묶임)
 strings/server.json           서버가 직접 그리는 한국어(Kibana 게이트 페이지). 번들에 넣지 않음
 bin/
-  verify                      schema.yaml 내보내기 → 단위 테스트(프로세스 4개, tests/durations.json의 파일별 시간으로 나눔) → acceptance
-  select-tests                --changed가 돌릴 테스트 고르기
-  acceptance                  test/ 실행
+  verify                      schema.yaml 내보내기 → 단위 테스트(프로세스 4개, tests/durations.json의 파일별 시간으로 나눔) → front 타입 검사, 빌드, vitest. 문서만 바뀌었으면 문서를 읽는 테스트만
+  acceptance                  test/ 실행. --only로 모듈을 고름
   cloud                       클라우드 전체. 관리자 range API를 bots/rest.py로 호출
   platform-rebuild            플랫폼 VM 재구축. 준비 확인만 urllib로 /api/auth/csrf/를 직접 찌름(bots/rest.py 안 거침)
   bake                        폴더(image.yaml, install.sh) 하나로 이미지를 만듦. `cr_image` property를 단 빌더 VM에서 install.sh를 돌리고 확인한 뒤 Glance 이미지를 만들고 빌더를 지움. 역할이면 이름을 cloud.yaml에 적고, target이면 재부팅 뒤 사이트가 답하는지 보고 deploy/image/seal.sh로 흔적을 지운 뒤 id를 찍음. 실패하면 빌더를 남기고, 남은 빌더는 DELETE /leftovers/가 지움

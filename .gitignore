@@ -1,6 +1,6 @@
 __pycache__/
 *.pyc
-.venv/
+.venv
 .pytest_cache/
 db.sqlite3*
 /data/
@@ -20,6 +20,6 @@ deploy/elastic/ingest-geoip/*.md5
 deploy/elastic/ingest-geoip/.*.part
 /deploy/openstack/cloud.yaml
 /front/src/api/schema.d.ts
-/front/node_modules/
+/front/node_modules
 /front/dist/
 /front/tsconfig.tsbuildinfo

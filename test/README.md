@@ -8,17 +8,16 @@ test checks the ingest pipeline itself.
 
 The range must be up before you run them. Run the suite on the OpenStack
 platform VM, against that VM's own platform and its running range
-(`docs/OPENSTACK.md` §7). `bin/verify` needs the checkout's `.venv`.
+(`docs/OPENSTACK.md` §7), with the checkout's `.venv`.
 
 ```bash
-ssh ubuntu@<address> 'cd /opt/cr && CR_FINAL_CHECK=1 CR_PLATFORM_URL=http://<address>:8000 bin/verify'
+ssh ubuntu@<address> 'cd /opt/cr && CR_PLATFORM_URL=http://<address>:8000 .venv/bin/python bin/acceptance --only <modules>'
 ```
 
-`bin/verify` regenerates the clients, runs the unit suite, and then the
-acceptance suite through `bin/acceptance`, which runs `python -m pytest test/`.
-Before the acceptance suite it opens one allocation, starts a round on it, has that
-round's sensors check the starting rules (`ids_rules`) of `wargames/w1/wargame.json`, and closes the
-allocation.
+`bin/acceptance` is the only way to these tests; `bin/verify` runs none of them.
+Without `--only` it runs every module and refuses to start unless
+`CR_FINAL_CHECK=1` is set. The code it tests is what the platform already runs:
+it restarts nothing, so deploy the change first.
 
 `CR_PLATFORM_URL` is the platform's address (default `http://localhost:8000`).
 The suite signs in as `CR_ADMIN_USER` / `CR_ADMIN_PASSWORD`, a staff account.
@@ -122,7 +121,7 @@ recorded answers; no test body writes into a round, except in
 | Allocation | Rounds on it | Modules |
 |---|---|---|
 | `full_run` in `shared_rounds.py`, session-scoped, w1 | two: every case of `attack_requests` with no `tool`, one sqlmap run (`board-sqli-orderby-sqlmap`), a case and a terminal request before and after a move to the next origin, a tool after it, the loot; then one with a 120 s limit nobody asks about | `test_w1_alerts`, `test_origins`, `test_objectives` |
-| `test_rule_changes`, w1 | one, `atk_vs_bot`: the defence Agent's terminal changes the IDS rules and the WAF files | itself |
+| `test_rule_changes`, w1 | one, `atk_vs_bot`: the sensor starts on the problem's rules, then the defence Agent's terminal changes the IDS rules and the WAF files | itself |
 | `test_reload_mistakes`, w1 | one: a human defender denies an attack origin, then makes three mistakes | itself |
 | `test_range_isolation`, w1 | one: probes from kali, the WAF and the board container, then the close | itself |
 | `test_concurrent_rounds`, two of w2 | one on each, side by side, the second `pvp` | itself |
@@ -139,7 +138,7 @@ and prints one summary line with the totals of all of them.
 - `bin/acceptance --plan` prints the split without running it.
 - `--workers N` sets the number of slots to fill; by default it is the number
   of slots `GET /api/staff/range/` lists.
-- `--only test_a,test_b` limits the run to those modules (`bin/verify --changed --live`);
+- `--only test_a,test_b` limits the run to those modules;
   `test/test_a.py` names the same module, and a name that is no module under
   `test/` is refused before anything runs.
 - Any other argument goes to pytest.

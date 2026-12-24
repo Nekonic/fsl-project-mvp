@@ -1956,7 +1956,7 @@ A script signs in over REST: `GET /api/auth/csrf/` sets the CSRF cookie
 that cookie's value in the header `X-CSRFToken` opens the session; every
 POST, PUT and DELETE sends the current `cr_csrf` value as `X-CSRFToken`.
 `bots/signin.py` does this through `bots/rest.py` for `bin/cloud`,
-`bin/acceptance`, `bin/verify` and `test/`. They sign in
+`bin/acceptance` and `test/`. They sign in
 as `CR_ADMIN_USER` / `CR_ADMIN_PASSWORD`, by default `admin` / `123456`. With
 curl:
 
@@ -2645,18 +2645,16 @@ own case's alerts.
 ```bash
 curl -s -b jar http://$ADDRESS:8000/api/staff/range/                       # signed in as in §5.6
 curl -s -b jar -H "X-CSRFToken: $T" -X POST http://$ADDRESS:8000/api/staff/range/fabric/ | jq .clean
-ssh ubuntu@$ADDRESS 'cd /opt/cr && CR_FINAL_CHECK=1 CR_PLATFORM_URL=http://'$ADDRESS':8000 bin/verify'
+ssh ubuntu@$ADDRESS 'cd /opt/cr && CR_PLATFORM_URL=http://'$ADDRESS':8000 .venv/bin/python bin/acceptance --only test_rule_changes'
 ```
 
-`bin/verify` runs `uv sync --frozen` and then the checkout's
-`.venv/bin/python`. The platform VM creates `/opt/cr/.venv` with uv at first
-boot (§5.1), and again after a sideload checkout. `bin/verify` restarts the
-platform and prunes allocations, and the acceptance suite opens and closes its
-own allocations, each close replacing a stack. Never run it against a stack that
-someone is using.
-
-`bin/verify --changed --live` runs only the acceptance modules that a change
-reaches (`bin/acceptance --only`). `--fast` runs no acceptance.
+`bin/acceptance` runs with the checkout's `.venv/bin/python`. The platform VM
+creates `/opt/cr/.venv` with uv at first boot (§5.1), and again after a sideload
+checkout. The suite opens and closes its own allocations, each close replacing a
+stack, and prunes them after a green run; it refuses to start while a round is
+open.
+`--only` names the modules a change reaches; all of them in one run need
+`CR_FINAL_CHECK=1` (`CLAUDE.md`, "Verifying").
 
 Since 2026-10-17 the whole acceptance suite runs here (`docs/DECISIONS.md` "No
 acceptance test is skipped on OpenStack"). Two full runs of the old tree were
