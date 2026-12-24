@@ -212,7 +212,7 @@ mechanism). §8 has the symptom.
 **MTU.** The tenant networks' MTU is 1442 on OVN (Geneve) and 1450 on VXLAN with
 ML2/OVS. Neutron hands it to every VM, the platform VM sets Docker's MTU to its
 network's (§5.1), and a wargame's target image sets Docker's to its builder's
-(`docs/WARGAME-GUIDE.md` 2.2).
+(`docs/WARGAME-GUIDE.md` 1.2).
 
 ### 2.1 Install and deploy [admin, once]
 
@@ -2299,7 +2299,7 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
 |---|---|---|
 | `kali` | `cr-kali-bake1` (**(this cloud)** see §3.6): Kali with `kali-linux-headless` and the tools | `kali` with passwordless sudo, by the attack player's web terminal and its jump grant (§3.5) |
 | `waf` | `cr-waf-bake1` (**(this cloud)** see §3.6): Ubuntu, nginx 1.24, ModSecurity 3.0.16, CRS 4.25.1 | the defence player as `analyst`, by web terminal and its jump grant (§3.7) |
-| `infra` | `cr-infra-bake1` (**(this cloud)** see §3.6): Ubuntu, nginx (the sites' TLS edge), nftables, Suricata (`jasonish/suricata`, pinned by digest), rsyslog, the customers program | the defence player as `analyst`, by the IDS terminal and its jump grant (§3.10) |
+| `infra` | `cr-infra-bake1` (**(this cloud)** see §3.6): Ubuntu, nginx (the sites' TLS edge), nftables, Suricata (`jasonish/suricata`, pinned by digest), rsyslog, the customers program | the defence player as `analyst`, by the IDS terminal and its jump grant (§3.7) |
 | `target` | the wargame's own image, `image` in its stored document (**(this cloud)** `w1-board-v9`, `w2-club-v3`), baked by `docs/WARGAME-GUIDE.md` | none |
 
 - The subnets have DHCP off and no gateway, and no Neutron router stands on any
