@@ -326,7 +326,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                notices.py   경계: 박스 알림 줄(`cr_notice`). 줄 읽기, 박스가 돌릴 logger 명령, 5141/tcp 리스너
                cloud_config.py  stack_plan.py  declaration.py(+declaration.yaml)  fabric.py
                targets.py(워게임 문서의 image, port, ids_rules로 워게임마다 공용 range 템플릿을 계획에 넣음)
-               wiring.py(배선 파싱)  topology.py(학습자용 이름, 쪽별 필터)  pool.py
+               wiring.py(배선 파싱)  topology.py(구성도: 실제 포트를 `topology.yaml`의 `map` 자리에 그림, 쪽별 필터)  pool.py
                slot_builds.py  slot 빌드와 삭제의 상태 기계(slot마다 JSON 파일 하나, 프로세스 안의 잠금). slot의 타이머가 진행함
                runner.py  substrate.py(runner 묶음. 범위는 range 전체, slot별, 할당별)
                service.py   다른 단위가 쓰는 pool, fabric, slot 호출
@@ -407,7 +407,7 @@ wargames/w<n>/  예제 w1, w2만: wargame.json(내보낸 워게임 문서, bin/c
                REQUESTS.md(문서의 요청마다 붙은 설명. JSON에는 주석이 없음)  compose.yaml(apps/<app> 빌드와 그 build args)
                image/(그 워게임의 target 이미지에 넣는 파일. w1: compose.yaml, compose.init.yaml(빈 볼륨에 DB를 만드는 첫 시작), range/reset, boot/board-up.service(시작 유닛),
                boot/60-vda-read-ahead.rules(부팅 디스크 read-ahead 4 MiB). w2: install.sh(2024년 7월 버전 설치), seal.sh, server/(nginx, PHP, MariaDB 설정), range/reset, check, judge.sql(변경을 적는 trigger), boot/site-ready.service(시작 유닛). 사이트 파일과 DB는 저장소에 없음. 굽는 법은 docs/WARGAME-GUIDE.md, 시험은 tests/scoring/test_example_judges.py)
-deploy/        roles/<kali|waf|infra>/(역할 이미지의 원본 파일)  range/topology.yaml(모든 워게임의 공용 range)
+deploy/        roles/<kali|waf|infra>/(역할 이미지의 원본 파일)  range/topology.yaml(모든 워게임의 공용 range와 구성도 자리)
                site/bake.sh(Docker 이미지 하나를 target 이미지로 만드는 빌더 VM의 user data. `@site@` 자리에 이미지 이름이 들어감)
                openstack/  suricata/  filebeat/
                elastic/(ingest pipeline, ingest-geoip/)  kibana/

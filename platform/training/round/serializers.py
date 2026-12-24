@@ -268,7 +268,6 @@ class MapZone(serializers.Serializer):
     id = serializers.CharField()
     caption = serializers.CharField()
     subnet = serializers.CharField(allow_blank=True)
-    owner = serializers.CharField(required=False)
     box = serializers.ListField(child=serializers.IntegerField(), min_length=4, max_length=4)
     shift = serializers.IntegerField()
 
@@ -277,13 +276,12 @@ class MapNode(serializers.Serializer):
     id = serializers.CharField()
     kind = serializers.CharField()
     name = serializers.CharField(required=False)
-    zone = serializers.CharField(required=False, allow_null=True)
+    zone = serializers.CharField(required=False)
     zones = serializers.ListField(child=serializers.CharField(), required=False)
     x = serializers.IntegerField()
     y = serializers.IntegerField()
     label = serializers.CharField(required=False)
     text = serializers.CharField(required=False, allow_blank=True)
-    more = serializers.IntegerField(required=False)
 
 
 class MapEdge(serializers.Serializer):

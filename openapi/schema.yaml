@@ -4252,7 +4252,6 @@ components:
           type: string
         zone:
           type: string
-          nullable: true
         zones:
           type: array
           items:
@@ -4265,8 +4264,6 @@ components:
           type: string
         text:
           type: string
-        more:
-          type: integer
       required:
       - id
       - kind
@@ -4280,8 +4277,6 @@ components:
         caption:
           type: string
         subnet:
-          type: string
-        owner:
           type: string
         box:
           type: array

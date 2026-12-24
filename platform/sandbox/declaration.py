@@ -41,7 +41,6 @@ class Declaration:
     segments: tuple[Segment, ...] = ()
     origins: tuple[Origin, ...] = ()
     roles: dict[str, str] = field(default_factory=dict)
-    compose: dict[str, str] = field(default_factory=dict)
     watches: dict[str, str] = field(default_factory=dict)
     hosts: dict[str, Host] = field(default_factory=dict)
     default_origin: str = ""
@@ -114,8 +113,8 @@ def _segments(entry, origins: tuple[Origin, ...]) -> tuple[Segment, ...]:
         return tuple(Segment(id=o.id, name=name, origin=o.label, operator=o.operator) for o in origins)
     return (Segment(id=entry["id"], name=name, origin=entry.get("origin") or ""),)
 
-def _merged(definitions: dict[str, stack_plan.Definition]) -> tuple[dict, dict, dict, dict]:
-    roles, compose, hosts, watches = {}, {}, {}, {}
+def _merged(definitions: dict[str, stack_plan.Definition]) -> tuple[dict, dict, dict]:
+    roles, hosts, watches = {}, {}, {}
     for wargame, definition in sorted(definitions.items()):
         for device in definition.devices.values():
             host = Host(node=device.node, container=device.container, rules=device.rules, files=device.files,
@@ -126,10 +125,8 @@ def _merged(definitions: dict[str, stack_plan.Definition]) -> tuple[dict, dict, 
                 if roles.setdefault(role, device.name) != device.name:
                     raise ValueError(f"{wargame}'s topology fills {role!r} with {device.name}, another wargame's "
                                      f"with {roles[role]}")
-                if device.container:
-                    compose[role] = device.container
         watches.update(definition.watches)
-    return roles, compose, hosts, watches
+    return roles, hosts, watches
 
 def stamped(path: Path, source: Path) -> tuple:
     found = []
@@ -168,7 +165,7 @@ def parsed(path: Path, source: Path, held_targets=None) -> Declaration:
     entries = document.get("segments") or []
     origins = {entry["id"]: _origins(entry) for entry in entries}
     definitions = targets.definitions(source, held_targets)
-    roles, compose, hosts, watches = _merged(definitions)
+    roles, hosts, watches = _merged(definitions)
     found = Declaration(
         segments=tuple(
             segment
@@ -177,7 +174,6 @@ def parsed(path: Path, source: Path, held_targets=None) -> Declaration:
         ),
         origins=tuple(origin for entry in entries for origin in origins[entry["id"]]),
         roles={**roles, **(document.get("roles") or {})},
-        compose=compose,
         watches=watches,
         hosts=hosts,
         default_origin=document.get("default_origin") or "",

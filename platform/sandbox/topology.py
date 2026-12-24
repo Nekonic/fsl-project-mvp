@@ -1,459 +1,57 @@
 from __future__ import annotations
 
-import ipaddress
-from dataclasses import dataclass
-
-from sandbox.stack_plan import SITE_ROLE
-
-
-DATABASE_SUFFIX = "-db"
-BACKEND_SUFFIX = "-backend"
-LOG_STORE = "cr-elasticsearch"
 ATTACKER = "kali"
-ROUTER = "router"
-WAF = "waf"
-LOG_SERVER = "log-server"
 INTERNET = "internet"
-SERVICE = "dmz"
 SWITCH = "switch:{zone}"
 SENSOR = "sensor:{service}"
-CAPTIONS = ("internet", "dmz", "web", "database", "mgmt")
+ICON_HALF = 26
+BESIDE = 6
+ABOVE_THE_LINE = 13
+UNDER_THE_NAME = 68
 
-@dataclass(frozen=True)
-class Learner:
-    wargame: str
-    hosts: dict[str, tuple[str, ...]]
-    roles: dict[str, str]
-    switches: dict[str, str]
-    hidden: frozenset[str]
-    prefers: dict[str, tuple[str, ...]]
-    zones: dict[str, str]
-    kinds: dict[str, str]
 
-    def shown(self, real: str) -> str:
-        return (self.hosts.get(real) or (real,))[0]
-
-    def named(self, kind: str) -> set[str]:
-        return {name for name, held in self.kinds.items() if held == kind}
-
-def learner(declared, wargame: str, app: str, site: str) -> Learner:
-    roles, compose = declared.roles, declared.compose
-    database = f"{app}{DATABASE_SUFFIX}"
-    shown_database = f"{wargame}{DATABASE_SUFFIX}"
-    hosts: dict[str, list[str]] = {}
-
-    def put(real, shown):
-        if real and shown not in hosts.setdefault(real, []):
-            hosts[real].append(shown)
-
-    put(roles.get("attacker", ""), ATTACKER)
-    put(roles.get("edge", ""), ROUTER)
-    put(roles.get("waf", ""), WAF)
-    serving = [real for real in ((compose.get(app, ""), roles.get(app, "")) if app else ()) if real]
-    for real in serving or (roles.get(SITE_ROLE, ""),):
-        put(real, site)
-    for real in (compose.get(database, ""), roles.get(database, "")):
-        if real not in hosts:
-            put(real, shown_database)
-    put(LOG_STORE, LOG_SERVER)
-    put(roles.get(LOG_SERVER, ""), LOG_SERVER)
-    for sensing, sensed in sorted(declared.watches.items()):
-        if roles.get(sensing) and roles[sensing] not in hosts and roles.get(sensed) in hosts:
-            put(roles[sensing], hosts[roles[sensed]][0])
-
-    placed = {}
-    for role, real in roles.items():
-        shown = hosts.get(compose.get(role, "")) or hosts.get(real)
-        if shown:
-            placed[role] = shown[0]
-
-    backend = f"{wargame}{BACKEND_SUFFIX}"
-    switches = {origin.id: INTERNET for origin in declared.origins}
-    switches.update({origin.segment: INTERNET for origin in declared.origins})
-
-    first = next((origin.subnet for origin in declared.origins if origin.id == declared.default_origin), "")
-    prefers = {ATTACKER: (first,), "": (first,)}
-    kinds = {ATTACKER: "kali", ROUTER: "router", WAF: "waf", LOG_SERVER: "logs", site: "server",
-             shown_database: "database"}
-    return Learner(wargame=wargame, hosts={real: tuple(shown) for real, shown in hosts.items()}, roles=placed,
-                   switches=switches, hidden=frozenset(), prefers=prefers,
-                   zones={"internet": INTERNET, "service": SERVICE, "database": backend}, kinds=kinds)
-
-def link_heads(learner, found) -> dict[tuple[str, str], object]:
-    held: dict[tuple[str, str], list] = {}
-    for one in found:
-        switch = learner.switches.get(one.segment, one.segment)
-        if switch and not one.sensor:
-            for name in learner.hosts.get(one.host, ()):
-                held.setdefault((name, switch), []).append(one)
-    return {pair: head for pair, kept in held.items()
-            if (head := _head(kept, learner.prefers.get(pair[0], learner.prefers[""])))}
-
-def captions(learner, found) -> dict[str, str]:
-    members: dict[str, set[str]] = {}
-    for name, zone in link_heads(learner, found):
-        members.setdefault(zone, set()).add(name)
-    found_captions = {}
-    for zone, names in members.items():
-        if zone == INTERNET or ATTACKER in names:
-            found_captions[zone] = "internet"
-        elif zone == SERVICE or ROUTER in names:
-            found_captions[zone] = "dmz"
-        elif zone == BAND or LOG_SERVER in names:
-            found_captions[zone] = "mgmt"
-        elif zone.endswith(BACKEND_SUFFIX) or names & learner.named("database") and WAF not in names:
-            found_captions[zone] = "database"
-        else:
-            found_captions[zone] = "web"
-    return found_captions
-
-def ordered(learner, found) -> list[str]:
-    named = captions(learner, found)
-    return sorted(named, key=lambda zone: (CAPTIONS.index(named[zone]), zone))
-
-def extra_addresses(found, one) -> int:
-    return sum(1 for other in found if other.host == one.host and other.name == one.name) - 1
-
-def _ip(one):
-    return ipaddress.ip_interface(one.address).ip
-
-def _rank(one, prefers) -> int:
-    return next((at for at, subnet in enumerate(prefers) if subnet and _ip(one) in ipaddress.ip_network(subnet)),
-                len(prefers))
-
-def _head(found, prefers):
-    return min(found, key=lambda one: (_rank(one, prefers), one.name, _ip(one)), default=None)
-
-def _link(source: str, zone: str, address: str, more: int = 0) -> dict:
-    return {"source": source, "target": SWITCH.format(zone=zone), "kind": "link", "address": address,
-            **({"more": more} if more else {})}
-
-def _sensed(wiring) -> dict[str, list[str]]:
-    sensors = {}
-    for container in wiring.containers:
-        if not container.sniffs:
-            continue
-        legs = wiring.legs(container)
-        sensors[SENSOR.format(service=container.service)] = [legs[name] for name in container.sniffs if legs.get(name)]
-    return sensors
-
-def graph(learner, wiring, attacker: tuple[str, int] | None = None) -> dict:
-    found = wiring.interfaces()
-    heads = link_heads(learner, found)
-    captioned = captions(learner, found)
-    zones = [zone for zone in ordered(learner, found) if wiring.network(zone)]
-    nodes = [{"id": SWITCH.format(zone=zone), "kind": "switch", "zone": zone} for zone in zones]
-    edges = []
-    for sensor, networks in sorted(_sensed(wiring).items()):
-        kept = [network for network in networks if network in zones]
-        if kept:
-            nodes.append({"id": sensor, "kind": "sensor", "zone": kept[0]})
-            edges += [{"source": sensor, "target": SWITCH.format(zone=zone), "kind": "link"} for zone in kept]
-    for container in sorted(wiring.containers, key=lambda one: one.service):
-        named = list(learner.hosts.get(container.host, ()))
-        if container.sniffs or not named:
-            continue
-        name, legs = named[0], wiring.legs(container)
-        on = [zone for zone in zones if zone in legs.values()]
+def graph(drawing: dict, site: str, wiring, attacker: tuple[str, int]) -> dict:
+    lans = {lan: drawn for lan, drawn in drawing["lans"].items() if wiring.network(lan)}
+    standing = {one.service: one for one in wiring.containers}
+    addresses = {(one.host, one.segment): one.address.partition("/")[0] for one in reversed(wiring.interfaces())}
+    nodes = [{"id": SWITCH.format(zone=lan), "kind": "switch", "zone": lan, **at(drawn)} for lan, drawn in lans.items()]
+    chips, edges = [], []
+    for device, drawn in drawing["devices"].items():
+        on = [lan for lan in lans if device in standing and lan in wiring.legs(standing[device]).values()]
         if not on:
             continue
-        nodes.append({"id": name, "kind": learner.kinds.get(name, "host"), "name": name, "zones": on})
-        for zone in on:
-            head = heads.get((name, zone))
-            if name == ATTACKER and attacker is not None:
-                edges.append(_link(name, zone, *attacker))
-            elif head:
-                edges.append(_link(name, zone, head.address.partition("/")[0], extra_addresses(found, head)))
-            else:
-                edges.append(_link(name, zone, ""))
-    drawn_zones = [{"id": zone, "caption": captioned[zone],
-                    "subnet": "" if captioned[zone] == "internet" else next(iter(wiring.network(zone).subnets), ""),
-                    **({"owner": zone.removesuffix(BACKEND_SUFFIX)} if captioned[zone] == "database" else {})}
-                   for zone in zones]
-    nodes += laid_out(drawn_zones, nodes, edges)
-    return {"zones": drawn_zones, "nodes": nodes,
-            "edges": [{"id": f"{edge['kind']}:{edge['source']}:{edge['target']}", **edge} for edge in edges]}
-
-ICON_HALF = 26
-LINE = 21
-LABEL_GAP = 8
-PAD = 30
-LABEL_PAD = 20
-CAPTION_CLEAR = 24
-CAPTION_CHAR = 8
-CAPTION_NAMES = {"internet": 51, "dmz": 33, "web": 95, "database": 44, "mgmt": 51}
-SPAN = 170
-ROW = 320
-TIER = 220
-SENSOR_DROP = 200
-OFFSET = 22
-BOX_GAP = 40
-CLEAR = 24
-ADDRESS_GAP = 6
-ADDRESS_RISE = 13
-CHAR_WIDTH = 8
-MORE_CHARS = 5
-LABEL_CLEAR = 16
-BAND = "mgmt"
+        sensing = bool(standing[device].sniffs)
+        name = SENSOR.format(service=device) if sensing else drawn.get("name") or site
+        nodes.append({"id": name, "kind": drawn["kind"], "label": "below", **at(drawn),
+                      **({"zone": on[0]} if sensing else {"name": name, "zones": on})})
+        for lan in on:
+            turned, beside = line(drawn, lans[lan], lan)
+            address, more = attacker if name == ATTACKER else (addresses.get((device, lan), ""), 0)
+            edge = {"source": name, "target": SWITCH.format(zone=lan), "kind": "link", **turned,
+                    **({} if sensing else {"address": address}), **({"more": more} if more else {})}
+            edges.append({"id": f"link:{name}:{edge['target']}", **edge})
+            if edge.get("address") and lans[lan]["caption"] != INTERNET:
+                chips.append({"id": f"address:{name}:{edge['target']}", "kind": "address", "text": address, **beside})
+    return {"zones": [{"id": lan, "caption": drawn["caption"], "box": drawn["box"], "shift": drawn.get("shift", 0),
+                       "subnet": "" if drawn["caption"] == INTERNET else next(iter(wiring.network(lan).subnets), "")}
+                      for lan, drawn in lans.items()],
+            "nodes": nodes + chips, "edges": edges}
 
 
-def _below(node) -> int:
-    return ICON_HALF + (0 if node["kind"] == "switch" else LABEL_GAP + LINE)
+def at(drawn: dict) -> dict:
+    return dict(zip("xy", drawn["at"]))
 
 
-def _width(text: str, more: int = 0) -> int:
-    return (len(text) + (len(str(more)) + MORE_CHARS if more else 0)) * CHAR_WIDTH
+def line(device: dict, switch: dict, lan: str) -> tuple[dict, dict]:
+    (x, y), (across, _) = device["at"], switch["at"]
+    if lan not in device.get("turns", {}):
+        side, way = ("right", 1) if across > x else ("left", -1)
+        return {}, {"x": x + way * (ICON_HALF + BESIDE), "y": y - ABOVE_THE_LINE, "label": side}
+    shift, level = device["turns"][lan]
+    side, way = ("right", 1) if shift > 0 else ("left", -1)
+    return ({"start": [shift, ICON_HALF], "route": [[x + shift, level], [across, level]], "end": [0, -ICON_HALF]},
+            {"x": x + shift + way * BESIDE, "y": y + UNDER_THE_NAME, "label": side})
 
-
-def _reach(edge) -> int:
-    return 2 * (ICON_HALF + ADDRESS_GAP) + _width(edge.get("address", ""), edge.get("more", 0)) + LABEL_CLEAR
-
-
-def _beside(width: int) -> int:
-    return ICON_HALF + ADDRESS_GAP + width if width else ICON_HALF
-
-
-def _spans(label) -> tuple[int, int]:
-    width = _width(label["text"], label.get("more", 0))
-    return (label["x"], label["x"] + width) if label["label"] == "right" else (label["x"] - width, label["x"])
-
-
-def _boxed(held, labels=()) -> list[int]:
-    spans = [_spans(label) for label in labels]
-    return [min([node["x"] - ICON_HALF - PAD for node in held] + [left - LABEL_PAD for left, _ in spans]),
-            min([node["y"] - ICON_HALF - PAD for node in held] + [label["y"] - LINE // 2 - LABEL_PAD for label in labels]),
-            max([node["x"] + ICON_HALF + PAD for node in held] + [right + LABEL_PAD for _, right in spans]),
-            max([node["y"] + _below(node) + PAD for node in held]
-                + [label["y"] + LINE // 2 + LABEL_PAD for label in labels])]
-
-
-def _home(node) -> str | None:
-    held = node.get("zones") or []
-    if node["kind"] == "sensor":
-        return (held or [node["zone"]])[0]
-    return None if node["kind"] in ("switch", "router") or not held else held[0]
-
-
-def _caption_width(zone) -> int:
-    owner = zone.get("owner", "")
-    return (CAPTION_NAMES.get(zone["caption"], CAPTION_NAMES["web"]) + 2 * PAD // 5
-            + ((len(owner) + 1) * CAPTION_CHAR if owner else 0)
-            + ((len(zone["subnet"]) + 1) * CAPTION_CHAR if zone["subnet"] else 0))
-
-
-def laid_out(zones, nodes, edges) -> list[dict]:
-    where = {node["id"]: node for node in nodes}
-    by: dict[str, list[str]] = {}
-    for zone in zones:
-        by.setdefault(zone["caption"], []).append(zone["id"])
-    homes = {node["id"]: _home(node) for node in nodes}
-    held = {zone["id"]: [node for node in nodes if homes[node["id"]] == zone["id"]] for zone in zones}
-    switch = {zone["id"]: where[SWITCH.format(zone=zone["id"])] for zone in zones}
-    inet, dmz, web, band = (next(iter(by.get(caption, ())), None) for caption in ("internet", "dmz", "web", "mgmt"))
-    links = [edge for edge in edges if edge["kind"] == "link"]
-    reach = {(edge["source"], edge["target"]): max(SPAN, _reach(edge)) for edge in links}
-    widths = {(edge["source"], edge["target"]): _width(edge["address"], edge.get("more", 0))
-              for edge in links if edge.get("address")}
-
-    def toward(node, zone):
-        return reach.get((node["id"], switch[zone]["id"]), SPAN)
-
-    right = 0
-    if inet:
-        apart = max([SPAN] + [toward(node, inet) for node in held[inet]])
-        switch[inet].update(x=apart, y=0)
-        for k, node in enumerate(held[inet]):
-            node.update(x=apart - apart * (k + 1), y=0)
-        right = apart + ICON_HALF + PAD
-    routers = [node for node in nodes if node["kind"] == "router"]
-    for node in routers:
-        before = widths.get((node["id"], switch[inet]["id"]), 0) if inet else 0
-        after = max([width for (source, target), width in widths.items()
-                     if source == node["id"] and not (inet and target == switch[inet]["id"])], default=0)
-        node.update(x=right + CLEAR + _beside(before), y=0)
-        right = node["x"] + _beside(after) + CLEAR
-    if not routers:
-        right += BOX_GAP
-    sensors = [node for node in nodes if node["kind"] == "sensor"]
-    if dmz:
-        switch[dmz].update(x=right + PAD + ICON_HALF, y=0)
-        x = switch[dmz]["x"]
-        for node in held[dmz]:
-            if node["kind"] == "sensor":
-                continue
-            x += toward(node, dmz)
-            node.update(x=x, y=0)
-        right = x
-    titles = {zone["id"]: 2 * (_caption_width(zone) // 2 + CAPTION_CLEAR) for zone in zones}
-    servers = [node for node in held.get(web, ()) if node["kind"] != "sensor"] if web else []
-    below = SENSOR_DROP if dmz and any(homes[node["id"]] == dmz for node in sensors) else 0
-    others = [node for node in held.get(band, ()) if node["kind"] != "sensor"] if band else []
-    single = len(servers) <= 1
-    western = -(ICON_HALF + PAD) if inet else 0
-    if band:
-        reaching = max(sum(toward(node, band) for node in others) + ICON_HALF + PAD, titles[band])
-        hub = western + reaching
-    else:
-        hub = western + ICON_HALF + PAD
-    lowest = ROW + below + max(len(servers) - 1, 0) * TIER + SENSOR_DROP
-    if web:
-        switch[web].update(x=hub, y=ROW + below)
-        out = max([SPAN] + [toward(node, web) for node in servers]) + (0 if single else BOX_GAP)
-        for k, node in enumerate(servers):
-            node.update(x=hub + out, y=ROW + below + k * TIER)
-    east = max((node["x"] for node in nodes if "x" in node), default=0)
-    for zone in by.get("database", ()):
-        server = next((node for node in servers if zone in node["zones"]), None)
-        if server is None:
-            switch[zone].update(x=east + 2 * (ICON_HALF + PAD) + BOX_GAP, y=ROW)
-            row = ROW
-        else:
-            width = max([0] + [widths.get((node["id"], switch[one]["id"]), 0)
-                               for node in servers for one in by.get("database", ())])
-            switch[zone].update(x=server["x"] + _beside(width) + LABEL_PAD + BOX_GAP + PAD + ICON_HALF,
-                                y=server["y"])
-            row = server["y"]
-        x = switch[zone]["x"]
-        for k, node in enumerate(held[zone]):
-            if single:
-                node.update(x=x, y=row + SENSOR_DROP * (k + 1))
-                lowest = max(lowest, node["y"])
-            else:
-                x += toward(node, zone)
-                node.update(x=x, y=row)
-        east = max([east, x] + [node["x"] for node in held[zone]])
-    if band:
-        mgmt_row = ROW + max(len(servers) - 1, 0) * TIER + SENSOR_DROP
-        switch[band].update(x=hub - SPAN, y=mgmt_row)
-        x = switch[band]["x"]
-        for node in others:
-            x -= toward(node, band)
-            node.update(x=x, y=mgmt_row)
-    for node in sensors:
-        tapped = switch.get(homes[node["id"]])
-        if tapped is not None and "x" in tapped:
-            node.update(x=tapped["x"], y=tapped["y"] + SENSOR_DROP)
-    for node in nodes:
-        node.setdefault("x", east)
-        node.setdefault("y", lowest)
-        if node["kind"] != "switch":
-            node["label"] = "below"
-    _routed(edges, where, switch, web, homes)
-    dropping = _dropping(links, where, homes, dmz)
-    labels = _sided(edges, where, homes)
-    for zone in zones:
-        zone["box"] = _boxed([switch[zone["id"]], *held[zone["id"]]],
-                             [label for label in labels if label["zone"] == zone["id"]])
-    boxes = {zone["id"]: zone["box"] for zone in zones}
-    if dropping:
-        top = boxes[dmz][3]
-        floor = min([box[1] for zone, box in boxes.items() if zone not in (inet, dmz)] or [top + 2 * PAD])
-        for k, edge in enumerate(dropping):
-            level = top + (floor - top) * (k + 1) // (len(dropping) + 1)
-            edge["route"] = [[edge["route"][0][0], level], [where[edge["target"]]["x"], level]]
-    for zone in zones:
-        _captioned(zone, edges, where, [other["box"] for other in zones if other is not zone])
-    return labels
-
-
-def _routed(edges, where, switch, web, homes) -> None:
-    for edge in edges:
-        source, target = where[edge["source"]], where[edge["target"]]
-        if edge["kind"] != "link" or edge.get("route"):
-            continue
-        if web and edge["target"] == SWITCH.format(zone=web) and homes[edge["source"]] == web \
-                and source["y"] > target["y"]:
-            middle = target["x"] + ICON_HALF + CAPTION_CLEAR
-            edge["route"] = [[middle, source["y"]], [middle, target["y"]]]
-            edge["end"] = [ICON_HALF, 0]
-
-
-def _dropping(links, where, homes, dmz) -> list[dict]:
-    falling = sorted((edge for edge in links if dmz and homes[edge["source"]] == dmz
-                      and where[edge["target"]]["y"] > where[edge["source"]]["y"]),
-                     key=lambda edge: where[edge["target"]]["x"])
-    turning = []
-    for k, edge in enumerate(falling):
-        source, target = where[edge["source"]], where[edge["target"]]
-        shift = OFFSET * (2 * k - (len(falling) - 1))
-        edge["start"] = [shift, ICON_HALF]
-        edge["end"] = [0, -ICON_HALF]
-        if target["x"] == source["x"] + shift:
-            continue
-        edge["route"] = [[source["x"] + shift, target["y"]], [target["x"], target["y"]]]
-        turning.append(edge)
-    return turning
-
-
-def _points(edge, where) -> list[tuple[int, int]]:
-    source, target = where[edge["source"]], where[edge["target"]]
-    start = edge.get("start") or [0, 0]
-    end = edge.get("end") or [0, 0]
-    return ([(source["x"] + start[0], source["y"] + start[1])] + [tuple(point) for point in edge.get("route") or ()]
-            + [(target["x"] + end[0], target["y"] + end[1])])
-
-
-def _sided(edges, where, homes) -> list[dict]:
-    placed = []
-    for edge in edges:
-        source = where[edge["source"]]
-        if edge["kind"] != "link" or not edge.get("address"):
-            continue
-        points = _points(edge, where)
-        (x0, y0), (x1, y1) = points[0], points[1]
-        if abs(x1 - x0) >= abs(y1 - y0):
-            side = "right" if x1 > x0 else "left"
-            x = source["x"] + (1 if x1 > x0 else -1) * (ICON_HALF + ADDRESS_GAP)
-            y = source["y"] - ADDRESS_RISE
-        else:
-            side = "left" if x0 < source["x"] else "right"
-            x = x0 + (-1 if side == "left" else 1) * ADDRESS_GAP
-            y = source["y"] + (_below(source) + ADDRESS_RISE if y1 > y0 else -ICON_HALF - ADDRESS_RISE)
-        placed.append(_label(edge, x, y, side, homes[edge["source"]]))
-    return placed
-
-
-def _label(edge, x, y, side, zone) -> dict:
-    return {"id": f"address:{edge['source']}:{edge['target']}", "kind": "address", "text": edge["address"],
-            **({"more": edge["more"]} if edge.get("more") else {}),
-            "x": round(x), "y": round(y), "label": side, "zone": zone}
-
-
-def _captioned(zone, edges, where, others) -> None:
-    x1, top, x2, _ = zone["box"]
-    width = _caption_width(zone)
-    if x2 - x1 < width + 2 * CAPTION_CLEAR:
-        grow = width + 2 * CAPTION_CLEAR - (x2 - x1)
-        bottom = zone["box"][3]
-        tried = [[x1 - (grow + 1) // 2, top, x2 + (grow + 1) // 2, bottom], [x1, top, x2 + grow, bottom],
-                 [x1 - grow, top, x2, bottom]]
-        zone["box"][:] = next((box for box in tried if not any(
-            _overlaps(box, [other[0] - BOX_GAP, other[1], other[2] + BOX_GAP, other[3]]) for other in others)), tried[0])
-        x1, _, x2, _ = zone["box"]
-    crossing = sorted(x0 for edge in edges for (x0, y0), (x1_, y1) in zip(_points(edge, where), _points(edge, where)[1:])
-                      if x0 == x1_ and min(y0, y1) < top < max(y0, y1) and x1 < x0 < x2)
-    half = width // 2 + CAPTION_CLEAR
-    middle = (x1 + x2) // 2
-    fences = [x1 - half, *crossing, x2 + half]
-    spots = []
-    for low, high in zip(fences, fences[1:]):
-        lowest, highest = max(low + half, x1 + half), min(high - half, x2 - half)
-        if lowest <= highest:
-            spots.append(min(max(middle, lowest), highest))
-    if not spots:
-        left, right = [crossing[0] - 2 * half, top, x2, zone["box"][3]], [x1, top, crossing[-1] + 2 * half, zone["box"][3]]
-        free = [box for box in (left, right)
-                if not any(_overlaps(box, [other[0] - BOX_GAP, other[1], other[2] + BOX_GAP, other[3]]) for other in others)] \
-            or [right]
-        zone["box"][:] = min(free, key=lambda box: (max([box[2]] + [other[2] for other in others])
-                                                     - min([box[0]] + [other[0] for other in others]), box[2] - box[0]))
-        x1, _, x2, _ = zone["box"]
-        spots = [x1 + half if zone["box"] == left else x2 - half]
-    zone["shift"] = min(spots, key=lambda at: abs(at - middle)) - (x1 + x2) // 2
-
-
-def _overlaps(one, other) -> bool:
-    return one[0] < other[2] and other[0] < one[2] and one[1] < other[3] and other[1] < one[3]
 
 ATTACK = "attack"
 DEFENCE = "defence"

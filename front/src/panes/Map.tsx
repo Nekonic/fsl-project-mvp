@@ -119,12 +119,12 @@ function paletteOf(element: Element, files: Symbols): Palette {
 
 export function zoneCaption(zone: MapZone): string {
   const key = `topology.zone.${zone.caption}`;
-  const caption = hasString(key) ? t(key, { owner: zone.owner ?? "" }) : zone.caption;
+  const caption = hasString(key) ? t(key) : zone.caption;
   return [caption, zone.subnet].filter(Boolean).join(" ");
 }
 
 export function nodeLabel(node: MapNode): string {
-  if (node.kind === "address") return node.more ? t("topology.address_more", { address: node.text ?? "", more: node.more }) : node.text ?? "";
+  if (node.kind === "address") return node.text ?? "";
   const key = node.kind === "sensor" ? "topology.sensor" : `topology.name.${node.name ?? ""}`;
   return hasString(key) ? t(key) : node.name ?? "";
 }
@@ -215,18 +215,6 @@ function stylesOf(palette: Palette): StylesheetJson {
     { selector: 'node.address[side = "right"]', style: { "text-halign": "right" } },
     { selector: 'node.address[side = "left"]', style: { "text-halign": "left" } },
   ] as unknown as StylesheetJson;
-}
-
-const ATTACKER_ADDRESS = "address:kali:";
-const INTERNET_SIDE = ":switch:internet";
-
-function onInternetSide(node: MapNode): boolean {
-  return node.kind === "address" && (node.id.startsWith(ATTACKER_ADDRESS) || node.id.endsWith(INTERNET_SIDE));
-}
-
-export function asMap(map: LearnerMap | undefined): LearnerMap | null {
-  if (!map?.nodes.length) return null;
-  return { ...map, nodes: map.nodes.filter((node) => !onInternetSide(node)) };
 }
 
 export const READABLE_TEXT_PX = 12;
@@ -394,7 +382,7 @@ export function MapPane({ round }: PaneProps) {
   const topology = useResource("/api/rounds/{round_id}/topology/", { params: { round_id: round } });
   usePaneShownAgain("map", topology.reload);
   const [map, setMap] = useState<LearnerMap | null>(null);
-  useEffect(() => setMap(asMap(topology.data)), [topology.data]);
+  useEffect(() => setMap(topology.data?.nodes.length ? topology.data : null), [topology.data]);
   return (
     <Pane scroll={false}>
       {map

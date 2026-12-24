@@ -1107,9 +1107,9 @@ def terminal_shell(round_id: int, terminal: str) -> Shell:
 def map_of(found: Round, side: str) -> dict:
     cfg = configured().range
     declared = read_declaration(Path(cfg.declaration), Path(cfg.source))
-    wargame = found.allocation.wargame_id
-    learner = topology.learner(declared, wargame, "", site_name(wargame))
-    drawn = topology.graph(learner, slot_range(found.allocation.slot).wiring(), attacker_label(found, side))
+    held = found.allocation
+    wires, drawing = slot_range(held.slot).wiring(), declared.definitions[held.range_wargame].drawing
+    drawn = topology.graph(drawing, site_name(held.wargame_id), wires, attacker_label(found, side))
     return topology.for_side(drawn, side)
 
 

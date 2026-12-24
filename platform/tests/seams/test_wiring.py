@@ -7,6 +7,7 @@ from sandbox import declaration, openstack, stack_plan, topology, wiring
 from testing import fakecloud
 
 DECLARED = declaration.read()
+CHAR_WIDTH, LINE = 8, 21
 
 
 @pytest.fixture(scope="module")
@@ -28,9 +29,9 @@ def slots():
         server.server_close()
 
 
-def drawn(slots, slot=1, **given):
+def drawn(slots, slot=1, attacker=("5.188.10.10", 29)):
     wargame, wires = slots[slot]
-    return topology.graph(topology.learner(DECLARED, wargame, "", f"{wargame}.range.fsl.aps.or.kr"), wires, **given)
+    return topology.graph(DECLARED.definitions[wargame].drawing, f"{wargame}.range.fsl.aps.or.kr", wires, attacker)
 
 
 def links(shown):
@@ -83,16 +84,25 @@ def test_a_device_whose_ports_are_gone_is_not_drawn():
         "kali", "router", "sensor:cr-ids", "w1.range.fsl.aps.or.kr", "log-server"}
 
 
-@pytest.mark.parametrize("given, text, more", [
-    ({}, "5.188.10.10", len([origin for origin in DECLARED.origins if origin.attacker]) - 1),
-    ({"attacker": ("181.8.0.10", 29)}, "181.8.0.10", 29), ({"attacker": ("", 0)}, None, None)])
-def test_kali_is_labelled_with_the_address_it_leaves_from_and_how_many_more_it_holds(slots, given, text, more):
-    shown = {node["id"]: node for node in drawn(slots, **given)["nodes"]}
+def test_every_lan_and_every_device_of_the_range_has_its_place_on_the_map():
+    definition = DECLARED.definitions["w1"]
 
-    label = shown.get("address:kali:switch:internet", {})
-    assert (label.get("text"), label.get("more")) == (text, more)
-    assert "more" not in shown["address:router:switch:internet"]
-    assert text or "5.188.10.10" not in repr(shown), "the attacker's address is hidden from a defender who has not seen it"
+    assert set(definition.drawing["lans"]) == set(definition.lans)
+    assert set(definition.drawing["devices"]) == {
+        name for port in definition.ports for name in (port.device, port.sensor) if name}
+
+
+@pytest.mark.parametrize("attacker, more", [(("181.8.0.10", 29), 29), (("181.8.0.10", 0), None), (("", 0), None)])
+def test_kali_s_line_names_the_address_it_leaves_from_and_how_many_more_it_holds_and_the_picture_neither(
+        slots, attacker, more):
+    shown = drawn(slots, attacker=attacker)
+
+    lines = {edge["id"]: edge for edge in shown["edges"]}
+    assert (lines["link:kali:switch:internet"]["address"], lines["link:kali:switch:internet"].get("more")) == (
+        attacker[0], more)
+    assert "more" not in lines["link:router:switch:internet"]
+    assert "5.188.10.10" not in repr(shown), "the attacker's address is hidden from a defender who has not seen it"
+    assert not [node["id"] for node in shown["nodes"] if node["kind"] == "address" and "internet" in node["id"]]
 
 
 def test_the_attack_side_sees_no_sensor_no_log_server_and_no_monitoring_lan_and_the_defence_side_sees_all(slots):
@@ -114,8 +124,9 @@ def test_the_attack_side_sees_no_sensor_no_log_server_and_no_monitoring_lan_and_
 
 def box(node):
     if node["kind"] == "address":
-        left, right = topology._spans(node)
-        return [left, node["y"] - topology.LINE // 2, right, node["y"] + topology.LINE // 2]
+        width = len(node["text"]) * CHAR_WIDTH
+        left = node["x"] - (width if node["label"] == "left" else 0)
+        return [left, node["y"] - LINE // 2, left + width, node["y"] + LINE // 2]
     return [node["x"] - topology.ICON_HALF, node["y"] - topology.ICON_HALF,
             node["x"] + topology.ICON_HALF, node["y"] + topology.ICON_HALF]
 

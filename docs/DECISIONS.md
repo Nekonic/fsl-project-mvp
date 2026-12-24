@@ -22223,3 +22223,17 @@ unit tests did not run the product's.
 | How a site's address becomes a URL | `site_url` in `cr/config.py`, beside `site_name` |
 | The roles a range's nodes may have, and which of them boot our own image and say ready | `ROLES`, `IMAGE_ROLES` and `TARGET_ROLE` in `sandbox/cloud_config.py`, which `bin/platform-rebuild` loads alone and so imports nothing of ours |
 | The ports a site may listen on | `SITE_PORTS` in `cr/config.py`. The editor's copy in `front/src/panes/staff/wargameDocument.ts` stays: the API answers the list only in a refusal, a field of its own would be more code than the copy, and `wargameDocument.test.ts` compares the two |
+
+### The learner's map is drawn at declared places
+
+`sandbox/topology.py` computed every place, box and bend from the ports (about 300 lines), guessed a LAN's kind from its
+devices' names, and held a database zone no range has. On this range only the length of Kali's address moved anything.
+
+| Choice | Reason |
+|---|---|
+| `map:` in `deploy/range/topology.yaml` gives each LAN its caption, switch and box and each device its kind, name and place; `turns` bends a line | Another range declares its own map, and the picture can be read and changed in one place |
+| The lines, addresses and subnets still come from the live ports, and a LAN or device whose ports are gone is not drawn | The map shows the range as Neutron has it |
+| A device the map does not name is not drawn, and `test_wiring.py` fails while the template names one the map leaves out | A row for undeclared devices would be a layout again |
+| The places are the ones the defence console always drew | It is the only screen with the map, and its picture is the same to the pixel at 1280 wide. The attack API answers the map without room for Kali's address: its internet and DMZ parts stand up to 78 px further left than before, on a map no console shows |
+| The address chips on the internet LAN are not sent; the line keeps `address` and `more` | The front dropped both chips, so that the defender could not read the attacker's origin off the picture, and an Agent reads the line |
+| `owner` of a zone, `more` and `zone` of an address chip are gone from the API | Nothing filled or read them any more |

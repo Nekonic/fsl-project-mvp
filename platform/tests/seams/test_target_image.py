@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 from cr.config import RANGE_TEMPLATE
-from sandbox import declaration, openstack, stack_plan, targets, topology
+from sandbox import declaration, openstack, stack_plan, targets
 from testing import fakecloud
 from tests import examples
 
@@ -86,14 +86,6 @@ def test_the_probe_of_the_site_follows_whether_its_port_answers():
         port = listening.getsockname()[1]
         assert answered(port)
     assert not answered(port)
-
-
-@pytest.mark.parametrize("app", ["", "shop"])
-def test_a_learner_s_map_names_the_site_by_its_address_whether_or_not_the_wargame_names_an_app(source, app):
-    learner = topology.learner(declaration.read(source=source), "w9", app, "w9.range.fsl.aps.or.kr")
-
-    assert learner.hosts["site"] == ("w9.range.fsl.aps.or.kr",) and learner.roles["site"] == "w9.range.fsl.aps.or.kr"
-    assert learner.kinds["w9.range.fsl.aps.or.kr"] == "server"
 
 
 @pytest.fixture

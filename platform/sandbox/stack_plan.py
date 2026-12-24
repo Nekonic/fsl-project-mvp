@@ -174,6 +174,7 @@ class Definition:
     devices: dict[str, Device]
     watches: dict[str, str] = field(default_factory=dict)
     answers: dict[str, str] = field(default_factory=dict)
+    drawing: dict = field(default_factory=dict)
     target: Target | None = None
 
     @property
@@ -317,6 +318,7 @@ def _definition(wargame: str, document: dict) -> Definition:
         watches=dict(document.get("watches") or {}),
         answers={name: str(entry["answers"]) for name, entry in (document.get("nodes") or {}).items()
                  if entry.get("answers")},
+        drawing=document.get("map") or {},
     )
 
 

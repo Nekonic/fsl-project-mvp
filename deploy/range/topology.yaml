@@ -56,3 +56,20 @@ devices:
 
 watches:
   sensor: waf
+
+# The learner's map: only what stands here is drawn, and only while Neutron
+# shows its ports. `turns` bends a device's line to a LAN's switch: how far from
+# the device's middle it leaves, and the height it runs across at.
+map:
+  lans:
+    internet: {caption: internet, at: [170, 0], box: [-56, -56, 226, 85]}
+    dmz: {caption: dmz, at: [570, 0], box: [514, -56, 892, 285]}
+    web: {caption: web, at: [170, 520], box: [114, 464, 444, 605], shift: 28}
+    mgmt: {caption: mgmt, at: [0, 520], box: [-226, 464, 56, 605], shift: -26}
+  devices:
+    cr-ids: {kind: sensor, at: [570, 200]}
+    cr-edge: {kind: router, name: router, at: [386, 0]}
+    cr-kali: {kind: kali, name: kali, at: [0, 0]}
+    cr-waf: {kind: waf, name: waf, at: [740, 0], turns: {web: [22, 404], mgmt: [-22, 344]}}
+    log-server: {kind: logs, name: log-server, at: [-170, 520]}
+    site: {kind: server, at: [346, 520]}

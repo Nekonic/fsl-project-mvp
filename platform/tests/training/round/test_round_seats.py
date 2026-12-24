@@ -338,7 +338,7 @@ def test_an_opener_in_the_attack_seat_reads_the_attack_map_and_with_no_seat_the_
                                     {"id": "switch:dmz", "kind": "switch"}],
              "edges": [{"id": "e", "source": "web", "target": "ids"},
                        {"id": "f", "source": "web", "target": "switch:dmz"}]}
-    monkeypatch.setattr("sandbox.topology.graph", lambda learner, wiring, attacker=None: drawn)
+    monkeypatch.setattr("sandbox.topology.graph", lambda *given: drawn)
 
     def mapped(attacker, defender) -> list[str]:
         found = pvp(allocation, attacker, defender)

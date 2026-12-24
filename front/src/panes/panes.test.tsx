@@ -11,7 +11,7 @@ import { t } from "../strings";
 import { ConfirmButton, KeptPane } from "../ui";
 import { ProblemText } from "./Brief";
 import { Kibana, KIBANA_REREAD_EVERY_MS } from "./Kibana";
-import { addressX, asMap, freeSpan, nodeLabel, READABLE_TEXT_PX, readableSizes, sharedScale, zoneCaption } from "./Map";
+import { addressX, freeSpan, nodeLabel, READABLE_TEXT_PX, readableSizes, sharedScale, zoneCaption } from "./Map";
 import { Origins } from "./Origins";
 import { Score, ScoreReport } from "./Score";
 import { Site } from "./Site";
@@ -432,12 +432,6 @@ describe("the site pane", () => {
 });
 
 describe("the map", () => {
-  it("shows no address between Kali and the router, which would tell the defender the attacker's origin", () => {
-    const node = (id: string, kind: string) => ({ id, kind, x: 0, y: 0 });
-    const nodes = [node("kali", "kali"), node("address:kali:switch:internet", "address"), node("address:router:switch:internet", "address"), node("address:router:switch:dmz", "address")];
-    expect(asMap({ zones: [], edges: [], nodes } as never)!.nodes.map(({ id }) => id)).toEqual(["kali", "address:router:switch:dmz"]);
-  });
-
   it("keeps every label at least 12 px on the screen however far it is zoomed out", () => {
     const sizes = { text: 14, zoneText: 13, addressText: 12 };
     expect(readableSizes(sizes, 1)).toEqual(sizes);
@@ -453,7 +447,7 @@ describe("the map", () => {
   });
 
   it.each([
-    ["a zone in Korean with its subnet", zoneCaption({ caption: "database", owner: "w1", subnet: "10.0.3.0/24" } as never), "w1 DB존 10.0.3.0/24"],
+    ["a zone in Korean with its subnet", zoneCaption({ caption: "database", subnet: "10.0.3.0/24" } as never), "DB존 10.0.3.0/24"],
     ["a device in Korean", nodeLabel({ kind: "router", name: "router" } as never), "라우터"],
     ["address labels smaller where one does not fit", sharedScale([{ width: 50, free: 80 }, { width: 100, free: 80 }]), 0.8],
   ])("shows %s", (_what, shown, said) => {
