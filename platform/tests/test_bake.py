@@ -84,12 +84,10 @@ class Cloud:
             assert self.boots == 2, "a site that only runs until the reboot would pass"
             return 0, "502" if self.trouble == "site down" else "302"
         if "check()" in command:
-            names = [shlex.split(line)[1] for line in shlex.split(command)[-1].splitlines() if line.startswith("check ")]
-            assert len(names) > 8
-            answered = [f"ok {name}" for name in names]
-            if self.trouble == "check fails":
-                answered[1] = f"failed {names[1]}"
-            return 0, "\n".join(answered[:-1] if self.trouble == "answer cut short" else answered)
+            script, name = shlex.split(command)[3], shlex.split(command)[5:]
+            assert name in ([], ["shop", "ubuntu", "reset"]) and script.rstrip().endswith("echo checked")
+            return 0, {"check fails": "ok one\nfailed two\nchecked", "answer cut short": "ok one"}.get(
+                self.trouble, "ok one\nok two\nchecked")
         return 0, ""
 
 
@@ -166,8 +164,8 @@ def test_a_target_s_bake_takes_what_is_not_in_the_repo_sees_the_site_after_a_reb
 
 @pytest.mark.parametrize("trouble, said, builder", [
     ("install fails", "install.sh failed", True),
-    ("check fails", "1 check.s. failed", True),
-    ("answer cut short", "1 check.s. failed", True),
+    ("check fails", "checks failed .two.", True),
+    ("answer cut short", "they stopped half way", True),
     ("never back", "gave no ssh in 900 s", True),
     ("site down", "no answer on port 8443 in 600 s after a reboot .last code 502", True),
     ("never shuts off", "is ACTIVE, not SHUTOFF", True),
@@ -224,11 +222,12 @@ LEFT = {"etc/ssh/ssh_host_ed25519_key": "no ssh host key", "home/ubuntu/.ssh/aut
         "home/ubuntu/.mysql_history": "no shell history", "tmp/shop/site.tar.gz": "no file of the build",
         "etc/slot.env": "no file of the build", "etc/machine-id": "the machine id is empty",
         "var/lib/cloud/instance": "cloud-init's instance is cleaned"}
+JUDGES = ["the judge file reset is root's with mode 700", "the judge file check is root's with mode 700"]
 
 
 @pytest.fixture
-def builder(module, shop, tmp_path):
-    host = Host(tmp_path / "builder", **{name: "exit 0" for name in ("ldconfig", "systemd-sysusers", "journalctl", "fstrim")},
+def builder(tmp_path):
+    host = Host(tmp_path, **{name: "exit 0" for name in ("ldconfig", "systemd-sysusers", "journalctl", "fstrim")},
                 **{"systemd-analyze": "exit 1", "stat": 'echo "root $(/usr/bin/stat -c %a "$3")"',
                    "cloud-init": 'rm -f "$ROOT/var/lib/cloud/instance"'})
     host.command("usr/lib/systemd/systemd-update-done", "exit 0")
@@ -236,26 +235,24 @@ def builder(module, shop, tmp_path):
     host.write("var/log/syslog", "accepted publickey")
     for judge in ("reset", "check"):
         host.write(f"opt/range/{judge}").chmod(0o700)
-    folder = module.folder_at(shop)
+    script = re.sub(r"/(?=opt/range|tmp/)", f"{tmp_path}/", (ROOT / "deploy/image/seal.sh").read_text())
 
-    def failed(seal=""):
-        expected = module.target_checks(folder)
-        script = "\n".join([seal, module.check_script(expected)]).replace("@name@", "shop").replace("@user@", "ubuntu")
-        ran = host.run(re.sub(r"/(?=opt/range|tmp/shop)", f"{host.root}/", script))
-        return module.judged(ran.stdout.replace(f"{host.root}/", "/"), expected)
+    def failed(*held, seals=True):
+        said = host.run(script if seals else re.sub(r"(?s)\n\{\n.*?\n\} >/dev/null", "", script), "shop", "ubuntu", *held).stdout.splitlines()
+        assert said.pop() == "checked"
+        return [line.removeprefix("failed ") for line in said if not line.startswith("ok ")]
 
     return host, failed
 
 
 @pytest.mark.parametrize("left", LEFT)
-def test_what_a_builder_leaves_fails_its_check_until_it_is_sealed(module, builder, left):
+def test_what_a_builder_leaves_fails_its_check_until_it_is_sealed(builder, left):
     host, failed = builder
-    assert failed() == []
     host.write(left, "left by the build")
 
-    assert failed() == [LEFT[left]]
+    assert failed(seals=False) == [LEFT[left]]
 
-    assert failed(module.SEAL) == []
+    assert failed() == []
     assert (host.at("etc/hosts").read_text(), host.at("var/log/syslog").read_text()) == ("127.0.0.1 localhost\n", "")
 
 
@@ -264,7 +261,4 @@ def test_a_judge_file_another_account_may_run_or_one_that_was_not_installed_fail
     host.at("opt/range/check").chmod(0o755)
     host.at("opt/range/reset").unlink()
 
-    assert failed() == [f"/opt/range/{name} is root's with mode 700" for name in ("reset", "check")]
-
-    host.at("opt/range/check").unlink()
-    assert failed() == ["/opt/range/reset is root's with mode 700"]
+    assert (failed("reset"), failed()) == (JUDGES, JUDGES[1:])

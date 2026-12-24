@@ -26,6 +26,7 @@ ROLES = ROOT / "deploy/roles"
 UTC9 = timezone(timedelta(hours=9))
 CLOUD = ROOT / "deploy/openstack/cloud.yaml"
 DECLARATION = "image.yaml"
+SEAL = ROOT / "deploy/image/seal.sh"
 THIS_MACHINE = Path("/var/lib/cloud/data/instance-id")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 GROUP = "cr-bake"
@@ -37,26 +38,12 @@ SITE_WAIT = 600
 STOP_WAIT = 300
 POLL = 5
 HTTPS_PORTS = (443, 8443)
-JUDGE_FILES = ("reset", "check")
 SSH_OPTIONS = ("-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
                "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=10",
                "-o", "ServerAliveInterval=30")
 IDLE_AT_BOOT = re.compile(r'^IDLE_AT_BOOT="(?P<units>[^"]*)"', re.M)
 CHECK = 'check() { if sh -c "$2" >/dev/null 2>&1; then echo "ok $1"; else echo "failed $1"; fi; }'
-SEAL = r"""{
-rm -rf /tmp/@name@ /etc/slot.env /var/lib/apt/lists/* /var/log/journal/*
-find /var/log -type f -exec truncate -s 0 {} +
-sed -i '/^127\.0\.1\.1[[:space:]]/d' /etc/hosts
-ldconfig
-systemd-sysusers
-journalctl --update-catalog
-/usr/lib/systemd/systemd-update-done
-cloud-init clean --logs
-: > /etc/machine-id
-rm -f /etc/ssh/ssh_host_* /root/.ssh/authorized_keys /home/@user@/.ssh/authorized_keys
-rm -f /root/.*_history /home/*/.*_history
-fstrim /
-} >/dev/null"""
+CHECKED = "checked"
 
 
 class Refused(SystemExit):
@@ -168,8 +155,8 @@ class Bake:
         return run(["ssh", "-i", str(Path(self.keys["key_file"]).expanduser()), *SSH_OPTIONS,
                     f"{self.folder.user}@{self.address}", remote], **how)
 
-    def root(self, script: str) -> subprocess.CompletedProcess:
-        return self.ssh(f"sudo sh -c {shlex.quote(script)}", check=False)
+    def root(self, script: str, *argv: str) -> subprocess.CompletedProcess:
+        return self.ssh(shlex.join(["sudo", "sh", "-c", script, "sh", *argv]), check=False)
 
     def addresses(self, server: str, check: bool = True) -> dict:
         shown = self.openstack("server", "show", server, "-f", "json", "-c", "addresses", check=check).stdout
@@ -245,15 +232,17 @@ class Bake:
                                 f"{scheme}://127.0.0.1:{port}/", check=False).stdout or 0)
         say(f"the site answers {code} on port {port} after a reboot")
 
-    def passed(self, expected: list[tuple[str, str]], seal: str = "") -> None:
-        answered = self.root("\n".join([seal, check_script(expected)]))
-        print(answered.stdout.decode(), end="", flush=True)
-        failed = judged(answered.stdout.decode(), expected)
-        if failed:
+    def passed(self, script: str, *argv: str) -> None:
+        answered = self.root(script, *argv)
+        said = answered.stdout.decode()
+        print(said, end="", flush=True)
+        lines = said.splitlines()
+        failed = [line.removeprefix("failed ") for line in lines if line.startswith("failed ")]
+        if failed or lines[-1:] != [CHECKED]:
             print(answered.stderr.decode(errors="replace"), end="", flush=True)
-            raise Refused(f"bake: {len(failed)} check(s) failed ({', '.join(failed)}); {self.builder} at "
+            raise Refused(f"bake: checks failed ({', '.join(failed) or 'they stopped half way'}); {self.builder} at "
                           f"{self.address} is kept for a look")
-        say(f"all {len(expected)} checks passed")
+        say(f"all {len(lines) - 1} checks passed")
 
     def stopped(self) -> None:
         self.openstack("server", "stop", self.builder)
@@ -294,7 +283,8 @@ def on_linux(bake: Bake) -> None:
         bake.passed(role_checks(folder.role))
         return
     bake.answered_after_a_reboot()
-    bake.passed(target_checks(folder), SEAL.replace("@name@", folder.name).replace("@user@", folder.user))
+    judges = sorted(path.name for path in (folder.path / "range").glob("*"))
+    bake.passed(SEAL.read_text(encoding="utf-8"), folder.name, folder.user, *judges)
 
 
 INSTALLERS = {"install.sh": on_linux}
@@ -304,36 +294,14 @@ def without_caches(member: tarfile.TarInfo) -> tarfile.TarInfo | None:
     return None if "__pycache__" in member.name else member
 
 
-def image_checks() -> list[tuple[str, str]]:
-    return [*((f"no first-boot update of {where}", f"! systemd-analyze condition ConditionNeedsUpdate={where}")
-              for where in ("/etc", "/var")),
-            ("the machine id is empty", f"[ ! -s /etc/machine-id ]"),
-            ("cloud-init's instance is cleaned", f"[ ! -e /var/lib/cloud/instance ]")]
-
-
-def none_of(*paths: str) -> str:
-    return f'[ -z "$(ls -d {" ".join(paths)})" ]'
-
-
-def target_checks(folder: Folder) -> list[tuple[str, str]]:
-    found = [*image_checks(),
-             ("no ssh host key", none_of("/etc/ssh/ssh_host_*")),
-             ("no key of the builder", none_of("/root/.ssh/authorized_keys", f"/home/{folder.user}/.ssh/authorized_keys")),
-             ("no shell history", none_of("/root/.*_history", "/home/*/.*_history")),
-             ("no file of the build", none_of(f"/tmp/{folder.name}", "/etc/slot.env"))]
-    for name in JUDGE_FILES:
-        path = f"/opt/range/{name}"
-        absent = "" if (folder.path / "range" / name).is_file() else f"[ ! -e {path} ] || "
-        found.append((f"{path} is root's with mode 700", f"{absent}[ \"$(stat -c '%U %a' {path})\" = 'root 700' ]"))
-    return found
-
-
-def role_checks(role: str) -> list[tuple[str, str]]:
+def role_checks(role: str) -> str:
     folder = ROLES / role
     install = (folder / "install.sh").read_text(encoding="utf-8")
     idle = IDLE_AT_BOOT.search(install)
-    found = [(f"{unit} masked", f'[ "$(systemctl is-enabled {unit})" = masked ]')
-             for unit in (idle["units"].split() if idle else [])]
+    found = [(f"no first-boot update of {where}", f"! systemd-analyze condition ConditionNeedsUpdate={where}")
+             for where in ("/etc", "/var")]
+    found += [(f"{unit} masked", f'[ "$(systemctl is-enabled {unit})" = masked ]')
+              for unit in (idle["units"].split() if idle else [])]
     if (folder / "cloud-init.cfg").is_file():
         digest = hashlib.sha256((folder / "cloud-init.cfg").read_bytes()).hexdigest()
         found.append(("cloud-init reads the role's cloud-init.cfg",
@@ -352,16 +320,10 @@ def role_checks(role: str) -> list[tuple[str, str]]:
                       f"| grep -qE '^[[:space:]]+initrd'"))
     if "rsyslogd -N1" in install:
         found.append(("rsyslog's configuration is valid", "rsyslogd -N1"))
-    return found + image_checks()
-
-
-def check_script(expected: list[tuple[str, str]]) -> str:
-    return "\n".join([CHECK, *(f"check {shlex.quote(name)} {shlex.quote(test)}" for name, test in expected)]) + "\n"
-
-
-def judged(answered: str, expected: list[tuple[str, str]]) -> list[str]:
-    passed = {line[3:] for line in answered.splitlines() if line.startswith("ok ")}
-    return [name for name, _ in expected if name not in passed]
+    found.append(("the machine id is empty", "[ ! -s /etc/machine-id ]"))
+    found.append(("cloud-init's instance is cleaned", "[ ! -e /var/lib/cloud/instance ]"))
+    return "\n".join([CHECK, *(f"check {shlex.quote(name)} {shlex.quote(test)}" for name, test in found),
+                      f"echo {CHECKED}"])
 
 
 def without_os_variables(environ=os.environ) -> None:
