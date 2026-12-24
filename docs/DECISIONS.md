@@ -22254,8 +22254,8 @@ joining.
 
 - The score with its mistakes and the Agent's result are the record's own `score` and `bot`, so the log holds no second copy.
 - A record kept before this day keeps its joined log as it was stored. No screen, endpoint, bot or script reads either form.
-- What can no longer be read off the log: which command sent a request, and which request drew an alert. The times, paths and
-  markers are there for a person who asks.
+- What can no longer be read off the log: which command sent a request, and which request drew an alert: a request keeps its
+  time, path and marker, an alert row only its rule, its source, its counts and its first and last time.
 - Gone with it: `domain/shell.py`, the request and alert matching of `domain/scoring/metrics.py`, `crs.limit_zones_in`,
   `problems.case_titles`, and `SentRequest`'s `key` and `marker`.
 
@@ -22325,7 +22325,9 @@ name" of the same day, except its collector, its first problem and the shape of 
 - Lost: staff with no VM of the project cannot make an image, which was the reason for #274; they pick one somebody made.
   A document with attack requests and no normal one now needs a site with a page that opens without a sign-in. An objective
   nobody can reach passes the check of a wargame with no attack request, and shows only when somebody plays it.
-- A version stored with `docker` is still read and shown; a save refuses the key as `unknown_field`.
+- A version stored with `docker` is still shown on the staff page, and a save refuses the key as `unknown_field`. Were it a
+  wargame's passed version, the wargame list would answer 500 for everybody, so none may stand when this is deployed. The
+  live store held one on 2026-12-24, of the deleted trial wargame w3, and a deleted wargame is not on the list.
 - The form's document says port 80. An image that serves on another port goes through 직접 설정.
 - Not run on the cloud: the way from the press to a round has run on fakes only.
 
