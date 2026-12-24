@@ -199,5 +199,5 @@ lines of plain language, then the evidence.
   ruling and every rejected approach, with the reason. Before proposing, read the current rules and
   search the entries, as step 1 says; add to it when something is
   settled, so the same ground is not re-argued next time.
-- `reference.md` (beside this file) — the verify modes and the substrate
+- `reference.md` (beside this file) — the verify commands and the substrate
   seams, pulled out of the hot path.
