@@ -178,3 +178,13 @@ def test_real_nginx_tells_the_waf_s_own_answers_from_the_site_s_behind_any_limit
             assert {path: (one["status"], one["refused"]) for path, one in found.items()} == ANSWERED
         with pytest.raises(crs.WafRefused, match='duplicate "realip_remote_port" variable'):
             crs.scratch_test({config.files[1]: "set $realip_remote_port 1;\n"}, gateway, config, 9, [])
+
+
+def test_two_requests_from_one_source_port_keep_their_own_answers_in_the_order_they_were_sent():
+    heard = "0 40000 404 0\n1 40000 403 0\n2 40002 200 0\n3 40000 200 0\n"
+    logged = "40000|404|404\n40000|403|\n40002|200|200\n40000|200|200\n"
+
+    found = crs.replayed_answers(heard, logged, [{"marker": name} for name in ("late", "blocked", "other", "last")])
+
+    assert {name: (one["status"], one["refused"]) for name, one in found.items()} == {
+        "late": (404, False), "blocked": (403, True), "other": (200, False), "last": (200, False)}

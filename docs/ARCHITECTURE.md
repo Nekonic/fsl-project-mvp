@@ -995,7 +995,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   보내고, WAF 룰 테스트가 다시 보냄. WAF가 막은 정상 케이스는 실수로 셈.
 - 출발지 요청: edge 요청 기록에서 라운드 시작부터 끝까지 이 라운드의 공격 출발지(현재 출발지와 소진된 출발지 모두, `Origin` 행)에서 온
   요청 가운데 플랫폼이 보낸 행동의 마커가 없는 줄은 그 공격자의 행동임(`telemetry/edge_log.origin_requests`,
-  `elastic.access_record`의 `host`는 nginx `vhost`). SOCKS로 보낸 요청과 kali 셸의 `curl`이 여기에 들어감.
+  `elastic.access_record`의 `host`는 nginx `vhost`). kali 셸의 `curl`이 여기에 들어감.
   `training/attack/actions.actions`가 한 줄마다 `origin_request` 행동(마커 `log:<문서 id>`, 시각 상관)을 덧붙이고,
   선언된 케이스가 아니므로 `free_actions`로만 셈. 목표를 잃기 전에 보낸 요청이면 목표의 공격 행동에 들어감(위).
   점수는 판정 때 edge
@@ -1296,7 +1296,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 ```mermaid
 flowchart TB
-  user(["브라우저, ssh"]) -->|"8000, 2222"| fip["floating IP<br/>provider 네트워크"]
+  user(["브라우저, Agent의 ssh"]) -->|"8000, 2222"| fip["floating IP<br/>provider 네트워크"]
   subgraph os["OpenStack 프로젝트 fsl-range"]
     fip --- pnet["cr-platform 네트워크 10.20.0.0/24"]
     pnet --- pvm
@@ -1351,9 +1351,9 @@ flowchart TB
 | 연결 | 경로 |
 |---|---|
 | 브라우저 → 콘솔 | floating IP의 8000 |
-| 학습자 ssh → Kali | floating IP의 2222(플랫폼 컨테이너의 sshd) → `cr-mgmt`의 Kali 22번. 공격 플레이어만 |
-| 학습자 ssh → WAF | 같은 2222 → WAF 22번, `analyst` 계정. 방어 플레이어만 |
-| 학습자 ssh → 센서 | 같은 2222 → infra 22번, `analyst` 계정. 방어 플레이어만 |
+| Agent와 acceptance의 ssh → Kali | floating IP의 2222(플랫폼 컨테이너의 sshd, 내부망에서만 닿음) → `cr-mgmt`의 Kali 22번. 공격 플레이어만 |
+| Agent와 acceptance의 ssh → WAF | 같은 2222 → WAF 22번, `analyst` 계정. 방어 플레이어만 |
+| Agent와 acceptance의 ssh → 센서 | 같은 2222 → infra 22번, `analyst` 계정. 방어 플레이어만 |
 | 플랫폼 → range VM | `cr-mgmt`의 제어 포트로 ssh. 관리 계정 `ubuntu`(비밀번호 없는 sudo). 판정 파일은 target VM에서 root로 돌림 |
 | WAF → log-server | stack의 `mgmt`로 syslog 514/tcp |
 | Kali → log-server | `internet`으로 121.134.88.42의 syslog 514/tcp. Kali 자기 주소에서 온 로그만 받음. 학습자 명령의 auditd 기록과 30초마다 생존 신호 |

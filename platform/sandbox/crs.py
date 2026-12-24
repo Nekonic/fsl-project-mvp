@@ -842,8 +842,11 @@ def _answer(line: Sequence[str] | None, code: int, timed_out: bool) -> dict:
 
 
 def replayed_answers(heard: str, logged: str, probes: Sequence[dict]) -> dict[str, dict]:
-    answered = {port: line for port, *line in ANSWERED.findall(logged)}
-    found = {int(at): _answer(answered.get(port), int(code), int(ended) == CURL_TIMED_OUT)
+    answered: dict[str, list] = {}
+    for port, *line in ANSWERED.findall(logged):
+        answered.setdefault(port, []).append(line)
+    found = {int(at): _answer(answered[port].pop(0) if answered.get(port) else None, int(code),
+                              int(ended) == CURL_TIMED_OUT)
              for at, port, code, ended in HEARD.findall(heard)}
     return {probe["marker"]: found.get(at, {"status": 0, "refused": False}) for at, probe in enumerate(probes)}
 

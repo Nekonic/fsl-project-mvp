@@ -22419,3 +22419,17 @@ above.
   nothing listening; the next kali bake and the `--replace` before `main` take them away.
 
 Replaces: `WireGuard profile|platform\.jump_host|CR_JUMP_HOST|vpn_relay|set-peer` except `docs/STATE.md`
+
+## 2026-12-24 — A replayed request is paired with its answer in order, not by port alone (user-orders #280)
+
+A WAF version's replay reads each answer from the scratch nginx's log by the
+request's source port. Linux draws a new starting point for source ports every
+10 seconds (measured on the 6.8 kernel: the ports step by 9 on average and jump
+at 4.4, 14.3, 24.3 and 34.3 s), so a replay that waits on a slow request can use
+a port twice, and the later answer replaced the earlier one: about 0.3% of the
+replays with such a wait. `test_real_nginx_tells_…` failed that way once
+(`/late` read 200, the answer of a later request), and on a range a refusal of a
+customer could have been read as let through. The answers of one port are now
+taken in the order they were logged, which is the order curl sent the requests.
+Not taken: a fixed port for each request, since a port another program holds
+would fail the request.
