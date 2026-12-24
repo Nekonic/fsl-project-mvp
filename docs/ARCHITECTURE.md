@@ -157,8 +157,8 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 방식이 나오고(`domain/problems.matchups_for`: 방어는 `def_vs_bot`, 공격은 `atk_vs_bot`, 공격과 방어는 둘 모두), 문제는 워게임의
 목표를 모두 씁니다. 룰 테스트는 워게임의 정상 요청만 다시 보내고, 고객은 워게임의 정상 요청을 되풀이해
 보냅니다. 규칙은 `docs/DECISIONS.md` 2026-12-08 「A problem names wargame, learner seat, bot step, ...」.
-제목, 요약, 본문은 학습자가 놓인 상황만 씁니다. 목표 목록, 실수 규칙, WAF가 DetectionOnly로 시작한다는 줄은 라운드 만들기
-화면이 워게임 목록의 `customers`, 문제 목록의 `sets_rule_engine`(문제의 WAF 파일이 `SecRuleEngine`을 적었는지), 대전 방식을
+제목, 요약, 본문은 학습자가 놓인 상황만 씁니다. 목표 목록, 실수 규칙, WAF가 DetectionOnly로 시작한다는 줄은 range
+화면이 range 읽기의 `wargame_shown.customers`, 문제 목록의 `sets_rule_engine`(문제의 WAF 파일이 `SecRuleEngine`을 적었는지), 대전 방식을
 보고 플랫폼 문구로 보여 줍니다. 라운드에 문제가 없거나 그 문제가 `SecRuleEngine`을 적지 않았으면, 라운드가 시작할 때까지
 방어자 콘솔의 머리줄에도 DetectionOnly 줄이 나옵니다. 저장할 때 `domain/problems.text_errors`가 제목 줄, 의존 명사 '것',
 '-하되', 가운뎃점, 화면에 없는 낱말, 60자 넘는 요약과 500자 넘는 본문을 거절합니다(DECISIONS 2026-12-19).
@@ -433,9 +433,9 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                        CheckPanel(점검의 실행 버튼과 결과: 묶음 5개 중 줄이 있는 묶음, 실패한 묶음만 펼침, 알림은 엔진 이름과 룰 번호)
                        wargameDocument.ts(워게임 문서 타입, 요청을 HTTP 원문으로 읽고 쓰기, 목표에서 판정 파일 계산)
                        document.ts(문제와 posture 문서의 타입, 빈 라운드 설정, 분과 초, 학습자 역할에 맞춘 Agent 난이도 이름)
-  src/pages/   얇은 배치: 어떤 패널을 어디에 둘지. Login  Signup  Home  RoundLobby(대전 방식, Agent 난이도)
+  src/pages/   얇은 배치: 어떤 패널을 어디에 둘지. Login  Signup  Home  RoundLobby(range 화면: 문제 설명, 목표, Agent 난이도나 1:1의 역할, 라운드 표)  RoundByHand(관리자만 보는 직접 설정: 대전 방식, 문제, 플레이어, 외부 Agent)
                RoundAttack(sandbox 라운드면 두 경로 모두 SandboxConsole)  RoundDefence  Result
-               Records(내 기록 목록과 기록 한 건)  Access(VPN 프로필, 워게임별 공격 대상 주소, kali SSH 설정)
+               Records(내 기록 목록과 기록 한 건)  Access(VPN 프로필, 워게임별 공격 대상 주소, kali SSH 명령)
                Password(비밀번호 바꾸기. 바꿔야 하는 계정은 바꾸기 전까지 대부분의 API가 `password_change_required`로 거부됨)
                staff/(Wargames  Users  Range)
                roundText.ts(라운드 이름, 끝난 이유 문구)  rangeAsk.ts(range 페이지에서 고른 문제와 대전 방식을 기억)
@@ -687,7 +687,7 @@ sequenceDiagram
 | `match` | `/api/rounds/<r>/events/stream/?after=&tail=` | 같은 피드의 SSE 스트림(`round_event_stream`, `telemetry/stream.py`). 처음에 `state`(커서, `judged`, `settled`)를 보내고, 이벤트가 쌓이면 바로 `id:`를 붙여 보냄. 쌓을 때 라운드마다 하나인 condition(`telemetry/events.tell`, commit 뒤)이 깨움. 30초마다 keep-alive 주석. 다시 붙으면 브라우저가 보내는 `Last-Event-ID` 뒤부터 이어 보냄. 라운드가 판정되고 아직 쓰는 Agent 실행이 없으면 `settled`를 보내고 끝냄. 공격 쪽 스트림은 깰 때마다 명령 기록과 미션 단계를 읽음. nginx는 이 경로와 할당 스트림, 관리자 range 스트림, 계정의 라운드 스트림만 `proxy_buffering off`, waitress는 스트림이 스레드를 하나씩 잡으므로 `--threads=48`. `--channel-request-lookahead=1`이어야 waitress가 응답 중에도 소켓을 읽어 브라우저가 끊은 것을 알고, 스트림은 1초 안에 끝나 스레드를 돌려줌 |
 | `attack` | `/api/rounds/<r>/attack/{state,cases,requests,tools,tools/<run>,loot,origins/next,origins/choose,terminal}/` | 공격 API. 성공 응답에 `remaining`, 모든 응답에 `X-Origin`, `X-Origins-Left` |
 | `defence` | `/api/rounds/<r>/defence/{state,alerts,traffic,ids/rules/versions,ids/rules/versions/<n>,ids/terminal,waf/versions,waf/versions/<n>,waf/terminal,kibana}/` | 방어 API. 룰을 읽고 검사하고 테스트하고 쓰는 경로는 없음(룰은 터미널에서 바꿈). `alerts`, `traffic`은 `telemetry/views.py`, 나머지는 `training/defence`. `alerts`는 `after`면 오래된 것부터 커서 뒤를, `before`(0이면 맨 앞)면 최신부터 그 id 앞을 돌려주고, 둘 다 필터에 맞는 전체 수 `total`과 남은 것이 있는지 `more`를 붙임 |
-| `catalog`, `staff` | `/api/wargames/`, `/api/problems/`, `/api/staff/problems/…`, `/api/staff/wargames/` | 학습자 워게임 목록(`pvp`를 여는 곳), 문제 읽기와 작성. 학습자 문제 목록에 허용 대전 방식, Agent 난이도, `sets_rule_engine` |
+| `catalog`, `staff` | `/api/wargames/`, `/api/problems/`, `/api/staff/problems/…`, `/api/staff/wargames/` | 워게임 목록(`pvp`를 여는 곳. 학습자에게는 공개한 문제가 있는 워게임만), 문제 읽기와 작성. 학습자 문제 목록에 허용 대전 방식, Agent 난이도, 제한 시간, `sets_rule_engine` |
 | `match` | `/api/bot-steps/` | Agent 난이도 표(로비) |
 | `records` | `/api/records/`, `/api/records/<id>/` | 자기 라운드 기록(점수). 관리자는 모두, `player`로 플레이어 이름의 일부를 찾음 |
 | `bots` | `/api/bot-runs/claim/`, `/api/bot-runs/<id>/{notes,finish}/` | 실행기 전용(실행기 키). 플레이어 토큰으로는 못 부름 |
@@ -1414,7 +1414,8 @@ flowchart TB
    `503 range_quota_full`을 받음. 지운 워게임의 stack은 빈 번호가 생기면 채우기가 다시 만듦. 반납한 range의
    워게임도 대기 range가 모자라면 반납한 번호는 그 워게임이 먼저 받음. 모든 번호를 할당이 잡고 있거나
    반납하는 중이거나 만들거나 지우는 중일 때, 그리고 빈 번호가 남아 있어도 그 수를 넘거나 Nova limits에 VM 4대
-   자리가 없는데 지울 stack이 없을 때는 바로 `503 range_quota_full`.
+   자리가 없는데 지울 stack이 없을 때는 바로 `503 range_quota_full`. 학습자가 누른 요청은 할당이 잡지 않은 번호가
+   반납, 삭제, 생성 중이면 대신 `503 range_not_free_yet`과 `retry_after`를 받고, 메인 화면은 5분까지 다시 요청함.
    - 학습자는 라운드가 있든 없든 열린 할당을 하나만 잡음(DECISIONS 2026-12-03). 같은 워게임을 다시 열면 `200`과 잡고 있는 할당을, 다른 워게임은 반납할 때까지 `409 range_held`를 받음. 관리자는 제한이 없음.
 3. 할당 하나에서 라운드를 여러 번 열 수 있음.
    - 판정 파일이 check뿐인 워게임은 목표를 하나라도 잃은 할당에서 새 라운드를 시작하지 않음(`409 objective_fallen`). w1과 w2는 reset이 라운드마다 데이터를 되돌리므로 이 제한이 없음.

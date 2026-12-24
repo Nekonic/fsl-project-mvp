@@ -48,7 +48,7 @@ describe("one name for each thing", () => {
   });
 
   it.each<[StringKey, string]>([
-    ["lobby.step", "Agent 난이도"], ["staff.round.bot_steps", "Agent 난이도"], ["records.col.steps", "Agent 난이도"],
+    ["lobby.step", "Agent 난이도"], ["staff.round.bot_steps", "Agent 난이도"],
     ["staff.round.bot_step.attack", "공격 Agent 난이도"], ["staff.round.bot_step.defence", "방어 Agent 난이도"], ["lobby.player.bot", "Agent"], ["lobby.bot_name", "Agent 이름"], ["lobby.player.step", "{step} Agent"],
     ["origins.spent", "차단된 IP"], ["objective.lost", "탈취됨"], ["result.achieved", "탈취"], ["end_reason.all_objectives_lost", "목표 모두 탈취됨"], ["objective.lost_by_penalty", "방어 실패로 잃음"],
     ["bot_run.finished", t("phase.ended")], ["result.next_round", "다시하기"], ["staff.delete", "삭제"], ["staff.remove", "삭제"], ["staff.round.title", "라운드 설정"],
@@ -96,11 +96,11 @@ const BUTTON_KEYS = [
   "auth.sign_up", "auth.password_show", "auth.password_hide", "auth.signing_in", "auth.submit", "auth.sign_out", "password.submit", "password.changing",
   "staff.round.mission_add", "common.cancel", "common.reload", "common.to_home",
   "home.held_range.back", "home.join_side", "home.open_range", "home.past_all",
-  "lobby.close", "lobby.close_confirm", "lobby.copied", "lobby.copy", "lobby.create_submit",
+  "lobby.close", "lobby.close_confirm", "lobby.copied", "lobby.copy", "lobby.create_submit", "lobby.pick",
   "lobby.end", "lobby.end_confirm", "lobby.start", "loot.submit", "memo.open", "memo.grow", "memo.shrink", "memo.close",
   "page.attack", "page.defence", "lobby.discard", "lobby.discard_confirm",
   "range.op.fill", "range.op.empty", "range.op.leftovers", "range.op.fabric_build", "range.op.fabric_remove",
-  "home.range_held.go", "records.open", "records.page_previous", "records.page_next", "records.search", "result.next_round", "result.see_logs", "round.forfeit", "round.forfeit_confirm", "round.see_result",
+  "home.range_held.return", "records.open", "records.page_previous", "records.page_next", "records.search", "result.next_round", "result.see_logs", "round.forfeit", "round.forfeit_confirm", "round.see_result",
   "signup.submit", "signup.to_login", "site.reload",
   "staff.delete", "staff.delete_confirm", "staff.export", "staff.import", "staff.problems.new",
   "staff.remove", "staff.publish", "staff.unpublish", "staff.problem.start_posture_edit", "staff.problem.start_posture_own", "staff.problem.open_check", "users.reset", "users.reset_confirm", "staff.save", "staff.ready.apply",

@@ -60,8 +60,9 @@ acceptance check reads as "passed".
    `plays` keeps; the defence player is the signed-in operator. With no ready
    range of the wargame the platform builds one and the allocation opens with
    `ready: false`; `play` waits for `ready`, sending heartbeats. A full range
-   answers `503 range_quota_full` (or `range_unavailable` for a short failure),
-   and `play` waits and opens again.
+   answers `503 range_quota_full` (`range_not_free_yet` while a range nobody
+   holds is being deleted or built, `range_unavailable` for a short failure), and
+   `play` waits and opens again.
 3. The attack bot fires declared cases through `POST cases/`, sends free
    requests through `POST requests/` and runs tools through `POST tools/`.
    Every answer carries the action's marker, and `plays.drawn_by` finds the

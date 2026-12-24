@@ -39,6 +39,17 @@ export function rememberWargames(listed: ReadonlyArray<Listed> | undefined): voi
   }
 }
 
+interface NamesItsWargame {
+  wargame?: string | null;
+  wargame_name?: string | null;
+  wargame_shown?: Omit<Listed, "id"> | null;
+}
+
+export function rememberWargamesOf(lines: ReadonlyArray<NamesItsWargame> | undefined): void {
+  rememberWargames((lines ?? []).flatMap((line) => (line.wargame
+    ? [{ ...line.wargame_shown, id: line.wargame, name: line.wargame_shown?.name ?? line.wargame_name ?? undefined }] : [])));
+}
+
 export function wargameHasCustomers(wargame: string): boolean {
   return known.get(wargame)?.customers === true;
 }
@@ -50,10 +61,4 @@ export function wargameHost(wargame: string): string {
 export function useWargames(signedIn: boolean): void {
   const listed = useResource("/api/wargames/", signedIn ? {} : null);
   rememberWargames(listed.data);
-}
-
-export function useWargameHost(wargame: string | undefined): string {
-  const listed = useResource("/api/wargames/", wargame ? {} : null);
-  rememberWargames(listed.data);
-  return wargame ? wargameHost(wargame) : "";
 }

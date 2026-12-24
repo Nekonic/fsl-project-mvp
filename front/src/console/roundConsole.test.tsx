@@ -488,3 +488,18 @@ describe("the sandbox console", () => {
     expect(await screen.findByText("Scan the ports")).toBeTruthy();
   });
 });
+
+describe("a round that waits to be started", () => {
+  it.each([
+    ["the player who can start it", true, "blue-player", null, true],
+    ["the player who waits for the one who opened the range", false, "blue-player", "red-player", false],
+    ["a player whose opponent has not joined", false, null, null, false],
+  ])("shows 시작 or whose start it waits for: %s", async (_who, operated, defender, awaited, starts) => {
+    serveRound({ round: { phase: "created", started: null, ends_at: null, operated, players: [human("attack", "red-player"), human("defence", defender)] } });
+    openConsole("attack", "red-player");
+    await bar(t("round.opponent"));
+    await settled();
+    expect(screen.queryByText(t("round.awaiting_start", { name: "red-player" }))?.textContent ?? null).toBe(awaited && t("round.awaiting_start", { name: awaited }));
+    expect(Boolean(screen.queryByRole("button", { name: t("lobby.start") }))).toBe(starts);
+  });
+});

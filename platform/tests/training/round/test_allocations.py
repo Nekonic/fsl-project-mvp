@@ -454,7 +454,7 @@ def test_returning_a_range_answers_at_once_and_resets_the_slot_after_the_last_re
 
 
 def by_a_press(client, held):
-    refused(pressed(client, "w1"), 503, "range_quota_full")
+    refused(pressed(client, "w1"), 503, "range_not_free_yet")
 
 
 def by_its_heartbeat(client, held):
@@ -507,12 +507,43 @@ def test_a_seated_player_keeps_the_range_open_while_the_round_lasts_and_runs_not
     found = pvp(allocation, other, learner)
     beat = f"{ALLOCATIONS}{allocation.pk}/heartbeat/"
     browser.force_authenticate(learner)
-    by_opener = browser.get(url(found)).json()["operated"]
+    by_opener = browser.get(url(found)).json()
     browser.force_authenticate(other)
+    by_other = browser.get(url(found)).json()
 
-    assert (by_opener, browser.get(url(found)).json()["operated"]) == (True, False)
+    assert [(read["operated"], read["opened_by"]) for read in (by_opener, by_other)] == [
+        (True, learner.username), (False, learner.username)]
     assert browser.post(beat).status_code == 200
     for path in (f"{ALLOCATIONS}{allocation.pk}/close/", url(found, "start/"), url(found, "end/"), url(found, "discard/")):
         refused(browser.post(path), 403, "not_operator")
     lifecycle.end_round(found, "ended_by_operator")
     refused(browser.post(beat), 403, "not_a_player")
+
+
+def test_a_learner_in_a_wargame_that_is_no_longer_listed_still_reads_its_name_and_its_text(as_learner, allocation,
+                                                                                           other, learner):
+    found = pvp(allocation, other, learner)
+    held = as_learner.get("/api/allocations/").json() + as_learner.get("/api/rounds/", {"mine": "true"}).json()
+    detail = as_learner.get(f"{ALLOCATIONS}{allocation.pk}/").json()
+    own = {"name": allocation.wargame.name, "lead": allocation.wargame.lead, "about": allocation.wargame.about,
+           "host": "w1.range.fsl.aps.or.kr", "customers": True}
+
+    assert as_learner.get("/api/wargames/").json() == [] and own["name"] and own["about"]
+    assert [one["wargame_name"] for one in [*held, *detail["rounds"]]] == [own["name"]] * 3
+    assert detail["wargame_shown"] == as_learner.get(url(found)).json()["wargame_shown"] == own
+
+
+def test_a_range_just_returned_is_told_apart_from_ranges_that_are_all_held(as_learner, cloud, allocation, make_user,
+                                                                           behind, settings):
+    settings.READ_IN_BACKGROUND = True
+    for number in range(cloud.slots - 1):
+        allocations.open_allocation(make_user(f"holder{number}"), "w1")
+
+    refused(pressed(as_learner, "w2"), 409, "range_held")
+    as_learner.post(f"{ALLOCATIONS}{allocation.pk}/close/")
+    waiting = refused(pressed(as_learner, "w2"), 503, "range_not_free_yet")
+    behind()
+    slot_build_timers_fired()
+    opened = pressed(as_learner, "w2").json()
+
+    assert waiting["params"]["retry_after"] <= 30 and opened["slot"] == allocation.slot

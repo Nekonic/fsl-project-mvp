@@ -89,6 +89,10 @@ class Wargame:
         return RESET in self.judge_files
 
     @property
+    def customers(self) -> bool:
+        return bool(self.benign_requests)
+
+    @property
     def benign_cases(self) -> tuple[str, ...]:
         return self.benign_requests
 

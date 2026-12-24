@@ -10,16 +10,12 @@ import { navigate, usePlace } from "../router";
 import { t, tFor } from "../strings";
 import { Button, ErrorNotice, Form, Hero, Input, Loading, Notice, PageBody, Parts, Row, Stack, Table, Text, type Column } from "../ui";
 import { botFailed, endReasonText, problemOrNone } from "./roundText";
-import { wargameName } from "../wargame";
+import { rememberWargamesOf, wargameName } from "../wargame";
 
 type RecordLine = Schemas["RecordLine"];
 
 const SIDES = ["attack", "defence"] as const;
 const AGENT_SIDE: Partial<Record<string, "attack" | "defence">> = { def_vs_bot: "attack", atk_vs_bot: "defence" };
-
-function stepsLine(steps: Record<string, string | null | undefined>): string {
-  return SIDES.filter((side) => steps[side]).map((side) => `${tFor("side", side)} ${tFor("bot_step", steps[side] as string)}`).join(", ");
-}
 
 function problemTitle(line: { problem_title: string | null; wargame: string | null }): string {
   return line.problem_title ?? (line.wargame ? wargameName(line.wargame) : "");
@@ -35,6 +31,26 @@ function endedAt(line: RecordLine): string {
 
 export function playerOf(line: RecordLine, side: "attack" | "defence"): string {
   return line[`${side}_player`] ?? "";
+}
+
+function seatedOn(line: RecordLine, side: "attack" | "defence"): string {
+  if (side !== AGENT_SIDE[line.matchup]) return playerOf(line, side);
+  const step = line.steps[side];
+  return step ? t("lobby.player.step", { step: tFor("bot_step", step) }) : t("lobby.player.bot");
+}
+
+function sidesOf(line: RecordLine, username: string | undefined): Array<"attack" | "defence"> {
+  return username ? SIDES.filter((side) => side !== AGENT_SIDE[line.matchup] && playerOf(line, side) === username) : [];
+}
+
+function roleOf(line: RecordLine, username: string | undefined): string {
+  const sides = sidesOf(line, username);
+  return sides.length > 1 ? t("side.both") : sides[0] ? tFor("side", sides[0]) : "";
+}
+
+function opponentOf(line: RecordLine, username: string | undefined): string {
+  const sides = sidesOf(line, username);
+  return SIDES.filter((side) => !sides.includes(side)).map((side) => seatedOn(line, side)).filter(Boolean).join(", ");
 }
 
 function whoPlayed(line: RecordLine): string[] {
@@ -95,20 +111,23 @@ export function Records(_props: PageProps) {
   const records = useResource("/api/records/", {
     query: { limit: RECORDS_PER_PAGE + 1, offset: (page - 1) * RECORDS_PER_PAGE, player: player || undefined },
   });
+  rememberWargamesOf(records.data);
   const lines = records.data ? byEndDescending(records.data.slice(0, RECORDS_PER_PAGE)) : undefined;
   const more = (records.data?.length ?? 0) > RECORDS_PER_PAGE;
-  const staff = useSession().me?.is_staff === true;
+  const me = useSession().me;
+  const staff = me?.is_staff === true;
   const title = t(staff ? "nav.records.staff" : "page.records");
-  const players: Column<RecordLine>[] = SIDES.map((side) => ({
-    key: `${side}_player`, label: t(`col.${side}_player`), kind: "mono" as const, cell: (line: RecordLine) => playerOf(line, side),
-  }));
+  const players: Column<RecordLine>[] = staff
+    ? SIDES.map((side) => ({ key: side, label: t(`col.${side}_player`), kind: "nowrap" as const, cell: (line: RecordLine) => seatedOn(line, side) }))
+    : [
+      { key: "role", label: t("col.role"), kind: "nowrap", cell: (line) => roleOf(line, me?.user) },
+      { key: "opponent", label: t("round.opponent"), kind: "nowrap", cell: (line) => opponentOf(line, me?.user) },
+    ];
   const columns: Column<RecordLine>[] = [
     { key: "round", label: t("col.round"), kind: "strong", cell: (line) => String(line.round_number) },
     { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: wargameOrNone },
     ...(lines?.some(problemOrNone) ? [{ key: "problem", label: t("col.problem"), cell: problemOrNone }] : []),
-    { key: "matchup", label: t("col.matchup"), kind: "nowrap", cell: (line) => tFor("matchup", line.matchup) },
     ...players,
-    ...(lines?.some((line) => stepsLine(line.steps)) ? [{ key: "steps", label: t("records.col.steps"), kind: "nowrap" as const, cell: (line: RecordLine) => stepsLine(line.steps) }] : []),
     { key: "ended", label: t("records.col.ended"), kind: "mono", cell: endedAt },
     {
       key: "reason", label: t("col.result"),
@@ -135,6 +154,7 @@ export function RecordPage({ params }: PageProps) {
   const id = Number(params.record);
   const shown = useResource("/api/records/{record_id}/", { params: { record_id: id } });
   const record = shown.data;
+  rememberWargamesOf(record && [record]);
   const title = record ? t("round.name", { round: record.round_number }) : t("page.record");
   const listTitle = t(useSession().me?.is_staff ? "nav.records.staff" : "page.records");
   const heading = record ? problemTitle(record) || title : t("page.record");

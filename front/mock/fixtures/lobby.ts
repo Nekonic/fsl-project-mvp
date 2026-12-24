@@ -1,15 +1,16 @@
 import { minutesFromNow, refuse, reply } from "../fixture";
+import { COMMUNITY } from "../wargames";
 
 const human = (side: "attack" | "defence", username: string | null) => ({ side, client: "human" as const, username, bot_name: "", step: "", bot_run: null, left_of_round_s: null });
 const bot = (side: "attack" | "defence", name: string, step = "") => ({
   side, client: "bot" as const, username: null, bot_name: name, step, bot_run: step ? ("queued" as const) : null, left_of_round_s: null,
 });
 
-const waiting = { round: 43, wargame: "w1", problem: 7 as number | null, problem_title: "First wargame" as string | null, matchup: "def_vs_bot", phase: "created" as const, ending: false, starting_since: null, players: [bot("attack", "bot_step.2", "2"), human("defence", "learner-one")] };
-const running = { round: 45, wargame: "w1", problem: null as number | null, problem_title: null as string | null, matchup: "pvp", phase: "running" as const, ending: false, starting_since: null, players: [human("attack", "learner-two"), human("defence", "learner-one")] };
-const sandboxCreated = { round: 46, wargame: "w1", problem: null as number | null, problem_title: null as string | null, matchup: "sandbox", phase: "created" as const, ending: false, starting_since: null, players: [human("attack", "learner-two"), human("defence", "learner-two")] };
+const waiting = { round: 43, wargame: "w1", wargame_name: COMMUNITY.name, problem: 7 as number | null, problem_title: "First wargame" as string | null, matchup: "def_vs_bot", phase: "created" as const, ending: false, starting_since: null, players: [bot("attack", "bot_step.2", "2"), human("defence", "learner-one")] };
+const running = { round: 45, wargame: "w1", wargame_name: COMMUNITY.name, problem: null as number | null, problem_title: null as string | null, matchup: "pvp", phase: "running" as const, ending: false, starting_since: null, players: [human("attack", "learner-two"), human("defence", "learner-one")] };
+const sandboxCreated = { round: 46, wargame: "w1", wargame_name: COMMUNITY.name, problem: null as number | null, problem_title: null as string | null, matchup: "sandbox", phase: "created" as const, ending: false, starting_since: null, players: [human("attack", "learner-two"), human("defence", "learner-two")] };
 const sandboxRunning = { ...sandboxCreated, phase: "running" as const };
-const finished = { round: 40, wargame: "w1", problem: null as number | null, problem_title: null as string | null, matchup: "pvp", phase: "ended" as const, ending: false, starting_since: null, players: [human("attack", "learner-two"), human("defence", null)] };
+const finished = { round: 40, wargame: "w1", wargame_name: COMMUNITY.name, problem: null as number | null, problem_title: null as string | null, matchup: "pvp", phase: "ended" as const, ending: false, starting_since: null, players: [human("attack", "learner-two"), human("defence", null)] };
 
 interface AllocationShape {
   ready?: boolean;
@@ -19,7 +20,7 @@ interface AllocationShape {
 }
 
 const allocation = (id: string | undefined, shape: AllocationShape = {}) => ({
-  allocation: Number(id ?? 7), wargame: "w1", slot: 2, ready: shape.ready ?? true, objective_fallen: false, opened: minutesFromNow(-3),
+  allocation: Number(id ?? 7), wargame: "w1", wargame_name: COMMUNITY.name, wargame_shown: COMMUNITY, slot: 2, ready: shape.ready ?? true, objective_fallen: false, opened: minutesFromNow(-3),
   expires_at: minutesFromNow(110), closed: shape.closed ?? null, closed_reason: shape.closedReason ?? "", rounds: shape.rounds ?? [waiting, finished],
   ended_rounds: (shape.rounds ?? [waiting, finished]).filter((line) => line.phase === "ended").length,
   objectives: [

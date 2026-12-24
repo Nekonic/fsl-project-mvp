@@ -194,10 +194,7 @@ class LearnerWargame(serializers.Serializer):
     lead = serializers.CharField()
     about = serializers.CharField()
     host = serializers.CharField()
-    customers = serializers.SerializerMethodField()
-
-    def get_customers(self, wargame) -> bool:
-        return bool(wargame.benign_requests)
+    customers = serializers.BooleanField()
 
 
 class LearnerProblemSummary(serializers.Serializer):
@@ -208,6 +205,7 @@ class LearnerProblemSummary(serializers.Serializer):
     summary = serializers.CharField()
     matchups = serializers.SerializerMethodField()
     bot_steps = serializers.SerializerMethodField()
+    time_limit_s = serializers.IntegerField(source="setup.time_limit_s", allow_null=True)
     sets_rule_engine = serializers.SerializerMethodField()
 
     def get_sets_rule_engine(self, problem) -> bool:

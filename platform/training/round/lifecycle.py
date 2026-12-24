@@ -267,7 +267,7 @@ def round_of(round_id: int) -> Round:
 
 
 def rounds_for(user, mine: bool = False, state: str = "") -> list[Round]:
-    found = Round.objects.select_related("allocation").order_by("-id")
+    found = Round.objects.select_related("allocation__wargame").order_by("-id")
     if state == "joinable" or not user.is_staff:
         found = found.filter(Q(problem=None) | Q(problem__published=True))
     if mine or (state != "joinable" and not user.is_staff):
@@ -1085,6 +1085,10 @@ def score_over(found: Round, acted, seen) -> referee.RoundScore:
 
 def wargame_objectives(held: Allocation) -> list[dict[str, str]]:
     return content.wargame_objectives(held.wargame_id)
+
+
+def wargame_shown(held: Allocation):
+    return content.wargame_shown(held.wargame_id)
 
 
 def shown_score(found: Round, scored: referee.RoundScore) -> dict:

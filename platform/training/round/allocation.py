@@ -125,7 +125,8 @@ def opened(user, wargame_id: str, purpose: str, built_as: str, keep_held: bool,
 def held_open(user) -> list[Allocation]:
     if not getattr(user, "pk", None):
         return []
-    return list(Allocation.objects.filter(opened_by=user, closed=None, purpose=ROUND, expires_at__gte=timezone.now()).order_by("pk"))
+    return list(Allocation.objects.select_related("wargame").filter(
+        opened_by=user, closed=None, purpose=ROUND, expires_at__gte=timezone.now()).order_by("pk"))
 
 
 def allocation(allocation_id: int) -> Allocation:

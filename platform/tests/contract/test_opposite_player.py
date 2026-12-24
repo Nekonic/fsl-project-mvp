@@ -18,7 +18,8 @@ STREAM = f"{ROUND}events/stream/"
 SIDES = ("attack", "defence")
 SHARED = {
     ROUND: {"allocation", "end_reason", "ended", "ended_by", "ended_by_role", "ending", "ends_at", "judge_at",
-            "matchup", "operated", "phase", "players", "problem", "starting_since", "round", "started", "wargame"},
+            "matchup", "opened_by", "operated", "phase", "players", "problem", "starting_since", "round", "started", "wargame",
+            "wargame_shown"},
     f"{ROUND}events/": {"events", "next", "judged", "more"},
     f"{ROUND}score/": {"errors"},
     f"{ROUND}topology/": {"edges", "nodes", "zones"},

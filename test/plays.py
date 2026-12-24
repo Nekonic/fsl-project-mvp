@@ -35,7 +35,7 @@ SQLI_IN_SEARCH_REFUSED = ('SecRule ARGS:q "@contains or 1=1" "id:10099,phase:2,t
 SEARCH_PAGE_REFUSED = ('SecRule REQUEST_FILENAME "@beginsWith /search/" "id:10510,phase:1,t:none,deny,status:403,log,'
                        'msg:\'search page refused\'"\n')
 
-ROOM_REFUSALS = {"range_unavailable", "range_quota_full"}
+ROOM_REFUSALS = {"range_unavailable", "range_quota_full", "range_not_free_yet"}
 ROOM_WAIT = 3600.0
 BUILD_WAIT = 1800.0
 POLL = 2

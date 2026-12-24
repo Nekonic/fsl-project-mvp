@@ -122,8 +122,8 @@ def listed_for(user, problem_id: int | None = None, player: str | None = None, l
                offset: int = 0) -> list[RoundRecord]:
     if player is not None and not user.is_staff:
         raise errors.NotAPlayer(code="not_staff", path="player")
-    found = RoundRecord.objects.select_related("problem", "attack_user", "defence_user").defer(*LISTED_WITHOUT).order_by(
-        F("ended").desc(nulls_last=True), "-round_number")
+    found = RoundRecord.objects.select_related("wargame", "problem", "attack_user", "defence_user").defer(
+        *LISTED_WITHOUT).order_by(F("ended").desc(nulls_last=True), "-round_number")
     if not user.is_staff:
         found = found.filter(Q(attack_user=user) | Q(defence_user=user))
         found = found.filter(Q(problem=None) | Q(problem__published=True))

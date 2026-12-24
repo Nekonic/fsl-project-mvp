@@ -82,6 +82,8 @@ img, svg, iframe, canvas { display: block; vertical-align: middle; }
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); }
 .card-pad { padding: 24px; }
 .card-pad-sm { padding: 12px 16px; }
+.fold > summary { padding: 14px 24px; cursor: pointer; font-weight: 600; color: var(--text); }
+.fold > .form { padding: 10px 24px 24px; }
 .card-list { padding: 0 12px; }
 .card-list > * + * { border-top: 1px solid var(--border); }
 .card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
@@ -321,7 +323,8 @@ a.error-path { text-decoration: underline; }
 .confirm-warning { color: var(--danger-text); font-size: var(--text-sm); }
 td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; align-items: flex-start; }
 .choice-lines { display: flex; flex-direction: column; gap: 2px; }
-.choice-lines > :last-child { font-weight: 400; }
+.choice-line { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+.choice-lines > :last-child, .choice-line > :last-child { font-weight: 400; }
 @media (max-width: 1023px) {
   .app-console { height: auto; overflow: visible; }
   .console { flex-direction: column; }

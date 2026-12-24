@@ -3072,7 +3072,9 @@ takes, in this order:
    is asked to delete the stack, so a fill that runs meanwhile cannot
    build on it.
 
-When none is left it answers `503 range_quota_full` at once; `range_unavailable`
+When none is left it answers `503 range_quota_full` at once, or
+`503 range_not_free_yet` with `retry_after` to a press for rounds while a number
+nobody holds is being deleted or built; `range_unavailable`
 stays for a short failure (the cloud not answering). Heat and Nova are read
 before the lock, and Nova's limits only when the likely choice is a new stack;
 when the choice under the lock needs a new stack that read did not expect

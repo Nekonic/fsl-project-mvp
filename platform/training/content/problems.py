@@ -36,12 +36,26 @@ def read_wargame(wargame_id: str) -> catalog.Wargame:
     return stored_wargames.read(wargame_id)
 
 
+def wargame_shown(wargame_id: str) -> catalog.Wargame | None:
+    try:
+        return stored_wargames.read(wargame_id)
+    except errors.Invalid:
+        return None
+
+
 def customer_traffic() -> dict[str, Any]:
     return catalog.customer_traffic()
 
 
 def wargames() -> list[catalog.Wargame]:
     return stored_wargames.usable()
+
+
+def wargames_shown_to(user) -> list[catalog.Wargame]:
+    if user.is_staff:
+        return wargames()
+    played = set(published().values_list("wargame_id", flat=True))
+    return [found for found in wargames() if found.id in played]
 
 
 def wargame_ids() -> set[str]:

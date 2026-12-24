@@ -1,4 +1,5 @@
 import type { Schemas } from "./api/client";
+import { rememberWargamesOf } from "./wargame";
 
 type RoundShown = Schemas["RoundShown"];
 type AllocationShown = Schemas["AllocationShown"];
@@ -16,6 +17,7 @@ export interface RoundGlimpse {
   phase: RoundShown["phase"];
   matchup: string;
   wargame?: string;
+  wargame_name?: string;
   ending?: boolean;
   players?: RoundShown["players"];
   allocation?: number;
@@ -68,6 +70,7 @@ function keptGlimpse(round: number): RoundGlimpse | undefined {
 }
 
 export function rememberRoundLine(line: RoundGlimpse): void {
+  rememberWargamesOf([line]);
   const before = glimpses.get(line.round) ?? keptGlimpse(line.round);
   const merged = { ...before, ...line, allocation: line.allocation ?? before?.allocation, operated: line.operated ?? before?.operated };
   glimpses.set(line.round, merged);
@@ -116,6 +119,7 @@ export function rememberedMatchup(round: number): string | undefined {
 
 export function rememberRound(shown: RoundShown | undefined): void {
   if (!shown) return;
+  rememberWargamesOf([shown]);
   const before = rounds.get(shown.round);
   rounds.set(shown.round, shown);
   rememberMatchup(shown.round, shown.matchup);
@@ -136,6 +140,7 @@ export function rememberedEndReason(round: number): string | undefined {
 
 export function rememberAllocation(shown: (AllocationShown & { objectives?: NamedObjective[] }) | undefined): void {
   if (!shown) return;
+  rememberWargamesOf([shown]);
   allocations.set(shown.allocation, shown);
 }
 

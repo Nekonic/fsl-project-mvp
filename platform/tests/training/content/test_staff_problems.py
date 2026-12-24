@@ -172,11 +172,11 @@ def test_a_learner_reads_the_published_problems_alone_and_staff_play_an_unpublis
                                  ({"published": True, "side": "both"}, ["1", "2", "3"], {"start_posture": engine_on})))
     line = {"wargame": "w1", "title": "Placeholder round", "summary": "Placeholder summary"}
     shown = {"id": defence, **line, "side": "defence", "matchups": ["def_vs_bot"], "bot_steps": ["2"],
-             "sets_rule_engine": False}
+             "time_limit_s": 900, "sets_rule_engine": False}
 
     assert reader.get("/api/problems/").json() == as_staff.get("/api/problems/").json() == [
         shown, {"id": both, **line, "side": "both", "matchups": ["def_vs_bot", "atk_vs_bot"],
-                "bot_steps": ["1", "2", "3"], "sets_rule_engine": True}]
+                "bot_steps": ["1", "2", "3"], "time_limit_s": 900, "sets_rule_engine": True}]
     assert reader.get(f"/api/problems/{defence}/").json() == {**shown, "body": "Placeholder body"}
     refused(reader.get(f"/api/problems/{hidden}/"), 404, "unknown_problem")
     assert as_staff.get(f"/api/problems/{hidden}/").json()["title"] == "Hidden"

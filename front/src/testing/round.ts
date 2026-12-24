@@ -19,7 +19,7 @@ export function serveRound(given: Partial<ServedRound> = {}): ServedRound {
   const round: Record<string, unknown> = {
     round: ROUND, allocation: 970, wargame: "w1", problem: null, matchup: "pvp", phase: "running", ending: false, starting_since: null,
     players: [human("attack", "red-player"), human("defence", "blue-player")], started: "2026-01-01T00:00:00Z", ends_at: secondsFromNow(600), ended: null,
-    end_reason: "", ended_by: "", ended_by_role: "", operated: true, judge_at: null, ...given.round,
+    end_reason: "", ended_by: "", ended_by_role: "", operated: true, opened_by: "red-player", judge_at: null, ...given.round,
   };
   const state: Record<string, unknown> = {
     brief: { title: "Problem title", summary: "Problem summary", body: "Problem body" }, target: { public_url: "https://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
