@@ -7,7 +7,7 @@ step=start
 trap '[ $? = 0 ] || { docker logs --tail 5 site || :; echo "cr-bake-failed $step"; }' EXIT
 
 systemctl disable --now nginx rsyslog sensor slot-boot
-docker system prune -af
+docker system prune -af >/dev/null
 printf '{"mtu": %s, "log-driver": "local", "log-opts": {"max-size": "10m", "max-file": "2"}}\n' \
   "$(cat "/sys/class/net/$(ip route show default | awk '{ print $5; exit }')/mtu")" > /etc/docker/daemon.json
 systemctl restart docker
