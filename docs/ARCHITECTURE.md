@@ -126,7 +126,11 @@
 - 라운드가 끝난 뒤에 여는 Kibana는 자동 새로고침을 멈춘 상태로 열림. Discover는 자동 새로고침이 켜져 있으면 Load more를
   막아 최근 500건까지만 보여 줌.
 - 끝난 라운드의 Kibana를 열어 두면 콘솔이 10초마다 접속 상태를 확인하고, 접속이 닫히면 Kibana 대신 닫힌 이유를 한 줄로 보임.
+- Kibana나 터미널 자리에 오류 페이지가 뜨면 콘솔이 2초 뒤 다시 엶. Kibana가 90초, 터미널이 30초 안에 열리지 않으면 "다시 열기",
+  "다시 연결" 버튼이 나옴.
 - 방어자의 결과 화면에는 그 라운드의 Kibana를 볼 수 있는 동안 "로그 보기" 버튼이 있음.
+- 남의 range에서 플레이한 사람의 결과 화면에는 그 사람이 들어간 새 라운드의 번호와 상태, 콘솔 버튼이 나옴.
+- 라운드가 데이터베이스에서 지워진 뒤 결과 주소를 열면 그 라운드의 기록으로 넘어감.
 - 라운드 내내 플랫폼이 정상 고객 트래픽을 보냄. 고객은 워게임의 정상 요청을 되풀이하고, 정상 요청이 없는 워게임에는
   고객이 없음.
 
@@ -160,7 +164,8 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 제목, 요약, 본문은 학습자가 놓인 상황만 씁니다. 목표 목록, 실수 규칙, WAF가 DetectionOnly로 시작한다는 줄은 range
 화면이 range 읽기의 `wargame_shown.customers`, 문제 목록의 `sets_rule_engine`(문제의 WAF 파일이 `SecRuleEngine`을 적었는지), 대전 방식을
 보고 플랫폼 문구로 보여 줍니다. 라운드에 문제가 없거나 그 문제가 `SecRuleEngine`을 적지 않았으면, 라운드가 시작할 때까지
-방어자 콘솔의 머리줄에도 DetectionOnly 줄이 나옵니다. 저장할 때 `domain/problems.text_errors`가 제목 줄, 의존 명사 '것',
+방어자 콘솔의 머리줄에도 DetectionOnly 줄이 나옵니다. 남의 range에 방어로 들어간 사람은 range 화면을 열 수 없으므로,
+라운드가 시작할 때까지 콘솔의 Kibana 자리에서 실수 규칙을 읽습니다. 저장할 때 `domain/problems.text_errors`가 제목 줄, 의존 명사 '것',
 '-하되', 가운뎃점, 화면에 없는 낱말, 60자 넘는 요약과 500자 넘는 본문을 거절합니다(DECISIONS 2026-12-19).
 
 - git 저장소에는 문제가 없음. 예전 레슨 F1~F6, 과정 c1, c2, 시나리오 1.1~4.1은 지웠음.
@@ -410,7 +415,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
   src/ui/      props만 받아 클래스를 그리는 작은 컴포넌트: Button, Badge, Card, Hero, Table, Field, Notice, Shell(TopNav,
                PageShell), Console(Rail, Pane, PaneHeader, AsideCard), Site, Editor, EditorParts(관리자 편집기 부품), Ops, Tiles, Text, Icon,
                ConfirmButton(두 번 눌러 확인), InView(조건이 맞으면 화면에 보이게 스크롤), Task,
-               ToolFrame(Kibana와 터미널 iframe. 가려진 동안에는 키보드 포커스를 가져가지 못함)
+               ToolFrame(Kibana와 터미널 iframe. 가려진 동안에는 키보드 포커스를 가져가지 못함. `frameFailed`는 브라우저나 nginx의 오류 페이지가 떴는지 봄)
                looks.ts     단계 색. classes.ts  cx(클래스 이름 잇기). index.ts에서 모두 내보냄
   src/panes/   2026-11-19 설계 문서 §13의 패널. 각자 api/의 훅으로 데이터를 받고 ui/로 그림. 어느 페이지에 있는지 모름
                Kibana  Terminal(Kali, WAF, IDS가 패널 하나씩)  Site  Map(+map-symbols/)
@@ -680,7 +685,7 @@ sequenceDiagram
 | `defence` | `/api/rounds/<r>/defence/{state,alerts,traffic,ids/rules/versions,ids/rules/versions/<n>,ids/terminal,waf/versions,waf/versions/<n>,waf/terminal,kibana}/` | 방어 API. 룰을 읽고 검사하고 테스트하고 쓰는 경로는 없음(룰은 터미널에서 바꿈). `alerts`, `traffic`은 `telemetry/views.py`, 나머지는 `training/defence`. `alerts`는 `after`면 오래된 것부터 커서 뒤를, `before`(0이면 맨 앞)면 최신부터 그 id 앞을 돌려주고, 둘 다 필터에 맞는 전체 수 `total`과 남은 것이 있는지 `more`를 붙임 |
 | `catalog`, `staff` | `/api/wargames/`, `/api/problems/`, `/api/staff/problems/…`, `/api/staff/wargames/` | 워게임 목록(`pvp`를 여는 곳. 학습자에게는 공개한 문제가 있는 워게임만), 문제 읽기와 작성. 학습자 문제 목록에 허용 대전 방식, Agent 난이도, 제한 시간, `sets_rule_engine` |
 | `match` | `/api/bot-steps/` | Agent 난이도 표(range 화면) |
-| `records` | `/api/records/`, `/api/records/<id>/` | 자기 라운드 기록(점수). 관리자는 모두, `player`로 플레이어 이름의 일부를 찾음 |
+| `records` | `/api/records/`, `/api/records/<id>/` | 자기 라운드 기록(점수). 관리자는 모두, `player`로 플레이어 이름의 일부를 찾음. `round`는 라운드 번호 하나의 기록 |
 | `bots` | `/api/bot-runs/claim/`, `/api/bot-runs/<id>/{notes,finish}/` | 실행기 전용(실행기 키). 플레이어 토큰으로는 못 부름 |
 
 권한:
