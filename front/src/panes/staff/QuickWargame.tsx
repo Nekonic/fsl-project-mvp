@@ -31,7 +31,7 @@ export function QuickWargame({ fields, onFields, stored, checkHref, checking, re
   const [refused, setRefused] = useState<ApiError | undefined>(undefined);
   const made = useRef(stored?.id);
   const run = checking?.check ?? (stored?.version?.check_result as CheckRun | null | undefined) ?? null;
-  const elapsed = useCheckElapsed(run);
+  const elapsed = useCheckElapsed(run, busy);
   const running = run?.state === "running";
   const underWay = running || run?.state === "passed";
   const locked = busy || underWay;
@@ -80,7 +80,7 @@ export function QuickWargame({ fields, onFields, stored, checkHref, checking, re
         </Fields>
         <Row>
           <Button type="submit" tone="primary" busy={busy} disabled={locked}>{t("staff.quick.make")}</Button>
-          {running && <Badge tone="warn">{t("staff.wargame.check_running", { elapsed })}</Badge>}
+          {elapsed !== null && <Badge tone="warn">{t("staff.wargame.check_running", { elapsed })}</Badge>}
           {byHand}
           {!underWay && children}
         </Row>

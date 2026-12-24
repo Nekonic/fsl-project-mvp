@@ -126,6 +126,24 @@ describe("a new wargame", () => {
     await vi.waitFor(() => expect(root.querySelector(".pick-row[aria-current] .pick-sub")?.textContent).toBe("버전 1 점검 중"));
   });
 
+  it("says it is being checked from the press on, while the cloud is still asked for the range", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { sent } = world();
+    const starts = sent.answers[CHECK]!;
+    let answer = () => undefined as void;
+    sent.answers[CHECK] = (body, call) => new Promise((resolve) => { answer = () => resolve(starts(body, call)); });
+    const root = open(QUICK);
+    type(name(root), "Wiki");
+    await choose(root, "img-wiki");
+    press(root, t("staff.quick.make"));
+    await vi.waitFor(() => expect(shown(root)).toEqual(["만들기", "점검 중 00:00", "직접 설정"]));
+    await vi.waitFor(() => expect(sent.called).toContain(CHECK));
+    act(() => { vi.setSystemTime(Date.now() + 9_000); });
+    await vi.waitFor(() => expect(shown(root)[1]).toMatch(/^점검 중 00:(09|1\d)$/), { timeout: 3000 });
+    answer();
+    await vi.waitFor(() => expect(at()).toBe(W3));
+  });
+
   it("is asked about before its typed fields are left, and 직접 설정 takes them along with no question", async () => {
     world({ run: null, problems: [PROBLEM] });
     const asked = answering();
@@ -245,7 +263,7 @@ describe("a wargame that could not be made", () => {
     await vi.waitFor(() => expect(shown(root)).toContain(t("staff.quick.failed.check_interrupted")));
     press(root, t("staff.quick.make"));
     await vi.waitFor(() => expect(shown(root)[1]).toMatch(MAKING));
-    expect(written()).toEqual([[CHECK]]);
+    await vi.waitFor(() => expect(written()).toEqual([[CHECK]]));
   });
 
   it("is asked about before a changed field is left, and 직접 설정 opens the tabs with what was typed", async () => {

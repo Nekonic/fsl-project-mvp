@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError } from "../../api/client";
 import { useServerNow } from "../../api/serverClock";
 import { untilAllocation, watchAllocation } from "../../api/watch";
-import { ELAPSED_TICK_MS } from "../../elapsed";
+import { ELAPSED_TICK_MS, useSecondsWhile } from "../../elapsed";
 import { minutesSeconds } from "../../format";
 import type { CheckLine, RequestEntry, TriedKind, TryAnswer, TryRange } from "./wargameDocument";
 import { triedEntry } from "./wargameDocument";
@@ -202,9 +202,12 @@ export function useWritingRange(wargameId: string | null) {
 
 export type CheckRun = Pick<WargameCheck, "state" | "started" | "lines">;
 
-export function useCheckElapsed(run: CheckRun | null): string {
-  const now = useServerNow(run?.state === "running", ELAPSED_TICK_MS);
-  return minutesSeconds(run?.started ? (now - Date.parse(run.started)) / 1000 : 0);
+export function useCheckElapsed(run: CheckRun | null, asking: boolean): string | null {
+  const running = run?.state === "running";
+  const askedFor = useSecondsWhile(asking);
+  const now = useServerNow(running, ELAPSED_TICK_MS);
+  if (!running) return asking ? minutesSeconds(askedFor) : null;
+  return minutesSeconds(run.started ? (now - Date.parse(run.started)) / 1000 : 0);
 }
 
 export function useWargameCheck(wargameId: string | null, onFinished: (state: string | null) => void) {
