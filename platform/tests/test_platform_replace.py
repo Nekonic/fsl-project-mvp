@@ -158,7 +158,7 @@ class World:
     def __init__(self, folder: Path, patch):
         self.folder, self.backups = folder, folder / "backups"
         self.now, self.events, self.commands = 0.0, [], []
-        self.stacks, self.vms, self.servers, self.builders, self.booting = {}, {}, {}, [], {}
+        self.stacks, self.vms, self.servers, self.booting = {}, {}, {}, {}
         self.floating, self.management, self.keypair, self.made = None, "", "", ""
         self.troubles, self.held = set(), None
         self.write("home/.ssh/fsl_claude", "the operator's key")
@@ -351,8 +351,6 @@ class World:
                 return self.management
             case ["port", "show", port, *_]:
                 return port
-            case ["server", "list", "--name", "^cr-build-", *_]:
-                return json.dumps(self.builders)
             case ["server", "list", "--name", "^cr-warm-", *_]:
                 return json.dumps([{"ID": server, "Status": status} for server, status in self.booting.items()])
             case ["server", "create", "--image", image, "--flavor", _, "--nic", "none", *_, name]:
@@ -361,7 +359,6 @@ class World:
                 self.booting[name] = stuck if image == "cr-waf-bake1" else "ACTIVE"
                 return name
             case ["server", "delete", "--wait", *servers]:
-                self.builders = [one for one in self.builders if one["ID"] not in servers]
                 self.booting = {name: status for name, status in self.booting.items() if name not in servers}
                 return ""
             case ["server", "show", server, "-f", "value", "-c", column]:
@@ -729,17 +726,12 @@ def test_no_secret_a_deploy_carries_is_printed_or_put_in_a_command_line(world, c
 SLOTS = ("cr-slot-1", "cr-slot-2")
 
 
-def test_a_down_backs_the_store_up_and_then_removes_every_stack_and_builder_of_this_project_alone(world):
+def test_a_down_backs_the_store_up_and_then_removes_every_stack_of_this_project(world):
     world.stand()
-    world.builders = [
-        {"ID": "ours", "Properties": {"cr_image": "cr-waf-bake2"}, "Networks": {"network-of-cr-platform": ["10.20.0.9"]}},
-        {"ID": "named-alike", "Properties": {}, "Networks": {"network-of-cr-platform": ["10.20.0.8"]}},
-        {"ID": "of-another-platform", "Properties": {"cr_image": "cr-waf-bake2"}, "Networks": {"other": ["10.40.0.9"]}}]
-
     world.cloud("down")
 
     assert world.events == ["cr-platform backed up while it writes", "cr-platform answers", "cr-platform deleted"]
-    assert world.stacks == {} and [one["ID"] for one in world.builders] == ["named-alike", "of-another-platform"]
+    assert world.stacks == {}
 
 
 @pytest.mark.parametrize("standing", [{"status": "DELETE_FAILED"}, {"stored": False, "running": False}],

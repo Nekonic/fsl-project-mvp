@@ -78,7 +78,6 @@ KEYS_EXEC = (f"sudo docker compose -f {CHECKOUT}/compose.yaml run --rm --no-deps
 CERTIFICATES_EXEC = "sudo bash -s"
 REGISTRY = "ghcr.io"
 OWNER = "nekonic"
-BUILDER = "cr-build-"
 BUILDS = "cr_image"
 WARMER = "cr-warm-"
 WARM_WAIT = 1800
@@ -237,23 +236,6 @@ def stack_network(stack: str, run=run) -> str | None:
     return found if done.returncode == 0 and found else None
 
 
-def builders(stack: str, run=run) -> list[str]:
-    network = stack_network(stack, run)
-    if network is None:
-        return []
-    name = run(["openstack", "network", "show", network, "-f", "value", "-c", "name"]).stdout.decode().strip()
-    done = run(["openstack", "server", "list", "--name", f"^{BUILDER}", "--long", "-f", "json"])
-    return [row["ID"] for row in json.loads(done.stdout or b"[]")
-            if BUILDS in str(row.get("Properties") or "") and name in (row.get("Networks") or {})]
-
-
-def remove_builders(stack: str, run=run) -> list[str]:
-    found = builders(stack, run)
-    if found:
-        run(["openstack", "server", "delete", "--wait", *found])
-    return found
-
-
 def stack_resource(stack: str, name: str, run=run) -> str | None:
     done = run(["openstack", "stack", "resource", "show", stack, name,
                 "-f", "value", "-c", "physical_resource_id"], check=False)
@@ -292,12 +274,12 @@ def holders(stack: str, run=run) -> list[str]:
     network = stack_network(stack, run)
     if network is None:
         return []
-    own = {stack_server(stack, run), *builders(stack, run)}
+    own = stack_server(stack, run)
     ports = json.loads(run(["openstack", "port", "list", "--network", network, "--long", "-f", "json"]).stdout
                        or b"[]")
     devices = [run(["openstack", "port", "show", port["ID"], "-f", "value", "-c", "device_id"]).stdout.decode().strip()
                for port in ports if str(port.get("Device Owner") or "").startswith("compute:")]
-    return [device for device in devices if device not in own]
+    return [device for device in devices if device != own]
 
 
 def refuse_if_held(stack: str, run=run) -> None:
@@ -315,7 +297,6 @@ def refuse_if_held(stack: str, run=run) -> None:
 
 def delete_stack(stack: str, run=run) -> None:
     refuse_if_held(stack, run)
-    remove_builders(stack, run)
     run(["openstack", "stack", "delete", "--yes", "--wait", stack])
 
 

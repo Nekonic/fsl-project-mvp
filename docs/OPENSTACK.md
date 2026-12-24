@@ -499,7 +499,7 @@ the compute node's instance storage must have, at a disk allocation ratio of
   `dba.small` is enough for the target's Docker and MySQL under load, are
   **[unverified]**.
 - The fabric holds 1 network (`cr-mgmt`) with 1 subnet, and the groups
-  `cr-reach`, `cr-mgmt`, `cr-egress` and `cr-senders`. The platform's stack
+  `cr-reach`, `cr-mgmt` and `cr-senders`. The platform's stack
   also needs 1 network, 1 router and 1 floating IP.
 - The quota is 10 security groups and 100 security group rules (`openstack
   quota show`, 2026-11-18). `default`, `cr-platform` and the fabric's four
@@ -597,7 +597,6 @@ containers measured with `docker stats` the same day:
 | `cr-reach` | fabric | on the platform's `cr-mgmt` port; nothing in except udp 123 (NTP) from members of `cr-mgmt`, and tcp 5140 (the collector) and tcp 5141 (the boxes' notices) from members of `cr-senders` |
 | `cr-mgmt` | fabric | on every range VM's control port; all IPv4 in, only from members of `cr-reach` (the platform's `cr-mgmt` port); out only to members of `cr-reach` and to udp 67 (DHCP) |
 | `cr-senders` | fabric | also on each stack's infra control port, the only sender the collector and the notice port take; no rule in; out only to members of `cr-reach` and to udp 67 |
-| `cr-egress` | fabric | no rule in; the fabric creates it and no port uses it |
 | `cr-lan-<digest>` | the platform, before it creates a range stack | one per distinct LAN rule set, shared by every stack; `<digest>` is the first 12 hex of the rules' SHA-256. Three for w1 and w2 alike: all IPv4 in (`internet`, `dmz`), all in from 10.30.128.0/24 (`web`), tcp 514 from 172.29.0.0/24 (`mgmt`) (§6) |
 
 Neutron gives a new group an allow-all egress rule for IPv4 and IPv6. For
@@ -1308,18 +1307,14 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
    refills and deletes every slot stack, waits until `GET pool/` lists no
    slot with a server (up to 30 min), because each range VM's control port
    holds `cr-mgmt`, and runs `DELETE fabric/`.
-7. It deletes every server whose name starts with `cr-build-`, which carries the
-   `cr_image` property and which has a port on this stack's own network (the
-   stack's `network` resource): a builder the VM range of before may have left.
-   Such a port would make the stack delete fail. Any other server with a port
-   there, a `bake-<image>` builder of `bin/bake` included, makes `down` refuse
-   at its start, before step 1, with nothing deleted.
-8. It deletes the stack.
+7. It deletes the stack. A server of anyone else with a port on this stack's own
+   network (the stack's `network` resource), a `bake-<image>` builder of
+   `bin/bake` included, would make that fail, so `down` refuses at its start,
+   before step 1, with nothing deleted.
 
 A `*_FAILED` stack has no platform to ask, and neither has step 2. For them,
 `down` deletes the Heat stacks tagged `cr-range` with the openstack CLI
-(`openstack stack delete --wait`), then those servers and the stack; the
-fabric stays.
+(`openstack stack delete --wait`), then the stack; the fabric stays.
 
 We ran `down` on 2026-10-11, on the VM range of before. It took 26 s. It left
 no stack, builder, range network, port, router or range security group. It
@@ -1336,8 +1331,8 @@ with no allocation open. It exited 0 in 2 min 39 s: the backup
 `pg_restore --list`, 33 users, 3 rounds) 51 s after the start, `--keep 1` removed the older
 dump, `DELETE pool/` and the slot stacks in 54 s, the platform stack in 24 s.
 It left no stack and no server but `cr-dev`; no `cr-slot-*` or `cr-mgmt`
-network, no `cr-platform` router, no `cr-reach`, `cr-mgmt`, `cr-senders`,
-`cr-egress` or range LAN group and no `cr-platform` keypair (the fabric is
+network, no `cr-platform` router, no `cr-reach`, `cr-mgmt`, `cr-senders`
+or range LAN group and no `cr-platform` keypair (the fabric is
 gone with them). It kept `cr-dev` with its network, router, group, volume and
 floating IP 192.168.2.241, the `cr-bake` group, the `fsl-claude` and `dba-key`
 keypairs, every Glance image, and the reserved floating IP 192.168.2.247,
@@ -2062,7 +2057,7 @@ write sends `-H "X-CSRFToken: $T"`):
 ```bash
 P=http://$ADDRESS:8000/api/staff/range
 curl -s -b jar -H "X-CSRFToken: $T" -X POST $P/fabric/      # cr-mgmt (DHCP on, no gateway), keypair cr-platform,
-                                  # groups cr-reach/cr-mgmt/cr-egress/cr-senders, platform port cr-platform.mgmt
+                                  # groups cr-reach/cr-mgmt/cr-senders, platform port cr-platform.mgmt
 curl -s -b jar -H "X-CSRFToken: $T" -X DELETE $P/leftovers/ # stacks beyond max_ranges and left builders (§5.5)
 curl -s -b jar -H "X-CSRFToken: $T" -X POST $P/pool/        # a wargame short of its ready count gets a free number built for it;
                                   # a free ready stack above its count is deleted; a stale or failed free stack

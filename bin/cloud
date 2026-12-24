@@ -336,7 +336,7 @@ def slot_stacks(run) -> list[str]:
 
 
 def take_down_broken(stack: str, why: str, run) -> None:
-    print(f"stack {stack} {why}; removing the slot stacks, its builders and the stack")
+    print(f"stack {stack} {why}; removing the slot stacks and the stack")
     found = slot_stacks(run)
     if found:
         run(["openstack", "stack", "delete", "--yes", "--wait", *found])

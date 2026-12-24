@@ -22380,6 +22380,8 @@ platform VM. It dates from 2026-10-15, when `dev` was 136 commits ahead of GitHu
 - Gone with it: `CR_SIDELOADED`, `sources` in `images.yml`, which only its comparison read, and
   `bin/platform-rebuild`'s own command line, a `--replace` that left the pool alone. The file is the library of
   `bin/cloud` and keeps its name.
+- `bin/cloud down` no longer looks for `cr-build-` servers, which the VM range before Heat made, and the fabric no longer
+  makes the group `cr-egress`, which no port uses. The cloud held no such server on 2026-12-24.
 - The ways back when a replace fails (`give_back`, `reattach`, `bring_back`) are as they were, and so are their tests.
 - Lost: a deploy while GitHub or GHCR is out. The platform that stands goes on serving then.
 - A `CR_SIDELOADED` line on a VM made earlier stays in `openstack.env`, and nothing reads it.
