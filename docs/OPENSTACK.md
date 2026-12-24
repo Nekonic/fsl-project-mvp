@@ -114,7 +114,7 @@ user's password, flavor access, the base image and `cloud.yaml` (§4).
 | Kolla-Ansible cloud with Heat, Glance, Nova, Neutron (ML2/OVN) | done (this cloud) | §2 |
 | Project `fsl-range`, member user, clouds.yaml entry, quota check, flavor choice | `bin/cloud init` as admin (2026-11-15); flavors and quotas are never created or raised by it | §3 |
 | Base image, stock Ubuntu 24.04, upload with checksum check | `bin/cloud init` when missing; done (this cloud, 2026-10-20) | §3.6 |
-| The three role images | `bin/bake deploy/roles/<role>`, which names each in `cloud.yaml`; done (this cloud: `cr-kali-bake19`, `cr-waf-bake23`, `cr-infra-bake18`) | §3.6 |
+| The three role images | `bin/bake deploy/roles/<role>`, which names each in `cloud.yaml`; done (this cloud: names in `docs/state/now.md`) | §3.6 |
 | `cloud.yaml`: every cloud-specific value, validated | written by `bin/cloud init` (2026-11-15) | §4 |
 | Platform and wargame images on GHCR (`.github/workflows/images.yml`) | done (public, pulled 2026-10-11) | §5 |
 | Heat stack pulls images instead of `--build` | done (2026-10-11) | §5 |
@@ -686,7 +686,7 @@ Glance holds these kinds of image:
 |---|---|---|
 | `compute.base_image` (e.g. `ubuntu-24.04`) | the stock `noble-server-cloudimg-amd64.img`, checksum verified, uploaded as is (below) | `bin/cloud init`, once |
 | the Kali base | Kali's Generic Cloud image (`kali-linux-<ver>-cloud-genericcloud-amd64.tar.xz`), converted and uploaded once **[unverified]** | by hand, once |
-| the role images, `<role>-<date>-<time>` (**(this cloud)** `cr-kali-bake19`, `cr-waf-bake23` and `cr-infra-bake18`, named by hand before 2026-12-24) | made from `deploy/roles/<role>/` by `bin/bake` (below), which names each in `compute.images` | `bin/bake deploy/roles/<role>`, once per bake |
+| the role images, `<role>-<date>-<time>` (**(this cloud)** names in `docs/state/now.md`; `cr-<role>-bake<n>` were named by hand before 2026-12-24) | made from `deploy/roles/<role>/` by `bin/bake` (below), which names each in `compute.images` | `bin/bake deploy/roles/<role>`, once per bake |
 | each wargame's target image, `<folder>-<date>-<time>` (**(this cloud)** `w1-board-v9`, `w2-club-v3`, named by hand) | made from its folder by `bin/bake` (`docs/WARGAME-GUIDE.md`); or any image uploaded to the project by hand; picked as the wargame's image on the staff screen, which makes a new version | `bin/bake <folder>`, once per bake |
 
 The platform VM installs or writes every package, tool, key and setting at
@@ -829,8 +829,8 @@ stack's network (§5.3).
 snapshots were lost so on 2026-11-23 and 2026-11-24 while Glance's store had
 7.9 GB free for a 14 GB image; check the store's free space before a kali bake.
 
-**(this cloud)** The last bakes: kali `install.sh` 2063 s and a snapshot of
-558 s; the WAF 1523 s and 117 s; infra 310 s and 103 s;
+**(this cloud)** The last bakes: kali `install.sh` 2075 s and a snapshot of
+475 s; the WAF 1489 s and 158 s; infra 312 s and 98 s (2026-12-25);
 w2 312 s and 78 s, 2.2 GB, 8 min 34 s from the command to the id (2026-12-24).
 
 ### 3.7 The `analyst` account
