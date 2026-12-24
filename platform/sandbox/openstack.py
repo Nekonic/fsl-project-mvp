@@ -68,15 +68,13 @@ DELETE_STACK = "DELETE {heat}/stacks/{name}/{stack}"
 
 DELETES = {
     "subnet": DELETE_SUBNET, "network": DELETE_NETWORK, "keypair": DELETE_KEYPAIR,
-    "group": DELETE_GROUP, "port": DELETE_PORT, "server": DELETE_SERVER, "image": DELETE_IMAGE,
+    "group": DELETE_GROUP, "port": DELETE_PORT,
 }
 
 FIXED = "OS-EXT-IPS:type"
 LAUNCHED = "OS-SRV-USG:launched_at"
 PAGE_LIMIT = 50
 BUILDS = "cr_image"
-OLD_HOST = "cr_host"
-OLD_BUNDLE = "cr_bundle"
 SLOT_KEY = "cr_slot"
 NODE_KEY = "cr_node"
 IMAGE = "cr-{role}-bake1"
@@ -1472,55 +1470,18 @@ class OpenStack:
     def baseline_rules(self, role: str) -> str:
         return self._definition(self.wargame).target.ids_rules
 
-    def plan_leftovers(self) -> list[tuple[str, str, str]]:
-        found = [("stack", str(stack["id"]), f"{stack.get('stack_name')}: a slot beyond the {self.build.slots} the "
-                                              f"cloud settings ask for")
-                 for number, stack in sorted(self._stacks().items())
-                 if self.build.slots and not 1 <= number <= self.build.slots]
-        servers = self._all(SERVERS, "servers")
-        found += [("server", server["id"], f"{server['name']}: the range host or a VM of the range before it")
-                  for server in servers if _metadata(server, OLD_HOST)]
-        found += [("server", server["id"], f"{server['name']}: an image builder")
-                  for server in servers if BUILDS in (server.get("metadata") or {})]
-        standing_networks, subnets, _, groups = self._fabric_standing()
-        retired = {network["id"] for network in standing_networks if fabric.retired(network)}
-        carried = {network["id"] for network in standing_networks if fabric.segment_of(network) and not fabric.retired(network)}
-        platform_port = f"{fabric.KEYPAIR}.{fabric.MANAGEMENT}"
-        found += [("port", port["id"], f"{port.get('name') or port['id']}: a port the range host left")
-                  for port in self._all(PROJECT_PORTS, "ports")
-                  if port.get("network_id") in retired
-                  or (port.get("network_id") in carried and _detached(port) and port.get("name") != platform_port)]
-        found += [("subnet", subnet["id"], f"{subnet.get('name') or subnet['id']}: on a retired network")
-                  for subnet in subnets if subnet["network_id"] in retired]
-        found += [("network", network["id"], f"{network['name']}: carried a segment no slot carries")
-                  for network in standing_networks if network["id"] in retired]
-        found += [("group", group["id"], f"{group['name']}: a security group of an earlier range")
-                  for group in groups if group["name"] in fabric.RETIRED_GROUPS]
-        found += [("image", image["id"], f"{image.get('name')}: a role image of the VM range")
-                  for image in self._own_images() if OLD_BUNDLE in image]
-        return found
-
     def clean_leftovers(self) -> list[tuple[str, str]]:
-        found = self.plan_leftovers()
-        stacks = [(ident, why.split(":", 1)[0]) for kind, ident, why in found if kind == "stack"]
-        for ident, name in stacks:
-            self.get(self._call(DELETE_STACK, name=name, stack=ident))
-        servers = {ident for kind, ident, _ in found if kind == "server"}
-        for ident in sorted(servers):
+        beyond = [stack for number, stack in sorted(self._stacks().items())
+                  if self.build.slots and not 1 <= number <= self.build.slots]
+        for stack in beyond:
+            self.get(self._call(DELETE_STACK, name=stack["stack_name"], stack=stack["id"]))
+        builders = {server["id"] for server in self._all(SERVERS, "servers") if BUILDS in (server.get("metadata") or {})}
+        for ident in sorted(builders):
             self.get(self._call(DELETE_SERVER, server=ident))
-        if servers:
-            self._until_gone(servers)
-        found = self.plan_leftovers()
-        order = ("port", "subnet", "network", "group", "image")
-        removed = [(kind, ident) for kind in order for each, ident, _ in found if each == kind]
-        for kind, ident in removed:
-            try:
-                self.get(self._call(DELETES[kind], **{kind: ident}))
-            except EndpointGone:
-                continue
+        if builders:
+            self._until_gone(builders)
         self._shape = None
-        return ([("stack", ident) for ident, _ in stacks] + [("server", ident) for ident in sorted(servers)]
-                + removed)
+        return [("stack", str(stack["id"])) for stack in beyond] + [("server", ident) for ident in sorted(builders)]
 
     def _until_gone(self, servers: set[str]) -> None:
         deadline = time.monotonic() + GONE_WAIT

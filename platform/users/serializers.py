@@ -109,7 +109,3 @@ class VpnIssued(VpnProfile):
 
     def get_profile(self, _held) -> str:
         return self.context["text"]
-
-
-class VpnProfileRow(VpnProfile):
-    username = serializers.CharField(source="user.username")

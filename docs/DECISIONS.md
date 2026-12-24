@@ -22258,3 +22258,12 @@ joining.
   markers are there for a person who asks.
 - Gone with it: `domain/shell.py`, the request and alert matching of `domain/scoring/metrics.py`, `crs.limit_zones_in`,
   `problems.case_titles`, and `SentRequest`'s `key` and `marker`.
+
+### Small removals
+
+| What went | Reason |
+|---|---|
+| `vpn_profiles_list` (`GET /api/vpn/profiles/`) and `vpn_profile_revoke_for` (`DELETE /api/staff/users/<username>/vpn/`) | No screen, bot or script called them. An account still revokes its own profile, and deleting an account deletes its profile |
+| The clean-up of the ranges before Heat: servers with `cr_host`, detached ports, subnets and networks of segments the fabric does not carry, the groups `cr-range` and `cr-build`, `cr_bundle` images; `fabric.retired`, `RETIRED_GROUPS` and `Plan.leftovers`, which nothing read | The cloud, read on 2026-12-24 with no change to it, holds none of them: 12 servers, 12 networks, 11 groups, 35 images and every port |
+
+Kept: `DELETE leftovers/` still deletes the stacks beyond `max_ranges` and the builders an interrupted bake left.

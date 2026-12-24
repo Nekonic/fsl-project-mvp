@@ -678,7 +678,6 @@ sequenceDiagram
 | `accounts` | `/api/auth/csrf/`, `login/`, `signup/`, `logout/`, `password/`, `/api/me/`, `/api/accounts/` | 로그인, 가입, 비밀번호 변경, 라운드 자리에 고를 승인된 아이디 목록 |
 | `staff` | `/api/staff/users/` (GET, POST), `/api/staff/users/<username>/` (DELETE), `/api/staff/users/<username>/{approve,disable,password}/`, `/api/staff/blocks/` | 계정 추가, 승인, 삭제, 사용 중지, 임시 비밀번호 발급, 차단 |
 | `accounts` | `/api/vpn/profile/` (POST 발급, GET 조회, DELETE 폐기) | 자기 계정의 VPN 프로필. 개인 키는 발급 응답에 한 번만 |
-| `staff` | `/api/vpn/profiles/`, `/api/staff/users/<username>/vpn/` (DELETE) | 모든 계정의 프로필, 다른 계정 프로필 폐기 |
 | `staff` | `/api/staff/range/{,fabric/,leftovers/,pool/}`, `/api/staff/wargames/<id>/check/` | pool 운영(`training/round`), 워게임 점검(`training/content`) |
 | `match` | `/api/allocations/`(내가 잡고 있는 열린 할당 목록, 열기), `/api/allocations/<a>/`(읽기), `/api/allocations/<a>/{heartbeat,close,rounds}/`, `/api/rounds/`, `/api/rounds/<r>/{players/<side>/join,start,discard,end,score,topology,site/requests,terminal-auth/{attack,defence,ids},attack/forfeit,defence/forfeit}/` | 할당, 라운드(`discard`는 시작 전 라운드 지우기), 점수, 구성도, 사이트 패널, 터미널 인증(`training/round`). 학습자는 라운드가 있든 없든 열린 할당을 하나만 잡음: 같은 워게임을 다시 열면 `200`과 그 할당, 다른 워게임은 `409 range_held`. 관리자는 제한 없음 |
 | `match` | `/api/allocations/<a>/stream/` | 할당의 SSE 스트림(`allocation_event_stream`, `training/round/watch.py`). 운영자(연 사람이나 관리자)만. 열 때와 그 할당이나 slot이 바뀔 때마다 `state`(`ready`, `closed`, `settled`)를 보내고, 30초마다 keep-alive 주석. 닫히고 점검도 끝나면 `settled`를 보내고 끝냄 |

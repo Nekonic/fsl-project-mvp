@@ -206,20 +206,3 @@ class VpnProfile(APIView):
     def delete(self, request):
         vpn.revoke(request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
-
-
-class VpnProfiles(APIView):
-    permission_classes = [users.IsStaff]
-
-    @extend_schema(tags=STAFF, responses=serializers.VpnProfileRow(many=True), operation_id="vpn_profiles_list")
-    def get(self, request):
-        return Response(serializers.VpnProfileRow(vpn.profiles(), many=True, context=vpn_context(request)).data)
-
-
-class VpnProfileFor(APIView):
-    permission_classes = [users.IsStaff]
-
-    @extend_schema(tags=STAFF, responses={204: None}, operation_id="vpn_profile_revoke_for")
-    def delete(self, request, username: str):
-        vpn.revoke_for(username)
-        return Response(status=status.HTTP_204_NO_CONTENT)

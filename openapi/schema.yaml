@@ -2391,28 +2391,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errors'
-  /api/staff/users/{username}/vpn/:
-    delete:
-      operationId: vpn_profile_revoke_for
-      parameters:
-      - in: path
-        name: username
-        schema:
-          type: string
-        required: true
-      tags:
-      - staff
-      security:
-      - cr_session: []
-      responses:
-        '204':
-          description: No response body
-        default:
-          description: refused
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Errors'
   /api/staff/wargames/:
     get:
       operationId: staff_wargames
@@ -2845,28 +2823,6 @@ paths:
       responses:
         '204':
           description: No response body
-        default:
-          description: refused
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Errors'
-  /api/vpn/profiles/:
-    get:
-      operationId: vpn_profiles_list
-      tags:
-      - staff
-      security:
-      - cr_session: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/VpnProfileRow'
-          description: ''
         default:
           description: refused
           content:
@@ -6283,44 +6239,6 @@ components:
       - public_key
       - server_public_key
       - targets
-    VpnProfileRow:
-      type: object
-      properties:
-        public_key:
-          type: string
-        server_public_key:
-          type: string
-        address:
-          type: string
-          format: ipv4
-        port:
-          type: integer
-        endpoint:
-          type: string
-          readOnly: true
-        targets:
-          type: array
-          items:
-            $ref: '#/components/schemas/VpnTarget'
-          readOnly: true
-        created:
-          type: string
-          format: date-time
-        attached_round:
-          type: integer
-          nullable: true
-        username:
-          type: string
-      required:
-      - address
-      - attached_round
-      - created
-      - endpoint
-      - port
-      - public_key
-      - server_public_key
-      - targets
-      - username
     VpnTarget:
       type: object
       properties:

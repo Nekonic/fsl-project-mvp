@@ -7,7 +7,6 @@ from sandbox.notices import PORT as NOTICE_PORT
 from sandbox.runner import RangeUnavailable
 
 TAG = "cr.segment.id"
-SLOT_TAG = "cr.slot"
 KEYPAIR = "cr-platform"
 MANAGEMENT = "mgmt"
 CARRIED = (MANAGEMENT,)
@@ -16,7 +15,6 @@ MANAGEMENT_GROUP = "cr-mgmt"
 EGRESS_GROUP = "cr-egress"
 SENDERS_GROUP = "cr-senders"
 GROUPS = (REACH_GROUP, MANAGEMENT_GROUP, EGRESS_GROUP, SENDERS_GROUP)
-RETIRED_GROUPS = ("cr-range", "cr-build")
 LAN_GROUP_PREFIX = "cr-lan-"
 CONFINED_GROUPS = (MANAGEMENT_GROUP, SENDERS_GROUP)
 COLLECTOR_PORT = 5140
@@ -48,7 +46,6 @@ class Plan:
     confine: tuple[str, ...] = ()
     present: tuple[str, ...] = ()
     drifted: tuple[str, ...] = ()
-    leftovers: tuple[str, ...] = ()
 
     @property
     def made(self) -> tuple[str, ...]:
@@ -67,14 +64,6 @@ def network_name(segment: str) -> str:
 
 def network_tags(segment: str) -> list[str]:
     return [f"{TAG}={segment}"]
-
-
-def slot_of(network: dict) -> int:
-    for tag in network.get("tags") or []:
-        if tag.startswith(f"{SLOT_TAG}="):
-            value = tag.split("=", 1)[1]
-            return int(value) if value.isdigit() else 0
-    return 1
 
 
 def segment_of(network: dict) -> str | None:
@@ -100,15 +89,9 @@ def wanted(declaration: Declaration, inside: dict[str, str]) -> tuple[Subnet, ..
                  for segment in carried(declaration))
 
 
-def retired(network: dict) -> bool:
-    segment = segment_of(network)
-    return segment is not None and (segment not in CARRIED or slot_of(network) != 1)
-
-
 def bound(declaration: Declaration, networks: list) -> dict[str, dict]:
     segments = carried(declaration)
-    return {segment_of(network): network for network in networks
-            if segment_of(network) in segments and slot_of(network) == 1}
+    return {segment_of(network): network for network in networks if segment_of(network) in segments}
 
 
 def _differs(found: dict, subnet: Subnet) -> list[str]:
@@ -135,16 +118,12 @@ def plan(declaration: Declaration, networks: list, subnets: list, keypairs: list
          inside: dict[str, str] | None = None) -> Plan:
     want = wanted(declaration, inside or {})
     segments = carried(declaration)
-    drifted, leftovers, held = [], [], {}
+    drifted, held = [], {}
     for network in networks:
         segment = segment_of(network)
-        if segment is None:
-            if network["name"] in {network_name(s) for s in segments}:
-                leftovers.append(f"network {network['name']} carries no {TAG}")
-        elif retired(network):
-            leftovers.append(f"network {network['name']} carries {TAG}={segment}, which the "
-                             f"slot stacks replaced")
-        elif segment in held:
+        if segment not in segments:
+            continue
+        if segment in held:
             drifted.append(f"networks {held[segment]['name']} and {network['name']} both "
                            f"carry {TAG}={segment}")
         else:
@@ -163,12 +142,6 @@ def plan(declaration: Declaration, networks: list, subnets: list, keypairs: list
             drifted.append(f"subnet {subnet.name} {subnet.cidr}: {', '.join(differences)}")
         else:
             present.append(subnet.name)
-    declared_cidrs = {(held[s.segment]["id"], s.cidr) for s in want if s.segment in held}
-    for network in held.values():
-        for found in subnets:
-            if found["network_id"] == network["id"] and (network["id"], found["cidr"]) not in declared_cidrs:
-                leftovers.append(f"subnet {found.get('name') or found['id']} {found['cidr']} on "
-                                 f"{network['name']} is declared by nothing")
     key = next((k for k in keypairs if k["name"] == KEYPAIR), None)
     if key and not _same_key(key["public_key"], public_key):
         drifted.append(f"keypair {KEYPAIR} holds another public key")
@@ -189,7 +162,6 @@ def plan(declaration: Declaration, networks: list, subnets: list, keypairs: list
                            or missing_egress(named[name][0], named[REACH_GROUP][0]["id"]))),
         present=tuple(present),
         drifted=tuple(dict.fromkeys(drifted)),
-        leftovers=tuple(leftovers),
     )
 
 
@@ -201,8 +173,7 @@ def teardown(declaration: Declaration, networks: list, subnets: list,
         + [("network", network_id) for network_id in owned]
         + [("keypair", k["name"]) for k in keypairs if k["name"] == KEYPAIR]
         + [("group", g["id"]) for g in groups if g["name"].startswith(LAN_GROUP_PREFIX)]
-        + [("group", g["id"]) for name in (*reversed(GROUPS), *RETIRED_GROUPS)
-           for g in groups if g["name"] == name]
+        + [("group", g["id"]) for name in reversed(GROUPS) for g in groups if g["name"] == name]
     )
 
 

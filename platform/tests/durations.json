@@ -13,7 +13,6 @@
  "tests/domain/test_objectives.py": 0.04,
  "tests/domain/test_problems.py": 0.08,
  "tests/domain/test_round_rules.py": 0.08,
- "tests/domain/test_shell.py": 0.05,
  "tests/domain/test_traffic.py": 0.01,
  "tests/domain/test_verdicts.py": 0.0,
  "tests/domain/test_wargames.py": 0.13,

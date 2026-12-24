@@ -5,7 +5,6 @@ from django.core.management import call_command
 
 from cr.config import configured
 from sandbox import vpn as tunnel
-from tests.shape import refused
 from training.round import auth
 from users.models import VpnProfile
 
@@ -60,15 +59,6 @@ def test_an_account_revokes_its_own_tunnel_and_with_none_reads_and_revokes_nothi
 
     assert [(answer.status_code, answer.content) for answer in answers] == [(204, b"")] * 3
     assert list(VpnProfile.objects.all()) == [other]
-
-
-def test_staff_list_the_tunnels_and_revoke_one_by_its_username(as_staff, learner, other):
-    VpnProfile.objects.create(user=learner, address="10.200.0.201", port=51901)
-
-    assert [row["username"] for row in as_staff.get("/api/vpn/profiles/").json()] == ["other", "learner"]
-    assert [as_staff.delete("/api/staff/users/learner/vpn/").status_code for _ in range(2)] == [204, 204]
-    assert list(VpnProfile.objects.all()) == [other]
-    refused(as_staff.delete("/api/staff/users/nobody/vpn/"), 404, "unknown_user")
 
 
 def test_the_relay_starts_from_the_tunnels_the_store_says_are_attached(other, learner, monkeypatch):

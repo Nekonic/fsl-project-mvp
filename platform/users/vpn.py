@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 
 from cr import errors
@@ -42,10 +41,6 @@ def attach_by(attacher: Callable[..., None]) -> Callable[..., None]:
 
 def profile_of(user) -> VpnProfile | None:
     return VpnProfile.objects.filter(user=user).first()
-
-
-def profiles() -> list[VpnProfile]:
-    return list(VpnProfile.objects.select_related("user"))
 
 
 def endpoint_host(request_host: str) -> str:
@@ -91,13 +86,6 @@ def revoke(user) -> None:
     take_off_kali(held)
     held.delete()
     write_map()
-
-
-def revoke_for(username: str) -> None:
-    account = get_user_model().objects.filter(username=username).first()
-    if account is None:
-        raise errors.NotFound(code="unknown_user")
-    revoke(account)
 
 
 def put_on_kali(held: VpnProfile, reached=None) -> None:

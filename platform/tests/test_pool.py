@@ -139,7 +139,7 @@ def test_a_range_openstack_failed_to_delete_is_deleted_again_and_the_one_beside_
 def test_a_cleanup_removes_what_no_slot_holds_and_never_a_range_standing_above_a_quota_that_shrank(cloud):
     others = len(cloud.servers)
     built(cloud, "w1", "w2")
-    cloud.servers.append({"id": "srv-range", "name": "cr-range", "status": "ACTIVE", "metadata": {"cr_host": "cr-range"},
+    cloud.servers.append({"id": "srv-left", "name": "bake-w9-v1", "status": "ACTIVE", "metadata": {"cr_image": "w9-v1"},
                           "addresses": {}})
     cloud.limits = {"maxTotalInstances": others + 8}
 
@@ -148,6 +148,7 @@ def test_a_cleanup_removes_what_no_slot_holds_and_never_a_range_standing_above_a
     assert [kind for kind, _ in shrunk.clean_leftovers()] == ["server"] and set(stacks(cloud)) == {"cr-slot-1", "cr-slot-2"}
 
     assert [kind for kind, _ in fakecloud.adapter(cloud, slots=1).clean_leftovers()] == ["stack"]
+    cloud.advance()
     assert set(stacks(cloud)) == {"cr-slot-1"}
 
 

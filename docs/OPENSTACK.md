@@ -102,8 +102,8 @@ user's password, flavor access, the base image and `cloud.yaml` (§4).
    boot from the role images in Glance (§3.6).
 2. The script gives the VM the password and the range ssh key over ssh.
 3. The script then drives the platform's staff range API in this order:
-   `POST fabric/`; `DELETE leftovers/`, which removes what the ranges before
-   this one left (§5.5); `POST pool/`, which owes a refill to each wargame
+   `POST fabric/`; `DELETE leftovers/`, which removes range stacks beyond
+   `max_ranges` and builders a bake left (§5.5); `POST pool/`, which owes a refill to each wargame
    short of its ready count (create the stack, wait for its nodes,
    seed its sensor with the baseline rules) and builds again or deletes a free
    stale or failed one. When a count is above 0 it then waits until
@@ -161,8 +161,8 @@ that knows them):
 - Heat: create, list (by tag) and delete the range stacks.
 - Nova: servers, keypairs and `os-interface`.
 - Neutron: networks with tags, subnets, ports and security groups.
-- Glance v2: list and delete the project's own images that the VM range of
-  before left (§5.5).
+- Glance v2: list the images, and delete a wargame's site images that no
+  version needs any more (§3.6).
 
 The operator also uses Heat for the platform VM. The project uses no Cinder,
 Octavia or Designate.
@@ -615,8 +615,7 @@ drive and do not need it (`docs/DECISIONS.md`, 2026-11-18). The second full
 169.254.169.254 before this rule; `test/test_range_isolation.py` checks since
 that no range VM reaches it.
 
-`bin/cloud up` deletes the groups `cr-range` and `cr-build` of the ranges
-before (§5.5). `DELETE fabric/` deletes the `cr-lan-` groups after the
+`DELETE fabric/` deletes the `cr-lan-` groups after the
 range stacks (§6.2).
 
 The console's site pane is `/site/<round>/<host>/` on port 8000, proxied to
@@ -1628,9 +1627,10 @@ in a container's environment.
 | `platform.bot_runs` | `5` | optional; how many bot runs play at once (§5.1.1) |
 | `backups.keep` | `1` | optional; how many store backups `backups/` keeps after a rebuild or `down`, counting the new one (`bin/backup --keep`). Without it, one |
 
-`network.estate`, `network.mtu`, `compute.slots` and `compute.flavors.range`,
-which the range host used, are read and ignored, so a `cloud.yaml` written for
-it still parses (§5.5).
+`network.estate`, `network.mtu`, `compute.slots`, `compute.flavors.range`,
+`compute.target_tag`, `compute.images.target` and `compute.pool`, which earlier
+versions used, are read and ignored, so a `cloud.yaml` written for them still
+parses.
 
 Where each value goes:
 
@@ -1906,9 +1906,9 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
    a store that holds one and importing none.
 5. It sends `POST fabric/`. It stops on drift (a resource that exists but
    differs from what the platform would create).
-6. It sends `DELETE leftovers/`, which removes what the ranges before this one
-   left in the project (§5.5), servers first, since a leftover server holds
-   quota the range VMs need, and prints what it removed.
+6. It sends `DELETE leftovers/`, which removes the stacks beyond `max_ranges`
+   and the builders a bake left (§5.5), since both hold quota the range VMs
+   need, and prints what it removed.
 7. It sends `POST pool/`, which owes a refill to each wargame short of its
    ready count (set at `/staff`) and a delete to each free ready stack above it (§6,
    `sandbox/slot_builds.py`), and answers each slot's refill state. The platform
@@ -2520,44 +2520,16 @@ backup such a `down` takes can be loaded), and `bin/platform-rebuild` no
 longer checks for one: a cloud still on `fsl-platform` must be taken down by
 step 2 before the rebuild, or the old VM and its volume are left behind.
 
-### 5.5 From the range host to the Heat range
+### 5.5 What `DELETE leftovers/` removes
 
-From 2026-11-13 to 2026-11-18 the range was one VM, the range host `cr-range`
-(`dba.range`, 6 vCPU, 16 GB), which ran range N as the Docker Compose project
-`sN`; before it, each session's range was four VMs booted from role images
-the platform built on builder VMs, with an OPNsense edge. A cloud that still runs either
-moves to the Heat range with one `bin/cloud up` on the new code:
+`bin/cloud up` sends it before `POST pool/`. It removes:
 
-1. Bake the three role images (§3.6) and each wargame's target image
-   (`docs/WARGAME-GUIDE.md`). `cloud.yaml` needs no edit: the keys the
-   range host used (`network.estate`, `network.mtu`, `compute.slots`,
-   `compute.flavors.range`) and the later `compute.target_tag` and
-   `compute.images.target` and the later `compute.pool` are read and ignored, and
-   `compute.flavors.<role>` and `compute.images.<role>` default to `dba.small`
-   and `cr-<role>-bake1` (§4).
-2. Run `uv run bin/cloud up --replace`. The platform VM is replaced with its
-   store and range key (§5.3). `POST fabric/` makes the group `cr-senders`.
-3. Before the range stacks, the same `up` sends `DELETE leftovers/`, because
-   the range host holds the quota the range VMs need. It removes:
-   - the range host and the VMs of the range before it, found by their
-     `cr_host` metadata, and any builder (the `cr_image` metadata), waiting
-     until Nova has deleted them
-   - the ports the range host left on `cr-mgmt` and the ports, subnets and
-     networks of the segments the fabric no longer carries (`cr-internet`,
-     `cr-estate` and their `-N` copies)
-   - the security groups `cr-range` and `cr-build`
-   - the project's images carrying the `cr_bundle` property: the role images of
-     the VM range (`cr-kali`, `cr-waf`, `cr-wargame-host`) and
-     `fsl-opnsense-<version>`
-   - range stacks numbered beyond the pool
-4. `POST pool/` then builds the stacks each wargame's ready count above 0
-   asks for and seeds their sensors; with every count at 0 it builds none.
+- range stacks numbered beyond a `compute.max_ranges` above 0
+- image builders (servers carrying the `cr_image` metadata) an interrupted bake left, waiting until Nova has deleted them
 
-The side split's staff API has no read-only listing of leftovers; the old
-tree's `GET /api/range/leftovers/` is gone. The base image, the Kali base and
-the baked role images carry no `cr_bundle`, so they stay.
-**(this cloud)** The switch ran on 2026-11-18: the range host `cr-range` is
-deleted and the pool's four stacks stand.
+Nothing here clears a cloud of the ranges before 2026-11-18 (the range host `cr-range`, its networks, its groups `cr-range`
+and `cr-build`, its `cr_bundle` images): this cloud held none of them on 2026-12-24. A cloud that still runs one is taken
+down with the `bin/cloud down` of the version that built it.
 
 ### 5.6 Sign-in and the stack's credentials
 
@@ -2813,7 +2785,7 @@ write sends `-H "X-CSRFToken: $T"`):
 P=http://$ADDRESS:8000/api/staff/range
 curl -s -b jar -H "X-CSRFToken: $T" -X POST $P/fabric/      # cr-mgmt (DHCP on, no gateway), keypair cr-platform,
                                   # groups cr-reach/cr-mgmt/cr-egress/cr-senders, platform port cr-platform.mgmt
-curl -s -b jar -H "X-CSRFToken: $T" -X DELETE $P/leftovers/ # what the ranges before this one left (§5.5)
+curl -s -b jar -H "X-CSRFToken: $T" -X DELETE $P/leftovers/ # stacks beyond max_ranges and left builders (§5.5)
 curl -s -b jar -H "X-CSRFToken: $T" -X POST $P/pool/        # a wargame short of its ready count gets a free number built for it;
                                   # a free ready stack above its count is deleted; a stale or failed free stack
                                   # is built again for a wargame short of its count, deleted otherwise
@@ -2825,8 +2797,7 @@ Notes:
 
 - The platform finds the fabric's network by the tag `cr.segment.id=mgmt`, not
   by name. The fabric needs the Neutron `standard-attr-tag` extension, which is
-  on by default. A network of any other segment, or of a `cr.slot` tag other
-  than 1, is listed as a leftover.
+  on by default. A network of any other segment is left alone.
 - The platform finds the range stacks by the Heat tag `cr-range` and tells them
   apart by `cr.slot=<n>`, the stack number N (see the glossary in
   `docs/ARCHITECTURE.md`); `cr.wargame=<w>` says which wargame a stack runs and
@@ -3174,8 +3145,7 @@ any more. Nova leaves the pre-created `cr-platform.mgmt` port standing when it
 deletes a platform VM; the next `POST fabric/` attaches that port to the new
 platform VM, so the platform keeps its `cr-mgmt` address, and deletes any
 further detached port of that name. `DELETE $P/fabric/` deletes the `cr-lan-`
-groups after the stacks (`fabric.LAN_GROUP_PREFIX`), and the groups `cr-range`
-and `cr-build` if they are still there.
+groups after the stacks (`fabric.LAN_GROUP_PREFIX`).
 
 ### 6.3 Keypair drift
 
