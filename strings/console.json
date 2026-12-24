@@ -533,7 +533,7 @@
   "staff.quick.failed.pages": "사이트에서 열리는 페이지를 찾지 못했습니다. 로그인하지 않아도 페이지가 보이는 이미지를 쓰세요.",
   "staff.quick.failed.site_baked": "사이트를 만들지 못했습니다. 만들기를 다시 누르세요.",
   "staff.quick.failed.check_interrupted": "만드는 도중에 중단되었습니다. 만들기를 다시 누르세요.",
-  "staff.quick.failed.other": "만든 사이트가 점검을 통과하지 못했습니다. 만들기를 다시 누르세요.",
+  "staff.quick.failed.other": "만든 사이트가 점검을 통과하지 못했습니다.",
   "staff.wargame.new_title": "새 워게임",
   "staff.wargame.tab.site": "사이트",
   "staff.wargame.tab.objectives": "목표",

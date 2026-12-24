@@ -47,6 +47,7 @@ async function opened(answers: Record<string, Answer> = {}, given: { stored?: St
     },
     "GET /api/staff/wargames/": () => json([STORED]),
     "GET /api/staff/images/": () => json([{ id: "img-2", name: "shop" }]),
+    "GET /api/staff/problems/": () => json([]),
     "GET range/": () => (world.range ? json(world.range) : refusal(404, "not_found", "range")),
     "DELETE range/": () => {
       world.range = CLOSED;
@@ -120,6 +121,18 @@ describe("a stored wargame", () => {
     await waitFor(() => expect(root.textContent).toContain(warning));
     press(root, t("staff.delete_confirm"));
     await waitFor(() => expect(bodiesOf(served, "DELETE ")).toHaveLength(1));
+  });
+});
+
+describe("the delete of a wargame", () => {
+  it("cannot be confirmed while its problems could not be read, and says so", async () => {
+    const { root, served } = await opened({ "GET /api/staff/problems/": () => refusal(503, "unavailable") });
+    press(root, t("staff.delete"));
+    await waitFor(() => expect(root.querySelector(".editor-strip-danger")?.textContent).toContain(t("error.unavailable")));
+    expect(button(root, t("staff.delete_confirm")).disabled).toBe(true);
+    served.answers["GET /api/staff/problems/"] = () => json([]);
+    press(root.querySelector(".editor-strip-danger")!, t("common.reload"));
+    await waitFor(() => expect(button(root, t("staff.delete_confirm")).disabled).toBe(false));
   });
 });
 

@@ -424,7 +424,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                        StartPosture(문제의 WAF와 IDS 설정: 워게임의 설정을 읽기 전용으로 보이거나 그 자리에서 고침)
                        MissionsEditor(문제의 미션 단계는 학습자 역할에 공격이 있을 때만, 워게임의 sandbox 단계)
                        WargameList(워게임과 그 문제 목록)  WargameEditor(이름, Docker 이미지, 설명 칸과 "직접 설정"으로 접어 둔 워게임 문서의 탭, 점검)
-                       QuickWargame(이름과 Docker 이미지 칸, 만들기, 걸린 시간. 새 워게임과 아직 통과한 적 없는 Docker 워게임)
+                       QuickWargame(이름과 Docker 이미지 칸, 만들기, 직접 설정, 걸린 시간, 통과하지 못한 점검 줄. 새 워게임과 아직 통과한 적 없는 Docker 워게임)
                        wargamePlace.ts(주소에서 워게임, 탭, 문제 읽기)  ReadyRanges(대기 range 개수)
                        WargameRequests(정상 요청, 공격 요청, 보내 보기 응답)  wargameRange.ts(작성용 range와 점검 읽기)
                        CheckPanel(점검의 실행 버튼과 결과: 묶음 5개 중 줄이 있는 묶음, 실패한 묶음만 펼침, 알림은 엔진 이름과 룰 번호)

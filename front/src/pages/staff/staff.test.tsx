@@ -96,6 +96,19 @@ describe("the accounts", () => {
     expect(sent(calls)).toEqual(["POST /api/staff/users/", "POST /api/staff/users/"]);
   });
 
+  it("keep a new one with its temporary password when the list cannot be read again", async () => {
+    let reads = 0;
+    await openAccounts({
+      "GET /api/staff/users/": () => (reads++ ? refusal(503, "unavailable") : json(ACCOUNTS)),
+      "POST /api/staff/users/": () => json({ username: "newcomer", temporary_password: "tmp-placeholder" }, 201),
+    });
+    const name = screen.getByLabelText<HTMLInputElement>(t("auth.username"));
+    fireEvent.input(name, { target: { value: "newcomer" } });
+    fireEvent.submit(name.closest("form")!);
+    await screen.findByText(t("error.unavailable"));
+    expect(row("newcomer").getByText("tmp-placeholder")).toBeTruthy();
+  });
+
   it("keep an account that could not be deleted, with the reason in its row", async () => {
     await openAccounts({ "DELETE /api/staff/users/learner-one/": () => refusal(409, "account_in_play") });
     fireEvent.click(row("learner-one").getByText(t("users.delete")));

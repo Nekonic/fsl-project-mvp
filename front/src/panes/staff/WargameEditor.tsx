@@ -18,8 +18,8 @@ import { MissionsEditor } from "./MissionsEditor";
 import { QuickWargame } from "./QuickWargame";
 import { RequestList } from "./WargameRequests";
 import {
-  blankObjective, blankWargame, builtWargame, DEFAULT_PORT, JUDGE_PARAMETER, JUDGES, judgedAs, nextWargameId, percentOf, shareOf, siteDomain,
-  SITE_PORTS, wargameDraftOf, wargameFieldName, wargameFieldTab, type Judge, type Objective, type TryRange, type WargameDocument, type WargameDraft,
+  blankObjective, blankWargame, builtWargame, DEFAULT_PORT, draftFromQuick, JUDGE_PARAMETER, JUDGES, judgedAs, nextWargameId, percentOf, shareOf, siteDomain,
+  SITE_PORTS, wargameDraftOf, wargameFieldName, wargameFieldTab, type Judge, type Objective, type QuickFields, type TryRange, type WargameDocument, type WargameDraft,
 } from "./wargameDocument";
 import { problemsOf } from "./WargameList";
 import { NEW, WARGAME_TABS, wargamePlace, type WargameTab } from "./wargamePlace";
@@ -27,6 +27,7 @@ import { buildFailed, rangeOpen, useWargameCheck, useWritingRange } from "./warg
 
 export interface WargameEditorProps {
   wargameId: string | null;
+  typed?: QuickFields;
   said?: StringKey | null;
   onSaved: (id: string) => void;
   onChanged: () => void;
@@ -41,7 +42,7 @@ function shownOnScreen(error: ShownError): boolean {
   return !HELD_APART.includes(error.code) && error.path !== DERIVED && !error.path.startsWith(`${DERIVED}[`);
 }
 
-export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, onChanged, onDeleted, children }: WargameEditorProps) {
+export function WargameEditor({ wargameId, typed, said: arrivedWith = null, onSaved, onChanged, onDeleted, children }: WargameEditorProps) {
   const stored = useResource("/api/staff/wargames/{wargame_id}/", wargameId ? { params: { wargame_id: wargameId } } : null);
   const listed = useResource("/api/staff/wargames/", { query: { include_deleted: true } });
   const images = useResource("/api/staff/images/", {});
@@ -50,8 +51,8 @@ export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, on
   const onProblems = tab === "problems";
   const askedTab = !onProblems && place.search.has("tab");
   const [unfolded, setUnfolded] = useState(wargameId === null || askedTab);
-  const [draft, setDraft] = useState<WargameDraft | null>(null);
-  const [baseline, setBaseline] = useState<string | null>(null);
+  const [draft, setDraft] = useState<WargameDraft | null>(() => (wargameId !== null ? null : typed ? draftFromQuick(typed) : blankWargame()));
+  const [baseline, setBaseline] = useState<string | null>(() => (wargameId !== null ? null : JSON.stringify(blankWargame())));
   const [loadedRevision, setLoadedRevision] = useState<number | null>(null);
   const [errors, setErrors] = useState<ShownError[]>([]);
   const [outcome, setOutcome] = useState<StringKey | ApiError | null>(arrivedWith);
@@ -63,12 +64,14 @@ export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, on
   const saveError = wargameId ? update.error : create.error;
   const writing = useWritingRange(wargameId);
   const wasMade = useRef(false);
+  const byHand = useRef(false);
+  if (unfolded || askedTab) byHand.current = true;
   const unpassed = !wasMade.current && stored.data?.document?.docker !== undefined && stored.data.passed_version === null;
   const problems = useResource("/api/staff/problems/", wargameId ? {} : null);
   const inTheMaking = unpassed && problemsOf(problems.data ?? [], stored.data!.id).length === 0;
-  const quick = inTheMaking && problem === null;
-  const checking = useWargameCheck(wargameId, () => {
-    if (!quick && !unsaved) stored.reload();
+  const quick = inTheMaking && problem === null && !byHand.current;
+  const checking = useWargameCheck(wargameId, (state) => {
+    if (!unsaved && !(quick && state === "passed")) stored.reload();
     onChanged();
   });
   const passedFirst = quick && checking.check?.state === "passed";
@@ -82,12 +85,6 @@ export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, on
     setBaseline(JSON.stringify(loaded));
     setLoadedRevision(stored.data.revision);
   }, [stored.data]);
-  useEffect(() => {
-    if (wargameId !== null || draft !== null) return;
-    const blank = blankWargame();
-    setDraft(blank);
-    setBaseline(JSON.stringify(blank));
-  }, [wargameId, draft]);
   useEffect(() => {
     if (!saveError) return;
     const refused = saveError.errors.filter(shownOnScreen);
@@ -191,7 +188,7 @@ export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, on
   const deleteText = outcome instanceof ApiError ? (outcome.has("in_use") ? t("staff.wargame.in_use") : errorText(outcome)) : undefined;
   const problemsHeld = wargameId ? problemsOf(problems.data ?? [], wargameId).length : 0;
   const confirmDelete = <>
-    <Button tone="danger" disabled={!problems.data && !problems.error} onClick={() => void runDelete()}>{t("staff.delete_confirm")}</Button>
+    <Button tone="danger" disabled={!problems.data || Boolean(problems.error)} onClick={() => void runDelete()}>{t("staff.delete_confirm")}</Button>
     <Button onClick={() => setConfirming(false)}>{t("common.cancel")}</Button>
   </>;
   const askDelete = <Button busy={deleting} onClick={() => {
@@ -201,10 +198,15 @@ export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, on
 
   if (quick) {
     return (
-      <QuickWargame stored={stored.data} checking={checking} refusal={deleteText} onWritten={() => {
-        setOutcome(null);
-        onChanged();
-      }}>
+      <QuickWargame fields={{ name: draft.wargame.name, docker: String(doc.docker ?? "") }}
+        onFields={({ name, docker }) => setDraft((was) => was && { wargame: { ...was.wargame, name }, document: { ...was.document, docker } })}
+        stored={stored.data} checking={checking} checkHref={tabHref("check")} refusal={confirming && problems.error ? errorText(problems.error) : deleteText}
+        onWritten={(now) => {
+          stored.setData(now);
+          setOutcome(null);
+          onChanged();
+        }}
+        byHand={<Button onClick={() => setUnfolded(true)}>{t("staff.quick.by_hand")}</Button>}>
         {confirming ? confirmDelete : askDelete}
       </QuickWargame>
     );
@@ -223,6 +225,10 @@ export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, on
           </>} />
 
         {confirming && !onProblems && problemsHeld > 0 && <EditorStrip tone="danger" title={t("staff.wargame.delete_problems", { count: problemsHeld })} />}
+        {confirming && !onProblems && problems.error && (
+          <EditorStrip tone="danger" title={errorText(problems.error)}
+            action={<Button small onClick={() => problems.reload()}>{t("common.reload")}</Button>} />
+        )}
         {stored.error && (
           <EditorStrip tone="danger" title={errorText(stored.error)}
             action={<Button small onClick={() => stored.reload()}>{t("common.reload")}</Button>} />

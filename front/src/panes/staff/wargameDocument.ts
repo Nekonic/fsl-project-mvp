@@ -84,7 +84,7 @@ export function blankWargame(): WargameDraft {
   };
 }
 
-export function wargameDraftOf(stored: StoredWargame): WargameDraft {
+export function wargameDraftOf(stored: Pick<StoredWargame, "name" | "lead" | "about" | "document">): WargameDraft {
   const document = (stored.document ?? {}) as Partial<WargameDocument>;
   return {
     wargame: { name: stored.name, lead: stored.lead, about: stored.about },
@@ -118,6 +118,18 @@ export function builtWargame(draft: WargameDraft, stored?: StoredWargame["docume
 export interface QuickFields {
   name: string;
   docker: string;
+}
+
+export const NO_QUICK_FIELDS: QuickFields = { name: "", docker: "" };
+
+export function draftFromQuick(typed: QuickFields): WargameDraft {
+  if (!typed.docker.trim()) return { ...blankWargame(), wargame: { ...blankWargame().wargame, name: typed.name } };
+  const { wargame, document } = quickWargame({ name: typed.name, docker: dockerImageOf(typed.docker) });
+  return wargameDraftOf({ ...wargame, document });
+}
+
+export function sameQuickFields(one: QuickFields, other: QuickFields): boolean {
+  return one.name === other.name && one.docker === other.docker;
 }
 
 export function quickFieldsOf(stored: StoredWargame | undefined): QuickFields {

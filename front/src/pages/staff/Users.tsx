@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Schemas } from "../../api/client";
+import { serverNow } from "../../api/serverClock";
 import { useAction, useResource, useRowAction, useSession } from "../../api/hooks";
 import { clock, count, day } from "../../format";
 import type { PageProps } from "../../routes";
@@ -65,7 +66,7 @@ interface AccountsCardProps {
   accounts: Account[];
   onChanged: (account: Account) => void;
   onRemoved: (username: string) => void;
-  onAdded: () => void;
+  onAdded: (username: string) => void;
 }
 
 function AccountsCard({ section, accounts, onChanged, onRemoved, onAdded }: AccountsCardProps) {
@@ -156,7 +157,7 @@ function AccountsCard({ section, accounts, onChanged, onRemoved, onAdded }: Acco
   };
   return (
     <Card>
-      <CardHead title={t(section.title)} actions={section.standing === "active" && <AddAccount onMade={(made) => { show(made); onAdded(); }} />} />
+      <CardHead title={t(section.title)} actions={section.standing === "active" && <AddAccount onMade={(made) => { show(made); onAdded(made.username); }} />} />
       <Table variant="grid" columns={section.columns.map((name) => every[name])} rows={accounts} rowKey={(account) => account.username}
         />
     </Card>
@@ -209,6 +210,11 @@ export function Users(_props: PageProps) {
   const users = useResource("/api/staff/users/", {});
   const changed = (account: Account) => users.data && users.setData(users.data.map((one) => (one.username === account.username ? account : one)));
   const removed = (username: string) => users.data && users.setData(users.data.filter((one) => one.username !== username));
+  const added = (username: string) => {
+    const joined = new Date(serverNow()).toISOString();
+    if (users.data) users.setData([{ username, email: "", approved: true, disabled: false, is_staff: false, joined }, ...users.data]);
+    users.reload();
+  };
   const of = (standing: Standing) => (users.data ?? []).filter((account) => standingOf(account) === standing);
   const waiting = users.data && of("pending").length;
   useEffect(() => {
@@ -217,9 +223,10 @@ export function Users(_props: PageProps) {
   const shown = SECTIONS.filter((section) => section.standing === "active" || of(section.standing).length > 0);
   return (
     <StaffPage section="nav.staff.users">
-      {users.error ? <ErrorNotice error={users.error} /> : !users.data ? <Loading>{t("common.loading")}</Loading> : (
+      {!users.data ? (users.error ? <ErrorNotice error={users.error} /> : <Loading>{t("common.loading")}</Loading>) : (
         <Stack>
-          {shown.map((section) => <AccountsCard key={section.standing} section={section} accounts={of(section.standing)} onChanged={changed} onRemoved={removed} onAdded={users.reload} />)}
+          {users.error && <ErrorNotice error={users.error} />}
+          {shown.map((section) => <AccountsCard key={section.standing} section={section} accounts={of(section.standing)} onChanged={changed} onRemoved={removed} onAdded={added} />)}
           <BlocksCard />
         </Stack>
       )}

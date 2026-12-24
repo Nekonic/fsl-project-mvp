@@ -208,7 +208,7 @@ export function useCheckElapsed(run: CheckRun | null): string {
   return minutesSeconds(run?.started ? (now - Date.parse(run.started)) / 1000 : 0);
 }
 
-export function useWargameCheck(wargameId: string | null, onFinished: () => void) {
+export function useWargameCheck(wargameId: string | null, onFinished: (state: string | null) => void) {
   const [check, setCheck] = useState<WargameCheck | null>(null);
   const [error, setError] = useState<ApiError | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -223,7 +223,7 @@ export function useWargameCheck(wargameId: string | null, onFinished: () => void
     try {
       const said = await api.get("/api/staff/wargames/{wargame_id}/check/", { params: { wargame_id: wargameId } });
       if (!alive.current) return;
-      if (lastState.current === "running" && said.state !== "running") finished.current();
+      if (lastState.current === "running" && said.state !== "running") finished.current(said.state);
       lastState.current = said.state;
       setCheck(said);
       setError(undefined);
