@@ -138,7 +138,7 @@ def test_a_wargame_is_drafted_on_by_staff_and_reaches_learners_once_a_version_of
     one = f"/api/staff/problems/{draft['problem']['id']}/"
     published = {**factories.round_problem({"wargame": "w3", "published": True}), "base_revision": 1}
 
-    before = reader.get("/api/wargames/").json()
+    before = as_staff.get("/api/wargames/").json()
     found = refused(as_staff.put(one, published, format="json"), 400, "wargame_not_checked", "problem.wargame")
     refused(reader.post("/api/allocations/", {"wargame": "w3"}, format="json"), 400, "wargame_not_checked", "wargame")
     refused(reader.post("/api/allocations/", {"wargame": "w9"}, format="json"), 400, "unknown_wargame", "wargame")
@@ -152,7 +152,23 @@ def test_a_wargame_is_drafted_on_by_staff_and_reaches_learners_once_a_version_of
     passed("w3")
     assert sandbox.shares() == {"w1": 1, "w2": 1, "w3": 1}
     assert as_staff.put(one, published, format="json").json()["problem"]["published"] is True
-    assert [line["id"] for line in reader.get("/api/wargames/").json()] == ["w1", "w2", "w3", "w10"]
+    assert [line["id"] for line in as_staff.get("/api/wargames/").json()] == ["w1", "w2", "w3", "w10"]
+
+
+def test_a_wargame_is_listed_to_learners_while_a_problem_of_it_is_published_and_to_staff_always(as_staff, reader):
+    def listed(client):
+        return [line["id"] for line in client.get("/api/wargames/").json()]
+
+    made = as_staff.post("/api/staff/problems/", factories.round_problem({"wargame": "w2", "published": True}),
+                         format="json").json()["problem"]
+    rounds.problem("w1")
+    seen = [(listed(reader), listed(as_staff))]
+
+    as_staff.put(f"/api/staff/problems/{made['id']}/",
+                 {**factories.round_problem({"wargame": "w2", "published": False}), "base_revision": made["revision"]},
+                 format="json")
+
+    assert [*seen, (listed(reader), listed(as_staff))] == [(["w2"], ["w1", "w2"]), ([], ["w1", "w2"])]
 
 
 def test_ranges_and_rounds_are_built_from_the_newest_version_that_passed(as_staff):
@@ -227,7 +243,7 @@ def test_a_deleted_wargame_no_round_used_goes_with_its_checks_and_gives_its_numb
     lambda: allocated("w3", "round", timezone.now()),
     lambda: RoundRecord.objects.create(round_number=901, wargame_id="w3", matchup="pvp"),
 ], ids=["a returned range", "a round record"])
-def test_a_deleted_wargame_a_round_used_is_hidden_and_keeps_its_number(as_staff, reader, use):
+def test_a_deleted_wargame_a_round_used_is_hidden_and_keeps_its_number(as_staff, use):
     created(as_staff)
     passed("w3")
     use()
@@ -240,7 +256,7 @@ def test_a_deleted_wargame_a_round_used_is_hidden_and_keeps_its_number(as_staff,
     assert [one["id"] for one in as_staff.get(WARGAMES).json()] == ["w1", "w2"]
     assert [(one["id"], one["deleted"] is not None) for one in
             as_staff.get(WARGAMES, {"include_deleted": "true"}).json()] == [("w1", False), ("w2", False), ("w3", True)]
-    assert [one["id"] for one in reader.get("/api/wargames/").json()] == ["w1", "w2"]
+    assert [one["id"] for one in as_staff.get("/api/wargames/").json()] == ["w1", "w2"]
     assert created(as_staff)["id"] == "w4"
 
 

@@ -24,7 +24,7 @@ class Problems(APIView):
 class LearnerWargames(APIView):
     @extend_schema(tags=CATALOG, responses=serializers.LearnerWargame(many=True), operation_id="wargames")
     def get(self, request):
-        return Response(serializers.LearnerWargame(service.wargames(), many=True).data)
+        return Response(serializers.LearnerWargame(service.wargames_shown_to(request.user), many=True).data)
 
 
 class OneProblem(APIView):

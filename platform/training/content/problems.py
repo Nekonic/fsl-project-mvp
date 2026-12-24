@@ -44,6 +44,13 @@ def wargames() -> list[catalog.Wargame]:
     return stored_wargames.usable()
 
 
+def wargames_shown_to(user) -> list[catalog.Wargame]:
+    if user.is_staff:
+        return wargames()
+    played = set(published().values_list("wargame_id", flat=True))
+    return [found for found in wargames() if found.id in played]
+
+
 def wargame_ids() -> set[str]:
     return stored_wargames.usable_ids()
 

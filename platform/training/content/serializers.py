@@ -208,6 +208,7 @@ class LearnerProblemSummary(serializers.Serializer):
     summary = serializers.CharField()
     matchups = serializers.SerializerMethodField()
     bot_steps = serializers.SerializerMethodField()
+    time_limit_s = serializers.IntegerField(source="setup.time_limit_s", allow_null=True)
     sets_rule_engine = serializers.SerializerMethodField()
 
     def get_sets_rule_engine(self, problem) -> bool:

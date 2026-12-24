@@ -177,6 +177,7 @@ class RoundShown(StartingAndEnding, serializers.Serializer):
     ended_by = serializers.CharField()
     ended_by_role = serializers.ChoiceField(choices=ENDED_BY_ROLES, allow_blank=True)
     operated = serializers.SerializerMethodField()
+    opened_by = serializers.CharField(source="allocation.opened_by.username", allow_null=True)
     judge_at = serializers.SerializerMethodField()
 
     @extend_schema_field(serializers.DateTimeField(allow_null=True))

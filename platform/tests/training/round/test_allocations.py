@@ -494,10 +494,12 @@ def test_a_seated_player_keeps_the_range_open_while_the_round_lasts_and_runs_not
     found = pvp(allocation, other, learner)
     beat = f"{ALLOCATIONS}{allocation.pk}/heartbeat/"
     browser.force_authenticate(learner)
-    by_opener = browser.get(url(found)).json()["operated"]
+    by_opener = browser.get(url(found)).json()
     browser.force_authenticate(other)
+    by_other = browser.get(url(found)).json()
 
-    assert (by_opener, browser.get(url(found)).json()["operated"]) == (True, False)
+    assert [(read["operated"], read["opened_by"]) for read in (by_opener, by_other)] == [
+        (True, learner.username), (False, learner.username)]
     assert browser.post(beat).status_code == 200
     for path in (f"{ALLOCATIONS}{allocation.pk}/close/", url(found, "start/"), url(found, "end/"), url(found, "discard/")):
         refused(browser.post(path), 403, "not_operator")

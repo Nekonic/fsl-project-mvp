@@ -3991,6 +3991,9 @@ components:
           items:
             type: string
           readOnly: true
+        time_limit_s:
+          type: integer
+          nullable: true
         sets_rule_engine:
           type: boolean
           readOnly: true
@@ -4004,6 +4007,7 @@ components:
       - sets_rule_engine
       - side
       - summary
+      - time_limit_s
       - title
       - wargame
     LearnerProblemSummary:
@@ -4029,6 +4033,9 @@ components:
           items:
             type: string
           readOnly: true
+        time_limit_s:
+          type: integer
+          nullable: true
         sets_rule_engine:
           type: boolean
           readOnly: true
@@ -4039,6 +4046,7 @@ components:
       - sets_rule_engine
       - side
       - summary
+      - time_limit_s
       - title
       - wargame
     LearnerWargame:
@@ -5226,6 +5234,9 @@ components:
         operated:
           type: boolean
           readOnly: true
+        opened_by:
+          type: string
+          nullable: true
         judge_at:
           type: string
           format: date-time
@@ -5241,6 +5252,7 @@ components:
       - ends_at
       - judge_at
       - matchup
+      - opened_by
       - operated
       - phase
       - players

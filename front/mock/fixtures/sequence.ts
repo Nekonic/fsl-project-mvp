@@ -52,7 +52,7 @@ function roundOf(round: number, seat: SequenceSeat, step: SequenceStep) {
       { side: "defence" as const, client: "human" as const, username: "learner-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
     ],
     started: reached(step, "starting") ? STARTED_AT : null, starting_since: step === "starting" ? STARTED_AT : null, ends_at: endsAtOf(step), ended: ended ? minutesFromNow(-1) : null,
-    end_reason: ended ? "time_limit" : "", ended_by: "", ended_by_role: "" as const, operated: seat === "opener", judge_at: judgeAtOf(step),
+    end_reason: ended ? "time_limit" : "", ended_by: "", ended_by_role: "" as const, operated: seat === "opener", opened_by: "learner-one", judge_at: judgeAtOf(step),
   };
 }
 
