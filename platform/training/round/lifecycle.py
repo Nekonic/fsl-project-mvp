@@ -439,7 +439,7 @@ def attach_issued_tunnel(user) -> None:
     seat = Player.objects.filter(user=user, side="attack", client=HUMAN, round__phase=RUNNING).select_related(
         "round__allocation").order_by("-round__started").first()
     if seat is not None:
-        guarded(seat.round, "attaching the attacker's tunnel", attach_tunnel)
+        attach_tunnel(seat.round)
 
 
 def round_not_ended(round_id: int) -> bool:
