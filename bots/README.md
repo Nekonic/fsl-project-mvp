@@ -106,7 +106,9 @@ which the platform reads from the edge's record of every request) are attributed
 and appear under `free_actions` in the score. Objectives are lost
 only when the target's own data says so: when `attack_state.takes_loot` is true some are values taken from the target and
 submitted with `attack_loot`, and an objective the target judges by a change to its data falls when the change is made,
-with nothing to submit (`attack_loot` answers `409 loot_not_taken` on a round that takes no loot). `attack_loot`'s description names the three shapes the target accepts (`{"<username>": "<hash>"}`,
+with nothing to submit (`attack_loot` answers `409 loot_not_taken` on a round that takes no loot). A value nobody
+submitted that stands in an answer the platform kept (to `attack_send` or a case, or in a tool run's output) counts for
+its objective when the round ends; what a shell command printed is not kept and has to be submitted. `attack_loot`'s description names the three shapes the target accepts (`{"<username>": "<hash>"}`,
 `[["<username>", "<hash>"]]`, `[{"username", "hash"}]`, each hash copied whole); a single `{username, hash}`
 object or dump text matches nothing (round 880: eight such submissions refused). When the target holds one flag, the
 flag alone is the value, the text `FLAG{<32 hex digits>}`: the platform reads it wherever it stands in a submitted text,

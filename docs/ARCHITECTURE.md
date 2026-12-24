@@ -387,7 +387,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                loot.py      경계: 판정 파일 /opt/range/reset 실행(소유자와 권한 확인, 120초), 제출한 loot 읽기와 값 맞추기
                effect.py    경계: 판정 파일 /opt/range/check 실행과 그 출력 읽기
                baseline.py  라운드 시작 baseline, 비밀값 가리기
-               losses.py    loot 제출(목표마다 데이터가 나간 시각을 정함), 대상의 `check`로 변경 관찰, 목표, 방어 실패 때 남은 목표를 penalty로 잃음
+               losses.py    loot 제출(목표마다 데이터가 나간 시각을 정함), 제출하지 않은 값이 보관한 응답에 있으면 끝난 뒤 목표를 잃음, 대상의 `check`로 변경 관찰, 목표, 방어 실패 때 남은 목표를 penalty로 잃음
                score.py     점수, 종료 시각까지 자르기
   testing/     fakecloud.py  fakes.py(가짜 runner, 가짜 ES)  fakerange.py  factories.py(영어 자리표시 문제)
   tests/       domain/  seams/  users/  telemetry/  scoring/  training/{content,round,attack,defence}/  contract/
@@ -954,6 +954,9 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   적음. 도구 실행은 제출 때 kali의 `/var/lib/cr-runs/<run>/output`을 읽고(`sandbox/attacker.run_answers`, 실행마다
   2 MiB까지) `exit` 파일이 쓰인 시각을 끝난 시각으로 씀. 끝난 실행은 `values_held`, `answered_at`을 적어 두고 다시 읽지 않음.
   제출 때 아직 돌던 실행은 제출 시각에 끝난 것으로 보고 `going`을 붙이며, 그 응답이 목표를 정하면 `submission`임.
+  끝난 뒤 읽기는 아직 잃지 않은 loot 목표가 있으면 같은 응답을 한 번 읽어, 거기 담긴 값으로 판정되는 목표를 제출 없이
+  잃은 것으로 적음(`lifecycle.lose_what_answers_held` → `scoring.losses.lose_by_answers`, 판정과 시각은 제출과 같고
+  `submitted_at`은 null). 읽지 못하면 제출한 것만으로 판정함. kali 터미널에서 친 명령의 출력은 보관하지 않으므로 제출해야 잃음.
   목표마다 값이 담긴 응답을 `ObjectiveLoss.answers`(마커, 끝난 시각, 계정 이름, `going`)에 둠. WAF가 403, 429, 503으로
   막은 요청은 아무것도 가져오지 않았으므로 `attribute()`가 고르지 않음(`domain.scoring.fall.answered_until`; 제출 때는
   `Action.meta.status`, 판정 때는 edge 기록의 상태). edge 기록에 요청이 있는 행동은 WAF가 막지 않은 마지막 요청이 끝난
@@ -1012,10 +1015,10 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 | 막은 방법 | 소진되나 |
 |---|---|
 | 방어자가 reload한 WAF 버전의 nginx `deny`가 그 IP를 덮음 | 됨. 그 버전이 적용된 시각(`took_effect`)에 |
+| 그 `deny`가 고객 주소도 덮어 실수로 세고 되돌림(`deny all;` 등) | 안 됨 |
 | nginx `limit_req` | 안 됨(2026-12-13, user-orders #210) |
 | CRS 룰의 403, ModSecurity `@ipMatch` | 안 됨 |
 | `geo`와 `return 403` | 안 됨 |
-| 그 `deny`가 고객 주소도 덮어 실수로 세고 되돌림(`deny all;` 등) | 안 됨 |
 
 - `limit_req` 하한은 `platform/training/traffic/customers.yaml`에서 가장 바쁜 정상 고객 출발지의 분당 요청 수의 두 배임
   (`limit_floor_rpm`). 정상 요청이 있는 워게임은 모두 같은 하한(90 r/m, burst 4)이고, 없는 워게임은 하한이 없음.
@@ -1036,11 +1039,11 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   읽기와 플랫폼이 뜰 때 읽기는 `lifecycle.terminal_reloads`) `lifecycle.spent_by_versions`가 터미널 버전마다
   `attack.spend_by_deny` → `origins.spent_by_deny`를 불러, 아직 소진되지 않은 출발지 가운데 그 버전의 nginx `deny`가
   덮는 것(`crs.nginx_denied`, location 안의 `deny all`은 빼고)을 그 버전의 `took_effect`로 `spent_by: deny` 소진함.
+  `deny`가 고객 주소를 덮어 실수로 센 버전(`defence.customers_counted_denied`)은 되돌리므로 건너뜀. 실수를 세지 않는
+  라운드(AI 방어자, 정상 요청이 없는 워게임)에서는 되돌리지 않으므로 그런 `deny`도 소진함.
   라운드 시작과 끝 사이의 버전만 셈. 한 번 소진된 출발지는 처음 소진 시각을 지킴. nginx 오류 로그는 Kibana에만 감.
 - ModSecurity-nginx는 phase:1 룰을 rewrite 단계에서, phase:2 룰을 preaccess 단계에서 `limit_req`보다 먼저 실행함. nginx
   `deny`는 그 뒤 access 단계에서 실행됨. 그래서 CRS가 먼저 막은 요청은 `limit_req`와 `deny`에 닿지 않고, 오류 로그에
-  `deny`가 고객 주소를 덮어 실수로 센 버전(`defence.customers_counted_denied`)은 되돌리므로 건너뜀. 실수를 세지 않는
-  라운드(AI 방어자, 정상 요청이 없는 워게임)에서는 되돌리지 않으므로 그런 `deny`도 소진함.
   `access forbidden by rule` 줄도 남지 않음. `sites.conf`는 403을 `error_page`로 다른 `location`에 넘기지 않음. 넘기면 phase:1에서
   막힌 요청이 `limit_req`를 지나게 되어, 한도를 넘은 주소의 요청 하나가 룰로 차단과 limit_req로 막힘에 한 번씩 집계됨.
 - `limit_req` 하한은 `domain.traffic.limit_floor`임. `platform/training/traffic/customers.yaml`의 `users`,

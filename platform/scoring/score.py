@@ -133,8 +133,7 @@ LOOT_TIMED = (BY_ANSWER, BY_ACTION, BY_SUBMISSION)
 
 
 def timed_again(found: Round, actions: Sequence[ActionRecord], running: Collection[str] = ()) -> int:
-    rows = list(ObjectiveLoss.objects.filter(round=found, penalty=False, submitted_at__isnull=False,
-                                             timed_by__in=LOOT_TIMED))
+    rows = list(ObjectiveLoss.objects.filter(round=found, penalty=False, timed_by__in=LOOT_TIMED))
     if not rows:
         return 0
     tiers = {tier["key"]: tier for tier in loot_tiers(found)["tiers"]}
@@ -143,9 +142,9 @@ def timed_again(found: Round, actions: Sequence[ActionRecord], running: Collecti
     by_marker = {action.marker: action for action in actions if action.marker}
     changed = 0
     for objective in rows:
-        if objective.key not in tiers:
+        at = objective.submitted_at or found.ended
+        if objective.key not in tiers or at is None:
             continue
-        at = objective.submitted_at
         kept = [capped(answer, by_marker.get(answer.marker or ""), at) for answer in answers_of(objective)]
         held = frozenset().union(*(answer.holds for answer in kept))
         fall = fall_of(takes_with(tiers[objective.key], truth), held, kept, at,

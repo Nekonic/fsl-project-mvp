@@ -1,12 +1,13 @@
 import contextlib
 import threading
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from django.db import connection
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from cr import errors
 from scoring.models import ObjectiveLoss
 from telemetry import alerts as alert_feed
 from telemetry.models import Event
@@ -14,7 +15,7 @@ from testing.fakes import W1_TRUTH, FakeElastic
 from tests.shape import refused
 from tests.training.round.conftest import pvp, url
 from training.attack import actions as attack
-from training.models import Action, Round
+from training.models import Action, Mistake, Round, ToolRun
 from training.round import lifecycle, records
 
 LOOT = [{"username": name, "hash": value} for name, value in W1_TRUTH.items()]
@@ -69,7 +70,7 @@ def test_an_opener_who_plays_reads_the_score_only_after_the_end(browser, allocat
     refused(browser.get(url(found, "score/")), 409, "round_running")
 
 
-def test_what_the_attacker_dumps_is_lost_only_when_it_is_handed_in_and_the_last_objective_ends_the_round(
+def test_what_the_attacker_dumps_is_lost_while_the_round_runs_only_when_handed_in_and_the_last_objective_ends_it(
         cloud, browser, running, beside, other, es):
     fired(browser, running, other, "board-sqli-orderby-sqlmap")
     run = fired(browser, running, other, "board-sqli-orderby-sqlmap")
@@ -98,6 +99,78 @@ def test_what_the_attacker_dumps_is_lost_only_when_it_is_handed_in_and_the_last_
     assert {one.body["attributed_marker"] for one in Event.objects.filter(round_id=running.pk, kind="objective.lost")} == {
         run["marker"]}
     assert (running.phase, running.end_reason) == ("ended", "all_objectives_lost") and beside.phase == "running"
+
+
+PARTIAL, ADMIN, FULL = "board-auth-user-partial", "board-auth-user-admin", "board-auth-user-full"
+
+
+def dumped(browser, found, attacker, cloud, names) -> dict:
+    run = fired(browser, found, attacker, "board-sqli-orderby-sqlmap")
+    began = timezone.now() - timedelta(minutes=5)
+    ToolRun.objects.filter(pk=run["run"]).update(started=began)
+    Action.objects.filter(pk=run["action"]).update(started=began)
+    exited = (began + timedelta(minutes=3)).replace(microsecond=250000)
+    output = "".join(f"| {name} | {W1_TRUTH[name]} |\n" for name in names).encode()
+    cloud.in_slot(found.allocation.slot).box.answer(
+        "date -r", f"cr.run={run['run']} {exited.timestamp():.6f} {len(output)}\n".encode() + output)
+    return {**run, "exited": exited}
+
+
+def test_values_an_answer_of_the_round_held_and_nobody_handed_in_are_lost_at_the_end_at_the_time_they_left(
+        cloud, browser, running, beside, other, learner, es):
+    run = dumped(browser, running, other, cloud, W1_TRUTH)
+    looted(browser, running, LOOT[:1])
+    handed_in = set(ObjectiveLoss.objects.filter(round=running).values_list("key", flat=True))
+
+    lifecycle.end_round(running, "time_limit")
+
+    browser.force_authenticate(learner)
+    result = browser.get(url(running, "score/")).json()["objectives"]
+    [found] = [one for one in result["lost"] if one["key"] not in handed_in]
+    assert result["kept"] == [] and {found["key"], *handed_in} == {PARTIAL, ADMIN, FULL}
+    assert (datetime.fromisoformat(found["fell_at"]), found["timed_by"], found["submitted_at"], found["penalty"],
+            found["attributed_marker"]) == (run["exited"], "answer", None, False, run["marker"])
+    assert Round.objects.get(pk=running.pk).end_reason == "time_limit"
+    assert not ObjectiveLoss.objects.filter(round=beside).exists()
+
+
+def test_a_page_that_showed_a_value_loses_at_the_end_only_what_that_value_takes(cloud, browser, running, other, es):
+    box = cloud.in_slot(running.allocation.slot).box
+    box.answer("cr.status=", f"HTTP/1.1 200 OK\r\n\r\n{W1_TRUTH['admin']}\ncr.status=200\n")
+    sent = attack.send(running, running.players.get(side="attack"), "GET", "/search/")
+
+    lifecycle.end_round(running, "time_limit")
+
+    page = Action.objects.get(pk=sent.action)
+    assert {one.key: (one.achieved_at, one.timed_marker) for one in ObjectiveLoss.objects.filter(round=running)} == {
+        key: (page.ended, sent.marker) for key in (PARTIAL, ADMIN)}
+    assert not box.matching("date -r"), "a round with no tool run asks the box for no answer"
+
+
+def test_what_the_attacker_took_before_the_third_mistake_is_no_penalty(cloud, browser, running, other, es):
+    dumped(browser, running, other, cloud, ["admin"])
+    for version in range(2, 5):
+        Mistake.objects.create(round=running, side="defence", kind="customer_denied", engine="waf", version=version,
+                               sha="", addresses=["73.0.0.11"], at=timezone.now())
+
+    lifecycle.end_round(running, "defender_failed")
+
+    assert dict(ObjectiveLoss.objects.filter(round=running).values_list("key", "penalty")) == {
+        PARTIAL: False, ADMIN: False, FULL: True}
+
+
+@pytest.mark.parametrize("raised", [errors.Unavailable(code="range_unavailable"), OSError("reset"), RuntimeError("cut")])
+def test_an_answer_that_cannot_be_read_at_the_end_leaves_the_round_judged_by_what_was_handed_in(
+        cloud, browser, running, other, learner, es, moved_to, raised):
+    dumped(browser, running, other, cloud, ["admin"])
+    cloud.in_slot(running.allocation.slot).box.fail("date -r", raised)
+
+    lifecycle.end_round(running, "time_limit")
+    moved_to(lifecycle.judge_at(Round.objects.get(pk=running.pk)))
+
+    browser.force_authenticate(learner)
+    shown = browser.get(url(running, "score/")).json()
+    assert (shown["pending"], shown["objectives"]["lost"]) == (False, [])
 
 
 @pytest.mark.django_db(transaction=True)

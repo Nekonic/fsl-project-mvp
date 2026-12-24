@@ -806,6 +806,7 @@ MISSIONS_NOTED = "noting mission steps"
 TERMINAL_RELOAD = "recording a reload done in a defence terminal"
 EDGE_KEPT = "keeping the edge's address sets"
 OBSERVING = "observing effects"
+SETTLED = "settling the objectives"
 observe_locks: dict[int, threading.Lock] = {}
 observe_again: set[int] = set()
 read_locks_held = threading.Lock()
@@ -814,6 +815,11 @@ read_locks_held = threading.Lock()
 def spent_by_versions(found: Round) -> int:
     return sum(attack.spend_by_deny(found, version.files, version.took_effect)
                for version in defence.terminal_versions(found) if not defence.customers_counted_denied(found, version))
+
+
+def lose_what_answers_held(found: Round) -> None:
+    losses.lose_by_answers(found, found.ended, lambda: attack.submitted_actions(found, found.ended),
+                           lambda: attack.kept_answers(found, found.ended))
 
 
 def terminal_reloads(found: Round) -> bool:
@@ -831,10 +837,11 @@ READS = (
     ("ending the tool runs that finished", lambda found: attack.finished_runs(found)),
     (TERMINAL_RELOAD, lambda found: terminal_reloads(found)),
     (EDGE_KEPT, lambda found: origins.keep_edge(found)),
-    ("settling the objectives", settle),
+    (SETTLED, settle),
 )
 WAITING_READS = {OBSERVING: lambda found: observe(found, wait=True)}
-FINAL_READS = tuple((what, WAITING_READS.get(what, step)) for what, step in READS if what != EDGE_KEPT)
+FINAL_READS = (*((what, WAITING_READS.get(what, step)) for what, step in READS if what not in (EDGE_KEPT, SETTLED)),
+               ("losing what the round's answers held", lose_what_answers_held), (SETTLED, settle))
 STARTUP_READS = tuple((what, step) for what, step in READS
                       if what in (TERMINAL_RELOAD, "ending the tool runs that finished", EDGE_KEPT))
 
