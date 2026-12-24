@@ -9,7 +9,7 @@ shift 2
   ldconfig
   systemd-sysusers
   journalctl --update-catalog
-  /usr/lib/systemd/systemd-update-done
+  touch -r /usr /etc/.updated /var/.updated
   cloud-init clean --logs
   : > /etc/machine-id
   rm -f /etc/ssh/ssh_host_* /root/.ssh/authorized_keys "/home/$user/.ssh/authorized_keys"

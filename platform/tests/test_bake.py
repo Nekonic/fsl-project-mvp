@@ -53,7 +53,8 @@ class Cloud:
                 del self.servers[name]
                 return 0, ""
             case ["server", "show", "this-machine", *_]:
-                return (1, "") if self.trouble == "elsewhere" else (0, json.dumps({"addresses": {"dev": ["10.20.0.5"]}}))
+                here = json.dumps({"addresses": {"dev": ["10.20.0.5"]}})
+                return (1, "") if self.trouble == "elsewhere" else (0, here)
             case ["server", "show", name, "-f", "json", "-c", "addresses"]:
                 return 0, json.dumps({"addresses": {"dev": ["10.20.0.70"]}})
             case ["server", "show", name, *_]:
@@ -228,9 +229,10 @@ JUDGES = ["the judge file reset is root's with mode 700", "the judge file check 
 @pytest.fixture
 def builder(tmp_path):
     host = Host(tmp_path, **{name: "exit 0" for name in ("ldconfig", "systemd-sysusers", "journalctl", "fstrim")},
-                **{"systemd-analyze": "exit 1", "stat": 'echo "root $(/usr/bin/stat -c %a "$3")"',
+                **{"systemd-analyze": '[ ! -e "${2#*=}/.updated" ] || [ "$ROOT/usr" -nt "${2#*=}/.updated" ]',
+                   "stat": 'echo "root $(/usr/bin/stat -c %a "$3")"',
                    "cloud-init": 'rm -f "$ROOT/var/lib/cloud/instance"'})
-    host.command("usr/lib/systemd/systemd-update-done", "exit 0")
+    host.at("usr").mkdir()
     host.write("etc/hosts", "127.0.1.1 bake-shop\n127.0.0.1 localhost\n")
     host.write("var/log/syslog", "accepted publickey")
     for judge in ("reset", "check"):
@@ -238,7 +240,8 @@ def builder(tmp_path):
     script = re.sub(r"/(?=opt/range|tmp/)", f"{tmp_path}/", (ROOT / "deploy/image/seal.sh").read_text())
 
     def failed(*held, seals=True):
-        said = host.run(script if seals else re.sub(r"(?s)\n\{\n.*?\n\} >/dev/null", "", script), "shop", "ubuntu", *held).stdout.splitlines()
+        ran = script if seals else re.sub(r"(?s)\n\{\n.*?\n\} >/dev/null", "", script)
+        said = host.run(ran, "shop", "ubuntu", *held).stdout.splitlines()
         assert said.pop() == "checked"
         return [line.removeprefix("failed ") for line in said if not line.startswith("ok ")]
 
@@ -250,7 +253,7 @@ def test_what_a_builder_leaves_fails_its_check_until_it_is_sealed(builder, left)
     host, failed = builder
     host.write(left, "left by the build")
 
-    assert failed(seals=False) == [LEFT[left]]
+    assert failed(seals=False) == ["no first-boot update of etc", "no first-boot update of var", LEFT[left]]
 
     assert failed() == []
     assert (host.at("etc/hosts").read_text(), host.at("var/log/syslog").read_text()) == ("127.0.0.1 localhost\n", "")
