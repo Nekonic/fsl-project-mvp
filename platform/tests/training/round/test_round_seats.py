@@ -1,6 +1,8 @@
 import pytest
 
 from cr import errors
+from cr.config import configured
+from sandbox import vpn as tunnel
 from testing import factories
 from tests import rounds
 from tests.shape import refused
@@ -224,6 +226,35 @@ def test_a_tunnel_belongs_to_one_running_round_whose_target_alone_it_lists(cloud
     VpnProfile.objects.filter(pk=attacker.pk).update(attached_round=first.pk)
     assert lifecycle.start_round(lifecycle.round_of(second.pk)).phase == "running"
     assert held(attacker) == (second.pk, elsewhere.slot) and len(there.matching("set-peer")) == 1
+
+
+def test_a_first_tunnel_issued_while_its_user_attacks_joins_the_round_at_once_and_leaves_with_it(
+        cloud, allocation, learner, other, browser, monkeypatch, tmp_path):
+    monkeypatch.setenv("CR_VPN_DIR", str(tmp_path / "vpn"))
+    waiting = pvp(allocation, other, learner)
+    kali = cloud.in_slot(allocation.slot).box
+
+    def issued(user) -> dict:
+        browser.force_authenticate(user)
+        return browser.post("/api/vpn/profile/").json()
+
+    assert issued(other)["attached_round"] is None
+    vpn.revoke(other)
+    running = lifecycle.start_round(waiting)
+    assert kali.matching("set-peer") == []
+    defends, attacks = issued(learner), issued(other)
+
+    held = VpnProfile.objects.get(user=other)
+    [attached] = kali.matching("set-peer")
+    assert (defends["attached_round"], defends["targets"]) == (None, [])
+    assert attacks["attached_round"] == held.attached_round == running.pk and attacks["targets"]
+    assert attached.argv[2:4] == [held.public_key, f"{held.address}/32"]
+    assert tunnel.read_port_map(configured().vpn) == {held.port: held.attached_address}
+
+    lifecycle.end_round(lifecycle.round_of(running.pk), "ended_by_operator")
+    held.refresh_from_db()
+    assert held.attached_round is None and tunnel.read_port_map(configured().vpn) == {}
+    assert kali.matching("set-peer")[-1].argv[2:] == []
 
 
 def test_the_round_lists_show_open_seats_to_anyone_and_the_rest_to_who_holds_them(browser, allocation, elsewhere,

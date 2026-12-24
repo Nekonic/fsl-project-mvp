@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,6 +25,19 @@ logger = logging.getLogger(__name__)
 class Issued:
     profile: VpnProfile
     text: str
+
+
+def in_no_round(user) -> None:
+    return None
+
+
+attach_to_running: list[Callable[..., None]] = [in_no_round]
+
+
+def attach_by(attacher: Callable[..., None]) -> Callable[..., None]:
+    before = attach_to_running[0]
+    attach_to_running[0] = attacher
+    return before
 
 
 def profile_of(user) -> VpnProfile | None:
@@ -61,6 +75,9 @@ def issue(user, request_host: str) -> Issued:
             raise errors.Conflict(code="vpn_ports_full") from taken
     if held.attached_slot is not None:
         put_on_kali(held)
+    else:
+        attach_to_running[0](user)
+        held.refresh_from_db()
     shown = tunnel.profile_for(pc.private, held.port, held.server_public_key, endpoint_host(request_host),
                                Path(cfg.range.source), cfg.vpn)
     return Issued(profile=held, text=tunnel.profile_text(shown))
