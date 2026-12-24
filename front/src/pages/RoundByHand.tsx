@@ -53,10 +53,10 @@ export function stepsOf(problem: Problem | undefined, steps: StepLine[]): StepLi
   return steps.filter((step) => problem?.bot_steps.includes(step.id));
 }
 
-export function stepLabel(step: StepLine, side: Side) {
+export function stepLabel(step: StepLine, side: Side, shape = "choice-lines") {
   const pace = step[side].pace;
   return (
-    <span class="choice-lines">
+    <span class={shape}>
       <span>{tFor("bot_step", step.id)}</span>
       <span>{tFor("lobby.step_pace", side, { minutes: Math.round(pace.window_s / 60), count: pace.per_window })}</span>
     </span>

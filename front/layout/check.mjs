@@ -258,22 +258,25 @@ async function resultFirstPaint(browser, base) {
 
 const CREATE_LABEL = "만들기";
 const RANGE_VARIANTS = ["allocation-free", "allocation-starting"];
+const RANGE_ASKS = [["?problem=9", START_LABEL, "step"], ["?problem=7", START_LABEL, "step"], ["?matchup=pvp", CREATE_LABEL, "seat"]];
 
-async function rangeRun(browser, base, variant) {
+async function rangeRun(browser, base, variant, [search, label, asked]) {
   const context = await contextFor(browser, base, variant, false);
   const page = await context.newPage();
-  await page.goto(`${base}/allocations/12`);
-  const button = page.getByRole("button", { name: CREATE_LABEL, exact: true });
+  await page.goto(`${base}/allocations/12${search}`);
+  const button = page.getByRole("button", { name: label, exact: true });
   const problems = [];
-  await button.waitFor({ timeout: 10_000 }).catch(() => problems.push("range: no create button"));
+  await button.waitFor({ timeout: 10_000 }).catch(() => problems.push(`range: no ${label} button`));
   await page.waitForTimeout(1_000);
-  const box = await button.boundingBox().catch(() => null);
-  if (box && box.y + box.height > VIEWPORT.height) problems.push(`range: the create button ends at y=${Math.round(box.y + box.height)}, below the ${VIEWPORT.height} px view`);
-  const picks = await page.locator(".task .columns-two").first().boundingBox().catch(() => null);
-  if (!picks) problems.push("range: no player pickers");
-  else if (picks.y + picks.height > VIEWPORT.height) problems.push(`range: the player pickers end at y=${Math.round(picks.y + picks.height)}, below the ${VIEWPORT.height} px view`);
+  const inView = async (locator, what) => {
+    const box = await locator.boundingBox({ timeout: 1_000 }).catch(() => null);
+    if (!box) problems.push(`range: no ${what}`);
+    else if (box.y + box.height > VIEWPORT.height) problems.push(`range: the ${what} ends at y=${Math.round(box.y + box.height)}, below the ${VIEWPORT.height} px view`);
+  };
+  await inView(button, `${label} button`);
+  await inView(page.locator(`input[name=${asked}]`).last(), `last ${asked} choice`);
   await context.close();
-  return { name: `range page ${variant || "default"}`, problems, changes: [] };
+  return { name: `range page ${variant} ${search}`, problems, changes: [] };
 }
 
 const CHECK_VARIANTS = [["staff-check", "staff-w2-check-open"], ["check-failed", "staff-w2-check-failed"]];
@@ -346,7 +349,7 @@ try {
   const runs = await Promise.all([
     ...SIDES.flatMap(([colour, side]) => SEATS.map((seat) => consoleRun(browser, base, colour, side, seat))),
     ...SIDES.flatMap(([colour, side]) => SEATS.map((seat) => resultRun(browser, base, colour, side, seat))),
-    ...RANGE_VARIANTS.map((variant) => rangeRun(browser, base, variant)),
+    ...RANGE_VARIANTS.flatMap((variant) => RANGE_ASKS.map((ask) => rangeRun(browser, base, variant, ask))),
     ...CHECK_VARIANTS.map(([variant, shot]) => staffCheckRun(browser, base, variant, shot)),
     resultFirstPaint(browser, base).then(() => ({ name: "result first paint shot", problems: [], changes: [] })),
   ]);

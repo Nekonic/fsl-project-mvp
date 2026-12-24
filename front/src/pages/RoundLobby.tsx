@@ -361,7 +361,7 @@ function RoundForm({ allocation, matchup, problem, steps, search, start, onMade 
           {seats.length > 1 && (
             <Stack gap="sm">
               <Text strong tone="heading">{t("col.role")}</Text>
-              <Choices name="seat" value={seat} onValue={(next) => pickSeat(next as Seat)} options={seats.map((one) => ({ value: one, label: SEAT_LABEL[one] }))} />
+              <Choices name="seat" inline={!pvp} value={seat} onValue={(next) => pickSeat(next as Seat)} options={seats.map((one) => ({ value: one, label: SEAT_LABEL[one] }))} />
             </Stack>
           )}
           {opponent && (
@@ -374,7 +374,7 @@ function RoundForm({ allocation, matchup, problem, steps, search, start, onMade 
           {offered.length > 0 && (
             <Stack gap="sm">
               <Text strong tone="heading">{t("lobby.step")}</Text>
-              <Choices name="step" value={step} onValue={(next) => setSearch({ step: next })} options={offered.map((one) => ({ value: one.id, label: stepLabel(one, seat === "attack" ? "defence" : "attack") }))} />
+              <Choices name="step" value={step} onValue={(next) => setSearch({ step: next })} options={offered.map((one) => ({ value: one.id, label: stepLabel(one, seat === "attack" ? "defence" : "attack", "choice-line") }))} />
             </Stack>
           )}
           <ErrorNotice error={create.error} />
