@@ -480,6 +480,7 @@ class RunShown(serializers.Serializer):
 
 
 class RecordsQuery(serializers.Serializer):
+    round = serializers.IntegerField(required=False)
     problem = serializers.IntegerField(required=False)
     player = serializers.CharField(required=False, max_length=150)
     limit = serializers.IntegerField(required=False, min_value=1, max_value=200)

@@ -563,6 +563,10 @@ paths:
         name: problem
         schema:
           type: integer
+      - in: query
+        name: round
+        schema:
+          type: integer
       tags:
       - records
       security:

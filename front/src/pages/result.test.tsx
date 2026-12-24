@@ -5,7 +5,7 @@ import { score } from "../../mock/fixtures/result";
 import { ScoreReport } from "../panes/Score";
 import { rememberAllocation, rememberEndReason, rememberRound, rememberScore } from "../roundMemory";
 import { t } from "../strings";
-import { sendToRound } from "../testing/fakeEventSource";
+import { sayOn, sendToRound } from "../testing/fakeEventSource";
 import { human } from "../testing/round";
 import { json, nothing, refusal, serve, type Answer } from "../testing/serve";
 import { SignedIn } from "../testing/signedIn";
@@ -16,7 +16,7 @@ const ROUND = 95;
 const never = () => new Promise<Response>(() => undefined);
 const round = (more = {}) => ({
   round: ROUND, allocation: 9, wargame: "w1", problem: null, matchup: "pvp", phase: "ended", ending: false, players: [human("attack", "red-one"), human("defence", "blue-one")],
-  started: "2026-01-01T00:00:00Z", ends_at: null, ended: "2026-01-01T00:10:00Z", end_reason: "time_limit", ended_by: "", ended_by_role: "", operated: true, judge_at: null, ...more,
+  started: "2026-01-01T00:00:00Z", ends_at: null, ended: "2026-01-01T00:10:00Z", end_reason: "time_limit", ended_by: "", ended_by_role: "", operated: true, opened_by: "red-one", judge_at: null, ...more,
 });
 const range = (more = {}) => ({ allocation: 9, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: "2099-01-01T00:30:00Z", closed: null, ended_rounds: 1, rounds: [], ...more });
 const pending = { ...score, pending: true };
@@ -145,6 +145,47 @@ describe("the result page", () => {
     expect(screen.getByText(t("result.mistakes_ended", { allowed: 3 }))).toBeTruthy();
     expect(document.body.textContent).toContain(t("addresses.folded", { shown: "10.20.0.1, 10.20.0.2, 10.20.0.3", rest: 77 }));
     expect(document.body.textContent).not.toContain("10.20.0.4");
+  });
+});
+
+describe("the address of a round whose rows are gone", () => {
+  const gone = { [`GET /api/rounds/${ROUND}/`]: () => refusal(404, "unknown_round"), [`GET /api/rounds/${ROUND}/score/`]: () => refusal(404, "unknown_round") };
+  const RECORDS = `GET /api/records/?round=${ROUND}`;
+
+  it("leads to the record kept of it", async () => {
+    openResult({ ...gone, [RECORDS]: () => json([{ record: 84, round_number: ROUND }]) });
+    await vi.waitFor(() => expect(location.pathname).toBe("/records/84"));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says that there is no such round when none was kept", async () => {
+    openResult({ ...gone, [RECORDS]: () => json([]) });
+    expect(await screen.findByText(t("error.unknown_round"))).toBeTruthy();
+    expect(location.pathname).toBe(`/rounds/${ROUND}/result`);
+  });
+});
+
+describe("a newer round with the same player", () => {
+  const MINE = "GET /api/rounds/?mine=true";
+  const line = (number: number, phase: string) => ({ ...round({ round: number, phase }) });
+
+  it("is told on the result page of who did not open the range, as soon as it is made and as it starts, with the way to the console", async () => {
+    let mine = [line(ROUND, "ended"), line(ROUND - 1, "running")];
+    openResult({ [MINE]: () => json(mine) });
+    await screen.findByText("Accounts, partial");
+    expect(screen.queryByText(t("page.defence"))).toBeNull();
+    for (const phase of ["created", "running"] as const) {
+      mine = [line(ROUND, "ended"), line(ROUND + 1, phase)];
+      act(() => sayOn("/api/rounds/stream/", {}));
+      await screen.findByText(`${t("round.name", { round: ROUND + 1 })} ${t(`phase.${phase}`)}`);
+      expect(link(t("page.defence"))).toBe(`/rounds/${ROUND + 1}/defence`);
+    }
+  });
+
+  it.each(["red-one", "admin"])("is not looked for on the result page of %s", async (user) => {
+    const calls = openResult({ [MINE]: () => json([line(ROUND + 1, "created")]) }, user);
+    await screen.findByText("Accounts, partial");
+    expect(calls).not.toContain(MINE);
   });
 });
 
