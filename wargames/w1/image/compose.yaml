@@ -2,7 +2,7 @@ name: board
 
 services:
   board:
-    image: ghcr.io/nekonic/cr-board:${CR_IMAGE_TAG:-dev}
+    image: ghcr.io/nekonic/cr-board:dev
     container_name: board
     hostname: board
     pull_policy: never

@@ -81,11 +81,9 @@ VM 4대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니다(
 - x86_64 호스트, Kolla-Ansible 2025.1 이상, Heat. compute node는 KVM을 권장합니다.
 - [외부 네트워크](docs/OPENSTACK.md#25-external-network-and-floating-ips-admin-once)와 floating IP pool, [인터넷 연결](docs/OPENSTACK.md#26-internet-egress)
 - [flavor](docs/OPENSTACK.md#33-flavors-admin-once-init-chooses). `init`은 flavor를 만들지 않습니다.
-- Glance의 역할 이미지 3개. 기본 이름은 `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1`이고
-  `compute.images`에서 바꿉니다. target VM은 워게임마다 자기 이미지(워게임 문서의 `image`)로 뜹니다. 이 클라우드가 지금 쓰는 이름은 [docs/state/now.md](docs/state/now.md)에 있고,
-  굽는 법은 [이미지](docs/OPENSTACK.md#36-images)에 있습니다.
-  - 이미지의 `min_disk`는 이미지를 구운 빌더 VM의 디스크 크기가 됩니다. 이 값이 range VM의 flavor 디스크보다 크면
-    stack이 뜨지 않습니다.
+- Glance의 역할 이미지 3개. `uv run bin/bake deploy/roles/<역할>`이 만들고 그 이름을 `cloud.yaml`의
+  `compute.images`에 적습니다. target VM은 워게임마다 자기 이미지(워게임 문서의 `image`)로 뜹니다. 이 클라우드가 지금 쓰는 이름은 [docs/state/now.md](docs/state/now.md)에 있고,
+  만드는 법은 [이미지](docs/OPENSTACK.md#36-images)에 있습니다.
 - 공개 DNS의 와일드카드 A 레코드 `*.range.fsl.aps.or.kr` → edge의 인터넷 주소(121.134.88.42), 프록시 없이(DNS only).
   다른 도메인을 쓰면 플랫폼 환경 변수 `CR_SITE_DOMAIN`에 적습니다.
 - 그 zone의 DNS를 고칠 수 있는 Cloudflare API 토큰(`~/.cache/fsl-work/cloudflare-dns-token`). 플랫폼 VM이 이 토큰으로
@@ -248,7 +246,7 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 | `uv run bin/cloud up --replace` | 플랫폼 VM을 새로 만들고 range stack까지 맞춤. DB는 백업 후 복원. 사이트가 10분 넘게 끊김 |
 | `uv run bin/cloud down` | DB 백업 후 range stack, `cr-mgmt`, 플랫폼 VM 삭제 |
 | `uv run bin/platform-rebuild` | 플랫폼 VM만 교체. range는 맞추지 않음 |
-| `uv run bin/bake <역할> <이미지 이름> --base <빌더 이미지> --network <네트워크> --group <보안 그룹>` | 역할 이미지 하나를 구움. 빌더 VM에서 `install.sh`를 돌리고 부팅 설정을 확인한 뒤 Glance 이미지를 만들고 빌더를 지움([이미지](docs/OPENSTACK.md#36-images)) |
+| `uv run bin/bake <폴더> [파일 ...]` | 폴더 하나로 이미지를 만듦. `deploy/roles/<역할>`이면 역할 이미지를 만들어 이름을 `cloud.yaml`에 적고, 다른 폴더면 워게임의 target 이미지를 만들어 id를 찍음([이미지](docs/OPENSTACK.md#36-images)) |
 
 `<ref>`는 브랜치, 태그, 40자리 커밋 해시 중 하나입니다. 이전 버전으로 되돌릴 때는 그 버전의 태그를 적습니다.
 

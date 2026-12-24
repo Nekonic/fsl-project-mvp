@@ -1,0 +1,3 @@
+base: cr-kali-base
+user: kali
+flavor: m1.medium

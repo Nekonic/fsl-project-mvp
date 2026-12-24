@@ -27,7 +27,7 @@ Words used in this file:
   (`ready_ranges` on the wargame's row, set on the staff area's first screen,
   `/staff`, 1 by default, 0 allowed). Taking one starts its refill at once, off the learner's path.
 - **Role image**: a Glance image a range VM boots from, baked once from
-  `deploy/roles/<role>/` (`cr-<role>-bake1` by default).
+  `deploy/roles/<role>/` with `bin/bake`.
 - **Range VM**: one of a range stack's four VMs.
 - **Infra**: the range VM no learner gets a shell on as root: the edge router
   between `internet` and `dmz` (nftables), the edge's nginx that ends the sites'
@@ -115,7 +115,7 @@ user's password, flavor access, the base image and `cloud.yaml` (§4).
 | Kolla-Ansible cloud with Heat, Glance, Nova, Neutron (ML2/OVN) | done (this cloud) | §2 |
 | Project `fsl-range`, member user, clouds.yaml entry, quota check, flavor choice | `bin/cloud init` as admin (2026-11-15); flavors and quotas are never created or raised by it | §3 |
 | Base image, stock Ubuntu 24.04, upload with checksum check | `bin/cloud init` when missing; done (this cloud, 2026-10-20) | §3.6 |
-| Role images `cr-<role>-bake1` | baked by hand from `deploy/roles/<role>/install.sh`; active in Glance (this cloud, 2026-11-18). Rebaked from `restructure` on 2026-11-23 as `cr-infra-bake2`, `cr-waf-bake3` and `cr-target-bake2`, the range on `cr-kali-bake2` (the kali snapshot failed, §3.6); the §3.7-§3.10 checks passed on that range; `cr-kali-bake3` from `restructure` on 2026-11-24; `cr-kali-bake4` from `bot-rounds` on 2026-11-25 (the learner tunnel); `cr-waf-bake4` and `cr-target-bake3` from `integrate` on 2026-11-25 (each slot's own wargame is the WAF's default server; corp's links follow the address typed); `cr-waf-bake5` from `waf-920350` on 2026-11-25 (CRS 920350 removed), which the range ran from `waf5`; `cr-kali-bake5`, `cr-waf-bake6` and `cr-infra-bake3` from `sweep-fix` on 2026-11-28; `cr-waf-bake7` from `gate2-fix5` on 2026-11-29 (CRS's 403 goes on to the defence's `deny`); `cr-target-bake4` from `dev` on 2026-11-30 (board post 16); `cr-waf-bake8`, `cr-infra-bake4` and `cr-kali-bake6` from `fix-all-range` on 2026-11-30; `cr-infra-bake5` from `fix-live` on 2026-11-30 (a bot's own `Host` and `Accept`); `cr-kali-bake7` from `range-2` on 2026-11-30 (auditd command record shipped off the box; `install.sh` 39 min, snapshot 13 min, 14,502,133,760 bytes; `cr-kali-bake5` deleted for room). `cr-infra-bake6` from `dev` on 2026-12-01 UTC+9 (the router's 514/tcp from Kali and the relay of its records), which the range runs since; `cr-kali-bake8` from `cmd-record-2` on 2026-12-01 UTC+9 (prompt marks for the command record, root's shell bash; `cr-kali-bake6` deleted for room); `cr-kali-bake9` from `dev` on 2026-12-01 UTC+9 (the command record follows forks); `cr-target-bake5` from `fix-batch-3` on 2026-12-01 UTC+9; `cr-kali-bake10`, `cr-waf-bake9` and `cr-infra-bake7` from `dev` on 2026-12-06 UTC+9 (rules change only in the terminal, rsyslog no longer folds repeats); `cr-infra-bake8` from `dev` on 2026-12-06 UTC+9 (the analyst owns its home), which the range ran with `cr-kali-bake10`, `cr-waf-bake9` and `cr-target-bake5`; `cr-waf-bake10` from `dev` on 2026-12-06 UTC+9 (the analyst's writable rule folder, the reload's check by directive and by `SecRuleEngine`), which the range ran with `cr-infra-bake8`; `cr-waf-bake11` and `cr-infra-bake9` from `dev` on 2026-12-06 UTC+9 (the reload wrappers no longer wait for or print the platform's word on normal requests), which the range runs since with the bakes after it; `cr-kali-bake11`, `cr-waf-bake12` and `cr-target-bake6` from `dev` on 2026-12-07 UTC+9 (one site per range, wargames w1 and w2); `cr-waf-bake13` from `dev` on 2026-12-07 UTC+9 (the audit record without the response body); `cr-waf-bake14` from `dev` on 2026-12-08 UTC+9 (the reload wrapper reads nginx directives as nginx does; `install.sh` 13 min 49 s, snapshot 2.5 min, 4,091,805,696 bytes), which the range ran with `cr-infra-bake9`; `cr-waf-bake15` from `dev` on 2026-12-09 UTC+9 (HTTPS upstream for a site on 443 or 8443); `cr-infra-bake10` from `r184-p6` on 2026-12-10 UTC+9 (the customers' program replays the round's benign requests, §3.11; `install.sh` 2 min 23 s, snapshot 1.5 min, 3,078,488,064 bytes), which the range runs since; `cr-kali-bake12` from `dev` on 2026-12-11 UTC+9 (no web proxy: the mitmproxy service, the empty label file and the login shells' `http_proxy` dropped; `install.sh` 34.5 min, snapshot 9.5 min, 12,996,575,232 bytes; `cr-kali-bake9` deleted for room), which the range ran until 2026-12-14; `cr-kali-bake13`, `cr-waf-bake18` and `cr-infra-bake13` from `dev` on 2026-12-14 UTC+9 (the boxes' notices of user-orders #210 and the edge record: kali `install.sh` 35 min 50 s, snapshot 8 min 53 s, 12,981,698,560 bytes; WAF 21 min 50 s, 2 min 45 s, 4,786,159,616 bytes; infra 3 min 21 s, 1 min 30 s, 3,081,633,792 bytes; no image deleted); `cr-kali-bake14`, `cr-waf-bake19` and `cr-infra-bake14` from `dev` on 2026-12-16 UTC+9 (every forwarding action queues and retries, user-orders #216); `cr-infra-bake15` from `dev` on 2026-12-16 UTC+9 (one queue for every line the infra sends the collector, user-orders #217; `install.sh` 2 min 40 s, snapshot 1 min 43 s, 3,058,106,368 bytes), which the range ran with `cr-kali-bake14` and `cr-waf-bake19`; `cr-kali-bake15`, `cr-waf-bake20` and `cr-infra-bake16` from `dev` on 2026-12-20 UTC+9 (first-boot updates done and idle units masked at the bake, user-orders #226), which the range ran until 16:40 UTC+9; `cr-waf-bake21` and `cr-infra-bake17` (the range's since 16:40 UTC+9) and `cr-kali-bake16` (since 17:11 UTC+9) from `r226-kali` on 2026-12-20 UTC+9 (a trimmed cloud-init and a quiet kernel line on all three, the WAF and infra booting without the initramfs, user-orders #226; kali's command record read from auditd's own log, user-orders #241), which the range ran, kali until 2026-12-21 16:51 UTC+9 and the WAF and infra since; `cr-kali-bake17` and `cr-kali-bake18` from `loop4-c7` on 2026-12-21 UTC+9 (dhcpcd's `nodelay` and `noarp`, the second with the leases removed at the seal; both deleted the same day); `cr-kali-bake19` from `loop4-c7` on 2026-12-21 UTC+9 (also `reboot 0`, user-orders #226), which the range runs since 16:51 UTC+9 | §3.6 |
+| The three role images | `bin/bake deploy/roles/<role>`, which names each in `cloud.yaml`; done (this cloud: `cr-kali-bake19`, `cr-waf-bake23`, `cr-infra-bake18`) | §3.6 |
 | `cloud.yaml`: every cloud-specific value, validated | written by `bin/cloud init` (2026-11-15) | §4 |
 | Platform and wargame images on GHCR (`.github/workflows/images.yml`) | done (public, pulled 2026-10-11) | §5 |
 | Heat stack pulls images instead of `--build` | done (2026-10-11) | §5 |
@@ -212,7 +212,7 @@ mechanism). §8 has the symptom.
 **MTU.** The tenant networks' MTU is 1442 on OVN (Geneve) and 1450 on VXLAN with
 ML2/OVS. Neutron hands it to every VM, the platform VM sets Docker's MTU to its
 network's (§5.1), and a wargame's target image sets Docker's to its builder's
-(`docs/WARGAME-GUIDE.md` 2.2).
+(`docs/WARGAME-GUIDE.md` 1.2).
 
 ### 2.1 Install and deploy [admin, once]
 
@@ -636,7 +636,7 @@ each key's line is
 `GET /api/rounds/<round>/attack/terminal/` issues the attack player a key for
 Kali's `kali` user, and `GET /api/rounds/<round>/defence/waf/terminal/` the
 defence player a key for the WAF's `analyst` (§3.7), who may write only the defence's WAF files, and
-`GET /api/rounds/<round>/defence/ids/terminal/` a second key for the infra's `analyst` (§3.10), who may write
+`GET /api/rounds/<round>/defence/ids/terminal/` a second key for the infra's `analyst` (§3.7), who may write
 only the sensor's rule file; each answer
 carries the private key once, with the jump's host and port, and puts the
 public key into the box account's and the jump's `authorized_keys`; the box
@@ -705,8 +705,8 @@ Glance holds these kinds of image:
 |---|---|---|
 | `compute.base_image` (e.g. `ubuntu-24.04`) | the stock `noble-server-cloudimg-amd64.img`, checksum verified, uploaded as is (below) | `bin/cloud init`, once |
 | the Kali base | Kali's Generic Cloud image (`kali-linux-<ver>-cloud-genericcloud-amd64.tar.xz`), converted and uploaded once **[unverified]** | by hand, once |
-| `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1` (**(this cloud)** since 2026-12-21 `cr-kali-bake19`, since 2026-12-24 `cr-waf-bake23` and `cr-infra-bake18`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot, by `bin/bake` (below) | `bin/bake`, once per bake |
-| each wargame's target image (**(this cloud)** `w1-board-v9`, `w2-club-v3`) | baked by `docs/WARGAME-GUIDE.md` on a builder VM, then a Nova snapshot; its id goes in `image` of the wargame's document (a new version through the staff API) | by hand, once per bake |
+| the role images, `<role>-<date>-<time>` (**(this cloud)** `cr-kali-bake19`, `cr-waf-bake23` and `cr-infra-bake18`, named by hand before 2026-12-24) | made from `deploy/roles/<role>/` by `bin/bake` (below), which names each in `compute.images` | `bin/bake deploy/roles/<role>`, once per bake |
+| each wargame's target image, `<folder>-<date>-<time>` (**(this cloud)** `w1-board-v9`, `w2-club-v3`, named by hand) | made from its folder by `bin/bake` (`docs/WARGAME-GUIDE.md`); picked as the wargame's image on the staff screen, which makes a new version | `bin/bake <folder>`, once per bake |
 | a site image, `site-w<n>-v<version>-<6 hex>`: the target image of a wargame whose document names a Docker image (`docker`) | baked by the platform itself when the wargame's check is pressed, then a Nova snapshot (below) | the wargame's check (`staff_wargame_check`) |
 
 The platform VM installs or writes every package, tool, key and setting at
@@ -770,571 +770,105 @@ SHA256SUMS.gpg SHA256SUMS`.
 
 **The role images.** Each `deploy/roles/<role>/install.sh` runs as root on a
 builder VM that has egress, is idempotent, and ends by clearing cloud-init and
-the machine id (`cloud-init clean --logs`, an empty `/etc/machine-id`), so
-every range VM booted from the snapshot is a new instance. The role's boot
-units wait for `/etc/slot.env` (`ConditionPathExists`), so they do nothing on
-the builder. A few files in a role directory are links into the repo
-(`infra/suricata.yaml` and `infra/local.rules` into `deploy/suricata/`); copy
-the directory with the links resolved.
+the machine id, so every range VM booted from the snapshot is a new instance.
+The role's boot units wait for `/etc/slot.env` (`ConditionPathExists`), so they
+do nothing on the builder. A few files in a role directory are links into the
+repo or into the WAF's role; `bin/bake` copies what they point at.
 
-| Role | Builder's base | `install.sh` installs |
+| Role | Base | What the image holds |
 |---|---|---|
-| `kali` | the Kali base | `kali-linux-headless` and the tools of the Kali container before (nmap, sqlmap, nikto, whatweb, ffuf, gobuster, hydra, dirb, mitmproxy and others), auditd recording the `kali` account's `execve` (rules `/etc/audit/rules.d/60-commands.rules`, `pam_loginuid` in `/etc/pam.d/sudo-i` for `sudo -i -u kali`) with rsyslog shipping them to 121.134.88.42:514/tcp (through auditd's syslog plugin in images before `cr-kali-bake16`; since it rsyslog reads `/var/log/audit/audit.log` with `imfile` and the plugin is off, DECISIONS 2026-12-20 "Kali ships auditd's own log"), `command-heartbeat.timer` every 30 s (since `cr-kali-bake7`; earlier images kept a bash hook's `/var/log/commands.log`), the `command-mark` program the `kali` and `root` bash shells run at each prompt and before each typed line, audited under the key `mark`, and `bash` as root's shell (since `cr-kali-bake8`), `set-origin` (which leaves that port out of the origin SNAT), `slot-boot`, `set-peer` with `wireguard-tools` and `net.ipv4.ip_forward = 1` (the learner's tunnel; images baked before 2026-11-25 lack it), and a key-only `kali` user with bash and passwordless sudo; `board.com` and `corp.com` resolve to 121.134.88.42 in images before `cr-kali-bake11`; the slot's cloud-init writes the range's one site name `w<n>.range.fsl.aps.or.kr` to `/etc/hosts` at every boot (DECISIONS 2026-12-07 「Wargames are numbered」); sslh's systemd generator masked and `cloud-init.target` wanted by `multi-user.target`, so cloud-init runs on every boot (`docs/TROUBLESHOOTING.md` "A Kali VM booted without cloud-init"); `/etc/kali-motd/disable-all`, so the terminal's login shell inside a login shell does not print Kali's cloud banner twice (since `cr-kali-bake6`); images up to `cr-kali-bake11` also run a mitmproxy service that every login shell's `http_proxy` points at and that never adds a marker (DECISIONS 2026-12-11); since `cr-kali-bake16` the WAF's `cloud-init.cfg` as `/etc/cloud/cloud.cfg.d/90-boot-time.cfg` (the cloud-init modules a slot's user data needs, the config drive first, an ed25519 host key, the node's name on 127.0.1.1) and `quiet` on the kernel line (`/etc/default/grub.d/60-boot-time.cfg`), with the initramfs kept, since Kali's cloud kernel has `CONFIG_VIRTIO_BLK=m` and Kali's GRUB has no initrd-less fallback; since `cr-kali-bake19` the lines of `dhcpcd-boot-time.conf` in `/etc/dhcpcd.conf` (`nodelay`, `noarp`, `reboot 0`), so `networking` takes the lease of its control port on `cr-mgmt` at once instead of waiting a random delay, probing the address by ARP and asking 5 s for the lease the builder left (DECISIONS 2026-12-21 "Kali's dhcpcd takes its lease at once") |
-| `waf` | `compute.base_image` | nginx 1.24 from Ubuntu, ModSecurity 3.0.16 and its nginx connector built from release tarballs checked by SHA-256, CRS 4.25.1, the repo's `modsecurity.conf` and `sites.conf` (installed as `/etc/nginx/conf.d/sites.conf`; images baked before 2026-11-28 carry it as `conf.d/board.com.conf`; the JSON access log of every request, whose `refused` is a 400 or 403 the site did not answer itself and which carries `request_time` and `upstream_time`, both since `cr-waf-bake8`; the site's own status on every answer of the server in `X-Upstream-Status`, which the edge records and hides, since 2026-12-13), rsyslog, nftables, python3, the scratch CRS test's `probe.conf` and `probe-upstream.py` in `/usr/local/share/cr/` with its scratch folder `/var/lib/cr-crstest`, the `analyst` account (`analyst.sh`), the `nginx` reload wrapper in `/usr/local/sbin` and its `nginx.service` drop-in, `slot-boot`, which writes `/etc/nginx/slot/upstream.conf`, `server_name.conf` and `proxy.conf` from the slot's `SITE_UPSTREAM`, `SITE` and `SITE_SCHEME` for the one `default_server` (`proxy.conf` passes to the site over HTTPS without verifying its certificate when the wargame's port is 443 or 8443, over HTTP otherwise, since `cr-waf-bake15`; earlier images proxy over HTTP and pass `/internal/` to the site's 404 page), and the one defence file `/etc/nginx/defence/server.conf` beside `http.conf` (since `cr-waf-bake12`; earlier images hold a server per wargame with `board.listen`, `corp.listen` and a defence file per site, and the slot env since 2026-12-07 no longer sends what their `slot-boot` reads) |
-| `infra` | `compute.base_image` | nftables, conntrack, tcpdump, ethtool, rsyslog, nginx (the sites' TLS front, `edge.conf`, which records every request it passes or answers to `edge-record.json` since 2026-12-13, a restart-on-failure drop-in, the default site removed) with `/usr/local/sbin/edge-certificate`, Docker with `bridge: none` and no iptables, the pinned `jasonish/suricata` image (`suricata -T` run on the repo's config and rules), the `suricatasc` wrapper (`docker exec -i sensor suricatasc`; `-c reload-rules` first copies the rule file to `/var/lib/cr-reloaded/ids`, refuses a copy with `config: logging`, loads that copy and prints only suricatasc's reply; images before 2026-12-06 also printed the platform's warning of normal requests the rules alert on), the `tcpdump` wrapper in `/usr/local/sbin` (`dmz` only, the capture written as `analyst` under its home), `edge.nft` with the `pool` and `spent` sets and, since `cr-infra-bake6`, an input accept of 514/tcp on the router's address from Kali's own address only, `log-relay.conf` relaying Kali's audit records (`audisp-syslog`, taken on that address) to the collector as `kali-<slot> kali-audit` (since `cr-infra-bake15` every line bound for the collector, the WAF's, Suricata's, the edge's and Kali's, goes through one queue, so they arrive in the order the infra took them; DECISIONS 2026-12-16), the offline rule test's scratch folder `/var/lib/cr-ruletest`, `sensor.service`, `slot-boot`, the `analyst` account (`analyst.sh`) with the `suricata` wrapper (`docker exec sensor suricata -T`); `suricata` itself is only in the `sensor` container |
+| `kali` | the Kali base | `kali-linux-headless` and the attack tools (nmap, sqlmap, nikto, whatweb, ffuf, gobuster, hydra, dirb, mitmproxy and others); auditd recording the `kali` account's `execve` and rsyslog shipping `audit.log` to 121.134.88.42:514/tcp; `command-heartbeat.timer`, `command-mark`; `set-origin`, `set-peer` with `wireguard-tools`, `slot-boot`; a key-only `kali` user with bash and passwordless sudo; cloud-init on every boot (`docs/TROUBLESHOOTING.md` "A Kali VM booted without cloud-init"); the trimmed cloud-init, `quiet` on the kernel line with the initramfs kept (Kali's cloud kernel has `CONFIG_VIRTIO_BLK=m`), and dhcpcd's `nodelay`, `noarp` and `reboot 0` |
+| `waf` | `ubuntu-24.04` | nginx 1.24 from Ubuntu, ModSecurity 3.0.16 and its nginx connector built from release tarballs checked by SHA-256, CRS 4.25.1, `modsecurity.conf` and `sites.conf`, the defence files `/etc/nginx/defence/http.conf` and `server.conf`, rsyslog, nftables, the scratch CRS test (`probe.conf`, `probe-upstream.py`, `/var/lib/cr-crstest`), the `analyst` account (§3.7), the `nginx` reload wrapper, and `slot-boot`, which writes `/etc/nginx/slot/` from the slot's `SITE_UPSTREAM`, `SITE` and `SITE_SCHEME` |
+| `infra` | `ubuntu-24.04` | nftables, conntrack, tcpdump, ethtool, rsyslog, nginx (the sites' TLS front, `edge.conf`) with `edge-certificate`, Docker with `bridge: none` and no iptables, the pinned `jasonish/suricata` image, the `suricatasc`, `suricata` and `tcpdump` wrappers, `edge.nft` with the `pool` and `spent` sets, `log-relay.conf`, the offline rule test's folder `/var/lib/cr-ruletest`, the customers' program with its account `cr-users`, `sensor.service`, `slot-boot` and the `analyst` account (§3.7) |
 
-**The boxes' notices (user-orders #210, 2026-12-13).** Images baked from these
-roles carry what the platform's notices need. kali's `command-shipper.conf` and
-the WAF's `log-shipper.conf` send every `cr_notice` line to infra on 514/tcp.
-The WAF's `nginx` wrapper says `waf-reload` once the snapshot is in place and
-`waf-floor` when it asks for the floor, and reads the answer from the pipe
-`/var/lib/cr-reloaded/waf.answer`. infra's `log-relay.conf` forwards every
-`cr_notice` line to the platform on 5141/tcp; its `edge.conf` says
-`request-done` for every request not from a customer address
-(`/etc/nginx/edge-customers.conf`, written by `slot-boot`, which also says
-`edge-loaded`); `suricatasc` says `ids-reload`; and `customers.py` rereads its
-plan on SIGHUP. A platform from these commits on images baked before them gets
-no ready notice, so each build waits its whole deadline (`slot_builds.WAIT`,
-1800 s); the old WAF wrapper waits for a result file the platform no longer
-writes, so a reload holding a `limit_req` is refused after 60 s; and the platform's
-SIGHUP stops the old customers' program, which has no handler for it, and
-`Restart=no` in `cr-customers.service` leaves it stopped. Bake the three roles
-before deploying these commits. The 5141 rule of `cr-reach` is made by
-`bin/cloud up` and `bin/cloud up --replace` (`prepare` posts `/fabric/`), not
-by `--refresh`.
+A platform and role images from different commits can disagree on the boxes'
+notices (`cr_notice`): with no ready notice each build waits its whole deadline
+(`slot_builds.WAIT`, 1800 s). When a commit changes both, bake the roles before
+deploying it.
 
-The Ubuntu roles point apt at the Kakao mirror, purge `snapd`,
-`modemmanager` and the packages of `UNUSED_PACKAGES` in their `install.sh`
-(pollinate, unattended-upgrades, ubuntu-pro-client, apport, lvm2, mdadm,
-multipath-tools and the rest no range VM uses), and retry `apt-get` up to ten
-times (§2.6). Since `cr-waf-bake21` and `cr-infra-bake17` their cloud-init
-reads only the config drive and runs only the
-modules a slot's user data needs (`cloud-init.cfg`, installed as
-`/etc/cloud/cloud.cfg.d/90-boot-time.cfg`): no `growpart` or `resizefs`, since
-the image's disk is already the 30 GB of `dba.small` (a role on a larger flavor
-keeps the rest of its disk unused), no `apt_configure`, which spent
-about 30 s at every boot looking up Ubuntu mirrors by DNS, an ed25519 host
-key only, and the node's own name on 127.0.1.1 in `/etc/hosts`, without
-which rsyslog waited 3-6 s for that lookup at every start. GRUB boots the
-kernel with `console=ttyS0 quiet fsck.mode=skip` and without the initramfs
-(`GRUB_FORCE_PARTUUID`; after a panic, and at every reboot of the same VM,
-since `grub-initrd-fallback` stays masked, it boots with the initramfs).
-grub-common, systemd-pstore and dmesg are masked with the other idle units, and
-cloud-init runs in one process (`cloud-init --all-stages` behind its four stage
-units, as upstream lays them out for Ubuntu).
-`docs/DECISIONS.md` 2026-12-20 "The WAF and infra images boot with a trimmed
-cloud-init" has the measurements. Ubuntu's own `90_dpkg.cfg` sorts after
-`90-boot-time.cfg` and names a longer `datasource_list`; with a config drive
-attached `ds-identify` still finds ConfigDrive alone, as each role of the first
-ranges on these images logged.
+The Ubuntu roles point apt at the Kakao mirror, purge the packages no range VM
+uses, and retry `apt-get` up to ten times (§2.6). Their cloud-init reads only
+the config drive and runs only the modules a slot's user data needs, with no
+`growpart` or `resizefs`: a role on a flavor with a larger disk than its image
+leaves the rest unused. GRUB boots the kernel without the initramfs, and
+cloud-init runs in one process. `docs/DECISIONS.md` 2026-12-20 "The WAF and
+infra images boot with a trimmed cloud-init" has the measurements.
 
-The builder's flavor sets the image's disk. A Nova snapshot takes the
-builder's root disk as the image's virtual size and `min_disk`, and Heat
-refuses a range stack whose flavor has less disk than its image's `min_disk`
-(`StackValidationFailed: Image cr-waf-bake1 requires 40 GB minimum disk
-space. Flavor dba.small has only 30 GB.`). Bake on a flavor whose disk is no
-larger than the range VMs' flavor's, 30 GB for `dba.small`. **(this cloud)**
-`m1.medium` (2 vCPU, 4 GB, 30 GB) fits and has more vCPU for the source builds
-than `dba.small`.
-
-`bin/bake` bakes one role. The builder needs a network with egress that the
-machine running `bin/bake` reaches by ssh at the builder's own address, and a
-security group that takes that ssh:
+**`bin/bake <folder> [file ...]`** makes every image, a role's from
+`deploy/roles/<role>` and a wargame's target from any other folder. The folder
+holds `image.yaml`, `install.sh` and the files `install.sh` uses; a file that
+cannot be in the repo is given after the folder.
 
 ```bash
-uv run bin/bake <role> <image> --base <builder image> --network <network> --group <group> \
-  [--flavor m1.medium] [--user ubuntu]
+uv run bin/bake deploy/roles/waf
+uv run bin/bake wargames/w2/image ~/site.tar.gz
 ```
 
-It refuses an image name Glance already holds, and a server already named
-`bake-<image>`. It boots the builder `bake-<image>` with the `cr_image`
-property set to the image's name (up to three tries, deleting a builder that
-did not come up before the next), waits for ssh (up to 900 s) and for
-cloud-init, copies `deploy/roles/<role>/` with the links resolved and runs its
-`install.sh` as root. Then it checks what `install.sh` leaves for the range's
-boot, each check a line `ok <name>` or `failed <name>`:
-
-- every unit of the role's `IDLE_AT_BOOT` masked;
-- `ConditionNeedsUpdate` false for `/etc` and `/var`, so no first-boot update runs;
-- `/etc/cloud/cloud.cfg.d/90-boot-time.cfg` equal to the role's `cloud-init.cfg`, and `cloud-init-main` enabled;
-- `quiet` on the kernel line;
-- GRUB booting without the initramfs when `install.sh` sets `GRUB_FORCE_PARTUUID`, with it otherwise (kali);
-- `rsyslogd -N1` passing, for a role whose `install.sh` runs it (kali);
-- each line of the role's `dhcpcd-boot-time.conf` in `/etc/dhcpcd.conf` (kali: `nodelay`, `noarp`, `reboot 0`);
-- an empty machine id and no cloud-init instance left.
-
-Once every check passed it stops the builder, waits until Nova shows it
-`SHUTOFF`, snapshots it, and deletes it when Glance says the image is
-`active`. A failed `install.sh`, a failed or missing check line, a builder
-that shows `ERROR` or is still not `SHUTOFF` 300 s after the stop, or a
-snapshot that is not `active` stops it there with the builder kept. The key,
-its private file and the `clouds.yaml` entry come from `cloud.yaml`
-(`keys.key_name`, `keys.key_file`, `cloud`) unless given as `--key-name`,
-`--key` and `--cloud`. Its own lines start with the time in UTC+9.
-
-`bin/bake` first baked on the cloud on 2026-12-21 (UTC+9): kali's
-`cr-kali-bake17`, `cr-kali-bake18` and `cr-kali-bake19` (§3.6), and infra's
-`cr-infra-bake18` and `cr-infra-bake19` (below). The bakes of
-2026-12-20 ran the same steps from scripts outside the repo, which printed the
-checks without asserting them: the WAF and the infra from `ubuntu-24.04` on
-`dba.small`, kali from `cr-kali-base` on `m1.medium` as `kali`, each on the
-network `cr-dev` with the group `cr-bake`. **(this cloud)** The next bakes
-read:
-
-```bash
-uv run bin/bake waf cr-waf-bake24 --base ubuntu-24.04 --flavor dba.small --network cr-dev --group cr-bake
-uv run bin/bake infra cr-infra-bake20 --base ubuntu-24.04 --flavor dba.small --network cr-dev --group cr-bake
-uv run bin/bake kali cr-kali-bake21 --base cr-kali-base --user kali --network cr-dev --group cr-bake
-```
-
-The builder needs no floating IP when ssh reaches it through the platform VM,
-which has a port on `cr-platform`: the WAF re-bake of 2026-11-18 went that
-way. The bakes of 2026-11-23 reached the builders directly from another VM on
-`cr-platform`. A builder on the platform stack's network with the stack's
-group loses its rules and ssh when a replace deletes that stack (2026-11-23),
-and a hand builder there makes `bin/platform-rebuild` refuse (§5.3). The kali
-bake of 2026-11-24 used its own group `cr-bake` (ingress tcp 22 from the
-development VM's network, default egress), made outside every stack, on the
-development VM's network.
-
-`bin/bake` checks that the snapshot is `active` in Glance (`openstack image
-show`) before it deletes the builder, because `server image create --wait` can
-end with no image.
-On 2026-11-23 the kali snapshot `cr-kali-bake3` ended so, with Nova's instance
-action `createImage` showing `compute_snapshot_instance: Error` and no
-traceback a member user can see; the builder was deleted after it, so the
-45-minute bake was lost. On 2026-11-24 a second kali bake (`install.sh`
-35 min 35 s) failed the same way: the snapshot `cr-kali-bake4` was gone from
-Glance after 10 min 39 s, `compute_snapshot_instance: Error`, no traceback;
-this time the builder was kept until the image was gone. Both kali snapshots
-ended at about 10 minutes, while every role image of 5.7 GB or less went
-through and the same 14 GB kali snapshot passed on 2026-11-18. The admin then
-found that Glance's file store on the controller had 7.9 GB free for the 14.1 GB
-image, and deleted five unused images. A third kali bake the same day passed:
-`install.sh` about 43 min, the snapshot `cr-kali-bake3` (the name the first
-failed snapshot had left free) `queued` for about 16 min, then `saving`
-and `active` within seconds, 14,102,953,984 bytes, `min_disk` 30 GB. Free space on the
-Glance store is therefore the likely cause; no admin log was read, so it is
-not confirmed. Check the store's free space against the image's size before
-a kali bake. The range runs `cr-kali-bake3` since 2026-11-24.
-
-On 2026-11-25 `cr-kali-bake4` was baked from `bot-rounds` (the role gained
-`wireguard-tools`, `net.ipv4.ip_forward = 1` and `set-peer`), after deleting the
-unused `cr-kali-bake2` for room: `install.sh` about 38 min, snapshot `queued` 8
-min, `saving` 2 min, active at 14,086,701,056 bytes, `min_disk` 30 GB. A first
-builder booted from `cr-kali-bake3` instead of the Kali base, to rerun the
-idempotent `install.sh` on top, never answered ssh: its console stayed at
-`Job cloud-init-network.service/start running` past 10 min. Bake kali from the
-Kali base, as the table says.
-
-The builder takes one instance of the project's quota. Until 2026-11-24 the
-full default pool took all of it (§3.2: 17 of 17 on this cloud), so `server
-create` failed while the pool stood; the quota of 24 leaves room since. Free one first: an admin raises `instances` by
-one, or one range stack is deleted for the bake. Four builders at once need
-four instances and their cores: on 2026-11-23 all four slot stacks were
-deleted for the bakes, and `bin/cloud up` built them again afterwards.
-
-A server carrying the `cr_image` property is a builder to `DELETE leftovers/`,
-which deletes it; `bin/cloud up` and `bin/cloud up --replace` call it on every
-run (`prepare`), `--refresh` and `bin/cloud down` do not. `bin/bake` sets that
-property, so a builder a failed or interrupted bake left goes at the next
-`bin/cloud up`, and a `bin/cloud up` run during a bake deletes its builder; do
-not run one while a bake runs. `bin/cloud down` and `bin/platform-rebuild`
-delete only a server named `cr-build-<...>` with that property on the
-platform stack's network, as the stack's own; any other server with a port
-there, a `bake-<image>` builder included, makes both refuse (§5.3).
-
-**(this cloud)** The four images `bake1` were baked by hand on 2026-11-18
-(`docs/DECISIONS.md`). `cr-waf-bake1` was baked on a builder with a 40 GB disk,
-so its `min_disk` is 40 GB and `dba.small` cannot boot it; it was baked again,
-unchanged from `deploy/roles/waf/`, as `cr-waf-bake2` on an `m1.medium`
-builder: `install.sh` took 12 min 53 s (ModSecurity built from source), the
-snapshot 2 min 30 s. `cloud.yaml` names `compute.images.waf: cr-waf-bake2`;
-`cr-waf-bake1` stays in Glance, unused. The range stacks boot `cr-kali-bake1`,
-`cr-waf-bake2`, `cr-infra-bake1` and `cr-target-bake1`, each of virtual size
-30 GB and `min_disk` 30 GB, which `dba.small`'s 30 GB holds (§3.3). How long
-the other bakes take and how long the Kali image takes to boot once it is
-cached on the compute node are **[unverified]**. `cr-kali-bake2` was baked on
-2026-11-18 from `deploy/roles/kali/` on `dev` (sslh's generator masked,
-`cloud-init.target` wanted) on an `m1.medium` builder from `cr-kali-base`,
-reached through the platform VM as the user `kali`: the builder's
-`cloud-init-local` took about 5 min before ssh answered, `install.sh` 43 min
-27 s, the snapshot 10 min 54 s; virtual size 30 GB, `min_disk` 30 GB.
-
-On 2026-11-23 the roles were baked from `restructure` on `m1.medium` builders:
-`cr-infra-bake2` (`install.sh` about 10 min, snapshot 2 min 14 s),
-`cr-target-bake2` (at the branch's commit as `CR_IMAGE_TAG`, snapshot 6 min
-44 s) and `cr-waf-bake3` (snapshot 3 min 18 s), each `min_disk` 30 GB. The kali
-snapshot failed (above), so the range ran `cr-kali-bake2` until 2026-11-24,
-because nothing under `deploy/roles/kali` or the files it then linked
-changed between the tree it was baked from and `restructure`; it runs
-`cr-kali-bake3`, baked from `restructure`, from 2026-11-24, and `cr-kali-bake4`,
-baked from `bot-rounds`, since 2026-11-25.
-
-On 2026-11-25 `cr-target-bake3` and `cr-waf-bake4` were baked from `integrate`
-on `m1.medium` builders on the development VM's network with the group
-`cr-bake`, from `compute.base_image`: the target at `compute.target_tag`
-(the wargame images did not change, only corp's compose file), `install.sh`
-about 10 min, snapshot about 5 min, 5,619,122,176 bytes; the WAF `install.sh`
-about 12.5 min, snapshot about 3 min, 4,119,789,568 bytes; each `min_disk`
-30 GB. A second builder beside the first, with the four-slot pool standing,
-failed with `No valid host was found.`, and so did one beside a builder that
-was stopped but not yet deleted, so the two bakes ran one after the other.
-Glance took both snapshots without an image deleted.
-
-On 2026-11-25 `cr-waf-bake5` was baked from `waf-920350` (`modsecurity.conf`
-removes CRS 920350); the range runs it since the `waf5` replace of that
-evening.
-
-On 2026-11-29 `cr-waf-bake7` was baked from `gate2-fix5` (`sites.conf` sends
-CRS's 403 to `location @refused`, where the defence's `deny` writes its line)
-on an `m1.medium` builder from `ubuntu-24.04` on `cr-platform` with the group
-`cr-bake`. The development VM reached it only through the platform VM as a
-jump host (its ARP to the builder failed); a first builder booted from
-`cr-waf-bake6` did not answer at all and was deleted. `install.sh` about 17 min. `location
-@refused` went out of `sites.conf` on 2026-12-23 (DECISIONS, review round 60);
-the first image after `cr-waf-bake22` is without it.
-Before the snapshot, nginx started by hand with a `deny 127.0.0.1;` refused a
-CRS-matched request with 403 and wrote one `access forbidden by rule` line; the
-edit and the logs were put back.
-
-On 2026-11-30 (UTC+9) `cr-target-bake4` was baked from `dev` at the commit that
-added board post 16 to the seed, which is its `CR_IMAGE_TAG` and
-`compute.target_tag`, on an `m1.medium` builder from `ubuntu-24.04` on
-`cr-platform` with the group `cr-bake`, reached through the platform VM as a
-jump host, with the four-slot pool standing: `install.sh` about 11.5 min,
-snapshot about 5 min, 5,677,121,536 bytes, `min_disk` 30 GB. The WAF, infra and kali roles had not changed since
-their bakes, and corp's images had not changed since `cr-target-bake3`, so
-corp's new benign cases needed no other bake.
-
-On 2026-11-30 (UTC+9) `cr-infra-bake5` was baked from `fix-live` (the customers
-program sends a bot's own `Host` and `Accept`) on a `dba.small` builder on
-`cr-platform` with the group `cr-bake`, reached through the platform VM as a
-jump host, with the four-slot pool standing: `install.sh` 2.5 min, snapshot
-2 min 15 s, 3,063,480,320 bytes, `min_disk` 30 GB; the builder was deleted
-before the replace.
-
-On 2026-11-30 (UTC+9) `cr-waf-bake8`, `cr-infra-bake4` and `cr-kali-bake6` were baked
-from `fix-all-range` (the WAF's `refused` map and access-log timings, the
-customers program's bot headers, the Kali banner) with the four-slot pool
-standing, on `cr-platform` with the group `cr-bake`, reached through the
-platform VM as a jump host. A second `m1.medium` builder beside the kali one
-failed with `No valid host was found.`, but a `dba.small` (1 vCPU, 2 GB, 30 GB)
-fit, so the WAF and then the infra were baked on `dba.small` while kali ran on
-`m1.medium`: WAF `install.sh` about 25 min, snapshot about 3 min,
-4,768,923,648 bytes; infra `install.sh` about 5 min, snapshot about 2 min,
-3,057,778,688 bytes; kali snapshot 11 min 34 s (`queued` about 9 min, then
-`saving`), 14,111,735,808 bytes; each `min_disk` 30 GB. `cloud.yaml` names
-the three since.
-
-On 2026-11-28 `cr-kali-bake5`, `cr-waf-bake6` and `cr-infra-bake3` were baked
-from `sweep-fix` on `m1.medium` builders on the development VM's network with
-the group `cr-bake`, kali from `cr-kali-base`. A second builder beside the
-kali one failed with `No valid host was found.` while the four-slot pool
-stood, so the pool was deleted first (`DELETE pool/`, no allocation open) and
-the three bakes ran at once; the replace after them built every slot again.
-The unused `cr-kali-bake3` was deleted for Glance room first. waf and infra
-`install.sh` under 20 min each, snapshots about 4 min (4,012,769,280 and
-3,049,193,472 bytes); kali `install.sh` about 42 min, snapshot about 10 min,
-14,105,247,744 bytes; each `min_disk` 30 GB.
-
-A range stack names its images by `compute.images`, and the stack's digest
-holds the names, not the content (§6, §7): bake a changed role under a new
-name. The target boots the Glance image the `image` of the wargame's latest passed
-version names; a new target bake is a new id there, in the digest, so that
-wargame's stacks are replaced.
-
-On 2026-12-01 (UTC+9) `cr-infra-bake6` was baked from `dev` (the router's
-514/tcp from Kali and the relay of Kali's audit records) on a `dba.small`
-builder from `ubuntu-24.04` on `cr-platform` with the group `cr-bake`,
-reached through the platform VM as a jump host. com01's ephemeral disk was
-nearly full (a 30 GB builder had failed twice with `No valid host was
-found.`), so `cr-slot-3` was deleted first (`openstack stack delete --wait`,
-24 s, no allocation open): `install.sh` 2 min 20 s, snapshot 2 min,
-3,208,773,632 bytes, `min_disk` 30 GB; the builder was deleted before the
-replace, which built all four slots again on `cr-kali-bake7` and
-`cr-infra-bake6`.
-
-On 2026-12-01 (UTC+9) `cr-kali-bake8` was baked from `cmd-record-2` (each
-shell's prompt marks for the command record, root's shell bash) on an
-`m1.medium` builder from `cr-kali-base` on `cr-platform` with the group
-`cr-bake`, reached through the platform VM as a jump host as `kali`, with the
-four-slot pool standing: the builder found a host at the first try,
-`cloud-init-local` took about 5 min before ssh answered, `install.sh` 38 min
-(exit 0), snapshot 12.5 min (`queued` about 11 min, then `saving`),
-14,084,538,368 bytes, `min_disk` 30 GB. The unused `cr-kali-bake6` was deleted
-first for Glance room. The builder was deleted before the replace.
-
-On 2026-12-01 (UTC+9) `cr-kali-bake9` was baked from `dev` (the command
-record follows every program a learner's session runs, each shell's start-up
-left out) on an `m1.medium` builder from `cr-kali-base` with the group
-`cr-bake`, with the four-slot pool standing; the builder found a host at the
-first try. The development VM `cr-dev` sits on its own network `cr-dev`
-(10.20.0.0/24, the network the abandon of 2026-11-24 left), not on the
-platform stack's `cr-platform`, which has the same range: a builder on
-`cr-platform` gets no ARP answer from `cr-dev`, so this one, on
-`cr-platform`, was reached through the platform VM as a jump host as `kali`.
-An earlier builder of that morning, `cr-bake-kali9`, stopped answering ssh
-from both hosts with its install state unknown and was deleted unused.
-ssh through the jump host answered at its first try, 8 min after the
-create (the console still showed `cloud-init-local` at 4 min), `install.sh`
-39 min (exit 0, run under `nohup` on the builder with its log copied to the
-development VM each minute), snapshot 12 min 23 s (`queued` about 10 min,
-then `saving`), 14,090,240,000 bytes, `min_disk` 30 GB, Glance took it with
-no image deleted. The builder was deleted before the replace, which deleted
-the old platform stack and its network `cr-platform` with it.
-
-On 2026-12-01 (UTC+9) `cr-target-bake5` was baked from `fix-batch-3` (corp's
-database commits without waiting on the disk) on a `dba.small` builder from
-`ubuntu-24.04` on the development VM's network `cr-dev` with the group
-`cr-bake`, reached directly from the development VM, with the four-slot pool
-standing: ssh answered 80 s after the create, `install.sh` 18 min (exit 0,
-`CR_IMAGE_TAG` the `target_tag` of `cloud.yaml`), snapshot 9.5 min,
-6,734,217,216 bytes, `min_disk` 30 GB. The builder was deleted after it.
-
-On 2026-12-06 (UTC+9) `cr-kali-bake10`, `cr-waf-bake9` and `cr-infra-bake7`
-were baked from `dev` (rules change only in the terminal: the reload
-wrappers' check and warning; rsyslog no longer folds repeated lines; the
-WAF access line's millisecond time; the command record's typed line) on
-the development VM's network `cr-dev` with the group `cr-bake`, reached
-directly from the development VM. Two `dba.small` builders beside the
-`m1.medium` kali one failed with `No valid host was found.` while the
-four-slot pool stood, so the pool was emptied first (`staff_pool_empty`, no
-allocation open) and the three ran at once; the unused `cr-kali-bake8` was
-deleted first for Glance room. kali from `cr-kali-base`: `install.sh` 37.5 min
-(exit 0), snapshot 10 min (`queued` about 8 min, then `saving`),
-14,089,388,032 bytes; WAF on `dba.small`: `install.sh` 22.5 min (exit 0),
-snapshot 3 min, 4,802,412,544 bytes; infra on `dba.small`: `install.sh` 3 min
-(exit 0), snapshot 2.5 min, 3,534,618,624 bytes; each `min_disk` 30 GB. The
-builders were deleted before the replace.
-
-On `cr-infra-bake7` `/home/analyst` belonged to uid 1001 while `analyst`
-was uid 1002: the bake log shows useradd's "the home directory
-/home/analyst already exists", so the IDS terminal could not enter its home
-and `sudo tcpdump -w ~/x.pcap` could not write the capture. Why the
-directory was there before the account is not known; the builder was
-deleted. `analyst.sh` now gives the home to the account on both roles, and
-`cr-infra-bake8` was baked the same way from `dev` on 2026-12-06:
-`install.sh` 4 min (exit 0, no useradd
-warning, `analyst` uid 1001 owning its home), snapshot 3 min, 3,073,179,648
-bytes. `cr-waf-bake9` keeps the old `analyst.sh`; its home already belongs
-to the account, so the WAF needs no rebake for it.
-
-On 2026-12-06 (UTC+9) `cr-waf-bake10` was baked from `dev` (the analyst's
-rule folder writable so `sed -i` works, the reload wrapper refusing links,
-checking every reload that can refuse and reading `SecRuleEngine` as
-ModSecurity does, CRS rules loaded by name) on a `dba.small` builder on
-`cr-dev` with the group `cr-bake`, reached directly from the development VM,
-with the four-slot pool standing. A first try that morning had left a
-builder `cr-bake-waf10` of unknown state after an API DNS error; it was
-deleted and a new one made. ssh answered 40 s after the create,
-`install.sh` 21.5 min (exit 0, no useradd warning, `analyst` uid 1001
-owning its home, `nginx -t` passing), snapshot 3 min, 4,797,759,488 bytes,
-`min_disk` 30 GB. The builder was deleted before the replace.
-
-On 2026-12-06 (UTC+9) `cr-waf-bake11` and `cr-infra-bake9` were baked from
-`dev` (the `nginx` and `suricatasc` reload wrappers no longer wait for or
-print the platform's word on normal requests) on two `dba.small` builders
-from `ubuntu-24.04` on `cr-dev` with the group `cr-bake`, reached directly
-from the development VM with `~/.ssh/fsl_claude`, with the four-slot pool
-standing; both found a host at the first try and ssh answered within 4 min.
-infra: `install.sh` 3.5 min (exit 0, `analyst` uid 1001 owning its home),
-snapshot 3 min, 3,200,385,024 bytes; WAF: `install.sh` 24.5 min (exit 0,
-`analyst` owning its home, `nginx -t` passing), snapshot 5 min,
-4,751,556,608 bytes; each `min_disk` 30 GB. Glance took both with no image
-deleted. The builders were deleted before the replace.
-
-On 2026-12-07 (UTC+9) `cr-kali-bake11`, `cr-waf-bake12` and `cr-target-bake6`
-were baked from `dev` (one site per range: the WAF's one `default_server` and
-defence file `server.conf`, the target's compose projects `w1` and `w2`, kali
-without the `board.com` and `corp.com` lines) on `cr-dev` with the group
-`cr-bake`, reached directly from the development VM. No allocation was open,
-so the pool was emptied first (`staff_pool_empty`); the `m1.medium` kali
-builder still failed once with `No valid host was found.` while the slot
-stacks were being deleted, and the second create found a host. kali from
-`cr-kali-base`: ssh answered about 10 min after the create (cloud-init-local
-held the boot), `install.sh` 38 min (exit 0, no `board`, `corp` or
-`range.fsl` line in `/etc/hosts` or the cloud-init hosts template),
-snapshot 10.5 min, 14,094,893,056 bytes; WAF on `dba.small`: `install.sh`
-24 min (exit 0, `nginx -t` passing, `/etc/nginx/defence` holding only
-`http.conf` and `server.conf`, `analyst` uid 1001 owning its home), snapshot
-4 min, 4,870,832,128 bytes; target on `dba.small`: `install.sh` 10 min (exit
-0, `CR_IMAGE_TAG` the `dev` commit's CI tag, `/opt/wargames/w1` and `w2`,
-`baked.env` holding `SITE_ADDRESS` and `SITE_NAME`), snapshot 5 min,
-5,685,641,216 bytes; each `min_disk` 30 GB. Glance took all three with no
-image deleted. The builders were deleted before the replace.
-
-On 2026-12-07 (UTC+9) `cr-waf-bake13` was baked from `dev` (`modsecurity.conf`
-writes the audit record without the response body, part E, and drops the
-request body, part C, over 32 KiB, so a CRS alert on a large page fits
-rsyslog's 64 KiB line) on a `dba.small` builder from `ubuntu-24.04` on
-`cr-dev` with the group `cr-bake`, reached directly from the development VM,
-with the four-slot pool standing; the builder found a host at the first try
-and ssh answered 70 s after the create. `install.sh` 22.5 min (exit 0,
-`nginx -t` passing, `SecAuditLogParts ABCFHJZ`, `/etc/nginx/defence` holding
-only `http.conf` and `server.conf`, `analyst` uid 1001 owning its home),
-snapshot 3 min, 4,853,399,552 bytes, `min_disk` 30 GB. Glance took it with no
-image deleted. The builder was deleted before the replace.
-
-On 2026-12-11 (UTC+9) `cr-kali-bake12` was baked from `dev` (the role drops
-the mitmproxy service, the empty label file and the login shells'
-`http_proxy`, DECISIONS 2026-12-11; mitmproxy stays as a tool) on an
-`m1.medium` builder from `cr-kali-base` on `cr-dev` with the group
-`cr-bake`, reached directly from the development VM as `kali`, with no
-range standing; the unused `cr-kali-bake9` was deleted first for Glance
-room. The builder found a host at the first try and ssh answered 6 min
-after the create; `install.sh` 34.5 min (exit 0; no `/etc/profile.d/proxy.sh`,
-no proxy unit or program and no label folder, and no `board`, `corp` or
-`range.fsl` line in `/etc/hosts`), snapshot 9.5 min (`queued` about 8 min, then `saving`), 12,996,575,232 bytes,
-`min_disk` 30 GB. The builder was deleted before the replace.
-
-On 2026-12-12 (UTC+9) `cr-waf-bake16` and `cr-infra-bake11` were baked from
-`dev` as user-orders #196 shipped it (the infra: nginx ending TLS with
-`edge.conf` and `edge-certificate`, the sensor on the router's `dmz` NIC; the
-WAF: plain HTTP behind the edge and the reload's `too_large` line) on two
-`dba.small` builders from `ubuntu-24.04` on `cr-dev` with the group
-`cr-bake`, reached directly from the development VM, with no range standing.
-Both found a host at the first try and ssh answered 59 s after the create.
-infra: `install.sh` 3 min 8 s (exit 0, `suricata -T` and `nginx -t`
-passing), snapshot 1 min 38 s, 3,245,998,080 bytes; WAF: `install.sh` 21 min
-53 s (exit 0, `nginx -t` passing), snapshot 2 min 24 s, 4,841,275,392 bytes;
-each `min_disk` 30 GB. Glance took both with no image deleted, and each
-builder was deleted after its snapshot was `active`.
-
-The same evening `cr-waf-bake17` and `cr-infra-bake12` were baked the same
-way from `dev` with the log path that carries a 4 MiB audit record
-(rsyslog `maxMessageSize` 4m on both, the infra's relays to the collector
-over TCP; DECISIONS 2026-12-12). ssh answered 66-69 s after the create.
-infra: `install.sh` 3 min 7 s (exit 0), snapshot 1 min 34 s, 3,086,155,776
-bytes; WAF: `install.sh` 21 min 7 s (exit 0), snapshot 2 min 24 s,
-4,832,100,352 bytes; each `min_disk` 30 GB.
-
-On 2026-12-14 (UTC+9) `cr-kali-bake13`, `cr-waf-bake18` and
-`cr-infra-bake13` were baked from `dev` with the boxes' notices of
-user-orders #210 (above) and the edge record, at once, on `cr-dev` with the
-group `cr-bake`, reached directly from the development VM, with no range
-standing: kali on an `m1.medium` builder from `cr-kali-base`, the WAF and
-infra on `dba.small` builders from `ubuntu-24.04`. All three found a host at
-the first try; ssh answered about 2.5 min after the create for the WAF and
-infra, 8.5 min for kali. infra: `install.sh` 3 min 21 s (exit 0, `nginx -t`
-passing), snapshot 1 min 30 s, 3,081,633,792 bytes; WAF: `install.sh` 21 min
-50 s (exit 0, `nginx -t` passing), snapshot 2 min 45 s, 4,786,159,616 bytes;
-kali: `install.sh` 35 min 50 s (exit 0), snapshot 8 min 53 s, 12,981,698,560
-bytes; each `min_disk` 30 GB. Glance took all three with no image deleted,
-and each builder was deleted after its snapshot was `active`.
-
-On 2026-12-15 (UTC+9) `cr-kali-bake14`, `cr-waf-bake19` and `cr-infra-bake14`
-were baked from `dev` with every forwarding action of the three roles' rsyslog
-files on its own queue with endless retry (user-orders #216), the same way
-and at once: kali on an `m1.medium` builder from `cr-kali-base`, the WAF and
-infra on `dba.small` builders from `ubuntu-24.04`, on `cr-dev` with `cr-bake`.
-The unused `cr-kali-bake10` was deleted first for Glance room. ssh answered
-about 1.3 min after the create for the WAF and infra, 9 min for kali. infra:
-`install.sh` 3 min 55 s (exit 0), snapshot 1 min 48 s, 3,367,567,360 bytes;
-WAF: `install.sh` 22 min 8 s (exit 0), snapshot 3 min 3 s, 4,870,504,448
-bytes; kali: `install.sh` 36 min 46 s (exit 0), snapshot 9 min 21 s,
-12,977,504,256 bytes; each `min_disk` 30 GB. Each builder was deleted after
-its snapshot was `active`.
-
-On 2026-12-20 (UTC+9) `cr-kali-bake15`, `cr-waf-bake20` and `cr-infra-bake16`
-were baked from `dev` with the first-boot updates done and the units a slot's
-boot ran for nobody masked (`first_boot_updates_done`, `idle_units_masked`;
-user-orders #226), the same way and at once, with no range standing and no
-image deleted. ssh answered 74-81 s after the create for the WAF and infra,
-10 min for kali. infra: `install.sh` 4 min 23 s (exit 0), snapshot 1 min 44 s,
-3,101,163,520 bytes; WAF: `install.sh` 23 min 8 s (exit 0), snapshot 3 min 5 s,
-4,837,605,376 bytes; kali: `install.sh` 37 min 49 s (exit 0), snapshot 9 min
-23 s, 12,994,019,328 bytes; each `min_disk` 30 GB. Before each snapshot
-`systemd-analyze condition 'ConditionNeedsUpdate=/etc'` and `=/var` printed
-`Conditions failed.` and every unit of `IDLE_AT_BOOT` was `masked`. The first
-range on them took 699.6 s (kali's 13 GB image copied to com01), the next six
-135.5-153.4 s. Each builder was deleted after its snapshot was `active`.
-
-On 2026-12-20 (UTC+9) `cr-waf-bake21` and `cr-infra-bake17` were baked from
-`r226-kali` (the WAF and infra recipe of user-orders #226: unused packages
-purged, a trimmed cloud-init in one process, the kernel booted quietly without
-the initramfs) and `cr-kali-bake16` from the same branch with kali's part of it
-and the command record of user-orders #241, the same way and at once, with no
-range standing; `cr-kali-bake14`, `cr-waf-bake19` and `cr-infra-bake15` were
-deleted after the new images went live. ssh answered 62-67 s after the create
-for the WAF and infra, 352 s for kali. infra: `install.sh` 4 min 42 s (exit 0),
-snapshot 1 min 34 s, 3,125,739,520 bytes; WAF: `install.sh` 23 min 43 s
-(exit 0), snapshot 3 min 4 s, 4,836,556,800 bytes; kali: `install.sh` 42 min
-5 s (exit 0), snapshot 9 min 53 s, 12,993,167,360 bytes; each `min_disk`
-30 GB. Before each snapshot GRUB's environment was empty and both
-`ConditionNeedsUpdate` checks printed `Conditions failed.`; kali's
-`/boot/config-7.2.15+kali-cloud-amd64` holds `CONFIG_VIRTIO_BLK=m`. The first
-range on the new WAF and infra took 305.1 s, the first with the new kali
-452.6 s (its 13 GB copy to com01); the next four 144.5, 131.9, 135.7 and
-130.7 s.
-
-On 2026-12-21 (UTC+9) `bin/bake` baked three kali images from `loop4-c7`, one
-after another, from `cr-kali-base` on `m1.medium` with no range standing
-(candidate 7 of the press-time loop, DECISIONS 2026-12-21 "Kali's dhcpcd takes
-its lease at once"); `cr-kali-bake15` was deleted for room before the first.
-`cr-kali-bake17` added dhcpcd's `nodelay` and `noarp`; `cr-kali-bake18` also
-removed the dhcpcd leases at the seal, and its ranges still booted with the
-builder's lease; `cr-kali-bake19` holds `nodelay`, `noarp` and `reboot 0` from
-`deploy/roles/kali/dhcpcd-boot-time.conf`, and the range runs it since 16:51
-UTC+9. ssh and cloud-init answered 320-323 s after the create; `install.sh`
-took 2140, 2095 and 2063 s (exit 0), the checks 18, 19 and 19 lines, all `ok`,
-the snapshot 551, 546 and 558 s, 12,976,783,360, 12,954,959,872 and
-12,993,167,360 bytes, each `min_disk` 30 GB. The first range on each took
-440.6, 452.6 and 423.3 s (its 13 GB copy to com01). `cr-kali-bake17` and
-`cr-kali-bake18` were deleted after the range went back to `cr-kali-bake16`,
-which stays in Glance.
-
-On 2026-12-21 (UTC+9) `bin/bake kali cr-kali-bake20` baked from `cr-kali-base`
-on `m1.medium` (candidate 1 of the press-time loop, DECISIONS 2026-12-21 "The
-first range on a new role image no longer copies it to com01"): ssh and
-cloud-init answered after 323 s, `install.sh` took 2164 s (exit 0), the 19
-checks were `ok`. Its snapshot was still `queued` 1913 s after it started, with
-the builder's task state back to none and nothing uploaded, and `bin/bake` kept
-the builder. The queued image was deleted and the kept builder snapshotted
-again by hand (`openstack server image create --name cr-kali-bake20
-bake-cr-kali-bake20`), `active` 435 s later, 13,000,245,248 bytes. The range ran
-it from 20:10 to 20:35 UTC+9 for four presses, then went back to
-`cr-kali-bake19`; `cr-kali-bake20` is deleted, and `cr-kali-bake16` and
-`cr-kali-bake19` stay in Glance.
-
-On 2026-12-21 (UTC+9) `bin/bake infra` baked `cr-infra-bake18` and
-`cr-infra-bake19` from `ubuntu-24.04` on `dba.small` at once (candidate 2 of
-the fifth press-time loop, DECISIONS 2026-12-21 "Not kept: the infra image
-reads its boot disk ahead in 4 MiB"): the first without a change, `install.sh`
-271 s, 34 checks `ok`, snapshot 103 s, 3,146,842,112 bytes; the second with
-the 4 MiB read-ahead rule, 313 s, 35 checks, 82 s, 3,149,135,872 bytes. Both
-hold the same 626 packages as `cr-infra-bake17`. The range ran them from 21:13
-to 22:13 UTC+9, then went back to `cr-infra-bake17`; both are deleted, and
-`cr-infra-bake16` and `cr-infra-bake17` stay in Glance.
-
-### 3.7 The side split's rebake (infra and WAF)
-
-The side split changes two role images; kali and target are unchanged. Until
-both are baked and named in `compute.images`, a range runs the old edge and
-WAF: the WAF's error log is not shipped, so no origin is ever spent, a spent
-origin is not dropped at the edge, and the rule test has no scratch CRS instance or `analyst` account to
-reach. The procedure was the bake by hand §3.6 described then (today
-`bin/bake`), once per role, under new names. **(this cloud)** Both were baked
-on 2026-11-23 (§3.6), and the checks below ran on one slot of that range and
-passed, with the exception noted at each.
-
-| Role | New name | What changed in `deploy/roles/<role>/` |
+| `image.yaml` | Meaning | Left out |
 |---|---|---|
-| `infra` | `cr-infra-bake2` | `edge.nft` declares the sets `pool` and `spent` (`type ipv4_addr`) and drops `ip saddr @spent` and then `ip saddr != @pool` from `wan` before the established accept, so an open keep-alive or sqlmap connection of a spent origin stops too and an address the platform never put in `pool` reaches nothing; `sandbox/edge.py` adds the addresses after each `slot-boot` load and flushes a spent origin's conntrack entries (package `conntrack`). `tcpdump` for `sandbox.suricata.capture` (probe recording), `/var/lib/cr-ruletest` (0700) for `sandbox.suricata.offline_test`, which runs the same pinned image and `/etc/suricata/suricata.yaml` with `-r` and reads the scratch `eve.json`, never `/var/log/suricata`. `log-relay.conf` relays the WAF's `nginx-access` lines instead of `nginx`, and its `nginx-error` lines (shown in Kibana) |
-| `waf` | `cr-waf-bake3` (**(this cloud)**; `cr-waf-bake2` is taken) | `sites.conf` (then named `board.com.conf`) writes every request to `/var/log/nginx/access.json` as JSON (`time`, `client_ip`, `vhost`, `request`, `status`, `refused` from the one `$refused` map of 400 and 403, `request_id` from `X-Request-ID` when it has a marker's shape and empty otherwise, so a padded or repeated header cannot push the line past the shipper's 64 KiB), and `log-shipper.conf` ships it under Tag `nginx-access` in place of `refused.log`. `board.com.conf` also writes `error_log /var/log/nginx/error.log warn;`, which `log-shipper.conf` ships under Tag `nginx-error`, and includes the defence files `/etc/nginx/defence/http.conf` (at `http` level), `board.com.conf` and `corp.com.conf` (in each `server`). `install.sh` creates those three, `crs-setup.conf` (from the example), REQUEST-900 and RESPONSE-999 when absent. `probe.conf` and `probe-upstream.py` for `sandbox.crs.scratch_check` and `scratch_test`. `analyst.sh` creates the defence player's account and makes those six defence files analyst:analyst 0664 in root:analyst 1775 directories (2026-12-06; before, root:analyst 0664 files in root directories, where `sed -i` failed; since `cr-waf-bake12` the defence files are five, `server.conf` in place of the two site files) |
+| `base` | the builder's image in Glance | refused |
+| `user` | the base image's login user | `ubuntu` |
+| `port` | the port a target's site answers on | 80 |
+| `flavor` | the builder's flavor | the role's, or `target`'s, in `compute.flavors` |
 
-`pool` holds a round's attack origins (filled when
-the round starts) or, for a probe allocation, the origin it wears (admitted before
-each case); every other address from `wan` is dropped, so a learner with sudo
-on kali cannot send from an unused origin-subnet address. On a fresh slot the
-set is empty and kali reaches nothing on the target. Each round start empties
-both sets before it fills them
-(`sandbox.edge.restart`), so an allocation's next round does not inherit the last
-round's spent origins. The round's end empties both sets again, so
-between rounds nothing from kali reaches the target, a process the learner
-left running there included.
+A Nova snapshot takes the builder's root disk as the image's `min_disk`, and
+Heat refuses a range stack whose flavor has less disk, so the builder's flavor
+is the range VM's own unless `image.yaml` names another. kali names `m1.medium`,
+which has the same 30 GB and more vCPU and RAM for the package installs.
 
-**The `analyst` account** (`deploy/roles/waf/analyst.sh`), which the defence
+Run it on a VM of the project: the builder goes on that VM's own network
+(`--network` names another) and ssh goes to the builder's own address. The
+project needs a security group `cr-bake` that takes tcp 22 from there, and one
+free instance (§3.2). The key and the `clouds.yaml` entry come from
+`cloud.yaml` (`keys.key_name`, `keys.key_file`, `cloud`).
+
+1. It boots `bake-<image>` with the `cr_image` property (up to three tries),
+   and waits for ssh (up to 900 s) and for cloud-init.
+2. It copies the folder and the extra files to `/tmp/<name>/` and runs
+   `install.sh` as root. `install.ps1` is refused: only Linux images are made.
+3. For a role it checks what `install.sh` leaves for the range's boot: every
+   unit of `IDLE_AT_BOOT` masked, no first-boot update, the role's
+   `cloud-init.cfg` in place and `cloud-init-main` enabled, `quiet` on the
+   kernel line, GRUB with or without the initramfs as `install.sh` sets it, a
+   valid rsyslog configuration and dhcpcd's lines (kali), an empty machine id
+   and no cloud-init instance.
+4. For a target it reboots the builder and waits up to 600 s until the site
+   answers on its port with a code from 200 to 499. Then
+   `deploy/image/seal.sh` removes the ssh host keys, the machine id, the
+   builder's keys, shell histories, logs and the copied files, resets
+   cloud-init, and checks that they are gone and that `/opt/range/reset` and
+   `/opt/range/check` are root's with mode 700.
+5. It stops the builder, snapshots it once Nova shows `SHUTOFF`, and deletes it
+   once Glance shows the image `active`.
+6. For a role it writes the new name into `compute.images.<role>` of
+   `cloud.yaml` and changes no other line; `bin/cloud up` then rebuilds the
+   ranges nobody holds. For a target it prints the image's id.
+
+The image's name is the folder's name with the date and time (UTC+9); a folder
+named `image` gives its parent's. The folder's commit is the image's `commit`
+property, ending in `-dirty` when the tree had changes. The stack's digest
+holds image names (§6, §7), so a new name is what makes a range stale; an older
+image comes back by writing its name into `cloud.yaml` by hand.
+
+A step that fails stops there with its reason and keeps the builder. When the
+seal's checks failed, `openstack server reboot` brings ssh back, since
+cloud-init runs anew. `DELETE /leftovers/` deletes every server that carries
+`cr_image`; `bin/cloud up` and `bin/cloud up --replace` call it on every run,
+`--refresh` and `bin/cloud down` do not. So a `bin/cloud up` during a bake deletes its builder. `bin/cloud down`
+and `bin/platform-rebuild` refuse while a builder has a port on the platform
+stack's network (§5.3).
+
+`server image create --wait` can end with no image. **(this cloud)** Two kali
+snapshots were lost so on 2026-11-23 and 2026-11-24 while Glance's store had
+7.9 GB free for a 14 GB image; check the store's free space before a kali bake.
+
+**(this cloud)** The last bakes: kali `install.sh` 2063 s and a snapshot of
+558 s; the WAF 1523 s and 117 s; infra 310 s and 103 s;
+w2 312 s and 78 s, 2.2 GB, 8 min 34 s from the command to the id (2026-12-24).
+
+### 3.7 The `analyst` account
+
+`deploy/roles/waf/analyst.sh` makes the account that the defence
 player's terminal and its jump grant log in as (when the round ends and the
 grant is revoked, `sandbox.jump.end_account` clears its crontab and `at` jobs,
 disables its linger, ends its logind sessions and kills its processes):
@@ -1386,61 +920,25 @@ platform replays them against it in the background after it is live
 notice reaches the platform, from that snapshot rather than the live files, so an edit
 made after the reload is neither recorded nor undone.
 
-**After the bakes**, name `compute.images.infra: cr-infra-bake2` and
-`compute.images.waf: cr-waf-bake3` in `cloud.yaml` and run `bin/cloud up
---replace` (§7): every stack no allocation holds is stale and is rebuilt. Then,
-on one slot, the spec's checks for this step, as they ran on 2026-11-23, when
-the site files were `board.conf` and `corp.conf` and a reload needed a passed
-rule test (`POST defence/waf/test/` and `POST defence/ids/rules/test/` are
-gone since 2026-12-06; since `cr-waf-bake12` the one site file is
-`server.conf`):
+On the infra `deploy/roles/infra/analyst.sh` makes the same account for the sensor:
 
-```bash
-sudo nft list set ip edge spent                    # on the infra: the set exists, empty until an origin is spent
-sudo nft list set ip edge pool                     # on the infra during a round: its attack origins
-sudo tail -1 /var/log/nginx/access.json            # on the WAF after one request: request_id is the X-Request-ID
-```
+- it writes only `local.rules`, through an ACL (`u:analyst:rw`), because the
+  sensor container's start chowns `/var/lib/suricata` to its own user, which
+  keeps an ACL but not a group;
+- `sudo` allows only `/usr/local/bin/suricata -T` and
+  `/usr/local/bin/suricatasc -c reload-rules`, which copies the rule file into
+  `/var/lib/cr-reloaded/ids`, refuses a copy with `config: logging` and loads
+  that copy;
+- `/etc/suricata`, `/var/log/suricata` and the rsyslog files keep no group or
+  other write bit, and `/usr/local/share/slot`, `/var/lib/cr-ruletest` and
+  `/var/lib/cr-reloaded` are root 0700;
+- its nft fence takes packets on `lo` only to `127.0.0.0/8` and `::1`, because
+  the infra's log relay listens on the host's own address and a packet to that
+  address also leaves on `lo`.
 
-- a request's access line reaches Elasticsearch as module `nginx_access` with
-  its `request_id`, and a 200 makes no Detection (`GET defence/alerts/`);
-- a WAF rule test (`POST defence/waf/test/`) returns, for one case, whether it
-  alerted and whether the WAF refused it, and the live audit log's line count is unchanged; it passes only once the
-  wargame's probes are recorded (below): before that every benign case lists
-  in `untested_benign`, so this check and the reload checks that need a
-  passed test come after the recordings;
-- an IDS rule test (`POST defence/ids/rules/test/`) leaves
-  `/var/log/suricata/eve.json` unchanged;
-- as `analyst`, `touch /etc/nginx/x` and `curl http://<the infra's address>/`
-  fail, while `echo >> /etc/nginx/defence/board.conf`, `sudo nginx -t`
-  and `curl http://127.0.0.1/` succeed and `sudo nginx -T` prints the
-  configuration; `sudo nginx -s reload` of that edit prints that the files
-  match no rule test that passed and loads nothing, and succeeds once
-  `POST defence/waf/test/` with the same file passed;
-- a defender `deny <the worn origin>;` in `/etc/nginx/defence/board.conf`,
-  tested and reloaded, leaves an `access forbidden by rule` line that reaches
-  Elasticsearch as module `nginx_error` and spends that origin
-  (`X-Origins-Left` on the next attack answer is one lower); not run by hand
-  on 2026-11-23, `test/test_origin_spend.py` passed in the acceptance run
-  (since 2026-12-22 `test/test_reload_mistakes.py` holds the spent origin);
-- as `analyst`, `nohup sleep 9999 &` and a crontab line are gone once the
-  round ends (`pgrep -u analyst` and `sudo crontab -l -u analyst` on the WAF
-  show nothing);
-- on kali, `sudo iptables -t nat -F ORIGIN-SNAT`, then `sudo ip addr add <an
-  unused origin-subnet address> dev <its internet NIC>` and `curl --noproxy
-  '*' --interface <that address> http://board.com/` time out, while the API's
-  requests still answer. Flush first: `set-origin` rewrites every packet
-  leaving that NIC to the worn origin, so without the flush the curl leaves
-  from the worn origin and answers 200 (the WAF logs the worn origin as its
-  `client_ip`);
-- a closed round's `/vm-terminal/<side>/<round>/ws` answers `409` with code
-  `round_closed`, not 500;
-- after a round ends, `sudo nft list set ip edge pool` on the infra is empty
-  and a `curl http://board.com/` left running on kali times out;
-- on kali, `curl -H "X-Request-ID: $(printf 'a%.0s' $(seq 200))"
-  http://board.com/` leaves an access line whose `request_id` is empty and
-  whose `client_ip` is the worn origin.
+### 3.8 Probe recordings
 
-**Probe recordings** come from the wargame check (`POST /api/staff/wargames/<id>/check/`,
+They come from the wargame check (`POST /api/staff/wargames/<id>/check/`,
 `staff_wargame_check`): it builds a range of its own from the wargame's latest version, sends every
 benign and attack request, and writes the recordings to `CR_PROBES` (`/data/probes/<id>/v<version>/` in
 `compose.yaml`, on the `platformdata` volume), where a round of that version replays them. `bin/cloud up`
@@ -1450,125 +948,6 @@ version. `bin/backup` archives `/data/probes` beside the store and restores it a
 deletes the wargame's other folders there (`probes_trimmed` in `platform/training/content/wargames.py`): it keeps
 the version just checked, the last two that passed (a check run again on the newest can fail, and learners then get
 the one before it) and every version a round not judged yet names.
-
-### 3.8 Benign traffic moves to the infra (infra and kali rebake)
-
-The customers program (`deploy/roles/infra/customers.py`, then `users.py`) and the benign cases no
-longer run on kali. Until the infra is rebaked, a range has no customers:
-the platform starts `cr-customers.service` on the infra and the old image
-has no such unit, so starting the customers fails and the round records the
-error in `Round.traffic`.
-
-| Role | What changed in `deploy/roles/<role>/` |
-|---|---|
-| `infra` | `install.sh` creates the system account `cr-users` and `/var/lib/cr-users`, installs `customers.py` (`users.py` in images baked before 2026-11-28) into `/usr/local/lib/cr-users/` and the unit `cr-customers.service` (not enabled; the platform starts it with a round's plan and stops it at the round's end), and installs `python3` and `curl`. `slot-boot` puts the slot's customer addresses (`CUSTOMERS` in `/etc/slot.env`) on a dummy link `customers` as /32s and points the sites (`SITES`) at the WAF's front in `/etc/hosts` |
-| `kali` | nothing in its role files; it stands on one address per origin now, which comes from `/etc/slot.env`, not the image. It is rebaked with the infra so both images come from the same tree |
-
-The customers leave the infra's DMZ port, which already allows every source
-address (the pair `0.0.0.0/0`, since it routes), and reach the WAF's front
-directly; the WAF answers through its default route, the infra. No Heat
-change: no network path is new. The customer addresses are not in the
-edge's `pool`, so kali cannot send from them.
-
-After the bakes, name both in `compute.images` and run `bin/cloud up
---replace`. Checks on one slot (passed on 2026-11-23 with `cr-infra-bake2` and
-`cr-kali-bake2`):
-
-```bash
-ip -4 addr show dev customers                      # on the infra: the slot's customer addresses as /32s
-getent hosts w1.range.fsl.aps.or.kr                # on the infra: the WAF's front
-sudo systemctl status cr-customers.service         # on the infra during a round: active
-sudo tail -1 /var/log/nginx/access.json            # on the WAF: a customer's client_ip and request_id
-```
-
-### 3.9 A random board secret per round (target rebake)
-
-Retired on 2026-12-09 with the target role image: the platform sets no password
-and reads no board route; w1's own `/opt/range/reset` puts the customers' seed
-passwords back and prints every account's hash (`docs/ARCHITECTURE.md`, judge
-files). What follows is the record of that change.
-
-A round's start runs `python manage.py set_passwords` in the board
-container (the `rotate` command of the secret in w1's objectives file
-of the time, since deleted) before it reads the baseline. The command reads a JSON map of
-username to password on stdin: the customers' accounts (`accounts` in
-w1's customer traffic file, deleted on 2026-12-09) get the password the platform generated for
-the round and put in the customers' plan; every other account, `admin`
-among them, gets a random one nobody is told. The command is in the
-`cr-board` image, which the target image pulls at its bake, so until
-`cr-target` is baked again at a commit whose `cr-board` has it, every round
-start fails with `ground_truth_unavailable`. After the bake, name it in
-`compute.images` (and `compute.target_tag`) and run `bin/cloud up --replace`.
-Check on one slot: two rounds in a row read different hashes for every
-account, and the customers' log-ins still answer 302. **(this cloud)**
-`cr-target-bake2` (2026-11-23): not run by hand; `test/test_board_loot.py`
-passed in the acceptance run.
-
-### 3.10 The IDS analyst account (infra rebake)
-
-The defence player edits Suricata rules on the sensor (`docs/DECISIONS.md`,
-2026-11-22); the IDS rule API is gone. Until the infra is rebaked, the
-infra has no `analyst` account, so `GET defence/ids/terminal/` grants a key
-the box refuses, the IDS terminal does not open, and the IDS rules stay the
-round's posture for the whole round.
-
-| Role | What changed in `deploy/roles/<role>/` |
-|---|---|
-| `infra` | `analyst.sh` creates `analyst` (bash, password field `*`, group `adm`) and gives it `local.rules` through an ACL (`u:analyst:rw`; package `acl`), because the sensor container's start chowns `/var/lib/suricata` to its own user, which keeps an ACL but not a group. `sudo` allows only `/usr/local/bin/suricata -T` (the new wrapper `suricata`, which runs `suricata -T` in the `sensor` container) and `/usr/local/bin/suricatasc -c reload-rules`; that wrapper copies the rule file into `/var/lib/cr-reloaded/ids`, installs the copy over the live path as a root-only file (the analyst's ACL comes back after the reload), and writes the reload time after a reply of `"return": "OK"`, and `/var/lib/cr-reloaded` is root 0700. `/etc/suricata`, `/var/lib/suricata`, `/var/log/suricata`, `/etc/rsyslog.conf` and `/etc/rsyslog.d` keep no group or other write bit; `/usr/local/share/slot` (`edge.nft`, the log relay) and `/var/lib/cr-ruletest` are root 0700; the customers' home and program folder are `cr-users` 0750. The ssh `Match User analyst` block is the WAF's. The nft fence (`/etc/nftables.conf`) is narrower than the WAF's: it accepts the account's packets on `oif "lo"` only to `127.0.0.0/8` and `::1`, because the infra's log relay listens on the host's own address (`imtcp` on 514) and forwards what it hears as WAF logs, and a packet to the host's own address also leaves on `lo`. That file holds only the `inet analyst` table, so `nftables.service` is now enabled and leaves the `edge` table `slot-boot` loads alone |
-
-One infra bake from the current tree, `cr-infra-bake2` (§3.7), carries
-§3.7, §3.8 and this section; name it in `compute.images.infra` and run
-`bin/cloud up --replace`. Checks on one slot (2026-11-23: all passed; the
-`config: logging` refusal, the `access_log off` write during a reload and the
-reboot were first run by hand on slot 3 on 2026-11-30 and passed, the WAF one
-with the files' hash added to `waf.passed` first, since an untested reload is
-refused before the write lands):
-
-- as `analyst` on the infra, `sudo -l` lists only the two commands;
-  `echo >> /var/lib/suricata/rules/local.rules`, `sudo suricata -T`,
-  `sudo suricatasc -c reload-rules` and `tail /var/log/suricata/eve.json`
-  succeed; `touch /etc/suricata/x`, `cat /usr/local/share/slot/edge.nft`,
-  `ls /var/lib/cr-users`, `docker ps`, `nft list ruleset`,
-  `curl http://<the WAF's front>/` and
-  `logger -T -n <the infra's log server address> -P 514 -t modsecurity x` fail;
-- `getfacl /var/lib/suricata/rules/local.rules` still names `user:analyst:rw-`
-  after `sudo systemctl restart sensor.service`;
-- a rule added in the IDS terminal and reloaded is the next IDS version with
-  `source: terminal` on the next API request (`GET defence/ids/rules/versions/`;
-  since 2026-12-06 no passed test is asked, the check list above predates it); a
-  rule with `config: logging disable, type tx, scope tx;` is refused by the
-  reload before it loads, also when it is continued over lines with a
-  backslash; `sudo ls /var/lib/cr-reloaded/ids/var/lib/suricata/rules`
-  shows the copy after a reload and `ls /var/lib/cr-reloaded` fails as
-  `analyst`; a file edited after a reload and before the next request is
-  left as it is, and the version holds what was reloaded;
-  `getfacl` names `user:analyst:rw-` again after a reload; on the WAF,
-  `(sleep 1; echo 'access_log off;' >> /etc/nginx/defence/http.conf) &
-  sudo nginx -s reload` has the write refused during `nginx -t`;
-- `sudo nft list table ip edge` still lists `pool` and `spent` after a
-  reboot of the infra.
-
-### 3.11 Customers replay the benign requests (infra rebake)
-
-Since 2026-12-09 (`docs/DECISIONS.md`) the platform hands the customers'
-program a plan built from the round's benign requests, on every wargame that
-lists some (w1 and w2). The program on the infra role reads it generically:
-a request that names a prefetch page fetches it first and fills the request
-from the pattern's groups. Until the infra is rebaked, the old program sends
-each request's path without its query and a form with its placeholders
-unfilled, which the site refuses itself; no mistake is counted for those,
-since the site, not the WAF, refuses them.
-
-| Role | What changed in `deploy/roles/<role>/` |
-|---|---|
-| `infra` | `customers.py` only: no board code (the CSRF token search, Django's refusal pages); a step with a `pattern` is a prefetch whose answer (headers and page) is matched, `{nonce}` taking the first group and each named group its name; a request step carries `params`, `form`, `json` or `body`, the case's headers (which win over the browser's) and its `timeout`; a redirect is followed with a GET; a record no longer carries `refused_by` |
-
-One infra bake from a tree with this change, named in
-`compute.images.infra`, then `bin/cloud up` (§5.2, steps 4 and 7). Checks on one slot,
-one w1 round and one w2 round: `sudo tail /var/lib/cr-users/records.jsonl` on
-the infra shows each benign case's name as `action`, a `prefetch` step before
-each comment or registration, and 2xx or 3xx statuses for the requests that
-follow it; the WAF access log shows the customer addresses on both sites.
 
 ## 4. cloud.yaml
 
@@ -1617,7 +996,7 @@ in a container's environment.
 | `compute.base_image` | `ubuntu-24.04` | the platform VM, and the builder of the Ubuntu role images (§3.6) |
 | `compute.availability_zone` | `""` | the platform VM and every range VM; if empty, Nova chooses |
 | `compute.flavors` | `platform`, and `kali`, `waf`, `infra`, `target` | §3.3. A range VM role left out takes `dba.small`; `CR_OPENSTACK_FLAVORS` |
-| `compute.images` | `cr-<role>-bake1` for `kali`, `waf`, `infra` (**(this cloud)** see §3.6) | optional; each of those roles' Glance image, baked from `deploy/roles/<role>/` (§3.6); a role left out takes `cr-<role>-bake1`; a `target` entry is read and ignored, since the target boots the wargame's own image; `CR_OPENSTACK_IMAGES` |
+| `compute.images` | `cr-<role>-bake1` for `kali`, `waf`, `infra` (**(this cloud)** see §3.6) | optional; each of those roles' Glance image, which `bin/bake deploy/roles/<role>` makes and writes here (§3.6); a role left out takes `cr-<role>-bake1`; a `target` entry is read and ignored, since the target boots the wargame's own image; `CR_OPENSTACK_IMAGES` |
 | `compute.max_ranges` | `0` (**(this cloud)** `4`) | optional; the most range stacks standing at once; 0 reads it from Nova's limits, the instances left after the platform and other servers divided by 4 (§6.4); set it when the compute nodes place fewer ranges than the limits hold; `CR_OPENSTACK_MAX_RANGES` |
 | `keys.key_name`, `keys.key_file` | `fsl-claude`, `~/.ssh/fsl_claude` | the Nova keypair the platform VM boots with (its `key_name`, §3.4), and that keypair's private key, for ssh to the VM |
 | `keys.range` | `~/.ssh/fsl-platform` | the platform's range key, kept across rebuilds; every range VM takes it for the management user (§6) |
@@ -2891,7 +2270,7 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
 |---|---|---|
 | `kali` | `cr-kali-bake1` (**(this cloud)** see §3.6): Kali with `kali-linux-headless` and the tools | `kali` with passwordless sudo, by the attack player's web terminal and its jump grant (§3.5) |
 | `waf` | `cr-waf-bake1` (**(this cloud)** see §3.6): Ubuntu, nginx 1.24, ModSecurity 3.0.16, CRS 4.25.1 | the defence player as `analyst`, by web terminal and its jump grant (§3.7) |
-| `infra` | `cr-infra-bake1` (**(this cloud)** see §3.6): Ubuntu, nginx (the sites' TLS edge), nftables, Suricata (`jasonish/suricata`, pinned by digest), rsyslog, the customers program (§3.8) | the defence player as `analyst`, by the IDS terminal and its jump grant (§3.10) |
+| `infra` | `cr-infra-bake1` (**(this cloud)** see §3.6): Ubuntu, nginx (the sites' TLS edge), nftables, Suricata (`jasonish/suricata`, pinned by digest), rsyslog, the customers program | the defence player as `analyst`, by the IDS terminal and its jump grant (§3.7) |
 | `target` | the wargame's own image, `image` in its stored document (**(this cloud)** `w1-board-v9`, `w2-club-v3`), baked by `docs/WARGAME-GUIDE.md` | none |
 
 - The subnets have DHCP off and no gateway, and no Neutron router stands on any
@@ -2991,9 +2370,9 @@ slot as it is. Everything else a stack needs is in its images and its user data.
 
 Secrets stay per round. w1's judge file `/opt/range/reset`, run at each
 round's start, puts the customers' seed passwords back, gives every other
-account a random one and prints every hash (§3.9, `docs/WARGAME-GUIDE.md`
-4.1). w2's restores the site's data from the copy in its image, keeps the
-customers' passwords and prints a new hash for every member (4.2).
+account a random one and prints every hash (`docs/WARGAME-GUIDE.md`
+1.3). w2's restores the site's data from the copy in its image, keeps the
+customers' passwords and prints a new hash for every member.
 
 The players' web terminals (`/vm-terminal/<side>/<round>/`, which nginx hands
 to `platform/vm-terminal.sh cr-kali attack <round>`, `cr-waf defence
@@ -3261,8 +2640,8 @@ A change to a range VM role (`deploy/roles/<role>/` or a file it links, such as
 `deploy/suricata/`) or to a wargame's target image reaches the range only through a new
 bake (§3.6, `docs/WARGAME-GUIDE.md`). Range VMs boot from the Glance images `compute.images` names, and the
 stack's digest covers those names and the flavors, not the images' content:
-bake under a new name (`cr-<role>-bake2`), name it in `compute.images` (a
-target image by its id in the `image` of a new version of the wargame), and with the new names
+bake it with `bin/bake`, which names a role's new image in `compute.images` (a
+target image goes in by its id in the `image` of a new version of the wargame), and with the new names
 a plain `bin/cloud up` (§5.2, steps 4 and 7) finds every stack stale; each stack no allocation holds
 is deleted and its refill builds it again. A change that alters the rendered template does the same
 without a bake: `deploy/range/topology.yaml`, the declaration's origins, the

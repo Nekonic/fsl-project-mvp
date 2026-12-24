@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
-import io
 import json
 import os
 import re
@@ -13,7 +13,9 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -23,58 +25,94 @@ ROOT = Path(__file__).resolve().parent.parent
 ROLES = ROOT / "deploy/roles"
 UTC9 = timezone(timedelta(hours=9))
 CLOUD = ROOT / "deploy/openstack/cloud.yaml"
+DECLARATION = "image.yaml"
+SEAL = ROOT / "deploy/image/seal.sh"
+THIS_MACHINE = Path("/var/lib/cloud/data/instance-id")
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+GROUP = "cr-bake"
 BUILDS = "cr_image"
 CREATE_TRIES = 3
 CREATE_PAUSE = 30
 SSH_WAIT = 900
+SITE_WAIT = 600
 STOP_WAIT = 300
 POLL = 5
+HTTPS_PORTS = (443, 8443)
 SSH_OPTIONS = ("-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
                "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=10",
                "-o", "ServerAliveInterval=30")
 IDLE_AT_BOOT = re.compile(r'^IDLE_AT_BOOT="(?P<units>[^"]*)"', re.M)
 CHECK = 'check() { if sh -c "$2" >/dev/null 2>&1; then echo "ok $1"; else echo "failed $1"; fi; }'
-BUILDER_ROOT = "$BUILDER_ROOT"
+CHECKED = "checked"
 
 
 class Refused(SystemExit):
     pass
 
 
-def cloud_settings(path: Path = CLOUD) -> dict:
-    if not path.is_file():
-        return {}
-    document = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    keys = document.get("keys") or {}
-    return {"cloud": document.get("cloud"), "key_name": keys.get("key_name"), "key": keys.get("key_file")}
+@dataclass(frozen=True)
+class Folder:
+    path: Path
+    name: str
+    role: str
+    base: str
+    user: str = "ubuntu"
+    port: int = 80
+    flavor: str = ""
 
 
-def roles() -> list[str]:
-    return sorted(path.parent.name for path in ROLES.glob("*/install.sh"))
+def folder_at(path: Path) -> Folder:
+    path = path.resolve()
+    if not (path / DECLARATION).is_file():
+        raise Refused(f"bake: {path} has no {DECLARATION}, which names the base image (base: ubuntu-24.04)")
+    declared = yaml.safe_load((path / DECLARATION).read_text(encoding="utf-8")) or {}
+    known = ("base", "user", "port", "flavor")
+    if not isinstance(declared, dict) or not declared.get("base") or set(declared) - set(known):
+        raise Refused(f"bake: {path / DECLARATION} must name base and may name {', '.join(known[1:])}, nothing else")
+    name = path.parent.name if path.name == "image" else path.name
+    if not NAME.fullmatch(name):
+        raise Refused(f"bake: {name} becomes the image's name; use letters, digits, '.', '_' and '-' only")
+    return Folder(path=path, name=name, role=path.name if path.parent == ROLES else "", **declared)
 
 
-def arguments(argv: list[str], settings: dict) -> argparse.Namespace:
+def installer_of(folder: Folder):
+    for name, installer in INSTALLERS.items():
+        if (folder.path / name).is_file():
+            return installer
+    if (folder.path / "install.ps1").is_file():
+        raise Refused("bake: install.ps1 installs a Windows image, and bin/bake makes only Linux images for now")
+    raise Refused(f"bake: {folder.path} has no {' or '.join(INSTALLERS)}")
+
+
+def cloud_document() -> dict:
+    if not CLOUD.is_file():
+        raise Refused(f"bake: there is no {CLOUD}; bin/cloud init writes it")
+    return yaml.safe_load(CLOUD.read_bytes())
+
+
+def with_role_image(written: bytes, role: str, image: str) -> bytes:
+    line = re.compile(rb"^(  images:.*\n(?:    .*\n)*?    " + role.encode() + rb": *)[^\s#]+", re.M)
+    changed = line.sub(lambda found: found[1] + image.encode(), written, count=1)
+    wanted = copy.deepcopy(yaml.safe_load(written))
+    wanted["compute"].setdefault("images", {})[role] = image
+    if yaml.safe_load(changed) != wanted:
+        raise Refused(f"bake: {CLOUD} has no line for {role} under compute.images; write one there")
+    return changed
+
+
+def arguments(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="bake",
-        description="Bake one role image: boot a builder VM, copy deploy/roles/<role>/ to it with the links "
-                    "resolved, run its install.sh, check what install.sh leaves for the range's boot, snapshot "
-                    "the builder into Glance and delete it. Its own lines start with the time in UTC+9. The builder carries the cr_image property, so "
-                    "DELETE /leftovers/ (bin/cloud up) deletes one a failed bake left. Run it with uv run, "
-                    "which puts the openstack CLI on PATH (docs/OPENSTACK.md section 3.6).")
-    parser.add_argument("role", choices=roles())
-    parser.add_argument("image", help="the new Glance image's name; refused when Glance holds one already")
-    parser.add_argument("--base", required=True, help="the builder's image: the Kali base for kali, "
-                                                      "compute.base_image for the others")
-    parser.add_argument("--network", required=True, help="a network with egress that this machine reaches by ssh")
-    parser.add_argument("--group", required=True, help="a security group that takes ssh from this machine")
-    parser.add_argument("--flavor", default="m1.medium",
-                        help="its disk becomes the image's min_disk: no larger than the range flavor's")
-    parser.add_argument("--user", default="ubuntu", help="the base image's default user (kali for the Kali base)")
-    parser.add_argument("--key-name", default=settings.get("key_name"), required=not settings.get("key_name"))
-    parser.add_argument("--key", default=settings.get("key"), required=not settings.get("key"),
-                        help="the private key of --key-name")
-    parser.add_argument("--cloud", default=settings.get("cloud"), required=not settings.get("cloud"),
-                        help="the clouds.yaml entry to sign in with")
+        description="Make one OpenStack image from a folder: boot a builder VM from the base image its image.yaml "
+                    "names, copy the folder there, run its install.sh, check the result, snapshot the VM into Glance "
+                    "and delete it. deploy/roles/<role> makes a role's image and names it in cloud.yaml; any other "
+                    "folder makes a wargame's target image and prints its id. The builder carries the cr_image "
+                    "property, so bin/cloud up deletes one a failed bake left. Run it with uv run, on a VM of the "
+                    "project (docs/OPENSTACK.md section 3.6).")
+    parser.add_argument("folder", type=Path, help="the folder with image.yaml and install.sh")
+    parser.add_argument("extra", nargs="*", type=Path,
+                        help="a file or folder put beside install.sh on the builder, for what cannot be in the repo")
+    parser.add_argument("--network", help="the builder's network, with egress; this VM's own when left out")
     return parser.parse_args(argv)
 
 
@@ -86,9 +124,9 @@ def say(line: str) -> None:
     print(f"{stamp()} {line}", flush=True)
 
 
-def run(argv: list[str], stdin: bytes | None = None, check: bool = True, shown: bool = False
+def run(argv: list[str], stdin=subprocess.DEVNULL, check: bool = True, shown: bool = False
         ) -> subprocess.CompletedProcess:
-    done = subprocess.run(argv, input=stdin, stdout=None if shown else subprocess.PIPE,
+    done = subprocess.run(argv, stdin=stdin, stdout=None if shown else subprocess.PIPE,
                           stderr=None if shown else subprocess.PIPE)
     if check and done.returncode != 0:
         said = (done.stderr or b"").decode(errors="replace").strip()
@@ -96,116 +134,168 @@ def run(argv: list[str], stdin: bytes | None = None, check: bool = True, shown: 
     return done
 
 
+def commit_of(path: Path) -> str:
+    return run(["git", "-C", str(path), "describe", "--always", "--dirty", "--abbrev=40", "--exclude", "*"],
+               check=False).stdout.decode().strip()
+
+
 class Bake:
-    def __init__(self, args: argparse.Namespace, run=run, sleep=time.sleep, clock=time.monotonic):
-        self.args, self.run, self.sleep, self.clock = args, run, sleep, clock
-        self.builder = f"bake-{args.image}"
-        self.address = ""
+    def __init__(self, folder: Folder, extra: list[Path], network: str | None, settings: dict):
+        self.folder, self.extra, self.network = folder, extra, network
+        self.cloud, self.keys = settings["cloud"], settings["keys"]
+        self.flavor = folder.flavor or settings["compute"]["flavors"].get(folder.role or "target", "dba.small")
+        self.image = f"{folder.name}-{datetime.now(UTC9):%Y%m%d-%H%M%S}"
+        self.builder = f"bake-{self.image}"
+        self.commit = commit_of(folder.path)
+        self.address, self.boot = "", b""
 
     def openstack(self, *argv: str, check: bool = True) -> subprocess.CompletedProcess:
-        return self.run(["openstack", "--os-cloud", self.args.cloud, *argv], check=check)
+        return run(["openstack", "--os-cloud", self.cloud, *argv], check=check)
 
-    def ssh(self, remote: str, stdin: bytes | None = None, check: bool = True, shown: bool = False
-            ) -> subprocess.CompletedProcess:
-        return self.run(["ssh", "-i", str(Path(self.args.key).expanduser()), *SSH_OPTIONS,
-                         f"{self.args.user}@{self.address}", remote], stdin=stdin, check=check, shown=shown)
+    def ssh(self, remote: str, **how) -> subprocess.CompletedProcess:
+        return run(["ssh", "-i", str(Path(self.keys["key_file"]).expanduser()), *SSH_OPTIONS,
+                    f"{self.folder.user}@{self.address}", remote], **how)
 
-    def refuse_what_stands(self) -> None:
-        if self.openstack("image", "list", "--name", self.args.image, "-f", "value", "-c", "ID").stdout.strip():
-            raise Refused(f"bake: Glance already holds an image named {self.args.image}; choose another name")
-        if self.openstack("server", "list", "--name", f"^{self.builder}$", "-f", "value", "-c", "ID").stdout.strip():
-            raise Refused(f"bake: a server named {self.builder} stands; delete it or choose another image name")
+    def root(self, script: str, *argv: str) -> subprocess.CompletedProcess:
+        return self.ssh(shlex.join(["sudo", "sh", "-c", script, "sh", *argv]), check=False)
+
+    def addresses(self, server: str, check: bool = True) -> dict:
+        shown = self.openstack("server", "show", server, "-f", "json", "-c", "addresses", check=check).stdout
+        return json.loads(shown or b"{}").get("addresses") or {}
+
+    def placed(self) -> None:
+        if self.network is None and THIS_MACHINE.is_file():
+            self.network = next(iter(self.addresses(THIS_MACHINE.read_text().strip(), check=False)), None)
+        if self.network is None:
+            raise Refused("bake: this machine is not a VM of the project; name a network it reaches by ssh "
+                          "with --network")
 
     def create(self) -> None:
-        argv = ["server", "create", "--image", self.args.base, "--flavor", self.args.flavor,
-                "--network", self.args.network, "--security-group", self.args.group, "--key-name",
-                self.args.key_name, "--property", f"{BUILDS}={self.args.image}", "--wait", self.builder,
-                "-f", "value", "-c", "status"]
+        argv = ["server", "create", "--image", self.folder.base, "--flavor", self.flavor,
+                "--network", self.network, "--security-group", GROUP, "--key-name", self.keys["key_name"],
+                "--property", f"{BUILDS}={self.image}", "--wait", self.builder, "-f", "value", "-c", "status"]
         for attempt in range(1, CREATE_TRIES + 1):
-            say(f"create {self.builder} from {self.args.base} on {self.args.flavor} (attempt {attempt})")
-            if self.openstack(*argv, check=False).returncode == 0:
+            say(f"create {self.builder} from {self.folder.base} on {self.flavor} (attempt {attempt})")
+            created = self.openstack(*argv, check=False)
+            if created.returncode == 0:
                 break
             self.openstack("server", "delete", "--wait", self.builder, check=False)
             if attempt == CREATE_TRIES:
-                raise Refused(f"bake: {self.builder} did not become ACTIVE in {CREATE_TRIES} attempts")
-            self.sleep(CREATE_PAUSE)
-        shown = json.loads(self.openstack("server", "show", self.builder, "-f", "json", "-c", "addresses").stdout)
-        found = (shown.get("addresses") or {}).get(self.args.network) or []
+                raise Refused(f"bake: {self.builder} did not become ACTIVE in {CREATE_TRIES} attempts: "
+                              f"{created.stderr.decode(errors='replace').strip()[-400:]}")
+            time.sleep(CREATE_PAUSE)
+        found = self.addresses(self.builder).get(self.network) or []
         if not found:
-            raise Refused(f"bake: {self.builder} has no address on {self.args.network}; kept for a look")
+            raise Refused(f"bake: {self.builder} has no address on {self.network}; kept for a look")
         self.address = found[0]
         say(f"{self.builder} at {self.address}")
 
-    def reached(self) -> None:
-        started = self.clock()
-        while self.ssh("true", check=False).returncode != 0:
-            if self.clock() - started > SSH_WAIT:
+    def booted(self) -> None:
+        started = time.monotonic()
+        while ((asked := self.ssh("cat /proc/sys/kernel/random/boot_id", check=False)).returncode != 0
+               or asked.stdout == self.boot):
+            if time.monotonic() - started > SSH_WAIT:
                 raise Refused(f"bake: {self.builder} gave no ssh in {SSH_WAIT} s; kept for a look")
-            self.sleep(POLL * 2)
-        self.ssh("sudo cloud-init status --wait >/dev/null 2>&1; true", check=False)
-        say(f"ssh answers and cloud-init is done after {self.clock() - started:.0f} s")
+            time.sleep(POLL * 2)
+        self.boot = asked.stdout
+        self.root("cloud-init status --wait")
+        say(f"ssh answers and cloud-init is done after {time.monotonic() - started:.0f} s")
 
     def installed(self) -> None:
-        role = self.args.role
-        self.ssh(f"rm -rf /tmp/{role} && tar -C /tmp -xf -", stdin=role_tarball(role))
-        started = self.clock()
-        say(f"install.sh of {role} starts")
-        done = self.ssh(f"sudo sh /tmp/{role}/install.sh", check=False, shown=True)
-        say(f"install.sh exited {done.returncode} after {self.clock() - started:.0f} s")
+        name = self.folder.name
+        with tempfile.TemporaryFile() as packed:
+            with tarfile.open(fileobj=packed, mode="w", dereference=True) as archive:
+                archive.add(self.folder.path, arcname=name, filter=without_caches)
+                for path in self.extra:
+                    archive.add(path, arcname=f"{name}/{path.name}")
+            packed.seek(0)
+            self.ssh(f"rm -rf /tmp/{name} && tar -C /tmp -xf -", stdin=packed)
+        started = time.monotonic()
+        say(f"install.sh of {name} starts")
+        done = self.ssh(f"chmod +x /tmp/{name}/install.sh && sudo /tmp/{name}/install.sh", check=False, shown=True)
+        say(f"install.sh exited {done.returncode} after {time.monotonic() - started:.0f} s")
         if done.returncode != 0:
             raise Refused(f"bake: install.sh failed; {self.builder} at {self.address} is kept for a look")
 
-    def checked(self) -> None:
-        expected = checks(self.args.role)
-        answered = self.ssh("sudo sh -s", stdin=check_script(expected).encode(), check=False).stdout.decode()
-        print(answered, end="", flush=True)
-        failed = judged(answered, expected)
-        if failed:
-            raise Refused(f"bake: {len(failed)} check(s) failed ({', '.join(failed)}); {self.builder} at "
+    def answered_after_a_reboot(self) -> None:
+        port, site = self.folder.port, f"{self.folder.name}.bake.test"
+        self.root(f"printf 'WARGAME={self.folder.name}\\nSITE_ADDRESS=127.0.0.1\\nSITE_PORT={port}\\n"
+                  f"SITE_NAME={site}\\n' > /etc/slot.env; systemctl reboot")
+        self.booted()
+        scheme = "https" if port in HTTPS_PORTS else "http"
+        started, code = time.monotonic(), 0
+        while not 200 <= code < 500:
+            if time.monotonic() - started > SITE_WAIT:
+                raise Refused(f"bake: the site gave no answer on port {port} in {SITE_WAIT} s after a reboot (last "
+                              f"code {code}); {self.builder} at {self.address} is kept for a look")
+            time.sleep(POLL)
+            code = int(self.ssh(f"curl -ks -m 30 -o /dev/null -w '%{{http_code}}' -H 'Host: {site}' "
+                                f"{scheme}://127.0.0.1:{port}/", check=False).stdout or 0)
+        say(f"the site answers {code} on port {port} after a reboot")
+
+    def passed(self, script: str, *argv: str) -> None:
+        answered = self.root(script, *argv)
+        said = answered.stdout.decode()
+        print(said, end="", flush=True)
+        lines = said.splitlines()
+        failed = [line.removeprefix("failed ") for line in lines if line.startswith("failed ")]
+        if failed or lines[-1:] != [CHECKED]:
+            print(answered.stderr.decode(errors="replace"), end="", flush=True)
+            raise Refused(f"bake: checks failed ({', '.join(failed) or 'they stopped half way'}); {self.builder} at "
                           f"{self.address} is kept for a look")
-        say(f"all {len(expected)} checks passed")
+        say(f"all {len(lines) - 1} checks passed")
 
     def stopped(self) -> None:
         self.openstack("server", "stop", self.builder)
-        started = self.clock()
+        started = time.monotonic()
         while (state := self.status()) != "SHUTOFF":
-            if state == "ERROR" or self.clock() - started > STOP_WAIT:
+            if state == "ERROR" or time.monotonic() - started > STOP_WAIT:
                 raise Refused(f"bake: {self.builder} is {state or 'not shown'}, not SHUTOFF, "
-                              f"{self.clock() - started:.0f} s after the stop; it is kept for a look and no "
+                              f"{time.monotonic() - started:.0f} s after the stop; it is kept for a look and no "
                               f"snapshot was taken")
-            self.sleep(POLL)
+            time.sleep(POLL)
 
-    def snapshot(self) -> None:
+    def snapshot(self) -> str:
         self.stopped()
-        started = self.clock()
-        say(f"snapshot {self.args.image} starts")
-        self.openstack("server", "image", "create", "--wait", "--name", self.args.image, self.builder, check=False)
-        state = self.openstack("image", "show", self.args.image, "-f", "value", "-c", "status",
-                               check=False).stdout.decode().strip()
-        say(f"snapshot {self.args.image} {state or 'missing'} after {self.clock() - started:.0f} s")
+        started = time.monotonic()
+        say(f"snapshot {self.image} starts")
+        self.openstack("server", "image", "create", "--wait", "--name", self.image,
+                       *(["--property", f"commit={self.commit}"] if self.commit else []), self.builder, check=False)
+        shown = json.loads(self.openstack("image", "show", self.image, "-f", "json", "-c", "id", "-c", "status",
+                                          check=False).stdout or b"{}")
+        state = shown.get("status")
+        say(f"snapshot {self.image} {state or 'missing'} after {time.monotonic() - started:.0f} s")
         if state != "active":
-            raise Refused(f"bake: {self.args.image} is {state or 'not in Glance'}, not active; {self.builder} is "
+            raise Refused(f"bake: {self.image} is {state or 'not in Glance'}, not active; {self.builder} is "
                           f"kept (docs/OPENSTACK.md section 3.6: check the Glance store's free space)")
         self.openstack("server", "delete", "--wait", self.builder)
-        say(f"{self.builder} deleted; name {self.args.image} in compute.images.{self.args.role} and run "
-            f"bin/cloud up")
+        say(f"{self.builder} deleted")
+        return shown["id"]
 
     def status(self) -> str:
         return self.openstack("server", "show", self.builder, "-f", "value", "-c", "status").stdout.decode().strip()
 
 
-def role_tarball(role: str) -> bytes:
-    written = io.BytesIO()
-    with tarfile.open(fileobj=written, mode="w", dereference=True) as archive:
-        archive.add(ROLES / role, arcname=role, filter=lambda member: None if "__pycache__" in member.name else member)
-    return written.getvalue()
+def on_linux(bake: Bake) -> None:
+    folder = bake.folder
+    bake.booted()
+    bake.installed()
+    if folder.role:
+        bake.passed(role_checks(folder.role))
+        return
+    bake.answered_after_a_reboot()
+    judges = sorted(path.name for path in (folder.path / "range").glob("*"))
+    bake.passed(SEAL.read_text(encoding="utf-8"), folder.name, folder.user, *judges)
 
 
-def on_builder(path: str) -> str:
-    return f'"{BUILDER_ROOT}{path}"'
+INSTALLERS = {"install.sh": on_linux}
 
 
-def checks(role: str) -> list[tuple[str, str]]:
+def without_caches(member: tarfile.TarInfo) -> tarfile.TarInfo | None:
+    return None if "__pycache__" in member.name else member
+
+
+def role_checks(role: str) -> str:
     folder = ROLES / role
     install = (folder / "install.sh").read_text(encoding="utf-8")
     idle = IDLE_AT_BOOT.search(install)
@@ -216,33 +306,23 @@ def checks(role: str) -> list[tuple[str, str]]:
     if (folder / "cloud-init.cfg").is_file():
         digest = hashlib.sha256((folder / "cloud-init.cfg").read_bytes()).hexdigest()
         found.append(("cloud-init reads the role's cloud-init.cfg",
-                      f"sha256sum {on_builder('/etc/cloud/cloud.cfg.d/90-boot-time.cfg')} | grep -q ^{digest}"))
+                      f"sha256sum /etc/cloud/cloud.cfg.d/90-boot-time.cfg | grep -q ^{digest}"))
     if (folder / "dhcpcd-boot-time.conf").is_file():
-        found += [(f"dhcpcd.conf holds {line}", f"grep -qxF {shlex.quote(line)} {on_builder('/etc/dhcpcd.conf')}")
+        found += [(f"dhcpcd.conf holds {line}", f"grep -qxF {shlex.quote(line)} /etc/dhcpcd.conf")
                   for line in (folder / "dhcpcd-boot-time.conf").read_text(encoding="utf-8").splitlines() if line]
     found.append(("cloud-init-main is enabled", '[ "$(systemctl is-enabled cloud-init-main.service)" = enabled ]'))
-    found.append(("the kernel line is quiet", f"grep -qw quiet {on_builder('/etc/default/grub.d/60-boot-time.cfg')}"))
+    found.append(("the kernel line is quiet", "grep -qw quiet /etc/default/grub.d/60-boot-time.cfg"))
     if "GRUB_FORCE_PARTUUID" in install:
-        found.append(("GRUB boots without the initramfs",
-                      f"grep -q initrdfail {on_builder('/boot/grub/grub.cfg')}"))
+        found.append(("GRUB boots without the initramfs", "grep -q initrdfail /boot/grub/grub.cfg"))
     else:
         found.append(("GRUB boots with the initramfs",
-                      f"awk '/^menuentry/{{n++}} n==1' {on_builder('/boot/grub/grub.cfg')} "
-                      f"| grep -qE '^[[:space:]]+initrd'"))
+                      "awk '/^menuentry/{n++} n==1' /boot/grub/grub.cfg | grep -qE '^[[:space:]]+initrd'"))
     if "rsyslogd -N1" in install:
         found.append(("rsyslog's configuration is valid", "rsyslogd -N1"))
-    found.append(("the machine id is empty", f"[ ! -s {on_builder('/etc/machine-id')} ]"))
-    found.append(("cloud-init's instance is cleaned", f"[ ! -e {on_builder('/var/lib/cloud/instance')} ]"))
-    return found
-
-
-def check_script(expected: list[tuple[str, str]]) -> str:
-    return "\n".join([CHECK, *(f"check {shlex.quote(name)} {shlex.quote(test)}" for name, test in expected)]) + "\n"
-
-
-def judged(answered: str, expected: list[tuple[str, str]]) -> list[str]:
-    passed = {line[3:] for line in answered.splitlines() if line.startswith("ok ")}
-    return [name for name, _ in expected if name not in passed]
+    found.append(("the machine id is empty", "[ ! -s /etc/machine-id ]"))
+    found.append(("cloud-init's instance is cleaned", "[ ! -e /var/lib/cloud/instance ]"))
+    return "\n".join([CHECK, *(f"check {shlex.quote(name)} {shlex.quote(test)}" for name, test in found),
+                      f"echo {CHECKED}"])
 
 
 def without_os_variables(environ=os.environ) -> None:
@@ -251,17 +331,27 @@ def without_os_variables(environ=os.environ) -> None:
 
 
 def main(argv: list[str]) -> int:
-    args = arguments(argv, cloud_settings())
+    args = arguments(argv)
+    folder = folder_at(args.folder)
+    installer, settings = installer_of(folder), cloud_document()
+    if folder.role:
+        with_role_image(CLOUD.read_bytes(), folder.role, "checked-before-the-bake")
+    missing = [str(path) for path in args.extra if not path.exists()]
+    if missing:
+        raise Refused(f"bake: there is no {', '.join(missing)}")
     if shutil.which("openstack") is None:
         raise Refused("bake: no openstack CLI on PATH; run it with uv run, which installs it")
     without_os_variables()
-    bake = Bake(args)
-    bake.refuse_what_stands()
+    bake = Bake(folder, args.extra, args.network, settings)
+    bake.placed()
     bake.create()
-    bake.reached()
-    bake.installed()
-    bake.checked()
-    bake.snapshot()
+    installer(bake)
+    image_id = bake.snapshot()
+    if folder.role:
+        CLOUD.write_bytes(with_role_image(CLOUD.read_bytes(), folder.role, bake.image))
+        say(f"cloud.yaml names {bake.image} for {folder.role}; run bin/cloud up")
+    else:
+        say(f"image {bake.image}, id {image_id}: pick it as the wargame's image on the staff screen")
     return 0
 
 
