@@ -101,7 +101,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The slot choice and the pool fill (`sandbox.Choosing`), a round's engine hold (`rules.engine_held`) and the slot-build file's guard (`slot_builds._guarded`) are thread locks of the platform's one serving process, with no file or PostgreSQL lock behind them. The processes beside it are a closed list, and none of them takes one of those locks: `migrate`, `vpn_relay`, `set_up_elasticsearch`, `python -m sandbox.kibana` and `python -m sandbox.jump` (`platform/entrypoint.sh`), `terminal_shell.py` (`platform/vm-terminal.sh`), `hand_out_certificate` (the certbot hook in `deploy/openstack/platform.yaml`), `run_on_role` (`test/range.py`), `prune` (`bin/prune`), `remove_scratch_wargame` (`docs/WARGAME-GUIDE.md`), `changepassword` (`docs/OPENSTACK.md`) and `spectacular` (`bin/verify`, on the development machine). `platform/tests/training/round/test_second_processes.py` finds every process the launchers and the docs start and every management command, and either reads that its imports reach none of the three modules or runs it with each lock made to fail. (2026-12-21, user-orders #242)
 - GeoLite2-City is fetched again every week. (2026-11-30)
 - The hosts install from mirror.kakao.com. (2026-11-17)
-- A role image is baked by `bin/bake`: its builder carries the `cr_image` property, so `DELETE /leftovers/` deletes one a failed bake left, and the snapshot is taken only once every boot check derived from the role's `install.sh` passed and deleted only once Glance holds it `active`. (2026-12-20)
+- `bin/bake <folder>` makes every image, a role's (`deploy/roles/<role>`) and a wargame's target (any other folder) alike, from `image.yaml` and `install.sh`, and names it after the folder with the date and time. The builder carries the `cr_image` property, so `DELETE /leftovers/` deletes one a failed bake left; the snapshot is taken only once every check passed, and the builder is deleted only once Glance holds the image `active`. A role's checks are derived from its `install.sh` and its new name goes into `cloud.yaml`; a target's site must answer after a reboot, and `deploy/image/seal.sh` seals it and checks the judge files. (2026-12-20, 2026-12-24)
 - `bin/cloud up` (not `--refresh`) and `bin/platform-rebuild` boot one server from each role image of `compute.images` on Nova (`cr-warm-<role>`, no network, the `cr_image` property) and wait until each is `ACTIVE` before the platform takes the images or an old platform VM stops, then delete them, so the compute node's image cache holds every role image before a press needs it; one that goes to `ERROR` or still builds after 30 min stops the run with nothing switched. (2026-12-21)
 - The platform VM installs its security updates only in a nightly window, 05:00 UTC+9, never at a random hour of the day, and never reboots itself for them. (2026-12-10)
 - The platform VM dumps its store, its probes, its keys (`/data/jump`, `/data/secret-key`, `/data/ssh`) and its certificates every night at 04:00 UTC+9 with `bin/backup --into /var/backups/cr --keep 14` (`cr-backup.timer`, root, a directory only root reads); `bin/backup --restore` reads those files on the VM. (2026-12-15, 2026-12-22)
@@ -22185,3 +22185,29 @@ put down to the photo, the latest action in the window. The loss, its time and t
 - Not chosen: the latest action that began before the change. It names an old attack when the target's clock is behind,
   which the existing case "a change stamped up to 200 ms before its own request" refuses.
 - A loot loss is named as before.
+
+## 2026-12-24 — One folder and one command make every image (user-orders #281)
+
+The user at gate 1: "어 최대한 간단하게", and "지금 확장성을 고려 해서 하라고". An image was made in three ways: `bin/bake` for a
+role, the guide's steps 0 to 6 by hand for w1, and a script outside the repo around `install.sh` for w2. Names were typed,
+and `cr-infra-bake18` had named two different images.
+
+| Choice | Reason |
+|---|---|
+| `bin/bake <folder>` for a role and a target alike; a folder under `deploy/roles/` is a role | Create, ssh, install, stop and snapshot were the same already. Only the checks and what happens to the name differ |
+| `image.yaml` holds `base`, and `user`, `port` or `flavor` only when it is not `ubuntu`, 80 or the range VM's own flavor | Nothing else has to be said. The key, the cloud and the flavor come from `cloud.yaml`, the network from the VM the command runs on, and the group is always `cr-bake` |
+| kali keeps `flavor: m1.medium` | Its bakes ran there; on `dba.small` it has never been tried |
+| The image is `<folder>-<date>-<time>`, the commit its `commit` property | No name to choose and none used twice. A name from a content digest, which the old range host had, forced a rebuild at any edit |
+| The command replaces one value in `cloud.yaml` and refuses, before a VM is made, a file with no line for the role | The file is ignored by git and holds the cloud's real settings. The changed text is parsed and must differ in that one key |
+| `install.sh` picks the Linux steps, `install.ps1` is refused | A Windows target adds a second entry to `INSTALLERS`; create, stop, snapshot and the name know nothing of Linux |
+| `deploy/image/seal.sh` seals a target; w2's own `seal.sh` is gone | Each wargame would have carried a copy. It is no part of `bin/bake`, since the judge path and `authorized_keys` belong to other owners in the seam table |
+| A target is rebooted and its site asked before the seal | The seal removes the way in. The builder has egress, so a site that fetches something at boot passes here and fails the wargame's check |
+| Role images are sealed by their own `install.sh` as before | Moving it needs a rebake of all three to prove |
+| w1's board image is `cr-board:dev`, with no tag to choose | The guide asked for a commit and a look at GHCR first |
+
+- Gone: `--base`, `--network` as a must, `--group`, `--flavor`, `--user`, `--key`, `--key-name` and `--cloud`; the refusal of
+  a name Glance already holds; the HTTPS example of the guide (ports 443 and 8443 stay); the bake history of
+  `docs/OPENSTACK.md` §3.6 to §3.11, which stays in git and, bake by bake, in `docs/STATE.md`.
+- Lost: a PC outside the project cannot make an image, since the builder has no floating IP. The guide's steps gave it one.
+- w1's `install.sh` holds the guide's commands and has not run on the cloud yet, and neither has a role's bake by the new
+  command.
