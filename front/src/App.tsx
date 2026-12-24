@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { api, ApiError, onSignedOut, type Schemas } from "./api/client";
-import { SessionContext, type Session } from "./api/hooks";
+import { SessionContext, refusesTheViewer, type Session } from "./api/hooks";
 import { to } from "./links";
 import { Login } from "./pages/Login";
 import { resolve } from "./routes";
 import { navigate, usePlace, wouldAsk } from "./router";
+import { t } from "./strings";
+import { Notice, PageBody } from "./ui";
 import { useWargames } from "./wargame";
 
 export const SIGNED_IN_KEY = "cr_signed_in";
+export const ME_AGAIN_AFTER_MS = 3_000;
 
 function signedInBefore(): boolean {
   try {
@@ -29,6 +32,7 @@ function rememberSignedIn(signedIn: boolean): void {
 function useMe(): Session {
   const [me, setMe] = useState<Schemas["Me"] | undefined>(undefined);
   const [loading, setLoading] = useState(true);
+  const [unreachable, setUnreachable] = useState(false);
   const [asked, setAsked] = useState(0);
   const [askedAtOpen] = useState(signedInBefore);
   const ask = asked > 0 || askedAtOpen;
@@ -39,19 +43,27 @@ function useMe(): Session {
       return undefined;
     }
     let current = true;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const answered = (said: Schemas["Me"] | undefined) => {
+      rememberSignedIn(said !== undefined);
+      if (!current) return;
+      setMe(said);
+      setUnreachable(false);
+      setLoading(false);
+    };
     setLoading(true);
-    api.get("/api/me/")
-      .then((said) => {
-        rememberSignedIn(true);
-        if (current) setMe(said);
-      })
-      .catch((failed: unknown) => {
-        if (failed instanceof ApiError && failed.status >= 400 && failed.status < 500) rememberSignedIn(false);
-        if (current) setMe(undefined);
-      })
-      .finally(() => current && setLoading(false));
+    const askMe = () => api.get("/api/me/").then(answered, (failed: unknown) => {
+      if (failed instanceof ApiError && refusesTheViewer(failed)) {
+        answered(undefined);
+      } else if (current) {
+        setUnreachable(true);
+        again = setTimeout(askMe, ME_AGAIN_AFTER_MS);
+      }
+    });
+    void askMe();
     return () => {
       current = false;
+      clearTimeout(again);
     };
   }, [asked, ask]);
   useEffect(() => onSignedOut(() => {
@@ -59,7 +71,7 @@ function useMe(): Session {
     setMe(undefined);
   }), []);
   return useMemo(() => ({
-    me, loading, reload: () => {
+    me, loading, unreachable, reload: () => {
       setLoading(true);
       setAsked((was) => was + 1);
     },
@@ -67,8 +79,9 @@ function useMe(): Session {
       rememberSignedIn(true);
       setMe(said);
       setLoading(false);
+      setUnreachable(false);
     },
-  }), [me, loading]);
+  }), [me, loading, unreachable]);
 }
 
 export function App() {
@@ -92,7 +105,8 @@ export function App() {
     else if (refused && !holdsUnsaved()) navigate(session.me ? to.home() : to.login(location.pathname + location.search + location.hash), true);
   }, [found, refused, mustChange]);
 
-  if (!found || (refused && !held) || mustChange || (session.loading && access !== "public")) return null;
+  if (!found || (refused && !held) || mustChange) return null;
+  if (session.loading && access !== "public") return session.unreachable ? <PageBody><Notice tone="danger">{t("error.network")}</Notice></PageBody> : null;
   const Page = found.route.page;
   return (
     <SessionContext.Provider value={session}>

@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/preact";
+import { act, fireEvent, render, screen } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
-import { App, SIGNED_IN_KEY } from "./App";
+import { App, ME_AGAIN_AFTER_MS, SIGNED_IN_KEY } from "./App";
 import { t } from "./strings";
 import { field, press, type } from "./testing/page";
 import { bodiesOf, json, nothing, refusal, serve, type Answer } from "./testing/serve";
@@ -58,6 +58,29 @@ describe("who may open a page", () => {
     render(<App />);
     await settle();
     expect(location.pathname).toBe(page);
+  });
+});
+
+describe("a page opened while the platform is away", () => {
+  it.each([
+    ["the gateway answers 502", () => new Response("<h1>502 Bad Gateway</h1>", { status: 502 })],
+    ["the gateway answers 429", () => refusal(429, "too_many")],
+    ["the request is lost", () => Promise.reject(new TypeError("network"))],
+  ])("says so when %s, and opens by itself once the platform answers", async (_what, away) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const passes = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    const { answers } = served({ "GET /api/me/": away });
+    localStorage.setItem(SIGNED_IN_KEY, "1");
+    history.replaceState(null, "", "/records");
+    render(<App />);
+    await passes(ME_AGAIN_AFTER_MS * 2 + 100);
+    expect(location.pathname).toBe("/records");
+    expect(screen.getByRole("alert").textContent).toBe(t("error.network"));
+    answers["GET /api/me/"] = () => json(LEARNER);
+    await passes(ME_AGAIN_AFTER_MS);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(location.pathname).toBe("/records");
+    expect(document.querySelector(".topnav-links")).toBeTruthy();
   });
 });
 

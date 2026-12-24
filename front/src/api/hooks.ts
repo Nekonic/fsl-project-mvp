@@ -21,7 +21,7 @@ export interface ResourceOptions {
   refreshOn?: Following;
 }
 
-function refusesTheViewer(error: ApiError): boolean {
+export function refusesTheViewer(error: ApiError): boolean {
   return error.status >= 400 && error.status < 500 && error.status !== 429;
 }
 
@@ -261,6 +261,7 @@ export type Me = Schemas["Me"];
 export interface Session {
   me: Me | undefined;
   loading: boolean;
+  unreachable?: boolean;
   reload: () => void;
   signedIn: (me: Me) => void;
 }
