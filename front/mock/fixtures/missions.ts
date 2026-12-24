@@ -1,4 +1,5 @@
 import { minutesFromNow, reply } from "../fixture";
+import { COMMUNITY } from "../wargames";
 
 const OBJECTIVES = [
   { key: "board-auth-user-partial", name: "게시판 계정 일부 탈취", lost: true },
@@ -26,7 +27,7 @@ const players = (matchup: string) => [
 ];
 
 const round = (id: number, matchup: string) => ({
-  round: id, allocation: 12, wargame: "w1", problem: matchup === "sandbox" ? null : 7, matchup, phase: "running" as const, ending: false, starting_since: null,
+  round: id, allocation: 12, wargame: "w1", wargame_shown: COMMUNITY, problem: matchup === "sandbox" ? null : 7, matchup, phase: "running" as const, ending: false, starting_since: null,
   players: players(matchup), started: minutesFromNow(-8), ends_at: minutesFromNow(12.6), ended: null, end_reason: "", ended_by: "",
   ended_by_role: "" as const, operated: true, opened_by: "learner-one", judge_at: null,
 });

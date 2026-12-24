@@ -153,7 +153,7 @@ def test_a_press_leaves_another_wargame_s_ready_range_that_is_still_being_built(
     cloud.missing.clear()
     cloud.in_slot(2).stood, cloud.in_slot(2).stack_state = "w2", "BUILDING"
 
-    refused(pressed(as_learner, "w1"), 503, "range_quota_full")
+    refused(pressed(as_learner, "w1"), 503, "range_not_free_yet")
     assert states(2) == [(slot_builds.BUILDING, "w2")] and cloud.in_slot(2).resets == 0
 
 

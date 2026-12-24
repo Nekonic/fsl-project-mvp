@@ -2962,6 +2962,8 @@ components:
           type: integer
         wargame:
           type: string
+        wargame_name:
+          type: string
         slot:
           type: integer
           nullable: true
@@ -2992,6 +2994,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RangeObjective'
+        wargame_shown:
+          allOf:
+          - $ref: '#/components/schemas/WargameShown'
+          nullable: true
       required:
       - allocation
       - closed
@@ -3005,12 +3011,16 @@ components:
       - rounds
       - slot
       - wargame
+      - wargame_name
+      - wargame_shown
     AllocationShown:
       type: object
       properties:
         allocation:
           type: integer
         wargame:
+          type: string
+        wargame_name:
           type: string
         slot:
           type: integer
@@ -3050,6 +3060,7 @@ components:
       - rounds
       - slot
       - wargame
+      - wargame_name
     AllowanceLine:
       type: object
       properties:
@@ -4064,7 +4075,6 @@ components:
           type: string
         customers:
           type: boolean
-          readOnly: true
       required:
       - about
       - customers
@@ -4837,6 +4847,9 @@ components:
         wargame:
           type: string
           nullable: true
+        wargame_name:
+          type: string
+          nullable: true
         problem:
           type: integer
           nullable: true
@@ -4887,6 +4900,7 @@ components:
       - started
       - steps
       - wargame
+      - wargame_name
     RecordShown:
       type: object
       properties:
@@ -4895,6 +4909,9 @@ components:
         round_number:
           type: integer
         wargame:
+          type: string
+          nullable: true
+        wargame_name:
           type: string
           nullable: true
         problem:
@@ -4955,6 +4972,7 @@ components:
       - started
       - steps
       - wargame
+      - wargame_name
     RecordedBotRun:
       type: object
       properties:
@@ -5108,6 +5126,8 @@ components:
           type: integer
         wargame:
           type: string
+        wargame_name:
+          type: string
         problem:
           type: integer
           nullable: true
@@ -5140,6 +5160,7 @@ components:
       - round
       - starting_since
       - wargame
+      - wargame_name
     RoundPhaseEnum:
       enum:
       - created
@@ -5192,6 +5213,10 @@ components:
           type: integer
         wargame:
           type: string
+        wargame_shown:
+          allOf:
+          - $ref: '#/components/schemas/WargameShown'
+          nullable: true
         problem:
           type: integer
           nullable: true
@@ -5261,6 +5286,7 @@ components:
       - started
       - starting_since
       - wargame
+      - wargame_shown
     RunLine:
       type: object
       properties:
@@ -6382,6 +6408,25 @@ components:
           default: ''
       required:
       - name
+    WargameShown:
+      type: object
+      properties:
+        name:
+          type: string
+        lead:
+          type: string
+        about:
+          type: string
+        host:
+          type: string
+        customers:
+          type: boolean
+      required:
+      - about
+      - customers
+      - host
+      - lead
+      - name
     WargameVersion:
       type: object
       properties:
@@ -6480,6 +6525,7 @@ components:
       - problem_not_allowed
       - range_drifted
       - range_held
+      - range_not_free_yet
       - range_outdated
       - range_quota_full
       - range_unavailable

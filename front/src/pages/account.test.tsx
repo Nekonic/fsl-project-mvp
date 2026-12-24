@@ -268,6 +268,17 @@ describe("the Kali SSH settings", () => {
     expect(command).toMatch(/Host range-box\n {2}HostName 10\.30\.0\.5\n {2}User kali\n {2}HostKeyAlias range-box-70\n {2}ProxyJump range-jump\n/);
   });
 
+  it("are a PowerShell command on Windows, and the other one a press away", async () => {
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" });
+    playing({ host: "range.example", port: 2222, user: "jump-70", target_host: "10.30.0.5", target_user: "kali", private_key: "key-placeholder" });
+    const command = () => document.querySelector("pre")?.textContent ?? "";
+    await vi.waitFor(() => expect(command()).toContain("$text = @'\nkey-placeholder\n'@\n[IO.File]::WriteAllText(\"$HOME/.ssh/cr-round\", "));
+    expect(command().trimEnd().split("\n").slice(-2)).toEqual(['cd "$HOME/.ssh"', "ssh -F cr-round.conf range-box"]);
+    fireEvent.click(screen.getByLabelText(t("access.ssh.shell.unix")));
+    await vi.waitFor(() => expect(command()).toContain("chmod 600"));
+    expect(document.querySelectorAll("pre")).toHaveLength(1);
+  });
+
   it("say when they come before the round starts, and are there once it has, on the page left open", async () => {
     let phase = "created";
     playing({ host: "range.example", private_key: "key-placeholder" }, "attack", () => phase);

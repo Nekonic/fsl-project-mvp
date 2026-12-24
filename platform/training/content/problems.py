@@ -36,6 +36,13 @@ def read_wargame(wargame_id: str) -> catalog.Wargame:
     return stored_wargames.read(wargame_id)
 
 
+def wargame_shown(wargame_id: str) -> catalog.Wargame | None:
+    try:
+        return stored_wargames.read(wargame_id)
+    except errors.Invalid:
+        return None
+
+
 def customer_traffic() -> dict[str, Any]:
     return catalog.customer_traffic()
 

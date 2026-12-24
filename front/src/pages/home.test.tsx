@@ -136,6 +136,20 @@ describe("opening a range", () => {
     await vi.waitFor(() => expect(address()).toBe("/allocations/958?problem=3&matchup=def_vs_bot"));
     expect(called.filter((call) => call.startsWith("POST"))).toEqual(["POST /api/allocations/", "POST /api/allocations/957/close/", "POST /api/allocations/"]);
   });
+
+  it("waits, and says so, while the number the learner gave back is not free yet, and opens the range once it is", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let free = false;
+    const { called } = openHome({ "POST /api/allocations/": () => (free ? json(range(959), 201) : refusal(503, "range_not_free_yet", "", { retry_after: 5 })) });
+    await vi.waitFor(() => expect(document.querySelector(".tile")).toBeTruthy());
+    fireEvent.click(await openButton(t("matchup.pvp")));
+    expect(await screen.findByText(t("home.range_wait", { seconds: 0 }))).toBeTruthy();
+    expect(location.pathname).toBe("/");
+    free = true;
+    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.waitFor(() => expect(address()).toBe("/allocations/959?matchup=pvp"));
+    expect(called.filter((call) => call.startsWith("POST"))).toEqual(["POST /api/allocations/", "POST /api/allocations/"]);
+  });
 });
 
 describe("the player's own ranges and rounds", () => {

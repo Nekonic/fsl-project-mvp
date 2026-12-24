@@ -1,5 +1,6 @@
 import { minutesFromNow, reply } from "../fixture";
 import { score } from "./result";
+import { COMMUNITY } from "../wargames";
 
 const pace = (per_window: number, min_gap_s: number) => ({ per_window, window_s: 300, min_gap_s });
 const play = (model: string, per_window: number, min_gap_s: number) => ({ model, family: model.split("-")[1] ?? model, pace: pace(per_window, min_gap_s) });
@@ -11,7 +12,7 @@ const steps = [
 ];
 
 const recordLine = (record: number, round: number) => ({
-  record, round_number: round, wargame: "w1", problem: 7, problem_title: "First wargame", matchup: "def_vs_bot", steps: { attack: "2" }, started: minutesFromNow(-90 - record),
+  record, round_number: round, wargame: "w1", wargame_name: COMMUNITY.name, problem: 7, problem_title: "First wargame", matchup: "def_vs_bot", steps: { attack: "2" }, started: minutesFromNow(-90 - record),
   ended: minutesFromNow(-60 - record), end_reason: record % 2 === 0 ? "forfeit_attack" : "time_limit", ended_by: "", ended_by_role: "" as const, incomplete: false,
   attack_player: null, defence_player: "learner-two",
 });

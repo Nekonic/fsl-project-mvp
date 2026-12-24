@@ -52,9 +52,12 @@ class SlotBuild:
     def running(self) -> bool:
         return self.state in RUNNING
 
+    @property
+    def busy(self) -> bool:
+        return self.running or self.state in (REFILLING, DELETING)
+
     def shown(self) -> dict:
-        busy = self.running or self.state in (REFILLING, DELETING)
-        return {"state": "running" if busy else self.state,
+        return {"state": "running" if self.busy else self.state,
                 "reason": self.reason if self.state == FAILED else self.failure}
 
 

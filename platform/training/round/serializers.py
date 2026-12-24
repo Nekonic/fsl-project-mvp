@@ -45,9 +45,18 @@ class StartingAndEnding:
         return lifecycle.is_ending(found)
 
 
+class WargameShown(serializers.Serializer):
+    name = serializers.CharField()
+    lead = serializers.CharField()
+    about = serializers.CharField()
+    host = serializers.CharField()
+    customers = serializers.BooleanField()
+
+
 class RoundLine(StartingAndEnding, serializers.Serializer):
     round = serializers.IntegerField(source="pk")
     wargame = serializers.CharField(source="allocation.wargame_id")
+    wargame_name = serializers.CharField(source="allocation.wargame.name")
     problem = serializers.IntegerField(source="problem_id", allow_null=True)
     problem_title = serializers.CharField(source="problem.title", allow_null=True)
     matchup = serializers.CharField()
@@ -60,6 +69,7 @@ class RoundLine(StartingAndEnding, serializers.Serializer):
 class AllocationShown(serializers.Serializer):
     allocation = serializers.IntegerField(source="pk")
     wargame = serializers.CharField(source="wargame_id")
+    wargame_name = serializers.CharField(source="wargame.name")
     slot = serializers.IntegerField(allow_null=True)
     ready = serializers.BooleanField()
     objective_fallen = serializers.BooleanField()
@@ -82,6 +92,7 @@ class RangeObjective(serializers.Serializer):
 
 class AllocationDetail(AllocationShown):
     objectives = RangeObjective(many=True)
+    wargame_shown = WargameShown(allow_null=True)
 
 
 class Expiry(serializers.Serializer):
@@ -164,6 +175,7 @@ class RoundShown(StartingAndEnding, serializers.Serializer):
     round = serializers.IntegerField(source="pk")
     allocation = serializers.IntegerField(source="allocation_id")
     wargame = serializers.CharField(source="allocation.wargame_id")
+    wargame_shown = WargameShown(allow_null=True)
     problem = serializers.IntegerField(source="problem_id", allow_null=True)
     matchup = serializers.CharField()
     phase = serializers.ChoiceField(choices=PHASES)
@@ -480,6 +492,7 @@ class RecordLine(serializers.Serializer):
     record = serializers.IntegerField(source="pk")
     round_number = serializers.IntegerField()
     wargame = serializers.CharField(source="wargame_id", allow_null=True)
+    wargame_name = serializers.CharField(source="wargame.name", allow_null=True)
     problem = serializers.IntegerField(source="problem_id", allow_null=True)
     problem_title = serializers.CharField(source="problem.title", allow_null=True)
     matchup = serializers.CharField()

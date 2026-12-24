@@ -12,12 +12,13 @@ import {
   Badge, Button, Card, ErrorNotice, Group, Hero, InView, ListRow, Loading, Notice, PageBody, Section, Stack, Table, TargetHead, Text,
   Tile, Tiles, phaseWordTone, pvpTileLook, sideTileLook, type Column,
 } from "../ui";
+import { useSecondsWhile } from "../elapsed";
 import { rememberRoundLine } from "../roundMemory";
 import { readRoundAhead } from "../console/RoundHeader";
 import { rangeAskOf } from "./rangeAsk";
 import { matchupFor } from "./RoundLobby";
 import { closeWarningOf, endReasonText, problemOrNone, roundTitle } from "./roundText";
-import { rememberWargames, wargameHost, wargameLead, wargameName } from "../wargame";
+import { rememberWargames, rememberWargamesOf, wargameHost, wargameLead, wargameName } from "../wargame";
 
 type Problem = Schemas["LearnerProblemSummary"];
 type Wargame = Schemas["LearnerWargame"];
@@ -119,6 +120,7 @@ interface RangeOpening {
   key: string;
   wargame: string;
   stop: AbortController;
+  waiting?: boolean;
 }
 
 let rangeOpening: RangeOpening | null = null;
@@ -153,7 +155,7 @@ function useRangeOpening(): RangeOpening | null {
 }
 
 function answerLost(failed: unknown): boolean {
-  return !(failed instanceof ApiError) || failed.status === 0 || (failed.status >= 500 && !failed.has("range_quota_full"));
+  return !(failed instanceof ApiError) || failed.status === 0 || (failed.status >= 500 && !failed.has("range_quota_full") && !failed.has(NOT_FREE_YET));
 }
 
 async function rangeMadeFor(wargame: string): Promise<number | null> {
@@ -162,6 +164,29 @@ async function rangeMadeFor(wargame: string): Promise<number | null> {
     return held.find((range) => range.wargame === wargame && range.closed === null)?.allocation ?? null;
   } catch {
     return null;
+  }
+}
+
+const NOT_FREE_YET = "range_not_free_yet";
+const NOT_FREE_TRIES = 60;
+const NOT_FREE_AGAIN_S = 5;
+
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+  });
+}
+
+async function openOnceFree(wargame: string, signal: AbortSignal, onWait: () => void) {
+  for (let left = NOT_FREE_TRIES; ; left -= 1) {
+    try {
+      return await openAllocation(wargame, { signal });
+    } catch (failed) {
+      if (!(failed instanceof ApiError) || !failed.has(NOT_FREE_YET) || left === 0) throw failed;
+      onWait();
+      await pause((Number(failed.param("retry_after")) || NOT_FREE_AGAIN_S) * 1000, signal);
+    }
   }
 }
 
@@ -183,6 +208,7 @@ function ReturnFirst({ range, onReturn }: { range: HeldRange | undefined; onRetu
 function ProblemTiles({ catalogue, held }: { catalogue: Catalogue; held: HeldRange[] }) {
   const under = useRangeOpening();
   const opening = under?.key ?? null;
+  const waitedFor = useSecondsWhile(under?.waiting === true);
   const [refused, setRefused] = useState<OpenRefusal | undefined>(undefined);
   const holding = heldRangeOf(refused?.error);
   const openRange = async (wargame: string, problem?: Problem, returned?: number) => {
@@ -194,7 +220,7 @@ function ProblemTiles({ catalogue, held }: { catalogue: Catalogue; held: HeldRan
     setRefused(undefined);
     try {
       if (returned) await api.post("/api/allocations/{allocation_id}/close/", { params: { allocation_id: returned }, signal: stop.signal });
-      const allocation = await openAllocation(wargame, { signal: stop.signal });
+      const allocation = await openOnceFree(wargame, stop.signal, () => setRangeOpening({ ...mine, waiting: true }));
       navigate(to.allocation(allocation.allocation, pressed));
     } catch (failed) {
       if (stop.signal.aborted) return;
@@ -228,6 +254,7 @@ function ProblemTiles({ catalogue, held }: { catalogue: Catalogue; held: HeldRan
                       onClick={() => void openRange(problem.wargame, problem)}>{t("home.open_range")}</Button>} />
                 ))}
               </Tiles>
+              {under?.waiting && under.wargame === group.wargame && <InView when={under.key}><Loading>{t("home.range_wait", { seconds: waitedFor })}</Loading></InView>}
               {refused?.wargame === group.wargame && (
                 <InView when={refused}>
                   {holding !== null
@@ -290,6 +317,8 @@ export function Home(_props: PageProps) {
   }, [mineRounds.reload, heldRanges.reload, joinable.reload]);
   useEffect(() => watchRounds(reread), [reread]);
 
+  rememberWargamesOf(heldRanges.data);
+  rememberWargamesOf(records.data);
   for (const line of [...(mineRounds.data ?? []), ...(joinable.data ?? [])]) rememberRoundLine(line);
   const catalogue = useMemo(() => catalogueOf(wargames.data, problems.data), [wargames.data, problems.data]);
   const roundsMine = mineRounds.data ?? [];

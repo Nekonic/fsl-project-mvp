@@ -78,6 +78,7 @@ class Allocation(MatchView):
         if allocations.close_if_failed(request.allocation):
             request.allocation.refresh_from_db()
         request.allocation.objectives = service.wargame_objectives(request.allocation)
+        request.allocation.wargame_shown = service.wargame_shown(request.allocation)
         return Response(shown_allocation(request.allocation, serializers.AllocationDetail))
 
 
@@ -180,6 +181,7 @@ class RoundDetail(MatchView):
     @extend_schema(tags=TAGS, responses=serializers.RoundShown, operation_id="round_read")
     def get(self, request, round_id: int):
         operated = auth.operates(request, request.round.allocation)
+        request.round.wargame_shown = service.wargame_shown(request.round.allocation)
         return Response(serializers.RoundShown(request.round, context={"operated": operated}).data)
 
 

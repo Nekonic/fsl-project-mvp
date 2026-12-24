@@ -1,18 +1,21 @@
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { Schemas } from "../api/client";
 import { useAction, useResource, useSession } from "../api/hooks";
 import { watchRounds } from "../api/watch";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
-import { t } from "../strings";
-import { Button, Card, CardHead, Code, ConfirmButton, CopyButton, ErrorNotice, KeyValue, Loading, Notice, PageBody, Row, Stack, Text } from "../ui";
-import { wargameName } from "../wargame";
+import { t, tFor } from "../strings";
+import { Button, Card, CardHead, Choices, Code, ConfirmButton, CopyButton, ErrorNotice, KeyValue, Loading, Notice, PageBody, Row, Stack, Text } from "../ui";
+import { rememberWargamesOf, wargameName } from "../wargame";
 
 type Ssh = Schemas["Ssh"];
 type RoundLine = Schemas["RoundLine"];
 
-const KEY_FILE = "~/.ssh/cr-round";
-const CONFIG_FILE = "~/.ssh/cr-round.conf";
+const SSH_FOLDER = "~/.ssh";
+const KEY_NAME = "cr-round";
+const CONFIG_NAME = "cr-round.conf";
+const KEY_FILE = `${SSH_FOLDER}/${KEY_NAME}`;
+const CONFIG_FILE = `${SSH_FOLDER}/${CONFIG_NAME}`;
 const JUMP_ALIAS = "range-jump";
 const BOX_ALIAS = "range-box";
 const SOCKS_PORT = 1080;
@@ -56,9 +59,24 @@ function written(file: string, text: string): string[] {
   return [`cat > ${file} <<'END'`, text.trimEnd(), "END"];
 }
 
+function writtenOnWindows(name: string, text: string): string[] {
+  return ["$text = @'", text.trimEnd(), "'@", `[IO.File]::WriteAllText("$HOME/.ssh/${name}", "$text\`n".Replace("\`r", ""))`];
+}
+
+export function windowsSshCommand(ssh: Ssh, round: number): string {
+  return [
+    'New-Item -ItemType Directory -Force "$HOME/.ssh" | Out-Null',
+    ...writtenOnWindows(KEY_NAME, ssh.private_key),
+    ...writtenOnWindows(CONFIG_NAME, sshConfig(ssh, round)),
+    'cd "$HOME/.ssh"',
+    `ssh -F ${CONFIG_NAME} ${BOX_ALIAS}`,
+    "",
+  ].join("\n");
+}
+
 export function sshCommand(ssh: Ssh, round: number): string {
   return [
-    "mkdir -p ~/.ssh",
+    `mkdir -p ${SSH_FOLDER}`,
     ...written(KEY_FILE, ssh.private_key),
     `chmod 600 ${KEY_FILE}`,
     ...written(CONFIG_FILE, sshConfig(ssh, round)),
@@ -140,18 +158,25 @@ function Profile({ shown, rounds }: { shown: ReturnType<typeof useProfileRead>; 
   );
 }
 
+const SSH_COMMANDS = { unix: sshCommand, windows: windowsSshCommand };
+type Shell = keyof typeof SSH_COMMANDS;
+
 function SshSnippet({ round }: { round: number }) {
+  const [shell, setShell] = useState<Shell>(() => (/Windows/.test(navigator.userAgent) ? "windows" : "unix"));
   const grant = useResource("/api/rounds/{round_id}/attack/terminal/", { params: { round_id: round } });
+  const command = grant.data?.ssh && SSH_COMMANDS[shell](grant.data.ssh, round);
   return (
     <Card pad="md">
-      <CardHead title={t("access.ssh.title")} meta={t("round.name", { round })} actions={grant.data?.ssh && <CopyButton tone="primary" text={sshCommand(grant.data.ssh, round)} />} />
+      <CardHead title={t("access.ssh.title")} meta={t("round.name", { round })} actions={command && <CopyButton tone="primary" text={command} />} />
       <Stack>
         {grant.error && <ErrorNotice error={grant.error} />}
         {!grant.data && !grant.error && <Loading>{t("common.loading")}</Loading>}
         {grant.data && !grant.data.ssh && <Text>{t("access.ssh.closed")}</Text>}
-        {grant.data?.ssh && <>
+        {command && <>
+          <Choices name="shell" inline value={shell} onValue={(next) => setShell(next as Shell)}
+            options={(["windows", "unix"] as const).map((one) => ({ value: one, label: tFor("access.ssh.shell", one) }))} />
           <Text>{t("access.ssh.use", { port: SOCKS_PORT })}</Text>
-          <Code wrap>{sshCommand(grant.data.ssh, round)}</Code>
+          <Code wrap>{command}</Code>
         </>}
       </Stack>
     </Card>
@@ -171,6 +196,7 @@ export function Access(_props: PageProps) {
   const session = useSession();
   const mine = useResource("/api/rounds/", { query: { mine: true } });
   const profile = useProfileRead();
+  rememberWargamesOf(mine.data);
   useEffect(() => watchRounds(() => {
     mine.reload();
     profile.reload();

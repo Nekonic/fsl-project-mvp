@@ -1,5 +1,6 @@
 import type { components } from "../../src/api/schema";
 import { minutesFromNow, reply, type Fixture } from "../fixture";
+import { COMMUNITY } from "../wargames";
 
 export const SEQUENCE_STEPS = ["waiting", "starting", "running", "ip-lost", "last-minute", "ending", "pending", "judged"] as const;
 export const SEQUENCE_SEATS = ["opener", "joiner"] as const;
@@ -46,7 +47,7 @@ function judgeAtOf(step: SequenceStep): string | null {
 function roundOf(round: number, seat: SequenceSeat, step: SequenceStep) {
   const ended = reached(step, "pending");
   return {
-    round, allocation: 12, wargame: "w1", problem: null, matchup: "pvp", phase: phaseOf(step), ending: step === "ending",
+    round, allocation: 12, wargame: "w1", wargame_shown: COMMUNITY, problem: null, matchup: "pvp", phase: phaseOf(step), ending: step === "ending",
     players: [
       { side: "attack" as const, client: "human" as const, username: "learner-two", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
       { side: "defence" as const, client: "human" as const, username: "learner-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null },

@@ -10,7 +10,7 @@ import { navigate, usePlace } from "../router";
 import { t, tFor } from "../strings";
 import { Button, ErrorNotice, Form, Hero, Input, Loading, Notice, PageBody, Parts, Row, Stack, Table, Text, type Column } from "../ui";
 import { botFailed, endReasonText, problemOrNone } from "./roundText";
-import { wargameName } from "../wargame";
+import { rememberWargamesOf, wargameName } from "../wargame";
 
 type RecordLine = Schemas["RecordLine"];
 
@@ -111,6 +111,7 @@ export function Records(_props: PageProps) {
   const records = useResource("/api/records/", {
     query: { limit: RECORDS_PER_PAGE + 1, offset: (page - 1) * RECORDS_PER_PAGE, player: player || undefined },
   });
+  rememberWargamesOf(records.data);
   const lines = records.data ? byEndDescending(records.data.slice(0, RECORDS_PER_PAGE)) : undefined;
   const more = (records.data?.length ?? 0) > RECORDS_PER_PAGE;
   const me = useSession().me;
@@ -153,6 +154,7 @@ export function RecordPage({ params }: PageProps) {
   const id = Number(params.record);
   const shown = useResource("/api/records/{record_id}/", { params: { record_id: id } });
   const record = shown.data;
+  rememberWargamesOf(record && [record]);
   const title = record ? t("round.name", { round: record.round_number }) : t("page.record");
   const listTitle = t(useSession().me?.is_staff ? "nav.records.staff" : "page.records");
   const heading = record ? problemTitle(record) || title : t("page.record");

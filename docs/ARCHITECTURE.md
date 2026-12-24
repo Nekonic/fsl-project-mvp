@@ -155,7 +155,7 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 목표를 모두 씁니다. 룰 테스트는 워게임의 정상 요청만 다시 보내고, 고객은 워게임의 정상 요청을 되풀이해
 보냅니다. 규칙은 `docs/DECISIONS.md` 2026-12-08 「A problem names wargame, learner seat, bot step, ...」.
 제목, 요약, 본문은 학습자가 놓인 상황만 씁니다. 목표 목록, 실수 규칙, WAF가 DetectionOnly로 시작한다는 줄은 range
-화면이 워게임 목록의 `customers`, 문제 목록의 `sets_rule_engine`(문제의 WAF 파일이 `SecRuleEngine`을 적었는지), 대전 방식을
+화면이 range 읽기의 `wargame_shown.customers`, 문제 목록의 `sets_rule_engine`(문제의 WAF 파일이 `SecRuleEngine`을 적었는지), 대전 방식을
 보고 플랫폼 문구로 보여 줍니다. 라운드에 문제가 없거나 그 문제가 `SecRuleEngine`을 적지 않았으면, 라운드가 시작할 때까지
 방어자 콘솔의 머리줄에도 DetectionOnly 줄이 나옵니다. 저장할 때 `domain/problems.text_errors`가 제목 줄, 의존 명사 '것',
 '-하되', 가운뎃점, 화면에 없는 낱말, 60자 넘는 요약과 500자 넘는 본문을 거절합니다(DECISIONS 2026-12-19).
@@ -1411,7 +1411,8 @@ flowchart TB
    `503 range_quota_full`을 받음. 지운 워게임의 stack은 빈 번호가 생기면 채우기가 다시 만듦. 반납한 range의
    워게임도 미리 켜 둘 수보다 모자라면 반납한 번호는 그 워게임이 먼저 받음. 모든 번호를 할당이 잡고 있거나
    반납하는 중이거나 만들거나 지우는 중일 때, 그리고 빈 번호가 남아 있어도 그 수를 넘거나 Nova limits에 VM 4대
-   자리가 없는데 지울 stack이 없을 때는 바로 `503 range_quota_full`.
+   자리가 없는데 지울 stack이 없을 때는 바로 `503 range_quota_full`. 학습자가 누른 요청은 할당이 잡지 않은 번호가
+   반납, 삭제, 생성 중이면 대신 `503 range_not_free_yet`과 `retry_after`를 받고, 메인 화면은 5분까지 다시 요청함.
    - 학습자는 라운드가 있든 없든 열린 할당을 하나만 잡음(DECISIONS 2026-12-03). 같은 워게임을 다시 열면 `200`과 잡고 있는 할당을, 다른 워게임은 반납할 때까지 `409 range_held`를 받음. 관리자는 제한이 없음.
 3. 할당 하나에서 라운드를 여러 번 열 수 있음.
    - 판정 파일이 check뿐인 워게임은 목표를 하나라도 잃은 할당에서 새 라운드를 시작하지 않음(`409 objective_fallen`). w1과 w2는 reset이 라운드마다 데이터를 되돌리므로 이 제한이 없음.

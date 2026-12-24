@@ -23,7 +23,7 @@ import { BOT_RUN_TOLD, forgetPressed, notePressed, readRoundAhead, StartingFor }
 import { BotTokens, RoundByHand, SIDES, stepLabel, stepsOf, type BotToken } from "./RoundByHand";
 import { closeWarningOf, playsTheWargame, problemOrNone } from "./roundText";
 import { MATCHUPS, type Matchup } from "../matchups";
-import { useWargameHost, wargameAbout, wargameHasCustomers, wargameLead, wargameName } from "../wargame";
+import { wargameAbout, wargameHasCustomers, wargameHost, wargameLead, wargameName } from "../wargame";
 
 type Allocation = Schemas["AllocationDetail"];
 type RoundLine = Schemas["RoundLine"];
@@ -413,6 +413,7 @@ function PlayedChoice({ problems }: { problems: Problem[] }) {
 }
 
 export const EXPIRY_TICK_MS = 15_000;
+export const REREAD_AFTER_MS = 3_000;
 const BUILD_FAILED = "range_build_failed";
 
 export function minutesUntil(at: string, now: number): number {
@@ -486,6 +487,12 @@ export function RoundLobby({ params }: PageProps) {
   const awaitingRange = open && (!shown.ready || stillOpenAfterReturn);
   const rereadAllocation = allocation.reload;
   useEffect(() => (awaitingRange ? watchAllocation(allocationId, rereadAllocation) : undefined), [awaitingRange, allocationId, rereadAllocation]);
+  const lostRead = open ? allocation.error : undefined;
+  useEffect(() => {
+    if (!lostRead) return undefined;
+    const again = setTimeout(rereadAllocation, REREAD_AFTER_MS);
+    return () => clearTimeout(again);
+  }, [lostRead, rereadAllocation]);
   const giveBack = async () => {
     setReturning(true);
     if (await close.run({ params: { allocation_id: allocationId } })) navigate(to.home(), true);
@@ -503,7 +510,6 @@ export function RoundLobby({ params }: PageProps) {
   const state = building ? <Badge tone="warn">{t("lobby.preparing_elapsed", { elapsed: minutesSeconds(buildingFor) })}</Badge> : null;
   const buildFailed = shown?.closed_reason === BUILD_FAILED;
   const closedWord = shown && shown.closed !== null ? t("lobby.closed") : "";
-  const host = useWargameHost(shown?.wargame);
   const facts = shown
     ? [
       ...(staff && shown.slot !== null ? [{ value: t("slot.name", { slot: shown.slot }), label: t("lobby.slot") }] : []),
@@ -514,7 +520,7 @@ export function RoundLobby({ params }: PageProps) {
   const askSettled = offeredProblems !== undefined || problems.error !== undefined || matchup !== null;
   const title = !shown ? name : liveLine?.problem_title ?? problem?.title ?? (askSettled ? wargameName(shown.wargame) : "\u00a0");
   const titledByProblem = Boolean(shown) && title !== wargameName(shown!.wargame) && askSettled;
-  const lead = shown ? [titledByProblem ? wargameName(shown.wargame) : matchup && tFor("matchup", matchup), host, closedWord].filter(Boolean) : [];
+  const lead = shown ? [titledByProblem ? wargameName(shown.wargame) : matchup && tFor("matchup", matchup), wargameHost(shown.wargame), closedWord].filter(Boolean) : [];
   const rounds = shown && shown.rounds.length > 0
     ? <Rounds allocation={shown} closing={closing} fresh={fresh} start={start} onChanged={allocation.reload} />
     : null;
@@ -530,6 +536,7 @@ export function RoundLobby({ params }: PageProps) {
       <PageBody>
         <Stack>
           <ErrorNotice error={allocation.error ?? close.error} />
+          {open && <ErrorNotice error={problems.error ?? steps.error} />}
           {buildFailed && <Notice tone="danger" title={t("lobby.build_failed")} />}
           {!shown && allocation.loading && <Loading>{t("common.loading")}</Loading>}
           {live !== null && rounds}
@@ -544,7 +551,7 @@ export function RoundLobby({ params }: PageProps) {
                     onMade={(round) => { setFresh(round); allocation.reload(); }} />}
               </Columns>
             )
-            : <PlayedChoice problems={fitting} />)}
+            : offeredProblems && <PlayedChoice problems={fitting} />)}
           {staff && open && live === null && offeredProblems && (
             <RoundByHand key={`${matchup}.${asked}`} allocation={shown} matchup={matchup ?? "pvp"} problem={asked} problems={fitting} steps={steps.data ?? []}
               players={{ attack: search.get("attack") ?? "", defence: search.get("defence") ?? "" }}

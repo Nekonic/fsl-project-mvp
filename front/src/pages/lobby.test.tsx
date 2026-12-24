@@ -8,7 +8,7 @@ import { human, secondsFromNow } from "../testing/round";
 import { json, nothing, refusal, serve, type Answer } from "../testing/serve";
 import { SignedIn } from "../testing/signedIn";
 import { rememberWargames } from "../wargame";
-import { RoundLobby } from "./RoundLobby";
+import { REREAD_AFTER_MS, RoundLobby } from "./RoundLobby";
 
 const LEARNER = { user: "learner-one", staff: false };
 const STAFF = { user: "admin", staff: true };
@@ -357,6 +357,31 @@ describe("a problem on its range", () => {
     expect(location.pathname).toBe("/allocations/70");
   });
 
+  it("comes back to 시작 and 삭제 on its own when the start and the read after it are both lost", async () => {
+    let away = false;
+    const { shown, given } = openRange({ search: "?problem=7&matchup=def_vs_bot", answers: {
+      "POST /api/allocations/70/rounds/": () => json({ round: 82, players: [], bot_tokens: {} }, 201),
+      "POST /api/rounds/82/start/": () => {
+        away = true;
+        return refusal(502, "server_error");
+      },
+    } });
+    given["GET /api/allocations/70/"] = () => (away ? refusal(502, "server_error") : json(shown));
+    await vi.waitFor(() => expect(button(t("lobby.start"))?.disabled).toBe(false));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    pressIn(document.body, t("lobby.start"));
+    await vi.waitFor(() => expect(text()).toContain(t("error.server_error")));
+    [away, shown.rounds] = [false, [round({ round: 82, problem: 7, problem_title: "Problem 7", matchup: "def_vs_bot", players: [agent("attack"), human("defence", "learner-one")] })]];
+    await vi.advanceTimersByTimeAsync(REREAD_AFTER_MS);
+    await vi.waitFor(() => expect([button(t("lobby.start"))?.disabled, Boolean(button(t("lobby.discard")))]).toEqual([false, true]));
+  });
+
+  it("is not passed over in silence when the problems cannot be read", async () => {
+    openRange({ search: "?problem=7&matchup=def_vs_bot", answers: { "GET /api/problems/": () => refusal(500, "server_error") } });
+    expect(await screen.findByText(t("error.server_error"))).toBeTruthy();
+    expect([document.querySelectorAll(".tile").length, text().includes(t("matchup.pvp"))]).toEqual([0, false]);
+  });
+
   it("counts the seconds from the press, and does not move a learner who left meanwhile", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     const started = later<Response>();
@@ -440,6 +465,12 @@ describe("a problem on its range", () => {
 });
 
 describe("1:1 on its range", () => {
+  it("shows the wargame's name, address, text and mistake rule though the learner's list no longer holds it", async () => {
+    openRange({ search: "?matchup=pvp", range: { wargame_name: "Board", wargame_shown: { name: "Board", lead: "Django", about: "People post here.", host: "w1.example", customers: true } } });
+    expect(await screen.findByText("w1 Board", { selector: "h1" })).toBeTruthy();
+    for (const said of ["w1.example", "Django", "People post here.", t("lobby.mistake_rule")]) expect(text()).toContain(said);
+  });
+
   it.each<[string, string, string, object]>([
     ["on the attack", "?matchup=pvp", "attack", { matchup: "pvp", players: { attack: ME, defence: OPEN } }],
     ["on the defence", "?matchup=pvp", "defence", { matchup: "pvp", players: { attack: OPEN, defence: ME } }],

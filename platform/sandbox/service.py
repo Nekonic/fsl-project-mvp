@@ -20,6 +20,7 @@ from sandbox.runner import NotBaked
 
 SERVER_STATES = pool.SERVER_STATES
 RETRY_AFTER = 30
+NOT_FREE_RETRY_AFTER = 5
 ROOM_REREADS = 2
 BAKE_SCRIPT = "deploy/site/bake.sh"
 SITE_IMAGE = "site"
@@ -272,6 +273,8 @@ def opening(looked: Seen, wargame: str, held: set[int], take_others: bool = Fals
     others = [number for number in idle if take_others and number in stacks and stacks[number][0] != wargame]
     if others:
         return Opening(others[0], build=True, replacing=True)
+    if take_others and any(states[number].busy for number in free):
+        raise not_free_yet()
     raise quota_full()
 
 
@@ -304,6 +307,10 @@ def build(chosen: Opening, wargame: str) -> None:
 
 def unavailable() -> errors.Unavailable:
     return errors.Unavailable(code="range_unavailable", params={"retry_after": RETRY_AFTER})
+
+
+def not_free_yet() -> errors.Unavailable:
+    return errors.Unavailable(code="range_not_free_yet", params={"retry_after": NOT_FREE_RETRY_AFTER})
 
 
 def quota_full() -> errors.Unavailable:
