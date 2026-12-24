@@ -193,7 +193,7 @@ class Score(MatchView):
         kept = records.kept_score(request.round) if request.round.phase == service.ENDED else None
         if kept is None:
             watching = bool(request.user.is_staff) or (request.operator and not request.players)
-            kept = service.shown_score(request.round, service.score_for(request.round, watching))
+            kept = records.as_shown(service.shown_score(request.round, service.score_for(request.round, watching)))
         return Response(serializers.Score({"pending": service.pending(request.round), **kept}).data)
 
 

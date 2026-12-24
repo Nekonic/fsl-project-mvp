@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from cr import errors
 from domain.round_rules import Phase, one_player_holds_both_seats
+from domain.traffic import readable_path
 from training.models import Player, Round, RoundRecord
 from training.round import bot_runs
 from training.round import debrief
@@ -142,6 +143,9 @@ def as_shown(score: Any) -> Any:
         if isinstance(held, dict) and isinstance(held.get(rows), list):
             shown[part] = {**held, rows: [{name: value for name, value in one.items() if name not in dropped}
                                           if isinstance(one, dict) else one for one in held[rows]]}
+    if score.get("mistakes"):
+        shown["mistakes"] = [{**one, "requests": [readable_path(request) for request in one["requests"]]}
+                             for one in score["mistakes"]]
     return shown
 
 
@@ -157,4 +161,4 @@ def record(record_id: int, user) -> RoundRecord:
 
 def kept_score(found: Round) -> dict | None:
     kept = RoundRecord.objects.filter(round_number=found.pk, score__isnull=False).values_list("score", flat=True).first()
-    return kept or None
+    return as_shown(kept) or None

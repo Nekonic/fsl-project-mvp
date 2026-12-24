@@ -6,6 +6,7 @@ from django.db import IntegrityError, transaction
 
 from domain import round_rules
 from domain.round_rules import CUSTOMER_DENIED, CUSTOMER_REFUSED, HUMAN, MISTAKES_ALLOWED, REPLAY_REFUSED, Phase
+from domain.traffic import readable_path
 from domain.types import ENGINE_WAF
 from telemetry import events as log
 from training.models import Mistake, Player, Round, RuleSet
@@ -41,15 +42,20 @@ def kinds_of(one: Mistake) -> list[str]:
     return list(round_rules.mistake_kinds(one.cases, one.addresses))
 
 
+def made(found: Round) -> list[dict]:
+    if found.phase != Phase.ENDED.value:
+        return []
+    return [{"kind": one.kind, "engine": one.engine, "at": one.at, "kinds": kinds_of(one),
+             "addresses": list(one.addresses),
+             "requests": [case["request"] for case in one.cases if case.get("request")]}
+            for one in Mistake.objects.filter(round=found, side=DEFENCE)]
+
+
 def summary(found: Round) -> dict:
-    made = list(Mistake.objects.filter(round=found, side=DEFENCE))
-    shown = made if found.phase == Phase.ENDED.value else []
     return {
         "counted": counted_for(found), "allowed": MISTAKES_ALLOWED,
-        "left": round_rules.mistakes_left(len(made)),
-        "made": [{"kind": one.kind, "engine": one.engine, "at": one.at, "kinds": kinds_of(one),
-                  "addresses": list(one.addresses),
-                  "requests": [case["request"] for case in one.cases if case.get("request")]} for one in shown],
+        "left": round_rules.mistakes_left(count_of(found)),
+        "made": [{**one, "requests": [readable_path(request) for request in one["requests"]]} for one in made(found)],
     }
 
 

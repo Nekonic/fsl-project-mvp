@@ -65,7 +65,7 @@ def test_a_record_answers_all_the_result_page_did_the_mistakes_and_a_judge_witho
     monkeypatch.setattr(lifecycle, "logs_caught_up", lambda found: logs)
     Mistake.objects.create(round=running, side="defence", engine="waf", version=2, sha="b", at=running.started,
                            kind="customer_denied", addresses=["73.0.0.11"],
-                           cases=[{"case": "home", "request": "GET /"}])
+                           cases=[{"case": "search", "request": "GET /search/?q=a%2541+%2B%EC%95%94"}])
     lifecycle.end_round(running, "ended_by_operator")
     browser.force_authenticate(learner)
     waiting = browser.get(url(running, "score/")).json()
@@ -77,7 +77,7 @@ def test_a_record_answers_all_the_result_page_did_the_mistakes_and_a_judge_witho
     assert {**browser.get(f"/api/records/{kept.pk}/").json()["score"], "pending": False} == result
     assert result["mistakes"] == waiting["mistakes"] == [{
         "kinds": ["customer_denied", "replay_refused"], "engine": "waf", "at": running.started.isoformat(),
-        "addresses": ["73.0.0.11"], "requests": ["GET /"]}]
+        "addresses": ["73.0.0.11"], "requests": ["GET /search/?q=a%41 +암"]}]
     assert (result["mistakes_allowed"], result["judged_without_logs"]) == (3, not logs)
 
 
@@ -192,6 +192,19 @@ def test_a_record_kept_with_a_detection_and_a_response_mark_still_opens_and_show
     assert answer.json()["score"] == {"free_actions": {"by_origin": [ORIGIN]}, "objectives": {
         **score["objectives"], "lost": [{name: value for name, value in lost.items() if name in SHOWN}]}}
     assert RoundRecord.objects.get(pk=kept.pk).score == score
+
+
+def test_a_record_kept_with_encoded_requests_shows_them_readable_on_the_result_page_too(browser, running, learner,
+                                                                                         moved_to):
+    kept = judged(running, moved_to)
+    kept.score["mistakes"] = [{"kinds": ["replay_refused"], "engine": "waf", "at": "2026-12-24T14:53:00+00:00",
+                               "addresses": [], "requests": ["GET /search/?q=%EC%95%94+x"]}]
+    kept.save()
+    browser.force_authenticate(learner)
+
+    shown = [browser.get(f"/api/records/{kept.pk}/").json()["score"], browser.get(url(running, "score/")).json()]
+
+    assert [one["mistakes"][0]["requests"] for one in shown] == [["GET /search/?q=암 x"]] * 2
 
 
 def test_a_deleted_account_s_rounds_still_name_it(browser, running, learner, other, staff, moved_to):

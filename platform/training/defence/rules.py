@@ -85,7 +85,7 @@ def state(found: Round) -> dict:
 
 
 def mistakes_made(found: Round) -> list[dict]:
-    return mistakes.summary(found)["made"]
+    return mistakes.made(found)
 
 
 _customers_of: dict[tuple[int, str], tuple[dict, ...]] = {}
