@@ -600,8 +600,7 @@ sequenceDiagram
   다시 셈(`lifecycle.judge_wait_over`). 그래서 수집기나 플랫폼 VM이 멈춘 동안 infra 큐에 쌓인 줄도 들어온 뒤에 판정함.
   할당을 닫을 때도(`allocation.finish_closing`) 판정 전인 라운드는 같은 조건으로 기다린 뒤 slot을 돌려줌.
   그래야 수집기가 멈춘 동안 infra 큐에 쌓인 줄이 stack과 함께 사라지지 않음. 이 기다림의 상한은 종료 시각에서만
-  세므로(`lifecycle.logs_wait_over`) Elasticsearch가 그보다 오래 멈추면 남은 줄은 stack과 함께 사라짐(`docs/STATE.md`
-  Known gaps). 워게임을 누른 요청이 만료된 할당을 닫으면
+  세므로(`lifecycle.logs_wait_over`) Elasticsearch가 그보다 오래 멈추면 남은 줄은 stack과 함께 사라짐. 워게임을 누른 요청이 만료된 할당을 닫으면
   (`allocation.expire`) 이 기다림은 따로 띄운 스레드가 하고 누른 요청은 바로 답함. 그동안 그 slot은 닫는 중으로
   잡혀 있음. 판정은 터미널에서 reload한 WAF 버전 중 replay하지 않은 것을 먼저 replay하고(실수를 세려고), 다른 replay가 scratch를 쥐고
   있으면 끝날 때까지 기다림. 그다음 라운드를 잡고 알림을 한 번 더 수집함. 수집이
@@ -923,7 +922,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - 두 권한 모두 라운드가 끝나면 회수하고,
   `sandbox.jump.end_account`가 그 박스의 `analyst` crontab과 `at` 작업을 지우고 linger를 끄고 로그인 세션을 끝낸 뒤
   남은 프로세스를 모두 죽임. `nohup`, cron, `at`, `systemd --user`로 띄운 것이 다음 라운드까지 남지 않음.
-- 터미널에서 reload한 내용은 다음 요청의 읽기(`training.defence.rules.record_terminal_reload`)에서 기록됨.
+- 터미널에서 reload한 내용은 그 박스의 reload 알림을 받을 때(`training/round/notices.py`) 기록됨. 플랫폼이 시작할 때와 라운드가
+  끝난 뒤에는 `training.defence.rules.record_terminal_reload`가 다시 읽음.
   `analyst`가 sudo로 돌리는 reload는 래퍼(WAF는 `/usr/local/sbin/nginx`, 센서는 `/usr/local/bin/suricatasc`)를
   거치고, 래퍼는 불러올 파일을 `analyst`가 쓸 수 없는 root 0700 폴더(`/var/lib/cr-reloaded/waf`, `.../ids`)에
   복사하고, 그 복사본을 root만 쓸 수 있는 새 파일로 원래 경로에 깐 뒤 reload함. 성공하면 그 시각(`at`)을
@@ -1412,7 +1412,7 @@ flowchart TB
    Nova limits에 VM 4대 자리가 없으면 새로 만들지 않고, 만들다 실패한 번호나 대기 range가 0개인 워게임의 할당
    없는 stack을 지운 뒤 그 번호에 만듦. pool을 채울 때도 같은 수를 넘겨 만들지 않음. 그런 번호도 없으면 다른 워게임의
    준비된 stack을 지우고 그 번호에 누른 워게임의 stack을 만듦(user-orders #259). 지우기 전에 할당이 그
-   번호를 잡으므로 그사이 채우기가 그 번호에 다른 stack을 만들지 않음. 스태프의 점검과 작성용 range도 같음.
+   번호를 잡으므로 그사이 채우기가 그 번호에 다른 stack을 만들지 않음. 스태프의 점검과 작성용 range도 같지만 자기 워게임의 대기 range를 먼저 씀.
    지운 워게임의 stack은 빈 번호가 생기면 채우기가 다시 만듦. 반납한 range의 워게임도 대기 range가 모자라면 반납한 번호는 그 워게임이 먼저 받음. 모든 번호를 할당이 잡고 있거나
    반납하는 중이거나 만들거나 지우는 중일 때, 그리고 빈 번호가 남아 있어도 그 수를 넘거나 Nova limits에 VM 4대
    자리가 없는데 지울 stack이 없을 때는 바로 `503 range_quota_full`. 할당이 잡지 않은 번호가
@@ -1493,7 +1493,7 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
 7. 지우기: `DELETE /api/staff/wargames/w<번호>/`(`staff_wargame_delete`)는 range가 열려 있거나 그 문제의 라운드가 끝나지 않았으면
    `409 in_use`. 지우면 그 워게임의 문제도 함께 지우고, 지난 라운드의 기록은 문제 제목(`RoundRecord.kept_title`)과 함께 남음. 이 워게임의 대기 range를 만들던 중이면 그 빌드를 바로 지워 slot을 비움. 라운드 기록과 라운드용 할당에 한 번도 쓰이지 않았으면 행을 없애 번호를 돌려주고, 쓰였으면 행과
    번호를 남김. 관리자 계정과 Agent만 라운드를 한 워게임은 플랫폼 VM에서 `manage.py remove_scratch_wargame w<번호>`가
-   라운드와 기록까지 통째로 지우고 번호를 돌려줌(`training/content/scratch.py`, 가이드 9.4, DECISIONS 2026-12-10).
+   라운드와 기록까지 통째로 지우고 번호를 돌려줌(`training/content/scratch.py`, 가이드 4.4, DECISIONS 2026-12-10).
 
 ## 보안
 
@@ -1555,4 +1555,4 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
 
 ## 남은 작업
 
-- range에서 아직 돌리지 않은 것(밖에서 들어오는 학습자의 UDP 등)을 포함해 남은 일은 지시 목록 `~/.cache/fsl-work/user-orders.md`에 한 번씩 적고, `docs/STATE.md`의 "Not live-verified"는 그 번호만 적음.
+- 남은 일은 지시 목록 `~/.cache/fsl-work/user-orders.md`에 한 번씩 적음.

@@ -113,6 +113,24 @@ VM 1대에 클라우드 전체를 올려 시험하려면 [VM 1대로 시험하�
 ```bash
 git clone https://github.com/Nekonic/fsl-project-mvp.git && cd fsl-project-mvp
 uv run bin/cloud init
+```
+
+`init`이 끝나면 역할 이미지 3개와 예제 워게임의 target 이미지를 만듭니다. `cloud.yaml`이 있어야 하므로 `init`보다 먼저 할
+수 없고, `up`은 역할 이미지가 없으면 멈춥니다. 프로젝트의 VM이 아닌 곳에서는 `--network`로 ssh가 닿는 네트워크를 적고,
+tcp 22를 여는 보안 그룹 `cr-bake`가 필요합니다([이미지](docs/OPENSTACK.md#36-images)).
+
+```bash
+uv run bin/bake deploy/roles/kali
+uv run bin/bake deploy/roles/waf
+uv run bin/bake deploy/roles/infra
+uv run bin/bake wargames/w1/image
+uv run bin/bake wargames/w2/image ~/site.tar.gz
+```
+
+역할 이미지의 이름은 `cloud.yaml`에 적힙니다. w1과 w2의 이미지는 끝에 나온 id를 `wargames/w<번호>/wargame.json`의
+`image`에 적습니다. `site.tar.gz`는 저장소에 없으며, 없으면 w2 폴더를 `wargames`에서 빼고 `up`을 돌립니다.
+
+```bash
 uv run bin/cloud up
 ```
 
@@ -151,7 +169,7 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
    stack을 만들지 않고, 아니면 부팅과 IDS 기본 룰 적용을 기다립니다.
 
 실패하면 원인을 출력하고 멈춥니다. 원인을 고친 뒤 같은 명령을 다시 실행하면 멈춘 곳부터 이어 갑니다.
-플랫폼 VM과 역할 이미지는 apt 패키지를 카카오 미러(`mirror.kakao.com`)에서 받습니다.
+플랫폼 VM과 waf, infra 이미지는 apt 패키지를 카카오 미러(`mirror.kakao.com`)에서 받습니다.
 
 ### cloud.yaml
 
@@ -463,7 +481,7 @@ git config core.hooksPath .githooks
   | 테스트(`platform/tests/`) | 컨테이너 | Docker 말고 필요한 것 |
   |---|---|---|
   | `test_store_postgres.py` | PostgreSQL | |
-  | `test_front.py`, `test_access_log.py` | `nginx:1.27` | |
+  | `test_front.py`, `test_access_log.py`, `test_waf_scratch.py` | `nginx:1.27` | |
   | `seams/test_edge.py` | `nginx:1.27` | 호스트의 `nft`, `ip`, `nsenter`, `unshare` |
   | `test_log_relay.py` | `nginx:1.27` | 호스트의 `rsyslogd`, `logger`, `python3` |
   | `seams/test_suricata_replay.py` | `platform/cr/config.py`의 `SURICATA_IMAGE` | 미리 받아 둔 그 이미지 |

@@ -15,7 +15,7 @@ and where they stop.
 |---|---|
 | **Threat emulated** | An attacker on the public internet with no account, going after the web application of the wargame in play; the two example wargames are a community board (`w1`) and a club's WordPress site at its July 2024 versions (`w2`). The attacker takes whatever is exposed. There is no phishing and no insider; the attack problem of `w2` gives the attacker one member's leaked login. |
 | **Attacker's position** | Outside the network. The attacker sends from the round's Internet origins, drawn from those the range declares (`platform/sandbox/declaration.yaml`); each origin is its own /24 with a declared country, and GeoIP gives the same country. At the start the attacker has no account on the target, no code running on it and no access to the internal network. |
-| **Command and control** | None. Attack cases are fired from the attacker box (the round's kali VM, `training/attack/cases.py`); a human attacker works from the same box, through the web terminal, the site pane or ssh through the platform's jump host, and that traffic leaves kali under its current origin. Nothing left on the target calls back. |
+| **Command and control** | None. Attack cases are fired from the attacker box (the round's kali VM, `training/attack/cases.py`); a human attacker works from the same box, through the web terminal or the site pane, and that traffic leaves kali under its current origin. Nothing left on the target calls back. |
 | **What the attacker is after** | On `w1`, the password hashes in `auth_user`. The attacker steals them and submits them as loot. The platform counts them only if they exactly match the values the wargame's `/opt/range/reset` printed when the round started (`scoring/loot.py`); values nobody submitted count at the round's end when an answer the platform kept holds them. On `w2`, the members' password hashes, judged the same way, and two changes to the site's database, listed in the `objectives` of w2's document (`wargames/w2/wargame.json`): an ordinary member raised to board administrator, and a news photo deleted. Triggers in the database write each change with its time, and the target's own `/opt/range/check` prints them; the platform reads its output (`scoring/effect.py`) and no database itself. |
 | **What the defence has** | Suricata on the slot's infra VM, reading the plain HTTP between the edge, which ends the sites' TLS, and the WAF, and ModSecurity with the Core Rule Set (CRS) in front of the application. Suricata sees every request the edge passed, the ones the WAF then blocks included, and credits each alert to the client address the edge appended to `X-Forwarded-For` (a header from any other sender is not read). The WAF's own logs record what it does: ModSecurity's audit log and nginx's JSON access log of every request (`deploy/roles/waf/sites.conf`), which reach the defender's Kibana. The edge records every request it passes or answers itself, with the WAF's answer and the site's own status the WAF names in `X-Upstream-Status` (`deploy/roles/infra/edge.conf`, index `logs-edge-<slot>`, outside the defender's Kibana); that record is the attacker's requests the judge keeps, and the platform reads no WAF access or error log (2026-12-13). Every round's ModSecurity starts in `DetectionOnly` unless the problem's posture sets the mode: CRS logs and alerts but refuses nothing until the defender sets `SecRuleEngine On` in `crs-setup.conf` and reloads; nginx `deny` and `limit_req` refuse in either mode (`platform/sandbox/crs.py`, DECISIONS 2026-12-06). Both send their alerts to the slot's Elasticsearch index. The defender changes rules only in two shells (the defence API reads the versions, the terminal grants and Kibana; it changes no rule, 2026-12-06): the `analyst` account on the WAF VM, whose sudo allows only `nginx -t`, `-T`, `-s reload` and `systemctl reload nginx`, and the `analyst` account on the infra VM, whose sudo allows only `suricata -T`, `suricata -r` on its own capture, `tcpdump` on the router's `dmz` NIC into its home and `suricatasc -c reload-rules`. The defender edits the CRS setup and exclusion files, the nginx files under `/etc/nginx/defence/` (`deny`, `limit_req`) and the sensor's rule file. A WAF reload goes live as nginx reloads it, refused only for a `limit_req` below the wargame's floor, a change that would blind the platform's records (log directives, includes, a file that is not regular) or a file past the size cap, and says nothing of the normal requests it refuses; the platform replays the round's benign requests against each version in the background for the mistake count (2026-12-06). A human defender's version counts one mistake when its nginx `deny`, or its `@ipMatch` while the engine is On, covers a customer address, or when the WAF answers one of the round's benign requests itself in the version's replay; the platform then puts the previous version back while the failed one is still the newest (2026-12-13). An IDS reload goes live with no test and no warning. The defender also reads Kibana (the slot's space) and the learner map. The defender has nothing else. |
 
@@ -271,8 +271,7 @@ origin, so a script that ran there would run as the console. None runs:
   else, and draws with cytoscape.js bundled into `front/`. It sends nothing
   to a third party.
 - To draw it, the platform reads the slot stack's networks and ports from
-  Neutron (tagged `cr.slot=<n>`) and runs `docker network inspect` on the
-  target VM over ssh (`sandbox/openstack.py`), parses the wiring
+  Neutron (tagged `cr.slot=<n>`, `sandbox/openstack.py`), parses the wiring
   (`sandbox/wiring.py`) and names it for the learner, filtered by side
   (`sandbox/topology.py`). The map shows nothing outside that stack: no
   platform VM, collector or customers' program. No platform service holds
@@ -294,7 +293,7 @@ renders it (`sandbox/stack_plan.py`) from the common `deploy/range/topology.yaml
 kali, waf, infra and target, on four Neutron networks of the stack's own
 (`internet`, `dmz`, `web`, `mgmt`). The attack seat holds
 a root shell on kali (`kali` with passwordless sudo, through the web
-terminal or ssh through the platform's jump host). The defence seat holds
+terminal). The defence seat holds
 the `analyst` account on the WAF and on the infra VM, not root. No learner
 has a shell on the target. Isolation is Neutron's, enforced outside the
 guest, so root on kali cannot change it:
@@ -335,9 +334,10 @@ guest, so root on kali cannot change it:
   and the log server relays a sender's lines only under the tags the WAF's
   logs carry (`modsecurity` and `nginx`), so the WAF cannot pass a line off as
   Suricata's.
-- The target boots the wargame's own image; the example images run their
+- The target boots the wargame's own image; w1's runs its
   service under Docker with the database on an internal Docker network inside
-  the VM (`docs/WARGAME-GUIDE.md`).
+  the VM, and w2's runs nginx, PHP-FPM and MariaDB on the VM itself
+  (`docs/WARGAME-GUIDE.md`).
 - The platform's reads of the boxes run on the VMs over ssh: on the target it
   runs only the judge files `/opt/range/reset` and `/opt/range/check`, as root,
   and only when root owns the file and no one else may write it

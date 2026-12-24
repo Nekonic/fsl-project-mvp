@@ -143,7 +143,7 @@ The platform VM runs only the control plane as containers: platform, the
 store (postgres), Elasticsearch, Kibana, the collector and bots. `docker compose` pulls their
 prebuilt images from GHCR. Every acceptance test runs and passes on OpenStack
 (`docs/DECISIONS.md` 2026-10-11, which replaced the 2026-10-08 spec's
-"OpenStack work, not MVP"); the one skip is by design (§7).
+"OpenStack work, not MVP").
 
 The cloud therefore holds the platform VM `cr-platform` and four VMs per
 range stack standing. None stand while nobody plays only once every
@@ -491,10 +491,9 @@ the compute node's instance storage must have, at a disk allocation ratio of
 - Until 2026-12-09 the default pool `{w1: 3, w2: 1}` kept four stacks of
   four VMs standing; with the platform VM that was 17 instances
   (`docs/DECISIONS.md`, 2026-11-18), 18 with the development VM `cr-dev`. The
-  default counts are now 0, but this cloud's stacks go only when its
-  `cloud.yaml` counts are set to 0 and `bin/cloud up` runs; after that no stack
-  stands until a learner presses, and 24 instances less the platform and
-  `cr-dev` hold five ranges at once. The range stacks' `dba.small` VMs stand
+  default count is 1 per wargame, set at `/staff`; no stack stands between
+  presses only when every count is 0. 24 instances less the platform and
+  `cr-dev` have room for five ranges; `compute.max_ranges` holds it at 4 here. The range stacks' `dba.small` VMs stand
   on com01 (2026-11-18); how much memory headroom five ranges leave, and whether
   `dba.small` is enough for the target's Docker and MySQL under load, are
   **[unverified]**.
@@ -624,7 +623,7 @@ allocation's browse marker, out of its DMZ port straight to the WAF. Port 8002, 
 was until 2026-11-28, is closed; a platform stack made before then keeps its 8002 rule until
 `bin/cloud up --replace` builds the group again.
 
-Port 2222 is the jump for a player's own ssh to its box: an sshd that
+Port 2222 is the jump for the Agents' and `bin/acceptance`'s ssh to their box: an sshd that
 `platform/entrypoint.sh` starts inside the platform container, beside ttyd,
 from `sandbox/jump.py`'s config (`python -m sandbox.jump`). It takes only the
 user `jump`, by public key, with no shell, no TTY and only local forwarding;
@@ -1279,7 +1278,7 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
    (the `cr_storedata` volume) exists.
 2. If neither exists, as after a first boot that never started the platform,
    there is nothing to back up and no platform to ask. `down` then deletes the
-   range stacks with the CLI (below), the servers of step 7 and the stack.
+   range stacks with the CLI (below) and the stack.
 3. If ssh does not answer, or Docker does not, `down` cannot tell. It refuses and
    deletes nothing.
 4. If a store file exists beside a stopped platform container, `down` starts the
@@ -1485,8 +1484,8 @@ mid-install; they were added back by hand. The platform was then made under
 another `platform.stack` name (`cr-platform2`), which needs one free security
 group of the quota (§3.2). Since 2026-11-24 `bin/cloud up --replace` and
 `bin/cloud down` look before they delete anything: a port on the stack's
-network whose server is neither the stack's own server nor a builder (§5.2,
-`down` step 7) stops them, naming that server. Move such a VM to its own
+network whose server is not the stack's own, a builder's included (§5.2,
+`down` step 7), stops them, naming that server. Move such a VM to its own
 network and router before a replace.
 
 The stack `cr-platform` could not finish its delete while `cr-dev` was on
@@ -1518,7 +1517,8 @@ deleted_at is null` (1 row). Since then Heat's `find_stack('cr-platform')`
 returns nothing and `platform.stack` is `cr-platform` again; `heat-manage
 purge_deleted` removes the rows left behind.
 
-`bin/platform-rebuild` knows only the stack `platform.stack` names. Under a
+`bin/platform-rebuild` knows only the stack `platform.stack` names and the
+same name with `-b`. Under a
 new name it finds no stack, so it backs up nothing from the running platform,
 restores the newest backup in `backups/`, and leaves the old stack standing
 with its server, the reserved floating IP and the `cr-platform.mgmt` port.
@@ -2087,8 +2087,8 @@ Notes:
   with the wargame and holds the node's own words from its `failed` file, at
   most 300 characters a node (`told` in `platform/sandbox/stack_plan.py`). It
   stays under `refill` of `GET pool/` and on the staff range page after the
-  stack is gone, until a build of that slot ends well. Only `POST pool/` and an allocation's close owe a slot a refill, and
-  `POST pool/` skips every slot an open allocation holds.
+  stack is gone, until a build of that slot ends well. `POST pool/`
+  skips every slot an open allocation holds; §6.4 has what fills the pool.
 - The platform reaches each range VM as `CR_OPENSTACK_SSH_USER` (`ubuntu`) on
   its control port on `cr-mgmt`, with the range key and one shared ssh
   connection per address (`ControlMaster auto`, `ControlPersist 900`; a round
@@ -2157,8 +2157,8 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
   security still binds Kali's port to the MAC Neutron gave it.
   `max_allowed_address_pair` is 10 on this cloud, so the 30 origin /24s cannot
   each be a pair.
-- Kali's `slot-boot` adds the other origin addresses (about 100 over the 30
-  origin /24s, the default origin's first) and a default route onlink via
+- Kali's `slot-boot` adds the other origin addresses (30, one in each
+  origin /24, the default origin's first) and a default route onlink via
   121.134.88.42. Kali resolves only the range's site name `w<n>.<site domain>`, which its
   user data writes into `/etc/hosts` and cloud-init's hosts template at every
   boot, to that address.
@@ -2243,7 +2243,7 @@ shell; the script opens only for a player whose round is running and which
 holds a jump grant. When the round ends the platform revokes the grants and then
 kills that round's tmux servers (`tmux -L <side>-<round> kill-server`,
 `platform/sandbox/terminals.py`), which ends the shell and its ssh; nothing asks
-again while a shell is open. A player's own ssh goes through the jump in
+again while a shell is open. An Agent's ssh goes through the jump in
 the platform container (§3.5). The learner on Kali has passwordless sudo, so
 the attack player is root there all the same.
 
@@ -2276,7 +2276,8 @@ takes, in this order:
 5. a free stack another wargame keeps ready (user-orders #259): it is
    deleted and built for the pressed wargame, and the fill builds that
    wargame's ready range again on the next number left empty. A staff
-   check and a try range take this step as a press for rounds does. The number is held for the press,
+   check and a try range take this step as a press for rounds does, their
+   own wargame's idle range first. The number is held for the press,
    its build marked and its allocation written under the lock, before Heat
    is asked to delete the stack, so a fill that runs meanwhile cannot
    build on it.
