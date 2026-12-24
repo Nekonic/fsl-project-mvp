@@ -312,12 +312,12 @@ export function siteDomain(listed: Array<{ id: string; site?: string }>): string
   return named?.site ? named.site.slice(named.id.length + 1) : "";
 }
 
-const WARGAME_FIELDS: Array<[string, StringKey, WargameTab]> = [
-  ["wargame.name", "staff.wargame.name", "site"],
+const WARGAME_FIELDS: Array<[string, StringKey, WargameTab | null]> = [
+  ["wargame.name", "staff.wargame.name", null],
   ["wargame.lead", "staff.wargame.tech", "site"],
-  ["wargame.about", "staff.wargame.about", "site"],
+  ["wargame.about", "staff.wargame.about", null],
   ["document.image", "staff.wargame.image", "site"],
-  ["document.docker", "staff.quick.docker", "site"],
+  ["document.docker", "staff.quick.docker", null],
   ["document.port", "staff.wargame.port", "site"],
   ["document.ids_rules", "staff.wargame.ids_rules", "ids"],
   ["document.judge_files", "staff.wargame.objectives", "objectives"],
@@ -331,7 +331,7 @@ function wargameField(path: string) {
   return WARGAME_FIELDS.find(([prefix]) => path === prefix || path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}[`));
 }
 
-export function wargameFieldTab(path: string): WargameTab | undefined {
+export function wargameFieldTab(path: string): WargameTab | null | undefined {
   return wargameField(path)?.[2];
 }
 

@@ -55,7 +55,7 @@ Agent와 붙는 두 방식은 관리자가 만든 문제로 엽니다. 1:1과 sa
 ## 구성
 
 플랫폼 VM 1대에서 콘솔과 API, Elasticsearch, Kibana가 돌아갑니다. 라운드는 range 하나에서 진행합니다. range는
-VM 4대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니다(혼자 만들 때 2분 22초~2분 39초, `docs/OPENSTACK.md` §6.1). 미리 켜 둘 range 수는 워게임마다
+VM 4대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니다(혼자 만들 때 2분 22초~2분 39초, `docs/OPENSTACK.md` §6.1). 대기 range 개수는 워게임마다
 관리자가 관리자 화면(`/staff`)에서 정하고 기본은 1입니다. 0으로 두면 누를 때만 만듭니다(`docs/OPENSTACK.md` §6.4).
 
 | VM | 역할 |
@@ -149,7 +149,7 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
 5. 공용 네트워크 `cr-mgmt`와 보안 그룹을 만들고 이전 range가 남긴 자원을 지웁니다.
 6. 가져온 예제, 통과한 버전이 없는 예제, 가져오기만 하고 점검하지 않은 워게임 버전을 점검합니다. 하나라도 통과하지
    못하면 점검 줄을 출력하고 멈춥니다.
-7. 워게임마다 관리자 화면의 "미리 켜 둘 range" 수(기본 1)만큼 range stack을 만듭니다. 모든 워게임이 0이면
+7. 워게임마다 관리자 화면의 "대기 range" 개수(기본 1)만큼 range stack을 만듭니다. 모든 워게임이 0이면
    stack을 만들지 않고, 아니면 부팅과 IDS 기본 룰 적용을 기다립니다.
 
 실패하면 원인을 출력하고 멈춥니다. 원인을 고친 뒤 같은 명령을 다시 실행하면 멈춘 곳부터 이어 갑니다.
@@ -225,9 +225,9 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 
 | 증상 | 확인할 곳 | 조치 |
 |---|---|---|
-| stack이 `SETUP_FAILED`이거나 `refill.state`가 `failed` | 관리자 화면의 range(`/staff/range`)에서 그 slot에 나온 이유. VM이 남긴 실패 이유이고, stack이 지워져도 그 slot에 range가 다시 준비될 때까지 남음. target은 사이트 포트가 600초 안에 2초 연속 답하지 않으면 그 주소와 포트가 나옴 | 원인을 고친 뒤 같은 화면에서 "채우기" |
+| stack이 `SETUP_FAILED`이거나 `refill.state`가 `failed` | 관리자 화면의 range(`/staff/range`)에서 그 slot에 나온 이유. VM이 남긴 실패 이유이고, stack이 지워져도 그 slot에 range가 다시 준비될 때까지 남음. target은 사이트 포트가 600초 안에 2초 연속 답하지 않으면 그 주소와 포트가 나옴 | 원인을 고친 뒤 같은 화면에서 "다시 만들기" |
 | `GET /api/staff/range/pool/`의 `blocked`에 `no active image ... in Glance` | `compute.images`의 이름과 Glance의 이미지 | 이미지를 굽거나 있는 이름을 `compute.images.<역할>`에 적고 `uv run bin/cloud up` |
-| stack이 `CREATE_FAILED` | 관리자 화면의 range에서 그 slot에 나온 Heat의 오류. 플랫폼은 실패한 stack을 바로 지움 | 원인을 고친 뒤 같은 화면에서 "채우기" |
+| stack이 `CREATE_FAILED` | 관리자 화면의 range에서 그 slot에 나온 Heat의 오류. 플랫폼은 실패한 stack을 바로 지움 | 원인을 고친 뒤 같은 화면에서 "다시 만들기" |
 | 플랫폼이 응답하지 않음 | `ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS`로 들어가 `systemctl status cr-platform`, `sudo docker logs cr-platform` | |
 | 플랫폼 VM에 ssh가 안 됨. `bin/cloud`는 `took no ssh`나 `cannot tell whether ... holds the platform's store`를 출력하고 멈춤 | `uv run openstack --os-cloud fsl-range server show cr-platform -c status` | `SHUTOFF`면 `uv run openstack --os-cloud fsl-range server start cr-platform`, `ACTIVE`면 `uv run openstack --os-cloud fsl-range server reboot --hard cr-platform`. VM이 없거나 `ERROR`면 [플랫폼 VM을 잃었을 때](#플랫폼-vm을-잃었을-때) |
 | 플랫폼 VM의 디스크가 거의 참. Elasticsearch는 사용량이 90%를 넘으면 새 로그 인덱스를 만들지 못하고 95%를 넘으면 쓰기를 막음. 그러면 라운드의 로그가 Kibana에 나오지 않고, 결과의 요청 수가 비거나 적게 나옴 | VM에서 `df -h /`, `sudo docker system df`, `sudo du -sh /var/backups/cr` | VM에서 `sudo docker image prune -a`. 배포할 때마다 쌓인 이전 버전 이미지를 지우고, 지금 도는 이미지는 남김 |
@@ -264,11 +264,11 @@ range(`/staff/range`)에서 모두 반납된 것을 보고 다시 실행합니�
 4. DB 복원과 API 응답을 확인한 뒤에 이전 stack을 지웁니다. 중간에 실패하면 floating IP와 포트를 이전 VM에 돌려주고
    새 stack을 지웁니다.
 5. 템플릿, 이미지, flavor가 같은 range stack은 그대로 씁니다. 다른 stack은 그 워게임이
-   미리 켜 둘 range 수보다 모자라면 다시 만들고 아니면 지웁니다(0이면 모두 지움).
+   대기 range가 정한 개수보다 모자라면 다시 만들고 아니면 지웁니다(0이면 모두 지움).
 
 - push하지 않은 이미지를 올릴 때는 `--sideload NAME=TARBALL`을 씁니다. 절차는
   [재구축과 삭제](docs/OPENSTACK.md#53-rebuild-and-delete--lossless)에 있습니다.
-- 워게임마다 미리 켜 둘 range 수(기본 1)는 관리자 화면(`/staff`)에서 바꾸며 바로 적용됩니다. 모자란 만큼
+- 워게임마다 대기 range 개수(기본 1)는 관리자 화면(`/staff`)에서 바꾸며 바로 적용됩니다. 모자란 만큼
   새로 만들고, 넘는 만큼 아무도 쓰지 않은 range를 지웁니다. 쓰는 중이거나 만드는 중인 range는 지우지 않습니다. 0이면
   학습자가 워게임을 누를 때 range를 만듭니다. 관리자는 통과한 버전이 있는 워게임을 모두 합쳐 slot 수보다 1개
   적게까지만 올릴 수 있습니다. 새 워게임이 받는 기본값 1은 이 한도와 상관없이 붙습니다.

@@ -61,6 +61,15 @@ export function EditorStrip({ tone = "plain", title, action, children }: EditorS
   );
 }
 
+export function EditorFold({ title, open, onOpen, children }: { title: ComponentChildren; open: boolean; onOpen: (open: boolean) => void; children: ComponentChildren }) {
+  return (
+    <details class="editor-fold" open={open} onToggle={(event) => onOpen(event.currentTarget.open)}>
+      <summary>{title}</summary>
+      {children}
+    </details>
+  );
+}
+
 export interface EditorSectionProps {
   ruled?: boolean;
   title?: ComponentChildren;

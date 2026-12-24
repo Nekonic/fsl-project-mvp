@@ -42,7 +42,8 @@ function served(answers: (method: string, url: string) => Response | Promise<Res
     }
     if (url === "/api/staff/wargames/") return json(lines);
     if (url === "/api/staff/wargames/w1/ready-ranges/") ready = body.count;
-    if (url === "/api/staff/wargames/w1/ready-ranges/" || url === "/api/staff/range/places/") return json({ slots: 4, in_use: 1, most_kept_ready: 3, kept_ready: ready, vcpus: ready * 4, ram_mb: ready * 8192 });
+    if (url === "/api/staff/wargames/w1/ready-ranges/") return json({ slots: 4, in_use: 1, most_kept_ready: 3, kept_ready: ready, vcpus: ready * 4, ram_mb: ready * 8192 });
+    lines.find((one) => one.id === "w1")!.ready_ranges = ready;
     const stored = lines.find((one) => url === `/api/staff/wargames/${one.id}/`);
     if (stored && method === "DELETE") return json(undefined, 204);
     if (stored) return json({ ...stored, document: DOCUMENT, ...(method === "PUT" ? { ...body.wargame, document: body.document, revision: 5 } : {}) });
@@ -157,15 +158,15 @@ describe("the staff area", () => {
     expect(linkNamed(root, ".is-beside .pick-actions", t("staff.wargames.new")).getAttribute("href")).toBe("/staff/wargames/quick");
   });
 
-  it("sets how many ranges a wargame keeps ready, and says how many slots there are and what the kept ranges take", async () => {
+  it("sets how many ranges a wargame keeps ready", async () => {
     const sent = served();
     const root = open("/staff/wargames");
-    await vi.waitFor(() => expect(root.textContent).toContain(t("staff.ready.slots", { slots: 4, in_use: 1 })));
+    await vi.waitFor(() => expect(root.querySelector("input[aria-label=w1]") !== null).toBe(true));
     const count = root.querySelector<HTMLInputElement>("input[aria-label=w1]")!;
     type(count, "2");
     press(count.closest("tr")!, t("staff.ready.apply"));
-    await vi.waitFor(() => expect(root.textContent).toContain(t("staff.ready.size", { count: 2, vcpus: 8, ram: 16 })));
-    expect([written(sent), bodies(sent)]).toEqual([["PUT /api/staff/wargames/w1/ready-ranges/"], [{ count: 2 }]]);
+    await vi.waitFor(() => expect(button(count.closest("tr")!, t("staff.ready.apply")).disabled).toBe(true));
+    expect([written(sent), bodies(sent), count.value]).toEqual([["PUT /api/staff/wargames/w1/ready-ranges/"], [{ count: 2 }], "2"]);
   });
 });
 

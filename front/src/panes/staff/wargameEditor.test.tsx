@@ -82,6 +82,14 @@ function panel(root: Element, tab: string): Element {
   return root.querySelector(`.tab-panel[aria-label="${tFor("staff.wargame.tab", tab)}"]`)!;
 }
 
+const fold = (root: Element) => root.querySelector<HTMLDetailsElement>(".editor-fold")!;
+
+async function unfold(root: Element): Promise<void> {
+  fold(root).open = true;
+  fireEvent(fold(root), new Event("toggle"));
+  await waitFor(() => button(root, t("staff.export")));
+}
+
 describe("the boxes of the wargame editor", () => {
   it("each stand under a label of their own that is seen, and an objective says what its judge compares", async () => {
     const { root } = await opened();
@@ -90,6 +98,28 @@ describe("the boxes of the wargame editor", () => {
       && !(box.matches(".editor-text") && box.closest(".editor-group")?.querySelector(":scope > .label")?.textContent));
     expect(unlabelled.map((box) => box.outerHTML)).toEqual([]);
     expect(panel(root, "objectives").textContent).toContain(t("staff.wargame.judge_note.values_all", { percent: 100 }));
+  });
+});
+
+describe("a stored wargame", () => {
+  it.each([["an image of the cloud", DOCUMENT, ["이름", "설명"]], ["a Docker image", { ...DOCUMENT, docker: "example/shop" }, ["이름", "Docker 이미지", "설명"]]])("made from %s shows its few fields, with 삭제 and 저장, and folds the tabs and 내보내기 away", async (_what, document, labels) => {
+    const { root } = await opened({}, { stored: { ...STORED, document } });
+    expect([...root.querySelectorAll(".editor-card > .fields > .editor-section .field-label")].map((label) => label.textContent)).toEqual(labels);
+    const head = () => [...root.querySelectorAll(".editor-head button")].map((one) => one.textContent);
+    expect([head(), fold(root).open, fold(root).querySelector("summary")!.textContent, fold(root).querySelectorAll(".tab").length]).toEqual([["삭제", "저장"], false, "직접 설정", 6]);
+    await unfold(root);
+    expect(head()).toEqual(["내보내기", "삭제", "저장"]);
+  });
+
+  it("says before it is deleted how many problems go with it", async () => {
+    const problem = (id: number, wargame: string) => ({ id, wargame, title: "Round", side: "defence", published: true, revision: 1, updated: AT });
+    const { root, served } = await opened({ "GET /api/staff/problems/": () => json([problem(1, "w1"), problem(2, "w2"), problem(3, "w1")]), "DELETE ": () => json(undefined, 204) });
+    const warning = t("staff.wargame.delete_problems", { count: 2 });
+    expect(root.textContent).not.toContain(warning);
+    press(root, t("staff.delete"));
+    await waitFor(() => expect(root.textContent).toContain(warning));
+    press(root, t("staff.delete_confirm"));
+    await waitFor(() => expect(bodiesOf(served, "DELETE ")).toHaveLength(1));
   });
 });
 
@@ -193,9 +223,12 @@ describe("a save of a wargame", () => {
       .toEqual(refused.map(([, label, tab]) => [label, `/staff/wargames/w1${tab === "site" ? "" : `?tab=${tab}`}`]));
     for (const tab of ["site", "objectives", "requests", "ids", "missions", "check"]) {
       const count = refused.filter(([, , holds]) => holds === tab).length;
-      expect([tab, new Set([...panel(root, tab).querySelectorAll(".field-error")].map((note) => note.closest("label, details, .stack-sm"))).size]).toEqual([tab, count]);
-      expect([...root.querySelectorAll(".tab")].map((one) => one.textContent)).toContain(tFor("staff.wargame.tab", tab) + (count ? t("staff.wargame.tab_errors", { count }) : ""));
+      const [shown, above] = [panel(root, tab), tab === "site" ? 2 : 0];
+      expect([tab, above + new Set([...shown.querySelectorAll(".field-error")].map((note) => note.closest("label, details, .stack-sm"))).size]).toEqual([tab, count]);
+      expect([...root.querySelectorAll(".tab")].map((one) => one.textContent)).toContain(tFor("staff.wargame.tab", tab) + (count > above ? t("staff.wargame.tab_errors", { count: count - above }) : ""));
     }
+    expect([...root.querySelectorAll(".editor-card > .fields > .editor-section .field-error")]).toHaveLength(2);
+    expect(fold(root).open).toBe(true);
     expect(name.value).toBe("New name");
   });
 
@@ -512,6 +545,7 @@ describe("a wargame's page", () => {
 
   it("drops the line of a failed export once a save is pressed", async () => {
     const { root, name, save } = await opened();
+    await unfold(root);
     press(root, t("staff.export"));
     await waitFor(() => expect(root.querySelector(".editor-strip-danger")?.textContent).toBe(t("error.not_found")));
     type(name, "New name");
@@ -522,6 +556,7 @@ describe("a wargame's page", () => {
   it("gives the wargame as a file named by its number", async () => {
     const { root } = await opened({ "GET export/": () => json({ document: DOCUMENT }) });
     const files = downloads();
+    await unfold(root);
     press(root, t("staff.export"));
     await waitFor(() => expect(files.map((file) => file.name)).toEqual(["wargame-w1.json"]));
     expect(JSON.parse(await files[0]!.text)).toEqual({ document: DOCUMENT });

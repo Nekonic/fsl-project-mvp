@@ -52,7 +52,6 @@ function world(given: { run?: Run | null; checkState?: string; passed?: number |
     "GET /api/staff/wargames/w3/range/": () => refusal(404, "not_found"),
     "GET /api/staff/problems/": () => json(held.problems),
     "GET /api/staff/problems/40/": () => json({ problem: PROBLEM, round: { time_limit_s: 1800, bot_steps: ["1"], missions: null }, start_posture: null }),
-    "GET /api/staff/range/places/": () => json({ slots: 4, in_use: 1, most_kept_ready: 3, kept_ready: 0, vcpus: 0, ram_mb: 0 }),
   }, "", () => json([]));
   const written = () => sent.calls.filter(({ call }) => !call.startsWith("GET ")).map(({ call, body }) => (body ? [call, body] : [call]));
   return { held, sent, written, reads: () => sent.called.filter((call) => call === PROGRESS).length };

@@ -425,6 +425,7 @@ td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; al
 .editor-section.is-ruled { border-bottom: 1px solid var(--border); }
 .editor-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .editor-section-title { font-size: var(--text-base); font-weight: 700; color: var(--text); }
+.editor-fold > summary { padding: 14px 20px; cursor: pointer; font-weight: 600; color: var(--text); }
 .tabs { display: flex; flex-wrap: wrap; gap: 0 4px; padding: 0 12px; }
 .tab { display: inline-flex; align-items: center; gap: 6px; padding: 12px 10px 10px; border-bottom: 3px solid transparent; font-weight: 600; font-size: var(--text-base); color: var(--text); }
 .tab:hover { border-bottom-color: var(--border-strong); }

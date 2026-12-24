@@ -58,7 +58,7 @@
    종료 시각까지 들어올 때까지 stack을 남겨 둠. 이 기다림은 판정과 같이 셈: 판정 타이머의 첫 시각, Elasticsearch가
    마지막으로 응답하지 않은 때, 플랫폼이 시작한 때에서 모두 `CR_LOGS_WAIT_SECONDS`가 지나면 끝남. 그래서
    Elasticsearch가 멈춘 동안에는 slot을 계속 잡지만, 종료 시각에서 `CR_RETAIN_CLOSED_MINUTES`(기본 60분)가 지나면
-   반납함. 기다리는 동안 10분 보류를 계속 다시 잡아 두므로, 멈춘 반납을 마저 하는 타이머가 이 slot을 가져가지 않음. 워게임이 미리 켜 둘 range 수보다 모자랄 때만 다시 만듦.
+   반납함. 기다리는 동안 10분 보류를 계속 다시 잡아 두므로, 멈춘 반납을 마저 하는 타이머가 이 slot을 가져가지 않음. 워게임의 대기 range가 정한 수보다 모자랄 때만 다시 만듦.
 
 자세한 순서와 조건은 "라운드 흐름" 절에 있습니다.
 
@@ -68,10 +68,10 @@
 |---|---|
 | range | 할당 하나에 주는 VM 묶음. `pvp`면 두 플레이어가 함께 씀. VM 4개(kali, waf, infra, target)와 LAN 4개로 된 Heat stack `cr-slot-N` 하나 |
 | slot | `cr-slot-N`의 N. range를 다시 만들어도 다시 쓰는 번호. Kibana space `soc-logs-N`, 로그 인덱스 `logs-N-*`도 이 번호를 씀 |
-| pool | 누르기 전에 워게임별로 켜 두는 range. 수는 워게임 행의 `ready_ranges`(관리자 화면 `/staff`의 "미리 켜 둘 range", 기본 1개, 0도 됨). 있으면 할당을 열 때 여기서 먼저 줌 |
+| pool | 누르기 전에 워게임별로 켜 두는 range. 수는 워게임 행의 `ready_ranges`(관리자 화면 `/staff`의 "대기 range", 기본 1개, 0도 됨). 있으면 할당을 열 때 여기서 먼저 줌 |
 | 할당(`Allocation`) | 운영자에게 range 하나를 내준 기록. KYPO의 sandbox allocation에서 온 이름. 용도는 `round`(라운드), `check`(워게임 버전 점검), `try`(보내 보기의 작성용 range). 닫히거나 만료되면 stack을 지움 |
 | 운영자 | 할당을 연 사람(`Allocation.opened_by`)이나 관리자 |
-| 워게임 | target 이미지 하나 위에 목표, 정상 요청, 공격 요청, 센서 시작 룰을 얹은 번호 붙은 구성. id는 `w1`~`w50`(지금 `w1` 게시판, `w2` 동아리 웹사이트)이고 새 워게임은 비어 있는 가장 작은 번호를 받음. 문제나 라운드에 한 번도 쓰이지 않은 워게임은 지우면 행이 없어져 번호가 다시 비고, 쓰인 적 있는 워게임은 지워도 행이 남아 번호를 다시 쓰지 않음. DB의 `Wargame`(이름, 한 줄 소개, 설명, `revision`)과 그 버전 `WargameVersion`(문서 하나, 점검 상태)이 정의함. 문제와 학습자 목록은 통과한(`passed`) 마지막 버전을 씀 |
+| 워게임 | target 이미지 하나 위에 목표, 정상 요청, 공격 요청, 센서 시작 룰을 얹은 번호 붙은 구성. id는 `w1`~`w50`(지금 `w1` 게시판, `w2` 동아리 웹사이트)이고 새 워게임은 비어 있는 가장 작은 번호를 받음. 라운드에 한 번도 쓰이지 않은 워게임은 지우면 행이 없어져 번호가 다시 비고, 쓰인 적 있는 워게임은 지워도 행이 남아 번호를 다시 쓰지 않음. DB의 `Wargame`(이름, 한 줄 소개, 설명, `revision`)과 그 버전 `WargameVersion`(문서 하나, 점검 상태)이 정의함. 문제와 학습자 목록은 통과한(`passed`) 마지막 버전을 씀 |
 | 워게임 문서 | 한 버전의 JSON 문서. `image`, `docker`, `port`, `judge_files`, `ids_rules`, `objectives`, `benign_requests`, `attack_requests`, `missions`. 검사는 `domain/wargames.py`. 내보내기 형식은 `{"wargame": {이름, 한 줄 소개, 설명}, "document": {…}}`이고 예제가 `wargames/w1/wargame.json`, `wargames/w2/wargame.json`. `docker`(Docker 이미지 이름)를 적은 문서는 `image`를 적지 않고 점검이 만들어 채움. 내보내기는 이때 `image`를 뺌 |
 | 목표(objective) | 대상 앱에서 공격자가 가져가거나 바꾸려는 데이터. 워게임 문서의 `objectives`에 선언. 잃었는지는 대상의 정답 데이터가 정함. w1은 비밀번호 해시, w2는 비밀번호 해시와 DB trigger가 적은 변경 기록 |
 | 문제(`Problem`) | 관리자가 DB에 쓰는 라운드 문제. 라운드 설정(`RoundSetup`)을 가짐. Agent 매치업 라운드에만 씀. `pvp`와 `sandbox` 라운드는 문제 없이(`Round.problem`이 비어 있음) 워게임의 목표와 케이스로 진행 |
@@ -180,9 +180,9 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 
 | 관리자 API | 용도 |
 |---|---|
-| `GET\|POST /api/staff/problems/`, `GET\|PUT\|DELETE /api/staff/problems/<id>/` | 문제, 라운드 설정, 시작 posture(`start_posture`: `suricata_rules`, `waf_files`)를 한 문서로 저장. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`이고, 문제의 `revision` 하나가 세 부분을 모두 지킴. `DELETE`는 이 문제의 라운드가 끝나지 않았으면 `409 in_use`이고, 끝난 라운드와 기록은 문제 없이 남음. IDS 룰은 워게임의 룰과 같은 형식 검사(`ids_rule_errors`)를, WAF 파일은 `crs.refusals`를 거치고 거절되면 `line`을 답함. IDS 룰의 `line`은 잘못된 룰이 시작하는 줄 |
+| `GET\|POST /api/staff/problems/`, `GET\|PUT\|DELETE /api/staff/problems/<id>/` | 문제, 라운드 설정, 시작 posture(`start_posture`: `suricata_rules`, `waf_files`)를 한 문서로 저장. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`이고, 문제의 `revision` 하나가 세 부분을 모두 지킴. `DELETE`는 이 문제의 라운드가 끝나지 않았으면 `409 in_use`이고, 끝난 라운드와 기록은 남고, 기록은 문제 제목을 간직함. IDS 룰은 워게임의 룰과 같은 형식 검사(`ids_rule_errors`)를, WAF 파일은 `crs.refusals`를 거치고 거절되면 `line`을 답함. IDS 룰의 `line`은 잘못된 룰이 시작하는 줄 |
 | `GET /api/staff/problems/<id>/export/`, `POST /api/staff/problems/import/` | 문제 내보내기와 가져오기. 2026-12-22 전에 내보낸 파일이면 `start_posture`의 `name`을 버리고, `round.posture`는 비었거나 같은 파일의 `start_posture.name`과 같을 때만 버림. 다르면 그 이름의 설정이 파일에 없으므로 `unknown_field`로 거절함 |
-| `GET\|POST /api/staff/wargames/`, `GET\|PUT\|DELETE /api/staff/wargames/<id>/` | 워게임 목록(`include_deleted=true`면 지운 것도, `deleted`에 지운 시각, 사이트 주소 `site`, 라운드가 시작할 때의 IDS 룰 `ids_rules`, 방어자가 고치는 WAF 파일 `waf_files`), 만들기, 읽기, 고치기, 지우기. 만들거나 문서를 바꾸면 버전이 하나 늘고 그 버전은 `unchecked`. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`. `docker`가 최신 버전과 같은 문서를 보내면 점검이 채운 `image`와 `benign_requests`를 이어받고(보낸 `image`는 버림), 다르면 둘 다 버림. 점검이 도는 동안 `docker`를 바꾸면 `409 check_running`. 문제나 열린 할당이 쓰거나 이미지를 굽고 있는 워게임은 `409 in_use`로 지우지 않음. 지운 워게임의 사이트 이미지는 Glance에서도 지움. 라운드 기록도 라운드용 할당도 없던 워게임은 버전, 닫힌 점검 할당, `/data/probes/<id>/`와 함께 행을 지워 번호를 돌려주고, 쓰인 적 있는 워게임은 `deleted`에 시각만 찍음 |
+| `GET\|POST /api/staff/wargames/`, `GET\|PUT\|DELETE /api/staff/wargames/<id>/` | 워게임 목록(`include_deleted=true`면 지운 것도, `deleted`에 지운 시각, 사이트 주소 `site`, 라운드가 시작할 때의 IDS 룰 `ids_rules`, 방어자가 고치는 WAF 파일 `waf_files`), 만들기, 읽기, 고치기, 지우기. 만들거나 문서를 바꾸면 버전이 하나 늘고 그 버전은 `unchecked`. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`. `docker`가 최신 버전과 같은 문서를 보내면 점검이 채운 `image`와 `benign_requests`를 이어받고(보낸 `image`는 버림), 다르면 둘 다 버림. 점검이 도는 동안 `docker`를 바꾸면 `409 check_running`. 열린 할당이 있거나, 이미지를 굽고 있거나, 그 문제의 라운드가 끝나지 않은 워게임은 `409 in_use`로 지우지 않음. 지우면 그 워게임의 문제도 함께 지움. 지운 워게임의 사이트 이미지는 Glance에서도 지움. 라운드 기록도 라운드용 할당도 없던 워게임은 버전, 닫힌 점검 할당, `/data/probes/<id>/`와 함께 행을 지워 번호를 돌려주고, 쓰인 적 있는 워게임은 `deleted`에 시각만 찍음 |
 | `GET /api/staff/wargames/<id>/export/`, `POST /api/staff/wargames/import/` | 워게임 내보내기와 가져오기. 가져온 문서는 다음 번호를 받고 `unchecked` 버전으로 저장됨. `?into=<id>`는 버전이 없는 워게임에 첫 버전을 넣음 |
 | `GET /api/staff/images/` | 클라우드의 active Glance 이미지(target 이미지 고르기) |
 | `POST\|GET /api/staff/wargames/<id>/check/` | 마지막 버전의 점검 시작(`202`, 이미 돌고 있으면 `409 check_running`, range를 더 띄울 수 없으면 `503 range_quota_full`)과 진행 읽기(`state`, 줄 목록). `docker`만 있고 `image`가 없는 버전은 이미지를 먼저 굽고, 그동안 두 답의 `allocation`은 `null`임. 이미지를 굽고 나서 range를 더 띄울 수 없으면 `range_ready` 줄이 `note` `no_range`로 실패하고, 이미지는 남아 다음 점검이 씀. `range_ready`, `judge_file`, `reset_values` 줄이 실패하면 `image`를 문서에서 빼서 다음 점검이 다시 구움(통과한 적 있는 이미지는 잇달아 2번 실패할 때). 줄마다 `note`와 `params`가 찾은 것을 값으로 담고 화면이 한국어로 씀. `detail`은 `bin/cloud`가 찍는 영어 한 줄이고 화면은 `note`가 `raw`인 줄(오류, 판정 파일 `stat`, `note` 이전에 저장된 줄)과 `bake_step`인 줄(이미지를 굽던 VM이 찍은 글)에서만 그대로 보여 줌 |
@@ -423,9 +423,9 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                staff/  WargameProblems(워게임의 문제 탭: 고른 문제, 없으면 첫 문제나 새 문제)  ProblemEditor(직접 해보기, 공개 포함)  ProblemImport(문제와 워게임 JSON 가져오기)
                        StartPosture(문제의 WAF와 IDS 설정: 워게임의 설정을 읽기 전용으로 보이거나 그 자리에서 고침)
                        MissionsEditor(문제의 미션 단계는 학습자 역할에 공격이 있을 때만, 워게임의 sandbox 단계)
-                       WargameList(워게임과 그 문제 목록)  WargameEditor(워게임 문서 한 장을 나눈 탭과 점검)
+                       WargameList(워게임과 그 문제 목록)  WargameEditor(이름, Docker 이미지, 설명 칸과 "직접 설정"으로 접어 둔 워게임 문서의 탭, 점검)
                        QuickWargame(이름과 Docker 이미지 칸, 만들기, 걸린 시간. 새 워게임과 아직 통과한 적 없는 Docker 워게임)
-                       wargamePlace.ts(주소에서 워게임, 탭, 문제 읽기)  ReadyRanges(미리 켜 둘 range 수)
+                       wargamePlace.ts(주소에서 워게임, 탭, 문제 읽기)  ReadyRanges(대기 range 개수)
                        WargameRequests(정상 요청, 공격 요청, 보내 보기 응답)  wargameRange.ts(작성용 range와 점검 읽기)
                        CheckPanel(점검의 실행 버튼과 결과: 묶음 5개 중 줄이 있는 묶음, 실패한 묶음만 펼침, 알림은 엔진 이름과 룰 번호)
                        wargameDocument.ts(워게임 문서 타입, 요청을 HTTP 원문으로 읽고 쓰기, 목표에서 판정 파일 계산)
@@ -672,7 +672,7 @@ sequenceDiagram
 | 태그(스키마) | 경로 | 내용 |
 |---|---|---|
 | `accounts` | `/api/auth/csrf/`, `login/`, `signup/`, `logout/`, `password/`, `/api/me/`, `/api/accounts/` | 로그인, 가입, 비밀번호 변경, 라운드 자리에 고를 승인된 아이디 목록 |
-| `staff` | `/api/staff/users/`, `/api/staff/users/<username>/` (DELETE), `/api/staff/users/<username>/{approve,disable,password}/`, `/api/staff/blocks/` | 승인, 삭제, 사용 중지, 임시 비밀번호 발급, 차단 |
+| `staff` | `/api/staff/users/` (GET, POST), `/api/staff/users/<username>/` (DELETE), `/api/staff/users/<username>/{approve,disable,password}/`, `/api/staff/blocks/` | 계정 추가, 승인, 삭제, 사용 중지, 임시 비밀번호 발급, 차단 |
 | `accounts` | `/api/vpn/profile/` (POST 발급, GET 조회, DELETE 폐기) | 자기 계정의 VPN 프로필. 개인 키는 발급 응답에 한 번만 |
 | `staff` | `/api/vpn/profiles/`, `/api/staff/users/<username>/vpn/` (DELETE) | 모든 계정의 프로필, 다른 계정 프로필 폐기 |
 | `staff` | `/api/staff/range/{,fabric/,leftovers/,pool/}`, `/api/staff/wargames/<id>/check/` | pool 운영(`training/round`), 워게임 점검(`training/content`) |
@@ -1386,17 +1386,16 @@ flowchart TB
    (`PUT /api/staff/wargames/<id>/ready-ranges/`, `staff_wargame_ready_ranges`) 바꾸면 바로 채우기를 돌림: 올리면
    만들고, 내리면 아무도 잡은 적 없는 준비된 stack부터 지움. 관리자가 올릴 때는 점검을 통과한 워게임마다 켜 둘
    수를 모두 합쳐 slot 수 빼기 1까지(`400 ready_ranges_over_slots`), 그래야 하나를 받았을 때 보충할 자리가 남음.
-   새 워게임의 켜 둘 수도 첫 버전이 점검을 통과할 때 이 한도를 봄: 다른 워게임이 남긴 자리보다 크면 그 자리 수로 줄이므로 기본값 1은 자리가 있으면 1로 남고 없으면 0이 됨. 이 확인은 잠금을 잡지 않아서 두 워게임이 같은 순간 첫 점검을 통과하면 둘 다 제 수를 지킬 수 있음. 같은 화면이
-   `GET /api/staff/range/places/`(`staff_range_places`)로 stack이 선 slot 수, 전체 slot 수, 켜 둔 range가 쓰는 vCPU와
-   RAM(역할 flavor의 합)을 보여 줌. 점검을 통과한 버전이 없는 워게임은 켜 두지 않음.
+   새 워게임의 켜 둘 수도 첫 버전이 점검을 통과할 때 이 한도를 봄: 다른 워게임이 남긴 자리보다 크면 그 자리 수로 줄이므로 기본값 1은 자리가 있으면 1로 남고 없으면 0이 됨. 이 확인은 잠금을 잡지 않아서 두 워게임이 같은 순간 첫 점검을 통과하면 둘 다 제 수를 지킬 수 있음. `GET /api/staff/range/places/`(`staff_range_places`)가
+   stack이 선 slot 수, 전체 slot 수, 대기 range의 수와 그 vCPU, RAM(역할 flavor의 합)을 답하고 `bin/cloud up`이 읽음. 화면에는 나오지 않음. 점검을 통과한 버전이 없는 워게임은 켜 두지 않음.
    - pool 채우기(`allocation.fill_pool`)는 한 번에 하나만 돌고(`filling` 잠금), 뒤에서 도는 채우기는 겹치면 한 번 더
      돌림(`deadlines.fill_soon`). 채우기를 부르는 때는 다음과 같음: 학습자가 range를 받은 직후(응답 뒤), 할당을 닫은 뒤,
      수를 바꾼 때, 워게임 버전의 점검이 통과한 때(가져온 버전도 점검을 통과해야 pool에 들어감), 워게임을 지운 때, stack 만들기나 지우기가 끝난 때, 플랫폼이 뜰 때, 10분마다.
      채우기는 켜 둘 수가 0이거나 지워진 워게임의 range를 만들던 빌드도 지움.
-   - pool을 비우면(`DELETE /api/staff/range/pool/`: range 화면의 비우기, `bin/cloud down`) 채우기 잠금 안에서
+   - pool을 비우면(`DELETE /api/staff/range/pool/`: range 화면의 모두 삭제, `bin/cloud down`) 채우기 잠금 안에서
      slot-build 디렉터리(`CR_SLOT_BUILD_DIR`)에 `pool-emptied` 파일을 남김. 이 파일이 있는 동안에는 채우기, 반납 뒤
      다시 만들기, 누르기의 번호 고르기가 모두 켜 둘 수를 0으로 보므로 pool에 range를 만들지 않음. 채우기
-     (`POST /api/staff/range/pool/`, `bin/cloud up`이 보냄)나 켜 둘 수 변경이 이 파일을 지움. 플랫폼을 다시 띄워도 남음.
+     (`POST /api/staff/range/pool/`: range 화면의 다시 만들기, `bin/cloud up`)나 켜 둘 수 변경이 이 파일을 지움. 플랫폼을 다시 띄워도 남음.
    - 채우기는 준비된 stack 가운데 낡은 것(digest가 다름), 망가진 것(Heat `*_FAILED`, Nova `SHUTOFF`나 `ERROR`), UTC+9
      기준 전날 만든 것을 지운 뒤 다시 만듦. SSH가 답하지 않는 것(`SETTING_UP`)은 망가진 것으로 보지 않음. 만들다
      실패한 slot에 남은 stack도 지운 뒤 다시 만듦.
@@ -1405,12 +1404,12 @@ flowchart TB
    pool 수에도 세지 않음. 망가진 stack과 UTC+9 기준 전날 만든 stack도 같음. 준비된 stack이 없으면 stack도 할당도 없고
    지우는 중도 아닌 가장 낮은 번호에 그 요청 안에서 stack을 만들기 시작하고, 할당은 `ready: false`로 열림.
    번호가 없거나, 서 있는 stack(만드는 중, 지우는 중, 그 수보다 높은 번호에 남은 것 포함)이 이미 그 수이거나,
-   Nova limits에 VM 4대 자리가 없으면 새로 만들지 않고, 만들다 실패한 번호나 미리 켜 둘 수가 0인 워게임의 할당
+   Nova limits에 VM 4대 자리가 없으면 새로 만들지 않고, 만들다 실패한 번호나 대기 range가 0개인 워게임의 할당
    없는 stack을 지운 뒤 그 번호에 만듦. pool을 채울 때도 같은 수를 넘겨 만들지 않음. 그런 번호도 없으면 다른 워게임의
    준비된 stack을 지우고 그 번호에 누른 워게임의 stack을 만듦(user-orders #259). 지우기 전에 할당이 그
    번호를 잡으므로 그사이 채우기가 그 번호에 다른 stack을 만들지 않음. 스태프의 점검과 작업용 range는 이 단계 없이
    `503 range_quota_full`을 받음. 지운 워게임의 stack은 빈 번호가 생기면 채우기가 다시 만듦. 반납한 range의
-   워게임도 미리 켜 둘 수보다 모자라면 반납한 번호는 그 워게임이 먼저 받음. 모든 번호를 할당이 잡고 있거나
+   워게임도 대기 range가 모자라면 반납한 번호는 그 워게임이 먼저 받음. 모든 번호를 할당이 잡고 있거나
    반납하는 중이거나 만들거나 지우는 중일 때, 그리고 빈 번호가 남아 있어도 그 수를 넘거나 Nova limits에 VM 4대
    자리가 없는데 지울 stack이 없을 때는 바로 `503 range_quota_full`.
    - 학습자는 라운드가 있든 없든 열린 할당을 하나만 잡음(DECISIONS 2026-12-03). 같은 워게임을 다시 열면 `200`과 잡고 있는 할당을, 다른 워게임은 반납할 때까지 `409 range_held`를 받음. 관리자는 제한이 없음.
@@ -1475,7 +1474,7 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
 3. 점검은 공격 요청마다 그 요청의 `expect`를 담은 IDS나 WAF 알림이 있으면 통과함(`training/defence/rules.check_alerts`).
    새 워게임은 IDS 룰 없이 시작하므로, WAF 알림에 `expect`가 없는 요청은 `ids_rules`에 signature를 쓰고 `msg`에 그
    요청의 `expect`를 넣음.
-4. 미리 켜 둘 range가 있으면 관리자 화면(`/staff`)의 "미리 켜 둘 range"에 수를 적음. 역할 이미지(kali, waf, infra)와
+4. 누르기 전에 range를 준비해 두려면 관리자 화면(`/staff`)의 "대기 range"에 개수를 적음. 역할 이미지(kali, waf, infra)와
    DNS는 바꾸지 않음.
 5. 점검 전에 요청을 하나씩 보내 볼 수 있음: `POST /api/staff/wargames/w<번호>/range/`(`staff_wargame_range`)가 최신
    버전으로 작성용 range를 띄우고(이미 있으면 `409`와 그 range), `GET`이 상태(`building`, `ready`, `closed`)를 읽음(짓는
@@ -1488,8 +1487,8 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
    않고(`allocation.keeping_open`), 보내 보기의 시작과 끝에 반납 시각을 15분 뒤로 늘림.
 6. `POST /api/staff/wargames/w<번호>/check/`(`staff_wargame_check`)로 점검하고 `GET`으로 줄을 읽음. 모든 줄이
    통과하면(목표마다 노리는 공격 요청이 있어야 함. `docker`를 적고 공격 요청을 하나도 적지 않은 문서만 예외) 그 버전이 학습자 목록에 나오고 그 워게임의 문제를 공개할 수 있으며, 룰 테스트용 probes가 `/data/probes/w<번호>/v<버전>/`에 남음.
-7. 지우기: `DELETE /api/staff/wargames/w<번호>/`(`staff_wargame_delete`)는 문제가 쓰거나 range가 열려 있거나 이미지를 굽고 있으면
-   `409 in_use`. 이 워게임의 미리 켜 둘 range를 만들던 중이면 그 빌드를 바로 지워 slot을 비움. 문제, 라운드 기록, 라운드용 할당에 한 번도 쓰이지 않았으면 행을 없애 번호를 돌려주고, 쓰였으면 행과
+7. 지우기: `DELETE /api/staff/wargames/w<번호>/`(`staff_wargame_delete`)는 range가 열려 있거나, 이미지를 굽고 있거나, 그 문제의 라운드가 끝나지 않았으면
+   `409 in_use`. 지우면 그 워게임의 문제도 함께 지우고, 지난 라운드의 기록은 문제 제목(`RoundRecord.kept_title`)과 함께 남음. 이 워게임의 대기 range를 만들던 중이면 그 빌드를 바로 지워 slot을 비움. 라운드 기록과 라운드용 할당에 한 번도 쓰이지 않았으면 행을 없애 번호를 돌려주고, 쓰였으면 행과
    번호를 남김. 관리자 계정과 Agent만 라운드를 한 워게임은 플랫폼 VM에서 `manage.py remove_scratch_wargame w<번호>`가
    라운드와 기록까지 통째로 지우고 번호를 돌려줌(`training/content/scratch.py`, 가이드 9.4, DECISIONS 2026-12-10).
 
@@ -1530,6 +1529,7 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
 | Turnstile | 켜져 있으면 가입 요청의 `turnstile` 토큰을 siteverify로 확인(호스트, action `signup`, 5초 제한). 실패하면 `400 turnstile_failed`, 확인 호출이 실패하면 `503 turnstile_unavailable`. 관리자 세션은 토큰 없이 받음. 사이트 키는 `GET /api/auth/signup/`이 줌 |
 | 가입 제한 | IP당 분당 10회(버스트 40), 같은 주소에서 시간당 40개(IPv6는 /64 하나를 한 주소로 셈). 받은 신청만 셈(이미 있는 이메일은 받은 것처럼 답하고 만들지 않음). 승인 대기 계정이 50개면 받지 않음 |
 | 비밀번호 변경 | 상단 "비밀번호 변경"(`POST /api/auth/password/`). Django 검사기를 거치고, 바꾸면 그 계정의 다른 세션은 모두 끝남. 현재 비밀번호를 틀리면 `400 wrong_password`이고 로그인 실패처럼 셈 |
+| 계정 추가 | 관리자가 `/staff/users`에서 아이디만 적음(`POST /api/staff/users/`, `staff_user_create`). 이메일 없이 바로 쓸 수 있는 학습자 계정이 생기고, 임시 비밀번호는 초기화와 같이 한 번만 보임. 가입 신청 수에 세지 않고 Turnstile도 거치지 않음 |
 | 비밀번호 초기화 | 관리자가 `/staff/users`에서(`POST /api/staff/users/<아이디>/password/`). 임시 비밀번호는 응답에 한 번만 나오고 해시로만 저장. 바꾸기 전까지 다른 API는 `403 password_change_required`. 관리자 계정은 초기화 불가(`409 staff_account`): 본인이 바꾸거나 `manage.py changepassword`. 이메일 재설정 기능은 없음 |
 | 계정 삭제 | 관리자가 `/staff/users`에서(`DELETE /api/staff/users/<아이디>/`). 승인 대기, 사용 중, 사용 중지 계정 모두. 내 계정은 `409 own_account`, 끝나지 않은 라운드에 앉아 있거나 반납하지 않은 range를 연 계정은 `409 account_in_play`. 지난 라운드, 기록, 문제는 아이디를 글자로 남겨 그대로 읽힘 |
 | 로그인 시도 | IP당 분당 5회(버스트 40, 비밀번호 변경과 함께 셈), 넘으면 429. 계정은 잠그지 않고 시도한 쪽을 차단: 한 시간 안에 관리자 계정에 3번 틀린 IP는 1시간, 다른 아이디에 10번 틀린 IP는 15분. 한 시간은 처음 틀린 때부터 재고 뒤에 틀려도 늘지 않으며, 15분 차단이 풀려도 그 한 시간 안에 또 틀리면 다시 차단. IPv4는 주소, IPv6는 /64 하나를 한 주소로 셈. 로그인에 성공하면 그 계정에 틀린 횟수만 지움. 관리자가 `DELETE /api/staff/blocks/<id>/`로 해제하면 그 IP의 틀린 횟수도 지움. 횟수와 차단은 DB 행(`SignInCount`, `SignInBlock`)이라 재시작해도 남음 |

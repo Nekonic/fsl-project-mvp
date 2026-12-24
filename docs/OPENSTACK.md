@@ -3209,14 +3209,14 @@ fewer stacks stand, or are being built or deleted, than the count, so a
 standing slot 5 under `max_ranges: 4` leaves room for three more, not four.
 
 The staff area's first screen (`/staff`) sets how many ranges stand ready for each wargame
-before anyone presses ("미리 켜 둘 range", the wargame row's `ready_ranges`,
+before anyone presses ("대기 range", the wargame row's `ready_ranges`,
 `PUT /api/staff/wargames/<id>/ready-ranges/`). Every count defaults to 1, a
 wargame made on screen included, and migration `0037_ready_ranges_default_one`
 raised every count at 0 to 1 (user-orders #244, 2026-12-21). A count of 0 builds
 the wargame's ranges only when pressed. A count above 0 trades VMs standing idle
-for no wait; the same screen shows the slots
+for no wait; `GET /api/staff/range/places/` answers the slots
 holding a stack out of all slots and the vCPU and RAM the kept-ready ranges
-take (`GET /api/staff/range/places/`). The counts of all wargames together stop
+take, and no screen shows it. The counts of all wargames together stop
 at the slots less one when staff raise one, so a taken range always has a place
 for its refill; only a wargame with a passed version counts. A new wargame's
 default of 1 meets the same cap when its first version passes its check: it

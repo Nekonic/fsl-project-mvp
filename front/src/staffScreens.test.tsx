@@ -44,7 +44,6 @@ const ANSWERS: Record<string, unknown> = {
     { slot: 1, wargame: "w2", servers: ["kali", "waf", "infra", "target"].map((host) => ({ host, server: `cr-slot-1-${host}`, status: "ACTIVE", state: "running" })), blocked: [], failures: [] },
     { slot: 2, wargame: "w2", servers: [], blocked: [], failures: ["Resource CREATE failed: Forbidden: Quota exceeded for cores"] },
   ] },
-  "/api/staff/range/places/": { slots: 2, in_use: 1, most_kept_ready: 2, kept_ready: 1, vcpus: 4, ram_mb: 8192 },
   "/api/staff/range/fabric/": { clean: true, present: ["cr-ext", "cr-router", "cr-images"], created: [] },
 };
 
@@ -108,9 +107,9 @@ describe("the staff screens as the user ruled them on 2026-12-06 and 2026-12-19"
   it.each([
     ["the failed check of a wargame", "/staff/wargames/w2?tab=check", "WAF 949110"],
     ["a problem with its own WAF and IDS settings open", "/staff/wargames/w2?tab=problems&problem=12", t("staff.problem.start_posture_edit")],
-    ["the wargames", "/staff/wargames", t("staff.ready.slots", { slots: 2, in_use: 1 })],
+    ["the wargames", "/staff/wargames", t("staff.ready.title")],
     ["the accounts", "/staff/users", "waiting-one"],
-    ["the ranges", "/staff/range", t("range.fabric_present", { names: "cr-ext, cr-router, cr-images" })],
+    ["the ranges", "/staff/range", t("lobby.close")],
     ["the records", "/records", "Round 2"],
     ["the access settings", "/access", t("access.vpn.endpoint")],
   ])("shows %s with no slop, repeated word or column, second primary button, row for one button, unnamed alert or page title", async (_what, address, ready) => {

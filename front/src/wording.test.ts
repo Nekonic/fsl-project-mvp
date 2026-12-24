@@ -107,7 +107,7 @@ const BUTTON_KEYS = [
   "staff.wargames.new", "staff.quick.make", "staff.quick.by_hand", "staff.wargame.objective_add", "staff.wargame.request_add", "staff.wargame.try", "staff.wargame.pick", "staff.wargame.check",
   "staff.wargame.range_open", "staff.wargame.range_close", "staff.wargame.range_reopen", "staff.problem.try_it",
   "terminal.retry", "terminal.switch.waf", "terminal.switch.ids",
-  "users.approve", "users.disable", "users.disable_confirm", "users.enable", "users.reject", "users.reject_confirm", "users.delete", "users.delete_confirm", "users.unblock",
+  "users.add", "users.approve", "users.disable", "users.disable_confirm", "users.enable", "users.reject", "users.reject_confirm", "users.delete", "users.delete_confirm", "users.unblock",
 ] as const;
 
 it("a button says one verb or noun and verb in 6 letters, 추가 alone when it adds, and what it confirms on a second press", () => {

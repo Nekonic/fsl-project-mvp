@@ -1,14 +1,15 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Schemas } from "../../api/client";
-import { useResource, useRowAction, useSession } from "../../api/hooks";
+import { useAction, useResource, useRowAction, useSession } from "../../api/hooks";
 import { clock, count, day } from "../../format";
 import type { PageProps } from "../../routes";
 import { StaffPage } from "../../shell/StaffPage";
 import { errorText, t, tFor, type StringKey } from "../../strings";
-import { Button, Card, ConfirmButton, CardHead, ErrorNotice, Loading, Row, Stack, Table, Text, type Column, RowActions, IdentityCell } from "../../ui";
+import { Button, Card, ConfirmButton, CardHead, ErrorNotice, Loading, Row, Stack, Table, Text, type Column, RowActions, IdentityCell, FieldNote, Input } from "../../ui";
 
 type Account = Schemas["Account"];
 type Block = Schemas["Block"];
+type Issued = Schemas["PasswordReset"];
 type Standing = "pending" | "active" | "disabled";
 
 const RESET_COLUMN_WIDTH = "16rem";
@@ -35,16 +36,49 @@ function roleText(account: Account): string {
   return t(account.is_staff ? "users.role.staff" : "users.role.learner");
 }
 
-function AccountsCard({ section, accounts, onChanged, onRemoved }: { section: StandingSection; accounts: Account[]; onChanged: (account: Account) => void; onRemoved: (username: string) => void }) {
+function AddAccount({ onMade }: { onMade: (made: Issued) => void }) {
+  const [username, setUsername] = useState("");
+  const create = useAction("post", "/api/staff/users/");
+  const add = async () => {
+    const made = await create.run({ body: { username: username.trim() } });
+    if (!made) return;
+    setUsername("");
+    onMade(made);
+  };
+  return (
+    <form class="row" onSubmit={(event) => { event.preventDefault(); void add(); }}>
+      {create.error && <FieldNote>{errorText(create.error)}</FieldNote>}
+      <label class="row">
+        <span class="field-label">{t("auth.username")}</span>
+        <span class="input-name">
+          <Input value={username} bad={Boolean(create.error)} autoComplete="off" autoCapitalize="off" spellcheck={false}
+            onValue={(value) => { setUsername(value); create.reset(); }} />
+        </span>
+      </label>
+      <Button type="submit" busy={create.busy} disabled={!username.trim()}>{t("users.add")}</Button>
+    </form>
+  );
+}
+
+interface AccountsCardProps {
+  section: StandingSection;
+  accounts: Account[];
+  onChanged: (account: Account) => void;
+  onRemoved: (username: string) => void;
+  onAdded: () => void;
+}
+
+function AccountsCard({ section, accounts, onChanged, onRemoved, onAdded }: AccountsCardProps) {
   const remove = useRowAction<string, "delete", "/api/staff/users/{username}/">("delete", "/api/staff/users/{username}/");
   const removeFor = (account: Account) => void remove.run(account.username, { params: { username: account.username } }).then((said) => said.ok && onRemoved(account.username));
   const approve = useRowAction<string, "post", "/api/staff/users/{username}/approve/">("post", "/api/staff/users/{username}/approve/");
   const disable = useRowAction<string, "post", "/api/staff/users/{username}/disable/">("post", "/api/staff/users/{username}/disable/");
   const reset = useRowAction<string, "post", "/api/staff/users/{username}/password/">("post", "/api/staff/users/{username}/password/");
   const [issued, setIssued] = useState<Record<string, string>>({});
+  const show = (said: Issued) => setIssued((was) => ({ ...was, [said.username]: said.temporary_password }));
   const resetFor = async (account: Account) => {
     const said = await reset.run(account.username, { params: { username: account.username } });
-    if (said.data) setIssued((was) => ({ ...was, [account.username]: said.data!.temporary_password }));
+    if (said.data) show(said.data);
   };
   const { me } = useSession();
   const settled = (said: { data?: Account }) => said.data && onChanged(said.data);
@@ -122,7 +156,7 @@ function AccountsCard({ section, accounts, onChanged, onRemoved }: { section: St
   };
   return (
     <Card>
-      <CardHead title={t(section.title)} />
+      <CardHead title={t(section.title)} actions={section.standing === "active" && <AddAccount onMade={(made) => { show(made); onAdded(); }} />} />
       <Table variant="grid" columns={section.columns.map((name) => every[name])} rows={accounts} rowKey={(account) => account.username}
         />
     </Card>
@@ -185,7 +219,7 @@ export function Users(_props: PageProps) {
     <StaffPage section="nav.staff.users">
       {users.error ? <ErrorNotice error={users.error} /> : !users.data ? <Loading>{t("common.loading")}</Loading> : (
         <Stack>
-          {shown.map((section) => <AccountsCard key={section.standing} section={section} accounts={of(section.standing)} onChanged={changed} onRemoved={removed} />)}
+          {shown.map((section) => <AccountsCard key={section.standing} section={section} accounts={of(section.standing)} onChanged={changed} onRemoved={removed} onAdded={users.reload} />)}
           <BlocksCard />
         </Stack>
       )}

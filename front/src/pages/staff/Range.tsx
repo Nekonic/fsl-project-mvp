@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError, type Schemas } from "../../api/client";
-import { useResource } from "../../api/hooks";
+import { useResource, useRowAction } from "../../api/hooks";
 import { serverNow } from "../../api/serverClock";
 import { watchRange } from "../../api/watch";
 import { clock } from "../../format";
@@ -9,7 +9,7 @@ import type { PageProps } from "../../routes";
 import { StaffPage } from "../../shell/StaffPage";
 import { rememberWargames, wargameName } from "../../wargame";
 import { errorText, t, tFor } from "../../strings";
-import { Badge, Button, Card, CardHead, ErrorNotice, Loading, Row, Stack, Table, Text, type Column, type TextTone, IdentityCell, ServerStates, OpRow } from "../../ui";
+import { Badge, Button, Card, ConfirmButton, ErrorNotice, Loading, Row, Stack, Table, Text, type Column, type TextTone, IdentityCell, RowActions, ServerStates, OpRow } from "../../ui";
 
 type SlotLine = Schemas["SlotLine"];
 type SlotStanding = Schemas["SlotStanding"];
@@ -17,6 +17,7 @@ type Server = Schemas["Server"];
 type Fabric = Schemas["Fabric"];
 
 const PAST_DEADLINE_MS = 1_000;
+const CLOSE_COLUMN_WIDTH = "12rem";
 
 type SlotState = "allocated" | "idle" | "running" | "failed" | "empty";
 
@@ -30,8 +31,10 @@ function slotStateOf(slot: SlotLine): SlotState {
   return slot.refill.reason ? "failed" : "empty";
 }
 
-function WargameName({ id }: { id: string }) {
-  return <Text strong tone="heading">{wargameName(id)}</Text>;
+function WargameName({ slot }: { slot: SlotLine }) {
+  const name = wargameName(slot.wargame);
+  if (slot.allocation === null) return <Text strong tone="heading">{name}</Text>;
+  return <Button tone="link" small href={to.allocation(slot.allocation)}>{name}</Button>;
 }
 
 function ServersNotRunning({ standing }: { standing: SlotStanding | undefined }) {
@@ -54,26 +57,36 @@ function SlotProblems({ standing, slot }: { standing: SlotStanding | undefined; 
   );
 }
 
-function SlotsCard({ slots, pool, poolReading }: {
+function somethingToSay(slot: SlotLine, standing: SlotStanding | undefined): boolean {
+  return slotStateOf(slot) !== "empty" || Boolean(standing?.blocked.length || standing?.failures.length);
+}
+
+function SlotsCard({ slots, pool, onReturned }: {
   slots: SlotLine[];
   pool: Map<number, SlotStanding>;
-  poolReading: boolean;
+  onReturned: () => void;
 }) {
+  const close = useRowAction<number, "post", "/api/allocations/{allocation_id}/close/">("post", "/api/allocations/{allocation_id}/close/");
+  const giveBack = async (allocation: number) => {
+    await close.run(allocation, { params: { allocation_id: allocation } });
+    onReturned();
+  };
   const held: Column<SlotLine>[] = [
-    {
-      key: "allocation", label: t("range.col.allocation"), kind: "nowrap",
-      cell: (slot) => slot.allocation === null
-        ? null
-        : <Button tone="link" small href={to.allocation(slot.allocation)}>
-          {t("allocation.name", { allocation: slot.allocation })}
-        </Button>,
-    },
     { key: "opened_by", label: t("users.col.account"), cell: (slot) => slot.opened_by && <IdentityCell name={slot.opened_by} /> },
     { key: "expires_at", label: t("range.col.expires"), kind: "mono", cell: (slot) => clock(slot.expires_at) },
+    {
+      key: "close", label: "", kind: "end", width: CLOSE_COLUMN_WIDTH,
+      cell: ({ allocation }) => allocation !== null && (
+        <RowActions error={close.errorFor(allocation) && errorText(close.errorFor(allocation))}>
+          <ConfirmButton key={allocation} small busy={close.busyFor(allocation)} confirm={t("lobby.close_confirm")} onConfirm={() => void giveBack(allocation)}>
+            {t("lobby.close")}
+          </ConfirmButton>
+        </RowActions>
+      ),
+    },
   ];
   const columns: Column<SlotLine>[] = [
-    { key: "slot", label: t("lobby.slot"), kind: "mono", cell: (slot) => t("slot.stack", { slot: slot.slot }) },
-    { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: (slot) => <WargameName id={slot.wargame} /> },
+    { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: (slot) => <WargameName slot={slot} /> },
     {
       key: "state", label: t("col.state"),
       cell: (slot) => {
@@ -91,10 +104,11 @@ function SlotsCard({ slots, pool, poolReading }: {
     },
     ...(slots.some((slot) => slot.allocation !== null) ? held : []),
   ];
+  const shown = slots.filter((slot) => somethingToSay(slot, pool.get(slot.slot)));
+  if (!shown.length) return null;
   return (
     <Card>
-      <CardHead title={t("range.slots")} meta={poolReading ? t("range.servers_reading") : undefined} />
-      <Table variant="grid" columns={columns} rows={slots} rowKey={(slot) => slot.slot} />
+      <Table variant="grid" columns={columns} rows={shown} rowKey={(slot) => slot.slot} />
     </Card>
   );
 }
@@ -118,10 +132,10 @@ function OperationsCard({ onRange, onPool }: { onRange: (slots: SlotLine[]) => v
   const standing = useResource("/api/staff/range/fabric/", {});
   const [built, setFabric] = useState<Fabric | undefined>(undefined);
   const [refilling, setRefilling] = useState(0);
-  const fabric = standing.data;
-  const groups: Array<{ title: "range.pool" | "range.fabric"; operations: Operation[] }> = [
+  const dirty = standing.data?.clean === false;
+  const created = built?.created ?? [];
+  const groups: Array<{ title?: "range.fabric"; operations: Operation[] }> = [
     {
-      title: "range.pool",
       operations: [
         {
           id: "fill", tone: "primary", send: async () => {
@@ -160,18 +174,17 @@ function OperationsCard({ onRange, onPool }: { onRange: (slots: SlotLine[]) => v
   return (
     <Card>
       {groups.map((group) => (
-        <OpRow key={group.title} title={t(group.title)} actions={group.operations.map((operation) => (
+        <OpRow key={group.title ?? ""} title={group.title && t(group.title)} actions={group.operations.map((operation) => (
           <Button key={operation.id} small tone={operation.tone} busy={busy === operation.id} disabled={busy !== undefined && busy !== operation.id}
             onClick={() => void run(operation)}>
             {tFor("range.op", operation.id)}
           </Button>
         ))} />
       ))}
-      {fabric && (
+      {(dirty || created.length > 0) && (
         <OpRow>
-          {!fabric.clean && <Text tone="warn">{t("range.fabric_dirty")}</Text>}
-          <Text small>{t("range.fabric_present", { names: fabric.present.join(", ") || "" })}</Text>
-          {built && built.created.length > 0 && <Text small>{t("range.fabric_created", { names: built.created.join(", ") })}</Text>}
+          {dirty && <Text tone="warn">{t("range.fabric_dirty")}</Text>}
+          {created.length > 0 && <Text small>{t("range.fabric_created", { names: created.join(", ") })}</Text>}
         </OpRow>
       )}
       {(failed || done) && (
@@ -212,7 +225,7 @@ export function Range(_props: PageProps) {
     <StaffPage section="nav.staff.range">
       <Stack>
         {range.error ? <ErrorNotice error={range.error} /> : !range.data ? <Loading>{t("common.loading")}</Loading> : (
-          <SlotsCard slots={range.data.slots} pool={bySlot} poolReading={!pool.data && !pool.error} />
+          <SlotsCard slots={range.data.slots} pool={bySlot} onReturned={range.reload} />
         )}
         {pool.error && <ErrorNotice error={pool.error} />}
         <OperationsCard onRange={(slots) => range.setData({ slots })} onPool={() => { range.reload(); pool.reload(); }} />

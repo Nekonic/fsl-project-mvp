@@ -21,7 +21,7 @@ export { SiteSplit, SideList, SiteBar, SiteAddress, SiteFrame, PaneColumn } from
 export { CodeEditor, type CodeEditorProps } from "./Editor";
 export { OpRow, ServerStates, IdentityCell, RowActions, FormErrorLines, MapFrame, type ServerState, type MapFrameProps } from "./Ops";
 export {
-  Split, EditorCard, EditorHead, EditorStrip, EditorSection, Tabs, TabPanel, FieldNote, Fields, EditorGroup, Chips, PickList,
+  Split, EditorCard, EditorFold, EditorHead, EditorStrip, EditorSection, Tabs, TabPanel, FieldNote, Fields, EditorGroup, Chips, PickList,
   WithUnit, FilePick, FilePane,
   type PickItem, type PickGroup, type TabItem, type FileChoice,
 } from "./EditorParts";

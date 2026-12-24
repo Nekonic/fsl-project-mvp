@@ -4,6 +4,8 @@ import { minutesFromNow, refuse, reply } from "../fixture";
 type Account = components["schemas"]["Account"];
 type SlotStanding = components["schemas"]["SlotStanding"];
 
+const TEMPORARY_PASSWORD = "Xq3_vN8kLp2Rt9Wm";
+
 const accounts: Account[] = [
   { username: "pending-one", email: "pending-one@example.com", approved: false, disabled: false, is_staff: false, joined: "2026-11-20T09:12:00Z" },
   { username: "admin", email: "admin@example.com", approved: true, disabled: false, is_staff: true, joined: "2026-10-02T08:00:00Z" },
@@ -43,8 +45,14 @@ const slots = [
 ];
 
 export const fixtures = [
-  reply("get", "/api/staff/users/", accounts),
-  reply("post", "/api/staff/users/{username}/password/", (asked) => ({ username: asked.params.username ?? "", temporary_password: "Xq3_vN8kLp2Rt9Wm" })),
+  reply("get", "/api/staff/users/", () => accounts),
+  reply("post", "/api/staff/users/", ({ body }) => {
+    const username = body?.username ?? "";
+    accounts.unshift({ username, email: "", approved: true, disabled: false, is_staff: false, joined: minutesFromNow(0) });
+    return { username, temporary_password: TEMPORARY_PASSWORD };
+  }, { status: 201 }),
+  refuse("post", "/api/staff/users/", 400, [{ path: "username", code: "username_taken" }], { variant: "account-taken" }),
+  reply("post", "/api/staff/users/{username}/password/", (asked) => ({ username: asked.params.username ?? "", temporary_password: TEMPORARY_PASSWORD })),
   reply("post", "/api/staff/users/{username}/approve/", (asked) => accountWith(asked.params.username, true)),
   reply("post", "/api/staff/users/{username}/disable/", (asked) => accountWith(asked.params.username, false)),
   refuse("post", "/api/staff/users/{username}/disable/", 409, [{ path: "", code: "own_account" }], { variant: "own-account" }),
@@ -68,7 +76,6 @@ export const fixtures = [
     ],
   }),
   reply("post", "/api/staff/range/pool/", { slots }),
-  reply("get", "/api/staff/range/places/", { slots: 4, in_use: 2, most_kept_ready: 3, kept_ready: 1, vcpus: 4, ram_mb: 8192 }),
   reply("put", "/api/staff/wargames/{wargame_id}/ready-ranges/", { slots: 4, in_use: 2, most_kept_ready: 3, kept_ready: 1, vcpus: 4, ram_mb: 8192 }),
   reply("delete", "/api/staff/range/pool/", { removed: [{ kind: "stack", id: "cr-slot-3" }, { kind: "stack", id: "cr-slot-5" }] }),
   reply("delete", "/api/staff/range/leftovers/", { removed: [] }),

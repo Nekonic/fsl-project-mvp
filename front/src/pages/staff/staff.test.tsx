@@ -72,6 +72,30 @@ describe("the accounts", () => {
     expect(sent(calls)).toEqual([call]);
   });
 
+  it("take a new one by its name alone, shown with its temporary password, or say why it was refused", async () => {
+    let held = ACCOUNTS;
+    const calls = await openAccounts({
+      "GET /api/staff/users/": () => json(held),
+      "POST /api/staff/users/": (body) => {
+        const { username } = body as { username: string };
+        if (username === "learner-one") return refusal(400, "username_taken", "username");
+        held = [account(username, { email: "" }), ...held];
+        return json({ username, temporary_password: "tmp-placeholder" }, 201);
+      },
+    });
+    const name = screen.getByLabelText<HTMLInputElement>(t("auth.username"));
+    const add = (username: string) => {
+      fireEvent.input(name, { target: { value: username } });
+      fireEvent.submit(name.closest("form")!);
+    };
+    add("learner-one");
+    await screen.findByText(t("error.username_taken"));
+    add(" newcomer ");
+    await vi.waitFor(() => expect(row("newcomer").getByText("tmp-placeholder")).toBeTruthy());
+    expect([name.value, screen.queryByText(t("error.username_taken")), actions("newcomer")]).toEqual(["", null, [t("users.disable"), t("users.delete")]]);
+    expect(sent(calls)).toEqual(["POST /api/staff/users/", "POST /api/staff/users/"]);
+  });
+
   it("keep an account that could not be deleted, with the reason in its row", async () => {
     await openAccounts({ "DELETE /api/staff/users/learner-one/": () => refusal(409, "account_in_play") });
     fireEvent.click(row("learner-one").getByText(t("users.delete")));
@@ -104,9 +128,9 @@ describe("the ranges", () => {
     "GET /api/staff/range/fabric/": () => json({ clean: true, present: [], created: [] }),
     ...answers,
   });
-  const cells = () => [...document.querySelectorAll("tbody tr")].map((line) => [...line.querySelectorAll("td")].slice(1).map((cell) => cell.textContent));
+  const cells = () => [...document.querySelectorAll("tbody tr")].map((line) => [...line.querySelectorAll("td")].map((cell) => cell.textContent));
 
-  it("show what is in each slot, who holds it until when and only the servers that do not run, and leave a slot with nothing in it blank", async () => {
+  it("show which wargame each is of, its state, who holds it until when and only the servers that do not run, and leave out a place with nothing in it", async () => {
     const running = { host: "host-one", server: "one", status: "ACTIVE", state: "running" };
     const off = { host: "host-two", server: "two", status: "SHUTOFF", state: "off" };
     served(rangeOf([slot(1, { allocation: 895, opened_by: "learner-one", expires_at: "2026-01-02T03:04:05Z" }), slot(2), slot(3, { refill: { state: "running", reason: "" } }), slot(4, { refill: { state: "failed", reason: "no host" } }), slot(5, { wargame: "" })], {
@@ -115,13 +139,12 @@ describe("the ranges", () => {
     render(<Range params={{}} />);
     await screen.findByText("host-two");
     expect(cells()).toEqual([
-      ["w1", t("range.slot_state.allocated"), t("allocation.name", { allocation: 895 }), "learner-one", "12:04"],
+      ["w1", t("range.slot_state.allocated"), "learner-one", "12:04", t("lobby.close")],
       ["w1", `${t("range.slot_state.idle")}host-two ${t("server_state.off")}`, "", "", ""],
       ["w1", t("range.slot_state.running"), "", "", ""],
       ["w1", `${t("range.slot_state.failed")}a port is heldno host`, "", "", ""],
-      ["", "", "", "", ""],
     ]);
-    expect(screen.getByText(t("allocation.name", { allocation: 895 })).closest("a")?.getAttribute("href")).toBe("/allocations/895");
+    expect(screen.getAllByText("w1")[0]!.closest("a")?.getAttribute("href")).toBe("/allocations/895");
   });
 
   it("show why the last build failed in the box's own words, also once its stack is gone or is being built again", async () => {
@@ -137,14 +160,34 @@ describe("the ranges", () => {
   });
 
   it.each([
-    ["are still being read", never, t("range.servers_reading"), t("error.range_unavailable")],
-    ["cannot be read", () => refusal(503, "range_unavailable"), t("error.range_unavailable"), t("range.servers_reading")],
-  ])("show the slots when their servers %s, and say so", async (_what, pool, said, unsaid) => {
+    ["are still being read", never, false],
+    ["cannot be read", () => refusal(503, "range_unavailable"), true],
+  ])("are shown when their servers %s, with the reason when there is one", async (_what, pool, said) => {
     served(rangeOf([slot(1)], { "GET /api/staff/range/pool/": pool }));
     render(<Range params={{}} />);
-    await vi.waitFor(() => expect(document.body.textContent).toContain(said));
-    expect(cells()[0]![1]).toBe(t("range.slot_state.idle"));
-    expect(document.body.textContent).not.toContain(unsaid);
+    await vi.waitFor(() => expect(cells()).toEqual([["w1", t("range.slot_state.idle")]]));
+    await vi.waitFor(() => expect(document.body.textContent!.includes(t("error.range_unavailable"))).toBe(said));
+  });
+
+  it("are returned from their row on a second press, whoever holds them, or say there why not", async () => {
+    const slots = [slot(1, { allocation: 895, opened_by: "learner-one" }), slot(2, { allocation: 896, opened_by: "learner-two" })];
+    const calls = served(rangeOf(slots, {
+      "POST /api/allocations/895/close/": () => {
+        Object.assign(slots[0]!, slot(1, { refill: { state: "running", reason: "" } }));
+        return json({ closed: "2026-01-02T03:04:05Z" });
+      },
+      "POST /api/allocations/896/close/": () => refusal(503, "range_unavailable"),
+    }));
+    render(<Range params={{}} />);
+    const row = (name: string) => within(screen.getByText(name).closest("tr")!);
+    await screen.findByText("learner-one");
+    for (const name of ["learner-one", "learner-two"]) fireEvent.click(row(name).getByText(t("lobby.close")));
+    expect(sent(calls)).toEqual([]);
+    fireEvent.click(row("learner-one").getByText(t("lobby.close_confirm")));
+    await vi.waitFor(() => expect(cells()[0]).toEqual(["w1", t("range.slot_state.running"), "", "", ""]));
+    fireEvent.click(row("learner-two").getByText(t("lobby.close_confirm")));
+    await vi.waitFor(() => expect(row("learner-two").getByText(t("error.range_unavailable"))).toBeTruthy());
+    expect(sent(calls)).toEqual(["POST /api/allocations/895/close/", "POST /api/allocations/896/close/"]);
   });
 
   it.each([
@@ -207,6 +250,6 @@ describe("the ranges", () => {
     await vi.advanceTimersByTimeAsync(9 * 60_000);
     expect(reads()).toBe(1);
     await vi.advanceTimersByTimeAsync(2 * 60_000);
-    expect([reads(), cells()[0]![4]]).toEqual([2, clock(slots[0]!.expires_at)]);
+    expect([reads(), cells()[0]![3]]).toEqual([2, clock(slots[0]!.expires_at)]);
   });
 });
