@@ -1,6 +1,8 @@
+import { useEffect } from "preact/hooks";
 import { readAhead, useAction, useResource, useSession } from "../api/hooks";
 import { serverNow } from "../api/serverClock";
-import { knownEndReason } from "../console/RoundHeader";
+import { watchRounds } from "../api/watch";
+import { knownEndReason, roundGone } from "../console/RoundHeader";
 import { isOver } from "../console/roundOver";
 import { to, type RoundAsk } from "../links";
 import { Score, judgeAtOf, scoreAnswered, useScoreRead, useScoreWaiting, type JudgeTime } from "../panes/Score";
@@ -9,8 +11,8 @@ import type { Schemas } from "../api/client";
 import { navigate, usePlace } from "../router";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
-import { t } from "../strings";
-import { Button, ConfirmButton, ErrorNotice, Hero, Loading, Notice, PageBody, type Crumb } from "../ui";
+import { t, tFor } from "../strings";
+import { Button, ConfirmButton, ErrorNotice, Hero, Loading, Notice, PageBody, Stack, type Crumb } from "../ui";
 import { botFailed, closeWarningOf, endReasonText } from "./roundText";
 import { useSecondsWhile } from "../elapsed";
 import { rememberAllocation, rememberRound, rememberedAllocation, rememberedEndReason, rememberedRound, rememberedScore } from "../roundMemory";
@@ -19,7 +21,7 @@ const ROUND_EVENTS = ["round.ended"];
 
 type RoundDetail = Schemas["RoundShown"];
 
-function viewerSide(asked: string | null, shown: RoundDetail | undefined, username: string | undefined): Side | undefined {
+function viewerSide(asked: string | null, shown: Pick<RoundDetail, "players"> | undefined, username: string | undefined): Side | undefined {
   if (asked === "attack" || asked === "defence") return asked;
   const seated = shown?.players.find((player) => player.client === "human" && username && player.username === username);
   return seated?.side === "attack" || seated?.side === "defence" ? seated.side : undefined;
@@ -71,10 +73,36 @@ function useResultRound(round: number) {
   return { round: shown, allocation, allocationAnswered, error: read.data ? undefined : read.error, ending };
 }
 
+function useKeptRecord(round: number, gone: boolean) {
+  const kept = useResource("/api/records/", gone ? { query: { round } } : null);
+  const record = kept.data?.[0]?.record;
+  useEffect(() => {
+    if (record !== undefined) navigate(to.record(record), true);
+  }, [record]);
+  return { none: kept.data?.length === 0, error: kept.error };
+}
+
+function NewerRound({ round }: { round: number }) {
+  const username = useSession().me?.user;
+  const mine = useResource("/api/rounds/", { query: { mine: true } });
+  useEffect(() => watchRounds(mine.reload), [mine.reload]);
+  const newer = (mine.data ?? []).filter((line) => line.round > round && line.phase !== "ended").sort((one, other) => other.round - one.round)
+    .map((line) => ({ line, side: viewerSide(null, line, username) })).find(({ side }) => side);
+  if (!newer?.side) return null;
+  return (
+    <Notice tone="info" action={<Button tone="ghost" small href={to.player(newer.line.round, newer.side)}>{t(newer.side === "attack" ? "page.attack" : "page.defence")}</Button>}>
+      {t("round.name", { round: newer.line.round })} {tFor("phase", newer.line.phase)}
+    </Notice>
+  );
+}
+
 export function Result({ params }: PageProps) {
   const round = Number(params.round);
   const place = usePlace();
-  const { round: shown, allocation, allocationAnswered, error, ending } = useResultRound(round);
+  const { round: shown, allocation, allocationAnswered, error: roundError, ending } = useResultRound(round);
+  const gone = roundGone(roundError);
+  const kept = useKeptRecord(round, gone);
+  const error = gone && !kept.none ? kept.error : roundError;
   const username = useSession().me?.user;
   const side = viewerSide(place.search.get("side"), shown, username);
   const ended = shown?.phase === "ended" && !ending;
@@ -116,8 +144,11 @@ export function Result({ params }: PageProps) {
         {error && <ErrorNotice error={error} />}
         {close.error && <ErrorNotice error={close.error} />}
         {!error && !painted && <Loading>{t("common.loading")}</Loading>}
-        {shown && painted && botFailed(shown) && <Notice tone="warn">{t("result.bot_failed")}</Notice>}
-        {shown && painted && !botFailed(shown) && <Score round={round} side={side} judgeAt={judgeAtOf(shown as RoundDetail & JudgeTime)} waiting={waiting ?? null} over={over} read={score} />}
+        <Stack gap="sm">
+          {over && shown && shown.opened_by !== username && viewerSide(null, shown, username) && <NewerRound round={round} />}
+          {shown && painted && botFailed(shown) && <Notice tone="warn">{t("result.bot_failed")}</Notice>}
+          {shown && painted && !botFailed(shown) && <Score round={round} side={side} judgeAt={judgeAtOf(shown as RoundDetail & JudgeTime)} waiting={waiting ?? null} over={over} read={score} />}
+        </Stack>
       </PageBody>
     </AppPage>
   );

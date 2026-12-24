@@ -113,7 +113,7 @@ def played_by(name: str) -> Q:
 
 
 def listed_for(user, problem_id: int | None = None, player: str | None = None, limit: int | None = None,
-               offset: int = 0) -> list[RoundRecord]:
+               offset: int = 0, round_number: int | None = None) -> list[RoundRecord]:
     if player is not None and not user.is_staff:
         raise errors.NotAPlayer(code="not_staff", path="player")
     found = RoundRecord.objects.select_related("wargame", "problem", "attack_user", "defence_user").defer(
@@ -125,6 +125,8 @@ def listed_for(user, problem_id: int | None = None, player: str | None = None, l
         found = found.filter(problem_id=problem_id)
     if player is not None:
         found = found.filter(played_by(player))
+    if round_number is not None:
+        found = found.filter(round_number=round_number)
     return [as_forfeit(one) for one in found[offset:offset + min(limit or LISTED_AT_MOST, LISTED_AT_MOST)]]
 
 
