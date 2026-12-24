@@ -1024,7 +1024,7 @@ The server's cloud-init does these steps:
    mode 0640, uid 10001, gid 999), the store's password: the platform reads it
    as uid 10001 and the `postgres` image as its user 999.
 6. Writes `/opt/cr/.env` with `CR_PUBLISH=<fixed IP>`,
-   `CR_SYSLOG_PUBLISH=0.0.0.0`, `CR_PUBLIC_URL`, `CR_JUMP_HOST`,
+   `CR_SYSLOG_PUBLISH=0.0.0.0`, `CR_PUBLIC_URL`,
    `CR_TRUSTED_PROXIES`, `CR_BOT_RUNS_MAX` and `CR_IMAGE_TAG` (the clone's
    commit), and fetches the GeoIP database (`bin/fetch-geoip`).
 7. Enables `cr-platform.service`, which runs `docker compose pull` and
@@ -1149,7 +1149,7 @@ uv run bin/cloud down
 `up --refresh` is the deploy of the review loop (DECISIONS 2026-12-02). On the
 standing platform VM it pulls the ref's `cr-platform` and `cr-bots` images,
 stops with nothing changed when a learner holds a range (below), moves
-`/opt/cr` to the ref's commit (as `ubuntu`), rewrites `CR_IMAGE_TAG`, `CR_PUBLIC_URL`, `CR_JUMP_HOST`,
+`/opt/cr` to the ref's commit (as `ubuntu`), rewrites `CR_IMAGE_TAG`, `CR_PUBLIC_URL`,
 `CR_TRUSTED_PROXIES` and `CR_BOT_RUNS_MAX` in `/opt/cr/.env` from the ref's
 commit and `cloud.yaml`, and `CR_TURNSTILE_SITE_KEY` and `CR_TURNSTILE_SECRET`
 in `/opt/cr/openstack.env` from `~/.cache/fsl-work/turnstile.txt` (§5.7;
