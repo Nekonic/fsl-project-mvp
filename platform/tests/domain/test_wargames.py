@@ -1,8 +1,10 @@
 import copy
+import re
+from pathlib import Path
 
 import pytest
 
-from domain.wargames import aimed_at, benign_answered, benign_names, export_errors, round_cases, tried_errors
+from domain.wargames import FORM_OBJECTIVE, aimed_at, benign_answered, benign_names, export_errors, round_cases, tried_errors
 
 PORTS = (1, 80, 443)
 GONE = object()
@@ -79,8 +81,7 @@ OF_A_BENIGN = {"choices": ("name", "title", "correlation", "request", "timeout",
     ("image", " ", [("image", "required")]),
     ("image", GONE, [("image", "required")]),
     ("app", "w1", [("app", "unknown_field", {"choices": (
-        "image", "docker", "port", "judge_files", "ids_rules", "objectives", "benign_requests", "attack_requests",
-        "missions")})]),
+        "image", "port", "judge_files", "ids_rules", "objectives", "benign_requests", "attack_requests", "missions")})]),
     *(("port", port, [("port", "invalid_choice", {"choices": PORTS})]) for port in (22, True, 80.0, "80")),
     *(("judge_files", wrong, [("judge_files", "required", FILES), ("missions[1].check", "loot_not_taken")]) for wrong in ([], "reset")),
     ("judge_files", ["reset", "reset", "check"], [("judge_files", "duplicate_key")]),
@@ -202,33 +203,22 @@ def test_a_document_gives_its_attack_and_benign_cases_and_the_attacks_aimed_at_e
     assert aimed_at(bare) == dict.fromkeys(("some", "admin", "all", "rogue"), ())
 
 
-FROM_DOCKER = {"wargame.lead": "A shop on Flask.", "document.docker": "dokuwiki/dokuwiki:stable", "document.port": GONE}
+def test_the_form_writes_the_objective_the_platform_knows_its_wargames_by():
+    form = (Path(__file__).resolve().parents[3] / "front/src/panes/staff/wargameDocument.ts").read_text()
+
+    assert re.findall(r'^export const QUICK_OBJECTIVE = "(.*)";$', form, re.M) == [FORM_OBJECTIVE]
 
 
-@pytest.mark.parametrize("docker", ["nginx", "dokuwiki/dokuwiki:stable", "ghcr.io:443/a/b@sha256:0a1b"])
-def test_a_document_that_names_a_docker_image_needs_no_openstack_image(docker):
-    given = changed({**FROM_DOCKER, "document.image": GONE, "document.docker": docker})
-
-    assert shown(export_errors(given, PORTS)) == []
-
-
-def test_a_document_that_names_a_docker_image_is_served_on_80_alone():
-    assert shown(export_errors(changed({**FROM_DOCKER, "document.port": 80}), PORTS)) == []
-    assert shown(export_errors(changed({**FROM_DOCKER, "document.port": 443}), PORTS)) == [
-        ("document.port", "invalid_choice", {"choices": (80,)})]
-
-
-@pytest.mark.parametrize("docker", [None, "", 5, "A/b", "a b", "a'b", "a;b", "a$(b)", "a\nb", "-a", "a" * 201])
-def test_a_docker_image_name_that_is_not_plain_is_refused(docker):
-    assert shown(export_errors(changed({**FROM_DOCKER, "document.docker": docker}), PORTS)) == [
-        ("document.docker", "not_a_docker_image")]
+FROM_THE_FORM = {"wargame.lead": "A shop on Flask.", "document.attack_requests": [], "document.objectives": [
+    {"key": "any-value", "name": "The shop's data", "judge": "values_any", "min_matched": 1}]}
 
 
 @pytest.mark.parametrize("path, value, code", [
     ("wargame.name", "a · b", "text_middle_dot"), ("wargame.lead", " ", "required"), ("wargame.about", GONE, "required"),
     ("wargame.lead", "L" * 61, "text_too_long"), ("wargame.about", "A" * 501, "text_too_long")])
-def test_a_docker_wargame_s_texts_are_held_to_what_a_problem_takes_and_no_other_wargame_s_are(path, value, code):
-    refused = shown(export_errors(changed({**FROM_DOCKER, path: value}), PORTS))
+def test_the_texts_of_a_wargame_the_form_made_are_held_to_what_a_problem_takes_and_no_other_wargame_s_are(path, value, code):
+    refused = shown(export_errors(changed({**FROM_THE_FORM, path: value}), PORTS))
 
     assert [found[:2] for found in refused] == [(path, code)]
-    assert shown(export_errors(changed({path: value}), PORTS)) == []
+    for other in ({}, {**FROM_THE_FORM, "document.attack_requests": [{**SQLI, "objectives": ["any-value"]}]}):
+        assert shown(export_errors(changed({**other, path: value}), PORTS)) == []

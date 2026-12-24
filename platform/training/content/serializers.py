@@ -136,7 +136,7 @@ class WargameCheck(serializers.Serializer):
 class CheckStarted(serializers.Serializer):
     wargame = serializers.CharField(source="wargame_id")
     version = serializers.IntegerField(source="checked_version")
-    allocation = serializers.IntegerField(source="pk", allow_null=True)
+    allocation = serializers.IntegerField(source="pk")
 
 
 class TryRange(serializers.Serializer):

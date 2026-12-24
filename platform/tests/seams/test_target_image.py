@@ -141,13 +141,40 @@ def test_a_slot_whose_target_cannot_boot_is_not_built_and_says_why(cloud, change
     assert cloud.stacks == []
 
 
-def test_staff_choose_among_the_images_that_can_boot_by_name(cloud):
-    cloud.images.append({"id": "img-old", "name": "a-raw", "status": "active", "min_disk": None, "size": None})
+def listed(cloud) -> list[str]:
+    return [image.name for image in cloud.ranged().images()]
+
+
+def test_staff_choose_among_the_active_images_newest_first(cloud):
+    cloud.images += [
+        {"id": "img-old", "name": "a-raw", "status": "active", "min_disk": None, "size": None, "created_at": "2026-11-01T00:00:00Z"},
+        {"id": "img-last", "name": "win-ad-dc", "status": "active", "created_at": "2026-12-24T07:05:50Z"},
+        {"id": "img-coming", "name": "shop-v3", "status": "queued", "created_at": "2026-12-24T08:00:00Z"}]
 
     found = cloud.ranged().images()
 
-    assert [image.name for image in found] == sorted(image.name for image in found)
-    assert "shop-v2" not in [image.name for image in found]
+    assert [image.name for image in found][:2] == ["win-ad-dc", "a-raw"]
+    assert not {"shop-v2", "shop-v3"} & {image.name for image in found}
     assert [image for image in found if image.name in ("a-raw", "shop-v1")] == [
         openstack.Image(id="img-old", name="a-raw", min_disk=0, size=0),
         openstack.Image(id=IMAGE_ID, name="shop-v1", min_disk=20, size=3 << 30)]
+
+
+@pytest.mark.parametrize("name", ["cr-infra-bake18", "cr-target-bake2", "waf-20261101-101500"])
+def test_a_role_s_image_now_or_earlier_is_no_target_to_choose(cloud, name):
+    cloud.images += [{"id": f"img-{one}", "name": one, "status": "active"} for one in (name, "waf-bypass-20261224-101500")]
+    build = openstack.Build(images={"waf": "waf-20261224-155839"})
+    ranged = cloud.ranged()
+    ranged.build = build
+
+    assert (name in [image.name for image in ranged.images()], "waf-bypass-20261224-101500" in [
+        image.name for image in ranged.images()]) == (False, True)
+
+
+def test_an_image_another_one_was_made_from_and_one_of_another_project_are_no_target_to_choose(cloud):
+    cloud.images += [
+        {"id": "img-base", "name": "ubuntu-22.04", "status": "active"},
+        {"id": "img-made", "name": "w9-20261224-155839", "status": "active", "base_image_ref": "img-base"},
+        {"id": "img-public", "name": "cirros-0.6.3", "status": "active", "owner": "admin"}]
+
+    assert {"ubuntu-22.04", "w9-20261224-155839", "cirros-0.6.3"} & set(listed(cloud)) == {"w9-20261224-155839"}

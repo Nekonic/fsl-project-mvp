@@ -182,7 +182,8 @@ class Cloud:
             return (200, held) if held is not None else (404, {"message": "No image found"})
         if path.startswith("/v2/images"):
             return 200, {"images": [image for image in self.images
-                                    if "status" not in query or image.get("status") == query["status"][0]]}
+                                    if ("status" not in query or image.get("status") == query["status"][0])
+                                    and ("owner" not in query or image.get("owner", query["owner"][0]) == query["owner"][0])]}
         if path.startswith("/flavors/detail"):
             return 200, {"flavors": self.flavors}
         if path.startswith("/limits"):

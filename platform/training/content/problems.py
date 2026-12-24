@@ -14,7 +14,7 @@ from django.db.models import F, ProtectedError
 from cr import errors
 from domain.problems import ROUND_FIELDS, WargameCatalog, matchups_for, seat_before_matchups_removed, validate_problem
 from domain.round_rules import WARGAME_MATCHUPS
-from domain.wargames import ids_rule_errors
+from domain.wargames import ids_rule_errors, made_by_the_form
 from sandbox.crs import before_the_crs_rules, editable, named_rule_engine, refusals, setup_without_its_version
 from training.content import bot_catalog, catalog
 from training.content import wargames as stored_wargames
@@ -236,9 +236,8 @@ def import_document(doc: Mapping, author=None) -> Problem:
 
 def first_problem(version: WargameVersion) -> None:
     found = version.wargame
-    docker = stored_wargames.docker_of(version.document)
-    if docker is None or found.first_problem_settled or docker != stored_wargames.docker_of(
-            stored_wargames.latest(found).document):
+    if found.first_problem_settled or not made_by_the_form(version.document) or (
+            version.document.get("image") != stored_wargames.latest(found).document.get("image")):
         return
     try:
         if not Problem.objects.filter(wargame=found).exists():

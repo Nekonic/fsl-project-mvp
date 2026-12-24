@@ -103,9 +103,9 @@ describe("the boxes of the wargame editor", () => {
 });
 
 describe("a stored wargame", () => {
-  it.each([["an image of the cloud", DOCUMENT, ["이름", "설명"]], ["a Docker image", { ...DOCUMENT, docker: "example/shop" }, ["이름", "Docker 이미지", "설명"]]])("made from %s shows its few fields, with 삭제 and 저장, and folds the tabs and 내보내기 away", async (_what, document, labels) => {
-    const { root } = await opened({}, { stored: { ...STORED, document } });
-    expect([...root.querySelectorAll(".editor-card > .fields > .editor-section .field-label")].map((label) => label.textContent)).toEqual(labels);
+  it("shows its few fields, with 삭제 and 저장, and folds the tabs and 내보내기 away", async () => {
+    const { root } = await opened();
+    expect([...root.querySelectorAll(".editor-card > .fields > .editor-section .field-label")].map((label) => label.textContent)).toEqual(["이름", "설명"]);
     const head = () => [...root.querySelectorAll(".editor-head button")].map((one) => one.textContent);
     expect([head(), fold(root).open, fold(root).querySelector("summary")!.textContent, fold(root).querySelectorAll(".tab").length]).toEqual([["삭제", "저장"], false, "직접 설정", 6]);
     await unfold(root);
@@ -493,6 +493,11 @@ describe("the check of a wargame", () => {
       [`${t("staff.wargame.check_group.objective_lost")}${t("staff.wargame.check_count", { passed: 1, total: 1 })}`, false, [["All accounts"]]],
     ]);
     expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it("with no attack request says beside 공격으로 목표 탈취 that it was not tried, in place of a count", async () => {
+    const { root } = await opened({}, { check: { ...CHECK, lines: [{ code: "objective_lost", subject: "all", passed: true, detail: "", note: "not_tried", params: {} }] } });
+    await waitFor(() => expect(root.querySelector(".check-group summary")?.textContent).toBe("공격으로 목표 탈취공격 요청이 없어 시도하지 않음"));
   });
 });
 

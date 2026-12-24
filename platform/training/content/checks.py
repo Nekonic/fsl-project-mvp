@@ -18,7 +18,6 @@ from cr import errors
 from domain import collect
 from domain.types import ENGINE_WAF
 from domain.wargames import benign_answered as benign_answered_by
-from sandbox import service as sandbox
 from sandbox import substrate
 from sandbox.stack_plan import JUDGED_ROLE
 from scoring import baseline as referee
@@ -45,7 +44,6 @@ LIVE_WAIT_SECONDS = 15.0
 LIVE_EVERY_SECONDS = 1.0
 COLLECT_SECONDS = 300.0
 
-SITE_BAKED = "site_baked"
 RANGE_READY = "range_ready"
 PAGES_COLLECTED = "pages_collected"
 IDS_RULES = "ids_rules"
@@ -57,17 +55,14 @@ BENIGN_ANSWERED = "benign_answered"
 ATTACK_ALERTED = "attack_alerted"
 OBJECTIVE_LOST = "objective_lost"
 CHECK_INTERRUPTED = "check_interrupted"
-MADE_BY_THE_BAKE = (RANGE_READY, JUDGE_FILE, RESET_VALUES)
-NOTE_OF_CODE = {"range_quota_full": "no_range"}
-CODES = (SITE_BAKED, RANGE_READY, IDS_RULES, TARGET_CLOCK, JUDGE_FILE, RESET_VALUES, CHECK_CLEAN, PAGES_COLLECTED,
+CODES = (RANGE_READY, IDS_RULES, TARGET_CLOCK, JUDGE_FILE, RESET_VALUES, CHECK_CLEAN, PAGES_COLLECTED,
          BENIGN_ANSWERED, ATTACK_ALERTED, OBJECTIVE_LOST, CHECK_INTERRUPTED)
 RAW = "raw"
-NOTES = ("", RAW, "bake_step", "no_range", "pages", "at_line", "seconds", "values", "lost_before", "answered", "alerted",
-         "taken", "not_taken", "not_aimed", "check_printed", "check_not_printed", "owner_mode", "ssh_exit")
+NOTES = ("", RAW, "pages", "at_line", "seconds", "values", "lost_before", "answered", "alerted", "taken", "not_taken",
+         "not_aimed", "not_tried", "check_printed", "check_not_printed", "owner_mode", "ssh_exit")
 FAILURES = (errors.DomainError, OSError, ValueError)
 
 logger = logging.getLogger(__name__)
-baking: set[int] = set()
 pause = time.sleep
 range_wait = None
 clock = time.time
@@ -116,10 +111,10 @@ def running(wargame_id: str) -> Allocation | None:
     return Allocation.objects.filter(purpose=allocations.CHECK, wargame_id=wargame_id, closed=None).first()
 
 
-def held_alone(wargame_id: str, own: int | None = None) -> None:
+def held_alone(wargame_id: str) -> None:
     if stored.stored().select_for_update().filter(pk=wargame_id).first() is None:
         raise errors.NotFound(code="not_found", path="wargame")
-    if stored.being_checked(wargame_id, own):
+    if running(wargame_id) is not None:
         raise errors.Conflict(code="check_running")
 
 
@@ -128,70 +123,13 @@ def start(wargame_id: str, user) -> Allocation:
     version = stored.latest(stored.stored_wargame(wargame_id))
     if version is None:
         raise errors.NotFound(code="not_found", path="wargame")
-    if "docker" not in version.document or version.document.get("image"):
-        return opened(version, user)
-    with transaction.atomic():
-        held_alone(wargame_id)
-        baking.add(version.pk)
-        begun(version, None)
-    background.run("cr-check", lambda: baked(version, user))
-    return Allocation(wargame_id=wargame_id, checked_version=version.number)
-
-
-def begun(version: WargameVersion, allocation: int | None, baking_shown: Mapping[str, Any] | None = None) -> None:
-    kept = baking_shown or {}
-    WargameVersion.objects.filter(pk=version.pk).update(check_result={
-        "state": RUNNING, "allocation": allocation, "started": kept.get("started") or timezone.now().isoformat(),
-        "finished": None, "lines": kept.get("lines") or []})
-
-
-def opened(version: WargameVersion, user, baking_shown: Mapping[str, Any] | None = None) -> Allocation:
-    if running(version.wargame_id) is not None:
+    if running(wargame_id) is not None:
         raise errors.Conflict(code="check_running")
-    own = version.pk if baking_shown else None
-    held = allocations.open_check(user, version.wargame_id, version.number,
-                                  lambda wargame_id: held_alone(wargame_id, own), CLOSE_GRACE)
-    begun(version, held.pk, baking_shown)
+    held = allocations.open_check(user, wargame_id, version.number, held_alone, CLOSE_GRACE)
+    WargameVersion.objects.filter(pk=version.pk).update(check_result={
+        "state": RUNNING, "allocation": held.pk, "started": timezone.now().isoformat(), "finished": None, "lines": []})
     background.run("cr-check", lambda: checked(held.pk, version.pk))
     return held
-
-
-def baked(version: WargameVersion, user) -> None:
-    lines = Lines(version.pk, None)
-    try:
-        image = sandbox.bake_site(version.wargame_id, version.number, version.document["docker"])
-        stored.filled_in(version.pk, image=image)
-        lines.add(SITE_BAKED, True)
-        version.refresh_from_db()
-        opened(version, user, result_of(version))
-    except Exception as failed:
-        logger.warning("the check of %s version %s ended before its range opened: %s", version.wargame_id, version.number,
-                       said(failed), exc_info=not isinstance(failed, errors.DomainError))
-        if lines.held:
-            lines.add(RANGE_READY, False, said(failed), note=NOTE_OF_CODE.get(getattr(failed, "code", ""), RAW))
-        elif isinstance(failed, sandbox.NotBaked):
-            lines.add(SITE_BAKED, False, failed.told, note="bake_step", params={"step": failed.step})
-        else:
-            lines.add(SITE_BAKED, False, said(failed), note=RAW)
-        lines.finish()
-        site_images_dropped(version.wargame_id)
-    finally:
-        baking.discard(version.pk)
-
-
-def site_images_dropped(wargame_id: str) -> None:
-    try:
-        if not stored.baked_or_booted(wargame_id):
-            sandbox.drop_site_images(wargame_id, stored.site_images_kept(wargame_id))
-    except Exception:
-        logger.exception("the old site images of %s were not deleted", wargame_id)
-
-
-def image_given_up(version: WargameVersion) -> None:
-    with transaction.atomic():
-        found = stored.stored().select_for_update().filter(pk=version.wargame_id).first()
-        if found is not None and not stored.baked_or_booted(found.pk):
-            stored.filled_in(version.pk, image=None)
 
 
 def result_of(version: WargameVersion) -> dict[str, Any]:
@@ -202,8 +140,7 @@ def progress(wargame_id: str) -> dict[str, Any]:
     settle()
     found = stored.stored_wargame(wargame_id)
     held = running(wargame_id)
-    version = (stored.checks_running(wargame_id).order_by("-number").first()
-               or (found.versions.filter(number=held.checked_version).first() if held else None) or stored.latest(found))
+    version = (found.versions.filter(number=held.checked_version).first() if held else None) or stored.latest(found)
     if version is None:
         raise errors.NotFound(code="not_found", path="wargame")
     result = result_of(version)
@@ -216,7 +153,7 @@ def progress(wargame_id: str) -> dict[str, Any]:
 
 
 class Lines:
-    def __init__(self, version_id: int, allocation_id: int | None, held: list[dict[str, Any]] | None = None):
+    def __init__(self, version_id: int, allocation_id: int, held: list[dict[str, Any]] | None = None):
         self.version_id, self.allocation_id = version_id, allocation_id
         self.held: list[dict[str, Any]] = list(held or ())
 
@@ -234,9 +171,6 @@ class Lines:
         self.held = [line(PAGES_COLLECTED, True, f"{pages} pages", note="pages", params={"count": pages})
                      if one["code"] == PAGES_COLLECTED else one for one in self.held]
 
-    def failed_at(self, codes: tuple[str, ...]) -> bool:
-        return any(one["code"] in codes and not one["passed"] for one in self.held)
-
     def stored(self, state: str = RUNNING) -> bool:
         with transaction.atomic():
             version = WargameVersion.objects.select_for_update().filter(pk=self.version_id).first()
@@ -250,8 +184,7 @@ class Lines:
             version.save(update_fields=["check_result", "check_state"])
             if state == PASSED:
                 problems.first_problem(version)
-        if self.allocation_id is not None:
-            allocations.changed(self.allocation_id)
+        allocations.changed(self.allocation_id)
         return True
 
     def finish(self) -> None:
@@ -267,11 +200,8 @@ class Lines:
 
 
 def deleted(wargame_id: str) -> None:
-    settle()
-    from_docker = stored.delete(wargame_id)
+    stored.delete(wargame_id)
     allocations.refill_soon()
-    if from_docker:
-        background.run("cr-check", lambda: site_images_dropped(wargame_id))
 
 
 def still_running(allocation_id: int) -> bool:
@@ -282,8 +212,6 @@ def settle(at: datetime | None = None) -> list[int]:
     now = at or timezone.now()
     ended = []
     for version in WargameVersion.objects.filter(check_result__state=RUNNING):
-        if version.pk in baking:
-            continue
         result = result_of(version)
         held = Allocation.objects.filter(pk=result.get("allocation")).first()
         if held is not None and held.closed is not None and now - held.closed < CLOSE_GRACE:
@@ -302,7 +230,7 @@ def settle(at: datetime | None = None) -> list[int]:
 def checked(allocation_id: int, version_id: int) -> None:
     held = Allocation.objects.get(pk=allocation_id)
     version = WargameVersion.objects.get(pk=version_id)
-    lines = Lines(version_id, allocation_id, result_of(version).get("lines"))
+    lines = Lines(version_id, allocation_id)
     with allocations.keeping_open(held):
         try:
             ran_through(held, version, lines)
@@ -315,10 +243,6 @@ def checked(allocation_id: int, version_id: int) -> None:
                 lines.finish()
             finally:
                 allocations.close_allocation(held)
-    if "docker" in version.document:
-        if version.check_state != PASSED and lines.failed_at(MADE_BY_THE_BAKE):
-            image_given_up(version)
-        site_images_dropped(version.wargame_id)
 
 
 def reacher(held: Allocation):
@@ -336,7 +260,7 @@ def ran_through(held: Allocation, version: WargameVersion, lines: Lines) -> None
         judge_file(name, reach, lines)
     values = reset_values(declared, reach, lines)
     clean = check_clean(declared, reach, lines)
-    if "docker" in version.document and not declared.benign_requests:
+    if not declared.benign_requests:
         version = pages_collected(held, declared, version, values, lines)
         declared = catalog.built(version.wargame_id, version.number, version.document)
         if not declared.benign_requests:
@@ -377,8 +301,6 @@ def recorded(held: Allocation, declared: catalog.Wargame, version: WargameVersio
 
 
 def pages_that_changed(version: WargameVersion, benign: list[Mapping[str, Any]], sent: Mapping[str, dict]) -> set[str]:
-    if "docker" not in version.document:
-        return set()
     entries = version.document.get("benign_requests") or []
     asked = {entry["name"] for entry in entries if collect.collected(entry)}
     changed = {case["name"] for case in benign if case["name"] in asked and not answered(case, sent[case["name"]])}
@@ -607,6 +529,11 @@ def attack_alerted(case: Mapping[str, Any], sent: Mapping[str, Any], alerts: Map
 
 def objectives_lost(declared: catalog.Wargame, reach, sent: Mapping[str, dict], values: Mapping[str, str],
                     clean: bool, lines: Lines) -> None:
+    if not declared.document.get("attack_requests"):
+        for tier in declared.objectives:
+            lines.add(OBJECTIVE_LOST, True, "taking it was not tried: the document holds no attack request", tier.key,
+                      "not_tried")
+        return
     checked_lost: list[str] | None = None
     unread = "check is none of the judge files"
     if referee.CHECK in declared.judge_files:
@@ -616,8 +543,6 @@ def objectives_lost(declared: catalog.Wargame, reach, sent: Mapping[str, dict], 
             unread = said(failed)
     for tier in declared.objectives:
         aimed = list(tier.rule.get("cases") or ())
-        if not aimed and "docker" in declared.document and not declared.document.get("attack_requests"):
-            continue
         if not aimed:
             lines.add(OBJECTIVE_LOST, False, "no attack request aims at it", tier.key, "not_aimed")
         elif tier.rule.get("judge") == referee.CHECK:

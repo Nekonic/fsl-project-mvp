@@ -36,7 +36,7 @@ def test_the_pages_a_site_links_to_become_requests_a_wargame_takes_as_they_are()
         ("page-1", {"method": "GET", "path": "/"}), ("page-3", {"method": "GET", "path": "/start?do=index&id=1"}),
         ("page-4", {"method": "GET", "path": "/wiki/new"}), ("page-5", {"method": "GET", "path": "/a.css"})]
     assert {one["expected_status"] for one in found} == {200} and all(map(collected, found))
-    assert document_errors({"docker": "a/b", "judge_files": ["reset"], "objectives": [OBJECTIVE],
+    assert document_errors({"image": "img-1", "judge_files": ["reset"], "objectives": [OBJECTIVE],
                             "benign_requests": found}, (80,)) == []
 
 

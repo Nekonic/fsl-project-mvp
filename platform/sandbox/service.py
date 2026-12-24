@@ -1,12 +1,10 @@
 from __future__ import annotations
 
 import logging
-import re
 import threading
 import time
-import uuid
 from collections import Counter
-from collections.abc import Callable, Container, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,19 +14,15 @@ from zoneinfo import ZoneInfo
 from cr import errors
 from cr.config import configured
 from sandbox import edge, pool, slot_builds, substrate
-from sandbox.runner import NotBaked
 
 SERVER_STATES = pool.SERVER_STATES
 RETRY_AFTER = 30
 NOT_FREE_RETRY_AFTER = 5
 ROOM_REREADS = 2
-BAKE_SCRIPT = "deploy/site/bake.sh"
-SITE_IMAGE = "site"
 DAY_ZONE = ZoneInfo("Asia/Seoul")
 Hold = slot_builds.SlotBuild
 Counts = Callable[[], Mapping[str, int]]
 counted: list[Counts] = [dict]
-baking = threading.Lock()
 
 logger = logging.getLogger(__name__)
 
@@ -391,17 +385,6 @@ def cloud_range():
 
 def images() -> list:
     return list(cloud_range().images())
-
-
-def bake_site(wargame: str, version: int, docker: str) -> str:
-    script = (Path(configured().range.source) / BAKE_SCRIPT).read_text(encoding="utf-8")
-    with baking:
-        return cloud_range().bake(f"{SITE_IMAGE}-{wargame}-v{version}-{uuid.uuid4().hex[:6]}",
-                                  script.replace("@site@", docker))
-
-
-def drop_site_images(wargame: str, kept: Container[str]) -> list[str]:
-    return cloud_range().drop_images(re.compile(rf"{SITE_IMAGE}-{re.escape(wargame)}-v\d+-[0-9a-f]{{6}}"), kept)
 
 
 def removed(pairs) -> list[Removed]:

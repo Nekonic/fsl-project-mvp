@@ -11,9 +11,8 @@ from domain.types import FieldError
 
 WARGAME_KEYS = ("name", "lead", "about")
 EXPORT_KEYS = ("wargame", "document")
-DOCUMENT_KEYS = ("image", "docker", "port", "judge_files", "ids_rules", "objectives", "benign_requests",
+DOCUMENT_KEYS = ("image", "port", "judge_files", "ids_rules", "objectives", "benign_requests",
                  "attack_requests", "missions")
-DOCKER_IMAGE = re.compile(r"[a-z0-9][a-zA-Z0-9._/:@-]{0,199}")
 DEFAULT_PORT = 80
 RESET, CHECK = "reset", "check"
 JUDGE_FILES = (RESET, CHECK)
@@ -34,6 +33,7 @@ ANSWERED_BELOW = 400
 BENIGN, ATTACK = "benign", "attack"
 TRIED_KINDS = (BENIGN, ATTACK)
 TRIED_NAME = "tried"
+FORM_OBJECTIVE = "any-value"
 EXPECT_MAX = 200
 TOOL_MAX = 32
 BOX_TOOLS = ("curl", "dirb", "ffuf", "gobuster", "hydra", "nikto", "nmap", "sqlmap", "whatweb")
@@ -73,7 +73,7 @@ def export_errors(given: object, ports: Sequence[int]) -> list[FieldError]:
         return [FieldError("", "not_an_object")]
     named, doc = given.get("wargame"), given.get("document")
     refused = wargame_errors(named)
-    if not refused and isinstance(doc, Mapping) and "docker" in doc:
+    if not refused and isinstance(doc, Mapping) and made_by_the_form(doc):
         refused = problem_text_errors(named)
     return refused + document_errors(doc, ports, "document.") + unknown(given, EXPORT_KEYS, "")
 
@@ -93,9 +93,8 @@ def document_errors(doc: object, ports: Sequence[int], at: str = "") -> list[Fie
     judged = judge_files_of(doc)
     judge_files_hold = not judge_file_errors(doc.get("judge_files"), at)
     errors = unknown(doc, DOCUMENT_KEYS, at)
-    errors += text_errors(doc, "image", at, required="docker" not in doc)
-    errors += docker_errors(doc, at) if "docker" in doc else []
-    errors += port_errors(doc.get("port", DEFAULT_PORT), (DEFAULT_PORT,) if "docker" in doc else ports, at)
+    errors += text_errors(doc, "image", at, required=True)
+    errors += port_errors(doc.get("port", DEFAULT_PORT), ports, at)
     errors += judge_file_errors(doc.get("judge_files"), at)
     errors += ids_rule_errors(doc.get("ids_rules", ""), f"{at}ids_rules")
     errors += objective_errors(doc.get("objectives"), judged if judge_files_hold else JUDGE_FILES, at)
@@ -105,12 +104,6 @@ def document_errors(doc: object, ports: Sequence[int], at: str = "") -> list[Fie
                              objective_keys(doc))
     errors += step_errors(doc.get("missions", []), f"{at}missions", RESET in judged)
     return errors
-
-
-def docker_errors(doc: Mapping, at: str) -> list[FieldError]:
-    given = doc["docker"]
-    return [] if isinstance(given, str) and DOCKER_IMAGE.fullmatch(given) else [
-        FieldError(f"{at}docker", "not_a_docker_image")]
 
 
 def judge_files_of(doc: Mapping) -> tuple[str, ...]:
@@ -146,6 +139,10 @@ def objective_keys(doc: Mapping) -> set[str]:
     listed = doc.get("objectives")
     return {one["key"] for one in listed if isinstance(one, Mapping) and isinstance(one.get("key"), str)} \
         if isinstance(listed, list) else set()
+
+
+def made_by_the_form(doc: Mapping) -> bool:
+    return objective_keys(doc) == {FORM_OBJECTIVE} and not doc.get("attack_requests")
 
 
 def objective_errors(given: object, judged: tuple[str, ...], at: str) -> list[FieldError]:

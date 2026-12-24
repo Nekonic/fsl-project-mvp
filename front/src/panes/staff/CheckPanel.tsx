@@ -38,7 +38,6 @@ function Finding({ line, document }: { line: CheckLine; document: WargameDocumen
   const found = checkFinding(line, document);
   return <>
     {found.text && <span>{found.text}</span>}
-    {line.note === "bake_step" && line.detail && <code class="check-raw">{line.detail}</code>}
     <Alerts alerts={found.alerts} signatures={found.signatures} />
   </>;
 }
@@ -60,7 +59,11 @@ function GroupLines({ group, lines, document }: { group: CheckGroup; lines: Chec
     <details class="check-group" open={failed > 0}>
       <summary>
         <span class="check-group-title">{tFor("staff.wargame.check_group", group)}</span>
-        <Text strong tone={failed ? "danger" : undefined}>{t("staff.wargame.check_count", { passed: lines.length - failed, total: lines.length })}</Text>
+        <Text strong tone={failed ? "danger" : undefined}>
+          {lines.every((line) => line.note === "not_tried")
+            ? t("staff.wargame.check_note.not_tried")
+            : t("staff.wargame.check_count", { passed: lines.length - failed, total: lines.length })}
+        </Text>
       </summary>
       <Table columns={columns} rows={lines} rowKey={(line, index) => `${line.code}:${line.subject}:${index}`} variant="compact" />
     </details>

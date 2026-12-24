@@ -1,11 +1,10 @@
 import { act, fireEvent, render } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
-import { BAKE_REREAD_MS } from "../../panes/staff/wargameRange";
 import { matched, usePlace } from "../../router";
 import { routes } from "../../routes";
 import { t } from "../../strings";
-import { allocationStream, FakeEventSource } from "../../testing/fakeEventSource";
-import { button, buttons, field, press, settled, type } from "../../testing/page";
+import { allocationStream, FakeEventSource, sayOn } from "../../testing/fakeEventSource";
+import { button, buttons, field, press, type } from "../../testing/page";
 import { json, refusal, serve } from "../../testing/serve";
 import { SignedIn } from "../../testing/signedIn";
 
@@ -17,15 +16,16 @@ const READ = "GET /api/staff/wargames/w3/";
 const SAVE = "PUT /api/staff/wargames/w3/";
 const CHECK = "POST /api/staff/wargames/w3/check/";
 const PROGRESS = "GET /api/staff/wargames/w3/check/";
-const DOCUMENT = { docker: "dokuwiki/dokuwiki:stable", judge_files: ["reset"], objectives: [{ key: "flag", name: "/flag.txt 파일의 플래그", judge: "values_any", min_matched: 1 }] };
-const TEXTS = { lead: "공격자가 사이트 서버의 플래그를 노립니다.", about: "사이트의 코드는 고칠 수 없습니다. 공격자가 서버의 /flag.txt 파일에 든 플래그를 노립니다. 정상 고객은 라운드 내내 사이트를 이용합니다." };
+const IMAGES = [{ id: "img-wiki", name: "wiki-20261224-101500", min_disk: 20, size: 1 }, { id: "img-shop", name: "shop-20261223-101500", min_disk: 20, size: 1 }];
+const DOCUMENT = { image: "img-wiki", judge_files: ["reset"], objectives: [{ key: "any-value", name: "사이트 서버의 데이터", judge: "values_any", min_matched: 1 }] };
+const TEXTS = { lead: "공격자가 사이트 서버의 데이터를 노립니다.", about: "사이트의 코드는 고칠 수 없습니다. 공격자가 사이트 서버의 데이터를 노립니다. 정상 고객은 라운드 내내 사이트를 이용합니다." };
 const PROBLEM = { id: 40, wargame: "w3", side: "defence", title: "Wiki", summary: "", body: "", published: true, revision: 1, updated: SAVED };
 
 type Run = { state: string; allocation: number | null; started: string; finished: string | null; lines: object[] };
 
-const bakeLine = (step: string) => ({ code: "site_baked", subject: "", passed: false, detail: "", note: "bake_step", params: { step } });
+const NO_PAGES = { code: "pages_collected", subject: "", passed: false, detail: "", note: "pages", params: { count: 0 } };
 const secondsAgo = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
-const running = (more: Partial<Run> = {}): Run => ({ state: "running", allocation: null, started: secondsAgo(83), finished: null, lines: [], ...more });
+const running = (more: Partial<Run> = {}): Run => ({ state: "running", allocation: 9, started: secondsAgo(83), finished: null, lines: [], ...more });
 const failed = (...lines: object[]): Run => ({ ...running(), state: "failed", finished: SAVED, lines });
 
 function world(given: { run?: Run | null; checkState?: string; passed?: number | null; problems?: object[]; document?: object } = {}) {
@@ -46,8 +46,9 @@ function world(given: { run?: Run | null; checkState?: string; passed?: number |
     "DELETE /api/staff/wargames/w3/": () => json(undefined, 204),
     [CHECK]: () => {
       held.run = running({ started: secondsAgo(0) });
-      return json({ wargame: "w3", version: 1, allocation: null }, 202);
+      return json({ wargame: "w3", version: 1, allocation: 9 }, 202);
     },
+    "GET /api/staff/images/": () => json(IMAGES),
     [PROGRESS]: () => json({ wargame: "w3", version: 1, check_state: held.checkState, ...(held.run ?? { state: null, allocation: null, started: null, finished: null, lines: [] }) }),
     "GET /api/staff/wargames/w3/range/": () => refusal(404, "not_found"),
     "GET /api/staff/problems/": () => json(held.problems),
@@ -81,25 +82,31 @@ function answering(): ReturnType<typeof vi.fn> {
 const at = () => location.pathname + location.search;
 const main = (root: Element) => root.querySelector(".split-main")!;
 const name = (root: Element) => field(main(root), t("staff.wargame.name"));
-const docker = (root: Element) => field(main(root), t("staff.quick.docker"));
+const image = (root: Element) => field(main(root), t("staff.wargame.image")) as unknown as HTMLSelectElement;
 const make = (root: Element) => button(main(root), t("staff.quick.make"));
 const shown = (root: Element) => [...main(root).querySelectorAll("button, a, .badge, .field-error")].map((one) => one.textContent);
 const locked = (root: Element) => [name(root).closest("fieldset")!.disabled, make(root).disabled];
-const MAKING = /^만드는 중 \d\d:\d\d$/;
+const MAKING = /^점검 중 \d\d:\d\d$/;
 
-async function filled(root: Element, image: string): Promise<void> {
-  await vi.waitFor(() => expect(docker(root).value).toBe(image));
+async function filled(root: Element, id: string): Promise<void> {
+  await vi.waitFor(() => expect(image(root).value).toBe(id));
+}
+
+async function choose(root: Element, id: string): Promise<void> {
+  await vi.waitFor(() => expect([...image(root).options].map((one) => one.value)).toContain(id));
+  fireEvent.change(image(root), { target: { value: id } });
 }
 
 describe("a new wargame", () => {
-  it("asks for a name and a Docker image and nothing else, and leads by hand to the whole editor", async () => {
+  it("asks for a name and an image, newest first, and nothing else, and leads by hand to the whole editor", async () => {
     world();
     const root = open("/staff/wargames");
     await vi.waitFor(() => expect(root.querySelector(".pick-actions .btn-primary") !== null).toBe(true));
     fireEvent.click(root.querySelector(".pick-actions .btn-primary")!);
     expect(at()).toBe(QUICK);
-    expect(main(root).textContent).toBe(["이름", "Docker 이미지", "만들기", "직접 설정"].join(""));
-    expect(main(root).querySelectorAll("input")).toHaveLength(2);
+    await vi.waitFor(() => expect(image(root).options).toHaveLength(3));
+    expect(main(root).textContent).toBe(["이름", "이미지", "없음", ...IMAGES.map((one) => one.name), "만들기", "직접 설정"].join(""));
+    expect(main(root).querySelectorAll("input, select")).toHaveLength(2);
     fireEvent.click(main(root).querySelector("a")!);
     expect(at()).toBe("/staff/wargames/new");
     await vi.waitFor(() => expect(root.querySelectorAll(".tab")).toHaveLength(6));
@@ -109,14 +116,14 @@ describe("a new wargame", () => {
     const { written } = world();
     const root = open(QUICK);
     type(name(root), " Wiki ");
-    type(docker(root), "docker pull dokuwiki/dokuwiki:stable");
+    await choose(root, "img-wiki");
     press(root, t("staff.quick.make"));
     await vi.waitFor(() => expect(at()).toBe(W3));
     expect(written()).toEqual([[CREATE, { wargame: { name: "Wiki", ...TEXTS }, document: DOCUMENT }], [CHECK]]);
-    await filled(root, "dokuwiki/dokuwiki:stable");
+    await filled(root, "img-wiki");
     expect([name(root).value, ...locked(root)]).toEqual(["Wiki", true, true]);
     expect(shown(root)).toEqual(["만들기", expect.stringMatching(MAKING), "직접 설정"]);
-    await vi.waitFor(() => expect(root.querySelector(".pick-row[aria-current] .pick-sub")?.textContent).toBe("버전 1 만드는 중"));
+    await vi.waitFor(() => expect(root.querySelector(".pick-row[aria-current] .pick-sub")?.textContent).toBe("버전 1 점검 중"));
   });
 
   it("is asked about before its typed fields are left, and 직접 설정 takes them along with no question", async () => {
@@ -124,25 +131,32 @@ describe("a new wargame", () => {
     const asked = answering();
     const root = open(QUICK);
     type(name(root), "Shop");
-    type(docker(root), "docker pull example/shop");
+    await choose(root, "img-shop");
     await vi.waitFor(() => expect(root.querySelector(".is-beside .pick-row") !== null).toBe(true));
     fireEvent.click(root.querySelector(".is-beside .pick-row")!);
     expect([at(), asked.mock.calls]).toEqual([QUICK, [[t("staff.unsaved")]]]);
     fireEvent.click(main(root).querySelector("a")!);
-    await filled(root, "example/shop");
+    await filled(root, "img-shop");
     expect([at(), name(root).value, asked.mock.calls.length]).toEqual(["/staff/wargames/new", "Shop", 1]);
     fireEvent.click(root.querySelector(".is-beside .pick-row")!);
     expect([at(), asked.mock.calls.length]).toEqual(["/staff/wargames/new", 2]);
   });
 
+  it("says what to do when the cloud holds no image to pick", async () => {
+    const { sent } = world();
+    sent.answers["GET /api/staff/images/"] = () => json([]);
+    const root = open(QUICK);
+    await vi.waitFor(() => expect(image(root).closest(".field")!.querySelector(".field-error")?.textContent).toBe("bin/bake <폴더>로 이미지를 먼저 만드세요."));
+  });
+
   it("refused by the server says so under its field, stays filled in and makes nothing", async () => {
     const { sent, written } = world();
-    sent.answers[CREATE] = () => refusal(400, "not_a_docker_image", "document.docker");
+    sent.answers[CREATE] = () => refusal(400, "required", "document.image");
     const root = open(QUICK);
-    type(docker(root), "Wiki Site");
+    type(name(root), "Wiki");
     press(root, t("staff.quick.make"));
-    await vi.waitFor(() => expect(docker(root).closest(".field")!.querySelector(".field-error")?.textContent).toBe(t("error.not_a_docker_image")));
-    expect([at(), written().length, locked(root)]).toEqual([QUICK, 1, [false, false]]);
+    await vi.waitFor(() => expect(image(root).closest(".field")!.querySelector(".field-error")?.textContent).toBe(t("error.required")));
+    expect([at(), name(root).value, written().length, locked(root)]).toEqual([QUICK, "Wiki", 1, [false, false]]);
   });
 
   it("whose check did not start stays on the form, and the next press checks the one that was made", async () => {
@@ -151,7 +165,7 @@ describe("a new wargame", () => {
     sent.answers[CHECK] = () => refusal(503, "range_unavailable");
     const root = open(QUICK);
     type(name(root), "Wiki");
-    type(docker(root), "dokuwiki/dokuwiki:stable");
+    await choose(root, "img-wiki");
     press(root, t("staff.quick.make"));
     await vi.waitFor(() => expect(shown(root)).toContain(t("error.range_unavailable")));
     expect(at()).toBe(QUICK);
@@ -163,33 +177,26 @@ describe("a new wargame", () => {
 });
 
 describe("a wargame that is being made", () => {
-  it("shows its fields and the time again after a reload, and is read every 5 s until its range has a number", async () => {
-    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
-    const { held, reads } = world({ run: running() });
+  it("shows its fields and the time again after a reload, and is read again when its range changes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { reads } = world({ run: running() });
     const root = open(W3);
-    await filled(root, "dokuwiki/dokuwiki:stable");
-    await vi.waitFor(() => expect(shown(root)).toEqual(["만들기", "만드는 중 01:23", "직접 설정"]));
+    await filled(root, "img-wiki");
+    await vi.waitFor(() => expect(shown(root)).toEqual(["만들기", "점검 중 01:23", "직접 설정"]));
     expect(locked(root)).toEqual([true, true]);
-    await settled();
-    const before = reads();
-    await act(async () => { await vi.advanceTimersByTimeAsync(BAKE_REREAD_MS); });
-    expect(reads()).toBe(before + 1);
-    held.run = { ...held.run!, allocation: 9 };
-    await act(async () => { await vi.advanceTimersByTimeAsync(BAKE_REREAD_MS); });
     await vi.waitFor(() => expect(FakeEventSource.liveAt(allocationStream(9))).toBeDefined());
-    await act(async () => { await vi.advanceTimersByTimeAsync(BAKE_REREAD_MS * 3); });
-    expect(reads()).toBe(before + 2);
-    expect(shown(root)[1]).toMatch(MAKING);
+    const before = reads();
+    act(() => sayOn(allocationStream(9), { ready: true, closed: false }));
+    await vi.waitFor(() => expect(reads()).toBeGreaterThan(before));
   });
 
   it("opens its published problem in the whole editor when it passes for the first time", async () => {
-    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     const { held } = world({ run: running() });
     const root = open(W3);
     await vi.waitFor(() => expect(shown(root)[1]).toMatch(MAKING));
-    await settled();
-    Object.assign(held, { run: { ...held.run!, state: "passed", finished: SAVED }, checkState: "passed", passed: 1, revision: 6, problems: [PROBLEM], document: { ...DOCUMENT, image: "img-1" } });
-    await act(async () => { await vi.advanceTimersByTimeAsync(BAKE_REREAD_MS); });
+    await vi.waitFor(() => expect(FakeEventSource.liveAt(allocationStream(9))).toBeDefined());
+    Object.assign(held, { run: { ...held.run!, state: "passed", finished: SAVED }, checkState: "passed", passed: 1, revision: 6, problems: [PROBLEM], document: { ...DOCUMENT, benign_requests: [] } });
+    act(() => sayOn(allocationStream(9), { ready: true, closed: false }));
     await vi.waitFor(() => expect(at()).toBe(`${W3}?tab=problems&problem=40`));
     await vi.waitFor(() => expect(field(root, t("staff.problem.title")).value).toBe("Wiki"));
     expect(root.querySelector(".tab[aria-current]")?.textContent).toBe("문제");
@@ -208,48 +215,57 @@ describe("a wargame that is being made", () => {
   });
 });
 
+describe("a stored wargame the form did not make", () => {
+  it.each([["attack requests", { ...DOCUMENT, attack_requests: [{ name: "attack-1", request: { path: "/" }, objectives: [] }] }], ["the removed docker key", { ...DOCUMENT, image: undefined, docker: "dokuwiki/dokuwiki" }]])("%s: opens in the whole editor before its first pass", async (_what, document) => {
+    world({ run: failed(NO_PAGES), checkState: "failed", document: { ...document, objectives: [{ ...DOCUMENT.objectives[0]!, key: "docker" in document ? "flag" : "any-value" }] } });
+    const root = open(W3);
+    await vi.waitFor(() => expect(name(root).value).toBe("Wiki"));
+    expect([root.querySelectorAll(".tab").length, buttons(root, t("staff.quick.make")).length]).toEqual([7, 0]);
+  });
+});
+
 describe("a wargame that could not be made", () => {
   it("says why in one line, and the next press saves only what changed, over what is stored, before it checks again", async () => {
-    const attack_requests = [{ name: "attack-1", request: { path: "/" }, objectives: [] }];
-    const { held, written } = world({ run: failed(bakeLine("pull")), checkState: "failed", document: { ...DOCUMENT, docker: "dokuwiki/dokuwikii", attack_requests } });
+    const document = { ...DOCUMENT, ids_rules: "# own" };
+    const { held, written } = world({ run: failed(NO_PAGES), checkState: "failed", document });
     const root = open(W3);
-    await filled(root, "dokuwiki/dokuwikii");
-    expect(shown(root)).toEqual(["만들기", "직접 설정", "삭제", t("staff.quick.failed.pull")]);
+    await filled(root, "img-wiki");
+    expect(shown(root)).toEqual(["만들기", "직접 설정", "삭제", t("staff.quick.failed.pages_collected")]);
     held.revision = 7;
-    type(docker(root), "https://hub.docker.com/r/dokuwiki/dokuwiki/tags");
+    await choose(root, "img-shop");
     press(root, t("staff.quick.make"));
     await vi.waitFor(() => expect(shown(root)).toEqual(["만들기", expect.stringMatching(MAKING), "직접 설정"]));
-    expect(written()).toEqual([[SAVE, { wargame: { name: "Wiki", ...TEXTS }, document: { ...DOCUMENT, docker: "dokuwiki/dokuwiki", attack_requests }, base_revision: 7 }], [CHECK]]);
+    expect(written()).toEqual([[SAVE, { wargame: { name: "Wiki", ...TEXTS }, document: { ...document, image: "img-shop" }, base_revision: 7 }], [CHECK]]);
     expect(at()).toBe(W3);
   });
 
   it("and has not changed is only checked again", async () => {
-    const { written } = world({ run: failed({ ...bakeLine(""), code: "range_ready", note: "no_range", params: {} }), checkState: "failed" });
+    const { written } = world({ run: failed({ ...NO_PAGES, code: "check_interrupted", note: "", params: {} }), checkState: "failed" });
     const root = open(W3);
-    await vi.waitFor(() => expect(shown(root)).toContain(t("staff.quick.failed.no_range")));
+    await vi.waitFor(() => expect(shown(root)).toContain(t("staff.quick.failed.check_interrupted")));
     press(root, t("staff.quick.make"));
     await vi.waitFor(() => expect(shown(root)[1]).toMatch(MAKING));
     expect(written()).toEqual([[CHECK]]);
   });
 
   it("is asked about before a changed field is left, and 직접 설정 opens the tabs with what was typed", async () => {
-    const { written } = world({ run: failed(bakeLine("pull")), checkState: "failed" });
+    const { written } = world({ run: failed(NO_PAGES), checkState: "failed" });
     const asked = answering();
     const root = open(W3);
-    await filled(root, DOCUMENT.docker);
-    type(docker(root), "example/shop");
+    await filled(root, DOCUMENT.image);
+    await choose(root, "img-shop");
     fireEvent.click(root.querySelector(".pick-actions .btn-primary")!);
     expect([at(), asked.mock.calls]).toEqual([W3, [[t("staff.unsaved")]]]);
     press(main(root), t("staff.quick.by_hand"));
     await vi.waitFor(() => expect(root.querySelectorAll(".tab")).toHaveLength(7));
-    expect([docker(root).value, root.querySelector<HTMLDetailsElement>(".editor-fold")!.open, buttons(root, t("staff.export")).length]).toEqual(["example/shop", true, 1]);
+    expect([image(root).value, root.querySelector<HTMLDetailsElement>(".editor-fold")!.open, buttons(root, t("staff.export")).length]).toEqual(["img-shop", true, 1]);
     press(main(root), t("staff.save"));
-    await vi.waitFor(() => expect(written()).toEqual([[SAVE, { wargame: { name: "Wiki", ...TEXTS }, document: { ...DOCUMENT, docker: "example/shop" }, base_revision: 4 }]]));
+    await vi.waitFor(() => expect(written()).toEqual([[SAVE, { wargame: { name: "Wiki", ...TEXTS }, document: { ...DOCUMENT, image: "img-shop" }, base_revision: 4 }]]));
     expect(root.querySelectorAll(".tab")).toHaveLength(7);
   });
 
-  it("names the line of the check that failed after the site was made, which leads to the 점검 tab", async () => {
-    const passed = { ...bakeLine(""), passed: true, note: "", params: {} };
+  it("names the line of the check that failed, which leads to the 점검 tab", async () => {
+    const passed = { ...NO_PAGES, passed: true, params: { count: 2 } };
     const slow = { ...passed, code: "target_clock", passed: false, note: "seconds", params: { seconds: "+3.1" } };
     world({ run: failed(passed, slow), checkState: "failed" });
     const root = open(W3);
@@ -262,9 +278,9 @@ describe("a wargame that could not be made", () => {
   });
 
   it("can be deleted there", async () => {
-    const { written } = world({ run: failed(bakeLine("answer")), checkState: "failed" });
+    const { written } = world({ run: failed(NO_PAGES), checkState: "failed" });
     const root = open(W3);
-    await vi.waitFor(() => expect(shown(root)).toContain(t("staff.quick.failed.answer")));
+    await vi.waitFor(() => expect(shown(root)).toContain(t("staff.quick.failed.pages_collected")));
     press(main(root), t("staff.delete"));
     press(main(root), t("staff.delete_confirm"));
     await vi.waitFor(() => expect(at()).toBe("/staff/wargames"));
@@ -272,7 +288,7 @@ describe("a wargame that could not be made", () => {
   });
 
   it("but had passed before, so that it has a problem, keeps the whole editor", async () => {
-    world({ run: failed(bakeLine("room")), checkState: "failed", problems: [PROBLEM] });
+    world({ run: failed(NO_PAGES), checkState: "failed", problems: [PROBLEM] });
     const root = open(`${W3}?tab=problems&problem=40`);
     await vi.waitFor(() => expect(field(root, t("staff.problem.title")).value).toBe("Wiki"));
     expect([root.querySelectorAll(".tab").length, buttons(root, t("staff.quick.make")).length]).toEqual([7, 0]);

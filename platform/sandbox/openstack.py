@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import base64
 import hashlib
 import ipaddress
 import json
@@ -11,7 +10,7 @@ import subprocess
 import tempfile
 import threading
 import time
-from collections.abc import Container, Sequence
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -24,7 +23,7 @@ from sandbox import fabric
 from sandbox import edge, pool, stack_plan, suricata, wiring
 from sandbox.cloud_config import ROLES, TARGET_ROLE
 from sandbox.declaration import Declaration, Host
-from sandbox.runner import Drifted, Node, NotBaked, Ran, RangeUnavailable, Segment, Sensor, Shape, execute, reported, reporting
+from sandbox.runner import Drifted, Node, Ran, RangeUnavailable, Segment, Sensor, Shape, execute, reported, reporting
 
 NETWORKS = "GET {neutron}/v2.0/networks?project_id={project}&tags-any={tags}"
 SLOT_NETWORKS = "GET {neutron}/v2.0/networks?project_id={project}&tags={tags}"
@@ -34,7 +33,6 @@ SERVERS = "GET {nova}/servers/detail?project_id={project}"
 PROJECT_NETWORKS = "GET {neutron}/v2.0/networks?project_id={project}"
 PROJECT_SUBNETS = "GET {neutron}/v2.0/subnets?project_id={project}"
 PORTS = "GET {neutron}/v2.0/ports?network_id={network}"
-PROJECT_PORTS = "GET {neutron}/v2.0/ports?project_id={project}"
 CREATE_NETWORK = "POST {neutron}/v2.0/networks"
 TAG_NETWORK = "PUT {neutron}/v2.0/networks/{network}/tags"
 CREATE_SUBNETS = "POST {neutron}/v2.0/subnets"
@@ -44,16 +42,12 @@ DELETE_NETWORK = "DELETE {neutron}/v2.0/networks/{network}"
 KEYPAIRS = "GET {nova}/os-keypairs"
 IMPORT_KEYPAIR = "POST {nova}/os-keypairs"
 DELETE_KEYPAIR = "DELETE {nova}/os-keypairs/{keypair}"
-OWN_IMAGES = "GET {glance}/v2/images?owner={project}&visibility=private&limit=100"
 IMAGES = "GET {glance}/v2/images?limit=100"
-ACTIVE_IMAGES = "GET {glance}/v2/images?status=active&limit=100"
+PROJECT_IMAGES = "GET {glance}/v2/images?owner={project}&status=active&limit=100"
 IMAGE_OF = "GET {glance}/v2/images/{image}"
 FLAVORS = "GET {nova}/flavors/detail"
 LIMITS = "GET {nova}/limits"
-DELETE_IMAGE = "DELETE {glance}/v2/images/{image}"
 DELETE_SERVER = "DELETE {nova}/servers/{server}"
-CREATE_SERVER = "POST {nova}/servers"
-SERVER_ACTION = "POST {nova}/servers/{server}/action"
 SECURITY_GROUPS = "GET {neutron}/v2.0/security-groups?project_id={project}"
 CREATE_GROUP = "POST {neutron}/v2.0/security-groups"
 CREATE_RULE = "POST {neutron}/v2.0/security-group-rules"
@@ -97,17 +91,6 @@ SENSOR_ROLES = ("sensor",)
 EDGE_ROLE = "edge"
 GONE_WAIT = 300
 GONE_POLL = 3
-BUILDER = "cr-build-"
-BUILDER_ROLE = "infra"
-BAKE_TRIES = 3
-BAKE_AGAIN = 30.0
-BAKE_WAIT = 1800.0
-BAKE_POLL = 5.0
-CONSOLE_LINES, TOLD_LINES, TOLD_CHARACTERS = 60, 6, 400
-BAKE_FAILED, BAKE_DONE = re.compile(r"cr-bake-failed (\w+)"), "cr-bake-done"
-BAKE_ROOM, BAKE_STOPPED, BAKE_TIME, BAKE_IMAGE = "room", "stopped", "time", "image"
-UNREAD = "UNREAD"
-LOST_IMAGE = ("killed", "deleted", "pending_delete")
 ELEVATED = ("sudo",)
 TELL_FAILED = f"echo failed; head -c 20000 {stack_plan.FAILED}"
 SET_UP = ["sh", "-c", f"if [ -f {stack_plan.READY} ]; then echo ready; elif [ -f {stack_plan.FAILED} ]; then {TELL_FAILED}; "
@@ -337,9 +320,8 @@ def _deleting(status: str) -> bool:
     return pool.stack_state(status) == pool.DELETING
 
 
-def told(printed: str) -> str:
-    lines = [line.strip() for line in printed.splitlines() if line.strip()]
-    return "\n".join(lines[-TOLD_LINES:])[-TOLD_CHARACTERS:]
+def numberless(name: str) -> str:
+    return re.sub(r"\d+", "", name)
 
 
 def room_for_one(limits: dict, flavors: list[dict]) -> bool:
@@ -1178,10 +1160,13 @@ class OpenStack:
         return []
 
     def images(self) -> list[Image]:
-        return sorted((Image(id=str(image["id"]), name=str(image.get("name") or ""),
-                             min_disk=int(image.get("min_disk") or 0), size=int(image.get("size") or 0))
-                       for image in self._glance(ACTIVE_IMAGES) if image.get("status") == "active"),
-                      key=lambda image: (image.name, image.id))
+        held = self._glance(PROJECT_IMAGES)
+        roles = {numberless(name) for role in ROLES for name in (self.build.image(role), IMAGE.format(role=role))}
+        bases = {image.get("base_image_ref") for image in held}
+        return [Image(id=str(image["id"]), name=str(image.get("name") or ""), min_disk=int(image.get("min_disk") or 0),
+                      size=int(image.get("size") or 0))
+                for image in sorted(held, key=lambda image: str(image.get("created_at") or ""), reverse=True)
+                if image["id"] not in bases and numberless(str(image.get("name") or "")) not in roles]
 
     def _plan(self, stack: dict | None, servers: list[dict], collector: str) -> pool.Plan:
         name = stack_name(self.slot)
@@ -1256,122 +1241,9 @@ class OpenStack:
             return list(planning.map(lambda number: self.in_slot(number)._plan(stacks.get(number), servers, collector),
                                      wanted))
 
-    def bake(self, name: str, user_data: str) -> str:
-        self._builders_gone({server["id"] for server in self._all(SERVERS, "servers")
-                             if str(server.get("name") or "").startswith(f"{BUILDER}{name.split('-', 1)[0]}-")})
-        asked = self._builder(name, user_data)
-        for left in reversed(range(BAKE_TRIES)):
-            try:
-                return self._baked(asked, name)
-            except NotBaked as failed:
-                if failed.step != BAKE_ROOM or not left:
-                    raise
-            time.sleep(BAKE_AGAIN)
-        raise NotBaked(BAKE_ROOM)
-
-    def _builder(self, name: str, user_data: str) -> dict:
-        held = {port["network_id"] for port in self._all(PROJECT_PORTS, "ports")
-                if self.build.platform and port.get("device_id") == self.build.platform}
-        network = next((one["id"] for one in self._all(PROJECT_NETWORKS, "networks")
-                        if one["id"] in held and fabric.segment_of(one) is None), None)
-        image = next((one["id"] for one in self._own_images() if one.get("name") == self.build.image(BUILDER_ROLE)), None)
-        flavor = self._target_flavor()
-        missing = [what for what, found in (
-            (f"network of the platform VM {self.build.platform or 'with no id'} outside the range", network),
-            (f"image {self.build.image(BUILDER_ROLE)}", image),
-            (f"flavor {self.build.flavor_of(TARGET_ROLE)}", flavor)) if not found]
-        if missing:
-            raise RangeUnavailable(f"a site image cannot be built: no {', no '.join(missing)}")
-        return {"name": f"{BUILDER}{name}", "metadata": {BUILDS: name}, "config_drive": True, "imageRef": image,
-                "flavorRef": flavor["id"], "networks": [{"uuid": network}],
-                "security_groups": [{"name": fabric.EGRESS_GROUP}],
-                "user_data": base64.b64encode(user_data.encode()).decode()}
-
     def _target_flavor(self) -> dict | None:
         wanted = self.build.flavor_of(TARGET_ROLE)
         return next((one for one in self._all(FLAVORS, "flavors") if wanted in (one.get("name"), one.get("id"))), None)
-
-    def _baked(self, asked: dict, name: str) -> str:
-        limits = (self.get(self._call(LIMITS)).get("limits") or {}).get("absolute") or {}
-        if not room_for_one(limits, [self._target_flavor() or {}]):
-            raise NotBaked(BAKE_ROOM)
-        server = self.get(self._call(CREATE_SERVER), {"server": asked})["server"]["id"]
-        try:
-            until = time.monotonic() + BAKE_WAIT
-            self._built(server, until)
-            self.get(self._call(SERVER_ACTION, server=server), {"createImage": {"name": name}})
-            return self._saved(name, until)
-        finally:
-            self._builders_gone({server})
-
-    def _built(self, server: str, until: float) -> None:
-        printed, done = "", False
-        while (standing := self._standing(server)).get("status") != "SHUTOFF":
-            status = standing.get("status") or ""
-            if status == "ERROR":
-                raise NotBaked(BAKE_ROOM, str((standing.get("fault") or {}).get("message") or ""))
-            if not status:
-                break
-            printed = (self._console(server) if status == "ACTIVE" else "") or printed
-            done = done or BAKE_DONE in printed
-            failed = BAKE_FAILED.search(printed)
-            if failed:
-                raise NotBaked(failed[1], told(printed[:failed.start()]))
-            if time.monotonic() > until:
-                raise NotBaked(BAKE_TIME, told(printed))
-            time.sleep(BAKE_POLL)
-        if not done:
-            raise NotBaked(BAKE_STOPPED, told(printed))
-
-    def _saved(self, name: str, until: float) -> str:
-        listed = False
-        while time.monotonic() < until:
-            time.sleep(BAKE_POLL)
-            try:
-                image = next((one for one in self._own_images() if one.get("name") == name), None)
-            except RangeUnavailable as unread:
-                logger.info("Glance was not read while %s is saved: %s", name, unread)
-                continue
-            if image is not None and image.get("status") == "active":
-                return str(image["id"])
-            if (image is None and listed) or (image is not None and image.get("status") in LOST_IMAGE):
-                raise NotBaked(BAKE_IMAGE)
-            listed = listed or image is not None
-        raise NotBaked(BAKE_TIME)
-
-    def _standing(self, server: str) -> dict:
-        try:
-            return next((one for one in self._all(SERVERS, "servers") if one["id"] == server), {})
-        except RangeUnavailable as unread:
-            logger.info("Nova was not read while the builder %s runs: %s", server, unread)
-            return {"status": UNREAD}
-
-    def _console(self, server: str) -> str:
-        try:
-            return str(self.get(self._call(SERVER_ACTION, server=server),
-                                {"os-getConsoleOutput": {"length": CONSOLE_LINES}}).get("output") or "")
-        except RangeUnavailable:
-            return ""
-
-    def _builders_gone(self, servers: set[str]) -> None:
-        try:
-            for server in sorted(servers):
-                self.get(self._call(DELETE_SERVER, server=server))
-            self._until_gone(servers)
-        except (RangeUnavailable, Drifted) as failed:
-            logger.warning("the builders %s were not deleted: %s", ", ".join(sorted(servers)), failed)
-
-    def drop_images(self, named: re.Pattern, kept: Container[str]) -> list[str]:
-        dropped = []
-        for image in self._own_images():
-            if not named.fullmatch(str(image.get("name") or "")) or image["id"] in kept:
-                continue
-            try:
-                self.get(self._call(DELETE_IMAGE, image=image["id"]))
-                dropped.append(str(image["id"]))
-            except RangeUnavailable as failed:
-                logger.warning("the site image %s was not deleted: %s", image.get("name"), failed)
-        return dropped
 
     def ensure_slot(self, renew: bool = True, wargame: str = "") -> pool.Plan:
         self.chosen = wargame or self.chosen
@@ -1489,9 +1361,6 @@ class OpenStack:
             if time.monotonic() > deadline:
                 raise Drifted(f"Nova did not delete {', '.join(sorted(servers))} within {GONE_WAIT}s")
             time.sleep(GONE_POLL)
-
-    def _own_images(self) -> list[dict]:
-        return self._glance(OWN_IMAGES)
 
     def _glance(self, call: str) -> list[dict]:
         found, marker = [], ""

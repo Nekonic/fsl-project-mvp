@@ -8,7 +8,6 @@ import type { CheckLine, RequestEntry, TriedKind, TryAnswer, TryRange } from "./
 import { triedEntry } from "./wargameDocument";
 
 export const TRY_TIMEOUT_MS = 20 * 60_000;
-export const BAKE_REREAD_MS = 5_000;
 
 export type WargameCheck = {
   version: number;
@@ -236,13 +235,6 @@ export function useWargameCheck(wargameId: string | null, onFinished: (state: st
     setCheck(null);
     reread().catch(() => undefined);
   }, [reread]);
-
-  const baking = check?.state === "running" && (check.allocation ?? null) === null;
-  useEffect(() => {
-    if (!baking) return undefined;
-    const timer = setInterval(() => void reread(), BAKE_REREAD_MS);
-    return () => clearInterval(timer);
-  }, [baking, reread]);
 
   const checking = check?.state === "running" ? check.allocation ?? null : null;
   useEffect(() => (checking ? watchAllocation(checking, () => void reread()) : undefined), [checking, reread]);

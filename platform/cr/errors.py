@@ -49,7 +49,7 @@ class Invalid(DomainError):
         "turnstile_failed", "turnstile_required",
         "password_too_common", "password_entirely_numeric", "password_too_similar",
         "not_an_object", "ids_rule_form", "not_a_choice", "not_a_text", "not_a_boolean", "not_a_text_list", "not_a_positive_integer",
-        "not_a_share", "not_a_path", "not_a_docker_image", "not_a_pattern", "unknown_field", "unknown_wargame", "wargame_not_checked",
+        "not_a_share", "not_a_path", "not_a_pattern", "unknown_field", "unknown_wargame", "wargame_not_checked",
         "matchup_not_allowed", "missions_need_attack_seat",
         "unknown_step", "step_not_allowed",
         "problem_not_allowed", "text_heading", "text_bare_geot", "text_hadoe", "text_middle_dot", "text_number_word", "text_screen_word", "text_too_long", "not_a_check", "not_a_key", "duplicate_key", "loot_format", "loot_not_accounts", "same_account", "creator_unseated", "wrong_password",

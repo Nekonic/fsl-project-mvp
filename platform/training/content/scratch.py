@@ -49,13 +49,8 @@ def open_allocations(found: Wargame) -> list[str]:
             for held in Allocation.objects.filter(wargame=found, closed=None).order_by("pk")]
 
 
-def running_checks(found: Wargame) -> list[str]:
-    return [f"the check of version {version.number} is running"
-            for version in wargames.bakes_running(found.pk).order_by("number")]
-
-
 def refusal(found: Wargame) -> errors.Conflict | None:
-    held = open_allocations(found) or running_checks(found)
+    held = open_allocations(found)
     if held:
         return errors.Conflict(code="in_use", path="allocations", params={"allocations": held})
     seats = learner_seats(found)

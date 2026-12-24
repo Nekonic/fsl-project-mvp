@@ -19,12 +19,6 @@ class Drifted(Unavailable):
     code = "range_drifted"
 
 
-class NotBaked(RangeUnavailable):
-    def __init__(self, step: str, told: str = ""):
-        super().__init__(told or step)
-        self.step, self.told = step, told
-
-
 @dataclass(frozen=True)
 class Ran:
     exit_code: int

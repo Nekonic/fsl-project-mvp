@@ -1,11 +1,13 @@
 import type { ComponentChildren } from "preact";
 import { useRef, useState } from "preact/hooks";
 import { api, type ApiError } from "../../api/client";
+import { useResource } from "../../api/hooks";
 import { errorText, fieldErrors, formErrors, t } from "../../strings";
 import { Badge, Button, Card, ErrorList, Field, FieldNote, Fields, Form, Input, Row } from "../../ui";
 import type { Checking } from "./CheckPanel";
+import { ImageField } from "./ImageField";
 import {
-  checkFinding, checkLineName, dockerImageOf, quickFailure, quickFieldsOf, quickWargame, sameQuickFields, wargameDraftOf, type QuickFields, type StoredWargame,
+  checkFinding, checkLineName, quickFailure, quickFieldsOf, quickWargame, sameQuickFields, wargameDraftOf, type QuickFields, type StoredWargame,
 } from "./wargameDocument";
 import { failedAs, useCheckElapsed, type CheckRun } from "./wargameRange";
 
@@ -21,10 +23,10 @@ export interface QuickWargameProps {
   children?: ComponentChildren;
 }
 
-const FIELDS = ["wargame.name", "document.docker"];
-const EXAMPLE_IMAGE = "dokuwiki/dokuwiki:stable";
+const FIELDS = ["wargame.name", "document.image"];
 
 export function QuickWargame({ fields, onFields, stored, checkHref, checking, refusal, onWritten, byHand, children }: QuickWargameProps) {
+  const images = useResource("/api/staff/images/", {});
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<ApiError | undefined>(undefined);
   const made = useRef(stored?.id);
@@ -43,7 +45,7 @@ export function QuickWargame({ fields, onFields, stored, checkHref, checking, re
   };
 
   const make = async () => {
-    const given = { name: fields.name.trim(), docker: dockerImageOf(fields.docker) };
+    const given = { ...fields, name: fields.name.trim() };
     let now: StoredWargame | undefined;
     let started = false;
     onFields(given);
@@ -74,14 +76,11 @@ export function QuickWargame({ fields, onFields, stored, checkHref, checking, re
           <Field label={t("staff.wargame.name")} error={under["wargame.name"]}>
             <Input value={fields.name} bad={Boolean(under["wargame.name"])} onValue={(name) => onFields({ ...fields, name })} />
           </Field>
-          <Field label={t("staff.quick.docker")} error={under["document.docker"]}>
-            <Input mono value={fields.docker} bad={Boolean(under["document.docker"])} placeholder={EXAMPLE_IMAGE} autoCapitalize="off" spellcheck={false}
-              onValue={(docker) => onFields({ ...fields, docker })} />
-          </Field>
+          <ImageField images={images} value={fields.image} error={under["document.image"]} onValue={(image) => onFields({ ...fields, image })} />
         </Fields>
         <Row>
           <Button type="submit" tone="primary" busy={busy} disabled={locked}>{t("staff.quick.make")}</Button>
-          {running && <Badge tone="warn">{t("staff.quick.making", { elapsed })}</Badge>}
+          {running && <Badge tone="warn">{t("staff.wargame.check_running", { elapsed })}</Badge>}
           {byHand}
           {!underWay && children}
         </Row>

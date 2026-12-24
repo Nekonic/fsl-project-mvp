@@ -214,13 +214,13 @@ def test_a_criterion_that_is_not_met_fails_its_line_and_keeps_the_draft_from_lea
     assert (progress["state"], progress["check_state"], stored.read("w1").version) == ("failed", "failed", 1)
 
 
-def test_a_wargame_with_an_image_of_its_own_and_no_attack_request_fails_at_every_objective(as_staff, checking):
+def test_a_wargame_with_no_attack_request_passes_and_every_objective_says_it_was_not_tried(as_staff, checking):
     drafted(attack_requests=[])
 
     progress = checked(as_staff)
 
-    assert progress["state"] == "failed" and shown(progress, "objective_lost") == [
-        (key, False, "not_aimed", {}) for key in ("board-auth-user-partial", "board-auth-user-admin", "board-auth-user-full")]
+    assert progress["state"] == "passed" and shown(progress, "objective_lost") == [
+        (key, True, "not_tried", {}) for key in ("board-auth-user-partial", "board-auth-user-admin", "board-auth-user-full")]
 
 
 def test_a_wargame_that_never_passed_its_check_publishes_no_problem(as_staff, checking):
