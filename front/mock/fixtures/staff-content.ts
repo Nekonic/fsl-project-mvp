@@ -1,5 +1,6 @@
 import type { components } from "../../src/api/schema";
 import { refuse, reply } from "../fixture";
+import server from "../../../strings/server.json";
 import strings from "../../../strings/console.json";
 
 type Stored = components["schemas"]["StoredDocument"];
@@ -36,7 +37,7 @@ function listed(held: Stored[] = [...documents.values()]) {
 
 const QUICK_PROBLEM: Stored = {
   problem: {
-    id: 9, wargame: "w3", side: "defence", title: "우리 반 위키", summary: strings["staff.quick.lead"], body: strings["staff.quick.about"],
+    id: 9, wargame: "w3", side: "defence", title: "우리 반 위키", summary: server["problem.first_summary"], body: strings["staff.quick.about"],
     published: true, revision: 1, author: "staff-one", updated: UPDATED,
   },
   round: { time_limit_s: 1800, bot_steps: ["1", "2", "3"] },

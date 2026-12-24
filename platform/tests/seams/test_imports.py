@@ -12,7 +12,7 @@ REPO = PLATFORM.parent
 SKIPPED = ("tests", ".venv", "node_modules")
 HTTP_LAYER = 10
 HTTP = ("*/views*.py", "*/serializers.py", "*/urls.py", "cr/urls.py", "cr/handler.py", "cr/schema.py", "cr/settings.py",
-        "cr/strings.py", "cr/wsgi.py", "cr/slow_requests.py", "cr/secure_cookies.py", "cr/passwords.py",
+        "cr/wsgi.py", "cr/slow_requests.py", "cr/secure_cookies.py", "cr/passwords.py",
         "*/management/commands/*.py", "*/management/*.py", "manage.py", "terminal_shell.py", "*/apps.py",
         "*/migrations/*.py")
 COORDINATORS = ("training/round/lifecycle.py", "training/round/allocation.py",
@@ -25,8 +25,8 @@ LAYERS = (
     (HTTP_LAYER, HTTP),
     (0, ("domain/*",)),
     (1, ("cr/__init__.py", "cr/changes.py", "cr/clock.py", "cr/config.py", "cr/errors.py", "cr/logtime.py",
-         "*/__init__.py", "sandbox/*", "telemetry/elastic.py", "training/attack/cases.py", "training/attack/tools.py",
-         "scoring/loot.py", "scoring/effect.py", "testing/*")),
+         "cr/strings.py", "*/__init__.py", "sandbox/*", "telemetry/elastic.py", "training/attack/cases.py",
+         "training/attack/tools.py", "scoring/loot.py", "scoring/effect.py", "testing/*")),
     (2, ("users/*",)),
     (3, ("training/background.py", "training/models.py", "training/round/player_tokens.py")),
     (4, ("telemetry/*",)),
@@ -58,7 +58,8 @@ SURFACES = {
 SHARED_TO_VIEWS = {"cr/errors.py", "training/round/auth.py", "training/round/views_base.py", "users/permissions.py"}
 VIEWS_ALONE = {"training/defence/views_kibana.py": {"cr/strings.py"},
                "training/round/views.py": {"sandbox/service.py"}}
-CONTENT_REACHES = {"cr/config.py", "cr/errors.py", "sandbox/crs.py", "training/attack/cases.py", "training/models.py"}
+CONTENT_REACHES = {"cr/config.py", "cr/errors.py", "cr/strings.py", "sandbox/crs.py", "training/attack/cases.py",
+                   "training/models.py"}
 ATTACK_REACHES = {"cr/config.py", "cr/errors.py", "sandbox/edge.py", "sandbox/jump.py", "sandbox/substrate.py",
                   "sandbox/runner.py", "sandbox/attacker.py", "sandbox/customers.py", "sandbox/crs.py",
                   "telemetry/edge_log.py", "telemetry/command_log.py", "telemetry/events.py", "telemetry/models.py",

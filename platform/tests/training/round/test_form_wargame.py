@@ -1,7 +1,10 @@
 import json
+from datetime import datetime
 
 import pytest
+from django.utils import timezone
 
+from cr import strings
 from domain import collect
 from scoring.loot import RESET
 from testing.fakerange import OK_PAGE
@@ -9,13 +12,14 @@ from tests.shape import refused
 from tests.training.round.conftest import keep_ready
 from tests.training.round.test_wargame_checks import CHECK, checked, checking, codes, drafted, shown
 from training import background
+from training.content import checks
 from training.content import wargames as stored
 from training.models import Problem
 
 WARGAMES = "/api/staff/wargames/"
 FLAG = "FLAG{0123456789abcdef0123456789abcdef}"
 WIKI, SHOP = "img-wiki", "img-shop"
-TEXTS = {"name": "Club wiki", "lead": "Someone is after the flag.", "about": "The wiki the club writes its notes in."}
+TEXTS = {"name": "Club wiki", "lead": "", "about": "The wiki the club writes its notes in."}
 OBJECTIVES = [{"key": "any-value", "name": "The wiki's data", "judge": "values_any", "min_matched": 1}]
 
 
@@ -77,8 +81,26 @@ def test_a_name_and_an_image_become_a_checked_wargame_with_a_published_problem(a
     assert paths(wargame) == ["/", "/start?do=index"]
     [problem] = Problem.objects.filter(wargame=wargame)
     assert (problem.title, problem.summary, problem.body, problem.side, problem.published, problem.author.username) == (
-        TEXTS["name"], TEXTS["lead"], TEXTS["about"], "defence", True, "operator")
+        TEXTS["name"], strings.line("problem.first_summary"), TEXTS["about"], "defence", True, "operator")
     assert problem.setup.time_limit_s == 1800 and problem.setup.bot_steps
+
+
+def test_a_check_counts_from_the_press_and_not_from_when_the_cloud_took_the_range(as_staff, site, monkeypatch):
+    asked, opening = [], checks.allocations.open_check
+    monkeypatch.setattr(checks.allocations, "open_check", lambda *args: (asked.append(timezone.now()), opening(*args))[1])
+    wargame = made(as_staff)["id"]
+
+    started = checked(as_staff, wargame)["started"]
+
+    assert datetime.fromisoformat(started) <= asked[0]
+
+
+def test_the_technology_line_staff_wrote_is_not_the_first_problem_s_summary(as_staff, site):
+    wargame = made(as_staff, small(lead="Django, MySQL"))["id"]
+
+    assert checked(as_staff, wargame)["state"] == "passed"
+
+    assert Problem.objects.get(wargame=wargame).summary == strings.line("problem.first_summary")
 
 
 def test_a_check_after_the_first_pass_publishes_no_second_problem_and_a_wargame_with_one_keeps_it(as_staff, site):
@@ -236,6 +258,6 @@ def test_a_page_curl_did_not_read_to_its_end_is_skipped_and_only_the_collector_l
 @pytest.mark.parametrize("given, path, code", [
     (small(""), "document.image", "required"),
     (small(name="wiki · notes"), "wargame.name", "text_middle_dot"),
-    (small(lead=""), "wargame.lead", "required")])
+    (small(about=""), "wargame.about", "required")])
 def test_a_text_the_first_problem_could_not_hold_is_refused_at_the_press(as_staff, given, path, code):
     refused(as_staff.post(WARGAMES, given, format="json"), 400, code, path=path)

@@ -214,11 +214,16 @@ FROM_THE_FORM = {"wargame.lead": "A shop on Flask.", "document.attack_requests":
 
 
 @pytest.mark.parametrize("path, value, code", [
-    ("wargame.name", "a · b", "text_middle_dot"), ("wargame.lead", " ", "required"), ("wargame.about", GONE, "required"),
-    ("wargame.lead", "L" * 61, "text_too_long"), ("wargame.about", "A" * 501, "text_too_long")])
+    ("wargame.name", "a · b", "text_middle_dot"), ("wargame.about", GONE, "required"),
+    ("wargame.about", "A" * 501, "text_too_long")])
 def test_the_texts_of_a_wargame_the_form_made_are_held_to_what_a_problem_takes_and_no_other_wargame_s_are(path, value, code):
     refused = shown(export_errors(changed({**FROM_THE_FORM, path: value}), PORTS))
 
     assert [found[:2] for found in refused] == [(path, code)]
     for other in ({}, {**FROM_THE_FORM, "document.attack_requests": [{**SQLI, "objectives": ["any-value"]}]}):
         assert shown(export_errors(changed({**other, path: value}), PORTS)) == []
+
+
+@pytest.mark.parametrize("lead", ["", GONE, "L" * 61])
+def test_the_technology_line_of_a_wargame_the_form_made_is_held_to_no_problem_s_rule(lead):
+    assert shown(export_errors(changed({**FROM_THE_FORM, "wargame.lead": lead}), PORTS)) == []

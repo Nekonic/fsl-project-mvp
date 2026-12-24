@@ -225,7 +225,7 @@ range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`,
 | 계층 | 모듈 |
 |---|---|
 | L0 순수 | `domain/**` |
-| L1 경계와 라이브러리 | `cr/changes.py`, `cr/clock.py`, `cr/config.py`, `cr/errors.py`, `cr/logtime.py`, `sandbox/*`, `telemetry/elastic.py`, `training/attack/cases.py`, `training/attack/tools.py`, `scoring/loot.py`, `scoring/effect.py`, `testing/*`, 모든 `__init__.py` |
+| L1 경계와 라이브러리 | `cr/changes.py`, `cr/clock.py`, `cr/config.py`, `cr/errors.py`, `cr/logtime.py`, `cr/strings.py`, `sandbox/*`, `telemetry/elastic.py`, `training/attack/cases.py`, `training/attack/tools.py`, `scoring/loot.py`, `scoring/effect.py`, `testing/*`, 모든 `__init__.py` |
 | L2 | `users/*` |
 | L3 훈련 기록 | `training/background.py`, `training/models.py`, `training/round/player_tokens.py` |
 | L4 | `telemetry/*` |
@@ -233,7 +233,7 @@ range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`,
 | L6 | `training/round/auth.py`, `training/content/catalog.py`, `training/content/problems.py`, `training/content/bot_catalog.py`, `training/content/wargames.py` |
 | L7 양쪽 | `training/attack/actions.py`, `training/attack/origins.py`, `training/attack/missions.py`, `training/defence/*` |
 | L8 조정 | `training/round/lifecycle.py`, `training/round/allocation.py`, `training/round/site.py`, `training/round/retention.py`, `training/traffic/customers.py`, `training/content/checks.py`, `training/content/trials.py`, `training/content/scratch.py`, `training/round/bot_runs.py`, `training/round/records.py`, `training/round/debrief.py`, `training/round/deadlines.py`, `training/round/due.py`, `training/round/notices.py`, `training/round/reloads.py`, `training/round/watch.py` |
-| HTTP | `views*.py`, `serializers.py`, `urls.py`, `cr/urls.py`, `cr/handler.py`, `cr/schema.py`, `cr/settings.py`, `cr/strings.py`, `cr/wsgi.py`, `cr/slow_requests.py`, `cr/secure_cookies.py`, `cr/passwords.py`, `terminal_shell.py`, `manage.py`, `management/commands/*`, `apps.py`, 마이그레이션 |
+| HTTP | `views*.py`, `serializers.py`, `urls.py`, `cr/urls.py`, `cr/handler.py`, `cr/schema.py`, `cr/settings.py`, `cr/wsgi.py`, `cr/slow_requests.py`, `cr/secure_cookies.py`, `cr/passwords.py`, `terminal_shell.py`, `manage.py`, `management/commands/*`, `apps.py`, 마이그레이션 |
 
 주요 규칙(번호는 `docs/specs/2026-11-19-side-split-design.md` §2의 번호):
 
@@ -268,7 +268,7 @@ range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`,
 ```
 openapi/schema.yaml           커밋하는 API 계약(유일하게 커밋하는 생성물)
 strings/console.json          콘솔이 보여 주는 한국어(front/에 묶임)
-strings/server.json           서버가 직접 그리는 한국어(Kibana 게이트 페이지). 번들에 넣지 않음
+strings/server.json           서버가 쓰는 한국어(Kibana 게이트 페이지, 점검이 공개하는 첫 문제의 요약). 번들에 넣지 않음
 bin/
   verify                      schema.yaml 내보내기 → 단위 테스트(프로세스 4개, tests/durations.json의 파일별 시간으로 나눔) → front 타입 검사, 빌드, vitest. 문서만 바뀌었으면 문서를 읽는 테스트만
   acceptance                  test/ 실행. --only로 모듈을 고름

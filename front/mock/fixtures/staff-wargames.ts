@@ -109,7 +109,7 @@ const BENIGN_ANSWER: TryAnswer = {
 type CheckLine = Check["lines"][number];
 
 const QUICK = "w3";
-const QUICK_WARGAME = { name: "우리 반 위키", lead: strings["staff.quick.lead"], about: strings["staff.quick.about"] };
+const QUICK_WARGAME = { name: "우리 반 위키", lead: "", about: strings["staff.quick.about"] };
 const QUICK_DOCUMENT = {
   image: images[0]!.id, judge_files: ["reset"],
   objectives: [{ key: "any-value", name: strings["staff.quick.objective"], judge: "values_any", min_matched: 1 }],

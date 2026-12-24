@@ -5,7 +5,7 @@ from collections.abc import Mapping, Sequence
 
 from domain.ids_rules import malformed_at
 from domain.missions import KEY, step_errors
-from domain.problems import BODY_MAX, SUMMARY_MAX
+from domain.problems import BODY_MAX
 from domain.problems import text_errors as wording_errors
 from domain.types import FieldError
 
@@ -80,7 +80,7 @@ def export_errors(given: object, ports: Sequence[int]) -> list[FieldError]:
 
 def problem_text_errors(named: Mapping) -> list[FieldError]:
     errors = []
-    for name, most in (("name", None), ("lead", SUMMARY_MAX), ("about", BODY_MAX)):
+    for name, most in (("name", None), ("about", BODY_MAX)):
         text = str(named.get(name) or "")
         errors += wording_errors(f"wargame.{name}", text, most) if text.strip() else [
             FieldError(f"wargame.{name}", "required")]

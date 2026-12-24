@@ -18,7 +18,7 @@ const CHECK = "POST /api/staff/wargames/w3/check/";
 const PROGRESS = "GET /api/staff/wargames/w3/check/";
 const IMAGES = [{ id: "img-wiki", name: "wiki-20261224-101500", min_disk: 20, size: 1 }, { id: "img-shop", name: "shop-20261223-101500", min_disk: 20, size: 1 }];
 const DOCUMENT = { image: "img-wiki", judge_files: ["reset"], objectives: [{ key: "any-value", name: "사이트 서버의 데이터", judge: "values_any", min_matched: 1 }] };
-const TEXTS = { lead: "공격자가 사이트 서버의 데이터를 노립니다.", about: "사이트의 코드는 고칠 수 없습니다. 공격자가 사이트 서버의 데이터를 노립니다. 정상 고객은 라운드 내내 사이트를 이용합니다." };
+const TEXTS = { lead: "", about: "사이트의 코드는 고칠 수 없습니다. 정상 고객은 라운드 내내 사이트를 이용합니다." };
 const PROBLEM = { id: 40, wargame: "w3", side: "defence", title: "Wiki", summary: "", body: "", published: true, revision: 1, updated: SAVED };
 
 type Run = { state: string; allocation: number | null; started: string; finished: string | null; lines: object[] };
