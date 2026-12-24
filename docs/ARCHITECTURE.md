@@ -193,7 +193,7 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 | `GET\|POST /api/staff/wargames/`, `GET\|PUT\|DELETE /api/staff/wargames/<id>/` | 워게임 목록(`include_deleted=true`면 지운 것도, `deleted`에 지운 시각, 사이트 주소 `site`, 라운드가 시작할 때의 IDS 룰 `ids_rules`, 방어자가 고치는 WAF 파일 `waf_files`), 만들기, 읽기, 고치기, 지우기. 만들거나 문서를 바꾸면 버전이 하나 늘고 그 버전은 `unchecked`. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`. `image`를 바꾸면, 정상 요청이 모두 점검이 모은 페이지일 때 그 요청을 문서에서 빼서 다음 점검이 다시 모음. 열린 할당이 있거나 그 문제의 라운드가 끝나지 않은 워게임은 `409 in_use`로 지우지 않음. 지우면 그 워게임의 문제도 함께 지움. 라운드 기록도 라운드용 할당도 없던 워게임은 버전, 닫힌 점검 할당, `/data/probes/<id>/`와 함께 행을 지워 번호를 돌려주고, 쓰인 적 있는 워게임은 `deleted`에 시각만 찍음 |
 | `GET /api/staff/wargames/<id>/export/`, `POST /api/staff/wargames/import/` | 워게임 내보내기와 가져오기. 가져온 문서는 다음 번호를 받고 `unchecked` 버전으로 저장됨. `?into=<id>`는 버전이 없는 워게임에 첫 버전을 넣음 |
 | `GET /api/staff/images/` | target으로 고를 Glance 이미지, 새로 만든 순서. 프로젝트의 `active` 이미지에서 다른 이미지를 만들 때 쓴 이미지(`base_image_ref`가 가리키는 이미지)와, 숫자를 뺀 이름이 역할 이미지(`compute.images`의 이름과 `cr-<역할>-bake1`)와 같은 이미지를 뺌 |
-| `POST\|GET /api/staff/wargames/<id>/check/` | 마지막 버전의 점검 시작(`202`, 이미 돌고 있으면 `409 check_running`, range를 더 띄울 수 없으면 `503 range_quota_full`)과 진행 읽기(`state`, 줄 목록). 줄마다 `note`와 `params`가 찾은 것을 값으로 담고 화면이 한국어로 씀. `detail`은 `bin/cloud`가 찍는 영어 한 줄이고 화면은 `note`가 `raw`인 줄(오류, 판정 파일 `stat`, `note` 이전에 저장된 줄)에서만 그대로 보여 줌 |
+| `POST\|GET /api/staff/wargames/<id>/check/` | 마지막 버전의 점검 시작(`202`, 이미 돌고 있으면 `409 check_running`, range를 더 띄울 수 없으면 `503 range_quota_full`, 비어 있는 range를 만들거나 지우는 중이면 `503 range_not_free_yet`)과 진행 읽기(`state`, 줄 목록). 줄마다 `note`와 `params`가 찾은 것을 값으로 담고 화면이 한국어로 씀. `detail`은 `bin/cloud`가 찍는 영어 한 줄이고 화면은 `note`가 `raw`인 줄(오류, 판정 파일 `stat`, `note` 이전에 저장된 줄)에서만 그대로 보여 줌 |
 
 ### 사람과 Agent가 쓰는 API
 
@@ -1044,7 +1044,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   읽기와 플랫폼이 뜰 때 읽기는 `lifecycle.terminal_reloads`) `lifecycle.spent_by_versions`가 터미널 버전마다
   `attack.spend_by_deny` → `origins.spent_by_deny`를 불러, 아직 소진되지 않은 출발지 가운데 그 버전의 nginx `deny`가
   덮는 것(`crs.nginx_denied`, location 안의 `deny all`은 빼고)을 그 버전의 `took_effect`로 `spent_by: deny` 소진함.
-  `deny`가 고객 주소를 덮어 실수로 센 버전(`defence.customers_counted_denied`)은 되돌리므로 건너뜀. 실수를 세지 않는
+  `deny`가 고객 주소를 덮어 실수로 센 버전(`defence.deny_put_back`)은 되돌리므로 건너뜀. 실수를 세지 않는
   라운드(AI 방어자, 정상 요청이 없는 워게임)에서는 되돌리지 않으므로 그런 `deny`도 소진함.
   라운드 시작과 끝 사이의 버전만 셈. 한 번 소진된 출발지는 처음 소진 시각을 지킴. nginx 오류 로그는 Kibana에만 감.
 - ModSecurity-nginx는 phase:1 룰을 rewrite 단계에서, phase:2 룰을 preaccess 단계에서 `limit_req`보다 먼저 실행함. nginx

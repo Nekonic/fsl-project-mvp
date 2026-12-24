@@ -90,8 +90,12 @@ export function readAhead<P extends PathsWith<"get">>(path: P, init: CallInit<P,
   const held = readsAhead.get(key);
   if (held && performance.now() - held.at < READ_AHEAD_KEPT_MS) return;
   const said = call("get", path, init);
-  said.catch(() => undefined);
-  readsAhead.set(key, { said, at: performance.now() });
+  const made = { said, at: performance.now() };
+  readsAhead.set(key, made);
+  said.catch((failed) => {
+    const answered = failed instanceof ApiError && refusesTheViewer(failed);
+    if (!answered && readsAhead.get(key) === made) readsAhead.delete(key);
+  });
 }
 
 function takenAhead(key: string): Promise<unknown> | undefined {

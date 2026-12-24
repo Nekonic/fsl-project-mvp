@@ -397,12 +397,13 @@ def customers_denied(found: Round, version: RuleSet) -> list[str]:
     return crs.denied_addresses(version.files, customer_addresses(found), configured().waf)
 
 
-def customers_counted_denied(found: Round, version: RuleSet) -> list[str]:
-    return customers_denied(found, version) if mistakes.counts(found, version, defence_player(found)) else []
+def deny_put_back(found: Round, version: RuleSet) -> bool:
+    return mistakes.counts(found, version, defence_player(found)) and bool(
+        crs.nginx_denied(version.files, customer_addresses(found), configured().waf))
 
 
 def deny_checked(found: Round, version: RuleSet) -> Mistake | None:
-    denied = customers_counted_denied(found, version)
+    denied = customers_denied(found, version) if mistakes.counts(found, version, defence_player(found)) else []
     return failed_by(found, version, addresses=denied) if denied else None
 
 

@@ -268,6 +268,18 @@ def test_a_deny_put_back_for_a_customer_it_covers_spends_no_origin_and_one_of_th
     assert spent() == [("br", None, ""), ("ru", service.versions(started, "waf")[-1].took_effect, "deny")]
 
 
+def test_a_deny_of_the_attacker_spends_it_when_another_rule_refuses_a_customer(started, cyber_range):
+    Origin.objects.create(round=started, origin_id="ru", ip=ATTACKER, label="ru")
+    cyber_range.gateway.edited(SERVER, "modsecurity_rules 'SecRuleEngine On';\n"
+                               f"modsecurity_rules 'SecRule REMOTE_ADDR \"@ipMatch {CUSTOMER}\" \"id:1001,phase:1,deny\"';\n"
+                               f"deny {ATTACKER};\n", reloaded=True)
+
+    reloads.waf_reloaded(current(started))
+
+    assert mistaken(started) == [2]
+    assert started.origins.get().spent_by == "deny"
+
+
 def test_a_deny_nobody_puts_back_spends_every_origin_it_covers(started, cyber_range):
     Origin.objects.create(round=started, origin_id="ru", ip=ATTACKER, label="ru")
     played_by_a_bot(started, cyber_range)

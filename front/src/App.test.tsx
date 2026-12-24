@@ -82,6 +82,23 @@ describe("a page opened while the platform is away", () => {
     expect(location.pathname).toBe("/records");
     expect(document.querySelector(".topnav-links")).toBeTruthy();
   });
+
+  it("asks again for what it read ahead while the platform was away", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const passes = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    const down = () => new Response("<h1>502 Bad Gateway</h1>", { status: 502 });
+    const { answers, called } = served({ "GET /api/me/": down, "GET /api/rounds/95/": down, "GET /api/rounds/95/score/": down });
+    localStorage.setItem(SIGNED_IN_KEY, "1");
+    history.replaceState(null, "", "/rounds/95/result");
+    render(<App />);
+    await passes(100);
+    const asked = () => called.filter((one) => one === "GET /api/rounds/95/").length;
+    const before = asked();
+    answers["GET /api/me/"] = () => json(LEARNER);
+    await passes(ME_AGAIN_AFTER_MS);
+    expect(before).toBeGreaterThan(0);
+    expect(asked()).toBeGreaterThan(before);
+  });
 });
 
 describe("a session", () => {
