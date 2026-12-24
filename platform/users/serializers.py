@@ -80,32 +80,3 @@ class Block(serializers.Serializer):
     created = serializers.DateTimeField()
     until = serializers.DateTimeField()
 
-
-class VpnTarget(serializers.Serializer):
-    wargame = serializers.CharField()
-    url = serializers.CharField()
-
-
-class VpnProfile(serializers.Serializer):
-    public_key = serializers.CharField()
-    server_public_key = serializers.CharField()
-    address = serializers.IPAddressField(protocol="IPv4")
-    port = serializers.IntegerField()
-    endpoint = serializers.SerializerMethodField()
-    targets = serializers.SerializerMethodField()
-    created = serializers.DateTimeField()
-    attached_round = serializers.IntegerField(allow_null=True)
-
-    def get_endpoint(self, held) -> str:
-        return self.context["endpoint"](held)
-
-    @extend_schema_field(VpnTarget(many=True))
-    def get_targets(self, held) -> list[dict]:
-        return [{"wargame": wargame, "url": url} for wargame, url in self.context["targets"](held)]
-
-
-class VpnIssued(VpnProfile):
-    profile = serializers.SerializerMethodField()
-
-    def get_profile(self, _held) -> str:
-        return self.context["text"]

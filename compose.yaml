@@ -136,7 +136,6 @@ services:
     ports:
       - "${CR_PUBLISH:-127.0.0.1}:8000:8000"
       - "${CR_PUBLISH:-127.0.0.1}:2222:2222"
-      - "${CR_PUBLISH:-127.0.0.1}:51820-51919:51820-51919/udp"
       - "${CR_SYSLOG_PUBLISH:-127.0.0.1}:5141:5141/tcp"
     environment:
       ELASTIC_URL: "http://elasticsearch:9200"
@@ -145,12 +144,10 @@ services:
       CR_SLOT_BUILD_DIR: "/data/refill"
       CR_PROBES: "/data/probes"
       CR_JUMP_DIR: "/data/jump"
-      CR_VPN_DIR: "/data/vpn"
       CR_SOURCE: "/src"
       CR_RETAIN_CLOSED_MINUTES: "${CR_RETAIN_CLOSED_MINUTES:-60}"
       CR_ALLOCATION_IDLE_MINUTES: "${CR_ALLOCATION_IDLE_MINUTES:-30}"
       CR_PUBLIC_URL: "${CR_PUBLIC_URL:-}"
-      CR_JUMP_HOST: "${CR_JUMP_HOST:-}"
       CR_TRUSTED_PROXIES: "${CR_TRUSTED_PROXIES:-}"
       CR_BOT_RUNS_MAX: "${CR_BOT_RUNS_MAX:-2}"
     env_file:

@@ -17,5 +17,4 @@ urlpatterns = [
     path("staff/users/<str:username>/password/", views.PasswordReset.as_view()),
     path("staff/blocks/", views.Blocks.as_view()),
     path("staff/blocks/<int:block_id>/", views.Unblock.as_view()),
-    path("vpn/profile/", views.VpnProfile.as_view()),
 ]

@@ -8,7 +8,6 @@ from rest_framework.test import APIClient
 from tests import rounds
 from tests.conftest import CALLER, PASSWORD
 from tests.shape import refused
-from users.models import VpnProfile
 
 SCHEMA = Path(__file__).resolve().parents[3] / "openapi" / "schema.yaml"
 
@@ -60,19 +59,16 @@ def test_a_disabled_account_loses_its_session_at_once_until_staff_approve_it_aga
 
 
 @pytest.mark.parametrize("username", ["waiting", "learner", "disabled"])
-def test_a_deleted_account_is_gone_with_its_sessions_and_its_tunnel(as_staff, learner, make_user, username):
+def test_a_deleted_account_is_gone_with_its_sessions(as_staff, learner, make_user, username):
     make_user("waiting", active=False)
     make_user("disabled")
     as_staff.post("/api/staff/users/disabled/disable/")
     browser = signed_in("learner")
-    for number, name in enumerate(("waiting", "learner", "disabled")):
-        VpnProfile.objects.create(user=get_user_model().objects.get(username=name), address=f"10.200.0.{number}", port=51900 + number)
 
     assert as_staff.delete(f"/api/staff/users/{username}/").status_code == 204
 
     left = {"waiting", "learner", "disabled"} - {username}
     assert {name for name, *_ in listed(as_staff)} == {"operator", *left}
-    assert set(VpnProfile.objects.values_list("user__username", flat=True)) == left
     assert (browser.get("/api/me/").status_code == 200) is (username != "learner")
 
 

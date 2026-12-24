@@ -201,7 +201,7 @@ suite on 2026-12-22, so many of those names are gone.
 | New target secret each round | Each round starts by running the wargame's own `reset` file as root on the target; w1's sets new passwords for every account but the customers' and prints every account's hash, and that output is the snapshot the loot is compared with. The platform sets no password itself. | `scoring/test_judge_files.py`, `scoring/test_example_judges.py`, `test_w1_db_ephemeral.py`, `test/test_objectives.py` |
 | No per-case score | The per-case TP, FP, FN, TN score is gone (2026-11-29). | `scoring/test_score.py`, which compares the whole score |
 | Bots | Bots use the same shell and the same REST API as a human, called by `operationId` through `bots/rest.py`. | `test_bots.py`, `test_bot_relay.py`, `contract/test_schema_complete.py`; the acceptance suite |
-| Player vs AI rounds | Three difficulty steps (`training/content/steps.yaml`), one WireGuard profile per account. | `training/round/test_bot_runs.py`, `training/content/test_staff_problems.py`, `users/test_vpn.py`, `test_vpn_profile.py`, `front/src/pages/lobby.test.tsx` |
+| Player vs AI rounds | Three difficulty steps (`training/content/steps.yaml`). | `training/round/test_bot_runs.py`, `training/content/test_staff_problems.py`, `front/src/pages/lobby.test.tsx` |
 
 ## Spec §17 risks, measured on 2026-12-01
 

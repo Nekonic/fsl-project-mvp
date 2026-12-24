@@ -11,7 +11,7 @@ network:
   dns: [8.8.8.8, 8.8.4.4]
   platform: 10.20.0.0/24                # the platform VM's network
   mgmt: 10.31.0.0/24                    # cr-mgmt: every slot VM's control port; ssh from the platform, syslog and NTP to it
-  allowed: [0.0.0.0/0]                  # source networks the platform VM takes ssh (22), 80, 443, 2222 (the Kali jump), 8000 and the WireGuard relay (UDP 51820-51919) from; keep the one bin/cloud runs in
+  allowed: [0.0.0.0/0]                  # source networks the platform VM takes ssh (22), 80, 443, 2222 (the Kali jump) and 8000 from; keep the one bin/cloud runs in
 
 compute:
   base_image: ubuntu-24.04              # the stock noble-server-cloudimg-amd64.img, uploaded as is
@@ -42,7 +42,6 @@ platform:
   repository: https://github.com/Nekonic/fsl-project-mvp.git
   ref: dev                              # a branch, a tag or a full 40-digit commit; only pushed commits are cloned
   public_url: ""                        # the address learners open, such as https://<domain>; empty: plain http on 8000 only (docs/OPENSTACK.md 5.7)
-  jump_host: ""                         # with public_url behind a proxy that forwards web ports alone (Cloudflare): the DNS-only name or address of the router that forwards 51820-51919/udp; the WireGuard profile names it to learners who came by public_url (docs/OPENSTACK.md 5.7)
   trusted_proxies: []                   # the web servers in front that forward learners to 8000, such as [192.0.2.10]; the platform takes the learner's address from their X-Forwarded-For and the scheme from their X-Forwarded-Proto, and from no one else
   bot_runs: 5                           # bot runs the launcher plays at once (CR_BOT_RUNS_MAX), 1 to 8; a bot round takes one
 

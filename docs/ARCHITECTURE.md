@@ -202,7 +202,7 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 
 | 단위 | Django 앱 | 맡는 일 | 모델 |
 |---|---|---|---|
-| `users/` | `users` | 계정, 로그인, 가입, 승인, 비밀번호 변경, 차단, VPN 프로필, 플레이어 토큰 | `SignInBlock`, `SignInCount`, `VpnProfile`, `DisabledAccount`, `PasswordChangeRequired` |
+| `users/` | `users` | 계정, 로그인, 가입, 승인, 비밀번호 변경, 차단, 플레이어 토큰 | `SignInBlock`, `SignInCount`, `DisabledAccount`, `PasswordChangeRequired` |
 | `sandbox/` | `sandbox`(모델 없음) | range: pool, Heat stack, edge, 점프 접속, 바깥 장치를 아는 파일 전부 | 없음 |
 | `telemetry/` | `telemetry` | Elasticsearch, 이벤트, 알림, edge 요청 기록 | `Event`, `Detection`, `AlertCursor`, `AccessCursor`, `KeptRequests` |
 | `training/` | `training` | 워게임, 문제, 할당, 라운드, 고객 트래픽, 공격 API, 방어 API | `Wargame`, `WargameVersion`, `Problem`, `RoundSetup`, `Allocation`, `Round`, `Player`, `BotRun`, `BotNote`, `RoundRecord`, `CustomerRequest`, `Action`, `ToolRun`, `Origin`, `RuleTest`, `RuleSet`, `Mistake` |
@@ -301,8 +301,6 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                          fall.py(loot로 잃은 목표의 시각: 값이 담긴 응답, 고른 행동, 제출 순)
   users/       accounts.py(로그인, 가입, 승인, 삭제. 가입은 이메일 필수이고 `CR_SIGNUP_FROM`에 적은 대역에서 온 요청만, 사용 중지는 DisabledAccount로 승인 대기와 구분)  turnstile.py(Cloudflare Turnstile siteverify 호출 하나, 키가 없으면 꺼짐)  permissions.py(SessionAuthentication, CsrfChecked, IsStaff)
                blocks.py(로그인 차단, SignInBlock. 실패와 가입 횟수는 한 시간짜리 SignInCount 행이고, 셀 때마다 지난 행을 지움)
-               vpn.py(계정마다 VPN 프로필 하나, VpnProfile: 발급, 조회, 폐기, 라운드 kali에 붙이고 떼기, 포트 맵 쓰기. 진행 중인 라운드에서 공격하는 계정이 처음 발급하면 `lifecycle.attach_issued_tunnel`이 바로 붙임)
-               management/commands/  vpn_relay(포트 맵을 DB에서 다시 쓰고 UDP 중계 시작. 붙이고 뗄 때 맵을 쓴 뒤 제어 소켓에 데이터그램 하나를 보내 다시 읽게 함)
                관리자 계정 API, 초기 계정 admin(마이그레이션 0002)
   sandbox/     range. 바깥 장치를 아는 파일이 모두 여기 있음
                openstack.py 경계: Keystone/Heat/Neutron REST, 실제 배선 읽기, 재생성 때 기본 룰 적재,
@@ -317,8 +315,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                kibana.py    경계: Kibana API, space, 거부 규칙, 초기 설정, 로그 인덱스 패턴
                edge.py      경계: infra nftables pool, spent 집합, conntrack 정리, 사이트 인증서 건네기
                jump.py      경계: 플랫폼 sshd 점프 권한(플레이어와 박스 쌍마다 하나), 키 생성과 보관(같은 박스 주소면 같은 키), 박스 계정의 authorized_keys
-               attacker.py  경계: 공격 박스(출발지, set-origin, set-peer, 명령 기록, 도구 이미지, 실행 중지)
-               vpn.py       경계: WireGuard(키 쌍, 프로필 텍스트, 계정별 UDP 포트 맵, 플랫폼 컨테이너의 UDP 중계)
+               attacker.py  경계: 공격 박스(출발지, set-origin, 명령 기록, 도구 이미지, 실행 중지)
                customers.py 경계: infra VM의 고객 프로그램(cr-customers.service)과 고객 주소
                terminals.py 웹 터미널의 tmux 서버(`-L <쪽>-<라운드>`, vm-terminal.sh가 띄움)를 라운드가 끝날 때 닫음
                notices.py   경계: 박스 알림 줄(`cr_notice`). 줄 읽기, 박스가 돌릴 logger 명령, 5141/tcp 리스너
@@ -433,7 +430,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                        document.ts(문제와 posture 문서의 타입, 빈 라운드 설정, 분과 초, 학습자 역할에 맞춘 Agent 난이도 이름)
   src/pages/   얇은 배치: 어떤 패널을 어디에 둘지. Login  Signup  Home  RoundLobby(range 화면: 문제 설명, 목표, Agent 난이도나 1:1의 역할, 라운드 표)  RoundByHand(관리자만 보는 직접 설정: 대전 방식, 문제, 플레이어, 외부 Agent)
                RoundAttack(sandbox 라운드면 두 경로 모두 SandboxConsole)  RoundDefence  Result
-               Records(내 기록 목록과 기록 한 건)  Access(VPN 프로필, 워게임별 공격 대상 주소, kali SSH 명령)
+               Records(내 기록 목록과 기록 한 건)
                Password(비밀번호 바꾸기. 바꿔야 하는 계정은 바꾸기 전까지 대부분의 API가 `password_change_required`로 거부됨)
                staff/(Wargames  Users  Range)
                roundText.ts(라운드 이름, 끝난 이유 문구)  rangeAsk.ts(range 페이지에서 고른 문제와 대전 방식을 기억)
@@ -502,7 +499,6 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
 | infra 라우터의 nftables 집합과 사이트 인증서(`edge-certificate`, `/etc/nginx/edge-tls`) | `sandbox/edge.py` | `deploy/roles/infra/edge.nft`가 `pool`, `spent` 집합을 선언 |
 | 플랫폼 점프 호스트와 박스 계정 키 | `sandbox/jump.py` | `platform/entrypoint.sh`가 점프 호스트의 `authorized_keys`를 만듦 |
 | 공격 박스 | `sandbox/attacker.py` | 없음 |
-| WireGuard(키, 프로필, 중계) | `sandbox/vpn.py` | 없음. kali 쪽 `deploy/roles/kali/set-peer`는 `sandbox/attacker.py`만 부름 |
 | 고객 박스(infra VM의 `cr-customers` 유닛, 계정, 기록) | `sandbox/customers.py` | 없음 |
 | 박스 알림 줄(`cr_notice`, 줄 모양과 받는 포트) | `sandbox/notices.py` | 없음. 보내는 쪽 `deploy/roles/`의 래퍼와 rsyslog 설정은 검사 범위 밖 |
 | 대상의 정답 데이터 | `scoring/loot.py`(판정 파일 `/opt/range/reset`), `scoring/effect.py`(판정 파일 `/opt/range/check`). 두 판정 파일은 target VM에서 돌림 | 없음 |
@@ -582,7 +578,7 @@ sequenceDiagram
 - 운영자 종료, 기권, 할당 만료로 끝나는 라운드와 플랫폼이 끝낸 라운드(제한 시간, 방어 실패, 목표 모두 잃음, origin 소진)는
   `lifecycle.close_round`가 공격자를 끊은(edge의
   origin 비움, 도구 실행 중지) 바로 뒤 `ended`로 바꿈. 종료 시각은 이 시각이고, 이때부터 점수에 들어갈 수 있는
-  것은 없음. 터미널 회수와 VPN 분리, 정상 트래픽 중지, 마지막 읽기(`lifecycle.end_reads`, 정상 트래픽을 새로
+  것은 없음. 터미널 회수, 정상 트래픽 중지, 마지막 읽기(`lifecycle.end_reads`, 정상 트래픽을 새로
   보내지 않음, 방어 실패면 그 뒤 남은 목표의 penalty 기록)는 `ending_since`가 남아 있는 동안 밀린 작업으로 남음. 기권과
   플랫폼이 끝낸 라운드는 끝낸 스레드가, 운영자 종료는 그 요청 뒤 별도 스레드가, 할당 만료는 닫는 쪽이 바로 이어서 처리함. 마지막 읽기는 origin 소진과
   터미널 reload 기록을 `ended` 뒤에도 진행 중처럼 셈(`Round.counts_play`). 판정은 이 밀린 작업이 끝날 때까지 기다림.
@@ -631,9 +627,8 @@ sequenceDiagram
   버전 저장이 깨움(`deadlines.slot_changed`, `deadlines.allocation_changed`, `cr/changes.py`). range 화면은 range를 만드는
   동안과 반납 응답이 늦었을 때만, 관리자 range 화면은 열려 있는 동안, 워게임 편집기는 작성용 range가 열려 있거나
   점검이 도는 동안 스트림을 열고, `state`가 올 때마다 자기 자원을 REST로 다시 읽음. 할당이 닫히고 그 점검도 끝나면
-  `settled`를 보내고 끊음. 메인 화면과 접속 설정은 열려 있는 동안 계정의 라운드 스트림(`/api/rounds/stream/`)을 열고,
-  `state`가 올 때마다 라운드 목록을 다시 읽음. 접속 설정은 VPN 프로필도 함께 다시 읽음. 플랫폼은 kali에 터널을 붙인 뒤에
-  시작을 알리고 터널을 떼기 전에 끝을 알리므로, 접속 설정은 목록에서 끝난 라운드의 번호와 사이트 주소를 VPN 카드에서 뺌.
+  `settled`를 보내고 끊음. 메인 화면은 열려 있는 동안 계정의 라운드 스트림(`/api/rounds/stream/`)을 열고,
+  `state`가 올 때마다 라운드 목록을 다시 읽음.
   라운드를 만들고, 참여하고, 시작하고, 끝내고, 지우는 코드가 그 라운드에 앉은 계정과 range를 연 계정을 깨우고, 빈 자리가 있거나 방금 찼으면 모두를 깨움(`lifecycle.followers_of`,
   `deadlines.rounds_changed`). 열린 스트림은 읽는 쪽이 끊었는지만 1초마다 봄(`stream.LOOK_SECONDS`). waitress가 요청에
   넣어 둔 `waitress.client_disconnected`를 부르고 DB는 읽지 않음. 라운드가 끝나면 플랫폼이 터미널 권한을 거둔 뒤 그
@@ -674,7 +669,6 @@ sequenceDiagram
 |---|---|---|
 | `accounts` | `/api/auth/csrf/`, `login/`, `signup/`, `logout/`, `password/`, `/api/me/`, `/api/accounts/` | 로그인, 가입, 비밀번호 변경, 라운드 자리에 고를 승인된 아이디 목록 |
 | `staff` | `/api/staff/users/` (GET, POST), `/api/staff/users/<username>/` (DELETE), `/api/staff/users/<username>/{approve,disable,password}/`, `/api/staff/blocks/` | 계정 추가, 승인, 삭제, 사용 중지, 임시 비밀번호 발급, 차단 |
-| `accounts` | `/api/vpn/profile/` (POST 발급, GET 조회, DELETE 폐기) | 자기 계정의 VPN 프로필. 개인 키는 발급 응답에 한 번만 |
 | `staff` | `/api/staff/range/{,fabric/,leftovers/,pool/}`, `/api/staff/wargames/<id>/check/` | pool 운영(`training/round`), 워게임 점검(`training/content`) |
 | `match` | `/api/allocations/`(내가 잡고 있는 열린 할당 목록, 열기), `/api/allocations/<a>/`(읽기), `/api/allocations/<a>/{heartbeat,close,rounds}/`, `/api/rounds/`, `/api/rounds/<r>/{players/<side>/join,start,discard,end,score,topology,site/requests,terminal-auth/{attack,defence,ids},attack/forfeit,defence/forfeit}/` | 할당, 라운드(`discard`는 시작 전 라운드 지우기), 점수, 구성도, 사이트 패널, 터미널 인증(`training/round`). 학습자는 라운드가 있든 없든 열린 할당을 하나만 잡음: 같은 워게임을 다시 열면 `200`과 그 할당, 다른 워게임은 `409 range_held`. 관리자는 제한 없음 |
 | `match` | `/api/allocations/<a>/stream/` | 할당의 SSE 스트림(`allocation_event_stream`, `training/round/watch.py`). 운영자(연 사람이나 관리자)만. 열 때와 그 할당이나 slot이 바뀔 때마다 `state`(`ready`, `closed`, `settled`)를 보내고, 30초마다 keep-alive 주석. 닫히고 점검도 끝나면 `settled`를 보내고 끝냄 |
@@ -1001,7 +995,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   보내고, WAF 룰 테스트가 다시 보냄. WAF가 막은 정상 케이스는 실수로 셈.
 - 출발지 요청: edge 요청 기록에서 라운드 시작부터 끝까지 이 라운드의 공격 출발지(현재 출발지와 소진된 출발지 모두, `Origin` 행)에서 온
   요청 가운데 플랫폼이 보낸 행동의 마커가 없는 줄은 그 공격자의 행동임(`telemetry/edge_log.origin_requests`,
-  `elastic.access_record`의 `host`는 nginx `vhost`). SOCKS나 VPN 터널로 보낸 요청과 kali 셸의 `curl`이 여기에 들어감.
+  `elastic.access_record`의 `host`는 nginx `vhost`). SOCKS로 보낸 요청과 kali 셸의 `curl`이 여기에 들어감.
   `training/attack/actions.actions`가 한 줄마다 `origin_request` 행동(마커 `log:<문서 id>`, 시각 상관)을 덧붙이고,
   선언된 케이스가 아니므로 `free_actions`로만 셈. 목표를 잃기 전에 보낸 요청이면 목표의 공격 행동에 들어감(위).
   점수는 판정 때 edge
@@ -1201,8 +1195,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   사이트로 감. w2의 WordPress는 `/etc/slot.env`의 `SITE_NAME`으로 `WP_HOME`을 정함.
 - 사이트 이름: `w<번호>.range.fsl.aps.or.kr`. id와 도메인 하나(`cr/config.py`의 `SITE_DOMAIN`, `CR_SITE_DOMAIN`으로
   바꿈)로 계산함(`config.site_name`). 공개 DNS의 와일드카드 레코드 `*.range.fsl.aps.or.kr`(DNS only)이 edge의 인터넷
-  주소 121.134.88.42를 가리킴. 그 주소가 WireGuard `AllowedIPs`에 있으므로 학습자 PC는 설정을 바꾸지 않고 이름으로
-  터널을 탐. 주소는 `https://<사이트 이름>/`이고 edge가 TLS를 끝냄. slot cloud-init이 이름을 보냄: kali는 `/etc/hosts`에 적고(`stack_plan.hosts_named`), infra는 `SITES`로,
+  주소 121.134.88.42를 가리킴. 그 주소는
+  range 안에서만 닿음. 주소는 `https://<사이트 이름>/`이고 edge가 TLS를 끝냄. slot cloud-init이 이름을 보냄: kali는 `/etc/hosts`에 적고(`stack_plan.hosts_named`), infra는 `SITES`로,
   WAF는 `SITE`로, target은 `SITE_NAME`으로 받음. 케이스의 헤더는 `{site}`로
   적고 라운드마다 채움(`actions.on_site`). 방어 파일은 `server.conf` 하나임(DECISIONS 2026-12-07 「Wargames are numbered」).
   룰 테스트의 임시 인스턴스(`probe.conf`)도 server 하나(`server_name _`)가 `server.conf`를 읽음.
@@ -1302,7 +1296,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 ```mermaid
 flowchart TB
-  user(["브라우저, ssh, WireGuard"]) -->|"8000, 2222, 51820-51919/udp"| fip["floating IP<br/>provider 네트워크"]
+  user(["브라우저, ssh"]) -->|"8000, 2222"| fip["floating IP<br/>provider 네트워크"]
   subgraph os["OpenStack 프로젝트 fsl-range"]
     fip --- pnet["cr-platform 네트워크 10.20.0.0/24"]
     pnet --- pvm
@@ -1342,7 +1336,7 @@ flowchart TB
 - 사이트는 HTTPS로만 받음. 라우터의 nginx(edge)가 443에서 TLS를 끝내고 WAF로 평문 HTTP를 넘기며, 80은 https로 301을 돌려줌.
   포트포워딩은 없음. `w<번호>.range.fsl.aps.or.kr`은 공개 DNS의 와일드카드와 Kali, 고객의 `/etc/hosts`에서 공인 IP
   121.134.88.42로 풀림(DECISIONS 2026-12-07). 인증서는 플랫폼 VM이 받은 Let's Encrypt 와일드카드임(DECISIONS 2026-12-11).
-  VPN으로 들어온 학습자는 사이트 이름을 입력함. WAF의 server는 하나이므로 어느 `Host`든 그 stack의 사이트로 감.
+  WAF의 server는 하나이므로 어느 `Host`든 그 stack의 사이트로 감.
 - 센서는 라우터의 `dmz` NIC에서 edge와 WAF 사이의 평문 HTTP를 봄. WAF가 막은 요청도 센서에 닿음.
   센서가 보는 출발지는 edge(10.30.0.1)이므로, 알림의 출발지는 edge가 보낸 같은 요청의 `X-Forwarded-For`로 정함.
   다른 주소가 보낸 `X-Forwarded-For`는 읽지 않음. WAF도 edge 주소에서 온 `X-Forwarded-For`만 믿음(`set_real_ip_from`).
@@ -1370,7 +1364,7 @@ flowchart TB
 
 | 서비스(컨테이너) | 하는 일 |
 |---|---|
-| `platform`(`cr-platform`) | 콘솔, API, 채점, SSH 점프, WireGuard 중계, 박스 알림 받기(5141/tcp), 모든 타이머(라운드 종료, 판정, 할당 만료, slot 만들기와 지우기) |
+| `platform`(`cr-platform`) | 콘솔, API, 채점, SSH 점프, 박스 알림 받기(5141/tcp), 모든 타이머(라운드 종료, 판정, 할당 만료, slot 만들기와 지우기) |
 | `bots`(`cr-bots`) | 대기 중인 Agent 실행을 REST API로 가져가 실행마다 Claude Code를 하나 띄움 |
 | `postgres`(`cr-postgres`) | DB |
 | `elasticsearch`, `kibana`, `collector` | 로그 저장, 방어 쪽 Kibana, syslog 수집 |

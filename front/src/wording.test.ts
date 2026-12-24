@@ -92,7 +92,6 @@ describe("how a line is written", () => {
 });
 
 const BUTTON_KEYS = [
-  "access.vpn.download", "access.vpn.issue", "access.vpn.reissue", "access.vpn.reissue_confirm", "access.vpn.revoke", "access.vpn.revoke_confirm",
   "auth.sign_up", "auth.password_show", "auth.password_hide", "auth.signing_in", "auth.submit", "auth.sign_out", "password.submit", "password.changing",
   "staff.round.mission_add", "common.cancel", "common.reload", "common.to_home",
   "home.held_range.back", "home.join_side", "home.open_range", "home.past_all",

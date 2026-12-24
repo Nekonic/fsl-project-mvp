@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from cr.config import RANGE_TEMPLATE
-from sandbox import declaration, edge, stack_plan, vpn
+from sandbox import declaration, edge, stack_plan
 from tests import examples
 from tests.shimmed import INSTALL_AS_ANYONE, Host
 
@@ -76,20 +76,6 @@ def test_the_newest_origin_alone_is_the_one_kali_sends_from_and_its_command_reco
         assert kali.at("nat-ORIGIN-SNAT").read_text().splitlines() == [
             f"-d {ROUTER} -p tcp --dport {SHIPPED} -j RETURN", *(f"-j SNAT --to-source {origin}" for origin in given)], (
             "the infra takes command records from kali's own address alone")
-
-
-def test_kali_answers_the_learner_s_tunnel_on_the_port_the_relay_sends_to_and_a_detach_takes_it_down(kali):
-    attached = kali.run(text("kali/set-peer"), "learner-public-key", "10.99.0.5/32", "10.99.0.1/16", stdin="private-key\n")
-
-    assert attached.returncode == 0 and kali.at("key").read_text() == "private-key\n"
-    [listening] = [line for line in kali.log() if line.startswith("set wg0")]
-    assert re.fullmatch(rf"set wg0 listen-port {vpn.KALI_PORT} private-key \S+ peer learner-public-key "
-                        r"allowed-ips 10\.99\.0\.5/32", listening)
-    assert not Path(listening.split()[5]).exists(), "the key stays in no file"
-    assert kali.log()[-2:] == ["addr add 10.99.0.1/16 dev wg0", f"link set wg0 mtu {vpn.MTU} up"]
-
-    kali.at("log").unlink()
-    assert kali.run(text("kali/set-peer")).returncode == 0 and kali.log() == ["link del wg0"]
 
 
 def test_a_kali_shell_marks_every_line_as_typed_and_its_learner_cannot_turn_the_marks_off(tmp_path):

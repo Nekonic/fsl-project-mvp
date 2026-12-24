@@ -39,7 +39,6 @@ exec gosu cr sh -c '
   fi
   python manage.py migrate --noinput
   python manage.py set_up_elasticsearch || true
-  python manage.py vpn_relay &
   python -m sandbox.kibana &
   exec waitress-serve --listen=127.0.0.1:8001 --threads=48 --channel-request-lookahead=1 \
     --trusted-proxy=127.0.0.1 --trusted-proxy-headers="x-forwarded-for x-forwarded-proto" \

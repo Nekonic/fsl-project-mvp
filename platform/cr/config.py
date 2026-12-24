@@ -172,14 +172,6 @@ class JumpConfig:
 
 
 @dataclass(frozen=True)
-class VpnConfig:
-    directory: str = str(SOURCE / "platform/vpn")
-    first_port: int = 51820
-    last_port: int = 51919
-    network: str = "10.99.0.0/16"
-
-
-@dataclass(frozen=True)
 class KibanaConfig:
     url: str = ""
     objects: str = str(SOURCE / "deploy/kibana/objects.ndjson")
@@ -234,7 +226,6 @@ class Config:
     edge: EdgeConfig = EdgeConfig()
     box: BoxConfig = BoxConfig()
     jump: JumpConfig = JumpConfig()
-    vpn: VpnConfig = VpnConfig()
     kibana: KibanaConfig = KibanaConfig()
     slot_builds: SlotBuildConfig = SlotBuildConfig()
 
@@ -327,7 +318,6 @@ def build(environ: Mapping[str, str] = os.environ, source: Path | str | None = N
                       tool_image=environ.get("CR_TOOL_IMAGE") or attacker or BoxConfig.tool_image),
         jump=JumpConfig(directory=environ.get("CR_JUMP_DIR") or JumpConfig.directory,
                         port=int(environ.get("CR_JUMP_PORT") or JumpConfig.port)),
-        vpn=VpnConfig(directory=environ.get("CR_VPN_DIR") or VpnConfig.directory),
         kibana=KibanaConfig(url=environ.get("KIBANA_URL", ""), objects=str(root / "deploy/kibana/objects.ndjson")),
         slot_builds=SlotBuildConfig(directory=environ.get("CR_SLOT_BUILD_DIR") or SlotBuildConfig.directory),
     )

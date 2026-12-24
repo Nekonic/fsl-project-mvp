@@ -31,7 +31,7 @@ After a refresh, check whether its second `docker compose up -d` recreated
 `postgres` or `elasticsearch`, as any refresh that changes their part of
 `compose.yaml` does. Why: the refresh recreates the platform first, and Compose
 does not restart it when a service it depends on is recreated after it, so
-its startup sweep and `vpn_relay` ran against the old store. How far: it is
+its startup sweep ran against the old store. How far: it is
 one restart of the platform with no round running, `sudo docker compose -f
 /opt/cr/compose.yaml restart platform` on the VM; the check and its command
 are in `docs/OPENSTACK.md` (the `up --refresh` paragraph). When unsure

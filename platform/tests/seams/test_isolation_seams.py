@@ -24,7 +24,6 @@ JUMP = "the platform jump host and the box accounts' keys"
 EDGE = "the infra router's nftables sets and its site certificate"
 OPENSTACK = "the OpenStack API"
 GROUND_TRUTH = "the target's ground truth"
-VPN = "WireGuard"
 NOTICES = "the boxes' notice line"
 
 SEAMS = {
@@ -66,10 +65,6 @@ SEAMS = {
     OPENSTACK: (
         {"platform/sandbox/openstack.py"},
         r"/v2\.0/|/servers/detail|/v3/auth/tokens|os-keypairs|\{heat\}/stacks"),
-    VPN: (
-        {"platform/sandbox/vpn.py"},
-        r"\bAllowedIPs\b|\bPersistentKeepalive\b|\bwg (?:genkey|pubkey|set|show)\b"
-        r"|\bwireguard\b"),
     NOTICES: (
         {"platform/sandbox/notices.py"},
         r"\bcr_notice\b"),
@@ -102,7 +97,6 @@ TABLE_ROWS = {
     EDGE: "infra 라우터",
     OPENSTACK: "OpenStack API",
     GROUND_TRUTH: "대상의 정답 데이터",
-    VPN: "WireGuard",
     NOTICES: "박스 알림 줄",
 }
 SEAM_SECTION = re.compile(r"^## 격리 경계\n(.*?)(?=^## )", re.M | re.S)

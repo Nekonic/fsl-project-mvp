@@ -1,8 +1,6 @@
 import pytest
 
 from cr import errors
-from cr.config import configured
-from sandbox import vpn as tunnel
 from testing import factories
 from tests import rounds
 from tests.shape import refused
@@ -11,8 +9,6 @@ from training.content import problems as content
 from training.models import Player, Round
 from training.round import allocation as allocations
 from training.round import lifecycle, player_tokens
-from users import vpn
-from users.models import VpnProfile
 
 OPEN, NAMED_BOT = {"open": True}, {"bot": {"name": "driven"}}
 
@@ -189,109 +185,18 @@ def test_an_account_playing_in_a_running_round_takes_no_seat_in_another_until_it
     assert asked(browser, elsewhere, "pvp", OTHER, OPEN).status_code == 201
 
 
-def test_a_tunnel_belongs_to_one_running_round_whose_target_alone_it_lists(cloud, allocation, elsewhere, learner, other,
-                                                                         staff, monkeypatch, tmp_path):
-    monkeypatch.setenv("CR_VPN_DIR", str(tmp_path / "vpn"))
-    defender, attacker = (vpn.issue(user, "192.0.2.10").profile for user in (learner, other))
+def test_a_player_of_a_running_round_starts_no_other_until_it_ends(cloud, allocation, elsewhere, learner, other):
     first, second = pvp(allocation, other, learner), pvp(elsewhere, other, elsewhere.opened_by)
-    here, there = (cloud.in_slot(one.slot).box for one in (allocation, elsewhere))
-
-    def held(profile):
-        found = VpnProfile.objects.get(pk=profile.pk)
-        return found.attached_round, found.attached_slot
-
-    heard = []
-    with monkeypatch.context() as listening:
-        listening.setattr(lifecycle.deadlines, "rounds_changed", lambda _: heard.append(held(attacker)[0]))
-        lifecycle.start_round(first)
-    assert heard == [None, first.pk], "the page reads the tunnel on the word that the round started"
+    lifecycle.start_round(first)
     starting = rounds.opened(rounds.problem(), phase="starting")
     with pytest.raises(errors.Conflict) as raised:
         lifecycle.start_round(lifecycle.round_of(second.pk))
 
     assert (raised.value.code, raised.value.errors[0].path) == ("playing_elsewhere", "players.attack.username")
     assert [Round.objects.get(pk=one.pk).phase for one in (second, starting)] == ["created", "starting"]
-    assert there.matching("set-peer") == []
-    assert (held(attacker), held(defender)) == ((first.pk, allocation.slot), (None, None))
-    [attached] = here.matching("set-peer")
-    assert attached.argv[2:4] == [attacker.public_key, f"{attacker.address}/32"]
-    assert vpn.targets(VpnProfile.objects.get(pk=attacker.pk)) == (("w1", "https://w1.range.fsl.aps.or.kr/"),)
 
     lifecycle.end_round(lifecycle.round_of(first.pk), "ended_by_operator")
-    assert held(attacker) == (None, None) and len(here.matching("set-peer")) == 2
-    third = lifecycle.start_round(pvp(allocation, learner, staff))
-    assert (held(attacker), held(defender)) == ((None, None), (third.pk, allocation.slot))
-    vpn.revoke(learner)
-    assert here.matching("set-peer")[-1].argv[2:] == [], "a revoked tunnel leaves kali with its profile"
-    VpnProfile.objects.filter(pk=attacker.pk).update(attached_round=first.pk)
     assert lifecycle.start_round(lifecycle.round_of(second.pk)).phase == "running"
-    assert held(attacker) == (second.pk, elsewhere.slot) and len(there.matching("set-peer")) == 1
-
-
-def test_a_first_tunnel_issued_while_its_user_attacks_joins_the_round_at_once_and_leaves_with_it(
-        cloud, allocation, learner, other, browser, monkeypatch, tmp_path):
-    monkeypatch.setenv("CR_VPN_DIR", str(tmp_path / "vpn"))
-    waiting = pvp(allocation, other, learner)
-    kali = cloud.in_slot(allocation.slot).box
-
-    def issued(user) -> dict:
-        browser.force_authenticate(user)
-        return browser.post("/api/vpn/profile/").json()
-
-    assert issued(other)["attached_round"] is None
-    vpn.revoke(other)
-    running = lifecycle.start_round(waiting)
-    assert kali.matching("set-peer") == []
-    defends, attacks = issued(learner), issued(other)
-
-    held = VpnProfile.objects.get(user=other)
-    [attached] = kali.matching("set-peer")
-    assert (defends["attached_round"], defends["targets"]) == (None, [])
-    assert attacks["attached_round"] == held.attached_round == running.pk and attacks["targets"]
-    assert attached.argv[2:4] == [held.public_key, f"{held.address}/32"]
-    assert tunnel.read_port_map(configured().vpn) == {held.port: held.attached_address}
-
-    lifecycle.end_round(lifecycle.round_of(running.pk), "ended_by_operator")
-    held.refresh_from_db()
-    assert held.attached_round is None and tunnel.read_port_map(configured().vpn) == {}
-    assert kali.matching("set-peer")[-1].argv[2:] == []
-
-
-@pytest.mark.parametrize("issued_before", [False, True])
-def test_a_tunnel_kali_refused_is_shown_as_not_attached_and_the_next_issue_connects_it(
-        cloud, allocation, learner, other, browser, monkeypatch, tmp_path, issued_before):
-    monkeypatch.setenv("CR_VPN_DIR", str(tmp_path / "vpn"))
-    kali = cloud.in_slot(allocation.slot).box.fail("set-peer", errors.Unavailable(code="attacker_unavailable"))
-    browser.force_authenticate(other)
-    if issued_before:
-        browser.post("/api/vpn/profile/")
-    running = lifecycle.start_round(pvp(allocation, other, learner))
-
-    refused(browser.post("/api/vpn/profile/"), 503, "attacker_unavailable")
-    read = browser.get("/api/vpn/profile/").json()
-    assert (read["attached_round"], read["targets"]) == (None, [])
-
-    kali.faults.clear()
-    again = browser.post("/api/vpn/profile/").json()
-    held = VpnProfile.objects.get(user=other)
-    assert again["attached_round"] == running.pk and again["targets"]
-    assert kali.matching("set-peer")[-1].argv[2] == held.public_key
-    assert tunnel.read_port_map(configured().vpn) == {held.port: held.attached_address}
-
-
-def test_a_tunnel_revoked_while_kali_takes_it_leaves_kali_again(cloud, allocation, learner, other, monkeypatch, tmp_path):
-    monkeypatch.setenv("CR_VPN_DIR", str(tmp_path / "vpn"))
-    vpn.issue(other, "192.0.2.10")
-    put_on_kali = vpn.put_on_kali
-
-    def revoked_meanwhile(held, reached=None):
-        put_on_kali(held, reached)
-        vpn.revoke(other)
-
-    monkeypatch.setattr(vpn, "put_on_kali", revoked_meanwhile)
-    assert lifecycle.start_round(pvp(allocation, other, learner)).phase == "running"
-    assert cloud.in_slot(allocation.slot).box.matching("set-peer")[-1].argv[2:] == []
-    assert tunnel.read_port_map(configured().vpn) == {}
 
 
 def test_the_round_lists_show_open_seats_to_anyone_and_the_rest_to_who_holds_them(browser, allocation, elsewhere,

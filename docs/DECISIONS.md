@@ -67,7 +67,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - A round whose bot run fails ends at once as `bot_failed` (상대 Agent 멈춤): the run fails when the launcher reports `error` or `crashed` while the round runs, or when a launcher restart stops the run it held (`launcher_restarted`). The launcher stops a run as `error` at the first turn that fails to authenticate (a cause naming authentication, an OAuth token, a 401 or an API key) or at the third failed turn in a row; a safeguard stop is not a failed turn. The result page and the record say "상대 Agent가 멈춰 라운드가 끝났습니다." and show no 탈취 marks; the round is still judged and its record keeps the failed run's error lines (`debrief.bots[].errors`). A run that ends on its own (`success`, out of turns or budget, the launcher's run cap `timed_out`, or `refused` after a safeguard stopped its last session) leaves the round running as before. (2026-12-22)
 - After a safeguard stop the bot's session is replaced by a fresh one, whether or not that session carried on, at most three times a run; a bot refused in every session gets no more messages and the round runs to its end. (2026-12-03)
 - Kali's command record: auditd records every program of the learner's sessions except each shell's own start-up and ships it off the box at once; a shell that does not mark its prompt shows as `commands.unmarked`; a process is a boot, a session and a pid. The commands enter no score. (2026-12-01) kali's rsyslog reads auditd's own `audit.log` with `imfile`; auditd's syslog plugin is off. (2026-12-20)
-- A learner's own PC reaches the range only through the round's kali, by the account's WireGuard profile, and that traffic leaves under kali's current origin. For a request that came by `public_url`'s host the profile names `platform.jump_host` of `cloud.yaml` when it is set; every other request gets the address it browsed. (2026-11-24, 2026-12-23, 2026-12-24)
+- A learner reaches the range only through the site: kali's web terminal, the site pane and the API, over HTTPS, and that traffic leaves under kali's current origin. No tunnel and no port of the platform VM is open to a learner's own PC, and the club's router forwards nothing to the platform VM. (2026-12-24, user-orders #269)
 - The access page gives the target as an address, not a hosts line. (2026-11-25)
 - The attack console has no attack case list, for a learner or for staff; the attack case API (`attack_cases`, `attack_fire_case`) stays for the bots and the acceptance checks. (2026-12-13)
 - A spent origin stays worn: a `deny` spend records the spend and nothing else, the box keeps the address and nginx answers it with the 403 of its `deny`. (2026-12-07, 2026-12-13)
@@ -22402,3 +22402,22 @@ nothing else.
   and so do the operations that grant it.
 - `fsl.aps.or.kr` is Cloudflare's address, so a profile names the club's public address (`platform.jump_host`).
 - Lost: a member inside the club has no SSH command to copy.
+
+## 2026-12-24 — WireGuard is gone (user-orders #269)
+
+The user: "어 그냥 삭제해라", "그냥 삭제 하라고 이새끼야", and, when the work stopped to ask, "뭘 삭제를 멈춰". It replaces the entry
+above.
+
+- `fsl.aps.or.kr` reaches the platform through Cloudflare and the club's web server, with no rule on the router for the
+  platform VM, and attack and defence both work over it. WireGuard is UDP, which that way does not carry, and was the one
+  thing that needed a port of its own.
+- Gone: the 접속 설정 page, `/api/vpn/profile/`, the profile table (migration `users.0007`; it held the admin's profile
+  alone), the UDP relay and its ports, `set-peer` and the tunnel's packages on kali, the WireGuard seam, and
+  `platform.jump_host`, which `cloud.yaml` may no longer hold.
+- Packets sent from a GitHub runner did not reach the platform VM with the forward set; the cause was not found and no
+  longer matters.
+- Lost: attacking with tools on one's own PC. Kali holds the tools.
+- The live kali image still holds `set-peer` and the running platform stack's group still lets udp 51820-51919 in, with
+  nothing listening; the next kali bake and the `--replace` before `main` take them away.
+
+Replaces: `WireGuard profile|jump_host|vpn_relay|set-peer` except `docs/STATE.md`

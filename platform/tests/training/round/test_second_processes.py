@@ -20,7 +20,6 @@ REPO = Path(__file__).resolve().parents[4]
 PLATFORM = REPO / "platform"
 IMPORTS_NO_LOCK = {
     "migrate": ("platform/entrypoint.sh", tuple(path for path in modules() if "/migrations/" in path)),
-    "vpn_relay": ("platform/entrypoint.sh", ("users/management/commands/vpn_relay.py",)),
     "set_up_elasticsearch": ("platform/entrypoint.sh", ("telemetry/management/commands/set_up_elasticsearch.py",)),
     "sandbox.kibana": ("platform/entrypoint.sh", ("sandbox/kibana.py",)),
     "sandbox.jump": ("platform/entrypoint.sh", ("sandbox/jump.py",)),

@@ -57,7 +57,7 @@ def test_the_platform_s_ports_open_only_to_the_allowed_networks():
     assert all(loop["template"]["remote_ip_prefix"] == "<%cidr%>" for loop in loops)
     opened = {(loop["template"]["protocol"], int(str(loop["template"]["port_range_min"]).replace("<%port%>", port)))
               for loop in loops for port in map(str, loop["for_each"].get("<%port%>", [""]))}
-    assert opened == {("tcp", port) for port in (22, 80, 443, 2222, 8000)} | {("udp", 51820)}
+    assert opened == {("tcp", port) for port in (22, 80, 443, 2222, 8000)}
     assert [rule["protocol"] for rule in fixed if rule.get("direction", "ingress") == "ingress"] == ["icmp"]
 
 

@@ -164,7 +164,7 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
 | `network` | 외부 네트워크, 고정 floating IP, DNS, platform과 mgmt CIDR, 플랫폼에 접속할 수 있는 대역(`allowed`) |
 | `compute` | 베이스 이미지, availability zone, 동시에 설 수 있는 range 수(`max_ranges`, 0이면 quota에서 계산), 역할별 flavor와 kali, waf, infra 이미지 |
 | `keys` | Nova 키페어 이름과 개인키 경로, 플랫폼의 range ssh 키 |
-| `platform` | stack 이름, 저장소, ref, 공개 주소(`public_url`), 공개 주소로 들어온 학습자의 PC가 WireGuard로 접속할 이름(`jump_host`), 신뢰하는 프록시(`trusted_proxies`) |
+| `platform` | stack 이름, 저장소, ref, 공개 주소(`public_url`), 신뢰하는 프록시(`trusted_proxies`) |
 | `backups` | `backups/`에 남길 백업 수 |
 
 ## 사용법
@@ -183,8 +183,7 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
 6. 방어 콘솔의 왼쪽 메뉴에는 Kibana, 구성도, WAF, IDS가 있습니다. WAF 파일은 WAF 터미널에서 고친 뒤
    `sudo nginx -t`와 `sudo nginx -s reload`로 적용하고, IDS 룰은 IDS 터미널에서 고친 뒤 `sudo suricata -T`와
    `sudo suricatasc -c reload-rules`로 적용합니다.
-7. 공격 콘솔에는 Kali 터미널과 대상 사이트 창이 있습니다. 내 PC에서 공격하려면 "접속 설정"의 WireGuard 프로필이나
-   SSH 명령을 씁니다.
+7. 공격 콘솔에는 Kali 터미널과 대상 사이트 창이 있습니다.
 8. 라운드가 끝나면 결과 화면을 봅니다. 방어자는 결과 화면의 "로그 보기"로 그 라운드의 Kibana를 다시 엽니다. range를
    반납하거나 그 range에서 새 라운드를 시작하면 이 버튼이 없어집니다. 지난 라운드는 "내 기록"에 남습니다.
 
@@ -311,17 +310,16 @@ Agent는 플랫폼 VM의 `/opt/cr/claude-oauth-token`에 든 토큰으로 Claude
 |---|---|---|
 | 8000 | 콘솔, `/api/`, Kibana(`/kibana/`), 터미널(`/vm-terminal/`), 대상 사이트 창(`/site/<라운드 id>/<host>/<path>`) | 브라우저, 봇, `test/`, `bin/` |
 | 2222 | SSH 점프 호스트(플랫폼 컨테이너 안 sshd) | Agent와 acceptance 테스트의 `ssh`. 공유기에서 열지 않음. 셸 없이 포워딩만. 공격 플레이어는 Kali 22번, 방어 플레이어는 WAF 22번과 infra 22번(`analyst`) |
-| 51820-51919/udp | WireGuard UDP 중계(플랫폼 컨테이너 안) | 학습자 PC의 WireGuard. 계정마다 포트 하나. 라운드 동안 그 판 Kali의 51820번(`cr-mgmt`)으로 넘김 |
 | 5140/tcp | collector | range infra VM의 log-server, `cr-mgmt`에서만 |
 | 5141/tcp | 박스 알림(플랫폼 컨테이너 안) | range infra VM의 log-server가 kali, waf, infra의 `cr_notice` 줄을 넘김, `cr-mgmt`에서만 |
 | 5601 | Kibana 직접 접속, VM loopback 전용 | ssh 터널. 인증 없음 |
 | 9200 | Elasticsearch, VM loopback 전용 | acceptance 테스트. 인증 없음 |
 
-- 플랫폼 VM의 보안 그룹은 22, 80, 443, 2222, 8000과 51820-51919/udp를 `network.allowed` 대역에만 엽니다. 기본값은
+- 플랫폼 VM의 보안 그룹은 22, 80, 443, 2222, 8000을 `network.allowed` 대역에만 엽니다. 기본값은
   `0.0.0.0/0`입니다. 80과 443은 플랫폼이 직접 TLS를 받을 때만 쓰고, 컨테이너는 기본으로 이 둘을 열지 않습니다
   ([HTTPS](docs/OPENSTACK.md#57-the-public-address-over-https)).
 - 사이트 이름 `w<번호>.range.fsl.aps.or.kr`은 공개 DNS의 와일드카드 레코드 하나로 edge의 인터넷 주소를 가리키지만,
-  그 주소에는 range 안과 WireGuard 터널로만 닿습니다. 사이트는 `https://`로만 받고 80은 https로 넘깁니다. 공격 플레이어가 사이트 창에서 보낸 요청은 공격 API와 같은 길로 나갑니다. 방어 플레이어의 요청은 infra
+  그 주소에는 range 안에서만 닿습니다. 사이트는 `https://`로만 받고 80은 https로 넘깁니다. 공격 플레이어가 사이트 창에서 보낸 요청은 공격 API와 같은 길로 나갑니다. 방어 플레이어의 요청은 infra
   VM에서 고객 주소로 나가고, 공격 행동으로 세지 않습니다.
 - 사이트 창이 붙이는 보안 헤더는 [ARCHITECTURE.md](docs/ARCHITECTURE.md) "보안"에 있습니다.
 - API 계약은 `openapi/schema.yaml`입니다.

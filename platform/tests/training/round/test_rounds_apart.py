@@ -16,8 +16,6 @@ from training.models import (Action, Allocation, BotNote, BotRun, CustomerReques
 from training.round import allocation as allocations
 from training.round import lifecycle, records, reloads, retention
 from training.traffic import customers
-from users import vpn
-from users.models import VpnProfile
 
 HTTP = "/etc/nginx/defence/http.conf"
 SQLMAP = "board-sqli-orderby-sqlmap"
@@ -25,8 +23,7 @@ OF_A_ROUND = {
     Round: "pk", Allocation: "rounds", Player: "round", BotRun: "player__round", BotNote: "run__player__round",
     CustomerRequest: "round", Action: "round", ToolRun: "action__round", Origin: "round", RuleTest: "round",
     RuleSet: "round", Mistake: "round", RoundRecord: "round_number", Event: "round_id", Detection: "round",
-    AlertCursor: "round", AccessCursor: "allocation__rounds", KeptRequests: "round", ObjectiveLoss: "round",
-    VpnProfile: "attached_round"}
+    AlertCursor: "round", AccessCursor: "allocation__rounds", KeptRequests: "round", ObjectiveLoss: "round"}
 
 
 def rows(found) -> dict[str, list[dict]]:
@@ -41,8 +38,6 @@ def filled(problem, attacker, phase: str, **given) -> Round:
     player = rounds.playing(found, "attack", bot_name="beside")
     Player.objects.filter(pk=player.pk).update(step="9")
     Player.objects.create(round=found, side="defence", client="human")
-    vpn.issue(attacker, "192.0.2.10")
-    VpnProfile.objects.filter(user=attacker).update(attached_round=found.pk, attached_slot=9)
     run = BotRun.objects.create(player=player, model="m", status="finished", exit="round_end")
     BotNote.objects.create(run=run, at=now, kind="error", text="beside")
     sent = Action.objects.create(round=found, player=player, kind="case", case_id=SQLMAP, malicious=True, marker="beside",
@@ -81,7 +76,6 @@ def neighbours(cloud, make_user, monkeypatch, tmp_path):
         return [filled(problem, make_user(f"beside-{place}"), phase, **given) for place, (phase, given) in enumerate((
             ("starting", {}), ("running", {"reading_since": now}), ("ended", {"end_reason": "ended_by_operator"})))]
 
-    monkeypatch.setenv("CR_VPN_DIR", str(tmp_path / "vpn"))
     return made
 
 
@@ -90,7 +84,6 @@ def test_a_round_played_from_its_start_to_its_deletion_leaves_every_row_of_the_o
     box, gateway = cloud.in_slot(allocation.slot).box, cloud.in_slot(allocation.slot).defence.gateway
     beside = neighbours()
     before = [rows(one) for one in beside]
-    vpn.issue(other, "192.0.2.10")
     lifecycle.end_round(pvp(allocation, other, learner), "ended_by_operator")
 
     found = lifecycle.start_round(pvp(allocation, other, learner))

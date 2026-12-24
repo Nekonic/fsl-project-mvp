@@ -15,7 +15,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 PLATFORM = ROOT / "platform"
 PUBLIC = {"CR_PUBLIC_URL": "https://range.example.org/", "DJANGO_ALLOWED_HOSTS": "localhost"}
-FIRST, SERVED = ["migrate --noinput", "set_up_elasticsearch"], {"sandbox.kibana", "vpn_relay", "waitress-serve"}
+FIRST, SERVED = ["migrate --noinput", "set_up_elasticsearch"], {"sandbox.kibana", "waitress-serve"}
 
 
 def django(program, **env):

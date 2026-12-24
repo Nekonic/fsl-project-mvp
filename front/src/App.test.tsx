@@ -43,7 +43,7 @@ describe("who may open a page", () => {
     expect(location.pathname).toBe("/");
     expect(document.querySelector(".side-menu")).toBeNull();
     expect([...document.querySelectorAll(".topnav-links a, .topnav-links button")].map((link) => link.textContent))
-      .toEqual([t("nav.records"), t("nav.access"), t("nav.password"), t("auth.sign_out")]);
+      .toEqual([t("nav.records"), t("nav.password"), t("auth.sign_out")]);
   });
 
   it.each([

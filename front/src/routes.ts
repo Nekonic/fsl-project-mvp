@@ -1,5 +1,4 @@
 import type { FunctionComponent } from "preact";
-import { Access as AccessPage } from "./pages/Access";
 import { Home } from "./pages/Home";
 import { Login } from "./pages/Login";
 import { Password } from "./pages/Password";
@@ -31,7 +30,6 @@ export const routes: Route[] = [
   { path: "/login", page: Login, access: "public" },
   { path: "/signup", page: Signup, access: "public" },
   { path: "/", page: Home, access: "member" },
-  { path: "/access", page: AccessPage, access: "member" },
   { path: "/password", page: Password, access: "member" },
   { path: "/allocations/:allocation", page: RoundLobby, access: "member" },
   { path: "/rounds/:round/attack", page: RoundAttack, access: "member" },

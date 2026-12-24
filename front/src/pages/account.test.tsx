@@ -3,26 +3,19 @@ import type { FunctionComponent } from "preact";
 import { describe, expect, it, vi } from "vitest";
 import { SessionContext } from "../api/hooks";
 import type { PageProps } from "../routes";
-import { ROUNDS_STREAM_PATH } from "../api/watch";
 import { t, tFor } from "../strings";
-import { sayOn } from "../testing/fakeEventSource";
-import { downloads, field, settled, type } from "../testing/page";
+import { field, type } from "../testing/page";
 import { json, nothing, refusal, serve, type Answer } from "../testing/serve";
-import { rememberWargames } from "../wargame";
-import { Access } from "./Access";
 import { Login, safeNext } from "./Login";
 import { Password } from "./Password";
 import { Signup } from "./Signup";
-
-const PLAYER = "kim/a b-long-name";
 
 const served = (answers: Record<string, Answer>) => serve(answers, "", nothing);
 const sent = ({ calls }: ReturnType<typeof served>) => calls.map(({ body }) => body).filter(Boolean);
 
 function open(Page: FunctionComponent<PageProps>, signedIn: (me: object) => void = () => undefined) {
-  const me = Page === Access ? { user: PLAYER, approved: true, is_staff: false, must_change_password: false, pending_accounts: null } : undefined;
   return render(
-    <SessionContext.Provider value={{ me, loading: false, reload: () => undefined, signedIn }}>
+    <SessionContext.Provider value={{ me: undefined, loading: false, reload: () => undefined, signedIn }}>
       <Page params={{}} />
     </SessionContext.Provider>,
   );
@@ -155,126 +148,5 @@ describe("the page opened after signing in", () => {
     ["http://evil.example/site/12/w1.example/", "/"],
   ])("is, for an asked address of %s, %s", (next, page) => {
     expect(safeNext(next)).toBe(page);
-  });
-});
-
-describe("the VPN profile", () => {
-  const HELD = {
-    public_key: "pub", server_public_key: "srv", address: "10.200.0.2", port: 51820, endpoint: "range:51820",
-    targets: [{ wargame: "w1", url: "https://w1.example/" }], created: "2026-01-01T00:00:00Z", attached_round: 12,
-  };
-  const ISSUED = "[Interface]\nPrivateKey = secret\n";
-
-  function vpn(held: boolean, more: Partial<typeof HELD> | { attached_round: null } = {}) {
-    let holds = held;
-    return served({
-      "GET /api/vpn/profile/": () => (holds ? json({ ...HELD, ...more }) : json(undefined, 204)),
-      "POST /api/vpn/profile/": () => {
-        holds = true;
-        return json({ ...HELD, profile: ISSUED }, 201);
-      },
-      "DELETE /api/vpn/profile/": () => {
-        holds = false;
-        return json(undefined, 204);
-      },
-    });
-  }
-  const vpnCalls = (calls: string[]) => calls.filter((call) => call.endsWith("/api/vpn/profile/")).map((call) => call.split(" ")[0]);
-
-  it("shows its address, the round it is attached to and the sites it reaches", async () => {
-    vpn(true);
-    rememberWargames([{ id: "w1", name: "First wargame" }]);
-    open(Access);
-    for (const shown of ["10.200.0.2", "range:51820", t("round.name", { round: 12 }), "w1 First wargame", "https://w1.example/"]) {
-      expect(await screen.findByText(shown)).toBeTruthy();
-    }
-  });
-
-  it("names no round while it is attached to none", async () => {
-    vpn(true, { attached_round: null });
-    open(Access);
-    await screen.findByText("range:51820");
-    expect(screen.queryByText(t("access.vpn.attached"))).toBeNull();
-  });
-
-  it("is issued on one press to a learner who holds none, and saved as a file WireGuard takes", async () => {
-    const { called } = vpn(false);
-    const saved = downloads();
-    open(Access);
-    await vi.waitFor(() => expect(document.querySelector(".loading")).toBeNull());
-    expect(screen.queryByText(t("access.vpn.revoke"))).toBeNull();
-    expect(screen.getByText(t("access.vpn.when"))).toBeTruthy();
-    fireEvent.click(screen.getByText(t("access.vpn.issue")));
-    fireEvent.click(await screen.findByText(t("access.vpn.download")));
-    expect(screen.queryByText(t("access.vpn.when"))).toBeNull();
-    expect(screen.getByText(t("access.vpn.once"))).toBeTruthy();
-    expect(saved.map((file) => file.name)).toEqual(["cr-kimab-long-n.conf"]);
-    expect(await saved[0]!.text).toBe(ISSUED);
-    await vi.waitFor(() => expect(vpnCalls(called)).toEqual(["GET", "POST", "GET"]));
-  });
-
-  it("is replaced or revoked only on the second press, and a revoked one is gone from the page", async () => {
-    const { called } = vpn(true);
-    open(Access);
-    fireEvent.click(await screen.findByText(t("access.vpn.reissue")));
-    expect(screen.getByText(t("access.vpn.replace_warning")).textContent).toContain("더 접속할 수 없습니다");
-    fireEvent.click(screen.getByText(t("access.vpn.revoke")));
-    expect(vpnCalls(called)).toEqual(["GET"]);
-    fireEvent.click(screen.getByText(t("access.vpn.reissue_confirm")));
-    await screen.findByText(t("access.vpn.download"));
-    fireEvent.click(screen.getByText(t("access.vpn.revoke_confirm")));
-    expect(await screen.findByText(t("access.vpn.issue"))).toBeTruthy();
-    expect(screen.queryByText(t("access.vpn.download"))).toBeNull();
-    expect(vpnCalls(called).filter((method) => method !== "GET")).toEqual(["POST", "DELETE"]);
-  });
-
-  it("says why it was not issued", async () => {
-    served({ "GET /api/vpn/profile/": () => json(undefined, 204), "POST /api/vpn/profile/": () => refusal(409, "vpn_ports_full") });
-    open(Access);
-    await vi.waitFor(() => expect(document.querySelector(".loading")).toBeNull());
-    fireEvent.click(screen.getByText(t("access.vpn.issue")));
-    expect(await screen.findByText(tFor("error", "vpn_ports_full"))).toBeTruthy();
-  });
-});
-
-describe("the VPN card", () => {
-  it("follows a round, on the page the profile was just issued on", async () => {
-    const PROFILE = { address: "10.200.0.2", endpoint: "range:51820", attached_round: null as number | null, targets: [] as object[] };
-    let [phase, holds] = ["created", false];
-    let profile = PROFILE;
-    served({
-      "GET /api/vpn/profile/": () => (holds ? json(profile) : json(undefined, 204)),
-      "POST /api/vpn/profile/": () => {
-        holds = true;
-        return json({ ...PROFILE, profile: "[Interface]" }, 201);
-      },
-      "GET /api/rounds/?mine=true": () => json([{ round: 70, phase, players: [{ side: "attack", client: "human", username: PLAYER }] }]),
-    });
-    open(Access);
-    fireEvent.click(await screen.findByText(t("access.vpn.issue")));
-    await screen.findByText("[Interface]");
-    const shown = () => [t("access.vpn.attached"), "https://w1.example/"].filter((text) => screen.queryByText(text));
-    await vi.waitFor(() => expect(shown()).toEqual([]));
-    phase = "running";
-    profile = { ...PROFILE, attached_round: 70, targets: [{ wargame: "w1", url: "https://w1.example/" }] };
-    sayOn(ROUNDS_STREAM_PATH, { settled: false });
-    await vi.waitFor(() => expect(shown()).toEqual([t("access.vpn.attached"), "https://w1.example/"]));
-    phase = "ended";
-    sayOn(ROUNDS_STREAM_PATH, { settled: false });
-    await vi.waitFor(() => expect(shown()).toEqual([]));
-    expect(screen.getByText("[Interface]")).toBeTruthy();
-  });
-
-  it("stays as it is while a round's change is read, for a learner who holds no profile", async () => {
-    let reading = false;
-    const { called } = served({ "GET /api/vpn/profile/": () => (reading ? new Promise<Response>(() => undefined) : json(undefined, 204)) });
-    open(Access);
-    expect(await screen.findByText(t("access.vpn.when"))).toBeTruthy();
-    reading = true;
-    sayOn(ROUNDS_STREAM_PATH, { settled: false });
-    await vi.waitFor(() => expect(called.filter((call) => call === "GET /api/vpn/profile/")).toHaveLength(2));
-    await settled();
-    expect(screen.getByText(t("access.vpn.when"))).toBeTruthy();
-    expect(document.querySelector(".loading")).toBeNull();
   });
 });

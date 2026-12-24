@@ -17,7 +17,7 @@ range는 학습자 1명에게 주는 kali, waf, infra, target VM 4대이고, Ope
 
 | 항목 | 지금 값 |
 |---|---|
-| 코드 | VM은 12-24 22:50 refresh 때의 `dev`를 돌림. 학습자 PC는 WireGuard로만 접속함(user-orders #269). 이미지는 모두 `bin/bake <폴더>`로 만들고, 워게임은 이름을 적고 이미지를 골라 만듦(user-orders #281). 문제 화면은 난이도만 묻고, 콘솔은 머리줄 1개, 관리자는 계정을 만들고 range를 반납시킴(user-orders #279). 화면의 짙은 색과 회색은 GitHub 브랜드 색이고, 초록은 사용자가 고른 `#13EC4D`임(user-orders #275). |
+| 코드 | VM은 12-24 22:50 refresh 때의 `dev`를 돌림. 이미지는 모두 `bin/bake <폴더>`로 만들고, 워게임은 이름을 적고 이미지를 골라 만듦(user-orders #281). 문제 화면은 난이도만 묻고, 콘솔은 머리줄 1개, 관리자는 계정을 만들고 range를 반납시킴(user-orders #279). 화면의 짙은 색과 회색은 GitHub 브랜드 색이고, 초록은 사용자가 고른 `#13EC4D`임(user-orders #275). |
 | 플랫폼 VM | stack `cr-platform-b`, 서버 이름 `cr-platform`, 내부 주소 http://192.168.2.247:8000, 커널 6.8.0-155. 12-22 07:10에 재부팅함. 보안 업데이트는 매일 05:00(UTC+9)에 돌고 재부팅하지 않음 |
 | 백업 | 매일 04:00(UTC+9) `/var/backups/cr`(root만 읽음)에 저장소, probes, 인증서, 키를 14개까지 남김. 12-22 12:08에 `cr-backup.service`를 손으로 돌려 4개 파일이 생긴 것을 확인함 |
 | 워게임 | w1 커뮤니티 게시판은 버전 10(`w1-board-v9`), w2 동아리 웹사이트는 버전 13(`w2-club-v3`). w2의 예전 이미지 `w2-corp-v6`(버전 9)도 남아 있음 |
@@ -36,8 +36,6 @@ range는 학습자 1명에게 주는 kali, waf, infra, target VM 4대이고, Ope
 2. Cloudflare는 본 웹 서버(aps.or.kr)의 nginx로 보냄. 인증서는 이 nginx에 있음.
 3. 본 웹 서버 nginx는 192.168.1.80에서 플랫폼 VM의 8000번으로 평문 HTTP로 넘김.
 4. 플랫폼은 192.168.1.80만 믿을 수 있는 프록시로 봄(`cloud.yaml`의 `platform.trusted_proxies`). 그래서 로그인 제한과 주소 차단이 학습자 주소별로 걸림.
-
-WireGuard의 udp 51820-51919는 공유기가 플랫폼 VM으로 넘겨야 합니다(`docs/OPENSTACK.md` 5.7).
 
 계정:
 
@@ -69,7 +67,6 @@ WireGuard의 udp 51820-51919는 공유기가 플랫폼 VM으로 넘겨야 합니
 
 - 플랫폼 VM을 새로 만드는 배포(`--replace`)에서 Agent 토큰, 세션 비밀값, 점프 호스트 키가 옮겨지는지는 실제로 돌려 보지 않음. main에 올리기 전에 함.
 - 역할 이미지(kali, WAF, infra)는 새 `bin/bake`로 아직 만들어 보지 않음. 지금 이미지는 예전 명령으로 만든 것임.
-- 동아리 밖 PC에서 WireGuard로 들어오는 길(udp 51820-51919)이 열리지 않음. 접속 설정은 12-23 19:27 배포부터 `fsl.aps.or.kr`로 들어온 사람에게 공유기의 공인 IP를 줌. 공유기의 포트 포워딩은 사용자가 하고, 동아리 밖 회선에서 확인해야 함(user-orders #269).
 - 매일 백업은 플랫폼 VM 안에만 남음. DB 파일은 v1.0.0 때 구글 드라이브에 올림(user-orders #268).
 
 ## main에 올리는 절차

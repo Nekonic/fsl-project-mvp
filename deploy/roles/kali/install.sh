@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 IDLE_AT_BOOT="plocate-updatedb.timer phpsessionclean.timer dpkg-db-backup.timer e2scrub_all.timer logrotate.timer apt-daily.timer apt-daily-upgrade.timer"
 ROUTER=121.134.88.42
 TOOLS="nmap sqlmap nikto whatweb ffuf gobuster hydra netcat-traditional dnsutils jq dirb mitmproxy"
-SYSTEM="ca-certificates curl wget iptables iproute2 sudo tzdata procps less nano iputils-ping traceroute python3 openssh-server wireguard-tools auditd rsyslog"
+SYSTEM="ca-certificates curl wget iptables iproute2 sudo tzdata procps less nano iputils-ping traceroute python3 openssh-server auditd rsyslog"
 
 export DEBIAN_FRONTEND=noninteractive
 APT="apt-get -y -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
@@ -125,9 +125,6 @@ bashrc_for kali
 
 install -m 0755 set-origin /usr/local/sbin/set-origin
 install -m 0755 slot-boot /usr/local/sbin/slot-boot
-install -m 0755 set-peer /usr/local/sbin/set-peer
-printf 'net.ipv4.ip_forward = 1\n' > /etc/sysctl.d/60-learner-tunnel.conf
-sysctl --system >/dev/null
 commands_audited_for kali
 
 install -m 0644 slot-boot.service /etc/systemd/system/

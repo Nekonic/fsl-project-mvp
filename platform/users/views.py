@@ -8,11 +8,9 @@ from rest_framework.views import APIView
 from users import accounts as service
 from users import permissions as users
 from users import serializers
-from users import vpn
 from training.round import auth
 
 ACCOUNTS = ["accounts"]
-VPN_ISSUED = {201: serializers.VpnIssued}
 STAFF = ["staff"]
 
 
@@ -177,32 +175,3 @@ class Unblock(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-def request_host(request) -> str:
-    return urlsplit(f"//{request.get_host()}").hostname or ""
-
-
-def vpn_context(request, **more) -> dict:
-    host = request_host(request)
-    return {"endpoint": lambda held: vpn.endpoint(held, host), "targets": vpn.targets, **more}
-
-
-class VpnProfile(APIView):
-    permission_classes = [auth.Approved]
-
-    @extend_schema(tags=ACCOUNTS, request=None, responses=VPN_ISSUED, operation_id="vpn_profile_issue")
-    def post(self, request):
-        issued = vpn.issue(request.user, request_host(request))
-        shown = serializers.VpnIssued(issued.profile, context=vpn_context(request, text=issued.text))
-        return Response(shown.data, status=status.HTTP_201_CREATED)
-
-    @extend_schema(tags=ACCOUNTS, responses={200: serializers.VpnProfile, 204: None}, operation_id="vpn_profile_read")
-    def get(self, request):
-        held = vpn.profile_of(request.user)
-        if held is None:
-            return Response(status=status.HTTP_204_NO_CONTENT)
-        return Response(serializers.VpnProfile(held, context=vpn_context(request)).data)
-
-    @extend_schema(tags=ACCOUNTS, responses={204: None}, operation_id="vpn_profile_revoke")
-    def delete(self, request):
-        vpn.revoke(request.user)
-        return Response(status=status.HTTP_204_NO_CONTENT)

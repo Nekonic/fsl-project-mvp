@@ -39,7 +39,7 @@ BOTS_TOKEN = f"{CHECKOUT}/claude-oauth-token"
 STORE_SERVICES = "platform"
 STANDING_WRITERS = ("platform",)
 REFRESHED_SERVICES = "platform bots collector"
-REFRESHED_SETTINGS = ("CR_IMAGE_TAG", "CR_PUBLIC_URL", "CR_JUMP_HOST", "CR_TRUSTED_PROXIES", "CR_BOT_RUNS_MAX")
+REFRESHED_SETTINGS = ("CR_IMAGE_TAG", "CR_PUBLIC_URL", "CR_TRUSTED_PROXIES", "CR_BOT_RUNS_MAX")
 SECOND_STACK = "-b"
 MANAGEMENT_PORT = "cr-platform.mgmt"
 KNOWN_HOSTS = "/data/ssh/known_hosts"
@@ -1081,7 +1081,6 @@ def refresh(cloud, address: str, interrupt: bool = False, clock=time.monotonic) 
             host.ssh(checkout_command(f"origin {commit}", commit))
             host.ssh(lines_rewrite(f"{CHECKOUT}/.env", REFRESHED_SETTINGS),
                      f"CR_IMAGE_TAG={commit}\nCR_PUBLIC_URL={cloud.public_url}\n"
-                     f"CR_JUMP_HOST={cloud.jump_host}\n"
                      f"CR_TRUSTED_PROXIES={','.join(cloud.trusted_proxies)}\n"
                      f"CR_BOT_RUNS_MAX={cloud.bot_runs}\n".encode())
             host.ssh(lines_rewrite(f"{CHECKOUT}/openstack.env", tuple(TURNSTILE_NAMES.values())),

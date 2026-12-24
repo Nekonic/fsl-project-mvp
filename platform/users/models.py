@@ -22,22 +22,6 @@ class SignInCount(models.Model):
     until = models.DateTimeField(db_index=True)
 
 
-class VpnProfile(models.Model):
-    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="vpn_profile")
-    public_key = models.CharField(max_length=64)
-    server_public_key = models.CharField(max_length=64)
-    server_private_key = models.CharField(max_length=64)
-    address = models.GenericIPAddressField(protocol="IPv4", unique=True)
-    port = models.PositiveIntegerField(unique=True)
-    created = models.DateTimeField(auto_now_add=True)
-    attached_round = models.PositiveIntegerField(null=True, blank=True)
-    attached_slot = models.PositiveIntegerField(null=True, blank=True)
-    attached_address = models.GenericIPAddressField(protocol="IPv4", null=True, blank=True)
-
-    class Meta:
-        ordering = ["port"]
-
-
 class DisabledAccount(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="disabled_account")
     at = models.DateTimeField(auto_now_add=True)

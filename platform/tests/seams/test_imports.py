@@ -42,7 +42,7 @@ TRAINING_PARTS = ("content", "round", "traffic", "attack", "defence")
 SIDES = ("training/attack", "training/defence")
 SIDE_SERVICES = {"training/attack/actions.py", "training/defence/rules.py"}
 SURFACES = {
-    "users": {"users/permissions.py", "users/vpn.py"},
+    "users": {"users/permissions.py"},
     "telemetry": {"telemetry/events.py", "telemetry/alerts.py", "telemetry/edge_log.py", "telemetry/command_log.py",
                   "telemetry/stream.py"},
     "scoring": {"scoring/baseline.py", "scoring/losses.py", "scoring/score.py", "scoring/__init__.py"},

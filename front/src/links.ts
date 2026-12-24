@@ -37,7 +37,6 @@ export const to = {
   login: (next?: string) => (next && next !== "/" && !next.startsWith("/login") ? `/login?next=${encodeURIComponent(next)}` : "/login"),
   signup: () => "/signup",
   password: () => "/password",
-  access: () => "/access",
   records: () => "/records",
   record: (record: number) => `/records/${record}`,
   allocation: (allocation: number, ask: RoundAsk = {}) => `/allocations/${allocation}${askQuery(ask)}`,

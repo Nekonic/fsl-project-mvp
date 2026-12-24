@@ -34,7 +34,6 @@ const ANSWERS: Record<string, unknown> = {
   "/api/bot-steps/": [{ id: "1" }, { id: "2" }],
   "/api/staff/users/": [account("operator", { is_staff: true }), account("learner-one"), account("learner-two", { approved: false, disabled: true }), account("waiting-one", { approved: false })],
   "/api/staff/blocks/": [],
-  "/api/vpn/profile/": { address: "10.99.0.2/32", endpoint: "vpn.example:51820", targets: [], attached_round: null },
   "/api/records/": [record(2), record(1)],
   "/api/staff/range/": { slots: [
     { slot: 1, wargame: "w2", allocation: 81, opened_by: "learner-one", expires_at: SAVED, refill: { state: "idle", reason: "" } },
@@ -111,7 +110,6 @@ describe("the staff screens as the user ruled them on 2026-12-06 and 2026-12-19"
     ["the accounts", "/staff/users", "waiting-one"],
     ["the ranges", "/staff/range", t("lobby.close")],
     ["the records", "/records", "Round 2"],
-    ["the access settings", "/access", t("access.vpn.endpoint")],
   ])("shows %s with no slop, repeated word or column, second primary button, row for one button, unnamed alert or page title", async (_what, address, ready) => {
     open(address);
     await vi.waitFor(() => expect(document.body.textContent).toContain(ready));

@@ -47,7 +47,6 @@ from training.round import deadlines
 from training.round import site
 from training.traffic import customers
 from training.round import player_tokens
-from users import vpn as tunnels
 
 ENDED = Phase.ENDED.value
 RUNNING = Phase.RUNNING.value
@@ -375,7 +374,6 @@ def start_round(found: Round) -> Round:
         customers.stop(found)
         return found
     found.phase = RUNNING
-    guarded(found, "attaching the attacker's tunnel", attach_tunnel)
     told(found, "round.started", {"ends_at": found.ends_at.isoformat() if found.ends_at else None})
     deadlines.round_running(found)
     bot_runs.queue(found)
@@ -416,29 +414,6 @@ def running_from(found: Round, begun: datetime) -> None:
     found.started = begun
     found.ends_at = begun + timedelta(seconds=int(limit)) if limit else None
     Round.objects.filter(pk=found.pk, phase=STARTING).update(started=found.started, ends_at=found.ends_at)
-
-
-def attach_tunnel(found: Round) -> None:
-    seat = Player.objects.filter(round=found, side="attack", client=HUMAN).exclude(user=None).first()
-    if seat is not None and found.allocation.slot:
-        tunnels.attach(seat.user, found.pk, found.allocation, round_not_ended)
-        if not Round.objects.filter(pk=found.pk, phase=RUNNING).exists():
-            tunnels.detach(found.pk)
-
-
-def attach_issued_tunnel(user) -> None:
-    seat = Player.objects.filter(user=user, side="attack", client=HUMAN, round__phase=RUNNING).select_related(
-        "round__allocation").order_by("-round__started").first()
-    if seat is not None:
-        attach_tunnel(seat.round)
-
-
-def round_not_ended(round_id: int) -> bool:
-    return Round.objects.filter(pk=round_id).exclude(phase=ENDED).exists()
-
-
-def detach_tunnel(found: Round) -> None:
-    tunnels.detach(found.pk)
 
 
 def guarded(found: Round, what: str, work) -> None:
@@ -647,7 +622,6 @@ def cut_attacker(found: Round) -> None:
 
 def revoke_access(found: Round) -> None:
     guarded(found, "revoking the attack terminal", attack.revoke_terminal)
-    guarded(found, "detaching the attacker's tunnel", detach_tunnel)
     guarded(found, "closing the defence side", defence.close)
     guarded(found, "closing the web terminals", close_terminals)
 
@@ -674,7 +648,6 @@ def is_ending(found: Round) -> bool:
 
 def close_sides(found: Round) -> None:
     guarded(found, "closing the attack side", attack.close)
-    guarded(found, "detaching the attacker's tunnel", detach_tunnel)
     guarded(found, "closing the defence side", defence.close)
     guarded(found, "closing the web terminals", close_terminals)
 
@@ -742,7 +715,7 @@ def end_reads(found: Round, wait: bool = False) -> bool:
                                                                    read_at=timezone.now())
         changes.tell(found.pk)
         found.refresh_from_db()
-        timed(found, "revoking the terminals and the tunnel", revoke_access)
+        timed(found, "revoking the terminals", revoke_access)
     found.refresh_from_db()
     deadlines.arm_judge(found)
     return True
