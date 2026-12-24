@@ -251,6 +251,17 @@ describe("an import in the staff area", () => {
     await vi.waitFor(() => expect(said()).toBe(""));
   });
 
+  it("of a problem puts it in the wargame whose row was pressed, whichever wargame the file names", async () => {
+    const sent = served((method, url) => (method === "POST" && url === "/api/staff/problems/import/" ? json({ problem: { id: 21, wargame: "w2" } }, 201) : undefined));
+    const root = open(W1);
+    await wargameRead(root);
+    const row = listed(root, "Other round").closest(".pick-group")!;
+    pick(row, ".list-group input[type=file]", { problem: { wargame: "w1", title: "Copied" }, round: ROUND });
+    await problemRead(root, "Other round");
+    expect(bodies(sent)).toEqual([{ problem: { wargame: "w2", title: "Copied" }, round: ROUND }]);
+    expect(at()).toBe("/staff/wargames/w2?tab=problems&problem=21");
+  });
+
   it.each([
     ["problem", PROBLEM_FILE, { problem: {} }, `${W1}?tab=problems&problem=12`, "Second round"],
     ["wargame", WARGAME_FILE, { document: {} }, "/staff/wargames/w2", "w2 Second"],

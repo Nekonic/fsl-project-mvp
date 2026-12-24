@@ -2,7 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { api, ApiError } from "../../api/client";
 import { usePlace } from "../../router";
 import { errorLine, type ShownError, t } from "../../strings";
-import { type ButtonTone, ErrorList, Notice, FilePick } from "../../ui";
+import { ErrorList, Notice, FilePick } from "../../ui";
 import { fieldName, readJsonFile, type DocumentBody } from "./document";
 import { wargameFieldName, type WargameBody } from "./wargameDocument";
 
@@ -28,15 +28,20 @@ function wargameImportRefusal(read: Read): string | null {
   return null;
 }
 
-async function send(kind: Kind, file: File): Promise<Imported> {
+function putInto(wargame: string, parsed: unknown): DocumentBody {
+  const given = parsed as DocumentBody;
+  return given.problem && typeof given.problem === "object" ? { ...given, problem: { ...given.problem, wargame } } : given;
+}
+
+async function send(file: File, into?: string): Promise<Imported> {
   const read: Read = await readJsonFile(file).then((parsed) => ({ parsed })).catch(() => null);
-  const refusal = kind === "problem" ? importRefusal(read) : wargameImportRefusal(read);
+  const refusal = into === undefined ? wargameImportRefusal(read) : importRefusal(read);
   if (refusal) throw new ApiError(0, [{ path: "", code: refusal }]);
-  if (kind === "wargame") {
+  if (into === undefined) {
     const said = await api.post("/api/staff/wargames/import/", { body: read?.parsed as WargameBody });
     return { wargame: said.id, problem: null };
   }
-  const said = await api.post("/api/staff/problems/import/", { body: read?.parsed as DocumentBody });
+  const said = await api.post("/api/staff/problems/import/", { body: putInto(into, read?.parsed) });
   return { wargame: said.problem.wargame, problem: said.problem.id };
 }
 
@@ -45,19 +50,21 @@ export function useImports(onImported: (made: Imported) => void) {
   const [busy, setBusy] = useState<Kind | null>(null);
   const [refused, setRefused] = useState<{ kind: Kind; errors: ShownError[] } | null>(null);
   useEffect(() => setRefused(null), [place.path, place.search.toString()]);
-  const pick = async (kind: Kind, file: File) => {
+  const pick = async (file: File, into?: string) => {
+    const kind: Kind = into === undefined ? "wargame" : "problem";
     setBusy(kind);
     setRefused(null);
     try {
-      onImported(await send(kind, file));
+      onImported(await send(file, into));
     } catch (failed) {
       setRefused({ kind, errors: failed instanceof ApiError ? failed.errors : [{ path: "", code: "network" }] });
     } finally {
       setBusy(null);
     }
   };
-  const button = (kind: Kind, tone?: ButtonTone) => <FilePick label={t("staff.import")} small tone={tone} busy={busy === kind} onFile={(file) => void pick(kind, file)} />;
-  return { button, errors: refused && <ImportErrors errors={refused.errors} nameOf={refused.kind === "wargame" ? wargameFieldName : fieldName} /> };
+  const wargames = <FilePick label={t("staff.import")} small busy={busy === "wargame"} onFile={(file) => void pick(file)} />;
+  const problemsOf = (wargame: string) => <FilePick label={t("staff.import")} small tone="link" busy={busy === "problem"} onFile={(file) => void pick(file, wargame)} />;
+  return { wargames, problemsOf, errors: refused && <ImportErrors errors={refused.errors} nameOf={refused.kind === "wargame" ? wargameFieldName : fieldName} /> };
 }
 
 function ImportErrors({ errors, nameOf = fieldName }: { errors: ShownError[]; nameOf?: (path: string) => string }) {
