@@ -1,8 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
-SITE_BUNDLE=$1
 HERE=$(cd "$(dirname "$0")" && pwd)
+SITE_BUNDLE=$HERE/site.tar.gz
+[ -f "$SITE_BUNDLE" ] || { echo "give site.tar.gz to bin/bake after the folder" >&2; exit 1; }
 ARCHIVE=https://snapshot.ubuntu.com/ubuntu/20240729T000000Z
 WEB=/home/master/public_html
 UNUSED_PACKAGES="snapd modemmanager lxd-agent-loader pollinate unattended-upgrades ubuntu-advantage-tools open-vm-tools open-iscsi sysstat secureboot-db ufw apport apport-symptoms python3-apport fwupd landscape-common plymouth multipath-tools packagekit packagekit-tools udisks2 lvm2 mdadm thin-provisioning-tools btrfs-progs xfsprogs cryptsetup cryptsetup-initramfs update-notifier-common motd-news-config needrestart byobu ubuntu-release-upgrader-core networkd-dispatcher"

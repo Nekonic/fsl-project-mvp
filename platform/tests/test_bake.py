@@ -1,7 +1,8 @@
 import importlib.util
-import io
 import json
 import os
+import re
+import shlex
 import subprocess
 import sys
 import tarfile
@@ -11,66 +12,80 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests.shimmed import Host
+
 ROOT = Path(__file__).resolve().parents[2]
 BAKE = ROOT / "bin/bake"
-IMAGE = "cr-test-bake9"
-BUILDER = f"bake-{IMAGE}"
+SETTINGS = (ROOT / "deploy/openstack/cloud.example.yaml").read_text()
+MADE = re.compile(r"(infra|shop)-\d{8}-\d{6}")
 
 
 class Cloud:
     def __init__(self, module, trouble):
         self.module, self.trouble = module, trouble
-        self.images = {IMAGE: "active"} if trouble == "image stands" else {}
-        self.servers = {BUILDER: "ACTIVE"} if trouble == "server stands" else {}
-        self.now, self.installed, self.failures = 0.0, [], {"two creates fail": 2, "every create fails": 9}.get(trouble, 0)
+        self.images, self.servers, self.asked, self.sent = {}, {}, [], {}
+        self.now, self.boots, self.failures = 0.0, 1, {"two creates fail": 2, "every create fails": 9}.get(trouble, 0)
 
     def sleep(self, seconds):
         self.now += seconds
-        if self.servers.get(BUILDER) == "stopping" and self.trouble != "never shuts off":
-            self.servers[BUILDER] = "SHUTOFF"
+        for name, state in self.servers.items():
+            if state == "stopping" and self.trouble != "never shuts off":
+                self.servers[name] = "SHUTOFF"
 
-    def run(self, argv, input=None, stdout=None, stderr=None):
+    def run(self, argv, stdin=None, stdout=None, stderr=None):
         assert not [name for name in os.environ if name.startswith("OS_")], "they would bake into another project"
-        code, said = self.ssh(argv[-1], input) if argv[0] == "ssh" else self.openstack(argv[3:])
+        self.asked.append(argv)
+        if argv[0] == "git":
+            code, said = 0, "0123abcd"
+        elif argv[0] == "ssh":
+            code, said = self.ssh(argv[-2], argv[-1], stdin)
+        else:
+            code, said = self.openstack(argv[3:])
         return subprocess.CompletedProcess(argv, code, said.encode(), b"")
 
     def openstack(self, argv):
         match argv:
-            case ["image", "list", "--name", name, *_]:
-                return 0, name if name in self.images else ""
-            case ["server", "list", "--name", pattern, *_]:
-                return 0, "\n".join(name for name in self.servers if f"^{name}$" == pattern)
-            case ["server", "create", *_]:
+            case ["server", "create", *_, name, "-f", "value", "-c", "status"]:
                 self.failures -= 1
-                self.servers[BUILDER] = "ERROR" if self.failures >= 0 else "ACTIVE"
+                self.servers[name] = "ERROR" if self.failures >= 0 else "ACTIVE"
                 return int(self.failures >= 0), ""
             case ["server", "delete", "--wait", name]:
                 del self.servers[name]
                 return 0, ""
+            case ["server", "show", "this-machine", *_]:
+                return (1, "") if self.trouble == "elsewhere" else (0, json.dumps({"addresses": {"dev": ["10.20.0.5"]}}))
             case ["server", "show", name, "-f", "json", "-c", "addresses"]:
-                return 0, json.dumps({"addresses": {"cr-dev": ["10.20.0.70"]}})
+                return 0, json.dumps({"addresses": {"dev": ["10.20.0.70"]}})
             case ["server", "show", name, *_]:
                 return 0, self.servers[name].replace("stopping", "ACTIVE")
             case ["server", "stop", name]:
                 self.servers[name] = "stopping"
                 return 0, ""
-            case ["server", "image", "create", "--wait", "--name", image, name]:
+            case ["server", "image", "create", "--wait", "--name", image, "--property", "commit=0123abcd", name]:
                 assert self.servers[name] == "SHUTOFF", "a running disk is snapshotted half written"
                 self.images[image] = "queued" if self.trouble == "snapshot queued" else "active"
                 return 0, ""
             case ["image", "show", image, *_]:
-                return 0, self.images.get(image, "")
+                return 0, json.dumps({"id": "id-of-it", "status": self.images[image]})
         raise AssertionError(argv)
 
-    def ssh(self, command, stdin):
-        if command == "true":
-            return (255 if self.trouble == "no ssh" or self.now < 20 else 0), ""
+    def ssh(self, login, command, stdin):
+        if command.startswith("cat /proc/"):
+            up = self.trouble != "no ssh" and self.now >= 20 and not (self.trouble == "never back" and self.boots > 1)
+            return (0 if up else 255), f"boot {self.boots}"
         if command.endswith("tar -C /tmp -xf -"):
-            self.sent = tarfile.open(fileobj=io.BytesIO(stdin)).getmembers()
+            with tarfile.open(fileobj=stdin) as archive:
+                self.sent = {member.name: member.isfile() for member in archive.getmembers()}
         if command.endswith("install.sh"):
             return int(self.trouble == "install fails"), ""
-        if command == "sudo sh -s":
-            names = [name for name, _ in self.module.checks("infra")]
+        if "systemctl reboot" in command:
+            self.boots += 1
+        if command.startswith("curl"):
+            assert self.boots == 2, "a site that only runs until the reboot would pass"
+            return 0, "502" if self.trouble == "site down" else "302"
+        if "check()" in command:
+            names = [shlex.split(line)[1] for line in shlex.split(command)[-1].splitlines() if line.startswith("check ")]
+            assert len(names) > 8
             answered = [f"ok {name}" for name in names]
             if self.trouble == "check fails":
                 answered[1] = f"failed {names[1]}"
@@ -79,52 +94,177 @@ class Cloud:
 
 
 @pytest.fixture
-def bake(monkeypatch):
+def module(monkeypatch, tmp_path):
     loader = SourceFileLoader("cr_bake", str(BAKE))
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    monkeypatch.setitem(sys.modules, "cr_bake", module)
+    loader.exec_module(module)
+    module.CLOUD = tmp_path / "cloud.yaml"
+    module.CLOUD.write_text(SETTINGS)
+    module.THIS_MACHINE = tmp_path / "instance-id"
+    module.THIS_MACHINE.write_text("this-machine\n")
+    return module
+
+
+@pytest.fixture
+def bake(monkeypatch, module):
     monkeypatch.setenv("OS_AUTH_URL", "http://another.keystone:5000/v3")
 
     def baked(trouble=""):
         cloud = Cloud(module, trouble)
-        with pytest.MonkeyPatch.context() as loading:
-            loading.setitem(sys.modules, "time", SimpleNamespace(sleep=cloud.sleep, monotonic=lambda: cloud.now))
-            loader.exec_module(module)
-        module.subprocess = SimpleNamespace(run=cloud.run, PIPE=subprocess.PIPE)
+        module.time = SimpleNamespace(sleep=cloud.sleep, monotonic=lambda: cloud.now)
+        module.subprocess = SimpleNamespace(run=cloud.run, PIPE=subprocess.PIPE, DEVNULL=subprocess.DEVNULL)
         module.shutil = SimpleNamespace(which=lambda name: name)
-        return cloud, lambda: module.main(
-            ["infra", IMAGE, "--base", "ubuntu-24.04", "--network", "cr-dev", "--group", "cr-bake", "--key-name", "k",
-             "--key", "~/.ssh/k", "--cloud", "fsl-range"])
+        return cloud, lambda *argv: module.main([str(word) for word in argv])
 
     return baked
 
 
+@pytest.fixture
+def shop(tmp_path):
+    folder = tmp_path / "shop/image"
+    (folder / "range").mkdir(parents=True)
+    (folder / "image.yaml").write_text("base: ubuntu-22.04\nport: 8443\n")
+    (folder / "install.sh").write_text("#!/bin/sh\n")
+    (folder / "range/reset").write_text("#!/bin/sh\n")
+    return folder
+
+
+INFRA = ROOT / "deploy/roles/infra"
+
+
 @pytest.mark.parametrize("trouble", ["", "two creates fail"])
-def test_a_bake_leaves_an_active_image_and_no_builder_and_hands_the_role_over_with_its_links_resolved(bake, trouble):
+def test_a_role_s_bake_leaves_an_active_image_and_no_builder_and_names_it_in_cloud_yaml(bake, module, trouble):
     cloud, run = bake(trouble)
 
-    assert run() == 0
+    assert run(INFRA) == 0
 
-    assert (cloud.images, cloud.servers) == ({IMAGE: "active"}, {})
-    assert "infra/local.rules" in {member.name for member in cloud.sent if member.isfile()}
+    [(image, status)] = cloud.images.items()
+    assert MADE.fullmatch(image) and status == "active" and cloud.servers == {} and cloud.boots == 1
+    assert cloud.sent["infra/local.rules"], "a link would dangle on the builder"
+    before, after = SETTINGS.splitlines(), module.CLOUD.read_text().splitlines()
+    assert [(old, new) for old, new in zip(before, after, strict=True) if old != new] == [
+        ("    infra: cr-infra-bake1", f"    infra: {image}")]
+
+
+def test_a_target_s_bake_takes_what_is_not_in_the_repo_sees_the_site_after_a_reboot_and_says_the_id(
+        bake, module, shop, tmp_path, capsys):
+    (tmp_path / "site.tar.gz").write_text("private")
+    cloud, run = bake()
+
+    assert run(shop, tmp_path / "site.tar.gz") == 0
+
+    [image] = cloud.images
+    assert MADE.fullmatch(image) and cloud.servers == {} and cloud.boots == 2
+    assert cloud.sent["shop/install.sh"] and cloud.sent["shop/site.tar.gz"]
+    [asked] = [argv[-1] for argv in cloud.asked if argv[-1].startswith("curl")]
+    assert asked.endswith("https://127.0.0.1:8443/")
+    [created] = [argv for argv in cloud.asked if argv[3:5] == ["server", "create"]]
+    assert " --image ubuntu-22.04 --flavor dba.small --network dev " in " ".join(created)
+    assert f"image {image}, id id-of-it" in capsys.readouterr().out and module.CLOUD.read_text() == SETTINGS
 
 
 @pytest.mark.parametrize("trouble, said, builder", [
     ("install fails", "install.sh failed", True),
     ("check fails", "1 check.s. failed", True),
     ("answer cut short", "1 check.s. failed", True),
+    ("never back", "gave no ssh in 900 s", True),
+    ("site down", "no answer on port 8443 in 600 s after a reboot .last code 502", True),
     ("never shuts off", "is ACTIVE, not SHUTOFF", True),
     ("snapshot queued", "is queued, not active", True),
     ("no ssh", "gave no ssh in 900 s", True),
     ("every create fails", "did not become ACTIVE in 3 attempts", False),
-    ("image stands", f"already holds an image named {IMAGE}", False),
-    ("server stands", f"a server named {BUILDER} stands", True),
+    ("elsewhere", "name a network it reaches by ssh", False),
 ])
-def test_a_bake_that_fails_makes_no_active_image_and_keeps_only_a_builder_worth_a_look(bake, trouble, said, builder):
+def test_a_bake_that_fails_makes_no_active_image_and_keeps_only_a_builder_worth_a_look(
+        bake, shop, trouble, said, builder):
     cloud, run = bake(trouble)
-    held = dict(cloud.images)
 
     with pytest.raises(SystemExit, match=said):
-        run()
+        run(shop)
 
-    assert {name for name, status in cloud.images.items() if status == "active"} == set(held)
-    assert (BUILDER in cloud.servers) == builder
+    assert "active" not in cloud.images.values()
+    assert bool(cloud.servers) == builder
+
+
+def windows(shop):
+    (shop / "install.sh").rename(shop / "install.ps1")
+
+
+@pytest.mark.parametrize("change, said", [
+    (windows, "makes only Linux images for now"),
+    (lambda shop: (shop / "install.sh").unlink(), "has no install.sh"),
+    (lambda shop: (shop / "image.yaml").unlink(), "has no image.yaml"),
+    (lambda shop: (shop / "image.yaml").write_text("user: ubuntu\n"), "must name base"),
+    (lambda shop: (shop / "image.yaml").write_text("base: u\nprot: 80\n"), "nothing else"),
+    (lambda shop: None, "there is no .*gone.tar.gz"),
+])
+def test_a_folder_that_cannot_be_baked_is_refused_before_a_vm_is_made(bake, shop, change, said):
+    cloud, run = bake()
+    change(shop)
+
+    with pytest.raises(SystemExit, match=said):
+        run(shop, shop / "gone.tar.gz")
+
+    assert cloud.asked == []
+
+
+def test_a_role_with_no_line_in_cloud_yaml_is_refused_before_a_vm_is_made(bake, module):
+    cloud, run = bake()
+    module.CLOUD.write_text(SETTINGS.replace("    infra: cr-infra-bake1\n", ""))
+
+    with pytest.raises(SystemExit, match="no line for infra under compute.images"):
+        run(INFRA)
+
+    assert cloud.asked == []
+
+
+LEFT = {"etc/ssh/ssh_host_ed25519_key": "no ssh host key", "home/ubuntu/.ssh/authorized_keys": "no key of the builder",
+        "root/.ssh/authorized_keys": "no key of the builder", "root/.bash_history": "no shell history",
+        "home/ubuntu/.mysql_history": "no shell history", "tmp/shop/site.tar.gz": "no file of the build",
+        "etc/slot.env": "no file of the build", "etc/machine-id": "the machine id is empty",
+        "var/lib/cloud/instance": "cloud-init's instance is cleaned"}
+
+
+@pytest.fixture
+def builder(module, shop, tmp_path):
+    host = Host(tmp_path / "builder", **{name: "exit 0" for name in ("ldconfig", "systemd-sysusers", "journalctl", "fstrim")},
+                **{"systemd-analyze": "exit 1", "stat": 'echo "root $(/usr/bin/stat -c %a "$3")"',
+                   "cloud-init": 'rm -f "$ROOT/var/lib/cloud/instance"'})
+    host.command("usr/lib/systemd/systemd-update-done", "exit 0")
+    host.write("etc/hosts", "127.0.1.1 bake-shop\n127.0.0.1 localhost\n")
+    host.write("var/log/syslog", "accepted publickey")
+    for judge in ("reset", "check"):
+        host.write(f"opt/range/{judge}").chmod(0o700)
+    folder = module.folder_at(shop)
+
+    def failed(seal=""):
+        expected = module.target_checks(folder)
+        script = "\n".join([seal, module.check_script(expected)]).replace("@name@", "shop").replace("@user@", "ubuntu")
+        ran = host.run(re.sub(r"/(?=opt/range|tmp/shop)", f"{host.root}/", script))
+        return module.judged(ran.stdout.replace(f"{host.root}/", "/"), expected)
+
+    return host, failed
+
+
+@pytest.mark.parametrize("left", LEFT)
+def test_what_a_builder_leaves_fails_its_check_until_it_is_sealed(module, builder, left):
+    host, failed = builder
+    assert failed() == []
+    host.write(left, "left by the build")
+
+    assert failed() == [LEFT[left]]
+
+    assert failed(module.SEAL) == []
+    assert (host.at("etc/hosts").read_text(), host.at("var/log/syslog").read_text()) == ("127.0.0.1 localhost\n", "")
+
+
+def test_a_judge_file_another_account_may_run_or_one_that_was_not_installed_fails(builder):
+    host, failed = builder
+    host.at("opt/range/check").chmod(0o755)
+    host.at("opt/range/reset").unlink()
+
+    assert failed() == [f"/opt/range/{name} is root's with mode 700" for name in ("reset", "check")]
+
+    host.at("opt/range/check").unlink()
+    assert failed() == ["/opt/range/reset is root's with mode 700"]
