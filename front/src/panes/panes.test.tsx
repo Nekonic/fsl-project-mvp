@@ -10,6 +10,7 @@ import { SignedIn } from "../testing/signedIn";
 import { t } from "../strings";
 import { ConfirmButton, KeptPane } from "../ui";
 import { ProblemText } from "./Brief";
+import { rememberWargames } from "../wargame";
 import { Kibana, KIBANA_CHECK_EVERY_MS, KIBANA_GIVE_UP_MS, KIBANA_RELOAD_AFTER_MS, KIBANA_REREAD_EVERY_MS } from "./Kibana";
 import { addressX, freeSpan, nodeLabel, READABLE_TEXT_PX, readableSizes, sharedScale, zoneCaption } from "./Map";
 import { Origins } from "./Origins";
@@ -274,6 +275,19 @@ describe("the Kibana pane", () => {
     Object.assign(served.answers, SPACE);
     act(() => { vi.advanceTimersByTime(KIBANA_REREAD_EVERY_MS); });
     await waitFor(() => expect(frame()).toBeTruthy());
+  });
+
+  it.each([
+    ["the defender who joined another's range, until the start", "blue-player", "created", true, true],
+    ["the defender who opened the range and read it there", "red-player", "created", true, false],
+    ["the defender of a site without customers", "blue-player", "created", false, false],
+    ["the defender of a running round", "blue-player", "running", true, false],
+  ])("tells the mistake rule to %s: %s, %s", async (_whom, user, phase, customers, told) => {
+    rememberWargames([{ id: "w1", customers }]);
+    serveRound({ round: { phase }, answers: SPACE });
+    render(<SignedIn user={user}><Kibana round={ROUND} side="defence" /></SignedIn>);
+    await waitFor(() => expect(document.querySelector(".frame-empty")?.textContent).toBeTruthy());
+    expect(document.body.textContent!.includes(t("lobby.mistake_rule"))).toBe(told);
   });
 
   it("takes no keyboard while another pane is shown", async () => {

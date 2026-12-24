@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ApiError } from "../api/client";
-import { useResource } from "../api/hooks";
+import { useResource, useSession } from "../api/hooks";
 import { passes } from "../api/watch";
 import { localNow, useSecondsWhile } from "../elapsed";
 import { errorText, t } from "../strings";
 import { Button, FrameEmpty, Pane, ToolFrame, frameFailed, pageIn } from "../ui";
+import { wargameHasCustomers } from "../wargame";
 import { useRoundPhase } from "./phase";
 import type { PaneProps } from "./types";
 
@@ -97,8 +98,13 @@ function closedLine(error: ApiError): string {
   return errorText(error);
 }
 
+function BeforeStart({ opener, wargame }: { opener: string | null; wargame: string }) {
+  const readOnRangePage = opener === useSession().me?.user;
+  return <>{t("pane.before_start")}{!readOnRangePage && wargameHasCustomers(wargame) && <><br />{t("lobby.mistake_rule")}</>}</>;
+}
+
 export function Kibana({ round }: PaneProps) {
-  const { phase, waiting: beforeStart, error: roundError } = useRoundPhase(round);
+  const { shown: played, phase, waiting: beforeStart, error: roundError } = useRoundPhase(round);
   const asking = phase && !beforeStart ? { params: { round_id: round } } : null;
   const space = useResource("/api/rounds/{round_id}/defence/kibana/", asking, { refreshOn: { round, kinds: SPACE_EVENTS } });
   const shown = space.data;
@@ -122,7 +128,7 @@ export function Kibana({ round }: PaneProps) {
             )}
           </div>
         )
-        : <FrameEmpty>{beforeStart ? t("pane.before_start") : error ? closedLine(error) : waiting}</FrameEmpty>}
+        : <FrameEmpty>{played && beforeStart ? <BeforeStart opener={played.opened_by} wargame={played.wargame} /> : error ? closedLine(error) : waiting}</FrameEmpty>}
     </Pane>
   );
 }
