@@ -61,6 +61,7 @@ export interface RequestEntry {
 
 export interface WargameDocument {
   image: string;
+  docker?: string;
   port: number;
   judge_files: string[];
   ids_rules: string;
@@ -106,11 +107,40 @@ function judgeFilesOf(objectives: Objective[]): string[] {
   return JUDGE_FILES.filter((file) => used.has(file));
 }
 
-export function builtWargame(draft: WargameDraft): WargameBody {
+export function builtWargame(draft: WargameDraft, stored?: StoredWargame["document"]): WargameBody {
+  const document: WargameDocument = { ...draft.document, judge_files: judgeFilesOf(draft.document.objectives) };
+  for (const [key, blank] of Object.entries(blankWargame().document)) {
+    if (stored && !(key in stored) && JSON.stringify(document[key]) === JSON.stringify(blank)) delete document[key];
+  }
+  return { wargame: { name: draft.wargame.name, lead: draft.wargame.lead, about: draft.wargame.about }, document };
+}
+
+export interface QuickFields {
+  name: string;
+  docker: string;
+}
+
+export function quickFieldsOf(stored: StoredWargame | undefined): QuickFields {
+  return { name: stored?.name ?? "", docker: String(stored?.document?.docker ?? "") };
+}
+
+export function quickWargame({ name, docker }: QuickFields, stored?: StoredWargame): WargameBody {
+  if (stored) return { wargame: { name, lead: stored.lead, about: stored.about }, document: { ...stored.document, docker } };
   return {
-    wargame: { name: draft.wargame.name, lead: draft.wargame.lead, about: draft.wargame.about },
-    document: { ...draft.document, judge_files: judgeFilesOf(draft.document.objectives) },
+    wargame: { name, lead: t("staff.quick.lead"), about: t("staff.quick.about") },
+    document: { docker, judge_files: ["reset"], objectives: [{ key: "flag", name: t("staff.quick.objective"), judge: "values_any", min_matched: 1 }] },
   };
+}
+
+const DOCKER_PULL = /^(?:sudo\s+)?docker\s+pull\s+(?:-\S+\s+)*/;
+const DOCKER_HUB = "hub.docker.com/";
+
+export function dockerImageOf(pasted: string): string {
+  const named = pasted.trim().replace(DOCKER_PULL, "");
+  const [kind, owner, image] = (named.split(DOCKER_HUB)[1] ?? "").split(/[?#]/)[0]!.split("/");
+  if (kind === "_" && owner) return owner;
+  if (kind === "r" && owner && image) return `${owner}/${image}`;
+  return named.startsWith("docker ") ? named : named.replace(/\s+/g, "");
 }
 
 export function freshName(taken: string[], prefix: string): string {
@@ -287,6 +317,7 @@ const WARGAME_FIELDS: Array<[string, StringKey, WargameTab]> = [
   ["wargame.lead", "staff.wargame.tech", "site"],
   ["wargame.about", "staff.wargame.about", "site"],
   ["document.image", "staff.wargame.image", "site"],
+  ["document.docker", "staff.quick.docker", "site"],
   ["document.port", "staff.wargame.port", "site"],
   ["document.ids_rules", "staff.wargame.ids_rules", "ids"],
   ["document.judge_files", "staff.wargame.objectives", "objectives"],
@@ -335,10 +366,11 @@ function textsOf(value: unknown): string[] {
   return Array.isArray(value) ? value.map(String) : [];
 }
 
-export const CHECK_GROUPS = ["prepare", "benign_answered", "attack_alerted", "objective_lost"] as const;
+export const CHECK_GROUPS = ["site", "prepare", "benign_answered", "attack_alerted", "objective_lost"] as const;
 export type CheckGroup = (typeof CHECK_GROUPS)[number];
 
 export function checkGroupOf(line: CheckLine): CheckGroup {
+  if (line.code === "site_baked" || line.code === "pages_collected") return "site";
   return line.code === "benign_answered" || line.code === "attack_alerted" || line.code === "objective_lost" ? line.code : "prepare";
 }
 
@@ -438,8 +470,13 @@ export function checkFinding(line: CheckLine, document: WargameDocument): CheckF
       return plain(t("staff.wargame.check_note.lost_before", { objectives: textsOf(params.objectives).map((key) => objectiveLabel(document, key)).join(", ") }));
     case "owner_mode":
       return plain(line.passed ? "" : t("staff.wargame.check_note.owner_mode", { owner: String(params.owner ?? ""), mode: String(params.mode ?? "") }));
+    case "bake_step":
+      return plain(tFor("staff.wargame.check_note.bake_step", String(params.step ?? "")));
+    case "pages":
+      return plain(t("staff.wargame.check_note.pages", { count: Number(params.count ?? 0) }));
     case "ssh_exit":
       return plain(t("staff.wargame.check_note.ssh_exit", { code: String(params.exit_code ?? "") }));
+    case "no_range":
     case "not_taken":
     case "not_aimed":
     case "check_not_printed":
@@ -449,3 +486,8 @@ export function checkFinding(line: CheckLine, document: WargameDocument): CheckF
   }
 }
 
+export function quickFailure(lines: CheckLine[]): string {
+  const failed = lines.find((line) => !line.passed);
+  const why = failed?.note === "bake_step" ? String(paramsOf(failed).step) : failed?.note === "no_range" || failed?.note === "pages" ? failed.note : failed?.code;
+  return tFor("staff.quick.failed", why ?? "", undefined, "staff.quick.failed.other");
+}

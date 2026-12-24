@@ -1,5 +1,6 @@
 import type { components } from "../../src/api/schema";
 import { refuse, reply } from "../fixture";
+import strings from "../../../strings/console.json";
 
 type Stored = components["schemas"]["StoredDocument"];
 type DocumentBody = components["schemas"]["DocumentRequest"];
@@ -26,12 +27,21 @@ const documents = new Map<number, Stored>([
 ]);
 let nextProblem = 9;
 
-function listed() {
-  return [...documents.values()].map((doc) => ({
+function listed(held: Stored[] = [...documents.values()]) {
+  return held.map((doc) => ({
     id: doc.problem.id, wargame: doc.problem.wargame, side: doc.problem.side,
     title: doc.problem.title, published: doc.problem.published, revision: doc.problem.revision, updated: doc.problem.updated,
   }));
 }
+
+const QUICK_PROBLEM: Stored = {
+  problem: {
+    id: 9, wargame: "w3", side: "defence", title: "우리 반 위키", summary: strings["staff.quick.lead"], body: strings["staff.quick.about"],
+    published: true, revision: 1, author: "staff-one", updated: UPDATED,
+  },
+  round: { time_limit_s: 1800, bot_steps: ["1", "2", "3"] },
+  start_posture: null,
+};
 
 const NOT_CHECKED = [{ path: "problem.wargame", code: "wargame_not_checked" as const, params: { choices: ["w1"] } }];
 
@@ -52,6 +62,8 @@ function stored(id: number, body: DocumentBody, revision: number): Stored {
 export const fixtures = [
   reply("get", "/api/staff/problems/", () => listed()),
   reply("get", "/api/staff/problems/{problem_id}/", (asked) => found(asked.params.problem_id)),
+  reply("get", "/api/staff/problems/", () => listed([...documents.values(), QUICK_PROBLEM]), { variant: "quick-passed" }),
+  reply("get", "/api/staff/problems/{problem_id}/", (asked) => (asked.params.problem_id === "9" ? QUICK_PROBLEM : found(asked.params.problem_id)), { variant: "quick-passed" }),
   reply("post", "/api/staff/problems/", (asked) => stored(nextProblem++, asked.body as DocumentBody, 1), { status: 201 }),
   reply("put", "/api/staff/problems/{problem_id}/", (asked) => {
     const was = found(asked.params.problem_id);

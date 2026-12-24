@@ -5,6 +5,7 @@ import w2 from "../../../wargames/w2/wargame.json";
 import w1Check from "../data/w1-check.json";
 import w2Check from "../data/w2-check.json";
 import images from "../data/images.json";
+import strings from "../../../strings/console.json";
 
 type Line = components["schemas"]["StaffWargameLine"];
 type Stored = components["schemas"]["StoredWargame"];
@@ -105,7 +106,66 @@ const BENIGN_ANSWER: TryAnswer = {
   alerts: [], alerts_waited_seconds: 15.3, lost: [], already_lost: [], judge_error: "",
 };
 
+type CheckLine = Check["lines"][number];
+
+const QUICK = "w3";
+const QUICK_WARGAME = { name: "우리 반 위키", lead: strings["staff.quick.lead"], about: strings["staff.quick.about"] };
+const QUICK_DOCUMENT = {
+  docker: "dokuwiki/dokuwiki:stable", judge_files: ["reset"],
+  objectives: [{ key: "flag", name: strings["staff.quick.objective"], judge: "values_any", min_matched: 1 }],
+};
+const QUICK_PAGES = ["/", "/doku.php?id=wiki:syntax", "/doku.php?id=wiki:welcome"];
+
+const checkLine = (code: CheckLine["code"], more: Partial<CheckLine> = {}): CheckLine => ({ code, subject: "", passed: true, detail: "", note: "", params: {}, ...more });
+
+const QUICK_LINES: Record<string, CheckLine[]> = {
+  "quick-running": [],
+  "quick-failed": [checkLine("site_baked", { passed: false, note: "bake_step", params: { step: "pull" }, detail: "Error response from daemon: pull access denied for dokuwiki/dokuwikii" })],
+  "quick-passed": [
+    checkLine("site_baked"), checkLine("range_ready"), checkLine("ids_rules"), checkLine("target_clock", { note: "seconds", params: { seconds: "+0.0" } }),
+    checkLine("judge_file", { subject: "reset", note: "owner_mode", params: { owner: "root", mode: "700", expected_owner: "root", expected_mode: "700" } }),
+    checkLine("reset_values", { note: "values", params: { count: 1 } }), checkLine("pages_collected", { note: "pages", params: { count: QUICK_PAGES.length } }),
+    ...QUICK_PAGES.map((_path, index) => checkLine("benign_answered", { subject: `page-${index + 1}`, note: "answered", params: { status: 200, alerts: [] } })),
+  ],
+};
+
+function quickCheck(variant: string): Check {
+  const state = variant === "quick-running" ? "running" as const : variant === "quick-failed" ? "failed" as const : "passed" as const;
+  const running = state === "running";
+  return {
+    wargame: QUICK, version: 1, check_state: running ? "unchecked" : state, state, allocation: null,
+    started: new Date(Date.now() - 83_000).toISOString(), finished: running ? null : now(), lines: QUICK_LINES[variant] ?? [],
+  };
+}
+
+function quickDocument(variant: string): Record<string, unknown> {
+  if (variant === "quick-failed") return { ...QUICK_DOCUMENT, docker: "dokuwiki/dokuwikii" };
+  if (variant === "quick-running") return QUICK_DOCUMENT;
+  return { ...QUICK_DOCUMENT, image: "site-image", benign_requests: QUICK_PAGES.map((path, index) => ({ name: `page-${index + 1}`, title: path, request: { method: "GET", path } })) };
+}
+
+function quickStored(variant: string): Stored {
+  const { check_state, state, allocation, started, finished, lines } = quickCheck(variant);
+  return {
+    id: QUICK, ...QUICK_WARGAME, site: `${QUICK}.${DOMAIN}`, revision: 1, passed_version: check_state === "passed" ? 1 : null, ready_ranges: 1, document: quickDocument(variant),
+    version: { number: 1, saved: SAVED, author: "admin", check_state, check_result: { state, allocation, started, finished, lines } },
+  };
+}
+
+function quickLine(variant: string): Line {
+  const { document: _document, ...rest } = quickStored(variant);
+  return { ...rest, deleted: null, waf_files: WAF_FILES, ids_rules: "" };
+}
+
+const quickFixtures = Object.keys(QUICK_LINES).flatMap((variant) => [
+  reply("get", "/api/staff/wargames/", () => [line("w1"), line("w2"), quickLine(variant)], { variant }),
+  reply("get", "/api/staff/wargames/{wargame_id}/", ({ params }) => (params.wargame_id === QUICK ? quickStored(variant) : stored(params.wargame_id ?? "w1")), { variant }),
+  reply("get", "/api/staff/wargames/{wargame_id}/check/", ({ params }) => (params.wargame_id === QUICK ? quickCheck(variant) : checks[params.wargame_id ?? "w1"] ?? w1Check as Check), { variant }),
+  refuse("get", "/api/staff/wargames/{wargame_id}/range/", 404, [{ path: "range", code: "not_found" }], { variant }),
+]);
+
 export const fixtures = [
+  ...quickFixtures,
   reply("get", "/api/staff/wargames/", [line("w1"), line("w2")]),
   reply("get", "/api/staff/wargames/", [line("w1"), { ...line("w2"), revision: 2, version: { number: 2, saved: SAVED, author: "admin", check_state: "failed", check_result: null } }], { variant: "check-failed" }),
   reply("get", "/api/staff/wargames/", [line("w1"), { ...line("w2"), passed_version: null, version: { number: 1, saved: SAVED, author: "admin", check_state: "unchecked", check_result: null } }], { variant: "wargame-unchecked" }),

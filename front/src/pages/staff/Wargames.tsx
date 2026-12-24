@@ -6,11 +6,12 @@ import { StaffPage } from "../../shell/StaffPage";
 import { t, type StringKey } from "../../strings";
 import { Button, Split, Stack } from "../../ui";
 import { useImports, type Imported } from "../../panes/staff/ProblemImport";
+import { QuickWargame } from "../../panes/staff/QuickWargame";
 import { ReadyRanges } from "../../panes/staff/ReadyRanges";
 import { WargameEditor } from "../../panes/staff/WargameEditor";
 import { WargameList } from "../../panes/staff/WargameList";
 import { WargameProblems } from "../../panes/staff/WargameProblems";
-import { NEW, wargamePlace, type WargamePlace } from "../../panes/staff/wargamePlace";
+import { NEW, QUICK, wargamePlace, type WargamePlace } from "../../panes/staff/wargamePlace";
 
 interface Made extends Imported {
   said: StringKey;
@@ -40,21 +41,29 @@ export function Wargames(_props: PageProps) {
     setMade({ wargame: id, problem: null, said: "staff.saved" });
     settledAt((now) => to.staffWargame(id, { tab: now.tab }));
   };
+  const quicklyMade = (id: string, started: boolean) => (started ? settledAt(() => to.staffWargame(id)) : changed());
+  const opened = () => {
+    if (at.wargame === null) return <ReadyRanges version={changes} onChanged={changed} />;
+    if (at.wargame === QUICK) {
+      return <QuickWargame onWritten={quicklyMade}><Button href={to.staffWargame(NEW)}>{t("staff.quick.by_hand")}</Button></QuickWargame>;
+    }
+    return (
+      <WargameEditor key={at.wargame} wargameId={at.wargame === NEW ? null : at.wargame} said={at.problem === null ? said : null}
+        onSaved={saved} onChanged={changed} onDeleted={() => settledAt(() => to.staffWargames())}>
+        {at.wargame !== NEW && <WargameProblems wargameId={at.wargame} problem={at.problem} said={said} onChanged={changed}
+          onMade={(one) => setMade({ ...one, said: "staff.saved" })} />}
+      </WargameEditor>
+    );
+  };
   return (
     <StaffPage section="nav.staff.wargames">
       <Stack gap="md">
         {imports.errors}
         <Split list={<WargameList at={at} version={changes} problemImport={() => imports.button("problem", "link")} actions={<>
           {imports.button("wargame")}
-          <Button tone="primary" small href={to.staffWargame(NEW)}>{t("staff.wargames.new")}</Button>
+          <Button tone="primary" small href={to.staffWargame(QUICK)}>{t("staff.wargames.new")}</Button>
         </>} />}>
-          {at.wargame === null
-            ? <ReadyRanges version={changes} onChanged={changed} />
-            : <WargameEditor key={at.wargame} wargameId={at.wargame === NEW ? null : at.wargame} said={at.problem === null ? said : null}
-              onSaved={saved} onChanged={changed} onDeleted={() => settledAt(() => to.staffWargames())}>
-              {at.wargame !== NEW && <WargameProblems wargameId={at.wargame} problem={at.problem} said={said} onChanged={changed}
-                onMade={(one) => setMade({ ...one, said: "staff.saved" })} />}
-            </WargameEditor>}
+          {opened()}
         </Split>
       </Stack>
     </StaffPage>

@@ -185,7 +185,7 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 | `GET\|POST /api/staff/wargames/`, `GET\|PUT\|DELETE /api/staff/wargames/<id>/` | 워게임 목록(`include_deleted=true`면 지운 것도, `deleted`에 지운 시각, 사이트 주소 `site`, 라운드가 시작할 때의 IDS 룰 `ids_rules`, 방어자가 고치는 WAF 파일 `waf_files`), 만들기, 읽기, 고치기, 지우기. 만들거나 문서를 바꾸면 버전이 하나 늘고 그 버전은 `unchecked`. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`. `docker`가 최신 버전과 같은 문서를 보내면 점검이 채운 `image`와 `benign_requests`를 이어받고(보낸 `image`는 버림), 다르면 둘 다 버림. 점검이 도는 동안 `docker`를 바꾸면 `409 check_running`. 문제나 열린 할당이 쓰거나 이미지를 굽고 있는 워게임은 `409 in_use`로 지우지 않음. 지운 워게임의 사이트 이미지는 Glance에서도 지움. 라운드 기록도 라운드용 할당도 없던 워게임은 버전, 닫힌 점검 할당, `/data/probes/<id>/`와 함께 행을 지워 번호를 돌려주고, 쓰인 적 있는 워게임은 `deleted`에 시각만 찍음 |
 | `GET /api/staff/wargames/<id>/export/`, `POST /api/staff/wargames/import/` | 워게임 내보내기와 가져오기. 가져온 문서는 다음 번호를 받고 `unchecked` 버전으로 저장됨. `?into=<id>`는 버전이 없는 워게임에 첫 버전을 넣음 |
 | `GET /api/staff/images/` | 클라우드의 active Glance 이미지(target 이미지 고르기) |
-| `POST\|GET /api/staff/wargames/<id>/check/` | 마지막 버전의 점검 시작(`202`, 이미 돌고 있으면 `409 check_running`, range를 더 띄울 수 없으면 `503 range_quota_full`)과 진행 읽기(`state`, 줄 목록). `docker`만 있고 `image`가 없는 버전은 이미지를 먼저 굽고, 그동안 두 답의 `allocation`은 `null`임. 이미지를 굽고 나서 range를 더 띄울 수 없으면 `range_ready` 줄이 `note` `no_range`로 실패하고, 이미지는 남아 다음 점검이 씀. `range_ready`, `judge_file`, `reset_values` 줄이 실패하면 `image`를 문서에서 빼서 다음 점검이 다시 구움(통과한 적 있는 이미지는 잇달아 2번 실패할 때). 줄마다 `note`와 `params`가 찾은 것을 값으로 담고 화면이 한국어로 씀. `detail`은 `bin/cloud`가 찍는 영어 한 줄이고 화면은 `note`가 `raw`인 줄(오류, 판정 파일 `stat`, `note` 이전에 저장된 줄)에서만 그대로 보여 줌 |
+| `POST\|GET /api/staff/wargames/<id>/check/` | 마지막 버전의 점검 시작(`202`, 이미 돌고 있으면 `409 check_running`, range를 더 띄울 수 없으면 `503 range_quota_full`)과 진행 읽기(`state`, 줄 목록). `docker`만 있고 `image`가 없는 버전은 이미지를 먼저 굽고, 그동안 두 답의 `allocation`은 `null`임. 이미지를 굽고 나서 range를 더 띄울 수 없으면 `range_ready` 줄이 `note` `no_range`로 실패하고, 이미지는 남아 다음 점검이 씀. `range_ready`, `judge_file`, `reset_values` 줄이 실패하면 `image`를 문서에서 빼서 다음 점검이 다시 구움(통과한 적 있는 이미지는 잇달아 2번 실패할 때). 줄마다 `note`와 `params`가 찾은 것을 값으로 담고 화면이 한국어로 씀. `detail`은 `bin/cloud`가 찍는 영어 한 줄이고 화면은 `note`가 `raw`인 줄(오류, 판정 파일 `stat`, `note` 이전에 저장된 줄)과 `bake_step`인 줄(이미지를 굽던 VM이 찍은 글)에서만 그대로 보여 줌 |
 
 ### 사람과 Agent가 쓰는 API
 
@@ -424,9 +424,10 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                        StartPosture(문제의 WAF와 IDS 설정: 워게임의 설정을 읽기 전용으로 보이거나 그 자리에서 고침)
                        MissionsEditor(문제의 미션 단계는 학습자 역할에 공격이 있을 때만, 워게임의 sandbox 단계)
                        WargameList(워게임과 그 문제 목록)  WargameEditor(워게임 문서 한 장을 나눈 탭과 점검)
+                       QuickWargame(이름과 Docker 이미지 칸, 만들기, 걸린 시간. 새 워게임과 아직 통과한 적 없는 Docker 워게임)
                        wargamePlace.ts(주소에서 워게임, 탭, 문제 읽기)  ReadyRanges(미리 켜 둘 range 수)
                        WargameRequests(정상 요청, 공격 요청, 보내 보기 응답)  wargameRange.ts(작성용 range와 점검 읽기)
-                       CheckPanel(점검의 실행 버튼과 결과: 묶음 4개, 실패한 묶음만 펼침, 알림은 엔진 이름과 룰 번호)
+                       CheckPanel(점검의 실행 버튼과 결과: 묶음 5개 중 줄이 있는 묶음, 실패한 묶음만 펼침, 알림은 엔진 이름과 룰 번호)
                        wargameDocument.ts(워게임 문서 타입, 요청을 HTTP 원문으로 읽고 쓰기, 목표에서 판정 파일 계산)
                        document.ts(문제와 posture 문서의 타입, 빈 라운드 설정, 분과 초, 학습자 역할에 맞춘 Agent 난이도 이름)
   src/pages/   얇은 배치: 어떤 패널을 어디에 둘지. Login  Signup  Home  RoundLobby(대전 방식, Agent 난이도)
@@ -1470,7 +1471,7 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
    `{site}`로 씀. 사이트 이름은 id로 계산하므로 적지 않음.
 2. 관리자 계정으로 `POST /api/staff/wargames/import/`(`staff_wargame_import`)나 `POST /api/staff/wargames/`에 그
    문서를 보냄. 다음 번호를 받고 `unchecked` 버전으로 저장되어 아직 어디에도 나오지 않음. 관리자 화면
-   워게임(`/staff`)은 같은 문서를 탭과 칸으로 나눠 쓰고 5, 6의 보내 보기와 점검도 그 화면에서 함(가이드 7, 8).
+   워게임(`/staff`)의 추가는 이름과 `docker`만 받아 이 문서를 보내고, 직접 설정은 같은 문서를 탭과 칸으로 나눠 쓰고 5, 6의 보내 보기와 점검도 그 화면에서 함(가이드 7, 8).
 3. 점검은 공격 요청마다 그 요청의 `expect`를 담은 IDS나 WAF 알림이 있으면 통과함(`training/defence/rules.check_alerts`).
    새 워게임은 IDS 룰 없이 시작하므로, WAF 알림에 `expect`가 없는 요청은 `ids_rules`에 signature를 쓰고 `msg`에 그
    요청의 `expect`를 넣음.

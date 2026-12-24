@@ -154,7 +154,7 @@ describe("the staff area", () => {
     ]);
     expect([listed(root, "First round").textContent, listed(root, "Second round").textContent]).toEqual(["First round", `Second round${t("staff.unpublished")}`]);
     expect(groups.map((group) => group.querySelector(".list-group a")?.getAttribute("href"))).toEqual(["w1", "w2", "w3", "w10"].map((id) => `/staff/wargames/${id}?tab=problems&problem=new`));
-    expect(linkNamed(root, ".is-beside .pick-actions", t("staff.wargames.new")).getAttribute("href")).toBe("/staff/wargames/new");
+    expect(linkNamed(root, ".is-beside .pick-actions", t("staff.wargames.new")).getAttribute("href")).toBe("/staff/wargames/quick");
   });
 
   it("sets how many ranges a wargame keeps ready, and says how many slots there are and what the kept ranges take", async () => {

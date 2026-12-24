@@ -124,7 +124,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Staff find a player's rounds on 기록 by part of the name (`player` on `GET /api/records/`, filtered before paging, 403 `not_staff` for others). (2026-12-23)
 - A press on the home page decides the form of the range page (its problem and matchup), over the range's last round; coming back to a range keeps what was last chosen there. (2026-12-23)
 - When the session ends, a page with unsaved changes stays mounted under the sign-in form and is shown again after sign-in; every other page goes to `/login?next=`. (2026-12-23)
-- Staff write a wargame, check it and write its problems on one screen: the list on the left holds every wargame with its problems, and an opened wargame is the tabs 사이트 (name, tech, description, image, port, the site shown), 목표, 요청 (benign and attack requests: a request as raw HTTP text, a tool run as one command line), IDS 룰 (starting rules, empty for a new wargame), 미션, 점검 and 문제; the first five are one document with one save, and the judge files follow from the objectives' judges. The tab and the open problem are in the address; an unsaved edit stays across the tabs and is asked about (`staff.unsaved`) before another problem, wargame or page. Staff play a saved problem from 직접 해보기 before they publish it. (2026-12-10, 2026-12-22)
+- Staff write a wargame, check it and write its problems on one screen: the list on the left holds every wargame with its problems, and an opened wargame is the tabs 사이트 (name, tech, description, image, port, the site shown), 목표, 요청 (benign and attack requests: a request as raw HTTP text, a tool run as one command line), IDS 룰 (starting rules, empty for a new wargame), 미션, 점검 and 문제; the first five are one document with one save, and the judge files follow from the objectives' judges. The tab and the open problem are in the address; an unsaved edit stays across the tabs and is asked about (`staff.unsaved`) before another problem, wargame or page. Staff play a saved problem from 직접 해보기 before they publish it. 추가 opens a form with two fields, 이름 and Docker 이미지, and one button that creates the wargame and starts its check; 직접 설정 beside it opens the tabs for a new wargame. The address of a Docker wargame shows that form while no version of it has passed and it has no problem, and the tabs from its first pass on. (2026-12-10, 2026-12-22, 2026-12-24)
 - A request name is lowercase letters, digits and hyphens (`[a-z0-9][a-z0-9-]{0,79}`), refused at save and import otherwise; a tool request runs `curl` or `sqlmap` only, the two programs the platform marks (`-H`, `--headers=`); an HTTP request goes out with its path exactly as written, an escape in it never decoded. (2026-12-12)
 - A problem holds the WAF and IDS settings its rounds start with (`Problem.start_posture`: `suricata_rules`, `waf_files`), written in the problem editor, and the problem's one revision guards them: a save from a stale base answers `409 stale_revision` and writes nothing. A part left empty is the wargame's own: the IDS rules of its latest passed version, the WAF files of the image. The rules pass the same line check as a wargame's. A problem is deleted unless a round of it has not ended (`409 in_use`); its ended rounds and their records stay without it. A `crs-setup.conf` that sets no `tx.crs_setup_version` is refused (`crs_setup_replaced`), since it replaces the stock file and CRS would answer every request with 500. (2026-12-12, 2026-12-22, 2026-12-23)
 - Example addresses are 10.10.10.0/24. (2026-11-15)
@@ -22077,7 +22077,7 @@ exclusion for that one field of that one action, and corrected it when the first
 
 The guide of 14 steps for one problem drew "뭐이리 복잡하게 하냐 간단하게 가능한데" and "좀 쉽게쉽게 만들 수 있도록 해 거의 뭐
 초등학생 중학생이 와도 만들수있는수준". What a maker decides is the name and the site; everything else on the editor's
-seven tabs follows from those two. This entry is the server's half. The form is built on it afterwards.
+seven tabs follows from those two.
 
 | Choice | Reason |
 |---|---|
@@ -22097,6 +22097,17 @@ seven tabs follows from those two. This entry is the server's half. The form is 
 | Another `docker` is refused while a check runs | The check goes on with the old site. Its pass would have published the new name and texts over it |
 | `first_problem_settled` is a field of the wargame | A failed check of the only version takes its `passed` away, so the check states cannot tell the first pass from a later one, and a problem staff deleted came back |
 | The texts the form sends name no Docker image | Name, lead and about belong to the wargame and not to a version, so a save shows them at once, over the site of the last passed version |
+
+The form (`front/src/panes/staff/QuickWargame.tsx`):
+
+| Choice | Reason |
+|---|---|
+| Nothing on it but the two fields, 만들기 and 직접 설정 | "뭐 할게 왜이리 많아 그냥 더 쉽게 해" |
+| A Docker wargame with a problem keeps the tabs, passed version or not | `passed_version` is null again after a failed check of the only version. The form alone at that address would have put its published problem out of reach |
+| A press on a wargame that exists reads it again and saves only when a field changed, over the stored document | The check moves the revision, and an imported document may hold attack requests the form does not show |
+| 삭제 stands beside 만들기 once the wargame exists and nothing runs | A wargame that never passes could not be deleted on any screen |
+| A failure is one sentence with a cause and an action, and the builder's own lines are on the 점검 tab alone | The person at the form cannot act on Docker's output |
+| The tabs leave out the parts a document never had and that are still empty | A new name alone would have added `port` and empty lists, and so made a version nobody checked |
 
 `bake.sh` ran for real on 2026-12-24 01:17 (`docs/OPENSTACK.md` 3.6). Two lines are different since: `! curl | grep` does
 not end a `set -e` script, so a site that serves `/flag.txt` went through and it is an `if` now, and the script waits 30 s

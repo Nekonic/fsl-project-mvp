@@ -1,21 +1,17 @@
-import { minutesSeconds } from "../../format";
-import { ELAPSED_TICK_MS } from "../../elapsed";
-import { useServerNow } from "../../api/serverClock";
 import { errorText, t, tFor } from "../../strings";
 import { Badge, Button, FieldNote, Stack, Table, Text, type Column } from "../../ui";
 import {
   alertName, CHECK_GROUPS, checkFinding, checkStateWord, checkGroupOf, checkLineName, type CheckAlert, type CheckGroup, type CheckLine, type WargameDocument,
 } from "./wargameDocument";
-import type { useWargameCheck } from "./wargameRange";
+import { useCheckElapsed, type useWargameCheck } from "./wargameRange";
 
-type Checking = ReturnType<typeof useWargameCheck>;
+export type Checking = ReturnType<typeof useWargameCheck>;
 
 function CheckState({ checking }: { checking: Checking }) {
   const check = checking.check;
-  const now = useServerNow(check?.state === "running", ELAPSED_TICK_MS);
-  const runningFor = check?.started ? Math.max(0, Math.floor((now - Date.parse(check.started)) / 1000)) : 0;
+  const elapsed = useCheckElapsed(check);
   if (!check) return null;
-  if (check.state === "running") return <Badge tone="warn">{t("staff.wargame.check_running", { elapsed: minutesSeconds(runningFor) })}</Badge>;
+  if (check.state === "running") return <Badge tone="warn">{t("staff.wargame.check_running", { elapsed })}</Badge>;
   const state = checkStateWord(check.check_state);
   return <>
     <Text strong>{t("staff.wargame.version", { number: check.version })}</Text>
@@ -42,6 +38,7 @@ function Finding({ line, document }: { line: CheckLine; document: WargameDocumen
   const found = checkFinding(line, document);
   return <>
     {found.text && <span>{found.text}</span>}
+    {line.note === "bake_step" && line.detail && <code class="check-raw">{line.detail}</code>}
     <Alerts alerts={found.alerts} signatures={found.signatures} />
   </>;
 }

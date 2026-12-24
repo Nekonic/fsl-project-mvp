@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError } from "../../api/client";
+import { useServerNow } from "../../api/serverClock";
 import { untilAllocation, watchAllocation } from "../../api/watch";
+import { ELAPSED_TICK_MS } from "../../elapsed";
+import { minutesSeconds } from "../../format";
 import type { CheckLine, RequestEntry, TriedKind, TryAnswer, TryRange } from "./wargameDocument";
 import { triedEntry } from "./wargameDocument";
 
 export const TRY_TIMEOUT_MS = 20 * 60_000;
+export const BAKE_REREAD_MS = 5_000;
 
 export type WargameCheck = {
   version: number;
@@ -15,7 +19,7 @@ export type WargameCheck = {
   lines: CheckLine[];
 };
 
-function failedAs(failed: unknown): ApiError {
+export function failedAs(failed: unknown): ApiError {
   return failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]);
 }
 
@@ -197,6 +201,13 @@ export function useWritingRange(wargameId: string | null) {
   return { range, error, busy, trying, tries, starting: opening || waiting, open, close, reopen, refresh, send };
 }
 
+export type CheckRun = Pick<WargameCheck, "state" | "started" | "lines">;
+
+export function useCheckElapsed(run: CheckRun | null): string {
+  const now = useServerNow(run?.state === "running", ELAPSED_TICK_MS);
+  return minutesSeconds(run?.started ? (now - Date.parse(run.started)) / 1000 : 0);
+}
+
 export function useWargameCheck(wargameId: string | null, onFinished: () => void) {
   const [check, setCheck] = useState<WargameCheck | null>(null);
   const [error, setError] = useState<ApiError | undefined>(undefined);
@@ -225,6 +236,13 @@ export function useWargameCheck(wargameId: string | null, onFinished: () => void
     setCheck(null);
     reread().catch(() => undefined);
   }, [reread]);
+
+  const baking = check?.state === "running" && (check.allocation ?? null) === null;
+  useEffect(() => {
+    if (!baking) return undefined;
+    const timer = setInterval(() => void reread(), BAKE_REREAD_MS);
+    return () => clearInterval(timer);
+  }, [baking, reread]);
 
   const checking = check?.state === "running" ? check.allocation ?? null : null;
   useEffect(() => (checking ? watchAllocation(checking, () => void reread()) : undefined), [checking, reread]);

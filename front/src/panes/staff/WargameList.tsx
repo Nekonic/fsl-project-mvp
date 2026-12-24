@@ -7,6 +7,7 @@ import { t } from "../../strings";
 import { Button, ErrorNotice, Loading, PickList, Row, Stack, type PickItem } from "../../ui";
 import { checkStateWord, wargameNumber, type WargameLine } from "./wargameDocument";
 import { NEW, type WargamePlace } from "./wargamePlace";
+import type { CheckRun } from "./wargameRange";
 
 type ProblemLine = Schemas["StaffProblem"];
 
@@ -26,10 +27,11 @@ function problemItem(problem: ProblemLine, opened: number | null): PickItem {
 
 export function wargameLineSub(line: Pick<WargameLine, "version" | "passed_version">): string[] {
   const version = line.version;
-  const running = (version?.check_result as { state?: string } | null | undefined)?.state === "running";
-  const latest = version
-    ? [t("staff.wargame.version", { number: version.number }), checkStateWord(running ? "running" : version.check_state)].filter(Boolean).join(" ")
-    : "";
+  const result = version?.check_result as Partial<CheckRun & { allocation: number | null }> | null | undefined;
+  const running = result?.state === "running";
+  const making = running && line.passed_version === null && (result.allocation === null || result.lines?.[0]?.code === "site_baked");
+  const state = making ? t("staff.quick.making", { elapsed: "" }).trim() : checkStateWord(running ? "running" : version?.check_state ?? "");
+  const latest = version ? [t("staff.wargame.version", { number: version.number }), state].filter(Boolean).join(" ") : "";
   const passed = line.passed_version !== null && line.passed_version !== version?.number ? t("staff.wargame.passed_version", { number: line.passed_version }) : "";
   return [latest, passed].filter(Boolean);
 }

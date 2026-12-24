@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { t } from "../../strings";
 import {
-  builtWargame, checkFinding, checkLineName, commandOf, commandText, requestOf, requestText, SITE_PORTS, triedEntry, wargameDraftOf,
+  builtWargame, checkFinding, checkGroupOf, checkLineName, commandOf, commandText, dockerImageOf, quickFailure, requestOf, requestText, SITE_PORTS, triedEntry, wargameDraftOf,
   type CheckLine, type HttpRequest, type StoredWargame, type WargameDocument,
 } from "./wargameDocument";
 
@@ -30,6 +30,46 @@ describe("the text an example request is edited as", () => {
 
   it("leaves the example as it was when it is saved", () => {
     for (const example of EXAMPLES) expect(builtWargame(wargameDraftOf({ ...example.wargame, document: example.document } as unknown as StoredWargame))).toEqual(example);
+  });
+});
+
+describe("a wargame made from a Docker image", () => {
+  const document = { docker: "dokuwiki/dokuwiki", judge_files: ["reset"], objectives: [{ key: "flag", name: "Flag", judge: "values_any", min_matched: 1 }], image: "img-1" };
+  const stored = { name: "Wiki", lead: "", about: "", document } as unknown as StoredWargame;
+
+  it("is saved by the whole editor without the empty parts it never had, so a new name alone changes no document", () => {
+    expect(builtWargame(wargameDraftOf(stored), stored.document).document).toEqual(document);
+    const draft = wargameDraftOf(stored);
+    draft.document.ids_rules = "# own";
+    expect(builtWargame(draft, stored.document).document).toEqual({ ...document, ids_rules: "# own" });
+  });
+
+  it.each([
+    ["dokuwiki/dokuwiki:stable", "dokuwiki/dokuwiki:stable"],
+    ["  docker pull dokuwiki/dokuwiki:stable\n", "dokuwiki/dokuwiki:stable"],
+    ["sudo docker pull -q nginx", "nginx"],
+    ["https://hub.docker.com/r/dokuwiki/dokuwiki", "dokuwiki/dokuwiki"],
+    ["hub.docker.com/r/dokuwiki/dokuwiki/tags?name=stable", "dokuwiki/dokuwiki"],
+    ["https://hub.docker.com/_/nginx", "nginx"],
+    ["dokuwiki / dokuwiki", "dokuwiki/dokuwiki"],
+    ["docker run -p 80:80 nginx", "docker run -p 80:80 nginx"],
+  ])("takes %j as %j", (pasted, image) => expect(dockerImageOf(pasted)).toBe(image));
+
+  const line = (code: string, note = "", params = {}) => ({ code, subject: "", passed: false, detail: "", note, params }) as unknown as CheckLine;
+  const STEPS = ["start", "pull", "answer", "flag", "seal", "room", "time", "stopped", "image"];
+
+  it("says a cause and what to do for every step of the bake and every other end the check names", () => {
+    const other = quickFailure([line("target_clock", "seconds")]);
+    const told = [...STEPS.map((step) => line("site_baked", "bake_step", { step })), line("range_ready", "no_range"), line("pages_collected", "pages", { count: 0 }), line("site_baked", "raw"), line("check_interrupted")].map((one) => quickFailure([one]));
+    expect(told.filter((text) => text === other || !/^.+니다\. .+세요\.$/.test(text))).toEqual([]);
+    expect(other).toBe(t("staff.quick.failed.other"));
+  });
+
+  it("has its two lines under a heading of their own in the check, with a text for every note", () => {
+    expect([line("site_baked"), line("pages_collected"), line("range_ready")].map(checkGroupOf)).toEqual(["site", "site", "prepare"]);
+    const found = [...STEPS.map((step) => line("site_baked", "bake_step", { step })), line("range_ready", "no_range"), line("pages_collected", "pages", { count: 12 })].map((one) => checkFinding(one, {} as WargameDocument).text);
+    expect(found.filter((text) => !/[가-힣]/.test(text))).toEqual([]);
+    expect(found.at(-1)).toBe("페이지 12개");
   });
 });
 

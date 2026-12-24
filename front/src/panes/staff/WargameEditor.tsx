@@ -1,12 +1,12 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError } from "../../api/client";
 import { useAction, useResource } from "../../api/hooks";
 import { minutesSeconds } from "../../format";
 import { ELAPSED_TICK_MS, useSecondsWhile } from "../../elapsed";
 import { useServerNow } from "../../api/serverClock";
 import { to } from "../../links";
-import { askToLeave, useLeaveGuard, usePlace } from "../../router";
+import { askToLeave, moveTo, useLeaveGuard, usePlace } from "../../router";
 import { errorLine, errorText, t, tFor, type ShownError, type StringKey } from "../../strings";
 import {
   Badge, Button, CodeEditor, EditorCard, EditorGroup, EditorHead, EditorStrip, ErrorList, ErrorNotice, Field, FieldNote,
@@ -15,11 +15,13 @@ import {
 import { CheckPanel } from "./CheckPanel";
 import { downloadJson, textUnder } from "./document";
 import { MissionsEditor } from "./MissionsEditor";
+import { QuickWargame } from "./QuickWargame";
 import { RequestList } from "./WargameRequests";
 import {
-  blankObjective, blankWargame, builtWargame, JUDGE_PARAMETER, JUDGES, judgedAs, nextWargameId, percentOf, shareOf, siteDomain,
+  blankObjective, blankWargame, builtWargame, DEFAULT_PORT, JUDGE_PARAMETER, JUDGES, judgedAs, nextWargameId, percentOf, shareOf, siteDomain,
   SITE_PORTS, wargameDraftOf, wargameFieldName, wargameFieldTab, type Judge, type Objective, type TryRange, type WargameDocument, type WargameDraft,
 } from "./wargameDocument";
+import { problemsOf } from "./WargameList";
 import { NEW, WARGAME_TABS, wargamePlace, type WargameTab } from "./wargamePlace";
 import { buildFailed, rangeOpen, useWargameCheck, useWritingRange } from "./wargameRange";
 
@@ -56,7 +58,16 @@ export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, on
   const update = useAction("put", "/api/staff/wargames/{wargame_id}/");
   const saveError = wargameId ? update.error : create.error;
   const writing = useWritingRange(wargameId);
-  const checking = useWargameCheck(wargameId, onChanged);
+  const wasMade = useRef(false);
+  const unpassed = !wasMade.current && stored.data?.document?.docker !== undefined && stored.data.passed_version === null;
+  const problems = useResource("/api/staff/problems/", unpassed ? {} : null);
+  const inTheMaking = unpassed && problemsOf(problems.data ?? [], stored.data!.id).length === 0;
+  const quick = inTheMaking && problem === null;
+  const checking = useWargameCheck(wargameId, () => {
+    if (!quick && !unsaved) stored.reload();
+    onChanged();
+  });
+  const passedFirst = quick && checking.check?.state === "passed";
 
   useEffect(() => {
     if (!stored.data) return;
@@ -77,10 +88,15 @@ export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, on
     if (!saveError) return;
     setErrors(saveError.errors.filter(shownOnScreen));
   }, [saveError]);
+  useEffect(() => {
+    if (!passedFirst || !wargameId) return;
+    moveTo(to.staffWargame(wargameId, { tab: "problems" }), true);
+    stored.reload();
+  }, [passedFirst, wargameId]);
   const unsaved = draft !== null && baseline !== null && JSON.stringify(draft) !== baseline;
   useLeaveGuard(unsaved ? t("staff.unsaved") : null, (place) => wargamePlace(place).wargame === (wargameId ?? NEW));
 
-  if (!draft) return stored.error ? <ErrorNotice error={stored.error} /> : <Loading>{t("common.loading")}</Loading>;
+  if (!draft || (unpassed && !problems.data && !problems.error)) return stored.error ? <ErrorNotice error={stored.error} /> : <Loading>{t("common.loading")}</Loading>;
 
   const change = (patch: Partial<WargameDraft>) => {
     setDraft({ ...draft, ...patch });
@@ -92,7 +108,7 @@ export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, on
   const revision = stored.data?.revision;
 
   const runSave = async () => {
-    const body = builtWargame(draft);
+    const body = builtWargame(draft, stored.data?.document);
     setOutcome(null);
     setExportError(undefined);
     const said = wargameId && revision !== undefined
@@ -148,8 +164,8 @@ export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, on
   const bad = (path: string) => Boolean(textUnder(errors, path));
   const imageOptions: Option[] = [{ value: "", label: t("common.none") }, ...(images.data ?? []).map((image) => ({ value: image.id, label: image.name }))];
   if (doc.image && !imageOptions.some((option) => option.value === doc.image)) imageOptions.push({ value: doc.image, label: doc.image });
-  const portOptions: Option[] = SITE_PORTS.map((port) => ({ value: String(port), label: String(port) }));
-  if (!SITE_PORTS.some((port) => port === doc.port)) portOptions.push({ value: String(doc.port), label: String(doc.port) });
+  const portOptions: Option[] = (doc.docker === undefined ? SITE_PORTS : [DEFAULT_PORT]).map((port) => ({ value: String(port), label: String(port) }));
+  if (!portOptions.some((option) => option.value === String(doc.port))) portOptions.push({ value: String(doc.port), label: String(doc.port) });
   const others = listed.data ?? [];
   const domain = siteDomain(others);
   const site = stored.data?.site ?? (domain ? `${nextWargameId(others)}.${domain}` : "");
@@ -165,18 +181,32 @@ export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, on
   const saving = create.busy || update.busy;
   const canTry = wargameId !== null;
   const deleteText = outcome instanceof ApiError ? (outcome.has("in_use") ? t("staff.wargame.in_use") : errorText(outcome)) : undefined;
+  const confirmDelete = <>
+    <Button tone="danger" onClick={() => void runDelete()}>{t("staff.delete_confirm")}</Button>
+    <Button onClick={() => setConfirming(false)}>{t("common.cancel")}</Button>
+  </>;
+  const askDelete = <Button busy={deleting} onClick={() => setConfirming(true)}>{t("staff.delete")}</Button>;
+
+  if (quick) {
+    return (
+      <QuickWargame stored={stored.data} checking={checking} refusal={deleteText} onWritten={() => {
+        setOutcome(null);
+        onChanged();
+      }}>
+        {confirming ? confirmDelete : askDelete}
+      </QuickWargame>
+    );
+  }
+  if (!inTheMaking) wasMade.current = true;
 
   return (
     <Stack>
       <EditorCard>
         <EditorHead
           title={`${wargameId ?? ""} ${draft.wargame.name}`.trim() || t("staff.wargame.new_title")}
-          actions={confirming && !onProblems ? <>
-            <Button tone="danger" onClick={() => void runDelete()}>{t("staff.delete_confirm")}</Button>
-            <Button onClick={() => setConfirming(false)}>{t("common.cancel")}</Button>
-          </> : <>
+          actions={confirming && !onProblems ? confirmDelete : <>
             {wargameId && !onProblems && <Button onClick={() => void runExport()}>{t("staff.export")}</Button>}
-            {wargameId && !onProblems && <Button busy={deleting} onClick={() => setConfirming(true)}>{t("staff.delete")}</Button>}
+            {wargameId && !onProblems && askDelete}
             {(!onProblems || unsaved) && <Button tone="primary" busy={saving} disabled={wargameId !== null && !unsaved} onClick={() => void runSave()}>{t("staff.save")}</Button>}
           </>} />
 
@@ -215,9 +245,13 @@ export function WargameEditor({ wargameId, said: arrivedWith = null, onSaved, on
               <Field wide label={t("staff.wargame.about")} error={textUnder(errors, "wargame.about")}>
                 <TextArea rows={3} value={draft.wargame.about} bad={bad("wargame.about")} onValue={(about) => changeWargame({ about })} />
               </Field>
-              <Field label={t("staff.wargame.image")} error={textUnder(errors, "document.image") ?? (images.error ? errorText(images.error) : undefined)}>
-                <Select value={doc.image} options={imageOptions} bad={bad("document.image")} onValue={(image) => changeDocument({ image })} />
-              </Field>
+              {doc.docker === undefined
+                ? <Field label={t("staff.wargame.image")} error={textUnder(errors, "document.image") ?? (images.error ? errorText(images.error) : undefined)}>
+                  <Select value={doc.image} options={imageOptions} bad={bad("document.image")} onValue={(image) => changeDocument({ image })} />
+                </Field>
+                : <Field label={t("staff.quick.docker")} error={textUnder(errors, "document.docker")}>
+                  <Input mono value={doc.docker} bad={bad("document.docker")} onValue={(docker) => changeDocument({ docker })} />
+                </Field>}
               <Field label={t("staff.wargame.port")} error={textUnder(errors, "document.port")}>
                 <Select mono value={String(doc.port)} options={portOptions} bad={bad("document.port")} onValue={(port) => changeDocument({ port: Number(port) })} />
               </Field>

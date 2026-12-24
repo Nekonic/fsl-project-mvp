@@ -466,6 +466,7 @@ td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; al
 .check-alerts li { display: flex; flex-wrap: wrap; column-gap: 8px; }
 .check-alert-name { white-space: nowrap; font-weight: 600; }
 .check-alert-signature, .check-raw { font-family: var(--font-mono); overflow-wrap: break-word; }
+.check-raw { display: block; white-space: pre-wrap; }
 
 .with-unit { display: flex; align-items: center; gap: 8px; }
 .with-unit .input { flex: 1; min-width: 0; }

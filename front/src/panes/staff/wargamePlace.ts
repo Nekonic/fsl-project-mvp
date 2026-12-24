@@ -1,6 +1,7 @@
 import { matched, type Place } from "../../router";
 
 export const NEW = "new";
+export const QUICK = "quick";
 export const WARGAME_TABS = ["site", "objectives", "requests", "ids", "missions", "check", "problems"] as const;
 export type WargameTab = (typeof WARGAME_TABS)[number];
 

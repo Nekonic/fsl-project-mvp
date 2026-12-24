@@ -104,7 +104,7 @@ const BUTTON_KEYS = [
   "signup.submit", "signup.to_login", "site.reload",
   "staff.delete", "staff.delete_confirm", "staff.export", "staff.import", "staff.problems.new",
   "staff.remove", "staff.publish", "staff.unpublish", "staff.problem.start_posture_edit", "staff.problem.start_posture_own", "staff.problem.open_check", "users.reset", "users.reset_confirm", "staff.save", "staff.ready.apply",
-  "staff.wargames.new", "staff.wargame.objective_add", "staff.wargame.request_add", "staff.wargame.try", "staff.wargame.pick", "staff.wargame.check",
+  "staff.wargames.new", "staff.quick.make", "staff.quick.by_hand", "staff.wargame.objective_add", "staff.wargame.request_add", "staff.wargame.try", "staff.wargame.pick", "staff.wargame.check",
   "staff.wargame.range_open", "staff.wargame.range_close", "staff.wargame.range_reopen", "staff.problem.try_it",
   "terminal.retry", "terminal.switch.waf", "terminal.switch.ids",
   "users.approve", "users.disable", "users.disable_confirm", "users.enable", "users.reject", "users.reject_confirm", "users.delete", "users.delete_confirm", "users.unblock",
