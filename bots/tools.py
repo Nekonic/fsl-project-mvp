@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 import copy
-import json
 import os
-import sys
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -279,15 +277,3 @@ def specs(side: str, schema: dict | None = None) -> list[dict]:
     schema = schema if schema is not None else contract()
     built = [build(name, schema)[1] for name in names_for(side, schema)]
     return built + [shell_spec(side, tool) for tool in shells(side, schema)]
-
-
-def main(argv: list[str]) -> int:
-    if len(argv) != 1 or argv[0] not in SIDES:
-        print(f"usage: python -m bots.tools {{{'|'.join(SIDES)}}}", file=sys.stderr)
-        return 2
-    print(json.dumps(specs(argv[0]), indent=2))
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))

@@ -82,7 +82,6 @@
  "tests/test_range_seam.py": 1.15,
  "tests/test_reload_wrappers.py": 22.37,
  "tests/test_roles.py": 1.59,
- "tests/test_select_tests.py": 1.23,
  "tests/test_store_postgres.py": 55.09,
  "tests/test_verify_stack.py": 13.48,
  "tests/test_vm_terminal.py": 0.81,

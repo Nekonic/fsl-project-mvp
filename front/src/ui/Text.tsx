@@ -10,14 +10,12 @@ export interface TextProps {
   small?: boolean;
   tiny?: boolean;
   cut?: boolean;
-  clamp?: boolean;
-  title?: string;
   children: ComponentChildren;
 }
 
-export function Text({ tone, mono, strong, small, tiny, cut, clamp, title, children }: TextProps) {
+export function Text({ tone, mono, strong, small, tiny, cut, children }: TextProps) {
   return (
-    <span class={cx(tone && `tone-${tone}`, mono && "mono num", strong && "strong", small && "small", tiny && "tiny", cut && "ellipsis", clamp && "clamp") || undefined} title={title}>
+    <span class={cx(tone && `tone-${tone}`, mono && "mono num", strong && "strong", small && "small", tiny && "tiny", cut && "ellipsis") || undefined}>
       {children}
     </span>
   );
@@ -94,17 +92,9 @@ export function Code({ wrap, children }: { wrap?: boolean; children: ComponentCh
 
 export interface KeyValueProps {
   items: Array<[ComponentChildren, ComponentChildren]>;
-  facts?: boolean;
-  inline?: boolean;
 }
 
-export function KeyValue({ items, facts, inline }: KeyValueProps) {
-  if (inline) {
-    return <dl class="facts-inline">{items.map(([name, value], index) => <div key={index}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
-  }
-  if (facts) {
-    return <dl class="facts">{items.map(([name, value], index) => <div key={index}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
-  }
+export function KeyValue({ items }: KeyValueProps) {
   return <dl class="kv">{items.map(([name, value], index) => [<dt key={`k${index}`}>{name}</dt>, <dd key={`v${index}`}>{value}</dd>])}</dl>;
 }
 

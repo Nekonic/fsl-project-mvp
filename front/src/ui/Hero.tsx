@@ -1,11 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { HeroArt } from "./Icon";
 
-export interface HeroStat {
-  value: ComponentChildren;
-  label: ComponentChildren;
-}
-
 export interface HeroFact {
   label: ComponentChildren;
   value: ComponentChildren;
@@ -13,30 +8,22 @@ export interface HeroFact {
 }
 
 export interface HeroProps {
-  eyebrow?: ComponentChildren;
   title: ComponentChildren;
   badge?: ComponentChildren;
   facts?: HeroFact[];
   lead?: ComponentChildren[];
-  stats?: HeroStat[];
   art?: boolean;
   actions?: ComponentChildren;
 }
 
-export function Hero({ eyebrow, title, badge, facts = [], lead = [], stats = [], art, actions }: HeroProps) {
+export function Hero({ title, badge, facts = [], lead = [], art, actions }: HeroProps) {
   return (
     <header class="hero">
       <div class="page-wrap hero-inner">
         <div class="hero-main">
           <div class="hero-text">
-            {eyebrow && <span class="hero-eyebrow">{eyebrow}</span>}
             {badge ? <div class="hero-titled"><h1 class="hero-title">{title}</h1>{badge}</div> : <h1 class="hero-title">{title}</h1>}
             {lead.map((line, index) => <p class="hero-lead" key={index}>{line}</p>)}
-            {stats.length > 0 && (
-              <div class="hero-stats">
-                {stats.map((stat, index) => <span class="hero-stat" key={index}><b>{stat.value}</b><span>{stat.label}</span></span>)}
-              </div>
-            )}
           </div>
         </div>
         {facts.length > 0 && (

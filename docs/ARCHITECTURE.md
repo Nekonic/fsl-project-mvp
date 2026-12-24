@@ -270,11 +270,10 @@ openapi/schema.yaml           커밋하는 API 계약(유일하게 커밋하는 
 strings/console.json          콘솔이 보여 주는 한국어(front/에 묶임)
 strings/server.json           서버가 직접 그리는 한국어(Kibana 게이트 페이지). 번들에 넣지 않음
 bin/
-  verify                      schema.yaml 내보내기 → 단위 테스트(프로세스 4개, tests/durations.json의 파일별 시간으로 나눔) → acceptance
-  select-tests                --changed가 돌릴 테스트 고르기
-  acceptance                  test/ 실행
+  verify                      schema.yaml 내보내기 → 단위 테스트(프로세스 4개, tests/durations.json의 파일별 시간으로 나눔) → front 타입 검사, 빌드, vitest. 문서만 바뀌었으면 문서를 읽는 테스트만
+  acceptance                  test/ 실행. --only로 모듈을 고름
   cloud                       클라우드 전체. 관리자 range API를 bots/rest.py로 호출
-  platform-rebuild            플랫폼 VM 재구축. 준비 확인만 urllib로 /api/auth/csrf/를 직접 찌름(bots/rest.py 안 거침)
+  platform-rebuild            bin/cloud가 불러 쓰는 라이브러리. 플랫폼 VM 재구축과 제자리 배포. 준비 확인만 urllib로 /api/auth/csrf/를 직접 찌름(bots/rest.py 안 거침)
   bake                        폴더(image.yaml, install.sh) 하나로 이미지를 만듦. `cr_image` property를 단 빌더 VM에서 install.sh를 돌리고 확인한 뒤 Glance 이미지를 만들고 빌더를 지움. 역할이면 이름을 cloud.yaml에 적고, target이면 재부팅 뒤 사이트가 답하는지 보고 deploy/image/seal.sh로 흔적을 지운 뒤 id를 찍음. 실패하면 빌더를 남기고, 남은 빌더는 DELETE /leftovers/가 지움
   backup  prune               DB 백업(pg_dump custom format), 복원(--restore), 닫힌 할당 정리
   facts                       origin/dev, 플랫폼 VM, API에서 지금 상태를 읽어 ~/.cache/fsl-work/facts.txt에 씀
@@ -441,7 +440,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
   src/console/ Console.tsx(layouts.ts의 선언대로 레일과 본문을 그림. 레일 항목에 공격이나 방어가 적혀 있으면 레드팀, 블루팀 묶음으로 그림)  Memo.tsx(본문 왼쪽 아래 둥근 버튼과 문제 메모: 제목과 요약, 누르면 본문, 레드팀이면 미션과 닫혔을 때 달성 수. 열린 칸이 공격 쪽이면 공격 메모를, 방어 쪽이면 방어 메모를 보임. 상태는 공격과 방어에 따로 localStorage에 둠)  RoundHeader.tsx(콘솔 맨 위 한 줄. 라운드가 끝나면 useResultOnceOver가 결과 화면으로 보냄. 사람 방어자의 남은 실수 기회 줄은 useMistakesFact, 시작 전 DetectionOnly 줄은 engineFact)
                roundOver.ts(라운드가 끝났는지와 끝난 이유를 한곳에서 판단)
   src/shell/   AppPage.tsx(상단 메뉴와 페이지 틀)  StaffPage.tsx(관리자 화면의 왼쪽 메뉴)  AuthCard.tsx(로그인과 가입 카드)  Turnstile.tsx(Cloudflare Turnstile 위젯 불러오기)
-  src/api/     client.ts(CSRF 갱신, 90초 제한, slot 대기, 오류 형태)  follow.ts(라운드마다 EventSource 하나, 다시 붙으면 상태 다시 읽기, 할당 heartbeat)  watch.ts(할당 스트림, 관리자 range 스트림, 계정의 라운드 스트림의 EventSource, 끊기면 다시 붙음)
+  src/api/     client.ts(CSRF 갱신, 90초 제한, slot 대기, 오류 형태)  follow.ts(라운드마다 이벤트 스트림 하나, 다시 붙으면 상태 다시 읽기, 할당 heartbeat)  watch.ts(모든 EventSource를 열고, 끊기면 다시 붙음. 할당 스트림, 관리자 range 스트림, 계정의 라운드 스트림)
                hooks.ts(useResource, useEvents 등)  serverClock.ts(응답 Date 헤더로 맞춘 서버 시각)
                schema.d.ts(생성, 커밋 안 함)
   src/         layouts.ts(공격 콘솔, 방어 콘솔, sandbox 콘솔의 레일 순서)  routes.ts(경로 표)  nav.ts(상단 메뉴와 관리자 왼쪽 메뉴 표)

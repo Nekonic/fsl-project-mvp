@@ -69,12 +69,12 @@ check_dev_push() {
     echo "pre-push: $remote/dev and the pushed commit do not merge cleanly"
     code=1
   elif grep -qxF "$base $(git -C "$scratch/tree" rev-parse 'HEAD^{tree}')" "${CR_VERIFIED_TREES:-$HOME/.cache/fsl-work/verified-trees.txt}" 2>/dev/null; then
-    echo "pre-push: this exact tree already passed bin/verify --changed against $remote/dev; not run again"
+    echo "pre-push: this exact tree already passed bin/verify against $remote/dev; not run again"
     code=0
   else
-    echo "pre-push: bin/verify --changed on the merge of $remote/dev and the pushed commit"
+    echo "pre-push: bin/verify on the merge of $remote/dev and the pushed commit"
     log="$(verify_log "$pushed")"
-    (cd "$scratch/tree" && timeout 3600 bin/verify --changed "$base..HEAD") 2>&1 | tee "$log"
+    (cd "$scratch/tree" && timeout 3600 bin/verify) 2>&1 | tee "$log"
     code="${PIPESTATUS[0]}"
     [ "$code" = 124 ] && echo "1시간 초과: 오류로 보고 원인을 찾을 것" | tee -a "$log"
     if [ "$code" = 0 ]; then

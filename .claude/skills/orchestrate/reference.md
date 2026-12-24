@@ -1,21 +1,20 @@
 # Orchestrate reference
 
 Detail kept out of `CLAUDE.md` and this skill's hot path. Read it when a
-change touches the verify modes or the substrate seams.
+change touches the verify commands or the substrate seams.
 
-## The verify modes
+## The verify commands
 
 | command | runs | when |
 |---|---|---|
-| `bin/verify --changed [BASE]` | the unit test files the change reaches | by default while working |
-| `bin/verify --changed [BASE] --live` | the same, plus the acceptance modules the change reaches, on the live range | a range-facing change, before it is pushed |
-| `CR_FINAL_CHECK=1 bin/verify --fast` | every unit test | the final check, after a review round found nothing; CI runs it on every push to `dev` |
+| `bin/verify` | the schema, every unit and API test in four processes, the front's types, build and vitest; when nothing but documents changed since `origin/dev`, only the tests that read documents | once before a push, on the committed tree |
+| `bin/acceptance --only <modules>` | those modules of `test/` on the live range | a range-facing change, before it is pushed |
 | `CR_FINAL_CHECK=1 bin/acceptance --only <group>` | one group of acceptance modules on the live range | the final check before gate 2, as the `release` skill's step 4 runs it: every group under an hour, together naming every module of `test/` |
 
 The final check before `main` is the `release` skill's step 4; follow it there.
-Without `CR_FINAL_CHECK=1`, `bin/verify --fast`, the full `bin/verify` and
-`bin/acceptance` without `--only` refuse to start. `.githooks/pre-push` runs
-`bin/verify --changed` on the merge of `origin/dev` and a commit pushed to
+Without `CR_FINAL_CHECK=1`, `bin/acceptance` without `--only` refuses to start.
+`.githooks/pre-push` runs
+`bin/verify` on the merge of `origin/dev` and a commit pushed to
 `dev`, and refuses the push when it is red, keeping the run's whole output in
 `~/.cache/fsl-work/pre-push/` and naming the failing tests; it also refuses a push to `dev`
 or `main` that is not a fast-forward, and a push to `main` without a released
@@ -24,24 +23,15 @@ A push's output, in this session and in every brief that pushes, is kept whole:
 never pipe `git push` through `tail` or `head`, which drops the hook's failure lines.
 The hook's last line names the log file, so read that file when a push is refused.
 
-The live modes run where the `cr-platform` container was brought up from the
-same checkout (the platform VM's `/opt/cr`), refuse while a round is open,
-restart the platform, and prune only the allocations the run made.
+The change is everything since the merge-base with `origin/dev`, uncommitted
+and untracked files included. A document is a file under `docs/` or a `*.md`
+outside `bots/`, whose prompts are code. With no change at all, as on CI after
+a push, everything runs.
 
-`BASE` is the merge-base with `origin/dev` by default (with local `dev` only
-when there is no `origin/dev`), so commits made on `dev` itself and not pushed
-are still the change, plus uncommitted and untracked files; `A..B` takes only the commits between. `bin/select-tests [BASE]` prints
-the selection without running it. A test file is selected when it imports a
-changed module (directly or through others, with `platform/` or `test/` as the
-working directory), requests a URL whose view module reaches it, or names or
-globs the changed file; reading a Python file as text does not pull in what it
-imports. Docs (`*.md`, `docs/`, `.claude/`) select nothing.
-The unit `conftest.py` and `__init__.py`, `pytest.ini`, `pyproject.toml`,
-`uv.lock` and `cr/settings.py` run the whole unit suite, and so does any
-changed file no test reaches. A range-facing change (`RANGE_FACING` less
-`NOT_RANGE_FACING` in `bin/select-tests`: `apps/`, `wargames/`, `deploy/`,
-`platform/` outside its tests, `test/`, `bots/`, `openapi/`, `compose.yaml`,
-`bin/acceptance`) that no acceptance test names needs all of acceptance.
+`bin/acceptance` tests the code the platform already runs, so deploy the change
+first. It refuses while a round is open and prunes only the allocations the run
+made. Range-facing are `apps/`, `wargames/`, `deploy/`, `platform/` outside its
+tests, `test/`, `bots/`, `openapi/`, `compose.yaml` and `bin/acceptance`.
 
 ## The substrate seams
 

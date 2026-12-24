@@ -46,7 +46,7 @@ def stored(command, operations, monkeypatch):
     monkeypatch.setattr(command.rebuild, "sign_in", lambda environment: None)
     monkeypatch.setattr(command.rebuild, "standing_name", lambda stack: stack)
     monkeypatch.setattr(command.rebuild, "working_address", lambda stack: "203.0.113.7")
-    monkeypatch.setattr(command.rebuild, "resume", lambda cloud, environment, address, sideload: None)
+    monkeypatch.setattr(command.rebuild, "resume", lambda cloud, environment, address: None)
     return make
 
 

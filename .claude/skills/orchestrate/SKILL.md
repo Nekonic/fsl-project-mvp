@@ -43,14 +43,13 @@ session, and you do not make the user say "continue".
    with what you changed (see "Docs match the code"). This is part of the work,
    not a later chore.
 
-5. **Verify with evidence.** While working, run `bin/verify --changed`: only
-   the unit tests the change reaches (`reference.md` has the modes). The unit
-   and API tests in full (`CR_FINAL_CHECK=1 bin/verify --fast`) are the final
-   check, after a review round found nothing (`DECISIONS.md` 2026-11-28); CI
-   runs them on every push to `dev`. A change to the live stack (compose, the range,
+5. **Verify with evidence.** While working, run the test files the change
+   touches with pytest; run `bin/verify` once, on the committed tree, before a
+   push (`reference.md` has what it runs). CI runs it on every push to `dev`. A change to the live stack (compose, the range,
    session isolation) is also run against the acceptance suite on the OpenStack
-   deployment before it is pushed; `--changed` lists the acceptance modules the
-   change needs, and `--changed --live` runs only those. Acceptance is not the only live path: list
+   deployment before it is pushed, as `bin/acceptance --only` with the modules
+   that play what changed (the table "The rounds" of `test/README.md`), never
+   the whole suite for a small change. Acceptance is not the only live path: list
    every path the change can affect — `bin/cloud up --replace` (backup, new VM,
    store restore), `bin/cloud down`/`up`, a range built on a press and returned — and run each one end to
    end, untouched, before the push to `main`'s candidate — during the review
@@ -200,5 +199,5 @@ lines of plain language, then the evidence.
   ruling and every rejected approach, with the reason. Before proposing, read the current rules and
   search the entries, as step 1 says; add to it when something is
   settled, so the same ground is not re-argued next time.
-- `reference.md` (beside this file) — the verify modes and the substrate
+- `reference.md` (beside this file) — the verify commands and the substrate
   seams, pulled out of the hot path.

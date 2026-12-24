@@ -10,13 +10,12 @@ export interface NoticeProps {
   title?: ComponentChildren;
   detail?: ComponentChildren;
   action?: ComponentChildren;
-  inline?: boolean;
   children?: ComponentChildren;
 }
 
-export function Notice({ tone = "plain", title, detail, action, inline, children }: NoticeProps) {
+export function Notice({ tone = "plain", title, detail, action, children }: NoticeProps) {
   return (
-    <div class={cx("notice", tone !== "plain" && `notice-${tone}`, inline && "notice-inline")} role={tone === "danger" ? "alert" : undefined}>
+    <div class={cx("notice", tone !== "plain" && `notice-${tone}`)} role={tone === "danger" ? "alert" : undefined}>
       {title && <b class="notice-title">{title}</b>}
       {children && <span>{children}</span>}
       {action && <span class="notice-action">{action}</span>}
@@ -27,19 +26,17 @@ export function Notice({ tone = "plain", title, detail, action, inline, children
 
 export interface ErrorNoticeProps {
   error: ErrorShape | null | undefined;
-  inline?: boolean;
-  action?: ComponentChildren;
 }
 
 function Told({ text, tool }: ToldError) {
   return <>{text}{tool && <code class="notice-tool">{tool}</code>}</>;
 }
 
-export function ErrorNotice({ error, inline, action }: ErrorNoticeProps) {
+export function ErrorNotice({ error }: ErrorNoticeProps) {
   const told = errorsTold(error);
   if (!told.length) return null;
   return (
-    <Notice tone="danger" inline={inline} action={action}>
+    <Notice tone="danger">
       {told.length === 1 ? <Told {...told[0]!} /> : <ul>{told.map((one, index) => <li key={index}><Told {...one} /></li>)}</ul>}
     </Notice>
   );

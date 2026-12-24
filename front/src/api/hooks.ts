@@ -31,17 +31,17 @@ function asApiError(error: unknown): ApiError | undefined {
   return new ApiError(0, [{ path: "", code: "network" }]);
 }
 
-export function useEvents(round: number | null | undefined, kinds: string[] | null, onEvents: (events: RoundEvent[], backlog: boolean) => void): void {
+export function useEvents(round: number | null | undefined, kinds: string[] | null, onEvents: (events: RoundEvent[]) => void): void {
   const handler = useRef(onEvents);
   handler.current = onEvents;
   const wanted = kinds ? kinds.join(",") : "";
   useEffect(() => {
     if (!round) return undefined;
     const only = wanted ? new Set(wanted.split(",")) : null;
-    return follow(round, (events, backlog) => {
+    return follow(round, (events) => {
       const matching = only ? events.filter((event) => only.has(event.kind)) : events;
-      if (matching.length) handler.current(matching, backlog);
-    }, only ? [...only] : null);
+      if (matching.length) handler.current(matching);
+    });
   }, [round, wanted]);
 }
 
@@ -62,8 +62,8 @@ export function happenedAfter(events: RoundEvent[], readSentAt: number): boolean
 
 export function useEventCount(following: Following | undefined, readSentAt: { current: number } = { current: 0 }): number {
   const [count, setCount] = useState(0);
-  useEvents(following?.round, following?.kinds ?? [], (events, backlog) => {
-    if (!backlog && happenedAfter(events, readSentAt.current)) setCount((was) => was + 1);
+  useEvents(following?.round, following?.kinds ?? [], (events) => {
+    if (happenedAfter(events, readSentAt.current)) setCount((was) => was + 1);
   });
   useReconnects(following?.round, () => setCount((was) => was + 1));
   return following ? count : 0;

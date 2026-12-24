@@ -102,7 +102,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - GeoLite2-City is fetched again every week. (2026-11-30)
 - The hosts install from mirror.kakao.com. (2026-11-17)
 - `bin/bake <folder>` makes every image, a role's (`deploy/roles/<role>`) and a wargame's target (any other folder) alike, from `image.yaml` and `install.sh`, and names it after the folder with the date and time. The builder carries the `cr_image` property, so `DELETE /leftovers/` deletes one a failed bake left; the snapshot is taken only once every check passed, and the builder is deleted only once Glance holds the image `active`. A role's checks are derived from its `install.sh` and its new name goes into `cloud.yaml`; a target's site must answer after a reboot, and `deploy/image/seal.sh` seals it and checks the judge files. (2026-12-20, 2026-12-24)
-- `bin/cloud up` (not `--refresh`) and `bin/platform-rebuild` boot one server from each role image of `compute.images` on Nova (`cr-warm-<role>`, no network, the `cr_image` property) and wait until each is `ACTIVE` before the platform takes the images or an old platform VM stops, then delete them, so the compute node's image cache holds every role image before a press needs it; one that goes to `ERROR` or still builds after 30 min stops the run with nothing switched. (2026-12-21)
+- `bin/cloud up` (not `--refresh`) boots one server from each role image of `compute.images` on Nova (`cr-warm-<role>`, no network, the `cr_image` property) and waits until each is `ACTIVE` before the platform takes the images or an old platform VM stops, then deletes them, so the compute node's image cache holds every role image before a press needs it; one that goes to `ERROR` or still builds after 30 min stops the run with nothing switched. (2026-12-21)
 - The platform VM installs its security updates only in a nightly window, 05:00 UTC+9, never at a random hour of the day, and never reboots itself for them. (2026-12-10)
 - The platform VM dumps its store, its probes, its keys (`/data/jump`, `/data/secret-key`, `/data/ssh`) and its certificates every night at 04:00 UTC+9 with `bin/backup --into /var/backups/cr --keep 14` (`cr-backup.timer`, root, a directory only root reads); `bin/backup --restore` reads those files on the VM. (2026-12-15, 2026-12-22)
 - Every service in `compose.yaml` starts again by itself unless it was stopped by hand (`restart: unless-stopped`; `cr-platform.service` starts every one at the next boot or daemon restart), and the platform's container exits when `migrate` fails, so nothing in it starts before PostgreSQL answers; its sweep and waitress start once `set_up_elasticsearch` is done or has given up, so they wait for Elasticsearch without ending the container. (2026-12-22)
@@ -192,8 +192,8 @@ in the same commit. Below it the entries are append-only, newest last.
 - A running workflow's agents take no SendMessage: the message starts a second copy from the transcript, and on 2026-11-25 the two copies raced on the platform VM; to change one, stop the workflow and run it again. (2026-12-21)
 - Drive backups go under the `FSL` folder (`FSL/대화 기록/`, `FSL/라운드 기록 백업 (2026-12-11)`) and nothing is made at the Drive root. (2026-12-15)
 - An earlier ruling is weighed by the problem it answered, not kept as a filter, and no option is closed as impossible or unavoidable: the reply says what it would take and its cost. (2026-12-15, 2026-12-19)
-- The harness holds these checks, each refusing one narrow thing, and no others (2026-12-21, user-orders #245, #256): `.githooks/pre-push` (`dev` and `main` move only as fast-forwards and are never deleted; a `dev` push runs `bin/verify --changed` on its merge with `origin/dev`, then the `fast` checks of the done rows of `~/.cache/fsl-work/user-orders.md` and its archive `user-orders-archive.md`, reading `origin/dev` in them as the pushed commit, and refuses a row that passes at `origin/dev` and fails at the pushed commit; a row that does not finish in its 10 s at either commit, or whose check `bin/orders-check` refuses (one that reads `~/.cache/fsl-work/pvp-check/`, `/tmp`, a scratchpad, or the checkout's working tree by `cd <checkout>` or `<checkout>/<file>`), is named on the hook's line and does not hold the push, and a missing ledger or an unreadable file lets the push through with a line saying so; a `v*` tag and `main` go out only past `bin/release-check`, which reads the release record `release-<tag>.md` in the clone's git directory (`git rev-parse --git-common-dir`), the backlog of `docs/STATE.md` at the pushed commit, and the open rows of the order list only where the list exists, saying so when it does not; a `dev` or `main` push whose added lines, file paths or commit messages hold a name of `~/.cache/fsl-work/masked-names.txt` is refused), `.githooks/commit-msg` (no attribution line), `.claude/hooks/before-delegate.sh` (an Agent or Workflow brief names `~/.cache/fsl-work/facts.txt`, written by `bin/facts` in the last 30 minutes, and holds no masked name), `.claude/hooks/before-question.py` (at most three questions, the recommended option first, no problem called by its database number; the first send of a question is refused with the user's own words and the order rows nearest to it and the user's latest words, and the same question sent again within the hour goes out), `.claude/hooks/reply-check.py` (a reply mostly in English, a `file:line` cited from a file the turn never opened, more than three questions, a word of `~/.cache/fsl-work/asked-words.txt` without its meaning, a masked name, a fenced code block joining two commands with the same leading word by `||`; `.claude/bin/draft-check` runs these on a draft; at Stop also a memory file holding a masked name and memory past 17 files or 2,982 words, and before any check it fast-forwards the checkout it runs from to the local `origin/dev` when that checkout is clean, on `dev` and behind) and `.claude/hooks/before-publish.py` (below; also an artifact, a Drive create or update, or a Notion call holding a masked name, and any Notion tool unless the latest message the user typed names 노션 or Notion). `Replaces:` lines are held by `platform/tests/seams/test_replaced_forms.py`. (2026-11-28, 2026-12-21, 2026-12-22, 2026-12-23)
-- A push to `dev` the pre-push hook refuses leaves `bin/verify --changed`'s whole output in `~/.cache/fsl-work/pre-push/`, names the failing tests and ends with the file's path; no push's output is cut with `tail` or `head`. (2026-12-20)
+- The harness holds these checks, each refusing one narrow thing, and no others (2026-12-21, user-orders #245, #256): `.githooks/pre-push` (`dev` and `main` move only as fast-forwards and are never deleted; a `dev` push runs `bin/verify` on its merge with `origin/dev`, then the `fast` checks of the done rows of `~/.cache/fsl-work/user-orders.md` and its archive `user-orders-archive.md`, reading `origin/dev` in them as the pushed commit, and refuses a row that passes at `origin/dev` and fails at the pushed commit; a row that does not finish in its 10 s at either commit, or whose check `bin/orders-check` refuses (one that reads `~/.cache/fsl-work/pvp-check/`, `/tmp`, a scratchpad, or the checkout's working tree by `cd <checkout>` or `<checkout>/<file>`), is named on the hook's line and does not hold the push, and a missing ledger or an unreadable file lets the push through with a line saying so; a `v*` tag and `main` go out only past `bin/release-check`, which reads the release record `release-<tag>.md` in the clone's git directory (`git rev-parse --git-common-dir`), the backlog of `docs/STATE.md` at the pushed commit, and the open rows of the order list only where the list exists, saying so when it does not; a `dev` or `main` push whose added lines, file paths or commit messages hold a name of `~/.cache/fsl-work/masked-names.txt` is refused), `.githooks/commit-msg` (no attribution line), `.claude/hooks/before-delegate.sh` (an Agent or Workflow brief names `~/.cache/fsl-work/facts.txt`, written by `bin/facts` in the last 30 minutes, and holds no masked name), `.claude/hooks/before-question.py` (at most three questions, the recommended option first, no problem called by its database number; the first send of a question is refused with the user's own words and the order rows nearest to it and the user's latest words, and the same question sent again within the hour goes out), `.claude/hooks/reply-check.py` (a reply mostly in English, a `file:line` cited from a file the turn never opened, more than three questions, a word of `~/.cache/fsl-work/asked-words.txt` without its meaning, a masked name, a fenced code block joining two commands with the same leading word by `||`; `.claude/bin/draft-check` runs these on a draft; at Stop also a memory file holding a masked name and memory past 17 files or 2,982 words, and before any check it fast-forwards the checkout it runs from to the local `origin/dev` when that checkout is clean, on `dev` and behind) and `.claude/hooks/before-publish.py` (below; also an artifact, a Drive create or update, or a Notion call holding a masked name, and any Notion tool unless the latest message the user typed names 노션 or Notion). `Replaces:` lines are held by `platform/tests/seams/test_replaced_forms.py`. (2026-11-28, 2026-12-21, 2026-12-22, 2026-12-23)
+- A push to `dev` the pre-push hook refuses leaves `bin/verify`'s whole output in `~/.cache/fsl-work/pre-push/`, names the failing tests and ends with the file's path; no push's output is cut with `tail` or `head`. (2026-12-20)
 - No hook, brief or rule adds a generic "verify" or "double-check" step: the model verifies its own work unasked (Prompting Claude Opus 5). Every check the harness holds is a named command with a pass condition. (2026-12-12)
 - A `v*` tag is refused while an order row is `진행` or `남음` without `미룸: 사용자 MM-DD "<quote>"`, where the order list exists; with none `bin/release-check` says so and reads `docs/STATE.md`'s backlog alone, so a known defect goes in that backlog as well as in its order row; `dev` and `main` are never deleted. (2026-12-06, 2026-12-22)
 - Defined terms (seam, posture) stay in code and documents; a reply to the user says their meaning instead. (2026-12-06)
@@ -22294,7 +22294,9 @@ and `cr-infra-bake18` had named two different images.
 - w2 was made with it on 2026-12-24 in 8 min 34 s. The first try stopped at the seal's checks: Ubuntu 22.04 ships no
   `systemd-update-done`, so the image would have done its first-boot updates in every range. The seal now stamps
   `/etc/.updated` and `/var/.updated` with the time of `/usr` itself.
-- w1's `install.sh` holds the guide's commands and has not run on the cloud yet, and neither has a role's bake by the new
+- w1 was baked the same day (11 min, 9 checks). Both images then stood in for the live ones in two temporary wargames: w1's
+  check passed its 32 lines and w2's its 22. w2's forged admin cookie is named by the md5 of the site's host, so its attack
+  requests work only under w2's own name; the temporary wargame needed that name changed. No role has been baked by the new
   command.
 
 ## 2026-12-24 — A wargame from a name and an image (user-orders #281)
@@ -22326,3 +22328,60 @@ name" of the same day, except its collector, its first problem and the shape of 
 - A version stored with `docker` is still read and shown; a save refuses the key as `unknown_field`.
 - The form's document says port 80. An image that serves on another port goes through 직접 설정.
 - Not run on the cloud: the way from the press to a round has run on fakes only.
+
+## 2026-12-24 — The tools hold what somebody uses (user-orders #281)
+
+**Leftovers.** `deploy/suricata/rules/corp.rules` had no reader, and `python -m bots.tools` printed what `bots.cli tools`
+prints and had no caller. Both are gone. `board.rules` stays with its folder and its exception from the no-comments
+rule: `deploy/roles/infra/local.rules` links to it, and the infra image's `install.sh` installs it as the rule file a
+sensor starts with.
+
+**The front.** Props no screen passed are gone from `front/src/ui` with their CSS, and so is `Badges`. `follow.ts` passed
+a `backlog` that was always false and kept `kinds` and `judged` that nothing read. `watch()` in `api/watch.ts` is the one
+place that opens an EventSource and opens it again after a break; a round's follower is built on it. What ends a stream
+for good still differs: a round's stops at the three codes that name the viewer or the round, every other one at any
+refusal but a busy or absent server.
+
+**`bin/verify` is one command.** It ran three ways: `--fast`, `--changed` with `bin/select-tests` guessing from imports,
+globs, URLs and strings what a change reaches, and a full mode with the live suite. The guess was 697 lines and saved
+time when the suite was much longer.
+
+| Change | Before | After |
+|---|---|---|
+| One line in `platform/training/defence/mistakes.py` | 130 s (57 of 139 test files, no front) | 213 s (every test file, the front) |
+| One line in `docs/ARCHITECTURE.md` | 60 s (11 test files) | 8 s (3 test files) |
+
+Measured on the development host on 2026-12-24 with another session's tests on the same four cores (load 2 to 5). Other
+full runs that day took 251 s, 287 s and, with the load past 6, 340 s.
+
+- Without arguments it runs the schema, every unit and API test and the front. When nothing but documents changed since
+  `origin/dev` it runs the three files of `DOCUMENT_TESTS`. A change of nothing runs everything, which is what CI sees
+  on `dev` after a push. An argument is refused, so an old `--changed` in a script does not pass for a run.
+- `bin/acceptance` is the only way to the live tests, and `CR_FINAL_CHECK=1` guards only its run without `--only`. The
+  user's order that a small change runs no live suite stays.
+- The check that the sensor starts on the rules it was given was reached only by `--live`. It is a test of
+  `test_rule_changes`, on that round's own starting rules.
+- Lost: the platform's restart before a live run, so `bin/acceptance` tests what is deployed; the list of acceptance
+  modules a change reaches, which the session now picks from the table of `test/README.md`; a one-file change's shorter
+  run, for which pytest takes the file by name.
+- A test that reads documents and is not in `DOCUMENT_TESTS` fails first on CI, not before the push.
+- The tests of a wargame's check stamped the target's clock once and let the platform's run on, so a check that took
+  more than 2 s on a busy host failed `target_clock`: one test in one full run, three in the next. Both clocks now stand
+  still in the fixture; the test that sets them 2.5 s apart is unchanged.
+- `.gitignore` names `.venv` and `front/node_modules` without the slash: a worktree links both, and a link counted as a
+  new file.
+
+Replaces: `bin/verify --(?:changed|fast|live)|--changed --live|select-tests` except `docs/STATE.md`
+
+**Only a pushed commit is deployed.** `--sideload NAME=TARBALL` put an unpushed commit and images built by hand on a new
+platform VM. It dates from 2026-10-15, when `dev` was 136 commits ahead of GitHub; its last recorded use is of
+2026-11-15, and a push to `dev` now needs no gate and has CI build the images.
+
+- Gone with it: `CR_SIDELOADED`, `sources` in `images.yml`, which only its comparison read, and
+  `bin/platform-rebuild`'s own command line, a `--replace` that left the pool alone. The file is the library of
+  `bin/cloud` and keeps its name.
+- The ways back when a replace fails (`give_back`, `reattach`, `bring_back`) are as they were, and so are their tests.
+- Lost: a deploy while GitHub or GHCR is out. The platform that stands goes on serving then.
+- A `CR_SIDELOADED` line on a VM made earlier stays in `openstack.env`, and nothing reads it.
+
+Replaces: `--sideload|CR_SIDELOADED|bin/platform-rebuild +#` except `docs/STATE.md`

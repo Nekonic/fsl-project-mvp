@@ -40,7 +40,7 @@ action, not the work: what it killed is started again unless the user said to
 stop.
 
 Commits, branches, tags and pushes to `dev` need no gate. `dev` moves only as
-a fast-forward that passes `bin/verify --changed`; `main` holds only the best
+a fast-forward that passes `bin/verify`; `main` holds only the best
 version, a tag that passed the `release` skill, moved as a fast-forward after
 gate 2. Never force-push `dev` or `main`. Before a tag every known defect is
 fixed or carries the user's own deferral, quoted in the `docs/STATE.md`
@@ -122,14 +122,16 @@ full are "Scoring" and "Defence" at the top of `docs/DECISIONS.md`.
 
 ## Verifying
 
-Run only what a change needs: `bin/verify --changed` while working and before
-a push (`--live` adds the acceptance modules it reaches). Commit before the
-last run: only a clean tree that passed is remembered, and the pre-push hook
-runs the same 5 minutes again for a tree it does not know. The final check is
-the `release` skill's step 4. `bin/verify --fast`, the full `bin/verify` and
-`bin/acceptance` without `--only` refuse to start unless `CR_FINAL_CHECK=1`,
-set by hand only after a review round found nothing; CI sets it for its own
-`bin/verify --fast` on every push to `dev`. A run past an hour stops and
+`bin/verify` is one command with no modes: the schema, every unit and API test
+and the front, or only the tests that read documents when nothing but
+documents changed since `origin/dev`. While working, run the test files the
+change touches with pytest; run `bin/verify` once before a push and commit
+first, since only a clean tree that passed is remembered and the pre-push hook
+runs the same minutes again for a tree it does not know. The live tests are
+`bin/acceptance --only <modules>`, for a change that reaches the range; a small
+change never runs them all. Without `--only` it refuses to start unless
+`CR_FINAL_CHECK=1`, set by hand only after a review round found nothing. The
+final check is the `release` skill's step 4. A run past an hour stops and
 prints "1시간 초과: 오류로 보고 원인을 찾을 것".
 
 ## Gotchas

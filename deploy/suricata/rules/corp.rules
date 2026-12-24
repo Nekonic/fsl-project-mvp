@@ -1,5 +1,0 @@
-alert http $EXTERNAL_NET any -> $HOME_NET any (msg:"WordPress privilege escalation - wp_capabilities[administrator] or an accented look-alike key in registration form"; flow:established,to_server; http.method; content:"POST"; http.request_body; pcre:"/pabilities(%5b|\[)administrator(%5d|\])/i"; classtype:web-application-attack; sid:9000201; rev:2;)
-
-alert http $EXTERNAL_NET any -> $HOME_NET any (msg:"WordPress option change via admin-ajax - users_can_register"; flow:established,to_server; http.uri; content:"admin-ajax.php"; http.request_body; content:"users_can_register"; classtype:web-application-attack; sid:9000202; rev:1;)
-
-alert http $EXTERNAL_NET any -> $HOME_NET any (msg:"WordPress post overwrite - rbsm_submit_post with an existing postId"; flow:established,to_server; http.uri; content:"admin-ajax.php"; http.request_body; content:"action=rbsm_submit_post"; pcre:"/(^|&)postId=0*[1-9]/"; classtype:web-application-attack; sid:9000203; rev:1;)

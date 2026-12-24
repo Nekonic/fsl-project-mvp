@@ -10,7 +10,6 @@ export interface ButtonProps {
   small?: boolean;
   block?: boolean;
   href?: string;
-  external?: boolean;
   type?: "button" | "submit";
   disabled?: boolean;
   busy?: boolean;
@@ -20,7 +19,7 @@ export interface ButtonProps {
   children?: ComponentChildren;
 }
 
-export function Button({ tone = "ghost", small, block, href, external, type = "button", disabled, busy, icon, label, onClick, children }: ButtonProps) {
+export function Button({ tone = "ghost", small, block, href, type = "button", disabled, busy, icon, label, onClick, children }: ButtonProps) {
   const classes = cx("btn", `btn-${tone}`, small && "btn-sm", block && "btn-block");
   const inside = (
     <>
@@ -30,8 +29,7 @@ export function Button({ tone = "ghost", small, block, href, external, type = "b
   );
   if (href && !disabled) {
     return (
-      <a class={classes} href={href} aria-label={label} target={external ? "_blank" : undefined} rel={external ? "noopener" : undefined}
-        onClick={external ? undefined : (event) => followLink(event, href)}>
+      <a class={classes} href={href} aria-label={label} onClick={(event) => followLink(event, href)}>
         {inside}
       </a>
     );
