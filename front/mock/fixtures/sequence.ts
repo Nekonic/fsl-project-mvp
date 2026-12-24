@@ -84,12 +84,13 @@ const ORIGINS = [
 function attackStateOf(round: number, step: SequenceStep) {
   const filled = reached(step, "running");
   const spent = reached(step, "ip-lost") ? 2 : 0;
+  const wornSpent = step === "ip-lost";
   return {
     ...sideStateOf(round, step),
     origins: filled ? ORIGINS.map((origin, index) => ({
       ...origin, spent_at: index < spent ? minutesFromNow(-3 + index) : null, spent_by: index < spent ? (index === 0 ? "deny" : "limit_req") : "",
     })) : [],
-    remaining: filled ? { origin: ORIGINS[spent]!, left: ORIGINS.length - spent, total: ORIGINS.length, spent: ORIGINS.slice(0, spent).map((one) => one.ip), origin_spent: false }
+    remaining: filled ? { origin: ORIGINS[wornSpent ? spent - 1 : spent]!, left: ORIGINS.length - spent, total: ORIGINS.length, spent: ORIGINS.slice(0, spent).map((one) => one.ip), origin_spent: wornSpent }
       : { origin: null, left: 0, total: 0, spent: [], origin_spent: false },
     takes_loot: true,
     missions: [],

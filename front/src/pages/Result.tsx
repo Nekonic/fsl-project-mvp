@@ -33,7 +33,7 @@ export function endReasonOfResult(shown: RoundDetail, round: number): string {
   return endReasonText(shown) || endReasonText({ end_reason: knownEndReason(shown, round, serverNow()) });
 }
 
-export function rangeCrumbs(shown: { allocation?: number | null; operated?: boolean } | undefined): Crumb[] {
+function rangeCrumbs(shown: { allocation?: number | null; operated?: boolean } | undefined): Crumb[] {
   if (!shown?.allocation) return [];
   const label = t("allocation.name", { allocation: shown.allocation });
   return [shown.operated ? { label, href: to.allocation(shown.allocation) } : { label }];

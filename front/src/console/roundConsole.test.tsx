@@ -46,7 +46,8 @@ describe("the console's header", () => {
     act(() => { vi.advanceTimersByTime(1_000); });
     expect(shown.textContent).toContain(`${t("round.time_left")}12:34`);
     expect(shown.textContent?.includes(chances)).toBe(counted);
-    expect(within(shown).queryByRole("link")).toBeNull();
+    expect([...document.querySelectorAll(".topnav, .topnav-crumbs, .topnav-links")]).toEqual([shown]);
+    expect(within(shown).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/"]);
   });
 
   it("names a bot opponent by its level only", async () => {
@@ -92,24 +93,35 @@ describe("the console's header", () => {
     expect(await screen.findByText(t("error.round_closed"))).toBeTruthy();
   });
 
-  it.each([
-    ["whose time is up by the clock", { ends_at: secondsFromNow(-1) }, "end_reason.time_limit"],
-    ["that ended", { phase: "ended", end_reason: "forfeit_defence" }, "end_reason.forfeit_defence"],
-  ] as const)("of a round %s says so and offers the result and no give up", async (_case, round, said) => {
-    serveRound({ round });
+  it("of a round that had ended before the console was opened says so, offers the result and no give up, and stays", async () => {
+    serveRound({ round: { phase: "ended", end_reason: "forfeit_defence" } });
     openConsole("defence");
-    const shown = await bar(t(said));
-    expect(within(shown).getByRole("link", { name: t("round.see_result") })).toBeTruthy();
+    const shown = await bar(t("end_reason.forfeit_defence"));
+    expect(within(shown).getByRole("link", { name: t("round.see_result") }).getAttribute("href")).toBe(`/rounds/${ROUND}/result?side=defence`);
     expect(within(shown).queryByRole("button", { name: t("round.forfeit") })).toBeNull();
+    await settled();
+    expect(location.pathname).toBe("/");
   });
 
-  it("of a round that is ending offers the result as soon as the event tells the reason, before the round has ended", async () => {
+  it("moves to the result by itself when the time is up", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    serveRound({ round: { ends_at: secondsFromNow(3) } });
+    openConsole("attack");
+    await bar(t("round.time_left"));
+    act(() => { vi.advanceTimersByTime(2_000); });
+    await settled();
+    expect(location.pathname).toBe("/");
+    act(() => { vi.advanceTimersByTime(2_000); });
+    await waitFor(() => expect(`${location.pathname}${location.search}`).toBe(`/rounds/${ROUND}/result?side=attack`));
+  });
+
+  it("of a round that is ending says so, and moves to the result as soon as the event tells the reason", async () => {
     serveRound({ round: { ending: true } });
     openConsole("defence");
-    const shown = await bar(t("phase.ending"));
-    expect([...shown.querySelectorAll("a, button")]).toEqual([]);
+    expect(within(await bar(t("phase.ending"))).queryByRole("button")).toBeNull();
+    expect(location.pathname).toBe("/");
     sendToRound(ROUND, { id: 1, kind: "round.ending", body: { reason: "forfeit_attack" } });
-    expect(within(await bar(t("end_reason.forfeit_attack"))).getByRole("link", { name: t("round.see_result") })).toBeTruthy();
+    await waitFor(() => expect(`${location.pathname}${location.search}`).toBe(`/rounds/${ROUND}/result?side=defence`));
   });
 
   it("shows the whole time at the start by the server's clock, however long the page was open and however wrong the browser's clock is", async () => {
@@ -133,6 +145,22 @@ describe("the console's header", () => {
     serveRound({ round: { phase }, state: { remaining: { origin: null, left: 0, total: 0, spent: [] } } });
     openConsole("attack");
     expect((await bar("blue-player")).textContent?.includes(t("error.origins_spent"))).toBe(said);
+  });
+
+  it("shows the attacker the IP in use in red from the moment it is blocked until another one is worn", async () => {
+    const [blocked, next] = ["5.188.10.10", "181.8.0.10"];
+    const worn = (ip: string, spent: boolean) => ({ origin: { id: ip, label: "RU", ip }, left: 2, total: 3, spent: [], origin_spent: spent });
+    const { state } = serveRound({ state: { remaining: worn(blocked, false) } });
+    openConsole("attack");
+    const red = () => [...document.querySelectorAll(".roundbar [data-tone='danger']")].map((fact) => fact.textContent);
+    await bar("blue-player");
+    expect(red()).toEqual([]);
+    state.remaining = worn(blocked, true);
+    sendToRound(ROUND, { id: 1, kind: "origin.spent" });
+    await waitFor(() => expect(red()).toEqual([`${blocked}${t("origins.current_spent")}`]));
+    state.remaining = worn(next, false);
+    sendToRound(ROUND, { id: 2, kind: "origin.switched" });
+    await waitFor(() => expect(red()).toEqual([]));
   });
 
   it("counts a mistake down as soon as it is told, shows the last chance in red, and starts the next round with every chance", async () => {
@@ -210,7 +238,7 @@ describe("the console's header", () => {
     openConsole("defence");
     await bar("");
     await settled();
-    expect(document.querySelector(".roundbar")?.textContent).toBe("");
+    expect(document.querySelector(".roundbar-meta")?.textContent).toBe("");
     answer();
     const shown = await bar(t("lobby.engine_rule"));
     expect(shown.textContent).toContain("red-player");
@@ -280,29 +308,24 @@ it.each([["running", 1], ["ended", 0]])("a console of a round that is %s holds i
 });
 
 describe("the console's layout", () => {
-  const range = t("allocation.name", { allocation: 970 });
   const running = { started: "2026-01-01T00:00:00Z", ends_at: secondsFromNow(600) };
-  const over = { phase: "ended", ended: "2026-01-01T00:10:00Z", end_reason: "time_limit", judge_at: secondsFromNow(600) };
   const STEPS: Array<[string, Record<string, unknown>, RoundEvent["kind"][]]> = [
     ["running", { ...running, phase: "running" }, ["round.started", "rule.applied"]],
     ["last minute", { ends_at: secondsFromNow(30) }, ["objective.lost", "player.joined"]],
     ["ending", { ending: true }, ["round.ending"]],
-    ["ended", { ...over, ending: false }, ["round.ended"]],
-    ["judged", {}, ["round.judged"]],
   ];
 
   function layout() {
     const main = document.querySelector("main.app-main");
     return {
-      above: [...(main?.children ?? [])].filter((child) => !child.classList.contains("console")).map((child) => child.className),
+      above: [...document.querySelectorAll(".app > *, .app-main > *")].filter((child) => child !== main).map((child) => child.className),
       memo: document.querySelector(".memo") !== null,
       rail: [...document.querySelectorAll(".rail-btn")].map((button) => button.textContent),
       open: document.querySelector(".rail-btn[aria-selected='true']")?.textContent,
-      crumbs: [...document.querySelectorAll(".topnav-crumbs > :not([aria-hidden])")].map((crumb) => crumb.textContent),
     };
   }
 
-  it.each([["attack", true], ["defence", false]] as const)("of the %s side stays as first painted from the wait to the judged result, for the one who opened the range: %s", async (side, operated) => {
+  it.each([["attack", true], ["defence", false]] as const)("of the %s side stays as first painted from the wait to the end, for the one who opened the range: %s", async (side, operated) => {
     const served = serveRound({ round: { phase: "created", started: null, ends_at: null, operated }, state: { ids: { version: 0 }, waf: { version: 0 } } });
     const { players } = served.round;
     rememberRoundLine({ round: ROUND, phase: "created", matchup: "pvp", wargame: "w1", ending: false, players: players as never, ...(operated ? { allocation: 970, operated } : {}) });
@@ -310,13 +333,11 @@ describe("the console's layout", () => {
     openConsole(side);
     const first = layout();
     expect(first).toEqual({
-      above: ["roundbar"],
+      above: ["topnav roundbar", "console"],
       memo: true,
-      rail: (side === "attack" ? ["pane.terminal_kali", "pane.site", "pane.origins", "pane.loot"] as const : ["pane.kibana", "pane.map", "pane.terminal_defence"] as const).map((key) => t(key)),
+      rail: (side === "attack" ? ["pane.terminal_kali", "pane.site", "pane.origins", "pane.loot"] as const : ["pane.kibana", "pane.map", "pane.terminal_waf", "pane.terminal_ids"] as const).map((key) => t(key)),
       open: t(side === "attack" ? "pane.terminal_kali" : "pane.kibana"),
-      crumbs: expect.arrayContaining([range]),
     });
-    expect([...document.querySelectorAll(".topnav-crumbs a")].some((link) => link.textContent === range)).toBe(operated);
     let event = 0;
     for (const [step, round, kinds] of STEPS) {
       Object.assign(served.round, round);
@@ -334,15 +355,24 @@ it("a console of a wargame that takes no loot has no loot box", async () => {
   expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([t("pane.terminal_kali"), t("pane.site"), t("pane.origins")]);
 });
 
-it("keeps an opened pane's frame while another pane is shown, so coming back loads nothing again", async () => {
-  serveRound({ answers: { "GET defence/kibana/": () => json({ space_url: "about:blank#kibana" }) } });
+it("opens the WAF and the IDS shell from the left menu, and keeps every opened pane's frame with no keyboard while another is shown", async () => {
+  const shell = (box: string) => () => json({ ws_url: `about:blank#${box}`, ssh: null });
+  const served = serveRound({ answers: { "GET defence/kibana/": () => json({ space_url: "about:blank#kibana" }), "GET defence/waf/terminal/": shell("waf"), "GET defence/ids/terminal/": shell("ids") } });
   openConsole("defence");
+  const open = (label: string) => fireEvent.click(screen.getByRole("tab", { name: label }));
   const kibana = await screen.findByTitle(t("pane.kibana"));
-  fireEvent.click(screen.getByRole("tab", { name: t("pane.terminal_defence") }));
-  expect(screen.getByText(t("terminal.waf.title"))).toBeTruthy();
-  expect(kibana.isConnected).toBe(true);
-  expect(kibana.closest("[hidden]")).toBeNull();
-  expect(kibana.closest("[inert]")).toBeTruthy();
+  open(t("pane.terminal_waf"));
+  const waf = await screen.findByTitle(t("terminal.waf.title"));
+  open(t("pane.terminal_ids"));
+  const ids = await screen.findByTitle(t("terminal.ids.title"));
+  const frames = [kibana, waf, ids];
+  const shown = () => frames.filter((frame) => frame.isConnected && !frame.closest("[inert], [hidden]")).map((frame) => frame.getAttribute("src"));
+  expect(shown()).toEqual(["about:blank#ids"]);
+  open(t("pane.terminal_waf"));
+  expect(shown()).toEqual(["about:blank#waf"]);
+  expect(frames.every((frame) => frame.isConnected)).toBe(true);
+  expect(document.querySelector(".pane-bar")).toBeNull();
+  expect(served.calls.filter(({ call }) => call.endsWith("/terminal/"))).toHaveLength(2);
 });
 
 describe("the problem memo", () => {
@@ -426,7 +456,7 @@ describe("the sandbox console", () => {
     expect(shown.textContent).toContain(t("mistakes.left", { left: 3, allowed: 3 }));
     expect(shown.querySelector("[data-tone='danger']")?.textContent).toContain("00:5");
     expect([...document.querySelectorAll(".rail > *")].map((item) => item.textContent).filter(Boolean)).toEqual([
-      t("side.defence.team"), t("pane.kibana"), t("pane.map"), t("pane.terminal_defence"),
+      t("side.defence.team"), t("pane.kibana"), t("pane.map"), t("pane.terminal_waf"), t("pane.terminal_ids"),
       t("side.attack.team"), t("pane.terminal_kali"), t("pane.site"), t("pane.origins"), t("pane.loot"),
     ]);
   });

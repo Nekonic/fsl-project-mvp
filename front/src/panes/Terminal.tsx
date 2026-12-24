@@ -1,9 +1,8 @@
-import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useResource } from "../api/hooks";
 import { forgetElapsed, useElapsedSeconds } from "../elapsed";
 import { errorText, t, type StringKey } from "../strings";
-import { Button, FrameEmpty, KeptPane, Pane, ToolFrame } from "../ui";
+import { Button, FrameEmpty, Pane, ToolFrame } from "../ui";
 import { useRoundPhase } from "./phase";
 import type { PaneProps } from "./types";
 
@@ -14,7 +13,6 @@ const TERMINAL_PATH = {
 } as const;
 
 type Box = keyof typeof TERMINAL_PATH;
-type DefenceBox = Exclude<Box, "attack">;
 
 const TITLE: Record<Box, StringKey> = {
   attack: "terminal.attack.title",
@@ -22,15 +20,7 @@ const TITLE: Record<Box, StringKey> = {
   ids: "terminal.ids.title",
 };
 
-const SWITCH: Record<DefenceBox, StringKey> = { waf: "terminal.switch.waf", ids: "terminal.switch.ids" };
-
 const SHELL_ENDING_EVENTS = ["round.started", "round.ended"];
-
-export interface TerminalProps {
-  round: number;
-  box: Box;
-  actions?: ComponentChildren;
-}
 
 export const TERMINAL_CHECK_EVERY_MS = 300;
 export const TERMINAL_RETRY_AFTER_MS = 2_000;
@@ -177,45 +167,20 @@ export function ShellFrame({ src, title }: { src: string; title: string }) {
   );
 }
 
-function TerminalBody({ round, box, title }: { round: number; box: Box; title: string }) {
+function Terminal({ round, box }: { round: number; box: Box }) {
   const { phase, waiting } = useRoundPhase(round);
   const grant = useResource(TERMINAL_PATH[box], phase === "running" ? { params: { round_id: round } } : null, { refreshOn: { round, kinds: SHELL_ENDING_EVENTS } });
   if (waiting) return <FrameEmpty dark>{t("pane.before_start")}</FrameEmpty>;
   if (phase === "ended") return <FrameEmpty dark>{t("terminal.closed")}</FrameEmpty>;
-  if (grant.data?.ws_url) return <ShellFrame src={grant.data.ws_url} title={title} />;
+  if (grant.data?.ws_url) return <ShellFrame src={grant.data.ws_url} title={t(TITLE[box])} />;
   if (grant.data) return <FrameEmpty dark>{t("terminal.closed")}</FrameEmpty>;
   return <FrameEmpty dark>{grant.error?.has("round_closed") || grant.error?.has("round_not_started") ? null : grant.error ? errorText(grant.error) : t("common.loading")}</FrameEmpty>;
 }
 
-export function Terminal({ round, box, actions }: TerminalProps) {
-  const title = t(TITLE[box]);
-  return (
-    <Pane dark scroll={false} title={title} actions={actions}>
-      <TerminalBody round={round} box={box} title={title} />
-    </Pane>
-  );
+function terminalPane(box: Box) {
+  return ({ round }: PaneProps) => <Pane dark scroll={false}><Terminal round={round} box={box} /></Pane>;
 }
 
-export function TerminalKali({ round }: PaneProps) {
-  return <Terminal round={round} box="attack" />;
-}
-
-const DEFENCE_BOXES = Object.keys(SWITCH) as DefenceBox[];
-
-export function TerminalDefence({ round }: PaneProps) {
-  const [box, setBox] = useState<DefenceBox>("waf");
-  const actions = DEFENCE_BOXES.map((one) => (
-    <Button key={one} small tone={one === box ? "primary" : "dark"} pressed={one === box} onClick={() => setBox(one)}>{t(SWITCH[one])}</Button>
-  ));
-  return (
-    <Pane dark scroll={false} title={t(TITLE[box])} actions={actions}>
-      <div class="term-holder">
-        {DEFENCE_BOXES.map((one) => (
-          <KeptPane key={one} shown={one === box}>
-            <TerminalBody round={round} box={one} title={t(TITLE[one])} />
-          </KeptPane>
-        ))}
-      </div>
-    </Pane>
-  );
-}
+export const TerminalKali = terminalPane("attack");
+export const TerminalWaf = terminalPane("waf");
+export const TerminalIds = terminalPane("ids");

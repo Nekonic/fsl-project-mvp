@@ -2,13 +2,14 @@ import { useEffect, useState } from "preact/hooks";
 import { holdAllocation } from "../api/follow";
 import { useAction, useEvents, useResource } from "../api/hooks";
 import { to } from "../links";
+import { brandLabel } from "../nav";
 import { navigate } from "../router";
 import type { Side } from "../panes/types";
 import type { Schemas } from "../api/client";
 import { t, tFor } from "../strings";
 import { Button, ConfirmButton, ErrorNotice, RoundBar, Text, type RoundFact } from "../ui";
 import { ELAPSED_TICK_MS } from "../elapsed";
-import { useOriginsSpent } from "../panes/Origins";
+import { useOriginSpent } from "../panes/Origins";
 import { api, type ApiError } from "../api/client";
 import { serverNow, useServerNow } from "../api/serverClock";
 import { endedReason } from "../pages/roundText";
@@ -142,6 +143,21 @@ export function StartingFor({ round, since }: { round: number; since?: string | 
   return <Text small>{t("lobby.starting_elapsed", { seconds: startingSeconds(round, since, now) })}</Text>;
 }
 
+function useResultOnceOver(round: number, side: Side, read: Schemas["RoundShown"] | undefined, known: boolean): void {
+  const phase = read?.round === round ? read.phase : undefined;
+  const [opened, setOpened] = useState<{ round: number; ended: boolean } | undefined>(undefined);
+  if (phase && opened?.round !== round) setOpened({ round, ended: phase === "ended" });
+  const go = phase !== undefined && opened?.round === round && !opened.ended && known;
+  useEffect(() => {
+    if (go) navigate(to.result(round, side));
+  }, [go, round, side]);
+}
+
+function originFacts(origin: ReturnType<typeof useOriginSpent>): RoundFact[] {
+  if (origin.all) return [{ label: "", value: t("error.origins_spent"), tone: "danger" }];
+  return origin.ip ? [{ label: <span class="mono">{origin.ip}</span>, value: t("origins.current_spent"), tone: "danger" }] : [];
+}
+
 export interface RoundHeaderProps {
   round: number;
   side: Side;
@@ -211,8 +227,8 @@ export function RoundHeader({ round, side, sandbox = false }: RoundHeaderProps) 
   const phase = read ? shownPhase(read, now) : shown?.ending && shown.phase === "running" ? "ending" : shown?.phase;
   const mistakes = useMistakesFact(round, sandbox ? "defence" : side);
   const engine = engineFact(held, sandbox ? "defence" : side);
-  const origins = useOriginsSpent(round, sandbox ? "attack" : side);
-  const painted = Boolean(read || error) && mistakes.answered && engine.answered && origins.answered;
+  const origin = useOriginSpent(round, sandbox ? "attack" : side);
+  const painted = Boolean(read || error) && mistakes.answered && engine.answered && origin.answered;
   const lastMinute = (sandbox || side === "attack") && phase === "running" && inLastMinute(read?.ends_at, now);
 
   const over = ended || phase === "ending" || givingUp;
@@ -236,6 +252,7 @@ export function RoundHeader({ round, side, sandbox = false }: RoundHeaderProps) 
 
   const gone = roundGone(error);
   const reason = over && !givingUp ? knownEndReason(read, round, now) : "";
+  useResultOnceOver(round, side, read, !givingUp && (ended || reason !== ""));
   const phaseFacts: RoundFact[] = gone
     ? (shown ? [{ label: "", value: t("lobby.closed") }] : [])
     : over
@@ -244,7 +261,7 @@ export function RoundHeader({ round, side, sandbox = false }: RoundHeaderProps) 
   const actions = gone
     ? undefined
     : over
-    ? reason && <Button tone="primary" small href={to.result(round, side)}>{t("round.see_result")}</Button>
+    ? (reason || ended) && <Button tone="primary" small href={to.result(round, side)}>{t("round.see_result")}</Button>
     : phase === "running"
       ? (
         <ConfirmButton tone="danger" small busy={forfeit.busy} confirm={t("round.forfeit_confirm")} onConfirm={() => void giveUp()}>
@@ -260,12 +277,14 @@ export function RoundHeader({ round, side, sandbox = false }: RoundHeaderProps) 
     <>
       <RoundBar
         side={side}
+        brand={t(brandLabel)}
+        home={to.home()}
         facts={painted ? [
           ...(shown?.players && !sandbox ? opponentFacts(shown.players, side) : []),
           ...(read?.ends_at && phase === "running" ? [{ label: t("round.time_left"), value: timeLeft(read.ends_at, now, read.started), mono: true, tone: lastMinute ? "danger" as const : undefined }] : []),
           ...phaseFacts,
           ...(gone ? [] : [...mistakes.facts, ...engine.facts]),
-          ...(origins.spent && phase === "running" && !gone ? [{ label: "", value: t("error.origins_spent"), tone: "danger" as const }] : []),
+          ...(phase === "running" && !gone ? originFacts(origin) : []),
         ] : []}
         actions={painted ? actions : undefined}
       />

@@ -3,13 +3,12 @@ import { useState } from "preact/hooks";
 import { sideOf, type ConsoleSpec, type RailEntry } from "../layouts";
 import { setHash, usePlace } from "../router";
 import { t } from "../strings";
-import { ConsoleLayout, KeptPane, Rail, type Crumb, type RailItem } from "../ui";
+import { ConsoleLayout, KeptPane, Rail, type RailItem } from "../ui";
 import { Memo } from "./Memo";
 import { roundGone } from "./RoundHeader";
 import { AppPage } from "../shell/AppPage";
 import { useResource } from "../api/hooks";
-import { rangeCrumbs } from "../pages/Result";
-import { rememberRound, roundGlimpse } from "../roundMemory";
+import { rememberRound } from "../roundMemory";
 import { isPaneId, panes, type PaneId } from "../panes/registry";
 import type { Side } from "../panes/types";
 
@@ -18,8 +17,7 @@ export interface ConsoleProps {
   round: number;
   side?: Side;
   title: string;
-  crumbs?: Crumb[];
-  header?: ComponentChildren;
+  header: ComponentChildren;
   rail?: RailEntry[];
   open?: PaneId;
 }
@@ -38,11 +36,10 @@ function PaneSlot({ id, round, side }: { id: PaneId; round: number; side: Side }
   return <Shown round={round} side={side} />;
 }
 
-export function Console({ spec, round, side = spec.side, title, crumbs, header, rail = spec.rail, open }: ConsoleProps) {
+export function Console({ spec, round, side = spec.side, title, header, rail = spec.rail, open }: ConsoleProps) {
   const place = usePlace();
   const read = useResource("/api/rounds/{round_id}/", { params: { round_id: round } });
   rememberRound(read.data);
-  const rangeCrumb = rangeCrumbs(read.data ?? roundGlimpse(round));
   const onRail = (id: string) => rail.some((entry) => entry.pane === id && !entry.reserved);
   const fromHash = isPaneId(place.hash) && onRail(place.hash) ? place.hash : undefined;
   const first = rail[0]?.pane;
@@ -53,17 +50,10 @@ export function Console({ spec, round, side = spec.side, title, crumbs, header, 
   const memoSide = active ? sideFor(active) : side;
   if (mounted !== visited) setVisited(mounted);
 
-  if (roundGone(read.error)) {
-    return (
-      <AppPage console title={title} crumbs={crumbs ?? [...rangeCrumb, { label: title }]}>
-        {header}
-      </AppPage>
-    );
-  }
+  if (roundGone(read.error)) return <AppPage title={title} band={header}>{null}</AppPage>;
 
   return (
-    <AppPage console title={title} crumbs={crumbs ?? [...rangeCrumb, { label: title }]}>
-      {header}
+    <AppPage title={title} band={header}>
       <ConsoleLayout
         rail={rail.length > 0 && active
           ? <Rail items={railItems(rail)} value={active} onSelect={setHash} />

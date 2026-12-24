@@ -18,7 +18,8 @@ export interface ConsoleSpec {
 
 const kibana: RailEntry = { pane: "kibana", label: "pane.kibana", icon: "search" };
 const map: RailEntry = { pane: "map", label: "pane.map", icon: "map" };
-const terminalDefence: RailEntry = { pane: "terminal_defence", label: "pane.terminal_defence", icon: "terminal" };
+const terminalWaf: RailEntry = { pane: "terminal_waf", label: "pane.terminal_waf", icon: "terminal" };
+const terminalIds: RailEntry = { pane: "terminal_ids", label: "pane.terminal_ids", icon: "terminal" };
 const terminalKali: RailEntry = { pane: "terminal_kali", label: "pane.terminal_kali", icon: "terminal" };
 const site: RailEntry = { pane: "site", label: "pane.site", icon: "globe" };
 const origins: RailEntry = { pane: "origins", label: "pane.origins", icon: "pin" };
@@ -35,12 +36,12 @@ export const layouts: Record<Side | "sandbox", ConsoleSpec> = {
   },
   defence: {
     side: "defence",
-    rail: [kibana, map, terminalDefence],
+    rail: [kibana, map, terminalWaf, terminalIds],
   },
   sandbox: {
     side: "defence",
     rail: [
-      ...[kibana, map, terminalDefence].map((entry) => ({ ...entry, side: "defence" as const })),
+      ...[kibana, map, terminalWaf, terminalIds].map((entry) => ({ ...entry, side: "defence" as const })),
       ...[terminalKali, site, origins, loot].map((entry) => ({ ...entry, side: "attack" as const })),
     ],
   },

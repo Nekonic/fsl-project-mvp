@@ -210,7 +210,7 @@ describe("after the result", () => {
   });
 });
 
-it("opens from the console's 결과 보기 with one read each of the round, its score, the side's state and the range", async () => {
+it("opens by itself from the console of a round that ends, with one read each of the round, its score, the side's state and the range", async () => {
   localStorage.setItem(SIGNED_IN_KEY, "1");
   history.replaceState(null, "", `/rounds/${ROUND}/attack`);
   let shown = round({ phase: "running", ended: null, end_reason: "", ends_at: new Date(Date.now() + 600_000).toISOString() });
@@ -223,17 +223,17 @@ it("opens from the console's 결과 보기 with one read each of the round, its 
   });
   render(<App />);
   await screen.findByText(t("round.forfeit"));
-  shown = { ...shown, ending: true };
-  sendToRound(ROUND, { id: 7, kind: "round.ended", body: { reason: "time_limit" } });
-  const seeResult = await screen.findByText(t("round.see_result"));
   const quiet = () => vi.waitFor(async () => {
     const asked = calls.length;
     await new Promise((resolve) => setTimeout(resolve, 40));
     expect(calls).toHaveLength(asked);
   });
   await quiet();
-  const before = calls.length;
-  fireEvent.click(seeResult);
+  let before = 0;
+  const push = history.pushState.bind(history);
+  vi.spyOn(history, "pushState").mockImplementation((...given) => { before = calls.length; push(...given); });
+  shown = { ...shown, ending: true };
+  sendToRound(ROUND, { id: 7, kind: "round.ended", body: { reason: "time_limit" } });
   await screen.findByText("Accounts, partial");
   expect(location.pathname).toBe(`/rounds/${ROUND}/result`);
   await quiet();

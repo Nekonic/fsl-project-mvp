@@ -11,7 +11,7 @@ import { PageShell, TopNav, type Crumb, type NavLink } from "../ui";
 export interface AppPageProps {
   title?: string;
   crumbs?: Crumb[];
-  console?: boolean;
+  band?: ComponentChildren;
   bare?: boolean;
   children: ComponentChildren;
 }
@@ -31,7 +31,7 @@ export function WaitingBeside({ label }: { label: string }) {
   return <>{label}{waiting ? <span class="nav-count" title={t("users.pending")}>{waiting}</span> : null}</>;
 }
 
-export function AppPage({ title, crumbs, console, bare, children }: AppPageProps) {
+export function AppPage({ title, crumbs, band, bare, children }: AppPageProps) {
   const { me } = useSession();
   const place = usePlace();
   useEffect(() => {
@@ -53,7 +53,7 @@ export function AppPage({ title, crumbs, console, bare, children }: AppPageProps
     ];
   const shownCrumbs = crumbs && crumbs.length ? [{ label: t(homeCrumb), href: to.home() }, ...crumbs] : [];
   return (
-    <PageShell console={console} topnav={<TopNav brand={t(brandLabel)} home={to.home()} crumbs={shownCrumbs} links={links} />}>
+    <PageShell console={band !== undefined} topnav={band ?? <TopNav brand={t(brandLabel)} home={to.home()} crumbs={shownCrumbs} links={links} />}>
       {children}
     </PageShell>
   );

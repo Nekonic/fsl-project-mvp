@@ -4,13 +4,14 @@ import { Kibana } from "./Kibana";
 import { Loot } from "./Loot";
 import { MapPane } from "./Map";
 import { Site } from "./Site";
-import { TerminalDefence, TerminalKali } from "./Terminal";
+import { TerminalIds, TerminalKali, TerminalWaf } from "./Terminal";
 import type { PaneProps } from "./types";
 
 export const panes = {
   kibana: Kibana,
   terminal_kali: TerminalKali,
-  terminal_defence: TerminalDefence,
+  terminal_waf: TerminalWaf,
+  terminal_ids: TerminalIds,
   site: Site,
   map: MapPane,
   loot: Loot,
