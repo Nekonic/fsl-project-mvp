@@ -67,7 +67,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - A round whose bot run fails ends at once as `bot_failed` (상대 Agent 멈춤): the run fails when the launcher reports `error` or `crashed` while the round runs, or when a launcher restart stops the run it held (`launcher_restarted`). The launcher stops a run as `error` at the first turn that fails to authenticate (a cause naming authentication, an OAuth token, a 401 or an API key) or at the third failed turn in a row; a safeguard stop is not a failed turn. The result page and the record say "상대 Agent가 멈춰 라운드가 끝났습니다." and show no 탈취 marks; the round is still judged and its record keeps the failed run's error lines (`debrief.bots[].errors`). A run that ends on its own (`success`, out of turns or budget, the launcher's run cap `timed_out`, or `refused` after a safeguard stopped its last session) leaves the round running as before. (2026-12-22)
 - After a safeguard stop the bot's session is replaced by a fresh one, whether or not that session carried on, at most three times a run; a bot refused in every session gets no more messages and the round runs to its end. (2026-12-03)
 - Kali's command record: auditd records every program of the learner's sessions except each shell's own start-up and ships it off the box at once; a shell that does not mark its prompt shows as `commands.unmarked`; a process is a boot, a session and a pid. The commands enter no score. (2026-12-01) kali's rsyslog reads auditd's own `audit.log` with `imfile`; auditd's syslog plugin is off. (2026-12-20)
-- A learner's own PC reaches the range only through the round's kali, by the account's WireGuard profile or by the one SSH command the access page gives to copy, for PowerShell on Windows and for a Unix shell elsewhere (it writes the round's key and a config of its own under `~/.ssh` and jumps through the platform to kali with a SOCKS forward), and that traffic leaves under kali's current origin. For a request that came by `public_url`'s host the profile and the SSH config name `platform.jump_host` of `cloud.yaml` when it is set; every other request gets the address it browsed. (2026-11-24, 2026-12-23, 2026-12-24)
+- A learner's own PC reaches the range only through the round's kali, by the account's WireGuard profile, and that traffic leaves under kali's current origin. For a request that came by `public_url`'s host the profile names `platform.jump_host` of `cloud.yaml` when it is set; every other request gets the address it browsed. (2026-11-24, 2026-12-23, 2026-12-24)
 - The access page gives the target as an address, not a hosts line. (2026-11-25)
 - The attack console has no attack case list, for a learner or for staff; the attack case API (`attack_cases`, `attack_fire_case`) stays for the bots and the acceptance checks. (2026-12-13)
 - A spent origin stays worn: a `deny` spend records the spend and nothing else, the box keeps the address and nginx answers it with the 403 of its `deny`. (2026-12-07, 2026-12-13)
@@ -22389,3 +22389,16 @@ platform VM. It dates from 2026-10-15, when `dev` was 136 commits ahead of GitHu
 - A `CR_SIDELOADED` line on a VM made earlier stays in `openstack.env`, and nothing reads it.
 
 Replaces: `--sideload|CR_SIDELOADED|bin/platform-rebuild +#` except `docs/STATE.md`
+
+## 2026-12-24 — A member's own PC comes in by WireGuard alone (user-orders #269)
+
+The user, on the router's port forwards: "어차피 2222말고 와이어가드 하면 그냥 되는거 아님?" The router forwards udp 51820-51919 and
+nothing else.
+
+- The SSH command of the access page is gone. From outside it needed tcp 2222 on the router, and what it gave, one's own
+  tools against the site, the WireGuard profile gives with no key to copy each round. A shell on kali, the WAF and the
+  sensor is the console's terminal, over HTTPS.
+- The jump on 2222 stays on the platform for the Agents and `bin/acceptance`, which reach it inside the club's network,
+  and so do the operations that grant it.
+- `fsl.aps.or.kr` is Cloudflare's address, so a profile names the club's public address (`platform.jump_host`).
+- Lost: a member inside the club has no SSH command to copy.

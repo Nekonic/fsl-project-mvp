@@ -164,7 +164,7 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
 | `network` | 외부 네트워크, 고정 floating IP, DNS, platform과 mgmt CIDR, 플랫폼에 접속할 수 있는 대역(`allowed`) |
 | `compute` | 베이스 이미지, availability zone, 동시에 설 수 있는 range 수(`max_ranges`, 0이면 quota에서 계산), 역할별 flavor와 kali, waf, infra 이미지 |
 | `keys` | Nova 키페어 이름과 개인키 경로, 플랫폼의 range ssh 키 |
-| `platform` | stack 이름, 저장소, ref, 공개 주소(`public_url`), 공개 주소로 들어온 학습자의 PC가 WireGuard와 SSH로 접속할 이름(`jump_host`), 신뢰하는 프록시(`trusted_proxies`) |
+| `platform` | stack 이름, 저장소, ref, 공개 주소(`public_url`), 공개 주소로 들어온 학습자의 PC가 WireGuard로 접속할 이름(`jump_host`), 신뢰하는 프록시(`trusted_proxies`) |
 | `backups` | `backups/`에 남길 백업 수 |
 
 ## 사용법
@@ -310,7 +310,7 @@ Agent는 플랫폼 VM의 `/opt/cr/claude-oauth-token`에 든 토큰으로 Claude
 | 포트 | 서비스 | 누가 쓰나 |
 |---|---|---|
 | 8000 | 콘솔, `/api/`, Kibana(`/kibana/`), 터미널(`/vm-terminal/`), 대상 사이트 창(`/site/<라운드 id>/<host>/<path>`) | 브라우저, 봇, `test/`, `bin/` |
-| 2222 | SSH 점프 호스트(플랫폼 컨테이너 안 sshd) | 학습자 PC의 `ssh`. 셸 없이 포워딩만. 공격 플레이어는 Kali 22번, 방어 플레이어는 WAF 22번과 infra 22번(`analyst`) |
+| 2222 | SSH 점프 호스트(플랫폼 컨테이너 안 sshd) | Agent와 acceptance 테스트의 `ssh`. 공유기에서 열지 않음. 셸 없이 포워딩만. 공격 플레이어는 Kali 22번, 방어 플레이어는 WAF 22번과 infra 22번(`analyst`) |
 | 51820-51919/udp | WireGuard UDP 중계(플랫폼 컨테이너 안) | 학습자 PC의 WireGuard. 계정마다 포트 하나. 라운드 동안 그 판 Kali의 51820번(`cr-mgmt`)으로 넘김 |
 | 5140/tcp | collector | range infra VM의 log-server, `cr-mgmt`에서만 |
 | 5141/tcp | 박스 알림(플랫폼 컨테이너 안) | range infra VM의 log-server가 kali, waf, infra의 `cr_notice` 줄을 넘김, `cr-mgmt`에서만 |

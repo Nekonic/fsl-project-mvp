@@ -37,7 +37,7 @@ range는 학습자 1명에게 주는 kali, waf, infra, target VM 4대이고, Ope
 3. 본 웹 서버 nginx는 192.168.1.80에서 플랫폼 VM의 8000번으로 평문 HTTP로 넘김.
 4. 플랫폼은 192.168.1.80만 믿을 수 있는 프록시로 봄(`cloud.yaml`의 `platform.trusted_proxies`). 그래서 로그인 제한과 주소 차단이 학습자 주소별로 걸림.
 
-kali에 ssh로 들어가는 tcp 2222와 WireGuard의 udp 51820-51919는 공유기가 플랫폼 VM으로 넘겨야 합니다(`docs/OPENSTACK.md` 5.7).
+WireGuard의 udp 51820-51919는 공유기가 플랫폼 VM으로 넘겨야 합니다(`docs/OPENSTACK.md` 5.7).
 
 계정:
 
@@ -69,7 +69,7 @@ kali에 ssh로 들어가는 tcp 2222와 WireGuard의 udp 51820-51919는 공유�
 
 - 플랫폼 VM을 새로 만드는 배포(`--replace`)에서 Agent 토큰, 세션 비밀값, 점프 호스트 키가 옮겨지는지는 실제로 돌려 보지 않음. main에 올리기 전에 함.
 - 역할 이미지(kali, WAF, infra)는 새 `bin/bake`로 아직 만들어 보지 않음. 지금 이미지는 예전 명령으로 만든 것임.
-- 동아리 밖 PC에서 kali로 들어오는 길(tcp 2222, udp 51820-51919)이 열리지 않음. 접속 설정은 12-23 19:27 배포부터 `fsl.aps.or.kr`로 들어온 사람에게 공유기의 공인 IP를 줌. 공유기의 포트 포워딩은 사용자가 하고, 동아리 밖 회선에서 확인해야 함(user-orders #269).
+- 동아리 밖 PC에서 WireGuard로 들어오는 길(udp 51820-51919)이 열리지 않음. 접속 설정은 12-23 19:27 배포부터 `fsl.aps.or.kr`로 들어온 사람에게 공유기의 공인 IP를 줌. 공유기의 포트 포워딩은 사용자가 하고, 동아리 밖 회선에서 확인해야 함(user-orders #269).
 - 매일 백업은 플랫폼 VM 안에만 남음. DB 파일은 v1.0.0 때 구글 드라이브에 올림(user-orders #268).
 
 ## main에 올리는 절차

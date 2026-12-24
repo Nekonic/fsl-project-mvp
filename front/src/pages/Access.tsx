@@ -1,24 +1,15 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import type { Schemas } from "../api/client";
 import { useAction, useResource, useSession } from "../api/hooks";
 import { watchRounds } from "../api/watch";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
-import { t, tFor } from "../strings";
-import { Button, Card, CardHead, Choices, Code, ConfirmButton, CopyButton, ErrorNotice, KeyValue, Loading, Notice, PageBody, Row, Stack, Text } from "../ui";
+import { t } from "../strings";
+import { Button, Card, CardHead, Code, ConfirmButton, ErrorNotice, KeyValue, Loading, Notice, PageBody, Row, Stack, Text } from "../ui";
 import { rememberWargamesOf, wargameName } from "../wargame";
 
-type Ssh = Schemas["Ssh"];
 type RoundLine = Schemas["RoundLine"];
 
-const SSH_FOLDER = "~/.ssh";
-const KEY_NAME = "cr-round";
-const CONFIG_NAME = "cr-round.conf";
-const KEY_FILE = `${SSH_FOLDER}/${KEY_NAME}`;
-const CONFIG_FILE = `${SSH_FOLDER}/${CONFIG_NAME}`;
-const JUMP_ALIAS = "range-jump";
-const BOX_ALIAS = "range-box";
-const SOCKS_PORT = 1080;
 const INTERFACE_NAME_MAX = 15;
 
 export function profileFileName(user: string | undefined): string {
@@ -33,62 +24,6 @@ function saveText(name: string, text: string): void {
   link.download = name;
   link.click();
   URL.revokeObjectURL(link.href);
-}
-
-function sshConfig(ssh: Ssh, round: number): string {
-  return [
-    `Host ${JUMP_ALIAS}`,
-    `  HostName ${ssh.host}`,
-    `  Port ${ssh.port}`,
-    `  User ${ssh.user}`,
-    `  IdentityFile ${KEY_FILE}`,
-    "  IdentitiesOnly yes",
-    "",
-    `Host ${BOX_ALIAS}`,
-    `  HostName ${ssh.target_host}`,
-    `  User ${ssh.target_user}`,
-    `  HostKeyAlias ${BOX_ALIAS}-${round}`,
-    `  ProxyJump ${JUMP_ALIAS}`,
-    `  IdentityFile ${KEY_FILE}`,
-    "  IdentitiesOnly yes",
-    `  DynamicForward ${SOCKS_PORT}`,
-  ].join("\n");
-}
-
-function written(file: string, text: string): string[] {
-  return [`cat > ${file} <<'END'`, text.trimEnd(), "END"];
-}
-
-function writtenOnWindows(name: string, text: string): string[] {
-  return ["$text = @'", text.trimEnd(), "'@", `[IO.File]::WriteAllText("$HOME/.ssh/${name}", "$text\`n".Replace("\`r", ""))`];
-}
-
-export function windowsSshCommand(ssh: Ssh, round: number): string {
-  return [
-    'New-Item -ItemType Directory -Force "$HOME/.ssh" | Out-Null',
-    ...writtenOnWindows(KEY_NAME, ssh.private_key),
-    ...writtenOnWindows(CONFIG_NAME, sshConfig(ssh, round)),
-    'cd "$HOME/.ssh"',
-    `ssh -F ${CONFIG_NAME} ${BOX_ALIAS}`,
-    "",
-  ].join("\n");
-}
-
-export function sshCommand(ssh: Ssh, round: number): string {
-  return [
-    `mkdir -p ${SSH_FOLDER}`,
-    ...written(KEY_FILE, ssh.private_key),
-    `chmod 600 ${KEY_FILE}`,
-    ...written(CONFIG_FILE, sshConfig(ssh, round)),
-    `ssh -F ${CONFIG_FILE} ${BOX_ALIAS}`,
-    "",
-  ].join("\n");
-}
-
-function attackRound(lines: RoundLine[] | undefined, user: string | undefined): number | null {
-  const playing = (lines ?? []).find((line) => line.phase === "running"
-    && line.players.some((player) => player.side === "attack" && player.client === "human" && player.username === user));
-  return playing ? playing.round : null;
 }
 
 function useProfileRead() {
@@ -158,42 +93,7 @@ function Profile({ shown, rounds }: { shown: ReturnType<typeof useProfileRead>; 
   );
 }
 
-const SSH_COMMANDS = { unix: sshCommand, windows: windowsSshCommand };
-type Shell = keyof typeof SSH_COMMANDS;
-
-function SshSnippet({ round }: { round: number }) {
-  const [shell, setShell] = useState<Shell>(() => (/Windows/.test(navigator.userAgent) ? "windows" : "unix"));
-  const grant = useResource("/api/rounds/{round_id}/attack/terminal/", { params: { round_id: round } });
-  const command = grant.data?.ssh && SSH_COMMANDS[shell](grant.data.ssh, round);
-  return (
-    <Card pad="md">
-      <CardHead title={t("access.ssh.title")} meta={t("round.name", { round })} actions={command && <CopyButton tone="primary" text={command} />} />
-      <Stack>
-        {grant.error && <ErrorNotice error={grant.error} />}
-        {!grant.data && !grant.error && <Loading>{t("common.loading")}</Loading>}
-        {grant.data && !grant.data.ssh && <Text>{t("access.ssh.closed")}</Text>}
-        {command && <>
-          <Choices name="shell" inline value={shell} onValue={(next) => setShell(next as Shell)}
-            options={(["windows", "unix"] as const).map((one) => ({ value: one, label: tFor("access.ssh.shell", one) }))} />
-          <Text>{t("access.ssh.use", { port: SOCKS_PORT })}</Text>
-          <Code wrap>{command}</Code>
-        </>}
-      </Stack>
-    </Card>
-  );
-}
-
-function SshLater() {
-  return (
-    <Card pad="md">
-      <CardHead title={t("access.ssh.title")} />
-      <Text>{t("access.ssh.when")}</Text>
-    </Card>
-  );
-}
-
 export function Access(_props: PageProps) {
-  const session = useSession();
   const mine = useResource("/api/rounds/", { query: { mine: true } });
   const profile = useProfileRead();
   rememberWargamesOf(mine.data);
@@ -201,14 +101,11 @@ export function Access(_props: PageProps) {
     mine.reload();
     profile.reload();
   }), [mine.reload, profile.reload]);
-  const round = attackRound(mine.data, session.me?.user);
-  const playingNone = mine.data?.every((line) => line.phase !== "running");
   return (
     <AppPage title={t("nav.access")} crumbs={[{ label: t("nav.access") }]}>
       <PageBody>
         <Stack>
           <Profile shown={profile} rounds={mine.data} />
-          {round ? <SshSnippet round={round} /> : playingNone && <SshLater />}
         </Stack>
       </PageBody>
     </AppPage>

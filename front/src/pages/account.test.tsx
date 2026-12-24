@@ -237,59 +237,8 @@ describe("the VPN profile", () => {
   });
 });
 
-describe("the Kali SSH settings", () => {
-  function playing(ssh: object | null, side = "attack", phase = () => "running") {
-    served({
-      "GET /api/vpn/profile/": () => json(undefined, 204),
-      "GET /api/rounds/?mine=true": () => json([{ round: 70, phase: phase(), players: [{ side, client: "human", username: PLAYER }] }]),
-      "GET /api/rounds/70/attack/terminal/": () => json({ ws_url: null, ssh, remaining: { total: 0 } }),
-    });
-    open(Access);
-  }
-
-  it("are not there for the defender of the round", async () => {
-    playing(null, "defence");
-    await settled();
-    expect(screen.queryByText(t("access.ssh.title"))).toBeNull();
-  });
-
-  it("give the attacker of a running round one command to copy, which writes the key and a config that jumps to the Kali", async () => {
-    const copied = vi.fn(async () => undefined);
-    vi.stubGlobal("navigator", { clipboard: { writeText: copied } });
-    playing({ host: "range.example", port: 2222, user: "jump-70", target_host: "10.30.0.5", target_user: "kali", private_key: "key-placeholder" });
-    const command = (await screen.findByText(/ProxyJump/)).textContent!;
-    expect(document.querySelectorAll("pre")).toHaveLength(1);
-    expect(command).toMatch(/cat > ~\/\.ssh\/cr-round <<'END'\nkey-placeholder\nEND\nchmod 600 ~\/\.ssh\/cr-round\n/);
-    expect(command.trimEnd().split("\n").at(-1)).toBe("ssh -F ~/.ssh/cr-round.conf range-box");
-    fireEvent.click(screen.getByText(t("lobby.copy")));
-    expect(await screen.findByText(t("lobby.copied"))).toBeTruthy();
-    expect(copied).toHaveBeenCalledWith(command);
-    expect(command).toMatch(/Host range-jump\n {2}HostName range\.example\n {2}Port 2222\n {2}User jump-70\n/);
-    expect(command).toMatch(/Host range-box\n {2}HostName 10\.30\.0\.5\n {2}User kali\n {2}HostKeyAlias range-box-70\n {2}ProxyJump range-jump\n/);
-  });
-
-  it("are a PowerShell command on Windows, and the other one a press away", async () => {
-    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" });
-    playing({ host: "range.example", port: 2222, user: "jump-70", target_host: "10.30.0.5", target_user: "kali", private_key: "key-placeholder" });
-    const command = () => document.querySelector("pre")?.textContent ?? "";
-    await vi.waitFor(() => expect(command()).toContain("$text = @'\nkey-placeholder\n'@\n[IO.File]::WriteAllText(\"$HOME/.ssh/cr-round\", "));
-    expect(command().trimEnd().split("\n").slice(-2)).toEqual(['cd "$HOME/.ssh"', "ssh -F cr-round.conf range-box"]);
-    fireEvent.click(screen.getByLabelText(t("access.ssh.shell.unix")));
-    await vi.waitFor(() => expect(command()).toContain("chmod 600"));
-    expect(document.querySelectorAll("pre")).toHaveLength(1);
-  });
-
-  it("say when they come before the round starts, and are there once it has, on the page left open", async () => {
-    let phase = "created";
-    playing({ host: "range.example", private_key: "key-placeholder" }, "attack", () => phase);
-    expect(await screen.findByText(t("access.ssh.when"))).toBeTruthy();
-    phase = "running";
-    sayOn(ROUNDS_STREAM_PATH, { settled: false });
-    expect(await screen.findByText(/key-placeholder/)).toBeTruthy();
-    expect(screen.queryByText(t("access.ssh.when"))).toBeNull();
-  });
-
-  it("and the VPN card follow a round together, on the page the profile was just issued on", async () => {
+describe("the VPN card", () => {
+  it("follows a round, on the page the profile was just issued on", async () => {
     const PROFILE = { address: "10.200.0.2", endpoint: "range:51820", attached_round: null as number | null, targets: [] as object[] };
     let [phase, holds] = ["created", false];
     let profile = PROFILE;
@@ -300,24 +249,23 @@ describe("the Kali SSH settings", () => {
         return json({ ...PROFILE, profile: "[Interface]" }, 201);
       },
       "GET /api/rounds/?mine=true": () => json([{ round: 70, phase, players: [{ side: "attack", client: "human", username: PLAYER }] }]),
-      "GET /api/rounds/70/attack/terminal/": () => json({ ws_url: null, ssh: { host: "range.example", private_key: "key-placeholder" }, remaining: { total: 0 } }),
     });
     open(Access);
     fireEvent.click(await screen.findByText(t("access.vpn.issue")));
     await screen.findByText("[Interface]");
-    const shown = () => ["key-placeholder", t("access.vpn.attached"), "https://w1.example/", t("access.ssh.when")].filter((text) => screen.queryByText(text, { exact: text !== "key-placeholder" }));
-    await vi.waitFor(() => expect(shown()).toEqual([t("access.ssh.when")]));
+    const shown = () => [t("access.vpn.attached"), "https://w1.example/"].filter((text) => screen.queryByText(text));
+    await vi.waitFor(() => expect(shown()).toEqual([]));
     phase = "running";
     profile = { ...PROFILE, attached_round: 70, targets: [{ wargame: "w1", url: "https://w1.example/" }] };
     sayOn(ROUNDS_STREAM_PATH, { settled: false });
-    await vi.waitFor(() => expect(shown()).toEqual(["key-placeholder", t("access.vpn.attached"), "https://w1.example/"]));
+    await vi.waitFor(() => expect(shown()).toEqual([t("access.vpn.attached"), "https://w1.example/"]));
     phase = "ended";
     sayOn(ROUNDS_STREAM_PATH, { settled: false });
-    await vi.waitFor(() => expect(shown()).toEqual([t("access.ssh.when")]));
+    await vi.waitFor(() => expect(shown()).toEqual([]));
     expect(screen.getByText("[Interface]")).toBeTruthy();
   });
 
-  it("leave the VPN card as it is while a round's change is read, for a learner who holds no profile", async () => {
+  it("stays as it is while a round's change is read, for a learner who holds no profile", async () => {
     let reading = false;
     const { called } = served({ "GET /api/vpn/profile/": () => (reading ? new Promise<Response>(() => undefined) : json(undefined, 204)) });
     open(Access);
@@ -328,11 +276,5 @@ describe("the Kali SSH settings", () => {
     await settled();
     expect(screen.getByText(t("access.vpn.when"))).toBeTruthy();
     expect(document.querySelector(".loading")).toBeNull();
-  });
-
-  it("say that SSH is closed when the round gives none", async () => {
-    playing(null);
-    expect(await screen.findByText(t("access.ssh.closed"))).toBeTruthy();
-    expect(screen.queryByText(t("lobby.copy"))).toBeNull();
   });
 });

@@ -149,7 +149,7 @@ prints "1시간 초과: 오류로 보고 원인을 찾을 것".
   `cr/errors.py` errors; `cr/handler.py` maps them to the one error shape.
 - The target has no public address. Attack cases go from the attacker box,
   benign cases from the customers' program on the infra VM; a learner reaches
-  the target only through the round's kali (WireGuard or SSH), and that
+  the target only through the round's kali (the console's terminal or WireGuard), and that
   traffic counts as the attacker's.
 - The product runs only on OpenStack: one Heat stack per allocation
   (`cr-slot-<n>`: kali, waf, infra, target), built when a learner presses a

@@ -1866,28 +1866,27 @@ learner -> Cloudflare (proxied) -> main web server's nginx (TLS, certbot) -> htt
 ```
 
 1. The domain's DNS record points at Cloudflare, which forwards to the main
-   web server. On the router, forward to the platform VM only tcp 2222 (the SSH
-   jump) and udp 51820-51919 (WireGuard); tcp 80 and 443 go to the main web
-   server. Do not forward 22 or 8000; the main web server reaches 8000 inside
+   web server. On the router, forward to the platform VM only udp
+   51820-51919 (WireGuard); tcp 80 and 443 go to the main web server. Do not
+   forward 22, 2222 or 8000; the main web server reaches 8000 inside
    the network.
 
-   Those two forwards need a name of their own: Cloudflare's proxy carries only
+   That forward needs a name of its own: Cloudflare's proxy carries only
    HTTP and HTTPS ports
    (developers.cloudflare.com/fundamentals/reference/network-ports), so nothing
-   sent to `<domain>` on 2222 or 51820-51919 reaches the router. Make a second
+   sent to `<domain>` on 51820-51919 reaches the router. Make a second
    A record in the same zone, for example `direct.<domain>`, that points at the
    router's public address with the proxy off (`DNS only`, the grey cloud), and
    set `platform.jump_host` to that name in step 3. It shows the router's
    address to anyone who looks the name up. The router's public address itself
-   works there too, with no new record; when that address changes, the key and
-   every issued profile change with it. A learner who came by `<domain>`
-   then gets that name in the WireGuard profile's `Endpoint` and the SSH
-   config's `HostName`; one who opened the console at an inside address keeps
+   works there too, with no new record (the club's setting); when that address
+   changes, the key and every issued profile change with it. A learner who came by `<domain>`
+   then gets that name in the WireGuard profile's `Endpoint`; one who opened the console at an inside address keeps
    that address (`endpoint_host` in `platform/users/vpn.py`). A profile issued
    earlier holds the old name, so the learner issues it again. Check from a
    line outside the club, since a router that does not hairpin its own public
-   address fails the same test from inside: `ssh-keyscan -p 2222
-   direct.<domain>` prints the jump host's key.
+   address fails the same test from inside: turn on an issued profile during a round and
+   open the site's address the access page shows.
 2. The main web server's nginx restores the visitor's address from Cloudflare
    (`set_real_ip_from` each Cloudflare range, `real_ip_header
    CF-Connecting-IP`) and, in the domain's `location /`, sends:
@@ -1931,8 +1930,8 @@ platform's own nginx can end TLS; it stays off until a certificate is in
 `/data/tls`, and `trusted_proxies` stays empty.
 
 1. Point the domain's A record at the router's public address. Forward to
-   the platform VM: tcp 80, tcp 443, tcp 2222 and udp 51820-51919. Do not
-   forward 22 or 8000.
+   the platform VM: tcp 80, tcp 443 and udp 51820-51919. Do not forward 22,
+   2222 or 8000.
 2. The platform VM runs a stack made from the current template (`bin/cloud
    up --replace`): its security group opens 80 and 443, certbot is installed,
    `cr-certbot.timer` runs `certbot renew` at 00:00 and 12:00 (up to an hour
