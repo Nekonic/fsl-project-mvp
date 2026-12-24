@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 from django.conf import settings
-from django.db import connection, transaction
+from django.db import transaction
 from django.utils import timezone
 
 from cr import errors
@@ -17,6 +17,7 @@ from cr.config import check_range
 from domain.round_rules import Phase
 from sandbox import substrate
 from sandbox import service as sandbox
+from training import background
 from training.content import problems as content
 from training.content import wargames
 from training.defence import rules as defence
@@ -193,8 +194,9 @@ def close_allocation(held: Allocation, reason: str = "ended_by_operator", by=Non
             closed=timezone.now(), closed_reason=closed_reason or reason))
     held.refresh_from_db()
     deadlines.allocation_closed(held, holding)
-    if behind and settings.READ_IN_BACKGROUND:
-        threading.Thread(target=finish_closing_behind, args=(held.pk, closed, holding, rebuild), daemon=True).start()
+    if behind:
+        background.run(f"closing allocation {held.pk}", lambda: finish_closing(
+            Allocation.objects.get(pk=held.pk), closed, holding, rebuild))
     else:
         finish_closing(held, closed, holding, rebuild)
     return held
@@ -228,16 +230,6 @@ def finish_closing(held: Allocation, closed: bool, holding: sandbox.Hold | None,
                 deadlines.follow_slot(holding.slot)
             if closed and rebuild:
                 refill_soon()
-
-
-def finish_closing_behind(allocation_id: int, closed: bool, holding: sandbox.Hold | None,
-                          rebuild: bool = True) -> None:
-    try:
-        finish_closing(Allocation.objects.get(pk=allocation_id), closed, holding, rebuild)
-    except Exception:
-        logger.exception("allocation %s: finishing the return failed", allocation_id)
-    finally:
-        connection.close()
 
 
 def expire(at: datetime | None = None) -> list[int]:

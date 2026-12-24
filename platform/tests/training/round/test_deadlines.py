@@ -19,6 +19,7 @@ from telemetry.models import Detection
 from testing.fakes import FakeElastic
 from tests.shape import refused
 from tests.training.round.conftest import keep_ready, pvp, url
+from training import background
 from training.content import problems as content
 from training.defence import rules
 from training.models import Allocation, Round, RoundRecord, RuleSet
@@ -387,8 +388,8 @@ def test_a_delete_heat_keeps_running_is_asked_about_less_and_less(monkeypatch):
 
 
 def test_a_slot_s_build_takes_one_step_at_a_time_and_waits_on_the_target_once_every_other_box_said_ready(
-        monkeypatch, settings):
-    settings.READ_IN_BACKGROUND = True
+        monkeypatch):
+    monkeypatch.setattr(background, "run", background.threaded)
     entered, release, steps = threading.Event(), threading.Event(), []
 
     def advance(number, wait=0.0):

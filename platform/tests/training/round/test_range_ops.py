@@ -120,18 +120,9 @@ def test_an_emptied_pool_stays_empty_until_staff_fill_it_or_set_a_count(as_staff
 
 @pytest.mark.waits_for_the_range_s_logs
 def test_emptying_the_pool_closes_every_held_range_first_and_deletes_each_stack_once_its_round_s_logs_are_in(
-        as_staff, staff, cloud, running, beside, settings, monkeypatch):
-    settings.READ_IN_BACKGROUND, settings.LOGS_WAIT_SECONDS = True, 300
-    behind, paused, caught_up, before_the_teardown, emptying = [], [], [False], [], service.empty_pool
-
-    class HeldThread:
-        def __init__(self, target, args=(), **named):
-            self.target, self.args = target, args
-
-        def start(self):
-            behind.append(self)
-
-    monkeypatch.setattr(allocations.threading, "Thread", HeldThread)
+        as_staff, staff, cloud, running, beside, settings, background_held, monkeypatch):
+    settings.LOGS_WAIT_SECONDS = 300
+    paused, caught_up, before_the_teardown, emptying = [], [False], [], service.empty_pool
     monkeypatch.setattr(command_log, "relayed_since", lambda slot, since: caught_up[0])
     monkeypatch.setattr(lifecycle, "pause_for_logs", lambda: (paused.append(True), caught_up.insert(0, True)))
     monkeypatch.setattr(service, "empty_pool", lambda: before_the_teardown.append(
@@ -139,8 +130,8 @@ def test_emptying_the_pool_closes_every_held_range_first_and_deletes_each_stack_
 
     assert as_staff.delete(POOL).status_code == 200
     held = [state(one.allocation.slot) for one in (running, beside)], stood(cloud, 1, 2), paused[:]
-    for one in behind:
-        one.target(*one.args)
+    while background_held:
+        background_held.pop(0)[1]()
     built()
 
     assert None not in before_the_teardown[0]

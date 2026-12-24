@@ -14,6 +14,7 @@ from testing.fakes import W1_TRUTH
 from tests import examples
 from tests.shape import refused
 from tests.training.round.conftest import build_failed, keep_ready, slot_build_timers_fired
+from training import background
 from training.content import checks
 from training.content import wargames as stored
 from training.models import Allocation, Round, Wargame, WargameVersion
@@ -59,7 +60,6 @@ class Watch:
 def checking(cloud, settings, tmp_path, monkeypatch):
     settings.CR_PROBES = tmp_path / "probes"
     keep_ready({})
-    monkeypatch.setattr(checks, "threaded", lambda work: work())
     monkeypatch.setattr(checks, "pause", lambda seconds: slot_build_timers_fired())
     monkeypatch.setattr(checks, "range_wait", lambda slot, seen, seconds: slot_build_timers_fired())
     monkeypatch.setattr(checks.defence, "check_alerts", replayed(lambda case, live: case["malicious"], [URI_SQLI]))
@@ -287,7 +287,7 @@ def test_a_check_stored_before_its_lines_had_notes_or_split_alerts_still_reads(a
 @pytest.fixture
 def left(cloud, monkeypatch):
     keep_ready({})
-    monkeypatch.setattr(checks, "threaded", lambda work: None)
+    monkeypatch.setattr(background, "run", lambda name, work: name == "cr-check" or work())
 
 
 def test_one_check_of_a_wargame_runs_at_a_time_and_only_while_a_range_can_be_built(as_staff, left, cloud):

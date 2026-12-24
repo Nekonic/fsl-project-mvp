@@ -11,7 +11,7 @@ from typing import Any
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db import connection, transaction
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -32,6 +32,7 @@ from telemetry import alerts as alert_feed
 from telemetry import command_log
 from telemetry import events as log
 from telemetry import edge_log
+from training import background
 from training.attack import actions as attack
 from training.attack import origins
 from training.content import bot_catalog
@@ -324,16 +325,6 @@ def prepare_kibana(found: Round) -> None:
         kibana_gate.prepare_kibana(found)
     except (errors.DomainError, OSError) as failed:
         logger.warning("round %s: the Kibana space was not prepared: %s", found.pk, failed)
-    finally:
-        if settings.READ_IN_BACKGROUND:
-            connection.close()
-
-
-def prepare_kibana_apart(found: Round) -> None:
-    if not settings.READ_IN_BACKGROUND:
-        prepare_kibana(found)
-        return
-    threading.Thread(target=prepare_kibana, args=(found,), name=f"kibana-{found.pk}", daemon=True).start()
 
 
 def start_round(found: Round) -> Round:
@@ -388,7 +379,7 @@ def start_round(found: Round) -> Round:
     told(found, "round.started", {"ends_at": found.ends_at.isoformat() if found.ends_at else None})
     deadlines.round_running(found)
     bot_runs.queue(found)
-    prepare_kibana_apart(found)
+    background.run(f"kibana-{found.pk}", lambda: prepare_kibana(found))
     return found
 
 
@@ -552,21 +543,9 @@ def bot_failed(found: Round) -> bool:
 
 def end_if_bot_failed(found: Round) -> Round:
     found.refresh_from_db()
-    if found.phase != RUNNING or is_ending(found) or not bot_failed(found):
-        return found
-    if settings.READ_IN_BACKGROUND:
-        if mark_ending(found):
-            apart(found, "ending it after its bot failed",
-                  lambda one: closed_and_read(one, round_rules.BOT_FAILED, marked=True))
-        found.refresh_from_db()
-        return found
-    try:
-        return closed_and_read(found, round_rules.BOT_FAILED)
-    except errors.Conflict as refused:
-        if refused.code != "round_closed":
-            raise
-        found.refresh_from_db()
-        return found
+    if found.phase == RUNNING and not is_ending(found) and bot_failed(found):
+        end_apart(found, round_rules.BOT_FAILED)
+    return found
 
 
 def end_rounds_whose_bot_failed() -> list[int]:
@@ -575,27 +554,18 @@ def end_rounds_whose_bot_failed() -> list[int]:
     return [end_if_bot_failed(found).pk for found in failed.select_related("allocation")]
 
 
-def closed_and_read(found: Round, reason: str, by=None, marked: bool = False) -> Round:
-    ended = close_round(found, reason, by, marked)
-    end_reads(ended, wait=True)
-    return ended
-
-
 def apart(found: Round, what: str, work) -> None:
-    if not settings.READ_IN_BACKGROUND:
-        work(found)
-        return
     round_id = found.pk
+    background.run(f"round {round_id}: {what}",
+                   lambda: work(Round.objects.select_related("allocation").get(pk=round_id)))
 
-    def run() -> None:
-        try:
-            work(Round.objects.select_related("allocation").get(pk=round_id))
-        except Exception:
-            logger.exception("round %s: %s failed", round_id, what)
-        finally:
-            connection.close()
 
-    threading.Thread(target=run, name=f"round-{round_id}", daemon=True).start()
+def end_apart(found: Round, reason: str) -> bool:
+    if not mark_ending(found):
+        return False
+    apart(found, f"ending it ({reason})", lambda one: end_reads(close_round(one, reason, marked=True), wait=True))
+    found.refresh_from_db()
+    return True
 
 
 def end_if_due(found: Round, at: datetime | None = None) -> Round:
@@ -603,10 +573,8 @@ def end_if_due(found: Round, at: datetime | None = None) -> Round:
     if found.phase != RUNNING or is_ending(found):
         return found
     reason = round_rules.ended(state_of(found, at or timezone.now()))
-    if reason is None or not mark_ending(found):
-        return found
-    apart(found, f"ending it ({reason})", lambda one: closed_and_read(one, reason, marked=True))
-    found.refresh_from_db()
+    if reason is not None:
+        end_apart(found, reason)
     return found
 
 
@@ -617,10 +585,8 @@ def take_over_end(found: Round) -> Round:
     said = log.last_body(found.pk, "round.ending") or {}
     reason = said.get("reason") if said.get("reason") in round_rules.END_REASONS else None
     reason = reason or round_rules.ended(state_of(found, timezone.now()))
-    if reason is None or not mark_ending(found):
-        return found
-    apart(found, f"taking over its end ({reason})", lambda one: closed_and_read(one, reason, marked=True))
-    found.refresh_from_db()
+    if reason is not None:
+        end_apart(found, reason)
     return found
 
 
@@ -834,12 +800,8 @@ def pending(found: Round) -> bool:
 
 def forfeit(found: Round, player: Player) -> Round:
     auth.refuse_write(found)
-    reason = f"forfeit_{player.side}"
-    if not settings.READ_IN_BACKGROUND:
-        return closed_and_read(found, reason)
-    if is_ending(found) or not mark_ending(found):
+    if not end_apart(found, f"forfeit_{player.side}"):
         raise errors.Conflict(code="round_closed")
-    apart(found, "closing it after the forfeit", lambda one: closed_and_read(one, reason, marked=True))
     return found
 
 

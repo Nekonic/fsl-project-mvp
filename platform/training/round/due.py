@@ -1,14 +1,12 @@
 from __future__ import annotations
 
 import logging
-import threading
 from datetime import timedelta
-
-from django.db import connection
 
 from sandbox import slot_builds
 from sandbox import service as sandbox
 from sandbox.runner import RangeUnavailable
+from training import background
 from training.content import checks
 from training.models import Allocation, BotRun, Round
 from training.round import allocation as allocations
@@ -219,16 +217,7 @@ def end_left(round_id: int) -> None:
 
 def start() -> None:
     deadlines.timers.start()
-    threading.Thread(target=swept, name="cr-startup-sweep", daemon=True).start()
-
-
-def swept() -> None:
-    try:
-        arm_from_store()
-    except Exception:
-        logger.exception("the startup sweep failed")
-    finally:
-        connection.close()
+    background.run("cr-startup-sweep", arm_from_store)
 
 
 deadlines.handles(deadlines.ROUND_END, lambda round_id: end_at_limit(round_id))

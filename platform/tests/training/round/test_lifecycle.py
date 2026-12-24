@@ -16,6 +16,7 @@ from testing.fakes import JUDGE_CHECK, check_runner
 from tests import examples
 from tests.shape import refused
 from tests.training.round.conftest import customers_moves, pvp, url
+from training import background
 from training.attack import origins
 from training.content import problems as content
 from training.content import wargames
@@ -160,12 +161,12 @@ def test_a_start_cut_by_a_restart_goes_back_to_created_after_fifteen_minutes(all
 
 
 def test_a_start_answers_before_kibana_is_ready_and_the_thread_waiting_for_it_lets_its_connection_go(
-        allocation, learner, other, monkeypatch, settings):
+        allocation, learner, other, monkeypatch):
     order, ready, let_go = [], threading.Event(), threading.Event()
     monkeypatch.setattr(lifecycle.kibana_gate, "prepare_kibana", lambda one: (ready.wait(5), order.append(
         threading.current_thread().name)))
-    monkeypatch.setattr(lifecycle, "connection", SimpleNamespace(close=lambda: (order.append("closed"), let_go.set())))
-    settings.READ_IN_BACKGROUND = True
+    monkeypatch.setattr(background, "connection", SimpleNamespace(close=lambda: (order.append("closed"), let_go.set())))
+    monkeypatch.setattr(background, "run", background.threaded)
 
     found = lifecycle.start_round(pvp(allocation, other, learner))
     order.append("started")

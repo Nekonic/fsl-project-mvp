@@ -3,16 +3,15 @@ from __future__ import annotations
 import json
 import logging
 import shutil
-import threading
 import time
 import uuid
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from django.db import connection, transaction
+from django.db import transaction
 from django.utils import timezone
 
 from cr import errors
@@ -24,6 +23,7 @@ from sandbox import substrate
 from sandbox.stack_plan import SITE_ROLE
 from scoring import baseline as referee
 from telemetry import alerts as marked_alerts
+from training import background
 from training.attack import actions as attack
 from training.content import catalog, problems
 from training.content import wargames as stored
@@ -72,16 +72,6 @@ pause = time.sleep
 range_wait = None
 clock = time.time
 ticking = time.monotonic
-
-
-def threaded(work: Callable[[], None]) -> None:
-    def run() -> None:
-        try:
-            work()
-        finally:
-            connection.close()
-
-    threading.Thread(target=run, daemon=True, name="cr-check").start()
 
 
 def said(failed: BaseException) -> str:
@@ -144,7 +134,7 @@ def start(wargame_id: str, user) -> Allocation:
         held_alone(wargame_id)
         baking.add(version.pk)
         begun(version, None)
-    threaded(lambda: baked(version, user))
+    background.run("cr-check", lambda: baked(version, user))
     return Allocation(wargame_id=wargame_id, checked_version=version.number)
 
 
@@ -162,7 +152,7 @@ def opened(version: WargameVersion, user, baking_shown: Mapping[str, Any] | None
     held = allocations.open_check(user, version.wargame_id, version.number,
                                   lambda wargame_id: held_alone(wargame_id, own), CLOSE_GRACE)
     begun(version, held.pk, baking_shown)
-    threaded(lambda: checked(held.pk, version.pk))
+    background.run("cr-check", lambda: checked(held.pk, version.pk))
     return held
 
 
@@ -281,7 +271,7 @@ def deleted(wargame_id: str) -> None:
     from_docker = stored.delete(wargame_id)
     allocations.refill_soon()
     if from_docker:
-        threaded(lambda: site_images_dropped(wargame_id))
+        background.run("cr-check", lambda: site_images_dropped(wargame_id))
 
 
 def still_running(allocation_id: int) -> bool:

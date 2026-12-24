@@ -227,7 +227,7 @@ range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`,
 | L0 순수 | `domain/**` |
 | L1 경계와 라이브러리 | `cr/changes.py`, `cr/clock.py`, `cr/config.py`, `cr/errors.py`, `cr/logtime.py`, `sandbox/*`, `telemetry/elastic.py`, `training/attack/cases.py`, `training/attack/tools.py`, `scoring/loot.py`, `scoring/effect.py`, `testing/*`, 모든 `__init__.py` |
 | L2 | `users/*` |
-| L3 훈련 기록 | `training/models.py`, `training/round/player_tokens.py` |
+| L3 훈련 기록 | `training/background.py`, `training/models.py`, `training/round/player_tokens.py` |
 | L4 | `telemetry/*` |
 | L5 | `scoring/*` |
 | L6 | `training/round/auth.py`, `training/content/catalog.py`, `training/content/problems.py`, `training/content/bot_catalog.py`, `training/content/wargames.py` |
@@ -341,6 +341,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                command_log.py  kali에서 보내 온 명령 기록(auditd)을 commands-<slot> 인덱스에서 읽음
                views.py     이벤트 피드와 그 스트림, 방어 쪽 알림 API와 트래픽 API(Agent, 관리자, 테스트용)   management/commands/  set_up_elasticsearch
   training/    Django 앱 하나. models.py에 Wargame부터 Mistake까지 모든 훈련 기록
+               background.py  일을 자기 스레드에서 돌리고 실패를 로그에 남긴 뒤 DB 연결을 닫음. 단위 테스트는 그 자리에서 돌림
     content/   wargames.py(워게임과 버전 저장, revision, 내보내기, 가져오기, 지우기, 통과한 버전 고르기)
                catalog.py(워게임 문서에서 목표, 케이스, 판정을 만들고 공용 고객 파일 읽기, limit_floor_rpm)  problems.py(중첩 문서, revision,
                내보내기, 가져오기, posture)  checks.py(점검: 자기 range를 띄워 기준마다 줄을 남기고 probes를 남김.

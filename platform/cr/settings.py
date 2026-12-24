@@ -8,7 +8,6 @@ CR_PROBES = Path(os.environ.get("CR_PROBES") or CR_SOURCE / "data" / "probes")
 ALLOCATION_IDLE_MINUTES = int(os.environ.get("CR_ALLOCATION_IDLE_MINUTES") or 30)
 BUILDING_IDLE_MINUTES = int(os.environ.get("CR_BUILDING_IDLE_MINUTES") or 5)
 RETAIN_CLOSED_MINUTES = int(os.environ.get("CR_RETAIN_CLOSED_MINUTES") or 60)
-READ_IN_BACKGROUND = os.environ.get("CR_READ_IN_BACKGROUND", "") == "1"
 JUDGE_AFTER_SECONDS = float(os.environ.get("CR_JUDGE_AFTER_SECONDS") or 30)
 LOGS_WAIT_SECONDS = float(os.environ.get("CR_LOGS_WAIT_SECONDS") or 300)
 SLOW_REQUEST_SECONDS = 3.0

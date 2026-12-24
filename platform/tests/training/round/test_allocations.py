@@ -9,6 +9,7 @@ from sandbox.runner import RangeUnavailable
 from telemetry import command_log
 from tests.shape import refused
 from tests.training.round.conftest import build_failed, keep_ready, pvp, slot_build_timers_fired, url
+from training import background
 from training.content import problems as content
 from training.content import trials
 from training.defence import ruletest
@@ -410,23 +411,17 @@ def test_a_delete_heat_did_not_answer_stays_owed_and_is_asked_again_after_its_re
 
 
 @pytest.fixture
-def behind(monkeypatch, settings):
-    settings.READ_IN_BACKGROUND = True
-    started = []
+def behind(monkeypatch):
+    closing = []
 
-    class HeldThread:
-        def __init__(self, target, args, daemon, **named):
-            self.target, self.args = target, args
+    def closings_held_back(name, work) -> None:
+        closing.append(work) if name.startswith("closing allocation") else work()
 
-        def start(self):
-            started.append(self)
-
-    monkeypatch.setattr(allocations.threading, "Thread", HeldThread)
+    monkeypatch.setattr(background, "run", closings_held_back)
 
     def finished() -> None:
-        [held] = [one for one in started if one.target is allocations.finish_closing_behind]
-        allocation_id, *rest = held.args
-        allocations.finish_closing(Allocation.objects.get(pk=allocation_id), *rest)
+        [held] = closing
+        held()
 
     return finished
 
@@ -470,9 +465,8 @@ def by_a_staff_try(client, held):
 def test_an_expired_range_closes_on_the_next_request_which_never_waits_for_its_round_s_late_logs(
         as_learner, cloud, allocation, learner, other, make_user, settings, monkeypatch, behind, closed_by):
     allocations.open_allocation(make_user("holder"), "w2")
-    settings.READ_IN_BACKGROUND = False
     found = lifecycle.start_round(pvp(allocation, other, learner))
-    settings.READ_IN_BACKGROUND, settings.LOGS_WAIT_SECONDS = True, 300
+    settings.LOGS_WAIT_SECONDS = 300
     Allocation.objects.filter(pk=allocation.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
     paused, caught_up = [], [False]
     monkeypatch.setattr(command_log, "relayed_since", lambda slot, since: caught_up[0])
@@ -534,8 +528,7 @@ def test_a_learner_in_a_wargame_that_is_no_longer_listed_still_reads_its_name_an
 
 
 def test_a_range_just_returned_is_told_apart_from_ranges_that_are_all_held(as_learner, cloud, allocation, make_user,
-                                                                           behind, settings):
-    settings.READ_IN_BACKGROUND = True
+                                                                           behind):
     for number in range(cloud.slots - 1):
         allocations.open_allocation(make_user(f"holder{number}"), "w1")
 

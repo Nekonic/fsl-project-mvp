@@ -54,12 +54,10 @@ def test_a_request_reads_what_its_answer_shows_and_only_while_the_round_runs(bro
 
 
 def test_the_defence_state_answers_before_its_alert_read_and_the_alert_list_waits_for_one_under_way(
-        as_learner, running, read, settings, monkeypatch):
-    settings.READ_IN_BACKGROUND, behind = True, []
-    monkeypatch.setattr(lifecycle, "apart", lambda found, what, work: behind.append(work))
+        as_learner, running, read, background_held):
 
     answered = as_learner.get(url(running, "defence/state/")).status_code, read[:]
-    behind[0](running)
+    background_held[0][1]()
     going = lifecycle.on_demand_locks[running.pk, lifecycle.ALERTS_READ]
     going.acquire()
     threading.Timer(0.2, going.release).start()
@@ -117,11 +115,9 @@ def test_an_end_is_told_first_then_cuts_the_attacker_off_and_reads_the_round_onc
     assert Round.objects.get(pk=running.pk).reading_since is None and Round.objects.get(pk=beside.pk).phase == "running"
 
 
-def test_a_forfeit_answers_at_once_and_the_cut_and_the_end_follow_behind_it(browser, running, other, settings,
+def test_a_forfeit_answers_at_once_and_the_cut_and_the_end_follow_behind_it(browser, running, other, background_held,
                                                                            monkeypatch):
-    behind, cut = [], []
-    settings.READ_IN_BACKGROUND = True
-    monkeypatch.setattr(lifecycle, "apart", lambda found, what, work: behind.append(work))
+    cut = []
     monkeypatch.setattr(origins, "close_edge", lambda found: cut.append(found.pk))
     browser.force_authenticate(other)
 
@@ -129,8 +125,8 @@ def test_a_forfeit_answers_at_once_and_the_cut_and_the_end_follow_behind_it(brow
     again = browser.post(url(running, "attack/forfeit/"))
     held = lifecycle.round_of(running.pk)
     before = held.phase, lifecycle.is_ending(held), cut[:]
-    [closing] = behind
-    closing(held)
+    [(_, closing)] = background_held
+    closing()
     ended = lifecycle.round_of(running.pk)
 
     assert answer.json() == {"ended": None, "reason": "forfeit_attack"} and before == ("running", True, [])

@@ -12,6 +12,7 @@ from cr import clock
 from cr.changes import Changes
 from sandbox import slot_builds
 from sandbox import service as sandbox
+from training import background
 from training.models import Allocation, BotRun, Round
 from training.round import bot_runs
 from training.traffic import customers
@@ -79,23 +80,13 @@ class Coalesced:
     def run(self, key: tuple, work: Callable[[], None]) -> None:
         if not self.claimed(key):
             return
-        if not settings.READ_IN_BACKGROUND:
-            self.drained(key, work)
-            return
         try:
-            threading.Thread(target=self.apart, args=(key, work), name=f"{self.name}-{key[0]}-{key[1]}",
-                             daemon=True).start()
+            background.run(f"{self.name}-{key[0]}-{key[1]}", lambda: self.drained(key, work))
         except BaseException:
             with self.lock:
                 self.running.discard(key)
                 self.queued.discard(key)
             raise
-
-    def apart(self, key: tuple, work: Callable[[], None]) -> None:
-        try:
-            self.drained(key, work)
-        finally:
-            connection.close()
 
     def drained(self, key: tuple, work: Callable[[], None]) -> None:
         settled = False

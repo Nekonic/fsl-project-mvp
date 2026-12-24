@@ -12,6 +12,7 @@ from testing.fakerange import OK_PAGE
 from tests.shape import refused
 from tests.training.round.conftest import keep_ready
 from tests.training.round.test_wargame_checks import CHECK, checked, checking, codes, shown
+from training import background
 from training.content import checks
 from training.content import wargames as stored
 from training.models import Allocation, Problem, WargameVersion
@@ -73,7 +74,7 @@ def site(checking):
 @pytest.fixture
 def held_back(site, monkeypatch):
     waiting = []
-    monkeypatch.setattr(checks, "threaded", waiting.append)
+    monkeypatch.setattr(background, "run", lambda name, work: waiting.append(work) if name == "cr-check" else work())
     yield waiting
     checks.baking.clear()
 

@@ -58,6 +58,22 @@ def uses_the_store(request) -> str | None:
 
 
 @pytest.fixture(autouse=True)
+def background_work_done_at_once(monkeypatch):
+    from training import background
+
+    monkeypatch.setattr(background, "run", background.done)
+
+
+@pytest.fixture
+def background_held(monkeypatch):
+    from training import background
+
+    waiting = []
+    monkeypatch.setattr(background, "run", lambda name, work: waiting.append((name, work)))
+    return waiting
+
+
+@pytest.fixture(autouse=True)
 def example_wargames(request):
     store = uses_the_store(request)
     if store is None or request.node.get_closest_marker("no_example_wargames"):

@@ -22199,3 +22199,18 @@ ports other than the web's) is not shut out.
 | `OpenStack.play`, `OpenStack.segments`, `Cloud.ssh_config`, the `tty` flag of `_sent` | Nothing called them. A range built for another wargame was already kept from a press by `opening`, which reads the stack's own tag |
 
 Kept: `sensors` stays a list, since a second sensor on another LAN needs one.
+
+### One path for work behind a request
+
+`CR_READ_IN_BACKGROUND` chose between a thread and the same call inline. Compose always set it, so the inline bodies of
+`forfeit`, `end_if_bot_failed`, `apart`, `Coalesced.run`, `close_allocation` and `checked_once` ran only in tests, and the
+unit tests did not run the product's.
+
+| Choice | Reason |
+|---|---|
+| `training/background.py` runs work on a thread, logs a failure and closes the connection; the setting is gone from `compose.yaml` and `cr/settings.py` | Six modules each held their own copy of those lines |
+| The unit tests put `background.done` in the place of `run`: the same work and the same handling of a failure, with no thread | A test that has to see what the request answered first holds the work back (`background_held`), and one that needs the thread puts `threaded` back |
+| `lifecycle.end_apart` marks the round ending and ends it behind the request, for a time limit, a failed Agent, a forfeit and an end left by a process that stopped | Each had the same three lines |
+| It stands in `training/` (L3) and not in `cr/` | `cr/` imports no Django but for its settings |
+
+`docs/STATE.md` and the lines above of 2026-10 to 2026-12-22 that name the setting describe the time they were written.

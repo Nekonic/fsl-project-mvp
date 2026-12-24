@@ -9,8 +9,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
-from django.conf import settings
-from django.db import connection, transaction
+from django.db import transaction
 from django.utils import timezone
 
 from cr import config, errors
@@ -24,6 +23,7 @@ from sandbox import crs, customers, substrate, suricata
 from scoring import losses as referee
 from telemetry import events as log
 from telemetry.models import Detection
+from training import background
 from training.content import problems as content
 from training.defence import mistakes, ruletest, terminal
 from training.models import Allocation, Mistake, Player, Round, RuleSet, RuleTest
@@ -174,10 +174,6 @@ def gateway_of(found: Round, cfg: config.Config | None = None):
 
 
 logger = logging.getLogger(__name__)
-
-
-def start_behind(work) -> None:
-    threading.Thread(target=work, daemon=True).start()
 
 
 def versions(found: Round, engine: str) -> list[RuleSet]:
@@ -486,23 +482,15 @@ def checked_once(found: Round, engine: str, work) -> None:
         if key in _reload_checks:
             return
         _reload_checks.add(key)
-    behind = settings.READ_IN_BACKGROUND
 
     def check() -> None:
         try:
-            work(Round.objects.select_related("allocation").get(pk=key[0]) if behind else found)
-        except Exception:
-            logger.exception("round %s: answering a %s reload asked in the terminal failed", key[0], engine)
+            work(Round.objects.select_related("allocation").get(pk=key[0]))
         finally:
             with _reload_checks_lock:
                 _reload_checks.discard(key)
-            if behind:
-                connection.close()
 
-    if behind:
-        start_behind(check)
-    else:
-        check()
+    background.run(f"round {key[0]}: answering a {engine} reload asked in the terminal", check)
 
 
 def defence_player(found: Round) -> Player | None:

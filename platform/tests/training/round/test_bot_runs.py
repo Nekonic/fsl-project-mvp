@@ -126,19 +126,17 @@ def test_a_launcher_that_restarted_fails_the_runs_it_held_and_their_rounds_end_a
     assert after.json()["round"] == queued.pk and run_of(queued).status == "running"
 
 
-def test_a_failed_run_is_answered_before_its_round_s_end_is_read(playing, launcher, settings, monkeypatch):
-    settings.READ_IN_BACKGROUND = True
-    apart = []
-    monkeypatch.setattr(lifecycle, "apart", lambda found, what, work: apart.append((found, work)))
+def test_a_failed_run_is_answered_before_its_round_s_end_is_read(playing, launcher, background_held):
     claimed(launcher)
 
     finished(launcher, run_of(playing).pk, "error")
-    while apart:
-        found, work = apart.pop(0)
-        work(found)
+    answered = lifecycle.round_of(playing.pk)
+    before = answered.phase, lifecycle.is_ending(answered)
+    while background_held:
+        background_held.pop(0)[1]()
 
     playing.refresh_from_db()
-    assert (playing.phase, playing.end_reason) == ("ended", "bot_failed")
+    assert before == ("running", True) and (playing.phase, playing.end_reason) == ("ended", "bot_failed")
 
 
 def test_a_run_its_round_ended_keeps_the_round_s_end_and_takes_the_bot_s_last_report_into_the_kept_record(
