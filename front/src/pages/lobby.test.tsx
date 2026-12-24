@@ -16,7 +16,7 @@ const STAFF = { user: "admin", staff: true };
 const agent = (side: string, more = {}) => ({ side, client: "bot", username: null, bot_name: "", step: "2", bot_run: "running", left_of_round_s: null, ...more });
 const MINE = [human("attack", "rival"), human("defence", "learner-one")];
 const round = (more = {}) => ({ round: 81, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "created", ending: false, starting_since: null, players: MINE, ...more });
-const problem = (id: number, more = {}) => ({ id, wargame: "w1", side: "defence", title: `Problem ${id}`, summary: "", matchups: ["def_vs_bot"], bot_steps: ["2", "3"], sets_rule_engine: false, ...more });
+const problem = (id: number, more = {}) => ({ id, time_limit_s: 1_800, wargame: "w1", side: "defence", title: `Problem ${id}`, summary: "", matchups: ["def_vs_bot"], bot_steps: ["2", "3"], sets_rule_engine: false, ...more });
 const step = (id: string) => ({ id, attack: { pace: { window_s: 60, per_window: Number(id) } }, defence: { pace: { window_s: 60, per_window: 1 } } });
 
 function openRange({ range = {}, answers = {}, me = LEARNER, search = "" }: { range?: object; answers?: Record<string, Answer>; me?: typeof LEARNER; search?: string } = {}) {
@@ -77,9 +77,9 @@ describe("a range", () => {
   it("shows how long it has been in the making, until its stream says that it is ready", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.parse("2026-01-01T00:03:12Z"));
-    const { shown } = openRange({ range: { ready: false } });
+    const { shown } = openRange({ range: { ready: false }, search: "?matchup=pvp" });
     expect(await screen.findByText(t("lobby.preparing_elapsed", { elapsed: "03:12" }))).toBeTruthy();
-    expect(button(t("lobby.create_submit"))?.disabled).toBe(true);
+    await vi.waitFor(() => expect(button(t("lobby.create_submit"))?.disabled).toBe(true));
     shown.ready = true;
     sayOn(allocationStream(70), { ready: true, closed: false, settled: false });
     await vi.waitFor(() => expect(button(t("lobby.create_submit"))?.disabled).toBe(false));
@@ -110,7 +110,7 @@ describe("a range", () => {
 
   it.each([["staff", STAFF, true], ["a learner", LEARNER, false]])("is named by its slot number to staff only: %s", async (_who, me, named) => {
     openRange({ me });
-    await screen.findByText(t("lobby.create"));
+    await screen.findByText("w1", { selector: "h1" });
     expect(text().includes(t("slot.name", { slot: 4 }))).toBe(named);
   });
 
@@ -290,51 +290,91 @@ describe("a round on the range page", () => {
   });
 });
 
-describe("the form that makes a round", () => {
-  const CREATE = "POST /api/allocations/70/rounds/";
-  const createButton = async () => {
-    await vi.waitFor(() => expect(button(t("lobby.create_submit"))?.disabled).toBe(false));
-    return button(t("lobby.create_submit"))!;
-  };
-  const chosenMatchup = () => document.querySelector<HTMLInputElement>("input[name=matchup]:checked")?.value;
-  const levels = () => [...document.querySelectorAll<HTMLInputElement>("input[name=step-attack]")];
+const CREATE = "POST /api/allocations/70/rounds/";
+const START = "POST /api/rounds/82/start/";
+const ME = { username: "learner-one" };
+const OPEN = { open: true };
+const checked = (name: string) => document.querySelector<HTMLInputElement>(`input[name=${name}]:checked`)?.value;
+const choose = (name: string, value: string) => fireEvent.click(document.querySelector(`input[name=${name}][value="${value}"]`)!);
+const enabled = async (label: string) => {
+  await vi.waitFor(() => expect(button(label)?.disabled).toBe(false));
+  return button(label)!;
+};
 
-  async function seat(side: "attack" | "defence", username: string) {
-    const select = screen.getByLabelText<HTMLSelectElement>(t(`col.${side}_player`));
-    await vi.waitFor(() => expect([...select.options].map((option) => option.textContent)).toEqual([t("lobby.player_kind.open"), "blue-one", "learner-one", "red-one"]));
-    fireEvent.change(select, { target: { value: username } });
-  }
-
-  const ME = { username: "learner-one" };
-  const OPEN = { open: true };
-  it.each<[string, typeof LEARNER, string, () => unknown, object]>([
-    ["with both seats empty for staff", STAFF, "", () => undefined, { matchup: "pvp", players: { attack: OPEN, defence: OPEN } }],
-    ["with the learner on the attack and an empty seat", LEARNER, "", () => undefined, { matchup: "pvp", players: { attack: ME, defence: OPEN } }],
-    ["with the opponent the learner picks", LEARNER, "", () => seat("defence", "red-one"), { matchup: "pvp", players: { attack: ME, defence: { username: "red-one" } } }],
-    ["with the learner in one seat only when they move to the other", LEARNER, "", () => seat("defence", "learner-one"), { matchup: "pvp", players: { attack: OPEN, defence: ME } }],
-    ["with the players of the round before", STAFF, "?matchup=pvp&attack=red-one&defence=blue-one", () => undefined, { matchup: "pvp", players: { attack: { username: "red-one" }, defence: { username: "blue-one" } } }],
-    ["with the learner in both seats of a sandbox", LEARNER, "", () => fireEvent.click(screen.getByLabelText(t("matchup.sandbox"))), { matchup: "sandbox", players: { attack: ME, defence: ME } }],
-    ["with the problem, the level picked and nobody else in the learner's seat", LEARNER, "?problem=7&defence=red-one", () => fireEvent.click(levels()[1]!), { matchup: "def_vs_bot", problem: 7, players: { attack: { bot: { step: "3" } }, defence: ME } }],
-  ])("sends the round %s", async (_name, me, search, change, body) => {
-    const posted: unknown[] = [];
-    openRange({
-      me, search,
-      answers: {
-        [CREATE]: (sent) => {
-          posted.push(sent);
-          return json({ round: 82, players: [], bot_tokens: {} }, 201);
-        },
+function making(given: Parameters<typeof openRange>[0] = {}) {
+  const posted: unknown[] = [];
+  const opened = openRange({
+    ...given,
+    answers: {
+      [CREATE]: (sent) => {
+        posted.push(sent);
+        opened.shown.rounds = [round({ round: 82 })];
+        return json({ round: 82, players: [], bot_tokens: {} }, 201);
       },
-    });
-    await createButton();
-    await change();
-    fireEvent.click(await createButton());
-    await vi.waitFor(() => expect(posted).toEqual([body]));
+      [START]: () => json({ round: 82, phase: "running" }),
+      ...given.answers,
+    },
+  });
+  return { ...opened, posted };
+}
+
+describe("a problem on its range", () => {
+  it.each<[string, string, object[], string, string, object]>([
+    ["the problem the learner defends", "?problem=7&matchup=def_vs_bot", [problem(7)], "3", "/rounds/82/defence", { matchup: "def_vs_bot", problem: 7, players: { attack: { bot: { step: "3" } }, defence: ME } }],
+    ["the problem the learner attacks", "?problem=6", [problem(6, { side: "attack", matchups: ["atk_vs_bot"] })], "2", "/rounds/82/attack", { matchup: "atk_vs_bot", problem: 6, players: { attack: ME, defence: { bot: { step: "2" } } } }],
+    ["the other seat of a problem with two", "?problem=8&matchup=atk_vs_bot", [problem(8, { side: "both", matchups: ["def_vs_bot", "atk_vs_bot"] })], "2", "/rounds/82/attack", { matchup: "atk_vs_bot", problem: 8, players: { attack: ME, defence: { bot: { step: "2" } } } }],
+  ])("is made, started and opened in the learner's console by one press: %s", async (_name, search, listed, level, console, body) => {
+    const { called, posted } = making({ search, answers: { "GET /api/problems/": () => json(listed) } });
+    await enabled(t("lobby.start"));
+    choose("step", level);
+    fireEvent.click(await enabled(t("lobby.start")));
+    await vi.waitFor(() => expect(location.pathname).toBe(console));
+    expect(posted).toEqual([body]);
+    expect(called.filter((call) => call.startsWith("POST /api/rounds/"))).toEqual([START]);
+  });
+
+  it.each([
+    ["defended", "?problem=7", "lobby.objectives.attacker"],
+    ["attacked", "?problem=6", "lobby.objectives"],
+  ] as const)("is titled by its own title beside its text, its objectives, its time limit and its levels, and asks for no matchup, problem or player: %s", async (_name, search, heading) => {
+    openRange({ search, range: { objectives: [{ key: "admin", name: "Admin account" }] } });
+    const id = search.at(-1);
+    expect(await screen.findByText(`Situation of ${id} <b>here</b>`)).toBeTruthy();
+    expect(document.querySelector("h1")?.textContent).toBe(`Problem ${id}`);
+    for (const shown of [t(heading), "Admin account", t("lobby.time_limit"), t("lobby.expires_in", { minutes: 30 })]) expect(screen.getAllByText(shown)).toBeTruthy();
+    const other = search === "?problem=7" ? "defence" : "attack";
+    await vi.waitFor(() => expect([...document.querySelectorAll("input[name=step]")].map((level) => level.closest("label")?.textContent)).toEqual(["2", "3"].map((step) =>
+      tFor("bot_step", step) + tFor("lobby.step_pace", other === "defence" ? "attack" : "defence", { minutes: 1, count: other === "defence" ? step : 1 }))));
+    expect(document.querySelectorAll("select, input:not([name=step])")).toHaveLength(0);
+  });
+
+  it("stays as a round that waits when its start is refused, under the reason", async () => {
+    making({ search: "?problem=7", answers: { [START]: () => refusal(503, "range_unavailable") } });
+    fireEvent.click(await enabled(t("lobby.start")));
+    expect((await screen.findByRole("alert")).textContent).toBe(t("error.range_unavailable"));
+    expect(screen.getByText("82")).toBeTruthy();
+    expect([button(t("lobby.start")), button(t("lobby.discard"))].every(Boolean)).toBe(true);
+    expect(location.pathname).toBe("/allocations/70");
+  });
+
+  it("counts the seconds from the press, and does not move a learner who left meanwhile", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    const started = later<Response>();
+    const { page } = making({ search: "?problem=7", answers: { [START]: () => started.answer } });
+    fireEvent.click(await enabled(t("lobby.start")));
+    await settled();
+    act(() => { vi.advanceTimersByTime(3_000); });
+    expect(button(t("lobby.starting_elapsed", { seconds: 3 }))?.disabled).toBe(true);
+    history.replaceState(null, "", "/records");
+    page.unmount();
+    started.settle(json({ round: 82, phase: "running" }));
+    await settled();
+    expect(location.pathname).toBe("/records");
   });
 
   it.each<[string, typeof LEARNER, string, object[]]>([
     ["the problem asked for on the home page", LEARNER, "?problem=7", [problem(6, { side: "attack", matchups: ["atk_vs_bot"] }), problem(7)]],
-    ["the matchup and the level of the round before", LEARNER, "?problem=7&matchup=def_vs_bot&step=3", [problem(7, { side: "attack", matchups: ["atk_vs_bot", "def_vs_bot"] })]],
+    ["the level of the round before", LEARNER, "?problem=7&matchup=def_vs_bot&step=3", [problem(7, { side: "both", matchups: ["atk_vs_bot", "def_vs_bot"] })]],
     ["what the learner chose when the range was last open", LEARNER, "", [problem(7)]],
     ["the draft that staff asked for, which the list leaves out", STAFF, "?problem=7", []],
   ])("opens with %s, and never with 1:1 first", async (name, me, search, listed) => {
@@ -345,57 +385,104 @@ describe("the form that makes a round", () => {
     }
     const problems = later<Response>();
     openRange({ me, search, answers: { "GET /api/problems/": () => problems.answer } });
-    await screen.findByText("w1", { selector: "h1" });
-    expect(chosenMatchup()).toBeUndefined();
+    await screen.findByText(t("lobby.close"));
+    expect([button(t("lobby.create_submit")), document.querySelector("h1")?.textContent?.trim()]).toEqual([undefined, ""]);
     problems.settle(json(listed));
     expect(await screen.findByText("Situation of 7 <b>here</b>")).toBeTruthy();
-    expect(chosenMatchup()).toBe("def_vs_bot");
+    expect(document.querySelector("h1")?.textContent).toBe("Problem 7");
     expect(new URLSearchParams(location.search).get("problem")).toBe("7");
-    await vi.waitFor(() => expect(levels().find((level) => level.checked)?.value).toBe(search.includes("step") ? "3" : "2"));
+    await vi.waitFor(() => expect(checked("step")).toBe(search.includes("step") ? "3" : "2"));
   });
 
-  it.each([["def_vs_bot", 1], ["sandbox", 2]] as const)("names the learner on each seat of %s that nobody else can take", async (matchup, seats) => {
-    openRange({ search: `?problem=7&matchup=${matchup}` });
-    await createButton();
-    expect(screen.getAllByText("learner-one", { selector: "form *", ignore: "option" })).toHaveLength(seats);
-  });
-
-  it("offers the levels that the problem allows, each with the Agent's pace", async () => {
-    openRange({ search: "?problem=7" });
-    await vi.waitFor(() => expect(levels().map((level) => level.closest("label")?.textContent)).toEqual(["2", "3"].map((id) =>
-      tFor("bot_step", id) + t("lobby.step_pace.attack", { minutes: 1, count: id }))));
+  it("is chosen among the wargame's own when nothing was asked for, and is the one last played on a range with rounds", async () => {
+    const elsewhere = problem(9, { wargame: "w2" });
+    const { page } = openRange({ answers: { "GET /api/problems/": () => json([problem(7), elsewhere]) } });
+    await screen.findByText("Problem 7");
+    expect([...document.querySelectorAll(".tile-title")].map((title) => title.textContent)).toEqual([t("matchup.pvp"), "Problem 7"]);
+    fireEvent.click(buttons(document.body, t("lobby.pick"))[1]!);
+    expect(await screen.findByText("Situation of 7 <b>here</b>")).toBeTruthy();
+    page.unmount();
+    localStorage.clear();
+    openRange({ range: { rounds: [round({ round: 80, phase: "ended", problem: 7, problem_title: "Problem 7", matchup: "def_vs_bot" })] } });
+    expect(await enabled(t("lobby.start"))).toBeTruthy();
+    expect(screen.getByText(t("round.see_result"))).toBeTruthy();
   });
 
   it.each([
     ["a problem defended against customers", "?problem=7", true, true],
     ["a problem defended where no customer is", "?problem=7", false, false],
-    ["1:1", "", true, true],
+    ["1:1", "?matchup=pvp", true, true],
     ["a problem that the learner attacks", "?problem=6", true, false],
   ])("states the objectives, and the mistake rule where a mistake is counted: %s", async (_name, search, customers, ruled) => {
     rememberWargames([{ id: "w1", customers, about: "About the site" }]);
     openRange({ search, range: { objectives: [{ key: "admin", name: "Admin account" }] } });
     expect(await screen.findByText("Admin account")).toBeTruthy();
     expect(Boolean(screen.queryByText(t("lobby.mistake_rule")))).toBe(ruled);
-    expect(Boolean(screen.queryByText("About the site"))).toBe(search === "");
+    expect(Boolean(screen.queryByText("About the site"))).toBe(search === "?matchup=pvp");
   });
 
   it.each<[string, string, boolean, boolean]>([
     ["a problem that leaves the engine mode alone", "?problem=7", false, true],
     ["a problem that sets it", "?problem=7", true, false],
-    ["1:1, which no problem sets up", "", true, true],
+    ["1:1, which no problem sets up", "?matchup=pvp", true, true],
     ["a problem that the learner attacks", "?problem=6", false, false],
   ])("states the engine mode the WAF starts in to a person who defends it: %s", async (_name, search, sets, told) => {
     openRange({ search, answers: { "GET /api/problems/": () => json([problem(6, { side: "attack", matchups: ["atk_vs_bot"] }), problem(7, { sets_rule_engine: sets })]) } });
-    await createButton();
+    await enabled(t(search === "?matchup=pvp" ? "lobby.create_submit" : "lobby.start"));
     expect(Boolean(screen.queryByText(t("lobby.engine_rule")))).toBe(told);
+  });
+
+  it("cannot be started once an objective has fallen, and says why once", async () => {
+    openRange({ search: "?problem=7", range: { objective_fallen: true, rounds: [round({ phase: "ended" })] } });
+    expect((await screen.findByRole<HTMLButtonElement>("button", { name: t("lobby.start") })).disabled).toBe(true);
+    expect(screen.getAllByText(t("error.objective_fallen"))).toHaveLength(1);
+  });
+});
+
+describe("1:1 on its range", () => {
+  it.each<[string, string, string, object]>([
+    ["on the attack", "?matchup=pvp", "attack", { matchup: "pvp", players: { attack: ME, defence: OPEN } }],
+    ["on the defence", "?matchup=pvp", "defence", { matchup: "pvp", players: { attack: OPEN, defence: ME } }],
+    ["against the opponent of the round before", "?matchup=pvp&attack=red-one&defence=learner-one", "defence", { matchup: "pvp", players: { attack: { username: "red-one" }, defence: ME } }],
+    ["against that opponent, the sides changed", "?matchup=pvp&attack=red-one&defence=learner-one", "attack", { matchup: "pvp", players: { attack: ME, defence: { username: "red-one" } } }],
+  ])("asks for a side alone and makes the round that waits for the other: %s", async (_name, search, seat, body) => {
+    const { called, posted } = making({ search });
+    await enabled(t("lobby.create_submit"));
+    expect([...document.querySelectorAll("input")].map((one) => one.closest("label")?.textContent)).toEqual([t("side.attack"), t("side.defence"), t("matchup.sandbox")]);
+    choose("seat", seat);
+    fireEvent.click(await enabled(t("lobby.create_submit")));
+    expect(await screen.findByText("82")).toBeTruthy();
+    expect(posted).toEqual([body]);
+    expect(called).not.toContain(START);
+    expect(button(t("lobby.create_submit"))).toBeUndefined();
+  });
+
+  it("as a sandbox seats the learner on both sides and starts at once", async () => {
+    const { posted } = making({ search: "?matchup=pvp" });
+    await enabled(t("lobby.create_submit"));
+    choose("seat", "both");
+    fireEvent.click(await enabled(t("lobby.start")));
+    await vi.waitFor(() => expect(location.pathname).toBe("/rounds/82/attack"));
+    expect(posted).toEqual([{ matchup: "sandbox", players: { attack: ME, defence: ME } }]);
+  });
+
+  it("says why it was not made, and can leave the seat of an opponent who plays elsewhere open", async () => {
+    const refused = { path: "players.defence.username", code: "playing_elsewhere", params: { username: "red-one" } };
+    const posted: unknown[] = [];
+    openRange({ search: "?matchup=pvp&attack=learner-one&defence=red-one", answers: { [CREATE]: (sent) => { posted.push(sent); return json({ errors: [refused] }, 409); } } });
+    fireEvent.click(await enabled(t("lobby.create_submit")));
+    expect(await screen.findByText(t("error.playing_elsewhere", { username: "red-one" }))).toBeTruthy();
+    await press(t("lobby.player_kind.open"));
+    fireEvent.click(await enabled(t("lobby.create_submit")));
+    await vi.waitFor(() => expect(posted.at(-1)).toEqual({ matchup: "pvp", players: { attack: ME, defence: OPEN } }));
   });
 
   it("counts the seconds from the press, and stays off until the range shows the round", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     const created = later<Response>();
-    const { called, shown, given } = openRange({ answers: { [CREATE]: () => created.answer } });
+    const { called, shown, given } = openRange({ search: "?matchup=pvp", answers: { [CREATE]: () => created.answer } });
     const off = (seconds: number) => button(t("lobby.creating_elapsed", { seconds }))?.disabled;
-    fireEvent.click(await createButton());
+    fireEvent.click(await enabled(t("lobby.create_submit")));
     await settled();
     expect(off(0)).toBe(true);
     act(() => { vi.advanceTimersByTime(3_000); });
@@ -412,65 +499,79 @@ describe("the form that makes a round", () => {
     expect(await screen.findByText("82")).toBeTruthy();
     expect(off(3)).toBeUndefined();
   });
+});
 
-  it("says under the seat why the round was not made", async () => {
-    const refused = { path: "players.defence.username", code: "playing_elsewhere", params: { username: "red-one" } };
-    openRange({ search: "?matchup=pvp&defence=red-one", answers: { [CREATE]: () => json({ errors: [refused] }, 409) } });
-    fireEvent.click(await createButton());
-    expect(await screen.findByText(t("error.playing_elsewhere", { username: "red-one" }))).toBeTruthy();
+describe("the settings by hand", () => {
+  const seat = async (side: "attack" | "defence", username: string) => {
+    const select = await screen.findByLabelText<HTMLSelectElement>(t(`col.${side}_player`));
+    await vi.waitFor(() => expect([...select.options].map((option) => option.textContent)).toEqual([t("lobby.player_kind.open"), "blue-one", "learner-one", "red-one"]));
+    fireEvent.change(select, { target: { value: username } });
+  };
+  const fold = () => screen.getByText(t("lobby.by_hand")).closest("details")!;
+  const make = () => pressIn(fold(), t("lobby.create_submit"));
+
+  it("are folded for staff and not there for a learner", async () => {
+    const { page } = openRange({ me: STAFF, search: "?problem=7" });
+    await enabled(t("lobby.start"));
+    expect(fold().open).toBe(false);
+    page.unmount();
+    openRange({ search: "?problem=7" });
+    await enabled(t("lobby.start"));
+    expect(screen.queryByText(t("lobby.by_hand"))).toBeNull();
   });
 
-  it("is off once an objective has fallen, and says why once", async () => {
-    openRange({ range: { objective_fallen: true, rounds: [round({ phase: "ended" })] } });
-    expect((await screen.findByRole<HTMLButtonElement>("button", { name: t("lobby.create_submit") })).disabled).toBe(true);
-    expect(screen.getAllByText(t("error.objective_fallen"))).toHaveLength(1);
+  it.each<[string, string, () => unknown, object]>([
+    ["both seats empty", "?matchup=pvp", () => undefined, { matchup: "pvp", players: { attack: OPEN, defence: OPEN } }],
+    ["any two players", "?matchup=pvp", async () => { await seat("attack", "red-one"); await seat("defence", "blue-one"); }, { matchup: "pvp", players: { attack: { username: "red-one" }, defence: { username: "blue-one" } } }],
+    ["one player on one side only", "?matchup=pvp&attack=red-one", () => seat("defence", "red-one"), { matchup: "pvp", players: { attack: OPEN, defence: { username: "red-one" } } }],
+    ["another matchup, its problem and a player", "?matchup=pvp", async () => { choose("matchup", "atk_vs_bot"); await seat("attack", "red-one"); }, { matchup: "atk_vs_bot", problem: 6, players: { attack: { username: "red-one" }, defence: { bot: { step: "2" } } } }],
+  ])("make a round with %s", async (_name, search, change, body) => {
+    const { posted } = making({ me: STAFF, search });
+    await enabled(t("lobby.create_submit"));
+    await change();
+    make();
+    await vi.waitFor(() => expect(posted).toEqual([body]));
   });
 
-  describe("for an Agent run from outside", () => {
-    async function made(me: typeof LEARNER, choose: () => unknown = () => undefined) {
-      const posted: unknown[] = [];
-      const { shown, given, page } = openRange({
-        me, search: "?problem=7",
-        answers: {
-          [CREATE]: (body) => {
-            posted.push(body);
-            shown.rounds = [round({ round: 82, matchup: "def_vs_bot", players: [agent("attack", { step: "", bot_name: "outside-one" }), human("defence", null)] })];
-            return json({ round: 82, players: [agent("attack", { step: "", bot_name: "outside-one" })], bot_tokens: { attack: "token-placeholder" } }, 201);
-          },
+  it("are open, and hold both players, when staff play again a round of two others", async () => {
+    const { posted } = making({ me: STAFF, search: "?matchup=pvp&attack=red-one&defence=blue-one" });
+    await enabled(t("lobby.create_submit"));
+    expect(fold().open).toBe(true);
+    make();
+    await vi.waitFor(() => expect(posted).toEqual([{ matchup: "pvp", players: { attack: { username: "red-one" }, defence: { username: "blue-one" } } }]));
+  });
+
+  it("name an Agent run from outside, whose token stands to copy beside the round that was made, not on another range", async () => {
+    const copied = vi.fn(async () => undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText: copied } });
+    const outside = agent("attack", { step: "", bot_name: "outside-one" });
+    const posted: unknown[] = [];
+    const { shown, given, page } = openRange({
+      me: STAFF, search: "?problem=7",
+      answers: {
+        [CREATE]: (body) => {
+          posted.push(body);
+          shown.rounds = [round({ round: 82, problem: 7, matchup: "def_vs_bot", players: [outside, human("defence", null)] })];
+          return json({ round: 82, players: [outside], bot_tokens: { attack: "token-placeholder" } }, 201);
         },
-      });
-      await createButton();
-      choose();
-      fireEvent.click(await createButton());
-      expect(await screen.findByText("82")).toBeTruthy();
-      expect(button(t("lobby.create_submit"))).toBeUndefined();
-      return { posted, given, page };
-    }
-
-    it("lets staff name it, and shows them its token to copy beside the round that was made, not on another range", async () => {
-      const copied = vi.fn(async () => undefined);
-      vi.stubGlobal("navigator", { clipboard: { writeText: copied } });
-      const { posted, given, page } = await made(STAFF, () => {
-        fireEvent.click(screen.getByLabelText(t("lobby.player_kind.driven")));
-        type(screen.getByLabelText(t("lobby.bot_name")), "outside-one");
-      });
-      expect(posted).toEqual([{ matchup: "def_vs_bot", problem: 7, players: { attack: { bot: { name: "outside-one" } }, defence: OPEN } }]);
-      const [notice, ...more] = screen.getAllByText(t("lobby.token_once")).map((title) => title.closest(".notice"));
-      expect(more).toEqual([]);
-      expect(notice?.textContent).toContain("outside-one");
-      expect(notice?.textContent).toContain("token-placeholder");
-      await press(t("lobby.copy"));
-      expect(await screen.findByText(t("lobby.copied"))).toBeTruthy();
-      expect(copied).toHaveBeenCalledWith("token-placeholder");
-      given["GET /api/allocations/71/"] = () => json({ allocation: 71, wargame: "w1", slot: 5, ready: true, objective_fallen: false, opened: "2026-01-01T00:00:00Z", expires_at: secondsFromNow(1_800), closed: null, closed_reason: "", ended_rounds: 0, objectives: [], rounds: [round({ round: 83 })] });
-      page.rerender(<SignedIn {...STAFF}><RoundLobby params={{ allocation: "71" }} /></SignedIn>);
-      expect(await screen.findByText("83")).toBeTruthy();
-      expect(text()).not.toContain("token-placeholder");
+      },
     });
-
-    it("offers a learner neither the choice nor a token", async () => {
-      await made(LEARNER, () => expect(screen.queryByText(t("lobby.player_kind.driven"))).toBeNull());
-      expect(text()).not.toContain("token-placeholder");
-    });
+    await enabled(t("lobby.start"));
+    fireEvent.click(screen.getByLabelText(t("lobby.player_kind.driven")));
+    type(screen.getByLabelText(t("lobby.bot_name")), "outside-one");
+    make();
+    expect(await screen.findByText("82")).toBeTruthy();
+    expect(posted).toEqual([{ matchup: "def_vs_bot", problem: 7, players: { attack: { bot: { name: "outside-one" } }, defence: OPEN } }]);
+    const [notice, ...more] = screen.getAllByText(t("lobby.token_once")).map((title) => title.closest(".notice"));
+    expect(more).toEqual([]);
+    expect(notice?.textContent).toContain("outside-one");
+    expect(notice?.textContent).toContain("token-placeholder");
+    await press(t("lobby.copy"));
+    expect(await screen.findByText(t("lobby.copied"))).toBeTruthy();
+    expect(copied).toHaveBeenCalledWith("token-placeholder");
+    given["GET /api/allocations/71/"] = () => json({ allocation: 71, wargame: "w1", slot: 5, ready: true, objective_fallen: false, opened: "2026-01-01T00:00:00Z", expires_at: secondsFromNow(1_800), closed: null, closed_reason: "", ended_rounds: 0, objectives: [], rounds: [round({ round: 83 })] });
+    page.rerender(<SignedIn {...STAFF}><RoundLobby params={{ allocation: "71" }} /></SignedIn>);
+    expect(await screen.findByText("83")).toBeTruthy();
+    expect(text()).not.toContain("token-placeholder");
   });
 });

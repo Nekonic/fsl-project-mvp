@@ -81,19 +81,37 @@ describe("the records", () => {
     expect(screen.queryByLabelText(t("records.player"))).toBeNull();
   });
 
-  it.each([["staff", true], ["a learner of their own rounds", false]])("name the player of each side to %s", async (_who, staff) => {
-    served([line(1, { attack_player: "red-one", defence_player: null }), line(2, { attack_player: "red-one", defence_player: "blue-one" })]);
-    render(<SignedIn user="blue-one" staff={staff}><Records params={{}} /></SignedIn>);
-    await screen.findByText("2");
-    expect([column(t("col.attack_player")), column(t("col.defence_player"))]).toEqual([["red-one", "red-one"], ["blue-one", ""]]);
+  it("tell a learner their role and their opponent, and staff who played each side", async () => {
+    const lines = [
+      line(4, { attack_player: "red-one", defence_player: "blue-one" }),
+      line(3, { matchup: "def_vs_bot", steps: { attack: "2" }, attack_player: null, defence_player: "blue-one" }),
+      line(2, { matchup: "sandbox", attack_player: "blue-one", defence_player: "blue-one" }),
+      line(1, { matchup: "atk_vs_bot", attack_player: "blue-one", defence_player: null }),
+    ];
+    const agent = t("lobby.player.step", { step: t("bot_step.2") });
+    const columns = ["col.role", "round.opponent", "col.attack_player", "col.defence_player", "col.matchup"] as const;
+    const shown = async (staff: boolean) => {
+      served(lines);
+      render(<SignedIn user="blue-one" staff={staff}><Records params={{}} /></SignedIn>);
+      await screen.findByText("4");
+      const read = columns.map((key) => column(t(key)));
+      cleanup();
+      return read;
+    };
+    expect(await shown(false)).toEqual([
+      [t("side.defence"), t("side.defence"), t("side.both"), t("side.attack")], ["red-one", agent, "", t("lobby.player.bot")], null, null, null,
+    ]);
+    expect(await shown(true)).toEqual([
+      null, null, ["red-one", agent, "blue-one", "blue-one"], ["blue-one", "blue-one", "blue-one", t("lobby.player.bot")], null,
+    ]);
   });
 
-  it.each([["1:1 rounds alone", {}, [null, null]], ["a round against an Agent", { problem_title: "Problem", matchup: "def_vs_bot", steps: { attack: "2" } }, [["", "Problem"], ["", "공격 2단계"]]]])(
-    "have the columns of the problem and the Agent's level only where they hold something: %s", async (_what, more, shown) => {
+  it.each([["1:1 rounds alone", {}, null], ["a round of a problem", { problem_title: "Problem" }, ["", "Problem"]]])(
+    "have the column of the problem only where it holds something: %s", async (_what, more, shown) => {
       served([line(2, { problem_title: null }), line(1, { problem_title: null, ...more })]);
       render(<Records params={{}} />);
       await screen.findByText("2");
-      expect([column(t("col.problem")), column(t("records.col.steps"))]).toEqual(shown);
+      expect(column(t("col.problem"))).toEqual(shown);
     });
 });
 

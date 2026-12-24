@@ -179,12 +179,13 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
    문제 탭에서 만들고 공개합니다. 순서는 [docs/WARGAME-GUIDE.md](docs/WARGAME-GUIDE.md)에 있습니다.
 4. 메인 화면의 "문제"에서 워게임이나 문제를 고르고 "range 열기"를 누르면 range 하나를 받습니다. 준비된 range가
    없으면 그때 만들고, range 화면에 "준비 중"과 누른 뒤 지난 시간이 보입니다.
-5. 대전 방식과 플레이어를 정해 라운드를 만들고 시작합니다. Agent와 붙을 때는 Agent 난이도도 고릅니다.
+5. Agent와 붙는 문제는 Agent 난이도를 고르고 시작을 누릅니다. 1:1은 공격, 방어, sandbox 중 하나를 고르고 만들기를
+   누릅니다. 상대가 메인 화면에서 참여하면 range를 연 사람이 시작을 누릅니다. sandbox는 혼자 양쪽을 맡아 바로 시작합니다.
 6. 방어 콘솔의 왼쪽 메뉴에는 Kibana, 구성도, 터미널이 있습니다. WAF 파일은 WAF 터미널에서 고친 뒤
    `sudo nginx -t`와 `sudo nginx -s reload`로 적용하고, IDS 룰은 IDS 터미널에서 고친 뒤 `sudo suricata -T`와
    `sudo suricatasc -c reload-rules`로 적용합니다.
 7. 공격 콘솔에는 Kali 터미널과 대상 사이트 창이 있습니다. 내 PC에서 공격하려면 "접속 설정"의 WireGuard 프로필이나
-   SSH 설정을 씁니다.
+   SSH 명령을 씁니다.
 8. 라운드가 끝나면 결과 화면을 봅니다. 방어자는 결과 화면의 "로그 보기"로 그 라운드의 Kibana를 다시 엽니다. range를
    반납하거나 그 range에서 새 라운드를 시작하면 이 버튼이 없어집니다. 지난 라운드는 "내 기록"에 남습니다.
 

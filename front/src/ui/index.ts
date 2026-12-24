@@ -1,6 +1,7 @@
 export { Icon, HeroArt, type IconName } from "./Icon";
 export { Button, Link, type ButtonTone } from "./Button";
 export { ConfirmButton } from "./ConfirmButton";
+export { CopyButton } from "./CopyButton";
 export { Badge, Badges, type BadgeTone } from "./Badge";
 export { Card, CardHead, CardTitle, Section, Group, Stack, Row, Columns } from "./Card";
 export { Hero, type HeroStat, type HeroFact } from "./Hero";

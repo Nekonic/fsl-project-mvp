@@ -11,8 +11,8 @@ import { rangeAskKey, rememberRangeAsk } from "./rangeAsk";
 import { RoundLobby } from "./RoundLobby";
 
 const listed = (body: unknown) => () => json(body);
-const range = (allocation: number, more = {}) => ({ allocation, wargame: "w1", slot: 1, ready: true, closed: null, ended_rounds: 0, rounds: [], ...more });
-const problem = (id: number, more = {}) => ({ id, wargame: "w1", side: "defence", title: `Problem ${id}`, summary: `Summary ${id}`, matchups: ["def_vs_bot"], bot_steps: ["1"], ...more });
+const range = (allocation: number, more = {}) => ({ allocation, wargame: "w1", slot: 1, ready: true, closed: null, ended_rounds: 0, objectives: [], rounds: [], ...more });
+const problem = (id: number, more = {}) => ({ id, time_limit_s: null, wargame: "w1", side: "defence", title: `Problem ${id}`, summary: `Summary ${id}`, matchups: ["def_vs_bot"], bot_steps: ["1"], ...more });
 const round = (id: number, more = {}) => ({ round: id, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "running", ending: false, players: [], ...more });
 
 function openHome(answers: Record<string, Answer> = {}) {
@@ -50,21 +50,22 @@ describe("the problems on the home page", () => {
 
 describe("opening a range", () => {
   it.each([
-    ["1:1", t("matchup.pvp"), "pvp"],
-    ["a problem", "Problem 3", "def_vs_bot"],
-  ])("shows the form for %s that was pressed, also in a held range whose last round was another matchup", async (_name, pressed, matchup) => {
+    ["1:1", t("matchup.pvp"), "w1 First wargame", "seat"],
+    ["a problem", "Problem 3", "Problem 3", "step"],
+  ])("shows the page of %s that was pressed, also in a held range whose last round was another matchup", async (_name, pressed, title, asked) => {
     const attacked = problem(4, { side: "attack", matchups: ["atk_vs_bot"] });
     const holding = range(625, { expires_at: "2099-01-01T00:00:00Z", rounds: [round(81, { phase: "ended", matchup: "atk_vs_bot", problem: 4 })] });
     const { page } = openHome({
       "GET /api/problems/": listed([problem(3), attacked]),
       "POST /api/allocations/": () => json(holding, 201),
       "GET /api/allocations/625/": listed(holding),
+      "GET /api/bot-steps/": listed([{ id: "1", attack: { pace: { window_s: 60, per_window: 1 } }, defence: { pace: { window_s: 60, per_window: 1 } } }]),
     });
     fireEvent.click(await openButton(pressed));
     await vi.waitFor(() => expect(location.pathname).toBe("/allocations/625"));
     page.unmount();
     render(<SignedIn user="learner-one"><RoundLobby params={{ allocation: "625" }} /></SignedIn>);
-    await vi.waitFor(() => expect(document.querySelector<HTMLInputElement>("input[name=matchup]:checked")?.value).toBe(matchup));
+    await vi.waitFor(() => expect([document.querySelector("h1")?.textContent, Boolean(document.querySelector(`input[name=${asked}]`))]).toEqual([title, true]));
   });
 
   function held() {
@@ -112,10 +113,28 @@ describe("opening a range", () => {
     await vi.waitFor(() => expect(address()).toBe("/allocations/889?problem=3&matchup=def_vs_bot"));
   });
 
-  it("points a learner who holds a range already to that range", async () => {
-    openHome({ "POST /api/allocations/": () => refusal(409, "range_held", "", { allocation: 957 }) });
-    fireEvent.click(await openButton(t("matchup.pvp")));
-    expect((await screen.findByText(t("home.range_held.go"))).closest("a")?.getAttribute("href")).toBe("/allocations/957");
+  it.each([
+    ["with no round under way", [], ""],
+    ["with a round running, which it says", [round(12)], ` ${t("lobby.close_warning_running", { round: 12 })}`],
+  ])("returns the range the learner holds and opens the one they pressed by one confirm button: %s", async (_name, rounds, warned) => {
+    let holds = true;
+    const { called } = openHome({
+      ...PROBLEMS,
+      "GET /api/allocations/": () => json(holds ? [range(957, { wargame: "w2", rounds })] : []),
+      "POST /api/allocations/": () => (holds ? refusal(409, "range_held", "", { allocation: 957 }) : json(range(958), 201)),
+      "POST /api/allocations/957/close/": () => {
+        holds = false;
+        return json({ closed: "2026-01-01T00:00:00Z" });
+      },
+    });
+    await screen.findByText(t("home.held_range.back"));
+    fireEvent.click(await openButton("Problem 3"));
+    const confirm = await screen.findByText(t("home.range_held.return"));
+    expect(confirm.closest(".notice")?.textContent).toBe(`${t("home.range_held", { wargame: "w2" })}${warned}${t("home.range_held.return")}`);
+    expect(called).not.toContain("POST /api/allocations/957/close/");
+    fireEvent.click(confirm);
+    await vi.waitFor(() => expect(address()).toBe("/allocations/958?problem=3&matchup=def_vs_bot"));
+    expect(called.filter((call) => call.startsWith("POST"))).toEqual(["POST /api/allocations/", "POST /api/allocations/957/close/", "POST /api/allocations/"]);
   });
 });
 

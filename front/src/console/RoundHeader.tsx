@@ -185,6 +185,12 @@ function engineFact({ round, problem, problemAnswered }: ReturnType<typeof useRo
   return { facts: detectionOnly ? [{ label: "", value: t("lobby.engine_rule") }] : [], answered: problemAnswered };
 }
 
+function awaitedStart(shown: Schemas["RoundShown"] | undefined): RoundFact[] {
+  const seatsFilled = shown?.players.every((player) => player.client !== "human" || player.username !== null);
+  if (shown?.phase !== "created" || shown.operated || !shown.opened_by || !seatsFilled) return [];
+  return [{ label: "", value: t("round.awaiting_start", { name: shown.opened_by }) }];
+}
+
 export function roundGone(error: ApiError | undefined): boolean {
   return error?.has("unknown_round") === true;
 }
@@ -262,6 +268,7 @@ export function RoundHeader({ round, side, sandbox = false }: RoundHeaderProps) 
         side={side}
         facts={painted ? [
           ...(shown?.players && !sandbox ? opponentFacts(shown.players, side) : []),
+          ...awaitedStart(read),
           ...(read?.ends_at && phase === "running" ? [{ label: t("round.time_left"), value: timeLeft(read.ends_at, now, read.started), mono: true, tone: lastMinute ? "danger" as const : undefined }] : []),
           ...phaseFacts,
           ...(gone ? [] : [...mistakes.facts, ...engine.facts]),

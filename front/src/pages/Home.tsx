@@ -9,14 +9,14 @@ import { ro } from "../format";
 import { AppPage } from "../shell/AppPage";
 import { t, tFor } from "../strings";
 import {
-  Badge, Button, Card, ErrorNotice, Group, Hero, InView, ListRow, Loading, PageBody, Section, Stack, Table, TargetHead, Text,
+  Badge, Button, Card, ErrorNotice, Group, Hero, InView, ListRow, Loading, Notice, PageBody, Section, Stack, Table, TargetHead, Text,
   Tile, Tiles, phaseWordTone, pvpTileLook, sideTileLook, type Column,
 } from "../ui";
 import { rememberRoundLine } from "../roundMemory";
 import { readRoundAhead } from "../console/RoundHeader";
 import { rangeAskOf } from "./rangeAsk";
 import { matchupFor } from "./RoundLobby";
-import { endReasonText, problemOrNone, roundTitle } from "./roundText";
+import { closeWarningOf, endReasonText, problemOrNone, roundTitle } from "./roundText";
 import { rememberWargames, wargameHost, wargameLead, wargameName } from "../wargame";
 
 type Problem = Schemas["LearnerProblemSummary"];
@@ -165,18 +165,35 @@ async function rangeMadeFor(wargame: string): Promise<number | null> {
   }
 }
 
-function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
+interface OpenRefusal {
+  wargame: string;
+  problem?: Problem;
+  error: ApiError;
+}
+
+function ReturnFirst({ range, onReturn }: { range: HeldRange | undefined; onReturn: () => void }) {
+  const ending = closeWarningOf(range?.rounds ?? []);
+  return (
+    <Notice tone={ending ? "danger" : "warn"} action={<Button tone={ending ? "danger" : "primary"} small onClick={onReturn}>{t("home.range_held.return")}</Button>}>
+      {t("home.range_held", { wargame: range ? wargameName(range.wargame) : "" })}{ending && ` ${ending}`}
+    </Notice>
+  );
+}
+
+function ProblemTiles({ catalogue, held }: { catalogue: Catalogue; held: HeldRange[] }) {
   const under = useRangeOpening();
   const opening = under?.key ?? null;
-  const [openError, setOpenError] = useState<{ wargame: string; error: ApiError } | undefined>(undefined);
-  const openRange = async (wargame: string, problem?: Problem) => {
+  const [refused, setRefused] = useState<OpenRefusal | undefined>(undefined);
+  const holding = heldRangeOf(refused?.error);
+  const openRange = async (wargame: string, problem?: Problem, returned?: number) => {
     if (rangeOpening !== null) return;
     const stop = new AbortController();
     const mine: RangeOpening = { key: problem ? String(problem.id) : wargame, wargame, stop };
     const pressed = problem ? { problem: problem.id, matchup: matchupFor(problem) ?? undefined } : { matchup: "pvp" };
     setRangeOpening(mine);
-    setOpenError(undefined);
+    setRefused(undefined);
     try {
+      if (returned) await api.post("/api/allocations/{allocation_id}/close/", { params: { allocation_id: returned }, signal: stop.signal });
       const allocation = await openAllocation(wargame, { signal: stop.signal });
       navigate(to.allocation(allocation.allocation, pressed));
     } catch (failed) {
@@ -186,7 +203,7 @@ function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
         navigate(to.allocation(made, pressed));
         return;
       }
-      setOpenError({ wargame, error: failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]) });
+      setRefused({ wargame, problem, error: failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]) });
     } finally {
       if (currentOpening()?.stop === stop) setRangeOpening(null);
     }
@@ -211,10 +228,11 @@ function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
                       onClick={() => void openRange(problem.wargame, problem)}>{t("home.open_range")}</Button>} />
                 ))}
               </Tiles>
-              {openError?.wargame === group.wargame && (
-                <InView when={openError}>
-                  <ErrorNotice error={openError.error}
-                    action={heldRangeOf(openError.error) !== null ? <Button small href={to.allocation(heldRangeOf(openError.error) ?? 0, rangeAskOf(heldRangeOf(openError.error) ?? 0))}>{t("home.range_held.go")}</Button> : undefined} />
+              {refused?.wargame === group.wargame && (
+                <InView when={refused}>
+                  {holding !== null
+                    ? <ReturnFirst range={held.find((range) => range.allocation === holding)} onReturn={() => void openRange(refused.wargame, refused.problem, holding)} />
+                    : <ErrorNotice error={refused.error} />}
                 </InView>
               )}
             </Group>
@@ -305,7 +323,7 @@ export function Home(_props: PageProps) {
           <Section title={t("home.problems")} large>
             <ErrorNotice error={problems.error ?? wargames.error} />
             {problems.loading && !problems.data && <Loading>{t("common.loading")}</Loading>}
-            <ProblemTiles catalogue={catalogue} />
+            <ProblemTiles catalogue={catalogue} held={heldRanges.data ?? []} />
           </Section>
           {(records.error || (records.data ?? []).length > 0) && (
             <Section title={t("home.past")}>

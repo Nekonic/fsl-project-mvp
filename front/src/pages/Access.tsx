@@ -5,13 +5,14 @@ import { watchRounds } from "../api/watch";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { t } from "../strings";
-import { Button, Card, CardHead, Code, ConfirmButton, ErrorNotice, KeyValue, Loading, Notice, PageBody, Row, Stack, Text } from "../ui";
+import { Button, Card, CardHead, Code, ConfirmButton, CopyButton, ErrorNotice, KeyValue, Loading, Notice, PageBody, Row, Stack, Text } from "../ui";
 import { wargameName } from "../wargame";
 
 type Ssh = Schemas["Ssh"];
 type RoundLine = Schemas["RoundLine"];
 
-export const KEY_FILE = "~/.ssh/cr-round";
+const KEY_FILE = "~/.ssh/cr-round";
+const CONFIG_FILE = "~/.ssh/cr-round.conf";
 const JUMP_ALIAS = "range-jump";
 const BOX_ALIAS = "range-box";
 const SOCKS_PORT = 1080;
@@ -31,7 +32,7 @@ function saveText(name: string, text: string): void {
   URL.revokeObjectURL(link.href);
 }
 
-export function sshConfig(ssh: Ssh): string {
+function sshConfig(ssh: Ssh, round: number): string {
   return [
     `Host ${JUMP_ALIAS}`,
     `  HostName ${ssh.host}`,
@@ -43,10 +44,25 @@ export function sshConfig(ssh: Ssh): string {
     `Host ${BOX_ALIAS}`,
     `  HostName ${ssh.target_host}`,
     `  User ${ssh.target_user}`,
+    `  HostKeyAlias ${BOX_ALIAS}-${round}`,
     `  ProxyJump ${JUMP_ALIAS}`,
     `  IdentityFile ${KEY_FILE}`,
     "  IdentitiesOnly yes",
     `  DynamicForward ${SOCKS_PORT}`,
+  ].join("\n");
+}
+
+function written(file: string, text: string): string[] {
+  return [`cat > ${file} <<'END'`, text.trimEnd(), "END"];
+}
+
+export function sshCommand(ssh: Ssh, round: number): string {
+  return [
+    "mkdir -p ~/.ssh",
+    ...written(KEY_FILE, ssh.private_key),
+    `chmod 600 ${KEY_FILE}`,
+    ...written(CONFIG_FILE, sshConfig(ssh, round)),
+    `ssh -F ${CONFIG_FILE} ${BOX_ALIAS}`,
     "",
   ].join("\n");
 }
@@ -128,17 +144,14 @@ function SshSnippet({ round }: { round: number }) {
   const grant = useResource("/api/rounds/{round_id}/attack/terminal/", { params: { round_id: round } });
   return (
     <Card pad="md">
-      <CardHead title={t("access.ssh.title")} meta={t("round.name", { round })} />
+      <CardHead title={t("access.ssh.title")} meta={t("round.name", { round })} actions={grant.data?.ssh && <CopyButton tone="primary" text={sshCommand(grant.data.ssh, round)} />} />
       <Stack>
         {grant.error && <ErrorNotice error={grant.error} />}
         {!grant.data && !grant.error && <Loading>{t("common.loading")}</Loading>}
         {grant.data && !grant.data.ssh && <Text>{t("access.ssh.closed")}</Text>}
         {grant.data?.ssh && <>
-          <Text>{t("access.ssh.key", { file: KEY_FILE })}</Text>
-          <Code wrap>{grant.data.ssh.private_key}</Code>
-          <Text>{t("access.ssh.config")}</Text>
-          <Code wrap>{sshConfig(grant.data.ssh)}</Code>
-          <Text>{t("access.ssh.use", { alias: BOX_ALIAS, port: SOCKS_PORT })}</Text>
+          <Text>{t("access.ssh.use", { port: SOCKS_PORT })}</Text>
+          <Code wrap>{sshCommand(grant.data.ssh, round)}</Code>
         </>}
       </Stack>
     </Card>
