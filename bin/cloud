@@ -86,11 +86,12 @@ def arguments(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--reset-password", action="store_true",
                         help="init: give the project user a new random password when no working "
                              "clouds.yaml entry holds its current one")
-    rebuild.add_sideload(parser)
-    rebuild.add_interrupt(parser)
+    parser.add_argument("--interrupt", action="store_true",
+                        help="go on although a learner holds a range; without it the command names the ranges "
+                             "held and stops before it changes anything")
     args = parser.parse_args(argv)
-    if args.refresh and (args.action != "up" or args.replace or args.sideload):
-        parser.error("--refresh goes only with up, and not with --replace or --sideload")
+    if args.refresh and (args.action != "up" or args.replace):
+        parser.error("--refresh goes only with up, and not with --replace")
     return args
 
 
@@ -307,9 +308,9 @@ def up(args: argparse.Namespace) -> str:
     rebuild.sign_in(environment)
     address = rebuild.working_address(rebuild.standing_name(cloud.stack))
     if address is None or args.replace:
-        address = rebuild.rebuild(cloud, environment, args.sideload, args.interrupt)
+        address = rebuild.rebuild(cloud, environment, args.interrupt)
     else:
-        rebuild.resume(cloud, environment, address, args.sideload)
+        rebuild.resume(cloud, environment, address)
     platform = Platform(address)
     imported = import_examples(platform)
     prepare(platform)

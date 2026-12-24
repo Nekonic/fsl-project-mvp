@@ -102,7 +102,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - GeoLite2-City is fetched again every week. (2026-11-30)
 - The hosts install from mirror.kakao.com. (2026-11-17)
 - `bin/bake <folder>` makes every image, a role's (`deploy/roles/<role>`) and a wargame's target (any other folder) alike, from `image.yaml` and `install.sh`, and names it after the folder with the date and time. The builder carries the `cr_image` property, so `DELETE /leftovers/` deletes one a failed bake left; the snapshot is taken only once every check passed, and the builder is deleted only once Glance holds the image `active`. A role's checks are derived from its `install.sh` and its new name goes into `cloud.yaml`; a target's site must answer after a reboot, and `deploy/image/seal.sh` seals it and checks the judge files. (2026-12-20, 2026-12-24)
-- `bin/cloud up` (not `--refresh`) and `bin/platform-rebuild` boot one server from each role image of `compute.images` on Nova (`cr-warm-<role>`, no network, the `cr_image` property) and wait until each is `ACTIVE` before the platform takes the images or an old platform VM stops, then delete them, so the compute node's image cache holds every role image before a press needs it; one that goes to `ERROR` or still builds after 30 min stops the run with nothing switched. (2026-12-21)
+- `bin/cloud up` (not `--refresh`) boots one server from each role image of `compute.images` on Nova (`cr-warm-<role>`, no network, the `cr_image` property) and waits until each is `ACTIVE` before the platform takes the images or an old platform VM stops, then deletes them, so the compute node's image cache holds every role image before a press needs it; one that goes to `ERROR` or still builds after 30 min stops the run with nothing switched. (2026-12-21)
 - The platform VM installs its security updates only in a nightly window, 05:00 UTC+9, never at a random hour of the day, and never reboots itself for them. (2026-12-10)
 - The platform VM dumps its store, its probes, its keys (`/data/jump`, `/data/secret-key`, `/data/ssh`) and its certificates every night at 04:00 UTC+9 with `bin/backup --into /var/backups/cr --keep 14` (`cr-backup.timer`, root, a directory only root reads); `bin/backup --restore` reads those files on the VM. (2026-12-15, 2026-12-22)
 - Every service in `compose.yaml` starts again by itself unless it was stopped by hand (`restart: unless-stopped`; `cr-platform.service` starts every one at the next boot or daemon restart), and the platform's container exits when `migrate` fails, so nothing in it starts before PostgreSQL answers; its sweep and waitress start once `set_up_elasticsearch` is done or has given up, so they wait for Elasticsearch without ending the container. (2026-12-22)
@@ -22255,3 +22255,16 @@ under load 7 took 287 s.
   new file.
 
 Replaces: `bin/verify --(?:changed|fast|live)|--changed --live|select-tests` except `docs/STATE.md`
+
+**Only a pushed commit is deployed.** `--sideload NAME=TARBALL` put an unpushed commit and images built by hand on a new
+platform VM. It dates from 2026-10-15, when `dev` was 136 commits ahead of GitHub; its last recorded use is of
+2026-11-15, and a push to `dev` now needs no gate and has CI build the images.
+
+- Gone with it: `CR_SIDELOADED`, `sources` in `images.yml`, which only its comparison read, and
+  `bin/platform-rebuild`'s own command line, a `--replace` that left the pool alone. The file is the library of
+  `bin/cloud` and keeps its name.
+- The ways back when a replace fails (`give_back`, `reattach`, `bring_back`) are as they were, and so are their tests.
+- Lost: a deploy while GitHub or GHCR is out. The platform that stands goes on serving then.
+- A `CR_SIDELOADED` line on a VM made earlier stays in `openstack.env`, and nothing reads it.
+
+Replaces: `--sideload|CR_SIDELOADED|bin/platform-rebuild +#` except `docs/STATE.md`

@@ -245,7 +245,6 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 | `uv run bin/cloud up --refresh --ref <ref>` | 플랫폼 VM을 그대로 두고 checkout을 ref로 옮겨 이미지를 받고 컨테이너만 다시 만듦. DB, 볼륨, range는 그대로. 역할 이미지, flavor, stack 템플릿이 바뀌었을 때는 쓸 수 없음. 사이트가 1분쯤 끊기고 Agent와 붙는 라운드가 끝남 |
 | `uv run bin/cloud up --replace` | 플랫폼 VM을 새로 만들고 range stack까지 맞춤. DB는 백업 후 복원. 사이트가 10분 넘게 끊김 |
 | `uv run bin/cloud down` | DB 백업 후 range stack, `cr-mgmt`, 플랫폼 VM 삭제 |
-| `uv run bin/platform-rebuild` | 플랫폼 VM만 교체. range는 맞추지 않음 |
 | `uv run bin/bake <폴더> [파일 ...]` | 폴더 하나로 이미지를 만듦. `deploy/roles/<역할>`이면 역할 이미지를 만들어 이름을 `cloud.yaml`에 적고, 다른 폴더면 워게임의 target 이미지를 만들어 id를 찍음([이미지](docs/OPENSTACK.md#36-images)) |
 
 `<ref>`는 브랜치, 태그, 40자리 커밋 해시 중 하나입니다. 이전 버전으로 되돌릴 때는 그 버전의 태그를 적습니다.
@@ -266,7 +265,7 @@ range(`/staff/range`)에서 모두 반납된 것을 보고 다시 실행합니�
 5. 템플릿, 이미지, flavor가 같은 range stack은 그대로 씁니다. 다른 stack은 그 워게임이
    대기 range가 정한 개수보다 모자라면 다시 만들고 아니면 지웁니다(0이면 모두 지움).
 
-- push하지 않은 이미지를 올릴 때는 `--sideload NAME=TARBALL`을 씁니다. 절차는
+- 플랫폼 VM은 GitHub에서 커밋을, GHCR에서 이미지를 받습니다. 그래서 push한 커밋만 올릴 수 있습니다. 재구축 단계는
   [재구축과 삭제](docs/OPENSTACK.md#53-rebuild-and-delete--lossless)에 있습니다.
 - 워게임마다 대기 range 개수(기본 1)는 관리자 화면(`/staff`)에서 바꾸며 바로 적용됩니다. 모자란 만큼
   새로 만들고, 넘는 만큼 아무도 쓰지 않은 range를 지웁니다. 쓰는 중이거나 만드는 중인 range는 지우지 않습니다. 0이면

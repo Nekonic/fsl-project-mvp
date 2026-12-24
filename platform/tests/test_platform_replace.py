@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[2]
 COMMAND = ROOT / "bin/cloud"
 
 ADDRESS = "10.10.10.21"
-PUSHED, HELD, UNPUSHED = "1" * 40, "2" * 40, "3" * 40
+PUSHED, HELD = "1" * 40, "2" * 40
 WHOLE = "CREATE_COMPLETE"
 PASSWORD = "openstack-password-placeholder"
 TOKEN = "claude-token-placeholder"
@@ -72,7 +72,6 @@ case "$*" in
   "exec -i cr-postgres bash -s") refused running; refused unrestorable; cat > "$VM/restored"; exit 0;;
   "exec "*) [ -e "$VM/running" ] || exit 1; while [ "$1" != cr-platform ]; do shift; done; shift; exec "$@";;
   "pull "*) refused unpullable; exit 0;;
-  "load "*|"tag "*) echo "$*" >> "$VM/images"; exit 0;;
 esac
 shift 3
 case "$*" in
@@ -283,14 +282,6 @@ class World:
                 return 0, ""
             case ["rev-parse", "FETCH_HEAD^{commit}"]:
                 return 0, f"{PUSHED}\n"
-            case ["rev-parse", "HEAD"]:
-                return 0, f"{UNPUSHED}\n"
-            case ["bundle", "create", bundle, "HEAD"]:
-                Path(bundle).write_text("what HEAD holds")
-                return 0, ""
-            case ["diff", "--quiet", source, commit, "--", *paths]:
-                assert commit == UNPUSHED
-                return int(source == PUSHED and "changed bots" in self.troubles and "bots" in paths), ""
         raise AssertionError(argv)
 
     def ssh(self, target, command, stdin):
@@ -482,47 +473,6 @@ def test_a_replace_that_cannot_finish_leaves_the_old_platform_serving_at_its_add
     assert world.keypair in (before[3], "ssh-ed25519 AAAAmine me@laptop\n")
 
 
-def saved_image(path, *tags):
-    with tarfile.open(path, "w") as archive:
-        manifest = json.dumps([{"RepoTags": tags}]).encode()
-        member = tarfile.TarInfo("manifest.json")
-        member.size = len(manifest)
-        archive.addfile(member, io.BytesIO(manifest))
-    return path
-
-
-def test_a_replace_with_an_unpushed_commit_runs_head_and_the_image_built_from_it_under_the_tag_the_vm_reads(world):
-    world.stand()
-    world.troubles = {"changed bots"}
-    image = "ghcr.io/nekonic/cr-bots"
-
-    world.cloud("up", "--replace", "--sideload", f"bots={saved_image(world.folder / 'bots.tar', f'{image}:{UNPUSHED}')}")
-
-    new = world.vms["cr-platform-b"]
-    assert new.read("opt/cr/HEAD") == UNPUSHED
-    assert new.read("images").splitlines()[-1] == f"tag {image}:{UNPUSHED} {image}:{PUSHED}"
-    assert "CR_SIDELOADED=bots" in new.read("opt/cr/openstack.env").splitlines()
-    assert new.read("brought-up").splitlines()[-1] == "up -d --force-recreate", "HEAD's compose file may add services"
-
-
-@pytest.mark.parametrize("given, said", [
-    ("platform=mine.tar", "bots: bots openapi differs between 1+ and HEAD"),
-    ("bots=both.tar", "holds no single .*/cr-bots:<commit>"),
-    ("bots=absent.tar", "does not exist, so nothing was deleted"),
-])
-def test_a_replace_never_starts_with_an_image_that_was_not_built_from_head(world, given, said):
-    old = world.stand()
-    world.troubles = {"changed bots"}
-    saved_image(world.folder / "mine.tar", f"ghcr.io/nekonic/cr-platform:{UNPUSHED}")
-    saved_image(world.folder / "both.tar", *(f"ghcr.io/nekonic/cr-bots:{commit}" for commit in (PUSHED, UNPUSHED)))
-    name, _, tarball = given.partition("=")
-
-    with pytest.raises(SystemExit, match=said):
-        world.cloud("up", "--replace", "--sideload", f"{name}={world.folder / tarball}")
-
-    assert old.holds("running") and world.events == []
-
-
 @pytest.mark.parametrize("also, by_hand", [
     ("port add answers late", None),
     ("port add fails", "openstack server add port server-of-cr-platform mgmt-1"),
@@ -667,7 +617,7 @@ def test_a_hand_over_done_again_on_a_vm_that_holds_rounds_leaves_its_store_alone
 
 
 def test_a_plain_up_recreates_a_standing_platform_only_for_range_settings_cloud_yaml_changed(world):
-    vm = world.stand(files={**SERVING, "opt/cr/openstack.env": OPENSTACK_ENV + "CR_SIDELOADED=bots\n"})
+    vm = world.stand(files={**SERVING, "opt/cr/openstack.env": OPENSTACK_ENV + "CR_WRITTEN_BY_HAND=kept\n"})
 
     world.cloud("up")
     left_alone = vm.holds("started")
@@ -676,7 +626,7 @@ def test_a_plain_up_recreates_a_standing_platform_only_for_range_settings_cloud_
 
     assert not left_alone
     assert sorted(vm.files("started")["opt/cr/openstack.env"].splitlines()) == sorted(
-        (OPENSTACK_ENV.replace("cr-waf-bake1", "cr-waf-bake13") + "CR_SIDELOADED=bots\n").splitlines())
+        (OPENSTACK_ENV.replace("cr-waf-bake1", "cr-waf-bake13") + "CR_WRITTEN_BY_HAND=kept\n").splitlines())
     assert vm.mode("opt/cr/openstack.env") == 0o600 and world.events[-1] == "cr-platform answers"
 
 

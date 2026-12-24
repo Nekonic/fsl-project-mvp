@@ -122,7 +122,7 @@ def test_the_first_boot_writes_every_setting_the_platform_needs_to_reach_the_clo
     written = dict(line.split("=", 1) for line in credentials["content"].splitlines() if line)
 
     assert set(written) == {variable for name, variable in SETTINGS.items() if name not in (
-        "password", "platform", "source", "image_tag", "sideloaded")} | {"DJANGO_ALLOWED_HOSTS", "CR_TOOL_IMAGE"}
+        "password", "platform", "source", "image_tag")} | {"DJANGO_ALLOWED_HOSTS", "CR_TOOL_IMAGE"}
     assert written["CR_TOOL_IMAGE"] == declaration.read().roles["attacker"], (
         "the launcher refuses any other image, so every attack case would be refused before it is sent")
 

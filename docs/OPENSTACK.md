@@ -84,13 +84,12 @@ used, the project is locked and synced before invoking the requested command"
 and no separate `uv sync` is needed; `[tool.uv] default-groups` is `dev` and
 `cloud`. Everything else installs from the same lock with
 `uv sync --frozen` ("use the lockfile without checking if it is up-to-date"
-[U3]): `bin/verify`, the platform VM's `cr-venv` (§5.1) and the sideload
-hand-over, and the platform image, which syncs into the image's
+[U3]): `bin/verify`, the platform VM's `cr-venv` (§5.1), a refresh (§5.2)
+and the platform image, which syncs into the image's
 system Python (`UV_PROJECT_ENVIRONMENT=/usr/local`, `--inexact` so the
 image's own pip stays) from the lock bind-mounted into the build. That image
 therefore builds from the repo root (`.github/workflows/images.yml`,
-`compose.yaml`), and its matrix entry lists `sources`, the paths a sideload
-compares (`platform`, `front`, `strings`, `openapi`, `pyproject.toml`, `uv.lock` and the two example `wargame.json` files).
+`compose.yaml`).
 
 `bin/cloud init` runs with admin credentials and prepares what a member user
 cannot (§3): the project and its user, the clouds.yaml entry that holds the
@@ -119,7 +118,7 @@ user's password, flavor access, the base image and `cloud.yaml` (§4).
 | `cloud.yaml`: every cloud-specific value, validated | written by `bin/cloud init` (2026-11-15) | §4 |
 | Platform and wargame images on GHCR (`.github/workflows/images.yml`) | done (public, pulled 2026-10-11) | §5 |
 | Heat stack pulls images instead of `--build` | done (2026-10-11) | §5 |
-| `bin/platform-rebuild`: replace the VM without losing data (store, range key, jump host key and slot host keys carried over), driven by `cloud.yaml` | done (2026-10-15, `bin/cloud up --replace --sideload` twice, 28 and 55 min with a 6 GB store) | §5 |
+| `bin/cloud up --replace` (`bin/platform-rebuild`): replace the VM without losing data (store, range key, jump host key and slot host keys carried over), driven by `cloud.yaml` | done (2026-10-15) | §5 |
 | `bin/cloud up`, `bin/cloud down` | done (2026-10-11); since 2026-10-20 `up` after `down` restores the newest backup that holds rows (run live 2026-10-20, and on the OpenStack range 2026-12-01: `down` 2 min 39 s, `up` 21 min 46 s, §5.2) | §5 |
 | Fabric via `POST /api/staff/range/fabric/` | done; `DELETE` and `POST` of the side split's route ran in the `down` and `up` of 2026-12-01 (§5.2) | §6 |
 | Range stacks `cr-slot-<n>`, a pool per wargame, replaced at close | live since 2026-11-18 on the old tree (`POST /api/range/slot/`): the first pool fill created the four stacks (§6.1), and two full `bin/verify` runs ran on them. The side split's `POST /api/staff/range/pool/` and the `refill` service's refill built all four from nothing in the `up` of 2026-12-01 (§5.2) | §6 |
@@ -351,7 +350,7 @@ no other host, so a resize cannot be scheduled. This cloud has one compute node
 
 Heat's `OS::Nova::Server` applies a flavor change as a resize unless
 `flavor_update_policy: REPLACE` is set [H1]. Replace the stack (delete and
-create, as `bin/platform-rebuild` does). Do not update the flavor.
+create, as `bin/cloud up --replace` does). Do not update the flavor.
 
 To allow resize instead, set `[DEFAULT] allow_resize_to_same_host = True` in
 `/etc/kolla/config/nova.conf`. Then run `kolla-ansible reconfigure -t nova`
@@ -429,7 +428,7 @@ with the `kolla-admin` entry of `/etc/kolla/clouds.yaml`, which
 (after `source /etc/kolla/admin-openrc.sh` [K1][K9]), it uses those `OS_*`
 variables instead. It leaves what exists in place, so it can run again at any
 time. The commands below are what it does, for a cloud where an admin does it
-by hand. `bin/cloud up` and `bin/platform-rebuild` then sign in as the project
+by hand. `bin/cloud up` then signs in as the project
 user from that user's clouds.yaml entry (§4).
 
 ### 3.1 Project and user [init]
@@ -856,7 +855,7 @@ seal's checks failed, `openstack server reboot` brings ssh back, since
 cloud-init runs anew. `DELETE /leftovers/` deletes every server that carries
 `cr_image`; `bin/cloud up` and `bin/cloud up --replace` call it on every run,
 `--refresh` and `bin/cloud down` do not. So a `bin/cloud up` during a bake deletes its builder. `bin/cloud down`
-and `bin/platform-rebuild` refuse while a builder has a port on the platform
+and `bin/cloud up --replace` refuse while a builder has a port on the platform
 stack's network (§5.3).
 
 `server image create --wait` can end with no image. **(this cloud)** Two kali
@@ -1013,7 +1012,7 @@ it still parses (§5.5).
 
 Where each value goes:
 
-- `bin/platform-rebuild` and `bin/cloud` run the openstack CLI with the
+- `bin/cloud` runs the openstack CLI with the
   clouds.yaml entry (`OS_CLOUD`, `OS_CLIENT_CONFIG_FILE`).
 - They pass every Heat parameter from the file and the entry's identity
   (`Cloud.heat_parameters()`: `keystone`, `user`, `domain`, `region`,
@@ -1174,7 +1173,7 @@ installs the clients (Target, above); the scripts find the `openstack` command
 beside the Python they run under.
 
 ```bash
-uv run bin/cloud up            # --replace to replace a standing platform; --cloud, --ref, --sideload as in §5.3
+uv run bin/cloud up            # --replace to replace a standing platform; --cloud PATH, --ref REF
 uv run bin/cloud up --refresh --ref <ref>   # move a standing platform to <ref> in place (below)
 uv run bin/cloud down
 ```
@@ -1182,8 +1181,7 @@ uv run bin/cloud down
 `up --refresh` is the deploy of the review loop (DECISIONS 2026-12-02). On the
 standing platform VM it pulls the ref's `cr-platform` and `cr-bots` images,
 stops with nothing changed when a learner holds a range (below), moves
-`/opt/cr` to the ref's commit (as `ubuntu`, the
-way a sideload does), rewrites `CR_IMAGE_TAG`, `CR_PUBLIC_URL`, `CR_JUMP_HOST`,
+`/opt/cr` to the ref's commit (as `ubuntu`), rewrites `CR_IMAGE_TAG`, `CR_PUBLIC_URL`, `CR_JUMP_HOST`,
 `CR_TRUSTED_PROXIES` and `CR_BOT_RUNS_MAX` in `/opt/cr/.env` from the ref's
 commit and `cloud.yaml`, and `CR_TURNSTILE_SITE_KEY` and `CR_TURNSTILE_SECRET`
 in `/opt/cr/openstack.env` from `~/.cache/fsl-work/turnstile.txt` (§5.7;
@@ -1201,7 +1199,7 @@ and 7 below); a changed `deploy/openstack/platform.yaml` or platform flavor
 (`compute.flavors.platform`), and the deploy that goes to gate 2, need
 `--replace` (DECISIONS 2026-12-08).
 
-`up --refresh`, `up --replace`, `bin/platform-rebuild` and `down` sign in and
+`up --refresh`, `up --replace` and `down` sign in and
 read `GET /api/staff/range/` before their first change (`stop_while_held` in
 `bin/platform-rebuild`). While an allocation holds a slot, whoever opened it,
 they print each slot, its wargame and its allocation, and stop; `--interrupt`
@@ -1249,9 +1247,7 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
    empty. In that case `up` does the hand-over first. If the
    `cr-platform` container is stopped, `up` starts it first, because the key is
    written into that container. The redone hand-over keeps every other line of
-   `openstack.env`, `CR_SIDELOADED` included. `up` without `--replace`
-   refuses a `--sideload` on any standing VM before it asks the VM anything,
-   because a sideload applies only to a new VM. Then, hand-over redone or not, it
+   `openstack.env`. Then, hand-over redone or not, it
    boots one server from each role image `compute.images` names
    (`cr-warm-<role>`, on that role's flavor and in
    `compute.availability_zone`, with no network and the `cr_image` property,
@@ -1374,17 +1370,18 @@ If a stack is not `*_FAILED` but its `address` output cannot be read, `up` and
 ### 5.3 Rebuild and delete — lossless
 
 ```bash
-uv run bin/platform-rebuild    # --cloud PATH, --ref REF, --sideload NAME=TARBALL
+uv run bin/cloud up --replace    # --cloud PATH, --ref REF, --interrupt
 ```
 
-This command replaces the platform VM without losing data. It does these steps:
+This command replaces the platform VM without losing data. `rebuild` in
+`bin/platform-rebuild`, a library `bin/cloud` loads, does these steps:
 
 1. It resolves `platform.ref` to one commit (`commit_of`: a `git fetch` of the
    branch, the tag or the full commit from `platform.repository`), and the
    image check, the new VM's checkout and its `CR_IMAGE_TAG` all use that
    commit. It refuses unless the two images the platform VM runs (`platform` and
-   `bots`) are public on GHCR for the ref's commit, except the ones it
-   sideloads. The wargames' app images that `images.yml` also publishes
+   `bots`) are public on GHCR for the ref's commit, so a commit is pushed before
+   it is deployed. The wargames' app images that `images.yml` also publishes
    (`board`) are baked into the target image
    (`docs/WARGAME-GUIDE.md`) and not asked for. `images.yml` runs on a push to
    `dev` only; for another ref, start it by hand (`gh workflow run images.yml
@@ -1471,8 +1468,7 @@ This command replaces the platform VM without losing data. It does these steps:
    `backups/` is neither restored nor removed.
 9. It writes the password into `/opt/cr/openstack-password` in place, so the
    file keeps mode 0600 and its owner. It drops a `CR_OPENSTACK_PASSWORD` line
-   an older hand-over left in `/opt/cr/openstack.env` and writes the
-   `CR_SIDELOADED` line there when the run sideloads; that file keeps every
+   an older hand-over left in `/opt/cr/openstack.env`; that file keeps every
    other line and mode 0600. It recreates the `platform` container, which
    reads the password file at start, and `bots` too when a token was carried,
    since the launcher reads the token only at start.
@@ -1523,7 +1519,7 @@ interface. Heat refuses `stack update` of a `DELETE_FAILED` stack. Removing
 the group's rules also cut the egress and ssh of a builder on that network
 mid-install; they were added back by hand. The platform was then made under
 another `platform.stack` name (`cr-platform2`), which needs one free security
-group of the quota (§3.2). Since 2026-11-24 `bin/platform-rebuild` and
+group of the quota (§3.2). Since 2026-11-24 `bin/cloud up --replace` and
 `bin/cloud down` look before they delete anything: a port on the stack's
 network whose server is neither the stack's own server nor a builder (§5.2,
 `down` step 7) stops them, naming that server. Move such a VM to its own
@@ -1694,7 +1690,7 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
   range sites' certificate (§5.8) reaches the data volume again; without the
   variable it leaves the archive and says so. `--keep` removes it with its
   store.
-- `bin/platform-rebuild` and `bin/cloud down` pass `backups.keep` from
+- `bin/cloud up --replace` and `bin/cloud down` pass `backups.keep` from
   `cloud.yaml` as `--keep`, and both commands over ssh to the old VM.
 - The new VM holds one copy in `/opt/cr/backups`, the one it was restored from,
   and the probes archive beside it, which the replace restores after the store
@@ -1729,7 +1725,7 @@ sudo docker compose start platform
 ```
 
 or copied to the dev host's `backups/` (`scp`, then `sudo` on the VM to read
-it), where `bin/platform-rebuild` takes the newest that holds rows.
+it), where `bin/cloud up --replace` takes the newest that holds rows.
 
 Elasticsearch keeps the logs 30 days (`retention_days` of `ElasticConfig` in
 `platform/cr/config.py`). At every start, before it serves (it serves without
@@ -1746,30 +1742,6 @@ records; a result read later is the round's record in the store
 `commands-N` is a plain index keeps it, unmanaged, until a replace starts
 Elasticsearch empty (`docs/DECISIONS.md` 2026-12-15 "Elasticsearch deletes
 logs after 30 days").
-
-**An unpushed commit (`--sideload NAME=TARBALL`).** Sideloading means loading a
-Docker image from a tarball instead of pulling it from GHCR. Both
-`bin/platform-rebuild` and `bin/cloud up` take the flag, once per image.
-
-1. The VM clones `platform.ref`, a pushed commit whose images GHCR has. It
-   starts that commit as usual.
-2. The rebuild copies this checkout's HEAD as a git bundle and checks it out in
-   `/opt/cr`.
-3. It runs `docker load` on each tarball and tags the image with the cloned
-   commit (`CR_IMAGE_TAG` in `/opt/cr/.env`).
-4. It stops the platform for the restore.
-5. It recreates every service with `docker compose up -d --force-recreate`.
-   HEAD's compose file may add services. A file bind-mounted into a running
-   container, such as `filebeat.yml`, keeps the cloned commit's copy until the
-   container is recreated.
-
-`CR_IMAGE_TAG` stays what the clone gave it. A sideloaded image is loaded on
-the platform VM only (`platform` or `bots`); the range VMs boot from the baked
-Glance images, and a wargame's own app images are baked into its target image
-(`docs/WARGAME-GUIDE.md`), so the rebuild neither pulls nor sideloads them. The
-rebuild still writes `CR_SIDELOADED=<names>` in `/opt/cr/openstack.env`, and a
-hand-over that `up` redoes on a standing VM keeps the line. To see the names,
-run `sudo docker exec cr-platform env | grep CR_SIDELOADED` on the VM.
 
 A new bake reaches the range through `POST pool/` once `compute.images`
 names it (a target image once `image` in its wargame's passed version does): the
@@ -1790,64 +1762,7 @@ curl -s -b jar $P/            # slots[].refill.state: running, then idle (or fai
 curl -s -b jar $P/pool/       # each slot stack's servers, blocked and failures
 ```
 
-Before it deletes anything, the command refuses in these cases:
-
-- an unknown name
-- a name given twice
-- a missing tarball
-- a tarball that does not hold exactly one `ghcr.io/nekonic/cr-NAME:<commit>`
-- an image whose build context in `.github/workflows/images.yml` differs between
-  the commit it was built from and HEAD. The built-from commit is the tarball's
-  tag, or the cloned commit for an image that is pulled.
-
-Build a tarball on any x86_64 Docker host from a clean export of the commit:
-
-```bash
-git archive $C | tar -x -C ctx
-docker build --platform linux/amd64 -f ctx/platform/Dockerfile -t ghcr.io/nekonic/cr-platform:$C ctx
-docker save -o cr-platform-$C.tar ghcr.io/nekonic/cr-platform:$C
-uv run bin/cloud up --replace --sideload platform=cr-platform-$C.tar
-```
-
-Every other image goes the same way. The refusal names every image whose build
-context differs from HEAD.
-
-A sideloaded VM that reboots runs `cr-platform.service` again. Its `compose
-pull` can replace the sideloaded images with GHCR's for the same tag. Push and
-rebuild instead of rebooting it. MicroK8s calls importing images from `.tar`
-archives without a registry "Image side-loading"
-(https://canonical.com/microk8s/docs/sideload).
-
-**Runs 2026-10-15, on the VM range of before.** We ran `bin/cloud up
---replace --sideload platform=... --sideload gns3=...` over `dev`, untouched.
-Both runs exited 0. Both ranges were READY and no session was open before
-each run.
-
-- Run 1 ran `dev`'s HEAD from the previous platform VM.
-- Run 2 ran HEAD with the backup fix that run 1's `bin/verify` found, from
-  run 1's VM.
-- The platform image was built from each HEAD. The gns3 image was built from
-  an earlier commit whose `deploy/gns3` is the same.
-
-| Stage | Run 1 | Run 2 | Evidence |
-|---|---|---|---|
-| Refusal checks, GHCR, bundle | 15 s | 13 s | 5 images public; contexts equal |
-| Backup (`bin/backup` over ssh) | 12 min 8 s | 7 min 50 s | 5,957,828,608 bytes, integrity_check ok; 1,878,072 detections |
-| Stack delete, create | 10 s, 23 s | 10 s, 22 s | reserved floating IP re-associated |
-| Server created to ssh | 21 s | about 20 s | |
-| cloud-init, `cr-platform.service` | 2 min | 2 min | done, no errors; `python3-venv` 3.12.3, `nodejs` 18.19.1; `/etc/sysctl.d/90-cr-syslog.conf` applied (`net.core.rmem_max = 33554432`) |
-| HEAD bundle, two tarballs loaded | 2 min 29 s | 1 min 4 s | 111 MB and 241 MB; the containers run images labelled with HEAD and the earlier commit |
-| Password, range key | 1 s | 1 s | key fingerprint unchanged |
-| Store upload (`scp`) | 30 min 41 s | 14 min 39 s | 3.1 and 6.8 MB/s |
-| Restore, `compose up -d`, API | 1 min 3 s | 1 min 4 s | migrate: no migrations to apply (the store was already at 0026); 0020-0026 `[X]` |
-| Fabric, images, slot, configure, ready (the VM range of before) | 5 min 14 s | 46 s | no drift; run 1 rebuilt `cr-wargame-host` for the new tag (3 min 43 s); both ranges READY on the same servers |
-| Total | 54 min 33 s | 28 min 18 s | |
-
-Security group `cr-platform`: 22, 8000, 8002, 3080 and ICMP. After each run a
-board session (497, 514) opened in about 5 s. Its map pane (now Map) drew the
-learner map from `cr-gns3` with every link end green. Its close reset the
-session's range to READY within 2 minutes. The old VM's Elasticsearch data does not move. Only
-the store does.
+The old VM's Elasticsearch data does not move. Only the store does.
 
 ### 5.4 The rename cut-over
 
@@ -2562,7 +2477,7 @@ The fabric compares the keypair `cr-platform` with the platform's
 `/data/ssh/id_ed25519`. A new VM without the kept key makes a new key. Then
 `POST fabric/` answers `503 range_drifted`, naming `keypair cr-platform holds
 another public key`. The fix is to delete the range stacks and then the fabric
-before you replace the VM. With `bin/platform-rebuild` the key is carried over
+before you replace the VM. With `bin/cloud up --replace` the key is carried over
 and nothing drifts. The public key is also in every stack's user data, so a
 new key makes every stack stale.
 
@@ -2649,8 +2564,8 @@ ssh ubuntu@$ADDRESS 'cd /opt/cr && CR_PLATFORM_URL=http://'$ADDRESS':8000 .venv/
 ```
 
 `bin/acceptance` runs with the checkout's `.venv/bin/python`. The platform VM
-creates `/opt/cr/.venv` with uv at first boot (§5.1), and again after a sideload
-checkout. The suite opens and closes its own allocations, each close replacing a
+creates `/opt/cr/.venv` with uv at first boot (§5.1), and syncs it again at a
+refresh. The suite opens and closes its own allocations, each close replacing a
 stack, and prunes them after a green run; it refuses to start while a round is
 open.
 `--only` names the modules a change reaches; all of them in one run need

@@ -25,7 +25,6 @@ from typing import NamedTuple
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "deploy/openstack/platform.yaml"
 CLOUD = ROOT / "deploy/openstack/cloud.yaml"
-WORKFLOW = ROOT / ".github/workflows/images.yml"
 LOADER = ROOT / "platform/sandbox/cloud_config.py"
 BACKUP = ROOT / "bin/backup"
 BACKUPS = ROOT / "backups"
@@ -95,40 +94,6 @@ MANIFESTS = ", ".join((
 
 class Refused(SystemExit):
     pass
-
-
-def arguments(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        prog="platform-rebuild",
-        description="Create the platform VM's Heat stack, or replace a standing one "
-                    "and carry its store and its range ssh key across. The identity "
-                    "comes from the clouds.yaml entry cloud.yaml names, every other "
-                    "cloud value from cloud.yaml. Run it with uv run, which installs "
-                    "what it needs.",
-    )
-    parser.add_argument("--cloud", type=Path, default=CLOUD,
-                        help="the cloud settings file (default deploy/openstack/cloud.yaml)")
-    parser.add_argument("--ref", help="the branch, tag or commit to clone instead of platform.ref")
-    add_sideload(parser)
-    add_interrupt(parser)
-    return parser.parse_args(argv)
-
-
-def add_sideload(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "--sideload", action="append", default=[], metavar="NAME=TARBALL",
-        help="run this checkout's HEAD, unpushed: the VM clones the ref, checks HEAD out from a "
-             "git bundle and docker-loads this image from a docker save tarball holding "
-             f"{REGISTRY}/{OWNER}/cr-NAME:<commit it was built from>, tagged as the ref's commit; "
-             "every image not named is pulled from GHCR at the ref's commit. Each image's build "
-             "context must be HEAD's. Repeatable",
-    )
-
-
-def add_interrupt(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--interrupt", action="store_true",
-                        help="go on although a learner holds a range; without it the command names the ranges "
-                             "held and stops before it changes anything")
 
 
 def settings_module():
@@ -203,9 +168,9 @@ def published(name: str, tag: str) -> str | None:
         return f"{REGISTRY}/{repository}: {error}"
 
 
-def refuse_unless_published(tag: str, lookup=published, sideloaded=(), puller: str = "the new VM",
-                             untouched: str = "nothing was deleted") -> None:
-    missing = [said for said in (lookup(name, tag) for name in IMAGES if name not in sideloaded) if said]
+def refuse_unless_published(tag: str, puller: str = "the new VM",
+                            untouched: str = "nothing was deleted") -> None:
+    missing = [said for said in (published(name, tag) for name in IMAGES) if said]
     if missing:
         raise Refused(
             f"platform-rebuild: {puller} pulls the images built for {tag}"
@@ -223,80 +188,6 @@ def run(argv: list[str], stdin: bytes | None = None, check: bool = True) -> subp
         said = done.stderr.decode(errors="replace").strip()
         raise Refused(f"platform-rebuild: {argv[0]} exited {done.returncode}: {said[-400:]}")
     return done
-
-
-def image_tags(tarball: Path) -> set[str]:
-    try:
-        with tarfile.open(tarball) as archive:
-            manifest = archive.extractfile("manifest.json")
-            return {tag for image in json.load(manifest) for tag in image.get("RepoTags") or ()}
-    except (OSError, KeyError, tarfile.TarError, ValueError) as unreadable:
-        raise Refused(f"platform-rebuild: {tarball} is not a docker save tarball: {unreadable}") from unreadable
-
-
-class Tarball(NamedTuple):
-    path: Path
-    built_from: str
-
-
-def sideloaded(pairs: list[str], tags_of=image_tags) -> dict[str, Tarball]:
-    tarballs: dict[str, Tarball] = {}
-    for pair in pairs:
-        name, _, path = pair.partition("=")
-        if name not in IMAGES or not path:
-            raise Refused(f"platform-rebuild: --sideload {pair!r} is not NAME=TARBALL with NAME one of {', '.join(IMAGES)}")
-        if name in tarballs:
-            raise Refused(f"platform-rebuild: --sideload names {name} twice")
-        tarball = Path(path).expanduser()
-        if not tarball.is_file():
-            raise Refused(f"platform-rebuild: --sideload {name}: {tarball} does not exist, so nothing was deleted")
-        image = f"{REGISTRY}/{OWNER}/cr-{name}:"
-        commits = sorted(tag[len(image):] for tag in tags_of(tarball)
-                         if tag.startswith(image) and re.fullmatch(r"[0-9a-f]{40}", tag[len(image):]))
-        if len(commits) != 1:
-            raise Refused(f"platform-rebuild: --sideload {name}: {tarball} holds no single {image}<commit>, "
-                          f"the commit it was built from")
-        tarballs[name] = Tarball(tarball, commits[0])
-    return tarballs
-
-
-def head_commit(run=run) -> str:
-    return run(["git", "-C", str(ROOT), "rev-parse", "HEAD"]).stdout.decode().strip()
-
-
-def build_contexts() -> dict[str, list[str]]:
-    import yaml
-    matrix = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["image"]["strategy"]["matrix"]["include"]
-    return {entry["name"]: entry["sources"].split() if "sources" in entry else [entry["context"]] for entry in matrix
-            if entry["name"] in IMAGES}
-
-
-def refuse_unless_unchanged(base: str, commit: str, tarballs: dict[str, Tarball], run=run) -> None:
-    changed = []
-    for name, paths in build_contexts().items():
-        source = tarballs[name].built_from if name in tarballs else base
-        done = run(["git", "-C", str(ROOT), "diff", "--quiet", source, commit, "--", *paths], check=False)
-        if done.returncode > 1:
-            raise Refused(f"platform-rebuild: cannot compare {source} with HEAD here; git fetch it first")
-        if done.returncode:
-            changed.append(f"{name}: {' '.join(paths)} differs between {source} and HEAD")
-    if changed:
-        raise Refused(
-            "platform-rebuild: these images were not built from what HEAD holds; build them "
-            "from HEAD and sideload them:\n  " + "\n  ".join(changed)
-        )
-
-
-def head_bundle(commit: str, scratch: Path) -> Path:
-    bundle = scratch / f"cr-{commit}.bundle"
-    run(["git", "-C", str(ROOT), "bundle", "create", str(bundle), "HEAD"])
-    return bundle
-
-
-class Sideload(NamedTuple):
-    commit: str
-    bundle: Path
-    tarballs: dict[str, Tarball]
 
 
 def address_of(stack: str, run=run) -> str | None:
@@ -853,23 +744,6 @@ def sync_venv(host: Host, check: bool = True) -> None:
              f"sh -c {shlex.quote(VENV_COMMAND)}", check=check)
 
 
-def side_load(new: Host, sideload: Sideload) -> None:
-    new.copy(sideload.bundle, f"/tmp/{sideload.bundle.name}")
-    new.ssh(checkout_command(f"/tmp/{sideload.bundle.name} HEAD", sideload.commit)
-            + f" && rm /tmp/{sideload.bundle.name}")
-    sync_venv(new)
-    for name, tarball in sideload.tarballs.items():
-        image = f"{REGISTRY}/{OWNER}/cr-{name}"
-        new.copy(tarball.path, f"/tmp/{tarball.path.name}")
-        new.ssh(f"sudo docker load -q -i /tmp/{tarball.path.name} && rm /tmp/{tarball.path.name} "
-                f"&& sudo docker tag {image}:{tarball.built_from} "
-                f"{image}:$(sed -n 's/^CR_IMAGE_TAG=//p' {CHECKOUT}/.env)")
-
-
-def platform_settings(sideload: Sideload | None) -> str:
-    return f"CR_SIDELOADED={','.join(sorted(sideload.tarballs))}\n" if sideload else ""
-
-
 def password_file() -> str:
     return f"{CHECKOUT}/openstack-password"
 
@@ -932,11 +806,6 @@ def turnstile_off_said() -> None:
           f"so sign-up is open only to the private ranges", flush=True)
 
 
-def settings_rewrite(sideload: Sideload | None) -> str:
-    owned = ("CR_OPENSTACK_PASSWORD", *TURNSTILE_NAMES.values()) + (("CR_SIDELOADED",) if sideload else ())
-    return lines_rewrite(f"{CHECKOUT}/openstack.env", owned)
-
-
 def start_platform(host: Host) -> None:
     running = "[ \"$(sudo docker inspect -f '{{.State.Running}}' cr-platform 2>/dev/null)\" = true ]"
     started = host.ssh(
@@ -953,8 +822,7 @@ def start_platform(host: Host) -> None:
         )
 
 
-def hand_over(new: Host, password: str, range_key: Path, store: Path | None,
-              sideload: Sideload | None = None, carried: dict[str, bytes] | None = None) -> None:
+def hand_over(new: Host, password: str, range_key: Path, store: Path | None, carried: dict[str, bytes]) -> None:
     compose = f"sudo docker compose -f {CHECKOUT}/compose.yaml"
     brought_up = new.ssh("cloud-init status --wait >/dev/null; systemctl is-active --quiet cr-platform",
                          check=False)
@@ -967,8 +835,6 @@ def hand_over(new: Host, password: str, range_key: Path, store: Path | None,
             f"stored on it yet, so `bin/cloud up --replace` makes it again and restores the newest "
             f"backup in backups/"
         )
-    if sideload is not None:
-        side_load(new, sideload)
     start_platform(new)
     new.ssh(
         "sudo docker exec -i -u cr cr-platform sh -c "
@@ -976,7 +842,7 @@ def hand_over(new: Host, password: str, range_key: Path, store: Path | None,
                       f"&& ssh-keygen -y -f {PLATFORM_KEY} > {PLATFORM_KEY}.pub"),
         range_key.read_bytes(),
     )
-    put_carried_files(new, carried or {})
+    put_carried_files(new, carried)
     if store is not None:
         new.ssh(f"mkdir -p {CHECKOUT}/backups")
         new.copy(store, f"{CHECKOUT}/backups/{store.name}")
@@ -991,10 +857,11 @@ def hand_over(new: Host, password: str, range_key: Path, store: Path | None,
     turnstile = turnstile_settings()
     if not turnstile:
         turnstile_off_said()
-    new.ssh(settings_rewrite(sideload), (platform_settings(sideload) + turnstile).encode())
+    new.ssh(lines_rewrite(f"{CHECKOUT}/openstack.env", ("CR_OPENSTACK_PASSWORD", *TURNSTILE_NAMES.values())),
+            turnstile.encode())
     new.ssh(password_write(), password.encode())
-    recreated = "" if sideload else f" {STORE_SERVICES}" + (" bots" if (carried or {}).get(BOTS_TOKEN) else "")
-    new.ssh(f"cd {CHECKOUT} && {compose} up -d --force-recreate{recreated}")
+    recreated = f"{STORE_SERVICES} bots" if carried.get(BOTS_TOKEN) else STORE_SERVICES
+    new.ssh(f"cd {CHECKOUT} && {compose} up -d --force-recreate {recreated}")
     cloudflare_handed(new)
     certificates = certificates_beside(store) if store is not None else None
     if certificates is not None:
@@ -1141,10 +1008,7 @@ def carry_range_settings(host, cloud) -> bool:
     return True
 
 
-def resume(cloud, environment: dict[str, str], address: str, sideload_pairs: list[str] = ()) -> None:
-    if sideload_pairs:
-        raise Refused(f"cloud: a platform VM stands at {address}, and --sideload applies only to a new VM; "
-                      f"run up --replace --sideload")
+def resume(cloud, environment: dict[str, str], address: str) -> None:
     range_key = Path(cloud.range_key).expanduser()
     identity = Path(cloud.key_file).expanduser()
     with tempfile.TemporaryDirectory() as scratch:
@@ -1156,11 +1020,11 @@ def resume(cloud, environment: dict[str, str], address: str, sideload_pairs: lis
             if holding:
                 start_platform(host)
             keep_range_key(range_key, host if holding else None, first=not holding)
-            store = carried = None
+            store, carried = None, {}
             if not holding or back_up(host, cloud.backups_keep) is None:
                 store = store_to_restore(None)
                 carried = carried_with(store, carried_files(host if holding else None))
-            hand_over(host, cloud.signed_in.password, range_key, store, carried=carried)
+            hand_over(host, cloud.signed_in.password, range_key, store, carried)
         warm_role_images(cloud)
         carry_range_settings(host, cloud)
     wait_for_api(address)
@@ -1212,7 +1076,7 @@ def refused_pull(pulled: subprocess.CompletedProcess, what: str) -> Refused | No
 def refresh(cloud, address: str, interrupt: bool = False, clock=time.monotonic) -> float:
     started = clock()
     commit = commit_of(cloud.repository, cloud.ref)
-    refuse_unless_published(commit, published, puller="the refresh", untouched="the platform was left as it was")
+    refuse_unless_published(commit, puller="the refresh", untouched="the platform was left as it was")
     with tempfile.TemporaryDirectory() as scratch:
         host = Host("ubuntu", address, Path(scratch) / "known_hosts", Path(cloud.key_file).expanduser())
         host.wait()
@@ -1255,20 +1119,14 @@ def refresh(cloud, address: str, interrupt: bool = False, clock=time.monotonic) 
     return clock() - started
 
 
-def rebuild(cloud, environment: dict[str, str], sideload_pairs: list[str] = (), interrupt: bool = False) -> str:
+def rebuild(cloud, environment: dict[str, str], interrupt: bool = False) -> str:
     sign_in(environment)
     base = commit_of(cloud.repository, cloud.ref)
     cloud = dataclasses.replace(cloud, ref=base)
     range_key = Path(cloud.range_key).expanduser()
     identity = Path(cloud.key_file).expanduser()
     with tempfile.TemporaryDirectory() as scratch:
-        sideload = None
-        if sideload_pairs:
-            commit = head_commit()
-            tarballs = sideloaded(list(sideload_pairs))
-            refuse_unless_unchanged(base, commit, tarballs)
-            sideload = Sideload(commit, head_bundle(commit, Path(scratch)), tarballs)
-        refuse_unless_published(base, sideloaded=sideload.tarballs if sideload else ())
+        refuse_unless_published(base)
         ensure_keypair(cloud.key_name, identity)
         known_hosts = Path(scratch) / "known_hosts"
         current = standing_name(cloud.stack)
@@ -1310,7 +1168,7 @@ def rebuild(cloud, environment: dict[str, str], sideload_pairs: list[str] = (), 
                 raise Refused(f"platform-rebuild: stack {made} has no address output")
             new = Host("ubuntu", address, Path(scratch) / "known_hosts_new", identity)
             new.wait()
-            hand_over(new, cloud.signed_in.password, range_key, store, sideload, carried)
+            hand_over(new, cloud.signed_in.password, range_key, store, carried)
             wait_for_api(address)
         except BaseException as failed:
             give_back(failed, moved, old, quiet, made)
@@ -1333,16 +1191,3 @@ def stop_on_signals() -> None:
 
     for number in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, stopped)
-
-
-def main(argv: list[str]) -> int:
-    stop_on_signals()
-    args = arguments(argv)
-    cloud, environment = load(args)
-    address = rebuild(cloud, environment, args.sideload, args.interrupt)
-    print(f"the platform is at http://{address}:8000/; GET /api/staff/range/pool/ shows the slot stacks")
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
