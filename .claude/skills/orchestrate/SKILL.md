@@ -138,7 +138,7 @@ two facts are what make a green run mean something. Protect them:
   passing and a failing result, write a problem, reset a password, run the
   range page's operations. Walk it whenever a change touches
   `front/src/panes/staff` or `front/src/pages/staff`. Why: the learner courses
-  never open 워게임 관리, so nothing else in the round reads it. The rendered guard
+  never open 관리자, so nothing else in the round reads it. The rendered guard
   `front/src/staffScreens.test.tsx` catches repeated labels, English runs,
   engine codes and extra primary buttons; how a screen reads to a person still
   needs the walk.

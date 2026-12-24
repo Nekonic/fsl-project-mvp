@@ -32,7 +32,7 @@
 ### 한 라운드의 흐름
 
 1. 운영자가 워게임을 눌러 할당을 열고(`POST /api/allocations/`) range 하나를 받음. 준비된 range가 없으면 그때
-   만들기 시작하고 할당은 `ready: false`로 열림(혼자 만들 때 잰 시간 2분 22초~2분 39초, `docs/OPENSTACK.md` 6.1).
+   만들기 시작하고 할당은 `ready: false`로 열림(걸리는 시간은 `docs/state/now.md`의 "누른 뒤 준비까지").
 2. 운영자가 그 할당 위에 라운드를 만듦. 매치업과 플레이어를 정하고, Agent 매치업이면 문제를 고름.
 3. 운영자가 라운드를 시작함. 플랫폼이 문제(`pvp`는 워게임)를 고정하고 posture를 적용함. WAF는
    posture가 정하지 않으면 `DetectionOnly`로 시작함. 워게임의 판정 파일로 baseline을 읽음. reset이 있으면 reset이
@@ -152,7 +152,7 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 
 ### 문제(관리자)
 
-문제는 워게임, 학습자 역할(방어, 공격, 공격과 방어), 학습자가 로비에서 고를 수 있는 Agent 난이도(공개하려면 하나 이상), WAF와 IDS 설정(posture), 제한 시간(화면은 분, 문서는
+문제는 워게임, 학습자 역할(방어, 공격, 공격과 방어), 학습자가 range 화면에서 고를 수 있는 Agent 난이도(공개하려면 하나 이상), WAF와 IDS 설정(posture), 제한 시간(화면은 분, 문서는
 `time_limit_s`), 제목과 설명을 정합니다. 미션 단계는 학습자 역할에 공격이 있을 때만 넣습니다. 학습자 역할에서 대전
 방식이 나오고(`domain/problems.matchups_for`: 방어는 `def_vs_bot`, 공격은 `atk_vs_bot`, 공격과 방어는 둘 모두), 문제는 워게임의
 목표를 모두 씁니다. 룰 테스트는 워게임의 정상 요청만 다시 보내고, 고객은 워게임의 정상 요청을 되풀이해
@@ -167,8 +167,8 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 - 문제 본문은 DB에만 있음. 다른 환경으로 옮길 때는 내보내기(`/api/staff/problems/<id>/export/`)와
   가져오기(`/api/staff/problems/import/`)만 씀.
 - 관리자 화면(`/staff`)이 아래 API를 그대로 씀. 상단 메뉴의 관리자로 들어가고, 왼쪽 메뉴에 워게임, 계정, range가 있음.
-  워게임 화면은 왼쪽 목록에 워게임과 그 문제를 두고, 연 워게임을 사이트, 목표, 요청, IDS 룰, 미션, 점검, 문제 탭으로
-  나눔. 연 탭과 문제는 주소에 있음(`/staff/wargames/w1?tab=problems&problem=12`). 문제를 고르지 않고 문제
+  워게임 화면은 왼쪽 목록에 워게임과 그 문제를 두고, 연 워게임의 이름과 설명 아래 "직접 설정"을 펼치면 사이트, 목표, 요청,
+  IDS 룰, 미션, 점검, 문제 탭이 나옴. 연 탭과 문제는 주소에 있음(`/staff/wargames/w1?tab=problems&problem=12`). 문제를 고르지 않고 문제
   탭을 열면 그 워게임의 첫 문제가, 문제가 없으면 새 문제가 열림. 문제 가져오기는 왼쪽 목록의 문제 줄에 있음. 저장하지 않은 변경은 탭을 옮길 때는
   남고, 다른 문제, 워게임, 화면으로 갈 때는 물어봄(`staff.unsaved`, `router.ts`의 `useLeaveGuard`). 직접 해보기, 워게임 삭제,
   로그아웃은 요청을 보내기 전에 먼저 물어봄(`askToLeave`). 저장하는 동안에는 칸을 고칠 수 없음(`Fields`).
@@ -177,7 +177,7 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
   지금 쓴 내용을 `published: true`로 한 번에 저장함.
 - 비공개 문제는 워게임에 통과한 버전이 없어도 저장됨. `published: true`는 `problem.wargame`에 `wargame_not_checked`로
   거절되고, 화면이 워게임 이름과 점검 탭 링크를 보여 줌.
-- 저장한 문제의 직접 해보기는 그 관리자가 연 그 워게임의 range가 있으면 그 대기실로, 없으면 range를 열어 대기실로 감.
+- 저장한 문제의 직접 해보기는 그 관리자가 연 그 워게임의 range가 있으면 그 range 화면으로, 없으면 range를 열어 그 화면으로 감.
   대전 방식은 문제의 학습자 역할로 정하고, 그 역할의 플레이어로 그 관리자를 골라 둠.
   `GET /api/problems/<id>/`는 관리자에게 공개 전 문제도 답함.
 
@@ -418,10 +418,10 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                ToolFrame(Kibana와 터미널 iframe. 가려진 동안에는 키보드 포커스를 가져가지 못함)
                looks.ts     단계 색. classes.ts  cx(클래스 이름 잇기). index.ts에서 모두 내보냄
   src/panes/   2026-11-19 설계 문서 §13의 패널. 각자 api/의 훅으로 데이터를 받고 ui/로 그림. 어느 페이지에 있는지 모름
-               Kibana  Terminal(Kali, 방어 쪽은 WAF와 IDS 전환)  Site  Map(+map-symbols/)
+               Kibana  Terminal(Kali, WAF, IDS가 패널 하나씩)  Site  Map(+map-symbols/)
                Origins(출발지 IP, 고를 IP 목록)  Loot  Score(결과 페이지가 씀)
                Missions(레드팀 메모의 단계와 목표, AttackState.missions)
-               Brief(useRoundBrief: 메모에 보일 라운드 문제나 워게임 설명, 대기실의 ProblemText)  Mistakes(사람 방어자의 실수 줄을 만드는 addressList, mistakeText, mistakeLines. 결과 화면의 Score가 씀)
+               Brief(useRoundBrief: 메모에 보일 라운드 문제나 워게임 설명, range 화면의 ProblemText)  Mistakes(사람 방어자의 실수 줄을 만드는 addressList, mistakeText, mistakeLines. 결과 화면의 Score가 씀)
                registry.ts  패널 id → 컴포넌트 표  phase.ts(Kibana, 터미널, 사이트가 보는 라운드 단계)
                staff/  WargameProblems(워게임의 문제 탭: 고른 문제, 없으면 첫 문제나 새 문제)  ProblemEditor(직접 해보기, 공개 포함)  ProblemImport(문제와 워게임 JSON 가져오기)
                        StartPosture(문제의 WAF와 IDS 설정: 워게임의 설정을 읽기 전용으로 보이거나 그 자리에서 고침)
@@ -466,10 +466,10 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
 |---|---|
 | 색, 글꼴, 크기, 간격, 둥글기(지도 포함) | `front/src/theme/tokens.css`. 지도 아이콘(`panes/map-symbols/node-*.svg`)은 색과 둥글기를 `var(--map-…)`로 적고, `panes/Map.tsx`가 그리기 전에 토큰 값으로 바꿔 넣음. cytoscape의 모서리, 글꼴 크기, 투명도도 `--map-…` 토큰에서 읽음 |
 | 카드, 버튼, 표 같은 모양 | `front/src/theme/components.css`. 페이지와 패널에는 스타일이 없음(진행 막대 너비만 예외) |
-| 콘솔의 레일 순서, 패널 추가와 제거 | `front/src/layouts.ts`의 한 줄. 관리자만 보는 패널은 `staff: true` |
+| 콘솔의 레일 순서, 패널 추가와 제거 | `front/src/layouts.ts`의 한 줄 |
 | 페이지에 어떤 패널을 둘지 | `front/src/pages/<페이지>.tsx` |
 | 경로, 상단 메뉴 | `front/src/routes.ts`, `front/src/nav.ts` |
-| 문구 | `strings/console.json`. 화면 문구는 모두 `t(key, params)`로 나옴. `strings.ts`는 값 안의 `{@키}` 참조를 풀지만 지금 그렇게 쓴 값은 없음 |
+| 문구 | `strings/console.json`. 화면 문구는 모두 `t(key, params)`로 나옴. `strings.ts`는 값 안의 `{@키}` 참조를 풂(예: `staff.quick.failed.image`) |
 | 패널이 보여 주는 데이터 | `front/src/panes/<패널>.tsx`와 `front/src/api/hooks.ts`. 서버 응답은 `openapi/schema.yaml`이 정함 |
 
 `front/`에서 `npm ci && npm run types && npm run dev`로 띄우면 `mock/`의 가짜 응답으로 모든 화면을 볼 수
@@ -630,7 +630,7 @@ sequenceDiagram
   실패로 정리함(`checks.settle`), 닫힌 할당은 `CR_RETAIN_CLOSED_MINUTES` 뒤 타이머가 지움(`due.prune_due`).
 - 화면과 터미널도 아는 쪽이 알림. 할당 스트림(`/api/allocations/<a>/stream/`)과 관리자 range 스트림
   (`/api/staff/range/stream/`)은 slot의 만들기와 지우기 단계, 할당 열기와 닫기, 점검 줄 저장, 작성용 range 워게임의 새
-  버전 저장이 깨움(`deadlines.slot_changed`, `deadlines.allocation_changed`, `cr/changes.py`). 로비는 range를 만드는
+  버전 저장이 깨움(`deadlines.slot_changed`, `deadlines.allocation_changed`, `cr/changes.py`). range 화면은 range를 만드는
   동안과 반납 응답이 늦었을 때만, 관리자 range 화면은 열려 있는 동안, 워게임 편집기는 작성용 range가 열려 있거나
   점검이 도는 동안 스트림을 열고, `state`가 올 때마다 자기 자원을 REST로 다시 읽음. 할당이 닫히고 그 점검도 끝나면
   `settled`를 보내고 끊음. 메인 화면과 접속 설정은 열려 있는 동안 계정의 라운드 스트림(`/api/rounds/stream/`)을 열고,
@@ -688,7 +688,7 @@ sequenceDiagram
 | `attack` | `/api/rounds/<r>/attack/{state,cases,requests,tools,tools/<run>,loot,origins/next,origins/choose,terminal}/` | 공격 API. 성공 응답에 `remaining`, 모든 응답에 `X-Origin`, `X-Origins-Left` |
 | `defence` | `/api/rounds/<r>/defence/{state,alerts,traffic,ids/rules/versions,ids/rules/versions/<n>,ids/terminal,waf/versions,waf/versions/<n>,waf/terminal,kibana}/` | 방어 API. 룰을 읽고 검사하고 테스트하고 쓰는 경로는 없음(룰은 터미널에서 바꿈). `alerts`, `traffic`은 `telemetry/views.py`, 나머지는 `training/defence`. `alerts`는 `after`면 오래된 것부터 커서 뒤를, `before`(0이면 맨 앞)면 최신부터 그 id 앞을 돌려주고, 둘 다 필터에 맞는 전체 수 `total`과 남은 것이 있는지 `more`를 붙임 |
 | `catalog`, `staff` | `/api/wargames/`, `/api/problems/`, `/api/staff/problems/…`, `/api/staff/wargames/` | 워게임 목록(`pvp`를 여는 곳. 학습자에게는 공개한 문제가 있는 워게임만), 문제 읽기와 작성. 학습자 문제 목록에 허용 대전 방식, Agent 난이도, 제한 시간, `sets_rule_engine` |
-| `match` | `/api/bot-steps/` | Agent 난이도 표(로비) |
+| `match` | `/api/bot-steps/` | Agent 난이도 표(range 화면) |
 | `records` | `/api/records/`, `/api/records/<id>/` | 자기 라운드 기록(점수). 관리자는 모두, `player`로 플레이어 이름의 일부를 찾음 |
 | `bots` | `/api/bot-runs/claim/`, `/api/bot-runs/<id>/{notes,finish}/` | 실행기 전용(실행기 키). 플레이어 토큰으로는 못 부름 |
 
@@ -1030,7 +1030,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   하한보다 낮은 `limit_req`는 reload 때 거부됨.
 - 소진돼도 kali는 그 주소를 그대로 씀. 그 주소의 요청은 nginx까지 가서 `deny`의 403을 받음.
   공격 상태의 `remaining.origin_spent`가 참이 되고 콘솔은 맨 위 한 줄과 출발지 IP 화면에서 현재 IP에 "차단됨"을 붙임.
-- 출발지는 공격자만 옮김. `attack_choose_origin`(콘솔의 IP 목록 클릭)은 고른 미소진 출발지를,
+- 출발지는 공격자만 옮김. `attack_choose_origin`(콘솔의 IP 목록에서 고르기)은 고른 미소진 출발지를,
   `attack_next_origin`은 지금 것 다음의 미소진 출발지를 입히고, 돌던 도구를 멈춤. 소진되지 않은 채 떠난 출발지는
   소진되지 않고 다시 고를 수 있음. 소진된 출발지는 고를 수 없고(`409 origin_blocked`), 옮길 때 kali가 입지 않은
   소진 출발지를 인프라 VM의 라우터가 끊음(이미 맺은 연결 포함).
@@ -1093,7 +1093,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 | 종류 | 보는 쪽 |
 |---|---|
-| `round.starting`(시작 준비에 들어감, 시작을 누른 시각을 담음), `round.started`, `round.ending`(끝내기 시작, 이유를 담음), `round.ended`, `round.judged`, `player.joined`, `player.bot_run`(Agent 실행의 상태가 바뀜: 가져감, 멈춤, 끝냄. 콘솔 머리줄과 로비가 다시 읽음) | 양쪽 |
+| `round.starting`(시작 준비에 들어감, 시작을 누른 시각을 담음), `round.started`, `round.ending`(끝내기 시작, 이유를 담음), `round.ended`, `round.judged`, `player.joined`, `player.bot_run`(Agent 실행의 상태가 바뀜: 가져감, 멈춤, 끝냄. 콘솔 머리줄과 range 화면이 다시 읽음) | 양쪽 |
 | `action.sent`, `tool.started`, `tool.ended`, `command.run`, `commands.stopped`, `commands.unmarked`, `origin.spent`, `origin.switched`, `origins.spent`, `loot.refused`, `mission.done`(미션 단계 하나가 끝남. 단계가 보이는 라운드, 곧 sandbox 라운드와 문제가 단계를 정한 라운드에서만 남김. 레드팀 메모가 읽음) | 공격, 관리자 |
 | `alert.seen`, `rule.applied`, `rule.refused`, `rule.rolled_back`(실수가 나온 버전을 플랫폼이 직전 버전으로 되돌림), `defence.mistake`, `origin.refused`(deny로 공격자 IP 하나를 막음) | 방어, 관리자 |
 | `objective.lost` | 양쪽(누구 행동인지는 관리자만, 방어 실패로 잃은 목표는 `penalty: true`) |
@@ -1220,7 +1220,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   센서가 보는 edge와 WAF 사이는 target 포트와 상관없이 평문임(DECISIONS 2026-12-11).
   target의 cloud-init은 `/etc/slot.env`(`WARGAME`, `SITE_ADDRESS`, `SITE_PORT`, `SITE_NAME`)를 쓰고
   그 주소와 포트가 2초 연달아 TCP 연결을 받고(최대 600초 기다림) 시계가 플랫폼과 100 ms 안이면 `/var/lib/cr/ready`를 만듦. 그러지 못하면 `failed`.
-  target은 infra로 가는 길이 없어 알림을 보내지 않고, WAF가 같은 검사를 upstream에 돌린 뒤 `ready`를 보냄. 이 검사는 cloud-init의 마지막 단계에서 돌고, 예제 이미지는 서비스를 `Before=cloud-final.service`인 시작 유닛(`docker compose up -d --wait`)으로 띄우므로 DB와 웹 서비스가 모두 healthy가 된 다음에 봄(`docs/WARGAME-GUIDE.md` 2.3). slot을 만들기 전에
+  target은 infra로 가는 길이 없어 알림을 보내지 않고, WAF가 같은 검사를 upstream에 돌린 뒤 `ready`를 보냄. 이 검사는 cloud-init의 마지막 단계에서 돌고, 예제 이미지는 `Before=cloud-final.service`인 시작 유닛을 두므로(w1은 `docker compose up -d --wait`, w2는 사이트 페이지를 여는 `site-ready.service`) DB와 웹 서비스가 답한 다음에 봄(`docs/WARGAME-GUIDE.md` 2.3). slot을 만들기 전에
   이미지가 Glance에 active로 있는지, `min_disk`가 target flavor의 디스크보다 크지 않은지 확인하고 아니면 막힘
   사유로 남김(`tests/seams/test_target_image.py`). w1, w2는 자기 이미지(`w1-board-v9`, `w2-club-v3`)로 뜸. 학습자 구성도는
   `site` 장치를 사이트 이름으로 그리고, 이미지 안의 DB는 그리지 않음.
@@ -1490,7 +1490,7 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
    `DELETE`로 닫고, 다시 띄우기(`POST`)도 보내 보기도 없이 15분이 지나면 닫힘. 보내 보기가 도는 동안에는 반납하지
    않고(`allocation.keeping_open`), 보내 보기의 시작과 끝에 반납 시각을 15분 뒤로 늘림.
 6. `POST /api/staff/wargames/w<번호>/check/`(`staff_wargame_check`)로 점검하고 `GET`으로 줄을 읽음. 모든 줄이
-   통과하면(목표마다 노리는 공격 요청이 있어야 함. `docker`를 적고 공격 요청을 하나도 적지 않은 문서만 예외) 그 버전이 학습자 목록에 나오고 그 워게임의 문제를 공개할 수 있으며, 룰 테스트용 probes가 `/data/probes/w<번호>/v<버전>/`에 남음.
+   통과하면(목표마다 노리는 공격 요청이 있어야 함. `docker`를 적고 공격 요청을 하나도 적지 않은 문서만 예외) 그 버전을 쓰는 문제를 공개할 수 있고, 문제를 하나라도 공개하면 그 워게임이 학습자 목록에 나오며, 룰 테스트용 probes가 `/data/probes/w<번호>/v<버전>/`에 남음.
 7. 지우기: `DELETE /api/staff/wargames/w<번호>/`(`staff_wargame_delete`)는 range가 열려 있거나, 이미지를 굽고 있거나, 그 문제의 라운드가 끝나지 않았으면
    `409 in_use`. 지우면 그 워게임의 문제도 함께 지우고, 지난 라운드의 기록은 문제 제목(`RoundRecord.kept_title`)과 함께 남음. 이 워게임의 대기 range를 만들던 중이면 그 빌드를 바로 지워 slot을 비움. 라운드 기록과 라운드용 할당에 한 번도 쓰이지 않았으면 행을 없애 번호를 돌려주고, 쓰였으면 행과
    번호를 남김. 관리자 계정과 Agent만 라운드를 한 워게임은 플랫폼 VM에서 `manage.py remove_scratch_wargame w<번호>`가
@@ -1556,5 +1556,4 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
 
 ## 남은 작업
 
-- API에 없어서 목업과 다른 곳: 로비의 연 시각, CRS 미리 보기가 없음.
 - range에서 아직 돌리지 않은 것(밖에서 들어오는 학습자의 UDP 등)을 포함해 남은 일은 지시 목록 `~/.cache/fsl-work/user-orders.md`에 한 번씩 적고, `docs/STATE.md`의 "Not live-verified"는 그 번호만 적음.

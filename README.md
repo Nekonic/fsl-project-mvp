@@ -55,7 +55,7 @@ Agent와 붙는 두 방식은 관리자가 만든 문제로 엽니다. 1:1과 sa
 ## 구성
 
 플랫폼 VM 1대에서 콘솔과 API, Elasticsearch, Kibana가 돌아갑니다. 라운드는 range 하나에서 진행합니다. range는
-VM 4대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니다(혼자 만들 때 2분 22초~2분 39초, `docs/OPENSTACK.md` §6.1). 대기 range 개수는 워게임마다
+VM 4대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니다(걸리는 시간은 [docs/state/now.md](docs/state/now.md)의 "누른 뒤 준비까지"). 대기 range 개수는 워게임마다
 관리자가 관리자 화면(`/staff`)에서 정하고 기본은 1입니다. 0으로 두면 누를 때만 만듭니다(`docs/OPENSTACK.md` §6.4).
 
 | VM | 역할 |
@@ -175,6 +175,7 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
    비밀번호를 바꾸라고 요구하지 않으므로 상단의 "비밀번호 변경"에서 직접 바꿉니다. 바꾼 뒤에는 `bin/cloud`,
    `bin/acceptance` 같은 스크립트를 실행할 때 `CR_ADMIN_PASSWORD`에 새 비밀번호를 넣습니다.
 2. 부원은 `/signup`에서 가입합니다. 관리자가 상단 메뉴 "관리자"의 계정 화면(`/staff/users`)에서 승인해야 로그인할 수 있습니다.
+   같은 화면에서 관리자가 아이디만 적어 계정을 추가할 수도 있습니다. 임시 비밀번호는 한 번만 보이고, 부원은 로그인한 뒤 비밀번호부터 바꿉니다.
 3. 워게임은 관리자가 상단 메뉴 "관리자"의 워게임 화면(`/staff`)에서 만들고 점검합니다. Agent와 붙는 문제는 그 워게임의
    문제 탭에서 만들고 공개합니다. 순서는 [docs/WARGAME-GUIDE.md](docs/WARGAME-GUIDE.md)에 있습니다.
 4. 메인 화면의 "문제"에서 워게임이나 문제를 고르고 "range 열기"를 누르면 range 하나를 받습니다. 준비된 range가
@@ -226,9 +227,9 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 
 | 증상 | 확인할 곳 | 조치 |
 |---|---|---|
-| stack이 `SETUP_FAILED`이거나 `refill.state`가 `failed` | 관리자 화면의 range(`/staff/range`)에서 그 slot에 나온 이유. VM이 남긴 실패 이유이고, stack이 지워져도 그 slot에 range가 다시 준비될 때까지 남음. target은 사이트 포트가 600초 안에 2초 연속 답하지 않으면 그 주소와 포트가 나옴 | 원인을 고친 뒤 같은 화면에서 "다시 만들기" |
+| stack이 `SETUP_FAILED`이거나 `refill.state`가 `failed` | 관리자 화면의 range(`/staff/range`)에서 그 워게임 줄에 나온 이유. VM이 남긴 실패 이유이고, stack이 지워져도 그 slot에 range가 다시 준비될 때까지 남음. target은 사이트 포트가 600초 안에 2초 연속 답하지 않으면 그 주소와 포트가 나옴 | 원인을 고친 뒤 같은 화면에서 "다시 만들기" |
 | `GET /api/staff/range/pool/`의 `blocked`에 `no active image ... in Glance` | `compute.images`의 이름과 Glance의 이미지 | 이미지를 굽거나 있는 이름을 `compute.images.<역할>`에 적고 `uv run bin/cloud up` |
-| stack이 `CREATE_FAILED` | 관리자 화면의 range에서 그 slot에 나온 Heat의 오류. 플랫폼은 실패한 stack을 바로 지움 | 원인을 고친 뒤 같은 화면에서 "다시 만들기" |
+| stack이 `CREATE_FAILED` | 관리자 화면의 range에서 그 워게임 줄에 나온 Heat의 오류. 플랫폼은 실패한 stack을 바로 지움 | 원인을 고친 뒤 같은 화면에서 "다시 만들기" |
 | 플랫폼이 응답하지 않음 | `ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS`로 들어가 `systemctl status cr-platform`, `sudo docker logs cr-platform` | |
 | 플랫폼 VM에 ssh가 안 됨. `bin/cloud`는 `took no ssh`나 `cannot tell whether ... holds the platform's store`를 출력하고 멈춤 | `uv run openstack --os-cloud fsl-range server show cr-platform -c status` | `SHUTOFF`면 `uv run openstack --os-cloud fsl-range server start cr-platform`, `ACTIVE`면 `uv run openstack --os-cloud fsl-range server reboot --hard cr-platform`. VM이 없거나 `ERROR`면 [플랫폼 VM을 잃었을 때](#플랫폼-vm을-잃었을-때) |
 | 플랫폼 VM의 디스크가 거의 참. Elasticsearch는 사용량이 90%를 넘으면 새 로그 인덱스를 만들지 못하고 95%를 넘으면 쓰기를 막음. 그러면 라운드의 로그가 Kibana에 나오지 않고, 결과의 요청 수가 비거나 적게 나옴 | VM에서 `df -h /`, `sudo docker system df`, `sudo du -sh /var/backups/cr` | VM에서 `sudo docker image prune -a`. 배포할 때마다 쌓인 이전 버전 이미지를 지우고, 지금 도는 이미지는 남김 |
@@ -454,7 +455,7 @@ git config core.hooksPath .githooks
   보지 않습니다.
 - 화면 테스트는 `src/testing/serve.ts`의 `serve`로 API 응답을 정하고, 라운드 화면은 `src/testing/round.ts`의
   `serveRound`로 엽니다. 버튼과 입력 칸은 `src/testing/page.ts`로 찾습니다.
-- `npm run layout`은 vite 개발 서버와 가짜 응답으로 콘솔을 Chromium에 띄워 배치 검사 29개를 돌립니다.
+- `npm run layout`은 vite 개발 서버와 가짜 응답으로 콘솔을 Chromium에 띄워 배치 검사 33개를 돌립니다.
   `bin/verify`와 CI는 돌리지 않으므로 콘솔 배치를 바꾸면 직접 돌립니다.
 - `--fast`는 `platform/tests/` 아래 테스트 파일을 모두, `--changed`는 고른 파일을 프로세스 4개에 나눠 동시에
   돌립니다. CPU가 4개보다 적으면 CPU 수만큼 띄우고, `domain`은 Django 없이 따로 돌립니다. 파일은

@@ -600,7 +600,7 @@ containers measured with `docker stats` the same day:
 | `cr-mgmt` | fabric | on every range VM's control port; all IPv4 in, only from members of `cr-reach` (the platform's `cr-mgmt` port); out only to members of `cr-reach` and to udp 67 (DHCP) |
 | `cr-senders` | fabric | also on each stack's infra control port, the only sender the collector and the notice port take; no rule in; out only to members of `cr-reach` and to udp 67 |
 | `cr-egress` | fabric | on the builder VM of a site image, on the platform's own network (§3.6); no rule in, Neutron's allow-all out |
-| `cr-lan-<digest>` | the platform, before it creates a range stack | one per distinct LAN rule set, shared by every stack; `<digest>` is the first 12 hex of the rules' SHA-256. Three for board and corp alike: all IPv4 in (`internet`, `dmz`), all in from 10.30.128.0/24 (`web`), tcp 514 from 172.29.0.0/24 (`mgmt`) (§6) |
+| `cr-lan-<digest>` | the platform, before it creates a range stack | one per distinct LAN rule set, shared by every stack; `<digest>` is the first 12 hex of the rules' SHA-256. Three for w1 and w2 alike: all IPv4 in (`internet`, `dmz`), all in from 10.30.128.0/24 (`web`), tcp 514 from 172.29.0.0/24 (`mgmt`) (§6) |
 
 Neutron gives a new group an allow-all egress rule for IPv4 and IPv6. For
 `cr-mgmt` and `cr-senders` (`fabric.CONFINED_GROUPS`) `POST fabric/` deletes
@@ -706,7 +706,7 @@ Glance holds these kinds of image:
 |---|---|---|
 | `compute.base_image` (e.g. `ubuntu-24.04`) | the stock `noble-server-cloudimg-amd64.img`, checksum verified, uploaded as is (below) | `bin/cloud init`, once |
 | the Kali base | Kali's Generic Cloud image (`kali-linux-<ver>-cloud-genericcloud-amd64.tar.xz`), converted and uploaded once **[unverified]** | by hand, once |
-| `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1` (**(this cloud)** since 2026-12-20 `cr-infra-bake17`, since 2026-12-21 `cr-kali-bake19`, since 2026-12-23 `cr-waf-bake22`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot, by `bin/bake` (below) | `bin/bake`, once per bake |
+| `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1` (**(this cloud)** since 2026-12-21 `cr-kali-bake19`, since 2026-12-24 `cr-waf-bake23` and `cr-infra-bake18`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot, by `bin/bake` (below) | `bin/bake`, once per bake |
 | each wargame's target image (**(this cloud)** `w1-board-v9`, `w2-club-v3`) | baked by `docs/WARGAME-GUIDE.md` on a builder VM, then a Nova snapshot; its id goes in `image` of the wargame's document (a new version through the staff API) | by hand, once per bake |
 | a site image, `site-w<n>-v<version>-<6 hex>`: the target image of a wargame whose document names a Docker image (`docker`) | baked by the platform itself when the wargame's check is pressed, then a Nova snapshot (below) | the wargame's check (`staff_wargame_check`) |
 
@@ -883,7 +883,7 @@ network `cr-dev` with the group `cr-bake`. **(this cloud)** The next bakes
 read:
 
 ```bash
-uv run bin/bake waf cr-waf-bake23 --base ubuntu-24.04 --flavor dba.small --network cr-dev --group cr-bake
+uv run bin/bake waf cr-waf-bake24 --base ubuntu-24.04 --flavor dba.small --network cr-dev --group cr-bake
 uv run bin/bake infra cr-infra-bake20 --base ubuntu-24.04 --flavor dba.small --network cr-dev --group cr-bake
 uv run bin/bake kali cr-kali-bake21 --base cr-kali-base --user kali --network cr-dev --group cr-bake
 ```
@@ -2479,8 +2479,8 @@ runs the old names: stack `fsl-platform`, `/opt/fsl`, the volume
 code cannot see them, so take them down with the code that made them, once:
 
 1. Push the renamed code to `dev` and wait for `images.yml`. Make the new
-   packages public (README, "Package settings"): `cr-platform`,
-   `cr-board`, `cr-corp` and `cr-corp-db`.
+   packages public (on each package's "Package settings" page): `cr-platform`,
+   `cr-bots` and `cr-board`.
 2. Check out the last commit before the rename beside this checkout, give it
    the current `cloud.yaml` and take the cloud down from there. `down` backs up
    the store into that checkout's `backups/`, deletes the range, the fabric,
@@ -2937,8 +2937,8 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
   uses the same addresses, so every stack has the same rule sets, and LANs with
   equal rules share a group. The adapter (`lan_groups` and `_lan_group_ids` in
   `platform/sandbox/openstack.py`) makes each group `cr-lan-<digest>` once, under
-  a lock, before it creates a stack, and hands their ids to the stack; board
-  and corp take the same three (§3.5). Since 2026-12-11 the edge sends into the dmz only from its own address,
+  a lock, before it creates a stack, and hands their ids to the stack; w1
+  and w2 take the same three (§3.5). Since 2026-12-11 the edge sends into the dmz only from its own address,
   but its dmz port keeps the pair: without it the dmz LAN's group would differ from the internet's, and a fourth
   `cr-lan-` group would fill the quota of 10 groups exactly. The rules name CIDRs, not groups, and
   each stack's LANs are networks of its own, so a shared group opens nothing

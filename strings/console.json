@@ -583,7 +583,7 @@
   "staff.wargame.pick": "고르기",
   "staff.wargame.missions": "sandbox 단계",
   "staff.wargame.check": "실행",
-  "staff.wargame.check_first": "통과하면 학습자 메인 화면에 1:1로 나옵니다.",
+  "staff.wargame.check_first": "통과하면 문제를 공개할 수 있습니다.",
   "staff.wargame.check_state.passed": "통과",
   "staff.wargame.check_state.failed": "실패",
   "staff.wargame.check_state.running": "점검 중",
