@@ -45,8 +45,8 @@ def test_the_score_shows_each_objective_with_the_attack_it_is_put_down_to_and_th
     found = lost_admin()
     refusal = DetectionRecord("r1", after(-10), rounds.ATTACKER_IP, SQLI, "waf", "949110", "Anomaly Score", blocked=True)
     alert = DetectionRecord("d1", after(-19), rounds.ATTACKER_IP, SQLI, "ids", "1", "sql injection")
-    twice = replace(ATTACK, requests=2, sent=tuple(SentRequest(key=f"r{n}", ip=ATTACK.source_ip, started=after(at), ended=after(at),
-                                                               marker=SQLI, status=status) for n, at, status in ((1, -20, 200), (2, -10, 403))))
+    twice = replace(ATTACK, requests=2, sent=tuple(SentRequest(source_ip=ATTACK.source_ip, started=after(at), ended=after(at),
+                                                               status=status) for at, status in ((-20, 200), (-10, 403))))
 
     shown = service.score(found, [twice, CUSTOMER], [refusal, alert]).shown()
 
@@ -120,7 +120,7 @@ def typed(marker, at, status=200):
 
 def run(ended, *logged):
     return replace(rounds.action("run", after(-190), kind="tool", seconds=190 + ended), sent=tuple(
-        SentRequest(key=str(at), ip=rounds.ATTACKER_IP, started=after(at), ended=after(at), marker="run", status=status)
+        SentRequest(source_ip=rounds.ATTACKER_IP, started=after(at), ended=after(at), status=status)
         for at, status in logged))
 
 

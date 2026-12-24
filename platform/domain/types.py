@@ -23,12 +23,11 @@ LIMITED_STATUSES = frozenset({429, 503})
 
 @dataclass(frozen=True)
 class SentRequest:
-    key: str
-    ip: str | None
+    source_ip: str | None
     started: datetime
     ended: datetime
+    method: str | None = None
     path: str | None = None
-    marker: str | None = None
     status: int | None = None
 
 
@@ -89,12 +88,6 @@ class ActionRecord:
             requests=self.requests,
             refused=self.refused,
         )
-
-    def as_sent(self) -> SentRequest:
-        return SentRequest(key=self.marker, ip=self.source_ip, started=self.started_at, ended=self.ended_at,
-                           path=self.path if self.kind == ACTION_ORIGIN_REQUEST else None,
-                           marker=None if self.kind == ACTION_ORIGIN_REQUEST else self.marker,
-                           status=self.status)
 
 
 @dataclass(frozen=True)

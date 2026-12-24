@@ -577,7 +577,7 @@ def record_of(action: Action, sent: int = 1,
                         ended_at=action.ended, case_id=action.case_id, malicious=action.malicious,
                         method=action.meta.get("method"), path=action.meta.get("path"),
                         status=own_status(action.meta), requests=sent,
-                        sent=tuple(sent_request(one, action.marker) for one in logged))
+                        sent=tuple(sent_request(one) for one in logged))
 
 
 def own_status(meta: Mapping[str, Any]) -> int | None:
@@ -585,9 +585,9 @@ def own_status(meta: Mapping[str, Any]) -> int | None:
     return status if isinstance(status, int) and not isinstance(status, bool) and status else None
 
 
-def sent_request(request: edge_log.OriginRequest, marker: str | None = None) -> SentRequest:
-    return SentRequest(key=request.id if marker else request.marker, ip=request.ip, started=request.sent,
-                       ended=request.logged_order, path=request.path, marker=marker, status=request.status or None)
+def sent_request(request: edge_log.OriginRequest) -> SentRequest:
+    return SentRequest(source_ip=request.ip, started=request.sent, ended=request.logged_order, method=request.method,
+                       path=request.path, status=request.status or None)
 
 
 def origin_record(request: edge_log.OriginRequest) -> ActionRecord:

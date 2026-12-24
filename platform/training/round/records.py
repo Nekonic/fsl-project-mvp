@@ -37,10 +37,8 @@ def bot_summary(found: Round) -> dict[str, dict]:
                               "refusals": run.refusals, "model": run.model} for run in bot_runs.runs_of(found)}
 
 
-def log_of(found: Round, score: dict | None = None) -> dict[str, Any]:
-    acted, seen = lifecycle.settled_reads(found)
-    shown = score if score is not None else lifecycle.shown_score(found, lifecycle.score(found))
-    return debrief.compose(found, acted, seen, shown, lifecycle.pending(found))
+def log_of(found: Round) -> dict[str, Any]:
+    return debrief.compose(found, *lifecycle.settled_reads(found))
 
 
 def keep(found: Round) -> RoundRecord | None:
@@ -49,7 +47,7 @@ def keep(found: Round) -> RoundRecord | None:
     incomplete = found.judged_at is None or not bot_runs.runs_over(found)
     players = {player.side: player for player in Player.objects.filter(round=found)}
     score = frozen(found, "the score", lambda one: lifecycle.shown_score(one, lifecycle.score(one)))
-    log = frozen(found, "the round's log", lambda one: log_of(one, score)) or {}
+    log = frozen(found, "the round's log", log_of) or {}
     try:
         with transaction.atomic():
             made = RoundRecord.objects.create(
@@ -80,11 +78,7 @@ def work_out_ahead(found: Round) -> None:
 
 
 def restate_bots(found: Round) -> None:
-    for kept in RoundRecord.objects.filter(round_number=found.pk):
-        kept.bot = bot_summary(found)
-        if kept.debrief:
-            kept.debrief = {**kept.debrief, "bots": debrief.bot_lines(found)}
-        kept.save(update_fields=["bot", "debrief"])
+    RoundRecord.objects.filter(round_number=found.pk).update(bot=bot_summary(found))
 
 
 def prune(now: datetime | None = None) -> int:

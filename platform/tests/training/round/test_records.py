@@ -43,7 +43,7 @@ def test_a_judged_round_leaves_one_record_of_its_own_players_score_and_log_which
         "attack_player": "opponent", "defence_player": "learner", "end_reason": "ended_by_operator"}
     assert [one["key"] for one in record["score"]["objectives"]["kept"]] == [
         one["key"] for one in running.snapshot["objectives"]] != []
-    assert kept.debrief["timeline"] == shown["timeline"] and kept.debrief["timeline"][-1]["kind"] == "round.ended"
+    assert kept.debrief == shown and "round.ended" in [one["kind"] for one in shown["events"]]
     browser.force_authenticate(make_user("stranger"))
     assert browser.get("/api/records/").json() == []
     refused(browser.get(f"/api/records/{kept.pk}/"), 403, "not_a_player")

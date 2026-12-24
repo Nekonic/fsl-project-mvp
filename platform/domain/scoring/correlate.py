@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -60,11 +60,11 @@ def _within(timed: Timed | None, case: CaseRecord) -> list[tuple[int, DetectionR
 class DetectionIndex:
     by_marker: dict[str, list[tuple[int, DetectionRecord]]]
     by_source: dict[str, Timed]
-    sent: dict[str, str | None] | None = None
-    by_source_uri: dict[tuple[str, str], Timed] | None = None
+    by_source_uri: dict[tuple[str, str], Timed]
+    sent: dict[str, str | None]
 
     @classmethod
-    def of(cls, detections: Sequence[DetectionRecord], cases: Sequence[CaseRecord] | None = None) -> DetectionIndex:
+    def of(cls, detections: Sequence[DetectionRecord], cases: Sequence[CaseRecord]) -> DetectionIndex:
         by_marker: dict[str, list[tuple[int, DetectionRecord]]] = defaultdict(list)
         sourced: dict[str, list[tuple[int, DetectionRecord]]] = defaultdict(list)
         sourced_uri: dict[tuple[str, str], list[tuple[int, DetectionRecord]]] = defaultdict(list)
@@ -74,14 +74,12 @@ class DetectionIndex:
             if detection.src_ip is not None:
                 sourced[detection.src_ip].append((position, detection))
                 sourced_uri[(detection.src_ip, detection.uri or "")].append((position, detection))
-        sent = None if cases is None else {case.marker: case.source_ip for case in cases
-                                           if case.correlation == CORRELATION_MARKER and case.marker is not None}
+        sent = {case.marker: case.source_ip for case in cases
+                if case.correlation == CORRELATION_MARKER and case.marker is not None}
         return cls(by_marker=dict(by_marker), by_source={source: _timed(held) for source, held in sourced.items()},
                    sent=sent, by_source_uri={key: _timed(held) for key, held in sourced_uri.items()})
 
     def claimed(self, detection: DetectionRecord) -> bool:
-        if self.sent is None:
-            return True
         if detection.marker not in self.sent:
             return False
         source = self.sent[detection.marker]
@@ -92,7 +90,7 @@ class DetectionIndex:
             return self.by_marker.get(case.marker, []) if case.marker is not None else []
         if case.source_ip is None:
             return []
-        if case.path and self.by_source_uri is not None:
+        if case.path:
             return (_within(self.by_source_uri.get((case.source_ip, case.path)), case)
                     + _within(self.by_source_uri.get((case.source_ip, "")), case))
         return _within(self.by_source.get(case.source_ip), case)
@@ -103,7 +101,7 @@ class DetectionIndex:
             key=lambda pair: pair[0])]
 
 
-def matches_case(case: CaseRecord, detection: DetectionRecord, claimed=lambda detection: True) -> bool:
+def matches_case(case: CaseRecord, detection: DetectionRecord, claimed: Callable[[DetectionRecord], bool]) -> bool:
     if case.correlation == CORRELATION_MARKER:
         return detection.marker is not None and detection.marker == case.marker and _sent_from(case, detection)
     if case.source_ip is None or detection.src_ip != case.source_ip:

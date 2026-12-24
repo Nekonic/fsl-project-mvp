@@ -157,8 +157,6 @@ def test_a_run_its_round_ended_keeps_the_round_s_end_and_takes_the_bot_s_last_re
     assert (run.status, run.exit, run.finished, run.closing) == ("finished", "forfeit_attack", playing.ended, CLOSING)
     assert (run_of(beside).exit, run_of(beside).cost_usd) == ("forfeit_attack", None)
     assert (before.bot["attack"]["cost_usd"], kept.bot["attack"]["cost_usd"], kept.bot["attack"]["turns"]) == (None, 1.07, 64)
-    assert [(one["side"], one["cost_usd"], one["exit"]) for one in kept.debrief["bots"]] == [
-        ("attack", 1.07, "forfeit_attack")]
     assert Round.objects.get(pk=playing.pk).end_reason == "forfeit_attack"
 
 

@@ -233,13 +233,6 @@ def test_a_limit_under_the_floor_by_its_rate_or_burst_or_at_a_rate_nobody_can_re
         "nginx:1.27 takes rate=18446744073709552r/s and throttles as 1r/s or slower; an unused zone refuses nothing")
 
 
-def test_a_zone_not_keyed_by_the_client_s_address_is_shared_by_every_customer():
-    text = ('limit_req_zone $server_name zone=all:1m rate=90r/m;\nlimit_req_zone "constant" zone=one:1m rate=90r/m;\n'
-            "limit_req_zone $binary_remote_addr$uri zone=perpage:1m rate=90r/m;\n")
-
-    assert crs.limit_zones_in(text) == crs.LimitZones(rates={"perpage": 90}, shared=frozenset({"all", "one"}))
-
-
 DETECT, REFUSE = {SETUP: "SecRuleEngine DetectionOnly\n"}, {SETUP: "SecRuleEngine On\n"}
 MATCHED = 'SecRule REMOTE_ADDR "@ipMatch 198.51.100.7,73.0.0.12" "id:1001,phase:1,deny"\n'
 ADMIN_PAGE = '    SecRule REQUEST_URI "@beginsWith /admin/" "t:none"\n'

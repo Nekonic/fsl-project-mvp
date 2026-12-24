@@ -17,8 +17,8 @@ def at(seconds):
 def sent(marker, start, source_ip=A, statuses=(), lasted=1.0):
     return ActionRecord(marker, "request", marker, "marker", source_ip, at(start), at(start + lasted),
                         status=statuses[-1] if statuses else None, sent=tuple(
-                            SentRequest(f"{marker}{n}", source_ip, at(start), at(start), marker=marker, status=status)
-                            for n, status in enumerate(statuses)))
+                            SentRequest(source_ip, at(start), at(start), status=status)
+                            for status in statuses))
 
 
 def fired(marker, start, source_ip=A, malicious=True):

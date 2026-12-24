@@ -72,8 +72,8 @@ def request(status, ended=4):
 
 def run(*logged, ended=8):
     return ActionRecord("7", "tool", "run", "marker", "5.188.10.10", at(2), at(ended), sent=tuple(
-        SentRequest(f"r{n}", "5.188.10.10", at(second), at(second), marker="run", status=status)
-        for n, (second, status) in enumerate(logged)))
+        SentRequest("5.188.10.10", at(second), at(second), status=status)
+        for second, status in logged))
 
 
 @pytest.mark.parametrize("action, running, until", [

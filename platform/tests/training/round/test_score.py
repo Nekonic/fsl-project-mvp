@@ -173,4 +173,4 @@ def test_an_ended_round_s_score_is_worked_out_ahead_and_again_only_after_a_read_
     kept = records.keep(Round.objects.get(pk=running.pk))
 
     assert counted == [1, 1, 2, 3] and len(read) == 3
-    assert kept.debrief["timeline"] and len(worked) == len(read) == 3
+    assert kept.debrief["events"] and len(worked) == len(read) == 3

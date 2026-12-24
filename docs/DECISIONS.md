@@ -54,7 +54,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - A bot uses the same REST API and the same shell as a human, under the same permission class, calling operations by their `operationId` with no generated client. (2026-11-21)
 - Three difficulty steps for both bots: Haiku, Sonnet and Opus 5.5 at 4, 10 and 30 actions per 5 minutes. The attack Agent's first action waits one gap (`min_gap_s`) from the round's start and its actions come evenly, 75, 30 and 10 s apart; the defence Agent's first command goes out at once and its gaps are 45, 15 and 3 s. (2026-11-25, 2026-12-23)
 - A step-3 attack run that Claude Code moves to Opus 4.8 after a refusal still counts as step 3. (2026-11-25)
-- There is no debrief screen: a round leaves the learner its result page and its record, which show the same score, end reason and counted mistakes; the record also names the players and the Agent's level (2026-12-23); no screen shows a bot's intent, and a bot writes none (2026-12-20, user-orders #242: "복기제거"). The round's log is kept: `records.keep` writes it into the record (`RoundRecord.debrief`: commands, requests, alerts, applied rule versions, mistakes and bot notes in time order, with the score), for no screen and no endpoint (2026-12-21, user-orders #258: "로그를 지우지 말고 복기화면을 지우라는건데?").
+- There is no debrief screen: a round leaves the learner its result page and its record, which show the same score, end reason and counted mistakes; the record also names the players and the Agent's level (2026-12-23); no screen shows a bot's intent, and a bot writes none (2026-12-20, user-orders #242: "복기제거"). The round's log is kept: `records.keep` writes it into the record (`RoundRecord.debrief`: the events with the commands and mistakes, the requests sent, the alerts counted per engine, rule and source, the applied rule versions and the Agent's notes, each list in time order; the score is the record's own `score`), for no screen and no endpoint (2026-12-21, 2026-12-24, user-orders #258: "로그를 지우지 말고 복기화면을 지우라는건데?").
 - The platform carries no ATT&CK labels: the attack bot gets no card, an objective names no tactic, a case names no technique, CAPEC pattern or attack stage. (2026-12-08)
 - Every approved learner may open a Player vs AI round; no account list gates it. (2026-12-03)
 - No bot-vs-bot baseline; a learner's result has no percentile. (2026-11-27)
@@ -22237,3 +22237,24 @@ devices' names, and held a database zone no range has. On this range only the le
 | The places are the ones the defence console always drew | It is the only screen with the map, and its picture is the same to the pixel at 1280 wide. The attack API answers the map without room for Kali's address: its internet and DMZ parts stand up to 78 px further left than before, on a map no console shows |
 | The address chips on the internet LAN are not sent; the line keeps `address` and `more` | The front dropped both chips, so that the defender could not read the attacker's origin off the picture, and an Agent reads the line |
 | `owner` of a zone, `more` and `zone` of an address chip are gone from the API | Nothing filled or read them any more |
+
+### The round's log is kept as it happened
+
+`training/round/debrief.py` (733 lines) joined each command to the requests it sent and each request to the alerts it drew,
+for a screen that went on 12-20. The user, on 12-21: "로그를 지우지 말고 복기화면을 지우라는건데". The log stays, without the
+joining.
+
+| List | What a row holds |
+|---|---|
+| `events` | Every event of both sides as it was written, with its time: commands typed or run, tool runs, applied and refused rules, mistakes, spent addresses, lost objectives, the end. `action.sent` and `alert.seen` are left out, since the next two lists hold them |
+| `requests` | Every request the edge logged from the attacker's addresses: time, address, method, path, status, and the kind, case and marker of the action that sent it. An action the edge logged nothing for is one row of its own |
+| `alerts` | One row for each engine, rule and source: how many, how many refused, the first and the last time. One sqlmap run drew 18,722 |
+| `versions` | Each rule version with the time it took effect |
+| `notes` | Each line an Agent's run reported |
+
+- The score with its mistakes and the Agent's result are the record's own `score` and `bot`, so the log holds no second copy.
+- A record kept before this day keeps its joined log as it was stored. No screen, endpoint, bot or script reads either form.
+- What can no longer be read off the log: which command sent a request, and which request drew an alert. The times, paths and
+  markers are there for a person who asks.
+- Gone with it: `domain/shell.py`, the request and alert matching of `domain/scoring/metrics.py`, `crs.limit_zones_in`,
+  `problems.case_titles`, and `SentRequest`'s `key` and `marker`.

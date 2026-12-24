@@ -298,7 +298,6 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                missions.py(미션 단계의 검사 형식, 기록으로 단계 완료 판정, 워게임 기본 단계는 sandbox에서만, 문제가 정한 단계는 모든 대전 방식에서 보임)
                addresses.py(라운드마다 출발지 주소와 고객 주소를 무작위로 뽑음)
                bots.py(Agent 난이도)
-               shell.py(셸 명령 줄을 명령마다 나누고 대상 주소로 요청을 보낸 프로그램을 찾음. 라운드 로그가 씀)
                scoring/  correlate.py  metrics.py(케이스별 알림과 corroborated, 출발지별 자유 행동)  corroborate.py  objectives.py
                          fall.py(loot로 잃은 목표의 시각: 값이 담긴 응답, 고른 행동, 제출 순)
   users/       accounts.py(로그인, 가입, 승인, 삭제. 가입은 이메일 필수이고 `CR_SIGNUP_FROM`에 적은 대역에서 온 요청만, 사용 중지는 DisabledAccount로 승인 대기와 구분)  turnstile.py(Cloudflare Turnstile siteverify 호출 하나, 키가 없으면 꺼짐)  permissions.py(SessionAuthentication, CsrfChecked, IsStaff)
@@ -373,8 +372,9 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                               90일 지난 RoundRecord도 지움)와 manage.py prune(drop)이 부름
                bot_runs.py    Agent 실행: 시작 때 Agent 플레이어마다 BotRun, 실행기의 수령(토큰 발급), 메모, 종료
                records.py     라운드 기록(점수 고정, 90일 보관)
-               debrief.py     라운드 로그: records.keep이 기록의 debrief에 씀. 명령, 요청, 알림, 적용된 룰 버전, 실수,
-                              Agent 메모를 시각 순으로 점수와 함께 담음. 읽는 화면과 API는 없음(user-orders #258)
+               debrief.py     라운드 로그: records.keep이 기록의 debrief에 씀. 이벤트(명령과 실수 포함), 보낸 요청, 알림(엔진, 룰,
+                              출발지마다 개수), 적용한 룰 버전, Agent 메모를 목록마다 시각 순으로 담음. 점수는 기록의 score에
+                              있음. 읽는 화면과 API는 없음(user-orders #258)
     traffic/   customers.py   정상 케이스와 고객 트래픽(사람은 정상 요청 중 GET과 미리 받는 페이지를 읽고, 쓰는 요청은 계획마다 한 번)
                customers.yaml  모든 워게임에 같은 고객: 사람 수, 출발지 가중치, 브라우저, 크롤러와 스캐너, 초당 요청 수
     attack/    actions.py     공격 API의 모든 동작, 고객 전송, 명령 기록, 공격 쪽 터미널
