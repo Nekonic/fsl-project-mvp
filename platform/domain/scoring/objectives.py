@@ -59,7 +59,10 @@ def attributed_marker(objective: ObjectiveRecord, inside: Sequence[Attempt]) -> 
     if objective.timed_marker and any(attempt.marker == objective.timed_marker for attempt in inside):
         return objective.timed_marker
     brought = [attempt for attempt in inside if not (objective.by_loot and attempt.refused)]
-    return brought[-1].marker if brought else None
+    under_way = [] if objective.by_loot else [
+        attempt for attempt in brought if attempt.started_at <= objective.achieved_at <= attempt.ended_at + CHECK_SLACK]
+    named = under_way or brought
+    return named[-1].marker if named else None
 
 
 def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt]) -> tuple[Breach, ...]:
