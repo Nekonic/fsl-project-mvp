@@ -28,7 +28,6 @@ RETIRED = {"network": ("estate", "mtu"), "compute": ("slots", "target_tag", "poo
 DOCKER_DEFAULT_POOLS = ("172.17.0.0/16", "172.18.0.0/16", "172.19.0.0/16", "172.20.0.0/14",
                         "172.24.0.0/14", "172.28.0.0/14", "192.168.0.0/16")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]*")
-HOST = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?")
 CLOUDS = Path("~/.config/openstack/clouds.yaml")
 ENTRY = {
     "keystone": ("auth", "auth_url"), "user": ("auth", "username"), "password": ("auth", "password"),

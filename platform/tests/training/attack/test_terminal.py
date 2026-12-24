@@ -71,3 +71,13 @@ def test_the_round_s_end_leaves_the_attacker_no_way_in_and_nothing_running(press
     with pytest.raises(errors.Conflict) as refusal:
         shell(attacker.round, "attack")
     assert refusal.value.code == "round_closed"
+
+
+def test_the_ssh_host_is_the_address_the_player_browsed_without_the_web_port(browser, learner, cloud, settings):
+    settings.ALLOWED_HOSTS = ["10.20.0.12"]
+    player = rounds.playing(rounds.opened(rounds.problem()), "attack", learner)
+    browser.force_authenticate(player.user)
+
+    ssh = browser.get(url(player.round, "terminal/"), headers={"host": "10.20.0.12:8000"}).json()["ssh"]
+
+    assert (ssh["host"], ssh["port"]) == ("10.20.0.12", 2222)

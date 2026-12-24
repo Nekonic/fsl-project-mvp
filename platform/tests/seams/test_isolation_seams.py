@@ -49,7 +49,7 @@ SEAMS = {
         r"\blogs-(?:\{slot\}-)?\*|\bfilebeat-\*|\bsuricata-\*|\bindex_pattern\b|\bindex_patterns\b(?!\"\s*:)"),
     BOX: (
         {"platform/sandbox/attacker.py"},
-        r"/usr/local/sbin/set-(?:origin|peer)|ORIGIN-SNAT|\bEXECVE\b|command-heartbeat"),
+        r"/usr/local/sbin/set-origin|ORIGIN-SNAT|\bEXECVE\b|command-heartbeat"),
     CUSTOMERS: (
         {"platform/sandbox/customers.py"},
         r"cr-customers\.service|/var/lib/cr-users|--reuid=|setpriv\b"),

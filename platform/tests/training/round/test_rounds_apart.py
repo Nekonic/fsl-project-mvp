@@ -70,7 +70,7 @@ def filled(problem, attacker, phase: str, **given) -> Round:
 
 
 @pytest.fixture
-def neighbours(cloud, make_user, monkeypatch, tmp_path):
+def neighbours(cloud, make_user):
     def made() -> list[Round]:
         now, problem = timezone.now(), rounds.problem()
         return [filled(problem, make_user(f"beside-{place}"), phase, **given) for place, (phase, given) in enumerate((

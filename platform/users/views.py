@@ -1,4 +1,3 @@
-from urllib.parse import urlsplit
 from drf_spectacular.authentication import SessionScheme
 from drf_spectacular.utils import extend_schema
 from rest_framework import permissions, status
@@ -8,7 +7,6 @@ from rest_framework.views import APIView
 from users import accounts as service
 from users import permissions as users
 from users import serializers
-from training.round import auth
 
 ACCOUNTS = ["accounts"]
 STAFF = ["staff"]

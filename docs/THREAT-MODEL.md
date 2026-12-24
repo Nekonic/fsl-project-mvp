@@ -394,8 +394,7 @@ same seat.
 
 - Only the platform's own sends carry a marker in `X-Request-ID`: an API
   request, a site-pane request, and the cases and tool runs it can mark. A
-  request typed in kali's terminal, or sent from the learner's own PC through
-  the tunnel, carries none.
+  request typed in kali's terminal carries none.
 - The learner account's process starts on kali are recorded by auditd and
   shipped at once through the slot's log-server to Elasticsearch, where the
   platform reads them into the round's events (`telemetry/command_log.py`,
