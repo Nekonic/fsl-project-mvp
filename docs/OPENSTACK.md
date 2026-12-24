@@ -502,8 +502,8 @@ the compute node's instance storage must have, at a disk allocation ratio of
   `cr-reach`, `cr-mgmt` and `cr-senders`. The platform's stack
   also needs 1 network, 1 router and 1 floating IP.
 - The quota is 10 security groups and 100 security group rules (`openstack
-  quota show`, 2026-11-18). `default`, `cr-platform` and the fabric's four
-  groups hold 6; the three `cr-lan-` groups make 9, for any pool size. With
+  quota show`, 2026-11-18). `default`, `cr-platform` and the fabric's three
+  groups hold 5; the three `cr-lan-` groups make 8, for any pool size. With
   five groups per range stack, as before, every stack of the pool of four
   failed with `OverQuotaClient: Quota exceeded for resources:
   ['security_group']` (`docs/DECISIONS.md`, 2026-11-18).
@@ -824,7 +824,8 @@ free instance (§3.2). The key and the `clouds.yaml` entry come from
    once Glance shows the image `active`.
 6. For a role it writes the new name into `compute.images.<role>` of
    `cloud.yaml` and changes no other line; `bin/cloud up` then rebuilds the
-   ranges nobody holds. For a target it prints the image's id.
+   ranges nobody holds. When `bin/cloud` runs on another machine, such as the
+   controller node, copy that line into its `cloud.yaml` first. For a target it prints the image's id.
 
 The image's name is the folder's name with the date and time (UTC+9); a folder
 named `image` gives its parent's. The folder's commit is the image's `commit`

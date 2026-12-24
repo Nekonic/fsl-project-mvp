@@ -60,8 +60,8 @@ DB 덤프처럼 저장소에 올릴 수 없는 파일은 폴더에 넣지 않고
 
 ### 1.2 install.sh
 
-컨테이너로 도는 사이트면 `wargames/w1/image/`를 복사해 `compose.yaml`, `board_filled`, `range/reset`을 자기 사이트에
-맞게 바꿉니다. 패키지로 설치하는 사이트면 `wargames/w2/image/`를 봅니다. 지킬 규칙은 다음과 같습니다.
+컨테이너로 도는 사이트면 `cp -rL wargames/w1/image ~/my-site`처럼 복사해 `compose.yaml`, `board_filled`,
+`range/reset`을 자기 사이트에 맞게 바꿉니다. 폴더 안의 링크를 파일로 바꾸려면 `-L`이 있어야 합니다. 패키지로 설치하는 사이트면 `wargames/w2/image/`를 봅니다. 지킬 규칙은 다음과 같습니다.
 
 | 규칙 | 지키지 않으면 |
 |---|---|
@@ -131,15 +131,17 @@ DB 계정은 이 기록과 trigger를 고칠 수 없습니다.
 
 `bin/bake`는 플랫폼과 같은 OpenStack 프로젝트의 VM에서 돌립니다. 새로 띄운 VM에 ssh로 바로 붙고, 그 VM을 이 VM의
 네트워크에 띄우기 때문입니다. 네트워크는 인터넷으로 나가야 합니다. `bin/cloud init`이 만든
-`deploy/openstack/cloud.yaml`과 거기 적힌 ssh 키(`keys.key_file`)도 이 VM에 있어야 합니다.
+`deploy/openstack/cloud.yaml`, 거기 적힌 ssh 키(`keys.key_file`), 거기 적힌 이름(`cloud`)의 계정이 든
+`~/.config/openstack/clouds.yaml`도 이 VM에 있어야 합니다. 명령은 저장소 폴더에서 돌립니다. `uv run`이 `openstack`
+명령을 함께 설치합니다.
 
 프로젝트마다 한 번, 22번 포트를 여는 보안 그룹 `cr-bake`를 만듭니다. `10.20.0.0/24` 자리에는 이 VM이 있는 서브넷을
 적습니다.
 
 ```bash
 export OS_CLOUD=fsl-range
-openstack security group create cr-bake
-openstack security group rule create --proto tcp --dst-port 22 --remote-ip 10.20.0.0/24 cr-bake
+uv run openstack security group create cr-bake
+uv run openstack security group rule create --proto tcp --dst-port 22 --remote-ip 10.20.0.0/24 cr-bake
 ```
 
 이미지를 만듭니다. 둘째 줄은 저장소에 없는 파일을 함께 주는 예입니다.
@@ -169,11 +171,11 @@ uv run bin/bake wargames/w2/image ~/site.tar.gz
 속성에 남고, 커밋하지 않은 변경이 있으면 끝에 `-dirty`가 붙습니다.
 
 중간에 실패하면 이유를 찍고 VM을 남겨 둡니다. `cloud.yaml`의 ssh 키로 들어가 원인을 봅니다. 5번에서 멈췄으면 키가 이미
-지워졌으므로 `openstack server reboot --wait bake-<이미지 이름>`으로 재부팅한 뒤 들어갑니다. 다 봤으면 지웁니다. `bin/cloud up`도 이 VM을 지우므로, 이미지를 만드는 동안에는
+지워졌으므로 `uv run openstack server reboot --wait bake-<이미지 이름>`으로 재부팅한 뒤 들어갑니다. 다 봤으면 지웁니다. `bin/cloud up`도 이 VM을 지우므로, 이미지를 만드는 동안에는
 `bin/cloud up`을 돌리지 않습니다.
 
 ```bash
-openstack server delete --wait bake-<이미지 이름>
+uv run openstack server delete --wait bake-<이미지 이름>
 ```
 
 range에 넣을 때 실제로 뜨는지는 3단계 점검이 봅니다.

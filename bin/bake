@@ -170,6 +170,19 @@ class Bake:
             raise Refused("bake: this machine is not a VM of the project; name a network it reaches by ssh "
                           "with --network")
 
+    def pack(self) -> None:
+        name = self.folder.name
+        self.packed = tempfile.TemporaryFile()
+        try:
+            with tarfile.open(fileobj=self.packed, mode="w", dereference=True) as archive:
+                archive.add(self.folder.path, arcname=name, filter=without_caches)
+                for path in self.extra:
+                    archive.add(path, arcname=f"{name}/{path.name}")
+        except OSError as unread:
+            raise Refused(f"bake: {unread.filename} cannot be read ({unread.strerror}); copy a folder of links "
+                          f"with cp -rL") from unread
+        self.packed.seek(0)
+
     def create(self) -> None:
         argv = ["server", "create", "--image", self.folder.base, "--flavor", self.flavor,
                 "--network", self.network, "--security-group", GROUP, "--key-name", self.keys["key_name"],
@@ -203,13 +216,7 @@ class Bake:
 
     def installed(self) -> None:
         name = self.folder.name
-        with tempfile.TemporaryFile() as packed:
-            with tarfile.open(fileobj=packed, mode="w", dereference=True) as archive:
-                archive.add(self.folder.path, arcname=name, filter=without_caches)
-                for path in self.extra:
-                    archive.add(path, arcname=f"{name}/{path.name}")
-            packed.seek(0)
-            self.ssh(f"rm -rf /tmp/{name} && tar -C /tmp -xf -", stdin=packed)
+        self.ssh(f"rm -rf /tmp/{name} && tar -C /tmp -xf -", stdin=self.packed)
         started = time.monotonic()
         say(f"install.sh of {name} starts")
         done = self.ssh(f"chmod +x /tmp/{name}/install.sh && sudo /tmp/{name}/install.sh", check=False, shown=True)
@@ -336,13 +343,11 @@ def main(argv: list[str]) -> int:
     installer, settings = installer_of(folder), cloud_document()
     if folder.role:
         with_role_image(CLOUD.read_bytes(), folder.role, "checked-before-the-bake")
-    missing = [str(path) for path in args.extra if not path.exists()]
-    if missing:
-        raise Refused(f"bake: there is no {', '.join(missing)}")
     if shutil.which("openstack") is None:
         raise Refused("bake: no openstack CLI on PATH; run it with uv run, which installs it")
     without_os_variables()
     bake = Bake(folder, args.extra, args.network, settings)
+    bake.pack()
     bake.placed()
     bake.create()
     installer(bake)

@@ -199,7 +199,8 @@ def windows(shop):
     (lambda shop: (shop / "image.yaml").unlink(), "has no image.yaml"),
     (lambda shop: (shop / "image.yaml").write_text("user: ubuntu\n"), "must name base"),
     (lambda shop: (shop / "image.yaml").write_text("base: u\nprot: 80\n"), "nothing else"),
-    (lambda shop: None, "there is no .*gone.tar.gz"),
+    (lambda shop: (shop / "a-link").symlink_to("../elsewhere"), "a-link cannot be read"),
+    (lambda shop: None, "gone.tar.gz cannot be read"),
 ])
 def test_a_folder_that_cannot_be_baked_is_refused_before_a_vm_is_made(bake, shop, change, said):
     cloud, run = bake()
