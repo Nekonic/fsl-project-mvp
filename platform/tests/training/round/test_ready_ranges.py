@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 import pytest
 
 from cr import errors
-from sandbox import service, slot_builds
+from sandbox import pool, service, slot_builds
 from tests import examples
 from tests.shape import refused
 from tests.training.round.conftest import build_failed, keep_ready, slot_build_timers_fired
@@ -167,6 +167,14 @@ def test_a_staff_check_and_a_try_take_another_wargame_s_idle_ready_range_when_no
     with pytest.raises(errors.Unavailable) as full:
         opened(staff, number)
     assert full.value.code == "range_quota_full"
+
+
+def test_a_staff_check_takes_its_own_wargame_s_idle_ready_range_before_another_s():
+    looked = service.Seen(numbers=(1, 2, 3), stacks={1: ("w2", pool.READY), 2: ("w10", pool.READY), 3: ("w1", pool.READY)},
+                          shares={"w1": 1, "w2": 1, "w10": 1}, room=False, most=3)
+
+    assert service.opening(looked, "w1.check2", set()) == service.Opening(3, build=True, replacing=True)
+    assert service.opening(looked, "w1.check2", {3}) == service.Opening(1, build=True, replacing=True)
 
 
 def test_a_press_leaves_another_wargame_s_ready_range_that_is_still_being_built(as_learner, cloud, make_user):

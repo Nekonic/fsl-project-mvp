@@ -39,10 +39,11 @@ function shownAddress(round: number, host: string, framePath: string): string {
   return readableAddress(`https://${host}${framedRest(round, host, framePath)}`);
 }
 
-function pathFromAddress(host: string, typed: string): string {
+export function pathFromAddress(host: string, typed: string): string {
   const text = typed.trim();
   try {
-    const parsed = new URL(text.includes("://") ? text : `https://${host}${text.startsWith("/") ? "" : "/"}${text}`);
+    const path = text === host || text.startsWith(`${host}/`) || text.startsWith(`${host}?`) ? text.slice(host.length) : text;
+    const parsed = new URL(text.includes("://") ? text : `https://${host}${/^[/?]/.test(path) ? "" : "/"}${path}`);
     return `${parsed.pathname}${parsed.search}`;
   } catch {
     return "/";

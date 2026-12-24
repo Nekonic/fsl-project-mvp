@@ -68,10 +68,15 @@ describe("what staff type or paste as a request", () => {
   it.each<[string, HttpRequest]>([
     ["post /accounts/login/?next=/\nOrigin: https://{site}\n\nusername=' OR 1=1--&password=x", { method: "POST", path: "/accounts/login/", params: { next: "/" }, headers: { Origin: "https://{site}" }, data: { username: "' OR 1=1--", password: "x" } }],
     ["GET /search/?q=it's 가방", { method: "GET", path: "/search/", params: { q: "it's 가방" } }],
+    ["GET /search/?q=%EB%AA%A8%EB%8B%88%ED%84%B0+100%25", { method: "GET", path: "/search/", params: { q: "모니터 100%" } }],
+    ["GET /search/?q=1%2527%26%2B&n=%FF", { method: "GET", path: "/search/", params: { q: "1%27&+", n: "%FF" } }],
     ["GET /search/?q=it's HTTP/1.1\nHost: w1.range.example.org", { method: "GET", path: "/search/", params: { q: "it's" }, headers: { Host: "w1.range.example.org" } }],
     ["POST /api/ HTTP/2\r\n\r\n{\"a\": 1}", { method: "POST", path: "/api/", json: { a: 1 } }],
     ["POST /api/\n\n[1, 2]", { method: "POST", path: "/api/", json: [1, 2] }],
-  ])("%s", (text, request) => expect(requestOf(text)).toEqual(request));
+  ])("%s", (text, request) => {
+    expect(requestOf(text)).toEqual(request);
+    expect(requestOf(requestText(request))).toEqual(request);
+  });
 
   it("sqlmap --url \"https://{site}/?sort=title\" -p sort --dump", () => {
     expect(commandOf("sqlmap --url \"https://{site}/?sort=title\" -p sort --dump")).toEqual({ tool: "sqlmap", args: ["--url", "https://{site}/?sort=title", "-p", "sort", "--dump"] });

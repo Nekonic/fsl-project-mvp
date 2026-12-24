@@ -185,15 +185,20 @@ export function blankEntry(document: WargameDocument, kind: TriedKind): RequestE
   return kind === "attack" ? { name, title: "", request, objectives: [] } : { name, title: "", request };
 }
 
-const ESCAPED: Record<string, string> = { "%": "%25", "&": "%26", "=": "%3D", "\n": "%0A", "\r": "%0D" };
-const UNESCAPED: Record<string, string> = Object.fromEntries(Object.entries(ESCAPED).map(([plain, coded]) => [coded, plain]));
+const ESCAPED: Record<string, string> = { "%": "%25", "&": "%26", "=": "%3D", "+": "%2B", "\n": "%0A", "\r": "%0D" };
 
 function escapedPart(text: string, keepEquals: boolean): string {
-  return text.replace(keepEquals ? /[%&\n\r]/g : /[%&=\n\r]/g, (found) => ESCAPED[found] ?? found);
+  return text.replace(keepEquals ? /[%&+\n\r]/g : /[%&=+\n\r]/g, (found) => ESCAPED[found] ?? found);
 }
 
 function unescapedPart(text: string): string {
-  return text.replace(/%(25|26|3D|0A|0D)/gi, (found) => UNESCAPED[found.toUpperCase()] ?? found);
+  return text.replaceAll("+", " ").replace(/(?:%[0-9a-f]{2})+/gi, (found) => {
+    try {
+      return decodeURIComponent(found);
+    } catch {
+      return found;
+    }
+  });
 }
 
 function pairsText(pairs: Record<string, string>): string {

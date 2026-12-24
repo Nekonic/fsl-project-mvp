@@ -1,4 +1,5 @@
 import { useEffect } from "preact/hooks";
+import { useKeptRecord } from "../keptRecord";
 import { readAhead, useAction, useResource, useSession } from "../api/hooks";
 import { serverNow } from "../api/serverClock";
 import { watchRounds } from "../api/watch";
@@ -71,15 +72,6 @@ function useResultRound(round: number) {
   const ending = Boolean(shown && (shown.ending || (shown.phase !== "ended" && isOver(shown, serverNow(), forfeited))));
   const allocationAnswered = !allocationId || allocation !== undefined || allocationRead.error !== undefined;
   return { round: shown, allocation, allocationAnswered, error: read.data ? undefined : read.error, ending };
-}
-
-function useKeptRecord(round: number, gone: boolean) {
-  const kept = useResource("/api/records/", gone ? { query: { round } } : null);
-  const record = kept.data?.[0]?.record;
-  useEffect(() => {
-    if (record !== undefined) navigate(to.record(record), true);
-  }, [record]);
-  return { none: kept.data?.length === 0, error: kept.error };
 }
 
 function NewerRound({ round }: { round: number }) {

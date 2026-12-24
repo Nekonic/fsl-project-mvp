@@ -8,6 +8,7 @@ import { Memo } from "./Memo";
 import { roundGone } from "./RoundHeader";
 import { AppPage } from "../shell/AppPage";
 import { useResource } from "../api/hooks";
+import { useKeptRecord } from "../keptRecord";
 import { rememberRound } from "../roundMemory";
 import { isPaneId, panes, type PaneId } from "../panes/registry";
 import type { Side } from "../panes/types";
@@ -40,6 +41,8 @@ export function Console({ spec, round, side = spec.side, title, header, rail = s
   const place = usePlace();
   const read = useResource("/api/rounds/{round_id}/", { params: { round_id: round } });
   rememberRound(read.data);
+  const gone = roundGone(read.error);
+  useKeptRecord(round, gone);
   const onRail = (id: string) => rail.some((entry) => entry.pane === id && !entry.reserved);
   const fromHash = isPaneId(place.hash) && onRail(place.hash) ? place.hash : undefined;
   const first = rail[0]?.pane;
@@ -50,7 +53,7 @@ export function Console({ spec, round, side = spec.side, title, header, rail = s
   const memoSide = active ? sideFor(active) : side;
   if (mounted !== visited) setVisited(mounted);
 
-  if (roundGone(read.error)) return <AppPage title={title} band={header}>{null}</AppPage>;
+  if (gone) return <AppPage title={title} band={header}>{null}</AppPage>;
 
   return (
     <AppPage title={title} band={header}>

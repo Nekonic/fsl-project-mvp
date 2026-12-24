@@ -247,7 +247,8 @@ def opening(looked: Seen, wargame: str, held: set[int]) -> Opening:
         return Opening(spare[0], build=True, replacing=spare[0] in stacks)
     others = [number for number in idle if number in stacks and stacks[number][0] != wargame]
     if others:
-        return Opening(others[0], build=True, replacing=True)
+        own = [number for number in others if wargame.startswith(f"{stacks[number][0]}.")]
+        return Opening((own or others)[0], build=True, replacing=True)
     if any(states[number].busy for number in free):
         raise not_free_yet()
     raise quota_full()

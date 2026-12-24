@@ -275,6 +275,13 @@ describe("the console's header", () => {
     expect(screen.queryByText(t("error.unknown_round"))).toBeNull();
     expect(document.querySelector(".rail-btn")).toBeNull();
   });
+
+  it("whose rows are gone leads to its record", async () => {
+    const gone = () => refusal(404, "unknown_round");
+    serveRound({ answers: { "GET ": gone, "GET events/": gone, "GET /api/records/": () => json([{ record: 84 }]) } });
+    openConsole("defence");
+    await vi.waitFor(() => expect(location.pathname).toBe("/records/84"));
+  });
 });
 
 describe("a round started from its console", () => {
