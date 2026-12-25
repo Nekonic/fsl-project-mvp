@@ -470,7 +470,7 @@ quota. It does not read `security_groups`: the range takes the same number of
 groups for any number of stacks (below). A shortfall names the remedy: an admin raises the quota, or
 `compute.max_ranges` asks for fewer stacks.
 
-- The platform VM is 6 vCPU, 16 GB RAM and 60 GB disk (`dba.range`).
+- The platform VM is 4 vCPU, 8 GB RAM and 40 GB disk (`dba.medium`).
 - Each range stack is four VMs, `kali`, `waf`, `infra` and `target`, on their
   role flavors (`dba.small` unless `cloud.yaml` names another, §3.3).
 - Each stack also has four networks, five subnets (the `internet` LAN holds
@@ -540,13 +540,13 @@ flavor fits.
 
 | Key | Use | Notes |
 |---|---|---|
-| `platform` | platform VM | 8 GB RAM or more. With 4 GB, the OOM killer once killed Elasticsearch when sessions stacked up (DECISIONS 2026-10-10). 2 vCPU carry 1 or 2 rounds; with 4 at once they stood at load 9 (DECISIONS 2026-12-25). Example `m1.large` (8 GB / 2 vCPU / 60 GB) |
+| `platform` | platform VM | 8 GB RAM or more. With 4 GB, the OOM killer once killed Elasticsearch when sessions stacked up (DECISIONS 2026-10-10). 2 vCPU carry 1 or 2 rounds; with 4 at once they stood at load 9 (DECISIONS 2026-12-25). A larger flavor takes room from the ranges: see that `compute.max_ranges` of them still fit. Example `m1.large` (8 GB / 2 vCPU / 60 GB) |
 | `kali`, `waf`, `infra`, `target` | each range VM of that role | optional; `dba.small` when left out, the WAF included (`docs/DECISIONS.md`, 2026-11-18). Every role image has `min_disk` 30 GB, which `dba.small`'s 30 GB holds; an image baked on a larger disk does not fit it (§3.6). The target boots the wargame's own image (`image` in its stored document), whose `min_disk` the target flavor must hold |
 
 **(this cloud)** The cloud has `m1.large` (8 GB / 2 vCPU / 60 GB), `m1.medium`
 (4 GB / 2 vCPU / 30 GB), `dba.small`, `dba.medium` (8 GB / 4 vCPU / 40 GB) and
-`dba.range` (16 GB / 6 vCPU / 60 GB). `cloud.yaml` names `dba.range` for
-`platform`; the range VM roles take `dba.small`. A range VM keeps its flavor
+`dba.range` (16 GB / 6 vCPU / 60 GB). `cloud.yaml` names `dba.medium`
+for `platform`; the range VM roles take `dba.small`. With `dba.range` for `platform` only 3 ranges fit (DECISIONS 2026-12-25). A range VM keeps its flavor
 until its stack is replaced, and a new flavor name makes every stack stale (§6).
 Check that every flavor `cloud.yaml` names exists on your cloud.
 

@@ -51,9 +51,10 @@ http {{
             return 500;
         }}
         location ~ /stream/$ {{ limit_rate 500; root /given; try_files /slow-stream =404; }}
+        location ~ /slow-file$ {{ add_header X-Accel-Buffering no; limit_rate 500; root /given; try_files /slow-stream =404; }}
         location ~ /linked$ {{
             default_type text/html;
-            return 200 '<a href="/a"></a><img src="/b"><form action="/c"></form><a href="https://{SITE}/d"></a>';
+            return 200 '<a href="/a"></a><img src="/b"><form action="/c"></form><a href="https://{SITE}/d"></a><input value="https://{SITE}/e">';
         }}
         location ~ /moved$ {{ return 302 https://{SITE}/after/; }}
     }}
@@ -214,6 +215,16 @@ def test_a_stream_arrives_as_it_is_written_and_one_client_holds_ten_open(front, 
     assert resolve(path).func.view_class.__name__ == view
 
 
+def test_a_site_page_with_twenty_files_opens_beside_ten_held_streams(front, browse):
+    asked = {"X_Forwarded_For": browse.address, "Cookie": "cr_session=learner"}
+    held = [front.ask(path, **asked) for path in ["/api/rounds/7/events/stream/"] * 10 + [f"/site/7/{SITE}/slow-file"] * 20]
+    try:
+        assert [one.status for one in held] == [200] * 30
+    finally:
+        for one in held:
+            one.connection.close()
+
+
 def test_the_site_pane_sends_the_path_as_typed_with_no_cookie_but_the_session_s(browse):
     answer = browse(f"/site/7/{SITE}/posts//1/%2e%2e/?q=%27a")
 
@@ -226,7 +237,8 @@ def test_the_site_pane_s_links_and_redirects_stay_in_the_pane(browse):
     pane = f"/site/7/{SITE}"
 
     assert browse(f"{pane}/linked").text == (
-        f'<a href="{pane}/a"></a><img src="{pane}/b"><form action="{pane}/c"></form><a href="{pane}/d"></a>')
+        f'<a href="{pane}/a"></a><img src="{pane}/b"><form action="{pane}/c"></form><a href="{pane}/d"></a>'
+        f'<input value="https://{SITE}/e">')
     assert where(browse(f"{pane}/moved")) == (302, f"{pane}/after/")
 
 
