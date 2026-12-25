@@ -41,6 +41,7 @@ STANDING_WRITERS = ("platform",)
 REFRESHED_SERVICES = "platform bots collector"
 REFRESHED_SETTINGS = ("CR_IMAGE_TAG", "CR_PUBLIC_URL", "CR_TRUSTED_PROXIES", "CR_BOT_RUNS_MAX")
 SECOND_STACK = "-b"
+OPEN_TO_LEARNERS = f"sed -i 's/^# CR_PUBLISH=/CR_PUBLISH=/' {CHECKOUT}/.env"
 MANAGEMENT_PORT = "cr-platform.mgmt"
 KNOWN_HOSTS = "/data/ssh/known_hosts"
 CARRIED_FILES = (
@@ -842,7 +843,7 @@ def hand_over(new: Host, password: str, range_key: Path, store: Path | None, car
             turnstile.encode())
     new.ssh(password_write(), password.encode())
     recreated = f"{STORE_SERVICES} bots" if carried.get(BOTS_TOKEN) else STORE_SERVICES
-    new.ssh(f"cd {CHECKOUT} && {compose} up -d --force-recreate {recreated}")
+    new.ssh(f"cd {CHECKOUT} && {OPEN_TO_LEARNERS} && {compose} up -d --force-recreate {recreated}")
     cloudflare_handed(new)
     certificates = certificates_beside(store) if store is not None else None
     if certificates is not None:

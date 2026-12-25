@@ -40,7 +40,7 @@ OPENSTACK_ENV = ("CR_OPENSTACK_USER=cr\nCR_OPENSTACK_MAX_RANGES=0\n"
                  "CR_OPENSTACK_IMAGES=kali=cr-kali-bake1 waf=cr-waf-bake1 infra=cr-infra-bake1\n"
                  "CR_OPENSTACK_FLAVORS=kali=dba.small waf=dba.small infra=dba.small target=dba.small\n")
 
-FIRST_BOOT = {"opt/cr/HEAD": PUSHED, "opt/cr/.env": f"CR_IMAGE_TAG={PUSHED}\n", "opt/cr/openstack-password": "",
+FIRST_BOOT = {"opt/cr/HEAD": PUSHED, "opt/cr/.env": f"# CR_PUBLISH=10.20.0.9\nCR_IMAGE_TAG={PUSHED}\n", "opt/cr/openstack-password": "",
               "opt/cr/claude-oauth-token": "", "opt/cr/openstack.env": OPENSTACK_ENV}
 SERVING = {**FIRST_BOOT, "opt/cr/HEAD": HELD, "opt/cr/.env": f"CR_IMAGE_TAG={HELD}\nCR_LOG_LEVEL=info\n",
            "opt/cr/openstack-password": PASSWORD, "opt/cr/claude-oauth-token": TOKEN,
@@ -419,6 +419,7 @@ def test_a_replace_carries_everything_to_a_new_vm_and_deletes_the_old_one_last(w
     assert {name: started.get(name) for name in CARRIED} == {name: SERVING[name] for name in CARRIED}
     assert started["data/ssh/id_ed25519"] == RANGE_KEY and started["data/probes/w1.json"] == "the recorded probe"
     assert started["opt/cr/openstack-password"] == PASSWORD and started["opt/cr/claude-oauth-token"] == TOKEN
+    assert started["opt/cr/.env"].startswith("CR_PUBLISH=10.20.0.9\n")
     assert "bots" in new.read("brought-up").splitlines()[-1], "the launcher reads its token only when it starts"
     assert new.mode("opt/cr/openstack-password") == new.mode("opt/cr/claude-oauth-token") == 0o600
     assert new.read("restored").endswith(f"PGDMP the store of {standing}")
@@ -595,6 +596,7 @@ def test_an_up_whose_hand_over_broke_before_its_store_was_in_place_is_finished_b
     vm.write("unrestorable")
     with pytest.raises(SystemExit, match="ssh exited 1"):
         world.cloud("up")
+    assert vm.read("opt/cr/.env").startswith("# CR_PUBLISH="), "an empty platform would answer at the public address"
     (vm.root / "unrestorable").unlink()
 
     world.cloud("up")

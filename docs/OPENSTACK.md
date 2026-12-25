@@ -1022,7 +1022,9 @@ The server's cloud-init does these steps:
    uid 10001 (§5.1.1), and `/opt/cr/store-password` (32 random bytes, base64,
    mode 0640, uid 10001, gid 999), the store's password: the platform reads it
    as uid 10001 and the `postgres` image as its user 999.
-6. Writes `/opt/cr/.env` with `CR_PUBLISH=<fixed IP>`,
+6. Writes `/opt/cr/.env` with `# CR_PUBLISH=<fixed IP>`, a comment that the
+   hand-over (§5.3) turns on once the store is in place (until then
+   8000 and 2222 listen on loopback, so nobody reaches an empty platform),
    `CR_SYSLOG_PUBLISH=0.0.0.0`, `CR_PUBLIC_URL`,
    `CR_TRUSTED_PROXIES`, `CR_BOT_RUNS_MAX` and `CR_IMAGE_TAG` (the clone's
    commit), and fetches the GeoIP database (`bin/fetch-geoip`).
@@ -1086,7 +1088,7 @@ Neutron's default policy lets only an admin choose the address, so the floating
 IP is created once, as admin. **(this cloud)** `openstack floating ip create
 --project fsl-range --floating-ip-address 192.168.2.247 provider`.
 
-`CR_PUBLISH` is the VM's fixed IP. Port 8000 therefore listens on that address,
+`CR_PUBLISH` is the VM's fixed IP after the hand-over. Port 8000 therefore listens on that address,
 not on loopback, and the floating IP NATs to it. Setting `CR_PUBLISH=0.0.0.0` on
 a VM is an environment error (DECISIONS 2026-10-10).
 

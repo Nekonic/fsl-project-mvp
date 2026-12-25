@@ -23,7 +23,8 @@ Start a replace with `setsid nohup ... &` and a log file, so that the end of the
 session does not cut it. A replace points the floating IP at the new VM before
 it restores the store: on 2026-12-25 cr-dev went down between the two, and for 7
 hours the public address served an empty platform with the first account's
-default password. After any cut replace, before anything else, see whether
+default password. Since then the new VM listens on loopback until it has the
+store, so a cut leaves the site shut. After any cut replace, before anything else, see whether
 both `cr-platform` and `cr-platform-b` stand and follow `docs/OPENSTACK.md`
 §5.3: when the new VM has no `/opt/cr/openstack-password`, the old one holds the
 store and gets the address and its management port back.

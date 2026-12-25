@@ -212,7 +212,7 @@ resources:
                   UseDNS=false
               - path: /root/compose.env
                 content: |
-                  CR_PUBLISH=%fixed_ip%
+                  # CR_PUBLISH=%fixed_ip%
                   CR_SYSLOG_PUBLISH=0.0.0.0
                   CR_PUBLIC_URL=%public_url%
                   CR_TRUSTED_PROXIES=%trusted_proxies%
