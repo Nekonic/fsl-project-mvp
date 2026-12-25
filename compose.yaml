@@ -166,6 +166,7 @@ services:
     platform: linux/amd64
     restart: unless-stopped
     profiles: [data]
+    entrypoint: ["true"]
     image: ghcr.io/nekonic/cr-platform:${CR_IMAGE_TAG:-dev}
     networks: [mgmt]
     logging: {driver: none}

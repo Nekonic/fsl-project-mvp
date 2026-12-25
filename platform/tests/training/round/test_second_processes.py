@@ -69,7 +69,8 @@ def test_every_process_beside_the_serving_one_is_known_here():
         "the slot choice, an engine's hold and the slot-build file's guard are locks of the serving process only: "
         "check that a new process takes none of them and add it to a table of this file")
     assert [name for name, (where, *_) in known.items() if where not in found[name]] == []
-    assert list(images) == ["platform"] and not {"command", "entrypoint"} & set(images["platform"])
+    assert list(images) == ["platform", "data"] and not {"command", "entrypoint"} & set(images["platform"])
+    assert (images["data"]["entrypoint"], images["data"]["profiles"]) == (["true"], ["data"]), "data serves nothing"
 
 
 @pytest.mark.parametrize("name", IMPORTS_NO_LOCK)
