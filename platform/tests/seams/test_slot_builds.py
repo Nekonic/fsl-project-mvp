@@ -203,7 +203,7 @@ def test_why_the_last_build_failed_is_shown_until_a_build_ends_well(store, clock
 def test_a_slot_held_while_its_range_is_returned_is_nobody_else_s_until_the_hold_runs_out(store, clock):
     first = slot_builds.hold_for_close(store, 1, clock)
     assert slot_builds.held_while_closing(store, 1, clock) and not slot_builds.held_while_closing(store, 2, clock)
-    assert slot_builds.hold_for_close(store, 1, clock) is None and store.get(1).shown()["state"] == "running"
+    assert slot_builds.hold_for_close(store, 1, clock) is None and store.get(1).shown()["state"] == "deleting"
     assert [build.slot for build in slot_builds.owed(store, clock)] == [2]
 
     clock.now += slot_builds.CLOSING_HOLD

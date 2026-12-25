@@ -352,6 +352,7 @@ resources:
               - [sh, -c, "umask 027 && head -c 32 /dev/urandom | base64 > /opt/cr/store-password && chown 10001:999 /opt/cr/store-password"]
               - [usermod, -aG, docker, ubuntu]
               - [systemctl, daemon-reload]
+              - [systemctl, stop, apt-daily.timer]
               - [systemctl, mask, --now, apt-daily.timer]
               - [systemctl, restart, apt-daily-upgrade.timer]
               - [systemctl, enable, --now, cr-platform.service]

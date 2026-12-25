@@ -105,6 +105,7 @@ services:
     environment:
       ELASTICSEARCH_HOSTS: "http://elasticsearch:9200"
       SERVER_NAME: kibana
+      ELASTICSEARCH_REQUESTTIMEOUT: "120000"
       SERVER_BASEPATH: "/kibana"
       SERVER_REWRITEBASEPATH: "true"
       SERVER_PUBLICBASEURL: "${CR_PUBLIC_URL:-http://localhost:8000}/kibana"
