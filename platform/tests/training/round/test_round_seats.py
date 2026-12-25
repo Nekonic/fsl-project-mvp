@@ -233,6 +233,21 @@ def test_a_round_of_a_draft_is_among_the_rounds_of_the_staff_member_who_plays_it
     assert own(make_user("other-staff", staff=True)) == own(learner) == []
 
 
+def test_a_round_whose_problem_was_unpublished_stays_among_the_rounds_of_who_plays_it_until_it_ends(
+        browser, allocation, learner, other, make_user, either_side):
+    played = lifecycle.create_round(allocation, either_side.pk, "pvp", {"attack": OPEN, "defence": OTHER}).round
+    either_side.published = False
+    either_side.save(update_fields=["published"])
+
+    def listed(user, query: str = "mine=true") -> list[int]:
+        browser.force_authenticate(user)
+        return [one["round"] for one in browser.get(f"/api/rounds/?{query}").json()]
+
+    assert (listed(other), listed(learner), listed(make_user("stranger"), "state=joinable")) == ([played.pk], [], [])
+    lifecycle.end_round(played, "ended_by_operator")
+    assert listed(other) == []
+
+
 def test_an_opener_in_the_attack_seat_reads_the_attack_map_and_with_no_seat_the_defence_one(as_learner, allocation,
                                                                                           learner, other, make_user,
                                                                                           monkeypatch):

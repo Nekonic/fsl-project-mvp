@@ -462,6 +462,23 @@ describe("a problem on its range", () => {
     expect(Boolean(screen.queryByText(t("lobby.engine_rule")))).toBe(told);
   });
 
+  it("says that no problem is open when the range's wargame has none, for an address that names one too", async () => {
+    openRange({ search: "?problem=7&matchup=pvp", answers: { "GET /api/problems/": () => json([problem(9, { wargame: "w2" })]) } });
+    expect(await screen.findByText(t("lobby.no_problem"))).toBeTruthy();
+    expect(button(t("lobby.create_submit"))).toBeUndefined();
+  });
+
+  it("heads the objectives by the side the learner takes, against an Agent and in a 1:1", async () => {
+    openRange({ search: "?problem=7", range: { objectives: [{ key: "admin", name: "Admin account" }] } });
+    await enabled(t("lobby.start"));
+    const headed = () => [t("lobby.objectives"), t("lobby.objectives.attacker")].map((title) => Boolean(screen.queryByText(title)));
+    for (const [mode, seat, shown] of [["agent", "defence", [false, true]], ["agent", "attack", [true, false]], ["pvp", "attack", [true, false]], ["pvp", "defence", [false, true]]] as const) {
+      choose("mode", mode);
+      choose("seat", seat);
+      await vi.waitFor(() => expect(headed()).toEqual(shown));
+    }
+  });
+
   it("cannot be started once an objective has fallen, and says why once", async () => {
     openRange({ search: "?problem=7", range: { objective_fallen: true, rounds: [round({ phase: "ended" })] } });
     expect((await screen.findByRole<HTMLButtonElement>("button", { name: t("lobby.start") })).disabled).toBe(true);

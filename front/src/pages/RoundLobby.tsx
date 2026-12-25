@@ -282,12 +282,12 @@ function WhatIsPlayed({ matchup, problem, title, wargame }: { matchup: Matchup; 
   );
 }
 
-function RoundFacts({ allocation, matchup, problem }: { allocation: Allocation; matchup: Matchup; problem: Problem | undefined }) {
+function RoundFacts({ allocation, attacks, problem }: { allocation: Allocation; attacks: boolean; problem: Problem | undefined }) {
   return (
     <>
       {allocation.objectives.length > 0 && (
         <Stack gap="sm">
-          <Text strong tone="heading">{t(matchup === "atk_vs_bot" ? "lobby.objectives" : "lobby.objectives.attacker")}</Text>
+          <Text strong tone="heading">{t(attacks ? "lobby.objectives" : "lobby.objectives.attacker")}</Text>
           {allocation.objectives.map((objective) => <Text key={objective.key}>{objective.name}</Text>)}
         </Stack>
       )}
@@ -357,7 +357,7 @@ function RoundForm({ allocation, matchup, problem, steps, search, start, onMade 
     <Form onSubmit={() => void submit()}>
       <Card pad="md">
         <Stack>
-          <RoundFacts allocation={allocation} matchup={matchup} problem={problem} />
+          <RoundFacts allocation={allocation} attacks={mode !== "sandbox" && seat === "attack"} problem={problem} />
           <Stack gap="sm">
             <Text strong tone="heading">{t("col.matchup")}</Text>
             <Choices name="mode" inline value={mode} onValue={(next) => pickMode(next as Mode)} options={MODES} />
@@ -546,12 +546,12 @@ export function RoundLobby({ params }: PageProps) {
               <Columns>
                 <WhatIsPlayed matchup={matchup} problem={problem?.id ?? null} title={problem} wargame={shown.wargame} />
                 {live !== null || !problem
-                  ? <Card pad="md"><Stack><RoundFacts allocation={shown} matchup={matchup} problem={problem} /></Stack></Card>
+                  ? <Card pad="md"><Stack><RoundFacts allocation={shown} attacks={matchup === "atk_vs_bot"} problem={problem} /></Stack></Card>
                   : <RoundForm allocation={shown} matchup={matchup} problem={problem} steps={steps.data ?? []} search={search} start={start}
                     onMade={(round) => { setFresh(round); allocation.reload(); }} />}
               </Columns>
             )
-            : fitting.length > 0 && <PlayedChoice problems={fitting} />)}
+            : fitting.length > 0 ? <PlayedChoice problems={fitting} /> : offeredProblems && <Notice title={t("lobby.no_problem")} />)}
           {staff && open && live === null && offeredProblems && (
             <RoundByHand key={`${matchup}.${asked}`} allocation={shown} matchup={matchup ?? "pvp"} problem={problem?.id ?? null} problems={fitting} steps={steps.data ?? []}
               players={{ attack: search.get("attack") ?? "", defence: search.get("defence") ?? "" }}

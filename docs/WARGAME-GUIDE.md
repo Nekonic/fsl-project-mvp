@@ -123,7 +123,7 @@ cloud image(`ubuntu-22.04-20240726`)이고, 패키지는 `https://snapshot.ubunt
 라운드에서 가져간 해시로는 목표를 잃지 않습니다. 가장 최근 글이 어제 날짜가 되도록 글과 댓글의 날짜도 미룹니다.
 
 워게임 2의 `range/reset`은 DB와 사진 파일을 처음 상태로 되돌린 뒤 회원 25명의 비밀번호 해시를 새로 만들어 찍습니다.
-정상 고객과 공격 문제가 쓰는 jiwoo, minseo, hyunwoo의 비밀번호는 바꾸지 않습니다. `range/check`는 `judge.sql`이 만든 DB
+정상 고객과 문제 본문이 쓰는 jiwoo, minseo, hyunwoo의 비밀번호는 바꾸지 않습니다. `range/check`는 `judge.sql`이 만든 DB
 trigger의 기록을 읽습니다. trigger는 회원 등급이 10으로 오를 때와 보안뉴스 사진이 지워질 때 그 시각을 적고, 사이트의
 DB 계정은 이 기록과 trigger를 고칠 수 없습니다.
 

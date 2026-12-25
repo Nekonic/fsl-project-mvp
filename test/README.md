@@ -92,8 +92,8 @@ acceptance check reads as "passed".
    `conftest.py`) closes what is still open and fails once naming every
    allocation that would not close.
 
-A test that needs another problem passes a `plays.Setup` (its own title,
-posture and learner seat `side`) to `plays.play` or
+A test that needs another problem passes a `plays.Setup` (its own title
+and posture) to `plays.play` or
 `plays.Round`, with `matchup="atk_vs_bot"` when the defence player is the bot.
 `played.attack` and `played.defence` are the clients of the two players: a bot's
 player token, or the signed-in operator. A `pvp` round passes `humans=`, a

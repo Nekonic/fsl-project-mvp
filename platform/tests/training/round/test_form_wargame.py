@@ -80,8 +80,8 @@ def test_a_name_and_an_image_become_a_checked_wargame_with_a_published_problem(a
     assert shown(progress, "pages_collected") == [("", True, "pages", {"count": 2})]
     assert paths(wargame) == ["/", "/start?do=index"]
     [problem] = Problem.objects.filter(wargame=wargame)
-    assert (problem.title, problem.summary, problem.body, problem.side, problem.published, problem.author.username) == (
-        TEXTS["name"], strings.line("problem.first_summary"), TEXTS["about"], "defence", True, "operator")
+    assert (problem.title, problem.summary, problem.body, problem.published, problem.author.username) == (
+        TEXTS["name"], strings.line("problem.first_summary"), TEXTS["about"], True, "operator")
     assert problem.setup.time_limit_s == 1800 and problem.setup.bot_steps
 
 

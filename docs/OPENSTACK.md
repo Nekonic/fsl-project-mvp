@@ -2236,9 +2236,8 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
 
 The refill's last step seeds each stack's sensor with its wargame's starting
 rules through `sandbox.suricata.seed`: the `ids_rules` of its wargame's latest passed
-version, read from the platform's store. A Player vs AI round's start then applies
-its problem's posture over it; a `pvp` round has no problem and starts on the
-slot as it is. Everything else a stack needs is in its images and its user data.
+version, read from the platform's store. A round's start then applies its problem's
+posture over it; a round of no problem starts on the slot as it is. Everything else a stack needs is in its images and its user data.
 
 Secrets stay per round. w1's judge file `/opt/range/reset`, run at each
 round's start, puts the customers' seed passwords back, gives every other

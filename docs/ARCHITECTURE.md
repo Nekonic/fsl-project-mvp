@@ -102,7 +102,7 @@
 | `atk_vs_bot` | 사람 | 방어 Agent | 관리자가 만든 문제 |
 | `sandbox` | 사람(만든 사람) | 같은 사람 | `pvp`와 같음. 화면 이름은 Sandbox |
 
-- 학습자는 메인 화면에서 문제를 고르고, 그 문제 화면에서 1:1, Agent, Sandbox 중 하나를 고름. 문제 없는 `pvp`와 `sandbox`는 API와 관리자의 직접 설정에서만 엶.
+- 학습자는 메인 화면에서 문제를 고르고, 그 문제 화면에서 1:1, Agent, Sandbox 중 하나를 고름. 문제 없는 `pvp`와 `sandbox`는 API와, 문제가 아직 없는 워게임의 직접 설정에서만 엶.
 - `sandbox`는 만든 사람이 공격과 방어 플레이어를 모두 맡아 혼자 함. 학습자가 다른 계정을 넣으면 `400 creator_unseated`임.
 - Agent 매치업에서 사람 플레이어는 만든 사람만 맡음. 화면이 학습자에게 그 역할을 자기 이름으로만 보여 주듯, 학습자가 API로
   다른 계정을 넣으면 `400 creator_unseated`임. 플레이어를 비워 보내면 만든 사람이 맡음. 관리자는 어느 계정이든 넣을 수 있음.
@@ -530,10 +530,10 @@ sequenceDiagram
   participant A as training.attack
   O->>R: POST /api/allocations/ {wargame}
   R-->>O: allocation, slot, ready
-  O->>R: POST /api/allocations/<a>/rounds/ {matchup, players, problem(Agent 매치업만)}
+  O->>R: POST /api/allocations/<a>/rounds/ {problem, matchup, players}
   R-->>O: round, bot_tokens(한 번만)
   O->>R: POST /api/rounds/<r>/start/
-  R->>R: 스냅샷 고정(Agent 매치업은 문제, pvp는 워게임)
+  R->>R: 스냅샷 고정(문제. 문제 없는 pvp와 sandbox는 워게임)
   R->>D: posture 적용(센서 전부, WAF). posture가 적지 않은 IDS 룰은 slot 기본 룰, WAF 파일은 이미지 그대로의 파일(`crs.stock`)로 되돌린 뒤 버전 1 기록. WAF는 posture가 SecRuleEngine을 적지 않으면 DetectionOnly로 시작
   R->>S: 판정 파일 reset과 check로 baseline 읽기
   R->>A: 출발지 pool 채우기(edge의 pool)
@@ -683,7 +683,7 @@ sequenceDiagram
 | `match` | `/api/rounds/<r>/events/stream/?after=&tail=` | 같은 피드의 SSE 스트림(`round_event_stream`, `telemetry/stream.py`). 처음에 `state`(커서, `judged`, `settled`)를 보내고, 이벤트가 쌓이면 바로 `id:`를 붙여 보냄. 쌓을 때 라운드마다 하나인 condition(`telemetry/events.tell`, commit 뒤)이 깨움. 30초마다 keep-alive 주석. 다시 붙으면 브라우저가 보내는 `Last-Event-ID` 뒤부터 이어 보냄. 라운드가 판정되고 아직 쓰는 Agent 실행이 없으면 `settled`를 보내고 끝냄. 공격 쪽 스트림은 깰 때마다 명령 기록과 미션 단계를 읽음. nginx는 이 경로와 할당 스트림, 관리자 range 스트림, 계정의 라운드 스트림만 `proxy_buffering off`, waitress는 스트림이 스레드를 하나씩 잡으므로 `--threads=48`. `--channel-request-lookahead=1`이어야 waitress가 응답 중에도 소켓을 읽어 브라우저가 끊은 것을 알고, 스트림은 1초 안에 끝나 스레드를 돌려줌 |
 | `attack` | `/api/rounds/<r>/attack/{state,cases,requests,tools,tools/<run>,loot,origins/next,origins/choose,terminal}/` | 공격 API. 성공 응답에 `remaining`, 모든 응답에 `X-Origin`, `X-Origins-Left` |
 | `defence` | `/api/rounds/<r>/defence/{state,alerts,traffic,ids/rules/versions,ids/rules/versions/<n>,ids/terminal,waf/versions,waf/versions/<n>,waf/terminal,kibana}/` | 방어 API. 룰을 읽고 검사하고 테스트하고 쓰는 경로는 없음(룰은 터미널에서 바꿈). `alerts`, `traffic`은 `telemetry/views.py`, 나머지는 `training/defence`. `alerts`는 `after`면 오래된 것부터 커서 뒤를, `before`(0이면 맨 앞)면 최신부터 그 id 앞을 돌려주고, 둘 다 필터에 맞는 전체 수 `total`과 남은 것이 있는지 `more`를 붙임 |
-| `catalog`, `staff` | `/api/wargames/`, `/api/problems/`, `/api/staff/problems/…`, `/api/staff/wargames/` | 워게임 목록(`pvp`를 여는 곳. 학습자에게는 공개한 문제가 있는 워게임만), 문제 읽기와 작성. 학습자 문제 목록에 허용 대전 방식, Agent 난이도, 제한 시간, `sets_rule_engine` |
+| `catalog`, `staff` | `/api/wargames/`, `/api/problems/`, `/api/staff/problems/…`, `/api/staff/wargames/` | 워게임 목록(학습자에게는 공개한 문제가 있는 워게임만), 문제 읽기와 작성. 학습자 문제 목록에 Agent 난이도, 제한 시간, `sets_rule_engine` |
 | `match` | `/api/bot-steps/` | Agent 난이도 표(range 화면) |
 | `records` | `/api/records/`, `/api/records/<id>/` | 자기 라운드 기록(점수). 관리자는 모두, `player`로 플레이어 이름의 일부를 찾음. `round`는 라운드 번호 하나의 기록 |
 | `bots` | `/api/bot-runs/claim/`, `/api/bot-runs/<id>/{notes,finish}/` | 실행기 전용(실행기 키). 플레이어 토큰으로는 못 부름 |
@@ -1303,7 +1303,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 ### 구성
 
 플랫폼 VM 1대가 API, 채점, 로그 수집을 맡습니다. range 하나는 OpenStack Heat stack 하나(`cr-slot-<n>`, VM 4대)이고,
-워게임을 누를 때 만들어 줍니다. `<n>`은 stack을 다시 만들어도 다시 쓰는 번호이고, 이 번호를 slot이라고 부릅니다.
+문제를 누를 때 만들어 줍니다. `<n>`은 stack을 다시 만들어도 다시 쓰는 번호이고, 이 번호를 slot이라고 부릅니다.
 번호는 워게임에 묶이지 않고, stack이 돌리는 워게임은 stack의 `cr.wargame` 태그가 말함.
 
 ```mermaid

@@ -55,7 +55,7 @@ O나 X가 나오고, 잃은 목표에는 탈취 시각이 함께 나옵니다. �
 ## 구성
 
 플랫폼 VM 1대에서 콘솔과 API, Elasticsearch, Kibana가 돌아갑니다. 라운드는 range 하나에서 진행합니다. range는
-VM 4대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니다(걸리는 시간은 [docs/state/now.md](docs/state/now.md)의 "누른 뒤 준비까지"). 대기 range 개수는 워게임마다
+VM 4대로 된 OpenStack Heat stack이고, 문제를 누를 때 만듭니다(걸리는 시간은 [docs/state/now.md](docs/state/now.md)의 "누른 뒤 준비까지"). 대기 range 개수는 워게임마다
 관리자가 관리자 화면(`/staff`)에서 정하고 기본은 1입니다. 0으로 두면 누를 때만 만듭니다(`docs/OPENSTACK.md` §6.4).
 
 | VM | 역할 |
@@ -286,7 +286,7 @@ range(`/staff/range`)에서 모두 반납된 것을 보고 다시 실행합니�
   [재구축과 삭제](docs/OPENSTACK.md#53-rebuild-and-delete--lossless)에 있습니다.
 - 워게임마다 대기 range 개수(기본 1)는 관리자 화면(`/staff`)에서 바꾸며 바로 적용됩니다. 모자란 만큼
   새로 만들고, 넘는 만큼 아무도 쓰지 않은 range를 지웁니다. 쓰는 중이거나 만드는 중인 range는 지우지 않습니다. 0이면
-  학습자가 워게임을 누를 때 range를 만듭니다. 관리자는 통과한 버전이 있는 워게임을 모두 합쳐 slot 수보다 1개
+  학습자가 문제를 누를 때 range를 만듭니다. 관리자는 통과한 버전이 있는 워게임을 모두 합쳐 slot 수보다 1개
   적게까지만 올릴 수 있습니다. 새 워게임이 받는 기본값 1은 이 한도와 상관없이 붙습니다.
 - `bin/cloud`가 쓰는 range API(`/api/staff/range/fabric/`, `/leftovers/`, `/pool/`)는
   [range](docs/OPENSTACK.md#6-the-range-substrate-openstack)에 있습니다.
@@ -320,7 +320,7 @@ Agent는 플랫폼 VM의 `/opt/cr/claude-oauth-token`에 든 토큰으로 Claude
    ```
 
 3. `sudo docker compose -f /opt/cr/compose.yaml restart bots`로 새 토큰을 읽게 합니다. 이때 진행 중인 Agent 라운드는 끝납니다.
-4. 공격 Agent 문제로 라운드를 시작해 라운드 로그에 공격이 쌓이는지 봅니다.
+4. 문제를 열고 Agent와 방어로 라운드를 시작해 라운드 로그에 공격이 쌓이는지 봅니다.
 
 ## 포트
 
