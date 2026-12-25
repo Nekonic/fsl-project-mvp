@@ -42,11 +42,12 @@ export interface MissionsEditorProps {
 function StepRow({ step, index, at, onStep, onRemove, errors }: { step: MissionStep; index: number; at: string; onStep: (step: MissionStep) => void; onRemove: () => void; errors: ShownError[] }) {
   const { kind, value } = checkParts(step.check);
   const note = textUnder(errors, `${at}[${index}]`);
+  const refused = (field: string) => Boolean(textUnder(errors, `${at}[${index}].${field}`));
   return (
     <Stack gap="sm">
       <div class="line-grid">
         <Field label={t("staff.round.mission_name")}>
-          <Input value={step.name} bad={Boolean(note)} onValue={(name) => onStep({ ...step, name })} />
+          <Input value={step.name} bad={refused("name")} onValue={(name) => onStep({ ...step, name })} />
         </Field>
         <Field label={t("staff.round.mission_kind")}>
           <Select value={kind} options={CHECK_KINDS.map((one) => ({ value: one, label: t(KIND_LABELS[one]) }))}
@@ -54,7 +55,7 @@ function StepRow({ step, index, at, onStep, onRemove, errors }: { step: MissionS
         </Field>
         {kind === "loot" ? <span /> : (
           <Field label={tFor("staff.round.mission_value", kind)}>
-            <Input mono value={value} onValue={(typed) => onStep({ ...step, check: checkText(kind, typed) })} />
+            <Input mono value={value} bad={refused("check")} onValue={(typed) => onStep({ ...step, check: checkText(kind, typed) })} />
           </Field>
         )}
         <Button small onClick={onRemove}>{t("staff.remove")}</Button>

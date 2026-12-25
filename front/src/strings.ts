@@ -68,11 +68,13 @@ function asParams(params: Record<string, unknown> | undefined): StringParams | u
 }
 
 function choicesOf(error: ShownError): string[] {
+  if (error.code === "not_a_check") return [];
   const choices = error.params?.choices;
   return Array.isArray(choices) ? choices.map(String) : [];
 }
 
 function refusalWords(error: ShownError): string {
+  if (error.code === "invalid" && error.path === "username") return t("auth.username_rule");
   const params = asParams(error.params);
   const limited = params?.max ?? params?.min;
   return limited && hasString(`limit.${error.code}`) ? tFor("limit", error.code, params) : tFor("error", error.code, params, "error.unknown");

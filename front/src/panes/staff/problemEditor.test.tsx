@@ -121,6 +121,14 @@ describe("a save of a problem", () => {
     expect((await save()).round.missions).toEqual([{ key: "step-3", name: "Scan", check: "command nmap" }, { key: "step-4", name: "", check: "loot" }]);
   });
 
+  it("marks the field of a mission step that was refused, and no other", async () => {
+    const { root, title, save } = await opened({ ...STORED, round: { ...STORED.round, missions: STEPS } },
+      { [SAVE]: () => json({ errors: [{ path: "round.missions[0].check", code: "not_a_check", params: {} }] }, 400) });
+    type(title, "New title");
+    await save();
+    await waitFor(() => expect([...root.querySelectorAll(".line-grid .is-bad")].map((one) => (one as HTMLInputElement).value)).toEqual([STEPS[0]!.check.split(" ").slice(1).join(" ")]));
+  });
+
   it("that is refused names each field in Korean over the form, says why under the field and keeps what was typed", async () => {
     const refused: Array<[string, string]> = [
       ["problem.title", t("staff.problem.title")],

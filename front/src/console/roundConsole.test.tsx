@@ -287,7 +287,8 @@ describe("the console's header", () => {
     FakeEventSource.live(ROUND)!.fail();
     await act(async () => { await vi.advanceTimersByTimeAsync(3_100); });
     vi.useRealTimers();
-    await bar(t("error.unknown_round"));
+    await bar(t("lobby.discarded"));
+    expect(screen.getByRole("link", { name: t("common.to_home") }).getAttribute("href")).toBe("/");
     await waitFor(() => expect(document.querySelector(".rail-btn")).toBeNull());
   });
 

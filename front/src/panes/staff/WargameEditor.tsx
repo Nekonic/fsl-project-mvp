@@ -97,6 +97,9 @@ export function WargameEditor({ wargameId, typed, said: arrivedWith = null, onSa
     if (askedTab) setUnfolded(true);
   }, [askedTab]);
   useEffect(() => {
+    setOutcome((last) => (last instanceof ApiError ? null : last));
+  }, [tab, checking.busy]);
+  useEffect(() => {
     if (!passedFirst || !wargameId) return;
     moveTo(to.staffWargame(wargameId, { tab: "problems" }), true);
     stored.reload();

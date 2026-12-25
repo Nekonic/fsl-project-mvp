@@ -22564,3 +22564,12 @@ Seen and left: `sed -i` on the IDS rule file is refused, which the rule at the t
 - docs/TROUBLESHOOTING.md lost the cases of the lessons, the scenarios and the old range host (1,089 lines to about 500); docs/ARCHITECTURE.md says one thing an item; docs/state/now.md holds only what is current.
 
 Left as ruled: the 제출 box is emptied at the press (review r36 B7), the start button's place on a low screen, and the site pane without scripts.
+
+**Walk 66, the last one before v1.0.0 (rounds 2270 to 2274).** Four people who did not know the answers played Agent defence, Agent attack, 1:1, Sandbox and the staff screens. No mark was wrong and every job was finished. Eight small defects were confirmed and seven changed:
+
+- The IDS sees every request come from the edge's 10.30.0.1, so a rule on the attacker's address loaded and never fired, and no screen said why. The first line of both examples' starting IDS rules says it and names `http.header`. The sensor stays where it is (2026-12-11).
+- A player who waits in a 1:1 that is deleted reads "시작 전에 삭제된 라운드입니다." and gets 메인으로.
+- The staff list follows the range stream as long as it is open. Before, it listened only once it had read a running check, so a check started in another tab never reached it. The test that expected the stream to close after the check was one day old and held that defect; it now starts the check elsewhere.
+- A refused mission step names no API word and marks the refused field alone; a broken regular expression and an account name with a space say what is wrong; a refused delete leaves the page with the tab or the next check.
+
+Seen and left: `source_ip : 5.188.10.0/24` finds nothing in Kibana, because the field is a keyword. As type `ip` the range would match and `5.188.10.*`, which works now, would answer an error (both tried on Elasticsearch 8.19.26). The wildcard stays.

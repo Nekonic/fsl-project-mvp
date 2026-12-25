@@ -5,7 +5,7 @@ import { routes } from "../../routes";
 import { t, tFor } from "../../strings";
 import { button, field, press, type } from "../../testing/page";
 import { json, refusal, serve, type Served } from "../../testing/serve";
-import { FakeEventSource, sayOn } from "../../testing/fakeEventSource";
+import { sayOn } from "../../testing/fakeEventSource";
 import { SignedIn } from "../../testing/signedIn";
 
 const SAVED = "2026-12-20T00:00:00Z";
@@ -159,23 +159,28 @@ describe("the staff area", () => {
     expect(linkNamed(root, ".is-beside .pick-actions", t("staff.wargames.new")).getAttribute("href")).toBe("/staff/wargames/quick");
   });
 
-  it("shows the end of a check and the problem it published in the list, with nothing pressed", async () => {
+  it("shows a check started elsewhere, its end and the problem it published in the open list, with nothing pressed", async () => {
+    const made = line("w3", "Wiki", { check_state: "" });
     const checking = line("w3", "Wiki", { check_state: "", check_result: { state: "running" } });
     const passed = line("w3", "Wiki", { check_result: { state: "passed" } });
     let over = false;
+    let begun = false;
     served((method, url) => {
       if (method !== "GET") return undefined;
-      if (url === "/api/staff/wargames/") return json([over ? passed : checking]);
+      if (url === "/api/staff/wargames/") return json([over ? passed : begun ? checking : made]);
       if (url === "/api/staff/problems/") return json(over ? [{ id: 40, wargame: "w3", title: "Wiki round", published: true, revision: 1, updated: SAVED }] : []);
       return undefined;
     });
     const root = open("/staff/wargames");
+    await vi.waitFor(() => expect(root.querySelector(".pick-row")?.textContent).toContain("버전 1"));
+    expect(root.querySelector(".pick-row")?.textContent).not.toContain("점검 중");
+    begun = true;
+    sayOn("/api/staff/range/stream/", { settled: false });
     await vi.waitFor(() => expect(root.querySelector(".pick-row")?.textContent).toContain("버전 1 점검 중"));
     over = true;
     sayOn("/api/staff/range/stream/", { settled: false });
     await vi.waitFor(() => expect(root.querySelector(".pick-row")?.textContent).toContain("버전 1 통과"));
     expect(root.textContent).toContain("Wiki round");
-    await vi.waitFor(() => expect(FakeEventSource.liveAt("/api/staff/range/stream/")).toBeUndefined());
   });
 
   it("sets how many ranges a wargame keeps ready", async () => {

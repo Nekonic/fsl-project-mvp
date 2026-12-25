@@ -1,5 +1,6 @@
-import { fireEvent, render, waitFor } from "@testing-library/preact";
+import { act, fireEvent, render, waitFor } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
+import { moveTo } from "../../router";
 import { t, tFor } from "../../strings";
 import { allocationStream, FakeEventSource, sayOn } from "../../testing/fakeEventSource";
 import { button, buttons, downloads, field, press, settled, type } from "../../testing/page";
@@ -575,6 +576,16 @@ describe("a wargame's page", () => {
     await refusedDelete();
     answer();
     await waitFor(() => expect(said()).toEqual([t("staff.saved")]));
+  });
+
+  it("drops the refusal of a delete once another tab is opened", async () => {
+    const { root } = await opened({ "DELETE ": () => refusal(409, "in_use") });
+    press(root, t("staff.delete"));
+    press(root, t("staff.delete_confirm"));
+    await waitFor(() => expect(root.textContent).toContain(t("staff.wargame.in_use")));
+    act(() => moveTo("/staff/wargames/w1?tab=check"));
+    await waitFor(() => expect(root.textContent).not.toContain(t("staff.wargame.in_use")));
+    act(() => moveTo("/staff/wargames/w1"));
   });
 
   it("says after a save which version learners open until the new one is checked", async () => {

@@ -51,11 +51,10 @@ export function WargameList({ at, version, actions, problemImport }: WargameList
     reload();
     reloadProblems();
   }, [version, reload, reloadProblems]);
-  const checking = (listed.data ?? []).some((line) => line.version?.check_result?.state === "running");
-  useEffect(() => (checking ? watchRange(() => {
+  useEffect(() => watchRange(() => {
     reload();
     reloadProblems();
-  }) : undefined), [checking, reload, reloadProblems]);
+  }), [reload, reloadProblems]);
   if (listed.error) return <ErrorNotice error={listed.error} />;
   if (!listed.data || (!problems.data && !problems.error)) return <Loading>{t("common.loading")}</Loading>;
   const opened = at.tab === "problems" && typeof at.problem === "number" ? at.problem : null;
