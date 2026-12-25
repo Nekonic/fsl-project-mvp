@@ -22,7 +22,9 @@ def request_for(name: str, path: str, status: int) -> dict:
 
 def collected(entry: Mapping) -> bool:
     name, path = str(entry.get("name")), (entry.get("request") or {}).get("path")
-    return PAGE_NAME.fullmatch(name) is not None and entry == request_for(name, path, entry.get("expected_status"))
+    status = entry.get("expected_status")
+    return (PAGE_NAME.fullmatch(name) is not None and isinstance(status, int) and 200 <= status < 300
+            and entry == request_for(name, path, status))
 
 
 def linked(site: str, path: str, given: str) -> str:

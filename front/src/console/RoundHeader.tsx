@@ -112,8 +112,8 @@ export function readRoundAhead(round: number, again = false, side?: Side): Promi
     .finally(() => roundsRead.delete(round));
 }
 
-function endFact(reason: string): Array<{ label: string; value: string }> {
-  const said = reason ? endedReason(reason, "") : "";
+function endFact(reason: string, matchup?: string): Array<{ label: string; value: string }> {
+  const said = reason ? endedReason(reason, "", matchup) : "";
   return said ? [{ label: "", value: said }] : [];
 }
 
@@ -262,7 +262,7 @@ export function RoundHeader({ round, side, sandbox = false }: RoundHeaderProps) 
   const phaseFacts: RoundFact[] = gone
     ? (shown ? [{ label: "", value: t("lobby.closed") }] : [])
     : over
-      ? (reason ? endFact(reason) : [{ label: "", value: t("phase.ending") }])
+      ? (reason ? endFact(reason, sandbox ? "sandbox" : undefined) : [{ label: "", value: t("phase.ending") }])
       : [];
   const actions = gone
     ? undefined

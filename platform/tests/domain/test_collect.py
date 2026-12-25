@@ -42,7 +42,7 @@ def test_the_pages_a_site_links_to_become_requests_a_wargame_takes_as_they_are()
 
 @pytest.mark.parametrize("change", [
     {"name": "front"}, {"title": "The front page"}, {"expected_text": "hello"}, {"request": {"path": "/"}},
-    {"request": {"method": "GET", "path": "/", "headers": {"A": "b"}}}, {"request": None}])
+    {"request": {"method": "GET", "path": "/", "headers": {"A": "b"}}}, {"request": None}, {"expected_status": 404}])
 def test_a_collected_page_somebody_changed_is_theirs(change):
     [front] = pages(SITE, Site(front="home"))
 

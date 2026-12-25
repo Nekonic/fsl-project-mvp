@@ -477,7 +477,11 @@ export function RoundLobby({ params }: PageProps) {
 
   useEffect(() => setLiveRound(live), [live]);
   const [held, setHeld] = useState<{ allocation: number; until: string } | null>(null);
-  useEffect(() => (open ? holdAllocation(allocationId, (until) => setHeld({ allocation: allocationId, until })) : undefined), [open, shown?.ready, allocationId]);
+  const rereadAllocation = allocation.reload;
+  useEffect(
+    () => (open ? holdAllocation(allocationId, (until) => setHeld({ allocation: allocationId, until }), rereadAllocation) : undefined),
+    [open, shown?.ready, allocationId, rereadAllocation],
+  );
 
   const [returning, setReturning] = useState(false);
   useEffect(() => {
@@ -485,7 +489,6 @@ export function RoundLobby({ params }: PageProps) {
   }, [returning, shown?.closed]);
   const stillOpenAfterReturn = returning && !close.busy && shown?.closed === null && close.error?.has("timeout") === true;
   const awaitingRange = open && (!shown.ready || stillOpenAfterReturn);
-  const rereadAllocation = allocation.reload;
   useEffect(() => (awaitingRange ? watchAllocation(allocationId, rereadAllocation) : undefined), [awaitingRange, allocationId, rereadAllocation]);
   const lostRead = open ? allocation.error : undefined;
   useEffect(() => {

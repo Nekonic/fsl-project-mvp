@@ -51,6 +51,7 @@ describe("the records", () => {
 
   it("say how each round ended, and who ended it early", async () => {
     served([
+      line(6, { end_reason: "forfeit_attack", matchup: "sandbox" }),
       line(5),
       line(4, { end_reason: "ended_by_operator", ended_by: "admin", ended_by_role: "staff" }),
       line(3, { end_reason: "ended_by_operator", ended_by: "red-one", ended_by_role: "opener" }),
@@ -60,7 +61,7 @@ describe("the records", () => {
     render(<Records params={{}} />);
     await screen.findByText("5");
     expect(column(t("col.result"))).toEqual([
-      t("end_reason.time_limit"), "관리자 admin 님이 중간에 끝냄", "red-one 님이 중간에 끝냄", t("end_reason.forfeit_attack"), t("records.incomplete"),
+      t("round.forfeit"), t("end_reason.time_limit"), "관리자 admin 님이 중간에 끝냄", "red-one 님이 중간에 끝냄", t("end_reason.forfeit_attack"), t("records.incomplete"),
     ]);
   });
 

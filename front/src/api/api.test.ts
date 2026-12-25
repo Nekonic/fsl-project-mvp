@@ -143,11 +143,14 @@ describe("an open page's hold on its range", () => {
     vi.useFakeTimers();
     let answer = () => refusal(503, "unavailable");
     const asked = answering(() => answer());
-    holdAllocation(78);
+    const gone = vi.fn();
+    holdAllocation(78, undefined, gone);
     await vi.advanceTimersByTimeAsync(MINUTE_MS * 2);
     expect(asked).toHaveLength(3);
+    expect(gone).not.toHaveBeenCalled();
     answer = () => refusal(409, "allocation_closed");
     await vi.advanceTimersByTimeAsync(MINUTE_MS * 4);
     expect(asked).toHaveLength(4);
+    expect(gone).toHaveBeenCalledTimes(1);
   });
 });

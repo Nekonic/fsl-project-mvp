@@ -99,6 +99,7 @@ type HeldListener = (expiresAt: string) => void;
 interface HeldAllocation {
   holders: number;
   told: Set<HeldListener>;
+  gone: Set<() => void>;
   timer: ReturnType<typeof setInterval>;
 }
 
@@ -120,7 +121,10 @@ function beat(allocation: number): void {
   api.post("/api/allocations/{allocation_id}/heartbeat/", { params: { allocation_id: allocation } }).then(
     (said) => heldAllocations.get(allocation)?.told.forEach((listener) => listener(said.expires_at)),
     (error: unknown) => {
-      if (allocationGone(error)) dropAllocation(allocation);
+      if (!allocationGone(error)) return;
+      const gone = heldAllocations.get(allocation)?.gone;
+      dropAllocation(allocation);
+      gone?.forEach((listener) => listener());
     },
   );
 }
@@ -129,23 +133,25 @@ function nothingHeld(): void {
   return undefined;
 }
 
-export function holdAllocation(allocation: number | null | undefined, listener?: HeldListener): () => void {
+export function holdAllocation(allocation: number | null | undefined, listener?: HeldListener, onGone?: () => void): () => void {
   if (!allocation) return nothingHeld;
   let held = heldAllocations.get(allocation);
   if (held) {
     held.holders += 1;
   } else {
-    held = { holders: 1, told: new Set(), timer: setInterval(() => beat(allocation), HEARTBEAT_EVERY_MS) };
+    held = { holders: 1, told: new Set(), gone: new Set(), timer: setInterval(() => beat(allocation), HEARTBEAT_EVERY_MS) };
     heldAllocations.set(allocation, held);
     beat(allocation);
   }
   const mine = held;
   if (listener) mine.told.add(listener);
+  if (onGone) mine.gone.add(onGone);
   let released = false;
   return () => {
     if (released || heldAllocations.get(allocation) !== mine) return;
     released = true;
     if (listener) mine.told.delete(listener);
+    if (onGone) mine.gone.delete(onGone);
     mine.holders -= 1;
     if (mine.holders <= 0) dropAllocation(allocation);
   };

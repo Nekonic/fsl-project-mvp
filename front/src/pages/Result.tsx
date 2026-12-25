@@ -33,7 +33,7 @@ function defended(shown: RoundDetail | undefined, username: string | undefined):
 }
 
 export function endReasonOfResult(shown: RoundDetail, round: number): string {
-  return endReasonText(shown) || endReasonText({ end_reason: knownEndReason(shown, round, serverNow()) });
+  return endReasonText(shown) || endReasonText({ end_reason: knownEndReason(shown, round, serverNow()), matchup: shown.matchup });
 }
 
 function rangeCrumbs(shown: { allocation?: number | null; operated?: boolean } | undefined): Crumb[] {
