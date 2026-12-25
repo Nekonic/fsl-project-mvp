@@ -85,14 +85,13 @@ w1과 w2는 예제입니다. `uv run bin/cloud up`은 워게임 버전이 하나
 - Glance의 역할 이미지 3개(kali, waf, infra)와 워게임마다 target 이미지 1개. [설치](#설치)에서 `bin/bake`로 만듭니다. 이
   클라우드가 지금 쓰는 이름은 [docs/state/now.md](docs/state/now.md)에 있습니다.
 - Glance의 Kali 베이스 이미지 `cr-kali-base`. kali 역할 이미지를 이 이미지로 만듭니다. `init`이 올리지 않으므로
-  [이미지](docs/OPENSTACK.md#36-images)의 "the Kali base" 줄에 적힌 파일을 받아 압축을 풀고 변환한 뒤, 프로젝트가 볼 수 있게 직접
-  올립니다.
-- w2 이미지를 만들려면 베이스 이미지 `ubuntu-22.04-20240726`도 같은 방법으로 올립니다. w2에 넣을 `site.tar.gz`가 없으면 필요
-  없습니다.
-- range 사이트의 도메인(기본 `range.fsl.aps.or.kr`). 다른 도메인을 쓰면 플랫폼 VM의
-  `/opt/cr/openstack.env`에 `CR_SITE_DOMAIN=<도메인>`을 적고 `platform` 컨테이너를 다시 띄웁니다. `--replace`는 이 파일을 새로 쓰므로
-  그 뒤에 다시 적습니다. 이 이름은 range 안의 `/etc/hosts`에서만 풀리므로 공개 DNS에 A 레코드를 만들지 않습니다.
-- 그 도메인이 속한 zone의 DNS를 고칠 수 있는 Cloudflare API 토큰(`~/.cache/fsl-work/cloudflare-dns-token`). 플랫폼 VM이 이 토큰으로
+  [이미지](docs/OPENSTACK.md#36-images)의 "Bases uploaded by hand"에 있는 명령으로 받아서 올립니다.
+- w2 이미지를 만들려면 베이스 이미지 `ubuntu-22.04-20240726`도 올립니다. 명령은 같은 곳에 있습니다. w2에 넣을 `site.tar.gz`가 없으면
+  필요 없습니다.
+- range 사이트의 도메인(기본 `range.fsl.aps.or.kr`). 다른 도메인을 쓰는 방법은 [설치](#설치) 6번에
+  있습니다. 이 이름은 range 안의 `/etc/hosts`에서만 풀리므로 공개 DNS에 A 레코드를 만들지 않습니다.
+- 그 도메인이 속한 zone의 DNS를 고칠 수 있는 Cloudflare API 토큰. 컨트롤러 노드의
+  `~/.cache/fsl-work/cloudflare-dns-token`에 첫 `up` 전에 저장합니다. 플랫폼 VM이 이 토큰으로
   사이트용 Let's Encrypt 와일드카드 인증서를 받고 갱신합니다([사이트 인증서](docs/OPENSTACK.md#58-the-range-sites-certificate)).
 
 | VM | flavor 키 | 조건 |
@@ -110,7 +109,9 @@ w1과 w2는 예제입니다. `uv run bin/cloud up`은 워게임 버전이 하나
 | floating IP | 1개 |
 | 보안 그룹 | 9개. range 수와 상관없음 |
 
-플랫폼 VM을 `m1.large`로, range 1개를 `dba.small`로 띄우면 인스턴스 5개, vCPU 6개, RAM 16384 MB입니다. 계산 방법과 target VM의 메모리
+예제 워게임 2개를 함께 설치하려면 N이 2 이상이어야 합니다. `up`이 두 워게임의 점검용 range를 동시에 띄웁니다. 플랫폼 VM을
+`m1.large`로, range 2개를 `dba.small`로 띄우면 인스턴스 9개, vCPU 10개, RAM 24576 MB입니다. 이미지를 만드는 동안에는
+`m1.medium` VM 2대와 floating IP 1개를 더 씁니다. 계산 방법과 target VM의 메모리
 측정값은 [Quotas](docs/OPENSTACK.md#32-quotas-admin-once-init-checks)와
 [Flavors](docs/OPENSTACK.md#33-flavors-admin-once-init-chooses)에 있습니다.
 
@@ -133,8 +134,9 @@ uv run bin/cloud init
 
 `init`이 끝나면 `deploy/openstack/cloud.yaml`이 생깁니다. 그다음 순서는 다음과 같습니다.
 
-1. ssh 키를 Nova에 등록하고, 이미지를 만들 때 쓸 네트워크와 보안 그룹을 만듭니다. `provider` 자리에는 외부 네트워크의
-   이름을 적습니다.
+1. 새 셸에서 ssh 키를 Nova에 등록하고, 이미지를 만들 때 쓸 네트워크와 보안 그룹을 만듭니다. `admin-openrc.sh`를 읽은 셸에서는
+   admin 프로젝트에 만들어지므로 쓰지 않습니다. `provider` 자리에는 외부 네트워크의 이름을, `CONTROLLER` 자리에는 컨트롤러 노드의
+   IP를 적습니다.
 
    ```bash
    export OS_CLOUD=fsl-range
@@ -145,13 +147,27 @@ uv run bin/cloud init
    uv run openstack router add subnet bake bake
    uv run openstack security group create cr-bake
    uv run openstack security group rule create --proto tcp --dst-port 22 --remote-ip 10.20.0.0/24 cr-bake
+   uv run openstack security group rule create --proto tcp --dst-port 22 --remote-ip CONTROLLER/32 cr-bake
    ```
 
-2. 그 네트워크에 작업용 VM을 1대 띄우고, 저장소와 [가이드](docs/WARGAME-GUIDE.md) 1.4에 적힌 파일을 옮깁니다. `bin/bake`는 이미지를 만들
-   VM을 같은 네트워크에 띄워 ssh로 들어가므로, 컨트롤러 노드에서는 그 네트워크에 ssh가 닿을 때만 `--network bake`를 붙여 돌릴
-   수 있습니다.
-3. 작업용 VM에서 역할 이미지 3개와 예제 워게임의 target 이미지를 만듭니다. `site.tar.gz`는 저장소에 없습니다. 이 파일이 없으면
-   마지막 명령을 건너뛰고 `wargames/w2` 폴더를 `wargames` 밖으로 옮깁니다.
+2. 그 네트워크에 작업용 VM을 1대 띄웁니다. `bin/bake`가 이미지를 만들 VM을 같은 네트워크에 띄워 ssh로 들어가기 때문입니다. `BAKER`
+   자리에는 `floating ip create`가 출력한 주소를 적습니다.
+
+   ```bash
+   uv run openstack server create --image ubuntu-24.04 --flavor m1.medium --network bake \
+     --security-group cr-bake --key-name fsl-claude --wait baker
+   uv run openstack floating ip create provider
+   uv run openstack server add floating ip baker BAKER
+   ssh -i ~/.ssh/fsl_claude ubuntu@BAKER 'mkdir -p ~/.config/openstack
+     curl -LsSf https://astral.sh/uv/install.sh | sh
+     git clone https://github.com/Nekonic/fsl-project-mvp.git'
+   scp -i ~/.ssh/fsl_claude ~/.ssh/fsl_claude ~/.ssh/fsl_claude.pub ubuntu@BAKER:.ssh/
+   scp -i ~/.ssh/fsl_claude ~/.config/openstack/clouds.yaml ubuntu@BAKER:.config/openstack/
+   scp -i ~/.ssh/fsl_claude deploy/openstack/cloud.yaml ubuntu@BAKER:fsl-project-mvp/deploy/openstack/
+   ```
+
+3. 작업용 VM의 `fsl-project-mvp` 폴더에서 역할 이미지 3개와 예제 워게임의 target 이미지를 만듭니다. `site.tar.gz`는 저장소에 없습니다. 이 파일이 없으면
+   마지막 명령을 건너뛰고, 컨트롤러 노드의 `wargames/w2` 폴더를 `up` 전에 `wargames` 밖으로 옮깁니다.
 
    ```bash
    uv run bin/bake deploy/roles/kali
@@ -162,7 +178,14 @@ uv run bin/cloud init
    ```
 
 4. 역할 이미지의 이름은 작업용 VM의 `cloud.yaml`에 적힙니다. `compute.images`의 3줄을 컨트롤러 노드의 `cloud.yaml`로 옮깁니다. w1과
-   w2의 이미지는 끝에 나온 id를 컨트롤러 노드의 `wargames/w<번호>/wargame.json`에 있는 `image`에 적습니다.
+   w2의 이미지는 끝에 나온 id를 컨트롤러 노드의 `wargames/w<번호>/wargame.json`에 있는 `image`에 적습니다. 다 옮겼으면
+   작업용 VM과 그 floating IP를 삭제합니다.
+
+   ```bash
+   uv run openstack server delete --wait baker
+   uv run openstack floating ip delete BAKER
+   ```
+
 5. 컨트롤러 노드에서 플랫폼을 띄웁니다.
 
    ```bash
@@ -171,6 +194,8 @@ uv run bin/cloud init
 
    사이트 인증서가 아직 없으므로 처음에는 예제 워게임의 점검이 통과하지 못하고 멈춥니다.
 6. 플랫폼 VM에 `ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS`로 들어가 인증서를 받습니다. `ADDRESS`는 플랫폼 VM의 floating IP입니다.
+   다른 도메인을 쓰면 먼저 `/opt/cr/openstack.env`에 `CR_SITE_DOMAIN=<도메인>`을 적고 `sudo docker compose -f /opt/cr/compose.yaml up -d
+   --force-recreate platform`을 돌린 뒤, 아래 명령에도 그 도메인을 적습니다. `up --replace`는 이 파일을 새로 쓰므로 그 뒤에 다시 적습니다.
 
    ```bash
    sudo /usr/local/sbin/cr-range-certificate range.fsl.aps.or.kr
@@ -268,7 +293,8 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 ## 문제 해결
 
 원인을 고친 뒤에는 `uv run bin/cloud init`이나 `uv run bin/cloud up`을 다시 실행합니다. 다른 명령이 필요한 경우만
-조치 칸에 적었습니다.
+조치 칸에 적었습니다. 처음 돌린 `init`이 멈추면 `deploy/openstack/cloud.yaml`이 아직 없습니다. `cloud.yaml`에 적어야 하는 조치는
+`cp deploy/openstack/cloud.example.yaml deploy/openstack/cloud.yaml`로 파일을 만든 뒤 적습니다.
 
 | `init` 출력 | 조치 |
 |---|---|

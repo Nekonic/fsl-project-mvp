@@ -410,7 +410,7 @@ allow ran only once the install stopped waiting on the update's exit.
 
 | Who | Reaches | For |
 |---|---|---|
-| platform VM (cloud-init, `cr-platform.service`, `cr-venv`, `cr-geoip.timer`) | mirror.kakao.com; github.com; ghcr.io; docker.elastic.co; geoip.elastic.co; pypi.org and files.pythonhosted.org | `apt` (Docker, git, nodejs, chrony); `git clone` of `platform.repository` and the uv release tarball; `cr-platform`; Elasticsearch, Kibana and Filebeat; `bin/fetch-geoip`; `uv sync` into `/opt/cr/.venv` |
+| platform VM (cloud-init, `cr-platform.service`, `cr-venv`, `cr-geoip.timer`) | mirror.kakao.com; github.com; ghcr.io; docker.elastic.co; geoip.elastic.co; pypi.org and files.pythonhosted.org; acme-v02.api.letsencrypt.org and api.cloudflare.com | `apt` (Docker, git, nodejs, chrony); the site certificate (§5.8); `git clone` of `platform.repository` and the uv release tarball; `cr-platform`; Elasticsearch, Kibana and Filebeat; `bin/fetch-geoip`; `uv sync` into `/opt/cr/.venv` |
 | a builder baking a role image (`deploy/roles/<role>/install.sh`, §3.6) | mirror.kakao.com (Ubuntu roles), Kali's apt mirror (kali); github.com and nginx.org (waf); Docker Hub (infra) | the role's packages; ModSecurity, its connector, nginx's source and CRS; `jasonish/suricata` |
 | a builder baking a wargame's target image (`bin/bake <folder>`, §3.6) | whatever the folder's `install.sh` downloads | the site's packages and container images |
 | the controller node, where `bin/cloud` runs | the cloud's API; the floating IP; github.com; ghcr.io; pypi.org and files.pythonhosted.org; cloud-images.ubuntu.com | `bin/cloud`; `init`'s base image; the `git fetch` that resolves `platform.ref`; the check that the images can be pulled; `uv run`'s sync |
@@ -689,7 +689,7 @@ Glance holds these kinds of image:
 | Image | How it gets there | One-click |
 |---|---|---|
 | `compute.base_image` (e.g. `ubuntu-24.04`) | the stock `noble-server-cloudimg-amd64.img`, checksum verified, uploaded as is (below) | `bin/cloud init`, once |
-| the Kali base | Kali's Generic Cloud image (`kali-linux-<ver>-cloud-genericcloud-amd64.tar.xz`), converted and uploaded once **[unverified]** | by hand, once |
+| the bases of two bakes: `cr-kali-base` (the kali role) and `ubuntu-22.04-20240726` (w2) | Kali's Generic Cloud image, converted, and Ubuntu's image of that day ("Bases uploaded by hand" below) | by hand, once |
 | the role images, `<role>-<date>-<time>` (**(this cloud)** names in `docs/state/now.md`; `cr-<role>-bake<n>` were named by hand before 2026-12-24) | made from `deploy/roles/<role>/` by `bin/bake` (below), which names each in `compute.images` | `bin/bake deploy/roles/<role>`, once per bake |
 | each wargame's target image, `<folder>-<date>-<time>` (**(this cloud)** `w1-board-v9`, named by hand, and `w2-20261225-113211`) | made from its folder by `bin/bake` (`docs/WARGAME-GUIDE.md`); or any image uploaded to the project by hand; picked as the wargame's image on the staff screen, which makes a new version | `bin/bake <folder>`, once per bake |
 
@@ -706,6 +706,28 @@ base nothing was made from yet is offered, and so is a role image whose name was
 ones in use; a target image another target was made from is not offered, and neither is one another project owns.
 **(this cloud)** On 2026-12-24 it offers 18 of the 36 active images, every one a target, and leaves out `cirros-0.6.3`,
 `ubuntu-24.04`, `ubuntu-22.04-20240726`, `cr-kali-base` and every `cr-<role>-bake<n>`.
+
+**Bases uploaded by hand.** As `fsl-range` (`export OS_CLOUD=fsl-range`), on a
+machine with `qemu-img` (package `qemu-utils`) and 2 GB free. The archive
+holds one raw disk of 25 GB, nearly all zeros, which `cp --sparse=always`
+writes as 1 GB. On 2026-12-26 these commands gave, in 3 min 30 s, a file of
+the same size as this cloud's `cr-kali-base` (391,512,064 bytes). A later
+Kali was not tried.
+
+```bash
+F=kali-linux-2026.3-cloud-genericcloud-amd64.tar.xz
+curl -fLO https://kali.download/cloud-images/kali-2026.3/$F
+curl -fLO https://kali.download/cloud-images/kali-2026.3/SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS
+tar -xOf $F disk.raw | cp --sparse=always /dev/stdin disk.raw
+qemu-img convert -c -O qcow2 disk.raw cr-kali-base.qcow2
+uv run openstack image create --disk-format qcow2 --container-format bare --min-disk 25 \
+  --file cr-kali-base.qcow2 cr-kali-base
+
+curl -fLO https://cloud-images.ubuntu.com/releases/jammy/release-20240726/ubuntu-22.04-server-cloudimg-amd64.img
+uv run openstack image create --disk-format qcow2 --container-format bare --min-disk 10 \
+  --file ubuntu-22.04-server-cloudimg-amd64.img ubuntu-22.04-20240726
+```
 
 `init` looks the base image up by `compute.base_image`. When there is none it
 downloads `noble-server-cloudimg-amd64.img` from
