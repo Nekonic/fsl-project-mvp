@@ -54,7 +54,7 @@ class RoundEventStream(RoundAPIView):
                   else log.newest(found.pk, 0, viewer).next if asked["tail"] else asked["after"])
 
         def woken() -> None:
-            if "attack" in viewer.sides and still_running(found):
+            if still_running(found) and "attack" in viewer.sides:
                 read_for_the_attacker(request)
 
         woken()

@@ -30,8 +30,3 @@ class Changes:
         with self.told:
             return self.told.wait_for(lambda: tuple(self.counted.get(key, 0) for key in keys) != since,
                                       max(0.0, seconds))
-
-    def forget(self, keys: Iterable[Hashable]) -> None:
-        with self.told:
-            for key in keys:
-                self.counted.pop(key, None)

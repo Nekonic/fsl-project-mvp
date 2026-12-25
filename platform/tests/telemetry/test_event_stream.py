@@ -20,7 +20,7 @@ from telemetry import events as log
 from telemetry import stream
 from tests import rounds
 from tests.shape import refused
-from training.models import BotRun
+from training.models import BotRun, Round
 from training.round import lifecycle
 
 ENTRYPOINT = Path(__file__).resolve().parents[2] / "entrypoint.sh"
@@ -169,6 +169,29 @@ def test_an_event_from_another_thread_wakes_a_waiting_stream_that_holds_no_datab
 
     assert json.loads(sent["data"])["kind"] == JOINED[0] and time.monotonic() - began < 2.0
     assert closed
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("side", ["attack", "defence"])
+def test_a_stream_ends_when_its_round_is_deleted_whichever_side_reads_it(browser, learner, side):
+    made = rounds.opened(rounds.problem(), phase="created")
+    rounds.playing(made, side, learner)
+    browser.force_authenticate(learner)
+    _, chunks = opened(browser, made)
+    next(chunks)
+
+    def discard():
+        lifecycle.discard_round(made)
+        connection.close()
+
+    deleted = threading.Timer(0.2, discard)
+    began = time.monotonic()
+    deleted.start()
+    with pytest.raises(Round.DoesNotExist):
+        next(chunks)
+    deleted.join()
+
+    assert time.monotonic() - began < 2.0
 
 
 def test_a_stream_ends_once_its_reader_has_left_and_reads_nothing_more_for_it(browser, found, learner, quick, monkeypatch):

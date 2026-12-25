@@ -170,6 +170,20 @@ describe("the ranges", () => {
     expect(cells().map((row) => row[0])).toEqual(["w8 Wiki"]);
   });
 
+  it("read the names again when a range of a wargame made meanwhile appears", async () => {
+    const names = [{ id: "w1", name: "Board" }];
+    const slots = [slot(1)];
+    const calls = served(rangeOf(slots, { "GET /api/staff/wargames/": () => json([...names]) }));
+    render(<Range params={{}} />);
+    await screen.findByText("w1 Board");
+    expect(calls.filter((call) => call === "GET /api/staff/wargames/")).toHaveLength(1);
+    names.push({ id: "w9", name: "Wiki" });
+    slots.push(slot(2, { wargame: "w9.check1" }));
+    sayOn("/api/staff/range/stream/", { settled: false });
+    await screen.findByText("w9 Wiki");
+    expect(calls.filter((call) => call === "GET /api/staff/wargames/")).toHaveLength(2);
+  });
+
   it("show why the last build failed in the box's own words, also once its stack is gone or is being built again", async () => {
     const reason = "w1: cr-slot-4-target: 10.0.0.9:80 did not answer";
     served(rangeOf([slot(1, { refill: { state: "failed", reason } }), slot(2, { wargame: "", refill: { state: "idle", reason } }),

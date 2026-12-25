@@ -56,16 +56,6 @@ function screenOf(buffer: ShellBuffer): { text: string; cursor: string } {
   return { text: lines.join("\n").trim(), cursor: cursor.trimEnd() };
 }
 
-export function shellScreen(frame: HTMLIFrameElement | null): string {
-  try {
-    const buffer = (frame?.contentWindow as ShellWindow | null | undefined)?.term?.buffer?.active;
-    if (buffer?.getLine) return screenOf(buffer).text;
-    return (frame?.contentDocument?.querySelector(".xterm-rows, .xterm-accessibility")?.textContent ?? "").trim();
-  } catch {
-    return "";
-  }
-}
-
 export function shellStateOf(frame: HTMLIFrameElement | null): ShellState {
   const shown = frame?.contentWindow as ShellWindow | null | undefined;
   const page = pageIn(frame);
@@ -108,15 +98,14 @@ export function ShellFrame({ src, title }: { src: string; title: string }) {
     setGaveUp(false);
     const began = Date.now();
     const held = new WeakSet<Document>();
-    let seen = "";
+    let seen: ShellState = "connecting";
     let seenSince = began;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const timer = setInterval(() => {
       holdKeysUntilReady(frame.current, ready, held);
       const now = shellStateOf(frame.current);
-      const screen = now === "output" ? shellScreen(frame.current) : now;
-      if (screen !== seen) {
-        seen = screen;
+      if (now !== seen) {
+        seen = now;
         seenSince = Date.now();
       }
       const settledAfter = SETTLED_MS[now];

@@ -168,7 +168,7 @@ def last_body(round_id: int, kind: str) -> dict | None:
 
 def forget(round_ids: list[int]) -> int:
     deleted, _ = Event.objects.filter(round_id__in=list(round_ids)).delete()
-    round_changes.forget(round_ids)
+    transaction.on_commit(partial(round_changes.tell, *round_ids))
     return deleted
 
 

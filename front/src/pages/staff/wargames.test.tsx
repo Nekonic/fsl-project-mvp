@@ -5,6 +5,7 @@ import { routes } from "../../routes";
 import { t, tFor } from "../../strings";
 import { button, field, press, type } from "../../testing/page";
 import { json, refusal, serve, type Served } from "../../testing/serve";
+import { FakeEventSource, sayOn } from "../../testing/fakeEventSource";
 import { SignedIn } from "../../testing/signedIn";
 
 const SAVED = "2026-12-20T00:00:00Z";
@@ -156,6 +157,25 @@ describe("the staff area", () => {
     expect([listed(root, "First round").textContent, listed(root, "Second round").textContent]).toEqual(["First round", `Second round${t("staff.unpublished")}`]);
     expect(groups.map((group) => group.querySelector(".list-group a")?.getAttribute("href"))).toEqual(["w1", "w2", "w3", "w10"].map((id) => `/staff/wargames/${id}?tab=problems&problem=new`));
     expect(linkNamed(root, ".is-beside .pick-actions", t("staff.wargames.new")).getAttribute("href")).toBe("/staff/wargames/quick");
+  });
+
+  it("shows the end of a check and the problem it published in the list, with nothing pressed", async () => {
+    const checking = line("w3", "Wiki", { check_state: "", check_result: { state: "running" } });
+    const passed = line("w3", "Wiki", { check_result: { state: "passed" } });
+    let over = false;
+    served((method, url) => {
+      if (method !== "GET") return undefined;
+      if (url === "/api/staff/wargames/") return json([over ? passed : checking]);
+      if (url === "/api/staff/problems/") return json(over ? [{ id: 40, wargame: "w3", title: "Wiki round", published: true, revision: 1, updated: SAVED }] : []);
+      return undefined;
+    });
+    const root = open("/staff/wargames");
+    await vi.waitFor(() => expect(root.querySelector(".pick-row")?.textContent).toContain("버전 1 점검 중"));
+    over = true;
+    sayOn("/api/staff/range/stream/", { settled: false });
+    await vi.waitFor(() => expect(root.querySelector(".pick-row")?.textContent).toContain("버전 1 통과"));
+    expect(root.textContent).toContain("Wiki round");
+    await vi.waitFor(() => expect(FakeEventSource.liveAt("/api/staff/range/stream/")).toBeUndefined());
   });
 
   it("sets how many ranges a wargame keeps ready", async () => {

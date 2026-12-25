@@ -190,6 +190,20 @@ describe("the terminals", () => {
     const term = lines && { buffer: { active: { length: lines.length, getLine: (row: number) => ({ translateToString: () => lines[row] ?? "" }) } } };
     expect(shellStateOf({ contentDocument: page, contentWindow: { term } } as unknown as HTMLIFrameElement)).toBe(state);
   });
+
+  it.each([1_000, 4_000])("opens 3 s after its first output while a command prints every %d ms", (every) => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    const began = Date.now();
+    const printed = () => "200 ".repeat(1 + Math.floor((Date.now() - began) / every));
+    render(<ShellFrame src={`about:blank#${every}`} title="kali" />);
+    const frame = document.querySelector("iframe")!;
+    frame.contentDocument!.body.innerHTML = XTERM;
+    Object.assign(frame.contentWindow!, { term: { buffer: { active: { length: 1, baseY: 0, cursorY: 0, getLine: () => ({ translateToString: printed }) } } } });
+    act(() => { vi.advanceTimersByTime(2_400); });
+    expect(screen.queryByRole("status")).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(1_500); });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
 });
 
 describe("the Kibana pane", () => {

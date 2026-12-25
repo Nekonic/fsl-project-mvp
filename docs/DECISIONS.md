@@ -30,7 +30,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The reload wrappers refuse, before nginx or Suricata reads the files and counting nothing, a change that would blind the platform's own records: on cr-waf a defence file that sets what nginx or ModSecurity logs or the client address they log (`access_log`, `log_format`, `error_log`, `set_real_ip_from`, `SecAuditLog`, `ctl:audit` and the like), includes another file, or is not a regular file, and the refusal names each such file; on the sensor a rule with `config: logging`. A reloaded version that holds such a change anyway is put back to the previous one and logged as `rule.refused`. (2026-11-21, 2026-11-22, 2026-12-23)
 - A reloaded version past the size the platform reads is put back and logged as `rule.refused` the same way: a WAF defence file over 200000 characters, an IDS rule file over 2000000 bytes (measured and never read). The platform reads a WAF file only up to 800001 bytes, and the WAF wrapper's `limit_req` floor ask answers such a file with its own line (`적용하지 않음. 200000자보다 긴 방어 파일이 있음.`, then the file). Hand-written rules are kilobytes; only a loop printing the same line fills these. (2026-12-12)
 - The platform's own WAF writes (the round's starting files, a put-back, the allocation's DetectionOnly) list their files on cr-waf's passed list only while they reload, so the wrapper does not ask the platform about its own write. (2026-12-06)
-- The analyst edits the defence files in place (`sed -i` included): their directories are group-writable and sticky, the files are the analyst's, and every root read or write of them refuses or replaces a link instead of following it. (2026-12-06)
+- On the WAF the analyst edits the defence files in place (`sed -i` included): their directories are group-writable and sticky, the files are the analyst's, and every root read or write of them refuses or replaces a link instead of following it. On the IDS the analyst writes `local.rules` alone (nano, `cat >>`), and its directory stays closed, so `sed -i` is refused there. (2026-12-06, 2026-12-26)
 - The blue console shows no list of the IPs the attacker lost; the red side and the result keep it. (2026-12-03)
 - The WAF is real files the defender edits on cr-waf (`crs-setup.conf`, the CRS exclusion files, the nginx defence files). (2026-11-21)
 - IDS rules are edited on the sensor itself, in `local.rules`, and reloaded there, not through a platform form. (2026-11-22)
@@ -22544,3 +22544,12 @@ Four people who did not know the answers walked every course again on it (rounds
 - The range page named a check's range by its stack tag (`w8.check1`) and not by the wargame.
 
 Seen and left: against the same Agent at 1단계 one attack round was refused after 2 minutes and the next was not refused in 3 minutes, so what an attack-seat round shows is not the same each time.
+
+The four walked every course a second time on the fixes (rounds 2256 to 2267). Fixed:
+
+- A terminal opened again while a command kept printing said 터미널에 연결하지 못했습니다. until the command ended: its 3 s wait began again at every change of the screen. The 3 s now count from the first output (replaces review r55 S4's "has not changed for 3 s"); keys are still held until then.
+- A waiting defence player was not told that the opener deleted the round. Only the attack side's stream read the round again, and the stream was woken before the deletion was committed. Every side's stream now reads it, and is told after the commit. `Changes.forget` had no other user and went: a deleted round leaves one number in memory until the next start of the platform.
+- The staff wargame list kept 점검 중 after the check had ended. While a check runs the list follows the range stream.
+- A range page opened before a wargame was made named its range by its number alone. The page reads the names again when a range of an unknown wargame appears.
+
+Seen and left: `sed -i` on the IDS rule file is refused, which the rule at the top now says. The site pane of w2 runs no script, so its menu and its write buttons do nothing there; the rule of 2026-12-05 holds, and the attacks go from Kali.

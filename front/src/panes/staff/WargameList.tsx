@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect } from "preact/hooks";
 import type { Schemas } from "../../api/client";
 import { useResource } from "../../api/hooks";
+import { watchRange } from "../../api/watch";
 import { to } from "../../links";
 import { t } from "../../strings";
 import { Button, ErrorNotice, Loading, PickList, Row, Stack, type PickItem } from "../../ui";
@@ -50,6 +51,11 @@ export function WargameList({ at, version, actions, problemImport }: WargameList
     reload();
     reloadProblems();
   }, [version, reload, reloadProblems]);
+  const checking = (listed.data ?? []).some((line) => line.version?.check_result?.state === "running");
+  useEffect(() => (checking ? watchRange(() => {
+    reload();
+    reloadProblems();
+  }) : undefined), [checking, reload, reloadProblems]);
   if (listed.error) return <ErrorNotice error={listed.error} />;
   if (!listed.data || (!problems.data && !problems.error)) return <Loading>{t("common.loading")}</Loading>;
   const opened = at.tab === "problems" && typeof at.problem === "number" ? at.problem : null;

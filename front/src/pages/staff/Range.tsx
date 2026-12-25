@@ -220,6 +220,12 @@ export function Range(_props: PageProps) {
   useReadOnChange(range.data?.slots, range.reload, pool.reload);
   const wargames = useResource("/api/staff/wargames/", {});
   rememberWargames(wargames.data);
+  const { reload: readNames } = wargames;
+  const known = wargames.data?.map((one) => one.id);
+  const unnamed = known ? [...new Set((range.data?.slots ?? []).map((slot) => slot.wargame.split(".")[0]!))].filter((id) => id && !known.includes(id)).sort().join() : "";
+  useEffect(() => {
+    if (unnamed) readNames();
+  }, [unnamed, readNames]);
   const bySlot = new Map((pool.data?.slots ?? []).map((standing) => [standing.slot, standing]));
   return (
     <StaffPage section="nav.staff.range">
