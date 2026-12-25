@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from itertools import permutations
+from threading import Event, Thread
 from unittest.mock import patch
 
 import pytest
@@ -114,3 +115,38 @@ def test_each_request_nginx_refused_by_itself_counts_beside_the_ones_a_rule_refu
         seen = alerts.detections(found)
         [origin] = free_actions(correlate([sent.as_case()], seen), [sent.as_case()], seen)
         assert (origin.rule_refused, origin.denied, origin.limited) == cells and origin.refused == sum(cells)
+
+
+def test_the_requests_a_deny_refused_in_a_run_whose_first_request_a_rule_refused_are_counted_as_nginx_s():
+    by_rule = [("audit", audit(marker="run")), ("edge", edge("-", marker="run"))]
+    by_deny = [(f"denied{n}", edge("-", 10 + n, "run", line=f"GET /?sort={n} HTTP/1.1")) for n in range(5)]
+    sent = ActionRecord("run", "tool", "run", "marker", rounds.ATTACKER_IP, AT, AT + timedelta(seconds=20), requests=6)
+
+    for reads in ([by_rule + by_deny], [by_deny, by_rule], [by_rule, by_deny]):
+        found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=5))
+        read_in(found, reads)
+        seen = alerts.detections(found)
+        [origin] = free_actions(correlate([sent.as_case()], seen), [sent.as_case()], seen)
+        assert (origin.rule_refused, origin.denied) == (1, 5)
+
+
+def test_a_round_s_alerts_are_read_by_one_reader_at_a_time(monkeypatch):
+    found, began, go_on, reading = rounds.opened(rounds.problem()), Event(), Event(), []
+
+    def read(one, config, last):
+        reading.append("in")
+        began.set()
+        go_on.wait(5)
+        reading.append("out")
+
+    monkeypatch.setattr(alerts, "ingest", read)
+    readers = [Thread(target=alerts.ingest_alerts, args=(found,)) for _ in range(2)]
+    readers[0].start()
+    began.wait(5)
+    readers[1].start()
+    readers[1].join(0.2)
+    assert reading == ["in"]
+    go_on.set()
+    for one in readers:
+        one.join(5)
+    assert reading == ["in", "out"] * 2

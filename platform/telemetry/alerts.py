@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -29,6 +30,8 @@ SITE_REFUSALS = "site_refusals"
 EDGE_REFUSALS = "edge_refusals"
 ANSWERED = "answered_by_the_site"
 MOST_EDGE_ANSWERS = 2000
+reading_locks: dict[int, threading.Lock] = {}
+choosing = threading.Lock()
 
 
 def rule_of(detection: Mapping[str, Any]) -> str:
@@ -55,14 +58,14 @@ def blocked(detection: Mapping[str, Any]) -> bool:
 
 
 def request_key(marker: str | None, src_ip: str | None, uri: str) -> tuple:
-    return (marker,) if marker else (None, src_ip or None, uri)
+    return marker or None, src_ip or None, uri
 
 
 def same_request(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
     if request_key(one["marker"], one["src_ip"], one["uri"]) != request_key(other["marker"], other["src_ip"],
                                                                             other["uri"]):
         return False
-    return bool(one["marker"]) or abs(one["timestamp"] - other["timestamp"]) <= SAME_REQUEST_WITHIN
+    return abs(one["timestamp"] - other["timestamp"]) <= SAME_REQUEST_WITHIN
 
 
 def stored_blocked_near(found, requests: list[Mapping[str, Any]], from_modsecurity: bool) -> list[dict]:
@@ -95,8 +98,7 @@ def by_request(requests: list[Mapping[str, Any]]) -> dict[tuple, list[datetime]]
 
 def in_index(one: Mapping[str, Any], index: Mapping[tuple, list[datetime]]) -> bool:
     times = index.get(request_key(one["marker"], one["src_ip"], one["uri"])) or []
-    return bool(times) and (bool(one["marker"]) or any(abs(one["timestamp"] - at) <= SAME_REQUEST_WITHIN
-                                                       for at in times))
+    return any(abs(one["timestamp"] - at) <= SAME_REQUEST_WITHIN for at in times)
 
 
 def without_nul(value: Any) -> Any:
@@ -203,8 +205,9 @@ def stored_all(found, detections: list[Mapping[str, Any]], site_now: Sequence[Ma
              if refused_by_modsecurity(one) and matching_any(as_request(one), site) else one for one in fresh]
     refusals = [as_request(one) for one in fresh if refused_by_modsecurity(one)]
     access = [one for one in fresh if may_repeat_modsecurity(one)]
-    refused = refusals + stored_blocked_near(found, [as_request(one) for one in access], from_modsecurity=True)
-    kept = [one for one in fresh if not may_repeat_modsecurity(one) or not matching_any(as_request(one), refused)]
+    refused = by_request(refusals + stored_blocked_near(found, [as_request(one) for one in access],
+                                                        from_modsecurity=True))
+    kept = [one for one in fresh if not may_repeat_modsecurity(one) or not in_index(as_request(one), refused)]
     rows = Detection.objects.bulk_create([row_of(found, one) for one in kept]) if kept else []
     answers.answered += [row.pk for row, one in zip(rows, kept, strict=True) if one.get(ANSWERED)]
     drop_access_refusals_of(found, refusals)
@@ -353,7 +356,10 @@ def detections(found: Round) -> tuple[DetectionRecord, ...]:
 
 
 def ingest_alerts(found: Round) -> list[Detection]:
-    return ingest(found, configured().elastic, last=last_read(found))
+    with choosing:
+        reading = reading_locks.setdefault(found.pk, threading.Lock())
+    with reading:
+        return ingest(found, configured().elastic, last=last_read(found))
 
 
 def last_read(found: Round) -> bool:

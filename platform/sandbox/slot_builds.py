@@ -57,7 +57,8 @@ class SlotBuild:
         return self.running or self.state in (REFILLING, DELETING)
 
     def shown(self) -> dict:
-        return {"state": "running" if self.busy else self.state,
+        state = "running" if self.running else "deleting" if self.busy else self.state
+        return {"state": state,
                 "reason": self.reason if self.state == FAILED else self.failure}
 
 

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
 import { api, ApiError, openAllocation } from "../../api/client";
+import { useSecondsWhile } from "../../elapsed";
 import { to } from "../../links";
+import { onceFree, useLeaving } from "../../onceFree";
 import { useAction, useResource, useSession } from "../../api/hooks";
 import { errorLine, errorText, t, tFor, type ShownError, type StringKey } from "../../strings";
 import { Button, Checkbox, ErrorList, ErrorNotice, Field, FieldNote, Fields, FormGrid, Input, Loading, Stack, Text, TextArea, type Option, Chips, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, WithUnit } from "../../ui";
@@ -38,6 +40,9 @@ export function ProblemEditor({ wargameId, problemId, said: arrivedWith = null, 
   const update = useAction("put", "/api/staff/problems/{problem_id}/");
   const [deleting, setDeleting] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [awaitingRange, setAwaitingRange] = useState(false);
+  const waitedFor = useSecondsWhile(awaitingRange);
+  const leaving = useLeaving();
   const [playError, setPlayError] = useState<ApiError | undefined>(undefined);
   const saveError = problemId ? update.error : create.error;
 
@@ -112,12 +117,14 @@ export function ProblemEditor({ wargameId, problemId, said: arrivedWith = null, 
     try {
       const wargame = draft.problem.wargame;
       const held = (await api.get("/api/allocations/", {})).find((one) => one.wargame === wargame && one.closed === null);
-      const allocation = held?.allocation ?? (await openAllocation(wargame)).allocation;
+      const allocation = held?.allocation ?? (await onceFree(() => openAllocation(wargame, { signal: leaving }), leaving, () => setAwaitingRange(true))).allocation;
+      if (leaving.aborted) return;
       const mine = draft.problem.side === "attack" ? { matchup: "atk_vs_bot", attack: username } : { matchup: "def_vs_bot", defence: username };
       (asked ? moveTo : navigate)(to.allocation(allocation, { problem: problemId, ...mine }));
     } catch (failed) {
       setPlayError(failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]));
     } finally {
+      setAwaitingRange(false);
       setPlaying(false);
     }
   };
@@ -187,6 +194,7 @@ export function ProblemEditor({ wargameId, problemId, said: arrivedWith = null, 
         )}
         {exportError && <EditorStrip tone="danger" title={errorText(exportError)} />}
         {outcome instanceof ApiError && <EditorStrip tone="danger" title={errorText(outcome)} />}
+        {awaitingRange && <Loading>{t("home.range_wait", { seconds: waitedFor })}</Loading>}
         {playError && !playError.has(NOT_CHECKED) && <EditorStrip tone="danger" title={errorText(playError)} />}
         {refusedUnchecked && (
           <EditorStrip tone="danger" title={t("staff.problem.wargame_not_checked", { wargame: `${wargameId} ${wargame?.name ?? ""}`.trim() })}

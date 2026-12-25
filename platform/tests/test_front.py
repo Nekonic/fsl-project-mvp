@@ -14,6 +14,10 @@ from training.round import views
 
 PLATFORM = Path(__file__).resolve().parents[1]
 SITE = "w1.range.fsl.aps.or.kr"
+SPACE = "/kibana/s/soc-logs-1"
+BUNDLES = "/kibana/0baf8aa34687/bundles/plugin/discover/1.0.0"
+LENS = "/kibana/0baf8aa34687/bundles/plugin/lens/1.0.0/"
+STOPS_REFRESHING = "(D===z||null===z)&&(null===(I=D))"
 SIDES = {"attack": 7691, "defence": 7692, "ids": 7693}
 REFUSED = {21: errors.Conflict(code="round_closed"), 22: errors.Conflict(code="round_not_started"),
            23: errors.NotFound(code="unknown_round"), 24: errors.NotAPlayer()}
@@ -55,10 +59,13 @@ http {{
     }}
     server {{
         listen 5601;
+        default_type application/javascript;
         listen 127.0.0.1:7691;
         listen 127.0.0.1:7692;
         listen 127.0.0.1:7693;
         location / {{ return 200 "{ECHO}"; }}
+        location = {SPACE}/bootstrap.js {{ return 200 '{{"discover":"{BUNDLES}/","lens":"{LENS}"}}["{BUNDLES}/a.js"]\\n{ECHO}'; }}
+        location = {BUNDLES}/discover.chunk.153.js {{ return 200 '{STOPS_REFRESHING}\\n{ECHO}'; }}
     }}
 }}
 """
@@ -230,9 +237,6 @@ def test_a_signed_out_learner_goes_to_the_sign_in_and_back_though_another_at_the
     assert where(browse(path, session="")) == (302, f"/login/?next={path}")
 
 
-SPACE = "/kibana/s/soc-logs-1"
-
-
 @pytest.mark.parametrize("path", [
     f"{SPACE}/app/discover?_g=(time:(from:'2026-11-16T07:49:59%2B00:00'))", f"{SPACE}/bootstrap.js", f"{SPACE}/",
     "/kibana/8aa0b59da12c/bundles/plugin/discover/8.19.26/discover.plugin.js",
@@ -253,6 +257,15 @@ def test_a_kibana_call_or_a_way_out_of_the_space_goes_to_the_platform_s_gate_as_
     answer = browse(path)
 
     assert where(answer) == (8001, "/kibana-gate/") and answer.reached["kibana"] == path
+
+
+def test_kibana_s_list_goes_on_refreshing_after_a_search_pressed_as_a_refresh_was_due(browse):
+    changed = BUNDLES.replace("/discover/", "/discover-refreshing/")
+    listed, chunk = browse(f"{SPACE}/bootstrap.js", If_None_Match='"kept"'), browse(f"{changed}/discover.chunk.153.js")
+
+    assert listed.text.startswith(f'{{"discover":"{changed}/","lens":"{LENS}"}}["{changed}/a.js"]')
+    assert chunk.text.startswith("(null===(I=D))") and where(chunk) == (5601, f"{BUNDLES}/discover.chunk.153.js")
+    assert "image: docker.elastic.co/kibana/kibana:8.19.26\n" in (PLATFORM.parent / "compose.yaml").read_text()
 
 
 def test_the_space_list_holds_the_current_space_alone_and_a_write_to_it_goes_to_the_gate(browse):

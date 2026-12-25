@@ -1205,9 +1205,9 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `upstream.conf`에 씀. 이미지에는 자리만 있음(`server_name _`, `127.0.0.1:9`). 그래서 `Host`가 무엇이든 그 stack의
   사이트로 감. w2의 WordPress는 `/etc/slot.env`의 `SITE_NAME`으로 `WP_HOME`을 정함.
 - 사이트 이름: `w<번호>.range.fsl.aps.or.kr`. id와 도메인 하나(`cr/config.py`의 `SITE_DOMAIN`, `CR_SITE_DOMAIN`으로
-  바꿈)로 계산함(`config.site_name`). 공개 DNS의 와일드카드 레코드 `*.range.fsl.aps.or.kr`(DNS only)이 edge의 인터넷
-  주소 121.134.88.42를 가리킴. 그 주소는
-  range 안에서만 닿음. 주소는 `https://<사이트 이름>/`이고 edge가 TLS를 끝냄. slot cloud-init이 이름을 보냄: kali는 `/etc/hosts`에 적고(`stack_plan.hosts_named`), infra는 `SITES`로,
+  바꿈)로 계산함(`config.site_name`). Kali와 infra의 `/etc/hosts`가 edge의 인터넷 주소
+  121.134.88.42를 가리킴. 그 주소는
+  range 안에서만 닿고 공개 DNS에는 레코드가 없음(DECISIONS 2026-12-25). 주소는 `https://<사이트 이름>/`이고 edge가 TLS를 끝냄. slot cloud-init이 이름을 보냄: kali는 `/etc/hosts`에 적고(`stack_plan.hosts_named`), infra는 `SITES`로,
   WAF는 `SITE`로, target은 `SITE_NAME`으로 받음. 케이스의 헤더는 `{site}`로
   적고 라운드마다 채움(`actions.on_site`). 방어 파일은 `server.conf` 하나임(DECISIONS 2026-12-07 「Wargames are numbered」).
   룰 테스트의 임시 인스턴스(`probe.conf`)도 server 하나(`server_name _`)가 `server.conf`를 읽음.
@@ -1345,7 +1345,7 @@ flowchart TB
 | target | 워게임의 앱. w1은 Docker 컨테이너 `board`, `board-db`이고 DB는 VM 안 Docker 내부망에만 있음. w2는 VM에 설치한 nginx, PHP-FPM, MariaDB이고 DB는 VM 안에서만 받음 |
 
 - 사이트는 HTTPS로만 받음. 라우터의 nginx(edge)가 443에서 TLS를 끝내고 WAF로 평문 HTTP를 넘기며, 80은 https로 301을 돌려줌.
-  포트포워딩은 없음. `w<번호>.range.fsl.aps.or.kr`은 공개 DNS의 와일드카드와 Kali, 고객의 `/etc/hosts`에서 공인 IP
+  포트포워딩은 없음. `w<번호>.range.fsl.aps.or.kr`은 Kali와 infra(고객)의 `/etc/hosts`에서 공인 IP
   121.134.88.42로 풀림(DECISIONS 2026-12-07). 인증서는 플랫폼 VM이 받은 Let's Encrypt 와일드카드임(DECISIONS 2026-12-11).
   WAF의 server는 하나이므로 어느 `Host`든 그 stack의 사이트로 감.
 - 센서는 라우터의 `dmz` NIC에서 edge와 WAF 사이의 평문 HTTP를 봄. WAF가 막은 요청도 센서에 닿음.
@@ -1416,7 +1416,7 @@ flowchart TB
    지운 워게임의 stack은 빈 번호가 생기면 채우기가 다시 만듦. 반납한 range의 워게임도 대기 range가 모자라면 반납한 번호는 그 워게임이 먼저 받음. 모든 번호를 할당이 잡고 있거나
    반납하는 중이거나 만들거나 지우는 중일 때, 그리고 빈 번호가 남아 있어도 그 수를 넘거나 Nova limits에 VM 4대
    자리가 없는데 지울 stack이 없을 때는 바로 `503 range_quota_full`. 할당이 잡지 않은 번호가
-   반납, 삭제, 생성 중이면 대신 `503 range_not_free_yet`과 `retry_after`를 받고, 메인 화면은 5분까지 다시 요청함.
+   반납, 삭제, 생성 중이면 대신 `503 range_not_free_yet`과 `retry_after`를 받고, 메인 화면과 관리자 화면의 버튼(직접 해보기, range 열기, 보내 보기, 점검)은 5분까지 다시 요청함.
    - 학습자는 라운드가 있든 없든 열린 할당을 하나만 잡음(DECISIONS 2026-12-03). 같은 워게임을 다시 열면 `200`과 잡고 있는 할당을, 다른 워게임은 반납할 때까지 `409 range_held`를 받음. 관리자는 제한이 없음.
 3. 할당 하나에서 라운드를 여러 번 열 수 있음.
    - 판정 파일이 check뿐인 워게임은 목표를 하나라도 잃은 할당에서 새 라운드를 시작하지 않음(`409 objective_fallen`). w1과 w2는 reset이 라운드마다 데이터를 되돌리므로 이 제한이 없음.

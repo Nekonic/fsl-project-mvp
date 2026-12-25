@@ -84,14 +84,14 @@ VM 4대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니다(
 - Glance의 역할 이미지 3개. `uv run bin/bake deploy/roles/<역할>`이 만들고 그 이름을 `cloud.yaml`의
   `compute.images`에 적습니다. target VM은 워게임마다 자기 이미지(워게임 문서의 `image`)로 뜹니다. 이 클라우드가 지금 쓰는 이름은 [docs/state/now.md](docs/state/now.md)에 있고,
   만드는 법은 [이미지](docs/OPENSTACK.md#36-images)에 있습니다.
-- 공개 DNS의 와일드카드 A 레코드 `*.range.fsl.aps.or.kr` → edge의 인터넷 주소(121.134.88.42), 프록시 없이(DNS only).
-  다른 도메인을 쓰면 플랫폼 환경 변수 `CR_SITE_DOMAIN`에 적습니다.
-- 그 zone의 DNS를 고칠 수 있는 Cloudflare API 토큰(`~/.cache/fsl-work/cloudflare-dns-token`). 플랫폼 VM이 이 토큰으로
+- range 사이트의 도메인(기본 `range.fsl.aps.or.kr`). 다른 도메인을 쓰면 플랫폼 환경 변수 `CR_SITE_DOMAIN`에 적습니다. 이
+  이름은 range 안의 `/etc/hosts`에서만 풀리므로 공개 DNS에 A 레코드를 만들지 않습니다.
+- 그 도메인이 속한 zone의 DNS를 고칠 수 있는 Cloudflare API 토큰(`~/.cache/fsl-work/cloudflare-dns-token`). 플랫폼 VM이 이 토큰으로
   사이트용 Let's Encrypt 와일드카드 인증서를 받고 갱신합니다([사이트 인증서](docs/OPENSTACK.md#58-the-range-sites-certificate)).
 
 | VM | flavor 키 | 조건 |
 |---|---|---|
-| 플랫폼 VM | `compute.flavors.platform` | 2 vCPU, 8 GB RAM, 40 GB 디스크 이상(예: `m1.large`) |
+| 플랫폼 VM | `compute.flavors.platform` | 2 vCPU, 8 GB RAM, 40 GB 디스크 이상(예: `m1.large`). 라운드 4개를 함께 돌리려면 6 vCPU, 16 GB |
 | range의 VM | `compute.flavors.<역할>` | 디스크가 이미지의 `min_disk` 이상(지금 이미지는 모두 30 GB). 지정하지 않으면 `dba.small` |
 
 quota는 인스턴스 1 + 4 × 동시에 서는 range 수, floating IP 1개가 필요합니다. 동시에 서는 range 수는 `compute.max_ranges`이고,
@@ -336,7 +336,7 @@ Agent는 플랫폼 VM의 `/opt/cr/claude-oauth-token`에 든 토큰으로 Claude
 - 플랫폼 VM의 보안 그룹은 22, 80, 443, 2222, 8000을 `network.allowed` 대역에만 엽니다. 기본값은
   `0.0.0.0/0`입니다. 80과 443은 플랫폼이 직접 TLS를 받을 때만 쓰고, 컨테이너는 기본으로 이 둘을 열지 않습니다
   ([HTTPS](docs/OPENSTACK.md#57-the-public-address-over-https)).
-- 사이트 이름 `w<번호>.range.fsl.aps.or.kr`은 공개 DNS의 와일드카드 레코드 하나로 edge의 인터넷 주소를 가리키지만,
+- 사이트 이름 `w<번호>.range.fsl.aps.or.kr`은 Kali와 infra의 `/etc/hosts`에서 edge의 주소 121.134.88.42로 풀리고,
   그 주소에는 range 안에서만 닿습니다. 사이트는 `https://`로만 받고 80은 https로 넘깁니다. 공격 플레이어가 사이트 창에서 보낸 요청은 공격 API와 같은 길로 나갑니다. 방어 플레이어의 요청은 infra
   VM에서 고객 주소로 나가고, 공격 행동으로 세지 않습니다.
 - 사이트 창이 붙이는 보안 헤더는 [ARCHITECTURE.md](docs/ARCHITECTURE.md) "보안"에 있습니다.
@@ -368,8 +368,8 @@ ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS "sudo sh -c 'cd /var/backups/cr && ls -t
 
 ```bash
 CR_STORE_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker exec -i cr-postgres bash -s" \
-CR_PROBES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker compose -f /opt/cr/compose.yaml run --rm --no-deps -T --user cr --entrypoint bash platform -s" \
-CR_KEYS_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker compose -f /opt/cr/compose.yaml run --rm --no-deps -T --user root --entrypoint bash platform -s" \
+CR_PROBES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker compose -f /opt/cr/compose.yaml run --rm --no-deps -T --user cr --entrypoint bash data -s" \
+CR_KEYS_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker compose -f /opt/cr/compose.yaml run --rm --no-deps -T --user root --entrypoint bash data -s" \
 CR_CERTIFICATES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo bash -s" \
   bin/backup --keep 2
 ```
@@ -401,8 +401,8 @@ DB 내용 전체를 한 트랜잭션으로 바꾸고, 같은 시각의 `probes-<
 ```bash
 ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS 'cd /opt/cr && sudo docker compose stop platform'
 CR_STORE_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker exec -i cr-postgres bash -s" \
-CR_PROBES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker compose -f /opt/cr/compose.yaml run --rm --no-deps -T --user cr --entrypoint bash platform -s" \
-CR_KEYS_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker compose -f /opt/cr/compose.yaml run --rm --no-deps -T --user root --entrypoint bash platform -s" \
+CR_PROBES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker compose -f /opt/cr/compose.yaml run --rm --no-deps -T --user cr --entrypoint bash data -s" \
+CR_KEYS_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker compose -f /opt/cr/compose.yaml run --rm --no-deps -T --user root --entrypoint bash data -s" \
 CR_CERTIFICATES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo bash -s" \
   bin/backup --restore backups/store-20261126T110000+0900.pgdump
 ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS 'cd /opt/cr && sudo docker compose start platform'

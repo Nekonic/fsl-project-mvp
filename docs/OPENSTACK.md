@@ -470,7 +470,7 @@ quota. It does not read `security_groups`: the range takes the same number of
 groups for any number of stacks (below). A shortfall names the remedy: an admin raises the quota, or
 `compute.max_ranges` asks for fewer stacks.
 
-- The platform VM is 2 vCPU, 8 GB RAM and 60 GB disk (`m1.large`).
+- The platform VM is 6 vCPU, 16 GB RAM and 60 GB disk (`dba.range`).
 - Each range stack is four VMs, `kali`, `waf`, `infra` and `target`, on their
   role flavors (`dba.small` unless `cloud.yaml` names another, §3.3).
 - Each stack also has four networks, five subnets (the `internet` LAN holds
@@ -540,12 +540,12 @@ flavor fits.
 
 | Key | Use | Notes |
 |---|---|---|
-| `platform` | platform VM | 8 GB RAM or more. With 4 GB, the OOM killer once killed Elasticsearch when sessions stacked up (DECISIONS 2026-10-10). Example `m1.large` (8 GB / 2 vCPU / 60 GB) |
+| `platform` | platform VM | 8 GB RAM or more. With 4 GB, the OOM killer once killed Elasticsearch when sessions stacked up (DECISIONS 2026-10-10). 2 vCPU carry 1 or 2 rounds; with 4 at once they stood at load 9 (DECISIONS 2026-12-25). Example `m1.large` (8 GB / 2 vCPU / 60 GB) |
 | `kali`, `waf`, `infra`, `target` | each range VM of that role | optional; `dba.small` when left out, the WAF included (`docs/DECISIONS.md`, 2026-11-18). Every role image has `min_disk` 30 GB, which `dba.small`'s 30 GB holds; an image baked on a larger disk does not fit it (§3.6). The target boots the wargame's own image (`image` in its stored document), whose `min_disk` the target flavor must hold |
 
 **(this cloud)** The cloud has `m1.large` (8 GB / 2 vCPU / 60 GB), `m1.medium`
 (4 GB / 2 vCPU / 30 GB), `dba.small`, `dba.medium` (8 GB / 4 vCPU / 40 GB) and
-`dba.range` (16 GB / 6 vCPU / 60 GB). `cloud.yaml` names `m1.large` for
+`dba.range` (16 GB / 6 vCPU / 60 GB). `cloud.yaml` names `dba.range` for
 `platform`; the range VM roles take `dba.small`. A range VM keeps its flavor
 until its stack is replaced, and a new flavor name makes every stack stale (§6).
 Check that every flavor `cloud.yaml` names exists on your cloud.
@@ -1620,9 +1620,11 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
 - After a kept store archive it archives `/data/probes`, the probes each wargame
   version's check recorded, as `backups/probes-<the same stamp>.tar`
   (`CR_PROBES_EXEC`, default `docker compose -f <checkout>/compose.yaml run
-  --rm --no-deps -T --user cr --entrypoint bash platform -s`). A new container
-  of the `platform` service reaches the `platformdata` volume, so the backup
-  works while `platform` is stopped, as a replace stops it.
+  --rm --no-deps -T --user cr --entrypoint bash data -s`). The `data`
+  service is the platform image over the `platformdata` volume, started only
+  by these commands, so the backup works while `platform` is stopped, as a
+  replace stops it. It keeps no Docker log: with one, a 305 MB archive wrote
+  1 GB of log and the backup took 3 min 37 s (2026-12-25).
   When that archive is not taken, the store archive just kept is removed too
   and the backup fails, so the newest backup is never a store whose probes
   were lost. `--restore` puts the archive beside the store back into
@@ -2284,7 +2286,8 @@ takes, in this order:
 
 When none is left it answers `503 range_quota_full` at once, or
 `503 range_not_free_yet` with `retry_after` while a number nobody holds is
-being deleted or built; `range_unavailable` stays for a short failure (the cloud not answering). Heat and Nova are read
+being deleted or built (the home page and the staff buttons that need a
+range ask again for up to 5 minutes); `range_unavailable` stays for a short failure (the cloud not answering). Heat and Nova are read
 before the lock, and Nova's limits only when the likely choice is a new stack;
 when the choice under the lock needs a new stack that read did not expect
 (another press took the ready one meanwhile), the press leaves the lock and

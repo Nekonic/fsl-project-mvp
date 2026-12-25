@@ -19,14 +19,14 @@ type Fabric = Schemas["Fabric"];
 const PAST_DEADLINE_MS = 1_000;
 const CLOSE_COLUMN_WIDTH = "12rem";
 
-type SlotState = "allocated" | "idle" | "running" | "failed" | "empty";
+type SlotState = "allocated" | "idle" | "running" | "deleting" | "failed" | "empty";
 
-const SLOT_TONE: Record<Exclude<SlotState, "running" | "empty">, TextTone> = { allocated: "info", idle: "ok", failed: "danger" };
+const SLOT_TONE: Record<Exclude<SlotState, "running" | "deleting" | "empty">, TextTone> = { allocated: "info", idle: "ok", failed: "danger" };
 const SERVER_TONE: Partial<Record<Server["state"], TextTone>> = { setting_up: "warn", building: "warn", failed: "danger" };
 
 function slotStateOf(slot: SlotLine): SlotState {
   if (slot.allocation !== null) return "allocated";
-  if (slot.refill.state === "running" || slot.refill.state === "failed") return slot.refill.state;
+  if (slot.refill.state === "running" || slot.refill.state === "deleting" || slot.refill.state === "failed") return slot.refill.state;
   if (slot.wargame) return "idle";
   return slot.refill.reason ? "failed" : "empty";
 }
@@ -93,10 +93,10 @@ function SlotsCard({ slots, pool, onReturned }: {
         const state = slotStateOf(slot);
         return (
           <Stack gap="sm">
-            {state !== "empty" && <Row>{state === "running"
+            {state !== "empty" && <Row>{state === "running" || state === "deleting"
               ? <Badge tone="warn">{tFor("range.slot_state", state)}</Badge>
               : <Text tone={SLOT_TONE[state]}>{tFor("range.slot_state", state)}</Text>}</Row>}
-            {state !== "running" && <ServersNotRunning standing={pool.get(slot.slot)} />}
+            {state !== "running" && state !== "deleting" && <ServersNotRunning standing={pool.get(slot.slot)} />}
             <SlotProblems standing={pool.get(slot.slot)} slot={slot} />
           </Stack>
         );

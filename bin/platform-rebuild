@@ -72,9 +72,9 @@ STORE_PROBE = (
 )
 STORE_EXEC = "sudo docker exec -i cr-postgres bash -s"
 PROBES_EXEC = (f"sudo docker compose -f {CHECKOUT}/compose.yaml run --rm --no-deps -T --user cr "
-               "--entrypoint bash platform -s")
+               "--entrypoint bash data -s")
 KEYS_EXEC = (f"sudo docker compose -f {CHECKOUT}/compose.yaml run --rm --no-deps -T --user root "
-             "--entrypoint bash platform -s")
+             "--entrypoint bash data -s")
 CERTIFICATES_EXEC = "sudo bash -s"
 REGISTRY = "ghcr.io"
 OWNER = "nekonic"

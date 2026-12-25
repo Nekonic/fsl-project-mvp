@@ -143,8 +143,8 @@ def test_the_nightly_backup_finds_the_store_and_as_root_the_keys_without_being_t
     vm, new = Vm(tmp_path / "vm", HELD), Vm(tmp_path / "new", {"store": "auth_user 1\n"})
     ran = f"compose -f {ROOT}/compose.yaml run --rm --no-deps -T --user"
     vm.command("shims/docker", f"""case "$*" in
-  "exec -i cr-postgres bash -s"|"{ran} root --entrypoint bash platform -s") exec {vm.way};;
-  "{ran} cr --entrypoint bash platform -s") chmod 000 "$0/../../data/jump"; {vm.way}; said=$?
+  "exec -i cr-postgres bash -s"|"{ran} root --entrypoint bash data -s") exec {vm.way};;
+  "{ran} cr --entrypoint bash data -s") chmod 000 "$0/../../data/jump"; {vm.way}; said=$?
     chmod 700 "$0/../../data/jump"; exit $said;;
 esac
 exit 1""".replace("$0/../..", str(vm.root)))

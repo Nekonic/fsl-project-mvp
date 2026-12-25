@@ -137,6 +137,17 @@ describe("opening a range", () => {
     expect(called.filter((call) => call.startsWith("POST"))).toEqual(["POST /api/allocations/", "POST /api/allocations/957/close/", "POST /api/allocations/"]);
   });
 
+  it("says it is opening the range once the answer has taken 2 seconds", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    openHome({ "POST /api/allocations/": () => new Promise<Response>(() => undefined) });
+    await vi.waitFor(() => expect(document.querySelector(".tile")).toBeTruthy());
+    fireEvent.click(await openButton(t("matchup.pvp")));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(screen.queryByText(/range 여는 중/)).toBeNull();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(screen.getByText(t("home.range_opening", { seconds: 3 }))).toBeTruthy();
+  });
+
   it("waits, and says so, while the number the learner gave back is not free yet, and opens the range once it is", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     let free = false;

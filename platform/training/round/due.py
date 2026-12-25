@@ -36,6 +36,7 @@ def pass_benign(round_id: int) -> None:
         return
     passed_at = deadlines.now()
     customers.catch_up(found, passed_at)
+    lifecycle.start_reading(found, lifecycle.ALERTS_READ)
     found = lifecycle.end_if_due(found)
     if found.phase == lifecycle.RUNNING and not lifecycle.is_ending(found):
         deadlines.arm_benign_pass(found, max(customers.next_pass_at(found), passed_at + customers.pass_interval()))

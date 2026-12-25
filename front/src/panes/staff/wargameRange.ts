@@ -4,6 +4,7 @@ import { useServerNow } from "../../api/serverClock";
 import { untilAllocation, watchAllocation } from "../../api/watch";
 import { ELAPSED_TICK_MS, useSecondsWhile } from "../../elapsed";
 import { minutesSeconds } from "../../format";
+import { onceFree, useLeaving } from "../../onceFree";
 import type { CheckLine, RequestEntry, TriedKind, TryAnswer, TryRange } from "./wargameDocument";
 import { triedEntry } from "./wargameDocument";
 
@@ -93,7 +94,8 @@ export function useWritingRange(wargameId: string | null) {
     if (!wargameId) return null;
     setOpening(true);
     try {
-      const made = await api.post("/api/staff/wargames/{wargame_id}/range/", { params: { wargame_id: wargameId }, signal: left.current.signal });
+      const { signal } = left.current;
+      const made = await onceFree(() => api.post("/api/staff/wargames/{wargame_id}/range/", { params: { wargame_id: wargameId }, signal }), signal);
       if (alive()) setRange(made);
       return made;
     } catch (failed) {
@@ -219,6 +221,7 @@ export function useWargameCheck(wargameId: string | null, onFinished: (state: st
   const lastState = useRef<string | null>(null);
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
+  const leaving = useLeaving();
 
   const reread = useCallback(async () => {
     if (!wargameId) return;
@@ -247,7 +250,7 @@ export function useWargameCheck(wargameId: string | null, onFinished: (state: st
     setBusy(true);
     setError(undefined);
     try {
-      await api.post("/api/staff/wargames/{wargame_id}/check/", { params: { wargame_id: wargameId } });
+      await onceFree(() => api.post("/api/staff/wargames/{wargame_id}/check/", { params: { wargame_id: wargameId } }), leaving);
       await reread();
     } catch (failed) {
       setError(failedAs(failed));

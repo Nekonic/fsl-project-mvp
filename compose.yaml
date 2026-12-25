@@ -161,6 +161,16 @@ services:
       - ./wargames:/src/wargames:ro
       - platformdata:/data
 
+  data:
+    platform: linux/amd64
+    restart: unless-stopped
+    profiles: [data]
+    image: ghcr.io/nekonic/cr-platform:${CR_IMAGE_TAG:-dev}
+    networks: [mgmt]
+    logging: {driver: none}
+    volumes:
+      - platformdata:/data
+
   bots:
     platform: linux/amd64
     restart: unless-stopped

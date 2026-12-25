@@ -259,6 +259,15 @@ describe("playing a problem from its editor", () => {
     expect(bodiesOf(served, OPEN)).toHaveLength(made);
   });
 
+  it("waits, and says so, while no range is free yet, and goes on by itself once one is", async () => {
+    let tries = 0;
+    const { root } = await opened(STORED, { "GET /api/allocations/": ranges(), "POST /api/allocations/": () => ((tries += 1) < 2 ? refusal(503, "range_not_free_yet", "", { retry_after: 0.05 }) : json({ allocation: 77 }, 201)) });
+    press(root, t("staff.problem.try_it"));
+    await waitFor(() => expect(root.textContent).toContain(t("home.range_wait", { seconds: 0 })));
+    await waitFor(() => expect(location.pathname).toBe("/allocations/77"));
+    expect(tries).toBe(2);
+  });
+
   it.each([
     ["wargame_not_checked", t("staff.problem.wargame_not_checked", { wargame: "w2 Second" })], ["range_quota_full", t("error.range_quota_full")],
   ])("says why it cannot when the range is refused with %s", async (code, said) => {

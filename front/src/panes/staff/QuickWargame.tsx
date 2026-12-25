@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useRef, useState } from "preact/hooks";
 import { api, type ApiError } from "../../api/client";
 import { useResource } from "../../api/hooks";
+import { onceFree, useLeaving } from "../../onceFree";
 import { errorText, fieldErrors, formErrors, t } from "../../strings";
 import { Badge, Button, Card, ErrorList, Field, FieldNote, Fields, Form, Input, Row } from "../../ui";
 import type { Checking } from "./CheckPanel";
@@ -30,6 +31,7 @@ export function QuickWargame({ fields, onFields, stored, checkHref, checking, re
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<ApiError | undefined>(undefined);
   const made = useRef(stored?.id);
+  const leaving = useLeaving();
   const run = checking?.check ?? (stored?.version?.check_result as CheckRun | null | undefined) ?? null;
   const elapsed = useCheckElapsed(run, busy);
   const running = run?.state === "running";
@@ -52,9 +54,9 @@ export function QuickWargame({ fields, onFields, stored, checkHref, checking, re
     setRefused(undefined);
     setBusy(true);
     try {
-      now = await written(given);
-      made.current = now.id;
-      await api.post("/api/staff/wargames/{wargame_id}/check/", { params: { wargame_id: now.id } });
+      const { id } = now = await written(given);
+      made.current = id;
+      await onceFree(() => api.post("/api/staff/wargames/{wargame_id}/check/", { params: { wargame_id: id } }), leaving);
       started = true;
     } catch (failed) {
       const told = failedAs(failed);

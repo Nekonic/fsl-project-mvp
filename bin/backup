@@ -16,9 +16,9 @@ ROOT = Path(__file__).resolve().parent.parent
 BACKUPS = ROOT / "backups"
 STORE_EXEC = "docker exec -i cr-postgres bash -s"
 PROBES_EXEC = shlex.join(["docker", "compose", "-f", str(ROOT / "compose.yaml"), "run", "--rm", "--no-deps", "-T",
-                          "--user", "cr", "--entrypoint", "bash", "platform", "-s"])
+                          "--user", "cr", "--entrypoint", "bash", "data", "-s"])
 KEYS_EXEC = shlex.join(["docker", "compose", "-f", str(ROOT / "compose.yaml"), "run", "--rm", "--no-deps", "-T",
-                        "--user", "root", "--entrypoint", "bash", "platform", "-s"])
+                        "--user", "root", "--entrypoint", "bash", "data", "-s"])
 TAKE_PROBES = b"mkdir -p /data/probes && tar -C /data -cf - probes\n"
 KEPT_KEYS = ("jump", "secret-key", "ssh")
 TAKE_KEYS = f"""cd /data

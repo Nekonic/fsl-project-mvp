@@ -13,6 +13,7 @@ import {
   Tile, Tiles, phaseWordTone, pvpTileLook, sideTileLook, type Column,
 } from "../ui";
 import { useSecondsWhile } from "../elapsed";
+import { NOT_FREE_YET, onceFree } from "../onceFree";
 import { rememberRoundLine } from "../roundMemory";
 import { readRoundAhead } from "../console/RoundHeader";
 import { rangeAskOf } from "./rangeAsk";
@@ -167,28 +168,7 @@ async function rangeMadeFor(wargame: string): Promise<number | null> {
   }
 }
 
-const NOT_FREE_YET = "range_not_free_yet";
-const NOT_FREE_TRIES = 60;
-const NOT_FREE_AGAIN_S = 5;
-
-function pause(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
-  });
-}
-
-async function openOnceFree(wargame: string, signal: AbortSignal, onWait: () => void) {
-  for (let left = NOT_FREE_TRIES; ; left -= 1) {
-    try {
-      return await openAllocation(wargame, { signal });
-    } catch (failed) {
-      if (!(failed instanceof ApiError) || !failed.has(NOT_FREE_YET) || left === 0) throw failed;
-      onWait();
-      await pause((Number(failed.param("retry_after")) || NOT_FREE_AGAIN_S) * 1000, signal);
-    }
-  }
-}
+const OPENING_SHOWN_AFTER_S = 2;
 
 interface OpenRefusal {
   wargame: string;
@@ -208,7 +188,7 @@ function ReturnFirst({ range, onReturn }: { range: HeldRange | undefined; onRetu
 function ProblemTiles({ catalogue, held }: { catalogue: Catalogue; held: HeldRange[] }) {
   const under = useRangeOpening();
   const opening = under?.key ?? null;
-  const waitedFor = useSecondsWhile(under?.waiting === true);
+  const waitedFor = useSecondsWhile(under !== null);
   const [refused, setRefused] = useState<OpenRefusal | undefined>(undefined);
   const holding = heldRangeOf(refused?.error);
   const openRange = async (wargame: string, problem?: Problem, returned?: number) => {
@@ -220,7 +200,7 @@ function ProblemTiles({ catalogue, held }: { catalogue: Catalogue; held: HeldRan
     setRefused(undefined);
     try {
       if (returned) await api.post("/api/allocations/{allocation_id}/close/", { params: { allocation_id: returned }, signal: stop.signal });
-      const allocation = await openOnceFree(wargame, stop.signal, () => setRangeOpening({ ...mine, waiting: true }));
+      const allocation = await onceFree(() => openAllocation(wargame, { signal: stop.signal }), stop.signal, () => setRangeOpening({ ...mine, waiting: true }));
       navigate(to.allocation(allocation.allocation, pressed));
     } catch (failed) {
       if (stop.signal.aborted) return;
@@ -254,7 +234,9 @@ function ProblemTiles({ catalogue, held }: { catalogue: Catalogue; held: HeldRan
                       onClick={() => void openRange(problem.wargame, problem)}>{t("home.open_range")}</Button>} />
                 ))}
               </Tiles>
-              {under?.waiting && under.wargame === group.wargame && <InView when={under.key}><Loading>{t("home.range_wait", { seconds: waitedFor })}</Loading></InView>}
+              {under?.wargame === group.wargame && (under.waiting || waitedFor >= OPENING_SHOWN_AFTER_S) && (
+                <InView when={under.key}><Loading>{t(under.waiting ? "home.range_wait" : "home.range_opening", { seconds: waitedFor })}</Loading></InView>
+              )}
               {refused?.wargame === group.wargame && (
                 <InView when={refused}>
                   {holding !== null

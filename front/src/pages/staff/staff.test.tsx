@@ -146,8 +146,8 @@ describe("the ranges", () => {
   it("show which wargame each is of, its state, who holds it until when and only the servers that do not run, and leave out a place with nothing in it", async () => {
     const running = { host: "host-one", server: "one", status: "ACTIVE", state: "running" };
     const off = { host: "host-two", server: "two", status: "SHUTOFF", state: "off" };
-    served(rangeOf([slot(1, { allocation: 895, opened_by: "learner-one", expires_at: "2026-01-02T03:04:05Z" }), slot(2), slot(3, { refill: { state: "running", reason: "" } }), slot(4, { refill: { state: "failed", reason: "no host" } }), slot(5, { wargame: "" })], {
-      "GET /api/staff/range/pool/": () => json({ slots: [standing(1, [running]), standing(2, [running, off]), standing(3, [off]), { ...standing(4), blocked: ["a port is held"] }, standing(5)] }),
+    served(rangeOf([slot(1, { allocation: 895, opened_by: "learner-one", expires_at: "2026-01-02T03:04:05Z" }), slot(2), slot(3, { refill: { state: "running", reason: "" } }), slot(4, { refill: { state: "failed", reason: "no host" } }), slot(5, { wargame: "" }), slot(6, { refill: { state: "deleting", reason: "" } })], {
+      "GET /api/staff/range/pool/": () => json({ slots: [standing(1, [running]), standing(2, [running, off]), standing(3, [off]), { ...standing(4), blocked: ["a port is held"] }, standing(5), standing(6, [off])] }),
     }));
     render(<Range params={{}} />);
     await screen.findByText("host-two");
@@ -156,6 +156,7 @@ describe("the ranges", () => {
       ["w1", `${t("range.slot_state.idle")}host-two ${t("server_state.off")}`, "", "", ""],
       ["w1", t("range.slot_state.running"), "", "", ""],
       ["w1", `${t("range.slot_state.failed")}a port is heldno host`, "", "", ""],
+      ["w1", t("range.slot_state.deleting"), "", "", ""],
     ]);
     expect(screen.getAllByText("w1")[0]!.closest("a")?.getAttribute("href")).toBe("/allocations/895");
   });
