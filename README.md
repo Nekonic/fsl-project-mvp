@@ -5,16 +5,15 @@ DBA는 Defend & Breach Arena의 약자로, 동아리 서버 운영을 앞둔 신
 
 동아리 서버에는 AI 에이전트와 봇의 공격이 계속 들어오지만, 운영 중인 서버로 막는 연습을 할 수는 없습니다.
 이 훈련장은 OpenStack에 연습용 웹 사이트를 따로 띄우고, 라운드마다 공격 쪽과 방어 쪽에 플레이어를 하나씩
-둡니다. 공격 쪽은 사람이거나 Agent입니다. 방어자는 Kibana에서 로그를 읽고, 터미널에서 WAF(nginx, ModSecurity,
+둡니다. 한쪽은 사람이 맡고,
+다른 쪽은 사람이나 Agent가 맡습니다. Agent는 AI 플레이어입니다. 방어자는 Kibana에서 로그를 읽고, 터미널에서 WAF(nginx, ModSecurity,
 OWASP CRS) 설정과 Suricata 룰을 고쳐 공격을 막습니다.
 
 라운드에는 정상 고객 요청과 검색엔진 크롤러, 스캐너 요청이 함께 들어옵니다. 방어자는 그중에서 공격을
-골라내야 합니다. 고객 요청을 막는 WAF 설정을 reload하면 실수로 세고 플랫폼이 직전 설정으로 되돌립니다. 실수가 3회면
-라운드가 방어 실패로 끝납니다. 고객은 워게임에
-적힌 정상 요청을 되풀이해 보내므로, 정상 요청이 없는 워게임에는 고객이 오지 않고 실수도 세지 않습니다. w1과 w2에는
-둘 다 정상 요청이 있습니다.
+골라내야 합니다. 정상 고객의 요청을 막는 WAF 설정을 적용하면 실수 1회로 세고, 플랫폼이 직전 설정으로 되돌립니다.
+실수가 3회면 라운드가 방어 실패로 끝납니다.
 
-신입 부원은 동아리 레슨을 다 들은 뒤에 이곳에서 실전처럼 공방을 합니다. 처음 온 신입이 바로 하는 곳은 아닙니다. 신입 부원은 주로 방어를 맡고, 공격이 어떻게 들어오는지 보려고 공격 쪽을 맡기도 합니다. 기존 부원은 문제를 만들고
+신입 부원은 동아리 레슨을 다 들은 뒤에 이곳에서 실전처럼 공방을 합니다. 주로 방어를 맡고, 공격이 어떻게 들어오는지 보려고 공격 쪽을 맡기도 합니다. 기존 부원은 문제를 만들고
 1:1에서 상대 플레이어를 맡습니다.
 
 목표는 사이트에서 공격자가 빼내거나 바꾸려는 데이터입니다. w1은 회원 계정, w2는 회원 DB, 게시판 관리자 권한,
@@ -30,13 +29,14 @@ O나 X가 나오고, 잃은 목표에는 탈취 시각이 함께 나옵니다. �
 | `w1` | `w1.range.fsl.aps.or.kr` | `apps/board` | Django 게시판, MySQL |
 | `w2` | `w2.range.fsl.aps.or.kr` | `wargames/w2/image` | 2024년 7월의 동아리 웹사이트. WordPress, PHP, MariaDB |
 
-워게임은 저장소(DB)에 있는 번호 붙은 문서입니다(w1~w50). 번호를 주고 돌려주는 규칙은 [ARCHITECTURE.md](docs/ARCHITECTURE.md) "용어"의 워게임에 있습니다. 관리자 계정과 Agent만 라운드를 한 연습용 워게임은 플랫폼 VM의 `manage.py remove_scratch_wargame`이
-라운드 기록까지 통째로 지우고 번호를 돌려줍니다. 상단 메뉴 "관리자"의 워게임 화면(`/staff`)이나 관리자 API로 만들고
-고치며, 고칠 때마다 버전이 하나 늘어납니다. 자기 서비스로 워게임을 만들어 학습자가 풀게 하기까지는
-[docs/WARGAME-GUIDE.md](docs/WARGAME-GUIDE.md)를 처음부터 따라 합니다. w1과 w2는 예제로, 내보낸 문서(`wargames/w1/wargame.json`, `wargames/w2/wargame.json`)를
-`uv run bin/cloud up`이 워게임 버전이 하나도 없는 저장소에 가져옵니다. `wargames/w<번호>/`에는 예제의 target 이미지를
-굽는 파일이 있고, w1의 앱은 `apps/board/`에 따로 두어 앱 버전이나 취약한 설정을 compose build args로 넘깁니다. w2의 사이트
-파일과 DB는 저장소에 없습니다.
+워게임은 관리자가 관리자 화면(`/staff`)이나 관리자 API로 만들고 고칩니다. 내용은 플랫폼의 DB에 저장되고, 고칠 때마다
+버전이 하나 늘어납니다. 번호는 w1부터 w50까지이고, 번호를 주고 돌려주는 규칙은 [ARCHITECTURE.md](docs/ARCHITECTURE.md)
+"용어"의 워게임에 있습니다. 자기 서비스로 워게임을 만들어 학습자가 풀게 하기까지는
+[docs/WARGAME-GUIDE.md](docs/WARGAME-GUIDE.md)를 처음부터 따라 합니다.
+
+w1과 w2는 예제입니다. `uv run bin/cloud up`은 워게임 버전이 하나도 없는 DB에 `wargames/w1/wargame.json`과
+`wargames/w2/wargame.json`을 가져옵니다. target 이미지를 만드는 파일은 `wargames/w<번호>/image/`에, w1의 앱 코드는
+`apps/board/`에 있습니다. w2의 사이트 파일과 DB는 저장소에 없습니다.
 
 지금은 웹 공격만 다룹니다.
 
@@ -54,9 +54,10 @@ O나 X가 나오고, 잃은 목표에는 탈취 시각이 함께 나옵니다. �
 
 ## 구성
 
-플랫폼 VM 1대에서 콘솔과 API, Elasticsearch, Kibana가 돌아갑니다. 라운드는 range 하나에서 진행합니다. range는
-VM 4대로 된 OpenStack Heat stack이고, 문제를 누를 때 만듭니다(걸리는 시간은 [docs/state/now.md](docs/state/now.md)의 "누른 뒤 준비까지"). 대기 range 개수는 워게임마다
-관리자가 관리자 화면(`/staff`)에서 정하고 기본은 1입니다. 0으로 두면 누를 때만 만듭니다(`docs/OPENSTACK.md` §6.4).
+플랫폼 VM 1대에서 콘솔과 API, Elasticsearch, Kibana가 돌아갑니다. 라운드는 range 하나에서 진행합니다. range는 아래 VM
+4대로 된 OpenStack Heat stack입니다. 미리 만들어 둔 대기 range가 있으면 문제를 열 때 그것을 받고, 없으면 그때 만듭니다.
+걸리는 시간은 [docs/state/now.md](docs/state/now.md)의 "누른 뒤 준비까지"에, 대기 range 개수를 정하는 법은 아래
+[운영](#운영)에 있습니다.
 
 | VM | 역할 |
 |---|---|
@@ -81,9 +82,8 @@ VM 4대로 된 OpenStack Heat stack이고, 문제를 누를 때 만듭니다(걸
 - x86_64 호스트, Kolla-Ansible 2025.1 이상, Heat. compute node는 KVM을 권장합니다.
 - [외부 네트워크](docs/OPENSTACK.md#25-external-network-and-floating-ips-admin-once)와 floating IP pool, [인터넷 연결](docs/OPENSTACK.md#26-internet-egress)
 - [flavor](docs/OPENSTACK.md#33-flavors-admin-once-init-chooses). `init`은 flavor를 만들지 않습니다.
-- Glance의 역할 이미지 3개. `uv run bin/bake deploy/roles/<역할>`이 만들고 그 이름을 `cloud.yaml`의
-  `compute.images`에 적습니다. target VM은 워게임마다 자기 이미지(워게임 문서의 `image`)로 뜹니다. 이 클라우드가 지금 쓰는 이름은 [docs/state/now.md](docs/state/now.md)에 있고,
-  만드는 법은 [이미지](docs/OPENSTACK.md#36-images)에 있습니다.
+- Glance의 역할 이미지 3개(kali, waf, infra)와 워게임마다 target 이미지 1개. [설치](#설치)에서 `bin/bake`로 만듭니다. 이
+  클라우드가 지금 쓰는 이름은 [docs/state/now.md](docs/state/now.md)에 있습니다.
 - range 사이트의 도메인(기본 `range.fsl.aps.or.kr`). 다른 도메인을 쓰면 플랫폼 환경 변수 `CR_SITE_DOMAIN`에 적습니다. 이
   이름은 range 안의 `/etc/hosts`에서만 풀리므로 공개 DNS에 A 레코드를 만들지 않습니다.
 - 그 도메인이 속한 zone의 DNS를 고칠 수 있는 Cloudflare API 토큰(`~/.cache/fsl-work/cloudflare-dns-token`). 플랫폼 VM이 이 토큰으로
@@ -94,15 +94,24 @@ VM 4대로 된 OpenStack Heat stack이고, 문제를 누를 때 만듭니다(걸
 | 플랫폼 VM | `compute.flavors.platform` | 2 vCPU, 8 GB RAM, 40 GB 디스크 이상(예: `m1.large`). 라운드 4개를 함께 돌리려면 4 vCPU, 8 GB |
 | range의 VM | `compute.flavors.<역할>` | 디스크가 이미지의 `min_disk` 이상(지금 이미지는 모두 30 GB). 지정하지 않으면 `dba.small` |
 
-quota는 인스턴스 1 + 4 × 동시에 서는 range 수, floating IP 1개가 필요합니다. 동시에 서는 range 수는 `compute.max_ranges`이고,
-0이면 quota에서 계산하며 `bin/cloud init`은 `max_ranges`와 1 중 큰 수로 quota를 확인합니다. Nova의 quota는
-compute 노드에 남은 vCPU, RAM, 디스크를 보지 않고, 프로젝트 계정(member)은 그 값을 읽을 수 없습니다(`openstack hypervisor list`와
-placement가 403). 노드가 quota보다 적은 range를 올릴 수 있으면 올라가는 수를 `max_ranges`에 적습니다. 그 수를 넘는 range 요청은
-만들다 `No valid host was found`로 실패하지 않고 바로 `range_quota_full`로 거절됩니다. 지금 클라우드의 값은 [docs/state/now.md](docs/state/now.md)에 있습니다. vCPU와 RAM은
-플랫폼 flavor에 range마다 역할 flavor 4개를 더한 만큼입니다. range 하나를 `m1.large`와 `dba.small`로 띄우면
-인스턴스 5개, vCPU 6개, RAM 16384 MB입니다. 보안 그룹은 stack 수와 상관없이 9개입니다. 계산 방법과 target VM의 메모리 측정값은
-[Quotas](docs/OPENSTACK.md#32-quotas-admin-once-init-checks)와
+프로젝트 quota는 다음 양 이상이어야 합니다. N은 동시에 서는 range 수입니다.
+
+| 자원 | 필요한 양 |
+|---|---|
+| 인스턴스 | 1 + 4 × N |
+| vCPU, RAM | 플랫폼 flavor 1개분 + 역할 flavor 4개분 × N |
+| floating IP | 1개 |
+| 보안 그룹 | 9개. range 수와 상관없음 |
+
+플랫폼 VM을 `m1.large`로, range 1개를 `dba.small`로 띄우면 인스턴스 5개, vCPU 6개, RAM 16384 MB입니다. 계산 방법과 target VM의 메모리
+측정값은 [Quotas](docs/OPENSTACK.md#32-quotas-admin-once-init-checks)와
 [Flavors](docs/OPENSTACK.md#33-flavors-admin-once-init-chooses)에 있습니다.
+
+N은 `cloud.yaml`의 `compute.max_ranges`이고, 0이면 플랫폼이 quota에서 계산합니다. `bin/cloud init`은 `max_ranges`와 1 중 큰
+수로 quota를 확인합니다. compute 노드에 실제로 올라가는 range가 quota보다 적으면 올라가는 수를 `max_ranges`에 적습니다.
+프로젝트 계정(member)은 노드에 남은 vCPU, RAM, 디스크를 읽을 수 없어서, 적지 않으면 range를 만들다
+`No valid host was found`로 실패합니다. 적어 두면 그 수를 넘는 요청은 바로 `range_quota_full`로 거절됩니다. 지금 클라우드의
+값은 [docs/state/now.md](docs/state/now.md)에 있습니다.
 
 VM 1대에 클라우드 전체를 올려 시험하려면 [VM 1대로 시험하기](docs/OPENSTACK.md#9-try-it-in-one-vm-virtualbox-or-vmware)를 보세요.
 
@@ -115,9 +124,11 @@ git clone https://github.com/Nekonic/fsl-project-mvp.git && cd fsl-project-mvp
 uv run bin/cloud init
 ```
 
-`init`이 끝나면 역할 이미지 3개와 예제 워게임의 target 이미지를 만듭니다. `cloud.yaml`이 있어야 하므로 `init`보다 먼저 할
-수 없고, `up`은 역할 이미지가 없으면 멈춥니다. 프로젝트의 VM이 아닌 곳에서는 `--network`로 ssh가 닿는 네트워크를 적고,
-tcp 22를 여는 보안 그룹 `cr-bake`가 필요합니다([이미지](docs/OPENSTACK.md#36-images)).
+`init`이 끝나면 `cloud.yaml`이 생깁니다. 이제 역할 이미지 3개와 예제 워게임의 target 이미지를 만듭니다. `up`은 역할 이미지가
+없으면 멈춥니다. `bin/bake`는 이미지를 만들 VM을 띄우고 ssh로 들어가므로 먼저 tcp 22를 여는 보안 그룹 `cr-bake`를
+프로젝트에 만듭니다. 명령은 [가이드](docs/WARGAME-GUIDE.md) 1.4에 있고, `--remote-ip`에는 `bin/bake`를 돌리는 곳의
+주소 대역을 적습니다. 컨트롤러 노드처럼 프로젝트의 VM이 아닌 곳에서는 ssh가
+닿는 네트워크의 이름을 명령마다 `--network`로 적습니다([이미지](docs/OPENSTACK.md#36-images)).
 
 ```bash
 uv run bin/bake deploy/roles/kali
@@ -128,7 +139,7 @@ uv run bin/bake wargames/w2/image ~/site.tar.gz
 ```
 
 역할 이미지의 이름은 `cloud.yaml`에 적힙니다. w1과 w2의 이미지는 끝에 나온 id를 `wargames/w<번호>/wargame.json`의
-`image`에 적습니다. `site.tar.gz`는 저장소에 없으며, 없으면 w2 폴더를 `wargames`에서 빼고 `up`을 돌립니다.
+`image`에 적습니다. `site.tar.gz`는 저장소에 없습니다. 이 파일이 없으면 마지막 명령을 건너뛰고, `up`을 돌리기 전에 `wargames/w2` 폴더를 `wargames` 밖으로 옮깁니다.
 
 ```bash
 uv run bin/cloud up
@@ -196,7 +207,7 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
    문제 탭에서 만들고 공개합니다. 순서는 [docs/WARGAME-GUIDE.md](docs/WARGAME-GUIDE.md)에 있습니다.
 4. 메인 화면의 "문제"에서 문제를 고르고 "range 열기"를 누르면 range 하나를 받습니다. 준비된 range가
    없으면 그때 만들고, range 화면에 "준비 중"과 누른 뒤 지난 시간이 보입니다.
-5. 대전 방식을 고릅니다. Agent는 역할과 Agent 난이도를 고르고 시작을 누릅니다. 1:1은 역할을 고르고 만들기를 누릅니다.
+5. 대전 방식을 고릅니다. Agent를 골랐으면 역할과 Agent 난이도를 정하고 시작을 누릅니다. 1:1을 골랐으면 역할을 정하고 만들기를 누릅니다.
    상대가 메인 화면에서 참여하면 range를 연 사람이 시작을 누릅니다. Sandbox는 혼자 양쪽을 맡아 바로 시작합니다.
 6. 방어 콘솔의 왼쪽 메뉴에는 Kibana, 구성도, WAF, IDS가 있습니다. WAF 파일은 WAF 터미널에서 고친 뒤
    `sudo nginx -t`와 `sudo nginx -s reload`로 적용하고, IDS 룰은 IDS 터미널에서 고친 뒤 `sudo suricata -T`와
@@ -258,7 +269,7 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 
 | 명령 | 하는 일 |
 |---|---|
-| `uv run bin/cloud up` | 역할 이미지마다 서버를 하나 띄워 compute 노드의 이미지 캐시에 올리고 지운 뒤, 없는 것만 만들고 미리 띄울 stack을 맞춤 |
+| `uv run bin/cloud up` | `cloud.yaml`대로 없는 자원만 만들고 대기 range를 정한 개수에 맞춤. 그 전에 역할 이미지마다 서버를 하나 띄웠다 지워 compute 노드의 이미지 캐시에 올림 |
 | `uv run bin/cloud up --refresh --ref <ref>` | 플랫폼 VM을 그대로 두고 checkout을 ref로 옮겨 이미지를 받고 컨테이너만 다시 만듦. DB, 볼륨, range는 그대로. 역할 이미지, flavor, stack 템플릿이 바뀌었을 때는 쓸 수 없음. 사이트가 1분쯤 끊기고 Agent와 붙는 라운드가 끝남 |
 | `uv run bin/cloud up --replace` | 플랫폼 VM을 새로 만들고 range stack까지 맞춤. DB는 백업 후 복원. 사이트가 10분 넘게 끊김 |
 | `uv run bin/cloud down` | DB 백업 후 range stack, `cr-mgmt`, 플랫폼 VM 삭제 |
@@ -279,8 +290,8 @@ range(`/staff/range`)에서 모두 반납된 것을 보고 다시 실행합니�
    `cr-mgmt` 주소는 그대로입니다.
 4. DB 복원과 API 응답을 확인한 뒤에 이전 stack을 지웁니다. 중간에 실패하면 floating IP와 포트를 이전 VM에 돌려주고
    새 stack을 지웁니다.
-5. 템플릿, 이미지, flavor가 같은 range stack은 그대로 씁니다. 다른 stack은 그 워게임이
-   대기 range가 정한 개수보다 모자라면 다시 만들고 아니면 지웁니다(0이면 모두 지움).
+5. 템플릿, 이미지, flavor가 같은 range stack은 그대로 씁니다. 달라진 stack은, 그 워게임의 대기 range가 정한 개수보다
+   모자라면 다시 만들고 아니면 지웁니다. 개수가 0이면 모두 지웁니다.
 
 - 플랫폼 VM은 GitHub에서 커밋을, GHCR에서 이미지를 받습니다. 그래서 push한 커밋만 올릴 수 있습니다. 재구축 단계는
   [재구축과 삭제](docs/OPENSTACK.md#53-rebuild-and-delete--lossless)에 있습니다.
@@ -291,9 +302,9 @@ range(`/staff/range`)에서 모두 반납된 것을 보고 다시 실행합니�
 - `bin/cloud`가 쓰는 range API(`/api/staff/range/fabric/`, `/leftovers/`, `/pool/`)는
   [range](docs/OPENSTACK.md#6-the-range-substrate-openstack)에 있습니다.
 
-### 한 달에 한 번 확인할 것
+### 매달 점검
 
-실패를 알려 주는 알림은 없습니다. 플랫폼 VM에 `ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS`로 들어가 확인합니다.
+실패를 알려 주는 알림은 없습니다. 한 달에 한 번 플랫폼 VM에 `ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS`로 들어가 확인합니다.
 
 1. `systemctl --failed`에 `cr-`로 시작하는 줄이 없어야 합니다. 백업, 인증서 갱신, GeoIP 갱신이 실패하면 여기에 나오고,
    이유는 `sudo journalctl -u cr-backup.service`처럼 그 이름으로 봅니다.
@@ -517,7 +528,7 @@ npm run layout
 - [docs/OPENSTACK.md](docs/OPENSTACK.md): 클라우드 준비, 역할 이미지 굽기, 플랫폼 VM 운영
 - [docs/WARGAME-GUIDE.md](docs/WARGAME-GUIDE.md): 워게임 만들기. target 이미지부터 워게임 화면, 점검, 문제, 직접 해보기, 막힐 때까지
 - [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md): 테스트 케이스가 흉내 내는 공격자와 range의 한계
-- [bots/README.md](bots/README.md): 봇이 플레이어로 들어가는 방법
+- [bots/README.md](bots/README.md): Agent가 플레이어로 들어가는 방법
 - [test/README.md](test/README.md): acceptance 테스트
 - [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md): 겪은 문제와 해결
 - [docs/DECISIONS.md](docs/DECISIONS.md): 지금 유효한 규칙(맨 앞)과 결정 기록
