@@ -11,7 +11,7 @@ works.
 Words used in this file:
 
 - **Range**: what the platform builds for training: one Heat stack per
-  allocation on OpenStack, built when a learner presses a wargame (§6.1).
+  allocation on OpenStack, built when a learner presses a problem (§6.1).
 - **Allocation**: one ready range stack given to an operator (`POST /api/allocations/`)
   for one or more rounds, or to the probe recorder; see the
   glossary in `docs/ARCHITECTURE.md`.
@@ -619,7 +619,7 @@ The console's site pane is `/site/<round>/<host>/` on port 8000, proxied to
 stream (over `cr-mgmt`) to the allocation's Kali VM, through
 `training/attack/actions.send` from the current origin; a
 defence player's request goes from the infra VM, which sends it from a customer address with the
-allocation's browse marker, out of its DMZ port straight to the WAF. Port 8002, where the pane
+allocation's browse marker, to the edge's HTTPS as the customers' requests do. Port 8002, where the pane
 was until 2026-11-28, is closed; a platform stack made before then keeps its 8002 rule until
 `bin/cloud up --replace` builds the group again.
 
@@ -2236,8 +2236,9 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
 
 The refill's last step seeds each stack's sensor with its wargame's starting
 rules through `sandbox.suricata.seed`: the `ids_rules` of its wargame's latest passed
-version, read from the platform's store. A round's start then applies its problem's
-posture over it; a round of no problem starts on the slot as it is. Everything else a stack needs is in its images and its user data.
+version, read from the platform's store. Every
+round's start loads them again and puts the image's WAF files back, or applies its problem's posture
+where the problem sets one. Everything else a stack needs is in its images and its user data.
 
 Secrets stay per round. w1's judge file `/opt/range/reset`, run at each
 round's start, puts the customers' seed passwords back, gives every other
@@ -2260,7 +2261,7 @@ the attack player is root there all the same.
 
 ### 6.1 Slot refill
 
-A range is built when a learner presses a wargame (`POST /api/allocations/`,
+A range is built when a learner presses a problem (`POST /api/allocations/`,
 user-orders #190, `docs/DECISIONS.md` 2026-12-09). Under one lock the platform
 takes, in this order:
 

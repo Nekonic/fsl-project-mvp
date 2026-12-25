@@ -153,7 +153,7 @@ prints "1시간 초과: 오류로 보고 원인을 찾을 것".
   traffic counts as the attacker's.
 - The product runs only on OpenStack: one Heat stack per allocation
   (`cr-slot-<n>`: kali, waf, infra, target), built when a learner presses a
-  wargame with no ready range; a wargame's `ready_ranges` (1 by default, 0
+  problem whose wargame has no ready range; a wargame's `ready_ranges` (1 by default, 0
   allowed) keeps that many ready. The platform VM runs `compose.yaml`; its one
   `platform` process holds every timer. Deploying is the `deploy` skill, the
   cloud `docs/OPENSTACK.md`, the layout `docs/ARCHITECTURE.md`. Local

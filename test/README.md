@@ -32,7 +32,7 @@ ssh -N -L /tmp/cr-docker.sock:/var/run/docker.sock -L 127.0.0.1:9200:127.0.0.1:9
 DOCKER_HOST=unix:///tmp/cr-docker.sock CR_PLATFORM_URL=http://<address>:8000 bin/acceptance --only <modules>
 ```
 
-From there the platform takes six sign-ins at once and then five a minute
+From there the platform takes 41 sign-ins at once and then five a minute
 (`platform/nginx.conf`; its own host has no limit). `bin/acceptance` and each of
 its processes sign in once or twice, so sign in nowhere else in the minute before a run;
 a refused one answers `429 too_many`.
