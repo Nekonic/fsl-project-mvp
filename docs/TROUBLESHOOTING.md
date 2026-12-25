@@ -576,9 +576,9 @@ field in the session data view.
 
 Existing data: a data stream keeps the mappings its backing index was made
 with, so ranges 1 and 8 kept the top-level `status` until that data stream is
-deleted. `bin/cloud up --replace` deletes the platform stack and creates a
-new VM; Elasticsearch's data lives in the `esdata` Docker volume on that VM's
-disk and only the platform store is backed up and restored, so after a
+deleted. `bin/cloud up --replace` makes a new VM and then deletes
+the old stack; Elasticsearch's data lives in the `esdata` Docker volume on the old
+VM's disk and is not among what the replace carries, so after a
 replace every data stream starts empty under the new collector config. A
 `bin/cloud up` that resumes a standing VM keeps the old data streams; delete
 `logs-1-sensors` and `logs-8-sensors` there by hand if they hold the mapping.

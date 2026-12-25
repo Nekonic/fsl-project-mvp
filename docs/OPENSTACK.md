@@ -348,8 +348,8 @@ no other host, so a resize cannot be scheduled. This cloud has one compute node
 **replace** the server.
 
 Heat's `OS::Nova::Server` applies a flavor change as a resize unless
-`flavor_update_policy: REPLACE` is set [H1]. Replace the stack (delete and
-create, as `bin/cloud up --replace` does). Do not update the flavor.
+`flavor_update_policy: REPLACE` is set [H1]. Replace the stack
+(`bin/cloud up --replace` makes a new one beside it and then deletes the old). Do not update the flavor.
 
 To allow resize instead, set `[DEFAULT] allow_resize_to_same_host = True` in
 `/etc/kolla/config/nova.conf`. Then run `kolla-ansible reconfigure -t nova`
@@ -892,7 +892,8 @@ On the infra `deploy/roles/infra/analyst.sh` makes the same account for the sens
 - it writes only `local.rules`, through an ACL (`u:analyst:rw`), because the
   sensor container's start chowns `/var/lib/suricata` to its own user, which
   keeps an ACL but not a group;
-- `sudo` allows only `/usr/local/bin/suricata -T` and
+- `sudo` allows only `/usr/local/bin/suricata -T`, `/usr/local/bin/suricata -r`
+  (a pcap read back), `/usr/local/sbin/tcpdump` and
   `/usr/local/bin/suricatasc -c reload-rules`, which copies the rule file into
   `/var/lib/cr-reloaded/ids`, refuses a copy with `config: logging` and loads
   that copy;
@@ -956,7 +957,7 @@ in a container's environment.
 |---|---|---|
 | `cloud` | `fsl-range` | the clouds.yaml entry to sign in with |
 | `network.external` | `provider` | the stack's router and floating IP |
-| `network.address` | `""` (**(this cloud)** `192.168.2.247`) | optional; a floating IP the project already holds. The stack associates it and never releases it, so the address survives `bin/cloud down` and every rebuild. If empty, the stack allocates a new one (§5.1) |
+| `network.address` | `""` (**(this cloud)** `192.168.2.247`) | optional; a floating IP the project already holds. The stack neither owns nor associates it; `bin/platform-rebuild` sets it on the new stack's port, so the address survives `bin/cloud down` and every rebuild. If empty, the stack allocates a new one (§5.1) |
 | `network.dns` | `[8.8.8.8, 8.8.4.4]` | the platform network's DNS |
 | `network.allowed` | `[0.0.0.0/0]` | optional; the source networks the group `cr-platform` takes ssh, 80 and 443, the Kali jump 2222 and 8000 from, one rule per network and port. `init` writes the default. Keep the network `bin/cloud` runs from in it, or the rebuild cannot reach the VM over ssh. Without it, open to all |
 | `network.platform`, `.mgmt` | `10.20.0.0/24`, `10.31.0.0/24` | The platform VM's network and the fabric's `cr-mgmt`, where every range VM has its control port. The ranges must be private and must not overlap. They must also stay outside Docker's default local address pools (172.17.0.0/16 to 172.31.0.0/16 and 192.168.0.0/16, moby `daemon/libnetwork/ipamutils/utils.go`), `compose.yaml`'s networks and the declared origins. A range stack's own LANs take their addresses from `deploy/range/topology.yaml`, the same in every stack (§6) |
@@ -1205,8 +1206,9 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
 
 1. It refuses to run without a usable `cloud.yaml`.
 2. It reads the stack's status. It refuses while the status is `*_IN_PROGRESS`.
-3. If the stack is absent, it creates it. If the stack is `*_FAILED`, it deletes
-   the stack (`--wait`) and creates it again.
+3. If the stack is absent, it creates it. If the stack is `*_FAILED`, it makes a
+   new one beside it under the other name and deletes the failed one after the
+   hand-over.
    (`--replace` replaces a working stack through `bin/platform-rebuild`, below.)
 4. It asks the VM over ssh whether it took its hand-over, whether or not the API
    answers, and then waits for the API. A container can answer before the
@@ -1243,7 +1245,7 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
    start, and prints the lines it changed. Every other line of the file,
    the identity, `compute.availability_zone` and the subnets among them,
    stays what the VM's first boot wrote; a change there takes
-   `up --replace`. `up --refresh` writes none of the four. Then it imports
+   `up --replace`. `up --refresh` writes none of the three. Then it imports
    the example wargames (`wargames/w<n>/wargame.json`) into a store that
    holds no wargame version, live or deleted; when one import fails, it deletes again what this
    run imported, so the next `up` imports every example rather than finding
@@ -1731,7 +1733,8 @@ curl -s -b jar $P/            # slots[].refill.state: running, then idle (or fai
 curl -s -b jar $P/pool/       # each slot stack's servers, blocked and failures
 ```
 
-The old VM's Elasticsearch data does not move. Only the store does.
+The old VM's Elasticsearch data does not move. The store, the probes, the keys,
+the Agent's token and the certificates do.
 
 ### 5.4 The rename cut-over
 
@@ -1928,8 +1931,9 @@ platform's own nginx can end TLS; it stays off until a certificate is in
    up --refresh`. 8000 keeps plain HTTP for the bots and internal use.
 5. Turnstile as in step 4 above.
 
-A rebuild (`up --replace`) makes a new VM with a new data volume and no
-`/etc/letsencrypt`: take the certificate again with step 3.
+A rebuild (`up --replace`) puts `/etc/letsencrypt` back from the backup's
+`certificates-<stamp>.tar` and runs the deploy hook. Take the certificate again
+with step 3 only when no such archive was restored.
 
 ### 5.8 The range sites' certificate
 
@@ -2015,7 +2019,8 @@ staff session calls it (`training/round/views.py`, tag `staff`).
 - `POST` makes the cloud match the plan: `fabric/` at once, `pool/` by
   owing a refill to each wargame short of its ready count and a
   delete to each free ready stack above it, which each slot's timer carries
-  out; a stack an allocation holds or one being built is left as it is, and a
+  out; a stack an allocation holds is left as it is, and so is one being built
+  unless its wargame's ready count is 0, and a
   number a press takes while `pool/` runs keeps the press's build (each write
   is made only if the number's refill state is still the one `pool/` read and
   no allocation holds it). With every count at 0 it builds nothing and deletes
@@ -2177,7 +2182,7 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
   `/etc/nginx/edge-tls` (root 0700); and loads `edge.nft`: to 121.134.88.42 on tcp 80 and 443, from `wan` an
   address in the set `spent` is dropped first, then every address outside `pool`, then replies
   (`ct state established,related`) and new connections are taken by the edge's nginx; nothing from `wan` is
-  forwarded; ICMP is answered on `wan`, and from `mgmt` only tcp 514 is taken. Ping and traceroute from Kali to
+  forwarded; ICMP is answered on `wan` and `mgmt`, and the only port taken from `mgmt` is tcp 514. Ping and traceroute from Kali to
   121.134.88.42 answer.
 - The edge's nginx ends TLS on 121.134.88.42:443 with the range sites' certificate (§5.8) and passes plain HTTP
   to the WAF's front :80, appending the client to `X-Forwarded-For` and setting `X-Forwarded-Proto: https`; port
@@ -2197,7 +2202,7 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
   reload-rules` (the device `cr-ids` in the topology). `cr-ids` names
   `container: sensor`, so rule validation (`suricata -T`), reading and writing
   the rule file and the reload all run through `docker exec sensor` on the
-  infra; the host has only the `suricatasc` wrapper.
+  infra; the host has only the wrappers `suricatasc`, `suricata` and `tcpdump`.
 - The WAF's `slot-boot` routes it through the infra's `lan`, writes the target's address, makes the
   slot's own site (`SITE_UPSTREAM`, `SITE` and `SITE_SCHEME` in `/etc/slot.env`) nginx's default server,
   so a request whose `Host` is the router's public IP reaches that site, writes
@@ -2459,8 +2464,8 @@ check (an imported version reaches the pool only once its check passes), a build
 To keep ranges ready, raise a count at `/staff`: a wargame short of its
 count gets the lowest free numbers built for it at once. To lower a count,
 lower it there: the fill deletes the free ready stacks above it, the lowest
-numbers kept, and never one an allocation holds or one being built, including
-one a learner presses meanwhile. `bin/cloud up` calls `POST pool/` too and
+numbers kept, and never one an allocation holds, including one a learner
+presses meanwhile. One being built is left too, unless its wargame's count is 0. `bin/cloud up` calls `POST pool/` too and
 waits for the builds only while some wargame keeps a range ready. With every
 count at 0, every free stack is deleted. To lower
 `max_ranges`, lower it and run `up`;

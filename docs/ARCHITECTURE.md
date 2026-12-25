@@ -601,8 +601,8 @@ sequenceDiagram
   셈. 판정 타이머는 이 300초를 Elasticsearch에 마지막으로 묻지 못한 때와 플랫폼이 시작한 때(`due.arm_from_store`)부터도
   다시 셈(`lifecycle.judge_wait_over`). 그래서 수집기나 플랫폼 VM이 멈춘 동안 infra 큐에 쌓인 줄도 들어온 뒤에 판정함.
   할당을 닫을 때도(`allocation.finish_closing`) 판정 전인 라운드는 같은 조건으로 기다린 뒤 slot을 돌려줌.
-  그래야 수집기가 멈춘 동안 infra 큐에 쌓인 줄이 stack과 함께 사라지지 않음. 이 기다림의 상한은 종료 시각에서만
-  세므로(`lifecycle.logs_wait_over`) Elasticsearch가 그보다 오래 멈추면 남은 줄은 stack과 함께 사라짐. 워게임을 누른 요청이 만료된 할당을 닫으면
+  그래야 수집기가 멈춘 동안 infra 큐에 쌓인 줄이 stack과 함께 사라지지 않음. 이 기다림은 판정과 같이 세고
+  종료 뒤 `CR_RETAIN_CLOSED_MINUTES`(60분)를 넘지 않음(`lifecycle.close_wait_over`). Elasticsearch가 그보다 오래 멈추면 남은 줄은 stack과 함께 사라짐. 워게임을 누른 요청이 만료된 할당을 닫으면
   (`allocation.expire`) 이 기다림은 따로 띄운 스레드가 하고 누른 요청은 바로 답함. 그동안 그 slot은 닫는 중으로
   잡혀 있음. 판정은 터미널에서 reload한 WAF 버전 중 replay하지 않은 것을 먼저 replay하고(실수를 세려고), 다른 replay가 scratch를 쥐고
   있으면 끝날 때까지 기다림. 그다음 라운드를 잡고 알림을 한 번 더 수집함. 수집이

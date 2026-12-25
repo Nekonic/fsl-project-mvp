@@ -7,7 +7,7 @@ change touches the verify commands or the substrate seams.
 
 | command | runs | when |
 |---|---|---|
-| `bin/verify` | the schema, every unit and API test in four processes, the front's types, build and vitest; when nothing but documents changed since `origin/dev`, only the tests that read documents | once before a push, on the committed tree |
+| `bin/verify` | the schema, every unit and API test in up to four processes and the domain tests in one more, the front's types, build and vitest; when nothing but documents changed since `origin/dev`, only the tests that read documents | once before a push, on the committed tree |
 | `bin/acceptance --only <modules>` | those modules of `test/` on the live range | a range-facing change, before it is pushed |
 | `CR_FINAL_CHECK=1 bin/acceptance --only <group>` | one group of acceptance modules on the live range | the final check before gate 2, as the `release` skill's step 4 runs it: every group under an hour, together naming every module of `test/` |
 

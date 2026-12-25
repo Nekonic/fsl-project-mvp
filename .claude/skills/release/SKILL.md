@@ -11,7 +11,8 @@ The hooks hold the order (`docs/DECISIONS.md` 2026-11-30): `.githooks/pre-push`
 runs `bin/release-check` on every `v*` tag push, and on a push to `main` for the
 `v*` tag on the pushed commit (or on its first parent when the commit is the
 `merge -s ours` of step 7, with the same tree), and refuses it while the record
-lacks a step, names another commit, `docs/STATE.md` holds a backlog item with
+lacks the `orders`, `defects`, `final-check` or `docs-review` line (`gate2` is the
+session's own to hold), names another commit, `docs/STATE.md` holds a backlog item with
 no quoted user deferral, or, where the order list
 `~/.cache/fsl-work/user-orders.md` (`CR_WORK_DIR`) exists, a `진행` or `남음`
 row carries no `미룸: 사용자 MM-DD "<quote>"`. With no order list, as for a club
