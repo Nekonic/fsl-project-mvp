@@ -687,7 +687,7 @@ Glance holds these kinds of image:
 | `compute.base_image` (e.g. `ubuntu-24.04`) | the stock `noble-server-cloudimg-amd64.img`, checksum verified, uploaded as is (below) | `bin/cloud init`, once |
 | the Kali base | Kali's Generic Cloud image (`kali-linux-<ver>-cloud-genericcloud-amd64.tar.xz`), converted and uploaded once **[unverified]** | by hand, once |
 | the role images, `<role>-<date>-<time>` (**(this cloud)** names in `docs/state/now.md`; `cr-<role>-bake<n>` were named by hand before 2026-12-24) | made from `deploy/roles/<role>/` by `bin/bake` (below), which names each in `compute.images` | `bin/bake deploy/roles/<role>`, once per bake |
-| each wargame's target image, `<folder>-<date>-<time>` (**(this cloud)** `w1-board-v9`, `w2-club-v3`, named by hand) | made from its folder by `bin/bake` (`docs/WARGAME-GUIDE.md`); or any image uploaded to the project by hand; picked as the wargame's image on the staff screen, which makes a new version | `bin/bake <folder>`, once per bake |
+| each wargame's target image, `<folder>-<date>-<time>` (**(this cloud)** `w1-board-v9`, named by hand, and `w2-20261225-113211`) | made from its folder by `bin/bake` (`docs/WARGAME-GUIDE.md`); or any image uploaded to the project by hand; picked as the wargame's image on the staff screen, which makes a new version | `bin/bake <folder>`, once per bake |
 
 The platform VM installs or writes every package, tool, key and setting at
 boot from the base image. The range VMs boot from the baked images with no
@@ -2133,7 +2133,7 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
 | `kali` | `cr-kali-bake1` (**(this cloud)** see §3.6): Kali with `kali-linux-headless` and the tools | `kali` with passwordless sudo, by the attack player's web terminal and its jump grant (§3.5) |
 | `waf` | `cr-waf-bake1` (**(this cloud)** see §3.6): Ubuntu, nginx 1.24, ModSecurity 3.0.16, CRS 4.25.1 | the defence player as `analyst`, by web terminal and its jump grant (§3.7) |
 | `infra` | `cr-infra-bake1` (**(this cloud)** see §3.6): Ubuntu, nginx (the sites' TLS edge), nftables, Suricata (`jasonish/suricata`, pinned by digest), rsyslog, the customers program | the defence player as `analyst`, by the IDS terminal and its jump grant (§3.7) |
-| `target` | the wargame's own image, `image` in its stored document (**(this cloud)** `w1-board-v9`, `w2-club-v3`), baked by `docs/WARGAME-GUIDE.md` | none |
+| `target` | the wargame's own image, `image` in its stored document (**(this cloud)** `w1-board-v9`, `w2-20261225-113211`), baked by `docs/WARGAME-GUIDE.md` | none |
 
 - The subnets have DHCP off and no gateway, and no Neutron router stands on any
   of the stack's LANs. Every port has a fixed IP and keeps port security; the VMs boot with a config drive, whose

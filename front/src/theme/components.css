@@ -267,12 +267,12 @@ a.error-path { text-decoration: underline; }
 
 .console { flex: 1 1 auto; min-height: 0; display: flex; }
 .rail { flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 4px 8px; background: var(--panel); border-bottom: 1px solid var(--border); overflow-x: auto; }
-.rail-btn { min-width: 60px; min-height: 52px; padding: 6px 0; border-radius: var(--radius-md); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--text); font-size: var(--text-sm); line-height: 1.2; font-weight: 600; }
+.rail-btn { flex-shrink: 0; min-width: 60px; min-height: 52px; padding: 6px 0; border-radius: var(--radius-md); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--text); font-size: var(--text-sm); line-height: 1.2; font-weight: 600; }
 .rail-btn span { max-width: 52px; text-align: center; word-break: keep-all; }
 .rail-btn:hover { color: var(--text); background: var(--raised); }
 .rail-btn[aria-selected="true"] { background: var(--nav); color: var(--text-inverse); box-shadow: inset 3px 0 0 var(--lime); }
 @media (min-width: 768px) {
-  .rail { flex-direction: column; width: var(--rail-width); padding: 12px 0; border-bottom: 0; border-right: 1px solid var(--border); overflow-x: visible; }
+  .rail { flex-direction: column; width: var(--rail-width); padding: 12px 0; border-bottom: 0; border-right: 1px solid var(--border); overflow: hidden auto; scrollbar-width: thin; }
 }
 .console-main { position: relative; flex: 1 1 0%; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); }
 .pane-kept { position: absolute; inset: 0; visibility: hidden; pointer-events: none; z-index: -1; }
