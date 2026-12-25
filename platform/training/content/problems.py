@@ -12,8 +12,7 @@ from django.db import transaction
 from django.db.models import F, ProtectedError
 
 from cr import errors, strings
-from domain.problems import ROUND_FIELDS, WargameCatalog, matchups_for, seat_before_matchups_removed, validate_problem
-from domain.round_rules import WARGAME_MATCHUPS
+from domain.problems import ROUND_FIELDS, WargameCatalog, validate_problem
 from domain.wargames import ids_rule_errors, made_by_the_form
 from sandbox.crs import before_the_crs_rules, editable, named_rule_engine, refusals, setup_without_its_version
 from training.content import bot_catalog, catalog
@@ -21,6 +20,7 @@ from training.content import wargames as stored_wargames
 from training.models import Problem, RoundSetup, Wargame, WargameVersion
 
 DOCUMENT_KEYS = ("problem", "round", "start_posture")
+REMOVED_PROBLEM_KEYS = ("kind", "side")
 PROBLEM_DEFAULTS = {"summary": "", "body": "", "published": False}
 START_POSTURE_KEYS = ("suricata_rules", "waf_files")
 FIRST_PROBLEM_SECONDS = 1800
@@ -136,17 +136,13 @@ def setup_document(setup: RoundSetup | None) -> dict | None:
     return {"time_limit_s": setup.time_limit_s, "bot_steps": setup.bot_steps, "missions": setup.missions}
 
 
-def matchups_of(found: Problem) -> list[str]:
-    return list(matchups_for(found.side))
-
-
 def setup_of(found: Problem) -> RoundSetup | None:
     return RoundSetup.objects.filter(problem=found).first()
 
 
 def exported(found: Problem) -> dict:
     return {
-        "problem": {"wargame": found.wargame_id, "side": found.side, "title": found.title,
+        "problem": {"wargame": found.wargame_id, "title": found.title,
                     "summary": found.summary, "body": found.body, "published": found.published},
         "round": setup_document(setup_of(found)),
         "start_posture": found.start_posture,
@@ -230,7 +226,7 @@ def save_document(doc: Mapping, base_revision: object = None, *, problem_id: int
 
 
 def import_document(doc: Mapping, author=None) -> Problem:
-    return save_document(unpublished(without_removed_round_keys(without_posture_names(without_kind(doc)))),
+    return save_document(unpublished(without_removed_round_keys(without_posture_names(without_removed_problem_keys(doc)))),
                          author=author)
 
 
@@ -241,7 +237,7 @@ def first_problem(version: WargameVersion) -> None:
         return
     try:
         if not Problem.objects.filter(wargame=found).exists():
-            save_document({"problem": {"wargame": found.pk, "side": "defence", "title": found.name,
+            save_document({"problem": {"wargame": found.pk, "title": found.name,
                                        "summary": strings.line("problem.first_summary"), "body": found.about, "published": True},
                            "round": {"time_limit_s": FIRST_PROBLEM_SECONDS,
                                      "bot_steps": sorted(bot_catalog.step_ids()), "missions": None},
@@ -258,10 +254,10 @@ def unpublished(doc: Mapping) -> Mapping:
     return {**doc, "problem": {**doc["problem"], "published": False}}
 
 
-def without_kind(doc: Mapping) -> Mapping:
+def without_removed_problem_keys(doc: Mapping) -> Mapping:
     if not isinstance(doc, Mapping) or not isinstance(doc.get("problem"), Mapping):
         return doc
-    return {**doc, "problem": {key: value for key, value in doc["problem"].items() if key != "kind"}}
+    return {**doc, "problem": {key: value for key, value in doc["problem"].items() if key not in REMOVED_PROBLEM_KEYS}}
 
 
 def without_posture_names(doc: Mapping) -> Mapping:
@@ -280,19 +276,12 @@ def without_posture_names(doc: Mapping) -> Mapping:
 def without_removed_round_keys(doc: Mapping) -> Mapping:
     if not isinstance(doc, Mapping) or not isinstance(doc.get("round"), Mapping):
         return doc
-    setup = doc["round"]
-    kept = {key: value for key, value in setup.items() if key in (*ROUND_FIELDS, "posture")}
-    if kept.keys() == setup.keys() or not isinstance(doc.get("problem"), Mapping):
-        return {**doc, "round": kept}
-    side, missions = seat_before_matchups_removed(doc["problem"].get("side"), setup.get("matchups"), setup.get("missions"))
-    if "missions" in setup:
-        kept["missions"] = missions
-    return {**doc, "problem": {**doc["problem"], "side": side}, "round": kept}
+    return {**doc, "round": {key: value for key, value in doc["round"].items() if key in (*ROUND_FIELDS, "posture")}}
 
 
 def written(found: Problem, doc: Mapping) -> None:
     given = {**PROBLEM_DEFAULTS, **doc["problem"]}
-    found.side, found.title = given["side"], given["title"]
+    found.title = given["title"]
     found.summary, found.body, found.published = given["summary"], given["body"], given["published"]
     found.wargame_id = given["wargame"]
     start = doc.get("start_posture")
@@ -341,7 +330,7 @@ def snapshot(found: Problem) -> dict[str, Any]:
     declared = read_wargame(found.wargame_id)
     setup = setup_of(found)
     frozen = {
-        "problem": {"id": found.pk, "side": found.side, "title": found.title,
+        "problem": {"id": found.pk, "title": found.title,
                     "summary": found.summary, "body": found.body, "revision": found.revision},
         "wargame": wargame_part(declared),
         "start_posture": found.start_posture,
@@ -353,7 +342,6 @@ def snapshot(found: Problem) -> dict[str, Any]:
     if setup is not None:
         frozen["round"] = {
             **setup_document(setup),
-            "matchups": matchups_of(found),
             **declared_round_part(declared),
         }
     return json.loads(json.dumps(frozen))
@@ -368,8 +356,7 @@ def wargame_snapshot(wargame_id: str) -> dict[str, Any]:
         "objectives": objectives_part(declared),
         "cases": declared.round_cases,
         "missions": missions_part(declared, None),
-        "round": {"matchups": [matchup.value for matchup in WARGAME_MATCHUPS],
-                  "time_limit_s": settings.PVP_TIME_LIMIT_SECONDS, "bot_steps": [],
+        "round": {"time_limit_s": settings.PVP_TIME_LIMIT_SECONDS, "bot_steps": [],
                   **declared_round_part(declared)},
     }
     return json.loads(json.dumps(frozen))

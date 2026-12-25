@@ -26,9 +26,9 @@ def contents(stored: dict) -> dict:
 
 @pytest.mark.parametrize("document", [
     factories.round_problem(),
-    factories.round_problem({"side": "both", "wargame": "w2", "published": True}, bot_steps=["1", "3"],
+    factories.round_problem({"wargame": "w2", "published": True}, bot_steps=["1", "3"],
                             time_limit_s=1200, missions=STEPS),
-    {**factories.round_problem({"side": "attack"}, missions=[]), "start_posture": None},
+    {**factories.round_problem(missions=[]), "start_posture": None},
     {**factories.round_problem(), "start_posture": {"suricata_rules": RULE, "waf_files": {}}},
 ])
 def test_a_problem_is_read_listed_exported_and_imported_unpublished_as_it_was_saved(as_staff, document):
@@ -56,8 +56,7 @@ def test_a_problem_is_read_listed_exported_and_imported_unpublished_as_it_was_sa
      {"choices": ["1", "2", "3"]}),
     (lambda doc: doc["round"].update(posture="nowhere"), "round.posture", "unknown_field",
      {"choices": ["time_limit_s", "bot_steps", "missions"]}),
-    (lambda doc: doc["round"].update(missions=STEPS), "round.missions", "missions_need_attack_seat", {}),
-    (lambda doc: (doc["problem"].update(wargame="w2", side="attack"),
+    (lambda doc: (doc["problem"].update(wargame="w2"),
                   doc["round"].update(missions=[{**STEPS[0], "check": "loot"}])),
      "round.missions[0].check", "loot_not_taken", {}),
     (lambda doc: doc.update(notes={}), "notes", "unknown_field", {"choices": ["problem", "round", "start_posture"]}),
@@ -116,16 +115,10 @@ def test_a_save_on_the_current_revision_replaces_that_problem_alone_and_one_on_a
     assert as_staff.get(f"{PROBLEMS}{kept['problem']['id']}/").json() == kept
 
 
-@pytest.mark.parametrize("side, matchups, imported_side, steps", [
-    ("both", ["def_vs_bot"], "defence", None),
-    ("both", ["atk_vs_bot"], "attack", STEPS),
-    ("both", ["def_vs_bot", "atk_vs_bot"], "both", STEPS),
-    ("defence", ["def_vs_bot"], "defence", None),
-])
+@pytest.mark.parametrize("side", ["both", "attack", "defence"])
 @pytest.mark.parametrize("posture", [None, "start"])
-def test_an_export_from_before_the_learner_seat_is_imported_without_the_keys_removed_since(
-        as_staff, side, matchups, imported_side, steps, posture):
-    exported = factories.round_problem({"side": side, "kind": "round"}, missions=STEPS, matchups=matchups,
+def test_an_export_that_names_a_side_is_imported_without_the_keys_removed_since(as_staff, side, posture):
+    exported = factories.round_problem({"side": side, "kind": "round"}, missions=STEPS, matchups=["def_vs_bot"],
                                        objectives=[], cards=["A1"], probe_cases=[], traffic=None, benign_every_s=30,
                                        posture=posture)
     exported["start_posture"]["name"] = "start"
@@ -133,7 +126,7 @@ def test_an_export_from_before_the_learner_seat_is_imported_without_the_keys_rem
     imported = as_staff.post(f"{PROBLEMS}import/", exported, format="json")
 
     assert imported.status_code == 201, imported.content
-    assert contents(imported.json()) == factories.round_problem({"side": imported_side}, missions=steps)
+    assert contents(imported.json()) == factories.round_problem(missions=STEPS)
 
 
 def test_a_problem_is_deleted_once_its_rounds_have_ended_and_the_round_and_its_record_stay(as_staff):
@@ -165,18 +158,16 @@ def test_a_problem_names_its_author_after_the_account_is_deleted(as_staff, staff
 
 def test_a_learner_reads_the_published_problems_alone_and_staff_play_an_unpublished_one_first(as_staff, reader):
     engine_on = {"suricata_rules": "", "waf_files": {SERVER: "modsecurity_rules 'SecRuleEngine On';\n"}}
-    hidden, defence, both = (as_staff.post(PROBLEMS, {**factories.round_problem(problem, bot_steps=steps), **posture},
+    hidden, first, second = (as_staff.post(PROBLEMS, {**factories.round_problem(problem, bot_steps=steps), **posture},
                                            format="json").json()["problem"]["id"]
                              for problem, steps, posture in (
                                  ({"title": "Hidden"}, ["1"], {}), ({"published": True}, ["2"], {}),
-                                 ({"published": True, "side": "both"}, ["1", "2", "3"], {"start_posture": engine_on})))
+                                 ({"published": True}, ["1", "2", "3"], {"start_posture": engine_on})))
     line = {"wargame": "w1", "title": "Placeholder round", "summary": "Placeholder summary"}
-    shown = {"id": defence, **line, "side": "defence", "matchups": ["def_vs_bot"], "bot_steps": ["2"],
-             "time_limit_s": 900, "sets_rule_engine": False}
+    shown = {"id": first, **line, "bot_steps": ["2"], "time_limit_s": 900, "sets_rule_engine": False}
 
     assert reader.get("/api/problems/").json() == as_staff.get("/api/problems/").json() == [
-        shown, {"id": both, **line, "side": "both", "matchups": ["def_vs_bot", "atk_vs_bot"],
-                "bot_steps": ["1", "2", "3"], "time_limit_s": 900, "sets_rule_engine": True}]
-    assert reader.get(f"/api/problems/{defence}/").json() == {**shown, "body": "Placeholder body"}
+        shown, {"id": second, **line, "bot_steps": ["1", "2", "3"], "time_limit_s": 900, "sets_rule_engine": True}]
+    assert reader.get(f"/api/problems/{first}/").json() == {**shown, "body": "Placeholder body"}
     refused(reader.get(f"/api/problems/{hidden}/"), 404, "unknown_problem")
     assert as_staff.get(f"/api/problems/{hidden}/").json()["title"] == "Hidden"

@@ -29,7 +29,7 @@ def seats(found) -> dict[str, str | None]:
 
 @pytest.fixture
 def either_side(db):
-    return content.save_document(factories.round_problem({"side": "both", "published": True}, bot_steps=["1", "2"]))
+    return content.save_document(factories.round_problem({"published": True}, bot_steps=["1", "2"]))
 
 
 @pytest.fixture
@@ -41,15 +41,13 @@ ME, OTHER, GONE, NOBODY = ({"username": name} for name in ("learner", "opponent"
 
 
 @pytest.mark.parametrize("matchup, attack, defence, about, status, code, path", [
-    ("atk_vs_bot", OPEN, NAMED_BOT, "defence only", 400, "matchup_not_allowed", "matchup"),
-    ("pvp", ME, OTHER, "both sides", 400, "problem_not_allowed", "problem"),
     ("def_vs_bot", steps("1"), OPEN, None, 400, "required", "problem"),
     ("def_vs_bot", steps("1"), OPEN, "another wargame", 400, "invalid_choice", "problem"),
-    ("def_vs_bot", OTHER, OPEN, "both sides", 400, "invalid_choice", "players.attack"),
-    ("def_vs_bot", steps("3"), OPEN, "both sides", 400, "step_not_allowed", "players.attack.bot.step"),
-    ("def_vs_bot", NAMED_BOT, OPEN, "both sides", 403, "not_staff", "players.attack.bot.name"),
-    ("def_vs_bot", steps("1"), OTHER, "both sides", 400, "creator_unseated", "players"),
-    ("atk_vs_bot", OTHER, steps("1"), "both sides", 400, "creator_unseated", "players"),
+    ("def_vs_bot", OTHER, OPEN, "the wargame", 400, "invalid_choice", "players.attack"),
+    ("def_vs_bot", steps("3"), OPEN, "the wargame", 400, "step_not_allowed", "players.attack.bot.step"),
+    ("def_vs_bot", NAMED_BOT, OPEN, "the wargame", 403, "not_staff", "players.attack.bot.name"),
+    ("def_vs_bot", steps("1"), OTHER, "the wargame", 400, "creator_unseated", "players"),
+    ("atk_vs_bot", OTHER, steps("1"), "the wargame", 400, "creator_unseated", "players"),
     ("pvp", NOBODY, OPEN, None, 400, "unknown_account", "players.attack.username"),
     ("pvp", GONE, OPEN, None, 400, "unknown_account", "players.attack.username"),
     ("pvp", ME, ME, None, 400, "same_account", "players.defence.username"),
@@ -59,8 +57,7 @@ ME, OTHER, GONE, NOBODY = ({"username": name} for name in ("learner", "opponent"
 def test_a_round_a_learner_may_not_open_is_refused_by_what_is_wrong_and_made_for_nobody(
         as_learner, allocation, either_side, other, make_user, matchup, attack, defence, about, status, code, path):
     make_user("left", active=False)
-    problems = {None: None, "both sides": either_side,
-                "defence only": content.save_document(factories.round_problem({"published": True})),
+    problems = {None: None, "the wargame": either_side,
                 "another wargame": content.save_document(factories.round_problem({"wargame": "w2", "published": True},
                                                                                  bot_steps=["1"]))}
 
@@ -78,7 +75,7 @@ def test_a_round_a_learner_may_not_open_is_refused_by_what_is_wrong_and_made_for
 ])
 def test_a_learner_who_opens_a_round_takes_the_seat_they_name_or_the_one_left_open_for_a_person(
         as_learner, allocation, either_side, other, matchup, attack, defence, seated):
-    answer = asked(as_learner, allocation, matchup, attack, defence, either_side if "bot" in matchup else None)
+    answer = asked(as_learner, allocation, matchup, attack, defence, either_side)
 
     assert answer.status_code == 201, answer.content
     assert seats(answer.json()["round"]) == seated
@@ -224,7 +221,7 @@ def test_the_round_lists_show_open_seats_to_anyone_and_the_rest_to_who_holds_the
 
 def test_a_round_of_a_draft_is_among_the_rounds_of_the_staff_member_who_plays_it_alone(browser, allocation, learner,
                                                                                     staff, make_user):
-    draft = content.save_document(factories.round_problem({"side": "attack"}))
+    draft = content.save_document(factories.round_problem())
     tried = lifecycle.create_round(allocation, draft.pk, "atk_vs_bot",
                                    {"attack": {"username": staff.username}, "defence": NAMED_BOT}, by=staff).round
 

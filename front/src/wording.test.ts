@@ -28,9 +28,8 @@ describe("one name for each thing", () => {
     ["Agent 난이도", /(?<!로)봇|AI 방어자|AI 공격자/],
     ["공격 Agent", /봇 상대 방어/],
     ["방어 Agent", /봇 상대 공격/],
-    ["학습자 역할", /학습자 자리/],
     ["WAF와 IDS 설정", /방어 설정/],
-    ["sandbox", /샌드박스/],
+    ["Sandbox", /샌드박스|sandbox/],
     ["1:1", /1:1 대전|사람 대 사람/],
     ["정상 요청", /정상 케이스/],
     ["정상 고객", /정상 사용자|(?<!정상 )고객/],
@@ -49,7 +48,7 @@ describe("one name for each thing", () => {
 
   it.each<[StringKey, string]>([
     ["lobby.step", "Agent 난이도"], ["staff.round.bot_steps", "Agent 난이도"],
-    ["staff.round.bot_step.attack", "공격 Agent 난이도"], ["staff.round.bot_step.defence", "방어 Agent 난이도"], ["lobby.player.bot", "Agent"], ["lobby.bot_name", "Agent 이름"], ["lobby.player.step", "{step} Agent"],
+    ["lobby.player.bot", "Agent"], ["lobby.bot_name", "Agent 이름"], ["lobby.player.step", "{step} Agent"],
     ["origins.spent", "차단된 IP"], ["objective.lost", "탈취됨"], ["result.achieved", "탈취"], ["end_reason.all_objectives_lost", "목표 모두 탈취됨"], ["objective.lost_by_penalty", "방어 실패로 잃음"],
     ["bot_run.finished", t("phase.ended")], ["result.next_round", "다시하기"], ["staff.delete", "삭제"], ["staff.remove", "삭제"], ["staff.round.title", "라운드 설정"],
     ["brand", "DBA"], ["brand.full", "Defend & Breach Arena"], ["home.my_players", "내 range와 라운드"], ["staff.wargame.check", "실행"],

@@ -139,12 +139,10 @@ def drafts_shown_to(by) -> bool:
 
 
 def problem_of(held: Allocation, problem_id: int | None, matchup: str, by=None) -> Problem | None:
-    if not round_rules.plays_a_problem(matchup):
-        if problem_id is not None:
-            raise errors.Invalid(code="problem_not_allowed", path="problem")
-        return None
     if problem_id is None:
-        raise errors.Invalid(code="required", path="problem")
+        if round_rules.needs_a_problem(matchup):
+            raise errors.Invalid(code="required", path="problem")
+        return None
     problem = content.problem(problem_id) if drafts_shown_to(by) else content.published_problem(problem_id)
     if problem.wargame_id != held.wargame_id:
         raise errors.Invalid(code="invalid_choice", path="problem")
@@ -238,8 +236,6 @@ def create_round(held: Allocation, problem_id: int | None, matchup: str, players
     problem = problem_of(held, problem_id, matchup, by)
     frozen = content.round_snapshot(problem, held.wargame_id)
     setup = frozen.get("round") or {}
-    if matchup not in (setup.get("matchups") or []):
-        raise errors.Invalid(code="matchup_not_allowed", path="matchup")
     refuse_closed_or_open(held)
     refuse_fallen(held)
     players = seated(players, matchup, by)

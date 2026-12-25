@@ -16,7 +16,7 @@ const RULES = [
 
 function wargameRound(id: number, wargame: string, title: string): Stored {
   return {
-    problem: { id, wargame, side: "both", title, summary: "Placeholder summary for the match.", body: "", published: true, revision: 3, author: "staff-one", updated: UPDATED },
+    problem: { id, wargame, title, summary: "Placeholder summary for the match.", body: "", published: true, revision: 3, author: "staff-one", updated: UPDATED },
     round: { time_limit_s: 1800, bot_steps: ["1"] },
     start_posture: id === 7 ? { suricata_rules: RULES, waf_files: FILES } : null,
   };
@@ -30,14 +30,14 @@ let nextProblem = 9;
 
 function listed(held: Stored[] = [...documents.values()]) {
   return held.map((doc) => ({
-    id: doc.problem.id, wargame: doc.problem.wargame, side: doc.problem.side,
+    id: doc.problem.id, wargame: doc.problem.wargame,
     title: doc.problem.title, published: doc.problem.published, revision: doc.problem.revision, updated: doc.problem.updated,
   }));
 }
 
 const QUICK_PROBLEM: Stored = {
   problem: {
-    id: 9, wargame: "w3", side: "defence", title: "우리 반 위키", summary: server["problem.first_summary"], body: strings["staff.quick.about"],
+    id: 9, wargame: "w3", title: "우리 반 위키", summary: server["problem.first_summary"], body: strings["staff.quick.about"],
     published: true, revision: 1, author: "staff-one", updated: UPDATED,
   },
   round: { time_limit_s: 1800, bot_steps: ["1", "2", "3"] },

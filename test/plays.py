@@ -118,14 +118,13 @@ def declared_rules(wargame: str) -> str:
 class Setup:
     wargame: str
     title: str
-    side: str = "defence"
     suricata_rules: str = ""
     time_limit_s: int | None = None
 
 
 def round_document(setup: Setup) -> dict:
     return {
-        "problem": {"wargame": setup.wargame, "side": setup.side, "title": setup.title,
+        "problem": {"wargame": setup.wargame, "title": setup.title,
                     "summary": "Live acceptance round", "body": "Driven by test/ through the schema",
                     "published": False},
         "round": {"time_limit_s": setup.time_limit_s},

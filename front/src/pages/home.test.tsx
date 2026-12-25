@@ -12,7 +12,7 @@ import { RoundLobby } from "./RoundLobby";
 
 const listed = (body: unknown) => () => json(body);
 const range = (allocation: number, more = {}) => ({ allocation, wargame: "w1", slot: 1, ready: true, closed: null, ended_rounds: 0, objectives: [], rounds: [], ...more });
-const problem = (id: number, more = {}) => ({ id, time_limit_s: null, wargame: "w1", side: "defence", title: `Problem ${id}`, summary: `Summary ${id}`, matchups: ["def_vs_bot"], bot_steps: ["1"], ...more });
+const problem = (id: number, more = {}) => ({ id, time_limit_s: null, wargame: "w1", title: `Problem ${id}`, summary: `Summary ${id}`, bot_steps: ["1"], ...more });
 const round = (id: number, more = {}) => ({ round: id, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "running", ending: false, players: [], ...more });
 
 function openHome(answers: Record<string, Answer> = {}) {
@@ -27,12 +27,11 @@ const address = () => location.pathname + location.search;
 const PROBLEMS = { "GET /api/problems/": listed([problem(3)]) };
 
 describe("the problems on the home page", () => {
-  it("are 1:1 and every problem against an Agent, each with its title and matchup only, in the design the user had back on 2026-12-03", async () => {
-    const { page } = openHome({ "GET /api/problems/": listed([problem(3, { matchups: ["def_vs_bot", "atk_vs_bot"] })]) });
+  it("are one tile a problem, each with its title only, in the design the user had back on 2026-12-03", async () => {
+    const { page } = openHome({ "GET /api/problems/": listed([problem(3)]) });
     await tile("Problem 3");
     expect([...document.querySelectorAll(".tile-body")].map((body) => [...body.children].map((part) => part.textContent))).toEqual([
-      [t("matchup.pvp"), t("home.open_range")],
-      [`${t("matchup.def_vs_bot")}, ${t("matchup.atk_vs_bot")}`, "Problem 3", t("home.open_range")],
+      ["Problem 3", t("home.open_range")],
     ]);
     expect(document.querySelector(".target-head")?.textContent).toBe(`${t("home.target")}w1 First wargamew1.example`);
     for (const drawn of [".topnav-brand svg", ".hero-art", ".tile-band", ".tile-icon"]) expect(page.container.querySelector(drawn), drawn).not.toBeNull();
@@ -44,51 +43,47 @@ describe("the problems on the home page", () => {
   ])("open the range for the problem on a click on %s", async (_name, target) => {
     openHome({ ...PROBLEMS, "POST /api/allocations/": () => json(range(626), 201) });
     fireEvent.click(await target());
-    await vi.waitFor(() => expect(address()).toBe("/allocations/626?problem=3&matchup=def_vs_bot"));
+    await vi.waitFor(() => expect(address()).toBe("/allocations/626?problem=3"));
   });
 });
 
 describe("opening a range", () => {
-  it.each([
-    ["1:1", t("matchup.pvp"), "w1 First wargame", "seat"],
-    ["a problem", "Problem 3", "Problem 3", "step"],
-  ])("shows the page of %s that was pressed, also in a held range whose last round was another matchup", async (_name, pressed, title, asked) => {
-    const attacked = problem(4, { side: "attack", matchups: ["atk_vs_bot"] });
+  it("shows the page of the problem that was pressed, also in a held range whose last round was of another", async () => {
     const holding = range(625, { expires_at: "2099-01-01T00:00:00Z", rounds: [round(81, { phase: "ended", matchup: "atk_vs_bot", problem: 4 })] });
     const { page } = openHome({
-      "GET /api/problems/": listed([problem(3), attacked]),
+      "GET /api/problems/": listed([problem(3), problem(4)]),
       "POST /api/allocations/": () => json(holding, 201),
       "GET /api/allocations/625/": listed(holding),
       "GET /api/bot-steps/": listed([{ id: "1", attack: { pace: { window_s: 60, per_window: 1 } }, defence: { pace: { window_s: 60, per_window: 1 } } }]),
     });
-    fireEvent.click(await openButton(pressed));
+    fireEvent.click(await openButton("Problem 3"));
     await vi.waitFor(() => expect(location.pathname).toBe("/allocations/625"));
     page.unmount();
     render(<SignedIn user="learner-one"><RoundLobby params={{ allocation: "625" }} /></SignedIn>);
-    await vi.waitFor(() => expect([document.querySelector("h1")?.textContent, Boolean(document.querySelector(`input[name=${asked}]`))]).toEqual([title, true]));
+    await vi.waitFor(() => expect([document.querySelector("h1")?.textContent, Boolean(document.querySelector("input[name=step]"))]).toEqual(["Problem 3", true]));
   });
 
   function held() {
     let answer: () => void = () => undefined;
     const open = () => new Promise<Response>((resolve) => { answer = () => resolve(json(range(888), 201)); });
-    return { ...openHome({ "POST /api/allocations/": open }), answer: () => answer() };
+    return { ...openHome({ ...PROBLEMS, "POST /api/allocations/": open }), answer: () => answer() };
   }
 
   it("asks for one range however often it is pressed, also from the page shown again, and moves to it once it is there", async () => {
     const { called, page, show, answer } = held();
-    fireEvent.click(await openButton(t("matchup.pvp")));
-    fireEvent.click(await tile(t("matchup.pvp")));
+    fireEvent.click(await openButton("Problem 3"));
+    fireEvent.click(await tile("Problem 3"));
     page.unmount();
     show();
-    fireEvent.click(await openButton(t("matchup.pvp")));
+    fireEvent.click(await openButton("Problem 3"));
     answer();
-    await vi.waitFor(() => expect(address()).toBe("/allocations/888?matchup=pvp"));
+    await vi.waitFor(() => expect(address()).toBe("/allocations/888?problem=3"));
     expect(called.filter((call) => call.startsWith("POST"))).toEqual(["POST /api/allocations/"]);
   });
 
   it("is dropped when the learner goes to another page meanwhile", async () => {
     const { page, answer } = held();
-    fireEvent.click(await openButton(t("matchup.pvp")));
+    fireEvent.click(await openButton("Problem 3"));
     history.replaceState(null, "", "/records");
     page.unmount();
     answer();
@@ -97,8 +92,8 @@ describe("opening a range", () => {
   });
 
   it("says that every range is taken and asks for nothing more", async () => {
-    const { called } = openHome({ "POST /api/allocations/": () => refusal(503, "range_quota_full") });
-    fireEvent.click(await openButton(t("matchup.pvp")));
+    const { called } = openHome({ ...PROBLEMS, "POST /api/allocations/": () => refusal(503, "range_quota_full") });
+    fireEvent.click(await openButton("Problem 3"));
     expect(await screen.findByText(t("error.range_quota_full"))).toBeTruthy();
     expect(called.at(-1)).toBe("POST /api/allocations/");
   });
@@ -110,7 +105,7 @@ describe("opening a range", () => {
       "GET /api/allocations/": (): Response => json(called.includes("POST /api/allocations/") ? [range(889)] : []),
     });
     fireEvent.click(await openButton("Problem 3"));
-    await vi.waitFor(() => expect(address()).toBe("/allocations/889?problem=3&matchup=def_vs_bot"));
+    await vi.waitFor(() => expect(address()).toBe("/allocations/889?problem=3"));
   });
 
   it.each([
@@ -133,15 +128,15 @@ describe("opening a range", () => {
     expect(confirm.closest(".notice")?.textContent).toBe(`${t("home.range_held", { wargame: "w2" })}${warned}${t("home.range_held.return")}`);
     expect(called).not.toContain("POST /api/allocations/957/close/");
     fireEvent.click(confirm);
-    await vi.waitFor(() => expect(address()).toBe("/allocations/958?problem=3&matchup=def_vs_bot"));
+    await vi.waitFor(() => expect(address()).toBe("/allocations/958?problem=3"));
     expect(called.filter((call) => call.startsWith("POST"))).toEqual(["POST /api/allocations/", "POST /api/allocations/957/close/", "POST /api/allocations/"]);
   });
 
   it("says it is opening the range once the answer has taken 2 seconds", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
-    openHome({ "POST /api/allocations/": () => new Promise<Response>(() => undefined) });
+    openHome({ ...PROBLEMS, "POST /api/allocations/": () => new Promise<Response>(() => undefined) });
     await vi.waitFor(() => expect(document.querySelector(".tile")).toBeTruthy());
-    fireEvent.click(await openButton(t("matchup.pvp")));
+    fireEvent.click(await openButton("Problem 3"));
     await vi.advanceTimersByTimeAsync(1_000);
     expect(screen.queryByText(/range 여는 중/)).toBeNull();
     await vi.advanceTimersByTimeAsync(2_000);
@@ -151,14 +146,14 @@ describe("opening a range", () => {
   it("waits, and says so, while the number the learner gave back is not free yet, and opens the range once it is", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     let free = false;
-    const { called } = openHome({ "POST /api/allocations/": () => (free ? json(range(959), 201) : refusal(503, "range_not_free_yet", "", { retry_after: 5 })) });
+    const { called } = openHome({ ...PROBLEMS, "POST /api/allocations/": () => (free ? json(range(959), 201) : refusal(503, "range_not_free_yet", "", { retry_after: 5 })) });
     await vi.waitFor(() => expect(document.querySelector(".tile")).toBeTruthy());
-    fireEvent.click(await openButton(t("matchup.pvp")));
+    fireEvent.click(await openButton("Problem 3"));
     expect(await screen.findByText(t("home.range_wait", { seconds: 0 }))).toBeTruthy();
     expect(location.pathname).toBe("/");
     free = true;
     await vi.advanceTimersByTimeAsync(5_000);
-    await vi.waitFor(() => expect(address()).toBe("/allocations/959?matchup=pvp"));
+    await vi.waitFor(() => expect(address()).toBe("/allocations/959?problem=3"));
     expect(called.filter((call) => call.startsWith("POST"))).toEqual(["POST /api/allocations/", "POST /api/allocations/"]);
   });
 });

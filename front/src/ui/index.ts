@@ -26,4 +26,4 @@ export {
   WithUnit, FilePick, FilePane,
   type PickItem, type PickGroup, type TabItem, type FileChoice,
 } from "./EditorParts";
-export { pvpTileLook, roundTileLook, sideTileLook, phaseWordTone, type TileLook } from "./looks";
+export { phaseWordTone, problemTileLook, type TileLook } from "./looks";

@@ -5,11 +5,11 @@ import { to } from "../../links";
 import { onceFree, useLeaving } from "../../onceFree";
 import { useAction, useResource, useSession } from "../../api/hooks";
 import { errorLine, errorText, t, tFor, type ShownError, type StringKey } from "../../strings";
-import { Button, Checkbox, ErrorList, ErrorNotice, Field, FieldNote, Fields, FormGrid, Input, Loading, Stack, Text, TextArea, type Option, Chips, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, WithUnit } from "../../ui";
+import { Button, Checkbox, ErrorList, ErrorNotice, Field, FieldNote, Fields, FormGrid, Input, Loading, Stack, Text, TextArea, type Option, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, WithUnit } from "../../ui";
 import { askToLeave, moveTo, navigate, useLeaveGuard, wouldAsk } from "../../router";
 import { MissionsEditor } from "./MissionsEditor";
 import { StartPosture } from "./StartPosture";
-import { blankDraft, botStepLabel, built, downloadJson, draftOf, fieldName, minutesOf, sameDraft, seatsAttack, secondsOf, SIDES, textUnder, type Draft, type ProblemSide } from "./document";
+import { blankDraft, built, downloadJson, draftOf, fieldName, minutesOf, sameDraft, secondsOf, textUnder, type Draft } from "./document";
 import { NEW, wargamePlace } from "./wargamePlace";
 
 export interface ProblemEditorProps {
@@ -20,7 +20,6 @@ export interface ProblemEditorProps {
   onDeleted: () => void;
 }
 
-const SIDE_OPTIONS: Option[] = SIDES.map((side) => ({ value: side, label: tFor("side", side) }));
 const NOT_CHECKED = "wargame_not_checked";
 const HELD_APART = ["stale_revision", "in_use", NOT_CHECKED];
 
@@ -119,8 +118,7 @@ export function ProblemEditor({ wargameId, problemId, said: arrivedWith = null, 
       const held = (await api.get("/api/allocations/", {})).find((one) => one.wargame === wargame && one.closed === null);
       const allocation = held?.allocation ?? (await onceFree(() => openAllocation(wargame, { signal: leaving }), leaving, () => setAwaitingRange(true))).allocation;
       if (leaving.aborted) return;
-      const mine = draft.problem.side === "attack" ? { matchup: "atk_vs_bot", attack: username } : { matchup: "def_vs_bot", defence: username };
-      (asked ? moveTo : navigate)(to.allocation(allocation, { problem: problemId, ...mine }));
+      (asked ? moveTo : navigate)(to.allocation(allocation, { problem: problemId, matchup: "def_vs_bot", defence: username }));
     } catch (failed) {
       setPlayError(failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]));
     } finally {
@@ -210,11 +208,7 @@ export function ProblemEditor({ wargameId, problemId, said: arrivedWith = null, 
         <Fields disabled={saving}>
           <EditorSection ruled>
             <FormGrid>
-              <EditorGroup label={t("staff.problem.side")}>
-                <Chips value={draft.problem.side} options={SIDE_OPTIONS} label={t("staff.problem.side")}
-                  onValue={(side) => changeProblem({ side: side as ProblemSide })} />
-              </EditorGroup>
-              <EditorGroup label={t(botStepLabel(draft.problem.side))}>
+              <EditorGroup label={t("staff.round.bot_steps")}>
                 <div class="chips">
                   {stepOptions.map((option) => (
                     <Checkbox key={option.value} label={option.label} checked={chosenSteps.includes(option.value)}
@@ -241,17 +235,15 @@ export function ProblemEditor({ wargameId, problemId, said: arrivedWith = null, 
             </FormGrid>
           </EditorSection>
 
-          <StartPosture posture={draft.start_posture} wargame={wargame} unread={wargames.error} errors={errors} ruled={seatsAttack(draft.problem.side)}
+          <StartPosture posture={draft.start_posture} wargame={wargame} unread={wargames.error} errors={errors}
             onEdit={() => change({ start_posture: { suricata_rules: null, waf_files: {} } })}
             onPosture={(start_posture) => change({ start_posture })} onOwn={ownPosture} />
 
-          {seatsAttack(draft.problem.side) && (
-            <EditorSection>
-              <FormGrid>
-                <MissionsEditor missions={draft.round.missions ?? []} errors={errors} onMissions={(missions) => changeRound({ missions })} />
-              </FormGrid>
-            </EditorSection>
-          )}
+          <EditorSection>
+            <FormGrid>
+              <MissionsEditor missions={draft.round.missions ?? []} errors={errors} onMissions={(missions) => changeRound({ missions })} />
+            </FormGrid>
+          </EditorSection>
         </Fields>
       </EditorCard>
     </Stack>

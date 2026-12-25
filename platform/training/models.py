@@ -9,7 +9,6 @@ from domain.round_rules import (BOT, CUSTOMER_DENIED, CUSTOMER_REFUSED, END_REAS
 from domain.scoring.fall import TIMED_BY as FALL_TIMINGS
 from domain.types import ACTION_KINDS, CORRELATION_STRATEGIES, ENGINES
 
-PROBLEM_SIDES = [("attack", "attack"), ("defence", "defence"), ("both", "both")]
 
 
 def kept_unless(still_held, collector, field, sub_objs, using) -> None:
@@ -66,7 +65,6 @@ class WargameVersion(models.Model):
 
 class Problem(models.Model):
     wargame = models.ForeignKey(Wargame, on_delete=models.PROTECT, related_name="problems")
-    side = models.CharField(max_length=8, choices=PROBLEM_SIDES)
     title = models.CharField(max_length=200)
     summary = models.TextField(blank=True, default="")
     body = models.TextField(blank=True, default="")

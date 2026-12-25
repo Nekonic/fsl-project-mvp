@@ -3911,17 +3911,10 @@ components:
           type: integer
         wargame:
           type: string
-        side:
-          type: string
         title:
           type: string
         summary:
           type: string
-        matchups:
-          type: array
-          items:
-            type: string
-          readOnly: true
         bot_steps:
           type: array
           items:
@@ -3939,9 +3932,7 @@ components:
       - body
       - bot_steps
       - id
-      - matchups
       - sets_rule_engine
-      - side
       - summary
       - time_limit_s
       - title
@@ -3953,17 +3944,10 @@ components:
           type: integer
         wargame:
           type: string
-        side:
-          type: string
         title:
           type: string
         summary:
           type: string
-        matchups:
-          type: array
-          items:
-            type: string
-          readOnly: true
         bot_steps:
           type: array
           items:
@@ -3978,9 +3962,7 @@ components:
       required:
       - bot_steps
       - id
-      - matchups
       - sets_rule_engine
-      - side
       - summary
       - time_limit_s
       - title
@@ -4681,8 +4663,6 @@ components:
       properties:
         wargame:
           type: string
-        side:
-          $ref: '#/components/schemas/ProblemSideEnum'
         title:
           type: string
         summary:
@@ -4695,7 +4675,6 @@ components:
           type: boolean
           default: false
       required:
-      - side
       - title
       - wargame
     ProblemFieldsRequest:
@@ -4704,8 +4683,6 @@ components:
         wargame:
           type: string
           minLength: 1
-        side:
-          $ref: '#/components/schemas/ProblemSideEnum'
         title:
           type: string
           minLength: 1
@@ -4719,19 +4696,8 @@ components:
           type: boolean
           default: false
       required:
-      - side
       - title
       - wargame
-    ProblemSideEnum:
-      enum:
-      - attack
-      - defence
-      - both
-      type: string
-      description: |-
-        * `attack` - attack
-        * `defence` - defence
-        * `both` - both
     PromptParts:
       type: object
       properties:
@@ -5580,8 +5546,6 @@ components:
           type: integer
         wargame:
           type: string
-        side:
-          type: string
         title:
           type: string
         published:
@@ -5595,7 +5559,6 @@ components:
       - id
       - published
       - revision
-      - side
       - title
       - updated
       - wargame
@@ -5755,8 +5718,6 @@ components:
       properties:
         wargame:
           type: string
-        side:
-          $ref: '#/components/schemas/ProblemSideEnum'
         title:
           type: string
         summary:
@@ -5782,7 +5743,6 @@ components:
       - author
       - id
       - revision
-      - side
       - title
       - updated
       - wargame
@@ -6291,16 +6251,13 @@ components:
       - loot_not_accounts
       - loot_not_taken
       - malformed
-      - matchup_not_allowed
       - max_length
       - max_value
       - method_not_allowed
       - min_length
       - min_value
-      - missions_need_attack_seat
       - not_a_boolean
       - not_a_check
-      - not_a_choice
       - not_a_key
       - not_a_list
       - not_a_path
@@ -6329,7 +6286,6 @@ components:
       - player_taken
       - players_open
       - playing_elsewhere
-      - problem_not_allowed
       - range_drifted
       - range_held
       - range_not_free_yet

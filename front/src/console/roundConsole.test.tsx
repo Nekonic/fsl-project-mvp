@@ -456,7 +456,7 @@ describe("the attacker's missions", () => {
   });
 
   it("are never on the defender's memo", async () => {
-    serveRound({ round: { matchup: "def_vs_bot" }, state: { missions: OBJECTIVE_LINES } });
+    serveRound({ round: { problem: 7, matchup: "def_vs_bot" }, state: { missions: OBJECTIVE_LINES } });
     openConsole("defence");
     await waitFor(() => expect(document.querySelector(".memo-card")?.textContent).toContain("Problem summary"));
     expect(document.body.textContent).not.toContain("The admin account");

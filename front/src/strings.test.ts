@@ -43,7 +43,7 @@ describe("the console's Korean", () => {
   });
 
   it.each([
-    ["error", "ErrorCodeEnum"], ["end_reason", "EndedReasonEnum"], ["ended_by", "EndedByRoleEnum"], ["phase", "RoundPhaseEnum"], ["matchup", "MatchupEnum"], ["side", "ProblemSideEnum"],
+    ["error", "ErrorCodeEnum"], ["end_reason", "EndedReasonEnum"], ["ended_by", "EndedByRoleEnum"], ["phase", "RoundPhaseEnum"], ["matchup", "MatchupEnum"], ["side", "PlayerSideEnum"],
     ["bot_run", "BotRunStatusEnum"], ["mistakes", "MistakeKindEnum"], ["engine", "EngineEnum"], ["users.block", "BlockKindEnum"], ["server_state", "ServerStateEnum"], ["staff.wargame.check_state", "WargameCheckStateEnum"],
   ])("has words under %s for every code of the API's %s", (prefix, name) => {
     expect(codesOf(name).filter((code) => !hasString(`${prefix}.${code}`))).toEqual([]);
@@ -85,7 +85,7 @@ describe("a refusal of the API", () => {
     ["the file its line is in", { path: "/etc/nginx/defence/http.conf", code: "crs_refused", line: 2 }, "http.conf 2번째 줄: "],
     ["its numbers", { code: "password_too_short", params: { min_length: 8 } }, "8"],
     ["the most it may be", { code: "max_length", params: { max: 200 } }, "200"],
-    ["the values allowed", { code: "not_a_choice", params: { choices: ["w1", "w2"] } }, "w1, w2"],
+    ["the values allowed", { code: "unknown_wargame", params: { choices: ["w1", "w2"] } }, "w1, w2"],
     ["the time a sign-in block ends, in Seoul", { code: "sign_in_blocked", params: { until: "2026-11-28T06:49:00.123456+00:00", retry_after: 600 } }, "15:49"],
     ["the screen's word with the particle it takes", { code: "text_screen_word", params: { word: "정상 사용자", screen: "정상 고객" } }, "정상 고객으로"],
   ])("is told with %s", (_what, error, said) => {

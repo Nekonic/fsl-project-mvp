@@ -26,12 +26,12 @@ def frozen(as_staff, document) -> dict:
 def test_a_round_freezes_its_problem_and_the_version_of_the_wargame_it_plays(as_staff, own, played):
     document = examples.document("w1")
 
-    found = frozen(as_staff, factories.round_problem({"side": "both"}, bot_steps=["1", "2"], missions=own))
+    found = frozen(as_staff, factories.round_problem(bot_steps=["1", "2"], missions=own))
 
     assert found["problem"].pop("id")
     assert [one["key"] for one in found["objectives"]] == [one["key"] for one in document["objectives"]]
     assert found == {
-        "problem": {"side": "both", "title": "Placeholder round", "summary": "Placeholder summary",
+        "problem": {"title": "Placeholder round", "summary": "Placeholder summary",
                     "body": "Placeholder body", "revision": 1},
         "wargame": {"id": "w1", "name": examples.exported("w1")["wargame"]["name"], "version": 1,
                     "image": document["image"], "port": 80, "public_url": "https://w1.range.fsl.aps.or.kr",
@@ -39,14 +39,14 @@ def test_a_round_freezes_its_problem_and_the_version_of_the_wargame_it_plays(as_
         "start_posture": {"suricata_rules": "", "waf_files": factories.WAF_FILES},
         "objectives": found["objectives"], "cases": examples.cases("w1"), "missions": played,
         "round": {"time_limit_s": 900, "bot_steps": ["1", "2"], "missions": own,
-                  "matchups": ["def_vs_bot", "atk_vs_bot"], "benign_cases": list(examples.benign_names("w1")),
+                  "benign_cases": list(examples.benign_names("w1")),
                   "limit_floor_rpm": 90, "limit_floor_burst": 4}}
 
 
 def test_a_wargame_with_no_customers_and_no_steps_freezes_no_floor_and_what_each_judge_reads(as_staff):
     examples.stored_as("w2", **BARE)
 
-    found = frozen(as_staff, factories.round_problem({"wargame": "w2", "side": "attack"}))
+    found = frozen(as_staff, factories.round_problem({"wargame": "w2"}))
 
     assert (found["wargame"]["version"], found["wargame"]["port"]) == (2, 8443)
     assert [(one["key"], one["rule"]) for one in found["objectives"]] == [

@@ -13,13 +13,12 @@ export interface StartPostureProps {
   wargame: WargameLine | undefined;
   unread: ApiError | undefined;
   errors: ShownError[];
-  ruled: boolean;
   onEdit: () => void;
   onPosture: (posture: DraftPosture) => void;
   onOwn: () => void;
 }
 
-export function StartPosture({ posture, wargame, unread, errors, ruled, onEdit, onPosture, onOwn }: StartPostureProps) {
+export function StartPosture({ posture, wargame, unread, errors, onEdit, onPosture, onOwn }: StartPostureProps) {
   const [picked, setPicked] = useState("");
   const editable = wargame?.waf_files ?? [];
   const given = Object.keys(posture?.waf_files ?? {});
@@ -30,11 +29,11 @@ export function StartPosture({ posture, wargame, unread, errors, ruled, onEdit, 
     if (refused) setPicked(refused.path);
   }, [errors]);
 
-  if (!wargame && !unread) return <EditorSection title={t("staff.problem.start_posture")} ruled={ruled}><Loading>{t("common.loading")}</Loading></EditorSection>;
+  if (!wargame && !unread) return <EditorSection title={t("staff.problem.start_posture")} ruled><Loading>{t("common.loading")}</Loading></EditorSection>;
   const own = wargame?.ids_rules ?? "";
   if (!posture) {
     return (
-      <EditorSection title={t("staff.problem.start_posture")} ruled={ruled}
+      <EditorSection title={t("staff.problem.start_posture")} ruled
         action={<Button small disabled={!wargame} onClick={onEdit}>{t("staff.problem.start_posture_edit")}</Button>}>
         <FieldNote>{unread && errorText(unread)}</FieldNote>
         <EditorGroup label={t("pane.ids_rules")}>
@@ -47,7 +46,7 @@ export function StartPosture({ posture, wargame, unread, errors, ruled, onEdit, 
   const file = files.find((one) => one.path === picked) ?? files.find((one) => posture.waf_files[one.path]?.trim()) ?? files[0];
   const rulesError = textAt(errors, RULES);
   return (
-    <EditorSection title={t("staff.problem.start_posture")} ruled={ruled}
+    <EditorSection title={t("staff.problem.start_posture")} ruled
       action={<Button small onClick={onOwn}>{t("staff.problem.start_posture_own")}</Button>}>
       <FieldNote>{unread && errorText(unread)}</FieldNote>
       <EditorGroup label={t("pane.ids_rules")}>

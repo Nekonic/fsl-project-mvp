@@ -4,15 +4,12 @@ import re
 from collections.abc import Container, Mapping
 from dataclasses import dataclass
 
-from domain.missions import own_steps, step_errors
-from domain.round_rules import ALLOWED_MATCHUPS, Matchup, Side
+from domain.missions import step_errors
 from domain.types import FieldError
 
-PROBLEM_FIELDS = ("wargame", "side", "title", "summary", "body", "published")
+PROBLEM_FIELDS = ("wargame", "title", "summary", "body", "published")
 STORED_STAMPS = ("id", "revision", "author", "updated")
 ROUND_FIELDS = ("time_limit_s", "bot_steps", "missions")
-ATTACK_SEATS = frozenset({Side.ATTACK, Side.BOTH})
-SEAT_OF_ONE_MATCHUP = {Matchup.ATK_VS_BOT.value: Side.ATTACK.value, Matchup.DEF_VS_BOT.value: Side.DEFENCE.value}
 TITLE_MAX = 200
 SUMMARY_MAX = 60
 BODY_MAX = 500
@@ -58,7 +55,7 @@ def validate_problem(doc: object, catalog: Mapping[str, WargameCatalog],
     elif not isinstance(setup, Mapping):
         errors.append(FieldError("round", "not_an_object"))
     else:
-        errors.extend(_round(setup, wargame, problem.get("side"), problem.get("published") is True))
+        errors.extend(_round(setup, wargame, problem.get("published") is True))
     return errors
 
 
@@ -71,29 +68,8 @@ def allowed(values) -> tuple[tuple[str, object], ...]:
     return (("choices", tuple(sorted(values))),)
 
 
-def matchups_for(side: object) -> tuple[str, ...]:
-    sides = (side,) if side in tuple(Side) else tuple(Side)
-    offered = set().union(*(ALLOWED_MATCHUPS[Side(one)] for one in sides))
-    return tuple(matchup.value for matchup in Matchup if matchup in offered)
-
-
-def seat_before_matchups_removed(side: object, matchups: object, missions: object) -> tuple[object, object]:
-    played = matchups if isinstance(matchups, list) else []
-    if side == Side.BOTH and len(played) == 1 and played[0] in SEAT_OF_ONE_MATCHUP:
-        side = SEAT_OF_ONE_MATCHUP[played[0]]
-    if side == Side.DEFENCE and missions:
-        missions = None
-    return side, missions
-
-
-def seats_attack(side: object) -> bool:
-    return side in tuple(Side) and Side(side) in ATTACK_SEATS
-
-
 def _problem(problem: Mapping, catalog: Mapping[str, WargameCatalog], unchecked: frozenset[str]) -> list[FieldError]:
     errors = unknown_fields(problem, PROBLEM_FIELDS + STORED_STAMPS, "problem", PROBLEM_FIELDS)
-    if problem.get("side") not in tuple(Side):
-        errors.append(FieldError("problem.side", "not_a_choice", (("choices", tuple(Side)),)))
     offered = catalog.keys() - unchecked if problem.get("published") is True else catalog.keys()
     if not _named_in(problem.get("wargame"), offered):
         refused = "wargame_not_checked" if _named_in(problem.get("wargame"), unchecked) else "unknown_wargame"
@@ -125,14 +101,12 @@ def text_errors(path: str, text: str, most: int | None) -> list[FieldError]:
     return errors
 
 
-def _round(setup: Mapping, wargame: WargameCatalog | None, side: object, published: bool) -> list[FieldError]:
+def _round(setup: Mapping, wargame: WargameCatalog | None, published: bool) -> list[FieldError]:
     errors = unknown_fields(setup, ROUND_FIELDS, "round")
     errors.extend(_bot_steps(setup, wargame, published))
     missions = setup.get("missions")
     if missions is not None:
         errors.extend(step_errors(missions, "round.missions", wargame.takes_loot if wargame else True))
-        if own_steps(missions) and side in tuple(Side) and not seats_attack(side):
-            errors.append(FieldError("round.missions", "missions_need_attack_seat"))
     if setup.get("time_limit_s") is not None and not _positive(setup["time_limit_s"]):
         errors.append(FieldError("round.time_limit_s", "not_a_positive_integer"))
     return errors

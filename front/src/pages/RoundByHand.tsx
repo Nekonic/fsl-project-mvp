@@ -7,7 +7,6 @@ import { fieldErrors, t, tFor } from "../strings";
 import {
   Button, Card, Choices, Code, Columns, CopyButton, ErrorNotice, Field, Form, Input, Label, Notice, Parts, Row, Select, Stack, Text, type Option,
 } from "../ui";
-import { playsTheWargame } from "./roundText";
 
 type Allocation = Schemas["AllocationDetail"];
 type PlayerAsk = Schemas["PlayerAskRequest"];
@@ -146,8 +145,7 @@ export function RoundByHand({ allocation, matchup: askedMatchup, problem: askedP
   const errors = fieldErrors(create.error);
 
   const names = (accounts.data ?? []).map((account) => account.username);
-  const fitting = problems.filter((one) => one.matchups.includes(matchup));
-  const chosen = playsTheWargame(matchup) ? undefined : fitting.find((one) => one.id === problem) ?? fitting[0];
+  const chosen = problems.find((one) => one.id === problem) ?? problems[0];
   const offered = stepsOf(chosen, steps);
   const botSide = BOT_SIDE[matchup];
   const alone = matchup === "sandbox";
@@ -190,12 +188,12 @@ export function RoundByHand({ allocation, matchup: askedMatchup, problem: askedP
           <Stack gap="sm">
             <Label>{t("col.matchup")}</Label>
             <Choices name="matchup" value={matchup} onValue={(next) => setMatchup(next as Matchup)}
-              options={MATCHUPS.filter((one) => playsTheWargame(one) || problems.some((held) => held.matchups.includes(one))).map((one) => ({ value: one, label: tFor("matchup", one) }))} />
+              options={MATCHUPS.filter((one) => problems.length > 0 || BOT_SIDE[one] === undefined).map((one) => ({ value: one, label: tFor("matchup", one) }))} />
             {errors.matchup && <Text tone="danger" small>{errors.matchup}</Text>}
           </Stack>
           {chosen && (
             <Field label={t("col.problem")} error={errors.problem}>
-              <Select value={String(chosen.id)} onValue={(next) => setProblem(Number(next))} options={fitting.map((one) => ({ value: String(one.id), label: one.title }))} />
+              <Select value={String(chosen.id)} onValue={(next) => setProblem(Number(next))} options={problems.map((one) => ({ value: String(one.id), label: one.title }))} />
             </Field>
           )}
           {!alone && (

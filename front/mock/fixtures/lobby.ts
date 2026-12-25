@@ -55,7 +55,7 @@ export const fixtures = [
       bot_tokens: Object.fromEntries(made.filter((player) => player.client === "bot" && !player.step).map((player) => [player.side, "cr_player_placeholder_token"])),
     };
   }, { status: 201 }),
-  refuse("post", "/api/allocations/{allocation_id}/rounds/", 400, [{ path: "matchup", code: "matchup_not_allowed" }], { variant: "matchup-refused" }),
+  refuse("post", "/api/allocations/{allocation_id}/rounds/", 400, [{ path: "matchup", code: "invalid_choice" }], { variant: "matchup-refused" }),
   reply("post", "/api/rounds/{round_id}/start/", { phase: "starting" as const }),
   refuse("post", "/api/rounds/{round_id}/start/", 409, [{ path: "", code: "players_open" }], { variant: "players-open" }),
   refuse("post", "/api/rounds/{round_id}/start/", 409, [{ path: "", code: "objective_fallen" }], { variant: "objective-fallen" }),

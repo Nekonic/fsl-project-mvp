@@ -2,9 +2,17 @@
 
 from django.db import migrations
 
-from domain.problems import seat_before_matchups_removed
-
 MATCHUPS_OF_SEAT = {"attack": ["atk_vs_bot"], "defence": ["def_vs_bot"], "both": ["def_vs_bot", "atk_vs_bot"]}
+SEAT_OF_ONE_MATCHUP = {"atk_vs_bot": "attack", "def_vs_bot": "defence"}
+
+
+def seat_before_matchups_removed(side, matchups, missions):
+    played = matchups if isinstance(matchups, list) else []
+    if side == "both" and len(played) == 1 and played[0] in SEAT_OF_ONE_MATCHUP:
+        side = SEAT_OF_ONE_MATCHUP[played[0]]
+    if side == "defence" and missions:
+        missions = None
+    return side, missions
 
 
 def seat_from_matchups(apps, schema_editor):

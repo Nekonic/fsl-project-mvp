@@ -74,7 +74,7 @@
 | 워게임 | target 이미지 하나 위에 목표, 정상 요청, 공격 요청, 센서 시작 룰을 얹은 번호 붙은 구성. id는 `w1`~`w50`(지금 `w1` 게시판, `w2` 동아리 웹사이트)이고 새 워게임은 비어 있는 가장 작은 번호를 받음. 라운드에 한 번도 쓰이지 않은 워게임은 지우면 행이 없어져 번호가 다시 비고, 쓰인 적 있는 워게임은 지워도 행이 남아 번호를 다시 쓰지 않음. DB의 `Wargame`(이름, 한 줄 소개, 설명, `revision`)과 그 버전 `WargameVersion`(문서 하나, 점검 상태)이 정의함. 문제와 학습자 목록은 통과한(`passed`) 마지막 버전을 씀 |
 | 워게임 문서 | 한 버전의 JSON 문서. `image`, `port`, `judge_files`, `ids_rules`, `objectives`, `benign_requests`, `attack_requests`, `missions`. 검사는 `domain/wargames.py`. 내보내기 형식은 `{"wargame": {이름, 한 줄 소개, 설명}, "document": {…}}`이고 예제가 `wargames/w1/wargame.json`, `wargames/w2/wargame.json`. |
 | 목표(objective) | 대상 앱에서 공격자가 가져가거나 바꾸려는 데이터. 워게임 문서의 `objectives`에 선언. 잃었는지는 대상의 정답 데이터가 정함. w1은 비밀번호 해시, w2는 비밀번호 해시와 DB trigger가 적은 변경 기록 |
-| 문제(`Problem`) | 관리자가 DB에 쓰는 라운드 문제. 라운드 설정(`RoundSetup`)을 가짐. Agent 매치업 라운드에만 씀. `pvp`와 `sandbox` 라운드는 문제 없이(`Round.problem`이 비어 있음) 워게임의 목표와 케이스로 진행 |
+| 문제(`Problem`) | 관리자가 DB에 쓰는 라운드 문제. 라운드 설정(`RoundSetup`)을 가짐. 어느 매치업으로든 열 수 있음. Agent 매치업에는 꼭 있어야 하고, `pvp`와 `sandbox`는 문제 없이도(`Round.problem`이 비어 있음) 워게임의 목표와 케이스로 진행함 |
 | 라운드(`Round`) | 용도가 `round`인 할당 위에서 도는 한 판. 단계는 `created → starting → running → ended` |
 | 플레이어(`Player`) | 라운드의 공격 쪽이나 방어 쪽을 맡은 사람(`human`)이나 Agent(`bot`). Agent 플레이어는 플레이어 토큰을 가짐 |
 | 매치업 | `pvp`는 사람끼리, `def_vs_bot`은 사람이 방어하고 공격 Agent가 공격, `atk_vs_bot`은 사람이 공격하고 방어 Agent가 방어, `sandbox`는 한 사람이 공격과 방어를 모두 맡음 |
@@ -84,7 +84,7 @@
 | 마커 | 요청의 `X-Request-ID` 값. API로 보낸 요청과 케이스에는 플랫폼이 붙임. 알림과 행동을 이 값으로 맞춤. 누구나 이 헤더를 붙일 수 있으므로 알림의 출발지가 그 행동을 보낸 주소일 때만 맞춤(`correlate._sent_from`) |
 | posture | 라운드 시작 때의 Suricata 룰과 WAF 파일 텍스트. 문제 행의 `Problem.start_posture`(JSON `{"suricata_rules", "waf_files"}`)에 있음. 비어 있거나 한쪽이 비면 그쪽은 워게임의 시작 IDS 룰과 이미지 그대로의 WAF 파일로 시작함 |
 | probes | 룰 테스트에 쓰는 케이스별 요청, 응답, pcap. 워게임 버전의 점검이 `/data/probes/<id>/v<n>/`에 남기고 `bin/backup`이 함께 보관함. 점검이 끝날 때마다 방금 점검한 버전, 통과한 버전 중 최근 2개, 아직 판정하지 않은 라운드가 쓰는 버전만 남기고 삭제함(`wargames.probes_trimmed`) |
-| 점검 | 워게임 버전 하나로 range를 새로 띄워 정상 요청, 공격 알림, 목표 탈취를 확인하는 관리자 작업. 기준마다 한 줄(`code`, `subject`, `passed`, `detail`)을 남기고 모든 줄이 통과해야 그 버전이 `passed`가 됨(DECISIONS 2026-12-10 「A wargame version passes only its own check」). 문서에 정상 요청이 없으면 정상 고객이 볼 페이지를 모아 채우고(`pages_collected`), 공격 요청이 없으면 목표마다 `not_tried`를 적고 통과시킴. 추가 화면으로 만든 워게임이 처음 통과하면 방어 문제 하나를 공개함(DECISIONS 2026-12-24 「A wargame from a name and an image」) |
+| 점검 | 워게임 버전 하나로 range를 새로 띄워 정상 요청, 공격 알림, 목표 탈취를 확인하는 관리자 작업. 기준마다 한 줄(`code`, `subject`, `passed`, `detail`)을 남기고 모든 줄이 통과해야 그 버전이 `passed`가 됨(DECISIONS 2026-12-10 「A wargame version passes only its own check」). 문서에 정상 요청이 없으면 정상 고객이 볼 페이지를 모아 채우고(`pages_collected`), 공격 요청이 없으면 목표마다 `not_tried`를 적고 통과시킴. 추가 화면으로 만든 워게임이 처음 통과하면 문제 하나를 공개함(DECISIONS 2026-12-24 「A wargame from a name and an image」) |
 
 ## 매치업과 문제
 
@@ -97,12 +97,12 @@
 
 | 매치업 | 공격 | 방어 | 라운드 내용 |
 |---|---|---|---|
-| `pvp` | 사람 | 사람 | 워게임의 목표와 케이스 전부. 시간 제한은 `CR_PVP_TIME_LIMIT_SECONDS`(기본 900초) |
+| `pvp` | 사람 | 사람 | 관리자가 만든 문제. 문제 없이 열면 워게임의 목표와 케이스 전부이고 시간 제한은 `CR_PVP_TIME_LIMIT_SECONDS`(기본 900초) |
 | `def_vs_bot` | 공격 Agent | 사람 | 관리자가 만든 문제 |
 | `atk_vs_bot` | 사람 | 방어 Agent | 관리자가 만든 문제 |
-| `sandbox` | 사람(만든 사람) | 같은 사람 | `pvp`와 같음. 화면 이름도 sandbox |
+| `sandbox` | 사람(만든 사람) | 같은 사람 | `pvp`와 같음. 화면 이름은 Sandbox |
 
-- `pvp`와 `sandbox` 라운드는 문제 없이 워게임 목록에서 열 수 있음. 문제를 주면 `400 problem_not_allowed`임.
+- 학습자는 메인 화면에서 문제를 고르고, 그 문제 화면에서 1:1, Agent, Sandbox 중 하나를 고름. 문제 없는 `pvp`와 `sandbox`는 API와 관리자의 직접 설정에서만 엶.
 - `sandbox`는 만든 사람이 공격과 방어 플레이어를 모두 맡아 혼자 함. 학습자가 다른 계정을 넣으면 `400 creator_unseated`임.
 - Agent 매치업에서 사람 플레이어는 만든 사람만 맡음. 화면이 학습자에게 그 역할을 자기 이름으로만 보여 주듯, 학습자가 API로
   다른 계정을 넣으면 `400 creator_unseated`임. 플레이어를 비워 보내면 만든 사람이 맡음. 관리자는 어느 계정이든 넣을 수 있음.
@@ -158,12 +158,11 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 
 ### 문제(관리자)
 
-문제는 워게임, 학습자 역할(방어, 공격, 공격과 방어), 학습자가 range 화면에서 고를 수 있는 Agent 난이도(공개하려면 하나 이상), WAF와 IDS 설정(posture), 제한 시간(화면은 분, 문서는
-`time_limit_s`), 제목과 설명을 정합니다. 미션 단계는 학습자 역할에 공격이 있을 때만 넣습니다. 학습자 역할에서 대전
-방식이 나오고(`domain/problems.matchups_for`: 방어는 `def_vs_bot`, 공격은 `atk_vs_bot`, 공격과 방어는 둘 모두), 문제는 워게임의
+문제는 워게임, 학습자가 range 화면에서 고를 수 있는 Agent 난이도(공개하려면 하나 이상), WAF와 IDS 설정(posture), 제한 시간(화면은 분, 문서는
+`time_limit_s`), 제목과 설명, 미션 단계를 정합니다. 문제에는 역할이 없고, 모든 문제를 공격과 방어 양쪽에서 할 수 있습니다. 문제는 워게임의
 목표를 모두 씁니다. 룰 테스트는 워게임의 정상 요청만 다시 보내고, 고객은 워게임의 정상 요청을 되풀이해
-보냅니다. 규칙은 `docs/DECISIONS.md` 2026-12-08 「A problem names wargame, learner seat, bot step, ...」.
-제목, 요약, 본문은 학습자가 놓인 상황만 씁니다. 목표 목록, 실수 규칙, WAF가 DetectionOnly로 시작한다는 줄은 range
+보냅니다. 규칙은 `docs/DECISIONS.md` 2026-12-08 「A problem names wargame, learner seat, bot step, ...」와 2026-12-26 「One problem a wargame, and the learner picks how to play it」.
+제목, 요약, 본문은 공격과 방어가 함께 읽는 상황만 씁니다. 목표 목록, 실수 규칙, WAF가 DetectionOnly로 시작한다는 줄은 range
 화면이 range 읽기의 `wargame_shown.customers`, 문제 목록의 `sets_rule_engine`(문제의 WAF 파일이 `SecRuleEngine`을 적었는지), 대전 방식을
 보고 플랫폼 문구로 보여 줍니다. 라운드에 문제가 없거나 그 문제가 `SecRuleEngine`을 적지 않았으면, 라운드가 시작할 때까지
 방어자 콘솔의 머리줄에도 DetectionOnly 줄이 나옵니다. 남의 range에 방어로 들어간 사람은 range 화면을 열 수 없으므로,
@@ -185,7 +184,7 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 - 비공개 문제는 워게임에 통과한 버전이 없어도 저장됨. `published: true`는 `problem.wargame`에 `wargame_not_checked`로
   거절되고, 화면이 워게임 이름과 점검 탭 링크를 보여 줌.
 - 저장한 문제의 직접 해보기는 그 관리자가 연 그 워게임의 range가 있으면 그 range 화면으로, 없으면 range를 열어 그 화면으로 감.
-  대전 방식은 문제의 학습자 역할로 정하고, 그 역할의 플레이어로 그 관리자를 골라 둠.
+  대전 방식은 Agent, 역할은 방어로 골라 둠.
   `GET /api/problems/<id>/`는 관리자에게 공개 전 문제도 답함.
 
 | 관리자 API | 용도 |
@@ -427,15 +426,15 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                registry.ts  패널 id → 컴포넌트 표  phase.ts(Kibana, 터미널, 사이트가 보는 라운드 단계)
                staff/  WargameProblems(워게임의 문제 탭: 고른 문제, 없으면 첫 문제나 새 문제)  ProblemEditor(직접 해보기, 공개 포함)  ProblemImport(문제와 워게임 JSON 가져오기)
                        StartPosture(문제의 WAF와 IDS 설정: 워게임의 설정을 읽기 전용으로 보이거나 그 자리에서 고침)
-                       MissionsEditor(문제의 미션 단계는 학습자 역할에 공격이 있을 때만, 워게임의 sandbox 단계)
+                       MissionsEditor(문제의 미션 단계, 워게임의 Sandbox 단계)
                        WargameList(워게임과 그 문제 목록)  WargameEditor(이름, 설명 칸과 "직접 설정"으로 접어 둔 워게임 문서의 탭, 점검)
                        QuickWargame(이름과 이미지 칸, 만들기, 직접 설정, 걸린 시간, 통과하지 못한 점검 줄. 새 워게임과, 이 화면으로 만들어 아직 통과한 적 없는 워게임)  ImageField(이미지 고르기)
                        wargamePlace.ts(주소에서 워게임, 탭, 문제 읽기)  ReadyRanges(대기 range 개수)
                        WargameRequests(정상 요청, 공격 요청, 보내 보기 응답)  wargameRange.ts(작성용 range와 점검 읽기)
                        CheckPanel(점검의 실행 버튼과 결과: 묶음 5개 중 줄이 있는 묶음, 실패한 묶음만 펼침, 알림은 엔진 이름과 룰 번호)
                        wargameDocument.ts(워게임 문서 타입, 요청을 HTTP 원문으로 읽고 쓰기, 목표에서 판정 파일 계산)
-                       document.ts(문제와 posture 문서의 타입, 빈 라운드 설정, 분과 초, 학습자 역할에 맞춘 Agent 난이도 이름)
-  src/pages/   얇은 배치: 어떤 패널을 어디에 둘지. Login  Signup  Home  RoundLobby(range 화면: 문제 설명, 목표, Agent 난이도나 1:1의 역할, 라운드 표)  RoundByHand(관리자만 보는 직접 설정: 대전 방식, 문제, 플레이어, 외부 Agent)
+                       document.ts(문제와 posture 문서의 타입, 빈 라운드 설정, 분과 초)
+  src/pages/   얇은 배치: 어떤 패널을 어디에 둘지. Login  Signup  Home  RoundLobby(range 화면: 문제 설명, 목표, 대전 방식, 역할, Agent 난이도, 라운드 표)  RoundByHand(관리자만 보는 직접 설정: 대전 방식, 문제, 플레이어, 외부 Agent)
                RoundAttack(sandbox 라운드면 두 경로 모두 SandboxConsole)  RoundDefence  Result
                Records(내 기록 목록과 기록 한 건)
                Password(비밀번호 바꾸기. 바꿔야 하는 계정은 바꾸기 전까지 대부분의 API가 `password_change_required`로 거부됨)

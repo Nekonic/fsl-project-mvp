@@ -16,7 +16,7 @@ const STAFF = { user: "admin", staff: true };
 const agent = (side: string, more = {}) => ({ side, client: "bot", username: null, bot_name: "", step: "2", bot_run: "running", left_of_round_s: null, ...more });
 const MINE = [human("attack", "rival"), human("defence", "learner-one")];
 const round = (more = {}) => ({ round: 81, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "created", ending: false, starting_since: null, players: MINE, ...more });
-const problem = (id: number, more = {}) => ({ id, time_limit_s: 1_800, wargame: "w1", side: "defence", title: `Problem ${id}`, summary: "", matchups: ["def_vs_bot"], bot_steps: ["2", "3"], sets_rule_engine: false, ...more });
+const problem = (id: number, more = {}) => ({ id, time_limit_s: 1_800, wargame: "w1", title: `Problem ${id}`, summary: "", bot_steps: ["2", "3"], sets_rule_engine: false, ...more });
 const step = (id: string) => ({ id, attack: { pace: { window_s: 60, per_window: Number(id) } }, defence: { pace: { window_s: 60, per_window: 1 } } });
 
 function openRange({ range = {}, answers = {}, me = LEARNER, search = "" }: { range?: object; answers?: Record<string, Answer>; me?: typeof LEARNER; search?: string } = {}) {
@@ -30,7 +30,7 @@ function openRange({ range = {}, answers = {}, me = LEARNER, search = "" }: { ra
     "POST /api/allocations/70/heartbeat/": () => json({ expires_at: shown.expires_at }),
     "GET /api/bot-steps/": () => json(["1", "2", "3"].map(step)),
     "GET /api/accounts/": () => json(["blue-one", "learner-one", "red-one"].map((username) => ({ username }))),
-    "GET /api/problems/": () => json([problem(6, { side: "attack", matchups: ["atk_vs_bot"] }), problem(7)]),
+    "GET /api/problems/": () => json([problem(6), problem(7)]),
     ...answers,
   }, "", (body, call) => {
     const read = /^GET \/api\/problems\/(\d+)\/$/.exec(call);
@@ -77,7 +77,7 @@ describe("a range", () => {
   it("shows how long it has been in the making, until its stream says that it is ready", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.parse("2026-01-01T00:03:12Z"));
-    const { shown } = openRange({ range: { ready: false }, search: "?matchup=pvp" });
+    const { shown } = openRange({ range: { ready: false }, search: "?problem=7&matchup=pvp" });
     expect(await screen.findByText(t("lobby.preparing_elapsed", { elapsed: "03:12" }))).toBeTruthy();
     await vi.waitFor(() => expect(button(t("lobby.create_submit"))?.disabled).toBe(true));
     shown.ready = true;
@@ -300,6 +300,7 @@ const START = "POST /api/rounds/82/start/";
 const ME = { username: "learner-one" };
 const OPEN = { open: true };
 const checked = (name: string) => document.querySelector<HTMLInputElement>(`input[name=${name}]:checked`)?.value;
+const labelled = (name: string) => [...document.querySelectorAll(`input[name=${name}]`)].map((one) => one.closest("label")?.textContent);
 const choose = (name: string, value: string) => fireEvent.click(document.querySelector(`input[name=${name}][value="${value}"]`)!);
 const enabled = async (label: string) => {
   await vi.waitFor(() => expect(button(label)?.disabled).toBe(false));
@@ -326,8 +327,8 @@ function making(given: Parameters<typeof openRange>[0] = {}) {
 describe("a problem on its range", () => {
   it.each<[string, string, object[], string, string, object]>([
     ["the problem the learner defends", "?problem=7&matchup=def_vs_bot", [problem(7)], "3", "/rounds/82/defence", { matchup: "def_vs_bot", problem: 7, players: { attack: { bot: { step: "3" } }, defence: ME } }],
-    ["the problem the learner attacks", "?problem=6", [problem(6, { side: "attack", matchups: ["atk_vs_bot"] })], "2", "/rounds/82/attack", { matchup: "atk_vs_bot", problem: 6, players: { attack: ME, defence: { bot: { step: "2" } } } }],
-    ["the other seat of a problem with two", "?problem=8&matchup=atk_vs_bot", [problem(8, { side: "both", matchups: ["def_vs_bot", "atk_vs_bot"] })], "2", "/rounds/82/attack", { matchup: "atk_vs_bot", problem: 8, players: { attack: ME, defence: { bot: { step: "2" } } } }],
+    ["a problem alone in its wargame, which the learner defends unless they say otherwise", "", [problem(6)], "2", "/rounds/82/defence", { matchup: "def_vs_bot", problem: 6, players: { attack: { bot: { step: "2" } }, defence: ME } }],
+    ["the problem the learner attacks", "?problem=8&matchup=atk_vs_bot", [problem(8)], "2", "/rounds/82/attack", { matchup: "atk_vs_bot", problem: 8, players: { attack: ME, defence: { bot: { step: "2" } } } }],
   ])("is made, started and opened in the learner's console by one press: %s", async (_name, search, listed, level, console, body) => {
     const { called, posted } = making({ search, answers: { "GET /api/problems/": () => json(listed) } });
     await enabled(t("lobby.start"));
@@ -340,17 +341,18 @@ describe("a problem on its range", () => {
 
   it.each([
     ["defended", "?problem=7", "lobby.objectives.attacker"],
-    ["attacked", "?problem=6", "lobby.objectives"],
-  ] as const)("is titled by its own title beside its text, its objectives, its time limit and its levels, and asks for no matchup, problem or player: %s", async (_name, search, heading) => {
+    ["attacked", "?problem=6&matchup=atk_vs_bot", "lobby.objectives"],
+  ] as const)("is titled by its own title beside its text, its objectives, its time limit and its levels, and asks how, on which side and at which level it is played: %s", async (_name, search, heading) => {
     openRange({ search, range: { objectives: [{ key: "admin", name: "Admin account" }] } });
-    const id = search.at(-1);
+    const id = search.slice(9, 10);
     expect(await screen.findByText(`Situation of ${id} <b>here</b>`)).toBeTruthy();
     expect(document.querySelector("h1")?.textContent).toBe(`Problem ${id}`);
     for (const shown of [t(heading), "Admin account", t("lobby.time_limit"), t("lobby.expires_in", { minutes: 30 })]) expect(screen.getAllByText(shown)).toBeTruthy();
     const other = search === "?problem=7" ? "defence" : "attack";
     await vi.waitFor(() => expect([...document.querySelectorAll("input[name=step]")].map((level) => level.closest("label")?.textContent)).toEqual(["2", "3"].map((step) =>
       tFor("bot_step", step) + tFor("lobby.step_pace", other === "defence" ? "attack" : "defence", { minutes: 1, count: other === "defence" ? step : 1 }))));
-    expect(document.querySelectorAll("select, input:not([name=step])")).toHaveLength(0);
+    expect(["mode", "seat"].map(labelled)).toEqual([[t("matchup.pvp"), t("lobby.player.bot"), t("matchup.sandbox")], [t("side.attack"), t("side.defence")]]);
+    expect(document.querySelectorAll("select")).toHaveLength(0);
   });
 
   it("stays as a round that waits when its start is refused, under the reason", async () => {
@@ -403,8 +405,8 @@ describe("a problem on its range", () => {
   });
 
   it.each<[string, typeof LEARNER, string, object[]]>([
-    ["the problem asked for on the home page", LEARNER, "?problem=7", [problem(6, { side: "attack", matchups: ["atk_vs_bot"] }), problem(7)]],
-    ["the level of the round before", LEARNER, "?problem=7&matchup=def_vs_bot&step=3", [problem(7, { side: "both", matchups: ["atk_vs_bot", "def_vs_bot"] })]],
+    ["the problem asked for on the home page", LEARNER, "?problem=7", [problem(6), problem(7)]],
+    ["the level of the round before", LEARNER, "?problem=7&matchup=def_vs_bot&step=3", [problem(7)]],
     ["what the learner chose when the range was last open", LEARNER, "", [problem(7)]],
     ["the draft that staff asked for, which the list leaves out", STAFF, "?problem=7", []],
   ])("opens with %s, and never with 1:1 first", async (name, me, search, listed) => {
@@ -425,10 +427,9 @@ describe("a problem on its range", () => {
   });
 
   it("is chosen among the wargame's own when nothing was asked for, and is the one last played on a range with rounds", async () => {
-    const elsewhere = problem(9, { wargame: "w2" });
-    const { page } = openRange({ answers: { "GET /api/problems/": () => json([problem(7), elsewhere]) } });
+    const { page } = openRange({ answers: { "GET /api/problems/": () => json([problem(6), problem(7), problem(9, { wargame: "w2" })]) } });
     await screen.findByText("Problem 7");
-    expect([...document.querySelectorAll(".tile-title")].map((title) => title.textContent)).toEqual([t("matchup.pvp"), "Problem 7"]);
+    expect([...document.querySelectorAll(".tile-title")].map((title) => title.textContent)).toEqual(["Problem 6", "Problem 7"]);
     fireEvent.click(buttons(document.body, t("lobby.pick"))[1]!);
     expect(await screen.findByText("Situation of 7 <b>here</b>")).toBeTruthy();
     page.unmount();
@@ -441,24 +442,23 @@ describe("a problem on its range", () => {
   it.each([
     ["a problem defended against customers", "?problem=7", true, true],
     ["a problem defended where no customer is", "?problem=7", false, false],
-    ["1:1", "?matchup=pvp", true, true],
-    ["a problem that the learner attacks", "?problem=6", true, false],
+    ["1:1", "?problem=7&matchup=pvp", true, true],
+    ["a problem that the learner attacks", "?problem=6&matchup=atk_vs_bot", true, false],
   ])("states the objectives, and the mistake rule where a mistake is counted: %s", async (_name, search, customers, ruled) => {
     rememberWargames([{ id: "w1", customers, about: "About the site" }]);
     openRange({ search, range: { objectives: [{ key: "admin", name: "Admin account" }] } });
     expect(await screen.findByText("Admin account")).toBeTruthy();
     expect(Boolean(screen.queryByText(t("lobby.mistake_rule")))).toBe(ruled);
-    expect(Boolean(screen.queryByText("About the site"))).toBe(search === "?matchup=pvp");
   });
 
   it.each<[string, string, boolean, boolean]>([
     ["a problem that leaves the engine mode alone", "?problem=7", false, true],
     ["a problem that sets it", "?problem=7", true, false],
-    ["1:1, which no problem sets up", "?matchup=pvp", true, true],
-    ["a problem that the learner attacks", "?problem=6", false, false],
+    ["1:1 of a problem that sets it", "?problem=7&matchup=pvp", true, false],
+    ["a problem that the learner attacks", "?problem=6&matchup=atk_vs_bot", false, false],
   ])("states the engine mode the WAF starts in to a person who defends it: %s", async (_name, search, sets, told) => {
-    openRange({ search, answers: { "GET /api/problems/": () => json([problem(6, { side: "attack", matchups: ["atk_vs_bot"] }), problem(7, { sets_rule_engine: sets })]) } });
-    await enabled(t(search === "?matchup=pvp" ? "lobby.create_submit" : "lobby.start"));
+    openRange({ search, answers: { "GET /api/problems/": () => json([problem(6), problem(7, { sets_rule_engine: sets })]) } });
+    await enabled(t(search.endsWith("pvp") ? "lobby.create_submit" : "lobby.start"));
     expect(Boolean(screen.queryByText(t("lobby.engine_rule")))).toBe(told);
   });
 
@@ -470,21 +470,31 @@ describe("a problem on its range", () => {
 });
 
 describe("1:1 on its range", () => {
-  it("shows the wargame's name, address, text and mistake rule though the learner's list no longer holds it", async () => {
-    openRange({ search: "?matchup=pvp", range: { wargame_name: "Board", wargame_shown: { name: "Board", lead: "Django", about: "People post here.", host: "w1.example", customers: true } } });
+  it("is one press from an Agent and back, on the side the learner had", async () => {
+    openRange({ search: "?problem=7&matchup=atk_vs_bot" });
+    await enabled(t("lobby.start"));
+    for (const [mode, matchup, label] of [["pvp", "pvp", "lobby.create_submit"], ["agent", "atk_vs_bot", "lobby.start"]] as const) {
+      choose("mode", mode);
+      await enabled(t(label));
+      expect([new URLSearchParams(location.search).get("matchup"), checked("seat")]).toEqual([matchup, "attack"]);
+    }
+  });
+
+  it("shows the wargame's name, address, text and mistake rule while a round of no problem runs", async () => {
+    openRange({ range: { rounds: [round({ phase: "running" })], wargame_name: "Board", wargame_shown: { name: "Board", lead: "Django", about: "People post here.", host: "w1.example", customers: true } } });
     expect(await screen.findByText("w1 Board", { selector: "h1" })).toBeTruthy();
     for (const said of ["w1.example", "Django", "People post here.", t("lobby.mistake_rule")]) expect(text()).toContain(said);
   });
 
   it.each<[string, string, string, object]>([
-    ["on the attack", "?matchup=pvp", "attack", { matchup: "pvp", players: { attack: ME, defence: OPEN } }],
-    ["on the defence", "?matchup=pvp", "defence", { matchup: "pvp", players: { attack: OPEN, defence: ME } }],
-    ["against the opponent of the round before", "?matchup=pvp&attack=red-one&defence=learner-one", "defence", { matchup: "pvp", players: { attack: { username: "red-one" }, defence: ME } }],
-    ["against that opponent, the sides changed", "?matchup=pvp&attack=red-one&defence=learner-one", "attack", { matchup: "pvp", players: { attack: ME, defence: { username: "red-one" } } }],
+    ["on the attack", "?problem=7&matchup=pvp", "attack", { matchup: "pvp", problem: 7, players: { attack: ME, defence: OPEN } }],
+    ["on the defence", "?problem=7&matchup=pvp", "defence", { matchup: "pvp", problem: 7, players: { attack: OPEN, defence: ME } }],
+    ["against the opponent of the round before", "?problem=7&matchup=pvp&attack=red-one&defence=learner-one", "defence", { matchup: "pvp", problem: 7, players: { attack: { username: "red-one" }, defence: ME } }],
+    ["against that opponent, the sides changed", "?problem=7&matchup=pvp&attack=red-one&defence=learner-one", "attack", { matchup: "pvp", problem: 7, players: { attack: ME, defence: { username: "red-one" } } }],
   ])("asks for a side alone and makes the round that waits for the other: %s", async (_name, search, seat, body) => {
     const { called, posted } = making({ search });
     await enabled(t("lobby.create_submit"));
-    expect([...document.querySelectorAll("input")].map((one) => one.closest("label")?.textContent)).toEqual([t("side.attack"), t("side.defence"), t("matchup.sandbox")]);
+    expect(labelled("step")).toEqual([]);
     choose("seat", seat);
     fireEvent.click(await enabled(t("lobby.create_submit")));
     expect(await screen.findByText("82")).toBeTruthy();
@@ -494,29 +504,30 @@ describe("1:1 on its range", () => {
   });
 
   it("as a sandbox seats the learner on both sides and starts at once", async () => {
-    const { posted } = making({ search: "?matchup=pvp" });
-    await enabled(t("lobby.create_submit"));
-    choose("seat", "both");
+    const { posted } = making({ search: "?problem=7" });
+    await enabled(t("lobby.start"));
+    choose("mode", "sandbox");
+    await vi.waitFor(() => expect([labelled("seat"), labelled("step")]).toEqual([[], []]));
     fireEvent.click(await enabled(t("lobby.start")));
     await vi.waitFor(() => expect(location.pathname).toBe("/rounds/82/attack"));
-    expect(posted).toEqual([{ matchup: "sandbox", players: { attack: ME, defence: ME } }]);
+    expect(posted).toEqual([{ matchup: "sandbox", problem: 7, players: { attack: ME, defence: ME } }]);
   });
 
   it("says why it was not made, and can leave the seat of an opponent who plays elsewhere open", async () => {
     const refused = { path: "players.defence.username", code: "playing_elsewhere", params: { username: "red-one" } };
     const posted: unknown[] = [];
-    openRange({ search: "?matchup=pvp&attack=learner-one&defence=red-one", answers: { [CREATE]: (sent) => { posted.push(sent); return json({ errors: [refused] }, 409); } } });
+    openRange({ search: "?problem=7&matchup=pvp&attack=learner-one&defence=red-one", answers: { [CREATE]: (sent) => { posted.push(sent); return json({ errors: [refused] }, 409); } } });
     fireEvent.click(await enabled(t("lobby.create_submit")));
     expect(await screen.findByText(t("error.playing_elsewhere", { username: "red-one" }))).toBeTruthy();
     await press(t("lobby.player_kind.open"));
     fireEvent.click(await enabled(t("lobby.create_submit")));
-    await vi.waitFor(() => expect(posted.at(-1)).toEqual({ matchup: "pvp", players: { attack: ME, defence: OPEN } }));
+    await vi.waitFor(() => expect(posted.at(-1)).toEqual({ matchup: "pvp", problem: 7, players: { attack: ME, defence: OPEN } }));
   });
 
   it("counts the seconds from the press, and stays off until the range shows the round", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     const created = later<Response>();
-    const { called, shown, given } = openRange({ search: "?matchup=pvp", answers: { [CREATE]: () => created.answer } });
+    const { called, shown, given } = openRange({ search: "?problem=7&matchup=pvp", answers: { [CREATE]: () => created.answer } });
     const off = (seconds: number) => button(t("lobby.creating_elapsed", { seconds }))?.disabled;
     fireEvent.click(await enabled(t("lobby.create_submit")));
     await settled();
@@ -557,10 +568,10 @@ describe("the settings by hand", () => {
   });
 
   it.each<[string, string, () => unknown, object]>([
-    ["both seats empty", "?matchup=pvp", () => undefined, { matchup: "pvp", players: { attack: OPEN, defence: OPEN } }],
-    ["any two players", "?matchup=pvp", async () => { await seat("attack", "red-one"); await seat("defence", "blue-one"); }, { matchup: "pvp", players: { attack: { username: "red-one" }, defence: { username: "blue-one" } } }],
-    ["one player on one side only", "?matchup=pvp&attack=red-one", () => seat("defence", "red-one"), { matchup: "pvp", players: { attack: OPEN, defence: { username: "red-one" } } }],
-    ["another matchup, its problem and a player", "?matchup=pvp", async () => { choose("matchup", "atk_vs_bot"); await seat("attack", "red-one"); }, { matchup: "atk_vs_bot", problem: 6, players: { attack: { username: "red-one" }, defence: { bot: { step: "2" } } } }],
+    ["both seats empty", "?problem=7&matchup=pvp", () => undefined, { matchup: "pvp", problem: 7, players: { attack: OPEN, defence: OPEN } }],
+    ["any two players", "?problem=7&matchup=pvp", async () => { await seat("attack", "red-one"); await seat("defence", "blue-one"); }, { matchup: "pvp", problem: 7, players: { attack: { username: "red-one" }, defence: { username: "blue-one" } } }],
+    ["one player on one side only", "?problem=7&matchup=pvp&attack=red-one", () => seat("defence", "red-one"), { matchup: "pvp", problem: 7, players: { attack: OPEN, defence: { username: "red-one" } } }],
+    ["another matchup and a player", "?problem=7&matchup=pvp", async () => { choose("matchup", "atk_vs_bot"); await seat("attack", "red-one"); }, { matchup: "atk_vs_bot", problem: 7, players: { attack: { username: "red-one" }, defence: { bot: { step: "2" } } } }],
   ])("make a round with %s", async (_name, search, change, body) => {
     const { posted } = making({ me: STAFF, search });
     await enabled(t("lobby.create_submit"));
@@ -570,11 +581,11 @@ describe("the settings by hand", () => {
   });
 
   it("are open, and hold both players, when staff play again a round of two others", async () => {
-    const { posted } = making({ me: STAFF, search: "?matchup=pvp&attack=red-one&defence=blue-one" });
+    const { posted } = making({ me: STAFF, search: "?problem=7&matchup=pvp&attack=red-one&defence=blue-one" });
     await enabled(t("lobby.create_submit"));
     expect(fold().open).toBe(true);
     make();
-    await vi.waitFor(() => expect(posted).toEqual([{ matchup: "pvp", players: { attack: { username: "red-one" }, defence: { username: "blue-one" } } }]));
+    await vi.waitFor(() => expect(posted).toEqual([{ matchup: "pvp", problem: 7, players: { attack: { username: "red-one" }, defence: { username: "blue-one" } } }]));
   });
 
   it("name an Agent run from outside, whose token stands to copy beside the round that was made, not on another range", async () => {

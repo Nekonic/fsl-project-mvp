@@ -13,7 +13,7 @@ import { minutesSeconds, ro } from "../format";
 import { t, tFor } from "../strings";
 import {
   Badge, Button, Card, Choices, ConfirmButton, Columns, ErrorNotice, Form, Hero, InView, Loading, Notice, PageBody,
-  Parts, Row, Section, Stack, Table, Task, Text, Tile, Tiles, phaseWordTone, pvpTileLook, sideTileLook, type Column,
+  Parts, Row, Section, Stack, Table, Task, Text, Tile, Tiles, phaseWordTone, problemTileLook, type Column,
 } from "../ui";
 import { ProblemText } from "../panes/Brief";
 import { ELAPSED_TICK_MS, useSecondsWhile } from "../elapsed";
@@ -21,7 +21,7 @@ import { rememberAllocation, rememberRoundLine } from "../roundMemory";
 import { rangeAskOf, rememberRangeAsk } from "./rangeAsk";
 import { BOT_RUN_TOLD, forgetPressed, notePressed, readRoundAhead, StartingFor } from "../console/RoundHeader";
 import { BotTokens, RoundByHand, SIDES, stepLabel, stepsOf, type BotToken } from "./RoundByHand";
-import { closeWarningOf, playsTheWargame, problemOrNone } from "./roundText";
+import { closeWarningOf, problemOrNone } from "./roundText";
 import { MATCHUPS, type Matchup } from "../matchups";
 import { wargameAbout, wargameHasCustomers, wargameHost, wargameLead, wargameName } from "../wargame";
 
@@ -31,7 +31,6 @@ type PlayerLine = Schemas["PlayerLine"];
 type Side = Schemas["PlayerSideEnum"];
 type StepLine = Schemas["StepLine"];
 type Problem = Schemas["LearnerProblemSummary"];
-type Seat = Side | "both";
 
 const ROUND_KINDS_THAT_CHANGE = ["player.joined", "round.starting", "round.start_refused", "round.started", "round.ended", BOT_RUN_TOLD];
 
@@ -241,27 +240,26 @@ function Rounds({ allocation, closing, fresh, start, onChanged }: RoundsProps) {
   );
 }
 
-export function matchupFor(problem: Problem | undefined): Matchup | null {
-  if (!problem) return null;
-  const learnerPlays: Matchup = problem.side === "attack" ? "atk_vs_bot" : "def_vs_bot";
-  return problem.matchups.includes(learnerPlays) ? learnerPlays : ((problem.matchups[0] as Matchup | undefined) ?? null);
-}
+type Mode = "pvp" | "agent" | "sandbox";
 
-function askedMatchupOf(asked: Matchup | null, problem: Problem | undefined): Matchup | null {
-  if (asked && (playsTheWargame(asked) || problem?.matchups.includes(asked))) return asked;
-  return matchupFor(problem);
-}
+const FIRST_MATCHUP: Matchup = "def_vs_bot";
+const MODES: Array<{ value: Mode; label: string }> = [
+  { value: "pvp", label: tFor("matchup", "pvp") },
+  { value: "agent", label: t("lobby.player.bot") },
+  { value: "sandbox", label: tFor("matchup", "sandbox") },
+];
+const SEAT_AGAINST_AGENT: Partial<Record<Matchup, Side>> = { def_vs_bot: "defence", atk_vs_bot: "attack" };
 
-const SEAT_OF: Partial<Record<Matchup, Seat>> = { sandbox: "both", def_vs_bot: "defence", atk_vs_bot: "attack" };
-const SEAT_LABEL: Record<Seat, string> = { attack: tFor("side", "attack"), defence: tFor("side", "defence"), both: tFor("matchup", "sandbox") };
+function againstAgent(seat: Side): Matchup {
+  return seat === "attack" ? "atk_vs_bot" : "def_vs_bot";
+}
 
 function otherSide(side: Side): Side {
   return side === "attack" ? "defence" : "attack";
 }
 
 function WhatIsPlayed({ matchup, problem, title, wargame }: { matchup: Matchup; problem: number | null; title: Problem | undefined; wargame: string }) {
-  const pvp = playsTheWargame(matchup);
-  const read = useResource("/api/problems/{problem_id}/", !pvp && problem ? { params: { problem_id: problem } } : null);
+  const read = useResource("/api/problems/{problem_id}/", problem ? { params: { problem_id: problem } } : null);
   const defended = matchup !== "atk_vs_bot";
   const rules = [
     defended && title?.sets_rule_engine !== true && t("lobby.engine_rule"),
@@ -270,8 +268,9 @@ function WhatIsPlayed({ matchup, problem, title, wargame }: { matchup: Matchup; 
   return (
     <Card pad="md">
       <Stack>
-        {pvp && <ProblemText problem={{ title: wargameName(wargame), summary: wargameLead(wargame), body: wargameAbout(wargame) }} />}
-        {!pvp && (read.data?.id === problem ? <ProblemText problem={read.data!} /> : read.error ? <ErrorNotice error={read.error} /> : problem && <Loading>{t("common.loading")}</Loading>)}
+        {problem
+          ? (read.data?.id === problem ? <ProblemText problem={read.data} /> : read.error ? <ErrorNotice error={read.error} /> : <Loading>{t("common.loading")}</Loading>)
+          : <ProblemText problem={{ title: wargameName(wargame), summary: wargameLead(wargame), body: wargameAbout(wargame) }} />}
         {rules.length > 0 && (
           <Stack gap="sm">
             <Text strong tone="heading">{t("lobby.rules")}</Text>
@@ -305,7 +304,7 @@ function RoundFacts({ allocation, matchup, problem }: { allocation: Allocation; 
 interface RoundFormProps {
   allocation: Allocation;
   matchup: Matchup;
-  problem: Problem | undefined;
+  problem: Problem;
   steps: StepLine[];
   search: URLSearchParams;
   start: RoundStart;
@@ -320,37 +319,38 @@ function RoundForm({ allocation, matchup, problem, steps, search, start, onMade 
   const making = create.busy || made !== null;
   const makingFor = useSecondsWhile(making);
 
-  const pvp = playsTheWargame(matchup);
+  const against = SEAT_AGAINST_AGENT[matchup];
+  const mode: Mode = matchup === "pvp" || matchup === "sandbox" ? matchup : "agent";
   const named = { attack: search.get("attack") ?? "", defence: search.get("defence") ?? "" };
-  const seat: Seat = SEAT_OF[matchup] ?? SIDES.find((side) => me && named[side] === me) ?? (named.attack && !named.defence ? "defence" : "attack");
-  const seats: Seat[] = pvp ? ["attack", "defence", "both"] : SIDES.filter((side) => problem?.matchups.some((one) => SEAT_OF[one as Matchup] === side));
+  const seat: Side = against ?? SIDES.find((side) => me && named[side] === me) ?? (named.attack && !named.defence ? "defence" : "attack");
   const seated = SIDES.some((side) => named[side] === me);
-  const opponent = matchup === "pvp" && seat !== "both" && seated ? named[otherSide(seat)] : "";
-  const offered = pvp ? [] : stepsOf(problem, steps);
+  const opponent = mode === "pvp" && seated ? named[otherSide(seat)] : "";
+  const offered = mode === "agent" ? stepsOf(problem, steps) : [];
   const step = offered.find((one) => one.id === search.get("step"))?.id ?? offered[0]?.id ?? "";
-  const blocked = !allocation.ready || allocation.objective_fallen || (!pvp && !step);
+  const blocked = !allocation.ready || allocation.objective_fallen || (mode === "agent" && !step);
 
-  const pickSeat = (next: Seat) => {
-    if (!pvp) setSearch({ matchup: next === "attack" ? "atk_vs_bot" : "def_vs_bot" });
-    else if (next === "both") setSearch({ matchup: "sandbox" });
-    else setSearch({ matchup: "pvp", [next]: me, [otherSide(next)]: SIDES.map((side) => named[side]).find((name) => seated && name && name !== me) ?? null });
+  const seatedOn = (side: Side) => ({ [side]: me, [otherSide(side)]: SIDES.map((one) => named[one]).find((name) => seated && name && name !== me) ?? null });
+  const pickMode = (next: Mode) => setSearch(next === "pvp" ? { matchup: next, ...seatedOn(seat) } : { matchup: next === "agent" ? againstAgent(seat) : next });
+  const pickSeat = (next: Side) => {
+    if (mode === "agent") setSearch({ matchup: againstAgent(next) });
+    else setSearch(seatedOn(next));
   };
   const submit = async () => {
     if (blocked || making) return;
     start.reset();
     const mine = { username: me };
-    const facing = pvp ? (opponent ? { username: opponent } : { open: true }) : { bot: { step } };
+    const facing = mode === "pvp" ? (opponent ? { username: opponent } : { open: true }) : { bot: { step } };
     const answered = await create.run({
       params: { allocation_id: allocation.allocation },
       body: {
-        ...(pvp ? {} : { problem: problem?.id }), matchup,
-        players: seat === "both" ? { attack: mine, defence: mine } : { [seat]: mine, [otherSide(seat)]: facing },
+        problem: problem.id, matchup,
+        players: mode === "sandbox" ? { attack: mine, defence: mine } : { [seat]: mine, [otherSide(seat)]: facing },
       },
     });
     if (!answered) return;
     setMade(answered.round);
-    if (matchup === "pvp") onMade(answered.round);
-    else await start.run(answered.round, seat === "both" ? "attack" : seat);
+    if (mode === "pvp") onMade(answered.round);
+    else await start.run(answered.round, mode === "sandbox" ? "attack" : seat);
   };
 
   return (
@@ -358,17 +358,21 @@ function RoundForm({ allocation, matchup, problem, steps, search, start, onMade 
       <Card pad="md">
         <Stack>
           <RoundFacts allocation={allocation} matchup={matchup} problem={problem} />
-          {seats.length > 1 && (
+          <Stack gap="sm">
+            <Text strong tone="heading">{t("col.matchup")}</Text>
+            <Choices name="mode" inline value={mode} onValue={(next) => pickMode(next as Mode)} options={MODES} />
+          </Stack>
+          {mode !== "sandbox" && (
             <Stack gap="sm">
               <Text strong tone="heading">{t("col.role")}</Text>
-              <Choices name="seat" inline={!pvp} value={seat} onValue={(next) => pickSeat(next as Seat)} options={seats.map((one) => ({ value: one, label: SEAT_LABEL[one] }))} />
+              <Choices name="seat" inline value={seat} onValue={(next) => pickSeat(next as Side)} options={SIDES.map((one) => ({ value: one, label: tFor("side", one) }))} />
             </Stack>
           )}
           {opponent && (
             <Row>
               <Text strong tone="heading">{t("round.opponent")}</Text>
               <Text mono>{opponent}</Text>
-              <Button small onClick={() => setSearch({ [otherSide(seat as Side)]: null })}>{t("lobby.player_kind.open")}</Button>
+              <Button small onClick={() => setSearch({ [otherSide(seat)]: null })}>{t("lobby.player_kind.open")}</Button>
             </Row>
           )}
           {offered.length > 0 && (
@@ -391,19 +395,13 @@ function RoundForm({ allocation, matchup, problem, steps, search, start, onMade 
 }
 
 function PlayedChoice({ problems }: { problems: Problem[] }) {
-  const choices: Array<{ key: string; matchup: Matchup; title: string; problem?: Problem }> = [
-    { key: "pvp", matchup: "pvp", title: t("matchup.pvp") },
-    ...problems.map((problem) => ({ key: String(problem.id), matchup: matchupFor(problem) ?? "def_vs_bot", title: problem.title, problem })),
-  ];
   return (
     <Section title={t("home.problems")}>
       <Tiles>
-        {choices.map(({ key, matchup, title, problem }) => {
-          const look = problem ? sideTileLook(problem.side) : pvpTileLook;
-          const pick = () => setSearch({ matchup, problem: problem ? String(problem.id) : null });
+        {problems.map((problem) => {
+          const pick = () => setSearch({ problem: String(problem.id) });
           return (
-            <Tile key={key} icon={look.icon} tone={look.tone} title={title} onOpen={pick}
-              label={problem ? problem.matchups.map((one) => tFor("matchup", one)).join(", ") : undefined}
+            <Tile key={problem.id} icon={problemTileLook.icon} tone={problemTileLook.tone} title={problem.title} onOpen={pick}
               action={<Button tone="primary" small onClick={pick}>{t("lobby.pick")}</Button>} />
           );
         })}
@@ -464,9 +462,9 @@ export function RoundLobby({ params }: PageProps) {
   const draftRead = useResource("/api/problems/{problem_id}/", draftAsked && asked !== null ? { params: { problem_id: asked } } : null);
   const offeredProblems = !draftAsked ? problems.data : draftRead.data ? [...(problems.data ?? []), draftRead.data] : draftRead.error ? problems.data : undefined;
   const fitting = (offeredProblems ?? []).filter((one) => one.wargame === allocation.data?.wargame);
-  const problem = playsTheWargame(askedMatchup) ? undefined : fitting.find((one) => one.id === asked);
-  const matchup = liveLine ? askedMatchup : askedMatchupOf(askedMatchup, problem);
-  useEffect(() => rememberRangeAsk(allocationId, { problem: asked, matchup: matchup ?? undefined }), [allocationId, asked, matchup]);
+  const problem = fitting.find((one) => one.id === asked) ?? (liveLine || fitting.length !== 1 ? undefined : fitting[0]);
+  const matchup = liveLine ? askedMatchup : problem ? askedMatchup ?? FIRST_MATCHUP : null;
+  useEffect(() => rememberRangeAsk(allocationId, { problem: problem?.id ?? asked, matchup: matchup ?? undefined }), [allocationId, problem?.id, asked, matchup]);
   const start = useRoundStart(allocation.reload);
   const close = useAction("post", "/api/allocations/{allocation_id}/close/");
   const shown = allocation.data;
@@ -546,16 +544,16 @@ export function RoundLobby({ params }: PageProps) {
           {open && askSettled && (matchup
             ? (
               <Columns>
-                <WhatIsPlayed matchup={matchup} problem={asked} title={problem} wargame={shown.wargame} />
-                {live !== null
+                <WhatIsPlayed matchup={matchup} problem={problem?.id ?? null} title={problem} wargame={shown.wargame} />
+                {live !== null || !problem
                   ? <Card pad="md"><Stack><RoundFacts allocation={shown} matchup={matchup} problem={problem} /></Stack></Card>
                   : <RoundForm allocation={shown} matchup={matchup} problem={problem} steps={steps.data ?? []} search={search} start={start}
                     onMade={(round) => { setFresh(round); allocation.reload(); }} />}
               </Columns>
             )
-            : offeredProblems && <PlayedChoice problems={fitting} />)}
+            : fitting.length > 0 && <PlayedChoice problems={fitting} />)}
           {staff && open && live === null && offeredProblems && (
-            <RoundByHand key={`${matchup}.${asked}`} allocation={shown} matchup={matchup ?? "pvp"} problem={asked} problems={fitting} steps={steps.data ?? []}
+            <RoundByHand key={`${matchup}.${asked}`} allocation={shown} matchup={matchup ?? "pvp"} problem={problem?.id ?? null} problems={fitting} steps={steps.data ?? []}
               players={{ attack: search.get("attack") ?? "", defence: search.get("defence") ?? "" }}
               onMade={(made) => {
                 setSearch({ matchup: made.matchup, problem: made.problem ? String(made.problem) : null });

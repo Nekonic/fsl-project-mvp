@@ -1,8 +1,7 @@
 import { useResource } from "../api/hooks";
 import type { ApiError } from "../api/client";
-import { rememberMatchup, rememberRound, rememberedMatchup, roundGlimpse } from "../roundMemory";
+import { rememberMatchup, rememberRound } from "../roundMemory";
 import { wargameAbout, wargameLead, wargameName } from "../wargame";
-import { playsTheWargame } from "../pages/roundText";
 import { Stack, Text, Written } from "../ui";
 import type { Side } from "./types";
 
@@ -37,10 +36,9 @@ export function useRoundBrief(round: number, side: Side): RoundBrief {
   const detail = useResource("/api/rounds/{round_id}/", { params: { round_id: round } });
   rememberRound(detail.data);
   rememberMatchup(round, state.data?.matchup ?? detail.data?.matchup);
-  const matchup = state.data?.matchup ?? detail.data?.matchup ?? rememberedMatchup(round);
-  const wargame = detail.data?.wargame ?? roundGlimpse(round)?.wargame;
-  const problem = playsTheWargame(matchup)
-    ? (wargame ? { title: wargameName(wargame), summary: wargameLead(wargame), body: wargameAbout(wargame) } : undefined)
+  const wargame = detail.data?.problem === null ? detail.data.wargame : undefined;
+  const problem = wargame
+    ? { title: wargameName(wargame), summary: wargameLead(wargame), body: wargameAbout(wargame) }
     : state.data?.brief;
   const address = state.data && "target" in state.data ? state.data.target.public_url : "";
   return { problem, address, error: state.error ?? detail.error };

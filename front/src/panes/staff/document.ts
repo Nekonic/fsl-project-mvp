@@ -5,9 +5,6 @@ export type StoredDocument = Schemas["StoredDocument"];
 export type DocumentBody = Schemas["DocumentRequest"];
 export type ProblemBody = Schemas["ProblemFieldsRequest"];
 export type SetupBody = Schemas["RoundSetupRequest"];
-export type ProblemSide = Schemas["ProblemSideEnum"];
-
-export const SIDES: ProblemSide[] = ["defence", "attack", "both"];
 
 export interface DraftPosture {
   suricata_rules: string | null;
@@ -24,16 +21,6 @@ export function blankSetup(steps: string[] = []): SetupBody {
   return { time_limit_s: 1800, bot_steps: steps, missions: null };
 }
 
-export function seatsAttack(side: ProblemSide): boolean {
-  return side !== "defence";
-}
-
-export function botStepLabel(side: ProblemSide): StringKey {
-  if (side === "defence") return "staff.round.bot_step.attack";
-  if (side === "attack") return "staff.round.bot_step.defence";
-  return "staff.round.bot_steps";
-}
-
 export function minutesOf(seconds: number | null | undefined): string {
   return seconds ? String(Math.round((seconds / 60) * 100) / 100) : "";
 }
@@ -46,17 +33,17 @@ export function secondsOf(minutes: string): number | null {
 
 export function blankDraft(wargame: string, steps: string[] = []): Draft {
   return {
-    problem: { wargame, side: "defence", title: "", summary: "", body: "", published: false },
+    problem: { wargame, title: "", summary: "", body: "", published: false },
     round: blankSetup(steps),
     start_posture: null,
   };
 }
 
 export function draftOf(stored: StoredDocument): Draft {
-  const { wargame, side, title, summary, body, published } = stored.problem;
+  const { wargame, title, summary, body, published } = stored.problem;
   const given = stored.start_posture;
   return {
-    problem: { wargame, side, title, summary, body, published },
+    problem: { wargame, title, summary, body, published },
     round: stored.round ? { ...stored.round, bot_steps: stored.round.bot_steps ?? [] } : blankSetup(),
     start_posture: given ? { suricata_rules: given.suricata_rules || null, waf_files: { ...given.waf_files } } : null,
   };
@@ -79,7 +66,7 @@ export function sameDraft(one: Draft, other: Draft): boolean {
 }
 
 export function built(draft: Draft): DocumentBody {
-  const missions = seatsAttack(draft.problem.side) && draft.round.missions?.length ? draft.round.missions : null;
+  const missions = draft.round.missions?.length ? draft.round.missions : null;
   const waf_files = filledFiles(draft.start_posture?.waf_files ?? {});
   const suricata_rules = draft.start_posture?.suricata_rules?.trim() ? draft.start_posture.suricata_rules : "";
   return {
@@ -91,7 +78,6 @@ export function built(draft: Draft): DocumentBody {
 
 const FIELD_NAMES: Array<[string, StringKey]> = [
   ["problem.wargame", "col.wargame"],
-  ["problem.side", "staff.problem.side"],
   ["problem.title", "staff.problem.title"],
   ["problem.summary", "staff.problem.summary"],
   ["problem.body", "staff.problem.body"],

@@ -1,10 +1,5 @@
 import { t, tFor } from "../strings";
-import { WARGAME_MATCHUPS } from "../matchups";
 import { wargameName } from "../wargame";
-
-export function playsTheWargame(matchup: string | null | undefined): boolean {
-  return matchup !== null && matchup !== undefined && WARGAME_MATCHUPS.some((one) => one === matchup);
-}
 
 export function problemOrNone(line: { problem_title: string | null }): string {
   return line.problem_title ?? "";

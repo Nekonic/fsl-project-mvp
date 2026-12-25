@@ -1,6 +1,6 @@
 import { fireEvent, render, waitFor } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
-import { errorLine, t, tFor, type StringKey } from "../../strings";
+import { errorLine, t, tFor } from "../../strings";
 import { button, buttons, downloads, field, press, settled, type } from "../../testing/page";
 import { bodiesOf, json, refusal, serve, type Answer } from "../../testing/serve";
 import { SignedIn } from "../../testing/signedIn";
@@ -16,7 +16,7 @@ const SERVER = "/etc/nginx/defence/server.conf";
 const HTTP = "/etc/nginx/defence/http.conf";
 const STEPS = [{ key: "step-2", name: "Find the login", check: "request /login/" }];
 const STORED = {
-  problem: { id: 12, revision: 3, wargame: "w1", side: "defence", title: "First round", summary: "Old summary", body: "Old body", published: false },
+  problem: { id: 12, revision: 3, wargame: "w1", title: "First round", summary: "Old summary", body: "Old body", published: false },
   round: { time_limit_s: 900, bot_steps: ["1", "2"], missions: null as typeof STEPS | null },
   start_posture: null as DraftPosture | null,
 };
@@ -74,7 +74,7 @@ describe("a save of a problem", () => {
     type(field(root, t("staff.round.time_limit")), "20");
     for (const step of ["1", "3", "1"]) fireEvent.click(level(root, step));
     expect(await save()).toEqual({
-      base_revision: 3, problem: { wargame: "w1", side: "defence", title: "New title", summary: "New summary", body: "New body", published: false },
+      base_revision: 3, problem: { wargame: "w1", title: "New title", summary: "New summary", body: "New body", published: false },
       round: { time_limit_s: 1200, bot_steps: ["1", "2", "3"], missions: null }, start_posture: null,
     });
     expect(root.textContent).toContain(t("staff.saved"));
@@ -98,19 +98,18 @@ describe("a save of a problem", () => {
     expect(limit.value).toBe(shown);
   });
 
-  it.each([
-    ["defence", "staff.round.bot_step.attack", null], ["attack", "staff.round.bot_step.defence", STEPS], ["both", "staff.round.bot_steps", STEPS],
-  ] as Array<["defence" | "attack" | "both", StringKey, typeof STEPS | null]>)("of the %s side names the level after the seat the Agent takes and sends mission steps only with an attack seat", async (side, name, missions) => {
-    const { root, save } = await opened({ ...STORED, problem: { ...STORED.problem, side: side === "both" ? "attack" : "both" }, round: { ...STORED.round, missions: STEPS } });
-    press(root, tFor("side", side));
+  it("asks for no side, names one Agent level and sends the mission steps it holds", async () => {
+    const { root, title, save } = await opened({ ...STORED, round: { ...STORED.round, missions: STEPS } });
+    type(title, "New title");
     const labels = [...root.querySelectorAll(".label")].map((one) => one.textContent);
-    expect(labels).toContain(t(name));
-    expect(labels.includes(t("staff.round.missions"))).toBe(missions !== null);
-    expect((await save()).round.missions).toEqual(missions);
+    expect(labels).toEqual(expect.arrayContaining([t("staff.round.bot_steps"), t("staff.round.missions")]));
+    expect([...root.querySelectorAll("button")].filter((one) => one.textContent === tFor("side", "attack"))).toEqual([]);
+    const sent = await save();
+    expect([Object.keys(sent.problem).includes("side"), sent.round.missions]).toEqual([false, STEPS]);
   });
 
   it("sends the mission steps that were added, each under a key of its own", async () => {
-    const { root, save } = await opened({ ...STORED, problem: { ...STORED.problem, side: "attack" }, round: { ...STORED.round, missions: STEPS } });
+    const { root, save } = await opened({ ...STORED, round: { ...STORED.round, missions: STEPS } });
     const rows = () => [...root.querySelectorAll(".line-grid")];
     press(root, t("staff.round.mission_add"));
     type(field(rows()[1]!, t("staff.round.mission_name")), "Scan");
@@ -136,7 +135,7 @@ describe("a save of a problem", () => {
       [`start_posture.waf_files.${HTTP}`, `${t("staff.problem.start_posture")} / ${t("pane.waf")} / ${HTTP}`],
     ];
     const { root, title, save } = await opened(
-      { ...STORED, problem: { ...STORED.problem, side: "attack" }, round: { ...STORED.round, missions: STEPS }, start_posture: { suricata_rules: ADDED, waf_files: { [SERVER]: "y\n", [HTTP]: "x\n" } } },
+      { ...STORED, round: { ...STORED.round, missions: STEPS }, start_posture: { suricata_rules: ADDED, waf_files: { [SERVER]: "y\n", [HTTP]: "x\n" } } },
       { [SAVE]: () => json({ errors: refused.map(([path], index) => ({ path, code: "invalid", line: index + 1, params: {} })) }, 400) });
     const at = (index: number) => errorLine({ path: "", code: "invalid", line: index + 1, params: {} });
     expect(root.querySelector(`[aria-label="${HTTP}"]`)).toBeNull();
@@ -239,7 +238,7 @@ describe("publishing a problem", () => {
     press(root, t("staff.save"));
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(40));
     expect(bodiesOf<Saved>(served, CREATE).at(-1)).toEqual({
-      problem: { wargame: "w2", side: "defence", title: "New round", summary: "", body: "", published: false },
+      problem: { wargame: "w2", title: "New round", summary: "", body: "", published: false },
       round: { time_limit_s: 1800, bot_steps: ["1", "2", "3"], missions: null }, start_posture: null,
     });
   });
@@ -249,11 +248,11 @@ describe("playing a problem from its editor", () => {
   const ranges = (...ids: Array<[number, string, string | null]>) => () => json(ids.map(([allocation, wargame, closed]) => ({ allocation, wargame, closed })));
 
   it.each([
-    ["the range of its wargame that is open", "defence", ranges([65, "w2", null], [64, "w1", "2026-12-09T22:51:23Z"], [66, "w1", null]), "/allocations/66?problem=12&matchup=def_vs_bot&defence=admin", 0],
-    ["a new range when none is open", "attack", ranges([64, "w1", "2026-12-09T22:51:23Z"]), "/allocations/77?problem=12&matchup=atk_vs_bot&attack=admin", 1],
-  ])("goes to %s", async (_what, side, listed, address, made) => {
+    ["the range of its wargame that is open", ranges([65, "w2", null], [64, "w1", "2026-12-09T22:51:23Z"], [66, "w1", null]), "/allocations/66?problem=12&matchup=def_vs_bot&defence=admin", 0],
+    ["a new range when none is open", ranges([64, "w1", "2026-12-09T22:51:23Z"]), "/allocations/77?problem=12&matchup=def_vs_bot&defence=admin", 1],
+  ])("goes to %s", async (_what, listed, address, made) => {
     const OPEN = "POST /api/allocations/";
-    const { root, served } = await opened({ ...STORED, problem: { ...STORED.problem, side } }, { "GET /api/allocations/": listed, [OPEN]: () => json({ allocation: 77 }, 201) });
+    const { root, served } = await opened(STORED, { "GET /api/allocations/": listed, [OPEN]: () => json({ allocation: 77 }, 201) });
     press(root, t("staff.problem.try_it"));
     await waitFor(() => expect(location.pathname + location.search).toBe(address));
     expect(bodiesOf(served, OPEN)).toHaveLength(made);

@@ -54,13 +54,13 @@ function served(answers: (method: string, url: string) => Response | Promise<Res
       held = [...held, { id: 40, wargame: body.problem.wargame, title: body.problem.title, published: false }];
       return json({ ...body, problem: { ...body.problem, id: 40, revision: 1 } }, 201);
     }
-    if (url === "/api/staff/problems/") return json(held.map((one) => ({ ...one, side: "defence", revision: 1, updated: SAVED })));
+    if (url === "/api/staff/problems/") return json(held.map((one) => ({ ...one, revision: 1, updated: SAVED })));
     const problem = held.find((one) => url === `/api/staff/problems/${one.id}/`);
     if (problem && method === "DELETE") {
       held = held.filter((one) => one !== problem);
       return json(undefined, 204);
     }
-    if (problem) return json({ problem: { ...problem, side: "defence", summary: "", body: "", revision: 1, ...(method === "PUT" ? { ...body.problem, revision: 2 } : {}) }, round: ROUND, start_posture: null });
+    if (problem) return json({ problem: { ...problem, summary: "", body: "", revision: 1, ...(method === "PUT" ? { ...body.problem, revision: 2 } : {}) }, round: ROUND, start_posture: null });
     return json(url === "/api/bot-steps/" ? [{ id: "1" }] : []);
   });
 }
@@ -413,7 +413,7 @@ describe("an unsaved edit in the staff area", () => {
   });
 
   it.each([
-    ["problem", `${W1}?tab=problems&problem=11`, "/api/staff/problems/11/", t("staff.problem.title"), "First round", { problem: { ...PROBLEMS[0], title: "Theirs", side: "defence", summary: "", body: "", revision: 9 }, round: ROUND, start_posture: null }],
+    ["problem", `${W1}?tab=problems&problem=11`, "/api/staff/problems/11/", t("staff.problem.title"), "First round", { problem: { ...PROBLEMS[0], title: "Theirs", summary: "", body: "", revision: 9 }, round: ROUND, start_posture: null }],
     ["wargame", W1, "/api/staff/wargames/w1/", t("staff.wargame.name"), "First", { ...line("w1", "Theirs"), revision: 9, document: DOCUMENT }],
   ])("in a %s someone else saved first is asked about before 새로고침 replaces it with theirs", async (_what, address, saving, label, was, theirs) => {
     let refusedOnce = false;

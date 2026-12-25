@@ -2,10 +2,10 @@ import { minutesFromNow, refuse, reply } from "../fixture";
 import { COMMUNITY, COMPANY } from "../wargames";
 
 export const problems = [
-  { id: 7, wargame: "w1", side: "both", title: "First wargame", summary: "Placeholder summary for the first match", matchups: ["def_vs_bot", "atk_vs_bot"], bot_steps: ["1", "2", "3"], time_limit_s: 1800, sets_rule_engine: false },
-  { id: 8, wargame: "w2", side: "both", title: "Second wargame", summary: "Placeholder summary for the second match", matchups: ["def_vs_bot"], bot_steps: ["1", "2"], time_limit_s: 1800, sets_rule_engine: false },
-  { id: 9, wargame: "w1", side: "defence", title: "Defended problem", summary: "Placeholder summary for a defended problem", matchups: ["def_vs_bot"], bot_steps: ["1", "2", "3"], time_limit_s: 1800, sets_rule_engine: false },
-  { id: 10, wargame: "w1", side: "attack", title: "Attacked problem", summary: "Placeholder summary for an attacked problem", matchups: ["atk_vs_bot"], bot_steps: ["1", "2", "3"], time_limit_s: 1200, sets_rule_engine: false },
+  { id: 7, wargame: "w1", title: "First wargame", summary: "Placeholder summary for the first match", bot_steps: ["1", "2", "3"], time_limit_s: 1800, sets_rule_engine: false },
+  { id: 8, wargame: "w2", title: "Second wargame", summary: "Placeholder summary for the second match", bot_steps: ["1", "2"], time_limit_s: 1800, sets_rule_engine: false },
+  { id: 9, wargame: "w1", title: "Third wargame", summary: "Placeholder summary for the third match", bot_steps: ["1", "2", "3"], time_limit_s: 1800, sets_rule_engine: false },
+  { id: 10, wargame: "w1", title: "Fourth wargame", summary: "Placeholder summary for the fourth match", bot_steps: ["1", "2", "3"], time_limit_s: 1200, sets_rule_engine: false },
 ];
 
 const human = (side: "attack" | "defence", username: string | null) => ({ side, client: "human" as const, username, bot_name: "", step: "", bot_run: null, left_of_round_s: null });

@@ -10,7 +10,7 @@ PORTED = ('alert http $EXTERNAL_NET any -> $HOME_NET $HTTP_PORTS (msg:"ported SQ
 BUFFERLESS = ('alert http any any -> any any (msg:"UNION without a buffer"; flow:established,to_server; '
               'content:"UNION"; nocase; sid:9009996; rev:1;)\n')
 STARTING_RULES = plays.declared_rules("w1") + CUSTOMER_SEARCH + PORTED
-SETUP = plays.Setup(wargame="w1", title="Acceptance rule changes w1", side="attack", suricata_rules=STARTING_RULES)
+SETUP = plays.Setup(wargame="w1", title="Acceptance rule changes w1", suricata_rules=STARTING_RULES)
 CUSTOMER_WAIT = 480.0
 BURST = 40
 LIMIT_REFUSED = {"429", "503"}

@@ -10,14 +10,13 @@ import { AppPage } from "../shell/AppPage";
 import { t, tFor } from "../strings";
 import {
   Badge, Button, Card, ErrorNotice, Group, Hero, InView, ListRow, Loading, Notice, PageBody, Section, Stack, Table, TargetHead, Text,
-  Tile, Tiles, phaseWordTone, pvpTileLook, sideTileLook, type Column,
+  Tile, Tiles, phaseWordTone, problemTileLook, type Column,
 } from "../ui";
 import { useSecondsWhile } from "../elapsed";
 import { NOT_FREE_YET, onceFree } from "../onceFree";
 import { rememberRoundLine } from "../roundMemory";
 import { readRoundAhead } from "../console/RoundHeader";
 import { rangeAskOf } from "./rangeAsk";
-import { matchupFor } from "./RoundLobby";
 import { closeWarningOf, endReasonText, problemOrNone, roundTitle } from "./roundText";
 import { rememberWargames, rememberWargamesOf, wargameHost, wargameLead, wargameName } from "../wargame";
 
@@ -37,7 +36,8 @@ function catalogueOf(wargames: Wargame[] | undefined, rounds: Problem[] = []): C
   const order = (wargames ?? []).map((wargame) => wargame.id);
   for (const problem of rounds) if (!order.includes(problem.wargame)) order.push(problem.wargame);
   return {
-    wargames: order.map((wargame) => ({ wargame, rounds: rounds.filter((problem) => problem.wargame === wargame) })),
+    wargames: order.map((wargame) => ({ wargame, rounds: rounds.filter((problem) => problem.wargame === wargame) }))
+      .filter((group) => group.rounds.length > 0),
   };
 }
 
@@ -172,7 +172,7 @@ const OPENING_SHOWN_AFTER_S = 2;
 
 interface OpenRefusal {
   wargame: string;
-  problem?: Problem;
+  problem: Problem;
   error: ApiError;
 }
 
@@ -191,11 +191,12 @@ function ProblemTiles({ catalogue, held }: { catalogue: Catalogue; held: HeldRan
   const waitedFor = useSecondsWhile(under !== null);
   const [refused, setRefused] = useState<OpenRefusal | undefined>(undefined);
   const holding = heldRangeOf(refused?.error);
-  const openRange = async (wargame: string, problem?: Problem, returned?: number) => {
+  const openRange = async (problem: Problem, returned?: number) => {
     if (rangeOpening !== null) return;
     const stop = new AbortController();
-    const mine: RangeOpening = { key: problem ? String(problem.id) : wargame, wargame, stop };
-    const pressed = problem ? { problem: problem.id, matchup: matchupFor(problem) ?? undefined } : { matchup: "pvp" };
+    const { wargame } = problem;
+    const mine: RangeOpening = { key: String(problem.id), wargame, stop };
+    const pressed = { problem: problem.id };
     setRangeOpening(mine);
     setRefused(undefined);
     try {
@@ -224,14 +225,11 @@ function ProblemTiles({ catalogue, held }: { catalogue: Catalogue; held: HeldRan
               tag={wargameHost(group.wargame) ? <Badge mono>{wargameHost(group.wargame)}</Badge> : undefined} />
             <Group>
               <Tiles>
-                <Tile icon={pvpTileLook.icon} tone={pvpTileLook.tone} title={t("matchup.pvp")} onOpen={opening === null ? () => void openRange(group.wargame) : undefined}
-                  action={<Button tone="primary" small busy={opening === group.wargame} disabled={opening !== null && opening !== group.wargame}
-                    onClick={() => void openRange(group.wargame)}>{t("home.open_range")}</Button>} />
                 {group.rounds.map((problem) => (
-                  <Tile key={problem.id} icon={sideTileLook(problem.side).icon} tone={sideTileLook(problem.side).tone} label={problemLabel(problem)} title={problem.title}
-                    onOpen={opening === null ? () => void openRange(problem.wargame, problem) : undefined}
+                  <Tile key={problem.id} icon={problemTileLook.icon} tone={problemTileLook.tone} title={problem.title}
+                    onOpen={opening === null ? () => void openRange(problem) : undefined}
                     action={<Button tone="primary" small busy={opening === String(problem.id)} disabled={opening !== null && opening !== String(problem.id)}
-                      onClick={() => void openRange(problem.wargame, problem)}>{t("home.open_range")}</Button>} />
+                      onClick={() => void openRange(problem)}>{t("home.open_range")}</Button>} />
                 ))}
               </Tiles>
               {under?.wargame === group.wargame && (under.waiting || waitedFor >= OPENING_SHOWN_AFTER_S) && (
@@ -240,7 +238,7 @@ function ProblemTiles({ catalogue, held }: { catalogue: Catalogue; held: HeldRan
               {refused?.wargame === group.wargame && (
                 <InView when={refused}>
                   {holding !== null
-                    ? <ReturnFirst range={held.find((range) => range.allocation === holding)} onReturn={() => void openRange(refused.wargame, refused.problem, holding)} />
+                    ? <ReturnFirst range={held.find((range) => range.allocation === holding)} onReturn={() => void openRange(refused.problem, holding)} />
                     : <ErrorNotice error={refused.error} />}
                 </InView>
               )}
@@ -249,10 +247,6 @@ function ProblemTiles({ catalogue, held }: { catalogue: Catalogue; held: HeldRan
         ))}
     </Stack>
   );
-}
-
-function problemLabel(problem: Problem): string {
-  return problem.matchups.map((matchup) => tFor("matchup", matchup)).join(", ");
 }
 
 type RecordLine = Schemas["RecordLine"];

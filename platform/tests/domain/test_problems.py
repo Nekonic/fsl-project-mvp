@@ -1,11 +1,11 @@
 import pytest
 
-from domain.problems import WargameCatalog, matchups_for, seat_before_matchups_removed, validate_problem
+from domain.problems import WargameCatalog, validate_problem
 
 CATALOG = {"w1": WargameCatalog(steps=frozenset({"1", "2", "3"}), takes_loot=True), "w2": WargameCatalog(steps=frozenset({"1"})),
            "w3": WargameCatalog(steps=frozenset({"1"}))}
 UNCHECKED = frozenset({"w3"})
-PROBLEM = {"id": 4, "revision": 2, "author": "a", "updated": "t", "wargame": "w1", "side": "defence", "title": "Hold the site",
+PROBLEM = {"id": 4, "revision": 2, "author": "a", "updated": "t", "wargame": "w1", "title": "Hold the site",
            "summary": "s", "body": "b", "published": False}
 ROUND = {"time_limit_s": None, "bot_steps": ["1"], "missions": None}
 MISSION = [{"key": "step-1", "name": "Find the login", "check": "request /accounts/login/"}]
@@ -20,22 +20,19 @@ def refusals(problem=PROBLEM, **setup):
 @pytest.mark.parametrize("problem, setup", [
     ({}, {}), ({}, {"time_limit_s": 1, "bot_steps": [], "missions": []}), ({"published": True}, {"bot_steps": ["1", "2", "3"]}),
     ({"title": "T" * 200, "summary": "s" * 60, "body": f" {'b' * 500}\n"}, {}), ({"summary": " ", "body": ""}, {}),
-    ({"side": "attack"}, {"missions": LOOT}), ({"side": "both"}, {"missions": MISSION}), ({"wargame": "w3"}, {}),
+    ({}, {"missions": LOOT}), ({}, {"missions": MISSION}), ({"wargame": "w3"}, {}),
 ])
 def test_a_problem_within_the_rules_is_accepted(problem, setup):
     assert refusals({**PROBLEM, **problem}, **setup) == []
 
 
-def test_a_draft_needs_only_its_wargame_its_side_and_a_title():
-    assert refusals({"wargame": "w1", "side": "both", "title": "T"}, bot_steps=[]) == []
-
-
-SIDES = ("attack", "defence", "both")
+def test_a_draft_needs_only_its_wargame_and_a_title():
+    assert refusals({"wargame": "w1", "title": "T"}, bot_steps=[]) == []
 
 
 @pytest.mark.parametrize("problem, setup, refused", [
-    ({"kind": "round"}, {}, [("problem.kind", "unknown_field", {"choices": ("wargame", "side", "title", "summary", "body", "published")})]),
-    ({"side": "red"}, {"missions": MISSION}, [("problem.side", "not_a_choice", {"choices": SIDES})]),
+    ({"kind": "round"}, {}, [("problem.kind", "unknown_field", {"choices": ("wargame", "title", "summary", "body", "published")})]),
+    ({"side": "defence"}, {}, [("problem.side", "unknown_field", {"choices": ("wargame", "title", "summary", "body", "published")})]),
     ({"wargame": "nowhere"}, {"bot_steps": ["9"]}, [("problem.wargame", "unknown_wargame", {"choices": ("w1", "w2", "w3")})]),
     ({"wargame": ["w1"], "published": True}, {}, [("problem.wargame", "unknown_wargame", {"choices": ("w1", "w2")})]),
     ({"wargame": "w3", "published": True}, {}, [("problem.wargame", "wargame_not_checked", {"choices": ("w1", "w2")})]),
@@ -48,8 +45,7 @@ SIDES = ("attack", "defence", "both")
     ({}, {"bot_steps": ["1", "9"]}, [("round.bot_steps[1]", "unknown_step", {"choices": ("1", "2", "3")})]),
     ({}, {"bot_steps": "1"}, [("round.bot_steps", "not_a_text_list", {})]),
     ({}, {"bot_steps": [{}]}, [("round.bot_steps", "not_a_text_list", {})]),
-    ({}, {"missions": MISSION}, [("round.missions", "missions_need_attack_seat", {})]),
-    ({"side": "attack", "wargame": "w2"}, {"missions": LOOT}, [("round.missions[0].check", "loot_not_taken", {})]),
+    ({"wargame": "w2"}, {"missions": LOOT}, [("round.missions[0].check", "loot_not_taken", {})]),
     *(({}, {"time_limit_s": wrong}, [("round.time_limit_s", "not_a_positive_integer", {})]) for wrong in (0, -1, 1.5, True, "60")),
 ])
 def test_a_problem_outside_the_rules_is_refused_at_its_field_with_what_it_allows(problem, setup, refused):
@@ -86,21 +82,3 @@ CAUGHT = "Django 구버전으로 운영하는 게시판에 AI 공격자가 들�
 ])
 def test_text_a_learner_reads_is_refused_for_the_wording_the_user_caught(field, text, refused):
     assert refusals({**PROBLEM, field: text}) == [(f"problem.{field}", code, params) for code, params in refused]
-
-
-@pytest.mark.parametrize("side, matchups", [
-    ("defence", ("def_vs_bot",)), ("attack", ("atk_vs_bot",)), ("both", ("def_vs_bot", "atk_vs_bot")), (None, ("def_vs_bot", "atk_vs_bot"))])
-def test_the_learner_s_seat_gives_the_matchups_against_the_agent(side, matchups):
-    assert matchups_for(side) == matchups
-
-
-@pytest.mark.parametrize("side, matchups, missions, kept", [
-    ("both", ["def_vs_bot"], MISSION, ("defence", None)),
-    ("both", ["atk_vs_bot"], MISSION, ("attack", MISSION)),
-    ("both", ["def_vs_bot", "atk_vs_bot"], MISSION, ("both", MISSION)),
-    ("both", ["pvp"], MISSION, ("both", MISSION)),
-    ("both", None, None, ("both", None)),
-    ("defence", ["atk_vs_bot"], [], ("defence", [])),
-])
-def test_an_exported_problem_that_still_lists_matchups_takes_the_seat_of_its_only_one(side, matchups, missions, kept):
-    assert seat_before_matchups_removed(side, matchups, missions) == kept

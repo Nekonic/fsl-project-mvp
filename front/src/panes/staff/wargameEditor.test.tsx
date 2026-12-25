@@ -113,7 +113,7 @@ describe("a stored wargame", () => {
   });
 
   it("says before it is deleted how many problems go with it", async () => {
-    const problem = (id: number, wargame: string) => ({ id, wargame, title: "Round", side: "defence", published: true, revision: 1, updated: AT });
+    const problem = (id: number, wargame: string) => ({ id, wargame, title: "Round", published: true, revision: 1, updated: AT });
     const { root, served } = await opened({ "GET /api/staff/problems/": () => json([problem(1, "w1"), problem(2, "w2"), problem(3, "w1")]), "DELETE ": () => json(undefined, 204) });
     const warning = t("staff.wargame.delete_problems", { count: 2 });
     expect(root.textContent).not.toContain(warning);

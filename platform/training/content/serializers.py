@@ -4,11 +4,10 @@ from rest_framework import serializers
 from training.content.checks import CODES as CHECK_CODES
 from training.content.checks import NOTES as CHECK_NOTES
 from training.content.checks import STATES as CHECK_STATES
-from training.content.problems import matchups_of, sets_rule_engine
+from training.content.problems import sets_rule_engine
 from training.content.trials import ENGINES as TRIED_ENGINES
 from training.content.trials import KINDS as TRIED_KINDS
 from training.content.trials import STATES as TRY_STATES
-from training.models import PROBLEM_SIDES
 
 
 class MissionStep(serializers.Serializer):
@@ -30,7 +29,6 @@ class StartPosture(serializers.Serializer):
 
 class ProblemFields(serializers.Serializer):
     wargame = serializers.CharField()
-    side = serializers.ChoiceField(choices=PROBLEM_SIDES)
     title = serializers.CharField()
     summary = serializers.CharField(allow_blank=True, default="")
     body = serializers.CharField(allow_blank=True, default="")
@@ -61,7 +59,6 @@ class RevisedDocument(Document):
 class StaffProblem(serializers.Serializer):
     id = serializers.IntegerField()
     wargame = serializers.CharField(source="wargame_id")
-    side = serializers.CharField()
     title = serializers.CharField()
     published = serializers.BooleanField()
     revision = serializers.IntegerField()
@@ -200,20 +197,14 @@ class LearnerWargame(serializers.Serializer):
 class LearnerProblemSummary(serializers.Serializer):
     id = serializers.IntegerField()
     wargame = serializers.CharField(source="wargame_id")
-    side = serializers.CharField()
     title = serializers.CharField()
     summary = serializers.CharField()
-    matchups = serializers.SerializerMethodField()
     bot_steps = serializers.SerializerMethodField()
     time_limit_s = serializers.IntegerField(source="setup.time_limit_s", allow_null=True)
     sets_rule_engine = serializers.SerializerMethodField()
 
     def get_sets_rule_engine(self, problem) -> bool:
         return sets_rule_engine(problem)
-
-    @extend_schema_field(serializers.ListField(child=serializers.CharField()))
-    def get_matchups(self, problem) -> list[str]:
-        return matchups_of(problem) if getattr(problem, "setup", None) else []
 
     @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_bot_steps(self, problem) -> list[str]:

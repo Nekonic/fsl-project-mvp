@@ -23,7 +23,6 @@ class Phase(StrEnum):
 class Side(StrEnum):
     ATTACK = "attack"
     DEFENCE = "defence"
-    BOTH = "both"
 
 
 HUMAN, BOT = "human", "bot"
@@ -35,14 +34,7 @@ PLAYERS = {
     Matchup.SANDBOX: {Side.ATTACK: HUMAN, Side.DEFENCE: HUMAN},
 }
 
-WARGAME_MATCHUPS = (Matchup.PVP, Matchup.SANDBOX)
 ONE_PLAYER_BOTH_SEATS = frozenset({Matchup.SANDBOX})
-
-ALLOWED_MATCHUPS = {
-    Side.ATTACK: frozenset({Matchup.ATK_VS_BOT}),
-    Side.DEFENCE: frozenset({Matchup.DEF_VS_BOT}),
-    Side.BOTH: frozenset({Matchup.DEF_VS_BOT, Matchup.ATK_VS_BOT}),
-}
 
 TIME_LIMIT = "time_limit"
 ALL_OBJECTIVES_LOST = "all_objectives_lost"
@@ -54,8 +46,8 @@ MANUAL_REASONS = ("ended_by_operator", "forfeit_attack", "forfeit_defence", "all
 END_REASONS = AUTOMATIC_REASONS + MANUAL_REASONS + (BOT_FAILED,)
 
 
-def plays_a_problem(matchup: str) -> bool:
-    return Matchup(matchup) not in WARGAME_MATCHUPS
+def needs_a_problem(matchup: str) -> bool:
+    return BOT in PLAYERS[Matchup(matchup)].values()
 
 
 def one_player_holds_both_seats(matchup: str) -> bool:
