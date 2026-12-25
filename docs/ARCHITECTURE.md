@@ -448,10 +448,10 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
   src/console/ Console.tsx(layouts.ts의 선언대로 왼쪽 메뉴와 본문을 그림. 메뉴 항목에 공격이나 방어가 적혀 있으면 레드팀, 블루팀 묶음으로 그림)  Memo.tsx(본문 왼쪽 아래 둥근 버튼과 문제 메모: 제목과 요약, 누르면 본문, 레드팀이면 미션과 닫혔을 때 달성 수. 열린 칸이 공격 쪽이면 공격 메모를, 방어 쪽이면 방어 메모를 보임. 상태는 공격과 방어에 따로 localStorage에 둠)  RoundHeader.tsx(콘솔 맨 위 한 줄. 라운드가 끝나면 useResultOnceOver가 결과 화면으로 보냄. 사람 방어자의 남은 실수 기회 줄은 useMistakesFact, 시작 전 DetectionOnly 줄은 engineFact)
                roundOver.ts(라운드가 끝났는지와 끝난 이유를 한곳에서 판단)
   src/shell/   AppPage.tsx(상단 메뉴와 페이지 틀)  StaffPage.tsx(관리자 화면의 왼쪽 메뉴)  AuthCard.tsx(로그인과 가입 카드)  Turnstile.tsx(Cloudflare Turnstile 위젯 불러오기)
-  src/api/     client.ts(CSRF 갱신, 90초 제한, slot 대기, 오류 형태)  follow.ts(라운드마다 이벤트 스트림 하나, 다시 붙으면 상태 다시 읽기, 할당 heartbeat)  watch.ts(모든 EventSource를 열고, 끊기면 다시 붙음. 할당 스트림, 관리자 range 스트림, 계정의 라운드 스트림)
+  src/api/     client.ts(CSRF 갱신, 90초 제한, 오류 형태)  follow.ts(라운드마다 이벤트 스트림 하나, 다시 붙으면 상태 다시 읽기, 할당 heartbeat)  watch.ts(모든 EventSource를 열고, 끊기면 다시 붙음. 할당 스트림, 관리자 range 스트림, 계정의 라운드 스트림)
                hooks.ts(useResource, useEvents 등)  serverClock.ts(응답 Date 헤더로 맞춘 서버 시각)
                schema.d.ts(생성, 커밋 안 함)
-  src/         layouts.ts(공격 콘솔, 방어 콘솔, sandbox 콘솔의 왼쪽 메뉴 순서)  routes.ts(경로 표)  nav.ts(상단 메뉴와 관리자 왼쪽 메뉴 표)
+  src/         layouts.ts(공격 콘솔, 방어 콘솔, sandbox 콘솔의 왼쪽 메뉴 순서)  routes.ts(경로 표)  nav.ts(상단 메뉴와 관리자 왼쪽 메뉴 표)  onceFree.ts(반납한 range가 아직 비워지는 중이면 5분까지 다시 요청)
                strings.ts(t(key, params), strings/console.json 읽기)  links.ts  router.ts  format.ts
                wargame.ts(워게임 이름과 설명)  matchups.ts(대전 방식 목록, 타입은 스키마의 enum)
                roundMemory.ts(페이지 사이에 넘기는 라운드 정보: 라운드 줄, 목표, 대전 방식, 끝난 이유, 점수)  elapsed.ts(기다린 초 세기)
@@ -475,7 +475,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
 | 콘솔의 왼쪽 메뉴 순서, 패널 추가와 제거 | `front/src/layouts.ts`의 한 줄 |
 | 페이지에 어떤 패널을 둘지 | `front/src/pages/<페이지>.tsx` |
 | 경로, 상단 메뉴 | `front/src/routes.ts`, `front/src/nav.ts` |
-| 문구 | `strings/console.json`. 화면 문구는 모두 `t(key, params)`로 나옴. `strings.ts`는 값 안의 `{@키}` 참조를 풂(예: `staff.quick.failed.image`) |
+| 문구 | `strings/console.json`. 화면 문구는 모두 `t(key, params)`로 나옴. `strings.ts`는 값 안의 `{@키}` 참조를 풂 |
 | 패널이 보여 주는 데이터 | `front/src/panes/<패널>.tsx`와 `front/src/api/hooks.ts`. 서버 응답은 `openapi/schema.yaml`이 정함 |
 
 `front/`에서 `npm ci && npm run types && npm run dev`로 띄우면 `mock/`의 가짜 응답으로 모든 화면을 볼 수
@@ -1012,8 +1012,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `lifecycle.settle`이 아직 도는 실행을 넘김). kali 터미널에서 친 명령은 응답이 남지 않기 때문임. 이때 보관한 응답은 그
   행동의 WAF가 막지 않은 마지막 요청에서 끝난 것으로 보고(`domain.scoring.fall.capped`), `attribute()`의 행동도 다시
   고름.
-- 대상의 `check`가 판정하는 변경 목표(`timed_by: check`)의 시각은 트랜잭션의 `original_commit_timestamp`(마이크로초)임.
-  초 단위인 `SET TIMESTAMP`는 그 값이 없을 때만 씀.
+- 대상의 `check`가 판정하는 변경 목표(`timed_by: check`)의 시각은 워게임의 `/opt/range/check`가 찍는 `at`임.
+  w2에서는 DB의 trigger가 값이 바뀔 때 적은 `UTC_TIMESTAMP(6)`(마이크로초)임.
   - 끝을 누른 뒤 공격자를 끊기 전에 commit된 변경은 라운드 끝 시각(`ended`)으로 저장함. 끝을 누르기 전에 시작한 읽기도
     check를 읽은 뒤 DB에서 끝 시각을 다시 읽음(`lifecycle.end_so_far`).
   - 시간 제한보다 100 ms 넘게 늦은 변경은 버림(`scoring.losses.in_the_round`).

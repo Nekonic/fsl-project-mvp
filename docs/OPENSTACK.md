@@ -475,9 +475,14 @@ quota. It does not read `security_groups`: the range takes the same number of
 groups for any number of stacks (below). A shortfall names the remedy: an admin raises the quota, or
 `compute.max_ranges` asks for fewer stacks.
 
-- The platform VM is 4 vCPU, 8 GB RAM and 40 GB disk (`dba.medium`).
+- The platform VM is one of the platform flavor: 2 vCPU, 8 GB RAM and 40 GB
+  disk or more (§3.3; **(this cloud)** `dba.medium`).
 - Each range stack is four VMs, `kali`, `waf`, `infra` and `target`, on their
   role flavors (`dba.small` unless `cloud.yaml` names another, §3.3).
+- `bin/cloud up` boots three more VMs for a moment, one of each role image, so
+  the compute node caches it (`warm_role_images` in `bin/platform-rebuild`), and
+  `--replace` stands a second platform VM beside the old one after they are
+  gone. `init` counts neither, so leave room for the larger of the two.
 - Each stack also has four networks, five subnets (the `internet` LAN holds
   two) and 12 ports of its own (§6). Its LAN ports use the three groups
   `cr-lan-<digest>` that every stack shares (§3.5).
@@ -992,7 +997,7 @@ in a container's environment.
 | `network.dns` | `[8.8.8.8, 8.8.4.4]` | the platform network's DNS |
 | `network.allowed` | `[0.0.0.0/0]` | optional; the source networks the group `cr-platform` takes ssh, 80 and 443, the Kali jump 2222 and 8000 from, one rule per network and port. `init` writes the default. Keep the network `bin/cloud` runs from in it, or the rebuild cannot reach the VM over ssh. Without it, open to all |
 | `network.platform`, `.mgmt` | `10.20.0.0/24`, `10.31.0.0/24` | The platform VM's network and the fabric's `cr-mgmt`, where every range VM has its control port. The ranges must be private and must not overlap. They must also stay outside Docker's default local address pools (172.17.0.0/16 to 172.31.0.0/16 and 192.168.0.0/16, moby `daemon/libnetwork/ipamutils/utils.go`), `compose.yaml`'s networks and the declared origins. A range stack's own LANs take their addresses from `deploy/range/topology.yaml`, the same in every stack (§6) |
-| `compute.base_image` | `ubuntu-24.04` | the platform VM, and the builder of the Ubuntu role images (§3.6) |
+| `compute.base_image` | `ubuntu-24.04` | the platform VM. A builder takes `base` of its folder's `image.yaml` instead (§3.6) |
 | `compute.availability_zone` | `""` | the platform VM and every range VM; if empty, Nova chooses |
 | `compute.flavors` | `platform`, and `kali`, `waf`, `infra`, `target` | §3.3. A range VM role left out takes `dba.small`; `CR_OPENSTACK_FLAVORS` |
 | `compute.images` | `cr-<role>-bake1` for `kali`, `waf`, `infra` (**(this cloud)** see §3.6) | optional; each of those roles' Glance image, which `bin/bake deploy/roles/<role>` makes and writes here (§3.6); a role left out takes `cr-<role>-bake1`; a `target` entry is read and ignored, since the target boots the wargame's own image; `CR_OPENSTACK_IMAGES` |
@@ -1855,6 +1860,7 @@ curl -s -c jar http://$ADDRESS:8000/api/auth/csrf/ >/dev/null
 T=$(awk '$6=="cr_csrf"{print $7}' jar)
 curl -s -b jar -c jar -H "X-CSRFToken: $T" -H 'Content-Type: application/json' \
   -d '{"username": "admin", "password": "123456"}' http://$ADDRESS:8000/api/auth/login/
+T=$(awk '$6=="cr_csrf"{print $7}' jar)   # the sign-in changed the token
 curl -s -b jar http://$ADDRESS:8000/api/staff/range/
 ```
 
@@ -2667,7 +2673,7 @@ recommended; without it the cloud runs its VMs under plain QEMU, only slower
   stack takes on `dba.small` is **[unverified]**. The sizes come from these
   figures:
   - The platform VM needs 8 GB of RAM and 60 GB of disk with the example
-    flavor (§3.2), and each range stack four times its role flavors. Nova counts RAM
+    flavor (§3.3), and each range stack four times its role flavors. Nova counts RAM
     and disk one to one (`initial_ram_allocation_ratio` and
     `initial_disk_allocation_ratio` are 1.0 [N2]).
   - Kolla's own services need the quickstart's minimum of 8 GB and 40 GB [K1].

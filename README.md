@@ -104,13 +104,15 @@ w1과 w2는 예제입니다. `uv run bin/cloud up`은 워게임 버전이 하나
 
 | 자원 | 필요한 양 |
 |---|---|
-| 인스턴스 | 1 + 4 × N |
-| vCPU, RAM | 플랫폼 flavor 1개분 + 역할 flavor 4개분 × N |
+| 인스턴스 | 4 + 4 × N |
+| vCPU, RAM | 플랫폼 flavor 1개분 + 역할 flavor 4개분 × N + kali, waf, infra flavor 1개분씩 |
 | floating IP | 1개 |
 | 보안 그룹 | 9개. range 수와 상관없음 |
 
+4대 가운데 1대는 플랫폼 VM이고, 3대는 `up`이 역할 이미지를 compute 노드에 미리 받아 두려고 잠시 띄웠다가 지우는 VM입니다. `--replace`는 그 VM을 지운 뒤에 새 플랫폼 VM을 이전 VM 옆에 띄웁니다. 그래서 플랫폼 flavor의 vCPU나 RAM이 그 3대의 합보다 크면 그만큼 더 필요합니다.
+
 예제 워게임 2개를 함께 설치하려면 N이 2 이상이어야 합니다. `up`이 두 워게임의 점검용 range를 동시에 띄웁니다. 플랫폼 VM을
-`m1.large`로, range 2개를 `dba.small`로 띄우면 인스턴스 9개, vCPU 10개, RAM 24576 MB입니다. 이미지를 만드는 동안에는
+`m1.large`로, range 2개를 `dba.small`로 띄우면 인스턴스 12개, vCPU 13개, RAM 30720 MB가 필요하고, `--replace`를 하려면 RAM이 32768 MB여야 합니다. 이미지를 만드는 동안에는
 `m1.medium` VM 2대와 floating IP 1개를 더 씁니다. 계산 방법과 target VM의 메모리
 측정값은 [Quotas](docs/OPENSTACK.md#32-quotas-admin-once-init-checks)와
 [Flavors](docs/OPENSTACK.md#33-flavors-admin-once-init-chooses)에 있습니다.
@@ -184,12 +186,14 @@ uv run bin/cloud init
 
 4. 역할 이미지의 이름은 작업용 VM의 `cloud.yaml`에 적힙니다. `compute.images`의 3줄을 컨트롤러 노드의 `cloud.yaml`로 옮깁니다. w1과
    w2의 이미지는 끝에 나온 id를 컨트롤러 노드의 `wargames/w<번호>/wargame.json`에 있는 `image`에 적습니다. 다 옮겼으면
-   작업용 VM과 그 floating IP를 삭제합니다.
+   작업용 VM을 삭제합니다.
 
    ```bash
    uv run openstack server delete --wait baker
-   uv run openstack floating ip delete BAKER
    ```
+
+   작업용 VM이 쓰던 floating IP는 플랫폼 VM에 씁니다. 컨트롤러 노드의 `cloud.yaml`에서 `network.address`에 `BAKER` 주소를 적습니다. 비워 두면
+   `--replace`를 할 때마다 플랫폼 주소가 바뀌고 floating IP가 2개 필요합니다.
 
 5. 컨트롤러 노드에서 플랫폼을 띄웁니다.
 
@@ -348,8 +352,8 @@ range(`/staff/range`)에서 모두 반납된 것을 보고 다시 실행합니�
 1. 이전 VM의 DB를 `backups/store-<UTC+9 시각>.pgdump`로 받습니다. 백업이 실패하면 아무것도 지우지 않습니다.
    `down`도 같습니다.
 2. 새 플랫폼 stack을 이전 stack 옆에 다른 이름으로 만듭니다. `cr-platform`과 `cr-platform-b`를 번갈아 씁니다.
-3. floating IP와 `cr-mgmt` 포트(`cr-platform.mgmt`), range ssh 키(`keys.range`)를 새 VM으로 옮깁니다. 그래서
-   `cr-mgmt` 주소는 그대로입니다.
+3. `network.address`의 floating IP와 `cr-mgmt` 포트(`cr-platform.mgmt`), range ssh 키(`keys.range`)를 새 VM으로 옮깁니다. 그래서
+   `cr-mgmt` 주소는 그대로입니다. `network.address`가 비어 있으면 새 floating IP를 받아 플랫폼 주소가 바뀝니다.
 4. DB 복원과 API 응답을 확인한 뒤에 이전 stack을 지웁니다. 중간에 실패하면 floating IP와 포트를 이전 VM에 돌려주고
    새 stack을 지웁니다.
 5. 템플릿, 이미지, flavor가 같은 range stack은 그대로 씁니다. 달라진 stack은, 그 워게임의 대기 range가 정한 개수보다
