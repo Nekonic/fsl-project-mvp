@@ -512,7 +512,7 @@ VM이 없어졌거나 다시 켜도 ssh가 되지 않으면 VM을 새로 만들�
 3. `uv run openstack --os-cloud fsl-range stack delete --yes --wait <stack 이름>`을 실행합니다. 이전 VM의 디스크가 함께 지워지므로
    1번의 파일이 있는지 먼저 확인합니다.
 4. `uv run bin/cloud up`을 실행합니다. `restoring ...` 줄에 1번에서 넣은 파일이 나와야 합니다.
-5. 백업에는 Agent 토큰이 없으므로 [Agent 토큰](#agent-토큰)대로 다시 넣습니다.
+5. `ssh-keygen -R ADDRESS`로 이전 VM의 호스트 키를 지웁니다. 백업에는 Agent 토큰이 없으므로 [Agent 토큰](#agent-토큰)대로 다시 넣습니다.
 
 ## 개발
 
