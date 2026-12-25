@@ -83,7 +83,8 @@ DB 덤프처럼 저장소에 올릴 수 없는 파일은 폴더에 넣지 않고
 | `board_filled` | 컨테이너 이미지를 받고 DB를 만들고 `migrate`와 `seed`를 한 번 돌린 뒤 부팅 유닛 `board-up.service`를 켬 |
 
 `migrate`와 `seed`의 결과는 `board-db` 볼륨에 남아 이미지에 들어가므로, range가 부팅할 때는 컨테이너를 시작만 합니다.
-`compose.init.yaml`은 빈 볼륨에 DB를 처음 만들 때만 겹쳐 쓰는 파일입니다. 그 뒤에는 MySQL 이미지의 entrypoint를 거치지 않고
+게시판 이미지 `cr-board:dev`는 `dev`에 push된 마지막 커밋으로 만든 이미지라서, `apps/board/`를 고쳤으면 push한 뒤에
+`bin/bake`를 돌립니다. `compose.init.yaml`은 빈 볼륨에 DB를 처음 만들 때만 겹쳐 쓰는 파일입니다. 그 뒤에는 MySQL 이미지의 entrypoint를 거치지 않고
 `mysqld`를 바로 띄워 부팅 시간을 줄입니다.
 
 워게임 2는 2024년 7월의 동아리 웹사이트이고 소프트웨어도 그달의 버전입니다. 처음 이미지는 Ubuntu의 2024년 7월 26일
@@ -606,7 +607,7 @@ ssh -i ~/.ssh/fsl_claude ubuntu@<플랫폼 VM 주소> 'sudo docker exec -u cr cr
 
 | 증상 | 원인 | 해결 |
 |---|---|---|
-| `bin/bake`가 `did not become ACTIVE in 3 attempts`로 끝남 | 빈 인스턴스가 없거나, `image.yaml`의 `base`가 Glance에 없거나, 보안 그룹 `cr-bake`가 없음 | 뒤에 나온 OpenStack의 오류를 보고 고침 |
+| `bin/bake`가 `did not become ACTIVE in 3 attempts`로 끝남 | 빈 인스턴스가 없거나, `image.yaml`의 `base`가 Glance에 없거나, 보안 그룹 `cr-bake`나 `cloud.yaml`의 `keys.key_name` 키페어가 없음 | 뒤에 나온 OpenStack의 오류를 보고 고침 |
 | `bin/bake`가 `gave no ssh in 900 s`로 끝남 | 보안 그룹 `cr-bake`가 이 VM의 주소를 받지 않음, `image.yaml`의 `user`가 처음 이미지의 계정이 아님, VM이 부팅하지 못함 | `openstack console log show bake-<이미지 이름>` |
 | `bin/bake`가 `is queued, not active`나 `is not in Glance`로 끝남 | Glance 저장소의 남은 공간이 이미지보다 작음 | 쓰지 않는 이미지를 지우고 다시 만듦 |
 | `bin/bake`는 끝났는데 점검의 `range가 뜨고 대상 서버에 ssh 접속됨`이 X이거나 range 줄에 `range를 만들지 못함` | 사이트가 인터넷 없이 뜨지 않음. 이미지를 만드는 VM에는 인터넷이 있어 `bin/bake`가 찾지 못함. compose 방식이면 `pull_policy: never`가 없어 부팅 때 이미지를 받으러 나감 | `install.sh`가 부팅에 필요한 파일을 모두 받아 두게 고치고 이미지를 다시 만듦 |

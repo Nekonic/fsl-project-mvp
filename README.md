@@ -73,9 +73,9 @@ w1과 w2는 예제입니다. `uv run bin/cloud up`은 워게임 버전이 하나
 설치 명령을 실행하는 컨트롤러 노드에는 다음이 필요합니다.
 
 - `git`, `ssh`, `ssh-keygen`
-- Python 3.10 이상
+- Python 3.12 이상
 - [uv](https://docs.astral.sh/uv/getting-started/installation/)
-- github.com, ghcr.io 접속
+- github.com, ghcr.io, pypi.org, files.pythonhosted.org, cloud-images.ubuntu.com 접속
 
 클라우드에는 다음이 필요합니다.
 
@@ -84,10 +84,14 @@ w1과 w2는 예제입니다. `uv run bin/cloud up`은 워게임 버전이 하나
 - [flavor](docs/OPENSTACK.md#33-flavors-admin-once-init-chooses). `init`은 flavor를 만들지 않습니다.
 - Glance의 역할 이미지 3개(kali, waf, infra)와 워게임마다 target 이미지 1개. [설치](#설치)에서 `bin/bake`로 만듭니다. 이
   클라우드가 지금 쓰는 이름은 [docs/state/now.md](docs/state/now.md)에 있습니다.
-- Glance의 Kali 베이스 이미지 `cr-kali-base`. kali 역할 이미지를 이 이미지로 만들고, `init`이 올리지 않으므로 [이미지](docs/OPENSTACK.md#36-images)의
-  "the Kali base" 줄에 적힌 파일을 직접 올립니다.
-- range 사이트의 도메인(기본 `range.fsl.aps.or.kr`). 다른 도메인을 쓰면 플랫폼 환경 변수 `CR_SITE_DOMAIN`에 적습니다. 이
-  이름은 range 안의 `/etc/hosts`에서만 풀리므로 공개 DNS에 A 레코드를 만들지 않습니다.
+- Glance의 Kali 베이스 이미지 `cr-kali-base`. kali 역할 이미지를 이 이미지로 만듭니다. `init`이 올리지 않으므로
+  [이미지](docs/OPENSTACK.md#36-images)의 "the Kali base" 줄에 적힌 파일을 받아 압축을 풀고 변환한 뒤, 프로젝트가 볼 수 있게 직접
+  올립니다.
+- w2 이미지를 만들려면 베이스 이미지 `ubuntu-22.04-20240726`도 같은 방법으로 올립니다. w2에 넣을 `site.tar.gz`가 없으면 필요
+  없습니다.
+- range 사이트의 도메인(기본 `range.fsl.aps.or.kr`). 다른 도메인을 쓰면 플랫폼 VM의
+  `/opt/cr/openstack.env`에 `CR_SITE_DOMAIN=<도메인>`을 적고 `platform` 컨테이너를 다시 띄웁니다. `--replace`는 이 파일을 새로 쓰므로
+  그 뒤에 다시 적습니다. 이 이름은 range 안의 `/etc/hosts`에서만 풀리므로 공개 DNS에 A 레코드를 만들지 않습니다.
 - 그 도메인이 속한 zone의 DNS를 고칠 수 있는 Cloudflare API 토큰(`~/.cache/fsl-work/cloudflare-dns-token`). 플랫폼 VM이 이 토큰으로
   사이트용 Let's Encrypt 와일드카드 인증서를 받고 갱신합니다([사이트 인증서](docs/OPENSTACK.md#58-the-range-sites-certificate)).
 
@@ -95,6 +99,7 @@ w1과 w2는 예제입니다. `uv run bin/cloud up`은 워게임 버전이 하나
 |---|---|---|
 | 플랫폼 VM | `compute.flavors.platform` | 2 vCPU, 8 GB RAM, 40 GB 디스크 이상(예: `m1.large`). 라운드 4개를 함께 돌리려면 4 vCPU, 8 GB |
 | range의 VM | `compute.flavors.<역할>` | 디스크가 이미지의 `min_disk` 이상(지금 이미지는 모두 30 GB). 지정하지 않으면 `dba.small` |
+| kali 이미지를 만드는 VM | `m1.medium`(`deploy/roles/kali/image.yaml`) | 프로젝트가 쓸 수 있어야 함. `init`은 확인하지 않음 |
 
 프로젝트 quota는 다음 양 이상이어야 합니다. N은 동시에 서는 range 수입니다.
 
@@ -126,29 +131,53 @@ git clone https://github.com/Nekonic/fsl-project-mvp.git && cd fsl-project-mvp
 uv run bin/cloud init
 ```
 
-`init`이 끝나면 `cloud.yaml`이 생깁니다. 이제 역할 이미지 3개와 예제 워게임의 target 이미지를 만듭니다. `up`은 역할 이미지가
-없으면 멈춥니다. `bin/bake`는 이미지를 만들 VM을 띄우고 ssh로 들어가므로 먼저 tcp 22를 여는 보안 그룹 `cr-bake`를
-프로젝트에 만듭니다. 명령은 [가이드](docs/WARGAME-GUIDE.md) 1.4에 있고, `--remote-ip`에는 `bin/bake`를 돌리는 곳의
-주소 대역을 적습니다. 컨트롤러 노드처럼 프로젝트의 VM이 아닌 곳에서는 ssh가
-닿는 네트워크의 이름을 명령마다 `--network`로 적습니다([이미지](docs/OPENSTACK.md#36-images)).
+`init`이 끝나면 `deploy/openstack/cloud.yaml`이 생깁니다. 그다음 순서는 다음과 같습니다.
 
-```bash
-uv run bin/bake deploy/roles/kali
-uv run bin/bake deploy/roles/waf
-uv run bin/bake deploy/roles/infra
-uv run bin/bake wargames/w1/image
-uv run bin/bake wargames/w2/image ~/site.tar.gz
-```
+1. ssh 키를 Nova에 등록하고, 이미지를 만들 때 쓸 네트워크와 보안 그룹을 만듭니다. `provider` 자리에는 외부 네트워크의
+   이름을 적습니다.
 
-역할 이미지의 이름은 `cloud.yaml`에 적힙니다. w1과 w2의 이미지는 끝에 나온 id를 `wargames/w<번호>/wargame.json`의
-`image`에 적습니다. `site.tar.gz`는 저장소에 없습니다. 이 파일이 없으면 마지막 명령을 건너뛰고, `up`을 돌리기 전에 `wargames/w2` 폴더를 `wargames` 밖으로 옮깁니다.
+   ```bash
+   export OS_CLOUD=fsl-range
+   uv run openstack keypair create --public-key ~/.ssh/fsl_claude.pub fsl-claude
+   uv run openstack network create bake
+   uv run openstack subnet create --network bake --subnet-range 10.20.0.0/24 --dns-nameserver 1.1.1.1 bake
+   uv run openstack router create --external-gateway provider bake
+   uv run openstack router add subnet bake bake
+   uv run openstack security group create cr-bake
+   uv run openstack security group rule create --proto tcp --dst-port 22 --remote-ip 10.20.0.0/24 cr-bake
+   ```
 
-```bash
-uv run bin/cloud up
-```
+2. 그 네트워크에 작업용 VM을 1대 띄우고, 저장소와 [가이드](docs/WARGAME-GUIDE.md) 1.4에 적힌 파일을 옮깁니다. `bin/bake`는 이미지를 만들
+   VM을 같은 네트워크에 띄워 ssh로 들어가므로, 컨트롤러 노드에서는 그 네트워크에 ssh가 닿을 때만 `--network bake`를 붙여 돌릴
+   수 있습니다.
+3. 작업용 VM에서 역할 이미지 3개와 예제 워게임의 target 이미지를 만듭니다. `site.tar.gz`는 저장소에 없습니다. 이 파일이 없으면
+   마지막 명령을 건너뛰고 `wargames/w2` 폴더를 `wargames` 밖으로 옮깁니다.
 
-끝나면 `the range is ready; the platform is at http://ADDRESS:8000/`가 나옵니다. `ADDRESS`는 플랫폼 VM의
-floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
+   ```bash
+   uv run bin/bake deploy/roles/kali
+   uv run bin/bake deploy/roles/waf
+   uv run bin/bake deploy/roles/infra
+   uv run bin/bake wargames/w1/image
+   uv run bin/bake wargames/w2/image ~/site.tar.gz
+   ```
+
+4. 역할 이미지의 이름은 작업용 VM의 `cloud.yaml`에 적힙니다. `compute.images`의 3줄을 컨트롤러 노드의 `cloud.yaml`로 옮깁니다. w1과
+   w2의 이미지는 끝에 나온 id를 컨트롤러 노드의 `wargames/w<번호>/wargame.json`에 있는 `image`에 적습니다.
+5. 컨트롤러 노드에서 플랫폼을 띄웁니다.
+
+   ```bash
+   uv run bin/cloud up
+   ```
+
+   사이트 인증서가 아직 없으므로 처음에는 예제 워게임의 점검이 통과하지 못하고 멈춥니다.
+6. 플랫폼 VM에 `ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS`로 들어가 인증서를 받습니다. `ADDRESS`는 플랫폼 VM의 floating IP입니다.
+
+   ```bash
+   sudo /usr/local/sbin/cr-range-certificate range.fsl.aps.or.kr
+   ```
+
+7. 컨트롤러 노드에서 `uv run bin/cloud up`을 다시 돌립니다. 끝나면 `the range is ready; the platform is at
+   http://ADDRESS:8000/`가 나옵니다. 아래 명령의 `ADDRESS`도 이 주소입니다.
 
 ### init
 

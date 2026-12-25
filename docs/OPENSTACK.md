@@ -72,8 +72,12 @@ On the controller node, after `kolla-ansible post-deploy`:
 ```bash
 git clone https://github.com/Nekonic/fsl-project-mvp.git && cd fsl-project-mvp
 uv run bin/cloud init
+# bake the role images and the examples' target images (§3.6), then:
 uv run bin/cloud up
 ```
+
+The whole order, with the bake's network and the site certificate the first
+`up` stops for, is `README.md` "설치".
 
 The repo is a uv project: `pyproject.toml` at the root declares the
 platform's dependencies, the groups `dev` (pytest, pytest-django), `cloud` (openstacksdk,
@@ -409,7 +413,7 @@ allow ran only once the install stopped waiting on the update's exit.
 | platform VM (cloud-init, `cr-platform.service`, `cr-venv`, `cr-geoip.timer`) | mirror.kakao.com; github.com; ghcr.io; docker.elastic.co; geoip.elastic.co; pypi.org and files.pythonhosted.org | `apt` (Docker, git, nodejs, chrony); `git clone` of `platform.repository` and the uv release tarball; `cr-platform`; Elasticsearch, Kibana and Filebeat; `bin/fetch-geoip`; `uv sync` into `/opt/cr/.venv` |
 | a builder baking a role image (`deploy/roles/<role>/install.sh`, §3.6) | mirror.kakao.com (Ubuntu roles), Kali's apt mirror (kali); github.com and nginx.org (waf); Docker Hub (infra) | the role's packages; ModSecurity, its connector, nginx's source and CRS; `jasonish/suricata` |
 | a builder baking a wargame's target image (`bin/bake <folder>`, §3.6) | whatever the folder's `install.sh` downloads | the site's packages and container images |
-| the controller node, where `bin/cloud` runs | the cloud's API; the floating IP; github.com; ghcr.io; pypi.org and files.pythonhosted.org | `bin/cloud`; the `git fetch` that resolves `platform.ref`; the check that the images can be pulled; `uv run`'s sync |
+| the controller node, where `bin/cloud` runs | the cloud's API; the floating IP; github.com; ghcr.io; pypi.org and files.pythonhosted.org; cloud-images.ubuntu.com | `bin/cloud`; `init`'s base image; the `git fetch` that resolves `platform.ref`; the check that the images can be pulled; `uv run`'s sync |
 
 A range stack has no way to the Internet: none of its LANs has a Neutron
 router, and each range VM's control port on `cr-mgmt` (no gateway, DNS

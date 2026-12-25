@@ -13,7 +13,7 @@
 
 ## 클라우드 현재 상태
 
-range는 학습자 1명에게 주는 kali, waf, infra, target VM 4대이고, OpenStack Heat stack 하나로 만듭니다. 학습자 2명이 공격과 방어를 나눠 맡는 1:1 라운드에서는 둘이 range 하나를 함께 씁니다. 학습자가 문제를 누르면 range를 만들고, 반납하면 지웁니다. stack 번호(`cr-slot-<n>`)를 slot이라고 부릅니다. 아래 내부 주소는 사용자 VPN으로 클라우드에 닿는 세션 기준이고, Keystone은 http://10.0.0.10:5000 입니다.
+range는 학습자 1명에게 주는 kali, waf, infra, target VM 4대이고, OpenStack Heat stack 하나로 만듭니다. 학습자 2명이 공격과 방어를 나눠 맡는 1:1 라운드에서는 둘이 range 하나를 함께 씁니다. 학습자가 문제를 누르면 대기 range를 주고, 없으면 만듭니다. 반납하면 지웁니다. stack 번호(`cr-slot-<n>`)를 slot이라고 부릅니다. 아래 내부 주소는 사용자 VPN으로 클라우드에 닿는 세션 기준이고, Keystone은 http://10.0.0.10:5000 입니다.
 
 | 항목 | 지금 값 |
 |---|---|
