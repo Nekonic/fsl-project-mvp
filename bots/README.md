@@ -100,7 +100,8 @@ When `left` is 0 every attack write answers `409 origins_spent` and the round en
 
 ## The attack baseline and what is scored
 
-The attack bot's baseline is firing the declared cases with `attack_fire_case`. The score is the objectives the
+The attack bot looks at the site first with at least eight requests of its own; after that its baseline is firing the
+declared cases with `attack_fire_case`. The score is the objectives the
 attacker took, with the time each fell. Free actions (`attack_send`, tool runs, and shell traffic,
 which the platform reads from the edge's record of every request) are attributed by source address and time
 and appear under `free_actions` in the score. Objectives are lost
@@ -166,9 +167,13 @@ refused and polled `round_events` instead); Write only `.json` files at the top 
 the CLI through `--json-file` and never through the shell's quoting (a raw `'` inside a single-quoted `--json`
 leaves the command unparsed, and Claude Code refuses it). The brief tells the bot to put every value it writes
 itself (a request, a payload, a shell command, loot) through `call.json`, and `--json '...'` only for values it
-copies. After a permission denial, the text the bot writes before its next tool call is reported as a `denied`
+copies.
+
+After a permission denial, the text the bot writes before its next tool call is reported as a `denied`
 note, and when that turn ends the launcher tells the bot the call sent nothing and to
-send it again through `call.json`. It runs with the read-only commands that could reach a
+send it again through `call.json`.
+
+Claude Code runs with the read-only commands that could reach a
 file or the environment denied, in `--safe-mode` with no setting sources,
 from an empty working directory and a configuration directory of its own. One setting is passed on the command
 line: `bashOutputMaxChars` 128000, so an answer such as `defence_waf_version` (about 42 KB) comes back inline; past
@@ -177,7 +182,9 @@ command is denied. So no CLAUDE.md, auto-memory, hooks,
 skills or MCP servers reach it, and it never sees a checkout. The image holds `bots/` and `openapi/schema.yaml` only;
 no cases, `expect` strings, target source or WAF roles are in it. The launcher runs as `launcher` and alone reads
 the secrets; each child runs as one of `bot0`..`bot7`, its own uid with its own home, so one bot cannot read another
-run's key. The Claude Code credential is `/run/secrets/claude_oauth_token`, passed to the child as
+run's key.
+
+The Claude Code credential is `/run/secrets/claude_oauth_token`, passed to the child as
 `CLAUDE_CODE_OAUTH_TOKEN`; with no credential or no key the launcher claims nothing. The bot's text, its calls,
 the text it writes right after a permission denial, relay refusals and each safeguard stop (Claude Code's
 "safeguards stopped the response" notice, a `model_refusal_fallback` with the model it fell back to, and the
@@ -185,7 +192,9 @@ the text it writes right after a permission denial, relay refusals and each safe
 reported as notes (`bot_run_report`) with the player token, the run key,
 the credential and any `sk-ant-` string masked, and the closing text, cost, turns and refusal count with
 `bot_run_finish`. The refusal count is one per safeguard stop: the notice, the refusal event and the stopped message
-of one stop count once. A stop leaves the session refused for good, since every later message carries the stopped
+of one stop count once.
+
+A stop leaves the session refused for good, since every later message carries the stopped
 turn: with no fallback each message is refused (run 117 in round 877: seven messages in a row, each refused in two
 turns), and when the session carries on the model declines every later message itself (run 152 in round 970:
 45 notes asking the operator for a decision). So when a turn with a stop ends, in error or not, the launcher closes
@@ -194,9 +203,14 @@ turns and budget left, at most three times a run, whose opening is the engagemen
 `round_events` from the start for what the bot already did, or, once the round has ended, says so and to stop.
 After the third restart a session that is stopped again is closed and gets no more messages, so the round runs to
 its end with no word from that bot.
+
 The model Claude Code started on, each result line and a failed child's error text go to the
 launcher's log only, never to the run's notes. A child whose result says `is_error` (a revoked OAuth
-token, say) finishes as exit `error`, no closing text, and the platform marks the run `failed`. The closing is the bot's
+token, say) finishes as exit `error`, no closing text, and the platform marks the run `failed` and ends its round as
+`bot_failed`. The launcher stops a run that way at the first turn that fails to authenticate or at the third failed turn
+in a row.
+
+The closing is the bot's
 answer to the launcher's end message: a status or progress note the bot ended a turn with before that never is, and
 a run that is over with no such answer sends an empty closing. The platform keeps the closing in the store and shows
 it on no screen. A bot that writes no closing
@@ -206,13 +220,22 @@ the run, and stops the bot 660 s (`CLOSING_WAIT`) less the watch interval, the 1
 finish after that, so the finish lands within `CLOSING_WAIT` of the round's end (555 s for a 75 s watch, 600 s for the
 attack's 30 s). The bot's own
 notes (text, calls, refusals) are kept in the store and shown on no screen; a learner's record carries none of them.
+
 A run still going when its round ends takes the round's end reason as its exit (`forfeit_attack`, `time_limit`, ...);
 until the launcher reports that run's finish (at most 660 s, `CLOSING_WAIT`) the run is still writing, and the
 round's event stream tells the run's status (`player.bot_run`, at the claim, a stop and the finish, and once more when
 `CLOSING_WAIT` runs out with no closing, from a timer the round's end arms, so a launcher that died does not leave the
-run writing); the stream stays open until the round is judged and no run is still writing. A run that outlasts `CR_BOT_RUN_SECONDS` (two hours) is stopped as `timed_out`: SIGTERM, which
+run writing); the stream stays open until the round is judged and no run is still writing.
+
+A run that outlasts `CR_BOT_RUN_SECONDS` (two hours) is stopped as `timed_out`: SIGTERM, which
 `sudo` passes on, then after 15 s SIGKILL to every process of the run's `botN` uid; a launcher that
-restarts marks the runs it held `launcher_restarted`. `CR_BOT_RUNS_MAX` runs at once: 2 in `compose.yaml`, and on the cloud `platform.bot_runs` of `cloud.yaml`, which a rebuild and `up --refresh` write into `/opt/cr/.env`. Each run at once plays as one of the image's eight bot users (`bot0` to `bot7`), so 8 is the most: `cloud.yaml` refuses more, and the launcher logs a value above its users (it plays as many as it has) or below 1 (it plays the default 2). The platform reads the same `CR_BOT_RUNS_MAX` with the same bounds and refuses a round's start with `409 bot_runs_full`, starting nothing, while the runs queued or running for running rounds, the runs still writing their closing and the bot seats of other rounds being started already fill it together with the new round's bot seats.
+restarts marks the runs it held `launcher_restarted`.
+
+The launcher plays `CR_BOT_RUNS_MAX` runs at once: 2 in `compose.yaml`, and on the cloud `platform.bot_runs` of `cloud.yaml`, which a rebuild and `up --refresh` write into `/opt/cr/.env`. Each run at once plays as one of the image's eight bot users (`bot0` to `bot7`), so 8 is the most: `cloud.yaml` refuses more, and the launcher logs a value above its users (it plays as many as it has) or below 1 (it plays the default 2). The platform reads the same `CR_BOT_RUNS_MAX` with the same bounds. A round's start answers `409 bot_runs_full`, and nothing of the round starts, when its bot seats and the ones already held come to more than that number. The seats already held are:
+
+- the runs being played, and the runs queued for a running round;
+- the runs still writing their closing;
+- the bot seats of other rounds being started.
 
 Every approved account may open a round with a launched bot, while the bots run on one person's Claude Code login.
 

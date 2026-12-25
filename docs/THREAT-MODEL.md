@@ -13,11 +13,52 @@ and where they stop.
 
 | | |
 |---|---|
-| **Threat emulated** | An attacker on the public internet with no account, going after the web application of the wargame in play; the two example wargames are a community board (`w1`) and a club's WordPress site at its July 2024 versions (`w2`). The attacker takes whatever is exposed. There is no phishing and no insider; the attack problem of `w2` gives the attacker one member's leaked login. |
+| **Threat emulated** | An attacker on the public internet with no account, going after the web application of the wargame in play; the two example wargames are a community board (`w1`) and a club's WordPress site at its July 2024 versions (`w2`). The attacker takes whatever is exposed. There is no phishing and no insider; the text of `w2`'s problem names one member's leaked login, which both players read. |
 | **Attacker's position** | Outside the network. The attacker sends from the round's Internet origins, drawn from those the range declares (`platform/sandbox/declaration.yaml`); each origin is its own /24 with a declared country, and GeoIP gives the same country. At the start the attacker has no account on the target, no code running on it and no access to the internal network. |
 | **Command and control** | None. Attack cases are fired from the attacker box (the round's kali VM, `training/attack/cases.py`); a human attacker works from the same box, through the web terminal or the site pane, and that traffic leaves kali under its current origin. Nothing left on the target calls back. |
 | **What the attacker is after** | On `w1`, the password hashes in `auth_user`. The attacker steals them and submits them as loot. The platform counts them only if they exactly match the values the wargame's `/opt/range/reset` printed when the round started (`scoring/loot.py`); values nobody submitted count at the round's end when an answer the platform kept holds them. On `w2`, the members' password hashes, judged the same way, and two changes to the site's database, listed in the `objectives` of w2's document (`wargames/w2/wargame.json`): an ordinary member raised to board administrator, and a news photo deleted. Triggers in the database write each change with its time, and the target's own `/opt/range/check` prints them; the platform reads its output (`scoring/effect.py`) and no database itself. |
-| **What the defence has** | Suricata on the slot's infra VM, reading the plain HTTP between the edge, which ends the sites' TLS, and the WAF, and ModSecurity with the Core Rule Set (CRS) in front of the application. Suricata sees every request the edge passed, the ones the WAF then blocks included, and credits each alert to the client address the edge appended to `X-Forwarded-For` (a header from any other sender is not read). The WAF's own logs record what it does: ModSecurity's audit log and nginx's JSON access log of every request (`deploy/roles/waf/sites.conf`), which reach the defender's Kibana. The edge records every request it passes or answers itself, with the WAF's answer and the site's own status the WAF names in `X-Upstream-Status` (`deploy/roles/infra/edge.conf`, index `logs-edge-<slot>`, outside the defender's Kibana); that record is the attacker's requests the judge keeps, and the platform reads no WAF access or error log (2026-12-13). Every round's ModSecurity starts in `DetectionOnly` unless the problem's posture sets the mode: CRS logs and alerts but refuses nothing until the defender sets `SecRuleEngine On` in `crs-setup.conf` and reloads; nginx `deny` and `limit_req` refuse in either mode (`platform/sandbox/crs.py`, DECISIONS 2026-12-06). Both send their alerts to the slot's Elasticsearch index. The defender changes rules only in two shells (the defence API reads the versions, the terminal grants and Kibana; it changes no rule, 2026-12-06): the `analyst` account on the WAF VM, whose sudo allows only `nginx -t`, `-T`, `-s reload` and `systemctl reload nginx`, and the `analyst` account on the infra VM, whose sudo allows only `suricata -T`, `suricata -r` on its own capture, `tcpdump` on the router's `dmz` NIC into its home and `suricatasc -c reload-rules`. The defender edits the CRS setup and exclusion files, the nginx files under `/etc/nginx/defence/` (`deny`, `limit_req`) and the sensor's rule file. A WAF reload goes live as nginx reloads it, refused only for a `limit_req` below the wargame's floor, a change that would blind the platform's records (log directives, includes, a file that is not regular) or a file past the size cap, and says nothing of the normal requests it refuses; the platform replays the round's benign requests against each version in the background for the mistake count (2026-12-06). A human defender's version counts one mistake when its nginx `deny`, or its `@ipMatch` while the engine is On, covers a customer address, or when the WAF answers one of the round's benign requests itself in the version's replay; the platform then puts the previous version back while the failed one is still the newest (2026-12-13). An IDS reload goes live with no test and no warning. The defender also reads Kibana (the slot's space) and the learner map. The defender has nothing else. |
+| **What the defence has** | Suricata; ModSecurity with the Core Rule Set (CRS) and nginx's `deny` and `limit_req` in front of the application; a shell on the WAF VM and one on the infra VM; their logs in Kibana; and the learner map. Nothing else. |
+
+What each of these sees and what the defender can change:
+
+- Suricata runs on the slot's infra VM and reads the plain HTTP between the
+  edge, which ends the sites' TLS, and the WAF. It sees every request the edge
+  passed, the ones the WAF then blocks included, and credits each alert to the
+  client address the edge appended to `X-Forwarded-For` (a header from any other
+  sender is not read).
+- ModSecurity with the CRS stands in front of the application. It starts every
+  round in `DetectionOnly` unless the problem's posture sets the mode: CRS logs
+  and alerts but refuses nothing until the defender sets `SecRuleEngine On` in
+  `crs-setup.conf` and reloads. nginx `deny` and `limit_req` refuse in either
+  mode (`platform/sandbox/crs.py`, DECISIONS 2026-12-06).
+- Suricata and ModSecurity send their alerts to the slot's Elasticsearch index.
+  ModSecurity's audit log and nginx's JSON access log of every request
+  (`deploy/roles/waf/sites.conf`) reach the defender's Kibana too.
+- The edge's record of every request it passes or answers itself, with the
+  WAF's answer and the site's own status the WAF names in `X-Upstream-Status`
+  (`deploy/roles/infra/edge.conf`, index `logs-edge-<slot>`), is not in the
+  defender's Kibana. The judge reads the attacker's requests from it; the
+  platform reads no WAF access or error log.
+- The defender changes rules only in two shells, as the `analyst` account; the
+  defence API changes no rule. On the WAF VM its sudo allows only `nginx -t`,
+  `-T`, `-s reload` and `systemctl reload nginx`. On the infra VM it allows only
+  `suricata -T`, `suricata -r` on its own capture, `tcpdump` on the router's
+  `dmz` NIC into its home and `suricatasc -c reload-rules`.
+- The files the defender edits are the CRS setup and exclusion files, the nginx
+  files under `/etc/nginx/defence/` (`deny`, `limit_req`) and the sensor's rule
+  file.
+- A WAF reload goes live as nginx reloads it and says nothing of the normal
+  requests it refuses. It is refused only for a `limit_req` below the wargame's
+  floor, a change that would blind the platform's records (log directives,
+  includes, a file that is not regular) or a file past the size cap. An IDS
+  reload is refused only for a rule that carries `config: logging`; any other
+  goes live with no test and no warning.
+- The platform replays the round's benign requests against each WAF version in
+  the background. A human defender's version counts one mistake when its nginx
+  `deny`, or its `@ipMatch` while the engine is On, covers a customer address, or
+  when the WAF answers one of the benign requests itself in the replay; the
+  platform then puts the previous version back while the failed one is still the
+  newest.
 
 ## The stages it reaches
 
@@ -58,8 +99,11 @@ if it achieved nothing.
 users.** The customers' program on the infra VM (`deploy/roles/infra/customers.py`,
 `sandbox/customers.py`) replays the round's benign requests from the people and
 bots `platform/training/traffic/customers.yaml` describes, and the platform fires
-the benign cases. One benign case looks like
-an attack: a search for `O'Brien` (`board-normal-search-with-apostrophe`).
+the benign cases. Several benign cases look like an
+attack: a search with an apostrophe (`board-normal-search-with-apostrophe`), a
+news search for "SQL Injection" (`club-normal-news-search`), and comments that
+hold SQL, template or `<script>` text (`board-normal-comment-sql-join`,
+`board-normal-comment-template`, `club-normal-gallery-comment`).
 These catch a rule that fires on everything; they do not estimate a false
 positive rate against real users.
 
@@ -169,9 +213,10 @@ own path from outside. Limits:
 (burst 40, so a club meeting behind one address signs in together; password
 changes, `/api/auth/password/`, count against the same limit), 10 sign-up POSTs
 a minute per address (burst 40), 20 `/api/` requests a second per session cookie
-or bearer token (burst 40) and 100 per address (burst 200), and 10 open
-connections per session cookie to the terminals and the site pane; the sign-in
-and sign-up limits key an IPv6 caller by its /64.
+or bearer token (burst 40) and 100 per address (burst 200). One session cookie
+holds at most 10 open connections to the terminals and the event streams
+together, and 40 to the site pane. The sign-in and sign-up limits key an IPv6
+caller by its /64.
 Django blocks the client, never the account (`users/blocks.py`), and counts
 an IPv4 caller by its address and an IPv6 caller by its /64: 3 wrong
 passwords against a staff account within an hour block that address from

@@ -84,6 +84,8 @@ w1과 w2는 예제입니다. `uv run bin/cloud up`은 워게임 버전이 하나
 - [flavor](docs/OPENSTACK.md#33-flavors-admin-once-init-chooses). `init`은 flavor를 만들지 않습니다.
 - Glance의 역할 이미지 3개(kali, waf, infra)와 워게임마다 target 이미지 1개. [설치](#설치)에서 `bin/bake`로 만듭니다. 이
   클라우드가 지금 쓰는 이름은 [docs/state/now.md](docs/state/now.md)에 있습니다.
+- Glance의 Kali 베이스 이미지 `cr-kali-base`. kali 역할 이미지를 이 이미지로 만들고, `init`이 올리지 않으므로 [이미지](docs/OPENSTACK.md#36-images)의
+  "the Kali base" 줄에 적힌 파일을 직접 올립니다.
 - range 사이트의 도메인(기본 `range.fsl.aps.or.kr`). 다른 도메인을 쓰면 플랫폼 환경 변수 `CR_SITE_DOMAIN`에 적습니다. 이
   이름은 range 안의 `/etc/hosts`에서만 풀리므로 공개 DNS에 A 레코드를 만들지 않습니다.
 - 그 도메인이 속한 zone의 DNS를 고칠 수 있는 Cloudflare API 토큰(`~/.cache/fsl-work/cloudflare-dns-token`). 플랫폼 VM이 이 토큰으로

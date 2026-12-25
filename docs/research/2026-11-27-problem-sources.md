@@ -5,10 +5,10 @@
 board(Django 게시판)와 corp(WordPress 회사 사이트) 워게임에 쓸 한국어 공개 문제의 근거 자료를 골랐습니다. 다섯 갈래(KISA, 국내 기타, 블루팀 플랫폼, cyber range, 웹 콘텐츠)로 모은 자료에서 다음 셋 중 하나에 해당하는 것만 남겼습니다.
 
 - 웹 공격과 WAF/IDS 방어 문제를 쓰는 데 직접 쓸 수 있다.
-- 우리 점수 체계와 맞는 채점·형식 아이디어를 준다. 우리 점수는 타깃 ground truth로 판정한 objective 손실, 탐지·대응 O/X, 케이스별 TP/FP/FN/TN이다.
+- 우리 점수 체계와 맞는 채점·형식 아이디어를 준다. 조사할 때 점수는 대상 사이트의 데이터로 판정한 목표 탈취, 탐지와 대응 O/X, 케이스별 TP/FP/FN/TN이었다. 지금은 목표마다 탈취 여부와 탈취 시각만 표시한다.
 - 심은 취약점이 아닌 현실적인 취약 원인을 준다.
 
-이용 조건상 본문을 가져다 쓸 수 없는 자료는 문제를 직접 쓰고 출처만 인용하는 용도로 남겼습니다. 각 워게임의 실제 구성은 레포 기준입니다.
+이용 조건상 본문을 가져다 쓸 수 없는 자료는 문제를 직접 쓰고 출처만 인용하는 용도로 남겼습니다. 아래는 2026-11-27의 구성과 파일 경로입니다. 지금 board는 워게임 w1이고, corp는 동아리 웹사이트(w2)로 바뀌었습니다.
 
 - board: `Django==3.2.4`, 정렬 파라미터를 `order_by(sort)`에 그대로 넘김 (`wargames/board/app/posts/views.py`)
 - corp: `wordpress:6.6.2`, 플러그인 `ultimate-member/2.6.6`, `wp-gdpr-compliance/1.4.2`, `easy-post-submission/2.3.0` (`wargames/corp/app/Dockerfile`)

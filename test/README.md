@@ -120,7 +120,7 @@ recorded answers; no test body writes into a round, except in
 
 | Allocation | Rounds on it | Modules |
 |---|---|---|
-| `full_run` in `shared_rounds.py`, session-scoped, w1 | two: every case of `attack_requests` with no `tool`, one sqlmap run (`board-sqli-orderby-sqlmap`), a case and a terminal request before and after a move to the next origin, a tool after it, the loot; then one with a 120 s limit nobody asks about | `test_w1_alerts`, `test_origins`, `test_objectives` |
+| `full_run` in `shared_rounds.py`, session-scoped, w1 | two: every case of `attack_requests` with no `tool`, one sqlmap run (`board-sqli-orderby-sqlmap`), a case and a terminal request before and after a move to the next origin, a tool after it, the loot; then one with a 120 s limit, in which the last round's loot is submitted again and nothing else is done: it is read only once its end and then its judging are due, so the platform's timers must do both by themselves | `test_w1_alerts`, `test_origins`, `test_objectives` |
 | `test_rule_changes`, w1 | one, `atk_vs_bot`: the sensor starts on the problem's rules, then the defence Agent's terminal changes the IDS rules and the WAF files | itself |
 | `test_reload_mistakes`, w1 | one: a human defender denies an attack origin, then makes three mistakes | itself |
 | `test_range_isolation`, w1 | one: probes from kali, the WAF and the board container, then the close | itself |
