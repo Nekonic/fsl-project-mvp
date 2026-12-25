@@ -128,10 +128,11 @@ export interface RoundByHandProps {
   players: Record<Side, string>;
   problems: Problem[];
   steps: StepLine[];
+  onRefused: () => void;
   onMade: (made: MadeRound) => void;
 }
 
-export function RoundByHand({ allocation, matchup: askedMatchup, problem: askedProblem, players: askedPlayers, problems, steps, onMade }: RoundByHandProps) {
+export function RoundByHand({ allocation, matchup: askedMatchup, problem: askedProblem, players: askedPlayers, problems, steps, onRefused, onMade }: RoundByHandProps) {
   const me = useSession().me?.user ?? "";
   const [matchup, setMatchup] = useState(askedMatchup);
   const [problem, setProblem] = useState(askedProblem);
@@ -171,7 +172,10 @@ export function RoundByHand({ allocation, matchup: askedMatchup, problem: askedP
         players: { attack: askOf(seatOf("attack"), botSide === "attack"), defence: askOf(seatOf("defence"), botSide === "defence") },
       },
     });
-    if (!answered) return;
+    if (!answered) {
+      onRefused();
+      return;
+    }
     onMade({
       round: answered.round, matchup, problem: chosen?.id ?? null,
       tokens: Object.entries(answered.bot_tokens).map(([side, token]) => ({

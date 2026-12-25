@@ -577,6 +577,20 @@ describe("a wargame's page", () => {
     await waitFor(() => expect(said()).toEqual([t("staff.saved")]));
   });
 
+  it("says after a save which version learners open until the new one is checked", async () => {
+    const { root, served, name, save } = await opened();
+    const stored = served.answers["PUT "]!;
+    const told = t("staff.wargame.learners_open", { number: 1 });
+    expect(root.textContent).not.toContain(told);
+    served.answers["PUT "] = async (...asked) => {
+      const now = await (await stored(...asked)).json();
+      return json({ ...now, passed_version: 1, version: { ...now.version, number: 2, check_state: "" } });
+    };
+    type(name, "New name");
+    await save();
+    expect(root.querySelector(".editor-strip-ok")!.textContent).toBe(t("staff.saved") + told);
+  });
+
   it("drops the line of a failed export once a save is pressed", async () => {
     const { root, name, save } = await opened();
     await unfold(root);

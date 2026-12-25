@@ -121,7 +121,8 @@ def listed_for(user, problem_id: int | None = None, player: str | None = None, l
         *LISTED_WITHOUT).order_by(F("ended").desc(nulls_last=True), "-round_number")
     if not user.is_staff:
         found = found.filter(Q(attack_user=user) | Q(defence_user=user))
-        found = found.filter(Q(problem=None) | Q(problem__published=True))
+        if round_number is None:
+            found = found.filter(Q(problem=None) | Q(problem__published=True))
     if problem_id is not None:
         found = found.filter(problem_id=problem_id)
     if player is not None:

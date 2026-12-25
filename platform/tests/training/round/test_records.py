@@ -125,10 +125,10 @@ def test_a_learner_lists_their_own_rounds_of_published_problems_and_staff_every_
     assert listed() == [1, 3, 5, 2, 4] and listed(problem=problem.pk) == [1] and listed(round=3) == [3]
     assert [listed(limit=2, offset=at) for at in (0, 2, 4, 6)] == [[1, 3], [5, 2], [4], []]
     browser.force_authenticate(learner)
-    draft_hidden = listed()
+    draft_hidden, draft_by_number = listed(), listed(round=1)
     problem.published = True
     problem.save()
-    assert draft_hidden == [5, 2, 4] and listed() == [1, 5, 2, 4]
+    assert (draft_hidden, draft_by_number) == ([5, 2, 4], [1]) and listed() == [1, 5, 2, 4]
     assert [listed(round=number) for number in (2, 3, 99)] == [[2], [], []]
     assert browser.get("/api/records/", {"limit": 0}).status_code == 400
     assert browser.get("/api/records/", {"offset": -1}).status_code == 400

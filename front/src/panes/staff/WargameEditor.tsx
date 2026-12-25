@@ -75,6 +75,7 @@ export function WargameEditor({ wargameId, typed, said: arrivedWith = null, onSa
     if (!unsaved && !(quick && state === "passed")) stored.reload();
     onChanged();
   });
+  const stillOpen = stored.data?.passed_version !== stored.data?.version?.number ? stored.data?.passed_version : null;
   const passedFirst = quick && checking.check?.state === "passed";
 
   useEffect(() => {
@@ -245,7 +246,11 @@ export function WargameEditor({ wargameId, typed, said: arrivedWith = null, onSa
             <ErrorList items={pathed} />
           </EditorStrip>
         )}
-        {typeof outcome === "string" && !unsaved && !onProblems && <EditorStrip tone="ok" title={t(outcome)} />}
+        {typeof outcome === "string" && !unsaved && !onProblems && (
+          <EditorStrip tone="ok" title={t(outcome)}>
+            {stillOpen && <Text>{t("staff.wargame.learners_open", { number: stillOpen })}</Text>}
+          </EditorStrip>
+        )}
 
         <Fields disabled={saving}>
           <section class="editor-section is-ruled" hidden={onProblems}>

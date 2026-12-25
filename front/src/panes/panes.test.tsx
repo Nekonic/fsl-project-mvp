@@ -231,12 +231,17 @@ describe("the Kibana pane", () => {
     expect(served.called).not.toContain("GET defence/kibana/");
   });
 
-  it("is covered with the seconds of its opening until Kibana has drawn its page", async () => {
+  it.each(["discoverDocTable", "discoverNoResults", "discoverErrorCalloutTitle"])("is covered with the seconds of its opening until its search has answered: %s", async (drawn) => {
+    const answered = `<div data-test-subj="${drawn}"></div>`;
     serveRound({ answers: SPACE });
     render(<Kibana round={ROUND} side="defence" />);
     await waitFor(() => expect(frame()).toBeTruthy());
     expect(screen.getByRole("status").textContent).toBe(t("kibana.opening_for", { seconds: 0 }));
-    frame()!.contentDocument!.body.innerHTML = '<header class="euiHeader"></header>';
+    const page = frame()!.contentDocument!.body;
+    page.innerHTML = '<header class="euiHeader"></header>';
+    await act(() => new Promise((resolve) => setTimeout(resolve, KIBANA_CHECK_EVERY_MS + 100)));
+    expect(screen.getByRole("status")).toBeTruthy();
+    page.innerHTML = answered;
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
   });
 
@@ -261,7 +266,7 @@ describe("the Kibana pane", () => {
     const second = frame();
     pass(KIBANA_CHECK_EVERY_MS + KIBANA_RELOAD_AFTER_MS);
     expect(frame()).toBe(second);
-    second!.contentDocument!.body.innerHTML = '<header class="euiHeader"></header>';
+    second!.contentDocument!.body.innerHTML = '<div data-test-subj="discoverDocTable"></div>';
     pass(KIBANA_CHECK_EVERY_MS);
     expect(screen.queryByRole("status")).toBeNull();
   });
@@ -276,7 +281,7 @@ describe("the Kibana pane", () => {
     expect(screen.getByRole("status").textContent).toBe(t("kibana.opening_for", { seconds: 0 }));
     pass(KIBANA_GIVE_UP_MS + 2 * KIBANA_CHECK_EVERY_MS);
     expect(screen.getByText(t("kibana.open_again"))).toBeTruthy();
-    frame()!.contentDocument!.body.innerHTML = '<header class="euiHeader"></header>';
+    frame()!.contentDocument!.body.innerHTML = '<div data-test-subj="discoverDocTable"></div>';
     pass(KIBANA_CHECK_EVERY_MS);
     expect(screen.queryByRole("status")).toBeNull();
   });

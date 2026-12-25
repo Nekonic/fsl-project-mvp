@@ -475,6 +475,13 @@ describe("a problem on its range", () => {
     expect(button(t("lobby.create_submit"))).toBeUndefined();
   });
 
+  it("shows the round that was made though its answer was lost, to be started from its row", async () => {
+    const { shown } = making({ search: "?problem=7", answers: { "GET /api/problems/": () => json([problem(7)]), [CREATE]: () => { shown.rounds = [round({ round: 82, problem: 7 })]; throw new TypeError("network"); } } });
+    fireEvent.click(await enabled(t("lobby.start")));
+    await vi.waitFor(() => expect(buttons(document.body, t("lobby.discard"))).toHaveLength(1));
+    expect(document.querySelector("tbody")?.textContent).toContain("82");
+  });
+
   it("says that no problem is open once a start is refused because staff unpublished it", async () => {
     let listed: object[] = [problem(7)];
     making({ search: "?problem=7", answers: { "GET /api/problems/": () => json(listed), [CREATE]: () => { listed = []; return refusal(404, "unknown_problem"); } } });

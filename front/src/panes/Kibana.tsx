@@ -35,7 +35,7 @@ export const KIBANA_CHECK_EVERY_MS = 300;
 export const KIBANA_RELOAD_AFTER_MS = 2_000;
 export const KIBANA_GIVE_UP_MS = 90_000;
 export const KIBANA_REREAD_EVERY_MS = 10_000;
-const KIBANA_PAINTED = '[data-test-subj="kibanaChrome"], .kbnAppWrapper, .euiHeader';
+const KIBANA_PAINTED = '[data-test-subj="discoverDocTable"], [data-test-subj="discoverNoResults"], [data-test-subj="discoverErrorCalloutTitle"]';
 
 function kibanaPainted(frame: HTMLIFrameElement | null): boolean {
   return Boolean(pageIn(frame)?.querySelector(KIBANA_PAINTED));

@@ -552,13 +552,13 @@ export function RoundLobby({ params }: PageProps) {
                 <WhatIsPlayed matchup={matchup} problem={problem?.id ?? null} title={problem} wargame={shown.wargame} />
                 {live !== null || !problem
                   ? <Card pad="md"><Stack><RoundFacts allocation={shown} attacks={matchup === "atk_vs_bot"} problem={problem} /></Stack></Card>
-                  : <RoundForm allocation={shown} matchup={matchup} problem={problem} steps={steps.data ?? []} search={search} start={start} onRefused={problems.reload}
+                  : <RoundForm allocation={shown} matchup={matchup} problem={problem} steps={steps.data ?? []} search={search} start={start} onRefused={() => { problems.reload(); allocation.reload(); }}
                     onMade={(round) => { setFresh(round); allocation.reload(); }} />}
               </Columns>
             )
             : fitting.length > 0 ? <PlayedChoice problems={fitting} /> : offeredProblems && <Notice title={t("lobby.no_problem")} />)}
           {staff && open && live === null && offeredProblems && (
-            <RoundByHand key={`${matchup}.${asked}`} allocation={shown} matchup={matchup ?? "pvp"} problem={problem?.id ?? null} problems={fitting} steps={steps.data ?? []}
+            <RoundByHand key={`${matchup}.${asked}`} allocation={shown} matchup={matchup ?? "pvp"} problem={problem?.id ?? null} problems={fitting} steps={steps.data ?? []} onRefused={allocation.reload}
               players={{ attack: search.get("attack") ?? "", defence: search.get("defence") ?? "" }}
               onMade={(made) => {
                 setSearch({ matchup: made.matchup, problem: made.problem ? String(made.problem) : null });
