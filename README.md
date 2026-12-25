@@ -72,10 +72,10 @@ w1과 w2는 예제입니다. `uv run bin/cloud up`은 워게임 버전이 하나
 
 설치 명령을 실행하는 컨트롤러 노드에는 다음이 필요합니다.
 
-- `git`, `ssh`, `ssh-keygen`
+- `git`, `ssh`, `ssh-keygen`, `qemu-img`(패키지 `qemu-utils`)
 - Python 3.12 이상
 - [uv](https://docs.astral.sh/uv/getting-started/installation/)
-- github.com, ghcr.io, pypi.org, files.pythonhosted.org, cloud-images.ubuntu.com 접속
+- github.com, ghcr.io, pypi.org, files.pythonhosted.org, cloud-images.ubuntu.com, kali.download 접속
 
 클라우드에는 다음이 필요합니다.
 
@@ -85,8 +85,8 @@ w1과 w2는 예제입니다. `uv run bin/cloud up`은 워게임 버전이 하나
 - Glance의 역할 이미지 3개(kali, waf, infra)와 워게임마다 target 이미지 1개. [설치](#설치)에서 `bin/bake`로 만듭니다. 이
   클라우드가 지금 쓰는 이름은 [docs/state/now.md](docs/state/now.md)에 있습니다.
 - Glance의 Kali 베이스 이미지 `cr-kali-base`. kali 역할 이미지를 이 이미지로 만듭니다. `init`이 올리지 않으므로
-  [이미지](docs/OPENSTACK.md#36-images)의 "Bases uploaded by hand"에 있는 명령으로 받아서 올립니다.
-- w2 이미지를 만들려면 베이스 이미지 `ubuntu-22.04-20240726`도 올립니다. 명령은 같은 곳에 있습니다. w2에 넣을 `site.tar.gz`가 없으면
+  [설치](#설치) 1번에서 직접 올립니다.
+- w2 이미지를 만들려면 베이스 이미지 `ubuntu-22.04-20240726`도 1번에서 올립니다. w2에 넣을 `site.tar.gz`가 없으면
   필요 없습니다.
 - range 사이트의 도메인(기본 `range.fsl.aps.or.kr`). 다른 도메인을 쓰는 방법은 [설치](#설치) 6번에
   있습니다. 이 이름은 range 안의 `/etc/hosts`에서만 풀리므로 공개 DNS에 A 레코드를 만들지 않습니다.
@@ -98,7 +98,7 @@ w1과 w2는 예제입니다. `uv run bin/cloud up`은 워게임 버전이 하나
 |---|---|---|
 | 플랫폼 VM | `compute.flavors.platform` | 2 vCPU, 8 GB RAM, 40 GB 디스크 이상(예: `m1.large`). 라운드 4개를 함께 돌리려면 4 vCPU, 8 GB |
 | range의 VM | `compute.flavors.<역할>` | 디스크가 이미지의 `min_disk` 이상(지금 이미지는 모두 30 GB). 지정하지 않으면 `dba.small` |
-| kali 이미지를 만드는 VM | `m1.medium`(`deploy/roles/kali/image.yaml`) | 프로젝트가 쓸 수 있어야 함. `init`은 확인하지 않음 |
+| kali 이미지를 만드는 VM | `m1.medium`(`deploy/roles/kali/image.yaml`) | 디스크가 `compute.flavors.kali`의 디스크 이하(`dba.small`이면 30 GB). 더 크면 만든 이미지로 range를 띄우지 못함. 프로젝트가 쓸 수 있어야 하고 `init`은 확인하지 않음 |
 
 프로젝트 quota는 다음 양 이상이어야 합니다. N은 동시에 서는 range 수입니다.
 
@@ -134,7 +134,7 @@ uv run bin/cloud init
 
 `init`이 끝나면 `deploy/openstack/cloud.yaml`이 생깁니다. 그다음 순서는 다음과 같습니다.
 
-1. 새 셸에서 ssh 키를 Nova에 등록하고, 이미지를 만들 때 쓸 네트워크와 보안 그룹을 만듭니다. `admin-openrc.sh`를 읽은 셸에서는
+1. 새 셸을 열고 `fsl-project-mvp` 폴더에서 ssh 키를 Nova에 등록하고, 이미지를 만들 때 쓸 네트워크와 보안 그룹을 만듭니다. `admin-openrc.sh`를 읽은 셸에서는
    admin 프로젝트에 만들어지므로 쓰지 않습니다. `provider` 자리에는 외부 네트워크의 이름을, `CONTROLLER` 자리에는 컨트롤러 노드의
    IP를 적습니다.
 
@@ -149,6 +149,9 @@ uv run bin/cloud init
    uv run openstack security group rule create --proto tcp --dst-port 22 --remote-ip 10.20.0.0/24 cr-bake
    uv run openstack security group rule create --proto tcp --dst-port 22 --remote-ip CONTROLLER/32 cr-bake
    ```
+
+   같은 셸에서 [이미지](docs/OPENSTACK.md#36-images)의 "Bases uploaded by hand"에 있는 명령으로 `cr-kali-base`를 올립니다. w2를 만들려면
+   `ubuntu-22.04-20240726`도 올립니다.
 
 2. 그 네트워크에 작업용 VM을 1대 띄웁니다. `bin/bake`가 이미지를 만들 VM을 같은 네트워크에 띄워 ssh로 들어가기 때문입니다. `BAKER`
    자리에는 `floating ip create`가 출력한 주소를 적습니다.
@@ -165,6 +168,8 @@ uv run bin/cloud init
    scp -i ~/.ssh/fsl_claude ~/.config/openstack/clouds.yaml ubuntu@BAKER:.config/openstack/
    scp -i ~/.ssh/fsl_claude deploy/openstack/cloud.yaml ubuntu@BAKER:fsl-project-mvp/deploy/openstack/
    ```
+
+   w2를 만들려면 `site.tar.gz`도 작업용 VM의 홈 폴더로 옮깁니다.
 
 3. 작업용 VM의 `fsl-project-mvp` 폴더에서 역할 이미지 3개와 예제 워게임의 target 이미지를 만듭니다. `site.tar.gz`는 저장소에 없습니다. 이 파일이 없으면
    마지막 명령을 건너뛰고, 컨트롤러 노드의 `wargames/w2` 폴더를 `up` 전에 `wargames` 밖으로 옮깁니다.
@@ -305,7 +310,7 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 | `no flavor fits` | 출력된 `openstack flavor create` 실행 |
 | `not active` | 출력된 `openstack image delete` 실행 |
 | `cannot hold the platform and ... ranges` | 출력된 값만큼 `openstack quota set`을 하거나 `compute.max_ranges` 줄이기 |
-| `no flavor ... for the slot role` | 있는 flavor 이름을 `compute.flavors.<역할>`에 적기 |
+| `no flavor ... for the slot role` | 있는 flavor 이름을 `compute.flavors.<역할>`에 적기. 없으면 [flavor](docs/OPENSTACK.md#33-flavors-admin-once-init-chooses)의 명령으로 만들기 |
 | `no working entry fsl-range` | `uv run bin/cloud init --reset-password` 후 `uv run bin/cloud up --replace` |
 
 | 증상 | 확인할 곳 | 조치 |

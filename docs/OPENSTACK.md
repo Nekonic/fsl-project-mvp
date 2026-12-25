@@ -410,10 +410,11 @@ allow ran only once the install stopped waiting on the update's exit.
 
 | Who | Reaches | For |
 |---|---|---|
-| platform VM (cloud-init, `cr-platform.service`, `cr-venv`, `cr-geoip.timer`) | mirror.kakao.com; github.com; ghcr.io; docker.elastic.co; geoip.elastic.co; pypi.org and files.pythonhosted.org; acme-v02.api.letsencrypt.org and api.cloudflare.com | `apt` (Docker, git, nodejs, chrony); the site certificate (§5.8); `git clone` of `platform.repository` and the uv release tarball; `cr-platform`; Elasticsearch, Kibana and Filebeat; `bin/fetch-geoip`; `uv sync` into `/opt/cr/.venv` |
+| platform VM (cloud-init, `cr-platform.service`, `cr-venv`, `cr-geoip.timer`) | mirror.kakao.com; github.com; ghcr.io; Docker Hub; docker.elastic.co; geoip.elastic.co; api.anthropic.com; pypi.org and files.pythonhosted.org; acme-v02.api.letsencrypt.org and api.cloudflare.com | `apt` (Docker, git, nodejs, chrony); the site certificate (§5.8); `git clone` of `platform.repository` and the uv release tarball; `cr-platform`; PostgreSQL; Elasticsearch, Kibana and Filebeat; the Agents (`cr-bots`); `bin/fetch-geoip`; `uv sync` into `/opt/cr/.venv` |
 | a builder baking a role image (`deploy/roles/<role>/install.sh`, §3.6) | mirror.kakao.com (Ubuntu roles), Kali's apt mirror (kali); github.com and nginx.org (waf); Docker Hub (infra) | the role's packages; ModSecurity, its connector, nginx's source and CRS; `jasonish/suricata` |
 | a builder baking a wargame's target image (`bin/bake <folder>`, §3.6) | whatever the folder's `install.sh` downloads | the site's packages and container images |
-| the controller node, where `bin/cloud` runs | the cloud's API; the floating IP; github.com; ghcr.io; pypi.org and files.pythonhosted.org; cloud-images.ubuntu.com | `bin/cloud`; `init`'s base image; the `git fetch` that resolves `platform.ref`; the check that the images can be pulled; `uv run`'s sync |
+| the VM that runs `bin/bake` (README "설치" 2) | the cloud's API; astral.sh; github.com; pypi.org and files.pythonhosted.org | uv; the repository; `uv run`'s sync |
+| the controller node, where `bin/cloud` runs | the cloud's API; the floating IP; github.com; ghcr.io; pypi.org and files.pythonhosted.org; cloud-images.ubuntu.com; kali.download | `bin/cloud`; `init`'s base image and the two bases uploaded by hand; the `git fetch` that resolves `platform.ref`; the check that the images can be pulled; `uv run`'s sync |
 
 A range stack has no way to the Internet: none of its LANs has a Neutron
 router, and each range VM's control port on `cr-mgmt` (no gateway, DNS
@@ -556,10 +557,14 @@ Check that every flavor `cloud.yaml` names exists on your cloud.
 
 ```bash
 openstack flavor create --ram 8192 --vcpus 2 --disk 60 m1.large
+openstack flavor create --ram 2048 --vcpus 1 --disk 30 dba.small
+openstack flavor create --ram 4096 --vcpus 2 --disk 30 m1.medium
 ```
 
-A new cloud that has no fitting platform flavor makes this one, and a flavor
-for the range VM roles if it has no `dba.small`; name it in `compute.flavors`.
+A new cloud makes the ones it lacks, as admin: the first for the platform VM,
+`dba.small` for the range VMs, `m1.medium` for the VM that bakes the kali image.
+The bake writes its disk into the image as `min_disk`, so an `m1.medium` of more
+than 30 GB makes a kali image `dba.small` cannot boot.
 
 **(this cloud)** With no round running, a `dba.small` target VM (1967 MB of
 RAM) uses about 890 MB and leaves about 1080 MB (`free -m`, 2026-12-05). Its
