@@ -107,7 +107,7 @@ w1과 w2는 예제입니다. `uv run bin/cloud up`은 워게임 버전이 하나
 | 인스턴스 | 4 + 4 × N |
 | vCPU, RAM | 플랫폼 flavor 1개분 + 역할 flavor 4개분 × N + kali, waf, infra flavor 1개분씩 |
 | floating IP | 1개 |
-| 보안 그룹 | 9개. range 수와 상관없음 |
+| 보안 그룹 | 9개. range 수와 상관없음. 이미지를 만드는 동안 쓰는 `cr-bake`를 남겨 두면 10개 |
 
 4대 가운데 1대는 플랫폼 VM이고, 3대는 `up`이 역할 이미지를 compute 노드에 미리 받아 두려고 잠시 띄웠다가 지우는 VM입니다. `--replace`는 그 VM을 지운 뒤에 새 플랫폼 VM을 이전 VM 옆에 띄웁니다. 그래서 플랫폼 flavor의 vCPU나 RAM이 그 3대의 합보다 크면 그만큼 더 필요합니다.
 
@@ -190,10 +190,13 @@ uv run bin/cloud init
 
    ```bash
    uv run openstack server delete --wait baker
+   uv run openstack security group delete cr-bake
+   ssh-keygen -R BAKER
    ```
 
    작업용 VM이 쓰던 floating IP는 플랫폼 VM에 씁니다. 컨트롤러 노드의 `cloud.yaml`에서 `network.address`에 `BAKER` 주소를 적습니다. 비워 두면
-   `--replace`를 할 때마다 플랫폼 주소가 바뀌고 floating IP가 2개 필요합니다.
+   `--replace`를 할 때마다 플랫폼 주소가 바뀌고 floating IP가 2개 필요합니다. `ssh-keygen -R`은 지운 작업용 VM의 호스트 키를 잊게 합니다. 지우지
+   않으면 같은 주소를 받은 플랫폼 VM에 ssh로 들어갈 때 거절됩니다.
 
 5. 컨트롤러 노드에서 플랫폼을 띄웁니다.
 
@@ -224,7 +227,7 @@ uv run bin/cloud init
 | 외부 네트워크 | `router:external` 네트워크를 찾음 |
 | 프로젝트, 사용자 | `fsl-range` 프로젝트와 member 사용자 생성. 비밀번호는 무작위 |
 | 인증 정보 | `~/.config/openstack/clouds.yaml`의 `fsl-range` 항목(0600)에 씀 |
-| flavor | 플랫폼은 조건에 맞는 가장 작은 것, range의 VM은 역할마다 `compute.flavors.<역할>`(없으면 `dba.small`). private flavor는 프로젝트에 공유 |
+| flavor | 플랫폼은 `compute.flavors.platform`(예시 파일은 `m1.large`)이 있고 조건에 맞으면 그것, 아니면 조건에 맞는 가장 작은 것, range의 VM은 역할마다 `compute.flavors.<역할>`(없으면 `dba.small`). private flavor는 프로젝트에 공유 |
 | 베이스 이미지 | `ubuntu-24.04`가 없으면 noble amd64 클라우드 이미지를 받아 `SHA256SUMS`로 확인하고 public으로 올림 |
 | quota | 플랫폼 VM과 미리 띄울 stack이 들어가는지 확인 |
 | ssh 키 | `~/.ssh/fsl_claude`가 없으면 생성 |
@@ -353,7 +356,8 @@ range(`/staff/range`)에서 모두 반납된 것을 보고 다시 실행합니�
    `down`도 같습니다.
 2. 새 플랫폼 stack을 이전 stack 옆에 다른 이름으로 만듭니다. `cr-platform`과 `cr-platform-b`를 번갈아 씁니다.
 3. `network.address`의 floating IP와 `cr-mgmt` 포트(`cr-platform.mgmt`), range ssh 키(`keys.range`)를 새 VM으로 옮깁니다. 그래서
-   `cr-mgmt` 주소는 그대로입니다. `network.address`가 비어 있으면 새 floating IP를 받아 플랫폼 주소가 바뀝니다.
+   `cr-mgmt` 주소는 그대로입니다. `network.address`가 비어 있으면 새 floating IP를 받아 플랫폼 주소가 바뀝니다. VM이 바뀌었으므로 다음에 ssh로 들어가기 전에
+   `ssh-keygen -R ADDRESS`를 실행합니다.
 4. DB 복원과 API 응답을 확인한 뒤에 이전 stack을 지웁니다. 중간에 실패하면 floating IP와 포트를 이전 VM에 돌려주고
    새 stack을 지웁니다.
 5. 템플릿, 이미지, flavor가 같은 range stack은 그대로 씁니다. 달라진 stack은, 그 워게임의 대기 range가 정한 개수보다
@@ -364,7 +368,7 @@ range(`/staff/range`)에서 모두 반납된 것을 보고 다시 실행합니�
 - 워게임마다 대기 range 개수(기본 1)는 관리자 화면(`/staff`)에서 바꾸며 바로 적용됩니다. 모자란 만큼
   새로 만들고, 넘는 만큼 아무도 쓰지 않은 range를 지웁니다. 쓰는 중이거나 만드는 중인 range는 지우지 않습니다. 0이면
   학습자가 문제를 누를 때 range를 만듭니다. 관리자는 통과한 버전이 있는 워게임을 모두 합쳐 slot 수보다 1개
-  적게까지만 올릴 수 있습니다. 새 워게임이 받는 기본값 1은 이 한도와 상관없이 붙습니다.
+  적게까지만 올릴 수 있습니다. 새 워게임의 첫 버전이 점검을 통과할 때 이 한도에 자리가 없으면 기본값이 1 대신 0이 됩니다.
 - `bin/cloud`가 쓰는 range API(`/api/staff/range/fabric/`, `/leftovers/`, `/pool/`)는
   [range](docs/OPENSTACK.md#6-the-range-substrate-openstack)에 있습니다.
 
@@ -522,8 +526,8 @@ git config core.hooksPath .githooks
 | 명령 | 언제 |
 |---|---|
 | `bin/verify` | push 전에 한 번, 커밋한 뒤. 스키마, 단위 테스트와 API 테스트 전체, front. `origin/dev`와 견주어 문서만 바뀌었으면 문서를 읽는 테스트만 돌림 |
-| `bin/acceptance --only <모듈>` | range에 닿는 코드를 바꿨을 때. 바뀐 코드가 닿는 `test/` 모듈만 실제 range에서 돌림 |
-| `CR_FINAL_CHECK=1 bin/acceptance --only <group>` | 플랫폼 VM에서 acceptance(`test/`)를 1시간 안에 끝나는 묶음으로 나눠 돌림. 주소 기본값은 `http://localhost:8000`([test/README.md](test/README.md)) |
+| `.venv/bin/python bin/acceptance --only <모듈>` | range에 닿는 코드를 바꿨을 때. 바뀐 코드가 닿는 `test/` 모듈만 실제 range에서 돌림 |
+| `CR_FINAL_CHECK=1 .venv/bin/python bin/acceptance --only <group>` | 플랫폼 VM에서 acceptance(`test/`)를 1시간 안에 끝나는 묶음으로 나눠 돌림. 주소 기본값은 `http://localhost:8000`([test/README.md](test/README.md)) |
 
 `CR_FINAL_CHECK` 규칙과 `main`에 올리기 전의 최종 검사는 [CLAUDE.md](CLAUDE.md) "Verifying"에, git hook이 막는 것은
 [docs/DECISIONS.md](docs/DECISIONS.md) 맨 위 "Process"에 있습니다.
