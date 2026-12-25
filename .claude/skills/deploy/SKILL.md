@@ -19,6 +19,15 @@ platform flavor, rebuilds the VM: `bin/cloud up --replace`
 the same template, images and flavors stands through) (2026-12-02, the
 user's ruling; 2026-12-08). `<ref>` is a branch, a tag or a full 40-digit commit.
 
+Start a replace with `setsid nohup ... &` and a log file, so that the end of the
+session does not cut it. A replace points the floating IP at the new VM before
+it restores the store: on 2026-12-25 cr-dev went down between the two, and for 7
+hours the public address served an empty platform with the first account's
+default password. After any cut replace, before anything else, see whether
+both `cr-platform` and `cr-platform-b` stand and follow `docs/OPENSTACK.md`
+§5.3: when the new VM has no `/opt/cr/openstack-password`, the old one holds the
+store and gets the address and its management port back.
+
 A refresh cuts the site for about a minute and ends every Agent round as 상대
 Agent 멈춤, since the launcher restarts; a replace is out for more than 10
 minutes. Both, and `down`, read `GET /api/staff/range/` first: while a range is

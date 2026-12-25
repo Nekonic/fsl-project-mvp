@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -332,3 +333,25 @@ def test_a_question_goes_out_only_after_the_users_own_words_on_it_were_shown(tmp
     assert "ask the owner" not in shown and "3 answered" not in shown
     assert asked(tmp_path, question + " Pick one.") == ""
     assert "w1.range.example" in asked(tmp_path, "Is a second VPN server worth building for ten people?")
+
+
+def heard(tmp_path, event, **given):
+    wired = json.loads((ROOT / ".claude/settings.json").read_text(encoding="utf-8"))["hooks"][event]
+    sent = json.dumps({"hook_event_name": event, "session_id": "talk", "stop_hook_active": False, **given})
+    return "".join(subprocess.run(
+        ["sh", "-c", hook["command"]], input=sent, capture_output=True, text=True, timeout=20,
+        env={**os.environ, "CLAUDE_PROJECT_DIR": str(tmp_path / "checkout"), "CR_WORK_DIR": str(tmp_path),
+             "CR_MEMORY_DIR": str(tmp_path / "none")}).stdout for entry in wired for hook in entry["hooks"])
+
+
+def test_a_wording_slip_in_a_shown_reply_is_told_with_the_next_prompt_and_a_wrong_line_at_once(tmp_path):
+    (tmp_path / "checkout").mkdir()
+    shutil.copytree(ROOT / ".claude", tmp_path / "checkout/.claude")
+    (tmp_path / "talk.jsonl").write_text(json.dumps({"type": "user", "message": {"content": "go on"}}) + "\n")
+
+    assert heard(tmp_path, "Stop", last_assistant_message="지킬 곳: `/flag`") == ""
+    assert "지킬 곳" in heard(tmp_path, "UserPromptSubmit")
+    assert heard(tmp_path, "UserPromptSubmit") == ""
+
+    wrong = heard(tmp_path, "Stop", last_assistant_message="It is at views.py:12.", transcript_path=str(tmp_path / "talk.jsonl"))
+    assert json.loads(wrong)["decision"] == "block" and "views.py" in wrong

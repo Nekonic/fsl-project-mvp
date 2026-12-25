@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from wording_rules import (MASKED_WHY, MOST_ENGLISH_WORDS, QUOTED, SHOWN_ALREADY, asked_words, holds_masked, masked,
+from wording_rules import (MASKED_WHY, MOST_ENGLISH_WORDS, QUOTED, SHOWN_ALREADY, WORK, asked_words, holds_masked, masked,
                            masked_names, thing_label, unexplained_words, word_counts)
 
 TAIL_BYTES = 400_000
@@ -50,6 +50,11 @@ OVER_BUDGET = (
     "메모리가 user-orders #245의 예산을 넘었습니다: {over}. 메모리는 대화마다 읽혀 토큰을 씁니다. 상식, 이미 CLAUDE.md나 "
     "DECISIONS나 훅이 지키는 규칙은 넣지 않고, 넘친 만큼 지웁니다. 사용자 12-21: \"메모리에 넣는게 맞아? 야 너 그거 메모리에 "
     "넣어두면 그냥 공간만 차지하고 토큰만 나가는거아니야?\"."
+)
+NOTE = "reply-note"
+LAST_REPLY = (
+    "지난 답장의 표현 문제입니다. 이번 답장에서 같은 표현을 쓰지 않습니다. 지난 답장을 고쳐 보내거나 이 일을 답장에 적지 않습니다"
+    "(사용자 12-25 \"출력되고 고치면 뭐하자는거야\"). {reason}"
 )
 MEMORY_ONLY = " 이 답장은 이미 사용자 화면에 나갔으니 다시 보내지 않습니다. 메모리만 고칩니다."
 HOOK_CHECKOUT = Path(__file__).resolve().parents[2]
@@ -160,16 +165,21 @@ def guessed_verb(reply: str) -> str:
     return ""
 
 
-def verdict(reply: str, words: list[str], opened: str | None = None, names: list[str] | None = None) -> str:
-    if holds_masked(reply, masked_names() if names is None else names):
+def wrong(reply: str, opened: str | None) -> str:
+    unopened = unopened_citations(reply, opened)
+    if unopened:
+        return UNOPENED.format(files=", ".join(unopened))
+    verb = guessed_verb(reply)
+    return GUESSED.format(verb=verb) if verb else ""
+
+
+def worded(reply: str, words: list[str], names: list[str]) -> str:
+    if holds_masked(reply, names):
         return MASKED_REPLY
     prose = CODE.sub("", reply)
     english, korean = word_counts(QUOTED.sub(" ", prose))
     if english > MOST_ENGLISH_WORDS and english > korean:
         return ENGLISH_REPLY.format(english=english, korean=korean)
-    unopened = unopened_citations(reply, opened)
-    if unopened:
-        return UNOPENED.format(files=", ".join(unopened))
     count = questions(prose)
     if count > MOST_QUESTIONS:
         return TOO_MANY.format(count=count, most=MOST_QUESTIONS)
@@ -179,10 +189,24 @@ def verdict(reply: str, words: list[str], opened: str | None = None, names: list
     unexplained = unexplained_words(prose, words)
     if unexplained:
         return UNEXPLAINED.format(words=", ".join(f"'{word}'" for word in unexplained))
-    verb = guessed_verb(reply)
-    if verb:
-        return GUESSED.format(verb=verb)
     return ""
+
+
+def verdict(reply: str, words: list[str], opened: str | None = None, names: list[str] | None = None) -> str:
+    return worded(reply, words, masked_names() if names is None else names) or wrong(reply, opened)
+
+
+def note_file(payload: dict) -> Path:
+    session = re.sub(r"[^\w-]", "", str(payload.get("session_id") or ""))
+    return WORK / f"{NOTE}-{session}.txt"
+
+
+def told_next_turn(payload: dict) -> int:
+    note = note_file(payload)
+    if note.is_file():
+        print(LAST_REPLY.format(reason=note.read_text(encoding="utf-8")))
+        note.unlink()
+    return 0
 
 
 def memory_dir(payload: dict) -> Path | None:
@@ -230,13 +254,19 @@ def main() -> int:
         payload = json.loads(sys.stdin.read() or "{}")
     except Exception:
         return 0
+    if payload.get("hook_event_name") == "UserPromptSubmit":
+        return told_next_turn(payload)
     if payload.get("hook_event_name") == "Stop":
         catch_up(HOOK_CHECKOUT)
     try:
         if payload.get("stop_hook_active"):
             return 0
         names = masked_names()
-        reason = verdict(last_reply(payload), asked_words(), turn_tool_inputs(payload), names)
+        reply = last_reply(payload)
+        wording = worded(reply, asked_words(), names)
+        if wording:
+            note_file(payload).write_text(wording, encoding="utf-8")
+        reason = wrong(reply, turn_tool_inputs(payload))
         reason = reason and reason + SHOWN_ALREADY
         if not reason:
             reason = memory_verdict(memory_dir(payload), names)
