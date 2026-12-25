@@ -426,6 +426,13 @@ describe("a problem on its range", () => {
     await vi.waitFor(() => expect(checked("step")).toBe(search.includes("step") ? "3" : "2"));
   });
 
+  it.each(["", "?problem=7&matchup=def_vs_bot"])("offers the Agent level of the range's last round again, at the address %s", async (search) => {
+    const players = [{ side: "attack", client: "bot", username: null, bot_name: "", step: "3", bot_run: null }, { side: "defence", client: "human", username: ME.username, bot_name: "", step: "", bot_run: null }];
+    openRange({ search, range: { rounds: [round({ phase: "ended", problem: 7, matchup: "def_vs_bot", players })] } });
+    await enabled(t("lobby.start"));
+    expect(checked("step")).toBe("3");
+  });
+
   it("is chosen among the wargame's own when nothing was asked for, and is the one last played on a range with rounds", async () => {
     const { page } = openRange({ answers: { "GET /api/problems/": () => json([problem(6), problem(7), problem(9, { wargame: "w2" })]) } });
     await screen.findByText("Problem 7");
@@ -466,6 +473,14 @@ describe("a problem on its range", () => {
     openRange({ search: "?problem=7&matchup=pvp", answers: { "GET /api/problems/": () => json([problem(9, { wargame: "w2" })]) } });
     expect(await screen.findByText(t("lobby.no_problem"))).toBeTruthy();
     expect(button(t("lobby.create_submit"))).toBeUndefined();
+  });
+
+  it("says that no problem is open once a start is refused because staff unpublished it", async () => {
+    let listed: object[] = [problem(7)];
+    making({ search: "?problem=7", answers: { "GET /api/problems/": () => json(listed), [CREATE]: () => { listed = []; return refusal(404, "unknown_problem"); } } });
+    fireEvent.click(await enabled(t("lobby.start")));
+    expect(await screen.findByText(t("lobby.no_problem"))).toBeTruthy();
+    expect(button(t("lobby.start"))).toBeUndefined();
   });
 
   it("heads the objectives by the side the learner takes, against an Agent and in a 1:1", async () => {

@@ -308,10 +308,11 @@ interface RoundFormProps {
   steps: StepLine[];
   search: URLSearchParams;
   start: RoundStart;
+  onRefused: () => void;
   onMade: (round: number) => void;
 }
 
-function RoundForm({ allocation, matchup, problem, steps, search, start, onMade }: RoundFormProps) {
+function RoundForm({ allocation, matchup, problem, steps, search, start, onRefused, onMade }: RoundFormProps) {
   const me = useSession().me?.user ?? "";
   const create = useAction("post", "/api/allocations/{allocation_id}/rounds/");
   const [made, setMade] = useState<number | null>(null);
@@ -326,7 +327,8 @@ function RoundForm({ allocation, matchup, problem, steps, search, start, onMade 
   const seated = SIDES.some((side) => named[side] === me);
   const opponent = mode === "pvp" && seated ? named[otherSide(seat)] : "";
   const offered = mode === "agent" ? stepsOf(problem, steps) : [];
-  const step = offered.find((one) => one.id === search.get("step"))?.id ?? offered[0]?.id ?? "";
+  const askedStep = search.get("step") ?? latestRound(allocation.rounds)?.players.find((player) => player.step)?.step;
+  const step = offered.find((one) => one.id === askedStep)?.id ?? offered[0]?.id ?? "";
   const blocked = !allocation.ready || allocation.objective_fallen || (mode === "agent" && !step);
 
   const seatedOn = (side: Side) => ({ [side]: me, [otherSide(side)]: SIDES.map((one) => named[one]).find((name) => seated && name && name !== me) ?? null });
@@ -347,7 +349,10 @@ function RoundForm({ allocation, matchup, problem, steps, search, start, onMade 
         players: mode === "sandbox" ? { attack: mine, defence: mine } : { [seat]: mine, [otherSide(seat)]: facing },
       },
     });
-    if (!answered) return;
+    if (!answered) {
+      onRefused();
+      return;
+    }
     setMade(answered.round);
     if (mode === "pvp") onMade(answered.round);
     else await start.run(answered.round, mode === "sandbox" ? "attack" : seat);
@@ -547,7 +552,7 @@ export function RoundLobby({ params }: PageProps) {
                 <WhatIsPlayed matchup={matchup} problem={problem?.id ?? null} title={problem} wargame={shown.wargame} />
                 {live !== null || !problem
                   ? <Card pad="md"><Stack><RoundFacts allocation={shown} attacks={matchup === "atk_vs_bot"} problem={problem} /></Stack></Card>
-                  : <RoundForm allocation={shown} matchup={matchup} problem={problem} steps={steps.data ?? []} search={search} start={start}
+                  : <RoundForm allocation={shown} matchup={matchup} problem={problem} steps={steps.data ?? []} search={search} start={start} onRefused={problems.reload}
                     onMade={(round) => { setFresh(round); allocation.reload(); }} />}
               </Columns>
             )

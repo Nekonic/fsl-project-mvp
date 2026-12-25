@@ -7,7 +7,7 @@ import type { Side } from "../panes/types";
 import { rememberRound, rememberRoundLine } from "../roundMemory";
 import { t, tFor } from "../strings";
 import { rememberWargames } from "../wargame";
-import { sendToRound } from "../testing/fakeEventSource";
+import { FakeEventSource, sendToRound } from "../testing/fakeEventSource";
 import { settled } from "../testing/page";
 import { human, ROUND, secondsFromNow, serveRound } from "../testing/round";
 import { json, refusal } from "../testing/serve";
@@ -274,6 +274,21 @@ describe("the console's header", () => {
     expect(within(shown).queryByRole("button")).toBeNull();
     expect(screen.queryByText(t("error.unknown_round"))).toBeNull();
     expect(document.querySelector(".rail-btn")).toBeNull();
+  });
+
+  it("that its opener deletes before the start says so to the player who waits in it, with no pane", async () => {
+    const served = serveRound({ round: { phase: "created", started: null, ends_at: null } });
+    openConsole("defence");
+    await bar("red-player");
+    await waitFor(() => expect(document.querySelector(".rail-btn")).toBeTruthy());
+    const gone = () => refusal(404, "unknown_round");
+    Object.assign(served.answers, { "GET ": gone, "GET events/": gone, "GET defence/state/": gone });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    FakeEventSource.live(ROUND)!.fail();
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_100); });
+    vi.useRealTimers();
+    await bar(t("error.unknown_round"));
+    await waitFor(() => expect(document.querySelector(".rail-btn")).toBeNull());
   });
 
   it("whose rows are gone leads to its record", async () => {

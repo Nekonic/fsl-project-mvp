@@ -99,7 +99,7 @@ function Joinable({ rounds }: { rounds: RoundLine[] }) {
     const joined = await join.run({ params: { round_id: String(round), side } });
     if (!joined) return;
     await readRoundAhead(round, true, joined.side);
-    navigate(to.player(round, joined.side), true);
+    navigate(to.player(round, joined.side));
   };
   return (
     <Stack gap="sm">

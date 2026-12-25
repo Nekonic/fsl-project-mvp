@@ -45,7 +45,10 @@ function streamOf(round: number, follower: Follower): () => void {
     url: () => urlOf(STREAM_PATH, { round_id: round }, cursor === undefined ? { tail: true } : { after: cursor }),
     probe: () => api.get(READS_PATH, { params: { round_id: round }, query: { tail: true } }),
     gone: stopsTheFollower,
-    onGone: () => followers.delete(round),
+    onGone: () => {
+      followers.delete(round);
+      [...follower.reconnects].forEach((listener) => listener());
+    },
     settled: (state) => state.settled,
     onState: (state) => {
       cursor = state.next;

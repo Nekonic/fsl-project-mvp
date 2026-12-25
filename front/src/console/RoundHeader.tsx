@@ -260,7 +260,7 @@ export function RoundHeader({ round, side, sandbox = false }: RoundHeaderProps) 
   const reason = over && !givingUp ? knownEndReason(read, round, now) : "";
   useResultOnceOver(round, side, read, !givingUp && (ended || reason !== ""));
   const phaseFacts: RoundFact[] = gone
-    ? (shown ? [{ label: "", value: t("lobby.closed") }] : [])
+    ? (shown ? [{ label: "", value: t(shown.phase === "created" ? "error.unknown_round" : "lobby.closed") }] : [])
     : over
       ? (reason ? endFact(reason, sandbox ? "sandbox" : undefined) : [{ label: "", value: t("phase.ending") }])
       : [];

@@ -22533,3 +22533,14 @@ Reverses: 2026-12-08 「A problem names wargame, learner seat, bot step」 (its 
 - One text serves both roles, so it says what the site is, what is weak and which account has leaked. A defender now reads the leaked account as well.
 - No switch that publishes a wargame was added: a learner sees a wargame through its problem, so 비공개 on that one problem hides it (user-orders #283).
 - Lessons are where attack and defence are taught apart; they are not in the product now.
+
+Four people who did not know the answers walked every course again on it (rounds 2244 to 2249 through https://fsl.aps.or.kr). All four finished; six defects of the screens were confirmed and fixed:
+
+- A player who waited in a 1:1 its opener deleted went on waiting. The console now reads the round again when its event stream says it is gone, and says 없는 라운드입니다.
+- Back from a console joined from the home page skipped the home page.
+- The problem's page forgot the Agent level of the range's last round and showed the first level.
+- 시작 on a problem staff had just unpublished said only 없는 문제입니다. The page now reads the problems again and says that none is open.
+- Leaving the new wargame form while its check was being asked for warned of unsaved edits, though the wargame was saved.
+- The range page named a check's range by its stack tag (`w8.check1`) and not by the wargame.
+
+Seen and left: against the same Agent at 1단계 one attack round was refused after 2 minutes and the next was not refused in 3 minutes, so what an attack-seat round shows is not the same each time.

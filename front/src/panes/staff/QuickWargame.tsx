@@ -56,6 +56,7 @@ export function QuickWargame({ fields, onFields, stored, checkHref, checking, re
     try {
       const { id } = now = await written(given);
       made.current = id;
+      onWritten(now, false);
       await onceFree(() => api.post("/api/staff/wargames/{wargame_id}/check/", { params: { wargame_id: id } }), leaving);
       started = true;
     } catch (failed) {

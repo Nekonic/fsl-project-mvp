@@ -32,7 +32,7 @@ function slotStateOf(slot: SlotLine): SlotState {
 }
 
 function WargameName({ slot }: { slot: SlotLine }) {
-  const name = wargameName(slot.wargame);
+  const name = wargameName(slot.wargame.split(".")[0]!);
   if (slot.allocation === null) return <Text strong tone="heading">{name}</Text>;
   return <Button tone="link" small href={to.allocation(slot.allocation)}>{name}</Button>;
 }

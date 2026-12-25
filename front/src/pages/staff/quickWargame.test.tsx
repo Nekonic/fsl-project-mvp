@@ -144,6 +144,21 @@ describe("a new wargame", () => {
     await vi.waitFor(() => expect(at()).toBe(W3));
   });
 
+  it("is left with no question once it is saved, while the cloud is still asked for the range of its check", async () => {
+    const { sent } = world({ run: null, problems: [PROBLEM] });
+    sent.answers[CHECK] = () => new Promise(() => undefined);
+    const asked = answering();
+    const root = open(QUICK);
+    type(name(root), "Wiki");
+    await choose(root, "img-wiki");
+    press(root, t("staff.quick.make"));
+    await vi.waitFor(() => expect(sent.called).toContain(CHECK));
+    await vi.waitFor(() => expect(root.querySelector(".is-beside .pick-row") !== null).toBe(true));
+    fireEvent.click(root.querySelector(".is-beside .pick-row")!);
+    expect(asked).not.toHaveBeenCalled();
+    expect(at()).not.toBe(QUICK);
+  });
+
   it("is asked about before its typed fields are left, and 직접 설정 takes them along with no question", async () => {
     world({ run: null, problems: [PROBLEM] });
     const asked = answering();

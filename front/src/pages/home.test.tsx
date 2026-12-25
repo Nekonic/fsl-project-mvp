@@ -204,8 +204,10 @@ describe("rounds another player opened", () => {
     const seats = await screen.findAllByText(t("home.join_side", { side: t("side.attack"), ro: "으로" }));
     expect(seats.map((button) => button.closest(".list-row")?.querySelector(".list-row-id")?.textContent)).toEqual([12, 11].map((id) => t("round.name", { round: id })));
     expect(screen.queryByText(t("home.join_side", { side: t("side.defence"), ro: "로" }))).toBeNull();
+    const before = history.length;
     fireEvent.click(seats[0]!);
     await vi.waitFor(() => expect(address()).toBe("/rounds/12/attack"));
+    expect(history.length).toBe(before + 1);
     expect(called).toContain("POST /api/rounds/12/players/attack/join/");
   });
 });

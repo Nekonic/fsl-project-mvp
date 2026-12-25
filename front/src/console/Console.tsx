@@ -39,7 +39,7 @@ function PaneSlot({ id, round, side }: { id: PaneId; round: number; side: Side }
 
 export function Console({ spec, round, side = spec.side, title, header, rail = spec.rail, open }: ConsoleProps) {
   const place = usePlace();
-  const read = useResource("/api/rounds/{round_id}/", { params: { round_id: round } });
+  const read = useResource("/api/rounds/{round_id}/", { params: { round_id: round } }, { refreshOn: { round, kinds: ["round.ended"] } });
   rememberRound(read.data);
   const gone = roundGone(read.error);
   useKeptRecord(round, gone);

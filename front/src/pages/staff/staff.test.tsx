@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
 import { clock } from "../../format";
+import { rememberWargames } from "../../wargame";
 import { t } from "../../strings";
 import { FakeEventSource, sayOn } from "../../testing/fakeEventSource";
 import { json, nothing, refusal, serve, type Answer } from "../../testing/serve";
@@ -159,6 +160,14 @@ describe("the ranges", () => {
       ["w1", t("range.slot_state.deleting"), "", "", ""],
     ]);
     expect(screen.getAllByText("w1")[0]!.closest("a")?.getAttribute("href")).toBe("/allocations/895");
+  });
+
+  it("name the wargame whose version is being checked, not the tag of its stack", async () => {
+    rememberWargames([{ id: "w8", name: "Wiki" }]);
+    served(rangeOf([slot(1, { wargame: "w8.check1", allocation: 9, opened_by: "operator" })]));
+    render(<Range params={{}} />);
+    await screen.findByText(t("range.slot_state.allocated"));
+    expect(cells().map((row) => row[0])).toEqual(["w8 Wiki"]);
   });
 
   it("show why the last build failed in the box's own words, also once its stack is gone or is being built again", async () => {
