@@ -46,8 +46,8 @@
    버전의 정상 요청 replay가 정상 요청을 막으면 실수로 세고 플랫폼이 직전 버전으로 되돌림.
 5. 라운드의 일은 그 일을 아는 쪽이 부름: 제한 시간과 정상 요청 pass는 플랫폼 안의 타이머, loot 제출과
    공격 요청 뒤 관찰은 그 요청, 알림 수집은 방어 알림과 상태 요청. 주기적으로 라운드를 읽는 루프는 없음.
-6. 제한 시간, 방어 실패(사람 방어자의 실수 3회), 목표 전부 잃음, origin 소진, 운영자 종료, 기권, 할당 만료로
-   라운드가 끝남. 어느 이유든 플랫폼은 공격자를 끊고 `ended`로 바꾼 뒤(`close_round`) 고객 트래픽을 멈추고
+6. 제한 시간, 방어 실패(사람 방어자의 실수 3회), 목표 전부 잃음, origin 소진, 운영자 종료, 기권, 할당 만료,
+   Agent 실행 실패로 라운드가 끝남. 어느 이유든 플랫폼은 공격자를 끊고 `ended`로 바꾼 뒤(`close_round`) 고객 트래픽을 멈추고
    마지막으로 한 번 더 읽음(`end_reads`).
 7. 종료 뒤 `CR_JUDGE_AFTER_SECONDS`(기본 30초)가 지나고, 그 range의 로그가 종료 시각까지 Elasticsearch에
    들어온 뒤에 판정 타이머가 판정함. 로그가 늦으면 5초마다 다시 보고, `CR_LOGS_WAIT_SECONDS`(기본 300초)를 더
@@ -153,6 +153,8 @@ WAF reload가 거부하는 `limit_req` 하한, 두 래퍼가 거부하는 기록
 - 운영자가 끝냄
 - 한쪽이 기권함
 - 사람 방어자가 실수를 3번 해 방어 실패로 끝남(`defender_failed`)
+- range의 반납 기한이 지남(`allocation_expired`)
+- 라운드가 도는 중에 Agent 실행이 실패함(`bot_failed`)
 
 ### 문제(관리자)
 
@@ -658,7 +660,7 @@ sequenceDiagram
   - 패킷 캡처가 듣기 시작할 때까지 0.1초마다 10초까지(`suricata.LISTEN_TRIES`).
   - 점프 권한을 거둘 때 그 계정의 프로세스를 1초 간격으로 세 번까지 `pkill`함(`jump.account_ended`).
   - shard가 아직 뜨지 않은 Elasticsearch 검색은 0.25초, 0.5초, 1초 뒤 다시 보냄(`elastic.SHARD_WAITS`). 플랫폼이 뜰 때
-    ingest 파이프라인 등록은 2초마다 30번, Kibana 초기 설정은 5초마다 60번까지 다시 함.
+    ingest 파이프라인 등록은 2초마다 150번, Kibana 초기 설정은 5초마다 60번까지 다시 함.
   - 플랫폼 컨테이너의 nginx는 waitress가 8001에서 받을 때까지 1초마다 보고 뜸(`entrypoint.sh`).
   - WAF 래퍼의 `limit_req` 하한 질문은 답 파이프를 60초 동안 한 번 읽음.
   - Agent 실행기는 마감 소감 출력이 멈췄는지 유예 시간까지 1초마다 봄(`bots/launcher.py` `CLOSING_POLL_SECONDS`). 실행기
@@ -798,7 +800,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `/etc/nginx/defence/`의 `http.conf`(http 블록), `server.conf`(사이트의 server 블록)임.
   `log_format`, `access_log`, 요청 마커, 감사 로그는 읽기 전용인 `conf.d/sites.conf`와 `modsecurity.conf`에
   있고, 방어 파일에 nginx 지시어 `access_log`, `log_format`, `error_log`, `open_log_file_cache`나 ModSecurity
-  `SecAudit*`, `ctl:audit*`가 있으면 거부함. 클라이언트 주소도 측정이라 `set_real_ip_from`, `real_ip_header`, `real_ip_recursive`도 거부함.
+  `SecAudit*`, `SecDebugLog*`, `ctl:audit*`가 있으면 거부함. 클라이언트 주소도 측정이라 `set_real_ip_from`, `real_ip_header`, `real_ip_recursive`도 거부함.
   검사하지 않은 파일을 불러올 수 있는 nginx `include`, `modsecurity_rules_file`, `modsecurity_rules_remote`와
   ModSecurity `Include`, `IncludeOptional`도 거부함. nginx 지시어는 nginx가 읽는 대로 읽음: 따옴표로 감싼 이름도
   지시어이고, 따옴표 안의 `#`, `;`는 주석이나 문장 끝이 아님(`crs._nginx_directives`, 래퍼의 `nginx_read`).
@@ -946,7 +948,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - `penalty: true`인 잃은 목표는 게임 규칙으로 잃은 것임. 방어 실패(`defender_failed`)로
   끝난 라운드에서 남은 목표를 모두 잃은 것으로 세며(`scoring.losses.penalise_kept`), 귀속(`attributed_marker`)이
   없고 가중치도 없음.
-- `objectives`: 대상의 정답 데이터로만 정함(`penalty` 손실은 위의 예외). board는 loot가 라운드 시작 때 무작위 비밀번호로 새로 정한 뒤 읽은 해시와 정확히 같을 때, w2는
+- `objectives`: 대상의 정답 데이터로만 정함(`penalty` 손실은 위의 예외). w1은 판정 파일 `reset`이 라운드 시작 때 비밀번호를 정하고 찍은 해시와 정확히 같을 때, w2는
   회원 해시가 같을 때나 라운드 시간 안에 DB trigger가 변경을 적었을 때 잃은 것임. 잃은 여부는 이렇게 대상 데이터로 정하고, 잃은 시각(`fell_at`,
   `ObjectiveLoss.achieved_at`)은 데이터가 나간 시각임(DECISIONS 2026-12-11). loot로 잃은 목표는 제출한 값 가운데 맞은 값이
   처음으로 그 목표를 잃게 할 만큼 담긴 공격 행동의 응답이 끝난 시각이고(`timed_by: answer`,
@@ -1095,7 +1097,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 | 종류 | 보는 쪽 |
 |---|---|
-| `round.starting`(시작 준비에 들어감, 시작을 누른 시각을 담음), `round.started`, `round.ending`(끝내기 시작, 이유를 담음), `round.ended`, `round.judged`, `player.joined`, `player.bot_run`(Agent 실행의 상태가 바뀜: 가져감, 멈춤, 끝냄. 콘솔 머리줄과 range 화면이 다시 읽음) | 양쪽 |
+| `round.starting`(시작 준비에 들어감, 시작을 누른 시각을 담음), `round.start_refused`(시작이 거절되어 라운드가 시작 전으로 돌아감), `round.started`, `round.ending`(끝내기 시작, 이유를 담음), `round.ended`, `round.judged`, `player.joined`, `player.bot_run`(Agent 실행의 상태가 바뀜: 가져감, 멈춤, 끝냄. 콘솔 머리줄과 range 화면이 다시 읽음) | 양쪽 |
 | `action.sent`, `tool.started`, `tool.ended`, `command.run`, `commands.stopped`, `commands.unmarked`, `origin.spent`, `origin.switched`, `origins.spent`, `loot.refused`, `mission.done`(미션 단계 하나가 끝남. 단계가 보이는 라운드, 곧 sandbox 라운드와 문제가 단계를 정한 라운드에서만 남김. 레드팀 메모가 읽음) | 공격, 관리자 |
 | `alert.seen`, `rule.applied`, `rule.refused`, `rule.rolled_back`(실수가 나온 버전을 플랫폼이 직전 버전으로 되돌림), `defence.mistake`, `origin.refused`(deny로 공격자 IP 하나를 막음) | 방어, 관리자 |
 | `objective.lost` | 양쪽(누구 행동인지는 관리자만, 방어 실패로 잃은 목표는 `penalty: true`) |
@@ -1237,8 +1239,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   - `check`는 라운드 시작 때, 라운드 동안에는(목표에 `check`가 있는 라운드만) 공격 요청이나 케이스를 보낸 뒤, 공격 요청이 edge를 지난 뒤(`request-done`
     알림을 1초 모아서), 도구 실행이 끝난 뒤(`run-exited` 알림), 그리고 끝난 뒤 마지막 읽기에서 돌고 `{"lost": [{"objective": "<check 이름>", "at": "<시간대가
     붙은 ISO 8601 시각>", "evidence": "<근거 글>"}]}`를 찍음. 시작 때 이미 찍힌 이름은 그 라운드에서 잃지 않음
-    (`Round.baseline`의 `fallen`). `at`은 라운드 시작과 지금(끝났으면 끝 시각) 사이로 당겨 넣고, 끝 시각보다 늦으면
-    잃지 않음. 잃은 목표는 그 시각에 걸친 행동에 귀속하고(`losses.lose_in_window`), `evidence`는
+    (`Round.baseline`의 `fallen`). `at`은 라운드 시작과 지금(끝났으면 끝 시각) 사이로 당겨 넣고, 제한 시간보다
+    100 ms 넘게 늦은 변경만 버림. 잃은 목표는 그 시각에 걸친 행동에 귀속하고(`losses.lose_in_window`), `evidence`는
     `ObjectiveLoss.evidence`에 4000자까지 저장함(migration `scoring/0007`). 아직 화면에는 보이지 않음.
   - 목표마다 워게임 문서의 `objectives`에 `judge`를 하나 적음: `values_any`(`min_matched`, 기본 1. 맞은 값이 그 수 이상),
     `values_account`(`account`. 그 id의 값이 맞음. reset이 그 id를 찍지 않으면 정답 데이터를 읽지 못한 것으로 봄),
@@ -1543,7 +1545,8 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
 | 항목 | 동작 |
 |---|---|
 | `/api/` 요청량 | 로그인 세션당 초당 20회(버스트 40), IP당 초당 100회(버스트 200). 넘으면 429 |
-| 터미널, 사이트 창 | 로그인 세션당 동시 연결 10개 |
+| 터미널, 이벤트 스트림 | 둘을 합쳐 로그인 세션당 동시 연결 10개 |
+| 사이트 창 | 로그인 세션당 동시 연결 40개 |
 | 제한 제외 | 플랫폼 VM 자신이 보낸 요청(loopback, Docker 게이트웨이, `DJANGO_ALLOWED_HOSTS`의 IP). VM에서 도는 acceptance가 여기에 해당 |
 | HTTPS | 공개 주소는 앞단 웹 서버의 nginx가 TLS를 끝내고 8000으로 평문 HTTP로 넘김(Cloudflare → 앞단 nginx → 8000). `CR_TRUSTED_PROXIES`(`platform.trusted_proxies`)의 주소에서 온 연결만 `X-Forwarded-For`, `X-Forwarded-Proto`를 믿음. `CR_PUBLIC_URL`이 https면 그 호스트를 `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`에 넣고, https 요청의 쿠키는 모두 Secure. 앞단이 없으면 인증서를 `/data/tls`에 두어 플랫폼 nginx가 443(TLS 1.2와 1.3)을 받게 할 수 있음. 모든 응답에 HSTS, `nosniff`, `Referrer-Policy: same-origin`, `frame-ancestors 'self'`. 터미널 WebSocket은 Origin이 Host와 같아야 열림. 절차는 [OPENSTACK.md 5.7](OPENSTACK.md#57-the-public-address-over-https) |
 | 사이트 창 | 대상 사이트에서 받아 넘기는 응답에 `Content-Security-Policy: sandbox allow-forms allow-same-origin; script-src 'none'; object-src 'none'; base-uri 'none'`을 붙임(`platform/nginx.conf`). 대상 사이트의 스크립트는 돌지 않고, 폼 전송과 링크 이동은 됨. 로그인하지 않고 열면 로그인 페이지로 가는 302를 받고, 이 응답에는 `frame-ancestors 'self'`만 붙음. 로그인하면 원래 주소로 돌아옴 |

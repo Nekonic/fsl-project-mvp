@@ -585,7 +585,7 @@ ssh -i ~/.ssh/fsl_claude ubuntu@<플랫폼 VM 주소> 'sudo docker exec -u cr cr
 지우면 `removed w3 (versions 2, problems 1, ...) and its probes folder; the next new wargame takes w3`가 나옵니다.
 학습자가 한 판이라도 한 워게임은 지우지 않고 `w3 is kept: a learner played these rounds: round 1601: defence r49-newcomer`처럼
 그 라운드와 플레이어의 역할, 계정 이름을 알려 줍니다. 계정이 지워진 플레이어는 학습자인지 알 수 없으므로 학습자로 보고 `(account deleted)`를 붙여 함께 알려 줍니다. 열린 range가 있으면
-`w3 is kept: return its open ranges first: allocation 1540 (try, slot 2)`처럼 알려 줍니다.
+`w3 is kept: return its open ranges and let its check end first: allocation 1540 (try, slot 2)`처럼 알려 줍니다.
 
 확인:
 

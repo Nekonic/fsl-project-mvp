@@ -1600,7 +1600,8 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
   platform keeps serving: `pg_dump` reads one snapshot and blocks no writer.
 - It keeps the archive as `backups/store-<UTC+9 time>.pgdump` only when it starts
   with the custom-format header and the store holds round data: a row in any
-  table it counts other than `auth_user`, or more than the one account
+  table it counts other than `auth_user`, `training_wargame` and
+  `training_wargameversion`, or more than the one account
   (`admin`) the migration `users/0002_first_account` puts in every new store.
   A new VM's store keeps no backup and removes none: until 2026-12-01 that
   admin row alone counted, so a backup of a new, empty platform was kept and
@@ -1649,7 +1650,7 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
   `/etc/letsencrypt` (the ACME account, the renewal settings and every
   certificate with its key) as `backups/certificates-<the same stamp>.tar`,
   0600; none when the VM holds no `/etc/letsencrypt`. When that archive is
-  not taken, the store and probes archives just kept are removed too and the
+  not taken, the store, probes and keys archives just kept are removed too and the
   backup fails, so the newest backup is never a store whose certificates were
   lost. `--restore` puts it back
   whole and runs the deploy hook `cr-tls-install` for every lineage, so the
@@ -2058,12 +2059,14 @@ Notes:
   slot's refill fails with it.
 - Every node's user data but the target's ends with `systemctl start` of its
   role's boot units (`BOOTS` in `platform/sandbox/stack_plan.py`: kali
-  `slot-boot`; waf `slot-boot` and `nginx`; infra `slot-boot` and `sensor`),
+  `slot-boot`; waf `slot-boot` and `nginx`; infra `slot-boot`, `sensor`
+  and `nginx`),
   then touches `/var/lib/cr/ready`, or writes the units' status into
   `/var/lib/cr/failed`. The target touches `ready` once its site port answers
   TCP 2 s in a row, waiting up to 600 s, and writes the address and port into
   `failed` when it does not. The infra
-  reports ready only once `suricatasc -c uptime` answers (its node's
+  reports ready only once `suricatasc -c uptime` and the edge's
+  `https://127.0.0.1:8443/healthz` both answer (its node's
   `answers:` in `deploy/range/topology.yaml`, tried for up to 300 s), because configure
   loads the baseline rules through that socket next. The platform asks each
   node over ssh and reports it

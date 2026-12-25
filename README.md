@@ -91,7 +91,7 @@ VM 4대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니다(
 
 | VM | flavor 키 | 조건 |
 |---|---|---|
-| 플랫폼 VM | `compute.flavors.platform` | 2 vCPU, 8 GB RAM, 40 GB 디스크 이상(예: `m1.large`). 라운드 4개를 함께 돌리려면 6 vCPU, 16 GB |
+| 플랫폼 VM | `compute.flavors.platform` | 2 vCPU, 8 GB RAM, 40 GB 디스크 이상(예: `m1.large`). 라운드 4개를 함께 돌리려면 4 vCPU, 8 GB |
 | range의 VM | `compute.flavors.<역할>` | 디스크가 이미지의 `min_disk` 이상(지금 이미지는 모두 30 GB). 지정하지 않으면 `dba.small` |
 
 quota는 인스턴스 1 + 4 × 동시에 서는 range 수, floating IP 1개가 필요합니다. 동시에 서는 range 수는 `compute.max_ranges`이고,
@@ -375,7 +375,7 @@ CR_CERTIFICATES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo bash -s" \
 ```
 
 - 플랫폼이 도는 동안 `pg_dump` custom format으로 받아 `backups/store-<UTC+9 시각>.pgdump`에 저장합니다.
-- 이어서 `/data/probes`를 tar로 받아 `backups/probes-<같은 시각>.tar`에 저장합니다. `platform` 서비스의 새 컨테이너로
+- 이어서 `/data/probes`를 tar로 받아 `backups/probes-<같은 시각>.tar`에 저장합니다. `data` 서비스의 새 컨테이너로
   볼륨을 읽으므로 `platform`이 멈춰 있어도 됩니다.
 - 다음으로 jump host 키가 든 `/data/jump`, 로그인 세션에 서명하는 키 `/data/secret-key`, range 키 `id_ed25519`와
   slot VM의 `known_hosts`가 든 `/data/ssh`를 root로 받아 `backups/keys-<같은 시각>.tar`(0600)에 저장합니다.
