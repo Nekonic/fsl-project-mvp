@@ -243,7 +243,7 @@ Kolla-Ansible로 설치한 OpenStack 2025.1 이상이 필요합니다. CPU는 x8
 
 컨트롤러 노드의 저장소 폴더에서 실행합니다.
 
-| 명령 | 하는 일 | DBA 접속이 끊기는 시간 |
+| 명령 | 용도 | DBA 접속이 끊기는 시간 |
 |---|---|---|
 | `uv run bin/cloud up` | `cloud.yaml`에서 바꾼 range 수, 이미지, range VM의 flavor를 적용함 | 1분 |
 | `uv run bin/cloud up --refresh --ref <버전>` | DBA를 다른 버전으로 바꾸고 `cloud.yaml`의 `platform` 항목을 적용함. 버전은 태그나 브랜치 이름 | 1분 |
