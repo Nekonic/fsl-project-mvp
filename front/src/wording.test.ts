@@ -36,8 +36,12 @@ describe("one name for each thing", () => {
     ["남은 기회", /남은 실수/],
     ["목표를 달성한 range", /탈취된 range/],
     ["SQL 인젝션", /SQL 삽입/],
-    ["탈취 데이터", /loot/i],
-    ["탈취됨", /목표를 (얻|잃)|목표가 넘어|넘어간 목표|얻은 목표/],
+    ["데이터 제출", /loot/i],
+    ["공격 성공", /탈취|목표를 (얻|잃)|목표가 넘어|넘어간 목표|얻은 목표/],
+    ["판정 스크립트", /판정 파일/],
+    ["초기 IDS 룰", /시작 IDS 룰/],
+    ["고급 설정", /직접 설정/],
+    ["미션", /미션 단계|Sandbox 단계/],
     ["삭제", /빼기/],
     ["range", /레인지|슬롯|스택/],
     ["signature", /디브리핑|워드프레스|페이로드|프로브|와프|트래버설|콜레이션|브루트포스|레이트 ?리밋|시그니처/],
@@ -49,7 +53,7 @@ describe("one name for each thing", () => {
   it.each<[StringKey, string]>([
     ["lobby.step", "Agent 난이도"], ["staff.round.bot_steps", "Agent 난이도"],
     ["lobby.player.bot", "Agent"], ["lobby.bot_name", "Agent 이름"], ["lobby.player.step", "{step} Agent"],
-    ["origins.spent", "차단된 IP"], ["objective.lost", "탈취됨"], ["result.achieved", "탈취"], ["end_reason.all_objectives_lost", "목표 모두 탈취됨"], ["objective.lost_by_penalty", "방어 실패로 잃음"],
+    ["origins.spent", "차단된 IP"], ["objective.lost", "공격 성공"], ["result.achieved", "공격 성공"], ["result.fell_at", "성공 시각"], ["pane.loot", "데이터 제출"], ["end_reason.all_objectives_lost", "모든 목표 공격 성공"], ["objective.lost_by_penalty", "방어 실패로 잃음"],
     ["bot_run.finished", t("phase.ended")], ["result.next_round", "다시하기"], ["staff.delete", "삭제"], ["staff.remove", "삭제"], ["staff.round.title", "라운드 설정"],
     ["brand", "DBA"], ["brand.full", "Defend & Breach Arena"], ["home.my_players", "내 range와 라운드"], ["staff.wargame.check", "실행"],
   ])("%s reads %s", (key, text) => {

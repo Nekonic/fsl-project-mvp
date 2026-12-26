@@ -12,7 +12,7 @@ const STEPS = [
   { key: "scan", name: "nmap으로 포트 스캔", done: true },
   { key: "search", name: "검색 페이지에 요청 보내기", done: true },
   { key: "sqlmap", name: "sqlmap 실행", done: false },
-  { key: "loot", name: "탈취 데이터 제출", done: false },
+  { key: "loot", name: "데이터 제출", done: false },
 ];
 
 const objectiveRows = OBJECTIVES.map((one) => ({ key: one.key, name: one.name, state: one.lost ? "lost" as const : "kept" as const, penalty: false }));
@@ -34,7 +34,7 @@ const round = (id: number, matchup: string) => ({
 
 const brief = (matchup: string) => matchup === "sandbox"
   ? { title: "", summary: "", body: "" }
-  : { title: "게시판 회원 계정 탈취", summary: "w1.range.fsl.aps.or.kr 게시판의 회원 계정을 빼내 탈취 데이터로 제출하세요.", body: "게시판의 회원 계정을 빼내 탈취 데이터로 제출하세요." };
+  : { title: "게시판 회원 계정 탈취", summary: "w1.range.fsl.aps.or.kr 게시판의 회원 계정을 빼내 제출하세요.", body: "게시판의 회원 계정을 빼내 제출하세요." };
 
 const attackState = (id: number, matchup: string) => ({
   round: id, matchup, phase: "running", started: minutesFromNow(-8), ends_at: minutesFromNow(12.6), end_reason: "", brief: brief(matchup),
