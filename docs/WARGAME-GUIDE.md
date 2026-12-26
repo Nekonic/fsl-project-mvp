@@ -660,6 +660,7 @@ ssh -i ~/.ssh/fsl_claude ubuntu@<플랫폼 VM 주소> 'sudo docker exec -u cr cr
 |---|---|---|
 | `bin/bake`가 `did not become ACTIVE in 3 attempts`로 끝남 | 빈 인스턴스가 없거나, `image.yaml`의 `base`가 Glance에 없거나, 보안 그룹 `cr-bake`나 `cloud.yaml`의 `keys.key_name` 키페어가 없음 | 뒤에 나온 OpenStack의 오류를 보고 고침 |
 | `bin/bake`가 `gave no ssh in 900 s`로 끝남 | 보안 그룹 `cr-bake`가 이 VM의 주소를 받지 않음, `image.yaml`의 `user`가 처음 이미지의 계정이 아님, VM이 부팅하지 못함 | `openstack console log show bake-<이미지 이름>` |
+| `bin/bake`가 `did not become ACTIVE`와 `No valid host`로 끝남 | 클라우드에 VM을 띄울 자리가 없음 | 관리자 화면의 range에서 쓰지 않는 range를 반납하거나 워게임의 대기 range를 0으로 바꾸고 다시 만듦 |
 | `bin/bake`가 `is queued, not active`나 `is not in Glance`로 끝남 | Glance 저장소의 남은 공간이 이미지보다 작음 | 쓰지 않는 이미지를 지우고 다시 만듦 |
 | `bin/bake`는 끝났는데 점검의 `range가 뜨고 대상 서버에 ssh 접속됨`이 X이거나 range 줄에 `range를 만들지 못함` | 사이트가 인터넷 없이 뜨지 않음. 이미지를 만드는 VM에는 인터넷이 있어 `bin/bake`가 찾지 못함. | 부팅할 때 받던 파일을 `install.sh`나 컨테이너 이미지에 미리 넣고 이미지를 다시 만듦 |
 | 점검의 `range가 뜨고 대상 서버에 ssh 접속됨`이 X, 내용 `ssh 종료 코드 255` | `bin/bake`로 만들지 않은 이미지라 cloud-init이 다시 돌지 않고 플랫폼의 키가 들어가지 않음 | 1단계대로 이미지를 다시 만듦 |

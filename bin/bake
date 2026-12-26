@@ -213,10 +213,12 @@ class Bake:
             created = self.openstack(*argv, check=False)
             if created.returncode == 0:
                 break
+            fault = self.openstack("server", "show", self.builder, "-f", "value", "-c", "fault", check=False).stdout
             self.openstack("server", "delete", "--wait", self.builder, check=False)
             if attempt == CREATE_TRIES:
                 raise Refused(f"bake: {self.builder} did not become ACTIVE in {CREATE_TRIES} attempts: "
-                              f"{created.stderr.decode(errors='replace').strip()[-400:]}")
+                              f"{(fault or created.stderr).decode(errors='replace').strip()[-400:]}. 'No valid host' "
+                              f"means the cloud is full: return a range on the staff screen's range page and run it again")
             time.sleep(CREATE_PAUSE)
         found = self.addresses(self.builder).get(self.network) or []
         if not found:
