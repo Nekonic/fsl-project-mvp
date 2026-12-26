@@ -1,9 +1,21 @@
 # 워게임 만들기 가이드
 
 공격받을 사이트를 파일 2개로 적고 명령 하나를 돌리면 이미지가 됩니다. 관리자 화면에서 이름을 적고 그 이미지를 고르면
-문제까지 만들어집니다. 게시판을 예로 듭니다.
+문제까지 만들어집니다. 워게임은 OpenStack 이미지로 뜨므로, 사이트를 VM에 바로 설치해도 되고 컨테이너로 띄워도 됩니다.
 
-1. 폴더 `my-board`를 만들고 `compose.yaml`에 사이트의 컨테이너를 적습니다.
+1. 폴더 `my-site`를 만들고 사이트를 설치하는 방법을 적습니다. 둘 중 하나를 고릅니다.
+
+   VM에 바로 설치하면 `install.sh`에 설치 명령을 적습니다. 워게임 2가 이 방법으로 만든 WordPress 사이트입니다.
+
+   ```bash
+   #!/bin/sh
+   set -eu
+   apt-get install -y apache2 php php-mysql mariadb-server
+   cp -r site/. /var/www/html/
+   mariadb < site.sql
+   ```
+
+   컨테이너로 띄우면 `compose.yaml`에 컨테이너를 적습니다. 게시판이면 다음과 같습니다.
 
    ```yaml
    services:
@@ -26,7 +38,13 @@
          MYSQL_PASSWORD: board
    ```
 
-2. 같은 폴더의 `image.yaml`에 공격자가 노리는 데이터를 찍는 명령을 한 줄로 적습니다.
+2. 같은 폴더의 `image.yaml`에 공격자가 노리는 데이터를 찍는 명령을 한 줄로 적습니다. VM에 설치한 DB라면 다음과 같습니다.
+
+   ```yaml
+   values: mariadb -N shop -e "SELECT username, password FROM users"
+   ```
+
+   컨테이너의 DB라면 다음과 같습니다.
 
    ```yaml
    values: docker compose exec -T db mysql -N -uboard -pboard board -e "SELECT username, password FROM auth_user"
@@ -35,11 +53,14 @@
 3. 개발 VM의 저장소 폴더에서 이미지를 만듭니다. 개발 VM을 처음 쓴다면 1.4의 준비부터 합니다.
 
    ```bash
-   uv run bin/bake ~/my-board
+   uv run bin/bake ~/my-site
    ```
 
 4. 관리자 화면의 워게임에서 추가를 누르고, 이름을 적고, 방금 만든 이미지를 고르고, 만들기를 누릅니다. 점검을 통과하면
    문제가 공개됩니다.
+
+이미 만든 OpenStack 이미지가 있으면 1번부터 3번까지 건너뛰고, Glance에 올린 뒤 4번에서 그 이미지를 고릅니다. 이미지가 맞춰야 할
+내용은 아래 표에 있습니다.
 
 아래는 단계마다 더 정할 수 있는 내용과 막힐 때 볼 내용입니다. 예제는 워게임 1(커뮤니티 게시판)과 워게임 2(동아리
 웹사이트)이고, 폴더는 `wargames/w1/image/`와 `wargames/w2/image/`입니다.
@@ -77,8 +98,8 @@
 
 | 파일 | 내용 |
 |---|---|
-| `compose.yaml` | 컨테이너로 도는 사이트 |
-| `install.sh` | 컨테이너가 아닌 사이트의 설치 명령. `compose.yaml`과 함께 두면 컨테이너 이미지를 받은 뒤, 사이트를 켜기 전에 한 번 돎 |
+| `install.sh` | VM에 바로 설치하는 사이트의 설치 명령 |
+| `compose.yaml` | 컨테이너로 도는 사이트. `install.sh`를 함께 두면 컨테이너 이미지를 받은 뒤, 사이트를 켜기 전에 `install.sh`가 한 번 돎 |
 | `image.yaml` | 공격자가 노리는 데이터를 찍는 명령(`values`)과, 기본값과 다른 설정 |
 | `range/reset`, `range/check` | 판정을 직접 짤 때만 둠(1.3) |
 | 그 밖의 파일 | `compose.yaml`이나 `install.sh`가 쓰는 설정과 소스 |
