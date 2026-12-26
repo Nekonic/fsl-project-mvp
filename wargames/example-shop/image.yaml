@@ -1,0 +1,2 @@
+rotate: mariadb shop -e "UPDATE users SET password = SHA2(UUID(), 256)"
+values: mariadb -N shop -e "SELECT username, password FROM users"
