@@ -25,6 +25,13 @@ session, and you do not make the user say "continue".
    does not, show where it fails. A ruling of the user's is reversed only with
    the user's words (the `Reverses:` line of `DECISIONS.md`). Where `docs/specs/` (historical) and the
    current rules at the top of `DECISIONS.md` differ, the current rules hold.
+   When the goal shortens or replaces something, the plan holds a table of what the
+   old one did, each row kept or gone. Why: on 2026-12-26 the image maker went
+   down to one line and the new passwords of each round went with it, against
+   the rule that `reset` sets them; the entry in `DECISIONS.md` said so, the reply
+   did not, and the user found it. Ask of every step who does it and on which
+   machine: `bin/bake` ran on cr-dev, our own VM, and so the install came to ask
+   every installer for a second one.
 
 2. **Gate 1 — plan approval.** Present that plan and wait. This gate has the
    most leverage: a wrong line of plan becomes hundreds of wrong lines of code.
