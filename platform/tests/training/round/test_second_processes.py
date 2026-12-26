@@ -1,6 +1,5 @@
 import json
 import re
-import subprocess
 from io import StringIO
 from pathlib import Path
 
@@ -9,7 +8,7 @@ import yaml
 from django.contrib.auth.management.commands import changepassword
 from django.core.management import call_command
 
-from sandbox import edge, slot_builds
+from sandbox import slot_builds
 from sandbox import service as sandbox
 from tests.seams.test_imports import modules, targets
 from training.defence import rules
@@ -27,7 +26,6 @@ IMPORTS_NO_LOCK = {
     "remove_scratch_wargame": ("docs/WARGAME-GUIDE.md", ("training/management/commands/remove_scratch_wargame.py",)),
 }
 RUN_HERE = {
-    "hand_out_certificate": ("deploy/openstack/platform.yaml", (), "handed the site certificate to slots: 1, 2"),
     "run_on_role": ("test/range.py", ("kali", json.dumps(["true"]), "--slot", "1"), "cr.platform.answer="),
     "prune": ("bin/prune", (), "pruned 1 closed allocation(s)"),
     "changepassword": ("docs/OPENSTACK.md", ("learner",), "changed successfully"),
@@ -87,13 +85,8 @@ def test_a_process_that_imports_no_module_with_a_lock_takes_none(name):
 
 @pytest.mark.parametrize("name", RUN_HERE)
 def test_a_process_that_could_take_a_lock_of_the_serving_process_takes_none(name, cloud, allocation, settings,
-                                                                            monkeypatch, tmp_path):
+                                                                            monkeypatch):
     _, argv, said = RUN_HERE[name]
-    monkeypatch.setenv("CR_RANGE_TLS_DIR", str(tmp_path))
-    if name == "hand_out_certificate":
-        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=renewed",
-                        "-keyout", str(tmp_path / edge.KEY), "-out", str(tmp_path / edge.CHAIN)],
-                       capture_output=True, check=True, timeout=60)
     if name == "prune":
         allocations.close_allocation(allocation)
         settings.RETAIN_CLOSED_MINUTES = 0
@@ -104,7 +97,6 @@ def test_a_process_that_could_take_a_lock_of_the_serving_process_takes_none(name
         raise AssertionError("a second process took a lock of the serving process")
 
     monkeypatch.setattr(changepassword.Command, "_get_pass", lambda self, prompt="": "a-long-unusual-passphrase-42")
-    monkeypatch.setattr(sandbox, "_handed_out", {})
     monkeypatch.setattr(sandbox.Choosing, "__enter__", tripped)
     monkeypatch.setattr(rules, "engine_held", tripped)
     monkeypatch.setattr(slot_builds, "_guarded", tripped)

@@ -35,10 +35,10 @@ SESSION_SECRET = "session-secret-placeholder"
 JUMP_KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\njump-key-placeholder\n"
 RANGE_KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nrange-key-placeholder\n"
 TURNSTILE_SECRET = "turnstile-secret-placeholder"
-DNS_TOKEN = "dns-token-placeholder"
 OPENSTACK_ENV = ("CR_OPENSTACK_USER=cr\nCR_OPENSTACK_MAX_RANGES=0\n"
                  "CR_OPENSTACK_IMAGES=kali=cr-kali-bake1 waf=cr-waf-bake1 infra=cr-infra-bake1\n"
-                 "CR_OPENSTACK_FLAVORS=kali=dba.small waf=dba.small infra=dba.small target=dba.small\n")
+                 "CR_OPENSTACK_FLAVORS=kali=dba.small waf=dba.small infra=dba.small target=dba.small\n"
+                 "CR_SITE_DOMAIN=range.example.org\n")
 
 FIRST_BOOT = {"opt/cr/HEAD": PUSHED, "opt/cr/.env": f"# CR_PUBLISH=10.20.0.9\nCR_IMAGE_TAG={PUSHED}\n", "opt/cr/openstack-password": "",
               "opt/cr/claude-oauth-token": "", "opt/cr/openstack.env": OPENSTACK_ENV}
@@ -165,7 +165,6 @@ class World:
         self.write("home/.ssh/fsl_claude.pub", "ssh-ed25519 AAAAmine me@laptop\n")
         self.write("home/.ssh/fsl-platform", RANGE_KEY)
         self.write("work/turnstile.txt", f"site = site-key\nsecret = {TURNSTILE_SECRET} \n")
-        self.write("work/cloudflare-dns-token", f" {DNS_TOKEN}\n")
         self.write("home/.config/openstack/clouds.yaml", yaml.safe_dump({"clouds": {"fsl-range": {
             "auth": {"auth_url": "http://10.10.10.10:5000", "username": "fsl-range", "password": PASSWORD,
                      "project_name": "fsl-range", "user_domain_name": "Default", "project_domain_name": "Default"},
@@ -196,6 +195,7 @@ class World:
         document = yaml.safe_load((ROOT / "deploy/openstack/cloud.example.yaml").read_text())
         document["network"]["address"] = address
         document["compute"].update(compute)
+        document["platform"]["site_domain"] = "range.example.org"
         self.write("cloud.yaml", yaml.safe_dump(document))
 
     def cloud(self, *argv):
@@ -629,26 +629,43 @@ def test_a_plain_up_recreates_a_standing_platform_only_for_range_settings_cloud_
     assert vm.mode("opt/cr/openstack.env") == 0o600 and world.events[-1] == "cr-platform answers"
 
 
+def test_a_plain_up_moves_the_sites_to_another_domain_only_over_no_held_range_and_other_settings_over_one(world):
+    vm = world.stand()
+    world.held = 7
+    world.settings(max_ranges=3)
+    world.cloud("up")
+    document = yaml.safe_load((world.folder / "cloud.yaml").read_text())
+    document["platform"]["site_domain"] = "sites.example.org"
+    world.write("cloud.yaml", yaml.safe_dump(document))
+    before = vm.files()
+
+    with pytest.raises(SystemExit, match="(?s)so nothing was changed.*slot 1, w1, allocation 7$"):
+        world.cloud("up")
+
+    assert "CR_OPENSTACK_MAX_RANGES=3\n" in before["started/opt/cr/openstack.env"] and vm.files() == before
+    world.cloud("up", "--interrupt")
+    assert "CR_SITE_DOMAIN=sites.example.org\n" in vm.files("started")["opt/cr/openstack.env"]
+
+
 def test_a_refresh_moves_the_standing_vm_to_the_ref_and_keeps_every_setting_and_file_it_does_not_own(world):
     vm = world.stand()
     document = yaml.safe_load((world.folder / "cloud.yaml").read_text())
-    document["platform"].update(public_url="https://range.example.org")
+    document["platform"].update(public_url="https://range.example.org", site_domain="sites.example.org")
     world.write("cloud.yaml", yaml.safe_dump(document))
     before = vm.files()
 
     world.cloud("up", "--refresh")
 
     after = vm.files()
-    changed = {"opt/cr/HEAD", "opt/cr/.env", "opt/cr/openstack.env", "root/.secrets/cloudflare.ini"}
+    changed = {"opt/cr/HEAD", "opt/cr/.env", "opt/cr/openstack.env"}
     assert {name for name in before | after if before.get(name) != after.get(name)
             and not name.startswith(("started/", "brought-up"))} == changed
     assert sorted(after["opt/cr/.env"].splitlines()) == [
         "CR_BOT_RUNS_MAX=5", f"CR_IMAGE_TAG={PUSHED}", "CR_LOG_LEVEL=info",
         "CR_PUBLIC_URL=https://range.example.org", "CR_TRUSTED_PROXIES="]
     assert after["opt/cr/openstack.env"] == (
-        f"{OPENSTACK_ENV}CR_TURNSTILE_SITE_KEY=site-key\nCR_TURNSTILE_SECRET={TURNSTILE_SECRET}\n")
-    assert after["root/.secrets/cloudflare.ini"] == f"dns_cloudflare_api_token = {DNS_TOKEN}\n"
-    assert vm.mode("root/.secrets") == 0o700 and vm.mode("root/.secrets/cloudflare.ini") == 0o600
+        OPENSTACK_ENV.replace("CR_SITE_DOMAIN=range.example.org\n", "")
+        + f"CR_TURNSTILE_SITE_KEY=site-key\nCR_TURNSTILE_SECRET={TURNSTILE_SECRET}\nCR_SITE_DOMAIN=sites.example.org\n")
     recreated, rest = after["brought-up"].splitlines()
     assert {"platform", "bots", "collector"} <= set(recreated.split()) and "--remove-orphans" in rest
     assert after["started/opt/cr/HEAD"] == PUSHED and world.stacks == {"cr-platform": WHOLE}
@@ -674,7 +691,6 @@ def test_a_refresh_that_cannot_finish_changes_nothing_on_the_vm(world, trouble, 
         world.write("work/turnstile.txt", "site=site-key\n")
     if trouble == "no hand-over":
         vm.write("opt/cr/openstack-password")
-    (world.folder / "work/cloudflare-dns-token").unlink()
     before = vm.files()
 
     with pytest.raises(SystemExit, match=f"(?s){said}"):
@@ -683,6 +699,19 @@ def test_a_refresh_that_cannot_finish_changes_nothing_on_the_vm(world, trouble, 
     after = vm.files()
     after["opt/cr/.env"] = "".join(sorted(after["opt/cr/.env"].splitlines(True)))
     assert after == {**before, "opt/cr/.env": "".join(sorted(before["opt/cr/.env"].splitlines(True)))}
+
+
+@pytest.mark.parametrize("asked", [(), ("--refresh",), ("--replace",)], ids=["up", "refresh", "replace"])
+def test_an_up_with_no_site_domain_changes_nothing_and_names_the_key(world, asked):
+    vm = world.stand()
+    document = yaml.safe_load((world.folder / "cloud.yaml").read_text())
+    world.write("cloud.yaml", yaml.safe_dump({**document, "platform": {**document["platform"], "site_domain": ""}}))
+    before = vm.files()
+
+    with pytest.raises(SystemExit, match="platform.site_domain in .*cloud.yaml is empty, so nothing was changed"):
+        world.cloud("up", *asked)
+
+    assert world.commands == [] and vm.files() == before
 
 
 DEPLOYS = [("up", "--refresh"), ("up", "--replace"), ("down",)]
@@ -722,7 +751,7 @@ def test_no_secret_a_deploy_carries_is_printed_or_put_in_a_command_line(world, c
 
     said = "".join(capsys.readouterr()) + "\n".join(world.commands)
     assert [secret for secret in (PASSWORD, TOKEN, SESSION_SECRET, "jump-key-placeholder", "range-key-placeholder",
-                                  TURNSTILE_SECRET, DNS_TOKEN) if secret in said] == []
+                                  TURNSTILE_SECRET) if secret in said] == []
 
 
 SLOTS = ("cr-slot-1", "cr-slot-2")

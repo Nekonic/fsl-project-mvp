@@ -31,8 +31,8 @@ store and gets the address and its management port back.
 
 A refresh cuts the site for about a minute and ends every Agent round as 상대
 Agent 멈춤, since the launcher restarts; a replace is out for more than 10
-minutes. Both, and `down`, read `GET /api/staff/range/` first: while a range is
-held they name it and stop with nothing changed. Wait for the ranges to be
+minutes. Both, `down`, and a plain `up` that changes `platform.site_domain`
+read `GET /api/staff/range/` first: while a range is held they name it and stop with nothing changed. Wait for the ranges to be
 returned (`/staff/range`); `--interrupt` goes on over them and is for ranges
 that are your own or that the user said to cut off. A platform that does not
 answer stops neither.

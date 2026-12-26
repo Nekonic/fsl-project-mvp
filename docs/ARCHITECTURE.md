@@ -324,7 +324,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                             터미널 reload 스냅샷 읽기, limit_req 하한 답을 파이프에 쓰기, 임시 인스턴스로 검사와 테스트,
                             통과한 테스트 목록 쓰기, 비우기
                kibana.py    경계: Kibana API, space, 거부 규칙, 초기 설정, 로그 인덱스 패턴
-               edge.py      경계: infra nftables pool, spent 집합, conntrack 정리, 사이트 인증서 건네기
+               edge.py      경계: infra nftables pool, spent 집합, conntrack 정리, 사이트 인증서를 edge에 넘기고 그 CA를 kali와 infra의 시스템 CA 저장소에 넣기
                jump.py      경계: 플랫폼 sshd 점프 권한(플레이어와 박스 쌍마다 하나), 키 생성과 보관(같은 박스 주소면 같은 키), 박스 계정의 authorized_keys
                attacker.py  경계: 공격 박스(출발지, set-origin, 명령 기록, 도구 이미지, 실행 중지)
                customers.py 경계: infra VM의 고객 프로그램(cr-customers.service)과 고객 주소
@@ -336,7 +336,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                slot_builds.py  slot 빌드와 삭제의 상태 기계(slot마다 JSON 파일 하나, 프로세스 안의 잠금). slot의 타이머가 진행함
                runner.py  substrate.py(runner 묶음. 범위는 range 전체, slot별, 할당별)
                service.py   다른 단위가 쓰는 pool, fabric, slot 호출
-               management/commands/  hand_out_certificate(certbot이 인증서를 바꾼 뒤 준비된 range의 edge에 넘김)  run_on_role
+               management/commands/  run_on_role
   telemetry/   Event, Detection, AlertCursor, AccessCursor, KeptRequests(판정한 라운드의 edge 요청 기록: 출발지 요청과 행동 마커가 붙은 요청)
                events.py    종류별 스키마와 보는 쪽, append, after, 라운드마다 condition 하나(append가 commit 뒤 깨움)
                stream.py    SSE 스트림의 틀(state, 이벤트 id, 30초 keep-alive. settled를 보내거나 읽는 쪽이 끊으면 끝). 라운드 이벤트 스트림과,
@@ -403,7 +403,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
   testing/     fakecloud.py  fakes.py(가짜 runner, 가짜 ES)  fakerange.py  factories.py(영어 자리표시 문제)
   tests/       domain/  seams/  users/  telemetry/  scoring/  training/{content,round,attack,defence}/  contract/
                test_*.py(배포 파일, compose, 역할 이미지, 경계 검사 등)  durations.json(bin/verify가 파일을 나눌 때 읽는 파일별 실행 시간)
-  entrypoint.sh  nginx.conf  nginx-tls.sh(인증서가 있으면 443 listen과 TLS 설정을 씀)  nginx-proxies.sh(`CR_TRUSTED_PROXIES`의 주소마다 `set_real_ip_from`과 신뢰 목록을 씀)  vm-terminal.sh  terminal_shell.py(vm-terminal.sh가 실행 중인 플랫폼에 셸 주소를 물음)  tmux.conf  Dockerfile
+  entrypoint.sh  range-certificate.sh(플랫폼이 시작할 때 사이트 인증서와 그 CA가 없으면 만듦)  nginx.conf  nginx-tls.sh(인증서가 있으면 443 listen과 TLS 설정을 씀)  nginx-proxies.sh(`CR_TRUSTED_PROXIES`의 주소마다 `set_real_ip_from`과 신뢰 목록을 씀)  vm-terminal.sh  terminal_shell.py(vm-terminal.sh가 실행 중인 플랫폼에 셸 주소를 물음)  tmux.conf  Dockerfile
 bots/          tools.py  rest.py  calls.py  shell.py  cli.py  play.py(쪽별 시스템 프롬프트)  signin.py  prompts/
                launcher.py(bots compose 서비스)  watch.py(방어 실행에 보낼 새 소식)  relay.py(실행별 프록시. 속도와 허용 동작을 제한)
                pace.py  Dockerfile
@@ -1260,10 +1260,10 @@ range가 없으면 워게임을 누를 때 만듭니다. 네트워크 구성, �
     `/etc/nginx/slot/server_name.conf`, `upstream.conf`에 씀. 이미지에는 자리만 있음(`server_name _`, `127.0.0.1:9`).
     그래서 `Host`가 무엇이든 그 stack의 사이트로 감. w2의 WordPress는 `/etc/slot.env`의 `SITE_NAME`으로 `WP_HOME`을
     정함.
-- 사이트 이름: `w<번호>.range.fsl.aps.or.kr`. id와 도메인 하나(`cr/config.py`의 `SITE_DOMAIN`, `CR_SITE_DOMAIN`으로
-  바꿈)로 계산함(`config.site_name`). Kali와 infra의 `/etc/hosts`가 edge의 인터넷 주소 121.134.88.42를 가리킴. 그 주소는
-  range 안에서만 닿고 공개 DNS에는 레코드가 없음(DECISIONS 2026-12-25). 주소는 `https://<사이트 이름>/`이고 edge가 TLS를
-  끝냄.
+- 사이트 이름: `w<번호>.<사이트 도메인>`. 사이트 도메인은 `cloud.yaml`의 `platform.site_domain`이고 기본값은 없음.
+  `bin/cloud up`이 `CR_SITE_DOMAIN`으로 플랫폼에 넘기고 `config.site_name`이 이름을 만듦.
+  Kali와 infra의 `/etc/hosts`가 edge의 인터넷 주소 121.134.88.42를 가리킴. 그 주소는 range 안에서만 닿고 공개 DNS에는
+  레코드가 없음(DECISIONS 2026-12-25). 주소는 `https://<사이트 이름>/`이고 edge가 TLS를 끝냄.
   - slot cloud-init이 이름을 보냄: kali는 `/etc/hosts`에 적고(`stack_plan.hosts_named`), infra는 `SITES`로, WAF는
     `SITE`로, target은 `SITE_NAME`으로 받음. 케이스의 헤더는 `{site}`로 적고 라운드마다 채움(`actions.on_site`).
   - 방어 파일은 `server.conf` 하나임(DECISIONS 2026-12-07 「Wargames are numbered」). 룰 테스트의 임시
@@ -1342,7 +1342,7 @@ range가 없으면 워게임을 누를 때 만듭니다. 네트워크 구성, �
 - `deploy/roles/infra/`: 고객 계정 `cr-users`, `/usr/local/lib/cr-users/customers.py`, 켜지 않은 유닛
   `cr-customers.service`(플랫폼이 라운드 시작 때 켜고 끝날 때 끔). `slot-boot`가 고객 주소를 dummy 링크 `customers`에
   /32로 붙이고 사이트 이름을 라우터 주소(`ROUTER`)로 `/etc/hosts`에 적음. 고객도 edge의 HTTPS로 들어가고 시스템 CA
-  저장소로 인증서를 검증함.
+  저장소로 인증서를 검증함. 그 저장소에는 플랫폼이 사이트 인증서를 서명한 CA가 들어 있음.
 - `deploy/roles/infra/edge.conf`, `edge-certificate`: edge의 nginx. 라우터의 internet 주소 443에서 TLS를 끝내고 WAF의
   dmz 주소 80으로 평문 HTTP를 넘김(`X-Forwarded-For`에 클라이언트를 덧붙이고 `X-Forwarded-Proto: https`). 80은 https로
   301.
@@ -1364,7 +1364,8 @@ range가 없으면 워게임을 누를 때 만듭니다. 네트워크 구성, �
     주소의 요청은 보내지 않음.
   - 인증서와 키는 `/etc/nginx/edge-tls`(root 0700, 키 0600)에 있고, 부팅 때는 7일짜리 자체 서명 임시 인증서를 씀.
     `edge-certificate`가 표준 입력으로 체인과 키를 받아 키가 맞는지, `nginx -t`가 통과하는지 확인한 뒤 바꾸고 지문을
-    출력함(DECISIONS 2026-12-11).
+    출력함(DECISIONS 2026-12-11). 플랫폼은 range를 설정할 때 kali와 infra에 CA를 먼저 넣고 인증서를 넘기므로, 임시
+    인증서로는 라운드가 시작되지 않음.
 - `apps/board/`: `set_passwords` 명령. w1의 판정 파일 `reset`이 라운드 시작 때 고객 seed 비밀번호를 다시 넣을 때
   씀(`wargames/w1/image/range/reset`).
 
@@ -1414,8 +1415,8 @@ flowchart TB
 | target | 워게임의 앱. w1은 Docker 컨테이너 `board`, `board-db`이고 DB는 VM 안 Docker 내부망에만 있음. w2는 VM에 설치한 nginx, PHP-FPM, MariaDB이고 DB는 VM 안에서만 받음 |
 
 - 사이트는 HTTPS로만 받음. 라우터의 nginx(edge)가 443에서 TLS를 끝내고 WAF로 평문 HTTP를 넘기며, 80은 https로 301을 돌려줌.
-  포트포워딩은 없음. `w<번호>.range.fsl.aps.or.kr`은 Kali와 infra(고객)의 `/etc/hosts`에서 공인 IP
-  121.134.88.42로 풀림(DECISIONS 2026-12-07). 인증서는 플랫폼 VM이 받은 Let's Encrypt 와일드카드임(DECISIONS 2026-12-11).
+  포트포워딩은 없음. `w<번호>.<사이트 도메인>`은 Kali와 infra(고객)의 `/etc/hosts`에서 공인 IP
+  121.134.88.42로 풀림(DECISIONS 2026-12-07). 인증서는 플랫폼이 직접 만든 CA로 서명함(DECISIONS 2026-12-27).
   WAF의 server는 하나이므로 어느 `Host`든 그 stack의 사이트로 감.
 - 센서는 라우터의 `dmz` NIC에서 edge와 WAF 사이의 평문 HTTP를 봄. WAF가 막은 요청도 센서에 닿음.
   센서가 보는 출발지는 edge(10.30.0.1)이므로, 알림의 출발지는 edge가 보낸 같은 요청의 `X-Forwarded-For`로 정함.

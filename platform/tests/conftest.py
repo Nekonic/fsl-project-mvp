@@ -1,5 +1,7 @@
 import functools
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -9,6 +11,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.append(str(REPO_ROOT))
 
+os.environ["CR_SITE_DOMAIN"] = "range.fsl.aps.or.kr"
 PASSWORD = "plain-placeholder-41"
 CALLER = "203.0.113.7"
 INSIDE_CALLER = "10.20.0.7"
@@ -18,6 +21,14 @@ INSIDE_CALLER = "10.20.0.7"
 def example_documents() -> tuple[tuple[str, dict], ...]:
     folders = sorted((REPO_ROOT / "wargames").glob("w*/wargame.json"), key=lambda path: int(path.parent.name[1:]))
     return tuple((path.parent.name, json.loads(path.read_text(encoding="utf-8"))) for path in folders)
+
+
+def site_certificate(folder: Path, domain: str = os.environ["CR_SITE_DOMAIN"]):
+    from sandbox import edge
+
+    subprocess.run(["sh", REPO_ROOT / "platform/range-certificate.sh"], check=True, capture_output=True, timeout=60,
+                   env={**os.environ, "CR_RANGE_TLS_DIR": str(folder), "CR_SITE_DOMAIN": domain})
+    return edge.held_certificate(str(folder))
 
 
 def example_targets() -> dict[str, dict]:

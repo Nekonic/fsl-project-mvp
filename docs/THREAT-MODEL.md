@@ -407,7 +407,7 @@ What is tested:
   the fabric confines the egress of `cr-mgmt` and `cr-senders`.
 - `test/test_range_isolation.py` checks a live stack from kali, the WAF and the
   target's app container: none reaches the platform, the Internet or the metadata service;
-  kali reaches its range's site `w<n>.range.fsl.aps.or.kr` (the router's public address) and neither the target
+  kali reaches its range's site `w<n>.<site domain>` (the router's public address) and neither the target
   behind it nor the WAF's private address (a SYN scan, which runs as root,
   reads it filtered); ping and traceroute to 121.134.88.42 answer; kali finds
   no open service port on the control network of its own or any other slot;

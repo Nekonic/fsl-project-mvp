@@ -1,6 +1,7 @@
 #!/bin/sh
 set -e
 
+gosu cr sh /app/range-certificate.sh
 for host in $(printf '%s' "${DJANGO_ALLOWED_HOSTS:-}" | tr ',' ' '); do
   case "$host" in
     *[!0-9.]*) ;;

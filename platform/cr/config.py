@@ -34,7 +34,6 @@ RELOAD_SNAPSHOTS = "/var/lib/cr-reloaded"
 SUBSTRATE = "sandbox.openstack.connect"
 SIGN_UP_FROM = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8")
 SIGN_UP_FROM_ANYWHERE = ("0.0.0.0/0", "::/0")
-SITE_DOMAIN = "range.fsl.aps.or.kr"
 WARGAME_ID = re.compile(r"w([1-9]|[1-4][0-9]|50)")
 CHECK_RANGE = re.compile(r"(?P<wargame>w[0-9]+)\.check(?P<number>[0-9]+)")
 UNNUMBERED = 1 << 16
@@ -42,7 +41,7 @@ TRY_RANGE_IDLE_SECONDS = 900
 
 
 def site_domain(environ: Mapping[str, str] = os.environ) -> str:
-    return environ.get("CR_SITE_DOMAIN", "").strip().strip(".") or SITE_DOMAIN
+    return environ.get("CR_SITE_DOMAIN", "").strip().strip(".")
 
 
 def site_port(declared) -> int:
@@ -69,7 +68,10 @@ def site_wargame(range_wargame: str) -> str:
 
 
 def site_name(wargame: str, domain: str = "") -> str:
-    return f"{site_wargame(wargame)}.{domain or site_domain()}"
+    domain = domain or site_domain()
+    if not domain:
+        raise RuntimeError("CR_SITE_DOMAIN, the domain the ranges' sites stand under, is empty")
+    return f"{site_wargame(wargame)}.{domain}"
 
 
 def site_url(host: str) -> str:
@@ -200,7 +202,7 @@ class OpenStackConfig:
     max_ranges: str = ""
     images: str = ""
     flavors: str = ""
-    site_domain: str = SITE_DOMAIN
+    site_domain: str = ""
     range_tls: str = RANGE_TLS
 
 
