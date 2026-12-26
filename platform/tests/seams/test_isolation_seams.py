@@ -91,7 +91,7 @@ TABLE_ROWS = {
     KIBANA: "Kibana API",
     INDEX_PATTERNS: "로그 인덱스 패턴",
     BOX: "공격 박스",
-    CUSTOMERS: "가상 사용자 박스",
+    CUSTOMERS: "정상 트래픽 프로그램",
     NODE_NAMES: "range 노드 이름",
     JUMP: "플랫폼 점프 호스트",
     EDGE: "infra 라우터",
