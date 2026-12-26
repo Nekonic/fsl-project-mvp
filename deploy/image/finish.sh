@@ -11,7 +11,6 @@ if [ -n "$values" ]; then
   install -o root -g root -m 0700 .image/reset /opt/range/reset
   printf '%s\n' "$values" > /opt/range/values
   chmod 0600 /opt/range/values
-  [ -f install.sh ] || touch /opt/range/from-nothing
 fi
 
 if [ -f compose.yaml ]; then

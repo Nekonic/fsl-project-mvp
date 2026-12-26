@@ -22594,8 +22594,9 @@ prints JSON: 9 files for w1. None of it is about the site.
 | Choice | Reason |
 |---|---|
 | `compose.yaml` alone is a whole site | A site of containers needs nothing else said. `install.sh` stays for any other site and for a first fill of the data, so a target is not held to Docker (the user, 2026-12-24: "도커로 이미지를 받는 방식은 확장성이 없잖아") |
-| `values`, one command that prints `name value` lines | Every reset so far ended in one query. The shared `deploy/image/reset` turns the lines into the platform's JSON and asks again until the database answers, for up to 100 s |
-| With `compose.yaml` and no `install.sh`, `reset` deletes the containers and volumes and starts them again | What an attacker changed is gone and the site makes its data anew. With an `install.sh` the volumes hold what it filled, so they stay and only the values are read |
+| `values`, one command that prints `name value` lines | Every reset so far ended in one query. The shared `deploy/image/reset` turns the lines into the platform's JSON and asks again until the database answers, for up to 110 s |
+| A container site's `reset` keeps a copy of `/opt/site` and the volumes the first time it runs, which is in the bake, and puts it back at every round start | What an attacker changed is gone. Deleting the volumes and letting the site fill them again took 90 to 122 s on cr-dev, and the platform allows 120. `up --force-recreate` keeps the volumes, unnamed ones too, and drops what was written into a container |
+| The values stay the same from round to round | A command that only reads cannot know how a site makes a new hash. A site that needs new ones brings its own `range/reset`, as w1 and w2 do |
 | `up -d` without `--wait` | `--wait` fails on a service that ends by design, such as a migration. `site-ready.service` waits for the site's own answer, and curl asks again at a 5xx |
 | The bake starts the containers for the first time after its reboot | Started before it, MySQL was cut off while it made its first files and never came up again (the first try, 2026-12-26). The bake then waits for the site and for `reset` before it stops the VM |
 | `up --pull never --no-build` at boot | A range has no egress. The compose file no longer has to say `pull_policy: never` |

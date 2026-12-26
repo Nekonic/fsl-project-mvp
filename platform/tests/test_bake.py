@@ -23,7 +23,7 @@ MADE = re.compile(r"(infra|shop)-\d{8}-\d{6}")
 class Cloud:
     def __init__(self, module, trouble):
         self.module, self.trouble = module, trouble
-        self.images, self.servers, self.asked, self.sent, self.steps = {}, {}, [], {}, []
+        self.images, self.servers, self.asked, self.sent, self.steps, self.places = {}, {}, [], {}, [], []
         self.now, self.boots, self.failures = 0.0, 1, {"two creates fail": 2, "every create fails": 9}.get(trouble, 0)
 
     def sleep(self, seconds):
@@ -77,8 +77,9 @@ class Cloud:
         if command.endswith("tar -C /tmp -xf -"):
             with tarfile.open(fileobj=stdin) as archive:
                 self.sent = {member.name: member.isfile() for member in archive.getmembers()}
-        if step := re.search(r"/(\.image/\w+\.sh|install\.sh)( .*)?$", command):
+        if step := re.search(r"noninteractive /tmp/\w+/(\S+)( .*)?$", command):
             self.steps.append((step[1], shlex.split(step[2] or "")))
+            self.places.append(re.search(r"cd (\S+)", command)[1])
             return int(self.trouble == "install fails" and step[1] == "install.sh"), ""
         if "/opt/range/reset" in command and "check()" not in command:
             assert self.boots == 2, "the values are read from the site as a range boots it"
@@ -187,6 +188,11 @@ def test_a_compose_file_and_one_command_are_a_whole_folder(bake, tmp_path, capsy
     [created] = [argv for argv in cloud.asked if argv[3:5] == ["server", "create"]]
     assert " --image ubuntu-24.04 " in " ".join(created)
     assert "reset prints 1 values" in capsys.readouterr().out
+
+    (folder / "install.sh").write_text("#!/bin/sh\n")
+    cloud, run = bake()
+    assert run(folder) == 0
+    assert cloud.places == ["/tmp/shop", "/opt/site", "/tmp/shop"], "docker compose there fills the site's own volumes"
 
 
 @pytest.mark.parametrize("trouble, said, builder", [
@@ -300,10 +306,14 @@ def test_a_judge_file_another_account_may_run_or_one_that_was_not_installed_fail
 @pytest.fixture
 def printed(tmp_path):
     def reset(command, **shims):
-        (tmp_path / "values").write_text(command)
-        host = Host(tmp_path, **shims)
-        text = (ROOT / "deploy/image/reset").read_text().replace("/opt/range", str(tmp_path)).replace(
-            "SECONDS = 100", "SECONDS = 2")
+        said = {name: f'echo "{name} $*" >> "$ROOT/log"' for name in ("docker", "systemctl")}
+        host = Host(tmp_path, **{**said, **shims})
+        host.write("range/values", command)
+        text = (ROOT / "deploy/image/reset").read_text()
+        for old, new in (("/opt/range", tmp_path / "range"), ("/opt/site", tmp_path / "site"),
+                         ("/var/lib/docker/volumes", tmp_path / "volumes"), ("SECONDS = 110", "SECONDS = 2")):
+            assert old in text
+            text = text.replace(old, str(new))
         ran = subprocess.run([sys.executable, "-c", text], capture_output=True, text=True, timeout=30, env=host.env,
                              stdin=subprocess.DEVNULL)
         return ran.returncode, ran.stdout and json.loads(ran.stdout)["values"], host.log()
@@ -312,20 +322,31 @@ def printed(tmp_path):
 
 
 @pytest.mark.parametrize("command, values", [
-    ("printf 'admin\\tpbkdf2$1$a b\\n\\njiwoo hash-j\\n'", {"admin": "pbkdf2$1$a b", "jiwoo": "hash-j"}),
+    ("printf 'admin\\tpbkdf2$1$a b\\n\\nKim Jiwoo\\thash-j\\n'", {"admin": "pbkdf2$1$a b", "Kim Jiwoo": "hash-j"}),
+    ("echo admin hash-a", {"admin": "hash-a"}),
     ("printf 'one-secret\\nanother\\n'", {"1": "one-secret", "2": "another"})])
 def test_the_values_command_s_lines_become_what_the_platform_reads(printed, command, values):
     assert printed(command) == (0, values, [])
 
 
-@pytest.mark.parametrize("command", ["true", "echo admin hash; exit 1"])
+@pytest.mark.parametrize("command", ["true", "echo admin hash; exit 1", "sleep 9"])
 def test_a_values_command_that_fails_or_prints_nothing_until_the_end_leaves_no_values(printed, command):
     assert printed(command) == (1, "", [])
 
 
-def test_a_site_of_containers_alone_starts_from_nothing_each_round_and_is_waited_for(printed, tmp_path):
-    (tmp_path / "from-nothing").touch()
-    said = {name: f'echo "{name} $*" >> "$ROOT/log"' for name in ("docker", "systemctl")}
+def test_a_container_site_goes_back_each_round_to_what_it_was_in_the_bake(printed, tmp_path):
+    held = [tmp_path / "site/compose.yaml", tmp_path / "volumes/db/_data/members", tmp_path / "volumes/metadata.db"]
+    for path in held:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("first")
+    start = ["docker compose up -d --pull never --no-build --force-recreate", "systemctl restart site-ready.service"]
+    slow = '[ -e "$ROOT/up" ] && echo admin hash || { touch "$ROOT/up"; exit 1; }'
 
-    assert printed('[ -e "$ROOT/up" ] && echo admin hash || { touch "$ROOT/up"; exit 1; }', **said) == (
-        0, {"admin": "hash"}, ["docker compose down -v -t 1", "systemctl restart site.service site-ready.service"])
+    assert printed(slow) == (0, {"admin": "hash"}, ["docker compose stop", *start])
+
+    for path in held:
+        path.write_text("changed")
+    (tmp_path / "volumes/db/_data/dropped").touch()
+    assert printed(slow)[2][3:] == ["docker compose kill", *start]
+    assert [path.read_text() for path in held] == ["first", "first", "changed"], "Docker's own file stays"
+    assert not (tmp_path / "volumes/db/_data/dropped").exists()

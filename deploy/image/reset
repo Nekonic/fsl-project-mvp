@@ -7,8 +7,15 @@ from pathlib import Path
 
 RANGE = Path("/opt/range")
 SITE = Path("/opt/site")
-FROM_NOTHING = "docker compose down -v -t 1 && systemctl restart site.service site-ready.service"
-SECONDS = 100
+VOLUMES = Path("/var/lib/docker/volumes")
+FIRST = RANGE / "first"
+COPY = "rsync -a --delete --exclude=/metadata.db --exclude=/backingFsBlockDev"
+KEEP_FIRST = (f"docker compose stop && mkdir -p {FIRST} && {COPY} {VOLUMES}/ {FIRST}/volumes/ && "
+              f"{COPY} {SITE}/ {FIRST}/site/")
+BACK_TO_FIRST = f"docker compose kill && {COPY} {FIRST}/volumes/ {VOLUMES}/ && {COPY} {FIRST}/site/ {SITE}/"
+START = ("docker compose up -d --pull never --no-build --force-recreate && "
+         "systemctl restart site-ready.service")
+SECONDS = 110
 PAUSE = 1
 
 
@@ -18,26 +25,37 @@ def ran(command: str, until: float) -> subprocess.CompletedProcess:
 
 
 def values_in(printed: str) -> dict[str, str]:
-    rows = [line.split(None, 1) for line in printed.splitlines() if line.strip()]
+    lines = [line.strip() for line in printed.splitlines() if line.strip()]
+    rows = [line.split("\t" if "\t" in line else None, 1) for line in lines]
     return {row[0] if len(row) == 2 else str(at): row[-1].strip() for at, row in enumerate(rows, 1)}
 
 
-def main() -> int:
-    until = time.monotonic() + SECONDS
-    if (RANGE / "from-nothing").exists():
-        started = ran(FROM_NOTHING, until)
-        if started.returncode != 0:
-            sys.stderr.write(f"the site did not start again: {started.stderr[-300:]}\n")
-            return 1
-    command = (RANGE / "values").read_text()
-    while (asked := ran(command, until)).returncode != 0 or not values_in(asked.stdout):
+def started_from_first(until: float) -> None:
+    for command in (BACK_TO_FIRST if FIRST.is_dir() else KEEP_FIRST, START):
+        done = ran(command, until)
+        if done.returncode != 0:
+            raise SystemExit(f"the site did not start again: {done.stderr[-300:]}")
+
+
+def values_read(until: float) -> dict[str, str]:
+    while True:
+        asked = ran((RANGE / "values").read_text(), until)
+        if asked.returncode == 0 and (values := values_in(asked.stdout)):
+            return values
         if time.monotonic() + PAUSE > until:
-            sys.stderr.write(f"values exited {asked.returncode} and printed nothing to take: {asked.stderr[-300:]}\n")
-            return 1
+            raise SystemExit(f"values exited {asked.returncode} and printed nothing to take: {asked.stderr[-300:]}")
         time.sleep(PAUSE)
-    print(json.dumps({"values": values_in(asked.stdout)}))
-    return 0
+
+
+def main() -> None:
+    until = time.monotonic() + SECONDS
+    try:
+        if (SITE / "compose.yaml").is_file():
+            started_from_first(until)
+        print(json.dumps({"values": values_read(until)}))
+    except subprocess.TimeoutExpired as late:
+        raise SystemExit(f"the site was not back after {SECONDS} s: {late.cmd[-1][:120]}") from late
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

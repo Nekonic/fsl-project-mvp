@@ -37,7 +37,7 @@ packages_near() {
 }
 
 containers_pulled() {
-  $APT install docker.io docker-compose-v2
+  $APT install docker.io docker-compose-v2 rsync
   mtu=$(cat "/sys/class/net/$(ip route show default | awk '{ print $5; exit }')/mtu")
   printf '{"mtu": %s, "default-network-opts": {"bridge": {"com.docker.network.driver.mtu": "%s"}}, "log-driver": "local", "log-opts": {"max-size": "10m", "max-file": "2"}}\n' \
     "$mtu" "$mtu" > /etc/docker/daemon.json

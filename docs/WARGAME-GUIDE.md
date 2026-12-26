@@ -32,7 +32,7 @@
    values: docker compose exec -T db mysql -N -uboard -pboard board -e "SELECT username, password FROM auth_user"
    ```
 
-3. 저장소 폴더에서 이미지를 만듭니다.
+3. 개발 VM의 저장소 폴더에서 이미지를 만듭니다. 개발 VM을 처음 쓴다면 1.4의 준비부터 합니다.
 
    ```bash
    uv run bin/bake ~/my-board
@@ -78,7 +78,7 @@
 | 파일 | 내용 |
 |---|---|
 | `compose.yaml` | 컨테이너로 도는 사이트 |
-| `install.sh` | 컨테이너가 아닌 사이트의 설치 명령. `compose.yaml`과 함께 두면 컨테이너 이미지를 받은 뒤, 사이트를 켜기 전에 돎 |
+| `install.sh` | 컨테이너가 아닌 사이트의 설치 명령. `compose.yaml`과 함께 두면 컨테이너 이미지를 받은 뒤, 사이트를 켜기 전에 한 번 돎 |
 | `image.yaml` | 공격자가 노리는 데이터를 찍는 명령(`values`)과, 기본값과 다른 설정 |
 | `range/reset`, `range/check` | 판정을 직접 짤 때만 둠(1.3) |
 | 그 밖의 파일 | `compose.yaml`이나 `install.sh`가 쓰는 설정과 소스 |
@@ -102,7 +102,8 @@ DB 덤프처럼 저장소에 올릴 수 없는 파일은 폴더에 넣지 않고
 
 ### 1.2 install.sh
 
-컨테이너가 아닌 사이트는 설치 명령을 그대로 적습니다. root로 돌고, 시작할 때의 위치는 폴더 안입니다.
+컨테이너가 아닌 사이트는 설치 명령을 그대로 적습니다. root로 돌고, 시작할 때의 위치는 폴더 안입니다. `compose.yaml`이
+있으면 `/opt/site`에서 돌므로 `docker compose run` 같은 명령을 바로 쓸 수 있습니다.
 
 ```bash
 #!/bin/sh
@@ -134,9 +135,11 @@ cloud image(`ubuntu-22.04-20240726`)이고, 패키지는 `https://snapshot.ubunt
 
 ### 1.3 판정 파일
 
-`values`를 적었으면 `bin/bake`가 reset을 만들어 넣으므로 이 절은 건너뜁니다. 폴더에 `install.sh`가 없으면 그 reset은 라운드마다
-컨테이너와 볼륨을 지우고 처음부터 다시 켭니다. `install.sh`가 있으면 값만 다시 읽으므로, 공격자가 바꾼 데이터는 range를
-반납할 때까지 남습니다. 라운드마다 되돌리거나, 변조로 판정하려면 아래 파일을 직접 짜서 `range/`에 둡니다.
+`values`를 적었으면 `bin/bake`가 reset을 만들어 넣으므로 이 절은 건너뜁니다. 컨테이너 사이트는 그 reset이 라운드마다 컨테이너와
+데이터를 이미지를 만들 때의 상태로 되돌립니다. 컨테이너가 아닌 사이트는 값만 읽으므로, 공격자가 바꾼 데이터는 range를 반납할
+때까지 남습니다. `values`가 찍는 값은 라운드가 바뀌어도 같습니다.
+
+라운드마다 값을 새로 정하거나, 변조로 판정하거나, 컨테이너가 아닌 사이트를 되돌리려면 아래 파일을 직접 짜서 `range/`에 둡니다.
 
 플랫폼은 라운드 동안 이 두 파일을 실행해서 목표를 잃었는지 압니다. 학습자 쪽에서는 이 파일에 닿지 않습니다.
 
@@ -205,7 +208,8 @@ uv run bin/bake wargames/w2/image ~/site.tar.gz
 2. 폴더와 명령 끝에 적은 파일을 올리고 사이트를 설치합니다(1.2).
 3. VM을 재부팅하고 사이트가 `port`에서 답할 때까지 600초까지 기다립니다. 응답 코드가 200에서 499 사이면 됩니다. 이때
    `/etc/slot.env`의 사이트 이름은 `<폴더 이름>.bake.test`입니다.
-4. reset을 한 번 돌려 값이 나오는지 봅니다. `reset prints 30 values in 41 s`처럼 개수와 걸린 시간이 나옵니다.
+4. reset을 한 번 돌려 값이 나오는지 봅니다. `reset prints 25 values in 1 s`처럼 개수와 걸린 시간이 나옵니다.
+   컨테이너 사이트는 이때 처음 상태를 복사해 둡니다.
 5. ssh 호스트 키, machine id, 내 공개 키, 셸 기록, 로그, 올린 파일을 지우고 cloud-init을 처음 상태로 되돌립니다.
 6. 지워졌는지, 판정 파일이 root 소유에 권한 700인지 봅니다.
 7. VM을 끄고 이미지로 저장한 뒤 VM을 지웁니다.
@@ -490,7 +494,7 @@ Sandbox 라운드에서 학습자에게 보일 공격 단계입니다. 비워도
 | range 준비 | range가 뜨고 대상 서버에 ssh 접속됨 | range가 준비되고 플랫폼이 target에 ssh로 들어감. 그 뒤 WAF를 DetectionOnly로 둠 | 비어 있음. X면 `ssh 종료 코드 255`나 오류 글 | `bin/bake`로 만든 이미지인지, 사이트가 인터넷 없이 뜨는지(1.2) |
 | range 준비 | Suricata가 IDS 룰을 읽음 | 시작 IDS 룰을 센서에서 `suricata -T`로 읽음. X면 요청을 보내지 않고 점검을 끝냄 | 비어 있음. X면 `9번째 줄: E: detect-parse: unknown rule keyword 'http.ur'.` | 2.1 시작 IDS 룰에서 그 줄 |
 | range 준비 | 대상 서버 시계 차이 2초 이내 | target 시계가 플랫폼과 2초 안 | 차이가 0.0초면 비어 있음, 아니면 `+0.3초` | 이미지에서 `systemd-timesyncd`를 껐거나 chrony 같은 다른 시간 동기화를 깔았는지 |
-| range 준비 | 판정 파일 check 소유자 root, 권한 700 | 판정 파일마다 root 소유, 권한 700 | 통과면 비어 있음. X면 `지금 app, 755` | `install.sh`가 판정 파일을 넣는 줄 |
+| range 준비 | 판정 파일 check 소유자 root, 권한 700 | 판정 파일마다 root 소유, 권한 700 | 통과면 비어 있음. X면 `지금 app, 755` | `bin/bake`로 만든 이미지인지, `install.sh`가 `/opt/range`의 권한을 바꾸는지 |
 | range 준비 | reset이 값을 출력함 | reset이 값을 하나 이상 찍음. 내용에 가져간 계정 값 목표의 계정을 같이 적음. reset을 둔 워게임에만 있음 | `값 3개, 계정 admin 포함` | `range/reset` |
 | range 준비 | 공격 전 check 출력에 탈취된 목표 없음 | 공격 전에 check가 아무 목표도 찍지 않음. check를 둔 워게임에만 있음 | X면 `보안뉴스 사진 삭제 탈취됨` | `install.sh`가 목표를 잃은 상태를 만들어 두었는지 |
 | range 준비 | 점검이 끝까지 진행됨 | 점검이 끝나기 전에 멈추면 X | 플랫폼이 다시 시작돼 멈췄으면 비어 있음. 오류로 멈췄으면 오류 글 | 5단계 표 |
@@ -657,10 +661,10 @@ ssh -i ~/.ssh/fsl_claude ubuntu@<플랫폼 VM 주소> 'sudo docker exec -u cr cr
 | `bin/bake`가 `did not become ACTIVE in 3 attempts`로 끝남 | 빈 인스턴스가 없거나, `image.yaml`의 `base`가 Glance에 없거나, 보안 그룹 `cr-bake`나 `cloud.yaml`의 `keys.key_name` 키페어가 없음 | 뒤에 나온 OpenStack의 오류를 보고 고침 |
 | `bin/bake`가 `gave no ssh in 900 s`로 끝남 | 보안 그룹 `cr-bake`가 이 VM의 주소를 받지 않음, `image.yaml`의 `user`가 처음 이미지의 계정이 아님, VM이 부팅하지 못함 | `openstack console log show bake-<이미지 이름>` |
 | `bin/bake`가 `is queued, not active`나 `is not in Glance`로 끝남 | Glance 저장소의 남은 공간이 이미지보다 작음 | 쓰지 않는 이미지를 지우고 다시 만듦 |
-| `bin/bake`는 끝났는데 점검의 `range가 뜨고 대상 서버에 ssh 접속됨`이 X이거나 range 줄에 `range를 만들지 못함` | 사이트가 인터넷 없이 뜨지 않음. 이미지를 만드는 VM에는 인터넷이 있어 `bin/bake`가 찾지 못함. compose 방식이면 `pull_policy: never`가 없어 부팅 때 이미지를 받으러 나감 | `install.sh`가 부팅에 필요한 파일을 모두 받아 두게 고치고 이미지를 다시 만듦 |
+| `bin/bake`는 끝났는데 점검의 `range가 뜨고 대상 서버에 ssh 접속됨`이 X이거나 range 줄에 `range를 만들지 못함` | 사이트가 인터넷 없이 뜨지 않음. 이미지를 만드는 VM에는 인터넷이 있어 `bin/bake`가 찾지 못함. | 부팅할 때 받던 파일을 `install.sh`나 컨테이너 이미지에 미리 넣고 이미지를 다시 만듦 |
 | 점검의 `range가 뜨고 대상 서버에 ssh 접속됨`이 X, 내용 `ssh 종료 코드 255` | `bin/bake`로 만들지 않은 이미지라 cloud-init이 다시 돌지 않고 플랫폼의 키가 들어가지 않음 | 1단계대로 이미지를 다시 만듦 |
 | range 줄에 `range를 만들지 못함` | 이미지의 `min_disk`가 target flavor의 디스크보다 큼, 이미지가 `active`가 아님 | `openstack image show <이미지 이름> -c status -c min_disk`로 확인하고, `image.yaml`에 `flavor`를 적었으면 지운 뒤 다시 만듦 |
-| 판정 파일 줄이 X, 내용 `지금 root, 755` | 판정 파일 권한이 700이 아님 | `install.sh`에서 `install -o root -g root -m 0700`으로 넣고 이미지를 다시 만듦 |
+| 판정 파일 줄이 X, 내용 `지금 root, 755` | `bin/bake`로 만들지 않은 이미지라 판정 파일 권한이 700이 아님 | 판정 파일을 폴더의 `range/`에 두고 `bin/bake`로 이미지를 다시 만듦 |
 | `대상 서버 시계 차이 2초 이내`가 X, 또는 `range가 뜨고 대상 서버에 ssh 접속됨`이 X이고 target의 `/var/lib/cr/clock`에 `the clock did not come within 0.1 s` | 이미지에서 `systemd-timesyncd`를 껐거나 chrony 같은 다른 시간 동기화로 바꿔 target이 플랫폼 시계를 따르지 않음. target 시계가 플랫폼과 0.1초 안에 들어와야 range가 준비됨 | `systemd-timesyncd`를 켠 채로 두고 이미지를 다시 만듦 |
 | `공격 전 check 출력에 탈취된 목표 없음`이 X | `install.sh`가 넣은 데이터가 이미 목표를 잃은 상태임 | `install.sh`나 `range/check`를 고치고 이미지를 다시 만듦 |
 | 로그인 정상 요청이 403 | CSRF 토큰을 가져오지 않음 | 먼저 요청할 페이지와 값을 가져올 정규식을 채움(2.3) |

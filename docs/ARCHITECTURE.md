@@ -1282,7 +1282,7 @@ range가 없으면 워게임을 누를 때 만듭니다. 네트워크 구성, �
     2초 연달아 TCP 연결을 받고(최대 600초 기다림) 시계가 플랫폼과 100 ms 안이면 `/var/lib/cr/ready`를 만듦. 그러지
     못하면 `failed`. target은 infra로 가는 길이 없어 알림을 보내지 않고, WAF가 같은 검사를 upstream에 돌린 뒤 `ready`를
     보냄. 이 검사는 cloud-init의 마지막 단계에서 돌고, 예제 이미지는 `Before=cloud-final.service`인 시작 유닛을
-    두므로(w1은 `docker compose up -d --wait`, w2는 사이트 페이지를 여는 `site-ready.service`) DB와 웹 서비스가 답한
+    두므로(`site-ready.service`. 사이트가 답할 때까지 기다리고, w2의 것은 페이지 4개를 엶) DB와 웹 서비스가 답한
     다음에 봄(`docs/WARGAME-GUIDE.md` 1.2).
   - slot을 만들기 전에 이미지가 Glance에 active로 있는지, `min_disk`가 target flavor의 디스크보다 크지 않은지 확인하고
     아니면 막힘 사유로 남김(`tests/seams/test_target_image.py`). w1, w2는 자기 이미지(`w1-board-v9`,

@@ -30,6 +30,7 @@ IMAGE = ROOT / "deploy/image"
 SEAL = IMAGE / "seal.sh"
 ASKED_ONCE = IMAGE / "asked-once.sh"
 SHARED = ".image"
+SITE = "/opt/site"
 BASE = "ubuntu-24.04"
 THIS_MACHINE = Path("/var/lib/cloud/data/instance-id")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -165,6 +166,7 @@ class Bake:
         self.builder = f"bake-{self.image}"
         self.commit = commit_of(folder.path)
         self.address, self.boot = "", b""
+        self.composed = not folder.role and (folder.path / "compose.yaml").is_file()
 
     def openstack(self, *argv: str, check: bool = True) -> subprocess.CompletedProcess:
         return run(["openstack", "--os-cloud", self.cloud, *argv], check=check)
@@ -240,7 +242,8 @@ class Bake:
             started = time.monotonic()
             say(f"{step} of {name} starts")
             given = [self.folder.values] if step.endswith("finish.sh") else []
-            done = self.ssh(f"cd /tmp/{name} && chmod +x {step} && "
+            place = SITE if step == "install.sh" and self.composed else f"/tmp/{name}"
+            done = self.ssh(f"chmod +x /tmp/{name}/{step} && cd {place} && "
                             + shlex.join(["sudo", "env", "DEBIAN_FRONTEND=noninteractive", f"/tmp/{name}/{step}", *given]),
                             check=False, shown=True)
             say(f"{step} exited {done.returncode} after {time.monotonic() - started:.0f} s")
