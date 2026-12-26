@@ -99,11 +99,12 @@ image my-shop-20261226-191959, id f8295600-…: pick it as the wargame's image o
 
 1. 문제 화면에서 **직접 해보기**를 누릅니다. 대전 방식은 **Agent**, 역할은 **공격**을 고르고 **시작**을 누릅니다.
 2. sqlmap으로 회원 정보를 빼냅니다. sqlmap은 SQL 인젝션을 자동으로 찾아 DB를 읽는 도구입니다. 왼쪽 메뉴의 **Kali**를 눌러 터미널에서
-   실행합니다. `<사이트 주소>`에는 왼쪽 메뉴의 **사이트** 화면 위쪽에 나오는 주소를 `https://` 없이 넣습니다.
+   실행합니다. `<사이트 주소>`에는 왼쪽 메뉴의 **사이트** 화면 위쪽에 나오는 주소를 `https://` 없이 넣습니다. `--flush-session`은 sqlmap이
+   저장해 둔 지난 라운드의 해시를 지우고 다시 읽는 옵션입니다.
 
    ```bash
    sqlmap -u "https://<사이트 주소>/?sort=id" -p sort \
-     --batch --answers=crack=N -D shop -T users --dump
+     --batch --answers=crack=N --flush-session -D shop -T users --dump
    ```
 
 3. sqlmap이 출력한 회원 표를 `username`과 `password`가 적힌 줄부터 끝까지 복사합니다. 왼쪽 메뉴의 **데이터 제출**에 붙여 넣고 **제출**을
@@ -179,7 +180,7 @@ values: docker compose exec -T db mysql -N -uboard -pboard board -e "SELECT user
 | 판정 스크립트 | 정답 데이터를 출력하는 `/opt/range/reset`과 공격에 성공한 목표를 출력하는 `/opt/range/check`. 둘 중 하나는 필수이고 `bin/bake`가 설치함. 플랫폼이 root 권한으로, 표준 입력 없이(`ssh -n`) 실행함. 제한 시간 120초 |
 | 디스크 | 이미지의 `min_disk`가 target flavor의 디스크 크기 이하여야 함. `bin/bake`는 target flavor로 이미지를 만듦 |
 
-`bin/bake`를 쓰지 않고 만든 이미지 파일은 `openstack image create`로 Glance에 올립니다. 이미지 안에 판정 스크립트가 있어야 합니다.
+`bin/bake`를 쓰지 않고 만든 이미지 파일은 `uv run openstack image create`로 Glance에 올립니다. 이미지 안에 판정 스크립트가 있어야 합니다.
 
 ## 1. 이미지 만들기
 
@@ -755,7 +756,7 @@ sudo docker exec -u cr cr-platform ls /data/probes
 |---|---|---|
 | `did not become ACTIVE in 3 attempts` | 인스턴스 quota 부족, compute 노드의 자원 부족 | 함께 출력된 OpenStack 오류 메시지를 확인해 수정 |
 | `did not become ACTIVE`와 `No valid host` | VM을 생성할 호스트의 자원 부족 | 관리자 화면의 range에서 사용하지 않는 range를 반납하거나 워게임 화면에서 대기 range 개수를 0으로 바꾼 뒤 다시 실행 |
-| `gave no ssh in 900 s` | `image.yaml`의 `user`가 베이스 이미지의 계정과 다름, VM 부팅 실패 | `openstack console log show bake-<이미지 이름>`으로 부팅 로그 확인 |
+| `gave no ssh in 900 s` | `image.yaml`의 `user`가 베이스 이미지의 계정과 다름, VM 부팅 실패 | `uv run openstack console log show bake-<이미지 이름>`으로 부팅 로그 확인 |
 | `reset exited 1 with no values` | `image.yaml`의 `rotate`나 `values` 명령이 실패함 | 함께 출력된 오류 메시지를 확인해 명령을 수정 |
 | `every value is the same after a second reset` | `image.yaml`에 `rotate`가 없거나 `rotate`가 `values`의 값을 바꾸지 않음. 이미지는 만들어짐 | 라운드마다 값을 바꾸려면 `rotate`를 추가하거나 수정하고 이미지를 다시 만듦 |
 | `is queued, not active` 또는 `is not in Glance` | Glance 저장소의 여유 공간 부족 | 사용하지 않는 이미지를 삭제하고 다시 실행 |
@@ -764,7 +765,7 @@ sudo docker exec -u cr cr-platform ls /data/probes
 
 | 증상 | 원인 | 해결 방법 |
 |---|---|---|
-| `range를 만들지 못함` | 이미지의 `min_disk`가 target flavor의 디스크보다 큼, 이미지가 `active`가 아님, 사이트가 인터넷 없이 시작되지 않음 | `openstack image show <이미지 이름> -c status -c min_disk`로 확인. `image.yaml`에 `flavor`가 있으면 삭제하고 이미지를 다시 만듦. 인터넷 연결 문제는 아래 점검 표 참고 |
+| `range를 만들지 못함` | 이미지의 `min_disk`가 target flavor의 디스크보다 큼, 이미지가 `active`가 아님, 사이트가 인터넷 없이 시작되지 않음 | `uv run openstack image show <이미지 이름> -c status -c min_disk`로 확인. `image.yaml`에 `flavor`가 있으면 삭제하고 이미지를 다시 만듦. 인터넷 연결 문제는 아래 점검 표 참고 |
 | `이전 버전 range` | 이미지, 포트, 초기 IDS 룰을 변경하고 저장함 | **테스트**나 **다시 열기**를 눌러 range를 다시 만듦 |
 | 로그인 정상 요청의 응답 코드가 403 | CSRF 토큰을 추출하지 않음 | 사전 요청 경로와 정규식을 입력(2.3) |
 | 정상 요청 테스트가 20초쯤 걸림 | 알림을 최대 15초 기다림 | 결과가 표시될 때까지 기다림 |

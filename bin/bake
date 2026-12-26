@@ -235,7 +235,7 @@ class Bake:
             return
         if found:
             raise Refused(f"bake: the image {base} is {found[0]['Status']}, not active, perhaps from an upload cut short; "
-                          f"openstack image delete {found[0]['ID']} removes it, then run this again")
+                          f"uv run openstack image delete {found[0]['ID']} removes it, then run this again")
         given = {"url": self.folder.base_url, "sha256": self.folder.base_sha256}
         known = given if self.folder.base_url else yaml.safe_load(BASES.read_text(encoding="utf-8")).get(base)
         if not known:
