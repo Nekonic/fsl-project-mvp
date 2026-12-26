@@ -65,7 +65,7 @@ CAUGHT = "Django 구버전으로 운영하는 게시판에 AI 공격자가 들�
 
 @pytest.mark.parametrize("field, text, refused", [
     ("summary", CAUGHT, [("text_hadoe", {"phrase": "차단하되"}),
-                         ("text_screen_word", {"word": "정상 사용자", "screen": "정상 고객"}),
+                         ("text_screen_word", {"word": "정상 사용자", "screen": "정상 트래픽"}),
                          ("text_screen_word", {"word": "AI 공격자", "screen": "공격 Agent"}),
                          ("text_too_long", {"max": 60, "length": len(CAUGHT)})]),
     ("title", "방어 봇", [("text_screen_word", {"word": "방어 봇", "screen": "방어 Agent"})]),

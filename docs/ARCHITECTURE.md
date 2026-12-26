@@ -26,7 +26,7 @@
 | range | 할당마다 Heat stack 하나. VM 4개 | 공격과 방어가 실제로 일어나는 곳 |
 | `kali` | range의 VM | 공격 박스. 공격 쪽 터미널과 도구, 출발지 주소 |
 | `waf` | range의 VM | nginx와 ModSecurity(CRS). 방어 쪽이 WAF 파일을 고침 |
-| `infra` | range의 VM | edge 라우터와 그 요청 기록, Suricata 센서, 로그 중계, 정상 고객 프로그램 |
+| `infra` | range의 VM | edge 라우터와 그 요청 기록, Suricata 센서, 로그 중계, 정상 트래픽 프로그램 |
 | `target` | range의 VM | 워게임의 대상 앱. 목표를 잃었는지 이 앱의 데이터가 정함 |
 
 ### 한 라운드의 흐름
@@ -41,16 +41,16 @@
    - posture를 적용함. posture가 WAF 엔진 모드를 정하지 않으면 WAF는 `DetectionOnly`로 시작함.
    - 워게임의 판정 스크립트를 돌려 baseline을 읽음. `reset`은 지킬 값(w1은 회원 비밀번호)을 새로 정해 출력하고, `check`는
      시작 때 이미 바뀌어 있던 목표를 출력함. 이미 바뀌어 있던 목표는 그 라운드에서 세지 않음.
-   - 출발지 주소를 채우고, 정상 고객 트래픽을 시작하고, Kibana space를 만듦.
+   - 출발지 주소를 채우고, 정상 트래픽을 시작하고, Kibana space를 만듦.
 4. 라운드가 도는 동안 공격자는 kali에서 대상을 공격하고, 방어자는 WAF 파일과 IDS 룰을 고침.
-   - 고친 파일은 reload하면 바로 적용됨. 정상 고객의 요청량으로 정한 하한보다 낮은 `limit_req`와 플랫폼 기록을 가리는
+   - 고친 파일은 reload하면 바로 적용됨. 가상 사용자의 요청량으로 정한 하한보다 낮은 `limit_req`와 플랫폼 기록을 가리는
      변경(로그 설정, 다른 파일 include, `config: logging` 룰)은 거부됨. 정상 요청을 막았는지는 터미널에 나오지 않음.
    - 플랫폼은 사람 방어자가 reload한 WAF 버전에 정상 요청을 다시 보내 봄(replay). 그 버전이 정상 요청을 막거나 `deny`로
-     고객 주소를 막으면 실수로 세고 직전 버전으로 되돌림.
+     가상 사용자 주소를 막으면 실수로 세고 직전 버전으로 되돌림.
 5. 라운드 상태를 주기적으로 확인하는 루프는 없음. 제한 시간과 정상 요청은 플랫폼 안의 타이머가 처리함. 목표를 잃었는지는
    loot를 제출했을 때와 공격 요청 뒤에 확인하고, 새 알림은 정상 요청을 보낼 때와 방어 쪽이 알림이나 상태를 요청할 때 수집함.
 6. 제한 시간, 방어 실패(사람 방어자의 실수 3회), 모든 목표 공격 성공, 출발지 소진, 운영자 종료, 기권, 할당 만료,
-   Agent 실행 실패로 라운드가 끝남. 어느 이유든 플랫폼은 공격자의 연결을 끊고 `ended`로 바꾼 뒤(`close_round`) 고객
+   Agent 실행 실패로 라운드가 끝남. 어느 이유든 플랫폼은 공격자의 연결을 끊고 `ended`로 바꾼 뒤(`close_round`) 가상 사용자
    트래픽을 멈추고 로그와 대상 데이터를 마지막으로 읽음(`end_reads`).
 7. 종료 뒤 `CR_JUDGE_AFTER_SECONDS`(기본 30초)가 지나고 종료 시각까지의 로그가 Elasticsearch에 들어오면 플랫폼이
    판정함. 로그가 늦으면 5초마다 다시 보고, `CR_LOGS_WAIT_SECONDS`(기본 300초)를 더 기다려도 안 들어오면 로그 없이
@@ -79,15 +79,15 @@
 | 매치업 | `pvp`는 사람끼리, `def_vs_bot`은 사람이 방어하고 공격 Agent가 공격, `atk_vs_bot`은 사람이 공격하고 방어 Agent가 방어, `sandbox`는 한 사람이 공격과 방어를 모두 맡음 |
 | 케이스 | 워게임 문서의 공격 요청(`attack_requests`, 이 요청이 성공했을 때 달성하는 목표를 `objectives`에 적음)이나 정상 요청(`benign_requests`). 라운드는 시작 때 고정한 버전의 요청을 씀 |
 | 자유 행동 | 선언된 케이스가 아닌 요청, 도구 실행, 명령, 사이트 패널 요청. 출발지와 시간으로 목표에 묶음. 결과 화면에는 따로 보여 줌 |
-| 출발지(`Origin`) | 공격 박스가 요청을 보내는 주소 하나. 방어자가 reload한 WAF 버전의 nginx `deny`가 그 주소를 덮으면 그 버전이 적용된 시각에 소진됨. 고객 주소도 덮어 되돌리는 버전은 소진하지 않음 |
+| 출발지(`Origin`) | 공격 박스가 요청을 보내는 주소 하나. 방어자가 reload한 WAF 버전의 nginx `deny`가 그 주소를 덮으면 그 버전이 적용된 시각에 소진됨. 가상 사용자 주소도 덮어 되돌리는 버전은 소진하지 않음 |
 | 마커 | 요청의 `X-Request-ID` 값. API로 보낸 요청과 케이스에는 플랫폼이 붙임. 알림과 행동을 이 값으로 맞춤. 누구나 이 헤더를 붙일 수 있으므로 알림의 출발지가 그 행동을 보낸 주소일 때만 맞춤(`correlate._sent_from`) |
 | loot | 공격자가 대상에서 빼내 플랫폼에 제출한 값. 콘솔의 메뉴 이름은 데이터 제출 |
 | baseline | 라운드 시작 때 판정 스크립트가 출력한 내용(`Round.baseline`). 제출한 값을 맞춰 볼 정답과, 시작 때 이미 바뀌어 있던 목표가 들어 있음 |
-| edge | infra VM의 라우터와 그 위의 nginx. 공격자와 고객의 요청이 모두 여기를 지나 WAF로 감 |
+| edge | infra VM의 라우터와 그 위의 nginx. 공격자와 가상 사용자의 요청이 모두 여기를 지나 WAF로 감 |
 | replay | 플랫폼이 WAF 버전에 정상 요청을 다시 보내 막히는지 보는 시험. 실제 WAF가 아니라 cr-waf에 따로 띄운 임시 nginx(scratch)에서 함 |
 | posture | 라운드 시작 때의 Suricata 룰과 WAF 파일 텍스트. 문제 행의 `Problem.start_posture`(JSON `{"suricata_rules", "waf_files"}`)에 있음. 비어 있거나 한쪽이 비면 그쪽은 워게임의 초기 IDS 룰과 이미지 그대로의 WAF 파일로 시작함 |
 | probes | 룰 테스트에 쓰는 케이스별 요청, 응답, pcap. 워게임 버전의 점검이 `/data/probes/<id>/v<n>/`에 남기고 `bin/backup`이 함께 보관함. 점검이 끝날 때마다 방금 점검한 버전, 통과한 버전 중 최근 2개, 아직 판정하지 않은 라운드가 쓰는 버전만 남기고 삭제함(`wargames.probes_trimmed`) |
-| 점검 | 워게임 버전 하나로 range를 새로 띄워 정상 요청, 공격 알림, 목표별 공격 성공을 확인하는 관리자 작업. 기준마다 한 줄(`code`, `subject`, `passed`, `detail`)을 남기고 모든 줄이 통과해야 그 버전이 `passed`가 됨(DECISIONS 2026-12-10 「A wargame version passes only its own check」). 문서에 정상 요청이 없으면 정상 고객이 볼 페이지를 모아 채우고(`pages_collected`), 공격 요청이 없으면 목표마다 `not_tried`를 적고 통과시킴. 추가 화면으로 만든 워게임이 처음 통과하면 문제 하나를 공개함(DECISIONS 2026-12-24 「A wargame from a name and an image」) |
+| 점검 | 워게임 버전 하나로 range를 새로 띄워 정상 요청, 공격 알림, 목표별 공격 성공을 확인하는 관리자 작업. 기준마다 한 줄(`code`, `subject`, `passed`, `detail`)을 남기고 모든 줄이 통과해야 그 버전이 `passed`가 됨(DECISIONS 2026-12-10 「A wargame version passes only its own check」). 문서에 정상 요청이 없으면 가상 사용자가 볼 페이지를 모아 채우고(`pages_collected`), 공격 요청이 없으면 목표마다 `not_tried`를 적고 통과시킴. 추가 화면으로 만든 워게임이 처음 통과하면 문제 하나를 공개함(DECISIONS 2026-12-24 「A wargame from a name and an image」) |
 
 ## 매치업과 문제
 
@@ -133,13 +133,13 @@
 - 방어자의 결과 화면에는 그 라운드의 Kibana를 볼 수 있는 동안 "로그 보기" 버튼이 있음.
 - 남의 range에서 플레이한 사람의 결과 화면에는 그 사람이 들어간 새 라운드의 번호와 상태, 콘솔 버튼이 나옴.
 - 라운드가 데이터베이스에서 지워진 뒤 결과 주소를 열면 그 라운드의 기록으로 넘어감.
-- 라운드 내내 플랫폼이 정상 고객 트래픽을 보냄. 고객은 워게임의 정상 요청을 되풀이하고, 정상 요청이 없는 워게임에는
-  고객이 없음.
+- 라운드 내내 플랫폼이 정상 트래픽을 보냄. 가상 사용자는 워게임의 정상 요청을 되풀이하고, 정상 요청이 없는 워게임에는
+  가상 사용자가 없음.
 
 ### reload 검사
 
 WAF와 IDS의 reload 명령은 래퍼 스크립트를 거칩니다. 래퍼는 파일을 스냅샷으로 복사해 검사하고, 통과하면 reload합니다.
-거부하는 기준(`limit_req` 하한, 로그 설정 변경)과 실수(정상 고객을 막는 WAF 버전)를 세는 규칙은
+거부하는 기준(`limit_req` 하한, 로그 설정 변경)과 실수(가상 사용자를 막는 WAF 버전)를 세는 규칙은
 [DECISIONS.md](DECISIONS.md) "Current rules"의 Defence에 있습니다. 정상 요청을 막았는지는 터미널에 나오지 않습니다.
 
 - reload 래퍼는 로그 설정을 건드린 파일을 reload 전에 거부함. reload가 도는 동안은 그 파일을 저장할 수 없음.
@@ -163,7 +163,7 @@ WAF와 IDS의 reload 명령은 래퍼 스크립트를 거칩니다. 래퍼는 �
 
 문제에는 워게임, 학습자가 고를 수 있는 Agent 난이도(공개하려면 1개 이상), WAF와 IDS 설정(posture), 제한 시간(화면은 분,
 문서는 `time_limit_s`), 제목과 설명, 미션이 들어 있습니다. 문제에는 역할이 없고, 모든 문제를 공격과 방어 양쪽에서 할
-수 있습니다. 문제는 워게임의 목표를 모두 쓰고, 고객과 룰 테스트는 워게임의 정상 요청을 보냅니다. 규칙은
+수 있습니다. 문제는 워게임의 목표를 모두 쓰고, 가상 사용자와 룰 테스트는 워게임의 정상 요청을 보냅니다. 규칙은
 `docs/DECISIONS.md` 2026-12-08 「A problem names wargame, learner seat, bot step, ...」와 2026-12-26 「One problem a wargame, and the learner picks how to play it」에 있습니다.
 
 제목, 요약, 본문에는 공격과 방어가 함께 읽는 상황만 씁니다. 목표 목록, 실수 규칙, WAF가 DetectionOnly로 시작한다는 안내는
@@ -216,7 +216,7 @@ range에 방어로 들어간 사람은 range 화면을 열 수 없으므로, 라
 | `users/` | `users` | 계정, 로그인, 가입, 승인, 비밀번호 변경, 차단, 플레이어 토큰 | `SignInBlock`, `SignInCount`, `DisabledAccount`, `PasswordChangeRequired` |
 | `sandbox/` | `sandbox`(모델 없음) | range: pool, Heat stack, edge, 점프 접속, 바깥 장치를 아는 파일 전부 | 없음 |
 | `telemetry/` | `telemetry` | Elasticsearch, 이벤트, 알림, edge 요청 기록 | `Event`, `Detection`, `AlertCursor`, `AccessCursor`, `KeptRequests` |
-| `training/` | `training` | 워게임, 문제, 할당, 라운드, 고객 트래픽, 공격 API, 방어 API | `Wargame`, `WargameVersion`, `Problem`, `RoundSetup`, `Allocation`, `Round`, `Player`, `BotRun`, `BotNote`, `RoundRecord`, `CustomerRequest`, `Action`, `ToolRun`, `Origin`, `RuleTest`, `RuleSet`, `Mistake` |
+| `training/` | `training` | 워게임, 문제, 할당, 라운드, 정상 트래픽, 공격 API, 방어 API | `Wargame`, `WargameVersion`, `Problem`, `RoundSetup`, `Allocation`, `Round`, `Player`, `BotRun`, `BotNote`, `RoundRecord`, `CustomerRequest`, `Action`, `ToolRun`, `Origin`, `RuleTest`, `RuleSet`, `Mistake` |
 | `scoring/` | `scoring` | 대상의 정답 데이터, baseline, 목표, 점수 | `ObjectiveLoss` |
 
 공통 모듈: `cr/`(설정, 오류, URL, 스키마), `domain/`(Django 없는 규칙 함수), `testing/`(가짜 클라우드, 가짜
@@ -301,12 +301,12 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                errors.py    DomainError와 하위 클래스, 오류 코드
                handler.py   DRF 예외 처리기. 오류 형태 하나
                strings.py   strings/server.json 읽기
-  domain/      types.py  traffic.py(공용 고객 파일 검사, 고객 배분, limit_req 하한)  verdicts.py(룰 테스트 결과표, 저장만 함)  ids_rules.py(Suricata 룰 형식 검사, 이어지는 줄 합치기)
+  domain/      types.py  traffic.py(공용 가상 사용자 파일 검사, 가상 사용자 배분, limit_req 하한)  verdicts.py(룰 테스트 결과표, 저장만 함)  ids_rules.py(Suricata 룰 형식 검사, 이어지는 줄 합치기)
                wargames.py(워게임 문서와 내보내기 형식 검사)
                collect.py(사이트의 링크를 따라가 정상 요청 만들기. 최대 12쪽, 두 번 물어 같은 2xx를 끝까지 답한 페이지만)
                problems.py(문제 검증)  round_rules.py(매치업, 단계, 종료 조건)
                missions.py(미션의 검사 형식, 기록으로 미션 완료 판정, 워게임의 미션은 Sandbox에서만, 문제가 정한 미션은 모든 대전 방식에서 보임)
-               addresses.py(라운드마다 출발지 주소와 고객 주소를 무작위로 뽑음)
+               addresses.py(라운드마다 출발지 주소와 가상 사용자 주소를 무작위로 뽑음)
                bots.py(Agent 난이도)
                scoring/  correlate.py  metrics.py(케이스별 알림과 corroborated, 출발지별 자유 행동)  corroborate.py  objectives.py
                          fall.py(loot로 잃은 목표의 시각: 값이 담긴 응답, 고른 행동, 제출 순)
@@ -327,7 +327,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                edge.py      경계: infra nftables pool, spent 집합, conntrack 정리, 사이트 인증서를 edge에 넘기고 그 CA를 kali와 infra의 시스템 CA 저장소에 넣기
                jump.py      경계: 플랫폼 sshd 점프 권한(플레이어와 박스 쌍마다 하나), 키 생성과 보관(같은 박스 주소면 같은 키), 박스 계정의 authorized_keys
                attacker.py  경계: 공격 박스(출발지, set-origin, 명령 기록, 도구 이미지, 실행 중지)
-               customers.py 경계: infra VM의 고객 프로그램(cr-customers.service)과 고객 주소
+               customers.py 경계: infra VM의 정상 트래픽 프로그램(cr-customers.service)과 가상 사용자 주소
                terminals.py 웹 터미널의 tmux 서버(`-L <쪽>-<라운드>`, vm-terminal.sh가 띄움)를 라운드가 끝날 때 닫음
                notices.py   경계: 박스 알림 줄(`cr_notice`). 줄 읽기, 박스가 돌릴 logger 명령, 5141/tcp 리스너
                cloud_config.py  stack_plan.py  declaration.py(+declaration.yaml)  fabric.py
@@ -349,7 +349,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
   training/    Django 앱 하나. models.py에 Wargame부터 Mistake까지 모든 훈련 기록
                background.py  일을 자기 스레드에서 돌리고 실패를 로그에 남긴 뒤 DB 연결을 닫음. 단위 테스트는 그 자리에서 돌림
     content/   wargames.py(워게임과 버전 저장, revision, 내보내기, 가져오기, 지우기, 통과한 버전 고르기)
-               catalog.py(워게임 문서에서 목표, 케이스, 판정을 만들고 공용 고객 파일 읽기, limit_floor_rpm)  problems.py(중첩 문서, revision,
+               catalog.py(워게임 문서에서 목표, 케이스, 판정을 만들고 공용 가상 사용자 파일 읽기, limit_floor_rpm)  problems.py(중첩 문서, revision,
                내보내기, 가져오기, posture)  checks.py(점검: 자기 range를 띄워 기준마다 줄을 남기고 probes를 남김)
                trials.py(요청 테스트: 워게임마다 작성용 range 하나, 요청 하나를 보내 응답, 표식으로 찾은 알림, 공격에 성공한 목표를 돌려줌)
                scratch.py(관리자 계정과 Agent만 플레이한 워게임을 라운드와 기록까지 통째로 지움. manage.py remove_scratch_wargame)
@@ -381,16 +381,16 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                debrief.py     라운드 로그: records.keep이 기록의 debrief에 씀. 이벤트(명령과 실수 포함), 보낸 요청, 알림(엔진, 룰,
                               출발지마다 개수), 적용한 룰 버전, Agent 메모를 목록마다 시각 순으로 담음. 점수는 기록의 score에
                               있음. 읽는 화면과 API는 없음(user-orders #258)
-    traffic/   customers.py   정상 케이스와 고객 트래픽(사람은 정상 요청 중 GET과 미리 받는 페이지를 읽고, 쓰는 요청은 계획마다 한 번)
-               customers.yaml  모든 워게임에 같은 고객: 사람 수, 출발지 가중치, 브라우저, 크롤러와 스캐너, 초당 요청 수
-    attack/    actions.py     공격 API의 모든 동작, 고객 전송, 명령 기록, 공격 쪽 터미널
+    traffic/   customers.py   정상 케이스와 정상 트래픽(사람은 정상 요청 중 GET과 미리 받는 페이지를 읽고, 쓰는 요청은 계획마다 한 번)
+               customers.yaml  모든 워게임에 같은 가상 사용자: 사람 수, 출발지 가중치, 브라우저, 크롤러와 스캐너, 초당 요청 수
+    attack/    actions.py     공격 API의 모든 동작, 가상 사용자 전송, 명령 기록, 공격 쪽 터미널
                origins.py     출발지 pool, WAF 버전의 deny로 소진(spent_by_deny), 출발지 옮기기, edge 집합
                missions.py    미션 줄(단계와 목표), 로그를 읽을 때마다 새로 끝난 단계를 mission.done 이벤트로 남김
                cases.py       케이스 요청 만들기와 발사(X-Request-ID 마커)   tools.py  도구 인자
     defence/   rules.py       IDS 룰과 WAF 파일: 읽기, 검사, 테스트, posture 적용, WAF 쓰기, reload, 버전,
                               두 터미널의 reload 기록, 실수 검사(deny_checked, replay_checked), 직전 버전 되돌리기
                ruletest.py    검사 → probe 묶음 → 오프라인 실행 → 판정표
-               mistakes.py    사람 방어자의 실수(deny가 고객 주소를 덮음, 버전의 replay에서 WAF가 정상 요청을 막음)
+               mistakes.py    사람 방어자의 실수(deny가 가상 사용자 주소를 덮음, 버전의 replay에서 WAF가 정상 요청을 막음)
                               기록과 남은 기회
                terminal.py    방어 쪽 점프 권한 2개(WAF, IDS)    kibana_gate.py  views_kibana.py  Kibana 게이트
     management/commands/  prune  remove_scratch_wargame(연습으로 만든 워게임을 통째로 지우고 번호를 돌려줌)
@@ -510,7 +510,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
 | infra 라우터의 nftables 집합과 사이트 인증서(`edge-certificate`, `/etc/nginx/edge-tls`) | `sandbox/edge.py` | `deploy/roles/infra/edge.nft`가 `pool`, `spent` 집합을 선언 |
 | 플랫폼 점프 호스트와 박스 계정 키 | `sandbox/jump.py` | `platform/entrypoint.sh`가 점프 호스트의 `authorized_keys`를 만듦 |
 | 공격 박스 | `sandbox/attacker.py` | 없음 |
-| 고객 박스(infra VM의 `cr-customers` 유닛, 계정, 기록) | `sandbox/customers.py` | 없음 |
+| 가상 사용자 박스(infra VM의 `cr-customers` 유닛, 계정, 기록) | `sandbox/customers.py` | 없음 |
 | 박스 알림 줄(`cr_notice`, 줄 모양과 받는 포트) | `sandbox/notices.py` | 없음. 보내는 쪽 `deploy/roles/`의 래퍼와 rsyslog 설정은 검사 범위 밖 |
 | 대상의 정답 데이터 | `scoring/loot.py`(판정 스크립트 `/opt/range/reset`), `scoring/effect.py`(판정 스크립트 `/opt/range/check`). 두 판정 스크립트는 target VM에서 돌림 | 없음 |
 
@@ -543,16 +543,16 @@ sequenceDiagram
   R->>D: posture 적용(센서 전부, WAF). posture가 적지 않은 IDS 룰은 slot 기본 룰, WAF 파일은 이미지 그대로의 파일(`crs.stock`)로 되돌린 뒤 버전 1 기록. WAF는 posture가 SecRuleEngine을 적지 않으면 DetectionOnly로 시작
   R->>S: 판정 스크립트 reset과 check로 baseline 읽기
   R->>A: 출발지 pool 채우기(edge의 pool)
-  R->>R: Kibana space, infra VM의 고객 트래픽 시작
+  R->>R: Kibana space, infra VM의 정상 트래픽 시작
   loop 라운드가 도는 동안(타이머, API 요청, 박스 알림이 아래 일을 시작함)
-    R->>R: 타이머: 제한 시간(ends_at), 정상 요청 pass(시작 때 바로, 그 뒤 60초마다, pass마다 고객 기록 읽기와 종료 조건)
+    R->>R: 타이머: 제한 시간(ends_at), 정상 요청 pass(시작 때 바로, 그 뒤 60초마다, pass마다 가상 사용자 기록 읽기와 종료 조건)
     R->>D: 방어 알림과 방어 상태 요청이 알림을 수집함
     R->>S: 공격 요청과 케이스, edge의 request-done 알림, kali의 run-exited 알림 뒤 `check` 변경 관찰과 종료 조건, loot 제출 뒤 종료 조건
     R->>D: WAF의 waf-reload 알림: 버전 기록, deny 검사, deny가 덮는 출발지 소진, 종료 조건, replay와 실수 검사(실수면 직전 버전으로 되돌림)
     R->>A: 공격 상태 요청과 공격 플레이어의 이벤트 읽기가 명령 기록과 미션을 읽음, 도구 출력 요청이 끝난 실행을 닫음
   end
   R->>R: close_round: 공격자 끊기(edge의 origin 비움, 도구 실행 중지), ended로 바꿈
-  R->>R: end_reads: 고객 중지, 마지막 읽기(다른 읽기가 쥔 잠금만 기다림), 터미널 권한 회수
+  R->>R: end_reads: 가상 사용자 중지, 마지막 읽기(다른 읽기가 쥔 잠금만 기다림), 터미널 권한 회수
   R->>S: 판정 타이머(judge_late): 끝난 뒤 읽기가 끝난 뒤, 종료 시각에서 CR_JUDGE_AFTER_SECONDS가 지나고 range의 로그가 종료 시각까지 들어오면(상한 CR_LOGS_WAIT_SECONDS) 늦게 온 알림을 수집하고 목표를 정함
   O->>R: GET /api/rounds/<r>/score/
 ```
@@ -577,7 +577,7 @@ sequenceDiagram
 - 라운드를 끝낼 조건이 됐는지는 `lifecycle.end_if_due`가 봄. 이 함수는 다음 때에 불림.
   - 제한 시간: 라운드가 `running`이 될 때 `ends_at`에 타이머를 걺(`training/round/deadlines.py`, 스케줄러 스레드 하나인
     `cr/clock.py`).
-  - 정상 요청 pass: 시작 때 바로 한 번, 그 뒤 60초마다 타이머가 울리고 pass마다 고객 기록을 읽고 알림 수집도 시작함.
+  - 정상 요청 pass: 시작 때 바로 한 번, 그 뒤 60초마다 타이머가 울리고 pass마다 가상 사용자 기록을 읽고 알림 수집도 시작함.
   - 그 밖: loot 제출, 공격 요청과 케이스, edge의 `request-done` 알림과 kali의 `run-exited` 알림 뒤의 목표 확인, WAF
     reload 알림과 그 replay.
 - `ends_at`이 지난 뒤의 쓰기 요청은 409 `round_closed`로 거절함(`auth.refuse_write`).
@@ -835,7 +835,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   걸린 파일 이름을 모두 찍고 멈추고, `sudo nginx -t`, `-T`도 지금 파일에 같은 검사를 돌림. 센서의 래퍼(`deploy/roles/infra/suricatasc`)도
   `config: logging` 검사를 스냅샷에 돌려 걸리면 불러오기 전에 멈춤.
 - WAF를 reload하면 터미널에는 nginx의 출력만 나옴(2026-12-06 결정, user-orders #162). 막힌 정상 요청이나 실수 횟수는
-  나오지 않음. 정상 고객을 막는 파일도 일단 적용되고, 아래 검사에서 실수가 나오면 플랫폼이 직전 버전으로
+  나오지 않음. 가상 사용자를 막는 파일도 일단 적용되고, 아래 검사에서 실수가 나오면 플랫폼이 직전 버전으로
   되돌림(2026-12-13, user-orders #210).
   - 플랫폼에 물어 거부하는 경우는 `limit_req` 하한 하나임. 래퍼(`deploy/roles/waf/nginx`)는 스냅샷의 nginx 방어 파일에
     `limit_req`나 `limit_req_zone`이 있고 해시가 플랫폼이 직접 불러오는 중인 목록(`/var/lib/cr-reloaded/waf.passed`)에
@@ -846,16 +846,16 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - 실수(`training/defence/mistakes.py`)는 WAF 로그를 읽지 않고 터미널 WAF 버전을 기록할 때 셈(user-orders #210). 검사는
   deny 검사와 replay 검사 2가지임.
   - deny 검사: 버전을 기록하면(`rules.record_waf_reload`) 바로 함(`rules.deny_checked`). 그 버전의 nginx `deny`나,
-    엔진이 켜져 있을 때 ModSecurity `@ipMatch`가 고객 주소를 덮는지 봄(`crs.denied_addresses`). 고객 주소는
+    엔진이 켜져 있을 때 ModSecurity `@ipMatch`가 가상 사용자 주소를 덮는지 봄(`crs.denied_addresses`). 가상 사용자 주소는
     `sandbox/customers.py`에서 읽고, 크롤러 주소 `Round.traffic["crawler_addresses"]`는 뺌. nginx 방어 파일의
     `modsecurity_rules`에 넣은 룰도 같이 읽음(`crs.inline_rules`). `location` 안에 적은 `!@ipMatch`와 `chain`으로 다른
     조건을 붙인 `!@ipMatch`는 관리자 페이지 같은 일부 경로만 막으므로 nginx의 `location` 안 `deny all`처럼 세지 않음.
-    이런 버전도 replay에서 정상 요청을 막으면 실수임. 고객 주소를 적은 `@ipMatch`는 `location` 안에 있어도 셈.
+    이런 버전도 replay에서 정상 요청을 막으면 실수임. 가상 사용자 주소를 적은 `@ipMatch`는 `location` 안에 있어도 셈.
   - 엔진 모드는 nginx가 정하는 대로 읽음(`crs.named_rule_engine`): `server.conf`의 server 단계에서 처음 나온
     `SecRuleEngine`, 그것이 없으면 CRS 파일의 마지막 `SecRuleEngine`. `http.conf`에 적은 `SecRuleEngine`은 nginx가 쓰지
     않음.
   - replay 검사: 정상 요청 replay(아래 룰 테스트)가 끝나면 버전마다 WAF가 정상 요청을 막았는지
-    봄(`rules.replay_checked`). 모든 버전을 검사함. `proxy_pass`가 없는 `location`은 막는 지시어가 없어도 고객에게 404를
+    봄(`rules.replay_checked`). 모든 버전을 검사함. `proxy_pass`가 없는 `location`은 막는 지시어가 없어도 가상 사용자에게 404를
     주기 때문임. 상태 코드와 상관없이 사이트에 넘기지 않고 WAF가 스스로 답한 요청을 막은 요청으로 봄. `limit_req`와
     `limit_conn`은 replay에서 막지 않으므로(아래 룰 테스트) 실수가 되지 않음.
   - 실수는 버전마다 한 행으로 남김(`Mistake`, `at`은 그 버전의 `took_effect`, `kind`는 `customer_denied`나
@@ -864,7 +864,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   - 라운드 시작 버전, 플랫폼이 쓴 파일, 파일이 그대로인 reload, IDS 변경, 방어 Agent의 버전은 세지 않음. 라운드 스냅샷에 정상
     요청(`round.benign_cases`)이 없으면 실수도 세지 않음(`mistakes.counted_for`가 false). 저장된 옛 라운드의
     `customer_refused`는 그대로 보임.
-- 실수가 처음 나온 버전이나 `deny`가 고객 주소를 덮은 방어 Agent 버전의 파일을 WAF가 아직 돌리고 라운드가 도는 중이면,
+- 실수가 처음 나온 버전이나 `deny`가 가상 사용자 주소를 덮은 방어 Agent 버전의 파일을 WAF가 아직 돌리고 라운드가 도는 중이면,
   플랫폼이 그런 문제가 없는 직전 버전의 파일을 되돌려 놓고 nginx를 reload함(`rules.put_previous_back` → `crs.apply`, 이벤트 `rule.rolled_back`에 되돌리기 전 버전, 되돌린 버전,
   그때 마지막 버전을 적음).
   - 그 뒤 방어자가 다시 reload할 때까지는 되돌린 버전이 적용된 것으로 봄(`rules.running_waf`). 되돌린 파일 그대로
@@ -920,23 +920,23 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
     하나(`--config`, 요청마다 `next`)로 SSH 한 번에 보내고 임시 audit log와 답 기록을 읽은 뒤 내림. 답 기록은 임시
     nginx가 요청마다 남기는 클라이언트 포트(`$realip_remote_port`), 상태, 사이트의
     상태(`$upstream_status`)임(`crs.ANSWER_SHAPE`).
-    - `curl`은 `127.0.0.1`에서 보내지만 임시 nginx와 ModSecurity는 고객 주소에서 온 요청으로 읽음: 요청마다
-      `X-Forwarded-For`에 고객 주소를 적고, 임시 nginx는 실제 WAF가 edge의 `X-Forwarded-For`를 믿는 것처럼 `127.0.0.1`이
+    - `curl`은 `127.0.0.1`에서 보내지만 임시 nginx와 ModSecurity는 가상 사용자 주소에서 온 요청으로 읽음: 요청마다
+      `X-Forwarded-For`에 가상 사용자 주소를 적고, 임시 nginx는 실제 WAF가 edge의 `X-Forwarded-For`를 믿는 것처럼 `127.0.0.1`이
       보낸 `X-Forwarded-For`를 클라이언트 주소로 씀(`crs.ASKED_BY_THE_CUSTOMER`). 그 주소는 라운드 중 정상
       요청(`customers.fire_pass`)이 같은 케이스를 보내는 주소임. 크롤러 주소와 `declaration.yaml`에서 `operator`가 있는
-      출발지(Google, Censys 등)의 주소는 뺌(`domain.addresses.people_of`). 고객 주소를 적지 않으면 `127.0.0.1`을 허용
-      목록에 넣은 방어 파일(`allow 127.0.0.1; deny all;`, `!@ipMatch 127.0.0.1,...`)이 고객을 막아도 replay가 찾지 못함.
-      워게임 점검의 알림 검사는 라운드가 없어 고객 주소를 적지 않음.
+      출발지(Google, Censys 등)의 주소는 뺌(`domain.addresses.people_of`). 가상 사용자 주소를 적지 않으면 `127.0.0.1`을 허용
+      목록에 넣은 방어 파일(`allow 127.0.0.1; deny all;`, `!@ipMatch 127.0.0.1,...`)이 가상 사용자를 막아도 replay가 찾지 못함.
+      워게임 점검의 알림 검사는 라운드가 없어 가상 사용자 주소를 적지 않음.
     - 임시 nginx는 방어 파일의 `limit_req`와 `limit_conn`을 dry run으로 돌림(`crs.LIMITS_RUN_DRY`, 방어 파일이 적은
       `limit_req_dry_run`, `limit_conn_dry_run`은 삭제함). 정상 요청을 간격 없이 잇달아 보내므로 그대로 두면
-      `$server_name`처럼 고객 전체가 같이 쓰는 키의 제한이 앞의 몇 건 뒤로는 모두 503으로 답해, 그 뒤 단계(`auth_basic`,
+      `$server_name`처럼 가상 사용자 전체가 같이 쓰는 키의 제한이 앞의 몇 건 뒤로는 모두 503으로 답해, 그 뒤 단계(`auth_basic`,
       `proxy_pass` 없는 `location`)에서 막는 버전을 찾지 못함.
     - 요청마다 `Connection: close`로 새 연결을 쓰므로 `curl`이 찍는 자기 포트로 그 요청의 기록을
       찾음(`crs.HEARD_SHAPE`). 방어 파일이 `set`이나 `map`으로 `$http_x_request_id`를 바꿀 수 있어 마커로는 찾지 않음.
-    - `User-Agent`를 적지 않은 정상 요청에는 고객의 브라우저 이름을 붙임(`customers.yaml`의 `agents`를 정상 요청
+    - `User-Agent`를 적지 않은 정상 요청에는 가상 사용자의 브라우저 이름을 붙임(`customers.yaml`의 `agents`를 정상 요청
       순서대로 돌아가며 하나씩, `domain.traffic.browser_of`). 라운드 중 60초마다 보내는 정상
       요청(`customers.fire_pass`)도 같은 이름으로 보냄. 붙이지 않으면 `curl`의 이름으로 나가, `curl`을 막는 방어 파일이
-      고객을 막은 것으로 셈. 기록에 쓰는 변수를 다시 정의하는 파일은 nginx가 거부하고, `access_log`는 플랫폼이 거부함.
+      가상 사용자를 막은 것으로 셈. 기록에 쓰는 변수를 다시 정의하는 파일은 nginx가 거부하고, `access_log`는 플랫폼이 거부함.
     - 기록이 없는 요청은 `curl`이 받은 상태가 400 이상이면 WAF가 막은 것으로 봄.
     - WAF가 막은 것으로 보는 답은 2가지임. 사이트에 묻지 않은 답(`return 404`, 답 없이 끊는 `return 444`, redirect도
       포함)과 사이트가 준 상태를 400 이상으로 바꾼 답임(`crs.refused_by_waf`). 사이트 자체의 400 이상, 응답 없는 사이트
@@ -950,7 +950,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   사이트를 시험).
 - `GET ids/terminal/`: 첫 센서가 있는 노드(cr-infra) 관리 주소로 가는 두 번째 점프 권한, 계정 `analyst`(키 이름
   `cr-session-<player>-ids`). 토폴로지의 `cr-ids`가 적은 룰 파일만 쓸 수 있고 eve 로그는 `adm`으로 읽으며,
-  `sudo suricata -T`와 토폴로지의 reload 명령(`suricatasc -c reload-rules`)만 root로 돌림. 라우터 파일, 고객
+  `sudo suricata -T`와 토폴로지의 reload 명령(`suricatasc -c reload-rules`)만 root로 돌림. 라우터 파일, 가상 사용자
   프로그램과 기록, docker, `nft`에는 닿지 않고 네트워크는 `127.0.0.0/8`과 `::1`만 닿음. 이 박스의 로그 중계가
   자기 주소의 514번에서 받은 로그를 WAF 로그로 넘기기 때문에, 자기 주소로 가는 패킷(이것도 `lo`로 나감)도 막음.
 - 두 권한 모두 라운드가 끝나면 회수하고,
@@ -1075,12 +1075,12 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 | 막은 방법 | 소진되나 |
 |---|---|
 | 방어자가 reload한 WAF 버전의 nginx `deny`가 그 IP를 덮음 | 됨. 그 버전이 적용된 시각(`took_effect`)에 |
-| 그 `deny`가 고객 주소도 덮어 되돌림(`deny all;` 등) | 안 됨 |
+| 그 `deny`가 가상 사용자 주소도 덮어 되돌림(`deny all;` 등) | 안 됨 |
 | nginx `limit_req` | 안 됨(2026-12-13, user-orders #210) |
 | CRS 룰의 403, ModSecurity `@ipMatch` | 안 됨 |
 | `geo`와 `return 403` | 안 됨 |
 
-- `limit_req` 하한은 `platform/training/traffic/customers.yaml`에서 가장 바쁜 정상 고객 출발지의 분당 요청 수의 두 배임
+- `limit_req` 하한은 `platform/training/traffic/customers.yaml`에서 가장 바쁜 가상 사용자 출발지의 분당 요청 수의 두 배임
   (`limit_floor_rpm`). 정상 요청이 있는 워게임은 모두 같은 하한(90 r/m, burst 4)이고, 없는 워게임은 하한이 없음.
   하한보다 낮은 `limit_req`는 reload 때 거부됨.
 - 소진돼도 kali는 그 주소를 그대로 씀. 그 주소의 요청은 nginx까지 가서 `deny`의 403을 받음.
@@ -1092,7 +1092,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - 출발지가 다 떨어지면 공격 API 쓰기는 `409 origins_spent`이고 라운드가 끝남.
 - 공격 API 응답에는 남은 출발지가 실림. 성공 응답은 `remaining` 블록, 모든 응답은 `X-Origin`, `X-Origins-Left` 헤더임.
   콘솔에는 "남은 IP"로 보임.
-- 정상 고객 요청은 infra VM에서 고객 주소로 나감. 고객 주소는 소진 대상이 아니고 공격 출발지와 겹치지 않음.
+- 가상 사용자 요청은 infra VM에서 가상 사용자 주소로 나감. 가상 사용자 주소는 소진 대상이 아니고 공격 출발지와 겹치지 않음.
 
 위 동작은 코드에서 다음과 같이 구현합니다.
 
@@ -1100,7 +1100,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   플랫폼이 뜰 때 읽기는 `lifecycle.terminal_reloads`) `lifecycle.spent_by_versions`가 터미널 버전마다
   `attack.spend_by_deny` → `origins.spent_by_deny`를 불러, 아직 소진되지 않은 출발지 가운데 그 버전의 nginx `deny`가
   덮는 것(`crs.nginx_denied`, location 안의 `deny all`은 빼고)을 그 버전의 `took_effect`로 `spent_by: deny` 소진함.
-  - `deny`가 고객 주소를 덮은 버전(`defence.deny_put_back`)은 되돌리므로 건너뜀. 방어 Agent의 버전도 되돌리고, 실수는
+  - `deny`가 가상 사용자 주소를 덮은 버전(`defence.deny_put_back`)은 되돌리므로 건너뜀. 방어 Agent의 버전도 되돌리고, 실수는
     사람만 셈. 정상 요청이 없는 워게임에서는 되돌리지 않으므로 그런 `deny`도 소진함.
   - 라운드 시작과 끝 사이의 버전만 셈. 한 번 소진된 출발지는 처음 소진 시각을 지킴. nginx 오류 로그는 Kibana에만 감.
 - ModSecurity-nginx는 phase:1 룰을 rewrite 단계에서, phase:2 룰을 preaccess 단계에서 `limit_req`보다 먼저 실행함. nginx
@@ -1117,13 +1117,13 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
     멈춤(`stopped_by: origin_left`).
   - `spent` 집합은 소진된 출발지 가운데 kali가 떠난 것(`left_at`이 있는 것)만 담음. 소진되지 않은 채 떠난 출발지는
     `left_at`이 없고 `pool`에만 남음.
-- 고객 요청은 kali를 거치지 않고 infra VM에서 나감. infra는 고객 주소를 dummy 링크 `customers`에 /32로 들고,
-  그 주소에서 같은 VM의 edge(라우터 주소 443)로 보냄. 고객 주소는 바깥 NIC로 들어오지 않으므로 `pool`에도 `spent`에도
-  들어가지 않고, kali가 고객 주소를 붙여 보내면 `pool` 밖 주소라 edge에서 버려짐.
-- 라운드를 시작할 때 `origins.draw_addresses`가 출발지마다 공격자 주소 하나와 고객과 봇 주소를 그 대역의 호스트
+- 가상 사용자 요청은 kali를 거치지 않고 infra VM에서 나감. infra는 가상 사용자 주소를 dummy 링크 `customers`에 /32로 들고,
+  그 주소에서 같은 VM의 edge(라우터 주소 443)로 보냄. 가상 사용자 주소는 바깥 NIC로 들어오지 않으므로 `pool`에도 `spent`에도
+  들어가지 않고, kali가 가상 사용자 주소를 붙여 보내면 `pool` 밖 주소라 edge에서 버려짐.
+- 라운드를 시작할 때 `origins.draw_addresses`가 출발지마다 공격자 주소 하나와 가상 사용자와 봇 주소를 그 대역의 호스트
   가운데에서 무작위로 뽑음(`domain/addresses.py`, 대역 크기 그대로, 한 라운드에서 겹치지 않음, kali의 고정 주소 제외,
   필요한 수보다 호스트가 많지 않은 대역은 전부). 공격자 주소는 kali 인터넷 NIC에 /32로(고정 주소 말고는 지움),
-  고객 주소는 infra의 `customers`에 /32로(먼저 비움) 붙이고 `Round.traffic["addresses"]`에 적음. `Origin` 행,
+  가상 사용자 주소는 infra의 `customers`에 /32로(먼저 비움) 붙이고 `Round.traffic["addresses"]`에 적음. `Origin` 행,
   `origins.customer_origins`, `training.defence.rules.customer_addresses`가 이 값을 읽음. slot은
   부팅할 때 고정 주소로 뜨고, 라운드를 시작할 때 이 주소로 바뀜.
 - 출발지를 쓸 때(`attacker.wear_origin`) `set-origin`의 SNAT과 함께 kali 기본 경로의 `src`도 그 주소로 바꿈.
@@ -1144,7 +1144,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   식으로 채움.
   - 행동에 적는 출발지는 kali가 지금 쓰는 주소(`worn_at`이 가장 늦은 출발지)임. 그래서 소진된 뒤 공격자가 아직 옮기지
     않은 사이에 보낸 행동도 실제로 나간 IP로 적힘.
-  - 고객과 방어 쪽 사이트 패널은 infra에서 고객 주소로 보내고, 라운드가 없는 probe 할당은 케이스마다 쓰는 출발지를
+  - 가상 사용자와 방어 쪽 사이트 패널은 infra에서 가상 사용자 주소로 보내고, 라운드가 없는 probe 할당은 케이스마다 쓰는 출발지를
     `sandbox.edge.admit`으로 `pool`에 넣음.
 
 ## 이벤트
@@ -1155,7 +1155,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 |---|---|
 | `round.starting`(시작 준비에 들어감, 시작을 누른 시각을 담음), `round.start_refused`(시작이 거절되어 라운드가 시작 전으로 돌아감), `round.started`, `round.ending`(끝내기 시작, 이유를 담음), `round.ended`, `round.judged`, `player.joined`, `player.bot_run`(Agent 실행의 상태가 바뀜: 가져감, 멈춤, 끝냄. 콘솔 머리줄과 range 화면이 다시 읽음) | 양쪽 |
 | `action.sent`, `tool.started`, `tool.ended`, `command.run`, `commands.stopped`, `commands.unmarked`, `origin.spent`, `origin.switched`, `origins.spent`, `loot.refused`, `mission.done`(미션 하나가 끝남. 단계가 보이는 라운드, 곧 sandbox 라운드와 문제가 단계를 정한 라운드에서만 남김. 레드팀 메모가 읽음) | 공격, 관리자 |
-| `alert.seen`, `rule.applied`, `rule.refused`, `rule.rolled_back`(실수가 나온 버전이나 고객 주소를 막은 방어 Agent의 버전을 플랫폼이 직전 버전으로 되돌림), `defence.mistake`, `origin.refused`(deny로 공격자 IP 하나를 막음) | 방어, 관리자 |
+| `alert.seen`, `rule.applied`, `rule.refused`, `rule.rolled_back`(실수가 나온 버전이나 가상 사용자 주소를 막은 방어 Agent의 버전을 플랫폼이 직전 버전으로 되돌림), `defence.mistake`, `origin.refused`(deny로 공격자 IP 하나를 막음) | 방어, 관리자 |
 | `objective.lost` | 양쪽(누구 행동인지는 관리자만, 방어 실패로 잃은 목표는 `penalty: true`) |
 
 점수와 판정은 행(`Action`, `Detection`, `ObjectiveLoss`, `RuleTest`, `RuleSet`)을 읽습니다. 이벤트는 피드로만 쓰고, `mission.done`만 레드팀 메모의 단계 완료를 담습니다.
@@ -1335,13 +1335,13 @@ range가 없으면 워게임을 누를 때 만듭니다. 네트워크 구성, �
     전에 룰 파일을 `/var/lib/cr-reloaded/ids`에 복사하고, `config: logging` 룰이 있으면 불러오지 않고 멈추고, 아니면
     원래 경로에 root 전용으로 깔고, reload가 끝나면 ACL을 돌려줌(`/var/lib/cr-reloaded`는 두 박스 모두 root 0700).
   - `suricata.yaml`, 룰 폴더, eve 로그, rsyslog는 읽기 전용이고, `/usr/local/share/slot`(edge.nft, 로그 중계)과
-    `/var/lib/cr-ruletest`는 root 0700, 고객 홈과 프로그램 폴더는 `cr-users` 0750임.
+    `/var/lib/cr-ruletest`는 root 0700, 가상 사용자 홈과 프로그램 폴더는 `cr-users` 0750임.
   - nft 규칙(`/etc/nftables.conf`)은 WAF보다 좁아서 `lo`로 나가는 패킷도 목적지가 `127.0.0.0/8`, `::1`일 때만
     통과시킴(로그 중계가 자기 주소의 514번에 있기 때문). 이 파일에는 그 테이블만 있어 `nftables.service`를 켜도
     `slot-boot`가 읽는 edge 테이블은 그대로임.
-- `deploy/roles/infra/`: 고객 계정 `cr-users`, `/usr/local/lib/cr-users/customers.py`, 켜지 않은 유닛
-  `cr-customers.service`(플랫폼이 라운드 시작 때 켜고 끝날 때 끔). `slot-boot`가 고객 주소를 dummy 링크 `customers`에
-  /32로 붙이고 사이트 이름을 라우터 주소(`ROUTER`)로 `/etc/hosts`에 적음. 고객도 edge의 HTTPS로 들어가고 시스템 CA
+- `deploy/roles/infra/`: 가상 사용자 계정 `cr-users`, `/usr/local/lib/cr-users/customers.py`, 켜지 않은 유닛
+  `cr-customers.service`(플랫폼이 라운드 시작 때 켜고 끝날 때 끔). `slot-boot`가 가상 사용자 주소를 dummy 링크 `customers`에
+  /32로 붙이고 사이트 이름을 라우터 주소(`ROUTER`)로 `/etc/hosts`에 적음. 가상 사용자도 edge의 HTTPS로 들어가고 시스템 CA
   저장소로 인증서를 검증함. 그 저장소에는 플랫폼이 사이트 인증서를 서명한 CA가 들어 있음.
 - `deploy/roles/infra/edge.conf`, `edge-certificate`: edge의 nginx. 라우터의 internet 주소 443에서 TLS를 끝내고 WAF의
   dmz 주소 80으로 평문 HTTP를 넘김(`X-Forwarded-For`에 클라이언트를 덧붙이고 `X-Forwarded-Proto: https`). 80은 https로
@@ -1349,7 +1349,7 @@ range가 없으면 워게임을 누를 때 만듭니다. 네트워크 구성, �
   - WAF에 넘기지 않고 스스로 답한 요청(잘못된 요청 줄의 400, 긴 URI의 414, 80의 301)만 WAF 접근 로그 형식으로
     `/var/log/nginx/edge-access.json`에 남김(Kibana).
   - 판정이 읽는 요청 기록은 따로 `/var/log/nginx/edge-record.json`에 모든 요청을 남김: 연결 주소(`client_ip`, 공격
-    출발지나 고객 주소), 요청 줄, edge가 보낸 상태, WAF가 준 상태(`waf_status`, edge가 스스로 답했으면 빈 값), WAF가
+    출발지나 가상 사용자 주소), 요청 줄, edge가 보낸 상태, WAF가 준 상태(`waf_status`, edge가 스스로 답했으면 빈 값), WAF가
     붙인 `X-Upstream-Status`(`site_status`, WAF가 스스로 답했으면 빈 값), 마커. edge는 그 헤더를 클라이언트에 넘기지
     않음(`proxy_hide_header`). infra가 `edge-<slot> edge-record`로 넘기고 filebeat가 `event.module: edge_record`로
     `logs-edge-<slot>`에 넣음.
@@ -1360,13 +1360,13 @@ range가 없으면 워게임을 누를 때 만듭니다. 네트워크 구성, �
     들어감(`elastic.refused_by_nginx_alone`).
   - 404는 막은 요청으로 세지 않음: 방어 파일이 자기 `add_header`를 적은 `location`에는 `X-Upstream-Status`가 붙지 않아,
     사이트가 준 404와 WAF의 `return 404`를 edge 기록으로 가를 수 없음.
-  - 443의 요청마다 `request-done` 알림 줄을 syslog로 보냄. `slot-boot`가 `/etc/nginx/edge-customers.conf`에 적는 고객
+  - 443의 요청마다 `request-done` 알림 줄을 syslog로 보냄. `slot-boot`가 `/etc/nginx/edge-customers.conf`에 적는 가상 사용자
     주소의 요청은 보내지 않음.
   - 인증서와 키는 `/etc/nginx/edge-tls`(root 0700, 키 0600)에 있고, 부팅 때는 7일짜리 자체 서명 임시 인증서를 씀.
     `edge-certificate`가 표준 입력으로 체인과 키를 받아 키가 맞는지, `nginx -t`가 통과하는지 확인한 뒤 바꾸고 지문을
     출력함(DECISIONS 2026-12-11). 플랫폼은 range를 설정할 때 kali와 infra에 CA를 먼저 넣고 인증서를 넘기므로, 임시
     인증서로는 라운드가 시작되지 않음.
-- `apps/board/`: `set_passwords` 명령. w1의 판정 스크립트 `reset`이 라운드 시작 때 고객 seed 비밀번호를 다시 넣을 때
+- `apps/board/`: `set_passwords` 명령. w1의 판정 스크립트 `reset`이 라운드 시작 때 가상 사용자 seed 비밀번호를 다시 넣을 때
   씀(`wargames/w1/image/range/reset`).
 
 ### 구성
@@ -1410,12 +1410,12 @@ flowchart TB
 | VM | 맡는 일 |
 |---|---|
 | kali | 공격 박스이자 인터넷 역할. 30개국의 /24 대역마다 출발지 주소를 하나씩, 모두 30개 씀 |
-| infra | 라우터(nftables, 공인 IP 121.134.88.42), 사이트의 TLS를 끝내는 nginx, Suricata 센서(라우터의 `dmz` NIC), log-server, 정상 고객 프로그램 |
+| infra | 라우터(nftables, 공인 IP 121.134.88.42), 사이트의 TLS를 끝내는 nginx, Suricata 센서(라우터의 `dmz` NIC), log-server, 정상 트래픽 프로그램 |
 | waf | nginx와 ModSecurity, CRS. 모든 공격이 여기를 지남 |
 | target | 워게임의 앱. w1은 Docker 컨테이너 `board`, `board-db`이고 DB는 VM 안 Docker 내부망에만 있음. w2는 VM에 설치한 nginx, PHP-FPM, MariaDB이고 DB는 VM 안에서만 받음 |
 
 - 사이트는 HTTPS로만 받음. 라우터의 nginx(edge)가 443에서 TLS를 끝내고 WAF로 평문 HTTP를 넘기며, 80은 https로 301을 돌려줌.
-  포트포워딩은 없음. `w<번호>.<사이트 도메인>`은 Kali와 infra(고객)의 `/etc/hosts`에서 공인 IP
+  포트포워딩은 없음. `w<번호>.<사이트 도메인>`은 Kali와 infra(가상 사용자)의 `/etc/hosts`에서 공인 IP
   121.134.88.42로 풀림(DECISIONS 2026-12-07). 인증서는 플랫폼이 직접 만든 CA로 서명함(DECISIONS 2026-12-27).
   WAF의 server는 하나이므로 어느 `Host`든 그 stack의 사이트로 감.
 - 센서는 라우터의 `dmz` NIC에서 edge와 WAF 사이의 평문 HTTP를 봄. WAF가 막은 요청도 센서에 닿음.
@@ -1558,7 +1558,7 @@ SQLite 대신 쓰는 이유는 `docs/DECISIONS.md` 2026-11-25에 있습니다.
    버전으로 작성용 range를 띄우고(이미 있으면 `409`와 그 range), `GET`이 상태(`building`, `ready`, `closed`)를
    읽음(만드는 동안에는 이 읽기가 range의 반납을 미룸).
    - `POST .../range/try/`(`staff_wargame_try`)에 `{"kind": "benign"|"attack", "entry": {요청 하나}}`를 보내면 정상
-     요청은 고객 박스에서, 공격 요청은 kali에서 WAF를 거쳐 나가고 응답 코드, 본문 앞부분, 그 요청이 울린 IDS와 WAF
+     요청은 가상 사용자 박스에서, 공격 요청은 kali에서 WAF를 거쳐 나가고 응답 코드, 본문 앞부분, 그 요청이 울린 IDS와 WAF
      알림(엔진, 룰, signature마다 한 줄과 건수 `count`), 공격이면 판정 스크립트가 잃었다고 한 목표를 돌려줌. 한 range에서는
      한 번에 하나만 보내고, 보내는 중에 또 보내면 `409 try_running`. 요청 테스트는 저장된 최신 버전의 목표로 판정함.
    - 최신 버전이 이미지, 포트, 초기 IDS 룰을 바꿨으면 range 상태의 `outdated`가 `true`이고 요청 테스트는

@@ -16,7 +16,7 @@ BODY_MAX = 500
 TEXT_FIELDS = ("title", "summary", "body")
 TEXT_MAX = {"summary": SUMMARY_MAX, "body": BODY_MAX}
 SCREEN_WORDS = (
-    ("정상 사용자", "정상 고객"), ("정상 회원", "정상 고객"), ("AI 공격자", "공격 Agent"), ("AI 방어자", "방어 Agent"),
+    ("정상 사용자", "정상 트래픽"), ("정상 회원", "정상 트래픽"), ("AI 공격자", "공격 Agent"), ("AI 방어자", "방어 Agent"),
     ("AI 관제 요원", "방어 Agent"), ("방어 봇", "방어 Agent"), ("공격 봇", "공격 Agent"), ("경보", "알림"),
     ("SQL 삽입", "SQL 인젝션"),
 )
