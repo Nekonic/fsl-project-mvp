@@ -179,7 +179,7 @@ def test_a_restarted_platform_puts_a_running_round_s_addresses_back_into_a_reboo
 def test_the_round_s_customers_play_its_benign_requests_and_their_records_become_its_customer_requests(
         cloud, running, beside):
     slot = cloud.in_slot(running.allocation.slot)
-    [started] = slot.customers.matching("systemctl start cr-customers.service")
+    [started] = slot.customers.matching("systemctl restart cr-customers.service")
     plan = json.loads(started.stdin)
     people = [index for index, user in enumerate(plan["users"]) if user["kind"] == "person"]
     slot.customers.answer("cr.records=", 'cr.records=\n{"marker": "m1", "action": "home", "method": "GET", "path": "/", '
@@ -192,4 +192,4 @@ def test_the_round_s_customers_play_its_benign_requests_and_their_records_become
     assert list(CustomerRequest.objects.filter(marker="m1").values_list("round", "benign_case")) == [(running.pk, None)]
     running.snapshot["round"]["benign_cases"] = []
     slot.customers.sent.clear()
-    assert customers.start(running) is False and not slot.customers.matching("systemctl start cr-customers.service")
+    assert customers.start(running) is False and not slot.customers.matching("systemctl restart cr-customers.service")

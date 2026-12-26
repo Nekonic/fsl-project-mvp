@@ -96,7 +96,7 @@ the `objectives` of `wargames/w2/wargame.json`. An attack that achieves anything
 if it achieved nothing.
 
 **Benign traffic is a handful of cases and a modelled population, not real
-users.** The customers' program on the infra VM (`deploy/roles/infra/customers.py`,
+users.** Locust on the infra VM (`deploy/roles/infra/locustfile.py`,
 `sandbox/customers.py`) replays the round's benign requests from the people and
 bots `platform/training/traffic/customers.yaml` describes, and the platform fires
 the benign cases. Several benign cases look like an

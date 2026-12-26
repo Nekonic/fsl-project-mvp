@@ -1,7 +1,18 @@
 import ast
-import importlib.util
 import json
+import os
 import random
+import re
+import shutil
+import signal
+import ssl
+import subprocess
+import sys
+import threading
+import time
+import tomllib
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -13,6 +24,8 @@ from training.models import Round
 from training.traffic import customers
 
 REPO = Path(__file__).resolve().parents[3]
+INFRA = REPO / "deploy" / "roles" / "infra"
+UNIT = (INFRA / "cr-customers.service").read_text()
 HOSTS = {wargame: f"{wargame}.range.fsl.aps.or.kr" for wargame in examples.EXAMPLES}
 ORIGINS = [{"id": name, "addresses": [f"{network}.{last}" for last in lasts], "operator": operator}
            for name, network, lasts, operator in (
@@ -49,30 +62,85 @@ def planned(users, wargame="w1", seed="3", **given) -> dict[str, list[tuple[int,
     return came
 
 
-class Program:
-    def __init__(self, folder: Path, host: str, user: dict, rate: float = 1000.0):
-        spec = importlib.util.spec_from_file_location("customers_program",
-                                                      REPO / "deploy" / "roles" / "infra" / "customers.py")
-        self.loaded = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(self.loaded)
-        plan = folder / "plan.json"
-        plan.write_text(json.dumps({"host": host, "rate": rate, "flows": [], "users": [
-            {**user, "target": f"https://{host}", "bind": "175.192.0.11"}]}))
-        self.box = self.loaded.Customers(str(plan), str(folder / "records"))
-        self.box.look()
-        self.box.exchange = self.exchanged
-        self.sent = []
+class Site(ThreadingHTTPServer):
+    def __init__(self, answers=(), certificate: Path | None = None):
+        super().__init__(("127.0.0.1", 0), Visited)
+        self.answers, self.sent, self.held, self.under_way = list(answers), [], threading.Event(), 0
+        self.held.set()
+        if certificate:
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(certificate)
+            self.socket = context.wrap_socket(self.socket, server_side=True, do_handshake_on_connect=False)
+        self.url = f"{'https' if certificate else 'http'}://127.0.0.1:{self.server_port}"
 
-    def exchanged(self, user, method, path, headers, body, timeout):
-        self.sent.append({"asked": (method, path), "headers": headers, "body": body, "timeout": timeout})
-        answer = self.loaded.Answer(source=user["bind"])
-        answer.status, answer.head, answer.page = self.answers.pop(0)
-        return answer
+    def __enter__(self):
+        threading.Thread(target=self.serve_forever, args=(0.05,), daemon=True).start()
+        return self
 
-    def perform(self, steps: list[dict], *answers) -> list[dict]:
-        self.sent, self.answers = [], list(answers)
-        self.box.perform(self.box.plan, {"user": 0, "action": "a", "steps": steps})
-        return self.sent
+    def __exit__(self, *failed):
+        self.held.set()
+        self.shutdown()
+        self.server_close()
+
+    def handle_error(self, request, client_address):
+        pass
+
+
+class Visited(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self.server.sent.append({"asked": (self.command, self.path), "headers": dict(self.headers), "body": body,
+                                 "ip": self.client_address[0], "at": time.monotonic()})
+        self.server.under_way += 1
+        self.server.held.wait(30)
+        status, head, page = self.server.answers.pop(0) if self.server.answers else (200, "", b"")
+        self.wfile.write(f"HTTP/1.0 {status} Answer\r\n{head}Content-Length: {len(page)}\r\n\r\n".encode() + page)
+        self.server.under_way -= 1
+
+    do_POST = do_HEAD = do_GET
+
+    def log_message(self, *line):
+        pass
+
+
+@contextmanager
+def program(folder: Path, plan: dict, **env):
+    (folder / "plan.json").write_text(json.dumps(plan))
+    (folder / "records.jsonl").unlink(missing_ok=True)
+    given = shutil.copy(INFRA / "locustfile.py", folder)
+    [command] = re.findall(r"^ExecStart=/usr/local/lib/locust/bin/locust -f \S+ (.+)$", UNIT, re.M)
+    with open(folder / "log", "w") as log:
+        started = subprocess.Popen([Path(sys.executable).with_name("locust"), "-f", given, *command.split()],
+                                   cwd=folder, env={**os.environ, **env}, stdout=log, stderr=log,
+                                   stdin=subprocess.DEVNULL)
+    try:
+        yield started
+    finally:
+        started.kill()
+        started.wait()
+
+
+def until(done, what: str, seconds: float = 30.0):
+    ends = time.monotonic() + seconds
+    while not (found := done()):
+        assert time.monotonic() < ends, f"no {what} within {seconds} s"
+        time.sleep(0.02)
+    return found
+
+
+def records_in(folder: Path) -> list[dict]:
+    path = folder / "records.jsonl"
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+
+def performed(folder: Path, host: str, user: dict, steps: list[dict], *answers) -> list[dict]:
+    after = {"step": "after", "method": "GET", "path": "/after-the-flow"}
+    with Site(answers) as site:
+        plan = {"host": host, "rate": 1000.0, "users": [{**user, "target": site.url, "bind": "127.0.0.11"}],
+                "flows": [{"user": 0, "action": "a", "steps": sent} for sent in (steps, [after])]}
+        with program(folder, plan):
+            until(lambda: any(one["asked"][1] == after["path"] for one in site.sent), "end of the flow")
+            return site.sent[:[one["asked"][1] for one in site.sent].index(after["path"])]
 
 
 @pytest.mark.parametrize("wargame, pages", [
@@ -158,8 +226,8 @@ def test_each_account_the_w1_reset_keeps_signs_in_with_its_password_and_keeps_it
     assert len(signed) == len(accounts) == 2
 
     for steps, (name, password) in zip(signed, sorted(accounts.items())):
-        opened, posted, landed = Program(tmp_path, HOSTS["w1"], JIWOO).perform(
-            steps, (200, "Set-Cookie: csrftoken=C00kie; Path=/\r\n", page),
+        opened, posted, landed = performed(
+            tmp_path, HOSTS["w1"], JIWOO, steps, (200, "Set-Cookie: csrftoken=C00kie; Path=/\r\n", page),
             (302, "Location: /\r\nSet-Cookie: csrftoken=R0tated; Path=/\r\n"
                   "Set-Cookie: sessionid=Se55ion; HttpOnly; Path=/\r\n", b""), (200, "", b""))
 
@@ -173,31 +241,28 @@ def test_each_account_the_w1_reset_keeps_signs_in_with_its_password_and_keeps_it
 
 
 def test_a_customer_s_form_takes_the_nonce_its_page_held_and_is_left_unsent_without_one(tmp_path):
-    program, steps = Program(tmp_path, HOSTS["w2"], JIWOO), steps_of("w2", "club-normal-gallery-comment")
+    steps, site = steps_of("w2", "club-normal-gallery-comment"), (tmp_path, HOSTS["w2"], JIWOO)
 
-    _, posted = program.perform(steps, (200, "", b"mb_nonce_value=ab12&mb_nonce_time=1798064992&wp_nonce_value=3f54604eef"), (200, "", b""))
+    _, posted = performed(*site, steps, (200, "", b"mb_nonce_value=ab12&mb_nonce_time=1798064992&wp_nonce_value=3f54604eef"))
     assert b"mb_nonce_value=ab12&mb_nonce_time=1798064992&wp_nonce_value=3f54604eef" in posted["body"]
     assert posted["headers"]["Origin"] == f"https://{HOSTS['w2']}"
 
-    assert len(program.perform(steps, (403, "", b"refused"))) == 1
+    assert len(performed(*site, steps, (403, "", b"refused"))) == 1
 
 
 def test_a_customer_s_search_is_encoded_as_a_browser_encodes_it(tmp_path):
-    [sent] = Program(tmp_path, HOSTS["w2"], JIWOO).perform(
-        steps_of("w2", "club-normal-news-search"), (200, "", b""))
+    [sent] = performed(tmp_path, HOSTS["w2"], JIWOO, steps_of("w2", "club-normal-news-search"))
 
     assert sent["asked"] == ("GET", "/?page_id=169&keyword=SQL+Injection%EC%9C%BC%EB%A1%9C+DB+%EC%9C%A0%EC%B6%9C&target=")
 
 
 def test_a_person_browses_with_cookies_and_a_referer_and_a_bot_with_its_own_headers_alone(users, tmp_path):
     scanner = next(user for user in users if user["id"] == "censys")
-    page = [{"step": "request", "method": "GET", "path": "/posts/7/"}]
+    page = {"step": "request", "method": "GET", "path": "/posts/7/"}
     seen = (200, "Set-Cookie: sessionid=a; Path=/\r\n", b"")
 
     def second_read(user):
-        program = Program(tmp_path, HOSTS["w1"], user)
-        program.perform(page, seen)
-        return program.perform(page, seen)[0]["headers"]
+        return performed(tmp_path, HOSTS["w1"], user, [page, page], seen, seen)[1]["headers"]
 
     person, bot = second_read(JIWOO), second_read(scanner)
 
@@ -211,7 +276,109 @@ def test_a_person_browses_with_cookies_and_a_referer_and_a_bot_with_its_own_head
 
 @pytest.mark.parametrize("rate", [0.5, 1.0, 2.5, 40.0])
 def test_the_burst_a_learner_s_limit_must_allow_is_the_flows_the_program_sends_at_once(tmp_path, rate):
-    assert customer_workers({"rate": rate}) == Program(tmp_path, HOSTS["w1"], JIWOO, rate).box.wanted()
+    with Site() as site, program(tmp_path, reading(site, rate)):
+        [users] = until(lambda: re.findall(r"Ramping to (\d+) users", (tmp_path / "log").read_text()), "first user")
+
+    assert customer_workers({"rate": rate}) == int(users)
+
+
+def reading(site: Site, rate: float) -> dict:
+    page = {"step": "request", "method": "GET", "path": "/posts/7/"}
+    return {"host": HOSTS["w1"], "rate": rate, "flows": [
+        {"user": at, "action": "board-normal-post", "steps": [page]} for at in range(12)], "users": [
+        {**JIWOO, "id": f"u{at + 1:02d}", "target": site.url, "bind": f"127.0.0.{at + 11}"} for at in range(12)]}
+
+
+def test_the_program_keeps_the_rate_and_records_every_request_it_sent_from_its_user_s_own_address(tmp_path):
+    with Site() as site, program(tmp_path, reading(site, 5.0)) as started:
+        until(lambda: len(site.sent) > 25, "26 requests")
+        started.send_signal(signal.SIGTERM)
+        assert started.wait(5) == 0
+
+    kept = {one["marker"]: one for one in records_in(tmp_path)}
+    assert len(kept) == len(site.sent) and {one["headers"]["X-Request-ID"]: one["ip"] for one in site.sent} == {
+        marker: one["source_ip"] for marker, one in kept.items()}
+    assert {one["source_ip"] for one in kept.values()} == {f"127.0.0.{at}" for at in range(11, 23)}
+    first, *_, last = rows = [customers.row_of(Round(), one) for one in kept.values()]
+    assert 4 < (len(rows) - 1) / (last.sent_at - first.sent_at).total_seconds() < 6
+    assert {(row.action, row.origin, row.method, row.path, row.status) for row in rows} == {
+        ("board-normal-post", "kr", "GET", "/posts/7/", 200)}
+    assert first.user == "u01" and set(next(iter(kept.values()))) == {
+        "marker", "action", "step", "user", "origin", "source_ip", "method", "path", "status", "sent_at", "elapsed_ms"}
+
+
+def test_requests_come_one_at_a_time_from_the_first_and_after_flows_that_waited_for_one_user(tmp_path):
+    page = {"step": "request", "method": "GET", "path": "/posts/7/"}
+    flows = [{"user": 0, "action": "a", "steps": [page] * length} for length in (4, 1, 1, 1, 1, 4, 1, 1)]
+    with Site() as site, program(tmp_path, {**reading(site, 5.0), "flows": flows}):
+        until(lambda: len(site.sent) > 30, "31 requests")
+
+    came = [one["at"] for one in site.sent]
+    assert min(later - earlier for earlier, later in zip(came, came[1:])) > 0.1
+    assert 4 < (len(came) - 1) / (came[-1] - came[0]) < 6
+
+
+@pytest.mark.parametrize("answer", [
+    (200, "Content-Encoding: gzip\r\n", b"no gzip"), (200, "Transfer-Encoding: chunked\r\n", b"ff\r\ncut"),
+    (302, "Location: http://[bad\r\n", b"")], ids=["body not gzip", "body cut short", "location of no url"])
+def test_an_answer_the_program_cannot_read_is_recorded_with_the_status_it_came_with(tmp_path, answer):
+    with Site([answer]) as site, program(tmp_path, reading(site, 5.0)):
+        until(lambda: len(records_in(tmp_path)) > 2, "3 records")
+
+    first, *others = records_in(tmp_path)
+    assert first["marker"] == site.sent[0]["headers"]["X-Request-ID"] and first["status"] == answer[0]
+    assert {one["status"] for one in others} == {200}
+
+
+@pytest.mark.parametrize("location, path", [
+    ("next?x=1", "/posts/next?x=1"), ("?x=1", "/posts/7?x=1"), ("/next", "/next"),
+    ("https://elsewhere.example/next?x=1", "/next?x=1"), ("https://elsewhere.example", "/")])
+def test_a_redirect_is_followed_on_the_site_as_a_browser_reads_its_location(tmp_path, location, path):
+    page = {"step": "request", "method": "GET", "path": "/posts/7"}
+
+    _, landed = performed(tmp_path, HOSTS["w1"], JIWOO, [page], (302, f"Location: {location}\r\n", b""))
+
+    assert landed["asked"] == ("GET", path)
+
+
+def test_a_site_that_stalls_meets_no_more_than_the_burst_and_a_stop_records_what_it_still_answers(tmp_path):
+    with Site() as site, program(tmp_path, reading(site, 5.0)) as started:
+        site.held.clear()
+        until(lambda: site.under_way == customer_workers({"rate": 5.0}), "burst")
+        time.sleep(1)
+        assert len(site.sent) == site.under_way == customer_workers({"rate": 5.0})
+        started.send_signal(signal.SIGTERM)
+        time.sleep(0.5)
+        site.held.set()
+        assert started.wait(5) == 0
+
+    assert [one["status"] for one in records_in(tmp_path)] == [200] * customer_workers({"rate": 5.0})
+
+
+def test_the_program_reads_only_a_site_the_box_trusts_and_a_ca_the_box_takes_while_it_runs_counts_at_once(tmp_path):
+    pair, trusted = tmp_path / "site.pem", tmp_path / "certs"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days",
+                    "1", "-subj", "/CN=site", "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", pair, "-out",
+                    tmp_path / "ca.pem"], check=True, capture_output=True)
+    pair.write_text(pair.read_text() + (tmp_path / "ca.pem").read_text())
+    trusted.mkdir()
+    [(name, store)] = re.findall(r"^Environment=(\w+)=(/etc/ssl/certs)$", UNIT, re.M)
+
+    with Site(certificate=pair) as site, program(tmp_path, reading(site, 5.0), **{name: str(trusted)}):
+        until(lambda: records_in(tmp_path), "record")
+        assert {one["status"] for one in records_in(tmp_path)} == {0} and not site.sent
+        shutil.copy(tmp_path / "ca.pem", trusted)
+        subprocess.run(["openssl", "rehash", trusted], check=True)
+        until(lambda: records_in(tmp_path)[-1]["status"] == 200, "answer")
+
+    assert Path(store).is_dir()
+
+
+def test_the_box_installs_the_locust_these_tests_run_with():
+    locked = {one["name"]: one["version"] for one in tomllib.loads((REPO / "uv.lock").read_text())["package"]}
+    pinned = dict(re.findall(r"^([\w.-]+)==([\w.]+)", (INFRA / "locust.txt").read_text(), re.M))
+
+    assert "locust" in pinned and pinned == {name: locked[name] for name in pinned}
 
 
 def test_a_customer_s_record_keeps_the_whole_name_of_the_benign_request_it_sent():

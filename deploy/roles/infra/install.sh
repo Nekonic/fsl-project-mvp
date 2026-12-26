@@ -15,6 +15,7 @@ EDGE_RECORD_LOG=/var/log/nginx/edge-record.json
 CUSTOMERS_ACCOUNT=cr-users
 CUSTOMERS_HOME=/var/lib/cr-users
 CUSTOMERS_PROGRAM_DIR=/usr/local/lib/cr-users
+LOCUST_DIR=/usr/local/lib/locust
 
 export DEBIAN_FRONTEND=noninteractive
 APT="apt-get -y -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
@@ -63,13 +64,22 @@ edge_installed() {
   nginx -t
 }
 
+locust_installed() {
+  python3 -m venv "$LOCUST_DIR"
+  for attempt in 1 2 3 4 5; do
+    "$LOCUST_DIR/bin/pip" install -q --require-hashes --only-binary :all: -r locust.txt && return 0
+    [ "$attempt" -lt 5 ] || return 1
+    sleep 10
+  done
+}
+
 customers_installed() {
   id -u "$CUSTOMERS_ACCOUNT" >/dev/null 2>&1 \
     || useradd --system --no-create-home --shell /usr/sbin/nologin "$CUSTOMERS_ACCOUNT"
   install -d -m 0750 -o "$CUSTOMERS_ACCOUNT" -g "$CUSTOMERS_ACCOUNT" "$CUSTOMERS_HOME"
   install -d -m 0750 -g "$CUSTOMERS_ACCOUNT" "$CUSTOMERS_PROGRAM_DIR"
-  install -m 0644 customers.py "$CUSTOMERS_PROGRAM_DIR/customers.py"
-  python3 -m py_compile "$CUSTOMERS_PROGRAM_DIR/customers.py"
+  install -m 0644 locustfile.py "$CUSTOMERS_PROGRAM_DIR/locustfile.py"
+  "$LOCUST_DIR/bin/python" -m py_compile "$CUSTOMERS_PROGRAM_DIR/locustfile.py"
   install -m 0644 cr-customers.service /etc/systemd/system/
 }
 
@@ -109,7 +119,7 @@ sealed_for_snapshot() {
 }
 
 ubuntu_trimmed
-installed netcat-openbsd nftables conntrack tcpdump iproute2 ethtool rsyslog docker.io python3 curl acl nginx openssl ca-certificates
+installed netcat-openbsd nftables conntrack tcpdump iproute2 ethtool rsyslog docker.io python3 python3-venv curl acl nginx openssl ca-certificates
 
 printf 'net.ipv4.ip_forward = 1\nnet.ipv4.conf.all.rp_filter = 0\nnet.ipv4.conf.default.rp_filter = 0\n' > /etc/sysctl.d/60-edge.conf
 sysctl --system >/dev/null
@@ -138,6 +148,7 @@ install -m 0755 slot-boot /usr/local/sbin/slot-boot
 install -m 0644 slot-boot.service sensor.service /etc/systemd/system/
 edge_installed
 rsyslog_may_read_the_eve_log
+locust_installed
 customers_installed
 ./analyst.sh
 

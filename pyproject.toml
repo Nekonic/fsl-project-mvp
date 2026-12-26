@@ -18,6 +18,10 @@ dependencies = [
 dev = [
     "pytest>=8,<9",
     "pytest-django>=4.9,<5",
+    {include-group = "infra"},
+]
+infra = [
+    "locust==2.48.0",
 ]
 cloud = [
     "openstacksdk>=4",

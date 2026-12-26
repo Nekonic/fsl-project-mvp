@@ -26,7 +26,7 @@
 | range | 할당마다 Heat stack 하나. VM 4개 | 공격과 방어가 실제로 일어나는 곳 |
 | `kali` | range의 VM | 공격 박스. 공격 쪽 터미널과 도구, 출발지 주소 |
 | `waf` | range의 VM | nginx와 ModSecurity(CRS). 방어 쪽이 WAF 파일을 고침 |
-| `infra` | range의 VM | edge 라우터와 그 요청 기록, Suricata 센서, 로그 중계, 정상 트래픽 프로그램 |
+| `infra` | range의 VM | edge 라우터와 그 요청 기록, Suricata 센서, 로그 중계, 정상 트래픽을 보내는 Locust |
 | `target` | range의 VM | 워게임의 대상 앱. 목표를 잃었는지 이 앱의 데이터가 정함 |
 
 ### 한 라운드의 흐름
@@ -326,7 +326,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                edge.py      경계: infra nftables pool, spent 집합, conntrack 정리, 사이트 인증서를 edge에 넘기고 그 CA를 kali와 infra의 시스템 CA 저장소에 넣기
                jump.py      경계: 플랫폼 sshd 점프 권한(플레이어와 박스 쌍마다 하나), 키 생성과 보관(같은 박스 주소면 같은 키), 박스 계정의 authorized_keys
                attacker.py  경계: 공격 박스(출발지, set-origin, 명령 기록, 도구 이미지, 실행 중지)
-               customers.py 경계: infra VM의 정상 트래픽 프로그램(cr-customers.service)과 가상 사용자 주소
+               customers.py 경계: 정상 트래픽을 보내는 infra VM의 Locust(cr-customers.service)와 가상 사용자 주소
                terminals.py 웹 터미널의 tmux 서버(`-L <쪽>-<라운드>`, vm-terminal.sh가 띄움)를 라운드가 끝날 때 닫음
                notices.py   경계: 박스 알림 줄(`cr_notice`). 줄 읽기, 박스가 돌릴 logger 명령, 5141/tcp 리스너
                cloud_config.py  stack_plan.py  declaration.py(+declaration.yaml)  fabric.py
@@ -1340,10 +1340,21 @@ range가 없으면 워게임을 누를 때 만듭니다. 네트워크 구성, �
   - nft 규칙(`/etc/nftables.conf`)은 WAF보다 좁아서 `lo`로 나가는 패킷도 목적지가 `127.0.0.0/8`, `::1`일 때만
     통과시킴(로그 중계가 자기 주소의 514번에 있기 때문). 이 파일에는 그 테이블만 있어 `nftables.service`를 켜도
     `slot-boot`가 읽는 edge 테이블은 그대로임.
-- `deploy/roles/infra/`: 가상 사용자 계정 `cr-users`, `/usr/local/lib/cr-users/customers.py`, 켜지 않은 유닛
+- `deploy/roles/infra/`: 가상 사용자 계정 `cr-users`, `/usr/local/lib/cr-users/locustfile.py`, 켜지 않은 유닛
   `cr-customers.service`(플랫폼이 라운드 시작 때 켜고 끝날 때 끔). `slot-boot`가 가상 사용자 주소를 dummy 링크 `customers`에
   /32로 붙이고 사이트 이름을 라우터 주소(`ROUTER`)로 `/etc/hosts`에 적음. 가상 사용자도 edge의 HTTPS로 들어가고 시스템 CA
   저장소로 인증서를 검증함. 그 저장소에는 플랫폼이 사이트 인증서를 서명한 CA가 들어 있음.
+  - 정상 트래픽은 오픈소스 부하 테스트 도구 Locust(https://locust.io, MIT)가 웹 화면 없이(`--headless`) 보냄. 동시에 보내는
+    수, HTTP 요청과 쿠키, 통계는 Locust가 맡음. `locustfile.py`는 플랫폼이 쓴 `plan.json`에서 다음 요청을 꺼내
+    그 가상 사용자의 주소와 헤더로 보내고, 요청마다 `records.jsonl`에 한 줄을 적음.
+  - 요청 간격은 모든 Locust user가 함께 쓰는 `wait_time` 하나로 정함. 사이트에 보내는 요청은 앞 요청과 `1 / 초당 요청 수`초
+    떨어지며, 같은 가상 사용자의 차례를 기다리던 요청도 이 간격을 지킴.
+  - Locust의 user 수는 `2 + 초당 요청 수 × 2`(최대 64)이고 이들이 계획의 가상 사용자를 번갈아 맡음. 그래서 사이트가 멈춰도
+    응답을 기다리는 요청이 `limit_req` 하한의 burst(`domain.traffic.customer_workers`)를 넘지 않음.
+  - 유닛의 `REQUESTS_CA_BUNDLE=/etc/ssl/certs`가 시스템 CA 저장소를 쓰게 함. 파일이 아니라 폴더를 적어서, 라운드 중에
+    플랫폼이 새 CA를 넣으면 다음 요청부터 그 CA로 검증함.
+  - 이미지를 구울 때 `/usr/local/lib/locust`의 가상 환경에 `locust.txt`의 버전과 해시로 설치함. 이 파일은 `uv.lock`에서 뽑음:
+    `uv export --frozen --only-group infra --no-emit-project --no-annotate -o deploy/roles/infra/locust.txt`.
 - `deploy/roles/infra/edge.conf`, `edge-certificate`: edge의 nginx. 라우터의 internet 주소 443에서 TLS를 끝내고 WAF의
   dmz 주소 80으로 평문 HTTP를 넘김(`X-Forwarded-For`에 클라이언트를 덧붙이고 `X-Forwarded-Proto: https`). 80은 https로
   301.
@@ -1411,7 +1422,7 @@ flowchart TB
 | VM | 맡는 일 |
 |---|---|
 | kali | 공격 박스이자 인터넷 역할. 30개국의 /24 대역마다 출발지 주소를 하나씩, 모두 30개 씀 |
-| infra | 라우터(nftables, 공인 IP 121.134.88.42), 사이트의 TLS를 끝내는 nginx, Suricata 센서(라우터의 `dmz` NIC), log-server, 정상 트래픽 프로그램 |
+| infra | 라우터(nftables, 공인 IP 121.134.88.42), 사이트의 TLS를 끝내는 nginx, Suricata 센서(라우터의 `dmz` NIC), log-server, 정상 트래픽을 보내는 Locust |
 | waf | nginx와 ModSecurity, CRS. 모든 공격이 여기를 지남 |
 | target | 워게임의 앱. w1은 Docker 컨테이너 `board`, `board-db`이고 DB는 VM 안 Docker 내부망에만 있음. w2는 VM에 설치한 nginx, PHP-FPM, MariaDB이고 DB는 VM 안에서만 받음 |
 

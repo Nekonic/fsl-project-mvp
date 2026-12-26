@@ -346,7 +346,7 @@ every try although the install those indexes allow worked.
 | Who | Reaches | For |
 |---|---|---|
 | platform VM (`bin/cloud`, `bin/bake`, the timers of §5.1) | the cloud's API; Ubuntu's archive; astral.sh; github.com; pypi.org and files.pythonhosted.org; ghcr.io; Docker Hub; docker.elastic.co; geoip.elastic.co; api.anthropic.com; cloud-images.ubuntu.com, cloud-images-archive.ubuntu.com and kali.download; acme-v02.api.letsencrypt.org only when it ends its own public TLS | the openstack CLI; Docker, chrony, certbot and qemu-utils; uv; the repository; `uv run`'s sync; `cr-platform` and `cr-bots`; PostgreSQL; Elasticsearch, Kibana and Filebeat; `bin/fetch-geoip`; the Agents; the base images a bake uploads (§3.6); that TLS certificate (§5.7) |
-| a builder baking a role image (`deploy/roles/<role>/install.sh`, §3.6) | mirror.kakao.com (Ubuntu roles), Kali's apt mirror (kali); github.com and nginx.org (waf); Docker Hub (infra) | the role's packages; ModSecurity, its connector, nginx's source and CRS; `jasonish/suricata` |
+| a builder baking a role image (`deploy/roles/<role>/install.sh`, §3.6) | mirror.kakao.com (Ubuntu roles), Kali's apt mirror (kali); github.com and nginx.org (waf); Docker Hub, pypi.org and files.pythonhosted.org (infra) | the role's packages; ModSecurity, its connector, nginx's source and CRS; `jasonish/suricata` and Locust |
 | a builder baking a wargame's target image (`bin/bake <folder>`, §3.6) | mirror.kakao.com (Ubuntu), the registries its `compose.yaml` names, and whatever its `install.sh` downloads | the site's packages and container images |
 
 A range stack has no way to the Internet: none of its LANs has a Neutron
@@ -545,7 +545,7 @@ repo or into the WAF's role; `bin/bake` copies what they point at.
 |---|---|---|
 | `kali` | the Kali base | `kali-linux-headless` and the attack tools (nmap, sqlmap, nikto, whatweb, ffuf, gobuster, hydra, dirb, mitmproxy and others); auditd recording the `kali` account's `execve` and rsyslog shipping `audit.log` to 121.134.88.42:514/tcp; `command-heartbeat.timer`, `command-mark`; `set-origin`, `slot-boot`; a key-only `kali` user with bash and passwordless sudo; cloud-init on every boot (`docs/TROUBLESHOOTING.md` "A Kali VM booted without cloud-init"); the trimmed cloud-init, `quiet` on the kernel line with the initramfs kept (Kali's cloud kernel has `CONFIG_VIRTIO_BLK=m`), and dhcpcd's `nodelay`, `noarp` and `reboot 0` |
 | `waf` | `ubuntu-24.04` | nginx 1.24 from Ubuntu, ModSecurity 3.0.16 and its nginx connector built from release tarballs checked by SHA-256, CRS 4.25.1, `modsecurity.conf` and `sites.conf`, the defence files `/etc/nginx/defence/http.conf` and `server.conf`, rsyslog, nftables, the scratch CRS test (`probe.conf`, `probe-upstream.py`, `/var/lib/cr-crstest`), the `analyst` account (§3.7), the `nginx` reload wrapper, and `slot-boot`, which writes `/etc/nginx/slot/` from the slot's `SITE_UPSTREAM`, `SITE` and `SITE_SCHEME` |
-| `infra` | `ubuntu-24.04` | nftables, conntrack, tcpdump, ethtool, rsyslog, nginx (the sites' TLS front, `edge.conf`) with `edge-certificate`, Docker with `bridge: none` and no iptables, the pinned `jasonish/suricata` image, the `suricatasc`, `suricata` and `tcpdump` wrappers, `edge.nft` with the `pool` and `spent` sets, `log-relay.conf`, the offline rule test's folder `/var/lib/cr-ruletest`, the customers' program with its account `cr-users`, `sensor.service`, `slot-boot` and the `analyst` account (§3.7) |
+| `infra` | `ubuntu-24.04` | nftables, conntrack, tcpdump, ethtool, rsyslog, nginx (the sites' TLS front, `edge.conf`) with `edge-certificate`, Docker with `bridge: none` and no iptables, the pinned `jasonish/suricata` image, the `suricatasc`, `suricata` and `tcpdump` wrappers, `edge.nft` with the `pool` and `spent` sets, `log-relay.conf`, the offline rule test's folder `/var/lib/cr-ruletest`, Locust, pinned with hashes (`locust.txt`) in `/usr/local/lib/locust`, with the `locustfile.py` that sends the normal traffic and its account `cr-users`, `sensor.service`, `slot-boot` and the `analyst` account (§3.7) |
 
 A platform and role images from different commits can disagree on the boxes'
 notices (`cr_notice`): with no ready notice each build waits its whole deadline
@@ -1218,7 +1218,7 @@ key is deleted once it has signed that one certificate, so nothing else can be
 signed in its name. A new platform VM makes a new pair, and the ranges that
 stand take it when the platform starts. No backup holds it.
 
-Kali's curl, wget and Python and the customers' program on infra check the
+Kali's curl, wget and Python and Locust on infra check the
 certificate against the system trust store. On a range's Kali, as `ubuntu`:
 
 ```sh
@@ -1375,7 +1375,7 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
 |---|---|---|
 | `kali` | `cr-kali-bake1` (**(this cloud)** see §3.6): Kali with `kali-linux-headless` and the tools | `kali` with passwordless sudo, by the attack player's web terminal and its jump grant (§3.5) |
 | `waf` | `cr-waf-bake1` (**(this cloud)** see §3.6): Ubuntu, nginx 1.24, ModSecurity 3.0.16, CRS 4.25.1 | the defence player as `analyst`, by web terminal and its jump grant (§3.7) |
-| `infra` | `cr-infra-bake1` (**(this cloud)** see §3.6): Ubuntu, nginx (the sites' TLS edge), nftables, Suricata (`jasonish/suricata`, pinned by digest), rsyslog, the customers program | the defence player as `analyst`, by the IDS terminal and its jump grant (§3.7) |
+| `infra` | `cr-infra-bake1` (**(this cloud)** see §3.6): Ubuntu, nginx (the sites' TLS edge), nftables, Suricata (`jasonish/suricata`, pinned by digest), rsyslog, Locust for the normal traffic | the defence player as `analyst`, by the IDS terminal and its jump grant (§3.7) |
 | `target` | the wargame's own image, `image` in its stored document (**(this cloud)** `w1-board-v9`, `w2-20261225-113211`), baked by `docs/WARGAME-GUIDE.md` | none |
 
 - The subnets have DHCP off and no gateway, and no Neutron router stands on any
