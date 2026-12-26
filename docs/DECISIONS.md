@@ -22597,6 +22597,7 @@ prints JSON: 9 files for w1. None of it is about the site.
 | `values`, one command that prints `name value` lines | Every reset so far ended in one query. The shared `deploy/image/reset` turns the lines into the platform's JSON and asks again until the database answers, for up to 100 s |
 | With `compose.yaml` and no `install.sh`, `reset` deletes the containers and volumes and starts them again | What an attacker changed is gone and the site makes its data anew. With an `install.sh` the volumes hold what it filled, so they stay and only the values are read |
 | `up -d` without `--wait` | `--wait` fails on a service that ends by design, such as a migration. `site-ready.service` waits for the site's own answer, and curl asks again at a 5xx |
+| The bake starts the containers for the first time after its reboot | Started before it, MySQL was cut off while it made its first files and never came up again (the first try, 2026-12-26). The bake then waits for the site and for `reset` before it stops the VM |
 | `up --pull never --no-build` at boot | A range has no egress. The compose file no longer has to say `pull_policy: never` |
 | `bin/bake` runs `reset` once after the reboot | A wrong `values` is told by the bake and not by the wargame's check minutes later |
 | `base` may be left out | Every site so far but w2 starts from `ubuntu-24.04` |

@@ -15,7 +15,6 @@ if [ -n "$values" ]; then
 fi
 
 if [ -f compose.yaml ]; then
-  (cd /opt/site && docker compose up -d)
   install -m 0644 .image/site.service /etc/systemd/system/site.service
   systemctl enable site.service
 fi
