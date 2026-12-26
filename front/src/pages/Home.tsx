@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
 import { api, ApiError, openAllocation, type Schemas } from "../api/client";
-import { useAction, useResource, useSession } from "../api/hooks";
+import { useAction, useResource, useSession, type Resource } from "../api/hooks";
 import { watchRounds } from "../api/watch";
 import { to } from "../links";
 import type { PageProps } from "../routes";
@@ -191,9 +191,10 @@ interface ProblemGroupsProps {
   onOpen: (problem: Problem) => void;
   opening?: string | null;
   under?: (wargame: string) => ComponentChildren;
+  settled?: boolean;
 }
 
-function ProblemGroups({ catalogue, onOpen, opening = null, under }: ProblemGroupsProps) {
+function ProblemGroups({ catalogue, onOpen, opening = null, under, settled = true }: ProblemGroupsProps) {
   const asked = Number(usePlace().search.get("problem"));
   return (
     <Stack gap="lg">
@@ -205,7 +206,7 @@ function ProblemGroups({ catalogue, onOpen, opening = null, under }: ProblemGrou
             <Group>
               <Tiles>
                 {group.rounds.map((problem) => (
-                  <Tile key={problem.id} icon={problemTileLook.icon} tone={problemTileLook.tone} title={problem.title} asked={problem.id === asked}
+                  <Tile key={problem.id} icon={problemTileLook.icon} tone={problemTileLook.tone} title={problem.title} asked={settled && problem.id === asked}
                     onOpen={opening === null ? () => onOpen(problem) : undefined}
                     action={<Button tone="primary" small busy={opening === String(problem.id)} disabled={opening !== null && opening !== String(problem.id)}
                       onClick={() => onOpen(problem)}>{t("home.open_range")}</Button>} />
@@ -223,7 +224,7 @@ function VisitorProblems({ catalogue }: { catalogue: Catalogue }) {
   return <ProblemGroups catalogue={catalogue} onOpen={(problem) => navigate(to.login(to.problem(problem.id)))} />;
 }
 
-function LearnerProblems({ catalogue, held }: { catalogue: Catalogue; held: HeldRange[] }) {
+function LearnerProblems({ catalogue, held, settled }: { catalogue: Catalogue; held: HeldRange[]; settled: boolean }) {
   const under = useRangeOpening();
   const opening = under?.key ?? null;
   const waitedFor = useSecondsWhile(under !== null);
@@ -255,7 +256,7 @@ function LearnerProblems({ catalogue, held }: { catalogue: Catalogue; held: Held
   };
 
   return (
-    <ProblemGroups catalogue={catalogue} opening={opening} onOpen={(problem) => void openRange(problem)} under={(wargame) => (
+    <ProblemGroups catalogue={catalogue} settled={settled} opening={opening} onOpen={(problem) => void openRange(problem)} under={(wargame) => (
       <>
         {under?.wargame === wargame && (under.waiting || waitedFor >= OPENING_SHOWN_AFTER_S) && (
           <InView when={under.key}><Loading>{t(under.waiting ? "home.range_wait" : "home.range_opening", { seconds: waitedFor })}</Loading></InView>
@@ -317,7 +318,11 @@ function ProblemList({ error, loading, children }: ProblemListProps) {
   );
 }
 
-function LearnerHome({ problems }: { problems: (held: HeldRange[]) => ComponentChildren }) {
+function firstReadOut({ data, error, loading }: Pick<Resource<unknown>, "data" | "error" | "loading">): boolean {
+  return loading && !data && !error;
+}
+
+function LearnerHome({ problems }: { problems: (held: HeldRange[], settled: boolean) => ComponentChildren }) {
   const mineRounds = useResource("/api/rounds/", { query: { mine: true } });
   const heldRanges = useResource("/api/allocations/", {});
   const joinable = useResource("/api/rounds/", { query: { state: "joinable" } });
@@ -357,7 +362,7 @@ function LearnerHome({ problems }: { problems: (held: HeldRange[]) => ComponentC
           <Joinable rounds={joinableShown} />
         </Section>
       )}
-      {problems(heldRanges.data ?? [])}
+      {problems(heldRanges.data ?? [], ![mineRounds, heldRanges, joinable].some(firstReadOut))}
       {(records.error || (records.data ?? []).length > 0) && (
         <Section title={t("home.past")}>
           <ErrorNotice error={records.error} />
@@ -374,8 +379,10 @@ export function Home(_props: PageProps) {
   const wargames = useResource("/api/wargames/", {});
   rememberWargames(wargames.data);
   const catalogue = useMemo(() => catalogueOf(wargames.data, problems.data), [wargames.data, problems.data]);
-  const listed = (tiles: ComponentChildren) => (
-    <ProblemList error={problems.error ?? wargames.error} loading={problems.loading && !problems.data}>{tiles}</ProblemList>
+  const error = problems.error ?? wargames.error;
+  const loading = [problems, wargames].some(firstReadOut);
+  const listed = (tiles: ComponentChildren) => (loading || error || catalogue.wargames.length > 0) && (
+    <ProblemList error={error} loading={loading}>{!loading && tiles}</ProblemList>
   );
 
   return (
@@ -384,7 +391,7 @@ export function Home(_props: PageProps) {
       <PageBody>
         <Stack gap="lg">
           {signedIn
-            ? <LearnerHome problems={(held) => listed(<LearnerProblems catalogue={catalogue} held={held} />)} />
+            ? <LearnerHome problems={(held, settled) => listed(<LearnerProblems catalogue={catalogue} held={held} settled={settled} />)} />
             : listed(<VisitorProblems catalogue={catalogue} />)}
         </Stack>
       </PageBody>

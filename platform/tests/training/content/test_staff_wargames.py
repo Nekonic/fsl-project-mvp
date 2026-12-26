@@ -4,6 +4,7 @@ from importlib import import_module
 
 import pytest
 from django.apps import apps
+from django.db.models.signals import post_init
 from django.utils import timezone
 
 from domain.problems import TITLE_MAX
@@ -195,6 +196,24 @@ def test_ranges_and_rounds_are_built_from_the_newest_version_that_passed(as_staf
     assert played() == (4, third, 4, 8080, 8080, third)
     assert (targets.declared()["w2"].port, sandbox.shares()) == (8443, {"w1": 1, "w2": 1})
     assert stored.read("w1") is stored.read("w1"), "a document is checked in 16 ms and read at every state request"
+
+
+def test_the_wargames_list_loads_the_newest_passed_version_of_each_alone(reader):
+    document = examples.exported("w1")["document"]
+    for number, state in ((7, "passed"), (8, "passed"), (9, "failed")):
+        WargameVersion.objects.create(wargame_id="w1", number=number, document=document, check_state=state)
+    loaded = []
+
+    def seen(instance, **_):
+        loaded.append((instance.wargame_id, instance.number))
+
+    post_init.connect(seen, sender=WargameVersion)
+    try:
+        assert reader.get("/api/wargames/").status_code == 200
+    finally:
+        post_init.disconnect(seen, sender=WargameVersion)
+
+    assert sorted(loaded) == [("w1", 8), ("w2", 1)]
 
 
 def test_a_range_for_a_check_is_built_from_the_version_under_check(as_staff):

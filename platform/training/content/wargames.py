@@ -10,7 +10,7 @@ from typing import Any
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import F, ProtectedError
+from django.db.models import F, OuterRef, ProtectedError, Subquery
 from django.utils import timezone
 
 from cr import errors
@@ -103,10 +103,9 @@ def built(found: Wargame, version: WargameVersion) -> catalog.Wargame:
 
 
 def passed_versions() -> list[tuple[Wargame, WargameVersion]]:
-    held = {}
-    for version in (WargameVersion.objects.filter(check_state=PASSED, wargame__deleted=None)
-                    .select_related("wargame").order_by("wargame_id", "number")):
-        held[version.wargame_id] = (version.wargame, version)
+    newest = WargameVersion.objects.filter(wargame=OuterRef("pk"), check_state=PASSED).order_by("-number").values("pk")
+    held = {version.wargame_id: (version.wargame, version) for version in WargameVersion.objects
+            .filter(pk__in=stored().values_list(Subquery(newest[:1]))).select_related("wargame")}
     return [held[wargame_id] for wargame_id in in_number_order(held)]
 
 

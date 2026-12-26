@@ -101,7 +101,7 @@ export function App() {
   const held = holdsUnsaved();
   useEffect(() => {
     if (!found) navigate(to.home(), true);
-    else if (mustChange) navigate(to.password(), true);
+    else if (mustChange) navigate(to.password(place.search.get("next")), true);
     else if (refused && !holdsUnsaved()) navigate(session.me ? to.home() : to.login(location.pathname + location.search + location.hash), true);
   }, [found, refused, mustChange]);
 

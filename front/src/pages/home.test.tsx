@@ -45,6 +45,40 @@ describe("the problems on the home page", () => {
     fireEvent.click(await target());
     await vi.waitFor(() => expect(address()).toBe("/allocations/626?problem=3"));
   });
+
+  it("scroll to the one the address asks for once the rounds above it are drawn", async () => {
+    const seen: number[] = [];
+    vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {
+      seen.push(document.querySelectorAll(".list-row").length);
+    });
+    history.replaceState(null, "", "/?problem=3");
+    let answer: () => void = () => undefined;
+    openHome({ ...PROBLEMS, "GET /api/rounds/": (_body, asked) => (asked.includes("mine")
+      ? new Promise<Response>((resolve) => { answer = () => resolve(json([round(81)])); }) : json([])) });
+    await tile("Problem 3");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(seen).toEqual([]);
+    answer();
+    await vi.waitFor(() => expect(seen).toEqual([1]));
+  });
+
+  it("wait for the wargames' names", async () => {
+    let answer: () => void = () => undefined;
+    openHome({ ...PROBLEMS, "GET /api/wargames/": () => new Promise<Response>((resolve) => {
+      answer = () => resolve(json([{ id: "w1", name: "First wargame", lead: "", host: "w1.example" }]));
+    }) });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect([document.querySelector(".tile"), screen.queryByText(t("common.loading"))]).toEqual([null, expect.anything()]);
+    answer();
+    await tile("Problem 3");
+    expect(document.querySelector(".target-head")?.textContent).toContain("First wargame");
+  });
+
+  it("leave no heading behind when there are none", async () => {
+    openHome();
+    expect(await screen.findByText(t("home.problems"))).toBeTruthy();
+    await vi.waitFor(() => expect(screen.queryByText(t("home.problems"))).toBeNull());
+  });
 });
 
 describe("opening a range", () => {

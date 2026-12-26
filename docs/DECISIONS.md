@@ -22682,6 +22682,6 @@ The user: "로그인 없이도 이제 메인화면은 볼 수 있도록 해놔�
 | Choice | Reason |
 |---|---|
 | `GET /api/problems/` and `GET /api/wargames/` answer a visitor with fewer fields (`VisitorProblem`, `VisitorWargame`) | The site is on the public internet. Agent levels, the time limit, `sets_rule_engine`, a problem's summary and a wargame's description are not on the main page |
-| Every other read stays closed, and the page does not ask for one | Rounds, ranges and records name accounts, and a 401 would show in a visitor's browser console |
-| A press on a problem signs in and comes back to `/?problem=<id>`, which scrolls to that problem | Opening a range from an address would let any link build one |
+| Every other read stays closed, and the page does not ask for one | Rounds, ranges and records name accounts, and a 401 would show in a visitor's browser console. The exception is a browser whose session has expired: it still asks `/api/me/` and shows that one 401 |
+| A press on a problem signs in and comes back to `/?problem=<id>`, which scrolls to that problem, also when the sign-in first asks for a new password | Opening a range from an address would let any link build one |
 | A session that ends on the main page leaves the visitor's page there | It was sent to the sign-in page before. Every other page still is |

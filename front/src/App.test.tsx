@@ -260,6 +260,20 @@ describe("a session", () => {
     expect(screen.getByText(t("nav.records"))).toBeTruthy();
     await vi.waitFor(() => expect(location.pathname).toBe("/"), { timeout: 4000 });
   });
+
+  it("takes an account that signs in with a temporary password on to the problem it pressed", async () => {
+    const changing = { ...LEARNER, must_change_password: true };
+    served({ [LOGIN]: () => json(changing), "POST /api/auth/password/": () => json(LEARNER) });
+    await open("/login?next=%2F%3Fproblem%3D4", false);
+    fill(t("auth.username"), "learner");
+    fill(t("auth.password"), "temporary-one");
+    fireEvent.submit(document.querySelector("form")!);
+    await screen.findByText(t("password.title"));
+    fill(t("password.temporary"), "temporary-one");
+    fill(t("password.new"), "violet-harbour-1187");
+    fireEvent.submit(document.querySelector("form")!);
+    await vi.waitFor(() => expect(location.pathname + location.search).toBe("/?problem=4"), { timeout: 4000 });
+  });
 });
 
 describe("a result page opened by its address", () => {

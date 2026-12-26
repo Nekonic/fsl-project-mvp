@@ -37,7 +37,7 @@ export const to = {
   problem: (problem: number) => `/?problem=${problem}`,
   login: (next?: string) => (next && next !== "/" && !next.startsWith("/login") ? `/login?next=${encodeURIComponent(next)}` : "/login"),
   signup: () => "/signup",
-  password: () => "/password",
+  password: (next?: string | null) => (next ? `/password?next=${encodeURIComponent(next)}` : "/password"),
   records: () => "/records",
   record: (record: number) => `/records/${record}`,
   allocation: (allocation: number, ask: RoundAsk = {}) => `/allocations/${allocation}${askQuery(ask)}`,
