@@ -510,7 +510,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
 | infra 라우터의 nftables 집합과 사이트 인증서(`edge-certificate`, `/etc/nginx/edge-tls`) | `sandbox/edge.py` | `deploy/roles/infra/edge.nft`가 `pool`, `spent` 집합을 선언 |
 | 플랫폼 점프 호스트와 박스 계정 키 | `sandbox/jump.py` | `platform/entrypoint.sh`가 점프 호스트의 `authorized_keys`를 만듦 |
 | 공격 박스 | `sandbox/attacker.py` | 없음 |
-| 가상 사용자 박스(infra VM의 `cr-customers` 유닛, 계정, 기록) | `sandbox/customers.py` | 없음 |
+| 정상 트래픽 프로그램(infra VM의 `cr-customers` 유닛, 계정, 기록) | `sandbox/customers.py` | 없음 |
 | 박스 알림 줄(`cr_notice`, 줄 모양과 받는 포트) | `sandbox/notices.py` | 없음. 보내는 쪽 `deploy/roles/`의 래퍼와 rsyslog 설정은 검사 범위 밖 |
 | 대상의 정답 데이터 | `scoring/loot.py`(판정 스크립트 `/opt/range/reset`), `scoring/effect.py`(판정 스크립트 `/opt/range/check`). 두 판정 스크립트는 target VM에서 돌림 | 없음 |
 
