@@ -50,11 +50,10 @@ session, and you do not make the user say "continue".
    deployment before it is pushed, as `bin/acceptance --only` with the modules
    that play what changed (the table "The rounds" of `test/README.md`), never
    the whole suite for a small change. Acceptance is not the only live path: list
-   every path the change can affect — `bin/cloud up --replace` (backup, new VM,
-   store restore), `bin/cloud down`/`up`, a range built on a press and returned — and run each one end to
-   end, untouched, before the push to `main`'s candidate — during the review
-   loop a push to `dev` needs no replace and a deploy is `--refresh`
-   (DECISIONS 2026-12-02); a step finished by hand does not count, and
+   every path the change can affect — `bin/cloud up` on the VM that serves, an install on a new
+   VM with a backup in `backups/`, `bin/cloud down`/`up`, a range built on a press and returned — and run each one end to
+   end, untouched, before the push to `main`'s candidate; a push to `dev` in the
+   review loop needs the first alone (the `deploy` skill); a step finished by hand does not count, and
    a path a doc marks "not checked live" blocks the push until it has run.
    Show the command and its output, not a claim that it passed. If it is red, fix it and say what you learned
    — a reported failure beats a half-finished success.

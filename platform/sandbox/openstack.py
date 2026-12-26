@@ -294,7 +294,7 @@ def connect(config: OpenStackConfig, declared: Declaration) -> "OpenStack":
     except ValueError as error:
         raise RangeUnavailable(
             f"the cloud settings ({', '.join(SETTINGS[n] for n in ('subnets', 'max_ranges', 'images', 'flavors'))}) "
-            f"do not parse: {error}; they come from cloud.yaml through the Heat stack"
+            f"do not parse: {error}; bin/cloud up writes them from cloud.yaml"
         ) from error
     cloud, reader = _connected.get(known) or (None, None)
     reach = Cloud(keystone=config.keystone, neutron="", nova="", project=config.project, user=config.user,

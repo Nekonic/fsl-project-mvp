@@ -42,73 +42,16 @@ def test_the_identity_comes_from_the_clouds_yaml_entry_and_never_shows_its_passw
     assert signed_in.cli_environment() == {"OS_CLOUD": "fsl-range", "OS_CLIENT_CONFIG_FILE": str(clouds)}
     assert "secret" not in repr(signed_in), "an Identity printed in a traceback would show the password"
     for name, path in (("missing", clouds), ("fsl-range", clouds.with_name("absent.yaml"))):
-        with pytest.raises(cloud.Invalid, match=f"has no entry {name}, so nothing was changed; run bin/cloud init"):
+        with pytest.raises(cloud.Invalid, match=f"has no entry {name}, so nothing was changed"):
             cloud.signed_in(name, path)
-
-
-def test_the_entry_is_merged_into_clouds_yaml_without_touching_the_others_and_kept_private(clouds):
-    renewed = {**ENTRY, "region_name": "RegionTwo"}
-
-    cloud.write_clouds(clouds, "fsl-range", renewed)
-
-    assert yaml.safe_load(clouds.read_text())["clouds"] == {
-        "kolla-admin": {"auth": {"password": "admin-secret"}}, "fsl-range": renewed}
-    assert clouds.stat().st_mode & 0o777 == 0o600
-
-
-def test_init_finds_the_one_external_network_or_stops_with_the_list():
-    provider, public = {"name": "provider", "external": True}, {"name": "public", "external": True}
-    demo = {"name": "demo-net", "external": False}
-
-    assert cloud.external_network([demo, provider]) == "provider"
-    assert cloud.external_network([provider, public], "public") == "public", "one cloud.yaml already names is kept"
-    for networks, said in (([demo], "no external network .*: demo-net"),
-                           ([provider, public], "more than one external network .*: provider, public")):
-        with pytest.raises(cloud.Invalid, match=said):
-            cloud.external_network(networks)
-
-
-FLAVORS = [{"name": "m1.small", "ram": 2048, "vcpus": 1, "disk": 20}, {"name": "m1.xlarge", "ram": 16384, "vcpus": 8, "disk": 160},
-           {"name": "m1.large", "ram": 8192, "vcpus": 4, "disk": 80}, {"name": "dba.platform", "ram": 8192, "vcpus": 2, "disk": 40}]
-
-
-def test_init_takes_the_smallest_flavor_that_fits_and_counts_the_ranges_the_quota_holds():
-    assert [cloud.fitting_flavor(FLAVORS, "platform", kept)["name"] for kept in ("", "m1.large", "m1.small")] == [
-        "dba.platform", "m1.large", "dba.platform"]
-    with pytest.raises(cloud.Invalid, match="no flavor fits the platform VM"):
-        cloud.fitting_flavor(FLAVORS[:1], "platform")
-
-    roles = {role: {"name": "dba.small", "ram": 2048, "vcpus": 1, "disk": 20} for role in cloud.ROLES}
-    limits = {"instances": 17, "cores": 24, "ram": 57344, "floating_ips": 1}
-    assert cloud.quota_shortfall(limits, FLAVORS[2], roles, 4) == []
-    assert cloud.quota_shortfall(limits, FLAVORS[2], roles, 5) == [
-        "instances: the quota is 17, the platform and 5 ranges of 4 VMs need 21"]
-    assert cloud.ranges_in_quota(limits, FLAVORS[2], roles) == 4
-    assert cloud.ranges_in_quota({"instances": -1}, FLAVORS[2], roles) is None
-
-
-def test_init_sets_only_its_own_keys_in_cloud_yaml_and_keeps_the_comments():
-    text = cloud.EXAMPLE.read_text().replace("cloud: fsl-range", "")
-
-    written = cloud.with_settings(text, {("cloud",): "fsl-range", ("network", "external"): "public",
-                                         ("compute", "flavors", "platform"): "m1.xlarge"})
-
-    document = yaml.safe_load(written)
-    assert document["cloud"] == "fsl-range" and document["network"]["external"] == "public"
-    assert document["compute"]["flavors"] == {"platform": "m1.xlarge", **{role: "dba.small" for role in cloud.ROLES}}
-    assert "public                      # the external network floating IPs come from" in written
-    assert cloud.with_settings(written, {("network", "external"): "public"}) == written
 
 
 @pytest.mark.parametrize("key, given, said", [
     ("identity", {"password": "hunter2"}, "identity: not a section this file has"),
-    ("network__mgmt", "10.20.0.0/24", "overlaps mgmt 10.20.0.0/24"),
     ("network__mgmt", "172.17.5.0/24", "overlaps docker's default address pool 172.17.0.0/16"),
-    ("network__platform", "192.168.50.0/24", "overlaps docker's default address pool 192.168.0.0/16"),
+    ("network__mgmt", "192.168.50.0/24", "overlaps docker's default address pool 192.168.0.0/16"),
     ("network__mgmt", "172.31.0.0/24", "overlaps the compose network mgmt 172.31.0.0/24"),
-    *(("network__allowed", given, "network.allowed")
-      for given in ([], "0.0.0.0/0", ["203.0.113.1/24"], ["not-a-network"], ["::/0"])),
-    ("compute__flavors", {"platform": "m1.large", "edge": "m1.medium"}, "compute.flavors: names edge"),
+    ("compute__flavors", {"kali": "m1.large", "edge": "m1.medium"}, "compute.flavors: names edge"),
     ("compute__images", {"platform": "ubuntu-24.04"}, "compute.images: names platform"),
     ("compute__max_ranges", -1, "compute.max_ranges: must be a whole number"),
     *(("platform__public_url", given, "public http:// or https:// address")
@@ -127,34 +70,37 @@ def test_a_setting_that_cannot_work_stops_bin_cloud_before_anything_runs(key, gi
 
 
 def test_a_cloud_yaml_an_older_version_wrote_still_parses_with_the_defaults():
-    older = changed(backups=None, network__allowed=None, platform__public_url=None, platform__bot_runs=None,
+    older = changed(backups=None, platform__public_url=None, platform__bot_runs=None,
                     platform__trusted_proxies=None, compute__max_ranges=None, compute__slots=8, compute__pool={"w1": 2},
                     compute__target_tag="cf8d735e", compute__images={"kali": "cr-kali-bake11", "target": "cr-target-bake6"},
-                    compute__flavors={"platform": "m1.large", "range": "dba.range"}, network__estate="10.30.0.0/16")
+                    compute__flavors={"platform": "m1.large", "range": "dba.range"}, network__estate="10.30.0.0/16",
+                    network__address="203.0.113.7", platform__ref="dev", keys={"key_name": "mine"})
 
     found = cloud.parse(older)
 
     assert (found.backups_keep, found.public_url, found.trusted_proxies, found.bot_runs, found.max_ranges) == (
         1, "", (), cloud.BOT_RUNS, 0)
-    assert list(found.allowed) == ["0.0.0.0/0"]
-    assert found.flavors == {"platform": "m1.large", **{role: "dba.small" for role in cloud.ROLES}}
+    assert found.flavors == {role: "dba.small" for role in cloud.ROLES}
     assert found.images == {"kali": "cr-kali-bake11", "waf": "cr-waf-bake1", "infra": "cr-infra-bake1"}
+    assert set(found.retired) == {
+        "network.estate", "network.address", "compute.slots", "compute.pool", "compute.target_tag", "platform.ref",
+        "compute.flavors.platform", "compute.flavors.range", "compute.images.target", "keys"}
+    assert cloud.parse(DOCUMENT).retired == ()
 
 
-def test_every_setting_reaches_the_platform_s_stack(clouds):
+def test_every_setting_reaches_the_platform(clouds):
     found = dataclasses.replace(cloud.parse(changed(
-        network__allowed=["203.0.113.0/24", "198.51.100.7/32"], platform__public_url="https://range.example.org/",
-        platform__bot_runs=8, platform__site_domain="range.example.org",
+        platform__public_url="https://range.example.org/", platform__bot_runs=8, platform__site_domain="range.example.org",
         platform__trusted_proxies=["192.0.2.10", "198.51.100.0/24"], compute__max_ranges=3)),
         signed_in=cloud.signed_in("fsl-range", clouds))
 
-    carried = found.heat_parameters()
+    composed = found.compose_settings("10.20.0.9", "1" * 40)
+    carried = found.platform_settings("srv-1", "p-1", "203.0.113.7")
 
-    expected = {
-        "allowed": "203.0.113.0/24,198.51.100.7/32", "public_url": "https://range.example.org", "bot_runs": "8",
-        "site_domain": "range.example.org",
-        "trusted_proxies": "192.0.2.10/32,198.51.100.0/24", "max_ranges": "3"}
-    assert {name: carried[name] for name in expected} == expected
-    assert openstack.pairs(carried["subnets"]) == {"mgmt": "10.31.0.0/24"}
-    assert openstack.pairs(carried["images"]) == {role: f"cr-{role}-bake1" for role in cloud.IMAGE_ROLES}
-    assert openstack.pairs(carried["flavors"]) == {role: "dba.small" for role in cloud.ROLES}
+    assert composed == {
+        "CR_PUBLISH": "10.20.0.9", "CR_SYSLOG_PUBLISH": "0.0.0.0", "CR_PUBLIC_URL": "https://range.example.org",
+        "CR_TRUSTED_PROXIES": "192.0.2.10/32,198.51.100.0/24", "CR_BOT_RUNS_MAX": "8", "CR_IMAGE_TAG": "1" * 40}
+    assert (carried["CR_SITE_DOMAIN"], carried["CR_OPENSTACK_MAX_RANGES"]) == ("range.example.org", "3")
+    assert openstack.pairs(carried["CR_OPENSTACK_SUBNETS"]) == {"mgmt": "10.31.0.0/24"}
+    assert openstack.pairs(carried["CR_OPENSTACK_IMAGES"]) == {role: f"cr-{role}-bake1" for role in cloud.IMAGE_ROLES}
+    assert openstack.pairs(carried["CR_OPENSTACK_FLAVORS"]) == {role: "dba.small" for role in cloud.ROLES}

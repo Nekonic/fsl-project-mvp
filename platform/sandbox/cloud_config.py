@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import ipaddress
-import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,8 +22,10 @@ SLOT_FLAVOR = "dba.small"
 SLOT_IMAGE = "cr-{role}-bake1"
 BOT_RUNS = 2
 BOT_RUNS_MAX = 8
-RETIRED = {"network": ("estate", "mtu"), "compute": ("slots", "target_tag", "pool"), "flavors": ("range",),
-           "images": ("target",)}
+RETIRED = {"network": ("estate", "mtu", "external", "address", "dns", "platform", "allowed"),
+           "compute": ("slots", "target_tag", "pool", "base_image"), "flavors": ("range", "platform"),
+           "images": ("target",), "platform": ("stack", "repository", "ref")}
+RETIRED_SECTIONS = ("keys",)
 DOCKER_DEFAULT_POOLS = ("172.17.0.0/16", "172.18.0.0/16", "172.19.0.0/16", "172.20.0.0/14",
                         "172.24.0.0/14", "172.28.0.0/14", "192.168.0.0/16")
 DOMAIN = re.compile(r"(?=.{1,240}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]")
@@ -32,13 +33,8 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]*")
 CLOUDS = Path("~/.config/openstack/clouds.yaml")
 ENTRY = {
     "keystone": ("auth", "auth_url"), "user": ("auth", "username"), "password": ("auth", "password"),
-    "project": ("auth", "project_name"), "user_domain": ("auth", "user_domain_name"),
-    "project_domain": ("auth", "project_domain_name"), "region": ("region_name",),
+    "user_domain": ("auth", "user_domain_name"), "region": ("region_name",),
 }
-PROJECT = "fsl-range"
-OPEN_TO_ALL = ["0.0.0.0/0"]
-NEEDS = {"platform": {"ram": 8192, "vcpus": 2, "disk": 40}}
-SETTING = re.compile(r"^(?P<indent> *)(?P<key>[A-Za-z_][A-Za-z0-9_-]*):(?P<gap> *)(?P<value>[^#]*?)(?P<comment> +#.*)?$")
 
 
 class Invalid(ValueError):
@@ -52,9 +48,7 @@ class Identity:
     keystone: str
     user: str
     password: str = field(repr=False)
-    project: str
     user_domain: str
-    project_domain: str
     region: str
     interface: str
 
@@ -84,11 +78,11 @@ def signed_in(name: str, path: Path = CLOUDS) -> Identity:
     path = Path(path).expanduser()
     entry = entries(path).get(name)
     if not isinstance(entry, dict):
-        raise Invalid(f"{path} has no entry {name}, so nothing was changed; run bin/cloud init first")
+        raise Invalid(f"{path} has no entry {name}, so nothing was changed; write it there (README, step 4)")
     found = {field_name: _setting(entry, where) for field_name, where in ENTRY.items()}
     missing = [".".join(ENTRY[field_name]) for field_name, value in found.items() if not value]
     if missing:
-        raise Invalid(f"{path}: the entry {name} has no {', '.join(missing)}; run bin/cloud init to rewrite it")
+        raise Invalid(f"{path}: the entry {name} has no {', '.join(missing)}, so nothing was changed")
     keystone = found.pop("keystone").rstrip("/").removesuffix("/v3")
     complaint = _url(keystone)
     if complaint:
@@ -97,163 +91,40 @@ def signed_in(name: str, path: Path = CLOUDS) -> Identity:
                     interface=_setting(entry, ("interface",)) or "public", **found)
 
 
-def merged_clouds(text: str | None, name: str, entry: dict) -> str:
-    document = (yaml.safe_load(text) if text else None) or {}
-    if not isinstance(document, dict) or not isinstance(document.get("clouds") or {}, dict):
-        raise Invalid("the clouds.yaml there holds no clouds: mapping, so it was left as it is")
-    document["clouds"] = {**(document.get("clouds") or {}), name: entry}
-    return yaml.safe_dump(document, sort_keys=False, default_flow_style=False)
-
-
-def write_clouds(path: Path, name: str, entry: dict) -> None:
-    path = Path(path).expanduser()
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    text = merged_clouds(path.read_text(encoding="utf-8") if path.is_file() else None, name, entry)
-    staged = path.with_name(path.name + ".new")
-    descriptor = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    os.fchmod(descriptor, 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as written:
-        written.write(text)
-    os.replace(staged, path)
-
-
-def external_network(networks: list[dict], named: str = "") -> str:
-    external = [network["name"] for network in networks if network.get("external")]
-    if named in external:
-        return named
-    if len(external) == 1:
-        return external[0]
-    if external:
-        raise Invalid("more than one external network (router:external): " + ", ".join(sorted(external))
-                      + "; set network.external in cloud.yaml to one of them and run init again")
-    names = ", ".join(sorted(network["name"] for network in networks)) or "none at all"
-    raise Invalid(f"no external network (router:external); the networks are: {names}. "
-                  "An admin creates one first (docs/OPENSTACK.md §2.5)")
-
-
-def _fits(flavor: dict, role: str) -> bool:
-    return all((flavor.get(measure) or 0) >= least for measure, least in NEEDS[role].items())
-
-
-def fitting_flavor(flavors: list[dict], role: str, named: str = "") -> dict:
-    kept = [flavor for flavor in flavors if flavor["name"] == named and _fits(flavor, role)]
-    if kept:
-        return kept[0]
-    fitting = sorted((flavor for flavor in flavors if _fits(flavor, role)),
-                     key=lambda flavor: (flavor["ram"], flavor["vcpus"], flavor["disk"], flavor["name"]))
-    if not fitting:
-        need = NEEDS[role]
-        raise Invalid(f"no flavor fits the {role} VM, which needs RAM {need['ram']} MB, {need['vcpus']} vCPU "
-                      f"and a {need['disk']} GB disk or more; an admin creates one (openstack flavor create "
-                      f"--ram {need['ram']} --vcpus {need['vcpus']} --disk {need['disk']} <name>), init never does")
-    return fitting[0]
-
-
-def quota_shortfall(limits: dict, platform: dict, roles: dict[str, dict], ranges: int) -> list[str]:
-    needed = {
-        "instances": 1 + ranges * len(roles),
-        "cores": platform["vcpus"] + ranges * sum(flavor["vcpus"] for flavor in roles.values()),
-        "ram": platform["ram"] + ranges * sum(flavor["ram"] for flavor in roles.values()), "floating_ips": 1,
-    }
-    return [f"{name}: the quota is {limits.get(name)}, the platform and {ranges} ranges of {len(roles)} VMs need {need}"
-            for name, need in needed.items()
-            if limits.get(name) is not None and 0 <= limits[name] < need]
-
-
-def ranges_in_quota(limits: dict, platform: dict, roles: dict[str, dict]) -> int | None:
-    each = {"instances": (1, len(roles)), "cores": (platform["vcpus"], sum(flavor["vcpus"] for flavor in roles.values())),
-            "ram": (platform["ram"], sum(flavor["ram"] for flavor in roles.values()))}
-    fits = [max(0, (limits[name] - held) // per_range) for name, (held, per_range) in each.items()
-            if limits.get(name) is not None and limits[name] >= 0 and per_range]
-    return min(fits) if fits else None
-
-
-def _scalar(value) -> str:
-    return value if isinstance(value, str) and NAME.fullmatch(value) else yaml.safe_dump(
-        value, default_flow_style=True, width=1000).removesuffix("\n...\n").strip()
-
-
-def with_settings(text: str, settings: dict[tuple[str, ...], object]) -> str:
-    lines = text.splitlines()
-    for path, value in settings.items():
-        lines = _set(lines, path, _scalar(value))
-    return "\n".join(lines) + "\n"
-
-
-def _set(lines: list[str], path: tuple[str, ...], value: str) -> list[str]:
-    stack: list[tuple[int, str]] = []
-    seen = {(): -1}
-    for at, line in enumerate(lines):
-        found = SETTING.match(line)
-        if not found:
-            continue
-        while stack and stack[-1][0] >= len(found["indent"]):
-            stack.pop()
-        stack.append((len(found["indent"]), found["key"]))
-        here = tuple(key for _, key in stack)
-        seen[here] = at
-        if here == path:
-            start = f"{found['indent']}{found['key']}: {value}"
-            comment = found["comment"] or ""
-            lines[at] = start.ljust(len(line) - len(comment)) + comment if comment else start
-            return lines
-    depth = max(depth for depth in range(len(path)) if path[:depth] in seen)
-    added = [f"{'  ' * level}{key}:" for level, key in enumerate(path[:-1]) if level >= depth]
-    added.append(f"{'  ' * (len(path) - 1)}{path[-1]}: {value}")
-    at = seen[path[:depth]]
-    if at < 0:
-        at = next((n for n, line in enumerate(lines) if SETTING.match(line)), len(lines))
-        return lines[:at] + added + [""] + lines[at:]
-    return lines[:at + 1] + added + lines[at + 1:]
-
-
 @dataclass(frozen=True)
 class Cloud:
     cloud: str
-    external_network: str
-    platform_cidr: str
-    base_image: str
-    key_name: str
-    key_file: str
-    range_key: str
-    stack: str
-    repository: str
-    ref: str
     availability_zone: str = ""
-    address: str = ""
-    dns: tuple[str, ...] = ()
     inside: dict[str, str] = field(default_factory=dict)
     flavors: dict[str, str] = field(default_factory=dict)
     images: dict[str, str] = field(default_factory=dict)
     max_ranges: int = 0
-    allowed: tuple[str, ...] = tuple(OPEN_TO_ALL)
     site_domain: str = ""
     public_url: str = ""
     trusted_proxies: tuple[str, ...] = ()
     backups_keep: int = 1
     bot_runs: int = BOT_RUNS
+    retired: tuple[str, ...] = ()
     signed_in: Identity | None = None
 
-    def heat_parameters(self, floating_ip_id: str = "") -> dict[str, str]:
-        if self.signed_in is None:
-            raise Invalid(f"no OpenStack identity: clouds.yaml's entry {self.cloud} was not read")
-        signed_in = self.signed_in
+    def compose_settings(self, publish: str, commit: str) -> dict[str, str]:
         return {
-            "keystone": signed_in.keystone, "user": signed_in.user, "domain": signed_in.user_domain,
-            "region": signed_in.region, "interface": signed_in.interface,
-            "image": self.base_image, "flavor": self.flavors["platform"],
-            "key_name": self.key_name, "external_network": self.external_network,
-            "floating_address": self.address, "floating_ip_id": floating_ip_id,
-            "availability_zone": self.availability_zone,
-            "cidr": self.platform_cidr, "dns": ",".join(self.dns),
-            "repository": self.repository, "ref": self.ref,
-            "subnets": joined(self.inside), "management": self.inside["mgmt"],
-            "max_ranges": str(self.max_ranges), "images": joined(self.images),
-            "flavors": joined({role: name for role, name in self.flavors.items() if role in ROLES}),
-            "allowed": ",".join(self.allowed), "public_url": self.public_url,
-            "site_domain": self.site_domain,
-            "trusted_proxies": ",".join(self.trusted_proxies),
-            "bot_runs": str(self.bot_runs),
+            "CR_PUBLISH": publish, "CR_SYSLOG_PUBLISH": "0.0.0.0", "CR_PUBLIC_URL": self.public_url,
+            "CR_TRUSTED_PROXIES": ",".join(self.trusted_proxies), "CR_BOT_RUNS_MAX": str(self.bot_runs),
+            "CR_IMAGE_TAG": commit,
+        }
+
+    def platform_settings(self, server: str, project: str, address: str) -> dict[str, str]:
+        return {
+            "DJANGO_ALLOWED_HOSTS": f"localhost,127.0.0.1,[::1],platform,{address}",
+            "CR_OPENSTACK_KEYSTONE": self.signed_in.keystone, "CR_OPENSTACK_USER": self.signed_in.user,
+            "CR_OPENSTACK_DOMAIN": self.signed_in.user_domain, "CR_OPENSTACK_PROJECT": project,
+            "CR_OPENSTACK_REGION": self.signed_in.region, "CR_OPENSTACK_INTERFACE": self.signed_in.interface,
+            "CR_OPENSTACK_AVAILABILITY_ZONE": self.availability_zone, "CR_OPENSTACK_SUBNETS": joined(self.inside),
+            "CR_OPENSTACK_MAX_RANGES": str(self.max_ranges), "CR_OPENSTACK_SSH_USER": "ubuntu",
+            "CR_OPENSTACK_SSH_KEY": "/data/ssh/id_ed25519", "CR_OPENSTACK_IMAGES": joined(self.images),
+            "CR_OPENSTACK_FLAVORS": joined(self.flavors), "CR_OPENSTACK_PLATFORM": server,
+            "CR_SITE_DOMAIN": self.site_domain,
         }
 
 
@@ -302,10 +173,6 @@ def _name(value) -> str | None:
     return None
 
 
-def _text(value) -> str | None:
-    return None if isinstance(value, str) and value.strip() else "must be a non-empty string"
-
-
 def _optional_name(value) -> str | None:
     return None if value in ("", None) else _name(value)
 
@@ -320,45 +187,9 @@ def _cidr(value) -> str | None:
     return None
 
 
-def _dns(value) -> str | None:
-    if not isinstance(value, list) or not value:
-        return "must be a list of at least one IPv4 address"
-    for entry in value:
-        try:
-            ipaddress.IPv4Address(str(entry))
-        except ValueError:
-            return f"holds {entry!r}, which is not an IPv4 address"
-    return None
-
-
-def _allowed(value) -> str | None:
-    if not isinstance(value, list) or not value:
-        return "must be a list of at least one IPv4 network, such as [0.0.0.0/0]"
-    for entry in value:
-        try:
-            network = ipaddress.ip_network(str(entry), strict=True)
-        except ValueError:
-            return f"holds {entry!r}, which is not an IPv4 network such as 203.0.113.0/24"
-        if network.version != 4:
-            return f"holds {entry!r}, which is not an IPv4 network"
-    return None
-
-
-def _address(value) -> str | None:
-    try:
-        ipaddress.IPv4Address(str(value))
-    except ValueError:
-        return "must be the IPv4 address of a floating IP this project already holds"
-    return None
-
-
-def _named_per(value, keys: tuple[str, ...], what: str, required: tuple[str, ...] = (),
-               retired: tuple[str, ...] = ()) -> str | None:
+def _named_per(value, keys: tuple[str, ...], what: str, retired: tuple[str, ...] = ()) -> str | None:
     if not isinstance(value, dict):
         return f"must map {', '.join(keys)} to {what} names"
-    missing = [key for key in required if key not in value]
-    if missing:
-        return f"lacks {', '.join(missing)}"
     extra = [key for key in value if key not in keys and key not in retired]
     if extra:
         return f"names {', '.join(map(str, extra))}, which is none of {', '.join(keys)}"
@@ -367,11 +198,11 @@ def _named_per(value, keys: tuple[str, ...], what: str, required: tuple[str, ...
 
 
 def _flavors(value) -> str | None:
-    return _named_per(value, ("platform", *ROLES), "flavor", ("platform",), RETIRED["flavors"])
+    return _named_per(value, ROLES, "flavor", RETIRED["flavors"])
 
 
 def _images(value) -> str | None:
-    return _named_per(value, IMAGE_ROLES, "image", retired=RETIRED["images"])
+    return _named_per(value, IMAGE_ROLES, "image", RETIRED["images"])
 
 
 def _max_ranges(value) -> str | None:
@@ -396,22 +227,16 @@ def _keep(value) -> str | None:
 
 
 SCHEMA = {
-    "network": {
-        "external": (_name, True), "address": (_address, False), "dns": (_dns, True),
-        "platform": (_cidr, True), "mgmt": (_cidr, True), "allowed": (_allowed, False),
-    },
+    "network": {"mgmt": (_cidr, True)},
     "compute": {
-        "base_image": (_name, True), "availability_zone": (_optional_name, False),
-        "flavors": (_flavors, True), "images": (_images, False),
-        "max_ranges": (_max_ranges, False),
+        "availability_zone": (_optional_name, False), "max_ranges": (_max_ranges, False),
+        "flavors": (_flavors, False), "images": (_images, False),
     },
-    "keys": {"key_name": (_name, True), "key_file": (_text, True), "range": (_text, True)},
-    "platform": {"stack": (_name, True), "repository": (_url, True), "ref": (_name, True),
-                 "site_domain": (_site_domain, False), "public_url": (_public_url, False),
+    "platform": {"site_domain": (_site_domain, False), "public_url": (_public_url, False),
                  "trusted_proxies": (_trusted_proxies, False), "bot_runs": (_bot_runs, False)},
     "backups": {"keep": (_keep, False)},
 }
-SETTINGS = ("cloud",)
+SETTINGS = ("cloud", *RETIRED_SECTIONS)
 
 
 def _complaints(document) -> list[str]:
@@ -420,7 +245,7 @@ def _complaints(document) -> list[str]:
     said = [f"{section}: not a section this file has (expected one of {', '.join(SCHEMA)})"
             for section in document if section not in SCHEMA and section not in SETTINGS]
     if document.get("cloud") in ("", None):
-        said.append("cloud: missing, the clouds.yaml entry to sign in with; bin/cloud init writes it")
+        said.append("cloud: missing, the clouds.yaml entry to sign in with")
     elif _name(document["cloud"]):
         said.append(f"cloud: {_name(document['cloud'])}")
     for section, keys in SCHEMA.items():
@@ -478,59 +303,53 @@ def taken() -> dict[str, ipaddress.IPv4Network]:
 def _overlaps(network) -> list[str]:
     if not isinstance(network, dict):
         return []
-    named = {key: network.get(key) for key in ("platform", *INSIDE)}
+    named = {key: network.get(key) for key in INSIDE}
     if any(_cidr(value) for value in named.values()):
         return []
     held = {key: ipaddress.ip_network(value) for key, value in named.items()}
-    names = list(held)
-    among = [
-        f"network: {one} {held[one]} overlaps {other} {held[other]}"
-        for at, one in enumerate(names) for other in names[at + 1:]
-        if held[one].overlaps(held[other])
+    return [
+        f"network: {key} {net} overlaps {name} {used}"
+        for key, net in held.items() for name, used in taken().items()
+        if net.overlaps(used)
     ]
-    return among + [
-        f"network: {key} {held[key]} overlaps {name} {used}"
-        for key in names for name, used in taken().items()
-        if held[key].overlaps(used)
-    ]
+
+
+def _retired(document: dict) -> tuple[str, ...]:
+    compute = document["compute"]
+    held = {**document, "compute.flavors": compute.get("flavors") or {}, "compute.images": compute.get("images") or {}}
+    return (*(f"{section}.{key}" for section in held for key in RETIRED.get(section.removeprefix("compute."), ())
+              if key in held[section]), *(section for section in RETIRED_SECTIONS if section in document))
 
 
 def parse(document, source: str = "cloud.yaml") -> Cloud:
     said = _complaints(document)
     if said:
         raise Invalid(f"{source} is not usable:\n  " + "\n  ".join(said))
-    network, compute = document["network"], document["compute"]
-    keys, platform = document["keys"], document["platform"]
-    backups = document.get("backups") or {}
-    flavors = {str(role): name for role, name in compute["flavors"].items() if role not in RETIRED["flavors"]}
+    network, compute, platform = document["network"], document["compute"], document["platform"]
+
+    def named(section: str) -> dict:
+        return {str(role): name for role, name in (compute.get(section) or {}).items() if role not in RETIRED[section]}
+
     return Cloud(
         cloud=document["cloud"],
-        external_network=network["external"], address=str(network.get("address") or ""),
-        dns=tuple(map(str, network["dns"])), platform_cidr=network["platform"],
         inside={segment: network[segment] for segment in INSIDE},
-        base_image=compute["base_image"],
         availability_zone=compute.get("availability_zone") or "",
-        flavors={**{role: SLOT_FLAVOR for role in ROLES}, **flavors},
-        images={**{role: SLOT_IMAGE.format(role=role) for role in IMAGE_ROLES},
-                **{str(role): name for role, name in (compute.get("images") or {}).items()
-                   if role not in RETIRED["images"]}},
+        flavors={**{role: SLOT_FLAVOR for role in ROLES}, **named("flavors")},
+        images={**{role: SLOT_IMAGE.format(role=role) for role in IMAGE_ROLES}, **named("images")},
         max_ranges=compute.get("max_ranges") or 0,
-        allowed=tuple(map(str, network.get("allowed") or OPEN_TO_ALL)),
-        key_name=keys["key_name"], key_file=keys["key_file"],
-        range_key=keys["range"],
-        stack=platform["stack"], repository=platform["repository"], ref=platform["ref"],
         site_domain=platform.get("site_domain") or "",
         public_url=str(platform.get("public_url") or "").rstrip("/"),
         trusted_proxies=tuple(str(ipaddress.ip_network(str(entry))) for entry in platform.get("trusted_proxies") or ()),
-        backups_keep=backups.get("keep") or 1,
+        backups_keep=(document.get("backups") or {}).get("keep") or 1,
         bot_runs=platform.get("bot_runs") or BOT_RUNS,
+        retired=_retired(document),
     )
 
 
 def read(path: Path = CONFIGURED) -> Cloud:
     path = Path(path)
     if not path.is_file():
-        raise Invalid(f"{path} does not exist; bin/cloud init writes it")
+        raise Invalid(f"{path} does not exist; cp {EXAMPLE} {path} makes it")
     try:
         document = yaml.safe_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as error:

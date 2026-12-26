@@ -29,13 +29,13 @@ Other facts live elsewhere, each in one place:
 - **role image**: the disk image a range VM boots from, such as
   `cr-kali-bake9`. A new image takes effect for ranges built after a plain
   `bin/cloud up` writes it to the platform VM.
-- **replace**: `bin/cloud up --replace`. It builds a new platform VM and
-  carries the store over. An idle slot stack built from other images or
+- **replace**: `bin/cloud up --replace`, until 2026-12-27. It built a new platform VM and
+  carried the store over. An idle slot stack built from other images or
   flavors is deleted by `bin/cloud up`, or built again while its wargame is
   short of its ready count (set at `/staff`). In the table below it took 12 to 31 minutes.
-- **refresh**: `bin/cloud up --refresh`. It moves the platform VM to a new
-  commit, pulls that commit's images and recreates its containers. The VM,
-  the store and the slots stay.
+- **refresh**: `bin/cloud up --refresh`, until 2026-12-27. It moved the platform VM to a new
+  commit, pulled that commit's images and recreated its containers. `git checkout` and
+  `bin/cloud up` on the VM do that since (`docs/OPENSTACK.md` §5.2).
 - **pvp check**: a Playwright script that plays a 1:1 round from sign-in to
   sign-out. "19 of 19 (742)" means all 19 steps passed in round 742.
 - **review round**: agents use the product as learners and list defects.

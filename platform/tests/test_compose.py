@@ -6,6 +6,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from sandbox import cloud_config
+
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE = ROOT / "compose.yaml"
 FILES = (COMPOSE, *sorted(ROOT.glob("wargames/*/compose.yaml")))
@@ -113,10 +115,6 @@ def test_a_file_that_holds_a_secret_is_never_offered_to_git(path):
 
 
 def test_every_setting_the_deploy_writes_for_compose_is_one_compose_reads():
-    template = yaml.safe_load((ROOT / "deploy/openstack/platform.yaml").read_text())
-    user_data = template["resources"]["server"]["properties"]["user_data"]["str_replace"]["template"]
-    [written] = [entry["content"] for entry in yaml.safe_load(user_data.replace("%mtu%", "1500"))["write_files"]
-                 if entry["path"] == "/root/compose.env"]
+    names = cloud_config.read(cloud_config.EXAMPLE).compose_settings("10.20.0.9", "1" * 40)
 
-    names = re.findall(r"^(CR_\w+)=", written, re.M)
     assert names and not [name for name in names if f"${{{name}:-" not in COMPOSE.read_text()]

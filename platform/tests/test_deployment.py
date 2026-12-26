@@ -13,7 +13,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-import yaml
 
 from sandbox import edge
 from tests.conftest import site_certificate
@@ -158,16 +157,13 @@ def test_a_client_address_is_taken_only_from_the_proxies_the_deploy_names(tmp_pa
             (tmp_path / "nginx-trusted-proxy-addresses.conf").read_text()) == (code, sources, addresses)
 
 
-def platform_vm():
-    template = yaml.safe_load((ROOT / "deploy/openstack/platform.yaml").read_text())
-    user_data = template["resources"]["server"]["properties"]["user_data"]["str_replace"]["template"]
-    return yaml.safe_load(user_data.replace("%mtu%", "1500"))
+HOST = ROOT / "deploy/host"
 
 
 def test_a_certificate_certbot_renewed_is_put_where_it_is_served_and_its_server_is_told(tmp_path):
-    config = platform_vm()
-    files = {entry["path"]: entry["content"] for entry in config["write_files"]}
-    [hook] = re.findall(r"renew --quiet --deploy-hook (\S+)", files["/etc/systemd/system/cr-certbot.service"])
+    [hook] = re.findall(r"renew --quiet --deploy-hook (\S+)",
+                        (HOST / "etc/systemd/system/cr-certbot.service").read_text())
+    assert f'put {hook} 755 < "$host/cr-tls-install"' in (HOST / "setup.sh").read_text()
     renewed = tmp_path / "range.example.org"
     renewed.mkdir()
     for name in ("fullchain.pem", "privkey.pem"):
@@ -176,14 +172,13 @@ def test_a_certificate_certbot_renewed_is_put_where_it_is_served_and_its_server_
                                            '[ -n "$o" ] && o= || set -- "$@" "$word";; esac; done; exec /usr/bin/install "$@"',
                  docker=f'case "$1" in volume) echo {tmp_path};; *) echo "$*" > {tmp_path}/told;; esac')
 
-    subprocess.run(["sh", "-c", files[hook]], env={"PATH": path, "RENEWED_LINEAGE": str(renewed)}, check=True)
+    subprocess.run(["sh", str(HOST / "cr-tls-install")], env={"PATH": path, "RENEWED_LINEAGE": str(renewed)}, check=True)
 
     held = tmp_path / "tls"
     assert {path.name: path.read_text() for path in held.iterdir()} == {
         "fullchain.pem": "the new fullchain.pem", "privkey.pem": "the new privkey.pem"}
     assert (held / "privkey.pem").stat().st_mode & 0o777 == 0o600
     assert "-s reload" in (tmp_path / "told").read_text()
-    assert ["systemctl", "enable", "--now", "cr-certbot.timer"] in config["runcmd"]
 
 
 def test_the_weekly_geoip_run_replaces_the_database_whole_and_fetches_only_a_release_it_does_not_hold(tmp_path):

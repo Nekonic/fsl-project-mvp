@@ -1,0 +1,7 @@
+[Unit]
+Wants=network-online.target
+After=network-online.target
+[Service]
+Type=oneshot
+User=ubuntu
+ExecStart=/usr/bin/python3 /opt/cr/bin/fetch-geoip

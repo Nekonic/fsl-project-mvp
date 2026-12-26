@@ -23,7 +23,7 @@ times, each into `src_geo`: Suricata's `src_ip`, ModSecurity's
 
 ## Refresh
 
-On the platform VM `cr-geoip.timer` (`deploy/openstack/platform.yaml`) runs
+On the platform VM `cr-geoip.timer` (`deploy/host/etc/systemd/system/`) runs
 `bin/fetch-geoip` once a week as `ubuntu`, so a new release replaces the old
 within 30 days as the licence below asks; a monthly run could leave 31.
 Elasticsearch picks the new file up without a restart: Elastic's guide to

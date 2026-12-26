@@ -66,7 +66,7 @@ ATTACK_REACHES = {"cr/config.py", "cr/errors.py", "sandbox/edge.py", "sandbox/ju
                   "scoring/losses.py", "training/models.py"}
 ATTACK_VIEWS_REACH = ATTACK_REACHES | {"training/round/auth.py", "training/round/views_base.py"}
 LOST_KIND, LOST_KIND_DECLARED = "objective.lost", "telemetry/events.py"
-PLATFORM_LOADS_ALLOWED = {("bin/platform-rebuild", "platform/sandbox/cloud_config.py")}
+PLATFORM_LOADS_ALLOWED = {("bin/cloud", "platform/sandbox/cloud_config.py")}
 
 
 @functools.cache

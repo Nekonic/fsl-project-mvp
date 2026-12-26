@@ -2,7 +2,7 @@
 
 This file says what this project needs from an OpenStack cloud and how to set
 one up from nothing. It covers the cloud (Kolla-Ansible 2025.1 or later), the project,
-the one base image, `cloud.yaml`, the platform VM, the range and the checks. It
+the base images, `cloud.yaml`, the platform VM, the range and the checks. It
 is written for an operator who rebuilds the cloud side or onboards a new cloud.
 `README.md` has the install commands and the everyday operations. This file
 has the detail behind them. §9 builds the whole cloud in one VM so you can check that it
@@ -59,78 +59,29 @@ record. The procedures name the side split's routes, the staff range API
 under `/api/staff/range/` (`GET /`, `fabric/`, `leftovers/`, `pool/`), which
 `bin/cloud` calls.
 
-## Target: one-click build
+## The install in short
 
-The end state is one command that builds the whole environment. Nothing is
-compiled or installed by hand on the cloud's hosts. The cloud holds the stock
-Ubuntu 24.04 cloud image, which `bin/cloud init` uploads, a Kali base image,
-the three role images baked from `deploy/roles/` (§3.6), and each wargame's own
-target image (`docs/WARGAME-GUIDE.md`).
-
-On the controller node, after `kolla-ansible post-deploy`:
+An admin prepares the project, its quota, three flavors and the Ubuntu image, and the project gets a network and one Ubuntu
+24.04 VM, the platform VM, with plain `openstack` commands (README "설치" 1 and 2). Everything after that runs on that VM, in
+`/opt/cr`, the clone of this repository:
 
 ```bash
-git clone https://github.com/Nekonic/fsl-project-mvp.git && cd fsl-project-mvp
-uv run bin/cloud init
-# write platform.site_domain in deploy/openstack/cloud.yaml (§4),
-# bake the role images and the examples' target images (§3.6), then:
-uv run bin/cloud up
+uv run bin/bake deploy/roles/kali      # and waf, infra, wargames/w1/image (§3.6)
+uv run bin/cloud up                    # the platform, then the ranges (§5.2)
 ```
 
-The whole order, with the bake's network, is `README.md` "설치".
+No other machine takes part (DECISIONS 2026-12-27). Nothing of the platform is compiled on the VM: it pulls the images
+`.github/workflows/images.yml` publishes for each commit of `dev`.
 
-The repo is a uv project: `pyproject.toml` at the root declares the
-platform's dependencies, the groups `dev` (pytest, pytest-django), `cloud` (openstacksdk,
-python-openstackclient, python-heatclient, what `bin/cloud` needs), and
-`uv.lock` pins them all. "When `uv run` is
-used, the project is locked and synced before invoking the requested command"
-[U3], so `uv run bin/cloud` makes or updates `.venv` at the repo root first
-and no separate `uv sync` is needed; `[tool.uv] default-groups` is `dev` and
-`cloud`. Everything else installs from the same lock with
-`uv sync --frozen` ("use the lockfile without checking if it is up-to-date"
-[U3]): `bin/verify`, the platform VM's `cr-venv` (§5.1), a refresh (§5.2)
-and the platform image, which syncs into the image's
-system Python (`UV_PROJECT_ENVIRONMENT=/usr/local`, `--inexact` so the
-image's own pip stays) from the lock bind-mounted into the build. That image
-therefore builds from the repo root (`.github/workflows/images.yml`,
-`compose.yaml`).
+The repo is a uv project: `pyproject.toml` at the root declares the platform's dependencies, the groups `dev` (pytest,
+pytest-django) and `cloud` (openstacksdk, python-openstackclient, python-heatclient), and `uv.lock` pins them all. "When
+`uv run` is used, the project is locked and synced before invoking the requested command" [U3], so `uv run bin/cloud` makes
+or updates `/opt/cr/.venv` first and no separate `uv sync` is needed; `[tool.uv] default-groups` is `dev` and `cloud`.
+`bin/verify` and the platform image install from the same lock with `uv sync --frozen` ("use the lockfile without checking
+if it is up-to-date" [U3]); the image syncs into its system Python (`UV_PROJECT_ENVIRONMENT=/usr/local`, `--inexact` so the
+image's own pip stays) from the lock bind-mounted into the build, and therefore builds from the repo root.
 
-`bin/cloud init` runs with admin credentials and prepares what a member user
-cannot (§3): the project and its user, the clouds.yaml entry that holds the
-user's password, flavor access, the base image and `cloud.yaml` (§4).
-
-1. `bin/cloud up` reads `deploy/openstack/cloud.yaml` (§4). It has Heat create
-   the platform VM (`deploy/openstack/platform.yaml`). On first boot the VM pulls
-   the control-plane images from GHCR. It does not build them. The range VMs
-   boot from the role images in Glance (§3.6).
-2. The script gives the VM the password and the range ssh key over ssh.
-3. The script then drives the platform's staff range API in this order:
-   `POST fabric/`; `DELETE leftovers/`, which removes range stacks beyond
-   `max_ranges` and builders a bake left (§5.5); `POST pool/`, which owes a refill to each wargame
-   short of its ready count (create the stack, wait for its nodes,
-   seed its sensor with the baseline rules) and builds again or deletes a free
-   stale or failed one. When a count is above 0 it then waits until
-   `GET /api/staff/range/` shows every slot's refill `idle`, and stops on one
-   that `failed`; with every count at 0 it waits for nothing.
-
-| Piece | Status | Where |
-|---|---|---|
-| Kolla-Ansible cloud with Heat, Glance, Nova, Neutron (ML2/OVN) | done (this cloud) | §2 |
-| Project `fsl-range`, member user, clouds.yaml entry, quota check, flavor choice | `bin/cloud init` as admin (2026-11-15); flavors and quotas are never created or raised by it | §3 |
-| Base image, stock Ubuntu 24.04, upload with checksum check | `bin/cloud init` when missing; done (this cloud, 2026-10-20) | §3.6 |
-| The three role images | `bin/bake deploy/roles/<role>`, which names each in `cloud.yaml`; done (this cloud: names in `docs/state/now.md`) | §3.6 |
-| `cloud.yaml`: every cloud-specific value, validated | written by `bin/cloud init` (2026-11-15) | §4 |
-| Platform and wargame images on GHCR (`.github/workflows/images.yml`) | done (public, pulled 2026-10-11) | §5 |
-| Heat stack pulls images instead of `--build` | done (2026-10-11) | §5 |
-| `bin/cloud up --replace` (`bin/platform-rebuild`): replace the VM without losing data (store, range key, jump host key and slot host keys carried over), driven by `cloud.yaml` | done (2026-10-15) | §5 |
-| `bin/cloud up`, `bin/cloud down` | done (2026-10-11); since 2026-10-20 `up` after `down` restores the newest backup that holds rows (run live 2026-10-20, and on the OpenStack range 2026-12-01: `down` 2 min 39 s, `up` 21 min 46 s, §5.2) | §5 |
-| Fabric via `POST /api/staff/range/fabric/` | done; `DELETE` and `POST` of the side split's route ran in the `down` and `up` of 2026-12-01 (§5.2) | §6 |
-| Range stacks `cr-slot-<n>`, a pool per wargame, replaced at close | live since 2026-11-18 on the old tree (`POST /api/range/slot/`): the first pool fill created the four stacks (§6.1), and two full `bin/verify` runs ran on them. The side split's `POST /api/staff/range/pool/` and the `refill` service's refill built all four from nothing in the `up` of 2026-12-01 (§5.2) | §6 |
-| Acceptance on the OpenStack substrate | runs on the Heat range; each full run and its failures are in "Past deploys" in `docs/STATE.md` | §7 |
-
-Steps below are tagged **[one-click]** where `bin/cloud up` does them for you,
-**[init]** where `bin/cloud init` does them with admin credentials, and
-**[admin, once]** where an admin does them by hand.
+Steps below are tagged **[up]** where `bin/cloud up` does them and **[admin, once]** where an admin does them by hand.
 
 ## 1. What this project needs from OpenStack
 
@@ -149,7 +100,7 @@ prebuilt images from GHCR. Every acceptance test runs and passes on OpenStack
 (`docs/DECISIONS.md` 2026-10-11, which replaced the 2026-10-08 spec's
 "OpenStack work, not MVP").
 
-The cloud therefore holds the platform VM `cr-platform` and four VMs per
+The cloud therefore holds the platform VM and four VMs per
 range stack standing. None stand while nobody plays only once every
 wargame's ready count on the staff screen `/staff` is 0: lowering a count deletes the free
 ready stacks above it at once. New builds stop at
@@ -166,8 +117,7 @@ that knows them):
 - Neutron: networks with tags, subnets, ports and security groups.
 - Glance v2: list and read the images (§3.6).
 
-The operator also uses Heat for the platform VM. The project uses no Cinder,
-Octavia or Designate.
+The project uses no Cinder, Octavia or Designate.
 
 ## 2. What the cloud needs (Kolla-Ansible 2025.1 or later)
 
@@ -213,7 +163,7 @@ mechanism). §8 has the symptom.
 
 **MTU.** The tenant networks' MTU is 1442 on OVN (Geneve) and 1450 on VXLAN with
 ML2/OVS. Neutron hands it to every VM, the platform VM sets Docker's MTU to its
-network's (§5.1), and `deploy/image/prepare.sh` sets a target image's Docker to
+own network's (§5.1), and `deploy/image/prepare.sh` sets a target image's Docker to
 its builder's.
 
 ### 2.1 Install and deploy [admin, once]
@@ -251,11 +201,6 @@ Three details in these lines each fixed a failure in the 2026-10-20 trial (§9):
   `deploy` takes no such flag.
 - `post-deploy` needs `-i ./all-in-one`. Without it, it looks for
   `/etc/kolla/ansible/inventory/all-in-one` and stops.
-
-The kolla venv has no Heat client. `bin/cloud` does not need it: `uv run`
-installs its own clients (Target, above). `post-deploy` also writes
-`/etc/kolla/clouds.yaml`, whose `kolla-admin` entry `bin/cloud init` signs in
-with [K10].
 
 ### 2.2 globals.yml
 
@@ -352,8 +297,8 @@ no other host, so a resize cannot be scheduled. This cloud has one compute node
 **replace** the server.
 
 Heat's `OS::Nova::Server` applies a flavor change as a resize unless
-`flavor_update_policy: REPLACE` is set [H1]. Replace the stack
-(`bin/cloud up --replace` makes a new one beside it and then deletes the old). Do not update the flavor.
+`flavor_update_policy: REPLACE` is set [H1], so the platform deletes a range's stack and creates it again. The platform VM
+takes another flavor as a lost one is replaced (§5.3).
 
 To allow resize instead, set `[DEFAULT] allow_resize_to_same_host = True` in
 `/etc/kolla/config/nova.conf`. Then run `kolla-ansible reconfigure -t nova`
@@ -381,40 +326,28 @@ openstack subnet create --network provider --no-dhcp --subnet-range 10.10.10.0/2
 **(this cloud)** The `provider` network is flat. Its subnet is 192.168.2.0/24
 with gateway 192.168.2.1 and the pool 192.168.2.200 to 192.168.2.250.
 
-`provider` is `network.external` in `cloud.yaml`. The gateway must be a real
+`provider` is `EXTERNAL` in README "설치" 2. The gateway must be a real
 router that reaches the Internet. The pool must hold only addresses that nothing
 else on that network uses. Each floating IP and the gateway address of each
 tenant router come from the pool.
 
 ### 2.6 Internet egress
 
-The router gives the project's networks source NAT to the Internet. DNS is
-`network.dns`. The hosts below must be reachable through it. If you filter with
+The router gives the platform VM's network source NAT to the Internet. The hosts below must be reachable through it. If you filter with
 an allowlist, also allow the hosts the registries redirect to.
 
-The platform VM's first boot and the Ubuntu role bakes install from the
-Kakao mirror (`http://mirror.kakao.com/ubuntu/`, every pocket, `noble-security`
-included) instead of the archive. They try `apt-get update` and their install
-up to ten times, 15 s apart, and the install's exit decides each try: a failed
-`apt-get update` is not retried by itself. On 2026-11-17 two of the
-archive's servers (91.189.91.94 and .95, behind
-`nova.clouds.archive.ubuntu.com`) answered 404 for `dists/noble/Release` for
-more than half an hour while the others answered 200; `apt-get update` keeps
-the address it resolved, so a single try failed the platform VM's boot three
-times in a row, and a second `apt-get update` on the same VM succeeded. The
-same day the Kakao mirror's `noble-security` `InRelease` was hours older than
-its `main/dep11/Components-amd64.yml.xz` (46,388 bytes against 46,360 in the
-`InRelease`, "Mirror sync in progress?"): `apt-get update` exited 100 on every
-try although every `Packages` index downloaded, and the install those indexes
-allow ran only once the install stopped waiting on the update's exit.
+The Ubuntu role bakes install from the Kakao mirror (`http://mirror.kakao.com/ubuntu/`, every pocket, `noble-security`
+included) instead of the archive; the platform VM keeps the mirror its own image names. Both try `apt-get update` and their
+install up to ten times, 15 s apart, and the install decides each try. On 2026-11-17 two of the archive's servers
+(91.189.91.94 and .95) answered 404 for `dists/noble/Release` for more than half an hour while the others answered 200, and
+the same day the Kakao mirror's `InRelease` was hours older than one of its indexes, so that `apt-get update` exited 100 on
+every try although the install those indexes allow worked.
 
 | Who | Reaches | For |
 |---|---|---|
-| platform VM (cloud-init, `cr-platform.service`, `cr-venv`, `cr-geoip.timer`) | mirror.kakao.com; github.com; ghcr.io; Docker Hub; docker.elastic.co; geoip.elastic.co; api.anthropic.com; pypi.org and files.pythonhosted.org; acme-v02.api.letsencrypt.org only when it ends its own public TLS | `apt` (Docker, git, nodejs, chrony, certbot); that TLS certificate (§5.7); `git clone` of `platform.repository` and the uv release tarball; `cr-platform`; PostgreSQL; Elasticsearch, Kibana and Filebeat; the Agents (`cr-bots`); `bin/fetch-geoip`; `uv sync` into `/opt/cr/.venv` |
+| platform VM (`bin/cloud`, `bin/bake`, the timers of §5.1) | the cloud's API; Ubuntu's archive; astral.sh; github.com; pypi.org and files.pythonhosted.org; ghcr.io; Docker Hub; docker.elastic.co; geoip.elastic.co; api.anthropic.com; cloud-images.ubuntu.com, cloud-images-archive.ubuntu.com and kali.download; acme-v02.api.letsencrypt.org only when it ends its own public TLS | the openstack CLI; Docker, chrony, certbot and qemu-utils; uv; the repository; `uv run`'s sync; `cr-platform` and `cr-bots`; PostgreSQL; Elasticsearch, Kibana and Filebeat; `bin/fetch-geoip`; the Agents; the base images a bake uploads (§3.6); that TLS certificate (§5.7) |
 | a builder baking a role image (`deploy/roles/<role>/install.sh`, §3.6) | mirror.kakao.com (Ubuntu roles), Kali's apt mirror (kali); github.com and nginx.org (waf); Docker Hub (infra) | the role's packages; ModSecurity, its connector, nginx's source and CRS; `jasonish/suricata` |
 | a builder baking a wargame's target image (`bin/bake <folder>`, §3.6) | mirror.kakao.com (Ubuntu), the registries its `compose.yaml` names, and whatever its `install.sh` downloads | the site's packages and container images |
-| the VM that runs `bin/bake` (README "설치" 5) | the cloud's API; astral.sh; github.com; pypi.org and files.pythonhosted.org | uv; the repository; `uv run`'s sync |
-| the controller node, where `bin/cloud` runs | the cloud's API; the floating IP; github.com; ghcr.io; pypi.org and files.pythonhosted.org; cloud-images.ubuntu.com; kali.download | `bin/cloud`; `init`'s base image and the two bases uploaded by hand; the `git fetch` that resolves `platform.ref`; the check that the images can be pulled; `uv run`'s sync |
 
 A range stack has no way to the Internet: none of its LANs has a Neutron
 router, and each range VM's control port on `cr-mgmt` (no gateway, DNS
@@ -425,155 +358,57 @@ reaches the Internet or the metadata address (§8).
 
 ## 3. Project, user, quotas, flavors, keys, groups, images
 
-Everything runs on the controller node. `bin/cloud init` does §3.1, §3.2's
-check, §3.3's choice, §3.4's key file and §3.6's upload. It signs in as admin
-with the `kolla-admin` entry of `/etc/kolla/clouds.yaml`, which
-`kolla-ansible post-deploy` writes [K10]; when the shell has `OS_AUTH_URL` set
-(after `source /etc/kolla/admin-openrc.sh` [K1][K9]), it uses those `OS_*`
-variables instead. It leaves what exists in place, so it can run again at any
-time. The commands below are what it does, for a cloud where an admin does it
-by hand. `bin/cloud up` then signs in as the project
-user from that user's clouds.yaml entry (§4).
+An admin does §3.1 to §3.3 once, on the controller node after `source /etc/kolla/admin-openrc.sh` [K1][K9], or in Horizon;
+the commands are README "설치" 1. The product signs in as the project's own user, never as admin.
 
-### 3.1 Project and user [init]
+### 3.1 Project and user [admin, once]
 
-```bash
-openstack project create fsl-range
-openstack user create --project fsl-range --password-prompt fsl-range
-openstack role add --project fsl-range --user fsl-range member
-```
+The project and its user are `fsl-range`, and the user has the role `member` on the project. Its password is a random one
+README's commands put into `~/dba-clouds.yaml` on the controller node, which is copied to the platform VM as
+`~/.config/openstack/clouds.yaml` (§4).
 
-`init` makes the project and the user when they are missing, gives the user
-`member` on the project, and writes the user's credentials into
-`~/.config/openstack/clouds.yaml` as the entry `cloud.yaml` names (`cloud:
-fsl-range`), mode 0600, merged into the file without touching its other
-entries. The password is random (`secrets.token_urlsafe`) and never printed or
-logged. An entry that already signs in is kept. A user that exists while no
-working entry holds its password stops `init`; `--reset-password` gives the user
-a new one, which a standing platform VM learns only through
-`bin/cloud up --replace`. The domains are the entry's `user_domain_name` and
-`project_domain_name` when an entry exists, `Default` otherwise.
+**(this cloud)** The project and the user sit in the domain `fsl` (id `c72af53edecb4e31a5645fdd9a07f0f9`), so the clouds.yaml
+entry sets `user_domain_name` and `project_domain_name` to `fsl`. The project has the id `3c82e428f6cc4997949a89f5fdee68c7`.
 
-**(this cloud)** The project and the user sit in the domain `fsl` (id
-`c72af53edecb4e31a5645fdd9a07f0f9`), so the commands above also take `--domain
-fsl`, and the clouds.yaml entry sets `user_domain_name` and
-`project_domain_name` to `fsl`. The project `fsl-range`
-has the id `3c82e428f6cc4997949a89f5fdee68c7`. The user `fsl-range` is a member
-of it. The platform signs in as this member user, never as admin.
+### 3.2 Quotas [admin, once]
 
-### 3.2 Quotas [admin, once; init checks]
-
-`init` reads the project's limits (`instances`, `cores`, `ram`,
-`floating_ips`) and stops, naming each one short, unless they hold the
-platform VM and the ranges: 1 + 4 × stacks instances, the platform flavor's vCPU
-and RAM plus, per stack, the four role flavors' (`compute.flavors.<role>`), and
-1 floating IP; stacks is `compute.max_ranges`, or 1 (`quota_shortfall` in `platform/sandbox/cloud_config.py`).
-With `max_ranges` at 0 it prints how many ranges the limits hold
-(`ranges_in_quota`); the platform reads its own count from Nova's limits at run
-time (§6.4). It compares limits, not usage, and never raises a
-quota. It does not read `security_groups`: the range takes the same number of
-groups for any number of stacks (below). A shortfall names the remedy: an admin raises the quota, or
-`compute.max_ranges` asks for fewer stacks.
-
-- The platform VM is one of the platform flavor: 2 vCPU, 8 GB RAM and 40 GB
-  disk or more (§3.3; **(this cloud)** `dba.medium`).
-- Each range stack is four VMs, `kali`, `waf`, `infra` and `target`, on their
-  role flavors (`dba.small` unless `cloud.yaml` names another, §3.3).
-- `bin/cloud up` boots three more VMs for a moment, one of each role image, so
-  the compute node caches it (`warm_role_images` in `bin/platform-rebuild`), and
-  `--replace` stands a second platform VM beside the old one after they are
-  gone. `init` counts neither, so leave room for the larger of the two.
-- Each stack also has four networks, five subnets (the `internet` LAN holds
-  two) and 12 ports of its own (§6). Its LAN ports use the three groups
-  `cr-lan-<digest>` that every stack shares (§3.5).
-
-Nova has no per-project disk quota. The flavor disk of every VM is space that
-the compute node's instance storage must have, at a disk allocation ratio of
-1.0 [N2].
-
-**(this cloud)** These are the figures:
-
-- The project quota is 32 cores, 81920 MB of RAM and 24 instances (raised by
-  an admin on 2026-11-24, after a kali builder was refused with `Quota
-  exceeded for instances: Requested 1, but already used 18 of 18`). It was
-  24 / 57344 / 17 from 2026-11-13, and Nova's default, 20 / 51200 / 10,
-  until 2026-10-24.
-- Until 2026-12-09 the default pool `{w1: 3, w2: 1}` kept four stacks of
-  four VMs standing; with the platform VM that was 17 instances
-  (`docs/DECISIONS.md`, 2026-11-18), 18 with the development VM `cr-dev`. The
-  default count is 1 per wargame, set at `/staff`; no stack stands between
-  presses only when every count is 0. 24 instances less the platform and
-  `cr-dev` have room for five ranges; `compute.max_ranges` holds it at 4 here. The range stacks' `dba.small` VMs stand
-  on com01 (2026-11-18); how much memory headroom five ranges leave, and whether
-  `dba.small` is enough for the target's Docker and MySQL under load, are
-  **[unverified]**.
-- The fabric holds 1 network (`cr-mgmt`) with 1 subnet, and the groups
-  `cr-reach`, `cr-mgmt` and `cr-senders`. The platform's stack
-  also needs 1 network, 1 router and 1 floating IP.
-- The quota is 10 security groups and 100 security group rules (`openstack
-  quota show`, 2026-11-18). `default`, `cr-platform` and the fabric's three
-  groups hold 5; the three `cr-lan-` groups make 8, for any pool size. With
-  five groups per range stack, as before, every stack of the pool of four
-  failed with `OverQuotaClient: Quota exceeded for resources:
-  ['security_group']` (`docs/DECISIONS.md`, 2026-11-18).
-- **(this cloud)** A VM outside the product with its own group takes the
-  tenth: on 2026-11-23 `cr-dev`'s group made 10 of 10, so a second platform
-  stack failed with `Quota exceeded for resources: ['security_group']` until
-  the first stack's emptied group was deleted. The platform ran as stack
-  `cr-platform2` until 2026-11-30, when it moved back to `cr-platform`. On
-  2026-11-24 the user had the group quota raised to 30 (11 in use with the
-  hand builders' `cr-bake`).
-
-```bash
-openstack quota show fsl-range
-openstack quota set --cores 24 --ram 65536 --instances 17 fsl-range   # example
-```
-
-### 3.3 Flavors [admin, once; init chooses]
-
-A member user cannot create flavors, and `init` never creates one: the user
-ruled that flavors are not created for them. `init` lists every flavor as
-admin, public and private. For the platform it picks the smallest that fits,
-by RAM, then vCPU, then disk; a flavor `cloud.yaml` already names is kept when
-it fits. For each range VM role it takes the flavor `compute.flavors.<role>`
-names, `dba.small` when none, and stops, naming the flavors there are, when
-the cloud has no flavor of that name. It prints each choice, makes a private
-flavor visible to the project (`openstack flavor set --project`), and stops,
-printing the `openstack flavor create` an admin would run, when no platform
-flavor fits.
-
-| Role | vCPU | RAM | Disk |
+| Who takes it | VMs | vCPU | RAM |
 |---|---|---|---|
-| `platform` | 2 or more | 8 GB or more | 40 GB or more |
+| the platform VM, `m1.large` | 1 | 2 (4 for 4 ranges at once, §3.3) | 8 GB |
+| each range, four `dba.small` | 4 | 4 | 8 GB |
+| `bin/cloud up`, one `dba.small` from each role image for a moment (§5.2) | 3 | 3 | 6 GB |
+| `bin/bake`, one builder (kali's is `m1.medium`) | 1 | 2 | 4 GB |
 
-`compute.flavors` in `cloud.yaml`:
+`up` and a bake do not run at once (§3.6), so a project needs the first three rows: 12 VMs, 13 vCPU and 30 GB for 2 ranges,
+20 VMs, 23 vCPU and 46 GB for 4. With `compute.max_ranges` at 0 the platform reads the number of ranges from the same
+quota: the instances left after its own VM, divided by 4 (§6.4), which gives 2 and 4.
 
-| Key | Use | Notes |
+- Security groups: `default`, the platform VM's own, `cr-bake`, the fabric's three and three `cr-lan-` groups for any number
+  of ranges (§3.5) make 9, and Neutron's default quota is 10.
+- Each range stack also has four networks, five subnets (the `internet` LAN holds two) and 12 ports of its own (§6). The
+  fabric holds one network, `cr-mgmt`, with one subnet.
+- Nova has no per-project disk quota. The flavor disk of every VM is space that the compute node's instance storage must
+  have, at a disk allocation ratio of 1.0 [N2].
+
+**(this cloud)** The quota is 32 cores, 81920 MB of RAM, 24 instances and 30 security groups. The compute node places four
+ranges beside the platform VM and one more VM; `compute.max_ranges` is 4.
+
+### 3.3 Flavors [admin, once]
+
+A member user cannot create flavors.
+
+| Flavor | Use | Notes |
 |---|---|---|
-| `platform` | platform VM | 8 GB RAM or more. With 4 GB, the OOM killer once killed Elasticsearch when sessions stacked up (DECISIONS 2026-10-10). 2 vCPU carry 1 or 2 rounds; with 4 at once they stood at load 9 (DECISIONS 2026-12-25). A larger flavor takes room from the ranges: see that `compute.max_ranges` of them still fit. Example `m1.large` (8 GB / 2 vCPU / 60 GB) |
-| `kali`, `waf`, `infra`, `target` | each range VM of that role | optional; `dba.small` when left out, the WAF included (`docs/DECISIONS.md`, 2026-11-18). Every role image has `min_disk` 30 GB, which `dba.small`'s 30 GB holds; an image baked on a larger disk does not fit it (§3.6). The target boots the wargame's own image (`image` in its stored document), whose `min_disk` the target flavor must hold |
+| `m1.large`, 2 vCPU, 8 GB, 60 GB | platform VM | `up` refuses less than 2 vCPU, 8 GB and 40 GB. With 4 GB, the OOM killer once killed Elasticsearch when sessions stacked up (DECISIONS 2026-10-10). 2 vCPU carry 1 or 2 rounds; with 4 at once they stood at load 9 (DECISIONS 2026-12-25), so 4 ranges take 4 vCPU |
+| `dba.small`, 1 vCPU, 2 GB, 30 GB | each range VM | `compute.flavors.<role>` in `cloud.yaml` names another for a role. Every role image has `min_disk` 30 GB. The target boots the wargame's own image, whose `min_disk` the target flavor must hold |
+| `m1.medium`, 2 vCPU, 4 GB, 30 GB | the builder of the kali image | The bake writes its disk into the image as `min_disk`, so one of more than 30 GB makes a kali image `dba.small` cannot boot |
 
-**(this cloud)** The cloud has `m1.large` (8 GB / 2 vCPU / 60 GB), `m1.medium`
-(4 GB / 2 vCPU / 30 GB), `dba.small`, `dba.medium` (8 GB / 4 vCPU / 40 GB) and
-`dba.range` (16 GB / 6 vCPU / 60 GB). `cloud.yaml` names `dba.medium`
-for `platform`; the range VM roles take `dba.small`. With `dba.range` for `platform` only 3 ranges fit (DECISIONS 2026-12-25). A range VM keeps its flavor
-until its stack is replaced, and a new flavor name makes every stack stale (§6).
-Check that every flavor `cloud.yaml` names exists on your cloud.
+**(this cloud)** The platform VM runs on `dba.medium` (8 GB / 4 vCPU / 40 GB). With `dba.range` (16 GB / 6 vCPU / 60 GB)
+only 3 ranges fit (DECISIONS 2026-12-25). A range VM keeps its flavor until its stack is replaced, and a new flavor name
+makes every stack stale (§6).
 
-```bash
-openstack flavor create --ram 8192 --vcpus 2 --disk 60 m1.large
-openstack flavor create --ram 2048 --vcpus 1 --disk 30 dba.small
-openstack flavor create --ram 4096 --vcpus 2 --disk 30 m1.medium
-```
-
-A new cloud makes the ones it lacks, as admin: the first for the platform VM,
-`dba.small` for the range VMs, `m1.medium` for the VM that bakes the kali image.
-The bake writes its disk into the image as `min_disk`, so an `m1.medium` of more
-than 30 GB makes a kali image `dba.small` cannot boot.
-
-**(this cloud)** With no round running, a `dba.small` target VM (1967 MB of
-RAM) uses about 890 MB and leaves about 1080 MB (`free -m`, 2026-12-05). Its
-containers measured with `docker stats` the same day:
+**(this cloud)** With no round running, a `dba.small` target VM (1967 MB of RAM) uses about 890 MB and leaves about 1080 MB
+(`free -m`, 2026-12-05). Its containers measured with `docker stats` the same day:
 
 | Container | Used | compose limit |
 |---|---|---|
@@ -582,31 +417,20 @@ containers measured with `docker stats` the same day:
 
 ### 3.4 Keypairs
 
-- `fsl-claude` is the Nova keypair the platform VM boots with: the server's
-  `key_name`, which is `keys.key_name` in `cloud.yaml` and the stack parameter
-  `key_name`. Its private key is `keys.key_file`, the key `bin/cloud` and
-  `bin/platform-rebuild` ssh to the VM with. `init` makes the key when the
-  file is missing (`ssh-keygen -t ed25519 -N "" -f ~/.ssh/fsl_claude`); nothing
-  else is done by hand. Before they create the stack, both scripts look the keypair up
-  (`openstack keypair list`) and, when the project has none of that name,
-  import `<key_file>.pub` with `openstack keypair create --public-key` [O1]
-  (`ensure_keypair` in `bin/platform-rebuild`). A keypair of that name that
-  holds another public key (`openstack keypair show --public-key`) stops them
-  with the keypair's name and is never overwritten: whatever booted with it
-  would lose its key. A missing `.pub` stops them too;
-  `ssh-keygen -y -f <key_file>` writes it from the private key.
-- `cr-platform` is the platform's own range key. `POST /api/staff/range/fabric/`
-  imports it from `/data/ssh/id_ed25519` in the platform container. Every range
-  VM boots with it (`key_name`), and each node's user data gives its public key
-  to the management user (§6). Never create this keypair by hand. The key file it comes from (`keys.range`) needs no step
-  either. The first `bin/cloud up` on a cloud with no stack makes the file if it
-  is missing. §6.3 covers a mismatch between the two.
+- The operator's, `dba` in README, is the one the platform VM boots with. Nothing in the product reads it; call it anything
+  but the two names below.
+- `cr-bake` is `bin/bake`'s own. It makes `~/.ssh/cr-bake` on the platform VM and the Nova keypair of that name when they
+  are missing, and replaces a keypair `cr-bake` that holds another key, as one from an earlier platform VM does.
+- `cr-platform` is the platform's own range key. `POST /api/staff/range/fabric/` makes `/data/ssh/id_ed25519` in the platform
+  container when it is missing and imports it. Every range VM boots with it (`key_name`), and each node's user data gives its
+  public key to the management user (§6). Never create this keypair by hand. §6.3 covers a mismatch between the two.
 
 ### 3.5 Security groups
 
 | Group | Made by | Rules |
 |---|---|---|
-| `cr-platform` | Heat stack | tcp 22, tcp 80 and 443 (§5.7), tcp 2222 (the Kali jump), tcp 8000, icmp in |
+| the platform VM's own, `dba` in README | the operator | tcp 22, tcp 8000, tcp 2222 (the Kali jump) in; tcp 80 and 443 too when the VM ends its own public TLS (§5.7) |
+| `cr-bake` | `bin/bake` | on a builder; tcp 22 in from the platform VM's subnet |
 | `cr-reach` | fabric | on the platform's `cr-mgmt` port; nothing in except udp 123 (NTP) from members of `cr-mgmt`, and tcp 5140 (the collector) and tcp 5141 (the boxes' notices) from members of `cr-senders` |
 | `cr-mgmt` | fabric | on every range VM's control port; all IPv4 in, only from members of `cr-reach` (the platform's `cr-mgmt` port); out only to members of `cr-reach` and to udp 67 (DHCP) |
 | `cr-senders` | fabric | also on each stack's infra control port, the only sender the collector and the notice port take; no rule in; out only to members of `cr-reach` and to udp 67 |
@@ -633,9 +457,7 @@ The console's site pane is `/site/<round>/<host>/` on port 8000, proxied to
 stream (over `cr-mgmt`) to the allocation's Kali VM, through
 `training/attack/actions.send` from the current origin; a
 defence player's request goes from the infra VM, which sends it from a customer address with the
-allocation's browse marker, to the edge's HTTPS as the customers' requests do. Port 8002, where the pane
-was until 2026-11-28, is closed; a platform stack made before then keeps its 8002 rule until
-`bin/cloud up --replace` builds the group again.
+allocation's browse marker, to the edge's HTTPS as the customers' requests do.
 
 Port 2222 is the jump for the Agents' and `bin/acceptance`'s ssh to their box: an sshd that
 `platform/entrypoint.sh` starts inside the platform container, beside ttyd,
@@ -653,13 +475,12 @@ public key into the box account's and the jump's `authorized_keys`; the box
 account's file is edited as that account, not as root, so a link it planted
 in its home reaches only what it could already write. The
 round's end revokes both. Each box's control port takes tcp 22 only from the
-platform's group, so no floating IP is needed per box. A platform stack made
-before the jump lacks the 2222 rule; a stack update adds it.
+platform's group, so no floating IP is needed per box.
 
 The range has no Internet, so the platform is its only time source.
 
-- The platform VM runs chrony. cloud-init sets `allow <network.mgmt>` and `local
-  stratum 10`, so the platform keeps serving its own clock if it loses its
+- The platform VM runs chrony. `up` writes `allow <network.mgmt>` and `local
+  stratum 10` for it (§5.1), so the platform keeps serving its own clock if it loses its
   upstream time source.
 - Every range VM takes its time from the platform's `cr-mgmt` address through
   a `systemd-timesyncd` drop-in (`/etc/systemd/timesyncd.conf.d/60-cr.conf`,
@@ -677,36 +498,25 @@ The range has no Internet, so the platform is its only time source.
   (`/usr/local/sbin/cr-clock-synced`, written by the user data) measures its
   clock within 100 ms; it restarts `systemd-timesyncd` every 10 s while it
   has not synchronised and marks itself failed after 180 s, with the reason in
-  `/var/lib/cr/clock` (`docs/DECISIONS.md` 2026-12-16). A rebuilt platform VM keeps that
-  address: the fabric attaches the detached `cr-platform.mgmt` port to it
-  (§5.3).
-- A platform VM booted before 2026-10-15 lacks chrony. Run what cloud-init runs:
-
-```bash
-sudo install -d /etc/chrony/conf.d
-printf 'allow 10.31.0.0/24\nlocal stratum 10\n' | sudo tee /etc/chrony/conf.d/cr-range.conf
-sudo apt-get -y install chrony
-```
-
-Port 3080 served the GNS3 map until 2026-11-15. The learner map is now
-`GET /api/rounds/<round>/topology/` on port 8000, and the Heat template no
-longer opens 3080; a stack update removes the rule from a stack made before.
+  `/var/lib/cr/clock` (`docs/DECISIONS.md` 2026-12-16). A new platform VM keeps that
+  address: the fabric attaches the detached `cr-platform.mgmt` port to it (§6.2).
 
 ### 3.6 Images
 
 Glance holds these kinds of image:
 
-| Image | How it gets there | One-click |
-|---|---|---|
-| `compute.base_image` (e.g. `ubuntu-24.04`) | the stock `noble-server-cloudimg-amd64.img`, checksum verified, uploaded as is (below) | `bin/cloud init`, once |
-| the bases of two bakes: `cr-kali-base` (the kali role) and `ubuntu-22.04-20240726` (w2) | Kali's Generic Cloud image, converted, and Ubuntu's image of that day ("Bases uploaded by hand" below) | by hand, once |
-| the role images, `<role>-<date>-<time>` (**(this cloud)** names in `docs/state/now.md`; `cr-<role>-bake<n>` were named by hand before 2026-12-24) | made from `deploy/roles/<role>/` by `bin/bake` (below), which names each in `compute.images` | `bin/bake deploy/roles/<role>`, once per bake |
-| each wargame's target image, `<folder>-<date>-<time>` (**(this cloud)** `w1-board-v9`, named by hand, and `w2-20261225-113211`) | made from its folder by `bin/bake` (`docs/WARGAME-GUIDE.md`); or any image uploaded to the project by hand; picked as the wargame's image on the staff screen, which makes a new version | `bin/bake <folder>`, once per bake |
+| Image | How it gets there |
+|---|---|
+| the bases: `ubuntu-24.04`, `cr-kali-base` (the kali role) and `ubuntu-22.04-20240726` (w2) | the admin uploads `ubuntu-24.04` for the platform VM; `bin/bake` downloads, checks and uploads one Glance does not hold (below) |
+| the role images, `<role>-<date>-<time>` (**(this cloud)** names in `docs/state/now.md`; `cr-<role>-bake<n>` were named by hand before 2026-12-24) | `bin/bake deploy/roles/<role>`, once per bake, which names it in `compute.images` |
+| each wargame's target image, `<folder>-<date>-<time>` | `bin/bake <folder>`, once per bake (`docs/WARGAME-GUIDE.md`); or any image uploaded to the project by hand; picked as the wargame's image on the staff screen, which makes a new version |
 
-The platform VM installs or writes every package, tool, key and setting at
-boot from the base image. The range VMs boot from the baked images with no
-egress; only `/etc/slot.env`, the management user and the time source come in
-their user data (§6).
+The range VMs boot from the baked images with no egress; only `/etc/slot.env`, the management user and the time source come
+in their user data (§6).
+
+`up` looks both kinds up by one rule: an image `cloud.yaml` or an example's `wargame.json` names that is not `active` in the
+project gives way to the newest active `<role>-<date>-<time>` or `w<n>-<date>-<time>`. So a new platform VM finds the images
+an earlier one baked, and nobody copies an image id.
 
 The staff screen offers the project's `active` images, newest first (`GET /api/staff/images/`,
 `sandbox/openstack.py` `images`), of any operating system. Two kinds are left out: an image another one was made from
@@ -717,58 +527,12 @@ ones in use; a target image another target was made from is not offered, and nei
 **(this cloud)** On 2026-12-24 it offers 18 of the 36 active images, every one a target, and leaves out `cirros-0.6.3`,
 `ubuntu-24.04`, `ubuntu-22.04-20240726`, `cr-kali-base` and every `cr-<role>-bake<n>`.
 
-**Bases uploaded by hand.** As `fsl-range` (`export OS_CLOUD=fsl-range`), on a
-machine with `qemu-img` (package `qemu-utils`) and 2 GB free. The archive
-holds one raw disk of 25 GB, nearly all zeros, which `cp --sparse=always`
-writes as 1 GB. On 2026-12-26 these commands gave, in 3 min 30 s, a file of
-the same size as this cloud's `cr-kali-base` (391,512,064 bytes). A later
-Kali was not tried.
-
-```bash
-F=kali-linux-2026.3-cloud-genericcloud-amd64.tar.xz
-curl -fLO https://kali.download/cloud-images/kali-2026.3/$F
-curl -fLO https://kali.download/cloud-images/kali-2026.3/SHA256SUMS
-sha256sum --ignore-missing -c SHA256SUMS
-tar -xOf $F disk.raw | cp --sparse=always /dev/stdin disk.raw
-qemu-img convert -c -O qcow2 disk.raw cr-kali-base.qcow2
-uv run openstack image create --disk-format qcow2 --container-format bare --min-disk 25 \
-  --file cr-kali-base.qcow2 cr-kali-base
-
-curl -fLO https://cloud-images.ubuntu.com/releases/jammy/release-20240726/ubuntu-22.04-server-cloudimg-amd64.img
-uv run openstack image create --disk-format qcow2 --container-format bare --min-disk 10 \
-  --file ubuntu-22.04-server-cloudimg-amd64.img ubuntu-22.04-20240726
-```
-
-`init` looks the base image up by `compute.base_image`. When there is none it
-downloads `noble-server-cloudimg-amd64.img` from
-`https://cloud-images.ubuntu.com/noble/current/`, compares its SHA-256 with
-that directory's `SHA256SUMS` and uploads it as qcow2, public. An image that
-the project cannot see (neither public nor the project's) is made public. Two
-images of that name stop it, and so does one that is not `active` (an upload
-cut short leaves it `queued`); delete it and run `init` again. By hand, as
-admin:
-
-- `SHA256SUMS` lists one line per file of that build. `--ignore-missing` checks
-  only the file you downloaded [U1].
-- Without `--public`, an admin's image belongs to the admin project and
-  `fsl-range` does not see it. The stack then fails on its `image`.
-- As `fsl-range` (`--os-cloud fsl-range`, §4), the same command without
-  `--public` works, because the image then belongs to the project.
-
-```bash
-curl -fLO https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
-curl -fLO https://cloud-images.ubuntu.com/noble/current/SHA256SUMS
-sha256sum --ignore-missing -c SHA256SUMS
-openstack image create --public --disk-format qcow2 --container-format bare \
-  --file noble-server-cloudimg-amd64.img ubuntu-24.04
-```
-
-The `.img` file is a qcow2 disk. `SHA256SUMS.gpg` beside it signs the list. To
-check the signature as well, import Ubuntu's cloud-image signing key and compare
-its fingerprint with the one Ubuntu publishes. Then run `gpg --verify
-SHA256SUMS.gpg SHA256SUMS`.
-
-**(this cloud)** The admin uploaded `ubuntu-24.04` and made it public.
+**The bases.** When Glance holds no image of the folder's `base`, `bin/bake` takes its address from `deploy/bases.yaml` or
+from `base_url` and `base_sha256` of the folder's `image.yaml`, compares the download's SHA-256 with the one given there or
+with the `SHA256SUMS` beside the file, and uploads it as qcow2 into the project. Kali's archive holds one raw disk of 25 GB,
+nearly all zeros, which `cp --sparse=always` writes as 1 GB and `qemu-img` (installed when missing) converts; by hand those
+steps took 3 min 30 s and 2 GB of disk on 2026-12-26. An image of that name that is not `active` (an upload cut short leaves
+it `queued`) stops the bake with the `openstack image delete` that removes it. A later Kali was not tried.
 
 **The role images.** Each `deploy/roles/<role>/install.sh` runs as root on a
 builder VM that has egress, is idempotent, and ends by clearing cloud-init and
@@ -809,6 +573,7 @@ uv run bin/bake wargames/w2/image ~/site.tar.gz
 | `image.yaml` | Meaning | Left out |
 |---|---|---|
 | `base` | the builder's image in Glance | `ubuntu-24.04` |
+| `base_url`, `base_sha256` | where that image is downloaded when Glance holds none, a qcow2 file or Kali's `.tar.xz` | `deploy/bases.yaml` |
 | `user` | the base image's login user | `ubuntu` |
 | `port` | the port a target's site answers on | 80 |
 | `values` | the command a target's `reset` runs to print what the attacker is after | the folder brings its own `range/reset` or `range/check` |
@@ -819,11 +584,9 @@ Heat refuses a range stack whose flavor has less disk, so the builder's flavor
 is the range VM's own unless `image.yaml` names another. kali names `m1.medium`,
 which has the same 30 GB and more vCPU and RAM for the package installs.
 
-Run it on a VM of the project: the builder goes on that VM's own network
-(`--network` names another) and ssh goes to the builder's own address. The
-project needs a security group `cr-bake` that takes tcp 22 from there, and one
-free instance (§3.2). The key and the `clouds.yaml` entry come from
-`cloud.yaml` (`keys.key_name`, `keys.key_file`, `cloud`).
+Run it on the platform VM: the builder goes on that VM's own network, the one its default route leaves by, and ssh goes to
+the builder's own address. The bake makes its key pair and the group `cr-bake` (§3.4, §3.5) when they are missing. The
+project needs one free instance (§3.2). The `clouds.yaml` entry comes from `cloud` in `cloud.yaml`.
 
 1. It boots `bake-<image>` with the `cr_image` property (up to three tries),
    and waits for ssh (up to 900 s) and for cloud-init.
@@ -849,8 +612,7 @@ free instance (§3.2). The key and the `clouds.yaml` entry come from
    once Glance shows the image `active`.
 6. For a role it writes the new name into `compute.images.<role>` of
    `cloud.yaml` and changes no other line; `bin/cloud up` then rebuilds the
-   ranges nobody holds. When `bin/cloud` runs on another machine, such as the
-   controller node, copy that line into its `cloud.yaml` first. For a target it prints the image's id.
+   ranges nobody holds. For a target it prints the image's id.
 
 The image's name is the folder's name with the date and time (UTC+9); a folder
 named `image` gives its parent's. The folder's commit is the image's `commit`
@@ -861,10 +623,7 @@ image comes back by writing its name into `cloud.yaml` by hand.
 A step that fails stops there with its reason and keeps the builder. When the
 seal's checks failed, `openstack server reboot` brings ssh back, since
 cloud-init runs anew. `DELETE /leftovers/` deletes every server that carries
-`cr_image`; `bin/cloud up` and `bin/cloud up --replace` call it on every run,
-`--refresh` and `bin/cloud down` do not. So a `bin/cloud up` during a bake deletes its builder. `bin/cloud down`
-and `bin/cloud up --replace` refuse while a builder has a port on the platform
-stack's network (§5.3).
+`cr_image`, and `bin/cloud up` calls it on every run, so an `up` during a bake deletes its builder.
 
 `server image create --wait` can end with no image. **(this cloud)** Two kali
 snapshots were lost so on 2026-11-23 and 2026-11-24 while Glance's store had
@@ -951,193 +710,87 @@ They come from the wargame check (`POST /api/staff/wargames/<id>/check/`,
 `staff_wargame_check`): it builds a range of its own from the wargame's latest version, sends every
 benign and attack request, and writes the recordings to `CR_PROBES` (`/data/probes/<id>/v<version>/` in
 `compose.yaml`, on the `platformdata` volume), where a round of that version replays them. `bin/cloud up`
-and `--refresh` start the check of the examples they import, and of an example that holds no passed version,
-and wait for it; `up` checks before it fills the pool, which keeps no range of a wargame with no passed
-version. `bin/backup` archives `/data/probes` beside the store and restores it after the store. Each check's end
+starts the check of the examples they import, and of an example that holds no passed version,
+and waits for it, before it fills the pool, which keeps no range of a wargame with no passed
+version. `bin/backup` archives `/data/probes` beside the store and restores it with the store. Each check's end
 deletes the wargame's other folders there (`probes_trimmed` in `platform/training/content/wargames.py`): it keeps
 the version just checked, the last two that passed (a check run again on the newest can fail, and learners then get
 the one before it) and every version a round not judged yet names.
 
 ## 4. cloud.yaml
 
-`deploy/openstack/cloud.example.yaml` is committed. `bin/cloud init` writes
-`deploy/openstack/cloud.yaml` (git ignores that file) from it, and on later runs
-changes only the keys it owns, `cloud`, `network.external`,
-`compute.base_image` and `compute.flavors.platform`, and writes `network.allowed`
-(its value, or `[0.0.0.0/0]` when it has none), line by line, keeping every other
-value and every comment. `platform.site_domain` is yours to write: `init` leaves it
-empty, and `up` refuses, with nothing changed, until it holds a domain name. No secret goes in it, only the name of the clouds.yaml
-entry that holds the password. `platform/sandbox/cloud_config.py` reads the
-file. It refuses the file before touching anything and names every problem by
-its dotted key. The problems it finds include an unknown key, a missing key,
-overlapping CIDRs and an `identity` section or a password written into the file.
+`cp deploy/openstack/cloud.example.yaml deploy/openstack/cloud.yaml` on the platform VM makes the settings file, which git
+ignores. Only `platform.site_domain` has to be written: `up` refuses, with nothing changed, while it is empty. No secret goes
+in it, only the name of the clouds.yaml entry that holds the password. `platform/sandbox/cloud_config.py` reads the file. It
+refuses it before anything changes and names every problem by its dotted key: an unknown key, a missing one, an `mgmt`
+network that overlaps another, a password written into the file. A key an earlier version read is named with the word that
+nothing reads it any more, and `up` goes on.
 
-The identity is not in `cloud.yaml`. It is the entry of the standard
-OpenStack client configuration, `~/.config/openstack/clouds.yaml`, that the
-key `cloud` names (`fsl-range`); `init` writes it (§3.1). `bin/cloud` and
-`bin/platform-rebuild` read `auth.auth_url`, `auth.username`, `auth.password`,
-`auth.project_name`, `auth.user_domain_name`, `auth.project_domain_name`,
-`region_name` and `interface` (`public` when absent) from it
-(`cloud_config.signed_in`), and stop before any change when the entry is missing,
-saying to run `bin/cloud init`, or when one of them is, naming it. They need no
-RC file and no `OS_*` variables: they drop every `OS_*` variable from their own
-environment and run the openstack CLI with `OS_CLOUD=<entry>` and
-`OS_CLIENT_CONFIG_FILE=<that file>`, so a sourced RC cannot override the entry.
-`auth_url` is Keystone's base URL, `http://10.10.10.10:5000` in the example
-(**(this cloud)** `http://10.0.0.10:5000`); a trailing `/v3` is dropped.
-`user_domain_name` is the user's domain, by name (**(this cloud)** `fsl`); the
-platform signs in with it. `interface` is the catalogue interface the CLI and
-the platform call; the platform VM needs one it reaches, `public` here. The
-password reaches the platform VM over ssh stdin, into
-`/opt/cr/openstack-password` (mode 0600, owned by uid 10001, the platform
-container's `cr`). Compose mounts that file read-only into the platform as the
-secret `openstack_password` (`/run/secrets/openstack_password`), and the
-platform reads it at start (§5.3). It is never on a command line, in a log or
-in a container's environment.
+The identity is the entry of the standard OpenStack client configuration, `~/.config/openstack/clouds.yaml`, that the key
+`cloud` names. `bin/cloud` reads `auth.auth_url`, `auth.username`, `auth.password`, `auth.user_domain_name`, `region_name`
+and `interface` (`public` when absent) from it for the platform, and stops before any change when the entry or one of them is
+missing. It drops every `OS_*` variable from its own environment and runs the openstack CLI with `OS_CLOUD=<entry>` and
+`OS_CLIENT_CONFIG_FILE=<that file>`, so a sourced RC cannot override the entry. The CLI needs `auth.project_name` and
+`auth.project_domain_name` as well. `auth_url` is Keystone's base URL (**(this cloud)** `http://10.0.0.10:5000`); a trailing
+`/v3` is dropped. The platform VM must reach the catalogue interface named, `public` here.
+
+The password reaches `/opt/cr/openstack-password` (mode 0600, owned by uid 10001, the platform container's `cr`) through the
+host script's stdin. Compose mounts that file read-only into the platform as the secret `openstack_password`. It is never on
+a command line, in a log or in a container's environment. A new password goes into clouds.yaml, and the next `up` carries it.
 
 | Key | Example | Used by |
 |---|---|---|
 | `cloud` | `fsl-range` | the clouds.yaml entry to sign in with |
-| `network.external` | `provider` | the stack's router and floating IP |
-| `network.address` | `""` (**(this cloud)** `192.168.2.247`) | optional; a floating IP the project already holds. The stack neither owns nor associates it; `bin/platform-rebuild` sets it on the new stack's port, so the address survives `bin/cloud down` and every rebuild. If empty, the stack allocates a new one (§5.1) |
-| `network.dns` | `[8.8.8.8, 8.8.4.4]` | the platform network's DNS |
-| `network.allowed` | `[0.0.0.0/0]` | optional; the source networks the group `cr-platform` takes ssh, 80 and 443, the Kali jump 2222 and 8000 from, one rule per network and port. `init` writes the default. Keep the network `bin/cloud` runs from in it, or the rebuild cannot reach the VM over ssh. Without it, open to all |
-| `network.platform`, `.mgmt` | `10.20.0.0/24`, `10.31.0.0/24` | The platform VM's network and the fabric's `cr-mgmt`, where every range VM has its control port. The ranges must be private and must not overlap. They must also stay outside Docker's default local address pools (172.17.0.0/16 to 172.31.0.0/16 and 192.168.0.0/16, moby `daemon/libnetwork/ipamutils/utils.go`), `compose.yaml`'s networks and the declared origins. A range stack's own LANs take their addresses from `deploy/range/topology.yaml`, the same in every stack (§6) |
-| `compute.base_image` | `ubuntu-24.04` | the platform VM. A builder takes `base` of its folder's `image.yaml` instead (§3.6) |
-| `compute.availability_zone` | `""` | the platform VM and every range VM; if empty, Nova chooses |
-| `compute.flavors` | `platform`, and `kali`, `waf`, `infra`, `target` | §3.3. A range VM role left out takes `dba.small`; `CR_OPENSTACK_FLAVORS` |
-| `compute.images` | `cr-<role>-bake1` for `kali`, `waf`, `infra` (**(this cloud)** see §3.6) | optional; each of those roles' Glance image, which `bin/bake deploy/roles/<role>` makes and writes here (§3.6); a role left out takes `cr-<role>-bake1`; a `target` entry is read and ignored, since the target boots the wargame's own image; `CR_OPENSTACK_IMAGES` |
-| `compute.max_ranges` | `0` (**(this cloud)** `4`) | optional; the most range stacks standing at once; 0 reads it from Nova's limits, the instances left after the platform and other servers divided by 4 (§6.4); set it when the compute nodes place fewer ranges than the limits hold; `CR_OPENSTACK_MAX_RANGES` |
-| `keys.key_name`, `keys.key_file` | `fsl-claude`, `~/.ssh/fsl_claude` | the Nova keypair the platform VM boots with (its `key_name`, §3.4), and that keypair's private key, for ssh to the VM |
-| `keys.range` | `~/.ssh/fsl-platform` | the platform's range key, kept across rebuilds; every range VM takes it for the management user (§6) |
-| `platform.stack`, `.repository`, `.ref` | `cr-platform`, this repo, `dev` | the stack, and the checkout it clones. `ref` (and `--ref`) is a branch, a tag or a full 40-digit commit; the command resolves it to one commit first and refuses when the repository gives none (§5.3) |
-| `platform.site_domain` | `""` (**(this cloud)** `range.fsl.aps.or.kr`) | needed by every `up`; the domain the ranges' sites stand under, so wargame 1 is `w1.<site domain>`. The names are answered only inside a range, from `/etc/hosts`, so no DNS record is made; `CR_SITE_DOMAIN`, which `up`, `--refresh` and `--replace` each write. A change makes every standing range stale, so each is built again |
+| `platform.site_domain` | `""` (**(this cloud)** `range.fsl.aps.or.kr`) | the domain the ranges' sites stand under, so wargame 1 is `w1.<site domain>`. The names are answered only inside a range, from `/etc/hosts`, so no DNS record is made; `CR_SITE_DOMAIN`. A change makes every standing range stale, so each is built again |
 | `platform.public_url`, `.trusted_proxies` | `""`, `[]` | optional; the address learners browse to, and the proxies in front of the platform (§5.7) |
 | `platform.bot_runs` | `5` | optional; how many bot runs play at once (§5.1.1) |
-| `backups.keep` | `1` | optional; how many store backups `backups/` keeps after a rebuild or `down`, counting the new one (`bin/backup --keep`). Without it, one |
-
-`network.estate`, `network.mtu`, `compute.slots`, `compute.flavors.range`,
-`compute.target_tag`, `compute.images.target` and `compute.pool`, which earlier
-versions used, are read and ignored, so a `cloud.yaml` written for them still
-parses.
-
-Where each value goes:
-
-- `bin/cloud` runs the openstack CLI with the
-  clouds.yaml entry (`OS_CLOUD`, `OS_CLIENT_CONFIG_FILE`).
-- They pass every Heat parameter from the file and the entry's identity
-  (`Cloud.heat_parameters()`: `keystone`, `user`, `domain`, `region`,
-  `interface` come from the entry).
-- The template has no defaults. It writes the values into
-  `/opt/cr/openstack.env` as `CR_OPENSTACK_*` and `CR_SITE_DOMAIN`.
-- The platform reads those variables (`settings.py`). If one it needs is
-  missing, it refuses and names the variable.
+| `compute.max_ranges` | `0` (**(this cloud)** `4`) | optional; the most range stacks standing at once; 0 reads it from Nova's limits (§6.4); set it when the compute nodes place fewer ranges than the limits hold; `CR_OPENSTACK_MAX_RANGES` |
+| `compute.availability_zone` | `""` | every range VM; if empty, Nova chooses |
+| `compute.flavors` | `kali`, `waf`, `infra`, `target` | §3.3. A role left out takes `dba.small`; `CR_OPENSTACK_FLAVORS` |
+| `compute.images` | `cr-<role>-bake1` for `kali`, `waf`, `infra` | each role's Glance image, which `bin/bake deploy/roles/<role>` makes and writes here (§3.6); `CR_OPENSTACK_IMAGES` |
+| `network.mgmt` | `10.31.0.0/24` | the fabric's `cr-mgmt`, where every range VM has its control port. It must be private and stay outside Docker's default local address pools (172.17.0.0/16 to 172.31.0.0/16 and 192.168.0.0/16, moby `daemon/libnetwork/ipamutils/utils.go`), `compose.yaml`'s networks, the declared origins and the platform VM's own network. A range stack's own LANs take their addresses from `deploy/range/topology.yaml`, the same in every stack (§6) |
+| `backups.keep` | `1` | optional; how many store backups `backups/` keeps after a `down`, counting the new one (`bin/backup --keep`) |
 
 ## 5. The platform VM
 
-### 5.1 The Heat stack
+### 5.1 What `up` makes of a stock Ubuntu VM
 
-`deploy/openstack/platform.yaml` creates:
+The operator makes the VM (README "설치" 2). `up` refuses one that is not Ubuntu 24.04 on x86_64, that is not a server of the
+project clouds.yaml signs in to, or that is smaller than §3.3 says; it allows a tenth less, since a flavor's 8 GB shows as
+7.8 GB inside. It reads the rest itself: the server's id from `/var/lib/cloud/data/instance-id`, the project's id and the
+floating IP from Nova, the VM's own address and the network's MTU from the interface its default route leaves by.
 
-- the network `cr-platform` (`network.platform`)
-- a router to `network.external`
-- the group `cr-platform`
-- a port
-- a floating IP
-- a server from `compute.base_image`
+`deploy/host/setup.sh` runs with sudo on every `up`. It writes a file only when it differs and restarts Docker or chrony only
+when that service's own file changed, so a second run changes and restarts nothing:
 
-The server's cloud-init does these steps:
+1. The files of `deploy/host/etc/` go to `/etc`, `cr-tls-install` (§5.7) to `/usr/local/sbin`, and two are written from
+   values: chrony's `allow <network.mgmt>` and Docker's MTU, which is the network's.
+2. 4 GB of swap (`/var/swapfile`) when the VM has none, and Docker, chrony and certbot when one is missing (§2.6).
+3. `cr-platform.service` is enabled: `docker compose up -d` at every boot. Every service in `compose.yaml` carries `restart:
+   unless-stopped`: the daemon starts again a container that exits and, after a boot or a daemon restart, starts them itself
+   before `cr-platform.service` does, in no `depends_on` order. The platform's container exits when `migrate` fails, so it
+   starts again until PostgreSQL answers, and it starts its sweep and waitress once `set_up_elasticsearch` is done or has
+   given up (five minutes when Elasticsearch refuses, up to 30 when it never answers) (`docs/DECISIONS.md` 2026-12-22, wave 8a).
+4. The timers. `cr-geoip.timer` runs `bin/fetch-geoip` as `ubuntu` once a week; Elasticsearch reloads a changed `.mmdb`
+   without a restart (`deploy/elastic/ingest-geoip/README.md`). `cr-backup.timer` runs `bin/backup --into /var/backups/cr
+   --keep 14` at 04:00 UTC+9 as root with `UMask=0077` (`Persistent=true`, so a night the VM was off is caught up at the next
+   boot). `cr-certbot.timer` renews a certificate of §5.7. Ubuntu's security updates run in one nightly window at 05:00 UTC+9
+   (the drop-in of `apt-daily-upgrade.timer`, the one place the time is written) and never reboot by themselves; a pending
+   reboot shows as `/var/run/reboot-required` (`docs/DECISIONS.md` 2026-12-10 "Platform VM updates run in a nightly window").
+5. The secret files in `/opt/cr`, each made only when it is missing and never given another owner: `openstack-password`
+   (§4), `bots-launcher-key` (32 random bytes, base64), the key the platform and the `bots` service share,
+   `claude-oauth-token`, empty until an operator fills it (§5.1.1), all mode 0600 and uid 10001's, and `store-password`
+   (mode 0640, uid 10001, gid 999): the platform reads it as uid 10001 and the `postgres` image as its user 999. A `chown -R`
+   of `/opt/cr` takes them from the platform (`docs/TROUBLESHOOTING.md`).
 
-1. Installs Docker, git, nodejs, chrony and certbot (§5.7) from the Kakao
-   mirror, up to ten tries (§2.6).
-2. Sets Docker's MTU to the network's MTU.
-3. Adds 4 GB of swap.
-4. Clones `repository` into `/opt/cr` and checks out the commit `ref` was
-   resolved to, so a push made meanwhile changes nothing.
-5. Writes `/opt/cr/openstack.env`. It holds every cloud value except the
-   password, among them `CR_OPENSTACK_MAX_RANGES`,
-   `CR_OPENSTACK_IMAGES` and `CR_OPENSTACK_FLAVORS` (§4), `CR_SITE_DOMAIN`, and `CR_OPENSTACK_SSH_USER=ubuntu`, the range
-   VMs' management user, and `CR_TOOL_IMAGE=cr-kali`, the attacker host the
-   launcher runs tools on. It makes `/opt/cr/openstack-password` empty, mode 0600, owned by
-   uid 10001; the hand-over fills it. It also makes `/opt/cr/bots-launcher-key`
-   (32 random bytes, base64, mode 0600, uid 10001), the key the platform and the
-   `bots` service share, `/opt/cr/claude-oauth-token` empty, mode 0600,
-   uid 10001 (§5.1.1), and `/opt/cr/store-password` (32 random bytes, base64,
-   mode 0640, uid 10001, gid 999), the store's password: the platform reads it
-   as uid 10001 and the `postgres` image as its user 999.
-6. Writes `/opt/cr/.env` with `# CR_PUBLISH=<fixed IP>`, a comment that the
-   hand-over (§5.3) turns on once the store is in place (until then
-   8000 and 2222 listen on loopback, so nobody reaches an empty platform),
-   `CR_SYSLOG_PUBLISH=0.0.0.0`, `CR_PUBLIC_URL`,
-   `CR_TRUSTED_PROXIES`, `CR_BOT_RUNS_MAX` and `CR_IMAGE_TAG` (the clone's
-   commit), and fetches the GeoIP database (`bin/fetch-geoip`).
-7. Enables `cr-platform.service`, which runs `docker compose pull` and
-   `up -d`, and `cr-geoip.timer`, which runs `bin/fetch-geoip` as `ubuntu`
-   once a week (`OnCalendar=weekly`, `Persistent=true`): it downloads a
-   GeoLite2-City release only when the manifest's MD5 differs from the one it
-   holds, and puts the new `.mmdb` in place with one rename. Elasticsearch
-   watches `config/ingest-geoip` and reloads a changed `.mmdb` without a
-   restart (`deploy/elastic/ingest-geoip/README.md`). A platform VM booted
-   before 2026-11-30 gets the timer at its next `bin/cloud up --replace`.
-   It moves Ubuntu's security updates to one nightly window: unattended-upgrades
-   runs at 05:00 UTC+9 (the `OnCalendar=` of the `apt-daily-upgrade.timer`
-   drop-in, the one place the time is written), refreshes the package lists
-   right before it, masks `apt-daily.timer`, and never reboots by itself
-   (`Unattended-Upgrade::Automatic-Reboot "false"`); a pending reboot shows as
-   `/var/run/reboot-required` (`docs/DECISIONS.md` 2026-12-10 "Platform VM
-   updates run in a nightly window").
-   It enables `cr-backup.timer`, which runs `cr-backup.service` at 04:00
-   UTC+9 (`Persistent=true`, so a night the VM was off is caught up at the
-   next boot): as root with `UMask=0077`, `/usr/bin/python3
-   /opt/cr/bin/backup --into /var/backups/cr --keep 14` with
-   `CR_CERTIFICATES_EXEC="bash -s"`, the same store, probes, keys and
-   certificates archives the dev host takes over ssh, kept in a directory only root reads,
-   the newest 14 (`docs/DECISIONS.md` 2026-12-15 "The platform VM dumps its
-   store every night"). A platform VM booted before 2026-12-15 gets the timer
-   at its next `bin/cloud up --replace`.
-   Every service in `compose.yaml` carries `restart: unless-stopped`: the
-   daemon starts again a container that exits and, after a boot or a daemon
-   restart, starts them itself before `cr-platform.service` does, in no
-   `depends_on` order. The daemon does not start one stopped by hand
-   (`docker compose stop`), but `cr-platform.service`'s `compose up -d` at the
-   next boot or daemon restart does. The platform's container exits when
-   `migrate` fails, so it starts again until PostgreSQL answers, and it
-   starts its sweep and waitress once `set_up_elasticsearch` is done or has
-   given up (five minutes when Elasticsearch refuses, up to 30 when it never
-   answers), so it waits for Elasticsearch without ending the container
-   (`docs/DECISIONS.md` 2026-12-22, wave 8a).
-8. Installs uv from its GitHub release tarball, pinned to one version and
-   checked against that tarball's SHA-256, into `/usr/local/bin/uv` [U2].
-9. Makes `/opt/cr/.venv` in the background (the unit `cr-venv`):
-   `uv sync --frozen --project /opt/cr --python /usr/bin/python3`, from the
-   checkout's `uv.lock`.
+`up` owns these lines of two files and keeps every other line, so a setting an operator adds by hand stays:
 
-When `network.address` is set, `bin/platform-rebuild` does this before it
-deletes anything:
+| File | Lines |
+|---|---|
+| `/opt/cr/.env`, which compose reads | `CR_PUBLISH` (the VM's own address: 8000 and 2222 listen on it, and the floating IP NATs to it), `CR_SYSLOG_PUBLISH`, `CR_PUBLIC_URL`, `CR_TRUSTED_PROXIES`, `CR_BOT_RUNS_MAX`, `CR_IMAGE_TAG` (the checkout's commit) |
+| `/opt/cr/openstack.env`, which the platform's container gets | `CR_OPENSTACK_*` of the identity, the project, the VM and `cloud.yaml`, `CR_SITE_DOMAIN`, `DJANGO_ALLOWED_HOSTS` |
 
-1. It looks the floating IP up by address (`openstack floating ip list
-   --floating-ip-address`).
-2. It refuses to go on if the project holds no such floating IP.
-3. It passes the floating IP's id as `floating_ip_id`.
-
-The stack then makes no `OS::Neutron::FloatingIP` and does not associate the
-reserved address either: `bin/platform-rebuild` sets it on the new stack's
-port once the stack is made, and back on the old VM's port when the hand-over
-fails (§5.3, steps 4 and 5). Deleting the stack therefore leaves the address
-in the project. A stack made before 2026-12-01 associated the address itself,
-and its delete takes it off whatever port holds it (§5.3, step 11).
-
-Neutron's default policy lets only an admin choose the address, so the floating
-IP is created once, as admin. **(this cloud)** `openstack floating ip create
---project fsl-range --floating-ip-address 192.168.2.247 provider`.
-
-`CR_PUBLISH` is the VM's fixed IP after the hand-over. Port 8000 therefore listens on that address,
-not on loopback, and the floating IP NATs to it. Setting `CR_PUBLISH=0.0.0.0` on
-a VM is an environment error (DECISIONS 2026-10-10).
-
-The password stays out of Heat and out of user data. Nova's metadata service
-answers inside the containers on the VM, so anything in user data can be read
-there.
+Setting `CR_PUBLISH=0.0.0.0` on the VM is an environment error (DECISIONS 2026-10-10).
 
 #### 5.1.1 The `bots` service
 
@@ -1161,484 +814,94 @@ steps are README "Agent 토큰". When it ends or is revoked, every round with a
 launched bot ends as 상대 Agent 멈춤 at the bot's first turn, and `sudo docker
 logs cr-bots` holds the reason (`failed <subtype>: ...`). With
 the file empty the launcher claims nothing, so a round with a launched bot
-stays with its runs queued. `bin/platform-rebuild` carries this file to the
-new VM and recreates `bots` (§5.3, steps 2 and 7, since 2026-12-22); a VM
-made where no platform stood starts with it empty. The token is the user's own login; every approved account may open a round
+stays with its runs queued. No backup holds this file, so a new platform VM starts with it empty. The token is the user's own login; every approved account may open a round
 with a launched bot (DECISIONS 2026-12-03). How many bot runs play at once
 (a bot round takes one run) is `platform.bot_runs` in `cloud.yaml` (5 in
 `cloud.example.yaml`, 2 when left out, at most 8, the bot users of the bots
-image): a rebuild and `up --refresh` write it
+image): `up` writes it
 into `/opt/cr/.env` as `CR_BOT_RUNS_MAX` (DECISIONS 2026-12-06), which both the
 `bots` and the `platform` service read: a bot round's start answers
 `409 bot_runs_full` while those runs are held (DECISIONS 2026-12-15). **(this
 cloud)** `bot_runs: 5`, a `claude setup-token` token of the user's.
 
-The `bots` service calls the platform by its compose name, so the stack writes
+The `bots` service calls the platform by its compose name, so `up` writes
 `platform` into `DJANGO_ALLOWED_HOSTS` beside the loopback names and the
-floating IP. A VM built before 2026-11-25 lacks it, and Django refuses every
-claim with `DisallowedHost` (the launcher logs `claim answered 400 ... invalid`).
+floating IP.
 
-### 5.2 One command [one-click]
-
-Run this on the controller node after `bin/cloud init` (§3). `uv run`
-installs the clients (Target, above); the scripts find the `openstack` command
-beside the Python they run under.
+### 5.2 `bin/cloud up` and `bin/cloud down`
 
 ```bash
-uv run bin/cloud up            # --replace to replace a standing platform; --cloud PATH, --ref REF
-uv run bin/cloud up --refresh --ref <ref>   # move a standing platform to <ref> in place (below)
+cd /opt/cr
+uv run bin/cloud up       # --interrupt goes on over a held range
 uv run bin/cloud down
 ```
 
-`up --refresh` is the deploy of the review loop (DECISIONS 2026-12-02). On the
-standing platform VM it pulls the ref's `cr-platform` and `cr-bots` images,
-stops with nothing changed when a learner holds a range (below), moves
-`/opt/cr` to the ref's commit (as `ubuntu`), rewrites `CR_IMAGE_TAG`, `CR_PUBLIC_URL`,
-`CR_TRUSTED_PROXIES` and `CR_BOT_RUNS_MAX` in `/opt/cr/.env` from the ref's
-commit and `cloud.yaml`, `CR_SITE_DOMAIN` in `/opt/cr/openstack.env` from
-`cloud.yaml`, and `CR_TURNSTILE_SITE_KEY` and `CR_TURNSTILE_SECRET` there from `~/.cache/fsl-work/turnstile.txt` (§5.7;
-it refuses when the platform holds both keys and that file does not give both), runs
-`docker compose pull` (when a pull fails, it puts `/opt/cr`, those `.env`
-lines and those lines of `openstack.env` back where they were and stops, and the
-containers run on as they were), recreates `platform`, `bots` and `collector`,
-runs `docker compose up -d --remove-orphans` for the rest (which removes the `cr-refill` container a checkout from before 2026-12-13 left), waits for `/api/auth/csrf/` and
-prints the elapsed time. It keeps the store, the volumes and every file's
-owner, and leaves the slot stacks alone. It refuses while the stack is busy or
-a replace's two stacks stand, while an image of the ref's commit is not on
-GHCR, and on a VM that never took its hand-over. A changed role image, range
-flavor or `compute.max_ranges` goes by a plain `up` (steps 4
-and 7 below); a changed `deploy/openstack/platform.yaml` or platform flavor
-(`compute.flavors.platform`), and the deploy that goes to gate 2, need
-`--replace` (DECISIONS 2026-12-08).
+A first install, a new version (`git pull` or `git checkout <tag>` first), a changed `cloud.yaml`, a new role image and a new
+VM with a backup are all the same `up`. It changes what differs, and a run that finds nothing different restarts nothing.
+Every line it prints starts with the time in UTC+9.
 
-`up --refresh`, `up --replace` and `down` sign in and
-read `GET /api/staff/range/` before their first change (`stop_while_held` in
-`bin/platform-rebuild`). While an allocation holds a slot, whoever opened it,
-they print each slot, its wargame and its allocation, and stop; `--interrupt`
-goes on over them. A plain `up` does the same only when `platform.site_domain`
-changed: a range keeps the site name it was built with, and the certificate for
-the new domain does not fit it. A refresh cuts the site for about a minute (on 2026-12-23
-the containers were recreated from 06:35:06 to 06:35:43, and the launcher still
-got no answer at 06:35:48) and restarts the launcher, which ends every round with a launched bot; a replace is out for
-more than 10 minutes (§5.3). A platform that does not answer, or answers the
-sign-in with a 5xx, is not asked again and the command goes on, since that is
-when a replace is needed. A refused sign-in (`CR_ADMIN_PASSWORD` missing or
-old) stops it like a held range, because then nothing is known.
+1. It reads `cloud.yaml` and the clouds.yaml entry (§4) and this VM (§5.1), and refuses what is wrong with one message and
+   nothing changed.
+2. It takes the checkout's commit and refuses one whose `cr-platform` and `cr-bots` images are not on GHCR, naming the
+   `git checkout --detach` that takes the newest earlier commit that has them. `images.yml` runs on a push to `dev`; for
+   another ref start it by hand (`gh workflow run images.yml --ref <branch>`).
+3. It looks up the role images (§3.6).
+4. When a line it owns in `.env` or `openstack.env` would change, the version, the site domain and the images among them, the
+   platform restarts, so it first asks `GET /api/staff/range/`. While an allocation holds a slot, whoever opened it, it prints
+   each slot, its wargame and its allocation and stops; `--interrupt` goes on over them. The running container reads its code
+   from the checkout, so for a new version the message also names the `git checkout` that puts the old one back until then. A platform that does not answer
+   holds nothing up, since that is when an `up` is needed.
+5. It runs the host script (§5.1), and pulls the images of a new version while the old one still serves. A pull that fails
+   changes nothing on the platform.
+6. It starts PostgreSQL alone and restores a backup when one is owed (§5.3), before the platform's container starts, so no
+   empty platform ever answers at the public address.
+7. It writes the two files and runs `docker compose up -d --remove-orphans`, which recreates in the order of `depends_on` the
+   containers whose image or settings changed. A restart cuts the site for about a minute and ends every round with a
+   launched bot, since the launcher restarts too.
+8. It waits for `/api/auth/csrf/`.
+9. It boots one server from each role image (`cr-warm-<role>`, on that role's flavor, with no network and the `cr_image`
+   property), waits until each is `ACTIVE`, at most 30 min, and deletes them. Nova copies an image from Glance into the
+   compute node's image cache, and converts it to raw unless `force_raw_images` is off, at the first boot of that image on
+   that node, and the cache manager removes it once no server on the node has used it for `[image_cache]
+   remove_unused_original_minimum_age_seconds` (86400 s by default). This step pays that copy before a learner's press does
+   (DECISIONS 2026-12-21 「The first range on a new role image no longer copies it to com01」). A server that goes to `ERROR`
+   stops `up` with Nova's fault.
+10. It imports the example wargames (`wargames/w<n>/wargame.json`) into a store that holds no wargame version, live or
+    deleted. An example whose image this project does not hold takes the newest one baked from its folder (§3.6), and one
+    with none is left out with the command that makes it. When an import fails, it deletes again what this run imported, so
+    the next `up` imports every example.
+11. It sends `POST fabric/`, which stops on drift, and `DELETE leftovers/` (§5.5), and checks each example whose version has
+    not passed its check, printing the check's lines.
+12. It sends `POST pool/`, which owes a refill to each wargame short of its ready count (set at `/staff`) and a delete to
+    each free ready stack above it (§6.4). A stack that is stale, that failed, or that runs another wargame than the pool
+    assigns its number is built again while its wargame is short of its count and deleted otherwise. When a count is above 0,
+    it reads `GET /api/staff/range/` every 5 s until every slot's refill reads `idle`, for up to 30 min; a refill that reads
+    `failed` stops `up` with its reason, and the next `up` owes that slot a refill again.
 
-The refresh's second `up -d` recreates any other service whose part of
-`compose.yaml` changed, after the platform started, and Compose does not
-restart a service when one it depends on is recreated. When that second
-`up -d` recreated `postgres` or `elasticsearch`, the platform's startup
-sweep and its Elasticsearch set-up ran against the containers it
-then replaced. The refresh does not print Compose's output;
-on the VM, `sudo docker inspect -f '{{.Name}} {{.State.StartedAt}}'
-cr-platform cr-postgres cr-elasticsearch` shows whether either started after
-the platform. If one did, or the times cannot be read, restart the platform
-once with no round running: `sudo docker compose -f /opt/cr/compose.yaml
-restart platform`, which runs `migrate`, the set-up and the sweep again on
-the new containers. What goes wrong when this is skipped was not checked
-(DECISIONS 2026-12-22, wave 8a, "every compose service starts again by
-itself").
+`up` signs in to the platform's API with no password: `manage.py staff_session`, run in the `cr-platform` container with
+`docker exec`, prints the key of an hour's session of the first active staff account, and `up` uses it against the VM's own
+address alone. Whoever runs that command is root on the VM already.
 
-Every line `bin/cloud` prints, its own and `bin/platform-rebuild`'s, starts
-with the time in UTC+9 (`HH:MM:SS`), whatever the host's zone, so a run's log shows how long each step took.
-It asks the platform's API every 5 s while it waits (`POLL`), and
-`bin/platform-rebuild` tries ssh and `/api/auth/csrf/` every 2 s (`SSH_POLL`,
-`API_POLL`).
+`down` names the ranges held and stops as `up` does, backs the store up into `backups/` (`backups.keep`), empties the pool
+and waits until no slot has a server, because each range VM's control port holds `cr-mgmt`, deletes the fabric, removes the
+containers and keeps their volumes, and disables `cr-platform.service`, so a reboot starts nothing. The next `up` starts the
+platform on the store it had. The VM, its network and the images in Glance stay; README "운영" deletes the VM.
 
-`up` does these steps in order:
+### 5.3 Backups, and a new platform VM
 
-1. It refuses to run without a usable `cloud.yaml`, an empty
-   `platform.site_domain` included.
-2. It reads the stack's status. It refuses while the status is `*_IN_PROGRESS`.
-3. If the stack is absent, it creates it. If the stack is `*_FAILED`, it makes a
-   new one beside it under the other name and deletes the failed one after the
-   hand-over.
-   (`--replace` replaces a working stack through `bin/platform-rebuild`, below.)
-4. When `platform.site_domain` is not the domain the VM holds, it stops here
-   while a range is held (above). It asks the VM over ssh whether it took its hand-over, whether or not the API
-   answers, and then waits for the API. A container can answer before the
-   password line is written, and a range build on it would fail. The hand-over
-   is the step that gives a new VM the password, the range key and the store
-   (§5.3). A VM never took it when `/opt/cr/openstack-password` is missing or
-   empty. In that case `up` does the hand-over first. If the
-   `cr-platform` container is stopped, `up` starts it first, because the key is
-   written into that container. The redone hand-over keeps every other line of
-   `openstack.env`. Then, hand-over redone or not, it
-   boots one server from each role image `compute.images` names
-   (`cr-warm-<role>`, on that role's flavor and in
-   `compute.availability_zone`, with no network and the `cr_image` property,
-   so `DELETE leftovers/` removes one an interrupted run left, and an earlier
-   run's are deleted first), waits until each is `ACTIVE` (asked every 10 s,
-   at most 30 min), prints how long each took and deletes them. Nova copies an
-   image from Glance into the compute node's image cache, and converts it to
-   raw unless `force_raw_images` is off, at the first boot of that image on
-   that node, and the cache manager removes it once no server on the node has
-   used it for `[image_cache] remove_unused_original_minimum_age_seconds`
-   (86400 s by default; com01's own value is not readable to a member). This
-   step pays that copy before a learner's press does (DECISIONS 2026-12-21
-   「The first range on a new role image no longer copies it to com01」). A
-   server that goes to `ERROR`, or still builds after 30 min, stops `up`
-   with Nova's fault before `openstack.env` changes, so the platform keeps the
-   images it ran. Then it
-   reads the range lines of `/opt/cr/openstack.env`,
-   `CR_OPENSTACK_MAX_RANGES`, `CR_OPENSTACK_IMAGES`,
-   `CR_OPENSTACK_FLAVORS` and `CR_SITE_DOMAIN`, and compares them with
-   `compute.max_ranges`, `compute.images`, the range roles of
-   `compute.flavors` and `platform.site_domain` in `cloud.yaml`. When they differ it writes them in
-   place (the file keeps its other lines, its owner and mode 0600),
-   recreates the `platform` container, which reads the file at
-   start, and prints the lines it changed. Every other line of the file,
-   the identity, `compute.availability_zone` and the subnets among them,
-   stays what the VM's first boot wrote; a change there takes
-   `up --replace`. `up --refresh` writes `CR_SITE_DOMAIN` alone of the four. Then it imports
-   the example wargames (`wargames/w<n>/wargame.json`) into a store that
-   holds no wargame version, live or deleted; when one import fails, it deletes again what this
-   run imported, so the next `up` imports every example rather than finding
-   a store that holds one and importing none.
-5. It sends `POST fabric/`. It stops on drift (a resource that exists but
-   differs from what the platform would create).
-6. It sends `DELETE leftovers/`, which removes the stacks beyond `max_ranges`
-   and the builders a bake left (§5.5), since both hold quota the range VMs
-   need, and prints what it removed.
-7. It sends `POST pool/`, which owes a refill to each wargame short of its
-   ready count (set at `/staff`) and a delete to each free ready stack above it (§6,
-   `sandbox/slot_builds.py`), and answers each slot's refill state. The platform
-   carries each refill out on that slot's timer (`deadlines.follow_slot` in
-   `platform/training/round/deadlines.py`): for a slot with no stack it
-   creates `cr-slot-<n>` (§6); a stack that is stale, because what the
-   platform renders now has another digest than the one it was created with
-   (§6, §5.3), that failed, or that runs another wargame than the pool
-   assigns its number, is built again while its wargame is short of its
-   count and deleted otherwise. The refill waits for
-   every node to report ready and then seeds the sensor with the baseline
-   rules. A slot an allocation holds is not refilled; its stack is deleted when
-   its allocation closes and built again only while its wargame is short of
-   its count.
-8. When a count is above 0, it sends `GET /api/staff/range/` every 5 s until
-   every slot's refill reads `idle`, for up to 30 min (`SLOT_WAIT`); with
-   every count at 0 it waits for nothing. A refill that reads `failed`
-   stops `up`, which prints each slot's reason, for example a role image
-   Glance does not hold active ("no active image ... in Glance") or a node
-   whose boot failed; the next `up` owes that slot a refill again.
+A new VM takes over from a lost one with README "플랫폼 VM이 망가졌을 때": the VM is made again with the floating IP the old
+one had, the backup's files go into `/opt/cr/backups/`, and `up` does the rest. `up` asks `bin/backup --owed`, which prints
+the newest backup in `backups/` while the store holds no round data, and restores that one. A backup you do not want restored
+is moved out of `backups/` first.
 
-`down` does these steps:
-
-1. It asks the VM over ssh whether a running `cr-platform` container or a store
-   (the `cr_storedata` volume) exists.
-2. If neither exists, as after a first boot that never started the platform,
-   there is nothing to back up and no platform to ask. `down` then deletes the
-   range stacks with the CLI (below) and the stack.
-3. If ssh does not answer, or Docker does not, `down` cannot tell. It refuses and
-   deletes nothing.
-4. If a store file exists beside a stopped platform container, `down` starts the
-   container, because the backup runs through `docker exec`. It refuses, and
-   deletes nothing, when the container does not start.
-5. It keeps the range key and backs up the store (`bin/backup --keep`,
-   `backups.keep`).
-6. It waits for the API. Then it runs `DELETE pool/`, which holds the pool
-   empty so no fill builds a range again (§6.2), drops the owed
-   refills and deletes every slot stack, waits until `GET pool/` lists no
-   slot with a server (up to 30 min), because each range VM's control port
-   holds `cr-mgmt`, and runs `DELETE fabric/`.
-7. It deletes the stack. A server of anyone else with a port on this stack's own
-   network (the stack's `network` resource), a `bake-<image>` builder of
-   `bin/bake` included, would make that fail, so `down` refuses at its start,
-   before step 1, with nothing deleted.
-
-A `*_FAILED` stack has no platform to ask, and neither has step 2. For them,
-`down` deletes the Heat stacks tagged `cr-range` with the openstack CLI
-(`openstack stack delete --wait`), then the stack; the fabric stays.
-
-We ran `down` on 2026-10-11, on the VM range of before. It took 26 s. It left
-no stack, builder, range network, port, router or range security group. It
-kept the Glance images, the reserved floating IP, the `fsl-claude` keypair and
-the `cr-build` group.
-
-On 2026-10-20 a `down` beside a stopped container took 40 s and wrote a backup
-of 430,080 bytes that passed `PRAGMA integrity_check`. An `up` after `down`
-restores the newest backup that holds rows (§5.3).
-
-On 2026-12-01 (UTC+9) `down` ran on the OpenStack range of four slot stacks
-with no allocation open. It exited 0 in 2 min 39 s: the backup
-`store-20261201T155159+0900.pgdump` (2,402,860 bytes, 35 tables in
-`pg_restore --list`, 33 users, 3 rounds) 51 s after the start, `--keep 1` removed the older
-dump, `DELETE pool/` and the slot stacks in 54 s, the platform stack in 24 s.
-It left no stack and no server but `cr-dev`; no `cr-slot-*` or `cr-mgmt`
-network, no `cr-platform` router, no `cr-reach`, `cr-mgmt`, `cr-senders`
-or range LAN group and no `cr-platform` keypair (the fabric is
-gone with them). It kept `cr-dev` with its network, router, group, volume and
-floating IP 192.168.2.241, the `cr-bake` group, the `fsl-claude` and `dba-key`
-keypairs, every Glance image, and the reserved floating IP 192.168.2.247,
-which stood unassociated. The `up` after it stopped in 11 s because the
-local `cloud.yaml` named a deleted branch in `platform.ref`; `up --ref dev`
-then exited 0 in 21 min 46 s: the stack, the restore of that backup at
-9 min 17 s (601 round records, as before the `down`), the API at 10 min 12 s,
-the fabric and four slots on the images of `compute.images` ready at
-21 min 46 s.
-
-If a stack is not `*_FAILED` but its `address` output cannot be read, `up` and
-`down` refuse and delete nothing.
-
-### 5.3 Rebuild and delete — lossless
-
-```bash
-uv run bin/cloud up --replace    # --cloud PATH, --ref REF, --interrupt
-```
-
-This command replaces the platform VM without losing data. `rebuild` in
-`bin/platform-rebuild`, a library `bin/cloud` loads, does these steps:
-
-1. It resolves `platform.ref` to one commit (`commit_of`: a `git fetch` of the
-   branch, the tag or the full commit from `platform.repository`), and the
-   image check, the new VM's checkout and its `CR_IMAGE_TAG` all use that
-   commit. It refuses unless the two images the platform VM runs (`platform` and
-   `bots`) are public on GHCR for the ref's commit, so a commit is pushed before
-   it is deployed. The wargames' app images that `images.yml` also publishes
-   (`board`) are baked into the target image
-   (`docs/WARGAME-GUIDE.md`) and not asked for. `images.yml` runs on a push to
-   `dev` only; for another ref, start it by hand (`gh workflow run images.yml
-   --ref <branch>`), which tags the images with that commit and leaves the
-   `dev` tag alone. Once it knows which stack stands and its address, and
-   while the old VM still serves, it boots each role image of
-   `compute.images` once on Nova as `up` does (§5.2, step 4), and then stops
-   if a range is held (§5.2).
-2. It keeps the range key (`keys.range`), which it takes once from the running
-   platform, and reads the jump host's key (`/data/jump/ssh_host_ed25519_key`
-   and its `.pub`) and the slot VMs' host keys (`/data/ssh/known_hosts`) from
-   the running container, so a learner's saved `known_hosts` still takes the
-   jump and the platform does not trust the slots' keys anew, and the session
-   secret (`/data/secret-key`), so a signed-in session survives. It reads the
-   bots' Claude token (`/opt/cr/claude-oauth-token`) from the VM with `sudo
-   cat`; an empty file carries nothing.
-3. It backs up the store with `bin/backup`. If the old VM holds a store but its
-   `cr-platform` container is stopped, it starts the container first. If the old
-   VM has neither a running `cr-platform` container nor a store file, it says so,
-   skips the backup and makes the range key if it is missing. If ssh to the old VM
-   does not answer, it refuses; README "플랫폼 VM이 망가졌을 때" has the way on.
-4. Before the backup of step 3 it stops the old VM's `platform`, the one service that writes the store, so
-   nothing is written after the dump (a checkout from before 2026-12-13 also ran `refill`, which a replace no
-   longer stops: the VM runs no such checkout since the replace of 2026-12-16). Then
-   it makes the new stack beside the old one, under the other of two names:
-   `platform.stack` and `platform.stack` with `-b` added (`cr-platform`,
-   `cr-platform-b`). `up`, `down` and the replace each find the one that
-   stands, and refuse when both stand: a replace before did not finish. Keep
-   the newer stack (`openstack stack list` shows when each was made) only if
-   its VM took its hand-over (`sudo test -s /opt/cr/openstack-password` exits
-   0 there): set the floating IP on its port and delete the older stack.
-   Otherwise the older VM holds the store, whichever port the floating IP is
-   on: point the floating IP back at the older VM's port, give it its
-   `cr-platform.mgmt` port back, start its `platform`, then
-   delete the newer stack (the commands are in `docs/TROUBLESHOOTING.md`, "A
-   replace's give-back got a 504 from Nova", Recovery by hand). The template
-   neither owns nor associates the reserved floating IP. If `stack create` fails, for
-   example with `No valid host was found`, the command reads Heat's failed
-   events, deletes the new stack, starts the old VM's `platform` again and
-   stops with those events in its last lines; the old platform serves as
-   before.
-5. It detaches the old VM's `cr-platform.mgmt` port and moves the reserved
-   floating IP to the new stack's port (`openstack floating ip unset --port`,
-   then `set --port`). If a later step fails, or the command is stopped by
-   `SIGTERM`, `SIGHUP` (a terminal that hung up; what it prints after that
-   goes to `/dev/null`) or Ctrl-C, the command first prints that failure (its
-   type and message), then gives the old VM its place back and
-   does every step even when one before it fails: it moves the floating IP
-   back; it attaches the port to the old VM again, up to three tries 30 s
-   apart, and after a failed try (Nova's `os-interface` call can end in a
-   504 while the attach still goes through) it counts the port as attached
-   once `openstack port show -c device_id` names the old server; it starts
-   the old server if Nova shows it `SHUTOFF` and waits until it answers ssh;
-   it starts the old VM's `platform` again, or every service with
-   `docker compose up -d` when the server had to be started; and it deletes
-   the new stack. If any of these steps failed, the command stops with one
-   error that names the first failure and each failed step with the command
-   to run by hand (`docs/TROUBLESHOOTING.md`, "A replace's give-back got a
-   504 from Nova"). A `SIGKILL`, or the host it runs on going down, gives
-   nothing back, and the next run refuses because both stacks stand (step 4).
-6. It waits for the new VM's cloud-init and refuses when `cr-platform.service`
-   is not active, naming `cloud-init status --long` and
-   `journalctl -u cr-platform`; nothing is stored on that VM yet, the old VM gets its address back (step 5), and
-   `bin/cloud up --replace` makes it again.
-7. It starts the `cr-platform` container on the new VM if it is stopped, then
-   writes the kept key to `/data/ssh/id_ed25519` and the files read in step 2
-   to the same paths through `docker exec`; the recreate at the end starts the
-   jump's sshd on the kept key. It writes the token read in step 2 into
-   `/opt/cr/claude-oauth-token`, which the new VM's cloud-init made (mode 0600,
-   uid 10001), in place with `sudo sh -c 'cat > ...'`, so the file keeps its
-   owner and mode; nothing under `/opt/cr` is chowned. The token goes over ssh
-   on stdin and is never printed.
-8. It restores the store with the service that opens it, `platform`, stopped
-   (before 2026-12-13 `refill` opened it too and was stopped with it). On 2026-11-24 only `platform` was stopped: `cr-rebuild` (the refill container's old name)
-   kept its WAL connection to the store the restore replaced, its lock on the
-   file made every write of the new platform answer `database is locked`, and
-   `bin/cloud up --replace` stopped at the first sign-in (500). A
-   `store-<UTC+9 time>.pgdump` goes through `bin/backup`'s restore program into
-   `cr-postgres` (one transaction: the schema is dropped, the archive loaded).
-   The command prints what the restore writes, the row count of each table, to
-   hold against the backup's own counts. The SQLite store of before 2026-11-25
-   is no longer loaded: `load_sqlite_store` and `bin/backup --sqlite` were
-   deleted on 2026-12-21 (user-orders #242), and a `db-*.sqlite3` in
-   `backups/` is neither restored nor removed.
-9. It writes the password into `/opt/cr/openstack-password` in place, so the
-   file keeps mode 0600 and its owner. It drops a `CR_OPENSTACK_PASSWORD` line
-   an older hand-over left in `/opt/cr/openstack.env`; that file keeps every
-   other line and mode 0600. It recreates the `platform` container, which
-   reads the password file at start, and `bots` too when a token was carried,
-   since the launcher reads the token only at start.
-10. It waits for `/api/auth/csrf/`, which answers before anyone signs in.
-11. It deletes the old stack, then sets the floating IP on the new stack's port
-    again: a stack made before 2026-12-01 associated the address itself, and
-    its delete takes it off whatever port holds it.
-
-The password file marks a finished hand-over, so it is written after the store
-is in place.
-
-There may be no store to carry over: there may be no stack, the stack may have
-failed, or the VM may hold none. The backup just taken may also hold no rows. In
-these cases the command restores the newest backup by its stamp, a
-`backups/store-<UTC+9 time>.pgdump` that holds rows, and names it. If there is none, the platform starts empty and says
-so.
-
-The jump host's keys and the session secret belong to the store: the learners
-of that store saved the jump host's public key, and the secret signs the
-sessions in it. So whenever a backup is restored they come from the
-`keys-<the same stamp>.tar` beside it, also when the VM that stands has a pair
-its first boot made. A key the archive lacks, and every key when there is no
-archive, comes from that VM. The slot VMs' `known_hosts` belongs to the ranges
-that stand, so the VM's own file is kept when it has one, and the archive's is
-used when it has none. The range key comes from `keys.range` in every case.
-
-The hand-over that `up` redoes (§5.2) restores the store and its keys the same
-way when the VM holds no store, and when its PostgreSQL store holds no rows: a
-new VM's first boot starts the platform, which makes an empty store and new
-keys, so a replace whose hand-over was cut short leaves both there. `up` runs
-`bin/backup` on that store first: a store that holds rows is backed up and
-stays with the keys beside it on the VM, and an empty one, of which
-`bin/backup` keeps nothing, is replaced by the newest backup that holds rows.
-Move a backup you do not want restored out of `backups/` first: on
-2026-11-23 the old VM held no store and the command chose the old tree's
-store, taken by hand just before, which the new platform's schema does not
-read.
-
-Because the key is carried over, the fabric's `cr-platform` keypair stays valid.
-You do not need to tear the range stacks down: no range VM has a port on the
-platform stack's own network. Any other VM with a port and a floating IP on
-that network stops the replace. On 2026-11-23 a development VM, `cr-dev`,
-stood on `cr-platform`: `stack delete` removed the platform server, its port
-and the group's rules, then failed with `Router interface for subnet ...
-cannot be deleted, as it is required by one or more floating IPs`, and the
-stack stayed `DELETE_FAILED` holding network, subnet, router and router
-interface. Heat refuses `stack update` of a `DELETE_FAILED` stack. Removing
-the group's rules also cut the egress and ssh of a builder on that network
-mid-install; they were added back by hand. The platform was then made under
-another `platform.stack` name (`cr-platform2`), which needs one free security
-group of the quota (§3.2). Since 2026-11-24 `bin/cloud up --replace` and
-`bin/cloud down` look before they delete anything: a port on the stack's
-network whose server is not the stack's own, a builder's included (§5.2,
-`down` step 7), stops them, naming that server. Move such a VM to its own
-network and router before a replace.
-
-The stack `cr-platform` could not finish its delete while `cr-dev` was on
-its network: after the router interface, Heat deletes the subnet and the
-network, which Neutron refuses while a port is on them. Heat's `stack
-abandon`, which drops a stack and leaves its resources, was off on this cloud
-(`Stack Abandon is not supported`). On 2026-11-24 an admin turned on
-`enable_stack_abandon` in Heat's `[DEFAULT]` (in Kolla through
-`/etc/kolla/config/heat.conf`, then `kolla-ansible reconfigure -t heat`),
-`openstack stack abandon cr-platform` ran, and the network and router it left
-were renamed `cr-dev`; nothing changed on `cr-dev`'s path.
-
-The abandon did not free the name. `stack list` still shows `cr-platform
-DELETE_COMPLETE`, `stack resource list cr-platform` still lists the router
-interface, subnet, network and router (now `cr-dev`'s), and `stack create
---dry-run ... cr-platform` answers `The Stack (cr-platform) already
-exists.`; a second abandon changed nothing. `bin/cloud up --replace` under
-`platform.stack: cr-platform` ran on 2026-11-24 and stopped before it
-deleted anything: `stack show cr-platform` answers `DELETE_COMPLETE`, the
-record's `network` resource is `cr-dev`'s network, and the guard above names
-`cr-dev`. That stop is right: `stack delete cr-platform` would have Heat try
-the four resources it still records, which are `cr-dev`'s. Moving the
-platform back to the name `cr-platform` needs an admin to remove that stack
-record from Heat's database. On 2026-11-30 an admin on the controller first backed
-up Heat's database (`mariadb-dump` to `~/heat-backup-20261130.sql`),
-then marked the record deleted: `update stack set deleted_at=now() where
-id='5d281d5d-5054-48f4-a376-c1cb87eb5556' and name='cr-platform' and
-deleted_at is null` (1 row). Since then Heat's `find_stack('cr-platform')`
-returns nothing and `platform.stack` is `cr-platform` again; `heat-manage
-purge_deleted` removes the rows left behind.
-
-`bin/platform-rebuild` knows only the stack `platform.stack` names and the
-same name with `-b`. Under a
-new name it finds no stack, so it backs up nothing from the running platform,
-restores the newest backup in `backups/`, and leaves the old stack standing
-with its server, the reserved floating IP and the `cr-platform.mgmt` port.
-Moving from `cr-platform2` to `cr-platform` therefore takes a backup and
-`openstack stack delete cr-platform2` (after the port check above) before
-`bin/cloud up --replace`.
-
-That move ran on 2026-11-30 (UTC+9). `bin/backup` with `CR_STORE_EXEC` set
-to the ssh form `bin/platform-rebuild` uses took
-`store-20261130T153631+0900.pgdump` (2,244,339 bytes, `pg_restore --list`
-ok, 29 users, 27 problems, 543 round records) from the running platform and
-left it the only file in `backups/`; a copy went to
-`~/.cache/fsl-work/backup-safe/`. The range key in `keys.range` already
-matched the platform's `/data/ssh/id_ed25519` (same fingerprint), so nothing
-else was carried by hand; the bot token and `CR_BOT_ROUND_USERS`,
-`CR_BOT_RUNS_MAX` went back afterwards as in §5.1.1 (since 2026-12-06 the
-rebuild writes `CR_BOT_RUNS_MAX` from `cloud.yaml`). On `cr-platform2` the
-only ports were the stack's own server port and the router's; `openstack
-stack delete --yes --wait cr-platform2` finished in 18 s, leaving the
-reserved floating IP unassociated and the `cr-platform.mgmt` port
-(10.31.0.158) detached, and the four slot stacks standing. `uv run bin/cloud
-up --replace --ref dev` under `platform.stack: cr-platform` then found no
-stack, restored that backup as the newest that holds rows, and exited 0 in
-30 min 34 s: 10 min 27 s to `/api/auth/csrf/`, then 20 min while the pool
-built all four slot stacks again, because `compute.images` had moved to
-`cr-kali-bake6`, `cr-waf-bake8` and `cr-infra-bake4`. The new VM took the
-reserved floating IP and the old `cr-platform.mgmt` port.
-
-The replace that makes the new VM before it deletes the old ran first on
-2026-12-01 (UTC+9), `uv run bin/cloud up --replace --ref dev` after
-`compute.images.kali` named `cr-kali-bake9`, and did the steps above in their
-order, exit 0 in 31 min 29 s: at 11:10 the old VM's `platform` and `refill`
-stopped and the backup `store-20261201T111030+0900.pgdump` (33 users) taken;
-`stack create cr-platform-b` 39 s; the old VM's `cr-platform.mgmt` port
-detached and the floating IP moved to the new port by 11:11:36; the new VM's
-cloud-init done at 11:20; the store restored at 11:20:31 with both services
-stopped; `/api/auth/csrf/` answering at 11:21:05; only then `stack delete
-cr-platform` (18 s, its network `cr-platform` with it) and the floating IP set
-on the new port again at 11:21:58; then 19 min while the pool built all four
-slot stacks again on the new kali image. The platform answered no one from
-11:10 to 11:21. The new VM kept 10.31.0.158 on `cr-mgmt`; the server keeps the
-name `cr-platform` in stack `cr-platform-b`, so the next replace makes
-`cr-platform` again. `--keep 1` removed from `backups/` the two older dumps,
-one taken by hand minutes before; that one had been copied to
-`~/.cache/fsl-work/backup-safe/` first.
-
-`bin/cloud up --replace` ran end to end on 2026-11-24 as stack
-`cr-platform2`: the first run stopped at the first sign-in (step 7 above,
-`database is locked`); after the fix the second exited 0 in 12 min 12 s,
-10 min 30 s to `/api/auth/csrf/`, and the four slot stacks stood through.
-A third run the same day, after `compute.images.kali` named the new
-`cr-kali-bake3`, exited 0 in 29 min 32 s: the backup, then the stack deleted
-and created again, 10 min 17 s from the backup to `/api/auth/csrf/`, then
-18 min 19 s while the pool built all four slot stacks again (the image name is
-in the digest). The new VM took the old `cr-platform.mgmt` port
-(10.31.0.158) and the reserved floating IP.
-
-A range stack stands through the replace when
-what the new platform renders for it has the same digest (§6); `POST pool/`
-keeps such a free stack while its wargame's count holds it, and deletes it
-otherwise. The digest holds the
-platform's `cr-mgmt` address, which every node's user data names as its log
-collector and time source. That address stays: the replace detaches the old
-VM's `cr-platform.mgmt` port before the hand-over (step 5), and the fabric
-attaches that port to the new VM instead of making another (`_attach` in
-`platform/sandbox/openstack.py`), so the stacks stand through. On the Heat
-range the platform VM's part of `bin/cloud up --replace` took 8 to 9 min in
-each of five runs (2026-11-18, in `docs/state/now.md`'s git history); on the range host of
-2026-11-17 a replace that kept the range took 10 min 14 s and one that
-replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
+- The store goes in last. A restore that is cut short leaves the store empty, and the next `up` restores everything again.
+- The jump host's keys, the session secret and the range key come from the `keys-` archive of the same stamp, so the ranges
+  that stand take the new platform, and learners stay signed in.
+- The old VM must be gone: Nova frees its `cr-platform.mgmt` port when it deletes the server, and the fabric attaches that
+  port to the new one (`_attach` in `platform/sandbox/openstack.py`). The platform keeps its `cr-mgmt` address, which every
+  range VM's user data names as its log collector and clock, so the digest of a standing range stays and the range stands
+  through (§6).
+- Elasticsearch's data, the Agent's token, `cloud.yaml` and the lines written by hand into `openstack.env` do not move.
 
 `bin/backup` works like this:
 
@@ -1646,7 +909,7 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
   `docker exec -i cr-postgres bash -s`; the program goes in on stdin). The
   program writes `pg_dump -Fc` into a temporary file there, checks it with
   `pg_restore --list`, counts the rows of each table and streams the archive
-  over ssh in 1 MiB chunks. It gives up only after 600 s with no data. The
+  in 1 MiB chunks. It gives up only after 600 s with no data. The
   platform keeps serving: `pg_dump` reads one snapshot and blocks no writer.
 - It keeps the archive as `backups/store-<UTC+9 time>.pgdump` only when it starts
   with the custom-format header and the store holds round data: a row in any
@@ -1673,15 +936,14 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
   (`CR_PROBES_EXEC`, default `docker compose -f <checkout>/compose.yaml run
   --rm --no-deps -T --user cr --entrypoint bash data -s`). The `data`
   service is the platform image over the `platformdata` volume, started only
-  by these commands, so the backup works while `platform` is stopped, as a
-  replace stops it. It keeps no Docker log: with one, a 305 MB archive wrote
+  by these commands, so the backup works while `platform` is stopped. It keeps no Docker log: with one, a 305 MB archive wrote
   1 GB of log and the backup took 3 min 37 s (2026-12-25).
   When that archive is not taken, the store archive just kept is removed too
   and the backup fails, so the newest backup is never a store whose probes
   were lost. `--restore` puts the archive beside the store back into
-  `/data/probes` after the store; with none beside it (a backup taken before
+  `/data/probes`; with none beside it (a backup taken before
   the probes were archived on 2026-12-10, or a file named by hand) it says so
-  and leaves `/data/probes` as it was, and so does a replace's restore. `--keep` removes a probes archive
+  and leaves `/data/probes` as it was. `--keep` removes a probes archive
   together with its store.
 - After the probes it archives `/data/jump` (the jump host's keys and its
   `authorized_keys`), `/data/secret-key` (the key that signs every session)
@@ -1695,8 +957,8 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
   the probes, with their owners and modes (GNU tar as root), and leaves the
   others; with no archive beside the store it says so and leaves all three.
   `--keep` removes it with its store (since 2026-12-22, wave 8a).
-- When `CR_CERTIFICATES_EXEC` names a way into the platform VM as root
-  (`ssh ... ubuntu@ADDRESS sudo bash -s`), it also archives the VM's
+- When `CR_CERTIFICATES_EXEC` names a root shell on the platform VM (`bash -s`
+  under sudo, as `up`, `down` and `cr-backup.service` give it), it also archives the VM's
   `/etc/letsencrypt` (the ACME account, the renewal settings and every
   certificate with its key) as `backups/certificates-<the same stamp>.tar`,
   0600; none when the VM holds no `/etc/letsencrypt`. When that archive is
@@ -1709,13 +971,6 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
   platform's own certificate (§5.7) reaches the data volume again; without the
   variable it leaves the archive and says so. `--keep` removes it with its
   store.
-- `bin/cloud up --replace` and `bin/cloud down` pass `backups.keep` from
-  `cloud.yaml` as `--keep`, and both commands over ssh to the old VM.
-- The new VM holds one copy in `/opt/cr/backups`, the one it was restored from,
-  and the probes archive beside it, which the replace restores after the store
-  while `platform` is stopped, and the certificates archive,
-  which it restores once the containers run again.
-
 The store stays small. A timer the platform arms when an allocation closes
 fires `CR_RETAIN_CLOSED_MINUTES` later (`prune_due` in
 `platform/training/round/due.py`, armed again at every start) and deletes
@@ -1729,21 +984,15 @@ deletes the closed allocations by hand the same way. The default is 60
 `/opt/cr/.env`). It never touches open allocations. A backup therefore carries
 about an hour of closed allocations plus the open ones, and the round records
 of the last 90 days.
-The store is copied back with `scp` and put in place while `platform` is
-stopped.
 
-The VM's own nightly backups lie in `/var/backups/cr` and go with the VM when
-a replace deletes it; the backup the replace takes over ssh is the one it
-restores. One of them is restored on the VM itself, with `platform` stopped:
+The nightly backups lie in `/var/backups/cr`, on the VM alone, so README "백업과 복원" copies the last one off it every day. One
+is restored on a VM that serves with `platform` stopped:
 
 ```bash
 cd /opt/cr && sudo docker compose stop platform
 sudo CR_CERTIFICATES_EXEC="bash -s" bin/backup --restore /var/backups/cr/store-<stamp>.pgdump
 sudo docker compose start platform
 ```
-
-or copied to the dev host's `backups/` (`scp`, then `sudo` on the VM to read
-it), where `bin/cloud up --replace` takes the newest that holds rows.
 
 Elasticsearch keeps the logs 30 days (`retention_days` of `ElasticConfig` in
 `platform/cr/config.py`). At every start, before it serves (it serves without
@@ -1757,7 +1006,7 @@ data stream that stands already; Filebeat's own template names the policy for
 index being written is never deleted, so a round being played keeps its
 records; a result read later is the round's record in the store
 (`RoundRecord`), never Elasticsearch. A store from before 2026-12-15 whose
-`commands-N` is a plain index keeps it, unmanaged, until a replace starts
+`commands-N` is a plain index keeps it, unmanaged, until a new VM starts
 Elasticsearch empty (`docs/DECISIONS.md` 2026-12-15 "Elasticsearch deletes
 logs after 30 days").
 
@@ -1766,12 +1015,7 @@ names it (a target image once `image` in its wargame's passed version does): the
 stacks' digest changes, so every stack is stale: `POST pool/` rebuilds a free
 stale stack from the new images while its wargame is short of its
 ready count, then seeds its sensor, and deletes it otherwise (§6). A stack an allocation holds is deleted at
-its close and built again only while its wargame is short of its count. `bin/cloud up` on a standing VM first boots each role image once on Nova,
-so the compute node holds it in its image cache, then writes the new
-`compute.images` into `/opt/cr/openstack.env` and
-recreates `platform` (§5.2, step 4), then sends `POST pool/` and
-waits; `up --replace` writes them into the new VM's file at its first boot.
-By hand, signed in as in §5.6:
+its close and built again only while its wargame is short of its count. By hand, signed in as in §5.6:
 
 ```bash
 P=http://ADDRESS:8000/api/staff/range
@@ -1780,58 +1024,23 @@ curl -s -b jar $P/            # slots[].refill.state: running, then idle (or fai
 curl -s -b jar $P/pool/       # each slot stack's servers, blocked and failures
 ```
 
-The old VM's Elasticsearch data does not move. The store, the probes, the keys,
-the Agent's token and the certificates do.
+### 5.4 A platform VM the Heat stack made
 
-### 5.4 The rename cut-over
+Until 2026-12-27 `bin/cloud` ran on another machine and made the platform VM as a Heat stack, `cr-platform`. **(this cloud)**
+runs on such a VM. `up` works on it in place: `/opt/cr`, the compose project `cr`, its volumes and the secret files are the
+same ones. Once, on that VM:
 
-On 2026-11-13 every name the code gives the cloud moved from the prefix `fsl` to
-`cr` (`docs/DECISIONS.md`, 2026-11-13). A cloud brought up before that still
-runs the old names: stack `fsl-platform`, `/opt/fsl`, the volume
-`fsl_platformdata`, range servers, networks and groups named `fsl-*`. The renamed
-code cannot see them, so take them down with the code that made them, once:
+```bash
+cd /opt/cr && git fetch origin && git checkout --detach origin/dev
+mkdir -p ~/.config/openstack                              # and the clouds.yaml entry into it, mode 0600
+cp deploy/openstack/cloud.example.yaml deploy/openstack/cloud.yaml   # then the values the old cloud.yaml held
+uv run bin/cloud up
+```
 
-1. Push the renamed code to `dev` and wait for `images.yml`. Make the new
-   packages public (on each package's "Package settings" page): `cr-platform`,
-   `cr-bots` and `cr-board`.
-2. Check out the last commit before the rename beside this checkout, give it
-   the current `cloud.yaml` and take the cloud down from there. `down` backs up
-   the store into that checkout's `backups/`, deletes the range, the fabric,
-   the builders and the stack, and keeps the floating IP and Glance:
-
-   ```bash
-   git worktree add ../cr-cutover <the commit before the rename>
-   cp deploy/openstack/cloud.yaml ../cr-cutover/deploy/openstack/
-   (cd ../cr-cutover && "$OLDPWD/.venv/bin/python" bin/cloud down)
-   ```
-
-3. Delete what `down` leaves under the old names: the role images, the
-   OPNsense image and the builders' security group. Keep `fsl-claude`. The
-   range VMs boot from the baked `cr-<role>-bake1` images instead (§3.6).
-
-   ```bash
-   .venv/bin/openstack image delete fsl-kali fsl-waf fsl-wargame-host fsl-opnsense-<version>
-   .venv/bin/openstack security group delete fsl-build
-   .venv/bin/openstack server list --name '^fsl-'; .venv/bin/openstack network list --name fsl-internet
-   .venv/bin/openstack keypair list
-   ```
-
-   The server and network lists are empty and the keypairs are `fsl-claude`
-   alone when the old range is gone.
-4. In `cloud.yaml` set `platform.stack: cr-platform`.
-5. Bring the cloud up from this checkout: `uv run bin/cloud up`
-   (the scripts find `openstack` beside the Python they run under, §5.2). `platform.ref`
-   must be a ref name with no `/` in it; push a branch so named if the working
-   branch has one. It creates `cr-platform`, restores the newest backup in
-   `backups/` and builds the fabric and the range stacks under the new names.
-6. Point the `cloud` git remote at the new checkout path:
-   `git remote set-url cloud ssh://ubuntu@ADDRESS/opt/cr`.
-
-The restructure of 2026-11-21 started from a fresh database, so no store
-under the pre-rename names is left to keep (and since 2026-12-21 no SQLite
-backup such a `down` takes can be loaded), and `bin/platform-rebuild` no
-longer checks for one: a cloud still on `fsl-platform` must be taken down by
-step 2 before the rebuild, or the old VM and its volume are left behind.
+- `git checkout` changes the platform's code under the running container (`./platform:/app`), so `up` follows at once.
+- The Turnstile lines `up` used to write from another machine stay in `/opt/cr/openstack.env` (§5.7).
+- The stack still owns the VM, its network and the group `cr-platform`. Do not delete the stack: that deletes the VM. The
+  reserved floating IP is not the stack's.
 
 ### 5.5 What `DELETE leftovers/` removes
 
@@ -1861,8 +1070,8 @@ A script signs in over REST: `GET /api/auth/csrf/` sets the CSRF cookie
 `cr_csrf`, and `POST /api/auth/login/` with `{"username", "password"}` and
 that cookie's value in the header `X-CSRFToken` opens the session; every
 POST, PUT and DELETE sends the current `cr_csrf` value as `X-CSRFToken`.
-`bots/signin.py` does this through `bots/rest.py` for `bin/cloud`,
-`bin/acceptance` and `test/`. They sign in
+`bots/signin.py` does this through `bots/rest.py` for
+`bin/acceptance` and `test/` (`bin/cloud` needs no password, §5.2). They sign in
 as `CR_ADMIN_USER` / `CR_ADMIN_PASSWORD`, by default `admin` / `123456`. With
 curl:
 
@@ -1931,7 +1140,7 @@ learner -> Cloudflare (proxied) -> main web server's nginx (TLS, certbot) -> htt
    there). The terminals and Kibana need the WebSocket lines.
 3. In `cloud.yaml` set `platform.public_url: https://<domain>` and
    `platform.trusted_proxies: [<the address the main web server connects
-   from>]`, then run `bin/cloud up --refresh`. The platform's nginx takes
+   from>]`, then run `bin/cloud up`. The platform's nginx takes
    the learner's address from `X-Forwarded-For` (`set_real_ip_from` each
    trusted proxy), so the rate limits, the sign-up and sign-in blocks and
    Turnstile's `remoteip` key on the learner, and passes `X-Forwarded-Proto`
@@ -1939,10 +1148,9 @@ learner -> Cloudflare (proxied) -> main web server's nginx (TLS, certbot) -> htt
    are ignored. Django takes the host and the CSRF origin from `public_url`
    and Kibana its public base URL; cookies set over https are Secure. Check:
    `curl -s https://<domain>/api/auth/csrf/` answers 200.
-4. Turnstile: put `site=<site key>` and `secret=<secret key>` in
-   `~/.cache/fsl-work/turnstile.txt` (never in the repository). Every
-   `up --refresh` and rebuild writes them into `openstack.env` as
-   `CR_TURNSTILE_SITE_KEY` and `CR_TURNSTILE_SECRET`; with both set, sign-up
+4. Turnstile: write `CR_TURNSTILE_SITE_KEY=<site key>` and `CR_TURNSTILE_SECRET=<secret key>` as two lines of
+   `/opt/cr/openstack.env` on the platform VM, which `up` keeps, then `sudo docker compose -f /opt/cr/compose.yaml up -d
+   platform`. `up` says so when either is missing. With both set, sign-up
    asks for the challenge and is open to every address unless
    `CR_SIGNUP_FROM` names networks. In the Turnstile widget settings, list
    the domain as its hostname.
@@ -1954,11 +1162,9 @@ platform's own nginx can end TLS; it stays off until a certificate is in
 1. Point the domain's A record at the router's public address. Forward to
    the platform VM: tcp 80 and tcp 443. Do not forward 22, 2222 or
    8000.
-2. The platform VM runs a stack made from the current template (`bin/cloud
-   up --replace`): its security group opens 80 and 443, certbot is installed,
-   `cr-certbot.timer` runs `certbot renew` at 00:00 and 12:00 (up to an hour
-   later), and the deploy hook `/usr/local/sbin/cr-tls-install` copies the
-   certificate into the data volume's `tls/` and reloads nginx. The
+2. Open tcp 80 and 443 in the platform VM's security group. certbot is installed, `cr-certbot.timer` runs `certbot renew` at
+   00:00 and 12:00 (up to an hour later), and the deploy hook `/usr/local/sbin/cr-tls-install` copies the certificate into the
+   data volume's `tls/` and reloads nginx when the platform runs. The
    container does not publish 80 and 443 by default (the main web server
    path needs neither); add `"${CR_PUBLISH:-127.0.0.1}:80:80"` and
    `"${CR_PUBLISH:-127.0.0.1}:443:443"` to the platform service's ports in
@@ -1976,10 +1182,10 @@ platform's own nginx can end TLS; it stays off until a certificate is in
    regenerates `/tmp/nginx-tls.conf` (`platform/nginx-tls.sh`) and reloads
    nginx, which then also listens on 443.
 4. Only then set `platform.public_url: https://<domain>` and run `bin/cloud
-   up --refresh`. 8000 keeps plain HTTP for the bots and internal use.
+   up`. 8000 keeps plain HTTP for the bots and internal use.
 5. Turnstile as in step 4 above.
 
-A rebuild (`up --replace`) puts `/etc/letsencrypt` back from the backup's
+A new VM's `up` puts `/etc/letsencrypt` back from the backup's
 `certificates-<stamp>.tar` and runs the deploy hook. Take the certificate again
 with step 3 only when no such archive was restored.
 
@@ -2001,8 +1207,8 @@ platform container start: platform/range-certificate.sh
 The script keeps the certificate it finds when `ca.pem` signed it for the site
 domain in force, and otherwise makes a new CA and certificate, both for ten years. The CA's own
 key is deleted once it has signed that one certificate, so nothing else can be
-signed in its name. A rebuilt platform VM makes a new pair, and the ranges that
-stand through the rebuild take it when the platform starts. No backup holds it.
+signed in its name. A new platform VM makes a new pair, and the ranges that
+stand take it when the platform starts. No backup holds it.
 
 Kali's curl, wget and Python and the customers' program on infra check the
 certificate against the system trust store. On a range's Kali, as `ubuntu`:
@@ -2019,18 +1225,13 @@ The second number is 0 when the certificate was accepted.
 | a range's build fails with `was not set up in time: a box could not take the sites' CA` or `the edge router could not take the site certificate` | kali or infra refused it on every try until the build's time ran out | read the message after it, then build the range again |
 | the platform logs `did not take the site certificate` for a ready range | the same, once, when the platform started | nothing at once: the edge serves the pair it had, and the range trusts that pair's CA too, because each CA is a file of its own there. `sudo docker restart cr-platform` with no round running tries again |
 
-A platform VM made before 2026-12-27 and only refreshed since keeps the former
-public certificate's renewal and the Cloudflare token for it. Remove both once,
-on that VM:
+A platform VM made before 2026-12-27 keeps the former public certificate's renewal and the Cloudflare token for it. Remove
+both once, on that VM, then delete the token in Cloudflare's dashboard:
 
 ```sh
 sudo certbot delete --non-interactive --cert-name range-sites
 sudo rm -f /root/.secrets/cloudflare.ini
 ```
-
-`up --replace` makes a VM without them. After either, delete the token in
-Cloudflare's dashboard, and its copy `~/.cache/fsl-work/cloudflare-dns-token`
-where `bin/cloud` runs: nothing here uses it any more.
 
 ## 6. The range (substrate openstack)
 
@@ -2427,9 +1628,9 @@ groups after the stacks (`fabric.LAN_GROUP_PREFIX`).
 The fabric compares the keypair `cr-platform` with the platform's
 `/data/ssh/id_ed25519`. A new VM without the kept key makes a new key. Then
 `POST fabric/` answers `503 range_drifted`, naming `keypair cr-platform holds
-another public key`. The fix is to delete the range stacks and then the fabric
-before you replace the VM. With `bin/cloud up --replace` the key is carried over
-and nothing drifts. The public key is also in every stack's user data, so a
+another public key`. The keys archive of a backup carries the key to a new VM, and nothing drifts. With no backup, the ranges
+that stand refuse the new platform: delete them and the keypair with the project's credentials, `openstack stack delete --yes
+--wait $(openstack stack list --tags cr-range -f value -c ID)` and `openstack keypair delete cr-platform`, then run `up`. The public key is also in every stack's user data, so a
 new key makes every stack stale.
 
 ### 6.4 The pool
@@ -2438,8 +1639,7 @@ new key makes every stack stale.
 platform as `CR_OPENSTACK_MAX_RANGES`. Left at 0, the platform reads it from
 Nova's limits: the instances left after the platform and every other server
 of the project that is no slot VM, divided by 4 (read again every 5 minutes;
-24 instances with the platform and cr-dev standing give 5). `bin/cloud init`
-prints the count the quota holds. Nova's limits do not count the compute
+24 instances with the platform and one other VM standing give 5). Nova's limits do not count the compute
 nodes' free vCPU, RAM and disk, and a member account cannot read them
 (`openstack hypervisor list` and placement's `resource_providers` answer 403),
 so a cloud whose nodes place fewer ranges than the limits hold sets
@@ -2514,9 +1714,7 @@ curl -s -b jar -H "X-CSRFToken: $T" -X POST http://$ADDRESS:8000/api/staff/range
 ssh ubuntu@$ADDRESS 'cd /opt/cr && CR_PLATFORM_URL=http://'$ADDRESS':8000 .venv/bin/python bin/acceptance --only test_rule_changes'
 ```
 
-`bin/acceptance` runs with the checkout's `.venv/bin/python`. The platform VM
-creates `/opt/cr/.venv` with uv at first boot (§5.1), and syncs it again at a
-refresh. The suite opens and closes its own allocations, each close replacing a
+`bin/acceptance` runs with the checkout's `.venv/bin/python`, which `uv run bin/cloud up` makes and syncs. The suite opens and closes its own allocations, each close replacing a
 stack, and prunes them after a green run; it refuses to start while a round is
 open.
 `--only` names the modules a change reaches; all of them in one run need
@@ -2536,7 +1734,7 @@ bake (§3.6, `docs/WARGAME-GUIDE.md`). Range VMs boot from the Glance images `co
 stack's digest covers those names and the flavors, not the images' content:
 bake it with `bin/bake`, which names a role's new image in `compute.images` (a
 target image goes in by its id in the `image` of a new version of the wargame), and with the new names
-a plain `bin/cloud up` (§5.2, steps 4 and 7) finds every stack stale; each stack no allocation holds
+`bin/cloud up` (§5.2) finds every stack stale; each stack no allocation holds
 is deleted and its refill builds it again. A change that alters the rendered template does the same
 without a bake: `deploy/range/topology.yaml`, the declaration's origins, the
 user data `sandbox/stack_plan.py` writes, or the template `sandbox/openstack.py`
@@ -2592,10 +1790,7 @@ We did not check whether that OPNsense edge survived an OPNsense update.
     ask DHCP again.
   - A cloud admin can also set `[ovn] dns_servers`, which helps the cloud's other
     VMs. The product no longer needs it.
-- A member user cannot create flavors or change quotas. Neither the
-  platform's stack nor a range stack uses an admin-only Heat resource.
-- `platform.ref` is required (example value `dev`; `--ref` overrides it). The VM
-  sees only pushed commits.
+- A member user cannot create flavors or change quotas. A range stack uses no admin-only Heat resource.
 - The project password is plain text in `/opt/cr/openstack-password` (0600,
   uid 10001) on the platform VM and in the platform container's mount of it,
   `/run/secrets/openstack_password`. It is in no container's environment.
@@ -2785,31 +1980,16 @@ kolla-ansible post-deploy -i ./all-in-one
 . /etc/kolla/admin-openrc.sh
 ```
 
-### 9.3 The project, then this repo's steps
+### 9.3 This repo's steps
 
-Stay in that shell as admin. Do these steps:
-
-1. Create the external network on the second adapter's network, with the plan's
-   subnet and pool (§2.5).
-2. Create the platform flavor when the cloud has none that fits, and the range
-   VM roles' flavor (§3.3). Raise the quota to the platform and four VMs per
-   range stack (§3.2).
-
-Then open a new shell, as the same user, so that the admin `OS_*` variables
-from `admin-openrc.sh` are gone, and run README's install section: clone, then
-`uv run bin/cloud init`, which signs in with `/etc/kolla/clouds.yaml` and makes
-the project, the user and the base image, then bake the three role images
-(§3.6) and each wargame's target image (`docs/WARGAME-GUIDE.md`) and run `uv run bin/cloud up`. The
-clouds.yaml entry's `auth_url` is `http://10.10.10.10:5000`. The browser that
-checks the result is the host's browser. It opens the floating IP that
-`bin/cloud up` prints. The external network makes that address reachable on the
-host's network.
+Create the external network on the second adapter's network, with the plan's subnet and pool (§2.5), then run README
+"설치" from its step 1 in that shell. The clouds.yaml entry's `auth_url` is `http://10.10.10.10:5000`. The browser that checks
+the result is the host's: the external network makes the floating IP `bin/cloud up` prints reachable on the host's network.
 
 ## Sources
 
 - [K1] Kolla-Ansible 2025.2 quickstart — https://docs.openstack.org/kolla-ansible/2025.2/user/quickstart.html
 - [K9] kolla-ansible stable/2025.2 `ansible/post-deploy.yml` (writes `admin-openrc.sh` into `/etc/kolla`) and `ansible/roles/common/templates/admin-openrc.sh.j2` (the `OS_*` variables it exports) — https://opendev.org/openstack/kolla-ansible/src/branch/stable/2025.2/ansible/roles/common/templates/admin-openrc.sh.j2
-- [K10] kolla-ansible `ansible/post-deploy.yml`, task "Template out clouds.yaml" (`dest: "{{ node_config }}/clouds.yaml"`, mode 0600; `node_config` defaults to `/etc/kolla` in `ansible/group_vars/all/common.yml`), and `ansible/roles/common/templates/clouds.yaml.j2`, whose first entry is `kolla-admin` (Keystone's public URL, the admin user and project, domain `Default`, `region_name`); the same on stable/2025.2 and unmaintained/2025.1 — https://opendev.org/openstack/kolla-ansible/src/branch/stable/2025.2/ansible/post-deploy.yml, https://opendev.org/openstack/kolla-ansible/src/branch/stable/2025.2/ansible/roles/common/templates/clouds.yaml.j2
 - [K2] kolla-ansible stable/2025.2 `etc/kolla/globals.yml` — https://opendev.org/openstack/kolla-ansible/src/branch/stable/2025.2/etc/kolla/globals.yml
 - [K7] Kolla-Ansible 2025.2, Libvirt guide (`nova_compute_virt_type`: kvm is the default) — https://docs.openstack.org/kolla-ansible/2025.2/reference/compute/libvirt-guide.html
 - [K8] Kolla-Ansible 2025.2, Neutron networking (`neutron_external_interface` goes on `br-ex`, physical network `physnet1`; the page says an interface plugged into a bridge cannot hold a usable IP address) — https://docs.openstack.org/kolla-ansible/2025.2/reference/networking/neutron.html
@@ -2824,6 +2004,4 @@ host's network.
 - [W1] Broadcom KB 389469, "Virtualized Intel VT-x/EPT is not supported on this platform" (names the Workstation setting "Virtualize Intel VT-x/EPT or AMD-V/RVI") — https://knowledge.broadcom.com/external/article/389469
 - [H1] Heat `OS::Nova::Server` (`flavor_update_policy` RESIZE|REPLACE, default RESIZE; `user_data_update_policy` default REPLACE) — https://opendev.org/openstack/heat/src/branch/master/heat/engine/resources/openstack/nova/server.py
 - [U1] Ubuntu 24.04 cloud images and their `SHA256SUMS` — https://cloud-images.ubuntu.com/noble/current/
-- [U2] uv, Installation ("Request a specific version by including it in the URL"; release artifacts "can be downloaded directly from GitHub Releases") — https://docs.astral.sh/uv/getting-started/installation/; the 0.13.8 release and its `uv-x86_64-unknown-linux-gnu.tar.gz.sha256` — https://github.com/astral-sh/uv/releases/tag/0.13.8
 - [U3] uv, Locking and syncing ("when `uv run` is used, the project is locked and synced before invoking the requested command"; `--frozen`: "To use the lockfile without checking if it is up-to-date"; "The `dev` group is special-cased and synced by default"; exact syncing removes unselected packages, "To retain extraneous packages, use the `--inexact` flag") — https://docs.astral.sh/uv/concepts/projects/sync/; Project configuration ("To target the system environment, set `UV_PROJECT_ENVIRONMENT` to the prefix of the Python installation", "on Debian-based systems, this is usually `/usr/local`") — https://docs.astral.sh/uv/concepts/projects/config/
-- [O1] python-openstackclient, `keypair create` (`--public-key <file>`: "Filename for public key to add"; `--private-key <file>`: "Filename for private key to save") — https://docs.openstack.org/python-openstackclient/latest/cli/command-objects/keypair.html

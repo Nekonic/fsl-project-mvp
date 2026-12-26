@@ -232,7 +232,7 @@ A run that outlasts `CR_BOT_RUN_SECONDS` (two hours) is stopped as `timed_out`: 
 `sudo` passes on, then after 15 s SIGKILL to every process of the run's `botN` uid; a launcher that
 restarts marks the runs it held `launcher_restarted`.
 
-The launcher plays `CR_BOT_RUNS_MAX` runs at once: 2 in `compose.yaml`, and on the cloud `platform.bot_runs` of `cloud.yaml`, which a rebuild and `up --refresh` write into `/opt/cr/.env`. Each run at once plays as one of the image's eight bot users (`bot0` to `bot7`), so 8 is the most: `cloud.yaml` refuses more, and the launcher logs a value above its users (it plays as many as it has) or below 1 (it plays the default 2). The platform reads the same `CR_BOT_RUNS_MAX` with the same bounds. A round's start answers `409 bot_runs_full`, and nothing of the round starts, when its bot seats and the ones already held come to more than that number. The seats already held are:
+The launcher plays `CR_BOT_RUNS_MAX` runs at once: 2 in `compose.yaml`, and on the cloud `platform.bot_runs` of `cloud.yaml`, which `bin/cloud up` writes into `/opt/cr/.env`. Each run at once plays as one of the image's eight bot users (`bot0` to `bot7`), so 8 is the most: `cloud.yaml` refuses more, and the launcher logs a value above its users (it plays as many as it has) or below 1 (it plays the default 2). The platform reads the same `CR_BOT_RUNS_MAX` with the same bounds. A round's start answers `409 bot_runs_full`, and nothing of the round starts, when its bot seats and the ones already held come to more than that number. The seats already held are:
 
 - the runs being played, and the runs queued for a running round;
 - the runs still writing their closing;

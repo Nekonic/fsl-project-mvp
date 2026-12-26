@@ -81,7 +81,7 @@ def owner_warnings(lines: list[str]) -> list[str]:
             warnings.append(f"WARNING: {path} missing")
         elif owners[path] != SECRET_OWNER:
             warnings.append(f"WARNING: {path} owned by uid {owners[path]}, not {SECRET_OWNER}: the platform "
-                            f"cannot read it (deploy/openstack/platform.yaml); never chown under {VM_TREE}")
+                            f"cannot read it (deploy/host/setup.sh); never chown under {VM_TREE}")
     return warnings
 
 
@@ -187,17 +187,9 @@ def report(now: datetime) -> str:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="facts", description="what is true now, read from origin, the VM and the API")
-    parser.add_argument("--undeployed", action="store_true", help="print only the dev commits the VM does not run")
-    args = parser.parse_args(argv)
+    parser.parse_args(argv)
     os.environ.setdefault("CR_PLATFORM_URL", DEFAULT_PLATFORM)
     sys.path[:0] = [str(ROOT), str(ROOT / "test")]
-    if args.undeployed:
-        run(["git", "fetch", "-q", "origin", "dev"])
-        missing = undeployed(vm_state()["commit"])
-        print(f"on dev, not deployed: {len(missing)}")
-        for commit in missing:
-            print(f"  {commit}")
-        return 0
     began = time.monotonic()
     text = report(datetime.now(UTC9))
     WORK.mkdir(parents=True, exist_ok=True)

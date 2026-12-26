@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import argparse
+import io
 import os
 import re
 import selectors
@@ -116,6 +117,10 @@ cat "$taken/store"
 }}
 """
 
+COUNT = f"""set -o pipefail
+psql {IN_STORE} -At -F ' ' -c {shlex.quote(COUNTED)} | sed 's/^/{ROWS_SAID}/' >&2
+"""
+
 RESTORE = f"""{{
 set -e
 given=$(mktemp -d)
@@ -188,13 +193,18 @@ def drain(running, out, chosen):
     return bytes(said)
 
 
-def counted(said):
+def rows_said(said):
     present = {}
     for line in said.decode(errors="replace").splitlines():
         if line.startswith(ROWS_SAID):
             table, _, count = line[len(ROWS_SAID):].partition(" ")
             with suppress(ValueError):
                 present[table] = int(count)
+    return present
+
+
+def counted(said):
+    present = rows_said(said)
     if not set(present) & {table for _, table in TABLES}:
         raise SystemExit("backup: the snapshot is not the platform's store: it holds none of its tables")
     return {table: present.get(table) for _, table in TABLES}
@@ -397,8 +407,6 @@ def thin(kept, newest):
 
 
 def restore(archive):
-    if not is_archive(archive):
-        raise SystemExit(f"backup: {archive} is not a pg_dump custom-format archive")
     chosen, command = way_in("CR_STORE_EXEC", STORE_EXEC)
     running = started(command, "CR_STORE_EXEC", STORE_EXEC)
     with running, open(archive, "rb") as data:
@@ -408,6 +416,14 @@ def restore(archive):
         said = said.decode(errors="replace").strip() or "(nothing on stderr)"
         raise SystemExit(f"backup: {archive} was not restored; {chosen!r} exited {running.returncode}:\n{said}")
     return counted(said)
+
+
+def owed():
+    _, said = fetch(io.BytesIO(), COUNT.encode(), "CR_STORE_EXEC", STORE_EXEC)
+    present = rows_said(said)
+    if worth_keeping({table: present.get(table) for _, table in TABLES}):
+        return None
+    return next((path for path in reversed(stamped(BACKUPS)) if is_archive(path)), None)
 
 
 def printed_rows(rows):
@@ -425,7 +441,7 @@ def main():
                     "jump host's keys, the session secret and the range key) into keys-<the same stamp>.tar, 0600 "
                     f"(CR_KEYS_EXEC, default: {KEYS_EXEC}), and, when CR_CERTIFICATES_EXEC names a way into "
                     "the platform VM as root (ssh ubuntu@ADDRESS sudo bash -s), its /etc/letsencrypt into "
-                    "certificates-<the same stamp>.tar (none when the VM holds no certificate), so a rebuild "
+                    "certificates-<the same stamp>.tar (none when the VM holds no certificate), so a new VM "
                     "takes no new certificate. "
                     f"CR_STORE_EXEC chooses how to reach the store (default: {STORE_EXEC}). With --restore, "
                     "load such an archive into the store instead, replacing what it holds, the probes archive "
@@ -439,14 +455,22 @@ def main():
                              "daily cr-backup.timer keeps its own in /var/backups/cr")
     parser.add_argument("--restore", type=Path, metavar="ARCHIVE",
                         help="restore this store-<UTC+9 stamp>.pgdump into the store, in one transaction")
+    parser.add_argument("--owed", action="store_true",
+                        help="print the newest backup in backups/ while the store holds no round data, and nothing "
+                             "otherwise; bin/cloud up restores the one it names")
     args = parser.parse_args()
     if args.keep < 1:
         parser.error("--keep must be at least 1: the backup just taken is always kept")
 
+    if args.owed:
+        newest = owed()
+        if newest is not None:
+            print(newest)
+        return
+
     if args.restore is not None:
-        rows = restore(args.restore)
-        print(f"restored {args.restore}")
-        printed_rows(rows)
+        if not is_archive(args.restore):
+            raise SystemExit(f"backup: {args.restore} is not a pg_dump custom-format archive")
         probes = put_probes(args.restore)
         print(no_probes_said(args.restore) if probes is None else f"restored {probes} into /data/probes")
         keys = put_keys(args.restore)
@@ -456,6 +480,9 @@ def main():
         certificates = put_certificates(args.restore)
         if certificates is not None:
             print(f"restored {certificates} into /etc/letsencrypt")
+        rows = restore(args.restore)
+        print(f"restored {args.restore}")
+        printed_rows(rows)
         return
 
     kept, size, rows = keep(args.into)

@@ -7,6 +7,7 @@ import requests
 from bots import rest
 
 CSRF_COOKIE = "cr_csrf"
+SESSION_COOKIE = "cr_session"
 CSRF_HEADER = "X-CSRFToken"
 DEFAULT_USER = "admin"
 DEFAULT_PASSWORD = "123456"

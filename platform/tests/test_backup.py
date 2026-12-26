@@ -248,6 +248,32 @@ def test_a_restore_that_fails_on_one_part_says_so_and_leaves_that_part_as_it_was
         name: text for name, text in running.items() if name.startswith(parts[part])}
 
 
+def test_only_a_store_with_no_round_data_is_owed_the_newest_backup_that_is_an_archive(backup, tmp_path):
+    for name, held in {**OLD, "store-20261203T040000+0900.pgdump": b"cut short"}.items():
+        (backup.folder / name).write_bytes(held)
+
+    def owed(store, **ways):
+        return backup(Vm(tmp_path / f"vm-{abs(hash(store))}", {"store": store}), "--owed", **ways)
+
+    newest_archive = f"{backup.folder}/store-20261202T040000+0900.pgdump\n"
+    assert owed("") == owed("auth_user 1\ntraining_wargame 2\n") == newest_archive, "a new store holds no table at all"
+    assert owed("auth_user 1\ntraining_round 1\n") == ""
+    vm = Vm(tmp_path / "broken", {"store": "auth_user 3\n"})
+    vm.command("shims/psql", "echo the database system is starting up >&2; exit 2")
+    with pytest.raises(SystemExit, match="starting up"):
+        backup(vm, "--owed")
+
+
+def test_a_restore_cut_short_leaves_the_store_empty_so_the_next_up_restores_it_again(backup, tmp_path):
+    backup(Vm(tmp_path / "old", HELD))
+    new = Vm(tmp_path / "new", {"store": "auth_user 1\n"})
+
+    with pytest.raises(SystemExit, match="keys-.* was not restored"):
+        backup(new, "--restore", str(newest(backup.folder)), keys="sh -c 'cat > /dev/null; exit 1'")
+
+    assert backup(new, "--owed").splitlines()[-1] == str(newest(backup.folder))
+
+
 @pytest.mark.parametrize("asked, deletes", [([], False), (["--apply"], True)])
 def test_a_prune_deletes_the_named_allocations_only_when_told_to_apply_and_says_which_it_did(tmp_path, asked, deletes):
     docker = tmp_path / "docker"

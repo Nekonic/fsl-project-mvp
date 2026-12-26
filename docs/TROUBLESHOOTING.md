@@ -13,7 +13,7 @@ times calls a learner's hold on a range a session. Until 2026-12-11 the sensor
 read the leg between the WAF and the target, so a request the WAF refused never
 reached it; since then it reads the plain leg between the edge and the WAF
 (`docs/DECISIONS.md` 2026-12-11). Cases about parts the product no longer has
-(the lessons, the scenarios, the old range host) are in this file's git
+(the lessons, the scenarios, the old range host, the platform VM's Heat stack) are in this file's git
 history.
 
 "Range N" below is the session's range with stack number N, the number the
@@ -276,8 +276,7 @@ the platform could no longer read its OpenStack password.
 The platform container runs as uid 10001 and reads its secret files under
 `/opt/cr` (`openstack-password`, `claude-oauth-token` and `bots-launcher-key`
 owned by 10001 with mode 600, `store-password` owned by 10001:999 with mode
-640). The VM's user data creates them so (`deploy/openstack/platform.yaml`,
-after its one `chown -R ubuntu:ubuntu /opt/cr` of the fresh clone). A later
+640), as `deploy/host/setup.sh` makes them. A
 `chown -R` hands them to another owner, and the container can no longer read
 them.
 
@@ -286,66 +285,8 @@ them.
 Never run `chown -R` on `/opt/cr`, and never change the owner or mode of its
 secret files. When a file under `/opt/cr` needs another owner, change that one
 file. If it already happened, put each secret file back to the owner and mode
-above, or rebuild the platform VM (`bin/cloud up --replace`).
-
-## A replace's give-back got a 504 from Nova
-
-### Symptom
-
-On 2026-12-08 (UTC+9), `uv run bin/cloud up --replace` made the new stack
-`cr-platform` beside the serving `cr-platform-b`, detached the old VM's
-`cr-platform.mgmt` port at 18:53:58 and moved the floating IP to the new
-port at 18:54:12. The hand-over's first step, the ssh that waits for the new
-VM's cloud-init and checks `cr-platform.service`, started at 18:54:26 and
-failed at 19:01:37. The command then moved the floating IP back (19:01:41),
-found the port detached and ran `openstack server add port` for the old
-server at 19:01:48, which ended at 19:07:02 with `HttpException: 504 ...
-/os-interface, 504 Gateway Time-out`. The command exited there: the old
-VM's `platform` and `refill` stayed stopped, the new stack stayed, and the
-hand-over's own error was never printed. A minute later Nova's event list
-(`openstack server event list <old server>`) showed a `stop` on the old
-server, which was `SHUTOFF` from then on.
-
-### Cause
-
-`give_back` in `bin/platform-rebuild` ran its steps in a row with no
-handler, so the exception of the port attach skipped the rest (start the
-services, delete the new stack) and replaced the exception it was called
-for. Why Nova's attach ran past the API's timeout and why the server was
-stopped a minute later is **[unverified]**; the attach went through later
-when tried again by hand.
-
-### Fix
-
-The failure path prints the first failure (type and message) before it
-does anything, then runs every give-back step even when one fails: the
-floating IP back; the port attached again, up to three tries 30 s apart,
-counted as attached once `openstack port show <port> -c device_id` names the
-old server; the old server started when it is `SHUTOFF`, and waited for
-until it answers ssh; its two services started, or `docker compose up -d`
-when the server had to be started; the new stack deleted. It ends with one
-error naming the first failure and each failed step with the command to run
-by hand (`docs/OPENSTACK.md` §5.3, step 5).
-
-### Recovery by hand
-
-When a replace stops this way, with `<old>` the serving stack's server,
-`<port>` the `cr-platform.mgmt` port and `<new stack>` the stack the replace
-made:
-
-```bash
-openstack server show <old> -f value -c status          # SHUTOFF: start it
-openstack server start <old>
-openstack port show <port> -f value -c device_id        # empty: attach it again
-openstack server add port <old> <port>
-ssh ubuntu@<platform address> 'cd /opt/cr && sudo docker compose up -d'
-curl -s -o /dev/null -w '%{http_code}\n' http://<platform address>:8000/api/auth/csrf/   # 200
-openstack stack delete --yes --wait <new stack>
-```
-
-Check that the floating IP is on the old stack's port (`openstack floating
-ip show <address> -c port_id`) before deleting the new stack; until the new
-stack is gone, `up` refuses because both stack names stand.
+above: `sudo chown 10001 openstack-password claude-oauth-token
+bots-launcher-key` and `sudo chown 10001:999 store-password`.
 
 ## The round end, the version record and the judge, timed on 2026-12-14
 

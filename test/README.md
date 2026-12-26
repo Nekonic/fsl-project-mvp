@@ -17,7 +17,7 @@ ssh ubuntu@<address> 'cd /opt/cr && CR_PLATFORM_URL=http://<address>:8000 .venv/
 `bin/acceptance` is the only way to these tests; `bin/verify` runs none of them.
 Without `--only` it runs every module and refuses to start unless
 `CR_FINAL_CHECK=1` is set. The code it tests is what the platform already runs:
-it restarts nothing, so deploy the change first.
+it restarts nothing, so deploy the change first (the `deploy` skill).
 
 `CR_PLATFORM_URL` is the platform's address (default `http://localhost:8000`).
 The suite signs in as `CR_ADMIN_USER` / `CR_ADMIN_PASSWORD`, a staff account.

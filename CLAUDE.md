@@ -117,7 +117,7 @@ full are "Scoring" and "Defence" at the top of `docs/DECISIONS.md`.
   front's generated types, and a bot player reaches exactly what a human
   reaches under the same permission class. `front/`,
   `bots/`, `test/` and `bin/` never import `platform/`, except that
-  `bin/platform-rebuild` loads `platform/sandbox/cloud_config.py` by its path
+  `bin/cloud` loads `platform/sandbox/cloud_config.py` by its path
   (`PLATFORM_LOADS_ALLOWED` in `platform/tests/seams/test_imports.py`).
 
 ## Verifying
@@ -154,8 +154,10 @@ prints "1시간 초과: 오류로 보고 원인을 찾을 것".
 - The product runs only on OpenStack: one Heat stack per allocation
   (`cr-slot-<n>`: kali, waf, infra, target), built when a learner presses a
   problem whose wargame has no ready range; a wargame's `ready_ranges` (1 by default, 0
-  allowed) keeps that many ready. The platform VM runs `compose.yaml`; its one
-  `platform` process holds every timer. Deploying is the `deploy` skill, the
+  allowed) keeps that many ready. The platform VM is the one VM an installer
+  makes: `git clone` into `/opt/cr`, `bin/bake` and `bin/cloud` all run on it.
+  It runs `compose.yaml`; its one `platform` process holds every timer.
+  Deploying is the `deploy` skill, the
   cloud `docs/OPENSTACK.md`, the layout `docs/ARCHITECTURE.md`. Local
   development runs the unit tests, not the range.
 - The secret files under `/opt/cr` on the platform VM belong to uid 10001; a

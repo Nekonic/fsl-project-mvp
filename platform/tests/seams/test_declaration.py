@@ -13,6 +13,9 @@ PUBLISHED = {"Google": "66.249.64.0/27", "Microsoft": "157.55.39.0/24", "Naver":
              "Kakao": "211.249.246.98/31", "Censys": "162.142.125.0/24", "UptimeRobot": "3.12.251.153/32"}
 
 
+PLATFORM_NETWORK = "10.20.0.0/24"
+
+
 @pytest.mark.parametrize("default", ["mgmt", "google"])
 def test_an_attack_starts_by_default_only_from_an_outside_origin_that_is_no_crawler_s(default):
     with pytest.raises(ValueError, match="default_origin"):
@@ -25,7 +28,7 @@ def test_each_origin_is_its_own_network_away_from_every_network_the_platform_nee
     compose = yaml.safe_load((ROOT / "compose.yaml").read_text())
     lans = yaml.safe_load((ROOT / RANGE_TEMPLATE).read_text())["lans"].values()
     inside = [ipaddress.ip_network(one) for one in (
-        *(cidr for cidrs in lans for cidr in cidrs), example.platform_cidr, example.inside["mgmt"],
+        *(cidr for cidrs in lans for cidr in cidrs), PLATFORM_NETWORK, example.inside["mgmt"],
         compose["networks"]["mgmt"]["ipam"]["config"][0]["subnet"])]
     outside = [ipaddress.ip_network(origin.subnet) for origin in origins]
 

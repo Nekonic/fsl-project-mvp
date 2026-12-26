@@ -3,19 +3,22 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
+import dataclasses
 import importlib.util
+import ipaddress
 import json
 import os
-import secrets
+import platform as machine
+import re
+import shlex
+import shutil
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.request
-from importlib.machinery import SourceFileLoader
 from pathlib import Path
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -24,79 +27,42 @@ import requests
 
 from bots import rest, signin
 
-REBUILD = ROOT / "bin/platform-rebuild"
-FACTS = ROOT / "bin/facts"
-REPLACE_COUNTER = Path(os.environ.get("CR_WORK_DIR") or Path.home() / ".cache/fsl-work") / "replaces.txt"
+CHECKOUT = Path("/opt/cr")
+LOADER = ROOT / "platform/sandbox/cloud_config.py"
+INSTANCE = Path("/var/lib/cloud/data/instance-id")
+SYSTEM = "ubuntu 24.04 x86_64"
+NEEDS = {"RAM": 8, "vCPU": 2, "disk": 40}
+SHORT_OF = 0.9
+SERVED = "cr-platform"
+STAFF_SESSION = ('DJANGO_SECRET_KEY="${DJANGO_SECRET_KEY:-$(cat /data/secret-key)}" '
+                 "exec python manage.py staff_session")
+TURNSTILE = ("CR_TURNSTILE_SITE_KEY", "CR_TURNSTILE_SECRET")
+REGISTRY = "ghcr.io"
+OWNER = "nekonic"
+PUBLISHED = ("platform", "bots")
+LOOKED_BACK = 30
+MANIFESTS = ", ".join((
+    "application/vnd.oci.image.index.v1+json",
+    "application/vnd.oci.image.manifest.v1+json",
+    "application/vnd.docker.distribution.manifest.list.v2+json",
+    "application/vnd.docker.distribution.manifest.v2+json",
+))
+BUILDS = "cr_image"
+WARMER = "cr-warm-"
 CALL_TIMEOUT = 1800
+API_WAIT = 1200
+WARM_WAIT = 1800
 SLOT_WAIT = 1800
 GONE_WAIT = 1800
-SLOT_STACKS = "cr-range"
-POLL = 5
 CHECK_WAIT = 7200
-ACCEPTED = 202
+POLL = 5
 CHECK_ENDED = ("passed", "failed")
 PASSED_BY_IMPORT = {"passed_by": "import"}
-KOLLA_CLOUDS = Path("/etc/kolla/clouds.yaml")
-KOLLA_ADMIN = "kolla-admin"
-MEMBER = "member"
-BASE_IMAGE = "ubuntu-24.04"
-IMAGE_URL = "https://cloud-images.ubuntu.com/noble/current/"
-IMAGE_FILE = "noble-server-cloudimg-amd64.img"
-
-
-def rebuild_module():
-    loader = SourceFileLoader("platform_rebuild", str(REBUILD))
-    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("platform_rebuild", loader))
-    sys.modules["platform_rebuild"] = module
-    loader.exec_module(module)
-    return module
-
-
-rebuild = rebuild_module()
-Refused = rebuild.Refused
-settings = rebuild.settings_module()
-
-
-def arguments(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        prog="cloud",
-        description="init, with admin credentials, prepares the project, its user, the "
-                    "clouds.yaml entry, the flavors' access, the base image and cloud.yaml. "
-                    "up brings the whole OpenStack environment up from cloud.yaml: the "
-                    "platform VM's Heat stack, one boot of each role image on Nova so the compute node "
-                    "holds it in its image cache, then the range's pool of slot stacks through the "
-                    "platform's own API. down backs the store up and takes the slot stacks down, "
-                    "then the platform's stack. "
-                    "Every line starts with the time in UTC+9. Run it with uv run, which "
-                    "installs what it needs.",
-    )
-    parser.add_argument("action", choices=("init", "up", "down"))
-    parser.add_argument("--cloud", type=Path, default=rebuild.CLOUD,
-                        help="the cloud settings file (default deploy/openstack/cloud.yaml)")
-    parser.add_argument("--ref", help="the branch, tag or commit to clone instead of platform.ref")
-    parser.add_argument("--replace", action="store_true",
-                        help="up: replace a standing platform VM, keeping its store and range key; "
-                             "a slot stack built from the same template and images stands through")
-    parser.add_argument("--refresh", action="store_true",
-                        help="up: move the standing platform VM's checkout to the ref, pull its images and "
-                             "recreate the platform's containers in place, keeping the store, the volumes and "
-                             "every file's owner; the slot stacks are left as they are. For the review loop; a "
-                             "changed role image, range flavor or compute.max_ranges goes by a plain "
-                             "up, and a changed platform.yaml or platform flavor needs --replace")
-    parser.add_argument("--reset-password", action="store_true",
-                        help="init: give the project user a new random password when no working "
-                             "clouds.yaml entry holds its current one")
-    parser.add_argument("--interrupt", action="store_true",
-                        help="go on although a learner holds a range; without it a refresh, a replace, a "
-                             "down and an up that changes platform.site_domain name the ranges held and "
-                             "stop before they change anything")
-    args = parser.parse_args(argv)
-    if args.refresh and (args.action != "up" or args.replace):
-        parser.error("--refresh goes only with up, and not with --replace")
-    return args
-
-
 UTC9_SECONDS = 9 * 3600
+
+
+class Refused(SystemExit):
+    pass
 
 
 class Stamped:
@@ -115,16 +81,197 @@ class Stamped:
         return getattr(self.stream, name)
 
 
-RANGE_CALLS = {
-    ("GET", "/"): "staff_range",
-    ("POST", "/fabric/"): "staff_fabric_build",
-    ("DELETE", "/fabric/"): "staff_fabric_remove",
-    ("DELETE", "/leftovers/"): "staff_leftovers_remove",
-    ("GET", "/pool/"): "staff_pool",
-    ("POST", "/pool/"): "staff_pool_fill",
-    ("DELETE", "/pool/"): "staff_pool_empty",
-    ("GET", "/places/"): "staff_range_places",
-}
+class Here(NamedTuple):
+    server: str
+    project: str
+    fixed: str
+    address: str
+    mtu: int
+
+
+def arguments(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="cloud",
+        description="Run on the platform VM, in /opt/cr, with uv run. up makes this VM serve the checkout's version "
+                    "with the settings of deploy/openstack/cloud.yaml, and brings the ranges up through the platform's "
+                    "API; run again, it changes only what differs. down backs the store up into backups/, deletes the "
+                    "ranges and stops the platform's containers. Every line starts with the time in UTC+9.")
+    parser.add_argument("action", choices=("up", "down"))
+    parser.add_argument("--interrupt", action="store_true",
+                        help="go on although a range is held; without it a down, and an up that restarts the platform, "
+                             "name the ranges held and stop before they change anything")
+    return parser.parse_args(argv)
+
+
+def run(argv: list[str], stdin: bytes | None = None, check: bool = True) -> subprocess.CompletedProcess:
+    print("+", shlex.join(argv), flush=True)
+    done = subprocess.run(argv, input=stdin, capture_output=True)
+    if check and done.returncode != 0:
+        raise Refused(f"cloud: {shlex.join(argv[:6])} exited {done.returncode}: {stderr_of(done)}")
+    return done
+
+
+def stderr_of(done: subprocess.CompletedProcess) -> str:
+    return done.stderr.decode(errors="replace").strip()[-600:] or "nothing on stderr"
+
+
+def openstack(*argv: str, check: bool = True):
+    return run([shutil.which("openstack") or "openstack", *argv], check=check)
+
+
+def listed(*argv: str) -> list | dict:
+    return json.loads(openstack(*argv, "-f", "json").stdout or b"[]")
+
+
+def compose(*argv: str, tag: str = "") -> list[str]:
+    return ["sudo", *(["env", f"CR_IMAGE_TAG={tag}"] if tag else []), "docker", "compose", "-f",
+            str(ROOT / "compose.yaml"), *argv]
+
+
+def backup(*argv: str, tag: str = "") -> str:
+    done = run(["sudo", "env", *([f"CR_IMAGE_TAG={tag}"] if tag else []), "CR_CERTIFICATES_EXEC=bash -s",
+                str(ROOT / "bin/backup"), *argv])
+    return done.stdout.decode(errors="replace")
+
+
+def load(action: str, environ=os.environ):
+    spec = importlib.util.spec_from_file_location("cr_cloud", LOADER)
+    settings = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = settings
+    spec.loader.exec_module(settings)
+    try:
+        cloud = settings.read(ROOT / "deploy/openstack/cloud.yaml")
+        cloud = dataclasses.replace(cloud, signed_in=settings.signed_in(cloud.cloud))
+    except settings.Invalid as invalid:
+        raise Refused(f"cloud: {invalid}") from invalid
+    for line in cloud.retired:
+        print(f"cloud.yaml: nothing reads {line} any more; delete that line")
+    if action == "up" and not cloud.site_domain:
+        raise Refused("cloud: platform.site_domain in cloud.yaml is empty, so nothing was changed; write the domain the "
+                      "ranges' sites stand under there, such as range.example.org")
+    for name in [name for name in environ if name.startswith("OS_")]:
+        del environ[name]
+    environ.update(cloud.signed_in.cli_environment())
+    return cloud
+
+
+def system() -> str:
+    release = machine.freedesktop_os_release()
+    return f"{release.get('ID')} {release.get('VERSION_ID')} {machine.machine()}"
+
+
+def size() -> dict[str, float]:
+    return {"RAM": os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2**30, "vCPU": os.cpu_count() or 0,
+            "disk": shutil.disk_usage(ROOT).total / 2**30}
+
+
+def refuse_unfit_machine() -> None:
+    if ROOT != CHECKOUT:
+        raise Refused(f"cloud: this checkout is {ROOT}, and the platform VM's services read {CHECKOUT}; clone it there")
+    if system() != SYSTEM:
+        raise Refused(f"cloud: this machine runs {system()}, and the platform runs on {SYSTEM}")
+    has = size()
+    if any(has[part] < need * SHORT_OF for part, need in NEEDS.items()):
+        raise Refused(f"cloud: this VM has {has['RAM']:.1f} GB of RAM, {has['vCPU']} vCPU and a disk of {has['disk']:.0f} "
+                      f"GB; the platform needs {NEEDS['RAM']} GB, {NEEDS['vCPU']} vCPU and {NEEDS['disk']} GB")
+
+
+def route() -> dict:
+    return json.loads(run(["ip", "-j", "route", "get", "1.1.1.1"]).stdout)[0]
+
+
+def this_vm(cloud) -> Here:
+    way = route()
+    server = INSTANCE.read_text().strip() if INSTANCE.is_file() else "no instance id"
+    shown = openstack("server", "show", server, "-f", "json", "-c", "addresses", "-c", "project_id", check=False)
+    held = json.loads(shown.stdout or b"{}") if shown.returncode == 0 else {}
+    networks = [net for net in (held.get("addresses") or {}).values() if way["prefsrc"] in net]
+    if not networks:
+        raise Refused(f"cloud: this machine is not a VM of the project that {cloud.signed_in.file}'s entry {cloud.cloud} "
+                      f"signs in to, so nothing was changed: {stderr_of(shown)}")
+    if ipaddress.ip_address(way["prefsrc"]) in ipaddress.ip_network(cloud.inside["mgmt"]):
+        raise Refused(f"cloud: network.mgmt in cloud.yaml, {cloud.inside['mgmt']}, is this VM's own network; name another")
+    floating = [one for one in networks[0] if one != way["prefsrc"] and ":" not in one]
+    link = json.loads(run(["ip", "-j", "link", "show", way["dev"]]).stdout)[0]
+    return Here(server=server, project=held["project_id"], fixed=way["prefsrc"],
+                address=(floating or [way["prefsrc"]])[0], mtu=link["mtu"])
+
+
+def published(name: str, tag: str) -> str | None:
+    repository = f"{OWNER}/cr-{name}"
+    try:
+        with urllib.request.urlopen(f"https://{REGISTRY}/token?scope=repository:{repository}:pull", timeout=30) as answer:
+            token = json.load(answer)["token"]
+        request = urllib.request.Request(
+            f"https://{REGISTRY}/v2/{repository}/manifests/{tag}", method="HEAD",
+            headers={"Authorization": f"Bearer {token}", "Accept": MANIFESTS})
+        with urllib.request.urlopen(request, timeout=30):
+            return None
+    except urllib.error.HTTPError as refused:
+        if refused.code in (401, 403):
+            return f"{REGISTRY}/{repository} is not public, or was never pushed"
+        return f"{REGISTRY}/{repository}:{tag} is not published ({refused.code})"
+    except OSError as error:
+        return f"{REGISTRY}/{repository}: {error}"
+
+
+def published_commit() -> str:
+    commit, *older = run(["git", "-C", str(ROOT), "rev-list", f"--max-count={LOOKED_BACK}", "HEAD"]).stdout.decode().split()
+    missing = [said for said in (published(name, commit) for name in PUBLISHED) if said]
+    if not missing:
+        return commit
+    newest = next((one for one in older if not any(published(name, one) for name in PUBLISHED)), None)
+    raise Refused("cloud: the checkout's commit has no images to run, so nothing was changed:\n  " + "\n  ".join(missing)
+                  + (f"\ngit checkout --detach {newest} takes the newest commit before it that has them" if newest else ""))
+
+
+def newest_baked(folder: str, images: dict[str, str]) -> tuple[str, str]:
+    stamped = re.compile(rf"{folder}-\d{{8}}-\d{{6}}")
+    return max(((name, ident) for ident, name in images.items() if stamped.fullmatch(name)), default=("", ""))
+
+
+def with_role_images(cloud, images: dict[str, str]):
+    chosen, missing = {}, []
+    for role, name in cloud.images.items():
+        chosen[role] = name if name in images.values() else newest_baked(role, images)[0]
+        if not chosen[role]:
+            missing.append(f"{role}: no active image {name}; uv run bin/bake deploy/roles/{role} makes one")
+        elif chosen[role] != name:
+            print(f"compute.images.{role} names {name}, which is no active image, so the newest one, {chosen[role]}, is used")
+    if missing:
+        raise Refused("cloud: a range needs images this project does not hold, so nothing was changed:\n  "
+                      + "\n  ".join(missing))
+    return dataclasses.replace(cloud, images=chosen)
+
+
+def rewritten(held: str, owned: dict[str, str]) -> str:
+    lines = held.splitlines()
+    wanted = [*(line for line in lines if line.partition("=")[0] not in owned),
+              *(f"{name}={value}" for name, value in owned.items())]
+    return held if sorted(wanted) == sorted(lines) else "".join(f"{line}\n" for line in wanted)
+
+
+def changed_files(cloud, here: Here, commit: str) -> dict[Path, str]:
+    changed = {}
+    for name, owned in ((".env", cloud.compose_settings(here.fixed, commit)),
+                        ("openstack.env", cloud.platform_settings(here.server, here.project, here.address))):
+        path = ROOT / name
+        held = path.read_text(encoding="utf-8") if path.is_file() else ""
+        if rewritten(held, owned) != held:
+            changed[path] = rewritten(held, owned)
+    return changed
+
+
+def write_private(path: Path, text: str) -> None:
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as written:
+        written.write(text)
+
+
+def running() -> bool:
+    if shutil.which("docker") is None:
+        return False
+    asked = run(["sudo", "docker", "inspect", "-f", "{{.State.Running}}", SERVED], check=False)
+    return asked.stdout.strip() == b"true"
 
 
 class Platform:
@@ -132,22 +279,36 @@ class Platform:
         self.url = f"http://{address}:8000"
         self.client = None
 
-    def __call__(self, verb: str, path: str) -> tuple[int, dict]:
-        return self.operation(RANGE_CALLS[(verb, path)])
+    def signed_in(self):
+        client = signin.anonymous(self.url, CALL_TIMEOUT)
+        client.headers["Host"] = "localhost"
+        rest.request(client, "auth_csrf")
+        made = run(["sudo", "docker", "exec", "-u", "cr", SERVED, "sh", "-c", STAFF_SESSION])
+        client.cookies.set(signin.SESSION_COOKIE, made.stdout.decode().strip())
+        return client
 
-    def operation(self, operation_id: str, body=None, **named) -> tuple[int, dict]:
+    def answers(self) -> bool:
+        client = signin.anonymous(self.url, 10)
+        client.headers["Host"] = "localhost"
         try:
-            self.client = self.client or signin.signed_in(self.url, CALL_TIMEOUT)
+            return rest.request(client, "auth_csrf").status_code == 200
+        except requests.RequestException:
+            return False
+
+    def operation(self, operation_id: str, body=None, again: bool = True, **named) -> tuple[int, dict]:
+        try:
+            self.client = self.client or self.signed_in()
             answer = rest.request(self.client, operation_id, body, **named)
-        except (requests.RequestException, signin.Refused) as gone:
+        except requests.RequestException as gone:
             self.client = None
             return 0, {"errors": [{"code": "unreachable", "detail": f"could not reach {self.url}: {gone}"}]}
-        if answer.status_code in (401, 403):
+        if answer.status_code in (401, 403) and again:
             self.client = None
+            return self.operation(operation_id, body, again=False, **named)
         try:
-            return int(answer.status_code), json.loads(answer.content)
+            return answer.status_code, json.loads(answer.content or b"{}")
         except ValueError:
-            return int(answer.status_code), {"errors": [{"code": "not_json", "detail": answer.content[:500]}]}
+            return answer.status_code, {"errors": [{"code": "not_json", "detail": answer.content[:500]}]}
 
 
 def said(body: dict) -> str:
@@ -155,55 +316,135 @@ def said(body: dict) -> str:
                      for error in body.get("errors") or [body])
 
 
-def _done(call, verb: str, path: str) -> dict:
-    status, body = call(verb, path)
+def done(platform, operation: str) -> dict:
+    status, body = platform.operation(operation)
     if status != 200:
-        raise Refused(f"cloud: {verb} /api/staff/range{path} answered {status}: {said(body)}")
+        raise Refused(f"cloud: {operation} answered {status}: {said(body)}")
     return body
 
 
-def _until(what: str, wait: float, sleep, clock, step):
-    deadline = clock() + wait
-    while True:
-        found = step()
-        if found is not None:
-            return found
-        if clock() > deadline:
+def until(what: str, wait: float, step):
+    deadline = time.monotonic() + wait
+    while (found := step()) is None:
+        if time.monotonic() > deadline:
             raise Refused(f"cloud: {what} did not happen within {wait:.0f}s")
-        sleep(POLL)
+        time.sleep(POLL)
+    return found
 
 
-def _refilled(call):
-    slots = _done(call, "GET", "/")["slots"]
-    failed = [f"slot {slot['slot']}: {slot['refill']['reason']}" for slot in slots if slot["refill"]["state"] == "failed"]
-    if failed:
-        raise Refused("cloud: a slot did not build and set itself up:\n  " + "\n  ".join(failed))
-    return slots if all(slot["refill"]["state"] == "idle" for slot in slots) else None
+def held_ranges(platform) -> list[str]:
+    if not platform.answers():
+        print("the platform does not answer, so no range is taken to be held", flush=True)
+        return []
+    try:
+        slots = done(platform, "staff_range")["slots"]
+    except Refused as unknown:
+        return [f"which ranges are held is not known: {unknown}"]
+    return [f"slot {slot['slot']}, {slot['wargame']}, allocation {slot['allocation']}"
+            + (f", opened by {slot['opened_by']}" if slot.get("opened_by") else "")
+            for slot in slots if slot["allocation"]]
 
 
-def prepare(call) -> None:
-    _done(call, "POST", "/fabric/")
-    removed = _done(call, "DELETE", "/leftovers/")["removed"]
-    if removed:
-        print("removed what an earlier range left: " + ", ".join(f"{r['kind']} {r['id']}" for r in removed),
-              flush=True)
+def served_commit(commit: str) -> str:
+    env = ROOT / ".env"
+    lines = env.read_text(encoding="utf-8").splitlines() if env.is_file() else []
+    return next((line.partition("=")[2] for line in lines if line.startswith("CR_IMAGE_TAG=") and not line.endswith(commit)), "")
 
 
-def fill(call, sleep=time.sleep, clock=time.monotonic) -> list[dict]:
-    filled = _done(call, "POST", "/pool/")["slots"]
-    if not _done(call, "GET", "/places/")["kept_ready"]:
-        print("no wargame keeps a range ready (set on the staff page, /staff); a range is built when a learner presses",
-              flush=True)
-        return filled
-    return _until("every slot built and set up", SLOT_WAIT, sleep, clock, lambda: _refilled(call))
+def stop_while_held(platform, interrupt: bool, served: str = "") -> None:
+    held = held_ranges(platform)
+    if not held:
+        return
+    named = "\n  ".join(["", *held])
+    if not interrupt:
+        back = f"; until then git checkout --detach {served} gives the platform that runs its own files back" if served else ""
+        raise Refused(f"cloud: a range is held or may be, so nothing was changed; wait until it is returned, or add "
+                      f"--interrupt to cut it off{back}:{named}")
+    print(f"going on although a range is held or may be:{named}", flush=True)
 
 
-def example_wargames(root: Path = ROOT) -> list[tuple[str, dict]]:
-    found = sorted(root.glob("wargames/w*/wargame.json"), key=lambda path: int(path.parent.name[1:]))
+def restore_into_an_empty_store(commit: str) -> None:
+    run(compose("up", "-d", "--wait", "postgres", tag=commit))
+    owed = backup("--owed").strip()
+    if not owed:
+        return
+    print(f"the store holds no round data, so {owed} is restored before the platform starts", flush=True)
+    run(compose("stop", "platform", tag=commit))
+    print(backup("--restore", owed, tag=commit), end="", flush=True)
+
+
+def serve(cloud, here: Here, commit: str, changed: dict[Path, str]) -> None:
+    print(run(["sudo", "sh", str(ROOT / "deploy/host/setup.sh"), str(here.mtu), cloud.inside["mgmt"]],
+              cloud.signed_in.password.encode()).stdout.decode(errors="replace"), end="")
+    if ROOT / ".env" in changed:
+        run(compose("pull", "--quiet", tag=commit))
+    restore_into_an_empty_store(commit)
+    for path, text in changed.items():
+        write_private(path, text)
+        print(f"{path}: written", flush=True)
+    run(compose("up", "-d", "--remove-orphans"))
+    settings = (ROOT / "openstack.env").read_text(encoding="utf-8").splitlines()
+    if not all(any(line.startswith(f"{name}=") and line != f"{name}=" for line in settings) for name in TURNSTILE):
+        print(f"Turnstile is off, so sign-up is open to private addresses alone: openstack.env lacks {' or '.join(TURNSTILE)}")
+
+
+def warmers() -> dict[str, str]:
+    return {row["ID"]: row["Status"] for row in listed("server", "list", "--name", f"^{WARMER}", "-c", "ID", "-c", "Status")}
+
+
+def warm_role_images(cloud) -> None:
+    left = sorted(warmers())
+    if left:
+        openstack("server", "delete", "--wait", *left)
+    zone = ["--availability-zone", cloud.availability_zone] if cloud.availability_zone else []
+    made = {}
+
+    def booted():
+        states = warmers()
+        failed = [server for server in made if states.get(server) == "ERROR"]
+        if failed:
+            fault = openstack("server", "show", failed[0], "-f", "value", "-c", "fault", check=False).stdout.decode().strip()
+            raise Refused(f"cloud: the role image {made[failed[0]]} did not boot on Nova ({fault or 'no fault given'})")
+        return all(states.get(server) == "ACTIVE" for server in made) or None
+
+    try:
+        for role, image in sorted(cloud.images.items()):
+            server = openstack("server", "create", "--image", image, "--flavor", cloud.flavors[role], "--nic", "none",
+                               "--property", f"{BUILDS}={image}", *zone, "-f", "value", "-c", "id", f"{WARMER}{role}")
+            made[server.stdout.decode().strip()] = image
+        until("the boot of every role image on Nova", WARM_WAIT, booted)
+    finally:
+        if made:
+            openstack("server", "delete", "--wait", *sorted(made), check=False)
+    print("every role image booted once on Nova, so the compute node holds it in its image cache", flush=True)
+
+
+def example_wargames() -> list[tuple[str, dict]]:
+    found = sorted(ROOT.glob("wargames/w*/wargame.json"), key=lambda path: int(path.parent.name[1:]))
     return [(path.parent.name, json.loads(path.read_text(encoding="utf-8"))) for path in found]
 
 
-def import_examples(platform, root: Path = ROOT) -> list[str]:
+def with_its_image(wargame: str, document: dict, images: dict[str, str]) -> dict | None:
+    if document["document"]["image"] in images:
+        return document
+    _, made = newest_baked(wargame, images)
+    return {**document, "document": {**document["document"], "image": made}} if made else None
+
+
+def examples_with_images(images: dict[str, str]) -> list[tuple[str, dict]]:
+    found = []
+    for wargame, document in example_wargames():
+        ready = with_its_image(wargame, document, images)
+        if ready is None:
+            print(f"{wargame} is left out, since no active image holds its site: uv run bin/bake wargames/{wargame}/image "
+                  "makes one; then " + (f"import wargames/{wargame}/wargame.json on the staff screen and pick that image"
+                                        if found else "run up again"), flush=True)
+            break
+        found.append((wargame, ready))
+    return found
+
+
+def import_examples(platform, images: dict[str, str]) -> list[str]:
     status, listed = platform.operation("staff_wargames", include_deleted=True)
     if status != 200:
         raise Refused(f"cloud: listing the stored wargames answered {status}: {said(listed)}")
@@ -211,7 +452,7 @@ def import_examples(platform, root: Path = ROOT) -> list[str]:
         return []
     held = {one["id"] for one in listed}
     imported, made = [], []
-    for wargame, document in example_wargames(root):
+    for wargame, document in examples_with_images(images):
         into = wargame if wargame in held else None
         status, body = platform.operation("staff_wargame_import", document, into=into)
         if status == 201 and into is None:
@@ -245,11 +486,11 @@ def taken_back(platform, held: set[str], made: list[str]) -> str:
     return f"; {', '.join(taken)}, imported by this run, deleted again, so the next up imports every example"
 
 
-def owed_checks(platform, imported: list[str], root: Path = ROOT) -> list[str]:
+def owed_checks(platform, imported: list[str]) -> list[str]:
     status, listed = platform.operation("staff_wargames")
     if status != 200:
         raise Refused(f"cloud: listing the stored wargames answered {status}: {said(listed)}")
-    examples = {wargame for wargame, _ in example_wargames(root)}
+    examples = {wargame for wargame, _ in example_wargames()}
     return [one["id"] for one in listed
             if one["id"] in imported or (one.get("version") or {}).get("check_result") == PASSED_BY_IMPORT
             or (one["id"] in examples and one.get("version") and one.get("passed_version") is None)]
@@ -269,18 +510,18 @@ def check_ended(platform, wargame: str):
     return body if body.get("state") in CHECK_ENDED else None
 
 
-def check_examples(platform, imported: list[str], sleep=time.sleep, clock=time.monotonic) -> dict[str, str]:
+def check_examples(platform, imported: list[str]) -> dict[str, str]:
     owed = owed_checks(platform, imported)
     for wargame in owed:
         status, body = platform.operation("staff_wargame_check", wargame_id=wargame)
-        if status == ACCEPTED:
+        if status == 202:
             print(f"checking {wargame} version {body['version']} on allocation {body['allocation']}", flush=True)
         elif not (status == 409 and "check_running" in said(body)):
             raise Refused(f"cloud: starting the check of {wargame} answered {status}: {said(body)}")
     ended = {}
     for wargame in owed:
-        progress = _until(f"the check of {wargame}", CHECK_WAIT, sleep, clock,
-                          lambda wargame=wargame: check_ended(platform, wargame))
+        progress = until(f"the check of {wargame}", CHECK_WAIT,
+                         lambda wargame=wargame: check_ended(platform, wargame))
         print(f"{wargame} version {progress['version']}: {progress['state']}", flush=True)
         for line in progress["lines"]:
             print(check_line(line), flush=True)
@@ -291,406 +532,75 @@ def check_examples(platform, imported: list[str], sleep=time.sleep, clock=time.m
     return ended
 
 
-def refresh(args: argparse.Namespace) -> str:
-    cloud, environment = rebuild.load(args)
-    rebuild.sign_in(environment)
-    address = rebuild.working_address(rebuild.standing_name(cloud.stack))
-    if address is None:
-        raise Refused(f"cloud: no platform VM stands in {cloud.stack} to refresh; run up")
-    elapsed = rebuild.refresh(cloud, address, args.interrupt)
-    print(f"refreshed the platform at http://{address}:8000/ to {cloud.ref} in {elapsed:.0f}s")
-    platform = Platform(address)
-    check_examples(platform, import_examples(platform))
-    return address
+def prepare(platform) -> None:
+    done(platform, "staff_fabric_build")
+    removed = done(platform, "staff_leftovers_remove")["removed"]
+    if removed:
+        print("removed what an earlier range left: " + ", ".join(f"{r['kind']} {r['id']}" for r in removed), flush=True)
 
 
-def up(args: argparse.Namespace) -> str:
-    cloud, environment = rebuild.load(args)
-    if args.replace:
-        before_a_replace()
-    rebuild.sign_in(environment)
-    address = rebuild.working_address(rebuild.standing_name(cloud.stack))
-    if address is None or args.replace:
-        address = rebuild.rebuild(cloud, environment, args.interrupt)
+def refilled(platform):
+    slots = done(platform, "staff_range")["slots"]
+    failed = [f"slot {slot['slot']}: {slot['refill']['reason']}" for slot in slots if slot["refill"]["state"] == "failed"]
+    if failed:
+        raise Refused("cloud: a slot did not build and set itself up:\n  " + "\n  ".join(failed))
+    return True if all(slot["refill"]["state"] == "idle" for slot in slots) else None
+
+
+def fill(platform) -> None:
+    done(platform, "staff_pool_fill")
+    if done(platform, "staff_range_places")["kept_ready"]:
+        until("every slot built and set up", SLOT_WAIT, lambda: refilled(platform))
     else:
-        rebuild.resume(cloud, environment, address, args.interrupt)
-    platform = Platform(address)
-    imported = import_examples(platform)
+        print("no wargame keeps a range ready (set on the staff page, /staff); a range is built when a learner presses",
+              flush=True)
+
+
+def up(interrupt: bool) -> None:
+    cloud = load("up")
+    refuse_unfit_machine()
+    here = this_vm(cloud)
+    commit = published_commit()
+    images = {row["ID"]: row["Name"] for row in listed("image", "list", "--status", "active")}
+    cloud = with_role_images(cloud, images)
+    changed, platform = changed_files(cloud, here, commit), Platform(here.fixed)
+    if changed and running():
+        stop_while_held(platform, interrupt, served_commit(commit))
+    serve(cloud, here, commit, changed)
+    until(f"an answer of {platform.url}", API_WAIT, lambda: platform.answers() or None)
+    print(f"the platform answers at http://{here.address}:8000/", flush=True)
+    warm_role_images(cloud)
+    imported = import_examples(platform, images)
     prepare(platform)
     check_examples(platform, imported)
     fill(platform)
-    return address
+    print(f"the range is ready; the platform is at http://{here.address}:8000/")
 
 
-def _gone(call):
-    return True if not [slot for slot in _done(call, "GET", "/pool/")["slots"] if slot["servers"]] else None
+def take_down(platform) -> None:
+    done(platform, "staff_pool_empty")
+    until("the slot stacks gone", GONE_WAIT, lambda: None if any(
+        slot["servers"] for slot in done(platform, "staff_pool")["slots"]) else True)
+    done(platform, "staff_fabric_remove")
 
 
-def take_down(call, stack: str, run, sleep=time.sleep, clock=time.monotonic) -> None:
-    _done(call, "DELETE", "/pool/")
-    _until("the slot stacks gone", GONE_WAIT, sleep, clock, lambda: _gone(call))
-    _done(call, "DELETE", "/fabric/")
-    rebuild.delete_stack(stack, run)
-
-
-def slot_stacks(run) -> list[str]:
-    listed = run(["openstack", "stack", "list", "--tags", SLOT_STACKS, "-f", "value", "-c", "ID"]).stdout
-    return listed.decode().split()
-
-
-def take_down_broken(stack: str, why: str, run) -> None:
-    print(f"stack {stack} {why}; removing the slot stacks and the stack")
-    found = slot_stacks(run)
-    if found:
-        run(["openstack", "stack", "delete", "--yes", "--wait", *found])
-    rebuild.delete_stack(stack, run)
-
-
-def down(args: argparse.Namespace) -> None:
-    cloud, environment = rebuild.load(args)
-    rebuild.sign_in(environment)
-    stack = rebuild.standing_name(cloud.stack)
-    status = rebuild.stack_status(stack)
-    if status is None:
-        print(f"no stack {stack}; nothing to take down")
+def down(interrupt: bool) -> None:
+    cloud = load("down")
+    if not running():
+        print(f"no {SERVED} container runs on this VM, so there is nothing to take down")
         return
-    rebuild.refuse_if_busy(stack, status)
-    rebuild.refuse_if_held(stack, rebuild.run)
-    address = rebuild.standing_address(stack, status)
-    if address is None:
-        take_down_broken(stack, f"is {status} and has no platform to ask", rebuild.run)
-        return
-    with tempfile.TemporaryDirectory() as scratch:
-        old = rebuild.Host("ubuntu", address, Path(scratch) / "known_hosts",
-                           Path(cloud.key_file).expanduser())
-        holding = rebuild.holds_store(old)
-        if not holding:
-            take_down_broken(stack, f"at {address} has no cr-platform container and no store, so "
-                             "there is nothing to back up and no platform to ask", rebuild.run)
-            return
-        rebuild.stop_while_held(address, args.interrupt)
-        rebuild.start_platform(old)
-        rebuild.keep_range_key(Path(cloud.range_key).expanduser(), old)
-        rebuild.back_up(old, cloud.backups_keep)
-    rebuild.wait_for_api(address)
-    take_down(Platform(address), stack, rebuild.run)
-    print("the platform and the range are gone")
-
-
-def admin_connection(environ=os.environ):
-    import openstack
-    from keystoneauth1 import exceptions as auth_errors
-    from openstack.config import loader
-    try:
-        if environ.get("OS_AUTH_URL"):
-            source = "the OS_* variables in this shell"
-            region = loader.OpenStackConfig(load_yaml_config=False).get_one(cloud="envvars")
-        elif KOLLA_CLOUDS.is_file():
-            source = f"{KOLLA_CLOUDS}, entry {KOLLA_ADMIN}"
-            if not os.access(KOLLA_CLOUDS, os.R_OK):
-                raise Refused(f"cloud: cannot read {KOLLA_CLOUDS}; run init as the user who ran "
-                              f"kolla-ansible post-deploy, or source /etc/kolla/admin-openrc.sh first")
-            region = loader.OpenStackConfig(config_files=[str(KOLLA_CLOUDS)], vendor_files=[],
-                                            load_envvars=False).get_one(cloud=KOLLA_ADMIN)
-        else:
-            raise Refused(f"cloud: no admin credentials: {KOLLA_CLOUDS} does not exist and no OS_AUTH_URL is set; "
-                          f"run source /etc/kolla/admin-openrc.sh, then bin/cloud init again")
-    except openstack.exceptions.SDKException as wrong:
-        raise Refused(f"cloud: the admin credentials in {source} are not usable: {wrong}") from wrong
-    admin = openstack.connection.Connection(config=region)
-    try:
-        list(admin.identity.projects(limit=1))
-    except openstack.exceptions.ForbiddenException as refused:
-        raise Refused(f"cloud: the credentials from {source} are not an admin's") from refused
-    except (openstack.exceptions.SDKException, auth_errors.ClientException, OSError) as failed:
-        raise Refused(f"cloud: cannot sign in with {source}: {failed}") from failed
-    return admin, source
-
-
-def entry_works(name: str, path: Path) -> bool:
-    import openstack
-    from openstack.config import loader
-    try:
-        region = loader.OpenStackConfig(config_files=[str(path)], vendor_files=[],
-                                        load_envvars=False).get_one(cloud=name)
-        openstack.connection.Connection(config=region).authorize()
-        return True
-    except Exception:
-        return False
-
-
-def one_domain(admin, name: str):
-    found = admin.identity.find_domain(name)
-    if found is None:
-        raise Refused(f"cloud: Keystone has no domain {name}, which clouds.yaml's entry names")
-    return found
-
-
-def project_and_user(admin, auth: dict):
-    project_domain = one_domain(admin, auth.get("project_domain_name") or "Default")
-    user_domain = one_domain(admin, auth.get("user_domain_name") or "Default")
-    name = auth.get("project_name") or settings.PROJECT
-    project = admin.identity.find_project(name, domain_id=project_domain.id)
-    if project is None:
-        project = admin.identity.create_project(name=name, domain_id=project_domain.id,
-                                                description="the cyber range: the platform VM and the range host")
-        print(f"project {name}: created")
-    else:
-        print(f"project {name}: present")
-    name = auth.get("username") or settings.PROJECT
-    user = admin.identity.find_user(name, domain_id=user_domain.id)
-    password = None
-    if user is None:
-        password = secrets.token_urlsafe(32)
-        user = admin.identity.create_user(name=name, password=password, domain_id=user_domain.id,
-                                          default_project_id=project.id)
-        print(f"user {name}: created with a random password")
-    else:
-        print(f"user {name}: present")
-    return project, user, project_domain, user_domain, password
-
-
-def member_role(admin, project, user) -> None:
-    role = admin.identity.find_role(MEMBER)
-    if role is None:
-        raise Refused(f"cloud: Keystone has no role {MEMBER}")
-    if admin.identity.validate_user_has_project_role(project, user, role):
-        print(f"role {MEMBER} of {user.name} on {project.name}: present")
-    else:
-        admin.identity.assign_project_role_to_user(project, user, role)
-        print(f"role {MEMBER} of {user.name} on {project.name}: given")
-
-
-def credentials(admin, name: str, held: dict, project, user, project_domain, user_domain,
-                password: str | None, reset: bool) -> None:
-    path = settings.CLOUDS.expanduser()
-    if password is None:
-        if held and entry_works(name, path):
-            print(f"clouds.yaml entry {name} in {path}: present, and it signs in")
-            return
-        if not reset:
-            raise Refused(
-                f"cloud: user {user.name} exists, and no working entry {name} in {path} holds its password; "
-                f"write it there, or run bin/cloud init --reset-password to give the user a new one "
-                f"(a standing platform VM keeps the old one until bin/cloud up --replace)"
-            )
-        password = secrets.token_urlsafe(32)
-        admin.identity.update_user(user, password=password)
-        print(f"user {user.name}: given a new random password")
-    try:
-        settings.write_clouds(path, name, {
-            "auth": {
-                "auth_url": admin.endpoint_for("identity", interface="public"),
-                "username": user.name, "password": password, "project_name": project.name,
-                "user_domain_name": user_domain.name, "project_domain_name": project_domain.name,
-            },
-            "region_name": admin.config.get_region_name("identity"),
-            "interface": "public",
-            "identity_api_version": 3,
-        })
-    except (settings.Invalid, OSError) as unwritten:
-        raise Refused(f"cloud: {path}: {unwritten}; the user {user.name} now has a password no file holds, "
-                      f"so fix the file and run bin/cloud init --reset-password") from unwritten
-    print(f"clouds.yaml entry {name} in {path}: written, mode 0600")
-
-
-def flavors_for(admin, named: dict, origin: str) -> dict[str, dict]:
-    held = [{"id": flavor.id, "name": flavor.name, "ram": flavor.ram, "vcpus": flavor.vcpus,
-             "disk": flavor.disk, "public": flavor.is_public}
-            for flavor in admin.compute.flavors(is_public="none")]
-    chosen = {}
-    for role in settings.ROLES:
-        wanted = named.get(role) or settings.SLOT_FLAVOR
-        flavor = next((flavor for flavor in held if flavor["name"] == wanted), None)
-        if flavor is None:
-            raise Refused(f"cloud: no flavor {wanted} for the slot role {role}; name one of "
-                          f"{', '.join(sorted(one['name'] for one in held))} in compute.flavors.{role}")
-        print(f"flavor {role}: {flavor['name']}, {flavor['vcpus']} vCPU, RAM {flavor['ram']} MB")
-        chosen[role] = flavor
-    for role in settings.NEEDS:
-        try:
-            flavor = settings.fitting_flavor(held, role, named.get(role) or "")
-        except settings.Invalid as none:
-            raise Refused(f"cloud: {none}") from none
-        how = f"named in {origin}" if flavor["name"] == named.get(role) else "the smallest that fits"
-        print(f"flavor {role}: {flavor['name']}, {flavor['vcpus']} vCPU, RAM {flavor['ram']} MB, "
-              f"disk {flavor['disk']} GB ({how})")
-        chosen[role] = flavor
-    return chosen
-
-
-def flavor_access(admin, chosen: dict[str, dict], project) -> None:
-    for flavor in {flavor["id"]: flavor for flavor in chosen.values()}.values():
-        if flavor["public"]:
-            continue
-        if project.id in {entry["tenant_id"] for entry in admin.compute.get_flavor_access(flavor["id"])}:
-            print(f"flavor {flavor['name']}: private, and {project.name} has access")
-        else:
-            admin.compute.flavor_add_tenant_access(flavor["id"], project.id)
-            print(f"flavor {flavor['name']}: private; access given to {project.name}")
-
-
-def quota(admin, project, chosen: dict[str, dict], max_ranges: int) -> int | None:
-    compute = admin.compute.get_quota_set(project.id)
-    network = admin.network.get_quota(project.id)
-    limits = {"instances": compute.instances, "cores": compute.cores, "ram": compute.ram,
-              "floating_ips": network.floating_ips}
-    roles = {role: chosen[role] for role in settings.ROLES}
-    needed = max(max_ranges, 1)
-    short = settings.quota_shortfall(limits, chosen["platform"], roles, needed)
-    if short:
-        raise Refused(f"cloud: the quota of {project.name} cannot hold the platform and {needed} ranges; "
-                      f"an admin raises it (openstack quota set), or compute.max_ranges asks "
-                      f"for fewer ranges:\n  " + "\n  ".join(short))
-    held = max_ranges or settings.ranges_in_quota(limits, chosen["platform"], roles)
-    said = "compute.max_ranges" if max_ranges else "read from the quota; compute.max_ranges sets fewer"
-    print(f"quota of {project.name}: holds the platform and {held if held is not None else 'any number of'} "
-          f"ranges at once ({said}; {', '.join(f'{k} {v}' for k, v in limits.items())})")
-    return held
-
-
-def download_image(scratch: Path) -> Path:
-    with urllib.request.urlopen(IMAGE_URL + "SHA256SUMS", timeout=60) as answer:
-        sums = answer.read().decode()
-    wanted = next((line.split()[0] for line in sums.splitlines()
-                   if line.split() and line.split()[-1].lstrip("*") == IMAGE_FILE), None)
-    if wanted is None:
-        raise Refused(f"cloud: {IMAGE_URL}SHA256SUMS lists no {IMAGE_FILE}")
-    path = scratch / IMAGE_FILE
-    digest = hashlib.sha256()
-    print(f"downloading {IMAGE_URL}{IMAGE_FILE}", flush=True)
-    with urllib.request.urlopen(IMAGE_URL + IMAGE_FILE, timeout=60) as answer, path.open("wb") as written:
-        for chunk in iter(lambda: answer.read(1 << 20), b""):
-            digest.update(chunk)
-            written.write(chunk)
-    if digest.hexdigest() != wanted:
-        raise Refused(f"cloud: {IMAGE_FILE} does not match {IMAGE_URL}SHA256SUMS, so it was not uploaded")
-    print(f"{IMAGE_FILE}: matches SHA256SUMS")
-    return path
-
-
-def base_image(admin, name: str, project) -> None:
-    found = list(admin.image.images(name=name))
-    if len(found) > 1:
-        raise Refused(f"cloud: more than one image is named {name}: " + ", ".join(image.id for image in found)
-                      + "; delete the extra ones or name another compute.base_image")
-    if not found:
-        with tempfile.TemporaryDirectory() as scratch:
-            image = admin.image.create_image(name, filename=str(download_image(Path(scratch))),
-                                             disk_format="qcow2", container_format="bare", wait=True)
-        print(f"image {name}: uploaded")
-    else:
-        image = found[0]
-        if image.status != "active":
-            raise Refused(f"cloud: the image {name} ({image.id}) is {image.status}, not active, perhaps from an "
-                          f"upload cut short; delete it (openstack image delete {image.id}) and run init again")
-        print(f"image {name}: present, {image.status}")
-    if image.visibility != "public" and image.owner != project.id:
-        admin.image.update_image(image, visibility="public")
-        print(f"image {name}: made public, so {project.name} sees it")
-
-
-def key_pair_file(key_file: Path) -> None:
-    public = key_file.with_name(f"{key_file.name}.pub")
-    if not key_file.is_file():
-        key_file.parent.mkdir(parents=True, exist_ok=True)
-        rebuild.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "cr-platform", "-f", str(key_file)])
-        print(f"ssh key {key_file}: made")
-    elif not public.is_file():
-        public.write_bytes(rebuild.run(["ssh-keygen", "-y", "-f", str(key_file)]).stdout)
-        print(f"ssh key {key_file}: present; wrote {public}")
-    else:
-        print(f"ssh key {key_file}: present")
-
-
-def write_cloud_yaml(path: Path, text: str, owned: dict) -> None:
-    written = settings.with_settings(text, owned)
-    try:
-        settings.parse(settings.yaml.safe_load(written), str(path))
-    except settings.Invalid as invalid:
-        raise Refused(f"cloud: {invalid}") from invalid
-    except settings.yaml.YAMLError as broken:
-        raise Refused(f"cloud: {path} could not take init's values ({broken}); write compute.flavors and the "
-                      f"other keys init sets in block style, one key per line") from broken
-    if path.is_file() and path.read_text(encoding="utf-8") == written:
-        print(f"{path}: unchanged")
-        return
-    path.write_text(written, encoding="utf-8")
-    print(f"{path}: written ({', '.join('.'.join(key) for key in owned)})")
-
-
-def init(args: argparse.Namespace) -> None:
-    path = args.cloud
-    text = path.read_text(encoding="utf-8") if path.is_file() else settings.EXAMPLE.read_text(encoding="utf-8")
-    document = settings.yaml.safe_load(text) or {}
-    network, compute, keys = (document.get(section) or {} for section in ("network", "compute", "keys"))
-    name = document.get("cloud") or settings.PROJECT
-    image = compute.get("base_image") or BASE_IMAGE
-    admin, source = admin_connection()
-    print(f"admin: {source}")
-    try:
-        external = settings.external_network(
-            [{"name": found.name, "external": found.is_router_external} for found in admin.network.networks()],
-            network.get("external") or "")
-        held = settings.entries(settings.CLOUDS).get(name) or {}
-    except settings.Invalid as invalid:
-        raise Refused(f"cloud: {invalid}") from invalid
-    print(f"external network: {external}")
-    chosen = flavors_for(admin, compute.get("flavors") or {}, path.name if path.is_file() else settings.EXAMPLE.name)
-    clouds = settings.CLOUDS.expanduser()
-    try:
-        settings.merged_clouds(clouds.read_text(encoding="utf-8") if clouds.is_file() else None, name, {})
-    except (settings.Invalid, settings.yaml.YAMLError, OSError) as unusable:
-        raise Refused(f"cloud: {clouds}: {unusable}") from unusable
-    project, user, project_domain, user_domain, password = project_and_user(admin, held.get("auth") or {})
-    credentials(admin, name, held, project, user, project_domain, user_domain, password, args.reset_password)
-    member_role(admin, project, user)
-    flavor_access(admin, chosen, project)
-    quota(admin, project, chosen, compute.get("max_ranges") or 0)
-    base_image(admin, image, project)
-    key_pair_file(Path(keys.get("key_file") or "~/.ssh/fsl_claude").expanduser())
-    write_cloud_yaml(path, text, {
-        ("cloud",): name, ("network", "external"): external, ("compute", "base_image"): image,
-        ("compute", "flavors", "platform"): chosen["platform"]["name"],
-        ("network", "allowed"): network.get("allowed") or settings.OPEN_TO_ALL,
-    })
-    print("init is done; bin/cloud up brings the platform and the range's pool up")
-
-
-def replaces_today(today: str, counter: Path) -> int:
-    counter.parent.mkdir(parents=True, exist_ok=True)
-    with counter.open("a", encoding="utf-8") as written:
-        written.write(today + "\n")
-    return sum(1 for line in counter.read_text(encoding="utf-8").splitlines() if line == today)
-
-
-def undeployed_commits() -> str:
-    try:
-        said = subprocess.run([sys.executable, str(FACTS), "--undeployed"], capture_output=True, text=True,
-                              timeout=30).stdout.strip()
-    except (OSError, subprocess.TimeoutExpired) as error:
-        said = f"on dev, not deployed: unknown ({error})"
-    return said or "on dev, not deployed: unknown"
-
-
-def before_a_replace() -> None:
-    print(undeployed_commits())
-    today = time.strftime("%Y-%m-%d", time.gmtime(time.time() + UTC9_SECONDS))
-    print(f"replace {replaces_today(today, REPLACE_COUNTER)} today ({today} UTC+9, counted in {REPLACE_COUNTER})")
+    platform = Platform(route()["prefsrc"])
+    stop_while_held(platform, interrupt)
+    print(backup("--keep", str(cloud.backups_keep)), end="", flush=True)
+    take_down(platform)
+    run(compose("down", "--remove-orphans"))
+    run(["sudo", "systemctl", "disable", "cr-platform.service"])
+    print(f"the ranges are deleted and the platform is stopped; the backup is in {ROOT / 'backups'}, on this VM alone")
 
 
 def main(argv: list[str]) -> int:
-    rebuild.stop_on_signals()
     args = arguments(argv)
-    if args.action == "init":
-        init(args)
-    elif args.action == "up" and args.refresh:
-        refresh(args)
-    elif args.action == "up":
-        address = up(args)
-        print(f"the range is ready; the platform is at http://{address}:8000/")
-    else:
-        down(args)
+    {"up": up, "down": down}[args.action](args.interrupt)
     return 0
 
 

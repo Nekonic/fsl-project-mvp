@@ -23,6 +23,7 @@ IMPORTS_NO_LOCK = {
     "sandbox.kibana": ("platform/entrypoint.sh", ("sandbox/kibana.py",)),
     "sandbox.jump": ("platform/entrypoint.sh", ("sandbox/jump.py",)),
     "terminal_shell.py": ("platform/vm-terminal.sh", ("terminal_shell.py",)),
+    "staff_session": ("bin/cloud", ("users/management/commands/staff_session.py",)),
     "remove_scratch_wargame": ("docs/WARGAME-GUIDE.md", ("training/management/commands/remove_scratch_wargame.py",)),
 }
 RUN_HERE = {
@@ -48,7 +49,7 @@ def started_in(path: Path) -> set[str]:
 
 def started_processes() -> dict[str, set[str]]:
     found: dict[str, set[str]] = {}
-    for path in (*PLATFORM.glob("*.sh"), REPO / "deploy/openstack/platform.yaml", REPO / "test/range.py",
+    for path in (*PLATFORM.glob("*.sh"), REPO / "test/range.py",
                  REPO / "compose.yaml", *(path for path in (REPO / "bin").iterdir() if path.is_file()),
                  *(path for path in (REPO / "docs").glob("*.md") if path.name not in HISTORY)):
         for name in started_in(path):

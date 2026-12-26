@@ -1,0 +1,10 @@
+# The base images bin/bake uploads when Glance holds none of that name. With no
+# sha256 the checksum is the one SHA256SUMS beside the file gives.
+ubuntu-24.04:
+  url: https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
+ubuntu-22.04-20240726:
+  url: https://cloud-images.ubuntu.com/releases/jammy/release-20240726/ubuntu-22.04-server-cloudimg-amd64.img
+  sha256: 82384f6c58edd084652f72df645ac4e90b2b779cbd3534b521c119808e841067
+cr-kali-base:                           # the archive holds one raw disk of 25 GB
+  url: https://kali.download/cloud-images/kali-2026.3/kali-linux-2026.3-cloud-genericcloud-amd64.tar.xz
+  min_disk: 25

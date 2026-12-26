@@ -283,10 +283,9 @@ strings/server.json           서버가 쓰는 한국어(Kibana 게이트 페이
 bin/
   verify                      schema.yaml 내보내기 → 단위 테스트(프로세스 4개, tests/durations.json의 파일별 시간으로 나눔) → front 타입 검사, 빌드, vitest. 문서만 바뀌었으면 문서를 읽는 테스트만
   acceptance                  test/ 실행. --only로 모듈을 고름
-  cloud                       클라우드 전체. 관리자 range API를 bots/rest.py로 호출
-  platform-rebuild            bin/cloud가 불러 쓰는 라이브러리. 플랫폼 VM 재구축과 제자리 배포. 준비 확인만 bots/rest.py를 거치지 않고 urllib로 /api/auth/csrf/를 부름
-  bake                        폴더 하나로 이미지를 만듦. `cr_image` property를 단 빌더 VM에서 설치하고 확인한 뒤 Glance 이미지를 만들고 빌더를 지움. 역할이면 install.sh를 돌리고 이름을 cloud.yaml에 적음. target이면 compose.yaml이나 install.sh의 앞뒤로 deploy/image/의 prepare.sh와 finish.sh를 돌리고, 재부팅 뒤 사이트가 답하는지와 reset이 값을 찍는지 보고, seal.sh로 흔적을 지운 뒤 id를 찍음. 실패하면 빌더를 남기고, 남은 빌더는 DELETE /leftovers/가 지움
-  backup  prune               DB 백업(pg_dump custom format), 복원(--restore), 닫힌 할당 정리
+  cloud                       플랫폼 VM의 /opt/cr에서 돌림. up은 그 VM을 체크아웃한 버전과 cloud.yaml대로 맞추고 range를 채움. down은 백업하고 range를 지운 뒤 컨테이너를 멈춤. 관리자 range API를 bots/rest.py로 부르고, 로그인은 `manage.py staff_session`이 만든 1시간짜리 세션으로 함
+  bake                        폴더 하나로 이미지를 만듦. `cr_image` property를 단 빌더 VM에서 설치하고 확인한 뒤 Glance 이미지를 만들고 빌더를 지움. 역할이면 install.sh를 돌리고 이름을 cloud.yaml에 적음. target이면 compose.yaml이나 install.sh의 앞뒤로 deploy/image/의 prepare.sh와 finish.sh를 돌리고, 재부팅 뒤 사이트가 답하는지와 reset이 값을 찍는지 보고, seal.sh로 흔적을 지운 뒤 id를 찍음. 실패하면 빌더를 남기고, 남은 빌더는 DELETE /leftovers/가 지움. 키 페어와 보안 그룹 cr-bake, Glance에 없는 처음 이미지(deploy/bases.yaml)는 스스로 만듦
+  backup  prune               DB 백업(pg_dump custom format), 복원(--restore), 복원할 백업 찾기(--owed), 닫힌 할당 정리
   facts                       origin/dev, 플랫폼 VM, API에서 지금 상태를 읽어 ~/.cache/fsl-work/facts.txt에 씀
   orders-check                user-orders.md와 user-orders-archive.md의 끝남 줄마다 적힌 검사를 돌림
   release-check               release 스킬을 거치지 않은 버전 태그를 거부함
@@ -414,7 +413,8 @@ wargames/w<n>/  예제 w1, w2만: wargame.json(내보낸 워게임 문서, bin/c
                image/(그 워게임의 target 이미지를 만드는 폴더. image.yaml, install.sh. w1: compose.yaml, compose.init.yaml(빈 볼륨에 DB를 만드는 첫 시작), range/reset.
                w2: server/(nginx, PHP, MariaDB 설정), range/reset, check, judge.sql(변경을 적는 trigger), boot/site-ready.service(페이지 4개를 미리 여는 시작 유닛). w2의 사이트 파일과 DB는 저장소에 없음. 만드는 법은 docs/WARGAME-GUIDE.md, 시험은 tests/scoring/test_example_judges.py)
 deploy/        roles/<kali|waf|infra>/(역할 이미지를 만드는 폴더)  image/(모든 target 이미지에 bin/bake가 쓰는 파일. prepare.sh(부팅 줄이기, Docker), finish.sh(시작 유닛, 판정 파일), site.service, site-ready.service, reset(`values` 명령이 찍은 줄을 판정 값으로 바꿈), asked-once.sh, seal.sh(흔적을 지우고 확인함), boot/(cloud-init 설정과 유닛은 deploy/roles/waf/를 가리키는 링크))  range/topology.yaml(모든 워게임의 공용 range와 구성도 자리)
-               openstack/  suricata/  filebeat/
+               host/(플랫폼 VM의 /etc 파일과 bin/cloud up이 sudo로 돌리는 setup.sh)  bases.yaml(처음 이미지의 주소)
+               openstack/(cloud.example.yaml)  suricata/  filebeat/
                elastic/(ingest pipeline, ingest-geoip/)  kibana/
 front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단계가 빌드하고 nginx가 /srv/front로 내줌
   src/theme/   tokens.css(색, 글꼴, 크기, 간격, 둥글기, 그림자 값)  components.css(모든 컴포넌트 클래스)
@@ -1512,8 +1512,8 @@ SQLite 대신 쓰는 이유는 `docs/DECISIONS.md` 2026-11-25에 있습니다.
   적용은 프로세스 안의 잠금(`training/defence/rules.py`의 `engine_held`)으로 차례를 지킴.
 - 백업은 `bin/backup`(`pg_dump -Fc`, `backups/store-<UTC+9 시각>.pgdump`), 복원은 `bin/backup --restore`임.
   플랫폼 VM의 `cr-backup.timer`가 매일 04:00(UTC+9) VM 안에서 `bin/backup --into /var/backups/cr --keep 14`를 돌림.
-  `bin/cloud up --replace`는 이전 VM을 백업하고 새 VM에 복원함. 새 VM은 이전 VM 옆에 다른 stack 이름으로
-  만들고, API가 응답한 뒤에 이전 stack을 지움(`docs/OPENSTACK.md` §5.3). 백업은 `auth_user` 밖의 행이나 첫
+  `bin/cloud up`은 DB에 라운드 기록이 없고 `backups/`에 백업이 있으면, 플랫폼을 띄우기 전에 가장 새 백업을 복원함.
+  DB를 마지막에 넣으므로 중간에 끊긴 복원은 다음 `up`이 처음부터 다시 함(`docs/OPENSTACK.md` §5.3). 백업은 `auth_user` 밖의 행이나 첫
   마이그레이션이 만드는 계정 하나보다 많은 계정이 있을 때만 남김.
 - 단위 테스트는 SQLite에서 실행됨(`CR_DB_HOST`가 비면 `cr/settings.py`가 SQLite를 고름). 테스트 DB는 마이그레이션 없이 모델에서
   만듦(`platform/pytest.ini`의 `--no-migrations`). 마이그레이션은 `test_store_postgres.py`, `test_migrations_complete.py`,
@@ -1537,7 +1537,7 @@ SQLite 대신 쓰는 이유는 `docs/DECISIONS.md` 2026-11-25에 있습니다.
 형식이고, 화면 없이 워게임을 넣을 때 씁니다.
 
 예제 앱(`apps/<앱>/`)의 컨테이너 이미지는 `.github/workflows/images.yml`이 GHCR에 올리고, target 이미지를 구울 때만
-받습니다. 플랫폼 VM은 받지 않습니다(`bin/platform-rebuild`의 `IMAGES`는 `platform`, `bots`).
+받습니다. 플랫폼 VM은 받지 않습니다(`bin/cloud`의 `PUBLISHED`는 `platform`, `bots`).
 
 1. 워게임 문서를 내보내기 형식으로 씀: `{"wargame": {"name", "lead", "about"}, "document": {…}}`. 예는
    `wargames/w1/wargame.json`이고 검사는 `domain/wargames.py`임. 문서에는 `image`(`bin/bake`가 찍은 Glance 이미지 id), `port`, 판정 파일 `judge_files`, 센서 시작 룰 `ids_rules`(비우면 룰 없이 시작), 목표 `objectives`(목표마다 `key`,

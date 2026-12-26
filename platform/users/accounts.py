@@ -4,8 +4,10 @@ import math
 import secrets
 from urllib.parse import urlsplit
 
+from django.conf import settings
 from django.contrib import auth
 from django.contrib.auth import get_user_model, password_validation
+from django.contrib.sessions.backends.db import SessionStore
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
@@ -19,6 +21,7 @@ from users.models import DisabledAccount, PasswordChangeRequired
 
 SIGN_UPS_PER_ADDRESS_PER_HOUR = 40
 PENDING_AT_MOST = 50
+STAFF_SESSION_SECONDS = 3600
 
 
 def issue_csrf(request) -> str:
@@ -72,6 +75,19 @@ def sign_in(request, username: str, password: str, turnstile_token: str = ""):
 
 def sign_out(request) -> None:
     auth.logout(request)
+
+
+def staff_session() -> str:
+    staff = get_user_model().objects.filter(is_staff=True, is_active=True, password_change_required=None)
+    first = staff.order_by("pk").first()
+    if first is None:
+        raise errors.NotFound(code="unknown_user")
+    session = SessionStore()
+    session.update({auth.SESSION_KEY: str(first.pk), auth.BACKEND_SESSION_KEY: settings.AUTHENTICATION_BACKENDS[0],
+                    auth.HASH_SESSION_KEY: first.get_session_auth_hash()})
+    session.set_expiry(STAFF_SESSION_SECONDS)
+    session.create()
+    return session.session_key
 
 
 TEMPORARY_PASSWORD_BYTES = 12

@@ -1,4 +1,6 @@
+import hashlib
 import importlib.util
+import io
 import json
 import os
 import re
@@ -24,6 +26,7 @@ class Cloud:
     def __init__(self, module, trouble):
         self.module, self.trouble = module, trouble
         self.images, self.servers, self.asked, self.sent, self.steps, self.places = {}, {}, [], {}, [], []
+        self.keypair, self.rules, self.bases, self.uploaded = "", None, {"ubuntu-24.04", "ubuntu-22.04"}, []
         self.now, self.boots, self.failures = 0.0, 1, {"two creates fail": 2, "every create fails": 9}.get(trouble, 0)
 
     def sleep(self, seconds):
@@ -35,16 +38,59 @@ class Cloud:
     def run(self, argv, stdin=None, stdout=None, stderr=None):
         if argv[0] == "git":
             return subprocess.CompletedProcess(argv, 0, b"0123abcd", b"")
+        if argv[0] == "sh":
+            return subprocess.run(argv, capture_output=True)
         assert not [name for name in os.environ if name.startswith("OS_")], "they would bake into another project"
         self.asked.append(argv)
         if argv[0] == "ssh":
             code, said = self.ssh(argv[-2], argv[-1], stdin)
+        elif argv[0] in ("ip", "ssh-keygen", "qemu-img"):
+            code, said = self.beside(argv)
         else:
             code, said = self.openstack(argv[3:])
         return subprocess.CompletedProcess(argv, code, said.encode(), b"")
 
+    def beside(self, argv):
+        match argv:
+            case ["ip", "-j", "route", *_]:
+                return 0, json.dumps([{"dev": "ens3", "prefsrc": "10.20.0.5"}])
+            case ["ip", "-j", "-4", "addr", "show", "dev", "ens3"]:
+                return 0, json.dumps([{"addr_info": [{"local": "10.20.0.5", "prefixlen": 24}]}])
+            case ["ssh-keygen", *_, private]:
+                Path(private).write_text("a private key")
+                Path(f"{private}.pub").write_text("ssh-ed25519 AAAAmine cr-bake\n")
+            case ["qemu-img", "convert", "-c", "-O", "qcow2", raw, made]:
+                Path(made).write_bytes(b"qcow2 of " + Path(raw).read_bytes())
+        return 0, ""
+
     def openstack(self, argv):
         match argv:
+            case ["keypair", "show", "--public-key", "cr-bake"]:
+                return int(not self.keypair), self.keypair
+            case ["keypair", "delete", "cr-bake"]:
+                self.keypair = ""
+                return 0, ""
+            case ["keypair", "create", "--public-key", public, "cr-bake"]:
+                assert not self.keypair
+                self.keypair = Path(public).read_text()
+                return 0, ""
+            case ["security", "group", "show", "cr-bake"]:
+                return int(self.rules is None), ""
+            case ["security", "group", "create", "cr-bake"]:
+                self.rules = []
+                return 0, ""
+            case ["security", "group", "rule", "list", "cr-bake", *_]:
+                return 0, json.dumps([{"IP Range": subnet} for subnet in self.rules])
+            case ["security", "group", "rule", "create", "--proto", "tcp", "--dst-port", "22", "--remote-ip", subnet, "cr-bake"]:
+                self.rules.append(subnet)
+                return 0, ""
+            case ["image", "list", "--name", base, *_]:
+                state = "queued" if self.trouble == "base cut short" else "active"
+                return 0, json.dumps([{"ID": "id-of-base", "Status": state}] if base in self.bases else [])
+            case ["image", "create", "--disk-format", "qcow2", "--container-format", "bare", *more, "--file", disk, base]:
+                self.bases.add(base)
+                self.uploaded.append((base, more, Path(disk).read_bytes()))
+                return 0, ""
             case ["server", "create", *_, name, "-f", "value", "-c", "status"]:
                 self.failures -= 1
                 self.servers[name] = "ERROR" if self.failures >= 0 else "ACTIVE"
@@ -53,7 +99,7 @@ class Cloud:
                 del self.servers[name]
                 return 0, ""
             case ["server", "show", "this-machine", *_]:
-                here = json.dumps({"addresses": {"dev": ["10.20.0.5"]}})
+                here = json.dumps({"addresses": {"cr-mgmt": ["10.31.0.5"], "dev": ["10.20.0.5", "203.0.113.7"]}})
                 return (1, "") if self.trouble == "elsewhere" else (0, here)
             case ["server", "show", name, "-f", "json", "-c", "addresses"]:
                 return 0, json.dumps({"addresses": {"dev": ["10.20.0.70"]}})
@@ -109,6 +155,7 @@ def module(monkeypatch, tmp_path):
     module.CLOUD.write_text(SETTINGS)
     module.THIS_MACHINE = tmp_path / "instance-id"
     module.THIS_MACHINE.write_text("this-machine\n")
+    module.KEY = tmp_path / ".ssh/cr-bake"
     return module
 
 
@@ -137,6 +184,69 @@ def shop(tmp_path):
 
 
 INFRA = ROOT / "deploy/roles/infra"
+
+
+def test_a_bake_makes_its_key_pair_and_its_group_once_and_replaces_the_pair_an_earlier_vm_left(bake, module):
+    cloud, run = bake()
+    cloud.keypair = "ssh-ed25519 AAAAanother-vm cr-bake"
+    run(INFRA)
+    first = module.KEY.stat().st_ino
+
+    run(INFRA)
+
+    assert (cloud.keypair, cloud.rules) == ("ssh-ed25519 AAAAmine cr-bake\n", ["10.20.0.0/24"])
+    assert module.KEY.stat().st_ino == first and len([argv for argv in cloud.asked if argv[0] == "ssh-keygen"]) == 1
+    assert len([argv for argv in cloud.asked if argv[3:5] == ["keypair", "create"]]) == 1
+    [created, _] = [argv for argv in cloud.asked if argv[3:5] == ["server", "create"]]
+    assert "--security-group cr-bake --key-name cr-bake" in " ".join(created)
+
+
+def archived(raw):
+    held = io.BytesIO()
+    with tarfile.open(fileobj=held, mode="w:xz") as archive:
+        member = tarfile.TarInfo("disk.raw")
+        member.size = len(raw)
+        archive.addfile(member, io.BytesIO(raw))
+    return held.getvalue()
+
+
+KALI = archived(b"a raw disk")
+OWN = b"a base of the maker's own"
+
+
+@pytest.fixture
+def served(module):
+    files = {"kali-linux-2026.3-cloud-genericcloud-amd64.tar.xz": KALI, "own.img": OWN,
+             "SHA256SUMS": f"{hashlib.sha256(KALI).hexdigest()}  kali-linux-2026.3-cloud-genericcloud-amd64.tar.xz\n".encode()}
+    module.urllib = SimpleNamespace(request=SimpleNamespace(
+        urlopen=lambda url, timeout: io.BytesIO(files[url.rpartition("/")[2]])))
+    return files
+
+
+def test_a_base_glance_does_not_hold_is_downloaded_checked_converted_and_uploaded_once(bake, served):
+    cloud, run = bake()
+
+    run(ROOT / "deploy/roles/kali")
+    run(ROOT / "deploy/roles/kali")
+
+    assert cloud.uploaded == [("cr-kali-base", ["--min-disk", "25"], b"qcow2 of a raw disk")]
+
+
+def test_a_folder_gives_the_address_and_the_checksum_of_a_base_nobody_knows(bake, served, shop):
+    declared = f"base: own-1\nport: 8443\nbase_url: https://example.org/own.img\nbase_sha256: {hashlib.sha256(OWN).hexdigest()}\n"
+    (shop / "image.yaml").write_text(declared)
+    cloud, run = bake()
+    run(shop)
+    assert cloud.uploaded == [("own-1", [], OWN)]
+
+    served["own.img"] = b"another file"
+    cloud, run = bake()
+    with pytest.raises(SystemExit, match="own.img does not match its SHA-256, so it was not uploaded"):
+        run(shop)
+    (shop / "image.yaml").write_text("base: own-1\nport: 8443\n")
+    with pytest.raises(SystemExit, match="Glance holds no image own-1; upload one, or give its base_url"):
+        run(shop)
+    assert cloud.uploaded == [] and cloud.servers == {}
 
 
 @pytest.mark.parametrize("trouble", ["", "two creates fail"])
@@ -208,7 +318,8 @@ def test_a_compose_file_and_one_command_are_a_whole_folder(bake, tmp_path, capsy
     ("snapshot queued", "is queued, not active", True),
     ("no ssh", "gave no ssh in 900 s", True),
     ("every create fails", "did not become ACTIVE in 3 attempts", False),
-    ("elsewhere", "name a network it reaches by ssh", False),
+    ("elsewhere", "is not a VM of the project that the clouds.yaml entry fsl-range signs in to", False),
+    ("base cut short", "ubuntu-22.04 is queued, not active.*openstack image delete id-of-base", False),
 ])
 def test_a_bake_that_fails_makes_no_active_image_and_keeps_only_a_builder_worth_a_look(
         bake, shop, trouble, said, builder):
@@ -231,6 +342,7 @@ def windows(shop):
     (lambda shop: (shop / "range/reset").unlink(), "needs values, the command that prints"),
     (lambda shop: (shop / "image.yaml").write_text("values: cat /srv/members\n"), "both range/reset and values"),
     (lambda shop: (shop / "image.yaml").write_text("base: u\nprot: 80\n"), "nothing else"),
+    (lambda shop: (shop / "image.yaml").write_text("base: u\nbase_url: https://x/u.img\n"), "needs both or neither"),
     (lambda shop: (shop / "a-link").symlink_to("../elsewhere"), "a-link cannot be read"),
     (lambda shop: None, "gone.tar.gz cannot be read"),
 ])

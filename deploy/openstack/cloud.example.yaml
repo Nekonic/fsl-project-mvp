@@ -1,28 +1,21 @@
-# Everything that differs between OpenStack clouds, and no secret.
-# bin/cloud init writes cloud.yaml (ignored by git) from this file, filling in
-# cloud, network.external, compute.base_image and compute.flavors from what it
-# finds; every other key keeps the value it has here or in cloud.yaml.
+# Copy this to cloud.yaml, which git ignores, and fill in platform.site_domain.
 
 cloud: fsl-range                        # the entry in ~/.config/openstack/clouds.yaml that holds the identity and the password
 
-network:
-  external: provider                    # the external network floating IPs come from
-  address: ""                           # a floating IP the project already holds, kept across rebuilds; empty: a new one per stack
-  dns: [8.8.8.8, 8.8.4.4]
-  platform: 10.20.0.0/24                # the platform VM's network
-  mgmt: 10.31.0.0/24                    # cr-mgmt: every slot VM's control port; ssh from the platform, syslog and NTP to it
-  allowed: [0.0.0.0/0]                  # source networks the platform VM takes ssh (22), 80, 443, 2222 (the Kali jump) and 8000 from; keep the one bin/cloud runs in
+platform:
+  site_domain: ""                       # the domain the ranges' sites stand under: wargame 1 is w1.<this>, answered inside a range alone, so it needs no DNS record; up refuses while it is empty
+  public_url: ""                        # the address learners open, such as https://<domain>; empty: plain http on 8000 only (docs/OPENSTACK.md 5.7)
+  trusted_proxies: []                   # the web servers in front that forward learners to 8000, such as [192.0.2.10]; the platform takes the learner's address from their X-Forwarded-For and the scheme from their X-Forwarded-Proto, and from no one else
+  bot_runs: 5                           # bot runs the launcher plays at once (CR_BOT_RUNS_MAX), 1 to 8; a bot round takes one
 
 compute:
-  base_image: ubuntu-24.04              # the stock noble-server-cloudimg-amd64.img, uploaded as is
-  availability_zone: ""                 # empty: Nova chooses
   max_ranges: 0                         # most ranges standing at once; 0: the quota's instances left after the platform and other servers, divided by 4.
                                         # Nova's limits do not see the compute nodes' free vCPU, RAM and disk, and a member account cannot read them
                                         # (os-hypervisors and placement answer 403), so when the nodes place fewer ranges than the quota holds, set the number that
                                         # fits: a press beyond it answers range_quota_full instead of a build Nova fails with No valid host (this cloud: 4, 2026-12-10)
-  flavors:
-    platform: m1.large                  # 8 GB or more
-    kali: dba.small                     # each slot role's flavor; dba.small when left out
+  availability_zone: ""                 # empty: Nova chooses
+  flavors:                              # each range VM's flavor; dba.small when left out
+    kali: dba.small
     waf: dba.small
     infra: dba.small
     target: dba.small
@@ -31,20 +24,8 @@ compute:
     waf: cr-waf-bake1
     infra: cr-infra-bake1
 
-keys:
-  key_name: fsl-claude                  # the Nova keypair the platform VM boots with (Nova's key_name)
-  key_file: ~/.ssh/fsl_claude           # that keypair's private key, for ssh to the platform VM
-  range: ~/.ssh/fsl-platform            # the platform's range key: every slot VM takes it for the management user; kept across rebuilds
-
-
-platform:
-  stack: cr-platform
-  repository: https://github.com/Nekonic/fsl-project-mvp.git
-  ref: dev                              # a branch, a tag or a full 40-digit commit; only pushed commits are cloned
-  site_domain: ""                       # the domain the ranges' sites stand under: wargame 1 is w1.<this>, answered inside a range alone, so it needs no DNS record; up refuses while it is empty
-  public_url: ""                        # the address learners open, such as https://<domain>; empty: plain http on 8000 only (docs/OPENSTACK.md 5.7)
-  trusted_proxies: []                   # the web servers in front that forward learners to 8000, such as [192.0.2.10]; the platform takes the learner's address from their X-Forwarded-For and the scheme from their X-Forwarded-Proto, and from no one else
-  bot_runs: 5                           # bot runs the launcher plays at once (CR_BOT_RUNS_MAX), 1 to 8; a bot round takes one
+network:
+  mgmt: 10.31.0.0/24                    # cr-mgmt: every slot VM's control port; ssh from the platform, syslog and NTP to it
 
 backups:
-  keep: 1                               # store backups left in backups/ after each rebuild or down, the new one included
+  keep: 1                               # store backups down leaves in backups/, the new one included

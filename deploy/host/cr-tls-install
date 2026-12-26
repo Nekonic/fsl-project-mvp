@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+data="$(docker volume inspect -f '{{.Mountpoint}}' cr_platformdata)"
+install -d -m 0755 "$data/tls"
+install -m 0644 "$RENEWED_LINEAGE/fullchain.pem" "$data/tls/fullchain.pem"
+install -m 0600 "$RENEWED_LINEAGE/privkey.pem" "$data/tls/privkey.pem"
+docker exec cr-platform true 2>/dev/null || exit 0
+docker exec cr-platform sh -c 'sh /app/nginx-tls.sh > /tmp/nginx-tls.conf && nginx -c /app/nginx.conf -s reload'

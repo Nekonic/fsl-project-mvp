@@ -40,7 +40,7 @@ services:
     volumes:
       - storedata:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -q -U cr -d cr"]
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U cr -d cr"]
       interval: 5s
       timeout: 5s
       retries: 30
@@ -78,6 +78,8 @@ services:
     networks: [mgmt]
     ports:
       - "${CR_SYSLOG_PUBLISH:-127.0.0.1}:5140:5140/tcp"
+    environment:
+      CR_IMAGE_TAG: "${CR_IMAGE_TAG:-dev}"
     entrypoint:
       - /usr/bin/tini
       - --

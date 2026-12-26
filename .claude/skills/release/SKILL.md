@@ -38,7 +38,7 @@ commit: <the 40-hex commit the tag will point at>
 
 - [x] orders: bin/orders-check 0 defects; open rows 27, 41, 44 deferred (quotes on the gate-2 page)
 - [x] defects: STATE backlog 0 without a deferral; review round r10 0 score and 0 broken findings, wording fixed; fix-all inventory 60 of 60
-- [x] final-check: up --replace of the candidate (52 min); bin/verify exit 0 (<n> passed); acceptance group A <n>/<n> (<n> min), and B where one group would pass an hour
+- [x] final-check: bin/cloud up of the candidate on the platform VM (6 min); bin/verify exit 0 (<n> passed); acceptance group A <n>/<n> (<n> min), and B where one group would pass an hour
 - [x] docs-review: reviewer found 0 documents out of step (docs-review-3.json)
 - [x] gate2: <artifact URL>; approved: "<the user's words>"
 - [x] main: moved by fast-forward (or: merge -s ours, see step 7)
@@ -85,10 +85,12 @@ tag. Nothing from this record goes into the repo's documents with its hash.
    choice (AskUserQuestion, CLAUDE.md): at most three questions, options with
    the recommended one first and its basis.
 
-4. **Final check.** Only after step 3 found nothing: deploy the candidate with
-   `uv run bin/cloud up --replace --ref <commit>`, the record's commit in full
-   (the tag is made only in step 6), not `--refresh` (DECISIONS 2026-12-02),
-   and name that replace in the `final-check` line; then
+4. **Final check.** Only after step 3 found nothing: deploy the candidate as
+   the `deploy` skill says, the record's commit in full as the ref (the tag is
+   made only in step 6), and name that `up` in the `final-check` line. When
+   `bin/cloud`, `bin/backup`, `deploy/host/` or the README's install changed
+   since the last version, also install the candidate once on a new VM with a
+   backup in `backups/` (README "플랫폼 VM이 망가졌을 때"); then
    `bin/verify`, then the whole acceptance suite as
    `CR_FINAL_CHECK=1 bin/acceptance --only <group>` runs, as few as keep each
    group under an hour by `test/durations.json`, together naming every module of

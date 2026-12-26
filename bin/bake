@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import copy
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -15,6 +16,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -34,7 +36,10 @@ SITE = "/opt/site"
 BASE = "ubuntu-24.04"
 THIS_MACHINE = Path("/var/lib/cloud/data/instance-id")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
-GROUP = "cr-bake"
+OURS = "cr-bake"
+KEY = Path("~/.ssh/cr-bake")
+BASES = ROOT / "deploy/bases.yaml"
+RAW_IN_TAR = 'tar -xOf "$1" disk.raw | cp --sparse=always /dev/stdin "$2"'
 BUILDS = "cr_image"
 CREATE_TRIES = 3
 CREATE_PAUSE = 30
@@ -65,6 +70,8 @@ class Folder:
     port: int = 80
     flavor: str = ""
     values: str = ""
+    base_url: str = ""
+    base_sha256: str = ""
 
 
 def folder_at(path: Path) -> Folder:
@@ -72,13 +79,15 @@ def folder_at(path: Path) -> Folder:
     declared = {}
     if (path / DECLARATION).is_file():
         declared = yaml.safe_load((path / DECLARATION).read_text(encoding="utf-8")) or {}
-    known = {"base", "user", "port", "flavor", "values"}
+    known = {"base", "base_url", "base_sha256", "user", "port", "flavor", "values"}
     if not isinstance(declared, dict) or set(declared) - known:
         raise Refused(f"bake: {path / DECLARATION} may name {', '.join(sorted(known))}, nothing else")
     name = path.parent.name if path.name == "image" else path.name
     if not NAME.fullmatch(name):
         raise Refused(f"bake: {name} becomes the image's name; use letters, digits, '.', '_' and '-' only")
     folder = Folder(path=path, name=name, role=path.name if path.parent == ROLES else "", **declared)
+    if bool(folder.base_url) != bool(folder.base_sha256):
+        raise Refused(f"bake: {path / DECLARATION} names one of base_url and base_sha256; it needs both or neither")
     refuse_unjudged(folder)
     return folder
 
@@ -105,7 +114,7 @@ def installer_of(folder: Folder):
 
 def cloud_document() -> dict:
     if not CLOUD.is_file():
-        raise Refused(f"bake: there is no {CLOUD}; bin/cloud init writes it")
+        raise Refused(f"bake: there is no {CLOUD}; cp {CLOUD.with_name('cloud.example.yaml')} {CLOUD} makes it")
     return yaml.safe_load(CLOUD.read_bytes())
 
 
@@ -125,12 +134,11 @@ def arguments(argv: list[str]) -> argparse.Namespace:
         description="Make one OpenStack image from a folder: boot a builder VM, install the site of its "
                     "compose.yaml or install.sh, check the result, snapshot the VM into Glance and delete it. deploy/roles/<role> makes a role's image and names it in cloud.yaml; any other "
                     "folder makes a wargame's target image and prints its id. The builder carries the cr_image "
-                    "property, so bin/cloud up deletes one a failed bake left. Run it with uv run, on a VM of the "
-                    "project (docs/OPENSTACK.md section 3.6).")
+                    "property, so bin/cloud up deletes one a failed bake left. Run it with uv run, on the "
+                    "platform VM (docs/OPENSTACK.md section 3.6).")
     parser.add_argument("folder", type=Path, help="the folder with compose.yaml or install.sh")
     parser.add_argument("extra", nargs="*", type=Path,
                         help="a file or folder put beside install.sh on the builder, for what cannot be in the repo")
-    parser.add_argument("--network", help="the builder's network, with egress; this VM's own when left out")
     return parser.parse_args(argv)
 
 
@@ -158,21 +166,20 @@ def commit_of(path: Path) -> str:
 
 
 class Bake:
-    def __init__(self, folder: Folder, extra: list[Path], network: str | None, settings: dict):
-        self.folder, self.extra, self.network = folder, extra, network
-        self.cloud, self.keys = settings["cloud"], settings["keys"]
-        self.flavor = folder.flavor or settings["compute"]["flavors"].get(folder.role or "target", "dba.small")
+    def __init__(self, folder: Folder, extra: list[Path], settings: dict):
+        self.folder, self.extra, self.cloud = folder, extra, settings["cloud"]
+        self.flavor = folder.flavor or (settings["compute"].get("flavors") or {}).get(folder.role or "target", "dba.small")
         self.image = f"{folder.name}-{datetime.now(UTC9):%Y%m%d-%H%M%S}"
         self.builder = f"bake-{self.image}"
         self.commit = commit_of(folder.path)
-        self.address, self.boot = "", b""
+        self.network, self.address, self.boot = "", "", b""
         self.composed = not folder.role and (folder.path / "compose.yaml").is_file()
 
     def openstack(self, *argv: str, check: bool = True) -> subprocess.CompletedProcess:
         return run(["openstack", "--os-cloud", self.cloud, *argv], check=check)
 
     def ssh(self, remote: str, **how) -> subprocess.CompletedProcess:
-        return run(["ssh", "-i", str(Path(self.keys["key_file"]).expanduser()), *SSH_OPTIONS,
+        return run(["ssh", "-i", str(KEY.expanduser()), *SSH_OPTIONS,
                     f"{self.folder.user}@{self.address}", remote], **how)
 
     def root(self, script: str, *argv: str) -> subprocess.CompletedProcess:
@@ -183,11 +190,66 @@ class Bake:
         return json.loads(shown or b"{}").get("addresses") or {}
 
     def placed(self) -> None:
-        if self.network is None and THIS_MACHINE.is_file():
-            self.network = next(iter(self.addresses(THIS_MACHINE.read_text().strip(), check=False)), None)
-        if self.network is None:
-            raise Refused("bake: this machine is not a VM of the project; name a network it reaches by ssh "
-                          "with --network")
+        own = json.loads(run(["ip", "-j", "route", "get", "1.1.1.1"]).stdout)[0]
+        held = self.addresses(THIS_MACHINE.read_text().strip(), check=False) if THIS_MACHINE.is_file() else {}
+        self.network = next((name for name, addresses in held.items() if own["prefsrc"] in addresses), "")
+        if not self.network:
+            raise Refused(f"bake: this machine is not a VM of the project that the clouds.yaml entry {self.cloud} signs "
+                          f"in to; run it on the platform VM")
+        [link] = json.loads(run(["ip", "-j", "-4", "addr", "show", "dev", own["dev"]]).stdout)
+        [length] = [one["prefixlen"] for one in link["addr_info"] if one["local"] == own["prefsrc"]]
+        self.keyed()
+        self.reached_from(str(ipaddress.ip_interface(f"{own['prefsrc']}/{length}").network))
+
+    def reached_from(self, subnet: str) -> None:
+        if self.openstack("security", "group", "show", OURS, check=False).returncode != 0:
+            self.openstack("security", "group", "create", OURS)
+        rules = json.loads(self.openstack("security", "group", "rule", "list", OURS, "-f", "json").stdout or b"[]")
+        if subnet not in [rule["IP Range"] for rule in rules]:
+            self.openstack("security", "group", "rule", "create", "--proto", "tcp", "--dst-port", "22", "--remote-ip",
+                           subnet, OURS)
+            say(f"security group {OURS} takes ssh from {subnet}")
+
+    def keyed(self) -> None:
+        private = KEY.expanduser()
+        public = private.with_name(f"{private.name}.pub")
+        if not private.is_file():
+            private.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", OURS, "-f", str(private)])
+        held = self.openstack("keypair", "show", "--public-key", OURS, check=False)
+        if held.returncode == 0 and held.stdout.split()[:2] == public.read_bytes().split()[:2]:
+            return
+        if held.returncode == 0:
+            self.openstack("keypair", "delete", OURS)
+        self.openstack("keypair", "create", "--public-key", str(public), OURS)
+        say(f"key pair {OURS} made from {public}")
+
+    def based(self) -> None:
+        base = self.folder.base
+        found = json.loads(self.openstack("image", "list", "--name", base, "-f", "json").stdout or b"[]")
+        if any(image["Status"] == "active" for image in found):
+            return
+        if found:
+            raise Refused(f"bake: the image {base} is {found[0]['Status']}, not active, perhaps from an upload cut short; "
+                          f"openstack image delete {found[0]['ID']} removes it, then run this again")
+        given = {"url": self.folder.base_url, "sha256": self.folder.base_sha256}
+        known = given if self.folder.base_url else yaml.safe_load(BASES.read_text(encoding="utf-8")).get(base)
+        if not known:
+            raise Refused(f"bake: Glance holds no image {base}; upload one, or give its base_url and base_sha256 in "
+                          f"{self.folder.path / DECLARATION}")
+        url, least = known["url"], known.get("min_disk")
+        if url.endswith(".tar.xz") and shutil.which("qemu-img") is None:
+            say("qemu-img is missing; installing qemu-utils")
+            run(["sudo", "sh", "-c", "apt-get update -q; apt-get install -y -q -o DPkg::Lock::Timeout=600 qemu-utils"])
+        with tempfile.TemporaryDirectory() as scratch:
+            disk = downloaded(url, known.get("sha256") or listed_sha256(url), Path(scratch))
+            if url.endswith(".tar.xz"):
+                raw, disk = disk, disk.with_name("disk.qcow2")
+                run(["sh", "-c", RAW_IN_TAR, "sh", str(raw), str(raw.with_name("disk.raw"))])
+                run(["qemu-img", "convert", "-c", "-O", "qcow2", str(raw.with_name("disk.raw")), str(disk)])
+            self.openstack("image", "create", "--disk-format", "qcow2", "--container-format", "bare",
+                           *(["--min-disk", str(least)] if least else []), "--file", str(disk), base)
+        say(f"base image {base} uploaded")
 
     def pack(self) -> None:
         name = self.folder.name
@@ -206,7 +268,7 @@ class Bake:
 
     def create(self) -> None:
         argv = ["server", "create", "--image", self.folder.base, "--flavor", self.flavor,
-                "--network", self.network, "--security-group", GROUP, "--key-name", self.keys["key_name"],
+                "--network", self.network, "--security-group", OURS, "--key-name", OURS,
                 "--property", f"{BUILDS}={self.image}", "--wait", self.builder, "-f", "value", "-c", "status"]
         for attempt in range(1, CREATE_TRIES + 1):
             say(f"create {self.builder} from {self.folder.base} on {self.flavor} (attempt {attempt})")
@@ -339,6 +401,27 @@ def on_linux(bake: Bake) -> None:
     bake.passed(SEAL.read_text(encoding="utf-8"), folder.name, folder.user, *judges)
 
 
+def listed_sha256(url: str) -> str:
+    folder, _, name = url.rpartition("/")
+    with urllib.request.urlopen(f"{folder}/SHA256SUMS", timeout=60) as answer:
+        for line in answer.read().decode().splitlines():
+            if line.split() and line.split()[-1].lstrip("*") == name:
+                return line.split()[0]
+    raise Refused(f"bake: {folder}/SHA256SUMS lists no {name}")
+
+
+def downloaded(url: str, sha256: str, scratch: Path) -> Path:
+    path, digest = scratch / url.rpartition("/")[2], hashlib.sha256()
+    say(f"download {url}")
+    with urllib.request.urlopen(url, timeout=60) as answer, path.open("wb") as written:
+        while chunk := answer.read(1 << 20):
+            digest.update(chunk)
+            written.write(chunk)
+    if digest.hexdigest() != sha256:
+        raise Refused(f"bake: {url} does not match its SHA-256, so it was not uploaded")
+    return path
+
+
 INSTALLERS = {"install.sh": on_linux, "compose.yaml": on_linux}
 
 
@@ -390,15 +473,16 @@ def main(argv: list[str]) -> int:
     if shutil.which("openstack") is None:
         raise Refused("bake: no openstack CLI on PATH; run it with uv run, which installs it")
     without_os_variables()
-    bake = Bake(folder, args.extra, args.network, settings)
+    bake = Bake(folder, args.extra, settings)
     bake.pack()
     bake.placed()
+    bake.based()
     bake.create()
     installer(bake)
     image_id = bake.snapshot()
     if folder.role:
         CLOUD.write_bytes(with_role_image(CLOUD.read_bytes(), folder.role, bake.image))
-        say(f"cloud.yaml names {bake.image} for {folder.role}; run bin/cloud up")
+        say(f"cloud.yaml names {bake.image} for {folder.role}; uv run bin/cloud up hands it to the platform")
     else:
         say(f"image {bake.image}, id {image_id}: pick it as the wargame's image on the staff screen")
     return 0

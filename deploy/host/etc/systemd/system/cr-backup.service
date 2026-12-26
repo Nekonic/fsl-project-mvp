@@ -1,0 +1,8 @@
+[Unit]
+Requires=docker.service
+After=docker.service cr-platform.service
+[Service]
+Type=oneshot
+UMask=0077
+Environment="CR_CERTIFICATES_EXEC=bash -s"
+ExecStart=/usr/bin/python3 /opt/cr/bin/backup --into /var/backups/cr --keep 14

@@ -49,133 +49,118 @@ range라고 부릅니다.
 
 ## 요구 사항
 
-### OpenStack
-
 Kolla-Ansible로 설치한 OpenStack 2025.1 이상이 필요합니다. CPU는 x86_64여야 하고, 다음 조건을 갖춰야 합니다.
 
 | 항목 | 조건 |
 |---|---|
 | 서비스 | Keystone, Glance, Nova, Placement, Neutron, Heat |
-| 외부 네트워크 | 인터넷에 연결되어 있고, floating IP를 2개 더 만들 수 있음. 없으면 [외부 네트워크](docs/OPENSTACK.md#25-external-network-and-floating-ips-admin-once)를 보고 만듦 |
+| 외부 네트워크 | 인터넷에 연결되어 있고, floating IP를 1개 더 만들 수 있음. 없으면 [외부 네트워크](docs/OPENSTACK.md#25-external-network-and-floating-ips-admin-once)를 보고 만듦 |
+| 컨트롤러 노드 | `openstack` 명령과 `/etc/kolla/admin-openrc.sh`가 있음 |
 
-동시에 띄울 range 수에 따라 다음 자원이 필요합니다. 플랫폼 VM, 이미지를 만드는 VM, 설치하는 동안 잠시 뜨는 VM까지 더한 값입니다.
+동시에 띄울 range 수에 따라 다음 자원이 필요합니다. 플랫폼 VM과, 설치하는 동안 잠시 뜨는 VM까지 더한 값입니다.
 
-| 동시에 띄울 range | VM | vCPU | RAM | 보안 그룹 |
-|---|---|---|---|---|
-| 2개 | 14 | 17 | 40 GB | 10 |
-| 4개 | 22 | 28 | 56 GB | 10 |
-
-### 컨트롤러 노드
-
-설치 명령은 OpenStack 컨트롤러 노드에서 `kolla-ansible post-deploy`를 실행한 계정으로 실행합니다. 다음 프로그램이 필요합니다.
-
-- `git`, `ssh`, `curl`, `qemu-utils`
-- Python 3.12 이상
-- [uv](https://docs.astral.sh/uv/getting-started/installation/)
+| 동시에 띄울 range | VM | vCPU | RAM |
+|---|---|---|---|
+| 2개 | 12 | 13 | 30 GB |
+| 4개 | 20 | 23 | 46 GB |
 
 ## 설치
 
-1. 저장소를 받고, VM 크기를 정하는 flavor를 만듭니다. 같은 이름의 flavor가 이미 있으면 그 줄은 건너뜁니다. range를 4개 띄우려면
-   `m1.large`를 `--vcpus 4`로 만듭니다.
+1번과 2번은 OpenStack 컨트롤러 노드의 한 셸(bash)에서, 3번부터는 2번에서 만든 플랫폼 VM에서 실행합니다.
+
+1. 프로젝트와 계정, VM 크기를 정하는 flavor, Ubuntu 이미지를 만듭니다. flavor나 이미지가 이미 있으면 그 줄은 건너뜁니다. 다음은 range
+   2개의 값입니다. range를 4개 띄우려면 quota를 [요구 사항](#요구-사항) 표의 값으로 바꾸고 `m1.large`를 `--vcpus 4`로 만듭니다.
 
    ```bash
-   git clone https://github.com/Nekonic/fsl-project-mvp.git
-   cd fsl-project-mvp
    source /etc/kolla/admin-openrc.sh
-   uv run openstack flavor create --vcpus 2 --ram 8192 --disk 60 m1.large
-   uv run openstack flavor create --vcpus 2 --ram 4096 --disk 30 m1.medium
-   uv run openstack flavor create --vcpus 1 --ram 2048 --disk 30 dba.small
+   PASSWORD=$(openssl rand -hex 16)
+   openstack project create fsl-range
+   openstack user create --project fsl-range --password "$PASSWORD" fsl-range
+   openstack role add --project fsl-range --user fsl-range member
+   openstack quota set --instances 12 --cores 13 --ram 30720 fsl-range
+   openstack flavor create --vcpus 2 --ram 8192 --disk 60 m1.large
+   openstack flavor create --vcpus 2 --ram 4096 --disk 30 m1.medium
+   openstack flavor create --vcpus 1 --ram 2048 --disk 30 dba.small
+   curl -fLO https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
+   openstack image create --public --disk-format qcow2 --container-format bare \
+     --file noble-server-cloudimg-amd64.img ubuntu-24.04
+   KEYSTONE=$(openstack endpoint list --service identity --interface public -f value -c URL)
+   install -m 600 /dev/null ~/dba-clouds.yaml
+   cat > ~/dba-clouds.yaml <<EOF
+   clouds:
+     fsl-range:
+       auth:
+         auth_url: $KEYSTONE
+         username: fsl-range
+         password: $PASSWORD
+         project_name: fsl-range
+         user_domain_name: Default
+         project_domain_name: Default
+       region_name: $OS_REGION_NAME
+       interface: public
+   EOF
    ```
 
-2. `init`을 실행합니다. `fsl-range` 프로젝트와 계정, ssh 키, Ubuntu 이미지, 설정 파일 `deploy/openstack/cloud.yaml`이 생깁니다.
-   오류가 나오면 [문제 해결](#문제-해결)의 표를 보고 고친 뒤 다시 실행합니다.
+2. 같은 셸에서 네트워크와 플랫폼 VM을 만들고, 1번의 계정 파일을 VM에 복사한 뒤 접속합니다. `EXTERNAL`은 외부 네트워크의 이름으로
+   바꿉니다.
 
    ```bash
-   uv run bin/cloud init
+   unset ${!OS_*}
+   export OS_CLIENT_CONFIG_FILE=~/dba-clouds.yaml OS_CLOUD=fsl-range
+   EXTERNAL=provider
+   openstack network create dba
+   openstack subnet create --network dba --subnet-range 10.20.0.0/24 --dns-nameserver 8.8.8.8 dba
+   openstack router create --external-gateway $EXTERNAL dba
+   openstack router add subnet dba dba
+   openstack security group create dba
+   for PORT in 22 8000 2222; do openstack security group rule create --proto tcp --dst-port $PORT dba; done
+   ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/dba
+   openstack keypair create --public-key ~/.ssh/dba.pub dba
+   openstack server create --image ubuntu-24.04 --flavor m1.large --network dba \
+     --security-group dba --key-name dba --wait dba
+   ADDRESS=$(openstack floating ip create $EXTERNAL -f value -c floating_ip_address)
+   openstack server add floating ip dba $ADDRESS
+   until ssh -n -i ~/.ssh/dba -o StrictHostKeyChecking=accept-new ubuntu@$ADDRESS true; do sleep 5; done
+   ssh -n -i ~/.ssh/dba ubuntu@$ADDRESS mkdir -p .config/openstack
+   scp -p -i ~/.ssh/dba ~/dba-clouds.yaml ubuntu@$ADDRESS:.config/openstack/clouds.yaml
+   ssh -i ~/.ssh/dba ubuntu@$ADDRESS
    ```
 
-   끝나면 `fsl-range` 프로젝트의 quota를 [요구 사항](#openstack) 표의 값으로 맞춥니다. 다음은 range 2개의 값입니다.
+3. `tmux`를 열고 그 안에서 저장소를 받습니다. ssh 접속이 끊기면 다시 접속해 `tmux attach`를 실행합니다.
 
    ```bash
-   uv run openstack quota set --instances 14 --cores 17 --ram 40960 --secgroups 10 fsl-range
+   tmux
    ```
 
-3. 새 셸을 열고, 이미지를 만드는 VM이 쓸 네트워크와 보안 그룹을 만듭니다. `EXTERNAL`과 `CONTROLLER`는 자기 환경의 값으로 바꿉니다.
-
    ```bash
-   cd fsl-project-mvp
-   export OS_CLOUD=fsl-range
-   EXTERNAL=provider        # 외부 네트워크의 이름
-   CONTROLLER=192.0.2.10    # 컨트롤러 노드의 IP
-   uv run openstack keypair create --public-key ~/.ssh/fsl_claude.pub fsl-claude
-   uv run openstack network create bake
-   uv run openstack subnet create --network bake --subnet-range 10.20.0.0/24 --dns-nameserver 8.8.8.8 bake
-   uv run openstack router create --external-gateway $EXTERNAL bake
-   uv run openstack router add subnet bake bake
-   uv run openstack security group create cr-bake
-   uv run openstack security group rule create --proto tcp --dst-port 22 --remote-ip 10.20.0.0/24 cr-bake
-   uv run openstack security group rule create --proto tcp --dst-port 22 --remote-ip $CONTROLLER/32 cr-bake
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+   source ~/.local/bin/env
+   sudo install -d -o ubuntu -g ubuntu /opt/cr
+   git clone https://github.com/Nekonic/fsl-project-mvp.git /opt/cr
+   cd /opt/cr
    ```
 
-4. 같은 셸에서 Kali 이미지를 받아 OpenStack에 올립니다. 디스크가 2 GB 필요하고 4분쯤 걸립니다.
+4. 설정 파일을 만듭니다. `SITE_DOMAIN`은 연습용 사이트의 주소에 쓸 도메인입니다. `range.example.com`으로 정하면 w1의 주소는
+   `w1.range.example.com`이 됩니다. range 안에서만 쓰므로 가지고 있는 도메인이 아니어도 됩니다.
 
    ```bash
-   F=kali-linux-2026.3-cloud-genericcloud-amd64.tar.xz
-   curl -fLO https://kali.download/cloud-images/kali-2026.3/$F
-   curl -fLO https://kali.download/cloud-images/kali-2026.3/SHA256SUMS
-   sha256sum --ignore-missing -c SHA256SUMS
-   tar -xOf $F disk.raw | cp --sparse=always /dev/stdin disk.raw
-   qemu-img convert -c -O qcow2 disk.raw cr-kali-base.qcow2
-   uv run openstack image create --disk-format qcow2 --container-format bare --min-disk 25 \
-     --file cr-kali-base.qcow2 cr-kali-base
-   rm $F SHA256SUMS disk.raw cr-kali-base.qcow2
+   SITE_DOMAIN=range.example.com
+   sed "s/site_domain: \"\"/site_domain: $SITE_DOMAIN/" deploy/openstack/cloud.example.yaml > deploy/openstack/cloud.yaml
    ```
 
-5. 같은 셸에서 range에 쓸 이미지를 만들 개발 VM을 띄웁니다.
+5. range에 쓸 이미지를 만듭니다. 모두 1시간 40분쯤 걸립니다.
 
    ```bash
-   uv run openstack server create --image ubuntu-24.04 --flavor m1.medium --network bake \
-     --security-group cr-bake --key-name fsl-claude --wait dev
-   DEV=$(uv run openstack floating ip create $EXTERNAL -f value -c floating_ip_address)
-   uv run openstack server add floating ip dev $DEV
-   until ssh -i ~/.ssh/fsl_claude -o StrictHostKeyChecking=accept-new ubuntu@$DEV true </dev/null; do sleep 5; done
-   ssh -i ~/.ssh/fsl_claude ubuntu@$DEV 'mkdir -p ~/.config/openstack
-     curl -LsSf https://astral.sh/uv/install.sh | sh
-     git clone https://github.com/Nekonic/fsl-project-mvp.git'
-   scp -i ~/.ssh/fsl_claude ~/.ssh/fsl_claude ~/.ssh/fsl_claude.pub ubuntu@$DEV:.ssh/
-   scp -i ~/.ssh/fsl_claude ~/.config/openstack/clouds.yaml ubuntu@$DEV:.config/openstack/
-   scp -i ~/.ssh/fsl_claude deploy/openstack/cloud.yaml ubuntu@$DEV:fsl-project-mvp/deploy/openstack/
-   ```
-
-6. 개발 VM에 `ssh -i ~/.ssh/fsl_claude ubuntu@$DEV`로 들어가 이미지 4개를 차례로 만듭니다. 모두 1시간 40분쯤 걸립니다.
-
-   ```bash
-   cd fsl-project-mvp
    uv run bin/bake deploy/roles/kali
    uv run bin/bake deploy/roles/waf
    uv run bin/bake deploy/roles/infra
    uv run bin/bake wargames/w1/image
    ```
 
-   동아리 사이트 파일 `site.tar.gz`를 받은 사람은 [w2 이미지](docs/OPENSTACK.md#36-images)를 보고 w2의 이미지도 만듭니다. 받지 않았으면 w2를
-   빼고 설치하도록 컨트롤러 노드에서 `mv wargames/w2 ~/`를 실행합니다.
+   동아리 사이트 파일 `site.tar.gz`를 받은 사람은 VM의 홈 폴더에 올리고 `uv run bin/bake wargames/w2/image ~/site.tar.gz`도
+   실행합니다. 받지 않았으면 w2 없이 설치합니다.
 
-7. 만든 이미지를 컨트롤러 노드의 설정 파일에 적습니다.
-
-   - 개발 VM의 `deploy/openstack/cloud.yaml`에서 `images:` 아래 `kali`, `waf`, `infra` 줄을 복사해 컨트롤러 노드의 `cloud.yaml`에 붙여
-     넣습니다.
-   - w1 이미지를 만들 때 마지막 줄에 나온 `id`를 컨트롤러 노드의 `wargames/w1/wargame.json`에 `"image"` 값으로 적습니다.
-     w2 이미지도 만들었으면 같은 방법으로 `wargames/w2/wargame.json`에 적습니다.
-
-8. 컨트롤러 노드의 `deploy/openstack/cloud.yaml`에 다음 값을 적습니다.
-
-   | 항목 | 값 |
-   |---|---|
-   | `network.address` | 플랫폼 VM의 floating IP. 3번의 셸에서 `uv run openstack floating ip create $EXTERNAL`을 실행해 나온 주소를 적음 |
-   | `platform.site_domain` | 연습용 사이트의 주소에 쓸 도메인. `range.example.com`으로 적으면 w1의 주소는 `w1.range.example.com`이 됨. range 안에서만 쓰므로 가지고 있는 도메인이 아니어도 됨 |
-   | `compute.max_ranges` | 동시에 띄울 range 수 |
-
-9. 컨트롤러 노드에서 플랫폼을 띄웁니다. 1시간쯤 걸립니다.
+6. DBA를 띄웁니다. 1시간쯤 걸립니다.
 
    ```bash
    uv run bin/cloud up
@@ -183,16 +168,8 @@ Kolla-Ansible로 설치한 OpenStack 2025.1 이상이 필요합니다. CPU는 x8
 
    끝나면 `the range is ready; the platform is at http://<주소>:8000/`이 나옵니다. 오류가 나오면 고치고 같은 명령을 다시 실행합니다.
 
-10. 브라우저에서 9번에 나온 주소를 열고 `admin` / `123456`으로 로그인한 뒤, 상단 메뉴에서 비밀번호를 바꿉니다. 그 뒤로는 `bin/cloud`를 실행하기
-    전에 새 비밀번호를 환경 변수에 넣습니다.
-
-    ```bash
-    export CR_ADMIN_PASSWORD='<새 비밀번호>'
-    ```
-
-11. AI Agent를 쓰려면 [Agent 토큰](#agent-토큰)을 넣습니다.
-
-개발 VM은 새 워게임의 이미지를 만들 때 다시 씁니다. 워게임을 더 만들지 않으면 3번의 셸에서 `uv run openstack server delete dev`로 지웁니다.
+7. 브라우저에서 6번에 나온 주소를 열고 `admin` / `123456`으로 로그인한 뒤, 상단 메뉴에서 비밀번호를 바꿉니다. AI Agent를 쓰려면
+   [Agent 토큰](#agent-토큰)을 넣습니다.
 
 ## 사용법
 
@@ -211,29 +188,16 @@ Kolla-Ansible로 설치한 OpenStack 2025.1 이상이 필요합니다. CPU는 x8
 
 ## 문제 해결
 
-`bin/cloud init`이 멈추면 출력된 메시지를 아래 표에서 찾아 고치고 다시 실행합니다. 표에서 고치라고 한 `cloud.yaml`이 아직 없으면
-`cp deploy/openstack/cloud.example.yaml deploy/openstack/cloud.yaml`로 먼저 만듭니다.
-
-| 메시지 | 해결 |
-|---|---|
-| `no admin credentials`, `are not an admin's` | `source /etc/kolla/admin-openrc.sh`를 실행함 |
-| `no external network` | [외부 네트워크](docs/OPENSTACK.md#25-external-network-and-floating-ips-admin-once)를 만듦 |
-| `more than one external network` | 쓸 네트워크의 이름을 `cloud.yaml`의 `network.external`에 적음 |
-| `no flavor dba.small` | 설치 1번의 `dba.small` 명령을 실행함 |
-| `no flavor fits` | 출력된 `openstack flavor create` 명령을 실행함 |
-| `not active` | 출력된 `openstack image delete` 명령을 실행함 |
-| `cannot hold the platform and ... ranges` | 출력된 값만큼 quota를 늘리거나 `cloud.yaml`의 `compute.max_ranges`를 줄임 |
-| `no working entry fsl-range` | `uv run bin/cloud init --reset-password`를 실행함. 플랫폼 VM이 이미 있으면 `uv run bin/cloud up --replace`도 실행함 |
-
-설치한 뒤에 생기는 문제는 다음과 같습니다. `docker`, `df` 명령은 `ssh -i ~/.ssh/fsl_claude ubuntu@<주소>`로 플랫폼 VM에 들어가 실행하고,
-`uv run` 명령은 컨트롤러 노드에서 실행합니다.
+플랫폼 VM의 `/opt/cr`에서 실행합니다.
 
 | 증상 | 해결 |
 |---|---|
+| `bin/bake`나 `bin/cloud`가 오류로 멈춤 | 마지막 줄에 나온 이유를 고치고 같은 명령을 다시 실행함 |
+| `Quota exceeded`가 나옴 | 컨트롤러 노드에서 관리자로 `openstack quota set`을 실행해 [요구 사항](#요구-사항) 표의 값으로 늘림 |
+| `No valid host was found`가 나옴 | compute 노드의 자원이 모자람. `sed -i 's/max_ranges: .*/max_ranges: 2/' deploy/openstack/cloud.yaml`로 동시에 띄울 range 수를 줄이고 `uv run bin/cloud up`을 실행함 |
 | range가 만들어지지 않음 | 관리자 메뉴의 range 화면에서 이유를 보고, 고친 뒤 다시 만들기를 누름 |
-| range를 만들다가 `No valid host was found`가 나옴 | compute 노드의 자원이 모자람. `cloud.yaml`의 `compute.max_ranges`를 줄이고 `uv run bin/cloud up`을 실행함 |
 | DBA 웹 화면이 열리지 않음 | `sudo docker logs cr-platform`에서 오류를 확인함 |
-| 플랫폼 VM에 ssh 접속이 안 됨 | `uv run openstack --os-cloud fsl-range server reboot --hard cr-platform`을 실행함. 그래도 안 되면 [플랫폼 VM이 망가졌을 때](#플랫폼-vm이-망가졌을-때)를 따름 |
+| 플랫폼 VM에 ssh 접속이 안 됨 | 컨트롤러 노드에서 `OS_CLIENT_CONFIG_FILE=~/dba-clouds.yaml openstack --os-cloud fsl-range server reboot --hard dba`를 실행함. 그래도 안 되면 [플랫폼 VM이 망가졌을 때](#플랫폼-vm이-망가졌을-때)를 따름 |
 | 라운드의 로그가 Kibana에 나오지 않음 | `df -h /`의 사용량이 90%를 넘었으면 `sudo docker image prune -a`로 쓰지 않는 이미지를 지움 |
 | 상대 Agent가 멈춰서 라운드가 끝남 | `sudo docker logs cr-bots`에 `401`이나 `OAuth token`이 있으면 [Agent 토큰](#agent-토큰)을 새로 넣음 |
 
@@ -241,21 +205,30 @@ Kolla-Ansible로 설치한 OpenStack 2025.1 이상이 필요합니다. CPU는 x8
 
 ## 운영
 
-컨트롤러 노드의 저장소 폴더에서 실행합니다.
+플랫폼 VM의 `/opt/cr`에서 실행합니다.
 
-| 명령 | 하는 일 | DBA 접속이 끊기는 시간 |
+| 할 일 | 명령 | DBA 접속이 끊기는 시간 |
 |---|---|---|
-| `uv run bin/cloud up` | `cloud.yaml`에서 바꾼 range 수, 이미지, range VM의 flavor를 적용함 | 1분 |
-| `uv run bin/cloud up --refresh --ref <버전>` | DBA를 다른 버전으로 바꾸고 `cloud.yaml`의 `platform` 항목을 적용함. 버전은 태그나 브랜치 이름 | 1분 |
-| `uv run bin/cloud up --replace` | 플랫폼 VM을 새로 만들고 데이터를 옮김 | 25분 |
-| `uv run bin/cloud down` | 데이터를 `backups/`에 백업하고 플랫폼과 range를 모두 지움 | `up`을 다시 할 때까지 |
+| `deploy/openstack/cloud.yaml`에서 바꾼 값 적용 | `uv run bin/cloud up` | 1분 |
+| 최신 버전으로 바꾸기 | `git checkout dev && git pull && uv run bin/cloud up` | 1분 |
+| 정한 버전으로 바꾸기 | `git fetch --tags && git checkout <태그> && uv run bin/cloud up` | 1분 |
+| 새 워게임의 이미지 만들기 | `uv run bin/bake <폴더>` | 없음 |
+| 데이터를 `backups/`에 백업하고 range를 모두 지운 뒤 DBA 멈추기 | `uv run bin/cloud down` | `up`을 다시 할 때까지 |
 
-range를 쓰는 사람이 있으면 `up --refresh`, `up --replace`, `down`은 실행되지 않습니다. 관리자 메뉴의 range 화면에서 range가 모두
-반납됐는지 확인하고 다시 실행합니다.
+range를 쓰는 사람이 있으면 `up`과 `down`이 그 range를 알려 주고 멈춥니다. 메시지에 `git checkout` 명령이 나오면 실행하고, 관리자
+메뉴의 range 화면에서 range가 모두 반납됐는지 확인한 뒤 처음부터 다시 실행합니다.
+
+`up`은 `bin/bake`가 이미지를 만드는 데 쓰는 VM도 지우므로, `bin/bake`가 끝난 뒤에 실행합니다.
+
+DBA를 완전히 지우려면 `down`이 끝난 뒤 컨트롤러 노드에서 다음 명령을 실행합니다. 첫 줄은 백업을 `~/backups`로 복사합니다.
+
+```bash
+ssh -i ~/.ssh/dba ubuntu@<주소> "sudo tar -C /opt/cr -c backups" | tar -xC ~
+export OS_CLIENT_CONFIG_FILE=~/dba-clouds.yaml
+openstack --os-cloud fsl-range server delete dba
+```
 
 ### 매달 점검
-
-플랫폼 VM에 들어가 확인합니다.
 
 1. `systemctl --failed`에 `cr-`로 시작하는 줄이 없어야 합니다.
 2. `sudo ls -lt /var/backups/cr | head`에 오늘이나 어제 백업이 있어야 합니다.
@@ -287,12 +260,12 @@ AI Agent를 쓰려면 Claude 구독 계정의 토큰이 필요합니다. 토큰�
 플랫폼 VM은 매일 04:00에 계정, 문제, 워게임, 라운드 결과를 `/var/backups/cr`에 백업하고 14일 동안 보관합니다. 백업 1회는 이름에 같은
 시각이 붙은 파일 여러 개입니다.
 
-플랫폼 VM이 망가지면 백업도 함께 없어집니다. 컨트롤러 노드의 저장소 폴더에서 다음 명령을 매일 실행해 마지막 백업을 복사해 둡니다. 비밀번호 해시가
-들어 있으니 다른 사람이 읽지 못하게 합니다.
+플랫폼 VM이 망가지면 백업도 함께 없어집니다. 컨트롤러 노드에서 다음 명령을 매일 실행해 마지막 백업을 복사해 둡니다. 비밀번호 해시가 들어
+있으니 다른 사람이 읽지 못하게 합니다.
 
 ```bash
-mkdir -p -m 700 backups
-ssh -i ~/.ssh/fsl_claude ubuntu@<주소> "sudo sh -c 'cd /var/backups/cr && ls -t | head -4 | tar -cT -'" | tar -xC backups/
+mkdir -p -m 700 ~/dba-backups
+ssh -i ~/.ssh/dba ubuntu@<주소> "sudo sh -c 'cd /var/backups/cr && ls -t | head -4 | tar -cT -'" | tar -xC ~/dba-backups
 ```
 
 지금 바로 백업하려면 플랫폼 VM에서 `sudo systemctl start cr-backup.service`를 실행합니다.
@@ -310,13 +283,32 @@ sudo docker compose start platform
 
 ### 플랫폼 VM이 망가졌을 때
 
-플랫폼 VM을 새로 만들고 마지막 백업을 넣습니다. 마지막 백업 뒤에 생긴 데이터는 복원되지 않습니다. 컨트롤러 노드에서 실행합니다.
+VM을 새로 만들고 복사해 둔 마지막 백업을 넣습니다. 마지막 백업 뒤에 생긴 데이터는 복원되지 않습니다.
 
-1. 저장소의 `backups/` 폴더에 복사해 둔 마지막 백업의 파일이 있는지 봅니다.
-2. `uv run openstack --os-cloud fsl-range stack list`에서 플랫폼 stack의 이름을 봅니다. `cr-platform`이나 `cr-platform-b`입니다.
-3. `uv run openstack --os-cloud fsl-range stack delete --yes --wait <stack 이름>`으로 지웁니다.
-4. `uv run bin/cloud up`을 실행합니다.
-5. `ssh-keygen -R <주소>`를 실행하고 [Agent 토큰](#agent-토큰)을 다시 넣습니다.
+1. 컨트롤러 노드의 새 셸에서 VM을 다시 만듭니다. `ADDRESS`는 쓰던 floating IP입니다.
+
+   ```bash
+   export OS_CLIENT_CONFIG_FILE=~/dba-clouds.yaml OS_CLOUD=fsl-range
+   ADDRESS=192.0.2.20
+   openstack server delete --wait dba
+   openstack server create --image ubuntu-24.04 --flavor m1.large --network dba \
+     --security-group dba --key-name dba --wait dba
+   openstack server add floating ip dba $ADDRESS
+   ssh-keygen -R $ADDRESS
+   until ssh -n -i ~/.ssh/dba -o StrictHostKeyChecking=accept-new ubuntu@$ADDRESS true; do sleep 5; done
+   ssh -n -i ~/.ssh/dba ubuntu@$ADDRESS mkdir -p .config/openstack
+   scp -p -i ~/.ssh/dba ~/dba-clouds.yaml ubuntu@$ADDRESS:.config/openstack/clouds.yaml
+   ssh -i ~/.ssh/dba ubuntu@$ADDRESS
+   ```
+
+2. 플랫폼 VM에서 설치 3번과 4번을 다시 합니다. `SITE_DOMAIN`은 전과 같은 도메인으로 적습니다.
+3. 컨트롤러 노드에서 백업을 플랫폼 VM으로 복사합니다.
+
+   ```bash
+   scp -i ~/.ssh/dba -r ~/dba-backups ubuntu@<주소>:/opt/cr/backups
+   ```
+
+4. 플랫폼 VM의 `/opt/cr`에서 `uv run bin/cloud up`을 실행하고 [Agent 토큰](#agent-토큰)을 다시 넣습니다.
 
 ## 문서
 
