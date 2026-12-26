@@ -10,7 +10,7 @@
 | 지켜야 할 것, 작업 방식 | `CLAUDE.md` |
 | 설치, 사용법, 운영 명령, 백업과 복원 | `README.md` |
 | 클라우드 준비, 역할 이미지 굽기, 플랫폼 VM 재구축 | `docs/OPENSTACK.md` |
-| 워게임 만들기: target 이미지(서비스, 판정 파일, Glance 저장), 워게임 화면, 점검, 문제와 직접 해보기, 막힐 때 | `docs/WARGAME-GUIDE.md` |
+| 워게임 만들기: target 이미지(서비스, 판정 파일, Glance 저장), 워게임 화면, 점검, 문제와 직접 해보기, 문제 해결 | `docs/WARGAME-GUIDE.md` |
 | 클라우드 현재 상태 | `docs/state/now.md` |
 | 지난 배포 | `docs/STATE.md` |
 | 결정과 그 이유 | `docs/DECISIONS.md`(지금 다섯 단위 구조는 2026-11-21 항목) |
@@ -1533,7 +1533,7 @@ SQLite 대신 쓰는 이유는 `docs/DECISIONS.md` 2026-11-25에 있습니다.
 ## 워게임 추가
 
 빈 프로젝트에서 학습자가 문제를 풀게 되기까지의 순서는 [WARGAME-GUIDE.md](WARGAME-GUIDE.md)에 있습니다. 가이드는 target
-이미지 굽기, 워게임 화면에서 만들기와 보내 보기, 점검, 문제 만들기, 막힐 때 순서입니다. 아래는 그 화면이 부르는 API와 문서
+이미지 굽기, 워게임 화면에서 만들기와 보내 보기, 점검, 문제 만들기, 문제 해결 순서입니다. 아래는 그 화면이 부르는 API와 문서
 형식이고, 화면 없이 워게임을 넣을 때 씁니다.
 
 예제 앱(`apps/<앱>/`)의 컨테이너 이미지는 `.github/workflows/images.yml`이 GHCR에 올리고, target 이미지를 구울 때만
