@@ -1,11 +1,9 @@
 # 워게임 만들기 가이드
 
-공격받을 사이트를 파일 2개로 적고 명령 하나를 돌리면 이미지가 됩니다. 관리자 화면에서 이름을 적고 그 이미지를 고르면
-문제까지 만들어집니다. 워게임은 OpenStack 이미지로 뜨므로, 사이트를 VM에 바로 설치해도 되고 컨테이너로 띄워도 됩니다.
+사이트 설치 명령을 파일에 적고 명령 하나를 돌리면 이미지가 됩니다. 관리자 화면에서 이름을 적고 그 이미지를 고르면
+문제까지 만들어집니다.
 
-1. 폴더 `my-site`를 만들고 사이트를 설치하는 방법을 적습니다. 둘 중 하나를 고릅니다.
-
-   VM에 바로 설치하면 `install.sh`에 설치 명령을 적습니다. 워게임 2가 이 방법으로 만든 WordPress 사이트입니다.
+1. 폴더 `my-site`를 만들고 `install.sh`에 사이트를 설치하는 명령을 적습니다. 사이트 파일도 같은 폴더에 둡니다.
 
    ```bash
    #!/bin/sh
@@ -16,39 +14,10 @@
    mariadb < site.sql
    ```
 
-   컨테이너로 띄우면 `compose.yaml`에 컨테이너를 적습니다. 게시판이면 다음과 같습니다.
-
-   ```yaml
-   services:
-     web:
-       image: ghcr.io/nekonic/cr-board:dev
-       command: ["./entrypoint.sh"]
-       restart: on-failure
-       ports: ["80:8000"]
-       environment:
-         BOARD_DB_HOST: db
-         BOARD_DB_NAME: board
-         BOARD_DB_USER: board
-         BOARD_DB_PASSWORD: board
-     db:
-       image: mysql:8.4
-       environment:
-         MYSQL_RANDOM_ROOT_PASSWORD: "yes"
-         MYSQL_DATABASE: board
-         MYSQL_USER: board
-         MYSQL_PASSWORD: board
-   ```
-
-2. 같은 폴더의 `image.yaml`에 공격자가 노리는 데이터를 찍는 명령을 한 줄로 적습니다. VM에 설치한 DB라면 다음과 같습니다.
+2. 같은 폴더의 `image.yaml`에 공격자가 노리는 데이터를 찍는 명령을 한 줄로 적습니다.
 
    ```yaml
    values: mariadb -N shop -e "SELECT username, password FROM users"
-   ```
-
-   컨테이너의 DB라면 다음과 같습니다.
-
-   ```yaml
-   values: docker compose exec -T db mysql -N -uboard -pboard board -e "SELECT username, password FROM auth_user"
    ```
 
 3. 개발 VM의 저장소 폴더에서 이미지를 만듭니다. 개발 VM을 처음 쓴다면 1.4의 준비부터 합니다.
@@ -60,7 +29,7 @@
 4. 관리자 화면의 워게임에서 추가를 누르고, 이름을 적고, 방금 만든 이미지를 고르고, 만들기를 누릅니다. 점검을 통과하면
    문제가 공개됩니다.
 
-이미 만든 OpenStack 이미지가 있으면 1번부터 3번까지 건너뛰고, Glance에 올린 뒤 4번에서 그 이미지를 고릅니다. 이미지가 맞춰야 할
+컨테이너로 도는 사이트는 `install.sh` 대신 `compose.yaml`로도 할 수 있습니다(1.2). 이미 만든 OpenStack 이미지가 있으면 1번부터 3번까지 건너뛰고, Glance에 올린 뒤 4번에서 그 이미지를 고릅니다. 이미지가 맞춰야 할
 내용은 아래 표에 있습니다.
 
 아래는 단계마다 더 정할 수 있는 내용과 막힐 때 볼 내용입니다. 예제는 워게임 1(커뮤니티 게시판)과 워게임 2(동아리
@@ -145,6 +114,8 @@ cp -r site/. /var/www/html/
 | 판정 파일을 root만 쓸 수 있게 넣음 | `deploy/image/finish.sh` |
 
 range에는 인터넷이 없습니다. 부팅할 때마다 인터넷에서 파일을 받는 사이트는 뜨지 않습니다.
+
+컨테이너로 도는 사이트는 `compose.yaml`을 폴더에 두면 됩니다. `values`에는 `docker compose exec -T <서비스> <명령>`을 적습니다.
 
 워게임 1의 `install.sh`는 DB를 만들고 `migrate`와 `seed`를 한 번 돌립니다. 결과가 이미지에 남아서 range는 컨테이너를 시작만
 합니다. 게시판 이미지 `cr-board:dev`는 `dev`에 push된 마지막 커밋으로 만든 이미지라서, `apps/board/`를 고쳤으면 push한 뒤에
